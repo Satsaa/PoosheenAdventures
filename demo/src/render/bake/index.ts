@@ -28,7 +28,7 @@
 //   o:<...>        objects: o:chest, o:chest:done, o:gate:<kind>[:done], o:ent:<style>, o:npc,
 //                  o:guard, o:start, o:boss, o:src:<pot|grass|flower>, o:ledge:<n|e|s|w>
 //   torch          wall torch for interiors
-import { D, T } from '../../core/types';
+import { GROUND_IDS, PROP_IDS, prop } from '../../content';
 import { EDGE_GROUNDS, basePiece, cornerMask, edgeMask, facePiece, faceStrip, groundTile, innerMask, rimPiece, topMask, type Shape } from './ground';
 import { DECO_VARIANTS, WALL_KINDS, decoModel, housePiece, objectModels } from './models';
 import { renderModel } from './sdf';
@@ -40,7 +40,8 @@ export { CRYSTAL_LIGHT } from './models';
 
 /** model sprites that are composed into the terrain chunks, at the terrain's resolution */
 const STATIC_KEYS = /^(torch|rail:)/;
-const DECAL_KEYS = new RegExp(`^d:(${D.TUFT}|${D.FLOWER})$`);
+/** flat decals (content/props.ts): baked at the terrain's resolution */
+const DECAL_KEYS = new Set(PROP_IDS.filter((d) => prop(d)!.decal).map((d) => 'd:' + d));
 const cachedAt = new Map<number, AssetSheet>();
 export let lastBakeMs = 0;
 /** total time spent baking sprites on demand */
@@ -62,8 +63,7 @@ export function bakeAtlas(scale = 1): AssetSheet {
     if (!l) sprites.set(k, (l = []));
     l.push(s);
   };
-  const grounds = Object.values(T).filter((g) => g !== T.VOID);
-  for (const g of grounds) {
+  for (const g of GROUND_IDS) {
     for (let v = 0; v < 4; v++) put('g:' + g, groundTile(g, v, scale));
     for (let v = 0; v < 2; v++) put('f:' + g, faceStrip(g, v, scale));
   }
@@ -99,7 +99,7 @@ export function bakeAtlas(scale = 1): AssetSheet {
   for (let bits = 0; bits < 32; bits++) put('wb:' + bits, basePiece(bits, scale));
   // flat decals and the terrain's own model pieces are drawn into it, so they share its resolution;
   // the standing props are only here for their colours
-  for (const [key, list] of propMakers()) list.forEach((make) => put(key, make(DECAL_KEYS.test(key) ? scale : 1)));
+  for (const [key, list] of propMakers()) list.forEach((make) => put(key, make(DECAL_KEYS.has(key) ? scale : 1)));
   for (const o of objectModels()) if (STATIC_KEYS.test(o.key)) put(o.key, renderModel(o.model, o.key.length, scale));
   // 1 px checkerboard test sprite (d:255): verifies that every source pixel is drawn the same size
   const chk = new Sprite(16, 16, 0, 0);
@@ -126,8 +126,15 @@ function propMakers(): Map<string, Maker[]> {
     const d = Number(ds);
     for (let v = 0; v < n; v++) { const model = decoModel(d, v); if (model) add('d:' + d, (sc) => renderModel(model, v + d * 7, sc)); }
   }
-  for (let v = 0; v < 2; v++) add('d:' + D.PINE + ':snow', (sc) => renderModel(decoModel(D.PINE, v, { snow: true })!, v + 3, sc));
-  for (let v = 0; v < 3; v++) add('d:' + D.MUSHROOM + ':glow', (sc) => renderModel(decoModel(D.MUSHROOM, v, { glow: true })!, v + 5, sc));
+  // the extra looks: snowy (on snowy ground) and glowing (underground)
+  for (const d of PROP_IDS) {
+    const sn = prop(d)!.snow;
+    if (sn) for (let v = 0; v < sn.n; v++) add('d:' + d + ':snow', (sc) => renderModel(decoModel(d, v, { snow: true })!, v + sn.salt, sc));
+  }
+  for (const d of PROP_IDS) {
+    const gl = prop(d)!.glow;
+    if (gl) for (let v = 0; v < gl.n; v++) add('d:' + d + ':glow', (sc) => renderModel(decoModel(d, v, { glow: true })!, v + gl.salt, sc));
+  }
   return m;
 }
 function makers(): Map<string, Maker[]> {

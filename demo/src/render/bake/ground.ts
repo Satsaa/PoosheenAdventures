@@ -1,5 +1,6 @@
 // Ground tiles (heightfields), cliff face strips and edge masks, rendered into 16 px sprites.
 import { T } from '../../core/types';
+import { GROUND_IDS, tile, type BakeRecipe, type CornerShape } from '../../content';
 import { MAT, Sprite, TILE_PX } from './sheet';
 import { hashN, rgb } from './sdf';
 
@@ -46,24 +47,9 @@ function voro(x: number, y: number, cells: number, seed: number): [number, numbe
   return [d1, d2, id];
 }
 
-export const GROUND_RAMP: Record<number, string[]> = {
-  [T.GRASS]: ['#1c3a2c', '#265238', '#336c40', '#478a44', '#69a84c'],
-  [T.SAND]: ['#6a4c36', '#937046', '#ba955a', '#d8b975'],
-  [T.DIRT]: ['#38241a', '#52341f', '#6c4729', '#875c36'],
-  [T.STONE]: ['#2a2a36', '#3b3c4b', '#525465', '#6d7083'],
-  [T.SNOW]: ['#6a80a6', '#94abc9', '#c2d3e7', '#e8f1fb'],
-  [T.WATER]: ['#17507a', '#1f6a96', '#2a85ae', '#3fa3c6'],
-  [T.DEEP]: ['#050f26', '#081a3a', '#0c2550', '#123166'],
-  [T.FLOOR]: ['#36291f', '#4d3a2b', '#644c37', '#7b6046'],
-  [T.WALL]: ['#2c2838', '#3f394d', '#554e67', '#6d6582'],
-  [T.CAVE]: ['#16131d', '#1f1a28', '#2a2434', '#362e42'],
-  [T.CAVEWALL]: ['#272035', '#372e4c', '#4a3f63', '#5e5279'],
-  [T.CLOUD]: ['#8d9dd0', '#b5c2ea', '#d9e2fb', '#f3f6ff'],
-  [T.PATH]: ['#57402f', '#77593c', '#97744e', '#b08c60'],
-  [T.LAVA]: ['#3a0e06', '#771c08', '#c03a0b', '#ff7618'],
-  [T.PLANK]: ['#382011', '#58351b', '#784b27', '#916033'],
-  [T.SWAMP]: ['#18281d', '#233628', '#304731', '#425c3a'],
-};
+/** the ground textures' colour ramps (content/tiles.ts), by ground */
+export const GROUND_RAMP: Record<number, string[]> = {};
+for (const g of GROUND_IDS) { const r = tile(g).ramp; if (r) GROUND_RAMP[g] = r; }
 
 const FACE_RAMP = {
   earth: ['#3a2316', '#55331f', '#74482b', '#91603a', '#ad7a4c'],
@@ -78,8 +64,140 @@ const FACE_RAMP = {
 
 /** ground material id of a tile */
 export function groundMat(g: number): number {
-  return g === T.WATER || g === T.DEEP ? MAT.WATER : g === T.LAVA ? MAT.LAVA : g === T.CLOUD ? MAT.CLOUD : g === T.GRASS ? MAT.FOLIAGE : MAT.DIFFUSE;
+  return MAT[tile(g).mat];
 }
+
+/** One texel of a ground texture as a recipe sees it; the recipe sets h (height) and st (ramp step). */
+interface Texel {
+  /** continuous design px */
+  x: number; y: number;
+  /** the design pixel the texel lies in */
+  xi: number; yi: number;
+  n1: number; n2: number;
+  /** per-texel grain */
+  r: number;
+  top: number; seed: number; scale: number; v: number;
+  /** texel index, emissive and material arrays of the tile */
+  i: number; E: ([number, number, number] | null)[]; M: Uint8Array;
+  h: number; st: number;
+}
+
+/** How each kind of ground recipe (content/tiles.ts BakeRecipe) turns a texel into height and ramp step. */
+const RECIPES: { [K in BakeRecipe['kind']]: (t: Texel, rc: Extract<BakeRecipe, { kind: K }>) => void } = {
+  grass: (t) => {
+    const { n1, n2, r, top, scale } = t;
+    t.h = n1 * 0.03;
+    t.st = top * 0.5 + (n1 - 0.5) * 1.1 + (n2 - 0.5) * 0.5;
+    // grain bump: its height shrinks with the texel so its slope (normal) matches the 1x look
+    if (r < 0.12) { t.h += 0.05 / scale; t.st += 1; }
+    else if (r > 0.95) { t.st -= 1; }
+  },
+  ripples: (t) => {
+    const { x, y, n1, n2, r, top } = t;
+    const rip = Math.sin((x * 0.9 + y * 0.35 + n1 * 5) * 1.3);
+    t.h = rip * 0.006 + n2 * 0.01;
+    t.st = top * 0.55 + (n1 - 0.5) * 1.0 + rip * 0.22 + (r < 0.04 ? -1 : r > 0.97 ? 1 : 0);
+  },
+  pebbles: (t, rc) => {
+    const { x, y, xi, yi, n1, r, seed } = t;
+    const [d1] = voro(x, y, rc.cells, seed + rc.seed);
+    const peb = d1 < 1.3 && hashN(Math.floor(xi / 4), Math.floor(yi / 4), seed) < 0.55;
+    t.h = n1 * 0.02 + (peb ? 0.03 : 0);
+    t.st += peb ? 1.3 : 0;
+    if (r < 0.08) t.st -= 1.2;
+  },
+  slabs: (t, rc) => {
+    const { x, y, n2, top, seed } = t;
+    const [d1, d2] = voro(x, y, rc.cells, rc.shared ?? seed + rc.seed);
+    const e = d2 - d1;
+    t.h = Math.min(e, 2.5) * 0.015;
+    t.st = top * 0.55 + Math.min(e, 3) * 0.2 - 0.3 + (n2 - 0.5) * 0.6;
+    if (e < 0.7) t.st -= 0.8;
+  },
+  snow: (t) => {
+    const { n1, n2, r, top } = t;
+    t.h = n1 * 0.03 + n2 * 0.01;
+    t.st = top * 0.62 + (n1 - 0.5) * 1.0 + (n2 - 0.5) * 0.6 + (r > 0.97 ? 1 : 0);
+  },
+  calm: (t) => {
+    // clear and calm: two close shades in broad blotches (the shader adds slow swells)
+    t.h = 0;
+    t.st = t.top * 0.5 + (t.n1 - 0.5) * 0.7;
+  },
+  chop: (t) => {
+    // rough: dark, choppy ridges with whitecaps
+    const { x, y, n1, n2, top } = t;
+    const ridge = Math.sin((x * 0.8 + y * 1.3 + n1 * 6) * 1.4);
+    t.h = ridge * 0.01;
+    t.st = top * 0.4 + (n2 - 0.5) * 1.4 + ridge * 0.5;
+  },
+  tiles: (t, rc) => {
+    const { x, y, xi, yi, n2, seed } = t, S = rc.size;
+    const bx = Math.floor(xi / S), by = Math.floor(yi / S);
+    const gx = x - bx * S, gy = y - by * S; // in [-0.5, S - 0.5): grout line centred on 0
+    const grout = gx < 0.5 || gy < 0.5;
+    t.h = grout ? 0 : 0.02 + (gx < 1.5 || gy < 1.5 ? 0.005 : 0);
+    t.st = grout ? 0 : 1.6 + hashN(bx, by, seed) * 1.4 + (n2 - 0.5) * 0.7;
+  },
+  flagstones: (t, rc) => {
+    // flagstone wall top on an 8 px grid (2 x 2 per tile, rows offset by 4): seamless across tiles,
+    // so thick walls read as one paved mass; the coping rim is added on exposed edges by the composer
+    const { x, y, xi, yi, n2, seed, v } = t, S = rc.size;
+    const row = Math.floor(yi / S);
+    const off = (row & 1) * (S / 2);
+    const bx = Math.floor((xi + off) / S);
+    const gx = x + off - bx * S, gy = y - row * S;
+    const grout = gx < 0.5 || gy < 0.5;
+    t.h = grout ? 0 : 0.02;
+    t.st = grout ? 0.6 : 1.6 + hashN(bx + v * 3, row, seed) * 1.1 + (n2 - 0.5) * 0.4;
+  },
+  cells: (t, rc) => {
+    const { x, y, n1, r, top, seed } = t;
+    const [d1, d2] = voro(x, y, rc.cells, seed + rc.seed);
+    const e = d2 - d1;
+    t.h = n1 * 0.02 + Math.min(e, 2) * 0.015;
+    t.st = top * 0.5 + (n1 - 0.5) * 0.9 + Math.min(e, 2) * 0.35 - 0.35 + (r < 0.06 ? 1 : 0);
+    if (e < 0.6) t.st -= 1;
+  },
+  puffs: (t) => {
+    const { x, y, n1, top } = t;
+    const p = Math.max(0, 1 - Math.hypot(pmod(x, 8) - 4, pmod(y, 8) - 4) / 5.2);
+    t.h = p * 0.06 + n1 * 0.03;
+    t.st = top * 0.55 + p * 1.6 + (n1 - 0.5) * 0.8;
+  },
+  magma: (t, rc) => {
+    const { x, y, n1, n2, top, seed, i } = t;
+    const [d1, d2] = voro(x, y, rc.cells, seed + rc.seed);
+    const e = d2 - d1;
+    const crust = e > 1.6 && n2 > 0.35;
+    t.h = crust ? 0.03 : 0;
+    t.st = crust ? 0.6 + (n1 - 0.5) : top - (e < 0.8 ? 0 : 1) + (n1 > 0.6 ? 0 : 0);
+    if (!crust) {
+      const k = e < 0.9 ? 1 : 0.6;
+      t.E[i] = [255 * k, (110 + 80 * (1 - Math.min(1, e / 2))) * k, 20 * k];
+    }
+    t.M[i] = MAT.LAVA;
+  },
+  planks: (t) => {
+    const { x, y, xi, yi, n2, seed } = t;
+    const row = Math.floor(yi / 4);
+    const plank = Math.floor((xi + row * 5) / 16);
+    const gy = y - row * 4, gx = x + row * 5 - plank * 16;
+    const gap = gy < 0.5;
+    const seam = gx < 0.5;
+    t.h = gap || seam ? 0 : 0.02;
+    t.st = gap || seam ? 0 : 1.4 + hashN(row, plank, seed) * 1.2 + (n2 - 0.5) * 0.8;
+    // knot: one pixel at 1x, a small round dot at finer scales
+    if (!gap && Math.hypot(gx - 2, gy - 2) < 0.7) t.st = 3;
+  },
+  pools: (t) => {
+    const { n1, n2, r, i } = t;
+    const pool = n1 < 0.38;
+    t.h = pool ? 0 : 0.02 + n2 * 0.02;
+    t.st = pool ? 0.5 : 1.5 + (n2 - 0.5) * 1.5 + (r < 0.12 ? 1 : 0);
+    if (pool) t.M[i] = MAT.WATER;
+  },
+};
 
 /** Render one 16x16 ground tile variant. */
 export function groundTile(g: number, v: number, scale = 1): Sprite {
@@ -93,6 +211,10 @@ export function groundTile(g: number, v: number, scale = 1): Sprite {
   const E: ([number, number, number] | null)[] = new Array(NS * NS).fill(null);
   const M = new Uint8Array(NS * NS).fill(groundMat(g));
   const top = ramp.length - 1;
+  // the ground's recipe (content/tiles.ts) sets each texel's height and ramp step
+  const rc = tile(g).bake;
+  const bake = rc ? (RECIPES[rc.kind] as (t: Texel, rc: BakeRecipe) => void) : null;
+  const t: Texel = { x: 0, y: 0, xi: 0, yi: 0, n1: 0, n2: 0, r: 0, top, seed, scale, v, i: 0, E, M, h: 0, st: 0 };
   for (let ty = 0; ty < NS; ty++)
     for (let tx = 0; tx < NS; tx++) {
       const i = ty * NS + tx;
@@ -100,127 +222,11 @@ export function groundTile(g: number, v: number, scale = 1): Sprite {
       const x = dp(tx, scale), y = dp(ty, scale), xi = Math.floor(tx / scale), yi = Math.floor(ty / scale);
       // r: per-texel grain
       const n1 = pnoise(x, y, 8, seed), n2 = pnoise(x, y, 4, seed + 1), r = hashN(tx, ty, seed + 2);
-      let h = 0, st = top * 0.5 + (n1 - 0.5) * 1.4 + (n2 - 0.5) * 0.8;
-      switch (g) {
-        case T.GRASS: {
-          h = n1 * 0.03;
-          st = top * 0.5 + (n1 - 0.5) * 1.1 + (n2 - 0.5) * 0.5;
-          // grain bump: its height shrinks with the texel so its slope (normal) matches the 1x look
-          if (r < 0.12) { h += 0.05 / scale; st += 1; }
-          else if (r > 0.95) { st -= 1; }
-          break;
-        }
-        case T.SAND: {
-          const rip = Math.sin((x * 0.9 + y * 0.35 + n1 * 5) * 1.3);
-          h = rip * 0.006 + n2 * 0.01;
-          st = top * 0.55 + (n1 - 0.5) * 1.0 + rip * 0.22 + (r < 0.04 ? -1 : r > 0.97 ? 1 : 0);
-          break;
-        }
-        case T.DIRT:
-        case T.PATH: {
-          const [d1] = voro(x, y, 4, seed + 4);
-          const peb = d1 < 1.3 && hashN(Math.floor(xi / 4), Math.floor(yi / 4), seed) < 0.55;
-          h = n1 * 0.02 + (peb ? 0.03 : 0);
-          st += peb ? 1.3 : 0;
-          if (r < 0.08) st -= 1.2;
-          break;
-        }
-        case T.STONE:
-        case T.CAVEWALL: {
-          // cave wall tops: one shared cell pattern for every variant, so a thick wall reads as one rock mass
-          const [d1, d2] = voro(x, y, 2, g === T.CAVEWALL ? 11 : seed + 5);
-          const e = d2 - d1;
-          h = Math.min(e, 2.5) * 0.015;
-          st = top * 0.55 + Math.min(e, 3) * 0.2 - 0.3 + (n2 - 0.5) * 0.6;
-          if (e < 0.7) st -= 0.8;
-          break;
-        }
-        case T.SNOW:
-          h = n1 * 0.03 + n2 * 0.01;
-          st = top * 0.62 + (n1 - 0.5) * 1.0 + (n2 - 0.5) * 0.6 + (r > 0.97 ? 1 : 0);
-          break;
-        case T.WATER:
-          // clear and calm: two close shades in broad blotches (the shader adds slow swells)
-          h = 0;
-          st = top * 0.5 + (n1 - 0.5) * 0.7;
-          break;
-        case T.DEEP: {
-          // rough: dark, choppy ridges with whitecaps
-          const ridge = Math.sin((x * 0.8 + y * 1.3 + n1 * 6) * 1.4);
-          h = ridge * 0.01;
-          st = top * 0.4 + (n2 - 0.5) * 1.4 + ridge * 0.5;
-
-          break;
-        }
-        case T.FLOOR: {
-          const bx = Math.floor(xi / 8), by = Math.floor(yi / 8);
-          const gx = x - bx * 8, gy = y - by * 8; // in [-0.5, 7.5): grout line centred on 0
-          const grout = gx < 0.5 || gy < 0.5;
-          h = grout ? 0 : 0.02 + (gx < 1.5 || gy < 1.5 ? 0.005 : 0);
-          st = grout ? 0 : 1.6 + hashN(bx, by, seed) * 1.4 + (n2 - 0.5) * 0.7;
-          break;
-        }
-        case T.WALL: {
-          // flagstone wall top on an 8 px grid (2 x 2 per tile, rows offset by 4): seamless across tiles,
-          // so thick walls read as one paved mass; the coping rim is added on exposed edges by the composer
-          const row = Math.floor(yi / 8);
-          const off = (row & 1) * 4;
-          const bx = Math.floor((xi + off) / 8);
-          const gx = x + off - bx * 8, gy = y - row * 8;
-          const grout = gx < 0.5 || gy < 0.5;
-          h = grout ? 0 : 0.02;
-          st = grout ? 0.6 : 1.6 + hashN(bx + v * 3, row, seed) * 1.1 + (n2 - 0.5) * 0.4;
-          break;
-        }
-        case T.CAVE: {
-          const [d1, d2] = voro(x, y, 3, seed + 8);
-          const e = d2 - d1;
-          h = n1 * 0.02 + Math.min(e, 2) * 0.015;
-          st = top * 0.5 + (n1 - 0.5) * 0.9 + Math.min(e, 2) * 0.35 - 0.35 + (r < 0.06 ? 1 : 0);
-          if (e < 0.6) st -= 1;
-          break;
-        }
-        case T.CLOUD: {
-          const p = Math.max(0, 1 - Math.hypot(pmod(x, 8) - 4, pmod(y, 8) - 4) / 5.2);
-          h = p * 0.06 + n1 * 0.03;
-          st = top * 0.55 + p * 1.6 + (n1 - 0.5) * 0.8;
-          break;
-        }
-        case T.LAVA: {
-          const [d1, d2] = voro(x, y, 3, seed + 6);
-          const e = d2 - d1;
-          const crust = e > 1.6 && n2 > 0.35;
-          h = crust ? 0.03 : 0;
-          st = crust ? 0.6 + (n1 - 0.5) : top - (e < 0.8 ? 0 : 1) + (n1 > 0.6 ? 0 : 0);
-          if (!crust) {
-            const k = e < 0.9 ? 1 : 0.6;
-            E[i] = [255 * k, (110 + 80 * (1 - Math.min(1, e / 2))) * k, 20 * k];
-          }
-          M[i] = MAT.LAVA;
-          break;
-        }
-        case T.PLANK: {
-          const row = Math.floor(yi / 4);
-          const plank = Math.floor((xi + row * 5) / 16);
-          const gy = y - row * 4, gx = x + row * 5 - plank * 16;
-          const gap = gy < 0.5;
-          const seam = gx < 0.5;
-          h = gap || seam ? 0 : 0.02;
-          st = gap || seam ? 0 : 1.4 + hashN(row, plank, seed) * 1.2 + (n2 - 0.5) * 0.8;
-          // knot: one pixel at 1x, a small round dot at finer scales
-          if (!gap && Math.hypot(gx - 2, gy - 2) < 0.7) st = 3;
-          break;
-        }
-        case T.SWAMP: {
-          const pool = n1 < 0.38;
-          h = pool ? 0 : 0.02 + n2 * 0.02;
-          st = pool ? 0.5 : 1.5 + (n2 - 0.5) * 1.5 + (r < 0.12 ? 1 : 0);
-          if (pool) M[i] = MAT.WATER;
-          break;
-        }
-      }
-      H[i] = h;
-      S[i] = st;
+      t.x = x; t.y = y; t.xi = xi; t.yi = yi; t.n1 = n1; t.n2 = n2; t.r = r; t.i = i;
+      t.h = 0; t.st = top * 0.5 + (n1 - 0.5) * 1.4 + (n2 - 0.5) * 0.8;
+      if (bake) bake(t, rc!);
+      H[i] = t.h;
+      S[i] = t.st;
     }
   const pre = new Uint8Array(NS * NS);
   for (let i = 0; i < NS * NS; i++) pre[i] = S[i] === -1 ? 1 : 0;
@@ -241,27 +247,12 @@ export function groundTile(g: number, v: number, scale = 1): Sprite {
   // over 0..1 for this tile. Liquids are flat and low: land's relief always shows over them.
   let h0 = Infinity, h1 = -Infinity, s0 = Infinity, s1 = -Infinity;
   for (let i = 0; i < NS * NS; i++) { h0 = Math.min(h0, H[i]); h1 = Math.max(h1, H[i]); s0 = Math.min(s0, S[i]); s1 = Math.max(s1, S[i]); }
-  const flat = g === T.WATER || g === T.DEEP || g === T.LAVA;
+  const flat = tile(g).liquid;
   for (let i = 0; i < NS * NS; i++) {
     const bh = flat ? 0.3 : (h1 > h0 ? (H[i] - h0) / (h1 - h0) : 0.5) * 0.6 + (s1 > s0 ? (S[i] - s0) / (s1 - s0) : 0.5) * 0.4;
     s.top[i * 2 + 1] = Math.round(bh * 255);
   }
   return s;
-}
-
-function faceKind(g: number): keyof typeof FACE_RAMP | 'water' | 'lava' {
-  switch (g) {
-    case T.SAND: return 'sandstone';
-    case T.STONE: return 'rock';
-    case T.SNOW: return 'ice';
-    case T.WATER: case T.DEEP: return 'water';
-    case T.LAVA: return 'lava';
-    case T.FLOOR: case T.WALL: return 'brick';
-    case T.CAVE: case T.CAVEWALL: return 'cave';
-    case T.CLOUD: return 'cloud';
-    case T.PLANK: return 'wood';
-    default: return 'earth';
-  }
 }
 
 export const FACE_PX = 48;
@@ -271,10 +262,10 @@ export function faceStrip(g: number, v: number, scale = 1): Sprite {
   const NS = N * scale;
   const s = new Sprite(NS, FACE_PX * scale, 0, 0);
   s.scale = scale;
-  const kind = faceKind(g);
+  const kind = tile(g).face;
   const seed = g * 73 + v * 11 + 5;
   const lipRamp = GROUND_RAMP[g] || GROUND_RAMP[T.STONE];
-  const hasLip = g === T.GRASS || g === T.SNOW || g === T.SWAMP || g === T.SAND || g === T.CLOUD || g === T.DIRT || g === T.PATH;
+  const hasLip = tile(g).lip;
   for (let tr = 0; tr < FACE_PX * scale; tr++)
     for (let tx = 0; tx < NS; tx++) {
       // x, r: continuous design px; xi, ri: the design pixel this texel lies in
@@ -289,19 +280,19 @@ export function faceStrip(g: number, v: number, scale = 1): Sprite {
         s.set(tx, tr, rgb(lipRamp[st]), 0, 0.5, 0.85, 0, null, groundMat(g) === MAT.WATER ? MAT.DIFFUSE : groundMat(g));
         continue;
       }
-      if (kind === 'water') {
+      if (kind === 'water' || kind === 'sea') {
         const streak = hashN(xi, 0, seed) < 0.3 || (rr < 0.08);
         const st = streak ? 3 : 1 + Math.round(n1);
-        const deep = g === T.DEEP;
-        s.set(tx, tr, rgb(GROUND_RAMP[deep ? T.DEEP : T.WATER][Math.min(3, st)]), 0, 1, 0.15, 0, streak ? [40, 70, 90] : null, deep ? MAT.WATER : MAT.FALL);
+        const deep = kind === 'sea';
+        s.set(tx, tr, rgb(GROUND_RAMP[g][Math.min(3, st)]), 0, 1, 0.15, 0, streak ? [40, 70, 90] : null, deep ? MAT.WATER : MAT.FALL);
         continue;
       }
       if (kind === 'lava') {
         const streak = hashN(xi, 0, seed) < 0.45;
-        s.set(tx, tr, rgb(GROUND_RAMP[T.LAVA][streak ? 3 : 2]), 0, 1, 0, 0, streak ? [255, 150, 40] : [190, 60, 10], MAT.LAVA);
+        s.set(tx, tr, rgb(GROUND_RAMP[g][streak ? 3 : 2]), 0, 1, 0, 0, streak ? [255, 150, 40] : [190, 60, 10], MAT.LAVA);
         continue;
       }
-      const ramp = FACE_RAMP[kind];
+      const ramp = FACE_RAMP[kind as keyof typeof FACE_RAMP];
       const top = ramp.length - 1;
       let st: number, nx = 0, nz = 0;
       if (kind === 'brick') {
@@ -411,14 +402,14 @@ export function edgeMask(dir: number, v: number, foam: boolean, scale = 1): Spri
 // the composer from the 8 neighbours. All pieces are 16 px heightfield sprites like the ground tiles
 // (albedo, normal, height, emissive), so lighting and shadows use them; real art can replace any key.
 
-export type Shape = 'round' | 'chamfer' | 'rock';
+export type Shape = CornerShape;
 /** outer-corner radius in px per shape */
 export const SHAPE_R: Record<Shape, number> = { round: 3, chamfer: 3, rock: 5 };
 export function shapeOf(g: number): Shape {
-  return g === T.WALL || g === T.FLOOR || g === T.PLANK ? 'chamfer' : g === T.CAVEWALL || g === T.CAVE || g === T.CLOUD ? 'rock' : 'round';
+  return tile(g).shape;
 }
 /** grounds that get raised-edge pieces */
-export const EDGE_GROUNDS = [T.GRASS, T.SAND, T.DIRT, T.STONE, T.SNOW, T.FLOOR, T.WALL, T.CAVE, T.CAVEWALL, T.CLOUD, T.PATH, T.PLANK, T.SWAMP];
+export const EDGE_GROUNDS = GROUND_IDS.filter((g) => tile(g).rims);
 
 /** is pixel (x, y) of a tile inside the cut-away part of corner c (0 NW, 1 NE, 2 SE, 3 SW)? */
 export function inCut(shape: Shape, c: number, x: number, y: number): boolean {
@@ -450,11 +441,6 @@ export function topMask(shape: Shape, bits: number, scale = 1): Sprite {
   return s;
 }
 
-const COPING: Record<number, string[]> = {
-  [T.WALL]: ['#4a4458', '#6a6280', '#8a83a2', '#a8a2c0'],
-  [T.FLOOR]: ['#4a4458', '#6a6280', '#8a83a2', '#a8a2c0'],
-};
-
 /**
  * Rim piece of a raised top: `w:<g>:e<0-3>` straight edge N E S W, `w:<g>:oc<0-3>` outer corner (rim
  * along the cut), `w:<g>:ic<0-3>` inner corner (the rim turning a concave corner). Corners 0 NW 1 NE 2 SE 3 SW.
@@ -463,7 +449,7 @@ export function rimPiece(g: number, kind: 'e' | 'oc' | 'ic', i: number, scale = 
   const NS = N * scale;
   const s = new Sprite(NS, NS, 0, 0);
   s.scale = scale;
-  const ramp = COPING[g] || GROUND_RAMP[g] || GROUND_RAMP[T.STONE];
+  const ramp = tile(g).coping || GROUND_RAMP[g] || GROUND_RAMP[T.STONE];
   const top = ramp.length - 1;
   const shape = shapeOf(g);
   const wall = shape === 'chamfer';

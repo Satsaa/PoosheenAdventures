@@ -1,7 +1,7 @@
 // One small 3D model definition per asset. Each returns a Model (SDF + material ramps) that
 // ./sdf.ts renders into a pixel sprite. To improve an asset, edit its definition here, or replace
 // the whole sheet with real pre-rendered sprites (see ./sheet.ts).
-import { D } from '../../core/types';
+import { PROP_IDS, prop } from '../../content';
 import { MAT } from './sheet';
 import {
   type Mat, type Model, box, capsule, coneZ, cylZ, ellip, hashN, noise3, roofX, smin, sph, torusZ,
@@ -74,135 +74,144 @@ const R = {
 const n3 = noise3;
 
 // ---------------------------------------------------------------- deco
-export const CRYSTAL_LIGHT: [number, number, number][] = [[0.3, 0.85, 1.0], [0.95, 0.35, 1.0]];
+/** colours of crystal light (content/props.ts) */
+export { CRYSTAL_LIGHT } from '../../content';
+
+type DecoModel = (d: number, v: number, opt: { snow?: boolean; glow?: boolean }, s: number, j: (k: number) => number) => Model;
+/** The prop models by name (content/props.ts names a prop's model): d the prop, v the variant, s its noise seed, j its jitter. */
+const DECO_MODELS: Record<string, DecoModel> = {
+  tree: (d, v, opt, s, j) => {
+    const ramp = v === 3 ? R.autumn : v === 4 ? R.golden : v === 2 ? R.leafDark : R.leaf;
+    const ox = j(1) * 0.08, oy = j(2) * 0.06, sc = 0.9 + hashN(v, 3, d) * 0.2;
+    const blobs: [number, number, number, number][] = [
+      [0.5, 0.56, 0.78, 0.34], [0.3, 0.62, 0.64, 0.24], [0.7, 0.62, 0.66, 0.24], [0.48, 0.48, 1.0, 0.23], [0.62, 0.5, 0.86, 0.2],
+    ];
+    const fol: F = (x, y, z) => {
+      let dd = 1e9;
+      for (const [bx, by, bz, br] of blobs) dd = smin(dd, sph(x, y, z, bx + ox, by + oy, bz * sc, br * sc), 0.12);
+      return dd + (n3(x * 9, y * 9, z * 9, s) - 0.5) * 0.07;
+    };
+    return model([{ ramp: R.trunk }, { ramp, id: MAT.FOLIAGE }], [
+      [(x, y, z) => cylZ(x, y, z, 0.5, 0.62, 0, 0.6, 0.07), 0],
+      [fol, 1],
+    ], { zMax: 1.3 * sc, padX: 0.25 });
+  },
+  pine: (d, v, opt, s, j) => {
+    const sc = 0.9 + hashN(v, 4, d) * 0.25;
+    const tiers: [number, number, number][] = [[0.18, 0.6, 0.38], [0.48, 0.52, 0.3], [0.76, 0.46, 0.21]];
+    const fol: F = (x, y, z) => {
+      let dd = 1e9;
+      for (const [z0, h, r] of tiers) dd = Math.min(dd, coneZ(x, y, z, 0.5, 0.56, z0 * sc, h * sc, r));
+      return dd + (n3(x * 12, y * 12, z * 12, s) - 0.5) * 0.04;
+    };
+    return model([{ ramp: R.trunk }, { ramp: R.pine, id: MAT.FOLIAGE }, { ramp: R.snow }], [
+      [(x, y, z) => cylZ(x, y, z, 0.5, 0.58, 0, 0.3, 0.06), 0],
+      [fol, 1],
+      ...(opt.snow ? [[(x: number, y: number, z: number) => fol(x, y, z - 0.035) + (n3(x * 10, y * 10, z * 10, s + 1) > 0.5 ? 0 : 0.05), 2] as Part] : []),
+    ], { zMax: 1.3 * sc, padX: 0.15 });
+  },
+  palm: (d, v, opt, s, j) => {
+    const tx = 0.5 + j(1) * 0.1, ty = 0.5, tz = 1.05;
+    const parts: Part[] = [
+      [(x, y, z) => smin(capsule(x, y, z, 0.42, 0.62, 0, 0.52, 0.58, 0.55, 0.065), capsule(x, y, z, 0.52, 0.58, 0.55, tx, ty, tz, 0.055), 0.05), 0],
+    ];
+    for (let k = 0; k < 6; k++) {
+      const a = (k / 6) * Math.PI * 2 + v;
+      const ex = tx + Math.cos(a) * 0.42, ey = ty + Math.sin(a) * 0.34, ez = tz - 0.22;
+      parts.push([(x, y, z) => smin(capsule(x, y, z, tx, ty, tz, (tx + ex) / 2, (ty + ey) / 2, tz + 0.04, 0.05), capsule(x, y, z, (tx + ex) / 2, (ty + ey) / 2, tz + 0.04, ex, ey, ez, 0.04), 0.03), 1]);
+    }
+    return model([{ ramp: R.bark }, { ramp: R.leaf, id: MAT.FOLIAGE, bias: 0.5 }], parts, { zMax: 1.25, padX: 0.4 });
+  },
+  deadtree: (d, v, opt, s, j) => {
+    return model([{ ramp: R.bark }], [
+      [(x, y, z) => Math.min(
+        capsule(x, y, z, 0.5, 0.6, 0, 0.52, 0.56, 0.75, 0.07),
+        capsule(x, y, z, 0.51, 0.57, 0.45, 0.25, 0.55, 0.85, 0.035),
+        capsule(x, y, z, 0.52, 0.56, 0.6, 0.78, 0.52, 0.95, 0.03),
+        capsule(x, y, z, 0.52, 0.56, 0.75, 0.56, 0.5, 1.1, 0.025),
+      ), 0],
+    ], { zMax: 1.15, padX: 0.2 });
+  },
+  rock: (d, v, opt, s, j) => {
+    const sc = 0.8 + hashN(v, 5, d) * 0.35;
+    return model([{ ramp: opt.glow ? R.stalag : R.rock }], [
+      [(x, y, z) => ellip(x, y, z, 0.5, 0.58, 0.08, 0.36 * sc, 0.3 * sc, 0.28 * sc) + (n3(x * 7, y * 7, z * 7, s) - 0.5) * 0.12, 0],
+    ], { zMax: 0.4 * sc, padX: 0.1, grain: 0.3 });
+  },
+  tuft: (d, v, opt, s, j) => {
+    const blades: [number, number, number][] = [];
+    for (let k = 0; k < 7; k++) blades.push([0.3 + hashN(v, k, 1) * 0.4, 0.45 + hashN(v, k, 2) * 0.35, 0.16 + hashN(v, k, 3) * 0.14]);
+    return model([{ ramp: R.leaf, id: MAT.FOLIAGE, bias: 0.6 }], [
+      [(x, y, z) => { let dd = 1e9; for (const [bx, by, h] of blades) dd = Math.min(dd, coneZ(x, y, z, bx, by, 0, h, 0.035)); return dd; }, 0],
+    ], { zMax: 0.32, padX: 0.05, outline: 0.75 });
+  },
+  flower: (d, v, opt, s, j) => {
+    const ramps = [R.petal, R.berry, R.gold, R.cloth, R.violet];
+    const ramp = ramps[v % ramps.length];
+    const fl: [number, number][] = [];
+    for (let k = 0; k < 5; k++) fl.push([0.2 + hashN(v, k, 4) * 0.6, 0.3 + hashN(v, k, 5) * 0.55]);
+    return model([{ ramp: R.leaf, id: MAT.FOLIAGE }, { ramp, bias: 0.6 }], [
+      [(x, y, z) => { let dd = 1e9; for (const [fx, fy] of fl) dd = Math.min(dd, cylZ(x, y, z, fx, fy, 0, 0.1, 0.018)); return dd; }, 0],
+      [(x, y, z) => { let dd = 1e9; for (const [fx, fy] of fl) dd = Math.min(dd, sph(x, y, z, fx, fy, 0.13, 0.065)); return dd; }, 1],
+    ], { zMax: 0.22, padX: 0.05, outline: 0.7 });
+  },
+  cactus: (d, v, opt, s, j) => {
+    return model([{ ramp: R.cactus }, { ramp: R.petal }], [
+      [(x, y, z) => Math.min(
+        capsule(x, y, z, 0.5, 0.56, 0, 0.5, 0.56, 0.78, 0.11),
+        smin(capsule(x, y, z, 0.5, 0.56, 0.38, 0.26, 0.56, 0.4, 0.065), capsule(x, y, z, 0.26, 0.56, 0.4, 0.26, 0.56, 0.62, 0.065), 0.05),
+        smin(capsule(x, y, z, 0.5, 0.56, 0.5, 0.74, 0.56, 0.52, 0.06), capsule(x, y, z, 0.74, 0.56, 0.52, 0.74, 0.56, 0.7, 0.06), 0.05),
+      ), 0],
+      [(x, y, z) => sph(x, y, z, 0.5, 0.56, 0.9, 0.05), 1],
+    ], { zMax: 0.98, padX: 0.1 });
+  },
+  crystal: (d, v, opt, s, j) => {
+    const ramp = v % 2 ? R.magenta : R.cyan;
+    const em: [number, number, number] = v % 2 ? [150, 40, 170] : [30, 130, 180];
+    const sh: [number, number, number, number][] = [[0.5, 0.56, 0.78, 0.15], [0.31, 0.62, 0.48, 0.1], [0.68, 0.5, 0.55, 0.11], [0.56, 0.7, 0.3, 0.08]];
+    return model([{ ramp, id: MAT.GLOSS, emit: em, bias: 0.4 }], [
+      [(x, y, z) => { let dd = 1e9; for (const [cx, cy, h, r] of sh) dd = Math.min(dd, coneZ(x, y, z, cx, cy, 0, h, r)); return dd; }, 0],
+    ], { zMax: 0.8, padX: 0.1, grain: 0.2 });
+  },
+  mushroom: (d, v, opt, s, j) => {
+    const caps: [number, number, number][] = [[0.42, 0.55, 1], [0.66, 0.66, 0.65], [0.3, 0.72, 0.5]].slice(0, 1 + (v % 3)) as [number, number, number][];
+    return model([{ ramp: R.stem }, opt.glow ? { ramp: R.capGlow, emit: [20, 110, 200], id: MAT.GLOSS } : { ramp: R.capRed }], [
+      [(x, y, z) => { let dd = 1e9; for (const [cx, cy, k] of caps) dd = Math.min(dd, cylZ(x, y, z, cx, cy, 0, 0.22 * k, 0.045 * k)); return dd; }, 0],
+      [(x, y, z) => { let dd = 1e9; for (const [cx, cy, k] of caps) dd = Math.min(dd, Math.max(ellip(x, y, z, cx, cy, 0.2 * k, 0.17 * k, 0.17 * k, 0.12 * k), 0.2 * k - z)); return dd; }, 1],
+    ], { zMax: 0.36, padX: 0.1 });
+  },
+  pillar: (d, v, opt, s, j) => {
+    return model([{ ramp: R.stone }], [
+      [(x, y, z) => Math.min(
+        cylZ(x, y, z, 0.5, 0.56, 0, 1.25, 0.19) + Math.max(0, Math.cos(Math.atan2(y - 0.56, x - 0.5) * 8)) * 0.015,
+        box(x, y, z, 0.5, 0.56, 0.06, 0.28, 0.28, 0.06, 0.01),
+        box(x, y, z, 0.5, 0.56, 1.3, 0.28, 0.28, 0.07, 0.01),
+      ), 0],
+    ], { zMax: 1.4, padX: 0.1, grain: 0.3 });
+  },
+  reed: (d, v, opt, s, j) => {
+    const rs: [number, number, number][] = [];
+    for (let k = 0; k < 6; k++) rs.push([0.2 + hashN(v, k, 6) * 0.6, 0.4 + hashN(v, k, 7) * 0.45, 0.3 + hashN(v, k, 8) * 0.35]);
+    return model([{ ramp: R.reed, id: MAT.FOLIAGE }, { ramp: R.cattail }], [
+      [(x, y, z) => { let dd = 1e9; for (const [rx, ry, h] of rs) dd = Math.min(dd, cylZ(x, y, z, rx, ry, 0, h, 0.018)); return dd; }, 0],
+      [(x, y, z) => { let dd = 1e9; for (const [rx, ry, h] of rs) if (h > 0.45) dd = Math.min(dd, capsule(x, y, z, rx, ry, h - 0.12, rx, ry, h - 0.02, 0.035)); return dd; }, 1],
+    ], { zMax: 0.7, padX: 0.05, outline: 0.7 });
+  },
+  stalag: (d, v, opt, s, j) => {
+    return model([{ ramp: R.stalag }], [
+      [(x, y, z) => Math.min(
+        coneZ(x, y, z, 0.5, 0.58, 0, 0.95 + j(3) * 0.2, 0.22),
+        coneZ(x, y, z, 0.3 + j(4) * 0.1, 0.7, 0, 0.45, 0.12),
+      ) + (n3(x * 10, y * 10, z * 10, s) - 0.5) * 0.03, 0],
+    ], { zMax: 1.1, padX: 0.1 });
+  },
+};
 
 export function decoModel(d: number, v: number, opt: { snow?: boolean; glow?: boolean } = {}): Model | null {
   const s = v * 13 + d * 7;
   const j = (k: number) => (hashN(v, k, d) - 0.5);
-  switch (d) {
-    case D.TREE: {
-      const ramp = v === 3 ? R.autumn : v === 4 ? R.golden : v === 2 ? R.leafDark : R.leaf;
-      const ox = j(1) * 0.08, oy = j(2) * 0.06, sc = 0.9 + hashN(v, 3, d) * 0.2;
-      const blobs: [number, number, number, number][] = [
-        [0.5, 0.56, 0.78, 0.34], [0.3, 0.62, 0.64, 0.24], [0.7, 0.62, 0.66, 0.24], [0.48, 0.48, 1.0, 0.23], [0.62, 0.5, 0.86, 0.2],
-      ];
-      const fol: F = (x, y, z) => {
-        let dd = 1e9;
-        for (const [bx, by, bz, br] of blobs) dd = smin(dd, sph(x, y, z, bx + ox, by + oy, bz * sc, br * sc), 0.12);
-        return dd + (n3(x * 9, y * 9, z * 9, s) - 0.5) * 0.07;
-      };
-      return model([{ ramp: R.trunk }, { ramp, id: MAT.FOLIAGE }], [
-        [(x, y, z) => cylZ(x, y, z, 0.5, 0.62, 0, 0.6, 0.07), 0],
-        [fol, 1],
-      ], { zMax: 1.3 * sc, padX: 0.25 });
-    }
-    case D.PINE: {
-      const sc = 0.9 + hashN(v, 4, d) * 0.25;
-      const tiers: [number, number, number][] = [[0.18, 0.6, 0.38], [0.48, 0.52, 0.3], [0.76, 0.46, 0.21]];
-      const fol: F = (x, y, z) => {
-        let dd = 1e9;
-        for (const [z0, h, r] of tiers) dd = Math.min(dd, coneZ(x, y, z, 0.5, 0.56, z0 * sc, h * sc, r));
-        return dd + (n3(x * 12, y * 12, z * 12, s) - 0.5) * 0.04;
-      };
-      return model([{ ramp: R.trunk }, { ramp: R.pine, id: MAT.FOLIAGE }, { ramp: R.snow }], [
-        [(x, y, z) => cylZ(x, y, z, 0.5, 0.58, 0, 0.3, 0.06), 0],
-        [fol, 1],
-        ...(opt.snow ? [[(x: number, y: number, z: number) => fol(x, y, z - 0.035) + (n3(x * 10, y * 10, z * 10, s + 1) > 0.5 ? 0 : 0.05), 2] as Part] : []),
-      ], { zMax: 1.3 * sc, padX: 0.15 });
-    }
-    case D.PALM: {
-      const tx = 0.5 + j(1) * 0.1, ty = 0.5, tz = 1.05;
-      const parts: Part[] = [
-        [(x, y, z) => smin(capsule(x, y, z, 0.42, 0.62, 0, 0.52, 0.58, 0.55, 0.065), capsule(x, y, z, 0.52, 0.58, 0.55, tx, ty, tz, 0.055), 0.05), 0],
-      ];
-      for (let k = 0; k < 6; k++) {
-        const a = (k / 6) * Math.PI * 2 + v;
-        const ex = tx + Math.cos(a) * 0.42, ey = ty + Math.sin(a) * 0.34, ez = tz - 0.22;
-        parts.push([(x, y, z) => smin(capsule(x, y, z, tx, ty, tz, (tx + ex) / 2, (ty + ey) / 2, tz + 0.04, 0.05), capsule(x, y, z, (tx + ex) / 2, (ty + ey) / 2, tz + 0.04, ex, ey, ez, 0.04), 0.03), 1]);
-      }
-      return model([{ ramp: R.bark }, { ramp: R.leaf, id: MAT.FOLIAGE, bias: 0.5 }], parts, { zMax: 1.25, padX: 0.4 });
-    }
-    case D.DEADTREE:
-      return model([{ ramp: R.bark }], [
-        [(x, y, z) => Math.min(
-          capsule(x, y, z, 0.5, 0.6, 0, 0.52, 0.56, 0.75, 0.07),
-          capsule(x, y, z, 0.51, 0.57, 0.45, 0.25, 0.55, 0.85, 0.035),
-          capsule(x, y, z, 0.52, 0.56, 0.6, 0.78, 0.52, 0.95, 0.03),
-          capsule(x, y, z, 0.52, 0.56, 0.75, 0.56, 0.5, 1.1, 0.025),
-        ), 0],
-      ], { zMax: 1.15, padX: 0.2 });
-    case D.ROCK: {
-      const sc = 0.8 + hashN(v, 5, d) * 0.35;
-      return model([{ ramp: opt.glow ? R.stalag : R.rock }], [
-        [(x, y, z) => ellip(x, y, z, 0.5, 0.58, 0.08, 0.36 * sc, 0.3 * sc, 0.28 * sc) + (n3(x * 7, y * 7, z * 7, s) - 0.5) * 0.12, 0],
-      ], { zMax: 0.4 * sc, padX: 0.1, grain: 0.3 });
-    }
-    case D.TUFT: {
-      const blades: [number, number, number][] = [];
-      for (let k = 0; k < 7; k++) blades.push([0.3 + hashN(v, k, 1) * 0.4, 0.45 + hashN(v, k, 2) * 0.35, 0.16 + hashN(v, k, 3) * 0.14]);
-      return model([{ ramp: R.leaf, id: MAT.FOLIAGE, bias: 0.6 }], [
-        [(x, y, z) => { let dd = 1e9; for (const [bx, by, h] of blades) dd = Math.min(dd, coneZ(x, y, z, bx, by, 0, h, 0.035)); return dd; }, 0],
-      ], { zMax: 0.32, padX: 0.05, outline: 0.75 });
-    }
-    case D.FLOWER: {
-      const ramps = [R.petal, R.berry, R.gold, R.cloth, R.violet];
-      const ramp = ramps[v % ramps.length];
-      const fl: [number, number][] = [];
-      for (let k = 0; k < 5; k++) fl.push([0.2 + hashN(v, k, 4) * 0.6, 0.3 + hashN(v, k, 5) * 0.55]);
-      return model([{ ramp: R.leaf, id: MAT.FOLIAGE }, { ramp, bias: 0.6 }], [
-        [(x, y, z) => { let dd = 1e9; for (const [fx, fy] of fl) dd = Math.min(dd, cylZ(x, y, z, fx, fy, 0, 0.1, 0.018)); return dd; }, 0],
-        [(x, y, z) => { let dd = 1e9; for (const [fx, fy] of fl) dd = Math.min(dd, sph(x, y, z, fx, fy, 0.13, 0.065)); return dd; }, 1],
-      ], { zMax: 0.22, padX: 0.05, outline: 0.7 });
-    }
-    case D.CACTUS:
-      return model([{ ramp: R.cactus }, { ramp: R.petal }], [
-        [(x, y, z) => Math.min(
-          capsule(x, y, z, 0.5, 0.56, 0, 0.5, 0.56, 0.78, 0.11),
-          smin(capsule(x, y, z, 0.5, 0.56, 0.38, 0.26, 0.56, 0.4, 0.065), capsule(x, y, z, 0.26, 0.56, 0.4, 0.26, 0.56, 0.62, 0.065), 0.05),
-          smin(capsule(x, y, z, 0.5, 0.56, 0.5, 0.74, 0.56, 0.52, 0.06), capsule(x, y, z, 0.74, 0.56, 0.52, 0.74, 0.56, 0.7, 0.06), 0.05),
-        ), 0],
-        [(x, y, z) => sph(x, y, z, 0.5, 0.56, 0.9, 0.05), 1],
-      ], { zMax: 0.98, padX: 0.1 });
-    case D.CRYSTAL: {
-      const ramp = v % 2 ? R.magenta : R.cyan;
-      const em: [number, number, number] = v % 2 ? [150, 40, 170] : [30, 130, 180];
-      const sh: [number, number, number, number][] = [[0.5, 0.56, 0.78, 0.15], [0.31, 0.62, 0.48, 0.1], [0.68, 0.5, 0.55, 0.11], [0.56, 0.7, 0.3, 0.08]];
-      return model([{ ramp, id: MAT.GLOSS, emit: em, bias: 0.4 }], [
-        [(x, y, z) => { let dd = 1e9; for (const [cx, cy, h, r] of sh) dd = Math.min(dd, coneZ(x, y, z, cx, cy, 0, h, r)); return dd; }, 0],
-      ], { zMax: 0.8, padX: 0.1, grain: 0.2 });
-    }
-    case D.MUSHROOM: {
-      const caps: [number, number, number][] = [[0.42, 0.55, 1], [0.66, 0.66, 0.65], [0.3, 0.72, 0.5]].slice(0, 1 + (v % 3)) as [number, number, number][];
-      return model([{ ramp: R.stem }, opt.glow ? { ramp: R.capGlow, emit: [20, 110, 200], id: MAT.GLOSS } : { ramp: R.capRed }], [
-        [(x, y, z) => { let dd = 1e9; for (const [cx, cy, k] of caps) dd = Math.min(dd, cylZ(x, y, z, cx, cy, 0, 0.22 * k, 0.045 * k)); return dd; }, 0],
-        [(x, y, z) => { let dd = 1e9; for (const [cx, cy, k] of caps) dd = Math.min(dd, Math.max(ellip(x, y, z, cx, cy, 0.2 * k, 0.17 * k, 0.17 * k, 0.12 * k), 0.2 * k - z)); return dd; }, 1],
-      ], { zMax: 0.36, padX: 0.1 });
-    }
-    case D.PILLAR:
-      return model([{ ramp: R.stone }], [
-        [(x, y, z) => Math.min(
-          cylZ(x, y, z, 0.5, 0.56, 0, 1.25, 0.19) + Math.max(0, Math.cos(Math.atan2(y - 0.56, x - 0.5) * 8)) * 0.015,
-          box(x, y, z, 0.5, 0.56, 0.06, 0.28, 0.28, 0.06, 0.01),
-          box(x, y, z, 0.5, 0.56, 1.3, 0.28, 0.28, 0.07, 0.01),
-        ), 0],
-      ], { zMax: 1.4, padX: 0.1, grain: 0.3 });
-    case D.REED: {
-      const rs: [number, number, number][] = [];
-      for (let k = 0; k < 6; k++) rs.push([0.2 + hashN(v, k, 6) * 0.6, 0.4 + hashN(v, k, 7) * 0.45, 0.3 + hashN(v, k, 8) * 0.35]);
-      return model([{ ramp: R.reed, id: MAT.FOLIAGE }, { ramp: R.cattail }], [
-        [(x, y, z) => { let dd = 1e9; for (const [rx, ry, h] of rs) dd = Math.min(dd, cylZ(x, y, z, rx, ry, 0, h, 0.018)); return dd; }, 0],
-        [(x, y, z) => { let dd = 1e9; for (const [rx, ry, h] of rs) if (h > 0.45) dd = Math.min(dd, capsule(x, y, z, rx, ry, h - 0.12, rx, ry, h - 0.02, 0.035)); return dd; }, 1],
-      ], { zMax: 0.7, padX: 0.05, outline: 0.7 });
-    }
-    case D.STALAG:
-      return model([{ ramp: R.stalag }], [
-        [(x, y, z) => Math.min(
-          coneZ(x, y, z, 0.5, 0.58, 0, 0.95 + j(3) * 0.2, 0.22),
-          coneZ(x, y, z, 0.3 + j(4) * 0.1, 0.7, 0, 0.45, 0.12),
-        ) + (n3(x * 10, y * 10, z * 10, s) - 0.5) * 0.03, 0],
-      ], { zMax: 1.1, padX: 0.1 });
-  }
-  return null;
+  const make = DECO_MODELS[prop(d)?.model ?? ''];
+  return make ? make(d, v, opt, s, j) : null;
 }
 
 /**
@@ -619,7 +628,6 @@ function sideOf(m: Model, p0: number): Model {
   };
 }
 
-export const DECO_VARIANTS: Record<number, number> = {
-  [D.TREE]: 5, [D.PINE]: 3, [D.PALM]: 2, [D.DEADTREE]: 1, [D.ROCK]: 3, [D.TUFT]: 3, [D.FLOWER]: 5, [D.CACTUS]: 1,
-  [D.CRYSTAL]: 2, [D.MUSHROOM]: 3, [D.PILLAR]: 1, [D.REED]: 2, [D.STALAG]: 2,
-};
+/** how many variants of each prop are baked (content/props.ts) */
+export const DECO_VARIANTS: Record<number, number> = {};
+for (const d of PROP_IDS) { const n = prop(d)!.variants; if (n) DECO_VARIANTS[d] = n; }
