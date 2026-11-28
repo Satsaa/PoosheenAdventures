@@ -293,21 +293,57 @@ function paths(st: ST): void {
         if (st.owner[i] === r.idx && !dim.solid[i] && !st.border[i] && dim.ground[i] === base) dim.ground[i] = T.PATH;
       }
     }
-    const prev = new Map<number, number>([[start, -1]]);
-    const q = [start];
-    for (let k = 0; k < q.length; k++) {
-      const i = q[k];
-      for (const j of [i - w, i + 1, i + w, i - 1]) {
-        if (prev.has(j) || dim.solid[j] || st.owner[j] !== r.idx || st.barriers.has(j)) continue;
-        prev.set(j, i);
-        q.push(j);
+    // Paths run straight or at 45 degrees: the distance from the centre is measured with diagonal
+    // steps (10 straight, 14 diagonal), and each way is traced back down it keeping its heading as
+    // long as it can. A diagonal step is laid as a step of a staircase (one tile across, one along),
+    // so the path stays walkable tile to tile; the ground's 45 degree edges draw it as a straight line.
+    const open = (j: number) => !dim.solid[j] && st.owner[j] === r.idx && !st.barriers.has(j);
+    const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0], [1, -1], [1, 1], [-1, 1], [-1, -1]] as const;
+    const step = (i: number, k: number): number => {
+      const [dx, dy] = DIRS[k], j = i + dy * w + dx;
+      if (!open(j)) return -1;
+      // a diagonal step only where both tiles beside it are open: it is laid through one of them
+      return k < 4 || (open(i + dx) && open(i + dy * w)) ? j : -1;
+    };
+    const dist = new Map<number, number>([[start, 0]]);
+    const buckets: number[][] = [[start]];
+    for (let c = 0; c < buckets.length; c++) {
+      for (const i of buckets[c] ?? []) {
+        if (dist.get(i) !== c) continue;
+        for (let k = 0; k < 8; k++) {
+          const j = step(i, k);
+          if (j < 0) continue;
+          const nd = c + (k < 4 ? 10 : 14);
+          if (nd >= (dist.get(j) ?? Infinity)) continue;
+          dist.set(j, nd);
+          (buckets[nd] ??= []).push(j);
+        }
       }
     }
     const base = STYLES[r.biome].ground;
+    const lay = (i: number) => { if (dim.ground[i] === base) dim.ground[i] = T.PATH; st.reserved[i] = 1; };
     for (const m of st.mouths[r.idx]) {
-      for (let i = prev.has(m) ? m : -1; i >= 0; i = prev.get(i)!) {
-        if (dim.ground[i] === base) dim.ground[i] = T.PATH;
-        st.reserved[i] = 1;
+      if (!dist.has(m)) continue;
+      let i = m, head = -1;
+      lay(i);
+      while (i !== start) {
+        // downhill along a shortest way; of the equal ones, the same heading, then onto a path already laid
+        let best = -1, bk = -1, bScore = Infinity;
+        for (let k = 0; k < 8; k++) {
+          const j = step(i, k);
+          if (j < 0 || dist.get(j) === undefined || dist.get(j)! + (k < 4 ? 10 : 14) !== dist.get(i)) continue;
+          const score = (k === head ? 0 : 2) + (dim.ground[j] === T.PATH ? 0 : 1);
+          if (score < bScore) { bScore = score; best = j; bk = k; }
+        }
+        if (best < 0) break;
+        if (bk >= 4) {
+          // the staircase step: through the tile across the heading's first axis (the same side every time)
+          const [dx] = DIRS[bk];
+          lay(i + dx);
+        }
+        head = bk;
+        i = best;
+        lay(i);
       }
     }
   }
