@@ -57,10 +57,19 @@ const HOUSES: Shape[] = [
   [...rect(-2, 1, -2, -1), ...rect(0, 1, -3, -3)], // L, mirrored
   [...rect(-2, 2, -3, -2), ...rect(-1, 1, -1, -1)], // T
 ];
-const HALLS: Record<string, Shape[]> = {
-  dungeon: [rect(-2, 2, -3, -1), [...rect(-2, 2, -2, -1), ...rect(-1, 1, -3, -3)]],
-  sanctum: [[...rect(-2, 2, -3, -1), ...rect(-1, 1, -4, -4)]],
-  shop: [rect(-1, 2, -2, -1), rect(-1, 1, -2, -1)],
+/** Halls, largest first: a temple takes the largest that fits, and only then a smaller one. */
+const HALLS: Record<string, Shape[][]> = {
+  dungeon: [
+    [[...rect(-4, 4, -4, -1), ...rect(-3, 3, -6, -5)], [...rect(-4, 4, -3, -1), ...rect(-2, 2, -6, -4)]],
+    [[...rect(-3, 3, -4, -1), ...rect(-2, 2, -5, -5)], rect(-3, 3, -5, -1)],
+    [rect(-2, 2, -3, -1), [...rect(-2, 2, -2, -1), ...rect(-1, 1, -3, -3)]],
+  ],
+  sanctum: [
+    [[...rect(-4, 4, -4, -1), ...rect(-3, 3, -6, -5), ...rect(-1, 1, -7, -7)]],
+    [[...rect(-3, 3, -4, -1), ...rect(-2, 2, -5, -5), ...rect(-1, 1, -6, -6)]],
+    [[...rect(-2, 2, -3, -1), ...rect(-1, 1, -4, -4)]],
+  ],
+  shop: [[rect(-1, 2, -2, -1), rect(-1, 1, -2, -1)]],
 };
 const LOOKS: Record<string, string[]> = {
   house: ['timber-red', 'timber-blue', 'thatch', 'timber-green'], shop: ['timber-gold'], dungeon: ['stone-moss', 'stone-dark'], sanctum: ['marble'],
@@ -134,9 +143,11 @@ export function placeFeatures(sts: Map<DimId, ST>, drop: (edgeId: string) => voi
           // sky use the local material instead (rock, stalagmites, pillars)
           const built = st.bp.kind === 'overworld' && kind !== 'cave';
           const plain = HOUSES[0];
-          let shape = built ? rng.pick(HALLS[kind] ?? HOUSES) : plain;
+          // a hall tries one of its largest shapes first, then one of each smaller size, then a plain house
+          const tries = built ? (HALLS[kind] ?? [HOUSES]).map((sizes) => rng.pick(sizes)) : [plain];
+          let shape = tries[0];
           let at: { x: number; y: number } | null = null;
-          for (const s of [shape, plain]) {
+          for (const s of [...tries, plain]) {
             const xs = s.map((o) => o[0]), ys = s.map((o) => o[1]);
             const x0 = Math.min(...xs) - 1, y0 = Math.min(...ys) - 1, x1 = Math.max(...xs) + 1;
             // a town is laid out: houses stand in rows along streets, on the lot nearest the square that is still free
@@ -154,7 +165,7 @@ export function placeFeatures(sts: Map<DimId, ST>, drop: (edgeId: string) => voi
               return x >= 1 && y >= 1 && x < w - 1 && y < st.h - 1 && st.owner[i] === r.idx && !st.reserved[i] && !st.river[i] && !st.barriers.has(i)
                 && dim.elev[i] === e && dim.deco[i] !== D.HOUSE && dim.ground[i] !== T.WATER && dim.ground[i] !== T.DEEP && dim.ground[i] !== T.LAVA && dim.ground[i] !== T.VOID && levelAt(dim, i);
             };
-            for (const s of [shape, plain]) {
+            for (const s of [...tries, plain]) {
               const xs = s.map((o) => o[0]), ys = s.map((o) => o[1]);
               const x0 = Math.min(...xs) - 1, y0 = Math.min(...ys) - 1, x1 = Math.max(...xs) + 1;
               let bestD = -1;
