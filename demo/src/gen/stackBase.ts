@@ -397,14 +397,25 @@ export function carveOpenings(st: ST, drop: (edgeId: string) => void): void {
       const overWater = [j - across, j + across].some((t) => st.river[t] && dim.elev[t] < side.elev);
       dim.ground[j] = op.gate === 'water' ? T.WATER : st.river[j] || overWater || st.bp.kind === 'sky' ? T.PLANK : st.bp.kind === 'underworld' ? T.CAVE : T.PATH;
     });
-    const gate = c.path[lastA];
-    st.barriers.set(gate, op.edgeId);
     const dir = (['n', 'e', 's', 'w'] as const)[c.d];
+    // A way between two levels through a cliff that faces south becomes an opening in that cliff: a
+    // notch two (or one) tiles wider than the way on either side, floored at the lower level, with a
+    // flight of stairs as wide across its back. The gate stands one tile wide in the lower region's
+    // rim in front of it (moved there from the higher rim when the way is cut from above).
+    const climb = ra.elev !== rb.elev && !op.oneWay && lastA + 1 < c.path.length;
+    let wide: number[] | null = null, gate = c.path[lastA];
+    if (climb && c.d === 0 && rb.elev > ra.elev) wide = openCliff(st, c.path.slice(lastA + 1), op.b, ra.elev, carved);
+    else if (climb && c.d === 2 && ra.elev > rb.elev) {
+      wide = openCliff(st, c.path.slice(0, lastA + 1).reverse(), op.a, rb.elev, carved);
+      if (wide) gate = c.path[lastA + 1];
+    }
+    st.barriers.set(gate, op.edgeId);
     dim.objects.push({
       id: 'g.' + op.edgeId, kind: op.oneWay ? 'ledge' : 'gate', x: gate % w, y: (gate / w) | 0, label: op.label,
       gate: op.gate, req: op.req, edgeId: op.edgeId, dir,
     });
-    if (ra.elev !== rb.elev && !op.oneWay && lastA + 1 < c.path.length) {
+    if (wide) wide.forEach((t, k) => dim.objects.push({ id: 's.' + op.edgeId + (k ? '.' + k : ''), kind: 'stairs', x: t % w, y: (t / w) | 0, label: 'Stairs', dir }));
+    else if (climb) {
       const s = c.path[lastA + 1];
       dim.objects.push({ id: 's.' + op.edgeId, kind: 'stairs', x: s % w, y: (s / w) | 0, label: 'Stairs', dir });
     }
@@ -415,6 +426,51 @@ export function carveOpenings(st: ST, drop: (edgeId: string) => void): void {
     st.mouths[op.a].push(c.pa);
     st.mouths[op.b].push(c.pb);
   }
+}
+
+/**
+ * Widen the cut through region b's rim (the tiles of `rows`, from the lower side northward) into an
+ * opening in its cliff: the cut and two (or one) tiles either side of it lowered to the lower
+ * region's level, and across its back, on b's open ground right behind the rim, a flight of stairs
+ * as wide. Only where the rim is solid all round the opening and b's open ground lies behind it, so
+ * the opening is closed on its sides and leads nowhere but up. Returns the stair tiles (the middle
+ * one first), or null.
+ */
+function openCliff(st: ST, rows: number[], b: number, lowElev: number, carved: Uint8Array): number[] | null {
+  const { w, dim, border } = st;
+  if (!rows.length) return null;
+  const rb = st.bp.regions[b], ground = STYLES[rb.biome].ground;
+  const rim = (t: number) => st.owner[t] === b && border[t] && dim.solid[t] && !carved[t] && !st.reserved[t] && !st.river[t] && !st.barriers.has(t);
+  const back = rows[rows.length - 1] - w;
+  for (const half of [2, 1]) {
+    let ok = true;
+    for (const j of rows) {
+      for (let k = 1; k <= half && ok; k++) if (!rim(j - k) || !rim(j + k)) ok = false;
+      // (closed on both sides)
+      if (ok && (!dim.solid[j - half - 1] || !dim.solid[j + half + 1])) ok = false;
+      if (!ok) break;
+    }
+    for (let k = -half; k <= half && ok; k++) {
+      const t = back + k;
+      if (dim.solid[t] || border[t] || st.owner[t] !== b || st.river[t] || st.barriers.has(t)) ok = false;
+    }
+    if (!ok) continue;
+    for (const j of rows) for (let k = -half; k <= half; k++) {
+      const t = j + k;
+      carved[t] = 1;
+      st.reserved[t] = 1;
+      dim.solid[t] = 0;
+      dim.deco[t] = D.NONE;
+      dim.region[t] = b;
+      if (k) dim.ground[t] = ground;
+      dim.elev[t] = lowElev;
+    }
+    for (let k = -half; k <= half; k++) st.reserved[back + k] = 1;
+    const out = [back];
+    for (let k = 1; k <= half; k++) out.push(back - k, back + k);
+    return out;
+  }
+  return null;
 }
 
 /**
