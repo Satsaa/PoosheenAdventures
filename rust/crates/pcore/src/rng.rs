@@ -45,7 +45,8 @@ impl Rng {
         let s = to_u32(seed) as f64;
         Self { s: if s == 0.0 { 1.0 } else { s } }
     }
-    /// float in [0,1) — mulberry32
+    /// float in [0,1) — mulberry32 (named as in the TS; not an iterator)
+    #[allow(clippy::should_implement_trait)]
     pub fn next(&mut self) -> f64 {
         self.s += 0x6d2b79f5u32 as f64;
         let mut t = self.s;

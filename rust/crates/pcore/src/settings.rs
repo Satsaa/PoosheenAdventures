@@ -129,7 +129,7 @@ macro_rules! gen_settings {
             }
         }
 
-        /// `SettingKey`s, in the order of the struct (and of `SETTING_DEFS`).
+        /// `SettingKey`s, in the order of the `GenSettings` interface.
         pub const SETTING_KEYS: &[&str] = &[$($key),*];
     };
 }

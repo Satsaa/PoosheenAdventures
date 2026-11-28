@@ -9,7 +9,7 @@ use jsnum::{math, JsSet};
 
 /// Day runs from 6:00 to 18:00.
 pub fn phase_at(hours: f64) -> Phase {
-    if hours >= 6.0 && hours < 18.0 {
+    if (6.0..18.0).contains(&hours) {
         Phase::Day
     } else {
         Phase::Night

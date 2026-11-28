@@ -1,6 +1,10 @@
 //! Command line for the Rust engine. `dump` is the Rust side of the parity gate (parity/run.mjs):
-//!   cli dump <tier> [--only gen|bake] [--case <id-prefix>] [--keep] [--deep]
+//!   cli dump <tier> [--only gen|bake|core] [--case <id-prefix>] [--keep] [--deep]
 //! It writes parity/out/rs/<tier>/manifest.jsonl exactly as parity/ts/dump.ts does for the TS engine.
+//! The per-case core stages read the world the TS engine dumped (golden in: run the TS side with
+//! --keep), from parity/out/ts/<tier>/<case>/world.json.
+
+mod core_stages;
 
 use canon::{sha256_hex, CV};
 use serde_json::Value;
@@ -47,7 +51,7 @@ fn shallow(stage: &str) -> bool {
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.first().map(String::as_str) != Some("dump") {
-        eprintln!("usage: cli dump <tier> [--only gen|bake] [--case <prefix>] [--keep] [--deep]");
+        eprintln!("usage: cli dump <tier> [--only gen|bake|core] [--case <prefix>] [--keep] [--deep]");
         std::process::exit(2);
     }
     let flag = |k: &str| args.iter().position(|a| a == k).map(|i| args.get(i + 1).cloned().unwrap_or_default());
@@ -62,6 +66,19 @@ fn main() {
     fs::create_dir_all(&dir).unwrap();
     let manifest = fs::File::create(format!("{dir}/manifest.jsonl")).unwrap();
     let out = std::rc::Rc::new(std::cell::RefCell::new(Out { dir, keep, manifest }));
+    let core_on = only.as_deref().is_none_or(|o| o == "core");
+    let core_global = |small: bool| {
+        if !small && "core/rng".starts_with(&prefix) {
+            out.borrow_mut().emit("core/rng", "core.rng", &core_stages::rng_dump());
+        }
+        let id = if small { "core/settings/small" } else { "core/settings/shipped" };
+        if id.starts_with(&prefix) {
+            out.borrow_mut().emit(id, "core.settings", &core_stages::settings_dump());
+        }
+    };
+    if core_on {
+        core_global(false);
+    }
 
     if only.as_deref().is_none_or(|o| o == "gen") {
         let gen_cases = cases["gen"].as_array().unwrap();
@@ -92,6 +109,31 @@ fn main() {
                 out.borrow_mut().emit(&id, "world", &w);
             }
         }
+    }
+    if core_on {
+        // per gen case, on the world the TS engine generated (golden in)
+        for c in cases["gen"].as_array().unwrap() {
+            let id = c["id"].as_str().unwrap();
+            if !id.starts_with(&prefix) {
+                continue;
+            }
+            let tier_dir = std::path::PathBuf::from(format!("parity/out/ts/{tier}"));
+            let f = tier_dir.join(id).join("world.json");
+            if !f.exists() {
+                continue;
+            }
+            let v = pcore::golden::load(&f, &tier_dir.join("big")).unwrap();
+            if v.get("error").is_some() {
+                continue;
+            }
+            let w: pcore::types::World = canon::Canon::from_cv(&v).unwrap_or_else(|e| panic!("{}: {e}", f.display()));
+            let mut o = out.borrow_mut();
+            o.emit(id, "core.solve", &core_stages::solve_dump(&w));
+            o.emit(id, "core.view", &core_stages::view_dump(&w));
+            o.emit(id, "core.req", &core_stages::req_dump(&w));
+        }
+        pcore::settings::use_small_defaults();
+        core_global(true);
     }
     if only.as_deref().is_none_or(|o| o == "bake") {
         for s in cases["bake"].as_array().unwrap() {
