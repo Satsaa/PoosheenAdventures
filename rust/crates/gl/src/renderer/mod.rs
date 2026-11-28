@@ -1,0 +1,432 @@
+//! WebGL2 lit renderer. Port of renderer.ts.
+//!
+//! Static terrain is split into fixed 512x512 px chunks (32x32 tiles at 16 px/tile) of a per-dimension
+//! G-buffer (albedo / normal+height / emissive+material / tile id). Chunks are composed lazily from the
+//! sprite atlas when they first become visible (a few per frame), kept in a global LRU with a memory
+//! budget, and never evicted while the current frame references them. A low-res overview of the whole
+//! dimension (built from tile data in a few ms) is drawn below / instead of chunks when zoomed out and
+//! as the placeholder for chunks not composed yet; it is also the source of the stacked-world ghost.
+//!
+//! Per frame: screen G-buffer (overview + chunks + dynamic object sprites) -> toon-banded lighting with
+//! coloured point lights (culled by a spatial grid) and height-field shadows -> additive particles ->
+//! bloom -> grade/vignette composite.
+//!
+//! Everything the TS takes from other modules (bake, compose, lights, overview, water, props) comes
+//! through [`FrameSources`], called where and in the order the TS calls them.
+//!
+//! The file is split by responsibility: `dims` (per-dimension data and chunks), `frame` and `passes`
+//! (`render`, pass by pass), `sheets` (the textures of the sheets and their uploads).
+
+mod context;
+mod dims;
+mod frame;
+mod passes;
+mod sheets;
+
+use crate::gl::{framebuffer, gl_stats, program, texture, GlStats, Prog, TexOpts};
+use crate::shaders::*;
+use crate::sources::{FrameSources, InstBuf, Layout, Mood, Overview, SheetInfo, FLOATS};
+use jsnum::JsMap;
+use std::rc::Rc;
+use wasm_bindgen::JsCast;
+use web_sys::{
+    HtmlCanvasElement, WebGl2RenderingContext as Gl, WebGlBuffer, WebGlFramebuffer, WebGlRenderbuffer, WebGlTexture, WebGlVertexArrayObject,
+};
+
+/// px per tile of the tile grid (`TILE_PX`, bake/sheet.ts)
+pub const TILE_PX: f64 = 16.0;
+/// never show more than this many chunks at once (big screens zoomed out use the overview)
+const MAX_VISIBLE_CHUNKS: f64 = 40.0;
+/// LRU budget (each chunk = 4 x 512x512 RGBA8 = 4 MB)
+const CHUNK_BUDGET: f64 = 48.0;
+
+struct Chunk {
+    cx: f64,
+    cy: f64,
+    tex: Vec<WebGlTexture>,
+    fbo: WebGlFramebuffer,
+    last_use: f64,
+}
+
+struct DimGL<S: FrameSources> {
+    id: String,
+    /// the dimension this was prepared for (compared, never read through)
+    dim: *const S::Dim,
+    lay: Rc<Layout>,
+    cols: f64,
+    rows: f64,
+    ov: Overview,
+    ov_tex: Vec<WebGlTexture>,
+    lights: S::LightGrid,
+    mask: WebGlTexture,
+    mask_data: Vec<u8>,
+    lift_tex: WebGlTexture,
+    props: S::PropGrid,
+    mood: Rc<Mood>,
+    /// key: cx + cy * 4096
+    chunks: JsMap<i64, Chunk>,
+    last_use: f64,
+}
+
+/// `litStats`: the parts other code reads
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LitStats {
+    pub lights_active: f64,
+    pub counts: Counts,
+    pub chunks_live: f64,
+    pub chunks_composed_last_frame: f64,
+    pub pending_chunks: f64,
+}
+
+/// instance counts of a frame
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Counts {
+    pub props: f64,
+    pub casters: f64,
+    pub actors: f64,
+    pub objects: f64,
+}
+
+/// How many tiles of height one tile of ground lift counts as for light and shadow, per layer (graphics settings).
+fn depth_of(g: &crate::frame::Gfx, kind: &str) -> f64 {
+    match kind {
+        "overworld" => g.depth_overworld,
+        "underworld" => g.depth_underworld,
+        "sky" => g.depth_sky,
+        _ => g.depth_interior,
+    }
+}
+
+pub struct LitRenderer<S: FrameSources> {
+    pub gl: Gl,
+    pub canvas: HtmlCanvasElement,
+    ctx: Rc<context::Ctx>,
+    listeners: Vec<context::Listener>,
+    pub max_tex: f64,
+    /// where the renderer's inputs come from
+    pub src: S,
+    pub stats: LitStats,
+    /// instance counts of the last frame (for tests)
+    pub last_counts: Counts,
+    /// the terrain's sheet
+    sheet: SheetInfo,
+    atlas: Vec<WebGlTexture>,
+    p_sprite: Option<Prog>,
+    p_blit: Option<Prog>,
+    /// average sprite texels when zoomed out (graphics setting)
+    mip_sprites: bool,
+    /// px per tile that sprites are drawn with (the sprite resolution setting)
+    sprite_res: f64,
+    p_light: Option<Prog>,
+    p_point: Option<Prog>,
+    p_bright: Option<Prog>,
+    p_blur: Option<Prog>,
+    p_comp: Option<Prog>,
+    vao_sprite: Option<WebGlVertexArrayObject>,
+    vao_point: Option<WebGlVertexArrayObject>,
+    vao_empty: Option<WebGlVertexArrayObject>,
+    inst_buf: Option<WebGlBuffer>,
+    point_buf: Option<WebGlBuffer>,
+    dims: JsMap<String, DimGL<S>>,
+    world: Option<S::World>,
+    iw: f64,
+    ih: f64,
+    g_tex: Vec<WebGlTexture>,
+    g_fbo: Option<WebGlFramebuffer>,
+    lit_tex: Option<WebGlTexture>,
+    lit_fbo: Option<WebGlFramebuffer>,
+    b_tex: Vec<WebGlTexture>,
+    b_fbo: Vec<WebGlFramebuffer>,
+    hdr: bool,
+    seed: f64,
+    err_logged: bool,
+    point_data: Vec<f32>,
+    chunk_inst: InstBuf,
+    prop_inst: InstBuf,
+    cast_inst: InstBuf,
+    cast_char_inst: InstBuf,
+    char_inst: InstBuf,
+    top_tex: Option<WebGlTexture>,
+    /// standing sprites: their own sheet, baked on demand at the chosen resolution
+    spr: Option<SheetInfo>,
+    /// texels per px of the tile grid: the texture resolution setting / 16 (1, 2, 4 or 8)
+    tex_s: f64,
+    /// px of the tile grid one terrain chunk spans: fewer the finer the bake, so a chunk's textures stay 1024 or less a side
+    cpx: f64,
+    spr_tex: Vec<WebGlTexture>,
+    char_tex: Vec<WebGlTexture>,
+    char_version: f64,
+    p_caster: Option<Prog>,
+    p_cast_blit: Option<Prog>,
+    cast_tex: Option<WebGlTexture>,
+    cast_fbo: Option<WebGlFramebuffer>,
+    /// sun shadow maps over the caster map: [0..2] the sun and a little to either side of it, [3] scratch
+    sh_tex: Vec<WebGlTexture>,
+    sh_fbo: Vec<WebGlFramebuffer>,
+    p_sun_shadow: Option<Prog>,
+    occ_tex: Option<WebGlTexture>,
+    occ_fbo: Option<WebGlFramebuffer>,
+    depth_rb: Option<WebGlRenderbuffer>,
+    outline_k: [f64; 3],
+    light_w: JsMap<String, f64>,
+    light_dim: Option<String>,
+    lp: Vec<f32>,
+    lc: Vec<f32>,
+    col_cache: JsMap<String, [f64; 3]>,
+    /// frame pixels per bloom pixel
+    bd: f64,
+    sea_avg_at: (Option<f64>, [f64; 3]),
+}
+
+fn prog(p: &Option<Prog>) -> &Prog {
+    p.as_ref().expect("program made in init")
+}
+
+impl<S: FrameSources> LitRenderer<S> {
+    /// `LitRenderer.create(canvas)`: None where WebGL2 (or what the renderer needs of it) is missing.
+    pub fn create(canvas: HtmlCanvasElement, src: S) -> Option<Self> {
+        let attrs = web_sys::WebGlContextAttributes::new();
+        attrs.set_antialias(false);
+        attrs.set_alpha(false);
+        attrs.set_depth(false);
+        attrs.set_stencil(false);
+        attrs.set_premultiplied_alpha(false);
+        attrs.set_preserve_drawing_buffer(false);
+        attrs.set_power_preference(web_sys::WebGlPowerPreference::HighPerformance);
+        let gl = canvas.get_context_with_context_options("webgl2", &attrs).ok()??.dyn_into::<Gl>().ok()?;
+        let mut r = Self::new(canvas, gl, src);
+        r.listeners = context::listen(&r.canvas, &r.ctx);
+        match r.init() {
+            Ok(()) => Some(r),
+            Err(e) => {
+                web_sys::console::warn_2(&"lit renderer unavailable:".into(), &e.into());
+                None
+            }
+        }
+    }
+
+    fn new(canvas: HtmlCanvasElement, gl: Gl, src: S) -> Self {
+        Self {
+            gl,
+            canvas,
+            ctx: Rc::new(context::Ctx::default()),
+            listeners: vec![],
+            max_tex: 4096.0,
+            src,
+            stats: LitStats::default(),
+            last_counts: Counts::default(),
+            sheet: SheetInfo::default(),
+            atlas: vec![],
+            p_sprite: None,
+            p_blit: None,
+            mip_sprites: true,
+            sprite_res: 16.0,
+            p_light: None,
+            p_point: None,
+            p_bright: None,
+            p_blur: None,
+            p_comp: None,
+            vao_sprite: None,
+            vao_point: None,
+            vao_empty: None,
+            inst_buf: None,
+            point_buf: None,
+            dims: JsMap::new(),
+            world: None,
+            iw: 0.0,
+            ih: 0.0,
+            g_tex: vec![],
+            g_fbo: None,
+            lit_tex: None,
+            lit_fbo: None,
+            b_tex: vec![],
+            b_fbo: vec![],
+            hdr: false,
+            seed: 1.0,
+            err_logged: false,
+            point_data: vec![0.0; 7 * 320],
+            chunk_inst: InstBuf::new(),
+            prop_inst: InstBuf::new(),
+            cast_inst: InstBuf::new(),
+            cast_char_inst: InstBuf::new(),
+            char_inst: InstBuf::new(),
+            top_tex: None,
+            spr: None,
+            tex_s: 0.0,
+            cpx: 512.0,
+            spr_tex: vec![],
+            char_tex: vec![],
+            char_version: -1.0,
+            p_caster: None,
+            p_cast_blit: None,
+            cast_tex: None,
+            cast_fbo: None,
+            sh_tex: vec![],
+            sh_fbo: vec![],
+            p_sun_shadow: None,
+            occ_tex: None,
+            occ_fbo: None,
+            depth_rb: None,
+            outline_k: [0.35, 0.35, 0.0],
+            light_w: JsMap::new(),
+            light_dim: None,
+            lp: vec![0.0; MAX_LIGHTS * 4],
+            lc: vec![0.0; MAX_LIGHTS * 4],
+            col_cache: JsMap::new(),
+            bd: 4.0,
+            sea_avg_at: (None, [0.03, 0.1, 0.25]),
+        }
+    }
+
+    fn init(&mut self) -> Result<(), String> {
+        let gl = self.gl.clone();
+        if gl.get_parameter(Gl::MAX_DRAW_BUFFERS).ok().and_then(|v| v.as_f64()).unwrap_or(0.0) < 4.0 {
+            return Err("needs 4 draw buffers".into());
+        }
+        self.max_tex = jsnum::math::min(16384.0, gl.get_parameter(Gl::MAX_TEXTURE_SIZE).ok().and_then(|v| v.as_f64()).unwrap_or(0.0));
+        if self.max_tex < 2048.0 {
+            return Err("MAX_TEXTURE_SIZE too small".into());
+        }
+        self.hdr = gl.get_extension("EXT_color_buffer_float").ok().flatten().is_some();
+        self.use_resolution(16.0)?;
+        let lin = TexOpts { min: Some(Gl::LINEAR), mag: Some(Gl::LINEAR), ..Default::default() };
+        let cast = texture(&gl, 1024.0, 1024.0, lin);
+        self.cast_fbo = Some(framebuffer(&gl, &[&cast])?);
+        self.cast_tex = Some(cast);
+        // (half floats where they can be drawn to: the heights lose nothing over the passes that build them)
+        let sh_opt = if self.hdr { TexOpts { internal: Some(Gl::RGBA16F), ty: Some(Gl::HALF_FLOAT), ..lin } } else { lin };
+        self.sh_tex = (0..4).map(|_| texture(&gl, 1024.0, 1024.0, sh_opt)).collect();
+        self.sh_fbo = self.sh_tex.iter().map(|t| framebuffer(&gl, &[t])).collect::<Result<_, _>>()?;
+        self.p_sun_shadow = Some(program(&gl, FULL_VS, SUNSHADOW_FS, "sunShadow")?);
+        self.p_caster = Some(program(&gl, SPRITE_VS, CASTER_FS, "caster")?);
+        self.p_cast_blit = Some(program(&gl, QUAD_VS, CASTBLIT_FS, "castBlit")?);
+        // (atlasColors(false / true): the overview's colours are the overview source's to take from the sheet)
+        self.p_sprite = Some(program(&gl, SPRITE_VS, SPRITE_FS, "sprite")?);
+        self.p_blit = Some(program(&gl, QUAD_VS, BLIT_FS, "blit")?);
+        self.p_light = Some(program(&gl, FULL_VS, LIGHT_FS, "light")?);
+        self.p_point = Some(program(&gl, POINT_VS, POINT_FS, "point")?);
+        self.p_bright = Some(program(&gl, FULL_VS, BRIGHT_FS, "bright")?);
+        self.p_blur = Some(program(&gl, FULL_VS, BLUR_FS, "blur")?);
+        self.p_comp = Some(program(&gl, FULL_VS, COMPOSITE_FS, "composite")?);
+        let vao_sprite = gl.create_vertex_array().ok_or("createVertexArray")?;
+        gl.bind_vertex_array(Some(&vao_sprite));
+        let quad = gl.create_buffer().ok_or("createBuffer")?;
+        crate::gl::count(|s| s.buffers += 1);
+        gl.bind_buffer(Gl::ARRAY_BUFFER, Some(&quad));
+        let q = js_sys::Float32Array::from(&[0.0f32, 0.0, 1.0, 0.0, 0.0, 1.0, 1.0, 1.0][..]);
+        gl.buffer_data_with_array_buffer_view(Gl::ARRAY_BUFFER, &q, Gl::STATIC_DRAW);
+        gl.enable_vertex_attrib_array(0);
+        gl.vertex_attrib_pointer_with_i32(0, 2, Gl::FLOAT, false, 0, 0);
+        let inst = gl.create_buffer().ok_or("createBuffer")?;
+        crate::gl::count(|s| s.buffers += 1);
+        gl.bind_buffer(Gl::ARRAY_BUFFER, Some(&inst));
+        for k in 0..4u32 {
+            gl.enable_vertex_attrib_array(1 + k);
+            gl.vertex_attrib_pointer_with_i32(1 + k, 4, Gl::FLOAT, false, (FLOATS * 4) as i32, (k * 16) as i32);
+            gl.vertex_attrib_divisor(1 + k, 1);
+        }
+        let vao_point = gl.create_vertex_array().ok_or("createVertexArray")?;
+        gl.bind_vertex_array(Some(&vao_point));
+        let point = gl.create_buffer().ok_or("createBuffer")?;
+        crate::gl::count(|s| s.buffers += 1);
+        gl.bind_buffer(Gl::ARRAY_BUFFER, Some(&point));
+        gl.enable_vertex_attrib_array(0);
+        gl.vertex_attrib_pointer_with_i32(0, 4, Gl::FLOAT, false, 28, 0);
+        gl.enable_vertex_attrib_array(1);
+        gl.vertex_attrib_pointer_with_i32(1, 3, Gl::FLOAT, false, 28, 16);
+        self.vao_empty = Some(gl.create_vertex_array().ok_or("createVertexArray")?);
+        gl.bind_vertex_array(None);
+        self.vao_sprite = Some(vao_sprite);
+        self.vao_point = Some(vao_point);
+        self.inst_buf = Some(inst);
+        self.point_buf = Some(point);
+        self.iw = 0.0;
+        self.ih = 0.0;
+        self.g_tex = vec![];
+        self.g_fbo = None;
+        self.lit_fbo = None;
+        self.lit_tex = None;
+        self.b_tex = vec![];
+        self.b_fbo = vec![];
+        Ok(())
+    }
+
+    pub fn hdr_supported(&self) -> bool {
+        self.hdr
+    }
+
+    pub fn set_world(&mut self, world: S::World, seed: f64) {
+        self.poll();
+        self.world = Some(world);
+        self.seed = seed;
+        self.free_dims(None);
+        // (every chunk is composed again for the new world, and bakes the pieces it needs)
+        self.src.reset_wall_sprites();
+    }
+
+    /// Texels per tile for every texture (16, 32, 64 or 128). Call between frames: it drops what was composed, and the fog mask must be sent again.
+    pub fn set_resolution(&mut self, px_per_tile: f64) -> Result<(), String> {
+        self.poll();
+        self.use_resolution(if px_per_tile == 0.0 || px_per_tile.is_nan() { 16.0 } else { px_per_tile })
+    }
+
+    /// The shape of the terrain changed (wall face sizes): every composed chunk is stale.
+    pub fn reset_terrain(&mut self) {
+        self.poll();
+        self.free_dims(None);
+    }
+
+    /// world-tile bounds of the static lights / tiles: for tests
+    pub fn gl_stats(&self) -> (usize, usize, GlStats) {
+        (self.dims.len(), self.chunk_count(), gl_stats())
+    }
+
+    /// `[r, g, b]` (0..1) of a css colour (`rgb(...)`, `rgba(...)` or hex)
+    fn rgb(&mut self, col: &str) -> [f64; 3] {
+        if let Some(c) = self.col_cache.get(col) {
+            return *c;
+        }
+        let c = match rgb_fn(col) {
+            Some(m) => [m[0] / 255.0, m[1] / 255.0, m[2] / 255.0],
+            None => hex_rgb(col).map(|v| v / 255.0),
+        };
+        self.col_cache.set(col.to_owned(), c);
+        c
+    }
+}
+
+/// `/rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(col)`, the three numbers
+fn rgb_fn(col: &str) -> Option<[f64; 3]> {
+    let at = col.find("rgb(").or_else(|| col.find("rgba("))?;
+    let rest = &col[at..];
+    let rest = &rest[rest.find('(')? + 1..];
+    let mut out = [0.0; 3];
+    let mut s = rest;
+    for (k, o) in out.iter_mut().enumerate() {
+        if k > 0 {
+            s = s.strip_prefix(',')?.trim_start_matches(|c: char| jsnum::fmt::is_js_whitespace(c));
+        }
+        let n = s.bytes().take_while(u8::is_ascii_digit).count();
+        if n == 0 {
+            return None;
+        }
+        *o = jsnum::parse_float(&s[..n]);
+        s = &s[n..];
+    }
+    Some(out)
+}
+
+/// `hexRgb` (render/util.ts)
+fn hex_rgb(hex: &str) -> [f64; 3] {
+    let mut h: String = hex.replacen('#', "", 1);
+    if h.encode_utf16().count() == 3 {
+        let c: Vec<char> = h.chars().collect();
+        h = [c[0], c[0], c[1], c[1], c[2], c[2]].iter().collect();
+    }
+    let six: String = h.chars().take(6).collect();
+    let n = jsnum::parse_int_radix(&six, 16.0);
+    if !n.is_finite() {
+        return [128.0, 128.0, 128.0];
+    }
+    [jsnum::conv::and(jsnum::shr(n, 16.0) as f64, 255.0) as f64, jsnum::conv::and(jsnum::shr(n, 8.0) as f64, 255.0) as f64, jsnum::conv::and(n, 255.0) as f64]
+}

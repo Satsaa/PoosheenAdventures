@@ -10,5 +10,16 @@ workspace = true
 [dependencies]
 jsnum = { path = "../jsnum" }
 pcore = { path = "../pcore" }
-content = { path = "../content" }
+canon = { path = "../canon" }
 render = { path = "../render" }
+bake = { path = "../bake" }
+gen = { path = "../gen" }
+base64 = "0.22"
+wasm-bindgen = "=0.2.130"
+js-sys = "0.3"
+web-sys = { version = "0.3", features = [
+  "Window", "Document", "Element", "HtmlCanvasElement", "Event", "EventTarget", "console",
+  "WebGl2RenderingContext", "WebGlTexture", "WebGlFramebuffer", "WebGlBuffer", "WebGlProgram", "WebGlShader",
+  "WebGlUniformLocation", "WebGlVertexArrayObject", "WebGlRenderbuffer", "WebGlActiveInfo", "WebGlContextAttributes",
+  "WebGlPowerPreference",
+] }

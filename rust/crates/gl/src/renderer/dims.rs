@@ -1,0 +1,376 @@
+//! Per-dimension data (layout, overview, lights, masks) and the terrain chunks: renderer.ts from
+//! `freeChunk` to `blitLayer`.
+
+use super::{prog, Chunk, DimGL, LitRenderer, TILE_PX};
+use crate::gl::{del_framebuffer, del_texture, framebuffer, texture, TexOpts};
+use crate::sources::{DimMetaIn, DimView, FrameSources, InstBuf, TileRect, WallPatterns};
+use jsnum::math::{ceil, floor, max, min};
+use pcore::env::perf_now;
+use pcore::types::T;
+use std::collections::HashSet;
+use std::rc::Rc;
+use web_sys::{WebGl2RenderingContext as Gl, WebGlTexture};
+
+/// `Uint8Array` store
+fn u8s(x: f64) -> u8 {
+    jsnum::to_u8(x)
+}
+
+impl<S: FrameSources> LitRenderer<S> {
+    fn free_chunk(gl: &Gl, lost: bool, c: &Chunk) {
+        if !lost {
+            c.tex.iter().for_each(|t| del_texture(gl, Some(t)));
+            del_framebuffer(gl, Some(&c.fbo));
+        }
+    }
+
+    pub(super) fn free_dims(&mut self, keep: Option<&HashSet<String>>) {
+        let (gl, lost) = (&self.gl, self.lost());
+        let ids: Vec<String> = self.dims.keys().cloned().collect();
+        for id in ids {
+            if keep.is_some_and(|k| k.contains(&id)) {
+                continue;
+            }
+            let d = self.dims.get_mut(&id).expect("listed");
+            for c in d.chunks.values() {
+                Self::free_chunk(gl, lost, c);
+            }
+            d.chunks.clear();
+            if !lost {
+                d.ov_tex.iter().for_each(|t| del_texture(gl, Some(t)));
+                del_texture(gl, Some(&d.mask));
+                del_texture(gl, Some(&d.lift_tex));
+            }
+            self.dims.delete(&id);
+        }
+    }
+
+    /// Per-dimension data: layout, overview textures, light grid, mask. O(tiles) CPU, no chunk is
+    /// composed. Returns the dimension's id (its key in `dims`).
+    pub fn prepare(&mut self, dim: &S::Dim, meta: DimMetaIn) -> String {
+        if let Some(d) = self.dims.get_mut(dim.id()) {
+            if std::ptr::eq(d.dim, dim) {
+                d.last_use = perf_now();
+                return d.id.clone();
+            }
+        }
+        if self.dims.has(dim.id()) {
+            let keep: HashSet<String> = self.dims.keys().filter(|k| k.as_str() != dim.id()).cloned().collect();
+            self.free_dims(Some(&keep));
+        }
+        let gl = self.gl.clone();
+        let _t0 = perf_now();
+        let lay = self.src.layout(dim, meta);
+        let (w, h) = (dim.w(), dim.h());
+        let n = (w * h) as usize;
+        let lift: Vec<f32> = (0..n).map(|i| (lay.lift_px[i] as f64 / TILE_PX) as f32).collect();
+        let under = dim.kind() == "underworld" || dim.kind() == "interior";
+        let opx = self.src.overview_px(w, ceil(lay.h / TILE_PX), self.max_tex);
+        let mut ov = self.src.build_overview(dim, &lift, lay.void_lift_px / TILE_PX, lay.top / TILE_PX, (lay.h - lay.top) / TILE_PX - h, opx, under, &lay);
+        let tex = |data: &[u8], mip: bool, nearest: bool| {
+            let t = texture(
+                &gl,
+                ov.w,
+                ov.h,
+                TexOpts { data: Some(data), min: Some(if nearest { Gl::NEAREST } else if mip { Gl::LINEAR_MIPMAP_LINEAR } else { Gl::LINEAR }), mag: Some(Gl::NEAREST), ..Default::default() },
+            );
+            if mip {
+                gl.generate_mipmap(Gl::TEXTURE_2D);
+            }
+            t
+        };
+        let none = canon::U8a::default();
+        let ov_tex = vec![
+            tex(&ov.alb, true, false),
+            tex(ov.nrm.as_ref().unwrap_or(&none), false, false),
+            tex(ov.emi.as_ref().unwrap_or(&none), false, false),
+            tex(ov.tid.as_ref().unwrap_or(&none), false, true),
+        ];
+        // uploaded; keep albedo-free memory small
+        ov.nrm = None;
+        ov.emi = None;
+        ov.tid = None;
+        let lights = self.src.static_lights(dim, &lay, self.seed);
+        let mut mask_data = vec![0u8; n * 4];
+        // B = river flow direction, A = water kind (static; setMask only rewrites R/G)
+        let wi = self.src.compute_water(dim, meta.ve);
+        // B: river flow code 1..4, or 16 + distance to land for rough (deep) water
+        for i in 0..n {
+            mask_data[i * 4 + 2] = if wi.kind[i] == 2 { u8s(16.0 + wi.dist[i] as f64) } else { wi.flow[i] };
+            mask_data[i * 4 + 3] = wi.kind[i];
+        }
+        // a shore tile cut at 45 degrees shows water on its cut half: that water is of the kind beside it
+        let (wu, hu) = (w as usize, h as usize);
+        for y in 1..hu.saturating_sub(1) {
+            for x in 1..wu.saturating_sub(1) {
+                let i = y * wu + x;
+                if wi.kind[i] != 0 {
+                    continue;
+                }
+                let wet: Vec<usize> = [i - wu, i + 1, i + wu, i - 1].into_iter().filter(|&j| wi.kind[j] != 0).collect();
+                if wet.len() < 2 {
+                    continue;
+                }
+                mask_data[i * 4 + 2] = mask_data[wet[0] * 4 + 2];
+                mask_data[i * 4 + 3] = mask_data[wet[0] * 4 + 3];
+            }
+        }
+        let mask = texture(&gl, w, h, TexOpts { data: Some(&mask_data), ..Default::default() });
+        // R = lift in px, G = what the tile is for the height model, B and A = how much its faces
+        // are scaled sideways and up-down (see TERRAIN_SHAPE; all of it worked out by core/shape.ts)
+        let mut lift_data = vec![0u8; n * 4];
+        let (kind, fits) = (lay.kind.as_ref().expect("layout kinds"), lay.fits.as_ref().expect("layout fits"));
+        let ground = dim.ground();
+        for i in 0..n {
+            lift_data[i * 4] = if ground[i] == T::VOID { 0 } else { u8s(max(0.0, min(255.0, lay.lift_px[i] as f64))) };
+            lift_data[i * 4 + 1] = kind[i];
+            lift_data[i * 4 + 2] = fits[i * 2];
+            lift_data[i * 4 + 3] = fits[i * 2 + 1];
+        }
+        let lift_tex = texture(&gl, w, h, TexOpts { data: Some(&lift_data), ..Default::default() });
+        let props = self.src.build_prop_grid(dim);
+        let (cols, rows) = (ceil(lay.w / self.cpx), ceil(lay.h / self.cpx));
+        let light_grid = self.src.light_grid(&lights);
+        let mood = self.src.mood_for(self.world.as_ref(), dim);
+        let d = DimGL {
+            lift_tex,
+            props,
+            id: dim.id().to_owned(),
+            dim,
+            lay: Rc::new(lay),
+            cols,
+            rows,
+            ov,
+            ov_tex,
+            lights: light_grid,
+            mask,
+            mask_data,
+            mood: Rc::new(mood),
+            chunks: jsnum::JsMap::new(),
+            last_use: perf_now(),
+        };
+        self.dims.set(dim.id().to_owned(), d);
+        dim.id().to_owned()
+    }
+
+    /// Upload the per-tile fog / fresh mask (R = fogged, G = fresh).
+    pub fn set_mask(&mut self, dim: &S::Dim, meta: DimMetaIn, fogged: &dyn Fn(usize) -> bool, fresh: &dyn Fn(usize) -> bool) {
+        self.poll();
+        if self.lost() {
+            return;
+        }
+        let id = self.prepare(dim, meta);
+        let d = self.dims.get_mut(&id).expect("prepared");
+        let m = &mut d.mask_data;
+        let n = (dim.w() * dim.h()) as usize;
+        for i in 0..n {
+            m[i * 4] = if fogged(i) { 255 } else { 0 };
+            m[i * 4 + 1] = if fresh(i) { 255 } else { 0 };
+        }
+        let gl = &self.gl;
+        gl.bind_texture(Gl::TEXTURE_2D, Some(&d.mask));
+        let _ = gl.tex_sub_image_2d_with_i32_and_i32_and_u32_and_type_and_opt_u8_array(
+            Gl::TEXTURE_2D,
+            0,
+            0,
+            0,
+            jsnum::to_i32(dim.w()),
+            jsnum::to_i32(dim.h()),
+            Gl::RGBA,
+            Gl::UNSIGNED_BYTE,
+            Some(m),
+        );
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn draw_sprites(
+        &self, inst: &InstBuf, k: f64, ox: f64, oy: f64, tw: f64, th: f64, tex: &[WebGlTexture], occ: Option<&WebGlTexture>, fade: f64,
+        shape: Option<(&WebGlTexture, &WallPatterns)>, texels_per_px: f64,
+    ) {
+        if inst.n == 0 {
+            return;
+        }
+        let (gl, p) = (&self.gl, prog(&self.p_sprite));
+        gl.use_program(Some(&p.p));
+        for (i, t) in tex.iter().take(3).enumerate() {
+            gl.active_texture(Gl::TEXTURE0 + i as u32);
+            gl.bind_texture(Gl::TEXTURE_2D, Some(t));
+        }
+        gl.uniform1i(p.u("uA"), 0);
+        gl.uniform1i(p.u("uN"), 1);
+        gl.uniform1i(p.u("uE"), 2);
+        gl.uniform1i(p.u("uOccOn"), if occ.is_some() { 1 } else { 0 });
+        gl.uniform1f(p.u("uDepthOn"), if occ.is_some() { 1.0 } else { 0.0 });
+        gl.uniform1f(p.u("uFade"), fade as f32);
+        gl.uniform1f(p.u("uMip"), if occ.is_some() && self.mip_sprites { 1.0 } else { 0.0 });
+        gl.uniform1f(p.u("uS"), texels_per_px as f32);
+        // the resolution slider is in px per tile; a block is how many of the sprite's texels one of those px takes
+        gl.uniform1f(p.u("uBlock"), if occ.is_some() { max(1.0, (16.0 * texels_per_px) / self.sprite_res) as f32 } else { 1.0 });
+        gl.uniform3f(p.u("uOutline"), self.outline_k[0] as f32, self.outline_k[1] as f32, self.outline_k[2] as f32);
+        if let Some(lift) = occ {
+            gl.active_texture(Gl::TEXTURE3);
+            gl.bind_texture(Gl::TEXTURE_2D, self.occ_tex.as_ref());
+            gl.active_texture(Gl::TEXTURE4);
+            gl.bind_texture(Gl::TEXTURE_2D, Some(lift));
+            gl.uniform1i(p.u("uOcc"), 3);
+            gl.uniform1i(p.u("uLift"), 4);
+        }
+        if let Some((lift, walls)) = shape {
+            // static terrain: blend heights of the ground textures (height-blended transitions)
+            gl.active_texture(Gl::TEXTURE5);
+            gl.bind_texture(Gl::TEXTURE_2D, self.top_tex.as_ref());
+            gl.uniform1i(p.u("uHB"), 5);
+            // the per-tile lifts and the wall pattern shape the sloped sides
+            gl.active_texture(Gl::TEXTURE4);
+            gl.bind_texture(Gl::TEXTURE_2D, Some(lift));
+            gl.uniform1i(p.u("uLift"), 4);
+            gl.uniform4fv_with_f32_array(p.u("uWallP"), &f32s(&walls.main));
+            gl.uniform4fv_with_f32_array(p.u("uWallL"), &f32s(&walls.lip));
+        }
+        gl.uniform2f(p.u("uOff"), ox as f32, oy as f32);
+        gl.uniform1f(p.u("uK"), k as f32);
+        gl.uniform2f(p.u("uTarget"), tw as f32, th as f32);
+        gl.bind_vertex_array(self.vao_sprite.as_ref());
+        gl.bind_buffer(Gl::ARRAY_BUFFER, self.inst_buf.as_ref());
+        gl.buffer_data_with_array_buffer_view(Gl::ARRAY_BUFFER, &js_sys::Float32Array::from(inst.used()), Gl::DYNAMIC_DRAW);
+        gl.draw_arrays_instanced(Gl::TRIANGLE_STRIP, 0, 4, inst.n as i32);
+        gl.bind_vertex_array(None);
+    }
+
+    pub(super) fn chunk_count(&self) -> usize {
+        self.dims.values().map(|d| d.chunks.len()).sum()
+    }
+
+    /// Compose one 512x512 chunk of a dimension's static G-buffer; returns its key.
+    pub(super) fn compose_chunk(&mut self, id: &str, dim: &S::Dim, cx: f64, cy: f64) -> Result<i64, String> {
+        let gl = self.gl.clone();
+        let _t0 = perf_now();
+        let lin = TexOpts { min: Some(Gl::LINEAR), mag: Some(Gl::NEAREST), ..Default::default() };
+        // a chunk spans CPX px of the tile grid and holds S texels for each of them
+        let (cpx, s) = (self.cpx, self.tex_s);
+        let (t, chunk_tiles) = (cpx * s, cpx / TILE_PX);
+        let tex = vec![texture(&gl, t, t, lin), texture(&gl, t, t, lin), texture(&gl, t, t, lin), texture(&gl, t, t, TexOpts::default())];
+        let fbo = framebuffer(&gl, &tex.iter().collect::<Vec<_>>())?;
+        let d = self.dims.get(id).expect("prepared");
+        let lay = d.lay.clone();
+        // every tile whose sprites can reach into this chunk: faces drop below their row, lifted tiles and
+        // tall props rise above it, wide props overhang their column
+        let (y0px, y1px) = (cy * cpx, cy * cpx + cpx);
+        let rect = TileRect {
+            x0: cx * chunk_tiles - 1.0,
+            x1: (cx + 1.0) * chunk_tiles + 1.0,
+            y0: floor((y0px - lay.top - TILE_PX - (lay.max_lift_px - lay.void_lift_px)) / TILE_PX) - 1.0,
+            y1: ceil((y1px - lay.top + lay.max_lift_px + 80.0) / TILE_PX) + 1.0,
+        };
+        self.src.build_static(dim, &lay, self.seed, &rect, &mut self.chunk_inst);
+        self.sync_atlas(); // wall tiles baked for this chunk go to the GPU before it is drawn
+        gl.bind_framebuffer(Gl::FRAMEBUFFER, Some(&fbo));
+        gl.viewport(0, 0, jsnum::to_i32(t), jsnum::to_i32(t));
+        gl.disable(Gl::BLEND);
+        gl.clear_color(0.0, 0.0, 0.0, 0.0);
+        gl.clear(Gl::COLOR_BUFFER_BIT);
+        let d = self.dims.get(id).expect("prepared");
+        let walls = lay.walls.as_ref().expect("layout walls");
+        self.draw_sprites(&self.chunk_inst, s, -cx * t, -cy * t, t, t, &self.atlas, None, 1.0, Some((&d.lift_tex, walls)), s);
+        gl.bind_framebuffer(Gl::FRAMEBUFFER, None);
+        // mipmaps of albedo, normal + height and emission, for zoomed-out views (the tile ids are never filtered)
+        for tx in tex.iter().take(3) {
+            gl.bind_texture(Gl::TEXTURE_2D, Some(tx));
+            gl.generate_mipmap(Gl::TEXTURE_2D);
+        }
+        let key = (cx + cy * 4096.0) as i64;
+        let c = Chunk { cx, cy, tex, fbo, last_use: perf_now() };
+        self.dims.get_mut(id).expect("prepared").chunks.set(key, c);
+        Ok(key)
+    }
+
+    /// Evict least-recently-used chunks beyond the budget; chunks of `pinned` (dimension `pin_dim`) are never evicted.
+    pub(super) fn evict(&mut self, pin_dim: &str, pinned: &HashSet<i64>, budget: f64) {
+        let mut n = self.chunk_count() as f64;
+        if n <= budget {
+            return;
+        }
+        let mut all: Vec<(String, i64, f64)> = vec![];
+        for d in self.dims.values() {
+            for (k, c) in d.chunks.iter() {
+                if !(d.id == pin_dim && pinned.contains(k)) {
+                    all.push((d.id.clone(), *k, c.last_use));
+                }
+            }
+        }
+        all.sort_by(|a, b| jsnum::ordering(a.2 - b.2));
+        let lost = self.lost();
+        for (id, k, _) in all {
+            if n <= budget {
+                break;
+            }
+            let d = self.dims.get_mut(&id).expect("listed");
+            Self::free_chunk(&self.gl, lost, d.chunks.get(&k).expect("listed"));
+            d.chunks.delete(&k);
+            n -= 1.0;
+        }
+    }
+
+    pub(super) fn ensure_targets(&mut self, iw: f64, ih: f64, bd: f64) -> Result<(), String> {
+        if iw == self.iw && ih == self.ih && bd == self.bd && self.g_fbo.is_some() {
+            return Ok(());
+        }
+        self.bd = bd;
+        let gl = self.gl.clone();
+        self.g_tex.iter().for_each(|t| del_texture(&gl, Some(t)));
+        del_texture(&gl, self.lit_tex.as_ref());
+        self.b_tex.iter().for_each(|t| del_texture(&gl, Some(t)));
+        del_framebuffer(&gl, self.g_fbo.as_ref());
+        del_framebuffer(&gl, self.lit_fbo.as_ref());
+        self.b_fbo.iter().for_each(|f| del_framebuffer(&gl, Some(f)));
+        self.iw = iw;
+        self.ih = ih;
+        self.g_tex = (0..4).map(|_| texture(&gl, iw, ih, TexOpts::default())).collect();
+        let g_fbo = framebuffer(&gl, &self.g_tex.iter().collect::<Vec<_>>())?;
+        if let Some(rb) = &self.depth_rb {
+            gl.delete_renderbuffer(Some(rb));
+        }
+        let rb = gl.create_renderbuffer().ok_or("createRenderbuffer")?;
+        gl.bind_renderbuffer(Gl::RENDERBUFFER, Some(&rb));
+        gl.renderbuffer_storage(Gl::RENDERBUFFER, Gl::DEPTH_COMPONENT24, jsnum::to_i32(iw), jsnum::to_i32(ih));
+        gl.bind_framebuffer(Gl::FRAMEBUFFER, Some(&g_fbo));
+        gl.framebuffer_renderbuffer(Gl::FRAMEBUFFER, Gl::DEPTH_ATTACHMENT, Gl::RENDERBUFFER, Some(&rb));
+        gl.bind_framebuffer(Gl::FRAMEBUFFER, None);
+        self.depth_rb = Some(rb);
+        self.g_fbo = Some(g_fbo);
+        del_texture(&gl, self.occ_tex.as_ref());
+        del_framebuffer(&gl, self.occ_fbo.as_ref());
+        let occ = texture(&gl, iw, ih, TexOpts::default());
+        self.occ_fbo = Some(framebuffer(&gl, &[&occ])?);
+        self.occ_tex = Some(occ);
+        let lin = TexOpts { min: Some(Gl::LINEAR), mag: Some(Gl::LINEAR), ..Default::default() };
+        let hdr_opt = if self.hdr { TexOpts { internal: Some(Gl::RGBA16F), ty: Some(Gl::HALF_FLOAT), ..lin } } else { lin };
+        let lit = texture(&gl, iw, ih, hdr_opt);
+        self.lit_fbo = Some(framebuffer(&gl, &[&lit])?);
+        self.lit_tex = Some(lit);
+        let (bw, bh) = (max(1.0, ceil(iw / self.bd)), max(1.0, ceil(ih / self.bd)));
+        self.b_tex = (0..3).map(|_| texture(&gl, bw, bh, hdr_opt)).collect();
+        self.b_fbo = self.b_tex.iter().map(|t| framebuffer(&gl, &[t])).collect::<Result<_, _>>()?;
+        Ok(())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn blit_layer(&self, tex: &[WebGlTexture], off_x: f64, off_y: f64, k: f64, tw: f64, th: f64, fade: f64, iw: f64, ih: f64) {
+        let (gl, pb) = (&self.gl, prog(&self.p_blit));
+        for (i, t) in tex.iter().take(4).enumerate() {
+            gl.active_texture(Gl::TEXTURE0 + i as u32);
+            gl.bind_texture(Gl::TEXTURE_2D, Some(t));
+        }
+        gl.uniform2f(pb.u("uOff"), off_x as f32, off_y as f32);
+        gl.uniform1f(pb.u("uK"), k as f32);
+        gl.uniform2f(pb.u("uTex"), tw as f32, th as f32);
+        gl.uniform2f(pb.u("uTarget"), iw as f32, ih as f32);
+        gl.uniform1f(pb.u("uFade"), fade as f32);
+        gl.draw_arrays(Gl::TRIANGLE_STRIP, 0, 4);
+    }
+}
+
+/// a JS number array as uniforms take it
+pub(super) fn f32s(v: &[f64]) -> Vec<f32> {
+    v.iter().map(|&x| x as f32).collect()
+}
