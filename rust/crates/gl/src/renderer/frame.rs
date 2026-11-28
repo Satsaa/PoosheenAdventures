@@ -1,0 +1,411 @@
+//! `render(f)`, its first half: the view, the chunks it needs, the screen G-buffer and the standing
+//! sprites. The second half (shadows, light, bloom, composite) is in `passes`.
+
+use super::{depth_of, prog, Counts, LitRenderer, CHUNK_BUDGET, MAX_VISIBLE_CHUNKS, TILE_PX};
+use crate::frame::LitFrame;
+use crate::sources::{stand_of, DimView, Frame, FrameSources, InstBuf, Layout, Mood, ObjView, Sun, TileRect};
+use jsnum::math::{ceil, floor, hypot2, max, min, min_n, round, sqrt};
+use pcore::env::perf_now;
+use std::collections::HashSet;
+use std::rc::Rc;
+use web_sys::WebGl2RenderingContext as Gl;
+
+/// What the first half of a frame worked out, for the passes after it.
+pub(super) struct View<'f> {
+    pub d_id: String,
+    pub gd_id: Option<String>,
+    pub lay: Rc<Layout>,
+    pub mood: Rc<Mood>,
+    pub rs: f64,
+    pub ow: f64,
+    pub oh: f64,
+    pub tex_s: f64,
+    pub up: f64,
+    pub iw: f64,
+    pub ih: f64,
+    pub bd: f64,
+    pub s: f64,
+    pub k: f64,
+    pub off_x_out: f64,
+    pub off_y_out: f64,
+    pub off_x: f64,
+    pub off_y: f64,
+    pub sun: Option<&'f Sun>,
+    pub vx0: f64,
+    pub vx1: f64,
+    pub vy0: f64,
+    pub vy1: f64,
+    pub visible: Vec<i64>,
+    pub wx0: f64,
+    pub wx1: f64,
+    pub wy0: f64,
+    pub wy1: f64,
+    pub sdir: Vec<f64>,
+    pub depth: f64,
+    pub cr: TileRect,
+    pub cast_r: f64,
+    pub shadows_on: bool,
+    pub night: f64,
+}
+
+/// `ok(v)`: outline strength of a setting
+fn ok(v: &str) -> f64 {
+    if v == "off" {
+        0.0
+    } else if v == "strong" {
+        0.6
+    } else {
+        0.35
+    }
+}
+
+impl<S: FrameSources> LitRenderer<S> {
+    pub fn render(&mut self, f: &LitFrame<S::Dim, S::Obj>) -> Result<(), String> {
+        self.poll();
+        if self.lost() {
+            return Ok(());
+        }
+        let _t0 = perf_now();
+        let g = f.gfx;
+        self.outline_k = [ok(&g.outline_creatures), ok(&g.outline_objects), ok(&g.outline_props)];
+        let rs = f.rs_fix.unwrap_or_else(|| {
+            max(0.2, min_n(&[f.dpr * g.render_scale, sqrt((g.max_pixels * 1e6) / max(1.0, f.css_w * f.css_h)), 2.0 * g.render_scale]))
+        });
+        // the canvas: output pixels
+        let ow = max(1.0, min(self.max_tex, round(f.css_w * rs)));
+        let oh = max(1.0, min(self.max_tex, round(f.css_h * rs)));
+        if self.canvas.width() as f64 != ow || self.canvas.height() as f64 != oh {
+            self.canvas.set_width(ow as u32);
+            self.canvas.set_height(oh as u32);
+        }
+        // Everything is shaded per texel: while a texel of the world is larger than an output pixel, the
+        // G-buffer, the light, shadows and bloom are all one pixel per texel (`up` output pixels each), and
+        // only the final composite scales that up to the canvas, nearest texel, with the camera's part of a
+        // texel applied there so panning stays smooth. Zoomed out, a texel is smaller than a pixel and
+        // the frame is drawn at output size.
+        let tex_s = self.tex_s;
+        let k_out = (f.cam.s * rs) / TILE_PX;
+        let up = if k_out > tex_s { k_out / tex_s } else { 1.0 };
+        let iw = if up > 1.0 { min(self.max_tex, ceil(ow / up) + 1.0) } else { ow };
+        let ih = if up > 1.0 { min(self.max_tex, ceil(oh / up) + 1.0) } else { oh };
+        // bloom: a quarter of the canvas's resolution, as it always was, whatever the frame's (a frame of
+        // one pixel per texel is already `up` canvas pixels a pixel): the glow keeps its size on screen
+        let bd = max(1.0, min(4.0, round(4.0 / up)));
+        self.ensure_targets(iw, ih, bd)?;
+        let d_id = self.prepare(f.dim, f.meta);
+        let gd_id = f.ghost.map(|(gdim, gmeta)| self.prepare(gdim, gmeta));
+        let now = perf_now();
+        self.dims.get_mut(&d_id).expect("prepared").last_use = now;
+        if let Some(id) = &gd_id {
+            self.dims.get_mut(id).expect("prepared").last_use = now;
+        }
+        // bound per-dimension memory between frames: keep the 6 most recently used, never the ones drawn now
+        if self.dims.len() > 6 {
+            let mut keep: Vec<String> = vec![d_id.clone()];
+            if let Some(id) = &gd_id {
+                if !keep.contains(id) {
+                    keep.push(id.clone());
+                }
+            }
+            let mut by_use: Vec<(&String, f64)> = self.dims.iter().map(|(k, d)| (k, d.last_use)).collect();
+            by_use.sort_by(|a, b| jsnum::ordering(b.1 - a.1));
+            for (id, _) in by_use {
+                if keep.len() >= 6 {
+                    break;
+                }
+                if !keep.contains(id) {
+                    keep.push(id.clone());
+                }
+            }
+            let keep: HashSet<String> = keep.into_iter().collect();
+            self.free_dims(Some(&keep));
+        }
+        let d = self.dims.get(&d_id).expect("prepared");
+        let (lay, mood) = (d.lay.clone(), d.mood.clone());
+        let (d_cols, d_rows) = (d.cols, d.rows);
+        let s = f.cam.s;
+        let k = k_out / up;
+        // pixel-snapped camera: move in whole source pixels so sprites never shimmer
+        // camera snapping: 'world' = whole source pixels, 'screen' = whole device (internal) pixels, 'none' = sub-pixel
+        let world = g.pixel_snap == "world" && k_out >= 1.0;
+        let cam_x = if world { round(f.cam.x * TILE_PX) / TILE_PX } else { f.cam.x };
+        let cam_y = if world { round(f.cam.y * TILE_PX) / TILE_PX } else { f.cam.y };
+        let rnd = |v: f64| if g.pixel_snap == "none" { v } else { round(v) };
+        // world px 0 on the canvas (output px), and in the frame (whole frame px: texels line up with them)
+        let off_x_out = rnd((f.css_w / 2.0 - cam_x * s) * rs);
+        let off_y_out = rnd((f.css_h / 2.0 - cam_y * s) * rs - lay.top * k_out);
+        let off_x = if up > 1.0 { ceil(off_x_out / up) } else { off_x_out };
+        let off_y = if up > 1.0 { ceil(off_y_out / up) } else { off_y_out };
+        let s0 = g.detail_distance;
+        let s1 = g.detail_distance + max(0.01, g.detail_fade);
+        let sun = if mood.outdoor { f.sun } else { None };
+
+        // ---- which chunks this frame needs; compose a few, evict only what this frame does not use
+        let (vx0, vx1, vy0, vy1) = (-off_x / k, (iw - off_x) / k, -off_y / k, (ih - off_y) / k); // dim px
+        let cpx = self.cpx;
+        let cx0 = max(0.0, floor(vx0 / cpx));
+        let cx1 = min(d_cols - 1.0, floor(vx1 / cpx));
+        let cy0 = max(0.0, floor(vy0 / cpx));
+        let cy1 = min(d_rows - 1.0, floor(vy1 / cpx));
+        let n_vis = max(0.0, cx1 - cx0 + 1.0) * max(0.0, cy1 - cy0 + 1.0);
+        let mut fade = if s <= s0 {
+            0.0
+        } else if s >= s1 {
+            1.0
+        } else {
+            (s - s0) / (s1 - s0)
+        };
+        if !g.dither {
+            fade = if s >= s0 { 1.0 } else { 0.0 };
+        }
+        if n_vis > MAX_VISIBLE_CHUNKS {
+            fade = 0.0;
+        }
+        let mut visible: Vec<i64> = vec![];
+        let mut missing: Vec<(f64, f64, f64)> = vec![];
+        if fade > 0.0 {
+            let d = self.dims.get_mut(&d_id).expect("prepared");
+            let mut cy = cy0;
+            while cy <= cy1 {
+                let mut cx = cx0;
+                while cx <= cx1 {
+                    let key = (cx + cy * 4096.0) as i64;
+                    if let Some(c) = d.chunks.get_mut(&key) {
+                        c.last_use = now;
+                        visible.push(key);
+                    } else {
+                        missing.push((cx, cy, hypot2((cx + 0.5) * cpx - (vx0 + vx1) / 2.0, (cy + 0.5) * cpx - (vy0 + vy1) / 2.0)));
+                    }
+                    cx += 1.0;
+                }
+                cy += 1.0;
+            }
+            missing.sort_by(|a, b| jsnum::ordering(a.2 - b.2));
+            // small dimensions compose everything at once (no placeholder flash); big ones a few per frame
+            // (chunks span fewer tiles at finer bakes, so more of them are composed per frame)
+            let per_frame = 3.0 * round(512.0 / cpx);
+            let n_missing = missing.len() as f64;
+            let budget = if visible.is_empty() && n_missing <= 9.0 * round(512.0 / cpx) { n_missing } else { per_frame };
+            let mut pinned: HashSet<i64> = visible.iter().copied().collect();
+            self.evict(&d_id, &pinned, max(CHUNK_BUDGET - budget, pinned.len() as f64));
+            let take = min(budget, n_missing) as usize;
+            for &(cx, cy, _) in &missing[..take] {
+                let c = self.compose_chunk(&d_id, f.dim, cx, cy)?;
+                visible.push(c);
+                pinned.insert(c);
+            }
+            self.stats.chunks_composed_last_frame = min(budget, n_missing);
+            missing.drain(..take);
+        } else {
+            self.stats.chunks_composed_last_frame = 0.0;
+        }
+        self.stats.pending_chunks = missing.len() as f64;
+        self.stats.chunks_live = self.chunk_count() as f64;
+        let gl = self.gl.clone();
+        gl.disable(Gl::BLEND);
+        gl.disable(Gl::DEPTH_TEST);
+
+        // ---- pass A: screen G-buffer (overview below, chunks dithered in over it, objects on top)
+        gl.bind_framebuffer(Gl::FRAMEBUFFER, self.g_fbo.as_ref());
+        gl.viewport(0, 0, jsnum::to_i32(iw), jsnum::to_i32(ih));
+        gl.clear_color(0.0, 0.0, 0.0, 0.0);
+        gl.clear(Gl::COLOR_BUFFER_BIT);
+        self.mip_sprites = g.mipmaps;
+        self.sprite_res = self.tex_s * 16.0;
+        let pb = prog(&self.p_blit);
+        gl.use_program(Some(&pb.p));
+        gl.uniform1i(pb.u("uA"), 0);
+        gl.uniform1i(pb.u("uN"), 1);
+        gl.uniform1i(pb.u("uE"), 2);
+        gl.uniform1i(pb.u("uT"), 3);
+        gl.bind_vertex_array(self.vao_empty.as_ref());
+        let d = self.dims.get(&d_id).expect("prepared");
+        let ov_k = k * TILE_PX / d.ov.opx;
+        if fade < 1.0 || !missing.is_empty() {
+            self.blit_layer(&d.ov_tex, off_x, off_y, ov_k, d.ov.w, d.ov.h, 1.0, iw, ih);
+        }
+        if fade > 0.0 {
+            for key in &visible {
+                let c = d.chunks.get(key).expect("visible");
+                // mipmapped only while minified and wanted; otherwise exactly the pixels that were composed
+                let min_f = if g.mipmaps && k < tex_s { Gl::LINEAR_MIPMAP_LINEAR } else { Gl::LINEAR };
+                for i in 0..3 {
+                    gl.active_texture(Gl::TEXTURE0 + i as u32);
+                    gl.bind_texture(Gl::TEXTURE_2D, Some(&c.tex[i]));
+                    gl.tex_parameteri(Gl::TEXTURE_2D, Gl::TEXTURE_MIN_FILTER, min_f as i32);
+                }
+                self.blit_layer(&c.tex, off_x + c.cx * cpx * k, off_y + c.cy * cpx * k, k / tex_s, cpx * tex_s, cpx * tex_s, fade, iw, ih);
+            }
+        }
+        // copy the terrain tile ids: sprites test against them for occlusion by raised ground further south
+        gl.bind_framebuffer(Gl::READ_FRAMEBUFFER, self.g_fbo.as_ref());
+        gl.read_buffer(Gl::COLOR_ATTACHMENT3);
+        gl.bind_framebuffer(Gl::DRAW_FRAMEBUFFER, self.occ_fbo.as_ref());
+        let (iwi, ihi) = (jsnum::to_i32(iw), jsnum::to_i32(ih));
+        gl.blit_framebuffer(0, 0, iwi, ihi, 0, 0, iwi, ihi, Gl::COLOR_BUFFER_BIT, Gl::NEAREST);
+        gl.bind_framebuffer(Gl::FRAMEBUFFER, self.g_fbo.as_ref());
+        gl.read_buffer(Gl::COLOR_ATTACHMENT0);
+        self.sync_atlas();
+        self.sync_chars();
+
+        // standing sprites: props from the grid, objects, characters (depth = row order, occluded by terrain)
+        let wx0 = floor(vx0 / TILE_PX) - 1.0;
+        let wx1 = ceil(vx1 / TILE_PX) + 1.0;
+        let wy0 = floor((vy0 - lay.top) / TILE_PX) - 1.0;
+        let wy1 = ceil((vy1 - lay.top + lay.max_lift_px) / TILE_PX) + 3.0;
+        // caster region (world tiles): the view plus the reach of shadows toward the sun
+        let sdir: Vec<f64> = match sun {
+            Some(sn) => sn.dir.clone(),
+            None => mood.key_dir.clone(),
+        };
+        let tan_e = max(0.12, sdir[2] / max(1e-3, hypot2(sdir[0], sdir[1])));
+        // how many tiles of height a tile of ground lift counts as for light, on this layer
+        let depth = depth_of(g, f.dim.kind());
+        // how far shadows reach: the tallest ground in view (scaled) with a tree on it
+        let reach = min(9.0, (lay.max_lift_px / TILE_PX * depth + 3.4) / tan_e + 1.0);
+        let ux = sdir[0] / max(1e-3, hypot2(sdir[0], sdir[1]));
+        let uy = sdir[1] / max(1e-3, hypot2(sdir[0], sdir[1]));
+        let mut cr = TileRect {
+            x0: floor(wx0 + min(0.0, ux * reach)) - 2.0,
+            x1: ceil(wx1 + max(0.0, ux * reach)) + 2.0,
+            y0: floor(wy0 + min(0.0, uy * reach)) - 2.0,
+            y1: ceil(wy1 + max(0.0, uy * reach)) + 2.0,
+        };
+        // caster texels per tile: 16 (a texel per source pixel), but never finer than the screen shows a
+        // tile (zoomed out, a finer map only costs: shadows are built over every texel of it)
+        let mut cast_r = min(16.0, jsnum::math::pow(2.0, ceil(jsnum::math::log2(max(1.0, s * rs)))));
+        while cast_r > 1.0 && ((cr.x1 - cr.x0) * cast_r > 1024.0 || (cr.y1 - cr.y0) * cast_r > 1024.0) {
+            cast_r /= 2.0;
+        }
+        cr.x1 = min(cr.x1, cr.x0 + floor(1024.0 / cast_r));
+        cr.y1 = min(cr.y1, cr.y0 + floor(1024.0 / cast_r));
+        let shadows_on = g.shadows != "off" && fade > 0.0;
+        let night = match sun {
+            Some(sn) => sn.night,
+            None if mood.outdoor => 0.0,
+            None => 1.0,
+        };
+        let mut v = View {
+            d_id, gd_id, lay, mood, rs, ow, oh, tex_s, up, iw, ih, bd, s, k, off_x_out, off_y_out, off_x, off_y, sun, vx0, vx1, vy0, vy1, visible, wx0, wx1, wy0, wy1,
+            sdir, depth, cr, cast_r, shadows_on, night,
+        };
+        self.standing(f, &mut v, fade);
+        self.passes(f, &v)
+    }
+
+    /// The standing sprites of a frame: props, objects and characters, and their shadow casters.
+    fn standing(&mut self, f: &LitFrame<S::Dim, S::Obj>, v: &mut View, fade: f64) {
+        let g = f.gfx;
+        let (lay, cr, s, night, shadows_on) = (v.lay.clone(), v.cr.clone(), v.s, v.night, v.shadows_on);
+        let (wx0, wx1, wy0, wy1) = (v.wx0, v.wx1, v.wy0, v.wy1);
+        let card = g.shadows == "flat";
+        self.prop_inst.n = 0;
+        self.cast_inst.n = 0;
+        self.char_inst.n = 0;
+        self.cast_char_inst.n = 0;
+        let push_caster = |buf: &mut InstBuf, frm: &Frame, gx: f64, gy: f64, l: f64, flip: bool| {
+            if card {
+                buf.push(gx * TILE_PX - frm.ox, gy * TILE_PX + 9.0, frm.w, 2.0, frm.x, frm.y, frm.oy, frm.h, l, 0.0, 0.0, (256 | if flip { 128 } else { 0 }) as f64, 1.0, 1.0, 1.0, 1.0);
+            } else {
+                buf.push(gx * TILE_PX - frm.ox, gy * TILE_PX - frm.ty, frm.w, frm.h, frm.x, frm.y, -1.0, -1.0, l, 0.0, 0.0, if flip { 128.0 } else { 0.0 }, 1.0, 1.0, 1.0, 1.0);
+            }
+        };
+        let d = self.dims.get(&v.d_id).expect("prepared");
+        if fade > 0.0 || shadows_on {
+            let px0 = if shadows_on { min(wx0, cr.x0) } else { wx0 };
+            let px1 = if shadows_on { max(wx1, cr.x1) } else { wx1 };
+            let py0 = if shadows_on { min(wy0, cr.y0) } else { wy0 };
+            let py1 = if shadows_on { max(wy1, cr.y1) } else { wy1 };
+            let w = f.dim.w();
+            for i in self.src.for_props(&d.props, f.dim, px0, py0, px1, py1) {
+                let Some(look) = self.src.prop_look(f.dim, &d.props, i, self.seed) else { continue };
+                let (x, y, l, fm) = (jsnum::rem(i, w), jsnum::to_i32(i / w) as f64, stand_of(&lay, i), &look.frame);
+                if fade > 0.0 && x >= wx0 && x <= wx1 && y >= wy0 && y <= wy1 {
+                    self.prop_inst.push(
+                        x * TILE_PX - fm.ox, lay.top + y * TILE_PX - fm.oy, fm.w, fm.h, fm.x, fm.y, -1.0, -1.0, l / TILE_PX, x, y, 2048.0, look.r, look.g, look.b,
+                        if look.windows { night * 1.2 } else { 1.0 },
+                    );
+                }
+                if shadows_on && x >= cr.x0 && x <= cr.x1 && y >= cr.y0 && y <= cr.y1 {
+                    push_caster(&mut self.cast_inst, fm, x, y, l / TILE_PX, false);
+                }
+            }
+        }
+        let mut n_obj = 0.0;
+        if s >= 4.0 {
+            for od in &f.objs {
+                let (o, done, attach, alpha) = (od.o, od.done, od.attach, od.alpha);
+                let Some(key) = self.src.object_key(o, done, f.dim) else { continue };
+                if key.is_empty() {
+                    continue;
+                }
+                let Some(frm) = self.src.sprite_want(&key) else { continue }; // being baked: it appears as soon as it is
+                let i = o.y() * f.dim.w() + o.x();
+                let l = stand_of(&lay, i);
+                let guard = o.kind_is("gate") && o.gate_is("guard");
+                let tint = if guard { [0.85, 0.45, 0.2] } else { [1.0, 1.0, 1.0] };
+                let dy = if attach && self.src.wall_style(o, &key) { -13.0 } else { 0.0 };
+                let dx = if guard && done { 9.0 } else { 0.0 };
+                let e = if o.gate_is("moon") {
+                    0.3 + night * 1.4
+                } else if o.gate_is("sun") {
+                    0.3 + (1.0 - night) * 1.4
+                } else {
+                    1.0
+                };
+                if fade > 0.0 {
+                    self.prop_inst.push(
+                        o.x() * TILE_PX - frm.ox + dx, lay.top + o.y() * TILE_PX - frm.oy + dy, frm.w, frm.h, frm.x, frm.y, -2.0, alpha, l / TILE_PX, o.x(), o.y(),
+                        (64 | 1024) as f64, tint[0], tint[1], tint[2], e,
+                    );
+                    n_obj += 1.0;
+                }
+                if shadows_on && dy == 0.0 && alpha > 0.5 {
+                    push_caster(&mut self.cast_inst, &frm, o.x() + dx / TILE_PX, o.y(), l / TILE_PX, false);
+                }
+            }
+            self.src.char_atlas(Some(self.tex_s), Some(g.animation_fps));
+            for a in f.actors {
+                let dir = if a.dir == "w" { "e" } else { a.dir.as_str() };
+                let cf = match self.src.char_get(&a.kind, &a.clip, dir) {
+                    Some(c) => Some(c),
+                    None => match self.src.char_get(&a.kind, "idle", dir) {
+                        Some(c) => Some(c),
+                        None => self.src.char_get(&a.kind, "idle", "s"),
+                    },
+                };
+                let Some(cf) = cf else {
+                    self.src.char_request(&a.kind);
+                    continue;
+                };
+                let frm = &cf.frames[jsnum::rem(floor(a.at * cf.fps), cf.frames.len() as f64) as usize];
+                let flip = a.dir == "w";
+                let l = stand_of(&lay, a.tile);
+                let (tx, ty) = (jsnum::rem(a.tile, f.dim.w()), jsnum::to_i32(a.tile / f.dim.w()) as f64);
+                if fade > 0.0 {
+                    self.char_inst.push(
+                        round(a.x * TILE_PX) - frm.ox, lay.top + round(a.y * TILE_PX) - frm.oy, frm.w, frm.h, frm.x, frm.y, -2.0, a.alpha, l / TILE_PX, tx, ty,
+                        (64 | 512 | if flip { 128 } else { 0 }) as f64, a.tint[0], a.tint[1], a.tint[2], a.e,
+                    );
+                }
+                if shadows_on && a.alpha > 0.5 {
+                    push_caster(&mut self.cast_char_inst, frm, a.x, a.y, l / TILE_PX, flip);
+                }
+            }
+        }
+        let (pn, cn, an, acn) = (self.prop_inst.n as f64, self.cast_inst.n as f64, self.char_inst.n as f64, self.cast_char_inst.n as f64);
+        self.last_counts = Counts { props: pn - n_obj, casters: cn + acn, actors: an, objects: n_obj };
+        self.stats.counts = self.last_counts;
+        if pn > 0.0 || an > 0.0 {
+            let gl = &self.gl;
+            gl.enable(Gl::DEPTH_TEST);
+            gl.depth_func(Gl::LESS);
+            gl.depth_mask(true);
+            gl.clear(Gl::DEPTH_BUFFER_BIT);
+            let spr_scale = self.spr.as_ref().and_then(|s| s.scale).unwrap_or(1.0);
+            self.draw_sprites(&self.prop_inst, v.k, v.off_x, v.off_y, v.iw, v.ih, &self.spr_tex, Some(&d.lift_tex), fade, None, spr_scale);
+            self.draw_sprites(&self.char_inst, v.k, v.off_x, v.off_y, v.iw, v.ih, &self.char_tex, Some(&d.lift_tex), fade, None, v.tex_s);
+            gl.disable(Gl::DEPTH_TEST);
+        }
+    }
+}

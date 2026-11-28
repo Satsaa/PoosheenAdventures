@@ -3,3 +3,4 @@ parity/out/
 rust/parity/jsnum/vectors.bin
 rust/parity/jsnum/vectors.counts.json
 .claude/
+rust/.tools/
