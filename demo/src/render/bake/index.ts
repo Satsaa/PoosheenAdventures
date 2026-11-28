@@ -80,7 +80,15 @@ export function bakeAtlas(scale = 1): AssetSheet {
     const N = 16 * scale, m = new Sprite(N, N, 0, 0);
     m.scale = scale;
     const cx = c < 2 ? N : 0, cy = c === 1 || c === 2 ? N : 0;
-    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (Math.abs(x + 0.5 - cx) + Math.abs(y + 0.5 - cy) < N) m.set(x, y, [255, 255, 255], 0, 0, 1, 0, null, 0);
+    // soft like the other blend masks (alpha = weight, 0.5 on the diagonal): a hard cut takes the
+    // diagonal itself, a height blend lets the two grounds' relief move it
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const sd = (Math.abs(x + 0.5 - cx) + Math.abs(y + 0.5 - cy) - N) / scale / Math.SQRT2;
+      const wgt = Math.max(0, Math.min(1, 0.5 - sd / 7));
+      if (wgt <= 0) continue;
+      m.set(x, y, [255, 255, 255], 0, 0, 1, 0, null, 0);
+      m.alb[(y * N + x) * 4 + 3] = Math.max(1, Math.round(wgt * 255));
+    }
     put('dg:' + c, m);
   }
   for (const shape of ['round', 'chamfer', 'rock'] as Shape[]) for (let bits = 0; bits < 16; bits++) put(`wm:${shape}:${bits}`, topMask(shape, bits, scale));

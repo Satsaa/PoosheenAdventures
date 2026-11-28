@@ -240,6 +240,9 @@ export function buildStatic(dim: Dimension, lay: Layout, sheet: AssetSheet, seed
         else inst.push(px, py, P, P, f0.x, f0.y, topMaskF ? topMaskF.x : -1, topMaskF ? topMaskF.y : 0, L / P, x, y, flags | flip);
       } else
       inst.push(px, py, P, P, f0.x, f0.y, -1, flags & (FLAG.BEV_N | FLAG.BEV_W | FLAG.BEV_E | AUTO.IN_NW | AUTO.IN_NE) ? cornerR(g) : 0, L / P, x, y, flags | flip);
+      // blends of other grounds over this tile are height blends: the tint carries this tile's own
+      // ground frame (and whether it is drawn flipped) for the shader to weigh the two grounds' relief
+      const hb = [f0.x, f0.y, flip ? -2 : -1, 1] as const;
       // edge blends with higher-priority neighbours on the same level
       if (p.prio >= 0) {
         const nbs: [number, number, number][] = [[x, y - 1, 0], [x + 1, y, 1], [x, y + 1, 2], [x - 1, y, 3]];
@@ -266,7 +269,7 @@ export function buildStatic(dim: Dimension, lay: Layout, sheet: AssetSheet, seed
           if (!ngl || !mk) continue;
           const nf = ngl[variant(nx, ny, seed + ng, ngl.length)];
           const mv = mk[variant(Math.min(x, nx), Math.min(y, ny), seed + 3 + dir, mk.length)];
-          inst.push(px, py, P, P, nf.x, nf.y, mv.x, mv.y, L / P, x, y, flags & ~(AUTO.CUT_NW | AUTO.CUT_NE));
+          inst.push(px, py, P, P, nf.x, nf.y, mv.x, mv.y, L / P, x, y, flags & ~(AUTO.CUT_NW | AUTO.CUT_NE), ...hb);
         }
         // outer corners: a diagonal neighbour of higher priority whose two orthogonal neighbours are not it
         const cns: [number, number, number][] = [[-1, -1, 0], [1, -1, 1], [1, 1, 2], [-1, 1, 3]];
@@ -276,7 +279,7 @@ export function buildStatic(dim: Dimension, lay: Layout, sheet: AssetSheet, seed
           if (!flatCuts(x, y) && !cutToward(x + dx, y, x, y) && !cutToward(x, y + dy, x, y) && og !== g && og !== T.VOID && og === gAt(x, y + dy) && pal(og).prio > p.prio && !(p.liquid && pal(og).liquid) && lAt(x + dx, y) === L && lAt(x, y + dy) === L) {
             // inner corner: two edges of the same neighbour meet; fill the concave corner
             const ngl = get('g:' + og), mk = get('mi:' + c);
-            if (ngl && mk) inst.push(px, py, P, P, ngl[variant(x + dx, y, seed + og, ngl.length)].x, ngl[variant(x + dx, y, seed + og, ngl.length)].y, mk[0].x, mk[0].y, L / P, x, y, 0);
+            if (ngl && mk) inst.push(px, py, P, P, ngl[variant(x + dx, y, seed + og, ngl.length)].x, ngl[variant(x + dx, y, seed + og, ngl.length)].y, mk[0].x, mk[0].y, L / P, x, y, 0, ...hb);
           }
           if (ng === g || ng === T.VOID || gAt(x + dx, y) === ng || gAt(x, y + dy) === ng) continue;
           if (flatCuts(x + dx, y + dy) || flatCuts(x, y)) continue; // a 45 degree line passes here: no corner blend across it
@@ -286,7 +289,7 @@ export function buildStatic(dim: Dimension, lay: Layout, sheet: AssetSheet, seed
           if (!ngl || !mk) continue;
           const nf = ngl[variant(x + dx, y + dy, seed + ng, ngl.length)];
           const mv = mk[variant(x, y, seed + 5 + c, mk.length)];
-          inst.push(px, py, P, P, nf.x, nf.y, mv.x, mv.y, L / P, x, y, flags & ~(AUTO.CUT_NW | AUTO.CUT_NE));
+          inst.push(px, py, P, P, nf.x, nf.y, mv.x, mv.y, L / P, x, y, flags & ~(AUTO.CUT_NW | AUTO.CUT_NE), ...hb);
         }
       }
       // ground that ends in a 45 degree line: where the same other ground lies on two sides that meet
@@ -298,7 +301,7 @@ export function buildStatic(dim: Dimension, lay: Layout, sheet: AssetSheet, seed
         const og = gAt(x + (c < 2 ? 1 : -1), y), ogl = get('g:' + og), mk = get('dg:' + c);
         if (!ogl || !mk) continue;
         const nf = ogl[variant(x, y, seed + og, ogl.length)];
-        inst.push(px, py, P, P, nf.x, nf.y, mk[0].x, mk[0].y, L / P, x, y, 0);
+        inst.push(px, py, P, P, nf.x, nf.y, mk[0].x, mk[0].y, L / P, x, y, 0, ...hb);
       }
       for (const rf of rims) inst.push(px, py, P, P, rf.x, rf.y, topMaskF ? topMaskF.x : -1, topMaskF ? topMaskF.y : 0, L / P, x, y, 0);
       // foam where a waterfall lands (the water tile north of this one is higher)

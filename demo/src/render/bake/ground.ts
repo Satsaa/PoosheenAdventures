@@ -235,6 +235,17 @@ export function groundTile(g: number, v: number, scale = 1): Sprite {
       const st = Math.max(0, Math.min(top, Math.round(S[i])));
       s.set(x, y, rgb(ramp[st]), -hx * k, -hy * k, 1, H[i], E[i], M[i]);
     }
+  // Blend height (top layer, second byte): where two grounds meet, each texel shows the ground that
+  // stands higher there once the blend mask's weight is added. The texture's own relief (its height
+  // and its light and dark steps, stones and grain standing up, cracks and grout down), each spread
+  // over 0..1 for this tile. Liquids are flat and low: land's relief always shows over them.
+  let h0 = Infinity, h1 = -Infinity, s0 = Infinity, s1 = -Infinity;
+  for (let i = 0; i < NS * NS; i++) { h0 = Math.min(h0, H[i]); h1 = Math.max(h1, H[i]); s0 = Math.min(s0, S[i]); s1 = Math.max(s1, S[i]); }
+  const flat = g === T.WATER || g === T.DEEP || g === T.LAVA;
+  for (let i = 0; i < NS * NS; i++) {
+    const bh = flat ? 0.3 : (h1 > h0 ? (H[i] - h0) / (h1 - h0) : 0.5) * 0.6 + (s1 > s0 ? (S[i] - s0) / (s1 - s0) : 0.5) * 0.4;
+    s.top[i * 2 + 1] = Math.round(bh * 255);
+  }
   return s;
 }
 
@@ -346,9 +357,24 @@ export function cornerMask(c: number, v: number, scale = 1): Sprite {
       const x = dp(tx, scale), y = dp(ty, scale);
       const u = c === 0 || c === 3 ? x + 0.5 : N - (x + 0.5);
       const w = c === 0 || c === 1 ? y + 0.5 : N - (y + 0.5);
-      if (Math.hypot(u, w) < r) s.set(tx, ty, [255, 255, 255], 0, 0, 1, 0, null, 0);
+      softSet(s, tx, ty, Math.hypot(u, w) - r);
     }
   return s;
+}
+
+/** How wide (design px) the soft band of a blend mask is on either side of its outline. */
+const BLEND_BAND = 3.5;
+/**
+ * A blend mask texel from the signed distance to the mask's outline (negative inside): alpha is the
+ * blend weight, 0.5 on the outline, falling to 0 and rising to 1 over BLEND_BAND px either side. A
+ * hard cut (alpha below 0.5 discarded) is the outline itself; a height blend lets each ground's own
+ * relief move the line within the band.
+ */
+function softSet(s: Sprite, tx: number, ty: number, sd: number): void {
+  const wgt = Math.max(0, Math.min(1, 0.5 - sd / (2 * BLEND_BAND)));
+  if (wgt <= 0) return;
+  s.set(tx, ty, [255, 255, 255], 0, 0, 1, 0, null, 0);
+  s.alb[(ty * s.w + tx) * 4 + 3] = Math.max(1, Math.round(wgt * 255));
 }
 
 /** Edge blend mask: alpha = where the neighbour on side `dir` (0 N, 1 E, 2 S, 3 W) bleeds in. foam=true -> wider foam ring. */
@@ -371,11 +397,11 @@ export function edgeMask(dir: number, v: number, foam: boolean, scale = 1): Spri
       if (dir === 1) { u = y + 0.5; w = N - (x + 0.5); }
       else if (dir === 2) { u = N - (x + 0.5); w = N - (y + 0.5); }
       else if (dir === 3) { u = N - (y + 0.5); w = x + 0.5; }
-      let inside = w < (foam ? 1.9 : 0.6);
-      for (const [px, py, r] of pts) if (Math.hypot(u - px, w - py) < r) inside = true;
-      if (!inside) continue;
-      if (foam) s.set(tx, ty, [178, 198, 208], 0, 0, 1, 0.01, null, MAT.FOAM);
-      else s.set(tx, ty, [255, 255, 255], 0, 0, 1, 0, null, 0);
+      // signed distance to the outline: the strip along the edge and the round bites into the tile
+      let sd = w - (foam ? 1.9 : 0.6);
+      for (const [px, py, r] of pts) sd = Math.min(sd, Math.hypot(u - px, w - py) - r);
+      if (foam) { if (sd < 0) s.set(tx, ty, [178, 198, 208], 0, 0, 1, 0.01, null, MAT.FOAM); }
+      else softSet(s, tx, ty, sd);
     }
   return s;
 }
@@ -546,7 +572,8 @@ export function innerMask(c: number, scale = 1): Sprite {
     for (let tx = 0; tx < NS; tx++) {
       const x = dp(tx, scale), y = dp(ty, scale);
       const u = c === 0 || c === 3 ? x + 0.5 : N - (x + 0.5), v = c <= 1 ? y + 0.5 : N - (y + 0.5);
-      if (u < 7 && v < 7 && Math.hypot(7 - u, 7 - v) > 3.5) s.set(tx, ty, [255, 255, 255], 0, 0, 1, 0, null, 0);
+      // inside: u < 7, v < 7 and outside the round of radius 3.5 about (7, 7)
+      softSet(s, tx, ty, Math.max(u - 7, v - 7, 3.5 - Math.hypot(7 - u, 7 - v)));
     }
   return s;
 }

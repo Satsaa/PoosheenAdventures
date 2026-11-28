@@ -168,6 +168,7 @@ void main() {
 export const SPRITE_FS = HDR + `
 uniform sampler2D uA, uN, uE;
 uniform sampler2D uOcc;          // terrain tile ids of the screen (copied)
+uniform sampler2D uHB;           // terrain sheet: G = each ground texel's blend height (terrain draws only)
 uniform int uOccOn;
 ` + TERRAIN_SHAPE + `
 uniform float uFade;             // detail fade (dithered)
@@ -304,7 +305,18 @@ void main() {
   }
   int myRow = int(vInst.z + 0.5);
   if (uDepthOn > 0.5) gl_FragDepth = 1.0 - (float(myRow) * 2.0 + ((flags & 64) != 0 ? 1.0 : 0.0) + 2.0) / 16384.0;
-  if (vSrc.z >= 0.0 && texelFetch(uA, ivec2(vSrc.zw) + lq, 0).a < 0.5) discard;
+  // A blend of a neighbouring ground over this tile: the mask's alpha is the neighbour's weight. With
+  // a height blend (the tint's blue is negative and its red and green hold this tile's own ground
+  // frame) each texel shows whichever ground stands higher there once the weights are added, so
+  // stones and tufts of one ground poke out over the other; otherwise the mask is cut at one half.
+  bool hBlend = vSrc.z >= 0.0 && vTint.b < 0.0;
+  if (hBlend) {
+    float wgt = texelFetch(uA, ivec2(vSrc.zw) + lq, 0).a;
+    if (wgt <= 0.0) discard;
+    ivec2 lo = vTint.b < -1.5 ? ivec2(tSize.x - 1 - lp.x, lp.y) : lp;   // this tile's own ground, as it is flipped
+    float hn = texelFetch(uHB, st, 0).g, ho = texelFetch(uHB, ivec2(vTint.rg) + lo, 0).g;
+    if ((hn - ho) * 0.9 + wgt * 2.0 - 1.0 <= 0.0) discard;
+  } else if (vSrc.z >= 0.0 && texelFetch(uA, ivec2(vSrc.zw) + lq, 0).a < 0.5) discard;
   vec4 n = texelFetch(uN, st, 0);
   vec4 e = texelFetch(uE, st, 0);
   if (mipd) { n = nM; e = eM; }
@@ -312,7 +324,7 @@ void main() {
   vec3 alb = a.rgb;
   // wall-foot base piece (corner texture): an albedo multiplier whose frame travels in the tint
   if ((flags & 8388608) != 0) alb *= texelFetch(uA, ivec2(vTint.rg) + lp, 0).rgb;
-  if (mat == 6) { alb *= vTint.rgb; mat = 0; }
+  if (mat == 6) { if (!hBlend) alb *= vTint.rgb; mat = 0; }
   else if ((flags & 32) != 0) alb *= vTint.rgb;
   float h = face ? vInst.x - (float(lp.y) + 0.5) / (16.0 * uS) + 0.5 / 16.0 : vInst.x + n.a * 255.0 / 40.0 - 1.0;
   vec3 nn = n.rgb * 2.0 - 1.0;
@@ -363,7 +375,7 @@ void main() {
   oA = vec4(alb, 1.0);
   oN = vec4(nn * 0.5 + 0.5, clamp((h + 1.0) * 40.0 / 255.0, 0.0, 1.0));
   // (the material's high bit marks objects: chests, doors, characters)
-  oE = vec4(e.rgb * vTint.a, float(mat + ((flags & 64) != 0 ? 128 : 0)) / 255.0);
+  oE = vec4(e.rgb * (hBlend ? 1.0 : vTint.a), float(mat + ((flags & 64) != 0 ? 128 : 0)) / 255.0);
   int tx = int(vInst.y + 0.5), ty = int(vInst.z + 0.5);
   // (the high bit of B marks a wall face: shadows treat it as the upright side of the ground above it)
   oT = vec4(float(tx & 255), float(ty & 255), float((tx >> 8) + (ty >> 8) * 16 + ((flags & 16777216) != 0 ? 128 : 0)), 0.0) / 255.0;

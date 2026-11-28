@@ -511,7 +511,11 @@ export class LitRenderer {
       gl.uniform1i(p.u.uLift, 4);
     }
     if (shape) {
-      // static terrain: the per-tile lifts and the wall pattern shape the sloped sides
+      // static terrain: blend heights of the ground textures (height-blended transitions)
+      gl.activeTexture(gl.TEXTURE5);
+      gl.bindTexture(gl.TEXTURE_2D, this.topTex);
+      gl.uniform1i(p.u.uHB, 5);
+      // the per-tile lifts and the wall pattern shape the sloped sides
       gl.activeTexture(gl.TEXTURE4);
       gl.bindTexture(gl.TEXTURE_2D, shape.lift);
       gl.uniform1i(p.u.uLift, 4);
