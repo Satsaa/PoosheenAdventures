@@ -903,16 +903,21 @@ void main() {
 
 export const COMPOSITE_FS = HDR + `
 uniform sampler2D uLit, uB1, uB2;
-uniform vec2 uOut;
+uniform vec2 uOut;      // canvas size
+uniform vec2 uIn;       // frame size (one pixel per texel when zoomed in)
+uniform vec3 uMap;      // canvas px -> frame px: frame = canvas * x + (y, z)
 uniform float uHdr, uBloom, uSat, uContrast, uVig, uTime, uMotion, uHaze, uExp;
 uniform int uTone;
 uniform vec3 uShadowTint, uHighTint, uHazeCol;
 out vec4 o;
 void main() {
-  ivec2 ip = ivec2(int(gl_FragCoord.x), int(uOut.y) - 1 - int(gl_FragCoord.y));
-  vec2 uv = (vec2(ip) + 0.5) / uOut;
+  ivec2 op = ivec2(int(gl_FragCoord.x), int(uOut.y) - 1 - int(gl_FragCoord.y));
+  vec2 uv = (vec2(op) + 0.5) / uOut;
+  vec2 fp = (vec2(op) + 0.5) * uMap.x + uMap.yz;
+  ivec2 ip = clamp(ivec2(floor(fp)), ivec2(0), ivec2(uIn) - 1);
   vec3 c = texelFetch(uLit, ip, 0).rgb / uHdr * uExp;
-  vec3 b = texture(uB1, uv).rgb + texture(uB2, uv).rgb * 0.8;
+  vec2 fuv = fp / uIn;
+  vec3 b = texture(uB1, fuv).rgb + texture(uB2, fuv).rgb * 0.8;
   c += b * uBloom;
   if (uHaze > 0.0) {
     float n = sin(uv.x * 5.0 + uv.y * 2.0 + uTime * uMotion * 0.05) * sin(uv.y * 4.0 - uTime * uMotion * 0.04 + uv.x * 1.3);

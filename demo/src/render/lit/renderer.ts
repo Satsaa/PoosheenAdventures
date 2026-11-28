@@ -652,8 +652,18 @@ export class LitRenderer {
     const ok = (v: string) => (v === 'off' ? 0 : v === 'strong' ? 0.6 : 0.35);
     this.outlineK = [ok(G.outlineCreatures), ok(G.outlineObjects), ok(G.outlineProps)];
     const rs = f.rsFix ?? Math.max(0.2, Math.min(f.dpr * G.renderScale, Math.sqrt((G.maxPixels * 1e6) / Math.max(1, f.cssW * f.cssH)), 2 * G.renderScale));
-    const iw = Math.max(1, Math.min(this.maxTex, Math.round(f.cssW * rs))), ih = Math.max(1, Math.min(this.maxTex, Math.round(f.cssH * rs)));
-    if (this.canvas.width !== iw || this.canvas.height !== ih) { this.canvas.width = iw; this.canvas.height = ih; }
+    // the canvas: output pixels
+    const ow = Math.max(1, Math.min(this.maxTex, Math.round(f.cssW * rs))), oh = Math.max(1, Math.min(this.maxTex, Math.round(f.cssH * rs)));
+    if (this.canvas.width !== ow || this.canvas.height !== oh) { this.canvas.width = ow; this.canvas.height = oh; }
+    // Everything is shaded per texel: while a texel of the world is larger than an output pixel, the
+    // G-buffer, the light, shadows and bloom are all one pixel per texel (`up` output pixels each), and
+    // only the final composite scales that up to the canvas, nearest texel, with the camera's part of a
+    // texel applied there so panning stays smooth. Zoomed out, a texel is smaller than a pixel and
+    // the frame is drawn at output size.
+    const texS = this.texS;
+    const kOut = (f.cam.s * rs) / TILE_PX;
+    const up = kOut > texS ? kOut / texS : 1;
+    const iw = up > 1 ? Math.min(this.maxTex, Math.ceil(ow / up) + 1) : ow, ih = up > 1 ? Math.min(this.maxTex, Math.ceil(oh / up) + 1) : oh;
     this.ensureTargets(iw, ih);
     const d = this.prepare(f.dim, f.meta);
     const gd = f.ghost ? this.prepare(f.ghost.dim, f.ghost.meta) : null;
@@ -669,21 +679,24 @@ export class LitRenderer {
     }
     const lay = d.lay, mood = d.mood;
     const s = f.cam.s;
-    const k = (s * rs) / TILE_PX;
+    const k = kOut / up;
     // pixel-snapped camera: move in whole source pixels so sprites never shimmer
     // camera snapping: 'world' = whole source pixels, 'screen' = whole device (internal) pixels, 'none' = sub-pixel
-    const world = G.pixelSnap === 'world' && k >= 1;
+    const world = G.pixelSnap === 'world' && kOut >= 1;
     const camX = world ? Math.round(f.cam.x * TILE_PX) / TILE_PX : f.cam.x;
     const camY = world ? Math.round(f.cam.y * TILE_PX) / TILE_PX : f.cam.y;
     const rnd = G.pixelSnap === 'none' ? (v: number) => v : Math.round;
-    const offX = rnd((f.cssW / 2 - camX * s) * rs);
-    const offY = rnd((f.cssH / 2 - camY * s) * rs - lay.top * k);
+    // world px 0 on the canvas (output px), and in the frame (whole frame px: texels line up with them)
+    const offXOut = rnd((f.cssW / 2 - camX * s) * rs);
+    const offYOut = rnd((f.cssH / 2 - camY * s) * rs - lay.top * kOut);
+    const offX = up > 1 ? Math.ceil(offXOut / up) : offXOut;
+    const offY = up > 1 ? Math.ceil(offYOut / up) : offYOut;
     const S0 = G.detailDistance, S1 = G.detailDistance + Math.max(0.01, G.detailFade);
     const sun = mood.outdoor ? f.sun : null;
 
     // ---- which chunks this frame needs; compose a few, evict only what this frame does not use
     const vx0 = -offX / k, vx1 = (iw - offX) / k, vy0 = -offY / k, vy1 = (ih - offY) / k; // dim px
-    const CPX = this.cpx, texS = this.texS;
+    const CPX = this.cpx;
     const cx0 = Math.max(0, Math.floor(vx0 / CPX)), cx1 = Math.min(d.cols - 1, Math.floor(vx1 / CPX));
     const cy0 = Math.max(0, Math.floor(vy0 / CPX)), cy1 = Math.min(d.rows - 1, Math.floor(vy1 / CPX));
     const nVis = Math.max(0, cx1 - cx0 + 1) * Math.max(0, cy1 - cy0 + 1);
@@ -1091,7 +1104,7 @@ export class LitRenderer {
       const L = f.particles.list;
       let n = 0;
       const pd = this.pointData;
-      const zs = Math.max(0.6, Math.min(2.2, s / 22)) * rs;
+      const zs = (Math.max(0.6, Math.min(2.2, s / 22)) * rs) / up;
       for (const p of L) {
         if (n >= 320) break;
         const u = p.life / p.max;
@@ -1152,9 +1165,9 @@ export class LitRenderer {
     blur(0, 1, 2.5, 0);
     blur(1, 2, 0, 2.5);
 
-    // ---- composite to the canvas
+    // ---- composite to the canvas (scaling the frame up, nearest texel)
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.viewport(0, 0, iw, ih);
+    gl.viewport(0, 0, ow, oh);
     const pc = this.pComp;
     gl.useProgram(pc.p);
     gl.activeTexture(gl.TEXTURE0);
@@ -1164,7 +1177,9 @@ export class LitRenderer {
     gl.activeTexture(gl.TEXTURE2);
     gl.bindTexture(gl.TEXTURE_2D, this.bTex[2]);
     gl.uniform1i(pc.u.uLit, 0); gl.uniform1i(pc.u.uB1, 1); gl.uniform1i(pc.u.uB2, 2);
-    gl.uniform2f(pc.u.uOut, iw, ih);
+    gl.uniform2f(pc.u.uOut, ow, oh);
+    gl.uniform2f(pc.u.uIn, iw, ih);
+    gl.uniform3f(pc.u.uMap, 1 / up, offX - offXOut / up, offY - offYOut / up);
     gl.uniform1f(pc.u.uHdr, this.hdr ? 1 : 0.5);
     gl.uniform1f(pc.u.uBloom, mood.bloom * G.bloom);
     gl.uniform1f(pc.u.uSat, mood.sat * G.saturation);
