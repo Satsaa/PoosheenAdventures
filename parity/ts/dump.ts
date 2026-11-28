@@ -1,12 +1,15 @@
 // TS side of the parity harness: runs the reference engine over a tier's cases and writes, per case
 // and checkpoint, the SHA-256 of its canonical encoding (and with --keep, the encoding itself).
-//   node parity/out/dump.cjs <tier> [--only gen|bake|core|content|render] [--case <id-prefix>] [--keep | --keep-worlds] [--deep]
+//   node parity/out/dump.cjs <tier> [--only gen|bake|core|content|shape|render] [--case <id-prefix>] [--keep | --keep-worlds] [--deep]
 // --keep-worlds keeps only each case's world.json (and its big arrays): what golden-in stages read.
 // core: the core.* stages (parity/ts/core.ts) and the golden-in gen.* stages (parity/ts/gen.ts); per gen case they take the world generated in this
 // run, or with --only core the one a kept earlier run left in parity/out/ts/<tier>/<case>/world.json.
 // content: the content stage (parity/ts/content.ts), every registry and lookup; one case, `content`.
 // render: the render.* stages (parity/ts/render.ts): two global cases, then per gen case (world generated in this run,
 // or with --only render a kept one) and dimension, on the sheet baked at scale 1.
+// shape: the shape stages (parity/ts/shape.ts): shape.global (one case, `shape`), and per gen case the terrain
+// model and tile checker over every dimension, on the world generated in this run or, with --only shape, the one
+// a kept earlier run left (as for core).
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync, appendFileSync } from 'node:fs';
 import { canon } from './canon';
@@ -20,6 +23,7 @@ import { reqDump, rngDump, settingsDump, solveDump, viewDump } from './core';
 import { lintsDump } from './gen';
 import { contentDump } from './content';
 import { decode, graphicsDump, renderSheet, renderWorld, sunDump } from './render';
+import { loadWorld, shapeDump, shapeGlobal } from './shape';
 
 const args = process.argv.slice(2);
 const tierName = args[0] ?? 'quick';
@@ -32,6 +36,7 @@ const shallow = (stage: string) => /^(attempt|blueprint|features|settled|tiles|s
 const only = flag('--only');
 const core = !only || only === 'core';
 const render = !only || only === 'render';
+const shape = !only || only === 'shape';
 const prefix = flag('--case') ?? '';
 const cases: Cases = JSON.parse(readFileSync(`parity/cases/${tierName}.json`, 'utf8'));
 const dir = `parity/out/ts/${tierName}`;
@@ -84,6 +89,7 @@ function runGen() {
     emit(c.id, 'world', text, keep || keepWorlds);
     if (core && world) runCoreCase(c.id, world);
     if (render && world) runRenderCase(c.id, world);
+    if (shape && world) emit(c.id, 'shape', canon(shapeDump(world), big));
   }
 }
 
@@ -99,6 +105,18 @@ function runCoreGlobal(small: boolean) {
   if (!small && 'core/rng'.startsWith(prefix)) emit('core/rng', 'core.rng', canon(rngDump(), big));
   const id = small ? 'core/settings/small' : 'core/settings/shipped';
   if (id.startsWith(prefix)) emit(id, 'core.settings', canon(settingsDump(), big));
+}
+
+/** shape stages per gen case, on the worlds a kept earlier run left */
+function runShapeKept() {
+  for (const c of cases.gen) {
+    if (!c.id.startsWith(prefix)) continue;
+    const f = `${dir}/${c.id}/world.json`;
+    if (!existsSync(f)) continue;
+    const world = loadWorld(f, `${dir}/big`);
+    if ('error' in world) continue;
+    emit(c.id, 'shape', canon(shapeDump(world), big));
+  }
 }
 
 /** core stages per gen case, on the worlds a kept earlier run left */
@@ -140,8 +158,10 @@ if (core) runCoreGlobal(false);
 if ((!only || only === 'content') && 'content'.startsWith(prefix)) emit('content', 'content', canon(contentDump(), big));
 if (render && 'render/graphics'.startsWith(prefix)) emit('render/graphics', 'render.graphics', canon(graphicsDump(), big));
 if (render && 'render/sun'.startsWith(prefix)) emit('render/sun', 'render.lights', canon(sunDump(), big));
+if (shape && 'shape'.startsWith(prefix)) emit('shape', 'shape.global', canon(shapeGlobal(), big));
 if (!only || only === 'gen') runGen();
 else if (core) runCoreKept();
+else if (shape) runShapeKept();
 else if (render) runRenderKept();
 if (core) { useSmallDefaults(); runCoreGlobal(true); }
 if (!only || only === 'bake') runBake();
