@@ -205,6 +205,8 @@ scrub the playthrough, switch layers, zoom, pan).
 
 **Phase 3: improvements** (section 8), each behind the parity gate.
 
+**Phase 4: graduation** (section 8b): tag `parity-proven`, then drop the JS emulation.
+
 ## 8. Improvements
 
 Inside the parity boundary nothing changes. Outside it:
@@ -217,6 +219,32 @@ Inside the parity boundary nothing changes. Outside it:
    seconds instead of minutes, which also makes the parity matrix cheap.
 4. **Shared shaders** (above) and **typed stage boundaries**, which make future changes safer in both engines.
 5. **Bugs found by the port** are fixed in both, with a test, and the reason is recorded.
+
+## 8b. Phase 4: graduation (after parity is proven)
+
+Parity is how the port proves it has no logic bugs, not a goal in itself. Once the whole matrix is
+green, that commit is tagged `parity-proven`. The harness keeps working against the tag, so any later
+question of "did the port ever match?" has an answer. Then the JS emulation is removed, step by step:
+
+| JS emulation | Becomes |
+|---|---|
+| `jsnum::math` (V8's own sin, pow, hypot...) | the `libm` crate: pure Rust, the same result on every platform and in wasm (Rust's std math calls the platform's libm, so a seed could give a different world on another machine) |
+| `f64` everywhere, `to_i32`/`imul`/`>>> 0` | real integer types (`u32` with wrapping arithmetic for the RNG and hashes, `usize` indices, `u8` tiles) |
+| `JsMap`/`JsSet`, `Record` | `Vec`, `IndexMap`, `BTreeMap` or a struct, whichever fits; insertion order kept only where it means something |
+| keys built from strings (`'wl:' + ...`, `'g:' + g`) | typed keys (enums and structs); no number formatting in hot paths |
+| line-by-line structure | idiomatic Rust: iterators, `enum`s instead of string unions, modules shaped by the code, not by the TS files |
+
+Each step changes the output, so from here on it is checked by what the output must *be*, not by what
+the TS made:
+- **Invariants:** every TS test suite (`test-*`: 300+ seeds, lints, solvability, tiles, rivers,
+  dungeons, scale, settings sweep) ported to `cargo test` on the CLI, plus the world validator.
+- **Self-parity** for refactors that should not change the output: Rust before = Rust after,
+  as `parity/baseline.mjs` does for the TS.
+- **Determinism:** the same seed gives the same bytes natively and in wasm, every run.
+- **Visual checks:** a screenshot suite compared by eye (or perceptually) for steps that change
+  the picture on purpose.
+
+After graduation the TS is frozen as the historical reference, or retired.
 
 ## 9. Risks
 
