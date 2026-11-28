@@ -1,10 +1,11 @@
 //! Command line for the Rust engine. `dump` is the Rust side of the parity gate (parity/run.mjs):
 //!   cli dump <tier> [--only gen|bake|core] [--case <id-prefix>] [--keep] [--deep]
 //! It writes parity/out/rs/<tier>/manifest.jsonl exactly as parity/ts/dump.ts does for the TS engine.
-//! The per-case core stages read the world the TS engine dumped (golden in: run the TS side with
+//! The per-case core stages (and the golden-in gen.* stages) read the world the TS engine dumped (golden in: run the TS side with
 //! --keep), from parity/out/ts/<tier>/<case>/world.json.
 
 mod core_stages;
+mod gen_stages;
 
 use canon::{sha256_hex, CV};
 use serde_json::Value;
@@ -131,6 +132,7 @@ fn main() {
             o.emit(id, "core.solve", &core_stages::solve_dump(&w));
             o.emit(id, "core.view", &core_stages::view_dump(&w));
             o.emit(id, "core.req", &core_stages::req_dump(&w));
+            o.emit(id, "gen.lints", &gen_stages::lints_dump(&w));
         }
         pcore::settings::use_small_defaults();
         core_global(true);

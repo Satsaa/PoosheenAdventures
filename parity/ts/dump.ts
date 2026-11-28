@@ -2,7 +2,7 @@
 // and checkpoint, the SHA-256 of its canonical encoding (and with --keep, the encoding itself).
 //   node parity/out/dump.cjs <tier> [--only gen|bake|core] [--case <id-prefix>] [--keep | --keep-worlds] [--deep]
 // --keep-worlds keeps only each case's world.json (and its big arrays): what golden-in stages read.
-// core: the core.* stages (parity/ts/core.ts); per gen case they take the world generated in this
+// core: the core.* stages (parity/ts/core.ts) and the golden-in gen.* stages (parity/ts/gen.ts); per gen case they take the world generated in this
 // run, or with --only core the one a kept earlier run left in parity/out/ts/<tier>/<case>/world.json.
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync, appendFileSync } from 'node:fs';
@@ -14,6 +14,7 @@ import { useSmallDefaults } from '../../demo/src/core/settings';
 import { bakeAtlas } from '../../demo/src/render/bake/index';
 import type { World } from '../../demo/src/core/types';
 import { reqDump, rngDump, settingsDump, solveDump, viewDump } from './core';
+import { lintsDump } from './gen';
 
 const args = process.argv.slice(2);
 const tierName = args[0] ?? 'quick';
@@ -83,6 +84,7 @@ function runCoreCase(id: string, world: World) {
   emit(id, 'core.solve', canon(solveDump(world), big));
   emit(id, 'core.view', canon(viewDump(world), big));
   emit(id, 'core.req', canon(reqDump(world), big));
+  emit(id, 'gen.lints', canon(lintsDump(world), big));
 }
 
 /** the core stages that do not need a world; `small`: after useSmallDefaults */
