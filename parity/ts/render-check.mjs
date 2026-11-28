@@ -33,12 +33,18 @@ await ctx.addInitScript(() => {
   // seeded Math.random (mulberry32)
   let s = 0x9e3779b9;
   Math.random = () => { s |= 0; s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-  // a clock that only moves when told to: a fixed step per animation frame, for a given number of frames
-  let now = 1000, budget = 0, frames = 0;
+  // a clock that only moves when told to: a fixed step per displayed frame, for a given number of
+  // frames. Every callback of one frame sees the same time, however many there are (the page's own
+  // loop, and anything else that asks for a frame), so the time a picture is taken at never depends
+  // on how fast the machine is.
+  let now = 1000, budget = 0, frames = 0, lastTs = -1;
   const raf = window.requestAnimationFrame.bind(window);
   performance.now = () => now;
   Date.now = () => 1.7e12 + Math.floor(now);
-  window.requestAnimationFrame = (cb) => raf(() => { if (budget > 0) { now += 1000 / 60; budget--; } frames++; cb(now); });
+  window.requestAnimationFrame = (cb) => raf((ts) => {
+    if (ts !== lastTs) { lastTs = ts; if (budget > 0) { now += 1000 / 60; budget--; } frames++; }
+    cb(now);
+  });
   window.__clock = { run: (n) => { budget = n; }, idle: () => budget === 0, frames: () => frames };
   try { localStorage.setItem('poosheen-worldgen-graphics', JSON.stringify({ particles: 0, animation: false })); } catch { /* */ }
 });
@@ -46,7 +52,7 @@ const page = await ctx.newPage();
 const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
 await page.goto(pathToFileURL(page_).href + '#' + SEED);
-await page.waitForFunction(() => !!window.poosheen && !!window.poosheen.world());
+await page.waitForFunction(() => !!window.poosheen && !!window.poosheen.world(), null, { polling: 50 });
 
 /** the views: where every ground and every prop can be seen, plus the places the request names */
 const plan = await page.evaluate(() => {
@@ -107,13 +113,13 @@ console.log(`${plan.length} views`);
 
 const frame = async (n) => {
   await page.evaluate((k) => window.__clock.run(k), n);
-  await page.waitForFunction(() => window.__clock.idle());
+  await page.waitForFunction(() => window.__clock.idle(), null, { polling: 50 });
 };
 const settle = async () => {
   // compose every chunk the view needs, with the clock stopped
   for (let k = 0; k < 400; k++) {
     const f0 = await page.evaluate(() => window.__clock.frames());
-    await page.waitForFunction((f) => window.__clock.frames() >= f + 3, f0);
+    await page.waitForFunction((f) => window.__clock.frames() >= f + 3, f0, { polling: 50 });
     const pend = await page.evaluate(() => window.poosheen.litStats.pendingChunks);
     if (!pend) return;
   }
@@ -123,7 +129,7 @@ const out = {};
 const shot = async (name) => {
   await settle();
   const f0 = await page.evaluate(() => window.__clock.frames());
-  await page.waitForFunction((f) => window.__clock.frames() >= f + 4, f0);
+  await page.waitForFunction((f) => window.__clock.frames() >= f + 4, f0, { polling: 50 });
   const png = await stage.screenshot();
   out[name] = createHash('sha256').update(png).digest('hex');
   if (pngDir) writeFileSync(`${pngDir}/${name}.png`, png);
