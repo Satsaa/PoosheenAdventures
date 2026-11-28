@@ -157,7 +157,7 @@ fn main() {
                 o.emit(id, "gen.lints", &gen_stages::lints_dump(&w));
             }
             if shape_on {
-                o.emit(id, "shape", &shape_stages::shape_dump(&w));
+                shape_stages::shape_dump(&w, &mut |stage, v| o.emit(id, stage, v));
             }
             if let Some(sheet) = &sheet {
                 render_stages::render_world(&w, sheet, &mut |stage, v| o.emit(id, stage, &v));

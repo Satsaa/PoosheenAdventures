@@ -120,10 +120,19 @@ function dimDump(dim: Dimension): { issues: TileIssue[] } & Record<string, unkno
   };
 }
 
-export function shapeDump(world: World): unknown {
-  const dims = world.dims.map((d) => [dimDump(d), dimDump(perturb(d))]);
-  const issues = dims.flatMap(([d]) => d.issues), mixed = dims.flatMap(([, d]) => d.issues);
-  return { dims, summary: [summariseIssues(issues), summariseIssues(mixed), summariseIssues(mixed, 1000)] };
+/** The per-world shape stages, one per dimension and variant (`shape.<k>` plain, `shape.<k>p` perturbed: a whole
+ *  world's dump outgrows a JS string on the bigger worlds), then `shape` with the issue summaries. */
+export function shapeDump(world: World, out: (stage: string, v: unknown) => void): void {
+  const issues: TileIssue[] = [], mixed: TileIssue[] = [];
+  world.dims.forEach((d, k) => {
+    const a = dimDump(d);
+    out(`shape.${k}`, a);
+    issues.push(...a.issues);
+    const b = dimDump(perturb(d));
+    out(`shape.${k}p`, b);
+    mixed.push(...b.issues);
+  });
+  out('shape', { summary: [summariseIssues(issues), summariseIssues(mixed), summariseIssues(mixed, 1000)] });
 }
 
 /** A world dumped with --keep-worlds, read back: typed arrays (and their big side files) restored. */
