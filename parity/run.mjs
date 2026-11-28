@@ -37,7 +37,8 @@ const ts = read('ts'), rs = read('rs');
 let same = 0, diff = 0, missing = 0;
 const byStage = new Map();
 for (const [k, sha] of ts) {
-  const stage = k.split(' ')[1].replace(/#\d+$/, '').replace(/\.(over|under|sky)\w*$/, '');
+  const base = k.split(' ')[1].replace(/#\d+$/, '');
+  const stage = base.startsWith('render.') ? base : base.replace(/\.(over|under|sky)\w*$/, '');
   const s = byStage.get(stage) ?? { same: 0, diff: 0, missing: 0, first: null };
   byStage.set(stage, s);
   if (!rs.has(k)) { missing++; s.missing++; s.first ??= k + ' (missing)'; }
