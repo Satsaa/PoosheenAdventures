@@ -147,6 +147,18 @@ export function placeFeatures(sts: Map<DimId, ST>, drop: (edgeId: string) => voi
           const tries = built ? (HALLS[kind] ?? [HOUSES]).map((sizes) => rng.pick(sizes)) : [plain];
           let shape = tries[0];
           let at: { x: number; y: number } | null = null;
+          if (f.f === 'entrance' && kind === 'cave') {
+            // a cave opens in the face of a cliff that looks south, where there is one
+            const m = cliffMouth(st, r.idx, P);
+            if (m) {
+              const obj: MapObject = { id: 'd.' + f.edgeId, kind: 'entrance', x: m.x, y: m.y, label: f.label, style: f.style, req: f.req, edgeId: f.edgeId, dir: 'n' };
+              dim.objects.push(obj);
+              st.mouths[r.idx].push(m.y * w + m.x);
+              doors.set(f.edgeId, { dim: dim.id, x: m.x, y: m.y, obj });
+              P.push(m);
+              continue;
+            }
+          }
           for (const s of [...tries, plain]) {
             const xs = s.map((o) => o[0]), ys = s.map((o) => o[1]);
             const x0 = Math.min(...xs) - 1, y0 = Math.min(...ys) - 1, x1 = Math.max(...xs) + 1;
@@ -378,8 +390,8 @@ function scenery(st: ST): void {
  */
 function rimMouth(st: ST, r: number): { x: number; y: number; dir: 'n' | 'e' | 's' | 'w' } | null {
   const { w, dim } = st;
-  // a mouth in the north rim is seen face-on, so that is tried first; then the other three sides
-  for (const [d, side, dir] of [[-w, 1, 'n'], [1, w, 'e'], [-1, w, 'w'], [w, 1, 's']] as const) {
+  // only in the north rim: a mouth is seen face-on there, in a wall that faces south
+  for (const [d, side, dir] of [[-w, 1, 'n']] as const) {
     for (const g of st.interior[r]) {
       const c = g + d;
       if (st.reserved[g] || dim.solid[g] || st.barriers.has(g)) continue;
@@ -395,6 +407,39 @@ function rimMouth(st: ST, r: number): { x: number; y: number; dir: 'n' | 'e' | '
     }
   }
   return null;
+}
+
+/**
+ * A cave mouth in a cliff that faces south. Region r's open ground at g has its own rim right behind
+ * it (g - w, at its own level), and behind that the face of higher ground: the rim tile becomes the
+ * mouth, a notch in the rim with the cave in the cliff at its back. The cliff must be terrain (not a
+ * built wall), straight for a tile either side (a corner is cut at 45 degrees) and deep enough for
+ * its whole face with ground above. Of those, the one furthest from what is already placed.
+ */
+function cliffMouth(st: ST, r: number, P: { x: number; y: number }[]): { x: number; y: number } | null {
+  const { w, h, dim } = st;
+  const open = (i: number) => !dim.solid[i] && !st.barriers.has(i) && !st.reserved[i] && !st.river[i];
+  const rim = (i: number, L: number) => st.owner[i] === r && st.border[i] && dim.solid[i] && dim.elev[i] === L && !st.river[i] && !st.reserved[i] && dim.deco[i] !== D.HOUSE;
+  const cliff = (i: number, L: number) => dim.elev[i] > L && dim.solid[i] && !st.river[i] && !st.barriers.has(i)
+    && dim.ground[i] !== T.WALL && dim.ground[i] !== T.WATER && dim.ground[i] !== T.DEEP && dim.ground[i] !== T.VOID
+    && dim.elev[i - w] >= dim.elev[i] && dim.elev[i - 2 * w] >= dim.elev[i];
+  let best: { x: number; y: number } | null = null, bestD = -1;
+  for (const g of st.interior[r]) {
+    const x = g % w, y = (g / w) | 0;
+    if (y < 5 || y >= h - 2 || x < 2 || x >= w - 2) continue;
+    const m = g - w, L = dim.elev[g];
+    if (!open(g) || !open(g + w) || !rim(m, L) || !rim(m - 1, L) || !rim(m + 1, L)) continue;
+    if (!cliff(m - w, L) || !cliff(m - w - 1, L) || !cliff(m - w + 1, L)) continue;
+    let d = 1e9;
+    for (const q of P) d = Math.min(d, Math.abs(q.x - x) + Math.abs(q.y - (y - 1)));
+    if (d > bestD) { bestD = d; best = { x, y: y - 1 }; }
+  }
+  if (!best) return null;
+  const m = best.y * w + best.x;
+  dim.solid[m] = 0;
+  dim.deco[m] = D.NONE;
+  for (const i of [m, m - 1, m + 1, m + w, m - w, m - w - 1, m - w + 1]) st.reserved[i] = 1;
+  return best;
 }
 
 /**
