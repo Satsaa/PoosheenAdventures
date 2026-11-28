@@ -2,6 +2,7 @@
 //! replays a capture of the TS renderer on the Rust one (see `gl::replay`).
 
 pub mod dom;
+pub mod engine;
 pub mod json;
 pub mod ui;
 
