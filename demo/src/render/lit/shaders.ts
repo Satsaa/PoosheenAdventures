@@ -377,8 +377,9 @@ void main() {
   // (the material's high bit marks objects: chests, doors, characters)
   oE = vec4(e.rgb * (hBlend ? 1.0 : vTint.a), float(mat + ((flags & 64) != 0 ? 128 : 0)) / 255.0);
   int tx = int(vInst.y + 0.5), ty = int(vInst.z + 0.5);
-  // (the high bit of B marks a wall face: shadows treat it as the upright side of the ground above it)
-  oT = vec4(float(tx & 255), float(ty & 255), float((tx >> 8) + (ty >> 8) * 16 + ((flags & 16777216) != 0 ? 128 : 0)), 0.0) / 255.0;
+  // (the high bits of B: 128 a wall face, which shadows treat as the upright side of the ground above
+  // it; 64 a fixture hung on the terrain, a torch, which is no ground at all for shadows)
+  oT = vec4(float(tx & 255), float(ty & 255), float((tx >> 8) + (ty >> 8) * 16 + ((flags & 16777216) != 0 ? 128 : 0) + ((flags & 33554432) != 0 ? 64 : 0)), 0.0) / 255.0;
   // The map is a flat grid: ground is drawn where it is, whatever its height. Only what stands on
   // the ground is drawn higher up the screen, by its height above that ground: this is that height.
   oT.a = uOccOn == 1 && !face ? clamp((h - vInst.x) * 40.0 / 255.0, 0.0, 1.0) : 0.0;
@@ -445,12 +446,13 @@ void main() {
   if (texture(uA, uv).a < 0.5) discard;
   float h = texture(uN, uv).a * 255.0 / 40.0 - 1.0;
   ivec3 tb = ivec3(texture(uT, uv).rgb * 255.0 + 0.5);
+  if ((tb.z & 64) != 0) discard;   // a torch on a wall is not ground: it would shadow the wall around it
   ivec2 t = ivec2(floor(uCastO + gl_FragCoord.xy / uCastR));
   ivec2 sz = textureSize(uLift, 0);
   float L = t.x >= 0 && t.y >= 0 && t.x < sz.x && t.y < sz.y ? texelFetch(uLift, t, 0).r * 255.0 / 16.0 : h;
   // only the level is scaled, not the texture's own small bumps (those would shadow their neighbours);
   // a pixel below its tile's level (the low half of a tile cut at 45 degrees, a bank) is scaled as low as it is
-  float g = tb.z >= 128 ? L * uDepth : h + (uDepth - 1.0) * min(L, h);
+  float g = (tb.z & 128) != 0 ? L * uDepth : h + (uDepth - 1.0) * min(L, h);
   // A, for point lights: the same, but a wall face as its slope (a torch hangs on a face, below the
   // top of its wall, and lights the face itself)
   float gl = h + (uDepth - 1.0) * min(L, h);
@@ -725,7 +727,7 @@ void main() {
   int mat = matRaw >= 128 ? matRaw - 128 : matRaw;
   vec4 Tt = texelFetch(gT, fc, 0);
   ivec3 tb = ivec3(Tt.rgb * 255.0 + 0.5);
-  tb.z &= 127;   // (the high bit marks wall faces, for the caster map)
+  tb.z &= 63;   // (the two high bits mark wall faces and fixtures, for the caster map)
   ivec2 tile = ivec2(tb.x + (tb.z & 15) * 256, tb.y + (tb.z >> 4) * 256);
   vec4 M = texelFetch(uMask, tile, 0);
   float fog = M.r, fresh = M.g;

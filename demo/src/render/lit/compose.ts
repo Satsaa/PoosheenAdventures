@@ -22,6 +22,8 @@ export const AUTO = {
   BASE: 8388608,
   /** a baked wall face: light and shadow treat it as the upright side of the ground it falls from */
   WALLFACE: 16777216,
+  /** something hung on the terrain (a torch): drawn with it, but not ground, so it casts no shadow as ground */
+  FIXTURE: 33554432,
 } as const;
 /** outer-corner radius in px per ground (+16 = chamfer instead of round) */
 function cornerR(g: number): number {
@@ -375,7 +377,7 @@ export function buildStatic(dim: Dimension, lay: Layout, sheet: AssetSheet, seed
         const LS = liftPx[i + w];
         if (tl) {
           const f = tl[0];
-          inst.push(x * P - f.ox, top + y * P - f.oy, f.w, f.h, f.x, f.y, -1, -1, LS / P, x, y, 0);
+          inst.push(x * P - f.ox, top + y * P - f.oy, f.w, f.h, f.x, f.y, -1, -1, LS / P, x, y, AUTO.FIXTURE);
           torches.push([x + 0.5, y + 1.05, LS / P + 0.6]);
         }
       }
