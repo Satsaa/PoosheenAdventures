@@ -4,6 +4,7 @@
 // --keep-worlds keeps only each case's world.json (and its big arrays): what golden-in stages read.
 // core: the core.* stages (parity/ts/core.ts) and the golden-in gen.* stages (parity/ts/gen.ts); per gen case they take the world generated in this
 // run, or with --only core the one a kept earlier run left in parity/out/ts/<tier>/<case>/world.json.
+// bake: the atlas (`sheet`, case bake/<scale>) and the bake.* stages (parity/ts/bake.ts).
 // content: the content stage (parity/ts/content.ts), every registry and lookup; one case, `content`.
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync, appendFileSync } from 'node:fs';
@@ -17,6 +18,7 @@ import type { World } from '../../demo/src/core/types';
 import { reqDump, rngDump, settingsDump, solveDump, viewDump } from './core';
 import { lintsDump } from './gen';
 import { contentDump } from './content';
+import { charsDump, spritesDump } from './bake';
 
 const args = process.argv.slice(2);
 const tierName = args[0] ?? 'quick';
@@ -113,6 +115,8 @@ function runBake() {
     if (!`bake/${scale}`.startsWith(prefix)) continue;
     emit(`bake/${scale}`, 'sheet', canon(bakeAtlas(scale), big));
   }
+  spritesDump(prefix, (id, v) => emit(id, 'bake.sprites', canon(v, big)));
+  for (const scale of cases.bake) if (`chars/${scale}`.startsWith(prefix)) emit(`chars/${scale}`, 'bake.chars', canon(charsDump(scale), big));
 }
 
 if (core) runCoreGlobal(false);

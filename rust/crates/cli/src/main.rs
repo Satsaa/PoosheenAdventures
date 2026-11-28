@@ -152,6 +152,14 @@ fn main() {
                 out.borrow_mut().emit(&id, "sheet", &sheet);
             }
         }
+        bake::parity::sprites_dump(&prefix, &mut |id, v| out.borrow_mut().emit(id, "bake.sprites", &v));
+        for s in cases["bake"].as_array().unwrap() {
+            let scale = s.as_f64().unwrap();
+            let id = format!("chars/{scale}");
+            if id.starts_with(&prefix) {
+                out.borrow_mut().emit(&id, "bake.chars", &bake::parity::chars_dump(scale));
+            }
+        }
     }
     println!("dumped {tier} -> parity/out/rs/{tier}/manifest.jsonl");
 }
