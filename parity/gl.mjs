@@ -1,9 +1,11 @@
 // GL gate: the Rust renderer must make the same WebGL2 calls as the TS renderer, frame by frame, and
 // leave the same pixels in the canvas, on every view of parity/ts/views.mjs.
-//   node parity/gl.mjs [--views <regexp over view names>] [--config <name>] [--rs-only] [--no-build] [--max <n>] [--engine]
-// --engine: the Rust renderer takes its inputs from the Rust engine (bake and render crates, over the
-// world the Rust generator makes from the capture's seed) instead of the capture, and each of them
-// must be the capture's too (gl::checked); dimensions the Rust world lacks (the scenes) use the capture's.
+//   node parity/gl.mjs [--views <regexp over view names>] [--config <name>] [--rs-only] [--no-build] [--max <n>]
+//                      [--golden-only | --engine-only]
+// Each capture is replayed twice: on the capture's answers (golden: the renderer alone), and on the
+// Rust engine's (engine: the bake and render crates, over the world the Rust generator makes from the
+// capture's seed, or the capture's world where it is another, the scenes), each answer checked
+// against the capture's (gl::checked).
 // For each configuration of CONFIGS (the shipped graphics settings over every view; other settings,
 // particles and animation over some), in parity/out/gl/<config>/:
 // 1. parity/ts/gl-capture.mjs renders the views with the TS page, recording each renderer call's
@@ -48,12 +50,16 @@ for (const cfg of CONFIGS) {
     const pass = ['--out', `parity/out/gl/${cfg.name}/ts`, ...(views ? ['--views', views] : []), ...(cfg.gfx ? ['--gfx', JSON.stringify(cfg.gfx)] : []), ...(cfg.motion ? ['--motion'] : [])];
     execFileSync('node', ['parity/ts/gl-capture.mjs', ...pass], { stdio: 'inherit' });
   }
-  allOk = (await replay(`parity/out/gl/${cfg.name}/ts`, `parity/out/gl/${cfg.name}/rs`)) && allOk;
+  for (const engine of [false, true]) {
+    if (args.includes(engine ? '--golden-only' : '--engine-only')) continue;
+    console.log(`-- ${engine ? 'engine' : 'golden'}`);
+    allOk = (await replay(`parity/out/gl/${cfg.name}/ts`, `parity/out/gl/${cfg.name}/rs${engine ? '-engine' : ''}`, engine)) && allOk;
+  }
 }
 console.log(allOk ? 'gl: identical' : 'gl: FAIL');
 process.exit(allOk ? 0 : 1);
 
-async function replay(TS, RS) {
+async function replay(TS, RS, engine) {
   const tsCalls = readFileSync(`${TS}/calls.jsonl`, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
   const expect = new Map(tsCalls.map((c) => [c.i, c]));
 
@@ -93,7 +99,7 @@ async function replay(TS, RS) {
       window.__glrec.drain();
       return out;
     };
-  }, args.includes('--engine') ? opt('--seed', 'render-check') : null);
+  }, engine ? opt('--seed', 'render-check') : null);
 
   const out = sink(RS);
   const sent = new Set();

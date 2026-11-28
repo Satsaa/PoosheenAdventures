@@ -26,6 +26,11 @@ The Rust renderer (`rust/crates/gl`) must make the same WebGL2 calls as the TS r
 2. **Replay**: `demo/dist/rust.html` (`node build.mjs --rust`) loads the Rust engine; the gate feeds it
    `inputs.jsonl` (`gl::replay::Replay` with `gl::golden::GoldenSources`), recording its GL calls
    with the same `gl-rec.js` into `parity/out/gl/<config>/rs/`.
+   Each capture is replayed twice: **golden** (`GoldenSources`: the renderer alone, on the TS
+   engine's answers) and **engine** (`gl::checked::CheckedSources`: the Rust engine answers, from
+   the bake and render crates over the world the Rust generator makes from the capture's seed, or
+   the capture's own world where it is another one (the hand-drawn scenes); every answer must be
+   the TS's, and the world generated must be the TS's world). `--golden-only` / `--engine-only`.
 3. **Compare**: renderer call by renderer call; the first difference is printed as
    `event <i> (<call>), call <k>: ts <gl call> / rs <gl call>` with the calls before it. A Rust
    renderer that asks its sources for something the TS did not (another path through the code) is
