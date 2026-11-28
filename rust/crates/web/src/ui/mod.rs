@@ -1,7 +1,13 @@
 //! Ports of `demo/src/ui/*.ts`.
 
+pub mod checks;
 pub mod config_tab;
+pub mod graph;
+mod graph_parts;
 pub mod items_tab;
+pub mod playthrough;
+pub mod quests;
+pub mod tree;
 pub mod setting_rows;
 pub mod settings_model;
 pub mod settings_tab;

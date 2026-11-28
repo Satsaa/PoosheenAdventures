@@ -15,8 +15,8 @@ pub trait PanelCallbacks {
     fn focus_loc(&self, loc: &str);
     /// user picked a sphere in the playthrough list
     fn set_sphere(&self, k: f64);
-    /// run generateWorld on many seeds and report (`done` is the resolved promise)
-    fn run_batch(&self, n: f64, on_progress: Progress, done: Box<dyn FnOnce()>);
+    /// run generateWorld on many seeds and report (`done` settles the promise: Some(message) where it rejects)
+    fn run_batch(&self, n: f64, on_progress: Progress, done: Box<dyn FnOnce(Option<String>)>);
     /// the user changed settings. main normalises them, regenerates the same seed and calls setWorld().
     fn change_settings(&self, next: Value);
     /// graphics changed. Applied live to the map; does NOT regenerate the world.
