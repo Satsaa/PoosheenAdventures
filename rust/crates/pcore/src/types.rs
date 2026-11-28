@@ -1,0 +1,546 @@
+//! Port of `demo/src/core/types.ts`.
+//! Shared contract between generator, solver, renderer and UI.
+//! Everything here is plain data so it ports 1:1 to Rust structs/enums later.
+//!
+//! The canonical encoding of each type is the one `parity/ts/canon.ts` writes for the TS value
+//! (checked on every dumped world by `tests/world_round_trip.rs`). `Record<string, V>` is
+//! [`Record`]; typed arrays keep their element type (`canon::U8a`, ...); optional fields are
+//! `Option`, left out when `None` (as `undefined` is).
+
+use crate::record::Record;
+use crate::settings::GenSettings;
+use canon::{Canon, I16a, I32a, I8a, U8a};
+
+pub type ItemId = String; // 'sword', 'bombs', 'key:d1', 'flag:favor', 'medallion'
+pub type LocId = String; // one logic node = one walkable zone
+pub type DimId = String;
+
+// ---------------------------------------------------------------- requirements
+#[derive(Canon, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[canon(rename_all = "lowercase")]
+pub enum Phase {
+    Day,
+    Night,
+}
+
+#[derive(Canon, Clone, Debug, PartialEq)]
+#[canon(tag = "t")]
+pub enum Req {
+    #[canon(rename = "none")]
+    None,
+    /** owns >= n (default 1). Tools, skills, quest flags, counted collectibles. */
+    #[canon(rename = "has")]
+    Has { item: ItemId, n: Option<f64> },
+    /** spends n of a renewable consumable: needs capacity >= n AND a reachable source. */
+    #[canon(rename = "use")]
+    Use { item: ItemId, n: Option<f64> },
+    /** only at this time of day. Free where time passes on its own; otherwise needs the time-control item. */
+    #[canon(rename = "time")]
+    Time { phase: Phase },
+    #[canon(rename = "all")]
+    All { of: Vec<Req> },
+    #[canon(rename = "any")]
+    Any { of: Vec<Req> },
+}
+
+// ---------------------------------------------------------------- items
+#[derive(Canon, Clone, Copy, Debug, PartialEq, Eq)]
+#[canon(rename_all = "lowercase")]
+pub enum ItemKind {
+    Tool,
+    Skill,
+    Consumable,
+    Collectible,
+    Key,
+    Flag,
+    Quest,
+}
+
+#[derive(Canon, Clone, Debug, PartialEq)]
+pub struct Upgrade {
+    pub item: ItemId,
+    pub cap: f64,
+}
+
+#[derive(Canon, Clone, Debug, PartialEq)]
+pub struct ItemDef {
+    pub id: ItemId,
+    pub name: String,
+    pub kind: ItemKind,
+    /** single glyph used on the map and in lists */
+    pub icon: String,
+    pub color: String,
+    /** consumables: item that must be owned before any can be carried (bombs -> bombBag) */
+    pub container: Option<ItemId>,
+    /** consumables: capacity without upgrades */
+    pub base_cap: Option<f64>,
+    /** consumables: capacity upgrades, e.g. wallet */
+    pub upgrades: Option<Vec<Upgrade>>,
+}
+
+// ---------------------------------------------------------------- logic graph
+#[derive(Canon, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[canon(rename_all = "lowercase")]
+pub enum GateKind {
+    Open,
+    Bush,
+    Boulder,
+    Cracked,
+    Water,
+    Chasm,
+    Dark,
+    Eye,
+    Locked,
+    Bossdoor,
+    Seal,
+    Guard,
+    Stairs,
+    Ledge,
+    Portal,
+    /** river logic: wading in or out at a level bank, and going over a fall */
+    Shore,
+    Waterfall,
+    /** a door that only opens at night; a room that opens once its enemies are beaten */
+    Moon,
+    Sun,
+    Foes,
+    /** sailing: a dock joins a region to the sea it lies on */
+    Dock,
+}
+
+#[derive(Canon, Clone, Debug, PartialEq)]
+pub struct Loc {
+    pub id: LocId,
+    pub name: String,
+    /** id of the hierarchy node (region / place / room) owning this zone */
+    pub hnode: String,
+    pub dim: DimId,
+    /** representative tile, for camera focus */
+    pub x: f64,
+    pub y: f64,
+}
+
+#[derive(Canon, Clone, Debug, PartialEq)]
+pub struct Edge {
+    pub id: String,
+    pub a: LocId,
+    pub b: LocId,
+    pub req: Req,
+    pub gate: GateKind,
+    /** traversable a -> b only (ledge drops) */
+    pub one_way: Option<bool>,
+    /** small-key door of this dungeon scope; consumes one `key:<scope>` (worst-case key logic) */
+    pub lock: Option<String>,
+}
+
+#[derive(Canon, Clone, Copy, Debug, PartialEq, Eq)]
+#[canon(rename_all = "lowercase")]
+pub enum CheckKind {
+    Chest,
+    Npc,
+    Boss,
+    Shop,
+    Ground,
+}
+
+#[derive(Canon, Clone, Debug, PartialEq)]
+pub struct Check {
+    pub id: String,
+    pub loc: LocId,
+    pub item: ItemId,
+    pub req: Req,
+    pub kind: CheckKind,
+    pub label: String,
+}
+
+/// Renewable supply of a consumable (grass, pots, shop, merchant).
+#[derive(Canon, Clone, Debug, PartialEq)]
+pub struct Source {
+    pub id: String,
+    pub loc: LocId,
+    pub gives: ItemId,
+    pub req: Req,
+    pub label: String,
+    /** set when the supply is what an enemy kind drops (see ENEMIES in core/content) */
+    pub enemy: Option<String>,
+}
+
+#[derive(Canon, Clone, Debug, PartialEq)]
+pub struct LogicGraph {
+    /** true: day and night alternate by themselves, so time requirements only mean waiting */
+    pub time_flows: bool,
+    pub start: LocId,
+    /** item id that ends the game when collected */
+    pub goal: ItemId,
+    pub locs: Vec<Loc>,
+    pub edges: Vec<Edge>,
+    pub checks: Vec<Check>,
+    pub sources: Vec<Source>,
+}
+
+// ---------------------------------------------------------------- hierarchy
+#[derive(Canon, Clone, Copy, Debug, PartialEq, Eq)]
+#[canon(rename_all = "lowercase")]
+pub enum HKind {
+    Game,
+    World,
+    Region,
+    Place,
+    Room,
+}
+
+/// A connection between direct children of an [`HNode`].
+#[derive(Canon, Clone, Debug, PartialEq)]
+pub struct HEdge {
+    pub a: String,
+    pub b: String,
+    pub req: Req,
+    pub gate: GateKind,
+    pub one_way: Option<bool>,
+}
+
+#[derive(Canon, Clone, Debug, Default, PartialEq)]
+pub struct HMeta {
+    pub biome: Option<String>,
+    pub elev: Option<f64>,
+    pub place_kind: Option<String>,
+    pub dim: Option<DimId>,
+    pub tier: Option<f64>,
+    /** a region out at sea, reached by boat or ferry */
+    pub island: Option<bool>,
+}
+
+/// One node of the World > Region > Place > Room tree. Same interface at every level.
+#[derive(Canon, Clone, Debug, PartialEq)]
+pub struct HNode {
+    pub id: String,
+    pub kind: HKind,
+    pub name: String,
+    pub seed: f64,
+    /** items guaranteed to be owned when this node is first entered (passed down by parent) */
+    pub entry_caps: Vec<ItemId>,
+    /** items collectable anywhere inside (reported up) */
+    pub provides: Vec<ItemId>,
+    /** requirement of the cheapest way in (reported up) */
+    pub needs: Req,
+    /** connections between direct children */
+    pub edges: Vec<HEdge>,
+    pub children: Vec<HNode>,
+    pub locs: Vec<LocId>,
+    pub meta: HMeta,
+}
+
+// ---------------------------------------------------------------- tiles
+/// `T`: ground tile ids (the values stored in `Dimension::ground`).
+#[allow(non_snake_case)]
+pub mod T {
+    pub const VOID: u8 = 0;
+    pub const GRASS: u8 = 1;
+    pub const SAND: u8 = 2;
+    pub const DIRT: u8 = 3;
+    pub const STONE: u8 = 4;
+    pub const SNOW: u8 = 5;
+    pub const WATER: u8 = 6;
+    pub const DEEP: u8 = 7;
+    pub const FLOOR: u8 = 8;
+    pub const WALL: u8 = 9;
+    pub const CAVE: u8 = 10;
+    pub const CAVEWALL: u8 = 11;
+    pub const CLOUD: u8 = 12;
+    pub const PATH: u8 = 13;
+    pub const LAVA: u8 = 14;
+    pub const PLANK: u8 = 15;
+    pub const SWAMP: u8 = 16;
+}
+
+/// `D`: decoration (prop) ids (the values stored in `Dimension::deco`).
+#[allow(non_snake_case)]
+pub mod D {
+    pub const NONE: u8 = 0;
+    pub const TREE: u8 = 1;
+    pub const PINE: u8 = 2;
+    pub const ROCK: u8 = 3;
+    pub const TUFT: u8 = 4;
+    pub const FLOWER: u8 = 5;
+    pub const CACTUS: u8 = 6;
+    pub const CRYSTAL: u8 = 7;
+    pub const MUSHROOM: u8 = 8;
+    pub const PILLAR: u8 = 9;
+    pub const REED: u8 = 10;
+    pub const HOUSE: u8 = 11;
+    pub const STALAG: u8 = 12;
+    pub const PALM: u8 = 13;
+    pub const DEADTREE: u8 = 14;
+}
+
+#[derive(Canon, Clone, Copy, Debug, PartialEq, Eq)]
+#[canon(rename_all = "lowercase")]
+pub enum ObjKind {
+    Gate,
+    Chest,
+    Entrance,
+    Npc,
+    Source,
+    Ledge,
+    Stairs,
+    Boss,
+    Start,
+    Enemy,
+}
+
+/// `'n' | 's' | 'e' | 'w'`
+#[derive(Canon, Clone, Copy, Debug, PartialEq, Eq)]
+#[canon(rename_all = "lowercase")]
+pub enum Dir {
+    N,
+    S,
+    E,
+    W,
+}
+
+/// A tile in a dimension: `{ dim, x, y }`.
+#[derive(Canon, Clone, Debug, PartialEq)]
+pub struct DimPos {
+    pub dim: DimId,
+    pub x: f64,
+    pub y: f64,
+}
+
+#[derive(Canon, Clone, Debug, PartialEq)]
+pub struct MapObject {
+    pub id: String,
+    pub kind: ObjKind,
+    pub x: f64,
+    pub y: f64,
+    pub label: String,
+    pub gate: Option<GateKind>,
+    pub req: Option<Req>,
+    pub edge_id: Option<String>,
+    pub check_id: Option<String>,
+    pub source_id: Option<String>,
+    /** entrance / stairs: where it leads */
+    pub to: Option<DimPos>,
+    /**
+     * Which way you walk to pass through. Ledges: the direction of the drop. Gates, doors and
+     * entrances: the door stands ACROSS this direction, so 'n' and 's' mean a door seen face-on in
+     * an east-west wall, 'e' and 'w' a door seen edge-on in a north-south wall.
+     */
+    pub dir: Option<Dir>,
+    /** npc: which npc and which stage stands here */
+    pub npc_id: Option<String>,
+    pub stage: Option<f64>,
+    /** enemy: which kind (see ENEMIES in core/content), e.g. 'knoblin', 'bat', 'wisp' */
+    pub enemy: Option<String>,
+    /** only present during this part of the day (night creatures, day-time stalls) */
+    pub phase: Option<Phase>,
+    /** place kind for entrances: house, cave, dungeon, shop, shrine, sanctum */
+    pub style: Option<String>,
+    pub icon: Option<String>,
+}
+
+#[derive(Canon, Clone, Debug, PartialEq)]
+pub struct RegionInfo {
+    pub id: String, // hnode id
+    pub name: String,
+    pub biome: String,
+    pub elev: f64,
+    /** label anchor in tile coords */
+    pub x: f64,
+    pub y: f64,
+    pub color: String,
+}
+
+/// `{ x, y }`
+#[derive(Canon, Clone, Debug, PartialEq)]
+pub struct Xy {
+    pub x: f64,
+    pub y: f64,
+}
+
+/// A building: a footprint of tiles (not always a rectangle) with its door on the south side.
+#[derive(Canon, Clone, Debug, PartialEq)]
+pub struct Structure {
+    pub id: String,
+    /** what it is: house, shop, dungeon, sanctum, cave */
+    pub kind: String,
+    /** look, e.g. 'timber-red', 'stone-moss', 'marble': the same style always looks the same */
+    pub style: String,
+    /** tile indices (y * w + x) the building stands on; all have deco D.HOUSE */
+    pub tiles: Vec<f64>,
+    /** the walkable tile in front of the door; the door is in the wall just north of it */
+    pub door: Xy,
+    /** floors above ground, 1 or 2: taller buildings have taller walls */
+    pub floors: f64,
+}
+
+#[derive(Canon, Clone, Copy, Debug, PartialEq, Eq)]
+#[canon(rename_all = "lowercase")]
+pub enum DimKind {
+    Overworld,
+    Underworld,
+    Sky,
+    Interior,
+}
+
+#[derive(Canon, Clone, Debug, PartialEq)]
+pub struct Dimension {
+    pub id: DimId,
+    pub name: String,
+    pub kind: DimKind,
+    /** size in tiles */
+    pub w: f64,
+    pub h: f64,
+    /** screen size in tiles (rooms / Zelda screens) */
+    pub sw: f64,
+    pub sh: f64,
+    pub ground: U8a, // T.*
+    pub deco: U8a,   // D.*
+    pub elev: I8a,   // height level; a tile renders elev steps higher, with wall faces below
+    pub solid: U8a,  // 1 = not walkable
+    /**
+     * 1 = this raised tile shows only a thin bevel on its west, east and north sides instead of a
+     * wall face (low walls, parapets, kerbs). Its south face is drawn as usual.
+     */
+    pub lip: Option<U8a>,
+    /** per tile: 1 = a corner of raised ground cut at 45 degrees (the wall runs diagonally across the tile) */
+    pub cut: Option<U8a>,
+    /** which way river water flows on each tile: 0 = still, 1 = north, 2 = east, 3 = south, 4 = west */
+    pub flow: Option<U8a>,
+    pub region: I16a, // index into regions, -1 = none
+    /** walk component -> logic node; -1 for solid tiles. zone[i] indexes zoneLoc */
+    pub zone: I32a,
+    pub zone_loc: Vec<LocId>,
+    pub regions: Vec<RegionInfo>,
+    pub objects: Vec<MapObject>,
+    /** buildings standing in this dimension, built from tiles */
+    pub structures: Option<Vec<Structure>>,
+    /** stacked worlds share tile coordinates: -1 underworld, 0 overworld, 1 sky */
+    pub stack: Option<f64>,
+    /** interiors: the entrance that leads here (for a deeper floor: the stairs back toward the entrance floor) */
+    pub parent: Option<DimPos>,
+    /** floors of one building: the id of its entrance floor, and this floor's short name ("1F", "B2") */
+    pub group: Option<DimId>,
+    pub floor: Option<String>,
+}
+
+// ---------------------------------------------------------------- npcs & quests
+/// NPCs are monotone stage machines: the active stage is the last one whose `when` holds.
+#[derive(Canon, Clone, Debug, PartialEq)]
+pub struct NpcStage {
+    pub when: Req,
+    pub loc: LocId,
+    pub dim: DimId,
+    pub x: f64,
+    pub y: f64,
+    pub line: String,
+    /** checks offered from this stage onward (carried to later stages) */
+    pub offers: Vec<String>,
+    /** the NPC is only out during this part of the day */
+    pub phase: Option<Phase>,
+}
+
+#[derive(Canon, Clone, Debug, PartialEq)]
+pub struct Npc {
+    pub id: String,
+    pub name: String,
+    pub role: String,
+    pub icon: String,
+    pub color: String,
+    pub stages: Vec<NpcStage>,
+}
+
+#[derive(Canon, Clone, Debug, PartialEq)]
+pub struct QuestStep {
+    pub text: String,
+    pub check: Option<String>,
+    pub req: Req,
+}
+
+#[derive(Canon, Clone, Debug, PartialEq)]
+pub struct Quest {
+    pub id: String,
+    pub name: String,
+    pub main: bool,
+    pub steps: Vec<QuestStep>,
+    pub reward: ItemId,
+}
+
+// ---------------------------------------------------------------- solver output
+/// `{ check, item }`: one check collected in a sphere.
+#[derive(Canon, Clone, Debug, PartialEq)]
+pub struct Collected {
+    pub check: String,
+    pub item: ItemId,
+}
+
+#[derive(Canon, Clone, Debug, PartialEq)]
+pub struct Sphere {
+    pub index: f64,
+    pub new_locs: Vec<LocId>,
+    pub collected: Vec<Collected>,
+    pub opened: Vec<String>, // edge ids of key doors opened
+    pub inv: Record<f64>,
+    pub renewable: Vec<ItemId>,
+}
+
+#[derive(Canon, Clone, Debug, PartialEq)]
+pub struct Solution {
+    pub ok: bool,
+    pub spheres: Vec<Sphere>,
+    pub loc_sphere: Record<f64>,
+    pub check_sphere: Record<f64>,
+    pub unreached_checks: Vec<String>,
+}
+
+#[derive(Canon, Clone, Debug, PartialEq)]
+pub struct Lint {
+    pub id: String,
+    pub label: String,
+    pub ok: bool,
+    pub detail: String,
+    /** not ok, but only a warning: the world is still valid and is not generated again */
+    pub warn: Option<bool>,
+}
+
+/// `{ n, e, s, w }`: which sides of the map are sea.
+#[derive(Canon, Clone, Debug, PartialEq)]
+pub struct Sea {
+    pub n: bool,
+    pub e: bool,
+    pub s: bool,
+    pub w: bool,
+}
+
+/// How this world meets the edge of the map.
+#[derive(Canon, Clone, Debug, PartialEq)]
+pub struct WorldShape {
+    /** 0 = island, 1 = landlocked */
+    pub landlocked: f64,
+    pub sea: Sea,
+}
+
+#[derive(Canon, Clone, Debug, PartialEq)]
+pub struct WorldStats {
+    pub attempts: f64,
+    pub ms: f64,
+}
+
+#[derive(Canon, Clone, Debug, PartialEq)]
+pub struct World {
+    pub seed: String,
+    /** the (normalised) settings this world was generated with */
+    pub settings: GenSettings,
+    pub items: Record<ItemDef>,
+    pub dims: Vec<Dimension>,
+    pub tree: HNode,
+    pub graph: LogicGraph,
+    pub npcs: Vec<Npc>,
+    pub quests: Vec<Quest>,
+    pub solution: Solution,
+    pub lints: Vec<Lint>,
+    pub ok: bool,
+    /** how this world meets the edge of the map: 0 = island, 1 = landlocked, and which sides are sea */
+    pub shape: Option<WorldShape>,
+    /** generation attempts needed and ms spent */
+    pub stats: WorldStats,
+}

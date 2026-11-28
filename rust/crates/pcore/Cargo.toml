@@ -10,3 +10,4 @@ workspace = true
 [dependencies]
 jsnum = { path = "../jsnum" }
 canon = { path = "../canon" }
+base64 = "0.22"
