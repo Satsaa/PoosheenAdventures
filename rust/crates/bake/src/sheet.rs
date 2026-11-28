@@ -94,6 +94,7 @@ pub struct Rect {
     pub h: f64,
 }
 
+#[derive(Clone)]
 pub struct AssetSheet {
     pub w: usize,
     pub h: usize,

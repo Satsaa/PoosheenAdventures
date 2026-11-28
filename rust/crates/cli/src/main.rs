@@ -178,6 +178,39 @@ fn main() {
                 out.borrow_mut().emit(&id, "sheet", &sheet);
             }
         }
+        bake::parity::sprites_dump(&prefix, &mut |id, v| out.borrow_mut().emit(id, "bake.sprites", &v));
+        for s in cases["bake"].as_array().unwrap() {
+            let scale = s.as_f64().unwrap();
+            let id = format!("chars/{scale}");
+            if id.starts_with(&prefix) {
+                out.borrow_mut().emit(&id, "bake.chars", &bake::parity::chars_dump(scale));
+            }
+        }
+        // bake.walls: on the worlds the TS engine generated (golden in: run the TS side with --keep-worlds)
+        let mut baker = bake::walls::WallBaker::default();
+        let mut bases: Vec<(f64, bake::AssetSheet)> = Vec::new(); // (baked once there is a world)
+        for c in cases["gen"].as_array().unwrap() {
+            let id = c["id"].as_str().unwrap();
+            if !id.starts_with(&prefix) {
+                continue;
+            }
+            let tier_dir = std::path::PathBuf::from(format!("parity/out/ts/{tier}"));
+            let f = tier_dir.join(id).join("world.json");
+            if !f.exists() {
+                continue;
+            }
+            let v = pcore::golden::load(&f, &tier_dir.join("big")).unwrap();
+            if v.get("error").is_some() {
+                continue;
+            }
+            let w: pcore::types::World = canon::Canon::from_cv(&v).unwrap_or_else(|e| panic!("{}: {e}", f.display()));
+            if bases.is_empty() {
+                bases = bake::parity_walls::WALL_SCALES.iter().map(|&s| (s, bake::bake_atlas(s))).collect();
+            }
+            for (scale, base) in &bases {
+                bake::parity_walls::walls_dump(&w, base, &mut baker, &mut |dim, v| out.borrow_mut().emit(&format!("{id}/{dim}/s{scale}"), "bake.walls", &v));
+            }
+        }
     }
     println!("dumped {tier} -> parity/out/rs/{tier}/manifest.jsonl");
 }

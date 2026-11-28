@@ -4,6 +4,7 @@
 // --keep-worlds keeps only each case's world.json (and its big arrays): what golden-in stages read.
 // core: the core.* stages (parity/ts/core.ts) and the golden-in gen.* stages (parity/ts/gen.ts); per gen case they take the world generated in this
 // run, or with --only core the one a kept earlier run left in parity/out/ts/<tier>/<case>/world.json.
+// bake: the atlas (`sheet`, case bake/<scale>) and the bake.* stages (parity/ts/bake.ts).
 // content: the content stage (parity/ts/content.ts), every registry and lookup; one case, `content`.
 // render: the render.* stages (parity/ts/render.ts): two global cases, then per gen case (world generated in this run,
 // or with --only render a kept one) and dimension, on the sheet baked at scale 1.
@@ -23,6 +24,7 @@ import { reqDump, rngDump, settingsDump, solveDump, viewDump } from './core';
 import { lintsDump } from './gen';
 import { contentDump } from './content';
 import { graphicsDump, renderSheet, renderWorld, sunDump } from './render';
+import { WALL_SCALES, charsDump, spritesDump, wallsDump } from './bake';
 import { loadWorld, shapeDump, shapeGlobal } from './shape';
 
 const args = process.argv.slice(2);
@@ -151,6 +153,17 @@ function runBake() {
   for (const scale of cases.bake) {
     if (!`bake/${scale}`.startsWith(prefix)) continue;
     emit(`bake/${scale}`, 'sheet', canon(bakeAtlas(scale), big));
+  }
+  spritesDump(prefix, (id, v) => emit(id, 'bake.sprites', canon(v, big)));
+  for (const scale of cases.bake) if (`chars/${scale}`.startsWith(prefix)) emit(`chars/${scale}`, 'bake.chars', canon(charsDump(scale), big));
+  // bake.walls: on the worlds a kept earlier run left (--keep-worlds)
+  for (const c of cases.gen) {
+    if (!c.id.startsWith(prefix)) continue;
+    const f = `${dir}/${c.id}/world.json`;
+    if (!existsSync(f)) continue;
+    const world = loadWorld(f, `${dir}/big`);
+    if ('error' in world) continue;
+    for (const scale of WALL_SCALES) wallsDump(world, scale, (dimId, v) => emit(`${c.id}/${dimId}/s${scale}`, 'bake.walls', canon(v, big)));
   }
 }
 
