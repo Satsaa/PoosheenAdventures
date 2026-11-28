@@ -9,7 +9,8 @@
 //! written as their SHA-256; `bins` hands their bytes over.
 
 use crate::frame::{Actor, Cam, Gfx, LitFrame, ObjDraw, Particle};
-use crate::golden::{GoldenDim, GoldenObj, GoldenSources};
+use crate::golden::{GoldenDim, GoldenObj, GoldenSources, Recorded};
+use crate::sources::FrameSources;
 use crate::renderer::LitRenderer;
 use crate::sources::{DimMetaIn, Light, Sun};
 use canon::serde_json::{self, Value};
@@ -77,10 +78,16 @@ struct MaskArgs {
 /// `bins(sha)`: the bytes of a big typed array of the capture
 pub type Bins = Box<dyn Fn(&str) -> Option<Vec<u8>>>;
 
+/// Sources a capture can be replayed on: [`GoldenSources`], or `crate::checked::CheckedSources`.
+pub trait ReplaySources: FrameSources<Dim = GoldenDim, Obj = GoldenObj, World = ()> + Recorded {}
+impl<S: FrameSources<Dim = GoldenDim, Obj = GoldenObj, World = ()> + Recorded> ReplaySources for S {}
+
 /// See the module docs.
-pub struct Replay {
+pub struct Replay<S: ReplaySources = GoldenSources> {
     canvas: HtmlCanvasElement,
-    r: Option<LitRenderer<GoldenSources>>,
+    /// the sources, until the renderer is made
+    src: Option<S>,
+    r: Option<LitRenderer<S>>,
     /// the bytes of a typed array, by its SHA-256
     bins: Bins,
     blobs: HashMap<String, String>,
@@ -112,9 +119,14 @@ fn field<'a>(v: &'a Value, k: &str) -> Result<&'a Value, String> {
     v.get(k).ok_or_else(|| format!("line without {k}"))
 }
 
-impl Replay {
-    pub fn new(canvas: HtmlCanvasElement, bins: Bins) -> Self {
-        Self { canvas, r: None, bins, blobs: HashMap::new(), dims: HashMap::new(), metas: HashMap::new() }
+impl<S: ReplaySources> Replay<S> {
+    pub fn new(canvas: HtmlCanvasElement, bins: Bins, src: S) -> Self {
+        Self { canvas, src: Some(src), r: None, bins, blobs: HashMap::new(), dims: HashMap::new(), metas: HashMap::new() }
+    }
+
+    /// the sources, once the renderer has them
+    pub fn sources(&self) -> Option<&S> {
+        self.r.as_ref().map(|r| &r.src)
     }
 
     /// the renderer's GL context, once made
@@ -170,7 +182,7 @@ impl Replay {
             _ => return Err("src is not a list".into()),
         };
         if ev == "create" {
-            let mut s = GoldenSources::default();
+            let mut s = self.src.take().ok_or("made twice")?;
             s.load(src);
             self.r = LitRenderer::create(self.canvas.clone(), s);
             let r = self.r.as_mut().ok_or("the renderer could not be made")?;
@@ -180,6 +192,9 @@ impl Replay {
         r.src.load(src);
         let res = match ev.as_str() {
             "setWorld" => {
+                if let Some(w) = args.get("world") {
+                    r.src.world(w);
+                }
                 r.set_world((), f64::from_cv(field(&args, "seed")?)?);
                 Ok(())
             }

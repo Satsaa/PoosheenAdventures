@@ -174,11 +174,14 @@ dependencies = [
 name = "gl"
 version = "0.1.0"
 dependencies = [
+ "bake",
  "base64",
  "canon",
+ "gen",
  "js-sys",
  "jsnum",
  "pcore",
+ "render",
  "wasm-bindgen",
  "web-sys",
 ]

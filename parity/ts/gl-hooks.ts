@@ -111,7 +111,8 @@ function frameArgs(f: Frame) {
 }
 const ARGS: Record<string, (a: unknown[]) => unknown> = {
   create: () => ({}),
-  setWorld: (a) => ({ seed: a[1] }),
+  // (the world itself too: the Rust engine's sources need the dimensions the Rust generator does not make, the scenes)
+  setWorld: (a) => ({ seed: a[1], world: a[0] }),
   setResolution: (a) => ({ px: a[0] }),
   resetTerrain: () => ({}),
   setMask: (a) => {

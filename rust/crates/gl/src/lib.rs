@@ -5,6 +5,8 @@
 //! - [`golden`] / [`replay`]: the TS engine's recorded inputs replayed on it, for the GL parity gate
 //!   (`parity/gl.mjs`).
 
+pub mod checked;
+pub mod engine;
 pub mod frame;
 pub mod gl;
 pub mod golden;

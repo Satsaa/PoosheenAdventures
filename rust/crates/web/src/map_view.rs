@@ -4,7 +4,8 @@
 //! canvas inserted beneath the given canvas.
 
 use crate::dom::{self, doc, win};
-use crate::engine::{via, EngineSources};
+use crate::engine::via;
+use gl::engine::EngineSources;
 use canon::{F32a, I32a};
 use gl::renderer::LitRenderer;
 use jsnum::{math, JsSet};

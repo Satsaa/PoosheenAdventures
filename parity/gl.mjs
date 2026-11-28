@@ -1,6 +1,11 @@
 // GL gate: the Rust renderer must make the same WebGL2 calls as the TS renderer, frame by frame, and
 // leave the same pixels in the canvas, on every view of parity/ts/views.mjs.
 //   node parity/gl.mjs [--views <regexp over view names>] [--config <name>] [--rs-only] [--no-build] [--max <n>]
+//                      [--golden-only | --engine-only]
+// Each capture is replayed twice: on the capture's answers (golden: the renderer alone), and on the
+// Rust engine's (engine: the bake and render crates, over the world the Rust generator makes from the
+// capture's seed, or the capture's world where it is another, the scenes), each answer checked
+// against the capture's (gl::checked).
 // For each configuration of CONFIGS (the shipped graphics settings over every view; other settings,
 // particles and animation over some), in parity/out/gl/<config>/:
 // 1. parity/ts/gl-capture.mjs renders the views with the TS page, recording each renderer call's
@@ -45,12 +50,16 @@ for (const cfg of CONFIGS) {
     const pass = ['--out', `parity/out/gl/${cfg.name}/ts`, ...(views ? ['--views', views] : []), ...(cfg.gfx ? ['--gfx', JSON.stringify(cfg.gfx)] : []), ...(cfg.motion ? ['--motion'] : [])];
     execFileSync('node', ['parity/ts/gl-capture.mjs', ...pass], { stdio: 'inherit' });
   }
-  allOk = (await replay(`parity/out/gl/${cfg.name}/ts`, `parity/out/gl/${cfg.name}/rs`)) && allOk;
+  for (const engine of [false, true]) {
+    if (args.includes(engine ? '--golden-only' : '--engine-only')) continue;
+    console.log(`-- ${engine ? 'engine' : 'golden'}`);
+    allOk = (await replay(`parity/out/gl/${cfg.name}/ts`, `parity/out/gl/${cfg.name}/rs${engine ? '-engine' : ''}`, engine)) && allOk;
+  }
 }
 console.log(allOk ? 'gl: identical' : 'gl: FAIL');
 process.exit(allOk ? 0 : 1);
 
-async function replay(TS, RS) {
+async function replay(TS, RS, engine) {
   const tsCalls = readFileSync(`${TS}/calls.jsonl`, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
   const expect = new Map(tsCalls.map((c) => [c.i, c]));
 
@@ -58,22 +67,26 @@ async function replay(TS, RS) {
   const browser = await pw.chromium.launch(LAUNCH);
   const ctx = await browser.newContext(CONTEXT);
   await ctx.route('**/*', (r) => (r.request().url().startsWith('file:') ? r.continue() : r.abort()));
+  // the capture's big typed arrays, fetched by the page before the lines that need them
+  await ctx.route('http://gl-bins.invalid/*', (r) => r.fulfill({
+    body: readFileSync(`${TS}/big/${r.request().url().split('/').pop()}.bin`), headers: { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/octet-stream' },
+  }));
   await ctx.addInitScript({ path: resolve('parity/ts/gl-rec.js') });
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
-  page.on('console', (m) => { if ((m.type() === 'error' || m.type() === 'warning') && !/GL Driver Message|Failed to load resource/.test(m.text())) errors.push(`console.${m.type()}: ${m.text()}`); });
+  page.on('console', (m) => { if (m.text().startsWith('panic')) console.error(m.text()); if ((m.type() === 'error' || m.type() === 'warning') && !/GL Driver Message|Failed to load resource/.test(m.text())) errors.push(`console.${m.type()}: ${m.text()}`); });
   await page.goto(pathToFileURL(resolve('demo/dist/rust.html')).href + '?glreplay');
   await page.waitForFunction(() => !!window.poosheenRust, null, { polling: 50 });
-  await page.evaluate(() => {
+  await page.evaluate((engine) => {
     const bins = new Map();
-    const rp = new window.poosheenRust.GlReplay((sha) => bins.get(sha));
-    window.__feed = (lines, newBins, want) => {
-      for (const [sha, b64] of newBins) {
-        const s = atob(b64), u = new Uint8Array(s.length);
-        for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i);
-        bins.set(sha, u);
-      }
+    const get = (sha) => bins.get(sha);
+    const rp = engine ? window.poosheenRust.GlReplay.checked(get, engine, undefined) : new window.poosheenRust.GlReplay(get);
+    window.__counts = () => Array.from(rp.counts());
+    window.__fetchBins = async (shas) => {
+      for (const sha of shas) bins.set(sha, new Uint8Array(await (await fetch(`http://gl-bins.invalid/${sha}`)).arrayBuffer()));
+    };
+    window.__feed = (lines, want) => {
       const out = [];
       for (const text of lines) {
         if (!text.startsWith('{"k":"ev"')) { rp.line(text); continue; }
@@ -88,7 +101,7 @@ async function replay(TS, RS) {
       window.__glrec.drain();
       return out;
     };
-  });
+  }, engine ? opt('--seed', 'render-check') : null);
 
   const out = sink(RS);
   const sent = new Set();
@@ -104,7 +117,8 @@ async function replay(TS, RS) {
     if (!batch.length) return;
     const want = {};
     for (const l of batch) { const m = /^\{"k":"ev","i":(\d+)/.exec(l); if (m) want[m[1]] = expect.get(Number(m[1]))?.sha; }
-    const res = await page.evaluate(([l, b, w]) => window.__feed(l, b, w), [batch, bins, want]);
+    if (bins.length) await page.evaluate((b) => window.__fetchBins(b), bins);
+    const res = await page.evaluate(([l, w]) => window.__feed(l, w), [batch, want]);
     batch = []; bins = []; size = 0;
     out.calls(res.map((r) => ({ ...r, text: r.text || '(same as ts)' })));
     for (const r of res) {
@@ -131,9 +145,7 @@ async function replay(TS, RS) {
     for (const m of line.matchAll(/"sha256":"([0-9a-f]{64})"/g)) {
       if (sent.has(m[1])) continue;
       sent.add(m[1]);
-      const b = readFileSync(`${TS}/big/${m[1]}.bin`);
-      bins.push([m[1], b.toString('base64')]);
-      size += b.length * 1.4;
+      bins.push(m[1]);
     }
     batch.push(line);
     size += line.length;
@@ -141,7 +153,9 @@ async function replay(TS, RS) {
     if (report.length >= maxDiff) break;
   }
   await flush();
+  const counts = await page.evaluate(() => window.__counts()).catch(() => []);
   await browser.close();
+  if (counts.length) console.log(`\nengine: ${counts[0]} answers checked against the capture, ${counts[1]} from the capture alone (dimensions the Rust world lacks)`);
   const shots = tsCalls.filter((c) => c.pixels).length;
   console.log(`\n${events} of ${tsCalls.length} renderer calls replayed: ${bad} with other GL calls, ${failed} with replay errors; ${shots - badPx} of ${shots} checked frames pixel-identical`);
   if (report.length) console.log('first differences:\n  ' + report.join('\n  '));

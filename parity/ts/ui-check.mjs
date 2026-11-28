@@ -9,7 +9,8 @@
 // After each step the frame clock runs a fixed number of frames, then the gate compares
 //   document.body.outerHTML (the page's own script element replaced by a placeholder), the live
 //   value / checked / open state of every form control and details element, the focused element,
-//   the #map canvas' pixels (the WebGL canvas is the GL gate's: not compared here, its DOM is),
+//   the #map canvas' pixels, the WebGL canvas' pixels (read in the last frame drawn; the GL gate,
+//   parity/run.mjs --only gl, is the one that explains a GL difference),
 //   every localStorage entry.
 // Prints `ok|FAIL ui.<step>` lines (stage ui.<step>), the first difference of each, and exits 1 on any.
 import { execFileSync } from 'node:child_process';
@@ -53,6 +54,18 @@ const init = () => {
       const q = queue;
       queue = new Map();
       for (const cb of q.values()) { try { cb(now); } catch (e) { setTimeout(() => { throw e; }); } }
+      // the WebGL canvas is read in the frame that drew it (its buffer is not kept after compositing)
+      if (budget === 0) {
+        const g = document.querySelector('canvas[aria-hidden="true"]');
+        window.__gl = null;
+        if (g && g.width && g.height) {
+          const o = document.createElement('canvas');
+          o.width = g.width; o.height = g.height;
+          const x = o.getContext('2d');
+          x.drawImage(g, 0, 0);
+          window.__gl = x.getImageData(0, 0, o.width, o.height).data;
+        }
+      }
     }
     raf(tick);
   };
@@ -75,7 +88,12 @@ async function snap(page) {
     const form = JSON.stringify({ focus: document.activeElement?.id ?? '', controls: [...document.querySelectorAll('input, select, textarea, details')].map((e) => e.tagName === 'DETAILS' ? [e.id, e.open] : [e.id || e.name, e.value, e.checked ?? null]) });
     const store = {};
     for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); store[k] = localStorage.getItem(k); }
-    return { html, form, canvas: `${c.width}x${c.height} ` + Array.from(d, (b) => b.toString(16).padStart(2, '0')).join(''), store: JSON.stringify(store, Object.keys(store).sort()) };
+    const gd = window.__gl ? new Uint8Array(await crypto.subtle.digest('SHA-256', window.__gl)) : null;
+    const glc = document.querySelector('canvas[aria-hidden="true"]');
+    let lit = 0;
+    if (window.__gl) for (let i = 3; i < window.__gl.length; i += 4) if (window.__gl[i]) lit++;
+    const gl = gd ? `${glc.width}x${glc.height} ${lit} opaque ` + Array.from(gd, (b) => b.toString(16).padStart(2, '0')).join('') : 'none';
+    return { html, form, gl, canvas: `${c.width}x${c.height} ` + Array.from(d, (b) => b.toString(16).padStart(2, '0')).join(''), store: JSON.stringify(store, Object.keys(store).sort()) };
   });
 }
 const pixels = (page) => page.evaluate(() => { const c = document.getElementById('map'); return Array.from(c.getContext('2d').getImageData(0, 0, c.width, c.height).data); });
@@ -200,8 +218,8 @@ for (const seed of seeds) {
     const stage = `ui.${name}`;
     const s = byStage.get(stage) ?? { same: 0, diff: 0, first: null };
     byStage.set(stage, s);
-    const what = !b ? ['missing'] : ['html', 'form', 'canvas', 'store'].filter((k) => a[k] !== b[k]);
-    if (args.includes("--dump") && b) { const dir = `${OUT}/${seed}`; mkdirSync(dir, { recursive: true }); for (const k of ["html", "form", "store"]) { writeFileSync(`${dir}/${name}.ts.${k}`, a[k]); writeFileSync(`${dir}/${name}.rs.${k}`, b[k]); } }
+    const what = !b ? ['missing'] : ['html', 'form', 'canvas', 'gl', 'store'].filter((k) => a[k] !== b[k]);
+    if (args.includes("--dump") && b) { const dir = `${OUT}/${seed}`; mkdirSync(dir, { recursive: true }); for (const k of ["html", "form", "gl", "store"]) { writeFileSync(`${dir}/${name}.ts.${k}`, a[k]); writeFileSync(`${dir}/${name}.rs.${k}`, b[k]); } }
     if (!what.length) { s.same++; continue; }
     s.diff++;
     bad++;
@@ -214,6 +232,7 @@ for (const seed of seeds) {
       while (a.html[i] === b.html[i]) i++;
       detail += ` html@${i}: ts ${JSON.stringify(a.html.slice(Math.max(0, i - 60), i + 80))} / rs ${JSON.stringify(b.html.slice(Math.max(0, i - 60), i + 80))}`;
     }
+    if (b && a.gl !== b.gl) detail += ` gl: ts ${a.gl.slice(0, 24)} rs ${b.gl.slice(0, 24)}`;
     if (b && a.canvas !== b.canvas) detail += ` canvas: ts ${a.canvas.slice(0, 24)} rs ${b.canvas.slice(0, 24)}`;
     if (b && a.form !== b.form) {
       let i = 0;

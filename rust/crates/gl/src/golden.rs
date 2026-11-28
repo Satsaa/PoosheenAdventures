@@ -40,13 +40,34 @@ impl DimView for GoldenDim {
     }
 }
 
-/// A map object, the fields the renderer reads.
-#[derive(Canon, Clone, Debug, Default)]
+/// A map object: the fields the renderer reads, and the whole object where it reads as one of
+/// `pcore`'s (for the engine's sources).
+#[derive(Clone, Debug, Default)]
 pub struct GoldenObj {
     pub x: f64,
     pub y: f64,
     pub kind: String,
     pub gate: Option<String>,
+    pub full: Option<pcore::types::MapObject>,
+}
+
+impl Canon for GoldenObj {
+    fn to_cv(&self) -> canon::CV {
+        match &self.full {
+            Some(o) => o.to_cv(),
+            None => canon::CV::Obj(vec![("x".into(), self.x.to_cv()), ("y".into(), self.y.to_cv()), ("kind".into(), self.kind.to_cv()), ("gate".into(), self.gate.to_cv())]),
+        }
+    }
+    fn from_cv(v: &Value) -> canon::Result<Self> {
+        let o = canon::as_obj(v, "MapObject")?;
+        Ok(GoldenObj {
+            x: canon::req(o, "x", "MapObject")?,
+            y: canon::req(o, "y", "MapObject")?,
+            kind: canon::req(o, "kind", "MapObject")?,
+            gate: canon::req(o, "gate", "MapObject")?,
+            full: pcore::types::MapObject::from_cv(v).ok(),
+        })
+    }
 }
 
 impl ObjView for GoldenObj {
@@ -128,6 +149,26 @@ pub struct GoldenSources {
     errors: Vec<String>,
     atlas: Sheet,
     chars: Sheet,
+}
+
+/// Sources answered from a capture: its results are loaded per renderer call, and what went wrong is
+/// taken after it.
+pub trait Recorded {
+    /// The results of the calls of the next renderer call: `[[name, value], ...]`.
+    fn load(&mut self, results: Vec<Value>);
+    /// Errors so far, and results the renderer did not ask for.
+    fn take_errors(&mut self) -> Vec<String>;
+    /// The world of a `setWorld` (as the capture wrote it), before the renderer is given it.
+    fn world(&mut self, _world: &Value) {}
+}
+
+impl Recorded for GoldenSources {
+    fn load(&mut self, results: Vec<Value>) {
+        GoldenSources::load(self, results)
+    }
+    fn take_errors(&mut self) -> Vec<String> {
+        GoldenSources::take_errors(self)
+    }
 }
 
 impl GoldenSources {
