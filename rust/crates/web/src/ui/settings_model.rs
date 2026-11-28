@@ -151,6 +151,16 @@ impl SettingsModel {
         self.emit();
     }
 
+    pub fn destroy(&self) {
+        if self.raf.get() != 0 {
+            cancel_raf(self.raf.get());
+        }
+        if self.g_raf.get() != 0 {
+            cancel_raf(self.g_raf.get());
+        }
+        self.listeners.borrow_mut().clear();
+    }
+
     pub fn on_change(&self, f: impl Fn() + 'static) {
         self.listeners.borrow_mut().push(Rc::new(f));
     }

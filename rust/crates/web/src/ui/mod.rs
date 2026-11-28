@@ -5,6 +5,7 @@ pub mod config_tab;
 pub mod graph;
 mod graph_parts;
 pub mod items_tab;
+pub mod panels;
 pub mod playthrough;
 pub mod quests;
 pub mod tree;
