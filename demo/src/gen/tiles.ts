@@ -13,6 +13,7 @@ import { realiseInterior } from './interiorTiles';
 import { carveOpenings, initStack, type ST } from './stackBase';
 import { placeFeatures } from './stackFeatures';
 import { settleShape, settleTiles } from './settle';
+import { trace } from '../core/trace';
 
 export interface TileResult {
   dims: Dimension[];
@@ -46,7 +47,9 @@ export function realiseTiles(bp: Blueprint, seed: number, canRetry = false): Til
   for (const s of bp.ctx.stacks) {
     const S = bp.ctx.settings;
     const st = initStack(s, s.part.gw, s.part.gh, seed, S.borderWobble, S.scenery, S.riverWidth, S.lava);
+    trace('stack.init.' + s.id, () => st);
     carveOpenings(st, drop);
+    trace('stack.carve.' + s.id, () => st);
     // the walls are settled now, on the bare terrain, before anything is placed: every building,
     // object and prop then goes onto ground that already has its final shape
     settleShape(st.dim, (i) => st.barriers.has(i), (i) => st.barriers.has(i));
@@ -80,10 +83,12 @@ export function realiseTiles(bp: Blueprint, seed: number, canRetry = false): Til
         st.interior[r] = tiles.filter((i) => comp[i] === best);
       });
     }
+    trace('stack.shape.' + s.id, () => st);
     sts.set(s.id, st);
   }
   const S0 = bp.ctx.settings;
   const doors = placeFeatures(sts, drop, { boat: bp.plan.tools.includes('boat'), ferries: S0.ferries, outcrops: S0.outcrops });
+  trace('features', () => ({ sts, doors }));
   const layers: Layer[] = [...sts.values()].map((st) => ({ dim: st.dim, barriers: st.barriers, anchors: st.anchors }));
   for (const st of sts.values()) problems.push(...st.problems);
   // something did not fit and there is another attempt to come: stop here, the rest would be thrown away
@@ -104,7 +109,9 @@ export function realiseTiles(bp: Blueprint, seed: number, canRetry = false): Til
     });
   }
 
+  trace('interiors', () => layers);
   for (const l of layers) zones(l, bp.graph, problems);
+  trace('zones', () => layers);
   const over = sts.get('over');
   const wet = new Set<string>();
   for (const st of sts.values()) for (const id of addRivers(bp, st, problems)) wet.add(id);
@@ -113,8 +120,10 @@ export function realiseTiles(bp: Blueprint, seed: number, canRetry = false): Til
     settleOneWays(bp, layers);
     finishTree(bp.tree, bp.ctx);
   }
+  trace('water', () => ({ layers, wet: [...wet] }));
   // props and walls get what the tile table says they need (the checker then confirms it)
   for (const l of layers) settleTiles(l.dim, (i) => l.barriers.has(i) || l.anchors.has(i), (i) => l.barriers.has(i), settled.get(l.dim));
+  trace('settled', () => layers);
   verify(layers, bp.graph, problems, wet);
 
   // coordinates the rest of the app wants

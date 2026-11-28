@@ -1,0 +1,15 @@
+[package]
+name = "canon"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+jsnum = { path = "../jsnum" }
+canon_derive = { path = "../canon_derive" }
+sha2 = "0.10"
+base64 = "0.22"
+serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }

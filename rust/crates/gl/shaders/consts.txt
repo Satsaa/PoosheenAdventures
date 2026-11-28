@@ -1,0 +1,2 @@
+CU 20
+MAX_LIGHTS 32

@@ -9,8 +9,10 @@ workspace = true
 
 [dependencies]
 jsnum = { path = "../jsnum" }
+canon = { path = "../canon" }
 pcore = { path = "../pcore" }
 content = { path = "../content" }
 gen = { path = "../gen" }
 bake = { path = "../bake" }
 render = { path = "../render" }
+serde_json = "1"

@@ -9,3 +9,4 @@ workspace = true
 
 [dependencies]
 jsnum = { path = "../jsnum" }
+canon = { path = "../canon" }

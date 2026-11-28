@@ -7,12 +7,17 @@ import { realiseTiles } from './tiles';
 import { runLints } from './validate';
 import { checkTiles, summariseIssues } from '../core/tileset';
 import { normalizeSettings, type GenSettings } from '../core/settings';
+import { trace } from '../core/trace';
 
 function attempt(seedStr: string, S: GenSettings, n: number, t0: number, canRetry = false): World {
   const seed = childSeed(hashStr(seedStr), 'attempt' + n);
+  trace('attempt', () => ({ n, seed }));
   const bp = buildBlueprint(seed, S);
+  trace('blueprint', () => bp);
   const tiles = realiseTiles(bp, seed, canRetry);
+  trace('tiles', () => ({ tiles, bp }));
   const solution = solve(bp.graph, bp.ctx.items);
+  trace('solution', () => solution);
   const kind = new Map(tiles.dims.map((d) => [d.id, d.kind]));
   const dimOf = new Map(bp.graph.locs.map((l) => [l.id, l.dim]));
   const lints = runLints(bp.graph, bp.ctx.items, solution, bp.ctx.npcs, bp.tree, (loc) => kind.get(dimOf.get(loc)!) ?? 'interior');

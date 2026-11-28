@@ -11,3 +11,4 @@ workspace = true
 jsnum = { path = "../jsnum" }
 pcore = { path = "../pcore" }
 content = { path = "../content" }
+canon = { path = "../canon" }

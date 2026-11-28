@@ -1,1 +1,109 @@
-fn main() {}
+//! Command line for the Rust engine. `dump` is the Rust side of the parity gate (parity/run.mjs):
+//!   cli dump <tier> [--only gen|bake] [--case <id-prefix>] [--keep] [--deep]
+//! It writes parity/out/rs/<tier>/manifest.jsonl exactly as parity/ts/dump.ts does for the TS engine.
+
+use canon::{sha256_hex, CV};
+use serde_json::Value;
+use std::fs;
+use std::io::Write;
+
+struct Out {
+    dir: String,
+    keep: bool,
+    manifest: fs::File,
+}
+
+impl Out {
+    fn emit(&mut self, case: &str, stage: &str, v: &CV) {
+        let dir = self.dir.clone();
+        let keep = self.keep;
+        let text = canon::write(v, &mut |sha, bytes| {
+            if keep {
+                fs::create_dir_all(format!("{dir}/big")).unwrap();
+                fs::write(format!("{dir}/big/{sha}.bin"), bytes).unwrap();
+            }
+        });
+        let sha = sha256_hex(text.as_bytes());
+        // bytes: the length JS reports (UTF-16 code units), as the TS manifest has it
+        let n = text.encode_utf16().count();
+        let mut line = String::from("{\"case\":");
+        canon::json_str(case, &mut line);
+        line.push_str(",\"stage\":");
+        canon::json_str(stage, &mut line);
+        line.push_str(&format!(",\"sha\":\"{sha}\",\"bytes\":{n}}}\n"));
+        self.manifest.write_all(line.as_bytes()).unwrap();
+        if self.keep {
+            let f = format!("{}/{case}/{stage}.json", self.dir);
+            fs::create_dir_all(&f[..f.rfind('/').unwrap()]).unwrap();
+            fs::write(f, text).unwrap();
+        }
+    }
+}
+
+fn shallow(stage: &str) -> bool {
+    matches!(stage, "attempt" | "blueprint" | "features" | "settled" | "tiles" | "solution" | "world")
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().map(String::as_str) != Some("dump") {
+        eprintln!("usage: cli dump <tier> [--only gen|bake] [--case <prefix>] [--keep] [--deep]");
+        std::process::exit(2);
+    }
+    let flag = |k: &str| args.iter().position(|a| a == k).map(|i| args.get(i + 1).cloned().unwrap_or_default());
+    let tier = args.get(1).cloned().unwrap_or_else(|| "quick".into());
+    let only = flag("--only");
+    let prefix = flag("--case").unwrap_or_default();
+    let keep = args.iter().any(|a| a == "--keep");
+    let deep = args.iter().any(|a| a == "--deep");
+    // run from the repo root, as parity/run.mjs does
+    let cases: Value = serde_json::from_str(&fs::read_to_string(format!("parity/cases/{tier}.json")).expect("no cases file")).unwrap();
+    let dir = format!("parity/out/rs/{tier}");
+    fs::create_dir_all(&dir).unwrap();
+    let manifest = fs::File::create(format!("{dir}/manifest.jsonl")).unwrap();
+    let out = std::rc::Rc::new(std::cell::RefCell::new(Out { dir, keep, manifest }));
+
+    if only.as_deref().is_none_or(|o| o == "gen") {
+        let gen_cases = cases["gen"].as_array().unwrap();
+        // cases with the small defaults go last, as on the TS side
+        let ordered: Vec<&Value> = gen_cases.iter().filter(|c| c["small"] != true).chain(gen_cases.iter().filter(|c| c["small"] == true)).collect();
+        for c in ordered {
+            let id = c["id"].as_str().unwrap().to_owned();
+            if !id.starts_with(&prefix) {
+                continue;
+            }
+            let seen = std::rc::Rc::new(std::cell::RefCell::new(std::collections::HashMap::<String, u32>::new()));
+            {
+                let (out, seen, id) = (out.clone(), seen.clone(), id.clone());
+                pcore::trace::set_trace_sink(Some(Box::new(move |stage, v| {
+                    if !deep && !shallow(stage) {
+                        return;
+                    }
+                    let mut s = seen.borrow_mut();
+                    let k = s.entry(stage.to_owned()).or_insert(0);
+                    let name = if *k > 0 { format!("{stage}#{k}") } else { stage.to_owned() };
+                    *k += 1;
+                    out.borrow_mut().emit(&id, &name, v);
+                })));
+            }
+            let world = gen::parity_generate(c["seed"].as_str().unwrap(), &c["settings"], c["small"] == true);
+            pcore::trace::set_trace_sink(None);
+            if let Some(w) = world {
+                out.borrow_mut().emit(&id, "world", &w);
+            }
+        }
+    }
+    if only.as_deref().is_none_or(|o| o == "bake") {
+        for s in cases["bake"].as_array().unwrap() {
+            let scale = s.as_u64().unwrap() as u32;
+            let id = format!("bake/{scale}");
+            if !id.starts_with(&prefix) {
+                continue;
+            }
+            if let Some(sheet) = bake::parity_bake(scale) {
+                out.borrow_mut().emit(&id, "sheet", &sheet);
+            }
+        }
+    }
+    println!("dumped {tier} -> parity/out/rs/{tier}/manifest.jsonl");
+}
