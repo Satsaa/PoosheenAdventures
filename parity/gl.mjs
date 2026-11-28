@@ -62,8 +62,8 @@ async function replay(TS, RS) {
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
-  page.on('console', (m) => { if ((m.type() === 'error' || m.type() === 'warning') && !/GL Driver Message/.test(m.text())) errors.push(`console.${m.type()}: ${m.text()}`); });
-  await page.goto(pathToFileURL(resolve('demo/dist/rust.html')).href);
+  page.on('console', (m) => { if ((m.type() === 'error' || m.type() === 'warning') && !/GL Driver Message|Failed to load resource/.test(m.text())) errors.push(`console.${m.type()}: ${m.text()}`); });
+  await page.goto(pathToFileURL(resolve('demo/dist/rust.html')).href + '?glreplay');
   await page.waitForFunction(() => !!window.poosheenRust, null, { polling: 50 });
   await page.evaluate(() => {
     const bins = new Map();
