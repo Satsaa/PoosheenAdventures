@@ -84,7 +84,7 @@ function runGen() {
     try { text = canon(world ?? { error }, keepWorlds ? bigAlways : big); } catch (e) { throw new Error(`${c.id} world: ${(e as Error).message}`); }
     emit(c.id, 'world', text, keep || keepWorlds);
     if (core && world) runCoreCase(c.id, world);
-    if (shape && world) emit(c.id, 'shape', canon(shapeDump(world), big));
+    if (shape && world) shapeDump(world, (stage, v) => emit(c.id, stage, canon(v, big)));
   }
 }
 
@@ -110,7 +110,7 @@ function runShapeKept() {
     if (!existsSync(f)) continue;
     const world = loadWorld(f, `${dir}/big`);
     if ('error' in world) continue;
-    emit(c.id, 'shape', canon(shapeDump(world), big));
+    shapeDump(world, (stage, v) => emit(c.id, stage, canon(v, big)));
   }
 }
 

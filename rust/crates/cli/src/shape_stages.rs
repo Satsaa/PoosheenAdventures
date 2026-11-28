@@ -251,16 +251,18 @@ fn dim_dump(dim: &Dimension) -> (CV, Vec<TileIssue>) {
     (v, issues)
 }
 
-pub fn shape_dump(world: &World) -> CV {
-    let mut dims = Vec::new();
+/// The per-world shape stages, one per dimension and variant (`shape.<k>` plain, `shape.<k>p` perturbed: a whole
+/// world's dump outgrows a JS string on the bigger worlds), then `shape` with the issue summaries.
+pub fn shape_dump(world: &World, out: &mut dyn FnMut(&str, &CV)) {
     let (mut issues, mut mixed) = (Vec::new(), Vec::new());
-    for d in &world.dims {
+    for (k, d) in world.dims.iter().enumerate() {
         let (a, ia) = dim_dump(d);
-        let (b, ib) = dim_dump(&perturb(d));
-        dims.push(CV::Arr(vec![a, b]));
+        out(&format!("shape.{k}"), &a);
         issues.extend(ia);
+        let (b, ib) = dim_dump(&perturb(d));
+        out(&format!("shape.{k}p"), &b);
         mixed.extend(ib);
     }
     let summary = vec![summarise_issues(&issues, 4).to_cv(), summarise_issues(&mixed, 4).to_cv(), summarise_issues(&mixed, 1000).to_cv()];
-    obj(vec![("dims", CV::Arr(dims)), ("summary", CV::Arr(summary))])
+    out("shape", &obj(vec![("summary", CV::Arr(summary))]));
 }
