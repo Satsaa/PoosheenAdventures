@@ -39,6 +39,11 @@ export const GRAPHICS_DEFS: GraphicsDef[] = [
   { key: 'shadowStrength', label: 'Shadow strength', group: S, type: 'float', min: 0, max: 1, step: 0.05, default: 0.7, help: 'How much of the sun a shadow blocks.', keywords: 'shade darkness' },
   { key: 'shadowSoftness', label: 'Shadow softness', group: S, type: 'float', min: 0, max: 1, step: 0.05, default: 0.25, help: 'Blurs shadow edges by up to a few pixels (0 keeps hard pixel edges).', keywords: 'shade blur penumbra' },
   { key: 'terrainShadows', label: 'Cliff shadows', group: S, type: 'bool', default: true, help: 'Raised ground and cliffs cast shadows from the tile heights. Independent of "Shadows" on purpose: stays on when prop shadows are off.', keywords: 'shade cliff terrain' },
+  ...([['Overworld', 'Overworld'], ['Underworld', 'Underworld'], ['Sky', 'Sky'], ['Interior', 'Interiors']] as const).map(([k, name]) => ({
+    key: 'depth' + k, label: `Cliff height for light: ${name.toLowerCase()}`, group: S, type: 'float' as const, min: 1, max: 4, step: 0.1, default: 2.5,
+    help: `How tall a level of raised ground counts as for light and shadow in ${name.toLowerCase()}, as a multiple of its lift (one level is 0.4 of a tile; 2.5 makes it a whole tile). Higher: longer cliff shadows. Wall faces cast as upright walls either way.`,
+    keywords: 'cliff shadow depth height layer multiplier',
+  })),
   { key: 'contactShadows', label: 'Contact shadows', group: S, type: 'float', min: 0, max: 1, step: 0.05, default: 0.4, help: 'Darkening where props and walls meet the ground. Independent of "Shadows" on purpose (it is ambient occlusion, not sun shadow).', keywords: 'ao ambient occlusion grounding' },
   { key: 'lightShadows', label: 'Point-light shadows', group: S, type: 'enum', options: [{ value: 'off', label: 'Off' }, { value: '4', label: 'Nearest 4' }, { value: '8', label: 'Nearest 8' }, { value: 'all', label: 'All active' }], default: '8', help: 'Walls, props and creatures cast shadows from torches, lanterns and crystals when zoomed in (the strongest lights on screen first). Each light costs about 12 texture reads per pixel.', keywords: 'torch shadow occlusion lights' },
   { key: 'lightShadowsZoom', label: 'Point-light shadows from zoom', group: S, type: 'float', min: 4, max: 64, step: 1, default: 20, help: 'Pixels per tile above which point-light shadows switch on (faded in over a few px/tile).', keywords: 'torch shadow zoom threshold' },
@@ -112,6 +117,7 @@ export interface Gfx {
   exposure: number; toneMap: string; ambient: number; sunStrength: number; pointLights: number; maxLights: number;
   bloom: number; bloomThreshold: number; bloomRadius: number;
   shadows: 'baked' | 'flat' | 'off'; shadowStrength: number; shadowSoftness: number; terrainShadows: boolean; contactShadows: number;
+  depthOverworld: number; depthUnderworld: number; depthSky: number; depthInterior: number;
   detailDistance: number; detailFade: number; dither: boolean; mipmaps: boolean; spriteResolution: number; renderScale: number; maxPixels: number;
   particles: number; water: number; waterFoam: number; animation: boolean;
   faceRoom: number; faceSouth: number; faceSide: number; faceNorth: number; wallLip: number;

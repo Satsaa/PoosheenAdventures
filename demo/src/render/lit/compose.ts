@@ -20,6 +20,8 @@ export const AUTO = {
   SK_N: 262144, SK_E: 524288, SK_W: 1048576, SK_NW: 2097152, SK_NE: 4194304,
   /** ground top: multiply albedo by the wall-foot base piece whose frame x, y travel in the tint */
   BASE: 8388608,
+  /** a baked wall face: light and shadow treat it as the upright side of the ground it falls from */
+  WALLFACE: 16777216,
 } as const;
 /** outer-corner radius in px per ground (+16 = chamfer instead of round) */
 function cornerR(g: number): number {
@@ -340,7 +342,7 @@ export function buildStatic(dim: Dimension, lay: Layout, sheet: AssetSheet, seed
             if (d2 >= best || xx < 0 || yy < 0 || xx >= w || yy >= h || ground[yy * w + xx] === T.VOID || liftPx[yy * w + xx] >= L) continue;
             best = d2; fx = xx; fy = yy;
           }
-          inst.push(px, py, P, P, wf.x, wf.y, -1, 0, L / P, fx, fy, 0);
+          inst.push(px, py, P, P, wf.x, wf.y, -1, 0, L / P, fx, fy, AUTO.WALLFACE);
         }
         else if (!noFace) inst.push(px, py, P, P, faceF!.x, faceF!.y, -3, 1, L / P, x, y, 0, low, 1, 1, 1);
       }

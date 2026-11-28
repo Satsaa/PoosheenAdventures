@@ -7,6 +7,12 @@ const HDR = `#version 300 es
 precision highp float;
 precision highp int;
 `;
+/**
+ * Heights in the shadow caster map and the sun shadow maps, per tile (a byte holds 255 / CU tiles).
+ * Lower than the G-buffer's 40: ground scaled up for light (the layer's depth) and a tree on a hill
+ * reach about 9 tiles.
+ */
+export const CU = 20;
 
 export const FULL_VS = `#version 300 es
 void main() {
@@ -359,7 +365,8 @@ void main() {
   // (the material's high bit marks objects: chests, doors, characters)
   oE = vec4(e.rgb * vTint.a, float(mat + ((flags & 64) != 0 ? 128 : 0)) / 255.0);
   int tx = int(vInst.y + 0.5), ty = int(vInst.z + 0.5);
-  oT = vec4(float(tx & 255), float(ty & 255), float((tx >> 8) + (ty >> 8) * 16), 0.0) / 255.0;
+  // (the high bit of B marks a wall face: shadows treat it as the upright side of the ground above it)
+  oT = vec4(float(tx & 255), float(ty & 255), float((tx >> 8) + (ty >> 8) * 16 + ((flags & 16777216) != 0 ? 128 : 0)), 0.0) / 255.0;
   // The map is a flat grid: ground is drawn where it is, whatever its height. Only what stands on
   // the ground is drawn higher up the screen, by its height above that ground: this is that height.
   oT.a = uOccOn == 1 && !face ? clamp((h - vInst.x) * 40.0 / 255.0, 0.0, 1.0) : 0.0;
@@ -372,6 +379,7 @@ void main() {
 // with dst in ground px (16 per tile), mapped into the caster map.
 export const CASTER_FS = HDR + `
 uniform sampler2D uTop, uA;
+uniform float uDepth;   // how many tiles of height a tile of ground lift counts as, for light (the layer's depth)
 uniform float uS;   // texels per px of the sprites in this draw
 in vec2 vLocal;
 flat in vec4 vSrc;
@@ -401,43 +409,37 @@ void main() {
   }
   // R: the highest point of what stands here; B: one minus its lowest point (the blend keeps the
   // maximum of each, so where several things overlap the volume runs from the lowest to the highest)
-  o = vec4(clamp((vInst.x + hh) * 40.0 / 255.0, 0.0, 1.0), 0.0, 1.0 - clamp((vInst.x + hb) * 40.0 / 255.0, 0.0, 1.0), 0.0);
+  // (the ground it stands on is scaled by the layer's depth, as the ground in the map is; its own height is not)
+  float g0 = vInst.x * uDepth;
+  o = vec4(clamp((g0 + hh) * ${CU}.0 / 255.0, 0.0, 1.0), 0.0, 1.0 - clamp((g0 + hb) * ${CU}.0 / 255.0, 0.0, 1.0), 0.0);
 }`;
 
-export const TERRAIN_H_FS = HDR + TERRAIN_SHAPE + `
-uniform vec2 uOrigin;   // world tile of caster map pixel (0,0)
-uniform float uR;       // caster px per tile
-uniform ivec2 uDim;
-out vec4 o;
-void main() {
-  vec2 wt = uOrigin + gl_FragCoord.xy / uR;
-  ivec2 t = ivec2(floor(wt));
-  float L = 0.0;
-  if (t.x >= 0 && t.y >= 0 && t.x < uDim.x && t.y < uDim.y) {
-    vec4 c = texelFetch(uLift, t, 0);
-    L = c.r * 255.0;
-    // only tiles that have slopes need their neighbourhood
-    if (mod(floor(c.g * 255.0 + 0.5), 16.0) >= 7.5) {
-      loadNb(t);
-      int d; float l, r;
-      L = terrH(fract(wt) * 16.0, d, l, r);
-    }
-  }
-  o = vec4(0.0, clamp(L / 16.0 * 40.0 / 255.0, 0.0, 1.0), 0.0, 0.0);
-}`;
-
-// terrain heights for the shadow caster map: copied from a composed chunk (its normal layer's alpha)
+// Terrain heights for the shadow caster map, copied from a composed chunk. Ground keeps its height;
+// a wall face stands at the height of the top it falls from, so raised ground is a block whose
+// sides drop at the foot of its faces (the face is the wall seen from the front, not a ramp), and
+// a tile cut at 45 degrees keeps its lower half low. All of it scaled by the layer's depth.
 export const CASTBLIT_FS = HDR + `
-uniform sampler2D uA, uN;
+uniform sampler2D uA, uN, uT, uLift;
 uniform vec2 uOff;
 uniform float uK;
 uniform vec2 uTex;
+uniform vec2 uCastO;    // world tile of caster texel (0, 0)
+uniform float uCastR;   // caster texels per tile
+uniform float uDepth;
 out vec4 o;
 void main() {
   vec2 uv = (gl_FragCoord.xy - uOff) / uK / uTex;
   if (uv.x < 0.0 || uv.y < 0.0 || uv.x >= 1.0 || uv.y >= 1.0) discard;
   if (texture(uA, uv).a < 0.5) discard;
-  o = vec4(0.0, max(texture(uN, uv).a - 40.0 / 255.0, 0.0), 0.0, 0.0);
+  float h = texture(uN, uv).a * 255.0 / 40.0 - 1.0;
+  ivec3 tb = ivec3(texture(uT, uv).rgb * 255.0 + 0.5);
+  ivec2 t = ivec2(floor(uCastO + gl_FragCoord.xy / uCastR));
+  ivec2 sz = textureSize(uLift, 0);
+  float L = t.x >= 0 && t.y >= 0 && t.x < sz.x && t.y < sz.y ? texelFetch(uLift, t, 0).r * 255.0 / 16.0 : h;
+  // only the level is scaled, not the texture's own small bumps (those would shadow their neighbours);
+  // a pixel below its tile's level (the low half of a tile cut at 45 degrees, a bank) is scaled as low as it is
+  float g = tb.z >= 128 ? L * uDepth : h + (uDepth - 1.0) * min(L, h);
+  o = vec4(0.0, clamp(max(g, 0.0) * ${CU}.0 / 255.0, 0.0, 1.0), 0.0, 0.0);
 }`;
 
 // Sun shadows over the caster map, without marching a ray from every pixel on screen. For one sun
@@ -450,7 +452,7 @@ void main() {
 export const SUNSHADOW_FS = HDR + `
 uniform sampler2D uSrc;
 uniform vec2 uStep;     // offset along the ray, in texels of the map
-uniform float uDrop;    // how far the ray climbs over that offset (40 per tile / 255)
+uniform float uDrop;    // how far the ray climbs over that offset (CU per tile / 255)
 uniform int uFirst;     // 1: uSrc is the caster map itself (a texel does not shadow itself)
 uniform vec2 uSize;     // the part of the map in use, in texels
 out vec4 o;
@@ -530,6 +532,7 @@ uniform float uCastR;     // caster px per tile
 uniform vec2 uCastSize;
 uniform vec3 uSeaAvg;     // average colour of the deep-water tile texture
 uniform vec3 uSun;        // direction toward the sun (x east, y south, z up), normalized
+uniform float uDepth;      // the layer's depth: how many tiles of height a tile of ground lift counts as, for sun shadows
 uniform float uShadowMode, uShadowStr, uShadowSoft, uTerrainSh, uContact, uAmbK, uSunK, uPointK, uSea;
 uniform float uFogDark, uFogDesat, uWaterK, uFoamK, uGlintK, uGlintPL;
 uniform float uTexS;   // texels per px of the tile grid (texture resolution / 16): lighting, shadows and water keep to that grid
@@ -551,7 +554,7 @@ vec3 castAt(vec2 q) {
   // the ground's height is read smoothly between the map's texels: read texel by texel, a ray that
   // skims a slope is over it on one texel and under it on the next, and the shadow comes out hatched
   float g = texture(uCast, uv / vec2(textureSize(uCast, 0))).g;
-  return vec3(g, c.r, 1.0 - c.b) * 255.0 / 40.0;
+  return vec3(g, c.r, 1.0 - c.b) * 255.0 / ${CU}.0;
 }
 // Is P in the sun's shadow? m is a shadow map for one sun direction (SUNSHADOW_FS): for every point of
 // the caster map, the highest ground and the span of what stands there as seen along the ray toward
@@ -561,8 +564,8 @@ float sunOcc(sampler2D m, vec3 P) {
   if (uv.x < 0.0 || uv.y < 0.0 || uv.x >= uCastSize.x || uv.y >= uCastSize.y) return 0.0;
   vec4 c = texelFetch(m, ivec2(uv), 0);
   // the ground read smoothly between texels, as castAt does
-  float g = texture(m, uv / vec2(textureSize(m, 0))).g * 255.0 / 40.0;
-  float top = c.r * 255.0 / 40.0, bot = (1.0 - c.b) * 255.0 / 40.0;
+  float g = texture(m, uv / vec2(textureSize(m, 0))).g * 255.0 / ${CU}.0;
+  float top = c.r * 255.0 / ${CU}.0, bot = (1.0 - c.b) * 255.0 / ${CU}.0;
   return (g * uTerrainSh > P.z + 0.03 || (top > P.z + 0.03 && bot <= P.z + 0.03)) ? 1.0 : 0.0;
 }
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -616,6 +619,9 @@ float lightOcc(vec3 P, vec3 Lp) {
     // 0.55 tile, which is most of the wall a torch hangs on, and let its light through that wall.
     if (len * (1.0 - u) < 0.22) break;
     vec3 c = castAt(P.xy + dxy * u);
+    // (point lights work in plain heights: take the layer's depth back out of the caster map)
+    float gU = c.x / uDepth;
+    c = vec3(gU, c.y - (uDepth - 1.0) * gU, c.z - (uDepth - 1.0) * gU);
     float zr = mix(P.z, Lp.z, u);
     // the ray is blocked by ground above it, or by something standing there whose volume it passes through
     occ = max(occ, max(smoothstep(0.02, 0.05 + uLSSoft * 0.35, c.x * uTerrainSh - zr), smoothstep(0.02, 0.05 + uLSSoft * 0.35, c.y - zr) * step(c.z, zr + 0.03)));
@@ -692,6 +698,7 @@ void main() {
   int mat = matRaw >= 128 ? matRaw - 128 : matRaw;
   vec4 Tt = texelFetch(gT, fc, 0);
   ivec3 tb = ivec3(Tt.rgb * 255.0 + 0.5);
+  tb.z &= 127;   // (the high bit marks wall faces, for the caster map)
   ivec2 tile = ivec2(tb.x + (tb.z & 15) * 256, tb.y + (tb.z >> 4) * 256);
   vec4 M = texelFetch(uMask, tile, 0);
   float fog = M.r, fresh = M.g;
@@ -759,7 +766,11 @@ void main() {
   float sh = 1.0;
   if (uShadowMode > 0.5 && uSun.z > 0.02) {
     float gS = 16.0 * uTexS;
-    vec3 Pg = vec3((floor(P.x * gS) + 0.5) / gS, (floor(P.y * gS) + 0.5) / gS, P.z + 0.02);
+    // the height of this pixel in the shadow maps' terms: the ground there as the caster map has it
+    // (its level scaled by the layer's depth; a wall face as high as the top it falls from), and
+    // what stands on the ground at its own height above it
+    float zs = castAt(P.xy).x + hp;
+    vec3 Pg = vec3((floor(P.x * gS) + 0.5) / gS, (floor(P.y * gS) + 0.5) / gS, zs + 0.02);
     float occ0 = sunOcc(uSh0, Pg);
     // soft edges: the sun a little to either side
     if (uShadowSoft > 0.0) occ0 = (occ0 * 2.0 + sunOcc(uSh1, Pg) + sunOcc(uSh2, Pg)) * 0.25;

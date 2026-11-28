@@ -33,7 +33,7 @@ import { type PropGrid, buildPropGrid, forProps, propLook } from '../props';
 import type { Gfx } from '../graphics';
 import { defaultGraphics, gfx as toGfx } from '../graphics';
 import {
-  BLIT_FS, BLUR_FS, BRIGHT_FS, CASTER_FS, COMPOSITE_FS, FULL_VS, LIGHT_FS, MAX_LIGHTS, POINT_FS, POINT_VS, QUAD_VS, SPRITE_FS, SPRITE_VS, TERRAIN_H_FS, CASTBLIT_FS, SUNSHADOW_FS,
+  BLIT_FS, BLUR_FS, BRIGHT_FS, CASTER_FS, COMPOSITE_FS, FULL_VS, LIGHT_FS, MAX_LIGHTS, POINT_FS, POINT_VS, QUAD_VS, SPRITE_FS, SPRITE_VS, CASTBLIT_FS, SUNSHADOW_FS, CU,
 } from './shaders';
 
 export interface DimMetaIn {
@@ -136,6 +136,11 @@ export const litStats = {
   worstFrameMs: 0, lightsActive: 0, counts: { props: 0, casters: 0, actors: 0, objects: 0 }, chunksLive: 0, chunksComposedLastFrame: 0, pendingChunks: 0,
 };
 
+/** How many tiles of height one tile of ground lift counts as for light and shadow, per layer (graphics settings). */
+function depthOf(G: LitFrame['gfx'], kind: string): number {
+  return kind === 'overworld' ? G.depthOverworld : kind === 'underworld' ? G.depthUnderworld : kind === 'sky' ? G.depthSky : G.depthInterior;
+}
+
 const push = (a: number[], v: number) => { a.push(v); if (a.length > 200) a.shift(); };
 
 export class LitRenderer {
@@ -195,7 +200,6 @@ export class LitRenderer {
   private charTex: WebGLTexture[] = [];
   private charVersion = -1;
   private pCaster!: Prog;
-  private pTerrH!: Prog;
   private pCastBlit!: Prog;
   private castTex: WebGLTexture | null = null;
   private castFbo: WebGLFramebuffer | null = null;
@@ -264,7 +268,6 @@ export class LitRenderer {
     this.shFbo = this.shTex.map((t) => framebuffer(gl, [t]));
     this.pSunShadow = program(gl, FULL_VS, SUNSHADOW_FS, 'sunShadow');
     this.pCaster = program(gl, SPRITE_VS, CASTER_FS, 'caster');
-    this.pTerrH = program(gl, FULL_VS, TERRAIN_H_FS, 'terrainH');
     this.pCastBlit = program(gl, QUAD_VS, CASTBLIT_FS, 'castBlit');
     this.colors = this.atlasColors(false);
     this.colorsUnder = this.atlasColors(true);
@@ -748,7 +751,10 @@ export class LitRenderer {
     // caster region (world tiles): the view plus the reach of shadows toward the sun
     const sdir = sun ? sun.dir : mood.keyDir;
     const tanE = Math.max(0.12, sdir[2] / Math.max(1e-3, Math.hypot(sdir[0], sdir[1])));
-    const reach = Math.min(9, 3.4 / tanE + 1);
+    // how many tiles of height a tile of ground lift counts as for light, on this layer
+    const depth = depthOf(G, f.dim.kind);
+    // how far shadows reach: the tallest ground in view (scaled) with a tree on it
+    const reach = Math.min(9, (lay.maxLiftPx / TILE_PX * depth + 3.4) / tanE + 1);
     const ux = sdir[0] / Math.max(1e-3, Math.hypot(sdir[0], sdir[1])), uy = sdir[1] / Math.max(1e-3, Math.hypot(sdir[0], sdir[1]));
     const cr = {
       x0: Math.floor(wx0 + Math.min(0, ux * reach)) - 2, x1: Math.ceil(wx1 + Math.max(0, ux * reach)) + 2,
@@ -834,7 +840,11 @@ export class LitRenderer {
       // chunk is already a top-down picture of it)
       const pt = this.pCastBlit;
       gl.useProgram(pt.p);
-      gl.uniform1i(pt.u.uA, 0); gl.uniform1i(pt.u.uN, 1);
+      gl.uniform1i(pt.u.uA, 0); gl.uniform1i(pt.u.uN, 1); gl.uniform1i(pt.u.uT, 2); gl.uniform1i(pt.u.uLift, 3);
+      gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, d.liftTex);
+      gl.uniform2f(pt.u.uCastO, cr.x0, cr.y0);
+      gl.uniform1f(pt.u.uCastR, castR);
+      gl.uniform1f(pt.u.uDepth, depth);
       gl.uniform1f(pt.u.uK, castR / (TILE_PX * texS));
       gl.uniform2f(pt.u.uTex, CPX * texS, CPX * texS);
       gl.uniform2f(pt.u.uTarget, cw, ch);
@@ -842,6 +852,7 @@ export class LitRenderer {
       for (const c of visible) {
         gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, c.tex[0]);
         gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, c.tex[1]);
+        gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, c.tex[3]);
         gl.uniform2f(pt.u.uOff, (c.cx * CPX / TILE_PX - cr.x0) * castR, ((c.cy * CPX - lay.top) / TILE_PX - cr.y0) * castR);
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       }
@@ -862,6 +873,7 @@ export class LitRenderer {
           gl.uniform2f(pc.u.uOff, -cr.x0 * castR, -cr.y0 * castR);
           gl.uniform1f(pc.u.uK, castR / TILE_PX);
           gl.uniform1f(pc.u.uS, texelsPerPx);
+          gl.uniform1f(pc.u.uDepth, depth);
           gl.uniform2f(pc.u.uTarget, cw, ch);
           gl.bindVertexArray(this.vaoSprite);
           gl.bindBuffer(gl.ARRAY_BUFFER, this.instBuf);
@@ -929,7 +941,7 @@ export class LitRenderer {
           gl.bindTexture(gl.TEXTURE_2D, src);
           gl.uniform1i(pq.u.uFirst, j === 0 ? 1 : 0);
           gl.uniform2f(pq.u.uStep, dx * o * castR, dy * o * castR);
-          gl.uniform1f(pq.u.uDrop, (o * tanE * 40) / 255);
+          gl.uniform1f(pq.u.uDrop, (o * tanE * CU) / 255);
           gl.drawArrays(gl.TRIANGLES, 0, 3);
           src = this.shTex[dst];
           dst = dst === 3 ? m : 3;
@@ -975,6 +987,7 @@ export class LitRenderer {
     }
     gl.uniform1i(pl.u.uSh0, 8); gl.uniform1i(pl.u.uSh1, 9); gl.uniform1i(pl.u.uSh2, 10);
     gl.uniform1f(pl.u.uShadowMode, shadowAny ? 1 : 0);
+    gl.uniform1f(pl.u.uDepth, depth);
     gl.uniform1f(pl.u.uShadowStr, G.shadowStrength * (sun ? sun.shadowK : 1));
     gl.uniform1f(pl.u.uShadowSoft, shadowSoft);
     gl.uniform1f(pl.u.uTerrainSh, G.terrainShadows ? 1 : 0);
