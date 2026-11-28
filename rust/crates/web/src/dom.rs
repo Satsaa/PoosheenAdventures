@@ -253,15 +253,3 @@ pub fn json_str(s: &str) -> String {
     js_sys::JSON::stringify(&JsValue::from_str(s)).map(String::from).unwrap_or_default()
 }
 
-/// `Math.sin` / `Math.cos` of the page. Chromium's V8 is built with `V8_USE_LIBM_TRIG_FUNCTIONS`
-/// (glibc-derived sin and cos), while `jsnum::math` follows Node's V8 (fdlibm): the two differ in the
-/// last bit for some inputs (cos(55°): 0.5735764363510462 in Chromium, 0.573576436351046 in Node), so
-/// the page's own code calls the browser's. Every other `Math` function is the same in both builds.
-pub mod bmath {
-    pub fn sin(x: f64) -> f64 {
-        js_sys::Math::sin(x)
-    }
-    pub fn cos(x: f64) -> f64 {
-        js_sys::Math::cos(x)
-    }
-}

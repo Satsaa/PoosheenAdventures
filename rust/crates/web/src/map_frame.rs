@@ -8,7 +8,6 @@ use bake::creatures::{creature_for, FLYERS};
 use content::{is_building, T};
 use gl::frame::{Actor, Cam as GCam, LitFrame, ObjDraw, Particle};
 use gl::sources::DimMetaIn;
-use crate::dom::bmath;
 use jsnum::{math, to_js_string as js};
 use pcore::env::random;
 use pcore::rng::hash_str;
@@ -85,11 +84,11 @@ impl St {
             let fly = FLYERS.contains(&kind);
             let t0 = self.t * (if kind == "wisp" { 0.25 } else { 0.45 }) + ph;
             // stop-and-go path: u advances fast, then slowly (an idle pause)
-            let (u, du) = (t0 - 0.85 * bmath::sin(t0), 1.0 - 0.85 * bmath::cos(t0));
+            let (u, du) = (t0 - 0.85 * math::sin(t0), 1.0 - 0.85 * math::cos(t0));
             let (ax, ay) = if fly { (1.1, 0.7) } else { (0.7, 0.45) };
-            dx = ax * bmath::sin(u);
-            dy = ay * bmath::sin(u * 0.7 + 1.0);
-            let (vx, vy) = (ax * bmath::cos(u) * du, ay * 0.7 * bmath::cos(u * 0.7 + 1.0) * du);
+            dx = ax * math::sin(u);
+            dy = ay * math::sin(u * 0.7 + 1.0);
+            let (vx, vy) = (ax * math::cos(u) * du, ay * 0.7 * math::cos(u * 0.7 + 1.0) * du);
             if du > 0.35 {
                 clip = "walk";
                 dir = if math::abs(vx) > math::abs(vy) {
@@ -354,7 +353,7 @@ impl Inner {
         if !st.reduced && st.fresh_t0 >= 0.0 {
             let u = (st.t - st.fresh_t0) / FRESH_SECS;
             if u < 1.0 {
-                fresh = bmath::sin(PI * math::min(1.0, u * 1.4)) * (1.0 - u * 0.5);
+                fresh = math::sin(PI * math::min(1.0, u * 1.4)) * (1.0 - u * 0.5);
             }
         }
         let mut gd: Option<&Dimension> = None;
@@ -444,7 +443,7 @@ impl Inner {
                 } else if o.kind == ObjKind::Gate && (o.gate == Some(GateKind::Seal) || o.gate == Some(GateKind::Portal)) && !done && random() < dt * 5.0 {
                     let a = random() * ROUGH_TAU;
                     let col = if o.gate == Some(GateKind::Seal) { "rgb(255,110,240)" } else { "rgb(190,120,255)" };
-                    p.add(PKind::Mote, wx + bmath::cos(a) * 0.45, wy + bmath::sin(a) * 0.45, POpts { vx: Some(-bmath::cos(a) * 0.3), vy: Some(-bmath::sin(a) * 0.3 - 0.2), max: Some(1.2), size: Some(4.0), col: Some(col) });
+                    p.add(PKind::Mote, wx + math::cos(a) * 0.45, wy + math::sin(a) * 0.45, POpts { vx: Some(-math::cos(a) * 0.3), vy: Some(-math::sin(a) * 0.3 - 0.2), max: Some(1.2), size: Some(4.0), col: Some(col) });
                 } else if is_waterfall(o) && random() < dt * 7.0 {
                     let x = wx + (random() - 0.5) * 0.9;
                     let y = wy - 0.1 - random() * 0.3;
@@ -527,7 +526,7 @@ impl Inner {
                 let h = st.hits.iter().find(|q| q.o == hv);
                 if let Some(h) = h {
                     if sprites || pin_sel.contains(&hv) {
-                        let pulse = if st.reduced { 0.0 } else { bmath::sin(st.t * 5.0) * 1.5 };
+                        let pulse = if st.reduced { 0.0 } else { math::sin(st.t * 5.0) * 1.5 };
                         ctx.set_stroke_style_str("rgba(10,8,20,0.7)");
                         ctx.set_line_width(4.0);
                         ctx.begin_path();

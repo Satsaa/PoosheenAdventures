@@ -1,7 +1,6 @@
 //! Port of the map pins of `demo/src/render/objects.ts` (`drawPin` and its helpers): the crisp 2D
 //! pins of the zoomed-out overlay drawn over the lit map.
 
-use crate::dom::bmath;
 use jsnum::math;
 use pcore::types::{GateKind, MapObject, ObjKind};
 use render::objects::{pin_color, pin_rank};
@@ -54,7 +53,7 @@ fn pin_glyph(c: &C, o: &MapObject, x: f64, y: f64, r: f64) {
             for i in 0..10 {
                 let a = -PI / 2.0 + (f64::from(i) * PI) / 5.0;
                 let rad = if i % 2 == 1 { r * 0.3 } else { r * 0.7 };
-                c.line_to(x + bmath::cos(a) * rad, y + bmath::sin(a) * rad);
+                c.line_to(x + math::cos(a) * rad, y + math::sin(a) * rad);
             }
             c.close_path();
             c.fill();

@@ -25,11 +25,33 @@ mod pow;
 mod trig;
 mod words;
 
+// Native builds (the CLI, checked against Node) use the fdlibm ports. In the browser the TS page uses
+// the browser's own `Math`, whose transcendental functions are implementation-defined: Chromium's
+// sin/cos come from libm and differ from Node's in the last bit (cos(55°)), and Firefox and Safari
+// have their own. So the wasm build calls the host's `Math` for these, which makes the Rust page
+// match the TS page bit for bit in whichever browser runs both.
+#[cfg(not(target_arch = "wasm32"))]
 pub use exp_log::{exp, expm1, log, log10, log1p, log2};
+#[cfg(not(target_arch = "wasm32"))]
 pub use hyperbolic::{cosh, sinh, tanh};
+#[cfg(not(target_arch = "wasm32"))]
 pub use inv_trig::{acos, acosh, asin, asinh, atan, atan2, atanh};
+#[cfg(not(target_arch = "wasm32"))]
 pub use pow::{cbrt, pow};
+#[cfg(not(target_arch = "wasm32"))]
 pub use trig::{cos, sin, tan};
+#[cfg(target_arch = "wasm32")]
+mod host;
+#[cfg(target_arch = "wasm32")]
+pub use host::*;
+/// The fdlibm ports (Node's results) in every build, for tests and the fuzz.
+pub mod fdlibm {
+    pub use super::exp_log::{exp, expm1, log, log10, log1p, log2};
+    pub use super::hyperbolic::{cosh, sinh, tanh};
+    pub use super::inv_trig::{acos, acosh, asin, asinh, atan, atan2, atanh};
+    pub use super::pow::{cbrt, pow};
+    pub use super::trig::{cos, sin, tan};
+}
 
 /// `Math.PI`.
 pub const PI: f64 = std::f64::consts::PI;

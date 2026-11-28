@@ -380,7 +380,7 @@ fn parse_pow2(ds: &[u8], radix: u32) -> f64 {
     if exponent == 0 {
         number as f64
     } else {
-        crate::math::pow(2.0, exponent as f64) * number as f64
+        crate::math::fdlibm::pow(2.0, exponent as f64) * number as f64
     }
 }
 
