@@ -125,6 +125,7 @@ dependencies = [
  "content",
  "jsnum",
  "pcore",
+ "shape",
 ]
 
 [[package]]
