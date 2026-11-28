@@ -9,6 +9,8 @@ pub mod panels;
 pub mod playthrough;
 pub mod quests;
 pub mod tree;
+pub mod graphics_rows;
+pub mod item_rows;
 pub mod setting_rows;
 pub mod settings_model;
 pub mod settings_tab;

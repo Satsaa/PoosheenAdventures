@@ -1,6 +1,7 @@
 // Parity gate: dumps the TS reference and the Rust engine over a tier and compares them.
 //   node parity/run.mjs [tier=quick] [--only gen|bake|core|content|render] [--case <prefix>] [--ts-only] [--rs-only] [--keep | --keep-worlds]
 //   node parity/run.mjs --only gl [parity/gl.mjs options]   the GL gate (parity/gl.mjs; see parity/README.md)
+//   node parity/run.mjs [tier] --only ui [--case <prefix>] [--no-build] [--steps <regexp>]   the page gate (parity/ts/ui-check.mjs): stages ui.<step>
 // Run from the repo root. Writes parity/out/{ts,rs}/<tier>/manifest.jsonl; on a difference, rerun
 // with --case <id> --keep and `node parity/compare.mjs <tier> <case> <stage>` to see where.
 import { build } from '../demo/node_modules/esbuild/lib/main.js';
@@ -8,7 +9,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, mkdirSync } from 'node:fs';
 
 const args = process.argv.slice(2);
-const tier = args.find((a) => !a.startsWith('--') && !/^\d/.test(a) && args[args.indexOf(a) - 1] !== '--only' && args[args.indexOf(a) - 1] !== '--case' && args[args.indexOf(a) - 1] !== '--views' && args[args.indexOf(a) - 1] !== '--max') ?? 'quick';
+const tier = args.find((a) => !a.startsWith('--') && !/^\d/.test(a) && args[args.indexOf(a) - 1] !== '--only' && args[args.indexOf(a) - 1] !== '--case' && args[args.indexOf(a) - 1] !== '--views' && args[args.indexOf(a) - 1] !== '--max' && args[args.indexOf(a) - 1] !== '--steps') ?? 'quick';
 const pass = args.filter((a) => a !== tier);
 mkdirSync('parity/out', { recursive: true });
 const bundle = async (entry, out) => build({ entryPoints: [entry], bundle: true, platform: 'node', outfile: out, logLevel: 'warning' });
@@ -23,6 +24,11 @@ execFileSync('node', ['parity/out/shaders.cjs', '--check'], { stdio: 'inherit' }
 if (args[args.indexOf('--only') + 1] === 'gl' && args.includes('--only')) {
   const rest = args.filter((a, i) => !(a === '--only' || args[i - 1] === '--only') && a !== tier);
   try { execFileSync('node', ['parity/gl.mjs', ...rest], { stdio: 'inherit' }); } catch { process.exit(1); }
+  process.exit(0);
+}
+if (args[args.indexOf('--only') + 1] === 'ui' && args.includes('--only')) {
+  const rest = args.filter((a, i) => !(a === '--only' || args[i - 1] === '--only') && a !== tier);
+  try { execFileSync('node', ['parity/ts/ui-check.mjs', tier, ...rest], { stdio: 'inherit' }); } catch { process.exit(1); }
   process.exit(0);
 }
 if (!args.includes('--rs-only')) {
