@@ -1,0 +1,219 @@
+//! The public API of `demo/src/render/mapView.ts` (`setWorld`, `setDimension`, `setGraphics`, `setTime`,
+//! `setState`, `setGhost`, `focus`, `fitAll`, `resize`).
+
+use crate::dom::win;
+use crate::engine::via;
+use crate::map_view::{Cam, Fade, MapState, MapView};
+use jsnum::math;
+use pcore::rng::hash_str;
+use pcore::types::{DimKind, World};
+use render::compose::layout;
+use render::graphics::{gfx, GraphicsSettings};
+use render::lights::sun_at;
+use render::terrain::{set_wall_shape, WallShape};
+use std::rc::Rc;
+
+impl MapView {
+    // ------------------------------------------------------------ public API
+    pub fn set_world(&self, w: Rc<World>) {
+        let i = &self.0;
+        let prev = {
+            let mut st = i.st.borrow_mut();
+            let prev = st.dim().map(|d| (d.id.clone(), d.w, d.h));
+            st.world = Some(w.clone());
+            st.metas.clear();
+            st.outlines.clear();
+            st.particles.clear();
+            st.fades.clear();
+            st.cam_mem.retain(|id, _| w.dims.iter().any(|d| &d.id == id));
+            prev
+        };
+        if let Some(l) = i.lit.borrow_mut().as_mut() {
+            l.set_world(w.clone(), hash_str(&w.seed));
+        }
+        {
+            let mut st = i.st.borrow_mut();
+            st.dim = None;
+            st.lay = None;
+            st.hover = None;
+            st.hits.clear();
+        }
+        let same = prev.and_then(|(id, pw, ph)| w.dims.iter().position(|d| d.id == id && d.w == pw && d.h == ph));
+        let first = same.or_else(|| w.dims.iter().position(|d| d.kind == DimKind::Overworld)).or(if w.dims.is_empty() { None } else { Some(0) });
+        if let Some(f) = first {
+            i.show_dim(f, if same.is_some() { "keep" } else { "fit" });
+        }
+    }
+
+    pub fn set_dimension(&self, id: &str) {
+        let i = &self.0;
+        let st = i.st.borrow();
+        let Some(world) = st.world.clone() else { return };
+        let Some(di) = world.dims.iter().position(|x| x.id == id) else { return };
+        if st.dim == Some(di) {
+            drop(st);
+            i.start();
+            return;
+        }
+        let d = &world.dims[di];
+        // stacked layers share tile coordinates: keep the exact camera; otherwise restore this dimension's last camera
+        let stacked_swap = st.dim().is_some_and(|c| c.stack.is_some() && d.stack.is_some() && c.w == d.w && c.h == d.h);
+        let how = if stacked_swap {
+            "keep"
+        } else if st.cam_mem.contains_key(&d.id) {
+            "restore"
+        } else {
+            "fit"
+        };
+        drop(st);
+        i.show_dim(di, how);
+    }
+
+    pub fn set_graphics(&self, g: &GraphicsSettings) {
+        let i = &self.0;
+        let mut st = i.st.borrow_mut();
+        st.g = gfx(g);
+        st.gl_g = via(&st.g);
+        let gg = &st.g;
+        let mut reset = false;
+        if set_wall_shape(WallShape { room: gg.face_room, south: gg.face_south, north: gg.face_north, side: gg.face_side, lip: gg.wall_lip }) {
+            // walls changed shape: what stands on them moves, and the terrain is composed again
+            if let Some(d) = st.dim().cloned() {
+                let m = &st.metas[&d.id];
+                st.lay = Some(layout(&d, &m.ve, m.void_elev));
+            }
+            reset = true;
+            st.mask_dirty = true;
+        }
+        let res = st.g.sprite_resolution;
+        drop(st);
+        if reset {
+            i.render_lit_reset();
+        }
+        if let Some(l) = i.lit.borrow_mut().as_mut() {
+            if let Err(e) = l.set_resolution(res) {
+                web_sys::console::error_1(&e.into());
+            }
+        }
+        let mut st = i.st.borrow_mut();
+        st.mask_dirty = true;
+        st.particles.density = st.g.particles;
+        st.particles.cap = math::round(300.0 * math::min(1.5, st.g.particles));
+        drop(st);
+        i.start();
+    }
+
+    pub fn set_time(&self, h: f64) {
+        let mut st = self.0.st.borrow_mut();
+        st.sun = sun_at(h);
+        st.gl_sun = via(&st.sun);
+        drop(st);
+        self.0.start();
+    }
+
+    pub fn set_state(&self, s: MapState) {
+        let i = &self.0;
+        let mut st = i.st.borrow_mut();
+        // objects whose visibility or done look changes fade instead of popping
+        if let (Some(world), false) = (st.world.clone(), st.reduced) {
+            for d in &world.dims {
+                for o in &d.objects {
+                    let (was_shown, is_shown) = (!st.state.hidden.has(&o.id), !s.hidden.has(&o.id));
+                    let (was_done, is_done) = (st.state.done.has(&o.id), s.done.has(&o.id));
+                    if was_shown == is_shown && was_done == is_done {
+                        continue;
+                    }
+                    let f = st.fades.entry(o.id.clone()).or_insert(Fade { a: if was_shown { 1.0 } else { 0.0 }, show: was_shown, prev_done: None, mix: 1.0 });
+                    f.show = is_shown;
+                    if was_done != is_done {
+                        f.prev_done = Some(was_done);
+                        f.mix = 0.0;
+                    }
+                }
+            }
+        }
+        st.state = s;
+        st.fog_dirty = true;
+        st.mask_dirty = true;
+        if !st.state.fresh.is_empty() {
+            st.fresh_t0 = st.t;
+        }
+        drop(st);
+        i.start();
+    }
+
+    pub fn set_ghost(&self, on: bool) {
+        self.0.st.borrow_mut().ghost_on = on;
+        self.0.start();
+    }
+
+    pub fn focus(&self, x: f64, y: f64, zoom: Option<f64>) {
+        let i = &self.0;
+        let mut st = i.st.borrow_mut();
+        if st.dim.is_none() {
+            return;
+        }
+        let mut tt = Cam { x: x + 0.5, y: y + 0.5 - st.tile_elev_y(x, y), s: zoom.unwrap_or_else(|| math::max(st.cam.s, 32.0)) };
+        st.clamp_cam(&mut tt);
+        if st.reduced {
+            st.cam = tt;
+            st.target = None;
+        } else {
+            st.target = Some(tt);
+        }
+        drop(st);
+        i.start();
+    }
+
+    pub fn fit_all(&self) {
+        let i = &self.0;
+        let mut st = i.st.borrow_mut();
+        let (x0, x1, y0, y1) = st.world_bounds();
+        let tt = Cam { x: (x0 + x1) / 2.0, y: (y0 + y1) / 2.0, s: st.fit_scale() };
+        if st.reduced {
+            st.cam = tt;
+            st.target = None;
+        } else {
+            st.target = Some(tt);
+        }
+        drop(st);
+        i.start();
+    }
+
+    pub fn resize(&self) {
+        let i = &self.0;
+        let rect = i.canvas.get_bounding_client_rect();
+        let or = |a: f64, b: f64| if a == 0.0 || a.is_nan() { b } else { a };
+        let nw = math::max(1.0, math::round(or(or(rect.width(), f64::from(i.canvas.client_width())), 300.0)));
+        let nh = math::max(1.0, math::round(or(or(rect.height(), f64::from(i.canvas.client_height())), 150.0)));
+        let nd = math::min(3.0, or(win().device_pixel_ratio(), 1.0));
+        {
+            let mut st = i.st.borrow_mut();
+            let was_fit = st.dim.is_some() && math::abs(st.cam.s - st.fit_scale()) < 1e-3;
+            st.w = nw;
+            st.hh = nh;
+            st.dpr = nd;
+            i.canvas.set_width(math::round(st.w * st.dpr) as u32);
+            i.canvas.set_height(math::round(st.hh * st.dpr) as u32);
+            drop(st);
+            i.sync_gl_canvas();
+            let mut st = i.st.borrow_mut();
+            if st.dim.is_some() {
+                st.min_s = st.fit_scale() * 0.3;
+                if was_fit {
+                    let (x0, x1, y0, y1) = st.world_bounds();
+                    st.cam.x = (x0 + x1) / 2.0;
+                    st.cam.y = (y0 + y1) / 2.0;
+                    st.cam.s = st.fit_scale();
+                }
+                st.clamp_own_cam();
+            }
+        }
+        i.start();
+    }
+
+    /// `litStats`-like numbers for the console handle: (lights, sprites) of the renderer, if any
+    pub fn lit_ready(&self) -> bool {
+        self.0.lit.borrow().is_some()
+    }
+}

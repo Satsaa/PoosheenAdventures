@@ -4,6 +4,11 @@
 pub mod dom;
 pub mod engine;
 pub mod json;
+pub mod map_api;
+pub mod map_frame;
+pub mod map_input;
+pub mod map_view;
+pub mod pins;
 pub mod ui;
 
 use wasm_bindgen::prelude::*;
