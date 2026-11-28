@@ -4,38 +4,9 @@ import { D, T, type Dimension, type LocId } from '../core/types';
 import { Rng, childSeed, valueNoise } from '../core/rng';
 import type { StackBP } from './blueprint';
 import { FILL, SH, SW, lineKey } from './spatial';
+import { STYLES, biome } from '../content';
 
-export interface BiomeStyle {
-  ground: number;
-  /** what the solid rim of the region is made of */
-  rim: number[];
-  rimGround?: number;
-  /** how far the rim stands above the region's ground (built walls) */
-  rimRise?: number;
-  solid: number[];
-  soft: number[];
-  density: number;
-  pond?: number;
-}
-
-export const STYLES: Record<string, BiomeStyle> = {
-  plains: { ground: T.GRASS, rim: [D.TREE], solid: [D.TREE, D.ROCK], soft: [D.TUFT, D.FLOWER, D.FLOWER], density: 0.025 },
-  forest: { ground: T.GRASS, rim: [D.TREE, D.PINE], solid: [D.TREE, D.PINE], soft: [D.TUFT, D.MUSHROOM], density: 0.08 },
-  mountain: { ground: T.STONE, rim: [D.ROCK], solid: [D.ROCK], soft: [D.TUFT], density: 0.05 },
-  lake: { ground: T.SWAMP, rim: [], rimGround: T.DEEP, solid: [D.REED], soft: [D.REED, D.TUFT], density: 0.03, pond: T.WATER },
-  desert: { ground: T.SAND, rim: [D.ROCK, D.CACTUS], solid: [D.CACTUS, D.ROCK], soft: [], density: 0.035 },
-  snow: { ground: T.SNOW, rim: [D.PINE], solid: [D.PINE, D.ROCK], soft: [], density: 0.045 },
-  badlands: { ground: T.DIRT, rim: [D.ROCK], solid: [D.DEADTREE, D.ROCK], soft: [D.TUFT], density: 0.045 },
-  beach: { ground: T.SAND, rim: [], rimGround: T.DEEP, solid: [D.PALM, D.ROCK], soft: [D.TUFT], density: 0.03 },
-  cavern: { ground: T.CAVE, rim: [], rimGround: T.CAVEWALL, solid: [D.STALAG], soft: [D.MUSHROOM], density: 0.04 },
-  flooded: { ground: T.CAVE, rim: [], rimGround: T.CAVEWALL, solid: [D.STALAG], soft: [D.MUSHROOM], density: 0.02, pond: T.WATER },
-  crystal: { ground: T.CAVE, rim: [], rimGround: T.CAVEWALL, solid: [D.CRYSTAL, D.STALAG], soft: [], density: 0.05 },
-  magma: { ground: T.CAVE, rim: [], rimGround: T.CAVEWALL, solid: [D.STALAG], soft: [], density: 0.02, pond: T.LAVA },
-  // built places: a castle stands on the screen grid inside straight stone walls; a town is a meadow with streets
-  castle: { ground: T.STONE, rim: [], rimGround: T.WALL, rimRise: 2, solid: [D.PILLAR], soft: [D.TUFT], density: 0.01 },
-  town: { ground: T.GRASS, rim: [D.TREE], solid: [D.TREE], soft: [D.FLOWER, D.FLOWER, D.TUFT], density: 0.012 },
-  sky: { ground: T.CLOUD, rim: [], rimGround: T.VOID, solid: [D.PILLAR], soft: [], density: 0.015 },
-};
+export { STYLES, type BiomeStyle } from '../content';
 
 /** Working state of one stacked dimension while it is being realised. */
 export interface ST {
@@ -492,7 +463,7 @@ function markRivers(st: ST, scr: Int32Array, gw: number, width: number): void {
     const base = st.segs.length;
     const count = r.seg[r.seg.length - 1] + 1;
     // a river that rises in a magma cave runs molten all the way
-    const lava = st.lava > 0 && st.bp.kind === 'underworld' && st.bp.regions[st.bp.part.cell[r.lines[0].a]]?.biome === 'magma';
+    const lava = st.lava > 0 && st.bp.kind === 'underworld' && !!biome(st.bp.regions[st.bp.part.cell[r.lines[0].a]]?.biome ?? '')?.molten;
     for (let k = 0; k < count; k++) st.segs.push({ river: ri, seg: k, level: r.level[r.seg.indexOf(k)], lava });
     r.lines.forEach((l, k) => { lineAt.set(lineKey(l.a, l.b), base + r.seg[k]); lineDir.set(lineKey(l.a, l.b), dirOf(r.corners[k], r.corners[k + 1])); });
     r.corners.forEach((c, k) => { const j = Math.min(Math.max(k - 1, 0), r.lines.length - 1); cornerDir.set(c, dirOf(r.corners[j], r.corners[j + 1])); });

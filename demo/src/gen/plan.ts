@@ -3,7 +3,7 @@
 // anything the parent has to react to.
 import type { ItemId } from '../core/types';
 import type { Rng } from '../core/rng';
-import { PROGRESSION_TOOLS, QUEST_ITEMS } from '../core/content';
+import { PROGRESSION_TOOLS, QUEST_ITEMS } from '../content';
 import { has } from '../core/req';
 import type { Ctx } from './blueprint';
 import type { Payload } from './lockgraph';

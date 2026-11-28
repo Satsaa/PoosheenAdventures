@@ -5,7 +5,7 @@ import { D } from '../core/types';
 import type { Blueprint } from './logic';
 import { finishTree } from './logic';
 import { NONE, any, has, use } from '../core/req';
-import { FERRY_NAMES } from '../core/content';
+import { FERRY_NAMES } from '../content';
 import { FILL } from './spatial';
 import { hnode } from './blueprint';
 import { oneWaySafe, requiredTable } from './validate';

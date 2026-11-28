@@ -4,7 +4,8 @@
 export const SEA_LEVEL = 1;
 import { D, T, type DimId, type MapObject } from '../core/types';
 import type { Feature, RegionBP } from './blueprint';
-import { STYLES, type ST } from './stackBase';
+import type { ST } from './stackBase';
+import { STYLES, biome, isBuilding, isLand, tile } from '../content';
 import { FILL } from './spatial';
 import { canHold } from '../core/tileset';
 import { levelAt } from '../core/shape';
@@ -175,7 +176,7 @@ export function placeFeatures(sts: Map<DimId, ST>, drop: (edgeId: string) => voi
             const backs = (x: number, y: number, e: number) => {
               const i = y * w + x;
               return x >= 1 && y >= 1 && x < w - 1 && y < st.h - 1 && st.owner[i] === r.idx && !st.reserved[i] && !st.river[i] && !st.barriers.has(i)
-                && dim.elev[i] === e && dim.deco[i] !== D.HOUSE && dim.ground[i] !== T.WATER && dim.ground[i] !== T.DEEP && dim.ground[i] !== T.LAVA && dim.ground[i] !== T.VOID && levelAt(dim, i);
+                && dim.elev[i] === e && !isBuilding(dim.deco[i]) && isLand(dim.ground[i]) && levelAt(dim, i);
             };
             for (const s of [...tries, plain]) {
               const xs = s.map((o) => o[0]), ys = s.map((o) => o[1]);
@@ -375,7 +376,7 @@ function scenery(st: ST): void {
         for (const j of [i - 1, i + 1, i - w, i + w, i - w - 1, i - w + 1, i + w - 1, i + w + 1]) if (dim.solid[j] || st.barriers.has(j)) open = false;
         if (!open) continue;
         dim.solid[i] = 1;
-        if (style.pond !== undefined && !(style.pond === T.LAVA && st.lava <= 0) && rng.chance(0.6)) dim.ground[i] = style.pond;
+        if (style.pond !== undefined && !(tile(style.pond).molten && st.lava <= 0) && rng.chance(0.6)) dim.ground[i] = style.pond;
         else if (style.solid.length) dim.deco[i] = rng.pick(style.solid);
       } else if (roll < density + 0.07 * Math.min(1.5, st.scenery) && style.soft.length && dim.ground[i] === style.ground) {
         dim.deco[i] = rng.pick(style.soft);
@@ -419,9 +420,9 @@ function rimMouth(st: ST, r: number): { x: number; y: number; dir: 'n' | 'e' | '
 function cliffMouth(st: ST, r: number, P: { x: number; y: number }[]): { x: number; y: number } | null {
   const { w, h, dim } = st;
   const open = (i: number) => !dim.solid[i] && !st.barriers.has(i) && !st.reserved[i] && !st.river[i];
-  const rim = (i: number, L: number) => st.owner[i] === r && st.border[i] && dim.solid[i] && dim.elev[i] === L && !st.river[i] && !st.reserved[i] && dim.deco[i] !== D.HOUSE;
+  const rim = (i: number, L: number) => st.owner[i] === r && st.border[i] && dim.solid[i] && dim.elev[i] === L && !st.river[i] && !st.reserved[i] && !isBuilding(dim.deco[i]);
   const cliff = (i: number, L: number) => dim.elev[i] > L && dim.solid[i] && !st.river[i] && !st.barriers.has(i)
-    && dim.ground[i] !== T.WALL && dim.ground[i] !== T.WATER && dim.ground[i] !== T.DEEP && dim.ground[i] !== T.VOID
+    && !tile(dim.ground[i]).built && !tile(dim.ground[i]).water && dim.ground[i] !== T.VOID
     && dim.elev[i - w] >= dim.elev[i] && dim.elev[i - 2 * w] >= dim.elev[i];
   let best: { x: number; y: number } | null = null, bestD = -1;
   for (const g of st.interior[r]) {
@@ -529,9 +530,6 @@ function buildDock(st: ST, r: number, filler: number, ferry: boolean, edgeId?: s
   return false;
 }
 
-/** How much of each kind of cave is lava. */
-const LAVA_SHARE: Record<string, number> = { magma: 0.07, cavern: 0.012, crystal: 0.006 };
-
 /**
  * Lava pools in the underworld, grown tile by tile like the outcrops at sea. A pool never has a
  * hole and always keeps a full ring of open floor around it, so whoever could walk through that
@@ -544,7 +542,7 @@ function stampLava(st: ST): void {
   const RING = [-w - 1, -w, -w + 1, 1, w + 1, w, w - 1, -1]; // the eight neighbours, in a circle
   for (const r of st.bp.regions) {
     const tiles = st.interior[r.idx];
-    let budget = Math.round(tiles.length * (LAVA_SHARE[r.biome] ?? 0) * st.lava);
+    let budget = Math.round(tiles.length * (biome(r.biome)?.lavaShare ?? 0) * st.lava);
     const open = (i: number) => st.owner[i] === r.idx && !st.border[i] && !dim.solid[i] && !st.barriers.has(i);
     for (let tries = 0; budget > 2 && tries < 60; tries++) {
       const c = tiles[rng.int(tiles.length)];

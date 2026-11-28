@@ -6,14 +6,10 @@ import { D, T, type Dimension, type LocId, type MapObject } from '../core/types'
 import { Rng, childSeed } from '../core/rng';
 import type { InteriorBP, ObjTpl } from './blueprint';
 import { canHold } from '../core/tileset';
+import { INTERIORS } from '../content';
 
-const STYLE: Record<string, { floor: number; wall: number }> = {
-  dungeon: { floor: T.FLOOR, wall: T.WALL },
-  sanctum: { floor: T.STONE, wall: T.WALL },
-  cave: { floor: T.CAVE, wall: T.CAVEWALL },
-  shop: { floor: T.PLANK, wall: T.WALL },
-  house: { floor: T.PLANK, wall: T.WALL },
-};
+/** what each style of interior is built of (content/places.ts) */
+const STYLE = INTERIORS;
 
 export interface InteriorTiles {
   dim: Dimension;
@@ -154,7 +150,8 @@ export function realiseInterior(bp: InteriorBP, seed: number): InteriorTiles {
     const rw = R.x1 - R.x0 + 1, rh = R.y1 - R.y0 + 1;
     const free = (i: number) => !dim.solid[i] && !taken.has(i);
     const block = (i: number, deco: number) => { dim.solid[i] = 1; dim.deco[i] = deco; taken.add(i); };
-    const prop = bp.style === 'cave' ? (rng.chance(0.5) ? D.STALAG : D.CRYSTAL) : D.PILLAR;
+    const ps = (STYLE[bp.style] ?? STYLE.dungeon).pillars;
+    const prop = ps.length > 1 ? (rng.chance(0.5) ? ps[0] : ps[1]) : ps[0];
     let riverRow = -1;
 
     if (room.far) {

@@ -4,6 +4,7 @@
 // cliffs. (That raised ground always keeps a top is not settled here: the terrain model itself
 // fits faces to the room they have, see core/shape.ts.)
 import { D, T, type Dimension } from '../core/types';
+import { isBuilding, tile } from '../content';
 import { NEEDS, PROPS, tileCtx } from '../core/tileset';
 import { bareEdge, cornerAt, cutsOf, diagDepth, fieldOf, isWallG, levelAt, liftAt, shortFace, stepMask, thinAt, thinPairs, topShare, wallStyle } from '../core/shape';
 
@@ -50,7 +51,7 @@ function seaLevel(dim: Dimension): void {
   // water tile comes up to the lowest land beside it (tiles in mid-stream follow the ones at the
   // banks). Where the land steps down, so does the water, and it falls there.
   if (dim.kind === 'overworld' || dim.kind === 'underworld') {
-    const wet = (i: number) => dim.ground[i] === T.WATER || dim.ground[i] === T.LAVA || dim.ground[i] === T.DEEP;
+    const wet = (i: number) => tile(dim.ground[i]).liquid;
     const want = new Int16Array(n).fill(-1);
     let front: number[] = [];
     for (let i = 0; i < n; i++) {
@@ -96,18 +97,18 @@ function seaLevel(dim: Dimension): void {
       }
       front = next;
     }
-    for (let i = 0; i < n; i++) if (want[i] >= 0 && want[i] !== dim.elev[i] && dim.ground[i] !== T.DEEP) dim.elev[i] = want[i];
+    for (let i = 0; i < n; i++) if (want[i] >= 0 && want[i] !== dim.elev[i] && tile(dim.ground[i]).water !== 'deep') dim.elev[i] = want[i];
   }
   if (dim.kind === 'overworld') stillWater(dim);
   // and at a bend, or where a river runs along other water: it stands above the water beside it
   // only where it flows into it (once the sea and the lakes have their levels)
   if (dim.flow && (dim.kind === 'overworld' || dim.kind === 'underworld')) {
-    const wet = (i: number) => dim.ground[i] === T.WATER || dim.ground[i] === T.LAVA || dim.ground[i] === T.DEEP;
+    const wet = (i: number) => tile(dim.ground[i]).liquid;
     for (let pass = 0; pass < 8; pass++) {
       let changed = false;
       for (let i = 0; i < n; i++) {
         const f = dim.flow[i];
-        if (!f || !wet(i) || dim.ground[i] === T.DEEP) continue;
+        if (!f || !wet(i) || tile(dim.ground[i]).water === 'deep') continue;
         const x = i % w, down = f === 1 ? i - w : f === 2 ? i + 1 : f === 3 ? i + w : i - 1;
         for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) {
           if (j < 0 || j >= n || j === down || !wet(j) || dim.elev[j] >= dim.elev[i]) continue;
@@ -122,8 +123,8 @@ function seaLevel(dim: Dimension): void {
 /** The open sea and every lake with deep water in it: one level each, that of its lowest shore. */
 function stillWater(dim: Dimension): void {
   const { w, h } = dim, n = w * h;
-  const water = (i: number) => dim.ground[i] === T.DEEP || dim.ground[i] === T.WATER;
-  const still = (i: number) => water(i) && !(dim.flow && dim.flow[i]) && (dim.ground[i] === T.DEEP || dim.region[i] < 0 || dim.zone[i] < 0);
+  const water = (i: number) => !!tile(dim.ground[i]).water;
+  const still = (i: number) => water(i) && !(dim.flow && dim.flow[i]) && (tile(dim.ground[i]).water === 'deep' || dim.region[i] < 0 || dim.zone[i] < 0);
   const seen = new Uint8Array(n);
   for (let s = 0; s < n; s++) {
     if (seen[s] || !still(s)) continue;
@@ -132,11 +133,11 @@ function stillWater(dim: Dimension): void {
     let level = 99, wet = 99, deep = false;
     for (let k = 0; k < body.length; k++) {
       const i = body[k], x = i % w;
-      if (dim.ground[i] === T.DEEP || dim.region[i] < 0) deep = true;
+      if (tile(dim.ground[i]).water === 'deep' || dim.region[i] < 0) deep = true;
       for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) {
         if (j < 0 || j >= n || seen[j]) continue;
         if (still(j)) { seen[j] = 1; body.push(j); continue; }
-        if (dim.ground[j] === T.VOID || dim.ground[j] === T.LAVA) continue;
+        if (dim.ground[j] === T.VOID || tile(dim.ground[j]).molten) continue;
         const r = dim.region[j];
         // other water it touches (a lake's shallows, a river mouth) sets the level before any land does
         if (water(j)) { if (dim.elev[j] < wet) wet = dim.elev[j]; continue; }
@@ -173,8 +174,8 @@ export function settleShape(dim: Dimension, keepTile: (i: number) => boolean = (
   gateAt = gate;
   const { w, h } = dim, n = w * h;
   const held = new Set(dim.objects.map((o) => o.y * w + o.x));
-  const keep = (i: number) => held.has(i) || keepTile(i) || dim.deco[i] === D.HOUSE;
-  const liquid = (j: number) => dim.ground[j] === T.WATER || dim.ground[j] === T.DEEP || dim.ground[j] === T.LAVA;
+  const keep = (i: number) => held.has(i) || keepTile(i) || isBuilding(dim.deco[i]);
+  const liquid = (j: number) => tile(dim.ground[j]).liquid;
   // open sea (not a river or a lake, which the logic knows tile by tile) may give a tile to a wall
   const fixedWater = (j: number) => liquid(j) && !(dim.kind === 'overworld' && dim.region[j] < 0 && dim.zone[j] < 0);
   seaLevel(dim);
@@ -263,10 +264,10 @@ export function settleShape(dim: Dimension, keepTile: (i: number) => boolean = (
         // walkable ground right at a drop: the wall needs closed ground. This tile closes, or the
         // lower tile in front of it comes up as wall; stairs, ledges and gates keep their step.
         const f = bareEdge(dim, i);
-        if (f < 0 || dim.ground[i] === T.PLANK) continue; // (a bridge or a jetty has no wall)
+        if (f < 0 || tile(dim.ground[i]).bridge) continue; // (a bridge or a jetty has no wall)
         // the way onto a bridge (its gate included: only the ground changes): the deck begins at the
         // edge, so it carries on over the drop
-        if (dim.ground[f] !== T.VOID && [i - 1, i + 1, i - w, i + w].some((j) => j >= 0 && j < n && dim.ground[j] === T.PLANK)) { dim.ground[i] = T.PLANK; changed = true; continue; }
+        if (dim.ground[f] !== T.VOID && [i - 1, i + 1, i - w, i + w].some((j) => j >= 0 && j < n && tile(dim.ground[j]).bridge)) { dim.ground[i] = T.PLANK; changed = true; continue; }
         // closed lower ground beside it comes up to its level: nothing about where one can walk changes
         if (dim.solid[f] && !keep(f) && !liquid(f) && !lowered.has(f) && dim.ground[f] !== T.VOID) { raise(dim, f, i); changed = true; continue; }
         if (keep(i) || keep(f)) continue;
@@ -291,7 +292,7 @@ export function settleShape(dim: Dimension, keepTile: (i: number) => boolean = (
   // a building stands on level ground: closed ground within a wall's reach of it that lies lower
   // comes up to its level (before the walls are settled, so they form further out)
   for (let i = 0; i < n; i++) {
-    if (dim.deco[i] !== D.HOUSE || levelAt(dim, i)) continue;
+    if (!isBuilding(dim.deco[i]) || levelAt(dim, i)) continue;
     const x = i % w, y = (i / w) | 0, L = liftAt(dim, i);
     for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
       const xx = x + dx, yy = y + dy, j = yy * w + xx;
@@ -304,7 +305,7 @@ export function settleShape(dim: Dimension, keepTile: (i: number) => boolean = (
   // where a building still has a wall face running under it (a river was cut close behind it),
   // the ground between takes the thin-bevel pattern: its far faces are a lip, not a wall
   for (let i = 0; i < n; i++) {
-    if (dim.deco[i] !== D.HOUSE || levelAt(dim, i)) continue;
+    if (!isBuilding(dim.deco[i]) || levelAt(dim, i)) continue;
     const lip = (dim.lip ??= new Uint8Array(n));
     const x = i % w, y = (i / w) | 0, L = liftAt(dim, i);
     for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
@@ -327,7 +328,7 @@ export function settleShape(dim: Dimension, keepTile: (i: number) => boolean = (
     const x = i % w, y = (i / w) | 0;
     for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
       const xx = x + dx, yy = y + dy;
-      if (xx >= 0 && yy >= 0 && xx < w && yy < h && dim.deco[yy * w + xx] === D.HOUSE) return true;
+      if (xx >= 0 && yy >= 0 && xx < w && yy < h && isBuilding(dim.deco[yy * w + xx])) return true;
     }
     return false;
   };
@@ -474,7 +475,7 @@ export function settleTiles(dim: Dimension, keepTile?: (i: number) => boolean, g
     // a replacement has needs of its own, so look again (a few times is plenty: chains are short)
     for (let pass = 0; pass < 3 && dim.deco[i]; pass++) {
       const spec = PROPS[dim.deco[i]];
-      if (!spec || dim.deco[i] === D.HOUSE) break; // buildings are placed whole, never tidied away
+      if (!spec || isBuilding(dim.deco[i])) break; // buildings are placed whole, never tidied away
       const unmet = spec.needs.find((need) => !NEEDS[need].holds(c, i));
       if (!unmet) break;
       dim.deco[i] = spec.instead?.[unmet] ?? D.NONE;

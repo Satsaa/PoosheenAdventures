@@ -5,7 +5,7 @@
 // The validator checks one extra rule: when a stage activates, its zone is already reachable.
 import type { ItemId, NpcStage, Req } from '../core/types';
 import type { Rng } from '../core/rng';
-import { NPC_NAMES, gateFor } from '../core/content';
+import { NPC_NAMES, gateFor } from '../content';
 import { NONE, all, at, has, use } from '../core/req';
 import type { Ctx, RegionBP } from './blueprint';
 import type { Plan } from './plan';

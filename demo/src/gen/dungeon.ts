@@ -2,7 +2,7 @@
 // grid, with small keys added. Interiors live in their own dimension, so they can be any size.
 import type { HNode, ItemId, LocId, Req } from '../core/types';
 import { Rng, childSeed } from '../core/rng';
-import { ENEMIES, WEAPONS, gateFor } from '../core/content';
+import { ENEMIES, WEAPONS, gateFor } from '../content';
 import { NONE, has, use } from '../core/req';
 import { Ctx, hnode, type InteriorBP, type RoomBP } from './blueprint';
 import { buildLockGraph, type Payload } from './lockgraph';

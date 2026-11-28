@@ -6,7 +6,7 @@
 // are consumed in the order the parent decided, so the progression order is fixed up front.
 import type { GateKind, ItemId, Req } from '../core/types';
 import type { Rng } from '../core/rng';
-import { gateFor } from '../core/content';
+import { gateFor } from '../content';
 import { NONE, at } from '../core/req';
 
 export interface Payload {

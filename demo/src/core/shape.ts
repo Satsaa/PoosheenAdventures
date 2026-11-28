@@ -7,8 +7,10 @@
 // side; under the game's projection (a point at height z is drawn z further up the screen)
 // that makes every wall of a room show a face. See "Walls seen from every side" in the README.
 import { T, type Dimension, type DimKind } from './types';
+import { tile } from '../content';
 
-export const isWallG = (g: number): boolean => g === T.WALL || g === T.CAVEWALL;
+/** built or natural wall (content/tiles.ts) */
+export const isWallG = (g: number): boolean => tile(g).wall;
 /** walls stand this much taller than their level says, so rooms read as solid blocks */
 export const WALL_BOOST = 0.6;
 /**
@@ -25,7 +27,7 @@ export const LIFT_PX = 6.4;
 
 /** Height of a tile in levels as drawn: its level, plus the boost for wall material. */
 export const veAt = (dim: Dimension, i: number): number =>
-  dim.elev[i] + (isWallG(dim.ground[i]) ? WALL_BOOST : 0) + (dim.ground[i] === T.WATER || dim.ground[i] === T.DEEP || dim.ground[i] === T.LAVA ? 0 : BANK_RISE);
+  dim.elev[i] + (isWallG(dim.ground[i]) ? WALL_BOOST : 0) + (tile(dim.ground[i]).liquid ? 0 : BANK_RISE);
 export const liftOf = (ve: number): number => Math.round(ve * LIFT_PX);
 /** Lift of a tile's top in px. */
 export const liftAt = (dim: Dimension, i: number): number => liftOf(veAt(dim, i));
@@ -67,8 +69,10 @@ export const WALL_STYLES = {
 } as const satisfies Record<string, WallStyle>;
 /** Which row of the wall table raised ground of this material follows on this kind of map. */
 export function wallStyle(kind: DimKind, ground: number): WallStyle {
-  if (WALL_MODE[kind] === 'outdoor') return ground === T.WALL ? WALL_STYLES.rampart : WALL_STYLES.outdoor;
-  return ground === T.WALL && kind === 'interior' ? WALL_STYLES.built : WALL_STYLES.cave;
+  // a ground can name its own row per kind of map (built walls: ramparts outdoors, built rooms indoors)
+  const own = tile(ground).walls?.[kind];
+  if (own) return WALL_STYLES[own];
+  return WALL_MODE[kind] === 'outdoor' ? WALL_STYLES.outdoor : WALL_STYLES.cave;
 }
 export const DEFAULT_WALLS: WallShape = {
   room: WALL_STYLES.cave.south * 16, south: WALL_STYLES.outdoor.south * 16, north: WALL_STYLES.outdoor.north * 16, side: WALL_STYLES.outdoor.side * 16, lip: 1.5,
@@ -97,7 +101,8 @@ export const KIND = { GROUND: 0, VOID: 1, LIQUID: 2, LIP: 4, SLOPED: 8, WALK: 16
  * Both are about shape only: they never change which tiles can be walked on.
  */
 export const MIN_TOP = 4;
-export const isLiquidG = (g: number): boolean => g === T.WATER || g === T.DEEP || g === T.LAVA;
+/** water or lava (content/tiles.ts) */
+export const isLiquidG = (g: number): boolean => tile(g).liquid;
 /** What a tile is for the shape: ground, nothing, liquid; plus the lip flag. */
 export const kindAt = (dim: Dimension, i: number): number =>
   dim.ground[i] === T.VOID ? KIND.VOID : isLiquidG(dim.ground[i]) ? KIND.LIQUID : (dim.lip?.[i] ? KIND.LIP : KIND.GROUND) | (dim.solid[i] ? 0 : KIND.WALK) | (dim.cut?.[i] ? KIND.CUT : 0);
@@ -457,7 +462,7 @@ export function thinPairs(dim: Dimension, i: number, extra = 0): [number, number
         const j = yy * w + xx, gj = g[j];
         if (gj === T.VOID) return [-1, k - 1];
         // (the same height as liftAt gives, without the rounding: only the comparison matters here)
-        const liquid = gj === T.WATER || gj === T.DEEP || gj === T.LAVA;
+        const liquid = tile(gj).liquid;
         if (el[j] === el[i] && gj === g[i]) continue;
         if (liftAt(dim, j) < L - (liquid ? BANK_STEP : 0)) return [j, k - 1];
       }

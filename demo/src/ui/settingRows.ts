@@ -2,7 +2,7 @@
 // place (values, markers, notes), so focus, caret and drag state survive live regeneration.
 import type { ItemId, World } from '../core/types';
 import { ORDER_OPTIONS, HOME_OPTIONS, type SettingDef, type ItemSettingDef, type SettingKey } from '../core/settings';
-import { GATES } from '../core/content';
+import { GATES } from '../content';
 import { reqItems } from '../core/req';
 import { h } from './shared';
 import type { Index } from './shared';

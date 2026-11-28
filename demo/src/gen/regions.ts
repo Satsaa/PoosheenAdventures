@@ -1,7 +1,7 @@
 // World level -> regions -> places. One routine for overworld, underworld and sky.
 import type { DimId, DimKind, Edge, GateKind, HNode, ItemId, Req } from '../core/types';
 import { Rng, childSeed } from '../core/rng';
-import { BIOMES, DUNGEON_NAMES, GATES, NPC_NAMES } from '../core/content';
+import { BIOMES, DUNGEON_NAMES, GATES, NPC_NAMES, biome } from '../content';
 import { NONE, any, has, use } from '../core/req';
 import { Ctx, hnode, type InteriorBP, type RegionBP, type RoomBP, type StackBP } from './blueprint';
 import { buildLockGraph, type Payload } from './lockgraph';
@@ -181,7 +181,7 @@ export function seaDock(ctx: Ctx, region: RegionBP, filler: number, rng: Rng): E
 }
 
 /** Places entered from a magma cave are hot inside too. */
-const molten = (ctx: Ctx, region: RegionBP): boolean => ctx.settings.lava > 0 && region.biome === 'magma';
+const molten = (ctx: Ctx, region: RegionBP): boolean => ctx.settings.lava > 0 && !!biome(region.biome)?.molten;
 
 /** Whatever a gate makes the player spend, the near side of the gate gives back. */
 export function localSource(ctx: Ctx, region: RegionBP, item: ItemId): void {

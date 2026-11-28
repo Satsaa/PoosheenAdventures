@@ -1,7 +1,7 @@
 // Seed -> blueprint (logic graph + features to realise). No tiles yet.
 import type { HNode, ItemId, LogicGraph } from '../core/types';
 import { Rng, childSeed } from '../core/rng';
-import { BASE_ITEMS, BIOMES, CASTLE_NAMES, ENEMIES, FILLER_NAMES, GATES, ISLAND_BIOMES, ISLAND_NAMES, NPC_NAMES, TOWN_LINES, TOWN_NAMES, UNDER_BIOMES, WEAPONS } from '../core/content';
+import { BASE_ITEMS, BIOMES, CASTLE_NAMES, ENEMIES, FILLER_NAMES, GATES, ISLAND_BIOMES, ISLAND_NAMES, NPC_NAMES, TOWN_LINES, TOWN_NAMES, UNDER_BIOMES, WEAPONS } from '../content';
 import { NONE, all, any, at, has, reqItems, use } from '../core/req';
 import { solve } from '../core/solver';
 import { Ctx, hnode, type RegionBP, type StackBP } from './blueprint';

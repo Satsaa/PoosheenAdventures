@@ -8,7 +8,8 @@
 //   - the generator's tidy-up (`gen/settle.ts`) asks the same questions and applies the
 //     fix the table names (remove the prop, or swap it for a low one).
 // The Rust port can load the same table.
-import { D, T, type Dimension, type DimKind, type MapObject } from './types';
+import type { Dimension, MapObject } from './types';
+import { PROPS, TILES, tile, type PropDef, type TileDef } from '../content';
 import { WALL_MODE, stepMask, bareEdge, wallStyle, faceDepth, shortFace, cornerAt, facedAt, kindAt, levelAt, liftAt, thinAt, type WallMode } from './shape';
 
 export { WALL_MODE, type WallMode } from './shape';
@@ -31,69 +32,11 @@ export const NEEDS: Record<NeedId, NeedDef> = {
 };
 
 // ---------------------------------------------------------------- the table
-export interface GroundSpec {
-  name: string;
-  /** floor: can be stood on; wall: built or natural wall; liquid: water, lava; none: nothing there */
-  is: 'floor' | 'wall' | 'liquid' | 'none';
-  /** the kinds of map it belongs on */
-  on: DimKind[];
-  /** wall patterns it has when it stands above its neighbours (every tile also has the lip) */
-  faces: WallMode[];
-}
-
-export interface PropSpec {
-  name: string;
-  /** blocks the way */
-  solid: boolean;
-  /** stands well above its tile */
-  tall?: boolean;
-  on: DimKind[];
-  needs: NeedId[];
-  /** what it becomes where a need is not met (default: it is removed) */
-  instead?: Partial<Record<NeedId, number>>;
-}
-
-const ANY: DimKind[] = ['overworld', 'underworld', 'sky', 'interior'];
-const OUT: WallMode[] = ['outdoor'], IN: WallMode[] = ['room'], BOTH: WallMode[] = ['room', 'outdoor'];
-
-export const GROUNDS: Record<number, GroundSpec> = {
-  [T.VOID]: { name: 'Nothing', is: 'none', on: ANY, faces: BOTH },
-  [T.GRASS]: { name: 'Grass', is: 'floor', on: ['overworld'], faces: OUT },
-  [T.SAND]: { name: 'Sand', is: 'floor', on: ['overworld'], faces: OUT },
-  [T.DIRT]: { name: 'Dirt', is: 'floor', on: ['overworld'], faces: OUT },
-  [T.STONE]: { name: 'Stone', is: 'floor', on: ['overworld', 'interior'], faces: BOTH },
-  [T.SNOW]: { name: 'Snow', is: 'floor', on: ['overworld'], faces: OUT },
-  [T.WATER]: { name: 'Water', is: 'liquid', on: ANY, faces: BOTH },
-  [T.DEEP]: { name: 'Deep water', is: 'liquid', on: ['overworld'], faces: OUT },
-  [T.FLOOR]: { name: 'Dungeon floor', is: 'floor', on: ['interior'], faces: IN },
-  [T.WALL]: { name: 'Built wall', is: 'wall', on: ['interior', 'overworld'], faces: BOTH },
-  [T.CAVE]: { name: 'Cave floor', is: 'floor', on: ['underworld', 'interior'], faces: IN },
-  [T.CAVEWALL]: { name: 'Cave wall', is: 'wall', on: ['underworld', 'interior'], faces: IN },
-  [T.CLOUD]: { name: 'Cloud', is: 'floor', on: ['sky'], faces: OUT },
-  [T.PATH]: { name: 'Path', is: 'floor', on: ['overworld', 'interior'], faces: BOTH },
-  [T.LAVA]: { name: 'Lava', is: 'liquid', on: ['underworld', 'interior'], faces: IN },
-  [T.PLANK]: { name: 'Planks', is: 'floor', on: ANY, faces: BOTH },
-  [T.SWAMP]: { name: 'Marsh', is: 'floor', on: ['overworld'], faces: OUT },
-};
-
-const tree = (name: string): PropSpec => ({ name, solid: true, tall: true, on: ['overworld'], needs: ['level', 'view'], instead: { view: D.ROCK } });
-
-export const PROPS: Record<number, PropSpec> = {
-  [D.TREE]: tree('Tree'),
-  [D.PINE]: tree('Pine'),
-  [D.PALM]: tree('Palm'),
-  [D.DEADTREE]: tree('Dead tree'),
-  [D.CACTUS]: tree('Cactus'),
-  [D.ROCK]: { name: 'Rock', solid: true, on: ANY, needs: ['level'] },
-  [D.TUFT]: { name: 'Grass tuft', solid: false, on: ['overworld', 'underworld'], needs: ['level'] },
-  [D.FLOWER]: { name: 'Flower', solid: false, on: ['overworld'], needs: ['level'] },
-  [D.REED]: { name: 'Reeds', solid: false, on: ['overworld'], needs: ['level'] },
-  [D.MUSHROOM]: { name: 'Mushroom', solid: false, on: ['overworld', 'underworld'], needs: ['level'] },
-  [D.CRYSTAL]: { name: 'Crystal', solid: true, on: ['underworld', 'interior'], needs: ['level'] },
-  [D.STALAG]: { name: 'Stalagmite', solid: true, on: ['underworld', 'interior'], needs: ['level'] },
-  [D.PILLAR]: { name: 'Pillar', solid: true, tall: true, on: ['overworld', 'sky', 'interior'], needs: ['level'] },
-  [D.HOUSE]: { name: 'Building', solid: true, tall: true, on: ['overworld'], needs: ['level'] },
-};
+// Grounds and props say what they are, where they belong and what they need in their registries
+// (content/tiles.ts: name, is, on, faces; content/props.ts: name, solid, tall, on, needs, instead).
+export type GroundSpec = TileDef;
+export type PropSpec = PropDef;
+export { TILES as GROUNDS, PROPS } from '../content';
 
 /** Things placed on the map. Gates, ledges and stairs belong on a step, so they ask for nothing. */
 export const OBJECTS: Partial<Record<MapObject['kind'], { name: string; needs: NeedId[] }>> = {
@@ -169,7 +112,7 @@ export function checkTiles(dim: Dimension): TileIssue[] {
   const near = stepMask(dim, 5);
   const where = dim.kind === 'interior' ? 'an interior' : dim.kind === 'overworld' ? 'the overworld' : dim.kind === 'underworld' ? 'the underworld' : 'the sky';
   for (let i = 0; i < w * h; i++) {
-    const g = GROUNDS[ground[i]];
+    const g = TILES[ground[i]];
     if (!g) { say(i, `Ground ${ground[i]}`, 'an entry in the tile table'); continue; }
     if (g.is === 'none') continue;
     if (!g.on.includes(dim.kind)) say(i, g.name, `to be on a map it belongs on (not ${where})`);
@@ -188,14 +131,14 @@ export function checkTiles(dim: Dimension): TileIssue[] {
     }
     if (dim.cut?.[i] && wallStyle(dim.kind, ground[i]).corners !== 'cut') say(i, g.name, 'square corners: its kind of wall is not cut at 45 degrees');
     if (dim.cut?.[i] && !cornerAt(dim, i)) say(i, g.name, 'an outward corner to be cut at 45 degrees: lower ground on two sides that meet, and not on the other two');
-    if (walls && !solid[i] && !held.has(i) && ground[i] !== T.PLANK) {
+    if (walls && !solid[i] && !held.has(i) && !tile(ground[i]).bridge) {
       const f = bareEdge(dim, i);
       if (f >= 0 && !held.has(f) && !c.joins.has(f) && solid[f]) say(i, g.name, 'a wall under its edge: it can be walked on and the ground right beside it is lower, with no closed ground between for the wall');
     }
     // a step between two walkable tiles is only passable, and only drawn right, with something that joins them
     if (!solid[i] && g.is === 'floor') {
       for (const j of [(i % w) + 1 < w ? i + 1 : -1, i + w < w * h ? i + w : -1]) {
-        if (j < 0 || solid[j] || GROUNDS[ground[j]]?.is !== 'floor' || elev[j] === elev[i]) continue;
+        if (j < 0 || solid[j] || TILES[ground[j]]?.is !== 'floor' || elev[j] === elev[i]) continue;
         if (!c.joins.has(i) && !c.joins.has(j)) say(i, g.name, 'stairs: a height step lies between two tiles that can be walked on');
       }
     }
