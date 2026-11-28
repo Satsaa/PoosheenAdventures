@@ -1,6 +1,7 @@
 // Map pins for the zoomed-out overlay (crisp 2D UI drawn over the lit map).
 import type { MapObject } from '../core/types';
-import { GATE_COL, OBJ_COL } from './palette';
+import { OBJ_COL } from './palette';
+import { GATE_KINDS } from '../content';
 import { FONT, shade } from './util';
 
 type C = CanvasRenderingContext2D;
@@ -34,7 +35,7 @@ export function npcColor(o: MapObject): string {
 // ------------------------------------------------------------------ pins (far zoom)
 
 export function pinColor(o: MapObject): string {
-  if (o.kind === 'gate') return GATE_COL[o.gate || 'open'] || OBJ_COL.gate;
+  if (o.kind === 'gate') return GATE_KINDS[o.gate || 'open']?.color || OBJ_COL.gate;
   if (o.kind === 'npc') return npcColor(o);
   return OBJ_COL[o.kind] || '#ffffff';
 }

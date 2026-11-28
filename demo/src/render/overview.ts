@@ -3,7 +3,8 @@
 // Used for zoomed-out views, as the placeholder for chunks not composed yet, and as the
 // source of the stacked-world ghost layer. Shared by the lit (G-buffer layers) and flat
 // (pre-shaded RGBA) paths.
-import { D, T, type Dimension } from '../core/types';
+import { T, type Dimension } from '../core/types';
+import { prop } from '../content';
 import { hash2 } from './util';
 import { KIND, surfacePx, type WallPatterns } from './terrain';
 
@@ -35,8 +36,6 @@ export interface Overview {
 
   ms: number;
 }
-
-const TALL = new Set<number>([D.TREE, D.PINE, D.PALM, D.DEADTREE, D.PILLAR, D.HOUSE, D.CACTUS, D.STALAG]);
 
 export function overviewPx(w: number, h: number, maxTex: number): number {
   const byMem = Math.floor(Math.sqrt(1.6e6 / Math.max(1, w * h)));
@@ -124,8 +123,8 @@ export function buildOverview(
           for (let px = 0; px < opx; px++) put(x * opx + px, py, fc, false, L - (py - oy0 - opx) / opx, null, 0, x, y, 0.62);
       }
       // tall props poke above their tile
-      if (dc && TALL.has(d)) {
-        const up = d === D.HOUSE || d === D.PILLAR || d === D.PINE ? 0.6 : 0.4;
+      const up = prop(d)?.pokes;
+      if (dc && up) {
         const n2 = Math.max(1, Math.round(up * opx));
         for (let py = 1; py <= n2; py++)
           for (let px = 0; px < opx; px++)

@@ -1,6 +1,6 @@
 // Point lights derived from the data, and per-dimension lighting moods.
-import { D, T, type Dimension, type MapObject, type World } from '../../core/types';
-import { CRYSTAL_LIGHT } from '../bake/models';
+import type { Dimension, MapObject, World } from '../../core/types';
+import { ENTRANCES, GATE_KINDS, INTERIORS, prop, tile } from '../../content';
 import type { AssetSheet } from '../bake/sheet';
 import { TILE_PX } from '../bake/sheet';
 import { type Layout, variant } from './compose';
@@ -46,23 +46,26 @@ export function staticLights(dim: Dimension, lay: Layout, st: { torches: [number
   const out: Light[] = [];
   const { w, h, ground, deco } = dim;
   const under = dim.kind === 'underworld' || dim.kind === 'interior';
-  const nCrystal = sheet.frames.get('d:' + D.CRYSTAL)?.length ?? 2;
+  const nVariants = (d: number) => sheet.frames.get('d:' + d)?.length ?? 2;
   for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++) {
       const i = y * w + x;
       const z = lay.liftPx[i] / TILE_PX;
-      if (deco[i] === D.CRYSTAL) {
-        const c = CRYSTAL_LIGHT[variant(x, y, seed + D.CRYSTAL * 7, nCrystal) % CRYSTAL_LIGHT.length];
-        out.push(L(x + 0.5, y + 0.55, z + 0.45, 3.4, [c[0] * 1.5, c[1] * 1.5, c[2] * 1.5], 1.1));
-      } else if (deco[i] === D.MUSHROOM && under) out.push(L(x + 0.5, y + 0.6, z + 0.3, 2.2, [0.25, 0.6, 1.2], 0.8));
+      // the lights props carry (crystals by their variant's colour, glowing mushrooms underground)
+      const pl = prop(deco[i])?.light;
+      if (!pl || (pl.under && !under)) continue;
+      if (pl.colors) {
+        const c = pl.colors[variant(x, y, seed + deco[i] * 7, nVariants(deco[i])) % pl.colors.length], k = pl.k!;
+        out.push(L(x + pl.at[0], y + pl.at[1], z + pl.at[2], pl.r, [c[0] * k, c[1] * k, c[2] * k], pl.pulse));
+      } else out.push(L(x + pl.at[0], y + pl.at[1], z + pl.at[2], pl.r, [pl.c![0], pl.c![1], pl.c![2]], pl.pulse));
     }
-  // lava: one light per 3x3 block with enough lava
+  // lava (whatever ground glows): one light per 3x3 block with enough of it
   for (let by = 0; by < h; by += 3)
     for (let bx = 0; bx < w; bx += 3) {
       let n = 0, sx = 0, sy = 0, sz = 0;
       for (let y = by; y < Math.min(h, by + 3); y++)
         for (let x = bx; x < Math.min(w, bx + 3); x++)
-          if (ground[y * w + x] === T.LAVA) { n++; sx += x; sy += y; sz += lay.liftPx[y * w + x]; }
+          if (tile(ground[y * w + x]).glows) { n++; sx += x; sy += y; sz += lay.liftPx[y * w + x]; }
       // lava glows from its surface, not from head height like a torch on a wall: the light sits just
       // above the lava, so it washes up the walls and props around it and skims the floor
       if (n >= 2) out.push(L(sx / n + 0.5, sy / n + 0.5, sz / n / TILE_PX + 0.1, 3 + n * 0.12, [1.6, 0.55, 0.15], 1.3));
@@ -72,20 +75,6 @@ export function staticLights(dim: Dimension, lay: Layout, st: { torches: [number
   out.forEach((l, k) => (l.id = 's' + k));
   return out;
 }
-
-const ENT_LIGHT: Record<string, [number, [number, number, number], number]> = {
-  house: [2.4, [1.0, 0.65, 0.3], 0],
-  shop: [2.6, [1.05, 0.7, 0.32], 0],
-  dungeon: [2.6, [1.2, 0.5, 0.25], 4],
-  cave: [2.0, [0.7, 0.45, 0.3], 0],
-  dock: [1.8, [0.9, 0.6, 0.3], 0.6],
-  shrine: [3.0, [1.4, 1.1, 0.45], 1.5],
-  sanctum: [3.6, [0.45, 0.75, 1.8], 1.5],
-  'stairs-down': [1.8, [0.6, 0.45, 0.8], 0],
-  'stairs-up': [2.4, [1.0, 1.0, 0.8], 0],
-  beanstalk: [3.0, [0.5, 1.3, 0.5], 1],
-  exit: [2.6, [0.45, 1.3, 0.85], 1.2],
-};
 
 /** lights carried by objects, depending on their done state */
 export function objectLights(objs: { o: MapObject; done: boolean; z: number; alpha?: number; at?: { x: number; y: number } }[], night = 0): Light[] {
@@ -98,7 +87,7 @@ export function objectLights(objs: { o: MapObject; done: boolean; z: number; alp
     switch (o.kind) {
       case 'entrance':
       case 'stairs': {
-        const e = ENT_LIGHT[o.style || (o.kind === 'stairs' ? 'stairs-down' : 'house')] || ENT_LIGHT.house;
+        const e = (ENTRANCES[o.style || (o.kind === 'stairs' ? 'stairs-down' : 'house')] || ENTRANCES.house).light;
         out.push(L(x, y + 0.2, z + 0.6, e[0], e[1], e[2]));
         break;
       }
@@ -123,16 +112,11 @@ export function objectLights(objs: { o: MapObject; done: boolean; z: number; alp
         if (!done) out.push(L(x, y + 0.2, z + 0.6, 3.6, [1.8, 0.2, 0.25], 2));
         break;
       case 'gate': {
-        if ((o.gate as string) === 'waterfall') { out.push(L(x, y - 0.3, z + 0.6, 3.0, [0.22, 0.4, 0.6], 0.7)); break; }
-        if (done) break;
-        const g = o.gate;
-        if ((g as string) === 'moon') out.push(L(x, y + 0.2, z + 0.6, 2.4, [0.5 * night, 0.6 * night, 1.3 * night], 0.8));
-        else if ((g as string) === 'sun') out.push(L(x, y + 0.2, z + 0.6, 2.4, [1.5 * (1 - night), 1.15 * (1 - night), 0.4 * (1 - night)], 0.8));
-        else if (g === 'seal') out.push(L(x, y + 0.2, z + 0.5, 3.6, [1.7, 0.35, 1.6], 2.5));
-        else if (g === 'portal') out.push(L(x, y + 0.2, z + 0.5, 3.6, [0.9, 0.4, 2.0], 2));
-        else if (g === 'eye') out.push(L(x, y + 0.4, z + 0.4, 2.2, [1.5, 0.6, 0.15], 1.5));
-        else if (g === 'dark') out.push(L(x, y + 0.3, z + 0.4, 1.8, [0.5, 0.2, 1.0], 1));
-        else if (g === 'water') out.push(L(x, y, z + 0.2, 1.6, [0.3, 0.8, 1.1], 1));
+        // (a waterfall's light stays on; a gate's goes out once it is open)
+        const gl = GATE_KINDS[o.gate as string]?.light;
+        if (!gl || (done && !gl.always)) break;
+        const f = gl.by === 'night' ? night : gl.by === 'day' ? 1 - night : 1;
+        out.push(L(x, y + gl.dy, z + gl.dz, gl.r, gl.by ? [gl.c[0] * f, gl.c[1] * f, gl.c[2] * f] : [gl.c[0], gl.c[1], gl.c[2]], gl.pulse));
         break;
       }
     }
@@ -199,13 +183,7 @@ export function moodFor(world: World | null, dim: Dimension): Mood {
     case 'interior': {
       const st = world ? interiorStyle(world, dim) : 'dungeon';
       const dark = { ...base, exposure: 1.15, outdoor: false, keyDir: norm([-0.3, 0.2, 0.9]), shadowLen: 0, rock: 1, haze: 0, bg0: [0.012, 0.01, 0.018] as [number, number, number], bg1: [0.025, 0.02, 0.03] as [number, number, number] };
-      if (st === 'house' || st === 'shop')
-        return { ...dark, keyCol: [0.45, 0.32, 0.2], ambTop: [0.42, 0.3, 0.2], ambBot: [0.16, 0.1, 0.08], bloom: 0.9, bloomThr: 0.7, shadowTint: [0.4, 0.2, 0.1], highTint: [1.08, 1.0, 0.86] };
-      if (st === 'sanctum')
-        return { ...dark, keyCol: [0.2, 0.12, 0.35], ambTop: [0.16, 0.08, 0.28], ambBot: [0.05, 0.02, 0.09], bloom: 1.3, bloomThr: 0.55, shadowTint: [0.45, 0.1, 0.6], highTint: [1.0, 0.95, 1.1] };
-      if (st === 'cave')
-        return { ...dark, keyCol: [0.2, 0.16, 0.3], ambTop: [0.2, 0.16, 0.3], ambBot: [0.06, 0.05, 0.1], bloom: 1.2, bloomThr: 0.55, shadowTint: [0.3, 0.1, 0.5] };
-      return { ...dark, keyCol: [0.18, 0.16, 0.26], ambTop: [0.19, 0.17, 0.27], ambBot: [0.06, 0.05, 0.09], bloom: 1.2, bloomThr: 0.55, shadowTint: [0.15, 0.3, 0.5] };
+      return { ...dark, ...(INTERIORS[st] ?? INTERIORS.dungeon).mood };
     }
   }
   return base;

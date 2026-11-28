@@ -2,15 +2,15 @@
 // A per-dimension grid in CSR form (typed arrays only: no per-prop objects) lists the tiles that
 // carry a standing prop (trees, rocks, pillars, crystals, building pieces, ...). Each frame the
 // renderers walk only the cells around the view.
-import { D, T, type Dimension } from '../core/types';
+import { T, type Dimension } from '../core/types';
+import { isBuilding, isStanding, propKey } from '../content';
 import { ROOF_COLORS, ROOF_FALLBACK } from './bake/models';
 import type { AssetSheet, Frame } from './bake/sheet';
 import { hash2 } from './util';
 
 export const CELL = 32;
-/** flat ground decals that stay baked into the terrain chunks */
-export const DECAL = new Set<number>([D.TUFT, D.FLOWER]);
-export const isProp = (d: number) => d !== D.NONE && !DECAL.has(d);
+/** a standing prop (flat decals stay baked into the terrain chunks): see content/props.ts */
+export const isProp = isStanding;
 
 export interface PropGrid {
   cols: number;
@@ -87,8 +87,8 @@ function styleColor(style: string): [number, number, number] {
 export function propLook(dim: Dimension, g: PropGrid, i: number, sheet: AssetSheet, seed: number): PropLook | null {
   const d = dim.deco[i], w = dim.w;
   const x = i % w, y = (i / w) | 0;
-  if (d === D.HOUSE) {
-    const isH = (xx: number, yy: number) => xx >= 0 && yy >= 0 && xx < w && yy < dim.h && dim.deco[yy * w + xx] === D.HOUSE &&
+  if (isBuilding(d)) {
+    const isH = (xx: number, yy: number) => xx >= 0 && yy >= 0 && xx < w && yy < dim.h && isBuilding(dim.deco[yy * w + xx]) &&
       (g.houseOf.get(yy * w + xx) ?? -1) === (g.houseOf.get(i) ?? -1);
     const mask = (isH(x, y - 1) ? 1 : 0) | (isH(x + 1, y) ? 2 : 0) | (isH(x, y + 1) ? 4 : 0) | (isH(x - 1, y) ? 8 : 0);
     const st = dim.structures?.[g.houseOf.get(i) ?? -1];
@@ -101,9 +101,7 @@ export function propLook(dim: Dimension, g: PropGrid, i: number, sheet: AssetShe
     return { frame: f, r: c[0], g: c[1], b: c[2], windows: true };
   }
   const under = dim.kind === 'underworld' || dim.kind === 'interior';
-  let key = 'd:' + d;
-  if (d === D.PINE && dim.ground[i] === T.SNOW) key += ':snow';
-  if (d === D.MUSHROOM && under) key += ':glow';
+  const key = propKey(d, dim.ground[i], under);
   const list = sheet.frames.get(key);
   if (!list) return null;
   const v = Math.min(list.length - 1, Math.floor(hash2(x, y, seed + d * 7) * list.length));

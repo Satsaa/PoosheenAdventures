@@ -2,7 +2,8 @@
 // (labels, pins, hover ring, tooltip, NPC bubbles, coastline ghost). The map itself is drawn by the
 // WebGL2 lit renderer (lit/renderer.ts) into its own canvas inserted beneath the given canvas.
 import type { World, Dimension, DimId, MapObject, LocId } from '../core/types';
-import { D, T } from '../core/types';
+import { T } from '../core/types';
+import { isBuilding } from '../content';
 import { hashStr } from '../core/rng';
 import { buildDimRender, buildOutline, setWallShape, type DimRender } from './terrain';
 import { drawPin, npcColor, pinRank, pinColor } from './objects';
@@ -594,7 +595,7 @@ export function createMapView(canvas: HTMLCanvasElement, opts: MapViewOptions = 
   function attachUp(o: MapObject): boolean {
     if (!dim || !lay || o.y <= 0) return false;
     const i = o.y * dim.w + o.x, j = i - dim.w;
-    return dim.deco[j] === D.HOUSE || (dim.ground[j] !== T.VOID && liftT(j) > liftT(i) + 0.12);
+    return isBuilding(dim.deco[j]) || (dim.ground[j] !== T.VOID && liftT(j) > liftT(i) + 0.12);
   }
 
   // ------------------------------------------------------------ overlay

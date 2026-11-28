@@ -3,14 +3,14 @@
 // as the flat renderer: row by row north -> south, tile tops shifted up by their lift, cliff faces
 // below where the south neighbour is lower, tall props overlapping the row above.
 import { NO_FACE, wallSprite } from '../bake/walls';
-import { D, T, type Dimension, type MapObject } from '../../core/types';
+import { T, type Dimension, type MapObject } from '../../core/types';
 import type { AssetSheet, Frame } from '../bake/sheet';
 import { TILE_PX } from '../bake/sheet';
 import { pal } from '../palette';
 import { hash2 } from '../util';
 import { KIND, isWallG, surfacePx, tileFits, tileKinds, wallPatterns, type WallPatterns } from '../terrain';
-import { DECAL } from '../props';
-import { FACE_OFF, shapeOf } from '../bake/ground';
+import { FACE_OFF } from '../bake/ground';
+import { isBuilding, prop, tile } from '../../content';
 
 /** SLOPED: the top of a tile whose sides slope; the shader keeps only what is really at the top */
 export const FLAG = { FACE: 1, BEV_N: 2, BEV_W: 4, BEV_E: 8, SLOPED: 16, TINTALL: 32 } as const;
@@ -25,10 +25,6 @@ export const AUTO = {
   /** something hung on the terrain (a torch): drawn with it, but not ground, so it casts no shadow as ground */
   FIXTURE: 33554432,
 } as const;
-/** outer-corner radius in px per ground (+16 = chamfer instead of round) */
-function cornerR(g: number): number {
-  return g === T.WALL ? 16 + 3 : g === T.CAVEWALL ? 5 : g === T.FLOOR || g === T.PLANK ? 0 : 3;
-}
 export const FLOATS = 16;
 const P = TILE_PX;
 
@@ -134,9 +130,8 @@ export function buildStatic(dim: Dimension, lay: Layout, sheet: AssetSheet, seed
   const dAt = (x: number, y: number) => (x < 0 || y < 0 || x >= w || y >= h ? 0 : deco[y * w + x]);
   const under = dim.kind === 'underworld' || dim.kind === 'interior';
   const get = (k: string) => fr.get(k);
-  const lavaTint = [1.0, 0.55, 0.2];
   /** the ground whose face texture a wall under ground g shows: earth under anything that grows or is trodden */
-  const faceGround = (g: number): number => (g === T.PATH || g === T.DIRT || g === T.SWAMP ? T.GRASS : g === T.SNOW ? T.STONE : g);
+  const faceGround = (g: number): number => tile(g).faceGround ?? g;
   /** which corners of tile (x, y) are another ground's, cut at 45 degrees (bit 0 NE, 1 SE, 2 SW, 3 NW) */
   const flatCuts = (x: number, y: number): number => {
     const g = gAt(x, y);
@@ -211,7 +206,7 @@ export function buildStatic(dim: Dimension, lay: Layout, sheet: AssetSheet, seed
         if (lN <= L && lE <= L && lNE > L) flags |= AUTO.SK_NE;
       }
       const f0 = gl[variant(x, y, seed + g, gl.length)];
-      let flip = g !== T.FLOOR && g !== T.WALL && g !== T.PLANK && g !== T.CAVEWALL && hash2(x, y, seed + 13) < 0.5 ? 128 : 0;
+      let flip = tile(g).flip && hash2(x, y, seed + 13) < 0.5 ? 128 : 0;
       // corner textures from the sheet (fallback: shader rims from the flags above)
       const lS = lv(x, y + 1), lSW = lv(x - 1, y + 1), lSE = lv(x + 1, y + 1);
       let topMaskF: Frame | null = null;
@@ -219,7 +214,7 @@ export function buildStatic(dim: Dimension, lay: Layout, sheet: AssetSheet, seed
       if (art && !p.liquid && !sloped) {
         const cut = (lN < L && lW < L && lNW < L ? 1 : 0) | (lN < L && lE < L && lNE < L ? 2 : 0) |
           (lS < L && lE < L && lSE < L ? 4 : 0) | (lS < L && lW < L && lSW < L ? 8 : 0);
-        topMaskF = cut ? get(`wm:${shapeOf(g)}:${cut}`)?.[0] ?? null : null;
+        topMaskF = cut ? get(`wm:${tile(g).shape}:${cut}`)?.[0] ?? null : null;
         if (topMaskF) flip = 0;
         const r = (k: string) => { const f = get(`w:${g}:${k}`)?.[0]; if (f) rims.push(f); };
         if (lN < L) r('e0');
@@ -241,7 +236,7 @@ export function buildStatic(dim: Dimension, lay: Layout, sheet: AssetSheet, seed
         if (bf) inst.push(px, py, P, P, f0.x, f0.y, topMaskF ? topMaskF.x : -1, topMaskF ? topMaskF.y : 0, L / P, x, y, flags | flip | AUTO.BASE, bf.x, bf.y, 1, 1);
         else inst.push(px, py, P, P, f0.x, f0.y, topMaskF ? topMaskF.x : -1, topMaskF ? topMaskF.y : 0, L / P, x, y, flags | flip);
       } else
-      inst.push(px, py, P, P, f0.x, f0.y, -1, flags & (FLAG.BEV_N | FLAG.BEV_W | FLAG.BEV_E | AUTO.IN_NW | AUTO.IN_NE) ? cornerR(g) : 0, L / P, x, y, flags | flip);
+      inst.push(px, py, P, P, f0.x, f0.y, -1, flags & (FLAG.BEV_N | FLAG.BEV_W | FLAG.BEV_E | AUTO.IN_NW | AUTO.IN_NE) ? tile(g).cornerR : 0, L / P, x, y, flags | flip);
       // blends of other grounds over this tile are height blends: the tint carries this tile's own
       // ground frame (and whether it is drawn flipped) for the shader to weigh the two grounds' relief
       const hb = [f0.x, f0.y, flip ? -2 : -1, 1] as const;
@@ -260,7 +255,7 @@ export function buildStatic(dim: Dimension, lay: Layout, sheet: AssetSheet, seed
           if (p.liquid && !q.liquid) {
             const fm = get('fm:' + dir)!;
             const mv = fm[variant(Math.min(x, nx), Math.min(y, ny), seed + 7 + dir, fm.length)];
-            const tint = g === T.LAVA ? lavaTint : [1, 1, 1];
+            const tint = tile(g).shoreTint ?? [1, 1, 1];
             inst.push(px, py, P, P, mv.x, mv.y, -1, -1, L / P, x, y, FLAG.TINTALL, tint[0], tint[1], tint[2], 1);
             if (q.prio < 0) continue;
           }
@@ -307,7 +302,7 @@ export function buildStatic(dim: Dimension, lay: Layout, sheet: AssetSheet, seed
       }
       for (const rf of rims) inst.push(px, py, P, P, rf.x, rf.y, topMaskF ? topMaskF.x : -1, topMaskF ? topMaskF.y : 0, L / P, x, y, 0);
       // foam where a waterfall lands (the water tile north of this one is higher)
-      if (g === T.WATER && gAt(x, y - 1) === T.WATER && lAt(x, y - 1) > L) {
+      if (tile(g).fallFoam && gAt(x, y - 1) === g && lAt(x, y - 1) > L) {
         const fm = get('fm:0');
         if (fm) {
           const mv = fm[variant(x, y, seed + 21, fm.length)];
@@ -360,13 +355,13 @@ export function buildStatic(dim: Dimension, lay: Layout, sheet: AssetSheet, seed
       if (ground[i] === T.VOID) continue;
       const L = liftPx[i];
       // standing props are per-frame sprite instances (props.ts); only flat decals stay in the chunk
-      if (d && DECAL.has(d)) {
+      if (d && prop(d)?.decal) {
         const dl = get('d:' + d);
         if (dl) inst.sprite(dl[variant(x, y, seed + d * 7, dl.length)], x, y, x, y, 0, top);
       }
       // bridge rails on plank tiles spanning water
-      if (ground[i] === T.PLANK && dim.kind !== 'interior') {
-        const wet = (xx: number, yy: number) => { const gg = gAt(xx, yy); return gg === T.WATER || gg === T.DEEP || gg === T.VOID; };
+      if (tile(ground[i]).bridge && dim.kind !== 'interior') {
+        const wet = (xx: number, yy: number) => { const gg = gAt(xx, yy); return !!tile(gg).water || gg === T.VOID; };
         const ns = wet(x - 1, y) && wet(x + 1, y), ew = wet(x, y - 1) && wet(x, y + 1);
         const rl = ns || ew ? get(ns ? 'rail:ns' : 'rail:ew') : null;
         if (rl) inst.sprite(rl[0], x, y, x, y, 0, top);
@@ -406,8 +401,8 @@ export function staticFeatures(dim: Dimension, lay: Layout): { torches: [number,
     for (let x = 0; x < w; x++) {
       const i = y * w + x;
       if (ground[i] === T.VOID) continue;
-      if (deco[i] === D.HOUSE) {
-        if (y + 1 < h && deco[i + w] === D.HOUSE) continue;
+      if (isBuilding(deco[i])) {
+        if (y + 1 < h && isBuilding(deco[i + w])) continue;
         if (x % 2 === 0) windows.push([x + 0.5, y + 1.1, lay.liftPx[i] / P + 0.4]);
       } else if (torchAt(dim, x, y)) {
         torches.push([x + 0.5, y + 1.05, lay.liftPx[i + w] / P + 0.6]);

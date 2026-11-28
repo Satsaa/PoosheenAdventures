@@ -1,5 +1,6 @@
 // Ambient particles: per-biome emitters sampled inside the visible area only, capped pool.
-import { D, T } from '../core/types';
+import { T } from '../core/types';
+import { prop, tile } from '../content';
 import type { DimRender } from './terrain';
 
 export type PKind = 'firefly' | 'pollen' | 'leaf' | 'snow' | 'ember' | 'dust' | 'glint' | 'wisp' | 'sparkle' | 'mote';
@@ -56,37 +57,36 @@ export class Particles {
         else if (dim.kind !== 'sky' && r < 0.01) this.add('mote', fx, sy, { vy: -0.05, max: 4, size: 3, col: 'rgb(150,130,200)' });
         continue;
       }
-      if (d === D.CRYSTAL && r < 0.6) {
+      if (prop(d)?.glints && r < 0.6) {
         this.add('glint', x + 0.2 + Math.random() * 0.6, sy - 0.2 + Math.random() * 0.4, { max: 0.7, size: 7, col: Math.random() < 0.5 ? 'rgb(120,240,255)' : 'rgb(255,130,240)' });
         continue;
       }
-      switch (g) {
-        case T.GRASS:
-        case T.SWAMP: {
-          const forest = d === D.TREE || d === D.PINE || hasTreeNear(dim, x, y);
-          if (forest && r < 0.12) this.add('firefly', fx, sy, { vx: 0, vy: 0, max: 4 + Math.random() * 3, size: 5, col: g === T.SWAMP ? 'rgb(170,255,120)' : 'rgb(255,230,120)' });
+      const em = tile(g).particles;
+      if (!em) continue;
+      switch (em.kind) {
+        case 'meadow': {
+          const forest = !!prop(d)?.forest || hasTreeNear(dim, x, y);
+          if (forest && r < 0.12) this.add('firefly', fx, sy, { vx: 0, vy: 0, max: 4 + Math.random() * 3, size: 5, col: em.firefly });
           else if (forest && r < 0.17) this.add('leaf', fx, sy - 0.8, { vx: 0.25, vy: 0.35, max: 4, size: 4, col: Math.random() < 0.5 ? '#d9822b' : '#9bc23a' });
           else if (!forest && r < 0.05) this.add('pollen', fx, sy, { vx: 0.15, vy: -0.08, max: 4, size: 3, col: 'rgb(255,250,200)' });
           break;
         }
-        case T.SNOW:
+        case 'snowfall':
           if (r < 0.35) this.add('snow', fx, sy - 2, { vx: 0.2, vy: 0.7, max: 4, size: 3, col: '#ffffff' });
           break;
-        case T.LAVA:
+        case 'embers':
           if (r < 0.5) this.add('ember', fx, sy, { vx: (Math.random() - 0.5) * 0.3, vy: -0.6 - Math.random() * 0.6, max: 1.5 + Math.random(), size: 5, col: Math.random() < 0.5 ? 'rgb(255,140,40)' : 'rgb(255,210,80)' });
           break;
-        case T.CAVE:
-        case T.CAVEWALL:
-        case T.FLOOR:
+        case 'dust':
           if (r < 0.12) this.add('dust', fx, sy, { vx: 0.05, vy: -0.03, max: 5, size: 3, col: 'rgb(200,180,150)' });
           break;
-        case T.CLOUD:
+        case 'wisps':
           if (r < 0.06) this.wisp(fx, sy);
           break;
-        case T.WATER:
+        case 'glints':
           if (r < 0.025) this.add('glint', fx, sy, { max: 0.5, size: 5, col: 'rgb(200,240,255)' });
           break;
-        case T.SAND:
+        case 'sandPollen':
           if (r < 0.02) this.add('pollen', fx, sy, { vx: 0.5, vy: 0, max: 2, size: 2, col: 'rgb(255,230,170)' });
           break;
       }
@@ -135,7 +135,7 @@ function hasTreeNear(dim: { w: number; h: number; deco: Uint8Array }, x: number,
       const xx = x + dx, yy = y + dy;
       if (xx < 0 || yy < 0 || xx >= dim.w || yy >= dim.h) continue;
       const d = dim.deco[yy * dim.w + xx];
-      if (d === D.TREE || d === D.PINE) return true;
+      if (prop(d)?.forest) return true;
     }
   return false;
 }

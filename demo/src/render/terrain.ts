@@ -2,6 +2,7 @@
 // above their floor), cliff face heights, the zone that owns each tile (for fog) and the coastline
 // outline used by the stacked-world ghost overlay.
 import { T, type Dimension } from '../core/types';
+import { isLand } from '../content';
 import { DEFAULT_WALLS, isWallG, patternsFor, veAt, type WallPatterns, type WallShape } from '../core/shape';
 
 export interface DimRender {
@@ -126,7 +127,7 @@ export function buildOutline(src: Dimension): Path2D {
   const land = (x: number, y: number) => {
     if (x < 0 || y < 0 || x >= w || y >= h) return false;
     const g = ground[y * w + x];
-    return g !== T.VOID && g !== T.WATER && g !== T.DEEP && g !== T.LAVA;
+    return isLand(g);
   };
   const p = new Path2D();
   for (let y = 0; y <= h; y++) {

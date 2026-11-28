@@ -12,10 +12,10 @@
 // bloom -> grade/vignette composite.
 import { resetWallSprites } from '../bake/walls';
 import type { DimId, Dimension, MapObject, World } from '../../core/types';
-import { D, T } from '../../core/types';
+import { T } from '../../core/types';
+import { CRYSTAL_LIGHT, prop, propKey, tile } from '../../content';
 import { type SpriteSheet, bakeAtlas, bakeStep, lastBakeMs, spriteSheet } from '../bake/index';
 import { groundMat } from '../bake/ground';
-import { CRYSTAL_LIGHT } from '../bake/models';
 import type { AssetSheet } from '../bake/sheet';
 import { TILE_PX } from '../bake/sheet';
 import type { Particles } from '../particles';
@@ -337,7 +337,6 @@ export class LitRenderer {
       return c;
     };
     const gC: (RGB | null)[] = [], fC: (RGB | null)[] = [], dC = new Map<number, RGB | null>();
-    const lavaE = avg('g:' + T.LAVA, 'emi');
     return {
       ground: (g) => (gC[g] !== undefined ? gC[g]! : (gC[g] = avg('g:' + g, 'alb') ?? [90, 90, 90])),
       face: (g) => (fC[g] !== undefined ? fC[g]! : (fC[g] = avg('f:' + g, 'alb', [3, 14]) ?? [40, 30, 30])),
@@ -345,20 +344,21 @@ export class LitRenderer {
         const ck = d * 32 + g;
         let c = dC.get(ck);
         if (c === undefined) {
-          c = d === D.HOUSE ? [120, 36, 28] : avg('d:' + d + (d === D.PINE && g === T.SNOW ? ':snow' : d === D.MUSHROOM && under ? ':glow' : ''), 'alb');
+          const oc = prop(d)?.overviewColor;
+          c = oc ? [oc[0], oc[1], oc[2]] : avg(propKey(d, g, under), 'alb');
           dC.set(ck, c);
         }
         return c;
       },
       emit: (g, d, x, y) => {
-        if (g === T.LAVA) return lavaE;
-        if (d === D.CRYSTAL) {
+        if (tile(g).glows) return avg('g:' + g, 'emi');
+        const pe = prop(d)?.emit;
+        if (!pe || (pe.under && !under)) return null;
+        if (pe.crystal) {
           const c = CRYSTAL_LIGHT[(x * 7 + y * 13) % CRYSTAL_LIGHT.length];
           return [c[0] * 140, c[1] * 140, c[2] * 140];
         }
-        if (d === D.MUSHROOM && under) return [20, 90, 180];
-        if (d === D.HOUSE) return [90, 55, 18];
-        return null;
+        return [pe.rgb![0], pe.rgb![1], pe.rgb![2]];
       },
       mat: (g) => groundMat(g),
     };

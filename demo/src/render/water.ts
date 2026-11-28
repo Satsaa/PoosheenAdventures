@@ -2,6 +2,7 @@
 // river bands with a per-tile flow direction derived from the water level gradient and waterfall
 // objects (there is no flow field in the data).
 import { T, type Dimension } from '../core/types';
+import { tile } from '../content';
 
 /** per-tile water kind */
 export const WK = { NONE: 0, CALM: 1, ROUGH: 2, RIVER: 3 } as const;
@@ -24,7 +25,7 @@ function seaDistance(dim: Dimension): Uint8Array {
   const q: number[] = [];
   for (let i = 0; i < n; i++) {
     const g = ground[i];
-    if (g !== T.DEEP && g !== T.WATER && g !== T.VOID) { dist[i] = 0; q.push(i); }
+    if (!tile(g).water && g !== T.VOID) { dist[i] = 0; q.push(i); }
   }
   for (let k = 0; k < q.length; k++) {
     const i = q[k], x = i % w, y = (i / w) | 0, d = dist[i] + 1;
@@ -49,17 +50,17 @@ export function computeWater(dim: Dimension, ve: Float32Array): WaterInfo {
   const given = (dim as Dimension & { flow?: Uint8Array }).flow;
   if (given && given.length === n) {
     for (let i = 0; i < n; i++) {
-      const g = ground[i];
-      if (g === T.DEEP) kind[i] = WK.ROUGH;
-      else if (g === T.WATER || g === T.SWAMP) {
+      const water = tile(ground[i]).water;
+      if (water === 'deep') kind[i] = WK.ROUGH;
+      else if (water === 'shallow') {
         const f = given[i];
-        if (f >= 1 && f <= 4 && g === T.WATER) { kind[i] = WK.RIVER; flow[i] = f; } else if (g === T.WATER) kind[i] = WK.CALM;
+        if (f >= 1 && f <= 4) { kind[i] = WK.RIVER; flow[i] = f; } else kind[i] = WK.CALM;
       }
     }
     return { kind, flow, dist: seaDistance(dim) };
   }
-  const isW = (i: number) => ground[i] === T.WATER;
-  for (let i = 0; i < n; i++) if (ground[i] === T.DEEP) kind[i] = WK.ROUGH;
+  const isW = (i: number) => tile(ground[i]).water === 'shallow';
+  for (let i = 0; i < n; i++) if (tile(ground[i]).water === 'deep') kind[i] = WK.ROUGH;
   // horizontal / vertical run lengths through each water tile (capped) -> local band axis and thickness
   const hr = new Uint8Array(n), vr = new Uint8Array(n);
   for (let y = 0; y < h; y++) {
