@@ -137,7 +137,7 @@ pub fn build_overview(dim: &Dimension, lift: &[f32], void_lift: f64, top_t: f64,
                     let mut px = 0.0;
                     while px < opx {
                         let (fx, fy) = (((px + 0.5) / opx) * 16.0, ((sy + 0.5) / rows) * 16.0);
-                        let hh = surface_px(dim, sh.lift_px, sh.kind, sh.fits, sh.walls, x, y, fx, fy);
+                        let hh = surface_px(dim, sh.lift_px, sh.kind, sh.fits, *sh.walls, x as i32, y as i32, fx, fy);
                         let top = hh >= lpx - 0.3;
                         let row = oy0 + sy;
                         let mut c = if top { base } else { fc };
@@ -230,7 +230,7 @@ impl AtlasColors<'_> {
             while y < y_end {
                 let mut x = 0.0;
                 while x < f.w * f.s {
-                    let o = (((f.y + y) * s.w + f.x + x) * 4.0) as usize;
+                    let o = (((f.y + y) * s.w as f64 + f.x + x) * 4.0) as usize;
                     x += 1.0;
                     if s.albedo[o + 3] == 0 {
                         continue;

@@ -7,6 +7,7 @@
 mod content_stages;
 mod core_stages;
 mod gen_stages;
+mod render_dims;
 mod render_stages;
 mod shape_stages;
 
@@ -88,6 +89,9 @@ fn main() {
     if render_on && "render/graphics".starts_with(&prefix) {
         out.borrow_mut().emit("render/graphics", "render.graphics", &render_stages::graphics_dump());
     }
+    if render_on && "render/sun".starts_with(&prefix) {
+        out.borrow_mut().emit("render/sun", "render.lights", &render_stages::sun_dump());
+    }
     if only.as_deref().is_none_or(|o| o == "content") && "content".starts_with(&prefix) {
         out.borrow_mut().emit("content", "content", &content_stages::content_dump());
     }
@@ -125,7 +129,9 @@ fn main() {
             }
         }
     }
-    if core_on || shape_on {
+    // (the render stages' sheet: the Rust bake at scale 1, which the bake stage checks against the TS one)
+    let sheet = if render_on { Some(bake::bake_atlas(1.0)) } else { None };
+    if core_on || shape_on || render_on {
         // per gen case, on the world the TS engine generated (golden in)
         for c in cases["gen"].as_array().unwrap() {
             let id = c["id"].as_str().unwrap();
@@ -151,6 +157,9 @@ fn main() {
             }
             if shape_on {
                 o.emit(id, "shape", &shape_stages::shape_dump(&w));
+            }
+            if let Some(sheet) = &sheet {
+                render_stages::render_world(&w, sheet, &mut |stage, v| o.emit(id, stage, &v));
             }
         }
     }

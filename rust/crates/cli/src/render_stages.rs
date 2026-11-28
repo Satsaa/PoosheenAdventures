@@ -89,3 +89,15 @@ pub fn graphics_dump() -> CV {
         ("shade", CV::Arr(hexes.iter().flat_map(|h| [shade(h, 0.65, 1.0), shade(h, 0.2, 0.9), shade(h, -0.45, 1.0), shade(h, -1.0, 0.0625), shade(h, 1.5, 0.12345)]).map(CV::Str).collect())),
     ])
 }
+
+pub fn sun_dump() -> CV {
+    let mut out: Vec<CV> = (0..=96).map(|k| render::lights::sun_at(f64::from(k) * 0.25).to_cv()).collect();
+    out.push(render::lights::sun_at(-3.3).to_cv());
+    out.push(render::lights::sun_at(31.7).to_cv());
+    CV::Arr(out)
+}
+
+/// the per-world render stages (see `render_dims`)
+pub fn render_world(w: &pcore::types::World, sheet: &bake::AssetSheet, emit: &mut dyn FnMut(&str, CV)) {
+    crate::render_dims::render_dims(w, sheet, emit);
+}

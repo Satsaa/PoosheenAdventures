@@ -22,7 +22,7 @@ import type { World } from '../../demo/src/core/types';
 import { reqDump, rngDump, settingsDump, solveDump, viewDump } from './core';
 import { lintsDump } from './gen';
 import { contentDump } from './content';
-import { decode, graphicsDump, renderSheet, renderWorld, sunDump } from './render';
+import { graphicsDump, renderSheet, renderWorld, sunDump } from './render';
 import { loadWorld, shapeDump, shapeGlobal } from './shape';
 
 const args = process.argv.slice(2);
@@ -141,8 +141,8 @@ function runRenderKept() {
     if (!c.id.startsWith(prefix)) continue;
     const f = `${dir}/${c.id}/world.json`;
     if (!existsSync(f)) continue;
-    const world = decode(JSON.parse(readFileSync(f, 'utf8')), `${dir}/big`, (b) => new Uint8Array(readFileSync(b))) as World & { error?: string };
-    if (world.error !== undefined) continue;
+    const world = loadWorld(f, `${dir}/big`);
+    if ('error' in world) continue;
     runRenderCase(c.id, world);
   }
 }

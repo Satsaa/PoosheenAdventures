@@ -12,8 +12,7 @@ use content::{is_building, T};
 use jsnum::{fround, math, to_i16};
 use pcore::types::{Dimension, DimKind, Dir, GateKind, MapObject, ObjKind};
 
-pub use crate::compose_static::{build_static, StaticOut, TileRect};
-pub use shape::lift_of;
+pub use shape::shape::lift_of;
 
 /// SLOPED: the top of a tile whose sides slope; the shader keeps only what is really at the top
 pub mod flag {
@@ -125,12 +124,12 @@ pub fn stand_of(lay: &Layout, i: usize) -> f64 {
 
 /// Fill in the per-tile kinds and standing heights once the layout and wall patterns are known.
 pub fn shape_layout(dim: &Dimension, lay: &mut Layout, kind: U8a, walls: WallPatterns) {
-    let fits = tile_fits(dim, &lay.lift_px, &kind, &walls);
+    let fits = U8a(tile_fits(dim, &lay.lift_px, &kind, walls));
     let n = (dim.w * dim.h) as usize;
     let w = dim.w as usize;
     let mut stand = I16a::new(n);
     for i in 0..n {
-        stand[i] = if kind[i] & KIND::SLOPED != 0 { to_i16(math::round(surface_px(dim, &lay.lift_px, &kind, &fits, &walls, i % w, i / w, 8.0, 8.0))) } else { lay.lift_px[i] };
+        stand[i] = if kind[i] & KIND::SLOPED != 0 { to_i16(math::round(surface_px(dim, &lay.lift_px, &kind, &fits, walls, (i % w) as i32, (i / w) as i32, 8.0, 8.0))) } else { lay.lift_px[i] };
     }
     lay.kind = Some(kind);
     lay.walls = Some(walls);
@@ -151,7 +150,7 @@ pub fn layout(dim: &Dimension, ve: &[f32], void_elev: f64) -> Layout {
     let void_lift_px = lift_of(void_elev);
     let top = max_l + 36.0;
     let mut lay = Layout { w: dim.w * P, h: top + dim.h * P + (max_l - void_lift_px) + 8.0, top, lift_px, void_lift_px, max_lift_px: max_l, kind: None, walls: None, fits: None, stand_px: None };
-    let kind = tile_kinds(dim, &lay.lift_px);
+    let kind = U8a(tile_kinds(dim, &lay.lift_px));
     shape_layout(dim, &mut lay, kind, wall_patterns(dim));
     lay
 }
@@ -167,7 +166,7 @@ pub fn torch_at(dim: &Dimension, x: usize, y: usize) -> bool {
     let (w, h) = (dim.w as usize, dim.h as usize);
     let i = y * w + x;
     let g = &dim.ground;
-    dim.kind == DimKind::Interior && is_wall_g(g[i]) && y + 1 < h && !is_wall_g(g[i + w]) && g[i + w] != T::VOID && dim.solid[i + w] == 0 && (x * 7 + y * 3) % 5 == 0
+    dim.kind == DimKind::Interior && is_wall_g(g[i]) && y + 1 < h && !is_wall_g(g[i + w]) && g[i + w] != T::VOID && dim.solid[i + w] == 0 && (x * 7 + y * 3).is_multiple_of(5)
 }
 
 /// Wall torches and lit house windows (world tiles; z = height): `{ torches, windows }`.
@@ -206,6 +205,26 @@ pub fn static_features(dim: &Dimension, lay: &Layout) -> StaticFeatures {
 
 // ---------------------------------------------------------------- objects
 
+/// What `objectKey` and `propLook` ask of a sheet: its frame lists by key (`sheet.frames.get/has`).
+/// The TS hands them either a sheet or a view of the standing sprites whose `get` asks for the sprite
+/// to be baked (renderer.ts `sprView`); here both are a `FrameSet`.
+pub trait FrameSet {
+    /// `frames.get(key)`
+    fn get(&self, key: &str) -> Option<Vec<Frame>>;
+    /// `frames.has(key)`
+    fn has(&self, key: &str) -> bool;
+}
+
+impl FrameSet for AssetSheet {
+    fn get(&self, key: &str) -> Option<Vec<Frame>> {
+        self.frames.get(key).cloned()
+    }
+    fn has(&self, key: &str) -> bool {
+        self.frames.has(key)
+    }
+}
+
+
 /// a `Dir` as the TS spells it
 fn dir_str(d: Option<Dir>) -> &'static str {
     match d.unwrap_or(Dir::S) {
@@ -224,8 +243,8 @@ fn gate_str(g: GateKind) -> String {
     }
 }
 
-pub fn object_key(o: &MapObject, done: bool, sheet: &AssetSheet, dim: Option<&Dimension>) -> Option<String> {
-    let has = |k: &str| sheet.frames.has(k);
+pub fn object_key(o: &MapObject, done: bool, sheet: &dyn FrameSet, dim: Option<&Dimension>) -> Option<String> {
+    let has = |k: &str| sheet.has(k);
     let side = o.dir == Some(Dir::E) || o.dir == Some(Dir::W);
     let style = o.style.as_deref().unwrap_or("");
     let mut k: String = match o.kind {

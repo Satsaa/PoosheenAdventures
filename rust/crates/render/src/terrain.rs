@@ -14,8 +14,8 @@ use std::collections::HashMap;
 // The model itself lives in core/shape.ts, shared with the tile checker and the generator.
 // Here: the face sizes the graphics settings choose (the picture may differ from the rules'
 // defaults, the model never does).
-pub use shape::{is_wall_g, surface_px, tile_fits, tile_kinds, WallPattern, WallPatterns, WallShape, KIND};
-use shape::{patterns_for, ve_at, DEFAULT_WALLS};
+pub use shape::shape::{is_wall_g, surface_px, tile_fits, tile_kinds, WallPattern, WallPatterns, WallShape, KIND};
+use shape::shape::{patterns_for, ve_at, DEFAULT_WALLS};
 
 pub struct DimRender<'a> {
     pub dim: &'a Dimension,
@@ -230,7 +230,7 @@ pub fn build_outline(src: &Dimension) -> Vec<[f64; 4]> {
 }
 
 thread_local! {
-    static WALL_SHAPE: RefCell<WallShape> = RefCell::new(DEFAULT_WALLS);
+    static WALL_SHAPE: RefCell<WallShape> = const { RefCell::new(DEFAULT_WALLS) };
 }
 
 pub fn wall_patterns(dim: &Dimension) -> WallPatterns {

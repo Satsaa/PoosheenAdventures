@@ -92,22 +92,6 @@ export function sunDump(): unknown {
 
 // ---------------------------------------------------------------- kept inputs
 
-/** A canonical dump (canon.ts) back to the value: typed arrays, maps and sets; big arrays from `bigDir`. */
-export function decode(v: unknown, bigDir: string, read: (f: string) => Uint8Array): unknown {
-  if (Array.isArray(v)) return v.map((x) => decode(x, bigDir, read));
-  if (v === null || typeof v !== 'object') return v;
-  const o = v as Record<string, unknown>;
-  if ('$ta' in o) {
-    const bytes = 'b64' in o ? new Uint8Array(Buffer.from(o.b64 as string, 'base64')) : read(`${bigDir}/${o.sha256}.bin`);
-    const C = { u8: Uint8Array, u8c: Uint8ClampedArray, i8: Int8Array, u16: Uint16Array, i16: Int16Array, u32: Uint32Array, i32: Int32Array, f32: Float32Array, f64: Float64Array }[o.$ta as string]!;
-    const buf = bytes.slice().buffer;
-    return new C(buf, 0, o.n as number);
-  }
-  if ('$map' in o) return new Map((o.$map as [unknown, unknown][]).map(([k, x]) => [decode(k, bigDir, read), decode(x, bigDir, read)]));
-  if ('$set' in o) return new Set((o.$set as unknown[]).map((x) => decode(x, bigDir, read)));
-  return Object.fromEntries(Object.entries(o).map(([k, x]) => [k, decode(x, bigDir, read)]));
-}
-
 /** a copy of a sheet that wall sprites can be baked into without touching the original */
 function cloneSheet(s: AssetSheet): AssetSheet {
   return {

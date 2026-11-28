@@ -7,7 +7,9 @@
 use crate::objects::str_hash;
 use crate::util::hash2;
 use bake::models::{ROOF_COLORS, ROOF_FALLBACK};
-use bake::sheet::{AssetSheet, Frame};
+use crate::compose::FrameSet;
+use bake::parity::frame_cv;
+use bake::sheet::Frame;
 use canon::{Canon, U32a, CV};
 use content::{is_building, is_standing, prop_key, T};
 use jsnum::{math, JsMap};
@@ -117,7 +119,7 @@ pub fn for_props(g: &PropGrid, dim: &Dimension, x0: f64, y0: f64, x1: f64, y1: f
     }
 }
 
-#[derive(Canon, Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct PropLook {
     pub frame: Frame,
     /** tint (building roofs) */
@@ -126,6 +128,15 @@ pub struct PropLook {
     pub b: f64,
     /** emissive scale class: 1 = lit windows (scaled by night) */
     pub windows: bool,
+}
+
+impl Canon for PropLook {
+    fn to_cv(&self) -> CV {
+        CV::Obj(vec![("frame".into(), frame_cv(&self.frame)), ("r".into(), CV::Num(self.r)), ("g".into(), CV::Num(self.g)), ("b".into(), CV::Num(self.b)), ("windows".into(), CV::Bool(self.windows))])
+    }
+    fn from_cv(_: &canon::serde_json::Value) -> canon::Result<Self> {
+        Err("PropLook is only written".into())
+    }
 }
 
 fn style_color(style: &str) -> [f64; 3] {
@@ -137,7 +148,7 @@ fn style_color(style: &str) -> [f64; 3] {
 }
 
 /// sprite for the prop on tile i (null if the sheet has none)
-pub fn prop_look(dim: &Dimension, g: &PropGrid, i: usize, sheet: &AssetSheet, seed: f64) -> Option<PropLook> {
+pub fn prop_look(dim: &Dimension, g: &PropGrid, i: usize, sheet: &dyn FrameSet, seed: f64) -> Option<PropLook> {
     let (d, w) = (dim.deco[i], dim.w as usize);
     let (x, y) = (i % w, i / w);
     if is_building(d) {
@@ -152,14 +163,14 @@ pub fn prop_look(dim: &Dimension, g: &PropGrid, i: usize, sheet: &AssetSheet, se
         let style = st.map_or("timber-red", |s| s.style.as_str());
         let wall = if style.contains("stone") || style.contains("marble") { "stone" } else { "plaster" };
         let floors = math::max(1.0, math::min(2.0, st.map_or(1.0, |s| s.floors)));
-        let f = sheet.frames.get(&format!("hp:{wall}:{}:{mask}", jsnum::to_js_string(floors))).and_then(|l| l.first())?;
+        let f = *sheet.get(&format!("hp:{wall}:{}:{mask}", jsnum::to_js_string(floors)))?.first()?;
         let c = style_color(style);
-        return Some(PropLook { frame: f.clone(), r: c[0], g: c[1], b: c[2], windows: true });
+        return Some(PropLook { frame: f, r: c[0], g: c[1], b: c[2], windows: true });
     }
     let under = dim.kind == DimKind::Underworld || dim.kind == DimKind::Interior;
     let key = prop_key(d, dim.ground[i], under);
-    let list = sheet.frames.get(&key)?;
+    let list = sheet.get(&key)?;
     let n = list.len() as f64;
     let v = math::min(n - 1.0, math::floor(hash2(x as f64, y as f64, seed + f64::from(d) * 7.0) * n));
-    Some(PropLook { frame: list[v as usize].clone(), r: 1.0, g: 1.0, b: 1.0, windows: false })
+    Some(PropLook { frame: list[v as usize], r: 1.0, g: 1.0, b: 1.0, windows: false })
 }

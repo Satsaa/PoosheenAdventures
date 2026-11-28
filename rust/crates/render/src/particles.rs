@@ -76,6 +76,7 @@ impl Particles {
         self.list.clear();
     }
 
+    #[allow(clippy::approx_constant)] // (6.28 as the TS writes it, not 2 pi)
     pub fn add(&mut self, k: PKind, x: f64, y: f64, o: POpts) {
         if self.list.len() as f64 >= self.cap {
             return;
