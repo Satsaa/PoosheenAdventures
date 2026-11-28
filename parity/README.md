@@ -12,7 +12,10 @@ The Rust renderer (`rust/crates/gl`) must make the same WebGL2 calls as the TS r
    (each call it makes into another module is wrapped in `__S.r(name, () => call)`, which records
    the result; nothing else changes), and shows every view of `parity/ts/views.mjs` (the
    render-check views and scenes) in headless Chromium on SwiftShader, with a fake clock and seeded
-   `Math.random`. It writes `parity/out/gl/ts/`:
+   `Math.random`. It runs once per configuration of `CONFIGS` in `gl.mjs`: `default` (the shipped
+   graphics settings, every view), `alt` (particles, creature animation, 32 px sprites, flat
+   shadows, all light shadows, ...: some views) and `noshadow` (shadows off, 64 px sprites, no
+   dither: some views). Each writes `parity/out/gl/<config>/ts/`:
    - `inputs.jsonl`: every call the page makes on `LitRenderer` (`create`, `setResolution`,
      `setWorld`, `setMask`, `render`, ...) with its arguments, `performance.now()` during it, and
      the results of the calls the renderer made into other modules, in order. These are the golden
@@ -22,7 +25,7 @@ The Rust renderer (`rust/crates/gl`) must make the same WebGL2 calls as the TS r
    - `big/<sha>.bin`: typed arrays over 1 MB (atlases, overviews).
 2. **Replay**: `demo/dist/rust.html` (`node build.mjs --rust`) loads the Rust engine; the gate feeds it
    `inputs.jsonl` (`gl::replay::Replay` with `gl::golden::GoldenSources`), recording its GL calls
-   with the same `gl-rec.js` into `parity/out/gl/rs/`.
+   with the same `gl-rec.js` into `parity/out/gl/<config>/rs/`.
 3. **Compare**: renderer call by renderer call; the first difference is printed as
    `event <i> (<call>), call <k>: ts <gl call> / rs <gl call>` with the calls before it. A Rust
    renderer that asks its sources for something the TS did not (another path through the code) is
@@ -32,7 +35,7 @@ GL calls are written as WebGL receives them: float arguments rounded to f32, int
 objects by kind and creation order (`T3`, `P1`, `L(P1,uK)`), typed arrays as `type:bytes:sha256`,
 uniform arrays as their values. Setting the GL canvas's size is recorded too.
 
-Options: `--views <regexp>` (only the views whose name matches), `--rs-only` (reuse the last capture),
+Options: `--config <name>`, `--views <regexp>` (only the views whose name matches), `--rs-only` (reuse the last capture),
 `--no-build` (reuse `demo/dist/*.html`), `--max <n>` (differences to print).
 
 ### Golden inputs, for whoever implements `FrameSources`
