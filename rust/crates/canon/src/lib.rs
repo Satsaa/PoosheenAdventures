@@ -289,6 +289,32 @@ impl<T: Canon> Canon for Vec<T> {
     }
 }
 
+/// A TS tuple (`[A, B]`): an array of two.
+impl<A: Canon, B: Canon> Canon for (A, B) {
+    fn to_cv(&self) -> CV {
+        CV::Arr(vec![self.0.to_cv(), self.1.to_cv()])
+    }
+    fn from_cv(v: &Value) -> Result<Self> {
+        match v.as_array().map(Vec::as_slice) {
+            Some([a, b]) => Ok((A::from_cv(a).map_err(|e| format!("[0]: {e}"))?, B::from_cv(b).map_err(|e| format!("[1]: {e}"))?)),
+            _ => Err(format!("expected a pair, got {}", short(v))),
+        }
+    }
+}
+
+/// A TS tuple (`[A, B, C]`): an array of three.
+impl<A: Canon, B: Canon, C: Canon> Canon for (A, B, C) {
+    fn to_cv(&self) -> CV {
+        CV::Arr(vec![self.0.to_cv(), self.1.to_cv(), self.2.to_cv()])
+    }
+    fn from_cv(v: &Value) -> Result<Self> {
+        match v.as_array().map(Vec::as_slice) {
+            Some([a, b, c]) => Ok((A::from_cv(a)?, B::from_cv(b)?, C::from_cv(c)?)),
+            _ => Err(format!("expected a triple, got {}", short(v))),
+        }
+    }
+}
+
 impl<T: Canon> Canon for Box<T> {
     fn to_cv(&self) -> CV {
         (**self).to_cv()
