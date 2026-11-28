@@ -144,6 +144,13 @@ impl Enc<'_> {
     }
 }
 
+/// A stack blueprint written inside `depth` containers (the ones above it in the dump): its regions
+/// refer back to it.
+pub fn stack_cv_in(ctx: &Ctx, si: usize, depth: usize) -> CV {
+    let mut e = Enc { ctx, open: (0..depth).map(|_| None).collect() };
+    e.stack(si)
+}
+
 /// A payload, with the payloads inside a portal written in full.
 pub fn payload_cv(ctx: &Ctx, p: PId) -> CV {
     let pl = &ctx.payloads[p];

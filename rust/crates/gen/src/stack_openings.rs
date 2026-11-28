@@ -1,0 +1,320 @@
+//! Port of `demo/src/gen/stackBase.ts`, part 3: the gated openings cut through region rims
+//! (`carveOpenings`, `openCliff`).
+
+use canon::U8a;
+use content::{D, T};
+use pcore::types::{DimKind, Dir, GateKind, ObjKind};
+
+use crate::blueprint::Ctx;
+use crate::stack_base::ST;
+use crate::tile_util::{get, map_obj, style_of, truthy};
+
+/// A way cut through two rims: where it starts and ends, the tiles cut, its direction, and the open
+/// ground beside it that is walled up.
+struct Cand {
+    pa: usize,
+    pb: usize,
+    path: Vec<usize>,
+    d: usize,
+    walls: Vec<usize>,
+}
+
+/// Carve one gated opening per region edge: a straight, one-tile-wide cut through both rims.
+pub fn carve_openings(ctx: &mut Ctx, st: &mut ST, drop: &mut dyn FnMut(&mut Ctx, &str)) {
+    let (w, h) = (st.w, st.h);
+    let (wi, hi) = (w as i64, h as i64);
+    let mut carved = U8a::new(w * h);
+    let openings = st.bp(ctx).openings.clone();
+    for op in &openings {
+        let mut cands: Vec<Cand> = Vec::new();
+        // First look for a cut whose sides are already solid. If the border runs too diagonally for
+        // that, accept a cut with open ground beside it and wall that ground up.
+        for force in [false, true] {
+            if !cands.is_empty() {
+                break;
+            }
+            for &i in &st.interior[op.a] {
+                if st.reserved[i] != 0 {
+                    continue;
+                }
+                let (x, y) = ((i % w) as i64, (i / w) as i64);
+                for (dx, dy) in [(1i64, 0i64), (-1, 0), (0, 1), (0, -1)] {
+                    let mut path: Vec<usize> = Vec::new();
+                    let mut walls: Vec<usize> = Vec::new();
+                    let (mut cx, mut cy) = (x + dx, y + dy);
+                    let mut ok = true;
+                    let mut seen_b = false;
+                    while ok && path.len() < 12 {
+                        if cx < 1 || cy < 1 || cx >= wi - 1 || cy >= hi - 1 {
+                            ok = false;
+                            break;
+                        }
+                        let j = (cy * wi + cx) as usize;
+                        let rj = st.owner[j];
+                        if st.border[j] == 0 {
+                            ok = rj == op.b as i16 && path.len() >= 2 && seen_b && st.reserved[j] == 0;
+                            break;
+                        }
+                        if rj == op.b as i16 {
+                            seen_b = true;
+                        } else if rj != op.a as i16 || seen_b {
+                            ok = false;
+                            break;
+                        }
+                        // both sides of the cut must stay solid, or the gate could be walked around
+                        let l = ((cy + dx) * wi + cx + dy) as usize;
+                        let r2 = ((cy - dx) * wi + cx - dy) as usize;
+                        if carved[l] != 0 || carved[r2] != 0 || carved[j] != 0 {
+                            ok = false;
+                            break;
+                        }
+                        for side in [l, r2] {
+                            if st.border[side] != 0 {
+                                continue;
+                            }
+                            if !force || st.reserved[side] != 0 || (st.owner[side] != op.a as i16 && st.owner[side] != op.b as i16) {
+                                ok = false;
+                                break;
+                            }
+                            walls.push(side);
+                        }
+                        if !ok {
+                            break;
+                        }
+                        path.push(j);
+                        cx += dx;
+                        cy += dy;
+                    }
+                    if ok && path.len() >= 2 && path.len() < 12 && st.border[(cy * wi + cx) as usize] == 0 {
+                        let d = if dy != 0 {
+                            if dy > 0 {
+                                2
+                            } else {
+                                0
+                            }
+                        } else if dx > 0 {
+                            1
+                        } else {
+                            3
+                        };
+                        cands.push(Cand { pa: i, pb: (cy * wi + cx) as usize, path, walls, d });
+                    }
+                }
+            }
+        }
+        if cands.is_empty() && op.optional == Some(true) {
+            drop(ctx, &op.edge_id);
+            continue;
+        }
+        let bp = &ctx.stacks[st.si];
+        if cands.is_empty() {
+            st.problems.push(format!("no room for {} between {} and {}", op.label, bp.regions[op.a].name, bp.regions[op.b].name));
+            continue;
+        }
+        let min = cands.iter().map(|c| c.path.len()).min().unwrap();
+        cands.retain(|k| k.path.len() <= min + 1);
+        let fewest = cands.iter().map(|k| k.walls.len()).min().unwrap();
+        cands.retain(|k| k.walls.len() == fewest);
+        // a way through goes through a straight stretch of wall where there is one: an outward corner
+        // of raised ground within reach of it could not be cut at 45 degrees (the way would be in its
+        // diagonal's place), and would stay square
+        let dim = &st.dim;
+        let turns = |k: &Cand| -> usize {
+            let mut m = 0;
+            let mut seen = std::collections::HashSet::new(); // (only asked, never iterated)
+            for &j in std::iter::once(&k.pa).chain(k.path.iter()).chain(std::iter::once(&k.pb)) {
+                let (jx, jy) = (j % w, j / w);
+                for yy in jy.saturating_sub(3).max(1)..=(h - 2).min(jy + 3) {
+                    for xx in jx.saturating_sub(3).max(1)..=(w - 2).min(jx + 3) {
+                        let t = yy * w + xx;
+                        if !seen.insert(t) {
+                            continue;
+                        }
+                        let e = dim.elev[t];
+                        if (dim.elev[t - 1] < e || dim.elev[t + 1] < e) && (dim.elev[t - w] < e || dim.elev[t + w] < e) {
+                            m += 1;
+                        }
+                    }
+                }
+            }
+            m
+        };
+        if cands.len() > 1 {
+            let tv: Vec<usize> = cands.iter().map(turns).collect();
+            let least = *tv.iter().min().unwrap();
+            let mut k = 0;
+            cands.retain(|_| {
+                k += 1;
+                tv[k - 1] == least
+            });
+        }
+        let c = st.rng.pick(&cands);
+        let ra = &bp.regions[op.a];
+        let rb = &bp.regions[op.b];
+        for &t in &c.walls {
+            st.border[t] = 1;
+            st.dim.solid[t] = 1;
+            let owner = &bp.regions[st.owner[t] as usize];
+            let sty = style_of(&owner.biome);
+            if let Some(rise) = sty.rim_rise.filter(|&x| x != 0.0) {
+                st.dim.ground[t] = sty.rim_ground.unwrap();
+                st.dim.elev[t] = jsnum::to_i8(owner.elev + rise);
+            } else {
+                st.dim.deco[t] = sty.rim.first().copied().unwrap_or(D::ROCK);
+            }
+        }
+        let mut last_a = 0;
+        for (k, &j) in c.path.iter().enumerate() {
+            let in_a = st.owner[j] == op.a as i16;
+            let side = if in_a { ra } else { rb };
+            if in_a {
+                last_a = k;
+            }
+            carved[j] = 1;
+            st.dim.solid[j] = 0;
+            st.dim.deco[j] = D::NONE;
+            st.dim.region[j] = st.owner[j];
+            st.dim.elev[j] = jsnum::to_i8(side.elev);
+            if st.river[j] != 0 {
+                st.bridge[j] = 1; // a bridge deck: walkers cross above, swimmers pass below
+            }
+            // (the deck begins where the water does: a tile of the higher bank with the river below it on
+            // either side is deck already, not a path along a bare edge)
+            let across = if c.d == 0 || c.d == 2 { 1 } else { w };
+            let over_water = [j - across, j + across].iter().any(|&t| st.river[t] != 0 && f64::from(st.dim.elev[t]) < side.elev);
+            st.dim.ground[j] = if op.gate == GateKind::Water {
+                T::WATER
+            } else if st.river[j] != 0 || over_water || bp.kind == DimKind::Sky {
+                T::PLANK
+            } else if bp.kind == DimKind::Underworld {
+                T::CAVE
+            } else {
+                T::PATH
+            };
+        }
+        let dir = [Dir::N, Dir::E, Dir::S, Dir::W][c.d];
+        // A way between two levels through a cliff that faces south becomes an opening in that cliff: a
+        // notch two (or one) tiles wider than the way on either side, floored at the lower level, with a
+        // flight of stairs as wide across its back. The gate stands one tile wide in the lower region's
+        // rim in front of it (moved there from the higher rim when the way is cut from above).
+        let climb = ra.elev != rb.elev && op.one_way != Some(true) && last_a + 1 < c.path.len();
+        let mut wide: Option<Vec<usize>> = None;
+        let mut gate = c.path[last_a];
+        let (pa, pb) = (c.pa, c.pb);
+        let path = c.path.clone();
+        if climb && c.d == 0 && rb.elev > ra.elev {
+            wide = open_cliff(st, &rb.biome, &path[last_a + 1..], op.b, ra.elev, &mut carved);
+        } else if climb && c.d == 2 && ra.elev > rb.elev {
+            let rows: Vec<usize> = path[..=last_a].iter().rev().copied().collect();
+            wide = open_cliff(st, &ra.biome, &rows, op.a, rb.elev, &mut carved);
+            if wide.is_some() {
+                gate = path[last_a + 1];
+            }
+        }
+        st.barriers.set(gate, op.edge_id.clone());
+        let mut o = map_obj(format!("g.{}", op.edge_id), if op.one_way == Some(true) { ObjKind::Ledge } else { ObjKind::Gate }, gate % w, gate / w, op.label.clone());
+        o.gate = Some(op.gate);
+        o.req = Some(op.req.clone());
+        o.edge_id = Some(op.edge_id.clone());
+        o.dir = Some(dir);
+        st.dim.objects.push(o);
+        if let Some(wide) = wide {
+            for (k, &t) in wide.iter().enumerate() {
+                let id = format!("s.{}{}", op.edge_id, if k > 0 { format!(".{k}") } else { String::new() });
+                let mut s = map_obj(id, ObjKind::Stairs, t % w, t / w, "Stairs");
+                s.dir = Some(dir);
+                st.dim.objects.push(s);
+            }
+        } else if climb {
+            let s = path[last_a + 1];
+            let mut o = map_obj(format!("s.{}", op.edge_id), ObjKind::Stairs, s % w, s / w, "Stairs");
+            o.dir = Some(dir);
+            st.dim.objects.push(o);
+        }
+        for m in [pa, pb] {
+            let (mx, my) = (m % w, m / w);
+            for yy in my - 1..=my + 1 {
+                for xx in mx - 1..=mx + 1 {
+                    st.reserved[yy * w + xx] = 1;
+                }
+            }
+        }
+        st.mouths[op.a].push(pa);
+        st.mouths[op.b].push(pb);
+    }
+}
+
+/// Widen the cut through region b's rim (the tiles of `rows`, from the lower side northward) into an
+/// opening in its cliff: the cut and two (or one) tiles either side of it lowered to the lower
+/// region's level, and across its back, on b's open ground right behind the rim, a flight of stairs
+/// as wide. Only where the rim is solid all round the opening and b's open ground lies behind it, so
+/// the opening is closed on its sides and leads nowhere but up. Returns the stair tiles (the middle
+/// one first), or null. (`biome`: region b's.)
+fn open_cliff(st: &mut ST, biome: &str, rows: &[usize], b: usize, low_elev: f64, carved: &mut U8a) -> Option<Vec<usize>> {
+    let w = st.w as i64;
+    if rows.is_empty() {
+        return None;
+    }
+    let ground = style_of(biome).ground;
+    let b16 = b as i16;
+    let back = rows[rows.len() - 1] as i64 - w;
+    for half in [2i64, 1] {
+        let mut ok = true;
+        {
+            let dim = &st.dim;
+            let rim = |t: i64| get(&st.owner, t) == Some(b16) && truthy(&st.border, t) && truthy(&dim.solid, t) && !truthy(carved, t) && !truthy(&st.reserved, t) && !truthy(&st.river, t) && !(t >= 0 && st.barriers.has(&(t as usize)));
+            for &j in rows {
+                let j = j as i64;
+                let mut k = 1;
+                while k <= half && ok {
+                    if !rim(j - k) || !rim(j + k) {
+                        ok = false;
+                    }
+                    k += 1;
+                }
+                // (closed on both sides)
+                if ok && (!truthy(&dim.solid, j - half - 1) || !truthy(&dim.solid, j + half + 1)) {
+                    ok = false;
+                }
+                if !ok {
+                    break;
+                }
+            }
+            let mut k = -half;
+            while k <= half && ok {
+                let t = back + k;
+                if truthy(&dim.solid, t) || truthy(&st.border, t) || get(&st.owner, t) != Some(b16) || truthy(&st.river, t) || (t >= 0 && st.barriers.has(&(t as usize))) {
+                    ok = false;
+                }
+                k += 1;
+            }
+        }
+        if !ok {
+            continue;
+        }
+        for &j in rows {
+            for k in -half..=half {
+                let t = (j as i64 + k) as usize;
+                carved[t] = 1;
+                st.reserved[t] = 1;
+                st.dim.solid[t] = 0;
+                st.dim.deco[t] = D::NONE;
+                st.dim.region[t] = b16;
+                if k != 0 {
+                    st.dim.ground[t] = ground;
+                }
+                st.dim.elev[t] = jsnum::to_i8(low_elev);
+            }
+        }
+        for k in -half..=half {
+            st.reserved[(back + k) as usize] = 1;
+        }
+        let mut out = vec![back as usize];
+        for k in 1..=half {
+            out.push((back - k) as usize);
+            out.push((back + k) as usize);
+        }
+        return Some(out);
+    }
+    None
+}
