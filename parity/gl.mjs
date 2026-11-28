@@ -67,6 +67,10 @@ async function replay(TS, RS, engine) {
   const browser = await pw.chromium.launch(LAUNCH);
   const ctx = await browser.newContext(CONTEXT);
   await ctx.route('**/*', (r) => (r.request().url().startsWith('file:') ? r.continue() : r.abort()));
+  // the capture's big typed arrays, fetched by the page before the lines that need them
+  await ctx.route('http://gl-bins.invalid/*', (r) => r.fulfill({
+    body: readFileSync(`${TS}/big/${r.request().url().split('/').pop()}.bin`), headers: { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/octet-stream' },
+  }));
   await ctx.addInitScript({ path: resolve('parity/ts/gl-rec.js') });
   const page = await ctx.newPage();
   const errors = [];
@@ -79,12 +83,10 @@ async function replay(TS, RS, engine) {
     const get = (sha) => bins.get(sha);
     const rp = engine ? window.poosheenRust.GlReplay.checked(get, engine, undefined) : new window.poosheenRust.GlReplay(get);
     window.__counts = () => Array.from(rp.counts());
-    window.__feed = (lines, newBins, want) => {
-      for (const [sha, b64] of newBins) {
-        const s = atob(b64), u = new Uint8Array(s.length);
-        for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i);
-        bins.set(sha, u);
-      }
+    window.__fetchBins = async (shas) => {
+      for (const sha of shas) bins.set(sha, new Uint8Array(await (await fetch(`http://gl-bins.invalid/${sha}`)).arrayBuffer()));
+    };
+    window.__feed = (lines, want) => {
       const out = [];
       for (const text of lines) {
         if (!text.startsWith('{"k":"ev"')) { rp.line(text); continue; }
@@ -115,7 +117,8 @@ async function replay(TS, RS, engine) {
     if (!batch.length) return;
     const want = {};
     for (const l of batch) { const m = /^\{"k":"ev","i":(\d+)/.exec(l); if (m) want[m[1]] = expect.get(Number(m[1]))?.sha; }
-    const res = await page.evaluate(([l, b, w]) => window.__feed(l, b, w), [batch, bins, want]);
+    if (bins.length) await page.evaluate((b) => window.__fetchBins(b), bins);
+    const res = await page.evaluate(([l, w]) => window.__feed(l, w), [batch, want]);
     batch = []; bins = []; size = 0;
     out.calls(res.map((r) => ({ ...r, text: r.text || '(same as ts)' })));
     for (const r of res) {
@@ -142,9 +145,7 @@ async function replay(TS, RS, engine) {
     for (const m of line.matchAll(/"sha256":"([0-9a-f]{64})"/g)) {
       if (sent.has(m[1])) continue;
       sent.add(m[1]);
-      const b = readFileSync(`${TS}/big/${m[1]}.bin`);
-      bins.push([m[1], b.toString('base64')]);
-      size += b.length * 1.4;
+      bins.push(m[1]);
     }
     batch.push(line);
     size += line.length;

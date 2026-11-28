@@ -74,7 +74,17 @@ impl Recorded for CheckedSources {
     /// value), else the capture's (a hand-drawn scene).
     fn world(&mut self, v: &Value) {
         self.dims.clear();
-        let w = match World::from_cv(v) {
+        // (a hand-drawn scene's dimensions have no logic: their zoneLoc holds nulls, which the
+        // renderer's sources never read and pcore's type has no room for)
+        let mut v = v.clone();
+        if let Some(dims) = v.get_mut("dims").and_then(Value::as_array_mut) {
+            for d in dims {
+                if let Some(z) = d.get_mut("zoneLoc").and_then(Value::as_array_mut) {
+                    z.iter_mut().filter(|x| x.is_null()).for_each(|x| *x = Value::String(String::new()));
+                }
+            }
+        }
+        let w = match World::from_cv(&v) {
             Ok(w) => w,
             Err(e) => {
                 self.errors.push(format!("setWorld: the capture's world does not read: {e}"));
