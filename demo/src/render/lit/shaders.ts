@@ -451,7 +451,9 @@ void main() {
   // only the level is scaled, not the texture's own small bumps (those would shadow their neighbours);
   // a pixel below its tile's level (the low half of a tile cut at 45 degrees, a bank) is scaled as low as it is
   float g = tb.z >= 128 ? L * uDepth : h + (uDepth - 1.0) * min(L, h);
-  o = vec4(0.0, clamp(max(g, 0.0) * ${CU}.0 / 255.0, 0.0, 1.0), 0.0, 0.0);
+  // A: the plain height of the ground, as drawn (a wall face is its slope, not scaled), for point
+  // lights: a torch hangs on a face, below the top of its wall, and lights the face itself
+  o = vec4(0.0, clamp(max(g, 0.0) * ${CU}.0 / 255.0, 0.0, 1.0), 0.0, clamp(max(h, 0.0) * ${CU}.0 / 255.0, 0.0, 1.0));
 }`;
 
 // Sun shadows over the caster map, without marching a ray from every pixel on screen. For one sun
@@ -571,6 +573,17 @@ vec3 castAt(vec2 q) {
 // Is P in the sun's shadow? m is a shadow map for one sun direction (SUNSHADOW_FS): for every point of
 // the caster map, the highest ground and the span of what stands there as seen along the ray toward
 // the sun, each lowered by how far the ray has climbed when it gets there.
+// What is over world point q for point lights, in plain heights (tiles): the ground as drawn (wall
+// faces slope, nothing scaled by the layer's depth) and the top and underside of what stands there
+// (theirs were raised with their ground's scaled level: that is taken back out).
+vec3 castPlain(vec2 q) {
+  vec2 uv = (q - uCastO) * uCastR;
+  if (uv.x < 0.0 || uv.y < 0.0 || uv.x >= uCastSize.x || uv.y >= uCastSize.y) return vec3(-9.0, -9.0, 9.0);
+  vec4 c = texelFetch(uCast, ivec2(uv), 0) * 255.0 / ${CU}.0;
+  float g = texture(uCast, uv / vec2(textureSize(uCast, 0))).a * 255.0 / ${CU}.0;
+  float lift = (uDepth - 1.0) * c.a;
+  return vec3(g, c.r - lift, 255.0 / ${CU}.0 - c.b - lift);
+}
 float sunOcc(sampler2D m, vec3 P) {
   vec2 uv = (P.xy - uCastO) * uCastR;
   if (uv.x < 0.0 || uv.y < 0.0 || uv.x >= uCastSize.x || uv.y >= uCastSize.y) return 0.0;
@@ -630,10 +643,7 @@ float lightOcc(vec3 P, vec3 Lp) {
     // 0.55 tile, which is most of the wall a torch hangs on, and let its light through that wall.
     if (len - t < 0.22) break;
     float u = t / len;
-    vec3 c = castAt(P.xy + dxy * u);
-    // (point lights work in plain heights: take the layer's depth back out of the caster map)
-    float gU = c.x / uDepth;
-    c = vec3(gU, c.y - (uDepth - 1.0) * gU, c.z - (uDepth - 1.0) * gU);
+    vec3 c = castPlain(P.xy + dxy * u);
     float zr = mix(P.z, Lp.z, u);
     // the ray is blocked by ground above it, or by something standing there whose volume it passes through
     occ = max(occ, max(smoothstep(0.02, 0.05 + uLSSoft * 0.35, c.x * uTerrainSh - zr), smoothstep(0.02, 0.05 + uLSSoft * 0.35, c.y - zr) * step(c.z, zr + 0.03)));
@@ -881,9 +891,10 @@ export const BRIGHT_FS = HDR + `
 uniform sampler2D uSrc;
 uniform vec2 uSrcSize;
 uniform float uThr, uHdr, uExp;
+uniform float uBd;   // source pixels per bloom pixel
 out vec4 o;
 void main() {
-  vec2 uv = gl_FragCoord.xy * 4.0 / uSrcSize;
+  vec2 uv = gl_FragCoord.xy * uBd / uSrcSize;
   vec2 px = 1.0 / uSrcSize;
   vec3 c = (texture(uSrc, uv + px * vec2(-1.0, -1.0)).rgb + texture(uSrc, uv + px * vec2(1.0, -1.0)).rgb +
             texture(uSrc, uv + px * vec2(-1.0, 1.0)).rgb + texture(uSrc, uv + px * vec2(1.0, 1.0)).rgb) * 0.25 / uHdr * uExp;

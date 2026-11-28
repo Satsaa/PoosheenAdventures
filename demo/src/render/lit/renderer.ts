@@ -589,8 +589,11 @@ export class LitRenderer {
     }
   }
 
-  private ensureTargets(iw: number, ih: number) {
-    if (iw === this.iw && ih === this.ih && this.gFbo) return;
+  /** frame pixels per bloom pixel */
+  private bd = 4;
+  private ensureTargets(iw: number, ih: number, bd: number) {
+    if (iw === this.iw && ih === this.ih && bd === this.bd && this.gFbo) return;
+    this.bd = bd;
     const gl = this.gl;
     this.gTex.forEach((t) => delTexture(gl, t));
     delTexture(gl, this.litTex);
@@ -615,7 +618,7 @@ export class LitRenderer {
     const hdrOpt = this.hdr ? { internal: gl.RGBA16F, type: gl.HALF_FLOAT, min: gl.LINEAR, mag: gl.LINEAR } : { min: gl.LINEAR, mag: gl.LINEAR };
     this.litTex = texture(gl, iw, ih, hdrOpt);
     this.litFbo = framebuffer(gl, [this.litTex]);
-    const bw = Math.max(1, Math.ceil(iw / 4)), bh = Math.max(1, Math.ceil(ih / 4));
+    const bw = Math.max(1, Math.ceil(iw / this.bd)), bh = Math.max(1, Math.ceil(ih / this.bd));
     this.bTex = [0, 1, 2].map(() => texture(gl, bw, bh, hdrOpt));
     this.bFbo = this.bTex.map((t) => framebuffer(gl, [t]));
   }
@@ -664,7 +667,10 @@ export class LitRenderer {
     const kOut = (f.cam.s * rs) / TILE_PX;
     const up = kOut > texS ? kOut / texS : 1;
     const iw = up > 1 ? Math.min(this.maxTex, Math.ceil(ow / up) + 1) : ow, ih = up > 1 ? Math.min(this.maxTex, Math.ceil(oh / up) + 1) : oh;
-    this.ensureTargets(iw, ih);
+    // bloom: a quarter of the canvas's resolution, as it always was, whatever the frame's (a frame of
+    // one pixel per texel is already `up` canvas pixels a pixel): the glow keeps its size on screen
+    const bd = Math.max(1, Math.min(4, Math.round(4 / up)));
+    this.ensureTargets(iw, ih, bd);
     const d = this.prepare(f.dim, f.meta);
     const gd = f.ghost ? this.prepare(f.ghost.dim, f.ghost.meta) : null;
     const now = performance.now();
@@ -1138,7 +1144,7 @@ export class LitRenderer {
     }
 
     // ---- bloom (quarter res)
-    const bw = Math.max(1, Math.ceil(iw / 4)), bh = Math.max(1, Math.ceil(ih / 4));
+    const bw = Math.max(1, Math.ceil(iw / this.bd)), bh = Math.max(1, Math.ceil(ih / this.bd));
     gl.viewport(0, 0, bw, bh);
     gl.bindVertexArray(this.vaoEmpty);
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.bFbo[0]);
@@ -1147,6 +1153,7 @@ export class LitRenderer {
     gl.bindTexture(gl.TEXTURE_2D, this.litTex);
     gl.uniform1i(this.pBright.u.uSrc, 0);
     gl.uniform2f(this.pBright.u.uSrcSize, iw, ih);
+    gl.uniform1f(this.pBright.u.uBd, bd);
     gl.uniform1f(this.pBright.u.uThr, mood.bloomThr * (G.bloomThreshold / 0.85));
     gl.uniform1f(this.pBright.u.uExp, mood.exposure * G.exposure);
     gl.uniform1f(this.pBright.u.uHdr, this.hdr ? 1 : 0.5);
@@ -1156,7 +1163,9 @@ export class LitRenderer {
       gl.useProgram(this.pBlur.p);
       gl.bindTexture(gl.TEXTURE_2D, this.bTex[src]);
       gl.uniform1i(this.pBlur.u.uSrc, 0);
-      gl.uniform2f(this.pBlur.u.uDir, dx * G.bloomRadius, dy * G.bloomRadius);
+      // (radius in bloom pixels, kept to the same size on the canvas: one bloom pixel was 4 canvas pixels)
+      const rk = (G.bloomRadius * 4) / (bd * up);
+      gl.uniform2f(this.pBlur.u.uDir, dx * rk, dy * rk);
       gl.uniform2f(this.pBlur.u.uSize, bw, bh);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     };
