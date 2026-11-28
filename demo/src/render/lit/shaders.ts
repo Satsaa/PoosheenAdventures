@@ -619,17 +619,17 @@ float lightOcc(vec3 P, vec3 Lp) {
   vec2 dxy = Lp.xy - P.xy;
   float len = length(dxy);
   if (len < 0.3) return 0.0;
-  // Step a fixed distance in the world, not a fixed number of times: every 0.2 tile, so a
-  // one-tile wall or a pillar can never fall between two samples however far the light is.
-  float n = clamp(ceil(len / 0.2), 4.0, 48.0);
+  // Step a fixed distance in the world from the lit point: every 0.1 tile, so a one-tile wall or a
+  // pillar never falls between two samples, and the samples move smoothly with the point. (A fixed
+  // number of steps per ray moved every sample at once wherever the count changed, and the edge of
+  // a pillar's shadow came out in steps.)
   float occ = 0.0;
-  for (int k = 1; k <= 48; k++) {
-    float fk = float(k);
-    if (fk >= n) break;
-    float u = fk / n;
+  for (int k = 1; k <= 96; k++) {
+    float t = float(k) * 0.1;
     // Only the light's own fixture is exempt (a torch bracket, a crystal). This used to skip
     // 0.55 tile, which is most of the wall a torch hangs on, and let its light through that wall.
-    if (len * (1.0 - u) < 0.22) break;
+    if (len - t < 0.22) break;
+    float u = t / len;
     vec3 c = castAt(P.xy + dxy * u);
     // (point lights work in plain heights: take the layer's depth back out of the caster map)
     float gU = c.x / uDepth;
@@ -642,6 +642,10 @@ float lightOcc(vec3 P, vec3 Lp) {
   return occ;
 }
 float toon(float x) { return smoothstep(0.02, 0.07, x) * 0.36 + smoothstep(0.28, 0.34, x) * 0.34 + smoothstep(0.6, 0.66, x) * 0.30; }
+// Point lights: the same bands near the light, but the first one fades in over the whole outer part of
+// the light's reach instead of switching on at once. (With the sun's curve, a torch half a tile
+// above the floor ended in a hard line three tiles out, stepped along the floor's blocks.)
+float toonPoint(float x) { return smoothstep(0.0, 0.07, x) * 0.36 + smoothstep(0.28, 0.34, x) * 0.34 + smoothstep(0.6, 0.66, x) * 0.30; }
 void main() {
   ivec2 fc = ivec2(gl_FragCoord.xy);
   vec4 A = texelFetch(gA, fc, 0);
@@ -829,7 +833,7 @@ void main() {
     float lo = (i < uLSN) ? lightOcc(vec3(P.xy, P.z + 0.03), L.xyz) * uLSK : 0.0;
     if (mat == 5 || mat == 3) nd = (nd + 0.4) / 1.4;
     float pul = uLC[i].w > 0.0 ? 0.72 + 0.28 * sin(uTime * uMotion * uLC[i].w + L.x * 3.1 + L.y) : 1.0;
-    pl += uLC[i].rgb * uPointK * toon(max(nd, 0.0) * att * 1.6) * pul * (1.0 - lo);
+    pl += uLC[i].rgb * uPointK * toonPoint(max(nd, 0.0) * att * 1.6) * pul * (1.0 - lo);
     if (shiny && mat != 1) {
       vec3 hv = normalize(l + V);
       spec += uLC[i].rgb * step(0.93, dot(N, hv)) * att * 0.8 * pul;

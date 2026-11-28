@@ -123,13 +123,13 @@ function buildDimTabs(group?: DimId): void {
   for (const d of world.dims.filter((x) => x.group === group).sort((a, b) => level(b.floor) - level(a.floor))) tab(d.id, d.floor ?? d.name, d.name);
 }
 
-function showDim(id: DimId, at?: { x: number; y: number }): void {
+function showDim(id: DimId, at?: { x: number; y: number; s?: number }): void {
   const dim = world.dims.find((d) => d.id === id);
   if (!dim) return;
   dimId = id;
   if (($('dimTabs').dataset.group ?? '') !== (dim.group ?? '')) buildDimTabs(dim.group);
   map.setDimension(id);
-  if (at) map.focus(at.x, at.y, dim.kind === 'interior' ? undefined : 26);
+  if (at) map.focus(at.x, at.y, at.s ?? (dim.kind === 'interior' ? undefined : 26));
   for (const b of $('dimTabs').querySelectorAll('button')) b.setAttribute('aria-selected', String(b.dataset.dim === id));
   const back = $<HTMLButtonElement>('btnBack');
   back.hidden = dim.kind !== 'interior';
@@ -256,7 +256,7 @@ function scene(rows: string[], opts: { settle?: boolean; kind?: 'overworld' | 'i
   showDim(dim.id);
   map.fitAll();
 }
-(window as unknown as Record<string, unknown>).poosheen = { show: (id: DimId) => { showDim(id); map.fitAll(); }, world: () => world, time: (h: number) => view.setTime?.(h), wallStats, litStats, scene, focus: (id: DimId, x: number, y: number) => showDim(id, { x, y }) };
+(window as unknown as Record<string, unknown>).poosheen = { show: (id: DimId) => { showDim(id); map.fitAll(); }, world: () => world, time: (h: number) => view.setTime?.(h), wallStats, litStats, scene, focus: (id: DimId, x: number, y: number, s?: number) => showDim(id, { x, y, s }) };
 
 // fullscreen for the map: the browser's own where it is allowed, otherwise the stage fills the page
 const stage = document.querySelector('.stage') as HTMLElement;
