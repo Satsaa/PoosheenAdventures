@@ -1,12 +1,15 @@
 //! Command line for the Rust engine. `dump` is the Rust side of the parity gate (parity/run.mjs):
-//!   cli dump <tier> [--only gen|bake|core|content|shape] [--case <id-prefix>] [--keep] [--deep]
+//!   cli dump <tier> [--only gen|bake|core|content|shape|render] [--case <id-prefix>] [--keep] [--deep]
 //! It writes parity/out/rs/<tier>/manifest.jsonl exactly as parity/ts/dump.ts does for the TS engine.
 //! The per-case core stages (and the golden-in gen.* stages) read the world the TS engine dumped (golden in: run the TS side with
 //! --keep), from parity/out/ts/<tier>/<case>/world.json; so do the per-case shape stages.
 
+mod bake_walls;
 mod content_stages;
 mod core_stages;
 mod gen_stages;
+mod render_dims;
+mod render_stages;
 mod shape_stages;
 
 use canon::{sha256_hex, CV};
@@ -54,7 +57,7 @@ fn shallow(stage: &str) -> bool {
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.first().map(String::as_str) != Some("dump") {
-        eprintln!("usage: cli dump <tier> [--only gen|bake|core|content|shape] [--case <prefix>] [--keep] [--deep]");
+        eprintln!("usage: cli dump <tier> [--only gen|bake|core|content|shape|render] [--case <prefix>] [--keep] [--deep]");
         std::process::exit(2);
     }
     let flag = |k: &str| args.iter().position(|a| a == k).map(|i| args.get(i + 1).cloned().unwrap_or_default());
@@ -82,6 +85,13 @@ fn main() {
     };
     if core_on {
         core_global(false);
+    }
+    let render_on = only.as_deref().is_none_or(|o| o == "render");
+    if render_on && "render/graphics".starts_with(&prefix) {
+        out.borrow_mut().emit("render/graphics", "render.graphics", &render_stages::graphics_dump());
+    }
+    if render_on && "render/sun".starts_with(&prefix) {
+        out.borrow_mut().emit("render/sun", "render.lights", &render_stages::sun_dump());
     }
     if only.as_deref().is_none_or(|o| o == "content") && "content".starts_with(&prefix) {
         out.borrow_mut().emit("content", "content", &content_stages::content_dump());
@@ -120,7 +130,9 @@ fn main() {
             }
         }
     }
-    if core_on || shape_on {
+    // (the render stages' sheet: the Rust bake at scale 1, which the bake stage checks against the TS one)
+    let sheet = if render_on { Some(bake::bake_atlas(1.0)) } else { None };
+    if core_on || shape_on || render_on {
         // per gen case, on the world the TS engine generated (golden in)
         for c in cases["gen"].as_array().unwrap() {
             let id = c["id"].as_str().unwrap();
@@ -146,6 +158,9 @@ fn main() {
             }
             if shape_on {
                 o.emit(id, "shape", &shape_stages::shape_dump(&w));
+            }
+            if let Some(sheet) = &sheet {
+                render_stages::render_world(&w, sheet, &mut |stage, v| o.emit(id, stage, &v));
             }
         }
     }
@@ -191,10 +206,10 @@ fn main() {
             }
             let w: pcore::types::World = canon::Canon::from_cv(&v).unwrap_or_else(|e| panic!("{}: {e}", f.display()));
             if bases.is_empty() {
-                bases = bake::parity_walls::WALL_SCALES.iter().map(|&s| (s, bake::bake_atlas(s))).collect();
+                bases = bake_walls::WALL_SCALES.iter().map(|&s| (s, bake::bake_atlas(s))).collect();
             }
             for (scale, base) in &bases {
-                bake::parity_walls::walls_dump(&w, base, &mut baker, &mut |dim, v| out.borrow_mut().emit(&format!("{id}/{dim}/s{scale}"), "bake.walls", &v));
+                bake_walls::walls_dump(&w, base, &mut baker, &mut |dim, v| out.borrow_mut().emit(&format!("{id}/{dim}/s{scale}"), "bake.walls", &v));
             }
         }
     }

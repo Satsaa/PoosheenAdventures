@@ -1,5 +1,5 @@
 // Parity gate: dumps the TS reference and the Rust engine over a tier and compares them.
-//   node parity/run.mjs [tier=quick] [--only gen|bake|core|content] [--case <prefix>] [--ts-only] [--rs-only] [--keep | --keep-worlds]
+//   node parity/run.mjs [tier=quick] [--only gen|bake|core|content|render] [--case <prefix>] [--ts-only] [--rs-only] [--keep | --keep-worlds]
 //   node parity/run.mjs --only gl [parity/gl.mjs options]   the GL gate (parity/gl.mjs; see parity/README.md)
 // Run from the repo root. Writes parity/out/{ts,rs}/<tier>/manifest.jsonl; on a difference, rerun
 // with --case <id> --keep and `node parity/compare.mjs <tier> <case> <stage>` to see where.

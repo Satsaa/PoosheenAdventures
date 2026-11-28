@@ -1,1 +1,14 @@
-//! Port of the TS demo; see rust/PLAN.md and rust/PORTING.md.
+//! Port of the CPU side of `demo/src/render` (see rust/PLAN.md and rust/PORTING.md): one module per
+//! TS file (`lit/lights.ts` is `lights`, `lit/compose.ts` is `compose` + `compose_static`).
+pub mod compose;
+mod compose_static;
+pub mod graphics;
+pub mod lights;
+pub mod objects;
+pub mod overview;
+pub mod palette;
+pub mod particles;
+pub mod props;
+pub mod terrain;
+pub mod util;
+pub mod water;

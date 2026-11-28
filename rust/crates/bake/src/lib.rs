@@ -14,7 +14,6 @@ pub mod index;
 pub mod models;
 pub mod objects;
 pub mod parity;
-pub mod parity_walls;
 pub mod sdf;
 pub mod sheet;
 pub mod walls;
