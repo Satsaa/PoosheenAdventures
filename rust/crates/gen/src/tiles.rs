@@ -10,7 +10,6 @@ use pcore::trace::trace;
 use pcore::types::{DimKind, DimPos, Dimension, Dir, LocId, LogicGraph, ObjKind, Xy};
 
 use crate::blueprint::{Ctx, HId};
-use crate::encode::blueprint_cv;
 use crate::encode_tiles::{features_cv, layers_cv, st_cv};
 use crate::interior_tiles::realise_interior;
 use crate::logic::Blueprint;

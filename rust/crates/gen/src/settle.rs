@@ -35,7 +35,7 @@ pub(crate) fn spare(dim: &Dimension, c: usize, gate_at: &dyn Fn(usize) -> bool) 
         return true;
     }
     // (the tiles within R of c, as a 7 x 7 window: only asked, never iterated)
-    let slot = |m: usize| ((m / w + R - y) * (2 * R + 1) + (m % w + R - x));
+    let slot = |m: usize| (m / w + R - y) * (2 * R + 1) + (m % w + R - x);
     let mut seen = [false; (2 * R + 1) * (2 * R + 1)];
     seen[slot(sides[0])] = true;
     let mut todo = vec![sides[0]];

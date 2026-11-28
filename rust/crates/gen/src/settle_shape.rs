@@ -29,6 +29,7 @@ fn set_cut(dim: &mut Dimension, i: usize, v: u8) {
 ///  - every outward corner of raised ground is cut at 45 degrees, so a raised place ends up
 ///    eight-sided and a staircase of tiles becomes one diagonal wall. Built walls indoors
 ///    (dungeons, houses) stay square.
+///
 /// `keep` names tiles that must stay as they are (gates, anchors of the logic, anything with an object).
 pub fn settle_shape(dim: &mut Dimension, keep_tile: &dyn Fn(usize) -> bool, gate: &dyn Fn(usize) -> bool, since: Option<&Terrain>) {
     let (w, h) = (dim.w as usize, dim.h as usize);
