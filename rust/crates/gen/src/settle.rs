@@ -71,7 +71,7 @@ fn shore_level(dim: &Dimension, j: usize) -> f64 {
     if dim.solid[j] == 0 || r < 0 {
         f64::from(dim.elev[j])
     } else {
-        dim.regions.get(r as usize).map_or(f64::from(dim.elev[j]), |x| x.elev)
+        crate::tile_util::region_info(dim, r as usize).map_or(f64::from(dim.elev[j]), |x| x.elev)
     }
 }
 

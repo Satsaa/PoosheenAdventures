@@ -14,6 +14,7 @@ use shape::tileset::can_hold;
 use crate::blueprint::{Ctx, Feature, RegionBP, RegionId};
 use crate::stack_base::{map_obj, place, style_of, ST};
 use crate::stack_buildings::place_building;
+use crate::tile_util::set_region;
 use crate::stack_mouths::{build_dock, rim_alcove};
 use crate::stack_scenery::{paths, scenery, stamp_lava, stamp_outcrops};
 
@@ -167,9 +168,7 @@ pub fn place_features(ctx: &mut Ctx, sts: &mut [ST], drop: &mut dyn FnMut(&mut C
             st.anchors.set(best, r.id.clone());
             st.reserved[best] = 1;
             let info = RegionInfo { id: r.id.clone(), name: r.name.clone(), biome: r.biome.clone(), elev: r.elev, x: (best % w) as f64, y: (best / w) as f64, color: r.color.clone() };
-            // (`dim.regions[r.idx] = ...`: the regions come in order, so this is the next one)
-            assert_eq!(st.dim.regions.len(), r.idx, "a region with no walkable tile leaves a hole in dim.regions");
-            st.dim.regions.push(info);
+            set_region(&mut st.dim, r.idx, info);
         }
     }
 

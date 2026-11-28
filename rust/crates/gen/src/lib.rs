@@ -20,7 +20,7 @@ pub mod spatial;
 pub mod stack_base;
 mod stack_buildings;
 mod stack_openings;
-mod tile_util;
+pub mod tile_util;
 pub mod stack_features;
 mod stack_mouths;
 mod stack_rivers;
@@ -44,7 +44,15 @@ pub fn parity_generate(seed: &str, settings: &canon::serde_json::Value, small: b
     Some(match index::generate_world(seed, Some(settings)) {
         Ok(mut w) => {
             w.stats.ms = 0.0;
-            w.to_cv()
+            let mut v = w.to_cv();
+            if let canon::CV::Obj(fields) = &mut v {
+                for (k, x) in fields.iter_mut() {
+                    if let (true, canon::CV::Arr(dims)) = (k == "dims", x) {
+                        dims.iter_mut().for_each(tile_util::patch_holes);
+                    }
+                }
+            }
+            v
         }
         Err(e) => canon::CV::Obj(vec![("error".into(), canon::CV::Str(e))]),
     })
