@@ -65,6 +65,7 @@ dependencies = [
  "pcore",
  "render",
  "serde_json",
+ "shape",
 ]
 
 [[package]]
@@ -275,6 +276,16 @@ dependencies = [
  "cfg-if",
  "cpufeatures",
  "digest",
+]
+
+[[package]]
+name = "shape"
+version = "0.1.0"
+dependencies = [
+ "canon",
+ "content",
+ "jsnum",
+ "pcore",
 ]
 
 [[package]]
