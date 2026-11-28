@@ -12,6 +12,7 @@ struct Attrs {
     tag: Option<String>,
     skip: bool,
     null: bool,
+    flag: bool,
     up: Option<u32>,
 }
 
@@ -32,6 +33,8 @@ fn attrs(a: &[syn::Attribute]) -> Attrs {
                 out.skip = true;
             } else if m.path.is_ident("null") {
                 out.null = true;
+            } else if m.path.is_ident("flag") {
+                out.flag = true;
             } else if m.path.is_ident("up") {
                 out.up = Some(m.value()?.parse::<LitInt>()?.base10_parse()?);
             } else {
@@ -100,6 +103,12 @@ fn named_fields(fields: &syn::FieldsNamed, ty_name: &str, access: impl Fn(&syn::
             continue;
         }
         let is_opt = matches!(&f.ty, syn::Type::Path(p) if p.path.segments.last().is_some_and(|s| s.ident == "Option"));
+        if a.flag {
+            // a TS `true | undefined` flag as a `bool`: written only when true, absent reads as false
+            ser.push(quote! { if *#acc { __f.push((#key.to_owned(), ::canon::CV::Bool(true))); } });
+            de.push(quote! { #id: ::canon::field(__o, #key).map(<bool as ::canon::Canon>::from_cv).transpose()?.unwrap_or(false) });
+            continue;
+        }
         if is_opt && !a.null {
             ser.push(quote! { if let ::core::option::Option::Some(__x) = #acc { __f.push((#key.to_owned(), ::canon::Canon::to_cv(__x))); } });
         } else {

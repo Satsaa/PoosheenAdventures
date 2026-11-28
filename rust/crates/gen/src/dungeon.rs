@@ -3,7 +3,7 @@
 //! grid, with small keys added. Interiors live in their own dimension, so they can be any size.
 
 use jsnum::{math, JsMap, JsSet};
-use pcore::pending::content::{gate_for, ENEMIES, WEAPONS};
+use content::{gate_for, ENEMIES, WEAPONS};
 use pcore::req::{has, use_, NONE};
 use pcore::rng::{child_seed, Rng};
 use pcore::types::{CheckKind, GateKind, HKind, HMeta, ItemDef, ItemId, ItemKind, LocId, ObjKind, Req};

@@ -1,7 +1,7 @@
 //! Port of `demo/src/core`. See rust/PLAN.md and rust/PORTING.md.
 pub mod env;
 pub mod golden;
-pub mod pending;
+pub mod ids;
 pub mod record;
 pub mod req;
 pub mod rng;

@@ -6,7 +6,7 @@
 //! The validator checks one extra rule: when a stage activates, its zone is already reachable.
 
 use jsnum::{to_js_string, JsSet};
-use pcore::pending::content::{gate_for, NPC_NAMES};
+use content::{gate_for, NPC_NAMES};
 use pcore::req::{all, at, has, use_, NONE};
 use pcore::rng::Rng;
 use pcore::types::{CheckKind, ItemDef, ItemId, ItemKind, Npc, ObjKind, Phase, Quest, QuestStep, Req};

@@ -1,9 +1,10 @@
 //! Command line for the Rust engine. `dump` is the Rust side of the parity gate (parity/run.mjs):
-//!   cli dump <tier> [--only gen|bake|core] [--case <id-prefix>] [--keep] [--deep]
+//!   cli dump <tier> [--only gen|bake|core|content] [--case <id-prefix>] [--keep] [--deep]
 //! It writes parity/out/rs/<tier>/manifest.jsonl exactly as parity/ts/dump.ts does for the TS engine.
 //! The per-case core stages (and the golden-in gen.* stages) read the world the TS engine dumped (golden in: run the TS side with
 //! --keep), from parity/out/ts/<tier>/<case>/world.json.
 
+mod content_stages;
 mod core_stages;
 mod gen_stages;
 
@@ -52,7 +53,7 @@ fn shallow(stage: &str) -> bool {
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.first().map(String::as_str) != Some("dump") {
-        eprintln!("usage: cli dump <tier> [--only gen|bake|core] [--case <prefix>] [--keep] [--deep]");
+        eprintln!("usage: cli dump <tier> [--only gen|bake|core|content] [--case <prefix>] [--keep] [--deep]");
         std::process::exit(2);
     }
     let flag = |k: &str| args.iter().position(|a| a == k).map(|i| args.get(i + 1).cloned().unwrap_or_default());
@@ -79,6 +80,9 @@ fn main() {
     };
     if core_on {
         core_global(false);
+    }
+    if only.as_deref().is_none_or(|o| o == "content") && "content".starts_with(&prefix) {
+        out.borrow_mut().emit("content", "content", &content_stages::content_dump());
     }
 
     if only.as_deref().is_none_or(|o| o == "gen") {

@@ -4,7 +4,7 @@
 //! anything the parent has to react to.
 
 use jsnum::{math, JsSet};
-use pcore::pending::content::{PROGRESSION_TOOLS, QUEST_ITEMS};
+use content::{PROGRESSION_TOOLS, QUEST_ITEMS};
 use pcore::req::has;
 use pcore::rng::Rng;
 use pcore::settings::{ItemHome, ItemOrder};

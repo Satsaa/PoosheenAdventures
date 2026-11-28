@@ -9,7 +9,7 @@
 //! `Payload` is in `blueprint.rs` (it lives in the payload arena); the payloads are passed by id.
 
 use jsnum::{math, JsMap, JsSet};
-use pcore::pending::content::gate_for;
+use content::gate_for;
 use pcore::req::{at, NONE};
 use pcore::rng::Rng;
 use pcore::types::{GateKind, ItemId, Phase, Req};
@@ -245,7 +245,7 @@ pub fn build_lock_graph(rng: &mut Rng, inp: &LockGraphInput, payloads: &mut [Pay
             let mut g = gate_item.as_deref().and_then(gate_for);
             // the Sun Dial's doors come in two kinds: some wait for the moon, some for the sun
             if g.as_ref().is_some_and(|g| g.gate == GateKind::Moon) && rng.chance(0.35) {
-                g = Some(pcore::pending::content::GateSpec { gate: GateKind::Sun, req: at(Phase::Day), spends: None, label: "Sun door".into() });
+                g = Some(content::GateSpec { gate: GateKind::Sun, req: at(Phase::Day), spends: None, label: "Sun door".into() });
             }
             edge = match g {
                 Some(g) => LockEdge { a: op.clone(), b: oc.clone(), req: g.req, gate: g.gate, lock: None, spends: g.spends, label: g.label, sea: None },

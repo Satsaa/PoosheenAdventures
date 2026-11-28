@@ -7,7 +7,8 @@
 //!
 //! Derive attributes (on fields): `#[canon(rename = "x")]` (default: the field name in camelCase),
 //! `#[canon(skip)]`, `#[canon(null)]` (an `Option` written as `null` instead of left out, for TS
-//! fields that are `null` rather than `undefined`), `#[canon(up = n)]` (a back-reference to the
+//! fields that are `null` rather than `undefined`), `#[canon(flag)]` (a `bool` for a TS `true | undefined`
+//! flag: written only when true, read as false when absent), `#[canon(up = n)]` (a back-reference to the
 //! object n containers above, written `{"$up":n}`; read back as `Default`). On enums:
 //! `#[canon(rename_all = "lowercase" | "camelCase" | "kebab-case")]`, `#[canon(rename = "x")]` per
 //! variant, and `#[canon(tag = "f")]` for unions of objects told apart by a field.
@@ -321,6 +322,39 @@ impl<T: Canon> Canon for Box<T> {
     }
     fn from_cv(v: &Value) -> Result<Self> {
         T::from_cv(v).map(Box::new)
+    }
+}
+
+/// A fixed-size TS tuple of one type (`[number, number, number]`): an array.
+impl<T: Canon, const N: usize> Canon for [T; N] {
+    fn to_cv(&self) -> CV {
+        CV::Arr(self.iter().map(Canon::to_cv).collect())
+    }
+    fn from_cv(v: &Value) -> Result<Self> {
+        let a: Vec<T> = Vec::from_cv(v)?;
+        let n = a.len();
+        a.try_into().map_err(|_| format!("expected an array of {N}, got {n}"))
+    }
+}
+
+// Static data (the `content` registries) is written like owned data; it is never read back from a
+// dump, so reading one is an error.
+
+impl Canon for &'static str {
+    fn to_cv(&self) -> CV {
+        CV::Str((*self).to_owned())
+    }
+    fn from_cv(_: &Value) -> Result<Self> {
+        Err("static data (&'static str) is not read from a dump".into())
+    }
+}
+
+impl<T: Canon> Canon for &'static [T] {
+    fn to_cv(&self) -> CV {
+        CV::Arr(self.iter().map(Canon::to_cv).collect())
+    }
+    fn from_cv(_: &Value) -> Result<Self> {
+        Err("static data (&'static [T]) is not read from a dump".into())
     }
 }
 

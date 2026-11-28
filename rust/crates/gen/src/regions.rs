@@ -3,7 +3,7 @@
 //! (`realise`, `elderGift` and `placeItem`, which turn payloads into places, are in `places.rs`.)
 
 use jsnum::{math, JsMap, JsSet};
-use pcore::pending::content::{GateSpec, BIOMES};
+use content::{GateSpec, BIOMES};
 use pcore::req::{any, has, use_, NONE};
 use pcore::rng::{child_seed, Rng};
 use pcore::types::{DimId, DimKind, Edge, GateKind, HEdge, HKind, HMeta, ItemId, Req};

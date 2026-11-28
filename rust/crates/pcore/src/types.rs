@@ -231,47 +231,8 @@ pub struct HNode {
 }
 
 // ---------------------------------------------------------------- tiles
-/// `T`: ground tile ids (the values stored in `Dimension::ground`).
-#[allow(non_snake_case)]
-pub mod T {
-    pub const VOID: u8 = 0;
-    pub const GRASS: u8 = 1;
-    pub const SAND: u8 = 2;
-    pub const DIRT: u8 = 3;
-    pub const STONE: u8 = 4;
-    pub const SNOW: u8 = 5;
-    pub const WATER: u8 = 6;
-    pub const DEEP: u8 = 7;
-    pub const FLOOR: u8 = 8;
-    pub const WALL: u8 = 9;
-    pub const CAVE: u8 = 10;
-    pub const CAVEWALL: u8 = 11;
-    pub const CLOUD: u8 = 12;
-    pub const PATH: u8 = 13;
-    pub const LAVA: u8 = 14;
-    pub const PLANK: u8 = 15;
-    pub const SWAMP: u8 = 16;
-}
-
-/// `D`: decoration (prop) ids (the values stored in `Dimension::deco`).
-#[allow(non_snake_case)]
-pub mod D {
-    pub const NONE: u8 = 0;
-    pub const TREE: u8 = 1;
-    pub const PINE: u8 = 2;
-    pub const ROCK: u8 = 3;
-    pub const TUFT: u8 = 4;
-    pub const FLOWER: u8 = 5;
-    pub const CACTUS: u8 = 6;
-    pub const CRYSTAL: u8 = 7;
-    pub const MUSHROOM: u8 = 8;
-    pub const PILLAR: u8 = 9;
-    pub const REED: u8 = 10;
-    pub const HOUSE: u8 = 11;
-    pub const STALAG: u8 = 12;
-    pub const PALM: u8 = 13;
-    pub const DEADTREE: u8 = 14;
-}
+/// ground (T) and prop (D) ids: see `crate::ids`, and the `content` crate for what they are
+pub use crate::ids::{D, T};
 
 #[derive(Canon, Clone, Copy, Debug, PartialEq, Eq)]
 #[canon(rename_all = "lowercase")]

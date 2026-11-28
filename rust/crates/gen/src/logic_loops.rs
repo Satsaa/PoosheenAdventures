@@ -1,7 +1,7 @@
 //! Port of `demo/src/gen/logic.ts`, part 3: `addLoops` and `finishTree`.
 
 use jsnum::{JsMap, JsSet};
-use pcore::pending::content::gates;
+use content::gate;
 use pcore::req::{any, has, NONE};
 use pcore::rng::Rng;
 use pcore::solver::{solve, SolveOpts};
@@ -19,7 +19,7 @@ pub fn add_loops(ctx: &mut Ctx, rng: &mut Rng, locs: &[Loc], over: usize) {
     let tools = |ctx: &Ctx, r: RegionId, q: RegionId| -> Vec<ItemId> {
         let (nr, nq) = (ctx.node(ctx.region(r).hnode), ctx.node(ctx.region(q).hnode));
         let late = if nr.meta.tier.unwrap_or(0.0) >= nq.meta.tier.unwrap_or(0.0) { nr } else { nq };
-        late.entry_caps.iter().filter(|c| gates(c).is_some() && (*c != "sundial" || s.time_doors)).cloned().collect()
+        late.entry_caps.iter().filter(|c| gate(c).is_some() && (*c != "sundial" || s.time_doors)).cloned().collect()
     };
     for si in 0..ctx.stacks.len() {
         let by_id: JsMap<String, usize> = ctx.stacks[si].regions.iter().map(|r| (r.id.clone(), r.idx)).collect();
@@ -45,11 +45,11 @@ pub fn add_loops(ctx: &mut Ctx, rng: &mut Rng, locs: &[Loc], over: usize) {
                 if pool.is_empty() {
                     continue;
                 }
-                let g = gates(rng.pick(&pool)).unwrap();
+                let g = gate(rng.pick(&pool)).unwrap();
                 let (aid, bid) = (ctx.region(a).id.clone(), ctx.region(b).id.clone());
                 if ctx.stacks[si].kind != DimKind::Sky && !ctx.region(a).barren && !ctx.region(b).barren && rng.chance(s.tunnels) {
                     // the shortcut is a cave under the border
-                    tunnel(ctx, rng, a, b, &g);
+                    tunnel(ctx, rng, a, b, g);
                     ctx.node_mut(sh).edges.push(HEdge { a: aid, b: bid, req: g.req.clone(), gate: g.gate, one_way: None });
                     if let Some(sp) = &g.spends {
                         local_source(ctx, a, sp);

@@ -3,7 +3,7 @@
 //! exists: docks, the village, the castle keep and the town's houses, secrets, time of day, enemies, NPCs.
 
 use jsnum::{math, to_js_string, JsMap, JsSet};
-use pcore::pending::content::{gates, under_biomes, CASTLE_NAMES, ENEMIES, NPC_NAMES, TOWN_LINES, TOWN_NAMES, WEAPONS};
+use content::{gate, under_biome, CASTLE_NAMES, ENEMIES, NPC_NAMES, TOWN_LINES, TOWN_NAMES, WEAPONS};
 use pcore::req::{all, at, has, req_items, use_, NONE};
 use pcore::rng::{child_seed, Rng};
 use pcore::types::{CheckKind, DimKind, GateKind, HEdge, ItemId, Loc, Npc, NpcStage, ObjKind, Phase, Req};
@@ -73,7 +73,7 @@ pub(crate) fn on_portal(lay: &Layout, ctx: &mut Ctx, region: RegionId, p: PId) -
                 above = Some((b, n));
             }
         }
-        let u = under_biomes(above.unwrap().0).unwrap();
+        let u = under_biome(above.unwrap().0).unwrap();
         let mut name = u.name.to_owned();
         let mut used = lay.used_names.borrow_mut();
         let mut k = 2;
@@ -353,7 +353,7 @@ pub(crate) fn after_over(lay: &Layout, ctx: &mut Ctx, plan: &Plan, over: usize, 
     }
     let mut drng = Rng::new(child_seed(seed, "dead"));
     for t in if s.every_tool_used { plan.tools.clone() } else { vec![] } {
-        let Some(g) = gates(&t) else { continue };
+        let Some(g) = gate(&t) else { continue };
         if t == "sundial" && !s.time_doors {
             continue;
         }
