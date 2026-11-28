@@ -1,8 +1,10 @@
 // Builds the Rust engine for the page: the `web` crate for wasm32 (profile release-wasm), its JS
 // bindings (wasm-bindgen --target web), optimised with wasm-opt when there is one, and writes
 //   rust/target/wasm-pkg/rust-page.js   one module script: the bindings and a loader that
-//                                       instantiates the embedded wasm (base64, no fetch) and sets
-//                                       window.poosheenRust = { ...exports } (and dispatches 'poosheen-rust')
+//                                       instantiates the embedded wasm (base64, no fetch), sets
+//                                       window.poosheenRust = { ...exports }, dispatches 'poosheen-rust',
+//                                       then calls the exported `start()` if there is one (not on
+//                                       `?glreplay`: the GL gate drives the page itself)
 //   node rust/build-wasm.mjs [--no-opt]
 // Needs: rustup target wasm32-unknown-unknown; wasm-bindgen-cli of the same version as the crate
 // (cargo install wasm-bindgen-cli --version <it>). wasm-opt: on PATH, or binaryen from npm in
@@ -37,6 +39,8 @@ if (!process.argv.includes('--no-opt') && optBin) {
 } else sizes.push(optBin ? 'wasm-opt skipped' : 'no wasm-opt found: not optimised');
 
 const glue = readFileSync(join(out, 'web.js'), 'utf8');
+// every class and function the crate exports (wasm-bindgen's own helpers are not exported this way)
+const names = [...glue.matchAll(/^export (?:class|function) (\w+)/gm)].map((m) => m[1]).filter((n) => n !== 'initSync');
 const b64 = readFileSync(wasm).toString('base64');
 const page = `${glue}
 // ---- loader: the wasm is embedded (base64)
@@ -45,8 +49,9 @@ const page = `${glue}
   const bytes = new Uint8Array(s.length);
   for (let i = 0; i < s.length; i++) bytes[i] = s.charCodeAt(i);
   await __wbg_init({ module_or_path: bytes });
-  window.poosheenRust = { GlReplay };
+  window.poosheenRust = { ${names.join(', ')} };
   window.dispatchEvent(new Event('poosheen-rust'));
+  ${names.includes('start') ? "if (!new URLSearchParams(location.search).has('glreplay')) start();" : ''}
 }
 `;
 writeFileSync(join(out, 'rust-page.js'), page);

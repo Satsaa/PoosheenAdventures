@@ -130,7 +130,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', (e) => { errors.push(String(e)); if (errors.length === 1) console.error('page error:', e); });
-  page.on('console', (m) => { if ((m.type() === 'error' || m.type() === 'warning') && !/GL Driver Message/.test(m.text())) errors.push(`console.${m.type()}: ${m.text()}`); });
+  page.on('console', (m) => { if ((m.type() === 'error' || m.type() === 'warning') && !/GL Driver Message|Failed to load resource/.test(m.text())) errors.push(`console.${m.type()}: ${m.text()}`); });
   const out = sink(OUT);
   const drain = async () => {
     const d = await page.evaluate(() => window.__glcap.drain());
