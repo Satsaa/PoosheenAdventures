@@ -1,12 +1,14 @@
 // UI gate: the Rust page (demo/dist/rust.html) must leave the same DOM, the same 2D canvas pixels and the
 // same localStorage as the TS page (demo/dist/index.html) after every step of one scripted session.
-//   node parity/ts/ui-check.mjs [tier=quick] [--case <prefix>] [--no-build] [--steps <regexp>]
+//   node parity/ts/ui-check.mjs [tier=quick] [--case <prefix>] [--no-build] [--steps <regexp>] [--dump]
+// (--dump writes every step's HTML and storage to parity/out/ui/<seed>/, not only differing ones)
 // For each generator case of parity/cases/<tier>.json (its seed only: the session changes settings
 // through the page), both pages are driven the same way, in a browser with a fake clock and a seeded
 // Math.random (the Rust page's pcore::env reads those same functions):
 //   load, generate (the case's seed), settings (+ graphics), scrub, layers, zoom-pan, pin, tab-<id>...
 // After each step the frame clock runs a fixed number of frames, then the gate compares
-//   document.body.outerHTML (the page's own script element replaced by a placeholder),
+//   document.body.outerHTML (the page's own script element replaced by a placeholder), the live
+//   value / checked / open state of every form control and details element, the focused element,
 //   the #map canvas' pixels (the WebGL canvas is the GL gate's: not compared here, its DOM is),
 //   every localStorage entry.
 // Prints `ok|FAIL ui.<step>` lines (stage ui.<step>), the first difference of each, and exits 1 on any.
@@ -69,9 +71,11 @@ async function snap(page) {
     const c = document.getElementById('map');
     const px = c.width && c.height ? c.getContext('2d').getImageData(0, 0, c.width, c.height).data : new Uint8ClampedArray();
     const d = new Uint8Array(await crypto.subtle.digest('SHA-256', px));
+    // what outerHTML leaves out: the live state of form controls, and which element has the focus
+    const form = JSON.stringify({ focus: document.activeElement?.id ?? '', controls: [...document.querySelectorAll('input, select, textarea, details')].map((e) => e.tagName === 'DETAILS' ? [e.id, e.open] : [e.id || e.name, e.value, e.checked ?? null]) });
     const store = {};
     for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); store[k] = localStorage.getItem(k); }
-    return { html, canvas: `${c.width}x${c.height} ` + Array.from(d, (b) => b.toString(16).padStart(2, '0')).join(''), store: JSON.stringify(store, Object.keys(store).sort()) };
+    return { html, form, canvas: `${c.width}x${c.height} ` + Array.from(d, (b) => b.toString(16).padStart(2, '0')).join(''), store: JSON.stringify(store, Object.keys(store).sort()) };
   });
 }
 const pixels = (page) => page.evaluate(() => { const c = document.getElementById('map'); return Array.from(c.getContext('2d').getImageData(0, 0, c.width, c.height).data); });
@@ -196,13 +200,14 @@ for (const seed of seeds) {
     const stage = `ui.${name}`;
     const s = byStage.get(stage) ?? { same: 0, diff: 0, first: null };
     byStage.set(stage, s);
-    const what = !b ? ['missing'] : ['html', 'canvas', 'store'].filter((k) => a[k] !== b[k]);
+    const what = !b ? ['missing'] : ['html', 'form', 'canvas', 'store'].filter((k) => a[k] !== b[k]);
+    if (args.includes("--dump") && b) { const dir = `${OUT}/${seed}`; mkdirSync(dir, { recursive: true }); for (const k of ["html", "form", "store"]) { writeFileSync(`${dir}/${name}.ts.${k}`, a[k]); writeFileSync(`${dir}/${name}.rs.${k}`, b[k]); } }
     if (!what.length) { s.same++; continue; }
     s.diff++;
     bad++;
     const dir = `${OUT}/${seed}`;
     mkdirSync(dir, { recursive: true });
-    if (b) for (const k of ['html', 'store']) { writeFileSync(`${dir}/${name}.ts.${k}`, a[k]); writeFileSync(`${dir}/${name}.rs.${k}`, b[k]); }
+    if (b) for (const k of ['html', 'form', 'store']) { writeFileSync(`${dir}/${name}.ts.${k}`, a[k]); writeFileSync(`${dir}/${name}.rs.${k}`, b[k]); }
     let detail = what.join('+');
     if (b && a.html !== b.html) {
       let i = 0;
@@ -210,6 +215,11 @@ for (const seed of seeds) {
       detail += ` html@${i}: ts ${JSON.stringify(a.html.slice(Math.max(0, i - 60), i + 80))} / rs ${JSON.stringify(b.html.slice(Math.max(0, i - 60), i + 80))}`;
     }
     if (b && a.canvas !== b.canvas) detail += ` canvas: ts ${a.canvas.slice(0, 24)} rs ${b.canvas.slice(0, 24)}`;
+    if (b && a.form !== b.form) {
+      let i = 0;
+      while (a.form[i] === b.form[i]) i++;
+      detail += ` form@${i}: ts ${JSON.stringify(a.form.slice(Math.max(0, i - 60), i + 80))} / rs ${JSON.stringify(b.form.slice(Math.max(0, i - 60), i + 80))}`;
+    }
     if (b && a.store !== b.store) detail += ` store: ts ${a.store.slice(0, 200)} / rs ${b.store.slice(0, 200)}`;
     s.first ??= `${seed}: ${detail}`;
     firstDiff.add(name);
