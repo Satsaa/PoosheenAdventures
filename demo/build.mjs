@@ -8,6 +8,8 @@ import { execFileSync } from 'node:child_process';
 mkdirSync('dist', { recursive: true });
 
 if (process.argv.includes('--test')) {
+  // every kind of thing is defined once, in src/content/: no code matches on a ground or prop id
+  execFileSync('node', ['check-content.mjs'], { stdio: 'inherit' });
   for (const t of ['test-logic', 'test-world', 'test-determinism', 'test-settings', 'test-scale', 'test-rivers', 'test-features', 'test-dungeon', 'test-tiles', 'test-render']) {
     await build({ entryPoints: [`src/${t}.ts`], bundle: true, platform: 'node', outfile: `dist/${t}.cjs`, logLevel: 'warning' });
   }

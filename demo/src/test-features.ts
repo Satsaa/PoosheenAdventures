@@ -2,6 +2,7 @@
 import { generateWorld } from './gen/index';
 import { requiredFor, solve } from './core/solver';
 import { T } from './core/types';
+import { tile } from './content';
 import { useSmallDefaults } from './core/settings';
 useSmallDefaults();
 const N = Number(process.argv[2] ?? 150);
@@ -22,7 +23,7 @@ const run = (name: string, settings: Record<string, unknown>, expect: (s: Record
     add('houses', d.structures?.length ?? 0);
     add('oddHouses', d.structures?.filter((s) => { const xs = s.tiles.map((t) => t % d.w), ys = s.tiles.map((t) => (t / d.w) | 0); return s.tiles.length !== (Math.max(...xs) - Math.min(...xs) + 1) * (Math.max(...ys) - Math.min(...ys) + 1); }).length ?? 0);
     let sea = 0, peaks = 0;
-    for (let t = 0; t < d.ground.length; t++) if (d.region[t] < 0) { if (d.ground[t] === T.DEEP || d.ground[t] === T.WATER) sea++; else peaks++; }
+    for (let t = 0; t < d.ground.length; t++) if (d.region[t] < 0) { if (tile(d.ground[t]).water) sea++; else peaks++; }
     add('seaShare', sea / d.ground.length); add('peakShare', peaks / d.ground.length);
     add('seaZones', w.graph.locs.filter((l) => l.id.includes('.fill')).length);
     add('docks', d.objects.filter((o) => o.style === 'dock').length);

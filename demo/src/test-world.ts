@@ -1,5 +1,6 @@
 import { generateWorld } from './gen/index';
 import { T } from './core/types';
+import { tile } from './content';
 import { useSmallDefaults } from './core/settings';
 useSmallDefaults();
 
@@ -24,7 +25,7 @@ for (let i = 0; i < N; i++) {
       const ch = (i: number) => {
         const o = d.objects.find((q) => q.y * d.w + q.x === i);
         if (o) return o.kind === 'gate' ? 'G' : o.kind === 'entrance' ? 'E' : o.kind === 'chest' ? 'C' : o.kind === 'npc' ? 'N' : o.kind === 'ledge' ? 'L' : o.kind === 'stairs' ? 'S' : 'o';
-        if (d.solid[i]) return d.ground[i] === T.WATER ? '~' : d.ground[i] === T.VOID ? ' ' : '#';
+        if (d.solid[i]) return tile(d.ground[i]).water === 'shallow' ? '~' : d.ground[i] === T.VOID ? ' ' : '#';
         return d.ground[i] === T.PATH ? ':' : String.fromCharCode(97 + d.region[i]);
       };
       for (let y = 0; y < d.h; y++) console.log(Array.from({ length: d.w }, (_, x) => ch(y * d.w + x)).join(''));

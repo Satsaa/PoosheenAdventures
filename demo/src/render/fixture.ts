@@ -2,12 +2,14 @@
 // Builds an overworld with biomes, plateaus and water, a sparse sky and underworld sharing its
 // tile coordinates, and a 3-room interior. Non-render fields of World are minimal stubs.
 import { D, T, type Dimension, type GateKind, type MapObject, type RegionInfo, type World } from '../core/types';
+import { prop, tile } from '../content';
 import { Rng, valueNoise } from '../core/rng';
 import { defaultSettings } from '../core/settings';
 
 type Biome = 'plains' | 'forest' | 'desert' | 'snow' | 'swamp' | 'volcano' | 'lake';
 
-const SOLID_DECO = new Set<number>([D.TREE, D.PINE, D.PALM, D.DEADTREE, D.ROCK, D.CACTUS, D.PILLAR, D.HOUSE, D.STALAG, D.CRYSTAL]);
+/** props that block the way (content/props.ts) */
+const solidDeco = (d: number) => !!prop(d)?.solid;
 
 function blank(id: string, name: string, kind: Dimension['kind'], w: number, h: number): Dimension {
   const n = w * h;
@@ -24,14 +26,14 @@ function finalize(d: Dimension) {
   const n = w * h;
   for (let i = 0; i < n; i++) {
     const g = d.ground[i];
-    d.solid[i] = g === T.VOID || g === T.WATER || g === T.DEEP || g === T.LAVA || g === T.WALL || g === T.CAVEWALL || SOLID_DECO.has(d.deco[i]) ? 1 : 0;
+    d.solid[i] = g === T.VOID || tile(g).liquid || tile(g).wall || solidDeco(d.deco[i]) ? 1 : 0;
   }
   // gates / objects stand on walkable tiles
   for (const o of d.objects) {
     const i = o.y * w + o.x;
     if (o.kind !== 'gate' && o.kind !== 'entrance') d.deco[i] = 0;
     if (!(o.kind === 'gate' && (o.gate === 'water' || o.gate === 'chasm'))) d.solid[i] = 0;
-    if (d.ground[i] === T.WATER || d.ground[i] === T.LAVA) d.solid[i] = 0;
+    if (tile(d.ground[i]).liquid && tile(d.ground[i]).water !== 'deep') d.solid[i] = 0;
   }
   d.zone.fill(-1);
   d.zoneLoc = [];
@@ -69,7 +71,7 @@ function freeTile(d: Dimension, rng: Rng, pred: (x: number, y: number, i: number
 
 const walkable = (d: Dimension) => (x: number, y: number, i: number) => {
   const g = d.ground[i];
-  return g !== T.VOID && g !== T.WATER && g !== T.DEEP && g !== T.LAVA && g !== T.WALL && g !== T.CAVEWALL && !SOLID_DECO.has(d.deco[i]);
+  return g !== T.VOID && !tile(g).liquid && !tile(g).wall && !solidDeco(d.deco[i]);
 };
 
 function overworld(rng: Rng, seed: number): Dimension {
@@ -150,8 +152,8 @@ function overworld(rng: Rng, seed: number): Dimension {
     while (x !== x1 || y !== y1) {
       if (x !== x1 && (y === y1 || rng.chance(0.6))) x += Math.sign(x1 - x); else y += Math.sign(y1 - y);
       const i = y * W + x;
-      if (d.ground[i] === T.GRASS || d.ground[i] === T.DIRT || d.ground[i] === T.SAND) { d.ground[i] = T.PATH; d.deco[i] = 0; }
-      else if (d.ground[i] === T.WATER || d.ground[i] === T.DEEP) { d.ground[i] = T.PLANK; d.deco[i] = 0; }
+      if (tile(d.ground[i]).soft) { d.ground[i] = T.PATH; d.deco[i] = 0; }
+      else if (tile(d.ground[i]).water) { d.ground[i] = T.PLANK; d.deco[i] = 0; }
     }
   };
   carve(village.x, village.y + 2, seeds[1].x, seeds[1].y);

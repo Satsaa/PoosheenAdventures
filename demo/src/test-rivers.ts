@@ -1,5 +1,6 @@
 import { generateWorld } from './gen/index';
 import { T } from './core/types';
+import { tile } from './content';
 import { useSmallDefaults } from './core/settings';
 useSmallDefaults();
 const N = Number(process.argv[2] ?? 200);
@@ -21,7 +22,7 @@ for (let i = 0; i < N; i++) {
     if (i === Number(process.argv[4] ?? -1)) {
       const ch = (t: number) => { const o = d.objects.find((q) => q.y * d.w + q.x === t);
         if (o) return o.gate === 'waterfall' ? 'W' : o.kind === 'gate' ? 'G' : o.kind === 'entrance' ? 'E' : o.kind === 'ledge' ? 'L' : 'o';
-        if (d.ground[t] === T.PLANK) return '='; if (d.ground[t] === T.WATER) return d.solid[t] ? String(d.elev[t]) : ','; if (d.ground[t] === T.DEEP) return '~';
+        const tl = tile(d.ground[t]); if (tl.bridge) return '='; if (tl.water === 'shallow') return d.solid[t] ? String(d.elev[t]) : ','; if (tl.water === 'deep') return '~';
         return d.solid[t] ? '#' : String.fromCharCode(97 + (d.region[t] % 26)); };
       for (let y = 0; y < d.h; y++) console.log(Array.from({ length: d.w }, (_, x) => ch(y * d.w + x)).join(''));
       console.log(d.regions.map((r) => `${r.name}(e${r.elev})`).join(' | '));

@@ -6,6 +6,7 @@ import { checkTiles, summariseIssues, tileCtx } from './core/tileset';
 import { facedAt, fieldOf, kindAt, levelAt, liftAt, surface } from './core/shape';
 import { settleTiles } from './gen/settle';
 import { D, T, type Dimension } from './core/types';
+import { tile } from './content';
 import { useSmallDefaults } from './core/settings';
 useSmallDefaults();
 
@@ -60,7 +61,7 @@ for (let i = 0; i < N; i++) {
       const x = o.x + dx, y = o.y + dy;
       if (x < 0 || y < 0 || x >= d.w || y >= d.h) continue;
       const j = y * d.w + x;
-      if (d.ground[j] === T.DEEP || d.ground[j] === T.WATER) { sea = d.elev[j]; break; }
+      if (tile(d.ground[j]).water) { sea = d.elev[j]; break; }
     }
     const depth = sea < 0 ? 99 : d.elev[o.y * d.w + o.x] - sea;
     docks++;
@@ -108,7 +109,7 @@ const expect = (name: string, d: Dimension, wants: RegExp, fixable: boolean) => 
 {
   // the case a screenshot caught: water below a bank makes a face just as lower land does
   const d = over(fresh());
-  const wet = (k: number) => d.ground[k] === T.WATER || d.ground[k] === T.DEEP;
+  const wet = (k: number) => !!tile(d.ground[k]).water;
   const i = find(d, (k) => d.solid[k] === 1 && !wet(k) && d.ground[k] !== T.VOID && wet(k + d.w) && liftAt(d, k + d.w) < liftAt(d, k) && !d.deco[k]);
   d.deco[i] = D.TREE;
   expect('a tree on a bank above water', d, /^Tree needs level ground/, true);
@@ -119,7 +120,7 @@ const expect = (name: string, d: Dimension, wants: RegExp, fixable: boolean) => 
   for (let k = 0; k < 12 && i < 0; k++) {
     d = over(k ? generateWorld('tiles-plant' + k) : fresh());
     const c = tileCtx(d);
-    try { i = find(d, (q) => d.solid[q] === 1 && c.underFace(q) && !c.edge(q) && d.ground[q] !== T.WALL && d.ground[q] !== T.WATER && d.ground[q] !== T.DEEP && !d.deco[q]); } catch { i = -1; }
+    try { i = find(d, (q) => d.solid[q] === 1 && c.underFace(q) && !c.edge(q) && !tile(d.ground[q]).built && !tile(d.ground[q]).water && !d.deco[q]); } catch { i = -1; }
   }
   if (i < 0) throw new Error('no closed ground under a wall face in 12 worlds');
   d.deco[i] = D.TREE;
@@ -137,8 +138,7 @@ const expect = (name: string, d: Dimension, wants: RegExp, fixable: boolean) => 
 {
   const d = over(fresh());
   // (a block of 3 by 4, the smallest raised place there may be: anything smaller is tidied away, which is another rule's business)
-  const open = new Set<number>([T.GRASS, T.SAND, T.STONE, T.SNOW, T.DIRT]);
-  const free = (k: number) => !d.solid[k] && open.has(d.ground[k]) && !d.objects.some((o) => Math.abs(o.x - (k % d.w)) < 2 && Math.abs(o.y - ((k / d.w) | 0)) < 2);
+  const free = (k: number) => !d.solid[k] && !!tile(d.ground[k]).natural && !d.objects.some((o) => Math.abs(o.x - (k % d.w)) < 2 && Math.abs(o.y - ((k / d.w) | 0)) < 2);
   const block = (k: number) => [0, 1, 2, 3].flatMap((r) => [0, 1, 2].map((c) => k + r * d.w + c));
   const around = (k: number) => [-1, 0, 1, 2, 3, 4].flatMap((r) => [-1, 0, 1, 2, 3].map((c) => k + r * d.w + c));
   const i = find(d, (k) => k > 2 * d.w && k < d.w * (d.h - 6) && around(k).every(free));
@@ -192,7 +192,7 @@ for (const mode of ['overworld', 'interior'] as const) {
     const said = checkTiles(d).some((x) => /a place of its own/.test(x.lacks)), want = mode === 'overworld' ? smallOut : smallIn;
     if (said !== want) fail(`${name} (${mode}): ${want ? 'too small for its walls, but not reported' : 'reported as too small, though it has room'}`);
     let tilted = 0;
-    for (let i = 0; i < d.w * d.h; i++) if (d.ground[i] !== T.VOID && d.ground[i] !== T.WATER && !d.solid[i] && !levelAt(d, i)) tilted++;
+    for (let i = 0; i < d.w * d.h; i++) if (d.ground[i] !== T.VOID && tile(d.ground[i]).water !== 'shallow' && !d.solid[i] && !levelAt(d, i)) tilted++;
     if (tilted) fail(`${name} (${mode}): ${tilted} walkable tile(s) are not level`);
   }
 }

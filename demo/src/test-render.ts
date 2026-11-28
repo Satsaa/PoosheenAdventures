@@ -5,6 +5,7 @@
 import { generateWorld } from './gen/index';
 import { useSmallDefaults } from './core/settings';
 import { T, type Dimension } from './core/types';
+import { tile } from './content';
 import { KIND, cornerAt, fieldOf, kindAt, liftAt, surface, thinAt, wallStyle } from './core/shape';
 import { bakeAtlas } from './render/bake';
 import { buildStatic, layout, FLOATS } from './render/lit/compose';
@@ -17,7 +18,7 @@ let failed = 0;
 const fail = (m: string) => { failed++; console.log('FAILED:', m); };
 const sheet = bakeAtlas(1);
 const framesOf = (prefix: string) => { const s = new Set<number>(); for (const [k, fs] of sheet.frames) if (k.startsWith(prefix)) for (const f of fs) s.add(f.y * 65536 + f.x); return s; };
-const liquid = (g: number) => g === T.WATER || g === T.DEEP || g === T.LAVA;
+const liquid = (g: number) => tile(g).liquid;
 
 const uncut = new Map<string, number>(), all = new Map<string, number>();
 const tot = { wallTiles: 0, wallBaked: 0, wallLive: 0, faceFogOwn: 0, faceFogLower: 0, cutTiles: 0, cutWithHalf: 0, corners: 0, cornersCut: 0, shoreCorners: 0, shoreDiag: 0, jambs: 0, jambsCut: 0, narrow: 0, narrowCut: 0, specks: 0, specksVoid: 0,
@@ -110,7 +111,7 @@ for (let s = 0; s < N; s++) {
               let row = '    ';
               for (let xx = cx - 5; xx <= cx + 5; xx++) {
                 const j = yy * w + xx;
-                row += xx < 0 || yy < 0 || xx >= w || yy >= h ? '   ' : dim.ground[j] === T.VOID ? ' __' : ` ${dim.elev[j]}${liquid(dim.ground[j]) ? '~' : dim.cut?.[j] ? '/' : dim.solid[j] ? (dim.ground[j] === T.WALL || dim.ground[j] === T.CAVEWALL ? 'W' : '#') : '.'}`;
+                row += xx < 0 || yy < 0 || xx >= w || yy >= h ? '   ' : dim.ground[j] === T.VOID ? ' __' : ` ${dim.elev[j]}${liquid(dim.ground[j]) ? '~' : dim.cut?.[j] ? '/' : dim.solid[j] ? (tile(dim.ground[j]).wall ? 'W' : '#') : '.'}`;
               }
               console.log(row);
             }
