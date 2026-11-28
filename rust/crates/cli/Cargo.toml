@@ -12,6 +12,7 @@ jsnum = { path = "../jsnum" }
 canon = { path = "../canon" }
 pcore = { path = "../pcore" }
 content = { path = "../content" }
+shape = { path = "../shape" }
 gen = { path = "../gen" }
 bake = { path = "../bake" }
 render = { path = "../render" }
