@@ -451,9 +451,10 @@ void main() {
   // only the level is scaled, not the texture's own small bumps (those would shadow their neighbours);
   // a pixel below its tile's level (the low half of a tile cut at 45 degrees, a bank) is scaled as low as it is
   float g = tb.z >= 128 ? L * uDepth : h + (uDepth - 1.0) * min(L, h);
-  // A: the plain height of the ground, as drawn (a wall face is its slope, not scaled), for point
-  // lights: a torch hangs on a face, below the top of its wall, and lights the face itself
-  o = vec4(0.0, clamp(max(g, 0.0) * ${CU}.0 / 255.0, 0.0, 1.0), 0.0, clamp(max(h, 0.0) * ${CU}.0 / 255.0, 0.0, 1.0));
+  // A, for point lights: the same, but a wall face as its slope (a torch hangs on a face, below the
+  // top of its wall, and lights the face itself)
+  float gl = h + (uDepth - 1.0) * min(L, h);
+  o = vec4(0.0, clamp(max(g, 0.0) * ${CU}.0 / 255.0, 0.0, 1.0), 0.0, clamp(max(gl, 0.0) * ${CU}.0 / 255.0, 0.0, 1.0));
 }`;
 
 // Sun shadows over the caster map, without marching a ray from every pixel on screen. For one sun
@@ -555,6 +556,7 @@ uniform sampler2D uOvA;
 uniform float uOvP, uOvTop;
 uniform vec2 uOvSize;
 uniform int uLSN;          // how many of the first (strongest) lights cast shadows
+uniform float uCastOn;     // 1: the caster map was drawn this frame
 uniform float uLSK, uLSSoft;
 uniform vec4 uGhost0;   // on, ghost top (dim px), ghost overview px per dim px
 uniform vec2 uGhostSize;
@@ -573,16 +575,15 @@ vec3 castAt(vec2 q) {
 // Is P in the sun's shadow? m is a shadow map for one sun direction (SUNSHADOW_FS): for every point of
 // the caster map, the highest ground and the span of what stands there as seen along the ray toward
 // the sun, each lowered by how far the ray has climbed when it gets there.
-// What is over world point q for point lights, in plain heights (tiles): the ground as drawn (wall
-// faces slope, nothing scaled by the layer's depth) and the top and underside of what stands there
-// (theirs were raised with their ground's scaled level: that is taken back out).
-vec3 castPlain(vec2 q) {
+// What is over world point q for point lights (tiles, the ground's level scaled by the layer's depth
+// as for the sun): the ground with wall faces as their slope (a torch hangs on a face and lights the
+// face itself), and the top and underside of what stands there.
+vec3 castLit(vec2 q) {
   vec2 uv = (q - uCastO) * uCastR;
   if (uv.x < 0.0 || uv.y < 0.0 || uv.x >= uCastSize.x || uv.y >= uCastSize.y) return vec3(-9.0, -9.0, 9.0);
   vec4 c = texelFetch(uCast, ivec2(uv), 0) * 255.0 / ${CU}.0;
   float g = texture(uCast, uv / vec2(textureSize(uCast, 0))).a * 255.0 / ${CU}.0;
-  float lift = (uDepth - 1.0) * c.a;
-  return vec3(g, c.r - lift, 255.0 / ${CU}.0 - c.b - lift);
+  return vec3(g, c.r, 255.0 / ${CU}.0 - c.b);
 }
 float sunOcc(sampler2D m, vec3 P) {
   vec2 uv = (P.xy - uCastO) * uCastR;
@@ -643,7 +644,7 @@ float lightOcc(vec3 P, vec3 Lp) {
     // 0.55 tile, which is most of the wall a torch hangs on, and let its light through that wall.
     if (len - t < 0.22) break;
     float u = t / len;
-    vec3 c = castPlain(P.xy + dxy * u);
+    vec3 c = castLit(P.xy + dxy * u);
     float zr = mix(P.z, Lp.z, u);
     // the ray is blocked by ground above it, or by something standing there whose volume it passes through
     occ = max(occ, max(smoothstep(0.02, 0.05 + uLSSoft * 0.35, c.x * uTerrainSh - zr), smoothstep(0.02, 0.05 + uLSSoft * 0.35, c.y - zr) * step(c.z, zr + 0.03)));
@@ -828,6 +829,10 @@ void main() {
     spec += uKeyCol * step(0.965, dot(N, hv)) * sh * 0.6;
   }
   vec3 pl = vec3(0.0);
+  // heights for point lights, the same as for the sun: the ground's level scaled by the layer's depth
+  // (a room's walls stand two tiles tall on screen; unscaled they were lower than the torches on
+  // them, and torchlight went over them onto the tops of walls beyond)
+  float zl = uCastOn > 0.5 ? castLit(P.xy).x + hp : P.z;
   for (int i = 0; i < ${32}; i++) {
     if (i >= uNL) break;
     vec4 L = uLP[i];
@@ -838,9 +843,11 @@ void main() {
     att *= att;
     vec3 l = d / max(dist, 1e-3);
     float nd = dot(N, l);
+    // the light's height in those terms (it hangs above the ground under it by what it always did)
+    float lz = uCastOn > 0.5 ? L.z + castLit(L.xy).x * (1.0 - 1.0 / uDepth) : L.z;
     // a surface above the light and facing up (wall tops, cliff tops) gets nothing from it
-    if (P.z > L.z + 0.04 && N.z > 0.6) continue;
-    float lo = (i < uLSN) ? lightOcc(vec3(P.xy, P.z + 0.03), L.xyz) * uLSK : 0.0;
+    if (zl > lz + 0.04 && N.z > 0.6) continue;
+    float lo = (i < uLSN) ? lightOcc(vec3(P.xy, zl + 0.03), vec3(L.xy, lz)) * uLSK : 0.0;
     if (mat == 5 || mat == 3) nd = (nd + 0.4) / 1.4;
     float pul = uLC[i].w > 0.0 ? 0.72 + 0.28 * sin(uTime * uMotion * uLC[i].w + L.x * 3.1 + L.y) : 1.0;
     pl += uLC[i].rgb * uPointK * toonPoint(max(nd, 0.0) * att * 1.6) * pul * (1.0 - lo);

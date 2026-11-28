@@ -1097,6 +1097,7 @@ export class LitRenderer {
     const lsN = G.lightShadows === 'off' ? 0 : G.lightShadows === 'all' ? nl : Math.min(nl, Number(G.lightShadows));
     const lsK = lsN ? Math.min(1, Math.max(0, (s - G.lightShadowsZoom + 3) / 6)) : 0;
     gl.uniform1i(pl.u.uLSN, lsK > 0 ? lsN : 0);
+    gl.uniform1f(pl.u.uCastOn, shadowsOn || G.terrainShadows ? 1 : 0);
     gl.uniform1f(pl.u.uLSK, lsK);
     gl.uniform1f(pl.u.uLSSoft, G.lightShadowsSoftness);
     gl.uniform4fv(pl.u.uLP, this.lp);

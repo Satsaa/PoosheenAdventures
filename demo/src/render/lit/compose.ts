@@ -370,7 +370,7 @@ export function buildStatic(dim: Dimension, lay: Layout, sheet: AssetSheet, seed
         if (rl) inst.sprite(rl[0], x, y, x, y, 0, top);
       }
       // wall torches on south-facing interior walls
-      if (dim.kind === 'interior' && isWallG(ground[i]) && y + 1 < h && !isWallG(ground[i + w]) && ground[i + w] !== T.VOID && (x * 7 + y * 3) % 5 === 0) {
+      if (torchAt(dim, x, y)) {
         const tl = get('torch');
         const LS = liftPx[i + w];
         if (tl) {
@@ -382,6 +382,17 @@ export function buildStatic(dim: Dimension, lay: Layout, sheet: AssetSheet, seed
     }
   }
   return { inst, torches, windows };
+}
+
+/**
+ * Does a torch hang on wall tile (x, y)? Indoors, on every fifth or so wall that faces south onto
+ * open floor: not where something stands right in front of it (a pillar, a statue), which would hide
+ * the torch and stand in its light.
+ */
+export function torchAt(dim: Dimension, x: number, y: number): boolean {
+  const { w, h, ground } = dim, i = y * w + x;
+  return dim.kind === 'interior' && isWallG(ground[i]) && y + 1 < h && !isWallG(ground[i + w]) && ground[i + w] !== T.VOID
+    && !dim.solid[i + w] && (x * 7 + y * 3) % 5 === 0;
 }
 
 /** Wall torches and lit house windows of a whole dimension (world tiles), without building sprites. */
@@ -396,7 +407,7 @@ export function staticFeatures(dim: Dimension, lay: Layout): { torches: [number,
       if (deco[i] === D.HOUSE) {
         if (y + 1 < h && deco[i + w] === D.HOUSE) continue;
         if (x % 2 === 0) windows.push([x + 0.5, y + 1.1, lay.liftPx[i] / P + 0.4]);
-      } else if (dim.kind === 'interior' && isWallG(ground[i]) && y + 1 < h && !isWallG(ground[i + w]) && ground[i + w] !== T.VOID && (x * 7 + y * 3) % 5 === 0) {
+      } else if (torchAt(dim, x, y)) {
         torches.push([x + 0.5, y + 1.05, lay.liftPx[i + w] / P + 0.6]);
       }
     }

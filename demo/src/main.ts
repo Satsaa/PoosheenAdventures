@@ -231,7 +231,7 @@ $('btnFit').addEventListener('click', () => map.fitAll());
  * A hand-drawn test map in place of the overworld (or of an interior), for checking the terrain on screen.
  * One character per tile: . grass  , sand  h closed grass a level up  H walkable grass a level up
  * k closed stone two levels up  K walkable stone two levels up  ~ sea  r shallow water
- * p planks on the water's level  P planks a level up  W built wall  f floor  t tree
+ * p planks on the water's level  P planks a level up  W built wall  f floor  i pillar  t tree
  */
 function scene(rows: string[], opts: { settle?: boolean; kind?: 'overworld' | 'interior' } = {}): void {
   const kind = opts.kind ?? 'overworld';
@@ -242,7 +242,7 @@ function scene(rows: string[], opts: { settle?: boolean; kind?: 'overworld' | 'i
     region: new Int16Array(n).fill(kind === 'overworld' ? 0 : -1), zone: new Int32Array(n).fill(-1), zoneLoc: [start], regions: old.regions.slice(0, 1), objects: [], lip: undefined, cut: undefined, flow: undefined };
   const L: Record<string, [number, number, number, number?]> = {
     '.': [T.GRASS, 1, 0], ',': [T.SAND, 1, 0], h: [T.GRASS, 2, 1], H: [T.GRASS, 2, 0], k: [T.STONE, 3, 1], K: [T.STONE, 3, 0],
-    '~': [T.DEEP, 1, 1], r: [T.WATER, 1, 1], p: [T.PLANK, 1, 0], P: [T.PLANK, 2, 0], W: [T.WALL, 1, 1], f: [T.FLOOR, 1, 0], t: [T.GRASS, 1, 1, D.TREE], ' ': [T.VOID, 0, 1],
+    '~': [T.DEEP, 1, 1], r: [T.WATER, 1, 1], p: [T.PLANK, 1, 0], P: [T.PLANK, 2, 0], W: [T.WALL, 1, 1], f: [T.FLOOR, 1, 0], i: [T.FLOOR, 1, 1, D.PILLAR], t: [T.GRASS, 1, 1, D.TREE], ' ': [T.VOID, 0, 1],
   };
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const [g, e, so, de] = L[rows[y][x] ?? ' '] ?? L['.'], i = y * w + x;
