@@ -1,6 +1,9 @@
 // GL gate: the Rust renderer must make the same WebGL2 calls as the TS renderer, frame by frame, and
 // leave the same pixels in the canvas, on every view of parity/ts/views.mjs.
-//   node parity/gl.mjs [--views <regexp over view names>] [--config <name>] [--rs-only] [--no-build] [--max <n>]
+//   node parity/gl.mjs [--views <regexp over view names>] [--config <name>] [--rs-only] [--no-build] [--max <n>] [--engine]
+// --engine: the Rust renderer takes its inputs from the Rust engine (bake and render crates, over the
+// world the Rust generator makes from the capture's seed) instead of the capture, and each of them
+// must be the capture's too (gl::checked); dimensions the Rust world lacks (the scenes) use the capture's.
 // For each configuration of CONFIGS (the shipped graphics settings over every view; other settings,
 // particles and animation over some), in parity/out/gl/<config>/:
 // 1. parity/ts/gl-capture.mjs renders the views with the TS page, recording each renderer call's
@@ -62,12 +65,14 @@ async function replay(TS, RS) {
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
-  page.on('console', (m) => { if ((m.type() === 'error' || m.type() === 'warning') && !/GL Driver Message|Failed to load resource/.test(m.text())) errors.push(`console.${m.type()}: ${m.text()}`); });
+  page.on('console', (m) => { if (m.text().startsWith('panic')) console.error(m.text()); if ((m.type() === 'error' || m.type() === 'warning') && !/GL Driver Message|Failed to load resource/.test(m.text())) errors.push(`console.${m.type()}: ${m.text()}`); });
   await page.goto(pathToFileURL(resolve('demo/dist/rust.html')).href + '?glreplay');
   await page.waitForFunction(() => !!window.poosheenRust, null, { polling: 50 });
-  await page.evaluate(() => {
+  await page.evaluate((engine) => {
     const bins = new Map();
-    const rp = new window.poosheenRust.GlReplay((sha) => bins.get(sha));
+    const get = (sha) => bins.get(sha);
+    const rp = engine ? window.poosheenRust.GlReplay.checked(get, engine, undefined) : new window.poosheenRust.GlReplay(get);
+    window.__counts = () => Array.from(rp.counts());
     window.__feed = (lines, newBins, want) => {
       for (const [sha, b64] of newBins) {
         const s = atob(b64), u = new Uint8Array(s.length);
@@ -88,7 +93,7 @@ async function replay(TS, RS) {
       window.__glrec.drain();
       return out;
     };
-  });
+  }, args.includes('--engine') ? opt('--seed', 'render-check') : null);
 
   const out = sink(RS);
   const sent = new Set();
@@ -141,7 +146,9 @@ async function replay(TS, RS) {
     if (report.length >= maxDiff) break;
   }
   await flush();
+  const counts = await page.evaluate(() => window.__counts()).catch(() => []);
   await browser.close();
+  if (counts.length) console.log(`\nengine: ${counts[0]} answers checked against the capture, ${counts[1]} from the capture alone (dimensions the Rust world lacks)`);
   const shots = tsCalls.filter((c) => c.pixels).length;
   console.log(`\n${events} of ${tsCalls.length} renderer calls replayed: ${bad} with other GL calls, ${failed} with replay errors; ${shots - badPx} of ${shots} checked frames pixel-identical`);
   if (report.length) console.log('first differences:\n  ' + report.join('\n  '));

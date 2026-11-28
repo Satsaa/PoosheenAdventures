@@ -11,6 +11,9 @@ workspace = true
 jsnum = { path = "../jsnum" }
 pcore = { path = "../pcore" }
 canon = { path = "../canon" }
+render = { path = "../render" }
+bake = { path = "../bake" }
+gen = { path = "../gen" }
 base64 = "0.22"
 wasm-bindgen = "=0.2.130"
 js-sys = "0.3"
