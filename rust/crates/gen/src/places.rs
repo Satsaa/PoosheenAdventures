@@ -2,7 +2,7 @@
 //! (`realise`, `elderGift`, `placeItem`). Split from `regions.rs` by size.
 
 use jsnum::math;
-use pcore::pending::content::{gates, DUNGEON_NAMES, NPC_NAMES};
+use content::{gate, DUNGEON_NAMES, NPC_NAMES};
 use pcore::req::{has, NONE};
 use pcore::rng::{child_seed, Rng};
 use pcore::types::{CheckKind, GateKind, HEdge, HKind, ItemId, Npc, NpcStage, ObjKind, Quest, QuestStep, Req};
@@ -123,7 +123,7 @@ fn elder_gift(ctx: &mut Ctx, region: RegionId, p: PId) {
 
 /// A loose item: cave, gated alcove, or chest in the open. `main` items never hide behind later tools.
 pub fn place_item(ctx: &mut Ctx, rng: &mut Rng, region: RegionId, item: &str, caps: &[ItemId], main: bool, force_alcove: bool) {
-    let gateable: Vec<ItemId> = caps.iter().filter(|c| gates(c).is_some() && (*c != "sundial" || ctx.settings.time_doors)).cloned().collect();
+    let gateable: Vec<ItemId> = caps.iter().filter(|c| gate(c).is_some() && (*c != "sundial" || ctx.settings.time_doors)).cloned().collect();
     let roll = if force_alcove { 0.5 } else { rng.next() };
     let what = ctx.items.get(item).unwrap().name.clone();
     let r = ctx.region(region);
@@ -170,7 +170,7 @@ pub fn place_item(ctx: &mut Ctx, rng: &mut Rng, region: RegionId, item: &str, ca
         ctx.node_mut(rh).children.push(s.node);
     } else if roll < 0.8 && !gateable.is_empty() {
         let index_of = |c: &ItemId| gateable.iter().position(|x| x == c).unwrap() as f64;
-        let g = gates(rng.weighted(&gateable, |c| 1.0 + index_of(c))).unwrap();
+        let g = gate(rng.weighted(&gateable, |c| 1.0 + index_of(c))).unwrap();
         let node = place(ctx, region, "alcove", &format!("{} alcove", g.label), &[item.to_owned()], g.req.clone());
         if main {
             ctx.node_mut(node).entry_caps = caps.to_vec();

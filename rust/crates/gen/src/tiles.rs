@@ -1,0 +1,425 @@
+//! Port of `demo/src/gen/tiles.ts`.
+//! Blueprint -> tile maps, then PROVE the maps say the same thing as the logic graph:
+//! flood-fill the walkable tiles into zones and check every edge, gate and object against it.
+//! (Split by size: rivers and seas becoming logic, and the one-way drops they make unsafe, are in
+//! `tiles_water.rs`; the dumps of the working state in `encode_tiles.rs`.)
+
+use canon::CV;
+use jsnum::{JsMap, JsSet};
+use pcore::trace::trace;
+use pcore::types::{DimKind, DimPos, Dimension, Dir, LocId, LogicGraph, ObjKind, Xy};
+
+use crate::blueprint::{Ctx, HId};
+use crate::encode_tiles::{features_cv, layers_cv, st_cv};
+use crate::interior_tiles::realise_interior;
+use crate::logic::Blueprint;
+use crate::logic_loops::finish_tree;
+use crate::settle::{settle_shape, settle_tiles, Terrain};
+use crate::stack_base::{carve_openings, init_stack, map_obj, ST};
+use crate::stack_features::{place_features, SeaOpts};
+use crate::tiles_water::{add_rivers, add_seas, settle_one_ways};
+
+pub struct TileResult {
+    pub dims: Vec<Dimension>,
+    pub problems: Vec<String>,
+}
+
+/// `{ dim, barriers, anchors }` of an interior (a stack's are its `ST`'s own).
+pub struct Layer {
+    pub dim: Dimension,
+    pub barriers: JsMap<usize, String>,
+    pub anchors: JsMap<usize, LocId>,
+}
+
+/// The layers: every stack's, then every interior's.
+pub struct Layers {
+    pub sts: Vec<ST>,
+    pub ins: Vec<Layer>,
+}
+
+impl Layers {
+    pub fn len(&self) -> usize {
+        self.sts.len() + self.ins.len()
+    }
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+    pub fn get(&self, k: usize) -> (&Dimension, &JsMap<usize, String>, &JsMap<usize, LocId>) {
+        if k < self.sts.len() {
+            let s = &self.sts[k];
+            (&s.dim, &s.barriers, &s.anchors)
+        } else {
+            let l = &self.ins[k - self.sts.len()];
+            (&l.dim, &l.barriers, &l.anchors)
+        }
+    }
+    pub fn get_mut(&mut self, k: usize) -> (&mut Dimension, &JsMap<usize, String>, &JsMap<usize, LocId>) {
+        if k < self.sts.len() {
+            let s = &mut self.sts[k];
+            (&mut s.dim, &s.barriers, &s.anchors)
+        } else {
+            let n = self.sts.len();
+            let l = &mut self.ins[k - n];
+            (&mut l.dim, &l.barriers, &l.anchors)
+        }
+    }
+}
+
+/// Loops the map has no room for are taken out of the graph again; they were never needed.
+pub(crate) fn drop_edge(ctx: &mut Ctx, tree: HId, edge_id: &str, dropped: &mut usize) {
+    let Some(k) = ctx.edges.iter().position(|e| e.id == edge_id) else { return };
+    let e = ctx.edges.remove(k);
+    for &w in &ctx.node(tree).children.clone() {
+        ctx.node_mut(w).edges.retain(|h| !(h.a == e.a && h.b == e.b && h.gate == e.gate));
+    }
+    *dropped += 1;
+}
+
+/// `Err`: the attempt is cramped (something did not fit and another attempt will follow, so
+/// nothing more is worked out for it), with the first problem.
+pub fn realise_tiles(bp: &mut Blueprint, seed: f64, can_retry: bool) -> Result<TileResult, String> {
+    let mut problems: Vec<String> = Vec::new();
+    let tree = bp.tree;
+    let mut dropped = 0;
+    let mut sts: Vec<ST> = Vec::new();
+    // each stack's terrain as the first wall pass left it: the last pass only looks where it changed since
+    let mut settled: Vec<Terrain> = Vec::new();
+    for si in 0..bp.ctx.stacks.len() {
+        let s = bp.ctx.settings.clone();
+        let part = &bp.ctx.stacks[si].part;
+        let mut st = init_stack(&bp.ctx, si, part.gw, part.gh, seed, s.border_wobble, s.scenery, s.river_width, s.lava);
+        let id = bp.ctx.stacks[si].id.clone();
+        trace(&format!("stack.init.{id}"), || st_cv(&bp.ctx, &st, 0));
+        carve_openings(&mut bp.ctx, &mut st, &mut |ctx, e| drop_edge(ctx, tree, e, &mut dropped));
+        trace(&format!("stack.carve.{id}"), || st_cv(&bp.ctx, &st, 0));
+        // the walls are settled now, on the bare terrain, before anything is placed: every building,
+        // object and prop then goes onto ground that already has its final shape
+        {
+            let barriers = &st.barriers;
+            let gate = |i: usize| barriers.has(&i);
+            settle_shape(&mut st.dim, &gate, &gate, None);
+        }
+        settled.push(Terrain { elev: st.dim.elev.clone(), solid: st.dim.solid.clone(), ground: st.dim.ground.clone() });
+        close_cut_off(&mut st);
+        trace(&format!("stack.shape.{id}"), || st_cv(&bp.ctx, &st, 0));
+        sts.push(st);
+    }
+    let s0 = bp.ctx.settings.clone();
+    let sea = SeaOpts { boat: bp.plan.tools.iter().any(|t| t == "boat"), ferries: s0.ferries, outcrops: s0.outcrops };
+    let mut doors = place_features(&mut bp.ctx, &mut sts, &mut |ctx, e| drop_edge(ctx, tree, e, &mut dropped), &sea);
+    trace("features", || features_cv(&bp.ctx, &sts, &doors));
+    for st in &sts {
+        problems.extend(st.problems.iter().cloned());
+    }
+    // something did not fit and there is another attempt to come: stop here, the rest would be thrown away
+    if can_retry && !problems.is_empty() {
+        return Err(problems.swap_remove(0));
+    }
+    let mut layers = Layers { sts, ins: vec![] };
+
+    // interiors, linked both ways to the door that leads to them
+    for ii in 0..bp.ctx.interiors.len() {
+        let ib = &bp.ctx.interiors[ii];
+        let mut it = realise_interior(ib, seed);
+        if !ib.floor.is_some_and(|f| f != 0.0 && !f.is_nan()) {
+            // (an upper or lower floor is reached by stairs, which the interior placed itself)
+            let mut ways = vec![(ib.entrance_edge.clone(), it.exit.clone())];
+            for x in ib.exits.as_deref().unwrap_or(&[]) {
+                ways.push((x.edge_id.clone(), it.exits.get(&x.edge_id).unwrap().clone()));
+            }
+            for (k, (edge_id, at)) in ways.into_iter().enumerate() {
+                let Some(door) = doors.get_mut(&edge_id) else {
+                    problems.push(format!("{} has no entrance on the map", ib.name));
+                    continue;
+                };
+                layers.sts[door.st].dim.objects[door.obj].to = Some(DimPos { dim: it.dim.id.clone(), x: at.x, y: at.y });
+                let back = DimPos { dim: door.dim.clone(), x: door.x as f64, y: door.y as f64 };
+                if k == 0 {
+                    it.dim.parent = Some(back.clone());
+                }
+                let mut o = map_obj(format!("x.{edge_id}"), ObjKind::Entrance, 0, 0, "Way out");
+                (o.x, o.y) = (at.x, at.y);
+                o.style = Some("exit".into());
+                o.dir = Some(Dir::S);
+                o.edge_id = Some(edge_id);
+                o.to = Some(back);
+                it.dim.objects.push(o);
+            }
+        }
+        layers.ins.push(Layer { dim: it.dim, barriers: it.barriers, anchors: it.anchors });
+    }
+
+    trace("interiors", || layers_cv(&layers));
+    let graph = bp.graph();
+    for k in 0..layers.len() {
+        zones(&mut layers, k, &graph, &mut problems);
+    }
+    trace("zones", || layers_cv(&layers));
+    let over = layers.sts.iter().position(|st| st.dim.id == "over");
+    let mut wet: JsSet<String> = JsSet::new();
+    for k in 0..layers.sts.len() {
+        for id in add_rivers(bp, &mut layers.sts[k], &mut problems).iter() {
+            wet.add(id.clone());
+        }
+    }
+    if let Some(o) = over {
+        for id in add_seas(bp, &mut layers.sts[o]).iter() {
+            wet.add(id.clone());
+        }
+    }
+    if !wet.is_empty() || dropped > 0 {
+        settle_one_ways(bp, &mut layers);
+        finish_tree(tree, &mut bp.ctx);
+    }
+    trace("water", || CV::Obj(vec![("layers".into(), layers_cv(&layers)), ("wet".into(), CV::Arr(wet.iter().map(|s| CV::Str(s.clone())).collect()))]));
+    // props and walls get what the tile table says they need (the checker then confirms it)
+    for k in 0..layers.len() {
+        let (dim, barriers, anchors) = layers.get_mut(k);
+        let keep = |i: usize| barriers.has(&i) || anchors.has(&i);
+        let gate = |i: usize| barriers.has(&i);
+        settle_tiles(dim, &keep, &gate, settled.get(k));
+    }
+    trace("settled", || layers_cv(&layers));
+    verify(&layers, &bp.graph(), &mut problems, &mut wet)?;
+
+    // coordinates the rest of the app wants
+    let mut loc_at: JsMap<LocId, Xy> = JsMap::new();
+    for k in 0..layers.len() {
+        let (dim, _, anchors) = layers.get(k);
+        let w = dim.w as usize;
+        for (&i, loc) in anchors.iter() {
+            loc_at.set(loc.clone(), Xy { x: (i % w) as f64, y: (i / w) as f64 });
+        }
+    }
+    for loc in bp.graph_locs.iter_mut() {
+        if let Some(p) = loc_at.get(&loc.id) {
+            loc.x = p.x;
+            loc.y = p.y;
+        }
+    }
+    for k in 0..layers.len() {
+        let (dim, _, _) = layers.get(k);
+        for o in &dim.objects {
+            let Some(npc_id) = &o.npc_id else { continue };
+            let stage = bp.ctx.npcs.iter_mut().find(|n| &n.id == npc_id).and_then(|n| n.stages.get_mut(o.stage.unwrap_or(0.0) as usize));
+            if let Some(stage) = stage {
+                stage.x = o.x;
+                stage.y = o.y;
+            }
+        }
+    }
+    let Layers { sts, ins } = layers;
+    Ok(TileResult { dims: sts.into_iter().map(|s| s.dim).chain(ins.into_iter().map(|l| l.dim)).collect(), problems })
+}
+
+/// The wall pass closes ground: each region keeps the piece of open ground its openings lead to
+/// (failing that, its largest), and whatever was cut off from it becomes closed ground too, so
+/// nothing is ever placed in a pocket nobody can reach.
+fn close_cut_off(st: &mut ST) {
+    let w = st.dim.w as usize;
+    let n = w * st.dim.h as usize;
+    let mut comp = vec![-1i32; n];
+    let (mut size, mut gated): (Vec<usize>, Vec<usize>) = (Vec::new(), Vec::new());
+    for s0 in 0..n {
+        if comp[s0] >= 0 || st.dim.solid[s0] != 0 || st.owner[s0] < 0 || st.barriers.has(&s0) {
+            continue;
+        }
+        let id = size.len();
+        let mut todo = vec![s0];
+        comp[s0] = id as i32;
+        size.push(0);
+        gated.push(0);
+        while let Some(i) = todo.pop() {
+            let x = i % w;
+            size[id] += 1;
+            let ii = i as i64;
+            for j in [if x > 0 { ii - 1 } else { -1 }, if x < w - 1 { ii + 1 } else { -1 }, ii - w as i64, ii + w as i64] {
+                if j < 0 || j >= n as i64 {
+                    continue;
+                }
+                let j = j as usize;
+                if st.barriers.has(&j) {
+                    gated[id] += 1;
+                    continue;
+                }
+                if comp[j] >= 0 || st.dim.solid[j] != 0 || st.owner[j] != st.owner[s0] {
+                    continue;
+                }
+                comp[j] = id as i32;
+                todo.push(j);
+            }
+        }
+    }
+    for r in 0..st.interior.len() {
+        let tiles = std::mem::take(&mut st.interior[r]);
+        let mut ids: Vec<i32> = Vec::new();
+        for &i in &tiles {
+            if comp[i] >= 0 && !ids.contains(&comp[i]) {
+                ids.push(comp[i]);
+            }
+        }
+        if ids.is_empty() {
+            st.interior[r] = tiles;
+            continue;
+        }
+        ids.sort_by(|&a, &b| {
+            let (a, b) = (a as usize, b as usize);
+            let d = gated[b] as f64 - gated[a] as f64;
+            jsnum::ordering(if d != 0.0 { d } else { size[b] as f64 - size[a] as f64 })
+        });
+        let best = ids[0];
+        for &i in &tiles {
+            if comp[i] >= 0 && comp[i] != best && st.reserved[i] == 0 {
+                st.dim.solid[i] = 1;
+                st.border[i] = 1;
+            }
+        }
+        st.interior[r] = tiles.into_iter().filter(|&i| comp[i] == best).collect();
+    }
+}
+
+/// Flood-fill walkable tiles into zones. Gate tiles separate zones; each zone must hold exactly one anchor.
+fn zones(layers: &mut Layers, k: usize, g: &LogicGraph, problems: &mut Vec<String>) {
+    let (dim, barriers, anchors) = layers.get_mut(k);
+    let w = dim.w as usize;
+    let n = w * dim.h as usize;
+    let mut comp = vec![-1i64; n];
+    // (later objects on a tile replace earlier ones, as in a Map built from the list)
+    let mut obj_at: JsMap<usize, usize> = JsMap::new();
+    for (k, o) in dim.objects.iter().enumerate() {
+        obj_at.set((o.y * dim.w + o.x) as usize, k);
+    }
+    for s in 0..n {
+        if dim.solid[s] != 0 || barriers.has(&s) || comp[s] >= 0 {
+            continue;
+        }
+        let mut tiles = vec![s];
+        comp[s] = s as i64;
+        let mut locs: JsSet<LocId> = JsSet::new();
+        let mut k = 0;
+        while k < tiles.len() {
+            let i = tiles[k];
+            if let Some(a) = anchors.get(&i).filter(|a| !a.is_empty()) {
+                locs.add(a.clone());
+            }
+            let x = i % w;
+            let ii = i as i64;
+            for j in [if x > 0 { ii - 1 } else { -1 }, if x < w - 1 { ii + 1 } else { -1 }, ii - w as i64, ii + w as i64] {
+                if j < 0 || j >= n as i64 {
+                    continue;
+                }
+                let j = j as usize;
+                if comp[j] >= 0 || dim.solid[j] != 0 || barriers.has(&j) {
+                    continue;
+                }
+                comp[j] = s as i64;
+                tiles.push(j);
+            }
+            k += 1;
+        }
+        if locs.len() == 1 {
+            dim.zone_loc.push(locs.first().unwrap().clone());
+            let z = dim.zone_loc.len() as i32 - 1;
+            for &i in &tiles {
+                dim.zone[i] = z;
+            }
+        } else if locs.is_empty() {
+            // a walkable scrap nobody owns: close it, unless something was placed in it
+            for &i in &tiles {
+                if let Some(&o) = obj_at.get(&i) {
+                    problems.push(format!("{} sits in an unowned pocket of {}", dim.objects[o].label, dim.name));
+                }
+                dim.solid[i] = 1;
+                if dim.deco[i] == 0 && dim.kind != DimKind::Sky {
+                    dim.deco[i] = content::D::ROCK;
+                }
+            }
+        } else {
+            problems.push(format!("zones leak into each other in {}: {}", dim.name, locs.iter().cloned().collect::<Vec<_>>().join(" + ")));
+        }
+    }
+    // a gate tile is drawn with the zone on its near side
+    let edge: JsMap<&str, &pcore::types::Edge> = g.edges.iter().map(|e| (e.id.as_str(), e)).collect();
+    for (&i, id) in barriers.iter() {
+        let a = edge.get(id.as_str()).map_or("", |e| e.a.as_str());
+        dim.zone[i] = dim.zone_loc.iter().position(|l| l == a).map_or(-1, |p| p as i32);
+    }
+}
+
+/// `Err`: what the TS throws (an entrance on an edge that is no longer in the graph).
+fn verify(layers: &Layers, g: &LogicGraph, problems: &mut Vec<String>, realised: &mut JsSet<String>) -> Result<(), String> {
+    let edge: JsMap<&str, &pcore::types::Edge> = g.edges.iter().map(|e| (e.id.as_str(), e)).collect();
+    let check: JsMap<&str, &pcore::types::Check> = g.checks.iter().map(|c| (c.id.as_str(), c)).collect();
+    let source: JsMap<&str, &pcore::types::Source> = g.sources.iter().map(|s| (s.id.as_str(), s)).collect();
+    let show = |l: &Option<&str>| l.unwrap_or("undefined").to_owned();
+    for k in 0..layers.len() {
+        let (dim, barriers, _) = layers.get(k);
+        let w = dim.w as i64;
+        let n = dim.zone.len() as i64;
+        // land zones only: river water has a zone of its own, but a gate is judged by the ground on either side
+        let loc_of = |i: i64| -> Option<&str> {
+            if i < 0 || i >= n {
+                return None;
+            }
+            let iu = i as usize;
+            if barriers.has(&iu) || dim.solid[iu] != 0 || dim.zone[iu] < 0 {
+                None
+            } else {
+                dim.zone_loc.get(dim.zone[iu] as usize).map(String::as_str)
+            }
+        };
+        // every gate (one tile, or a whole band of water) has exactly the two zones of its edge on either side
+        let mut sides_of: JsMap<&str, JsSet<&str>> = JsMap::new();
+        for (&i, id) in barriers.iter() {
+            let i = i as i64;
+            let sides = sides_of.get_or_insert_with(id.as_str(), JsSet::new);
+            for j in [i - 1, i + 1, i - w, i + w] {
+                if let Some(l) = loc_of(j) {
+                    sides.add(l);
+                }
+            }
+        }
+        for (&id, sides) in sides_of.iter() {
+            match edge.get(id) {
+                None => problems.push(format!("gate without an edge in {}", dim.name)),
+                Some(e) => {
+                    if sides.len() != 2 || !sides.has(e.a.as_str()) || !sides.has(e.b.as_str()) {
+                        problems.push(format!("gate {id} in {} joins [{}] instead of {} / {}", dim.name, sides.iter().copied().collect::<Vec<_>>().join(", "), e.a, e.b));
+                    }
+                }
+            }
+            realised.add(id.to_owned());
+        }
+        // every object stands in the zone the logic says it is in
+        for o in &dim.objects {
+            let here = loc_of((o.y * dim.w + o.x) as i64);
+            let want = if let Some(c) = o.check_id.as_ref().filter(|c| !c.is_empty()) {
+                check.get(c.as_str()).map(|c| c.loc.as_str())
+            } else if let Some(s) = o.source_id.as_ref().filter(|s| !s.is_empty()) {
+                source.get(s.as_str()).map(|s| s.loc.as_str())
+            } else {
+                None
+            };
+            if let Some(want) = want.filter(|w| !w.is_empty()) {
+                if here != Some(want) {
+                    problems.push(format!("{} is in {} but logic says {want}", o.label, show(&here)));
+                }
+            }
+            if o.kind == ObjKind::Entrance {
+                if let Some(eid) = o.edge_id.as_ref().filter(|e| !e.is_empty()) {
+                    let Some(e) = edge.get(eid.as_str()) else { return Err("Cannot read properties of undefined (reading 'a')".into()) };
+                    if here != Some(e.a.as_str()) && here != Some(e.b.as_str()) {
+                        problems.push(format!("{} stands in {}, not on its edge {} / {}", o.label, show(&here), e.a, e.b));
+                    }
+                    realised.add(eid.clone());
+                }
+            }
+        }
+    }
+    for e in &g.edges {
+        if !realised.has(&e.id) {
+            problems.push(format!("edge {} — {} has no gate or door on any map", e.a, e.b));
+        }
+    }
+    Ok(())
+}

@@ -1,0 +1,467 @@
+//! Port of `demo/src/content/tiles.ts`.
+//!
+//! THE GROUND REGISTRY. One entry per ground (the T.* ids of a dimension's ground array) holding
+//! everything about it: what it is to the rules (floor, wall, liquid), where it belongs, how it
+//! blends with its neighbours, how its texture is baked, the face texture under it, the shape of
+//! its raised corners, its particles and how its water behaves. Code asks `tile(g).<property>`; it
+//! never compares a ground against a list of ids.
+
+use crate::ids::T;
+use canon::Canon;
+use pcore::types::DimKind;
+
+/// `WallMode` of `core/shape.ts` (`'room' | 'outdoor'`). Defined here because the registry needs it
+/// and `core/shape.ts` itself asks the registry (so its port sits above this crate).
+#[derive(Canon, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[canon(rename_all = "lowercase")]
+pub enum WallMode {
+    Room,
+    Outdoor,
+}
+
+/// How the ground texture is baked (render/bake/ground.ts turns a recipe into texels).
+#[derive(Canon, Clone, Copy, Debug, PartialEq)]
+#[canon(tag = "kind", rename_all = "lowercase")]
+pub enum BakeRecipe {
+    /** short meadow grass with grain bumps */
+    Grass,
+    /** wind ripples */
+    Ripples,
+    /** earth with pebbles in a voronoi of `cells` cells per tile */
+    Pebbles { cells: f64, seed: f64 },
+    /** slabs of rock along voronoi edges; `seed` is added to the tile's seed, or `shared` replaces it (one pattern for every variant) */
+    Slabs { cells: f64, seed: f64, shared: Option<f64> },
+    Snow,
+    /** clear, calm water: two close shades in broad blotches */
+    Calm,
+    /** rough deep water: dark choppy ridges */
+    Chop,
+    /** square floor tiles of `size` px with grout */
+    Tiles { size: f64 },
+    /** flagstones of `size` px, rows offset by half a stone */
+    Flagstones { size: f64 },
+    /** cave floor: voronoi cells with dark cracks */
+    Cells { cells: f64, seed: f64 },
+    Puffs,
+    /** molten rock with a cooled crust, emissive between the plates */
+    Magma { cells: f64, seed: f64 },
+    Planks,
+    /** marsh: grass tussocks with pools of water between */
+    Pools,
+}
+
+/// The face texture of a wall under a ground.
+#[derive(Canon, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[canon(rename_all = "lowercase")]
+pub enum FaceKind {
+    Earth,
+    Sandstone,
+    Rock,
+    Ice,
+    Brick,
+    Cave,
+    Cloud,
+    Wood,
+    Water,
+    Sea,
+    Lava,
+}
+
+/// How the outer corners of raised ground are cut (render/bake/ground.ts SHAPE_R).
+#[derive(Canon, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[canon(rename_all = "lowercase")]
+pub enum CornerShape {
+    Round,
+    Chamfer,
+    Rock,
+}
+
+/// Material channel of the ground texture (render/bake/sheet.ts MAT).
+#[derive(Canon, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum GroundMat {
+    #[canon(rename = "DIFFUSE")]
+    Diffuse,
+    #[canon(rename = "WATER")]
+    Water,
+    #[canon(rename = "LAVA")]
+    Lava,
+    #[canon(rename = "CLOUD")]
+    Cloud,
+    #[canon(rename = "FOLIAGE")]
+    Foliage,
+}
+
+/// Rows of the wall table (core/shape.ts WALL_STYLES) a ground can ask for instead of its map's default.
+#[derive(Canon, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[canon(rename_all = "lowercase")]
+pub enum WallStyleName {
+    Outdoor,
+    Rampart,
+    Cave,
+    Built,
+}
+
+/// Ambient particles a ground gives off (render/particles.ts).
+#[derive(Canon, Clone, Copy, Debug, PartialEq, Eq)]
+#[canon(tag = "kind", rename_all = "camelCase")]
+pub enum Emitter {
+    /** fireflies and leaves near trees, pollen in the open */
+    Meadow { firefly: &'static str },
+    Snowfall,
+    Embers,
+    Dust,
+    Wisps,
+    Glints,
+    /** blown sand */
+    SandPollen,
+}
+
+/// `TileDef['is']`: floor: can be stood on; wall: built or natural wall; liquid: water, lava; none: nothing there
+#[derive(Canon, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[canon(rename_all = "lowercase")]
+pub enum TileIs {
+    Floor,
+    Wall,
+    Liquid,
+    None,
+}
+
+/// `TileDef['water']`: shallow (ponds, rivers, falls) or deep (the open sea)
+#[derive(Canon, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[canon(rename_all = "lowercase")]
+pub enum WaterKind {
+    Shallow,
+    Deep,
+}
+
+/// `Partial<Record<DimKind, WallStyleName>>`: the wall table row per kind of map, where given.
+#[derive(Canon, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WallsByKind {
+    pub overworld: Option<WallStyleName>,
+    pub underworld: Option<WallStyleName>,
+    pub sky: Option<WallStyleName>,
+    pub interior: Option<WallStyleName>,
+}
+
+impl WallsByKind {
+    /// `walls[kind]`
+    pub fn get(&self, kind: DimKind) -> Option<WallStyleName> {
+        match kind {
+            DimKind::Overworld => self.overworld,
+            DimKind::Underworld => self.underworld,
+            DimKind::Sky => self.sky,
+            DimKind::Interior => self.interior,
+        }
+    }
+}
+
+#[derive(Canon, Clone, Copy, Debug, PartialEq)]
+pub struct TileDef {
+    pub id: u8,
+    /** what the tile checker calls it */
+    pub name: &'static str,
+    /** floor: can be stood on; wall: built or natural wall; liquid: water, lava; none: nothing there */
+    pub is: TileIs,
+    /** (is === 'liquid'): flat, low, gets shore foam, never blends with another liquid */
+    pub liquid: bool,
+    /** (is === 'wall') */
+    pub wall: bool,
+    /** the kinds of map it belongs on */
+    pub on: &'static [DimKind],
+    /** wall patterns it has when it stands above its neighbours (every tile also has the lip) */
+    pub faces: &'static [WallMode],
+    /** blend priority: higher bleeds into lower neighbours; < 0 never blends */
+    pub prio: f64,
+    /** water: shallow (ponds, rivers, falls) or deep (the open sea) */
+    pub water: Option<WaterKind>,
+    /** the ground texture's colour ramp, dark to light (none: the stone ramp stands in) */
+    pub ramp: Option<&'static [&'static str]>,
+    /** the rim colours of a raised top, where they are not the ground's own ramp */
+    pub coping: Option<&'static [&'static str]>,
+    pub mat: GroundMat,
+    pub bake: Option<BakeRecipe>,
+    /** the texture of a wall face under this ground */
+    pub face: FaceKind,
+    /** a wall under this ground shows the face of that ground (earth under what grows or is trodden) */
+    pub face_ground: Option<u8>,
+    /** a cliff face under it starts with a lip of the ground itself, dripping over the edge */
+    pub lip: bool,
+    /** corner shape of a raised top */
+    pub shape: CornerShape,
+    /** outer-corner radius in px of shader-drawn rims (+16 = chamfer instead of round) */
+    pub corner_r: f64,
+    /** has baked rim pieces for raised edges */
+    pub rims: bool,
+    /** the ground texture may be drawn mirrored (not for tiled, gridded or wall grounds) */
+    pub flip: bool,
+    /** the wall table row it follows instead of its map's default */
+    pub walls: Option<WallsByKind>,
+    pub particles: Option<Emitter>,
+    /** built by hand (not natural rock) */
+    #[canon(flag)]
+    pub built: bool,
+    /** molten rock: a liquid, but not water (it sets no water level) */
+    #[canon(flag)]
+    pub molten: bool,
+    /** glows: emissive in the overview, and lights its surroundings */
+    #[canon(flag)]
+    pub glows: bool,
+    /** tint of the shore foam around it */
+    pub shore_tint: Option<[f64; 3]>,
+    /** foam where it falls from a higher tile of itself onto a lower one */
+    #[canon(flag)]
+    pub fall_foam: bool,
+    /** a deck (bridges and jetties): no wall under it, rails where it spans water */
+    #[canon(flag)]
+    pub bridge: bool,
+    /** natural open ground outdoors (not a path, a marsh or a deck) */
+    #[canon(flag)]
+    pub natural: bool,
+    /** soft ground a path is worn into */
+    #[canon(flag)]
+    pub soft: bool,
+    /** props that have a snowy look use it here */
+    #[canon(flag)]
+    pub snowy: bool,
+}
+
+/// An entry with what every ground must say (id, name, is, on, faces, prio); the rest is left out
+/// (`None`) or takes the default the TS fills in when it builds `TILES`
+/// (`liquid`/`wall` from `is`, mat DIFFUSE, face earth, no lip, no rims, round corners of 3 px, flippable).
+const fn def(id: u8, name: &'static str, is: TileIs, on: &'static [DimKind], faces: &'static [WallMode], prio: f64) -> TileDef {
+    TileDef {
+        id,
+        name,
+        is,
+        liquid: matches!(is, TileIs::Liquid),
+        wall: matches!(is, TileIs::Wall),
+        on,
+        faces,
+        prio,
+        water: None,
+        ramp: None,
+        coping: None,
+        mat: GroundMat::Diffuse,
+        bake: None,
+        face: FaceKind::Earth,
+        face_ground: None,
+        lip: false,
+        shape: CornerShape::Round,
+        corner_r: 3.0,
+        rims: false,
+        flip: true,
+        walls: None,
+        particles: None,
+        built: false,
+        molten: false,
+        glows: false,
+        shore_tint: None,
+        fall_foam: false,
+        bridge: false,
+        natural: false,
+        soft: false,
+        snowy: false,
+    }
+}
+
+use DimKind::{Interior, Overworld, Sky, Underworld};
+const ANY: &[DimKind] = &[Overworld, Underworld, Sky, Interior];
+const OUT: &[WallMode] = &[WallMode::Outdoor];
+const IN: &[WallMode] = &[WallMode::Room];
+const BOTH: &[WallMode] = &[WallMode::Room, WallMode::Outdoor];
+const COPING: &[&str] = &["#4a4458", "#6a6280", "#8a83a2", "#a8a2c0"];
+
+/// Every ground by id (ascending: the order grounds are baked and listed in); `TILES[g].id == g`.
+pub static TILES: [TileDef; 17] = [
+    def(T::VOID, "Nothing", TileIs::None, ANY, BOTH, -1.0),
+    TileDef {
+        natural: true,
+        soft: true,
+        rims: true,
+        lip: true,
+        mat: GroundMat::Foliage,
+        ramp: Some(&["#1c3a2c", "#265238", "#336c40", "#478a44", "#69a84c"]),
+        bake: Some(BakeRecipe::Grass),
+        particles: Some(Emitter::Meadow { firefly: "rgb(255,230,120)" }),
+        ..def(T::GRASS, "Grass", TileIs::Floor, &[Overworld], OUT, 6.0)
+    },
+    TileDef {
+        natural: true,
+        soft: true,
+        rims: true,
+        lip: true,
+        face: FaceKind::Sandstone,
+        ramp: Some(&["#6a4c36", "#937046", "#ba955a", "#d8b975"]),
+        bake: Some(BakeRecipe::Ripples),
+        particles: Some(Emitter::SandPollen),
+        ..def(T::SAND, "Sand", TileIs::Floor, &[Overworld], OUT, 3.0)
+    },
+    TileDef {
+        natural: true,
+        soft: true,
+        rims: true,
+        lip: true,
+        face_ground: Some(T::GRASS),
+        ramp: Some(&["#38241a", "#52341f", "#6c4729", "#875c36"]),
+        bake: Some(BakeRecipe::Pebbles { cells: 4.0, seed: 4.0 }),
+        ..def(T::DIRT, "Dirt", TileIs::Floor, &[Overworld], OUT, 4.0)
+    },
+    TileDef {
+        natural: true,
+        rims: true,
+        face: FaceKind::Rock,
+        ramp: Some(&["#2a2a36", "#3b3c4b", "#525465", "#6d7083"]),
+        bake: Some(BakeRecipe::Slabs { cells: 2.0, seed: 5.0, shared: None }),
+        ..def(T::STONE, "Stone", TileIs::Floor, &[Overworld, Interior], BOTH, 3.5)
+    },
+    TileDef {
+        natural: true,
+        rims: true,
+        lip: true,
+        face: FaceKind::Ice,
+        face_ground: Some(T::STONE),
+        snowy: true,
+        ramp: Some(&["#6a80a6", "#94abc9", "#c2d3e7", "#e8f1fb"]),
+        bake: Some(BakeRecipe::Snow),
+        particles: Some(Emitter::Snowfall),
+        ..def(T::SNOW, "Snow", TileIs::Floor, &[Overworld], OUT, 7.0)
+    },
+    TileDef {
+        water: Some(WaterKind::Shallow),
+        mat: GroundMat::Water,
+        face: FaceKind::Water,
+        fall_foam: true,
+        ramp: Some(&["#17507a", "#1f6a96", "#2a85ae", "#3fa3c6"]),
+        bake: Some(BakeRecipe::Calm),
+        particles: Some(Emitter::Glints),
+        ..def(T::WATER, "Water", TileIs::Liquid, ANY, BOTH, 1.0)
+    },
+    TileDef {
+        water: Some(WaterKind::Deep),
+        mat: GroundMat::Water,
+        face: FaceKind::Sea,
+        ramp: Some(&["#050f26", "#081a3a", "#0c2550", "#123166"]),
+        bake: Some(BakeRecipe::Chop),
+        ..def(T::DEEP, "Deep water", TileIs::Liquid, &[Overworld], OUT, 0.0)
+    },
+    TileDef {
+        rims: true,
+        face: FaceKind::Brick,
+        shape: CornerShape::Chamfer,
+        corner_r: 0.0,
+        flip: false,
+        ramp: Some(&["#36291f", "#4d3a2b", "#644c37", "#7b6046"]),
+        coping: Some(COPING),
+        bake: Some(BakeRecipe::Tiles { size: 8.0 }),
+        particles: Some(Emitter::Dust),
+        ..def(T::FLOOR, "Dungeon floor", TileIs::Floor, &[Interior], IN, -1.0)
+    },
+    TileDef {
+        rims: true,
+        face: FaceKind::Brick,
+        shape: CornerShape::Chamfer,
+        corner_r: 16.0 + 3.0,
+        flip: false,
+        ramp: Some(&["#2c2838", "#3f394d", "#554e67", "#6d6582"]),
+        coping: Some(COPING),
+        bake: Some(BakeRecipe::Flagstones { size: 8.0 }),
+        // built walls under the open sky are ramparts; indoors, built rooms (in the underworld they follow the cave)
+        walls: Some(WallsByKind {
+            overworld: Some(WallStyleName::Rampart),
+            underworld: None,
+            sky: Some(WallStyleName::Rampart),
+            interior: Some(WallStyleName::Built),
+        }),
+        built: true,
+        ..def(T::WALL, "Built wall", TileIs::Wall, &[Interior, Overworld], BOTH, -1.0)
+    },
+    TileDef {
+        rims: true,
+        face: FaceKind::Cave,
+        shape: CornerShape::Rock,
+        ramp: Some(&["#16131d", "#1f1a28", "#2a2434", "#362e42"]),
+        bake: Some(BakeRecipe::Cells { cells: 3.0, seed: 8.0 }),
+        particles: Some(Emitter::Dust),
+        ..def(T::CAVE, "Cave floor", TileIs::Floor, &[Underworld, Interior], IN, 3.0)
+    },
+    TileDef {
+        rims: true,
+        face: FaceKind::Cave,
+        shape: CornerShape::Rock,
+        corner_r: 5.0,
+        flip: false,
+        // cave wall tops: one shared cell pattern for every variant, so a thick wall reads as one rock mass
+        ramp: Some(&["#272035", "#372e4c", "#4a3f63", "#5e5279"]),
+        bake: Some(BakeRecipe::Slabs { cells: 2.0, seed: 5.0, shared: Some(11.0) }),
+        particles: Some(Emitter::Dust),
+        ..def(T::CAVEWALL, "Cave wall", TileIs::Wall, &[Underworld, Interior], IN, -1.0)
+    },
+    TileDef {
+        rims: true,
+        lip: true,
+        mat: GroundMat::Cloud,
+        face: FaceKind::Cloud,
+        shape: CornerShape::Rock,
+        ramp: Some(&["#8d9dd0", "#b5c2ea", "#d9e2fb", "#f3f6ff"]),
+        bake: Some(BakeRecipe::Puffs),
+        particles: Some(Emitter::Wisps),
+        ..def(T::CLOUD, "Cloud", TileIs::Floor, &[Sky], OUT, 2.0)
+    },
+    TileDef {
+        rims: true,
+        lip: true,
+        face_ground: Some(T::GRASS),
+        ramp: Some(&["#57402f", "#77593c", "#97744e", "#b08c60"]),
+        bake: Some(BakeRecipe::Pebbles { cells: 4.0, seed: 4.0 }),
+        ..def(T::PATH, "Path", TileIs::Floor, &[Overworld, Interior], BOTH, 2.0)
+    },
+    TileDef {
+        mat: GroundMat::Lava,
+        face: FaceKind::Lava,
+        molten: true,
+        glows: true,
+        shore_tint: Some([1.0, 0.55, 0.2]),
+        ramp: Some(&["#3a0e06", "#771c08", "#c03a0b", "#ff7618"]),
+        bake: Some(BakeRecipe::Magma { cells: 3.0, seed: 6.0 }),
+        particles: Some(Emitter::Embers),
+        ..def(T::LAVA, "Lava", TileIs::Liquid, &[Underworld, Interior], IN, 0.0)
+    },
+    TileDef {
+        rims: true,
+        face: FaceKind::Wood,
+        shape: CornerShape::Chamfer,
+        corner_r: 0.0,
+        flip: false,
+        bridge: true,
+        ramp: Some(&["#382011", "#58351b", "#784b27", "#916033"]),
+        bake: Some(BakeRecipe::Planks),
+        ..def(T::PLANK, "Planks", TileIs::Floor, ANY, BOTH, -1.0)
+    },
+    TileDef {
+        rims: true,
+        lip: true,
+        face_ground: Some(T::GRASS),
+        ramp: Some(&["#18281d", "#233628", "#304731", "#425c3a"]),
+        bake: Some(BakeRecipe::Pools),
+        particles: Some(Emitter::Meadow { firefly: "rgb(170,255,120)" }),
+        ..def(T::SWAMP, "Marsh", TileIs::Floor, &[Overworld], OUT, 5.0)
+    },
+];
+
+/// The registry entry of ground g (an id outside the table reads as stone).
+pub fn tile(g: u8) -> &'static TileDef {
+    TILES.get(usize::from(g)).unwrap_or(&TILES[usize::from(T::STONE)])
+}
+
+/// every ground that exists, in id order (no VOID: nothing is drawn there)
+pub static GROUND_IDS: std::sync::LazyLock<Vec<u8>> = std::sync::LazyLock::new(|| TILES.iter().map(|t| t.id).filter(|&g| g != T::VOID).collect());
+
+/// the void beside and between maps: nothing there
+pub fn is_void(g: u8) -> bool {
+    g == T::VOID
+}
+
+/// land: neither nothing nor liquid
+pub fn is_land(g: u8) -> bool {
+    g != T::VOID && !tile(g).liquid
+}

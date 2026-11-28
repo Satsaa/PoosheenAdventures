@@ -45,6 +45,10 @@ impl Rng {
         let s = to_u32(seed) as f64;
         Self { s: if s == 0.0 { 1.0 } else { s } }
     }
+    /// the state (`this.s`), as a dump of the object writes it
+    pub fn state(&self) -> f64 {
+        self.s
+    }
     /// float in [0,1) — mulberry32 (named as in the TS; not an iterator)
     #[allow(clippy::should_implement_trait)]
     pub fn next(&mut self) -> f64 {

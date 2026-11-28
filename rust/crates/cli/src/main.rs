@@ -1,11 +1,13 @@
 //! Command line for the Rust engine. `dump` is the Rust side of the parity gate (parity/run.mjs):
-//!   cli dump <tier> [--only gen|bake|core] [--case <id-prefix>] [--keep] [--deep]
+//!   cli dump <tier> [--only gen|bake|core|content|shape] [--case <id-prefix>] [--keep] [--deep]
 //! It writes parity/out/rs/<tier>/manifest.jsonl exactly as parity/ts/dump.ts does for the TS engine.
 //! The per-case core stages (and the golden-in gen.* stages) read the world the TS engine dumped (golden in: run the TS side with
-//! --keep), from parity/out/ts/<tier>/<case>/world.json.
+//! --keep), from parity/out/ts/<tier>/<case>/world.json; so do the per-case shape stages.
 
+mod content_stages;
 mod core_stages;
 mod gen_stages;
+mod shape_stages;
 
 use canon::{sha256_hex, CV};
 use serde_json::Value;
@@ -52,7 +54,7 @@ fn shallow(stage: &str) -> bool {
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.first().map(String::as_str) != Some("dump") {
-        eprintln!("usage: cli dump <tier> [--only gen|bake|core] [--case <prefix>] [--keep] [--deep]");
+        eprintln!("usage: cli dump <tier> [--only gen|bake|core|content|shape] [--case <prefix>] [--keep] [--deep]");
         std::process::exit(2);
     }
     let flag = |k: &str| args.iter().position(|a| a == k).map(|i| args.get(i + 1).cloned().unwrap_or_default());
@@ -68,6 +70,7 @@ fn main() {
     let manifest = fs::File::create(format!("{dir}/manifest.jsonl")).unwrap();
     let out = std::rc::Rc::new(std::cell::RefCell::new(Out { dir, keep, manifest }));
     let core_on = only.as_deref().is_none_or(|o| o == "core");
+    let shape_on = only.as_deref().is_none_or(|o| o == "shape");
     let core_global = |small: bool| {
         if !small && "core/rng".starts_with(&prefix) {
             out.borrow_mut().emit("core/rng", "core.rng", &core_stages::rng_dump());
@@ -79,6 +82,12 @@ fn main() {
     };
     if core_on {
         core_global(false);
+    }
+    if only.as_deref().is_none_or(|o| o == "content") && "content".starts_with(&prefix) {
+        out.borrow_mut().emit("content", "content", &content_stages::content_dump());
+    }
+    if shape_on && "shape".starts_with(&prefix) {
+        out.borrow_mut().emit("shape", "shape.global", &shape_stages::shape_global());
     }
 
     if only.as_deref().is_none_or(|o| o == "gen") {
@@ -111,7 +120,7 @@ fn main() {
             }
         }
     }
-    if core_on {
+    if core_on || shape_on {
         // per gen case, on the world the TS engine generated (golden in)
         for c in cases["gen"].as_array().unwrap() {
             let id = c["id"].as_str().unwrap();
@@ -129,11 +138,18 @@ fn main() {
             }
             let w: pcore::types::World = canon::Canon::from_cv(&v).unwrap_or_else(|e| panic!("{}: {e}", f.display()));
             let mut o = out.borrow_mut();
-            o.emit(id, "core.solve", &core_stages::solve_dump(&w));
-            o.emit(id, "core.view", &core_stages::view_dump(&w));
-            o.emit(id, "core.req", &core_stages::req_dump(&w));
-            o.emit(id, "gen.lints", &gen_stages::lints_dump(&w));
+            if core_on {
+                o.emit(id, "core.solve", &core_stages::solve_dump(&w));
+                o.emit(id, "core.view", &core_stages::view_dump(&w));
+                o.emit(id, "core.req", &core_stages::req_dump(&w));
+                o.emit(id, "gen.lints", &gen_stages::lints_dump(&w));
+            }
+            if shape_on {
+                o.emit(id, "shape", &shape_stages::shape_dump(&w));
+            }
         }
+    }
+    if core_on {
         pcore::settings::use_small_defaults();
         core_global(true);
     }
@@ -146,6 +162,39 @@ fn main() {
             }
             if let Some(sheet) = bake::parity_bake(scale) {
                 out.borrow_mut().emit(&id, "sheet", &sheet);
+            }
+        }
+        bake::parity::sprites_dump(&prefix, &mut |id, v| out.borrow_mut().emit(id, "bake.sprites", &v));
+        for s in cases["bake"].as_array().unwrap() {
+            let scale = s.as_f64().unwrap();
+            let id = format!("chars/{scale}");
+            if id.starts_with(&prefix) {
+                out.borrow_mut().emit(&id, "bake.chars", &bake::parity::chars_dump(scale));
+            }
+        }
+        // bake.walls: on the worlds the TS engine generated (golden in: run the TS side with --keep-worlds)
+        let mut baker = bake::walls::WallBaker::default();
+        let mut bases: Vec<(f64, bake::AssetSheet)> = Vec::new(); // (baked once there is a world)
+        for c in cases["gen"].as_array().unwrap() {
+            let id = c["id"].as_str().unwrap();
+            if !id.starts_with(&prefix) {
+                continue;
+            }
+            let tier_dir = std::path::PathBuf::from(format!("parity/out/ts/{tier}"));
+            let f = tier_dir.join(id).join("world.json");
+            if !f.exists() {
+                continue;
+            }
+            let v = pcore::golden::load(&f, &tier_dir.join("big")).unwrap();
+            if v.get("error").is_some() {
+                continue;
+            }
+            let w: pcore::types::World = canon::Canon::from_cv(&v).unwrap_or_else(|e| panic!("{}: {e}", f.display()));
+            if bases.is_empty() {
+                bases = bake::parity_walls::WALL_SCALES.iter().map(|&s| (s, bake::bake_atlas(s))).collect();
+            }
+            for (scale, base) in &bases {
+                bake::parity_walls::walls_dump(&w, base, &mut baker, &mut |dim, v| out.borrow_mut().emit(&format!("{id}/{dim}/s{scale}"), "bake.walls", &v));
             }
         }
     }

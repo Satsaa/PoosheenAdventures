@@ -1,0 +1,250 @@
+//! Port of `demo/src/gen/stackFeatures.ts`, part 2: cave mouths in rims and cliffs, alcoves cut
+//! into a rim, and piers out over the sea.
+
+use content::{is_building, is_void, tile, D, T};
+use pcore::types::{DimKind, Dir, GateKind, ObjKind};
+use shape::shape::level_at;
+
+use crate::blueprint::{Ctx, Feature};
+use crate::stack_base::{get, map_obj, place, truthy, Dock, ST};
+use crate::stack_features::{far_from, Pt, SEA_LEVEL};
+
+/// A cave mouth in the rim: open ground with this region's own solid rim straight to the north.
+/// Nothing is carved, so nothing can be cut off; the door simply stands in the rock face.
+pub(crate) fn rim_mouth(st: &mut ST, r: usize) -> Option<(i64, i64, Dir)> {
+    let w = st.w as i64;
+    let r16 = r as i16;
+    let overworld = st.dim.kind == DimKind::Overworld;
+    // only in the north rim: a mouth is seen face-on there, in a wall that faces south
+    let (d, side, dir) = (-w, 1i64, Dir::N);
+    for gi in 0..st.interior[r].len() {
+        let g = st.interior[r][gi] as i64;
+        let c = g + d;
+        let barrier = |i: i64| i >= 0 && st.barriers.has(&(i as usize));
+        if truthy(&st.reserved, g) || truthy(&st.dim.solid, g) || barrier(g) {
+            continue;
+        }
+        if get(&st.owner, c) != Some(r16) || !truthy(&st.border, c) || !truthy(&st.dim.solid, c) || truthy(&st.river, c) || truthy(&st.reserved, c) {
+            continue;
+        }
+        if [g - side, g + side, g - d].iter().any(|&i| barrier(i) || truthy(&st.reserved, i)) {
+            continue;
+        }
+        for i in [c, c - side, c + side] {
+            if get(&st.owner, i) != Some(r16) || !truthy(&st.border, i) || !truthy(&st.dim.solid, i) || truthy(&st.river, i) {
+                continue;
+            }
+            let i = i as usize;
+            st.reserved[i] = 1;
+            if st.dim.deco[i] != 0 && overworld {
+                st.dim.deco[i] = D::ROCK; // a rock face among the trees
+            }
+        }
+        for i in [g, g - side, g + side, g - d] {
+            st.reserved[i as usize] = 1;
+        }
+        return Some((g % w, g / w, dir));
+    }
+    None
+}
+
+/// A cave mouth in a cliff that faces south. Region r's open ground at g has its own rim right behind
+/// it (g - w, at its own level), and behind that the face of higher ground: the rim tile becomes the
+/// mouth, a notch in the rim with the cave in the cliff at its back. The cliff must be terrain (not a
+/// built wall), straight for a tile either side (a corner is cut at 45 degrees) and deep enough for
+/// its whole face with ground above. Of those, the one furthest from what is already placed.
+pub(crate) fn cliff_mouth(st: &mut ST, r: usize, pts: &[Pt]) -> Option<Pt> {
+    let (w, h) = (st.w as i64, st.h as i64);
+    let mut best: Option<Pt> = None;
+    {
+        let dim = &st.dim;
+        let barrier = |i: i64| st.barriers.has(&(i as usize));
+        let open = |i: i64| !truthy(&dim.solid, i) && !barrier(i) && !truthy(&st.reserved, i) && !truthy(&st.river, i);
+        let rim = |i: i64, l: i8| get(&st.owner, i) == Some(r as i16) && truthy(&st.border, i) && truthy(&dim.solid, i) && get(&dim.elev, i) == Some(l) && !truthy(&st.river, i) && !truthy(&st.reserved, i) && !is_building(dim.deco[i as usize]);
+        let cliff = |i: i64, l: i8| {
+            let (e, g) = (dim.elev[i as usize], dim.ground[i as usize]);
+            e > l && truthy(&dim.solid, i) && !truthy(&st.river, i) && !barrier(i) && !tile(g).built && tile(g).water.is_none() && !is_void(g) && dim.elev[(i - w) as usize] >= e && dim.elev[(i - 2 * w) as usize] >= e
+        };
+        let mut best_d = -1.0;
+        for &g in &st.interior[r] {
+            let g = g as i64;
+            let (x, y) = (g % w, g / w);
+            if y < 5 || y >= h - 2 || x < 2 || x >= w - 2 {
+                continue;
+            }
+            let (m, l) = (g - w, dim.elev[g as usize]);
+            if !open(g) || !open(g + w) || !rim(m, l) || !rim(m - 1, l) || !rim(m + 1, l) {
+                continue;
+            }
+            if !cliff(m - w, l) || !cliff(m - w - 1, l) || !cliff(m - w + 1, l) {
+                continue;
+            }
+            let d = far_from(pts, x, y - 1);
+            if d > best_d {
+                best_d = d;
+                best = Some((x, y - 1));
+            }
+        }
+    }
+    let b = best?;
+    let m = (b.1 * w + b.0) as usize;
+    st.dim.solid[m] = 0;
+    st.dim.deco[m] = D::NONE;
+    let wu = st.w;
+    for i in [m, m - 1, m + 1, m + wu, m - wu, m - wu - 1, m - wu + 1] {
+        st.reserved[i] = 1;
+    }
+    Some(b)
+}
+
+/// An alcove set into the rim: the chest takes a rim tile whose other three sides stay solid,
+/// and the gate stands on the open ground in front of it. Used when a region is too full for a
+/// free-standing alcove.
+pub(crate) fn rim_alcove(st: &mut ST, r: usize, f: &Feature) -> bool {
+    let Feature::Pocket { edge_id, gate, req, label, loc, obj } = f else { unreachable!() };
+    let w = st.w as i64;
+    for gi in 0..st.interior[r].len() {
+        let g = st.interior[r][gi] as i64;
+        if st.reserved[g as usize] != 0 || st.dim.solid[g as usize] != 0 {
+            continue;
+        }
+        for (dx, dy) in [(0i64, -1i64), (1, 0), (-1, 0), (0, 1)] {
+            let d = dy * w + dx;
+            let side = if dx != 0 { w } else { 1 };
+            let c = g + d;
+            let wall = |st: &ST, i: i64| get(&st.dim.solid, i) == Some(1) && !truthy(&st.river, i);
+            let open = |st: &ST, i: i64| !truthy(&st.dim.solid, i) && !(i >= 0 && st.barriers.has(&(i as usize)));
+            // the chest tile: this region's rim, walled on its three other sides
+            if get(&st.owner, c) != Some(r as i16) || !truthy(&st.border, c) || !wall(st, c) || truthy(&st.reserved, c) {
+                continue;
+            }
+            if !wall(st, c + d) || !wall(st, c + side) || !wall(st, c - side) {
+                continue;
+            }
+            let (cu, gu) = (c as usize, g as usize);
+            // the chest stands on level ground: try the alcove's floor, and leave it if a face would run under the chest
+            let was = (st.dim.solid[cu], st.dim.ground[cu], st.dim.elev[cu]);
+            st.dim.solid[cu] = 0;
+            st.dim.ground[cu] = st.dim.ground[gu];
+            st.dim.elev[cu] = st.dim.elev[gu];
+            let level = level_at(&st.dim, cu);
+            (st.dim.solid[cu], st.dim.ground[cu], st.dim.elev[cu]) = was;
+            if !level {
+                continue;
+            }
+            // the gate tile must sit on a straight edge of open ground, so taking it cuts nothing off
+            if truthy(&st.reserved, g - d) || ![g - d, g + side, g - side, g - d + side, g - d - side].iter().all(|&i| open(st, i)) {
+                continue;
+            }
+            st.dim.solid[cu] = 0;
+            st.dim.deco[cu] = 0;
+            st.dim.ground[cu] = st.dim.ground[gu];
+            st.dim.elev[cu] = st.dim.elev[gu];
+            st.reserved[cu] = 1;
+            st.reserved[gu] = 1;
+            st.barriers.set(gu, edge_id.clone());
+            st.anchors.set(cu, loc.clone());
+            if *gate == GateKind::Water {
+                st.dim.ground[gu] = T::WATER;
+            }
+            let dir = if dy < 0 {
+                Dir::N
+            } else if dy > 0 {
+                Dir::S
+            } else if dx > 0 {
+                Dir::E
+            } else {
+                Dir::W
+            };
+            let mut o = map_obj(format!("g.{edge_id}"), ObjKind::Gate, (g % w) as usize, (g / w) as usize, label.clone());
+            o.gate = Some(*gate);
+            o.req = Some(req.clone());
+            o.edge_id = Some(edge_id.clone());
+            o.dir = Some(dir);
+            st.dim.objects.push(o);
+            st.dim.objects.push(place(obj, (c % w) as usize, (c / w) as usize));
+            st.mouths[r].push((g - d) as usize);
+            return true;
+        }
+    }
+    false
+}
+
+/// A pier: a plank walk from open ground through the coastal rim and two tiles out over the sea.
+pub(crate) fn build_dock(ctx: &Ctx, st: &mut ST, r: usize, filler: usize, ferry: bool, edge_id: Option<String>) -> bool {
+    let (w, h) = (st.w as i64, st.h as i64);
+    let region_elev = ctx.stacks[st.si].regions[r].elev;
+    if region_elev > SEA_LEVEL + 1.0 {
+        return false; // a jetty stands on the water's level or one above it, never on a cliff
+    }
+    let filler16 = filler as i16;
+    let dirs = [(0i64, -1i64, Dir::N), (1, 0, Dir::E), (0, 1, Dir::S), (-1, 0, Dir::W)];
+    for gi in 0..st.interior[r].len() {
+        let g = st.interior[r][gi];
+        if st.reserved[g] != 0 || st.dim.solid[g] != 0 {
+            continue;
+        }
+        let (gx, gy) = ((g % st.w) as i64, (g / st.w) as i64);
+        for (dx, dy, dir) in dirs {
+            let mut rim: Vec<usize> = Vec::new();
+            let mut pier: Vec<usize> = Vec::new();
+            let (mut x, mut y) = (gx + dx, gy + dy);
+            let mut ok = true;
+            while ok && rim.len() <= 4 {
+                if x < 1 || y < 1 || x >= w - 1 || y >= h - 1 {
+                    ok = false;
+                    break;
+                }
+                let i = (y * w + x) as usize;
+                if st.fill_at[i] == filler16 {
+                    break; // reached the sea
+                }
+                if st.owner[i] != r as i16 || st.border[i] == 0 || st.river[i] != 0 || st.dim.solid[i] == 0 {
+                    ok = false;
+                    break;
+                }
+                rim.push(i);
+                x += dx;
+                y += dy;
+            }
+            if !ok || rim.is_empty() || rim.len() > 4 {
+                continue;
+            }
+            // three tiles of this sea straight ahead: two for the pier, one of open water beyond it
+            let mut k = 0;
+            while k < 3 && ok {
+                let (px, py) = (x + dx * k, y + dy * k);
+                if px < 1 || py < 1 || px >= w - 1 || py >= h - 1 {
+                    ok = false;
+                } else {
+                    let i = (py * w + px) as usize;
+                    if st.fill_at[i] != filler16 || st.dim.solid[i] == 0 {
+                        ok = false;
+                    } else if k < 2 {
+                        pier.push(i);
+                    }
+                }
+                k += 1;
+            }
+            if !ok {
+                continue;
+            }
+            for &i in rim.iter().chain(pier.iter()) {
+                st.dim.solid[i] = 0;
+                st.dim.deco[i] = 0;
+                st.dim.ground[i] = T::PLANK;
+                st.dim.elev[i] = jsnum::to_i8(region_elev);
+                st.reserved[i] = 1;
+            }
+            for yy in gy - 1..=gy + 1 {
+                for xx in gx - 1..=gx + 1 {
+                    st.reserved[(yy * w + xx) as usize] = 1;
+                }
+            }
+            st.docks.push(Dock { region: r, filler, end: pier[1], first: rim[0], dir, ferry, edge_id });
+            st.mouths[r].push(g);
+            return true;
+        }
+    }
+    false
+}

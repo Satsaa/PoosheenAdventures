@@ -4,7 +4,7 @@
 //! `logic_places.rs`; loops and the report up the tree in `logic_loops.rs`.
 
 use jsnum::{math, JsMap, JsSet};
-use pcore::pending::content::{base_items, filler_names, BIOMES, ISLAND_BIOMES, ISLAND_NAMES};
+use content::{filler_names, BASE_ITEMS, BIOMES, ISLAND_BIOMES, ISLAND_NAMES};
 use pcore::rng::{child_seed, Rng};
 use pcore::settings::{land_screens, screens_per_region, GenSettings};
 use pcore::solver::{solve, SolveOpts};
@@ -156,7 +156,7 @@ pub fn graph_of(ctx: &Ctx, locs: &[Loc]) -> LogicGraph {
 
 pub fn build_blueprint(seed: f64, s: &GenSettings) -> Result<Blueprint, String> {
     let mut ctx = Ctx::new(s.clone());
-    for d in base_items() {
+    for d in BASE_ITEMS.iter().cloned() {
         ctx.item(d);
     }
     // item settings: how much can be carried
@@ -192,7 +192,7 @@ pub fn build_blueprint(seed: f64, s: &GenSettings) -> Result<Blueprint, String> 
             .map(|f| {
                 let k = nth.get(&f.kind).copied().unwrap_or(0);
                 nth.set(f.kind, k + 1);
-                nth_name(filler_names(f.kind), k)
+                nth_name(filler_names(f64::from(f.kind)).expect("no filler names for this kind"), k)
             })
             .collect(),
     );

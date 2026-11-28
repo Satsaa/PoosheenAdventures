@@ -10,6 +10,7 @@ dependencies = [
  "content",
  "jsnum",
  "pcore",
+ "shape",
 ]
 
 [[package]]
@@ -71,12 +72,14 @@ dependencies = [
  "pcore",
  "render",
  "serde_json",
+ "shape",
 ]
 
 [[package]]
 name = "content"
 version = "0.1.0"
 dependencies = [
+ "canon",
  "jsnum",
  "pcore",
 ]
@@ -154,6 +157,7 @@ dependencies = [
  "content",
  "jsnum",
  "pcore",
+ "shape",
 ]
 
 [[package]]
@@ -333,6 +337,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "shape"
+version = "0.1.0"
+dependencies = [
+ "canon",
+ "content",
+ "jsnum",
+ "pcore",
+]
+
+[[package]]
 name = "slab"
 version = "0.4.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -427,7 +441,6 @@ name = "web"
 version = "0.1.0"
 dependencies = [
  "bake",
- "canon",
  "content",
  "gen",
  "gl",

@@ -1,0 +1,303 @@
+//! Port of `demo/src/core/tileset.ts`.
+//!
+//! The tile set as data, and the one checker that reads it.
+//!
+//! Every ground, prop and object says what it is, where it belongs, which wall patterns it has
+//! when it is raised, and what it needs around it. Nothing else in the code decides that:
+//!   - the checker (`check_tiles`) walks every tile of every map and reports each unmet need,
+//!     wording the report from this table, so a new tile or a new need is checked without
+//!     writing a new warning;
+//!   - the generator's tidy-up (`gen/settle.ts`) asks the same questions and applies the
+//!     fix the table names (remove the prop, or swap it for a low one).
+
+use crate::shape::{bare_edge, corner_at, face_depth, faced_at, kind_at, level_at, lift_at, short_face, step_mask, thin_at, wall_style, Corners};
+use canon::Canon;
+use content::{prop, tile, TileIs, TILES};
+use jsnum::{to_js_string, JsMap, JsSet, NumKey};
+use pcore::types::{DimKind, Dimension, ObjKind};
+use std::cell::RefCell;
+
+pub use crate::shape::{wall_mode, WallMode};
+pub use content::NeedId;
+
+// ---------------------------------------------------------------- needs
+/// What a tile can ask of its surroundings. Each need is one question about one tile.
+pub struct NeedDef {
+    /// completes "<name> needs ..."
+    pub wants: &'static str,
+    pub holds: fn(&TileCtx, usize) -> bool,
+}
+
+pub static NEEDS: [(NeedId, NeedDef); 3] = [
+    (NeedId::Level, NeedDef { wants: "level ground: it stands on the face of a height step", holds: |c, i| c.level(i) }),
+    (NeedId::View, NeedDef { wants: "to stay clear of the wall face behind it: it is tall and hides the face", holds: |c, i| !c.under_face(i) }),
+    (NeedId::Footing, NeedDef { wants: "a tile that can be walked on", holds: |c, i| c.dim.solid[i] == 0 }),
+];
+/// `NEEDS[id]`
+pub fn need(id: NeedId) -> &'static NeedDef {
+    &NEEDS.iter().find(|(k, _)| *k == id).expect("every need has an entry").1
+}
+
+// ---------------------------------------------------------------- the table
+// Grounds and props say what they are, where they belong and what they need in their registries
+// (content/tiles.ts: name, is, on, faces; content/props.ts: name, solid, tall, on, needs, instead).
+pub type GroundSpec = content::TileDef;
+pub type PropSpec = content::PropDef;
+pub use content::{PROPS, TILES as GROUNDS};
+
+/// What an object placed on the map is called and what it needs.
+#[derive(Canon, Clone, Copy, Debug, PartialEq)]
+pub struct ObjectSpec {
+    pub name: &'static str,
+    pub needs: &'static [NeedId],
+}
+const LEVEL_FOOTING: &[NeedId] = &[NeedId::Level, NeedId::Footing];
+/// Things placed on the map. Gates, ledges and stairs belong on a step, so they ask for nothing.
+pub static OBJECTS: [(ObjKind, ObjectSpec); 7] = [
+    (ObjKind::Chest, ObjectSpec { name: "Chest", needs: LEVEL_FOOTING }),
+    (ObjKind::Npc, ObjectSpec { name: "Character", needs: LEVEL_FOOTING }),
+    (ObjKind::Start, ObjectSpec { name: "Start", needs: LEVEL_FOOTING }),
+    (ObjKind::Source, ObjectSpec { name: "Refill", needs: LEVEL_FOOTING }),
+    (ObjKind::Boss, ObjectSpec { name: "Boss", needs: LEVEL_FOOTING }),
+    (ObjKind::Enemy, ObjectSpec { name: "Creature", needs: LEVEL_FOOTING }),
+    (ObjKind::Entrance, ObjectSpec { name: "Entrance", needs: &[NeedId::Footing] }),
+];
+/// `OBJECTS[kind]`
+pub fn object(kind: ObjKind) -> Option<&'static ObjectSpec> {
+    OBJECTS.iter().find(|(k, _)| *k == kind).map(|(_, s)| s)
+}
+
+/// Objects that join two heights: a step between walkable tiles is fine where one of them stands.
+const JOINS: [ObjKind; 4] = [ObjKind::Stairs, ObjKind::Gate, ObjKind::Ledge, ObjKind::Entrance];
+
+// ---------------------------------------------------------------- what a tile can see of its surroundings
+pub struct TileCtx<'a> {
+    pub dim: &'a Dimension,
+    pub mode: WallMode,
+    edge_memo: RefCell<Vec<i8>>,
+    level_memo: RefCell<Vec<i8>>,
+    pub joins: JsSet<NumKey>,
+}
+
+/// `memo(f)(i)` of `tileCtx`: f(i), worked out once
+fn memo(m: &RefCell<Vec<i8>>, i: usize, f: impl FnOnce() -> bool) -> bool {
+    let had = m.borrow()[i];
+    let v = if had < 0 {
+        let v: i8 = if f() { 1 } else { 0 };
+        m.borrow_mut()[i] = v;
+        v
+    } else {
+        had
+    };
+    v == 1
+}
+
+impl TileCtx<'_> {
+    fn n(&self) -> usize {
+        self.dim.ground.len()
+    }
+    /// solid ground: not liquid, not nothing
+    pub fn land(&self, j: isize) -> bool {
+        // where faces are and how high things stand comes from the one terrain model (core/shape.ts),
+        // the same one the renderer draws: water below a bank makes a face just as land does
+        j >= 0 && (j as usize) < self.n() && kind_at(self.dim, j as usize) & 3 == 0
+    }
+    /// something beside it is lower, so it shows a face
+    pub fn edge(&self, i: usize) -> bool {
+        memo(&self.edge_memo, i, || faced_at(self.dim, i))
+    }
+    /// level where a thing would stand on it: no face under its middle or its sides
+    pub fn level(&self, i: usize) -> bool {
+        memo(&self.level_memo, i, || level_at(self.dim, i))
+    }
+    /// directly below a face that looks at the camera
+    pub fn under_face(&self, i: usize) -> bool {
+        let w = jsnum::to_i32(self.dim.w) as isize;
+        let up = i as isize - w;
+        self.land(i as isize) && self.land(up) && lift_at(self.dim, up as usize) > lift_at(self.dim, i)
+    }
+}
+
+/// Can something of this kind be put on tile i, as far as the table's needs go? Asked by the
+/// generator while it places things. (Footing is the placer's own business: it knows what is free.)
+pub fn can_hold(dim: &Dimension, i: usize, kind: ObjKind) -> bool {
+    !object(kind).is_some_and(|o| o.needs.contains(&NeedId::Level)) || level_at(dim, i)
+}
+
+pub fn tile_ctx(dim: &Dimension) -> TileCtx<'_> {
+    let n = dim.ground.len();
+    let w = dim.w;
+    let mut joins = JsSet::new();
+    for o in dim.objects.iter().filter(|o| JOINS.contains(&o.kind)) {
+        joins.add(NumKey::new(o.y * w + o.x));
+    }
+    TileCtx { dim, mode: wall_mode(dim.kind), edge_memo: RefCell::new(vec![-1; n]), level_memo: RefCell::new(vec![-1; n]), joins }
+}
+
+// ---------------------------------------------------------------- the checker
+#[derive(Canon, Clone, Debug, PartialEq)]
+pub struct TileIssue {
+    pub dim: String,
+    pub x: f64,
+    pub y: f64,
+    /** the tile, prop or object concerned */
+    pub what: String,
+    /** what it lacks, worded from the table */
+    pub lacks: String,
+}
+
+/// `${wallMode}`
+fn mode_name(m: WallMode) -> &'static str {
+    match m {
+        WallMode::Room => "room",
+        WallMode::Outdoor => "outdoor",
+    }
+}
+
+/// Every unmet need on one map.
+pub fn check_tiles(dim: &Dimension) -> Vec<TileIssue> {
+    let c = tile_ctx(dim);
+    let w = jsnum::to_i32(dim.w) as usize;
+    let h = jsnum::to_i32(dim.h) as usize;
+    let (ground, deco, elev, solid) = (&dim.ground, &dim.deco, &dim.elev, &dim.solid);
+    let mut out: Vec<TileIssue> = Vec::new();
+    let mut say = |i: usize, what: String, lacks: String| {
+        out.push(TileIssue { dim: dim.name.clone(), x: (i % w) as f64, y: (i / w) as f64, what, lacks });
+    };
+    let mut held = JsSet::new();
+    for o in &dim.objects {
+        held.add(NumKey::new(o.y * dim.w + o.x));
+    }
+    let held_at = |i: usize| held.has(&NumKey::new(i as f64));
+    let joins_at = |i: usize| c.joins.has(&NumKey::new(i as f64));
+    let near = step_mask(dim, 5);
+    let at_where = match dim.kind {
+        DimKind::Interior => "an interior",
+        DimKind::Overworld => "the overworld",
+        DimKind::Underworld => "the underworld",
+        DimKind::Sky => "the sky",
+    };
+    let cut_at = |i: usize| dim.cut.as_ref().and_then(|a| a.get(i)).is_some_and(|&v| v != 0);
+    for i in 0..w * h {
+        let Some(g) = TILES.get(usize::from(ground[i])) else {
+            say(i, format!("Ground {}", ground[i]), "an entry in the tile table".into());
+            continue;
+        };
+        if g.is == TileIs::None {
+            continue;
+        }
+        if !g.on.contains(&dim.kind) {
+            say(i, g.name.into(), format!("to be on a map it belongs on (not {at_where})"));
+        }
+        let walls = near[i] == 1; // (flat ground among flat ground has no wall to answer for)
+        if walls && g.is != TileIs::Liquid && c.edge(i) {
+            // it shows faces: it must have this kind of map's pattern. (That it has room for its walls and a
+            // top is the next rule's business: a raised place is at least its walls plus a tile of top.)
+            if !g.faces.contains(&c.mode) {
+                say(i, g.name.into(), format!("{} wall faces: it stands above its neighbours in {at_where}", mode_name(c.mode)));
+            }
+        }
+        if walls && g.is != TileIs::Liquid && thin_at(dim, i, 0.0) {
+            say(i, g.name.into(), "to be a place of its own: raised ground is at least its walls plus one tile of top across, and up and down".into());
+        }
+        if walls && g.is != TileIs::Liquid && solid[i] != 0 {
+            for (dx, dy) in [(0, 1), (0, -1), (1, 0), (-1, 0)] {
+                // (where something stands right behind the edge, stairs or a chest, the face gives way to it)
+                let b = short_face(dim, i, dx, dy);
+                // (so does a gate's own tile: closed ground that belongs to a zone)
+                if b >= 0 && !held_at(b as usize) && !held_at(i) && dim.zone[i] < 0 {
+                    say(i, g.name.into(), format!("closed ground {} tiles deep behind its wall face: walkable ground begins before the face ends", to_js_string(face_depth(dim, dx, dy, crate::shape::LIFT_PX))));
+                    break;
+                }
+            }
+        }
+        if cut_at(i) && wall_style(dim.kind, ground[i]).corners != Corners::Cut {
+            say(i, g.name.into(), "square corners: its kind of wall is not cut at 45 degrees".into());
+        }
+        if cut_at(i) && !corner_at(dim, i) {
+            say(i, g.name.into(), "an outward corner to be cut at 45 degrees: lower ground on two sides that meet, and not on the other two".into());
+        }
+        if walls && solid[i] == 0 && !held_at(i) && !tile(ground[i]).bridge {
+            let f = bare_edge(dim, i);
+            if f >= 0 && !held_at(f as usize) && !joins_at(f as usize) && solid[f as usize] != 0 {
+                say(i, g.name.into(), "a wall under its edge: it can be walked on and the ground right beside it is lower, with no closed ground between for the wall".into());
+            }
+        }
+        // a step between two walkable tiles is only passable, and only drawn right, with something that joins them
+        if solid[i] == 0 && g.is == TileIs::Floor {
+            for j in [if (i % w) + 1 < w { i as isize + 1 } else { -1 }, if i + w < w * h { (i + w) as isize } else { -1 }] {
+                if j < 0 {
+                    continue;
+                }
+                let j = j as usize;
+                if solid[j] != 0 || TILES.get(usize::from(ground[j])).map(|t| t.is) != Some(TileIs::Floor) || elev[j] == elev[i] {
+                    continue;
+                }
+                if !joins_at(i) && !joins_at(j) {
+                    say(i, g.name.into(), "stairs: a height step lies between two tiles that can be walked on".into());
+                }
+            }
+        }
+        let p = if deco[i] != 0 { prop(deco[i]) } else { None };
+        if deco[i] != 0 && p.is_none() {
+            say(i, format!("Prop {}", deco[i]), "an entry in the tile table".into());
+        }
+        if let Some(p) = p {
+            if !p.on.contains(&dim.kind) {
+                say(i, p.name.into(), format!("to be on a map it belongs on (not {at_where})"));
+            }
+            for &nd in p.needs {
+                if !(need(nd).holds)(&c, i) {
+                    say(i, p.name.into(), need(nd).wants.into());
+                }
+            }
+        }
+    }
+    for o in &dim.objects {
+        let Some(spec) = object(o.kind) else { continue };
+        if o.x < 0.0 || o.y < 0.0 || o.x >= dim.w || o.y >= dim.h {
+            continue;
+        }
+        let i = jsnum::to_i32(o.y * dim.w + o.x) as usize;
+        for &nd in spec.needs {
+            if !(need(nd).holds)(&c, i) {
+                say(i, format!("{} ({})", spec.name, o.label), need(nd).wants.into());
+            }
+        }
+    }
+    out
+}
+
+/// `what.replace(/ \(.*\)$/, '')`: the first " (" from which the rest, with no line break in it,
+/// ends in ")", and everything after it, are cut off.
+fn strip_paren(what: &str) -> &str {
+    let line_break = |ch: char| matches!(ch, '\n' | '\r' | '\u{2028}' | '\u{2029}');
+    for (p, _) in what.match_indices(" (") {
+        let rest = &what[p + 2..];
+        if rest.ends_with(')') && !rest.chars().any(line_break) {
+            return &what[..p];
+        }
+    }
+    what
+}
+
+/// The issues of a whole world as a few lines: one per kind of problem, with a count and a place
+/// to look. (`max`: the TS default is 4.)
+pub fn summarise_issues(issues: &[TileIssue], max: usize) -> Vec<String> {
+    let mut groups: JsMap<String, (u32, &TileIssue)> = JsMap::new();
+    for it in issues {
+        let key = format!("{} needs {}", strip_paren(&it.what), it.lacks);
+        if let Some(g) = groups.get_mut(&key) {
+            g.0 += 1;
+        } else {
+            groups.set(key, (1, it));
+        }
+    }
+    let mut v: Vec<(&String, &(u32, &TileIssue))> = groups.iter().collect();
+    // (b.n - a.n, stable: as Array.prototype.sort)
+    v.sort_by_key(|e| std::cmp::Reverse(e.1 .0));
+    v.into_iter()
+        .take(max)
+        .map(|(key, (n, first))| format!("{key} ({}×, e.g. {} at {},{})", n, first.dim, to_js_string(first.x), to_js_string(first.y)))
+        .collect()
+}

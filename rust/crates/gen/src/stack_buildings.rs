@@ -1,0 +1,262 @@
+//! Port of `demo/src/gen/stackFeatures.ts`, part 4: buildings and cave mouths (the footprints of
+//! houses and halls, the lots of a town).
+
+use std::collections::HashMap;
+
+use content::{is_building, is_land, D};
+use pcore::types::{DimKind, Dir, Structure, Xy};
+use shape::shape::level_at;
+
+use crate::blueprint::{Feature, RegionBP, RegionId};
+use crate::stack_base::ST;
+use crate::stack_features::{entrance, far_from, find_block, free_block, reserve, Door, DoorMap, Pt};
+use crate::stack_mouths::{cliff_mouth, rim_mouth};
+
+type Shape = Vec<(i64, i64)>;
+fn rect(x0: i64, x1: i64, y0: i64, y1: i64) -> Shape {
+    let mut out = Vec::new();
+    for y in y0..=y1 {
+        for x in x0..=x1 {
+            out.push((x, y));
+        }
+    }
+    out
+}
+fn cat(parts: &[Shape]) -> Shape {
+    parts.concat()
+}
+/// Footprints as offsets from the tile in front of the door. Every one covers (0, -1), where the door is.
+fn houses() -> Vec<Shape> {
+    vec![
+        rect(-1, 1, -2, -1),
+        rect(0, 1, -2, -1),
+        rect(-1, 2, -2, -1),
+        rect(-1, 1, -3, -1),
+        cat(&[rect(-1, 2, -2, -1), rect(-1, 0, -3, -3)]), // L
+        cat(&[rect(-2, 1, -2, -1), rect(0, 1, -3, -3)]),  // L, mirrored
+        cat(&[rect(-2, 2, -3, -2), rect(-1, 1, -1, -1)]), // T
+    ]
+}
+/// Halls, largest first: a temple takes the largest that fits, and only then a smaller one.
+fn halls(kind: &str) -> Option<Vec<Vec<Shape>>> {
+    match kind {
+        "dungeon" => Some(vec![
+            vec![cat(&[rect(-4, 4, -4, -1), rect(-3, 3, -6, -5)]), cat(&[rect(-4, 4, -3, -1), rect(-2, 2, -6, -4)])],
+            vec![cat(&[rect(-3, 3, -4, -1), rect(-2, 2, -5, -5)]), rect(-3, 3, -5, -1)],
+            vec![rect(-2, 2, -3, -1), cat(&[rect(-2, 2, -2, -1), rect(-1, 1, -3, -3)])],
+        ]),
+        "sanctum" => Some(vec![
+            vec![cat(&[rect(-4, 4, -4, -1), rect(-3, 3, -6, -5), rect(-1, 1, -7, -7)])],
+            vec![cat(&[rect(-3, 3, -4, -1), rect(-2, 2, -5, -5), rect(-1, 1, -6, -6)])],
+            vec![cat(&[rect(-2, 2, -3, -1), rect(-1, 1, -4, -4)])],
+        ]),
+        "shop" => Some(vec![vec![rect(-1, 2, -2, -1), rect(-1, 1, -2, -1)]]),
+        _ => None,
+    }
+}
+fn looks(kind: &str) -> &'static [&'static str] {
+    match kind {
+        "shop" => &["timber-gold"],
+        "dungeon" => &["stone-moss", "stone-dark"],
+        "sanctum" => &["marble"],
+        _ => &["timber-red", "timber-blue", "thatch", "timber-green"],
+    }
+}
+
+/// `[x0, y0, x1]`: the block a footprint needs, one tile of room round it (its bottom is the door's row + 1).
+fn bounds(s: &Shape) -> (i64, i64, i64) {
+    let x0 = s.iter().map(|o| o.0).min().unwrap() - 1;
+    let y0 = s.iter().map(|o| o.1).min().unwrap() - 1;
+    let x1 = s.iter().map(|o| o.0).max().unwrap() + 1;
+    (x0, y0, x1)
+}
+
+/// An entrance (a building, a cave mouth) or a house nobody needs to enter.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn place_building(
+    st: &mut ST,
+    k: usize,
+    r: &RegionBP,
+    rid: RegionId,
+    f: &Feature,
+    pts: &mut HashMap<RegionId, Vec<Pt>>,
+    lot_cache: &mut HashMap<RegionId, Vec<Pt>>,
+    doors: &mut DoorMap,
+    stack_kind: DimKind,
+) {
+    let (w, h) = (st.w as i64, st.h as i64);
+    let is_house = matches!(f, Feature::House);
+    let (edge_id, style, label, req) = match f {
+        Feature::Entrance { edge_id, style, label, req, .. } => (edge_id.as_str(), style.as_str(), label.as_str(), Some(req)),
+        _ => ("", "", "", None),
+    };
+    let kind = if is_house { "house" } else { style };
+    // buildings are made of tiles and come in different shapes; caves, the underworld and the
+    // sky use the local material instead (rock, stalagmites, pillars)
+    let built = stack_kind == DimKind::Overworld && kind != "cave";
+    let plain = houses()[0].clone();
+    // a hall tries one of its largest shapes first, then one of each smaller size, then a plain house
+    let tries: Vec<Shape> = if built { halls(kind).unwrap_or_else(|| vec![houses()]).iter().map(|sizes| st.rng.pick(sizes).clone()).collect() } else { vec![plain.clone()] };
+    let mut shape = tries[0].clone();
+    let mut at: Option<Pt> = None;
+    let p_ = pts.entry(rid).or_default();
+    let door_obj = |x: i64, y: i64, dir: Dir| entrance(format!("d.{edge_id}"), x, y, label, style, req.unwrap(), edge_id, Some(dir));
+    if !is_house && kind == "cave" {
+        // a cave opens in the face of a cliff that looks south, where there is one
+        if let Some(m) = cliff_mouth(st, r.idx, p_) {
+            st.dim.objects.push(door_obj(m.0, m.1, Dir::N));
+            st.mouths[r.idx].push((m.1 * w + m.0) as usize);
+            doors.set(edge_id.into(), Door { dim: st.dim.id.clone(), x: m.0 as usize, y: m.1 as usize, st: k, obj: st.dim.objects.len() - 1 });
+            p_.push(m);
+            return;
+        }
+    }
+    let all: Vec<Shape> = tries.iter().cloned().chain(std::iter::once(plain.clone())).collect();
+    for s in &all {
+        let (x0, y0, x1) = bounds(s);
+        // a town is laid out: houses stand in rows along streets, on the lot nearest the square that is still free
+        if r.biome == "town" && kind == "house" {
+            let ls = lot_cache.entry(rid).or_insert_with(|| lots(st, r));
+            at = ls.iter().copied().find(|l| free_block(st, r.idx, l.0 + x0, l.1 + y0, l.0 + x1, l.1 + 1));
+        }
+        if let Some(a) = at {
+            p_.push(a);
+        }
+        if at.is_none() {
+            at = find_block(st, r.idx, p_, x0, y0, x1, 1, None);
+        }
+        if let Some(a) = at {
+            shape = s.clone();
+            reserve(st, a.0 + x0, a.1 + y0, a.0 + x1, a.1 + 1);
+            break;
+        }
+    }
+    if at.is_none() && built {
+        // no open lot left: a building can as well stand with its back in the region's own closed
+        // rim (level ground of its own height: the trees and rocks along the edge), as long as
+        // the ground in front of its door is open
+        let backs = |st: &ST, x: i64, y: i64, e: i8| {
+            let i = (y * w + x) as usize;
+            x >= 1
+                && y >= 1
+                && x < w - 1
+                && y < h - 1
+                && st.owner[i] == r.idx as i16
+                && st.reserved[i] == 0
+                && st.river[i] == 0
+                && !st.barriers.has(&i)
+                && st.dim.elev[i] == e
+                && !is_building(st.dim.deco[i])
+                && is_land(st.dim.ground[i])
+                && level_at(&st.dim, i)
+        };
+        for s in &all {
+            let (x0, y0, x1) = bounds(s);
+            let mut best_d = -1.0;
+            for &i in &st.interior[r.idx] {
+                let (x, y) = (i as i64 % w, i as i64 / w);
+                if !free_block(st, r.idx, x - 1, y, x + 1, y + 1) {
+                    continue;
+                }
+                let mut ok = true;
+                let mut yy = y + y0;
+                while yy <= y + 1 && ok {
+                    for xx in x + x0..=x + x1 {
+                        if yy >= y && (xx - x).abs() <= 1 {
+                            continue;
+                        }
+                        if !backs(st, xx, yy, st.dim.elev[i]) {
+                            ok = false;
+                            break;
+                        }
+                    }
+                    yy += 1;
+                }
+                if !ok {
+                    continue;
+                }
+                let d = far_from(p_, x, y);
+                if d > best_d {
+                    best_d = d;
+                    at = Some((x, y));
+                }
+            }
+            if let Some(a) = at {
+                shape = s.clone();
+                p_.push(a);
+                reserve(st, a.0 + x0, a.1 + y0, a.0 + x1, a.1 + 1);
+                break;
+            }
+        }
+    }
+    let Some(at) = at else {
+        if is_house {
+            return;
+        }
+        // no open ground for a free-standing mouth: a cave can just as well open in the region's own rim
+        let m = if built { None } else { rim_mouth(st, r.idx) };
+        let Some((mx, my, dir)) = m else {
+            st.problems.push(format!("no room for {label} in {}", r.name));
+            return;
+        };
+        st.dim.objects.push(door_obj(mx, my, dir));
+        st.mouths[r.idx].push((my * w + mx) as usize);
+        doors.set(edge_id.into(), Door { dim: st.dim.id.clone(), x: mx as usize, y: my as usize, st: k, obj: st.dim.objects.len() - 1 });
+        p_.push((mx, my));
+        return;
+    };
+    let deco = match stack_kind {
+        DimKind::Underworld => D::STALAG,
+        DimKind::Sky => D::PILLAR,
+        _ if kind == "cave" => D::ROCK,
+        _ => D::HOUSE,
+    };
+    let tiles: Vec<usize> = shape.iter().map(|&(dx, dy)| ((at.1 + dy) * w + at.0 + dx) as usize).collect();
+    for &t in &tiles {
+        st.dim.solid[t] = 1;
+        st.dim.deco[t] = deco;
+    }
+    if built {
+        let structures = st.dim.structures.get_or_insert_with(Vec::new);
+        let id = format!("b.{}", structures.len());
+        let look = looks(kind);
+        let sty = (*st.rng.pick(look)).to_owned();
+        let floors = if kind == "house" {
+            st.rng.range(1.0, 2.0)
+        } else if kind == "shop" {
+            1.0
+        } else {
+            2.0
+        };
+        structures.push(Structure { id, kind: kind.into(), style: sty, tiles: tiles.iter().map(|&t| t as f64).collect(), door: Xy { x: at.0 as f64, y: at.1 as f64 }, floors });
+    }
+    if r.biome == "town" {
+        st.mouths[r.idx].push((at.1 * w + at.0) as usize); // every door is on a street
+    }
+    if is_house {
+        return;
+    }
+    st.dim.objects.push(door_obj(at.0, at.1, Dir::N));
+    st.mouths[r.idx].push((at.1 * w + at.0) as usize);
+    doors.set(edge_id.into(), Door { dim: st.dim.id.clone(), x: at.0 as usize, y: at.1 as usize, st: k, obj: st.dim.objects.len() - 1 });
+}
+
+/// The lots of a town: door tiles on a lattice around the square, nearest first. The square's own column stays a street.
+fn lots(st: &ST, r: &RegionBP) -> Vec<Pt> {
+    let mut out: Vec<Pt> = Vec::new();
+    let a = st.anchors.iter().find(|(_, loc)| **loc == r.id).map(|(&i, _)| i);
+    if let Some(a) = a {
+        let w = st.w as i64;
+        let (ax, ay) = (a as i64 % w, a as i64 / w);
+        for j in -6..=6 {
+            for i in 0..8 {
+                for side in [-1, 1] {
+                    out.push((ax + side * (4 + 6 * i), ay + 6 * j));
+                }
+            }
+        }
+        let key = |p: &Pt| (p.0 - ax).abs() as f64 + 1.3 * (p.1 - ay).abs() as f64;
+        out.sort_by(|p, q| jsnum::ordering(key(p) - key(q)));
+    }
+    out
+}
