@@ -411,3 +411,76 @@ fn parse_generic(ds: &[u8], radix: u32) -> f64 {
     }
     result
 }
+
+/// `Number.prototype.toFixed(digits)` (`digits` in 0..=100).
+///
+/// ECMA-262: below 1e21, `n` is the integer for which `n / 10^f - x` is closest to zero, the larger
+/// one on a tie (half up on the magnitude: the sign is taken off first); at or above 1e21 it is
+/// `String(x)`. The digits come from the exact decimal expansion of the double, so a tie is a tie
+/// of the binary value (`(0.0625).toFixed(3)` is `0.063`, `(1.005).toFixed(2)` is `1.00`).
+pub fn to_fixed(x: f64, digits: usize) -> String {
+    if x.is_nan() {
+        return "NaN".to_string();
+    }
+    if x.abs() >= 1e21 {
+        return to_js_string(x);
+    }
+    let (sign, x) = if x < 0.0 { ("-", -x) } else { ("", x.abs()) }; // (abs: -0 has no sign)
+    // a double has at most 1074 fractional digits: this is its exact value
+    let exact = format!("{x:.1100}");
+    let (int, frac) = exact.split_once('.').expect("a fixed precision always has a point");
+    let mut ds: Vec<u8> = int.bytes().chain(frac.bytes().take(digits)).collect();
+    if frac.as_bytes()[digits] >= b'5' {
+        let mut k = ds.len();
+        loop {
+            if k == 0 {
+                ds.insert(0, b'1');
+                break;
+            }
+            k -= 1;
+            if ds[k] == b'9' {
+                ds[k] = b'0';
+            } else {
+                ds[k] += 1;
+                break;
+            }
+        }
+    }
+    let s = String::from_utf8(ds).expect("ascii digits");
+    let (i, f) = s.split_at(s.len() - digits);
+    let i = i.trim_start_matches('0');
+    let i = if i.is_empty() { "0" } else { i };
+    if digits == 0 {
+        format!("{sign}{i}")
+    } else {
+        format!("{sign}{i}.{f}")
+    }
+}
+
+#[cfg(test)]
+mod to_fixed_tests {
+    use super::to_fixed;
+
+    #[test]
+    fn as_v8() {
+        // expectations from Node 22
+        let cases: &[(f64, usize, &str)] = &[
+            (0.0625, 3, "0.063"),
+            (1.005, 2, "1.00"),
+            (0.5, 0, "1"),
+            (2.5, 0, "3"),
+            (-2.5, 0, "-3"),
+            (-0.0, 3, "0.000"),
+            (-0.0004, 3, "-0.000"),
+            (0.9995, 3, "1.000"),
+            (99.9999, 2, "100.00"),
+            (0.35, 1, "0.3"),
+            (123.456, 1, "123.5"),
+            (1e21, 3, "1e+21"),
+            (f64::NAN, 2, "NaN"),
+        ];
+        for &(x, d, want) in cases {
+            assert_eq!(to_fixed(x, d), want, "({x}).toFixed({d})");
+        }
+    }
+}

@@ -1,0 +1,308 @@
+//! Port of `demo/src/render/lit/compose.ts` (`buildStatic` itself is in `compose_static.rs`).
+//! Builds sprite instance lists: the static terrain of a dimension (composed once into a per-dimension
+//! G-buffer) and the dynamic objects (drawn each frame on top). Same painter order and elevation rules
+//! as the flat renderer: row by row north -> south, tile tops shifted up by their lift, cliff faces
+//! below where the south neighbour is lower, tall props overlapping the row above.
+
+use crate::terrain::{is_wall_g, surface_px, tile_fits, tile_kinds, wall_patterns, WallPatterns, KIND};
+use crate::util::hash2;
+use bake::sheet::{AssetSheet, Frame, TILE_PX};
+use canon::{Canon, F32a, I16a, U8a, CV};
+use content::{is_building, T};
+use jsnum::{fround, math, to_i16};
+use pcore::types::{Dimension, DimKind, Dir, GateKind, MapObject, ObjKind};
+
+pub use crate::compose_static::{build_static, StaticOut, TileRect};
+pub use shape::lift_of;
+
+/// SLOPED: the top of a tile whose sides slope; the shader keeps only what is really at the top
+pub mod flag {
+    pub const FACE: u32 = 1;
+    pub const BEV_N: u32 = 2;
+    pub const BEV_W: u32 = 4;
+    pub const BEV_E: u32 = 8;
+    pub const SLOPED: u32 = 16;
+    pub const TINTALL: u32 = 32;
+}
+/// autotile flags (see SPRITE_FS): face end returns, outer corner cuts, inner corners, contact skirting
+pub mod auto {
+    pub const FACE_L: u32 = 4096;
+    pub const FACE_R: u32 = 8192;
+    pub const CUT_NW: u32 = 16384;
+    pub const CUT_NE: u32 = 32768;
+    pub const IN_NW: u32 = 65536;
+    pub const IN_NE: u32 = 131072;
+    pub const SK_N: u32 = 262144;
+    pub const SK_E: u32 = 524288;
+    pub const SK_W: u32 = 1048576;
+    pub const SK_NW: u32 = 2097152;
+    pub const SK_NE: u32 = 4194304;
+    /** ground top: multiply albedo by the wall-foot base piece whose frame x, y travel in the tint */
+    pub const BASE: u32 = 8388608;
+    /** a baked wall face: light and shadow treat it as the upright side of the ground it falls from */
+    pub const WALLFACE: u32 = 16777216;
+    /** something hung on the terrain (a torch): drawn with it, but not ground, so it casts no shadow as ground */
+    pub const FIXTURE: u32 = 33554432;
+}
+pub const FLOATS: usize = 16;
+pub(crate) const P: f64 = TILE_PX;
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct InstBuf {
+    pub f: F32a,
+    pub n: usize,
+}
+
+impl Default for InstBuf {
+    fn default() -> Self {
+        Self { f: F32a::new(FLOATS * 1024), n: 0 }
+    }
+}
+
+impl Canon for InstBuf {
+    /// the instances written so far (`f.subarray(0, n * FLOATS)`) and their count
+    fn to_cv(&self) -> CV {
+        CV::Obj(vec![("n".into(), CV::Num(self.n as f64)), ("f".into(), F32a(self.f[..self.n * FLOATS].to_vec()).to_cv())])
+    }
+    fn from_cv(_: &canon::serde_json::Value) -> canon::Result<Self> {
+        Err("InstBuf is only written".into())
+    }
+}
+
+impl InstBuf {
+    pub fn new() -> Self {
+        Self::default()
+    }
+    /// (`r`, `g`, `b`, `e` are 1 in the TS by default)
+    pub fn push(&mut self, dx: f64, dy: f64, w: f64, h: f64, sx: f64, sy: f64, mx: f64, my: f64, z: f64, tx: f64, ty: f64, flags: f64, r: f64, g: f64, b: f64, e: f64) {
+        if (self.n + 1) * FLOATS > self.f.len() {
+            let mut nf = F32a::new(self.f.len() * 2);
+            nf[..self.f.len()].copy_from_slice(&self.f);
+            self.f = nf;
+        }
+        let o = self.n * FLOATS;
+        self.n += 1;
+        for (k, v) in [dx, dy, w, h, sx, sy, mx, my, z, tx, ty, flags, r, g, b, e].into_iter().enumerate() {
+            self.f[o + k] = fround(v) as f32;
+        }
+    }
+    /// (`flags` 0, `tint` [1, 1, 1], `e` 1 and `dy_extra` 0 in the TS by default)
+    pub fn sprite(&mut self, fr: &Frame, tile_x: f64, tile_y: f64, x: f64, y: f64, lift_px: f64, top: f64, flags: f64, tint: [f64; 3], e: f64, dy_extra: f64) {
+        self.push(x * P - fr.ox, top + y * P - lift_px - fr.oy + dy_extra, fr.w, fr.h, fr.x, fr.y, -1.0, -1.0, lift_px / P, tile_x, tile_y, flags, tint[0], tint[1], tint[2], e);
+    }
+}
+
+#[derive(Canon, Clone, Debug, PartialEq)]
+pub struct Layout {
+    /** G-buffer size in px */
+    #[canon(rename = "W")]
+    pub w: f64,
+    #[canon(rename = "H")]
+    pub h: f64,
+    /** px above row 0 */
+    pub top: f64,
+    /** per-tile lift in px (rounded elev * 6.4) */
+    pub lift_px: I16a,
+    pub void_lift_px: f64,
+    pub max_lift_px: f64,
+    /** what each tile is for the height model (KIND.*), set by the renderer */
+    pub kind: Option<U8a>,
+    pub walls: Option<WallPatterns>,
+    /** per tile, how much its faces are scaled sideways and up-down so a top is always left (2 bytes) */
+    pub fits: Option<U8a>,
+    /** lift in px of whatever stands in the middle of each tile (lower than liftPx on a slope) */
+    pub stand_px: Option<I16a>,
+}
+
+/// Lift of the ground under a prop, object or creature standing on tile i.
+/// (the map is a flat grid: that height is for light and shadow, nothing is drawn higher up the screen for it)
+pub fn stand_of(lay: &Layout, i: usize) -> f64 {
+    f64::from(match &lay.stand_px {
+        Some(s) => s.get(i).copied().unwrap_or(0),
+        None => lay.lift_px.get(i).copied().unwrap_or(0),
+    })
+}
+
+/// Fill in the per-tile kinds and standing heights once the layout and wall patterns are known.
+pub fn shape_layout(dim: &Dimension, lay: &mut Layout, kind: U8a, walls: WallPatterns) {
+    let fits = tile_fits(dim, &lay.lift_px, &kind, &walls);
+    let n = (dim.w * dim.h) as usize;
+    let w = dim.w as usize;
+    let mut stand = I16a::new(n);
+    for i in 0..n {
+        stand[i] = if kind[i] & KIND::SLOPED != 0 { to_i16(math::round(surface_px(dim, &lay.lift_px, &kind, &fits, &walls, i % w, i / w, 8.0, 8.0))) } else { lay.lift_px[i] };
+    }
+    lay.kind = Some(kind);
+    lay.walls = Some(walls);
+    lay.fits = Some(fits);
+    lay.stand_px = Some(stand);
+}
+
+pub fn layout(dim: &Dimension, ve: &[f32], void_elev: f64) -> Layout {
+    let n = (dim.w * dim.h) as usize;
+    let mut lift_px = I16a::new(n);
+    let mut max_l = 0.0;
+    for i in 0..n {
+        lift_px[i] = to_i16(if dim.ground[i] == T::VOID { lift_of(void_elev) } else { lift_of(f64::from(ve[i])) });
+        if dim.ground[i] != T::VOID && f64::from(lift_px[i]) > max_l {
+            max_l = f64::from(lift_px[i]);
+        }
+    }
+    let void_lift_px = lift_of(void_elev);
+    let top = max_l + 36.0;
+    let mut lay = Layout { w: dim.w * P, h: top + dim.h * P + (max_l - void_lift_px) + 8.0, top, lift_px, void_lift_px, max_lift_px: max_l, kind: None, walls: None, fits: None, stand_px: None };
+    let kind = tile_kinds(dim, &lay.lift_px);
+    shape_layout(dim, &mut lay, kind, wall_patterns(dim));
+    lay
+}
+
+pub fn variant(x: f64, y: f64, salt: f64, n: f64) -> f64 {
+    math::min(n - 1.0, math::floor(hash2(x, y, salt) * n))
+}
+
+/// Does a torch hang on wall tile (x, y)? Indoors, on every fifth or so wall that faces south onto
+/// open floor: not where something stands right in front of it (a pillar, a statue), which would hide
+/// the torch and stand in its light.
+pub fn torch_at(dim: &Dimension, x: usize, y: usize) -> bool {
+    let (w, h) = (dim.w as usize, dim.h as usize);
+    let i = y * w + x;
+    let g = &dim.ground;
+    dim.kind == DimKind::Interior && is_wall_g(g[i]) && y + 1 < h && !is_wall_g(g[i + w]) && g[i + w] != T::VOID && dim.solid[i + w] == 0 && (x * 7 + y * 3) % 5 == 0
+}
+
+/// Wall torches and lit house windows (world tiles; z = height): `{ torches, windows }`.
+#[derive(Canon, Clone, Debug, Default, PartialEq)]
+pub struct StaticFeatures {
+    pub torches: Vec<[f64; 3]>,
+    pub windows: Vec<[f64; 3]>,
+}
+
+/// Wall torches and lit house windows of a whole dimension (world tiles), without building sprites.
+pub fn static_features(dim: &Dimension, lay: &Layout) -> StaticFeatures {
+    let (w, h) = (dim.w as usize, dim.h as usize);
+    let (ground, deco) = (&dim.ground, &dim.deco);
+    let mut out = StaticFeatures::default();
+    for y in 0..h {
+        for x in 0..w {
+            let i = y * w + x;
+            if ground[i] == T::VOID {
+                continue;
+            }
+            let (xf, yf) = (x as f64, y as f64);
+            if is_building(deco[i]) {
+                if y + 1 < h && is_building(deco[i + w]) {
+                    continue;
+                }
+                if x % 2 == 0 {
+                    out.windows.push([xf + 0.5, yf + 1.1, f64::from(lay.lift_px[i]) / P + 0.4]);
+                }
+            } else if torch_at(dim, x, y) {
+                out.torches.push([xf + 0.5, yf + 1.05, f64::from(lay.lift_px[i + w]) / P + 0.6]);
+            }
+        }
+    }
+    out
+}
+
+// ---------------------------------------------------------------- objects
+
+/// a `Dir` as the TS spells it
+fn dir_str(d: Option<Dir>) -> &'static str {
+    match d.unwrap_or(Dir::S) {
+        Dir::N => "n",
+        Dir::S => "s",
+        Dir::E => "e",
+        Dir::W => "w",
+    }
+}
+
+/// a gate kind as the TS spells it (its canonical name)
+fn gate_str(g: GateKind) -> String {
+    match g.to_cv() {
+        CV::Str(s) => s,
+        _ => unreachable!("a string union"),
+    }
+}
+
+pub fn object_key(o: &MapObject, done: bool, sheet: &AssetSheet, dim: Option<&Dimension>) -> Option<String> {
+    let has = |k: &str| sheet.frames.has(k);
+    let side = o.dir == Some(Dir::E) || o.dir == Some(Dir::W);
+    let style = o.style.as_deref().unwrap_or("");
+    let mut k: String = match o.kind {
+        ObjKind::Chest => "o:chest".into(),
+        ObjKind::Npc => "o:npc".into(),
+        ObjKind::Boss => "o:boss".into(),
+        ObjKind::Start => "o:start".into(),
+        ObjKind::Ledge => format!("o:ledge:{}", dir_str(o.dir)),
+        ObjKind::Source => {
+            let s = format!("{} {} {} {}", style, o.icon.as_deref().unwrap_or(""), o.label, o.source_id.as_deref().unwrap_or("")).to_lowercase();
+            let any = |ws: &[&str]| ws.iter().any(|w| s.contains(w));
+            if any(&["pot", "jar", "urn", "vase"]) {
+                "o:src:pot"
+            } else if any(&["grass", "bush", "tuft"]) {
+                "o:src:grass"
+            } else {
+                "o:src:flower"
+            }
+            .into()
+        }
+        ObjKind::Stairs | ObjKind::Entrance => {
+            let st = if o.kind == ObjKind::Stairs && !style.starts_with("stairs") {
+                "stairs-down"
+            } else if style.is_empty() {
+                "house"
+            } else {
+                style
+            };
+            let mut k = format!("o:ent:{st}");
+            if st == "dock" {
+                k += &format!(":{}", dir_str(o.dir));
+            }
+            if !has(&k) {
+                k = "o:ent:house".into();
+            }
+            k
+        }
+        ObjKind::Gate => {
+            let g = o.gate.unwrap_or(GateKind::Open);
+            if g == GateKind::Open {
+                // open archway: lintel, with jambs where the wall continues beside it
+                let dim = dim?;
+                let wall = |x: f64, y: f64| x >= 0.0 && y >= 0.0 && x < dim.w && y < dim.h && is_wall_g(dim.ground[(y * dim.w + x) as usize]);
+                let a = if side { wall(o.x, o.y - 1.0) } else { wall(o.x - 1.0, o.y) };
+                let b = if side { wall(o.x, o.y + 1.0) } else { wall(o.x + 1.0, o.y) };
+                let mut k = format!("o:arch:{}", (if a { 1 } else { 0 }) | (if b { 2 } else { 0 }));
+                if side && has(&(k.clone() + ":side")) {
+                    k += ":side";
+                }
+                return has(&k).then_some(k);
+            }
+            match g {
+                GateKind::Waterfall => format!("o:wf:{}{}", dir_str(o.dir), if style == "ladder" { ":ladder" } else { "" }),
+                GateKind::Ledge => format!("o:ledge:{}", dir_str(o.dir)),
+                GateKind::Guard => "o:guard".into(),
+                GateKind::Stairs => "o:ent:stairs-down".into(),
+                _ => format!("o:gate:{}", gate_str(g)),
+            }
+        }
+        ObjKind::Enemy => return None,
+    };
+    if done && has(&(k.clone() + ":done")) {
+        k += ":done";
+    }
+    if side && has(&(k.clone() + ":side")) {
+        k += ":side";
+    }
+    has(&k).then_some(k)
+}
+
+/// Entrance styles drawn into the wall behind them (house front / cliff face).
+pub fn wall_style(o: &MapObject, key: &str) -> bool {
+    if key.ends_with(":side") || key.starts_with("o:arch:") {
+        return false;
+    }
+    if o.kind == ObjKind::Gate {
+        return o.gate == Some(GateKind::Cracked);
+    }
+    key.starts_with("o:ent:") && !["stairs", "beanstalk", "exit"].iter().any(|w| key.contains(w))
+}
