@@ -25,17 +25,21 @@ About 18k lines of TS, so expect 20–25k lines of Rust.
 rust/
   Cargo.toml                workspace
   crates/
-    jsnum/                  JS number semantics (see section 4): the foundation every port uses
+    jsnum/                  JS number semantics (see section 5): the foundation every port uses
     core/                   = demo/src/core
     gen/                    = demo/src/gen
     bake/                   = demo/src/render/bake
     render/                 = compose, lights, overview, terrain, water, props, objects, particles, palette, graphics
     gl/                     = renderer.ts + gl.ts over WebGL2 (web-sys), same GLSL
+    content/                every tile, prop, item, biome, creature and entrance as data (section 3)
     web/                    = mapView, ui/*, main (wasm-bindgen + web-sys), the page's entry point
     cli/                    native binary: generate / bake / dump for parity and batch testing
-  parity/                   harness (section 5)
+  parity/                   harness (section 6)
 ```
 
+- **No JS UI.** The whole page is Rust: the panels, settings, playthrough, map view and input are
+  ported to `web-sys`, building the same DOM (same elements, classes and text) with the same CSS. The
+  only JavaScript left is the few lines that load the wasm.
 - **One page, two engines.** `node build.mjs --rust` embeds the wasm in the same single-file page, with
   an `Engine: TS | Rust` toggle. Same HTML, same CSS, same shader source. The artifact can show both.
 - **Shaders shared by construction.** The GLSL leaves `shaders.ts` for `shaders/*.glsl` files that the
@@ -43,7 +47,44 @@ rust/
 - **Every stage boundary is serialisable** (blueprint, plan, stacks after each pass, world, atlas,
   chunk instances, frame inputs). That is what lets agents work in parallel and test in isolation.
 
-## 3. Porting rules (every agent follows these, in `rust/PORTING.md`)
+## 3. Keeping the surface tidy
+
+Today a thing in the world is spread across the code. A ground such as swamp is handled in 8 files
+(palette, ground baking, particles, compose, water, the generator, the tile table, the test fixture),
+planks in 11, a prop such as the pillar in 7. Adding a tile means finding every `switch` that should
+know about it. Items are the exception: they are data in `core/content.ts`, which is why they are easy
+to add. A line-by-line port would copy the spread, so the port does not start from today's layout.
+
+**Phase 0.5: consolidate first, in TS, under the harness.** Before any module is ported, the TS is
+refactored so that each kind of thing is defined in one place, as data:
+
+| Registry | One entry holds |
+|---|---|
+| `tiles` | id, name, palette and overview colours, blend priority, liquid / walkable / wall, how it bakes (a recipe and its parameters), the face texture under it, corner shape, rim pieces, particles, water behaviour, wall style per map kind |
+| `props` | id, model, solid or decal, shadow volume, lights it carries, where the generator may put it |
+| `items` | already data in `content.ts`: kept, with their model and icon added |
+| `biomes` | ground, rim, scenery and densities, ponds, music of the place (today's `STYLES`) |
+| `creatures`, `entrances`, `gates` | model, animation, behaviour flags, which layers they appear on |
+
+The rest of the code asks the registry (`tile(g).liquid`, `tile(g).bake`) instead of
+`switch (g) { case T.SAND: ... }`. The refactor is checked by the parity harness itself: the TS before
+and after must dump identically on the whole matrix, so it changes structure and nothing else. The
+port then copies the tidy structure.
+
+**In Rust**, the registries are the `content` crate: typed structs, so a new tile that leaves out a
+field does not compile, and a test runs every entry through baking, compose, overview and the
+generator's rules. Adding a tile is one entry (plus a bake recipe if it needs a new look), adding an
+item is one entry and its model, adding a prop the same.
+
+**Rules that keep it that way** (checked in CI, not by good intentions):
+- Outside `content`, no code matches on a tile, prop or item id (a check fails the build if it finds one).
+- No duplicated logic: shared rules live in one function (as `torchAt` does now); a copy-paste
+  detector runs over both codebases.
+- Clippy at `-D warnings`; files over ~600 lines are split by responsibility, as in the TS.
+- New abstractions go in shared crates and are mine to approve; an agent's branch adds ports, not
+  frameworks. I review every branch against this list before merging.
+
+## 4. Porting rules (every agent follows these, in `rust/PORTING.md`)
 
 1. **Port line by line, not by idea.** Same functions, same order of operations, same loop order,
    same early exits. Names in snake_case, otherwise the same. Comments carried over.
@@ -53,11 +94,11 @@ rust/
    No `-ffast-math` equivalents; `#![deny(clippy::suboptimal_flops)]` stays off.
 4. **All JS built-ins go through `jsnum`**: `Math.*`, `%`, `|0`, `>>>`, `Math.imul`, `Math.round`,
    number to string, `parseInt`/`parseFloat`, sorting, `Map`/`Set` iteration.
-5. **No improvements inside the parity boundary** (see section 7). Bugs found are reported, then fixed
+5. **No improvements inside the parity boundary** (see section 8). Bugs found are reported, then fixed
    in both versions in the same commit, never in one.
 6. Each module is done when its parity stage is green on the full seed matrix, not when it compiles.
 
-## 4. `jsnum`: JavaScript number semantics in Rust
+## 5. `jsnum`: JavaScript number semantics in Rust
 
 The parts of JS that Rust does differently, and how each is matched.
 
@@ -76,13 +117,13 @@ The parts of JS that Rust does differently, and how each is matched.
 | `Map`/`Set` | insertion order; delete then set moves to the end | `JsMap`/`JsSet` (insertion order, delete-aware) |
 | Object key order | integer-like keys come first, ascending | audited case by case |
 | `charCodeAt` | UTF-16 code units | `hash_str` over UTF-16 |
-| `Math.random`, `Date.now`, `performance.now` | not deterministic | injected source; parity runs seed it (section 5) |
+| `Math.random`, `Date.now`, `performance.now` | not deterministic | injected source; parity runs seed it (section 6) |
 
 **Verified before anything else is ported:** a differential fuzz runs millions of inputs (edge cases,
 random bit patterns, the ranges the code actually uses) through Node and through `jsnum`, and compares
 bit patterns. It stays in the test suite.
 
-## 5. Parity harness
+## 6. Parity harness
 
 The harness is what makes "exactly" checkable, and what lets agents work independently.
 
@@ -121,14 +162,17 @@ and anything that uses `Math.random` run with an injected, seeded source in both
 
 **Gate:** `node parity/run.mjs` runs everything; it must report zero differences before a merge.
 
-## 6. Subagent coordination
+## 7. Subagent coordination
 
-**Phase 0: foundation (me, serially, about a day of agent time).** Everything parallel work depends on.
+**Phase 0: foundation (me, serially).** Everything parallel work depends on.
 - Workspace, crate skeletons, `PORTING.md`, the build that embeds wasm in the page with the engine toggle.
 - `jsnum`, with the V8 math ports and the differential fuzz green.
 - `core` types and `rng` (every crate needs them), and the canonical (de)serialisers for every stage.
 - The parity harness: TS trace hooks, dumper, comparer, seed matrix, `run.mjs`.
 - GLSL moved to shared `.glsl` files (TS output checked unchanged).
+
+**Phase 0.5: consolidation (me, or one agent, serially).** The TS registries of section 3, gated by
+TS-before = TS-after on the whole matrix. Only then do the ports start, from the consolidated TS.
 
 **Phase 1: parallel ports.** Each agent works in its own git worktree on its own branch, owns its
 crates, and is done when its stages are green on the full matrix. Inputs come from golden dumps, so
@@ -140,9 +184,10 @@ nobody waits on anybody.
 | B `gen-logic` | blueprint, plan, lockgraph, logic, regions, npcs, dungeon, validate | `blueprint`, `plan`, `logic` | settings |
 | C `gen-tiles` | spatial, stackBase, stackFeatures, settle, tiles, interiorTiles | every `stack.*` pass, `world` | the `logic` dump |
 | D `bake` | sdf, models, creatures, ground, sheet, walls, charAtlas | `bake.*`, `walls.*` | `world` (for walls) |
+| — `content` | built in phase 0.5 from the TS registries, owned by me | every registry entry through every stage | none |
 | E `render-cpu` | compose, lights, overview, terrain, water, props, objects, particles, palette, graphics | `compose`, `overview`, `lights`, ... | `world`, `bake` |
 | F `gl` | renderer, gl (WebGL2 via web-sys) | `frame`, `pixels` | frame inputs dumped from TS |
-| G `web-ui` | mapView, ui/*, main | `dom`, interaction `frame` streams | everything above, via the real crates once merged |
+| G `web-ui` | mapView, ui/*, main, page shell (no JS UI) | `dom`, interaction `frame` streams | everything above, via the real crates once merged |
 
 Agent G starts once A–E have merged, since it needs the real crates. The others run at once. That is
 seven agents, under the default limit of ten.
@@ -158,9 +203,9 @@ to run them, `PORTING.md`, and "report the first divergence you can't explain ra
 Rust frame, against TS, over the full matrix, plus scripted UI sessions (generate, change settings,
 scrub the playthrough, switch layers, zoom, pan).
 
-**Phase 3: improvements** (section 7), each behind the parity gate.
+**Phase 3: improvements** (section 8), each behind the parity gate.
 
-## 7. Improvements
+## 8. Improvements
 
 Inside the parity boundary nothing changes. Outside it:
 
@@ -173,7 +218,7 @@ Inside the parity boundary nothing changes. Outside it:
 4. **Shared shaders** (above) and **typed stage boundaries**, which make future changes safer in both engines.
 5. **Bugs found by the port** are fixed in both, with a test, and the reason is recorded.
 
-## 8. Risks
+## 9. Risks
 
 | Risk | Mitigation |
 |---|---|
@@ -184,7 +229,7 @@ Inside the parity boundary nothing changes. Outside it:
 | The TS keeps changing during the port | the harness pins a TS commit; changes after it land in both, one commit each |
 | wasm size in a single-file page | release build with `opt-level = "z"`, wasm-opt; expected well under the 16 MB limit |
 
-## 9. Done means
+## 10. Done means
 
 - `node parity/run.mjs` reports zero differences on the whole matrix, CPU stages and GPU frames alike.
 - The page runs on either engine, with the same look and behaviour, and the toggle shows it.
