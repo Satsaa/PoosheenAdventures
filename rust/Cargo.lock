@@ -6,6 +6,7 @@ version = 4
 name = "bake"
 version = "0.1.0"
 dependencies = [
+ "canon",
  "content",
  "jsnum",
  "pcore",
@@ -57,11 +58,13 @@ name = "cli"
 version = "0.1.0"
 dependencies = [
  "bake",
+ "canon",
  "content",
  "gen",
  "jsnum",
  "pcore",
  "render",
+ "serde_json",
 ]
 
 [[package]]
@@ -117,6 +120,7 @@ checksum = "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb"
 name = "gen"
 version = "0.1.0"
 dependencies = [
+ "canon",
  "content",
  "jsnum",
  "pcore",
@@ -184,6 +188,7 @@ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 name = "pcore"
 version = "0.1.0"
 dependencies = [
+ "canon",
  "jsnum",
 ]
 

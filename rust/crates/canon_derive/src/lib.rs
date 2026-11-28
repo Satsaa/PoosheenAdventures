@@ -185,7 +185,7 @@ pub fn derive(input: TokenStream) -> TokenStream {
                     let va = attrs(&v.attrs);
                     let key = va.rename.clone().unwrap_or_else(|| case(&vid.to_string(), rule));
                     ser.push(quote! { Self::#vid => #key, });
-                    de.push(quote! { #key => Ok(Self::#vid), });
+                    de.push(quote! { ::core::option::Option::Some(#key) => Ok(Self::#vid), });
                 }
                 quote! {
                     fn to_cv(&self) -> ::canon::CV { ::canon::CV::Str((match self { #(#ser)* }).to_owned()) }
