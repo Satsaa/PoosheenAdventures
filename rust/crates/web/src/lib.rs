@@ -1,6 +1,8 @@
 //! The page's entry point (wasm-bindgen). For now it exports the GL parity harness: [`GlReplay`]
 //! replays a capture of the TS renderer on the Rust one (see `gl::replay`).
 
+pub mod app;
+pub mod app_controls;
 pub mod dom;
 pub mod engine;
 pub mod json;
@@ -9,6 +11,7 @@ pub mod map_frame;
 pub mod map_input;
 pub mod map_view;
 pub mod pins;
+pub mod start;
 pub mod ui;
 
 use wasm_bindgen::prelude::*;

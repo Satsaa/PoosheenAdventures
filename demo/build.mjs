@@ -34,32 +34,27 @@ const css = ['src/shell.css', 'src/ui/panels.css'].filter(existsSync).map((f) =>
 const body = readFileSync('src/page.html', 'utf8');
 const fonts = 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap';
 
-const fragment = `<title>Poosheen Worldgen</title>
+// the page fragment around a script element (the Rust page differs from the TS one in that element only)
+const fragmentWith = (scriptEl) => `<title>Poosheen Worldgen</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="${fonts}">
 <style>
 ${css}
 </style>
 ${body}
-<script>
-${script}
-</script>
+${scriptEl}
 `;
+const pageOf = (frag) => `<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n<style>html,body{margin:0}</style>\n</head>\n<body>\n${frag}</body>\n</html>\n`;
+const fragment = fragmentWith(`<script>\n${script}\n</script>`);
 writeFileSync('dist/artifact.html', fragment);
-writeFileSync(
-  'dist/index.html',
-  `<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n<style>html,body{margin:0}</style>\n</head>\n<body>\n${fragment}</body>\n</html>\n`,
-);
+writeFileSync('dist/index.html', pageOf(fragment));
 console.log(`built dist/index.html (${(fragment.length / 1024).toFixed(0)} kB)`);
 
 if (process.argv.includes('--rust')) {
   // the wasm and its loader, as one module script (see rust/build-wasm.mjs)
   execFileSync('node', ['../rust/build-wasm.mjs'], { stdio: 'inherit' });
   const rust = readFileSync('../rust/target/wasm-pkg/rust-page.js', 'utf8').replace(/<\/script/gi, '<\\/script');
-  // the same shell as the TS page (body and CSS); the Rust engine's start() fills it
-  writeFileSync(
-    'dist/rust.html',
-    `<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n<title>Poosheen Worldgen (Rust)</title>\n<link rel="stylesheet" href="${fonts}">\n<style>html,body{margin:0}\n${css}\n</style>\n</head>\n<body>\n${body}<script type="module">\n${rust}</script>\n</body>\n</html>\n`,
-  );
+  // the same page as the TS one (body, CSS, head); only the script element differs, and start() fills it
+  writeFileSync('dist/rust.html', pageOf(fragmentWith(`<script type="module">\n${rust}</script>`)));
   console.log(`built dist/rust.html (${(statSync('dist/rust.html').size / 1024).toFixed(0)} kB)`);
 }
