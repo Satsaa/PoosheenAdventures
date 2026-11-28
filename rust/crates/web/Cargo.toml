@@ -20,4 +20,5 @@ render = { path = "../render" }
 gl = { path = "../gl" }
 wasm-bindgen = "=0.2.130"
 js-sys = "0.3"
-web-sys = { version = "0.3", features = ["Window", "Document", "Element", "HtmlCanvasElement", "Node"] }
+canon = { path = "../canon" }
+web-sys = { version = "0.3", features = ["Window", "Document", "Element", "HtmlCanvasElement", "Node", "HtmlElement", "HtmlInputElement", "HtmlButtonElement", "HtmlSelectElement", "HtmlTextAreaElement", "HtmlOptionElement", "HtmlDetailsElement", "HtmlFormElement", "CanvasRenderingContext2d", "TextMetrics", "Path2d", "Event", "EventTarget", "AddEventListenerOptions", "EventListenerOptions", "MouseEvent", "PointerEvent", "WheelEvent", "KeyboardEvent", "FocusEvent", "Storage", "Location", "History", "DomRect", "DomRectReadOnly", "CssStyleDeclaration", "SvgElement", "SvgsvgElement", "DomTokenList", "NodeList", "HtmlCollection", "Text", "DocumentFragment", "MediaQueryList", "ResizeObserver", "ResizeObserverEntry", "Performance", "ScrollToOptions", "ScrollBehavior", "ScrollIntoViewOptions", "Screen", "FocusOptions", "InputEvent", "HtmlLabelElement", "HtmlSpanElement", "HtmlDivElement", "ImageData", "Comment"] }

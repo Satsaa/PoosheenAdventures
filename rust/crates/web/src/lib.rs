@@ -1,6 +1,10 @@
 //! The page's entry point (wasm-bindgen). For now it exports the GL parity harness: [`GlReplay`]
 //! replays a capture of the TS renderer on the Rust one (see `gl::replay`).
 
+pub mod dom;
+pub mod json;
+pub mod ui;
+
 use wasm_bindgen::prelude::*;
 
 /// `new GlReplay(bins)`: `bins(sha)` gives the bytes of a big typed array of the capture
