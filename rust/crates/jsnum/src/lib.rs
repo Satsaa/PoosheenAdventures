@@ -19,5 +19,5 @@ pub use coll::{cmp_utf16, ordering, sort_default, sort_default_str, JsMap, JsSet
 pub use conv::{
     imul, rem, shl, shr, to_i16, to_i32, to_i8, to_u16, to_u32, to_u8, to_u8_clamped, ushr,
 };
-pub use fmt::{parse_float, parse_int, parse_int_radix, to_js_string};
+pub use fmt::{parse_float, parse_int, parse_int_radix, to_fixed, to_js_string};
 pub use math::fround;

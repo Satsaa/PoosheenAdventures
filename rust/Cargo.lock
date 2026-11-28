@@ -220,9 +220,11 @@ name = "render"
 version = "0.1.0"
 dependencies = [
  "bake",
+ "canon",
  "content",
  "jsnum",
  "pcore",
+ "shape",
 ]
 
 [[package]]
