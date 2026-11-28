@@ -12,6 +12,7 @@ use content::{is_building, T};
 use jsnum::{fround, math, to_i16};
 use pcore::types::{Dimension, DimKind, Dir, GateKind, MapObject, ObjKind};
 
+pub use crate::compose_static::{build_static, StaticOut, TileRect};
 pub use shape::shape::lift_of;
 
 /// SLOPED: the top of a tile whose sides slope; the shader keeps only what is really at the top

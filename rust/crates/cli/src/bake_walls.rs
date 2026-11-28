@@ -1,50 +1,24 @@
 //! The `bake.walls` parity stage: the Rust side of `wallsDump` in `parity/ts/bake.ts` (read it for what
-//! the stage covers).
+//! the stage covers). (Here rather than in the bake crate: it takes the layout from the render crate.)
 
-use crate::parity::{frame_cv, sheet_cv};
-use crate::sheet::AssetSheet;
-use crate::walls::{WallBaker, WallPiece, WallShapeData};
+use bake::parity::{frame_cv, sheet_cv};
+use bake::sheet::AssetSheet;
+use bake::walls::{WallBaker, WallPiece, WallShapeData};
 use canon::{Canon, CV};
 use content::{is_void, tile};
-use jsnum::{fround, to_i16};
-use pcore::types::{DimKind, Dimension, World};
-use shape::shape::{lift_of, patterns_for, tile_fits, tile_kinds, ve_at, WallPatterns, DEFAULT_WALLS, KIND};
+use pcore::types::{Dimension, World};
+use render::compose::layout;
+use render::terrain::{compute_ve, WallPatterns, KIND};
 
 /// the atlas scales the stage bakes wall pieces at
 pub const WALL_SCALES: [f64; 2] = [1.0, 2.0];
 
 /// What the renderer's layout holds for a dimension's shape: lit/compose.ts `layout(dim, ...computeVe(dim))`
-/// with the default wall shape. (A harness copy of those two until the render crate ports them: computeVe
-/// keeps its heights in a Float32Array, and layout takes VOID tiles to the lift of `voidElev` itself.)
+/// with the default wall shape.
 fn layout_of(dim: &Dimension) -> (Vec<i16>, Vec<u8>, Vec<u8>, WallPatterns) {
-    let n = (dim.w * dim.h) as usize;
-    let ve: Vec<f64> = (0..n).map(|i| fround(ve_at(dim, i))).collect();
-    let (mut min_e, mut max_e) = (999.0, -999.0);
-    for i in 0..n {
-        if is_void(dim.ground[i]) {
-            continue;
-        }
-        if ve[i] < min_e {
-            min_e = ve[i];
-        }
-        if ve[i] > max_e {
-            max_e = ve[i];
-        }
-    }
-    if min_e == 999.0 {
-        min_e = 0.0;
-    }
-    let void_elev = min_e
-        - match dim.kind {
-            DimKind::Sky => 2.4,
-            DimKind::Overworld => 0.7,
-            _ => 0.9,
-        };
-    let lift_px: Vec<i16> = (0..n).map(|i| to_i16(if is_void(dim.ground[i]) { lift_of(void_elev) } else { lift_of(ve[i]) })).collect();
-    let kind = tile_kinds(dim, &lift_px);
-    let walls = patterns_for(dim.kind, &DEFAULT_WALLS);
-    let fits = tile_fits(dim, &lift_px, &kind, walls);
-    (lift_px, kind, fits, walls)
+    let ve = compute_ve(dim);
+    let lay = layout(dim, &ve.ve, ve.void_elev);
+    (lay.lift_px.0, lay.kind.unwrap().0, lay.fits.unwrap().0, lay.walls.unwrap())
 }
 
 /// Per dimension of `world`: the wall pieces baked as lit/compose.ts buildStatic bakes them, on a copy of

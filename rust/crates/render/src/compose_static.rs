@@ -6,7 +6,7 @@ use crate::palette::pal;
 use crate::terrain::KIND;
 use crate::util::hash2;
 use bake::sheet::{AssetSheet, Frame};
-use bake::walls::{wall_sprite, WallShapeData, WallSprite};
+use bake::walls::{WallBaker, WallPiece, WallShapeData};
 use canon::{Canon, CV};
 use content::{prop, tile, T};
 use jsnum::math;
@@ -49,7 +49,8 @@ fn shape_str(s: content::CornerShape) -> String {
 }
 
 /// Sprite instances for the tiles in `rect` (inclusive-exclusive), in global painter order.
-pub fn build_static(dim: &Dimension, lay: &Layout, sheet: &mut AssetSheet, seed: f64, rect: Option<TileRect>, out: Option<InstBuf>) -> StaticOut {
+/// (`baker` is the module state of bake/walls.ts: keep one for the session)
+pub fn build_static(dim: &Dimension, lay: &Layout, sheet: &mut AssetSheet, baker: &mut WallBaker, seed: f64, rect: Option<TileRect>, out: Option<InstBuf>) -> StaticOut {
     let (w, h) = (dim.w, dim.h);
     let (ground, deco) = (&dim.ground, &dim.deco);
     let rx0 = math::max(0.0, rect.map_or(0.0, |r| r.x0)) as i64;
@@ -65,8 +66,6 @@ pub fn build_static(dim: &Dimension, lay: &Layout, sheet: &mut AssetSheet, seed:
     let idx = |x: i64, y: i64| (y * wi + x) as usize;
     let g_at = |x: i64, y: i64| if x < 0 || y < 0 || x >= wi || y >= hi { T::VOID } else { ground[idx(x, y)] };
     let l_at = |x: i64, y: i64| if x < 0 || y < 0 || x >= wi || y >= hi { void_lift_px } else { f64::from(lift_px[idx(x, y)]) };
-    let under = dim.kind == DimKind::Underworld || dim.kind == DimKind::Interior;
-    let _ = under;
     // the ground whose face texture a wall under ground g shows: earth under anything that grows or is trodden
     let face_ground = |g: u8| -> u8 { tile(g).face_ground.unwrap_or(g) };
     // which corners of tile (x, y) are another ground's, cut at 45 degrees (bit 0 NE, 1 SE, 2 SW, 3 NW)
@@ -139,12 +138,12 @@ pub fn build_static(dim: &Dimension, lay: &Layout, sheet: &mut AssetSheet, seed:
                 let fg = face_ground(g);
                 let fl = get(sheet, &format!("f:{fg}")).or_else(|| get(sheet, &format!("f:{g}"))).unwrap();
                 let fv = 0; // (one face texture per ground: half as many wall pieces to bake and keep)
-                let ff = fl[fv].clone();
-                let sh = WallShapeData { lift_px, kind: lay.kind.as_ref().unwrap(), fits: lay.fits.as_ref().unwrap(), walls: lay.walls.as_ref().unwrap() };
-                match wall_sprite(sheet, dim, &sh, x as usize, y as usize, &ff, &format!("{fg}:{fv}")) {
-                    WallSprite::NoFace => no_face = true,
-                    WallSprite::Frame(f) => wf = Some(f),
-                    WallSprite::Full => {}
+                let ff = fl[fv];
+                let sh = WallShapeData { lift_px, kind: lay.kind.as_ref().unwrap(), fits: lay.fits.as_ref().unwrap(), walls: lay.walls.unwrap() };
+                match baker.wall_sprite(sheet, dim.w as usize, dim.h as usize, &sh, x as usize, y as usize, ff, &format!("{fg}:{fv}")) {
+                    WallPiece::NoFace => no_face = true,
+                    WallPiece::Frame(f) => wf = Some(f),
+                    WallPiece::Null => {}
                 }
                 face_f = Some(ff);
             }
@@ -192,7 +191,7 @@ pub fn build_static(dim: &Dimension, lay: &Layout, sheet: &mut AssetSheet, seed:
                     flags |= auto::SK_NE;
                 }
             }
-            let f0 = gl[variant(xf, yf, seed + f64::from(g), gl.len() as f64) as usize].clone();
+            let f0 = gl[variant(xf, yf, seed + f64::from(g), gl.len() as f64) as usize];
             let mut flip: u32 = if tile(g).flip && hash2(xf, yf, seed + 13.0) < 0.5 { 128 } else { 0 };
             // corner textures from the sheet (fallback: shader rims from the flags above)
             let (l_s, l_sw, l_se) = (lv(x, y + 1), lv(x - 1, y + 1), lv(x + 1, y + 1));
@@ -200,12 +199,12 @@ pub fn build_static(dim: &Dimension, lay: &Layout, sheet: &mut AssetSheet, seed:
             let mut rims: Vec<Frame> = Vec::new();
             if art && !p.liquid && !sloped {
                 let cut = (if l_n < l && l_w < l && l_nw < l { 1 } else { 0 }) | (if l_n < l && l_e < l && l_ne < l { 2 } else { 0 }) | (if l_s < l && l_e < l && l_se < l { 4 } else { 0 }) | (if l_s < l && l_w < l && l_sw < l { 8 } else { 0 });
-                top_mask_f = if cut != 0 { get(sheet, &format!("wm:{}:{cut}", shape_str(tile(g).shape))).and_then(|l| l.first().cloned()) } else { None };
+                top_mask_f = if cut != 0 { get(sheet, &format!("wm:{}:{cut}", shape_str(tile(g).shape))).and_then(|l| l.first().copied()) } else { None };
                 if top_mask_f.is_some() {
                     flip = 0;
                 }
                 let mut r = |k: &str| {
-                    if let Some(f) = get(sheet, &format!("w:{g}:{k}")).and_then(|l| l.first().cloned()) {
+                    if let Some(f) = get(sheet, &format!("w:{g}:{k}")).and_then(|l| l.first().copied()) {
                         rims.push(f);
                     }
                 };
@@ -243,7 +242,7 @@ pub fn build_static(dim: &Dimension, lay: &Layout, sheet: &mut AssetSheet, seed:
                 // degrees the wall's foot is the diagonal, and a line along the tile edge would stick out past it.
                 let cut_at = |xx: i64, yy: i64| xx >= 0 && yy >= 0 && xx < wi && yy < hi && lay_kind.is_some_and(|k| k[idx(xx, yy)] & KIND::CUT != 0);
                 let bb = (if l_n > l && !cut_at(x, y - 1) { 1 } else { 0 }) | (if l_e > l && !cut_at(x + 1, y) { 2 } else { 0 }) | (if l_w > l && !cut_at(x - 1, y) { 4 } else { 0 });
-                let bf = if bb != 0 { get(sheet, &format!("wb:{bb}")).and_then(|l| l.first().cloned()) } else { None };
+                let bf = if bb != 0 { get(sheet, &format!("wb:{bb}")).and_then(|l| l.first().copied()) } else { None };
                 flags &= !(flag::BEV_N | flag::BEV_W | flag::BEV_E | auto::CUT_NW | auto::CUT_NE | auto::IN_NW | auto::IN_NE | auto::SK_N | auto::SK_E | auto::SK_W | auto::SK_NW | auto::SK_NE);
                 let (mx, my) = top_mask_f.as_ref().map_or((-1.0, 0.0), |m| (m.x, m.y));
                 if let Some(bf) = bf {

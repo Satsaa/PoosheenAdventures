@@ -4,6 +4,7 @@
 //! The per-case core stages (and the golden-in gen.* stages) read the world the TS engine dumped (golden in: run the TS side with
 //! --keep), from parity/out/ts/<tier>/<case>/world.json; so do the per-case shape stages.
 
+mod bake_walls;
 mod content_stages;
 mod core_stages;
 mod gen_stages;
@@ -205,10 +206,10 @@ fn main() {
             }
             let w: pcore::types::World = canon::Canon::from_cv(&v).unwrap_or_else(|e| panic!("{}: {e}", f.display()));
             if bases.is_empty() {
-                bases = bake::parity_walls::WALL_SCALES.iter().map(|&s| (s, bake::bake_atlas(s))).collect();
+                bases = bake_walls::WALL_SCALES.iter().map(|&s| (s, bake::bake_atlas(s))).collect();
             }
             for (scale, base) in &bases {
-                bake::parity_walls::walls_dump(&w, base, &mut baker, &mut |dim, v| out.borrow_mut().emit(&format!("{id}/{dim}/s{scale}"), "bake.walls", &v));
+                bake_walls::walls_dump(&w, base, &mut baker, &mut |dim, v| out.borrow_mut().emit(&format!("{id}/{dim}/s{scale}"), "bake.walls", &v));
             }
         }
     }
