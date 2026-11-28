@@ -59,14 +59,10 @@ fn ok(v: &str) -> f64 {
     }
 }
 
-/// the instance counts a frame leaves in `lastCounts`
-pub fn render_counts<S: FrameSources>(r: &LitRenderer<S>) -> Counts {
-    r.last_counts
-}
-
 impl<S: FrameSources> LitRenderer<S> {
     pub fn render(&mut self, f: &LitFrame<S::Dim, S::Obj>) -> Result<(), String> {
-        if self.lost {
+        self.poll();
+        if self.lost() {
             return Ok(());
         }
         let _t0 = perf_now();
@@ -346,14 +342,16 @@ impl<S: FrameSources> LitRenderer<S> {
                 let Some(frm) = self.src.sprite_want(&key) else { continue }; // being baked: it appears as soon as it is
                 let i = o.y() * f.dim.w() + o.x();
                 let l = stand_of(&lay, i);
-                let guard = o.kind() == "gate" && o.gate() == Some("guard");
+                let guard = o.kind_is("gate") && o.gate_is("guard");
                 let tint = if guard { [0.85, 0.45, 0.2] } else { [1.0, 1.0, 1.0] };
                 let dy = if attach && self.src.wall_style(o, &key) { -13.0 } else { 0.0 };
                 let dx = if guard && done { 9.0 } else { 0.0 };
-                let e = match o.gate() {
-                    Some("moon") => 0.3 + night * 1.4,
-                    Some("sun") => 0.3 + (1.0 - night) * 1.4,
-                    _ => 1.0,
+                let e = if o.gate_is("moon") {
+                    0.3 + night * 1.4
+                } else if o.gate_is("sun") {
+                    0.3 + (1.0 - night) * 1.4
+                } else {
+                    1.0
                 };
                 if fade > 0.0 {
                     self.prop_inst.push(

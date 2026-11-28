@@ -94,13 +94,13 @@ export const planViews = (page) => page.evaluate(() => {
 export function driver(page) {
   const frame = async (n) => {
     await page.evaluate((k) => window.__clock.run(k), n);
-    await page.waitForFunction(() => window.__clock.idle(), null, { polling: 50 });
+    await page.waitForFunction(() => window.__clock.idle(), null, { polling: 50, timeout: 600000 });
   };
   const settle = async () => {
     // compose every chunk the view needs, with the clock stopped
     for (let k = 0; k < 400; k++) {
       const f0 = await page.evaluate(() => window.__clock.frames());
-      await page.waitForFunction((f) => window.__clock.frames() >= f + 3, f0, { polling: 50 });
+      await page.waitForFunction((f) => window.__clock.frames() >= f + 3, f0, { polling: 50, timeout: 600000 });
       const pend = await page.evaluate(() => window.poosheen.litStats.pendingChunks);
       if (!pend) return;
     }

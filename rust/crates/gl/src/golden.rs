@@ -56,11 +56,11 @@ impl ObjView for GoldenObj {
     fn y(&self) -> f64 {
         self.y
     }
-    fn kind(&self) -> &str {
-        &self.kind
+    fn kind_is(&self, kind: &str) -> bool {
+        self.kind == kind
     }
-    fn gate(&self) -> Option<&str> {
-        self.gate.as_deref()
+    fn gate_is(&self, gate: &str) -> bool {
+        self.gate.as_deref() == Some(gate)
     }
 }
 

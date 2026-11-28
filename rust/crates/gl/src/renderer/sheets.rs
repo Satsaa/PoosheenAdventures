@@ -164,7 +164,7 @@ impl<S: FrameSources> LitRenderer<S> {
     pub fn destroy(&mut self) {
         let gl = self.gl.clone();
         self.free_dims(None);
-        if !self.lost {
+        if !self.lost() {
             let del = |t: &WebGlTexture| del_texture(&gl, Some(t));
             self.atlas.iter().for_each(del);
             self.char_tex.iter().for_each(del);
@@ -188,6 +188,7 @@ impl<S: FrameSources> LitRenderer<S> {
                 }
             }
         }
+        self.remove_listeners();
     }
 }
 

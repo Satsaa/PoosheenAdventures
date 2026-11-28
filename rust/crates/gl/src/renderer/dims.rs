@@ -25,7 +25,7 @@ impl<S: FrameSources> LitRenderer<S> {
     }
 
     pub(super) fn free_dims(&mut self, keep: Option<&HashSet<String>>) {
-        let gl = &self.gl;
+        let (gl, lost) = (&self.gl, self.lost());
         let ids: Vec<String> = self.dims.keys().cloned().collect();
         for id in ids {
             if keep.is_some_and(|k| k.contains(&id)) {
@@ -33,10 +33,10 @@ impl<S: FrameSources> LitRenderer<S> {
             }
             let d = self.dims.get_mut(&id).expect("listed");
             for c in d.chunks.values() {
-                Self::free_chunk(gl, self.lost, c);
+                Self::free_chunk(gl, lost, c);
             }
             d.chunks.clear();
-            if !self.lost {
+            if !lost {
                 d.ov_tex.iter().for_each(|t| del_texture(gl, Some(t)));
                 del_texture(gl, Some(&d.mask));
                 del_texture(gl, Some(&d.lift_tex));
@@ -155,7 +155,8 @@ impl<S: FrameSources> LitRenderer<S> {
 
     /// Upload the per-tile fog / fresh mask (R = fogged, G = fresh).
     pub fn set_mask(&mut self, dim: &S::Dim, meta: DimMetaIn, fogged: &dyn Fn(usize) -> bool, fresh: &dyn Fn(usize) -> bool) {
-        if self.lost {
+        self.poll();
+        if self.lost() {
             return;
         }
         let id = self.prepare(dim, meta);
@@ -298,12 +299,13 @@ impl<S: FrameSources> LitRenderer<S> {
             }
         }
         all.sort_by(|a, b| jsnum::ordering(a.2 - b.2));
+        let lost = self.lost();
         for (id, k, _) in all {
             if n <= budget {
                 break;
             }
             let d = self.dims.get_mut(&id).expect("listed");
-            Self::free_chunk(&self.gl, self.lost, d.chunks.get(&k).expect("listed"));
+            Self::free_chunk(&self.gl, lost, d.chunks.get(&k).expect("listed"));
             d.chunks.delete(&k);
             n -= 1.0;
         }

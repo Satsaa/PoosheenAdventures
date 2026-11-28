@@ -17,6 +17,7 @@
 //! The file is split by responsibility: `dims` (per-dimension data and chunks), `frame` and `passes`
 //! (`render`, pass by pass), `sheets` (the textures of the sheets and their uploads).
 
+mod context;
 mod dims;
 mod frame;
 mod passes;
@@ -31,8 +32,6 @@ use wasm_bindgen::JsCast;
 use web_sys::{
     HtmlCanvasElement, WebGl2RenderingContext as Gl, WebGlBuffer, WebGlFramebuffer, WebGlRenderbuffer, WebGlTexture, WebGlVertexArrayObject,
 };
-
-pub use frame::render_counts;
 
 /// px per tile of the tile grid (`TILE_PX`, bake/sheet.ts)
 pub const TILE_PX: f64 = 16.0;
@@ -101,7 +100,8 @@ fn depth_of(g: &crate::frame::Gfx, kind: &str) -> f64 {
 pub struct LitRenderer<S: FrameSources> {
     pub gl: Gl,
     pub canvas: HtmlCanvasElement,
-    pub lost: bool,
+    ctx: Rc<context::Ctx>,
+    listeners: Vec<context::Listener>,
     pub max_tex: f64,
     /// where the renderer's inputs come from
     pub src: S,
@@ -195,6 +195,7 @@ impl<S: FrameSources> LitRenderer<S> {
         attrs.set_power_preference(web_sys::WebGlPowerPreference::HighPerformance);
         let gl = canvas.get_context_with_context_options("webgl2", &attrs).ok()??.dyn_into::<Gl>().ok()?;
         let mut r = Self::new(canvas, gl, src);
+        r.listeners = context::listen(&r.canvas, &r.ctx);
         match r.init() {
             Ok(()) => Some(r),
             Err(e) => {
@@ -208,7 +209,8 @@ impl<S: FrameSources> LitRenderer<S> {
         Self {
             gl,
             canvas,
-            lost: false,
+            ctx: Rc::new(context::Ctx::default()),
+            listeners: vec![],
             max_tex: 4096.0,
             src,
             stats: LitStats::default(),
@@ -354,6 +356,7 @@ impl<S: FrameSources> LitRenderer<S> {
     }
 
     pub fn set_world(&mut self, world: S::World, seed: f64) {
+        self.poll();
         self.world = Some(world);
         self.seed = seed;
         self.free_dims(None);
@@ -363,11 +366,13 @@ impl<S: FrameSources> LitRenderer<S> {
 
     /// Texels per tile for every texture (16, 32, 64 or 128). Call between frames: it drops what was composed, and the fog mask must be sent again.
     pub fn set_resolution(&mut self, px_per_tile: f64) -> Result<(), String> {
+        self.poll();
         self.use_resolution(if px_per_tile == 0.0 || px_per_tile.is_nan() { 16.0 } else { px_per_tile })
     }
 
     /// The shape of the terrain changed (wall face sizes): every composed chunk is stale.
     pub fn reset_terrain(&mut self) {
+        self.poll();
         self.free_dims(None);
     }
 

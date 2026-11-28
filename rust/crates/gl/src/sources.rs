@@ -48,10 +48,15 @@ impl DimView for Dimension {
 pub trait ObjView {
     fn x(&self) -> f64;
     fn y(&self) -> f64;
-    /// `o.kind`
-    fn kind(&self) -> &str;
-    /// `o.gate`, if any
-    fn gate(&self) -> Option<&str>;
+    /// `o.kind === kind`
+    fn kind_is(&self, kind: &str) -> bool;
+    /// `o.gate === gate`
+    fn gate_is(&self, gate: &str) -> bool;
+}
+
+/// a string union as the TS writes it
+fn is_str<T: Canon>(v: &T, s: &str) -> bool {
+    matches!(v.to_cv(), canon::CV::Str(x) if x == s)
 }
 
 impl ObjView for MapObject {
@@ -61,18 +66,11 @@ impl ObjView for MapObject {
     fn y(&self) -> f64 {
         self.y
     }
-    fn kind(&self) -> &str {
-        match self.kind {
-            pcore::types::ObjKind::Gate => "gate",
-            _ => "",
-        }
+    fn kind_is(&self, kind: &str) -> bool {
+        is_str(&self.kind, kind)
     }
-    fn gate(&self) -> Option<&str> {
-        match self.gate {
-            Some(pcore::types::GateKind::Guard) => Some("guard"),
-            Some(_) => Some(""),
-            None => None,
-        }
+    fn gate_is(&self, gate: &str) -> bool {
+        self.gate.as_ref().is_some_and(|g| is_str(g, gate))
     }
 }
 
