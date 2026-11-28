@@ -440,6 +440,35 @@ void main() {
   o = vec4(0.0, max(texture(uN, uv).a - 40.0 / 255.0, 0.0), 0.0, 0.0);
 }`;
 
+// Sun shadows over the caster map, without marching a ray from every pixel on screen. For one sun
+// direction (d across the map, rising tanE tiles per tile), the shadow at p is what lies along the
+// ray p + d t, each thing lowered by t tanE: ground G' = max(G(p + d t) - t tanE), and of what
+// stands there the highest top R' and lowest underside (B' = 1 - underside) over the same ray.
+// Built by doubling: the first pass takes the caster map one step along (t = one texel), and each
+// further pass with offset c takes the max of a texel and the one c further along lowered by c tanE,
+// so the reach doubles every pass: about 9 passes of two reads each cover 9 tiles.
+export const SUNSHADOW_FS = HDR + `
+uniform sampler2D uSrc;
+uniform vec2 uStep;     // offset along the ray, in texels of the map
+uniform float uDrop;    // how far the ray climbs over that offset (40 per tile / 255)
+uniform int uFirst;     // 1: uSrc is the caster map itself (a texel does not shadow itself)
+uniform vec2 uSize;     // the part of the map in use, in texels
+out vec4 o;
+void main() {
+  vec2 q = gl_FragCoord.xy + uStep;
+  vec4 s = vec4(0.0);
+  if (q.x >= 0.0 && q.y >= 0.0 && q.x < uSize.x && q.y < uSize.y) {
+    vec4 c = texelFetch(uSrc, ivec2(q), 0);
+    // the ground read smoothly between texels: read texel by texel, a ray skimming a slope is over
+    // it on one texel and under it on the next, and the shadow comes out hatched
+    float g = texture(uSrc, q / vec2(textureSize(uSrc, 0))).g;
+    float top = c.r - uDrop;
+    s = vec4(max(top, 0.0), max(g - uDrop, 0.0), top > 0.0 ? min(c.b + uDrop, 1.0) : 0.0, 0.0);
+  }
+  if (uFirst == 0) s = max(s, texelFetch(uSrc, ivec2(gl_FragCoord.xy), 0));
+  o = s;
+}`;
+
 // ---------------------------------------------------------------- static terrain layers (overview or chunk) -> screen G-buffer
 export const QUAD_VS = `#version 300 es
 uniform vec2 uOff;   // screen px of texture origin
@@ -495,6 +524,7 @@ uniform vec4 uLC[${32}];
 uniform int uNL;
 uniform float uTime, uFresh, uMotion, uHdr, uRock, uShadowLen;
 uniform sampler2D uCast;
+uniform sampler2D uSh0, uSh1, uSh2;   // sun shadow maps: the sun, and a little to either side of it (soft edges)
 uniform vec2 uCastO;      // caster map origin (world tiles)
 uniform float uCastR;     // caster px per tile
 uniform vec2 uCastSize;
@@ -523,25 +553,17 @@ vec3 castAt(vec2 q) {
   float g = texture(uCast, uv / vec2(textureSize(uCast, 0))).g;
   return vec3(g, c.r, 1.0 - c.b) * 255.0 / 40.0;
 }
-float shadowRay(vec3 P, vec3 S) {
-  float lxy = length(S.xy);
-  if (lxy < 1e-3) return 0.0;
-  vec2 d = S.xy / lxy;
-  float tanE = S.z / lxy;
-  float maxT = min(9.0, 7.0 / max(tanE, 0.05));
-  // Steps start one texel of the caster map long, so that nothing as thin as a trunk falls between
-  // two samples where its shadow begins, and grow with the distance: far along the ray a shadow
-  // is wide, and a longer step still lands in it.
-  float t = 0.0;
-  for (int i = 0; i < 40; i++) {
-    t += max(1.0 / uCastR, t * 0.1);
-    if (t > maxT) break;
-    float hz = P.z + t * tanE;
-    if (hz > P.z + 6.0) break;
-    vec3 c = castAt(P.xy + d * t);
-    if (c.x * uTerrainSh > hz + 0.03 || (c.y > hz + 0.03 && c.z <= hz + 0.03)) return 1.0;
-  }
-  return 0.0;
+// Is P in the sun's shadow? m is a shadow map for one sun direction (SUNSHADOW_FS): for every point of
+// the caster map, the highest ground and the span of what stands there as seen along the ray toward
+// the sun, each lowered by how far the ray has climbed when it gets there.
+float sunOcc(sampler2D m, vec3 P) {
+  vec2 uv = (P.xy - uCastO) * uCastR;
+  if (uv.x < 0.0 || uv.y < 0.0 || uv.x >= uCastSize.x || uv.y >= uCastSize.y) return 0.0;
+  vec4 c = texelFetch(m, ivec2(uv), 0);
+  // the ground read smoothly between texels, as castAt does
+  float g = texture(m, uv / vec2(textureSize(m, 0))).g * 255.0 / 40.0;
+  float top = c.r * 255.0 / 40.0, bot = (1.0 - c.b) * 255.0 / 40.0;
+  return (g * uTerrainSh > P.z + 0.03 || (top > P.z + 0.03 && bot <= P.z + 0.03)) ? 1.0 : 0.0;
 }
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 // ---- water: broad slow swells (world space, a few tiles long), rare drifting foam streaks
@@ -738,12 +760,9 @@ void main() {
   if (uShadowMode > 0.5 && uSun.z > 0.02) {
     float gS = 16.0 * uTexS;
     vec3 Pg = vec3((floor(P.x * gS) + 0.5) / gS, (floor(P.y * gS) + 0.5) / gS, P.z + 0.02);
-    float occ0 = shadowRay(Pg, uSun);
-    if (uShadowSoft > 0.0) {
-      vec3 s1 = normalize(uSun + vec3(-uSun.y, uSun.x, 0.0) * 0.08 * uShadowSoft);
-      vec3 s2 = normalize(uSun - vec3(-uSun.y, uSun.x, 0.0) * 0.08 * uShadowSoft);
-      occ0 = (occ0 * 2.0 + shadowRay(Pg, s1) + shadowRay(Pg, s2)) * 0.25;
-    }
+    float occ0 = sunOcc(uSh0, Pg);
+    // soft edges: the sun a little to either side
+    if (uShadowSoft > 0.0) occ0 = (occ0 * 2.0 + sunOcc(uSh1, Pg) + sunOcc(uSh2, Pg)) * 0.25;
     sh = 1.0 - occ0 * uShadowStr;
   }
   // contact occlusion from nearby higher pixels

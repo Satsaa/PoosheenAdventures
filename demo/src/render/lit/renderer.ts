@@ -33,7 +33,7 @@ import { type PropGrid, buildPropGrid, forProps, propLook } from '../props';
 import type { Gfx } from '../graphics';
 import { defaultGraphics, gfx as toGfx } from '../graphics';
 import {
-  BLIT_FS, BLUR_FS, BRIGHT_FS, CASTER_FS, COMPOSITE_FS, FULL_VS, LIGHT_FS, MAX_LIGHTS, POINT_FS, POINT_VS, QUAD_VS, SPRITE_FS, SPRITE_VS, TERRAIN_H_FS, CASTBLIT_FS,
+  BLIT_FS, BLUR_FS, BRIGHT_FS, CASTER_FS, COMPOSITE_FS, FULL_VS, LIGHT_FS, MAX_LIGHTS, POINT_FS, POINT_VS, QUAD_VS, SPRITE_FS, SPRITE_VS, TERRAIN_H_FS, CASTBLIT_FS, SUNSHADOW_FS,
 } from './shaders';
 
 export interface DimMetaIn {
@@ -199,6 +199,10 @@ export class LitRenderer {
   private pCastBlit!: Prog;
   private castTex: WebGLTexture | null = null;
   private castFbo: WebGLFramebuffer | null = null;
+  /** sun shadow maps over the caster map: [0..2] the sun and a little to either side of it, [3] scratch */
+  private shTex: WebGLTexture[] = [];
+  private shFbo: WebGLFramebuffer[] = [];
+  private pSunShadow!: Prog;
   private occTex: WebGLTexture | null = null;
   private occFbo: WebGLFramebuffer | null = null;
   private depthRb: WebGLRenderbuffer | null = null;
@@ -254,6 +258,11 @@ export class LitRenderer {
     litStats.atlasMs = lastBakeMs || performance.now() - t0;
     this.castTex = texture(gl, 1024, 1024, { min: gl.LINEAR, mag: gl.LINEAR });
     this.castFbo = framebuffer(gl, [this.castTex]);
+    // (half floats where they can be drawn to: the heights lose nothing over the passes that build them)
+    const shOpt = this.hdr ? { internal: gl.RGBA16F, type: gl.HALF_FLOAT, min: gl.LINEAR, mag: gl.LINEAR } : { min: gl.LINEAR, mag: gl.LINEAR };
+    this.shTex = [0, 1, 2, 3].map(() => texture(gl, 1024, 1024, shOpt));
+    this.shFbo = this.shTex.map((t) => framebuffer(gl, [t]));
+    this.pSunShadow = program(gl, FULL_VS, SUNSHADOW_FS, 'sunShadow');
     this.pCaster = program(gl, SPRITE_VS, CASTER_FS, 'caster');
     this.pTerrH = program(gl, FULL_VS, TERRAIN_H_FS, 'terrainH');
     this.pCastBlit = program(gl, QUAD_VS, CASTBLIT_FS, 'castBlit');
@@ -745,7 +754,9 @@ export class LitRenderer {
       x0: Math.floor(wx0 + Math.min(0, ux * reach)) - 2, x1: Math.ceil(wx1 + Math.max(0, ux * reach)) + 2,
       y0: Math.floor(wy0 + Math.min(0, uy * reach)) - 2, y1: Math.ceil(wy1 + Math.max(0, uy * reach)) + 2,
     };
-    let castR = 16;
+    // caster texels per tile: 16 (a texel per source pixel), but never finer than the screen shows a
+    // tile (zoomed out, a finer map only costs: shadows are built over every texel of it)
+    let castR = Math.min(16, 2 ** Math.ceil(Math.log2(Math.max(1, s * rs))));
     while (castR > 1 && ((cr.x1 - cr.x0) * castR > 1024 || (cr.y1 - cr.y0) * castR > 1024)) castR /= 2;
     cr.x1 = Math.min(cr.x1, cr.x0 + Math.floor(1024 / castR));
     cr.y1 = Math.min(cr.y1, cr.y0 + Math.floor(1024 / castR));
@@ -865,6 +876,68 @@ export class LitRenderer {
       }
     }
 
+    // ---- sun shadow maps: what shadows each point of the caster map, for the sun and (soft edges) a
+    // little to either side of it. Built once per caster texel, so lighting reads a texel per pixel.
+    const shadowAny = (shadowsOn || G.terrainShadows) && s >= 3 && (mood.shadowLen > 0 || mood.outdoor);
+    const shadowSoft = Math.min(1, G.shadowSoftness + (sun ? sun.night * 0.6 : 0));
+    if (shadowAny && sdir[2] > 0.02) {
+      const cw = (cr.x1 - cr.x0) * castR, ch = (cr.y1 - cr.y0) * castR;
+      const pq = this.pSunShadow;
+      gl.useProgram(pq.p);
+      gl.uniform1i(pq.u.uSrc, 0);
+      gl.uniform2f(pq.u.uSize, cw, ch);
+      gl.bindVertexArray(this.vaoEmpty);
+      gl.viewport(0, 0, cw, ch);
+      gl.activeTexture(gl.TEXTURE0);
+      const px = -sdir[1], py = sdir[0];
+      // what can receive a shadow: the view (in caster texels), and below it what stands up into it
+      const rx0 = (wx0 - 1 - cr.x0) * castR, rx1 = (wx1 + 1 - cr.x0) * castR;
+      const ry0 = (wy0 - 1 - cr.y0) * castR, ry1 = (wy1 + 6 - cr.y0) * castR;
+      gl.enable(gl.SCISSOR_TEST);
+      const dirs = shadowSoft > 0 ? [0, 0.08, -0.08] : [0];
+      dirs.forEach((a, m) => {
+        const x = sdir[0] + px * a * shadowSoft, y = sdir[1] + py * a * shadowSoft, z = sdir[2];
+        const lxy = Math.hypot(x, y);
+        if (lxy < 1e-3) {
+          // the sun straight overhead: nothing is in shadow
+          gl.bindFramebuffer(gl.FRAMEBUFFER, this.shFbo[m]);
+          gl.disable(gl.SCISSOR_TEST);
+          gl.clearColor(0, 0, 0, 0);
+          gl.clear(gl.COLOR_BUFFER_BIT);
+          gl.enable(gl.SCISSOR_TEST);
+          return;
+        }
+        const tanE = z / lxy, dx = x / lxy, dy = y / lxy;
+        const maxT = Math.min(9, 7 / Math.max(tanE, 0.05)); // tiles, as far as the ray was ever followed
+        // offsets in tiles: one texel, then doubling the reach, then whatever is left of maxT
+        const offs = [1 / castR];
+        let reach = 1 / castR;
+        while (reach * 2 <= maxT) { offs.push(reach); reach *= 2; }
+        if (maxT - reach > 1e-4) offs.push(maxT - reach);
+        // ping-pong between the scratch map and map m, ending in m. Each pass only fills what is
+        // read later: the view, carried toward the sun by the reach of the passes still to come.
+        let dst = offs.length % 2 ? m : 3;
+        let src: WebGLTexture = this.castTex!;
+        let rest = offs.reduce((a, b) => a + b, 0);
+        offs.forEach((o, j) => {
+          rest -= o;
+          const ex = dx * rest * castR, ey = dy * rest * castR;
+          const x0 = Math.max(0, Math.floor(rx0 + Math.min(0, ex)) - 2), x1 = Math.min(cw, Math.ceil(rx1 + Math.max(0, ex)) + 2);
+          const y0 = Math.max(0, Math.floor(ry0 + Math.min(0, ey)) - 2), y1 = Math.min(ch, Math.ceil(ry1 + Math.max(0, ey)) + 2);
+          gl.scissor(x0, y0, Math.max(0, x1 - x0), Math.max(0, y1 - y0));
+          gl.bindFramebuffer(gl.FRAMEBUFFER, this.shFbo[dst]);
+          gl.bindTexture(gl.TEXTURE_2D, src);
+          gl.uniform1i(pq.u.uFirst, j === 0 ? 1 : 0);
+          gl.uniform2f(pq.u.uStep, dx * o * castR, dy * o * castR);
+          gl.uniform1f(pq.u.uDrop, (o * tanE * 40) / 255);
+          gl.drawArrays(gl.TRIANGLES, 0, 3);
+          src = this.shTex[dst];
+          dst = dst === 3 ? m : 3;
+        });
+      });
+      gl.disable(gl.SCISSOR_TEST);
+    }
+
     // ---- pass B: lighting
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.litFbo);
     gl.viewport(0, 0, iw, ih);
@@ -896,10 +969,14 @@ export class LitRenderer {
     gl.uniform1f(pl.u.uCastR, castR);
     gl.uniform2f(pl.u.uCastSize, (cr.x1 - cr.x0) * castR, (cr.y1 - cr.y0) * castR);
     gl.uniform3fv(pl.u.uSun, sdir);
-    const shadowAny = (shadowsOn || G.terrainShadows) && s >= 3 && (mood.shadowLen > 0 || mood.outdoor);
+    for (let m = 0; m < 3; m++) {
+      gl.activeTexture(gl.TEXTURE8 + m);
+      gl.bindTexture(gl.TEXTURE_2D, this.shTex[m]);
+    }
+    gl.uniform1i(pl.u.uSh0, 8); gl.uniform1i(pl.u.uSh1, 9); gl.uniform1i(pl.u.uSh2, 10);
     gl.uniform1f(pl.u.uShadowMode, shadowAny ? 1 : 0);
     gl.uniform1f(pl.u.uShadowStr, G.shadowStrength * (sun ? sun.shadowK : 1));
-    gl.uniform1f(pl.u.uShadowSoft, Math.min(1, G.shadowSoftness + (sun ? sun.night * 0.6 : 0)));
+    gl.uniform1f(pl.u.uShadowSoft, shadowSoft);
     gl.uniform1f(pl.u.uTerrainSh, G.terrainShadows ? 1 : 0);
     gl.uniform1f(pl.u.uContact, G.contactShadows);
     gl.uniform1f(pl.u.uAmbK, G.ambient);
@@ -1236,6 +1313,8 @@ export class LitRenderer {
       delTexture(gl, this.castTex);
       delTexture(gl, this.occTex);
       delFramebuffer(gl, this.castFbo);
+      this.shTex.forEach((t) => delTexture(gl, t));
+      this.shFbo.forEach((f) => delFramebuffer(gl, f));
       delFramebuffer(gl, this.occFbo);
       this.gTex.forEach((t) => delTexture(gl, t));
       delTexture(gl, this.litTex);
