@@ -1,0 +1,14 @@
+[package]
+name = "render"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+jsnum = { path = "../jsnum" }
+pcore = { path = "../pcore" }
+content = { path = "../content" }
+bake = { path = "../bake" }

@@ -1,0 +1,20 @@
+[package]
+name = "web"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+jsnum = { path = "../jsnum" }
+pcore = { path = "../pcore" }
+content = { path = "../content" }
+gen = { path = "../gen" }
+bake = { path = "../bake" }
+render = { path = "../render" }
+gl = { path = "../gl" }

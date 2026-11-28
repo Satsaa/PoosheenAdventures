@@ -1,0 +1,26 @@
+[workspace]
+resolver = "2"
+members = ["crates/jsnum", "crates/pcore", "crates/content", "crates/gen", "crates/bake", "crates/render", "crates/gl", "crates/web", "crates/cli"]
+
+[workspace.package]
+edition = "2021"
+version = "0.1.0"
+license = "UNLICENSED"
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
+# float arithmetic is ported operation for operation from JS; these would change results
+suboptimal_flops = "allow"
+excessive_precision = "allow"
+many_single_char_names = "allow"
+too_many_arguments = "allow"
+needless_range_loop = "allow"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+
+[profile.release-wasm]
+inherits = "release"
+opt-level = "z"
