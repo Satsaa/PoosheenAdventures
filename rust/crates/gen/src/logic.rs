@@ -18,13 +18,25 @@ use crate::plan::{make_plan, Plan};
 use crate::regions::{build_stack, SeaSpec, StackSpec, Theme};
 use crate::spatial::{add_regions, carve_islands, fillers, grow_regions, land_mask, neighbours, split_by_rivers, trace_rivers, Fill, GrowOpts, Partition, Rect, River, Split, FILL};
 
+/// `{ ctx, plan, tree, graph, start }`. The TS `graph` shares its `edges`, `checks` and `sources`
+/// arrays with `ctx` and has its own `locs` (copied when it was made, before the loops were added;
+/// the tile pass adds its zones to it): here those are `graph_locs`, and [`Blueprint::graph`]
+/// puts the graph together from them and `ctx`.
 #[derive(Clone, Debug)]
 pub struct Blueprint {
     pub ctx: Ctx,
     pub plan: Plan,
+    /** the `game` node of the hierarchy (`ctx.nodes`) */
     pub tree: HId,
-    pub graph: LogicGraph,
+    pub graph_locs: Vec<Loc>,
     pub start: RegionId,
+}
+
+impl Blueprint {
+    /// `bp.graph`, as it reads now
+    pub fn graph(&self) -> LogicGraph {
+        graph_of(&self.ctx, &self.graph_locs)
+    }
 }
 
 pub(crate) fn connected(p: &Partition) -> bool {
@@ -130,7 +142,7 @@ pub(crate) fn nth_name(names: &[&str], k: usize) -> String {
 
 /// The logic graph as the TS object `graph` reads at this moment: its `locs` were copied when it
 /// was made; `edges`, `checks` and `sources` are `ctx`'s own arrays.
-pub(crate) fn graph_of(ctx: &Ctx, locs: &[Loc]) -> LogicGraph {
+pub fn graph_of(ctx: &Ctx, locs: &[Loc]) -> LogicGraph {
     LogicGraph {
         time_flows: ctx.settings.time_flows,
         start: ctx.start.clone(),
@@ -411,6 +423,5 @@ pub fn build_blueprint(seed: f64, s: &GenSettings) -> Result<Blueprint, String> 
     }
     add_loops(&mut ctx, &mut Rng::new(child_seed(seed, "loops")), &locs, over);
     finish_tree(game, &mut ctx);
-    let graph = graph_of(&ctx, &locs);
-    Ok(Blueprint { ctx, plan, tree: game, graph, start })
+    Ok(Blueprint { ctx, plan, tree: game, graph_locs: locs, start })
 }

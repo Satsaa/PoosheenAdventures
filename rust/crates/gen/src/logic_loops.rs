@@ -14,7 +14,7 @@ use crate::validate::{one_way_safe, required_table};
 
 /// Cycles: shortcuts, one-way ledges, extra stairs between stacked worlds. Each is kept only if
 /// still valid. (`locs`: the zones of the TS `graph` object, copied when it was made.)
-pub(crate) fn add_loops(ctx: &mut Ctx, rng: &mut Rng, locs: &[Loc], over: usize) {
+pub fn add_loops(ctx: &mut Ctx, rng: &mut Rng, locs: &[Loc], over: usize) {
     let s = ctx.settings.clone();
     let tools = |ctx: &Ctx, r: RegionId, q: RegionId| -> Vec<ItemId> {
         let (nr, nq) = (ctx.node(ctx.region(r).hnode), ctx.node(ctx.region(q).hnode));

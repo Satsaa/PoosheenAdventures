@@ -224,5 +224,5 @@ pub fn blueprint_cv(bp: &Blueprint) -> CV {
         ("gifts", bp.plan.gifts.to_cv()),
         ("over", CV::Arr(bp.plan.over.iter().map(|&p| payload_cv(ctx, p)).collect())),
     ]);
-    obj(vec![("ctx", ctx_v), ("plan", plan), ("tree", ctx.hnode_tree(bp.tree).to_cv()), ("graph", bp.graph.to_cv()), ("start", start)])
+    obj(vec![("ctx", ctx_v), ("plan", plan), ("tree", ctx.hnode_tree(bp.tree).to_cv()), ("graph", bp.graph().to_cv()), ("start", start)])
 }

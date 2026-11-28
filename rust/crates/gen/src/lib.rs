@@ -6,7 +6,7 @@ pub mod encode;
 pub mod index;
 pub mod lockgraph;
 pub mod logic;
-mod logic_loops;
+pub mod logic_loops;
 mod logic_places;
 pub mod npcs;
 pub mod places;
@@ -15,7 +15,8 @@ pub mod regions;
 pub mod spatial;
 pub mod validate;
 
-pub use logic::{build_blueprint, Blueprint};
+pub use logic::{build_blueprint, graph_of, Blueprint};
+pub use logic_loops::finish_tree;
 
 /// Parity entry: generate the world for a case and return its canonical value (or `{error}` if
 /// generation throws, as the TS dump writes it), with checkpoints traced through `pcore::trace`.
