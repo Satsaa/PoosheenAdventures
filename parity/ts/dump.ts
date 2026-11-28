@@ -21,7 +21,7 @@ import type { World } from '../../demo/src/core/types';
 import { reqDump, rngDump, settingsDump, solveDump, viewDump } from './core';
 import { lintsDump } from './gen';
 import { contentDump } from './content';
-import { charsDump, spritesDump } from './bake';
+import { WALL_SCALES, charsDump, spritesDump, wallsDump } from './bake';
 import { loadWorld, shapeDump, shapeGlobal } from './shape';
 
 const args = process.argv.slice(2);
@@ -135,6 +135,15 @@ function runBake() {
   }
   spritesDump(prefix, (id, v) => emit(id, 'bake.sprites', canon(v, big)));
   for (const scale of cases.bake) if (`chars/${scale}`.startsWith(prefix)) emit(`chars/${scale}`, 'bake.chars', canon(charsDump(scale), big));
+  // bake.walls: on the worlds a kept earlier run left (--keep-worlds)
+  for (const c of cases.gen) {
+    if (!c.id.startsWith(prefix)) continue;
+    const f = `${dir}/${c.id}/world.json`;
+    if (!existsSync(f)) continue;
+    const world = loadWorld(f, `${dir}/big`);
+    if ('error' in world) continue;
+    for (const scale of WALL_SCALES) wallsDump(world, scale, (dimId, v) => emit(`${c.id}/${dimId}/s${scale}`, 'bake.walls', canon(v, big)));
+  }
 }
 
 if (core) runCoreGlobal(false);

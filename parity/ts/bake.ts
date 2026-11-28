@@ -54,3 +54,47 @@ export function charsDump(scale: number): unknown {
   for (const k of CREATURES) for (const clip of ['idle', 'walk'] as const) for (const dir of DIRS) clips.push([ca.key(k, clip, dir), ca.get(k, clip, dir)]);
   return { w: ca.w, h: ca.h, version: ca.version, pending: ca.pending(), dirty: ca.dirty, clips, albedo: ca.albedo, normal: ca.normal, emissive: ca.emissive, top: ca.top };
 }
+
+// ---------------------------------------------------------------- bake.walls
+// Per kept world, dimension and WALL_SCALES scale, case <gen case>/<dim id>/s<scale>: the wall pieces
+// baked the way lit/compose.ts buildStatic does it (wallSprite for every sloped tile, in row order, with
+// the face texture of the ground's face ground, variant 0) on a fresh copy of bakeAtlas(scale); the
+// layout it works from (lit/compose.ts layout over render/terrain.ts computeVe, default wall shape),
+// what each call gave (tile index, frame | 'none' | null), the wallStats it added and the sheet after.
+import { T, type World } from '../../demo/src/core/types';
+import { tile } from '../../demo/src/content';
+import { bakeAtlas, type AssetSheet } from '../../demo/src/render/bake/index';
+import { NO_FACE, wallSprite, wallStats } from '../../demo/src/render/bake/walls';
+import { computeVe } from '../../demo/src/render/terrain';
+import { layout } from '../../demo/src/render/lit/compose';
+import { KIND } from '../../demo/src/core/shape';
+
+export const WALL_SCALES = [1, 2];
+
+function freshSheet(b: AssetSheet): AssetSheet {
+  return {
+    ...b, albedo: b.albedo.slice(), normal: b.normal.slice(), emissive: b.emissive.slice(), top: b.top.slice(),
+    frames: new Map([...b.frames].map(([k, l]) => [k, [...l]])), anims: new Map(), cursor: { ...b.cursor! }, spareStart: { ...b.spareStart! }, dirty: [], version: 0,
+  };
+}
+
+export function wallsDump(world: World, scale: number, emit: (dimId: string, value: unknown) => void): void {
+  const base = bakeAtlas(scale);
+  for (const dim of world.dims) {
+    const sheet = freshSheet(base);
+    const { ve, voidElev } = computeVe(dim);
+    const lay = layout(dim, ve, voidElev);
+    const before = { ...wallStats };
+    const got: unknown[] = [];
+    const fr = sheet.frames;
+    for (let y = 0; y < dim.h; y++) for (let x = 0; x < dim.w; x++) {
+      const i = y * dim.w + x, g = dim.ground[i];
+      if (g === T.VOID || !fr.get('g:' + g)) continue;
+      if (!((lay.kind![i] & KIND.SLOPED) !== 0 && !!fr.get('f:' + g))) continue;
+      const fg = tile(g).faceGround ?? g, fl = fr.get('f:' + fg) ?? fr.get('f:' + g)!;
+      const r = wallSprite(sheet, dim, { liftPx: lay.liftPx, kind: lay.kind!, fits: lay.fits!, walls: lay.walls! }, x, y, fl[0], fg + ':' + 0);
+      got.push([i, r === NO_FACE ? 'none' : r]);
+    }
+    emit(dim.id, { layout: { liftPx: lay.liftPx, kind: lay.kind, fits: lay.fits, walls: lay.walls }, got, wallStats: { baked: wallStats.baked - before.baked, full: wallStats.full - before.full }, sheet });
+  }
+}
