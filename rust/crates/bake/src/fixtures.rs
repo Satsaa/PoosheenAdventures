@@ -1,0 +1,184 @@
+//! Port of `demo/src/render/bake/models.ts`, continued: waterfalls, bridge rails, the wall torch, docks
+//! and archways (`objectModels` adds them last, in this order; see ./objects.rs).
+
+use crate::models::{model, o, p, r, Part};
+use crate::sdf::{box0, capsule, cyl_z, ellip, mat, sph, Mat};
+use crate::sheet::MAT;
+use jsnum::{math, rem};
+use std::rc::Rc;
+
+type F = Rc<dyn Fn(f64, f64, f64) -> f64>;
+
+pub(crate) fn fixtures(add: &mut dyn FnMut(&str, crate::sdf::Model)) {
+    // waterfalls: foam at the base / lip, side cascades for east-west drops, optional ladder (vine) beside
+    let foam_m = mat(&["#8fb4c8", "#bcd8e6", "#e2f2fa"]).emit([10.0, 16.0, 20.0]).bias(0.3);
+    let sheet: Mat = mat(&["#2c7fae", "#5ab0d8", "#bfe8fa"]).id(MAT::FALL).bias(0.4);
+    let vine: Mat = mat(&["#1d4a1c", "#2f6e2a", "#4a9a3a"]);
+    let foam_row = |y0: f64| -> F {
+        Rc::new(move |x, y, z| {
+            let mut dd = 1e9;
+            for k in 0..6 {
+                let k = f64::from(k);
+                dd = math::min(dd, sph(x, y, z, 0.08 + k * 0.17, y0 + rem(k, 2.0) * 0.06, 0.03, 0.09 + rem(k, 3.0) * 0.015));
+            }
+            dd
+        })
+    };
+    let ladder = |lx: f64, ly: f64, along_x: bool| -> F {
+        Rc::new(move |x, y, z| {
+            let u = if along_x { x - lx } else { y - ly };
+            let v = if along_x { y - ly } else { x - lx };
+            let mut dd = math::min(math::hypot2(u - 0.09, v) - 0.025, math::hypot2(u + 0.09, v) - 0.025);
+            dd = math::max_n(&[dd, z - 0.62, -z]);
+            for k in 0..4 {
+                dd = math::min(dd, math::max_n(&[math::abs(u) - 0.1, math::abs(v) - 0.02, math::abs(z - (0.08 + f64::from(k) * 0.14)) - 0.018]));
+            }
+            dd
+        })
+    };
+    let part = |f: F, m: f64| -> Part { (f, m) };
+    for ld in [false, true] {
+        let sfx = if ld { ":ladder" } else { "" };
+        let mut s_parts = vec![part(foam_row(0.06), 0.0)];
+        if ld {
+            s_parts.push(part(ladder(0.86, 0.03, true), 1.0));
+        }
+        add(&format!("o:wf:s{sfx}"), model(vec![foam_m.clone(), vine.clone()], s_parts, o(0.65, 0.1).outline(0.85)));
+        let mut n_parts = vec![part(foam_row(0.9), 0.0)];
+        if ld {
+            n_parts.push(part(ladder(0.86, 0.97, true), 1.0));
+        }
+        add(&format!("o:wf:n{sfx}"), model(vec![foam_m.clone(), vine.clone()], n_parts, o(0.65, 0.1).outline(0.85)));
+        for dir in ['e', 'w'] {
+            let ex = if dir == 'e' { 0.04 } else { 0.96 };
+            let mut parts = vec![
+                p(move |x, y, z| crate::sdf::box_(x, y, z, ex, 0.5, 0.24, 0.05, 0.42, 0.24, 0.02), 0.0),
+                p(
+                    move |x, y, z| {
+                        let mut dd = 1e9;
+                        for k in 0..5 {
+                            dd = math::min(dd, sph(x, y, z, ex + if dir == 'e' { 0.14 } else { -0.14 }, 0.12 + f64::from(k) * 0.19, 0.03, 0.1));
+                        }
+                        dd
+                    },
+                    1.0,
+                ),
+            ];
+            if ld {
+                parts.push(part(ladder(ex, 0.9, false), 2.0));
+            }
+            add(&format!("o:wf:{dir}{sfx}"), model(vec![sheet.clone(), foam_m.clone(), vine.clone()], parts, o(0.65, 0.15).outline(0.85)));
+        }
+    }
+    // bridge rails: along the long sides of a plank tile (ns = bridge runs north-south)
+    let rail_m: Mat = mat(&["#2a170a", "#4a2c14", "#6e4420", "#8e5c2c"]);
+    let rails = |ns: bool| {
+        move |x: f64, y: f64, z: f64| {
+            let mut dd = 1e9;
+            for side in [0.06, 0.94] {
+                let px = if ns { side } else { 0.5 };
+                let py = if ns { 0.5 } else { side };
+                dd = math::min(dd, if ns { capsule(x, y, z, px, 0.0, 0.26, px, 1.0, 0.26, 0.03) } else { capsule(x, y, z, 0.0, py, 0.26, 1.0, py, 0.26, 0.03) });
+                for t in [0.15, 0.85] {
+                    dd = math::min(dd, if ns { cyl_z(x, y, z, px, t, 0.0, 0.28, 0.035) } else { cyl_z(x, y, z, t, py, 0.0, 0.28, 0.035) });
+                }
+            }
+            dd
+        }
+    };
+    add("rail:ns", model(vec![rail_m.clone()], vec![p(rails(true), 0.0)], o(0.32, 0.05).outline(0.7)));
+    add("rail:ew", model(vec![rail_m], vec![p(rails(false), 0.0)], o(0.32, 0.05).outline(0.7)));
+    // interior wall torch
+    add(
+        "torch",
+        model(
+            vec![mat(r::WOOD), mat(r::EMBER).emit([255.0, 150.0, 40.0])],
+            vec![p(|x, y, z| capsule(x, y, z, 0.5, 0.92, 0.25, 0.5, 0.98, 0.45, 0.04), 0.0), p(|x, y, z| ellip(x, y, z, 0.5, 0.97, 0.56, 0.06, 0.05, 0.1), 1.0)],
+            o(0.7, 0.0).outline(0.8),
+        ),
+    );
+    // dock: a mooring post with a lantern and a small boat tied up, pointing out to sea (dir)
+    for dir in ['n', 'e', 's', 'w'] {
+        let can = move |x: f64, y: f64| -> (f64, f64) {
+            match dir {
+                's' => (x, y),
+                'n' => (1.0 - x, 1.0 - y),
+                'e' => (1.0 - y, x),
+                _ => (y, 1.0 - x),
+            }
+        };
+        // a sailing boat moored beside the pier end: warm bright hull, white sail, so it reads at any zoom
+        let hull_m: Mat = mat(&["#2a1a40", "#3c2a6a", "#5a44a0", "#8a76d0"]).bias(0.2);
+        let sail_m: Mat = mat(&["#9aa0b0", "#d6dae4", "#f6f8fc"]).bias(0.8);
+        let parts: Vec<Part> = vec![
+            p(
+                move |x, y, z| {
+                    let (u, v) = can(x, y);
+                    cyl_z(u, v, z, 0.22, 0.2, 0.0, 0.6, 0.06)
+                },
+                0.0,
+            ),
+            p(
+                move |x, y, z| {
+                    let (u, v) = can(x, y);
+                    math::max_n(&[ellip(u, v, z, 0.5, 1.62, 0.04, 0.46, 0.24, 0.2), -ellip(u, v, z, 0.5, 1.62, 0.13, 0.4, 0.18, 0.15), -z - 0.03])
+                },
+                1.0,
+            ),
+            p(
+                move |x, y, z| {
+                    let (u, v) = can(x, y);
+                    cyl_z(u, v, z, 0.5, 1.6, 0.0, 0.95, 0.025)
+                },
+                0.0,
+            ),
+            p(
+                move |x, y, z| {
+                    let (u, v) = can(x, y);
+                    let t = (z - 0.3) / 0.6;
+                    math::max_n(&[math::abs(v - 1.64) - 0.018, math::abs(u - 0.56) - 0.26 * (1.0 - t * 0.8), 0.3 - z, z - 0.9])
+                },
+                3.0,
+            ),
+            p(
+                move |x, y, z| {
+                    let (u, v) = can(x, y);
+                    capsule(u, v, z, 0.22, 0.2, 0.45, 0.2, 1.42, 0.12, 0.012)
+                },
+                0.0,
+            ),
+            p(
+                move |x, y, z| {
+                    let (u, v) = can(x, y);
+                    sph(u, v, z, 0.22, 0.2, 0.66, 0.06)
+                },
+                2.0,
+            ),
+        ];
+        add(&format!("o:ent:dock:{dir}"), model(vec![mat(r::WOOD), hull_m, mat(r::EMBER).emit([255.0, 170.0, 70.0]), sail_m], parts, o(1.0, 0.2).fh(2.0).outline(0.45)));
+    }
+    // open archways in a wall line: a lintel with jambs where the wall ends (mask 1 = west end, 2 = east end)
+    let lintel_m: Mat = mat(&["#2c2838", "#3f394d", "#554e67", "#6d6582"]).bias(0.4);
+    for mask in 0..4u32 {
+        add(
+            &format!("o:arch:{mask}"),
+            model(
+                vec![lintel_m.clone()],
+                vec![p(
+                    move |x, y, z| {
+                        let mut d = box0(x, y, z, 0.5, 0.5, 0.56, 0.5, 0.1, 0.07);
+                        if mask & 1 != 0 {
+                            d = math::min(d, box0(x, y, z, 0.08, 0.5, 0.3, 0.08, 0.12, 0.3));
+                        }
+                        if mask & 2 != 0 {
+                            d = math::min(d, box0(x, y, z, 0.92, 0.5, 0.3, 0.08, 0.12, 0.3));
+                        }
+                        d
+                    },
+                    0.0,
+                )],
+                o(0.68, 0.05),
+            ),
+        );
+    }
+}

@@ -1,0 +1,342 @@
+//! Port of `demo/src/render/bake/index.ts`.
+//!
+//! Builds the default AssetSheet by software-rendering every model once.
+//!
+//! ASSET KEYS (each maps to 1..n variants; a drop-in sheet must provide the same keys):
+//!   g:<T>          ground top, 16x16, pivot (0,0)                       e.g. g:1 = grass
+//!   f:<T>          cliff face strip below a tile of ground T, 16x48     (rows are used from the top)
+//!   m:<dir>        edge blend mask (albedo alpha), dir 0..3 = N E S W
+//!   fm:<dir>       shore foam mask (albedo = foam colour)
+//!   mi:<corner>    inner-corner blend mask: fills the concave corner where two edges of one neighbour meet
+//!   Raised edges (corner textures; the composer picks them from the 8 neighbours):
+//!   wm:<shape>:<bits>  top silhouette mask, shape round|chamfer|rock, bits 1 NW 2 NE 4 SE 8 SW = corner cut away
+//!   w:<T>:e<0-3>       rim along a straight exposed edge N E S W of a raised top of ground T
+//!   w:<T>:oc<0-3>      outer-corner rim following the cut corner (0 NW 1 NE 2 SE 3 SW)
+//!   w:<T>:ic<0-3>      inner-corner rim (the edge turning a concave corner)
+//!   wf:<T>:<L><R>      south face, 16 x 51, pivot oy 3; ends p = continues, o = outer corner (columns recede
+//!                      and rise to follow the cut top corner), i = inner corner crease
+//!   wb:<bits>          wall-foot base: albedo multiplier on the ground at the foot of higher ground,
+//!                      bits 1 N 2 E 4 W 8 NW 16 NE (white = unchanged)
+//!   A sheet without wm: keys falls back to shader-drawn rims.
+//!   mc:<corner>    corner blend mask (albedo alpha), corner 0..3 = NW NE SE SW: a diagonal neighbour of higher
+//!                  priority bleeds into this corner (outer corners of grass around a path, sand around a pond...)
+//!   Raised edges (wall / cave wall / cliff tops and faces) are autotiled in the sprite shader from per-instance
+//!   neighbour flags (see lit/compose.ts AUTO): rims and coping on exposed edges, rounded (cave, cliff) or
+//!   chamfered (wall) outer corners, lit inner corners, face end returns, and contact skirting on the ground at
+//!   a wall foot. A sheet with hand-drawn blob pieces could replace them by adding `w:<mat>:<mask47>` keys.
+//!   d:<D>          deco prop, pivot = tile NW ground corner             d:2:snow, d:8:glow variants
+//!   hp:<wall>:<floors>:<mask>  modular building piece (wall plaster|stone, floors 1|2, mask = N1 E2 S4 W8 neighbours in the footprint)
+//!   characters (enemies, NPCs, player) live in a second, progressively baked sheet: see char_atlas.rs
+//!   o:<...>        objects: o:chest, o:chest:done, o:gate:<kind>[:done], o:ent:<style>, o:npc,
+//!                  o:guard, o:start, o:boss, o:src:<pot|grass|flower>, o:ledge:<n|e|s|w>
+//!   torch          wall torch for interiors
+
+use crate::ground::{face_strip, ground_tile};
+use crate::ground_pieces::{base_piece, corner_mask, edge_grounds, edge_mask, face_piece, inner_mask, rim_piece, shape_name, top_mask, RimKind, Shape};
+use crate::models::{deco_model, deco_variants, house_piece, WALL_KINDS};
+use crate::objects::object_models;
+use crate::sdf::render_model;
+use crate::sheet::{frame_of, pack_sheet, to_alpha, AssetSheet, Cursor, Frame, Sprite};
+use content::{prop, GROUND_IDS, PROP_IDS};
+use jsnum::{math, JsMap};
+use pcore::env::perf_now;
+use std::cell::Cell;
+use std::rc::Rc;
+
+/// model sprites that are composed into the terrain chunks, at the terrain's resolution (`/^(torch|rail:)/`)
+fn static_key(k: &str) -> bool {
+    k.starts_with("torch") || k.starts_with("rail:")
+}
+/// flat decals (content/props.ts): baked at the terrain's resolution
+fn decal_key(k: &str) -> bool {
+    PROP_IDS.iter().any(|&d| prop(d).is_some_and(|p| p.decal) && k == format!("d:{d}"))
+}
+
+thread_local! {
+    static LAST_BAKE_MS: Cell<f64> = const { Cell::new(0.0) };
+}
+/// how long the last `bake_atlas` took (ms, from `pcore::env::perf_now`)
+pub fn last_bake_ms() -> f64 {
+    LAST_BAKE_MS.with(Cell::get)
+}
+
+/// The terrain's own sheet: ground tiles, faces, masks, rims, flat decals, and the few model
+/// sprites the terrain composes in (torches, bridge rails). Baked once, at the tile grid's
+/// resolution. It also holds every prop once at that resolution: the far-zoom overview takes
+/// its colours from there.
+///
+/// (The TS caches the sheet per scale and hands out the same object; here the caller keeps it.)
+pub fn bake_atlas(scale: f64) -> AssetSheet {
+    let t0 = perf_now();
+    let mut sprites: JsMap<String, Vec<Sprite>> = JsMap::new();
+    let mut put = |k: String, s: Sprite| sprites.get_or_insert_with(k, Vec::new).push(s);
+    for &g in GROUND_IDS.iter() {
+        for v in 0..4 {
+            put(format!("g:{g}"), ground_tile(g, f64::from(v), scale));
+        }
+        for v in 0..2 {
+            put(format!("f:{g}"), face_strip(g, f64::from(v), scale));
+        }
+    }
+    for dir in 0..4 {
+        for v in 0..3 {
+            let v = f64::from(v);
+            put(format!("m:{dir}"), edge_mask(dir, v, false, scale));
+            put(format!("fm:{dir}"), edge_mask(dir, v, true, scale));
+            put(format!("mc:{dir}"), corner_mask(dir, v, scale));
+        }
+    }
+    for c in 0..4 {
+        put(format!("mi:{c}"), inner_mask(c, scale));
+    }
+    // dg:<corner>  the half of a tile toward a corner (0 NE, 1 SE, 2 SW, 3 NW): where ground of one
+    //              kind ends in a 45 degree line against another kind on the same level
+    for c in 0..4 {
+        let n = (16.0 * scale) as usize;
+        let nf = n as f64;
+        let mut m = Sprite::new(n, n, 0.0, 0.0);
+        m.scale = scale;
+        let cx = if c < 2 { nf } else { 0.0 };
+        let cy = if c == 1 || c == 2 { nf } else { 0.0 };
+        // soft like the other blend masks (alpha = weight, 0.5 on the diagonal): a hard cut takes the
+        // diagonal itself, a height blend lets the two grounds' relief move it
+        for y in 0..n {
+            for x in 0..n {
+                let sd = (math::abs(x as f64 + 0.5 - cx) + math::abs(y as f64 + 0.5 - cy) - nf) / scale / math::SQRT2;
+                let wgt = math::max(0.0, math::min(1.0, 0.5 - sd / 7.0));
+                if wgt <= 0.0 {
+                    continue;
+                }
+                m.set(x, y, [255.0, 255.0, 255.0], 0.0, 0.0, 1.0, 0.0, None, 0.0);
+                m.alb[(y * n + x) * 4 + 3] = to_alpha(wgt);
+            }
+        }
+        put(format!("dg:{c}"), m);
+    }
+    for shape in [Shape::Round, Shape::Chamfer, Shape::Rock] {
+        for bits in 0..16 {
+            put(format!("wm:{}:{bits}", shape_name(shape)), top_mask(shape, bits, scale));
+        }
+    }
+    for g in edge_grounds() {
+        for i in 0..4 {
+            put(format!("w:{g}:e{i}"), rim_piece(g, RimKind::E, i, scale));
+            put(format!("w:{g}:oc{i}"), rim_piece(g, RimKind::Oc, i, scale));
+            put(format!("w:{g}:ic{i}"), rim_piece(g, RimKind::Ic, i, scale));
+        }
+        for l in ['p', 'o', 'i'] {
+            for r in ['p', 'o', 'i'] {
+                put(format!("wf:{g}:{l}{r}"), face_piece(g, 0.0, l, r, scale));
+            }
+        }
+    }
+    for bits in 0..32 {
+        put(format!("wb:{bits}"), base_piece(bits, scale));
+    }
+    // flat decals and the terrain's own model pieces are drawn into it, so they share its resolution;
+    // the standing props are only here for their colours
+    for (key, list) in prop_makers().iter() {
+        for make in list {
+            put(key.clone(), make(if decal_key(key) { scale } else { 1.0 }));
+        }
+    }
+    for o in object_models() {
+        if static_key(&o.key) {
+            put(o.key.clone(), render_model(&o.model, o.key.encode_utf16().count() as f64, scale));
+        }
+    }
+    // 1 px checkerboard test sprite (d:255): verifies that every source pixel is drawn the same size
+    let mut chk = Sprite::new(16, 16, 0.0, 0.0);
+    for y in 0..16 {
+        for x in 0..16 {
+            chk.set(x, y, if (x + y) & 1 != 0 { [250.0, 250.0, 250.0] } else { [10.0, 10.0, 10.0] }, 0.0, 0.0, 1.0, 0.0, None, 0.0);
+        }
+    }
+    put("d:255".into(), chk);
+    // room is kept for the wall tiles, which are baked as the map shows them (bake/walls.rs)
+    let sheet = pack_sheet(&sprites, math::min(8192.0, 1024.0 * scale) as usize, 1024.0, 16.0 * 16.0 * scale);
+    LAST_BAKE_MS.with(|c| c.set(perf_now() - t0));
+    sheet
+}
+
+// ---------------------------------------------------------------- standing sprites, on demand
+// Trees, props, objects and buildings live in a sheet of their own, at whatever resolution is
+// asked for, and each is baked the first time something on screen needs it. Nothing is baked
+// that is not used, so the resolution can be as high as the models are worth.
+
+/// bakes one variant of a sprite at a scale
+pub type Maker = Box<dyn Fn(f64) -> Sprite>;
+
+fn prop_makers() -> JsMap<String, Vec<Maker>> {
+    let mut m: JsMap<String, Vec<Maker>> = JsMap::new();
+    let mut add = |k: String, f: Maker| m.get_or_insert_with(k, Vec::new).push(f);
+    for (d, n) in deco_variants() {
+        let df = f64::from(d);
+        let mut v = 0.0;
+        while v < n {
+            if let Some(model) = deco_model(d, v, false, false) {
+                add(format!("d:{d}"), Box::new(move |sc| render_model(&model, v + df * 7.0, sc)));
+            }
+            v += 1.0;
+        }
+    }
+    // the extra looks: snowy (on snowy ground) and glowing (underground)
+    for &d in PROP_IDS.iter() {
+        if let Some(sn) = prop(d).and_then(|p| p.snow) {
+            let mut v = 0.0;
+            while v < sn.n {
+                add(format!("d:{d}:snow"), Box::new(move |sc| render_model(&deco_model(d, v, true, false).expect("a snowy prop has a model"), v + sn.salt, sc)));
+                v += 1.0;
+            }
+        }
+    }
+    for &d in PROP_IDS.iter() {
+        if let Some(gl) = prop(d).and_then(|p| p.glow) {
+            let mut v = 0.0;
+            while v < gl.n {
+                add(format!("d:{d}:glow"), Box::new(move |sc| render_model(&deco_model(d, v, false, true).expect("a glowing prop has a model"), v + gl.salt, sc)));
+                v += 1.0;
+            }
+        }
+    }
+    m
+}
+
+/// Every standing sprite the sprite sheet can bake, by key, in the TS's order.
+pub fn makers() -> JsMap<String, Vec<Maker>> {
+    let mut m = prop_makers();
+    for o in object_models() {
+        if !static_key(&o.key) {
+            let (model, seed) = (o.model, o.key.encode_utf16().count() as f64);
+            m.set(o.key, vec![Box::new(move |sc| render_model(&model, seed, sc))]);
+        }
+    }
+    for wall in WALL_KINDS {
+        for floors in 1..=2u32 {
+            for mask in 0..16u32 {
+                m.set(format!("hp:{wall}:{floors}:{mask}"), vec![Box::new(move |sc| render_model(&house_piece(mask, floors, wall), f64::from(mask + floors * 16), sc))]);
+            }
+        }
+    }
+    m
+}
+
+/// Bake scales on offer: texels per px of the tile grid (1 = 16 texels per tile, 8 = 128).
+pub const SPRITE_SCALES: [f64; 4] = [1.0, 2.0, 4.0, 8.0];
+
+pub struct SpriteUpload {
+    pub x: f64,
+    pub y: f64,
+    pub sprite: Sprite,
+}
+
+pub struct SpriteSheet {
+    pub w: f64,
+    pub h: f64,
+    /// texels per px every sprite in this sheet is baked at
+    pub scale: f64,
+    /// frames of the sprites baked so far (a key appears once all its variants are in)
+    pub frames: JsMap<String, Vec<Frame>>,
+    /// sprites baked since the last look, to be uploaded
+    pub uploads: Vec<SpriteUpload>,
+    pub cursor: Cursor,
+    pub queue: Vec<String>,
+    pub full: bool,
+    /// total time spent baking sprites on demand (`deferredBakeMs`)
+    pub deferred_bake_ms: f64,
+    all: Rc<JsMap<String, Vec<Maker>>>,
+}
+
+impl SpriteSheet {
+    /// The scale on offer for `px_per_tile` (rounded up; the largest past it).
+    pub fn scale_for(px_per_tile: f64) -> f64 {
+        SPRITE_SCALES.iter().copied().find(|&v| v * 16.0 >= px_per_tile).unwrap_or(SPRITE_SCALES[SPRITE_SCALES.len() - 1])
+    }
+
+    /// `spriteSheet(pxPerTile, maxTex)`: a new, empty sheet of standing sprites at `px_per_tile` (rounded up
+    /// to a scale on offer). The TS keeps one and makes it anew when the scale changes: the caller does that
+    /// here (compare `scale_for` with the current sheet's `scale`).
+    pub fn new(px_per_tile: f64, max_tex: f64) -> SpriteSheet {
+        let scale = Self::scale_for(px_per_tile);
+        // room for a world's worth of sprites at this scale, within what the GPU takes
+        let side = math::min(max_tex, if scale <= 1.0 { 2048.0 } else if scale <= 2.0 { 4096.0 } else { 8192.0 });
+        SpriteSheet {
+            w: side,
+            h: side,
+            scale,
+            frames: JsMap::new(),
+            uploads: Vec::new(),
+            cursor: Cursor { x: 0.0, y: 0.0, row_h: 0.0 },
+            queue: Vec::new(),
+            full: false,
+            deferred_bake_ms: 0.0,
+            all: Rc::new(makers()),
+        }
+    }
+
+    /// what `frames` will hold once asked for
+    pub fn has(&self, key: &str) -> bool {
+        self.all.has(key)
+    }
+
+    /// the frames of a sprite if it is baked; otherwise it is queued and None comes back
+    pub fn want(&mut self, key: &str) -> Option<&Vec<Frame>> {
+        if self.frames.has(key) {
+            return self.frames.get(key);
+        }
+        if self.all.has(key) && !self.queue.iter().any(|q| q == key) {
+            self.queue.push(key.to_owned());
+        }
+        None
+    }
+
+    /// Bake queued sprites for up to `budget_ms` (always at least one); true while work remains.
+    /// (The time only decides how many are baked in this call, never what they are.)
+    pub fn bake_step(&mut self, budget_ms: f64) -> bool {
+        if self.queue.is_empty() || self.full {
+            return false;
+        }
+        let t0 = perf_now();
+        loop {
+            let key = self.queue.remove(0);
+            let mut list: Vec<Frame> = Vec::new();
+            for make in self.all.get(&key).expect("a queued key has makers") {
+                let s = make(self.scale);
+                let c = &mut self.cursor;
+                if c.x + s.w as f64 + 1.0 > self.w {
+                    c.x = 0.0;
+                    c.y += c.row_h + 1.0;
+                    c.row_h = 0.0;
+                }
+                if c.y + s.h as f64 > self.h {
+                    // (the TS warns on the console: 'sprite sheet full at', scale * 16, 'px per tile')
+                    self.full = true;
+                    break;
+                }
+                list.push(frame_of(&s, c.x, c.y));
+                let (x, y) = (c.x, c.y);
+                c.x += s.w as f64 + 1.0;
+                c.row_h = math::max(c.row_h, s.h as f64);
+                self.uploads.push(SpriteUpload { x, y, sprite: s });
+            }
+            if !self.full {
+                self.frames.set(key, list);
+            }
+            if !(!self.queue.is_empty() && !self.full && perf_now() - t0 < budget_ms) {
+                break;
+            }
+        }
+        self.deferred_bake_ms += perf_now() - t0;
+        !self.queue.is_empty()
+    }
+
+    /// `bakePending()`
+    pub fn pending(&self) -> usize {
+        self.queue.len()
+    }
+
+    /// every key this sheet can bake, in order
+    pub fn keys(&self) -> impl Iterator<Item = &String> + '_ {
+        self.all.keys()
+    }
+}
