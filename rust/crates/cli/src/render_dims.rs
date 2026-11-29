@@ -80,8 +80,8 @@ fn terrain_dim(world: &World, dim: &Dimension) -> CV {
     let fits = tile_fits(dim, &lay.lift_px, &kind, walls);
     let mut surf = Vec::new();
     let pts = [[8.0, 8.0], [0.5, 0.5], [15.5, 15.5], [2.0, 13.0], [13.0, 2.0], [8.0, 0.25], [8.0, 15.75]];
-    let w = dim.w as usize;
-    for i in 0..(dim.w * dim.h) as usize {
+    let w = dim.w;
+    for i in 0..(dim.w * dim.h) {
         if kind[i] & KIND::SLOPED == 0 {
             continue;
         }
@@ -111,14 +111,14 @@ fn terrain_dim(world: &World, dim: &Dimension) -> CV {
 fn overview_dim(dim: &Dimension, sheet: &AssetSheet) -> CV {
     let ve = compute_ve(dim);
     let lay = layout(dim, &ve.ve, ve.void_elev);
-    let n = (dim.w * dim.h) as usize;
+    let n = dim.w * dim.h;
     let lift: Vec<f32> = (0..n).map(|i| jsnum::fround(f64::from(lay.lift_px[i]) / TILE_PX) as f32).collect();
     let under = dim.kind == DimKind::Underworld || dim.kind == DimKind::Interior;
-    let opx = overview_px(dim.w, math::ceil(lay.h / TILE_PX), 4096.0);
+    let opx = overview_px(dim.w as f64, math::ceil(lay.h / TILE_PX), 4096.0);
     let mut col = atlas_colors(sheet, under);
     let walls = lay.walls.unwrap();
     let shape = OverviewShape { lift_px: &lay.lift_px, kind: lay.kind.as_ref().unwrap(), fits: lay.fits.as_ref().unwrap(), walls: &walls };
-    let ov = build_overview(dim, &lift, lay.void_lift_px / TILE_PX, lay.top / TILE_PX, (lay.h - lay.top) / TILE_PX - dim.h, opx, &mut col, true, Some(&shape));
+    let ov = build_overview(dim, &lift, lay.void_lift_px / TILE_PX, lay.top / TILE_PX, (lay.h - lay.top) / TILE_PX - dim.h as f64, opx, &mut col, true, Some(&shape));
     let mut pairs: JsSet<u32> = JsSet::new();
     for i in 0..n {
         if dim.deco[i] != 0 {
@@ -138,12 +138,12 @@ fn props_dim(world: &World, dim: &Dimension, sheet: &AssetSheet) -> CV {
     let seed = f64::from(hash_str(&world.seed));
     let g = build_prop_grid(dim);
     let mut looks = Vec::new();
-    for_props(&g, dim, 0.0, 0.0, dim.w - 1.0, dim.h - 1.0, |i| {
+    for_props(&g, dim, 0.0, 0.0, dim.w as f64 - 1.0, dim.h as f64 - 1.0, |i| {
         looks.push(num(i as f64));
         looks.push(prop_look(dim, &g, i, sheet, seed).to_cv());
         looks.push(prop_look(dim, &g, i, &Synth, seed + 1.0).to_cv());
     });
-    let rects = [[-3.0, -3.0, 10.0, 7.0], [dim.w / 3.0, dim.h / 4.0, dim.w / 2.0 + 5.5, dim.h - 1.0], [40.0, 40.0, 39.0, 80.0]];
+    let rects = [[-3.0, -3.0, 10.0, 7.0], [dim.w as f64 / 3.0, dim.h as f64 / 4.0, dim.w as f64 / 2.0 + 5.5, dim.h as f64 - 1.0], [40.0, 40.0, 39.0, 80.0]];
     let in_rects = CV::Arr(
         rects
             .iter()
@@ -181,13 +181,13 @@ fn lights_dim(world: &World, dim: &Dimension, sheet: &AssetSheet) -> CV {
         .iter()
         .enumerate()
         .map(|(k, o)| {
-            let i = o.y * dim.w + o.x;
+            let i = o.y * dim.w as f64 + o.x;
             let z = if i >= 0.0 { lay.lift_px.get(i as usize).map_or(f64::NAN, |&l| f64::from(l) / TILE_PX) } else { f64::NAN };
             ObjLightIn { o, done: k % 3 == 1, z, alpha: (k % 4 == 2).then(|| 0.25 + (k % 7) as f64 / 10.0), at: (k % 5 == 3).then_some((o.x + 0.3, o.y - 0.6)) }
         })
         .collect();
     let grid = LightGrid::new(lights.clone(), 16.0);
-    let rects = [[0.0, 0.0, dim.w, dim.h], [-20.0, -20.0, 5.0, 5.0], [dim.w / 2.0, dim.h / 3.0, dim.w / 2.0 + 12.0, dim.h / 3.0 + 9.0]];
+    let rects = [[0.0, 0.0, dim.w as f64, dim.h as f64], [-20.0, -20.0, 5.0, 5.0], [dim.w as f64 / 2.0, dim.h as f64 / 3.0, dim.w as f64 / 2.0 + 12.0, dim.h as f64 / 3.0 + 9.0]];
     let queries = CV::Arr(
         rects
             .iter()
@@ -214,7 +214,7 @@ fn particles_dim(world: &World, dim: &Dimension) -> CV {
     let mut rng = Rng::new(child_seed(hash_str(&world.seed), &format!("particles:{}", dim.id)));
     pcore::env::install(pcore::env::Env { random: Box::new(move || rng.next()), ..Default::default() });
     let mut out = Vec::new();
-    let views = [[0.0, 0.0, dim.w * 0.5, dim.h * 0.5, 1.0], [-5.0, -5.0, 20.0, 15.0, 1.6], [dim.w - 30.0, dim.h - 20.0, dim.w + 4.0, dim.h + 3.0, 0.5]];
+    let views = [[0.0, 0.0, dim.w as f64 * 0.5, dim.h as f64 * 0.5, 1.0], [-5.0, -5.0, 20.0, 15.0, 1.6], [dim.w as f64 - 30.0, dim.h as f64 - 20.0, dim.w as f64 + 4.0, dim.h as f64 + 3.0, 0.5]];
     for [vx0, vy0, vx1, vy1, density] in views {
         let mut p = Particles::new();
         p.density = density;
@@ -238,9 +238,9 @@ fn particles_dim(world: &World, dim: &Dimension) -> CV {
 fn rects_of(dim: &Dimension) -> Vec<TileRect> {
     let mut out = Vec::new();
     let mut y = 0.0;
-    while y < dim.h {
+    while y < dim.h as f64 {
         let mut x = 0.0;
-        while x < dim.w {
+        while x < dim.w as f64 {
             out.push(TileRect { x0: x, y0: y, x1: x + 48.0, y1: y + 48.0 });
             x += 48.0;
         }

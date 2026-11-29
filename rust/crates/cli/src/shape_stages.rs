@@ -113,7 +113,7 @@ pub fn perturb(d: &Dimension) -> Dimension {
 }
 
 fn dim_dump(dim: &Dimension) -> (CV, Vec<TileIssue>) {
-    let (w, h) = (jsnum::to_i32(dim.w), jsnum::to_i32(dim.h));
+    let (w, h) = (dim.w as i32, dim.h as i32);
     let n = (w * h) as usize;
     let (mut ve, mut lift, mut kind, mut lift_px) = (F64a::new(n), F64a::new(n), U8a::new(n), I16a::new(n));
     for i in 0..n {

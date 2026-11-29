@@ -28,7 +28,7 @@ pub fn walls_dump(world: &World, base: &AssetSheet, baker: &mut WallBaker, emit:
         let mut sheet = base.clone();
         let (lift_px, kind, fits, walls) = layout_of(dim);
         let before = baker.stats;
-        let (w, h) = (dim.w as usize, dim.h as usize);
+        let (w, h) = (dim.w, dim.h);
         let sh = WallShapeData { lift_px: &lift_px, kind: &kind, fits: &fits, walls };
         // the tiles that may have a piece, with their face texture
         let mut tiles: Vec<WallTile> = Vec::new();

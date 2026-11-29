@@ -62,9 +62,9 @@ fn attempt(seed_str: &str, s: &GenSettings, n: f64, t0: f64, can_retry: bool) ->
     // the tile table's own check: every ground, prop and object has what its place needs
     let issues: Vec<_> = tiles.dims.iter().flat_map(check_tiles).collect();
     let detail = if issues.is_empty() {
-        let area: f64 = tiles.dims.iter().fold(0.0, |a, d| a + d.w * d.h);
-        let objects = tiles.dims.iter().fold(0, |a, d| a + d.objects.len());
-        format!("{} tiles and {objects} objects checked", jsnum::to_js_string(area))
+        let area: usize = tiles.dims.iter().map(|d| d.w * d.h).sum();
+        let objects: usize = tiles.dims.iter().map(|d| d.objects.len()).sum();
+        format!("{area} tiles and {objects} objects checked")
     } else {
         summarise_issues(&issues, 4).join("; ")
     };

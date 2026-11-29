@@ -350,11 +350,11 @@ pub struct Dimension {
     pub name: String,
     pub kind: DimKind,
     /** size in tiles */
-    pub w: f64,
-    pub h: f64,
+    pub w: usize,
+    pub h: usize,
     /** screen size in tiles (rooms / Zelda screens) */
-    pub sw: f64,
-    pub sh: f64,
+    pub sw: usize,
+    pub sh: usize,
     pub ground: U8a, // T.*
     pub deco: U8a,   // D.*
     pub elev: I8a,   // height level; a tile renders elev steps higher, with wall faces below
@@ -377,7 +377,7 @@ pub struct Dimension {
     /** buildings standing in this dimension, built from tiles */
     pub structures: Option<Vec<Structure>>,
     /** stacked worlds share tile coordinates: -1 underworld, 0 overworld, 1 sky */
-    pub stack: Option<f64>,
+    pub stack: Option<i8>,
     /** interiors: the entrance that leads here (for a deeper floor: the stairs back toward the entrance floor) */
     pub parent: Option<DimPos>,
     /** floors of one building: the id of its entrance floor, and this floor's short name ("1F", "B2") */

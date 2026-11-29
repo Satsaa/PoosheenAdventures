@@ -126,8 +126,8 @@ pub fn stand_of(lay: &Layout, i: usize) -> f64 {
 /// Fill in the per-tile kinds and standing heights once the layout and wall patterns are known.
 pub fn shape_layout(dim: &Dimension, lay: &mut Layout, kind: U8a, walls: WallPatterns) {
     let fits = U8a(tile_fits(dim, &lay.lift_px, &kind, walls));
-    let n = (dim.w * dim.h) as usize;
-    let w = dim.w as usize;
+    let n = dim.w * dim.h;
+    let w = dim.w;
     let mut stand = I16a::new(n);
     for i in 0..n {
         stand[i] = if kind[i] & KIND::SLOPED != 0 { to_i16(math::round(surface_px(dim, &lay.lift_px, &kind, &fits, walls, (i % w) as i32, (i / w) as i32, 8.0, 8.0))) } else { lay.lift_px[i] };
@@ -139,7 +139,7 @@ pub fn shape_layout(dim: &Dimension, lay: &mut Layout, kind: U8a, walls: WallPat
 }
 
 pub fn layout(dim: &Dimension, ve: &[f32], void_elev: f64) -> Layout {
-    let n = (dim.w * dim.h) as usize;
+    let n = dim.w * dim.h;
     let mut lift_px = I16a::new(n);
     let mut max_l = 0.0;
     for i in 0..n {
@@ -150,7 +150,7 @@ pub fn layout(dim: &Dimension, ve: &[f32], void_elev: f64) -> Layout {
     }
     let void_lift_px = lift_of(void_elev);
     let top = max_l + 36.0;
-    let mut lay = Layout { w: dim.w * P, h: top + dim.h * P + (max_l - void_lift_px) + 8.0, top, lift_px, void_lift_px, max_lift_px: max_l, kind: None, walls: None, fits: None, stand_px: None };
+    let mut lay = Layout { w: dim.w as f64 * P, h: top + dim.h as f64 * P + (max_l - void_lift_px) + 8.0, top, lift_px, void_lift_px, max_lift_px: max_l, kind: None, walls: None, fits: None, stand_px: None };
     let kind = U8a(tile_kinds(dim, &lay.lift_px));
     shape_layout(dim, &mut lay, kind, wall_patterns(dim));
     lay
@@ -164,7 +164,7 @@ pub fn variant(x: f64, y: f64, salt: f64, n: f64) -> f64 {
 /// open floor: not where something stands right in front of it (a pillar, a statue), which would hide
 /// the torch and stand in its light.
 pub fn torch_at(dim: &Dimension, x: usize, y: usize) -> bool {
-    let (w, h) = (dim.w as usize, dim.h as usize);
+    let (w, h) = (dim.w, dim.h);
     let i = y * w + x;
     let g = &dim.ground;
     dim.kind == DimKind::Interior && is_wall_g(g[i]) && y + 1 < h && !is_wall_g(g[i + w]) && g[i + w] != T::VOID && dim.solid[i + w] == 0 && (x * 7 + y * 3).is_multiple_of(5)
@@ -179,7 +179,7 @@ pub struct StaticFeatures {
 
 /// Wall torches and lit house windows of a whole dimension (world tiles), without building sprites.
 pub fn static_features(dim: &Dimension, lay: &Layout) -> StaticFeatures {
-    let (w, h) = (dim.w as usize, dim.h as usize);
+    let (w, h) = (dim.w, dim.h);
     let (ground, deco) = (&dim.ground, &dim.deco);
     let mut out = StaticFeatures::default();
     for y in 0..h {
@@ -288,7 +288,7 @@ pub fn object_key(o: &MapObject, done: bool, sheet: &dyn FrameSet, dim: Option<&
             if g == GateKind::Open {
                 // open archway: lintel, with jambs where the wall continues beside it
                 let dim = dim?;
-                let wall = |x: f64, y: f64| x >= 0.0 && y >= 0.0 && x < dim.w && y < dim.h && is_wall_g(dim.ground[(y * dim.w + x) as usize]);
+                let wall = |x: f64, y: f64| x >= 0.0 && y >= 0.0 && x < dim.w as f64 && y < dim.h as f64 && is_wall_g(dim.ground[(y * dim.w as f64 + x) as usize]);
                 let a = if side { wall(o.x, o.y - 1.0) } else { wall(o.x - 1.0, o.y) };
                 let b = if side { wall(o.x, o.y + 1.0) } else { wall(o.x + 1.0, o.y) };
                 let mut k = format!("o:arch:{}", (if a { 1 } else { 0 }) | (if b { 2 } else { 0 }));

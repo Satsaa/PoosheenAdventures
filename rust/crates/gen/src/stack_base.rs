@@ -115,7 +115,7 @@ pub fn init_stack(ctx: &Ctx, si: usize, gw: usize, gh: usize, seed: u32, wobble:
     let bp = &ctx.stacks[si];
     let (w, h) = (gw * SW, gh * SH);
     let n = w * h;
-    let dim = new_dim(&bp.id, &bp.name, bp.kind, w, h, SW as f64, SH as f64, Some(bp.stack));
+    let dim = new_dim(&bp.id, &bp.name, bp.kind, w, h, SW, SH, Some(bp.stack));
     let mut st = ST {
         si,
         dim,

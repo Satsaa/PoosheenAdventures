@@ -51,7 +51,7 @@ fn shape_str(s: content::CornerShape) -> String {
 /// Sprite instances for the tiles in `rect` (inclusive-exclusive), in global painter order.
 /// (`baker` is the module state of bake/walls.ts: keep one for the session)
 pub fn build_static(dim: &Dimension, lay: &Layout, sheet: &mut AssetSheet, baker: &mut WallBaker, seed: f64, rect: Option<TileRect>, out: Option<InstBuf>) -> StaticOut {
-    let (w, h) = (dim.w, dim.h);
+    let (w, h) = (dim.w as f64, dim.h as f64);
     let (ground, deco) = (&dim.ground, &dim.deco);
     let rx0 = math::max(0.0, rect.map_or(0.0, |r| r.x0)) as i64;
     let ry0 = math::max(0.0, rect.map_or(0.0, |r| r.y0)) as i64;
@@ -130,7 +130,7 @@ pub fn build_static(dim: &Dimension, lay: &Layout, sheet: &mut AssetSheet, baker
                 }
             }
             let sh = WallShapeData { lift_px, kind, fits, walls };
-            baker.prebake(sheet, dim.w as usize, dim.h as usize, &sh, &tiles);
+            baker.prebake(sheet, dim.w, dim.h, &sh, &tiles);
         }
     }
     for y in ry0..ry1 {
@@ -159,7 +159,7 @@ pub fn build_static(dim: &Dimension, lay: &Layout, sheet: &mut AssetSheet, baker
                 let fv = 0; // (one face texture per ground: half as many wall pieces to bake and keep)
                 let ff = fl[fv];
                 let sh = WallShapeData { lift_px, kind: lay.kind.as_ref().unwrap(), fits: lay.fits.as_ref().unwrap(), walls: lay.walls.unwrap() };
-                match baker.wall_sprite(sheet, dim.w as usize, dim.h as usize, &sh, x as usize, y as usize, ff, &format!("{fg}:{fv}")) {
+                match baker.wall_sprite(sheet, dim.w, dim.h, &sh, x as usize, y as usize, ff, &format!("{fg}:{fv}")) {
                     WallPiece::NoFace => no_face = true,
                     WallPiece::Frame(f) => wf = Some(f),
                     WallPiece::Null => {}

@@ -258,7 +258,7 @@ impl Inner {
         });
         st.sorted_objs = sorted;
         let mut rs = vec![0; d.regions.len()];
-        for i in 0..(d.w * d.h) as usize {
+        for i in 0..(d.w * d.h) {
             let r = d.region[i];
             if r >= 0 && (r as usize) < rs.len() {
                 rs[r as usize] += 1;

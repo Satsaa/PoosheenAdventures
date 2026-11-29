@@ -67,7 +67,7 @@ fn l(x: f64, y: f64, z: f64, r: f64, c: Rgb, pulse: f64) -> Light {
 
 pub fn static_lights(dim: &Dimension, lay: &Layout, st: &StaticFeatures, sheet: &AssetSheet, seed: f64) -> Vec<Light> {
     let mut out: Vec<Light> = Vec::new();
-    let (w, h) = (dim.w as usize, dim.h as usize);
+    let (w, h) = (dim.w, dim.h);
     let (ground, deco) = (&dim.ground, &dim.deco);
     let under = dim.kind == DimKind::Underworld || dim.kind == DimKind::Interior;
     let n_variants = |d: u8| sheet.frames.get(&format!("d:{d}")).map_or(2.0, |l| l.len() as f64);

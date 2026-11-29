@@ -87,7 +87,7 @@ pub fn add_loops(ctx: &mut Ctx, rng: &mut Rng, locs: &[Loc], over: usize) {
             let top = RegionId { stack: over, idx: c as usize };
             let (tid, rid_) = (ctx.region(top).id.clone(), ctx.region(r).id.clone());
             let e = ctx.edge(&tid, &rid_, NONE, GateKind::Portal, EdgeExtra::default());
-            let down = ctx.stacks[si].stack < 0.0;
+            let down = ctx.stacks[si].stack < 0;
             let (style, label) = if down { ("stairs-down", "Stairs to the Underworld (shortcut)") } else { ("beanstalk", "Beanstalk (shortcut)") };
             ctx.region_mut(top).feats.push(Feature::Vertical { edge_id: e.id, style: style.into(), label: label.into(), req: NONE, other: r, optional: Some(true) });
         }

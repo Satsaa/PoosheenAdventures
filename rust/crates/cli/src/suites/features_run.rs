@@ -33,8 +33,8 @@ fn sum_dims(w: &World, f: impl Fn(&Dimension) -> f64) -> f64 {
 }
 
 fn odd_house(d: &Dimension, tiles: &[usize]) -> bool {
-    let xs: Vec<f64> = tiles.iter().map(|&t| jsnum::rem(t as f64, d.w)).collect();
-    let ys: Vec<f64> = tiles.iter().map(|&t| f64::from(jsnum::to_i32(t as f64 / d.w))).collect();
+    let xs: Vec<f64> = tiles.iter().map(|&t| jsnum::rem(t as f64, d.w as f64)).collect();
+    let ys: Vec<f64> = tiles.iter().map(|&t| f64::from(jsnum::to_i32(t as f64 / d.w as f64))).collect();
     let span = |v: &[f64]| v.iter().copied().fold(f64::NEG_INFINITY, f64::max) - v.iter().copied().fold(f64::INFINITY, f64::min) + 1.0;
     tiles.len() as f64 != span(&xs) * span(&ys)
 }
@@ -65,10 +65,10 @@ pub fn measure(w: &World) -> [f64; 35] {
     let count_ground = |x: &Dimension, t: u8| x.ground.iter().filter(|&&g| g == t).count() as f64;
     let town_houses = match d.regions.iter().position(|r| r.biome == "town") {
         None => 0.0,
-        Some(k) => count(structures, |s| i32::from(d.region[(s.door.y * d.w + s.door.x) as usize]) == k as i32),
+        Some(k) => count(structures, |s| i32::from(d.region[(s.door.y * d.w as f64 + s.door.x) as usize]) == k as i32),
     };
     let edge_land = {
-        let (w_, h) = (d.w as usize, d.h as usize);
+        let (w_, h) = (d.w, d.h);
         let mut n = 0.0;
         for x in 0..w_ {
             n += f64::from(u8::from(d.region[w_ + x] >= 0)) + f64::from(u8::from(d.region[(h - 2) * w_ + x] >= 0));
@@ -76,7 +76,7 @@ pub fn measure(w: &World) -> [f64; 35] {
         for y in 0..h {
             n += f64::from(u8::from(d.region[y * w_ + 1] >= 0)) + f64::from(u8::from(d.region[y * w_ + w_ - 2] >= 0));
         }
-        n / (2.0 * (d.w + d.h))
+        n / (2.0 * (d.w as f64 + d.h as f64))
     };
     let goal = &g.checks.iter().find(|c| c.item == g.goal).expect("the goal's check").loc;
     let some = |s: &Option<String>| s.as_deref().is_some_and(|s| !s.is_empty());

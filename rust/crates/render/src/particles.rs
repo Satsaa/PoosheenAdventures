@@ -89,7 +89,7 @@ impl Particles {
     /// Sample random visible tiles and spawn biome-appropriate particles.
     pub fn emit(&mut self, dr: &DimRender, vx0: f64, vy0: f64, vx1: f64, vy1: f64, dt: f64) {
         let dim = dr.dim;
-        let (w, h) = (dim.w, dim.h);
+        let (w, h) = (dim.w as f64, dim.h as f64);
         let (ground, deco) = (&dim.ground, &dim.deco);
         let area = (vx1 - vx0) * (vy1 - vy0);
         // spawn density independent of zoom, with a ceiling
@@ -215,10 +215,10 @@ fn has_tree_near(dim: &Dimension, x: f64, y: f64) -> bool {
     for dy in -2..=2 {
         for dx in -2..=2 {
             let (xx, yy) = (x + f64::from(dx), y + f64::from(dy));
-            if xx < 0.0 || yy < 0.0 || xx >= dim.w || yy >= dim.h {
+            if xx < 0.0 || yy < 0.0 || xx >= dim.w as f64 || yy >= dim.h as f64 {
                 continue;
             }
-            let d = dim.deco[(yy * dim.w + xx) as usize];
+            let d = dim.deco[(yy * dim.w as f64 + xx) as usize];
             if prop(d).is_some_and(|p| p.forest) {
                 return true;
             }

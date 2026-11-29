@@ -104,7 +104,7 @@ pub fn realise_interior(bp: &InteriorBP, seed: u32) -> InteriorTiles {
         h += r + WT;
     }
     let n = (w * h) as usize;
-    let mut b = Build { st, dim: new_dim(&bp.id, &bp.name, DimKind::Interior, w as usize, h as usize, 12.0, 10.0, None), w, taken: HashSet::new(), bp };
+    let mut b = Build { st, dim: new_dim(&bp.id, &bp.name, DimKind::Interior, w as usize, h as usize, 12, 10, None), w, taken: HashSet::new(), bp };
     let mut anchors: JsMap<usize, LocId> = JsMap::new();
     let mut barriers: JsMap<usize, String> = JsMap::new();
     let stairs = bp.stairs.as_deref().unwrap_or(&[]);

@@ -397,7 +397,7 @@ pub fn build_blueprint(seed: u32, s: &GenSettings) -> Result<Blueprint, String> 
             id: "over".into(),
             kind: pcore::types::DimKind::Overworld,
             name: "Overworld".into(),
-            stack: 0.0,
+            stack: 0,
             part: part.clone(),
             seed: child_seed(seed, "overw"),
             payloads: plan.over.clone(),

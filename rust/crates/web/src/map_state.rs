@@ -195,7 +195,7 @@ impl St {
     /// `{ x0, x1, y0, y1 }`
     pub fn world_bounds(&self) -> (f64, f64, f64, f64) {
         let (Some(d), Some(lay)) = (self.dim(), self.lay.as_ref()) else { return (0.0, 1.0, 0.0, 1.0) };
-        (0.0, d.w, -lay.top / 16.0 + 0.4, d.h + (self.max_lift_t() - self.void_lift_t()) * 0.6 + 0.2)
+        (0.0, d.w as f64, -lay.top / 16.0 + 0.4, d.h as f64 + (self.max_lift_t() - self.void_lift_t()) * 0.6 + 0.2)
     }
     pub fn fit_scale(&self) -> f64 {
         let (x0, x1, y0, y1) = self.world_bounds();
@@ -239,14 +239,14 @@ impl St {
         self.lay.as_ref()?;
         let (wx, wy) = self.to_world(px, py);
         let tx = math::floor(wx);
-        if tx < 0.0 || tx >= d.w {
+        if tx < 0.0 || tx >= d.w as f64 {
             return None;
         }
-        let y_hi = math::min(d.h - 1.0, math::floor(wy - self.void_lift_t()) + 1.0);
+        let y_hi = math::min(d.h as f64 - 1.0, math::floor(wy - self.void_lift_t()) + 1.0);
         let y_lo = math::max(0.0, math::floor(wy - self.max_lift_t()) - 1.0);
         let mut y = y_hi;
         while y >= y_lo {
-            let i = (y * d.w + tx) as usize;
+            let i = (y * d.w as f64 + tx) as usize;
             if d.ground[i] != content::T::VOID {
                 let top = y;
                 if wy >= top && wy < top + 1.0 {
@@ -283,11 +283,11 @@ impl St {
     }
     pub fn obj_fogged(&mut self, o: &MapObject) -> bool {
         let Some(d) = self.dim() else { return false };
-        if self.state.reachable.is_none() || o.x < 0.0 || o.y < 0.0 || o.x >= d.w || o.y >= d.h {
+        if self.state.reachable.is_none() || o.x < 0.0 || o.y < 0.0 || o.x >= d.w as f64 || o.y >= d.h as f64 {
             return false;
         }
         let Some(m) = self.metas.get(&d.id) else { return false };
-        let z = m.owner[(o.y * d.w + o.x) as usize];
+        let z = m.owner[(o.y * d.w as f64 + o.x) as usize];
         self.is_fogged_zone(z)
     }
     pub fn refresh_fog(&mut self) {
@@ -304,11 +304,11 @@ impl St {
         let world = self.world.clone()?;
         let d = &world.dims[di];
         let stack = d.stack?;
-        if stack >= 0.0 {
+        if stack >= 0 {
             return None;
         }
         if !self.outlines.contains_key(&d.id) {
-            let above = world.dims.iter().find(|x| x.stack == Some(stack + 1.0)).or_else(|| world.dims.iter().find(|x| x.stack == Some(0.0)));
+            let above = world.dims.iter().find(|x| x.stack == Some(stack + 1)).or_else(|| world.dims.iter().find(|x| x.stack == Some(0)));
             let p = above.map(|a| {
                 let p = Path2d::new().expect("Path2D");
                 for [a, b, c, e] in build_outline(a) {

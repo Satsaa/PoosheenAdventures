@@ -35,7 +35,7 @@ pub struct StackSpec<'a> {
     pub id: DimId,
     pub kind: DimKind,
     pub name: String,
-    pub stack: f64,
+    pub stack: i8,
     pub part: Partition,
     pub seed: u32,
     pub payloads: Vec<PId>,

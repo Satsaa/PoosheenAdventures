@@ -22,8 +22,8 @@ fn over(w: World) -> Dimension {
 }
 
 fn find(d: &Dimension, ok: impl Fn(usize) -> bool) -> Option<usize> {
-    let w = d.w as usize;
-    (w..w * d.h as usize - w).find(|&i| ok(i))
+    let w = d.w;
+    (w..w * d.h - w).find(|&i| ok(i))
 }
 
 fn reported(d: &Dimension, wants: &dyn Fn(&str) -> bool) -> Vec<String> {
@@ -48,7 +48,7 @@ fn expect(out: &mut Lines, name: &str, d: &mut Dimension, wants: &dyn Fn(&str) -
 }
 
 fn near_object(d: &Dimension, k: usize) -> bool {
-    let (x, y) = ((k % d.w as usize) as f64, (k / d.w as usize) as f64);
+    let (x, y) = ((k % d.w) as f64, (k / d.w) as f64);
     d.objects.iter().any(|o| (o.x - x).abs() < 2.0 && (o.y - y).abs() < 2.0)
 }
 
@@ -68,7 +68,7 @@ fn bank_tree() -> Lines {
     // the case a screenshot caught: water below a bank makes a face just as lower land does
     let mut out = Vec::new();
     let mut d = over(fresh());
-    let w = d.w as usize;
+    let w = d.w;
     let wet = |d: &Dimension, k: usize| tile(d.ground[k]).water.is_some();
     let i = find(&d, |k| d.solid[k] == 1 && !wet(&d, k) && d.ground[k] != T::VOID && wet(&d, k + w) && lift_at(&d, k + w) < lift_at(&d, k) && d.deco[k] == 0).expect("no such tile");
     d.deco[i] = D::TREE;
@@ -114,11 +114,11 @@ fn step() -> Lines {
 fn dungeon_floor() -> Lines {
     let mut out = Vec::new();
     let mut d = over(fresh());
-    let w = d.w as usize;
+    let w = d.w;
     // (a block of 3 by 4, the smallest raised place there may be: anything smaller is tidied away, which is another rule's business)
     let free = |k: usize| d.solid[k] == 0 && tile(d.ground[k]).natural && !near_object(&d, k);
     let around = |k: usize| (-1..=4).all(|r: i64| (-1..=3).all(|c: i64| free((k as i64 + r * w as i64 + c) as usize)));
-    let i = find(&d, |k| k > 2 * w && k < w * (d.h as usize - 6) && around(k)).expect("no such tile");
+    let i = find(&d, |k| k > 2 * w && k < w * (d.h - 6) && around(k)).expect("no such tile");
     for r in 0..4 {
         for c in 0..3 {
             let k = i + r * w + c;
@@ -139,7 +139,7 @@ fn chest() -> Lines {
         let c = tile_ctx(&d);
         find(&d, |k| !c.level(k) && d.ground[k] != T::WALL).expect("no such tile")
     };
-    let w = d.w as usize;
+    let w = d.w;
     let o = d.objects.iter_mut().find(|o| o.kind == ObjKind::Chest).expect("a chest");
     o.x = (i % w) as f64;
     o.y = (i / w) as f64;
@@ -161,10 +161,10 @@ fn sketch(rows: &[String], kind: DimKind) -> Dimension {
         id: "t".into(),
         name: "sketch".into(),
         kind,
-        w: w as f64,
-        h: h as f64,
-        sw: 12.0,
-        sh: 10.0,
+        w,
+        h,
+        sw: 12,
+        sh: 10,
         ground: U8a(vec![0; n]),
         deco: U8a(vec![0; n]),
         elev: I8a(vec![0; n]),

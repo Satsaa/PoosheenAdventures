@@ -56,7 +56,7 @@ pub struct Ve {
 }
 
 pub fn compute_ve(dim: &Dimension) -> Ve {
-    let n = (dim.w * dim.h) as usize;
+    let n = dim.w * dim.h;
     let ground = &dim.ground;
     let mut ve = F32a::new(n);
     // one rule for how high a tile is drawn, shared with everything that reasons about the terrain
@@ -95,7 +95,7 @@ pub fn compute_ve(dim: &Dimension) -> Ve {
 }
 
 pub fn compute_owner(dim: &Dimension) -> I32a {
-    let (w, h) = (dim.w as usize, dim.h as usize);
+    let (w, h) = (dim.w, dim.h);
     let (zone, ground) = (&dim.zone, &dim.ground);
     let n = w * h;
     let mut owner = I32a(vec![-1; n]);
@@ -166,7 +166,7 @@ pub fn compute_owner(dim: &Dimension) -> I32a {
 pub fn build_dim_render(dim: &Dimension, seed: f64) -> DimRender<'_> {
     let s = bake_size(dim);
     let hh = math::round(s * 0.4);
-    let (w, h) = (dim.w as usize, dim.h as usize);
+    let (w, h) = (dim.w, dim.h);
     let Ve { ve, void_elev, max_ve } = compute_ve(dim);
     let top = math::ceil(math::max(0.0, max_ve) * hh + s * 1.1);
     let bottom = math::ceil((max_ve - void_elev) * hh + s * 0.5);
@@ -183,7 +183,7 @@ pub fn build_dim_render(dim: &Dimension, seed: f64) -> DimRender<'_> {
             }
         }
     }
-    let ch = top + dim.h * s + bottom;
+    let ch = top + dim.h as f64 * s + bottom;
     DimRender { dim, s, h: hh, h_t: hh / s, ve, void_elev, max_ve, top, seed, h_px: ch, owner: compute_owner(dim), face_h, y0: -top / s, y1: (ch - top) / s }
 }
 

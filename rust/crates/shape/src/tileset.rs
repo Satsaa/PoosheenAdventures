@@ -112,7 +112,7 @@ impl TileCtx<'_> {
     }
     /// directly below a face that looks at the camera
     pub fn under_face(&self, i: usize) -> bool {
-        let w = jsnum::to_i32(self.dim.w) as isize;
+        let w = self.dim.w as isize;
         let up = i as isize - w;
         self.land(i as isize) && self.land(up) && lift_at(self.dim, up as usize) > lift_at(self.dim, i)
     }
@@ -126,7 +126,7 @@ pub fn can_hold(dim: &Dimension, i: usize, kind: ObjKind) -> bool {
 
 pub fn tile_ctx(dim: &Dimension) -> TileCtx<'_> {
     let n = dim.ground.len();
-    let w = dim.w;
+    let w = dim.w as f64;
     let mut joins = JsSet::new();
     for o in dim.objects.iter().filter(|o| JOINS.contains(&o.kind)) {
         joins.add(NumKey::new(o.y * w + o.x));
@@ -157,8 +157,8 @@ fn mode_name(m: WallMode) -> &'static str {
 /// Every unmet need on one map.
 pub fn check_tiles(dim: &Dimension) -> Vec<TileIssue> {
     let c = tile_ctx(dim);
-    let w = jsnum::to_i32(dim.w) as usize;
-    let h = jsnum::to_i32(dim.h) as usize;
+    let w = dim.w;
+    let h = dim.h;
     let (ground, deco, elev, solid) = (&dim.ground, &dim.deco, &dim.elev, &dim.solid);
     let mut out: Vec<TileIssue> = Vec::new();
     let mut say = |i: usize, what: String, lacks: String| {
@@ -166,7 +166,7 @@ pub fn check_tiles(dim: &Dimension) -> Vec<TileIssue> {
     };
     let mut held = JsSet::new();
     for o in &dim.objects {
-        held.add(NumKey::new(o.y * dim.w + o.x));
+        held.add(NumKey::new(o.y * dim.w as f64 + o.x));
     }
     let held_at = |i: usize| held.has(&NumKey::new(i as f64));
     let joins_at = |i: usize| c.joins.has(&NumKey::new(i as f64));
@@ -255,10 +255,10 @@ pub fn check_tiles(dim: &Dimension) -> Vec<TileIssue> {
     }
     for o in &dim.objects {
         let Some(spec) = object(o.kind) else { continue };
-        if o.x < 0.0 || o.y < 0.0 || o.x >= dim.w || o.y >= dim.h {
+        if o.x < 0.0 || o.y < 0.0 || o.x >= dim.w as f64 || o.y >= dim.h as f64 {
             continue;
         }
-        let i = jsnum::to_i32(o.y * dim.w + o.x) as usize;
+        let i = jsnum::to_i32(o.y * dim.w as f64 + o.x) as usize;
         for &nd in spec.needs {
             if !(need(nd).holds)(&c, i) {
                 say(i, format!("{} ({})", spec.name, o.label), need(nd).wants.into());

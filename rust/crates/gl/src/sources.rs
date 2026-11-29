@@ -34,10 +34,10 @@ impl DimView for Dimension {
         }
     }
     fn w(&self) -> f64 {
-        self.w
+        self.w as f64
     }
     fn h(&self) -> f64 {
-        self.h
+        self.h as f64
     }
     fn ground(&self) -> &[u8] {
         &self.ground

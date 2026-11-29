@@ -37,7 +37,7 @@ pub struct WaterInfo {
 
 /// distance (in tiles, capped) from each DEEP tile to the nearest tile that is not water
 fn sea_distance(dim: &Dimension) -> U8a {
-    let (w, h) = (dim.w as usize, dim.h as usize);
+    let (w, h) = (dim.w, dim.h);
     let ground = &dim.ground;
     let n = w * h;
     let mut dist = U8a(vec![255; n]);
@@ -79,7 +79,7 @@ pub fn is_waterfall(o: &MapObject) -> bool {
 }
 
 pub fn compute_water(dim: &Dimension, ve: &[f32]) -> WaterInfo {
-    let (w, h) = (dim.w as usize, dim.h as usize);
+    let (w, h) = (dim.w, dim.h);
     let ground = &dim.ground;
     let n = w * h;
     let mut kind = U8a::new(n);
@@ -150,8 +150,8 @@ pub fn compute_water(dim: &Dimension, ve: &[f32]) -> WaterInfo {
     // (looked up only, never iterated)
     let mut fall_dir: JsMap<usize, u8> = JsMap::new();
     for o in &dim.objects {
-        if is_waterfall(o) && o.x >= 0.0 && o.y >= 0.0 && o.x < dim.w && o.y < dim.h {
-            fall_dir.set((o.y * dim.w + o.x) as usize, dir_code(o.dir));
+        if is_waterfall(o) && o.x >= 0.0 && o.y >= 0.0 && o.x < dim.w as f64 && o.y < dim.h as f64 {
+            fall_dir.set((o.y * dim.w as f64 + o.x) as usize, dir_code(o.dir));
         }
     }
     let mut q: Vec<usize> = Vec::new();
@@ -222,8 +222,8 @@ pub fn compute_water(dim: &Dimension, ve: &[f32]) -> WaterInfo {
                 let sample = |dx: f64, dy: f64| -> f64 {
                     for k in (1..=6).rev() {
                         let (xx, yy) = (x + dx * f64::from(k), y + dy * f64::from(k));
-                        if xx >= 0.0 && yy >= 0.0 && xx < dim.w && yy < dim.h && comp[(yy * dim.w + xx) as usize] == id {
-                            return f64::from(ve[(yy * dim.w + xx) as usize]);
+                        if xx >= 0.0 && yy >= 0.0 && xx < dim.w as f64 && yy < dim.h as f64 && comp[(yy * dim.w as f64 + xx) as usize] == id {
+                            return f64::from(ve[(yy * dim.w as f64 + xx) as usize]);
                         }
                     }
                     f64::from(ve[i])

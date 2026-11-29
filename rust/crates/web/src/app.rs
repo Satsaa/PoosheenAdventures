@@ -260,7 +260,7 @@ impl App {
             let _ = tabs.append_with_node_1(&b);
         };
         let mut outer: Vec<_> = world.dims.iter().filter(|x| x.kind != DimKind::Interior).collect();
-        outer.sort_by(|a, b| (b.stack.unwrap_or(0.0) - a.stack.unwrap_or(0.0)).partial_cmp(&0.0).unwrap_or(std::cmp::Ordering::Equal));
+        outer.sort_by_key(|d| std::cmp::Reverse(d.stack.unwrap_or(0)));
         for d in outer {
             tab(&d.id, &d.name, "");
         }
@@ -403,7 +403,7 @@ impl App {
         }
         let dim_id = self.dim_id.borrow().clone();
         let zone = world.dims.iter().find(|d| d.id == dim_id).and_then(|l| {
-            let z = l.zone[(o.y * l.w + o.x) as usize];
+            let z = l.zone[(o.y * l.w as f64 + o.x) as usize];
             if z < 0 {
                 None
             } else {

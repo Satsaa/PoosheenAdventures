@@ -19,7 +19,7 @@ pub use crate::settle_shape::settle_shape;
 /// stairs, and tiles with stairs are never offered here, so only equal heights count as joined.)
 /// (`gate_at`: the gate tiles `settleShape` was given; the TS keeps them in a module variable.)
 pub(crate) fn spare(dim: &Dimension, c: usize, gate_at: &dyn Fn(usize) -> bool) -> bool {
-    let (w, h) = (dim.w as usize, dim.h as usize);
+    let (w, h) = (dim.w, dim.h);
     let (x, y) = (c % w, c / w);
     const R: usize = 3;
     if x < 1 || y < 1 || x >= w - 1 || y >= h - 1 {
@@ -85,7 +85,7 @@ fn deep(g: u8) -> bool {
 /// wall, between two tiles of water. Higher ground that reaches the water ends in a cliff, as it
 /// should. Rivers keep their own levels: they are the logic's, and they fall where they step.
 pub(crate) fn sea_level(dim: &mut Dimension) {
-    let (w, h) = (dim.w as usize, dim.h as usize);
+    let (w, h) = (dim.w, dim.h);
     let n = w * h;
     let land_kind = dim.kind == DimKind::Overworld || dim.kind == DimKind::Underworld;
     // a river or a pool lies on the level of its lower bank, never in a trench below both: each
@@ -202,7 +202,7 @@ pub(crate) fn sea_level(dim: &mut Dimension) {
 
 /// The open sea and every lake with deep water in it: one level each, that of its lowest shore.
 fn still_water(dim: &mut Dimension) {
-    let (w, h) = (dim.w as usize, dim.h as usize);
+    let (w, h) = (dim.w, dim.h);
     let n = w * h;
     let water = |dim: &Dimension, i: usize| tile(dim.ground[i]).water.is_some();
     let still = |dim: &Dimension, i: usize| water(dim, i) && !dim.flow.as_ref().is_some_and(|f| f[i] != 0) && (deep(dim.ground[i]) || dim.region[i] < 0 || dim.zone[i] < 0);
@@ -283,7 +283,7 @@ pub fn settle_tiles(dim: &mut Dimension, keep_tile: &dyn Fn(usize) -> bool, gate
     let mut deco = dim.deco.clone();
     {
         let c = tile_ctx(dim);
-        let n = (dim.w * dim.h) as usize;
+        let n = dim.w * dim.h;
         for i in 0..n {
             // a replacement has needs of its own, so look again (a few times is plenty: chains are short)
             let mut pass = 0;

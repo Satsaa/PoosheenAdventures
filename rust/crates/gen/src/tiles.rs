@@ -186,7 +186,7 @@ pub fn realise_tiles(bp: &mut Blueprint, seed: u32, can_retry: bool) -> Result<T
     let mut loc_at: JsMap<LocId, Xy> = JsMap::new();
     for k in 0..layers.len() {
         let (dim, _, anchors) = layers.get(k);
-        let w = dim.w as usize;
+        let w = dim.w;
         for (&i, loc) in anchors.iter() {
             loc_at.set(loc.clone(), Xy { x: (i % w) as f64, y: (i / w) as f64 });
         }
@@ -216,8 +216,8 @@ pub fn realise_tiles(bp: &mut Blueprint, seed: u32, can_retry: bool) -> Result<T
 /// (failing that, its largest), and whatever was cut off from it becomes closed ground too, so
 /// nothing is ever placed in a pocket nobody can reach.
 fn close_cut_off(st: &mut ST) {
-    let w = st.dim.w as usize;
-    let n = w * st.dim.h as usize;
+    let w = st.dim.w;
+    let n = w * st.dim.h;
     let mut comp = vec![-1i32; n];
     let (mut size, mut gated): (Vec<usize>, Vec<usize>) = (Vec::new(), Vec::new());
     for s0 in 0..n {
@@ -281,13 +281,13 @@ fn close_cut_off(st: &mut ST) {
 /// Flood-fill walkable tiles into zones. Gate tiles separate zones; each zone must hold exactly one anchor.
 fn zones(layers: &mut Layers, k: usize, g: &LogicGraph, problems: &mut Vec<String>) {
     let (dim, barriers, anchors) = layers.get_mut(k);
-    let w = dim.w as usize;
-    let n = w * dim.h as usize;
+    let w = dim.w;
+    let n = w * dim.h;
     let mut comp = vec![-1i64; n];
     // (later objects on a tile replace earlier ones, as in a Map built from the list)
     let mut obj_at: JsMap<usize, usize> = JsMap::new();
     for (k, o) in dim.objects.iter().enumerate() {
-        obj_at.set((o.y * dim.w + o.x) as usize, k);
+        obj_at.set((o.y * dim.w as f64 + o.x) as usize, k);
     }
     for s in 0..n {
         if dim.solid[s] != 0 || barriers.has(&s) || comp[s] >= 0 {
@@ -392,7 +392,7 @@ fn verify(layers: &Layers, g: &LogicGraph, problems: &mut Vec<String>, realised:
         }
         // every object stands in the zone the logic says it is in
         for o in &dim.objects {
-            let here = loc_of((o.y * dim.w + o.x) as i64);
+            let here = loc_of((o.y * dim.w as f64 + o.x) as i64);
             let want = if let Some(c) = o.check_id.as_ref().filter(|c| !c.is_empty()) {
                 check.get(c.as_str()).map(|c| c.loc.as_str())
             } else if let Some(s) = o.source_id.as_ref().filter(|s| !s.is_empty()) {

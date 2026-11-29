@@ -328,14 +328,14 @@ pub fn collect_enemies(world: &World) -> Vec<EnemyInfo> {
                 continue;
             }
             let zone_at = |i: f64| -> f64 { if i >= 0.0 && i < d.zone.len() as f64 && i.fract() == 0.0 { d.zone[i as usize] as f64 } else { f64::NAN } };
-            let i = math::round(o.y) * d.w + math::round(o.x);
+            let i = math::round(o.y) * d.w as f64 + math::round(o.x);
             let z = if i >= 0.0 && i < d.zone.len() as f64 { zone_at(i) } else { -1.0 };
             let mut loc = if z >= 0.0 { d.zone_loc.get(z as usize).cloned() } else { None };
             if loc.as_deref().is_none_or(str::is_empty) {
                 loc = None;
                 // standing on a solid tile: take the nearest walkable neighbour
                 for (dx, dy) in [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0), (1.0, 1.0), (-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0)] {
-                    let j = (math::round(o.y) + dy) * d.w + math::round(o.x) + dx;
+                    let j = (math::round(o.y) + dy) * d.w as f64 + math::round(o.x) + dx;
                     if j >= 0.0 && j < d.zone.len() as f64 && zone_at(j) >= 0.0 {
                         loc = d.zone_loc.get(zone_at(j) as usize).cloned();
                         break;

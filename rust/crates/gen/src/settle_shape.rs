@@ -32,9 +32,9 @@ fn set_cut(dim: &mut Dimension, i: usize, v: u8) {
 ///
 /// `keep` names tiles that must stay as they are (gates, anchors of the logic, anything with an object).
 pub fn settle_shape(dim: &mut Dimension, keep_tile: &dyn Fn(usize) -> bool, gate: &dyn Fn(usize) -> bool, since: Option<&Terrain>) {
-    let (w, h) = (dim.w as usize, dim.h as usize);
+    let (w, h) = (dim.w, dim.h);
     let n = w * h;
-    let held: HashSet<usize> = dim.objects.iter().map(|o| (o.y * dim.w + o.x) as usize).collect(); // (only asked)
+    let held: HashSet<usize> = dim.objects.iter().map(|o| (o.y * dim.w as f64 + o.x) as usize).collect(); // (only asked)
     let keep = |dim: &Dimension, i: usize| held.contains(&i) || keep_tile(i) || is_building(dim.deco[i]);
     let liquid = |dim: &Dimension, j: usize| tile(dim.ground[j]).liquid;
     // open sea (not a river or a lake, which the logic knows tile by tile) may give a tile to a wall
@@ -429,7 +429,7 @@ pub fn settle_shape(dim: &mut Dimension, keep_tile: &dyn Fn(usize) -> bool, gate
 /// Inner corners of rooms and caves: a floor tile in the corner of a room (wall on two sides that
 /// meet, floor on the other two) becomes wall, cut diagonally.
 fn fill_corners(dim: &mut Dimension, keep: &dyn Fn(&Dimension, usize) -> bool, spare: &dyn Fn(&Dimension, usize) -> bool) {
-    let (w, h) = (dim.w as usize, dim.h as usize);
+    let (w, h) = (dim.w, dim.h);
     let mut fills: Vec<(usize, usize)> = Vec::new();
     // a floor tile in the corner of a room: wall on two sides that meet, floor on the other two
     for y in 1..h - 1 {
@@ -475,7 +475,7 @@ fn fill_corners(dim: &mut Dimension, keep: &dyn Fn(&Dimension, usize) -> bool, s
 /// A cave's wall tiles at the edge of the map's void that are mostly top become void (once, when
 /// the map is finished; each round only looks at what the last one laid bare).
 fn trim_cave_edge(dim: &mut Dimension, keep: &dyn Fn(&Dimension, usize) -> bool) {
-    let (w, h) = (dim.w as usize, dim.h as usize);
+    let (w, h) = (dim.w, dim.h);
     let n = w * h;
     let at_edge = |dim: &Dimension, i: usize| {
         let (x, y) = (i % w, i / w);

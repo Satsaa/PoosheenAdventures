@@ -72,13 +72,13 @@ impl St {
             }
         }
         let (x, y) = (o.x + dx, o.y + dy);
-        let (tx, ty) = (clamp(math::round(x), 0.0, d.w - 1.0), clamp(math::round(y), 0.0, d.h - 1.0));
+        let (tx, ty) = (clamp(math::round(x), 0.0, d.w as f64 - 1.0), clamp(math::round(y), 0.0, d.h as f64 - 1.0));
         let tint = if o.kind == ObjKind::Npc { hex_rgb(npc_color(o)).iter().map(|v| v / 255.0).collect() } else { vec![1.0, 1.0, 1.0] };
         Actor {
             kind: kind.to_string(),
             x,
             y,
-            tile: ty * d.w + tx,
+            tile: ty * d.w as f64 + tx,
             dir: dir.to_string(),
             clip: clip.to_string(),
             at: if moving { self.t + ph } else { 0.0 },
@@ -108,8 +108,8 @@ impl St {
         if self.lay.is_none() || o.y <= 0.0 {
             return false;
         }
-        let i = (o.y * d.w + o.x) as usize;
-        let j = i - d.w as usize;
+        let i = (o.y * d.w as f64 + o.x) as usize;
+        let j = i - d.w;
         is_building(d.deco[j]) || (d.ground[j] != T::VOID && self.lift_t(j) > self.lift_t(i) + 0.12)
     }
 }
@@ -179,7 +179,7 @@ impl Inner {
                 continue;
             }
             let done = st.state.done.contains(&o.id);
-            let mut z = if o.x >= 0.0 && o.y >= 0.0 && o.x < d.w && o.y < d.h { st.stand_t((o.y * d.w + o.x) as usize) } else { 0.0 };
+            let mut z = if o.x >= 0.0 && o.y >= 0.0 && o.x < d.w as f64 && o.y < d.h as f64 { st.stand_t((o.y * d.w as f64 + o.x) as usize) } else { 0.0 };
             let mut act = None;
             if is_actor_obj(o) {
                 let a = st.actor_for(d, o, fa);
@@ -209,7 +209,7 @@ impl Inner {
         let mut gd: Option<&Dimension> = None;
         if let (true, Some(ds)) = (st.ghost_on, d.stack) {
             let stacked: Vec<&Dimension> = world.dims.iter().filter(|x| x.stack.is_some() && x.id != d.id).collect();
-            gd = stacked.iter().find(|x| x.stack == Some(ds - 1.0)).copied().or(if ds > 0.0 { stacked.iter().find(|x| x.stack == Some(0.0)).copied() } else { None });
+            gd = stacked.iter().find(|x| x.stack == Some(ds - 1)).copied().or(if ds > 0 { stacked.iter().find(|x| x.stack == Some(0)).copied() } else { None });
         }
         if let Some(g) = gd {
             st.ensure_meta(g);

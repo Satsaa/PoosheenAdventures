@@ -95,10 +95,10 @@ fn measure_dim(dim: &Dimension, sheet: &mut AssetSheet, baker: &mut WallBaker, o
         let v = |q: usize| f64::from(f[o + q]);
         let x = round(v(0) / 16.0);
         let y = round((v(1) - lay.top) / 16.0);
-        if v(2) != 16.0 || v(3) != 16.0 || x < 0.0 || y < 0.0 || x >= dim.w || y >= dim.h {
+        if v(2) != 16.0 || v(3) != 16.0 || x < 0.0 || y < 0.0 || x >= dim.w as f64 || y >= dim.h as f64 {
             continue;
         }
-        let t = (y * dim.w + x) as i64;
+        let t = (y * dim.w as f64 + x) as i64;
         if v(6) == -3.0 {
             tot.wall_live += 1.0;
         }
@@ -120,7 +120,7 @@ fn measure_dim(dim: &Dimension, sheet: &mut AssetSheet, baker: &mut WallBaker, o
         if k & KIND::SLOPED != 0 && k & 3 == 0 {
             if let Some(at) = wall_at.get(&i) {
                 tot.wall_baked += 1.0;
-                let j = at[1] * dim.w + at[0];
+                let j = at[1] * dim.w as f64 + at[0];
                 let lj = if j >= 0.0 && j < n as f64 && j.fract() == 0.0 { lift(j as i64) } else { f64::NAN };
                 if j != i as f64 && lj < l {
                     tot.face_fog_lower += 1.0;
@@ -191,7 +191,7 @@ fn measure_dim(dim: &Dimension, sheet: &mut AssetSheet, baker: &mut WallBaker, o
 
 /// specks: a patch of top smaller than a tile, cut off from any ground one can stand on
 fn specks(dim: &Dimension, lkind: &[u8], tot: &mut Tot) {
-    let (w, h) = (dim.w as usize, dim.h as usize);
+    let (w, h) = (dim.w, dim.h);
     let (w4, h4) = (w * 4, h * 4);
     let f = field_of(dim);
     let mut top = vec![-1i16; w4 * h4];

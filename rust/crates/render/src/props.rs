@@ -51,10 +51,10 @@ impl Canon for PropGrid {
 }
 
 pub fn build_prop_grid(dim: &Dimension) -> PropGrid {
-    let (w, h) = (dim.w as usize, dim.h as usize);
+    let (w, h) = (dim.w, dim.h);
     let (deco, ground) = (&dim.deco, &dim.ground);
     let cell = CELL as usize;
-    let (cols, rows) = (math::ceil(dim.w / CELL) as usize, math::ceil(dim.h / CELL) as usize);
+    let (cols, rows) = (math::ceil(dim.w as f64 / CELL) as usize, math::ceil(dim.h as f64 / CELL) as usize);
     let mut cnt = U32a::new(cols * rows + 1);
     let mut total = 0;
     for y in 0..h {
@@ -100,7 +100,7 @@ pub fn for_props(g: &PropGrid, dim: &Dimension, x0: f64, y0: f64, x1: f64, y1: f
     let cx1 = math::min(g.cols as f64 - 1.0, math::floor(x1 / CELL));
     let cy0 = math::max(0.0, math::floor(y0 / CELL));
     let cy1 = math::min(g.rows as f64 - 1.0, math::floor(y1 / CELL));
-    let w = dim.w as usize;
+    let w = dim.w;
     let mut cy = cy0;
     while cy <= cy1 {
         let mut cx = cx0;
@@ -149,7 +149,7 @@ fn style_color(style: &str) -> [f64; 3] {
 
 /// sprite for the prop on tile i (null if the sheet has none)
 pub fn prop_look(dim: &Dimension, g: &PropGrid, i: usize, sheet: &dyn FrameSet, seed: f64) -> Option<PropLook> {
-    let (d, w) = (dim.deco[i], dim.w as usize);
+    let (d, w) = (dim.deco[i], dim.w);
     let (x, y) = (i % w, i / w);
     if is_building(d) {
         let house = |j: usize| g.house_of.get(&j).copied().unwrap_or(-1.0);

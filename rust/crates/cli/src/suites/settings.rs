@@ -97,8 +97,8 @@ fn tiny() -> Out {
     let got0: Vec<&str> = t.solution.spheres[0].collected.iter().map(|c| c.item.as_str()).collect();
     let d0 = &t.dims[0];
     let effect = t.ok
-        && d0.w == 60.0
-        && d0.h == 40.0
+        && d0.w == 60
+        && d0.h == 40
         && d0.regions.iter().filter(|r| !["ocean", "range", "thicket", "wastes", "river"].contains(&r.biome.as_str())).count() == 3
         && !t.dims.iter().any(|d| d.id == "under" || d.id == "sky")
         && t.graph.checks.iter().filter(|c| c.item == "medallion").count() == 1

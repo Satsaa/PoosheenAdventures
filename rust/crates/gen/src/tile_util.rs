@@ -75,14 +75,14 @@ pub fn place(tpl: &crate::blueprint::ObjTpl, x: usize, y: usize) -> MapObject {
 
 /// A new dimension: every tile solid, nothing in it.
 #[allow(clippy::too_many_arguments)]
-pub fn new_dim(id: &str, name: &str, kind: DimKind, w: usize, h: usize, sw: f64, sh: f64, stack: Option<f64>) -> Dimension {
+pub fn new_dim(id: &str, name: &str, kind: DimKind, w: usize, h: usize, sw: usize, sh: usize, stack: Option<i8>) -> Dimension {
     let n = w * h;
     Dimension {
         id: id.into(),
         name: name.into(),
         kind,
-        w: w as f64,
-        h: h as f64,
+        w,
+        h,
         sw,
         sh,
         ground: U8a::new(n),

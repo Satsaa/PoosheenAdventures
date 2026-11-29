@@ -68,10 +68,10 @@ pub struct OverviewShape<'a> {
 /// - `extra_t`: tiles of margin below the last row
 pub fn build_overview(dim: &Dimension, lift: &[f32], void_lift: f64, top_t: f64, extra_t: f64, opx: f64, col: &mut dyn OverviewColors, lit: bool, shape: Option<&OverviewShape>) -> Overview {
     let t0 = pcore::env::perf_now();
-    let (w, h) = (dim.w as usize, dim.h as usize);
+    let (w, h) = (dim.w, dim.h);
     let (ground, deco) = (&dim.ground, &dim.deco);
-    let ow = dim.w * opx;
-    let oh = math::ceil((top_t + dim.h + extra_t) * opx);
+    let ow = dim.w as f64 * opx;
+    let oh = math::ceil((top_t + dim.h as f64 + extra_t) * opx);
     let n = (ow * oh) as usize;
     let mut alb = U8a::new(n * 4);
     let mut nrm = lit.then(|| U8a::new(n * 4));

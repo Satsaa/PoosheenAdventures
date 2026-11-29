@@ -130,7 +130,7 @@ impl GraphTab {
             if regions.is_empty() {
                 continue;
             }
-            let scale = (W - 2.0 * MX) / d.w;
+            let scale = (W - 2.0 * MX) / d.w as f64;
             let anchors: Vec<(&HNode, f64, f64, String)> = regions
                 .iter()
                 .map(|r| {

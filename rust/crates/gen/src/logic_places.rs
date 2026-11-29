@@ -110,7 +110,7 @@ pub(crate) fn on_portal(lay: &Layout, ctx: &mut Ctx, region: RegionId, p: PId) -
             id: kname.into(),
             kind: if down { DimKind::Underworld } else { DimKind::Sky },
             name: if down { "Underworld" } else { "Sky" }.into(),
-            stack: if down { -1.0 } else { 1.0 },
+            stack: if down { -1 } else { 1 },
             part: sub_cut.part.clone(),
             seed: child_seed(seed, &format!("{kname}w")),
             payloads: data.inner.clone().unwrap(),

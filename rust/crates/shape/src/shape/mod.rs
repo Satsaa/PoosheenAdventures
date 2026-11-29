@@ -56,7 +56,7 @@ pub fn lift_at(dim: &Dimension, i: usize) -> f64 {
 
 /// The size of a map in tiles, as the coordinates of this module (`dim.w`, `dim.h`).
 pub(crate) fn size(dim: &Dimension) -> (i32, i32) {
-    (jsnum::to_i32(dim.w), jsnum::to_i32(dim.h))
+    (dim.w as i32, dim.h as i32)
 }
 /// Tile index of (x, y) on a map `w` wide; the caller has checked it lies on the map.
 #[inline]

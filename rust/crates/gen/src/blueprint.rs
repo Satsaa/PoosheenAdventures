@@ -141,7 +141,7 @@ pub struct StackBP {
     pub id: DimId,
     pub kind: DimKind,
     pub name: String,
-    pub stack: f64,
+    pub stack: i8,
     pub part: Partition,
     /** index of the region the world is entered through */
     pub entry: usize,
