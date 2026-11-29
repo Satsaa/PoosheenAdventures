@@ -122,7 +122,10 @@ Bugs and oddities the port found in the TS, fixed in the Rust engine once it was
   for `useResolution(16)`, which does nothing when the bake scale is already 1: the terrain atlas,
   character atlas and sprite sheet textures stayed those of the lost context (nothing drawn). At
   any other scale it fell back to 16 px a tile, and the sprite sheet, kept by its id, stayed dead
-  too. `init` now makes every texture again, at the scale in use. Checked in the browser by losing
+  too. `init` now makes every texture and render target again, at the scale in use, dropping the
+  old handles rather than deleting them (they are not the new context's). The page also polls the
+  renderer each frame while the context is lost: before, it only asked `lost()` and drew nothing,
+  so the context's return was never seen and the map said WebGL2 was missing. Checked in the browser by losing
   and restoring the context (`WEBGL_lose_context`); there is no GL in the unit tests.
 - **A badly encoded address stopped the page** (page, `main.ts`). `decodeURIComponent` on a hash
   like `#%E0%A4%A` throws, and nothing after it ran: no world was ever made. Such a hash now counts

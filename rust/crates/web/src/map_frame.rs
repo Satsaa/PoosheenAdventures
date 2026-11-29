@@ -119,6 +119,10 @@ impl Inner {
         if let Some(l) = self.lit.borrow().as_ref() {
             crate::bake_ahead::feed(l.src.queued_jobs());
         }
+        // (a context that came back is set up again here: while lost, nothing below calls the renderer)
+        if let Some(l) = self.lit.borrow_mut().as_mut() {
+            l.poll();
+        }
         let ctx = &self.ctx;
         let _ = ctx.set_transform(1.0, 0.0, 0.0, 1.0, 0.0, 0.0);
         ctx.clear_rect(0.0, 0.0, f64::from(self.canvas.width()), f64::from(self.canvas.height()));

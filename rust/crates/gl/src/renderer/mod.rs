@@ -295,9 +295,23 @@ impl<S: FrameSources> LitRenderer<S> {
         }
         self.hdr = gl.get_extension("EXT_color_buffer_float").ok().flatten().is_some();
         // a restored context has none of the textures: make them all again, at the resolution in use
+        // (the old handles belong to the lost context: they are dropped, not deleted)
         let px = if self.tex_s > 0.0 { self.tex_s * 16.0 } else { 16.0 };
         self.tex_s = 0.0;
         self.spr = None;
+        self.atlas.clear();
+        self.top_tex = None;
+        self.char_tex.clear();
+        self.spr_tex.clear();
+        self.g_tex.clear();
+        self.g_fbo = None;
+        self.lit_tex = None;
+        self.lit_fbo = None;
+        self.b_tex.clear();
+        self.b_fbo.clear();
+        self.depth_rb = None;
+        self.occ_tex = None;
+        self.occ_fbo = None;
         self.use_resolution(px)?;
         let lin = TexOpts { min: Some(Gl::LINEAR), mag: Some(Gl::LINEAR), ..Default::default() };
         let cast = texture(&gl, 1024.0, 1024.0, lin);
