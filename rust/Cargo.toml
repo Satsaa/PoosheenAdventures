@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/canon", "crates/canon_derive", "crates/pcore", "crates/content", "crates/shape","crates/gen", "crates/bake", "crates/render", "crates/gl", "crates/web", "crates/cli", "crates/determinism"]
+members = ["crates/canon", "crates/canon_derive", "crates/pcore", "crates/model", "crates/content", "crates/shape","crates/gen", "crates/bake", "crates/render", "crates/gl", "crates/web", "crates/cli", "crates/determinism"]
 
 [workspace.package]
 edition = "2021"

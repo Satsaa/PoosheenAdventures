@@ -1,14 +1,13 @@
 //! Port of `demo/src/render/bake/models.ts`, continued: waterfalls, bridge rails, the wall torch, docks
 //! and archways (`objectModels` adds them last, in this order; see ./objects.rs).
 
-use crate::models::{model, o, p, r, Part};
-use crate::sdf::{box0, capsule, cyl_z, ellip, mat, sph, Mat};
-use crate::sheet::MAT;
+use crate::models::{model, o, r};
+use model::{box0, box_, capsule, cyl_z, ellip, mat, p, sph, Mat, Model, Part, MAT};
 use std::rc::Rc;
 
 type F = Rc<dyn Fn(f64, f64, f64) -> f64>;
 
-pub(crate) fn fixtures(add: &mut dyn FnMut(&str, crate::sdf::Model)) {
+pub(crate) fn fixtures(add: &mut dyn FnMut(&str, Model)) {
     // waterfalls: foam at the base / lip, side cascades for east-west drops, optional ladder (vine) beside
     let foam_m = mat(&["#8fb4c8", "#bcd8e6", "#e2f2fa"]).emit([10.0, 16.0, 20.0]).bias(0.3);
     let sheet: Mat = mat(&["#2c7fae", "#5ab0d8", "#bfe8fa"]).id(MAT::FALL).bias(0.4);
@@ -51,7 +50,7 @@ pub(crate) fn fixtures(add: &mut dyn FnMut(&str, crate::sdf::Model)) {
         for dir in ['e', 'w'] {
             let ex = if dir == 'e' { 0.04 } else { 0.96 };
             let mut parts = vec![
-                p(move |x, y, z| crate::sdf::box_(x, y, z, ex, 0.5, 0.24, 0.05, 0.42, 0.24, 0.02), 0.0),
+                p(move |x, y, z| box_(x, y, z, ex, 0.5, 0.24, 0.05, 0.42, 0.24, 0.02), 0.0),
                 p(
                     move |x, y, z| {
                         let mut dd: f64 = 1e9;

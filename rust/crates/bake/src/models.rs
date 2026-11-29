@@ -6,17 +6,9 @@
 //! the whole sheet with real pre-rendered sprites (see ./sheet.rs).
 
 use std::f64::consts::PI;
-use crate::sdf::{box_, capsule, cone_z, cyl_z, ellip, hash_n, mat, noise3 as n3, smin, sph, Mat, Model, Sdf};
-use crate::sheet::MAT;
+use model::{box_, capsule, cone_z, cyl_z, ellip, hash_n, mat, noise3 as n3, p, smin, sph, Mat, Model, Part, MAT};
 use content::{prop, PROP_IDS};
 use std::rc::Rc;
-
-pub(crate) type Part = (Sdf, f64);
-
-/// `[f, m]`: a part
-pub(crate) fn p(f: impl Fn(f64, f64, f64) -> f64 + 'static, m: f64) -> Part {
-    (Rc::new(f), m)
-}
 
 /// The fields of `Partial<Model> & { zMax }` a model is given.
 #[derive(Clone, Copy, Default)]

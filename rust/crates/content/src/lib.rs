@@ -5,6 +5,7 @@
 //! matches on an id.
 pub mod biomes;
 pub mod creatures;
+pub mod enemies;
 pub mod ids;
 pub mod items;
 pub mod names;
@@ -14,6 +15,7 @@ pub mod tiles;
 
 pub use biomes::*;
 pub use creatures::*;
+pub use enemies::*;
 pub use ids::*;
 pub use items::*;
 pub use names::*;

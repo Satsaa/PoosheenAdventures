@@ -10,3 +10,5 @@ workspace = true
 [dependencies]
 pcore = { path = "../pcore" }
 canon = { path = "../canon" }
+model = { path = "../model" }
+libm = "0.2.16"

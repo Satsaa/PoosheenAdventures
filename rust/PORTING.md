@@ -11,9 +11,11 @@ rules are how you get there; read `PLAN.md` for the why.
 - Port **line by line**: same statements, same order of operations, same loop order and bounds, same
   early exits. Carry the comments over (they explain the rules, not the language).
 - Things in the world (tiles, props, items, biomes, creatures, entrances) are **data in `content`**.
-  Code asks the registry (`tile(g).liquid`); it never matches on an id outside `content`.
+  Code asks the registry (`tile(g).liquid`); it never matches on an id outside `content`. A creature
+  is one entry in `content/src/creatures.rs` holding its flags and its model (`model: wisp`, a
+  function in the same file built with the `model` crate's SDF toolkit).
 - No new abstractions in a port. If you need a shared helper, it goes in a shared crate (`pcore`,
-  `content`, `canon`) and you say so in your report. No duplicated logic: if two places share a rule,
+  `model`, `content`, `canon`) and you say so in your report. No duplicated logic: if two places share a rule,
   one function holds it.
 - Clippy clean (`cargo clippy --all-targets -- -D warnings`). Split files that pass ~600 lines by
   responsibility.

@@ -1,9 +1,8 @@
 //! Port of the objects half of `demo/src/render/bake/models.ts`: chests, gates, entrances, NPCs,
 //! sources, the boss, waterfalls, bridge rails, torches, docks and archways.
 
-use crate::models::{model, o, p, r, Part};
-use crate::sdf::{box0, box_, capsule, cone_z, cyl_z, ellip, mat, noise3 as n3, smin, sph, torus_z, Mat, Model, Sdf};
-use crate::sheet::MAT;
+use crate::models::{model, o, r};
+use model::{box0, box_, capsule, cone_z, cyl_z, ellip, mat, noise3 as n3, p, smin, sph, torus_z, Mat, Model, Part, Sdf, MAT};
 use std::f64::consts::PI;
 use std::rc::Rc;
 

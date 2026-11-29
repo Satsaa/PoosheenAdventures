@@ -2,8 +2,9 @@
 //! raised edges.
 
 use crate::ground::{dp, face_strip, ground_mat, ground_ramp, FACE_PX, N};
-use crate::sdf::{hash_n, rgb};
-use crate::sheet::{to_alpha, Sprite, MAT};
+use crate::sdf::rgb;
+use crate::sheet::{to_alpha, Sprite};
+use model::{hash_n, MAT};
 use content::{tile, CornerShape, GROUND_IDS};
 
 /// Corner blend mask: a rounded quarter blob in corner `c` (0 NW, 1 NE, 2 SE, 3 SW) where a diagonal neighbour bleeds in.

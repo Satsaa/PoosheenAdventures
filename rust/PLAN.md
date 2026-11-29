@@ -30,6 +30,7 @@ rust/
     bake/                   = demo/src/render/bake
     render/                 = compose, lights, overview, terrain, water, props, objects, particles, palette, graphics
     gl/                     = renderer.ts + gl.ts over WebGL2 (web-sys), same GLSL
+    model/                  the model-building toolkit (SDF primitives, materials, creature poses) under content and bake
     content/                every tile, prop, item, biome, creature and entrance as data (section 3)
     web/                    = mapView, ui/*, main (wasm-bindgen + web-sys), the page's entry point
     cli/                    native binary: generate / bake / dump for parity and batch testing
@@ -73,7 +74,9 @@ port then copies the tidy structure.
 **In Rust**, the registries are the `content` crate: typed structs, so a new tile that leaves out a
 field does not compile, and a test runs every entry through baking, compose, overview and the
 generator's rules. Adding a tile is one entry (plus a bake recipe if it needs a new look), adding an
-item is one entry and its model, adding a prop the same.
+item is one entry and its model, adding a prop the same. Adding a creature is one entry in
+`content/src/creatures.rs` with its model function written below the registry (built with the
+`model` crate); bake draws every entry.
 
 **Rules that keep it that way** (checked in CI, not by good intentions):
 - Outside `content`, no code matches on a tile, prop or item id (a check fails the build if it finds one).

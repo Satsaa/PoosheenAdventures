@@ -2,10 +2,9 @@
 //! (`objectModels` adds them in this order, after the gates; see ./objects.rs).
 
 use std::f64::consts::PI;
-use crate::models::{model, o, p, r};
+use crate::models::{model, o, r};
 use crate::objects::{arch, arch_f, door, figure};
-use crate::sdf::{box0, box_, capsule, cone_z, cyl_z, ellip, hash_n, mat, noise3 as n3, roof_x, smin, sph, torus_z, Model};
-use crate::sheet::MAT;
+use model::{box0, box_, capsule, cone_z, cyl_z, ellip, hash_n, mat, noise3 as n3, p, roof_x, smin, sph, torus_z, Model, MAT};
 
 pub(crate) fn entrances(add: &mut dyn FnMut(&str, Model)) {
     let dark = mat(r::DARK);

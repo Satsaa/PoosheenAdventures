@@ -31,24 +31,6 @@ pub const HEIGHT_OFF: f64 = 1.0;
 /// albedo alpha of a silhouette edge texel (solid, but outlined when the renderer is asked to)
 pub const RIM_ALPHA: u8 = 200;
 
-/// `MAT`: material ids (emissive alpha)
-#[allow(non_snake_case)]
-pub mod MAT {
-    pub const DIFFUSE: f64 = 0.0;
-    pub const WATER: f64 = 1.0;
-    pub const LAVA: f64 = 2.0;
-    pub const CLOUD: f64 = 3.0;
-    /// crystal, gold, metal: banded specular
-    pub const GLOSS: f64 = 4.0;
-    /// leaves, grass: soft wrap lighting
-    pub const FOLIAGE: f64 = 5.0;
-    /// albedo is multiplied by the instance tint (NPC clothes)
-    pub const TINT: f64 = 6.0;
-    /// falling water: animated streaks scrolling down
-    pub const FALL: f64 = 7.0;
-    /// surf foam: breathes in the shader
-    pub const FOAM: f64 = 8.0;
-}
 
 /// A frame of the sheet (all numbers, as the TS object holds them).
 #[derive(Clone, Copy, Debug, PartialEq)]

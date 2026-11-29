@@ -3,8 +3,9 @@
 //!
 //! Ground tiles (heightfields), cliff face strips and edge masks, rendered into 16 px sprites.
 
-use crate::sdf::{hash_n, rgb};
-use crate::sheet::{Sprite, MAT, TILE_PX};
+use crate::sdf::rgb;
+use crate::sheet::{Sprite, TILE_PX};
+use model::{hash_n, MAT};
 use content::{tile, BakeRecipe, FaceKind, GroundMat, T};
 
 pub(crate) const N: f64 = TILE_PX;
