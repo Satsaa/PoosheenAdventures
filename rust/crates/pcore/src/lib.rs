@@ -2,6 +2,7 @@
 pub mod env;
 pub mod golden;
 pub mod ids;
+pub mod par;
 pub mod record;
 pub mod req;
 pub mod rng;

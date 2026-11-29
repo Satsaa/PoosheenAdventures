@@ -1,0 +1,351 @@
+//! What test-render.ts counts on one world: its terrain composed as the renderer composes it
+//! (`buildStatic` on the atlas), and the pieces checked against the rules for walls, diagonals and
+//! water. (The `SPECK` and `BODY` printouts, debugging aids, are left out.)
+
+use bake::walls::{reset_wall_sprites, WallBaker, WallStats};
+use bake::AssetSheet;
+use content::{tile, T};
+use jsnum::math::round;
+use pcore::types::{DimKind, Dimension, World};
+use render::compose::{build_static, layout, FLOATS};
+use render::terrain::compute_ve;
+use shape::shape::{corner_at, field_of, kind_at, lift_at, surface, thin_at, wall_style, Corners, KIND};
+use std::collections::{HashMap, HashSet};
+
+macro_rules! tot {
+    ($($f:ident),* $(,)?) => {
+        /// the TS `tot` counters
+        #[derive(Clone, Copy, Default)]
+        pub struct Tot { $(pub $f: f64,)* }
+        impl Tot {
+            pub fn add(&mut self, o: &Tot) { $(self.$f += o.$f;)* }
+        }
+    };
+}
+
+tot!(
+    wall_tiles, wall_baked, wall_live, face_fog_own, face_fog_lower, cut_tiles, cut_with_half, corners, corners_cut, shore_corners, shore_diag, jambs, jambs_cut, narrow, narrow_cut, specks,
+    specks_void, shore_pairs, shore_flush, shore_wall, bodies, bodies_flush, water_steps, waterfall_steps, river_seams, crossings, trenches,
+);
+
+/// One world's counts: `tot`, the corners by kind of map (`all`, `uncut`, in first-seen order) and
+/// the wall pieces baked.
+#[derive(Default)]
+pub struct WorldTot {
+    pub tot: Tot,
+    pub all: Vec<(String, f64)>,
+    pub uncut: Vec<(String, f64)>,
+    pub walls: WallStats,
+}
+
+pub fn bump(m: &mut Vec<(String, f64)>, k: &str, n: f64) {
+    match m.iter_mut().find(|e| e.0 == k) {
+        Some(e) => e.1 += n,
+        None => m.push((k.to_string(), n)),
+    }
+}
+
+/// `f.y * 65536 + f.x` as a set key (SameValueZero: -0 is 0)
+fn key(v: f64) -> u64 {
+    (v + 0.0).to_bits()
+}
+
+fn frames_of(sheet: &AssetSheet, prefix: &str) -> HashSet<u64> {
+    sheet.frames.iter().filter(|(k, _)| k.starts_with(prefix)).flat_map(|(_, fs)| fs.iter().map(|f| key(f.y * 65536.0 + f.x))).collect()
+}
+
+fn liquid(g: u8) -> bool {
+    tile(g).liquid
+}
+
+fn kind_name(k: DimKind) -> String {
+    super::name_of(&k)
+}
+
+/// The world's terrain composed on a copy of the atlas, as the TS composes it after `resetWallSprites`.
+pub fn measure(world: &World, base: &AssetSheet) -> WorldTot {
+    let mut sheet = base.clone();
+    reset_wall_sprites(&mut sheet);
+    let mut baker = WallBaker::default();
+    let mut out = WorldTot::default();
+    for dim in &world.dims {
+        measure_dim(dim, &mut sheet, &mut baker, &mut out);
+    }
+    out.walls = baker.stats;
+    out
+}
+
+fn measure_dim(dim: &Dimension, sheet: &mut AssetSheet, baker: &mut WallBaker, out: &mut WorldTot) {
+    let tot = &mut out.tot;
+    let (w, h) = (dim.w as i64, dim.h as i64);
+    let n = w * h;
+    let ve = compute_ve(dim);
+    let lay = layout(dim, &ve.ve, ve.void_elev);
+    let st = build_static(dim, &lay, sheet, baker, 1.0, None, None);
+    let (wl, dg) = (frames_of(sheet, "wl:"), frames_of(sheet, "dg:"));
+    let lkind = lay.kind.as_ref().expect("the layout's kinds");
+    let g = &dim.ground;
+    let lift = |i: i64| lift_at(dim, i as usize);
+    let cut = |i: i64| dim.cut.as_ref().is_some_and(|c| c[i as usize] != 0);
+    let mut wall_at: HashMap<i64, [f64; 2]> = HashMap::new();
+    let (mut half_at, mut diag_at) = (HashSet::new(), HashSet::new());
+    let f = &st.inst.f;
+    for k in 0..st.inst.n {
+        let o = k * FLOATS;
+        let v = |q: usize| f64::from(f[o + q]);
+        let x = round(v(0) / 16.0);
+        let y = round((v(1) - lay.top) / 16.0);
+        if v(2) != 16.0 || v(3) != 16.0 || x < 0.0 || y < 0.0 || x >= dim.w || y >= dim.h {
+            continue;
+        }
+        let t = (y * dim.w + x) as i64;
+        if v(6) == -3.0 {
+            tot.wall_live += 1.0;
+        }
+        if wl.contains(&key(v(5) * 65536.0 + v(4))) {
+            wall_at.insert(t, [v(9), v(10)]);
+        }
+        if v(6) >= 0.0 && dg.contains(&key(v(7) * 65536.0 + v(6))) {
+            diag_at.insert(t);
+            if v(9) != x || v(10) != y {
+                half_at.insert(t);
+            }
+        }
+    }
+    for i in 0..n {
+        let (x, y) = (i % w, i / w);
+        let l = lift(i);
+        let k = lkind[i as usize];
+        // ---- walls: every tile with a wall face on it is a baked piece, and takes the fog of lower ground it faces
+        if k & KIND::SLOPED != 0 && k & 3 == 0 {
+            if let Some(at) = wall_at.get(&i) {
+                tot.wall_baked += 1.0;
+                let j = at[1] * dim.w + at[0];
+                let lj = if j >= 0.0 && j < n as f64 && j.fract() == 0.0 { lift(j as i64) } else { f64::NAN };
+                if j != i as f64 && lj < l {
+                    tot.face_fog_lower += 1.0;
+                } else {
+                    tot.face_fog_own += 1.0;
+                }
+            }
+        }
+        // ---- 45 degrees, walls: every outward corner of ground whose kind of wall is cut
+        let iu = i as usize;
+        if dim.solid[iu] != 0 && kind_at(dim, iu) & 3 == 0 && corner_at(dim, iu) && wall_style(dim.kind, g[iu]).corners == Corners::Cut {
+            // a corner at a gap one tile wide is the jamb of a doorway or a gateway, and those stay upright
+            let jamb = [1, -1, w, -w].iter().any(|d| {
+                let (t, u) = (i + d, i + 2 * d);
+                t >= 0 && u >= 0 && t < n && u < n && g[t as usize] != T::VOID && lift(t) < l && g[u as usize] != T::VOID && lift(u) >= l
+            });
+            if jamb {
+                tot.jambs += 1.0;
+                if cut(i) {
+                    tot.jambs_cut += 1.0;
+                }
+            } else if thin_at(dim, iu, 1.0) {
+                // raised ground no wider there than its walls and one tile of top: diagonals would leave the top no whole tile
+                tot.narrow += 1.0;
+                if cut(i) {
+                    tot.narrow_cut += 1.0;
+                }
+            } else {
+                tot.corners += 1.0;
+                let kn = kind_name(dim.kind);
+                bump(&mut out.all, &kn, 1.0);
+                if cut(i) {
+                    tot.corners_cut += 1.0;
+                } else {
+                    bump(&mut out.uncut, &kn, 1.0);
+                }
+            }
+        }
+        if cut(i) && dim.solid[iu] != 0 {
+            tot.cut_tiles += 1.0;
+            if half_at.contains(&i) {
+                tot.cut_with_half += 1.0;
+            }
+        }
+        // ---- 45 degrees, ground: land with water on its own level on two sides that meet (and land on the other two)
+        if !liquid(g[iu]) && g[iu] != T::VOID && x > 0 && y > 0 && x < w - 1 && y < h - 1 {
+            let wet = |j: i64| liquid(g[j as usize]) && lift(j) == l;
+            let dry = |j: i64| !liquid(g[j as usize]) && g[j as usize] != T::VOID;
+            for [a, b, c, d] in [[i - w, i + 1, i + w, i - 1], [i + 1, i + w, i - 1, i - w], [i + w, i - 1, i - w, i + 1], [i - 1, i - w, i + 1, i + w]] {
+                if wet(a) && wet(b) && g[a as usize] == g[b as usize] && dry(c) && dry(d) {
+                    tot.shore_corners += 1.0;
+                    if diag_at.contains(&i) {
+                        tot.shore_diag += 1.0;
+                    }
+                    break;
+                }
+            }
+        }
+    }
+    specks(dim, lkind, tot);
+    water(dim, tot);
+    for i in 0..n as usize {
+        if lkind[i] & KIND::SLOPED != 0 && lkind[i] & 3 == 0 && dim.solid[i] != 0 {
+            tot.wall_tiles += 1.0;
+        }
+    }
+}
+
+/// specks: a patch of top smaller than a tile, cut off from any ground one can stand on
+fn specks(dim: &Dimension, lkind: &[u8], tot: &mut Tot) {
+    let (w, h) = (dim.w as usize, dim.h as usize);
+    let (w4, h4) = (w * 4, h * 4);
+    let f = field_of(dim);
+    let mut top = vec![-1i16; w4 * h4];
+    let mut walk = vec![0u8; w4 * h4];
+    for y in 0..h {
+        for x in 0..w {
+            let i = y * w + x;
+            let k = kind_at(dim, i);
+            if k & 3 != 0 {
+                continue;
+            }
+            let l = lift_at(dim, i);
+            for b in 0..4 {
+                for a2 in 0..4 {
+                    let q = (y * 4 + b) * w4 + x * 4 + a2;
+                    if k & KIND::WALK != 0 {
+                        top[q] = jsnum::to_i16(l);
+                        walk[q] = 1;
+                    } else if lkind[i] & KIND::SLOPED == 0 || surface(&f, x as i32, y as i32, (a2 * 4 + 2) as f64, (b * 4 + 2) as f64) >= l - 0.3 {
+                        top[q] = jsnum::to_i16(l);
+                    }
+                }
+            }
+        }
+    }
+    let mut seen = vec![false; w4 * h4];
+    for s0 in 0..w4 * h4 {
+        if seen[s0] || top[s0] < 0 {
+            continue;
+        }
+        let mut q = vec![s0];
+        seen[s0] = true;
+        let (mut has_walk, mut edge, mut by_void) = (false, false, false);
+        let mut k = 0;
+        while k < q.len() {
+            let c = q[k];
+            k += 1;
+            let (x, y) = (c % w4, c / w4);
+            if walk[c] != 0 {
+                has_walk = true;
+            }
+            if x < 8 || y < 8 || x >= w4 - 8 || y >= h4 - 8 {
+                edge = true;
+            }
+            let c = c as i64;
+            let (w4i, n4) = (w4 as i64, (w4 * h4) as i64);
+            for t in [if x > 0 { c - 1 } else { -1 }, if x < w4 - 1 { c + 1 } else { -1 }, c - w4i, c + w4i] {
+                if t < 0 || t >= n4 {
+                    continue;
+                }
+                let t = t as usize;
+                if dim.ground[((t / w4) >> 2) * w + ((t % w4) >> 2)] == T::VOID {
+                    by_void = true;
+                }
+                if !seen[t] && top[t] == top[s0] {
+                    seen[t] = true;
+                    q.push(t);
+                }
+            }
+        }
+        if !has_walk && !edge && q.len() < 16 {
+            if by_void {
+                tot.specks_void += 1.0;
+            } else {
+                tot.specks += 1.0;
+            }
+        }
+    }
+}
+
+/// water lies on the level of the land beside it; no trench from bank to bank
+fn water(dim: &Dimension, tot: &mut Tot) {
+    let (w, n) = (dim.w as i64, (dim.w * dim.h) as i64);
+    let g = |i: i64| dim.ground[i as usize];
+    let lift = |i: i64| lift_at(dim, i as usize);
+    let flow = |i: i64| dim.flow.as_ref().map_or(0, |f| f[i as usize]);
+    let mut seen = vec![false; n as usize];
+    for s0 in 0..n {
+        if seen[s0 as usize] || !liquid(g(s0)) {
+            continue;
+        }
+        let mut body = vec![s0];
+        seen[s0 as usize] = true;
+        let (mut flush, mut shore) = (false, 0);
+        let mut q = 0;
+        while q < body.len() {
+            let i = body[q];
+            q += 1;
+            let (x, li) = (i % w, lift(i));
+            for j in [if x > 0 { i - 1 } else { -1 }, if x < w - 1 { i + 1 } else { -1 }, i - w, i + w] {
+                if j < 0 || j >= n || g(j) == T::VOID {
+                    continue;
+                }
+                if liquid(g(j)) {
+                    if lift(j) != li {
+                        if j > i {
+                            tot.water_steps += 1.0;
+                            if flow(i) != 0 || flow(j) != 0 {
+                                tot.waterfall_steps += 1.0;
+                            }
+                            // a step that runs along the river (its two sides lie across the flow) is no waterfall: it is a wall in the water
+                            let across = |f: u8| f > 0 && if j - i == 1 { f == 1 || f == 3 } else { f == 2 || f == 4 };
+                            if across(flow(i)) && across(flow(j)) {
+                                tot.river_seams += 1.0;
+                            }
+                        }
+                        continue;
+                    }
+                    if !seen[j as usize] {
+                        seen[j as usize] = true;
+                        body.push(j);
+                    }
+                    continue;
+                }
+                shore += 1;
+                tot.shore_pairs += 1.0;
+                let dl = lift(j) - li;
+                if dl == 0.0 {
+                    tot.shore_flush += 1.0;
+                    flush = true;
+                } else if dl > 0.0 {
+                    tot.shore_wall += 1.0;
+                }
+            }
+        }
+        if shore > 0 {
+            tot.bodies += 1.0;
+            if flush {
+                tot.bodies_flush += 1.0;
+            }
+        }
+    }
+    // ---- no trench: from bank to bank, water lies on the level of the lower bank
+    for i in 0..n {
+        if liquid(g(i)) || g(i) == T::VOID {
+            continue;
+        }
+        for d in [1, w] {
+            let (mut j, mut k) = (i + d, 0);
+            if j >= n || (d == 1 && j % w == 0) || !liquid(g(j)) {
+                continue;
+            }
+            let lw = lift(j);
+            while k < 8 && j < n && (d != 1 || j % w != 0) && liquid(g(j)) && lift(j) == lw {
+                j += d;
+                k += 1;
+            }
+            if j >= n || (d == 1 && j % w == 0) || liquid(g(j)) || g(j) == T::VOID {
+                continue;
+            }
+            tot.crossings += 1.0;
+            if lift(i) > lw && lift(j) > lw {
+                tot.trenches += 1.0;
+            }
+        }
+    }
+}
