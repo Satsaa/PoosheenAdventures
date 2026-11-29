@@ -26,8 +26,11 @@ rules are how you get there; read `PLAN.md` for the why.
   `Uint8ClampedArray` -> `to_u8_clamped`, `Int8Array` -> `to_i8`, `Int16Array` -> `to_i16`,
   `Int32Array` -> `to_i32`, `Uint32Array` -> `to_u32`, `Float32Array` -> `jsnum::fround`. Never `as`.
 - **Every `Math.*` goes through `jsnum::math`** (`sin`, `cos`, `exp`, `log`, `pow`, `atan2`, `hypot`,
-  `log2`, `sqrt`, `round`, `floor`, `ceil`, `sign`, `min`, `max`, `abs`, `trunc`). `Math.min/max` with
-  NaN and `-0` follow JS; use the `jsnum` ones.
+  `log2`, `sqrt`, `round`, `floor`, `ceil`, `sign`, `min`, `max`, `abs`, `trunc`), never `f64::sin` &
+  co. (std goes to the platform's libm, which differs between platforms in the last bit). The
+  transcendental ones are the `libm` crate's, the same bits natively and in wasm; they are no longer
+  V8's, so they do not match the TS. `Math.min/max` with NaN and `-0`, and `Math.round` (half up),
+  follow JS; use the `jsnum` ones.
 - `x | 0` -> `to_i32(x)`, `x >>> 0` -> `to_u32(x)`, `Math.imul` -> `imul`, `<<`/`>>`/`>>>` on
   numbers -> the `jsnum` shift helpers (they coerce first).
 - `%` on numbers -> `jsnum::rem` (same as Rust `%` on f64, kept explicit).

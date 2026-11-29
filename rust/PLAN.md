@@ -104,8 +104,8 @@ The parts of JS that Rust does differently, and how each is matched.
 
 | JS | Pitfall | Rust |
 |---|---|---|
-| `Math.sin/cos/exp/log/pow/atan2/log2/...` | V8 uses its own fdlibm port (`ieee754.cc`); Rust's std calls the platform libm, which can differ in the last bit | port V8's `ieee754.cc` functions exactly |
-| `Math.hypot` | V8 has its own scaled algorithm (49 call sites!) | port V8's `MathHypot` |
+| `Math.sin/cos/exp/log/pow/atan2/log2/...` | V8 uses its own fdlibm port (`ieee754.cc`); Rust's std calls the platform libm, which can differ in the last bit | ported V8's `ieee754.cc` exactly until parity was proven; since graduation step 2 (8c), the `libm` crate |
+| `Math.hypot` | V8 has its own scaled algorithm (49 call sites!) | ported V8's `MathHypot` until graduation step 2; now `libm::hypot` |
 | `Math.round` | rounds half up (`-2.5 → -2`); Rust rounds half away from zero | `js_round` |
 | `x \| 0`, `>>> 0`, `Math.imul`, `<<` | ToInt32/ToUint32 wrap modulo 2^32, NaN/Inf → 0 | `to_i32`, `to_u32`, `imul` |
 | `%` | float remainder, sign of the dividend | Rust `%` on f64 matches; checked anyway |
@@ -260,8 +260,13 @@ The steps run in this order, because the first ones keep the output and can stil
    instead of string unions, iterators. Checked by the TS parity gate (quick + std CPU, quick page,
    quick GL) staying at 0 differences. Order: the foundation (`pcore`, `content`, `canon`) first, then
    `gen`, `shape` + `bake`, and `render` + `gl` + `web` in parallel, each in its own worktree.
-2. **`libm` for `jsnum::math`.** The first step that changes the output. Checked by the ported test
-   suites (`cargo test -p cli`), native = wasm determinism, and a screenshot comparison.
+2. **`libm` for `jsnum::math`.** Done. The first step that changes the output: `jsnum::math`'s
+   transcendental functions and `hypot` are the `libm` crate's on every target (the fdlibm ports and
+   the wasm build's calls into the browser's `Math` are gone); `round`, `min`/`max` and `pow`'s NaN
+   cases keep their JS semantics. Checked by the ported test suites (`cargo test`, `cli test all`),
+   `node parity/determinism.mjs` (native = native again = every thread count = wasm, on the quick
+   tier's worlds and the atlas) and the page gate's screenshots (`--only ui --shots`). The CPU, page
+   and GL gates now differ from the TS by design; they keep working on the `parity-proven` commit.
 3. **The bugs the port found**, fixed in Rust (and the TS, while it is kept), each with a test.
 4. `jsnum` is deleted once nothing uses it.
 
