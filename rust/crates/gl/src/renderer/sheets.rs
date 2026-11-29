@@ -9,14 +9,14 @@ use web_sys::{WebGl2RenderingContext as Gl, WebGlTexture};
 
 /// `texSubImage2D(TEXTURE_2D, 0, x, y, w, h, format, UNSIGNED_BYTE, data)`
 fn sub_image(gl: &Gl, x: f64, y: f64, w: f64, h: f64, format: u32, data: &[u8]) {
-    let i = jsnum::to_i32;
+    let i = |x: f64| x as i32;
     let _ = gl.tex_sub_image_2d_with_i32_and_i32_and_u32_and_type_and_opt_u8_array(Gl::TEXTURE_2D, 0, i(x), i(y), i(w), i(h), format, Gl::UNSIGNED_BYTE, Some(data));
 }
 
 /// Upload the dirty rects of a sheet: the whole layer is handed over, with the rect picked out by
 /// the unpack state (as the TS does).
 fn upload_rects(gl: &Gl, dirty: &[Rect], l: &Layers, tex: &[WebGlTexture], top: Option<&WebGlTexture>) {
-    let i = jsnum::to_i32;
+    let i = |x: f64| x as i32;
     gl.pixel_storei(Gl::UNPACK_ROW_LENGTH, i(l.w));
     gl.pixel_storei(Gl::UNPACK_ALIGNMENT, 1);
     for r in dirty {
@@ -103,7 +103,7 @@ impl<S: FrameSources> LitRenderer<S> {
             return self.sea_avg_at.1;
         }
         let (mut r, mut g, mut b, mut n) = (0.0, 0.0, 0.0, 0.0);
-        let frames = self.src.atlas_frames(&format!("g:{}", jsnum::to_js_string(T::DEEP as f64))).unwrap_or_default();
+        let frames = self.src.atlas_frames(&format!("g:{}", T::DEEP)).unwrap_or_default();
         let l = self.src.atlas_layers();
         for f in &frames {
             let mut y = 0.0;

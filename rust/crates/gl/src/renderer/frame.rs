@@ -5,7 +5,6 @@ use super::{depth_of, prog, ChunkKey, Counts, LitRenderer, CHUNK_BUDGET, MAX_VIS
 use crate::frame::LitFrame;
 use crate::sources::{stand_of, DimView, Frame, FrameSources, InstBuf, Layout, Mood, ObjView, Sun, TileRect};
 use bake::creatures::{ClipName, Dir as Facing};
-use jsnum::math::{ceil, floor, hypot2, max, min, min_n, round, sqrt};
 use pcore::env::perf_now;
 use pcore::types::{Dir, GateKind, ObjKind};
 use render::graphics::{Outline, PixelSnap, Shadows};
@@ -70,11 +69,11 @@ impl<S: FrameSources> LitRenderer<S> {
         let g = f.gfx;
         self.outline_k = [ok(g.outline_creatures), ok(g.outline_objects), ok(g.outline_props)];
         let rs = f.rs_fix.unwrap_or_else(|| {
-            max(0.2, min_n(&[f.dpr * g.render_scale, sqrt((g.max_pixels * 1e6) / max(1.0, f.css_w * f.css_h)), 2.0 * g.render_scale]))
+            (f.dpr * g.render_scale).min(((g.max_pixels * 1e6) / (f.css_w * f.css_h).max(1.0)).sqrt()).min(2.0 * g.render_scale).max(0.2)
         });
         // the canvas: output pixels
-        let ow = max(1.0, min(self.max_tex, round(f.css_w * rs)));
-        let oh = max(1.0, min(self.max_tex, round(f.css_h * rs)));
+        let ow = self.max_tex.min((f.css_w * rs + 0.5).floor()).max(1.0);
+        let oh = self.max_tex.min((f.css_h * rs + 0.5).floor()).max(1.0);
         if self.canvas.width() as f64 != ow || self.canvas.height() as f64 != oh {
             self.canvas.set_width(ow as u32);
             self.canvas.set_height(oh as u32);
@@ -87,11 +86,11 @@ impl<S: FrameSources> LitRenderer<S> {
         let tex_s = self.tex_s;
         let k_out = (f.cam.s * rs) / TILE_PX;
         let up = if k_out > tex_s { k_out / tex_s } else { 1.0 };
-        let iw = if up > 1.0 { min(self.max_tex, ceil(ow / up) + 1.0) } else { ow };
-        let ih = if up > 1.0 { min(self.max_tex, ceil(oh / up) + 1.0) } else { oh };
+        let iw = if up > 1.0 { self.max_tex.min((ow / up).ceil() + 1.0) } else { ow };
+        let ih = if up > 1.0 { self.max_tex.min((oh / up).ceil() + 1.0) } else { oh };
         // bloom: a quarter of the canvas's resolution, as it always was, whatever the frame's (a frame of
         // one pixel per texel is already `up` canvas pixels a pixel): the glow keeps its size on screen
-        let bd = max(1.0, min(4.0, round(4.0 / up)));
+        let bd = (4.0 / up + 0.5).floor().clamp(1.0, 4.0);
         self.ensure_targets(iw, ih, bd)?;
         let d_id = self.prepare(f.dim, f.meta);
         let gd_id = f.ghost.map(|(gdim, gmeta)| self.prepare(gdim, gmeta));
@@ -109,7 +108,7 @@ impl<S: FrameSources> LitRenderer<S> {
                 }
             }
             let mut by_use: Vec<(&String, f64)> = self.dims.iter().map(|(k, d)| (k, d.last_use)).collect();
-            by_use.sort_by(|a, b| jsnum::ordering(b.1 - a.1));
+            by_use.sort_by(|a, b| b.1.total_cmp(&a.1));
             for (id, _) in by_use {
                 if keep.len() >= 6 {
                     break;
@@ -129,26 +128,26 @@ impl<S: FrameSources> LitRenderer<S> {
         // pixel-snapped camera: move in whole source pixels so sprites never shimmer
         // camera snapping: 'world' = whole source pixels, 'screen' = whole device (internal) pixels, 'none' = sub-pixel
         let world = g.pixel_snap == PixelSnap::World && k_out >= 1.0;
-        let cam_x = if world { round(f.cam.x * TILE_PX) / TILE_PX } else { f.cam.x };
-        let cam_y = if world { round(f.cam.y * TILE_PX) / TILE_PX } else { f.cam.y };
-        let rnd = |v: f64| if g.pixel_snap == PixelSnap::None { v } else { round(v) };
+        let cam_x = if world { (f.cam.x * TILE_PX + 0.5).floor() / TILE_PX } else { f.cam.x };
+        let cam_y = if world { (f.cam.y * TILE_PX + 0.5).floor() / TILE_PX } else { f.cam.y };
+        let rnd = |v: f64| if g.pixel_snap == PixelSnap::None { v } else { (v + 0.5).floor() };
         // world px 0 on the canvas (output px), and in the frame (whole frame px: texels line up with them)
         let off_x_out = rnd((f.css_w / 2.0 - cam_x * s) * rs);
         let off_y_out = rnd((f.css_h / 2.0 - cam_y * s) * rs - lay.top * k_out);
-        let off_x = if up > 1.0 { ceil(off_x_out / up) } else { off_x_out };
-        let off_y = if up > 1.0 { ceil(off_y_out / up) } else { off_y_out };
+        let off_x = if up > 1.0 { (off_x_out / up).ceil() } else { off_x_out };
+        let off_y = if up > 1.0 { (off_y_out / up).ceil() } else { off_y_out };
         let s0 = g.detail_distance;
-        let s1 = g.detail_distance + max(0.01, g.detail_fade);
+        let s1 = g.detail_distance + g.detail_fade.max(0.01);
         let sun = if mood.outdoor { f.sun } else { None };
 
         // ---- which chunks this frame needs; compose a few, evict only what this frame does not use
         let (vx0, vx1, vy0, vy1) = (-off_x / k, (iw - off_x) / k, -off_y / k, (ih - off_y) / k); // dim px
         let cpx = self.cpx;
-        let cx0 = max(0.0, floor(vx0 / cpx));
-        let cx1 = min(d_cols - 1.0, floor(vx1 / cpx));
-        let cy0 = max(0.0, floor(vy0 / cpx));
-        let cy1 = min(d_rows - 1.0, floor(vy1 / cpx));
-        let n_vis = max(0.0, cx1 - cx0 + 1.0) * max(0.0, cy1 - cy0 + 1.0);
+        let cx0 = (vx0 / cpx).floor().max(0.0);
+        let cx1 = (d_cols - 1.0).min((vx1 / cpx).floor());
+        let cy0 = (vy0 / cpx).floor().max(0.0);
+        let cy1 = (d_rows - 1.0).min((vy1 / cpx).floor());
+        let n_vis = (cx1 - cx0 + 1.0).max(0.0) * (cy1 - cy0 + 1.0).max(0.0);
         let mut fade = if s <= s0 {
             0.0
         } else if s >= s1 {
@@ -175,16 +174,16 @@ impl<S: FrameSources> LitRenderer<S> {
                         c.last_use = now;
                         visible.push(key);
                     } else {
-                        missing.push((cx, cy, hypot2((cx + 0.5) * cpx - (vx0 + vx1) / 2.0, (cy + 0.5) * cpx - (vy0 + vy1) / 2.0)));
+                        missing.push((cx, cy, libm::hypot((cx + 0.5) * cpx - (vx0 + vx1) / 2.0, (cy + 0.5) * cpx - (vy0 + vy1) / 2.0)));
                     }
                     cx += 1.0;
                 }
                 cy += 1.0;
             }
-            missing.sort_by(|a, b| jsnum::ordering(a.2 - b.2));
+            missing.sort_by(|a, b| a.2.total_cmp(&b.2));
             // small dimensions compose everything at once (no placeholder flash); big ones a few per frame
             // (chunks span fewer tiles at finer bakes, so more of them are composed per frame)
-            let per_tile = round(512.0 / cpx) as usize;
+            let per_tile = (512.0 / cpx + 0.5).floor() as usize;
             let n_missing = missing.len();
             let budget = if visible.is_empty() && n_missing <= 9 * per_tile { n_missing } else { 3 * per_tile };
             let mut pinned: HashSet<ChunkKey> = visible.iter().copied().collect();
@@ -208,7 +207,7 @@ impl<S: FrameSources> LitRenderer<S> {
 
         // ---- pass A: screen G-buffer (overview below, chunks dithered in over it, objects on top)
         gl.bind_framebuffer(Gl::FRAMEBUFFER, self.g_fbo.as_ref());
-        gl.viewport(0, 0, jsnum::to_i32(iw), jsnum::to_i32(ih));
+        gl.viewport(0, 0, iw as i32, ih as i32);
         gl.clear_color(0.0, 0.0, 0.0, 0.0);
         gl.clear(Gl::COLOR_BUFFER_BIT);
         self.mip_sprites = g.mipmaps;
@@ -242,7 +241,7 @@ impl<S: FrameSources> LitRenderer<S> {
         gl.bind_framebuffer(Gl::READ_FRAMEBUFFER, self.g_fbo.as_ref());
         gl.read_buffer(Gl::COLOR_ATTACHMENT3);
         gl.bind_framebuffer(Gl::DRAW_FRAMEBUFFER, self.occ_fbo.as_ref());
-        let (iwi, ihi) = (jsnum::to_i32(iw), jsnum::to_i32(ih));
+        let (iwi, ihi) = (iw as i32, ih as i32);
         gl.blit_framebuffer(0, 0, iwi, ihi, 0, 0, iwi, ihi, Gl::COLOR_BUFFER_BIT, Gl::NEAREST);
         gl.bind_framebuffer(Gl::FRAMEBUFFER, self.g_fbo.as_ref());
         gl.read_buffer(Gl::COLOR_ATTACHMENT0);
@@ -250,33 +249,33 @@ impl<S: FrameSources> LitRenderer<S> {
         self.sync_chars();
 
         // standing sprites: props from the grid, objects, characters (depth = row order, occluded by terrain)
-        let wx0 = floor(vx0 / TILE_PX) - 1.0;
-        let wx1 = ceil(vx1 / TILE_PX) + 1.0;
-        let wy0 = floor((vy0 - lay.top) / TILE_PX) - 1.0;
-        let wy1 = ceil((vy1 - lay.top + lay.max_lift_px) / TILE_PX) + 3.0;
+        let wx0 = (vx0 / TILE_PX).floor() - 1.0;
+        let wx1 = (vx1 / TILE_PX).ceil() + 1.0;
+        let wy0 = ((vy0 - lay.top) / TILE_PX).floor() - 1.0;
+        let wy1 = ((vy1 - lay.top + lay.max_lift_px) / TILE_PX).ceil() + 3.0;
         // caster region (world tiles): the view plus the reach of shadows toward the sun
         let sdir = sun.map_or(mood.key_dir, |sn| sn.dir);
-        let tan_e = max(0.12, sdir[2] / max(1e-3, hypot2(sdir[0], sdir[1])));
+        let tan_e = (sdir[2] / libm::hypot(sdir[0], sdir[1]).max(1e-3)).max(0.12);
         // how many tiles of height a tile of ground lift counts as for light, on this layer
         let depth = depth_of(g, f.dim.kind());
         // how far shadows reach: the tallest ground in view (scaled) with a tree on it
-        let reach = min(9.0, (lay.max_lift_px / TILE_PX * depth + 3.4) / tan_e + 1.0);
-        let ux = sdir[0] / max(1e-3, hypot2(sdir[0], sdir[1]));
-        let uy = sdir[1] / max(1e-3, hypot2(sdir[0], sdir[1]));
+        let reach = ((lay.max_lift_px / TILE_PX * depth + 3.4) / tan_e + 1.0).min(9.0);
+        let ux = sdir[0] / libm::hypot(sdir[0], sdir[1]).max(1e-3);
+        let uy = sdir[1] / libm::hypot(sdir[0], sdir[1]).max(1e-3);
         let mut cr = TileRect {
-            x0: floor(wx0 + min(0.0, ux * reach)) - 2.0,
-            x1: ceil(wx1 + max(0.0, ux * reach)) + 2.0,
-            y0: floor(wy0 + min(0.0, uy * reach)) - 2.0,
-            y1: ceil(wy1 + max(0.0, uy * reach)) + 2.0,
+            x0: (wx0 + (ux * reach).min(0.0)).floor() - 2.0,
+            x1: (wx1 + (ux * reach).max(0.0)).ceil() + 2.0,
+            y0: (wy0 + (uy * reach).min(0.0)).floor() - 2.0,
+            y1: (wy1 + (uy * reach).max(0.0)).ceil() + 2.0,
         };
         // caster texels per tile: 16 (a texel per source pixel), but never finer than the screen shows a
         // tile (zoomed out, a finer map only costs: shadows are built over every texel of it)
-        let mut cast_r = min(16.0, jsnum::math::pow(2.0, ceil(jsnum::math::log2(max(1.0, s * rs)))));
+        let mut cast_r = libm::pow(2.0, libm::log2((s * rs).max(1.0)).ceil()).min(16.0);
         while cast_r > 1.0 && ((cr.x1 - cr.x0) * cast_r > 1024.0 || (cr.y1 - cr.y0) * cast_r > 1024.0) {
             cast_r /= 2.0;
         }
-        cr.x1 = min(cr.x1, cr.x0 + floor(1024.0 / cast_r));
-        cr.y1 = min(cr.y1, cr.y0 + floor(1024.0 / cast_r));
+        cr.x1 = cr.x1.min(cr.x0 + (1024.0 / cast_r).floor());
+        cr.y1 = cr.y1.min(cr.y0 + (1024.0 / cast_r).floor());
         let shadows_on = g.shadows != Shadows::Off && fade > 0.0;
         let night = match sun {
             Some(sn) => sn.night,
@@ -310,14 +309,14 @@ impl<S: FrameSources> LitRenderer<S> {
         };
         let d = self.dims.get(&v.d_id).expect("prepared");
         if fade > 0.0 || shadows_on {
-            let px0 = if shadows_on { min(wx0, cr.x0) } else { wx0 };
-            let px1 = if shadows_on { max(wx1, cr.x1) } else { wx1 };
-            let py0 = if shadows_on { min(wy0, cr.y0) } else { wy0 };
-            let py1 = if shadows_on { max(wy1, cr.y1) } else { wy1 };
+            let px0 = if shadows_on { wx0.min(cr.x0) } else { wx0 };
+            let px1 = if shadows_on { wx1.max(cr.x1) } else { wx1 };
+            let py0 = if shadows_on { wy0.min(cr.y0) } else { wy0 };
+            let py1 = if shadows_on { wy1.max(cr.y1) } else { wy1 };
             let w = f.dim.w();
             for i in self.src.for_props(&d.props, f.dim, px0, py0, px1, py1) {
                 let Some(look) = self.src.prop_look(f.dim, &d.props, i, self.seed) else { continue };
-                let (x, y, l, fm) = (jsnum::rem(i, w), jsnum::to_i32(i / w) as f64, stand_of(&lay, i), &look.frame);
+                let (x, y, l, fm) = (i % w, (i / w).trunc(), stand_of(&lay, i), &look.frame);
                 if fade > 0.0 && x >= wx0 && x <= wx1 && y >= wy0 && y <= wy1 {
                     self.prop_inst.push(
                         x * TILE_PX - fm.ox, lay.top + y * TILE_PX - fm.oy, fm.w, fm.h, fm.x, fm.y, -1.0, -1.0, l / TILE_PX, x, y, 2048.0, look.r, look.g, look.b,
@@ -377,13 +376,13 @@ impl<S: FrameSources> LitRenderer<S> {
                     self.src.char_request(&a.kind);
                     continue;
                 };
-                let frm = &cf.frames[jsnum::rem(floor(a.at * cf.fps), cf.frames.len() as f64) as usize];
+                let frm = &cf.frames[(a.at * cf.fps).floor() as usize % cf.frames.len()];
                 let flip = a.dir == Dir::W;
                 let l = stand_of(&lay, a.tile);
-                let (tx, ty) = (jsnum::rem(a.tile, f.dim.w()), jsnum::to_i32(a.tile / f.dim.w()) as f64);
+                let (tx, ty) = (a.tile % f.dim.w(), (a.tile / f.dim.w()).trunc());
                 if fade > 0.0 {
                     self.char_inst.push(
-                        round(a.x * TILE_PX) - frm.ox, lay.top + round(a.y * TILE_PX) - frm.oy, frm.w, frm.h, frm.x, frm.y, -2.0, a.alpha, l / TILE_PX, tx, ty,
+                        (a.x * TILE_PX + 0.5).floor() - frm.ox, lay.top + (a.y * TILE_PX + 0.5).floor() - frm.oy, frm.w, frm.h, frm.x, frm.y, -2.0, a.alpha, l / TILE_PX, tx, ty,
                         (64 | 512 | if flip { 128 } else { 0 }) as f64, a.tint[0], a.tint[1], a.tint[2], a.e,
                     );
                 }

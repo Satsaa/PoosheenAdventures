@@ -7,8 +7,6 @@ use super::{prog, LitRenderer, TILE_PX};
 use crate::frame::LitFrame;
 use crate::shaders::{CU, MAX_LIGHTS};
 use crate::sources::{DimView, FrameSources, InstBuf, Light};
-use jsnum::math::{ceil, floor, hypot2, log2, max, min, sin};
-use jsnum::to_js_string;
 use pcore::types::DimKind;
 use render::graphics::{LightShadows, ToneMap};
 use render::particles::PKind;
@@ -38,7 +36,7 @@ impl<S: FrameSources> LitRenderer<S> {
         if shadows_on || g.terrain_shadows {
             let (cw, ch) = ((cr.x1 - cr.x0) * cast_r, (cr.y1 - cr.y0) * cast_r);
             gl.bind_framebuffer(Gl::FRAMEBUFFER, self.cast_fbo.as_ref());
-            gl.viewport(0, 0, jsnum::to_i32(cw), jsnum::to_i32(ch));
+            gl.viewport(0, 0, cw as i32, ch as i32);
             gl.clear_color(0.0, 0.0, 0.0, 0.0);
             gl.clear(Gl::COLOR_BUFFER_BIT);
             // the height of the ground: copied from the composed terrain (the map is a flat grid, so a
@@ -107,7 +105,7 @@ impl<S: FrameSources> LitRenderer<S> {
         // ---- sun shadow maps: what shadows each point of the caster map, for the sun and (soft edges) a
         // little to either side of it. Built once per caster texel, so lighting reads a texel per pixel.
         let shadow_any = (shadows_on || g.terrain_shadows) && s >= 3.0 && (mood.shadow_len > 0.0 || mood.outdoor);
-        let shadow_soft = min(1.0, g.shadow_softness + sun.map_or(0.0, |sn| sn.night * 0.6));
+        let shadow_soft = (g.shadow_softness + sun.map_or(0.0, |sn| sn.night * 0.6)).min(1.0);
         if shadow_any && sdir[2] > 0.02 {
             self.sun_shadows(v, shadow_soft);
         }
@@ -116,7 +114,7 @@ impl<S: FrameSources> LitRenderer<S> {
         let d = self.dims.get(&v.d_id).expect("prepared");
         let gd = v.gd_id.as_ref().map(|id| self.dims.get(id).expect("prepared"));
         gl.bind_framebuffer(Gl::FRAMEBUFFER, self.lit_fbo.as_ref());
-        gl.viewport(0, 0, jsnum::to_i32(iw), jsnum::to_i32(ih));
+        gl.viewport(0, 0, iw as i32, ih as i32);
         let pl = prog(&self.p_light);
         gl.use_program(Some(&pl.p));
         for i in 0..4 {
@@ -193,7 +191,7 @@ impl<S: FrameSources> LitRenderer<S> {
         u1f("uFoamK", g.water_foam);
         u1f("uGlintK", g.water_glint);
         u1f("uTexS", tex_s);
-        gl.uniform4f(pl.u("uGlintP"), g.water_glint_density as f32, (16.0 / max(1.0, g.water_glint_size)) as f32, g.water_glint_crest as f32, g.water_glint_low_sun as f32);
+        gl.uniform4f(pl.u("uGlintP"), g.water_glint_density as f32, (16.0 / g.water_glint_size.max(1.0)) as f32, g.water_glint_crest as f32, g.water_glint_low_sun as f32);
         u1f("uGlintPL", g.water_glint_lights);
         u3fv("uBg0", &mood.bg0);
         u3fv("uBg1", &mood.bg1);
@@ -207,7 +205,7 @@ impl<S: FrameSources> LitRenderer<S> {
         if let Some(gd) = gd {
             // blur level: about 2 css px of the ghost overview per screen px
             let g_scale = gd.ov.opx / TILE_PX;
-            let lod = max(0.0, log2(max(1.0, (gd.ov.opx * 3.0) / max(0.5, s / 4.0))));
+            let lod = libm::log2(((gd.ov.opx * 3.0) / (s / 4.0).max(0.5)).max(1.0)).max(0.0);
             gl.uniform4f(pl.u("uGhost0"), 1.0, gd.lay.top as f32, g_scale as f32, lod as f32);
             u2f("uGhostSize", gd.ov.w, gd.ov.h);
         } else {
@@ -223,7 +221,7 @@ impl<S: FrameSources> LitRenderer<S> {
             LightShadows::Nearest8 => nl.min(8),
             LightShadows::All => nl,
         };
-        let ls_k = if ls_n != 0 { min(1.0, max(0.0, (s - g.light_shadows_zoom + 3.0) / 6.0)) } else { 0.0 };
+        let ls_k = if ls_n != 0 { ((s - g.light_shadows_zoom + 3.0) / 6.0).clamp(0.0, 1.0) } else { 0.0 };
         gl.uniform1i(pl.u("uLSN"), if ls_k > 0.0 { ls_n as i32 } else { 0 });
         gl.uniform1f(pl.u("uCastOn"), if shadows_on || g.terrain_shadows { 1.0 } else { 0.0 });
         gl.uniform1f(pl.u("uLSK"), ls_k as f32);
@@ -249,7 +247,7 @@ impl<S: FrameSources> LitRenderer<S> {
         gl.uniform1i(pq.u("uSrc"), 0);
         gl.uniform2f(pq.u("uSize"), cw as f32, ch as f32);
         gl.bind_vertex_array(self.vao_empty.as_ref());
-        gl.viewport(0, 0, jsnum::to_i32(cw), jsnum::to_i32(ch));
+        gl.viewport(0, 0, cw as i32, ch as i32);
         gl.active_texture(Gl::TEXTURE0);
         let (px, py) = (-sdir[1], sdir[0]);
         // what can receive a shadow: the view (in caster texels), and below it what stands up into it
@@ -259,7 +257,7 @@ impl<S: FrameSources> LitRenderer<S> {
         let dirs: &[f64] = if shadow_soft > 0.0 { &[0.0, 0.08, -0.08] } else { &[0.0] };
         for (m, &a) in dirs.iter().enumerate() {
             let (x, y, z) = (sdir[0] + px * a * shadow_soft, sdir[1] + py * a * shadow_soft, sdir[2]);
-            let lxy = hypot2(x, y);
+            let lxy = libm::hypot(x, y);
             if lxy < 1e-3 {
                 // the sun straight overhead: nothing is in shadow
                 gl.bind_framebuffer(Gl::FRAMEBUFFER, Some(&self.sh_fbo[m]));
@@ -270,7 +268,7 @@ impl<S: FrameSources> LitRenderer<S> {
                 continue;
             }
             let (tan_e, dx, dy) = (z / lxy, x / lxy, y / lxy);
-            let max_t = min(9.0, 7.0 / max(tan_e, 0.05)); // tiles, as far as the ray was ever followed
+            let max_t = (7.0 / tan_e.max(0.05)).min(9.0); // tiles, as far as the ray was ever followed
             // offsets in tiles: one texel, then doubling the reach, then whatever is left of maxT
             let mut offs = vec![1.0 / cast_r];
             let mut reach = 1.0 / cast_r;
@@ -289,11 +287,11 @@ impl<S: FrameSources> LitRenderer<S> {
             for (j, &o) in offs.iter().enumerate() {
                 rest -= o;
                 let (ex, ey) = (dx * rest * cast_r, dy * rest * cast_r);
-                let x0 = max(0.0, floor(rx0 + min(0.0, ex)) - 2.0);
-                let x1 = min(cw, ceil(rx1 + max(0.0, ex)) + 2.0);
-                let y0 = max(0.0, floor(ry0 + min(0.0, ey)) - 2.0);
-                let y1 = min(ch, ceil(ry1 + max(0.0, ey)) + 2.0);
-                gl.scissor(jsnum::to_i32(x0), jsnum::to_i32(y0), jsnum::to_i32(max(0.0, x1 - x0)), jsnum::to_i32(max(0.0, y1 - y0)));
+                let x0 = ((rx0 + ex.min(0.0)).floor() - 2.0).max(0.0);
+                let x1 = cw.min((rx1 + ex.max(0.0)).ceil() + 2.0);
+                let y0 = ((ry0 + ey.min(0.0)).floor() - 2.0).max(0.0);
+                let y1 = ch.min((ry1 + ey.max(0.0)).ceil() + 2.0);
+                gl.scissor(x0 as i32, y0 as i32, (x1 - x0).max(0.0) as i32, (y1 - y0).max(0.0) as i32);
                 gl.bind_framebuffer(Gl::FRAMEBUFFER, Some(&self.sh_fbo[dst]));
                 gl.bind_texture(Gl::TEXTURE_2D, Some(src));
                 gl.uniform1i(pq.u("uFirst"), if j == 0 { 1 } else { 0 });
@@ -331,22 +329,22 @@ impl<S: FrameSources> LitRenderer<S> {
             if l.x + l.r < wx0 || l.x - l.r > wx1 || ly + l.r < wy0 || ly - l.r > wy1 {
                 continue;
             }
-            let key = l.id.clone().unwrap_or_else(|| format!("{},{},{}", to_js_string(l.x), to_js_string(l.y), to_js_string(l.z)));
+            let key = l.id.clone().unwrap_or_else(|| format!("{},{},{}", l.x, l.y, l.z));
             if !seen.insert(key.clone()) {
                 continue;
             }
-            let cov = ((min(wx1, l.x + l.r) - max(wx0, l.x - l.r)) * (min(wy1, ly + l.r) - max(wy0, ly - l.r))) / (4.0 * l.r * l.r);
+            let cov = ((wx1.min(l.x + l.r) - wx0.max(l.x - l.r)) * (wy1.min(ly + l.r) - wy0.max(ly - l.r))) / (4.0 * l.r * l.r);
             let prev = self.light_w.get(&key).copied().unwrap_or(0.0);
-            let score = (l.c[0] + l.c[1] + l.c[2]) * l.r * l.r * max(0.05, cov) * (if prev > 0.0 { 1.35 } else { 1.0 });
+            let score = (l.c[0] + l.c[1] + l.c[2]) * l.r * l.r * cov.max(0.05) * (if prev > 0.0 { 1.35 } else { 1.0 });
             cand.push(Cand { l, key, score });
         }
-        cand.sort_by(|a, b| jsnum::ordering(b.score - a.score));
-        let max_n = min((MAX_LIGHTS - 4) as f64, g.max_lights);
+        cand.sort_by(|a, b| b.score.total_cmp(&a.score));
+        let max_n = ((MAX_LIGHTS - 4) as f64).min(g.max_lights);
         let step = if f.motion { f.dt / 0.4 } else { 1.0 };
         let mut act: Vec<(&Light, f64, f64)> = vec![];
         for (k, c) in cand.iter().enumerate() {
             let prev = self.light_w.get(&c.key).copied().unwrap_or(0.0);
-            let w = if (k as f64) < max_n { min(1.0, prev + step) } else { max(0.0, prev - step) };
+            let w = if (k as f64) < max_n { (prev + step).min(1.0) } else { (prev - step).max(0.0) };
             if w > 0.0 {
                 self.light_w.insert(c.key.clone(), w);
                 act.push((c.l, w, c.score));
@@ -355,7 +353,7 @@ impl<S: FrameSources> LitRenderer<S> {
             }
         }
         self.light_w.retain(|key, _| seen.contains(key)); // off screen: gone at once
-        act.sort_by(|a, b| jsnum::ordering(b.2 * b.1 - a.2 * a.1));
+        act.sort_by(|a, b| (b.2 * b.1).total_cmp(&(a.2 * a.1)));
         let nl = MAX_LIGHTS.min(act.len());
         for (i, &(l, w, _)) in act.iter().take(nl).enumerate() {
             for (j, x) in [l.x, l.y, l.z, l.r].into_iter().enumerate() {
@@ -377,16 +375,16 @@ impl<S: FrameSources> LitRenderer<S> {
         }
         let (s, k, up) = (v.s, v.k, v.up);
         let mut n = 0usize;
-        let zs = (max(0.6, min(2.2, s / 22.0)) * v.rs) / up;
+        let zs = ((s / 22.0).clamp(0.6, 2.2) * v.rs) / up;
         for p in list {
             if n >= 320 {
                 break;
             }
             let u = p.life / p.max;
-            let mut a = jsnum::math::min_n(&[1.0, u * 5.0, (1.0 - u) * 4.0]);
+            let mut a = (u * 5.0).min(1.0).min((1.0 - u) * 4.0);
             match p.k {
-                PKind::Firefly => a *= 0.55 + 0.45 * sin(f.t * 4.0 + p.ph * 5.0),
-                PKind::Glint | PKind::Sparkle => a *= sin(u * std::f64::consts::PI) * 1.4,
+                PKind::Firefly => a *= 0.55 + 0.45 * libm::sin(f.t * 4.0 + p.ph * 5.0),
+                PKind::Glint | PKind::Sparkle => a *= libm::sin(u * std::f64::consts::PI) * 1.4,
                 PKind::Wisp => a *= 0.12,
                 _ => {}
             }
@@ -395,8 +393,8 @@ impl<S: FrameSources> LitRenderer<S> {
             let pd = &mut self.point_data;
             pd[o] = ((p.x * TILE_PX) * k + v.off_x) as f32;
             pd[o + 1] = ((p.y * TILE_PX + v.lay.top) * k + v.off_y) as f32;
-            pd[o + 2] = max(2.0, (if p.k == PKind::Wisp { p.size * 0.8 } else { p.size * 0.9 }) * zs) as f32;
-            pd[o + 3] = (max(0.0, a) * (if matches!(p.k, PKind::Snow | PKind::Leaf) { 0.7 } else { 1.3 })) as f32;
+            pd[o + 2] = ((if p.k == PKind::Wisp { p.size * 0.8 } else { p.size * 0.9 }) * zs).max(2.0) as f32;
+            pd[o + 3] = (a.max(0.0) * (if matches!(p.k, PKind::Snow | PKind::Leaf) { 0.7 } else { 1.3 })) as f32;
             pd[o + 4] = c[0] as f32;
             pd[o + 5] = c[1] as f32;
             pd[o + 6] = c[2] as f32;
@@ -424,8 +422,8 @@ impl<S: FrameSources> LitRenderer<S> {
         let g = f.gfx;
         let gl = &self.gl;
         let mood = &v.mood;
-        let (bw, bh) = (max(1.0, ceil(iw / self.bd)), max(1.0, ceil(ih / self.bd)));
-        gl.viewport(0, 0, jsnum::to_i32(bw), jsnum::to_i32(bh));
+        let (bw, bh) = ((iw / self.bd).ceil().max(1.0), (ih / self.bd).ceil().max(1.0));
+        gl.viewport(0, 0, bw as i32, bh as i32);
         gl.bind_vertex_array(self.vao_empty.as_ref());
         gl.bind_framebuffer(Gl::FRAMEBUFFER, Some(&self.b_fbo[0]));
         let pbr = prog(&self.p_bright);
@@ -458,7 +456,7 @@ impl<S: FrameSources> LitRenderer<S> {
 
         // ---- composite to the canvas (scaling the frame up, nearest texel)
         gl.bind_framebuffer(Gl::FRAMEBUFFER, None);
-        gl.viewport(0, 0, jsnum::to_i32(v.ow), jsnum::to_i32(v.oh));
+        gl.viewport(0, 0, v.ow as i32, v.oh as i32);
         let pc = prog(&self.p_comp);
         gl.use_program(Some(&pc.p));
         gl.active_texture(Gl::TEXTURE0);

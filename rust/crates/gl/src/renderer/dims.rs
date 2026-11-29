@@ -5,18 +5,12 @@ use super::{prog, Chunk, ChunkKey, DimGL, LitRenderer, TILE_PX};
 use crate::gl::{del_framebuffer, del_texture, framebuffer, texture, TexOpts};
 use crate::sources::{DimMetaIn, DimView, FrameSources, InstBuf, TileRect};
 use indexmap::IndexMap;
-use jsnum::math::{ceil, floor, max, min};
 use pcore::env::perf_now;
 use pcore::types::{DimKind, T};
 use render::terrain::WallPatterns;
 use std::collections::HashSet;
 use std::rc::Rc;
 use web_sys::{WebGl2RenderingContext as Gl, WebGlTexture};
-
-/// `Uint8Array` store
-fn u8s(x: f64) -> u8 {
-    jsnum::to_u8(x)
-}
 
 impl<S: FrameSources> LitRenderer<S> {
     fn free_chunk(gl: &Gl, lost: bool, c: &Chunk) {
@@ -63,7 +57,7 @@ impl<S: FrameSources> LitRenderer<S> {
         let n = (w * h) as usize;
         let lift: Vec<f32> = (0..n).map(|i| (lay.lift_px[i] as f64 / TILE_PX) as f32).collect();
         let under = matches!(dim.kind(), DimKind::Underworld | DimKind::Interior);
-        let opx = self.src.overview_px(w, ceil(lay.h / TILE_PX), self.max_tex);
+        let opx = self.src.overview_px(w, (lay.h / TILE_PX).ceil(), self.max_tex);
         let mut ov = self.src.build_overview(dim, &lift, lay.top / TILE_PX, (lay.h - lay.top) / TILE_PX - h, opx, under, self.seed, &lay);
         let tex = |data: &[u8], mip: bool, nearest: bool| {
             let t = texture(
@@ -94,7 +88,7 @@ impl<S: FrameSources> LitRenderer<S> {
         let wi = self.src.compute_water(dim, meta.ve);
         // B: river flow code 1..4, or 16 + distance to land for rough (deep) water
         for i in 0..n {
-            mask_data[i * 4 + 2] = if wi.kind[i] == 2 { u8s(16.0 + wi.dist[i] as f64) } else { wi.flow[i] };
+            mask_data[i * 4 + 2] = if wi.kind[i] == 2 { wi.dist[i].saturating_add(16) } else { wi.flow[i] };
             mask_data[i * 4 + 3] = wi.kind[i];
         }
         // a shore tile cut at 45 degrees shows water on its cut half: that water is of the kind beside it
@@ -120,14 +114,14 @@ impl<S: FrameSources> LitRenderer<S> {
         let (kind, fits) = (lay.kind.as_ref().expect("layout kinds"), lay.fits.as_ref().expect("layout fits"));
         let ground = dim.ground();
         for i in 0..n {
-            lift_data[i * 4] = if ground[i] == T::VOID { 0 } else { u8s(max(0.0, min(255.0, lay.lift_px[i] as f64))) };
+            lift_data[i * 4] = if ground[i] == T::VOID { 0 } else { lay.lift_px[i].clamp(0, 255) as u8 };
             lift_data[i * 4 + 1] = kind[i];
             lift_data[i * 4 + 2] = fits[i * 2];
             lift_data[i * 4 + 3] = fits[i * 2 + 1];
         }
         let lift_tex = texture(&gl, w, h, TexOpts { data: Some(&lift_data), ..Default::default() });
         let props = self.src.build_prop_grid(dim);
-        let (cols, rows) = (ceil(lay.w / self.cpx), ceil(lay.h / self.cpx));
+        let (cols, rows) = ((lay.w / self.cpx).ceil(), (lay.h / self.cpx).ceil());
         let light_grid = self.src.light_grid(&lights);
         let mood = self.src.mood_for(self.world.as_ref(), dim);
         let d = DimGL {
@@ -172,8 +166,8 @@ impl<S: FrameSources> LitRenderer<S> {
             0,
             0,
             0,
-            jsnum::to_i32(dim.w()),
-            jsnum::to_i32(dim.h()),
+            dim.w() as i32,
+            dim.h() as i32,
             Gl::RGBA,
             Gl::UNSIGNED_BYTE,
             Some(m),
@@ -203,7 +197,7 @@ impl<S: FrameSources> LitRenderer<S> {
         gl.uniform1f(p.u("uMip"), if occ.is_some() && self.mip_sprites { 1.0 } else { 0.0 });
         gl.uniform1f(p.u("uS"), texels_per_px as f32);
         // the resolution slider is in px per tile; a block is how many of the sprite's texels one of those px takes
-        gl.uniform1f(p.u("uBlock"), if occ.is_some() { max(1.0, (16.0 * texels_per_px) / self.sprite_res) as f32 } else { 1.0 });
+        gl.uniform1f(p.u("uBlock"), if occ.is_some() { ((16.0 * texels_per_px) / self.sprite_res).max(1.0) as f32 } else { 1.0 });
         gl.uniform3f(p.u("uOutline"), self.outline_k[0] as f32, self.outline_k[1] as f32, self.outline_k[2] as f32);
         if let Some(lift) = occ {
             gl.active_texture(Gl::TEXTURE3);
@@ -256,13 +250,13 @@ impl<S: FrameSources> LitRenderer<S> {
         let rect = TileRect {
             x0: cx * chunk_tiles - 1.0,
             x1: (cx + 1.0) * chunk_tiles + 1.0,
-            y0: floor((y0px - lay.top - TILE_PX - (lay.max_lift_px - lay.void_lift_px)) / TILE_PX) - 1.0,
-            y1: ceil((y1px - lay.top + lay.max_lift_px + 80.0) / TILE_PX) + 1.0,
+            y0: ((y0px - lay.top - TILE_PX - (lay.max_lift_px - lay.void_lift_px)) / TILE_PX).floor() - 1.0,
+            y1: ((y1px - lay.top + lay.max_lift_px + 80.0) / TILE_PX).ceil() + 1.0,
         };
         self.src.build_static(dim, &lay, self.seed, &rect, &mut self.chunk_inst);
         self.sync_atlas(); // wall tiles baked for this chunk go to the GPU before it is drawn
         gl.bind_framebuffer(Gl::FRAMEBUFFER, Some(&fbo));
-        gl.viewport(0, 0, jsnum::to_i32(t), jsnum::to_i32(t));
+        gl.viewport(0, 0, t as i32, t as i32);
         gl.disable(Gl::BLEND);
         gl.clear_color(0.0, 0.0, 0.0, 0.0);
         gl.clear(Gl::COLOR_BUFFER_BIT);
@@ -293,7 +287,7 @@ impl<S: FrameSources> LitRenderer<S> {
             .flat_map(|d| d.chunks.iter().filter(|(k, _)| !(d.id == pin_dim && pinned.contains(k))).map(|(k, c)| (d.id.clone(), *k, c.last_use)))
             .collect();
         // (stable: chunks used at the same time go in the order they were composed)
-        all.sort_by(|a, b| jsnum::ordering(a.2 - b.2));
+        all.sort_by(|a, b| a.2.total_cmp(&b.2));
         let lost = self.lost();
         for (id, k, _) in all.into_iter().take(n - budget) {
             let d = self.dims.get_mut(&id).expect("listed");
@@ -323,7 +317,7 @@ impl<S: FrameSources> LitRenderer<S> {
         }
         let rb = gl.create_renderbuffer().ok_or("createRenderbuffer")?;
         gl.bind_renderbuffer(Gl::RENDERBUFFER, Some(&rb));
-        gl.renderbuffer_storage(Gl::RENDERBUFFER, Gl::DEPTH_COMPONENT24, jsnum::to_i32(iw), jsnum::to_i32(ih));
+        gl.renderbuffer_storage(Gl::RENDERBUFFER, Gl::DEPTH_COMPONENT24, iw as i32, ih as i32);
         gl.bind_framebuffer(Gl::FRAMEBUFFER, Some(&g_fbo));
         gl.framebuffer_renderbuffer(Gl::FRAMEBUFFER, Gl::DEPTH_ATTACHMENT, Gl::RENDERBUFFER, Some(&rb));
         gl.bind_framebuffer(Gl::FRAMEBUFFER, None);
@@ -339,7 +333,7 @@ impl<S: FrameSources> LitRenderer<S> {
         let lit = texture(&gl, iw, ih, hdr_opt);
         self.lit_fbo = Some(framebuffer(&gl, &[&lit])?);
         self.lit_tex = Some(lit);
-        let (bw, bh) = (max(1.0, ceil(iw / self.bd)), max(1.0, ceil(ih / self.bd)));
+        let (bw, bh) = ((iw / self.bd).ceil().max(1.0), (ih / self.bd).ceil().max(1.0));
         self.b_tex = (0..3).map(|_| texture(&gl, bw, bh, hdr_opt)).collect();
         self.b_fbo = self.b_tex.iter().map(|t| framebuffer(&gl, &[t])).collect::<Result<_, _>>()?;
         Ok(())

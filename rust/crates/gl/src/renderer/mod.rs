@@ -289,7 +289,7 @@ impl<S: FrameSources> LitRenderer<S> {
         if gl.get_parameter(Gl::MAX_DRAW_BUFFERS).ok().and_then(|v| v.as_f64()).unwrap_or(0.0) < 4.0 {
             return Err("needs 4 draw buffers".into());
         }
-        self.max_tex = jsnum::math::min(16384.0, gl.get_parameter(Gl::MAX_TEXTURE_SIZE).ok().and_then(|v| v.as_f64()).unwrap_or(0.0));
+        self.max_tex = gl.get_parameter(Gl::MAX_TEXTURE_SIZE).ok().and_then(|v| v.as_f64()).unwrap_or(0.0).min(16384.0);
         if self.max_tex < 2048.0 {
             return Err("MAX_TEXTURE_SIZE too small".into());
         }
@@ -425,13 +425,13 @@ fn rgb_fn(col: &str) -> Option<Rgb> {
     let mut s = rest;
     for (k, o) in out.iter_mut().enumerate() {
         if k > 0 {
-            s = s.strip_prefix(',')?.trim_start_matches(|c: char| jsnum::fmt::is_js_whitespace(c));
+            s = s.strip_prefix(',')?.trim_start();
         }
         let n = s.bytes().take_while(u8::is_ascii_digit).count();
         if n == 0 {
             return None;
         }
-        *o = jsnum::parse_float(&s[..n]);
+        *o = s[..n].parse().ok()?;
         s = &s[n..];
     }
     Some(out)
