@@ -134,7 +134,7 @@ pub(crate) fn add_rivers(bp: &mut Blueprint, st: &mut ST, problems: &mut Vec<Str
             format!(", {} course", if sg.seg == 0.0 { "upper" } else if sg.seg == stretches - 1.0 { "lower" } else { "middle" })
         };
         let base = rivers[sg.river % rivers.len()];
-        let seg_s = jsnum::to_js_string(sg.seg);
+        let seg_s = sg.seg.to_string();
         let name = if stretches > 3.0 && sg.seg > 0.0 && sg.seg < stretches - 1.0 { format!("{base}{course} {seg_s}") } else { format!("{base}{course}") };
         let id = format!("{dim_id}.rv{}.{seg_s}", sg.river);
         let mid = all[all.len() >> 1];

@@ -159,7 +159,7 @@ pub fn carve_openings(ctx: &mut Ctx, st: &mut ST, drop: &mut dyn FnMut(&mut Ctx,
             let sty = style_of(owner.biome);
             if let Some(rise) = sty.rim_rise.filter(|&x| x != 0.0) {
                 st.dim.ground[t] = sty.rim_ground.unwrap();
-                st.dim.elev[t] = jsnum::to_i8(owner.elev + rise);
+                st.dim.elev[t] = (owner.elev + rise) as i8;
             } else {
                 st.dim.deco[t] = sty.rim.first().copied().unwrap_or(D::ROCK);
             }
@@ -175,7 +175,7 @@ pub fn carve_openings(ctx: &mut Ctx, st: &mut ST, drop: &mut dyn FnMut(&mut Ctx,
             st.dim.solid[j] = 0;
             st.dim.deco[j] = D::NONE;
             st.dim.region[j] = st.owner[j];
-            st.dim.elev[j] = jsnum::to_i8(side.elev);
+            st.dim.elev[j] = side.elev as i8;
             if st.river[j] != 0 {
                 st.bridge[j] = 1; // a bridge deck: walkers cross above, swimmers pass below
             }
@@ -304,7 +304,7 @@ fn open_cliff(st: &mut ST, biome: BiomeId, rows: &[usize], b: usize, low_elev: f
                 if k != 0 {
                     st.dim.ground[t] = ground;
                 }
-                st.dim.elev[t] = jsnum::to_i8(low_elev);
+                st.dim.elev[t] = low_elev as i8;
             }
         }
         for k in -half..=half {

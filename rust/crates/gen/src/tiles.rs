@@ -266,8 +266,7 @@ fn close_cut_off(st: &mut ST) {
         }
         ids.sort_by(|&a, &b| {
             let (a, b) = (a as usize, b as usize);
-            let d = gated[b] as f64 - gated[a] as f64;
-            jsnum::ordering(if d != 0.0 { d } else { size[b] as f64 - size[a] as f64 })
+            gated[b].cmp(&gated[a]).then(size[b].cmp(&size[a]))
         });
         let best = ids[0];
         for &i in &tiles {

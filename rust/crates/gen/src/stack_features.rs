@@ -8,7 +8,6 @@ use indexmap::IndexMap;
 use std::collections::HashMap;
 
 use content::D;
-use jsnum::math;
 use pcore::types::{DimId, DimKind, DimPos, Dir, ObjKind, RegionInfo};
 use shape::tileset::can_hold;
 
@@ -63,9 +62,9 @@ pub(crate) fn reserve(st: &mut ST, x0: i64, y0: i64, x1: i64, y1: i64) {
 
 /// the distance from the nearest point already placed (1e9 with none)
 pub(crate) fn far_from(pts: &[Pt], x: i64, y: i64) -> f64 {
-    let mut d = 1e9;
+    let mut d: f64 = 1e9;
     for p in pts {
-        d = math::min(d, ((p.0 - x).abs() + (p.1 - y).abs()) as f64);
+        d = d.min(((p.0 - x).abs() + (p.1 - y).abs()) as f64);
     }
     d
 }
@@ -149,13 +148,13 @@ pub fn place_features(ctx: &mut Ctx, sts: &mut [ST], drop: &mut dyn FnMut(&mut C
         for r in regions {
             let tiles = &st.interior[r.idx];
             let w = st.w;
-            let len = math::max(1.0, tiles.len() as f64);
+            let len = (tiles.len() as f64).max(1.0);
             let cx = tiles.iter().fold(0.0, |a, &i| a + (i % w) as f64) / len;
             let cy = tiles.iter().fold(0.0, |a, &i| a + (i / w) as f64) / len;
             let mut best: i64 = -1;
             let mut best_d = 1e9;
             for &i in tiles {
-                let d = math::abs((i % w) as f64 - cx) + math::abs((i / w) as f64 - cy);
+                let d = ((i % w) as f64 - cx).abs() + ((i / w) as f64 - cy).abs();
                 if d < best_d && st.reserved[i] == 0 {
                     best_d = d;
                     best = i as i64;
@@ -167,10 +166,10 @@ pub fn place_features(ctx: &mut Ctx, sts: &mut [ST], drop: &mut dyn FnMut(&mut C
                 // tile of it nearest its middle, walkable or not; with no zone anchored there
                 let own: Vec<usize> = (0..st.dim.region.len()).filter(|&i| st.dim.region[i] == r.idx as i16).collect();
                 let pool = if tiles.is_empty() { &own } else { tiles };
-                let len = math::max(1.0, pool.len() as f64);
+                let len = (pool.len() as f64).max(1.0);
                 let (cx, cy) = (pool.iter().fold(0.0, |a, &i| a + (i % w) as f64) / len, pool.iter().fold(0.0, |a, &i| a + (i / w) as f64) / len);
                 let at = pool.iter().copied().min_by(|&i, &j| {
-                    let d = |i: usize| math::abs((i % w) as f64 - cx) + math::abs((i / w) as f64 - cy);
+                    let d = |i: usize| ((i % w) as f64 - cx).abs() + ((i / w) as f64 - cy).abs();
                     d(i).total_cmp(&d(j))
                 });
                 let (x, y) = at.map_or((cx, cy), |i| ((i % w) as f64, (i / w) as f64));
@@ -194,7 +193,7 @@ pub fn place_features(ctx: &mut Ctx, sts: &mut [ST], drop: &mut dyn FnMut(&mut C
             // a pier that carries the way to an island goes first: it has the fewest places it can be
             let rank = |f: &Feature| if matches!(f, Feature::Dock { edge_id: Some(_), .. }) { 0.5 } else { order(f) };
             let mut feats = r.feats.clone();
-            feats.sort_by(|a, b| jsnum::ordering(rank(a) - rank(b)));
+            feats.sort_by(|a, b| rank(a).total_cmp(&rank(b)));
             for f in &feats {
                 place_feature(ctx, sts, k, &r, rid, f, &mut pts, &mut lot_cache, &mut doors, drop, sea);
             }

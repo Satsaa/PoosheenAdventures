@@ -257,7 +257,7 @@ fn lots(st: &ST, r: &RegionBP) -> Vec<Pt> {
             }
         }
         let key = |p: &Pt| (p.0 - ax).abs() as f64 + 1.3 * (p.1 - ay).abs() as f64;
-        out.sort_by(|p, q| jsnum::ordering(key(p) - key(q)));
+        out.sort_by(|p, q| key(p).total_cmp(&key(q)));
     }
     out
 }

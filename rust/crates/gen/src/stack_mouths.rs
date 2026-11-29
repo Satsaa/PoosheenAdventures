@@ -233,7 +233,7 @@ pub(crate) fn build_dock(ctx: &Ctx, st: &mut ST, r: usize, filler: usize, ferry:
                 st.dim.solid[i] = 0;
                 st.dim.deco[i] = 0;
                 st.dim.ground[i] = T::PLANK;
-                st.dim.elev[i] = jsnum::to_i8(region_elev);
+                st.dim.elev[i] = region_elev as i8;
                 st.reserved[i] = 1;
             }
             for yy in gy - 1..=gy + 1 {

@@ -3,7 +3,6 @@
 use indexmap::IndexSet;
 use super::{finish, neighbours, Partition, N4};
 use canon::{Canon, I16a};
-use jsnum::math;
 use pcore::rng::Rng;
 
 // ---------------------------------------------------------------- rivers
@@ -87,7 +86,7 @@ pub fn trace_rivers(
         }
         land(Line { a: (y * gw + cx - 1) as usize, b: (y * gw + cx) as usize })
     };
-    let level_of = |l: Line| math::min(elev_of(part.cell[l.a] as usize), elev_of(part.cell[l.b] as usize));
+    let level_of = |l: Line| elev_of(part.cell[l.a] as usize).min(elev_of(part.cell[l.b] as usize));
 
     // springs rise inland: corners with land all round (on a map that is mostly sea, or under a
     // world that is mostly rock, blind picks would hardly ever find one)
@@ -114,10 +113,10 @@ pub fn trace_rivers(
             if taken.contains(&c) {
                 continue;
             }
-            let mut best = -1.0;
+            let mut best: f64 = -1.0;
             for (dx, dy) in N4 {
                 if let Some(s) = sides(cx, cy, dx, dy) {
-                    best = math::max(best, level_of(s));
+                    best = best.max(level_of(s));
                 }
             }
             if best > start_level {

@@ -4,7 +4,6 @@
 
 use pcore::types::{BiomeId, PlaceStyle};
 use indexmap::{IndexMap, IndexSet};
-use jsnum::math;
 use content::{gate, under_biome, CASTLE_NAMES, ENEMIES, NPC_NAMES, TOWN_LINES, TOWN_NAMES, WEAPONS};
 use pcore::req::{all, at, has, req_items, use_, NONE};
 use pcore::rng::{child_seed, Rng};
@@ -416,7 +415,7 @@ pub(crate) fn after_over(lay: &Layout, ctx: &mut Ctx, plan: &Plan, over: usize, 
         let (rid, biome) = (ctx.region(r).id.clone(), ctx.region(r).biome);
         let pool: Vec<_> = ENEMIES.iter().filter(|e| (e.biomes.contains(&biome.name()) || e.biomes.contains(&"*")) && (!(e.night || e.day) || (time_ok && s.time_creatures > 0.0))).collect();
         let screens = ctx.stacks[r.stack].part.regions[r.idx].len() as f64;
-        let count = math::min(16.0, math::round(screens * 0.7 * s.enemies * if r == start { 0.4 } else { 1.0 }));
+        let count = ((screens * 0.7 * s.enemies * if r == start { 0.4 } else { 1.0 }) + 0.5).floor().min(16.0);
         let mut seen: HashSet<String> = HashSet::new();
         let mut k = 0usize;
         while (k as f64) < count && !pool.is_empty() {

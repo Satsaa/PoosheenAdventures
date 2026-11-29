@@ -3,7 +3,6 @@
 use indexmap::IndexSet;
 use super::neighbours;
 use canon::{Canon, I16a, I8a, U8a};
-use jsnum::math;
 use pcore::rng::{value_noise, Rng};
 use pcore::types::Sea;
 
@@ -72,11 +71,11 @@ pub fn land_mask(seed: u32, gw: usize, gh: usize, count: usize, sea: &Sea, rect:
     let score = |s: usize| {
         let x = (((s % gw) as f64 - rect.x0 as f64) + 0.5) / rw as f64 - 0.5;
         let y = (((s / gw) as f64 - rect.y0 as f64) + 0.5) / rh as f64 - 0.5;
-        let mut v = math::hypot(&[x, y]) * 2.0 + (value_noise(seed, (s % gw) as f64 * 0.37, (s / gw) as f64 * 0.37) - 0.5) * 0.9;
+        let mut v = libm::hypot(x, y) * 2.0 + (value_noise(seed, (s % gw) as f64 * 0.37, (s / gw) as f64 * 0.37) - 0.5) * 0.9;
         // where the world goes on beyond the map, the land is drawn toward that edge and reaches it
         for k in SIDES {
             if !sea_at(sea, k) {
-                v -= 0.5 * math::max(0.0, 1.0 - side_dist(rect, s % gw, s / gw, k) / (span(k) * 0.5));
+                v -= 0.5 * (1.0 - side_dist(rect, s % gw, s / gw, k) / (span(k) * 0.5)).max(0.0);
             }
         }
         v
@@ -271,7 +270,7 @@ pub fn carve_islands(rng: &mut Rng, gw: usize, gh: usize, cell: &I16a, fill: &Fi
                 break;
             }
             // compact shapes: a screen that closes a block is far likelier than one that makes a tail
-            let t = *rng.weighted(&options, |&o| math::pow(neighbours(gw, gh, o).into_iter().filter(|u| own.contains(u)).count() as f64, 3.0));
+            let t = *rng.weighted(&options, |&o| libm::pow(neighbours(gw, gh, o).into_iter().filter(|u| own.contains(u)).count() as f64, 3.0));
             own.insert(t);
             // every screen of the island must still have water all round after the island grew
             if !own.iter().all(|&s| free(&taken, s, &own, sea)) {

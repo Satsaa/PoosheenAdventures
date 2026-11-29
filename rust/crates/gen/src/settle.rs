@@ -109,7 +109,7 @@ pub(crate) fn sea_level(dim: &mut Dimension) {
                 }
             }
             if low != 99.0 {
-                want[i] = jsnum::to_i16(low);
+                want[i] = low as i16;
             }
         }
         // a river is one level from bank to bank: across its flow, every tile lies on the level of the
@@ -158,7 +158,7 @@ pub(crate) fn sea_level(dim: &mut Dimension) {
         }
         for i in 0..n {
             if want[i] >= 0 && want[i] != i16::from(dim.elev[i]) && !deep(dim.ground[i]) {
-                dim.elev[i] = jsnum::to_i8(f64::from(want[i]));
+                dim.elev[i] = f64::from(want[i]) as i8;
             }
         }
     }
@@ -251,7 +251,7 @@ fn still_water(dim: &mut Dimension) {
         }
         if is_deep && level != 99.0 {
             for &i in &body {
-                dim.elev[i] = jsnum::to_i8(level);
+                dim.elev[i] = level as i8;
             }
         }
     }

@@ -2,7 +2,6 @@
 //! Public entry point: seed string in, finished World out.
 
 use canon::{Canon, CV};
-use jsnum::math;
 use pcore::rng::{child_seed, hash_str};
 use pcore::settings::{normalize_settings, GenSettings};
 use pcore::solver::{solve, SolveOpts};
@@ -81,7 +80,7 @@ fn attempt(seed_str: &str, s: &GenSettings, n: u32, t0: f64, can_retry: bool) ->
     } else {
         format!("sea to the {}; the land goes on to the {}", sea_sides.join(", "), land_sides.join(", "))
     };
-    lints.push(lint("shape", "World shape (from the seed unless set)", true, format!("landlocked {}%: {how}", jsnum::to_js_string(math::round(sh.landlocked * 100.0))), None));
+    lints.push(lint("shape", "World shape (from the seed unless set)", true, format!("landlocked {}%: {how}", (sh.landlocked * 100.0 + 0.5).floor()), None));
     let ok = lints.iter().all(|l| l.ok || l.warn == Some(true));
     Ok(World {
         seed: seed_str.into(),

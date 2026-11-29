@@ -109,7 +109,7 @@ pub fn settle_shape(dim: &mut Dimension, keep_tile: &dyn Fn(usize) -> bool, gate
                     }
                     lowered.insert(i);
                     let mut dry: Vec<usize> = pair.into_iter().filter(|&j| !liquid(dim, j)).collect();
-                    dry.sort_by(|&a, &b| jsnum::ordering(lift_at(dim, b) - lift_at(dim, a)));
+                    dry.sort_by(|&a, &b| lift_at(dim, b).total_cmp(&lift_at(dim, a)));
                     let Some(&d) = dry.first() else {
                         // a sliver with water or lava on both sides: it comes down to the water's level, a bank on each side
                         let q = if lift_at(dim, pair[0]) >= lift_at(dim, pair[1]) { pair[0] } else { pair[1] };

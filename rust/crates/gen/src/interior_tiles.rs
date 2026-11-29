@@ -63,13 +63,13 @@ impl Build<'_> {
     }
     fn floor(&mut self, i: usize, e: f64) {
         self.dim.ground[i] = self.st.floor;
-        self.dim.elev[i] = jsnum::to_i8(e);
+        self.dim.elev[i] = e as i8;
         self.dim.solid[i] = 0;
         self.dim.deco[i] = D::NONE;
     }
     fn wall(&mut self, i: usize, e: f64) {
         self.dim.ground[i] = self.st.wall;
-        self.dim.elev[i] = jsnum::to_i8(e + 1.0);
+        self.dim.elev[i] = (e + 1.0) as i8;
         self.dim.solid[i] = 1;
         self.dim.deco[i] = D::NONE;
     }
@@ -239,7 +239,7 @@ pub fn realise_interior(bp: &InteriorBP, seed: u32) -> InteriorTiles {
         for yy in y + 1..h {
             let i = b.at(x, yy);
             b.dim.ground[i] = T::PATH;
-            b.dim.elev[i] = jsnum::to_i8(e);
+            b.dim.elev[i] = e as i8;
         }
         Xy { x: x as f64, y: y as f64 }
     };
@@ -505,7 +505,7 @@ fn room_feature(b: &mut Build, rng: &mut Rng, ri: usize, r: Rect, dungeon: bool,
                 for y in r.y0..=edge + 1 {
                     for x in r.x0..=r.x1 {
                         let i = b.at(x, y);
-                        b.dim.elev[i] = jsnum::to_i8(e + 1.0);
+                        b.dim.elev[i] = (e + 1.0) as i8;
                     }
                 }
                 for ey in [edge, edge + 1] {
@@ -519,14 +519,14 @@ fn room_feature(b: &mut Build, rng: &mut Rng, ri: usize, r: Rect, dungeon: bool,
                 for ey in [edge, edge + 1] {
                     let i = b.at(sx, ey);
                     b.dim.solid[i] = 0;
-                    b.dim.elev[i] = jsnum::to_i8(e);
+                    b.dim.elev[i] = e as i8;
                 }
                 // the walls behind it rise with it
                 for y in r.y0 - WT..=r.y0 + 2 {
                     for x in r.x0 - WT..=r.x1 + WT {
                         let i = b.at(x, y);
                         if b.dim.ground[i] == b.st.wall {
-                            b.dim.elev[i] = jsnum::to_i8(jsnum::math::max(f64::from(b.dim.elev[i]), e + 2.0));
+                            b.dim.elev[i] = f64::from(b.dim.elev[i]).max(e + 2.0) as i8;
                         }
                     }
                 }

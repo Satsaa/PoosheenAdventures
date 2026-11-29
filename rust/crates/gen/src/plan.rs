@@ -4,7 +4,6 @@
 //! anything the parent has to react to.
 
 use indexmap::IndexSet;
-use jsnum::math;
 use content::{PROGRESSION_TOOLS, QUEST_ITEMS};
 use pcore::req::has;
 use pcore::rng::Rng;
@@ -69,7 +68,7 @@ pub fn make_plan(rng: &mut Rng, ctx: &mut Ctx) -> Plan {
         .filter(|t| !starters.contains(t))
         .map(|t| (t, rng.next() + order_bias(setting(t).and_then(|x| x.order).unwrap_or(ItemOrder::Any))))
         .collect();
-    keyed.sort_by(|a, b| jsnum::ordering(a.1 - b.1));
+    keyed.sort_by(|a, b| a.1.total_cmp(&b.1));
     let mut rest: Vec<ItemId> = keyed.into_iter().map(|x| x.0.to_owned()).collect();
     // the Elder always hands over something, so the first gate has a key
     let gifts: Vec<ItemId> = if !starters.is_empty() {
@@ -116,7 +115,7 @@ pub fn make_plan(rng: &mut Rng, ctx: &mut Ctx) -> Plan {
         let inner: Vec<PId>;
         let at: usize;
         if !cands.is_empty() {
-            let k = math::min((cands.len() - 1) as f64, math::floor(cands.len() as f64 * (from + rng.next() * (to - from))));
+            let k = ((cands.len() - 1) as f64).min((cands.len() as f64 * (from + rng.next() * (to - from))).floor());
             at = cands[k as usize];
             let mut end = at;
             while end < seq.len() && ((end - at) as f64) < want && plain(ctx, seq[end]) {

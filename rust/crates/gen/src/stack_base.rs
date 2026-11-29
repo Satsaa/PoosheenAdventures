@@ -10,7 +10,6 @@
 use indexmap::IndexMap;
 use canon::{I16a, I8a, U8a};
 use content::{D, T};
-use jsnum::math;
 use pcore::rng::{child_seed, value_noise, Rng};
 use pcore::types::{Dimension, Dir, DimKind, LocId};
 
@@ -170,8 +169,8 @@ pub fn init_stack(ctx: &Ctx, si: usize, gw: usize, gh: usize, seed: u32, wobble:
             let y = (h - 1).min(by * Q + Q / 2) as f64;
             let wx = x + (value_noise(seed, x / 9.0, y / 9.0) - 0.5) * 2.0 * a;
             let wy = y + (value_noise(seed2, x / 9.0, y / 9.0) - 0.5) * 2.0 * a;
-            let sx = math::max(0.0, math::min((gw - 1) as f64, math::floor(wx / SW as f64)));
-            let sy = math::max(0.0, math::min((gh - 1) as f64, math::floor(wy / SH as f64)));
+            let sx = ((gw - 1) as f64).min((wx / SW as f64).floor()).max(0.0);
+            let sy = ((gh - 1) as f64).min((wy / SH as f64).floor()).max(0.0);
             qs[by * qw + bx] = sy as usize * gw + sx as usize;
         }
     }
@@ -248,7 +247,7 @@ pub fn init_stack(ctx: &Ctx, si: usize, gw: usize, gh: usize, seed: u32, wobble:
                         if nx >= 0 && ny >= 0 && nx < wi && ny < hi {
                             let j = (ny * wi + nx) as usize;
                             if st.river[j] != 0 && reg[j] >= 0 && elev_of(reg[j]) < f64::from(river_level[i]) {
-                                river_level[i] = jsnum::to_i8(elev_of(reg[j]));
+                                river_level[i] = elev_of(reg[j]) as i8;
                             }
                         }
                     }
@@ -456,7 +455,7 @@ pub fn init_stack(ctx: &Ctx, si: usize, gw: usize, gh: usize, seed: u32, wobble:
     }
 
     // 4. base paint
-    let cave_top = math::max_n(&regions.iter().map(|r| r.elev).collect::<Vec<_>>()) + 1.0;
+    let cave_top = regions.iter().map(|r| r.elev).fold(f64::NEG_INFINITY, f64::max) + 1.0;
     for i in 0..n {
         let r = reg[i];
         st.dim.region[i] = r;
@@ -500,12 +499,12 @@ pub fn init_stack(ctx: &Ctx, si: usize, gw: usize, gh: usize, seed: u32, wobble:
         }
         let region = &regions[r as usize];
         let sty = style_of(region.biome);
-        st.dim.elev[i] = jsnum::to_i8(region.elev);
+        st.dim.elev[i] = region.elev as i8;
         st.dim.ground[i] = sty.ground;
         if st.river[i] != 0 {
             let sg = &st.segs[st.river[i] as usize - 1];
             st.dim.ground[i] = if sg.lava { T::LAVA } else { T::WATER };
-            st.dim.elev[i] = jsnum::to_i8(sg.level);
+            st.dim.elev[i] = sg.level as i8;
             continue;
         }
         st.flow[i] = 0;
@@ -518,12 +517,12 @@ pub fn init_stack(ctx: &Ctx, si: usize, gw: usize, gh: usize, seed: u32, wobble:
             // (cave walls stand at one height all through a cave, above its highest floor: two regions' walls
             // side by side are then one wall, deep enough for a full face on either side)
             if rg == T::CAVEWALL {
-                st.dim.elev[i] = jsnum::to_i8(cave_top);
+                st.dim.elev[i] = cave_top as i8;
             }
             // (corner towers are part of the wall, at its height: a tower a level higher would be a raised
             // place of its own, too small to carry walls)
             if let Some(rise) = sty.rim_rise.filter(|&x| x != 0.0) {
-                st.dim.elev[i] = jsnum::to_i8(region.elev + rise);
+                st.dim.elev[i] = (region.elev + rise) as i8;
             }
             if content::is_void(rg) {
                 st.dim.region[i] = -1; // sky islands simply end

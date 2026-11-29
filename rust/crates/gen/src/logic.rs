@@ -6,7 +6,6 @@
 use pcore::types::BiomeId;
 use indexmap::{IndexMap, IndexSet};
 use std::collections::{HashMap, HashSet};
-use jsnum::math;
 use content::{filler_names, BASE_ITEMS, BIOMES, ISLAND_BIOMES, ISLAND_NAMES};
 use pcore::rng::{child_seed, Rng};
 use pcore::settings::{land_screens, screens_per_region, GenSettings};
@@ -88,7 +87,7 @@ impl Layout {
 /// anything (wider rivers need wider banks, and so do caves, whose walls are two tiles deep on every side)
 pub(crate) fn roomy_banks(whole: &Partition, min_bank: f64, extra: f64, rs: &[River]) -> bool {
     let cut = split_by_rivers(whole, rs);
-    cut.part.regions.iter().enumerate().all(|(i, screens)| screens.len() as f64 >= math::min(min_bank + extra, whole.regions[cut.origin[i]].len() as f64))
+    cut.part.regions.iter().enumerate().all(|(i, screens)| screens.len() as f64 >= (min_bank + extra).min(whole.regions[cut.origin[i]].len() as f64))
 }
 
 fn centre(gw: usize, screens: &[usize]) -> (f64, f64) {
@@ -114,7 +113,7 @@ pub(crate) fn bank_themes(gw: usize, taken: &mut HashSet<String>, whole: &Partit
             let all = centre(gw, &whole.regions[o]);
             let mine = centre(gw, &split.part.regions[i]);
             let (dx, dy) = (mine.0 - all.0, mine.1 - all.1);
-            let side = if math::abs(dx) > math::abs(dy) {
+            let side = if dx.abs() > dy.abs() {
                 if dx > 0.0 {
                     "east"
                 } else {
@@ -206,7 +205,7 @@ pub fn build_blueprint(seed: u32, s: &GenSettings) -> Result<Blueprint, String> 
     // 1. worlds: partition space first
     let mainland = |s: usize| land[s] == 1;
     let land_count: usize = land.iter().map(|&x| usize::from(x)).sum();
-    let n = (s.regions as usize).min(math::floor(land_count as f64 / screens_per_region(s)) as usize).max(1);
+    let n = (s.regions as usize).min((land_count as f64 / screens_per_region(s)).floor() as usize).max(1);
     let base = grow_regions(&mut Rng::new(child_seed(seed, "over")), gw, gh, n, GrowOpts { allowed: Some(&mainland), ..Default::default() });
     // home is the land screen nearest the bottom middle
     let mut start_screen = 0;
@@ -263,7 +262,7 @@ pub fn build_blueprint(seed: u32, s: &GenSettings) -> Result<Blueprint, String> 
                             lv.push(l);
                         }
                     }
-                    lv.sort_by(|a, b| jsnum::ordering(a - b));
+                    lv.sort_by(f64::total_cmp);
                     if lv.len() <= 2 {
                         continue;
                     }

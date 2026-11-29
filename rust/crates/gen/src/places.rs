@@ -2,7 +2,6 @@
 //! (`realise`, `elderGift`, `placeItem`). Split from `regions.rs` by size.
 
 use pcore::types::PlaceStyle;
-use jsnum::math;
 use content::{gate, DUNGEON_NAMES, NPC_NAMES};
 use pcore::req::{has, NONE};
 use pcore::rng::{child_seed, Rng};
@@ -32,8 +31,8 @@ pub fn realise(ctx: &mut Ctx, rng: &mut Rng, region: RegionId, p: PId, on_portal
         }
         PayloadKind::Dungeon => {
             let scope = pl.data.as_ref().unwrap().scope.clone().unwrap();
-            let nth = jsnum::parse_float(&scope[1..]) - 1.0;
-            let round = math::floor(nth / DUNGEON_NAMES.len() as f64);
+            let nth = scope[1..].parse::<f64>().expect("a dungeon scope is `d<n>`") - 1.0;
+            let round = (nth / DUNGEON_NAMES.len() as f64).floor();
             let suffix = if round != 0.0 { format!(" {}", ["II", "III", "IV", "V", "VI"].get((round - 1.0) as usize).copied().unwrap_or("undefined")) } else { String::new() };
             let name = format!("{}{suffix}", DUNGEON_NAMES[(nth as usize) % DUNGEON_NAMES.len()]);
             let d = build_dungeon(ctx, &format!("{rid}.{scope}"), &name, child_seed(rseed, &pl.id), p);

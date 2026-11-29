@@ -4,7 +4,6 @@
 
 use pcore::types::PlaceStyle;
 use indexmap::{IndexMap, IndexSet};
-use jsnum::math;
 use content::{gate_for, ENEMIES, WEAPONS};
 use pcore::req::{has, use_, NONE};
 use pcore::rng::{child_seed, Rng};
@@ -66,8 +65,8 @@ pub fn build_dungeon(ctx: &mut Ctx, id: &str, name: &str, seed: u32, payload: PI
     let digs = rng.chance(0.6);
     let per = count.div_ceil(nf);
     // the room grid grows with the room count, leaving about a third of it empty for interesting shapes
-    let gh = math::max(2.0, math::ceil(math::sqrt(per as f64 * 1.2))) as usize;
-    let gw = math::max(2.0, math::ceil((per as f64 * 1.5) / gh as f64)) as usize;
+    let gh = (per as f64 * 1.2).sqrt().ceil().max(2.0) as usize;
+    let gw = ((per as f64 * 1.5) / gh as f64).ceil().max(2.0) as usize;
     let entry_cell = (gh - 1) * gw + rng.range((gw >> 2) as i32, (gw - 1 - (gw >> 2)) as i32) as usize;
     let dim_of = |f: usize| if f == 0 { id.to_owned() } else { format!("{id}.f{f}") };
     let rid = |f: usize, c: usize| format!("{}.r{c}", dim_of(f));
@@ -150,7 +149,7 @@ pub fn build_dungeon(ctx: &mut Ctx, id: &str, name: &str, seed: u32, payload: PI
     // some open doorways are sealed until the room behind them is cleared: a lock made of enemies
     let mut sealed: HashSet<String> = HashSet::new();
     for le in lg.edges.iter_mut() {
-        if le.gate != GateKind::Open || !rng.chance(0.45 * math::min(1.0, s.enemies)) {
+        if le.gate != GateKind::Open || !rng.chance(0.45 * s.enemies.min(1.0)) {
             continue;
         }
         let mut owned: Vec<ItemId> = caps.clone();
@@ -211,7 +210,7 @@ pub fn build_dungeon(ctx: &mut Ctx, id: &str, name: &str, seed: u32, payload: PI
             room.objs.push(ObjTpl { kind: if boss { ObjKind::Boss } else { ObjKind::Chest }, ..ObjTpl::chest(&c) });
         }
         if !is_boss {
-            let n = math::max(if sealed.contains(r) { 1.0 } else { 0.0 }, if i == 0 { 0.0 } else { math::min(5.0, math::round(rng.next() * 2.0 * s.enemies)) });
+            let n = f64::max(if sealed.contains(r) { 1.0 } else { 0.0 }, if i == 0 { 0.0 } else { (rng.next() * 2.0 * s.enemies + 0.5).floor().min(5.0) });
             let mut k = 0;
             while (k as f64) < n {
                 let e = rng.weighted(&foes, |x| x.weight);

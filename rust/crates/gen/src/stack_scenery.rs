@@ -6,7 +6,6 @@ use indexmap::IndexMap;
 use std::collections::{HashMap, HashSet};
 
 use content::{biome, tile, D, T};
-use jsnum::math;
 use pcore::types::DimKind;
 
 use crate::blueprint::Ctx;
@@ -163,7 +162,7 @@ pub(crate) fn scenery(ctx: &Ctx, st: &mut ST) {
                 } else if !style.solid.is_empty() {
                     st.dim.deco[i] = *st.rng.pick(style.solid);
                 }
-            } else if roll < density + 0.07 * math::min(1.5, st.scenery) && !style.soft.is_empty() && st.dim.ground[i] == style.ground {
+            } else if roll < density + 0.07 * st.scenery.min(1.5) && !style.soft.is_empty() && st.dim.ground[i] == style.ground {
                 st.dim.deco[i] = *st.rng.pick(style.soft);
             }
         }
@@ -183,7 +182,7 @@ pub(crate) fn stamp_lava(ctx: &Ctx, st: &mut ST) {
     let ring: [i64; 8] = [-w - 1, -w, -w + 1, 1, w + 1, w, w - 1, -1]; // the eight neighbours, in a circle
     for r in &bp.regions {
         let tiles = st.interior[r.idx].clone();
-        let mut budget = math::round(tiles.len() as f64 * biome(r.biome).and_then(|b| b.lava_share).unwrap_or(0.0) * st.lava);
+        let mut budget = (tiles.len() as f64 * biome(r.biome).and_then(|b| b.lava_share).unwrap_or(0.0) * st.lava + 0.5).floor();
         let ri = r.idx as i16;
         let open = |st: &ST, i: i64| get(&st.owner, i) == Some(ri) && !truthy(&st.border, i) && !truthy(&st.dim.solid, i) && !(i >= 0 && st.barriers.contains_key(&(i as usize)));
         let mut tries = 0;
@@ -194,7 +193,7 @@ pub(crate) fn stamp_lava(ctx: &Ctx, st: &mut ST) {
             let Some(c) = c.filter(|&c| fits(st, &mine, c)) else { continue };
             let mut blob = vec![c];
             mine[c as usize] = 1;
-            let size = math::min(budget, f64::from(st.rng.range(4, 26)));
+            let size = budget.min(f64::from(st.rng.range(4, 26)));
             let mut grow = 0.0;
             while grow < size * 8.0 && (blob.len() as f64) < size {
                 grow += 1.0;
@@ -263,7 +262,7 @@ pub(crate) fn stamp_outcrops(ctx: &Ctx, st: &mut ST, count: u32) {
     let sailable: HashSet<usize> = st.docks.iter().map(|d| d.filler).collect();
     let mut mine = vec![0u8; (w * h) as usize]; // tiles of the outcrop being grown
     for (&f, tiles) in tiles_of.iter() {
-        let want = math::round((f64::from(count) * tiles.len() as f64) / (50.0 * 120.0));
+        let want = ((f64::from(count) * tiles.len() as f64) / (50.0 * 120.0) + 0.5).floor();
         let (mut k, mut tries) = (0.0, 0.0);
         while k < want && tries < want * 30.0 {
             tries += 1.0;
@@ -319,7 +318,7 @@ pub(crate) fn stamp_outcrops(ctx: &Ctx, st: &mut ST, count: u32) {
                     continue;
                 }
                 let touching = [t - 1, t + 1, t - w, t + w].iter().filter(|&&j| truthy(&mine, j)).count();
-                if st.rng.next() < math::pow(touching as f64 / 2.0, round) {
+                if st.rng.next() < libm::pow(touching as f64 / 2.0, round) {
                     mine[t as usize] = 1;
                     blob.push(t);
                 }
@@ -357,7 +356,7 @@ pub(crate) fn stamp_outcrops(ctx: &Ctx, st: &mut ST, count: u32) {
                 let iu = i as usize;
                 st.dim.ground[iu] = T::SAND;
                 st.dim.solid[iu] = 0;
-                st.dim.elev[iu] = jsnum::to_i8(SEA_LEVEL);
+                st.dim.elev[iu] = SEA_LEVEL as i8;
             }
             // where to stand (and where a chest would be): the tile deepest inside
             let inside = |i: i64| [i - 1, i + 1, i - w, i + w, i - w - 1, i - w + 1, i + w - 1, i + w + 1].iter().filter(|&&j| truthy(&mine, j)).count();

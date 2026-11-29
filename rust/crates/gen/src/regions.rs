@@ -3,7 +3,6 @@
 //! (`realise`, `elderGift` and `placeItem`, which turn payloads into places, are in `places.rs`.)
 
 use pcore::types::{BiomeId, PlaceStyle};
-use jsnum::math;
 use content::{GateSpec, BIOMES};
 use pcore::req::{any, has, use_, NONE};
 use pcore::rng::{child_seed, Rng};
@@ -191,9 +190,9 @@ pub fn tunnel(ctx: &mut Ctx, rng: &mut Rng, a: RegionId, b: RegionId, gate: &Gat
     let node = hnode(ctx, &id, HKind::Place, &name, child_seed(aseed, &id), HMeta { place_kind: Some("tunnel".into()), dim: Some(id.clone()), ..Default::default() });
     ctx.node_mut(node).needs = gate.req.clone();
     // heights: from one mouth's level to the other's; a level tunnel may still hump in the middle
-    let base = math::min(ra.elev, rb.elev);
-    let ea = math::min(3.0, ra.elev - base);
-    let eb = math::min(3.0, rb.elev - base);
+    let base = ra.elev.min(rb.elev);
+    let ea = (ra.elev - base).min(3.0);
+    let eb = (rb.elev - base).min(3.0);
     let heights = ctx.settings.cave_heights;
     let hump = if heights && ea == eb && n == 3 && rng.chance(0.5) { 1.0 } else { 0.0 };
     let mut rooms: Vec<RoomBP> = Vec::new();
@@ -210,7 +209,7 @@ pub fn tunnel(ctx: &mut Ctx, rng: &mut Rng, a: RegionId, b: RegionId, gate: &Gat
         let rn = hnode(ctx, &loc, HKind::Room, &part, child_seed(aseed, &loc), meta_dim(&id));
         ctx.node_mut(rn).locs.push(loc.clone());
         ctx.node_mut(node).children.push(rn);
-        let elev = if heights { math::round(ea + ((eb - ea) * k as f64) / (n - 1) as f64) + if k == 1 { hump } else { 0.0 } } else { 0.0 };
+        let elev = if heights { (ea + ((eb - ea) * k as f64) / (n - 1) as f64 + 0.5).floor() + if k == 1 { hump } else { 0.0 } } else { 0.0 };
         rooms.push(RoomBP { cell: k, loc, objs: vec![], far: None, elev: Some(elev) });
     }
     let lava = molten(ctx, a) || molten(ctx, b);
