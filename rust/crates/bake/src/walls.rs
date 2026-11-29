@@ -12,7 +12,6 @@
 //! it shows there.
 
 use crate::sheet::{add_to_sheet, or1, AssetSheet, Frame, Sprite};
-use jsnum::{math, rem, to_js_string};
 use shape::shape::{lows_of, over_info, Field, Low, WallPatterns, KIND};
 use std::collections::{HashMap, HashSet};
 use std::fmt;
@@ -63,7 +62,7 @@ impl fmt::Display for FaceKey {
     }
 }
 
-/// A number in a key: two are the same key exactly when the TS writes them the same (0 and -0 are one).
+/// A number in a key: two are the same key exactly when they write the same (0 and -0 are one).
 #[derive(Clone, Copy, Debug)]
 struct KeyNum(f64);
 impl KeyNum {
@@ -90,7 +89,8 @@ impl Hash for KeyNum {
 }
 impl fmt::Display for KeyNum {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        f.write_str(&to_js_string(self.0))
+        // (+ 0.0: -0 writes as 0, the key it equals)
+        write!(f, "{}", self.0 + 0.0)
     }
 }
 
@@ -159,21 +159,20 @@ fn relevant(lows: &[Low], sx: f64, sy: f64) -> Vec<&Low> {
     let near: Vec<&Low> = lows
         .iter()
         .filter(|q| {
-            let gx = math::max_n(&[q.ox - 16.0, -q.ox - 16.0, 0.0]);
-            let gy = math::max_n(&[q.oy - 16.0, -q.oy - 16.0, 0.0]);
+            let gx = (q.ox - 16.0).max(-q.ox - 16.0).max(0.0);
+            let gy = (q.oy - 16.0).max(-q.oy - 16.0).max(0.0);
             let (rx, ry) = (q.rx * sx, q.ry * sy);
-            let mut d = math::max(if gx <= 0.0 { 0.0 } else if rx < 0.25 { 9.0 } else { gx / rx }, if gy <= 0.0 { 0.0 } else if ry < 0.25 { 9.0 } else { gy / ry });
+            let mut d = (if gx <= 0.0 { 0.0 } else if rx < 0.25 { 9.0 } else { gx / rx }).max(if gy <= 0.0 { 0.0 } else if ry < 0.25 { 9.0 } else { gy / ry });
             if let (Some(cx), Some(cy)) = (q.cx, q.cy) {
                 // the nearest the tile comes to the cut's diagonal
-                let u = math::max_n(&[cx - 16.0, -cx, 0.0]);
-                let v = math::max_n(&[cy - 16.0, -cy, 0.0]);
+                let u = (cx - 16.0).max(-cx).max(0.0);
+                let v = (cy - 16.0).max(-cy).max(0.0);
                 let (rd, past) = (rx + ry, u + v - 16.0);
-                d = math::max(d, if past <= 0.0 { 0.0 } else if rd < 0.25 { 9.0 } else { past / rd });
+                d = d.max(if past <= 0.0 { 0.0 } else if rd < 0.25 { 9.0 } else { past / rd });
             }
             d < 1.0
         })
         .collect();
-    let sign = math::sign;
     near.iter()
         .enumerate()
         .filter(|&(qi, q)| {
@@ -182,11 +181,11 @@ fn relevant(lows: &[Low], sx: f64, sy: f64) -> Vec<&Low> {
                     oi != qi
                         && o.cx.is_none()
                         && o.lq <= q.lq
-                        && math::abs(o.ox) <= math::abs(q.ox)
-                        && math::abs(o.oy) <= math::abs(q.oy)
-                        && (o.ox == 0.0 || sign(o.ox) == sign(q.ox))
-                        && (o.oy == 0.0 || sign(o.oy) == sign(q.oy))
-                        && (math::abs(o.ox) < math::abs(q.ox) || math::abs(o.oy) < math::abs(q.oy))
+                        && o.ox.abs() <= q.ox.abs()
+                        && o.oy.abs() <= q.oy.abs()
+                        && (o.ox == 0.0 || o.ox.signum() == q.ox.signum())
+                        && (o.oy == 0.0 || o.oy.signum() == q.oy.signum())
+                        && (o.ox.abs() < q.ox.abs() || o.oy.abs() < q.oy.abs())
                 })
         })
         .map(|(_, q)| *q)
@@ -306,8 +305,8 @@ fn paint(sheet: &AssetSheet, p: &Plan, face: Frame) -> Option<Sprite> {
             if o.h >= l - 0.3 {
                 continue; // the top: the ground tile shows
             }
-            let d_l = math::max(l - o.low_l, 0.01);
-            let frac = math::min(1.0, math::max(0.0, (o.h - o.low_l) / d_l));
+            let d_l = (l - o.low_l).max(0.01);
+            let frac = ((o.h - o.low_l) / d_l).clamp(0.0, 1.0);
             let cut = o.dir;
             if cut >= 5 && frac < 0.02 {
                 continue; // the cut half of a diagonal tile: the lower ground shows (drawn under this)
@@ -318,15 +317,15 @@ fn paint(sheet: &AssetSheet, p: &Plan, face: Frame) -> Option<Sprite> {
                 5 | 8 => 2,
                 d => d,
             };
-            let ext = math::max(o.run, 2.0);
+            let ext = o.run.max(2.0);
             let down = (1.0 - frac) * ext;
             // lay the face texture down the face at an even scale: across it along the wall, down it from the top edge
-            let u_f = math::min(15.999, math::max(0.0, if dir <= 2 { px } else { py }));
+            let u_f = (if dir <= 2 { px } else { py }).clamp(0.0, 15.999);
             let mut v_f = down;
             if v_f >= 48.0 {
-                v_f = 4.0 + rem(v_f - 4.0, 44.0);
+                v_f = 4.0 + (v_f - 4.0) % 44.0;
             }
-            let at = (((face.y + math::floor(v_f * s_)) * big_w + face.x + math::floor(u_f * s_)) * 4.0) as usize;
+            let at = (((face.y + (v_f * s_).floor()) * big_w + face.x + (u_f * s_).floor()) * 4.0) as usize;
             let (mut k, mut add) = (1.0, 0.0);
             if down < 1.5 {
                 k = 1.35;
@@ -337,7 +336,7 @@ fn paint(sheet: &AssetSheet, p: &Plan, face: Frame) -> Option<Sprite> {
             if frac * ext < 1.5 {
                 k *= 0.72; // where it meets the ground
             }
-            let alb = |c: usize| math::min(255.0, f64::from(sheet.albedo[at + c]) * k + add);
+            let alb = |c: usize| (f64::from(sheet.albedo[at + c]) * k + add).min(255.0);
             let rgb = [alb(0), alb(1), alb(2)];
             // the face's own slope, with the texture's relief turned to lie on it
             let mut pn = if dir == 1 {
@@ -352,7 +351,7 @@ fn paint(sheet: &AssetSheet, p: &Plan, face: Frame) -> Option<Sprite> {
             if cut >= 5 {
                 pn = [(if cut <= 6 { 0.707 } else { -0.707 }) * d_l, (if cut == 6 || cut == 7 { 0.707 } else { -0.707 }) * d_l, o.run];
             }
-            let pl = or1(math::hypot3(pn[0], pn[1], pn[2]));
+            let pl = or1(libm::hypot(libm::hypot(pn[0], pn[1]), pn[2]));
             let nrm = |c: usize| f64::from(sheet.normal[at + c]) / 127.5 - 1.0;
             let (dx0, dy0, dz0) = (nrm(0), nrm(1) - 1.0, nrm(2));
             let det = if dir == 1 {

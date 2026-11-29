@@ -5,10 +5,10 @@
 //! ./sdf.rs renders into a pixel sprite. To improve an asset, edit its definition here, or replace
 //! the whole sheet with real pre-rendered sprites (see ./sheet.rs).
 
+use std::f64::consts::PI;
 use crate::sdf::{box_, capsule, cone_z, cyl_z, ellip, hash_n, mat, noise3 as n3, smin, sph, Mat, Model, Sdf};
 use crate::sheet::MAT;
 use content::{prop, PROP_IDS};
-use jsnum::{math, rem};
 use std::rc::Rc;
 
 pub(crate) type Part = (Sdf, f64);
@@ -187,9 +187,9 @@ fn pine(a: &DecoArgs) -> Model {
     let sc = 0.9 + hash_n(v, 4.0, d) * 0.25;
     let tiers: [[f64; 3]; 3] = [[0.18, 0.6, 0.38], [0.48, 0.52, 0.3], [0.76, 0.46, 0.21]];
     let fol = Rc::new(move |x: f64, y: f64, z: f64| {
-        let mut dd = 1e9;
+        let mut dd: f64 = 1e9;
         for [z0, h, r] in tiers {
-            dd = math::min(dd, cone_z(x, y, z, 0.5, 0.56, z0 * sc, h * sc, r));
+            dd = dd.min(cone_z(x, y, z, 0.5, 0.56, z0 * sc, h * sc, r));
         }
         dd + (n3(x * 12.0, y * 12.0, z * 12.0, s) - 0.5) * 0.04
     });
@@ -209,8 +209,8 @@ fn palm(a: &DecoArgs) -> Model {
         0.0,
     )];
     for k in 0..6 {
-        let an = (f64::from(k) / 6.0) * math::PI * 2.0 + v;
-        let (ex, ey, ez) = (tx + math::cos(an) * 0.42, ty + math::sin(an) * 0.34, tz - 0.22);
+        let an = (f64::from(k) / 6.0) * PI * 2.0 + v;
+        let (ex, ey, ez) = (tx + libm::cos(an) * 0.42, ty + libm::sin(an) * 0.34, tz - 0.22);
         parts.push(p(
             move |x, y, z| {
                 smin(
@@ -230,12 +230,7 @@ fn deadtree(_a: &DecoArgs) -> Model {
         vec![mat(r::BARK)],
         vec![p(
             |x, y, z| {
-                math::min_n(&[
-                    capsule(x, y, z, 0.5, 0.6, 0.0, 0.52, 0.56, 0.75, 0.07),
-                    capsule(x, y, z, 0.51, 0.57, 0.45, 0.25, 0.55, 0.85, 0.035),
-                    capsule(x, y, z, 0.52, 0.56, 0.6, 0.78, 0.52, 0.95, 0.03),
-                    capsule(x, y, z, 0.52, 0.56, 0.75, 0.56, 0.5, 1.1, 0.025),
-                ])
+                capsule(x, y, z, 0.5, 0.6, 0.0, 0.52, 0.56, 0.75, 0.07).min(capsule(x, y, z, 0.51, 0.57, 0.45, 0.25, 0.55, 0.85, 0.035)).min(capsule(x, y, z, 0.52, 0.56, 0.6, 0.78, 0.52, 0.95, 0.03)).min(capsule(x, y, z, 0.52, 0.56, 0.75, 0.56, 0.5, 1.1, 0.025))
             },
             0.0,
         )],
@@ -263,9 +258,9 @@ fn tuft(a: &DecoArgs) -> Model {
         vec![mat(r::LEAF).id(MAT::FOLIAGE).bias(0.6)],
         vec![p(
             move |x, y, z| {
-                let mut dd = 1e9;
+                let mut dd: f64 = 1e9;
                 for &[bx, by, h] in &blades {
-                    dd = math::min(dd, cone_z(x, y, z, bx, by, 0.0, h, 0.035));
+                    dd = dd.min(cone_z(x, y, z, bx, by, 0.0, h, 0.035));
                 }
                 dd
             },
@@ -278,7 +273,7 @@ fn tuft(a: &DecoArgs) -> Model {
 fn flower(a: &DecoArgs) -> Model {
     let v = a.v;
     let ramps = [r::PETAL, r::BERRY, r::GOLD, r::CLOTH, r::VIOLET];
-    let ramp = ramps[rem(v, ramps.len() as f64) as usize];
+    let ramp = ramps[(v % ramps.len() as f64) as usize];
     let mut fl: Vec<[f64; 2]> = Vec::new();
     for k in 0..5 {
         let k = f64::from(k);
@@ -291,9 +286,9 @@ fn flower(a: &DecoArgs) -> Model {
         vec![
             p(
                 move |x, y, z| {
-                    let mut dd = 1e9;
+                    let mut dd: f64 = 1e9;
                     for &[fx, fy] in fl.iter() {
-                        dd = math::min(dd, cyl_z(x, y, z, fx, fy, 0.0, 0.1, 0.018));
+                        dd = dd.min(cyl_z(x, y, z, fx, fy, 0.0, 0.1, 0.018));
                     }
                     dd
                 },
@@ -301,9 +296,9 @@ fn flower(a: &DecoArgs) -> Model {
             ),
             p(
                 move |x, y, z| {
-                    let mut dd = 1e9;
+                    let mut dd: f64 = 1e9;
                     for &[fx, fy] in f2.iter() {
-                        dd = math::min(dd, sph(x, y, z, fx, fy, 0.13, 0.065));
+                        dd = dd.min(sph(x, y, z, fx, fy, 0.13, 0.065));
                     }
                     dd
                 },
@@ -320,11 +315,7 @@ fn cactus(_a: &DecoArgs) -> Model {
         vec![
             p(
                 |x, y, z| {
-                    math::min_n(&[
-                        capsule(x, y, z, 0.5, 0.56, 0.0, 0.5, 0.56, 0.78, 0.11),
-                        smin(capsule(x, y, z, 0.5, 0.56, 0.38, 0.26, 0.56, 0.4, 0.065), capsule(x, y, z, 0.26, 0.56, 0.4, 0.26, 0.56, 0.62, 0.065), 0.05),
-                        smin(capsule(x, y, z, 0.5, 0.56, 0.5, 0.74, 0.56, 0.52, 0.06), capsule(x, y, z, 0.74, 0.56, 0.52, 0.74, 0.56, 0.7, 0.06), 0.05),
-                    ])
+                    capsule(x, y, z, 0.5, 0.56, 0.0, 0.5, 0.56, 0.78, 0.11).min(smin(capsule(x, y, z, 0.5, 0.56, 0.38, 0.26, 0.56, 0.4, 0.065), capsule(x, y, z, 0.26, 0.56, 0.4, 0.26, 0.56, 0.62, 0.065), 0.05)).min(smin(capsule(x, y, z, 0.5, 0.56, 0.5, 0.74, 0.56, 0.52, 0.06), capsule(x, y, z, 0.74, 0.56, 0.52, 0.74, 0.56, 0.7, 0.06), 0.05))
                 },
                 0.0,
             ),
@@ -335,7 +326,7 @@ fn cactus(_a: &DecoArgs) -> Model {
 }
 
 fn crystal(a: &DecoArgs) -> Model {
-    let odd = rem(a.v, 2.0) != 0.0;
+    let odd = a.v % 2.0 != 0.0;
     let ramp = if odd { r::MAGENTA } else { r::CYAN };
     let em = if odd { [150.0, 40.0, 170.0] } else { [30.0, 130.0, 180.0] };
     let sh: [[f64; 4]; 4] = [[0.5, 0.56, 0.78, 0.15], [0.31, 0.62, 0.48, 0.1], [0.68, 0.5, 0.55, 0.11], [0.56, 0.7, 0.3, 0.08]];
@@ -343,9 +334,9 @@ fn crystal(a: &DecoArgs) -> Model {
         vec![mat(ramp).id(MAT::GLOSS).emit(em).bias(0.4)],
         vec![p(
             move |x, y, z| {
-                let mut dd = 1e9;
+                let mut dd: f64 = 1e9;
                 for [cx, cy, h, r] in sh {
-                    dd = math::min(dd, cone_z(x, y, z, cx, cy, 0.0, h, r));
+                    dd = dd.min(cone_z(x, y, z, cx, cy, 0.0, h, r));
                 }
                 dd
             },
@@ -357,7 +348,7 @@ fn crystal(a: &DecoArgs) -> Model {
 
 fn mushroom(a: &DecoArgs) -> Model {
     let all: [[f64; 3]; 3] = [[0.42, 0.55, 1.0], [0.66, 0.66, 0.65], [0.3, 0.72, 0.5]];
-    let caps: Rc<Vec<[f64; 3]>> = Rc::new(all[..(1.0 + rem(a.v, 3.0)) as usize].to_vec());
+    let caps: Rc<Vec<[f64; 3]>> = Rc::new(all[..(1.0 + a.v % 3.0) as usize].to_vec());
     let c2 = caps.clone();
     let cap = if a.glow { mat(r::CAP_GLOW).emit([20.0, 110.0, 200.0]).id(MAT::GLOSS) } else { mat(r::CAP_RED) };
     model(
@@ -365,9 +356,9 @@ fn mushroom(a: &DecoArgs) -> Model {
         vec![
             p(
                 move |x, y, z| {
-                    let mut dd = 1e9;
+                    let mut dd: f64 = 1e9;
                     for &[cx, cy, k] in caps.iter() {
-                        dd = math::min(dd, cyl_z(x, y, z, cx, cy, 0.0, 0.22 * k, 0.045 * k));
+                        dd = dd.min(cyl_z(x, y, z, cx, cy, 0.0, 0.22 * k, 0.045 * k));
                     }
                     dd
                 },
@@ -375,9 +366,9 @@ fn mushroom(a: &DecoArgs) -> Model {
             ),
             p(
                 move |x, y, z| {
-                    let mut dd = 1e9;
+                    let mut dd: f64 = 1e9;
                     for &[cx, cy, k] in c2.iter() {
-                        dd = math::min(dd, math::max(ellip(x, y, z, cx, cy, 0.2 * k, 0.17 * k, 0.17 * k, 0.12 * k), 0.2 * k - z));
+                        dd = dd.min(ellip(x, y, z, cx, cy, 0.2 * k, 0.17 * k, 0.17 * k, 0.12 * k).max(0.2 * k - z));
                     }
                     dd
                 },
@@ -393,11 +384,7 @@ fn pillar(_a: &DecoArgs) -> Model {
         vec![mat(r::STONE)],
         vec![p(
             |x, y, z| {
-                math::min_n(&[
-                    cyl_z(x, y, z, 0.5, 0.56, 0.0, 1.25, 0.19) + math::max(0.0, math::cos(math::atan2(y - 0.56, x - 0.5) * 8.0)) * 0.015,
-                    box_(x, y, z, 0.5, 0.56, 0.06, 0.28, 0.28, 0.06, 0.01),
-                    box_(x, y, z, 0.5, 0.56, 1.3, 0.28, 0.28, 0.07, 0.01),
-                ])
+                (cyl_z(x, y, z, 0.5, 0.56, 0.0, 1.25, 0.19) + libm::cos(libm::atan2(y - 0.56, x - 0.5) * 8.0).max(0.0) * 0.015).min(box_(x, y, z, 0.5, 0.56, 0.06, 0.28, 0.28, 0.06, 0.01)).min(box_(x, y, z, 0.5, 0.56, 1.3, 0.28, 0.28, 0.07, 0.01))
             },
             0.0,
         )],
@@ -419,9 +406,9 @@ fn reed(a: &DecoArgs) -> Model {
         vec![
             p(
                 move |x, y, z| {
-                    let mut dd = 1e9;
+                    let mut dd: f64 = 1e9;
                     for &[rx, ry, h] in rs.iter() {
-                        dd = math::min(dd, cyl_z(x, y, z, rx, ry, 0.0, h, 0.018));
+                        dd = dd.min(cyl_z(x, y, z, rx, ry, 0.0, h, 0.018));
                     }
                     dd
                 },
@@ -429,10 +416,10 @@ fn reed(a: &DecoArgs) -> Model {
             ),
             p(
                 move |x, y, z| {
-                    let mut dd = 1e9;
+                    let mut dd: f64 = 1e9;
                     for &[rx, ry, h] in r2.iter() {
                         if h > 0.45 {
-                            dd = math::min(dd, capsule(x, y, z, rx, ry, h - 0.12, rx, ry, h - 0.02, 0.035));
+                            dd = dd.min(capsule(x, y, z, rx, ry, h - 0.12, rx, ry, h - 0.02, 0.035));
                         }
                     }
                     dd
@@ -450,7 +437,7 @@ fn stalag(a: &DecoArgs) -> Model {
         vec![mat(r::STALAG)],
         vec![p(
             move |x, y, z| {
-                math::min(cone_z(x, y, z, 0.5, 0.58, 0.0, 0.95 + j3 * 0.2, 0.22), cone_z(x, y, z, 0.3 + j4 * 0.1, 0.7, 0.0, 0.45, 0.12))
+                cone_z(x, y, z, 0.5, 0.58, 0.0, 0.95 + j3 * 0.2, 0.22).min(cone_z(x, y, z, 0.3 + j4 * 0.1, 0.7, 0.0, 0.45, 0.12))
                     + (n3(x * 10.0, y * 10.0, z * 10.0, s) - 0.5) * 0.03
             },
             0.0,
@@ -492,30 +479,30 @@ pub fn house_piece(mask: u32, floors: u32, wall: &str) -> Model {
     let rx1 = if ex_e { 1.0 } else { 1.0 + px };
     let ry0 = if ex_n { 0.0 } else { -px };
     let ry1 = if ex_s { 1.0 } else { 1.0 + px };
-    let d_edge = move |x: f64, y: f64| math::min_n(&[if ex_w { x - rx0 } else { 9.0 }, if ex_e { rx1 - x } else { 9.0 }, if ex_n { y - ry0 } else { 9.0 }, if ex_s { ry1 - y } else { 9.0 }]);
-    let roof_h = move |x: f64, y: f64| wall_h + math::min(max_rise, d_edge(x, y));
-    let rect_d = |x: f64, y: f64, ax: f64, bx: f64, ay: f64, by: f64| math::max_n(&[ax - x, x - bx, ay - y, y - by]);
+    let d_edge = move |x: f64, y: f64| (if ex_w { x - rx0 } else { 9.0 }).min(if ex_e { rx1 - x } else { 9.0 }).min(if ex_n { y - ry0 } else { 9.0 }).min(if ex_s { ry1 - y } else { 9.0 });
+    let roof_h = move |x: f64, y: f64| wall_h + max_rise.min(d_edge(x, y));
+    let rect_d = |x: f64, y: f64, ax: f64, bx: f64, ay: f64, by: f64| (ax - x).max(x - bx).max(ay - y).max(y - by);
     // box given by pixel edges (ground x0..x1, y0..y1, height z0..z1, all in px)
     let pbox = move |x: f64, y: f64, z: f64, ax: f64, bx: f64, ay: f64, by: f64, az: f64, bz: f64| {
-        math::max_n(&[ax * px - x, x - bx * px, ay * px - y, y - by * px, az * px - z, z - bz * px])
+        (ax * px - x).max(x - bx * px).max(ay * px - y).max(y - by * px).max(az * px - z).max(z - bz * px)
     };
     let wall_m = if wall == "stone" { mat(&["#3c3844", "#57525f", "#76707e", "#958e9c"]).bias(0.3) } else { mat(&["#6a5a44", "#9a8466", "#c8b08a", "#e2cfa6"]).bias(0.3) };
     let mut parts: Vec<Part> = vec![
-        p(move |x, y, z| math::max_n(&[rect_d(x, y, x0, x1, y0, y1), z - wall_h, -z]), 0.0),
+        p(move |x, y, z| rect_d(x, y, x0, x1, y0, y1).max(z - wall_h).max(-z), 0.0),
         // hip roof as a height field; 0.7 keeps the SDF conservative on the 1:1 slopes
-        p(move |x, y, z| math::max_n(&[rect_d(x, y, rx0, rx1, ry0, ry1), (z - roof_h(x, y)) * 0.7, wall_h - px - z]), 1.0),
+        p(move |x, y, z| rect_d(x, y, rx0, rx1, ry0, ry1).max((z - roof_h(x, y)) * 0.7).max(wall_h - px - z), 1.0),
     ];
-    let w = math::round(wall_h * 16.0);
+    let w = (wall_h * 16.0 + 0.5).floor();
     if wall == "plaster" && ex_s {
         // timber frame: eave beam and corner posts, each exactly 1 px
         parts.push(p(
             move |x, y, z| {
                 let mut d = pbox(x, y, z, if ex_w { 1.0 } else { -1.0 }, if ex_e { 15.0 } else { 17.0 }, 14.5, 16.0, w - 2.0, w - 1.0);
                 if ex_w {
-                    d = math::min(d, pbox(x, y, z, 1.0, 2.0, 14.5, 16.0, 0.0, w));
+                    d = d.min(pbox(x, y, z, 1.0, 2.0, 14.5, 16.0, 0.0, w));
                 }
                 if ex_e {
-                    d = math::min(d, pbox(x, y, z, 14.0, 15.0, 14.5, 16.0, 0.0, w));
+                    d = d.min(pbox(x, y, z, 14.0, 15.0, 14.5, 16.0, 0.0, w));
                 }
                 d
             },
@@ -527,9 +514,9 @@ pub fn house_piece(mask: u32, floors: u32, wall: &str) -> Model {
         parts.push(p(
             move |x, y, z| {
                 let zb = if floors >= 2 { 9.0 } else { 3.0 };
-                let mut d = math::min(pbox(x, y, z, 3.0, 6.0, 14.5, 15.6, zb, zb + 3.0), pbox(x, y, z, 10.0, 13.0, 14.5, 15.6, zb, zb + 3.0));
+                let mut d = pbox(x, y, z, 3.0, 6.0, 14.5, 15.6, zb, zb + 3.0).min(pbox(x, y, z, 10.0, 13.0, 14.5, 15.6, zb, zb + 3.0));
                 if floors >= 2 {
-                    d = math::min_n(&[d, pbox(x, y, z, 3.0, 6.0, 14.5, 15.6, 3.0, 6.0), pbox(x, y, z, 10.0, 13.0, 14.5, 15.6, 3.0, 6.0)]);
+                    d = d.min(pbox(x, y, z, 3.0, 6.0, 14.5, 15.6, 3.0, 6.0)).min(pbox(x, y, z, 10.0, 13.0, 14.5, 15.6, 3.0, 6.0));
                 }
                 d
             },

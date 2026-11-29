@@ -4,7 +4,6 @@
 use crate::models::{model, o, p, r, Part};
 use crate::sdf::{box0, capsule, cyl_z, ellip, mat, sph, Mat};
 use crate::sheet::MAT;
-use jsnum::{math, rem};
 use std::rc::Rc;
 
 type F = Rc<dyn Fn(f64, f64, f64) -> f64>;
@@ -16,10 +15,10 @@ pub(crate) fn fixtures(add: &mut dyn FnMut(&str, crate::sdf::Model)) {
     let vine: Mat = mat(&["#1d4a1c", "#2f6e2a", "#4a9a3a"]);
     let foam_row = |y0: f64| -> F {
         Rc::new(move |x, y, z| {
-            let mut dd = 1e9;
+            let mut dd: f64 = 1e9;
             for k in 0..6 {
                 let k = f64::from(k);
-                dd = math::min(dd, sph(x, y, z, 0.08 + k * 0.17, y0 + rem(k, 2.0) * 0.06, 0.03, 0.09 + rem(k, 3.0) * 0.015));
+                dd = dd.min(sph(x, y, z, 0.08 + k * 0.17, y0 + k % 2.0 * 0.06, 0.03, 0.09 + k % 3.0 * 0.015));
             }
             dd
         })
@@ -28,10 +27,10 @@ pub(crate) fn fixtures(add: &mut dyn FnMut(&str, crate::sdf::Model)) {
         Rc::new(move |x, y, z| {
             let u = if along_x { x - lx } else { y - ly };
             let v = if along_x { y - ly } else { x - lx };
-            let mut dd = math::min(math::hypot2(u - 0.09, v) - 0.025, math::hypot2(u + 0.09, v) - 0.025);
-            dd = math::max_n(&[dd, z - 0.62, -z]);
+            let mut dd = (libm::hypot(u - 0.09, v) - 0.025).min(libm::hypot(u + 0.09, v) - 0.025);
+            dd = dd.max(z - 0.62).max(-z);
             for k in 0..4 {
-                dd = math::min(dd, math::max_n(&[math::abs(u) - 0.1, math::abs(v) - 0.02, math::abs(z - (0.08 + f64::from(k) * 0.14)) - 0.018]));
+                dd = dd.min((u.abs() - 0.1).max(v.abs() - 0.02).max((z - (0.08 + f64::from(k) * 0.14)).abs() - 0.018));
             }
             dd
         })
@@ -55,9 +54,9 @@ pub(crate) fn fixtures(add: &mut dyn FnMut(&str, crate::sdf::Model)) {
                 p(move |x, y, z| crate::sdf::box_(x, y, z, ex, 0.5, 0.24, 0.05, 0.42, 0.24, 0.02), 0.0),
                 p(
                     move |x, y, z| {
-                        let mut dd = 1e9;
+                        let mut dd: f64 = 1e9;
                         for k in 0..5 {
-                            dd = math::min(dd, sph(x, y, z, ex + if dir == 'e' { 0.14 } else { -0.14 }, 0.12 + f64::from(k) * 0.19, 0.03, 0.1));
+                            dd = dd.min(sph(x, y, z, ex + if dir == 'e' { 0.14 } else { -0.14 }, 0.12 + f64::from(k) * 0.19, 0.03, 0.1));
                         }
                         dd
                     },
@@ -74,13 +73,13 @@ pub(crate) fn fixtures(add: &mut dyn FnMut(&str, crate::sdf::Model)) {
     let rail_m: Mat = mat(&["#2a170a", "#4a2c14", "#6e4420", "#8e5c2c"]);
     let rails = |ns: bool| {
         move |x: f64, y: f64, z: f64| {
-            let mut dd = 1e9;
+            let mut dd: f64 = 1e9;
             for side in [0.06, 0.94] {
                 let px = if ns { side } else { 0.5 };
                 let py = if ns { 0.5 } else { side };
-                dd = math::min(dd, if ns { capsule(x, y, z, px, 0.0, 0.26, px, 1.0, 0.26, 0.03) } else { capsule(x, y, z, 0.0, py, 0.26, 1.0, py, 0.26, 0.03) });
+                dd = dd.min(if ns { capsule(x, y, z, px, 0.0, 0.26, px, 1.0, 0.26, 0.03) } else { capsule(x, y, z, 0.0, py, 0.26, 1.0, py, 0.26, 0.03) });
                 for t in [0.15, 0.85] {
-                    dd = math::min(dd, if ns { cyl_z(x, y, z, px, t, 0.0, 0.28, 0.035) } else { cyl_z(x, y, z, t, py, 0.0, 0.28, 0.035) });
+                    dd = dd.min(if ns { cyl_z(x, y, z, px, t, 0.0, 0.28, 0.035) } else { cyl_z(x, y, z, t, py, 0.0, 0.28, 0.035) });
                 }
             }
             dd
@@ -121,7 +120,7 @@ pub(crate) fn fixtures(add: &mut dyn FnMut(&str, crate::sdf::Model)) {
             p(
                 move |x, y, z| {
                     let (u, v) = can(x, y);
-                    math::max_n(&[ellip(u, v, z, 0.5, 1.62, 0.04, 0.46, 0.24, 0.2), -ellip(u, v, z, 0.5, 1.62, 0.13, 0.4, 0.18, 0.15), -z - 0.03])
+                    ellip(u, v, z, 0.5, 1.62, 0.04, 0.46, 0.24, 0.2).max(-ellip(u, v, z, 0.5, 1.62, 0.13, 0.4, 0.18, 0.15)).max(-z - 0.03)
                 },
                 1.0,
             ),
@@ -136,7 +135,7 @@ pub(crate) fn fixtures(add: &mut dyn FnMut(&str, crate::sdf::Model)) {
                 move |x, y, z| {
                     let (u, v) = can(x, y);
                     let t = (z - 0.3) / 0.6;
-                    math::max_n(&[math::abs(v - 1.64) - 0.018, math::abs(u - 0.56) - 0.26 * (1.0 - t * 0.8), 0.3 - z, z - 0.9])
+                    ((v - 1.64).abs() - 0.018).max((u - 0.56).abs() - 0.26 * (1.0 - t * 0.8)).max(0.3 - z).max(z - 0.9)
                 },
                 3.0,
             ),
@@ -168,10 +167,10 @@ pub(crate) fn fixtures(add: &mut dyn FnMut(&str, crate::sdf::Model)) {
                     move |x, y, z| {
                         let mut d = box0(x, y, z, 0.5, 0.5, 0.56, 0.5, 0.1, 0.07);
                         if mask & 1 != 0 {
-                            d = math::min(d, box0(x, y, z, 0.08, 0.5, 0.3, 0.08, 0.12, 0.3));
+                            d = d.min(box0(x, y, z, 0.08, 0.5, 0.3, 0.08, 0.12, 0.3));
                         }
                         if mask & 2 != 0 {
-                            d = math::min(d, box0(x, y, z, 0.92, 0.5, 0.3, 0.08, 0.12, 0.3));
+                            d = d.min(box0(x, y, z, 0.92, 0.5, 0.3, 0.08, 0.12, 0.3));
                         }
                         d
                     },

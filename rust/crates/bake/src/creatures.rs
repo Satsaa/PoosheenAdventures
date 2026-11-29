@@ -6,10 +6,10 @@
 //! skinned-mesh renderer can later replace `creature_model` + the baker and fill the same clip/frame
 //! layout (see Clip in ./sheet.rs).
 
+use std::f64::consts::PI;
 use crate::models::{p, Part};
 use crate::sdf::{capsule, cone_z, ellip, mat, noise3, smin, sph, Mat, Model};
 use crate::sheet::MAT;
-use jsnum::{math, rem};
 use std::rc::Rc;
 
 /// a facing: s, e, n
@@ -64,7 +64,7 @@ impl ClipName {
 pub const DEFAULT_ANIM_FPS: f64 = 7.0;
 /// frames of a clip at a frame rate: as many as its cycle holds, within what the atlas has room for
 pub fn clip_frames(clip: ClipName, fps: f64) -> f64 {
-    math::max(2.0, math::min(clip.max_frames(), math::round(clip.cycle() * fps)))
+    clip.max_frames().min((clip.cycle() * fps + 0.5).floor()).max(2.0)
 }
 
 /// kinds with baked animation; unknown enemy ids fall back to 'generic'
@@ -152,16 +152,16 @@ mod r {
 /// legs swinging for walk cycles: returns the forward offset of leg k (0..n-1)
 fn leg_swing(p: Pose, k: f64, n: f64, amp: f64) -> f64 {
     if p.moving {
-        math::sin(p.walk * math::PI * 2.0 + (k * math::PI * 2.0) / n) * amp
+        libm::sin(p.walk * PI * 2.0 + (k * PI * 2.0) / n) * amp
     } else {
         0.0
     }
 }
 fn bob(p: Pose, a: f64) -> f64 {
     if p.moving {
-        math::abs(math::sin(p.walk * math::PI * 2.0)) * a
+        libm::sin(p.walk * PI * 2.0).abs() * a
     } else {
-        math::sin(p.idle * math::PI * 2.0) * a * 0.5
+        libm::sin(p.idle * PI * 2.0) * a * 0.5
     }
 }
 
@@ -177,7 +177,7 @@ struct BipedOpts {
 fn biped(p_: Pose, body: Mat, head: Mat, opts: BipedOpts) -> (Vec<Mat>, Vec<Part>, f64) {
     let k = opts.scale.unwrap_or(1.0);
     let b = bob(p_, 0.03);
-    let breathe = 1.0 + if p_.moving { 0.0 } else { math::sin(p_.idle * math::PI * 2.0) * 0.04 };
+    let breathe = 1.0 + if p_.moving { 0.0 } else { libm::sin(p_.idle * PI * 2.0) * 0.04 };
     let has_hat = opts.hat.is_some();
     let mats = vec![body, head, opts.eye.unwrap_or(mat(r::DARK)), mat(r::CLOTH), opts.hat.unwrap_or(mat(r::HAIR))];
     let mut parts: Vec<Part> = Vec::new();
@@ -196,14 +196,11 @@ fn biped(p_: Pose, body: Mat, head: Mat, opts: BipedOpts) -> (Vec<Mat>, Vec<Part
     }
     let hz2 = hz + 0.36 * k + b;
     parts.push(p(move |x, y, z| sph(x, y, z, CX, CY + 0.01, hz2, 0.14 * k), 1.0));
-    parts.push(p(move |x, y, z| math::min(sph(x, y, z, CX - 0.05 * k, CY + 0.13 * k, hz2 + 0.02, 0.028 * k), sph(x, y, z, CX + 0.05 * k, CY + 0.13 * k, hz2 + 0.02, 0.028 * k)), 2.0));
+    parts.push(p(move |x, y, z| sph(x, y, z, CX - 0.05 * k, CY + 0.13 * k, hz2 + 0.02, 0.028 * k).min(sph(x, y, z, CX + 0.05 * k, CY + 0.13 * k, hz2 + 0.02, 0.028 * k)), 2.0));
     if opts.ears {
         parts.push(p(
             move |x, y, z| {
-                math::min(
-                    capsule(x, y, z, CX - 0.12 * k, CY, hz2 + 0.03, CX - 0.27 * k, CY - 0.02, hz2 + 0.1, 0.03 * k),
-                    capsule(x, y, z, CX + 0.12 * k, CY, hz2 + 0.03, CX + 0.27 * k, CY - 0.02, hz2 + 0.1, 0.03 * k),
-                )
+                capsule(x, y, z, CX - 0.12 * k, CY, hz2 + 0.03, CX - 0.27 * k, CY - 0.02, hz2 + 0.1, 0.03 * k).min(capsule(x, y, z, CX + 0.12 * k, CY, hz2 + 0.03, CX + 0.27 * k, CY - 0.02, hz2 + 0.1, 0.03 * k))
             },
             1.0,
         ));
@@ -263,12 +260,12 @@ fn hero(p_: Pose, dir: Dir) -> Model {
 }
 
 fn snapjaw(p_: Pose, dir: Dir) -> Model {
-    let jaw = if p_.moving { 0.0 } else { math::max(0.0, math::sin(p_.idle * math::PI * 2.0)) * 0.06 };
+    let jaw = if p_.moving { 0.0 } else { libm::sin(p_.idle * PI * 2.0).max(0.0) * 0.06 };
     let b = bob(p_, 0.02);
     let mut parts: Vec<Part> = vec![
         p(move |x, y, z| ellip(x, y, z, CX, CY - 0.04, 0.17 + b, 0.3, 0.27, 0.15) + (noise3(x * 14.0, y * 14.0, z * 14.0, 3.0) - 0.5) * 0.03, 0.0),
         p(move |x, y, z| ellip(x, y, z, CX, CY + 0.26, 0.14, 0.13, 0.11, 0.07 + jaw * 0.3), 1.0),
-        p(|x, y, z| math::min(sph(x, y, z, CX - 0.06, CY + 0.31, 0.2, 0.03), sph(x, y, z, CX + 0.06, CY + 0.31, 0.2, 0.03)), 2.0),
+        p(|x, y, z| sph(x, y, z, CX - 0.06, CY + 0.31, 0.2, 0.03).min(sph(x, y, z, CX + 0.06, CY + 0.31, 0.2, 0.03)), 2.0),
     ];
     for i in 0..4 {
         let odd = i % 2 != 0;
@@ -287,21 +284,21 @@ fn frostmite(p_: Pose, dir: Dir) -> Model {
         p(move |x, y, z| ellip(x, y, z, CX, CY, 0.16 + b, 0.22, 0.26, 0.13), 0.0),
         p(
             |x, y, z| {
-                let mut d = 1e9;
+                let mut d: f64 = 1e9;
                 for i in 0..3 {
                     let fi = f64::from(i);
                     let odd = f64::from(i % 2);
-                    d = math::min(d, cone_z(x, y, z, CX + (fi - 1.0) * 0.1, CY - 0.05 + odd * 0.08, 0.22, 0.22 + odd * 0.08, 0.05));
+                    d = d.min(cone_z(x, y, z, CX + (fi - 1.0) * 0.1, CY - 0.05 + odd * 0.08, 0.22, 0.22 + odd * 0.08, 0.05));
                 }
                 d
             },
             1.0,
         ),
-        p(|x, y, z| math::min(sph(x, y, z, CX - 0.06, CY + 0.24, 0.17, 0.03), sph(x, y, z, CX + 0.06, CY + 0.24, 0.17, 0.03)), 2.0),
+        p(|x, y, z| sph(x, y, z, CX - 0.06, CY + 0.24, 0.17, 0.03).min(sph(x, y, z, CX + 0.06, CY + 0.24, 0.17, 0.03)), 2.0),
     ];
     for i in 0..6 {
         let side = if i % 2 != 0 { 1.0 } else { -1.0 };
-        let ly = CY - 0.15 + math::floor(f64::from(i) / 2.0) * 0.15;
+        let ly = CY - 0.15 + (f64::from(i) / 2.0).floor() * 0.15;
         let sw = leg_swing(p_, f64::from(i), 3.0, 0.05);
         parts.push(p(move |x, y, z| capsule(x, y, z, CX + side * 0.16, ly, 0.13, CX + side * 0.3, ly + sw, 0.0, 0.025), 0.0));
     }
@@ -309,20 +306,20 @@ fn frostmite(p_: Pose, dir: Dir) -> Model {
 }
 
 fn dustling(p_: Pose, dir: Dir) -> Model {
-    let tw = p_.walk * math::PI * 2.0 + p_.idle;
+    let tw = p_.walk * PI * 2.0 + p_.idle;
     build(
         vec![mat(r::SAND), mat(r::EYE).emit([160.0, 110.0, 20.0])],
         vec![
             p(
                 move |x, y, z| {
                     let r = 0.06 + z * 0.32;
-                    let cx = CX + math::sin(z * 9.0 + tw) * 0.05;
-                    let cy = CY + math::cos(z * 9.0 + tw) * 0.03;
-                    math::max_n(&[math::hypot2(x - cx, y - cy) - r + (noise3(x * 10.0, y * 10.0, z * 10.0 + tw, 5.0) - 0.5) * 0.05, z - 0.62, -z])
+                    let cx = CX + libm::sin(z * 9.0 + tw) * 0.05;
+                    let cy = CY + libm::cos(z * 9.0 + tw) * 0.03;
+                    (libm::hypot(x - cx, y - cy) - r + (noise3(x * 10.0, y * 10.0, z * 10.0 + tw, 5.0) - 0.5) * 0.05).max(z - 0.62).max(-z)
                 },
                 0.0,
             ),
-            p(|x, y, z| math::min(sph(x, y, z, CX - 0.06, CY + 0.17, 0.46, 0.035), sph(x, y, z, CX + 0.06, CY + 0.17, 0.46, 0.035)), 1.0),
+            p(|x, y, z| sph(x, y, z, CX - 0.06, CY + 0.17, 0.46, 0.035).min(sph(x, y, z, CX + 0.06, CY + 0.17, 0.46, 0.035)), 1.0),
         ],
         dir,
         0.66,
@@ -344,7 +341,7 @@ fn rockback(p_: Pose, dir: Dir) -> Model {
             0.0,
         ),
         p(|x, y, z| ellip(x, y, z, CX, CY + 0.28, 0.12, 0.1, 0.09, 0.07), 1.0),
-        p(|x, y, z| math::min(sph(x, y, z, CX - 0.05, CY + 0.35, 0.14, 0.022), sph(x, y, z, CX + 0.05, CY + 0.35, 0.14, 0.022)), 2.0),
+        p(|x, y, z| sph(x, y, z, CX - 0.05, CY + 0.35, 0.14, 0.022).min(sph(x, y, z, CX + 0.05, CY + 0.35, 0.14, 0.022)), 2.0),
     ];
     for i in 0..4 {
         let side = if i % 2 != 0 { 1.0 } else { -1.0 };
@@ -356,20 +353,14 @@ fn rockback(p_: Pose, dir: Dir) -> Model {
 }
 
 fn bat(p_: Pose, dir: Dir) -> Model {
-    let flap = math::sin((if p_.moving { p_.walk } else { p_.idle }) * math::PI * 2.0) * 0.12;
+    let flap = libm::sin((if p_.moving { p_.walk } else { p_.idle }) * PI * 2.0) * 0.12;
     let zc = 0.55 + flap * 0.3;
     let wing = |side: f64| {
         move |x: f64, y: f64, z: f64| {
             let (tip_x, tip_z) = (CX + side * 0.34, zc + flap * 1.4);
             let d = capsule(x, y, z, CX + side * 0.06, CY, zc, tip_x, CY - 0.02, tip_z, 0.02);
-            let memb = math::max_n(&[
-                math::abs(y - CY) - 0.01,
-                side * (CX - x),
-                math::abs(x - CX) - 0.34,
-                z - math::max(zc, tip_z) - 0.02,
-                zc - 0.13 - z + math::abs(x - CX) * 0.2,
-            ]);
-            math::min(d, memb)
+            let memb = ((y - CY).abs() - 0.01).max(side * (CX - x)).max((x - CX).abs() - 0.34).max(z - zc.max(tip_z) - 0.02).max(zc - 0.13 - z + (x - CX).abs() * 0.2);
+            d.min(memb)
         }
     };
     build(
@@ -378,7 +369,7 @@ fn bat(p_: Pose, dir: Dir) -> Model {
             p(move |x, y, z| ellip(x, y, z, CX, CY, zc, 0.07, 0.07, 0.09), 0.0),
             p(wing(1.0), 0.0),
             p(wing(-1.0), 0.0),
-            p(move |x, y, z| math::min(sph(x, y, z, CX - 0.03, CY + 0.065, zc + 0.03, 0.02), sph(x, y, z, CX + 0.03, CY + 0.065, zc + 0.03, 0.02)), 1.0),
+            p(move |x, y, z| sph(x, y, z, CX - 0.03, CY + 0.065, zc + 0.03, 0.02).min(sph(x, y, z, CX + 0.03, CY + 0.065, zc + 0.03, 0.02)), 1.0),
         ],
         dir,
         0.95,
@@ -387,14 +378,14 @@ fn bat(p_: Pose, dir: Dir) -> Model {
 }
 
 fn wisp(p_: Pose, dir: Dir) -> Model {
-    let pulse = 1.0 + math::sin((if p_.moving { p_.walk } else { p_.idle }) * math::PI * 2.0) * 0.12;
+    let pulse = 1.0 + libm::sin((if p_.moving { p_.walk } else { p_.idle }) * PI * 2.0) * 0.12;
     let walk = p_.walk;
-    let k = math::PI * 2.0;
+    let k = PI * 2.0;
     build(
         vec![mat(r::WISP).emit([90.0, 200.0, 255.0]).bias(1.0), mat(r::WISP).emit([40.0, 120.0, 180.0])],
         vec![
             p(move |x, y, z| sph(x, y, z, CX, CY, 0.55, 0.12 * pulse), 0.0),
-            p(move |x, y, z| capsule(x, y, z, CX, CY - 0.02, 0.5, CX + math::sin(walk * k) * 0.06, CY - 0.18, 0.32, 0.04), 1.0),
+            p(move |x, y, z| capsule(x, y, z, CX, CY - 0.02, 0.5, CX + libm::sin(walk * k) * 0.06, CY - 0.18, 0.32, 0.04), 1.0),
         ],
         dir,
         0.72,
@@ -403,13 +394,13 @@ fn wisp(p_: Pose, dir: Dir) -> Model {
 }
 
 fn puff(p_: Pose, dir: Dir) -> Model {
-    let s = 1.0 + math::sin((if p_.moving { p_.walk } else { p_.idle }) * math::PI * 2.0) * 0.05;
+    let s = 1.0 + libm::sin((if p_.moving { p_.walk } else { p_.idle }) * PI * 2.0) * 0.05;
     build(
         vec![mat(r::CLOUD).bias(0.4), mat(r::DARK), mat(r::PINK)],
         vec![
             p(move |x, y, z| smin(smin(sph(x, y, z, CX, CY, 0.4, 0.2 * s), sph(x, y, z, CX - 0.17, CY, 0.34, 0.12 * s), 0.08), sph(x, y, z, CX + 0.17, CY, 0.36, 0.13 * s), 0.08), 0.0),
-            p(|x, y, z| math::min(sph(x, y, z, CX - 0.07, CY + 0.18, 0.44, 0.03), sph(x, y, z, CX + 0.07, CY + 0.18, 0.44, 0.03)), 1.0),
-            p(|x, y, z| math::min(sph(x, y, z, CX - 0.13, CY + 0.15, 0.37, 0.03), sph(x, y, z, CX + 0.13, CY + 0.15, 0.37, 0.03)), 2.0),
+            p(|x, y, z| sph(x, y, z, CX - 0.07, CY + 0.18, 0.44, 0.03).min(sph(x, y, z, CX + 0.07, CY + 0.18, 0.44, 0.03)), 1.0),
+            p(|x, y, z| sph(x, y, z, CX - 0.13, CY + 0.15, 0.37, 0.03).min(sph(x, y, z, CX + 0.13, CY + 0.15, 0.37, 0.03)), 2.0),
         ],
         dir,
         0.66,
@@ -419,7 +410,7 @@ fn puff(p_: Pose, dir: Dir) -> Model {
 
 fn pinjata(p_: Pose, dir: Dir) -> Model {
     let b = bob(p_, 0.03);
-    let stripe = |z: f64| rem(math::floor(z * 18.0), 3.0);
+    let stripe = |z: f64| (z * 18.0).floor() % 3.0;
     let band = move |want: f64| {
         move |x: f64, y: f64, z: f64| {
             let d = ellip(x, y, z, CX, CY - 0.02, 0.3 + b, 0.13, 0.24, 0.12);
@@ -438,10 +429,7 @@ fn pinjata(p_: Pose, dir: Dir) -> Model {
         p(move |x, y, z| ellip(x, y, z, CX, CY + 0.28, 0.58 + b, 0.07, 0.1, 0.06), 1.0),
         p(
             move |x, y, z| {
-                math::min(
-                    capsule(x, y, z, CX - 0.04, CY + 0.2, 0.62 + b, CX - 0.05, CY + 0.18, 0.72 + b, 0.02),
-                    capsule(x, y, z, CX + 0.04, CY + 0.2, 0.62 + b, CX + 0.05, CY + 0.18, 0.72 + b, 0.02),
-                )
+                capsule(x, y, z, CX - 0.04, CY + 0.2, 0.62 + b, CX - 0.05, CY + 0.18, 0.72 + b, 0.02).min(capsule(x, y, z, CX + 0.04, CY + 0.2, 0.62 + b, CX + 0.05, CY + 0.18, 0.72 + b, 0.02))
             },
             2.0,
         ),
@@ -457,12 +445,12 @@ fn pinjata(p_: Pose, dir: Dir) -> Model {
 
 /// generic fallback: a hopping blob with eyes
 fn generic(p_: Pose, dir: Dir) -> Model {
-    let hop = if p_.moving { math::abs(math::sin(p_.walk * math::PI * 2.0)) * 0.08 } else { 0.0 };
+    let hop = if p_.moving { libm::sin(p_.walk * PI * 2.0).abs() * 0.08 } else { 0.0 };
     build(
         vec![mat(r::PINK).bias(0.3), mat(r::EYE).emit([120.0, 90.0, 10.0])],
         vec![
             p(move |x, y, z| ellip(x, y, z, CX, CY, 0.16 + hop, 0.2, 0.18, 0.16 - hop * 0.3), 0.0),
-            p(move |x, y, z| math::min(sph(x, y, z, CX - 0.07, CY + 0.15, 0.22 + hop, 0.035), sph(x, y, z, CX + 0.07, CY + 0.15, 0.22 + hop, 0.035)), 1.0),
+            p(move |x, y, z| sph(x, y, z, CX - 0.07, CY + 0.15, 0.22 + hop, 0.035).min(sph(x, y, z, CX + 0.07, CY + 0.15, 0.22 + hop, 0.035)), 1.0),
         ],
         dir,
         0.48,

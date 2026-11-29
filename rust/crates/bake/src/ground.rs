@@ -4,9 +4,8 @@
 //! Ground tiles (heightfields), cliff face strips and edge masks, rendered into 16 px sprites.
 
 use crate::sdf::{hash_n, rgb};
-use crate::sheet::{u8s, Sprite, MAT, TILE_PX};
+use crate::sheet::{Sprite, MAT, TILE_PX};
 use content::{tile, BakeRecipe, FaceKind, GroundMat, T};
-use jsnum::{fround, math, rem, shr};
 
 pub(crate) const N: f64 = TILE_PX;
 
@@ -24,18 +23,18 @@ pub(crate) fn dp(t: f64, scale: f64) -> f64 {
 }
 /// positive modulo
 pub(crate) fn pmod(a: f64, m: f64) -> f64 {
-    rem(rem(a, m) + m, m)
+    (a % m + m) % m
 }
 
 /// periodic value noise on the 16 px tile: cell = lattice spacing in px (divides 16)
 fn pnoise(x: f64, y: f64, cell: f64, seed: f64) -> f64 {
     let p = N / cell;
     let (fx, fy) = (x / cell, y / cell);
-    let (xi, yi) = (math::floor(fx), math::floor(fy));
+    let (xi, yi) = (fx.floor(), fy.floor());
     let (tx, ty) = (fx - xi, fy - yi);
     let ux = tx * tx * (3.0 - 2.0 * tx);
     let uy = ty * ty * (3.0 - 2.0 * ty);
-    let h = |a: f64, b: f64| hash_n(rem(rem(a, p) + p, p), rem(rem(b, p) + p, p), seed);
+    let h = |a: f64, b: f64| hash_n((a % p + p) % p, (b % p + p) % p, seed);
     let (a, b, c, d) = (h(xi, yi), h(xi + 1.0, yi), h(xi, yi + 1.0), h(xi + 1.0, yi + 1.0));
     a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy
 }
@@ -43,15 +42,15 @@ fn pnoise(x: f64, y: f64, cell: f64, seed: f64) -> f64 {
 /// periodic Voronoi: [distance to nearest, distance to 2nd nearest, cell id] in px
 fn voro(x: f64, y: f64, cells: f64, seed: f64) -> (f64, f64, f64) {
     let cs = N / cells;
-    let (cx, cy) = (math::floor(x / cs), math::floor(y / cs));
+    let (cx, cy) = ((x / cs).floor(), (y / cs).floor());
     let (mut d1, mut d2, mut id) = (1e9, 1e9, 0.0);
     for j in -1..=1 {
         for i in -1..=1 {
             let (gx, gy) = (cx + f64::from(i), cy + f64::from(j));
-            let (wx, wy) = (rem(rem(gx, cells) + cells, cells), rem(rem(gy, cells) + cells, cells));
+            let (wx, wy) = ((gx % cells + cells) % cells, (gy % cells + cells) % cells);
             let px = (gx + 0.2 + hash_n(wx, wy, seed) * 0.6) * cs;
             let py = (gy + 0.2 + hash_n(wx, wy, seed + 7.0) * 0.6) * cs;
-            let d = math::hypot2(x - px, y - py);
+            let d = libm::hypot(x - px, y - py);
             if d < d1 {
                 d2 = d1;
                 d1 = d;
@@ -137,14 +136,14 @@ fn recipe(t: &mut Texel, rc: BakeRecipe) {
         }
         BakeRecipe::Ripples => {
             let (x, y, n1, n2, r, top) = (t.x, t.y, t.n1, t.n2, t.r, t.top);
-            let rip = math::sin((x * 0.9 + y * 0.35 + n1 * 5.0) * 1.3);
+            let rip = libm::sin((x * 0.9 + y * 0.35 + n1 * 5.0) * 1.3);
             t.h = rip * 0.006 + n2 * 0.01;
             t.st = top * 0.55 + (n1 - 0.5) * 1.0 + rip * 0.22 + if r < 0.04 { -1.0 } else if r > 0.97 { 1.0 } else { 0.0 };
         }
         BakeRecipe::Pebbles { cells, seed: rs } => {
             let (x, y, xi, yi, n1, r, seed) = (t.x, t.y, t.xi, t.yi, t.n1, t.r, t.seed);
             let (d1, _, _) = voro(x, y, cells, seed + rs);
-            let peb = d1 < 1.3 && hash_n(math::floor(xi / 4.0), math::floor(yi / 4.0), seed) < 0.55;
+            let peb = d1 < 1.3 && hash_n((xi / 4.0).floor(), (yi / 4.0).floor(), seed) < 0.55;
             t.h = n1 * 0.02 + if peb { 0.03 } else { 0.0 };
             t.st += if peb { 1.3 } else { 0.0 };
             if r < 0.08 {
@@ -155,8 +154,8 @@ fn recipe(t: &mut Texel, rc: BakeRecipe) {
             let (x, y, n2, top, seed) = (t.x, t.y, t.n2, t.top, t.seed);
             let (d1, d2, _) = voro(x, y, cells, shared.unwrap_or(seed + rs));
             let e = d2 - d1;
-            t.h = math::min(e, 2.5) * 0.015;
-            t.st = top * 0.55 + math::min(e, 3.0) * 0.2 - 0.3 + (n2 - 0.5) * 0.6;
+            t.h = e.min(2.5) * 0.015;
+            t.st = top * 0.55 + e.min(3.0) * 0.2 - 0.3 + (n2 - 0.5) * 0.6;
             if e < 0.7 {
                 t.st -= 0.8;
             }
@@ -174,13 +173,13 @@ fn recipe(t: &mut Texel, rc: BakeRecipe) {
         BakeRecipe::Chop => {
             // rough: dark, choppy ridges with whitecaps
             let (x, y, n1, n2, top) = (t.x, t.y, t.n1, t.n2, t.top);
-            let ridge = math::sin((x * 0.8 + y * 1.3 + n1 * 6.0) * 1.4);
+            let ridge = libm::sin((x * 0.8 + y * 1.3 + n1 * 6.0) * 1.4);
             t.h = ridge * 0.01;
             t.st = top * 0.4 + (n2 - 0.5) * 1.4 + ridge * 0.5;
         }
         BakeRecipe::Tiles { size: s } => {
             let (x, y, xi, yi, n2, seed) = (t.x, t.y, t.xi, t.yi, t.n2, t.seed);
-            let (bx, by) = (math::floor(xi / s), math::floor(yi / s));
+            let (bx, by) = ((xi / s).floor(), (yi / s).floor());
             let (gx, gy) = (x - bx * s, y - by * s); // in [-0.5, S - 0.5): grout line centred on 0
             let grout = gx < 0.5 || gy < 0.5;
             t.h = if grout { 0.0 } else { 0.02 + if gx < 1.5 || gy < 1.5 { 0.005 } else { 0.0 } };
@@ -190,9 +189,9 @@ fn recipe(t: &mut Texel, rc: BakeRecipe) {
             // flagstone wall top on an 8 px grid (2 x 2 per tile, rows offset by 4): seamless across tiles,
             // so thick walls read as one paved mass; the coping rim is added on exposed edges by the composer
             let (x, y, xi, yi, n2, seed, v) = (t.x, t.y, t.xi, t.yi, t.n2, t.seed, t.v);
-            let row = math::floor(yi / s);
-            let off = f64::from(jsnum::conv::and(row, 1.0)) * (s / 2.0);
-            let bx = math::floor((xi + off) / s);
+            let row = (yi / s).floor();
+            let off = (row as i64 & 1) as f64 * (s / 2.0);
+            let bx = ((xi + off) / s).floor();
             let (gx, gy) = (x + off - bx * s, y - row * s);
             let grout = gx < 0.5 || gy < 0.5;
             t.h = if grout { 0.0 } else { 0.02 };
@@ -202,15 +201,15 @@ fn recipe(t: &mut Texel, rc: BakeRecipe) {
             let (x, y, n1, r, top, seed) = (t.x, t.y, t.n1, t.r, t.top, t.seed);
             let (d1, d2, _) = voro(x, y, cells, seed + rs);
             let e = d2 - d1;
-            t.h = n1 * 0.02 + math::min(e, 2.0) * 0.015;
-            t.st = top * 0.5 + (n1 - 0.5) * 0.9 + math::min(e, 2.0) * 0.35 - 0.35 + if r < 0.06 { 1.0 } else { 0.0 };
+            t.h = n1 * 0.02 + e.min(2.0) * 0.015;
+            t.st = top * 0.5 + (n1 - 0.5) * 0.9 + e.min(2.0) * 0.35 - 0.35 + if r < 0.06 { 1.0 } else { 0.0 };
             if e < 0.6 {
                 t.st -= 1.0;
             }
         }
         BakeRecipe::Puffs => {
             let (x, y, n1, top) = (t.x, t.y, t.n1, t.top);
-            let p = math::max(0.0, 1.0 - math::hypot2(pmod(x, 8.0) - 4.0, pmod(y, 8.0) - 4.0) / 5.2);
+            let p = (1.0 - libm::hypot(pmod(x, 8.0) - 4.0, pmod(y, 8.0) - 4.0) / 5.2).max(0.0);
             t.h = p * 0.06 + n1 * 0.03;
             t.st = top * 0.55 + p * 1.6 + (n1 - 0.5) * 0.8;
         }
@@ -223,21 +222,21 @@ fn recipe(t: &mut Texel, rc: BakeRecipe) {
             t.st = if crust { 0.6 + (n1 - 0.5) } else { top - (if e < 0.8 { 0.0 } else { 1.0 }) };
             if !crust {
                 let k = if e < 0.9 { 1.0 } else { 0.6 };
-                t.e[i] = Some([255.0 * k, (110.0 + 80.0 * (1.0 - math::min(1.0, e / 2.0))) * k, 20.0 * k]);
+                t.e[i] = Some([255.0 * k, (110.0 + 80.0 * (1.0 - (e / 2.0).min(1.0))) * k, 20.0 * k]);
             }
-            t.m[i] = u8s(MAT::LAVA);
+            t.m[i] = MAT::LAVA as u8;
         }
         BakeRecipe::Planks => {
             let (x, y, xi, yi, n2, seed) = (t.x, t.y, t.xi, t.yi, t.n2, t.seed);
-            let row = math::floor(yi / 4.0);
-            let plank = math::floor((xi + row * 5.0) / 16.0);
+            let row = (yi / 4.0).floor();
+            let plank = ((xi + row * 5.0) / 16.0).floor();
             let (gy, gx) = (y - row * 4.0, x + row * 5.0 - plank * 16.0);
             let gap = gy < 0.5;
             let seam = gx < 0.5;
             t.h = if gap || seam { 0.0 } else { 0.02 };
             t.st = if gap || seam { 0.0 } else { 1.4 + hash_n(row, plank, seed) * 1.2 + (n2 - 0.5) * 0.8 };
             // knot: one pixel at 1x, a small round dot at finer scales
-            if !gap && math::hypot2(gx - 2.0, gy - 2.0) < 0.7 {
+            if !gap && libm::hypot(gx - 2.0, gy - 2.0) < 0.7 {
                 t.st = 3.0;
             }
         }
@@ -247,7 +246,7 @@ fn recipe(t: &mut Texel, rc: BakeRecipe) {
             t.h = if pool { 0.0 } else { 0.02 + n2 * 0.02 };
             t.st = if pool { 0.5 } else { 1.5 + (n2 - 0.5) * 1.5 + if r < 0.12 { 1.0 } else { 0.0 } };
             if pool {
-                t.m[i] = u8s(MAT::WATER);
+                t.m[i] = MAT::WATER as u8;
             }
         }
     }
@@ -264,7 +263,7 @@ pub fn ground_tile(g: u8, v: f64, scale: f64) -> Sprite {
     let mut hh = vec![0f64; ns * ns]; // height (tiles), Float32Array
     let mut ss = vec![0f64; ns * ns]; // ramp step (float), Float32Array
     let mut e: Vec<Option<[f64; 3]>> = vec![None; ns * ns];
-    let mut m = vec![u8s(ground_mat(g)); ns * ns];
+    let mut m = vec![ground_mat(g) as u8; ns * ns];
     let top = ramp.len() as f64 - 1.0;
     // the ground's recipe (content/tiles.ts) sets each texel's height and ramp step
     let rc = tile(g).bake;
@@ -273,15 +272,15 @@ pub fn ground_tile(g: u8, v: f64, scale: f64) -> Sprite {
             let i = ty * ns + tx;
             let (txf, tyf) = (tx as f64, ty as f64);
             // x, y: continuous design px; xi, yi: the design pixel this texel lies in
-            let (x, y, xi, yi) = (dp(txf, scale), dp(tyf, scale), math::floor(txf / scale), math::floor(tyf / scale));
+            let (x, y, xi, yi) = (dp(txf, scale), dp(tyf, scale), (txf / scale).floor(), (tyf / scale).floor());
             // r: per-texel grain
             let (n1, n2, r) = (pnoise(x, y, 8.0, seed), pnoise(x, y, 4.0, seed + 1.0), hash_n(txf, tyf, seed + 2.0));
             let mut t = Texel { x, y, xi, yi, n1, n2, r, top, seed, scale, v, i, e: &mut e, m: &mut m, h: 0.0, st: top * 0.5 + (n1 - 0.5) * 1.4 + (n2 - 0.5) * 0.8 };
             if let Some(rc) = rc {
                 recipe(&mut t, rc);
             }
-            hh[i] = fround(t.h);
-            ss[i] = fround(t.st);
+            hh[i] = f64::from(t.h as f32);
+            ss[i] = f64::from(t.st as f32);
         }
     }
     for y in 0..ns {
@@ -291,7 +290,7 @@ pub fn ground_tile(g: u8, v: f64, scale: f64) -> Sprite {
             let hx = (hh[y * ns + ((x + 1) % ns)] - hh[y * ns + ((x + ns - 1) % ns)]) * scale;
             let hy = (hh[((y + 1) % ns) * ns + x] - hh[((y + ns - 1) % ns) * ns + x]) * scale;
             let k = 0.5 * N * 2.2;
-            let st = math::max(0.0, math::min(top, math::round(ss[i])));
+            let st = top.min((ss[i] + 0.5).floor()).max(0.0);
             s.set(x, y, rgb(ramp[st as usize]), -hx * k, -hy * k, 1.0, hh[i], e[i], f64::from(m[i]));
         }
     }
@@ -301,10 +300,10 @@ pub fn ground_tile(g: u8, v: f64, scale: f64) -> Sprite {
     // over 0..1 for this tile. Liquids are flat and low: land's relief always shows over them.
     let (mut h0, mut h1, mut s0, mut s1) = (f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY, f64::NEG_INFINITY);
     for i in 0..ns * ns {
-        h0 = math::min(h0, hh[i]);
-        h1 = math::max(h1, hh[i]);
-        s0 = math::min(s0, ss[i]);
-        s1 = math::max(s1, ss[i]);
+        h0 = h0.min(hh[i]);
+        h1 = h1.max(hh[i]);
+        s0 = s0.min(ss[i]);
+        s1 = s1.max(ss[i]);
     }
     let flat = tile(g).liquid;
     for i in 0..ns * ns {
@@ -313,7 +312,7 @@ pub fn ground_tile(g: u8, v: f64, scale: f64) -> Sprite {
         } else {
             (if h1 > h0 { (hh[i] - h0) / (h1 - h0) } else { 0.5 }) * 0.6 + (if s1 > s0 { (ss[i] - s0) / (s1 - s0) } else { 0.5 }) * 0.4
         };
-        s.top[i * 2 + 1] = u8s(math::round(bh * 255.0));
+        s.top[i * 2 + 1] = (bh * 255.0 + 0.5).floor() as u8;
     }
     s
 }
@@ -335,23 +334,23 @@ pub fn face_strip(g: u8, v: f64, scale: f64) -> Sprite {
         for tx in 0..ns {
             let (txf, trf) = (tx as f64, tr as f64);
             // x, r: continuous design px; xi, ri: the design pixel this texel lies in
-            let (x, r, xi, ri) = (dp(txf, scale), dp(trf, scale), math::floor(txf / scale), math::floor(trf / scale));
-            let blk = math::floor(ri / 16.0);
+            let (x, r, xi, ri) = (dp(txf, scale), dp(trf, scale), (txf / scale).floor(), (trf / scale).floor());
+            let blk = (ri / 16.0).floor();
             // rr: per-texel grain
             let (n1, rr) = (pnoise(x, r - blk * 16.0, 8.0, seed + blk), hash_n(txf, trf, seed));
             // drips of the lip (one length per 2 design px column)
-            let lip_len = if has_lip { 1.0 + math::floor(hash_n(f64::from(shr(xi, 1.0)), 0.0, seed) * 3.0) } else { 0.0 };
+            let lip_len = if has_lip { 1.0 + (hash_n((xi as i64 >> 1) as f64, 0.0, seed) * 3.0).floor() } else { 0.0 };
             if r < lip_len - 0.5 {
-                let st = math::min(lip_ramp.len() as f64 - 1.0, 2.0 + if r < 0.5 { 1.0 } else { 0.0 });
+                let st = (lip_ramp.len() as f64 - 1.0).min(2.0 + if r < 0.5 { 1.0 } else { 0.0 });
                 let gm = ground_mat(g);
                 s.set(tx, tr, rgb(lip_ramp[st as usize]), 0.0, 0.5, 0.85, 0.0, None, if gm == MAT::WATER { MAT::DIFFUSE } else { gm });
                 continue;
             }
             if kind == FaceKind::Water || kind == FaceKind::Sea {
                 let streak = hash_n(xi, 0.0, seed) < 0.3 || rr < 0.08;
-                let st = if streak { 3.0 } else { 1.0 + math::round(n1) };
+                let st = if streak { 3.0 } else { 1.0 + (n1 + 0.5).floor() };
                 let deep = kind == FaceKind::Sea;
-                s.set(tx, tr, rgb(tile(g).ramp.expect("a water ground has a ramp")[math::min(3.0, st) as usize]), 0.0, 1.0, 0.15, 0.0, if streak { Some([40.0, 70.0, 90.0]) } else { None }, if deep { MAT::WATER } else { MAT::FALL });
+                s.set(tx, tr, rgb(tile(g).ramp.expect("a water ground has a ramp")[st.min(3.0) as usize]), 0.0, 1.0, 0.15, 0.0, if streak { Some([40.0, 70.0, 90.0]) } else { None }, if deep { MAT::WATER } else { MAT::FALL });
                 continue;
             }
             if kind == FaceKind::Lava {
@@ -365,9 +364,9 @@ pub fn face_strip(g: u8, v: f64, scale: f64) -> Sprite {
             let mut st: f64;
             let (mut nx, mut nz) = (0.0, 0.0);
             if kind == FaceKind::Brick {
-                let row = math::floor(ri / 5.0);
-                let off = f64::from(jsnum::conv::and(row, 1.0)) * 4.0;
-                let bx = math::floor((xi + off) / 8.0);
+                let row = (ri / 5.0).floor();
+                let off = (row as i64 & 1) as f64 * 4.0;
+                let bx = ((xi + off) / 8.0).floor();
                 let (gx, gy) = (x + off - bx * 8.0, r - row * 5.0); // grout lines centred on 0
                 let grout = gx < 0.5 || gy < 0.5;
                 st = if grout { 0.0 } else { 1.0 + hash_n(bx, row, seed) * 2.0 };
@@ -398,11 +397,11 @@ pub fn face_strip(g: u8, v: f64, scale: f64) -> Sprite {
             } else {
                 // rock strata with blocky ledges
                 // band ids and their offsets are design features: picked per design pixel row / 4 px column group
-                let jo = hash_n(f64::from(shr(xi, 2.0)), 3.0, seed);
-                let band = math::floor((ri + jo * 3.0) / 5.0);
-                let lt = pmod(r + math::floor(jo * 3.0), 5.0);
+                let jo = hash_n((xi as i64 >> 2) as f64, 3.0, seed);
+                let band = ((ri + jo * 3.0) / 5.0).floor();
+                let lt = pmod(r + (jo * 3.0).floor(), 5.0);
                 let band_top = !(0.5..4.5).contains(&lt);
-                st = top * 0.5 + (hash_n(band, f64::from(shr(xi, 3.0)), seed) - 0.5) * 1.6 + (n1 - 0.5) * 1.2;
+                st = top * 0.5 + (hash_n(band, (xi as i64 >> 3) as f64, seed) - 0.5) * 1.6 + (n1 - 0.5) * 1.2;
                 if band_top {
                     nz = 0.8;
                     st += 1.2;
@@ -411,15 +410,15 @@ pub fn face_strip(g: u8, v: f64, scale: f64) -> Sprite {
                     st -= 1.5;
                 }
                 // cracks: a 1 px column at 1x; at finer scales thinner and wandering a little
-                let cxw = x + band * 3.0 + if scale > 1.0 { 0.3 * math::sin(r * 0.9 + band * 1.7) } else { 0.0 };
-                let ck = math::round(cxw / 7.0);
-                let crack = math::abs(cxw - ck * 7.0) < (if scale > 1.0 { 0.35 } else { 0.5 }) && hash_n(band, ck * 7.0 - band * 3.0, seed) < 0.5;
+                let cxw = x + band * 3.0 + if scale > 1.0 { 0.3 * libm::sin(r * 0.9 + band * 1.7) } else { 0.0 };
+                let ck = (cxw / 7.0 + 0.5).floor();
+                let crack = (cxw - ck * 7.0).abs() < (if scale > 1.0 { 0.35 } else { 0.5 }) && hash_n(band, ck * 7.0 - band * 3.0, seed) < 0.5;
                 if crack {
                     st -= 2.0;
                     nx = 0.5;
                 }
             }
-            st = math::max(0.0, math::min(top, math::round(st)));
+            st = top.min((st + 0.5).floor()).max(0.0);
             s.set(tx, tr, rgb(ramp[st as usize]), nx, 1.0, nz, 0.0, None, if kind == FaceKind::Cloud { MAT::CLOUD } else { 0.0 });
         }
     }

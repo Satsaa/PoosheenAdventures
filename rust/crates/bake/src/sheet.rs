@@ -21,7 +21,6 @@
 
 use crate::walls::WallKey;
 use indexmap::IndexMap;
-use jsnum::{math, to_u8, to_u8_clamped};
 
 pub const TILE_PX: f64 = 16.0;
 
@@ -138,7 +137,7 @@ pub(crate) fn add_to_sheet(sheet: &mut AssetSheet, s: &Sprite) -> Option<Frame> 
     }
     let (px, py) = (c.x, c.y);
     c.x += s.w as f64 + 1.0;
-    c.row_h = math::max(c.row_h, s.h as f64);
+    c.row_h = c.row_h.max(s.h as f64);
     for r in 0..s.h {
         blit_row(s, r, s.w, [&mut sheet.albedo, &mut sheet.normal, &mut sheet.emissive, &mut sheet.top], sheet.w, px as usize, py as usize);
     }
@@ -174,25 +173,25 @@ impl Sprite {
     #[allow(clippy::too_many_arguments)]
     pub fn set(&mut self, x: usize, y: usize, rgb: [f64; 3], nx: f64, ny: f64, nz: f64, height: f64, emit: Option<[f64; 3]>, mat: f64) {
         let i = (y * self.w + x) * 4;
-        self.alb[i] = to_u8_clamped(rgb[0]);
-        self.alb[i + 1] = to_u8_clamped(rgb[1]);
-        self.alb[i + 2] = to_u8_clamped(rgb[2]);
+        self.alb[i] = byte(rgb[0]);
+        self.alb[i + 1] = byte(rgb[1]);
+        self.alb[i + 2] = byte(rgb[2]);
         self.alb[i + 3] = 255;
-        let l = or1(math::hypot3(nx, ny, nz));
-        self.nrm[i] = to_u8_clamped((nx / l) * 127.5 + 127.5);
-        self.nrm[i + 1] = to_u8_clamped((ny / l) * 127.5 + 127.5);
-        self.nrm[i + 2] = to_u8_clamped((nz / l) * 127.5 + 127.5);
-        self.nrm[i + 3] = to_u8_clamped(math::round((height + HEIGHT_OFF) * HEIGHT_SCALE));
+        let l = or1(libm::hypot(libm::hypot(nx, ny), nz));
+        self.nrm[i] = byte((nx / l) * 127.5 + 127.5);
+        self.nrm[i + 1] = byte((ny / l) * 127.5 + 127.5);
+        self.nrm[i + 2] = byte((nz / l) * 127.5 + 127.5);
+        self.nrm[i + 3] = byte(((height + HEIGHT_OFF) * HEIGHT_SCALE + 0.5).floor());
         if let Some(e) = emit {
-            self.emi[i] = to_u8_clamped(e[0]);
-            self.emi[i + 1] = to_u8_clamped(e[1]);
-            self.emi[i + 2] = to_u8_clamped(e[2]);
+            self.emi[i] = byte(e[0]);
+            self.emi[i + 1] = byte(e[1]);
+            self.emi[i + 2] = byte(e[2]);
         } else {
             self.emi[i] = 0;
             self.emi[i + 1] = 0;
             self.emi[i + 2] = 0;
         }
-        self.emi[i + 3] = to_u8_clamped(mat);
+        self.emi[i + 3] = byte(mat);
     }
 
     /// Mark the silhouette's edge texels for the renderer's outline: albedo alpha RIM_ALPHA instead of 255
@@ -251,8 +250,7 @@ pub fn pack_sheet(sprites: &IndexMap<String, Vec<Sprite>>, width: usize, min_h: 
         }
     }
     items.sort_by(|a, b| {
-        let dh = b.s.h as f64 - a.s.h as f64;
-        jsnum::ordering(if dh != 0.0 { dh } else { b.s.w as f64 - a.s.w as f64 })
+        b.s.h.cmp(&a.s.h).then(b.s.w.cmp(&a.s.w))
     });
     let (mut x, mut y, mut row_h) = (0.0, 0.0, 0.0);
     let mut pos: Vec<(f64, f64)> = Vec::new();
@@ -264,11 +262,11 @@ pub fn pack_sheet(sprites: &IndexMap<String, Vec<Sprite>>, width: usize, min_h: 
         }
         pos.push((x, y));
         x += it.s.w as f64 + 1.0;
-        row_h = math::max(row_h, it.s.h as f64);
+        row_h = row_h.max(it.s.h as f64);
     }
     let mut h = 1.0;
     // (`spare` rows are kept free below what is packed, for sprites added later)
-    while h < math::max(min_h, y + row_h + 1.0 + spare) {
+    while h < min_h.max(y + row_h + 1.0 + spare) {
         h *= 2.0;
     }
     let hu = h as usize;
@@ -295,21 +293,19 @@ pub fn pack_sheet(sprites: &IndexMap<String, Vec<Sprite>>, width: usize, min_h: 
 }
 
 pub fn hex_to_rgb(hex: &str) -> [f64; 3] {
-    // the usual "#rrggbb" read directly; anything else as parseInt reads it
-    if let Some(d) = hex.strip_prefix('#').filter(|d| d.len() == 6 && d.bytes().all(|c| c.is_ascii_hexdigit())) {
-        let n = u32::from_str_radix(d, 16).expect("six hex digits");
-        return [f64::from(n >> 16), f64::from((n >> 8) & 255), f64::from(n & 255)];
-    }
-    let n = jsnum::parse_int_radix(&hex.replacen('#', "", 1), 16.0);
-    [f64::from(jsnum::conv::and(f64::from(jsnum::shr(n, 16.0)), 255.0)), f64::from(jsnum::conv::and(f64::from(jsnum::shr(n, 8.0)), 255.0)), f64::from(jsnum::conv::and(n, 255.0))]
+    // "#rrggbb": the leading hex digits after the '#', black if there are none
+    let d = hex.strip_prefix('#').unwrap_or(hex);
+    let d = &d[..d.find(|c: char| !c.is_ascii_hexdigit()).unwrap_or(d.len())];
+    let n = u32::from_str_radix(d, 16).unwrap_or(0);
+    [f64::from((n >> 16) & 255), f64::from((n >> 8) & 255), f64::from(n & 255)]
 }
 
-/// `Uint8Array` store of a number (for the `top` layer)
-pub(crate) fn u8s(x: f64) -> u8 {
-    to_u8(x)
+/// A channel value as a byte: rounded to nearest (ties to even), clamped to 0..=255, NaN as 0.
+pub(crate) fn byte(x: f64) -> u8 {
+    x.round_ties_even() as u8
 }
 
 /// `Math.max(1, Math.round(wgt * 255))` stored as a blend mask's albedo alpha
 pub(crate) fn to_alpha(wgt: f64) -> u8 {
-    to_u8_clamped(math::max(1.0, math::round(wgt * 255.0)))
+    byte((wgt * 255.0 + 0.5).floor().max(1.0))
 }

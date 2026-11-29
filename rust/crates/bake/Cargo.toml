@@ -8,7 +8,7 @@ license.workspace = true
 workspace = true
 
 [dependencies]
-jsnum = { path = "../jsnum" }
+libm = "0.2.16"
 pcore = { path = "../pcore" }
 content = { path = "../content" }
 canon = { path = "../canon" }

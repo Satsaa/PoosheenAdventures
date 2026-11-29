@@ -8,7 +8,6 @@
 use crate::creatures::{clip_frames, creature_for, creature_model, ClipName, Dir, CREATURES, DEFAULT_ANIM_FPS, DIRS};
 use crate::sdf::render_model;
 use crate::sheet::{blit_row, Frame, Rect, Sprite};
-use jsnum::math;
 use pcore::env::perf_now;
 use std::collections::{HashMap, HashSet};
 
@@ -223,8 +222,8 @@ impl CharAtlas {
         let (swt, sht) = (SW * sc, SH * sc);
         let x0 = (slot % COLS) as f64 * swt;
         let y0 = (slot / COLS) as f64 * sht;
-        let w = math::min(swt, s.w as f64);
-        let h = math::min(sht, s.h as f64);
+        let w = swt.min(s.w as f64);
+        let h = sht.min(s.h as f64);
         for r in 0..h as usize {
             blit_row(&s, r, w as usize, [&mut self.albedo, &mut self.normal, &mut self.emissive, &mut self.top], big_w, x0 as usize, y0 as usize);
         }

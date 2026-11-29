@@ -5,7 +5,6 @@ use crate::ground::{dp, face_strip, ground_mat, ground_ramp, FACE_PX, N};
 use crate::sdf::{hash_n, rgb};
 use crate::sheet::{to_alpha, Sprite, MAT};
 use content::{tile, CornerShape, GROUND_IDS};
-use jsnum::{math, to_u8_clamped};
 
 /// Corner blend mask: a rounded quarter blob in corner `c` (0 NW, 1 NE, 2 SE, 3 SW) where a diagonal neighbour bleeds in.
 pub fn corner_mask(c: u32, v: f64, scale: f64) -> Sprite {
@@ -18,7 +17,7 @@ pub fn corner_mask(c: u32, v: f64, scale: f64) -> Sprite {
             let (x, y) = (dp(tx as f64, scale), dp(ty as f64, scale));
             let u = if c == 0 || c == 3 { x + 0.5 } else { N - (x + 0.5) };
             let w = if c == 0 || c == 1 { y + 0.5 } else { N - (y + 0.5) };
-            soft_set(&mut s, tx, ty, math::hypot2(u, w) - r);
+            soft_set(&mut s, tx, ty, libm::hypot(u, w) - r);
         }
     }
     s
@@ -31,7 +30,7 @@ const BLEND_BAND: f64 = 3.5;
 /// hard cut (alpha below 0.5 discarded) is the outline itself; a height blend lets each ground's own
 /// relief move the line within the band.
 fn soft_set(s: &mut Sprite, tx: usize, ty: usize, sd: f64) {
-    let wgt = math::max(0.0, math::min(1.0, 0.5 - sd / (2.0 * BLEND_BAND)));
+    let wgt = (0.5 - sd / (2.0 * BLEND_BAND)).clamp(0.0, 1.0);
     if wgt <= 0.0 {
         return;
     }
@@ -70,7 +69,7 @@ pub fn edge_mask(dir: u32, v: f64, foam: bool, scale: f64) -> Sprite {
             // signed distance to the outline: the strip along the edge and the round bites into the tile
             let mut sd = w - if foam { 1.9 } else { 0.6 };
             for &[px, py, r] in &pts {
-                sd = math::min(sd, math::hypot2(u - px, w - py) - r);
+                sd = sd.min(libm::hypot(u - px, w - py) - r);
             }
             if foam {
                 if sd < 0.0 {
@@ -125,7 +124,7 @@ pub fn in_cut(shape: Shape, c: u32, x: f64, y: f64) -> bool {
     if shape == Shape::Chamfer {
         u + v < r
     } else {
-        math::hypot2(r - u, r - v) > r
+        libm::hypot(r - u, r - v) > r
     }
 }
 /// distance from pixel (x, y) to the cut edge of corner c (only meaningful near the corner)
@@ -138,10 +137,10 @@ fn arc_dist(shape: Shape, c: u32, x: f64, y: f64) -> f64 {
     }
     if shape == Shape::Chamfer {
         #[allow(clippy::approx_constant)] // (the TS's own literal, not SQRT1_2)
-        let k = 0.7071;
+        let k: f64 = 0.7071;
         (u + v - r) * k
     } else {
-        r - math::hypot2(r - u, r - v)
+        r - libm::hypot(r - u, r - v)
     }
 }
 
@@ -187,7 +186,7 @@ pub fn rim_piece(g: u8, kind: RimKind, i: u32, scale: f64) -> Sprite {
     let wall = shape == Shape::Chamfer;
     let rw = if wall { 3.0 } else { 2.0 };
     let mat = if ground_mat(g) == MAT::FOLIAGE { MAT::FOLIAGE } else { MAT::DIFFUSE };
-    let put = |s: &mut Sprite, x: usize, y: usize, st: f64, nx: f64, ny: f64, h: f64| s.set(x, y, rgb(ramp[math::max(0.0, math::min(top, st)) as usize]), nx, ny, 1.0, h, None, mat);
+    let put = |s: &mut Sprite, x: usize, y: usize, st: f64, nx: f64, ny: f64, h: f64| s.set(x, y, rgb(ramp[top.min(st).max(0.0) as usize]), nx, ny, 1.0, h, None, mat);
     let fi = f64::from(i);
     for ty in 0..ns {
         for tx in 0..ns {
@@ -258,14 +257,14 @@ pub fn face_piece(g: u8, v: f64, l: char, r_: char, scale: f64) -> Sprite {
         } else if shape == Shape::Chamfer {
             r - u
         } else {
-            r - math::sqrt(math::max(0.0, r * r - (r - u) * (r - u)))
+            r - (r * r - (r - u) * (r - u)).max(0.0).sqrt()
         }
     };
     for x in 0..ns {
         let xd = dp(x as f64, scale);
         let (ul, ur) = (xd + 0.5, N - xd - 0.5);
         // upward shift of this column, in texels
-        let d = math::round(math::max(if l == 'o' { recede(ul) } else { 0.0 }, if r_ == 'o' { recede(ur) } else { 0.0 }) * scale);
+        let d = ((if l == 'o' { recede(ul) } else { 0.0 }).max(if r_ == 'o' { recede(ur) } else { 0.0 }) * scale + 0.5).floor();
         let shade_l = if l == 'o' && ul < r {
             1.25
         } else if l == 'i' && ul < 2.0 {
@@ -299,9 +298,9 @@ pub fn face_piece(g: u8, v: f64, l: char, r_: char, scale: f64) -> Sprite {
                 continue;
             }
             let di = (dr as usize * ns + x) * 4;
-            s.alb[di] = to_u8_clamped(math::min(255.0, f64::from(base.alb[so]) * k));
-            s.alb[di + 1] = to_u8_clamped(math::min(255.0, f64::from(base.alb[so + 1]) * k));
-            s.alb[di + 2] = to_u8_clamped(math::min(255.0, f64::from(base.alb[so + 2]) * k));
+            s.alb[di] = crate::sheet::byte((f64::from(base.alb[so]) * k).min(255.0));
+            s.alb[di + 1] = crate::sheet::byte((f64::from(base.alb[so + 1]) * k).min(255.0));
+            s.alb[di + 2] = crate::sheet::byte((f64::from(base.alb[so + 2]) * k).min(255.0));
             s.alb[di + 3] = 255;
             let mut nx = f64::from(base.nrm[so]) / 127.5 - 1.0;
             if l == 'o' && ul < r {
@@ -318,10 +317,10 @@ pub fn face_piece(g: u8, v: f64, l: char, r_: char, scale: f64) -> Sprite {
             }
             let ny = f64::from(base.nrm[so + 1]) / 127.5 - 1.0;
             let nz = f64::from(base.nrm[so + 2]) / 127.5 - 1.0;
-            let ln = crate::sheet::or1(math::hypot3(nx, ny, nz));
-            s.nrm[di] = to_u8_clamped((nx / ln) * 127.5 + 127.5);
-            s.nrm[di + 1] = to_u8_clamped((ny / ln) * 127.5 + 127.5);
-            s.nrm[di + 2] = to_u8_clamped((nz / ln) * 127.5 + 127.5);
+            let ln = crate::sheet::or1(libm::hypot(libm::hypot(nx, ny), nz));
+            s.nrm[di] = crate::sheet::byte((nx / ln) * 127.5 + 127.5);
+            s.nrm[di + 1] = crate::sheet::byte((ny / ln) * 127.5 + 127.5);
+            s.nrm[di + 2] = crate::sheet::byte((nz / ln) * 127.5 + 127.5);
             s.nrm[di + 3] = base.nrm[so + 3];
             for c in 0..4 {
                 s.emi[di + c] = base.emi[so + c];
@@ -341,24 +340,24 @@ pub fn base_piece(bits: u32, scale: f64) -> Sprite {
     for ty in 0..ns {
         for tx in 0..ns {
             let (px, py) = (dp(tx as f64, scale) + 0.5, dp(ty as f64, scale) + 0.5);
-            let mut k = 0.0;
+            let mut k: f64 = 0.0;
             if bits & 1 != 0 {
-                k = math::max(k, 1.0 - py / 3.5);
+                k = k.max(1.0 - py / 3.5);
             }
             if bits & 2 != 0 {
-                k = math::max(k, 1.0 - (N - px) / 2.5);
+                k = k.max(1.0 - (N - px) / 2.5);
             }
             if bits & 4 != 0 {
-                k = math::max(k, 1.0 - px / 2.5);
+                k = k.max(1.0 - px / 2.5);
             }
             if bits & 8 != 0 {
-                k = math::max(k, 1.0 - math::hypot2(px, py) / 3.5);
+                k = k.max(1.0 - libm::hypot(px, py) / 3.5);
             }
             if bits & 16 != 0 {
-                k = math::max(k, 1.0 - math::hypot2(N - px, py) / 3.5);
+                k = k.max(1.0 - libm::hypot(N - px, py) / 3.5);
             }
-            let m = math::round(255.0 * (1.0 - math::max(0.0, math::min(1.0, k)) * 0.45));
-            s.set(tx, ty, [m, m, math::min(255.0, m + 6.0)], 0.0, 0.0, 1.0, 0.0, None, 0.0);
+            let m = (255.0 * (1.0 - k.clamp(0.0, 1.0) * 0.45) + 0.5).floor();
+            s.set(tx, ty, [m, m, (m + 6.0).min(255.0)], 0.0, 0.0, 1.0, 0.0, None, 0.0);
         }
     }
     s
@@ -375,7 +374,7 @@ pub fn inner_mask(c: u32, scale: f64) -> Sprite {
             let u = if c == 0 || c == 3 { x + 0.5 } else { N - (x + 0.5) };
             let v = if c <= 1 { y + 0.5 } else { N - (y + 0.5) };
             // inside: u < 7, v < 7 and outside the round of radius 3.5 about (7, 7)
-            soft_set(&mut s, tx, ty, math::max_n(&[u - 7.0, v - 7.0, 3.5 - math::hypot2(7.0 - u, 7.0 - v)]));
+            soft_set(&mut s, tx, ty, (u - 7.0).max(v - 7.0).max(3.5 - libm::hypot(7.0 - u, 7.0 - v)));
         }
     }
     s

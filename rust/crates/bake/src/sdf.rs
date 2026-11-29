@@ -4,8 +4,8 @@
 //! height / emissive) from the fixed cabinet camera described in ./sheet.rs.
 //! Units: tiles. Tile footprint = [0,1] x [0,1] in (x east, y south), z up.
 
-use crate::sheet::{hex_to_rgb, or1, u8s, Sprite, TILE_PX};
-use jsnum::{fround, imul, math, to_i16, ushr};
+use std::f64::consts::FRAC_1_SQRT_2;
+use crate::sheet::{hex_to_rgb, or1, Sprite, TILE_PX};
 use std::rc::Rc;
 
 /// A material.
@@ -65,7 +65,7 @@ pub struct Model {
 
 // ---------------------------------------------------------------- primitives (all return distance)
 pub fn sph(x: f64, y: f64, z: f64, cx: f64, cy: f64, cz: f64, r: f64) -> f64 {
-    math::hypot3(x - cx, y - cy, z - cz) - r
+    libm::hypot(libm::hypot(x - cx, y - cy), z - cz) - r
 }
 
 /// `box(...)` with the default rounding r = 0
@@ -74,82 +74,87 @@ pub fn box0(x: f64, y: f64, z: f64, cx: f64, cy: f64, cz: f64, bx: f64, by: f64,
 }
 
 pub fn box_(x: f64, y: f64, z: f64, cx: f64, cy: f64, cz: f64, bx: f64, by: f64, bz: f64, r: f64) -> f64 {
-    let qx = math::abs(x - cx) - bx + r;
-    let qy = math::abs(y - cy) - by + r;
-    let qz = math::abs(z - cz) - bz + r;
-    math::hypot3(math::max(qx, 0.0), math::max(qy, 0.0), math::max(qz, 0.0)) + math::min(math::max_n(&[qx, qy, qz]), 0.0) - r
+    let qx = (x - cx).abs() - bx + r;
+    let qy = (y - cy).abs() - by + r;
+    let qz = (z - cz).abs() - bz + r;
+    libm::hypot(libm::hypot(qx.max(0.0), qy.max(0.0)), qz.max(0.0)) + qx.max(qy).max(qz).min(0.0) - r
 }
 
 /// vertical cylinder centred at (cx,cy) spanning z0..z1
 pub fn cyl_z(x: f64, y: f64, z: f64, cx: f64, cy: f64, z0: f64, z1: f64, r: f64) -> f64 {
-    let dr = math::hypot2(x - cx, y - cy) - r;
-    let dz = math::max(z0 - z, z - z1);
-    math::min(math::max(dr, dz), 0.0) + math::hypot2(math::max(dr, 0.0), math::max(dz, 0.0))
+    let dr = libm::hypot(x - cx, y - cy) - r;
+    let dz = (z0 - z).max(z - z1);
+    dr.max(dz).min(0.0) + libm::hypot(dr.max(0.0), dz.max(0.0))
 }
 
 /// vertical cone: base radius r at z0, apex at z0+h
 pub fn cone_z(x: f64, y: f64, z: f64, cx: f64, cy: f64, z0: f64, h: f64, r: f64) -> f64 {
-    let q = math::hypot2(x - cx, y - cy);
+    let q = libm::hypot(x - cx, y - cy);
     let t = (z - z0) / h;
     if t < 0.0 {
-        return math::max(z0 - z, q - r);
+        return (z0 - z).max(q - r);
     }
-    let rr = r * (1.0 - math::min(1.0, t));
+    let rr = r * (1.0 - t.min(1.0));
     // approximate: scaled radial distance, conservative factor
-    let s = h / math::hypot2(h, r);
-    math::max_n(&[(q - rr) * s, z - (z0 + h), z0 - z])
+    let s = h / libm::hypot(h, r);
+    ((q - rr) * s).max(z - (z0 + h)).max(z0 - z)
 }
 
 pub fn capsule(x: f64, y: f64, z: f64, ax: f64, ay: f64, az: f64, bx: f64, by: f64, bz: f64, r: f64) -> f64 {
     let (px, py, pz, dx, dy, dz) = (x - ax, y - ay, z - az, bx - ax, by - ay, bz - az);
-    let h = math::max(0.0, math::min(1.0, (px * dx + py * dy + pz * dz) / (dx * dx + dy * dy + dz * dz)));
-    math::hypot3(px - dx * h, py - dy * h, pz - dz * h) - r
+    let h = ((px * dx + py * dy + pz * dz) / (dx * dx + dy * dy + dz * dz)).clamp(0.0, 1.0);
+    libm::hypot(libm::hypot(px - dx * h, py - dy * h), pz - dz * h) - r
 }
 
 pub fn ellip(x: f64, y: f64, z: f64, cx: f64, cy: f64, cz: f64, rx: f64, ry: f64, rz: f64) -> f64 {
-    let k0 = math::hypot3((x - cx) / rx, (y - cy) / ry, (z - cz) / rz);
-    let k1 = math::hypot3((x - cx) / (rx * rx), (y - cy) / (ry * ry), (z - cz) / (rz * rz));
+    let k0 = libm::hypot(libm::hypot((x - cx) / rx, (y - cy) / ry), (z - cz) / rz);
+    let k1 = libm::hypot(libm::hypot((x - cx) / (rx * rx), (y - cy) / (ry * ry)), (z - cz) / (rz * rz));
     if k1 > 0.0 {
         (k0 * (k0 - 1.0)) / k1
     } else {
-        -math::min_n(&[rx, ry, rz])
+        -rx.min(ry).min(rz)
     }
 }
 
 pub fn torus_z(x: f64, y: f64, z: f64, cx: f64, cy: f64, cz: f64, big_r: f64, r: f64) -> f64 {
-    let q = math::hypot2(x - cx, y - cy) - big_r;
-    math::hypot2(q, z - cz) - r
+    let q = libm::hypot(x - cx, y - cy) - big_r;
+    libm::hypot(q, z - cz) - r
 }
 
 /// gable roof prism: ridge along x at y=cy, eaves at z0 spanning y in [cy-hy, cy+hy], ridge at z0+hz
 pub fn roof_x(x: f64, y: f64, z: f64, x0: f64, x1: f64, cy: f64, hy: f64, z0: f64, hz: f64) -> f64 {
-    let dx = math::max(x0 - x, x - x1);
-    let dy = math::abs(y - cy);
+    let dx = (x0 - x).max(x - x1);
+    let dy = (y - cy).abs();
     let slope = (dy / hy) * hz + (z - z0) - hz; // >0 above roof plane
-    let n = math::hypot2(1.0, hz / hy);
+    let n = libm::hypot(1.0, hz / hy);
     let d_roof = slope / n;
-    math::max_n(&[dx, d_roof, z0 - z, dy - hy])
+    dx.max(d_roof).max(z0 - z).max(dy - hy)
 }
 
 pub fn smin(a: f64, b: f64, k: f64) -> f64 {
-    let h = math::max(k - math::abs(a - b), 0.0) / k;
-    math::min(a, b) - h * h * k * 0.25
+    let h = (k - (a - b).abs()).max(0.0) / k;
+    a.min(b) - h * h * k * 0.25
 }
 
-/// the end of both hashes: mix an int32 to [0, 1)
-fn finish(n: i32) -> f64 {
-    let n = imul(f64::from(n ^ ushr(f64::from(n), 13.0) as i32), 1274126177.0);
-    f64::from(ushr(f64::from(n ^ ushr(f64::from(n), 16.0) as i32), 0.0)) / 4294967296.0
+/// A hash input as 32 bits: the low bits of its integer part, so large seeds still differ.
+fn bits(v: f64) -> u32 {
+    v as i64 as u32
+}
+
+/// the end of both hashes: mix 32 bits to [0, 1)
+fn finish(n: u32) -> f64 {
+    let n = (n ^ (n >> 13)).wrapping_mul(1274126177);
+    f64::from(n ^ (n >> 16)) / 4294967296.0
 }
 
 /// cheap 3D value noise in [0,1]
 pub fn noise3(x: f64, y: f64, z: f64, seed: f64) -> f64 {
-    let (xi, yi, zi) = (math::floor(x), math::floor(y), math::floor(z));
+    let (xi, yi, zi) = (x.floor(), y.floor(), z.floor());
     let (fx, fy, fz) = (x - xi, y - yi, z - zi);
     let ux = fx * fx * (3.0 - 2.0 * fx);
     let uy = fy * fy * (3.0 - 2.0 * fy);
     let uz = fz * fz * (3.0 - 2.0 * fz);
-    let h = |a: f64, b: f64, c: f64| finish(imul(a, 374761393.0) ^ imul(b, 668265263.0) ^ imul(c, 1442695041.0) ^ imul(seed, f64::from(0x27d4eb2d)));
+    let h = |a: f64, b: f64, c: f64| finish(bits(a).wrapping_mul(374761393) ^ bits(b).wrapping_mul(668265263) ^ bits(c).wrapping_mul(1442695041) ^ bits(seed).wrapping_mul(0x27d4eb2d));
     let l = |a: f64, b: f64, t: f64| a + (b - a) * t;
     l(
         l(l(h(xi, yi, zi), h(xi + 1.0, yi, zi), ux), l(h(xi, yi + 1.0, zi), h(xi + 1.0, yi + 1.0, zi), ux), uy),
@@ -159,8 +164,7 @@ pub fn noise3(x: f64, y: f64, z: f64, seed: f64) -> f64 {
 }
 
 pub fn hash_n(a: f64, b: f64, s: f64) -> f64 {
-    // (`a | 0` and the others: imul converts to int32 the same way)
-    finish(imul(a, 374761393.0) ^ imul(b, 668265263.0) ^ imul(s, f64::from(0x27d4eb2d)))
+    finish(bits(a).wrapping_mul(374761393) ^ bits(b).wrapping_mul(668265263) ^ bits(s).wrapping_mul(0x27d4eb2d))
 }
 
 /// `rgb(hex)` (the TS caches it; the value is the same)
@@ -170,7 +174,7 @@ pub fn rgb(hex: &str) -> [f64; 3] {
 
 // ---------------------------------------------------------------- ray marcher
 
-const SQ: f64 = math::SQRT1_2;
+const SQ: f64 = FRAC_1_SQRT_2;
 
 /// `m.mats[mi] || m.mats[0]`
 fn mat_at(m: &Model, mi: f64) -> &Mat {
@@ -188,12 +192,12 @@ pub fn render_model(m: &Model, seed: f64, scale: f64) -> Sprite {
     // sizes are worked out on the tile grid's px and then multiplied, so a finer bake has exactly
     // the same footprint and pivot; PX is how many texels a tile gets
     let px_t = TILE_PX * scale;
-    let ox = math::round(pad * TILE_PX) * scale;
-    let oy = (math::ceil(m.z_max * TILE_PX) + 1.0) * scale;
-    let w = math::round((fw + 2.0 * pad) * TILE_PX) * scale;
-    let ty = math::round(pad * TILE_PX) * scale;
-    let top_rows = math::round((fh + 2.0 * pad) * TILE_PX) * scale;
-    let h = math::max(oy + (math::ceil((fh - z_min) * TILE_PX) + 1.0) * scale, top_rows);
+    let ox = (pad * TILE_PX + 0.5).floor() * scale;
+    let oy = ((m.z_max * TILE_PX).ceil() + 1.0) * scale;
+    let w = ((fw + 2.0 * pad) * TILE_PX + 0.5).floor() * scale;
+    let ty = (pad * TILE_PX + 0.5).floor() * scale;
+    let top_rows = ((fh + 2.0 * pad) * TILE_PX + 0.5).floor() * scale;
+    let h = (oy + (((fh - z_min) * TILE_PX).ceil() + 1.0) * scale).max(top_rows);
     let (wu, hu) = (w as usize, h as usize);
     let mut s = Sprite::new(wu, hu, ox, oy);
     s.ty = ty;
@@ -210,7 +214,7 @@ pub fn render_model(m: &Model, seed: f64, scale: f64) -> Sprite {
                     let d = sdf(gx, gy, z);
                     if d < 0.004 {
                         if z > 0.03 {
-                            s.top[(j * wu + i) * 2] = u8s(math::min(255.0, math::round(z * 40.0) + 1.0));
+                            s.top[(j * wu + i) * 2] = ((z * 40.0 + 0.5).floor() + 1.0).min(255.0) as u8;
                             // and from the ground up: where the model starts over this point (a crown's underside, a flier's belly)
                             let mut zb = 0.0;
                             let mut n = 0;
@@ -219,14 +223,14 @@ pub fn render_model(m: &Model, seed: f64, scale: f64) -> Sprite {
                                 if db < 0.004 {
                                     break;
                                 }
-                                zb += math::max(db, 0.006);
+                                zb += db.max(0.006);
                                 n += 1;
                             }
-                            s.top[(j * wu + i) * 2 + 1] = u8s(math::min(254.0, math::floor(math::min(zb, z) * 40.0)));
+                            s.top[(j * wu + i) * 2 + 1] = (zb.min(z) * 40.0).floor().min(254.0) as u8;
                         }
                         break;
                     }
-                    z -= math::max(d, 0.006);
+                    z -= d.max(0.006);
                     if z < 0.02 {
                         break;
                     }
@@ -246,7 +250,7 @@ pub fn render_model(m: &Model, seed: f64, scale: f64) -> Sprite {
             if d < 0.003 {
                 return Some((y, z));
             }
-            let st = math::max(d, 0.004) * SQ;
+            let st = d.max(0.004) * SQ;
             z -= st;
             y -= st;
             if z < z_min - 0.02 {
@@ -262,7 +266,7 @@ pub fn render_model(m: &Model, seed: f64, scale: f64) -> Sprite {
         // flat ramp step: up-facing a bit lighter, plus pixel grain; lighting does the shading
         let g = (hash_n(i as f64, j as f64, seed + mi * 31.0) - 0.5) * grain + (noise3(sx * 6.0, y * 6.0, z * 6.0, seed) - 0.5) * 0.8;
         let mut step = top * 0.55 + nz * 0.9 + g + mt.bias.unwrap_or(0.0);
-        step = math::max(0.0, math::min(top, math::round(step)));
+        step = top.min((step + 0.5).floor()).max(0.0);
         s.set(i, j, rgb(ramp[step as usize]), nx, ny, nz, z, mt.emit, mt.id.unwrap_or(0.0));
     };
     let normal = |sx: f64, y: f64, z: f64| -> (f64, f64, f64) {
@@ -270,23 +274,23 @@ pub fn render_model(m: &Model, seed: f64, scale: f64) -> Sprite {
         let nx = sdf(sx + e, y, z) - sdf(sx - e, y, z);
         let ny = sdf(sx, y + e, z) - sdf(sx, y - e, z);
         let nz = sdf(sx, y, z + e) - sdf(sx, y, z - e);
-        let nl = or1(math::hypot3(nx, ny, nz));
+        let nl = or1(libm::hypot(libm::hypot(nx, ny), nz));
         (nx / nl, ny / nl, nz / nl)
     };
     // pass 1: one sample per pixel centre (coverage + material)
     let n_px = wu * hu;
     let mut cov = vec![0u8; n_px];
     let mut mat_i = vec![-1i16; n_px];
-    let mut hit_y = vec![0f64; n_px]; // (Float32Array: stored through fround)
+    let mut hit_y = vec![0f64; n_px]; // (kept at f32 precision)
     let mut hit_z = vec![0f64; n_px];
     for j in 0..hu {
         for i in 0..wu {
             let Some((ry, rz)) = ray(i as f64 + 0.5, j as f64 + 0.5) else { continue };
             let k = j * wu + i;
             cov[k] = 1;
-            hit_y[k] = fround(ry);
-            hit_z[k] = fround(rz);
-            mat_i[k] = to_i16((m.mat)((i as f64 + 0.5 - ox) / px_t, ry, rz));
+            hit_y[k] = f64::from(ry as f32);
+            hit_z[k] = f64::from(rz as f32);
+            mat_i[k] = (m.mat)((i as f64 + 0.5 - ox) / px_t, ry, rz) as i16;
         }
     }
     // pass 2: pixels on a silhouette or material edge are re-sampled 3x3 and kept only when a majority

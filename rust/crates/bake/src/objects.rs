@@ -4,14 +4,14 @@
 use crate::models::{model, o, p, r, Part};
 use crate::sdf::{box0, box_, capsule, cone_z, cyl_z, ellip, mat, noise3 as n3, smin, sph, torus_z, Mat, Model, Sdf};
 use crate::sheet::MAT;
-use jsnum::math;
+use std::f64::consts::PI;
 use std::rc::Rc;
 
 pub(crate) fn figure(body: Mat, extra: Vec<Part>, hat: Option<Part>) -> Model {
     let mut parts: Vec<Part> = vec![
         p(|x, y, z| smin(capsule(x, y, z, 0.5, 0.56, 0.08, 0.5, 0.56, 0.34, 0.15), ellip(x, y, z, 0.5, 0.56, 0.05, 0.2, 0.16, 0.08), 0.06), 0.0),
         p(|x, y, z| sph(x, y, z, 0.5, 0.56, 0.58, 0.15), 1.0),
-        p(|x, y, z| math::min(sph(x, y, z, 0.45, 0.69, 0.6, 0.025), sph(x, y, z, 0.55, 0.69, 0.6, 0.025)), 2.0),
+        p(|x, y, z| sph(x, y, z, 0.45, 0.69, 0.6, 0.025).min(sph(x, y, z, 0.55, 0.69, 0.6, 0.025)), 2.0),
     ];
     parts.extend(hat);
     parts.extend(extra);
@@ -33,18 +33,18 @@ type Hole = Rc<dyn Fn(f64, f64) -> f64>;
 pub(crate) fn hole2(w: f64, h: f64) -> Hole {
     Rc::new(move |x, z| {
         let r = w * 0.3;
-        math::min(math::max(math::abs(x - 0.5) - r, math::abs(z - (h - r) / 2.0) - (h - r) / 2.0), math::hypot2(x - 0.5, z - (h - r)) - r)
+        ((x - 0.5).abs() - r).max((z - (h - r) / 2.0).abs() - (h - r) / 2.0).min(libm::hypot(x - 0.5, z - (h - r)) - r)
     })
 }
 
 pub(crate) fn arch_f(w: f64, h: f64, t: f64) -> impl Fn(f64, f64, f64) -> f64 + 'static {
     let hole = hole2(w, h);
-    move |x, y, z| math::max(box_(x, y, z, 0.5, 0.86, h / 2.0, w / 2.0, t, h / 2.0, 0.02), -math::max(hole(x, z), math::abs(y - 0.86) - t - 0.05))
+    move |x, y, z| box_(x, y, z, 0.5, 0.86, h / 2.0, w / 2.0, t, h / 2.0, 0.02).max(-hole(x, z).max((y - 0.86).abs() - t - 0.05))
 }
 
 pub(crate) fn arch(frame: Mat, inside: Mat, w: f64, h: f64) -> Model {
     let hole = hole2(w, h);
-    model(vec![frame, inside], vec![p(arch_f(w, h, 0.1), 0.0), p(move |x, y, z| math::max(hole(x, z), math::abs(y - 0.9) - 0.03), 1.0)], o(h + 0.05, 0.1))
+    model(vec![frame, inside], vec![p(arch_f(w, h, 0.1), 0.0), p(move |x, y, z| hole(x, z).max((y - 0.9).abs() - 0.03), 1.0)], o(h + 0.05, 0.1))
 }
 
 pub(crate) fn door(slab: Mat, w: f64, h: f64, extra: Vec<Part>) -> Model {
@@ -55,7 +55,7 @@ pub(crate) fn door(slab: Mat, w: f64, h: f64, extra: Vec<Part>) -> Model {
 }
 
 fn ring_v(r: f64, t: f64, cz: f64) -> impl Fn(f64, f64, f64) -> f64 + 'static {
-    move |x, y, z| math::hypot2(math::hypot2(x - 0.5, z - cz) - r, y - 0.6) - t
+    move |x, y, z| libm::hypot(libm::hypot(x - 0.5, z - cz) - r, y - 0.6) - t
 }
 
 fn chests(add: &mut dyn FnMut(&str, Model)) {
@@ -72,7 +72,7 @@ fn chests(add: &mut dyn FnMut(&str, Model)) {
             vec![
                 p(chest_body, 0.0),
                 p(|x, y, z| box_(x, y, z, 0.5, 0.56, 0.35, 0.31, 0.21, 0.07, 0.06), 1.0),
-                p(|x, y, z| math::min(box0(x, y, z, 0.5, 0.56, 0.28, 0.315, 0.215, 0.02), box0(x, y, z, 0.5, 0.77, 0.24, 0.05, 0.02, 0.06)), 2.0),
+                p(|x, y, z| box0(x, y, z, 0.5, 0.56, 0.28, 0.315, 0.215, 0.02).min(box0(x, y, z, 0.5, 0.77, 0.24, 0.05, 0.02, 0.06)), 2.0),
             ],
             o(0.5, 0.1),
         ),
@@ -82,7 +82,7 @@ fn chests(add: &mut dyn FnMut(&str, Model)) {
         model(
             vec![chest_wood, chest_lid, mat(r::GOLD).id(MAT::GLOSS), dark],
             vec![
-                p(move |x, y, z| math::max(chest_body(x, y, z), -box0(x, y, z, 0.5, 0.56, 0.3, 0.26, 0.16, 0.1)), 0.0),
+                p(move |x, y, z| chest_body(x, y, z).max(-box0(x, y, z, 0.5, 0.56, 0.3, 0.26, 0.16, 0.1)), 0.0),
                 p(|x, y, z| box_(x, y, z, 0.5, 0.33, 0.45, 0.31, 0.04, 0.17, 0.03), 1.0),
                 p(|x, y, z| box0(x, y, z, 0.5, 0.56, 0.22, 0.26, 0.16, 0.01), 3.0),
                 p(|x, y, z| box0(x, y, z, 0.5, 0.56, 0.29, 0.315, 0.215, 0.012), 2.0),
@@ -106,7 +106,7 @@ fn outdoor_gates(add: &mut dyn FnMut(&str, Model)) {
             vec![mat(r::LEAF).id(MAT::FOLIAGE).bias(0.7), mat(r::BERRY).bias(1.0)],
             vec![
                 p(bush_f, 0.0),
-                p(|x, y, z| math::min_n(&[sph(x, y, z, 0.36, 0.78, 0.3, 0.045), sph(x, y, z, 0.64, 0.74, 0.42, 0.045), sph(x, y, z, 0.52, 0.66, 0.6, 0.04)]), 1.0),
+                p(|x, y, z| sph(x, y, z, 0.36, 0.78, 0.3, 0.045).min(sph(x, y, z, 0.64, 0.74, 0.42, 0.045)).min(sph(x, y, z, 0.52, 0.66, 0.6, 0.04)), 1.0),
             ],
             o(0.7, 0.1),
         ),
@@ -117,7 +117,7 @@ fn outdoor_gates(add: &mut dyn FnMut(&str, Model)) {
             vec![mat(r::TRUNK), mat(r::LEAF).id(MAT::FOLIAGE)],
             vec![
                 p(|x, y, z| cyl_z(x, y, z, 0.5, 0.58, 0.0, 0.08, 0.1), 0.0),
-                p(|x, y, z| math::min_n(&[sph(x, y, z, 0.3, 0.7, 0.02, 0.05), sph(x, y, z, 0.68, 0.45, 0.02, 0.05), sph(x, y, z, 0.62, 0.78, 0.02, 0.04)]), 1.0),
+                p(|x, y, z| sph(x, y, z, 0.3, 0.7, 0.02, 0.05).min(sph(x, y, z, 0.68, 0.45, 0.02, 0.05)).min(sph(x, y, z, 0.62, 0.78, 0.02, 0.04)), 1.0),
             ],
             o(0.15, 0.05),
         ),
@@ -128,7 +128,7 @@ fn outdoor_gates(add: &mut dyn FnMut(&str, Model)) {
         "o:gate:boulder:done",
         model(
             vec![mat(r::ROCK_WARM)],
-            vec![p(|x, y, z| math::min_n(&[sph(x, y, z, 0.3, 0.65, 0.03, 0.08), sph(x, y, z, 0.65, 0.5, 0.03, 0.07), sph(x, y, z, 0.6, 0.78, 0.02, 0.06)]), 0.0)],
+            vec![p(|x, y, z| sph(x, y, z, 0.3, 0.65, 0.03, 0.08).min(sph(x, y, z, 0.65, 0.5, 0.03, 0.07)).min(sph(x, y, z, 0.6, 0.78, 0.02, 0.06)), 0.0)],
             o(0.15, 0.05),
         ),
     );
@@ -141,13 +141,7 @@ fn outdoor_gates(add: &mut dyn FnMut(&str, Model)) {
                 p(|x, y, z| box_(x, y, z, 0.5, 0.55, 0.0, 0.38, 0.38, 0.02, 0.01), 0.0),
                 p(
                     |x, y, z| {
-                        math::min_n(&[
-                            capsule(x, y, z, 0.45, 0.2, 0.025, 0.55, 0.45, 0.025, 0.025),
-                            capsule(x, y, z, 0.55, 0.45, 0.025, 0.4, 0.65, 0.025, 0.025),
-                            capsule(x, y, z, 0.4, 0.65, 0.025, 0.52, 0.88, 0.025, 0.022),
-                            capsule(x, y, z, 0.55, 0.45, 0.025, 0.8, 0.5, 0.025, 0.02),
-                            capsule(x, y, z, 0.4, 0.65, 0.025, 0.2, 0.7, 0.025, 0.02),
-                        ])
+                        capsule(x, y, z, 0.45, 0.2, 0.025, 0.55, 0.45, 0.025, 0.025).min(capsule(x, y, z, 0.55, 0.45, 0.025, 0.4, 0.65, 0.025, 0.025)).min(capsule(x, y, z, 0.4, 0.65, 0.025, 0.52, 0.88, 0.025, 0.022)).min(capsule(x, y, z, 0.55, 0.45, 0.025, 0.8, 0.5, 0.025, 0.02)).min(capsule(x, y, z, 0.4, 0.65, 0.025, 0.2, 0.7, 0.025, 0.02))
                     },
                     1.0,
                 ),
@@ -161,7 +155,7 @@ fn outdoor_gates(add: &mut dyn FnMut(&str, Model)) {
             vec![dark.clone(), mat(r::ROCK)],
             vec![
                 p(|x, y, z| ellip(x, y, z, 0.5, 0.55, 0.0, 0.32, 0.3, 0.02), 0.0),
-                p(|x, y, z| math::min(sph(x, y, z, 0.2, 0.85, 0.02, 0.06), sph(x, y, z, 0.8, 0.82, 0.02, 0.05)), 1.0),
+                p(|x, y, z| sph(x, y, z, 0.2, 0.85, 0.02, 0.06).min(sph(x, y, z, 0.8, 0.82, 0.02, 0.05)), 1.0),
             ],
             o(0.08, 0.05),
         ),
@@ -170,7 +164,7 @@ fn outdoor_gates(add: &mut dyn FnMut(&str, Model)) {
         "o:gate:water",
         model(
             vec![mat(r::CYAN).emit([30.0, 110.0, 150.0])],
-            vec![p(|x, y, z| math::min(torus_z(x, y, z, 0.5, 0.55, 0.0, 0.32, 0.025), torus_z(x, y, z, 0.5, 0.55, 0.0, 0.16, 0.02)), 0.0)],
+            vec![p(|x, y, z| torus_z(x, y, z, 0.5, 0.55, 0.0, 0.32, 0.025).min(torus_z(x, y, z, 0.5, 0.55, 0.0, 0.16, 0.02)), 0.0)],
             o(0.05, 0.0),
         ),
     );
@@ -182,7 +176,7 @@ fn outdoor_gates(add: &mut dyn FnMut(&str, Model)) {
                 p(|x, y, z| box0(x, y, z, 0.5, 0.5, -0.02, 0.48, 0.46, 0.02), 0.0),
                 p(
                     |x, y, z| {
-                        math::min_n(&[sph(x, y, z, 0.1, 0.1, 0.0, 0.07), sph(x, y, z, 0.9, 0.15, 0.0, 0.06), sph(x, y, z, 0.85, 0.9, 0.0, 0.07), sph(x, y, z, 0.12, 0.88, 0.0, 0.05)])
+                        sph(x, y, z, 0.1, 0.1, 0.0, 0.07).min(sph(x, y, z, 0.9, 0.15, 0.0, 0.06)).min(sph(x, y, z, 0.85, 0.9, 0.0, 0.07)).min(sph(x, y, z, 0.12, 0.88, 0.0, 0.05))
                     },
                     1.0,
                 ),
@@ -198,15 +192,15 @@ fn outdoor_gates(add: &mut dyn FnMut(&str, Model)) {
                 p(|x, y, z| box0(x, y, z, 0.5, 0.5, -0.02, 0.48, 0.46, 0.02), 0.0),
                 p(
                     |x, y, z| {
-                        let mut dd = 1e9;
+                        let mut dd: f64 = 1e9;
                         for k in 0..4 {
-                            dd = math::min(dd, box_(x, y, z, 0.5, 0.12 + f64::from(k) * 0.25, 0.03, 0.2, 0.09, 0.02, 0.01));
+                            dd = dd.min(box_(x, y, z, 0.5, 0.12 + f64::from(k) * 0.25, 0.03, 0.2, 0.09, 0.02, 0.01));
                         }
                         dd
                     },
                     1.0,
                 ),
-                p(|x, y, z| math::min(box0(x, y, z, 0.27, 0.5, 0.04, 0.025, 0.5, 0.025), box0(x, y, z, 0.73, 0.5, 0.04, 0.025, 0.5, 0.025)), 2.0),
+                p(|x, y, z| box0(x, y, z, 0.27, 0.5, 0.04, 0.025, 0.5, 0.025).min(box0(x, y, z, 0.73, 0.5, 0.04, 0.025, 0.5, 0.025)), 2.0),
             ],
             o(0.1, 0.0),
         ),
@@ -239,11 +233,7 @@ fn doors(add: &mut dyn FnMut(&str, Model)) {
             0.86,
             vec![p(
                 |x, y, z| {
-                    math::min_n(&[
-                        box_(x, y, z, 0.5, 0.9, 0.42, 0.07, 0.02, 0.09, 0.02),
-                        box0(x, y, z, 0.5, 0.9, 0.62, 0.26, 0.015, 0.025),
-                        box0(x, y, z, 0.5, 0.9, 0.2, 0.26, 0.015, 0.025),
-                    ])
+                    box_(x, y, z, 0.5, 0.9, 0.42, 0.07, 0.02, 0.09, 0.02).min(box0(x, y, z, 0.5, 0.9, 0.62, 0.26, 0.015, 0.025)).min(box0(x, y, z, 0.5, 0.9, 0.2, 0.26, 0.015, 0.025))
                 },
                 2.0,
             )],
@@ -258,7 +248,7 @@ fn doors(add: &mut dyn FnMut(&str, Model)) {
             1.0,
             vec![
                 p(|x, y, z| sph(x, y, z, 0.5, 0.9, 0.58, 0.11), 3.0),
-                p(|x, y, z| math::min(box0(x, y, z, 0.5, 0.9, 0.3, 0.32, 0.015, 0.03), box0(x, y, z, 0.5, 0.9, 0.8, 0.28, 0.015, 0.03)), 2.0),
+                p(|x, y, z| box0(x, y, z, 0.5, 0.9, 0.3, 0.32, 0.015, 0.03).min(box0(x, y, z, 0.5, 0.9, 0.8, 0.28, 0.015, 0.03)), 2.0),
             ],
         ),
     );
@@ -269,17 +259,17 @@ fn doors(add: &mut dyn FnMut(&str, Model)) {
             vec![mat(r::MAGENTA).emit([255.0, 70.0, 230.0]), mat(r::STONE)],
             vec![
                 p(
-                    |x, y, z| math::min_n(&[ring_v(0.34, 0.035, 0.45)(x, y, z), box0(x, y, z, 0.5, 0.6, 0.45, 0.25, 0.01, 0.025), box0(x, y, z, 0.5, 0.6, 0.45, 0.025, 0.01, 0.25)]),
+                    |x, y, z| ring_v(0.34, 0.035, 0.45)(x, y, z).min(box0(x, y, z, 0.5, 0.6, 0.45, 0.25, 0.01, 0.025)).min(box0(x, y, z, 0.5, 0.6, 0.45, 0.025, 0.01, 0.25)),
                     0.0,
                 ),
-                p(|x, y, z| math::min(box0(x, y, z, 0.12, 0.6, 0.06, 0.08, 0.08, 0.06), box0(x, y, z, 0.88, 0.6, 0.06, 0.08, 0.08, 0.06)), 1.0),
+                p(|x, y, z| box0(x, y, z, 0.12, 0.6, 0.06, 0.08, 0.08, 0.06).min(box0(x, y, z, 0.88, 0.6, 0.06, 0.08, 0.08, 0.06)), 1.0),
             ],
             o(0.85, 0.1),
         ),
     );
     add(
         "o:gate:seal:done",
-        model(vec![mat(r::STONE)], vec![p(|x, y, z| math::min(box0(x, y, z, 0.12, 0.6, 0.06, 0.08, 0.08, 0.06), box0(x, y, z, 0.88, 0.6, 0.06, 0.08, 0.08, 0.06)), 0.0)], o(0.15, 0.1)),
+        model(vec![mat(r::STONE)], vec![p(|x, y, z| box0(x, y, z, 0.12, 0.6, 0.06, 0.08, 0.08, 0.06).min(box0(x, y, z, 0.88, 0.6, 0.06, 0.08, 0.08, 0.06)), 0.0)], o(0.15, 0.1)),
     );
     add(
         "o:gate:portal",
@@ -287,7 +277,7 @@ fn doors(add: &mut dyn FnMut(&str, Model)) {
             vec![mat(r::VIOLET).emit([180.0, 80.0, 255.0]), mat(r::DARK).emit([40.0, 10.0, 70.0]), mat(r::STONE)],
             vec![
                 p(ring_v(0.36, 0.06, 0.5), 0.0),
-                p(|x, y, z| if math::hypot2(x - 0.5, z - 0.5) < 0.31 { math::abs(y - 0.6) - 0.01 } else { 1e9 }, 1.0),
+                p(|x, y, z| if libm::hypot(x - 0.5, z - 0.5) < 0.31 { (y - 0.6).abs() - 0.01 } else { 1e9 }, 1.0),
                 p(|x, y, z| box_(x, y, z, 0.5, 0.6, 0.04, 0.4, 0.12, 0.04, 0.01), 2.0),
             ],
             o(0.95, 0.1),
@@ -297,15 +287,15 @@ fn doors(add: &mut dyn FnMut(&str, Model)) {
         "o:gate:portal:done",
         model(vec![mat(r::STONE), mat(r::VIOLET)], vec![p(|x, y, z| box_(x, y, z, 0.5, 0.6, 0.04, 0.4, 0.12, 0.04, 0.01), 0.0), p(ring_v(0.36, 0.05, 0.5), 1.0)], o(0.95, 0.1)),
     );
-    let spear: Part = p(|x, y, z| math::min(cyl_z(x, y, z, 0.78, 0.6, 0.0, 0.95, 0.02), cone_z(x, y, z, 0.78, 0.6, 0.95, 0.15, 0.05)), 3.0);
-    add("o:guard", figure(mat(r::CLOTH).id(MAT::TINT), vec![spear], Some(p(|x, y, z| math::max(sph(x, y, z, 0.5, 0.56, 0.62, 0.17), 0.6 - z), 3.0))));
+    let spear: Part = p(|x, y, z| cyl_z(x, y, z, 0.78, 0.6, 0.0, 0.95, 0.02).min(cone_z(x, y, z, 0.78, 0.6, 0.95, 0.15, 0.05)), 3.0);
+    add("o:guard", figure(mat(r::CLOTH).id(MAT::TINT), vec![spear], Some(p(|x, y, z| sph(x, y, z, 0.5, 0.56, 0.62, 0.17).max(0.6 - z), 3.0))));
     add(
         "o:gate:moon",
         door(
             mat(&["#1a2040", "#2a3260", "#3c4888", "#5a68b0"]),
             0.82,
             0.92,
-            vec![p(|x, y, z| math::max(sph(x, y, z, 0.5, 0.9, 0.55, 0.13), -sph(x, y, z, 0.56, 0.86, 0.6, 0.11)), 2.0)],
+            vec![p(|x, y, z| sph(x, y, z, 0.5, 0.9, 0.55, 0.13).max(-sph(x, y, z, 0.56, 0.86, 0.6, 0.11)), 2.0)],
         ),
     );
     add("o:gate:moon:done", arch(mat(r::STONE), mat(&["#202a50", "#3a4a80"]).emit([40.0, 60.0, 120.0]), 0.9, 0.92));
@@ -319,11 +309,8 @@ fn doors(add: &mut dyn FnMut(&str, Model)) {
                 |x, y, z| {
                     let mut d = sph(x, y, z, 0.5, 0.9, 0.55, 0.09);
                     for k in 0..8 {
-                        let a = (f64::from(k) / 8.0) * math::PI * 2.0;
-                        d = math::min(
-                            d,
-                            capsule(x, y, z, 0.5 + math::cos(a) * 0.12, 0.9, 0.55 + math::sin(a) * 0.12, 0.5 + math::cos(a) * 0.19, 0.9, 0.55 + math::sin(a) * 0.19, 0.02),
-                        );
+                        let a = (f64::from(k) / 8.0) * PI * 2.0;
+                        d = d.min(capsule(x, y, z, 0.5 + libm::cos(a) * 0.12, 0.9, 0.55 + libm::sin(a) * 0.12, 0.5 + libm::cos(a) * 0.19, 0.9, 0.55 + libm::sin(a) * 0.19, 0.02));
                     }
                     d
                 },
@@ -341,9 +328,9 @@ fn doors(add: &mut dyn FnMut(&str, Model)) {
             vec![
                 p(
                     |x, y, z| {
-                        let mut d = 1e9;
+                        let mut d: f64 = 1e9;
                         for k in 0..5 {
-                            d = math::min(d, box0(x, y, z, 0.22 + f64::from(k) * 0.14, 0.92, 0.42, 0.018, 0.02, 0.42));
+                            d = d.min(box0(x, y, z, 0.22 + f64::from(k) * 0.14, 0.92, 0.42, 0.018, 0.02, 0.42));
                         }
                         d
                     },
@@ -372,10 +359,10 @@ fn doors(add: &mut dyn FnMut(&str, Model)) {
                 vec![p(
                     move |x, y, z| {
                         let (u, v) = rot(x, y);
-                        let mut dd = 1e9;
+                        let mut dd: f64 = 1e9;
                         for off in [-0.16, 0.12] {
-                            let a = math::abs(u) * 0.8 + (off - v);
-                            dd = math::min(dd, math::max_n(&[math::abs(a) - 0.05, math::abs(u) - 0.25, math::abs(z) - 0.02]));
+                            let a = u.abs() * 0.8 + (off - v);
+                            dd = dd.min((a.abs() - 0.05).max(u.abs() - 0.25).max(z.abs() - 0.02));
                         }
                         dd
                     },
@@ -445,7 +432,7 @@ pub fn object_models() -> Vec<ObjSpec> {
 fn jambs(h: f64) -> Model {
     model(
         vec![mat(&["#3e3a46", "#615d6c", "#8b8797", "#b9b5c3"]).bias(0.3)],
-        vec![p(move |x, y, z| math::min(box_(x, y, z, 0.5, 0.09, h / 2.0, 0.11, 0.09, h / 2.0, 0.02), box_(x, y, z, 0.5, 0.91, h / 2.0, 0.11, 0.09, h / 2.0, 0.02)), 0.0)],
+        vec![p(move |x, y, z| box_(x, y, z, 0.5, 0.09, h / 2.0, 0.11, 0.09, h / 2.0, 0.02).min(box_(x, y, z, 0.5, 0.91, h / 2.0, 0.11, 0.09, h / 2.0, 0.02)), 0.0)],
         o(h + 0.05, 0.1),
     )
 }
@@ -453,10 +440,10 @@ fn jambs(h: f64) -> Model {
 /// rotate a face-on model a quarter turn about the tile centre, mirrored through its door plane `p0`
 fn side_of(m: &Model, p0: f64) -> Model {
     // x is squashed 0.45x so the edge-on door is ~2.2x thicker than its face-on leaf: it must read at 2x zoom
-    let map = move |x: f64, y: f64| (y, p0 + math::abs(x - 0.5) * 0.45);
+    let map = move |x: f64, y: f64| (y, p0 + (x - 0.5).abs() * 0.45);
     let (sdf, mt): (Sdf, Sdf) = (m.sdf.clone(), m.mat.clone());
     Model {
-        pad_x: Some(math::max(m.pad_x.unwrap_or(0.25), 0.1)),
+        pad_x: Some(m.pad_x.unwrap_or(0.25).max(0.1)),
         sdf: Rc::new(move |x, y, z| {
             let (u, v) = map(x, y);
             sdf(u, v, z)

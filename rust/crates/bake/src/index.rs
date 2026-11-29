@@ -39,7 +39,7 @@ use crate::sdf::render_model;
 use crate::sheet::{frame_of, pack_sheet, to_alpha, AssetSheet, Cursor, Frame, Sprite};
 use content::{prop, GROUND_IDS, PROP_IDS};
 use indexmap::IndexMap;
-use jsnum::math;
+use std::f64::consts::SQRT_2;
 use pcore::env::perf_now;
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -87,7 +87,7 @@ pub fn bake_atlas(scale: f64) -> AssetSheet {
         sprites.entry(k).or_default().push(s);
     }
     // room is kept for the wall tiles, which are baked as the map shows them (bake/walls.rs)
-    let sheet = pack_sheet(&sprites, math::min(8192.0, 1024.0 * scale) as usize, 1024.0, 16.0 * 16.0 * scale);
+    let sheet = pack_sheet(&sprites, (1024.0 * scale).min(8192.0) as usize, 1024.0, 16.0 * 16.0 * scale);
     LAST_BAKE_MS.with(|c| c.set(perf_now() - t0));
     sheet
 }
@@ -189,8 +189,8 @@ fn diagonal_mask(c: u32, scale: f64) -> Sprite {
     // diagonal itself, a height blend lets the two grounds' relief move it
     for y in 0..n {
         for x in 0..n {
-            let sd = (math::abs(x as f64 + 0.5 - cx) + math::abs(y as f64 + 0.5 - cy) - nf) / scale / math::SQRT2;
-            let wgt = math::max(0.0, math::min(1.0, 0.5 - sd / 7.0));
+            let sd = ((x as f64 + 0.5 - cx).abs() + (y as f64 + 0.5 - cy).abs() - nf) / scale / SQRT_2;
+            let wgt = (0.5 - sd / 7.0).clamp(0.0, 1.0);
             if wgt <= 0.0 {
                 continue;
             }
@@ -303,7 +303,7 @@ impl SpriteSheet {
     pub fn new(px_per_tile: f64, max_tex: f64) -> SpriteSheet {
         let scale = Self::scale_for(px_per_tile);
         // room for a world's worth of sprites at this scale, within what the GPU takes
-        let side = math::min(max_tex, if scale <= 1.0 { 2048.0 } else if scale <= 2.0 { 4096.0 } else { 8192.0 });
+        let side = max_tex.min(if scale <= 1.0 { 2048.0 } else if scale <= 2.0 { 4096.0 } else { 8192.0 });
         SpriteSheet {
             w: side,
             h: side,
@@ -371,7 +371,7 @@ impl SpriteSheet {
                 list.push(frame_of(&s, c.x, c.y));
                 let (x, y) = (c.x, c.y);
                 c.x += s.w as f64 + 1.0;
-                c.row_h = math::max(c.row_h, s.h as f64);
+                c.row_h = c.row_h.max(s.h as f64);
                 self.uploads.push(SpriteUpload { x, y, sprite: s });
             }
             if !self.full {
