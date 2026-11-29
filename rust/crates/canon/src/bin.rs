@@ -192,44 +192,6 @@ impl Bin for serde_json::Value {
     }
 }
 
-/// `JsMap`: its entries in insertion order.
-impl<K: Bin + std::hash::Hash + Eq + Clone, V: Bin> Bin for jsnum::JsMap<K, V> {
-    fn put(&self, o: &mut Vec<u8>) {
-        put_len(self.len(), o);
-        for (k, v) in self.iter() {
-            k.put(o);
-            v.put(o);
-        }
-    }
-    fn get(r: &mut Reader) -> crate::Result<Self> {
-        let n = r.len()?;
-        let mut m = jsnum::JsMap::new();
-        for _ in 0..n {
-            let k = K::get(r)?;
-            m.set(k, V::get(r)?);
-        }
-        Ok(m)
-    }
-}
-
-/// `JsSet`: its values in insertion order.
-impl<T: Bin + std::hash::Hash + Eq + Clone> Bin for jsnum::JsSet<T> {
-    fn put(&self, o: &mut Vec<u8>) {
-        put_len(self.len(), o);
-        for x in self.iter() {
-            x.put(o);
-        }
-    }
-    fn get(r: &mut Reader) -> crate::Result<Self> {
-        let n = r.len()?;
-        let mut s = jsnum::JsSet::new();
-        for _ in 0..n {
-            s.add(T::get(r)?);
-        }
-        Ok(s)
-    }
-}
-
 /// `IndexMap`: its entries in order.
 impl<K: Bin + std::hash::Hash + Eq, V: Bin> Bin for indexmap::IndexMap<K, V> {
     fn put(&self, o: &mut Vec<u8>) {
