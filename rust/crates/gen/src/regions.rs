@@ -55,7 +55,7 @@ pub struct StackSpec<'a> {
     pub on_portal: &'a mut dyn FnMut(&mut Ctx, RegionId, PId) -> Result<(), String>,
 }
 
-fn likes_of(biome: BiomeId) -> &'static [&'static str] {
+fn likes_of(biome: BiomeId) -> &'static [ItemId] {
     BIOMES.iter().find(|b| b.id == biome).map_or(&[], |b| b.likes)
 }
 
@@ -105,7 +105,7 @@ pub fn build_stack(ctx: &mut Ctx, spec: StackSpec) -> Result<usize, String> {
     // region graph: only regions that touch may be connected
     let regions = &ctx.stacks[si].regions;
     let biome_of: HashMap<String, BiomeId> = regions.iter().map(|r| (r.id.clone(), r.biome)).collect();
-    let likes = |a: &str, b: &str| -> Vec<ItemKey> { likes_of(biome_of[a]).iter().chain(likes_of(biome_of[b])).map(|s| s.to_string()).collect() };
+    let likes = |a: &str, b: &str| -> Vec<ItemKey> { likes_of(biome_of[a]).iter().chain(likes_of(biome_of[b])).map(|i| i.key()).collect() };
     let mut inp = LockGraphInput::new(
         regions.iter().map(|r| r.id.clone()).collect(),
         regions[entry_region].id.clone(),
