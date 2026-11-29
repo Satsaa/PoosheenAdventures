@@ -1,12 +1,14 @@
 //! Per-dimension data (layout, overview, lights, masks) and the terrain chunks: renderer.ts from
 //! `freeChunk` to `blitLayer`.
 
-use super::{prog, Chunk, DimGL, LitRenderer, TILE_PX};
+use super::{prog, Chunk, ChunkKey, DimGL, LitRenderer, TILE_PX};
 use crate::gl::{del_framebuffer, del_texture, framebuffer, texture, TexOpts};
-use crate::sources::{DimMetaIn, DimView, FrameSources, InstBuf, TileRect, WallPatterns};
+use crate::sources::{DimMetaIn, DimView, FrameSources, InstBuf, TileRect};
+use indexmap::IndexMap;
 use jsnum::math::{ceil, floor, max, min};
 use pcore::env::perf_now;
-use pcore::types::T;
+use pcore::types::{DimKind, T};
+use render::terrain::WallPatterns;
 use std::collections::HashSet;
 use std::rc::Rc;
 use web_sys::{WebGl2RenderingContext as Gl, WebGlTexture};
@@ -26,23 +28,20 @@ impl<S: FrameSources> LitRenderer<S> {
 
     pub(super) fn free_dims(&mut self, keep: Option<&HashSet<String>>) {
         let (gl, lost) = (&self.gl, self.lost());
-        let ids: Vec<String> = self.dims.keys().cloned().collect();
-        for id in ids {
-            if keep.is_some_and(|k| k.contains(&id)) {
-                continue;
+        self.dims.retain(|id, d| {
+            if keep.is_some_and(|k| k.contains(id)) {
+                return true;
             }
-            let d = self.dims.get_mut(&id).expect("listed");
             for c in d.chunks.values() {
                 Self::free_chunk(gl, lost, c);
             }
-            d.chunks.clear();
             if !lost {
                 d.ov_tex.iter().for_each(|t| del_texture(gl, Some(t)));
                 del_texture(gl, Some(&d.mask));
                 del_texture(gl, Some(&d.lift_tex));
             }
-            self.dims.delete(&id);
-        }
+            false
+        });
     }
 
     /// Per-dimension data: layout, overview textures, light grid, mask. O(tiles) CPU, no chunk is
@@ -54,7 +53,7 @@ impl<S: FrameSources> LitRenderer<S> {
                 return d.id.clone();
             }
         }
-        if self.dims.has(dim.id()) {
+        if self.dims.contains_key(dim.id()) {
             let keep: HashSet<String> = self.dims.keys().filter(|k| k.as_str() != dim.id()).cloned().collect();
             self.free_dims(Some(&keep));
         }
@@ -64,7 +63,7 @@ impl<S: FrameSources> LitRenderer<S> {
         let (w, h) = (dim.w(), dim.h());
         let n = (w * h) as usize;
         let lift: Vec<f32> = (0..n).map(|i| (lay.lift_px[i] as f64 / TILE_PX) as f32).collect();
-        let under = dim.kind() == "underworld" || dim.kind() == "interior";
+        let under = matches!(dim.kind(), DimKind::Underworld | DimKind::Interior);
         let opx = self.src.overview_px(w, ceil(lay.h / TILE_PX), self.max_tex);
         let mut ov = self.src.build_overview(dim, &lift, lay.void_lift_px / TILE_PX, lay.top / TILE_PX, (lay.h - lay.top) / TILE_PX - h, opx, under, &lay);
         let tex = |data: &[u8], mip: bool, nearest: bool| {
@@ -146,10 +145,10 @@ impl<S: FrameSources> LitRenderer<S> {
             mask,
             mask_data,
             mood: Rc::new(mood),
-            chunks: jsnum::JsMap::new(),
+            chunks: IndexMap::new(),
             last_use: perf_now(),
         };
-        self.dims.set(dim.id().to_owned(), d);
+        self.dims.insert(dim.id().to_owned(), d);
         dim.id().to_owned()
     }
 
@@ -242,7 +241,7 @@ impl<S: FrameSources> LitRenderer<S> {
     }
 
     /// Compose one 512x512 chunk of a dimension's static G-buffer; returns its key.
-    pub(super) fn compose_chunk(&mut self, id: &str, dim: &S::Dim, cx: f64, cy: f64) -> Result<i64, String> {
+    pub(super) fn compose_chunk(&mut self, id: &str, dim: &S::Dim, cx: f64, cy: f64) -> Result<ChunkKey, String> {
         let gl = self.gl.clone();
         let _t0 = perf_now();
         let lin = TexOpts { min: Some(Gl::LINEAR), mag: Some(Gl::NEAREST), ..Default::default() };
@@ -278,36 +277,30 @@ impl<S: FrameSources> LitRenderer<S> {
             gl.bind_texture(Gl::TEXTURE_2D, Some(tx));
             gl.generate_mipmap(Gl::TEXTURE_2D);
         }
-        let key = (cx + cy * 4096.0) as i64;
+        let key = (cx as i64, cy as i64);
         let c = Chunk { cx, cy, tex, fbo, last_use: perf_now() };
-        self.dims.get_mut(id).expect("prepared").chunks.set(key, c);
+        self.dims.get_mut(id).expect("prepared").chunks.insert(key, c);
         Ok(key)
     }
 
     /// Evict least-recently-used chunks beyond the budget; chunks of `pinned` (dimension `pin_dim`) are never evicted.
-    pub(super) fn evict(&mut self, pin_dim: &str, pinned: &HashSet<i64>, budget: f64) {
-        let mut n = self.chunk_count() as f64;
+    pub(super) fn evict(&mut self, pin_dim: &str, pinned: &HashSet<ChunkKey>, budget: usize) {
+        let n = self.chunk_count();
         if n <= budget {
             return;
         }
-        let mut all: Vec<(String, i64, f64)> = vec![];
-        for d in self.dims.values() {
-            for (k, c) in d.chunks.iter() {
-                if !(d.id == pin_dim && pinned.contains(k)) {
-                    all.push((d.id.clone(), *k, c.last_use));
-                }
-            }
-        }
+        let mut all: Vec<(String, ChunkKey, f64)> = self
+            .dims
+            .values()
+            .flat_map(|d| d.chunks.iter().filter(|(k, _)| !(d.id == pin_dim && pinned.contains(k))).map(|(k, c)| (d.id.clone(), *k, c.last_use)))
+            .collect();
+        // (stable: chunks used at the same time go in the order they were composed)
         all.sort_by(|a, b| jsnum::ordering(a.2 - b.2));
         let lost = self.lost();
-        for (id, k, _) in all {
-            if n <= budget {
-                break;
-            }
+        for (id, k, _) in all.into_iter().take(n - budget) {
             let d = self.dims.get_mut(&id).expect("listed");
-            Self::free_chunk(&self.gl, lost, d.chunks.get(&k).expect("listed"));
-            d.chunks.delete(&k);
-            n -= 1.0;
+            let c = d.chunks.shift_remove(&k).expect("listed");
+            Self::free_chunk(&self.gl, lost, &c);
         }
     }
 

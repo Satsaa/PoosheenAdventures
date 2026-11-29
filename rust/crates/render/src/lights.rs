@@ -28,35 +28,27 @@ pub struct Light {
 
 /// Uniform grid over a dimension so huge worlds only look at the lights near the view.
 pub struct LightGrid {
-    // (looked up by cell only, never iterated)
-    cells: HashMap<i64, Vec<Light>>,
+    // by cell (x, y); looked up only, never iterated
+    cells: HashMap<(i64, i64), Vec<Light>>,
     pub cell: f64,
 }
 
 impl LightGrid {
     /// (`cell` is 16 in the TS by default)
     pub fn new(lights: Vec<Light>, cell: f64) -> Self {
-        let mut cells: HashMap<i64, Vec<Light>> = HashMap::new();
+        let mut cells: HashMap<(i64, i64), Vec<Light>> = HashMap::new();
         for l in lights {
-            let k = math::floor(l.x / cell) + math::floor(l.y / cell) * 65536.0;
-            cells.entry(k as i64).or_default().push(l);
+            cells.entry((math::floor(l.x / cell) as i64, math::floor(l.y / cell) as i64)).or_default().push(l);
         }
         Self { cells, cell }
     }
     pub fn query(&self, x0: f64, y0: f64, x1: f64, y1: f64, mut cb: impl FnMut(&Light)) {
         let (c, m) = (self.cell, 6.0); // lights reach a few tiles beyond their cell
-        let mut cy = math::floor((y0 - m) / c);
-        while cy <= math::floor((y1 + m) / c) {
-            let mut cx = math::floor((x0 - m) / c);
-            while cx <= math::floor((x1 + m) / c) {
-                if let Some(l) = self.cells.get(&((cx + cy * 65536.0) as i64)) {
-                    for x in l {
-                        cb(x);
-                    }
-                }
-                cx += 1.0;
+        let cell = |v: f64| math::floor(v / c) as i64;
+        for cy in cell(y0 - m)..=cell(y1 + m) {
+            for cx in cell(x0 - m)..=cell(x1 + m) {
+                self.cells.get(&(cx, cy)).into_iter().flatten().for_each(&mut cb);
             }
-            cy += 1.0;
         }
     }
 }
@@ -202,7 +194,7 @@ pub fn object_lights(objs: &[ObjLightIn], night: f64) -> Vec<Light> {
     out
 }
 
-#[derive(Canon, Clone, Debug, PartialEq)]
+#[derive(Canon, Clone, Debug, Default, PartialEq)]
 pub struct Mood {
     /** scene exposure (multiplied by the graphics setting) */
     pub exposure: f64,

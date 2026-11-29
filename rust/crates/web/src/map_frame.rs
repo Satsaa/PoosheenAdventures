@@ -1,16 +1,15 @@
 //! The frame of `demo/src/render/mapView.ts`: objects, actors and fades, and the lit renderer's frame.
 //! The 2D overlay drawn over it is in `map_overlay.rs`.
 
-use crate::engine::light;
 use crate::map_state::{St, FADE_SECS, FRESH_SECS, NO_GL_MSG};
 use crate::map_view::Inner;
 use bake::creatures::{creature_for, FLYERS};
 use content::{is_building, T};
-use gl::frame::{Actor, Cam as GCam, LitFrame, ObjDraw, Particle};
+use gl::frame::{Actor, Cam as GCam, Clip, LitFrame, ObjDraw, Particle};
 use gl::sources::DimMetaIn;
 use jsnum::math;
 use pcore::rng::hash_str;
-use pcore::types::{Dimension, MapObject, ObjKind};
+use pcore::types::{Dimension, Dir, MapObject, ObjKind};
 use render::lights::{object_lights, ObjLightIn};
 use render::objects::npc_color;
 use render::util::{clamp, hex_rgb};
@@ -46,7 +45,7 @@ impl St {
         };
         let ph = f64::from(hash_str(&o.id) % 1000) / 1000.0 * ROUGH_TAU;
         let moving = !self.reduced && self.g.animation;
-        let (mut dx, mut dy, mut dir, mut clip) = (0.0, 0.0, "s", "idle");
+        let (mut dx, mut dy, mut dir, mut clip) = (0.0, 0.0, Dir::S, Clip::Idle);
         if moving && o.kind == ObjKind::Enemy {
             let fly = FLYERS.contains(&kind);
             let t0 = self.t * (if kind == "wisp" { 0.25 } else { 0.45 }) + ph;
@@ -57,30 +56,30 @@ impl St {
             dy = ay * math::sin(u * 0.7 + 1.0);
             let (vx, vy) = (ax * math::cos(u) * du, ay * 0.7 * math::cos(u * 0.7 + 1.0) * du);
             if du > 0.35 {
-                clip = "walk";
+                clip = Clip::Walk;
                 dir = if math::abs(vx) > math::abs(vy) {
                     if vx > 0.0 {
-                        "e"
+                        Dir::E
                     } else {
-                        "w"
+                        Dir::W
                     }
                 } else if vy > 0.0 {
-                    "s"
+                    Dir::S
                 } else {
-                    "n"
+                    Dir::N
                 };
             }
         }
         let (x, y) = (o.x + dx, o.y + dy);
         let (tx, ty) = (clamp(math::round(x), 0.0, d.w as f64 - 1.0), clamp(math::round(y), 0.0, d.h as f64 - 1.0));
-        let tint = if o.kind == ObjKind::Npc { hex_rgb(npc_color(o)).iter().map(|v| v / 255.0).collect() } else { vec![1.0, 1.0, 1.0] };
+        let tint = if o.kind == ObjKind::Npc { hex_rgb(npc_color(o)).map(|v| v / 255.0) } else { [1.0, 1.0, 1.0] };
         Actor {
             kind: kind.to_string(),
             x,
             y,
             tile: ty * d.w as f64 + tx,
-            dir: dir.to_string(),
-            clip: clip.to_string(),
+            dir,
+            clip,
             at: if moving { self.t + ph } else { 0.0 },
             tint,
             e: if kind == "wisp" { 1.0 + self.sun.night } else { 1.0 },
@@ -214,9 +213,9 @@ impl Inner {
         if let Some(g) = gd {
             st.ensure_meta(g);
         }
-        let lights: Vec<_> = object_lights(&lz, st.sun.night).iter().map(light).collect();
+        let lights = object_lights(&lz, st.sun.night);
         let parts: Option<Vec<Particle>> = (!st.reduced).then(|| {
-            st.particles.list.iter().map(|p| Particle { k: format!("{:?}", p.k).to_lowercase(), x: p.x, y: p.y, life: p.life, max: p.max, size: p.size, col: p.col.to_string(), ph: p.ph }).collect()
+            st.particles.list.iter().map(|p| Particle { k: p.k, x: p.x, y: p.y, life: p.life, max: p.max, size: p.size, col: p.col.to_string(), ph: p.ph }).collect()
         });
         let rs_fix = (st.g.integer_zoom && (s * st.dpr) / 16.0 >= 1.0).then(|| st.dpr / st.int_div());
         let m = &st.metas[&d.id];
@@ -240,7 +239,7 @@ impl Inner {
             fresh,
             actors: &actors,
             gfx: &st.gl_g,
-            sun: Some(&st.gl_sun),
+            sun: Some(&st.sun),
             rs_fix,
         };
         if let Err(e) = lit.render(&frame) {

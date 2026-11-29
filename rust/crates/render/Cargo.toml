@@ -13,4 +13,5 @@ pcore = { path = "../pcore" }
 content = { path = "../content" }
 bake = { path = "../bake" }
 canon = { path = "../canon" }
+indexmap = "2"
 shape = { path = "../shape" }

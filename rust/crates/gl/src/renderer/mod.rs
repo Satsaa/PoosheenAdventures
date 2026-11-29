@@ -26,7 +26,10 @@ mod sheets;
 use crate::gl::{framebuffer, gl_stats, program, texture, GlStats, Prog, TexOpts};
 use crate::shaders::*;
 use crate::sources::{FrameSources, InstBuf, Layout, Mood, Overview, SheetInfo, FLOATS};
-use jsnum::JsMap;
+use indexmap::IndexMap;
+use pcore::types::DimKind;
+use render::util::{hex_rgb, Rgb};
+use std::collections::HashMap;
 use std::rc::Rc;
 use wasm_bindgen::JsCast;
 use web_sys::{
@@ -38,7 +41,10 @@ pub const TILE_PX: f64 = 16.0;
 /// never show more than this many chunks at once (big screens zoomed out use the overview)
 const MAX_VISIBLE_CHUNKS: f64 = 40.0;
 /// LRU budget (each chunk = 4 x 512x512 RGBA8 = 4 MB)
-const CHUNK_BUDGET: f64 = 48.0;
+const CHUNK_BUDGET: usize = 48;
+
+/// a chunk's (column, row)
+type ChunkKey = (i64, i64);
 
 struct Chunk {
     cx: f64,
@@ -63,37 +69,37 @@ struct DimGL<S: FrameSources> {
     lift_tex: WebGlTexture,
     props: S::PropGrid,
     mood: Rc<Mood>,
-    /// key: cx + cy * 4096
-    chunks: JsMap<i64, Chunk>,
+    /// by (cx, cy), in the order composed: eviction breaks ties of last use by it
+    chunks: IndexMap<ChunkKey, Chunk>,
     last_use: f64,
 }
 
 /// `litStats`: the parts other code reads
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct LitStats {
-    pub lights_active: f64,
+    pub lights_active: usize,
     pub counts: Counts,
-    pub chunks_live: f64,
-    pub chunks_composed_last_frame: f64,
-    pub pending_chunks: f64,
+    pub chunks_live: usize,
+    pub chunks_composed_last_frame: usize,
+    pub pending_chunks: usize,
 }
 
 /// instance counts of a frame
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Counts {
-    pub props: f64,
-    pub casters: f64,
-    pub actors: f64,
-    pub objects: f64,
+    pub props: usize,
+    pub casters: usize,
+    pub actors: usize,
+    pub objects: usize,
 }
 
 /// How many tiles of height one tile of ground lift counts as for light and shadow, per layer (graphics settings).
-fn depth_of(g: &crate::frame::Gfx, kind: &str) -> f64 {
+fn depth_of(g: &crate::frame::Gfx, kind: DimKind) -> f64 {
     match kind {
-        "overworld" => g.depth_overworld,
-        "underworld" => g.depth_underworld,
-        "sky" => g.depth_sky,
-        _ => g.depth_interior,
+        DimKind::Overworld => g.depth_overworld,
+        DimKind::Underworld => g.depth_underworld,
+        DimKind::Sky => g.depth_sky,
+        DimKind::Interior => g.depth_interior,
     }
 }
 
@@ -127,7 +133,8 @@ pub struct LitRenderer<S: FrameSources> {
     vao_empty: Option<WebGlVertexArrayObject>,
     inst_buf: Option<WebGlBuffer>,
     point_buf: Option<WebGlBuffer>,
-    dims: JsMap<String, DimGL<S>>,
+    /// by dimension id, in the order prepared: freeing and eviction go in that order
+    dims: IndexMap<String, DimGL<S>>,
     world: Option<S::World>,
     iw: f64,
     ih: f64,
@@ -168,11 +175,12 @@ pub struct LitRenderer<S: FrameSources> {
     occ_fbo: Option<WebGlFramebuffer>,
     depth_rb: Option<WebGlRenderbuffer>,
     outline_k: [f64; 3],
-    light_w: JsMap<String, f64>,
+    /// the active lights' weights (fading in and out), by light key
+    light_w: HashMap<String, f64>,
     light_dim: Option<String>,
     lp: Vec<f32>,
     lc: Vec<f32>,
-    col_cache: JsMap<String, [f64; 3]>,
+    col_cache: HashMap<String, Rgb>,
     /// frame pixels per bloom pixel
     bd: f64,
     sea_avg_at: (Option<f64>, [f64; 3]),
@@ -231,7 +239,7 @@ impl<S: FrameSources> LitRenderer<S> {
             vao_empty: None,
             inst_buf: None,
             point_buf: None,
-            dims: JsMap::new(),
+            dims: IndexMap::new(),
             world: None,
             iw: 0.0,
             ih: 0.0,
@@ -268,11 +276,11 @@ impl<S: FrameSources> LitRenderer<S> {
             occ_fbo: None,
             depth_rb: None,
             outline_k: [0.35, 0.35, 0.0],
-            light_w: JsMap::new(),
+            light_w: HashMap::new(),
             light_dim: None,
             lp: vec![0.0; MAX_LIGHTS * 4],
             lc: vec![0.0; MAX_LIGHTS * 4],
-            col_cache: JsMap::new(),
+            col_cache: HashMap::new(),
             bd: 4.0,
             sea_avg_at: (None, [0.03, 0.1, 0.25]),
         }
@@ -382,21 +390,18 @@ impl<S: FrameSources> LitRenderer<S> {
     }
 
     /// `[r, g, b]` (0..1) of a css colour (`rgb(...)`, `rgba(...)` or hex)
-    fn rgb(&mut self, col: &str) -> [f64; 3] {
+    fn rgb(&mut self, col: &str) -> Rgb {
         if let Some(c) = self.col_cache.get(col) {
             return *c;
         }
-        let c = match rgb_fn(col) {
-            Some(m) => [m[0] / 255.0, m[1] / 255.0, m[2] / 255.0],
-            None => hex_rgb(col).map(|v| v / 255.0),
-        };
-        self.col_cache.set(col.to_owned(), c);
+        let c = rgb_fn(col).unwrap_or_else(|| hex_rgb(col)).map(|v| v / 255.0);
+        self.col_cache.insert(col.to_owned(), c);
         c
     }
 }
 
 /// `/rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(col)`, the three numbers
-fn rgb_fn(col: &str) -> Option<[f64; 3]> {
+fn rgb_fn(col: &str) -> Option<Rgb> {
     let at = col.find("rgb(").or_else(|| col.find("rgba("))?;
     let rest = &col[at..];
     let rest = &rest[rest.find('(')? + 1..];
@@ -414,19 +419,4 @@ fn rgb_fn(col: &str) -> Option<[f64; 3]> {
         s = &s[n..];
     }
     Some(out)
-}
-
-/// `hexRgb` (render/util.ts)
-fn hex_rgb(hex: &str) -> [f64; 3] {
-    let mut h: String = hex.replacen('#', "", 1);
-    if h.encode_utf16().count() == 3 {
-        let c: Vec<char> = h.chars().collect();
-        h = [c[0], c[0], c[1], c[1], c[2], c[2]].iter().collect();
-    }
-    let six: String = h.chars().take(6).collect();
-    let n = jsnum::parse_int_radix(&six, 16.0);
-    if !n.is_finite() {
-        return [128.0, 128.0, 128.0];
-    }
-    [jsnum::conv::and(jsnum::shr(n, 16.0) as f64, 255.0) as f64, jsnum::conv::and(jsnum::shr(n, 8.0) as f64, 255.0) as f64, jsnum::conv::and(n, 255.0) as f64]
 }

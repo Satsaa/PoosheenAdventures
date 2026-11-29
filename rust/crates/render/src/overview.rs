@@ -197,13 +197,16 @@ pub struct AtlasColors<'s> {
     sheet: &'s AssetSheet,
     under: bool,
     // (all looked up only, never iterated)
-    cache: HashMap<String, Option<Rgb>>,
+    cache: HashMap<AvgKey, Option<Rgb>>,
     g_c: HashMap<u8, Rgb>,
     f_c: HashMap<u8, Rgb>,
     d_c: HashMap<u32, Option<Rgb>>,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+/// what `avg` averages: a frame's key, the layer, and the rows of it
+type AvgKey = (String, Layer, Option<(u32, u32)>);
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
 enum Layer {
     Alb,
     Emi,
@@ -214,8 +217,9 @@ pub fn atlas_colors(sheet: &AssetSheet, under: bool) -> AtlasColors<'_> {
 }
 
 impl AtlasColors<'_> {
-    fn avg(&mut self, key: &str, layer: Layer, rows: Option<(f64, f64)>) -> Option<Rgb> {
-        let ck = format!("{key}{}{}", if layer == Layer::Alb { "alb" } else { "emi" }, rows.map_or(String::new(), |r| format!("{},{}", jsnum::to_js_string(r.0), jsnum::to_js_string(r.1))));
+    /// the average colour of a frame's opaque texels (`rows`: only rows from..to of it)
+    fn avg(&mut self, key: &str, layer: Layer, rows: Option<(u32, u32)>) -> Option<Rgb> {
+        let ck = (key.to_owned(), layer, rows);
         if let Some(c) = self.cache.get(&ck) {
             return *c;
         }
@@ -225,8 +229,8 @@ impl AtlasColors<'_> {
         if let Some(f) = f {
             let src = if layer == Layer::Alb { &s.albedo } else { &s.emissive };
             // (a frame's size is in px; its texels are f.s times as many)
-            let y_end = rows.map_or(f.h, |r| math::min(f.h, r.1)) * f.s;
-            let mut y = rows.map_or(0.0, |r| r.0) * f.s;
+            let y_end = rows.map_or(f.h, |r| math::min(f.h, f64::from(r.1))) * f.s;
+            let mut y = rows.map_or(0.0, |r| f64::from(r.0)) * f.s;
             while y < y_end {
                 let mut x = 0.0;
                 while x < f.w * f.s {
@@ -262,7 +266,7 @@ impl OverviewColors for AtlasColors<'_> {
         if let Some(c) = self.f_c.get(&g) {
             return *c;
         }
-        let c = self.avg(&format!("f:{g}"), Layer::Alb, Some((3.0, 14.0))).unwrap_or([40.0, 30.0, 30.0]);
+        let c = self.avg(&format!("f:{g}"), Layer::Alb, Some((3, 14))).unwrap_or([40.0, 30.0, 30.0]);
         self.f_c.insert(g, c);
         c
     }

@@ -7,6 +7,7 @@
 use crate::engine::EngineSources;
 use crate::golden::{GoldenDim, GoldenObj, GoldenSources, Recorded};
 use crate::sources::*;
+use bake::creatures::{ClipName, Dir};
 use canon::serde_json::Value;
 use canon::Canon;
 use pcore::types::{Dimension, World};
@@ -189,7 +190,7 @@ impl FrameSources for CheckedSources {
         self.golden.char_mark_all();
         self.engine.char_mark_all();
     }
-    fn char_get(&mut self, kind: &str, clip: &str, dir: &str) -> Option<CharFrames> {
+    fn char_get(&mut self, kind: &str, clip: ClipName, dir: Dir) -> Option<CharFrames> {
         let (g, e) = (self.golden.char_get(kind, clip, dir), self.engine.char_get(kind, clip, dir));
         self.check("charGet", g, e)
     }

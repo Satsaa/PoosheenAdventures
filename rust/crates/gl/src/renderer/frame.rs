@@ -1,11 +1,15 @@
 //! `render(f)`, its first half: the view, the chunks it needs, the screen G-buffer and the standing
 //! sprites. The second half (shadows, light, bloom, composite) is in `passes`.
 
-use super::{depth_of, prog, Counts, LitRenderer, CHUNK_BUDGET, MAX_VISIBLE_CHUNKS, TILE_PX};
+use super::{depth_of, prog, ChunkKey, Counts, LitRenderer, CHUNK_BUDGET, MAX_VISIBLE_CHUNKS, TILE_PX};
 use crate::frame::LitFrame;
 use crate::sources::{stand_of, DimView, Frame, FrameSources, InstBuf, Layout, Mood, ObjView, Sun, TileRect};
+use bake::creatures::{ClipName, Dir as Facing};
 use jsnum::math::{ceil, floor, hypot2, max, min, min_n, round, sqrt};
 use pcore::env::perf_now;
+use pcore::types::{Dir, GateKind, ObjKind};
+use render::graphics::{Outline, PixelSnap, Shadows};
+use render::util::Rgb;
 use std::collections::HashSet;
 use std::rc::Rc;
 use web_sys::WebGl2RenderingContext as Gl;
@@ -35,12 +39,12 @@ pub(super) struct View<'f> {
     pub vx1: f64,
     pub vy0: f64,
     pub vy1: f64,
-    pub visible: Vec<i64>,
+    pub visible: Vec<ChunkKey>,
     pub wx0: f64,
     pub wx1: f64,
     pub wy0: f64,
     pub wy1: f64,
-    pub sdir: Vec<f64>,
+    pub sdir: Rgb,
     pub depth: f64,
     pub cr: TileRect,
     pub cast_r: f64,
@@ -49,13 +53,11 @@ pub(super) struct View<'f> {
 }
 
 /// `ok(v)`: outline strength of a setting
-fn ok(v: &str) -> f64 {
-    if v == "off" {
-        0.0
-    } else if v == "strong" {
-        0.6
-    } else {
-        0.35
+fn ok(v: Outline) -> f64 {
+    match v {
+        Outline::Off => 0.0,
+        Outline::Subtle => 0.35,
+        Outline::Strong => 0.6,
     }
 }
 
@@ -67,7 +69,7 @@ impl<S: FrameSources> LitRenderer<S> {
         }
         let _t0 = perf_now();
         let g = f.gfx;
-        self.outline_k = [ok(&g.outline_creatures), ok(&g.outline_objects), ok(&g.outline_props)];
+        self.outline_k = [ok(g.outline_creatures), ok(g.outline_objects), ok(g.outline_props)];
         let rs = f.rs_fix.unwrap_or_else(|| {
             max(0.2, min_n(&[f.dpr * g.render_scale, sqrt((g.max_pixels * 1e6) / max(1.0, f.css_w * f.css_h)), 2.0 * g.render_scale]))
         });
@@ -127,10 +129,10 @@ impl<S: FrameSources> LitRenderer<S> {
         let k = k_out / up;
         // pixel-snapped camera: move in whole source pixels so sprites never shimmer
         // camera snapping: 'world' = whole source pixels, 'screen' = whole device (internal) pixels, 'none' = sub-pixel
-        let world = g.pixel_snap == "world" && k_out >= 1.0;
+        let world = g.pixel_snap == PixelSnap::World && k_out >= 1.0;
         let cam_x = if world { round(f.cam.x * TILE_PX) / TILE_PX } else { f.cam.x };
         let cam_y = if world { round(f.cam.y * TILE_PX) / TILE_PX } else { f.cam.y };
-        let rnd = |v: f64| if g.pixel_snap == "none" { v } else { round(v) };
+        let rnd = |v: f64| if g.pixel_snap == PixelSnap::None { v } else { round(v) };
         // world px 0 on the canvas (output px), and in the frame (whole frame px: texels line up with them)
         let off_x_out = rnd((f.css_w / 2.0 - cam_x * s) * rs);
         let off_y_out = rnd((f.css_h / 2.0 - cam_y * s) * rs - lay.top * k_out);
@@ -161,7 +163,7 @@ impl<S: FrameSources> LitRenderer<S> {
         if n_vis > MAX_VISIBLE_CHUNKS {
             fade = 0.0;
         }
-        let mut visible: Vec<i64> = vec![];
+        let mut visible: Vec<ChunkKey> = vec![];
         let mut missing: Vec<(f64, f64, f64)> = vec![];
         if fade > 0.0 {
             let d = self.dims.get_mut(&d_id).expect("prepared");
@@ -169,7 +171,7 @@ impl<S: FrameSources> LitRenderer<S> {
             while cy <= cy1 {
                 let mut cx = cx0;
                 while cx <= cx1 {
-                    let key = (cx + cy * 4096.0) as i64;
+                    let key = (cx as i64, cy as i64);
                     if let Some(c) = d.chunks.get_mut(&key) {
                         c.last_use = now;
                         visible.push(key);
@@ -183,24 +185,24 @@ impl<S: FrameSources> LitRenderer<S> {
             missing.sort_by(|a, b| jsnum::ordering(a.2 - b.2));
             // small dimensions compose everything at once (no placeholder flash); big ones a few per frame
             // (chunks span fewer tiles at finer bakes, so more of them are composed per frame)
-            let per_frame = 3.0 * round(512.0 / cpx);
-            let n_missing = missing.len() as f64;
-            let budget = if visible.is_empty() && n_missing <= 9.0 * round(512.0 / cpx) { n_missing } else { per_frame };
-            let mut pinned: HashSet<i64> = visible.iter().copied().collect();
-            self.evict(&d_id, &pinned, max(CHUNK_BUDGET - budget, pinned.len() as f64));
-            let take = min(budget, n_missing) as usize;
+            let per_tile = round(512.0 / cpx) as usize;
+            let n_missing = missing.len();
+            let budget = if visible.is_empty() && n_missing <= 9 * per_tile { n_missing } else { 3 * per_tile };
+            let mut pinned: HashSet<ChunkKey> = visible.iter().copied().collect();
+            self.evict(&d_id, &pinned, CHUNK_BUDGET.saturating_sub(budget).max(pinned.len()));
+            let take = budget.min(n_missing);
             for &(cx, cy, _) in &missing[..take] {
                 let c = self.compose_chunk(&d_id, f.dim, cx, cy)?;
                 visible.push(c);
                 pinned.insert(c);
             }
-            self.stats.chunks_composed_last_frame = min(budget, n_missing);
+            self.stats.chunks_composed_last_frame = take;
             missing.drain(..take);
         } else {
-            self.stats.chunks_composed_last_frame = 0.0;
+            self.stats.chunks_composed_last_frame = 0;
         }
-        self.stats.pending_chunks = missing.len() as f64;
-        self.stats.chunks_live = self.chunk_count() as f64;
+        self.stats.pending_chunks = missing.len();
+        self.stats.chunks_live = self.chunk_count();
         let gl = self.gl.clone();
         gl.disable(Gl::BLEND);
         gl.disable(Gl::DEPTH_TEST);
@@ -254,10 +256,7 @@ impl<S: FrameSources> LitRenderer<S> {
         let wy0 = floor((vy0 - lay.top) / TILE_PX) - 1.0;
         let wy1 = ceil((vy1 - lay.top + lay.max_lift_px) / TILE_PX) + 3.0;
         // caster region (world tiles): the view plus the reach of shadows toward the sun
-        let sdir: Vec<f64> = match sun {
-            Some(sn) => sn.dir.clone(),
-            None => mood.key_dir.clone(),
-        };
+        let sdir = sun.map_or(mood.key_dir, |sn| sn.dir);
         let tan_e = max(0.12, sdir[2] / max(1e-3, hypot2(sdir[0], sdir[1])));
         // how many tiles of height a tile of ground lift counts as for light, on this layer
         let depth = depth_of(g, f.dim.kind());
@@ -279,7 +278,7 @@ impl<S: FrameSources> LitRenderer<S> {
         }
         cr.x1 = min(cr.x1, cr.x0 + floor(1024.0 / cast_r));
         cr.y1 = min(cr.y1, cr.y0 + floor(1024.0 / cast_r));
-        let shadows_on = g.shadows != "off" && fade > 0.0;
+        let shadows_on = g.shadows != Shadows::Off && fade > 0.0;
         let night = match sun {
             Some(sn) => sn.night,
             None if mood.outdoor => 0.0,
@@ -298,7 +297,7 @@ impl<S: FrameSources> LitRenderer<S> {
         let g = f.gfx;
         let (lay, cr, s, night, shadows_on) = (v.lay.clone(), v.cr.clone(), v.s, v.night, v.shadows_on);
         let (wx0, wx1, wy0, wy1) = (v.wx0, v.wx1, v.wy0, v.wy1);
-        let card = g.shadows == "flat";
+        let card = g.shadows == Shadows::Flat;
         self.prop_inst.n = 0;
         self.cast_inst.n = 0;
         self.char_inst.n = 0;
@@ -331,7 +330,7 @@ impl<S: FrameSources> LitRenderer<S> {
                 }
             }
         }
-        let mut n_obj = 0.0;
+        let mut n_obj = 0;
         if s >= 4.0 {
             for od in &f.objs {
                 let (o, done, attach, alpha) = (od.o, od.done, od.attach, od.alpha);
@@ -342,23 +341,21 @@ impl<S: FrameSources> LitRenderer<S> {
                 let Some(frm) = self.src.sprite_want(&key) else { continue }; // being baked: it appears as soon as it is
                 let i = o.y() * f.dim.w() + o.x();
                 let l = stand_of(&lay, i);
-                let guard = o.kind_is("gate") && o.gate_is("guard");
+                let guard = o.kind() == ObjKind::Gate && o.gate() == Some(GateKind::Guard);
                 let tint = if guard { [0.85, 0.45, 0.2] } else { [1.0, 1.0, 1.0] };
                 let dy = if attach && self.src.wall_style(o, &key) { -13.0 } else { 0.0 };
                 let dx = if guard && done { 9.0 } else { 0.0 };
-                let e = if o.gate_is("moon") {
-                    0.3 + night * 1.4
-                } else if o.gate_is("sun") {
-                    0.3 + (1.0 - night) * 1.4
-                } else {
-                    1.0
+                let e = match o.gate() {
+                    Some(GateKind::Moon) => 0.3 + night * 1.4,
+                    Some(GateKind::Sun) => 0.3 + (1.0 - night) * 1.4,
+                    _ => 1.0,
                 };
                 if fade > 0.0 {
                     self.prop_inst.push(
                         o.x() * TILE_PX - frm.ox + dx, lay.top + o.y() * TILE_PX - frm.oy + dy, frm.w, frm.h, frm.x, frm.y, -2.0, alpha, l / TILE_PX, o.x(), o.y(),
                         (64 | 1024) as f64, tint[0], tint[1], tint[2], e,
                     );
-                    n_obj += 1.0;
+                    n_obj += 1;
                 }
                 if shadows_on && dy == 0.0 && alpha > 0.5 {
                     push_caster(&mut self.cast_inst, &frm, o.x() + dx / TILE_PX, o.y(), l / TILE_PX, false);
@@ -366,20 +363,23 @@ impl<S: FrameSources> LitRenderer<S> {
             }
             self.src.char_atlas(Some(self.tex_s), Some(g.animation_fps));
             for a in f.actors {
-                let dir = if a.dir == "w" { "e" } else { a.dir.as_str() };
-                let cf = match self.src.char_get(&a.kind, &a.clip, dir) {
-                    Some(c) => Some(c),
-                    None => match self.src.char_get(&a.kind, "idle", dir) {
-                        Some(c) => Some(c),
-                        None => self.src.char_get(&a.kind, "idle", "s"),
-                    },
+                // (facing west is facing east, flipped)
+                let dir = match a.dir {
+                    Dir::N => Facing::N,
+                    Dir::S => Facing::S,
+                    Dir::E | Dir::W => Facing::E,
                 };
+                let cf = self
+                    .src
+                    .char_get(&a.kind, a.clip.into(), dir)
+                    .or_else(|| self.src.char_get(&a.kind, ClipName::Idle, dir))
+                    .or_else(|| self.src.char_get(&a.kind, ClipName::Idle, Facing::S));
                 let Some(cf) = cf else {
                     self.src.char_request(&a.kind);
                     continue;
                 };
                 let frm = &cf.frames[jsnum::rem(floor(a.at * cf.fps), cf.frames.len() as f64) as usize];
-                let flip = a.dir == "w";
+                let flip = a.dir == Dir::W;
                 let l = stand_of(&lay, a.tile);
                 let (tx, ty) = (jsnum::rem(a.tile, f.dim.w()), jsnum::to_i32(a.tile / f.dim.w()) as f64);
                 if fade > 0.0 {
@@ -393,10 +393,10 @@ impl<S: FrameSources> LitRenderer<S> {
                 }
             }
         }
-        let (pn, cn, an, acn) = (self.prop_inst.n as f64, self.cast_inst.n as f64, self.char_inst.n as f64, self.cast_char_inst.n as f64);
+        let (pn, cn, an, acn) = (self.prop_inst.n, self.cast_inst.n, self.char_inst.n, self.cast_char_inst.n);
         self.last_counts = Counts { props: pn - n_obj, casters: cn + acn, actors: an, objects: n_obj };
         self.stats.counts = self.last_counts;
-        if pn > 0.0 || an > 0.0 {
+        if pn > 0 || an > 0 {
             let gl = &self.gl;
             gl.enable(Gl::DEPTH_TEST);
             gl.depth_func(Gl::LESS);

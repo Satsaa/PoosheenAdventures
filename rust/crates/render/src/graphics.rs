@@ -233,15 +233,74 @@ pub fn graphics_json(g: &GraphicsSettings) -> Value {
     Value::Object(g.entries().into_iter().map(|(k, v)| (k.clone(), v.to_json())).collect::<Map<String, Value>>())
 }
 
+/// `toneMap`
+#[derive(Canon, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[canon(rename_all = "lowercase")]
+pub enum ToneMap {
+    #[default]
+    Filmic,
+    Reinhard,
+    Punchy,
+    None,
+}
+
+/// `shadows`: how standing things cast shadows
+#[derive(Canon, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[canon(rename_all = "lowercase")]
+pub enum Shadows {
+    #[default]
+    Baked,
+    Flat,
+    Off,
+}
+
+/// `pixelSnap`: how the camera position is rounded
+#[derive(Canon, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[canon(rename_all = "lowercase")]
+pub enum PixelSnap {
+    World,
+    #[default]
+    Screen,
+    None,
+}
+
+/// `outlineCreatures`, `outlineObjects`, `outlineProps`
+#[derive(Canon, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[canon(rename_all = "lowercase")]
+pub enum Outline {
+    #[default]
+    Off,
+    Subtle,
+    Strong,
+}
+
+/// `lightShadows`: which point lights cast shadows
+#[derive(Canon, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[canon(rename_all = "lowercase")]
+pub enum LightShadows {
+    Off,
+    #[canon(rename = "4")]
+    Nearest4,
+    #[default]
+    #[canon(rename = "8")]
+    Nearest8,
+    All,
+}
+
+/// an enum setting's value as its type (normalized: it is one of the options)
+fn option<T: Canon>(v: &GVal) -> T {
+    T::from_cv(&Value::String(v.str().to_owned())).expect("one of the setting's options")
+}
+
 macro_rules! gfx_ty {
     (num) => { f64 };
     (bool) => { bool };
-    (str) => { String };
+    ($t:ident) => { $t };
 }
 macro_rules! gfx_get {
     (num, $v:expr) => { $v.num() };
     (bool, $v:expr) => { $v.bool() };
-    (str, $v:expr) => { $v.str().to_owned() };
+    ($t:ident, $v:expr) => { option::<$t>($v) };
 }
 macro_rules! gfx_struct {
     ($($field:ident: $ty:ident = $key:literal),* $(,)?) => {
@@ -259,10 +318,10 @@ macro_rules! gfx_struct {
 }
 
 gfx_struct! {
-    exposure: num = "exposure", tone_map: str = "toneMap", ambient: num = "ambient", sun_strength: num = "sunStrength",
+    exposure: num = "exposure", tone_map: ToneMap = "toneMap", ambient: num = "ambient", sun_strength: num = "sunStrength",
     point_lights: num = "pointLights", max_lights: num = "maxLights",
     bloom: num = "bloom", bloom_threshold: num = "bloomThreshold", bloom_radius: num = "bloomRadius",
-    shadows: str = "shadows", shadow_strength: num = "shadowStrength", shadow_softness: num = "shadowSoftness",
+    shadows: Shadows = "shadows", shadow_strength: num = "shadowStrength", shadow_softness: num = "shadowSoftness",
     terrain_shadows: bool = "terrainShadows", contact_shadows: num = "contactShadows",
     depth_overworld: num = "depthOverworld", depth_underworld: num = "depthUnderworld", depth_sky: num = "depthSky", depth_interior: num = "depthInterior",
     detail_distance: num = "detailDistance", detail_fade: num = "detailFade", dither: bool = "dither", mipmaps: bool = "mipmaps",
@@ -272,8 +331,8 @@ gfx_struct! {
     water_glint: num = "waterGlint", water_glint_density: num = "waterGlintDensity", water_glint_size: num = "waterGlintSize",
     water_glint_crest: num = "waterGlintCrest", water_glint_low_sun: num = "waterGlintLowSun", water_glint_lights: num = "waterGlintLights",
     saturation: num = "saturation", contrast: num = "contrast", vignette: num = "vignette", fog_darkness: num = "fogDarkness", fog_desaturation: num = "fogDesaturation",
-    pixel_snap: str = "pixelSnap", integer_zoom: bool = "integerZoom",
-    animation_fps: num = "animationFps", outline_creatures: str = "outlineCreatures", outline_objects: str = "outlineObjects", outline_props: str = "outlineProps",
-    pins: bool = "pins", light_shadows: str = "lightShadows", light_shadows_zoom: num = "lightShadowsZoom", light_shadows_softness: num = "lightShadowsSoftness",
+    pixel_snap: PixelSnap = "pixelSnap", integer_zoom: bool = "integerZoom",
+    animation_fps: num = "animationFps", outline_creatures: Outline = "outlineCreatures", outline_objects: Outline = "outlineObjects", outline_props: Outline = "outlineProps",
+    pins: bool = "pins", light_shadows: LightShadows = "lightShadows", light_shadows_zoom: num = "lightShadowsZoom", light_shadows_softness: num = "lightShadowsSoftness",
     labels: bool = "labels", label_size: num = "labelSize", pin_size: num = "pinSize", pin_density: num = "pinDensity",
 }

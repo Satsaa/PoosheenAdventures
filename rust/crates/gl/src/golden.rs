@@ -9,14 +9,16 @@
 
 use crate::sources::*;
 use canon::serde_json::Value;
+use bake::creatures::{ClipName, Dir};
 use canon::{Canon, F32a, U8a};
+use pcore::types::{DimKind, GateKind, ObjKind};
 use std::collections::VecDeque;
 
 /// A dimension as the capture writes it.
-#[derive(Canon, Clone, Debug, Default)]
+#[derive(Canon, Clone, Debug)]
 pub struct GoldenDim {
     pub id: String,
-    pub kind: String,
+    pub kind: DimKind,
     pub w: f64,
     pub h: f64,
     pub ground: U8a,
@@ -26,8 +28,8 @@ impl DimView for GoldenDim {
     fn id(&self) -> &str {
         &self.id
     }
-    fn kind(&self) -> &str {
-        &self.kind
+    fn kind(&self) -> DimKind {
+        self.kind
     }
     fn w(&self) -> f64 {
         self.w
@@ -42,12 +44,12 @@ impl DimView for GoldenDim {
 
 /// A map object: the fields the renderer reads, and the whole object where it reads as one of
 /// `pcore`'s (for the engine's sources).
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct GoldenObj {
     pub x: f64,
     pub y: f64,
-    pub kind: String,
-    pub gate: Option<String>,
+    pub kind: ObjKind,
+    pub gate: Option<GateKind>,
     pub full: Option<pcore::types::MapObject>,
 }
 
@@ -77,11 +79,11 @@ impl ObjView for GoldenObj {
     fn y(&self) -> f64 {
         self.y
     }
-    fn kind_is(&self, kind: &str) -> bool {
-        self.kind == kind
+    fn kind(&self) -> ObjKind {
+        self.kind
     }
-    fn gate_is(&self, gate: &str) -> bool {
-        self.gate.as_deref() == Some(gate)
+    fn gate(&self) -> Option<GateKind> {
+        self.gate
     }
 }
 
@@ -278,7 +280,7 @@ impl FrameSources for GoldenSources {
     fn char_mark_all(&mut self) {
         self.nothing("charMarkAll")
     }
-    fn char_get(&mut self, _kind: &str, _clip: &str, _dir: &str) -> Option<CharFrames> {
+    fn char_get(&mut self, _kind: &str, _clip: ClipName, _dir: Dir) -> Option<CharFrames> {
         self.pop("charGet")
     }
     fn char_request(&mut self, _kind: &str) {
