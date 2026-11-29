@@ -75,3 +75,11 @@ Bugs and oddities the port found in the TS, fixed in the Rust engine once it was
   `gen` `settle_shape::tests::undone_fill_restores_the_lip`.
 - **The unused `tower` array** (gen, `initStack`) was never ported; only a note about it was left,
   now removed.
+- **Static sprite keys matched by prefix** (bake, `STATIC_KEYS`). `/^(torch|rail:)/` took any
+  model whose key starts with "torch" as the wall torch, composed into the terrain. Only "torch"
+  itself is now. No model is named like that today, so nothing drawn changes. Test: `bake`
+  `index::tests::static_keys_are_the_torch_and_the_rails`.
+- **Dead branches in the ground recipes** (bake, `groundTile`). Magma added `(n1 > 0.6 ? 0 : 0)`, and
+  the shading pass skipped texels whose step was exactly -1 as "whitecap already written", left
+  from a whitecap pass that no longer exists: such a texel would have stayed transparent. Both are
+  gone. Test: `bake` `ground::tests::ground_tiles_are_opaque`.
