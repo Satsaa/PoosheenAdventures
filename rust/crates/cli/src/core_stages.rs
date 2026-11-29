@@ -163,7 +163,7 @@ fn raw_settings(i: usize) -> Value {
         _ => {
             let mut items = Map::new();
             for d in item_setting_defs() {
-                let id = d.id.to_owned();
+                let id = d.id.key();
                 match r.int(6) {
                     0 => {}
                     1 => {

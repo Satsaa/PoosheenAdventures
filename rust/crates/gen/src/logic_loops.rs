@@ -1,6 +1,7 @@
 //! Port of `demo/src/gen/logic.ts`, part 3: `addLoops` and `finishTree`.
 
 
+use content::ItemId;
 use pcore::types::PlaceStyle;
 use indexmap::{IndexMap, IndexSet};
 use std::collections::{HashMap, HashSet};
@@ -8,7 +9,7 @@ use content::gate;
 use pcore::req::{any, has, NONE};
 use pcore::rng::Rng;
 use pcore::solver::{solve, SolveOpts};
-use pcore::types::{DimKind, GateKind, HEdge, HKind, ItemId, Loc, Req};
+use pcore::types::{DimKind, GateKind, HEdge, HKind, ItemKey, Loc, Req};
 
 use crate::blueprint::{Ctx, DoorBP, EdgeExtra, Feature, HId, OpeningBP, RegionId};
 use crate::logic::graph_of;
@@ -19,10 +20,10 @@ use crate::validate::{one_way_safe, required_table};
 /// still valid. `locs` are the graph's zones; the caves a tunnel digs are added to them.
 pub fn add_loops(ctx: &mut Ctx, rng: &mut Rng, locs: &mut Vec<Loc>, over: usize) {
     let s = ctx.settings.clone();
-    let tools = |ctx: &Ctx, r: RegionId, q: RegionId| -> Vec<ItemId> {
+    let tools = |ctx: &Ctx, r: RegionId, q: RegionId| -> Vec<ItemKey> {
         let (nr, nq) = (ctx.node(ctx.region(r).hnode), ctx.node(ctx.region(q).hnode));
         let late = if nr.meta.tier.unwrap_or(0) >= nq.meta.tier.unwrap_or(0) { nr } else { nq };
-        late.entry_caps.iter().filter(|c| gate(c).is_some() && (*c != "sundial" || s.time_doors)).cloned().collect()
+        late.entry_caps.iter().filter(|c| gate(c).is_some() && (*c != ItemId::Sundial || s.time_doors)).cloned().collect()
     };
     for si in 0..ctx.stacks.len() {
         let by_id: HashMap<String, usize> = ctx.stacks[si].regions.iter().map(|r| (r.id.clone(), r.idx)).collect();
@@ -153,8 +154,8 @@ fn add_new_locs(ctx: &Ctx, locs: &mut Vec<Loc>) {
 
 /// Report upward, after loops exist: what each node provides is the union of its children's,
 /// and `needs` is recomputed as "any of the ways in", so extra stairs and shortcuts show up.
-pub fn finish_tree(n: HId, ctx: &mut Ctx) -> Vec<ItemId> {
-    let mut own: IndexSet<ItemId> = ctx.node(n).provides.iter().cloned().collect();
+pub fn finish_tree(n: HId, ctx: &mut Ctx) -> Vec<ItemKey> {
+    let mut own: IndexSet<ItemKey> = ctx.node(n).provides.iter().cloned().collect();
     for l in &ctx.node(n).locs {
         for c in &ctx.checks {
             if &c.loc == l {
@@ -167,9 +168,9 @@ pub fn finish_tree(n: HId, ctx: &mut Ctx) -> Vec<ItemId> {
             own.insert(it);
         }
     }
-    let provides: Vec<ItemId> = own.iter().cloned().collect();
+    let provides: Vec<ItemKey> = own.iter().cloned().collect();
     ctx.node_mut(n).provides = provides.clone();
-    let caps: IndexSet<ItemId> = ctx.node(n).entry_caps.iter().cloned().collect();
+    let caps: IndexSet<ItemKey> = ctx.node(n).entry_caps.iter().cloned().collect();
     ctx.node_mut(n).entry_caps = caps.iter().cloned().collect();
     let mut inside: HashSet<String> = HashSet::new();
     fn collect(ctx: &Ctx, m: HId, inside: &mut HashSet<String>) {
@@ -189,7 +190,7 @@ pub fn finish_tree(n: HId, ctx: &mut Ctx) -> Vec<ItemId> {
             .iter()
             .filter(|e| (inside.contains(&e.b) && !inside.contains(&e.a)) || (inside.contains(&e.a) && !inside.contains(&e.b) && e.one_way != Some(true)))
             .map(|e| match &e.lock {
-                Some(l) => has(&format!("key:{l}"), None),
+                Some(l) => has(format!("key:{l}"), None),
                 None => e.req.clone(),
             })
             .collect();

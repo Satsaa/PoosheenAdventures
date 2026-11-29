@@ -1,7 +1,8 @@
-//! The setting tables of `demo/src/core/settings.ts` (`SETTING_DEFS`, `ITEM_SETTING_DEFS`,
+//! The setting tables of `demo/src/core/settings.ts` (`SETTING_DEFS`, `ITEM_SETTING_DEFS` (from the
+//! item registry, `crate::items`),
 //! `ORDER_OPTIONS`, `HOME_OPTIONS`), in the same order and with the same text.
 
-use crate::settings::{ItemField, ItemHome, ItemOrder, ItemSetting, ItemSettingDef, SettingDef, SettingKey, SettingType, SettingValue};
+use crate::settings::{ItemHome, ItemOrder, SettingDef, SettingKey, SettingType, SettingValue};
 
 fn num(key: SettingKey, group: &'static str, label: &'static str, ty: SettingType, min: f64, max: f64, step: f64, def: f64, help: &'static str, keywords: &'static str) -> SettingDef {
     SettingDef { key, group, label, ty, min: Some(min), max: Some(max), step: Some(step), default: SettingValue::Num(def), help, keywords }
@@ -78,31 +79,6 @@ pub(crate) fn setting_defs_shipped() -> Vec<SettingDef> {
     ]
 }
 
-fn tool(id: &'static str, help: &'static str) -> ItemSettingDef {
-    ItemSettingDef { id, fields: vec![ItemField::Enabled, ItemField::Order, ItemField::Home], default: ItemSetting { enabled: Some(true), order: Some(ItemOrder::Any), home: Some(ItemHome::Any), cap: None }, cap_range: None, help }
-}
-fn cap(id: &'static str, cap: u32, lo: u32, hi: u32, help: &'static str) -> ItemSettingDef {
-    ItemSettingDef { id, fields: vec![ItemField::Cap], default: ItemSetting { enabled: None, order: None, home: None, cap: Some(cap) }, cap_range: Some((lo, hi)), help }
-}
-
-/// `ITEM_SETTING_DEFS`
-pub fn item_setting_defs() -> Vec<ItemSettingDef> {
-    vec![
-        tool("sword", "Cuts thorn bushes."),
-        tool("glove", "Lifts heavy boulders."),
-        tool("bombBag", "Lets you carry bombs, which blast cracked rock."),
-        tool("bow", "Lets you carry arrows, which hit eye switches."),
-        tool("flippers", "Lets you enter rivers and swim along them, wade through deep-water gates and cross underground rivers. Without it in the world, rivers are plain barriers."),
-        tool("hookshot", "Crosses chasms."),
-        tool("lantern", "Lights pitch-dark passages and caves."),
-        tool("boat", "Sails the open sea from any dock: every dock on the same sea becomes one hop away. Islands and the sandbars and cays out at sea can only be reached with it (or by ferry). Left out of worlds that have no sea."),
-        ItemSettingDef { default: ItemSetting { enabled: Some(true), order: Some(ItemOrder::Early), home: Some(ItemHome::Any), cap: None }, ..tool("sundial", "Sets the time of day at will, so nothing tied to day or night means waiting. Where time stands still it is the only way to reach the night.") },
-        cap("bombs", 10, 1, 999, "Carried in the Bomb Bag. Never counted by the logic: renewable or unusable."),
-        cap("arrows", 30, 1, 999, "Carried with the Bow."),
-        cap("rupees", 99, 1, 9999, "Base wallet capacity. Prices above it need the Big Wallet."),
-        cap("wallet", 300, 1, 9999, "Rupee capacity once the Big Wallet is owned."),
-    ]
-}
 
 /// `{ value, label, help }` of `ORDER_OPTIONS` / `HOME_OPTIONS`.
 pub struct OptionDef<V> {

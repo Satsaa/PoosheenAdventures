@@ -5,6 +5,7 @@
 //! that feel at home there, plus what lies beneath them in the underworld.
 
 use crate::ids::{D, T};
+use crate::items::ItemId;
 use canon::Canon;
 pub use pcore::types::BiomeId;
 use std::sync::LazyLock;
@@ -17,7 +18,7 @@ pub struct Biome {
     pub elev: &'static [f64],
     pub color: &'static str,
     /** gate kinds that feel at home here get a bonus when choosing how to lock an edge */
-    pub likes: &'static [&'static str],
+    pub likes: &'static [ItemId],
 }
 
 /// `Omit<Biome, 'id'>`
@@ -26,7 +27,7 @@ pub struct BiomePick {
     pub name: &'static [&'static str],
     pub elev: &'static [f64],
     pub color: &'static str,
-    pub likes: &'static [&'static str],
+    pub likes: &'static [ItemId],
 }
 
 /// The underworld region below a region of a biome.
@@ -65,108 +66,191 @@ pub struct BiomeDef {
 /// TS `BiomeStyle`: the look part of a `BiomeDef` (the same entries: `STYLES` is `BIOME_DEFS`).
 pub type BiomeStyle = BiomeDef;
 
-/// An entry with what every biome must say (ground, rim, solid, soft, density); the rest is left out.
-const fn def(ground: u8, rim: &'static [u8], solid: &'static [u8], soft: &'static [u8], density: f64) -> BiomeDef {
-    BiomeDef { ground, rim, rim_ground: None, rim_rise: None, solid, soft, density, pond: None, pick: None, under: None, lava_share: None, molten: false }
-}
+/// What an entry leaves out: no rim ground or rise, no pond, not drawn for the overworld, nothing
+/// below it, no lava. Every entry says its own ground, rim, solid, soft and density.
+const BIOME: BiomeDef = BiomeDef {
+    ground: T::GRASS,
+    rim: &[],
+    rim_ground: None,
+    rim_rise: None,
+    solid: &[],
+    soft: &[],
+    density: 0.0,
+    pond: None,
+    pick: None,
+    under: None,
+    lava_share: None,
+    molten: false,
+};
 
-const fn pick(name: &'static [&'static str], elev: &'static [f64], color: &'static str, likes: &'static [&'static str]) -> Option<BiomePick> {
-    Some(BiomePick { name, elev, color, likes })
-}
+use crate::items::ItemId::{BombBag, Bow, Flippers, Glove, Hookshot, Lantern, Sword};
+use BiomeId::{Cavern, Crystal, Flooded, Magma};
 
-const fn under(id: BiomeId, name: &'static str, color: &'static str) -> Option<UnderBiome> {
-    Some(UnderBiome { id, name, color })
-}
-
-/// Every biome by id, in the TS's key order.
+/// Every biome by id, in the TS's key order (which is [`BiomeId`]'s: checked by a test).
 pub static BIOME_DEFS: &[(BiomeId, BiomeDef)] = &[
     (
         BiomeId::Plains,
         BiomeDef {
-            pick: pick(&["Pusheen Meadow", "Whisker Fields", "Sunny Commons"], &[1.0], "#7fc866", &["sword"]),
-            under: under(BiomeId::Cavern, "Burrow Network", "#6b5a48"),
-            ..def(T::GRASS, &[D::TREE], &[D::TREE, D::ROCK], &[D::TUFT, D::FLOWER, D::FLOWER], 0.025)
+            ground: T::GRASS,
+            rim: &[D::TREE],
+            solid: &[D::TREE, D::ROCK],
+            soft: &[D::TUFT, D::FLOWER, D::FLOWER],
+            density: 0.025,
+            pick: Some(BiomePick { name: &["Pusheen Meadow", "Whisker Fields", "Sunny Commons"], elev: &[1.0], color: "#7fc866", likes: &[Sword] }),
+            under: Some(UnderBiome { id: Cavern, name: "Burrow Network", color: "#6b5a48" }),
+            ..BIOME
         },
     ),
     (
         BiomeId::Forest,
         BiomeDef {
-            pick: pick(&["Mossback Woods", "Gnawwood Thicket", "Tangle Grove"], &[1.0, 2.0], "#3f8f52", &["sword", "lantern"]),
-            under: under(BiomeId::Cavern, "Root Cellars", "#6b5a48"),
-            ..def(T::GRASS, &[D::TREE, D::PINE], &[D::TREE, D::PINE], &[D::TUFT, D::MUSHROOM], 0.08)
+            ground: T::GRASS,
+            rim: &[D::TREE, D::PINE],
+            solid: &[D::TREE, D::PINE],
+            soft: &[D::TUFT, D::MUSHROOM],
+            density: 0.08,
+            pick: Some(BiomePick { name: &["Mossback Woods", "Gnawwood Thicket", "Tangle Grove"], elev: &[1.0, 2.0], color: "#3f8f52", likes: &[Sword, Lantern] }),
+            under: Some(UnderBiome { id: Cavern, name: "Root Cellars", color: "#6b5a48" }),
+            ..BIOME
         },
     ),
     (
         BiomeId::Mountain,
         BiomeDef {
-            pick: pick(&["Stonepaw Crags", "Knoblin Heights", "Grumble Peaks"], &[3.0], "#9a8f86", &["glove", "bombBag", "hookshot"]),
-            under: under(BiomeId::Crystal, "Crystal Deeps", "#7a6fc0"),
-            ..def(T::STONE, &[D::ROCK], &[D::ROCK], &[D::TUFT], 0.05)
+            ground: T::STONE,
+            rim: &[D::ROCK],
+            solid: &[D::ROCK],
+            soft: &[D::TUFT],
+            density: 0.05,
+            pick: Some(BiomePick { name: &["Stonepaw Crags", "Knoblin Heights", "Grumble Peaks"], elev: &[3.0], color: "#9a8f86", likes: &[Glove, BombBag, Hookshot] }),
+            under: Some(UnderBiome { id: Crystal, name: "Crystal Deeps", color: "#7a6fc0" }),
+            ..BIOME
         },
     ),
     (
         BiomeId::Lake,
         BiomeDef {
+            ground: T::SWAMP,
+            rim: &[],
             rim_ground: Some(T::DEEP),
+            solid: &[D::REED],
+            soft: &[D::REED, D::TUFT],
+            density: 0.03,
             pond: Some(T::WATER),
-            pick: pick(&["Shellback Marsh", "Glimmer Ponds", "Reedwater"], &[1.0], "#4a9fb8", &["flippers"]),
-            under: under(BiomeId::Flooded, "Drowned Hollows", "#3d6f8a"),
-            ..def(T::SWAMP, &[], &[D::REED], &[D::REED, D::TUFT], 0.03)
+            pick: Some(BiomePick { name: &["Shellback Marsh", "Glimmer Ponds", "Reedwater"], elev: &[1.0], color: "#4a9fb8", likes: &[Flippers] }),
+            under: Some(UnderBiome { id: Flooded, name: "Drowned Hollows", color: "#3d6f8a" }),
+            ..BIOME
         },
     ),
     (
         BiomeId::Desert,
         BiomeDef {
-            pick: pick(&["Sunspill Dunes", "Dry Crumb Flats", "Sunbaked Reach"], &[1.0, 2.0], "#d9b96a", &["bombBag", "glove"]),
-            under: under(BiomeId::Magma, "Ember Tunnels", "#b4543a"),
-            ..def(T::SAND, &[D::ROCK, D::CACTUS], &[D::CACTUS, D::ROCK], &[], 0.035)
+            ground: T::SAND,
+            rim: &[D::ROCK, D::CACTUS],
+            solid: &[D::CACTUS, D::ROCK],
+            soft: &[],
+            density: 0.035,
+            pick: Some(BiomePick { name: &["Sunspill Dunes", "Dry Crumb Flats", "Sunbaked Reach"], elev: &[1.0, 2.0], color: "#d9b96a", likes: &[BombBag, Glove] }),
+            under: Some(UnderBiome { id: Magma, name: "Ember Tunnels", color: "#b4543a" }),
+            ..BIOME
         },
     ),
     (
         BiomeId::Snow,
         BiomeDef {
-            pick: pick(&["Frostpaw Ridge", "Cold Nap Tundra", "Shiver Shelf"], &[2.0, 3.0], "#cfe3ee", &["hookshot", "bow"]),
-            under: under(BiomeId::Crystal, "Glacier Vault", "#7a6fc0"),
-            ..def(T::SNOW, &[D::PINE], &[D::PINE, D::ROCK], &[], 0.045)
+            ground: T::SNOW,
+            rim: &[D::PINE],
+            solid: &[D::PINE, D::ROCK],
+            soft: &[],
+            density: 0.045,
+            pick: Some(BiomePick { name: &["Frostpaw Ridge", "Cold Nap Tundra", "Shiver Shelf"], elev: &[2.0, 3.0], color: "#cfe3ee", likes: &[Hookshot, Bow] }),
+            under: Some(UnderBiome { id: Crystal, name: "Glacier Vault", color: "#7a6fc0" }),
+            ..BIOME
         },
     ),
     (
         BiomeId::Badlands,
         BiomeDef {
-            pick: pick(&["Echo Canyon", "Rustrock Gulch", "Cracked Mesa"], &[2.0], "#b8694a", &["hookshot", "bombBag", "bow"]),
-            under: under(BiomeId::Magma, "Cinder Warrens", "#b4543a"),
-            ..def(T::DIRT, &[D::ROCK], &[D::DEADTREE, D::ROCK], &[D::TUFT], 0.045)
+            ground: T::DIRT,
+            rim: &[D::ROCK],
+            solid: &[D::DEADTREE, D::ROCK],
+            soft: &[D::TUFT],
+            density: 0.045,
+            pick: Some(BiomePick { name: &["Echo Canyon", "Rustrock Gulch", "Cracked Mesa"], elev: &[2.0], color: "#b8694a", likes: &[Hookshot, BombBag, Bow] }),
+            under: Some(UnderBiome { id: Magma, name: "Cinder Warrens", color: "#b4543a" }),
+            ..BIOME
         },
     ),
     (
         BiomeId::Beach,
         BiomeDef {
+            ground: T::SAND,
+            rim: &[],
             rim_ground: Some(T::DEEP),
-            pick: pick(&["Saltwhisker Shore", "Seashell Strand", "Driftwood Cove"], &[1.0], "#e6d59a", &["flippers", "glove"]),
-            under: under(BiomeId::Flooded, "Tidal Grotto", "#3d6f8a"),
-            ..def(T::SAND, &[], &[D::PALM, D::ROCK], &[D::TUFT], 0.03)
+            solid: &[D::PALM, D::ROCK],
+            soft: &[D::TUFT],
+            density: 0.03,
+            pick: Some(BiomePick { name: &["Saltwhisker Shore", "Seashell Strand", "Driftwood Cove"], elev: &[1.0], color: "#e6d59a", likes: &[Flippers, Glove] }),
+            under: Some(UnderBiome { id: Flooded, name: "Tidal Grotto", color: "#3d6f8a" }),
+            ..BIOME
         },
     ),
     // the underworld
-    (BiomeId::Cavern, BiomeDef { rim_ground: Some(T::CAVEWALL), lava_share: Some(0.012), ..def(T::CAVE, &[], &[D::STALAG], &[D::MUSHROOM], 0.04) }),
-    (BiomeId::Flooded, BiomeDef { rim_ground: Some(T::CAVEWALL), pond: Some(T::WATER), ..def(T::CAVE, &[], &[D::STALAG], &[D::MUSHROOM], 0.02) }),
-    (BiomeId::Crystal, BiomeDef { rim_ground: Some(T::CAVEWALL), lava_share: Some(0.006), ..def(T::CAVE, &[], &[D::CRYSTAL, D::STALAG], &[], 0.05) }),
+    (
+        BiomeId::Cavern,
+        BiomeDef { ground: T::CAVE, rim: &[], rim_ground: Some(T::CAVEWALL), solid: &[D::STALAG], soft: &[D::MUSHROOM], density: 0.04, lava_share: Some(0.012), ..BIOME },
+    ),
+    (
+        BiomeId::Flooded,
+        BiomeDef { ground: T::CAVE, rim: &[], rim_ground: Some(T::CAVEWALL), solid: &[D::STALAG], soft: &[D::MUSHROOM], density: 0.02, pond: Some(T::WATER), ..BIOME },
+    ),
+    (
+        BiomeId::Crystal,
+        BiomeDef { ground: T::CAVE, rim: &[], rim_ground: Some(T::CAVEWALL), solid: &[D::CRYSTAL, D::STALAG], soft: &[], density: 0.05, lava_share: Some(0.006), ..BIOME },
+    ),
     (
         BiomeId::Magma,
-        BiomeDef { rim_ground: Some(T::CAVEWALL), pond: Some(T::LAVA), lava_share: Some(0.07), molten: true, ..def(T::CAVE, &[], &[D::STALAG], &[], 0.02) },
+        BiomeDef {
+            ground: T::CAVE,
+            rim: &[],
+            rim_ground: Some(T::CAVEWALL),
+            solid: &[D::STALAG],
+            soft: &[],
+            density: 0.02,
+            pond: Some(T::LAVA),
+            lava_share: Some(0.07),
+            molten: true,
+            ..BIOME
+        },
     ),
     // built places: a castle stands on the screen grid inside straight stone walls; a town is a meadow with streets
     (
         BiomeId::Castle,
         BiomeDef {
+            ground: T::STONE,
+            rim: &[],
             rim_ground: Some(T::WALL),
             rim_rise: Some(2.0),
-            under: under(BiomeId::Cavern, "Castle Catacombs", "#6b5a48"),
-            ..def(T::STONE, &[], &[D::PILLAR], &[D::TUFT], 0.01)
+            solid: &[D::PILLAR],
+            soft: &[D::TUFT],
+            density: 0.01,
+            under: Some(UnderBiome { id: Cavern, name: "Castle Catacombs", color: "#6b5a48" }),
+            ..BIOME
         },
     ),
-    (BiomeId::Town, BiomeDef { under: under(BiomeId::Cavern, "Town Cellars", "#6b5a48"), ..def(T::GRASS, &[D::TREE], &[D::TREE], &[D::FLOWER, D::FLOWER, D::TUFT], 0.012) }),
-    (BiomeId::Sky, BiomeDef { rim_ground: Some(T::VOID), ..def(T::CLOUD, &[], &[D::PILLAR], &[], 0.015) }),
+    (
+        BiomeId::Town,
+        BiomeDef {
+            ground: T::GRASS,
+            rim: &[D::TREE],
+            solid: &[D::TREE],
+            soft: &[D::FLOWER, D::FLOWER, D::TUFT],
+            density: 0.012,
+            under: Some(UnderBiome { id: Cavern, name: "Town Cellars", color: "#6b5a48" }),
+            ..BIOME
+        },
+    ),
+    (BiomeId::Sky, BiomeDef { ground: T::CLOUD, rim: &[], rim_ground: Some(T::VOID), solid: &[D::PILLAR], soft: &[], density: 0.015, ..BIOME }),
 ];
 
 /// The look of every biome, by id.
@@ -201,3 +285,26 @@ pub fn under_biome(id: BiomeId) -> Option<&'static UnderBiome> {
 
 /// Islands are regions too; they take a look from this list and a name of their own.
 pub const ISLAND_BIOMES: &[BiomeId] = &[BiomeId::Beach, BiomeId::Beach, BiomeId::Forest, BiomeId::Plains, BiomeId::Desert];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn biome_defs_follow_the_ids() {
+        // one entry per biome, in BiomeId's order; the ids with no entry are the waters and wilds
+        // between regions, and only those
+        let with: Vec<BiomeId> = BIOME_DEFS.iter().map(|(id, _)| *id).collect();
+        let in_order: Vec<BiomeId> = BiomeId::ALL.iter().copied().filter(|id| with.contains(id)).collect();
+        assert_eq!(with, in_order, "BIOME_DEFS must list each biome once, in BiomeId order");
+        let without: Vec<BiomeId> = BiomeId::ALL.iter().copied().filter(|id| !with.contains(id)).collect();
+        assert_eq!(without, [BiomeId::River, BiomeId::Ocean, BiomeId::Range, BiomeId::Thicket, BiomeId::Wastes]);
+        for &id in BiomeId::ALL.iter() {
+            assert_eq!(BiomeId::from_name(id.name()), Some(id));
+        }
+        // what lies below a biome is a biome with a look of its own
+        for (_, u) in UNDER_BIOMES.iter() {
+            assert!(biome(u.id).is_some_and(|b| b.pick.is_none()), "{}", u.id);
+        }
+    }
+}

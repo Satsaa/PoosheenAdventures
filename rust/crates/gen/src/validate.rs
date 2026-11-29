@@ -2,19 +2,20 @@
 //! Lints: every promise the generator makes is re-checked on the finished graph.
 
 
+use content::ItemId;
 use indexmap::{IndexMap, IndexSet};
 use std::collections::{HashMap, HashSet};
 use pcore::record::Record;
 use pcore::req::{eval_req, req_items, Caps};
 use pcore::solver::{solve, SolveOpts};
-use pcore::types::{Edge, HKind, HNode, ItemDef, ItemId, Lint, LocId, LogicGraph, Npc, Req, Solution};
+use pcore::types::{Edge, HKind, HNode, ItemDef, ItemKey, Lint, LocId, LogicGraph, Npc, Req, Solution};
 
 type Items = Record<ItemDef>;
 
 /// For every item a requirement mentions: the zones still reachable in a world without it.
 /// One solve per item answers "what must a player own to stand in zone Z" for every zone at once.
-pub fn required_table(g: &LogicGraph, items: &Items) -> IndexMap<ItemId, Record<usize>> {
-    let mut mentioned: IndexSet<ItemId> = IndexSet::new();
+pub fn required_table(g: &LogicGraph, items: &Items) -> IndexMap<ItemKey, Record<usize>> {
+    let mut mentioned: IndexSet<ItemKey> = IndexSet::new();
     for e in &g.edges {
         req_items(&e.req, &mut mentioned);
         if let Some(l) = &e.lock {
@@ -27,7 +28,7 @@ pub fn required_table(g: &LogicGraph, items: &Items) -> IndexMap<ItemId, Record<
     for s in &g.sources {
         req_items(&s.req, &mut mentioned);
     }
-    let snapshot: Vec<ItemId> = mentioned.iter().cloned().collect();
+    let snapshot: Vec<ItemKey> = mentioned.iter().cloned().collect();
     for it in snapshot {
         if let Some(def) = items.get(&it) {
             if let Some(c) = &def.container {
@@ -48,8 +49,8 @@ pub fn required_table(g: &LogicGraph, items: &Items) -> IndexMap<ItemId, Record<
 
 /// A one-way edge is safe if a player holding only what is unavoidable at its top can still get
 /// back to the start (or finish the game) from its bottom. More inventory never hurts.
-pub fn one_way_safe(g: &LogicGraph, items: &Items, e: &Edge, table: &IndexMap<ItemId, Record<usize>>) -> bool {
-    let mut must: IndexSet<ItemId> = IndexSet::new();
+pub fn one_way_safe(g: &LogicGraph, items: &Items, e: &Edge, table: &IndexMap<ItemKey, Record<usize>>) -> bool {
+    let mut must: IndexSet<ItemKey> = IndexSet::new();
     for (it, reach) in table.iter() {
         if reach.get(&e.a).is_none() {
             must.insert(it.clone());
@@ -60,27 +61,27 @@ pub fn one_way_safe(g: &LogicGraph, items: &Items, e: &Edge, table: &IndexMap<It
     for it in ri {
         must.insert(it);
     }
-    let inv: Vec<(ItemId, f64)> = must.iter().map(|it| (it.clone(), g.checks.iter().filter(|c| &c.item == it).count() as f64)).collect();
+    let inv: Vec<(ItemKey, f64)> = must.iter().map(|it| (it.clone(), g.checks.iter().filter(|c| &c.item == it).count() as f64)).collect();
     let skip: HashSet<String> = g.checks.iter().filter(|c| must.contains(&c.item)).map(|c| c.id.clone()).collect();
     let s = solve(g, items, &SolveOpts { start: Some(e.b.clone()), inv: Some(inv), skip_checks: Some(&skip), ..Default::default() });
     s.loc_sphere.get(&g.start).is_some() || s.ok
 }
 
-fn uses_of(req: &Req, out: &mut Vec<ItemId>) {
+fn uses_of(req: &Req, out: &mut Vec<ItemKey>) {
     match req {
         Req::Use { item, .. } => out.push(item.clone()),
         Req::All { of } | Req::Any { of } => of.iter().for_each(|r| uses_of(r, out)),
         _ => {}
     }
 }
-fn uses(req: &Req) -> Vec<ItemId> {
+fn uses(req: &Req) -> Vec<ItemKey> {
     let mut out = Vec::new();
     uses_of(req, &mut out);
     out
 }
 
 /// `sp.inv` etc. as the solver's `Caps`
-fn caps_of(inv: &Record<f64>, renewable: &[ItemId], any_time: bool) -> Caps {
+fn caps_of(inv: &Record<f64>, renewable: &[ItemKey], any_time: bool) -> Caps {
     Caps { inv: inv.entries().into_iter().map(|(k, v)| (k.clone(), *v)).collect(), renewable: renewable.iter().cloned().collect(), any_time: Some(any_time) }
 }
 
@@ -135,7 +136,7 @@ pub fn run_lints(g: &LogicGraph, items: &Items, sol: &Solution, npcs: &[Npc], tr
     let mut spends = 0;
     for e in &g.edges {
         for it in uses(&e.req) {
-            if it == "rupees" {
+            if it == ItemId::Rupees {
                 continue;
             }
             spends += 1;
@@ -206,7 +207,7 @@ pub fn run_lints(g: &LogicGraph, items: &Items, sol: &Solution, npcs: &[Npc], tr
     // hierarchy: the caps a parent promised a child are obtainable without entering the child
     let mut cap_bad: Vec<String> = Vec::new();
     let mut nodes = 0;
-    let item_name = |m: &ItemId| items.get(m).map_or_else(|| m.clone(), |d| d.name.clone());
+    let item_name = |m: &ItemKey| items.get(m).map_or_else(|| m.clone(), |d| d.name.clone());
     fn collect(m: &HNode, inside: &mut HashSet<LocId>) {
         for l in &m.locs {
             inside.insert(l.clone());
@@ -224,8 +225,8 @@ pub fn run_lints(g: &LogicGraph, items: &Items, sol: &Solution, npcs: &[Npc], tr
             collect(n, &mut inside);
             if !inside.contains(&g.start) {
                 let s = solve(g, items, &SolveOpts { blocked: Some(&inside), ..Default::default() });
-                let got: IndexSet<&ItemId> = s.spheres.iter().flat_map(|sp| sp.collected.iter().map(|c| &c.item)).collect();
-                let miss: Vec<&ItemId> = n.entry_caps.iter().filter(|c| !got.contains(c)).collect();
+                let got: IndexSet<&ItemKey> = s.spheres.iter().flat_map(|sp| sp.collected.iter().map(|c| &c.item)).collect();
+                let miss: Vec<&ItemKey> = n.entry_caps.iter().filter(|c| !got.contains(c)).collect();
                 if !miss.is_empty() {
                     cap_bad.push(format!("{} was promised {}", n.name, miss.iter().map(|m| item_name(m)).collect::<Vec<_>>().join(", ")));
                 }
@@ -245,7 +246,7 @@ pub fn run_lints(g: &LogicGraph, items: &Items, sol: &Solution, npcs: &[Npc], tr
                 checks: g.checks.iter().filter(|c| locs.contains(&c.loc)).cloned().collect(),
                 sources: g.sources.iter().filter(|x| locs.contains(&x.loc)).cloned().collect(),
             };
-            let inv: Vec<(ItemId, f64)> = n.entry_caps.iter().map(|c| (c.clone(), 99.0)).collect();
+            let inv: Vec<(ItemKey, f64)> = n.entry_caps.iter().map(|c| (c.clone(), 99.0)).collect();
             for r in &rooms[1..] {
                 if r.entry_caps.is_empty() {
                     continue;
@@ -253,8 +254,8 @@ pub fn run_lints(g: &LogicGraph, items: &Items, sol: &Solution, npcs: &[Npc], tr
                 nodes += 1;
                 let blocked: HashSet<LocId> = r.locs.iter().cloned().collect();
                 let s = solve(&sub, items, &SolveOpts { blocked: Some(&blocked), inv: Some(inv.clone()), ..Default::default() });
-                let got: IndexSet<&ItemId> = n.entry_caps.iter().chain(s.spheres.iter().flat_map(|sp| sp.collected.iter().map(|c| &c.item))).collect();
-                let miss: Vec<&ItemId> = r.entry_caps.iter().filter(|c| !got.contains(c)).collect();
+                let got: IndexSet<&ItemKey> = n.entry_caps.iter().chain(s.spheres.iter().flat_map(|sp| sp.collected.iter().map(|c| &c.item))).collect();
+                let miss: Vec<&ItemKey> = r.entry_caps.iter().filter(|c| !got.contains(c)).collect();
                 if !miss.is_empty() {
                     cap_bad.push(format!("{}, {} was promised {}", n.name, r.name, miss.iter().map(|m| item_name(m)).collect::<Vec<_>>().join(", ")));
                 }

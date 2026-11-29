@@ -25,7 +25,7 @@ fn draw(rng: &mut Rng) -> GenSettings {
         s.set(d.key, v);
     }
     for d in item_setting_defs() {
-        let it = s.items.get_mut(d.id).expect("an item setting");
+        let it = s.items.get_mut(d.id.name()).expect("an item setting");
         if d.fields.contains(&ItemField::Enabled) {
             it.enabled = Some(rng.chance(0.8));
         }

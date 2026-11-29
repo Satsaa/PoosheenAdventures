@@ -109,7 +109,7 @@ impl TabView for ItemsTab {
 
 fn summarize(w: &World, ix: &Index, model: &SettingsModel) -> String {
     let defs = item_setting_defs();
-    let tool_ids: Vec<&str> = defs.iter().filter(|d| d.fields.contains(&ItemField::Enabled)).map(|d| d.id).collect();
+    let tool_ids: Vec<&str> = defs.iter().filter(|d| d.fields.contains(&ItemField::Enabled)).map(|d| d.id.name()).collect();
     let on = tool_ids.iter().filter(|id| model.eff_item(id, ItemField::Enabled) != Some(Value::Bool(false))).count() as f64;
     let elder = w.npcs.iter().find(|n| n.id == "elder");
     let gifts = elder

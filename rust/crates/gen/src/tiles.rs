@@ -4,6 +4,7 @@
 //! (Split by size: rivers and seas becoming logic, and the one-way drops they make unsafe, are in
 //! `tiles_water.rs`; the dumps of the working state in `encode_tiles.rs`.)
 
+use content::ItemId;
 use indexmap::{IndexMap, IndexSet};
 use std::collections::HashMap;
 use canon::CV;
@@ -107,7 +108,7 @@ pub fn realise_tiles(bp: &mut Blueprint, seed: u32, can_retry: bool) -> Result<T
         sts.push(st);
     }
     let s0 = bp.ctx.settings.clone();
-    let sea = SeaOpts { boat: bp.plan.tools.iter().any(|t| t == "boat"), ferries: s0.ferries, outcrops: s0.outcrops };
+    let sea = SeaOpts { boat: bp.plan.tools.iter().any(|t| t == ItemId::Boat), ferries: s0.ferries, outcrops: s0.outcrops };
     let mut doors = place_features(&mut bp.ctx, &mut sts, &mut |ctx, e| drop_edge(ctx, tree, e, &mut dropped), &sea);
     trace("features", || features_cv(&bp.ctx, &sts, &doors));
     for st in &sts {
@@ -442,7 +443,7 @@ mod tests {
         o.edge_id = Some("e9".into());
         dim.objects.push(o);
         let layers = Layers { sts: vec![], ins: vec![Layer { dim, barriers: IndexMap::new(), anchors: IndexMap::new() }] };
-        let g = LogicGraph { time_flows: false, start: "a".into(), goal: "flag:victory".into(), locs: vec![], edges: vec![], checks: vec![], sources: vec![] };
+        let g = LogicGraph { time_flows: false, start: "a".into(), goal: ItemId::Victory.key(), locs: vec![], edges: vec![], checks: vec![], sources: vec![] };
         let (mut problems, mut realised) = (Vec::new(), IndexSet::new());
         verify(&layers, &g, &mut problems, &mut realised);
         assert_eq!(problems, ["Stairs in Cellar leads along e9, which the logic no longer has"]);

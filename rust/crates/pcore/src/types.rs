@@ -12,7 +12,9 @@ use crate::settings::GenSettings;
 use canon::bin::Bin;
 use canon::{Canon, I16a, I32a, I8a, U8a};
 
-pub type ItemId = String; // 'sword', 'bombs', 'key:d1', 'flag:favor', 'medallion'
+/// Any item a world holds, by its name: a registry item (`ItemId::name`: 'sword', 'bombs',
+/// 'medallion') or one a world makes ('key:d1', 'bigkey:d1', 'flag:favor').
+pub type ItemKey = String;
 pub type LocId = String; // one logic node = one walkable zone
 pub type DimId = String;
 
@@ -31,10 +33,10 @@ pub enum Req {
     None,
     /** owns >= n (default 1). Tools, skills, quest flags, counted collectibles. */
     #[canon(rename = "has")]
-    Has { item: ItemId, n: Option<u32> },
+    Has { item: ItemKey, n: Option<u32> },
     /** spends n of a renewable consumable: needs capacity >= n AND a reachable source. */
     #[canon(rename = "use")]
-    Use { item: ItemId, n: Option<u32> },
+    Use { item: ItemKey, n: Option<u32> },
     /** only at this time of day. Free where time passes on its own; otherwise needs the time-control item. */
     #[canon(rename = "time")]
     Time { phase: Phase },
@@ -59,20 +61,20 @@ pub enum ItemKind {
 
 #[derive(Canon, Bin, Clone, Debug, PartialEq)]
 pub struct Upgrade {
-    pub item: ItemId,
+    pub item: ItemKey,
     pub cap: u32,
 }
 
 #[derive(Canon, Bin, Clone, Debug, PartialEq)]
 pub struct ItemDef {
-    pub id: ItemId,
+    pub id: ItemKey,
     pub name: String,
     pub kind: ItemKind,
     /** single glyph used on the map and in lists */
     pub icon: String,
     pub color: String,
     /** consumables: item that must be owned before any can be carried (bombs -> bombBag) */
-    pub container: Option<ItemId>,
+    pub container: Option<ItemKey>,
     /** consumables: capacity without upgrades */
     pub base_cap: Option<u32>,
     /** consumables: capacity upgrades, e.g. wallet */
@@ -109,18 +111,19 @@ pub enum GateKind {
     Dock,
 }
 
-/// Writes a fieldless enum whose canonical form is a fixed string: the enum, `ALL`, `name()` (that
-/// string) and `from_name()`.
+/// Writes a fieldless enum whose canonical form is a fixed string: the enum, `ALL` (in declaration
+/// order), `name()` (that string) and `from_name()`. The registries use it as `pcore::named!`.
+#[macro_export]
 macro_rules! named {
     ($(#[$m:meta])* $name:ident { $($v:ident = $s:literal,)* }) => {
         $(#[$m])*
-        #[derive(Canon, Bin, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+        #[derive(::canon::Canon, ::canon::bin::Bin, Clone, Copy, Debug, PartialEq, Eq, Hash)]
         pub enum $name {
             $(#[canon(rename = $s)] $v,)*
         }
         impl $name {
             pub const ALL: &[$name] = &[$($name::$v),*];
-            pub fn name(self) -> &'static str {
+            pub const fn name(self) -> &'static str {
                 match self {
                     $($name::$v => $s,)*
                 }
@@ -129,9 +132,34 @@ macro_rules! named {
                 Self::ALL.iter().copied().find(|v| v.name() == s)
             }
         }
-        impl std::fmt::Display for $name {
-            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        impl ::std::fmt::Display for $name {
+            fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
                 f.write_str(self.name())
+            }
+        }
+    };
+}
+
+/// A registry: one entry per id, each written once. Declares the id enum (with [`named!`]: `ALL`,
+/// `name()`, `from_name()`), the table of entries in the same order (the entry of `id` is
+/// `$table[id as usize]`), and `$id::def()`. An entry is written as the fields of a struct literal
+/// (a shared base after `..` fills in what it leaves out); its `id` is the name before it, so an
+/// entry and its id cannot drift apart, and naming an id that is not declared does not compile.
+#[macro_export]
+macro_rules! registry {
+    (
+        $(#[$m:meta])* $id:ident;
+        $(#[$tm:meta])* $table:ident: [$entry:ident] {
+            $($v:ident = $s:literal { $($body:tt)* },)*
+        }
+    ) => {
+        $crate::named! { $(#[$m])* $id { $($v = $s,)* } }
+        $(#[$tm])*
+        pub static $table: &[$entry] = &[$($entry { id: $id::$v, $($body)* },)*];
+        impl $id {
+            /// The registry entry of this id.
+            pub fn def(self) -> &'static $entry {
+                &$table[self as usize]
             }
         }
     };
@@ -221,7 +249,7 @@ pub enum CheckKind {
 pub struct Check {
     pub id: String,
     pub loc: LocId,
-    pub item: ItemId,
+    pub item: ItemKey,
     pub req: Req,
     pub kind: CheckKind,
     pub label: String,
@@ -232,7 +260,7 @@ pub struct Check {
 pub struct Source {
     pub id: String,
     pub loc: LocId,
-    pub gives: ItemId,
+    pub gives: ItemKey,
     pub req: Req,
     pub label: String,
     /** set when the supply is what an enemy kind drops (see ENEMIES in core/content) */
@@ -245,7 +273,7 @@ pub struct LogicGraph {
     pub time_flows: bool,
     pub start: LocId,
     /** item id that ends the game when collected */
-    pub goal: ItemId,
+    pub goal: ItemKey,
     pub locs: Vec<Loc>,
     pub edges: Vec<Edge>,
     pub checks: Vec<Check>,
@@ -292,9 +320,9 @@ pub struct HNode {
     pub name: String,
     pub seed: u32,
     /** items guaranteed to be owned when this node is first entered (passed down by parent) */
-    pub entry_caps: Vec<ItemId>,
+    pub entry_caps: Vec<ItemKey>,
     /** items collectable anywhere inside (reported up) */
-    pub provides: Vec<ItemId>,
+    pub provides: Vec<ItemKey>,
     /** requirement of the cheapest way in (reported up) */
     pub needs: Req,
     /** connections between direct children */
@@ -497,7 +525,7 @@ pub struct Quest {
     pub name: String,
     pub main: bool,
     pub steps: Vec<QuestStep>,
-    pub reward: ItemId,
+    pub reward: ItemKey,
 }
 
 // ---------------------------------------------------------------- solver output
@@ -505,7 +533,7 @@ pub struct Quest {
 #[derive(Canon, Bin, Clone, Debug, PartialEq)]
 pub struct Collected {
     pub check: String,
-    pub item: ItemId,
+    pub item: ItemKey,
 }
 
 #[derive(Canon, Bin, Clone, Debug, PartialEq)]
@@ -515,7 +543,7 @@ pub struct Sphere {
     pub collected: Vec<Collected>,
     pub opened: Vec<String>, // edge ids of key doors opened
     pub inv: Record<f64>,
-    pub renewable: Vec<ItemId>,
+    pub renewable: Vec<ItemKey>,
 }
 
 #[derive(Canon, Bin, Clone, Debug, PartialEq)]

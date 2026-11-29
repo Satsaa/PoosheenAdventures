@@ -2,7 +2,7 @@
 //! file for what each stage covers).
 
 use crate::char_atlas::CharAtlas;
-use crate::creatures::{ClipName, CREATURES, DIRS};
+use crate::creatures::{ClipName, CreatureId, DIRS};
 use crate::index::{bake_atlas, SpriteSheet};
 use crate::sheet::{AssetSheet, Cursor, Frame, Rect, Sprite};
 use canon::CV;
@@ -122,12 +122,12 @@ pub fn sprites_dump(prefix: &str, emit: &mut dyn FnMut(&str, CV)) {
 /// in one step, then the atlas and every kind x clip x dir's frames.
 pub fn chars_dump(scale: f64) -> CV {
     let mut ca = CharAtlas::new(scale, crate::creatures::DEFAULT_ANIM_FPS);
-    for k in CREATURES {
+    for k in CreatureId::ALL.iter().map(|k| k.name()) {
         ca.request(k);
     }
     while ca.step(f64::INFINITY) {}
     let mut clips = Vec::new();
-    for k in CREATURES {
+    for k in CreatureId::ALL.iter().map(|k| k.name()) {
         for clip in [ClipName::Idle, ClipName::Walk] {
             for dir in DIRS {
                 let v = match ca.get(k, clip, dir) {

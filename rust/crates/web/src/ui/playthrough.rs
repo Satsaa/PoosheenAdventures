@@ -1,6 +1,7 @@
 //! Port of `demo/src/ui/playthrough.ts`.
 //! Playthrough tab: the solver's spheres as a timeline, plus the inventory at the current sphere.
 
+use pcore::items::ItemId;
 use super::shared::{chip, phase_mark, req_phases, sel_loc, ChipOpts, Sel};
 use super::tab::{TabCtx, TabView};
 use super::tree::css_escape;
@@ -91,8 +92,8 @@ fn inventory(ctx: &TabCtx) -> Element {
             .k(h("span").a("class", "pa-muted pa-num").k(format!("after sphere {} of {}", state.sphere, world.solution.spheres.len() as f64 - 1.0))))
         .k(h("div")
             .a("class", "pa-stats")
-            .k(stat("medallions", format!("{}/{}", own("medallion"), total("medallion")), None))
-            .k(stat("heart pieces", format!("{}/{}", own("heart"), total("heart")), None))
+            .k(stat("medallions", format!("{}/{}", own(ItemId::Medallion.name()), total(ItemId::Medallion.name())), None))
+            .k(stat("heart pieces", format!("{}/{}", own(ItemId::Heart.name()), total(ItemId::Heart.name())), None))
             .k(stat("small keys", small.to_string(), Some("Small keys picked up (spent keys still count here)")))
             .k(stat("big keys", big.to_string(), None))
             .k(stat("tools", format!("{}/{}", owned_tools, tools.len()), None)))

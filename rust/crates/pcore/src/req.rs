@@ -1,11 +1,10 @@
 //! Port of `demo/src/core/req.ts`.
 
 use crate::record::Record;
-use crate::types::{ItemDef, ItemId, Phase, Req};
+use crate::types::{ItemDef, ItemKey, Phase, Req};
 use indexmap::{IndexMap, IndexSet};
 
-/// The item that sets the time of day at will.
-pub const TIME_ITEM: &str = "sundial";
+pub use crate::items::TIME_ITEM;
 
 pub const NONE: Req = Req::None;
 
@@ -13,11 +12,11 @@ pub const NONE: Req = Req::None;
 fn count(n: Option<u32>) -> Option<u32> {
     n.filter(|&n| n > 1)
 }
-pub fn has(item: &str, n: Option<u32>) -> Req {
-    Req::Has { item: item.to_owned(), n: count(n) }
+pub fn has(item: impl AsRef<str>, n: Option<u32>) -> Req {
+    Req::Has { item: item.as_ref().to_owned(), n: count(n) }
 }
-pub fn use_(item: &str, n: Option<u32>) -> Req {
-    Req::Use { item: item.to_owned(), n: count(n) }
+pub fn use_(item: impl AsRef<str>, n: Option<u32>) -> Req {
+    Req::Use { item: item.as_ref().to_owned(), n: count(n) }
 }
 pub fn at(phase: Phase) -> Req {
     Req::Time { phase }
@@ -60,19 +59,19 @@ pub fn any(of: Vec<Req>) -> Req {
 /// record them in that order.
 #[derive(Clone, Debug, Default)]
 pub struct Caps {
-    pub inv: IndexMap<ItemId, f64>,
+    pub inv: IndexMap<ItemKey, f64>,
     /** consumables with an owned container and a reachable source */
-    pub renewable: IndexSet<ItemId>,
+    pub renewable: IndexSet<ItemKey>,
     /** time passes on its own in this world, so any time of day can simply be waited for */
     pub any_time: Option<bool>,
 }
 
 /// `inv.get(item)` read as a truth value (`undefined` and 0 are false).
-pub(crate) fn owned(inv: &IndexMap<ItemId, f64>, item: &str) -> bool {
+pub(crate) fn owned(inv: &IndexMap<ItemKey, f64>, item: &str) -> bool {
     inv.get(item).is_some_and(|&x| x != 0.0 && !x.is_nan())
 }
 
-pub fn capacity(items: &Record<ItemDef>, inv: &IndexMap<ItemId, f64>, item: &str) -> u32 {
+pub fn capacity(items: &Record<ItemDef>, inv: &IndexMap<ItemKey, f64>, item: &str) -> u32 {
     let Some(def) = items.get(item) else { return 0 };
     if let Some(c) = def.container.as_deref().filter(|c| !c.is_empty()) {
         if !owned(inv, c) {
@@ -88,7 +87,7 @@ pub fn eval_req(req: &Req, caps: &Caps, items: &Record<ItemDef>) -> bool {
         Req::None => true,
         Req::Has { item, n } => caps.inv.get(item.as_str()).copied().unwrap_or(0.0) >= f64::from(n.unwrap_or(1)),
         Req::Use { item, n } => caps.renewable.contains(item.as_str()) && capacity(items, &caps.inv, item) >= n.unwrap_or(1),
-        Req::Time { .. } => caps.any_time == Some(true) || caps.inv.get(TIME_ITEM).copied().unwrap_or(0.0) > 0.0,
+        Req::Time { .. } => caps.any_time == Some(true) || caps.inv.get(TIME_ITEM.name()).copied().unwrap_or(0.0) > 0.0,
         Req::All { of } => of.iter().all(|r| eval_req(r, caps, items)),
         Req::Any { of } => of.iter().any(|r| eval_req(r, caps, items)),
     }
@@ -108,13 +107,13 @@ pub fn open_now(req: &Req, caps: &Caps, items: &Record<ItemDef>, phase: Phase) -
 }
 
 /// Every item id mentioned anywhere in the requirement, in the order they appear.
-pub fn req_items(req: &Req, out: &mut impl Extend<ItemId>) {
+pub fn req_items(req: &Req, out: &mut impl Extend<ItemKey>) {
     match req {
         Req::Has { item, .. } | Req::Use { item, .. } => {
             out.extend([item.clone()]);
         }
         Req::Time { .. } => {
-            out.extend([TIME_ITEM.to_owned()]);
+            out.extend([TIME_ITEM.key()]);
         }
         Req::All { of } | Req::Any { of } => {
             for r in of {

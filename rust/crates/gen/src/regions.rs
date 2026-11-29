@@ -2,11 +2,12 @@
 //! World level -> regions -> places. One routine for overworld, underworld and sky.
 //! (`realise`, `elderGift` and `placeItem`, which turn payloads into places, are in `places.rs`.)
 
+use content::ItemId;
 use pcore::types::{BiomeId, PlaceStyle};
 use content::{GateSpec, BIOMES};
 use pcore::req::{any, has, use_, NONE};
 use pcore::rng::{child_seed, Rng};
-use pcore::types::{DimId, DimKind, Edge, GateKind, HEdge, HKind, HMeta, ItemId, Req};
+use pcore::types::{DimId, DimKind, Edge, GateKind, HEdge, HKind, HMeta, ItemKey, Req};
 use std::collections::{HashMap, HashSet};
 
 use crate::blueprint::{hnode, meta_dim, Ctx, DoorBP, EdgeExtra, ExitBP, Feature, HId, InteriorBP, ObjTpl, OpeningBP, PId, RegionBP, RegionId, RoomBP, StackBP};
@@ -26,7 +27,7 @@ pub struct Theme {
 /// islands: region pairs that can be joined over the water, with the ocean filler they share
 pub struct SeaSpec {
     pub pairs: Vec<(usize, usize, usize)>,
-    pub needs: Option<ItemId>,
+    pub needs: Option<ItemKey>,
 }
 
 /// `afterGraph(stack, lg)`, given the stack's index in `ctx.stacks`
@@ -41,7 +42,7 @@ pub struct StackSpec<'a> {
     pub seed: u32,
     pub payloads: Vec<PId>,
     pub entry_region: usize,
-    pub entry_caps: Vec<ItemId>,
+    pub entry_caps: Vec<ItemKey>,
     pub entry_payloads: usize,
     pub theme: &'a dyn Fn(usize) -> Theme,
     pub rivers: Option<Vec<River>>,
@@ -54,7 +55,7 @@ pub struct StackSpec<'a> {
     pub on_portal: &'a mut dyn FnMut(&mut Ctx, RegionId, PId) -> Result<(), String>,
 }
 
-fn likes_of(biome: BiomeId) -> &'static [&'static str] {
+fn likes_of(biome: BiomeId) -> &'static [ItemId] {
     BIOMES.iter().find(|b| b.id == biome).map_or(&[], |b| b.likes)
 }
 
@@ -104,7 +105,7 @@ pub fn build_stack(ctx: &mut Ctx, spec: StackSpec) -> Result<usize, String> {
     // region graph: only regions that touch may be connected
     let regions = &ctx.stacks[si].regions;
     let biome_of: HashMap<String, BiomeId> = regions.iter().map(|r| (r.id.clone(), r.biome)).collect();
-    let likes = |a: &str, b: &str| -> Vec<ItemId> { likes_of(biome_of[a]).iter().chain(likes_of(biome_of[b])).map(|s| s.to_string()).collect() };
+    let likes = |a: &str, b: &str| -> Vec<ItemKey> { likes_of(biome_of[a]).iter().chain(likes_of(biome_of[b])).map(|i| i.key()).collect() };
     let mut inp = LockGraphInput::new(
         regions.iter().map(|r| r.id.clone()).collect(),
         regions[entry_region].id.clone(),
@@ -114,7 +115,7 @@ pub fn build_stack(ctx: &mut Ctx, spec: StackSpec) -> Result<usize, String> {
         entry_payloads,
         1.0 - ctx.settings.lock_density,
     );
-    inp.no_gate = if ctx.settings.time_doors { None } else { Some(["sundial".to_owned()].into_iter().collect()) };
+    inp.no_gate = if ctx.settings.time_doors { None } else { Some([ItemId::Sundial.key()].into_iter().collect()) };
     inp.depth_bias = Some(ctx.settings.linearity);
     inp.likes = Some(&likes);
     inp.barren = Some(regions.iter().filter(|r| r.barren).map(|r| r.id.clone()).collect::<HashSet<String>>());
@@ -255,13 +256,13 @@ pub fn sea_dock(ctx: &mut Ctx, region: RegionId, filler: usize, rng: &mut Rng) -
     }
     let st = region.stack;
     let sea = format!("{}.fill{filler}", ctx.stacks[st].id);
-    let fare = use_("rupees", Some(ctx.settings.ferry_fare));
+    let fare = use_(ItemId::Rupees, Some(ctx.settings.ferry_fare));
     let ferry = !ctx.has_boat || rng.chance(ctx.settings.ferries);
     let req = if ctx.has_boat {
         if ferry {
-            any(vec![has("boat", None), fare])
+            any(vec![has(ItemId::Boat, None), fare])
         } else {
-            has("boat", None)
+            has(ItemId::Boat, None)
         }
     } else {
         fare
@@ -292,12 +293,9 @@ pub fn molten(ctx: &Ctx, region: RegionId) -> bool {
 }
 
 /// Whatever a gate makes the player spend, the near side of the gate gives back.
-pub fn local_source(ctx: &mut Ctx, region: RegionId, item: &str) {
-    let label = match item {
-        "bombs" => "Bomb flowers",
-        "arrows" => "Arrow reeds",
-        _ => "Tall grass",
-    };
+pub fn local_source(ctx: &mut Ctx, region: RegionId, item: impl AsRef<str>) {
+    let item = item.as_ref();
+    let label = ItemId::from_name(item).and_then(|i| i.def().grows_as).unwrap_or("Tall grass");
     let rid = ctx.region(region).id.clone();
     if ctx.sources.iter().any(|s| s.loc == rid && s.gives == item && s.req == NONE) {
         return;
@@ -307,7 +305,7 @@ pub fn local_source(ctx: &mut Ctx, region: RegionId, item: &str) {
     ctx.region_mut(region).feats.push(Feature::Spot { obj: ObjTpl::source(&s, "flower", &icon) });
 }
 
-pub fn place(ctx: &mut Ctx, region: RegionId, kind: &str, name: &str, provides: &[ItemId], needs: Req) -> HId {
+pub fn place(ctx: &mut Ctx, region: RegionId, kind: &str, name: &str, provides: &[ItemKey], needs: Req) -> HId {
     let r = ctx.region(region);
     let (rid, rh) = (r.id.clone(), r.hnode);
     let dim = ctx.stacks[region.stack].id.clone();

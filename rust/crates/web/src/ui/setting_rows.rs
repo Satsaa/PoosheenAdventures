@@ -64,7 +64,7 @@ pub(super) fn kind_str(k: pcore::types::ItemKind) -> &'static str {
     }
 }
 pub fn item_text(d: &ItemSettingDef, world: Option<&World>) -> String {
-    let def = world.and_then(|w| w.items.get(d.id));
+    let def = world.and_then(|w| w.items.get(d.id.name()));
     let field_words = d
         .fields
         .iter()
@@ -76,7 +76,7 @@ pub fn item_text(d: &ItemSettingDef, world: Option<&World>) -> String {
         })
         .collect::<Vec<_>>()
         .join(" ");
-    lower(&format!("{} {} {} {} items item {}", def.map_or(d.id, |x| x.name.as_str()), d.id, def.map_or("", |x| kind_str(x.kind)), d.help, field_words))
+    lower(&format!("{} {} {} {} items item {}", def.map_or(d.id.name(), |x| x.name.as_str()), d.id.name(), def.map_or("", |x| kind_str(x.kind)), d.help, field_words))
 }
 pub fn graphics_text(d: &GraphicsDef) -> String {
     let opts = d.options.unwrap_or(&[]).iter().map(|o| o.label).collect::<Vec<_>>().join(" ");

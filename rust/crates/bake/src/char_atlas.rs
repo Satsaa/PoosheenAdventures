@@ -5,7 +5,7 @@
 //! Same layer layout as the main AssetSheet (albedo / normal / emissive / top), its own texture.
 //! A real skinned-model renderer would replace `bake_one` (render the posed mesh into the slot).
 
-use crate::creatures::{clip_frames, creature_for, creature_model, ClipName, Dir, CREATURES, DEFAULT_ANIM_FPS, DIRS};
+use crate::creatures::{clip_frames, creature_model, ClipName, CreatureId, Dir, DEFAULT_ANIM_FPS, DIRS};
 use crate::sdf::render_model;
 use crate::sheet::{blit_row, Frame, Rect, Sprite};
 use pcore::env::perf_now;
@@ -19,11 +19,10 @@ const COLS: usize = 32;
 /// need at the frame rate (see `rows_needed`), so adding a creature never runs out of room
 pub const CHAR_W: f64 = SW * COLS as f64;
 
-/// kinds that only stand (no walk clip)
-const IDLE_ONLY: [&str; 2] = ["npc", "hero"];
 
-fn clips_of(kind: &str) -> &'static [ClipName] {
-    if IDLE_ONLY.contains(&kind) {
+/// a kind's clips (one that does not walk only stands)
+fn clips_of(kind: CreatureId) -> &'static [ClipName] {
+    if !kind.def().walks {
         &[ClipName::Idle]
     } else {
         &[ClipName::Idle, ClipName::Walk]
@@ -33,7 +32,7 @@ fn clips_of(kind: &str) -> &'static [ClipName] {
 /// Slots every kind takes at once, at a frame rate. The slots are never given back, so the atlas
 /// has room for all of them at the most frames a clip can have (see `CharAtlas::new`).
 fn slots_needed(anim_fps: f64) -> usize {
-    CREATURES.iter().map(|k| clips_of(k).iter().map(|&c| clip_frames(c, anim_fps) as usize * DIRS.len()).sum::<usize>()).sum()
+    CreatureId::ALL.iter().map(|&k| clips_of(k).iter().map(|&c| clip_frames(c, anim_fps) as usize * DIRS.len()).sum::<usize>()).sum()
 }
 
 /// Rows of slots that hold every frame of every kind at a frame rate.
@@ -48,7 +47,7 @@ pub struct CharFrames<'a> {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 struct Job {
-    kind: &'static str,
+    kind: CreatureId,
     clip: ClipName,
     dir: Dir,
     /// frame of the clip
@@ -69,9 +68,9 @@ pub struct CharAtlas {
     pub version: u32,
     /// the next free slot
     next: usize,
-    clips: HashMap<(&'static str, ClipName, Dir), Vec<Option<Frame>>>,
+    clips: HashMap<(CreatureId, ClipName, Dir), Vec<Option<Frame>>>,
     queue: Vec<Job>,
-    queued: HashSet<&'static str>,
+    queued: HashSet<CreatureId>,
     pub bake_ms: f64,
     /// texels per design px the frames are baked at
     pub scale: f64,
@@ -120,7 +119,7 @@ impl CharAtlas {
 
     /// frames of one clip/direction, or None while not baked yet
     pub fn get(&self, kind: &str, clip: ClipName, dir: Dir) -> Option<CharFrames<'_>> {
-        let kind = *CREATURES.iter().find(|&&k| k == kind)?;
+        let kind = CreatureId::from_name(kind)?;
         let f = self.clips.get(&(kind, clip, dir))?;
         let n_f = clip_frames(clip, self.anim_fps);
         (f.len() as f64 == n_f && f.iter().all(Option::is_some)).then(|| CharFrames { frames: f, fps: n_f / clip.cycle() })
@@ -128,10 +127,7 @@ impl CharAtlas {
 
     /// ask for a kind; its idle frames facing south are baked first
     pub fn request(&mut self, enemy_or_kind: &str) {
-        let kind: &'static str = match CREATURES.iter().find(|&&k| k == enemy_or_kind) {
-            Some(k) => k,
-            None => creature_for(Some(enemy_or_kind)),
-        };
+        let kind = CreatureId::of_enemy(Some(enemy_or_kind));
         if !self.queued.insert(kind) {
             return;
         }
@@ -158,7 +154,7 @@ impl CharAtlas {
     /// the frames still to bake, in order, as jobs another thread can bake (see pre.rs)
     pub fn queued_jobs(&self) -> impl Iterator<Item = crate::pre::Job> + '_ {
         self.queue.iter().map(|j| crate::pre::Job::Char {
-            kind: j.kind.to_string(),
+            kind: j.kind.name().to_owned(),
             walk: j.clip == ClipName::Walk,
             dir: match j.dir {
                 Dir::S => 0,
@@ -275,14 +271,14 @@ mod tests {
     #[test]
     fn every_kind_bakes_whole() {
         let mut a = CharAtlas::new(1.0, 60.0);
-        for k in CREATURES {
-            a.request(k);
+        for &k in CreatureId::ALL {
+            a.request(k.name());
         }
         while a.step(1e9) {}
-        for k in CREATURES {
+        for &k in CreatureId::ALL {
             for &c in clips_of(k) {
                 for d in DIRS {
-                    assert!(a.get(k, c, d).is_some(), "{k} {} {} not baked", c.name(), d.name());
+                    assert!(a.get(k.name(), c, d).is_some(), "{k} {} {} not baked", c.name(), d.name());
                 }
             }
         }

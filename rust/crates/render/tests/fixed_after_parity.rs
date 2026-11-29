@@ -47,11 +47,11 @@ fn crystals_glow_on_the_overview_as_they_light() {
 fn enemies_carry_their_kinds_light() {
     for e in content::ENEMIES {
         let mut o = gen::tile_util::map_obj("e", ObjKind::Enemy, 3, 4, e.name);
-        o.enemy = Some(e.id.into());
+        o.enemy = Some(e.creature.name().into());
         let lights = object_lights(&[ObjLightIn { o: &o, done: false, z: 1.0, alpha: None, at: None }], 0.0);
-        assert_eq!(lights.len(), usize::from(e.light.is_some()), "{}", e.id);
+        assert_eq!(lights.len(), usize::from(e.light.is_some()), "{}", e.creature);
         if let (Some(l), Some(cl)) = (lights.first(), e.light) {
-            assert_eq!((l.z, l.r, l.c, l.pulse), (1.0 + cl.dz, cl.r, cl.c, cl.pulse), "{}", e.id);
+            assert_eq!((l.z, l.r, l.c, l.pulse), (1.0 + cl.dz, cl.r, cl.c, cl.pulse), "{}", e.creature);
         }
     }
     assert!(content::enemy_kind("wisp").and_then(|e| e.light).is_some(), "the wisp glows");

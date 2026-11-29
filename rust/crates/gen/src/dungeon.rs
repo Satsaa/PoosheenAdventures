@@ -4,10 +4,10 @@
 
 use pcore::types::PlaceStyle;
 use indexmap::{IndexMap, IndexSet};
-use content::{gate_for, ENEMIES, WEAPONS};
-use pcore::req::{has, use_, NONE};
+use content::{fight, gate_for, ItemId, ENEMIES, WEAPONS};
+use pcore::req::NONE;
 use pcore::rng::{child_seed, Rng};
-use pcore::types::{CheckKind, GateKind, HKind, HMeta, ItemDef, ItemId, ItemKind, LocId, ObjKind, Req};
+use pcore::types::{CheckKind, GateKind, HKind, HMeta, ItemDef, ItemKey, ItemKind, LocId, ObjKind, Req};
 use std::collections::{HashMap, HashSet};
 
 use crate::blueprint::{hnode, meta_dim, Ctx, DoorBP, EdgeExtra, HId, IId, InteriorBP, ObjTpl, PId, Payload, PayloadKind, RoomBP, StairBP};
@@ -49,7 +49,7 @@ pub fn build_dungeon(ctx: &mut Ctx, id: &str, name: &str, seed: u32, payload: PI
     let mut rng = Rng::new(seed);
     let pdata = ctx.payloads[payload].data.clone().unwrap();
     let scope = pdata.scope.clone().unwrap();
-    let tool: Option<ItemId> = pdata.tool.clone().flatten();
+    let tool: Option<ItemKey> = pdata.tool.clone().flatten();
     let s = ctx.settings.clone();
     let caps = ctx.payloads[payload].caps.clone().unwrap_or_default();
     let key_def = |id: String, name: String, icon: &str, color: &str| ItemDef { id, name, kind: ItemKind::Key, icon: icon.into(), color: color.into(), container: None, base_cap: None, upgrades: None };
@@ -137,13 +137,13 @@ pub fn build_dungeon(ctx: &mut Ctx, id: &str, name: &str, seed: u32, payload: PI
         payloads.push(p(ctx, &key));
     }
     payloads.push(p(ctx, &big));
-    ctx.payloads.push(Payload { terminal: Some(true), ..Payload::new("boss", PayloadKind::Boss, vec!["medallion".into()]) });
+    ctx.payloads.push(Payload { terminal: Some(true), ..Payload::new("boss", PayloadKind::Boss, vec![ItemId::Medallion.key()]) });
     payloads.push(ctx.payloads.len() - 1);
 
     let mut inp = LockGraphInput::new(nodes, rid(0, entry_cell), candidates, caps.clone(), payloads, 0, 0.65);
     inp.lock_scope = Some(scope.clone());
     inp.depth_bias = Some(1.6);
-    inp.no_gate = if s.time_doors { None } else { Some(["sundial".to_owned()].into_iter().collect()) };
+    inp.no_gate = if s.time_doors { None } else { Some([ItemId::Sundial.key()].into_iter().collect()) };
     let mut lg = build_lock_graph(&mut rng, &inp, &mut ctx.payloads);
 
     // some open doorways are sealed until the room behind them is cleared: a lock made of enemies
@@ -152,24 +152,16 @@ pub fn build_dungeon(ctx: &mut Ctx, id: &str, name: &str, seed: u32, payload: PI
         if le.gate != GateKind::Open || !rng.chance(0.45 * s.enemies.min(1.0)) {
             continue;
         }
-        let mut owned: Vec<ItemId> = caps.clone();
+        let mut owned: Vec<ItemKey> = caps.clone();
         owned.extend(lg.caps_at.get(&le.b).cloned().unwrap_or_default());
-        let Some(weapon) = WEAPONS.iter().find(|x| owned.iter().any(|o| o == **x)) else { continue };
-        let ammo = match *weapon {
-            "bow" => Some("arrows"),
-            "bombBag" => Some("bombs"),
-            _ => None,
-        };
+        let Some((req, ammo)) = WEAPONS.iter().find(|&&w| owned.iter().any(|o| *o == w)).and_then(|&w| fight(w)) else { continue };
         le.gate = GateKind::Foes;
-        le.req = match ammo {
-            Some(a) => use_(a, None),
-            None => has(weapon, None),
-        };
-        le.spends = ammo.map(str::to_owned);
+        le.req = req;
+        le.spends = ammo.map(ItemId::key);
         le.label = "Sealed until the room is cleared".into();
         sealed.insert(le.a.clone()); // the fight is on the near side of the door
     }
-    let foes: Vec<_> = ENEMIES.iter().filter(|e| e.biomes.contains(&"dungeon")).collect();
+    let foes: Vec<_> = ENEMIES.iter().filter(|e| e.haunts(PlaceStyle::Dungeon)).collect();
 
     let node = hnode(ctx, id, HKind::Place, name, seed, meta_place("dungeon", id));
     let mut floors: Vec<InteriorBP> = (0..nf)
@@ -214,12 +206,12 @@ pub fn build_dungeon(ctx: &mut Ctx, id: &str, name: &str, seed: u32, payload: PI
             let mut k = 0;
             while (k as f64) < n {
                 let e = rng.weighted(&foes, |x| x.weight);
-                room.objs.push(ObjTpl { enemy: Some(e.id.into()), icon: Some(e.icon.into()), ..ObjTpl::new(format!("o.en.{r}.{k}"), ObjKind::Enemy, e.name) });
+                room.objs.push(ObjTpl { enemy: Some(e.creature.name().into()), icon: Some(e.icon.into()), ..ObjTpl::new(format!("o.en.{r}.{k}"), ObjKind::Enemy, e.name) });
                 k += 1;
             }
         }
         if got.is_empty() && i > 0 && rng.chance(0.5) {
-            let c = ctx.check(&loc, "heart", CheckKind::Chest, &format!("{name} side chest"), NONE);
+            let c = ctx.check(&loc, ItemId::Heart, CheckKind::Chest, &format!("{name} side chest"), NONE);
             room.objs.push(ObjTpl::chest(&c));
         }
         let hname = if nf > 1 { format!("{}: {rname}", floor_name(f)) } else { rname };
@@ -235,7 +227,7 @@ pub fn build_dungeon(ctx: &mut Ctx, id: &str, name: &str, seed: u32, payload: PI
         floors[f].rooms.push(room);
     }
 
-    let mut spent: IndexSet<ItemId> = IndexSet::new();
+    let mut spent: IndexSet<ItemKey> = IndexSet::new();
     let mut reached: HashSet<usize> = HashSet::new();
     reached.insert(0);
     for le in &lg.edges {

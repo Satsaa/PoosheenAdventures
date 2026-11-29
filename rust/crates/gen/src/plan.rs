@@ -4,18 +4,18 @@
 //! anything the parent has to react to.
 
 use indexmap::IndexSet;
-use content::{PROGRESSION_TOOLS, QUEST_ITEMS};
+use content::{ItemId, PROGRESSION_TOOLS, QUEST_ITEMS};
 use pcore::req::has;
 use pcore::rng::Rng;
 use pcore::settings::{ItemHome, ItemOrder};
-use pcore::types::{ItemDef, ItemId, ItemKind};
+use pcore::types::{ItemDef, ItemKey, ItemKind};
 
 use crate::blueprint::{Ctx, PId, Payload, PayloadData, PayloadKind, SubWorld};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Plan {
     /** enabled tools in the order the player is meant to find them (gifts first) */
-    pub tools: Vec<ItemId>,
+    pub tools: Vec<ItemKey>,
     /** medallions the seal asks for */
     pub medallions: u32,
     pub dungeons: u32,
@@ -46,10 +46,10 @@ pub fn make_plan(rng: &mut Rng, ctx: &mut Ctx) -> Plan {
         ctx.payloads.len() - 1
     };
     let item = |ctx: &mut Ctx, id: String, it: &str, data: Option<PayloadData>| add(ctx, Payload { data, ..Payload::new(id, PayloadKind::Item, vec![it.to_owned()]) });
-    let dungeon = |ctx: &mut Ctx, id: String, tool: Option<ItemId>| {
+    let dungeon = |ctx: &mut Ctx, id: String, tool: Option<ItemKey>| {
         let provides = match &tool {
-            Some(t) => vec![t.clone(), "medallion".into()],
-            None => vec!["medallion".into()],
+            Some(t) => vec![t.clone(), ItemId::Medallion.key()],
+            None => vec![ItemId::Medallion.key()],
         };
         add(ctx, Payload { data: Some(PayloadData { tool: Some(tool), ..Default::default() }), ..Payload::new(id, PayloadKind::Dungeon, provides) })
     };
@@ -60,7 +60,7 @@ pub fn make_plan(rng: &mut Rng, ctx: &mut Ctx) -> Plan {
     let setting = |t: &str| s.items.get(t);
 
     // 1. item settings decide which tools exist and roughly when they show up
-    let enabled: Vec<&str> = PROGRESSION_TOOLS.iter().copied().filter(|&t| setting(t).and_then(|x| x.enabled) != Some(false) && (t != "boat" || ctx.has_ocean)).collect();
+    let enabled: Vec<&str> = PROGRESSION_TOOLS.iter().filter(|&&t| setting(t.name()).and_then(|x| x.enabled) != Some(false) && (t != ItemId::Boat || ctx.has_ocean)).map(|t| t.name()).collect();
     let starters: Vec<&str> = enabled.iter().copied().filter(|&t| setting(t).and_then(|x| x.order) == Some(ItemOrder::Start)).collect();
     let mut keyed: Vec<(&str, f64)> = enabled
         .iter()
@@ -69,22 +69,22 @@ pub fn make_plan(rng: &mut Rng, ctx: &mut Ctx) -> Plan {
         .map(|t| (t, rng.next() + order_bias(setting(t).and_then(|x| x.order).unwrap_or(ItemOrder::Any))))
         .collect();
     keyed.sort_by(|a, b| a.1.total_cmp(&b.1));
-    let mut rest: Vec<ItemId> = keyed.into_iter().map(|x| x.0.to_owned()).collect();
+    let mut rest: Vec<ItemKey> = keyed.into_iter().map(|x| x.0.to_owned()).collect();
     // the Elder always hands over something, so the first gate has a key
-    let gifts: Vec<ItemId> = if !starters.is_empty() {
+    let gifts: Vec<ItemKey> = if !starters.is_empty() {
         starters.iter().map(|t| t.to_string()).collect()
     } else if !rest.is_empty() {
         vec![rest.remove(0)]
     } else {
-        vec!["heart".into()]
+        vec![ItemId::Heart.key()]
     };
 
     // 2. which tools are dungeon treasure
     let home = |t: &str| setting(t).and_then(|x| x.home);
-    let wants: Vec<ItemId> = rest.iter().filter(|t| home(t) == Some(ItemHome::Dungeon)).cloned().collect();
-    let free_tools: Vec<ItemId> = rest.iter().filter(|t| home(t).unwrap_or(ItemHome::Any) == ItemHome::Any).cloned().collect();
+    let wants: Vec<ItemKey> = rest.iter().filter(|t| home(t) == Some(ItemHome::Dungeon)).cloned().collect();
+    let free_tools: Vec<ItemKey> = rest.iter().filter(|t| home(t).unwrap_or(ItemHome::Any) == ItemHome::Any).cloned().collect();
     let free = rng.shuffle(&free_tools);
-    let treasure: IndexSet<ItemId> = wants.into_iter().chain(free).take(s.dungeons as usize).collect();
+    let treasure: IndexSet<ItemKey> = wants.into_iter().chain(free).take(s.dungeons as usize).collect();
 
     // 3. the sequence, in tool order
     let mut seq: Vec<PId> = Vec::new();
@@ -124,9 +124,9 @@ pub fn make_plan(rng: &mut Rng, ctx: &mut Ctx) -> Plan {
             inner = seq.drain(at..end).collect();
         } else {
             at = seq.len();
-            inner = vec![item(ctx, next_id(), "heart", None)];
+            inner = vec![item(ctx, next_id(), ItemId::Heart.name(), None)];
         }
-        let provides: Vec<ItemId> = inner.iter().flat_map(|&p| ctx.payloads[p].provides.clone()).collect();
+        let provides: Vec<ItemKey> = inner.iter().flat_map(|&p| ctx.payloads[p].provides.clone()).collect();
         let data = PayloadData { world: Some(world), inner: Some(inner), fixed: Some(true), ..Default::default() };
         let p = add(ctx, Payload { data: Some(data), ..Payload::new(next_id(), PayloadKind::Portal, provides) });
         seq.insert(at, p);
@@ -165,9 +165,9 @@ pub fn make_plan(rng: &mut Rng, ctx: &mut Ctx) -> Plan {
         over.push(item(ctx, next_id(), g, Some(PayloadData { gift: Some(true), fixed: Some(true), ..Default::default() })));
     }
     over.extend(seq);
-    let needs = if medallions > 0 { Some(has("medallion", Some(medallions))) } else { None };
-    over.push(add(ctx, Payload { needs, terminal: Some(true), ..Payload::new(next_id(), PayloadKind::Sanctum, vec!["flag:victory".into()]) }));
-    let mut tools: Vec<ItemId> = gifts.iter().filter(|g| *g != "heart").cloned().collect();
+    let needs = if medallions > 0 { Some(has(ItemId::Medallion, Some(medallions))) } else { None };
+    over.push(add(ctx, Payload { needs, terminal: Some(true), ..Payload::new(next_id(), PayloadKind::Sanctum, vec![ItemId::Victory.key()]) }));
+    let mut tools: Vec<ItemKey> = gifts.iter().filter(|g| *g != ItemId::Heart).cloned().collect();
     tools.extend(rest);
     Plan { tools, medallions, dungeons: s.dungeons, gifts: gifts.len(), over }
 }
