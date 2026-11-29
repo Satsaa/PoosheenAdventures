@@ -4,9 +4,12 @@
 compares them stage by stage (see the header of `run.mjs` and `compare.mjs`).
 
 Since `jsnum::math` uses the `libm` crate instead of V8's functions (graduation step 2,
-`rust/PLAN.md` 8c), the Rust engine's output differs from the TS's from the first `Math.sin` on, so
-the CPU, page and GL gates report differences against the current TS. They still answer "did the port
-match?" when run on the `parity-proven` commit (`20c7fad`).
+`rust/PLAN.md` 8c), the Rust engine's output can differ from the TS's in the last bit of any
+transcendental result. On the quick tier the generator still makes the TS's worlds (libm and V8 both
+descend from fdlibm and agree on most inputs, and the generator mostly decides on integers), but
+the lights, particles, atlas (sheet, sprites, chars, walls) and the page's graph coordinates differ,
+so the CPU, page and GL gates report differences against the current TS. They still answer "did the
+port match?" when run on the `parity-proven` commit (`20c7fad`).
 
 ## Determinism (`node parity/determinism.mjs [tier] [--scales 1,2] [--no-build]`)
 

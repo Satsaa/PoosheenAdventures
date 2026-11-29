@@ -267,6 +267,10 @@ The steps run in this order, because the first ones keep the output and can stil
    `node parity/determinism.mjs` (native = native again = every thread count = wasm, on the quick
    tier's worlds and the atlas) and the page gate's screenshots (`--only ui --shots`). The CPU, page
    and GL gates now differ from the TS by design; they keep working on the `parity-proven` commit.
+   Against the TS on the quick tier, every gen stage and world is still the same; the lights,
+   particles and atlas stages differ, and the page's pixels do not change (the screenshot
+   differences there were before the change too). Generation time is unchanged natively and in the
+   page.
 3. **The bugs the port found**, fixed in Rust (and the TS, while it is kept), each with a test.
 4. `jsnum` is deleted once nothing uses it.
 
