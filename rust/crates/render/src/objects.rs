@@ -26,7 +26,7 @@ pub fn kind_str(k: ObjKind) -> &'static str {
 pub(crate) fn str_hash(s: &str) -> i32 {
     let mut h: i32 = 0;
     for c in s.encode_utf16() {
-        h = jsnum::to_i32(f64::from(h) * 31.0 + f64::from(c));
+        h = h.wrapping_mul(31).wrapping_add(i32::from(c));
     }
     h
 }

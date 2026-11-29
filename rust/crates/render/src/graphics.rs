@@ -9,7 +9,6 @@
 
 use canon::serde_json::{Map, Number, Value};
 use canon::{Canon, CV};
-use jsnum::math;
 use pcore::Record;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -72,7 +71,7 @@ impl GVal {
     /// as a JSON value (a number that is not finite becomes a string: both are skipped alike)
     pub fn to_json(&self) -> Value {
         match self {
-            GVal::Num(x) => Number::from_f64(*x).map_or_else(|| Value::String(jsnum::to_js_string(*x)), Value::Number),
+            GVal::Num(x) => Number::from_f64(*x).map_or_else(|| Value::String((*x).to_string()), Value::Number),
             GVal::Bool(b) => Value::Bool(*b),
             GVal::Str(s) => Value::String(s.clone()),
         }
@@ -216,10 +215,10 @@ pub fn normalize_graphics(partial: Option<&Value>) -> GraphicsSettings {
                 }
             }
         } else if let Some(v) = v.and_then(Value::as_f64).filter(|x| x.is_finite()) {
-            let c = math::max(d.min.unwrap(), math::min(d.max.unwrap(), v));
+            let c = d.min.unwrap().max(d.max.unwrap().min(v));
             let x = match d.values {
-                Some(vs) => vs.iter().copied().reduce(|a, b| if math::abs(b - c) < math::abs(a - c) { b } else { a }).unwrap(),
-                None if d.ty == GType::Int => math::round(c),
+                Some(vs) => vs.iter().copied().reduce(|a, b| if (b - c).abs() < (a - c).abs() { b } else { a }).unwrap(),
+                None if d.ty == GType::Int => (c + 0.5).floor(),
                 None => c,
             };
             g.set(d.key, GVal::Num(x));

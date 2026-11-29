@@ -5,7 +5,6 @@
 
 use canon::{F32a, I32a};
 use content::{is_land, T};
-use jsnum::{fround, math};
 use pcore::types::{DimKind, Dimension};
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -61,7 +60,7 @@ pub fn compute_ve(dim: &Dimension) -> Ve {
     let mut ve = F32a::new(n);
     // one rule for how high a tile is drawn, shared with everything that reasons about the terrain
     for i in 0..n {
-        ve[i] = fround(ve_at(dim, i)) as f32;
+        ve[i] = ve_at(dim, i) as f32;
     }
     let (mut min_e, mut max_e) = (999.0, -999.0);
     for i in 0..n {
@@ -88,7 +87,7 @@ pub fn compute_ve(dim: &Dimension) -> Ve {
         };
     for i in 0..n {
         if ground[i] == T::VOID {
-            ve[i] = fround(void_elev) as f32;
+            ve[i] = void_elev as f32;
         }
     }
     Ve { ve, void_elev, max_ve: max_e }
@@ -165,11 +164,11 @@ pub fn compute_owner(dim: &Dimension) -> I32a {
 /// Metadata (elevation, faces, owner zones, bounds) without painting; paint lazily with paintDimRender.
 pub fn build_dim_render(dim: &Dimension, seed: f64) -> DimRender<'_> {
     let s = bake_size(dim);
-    let hh = math::round(s * 0.4);
+    let hh = (s * 0.4 + 0.5).floor();
     let (w, h) = (dim.w, dim.h);
     let Ve { ve, void_elev, max_ve } = compute_ve(dim);
-    let top = math::ceil(math::max(0.0, max_ve) * hh + s * 1.1);
-    let bottom = math::ceil((max_ve - void_elev) * hh + s * 0.5);
+    let top = (max_ve.max(0.0) * hh + s * 1.1).ceil();
+    let bottom = ((max_ve - void_elev) * hh + s * 0.5).ceil();
     let mut face_h = F32a::new(w * h);
     for y in 0..h {
         for x in 0..w {
@@ -179,7 +178,7 @@ pub fn build_dim_render(dim: &Dimension, seed: f64) -> DimRender<'_> {
             }
             let e_s = if y + 1 < h { f64::from(ve[i + w]) } else { void_elev };
             if e_s < f64::from(ve[i]) {
-                face_h[i] = fround(f64::from(ve[i]) - e_s) as f32;
+                face_h[i] = (f64::from(ve[i]) - e_s) as f32;
             }
         }
     }

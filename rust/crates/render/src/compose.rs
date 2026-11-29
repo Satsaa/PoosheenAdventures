@@ -9,7 +9,6 @@ use crate::util::hash2;
 use bake::sheet::{AssetSheet, Frame, TILE_PX};
 use canon::{Canon, F32a, I16a, U8a, CV};
 use content::{entrance, is_building, T};
-use jsnum::{fround, math, to_i16};
 use pcore::types::{Dimension, DimKind, Dir, GateKind, MapObject, ObjKind, PlaceStyle};
 
 pub use crate::compose_static::{build_static, StaticOut, TileRect};
@@ -83,7 +82,7 @@ impl InstBuf {
         let o = self.n * FLOATS;
         self.n += 1;
         for (k, v) in [dx, dy, w, h, sx, sy, mx, my, z, tx, ty, flags, r, g, b, e].into_iter().enumerate() {
-            self.f[o + k] = fround(v) as f32;
+            self.f[o + k] = v as f32;
         }
     }
     /// (`flags` 0, `tint` [1, 1, 1], `e` 1 and `dy_extra` 0 in the TS by default)
@@ -130,7 +129,7 @@ pub fn shape_layout(dim: &Dimension, lay: &mut Layout, kind: U8a, walls: WallPat
     let w = dim.w;
     let mut stand = I16a::new(n);
     for i in 0..n {
-        stand[i] = if kind[i] & KIND::SLOPED != 0 { to_i16(math::round(surface_px(dim, &lay.lift_px, &kind, &fits, walls, (i % w) as i32, (i / w) as i32, 8.0, 8.0))) } else { lay.lift_px[i] };
+        stand[i] = if kind[i] & KIND::SLOPED != 0 { (surface_px(dim, &lay.lift_px, &kind, &fits, walls, (i % w) as i32, (i / w) as i32, 8.0, 8.0) + 0.5).floor() as i16 } else { lay.lift_px[i] };
     }
     lay.kind = Some(kind);
     lay.walls = Some(walls);
@@ -143,7 +142,7 @@ pub fn layout(dim: &Dimension, ve: &[f32], void_elev: f64) -> Layout {
     let mut lift_px = I16a::new(n);
     let mut max_l = 0.0;
     for i in 0..n {
-        lift_px[i] = to_i16(if dim.ground[i] == T::VOID { lift_of(void_elev) } else { lift_of(f64::from(ve[i])) });
+        lift_px[i] = (if dim.ground[i] == T::VOID { lift_of(void_elev) } else { lift_of(f64::from(ve[i])) }) as i16;
         if dim.ground[i] != T::VOID && f64::from(lift_px[i]) > max_l {
             max_l = f64::from(lift_px[i]);
         }
@@ -157,7 +156,7 @@ pub fn layout(dim: &Dimension, ve: &[f32], void_elev: f64) -> Layout {
 }
 
 pub fn variant(x: f64, y: f64, salt: f64, n: f64) -> f64 {
-    math::min(n - 1.0, math::floor(hash2(x, y, salt) * n))
+    (n - 1.0).min((hash2(x, y, salt) * n).floor())
 }
 
 /// Does a torch hang on wall tile (x, y)? Indoors, on every fifth or so wall that faces south onto

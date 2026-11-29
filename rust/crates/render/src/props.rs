@@ -13,7 +13,6 @@ use bake::sheet::Frame;
 use canon::{Canon, U32a, CV};
 use content::{is_building, is_standing, prop_key, T};
 use indexmap::IndexMap;
-use jsnum::math;
 use pcore::types::{DimKind, Dimension};
 
 pub const CELL: f64 = 32.0;
@@ -55,7 +54,7 @@ pub fn build_prop_grid(dim: &Dimension) -> PropGrid {
     let (w, h) = (dim.w, dim.h);
     let (deco, ground) = (&dim.deco, &dim.ground);
     let cell = CELL as usize;
-    let (cols, rows) = (math::ceil(dim.w as f64 / CELL) as usize, math::ceil(dim.h as f64 / CELL) as usize);
+    let (cols, rows) = ((dim.w as f64 / CELL).ceil() as usize, (dim.h as f64 / CELL).ceil() as usize);
     let mut cnt = U32a::new(cols * rows + 1);
     let mut total = 0;
     for y in 0..h {
@@ -97,10 +96,10 @@ pub fn build_prop_grid(dim: &Dimension) -> PropGrid {
 
 /// call cb(tileIndex) for every prop in the tile rect (inclusive bounds)
 pub fn for_props(g: &PropGrid, dim: &Dimension, x0: f64, y0: f64, x1: f64, y1: f64, mut cb: impl FnMut(usize)) {
-    let cx0 = math::max(0.0, math::floor(x0 / CELL));
-    let cx1 = math::min(g.cols as f64 - 1.0, math::floor(x1 / CELL));
-    let cy0 = math::max(0.0, math::floor(y0 / CELL));
-    let cy1 = math::min(g.rows as f64 - 1.0, math::floor(y1 / CELL));
+    let cx0 = (x0 / CELL).floor().max(0.0);
+    let cx1 = (g.cols as f64 - 1.0).min((x1 / CELL).floor());
+    let cy0 = (y0 / CELL).floor().max(0.0);
+    let cy1 = (g.rows as f64 - 1.0).min((y1 / CELL).floor());
     let w = dim.w;
     let mut cy = cy0;
     while cy <= cy1 {
@@ -162,8 +161,8 @@ pub fn prop_look(dim: &Dimension, g: &PropGrid, i: usize, sheet: &dyn FrameSet, 
         let st = house(i).and_then(|k| dim.structures.as_ref()?.get(k));
         let style = st.map_or("timber-red", |s| s.style.as_str());
         let wall = if style.contains("stone") || style.contains("marble") { "stone" } else { "plaster" };
-        let floors = math::max(1.0, math::min(2.0, st.map_or(1.0, |s| f64::from(s.floors))));
-        let f = *sheet.get(&format!("hp:{wall}:{}:{mask}", jsnum::to_js_string(floors)))?.first()?;
+        let floors = st.map_or(1.0, |s| f64::from(s.floors)).clamp(1.0, 2.0);
+        let f = *sheet.get(&format!("hp:{wall}:{}:{mask}", floors))?.first()?;
         let c = style_color(style);
         return Some(PropLook { frame: f, r: c[0], g: c[1], b: c[2], windows: true });
     }
@@ -171,6 +170,6 @@ pub fn prop_look(dim: &Dimension, g: &PropGrid, i: usize, sheet: &dyn FrameSet, 
     let key = prop_key(d, dim.ground[i], under);
     let list = sheet.get(&key)?;
     let n = list.len() as f64;
-    let v = math::min(n - 1.0, math::floor(hash2(x as f64, y as f64, seed + f64::from(d) * 7.0) * n));
+    let v = (n - 1.0).min((hash2(x as f64, y as f64, seed + f64::from(d) * 7.0) * n).floor());
     Some(PropLook { frame: list[v as usize], r: 1.0, g: 1.0, b: 1.0, windows: false })
 }

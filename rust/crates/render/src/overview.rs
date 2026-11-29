@@ -15,7 +15,6 @@ use bake::ground::ground_mat;
 use bake::sheet::AssetSheet;
 use canon::{Canon, U8a};
 use content::{prop, prop_key, tile, CRYSTAL_LIGHT, T};
-use jsnum::{math, to_u8};
 use pcore::types::Dimension;
 use std::collections::HashMap;
 
@@ -50,9 +49,9 @@ pub struct Overview {
 }
 
 pub fn overview_px(w: f64, h: f64, max_tex: f64) -> f64 {
-    let by_mem = math::floor(math::sqrt(1.6e6 / math::max(1.0, w * h)));
-    let by_tex = math::floor((max_tex - 8.0) / math::max(w, h + 8.0));
-    math::max(1.0, math::min(4.0, math::min(by_mem, by_tex)))
+    let by_mem = (1.6e6 / (w * h).max(1.0)).sqrt().floor();
+    let by_tex = ((max_tex - 8.0) / w.max(h + 8.0)).floor();
+    by_mem.min(by_tex).clamp(1.0, 4.0)
 }
 
 /// the sloped sides of raised ground, as the full-detail terrain draws them
@@ -71,7 +70,7 @@ pub fn build_overview(dim: &Dimension, lift: &[f32], top_t: f64, extra_t: f64, o
     let (w, h) = (dim.w, dim.h);
     let (ground, deco) = (&dim.ground, &dim.deco);
     let ow = dim.w as f64 * opx;
-    let oh = math::ceil((top_t + dim.h as f64 + extra_t) * opx);
+    let oh = ((top_t + dim.h as f64 + extra_t) * opx).ceil();
     let n = (ow * oh) as usize;
     let mut alb = U8a::new(n * 4);
     let mut nrm = lit.then(|| U8a::new(n * 4));
@@ -83,24 +82,26 @@ pub fn build_overview(dim: &Dimension, lift: &[f32], top_t: f64, extra_t: f64, o
             return;
         }
         let o = ((py * ow + px) * 4.0) as usize;
-        alb[o] = to_u8(c[0]);
-        alb[o + 1] = to_u8(c[1]);
-        alb[o + 2] = to_u8(c[2]);
+        alb[o] = c[0] as u8;
+        alb[o + 1] = c[1] as u8;
+        alb[o + 2] = c[2] as u8;
         alb[o + 3] = 255;
         if let Some(nrm) = nrm.as_mut() {
             nrm[o] = 128;
             nrm[o + 1] = if top { 128 } else { 255 };
             nrm[o + 2] = if top { 255 } else { 128 };
-            nrm[o + 3] = to_u8(math::max(0.0, math::min(255.0, math::round((hgt + 1.0) * 40.0))));
+            nrm[o + 3] = ((hgt + 1.0) * 40.0 + 0.5).floor().clamp(0.0, 255.0) as u8;
             let emi = emi.as_mut().unwrap();
-            emi[o] = e.map_or(0, |e| to_u8(e[0]));
-            emi[o + 1] = e.map_or(0, |e| to_u8(e[1]));
-            emi[o + 2] = e.map_or(0, |e| to_u8(e[2]));
-            emi[o + 3] = to_u8(mat);
+            emi[o] = e.map_or(0, |e| e[0] as u8);
+            emi[o + 1] = e.map_or(0, |e| e[1] as u8);
+            emi[o + 2] = e.map_or(0, |e| e[2] as u8);
+            emi[o + 3] = mat as u8;
             let tid = tid.as_mut().unwrap();
-            tid[o] = to_u8(f64::from(jsnum::conv::and(tx, 255.0)));
-            tid[o + 1] = to_u8(f64::from(jsnum::conv::and(ty, 255.0)));
-            tid[o + 2] = to_u8(f64::from(jsnum::shr(tx, 8.0)) + f64::from(jsnum::shr(ty, 8.0)) * 16.0);
+            // the tile's low bytes, and its high nibbles packed in the third
+            let (tx, ty) = (tx as u32, ty as u32);
+            tid[o] = (tx & 255) as u8;
+            tid[o + 1] = (ty & 255) as u8;
+            tid[o + 2] = ((tx >> 8) + (ty >> 8) * 16) as u8;
             tid[o + 3] = 0;
         }
     };
@@ -115,13 +116,13 @@ pub fn build_overview(dim: &Dimension, lift: &[f32], top_t: f64, extra_t: f64, o
             }
             let (xf, yf) = (x as f64, y as f64);
             let l = f64::from(lift[i]);
-            let oy0 = math::round((top_t + yf) * opx);
+            let oy0 = ((top_t + yf) * opx + 0.5).floor();
             let base = col.ground(g);
             let d = deco[i];
             let dc = if d != 0 { col.deco(d, g) } else { None };
             let e = col.emit(g, d, xf, yf);
             let mat = col.mat(g);
-            let shade_top = 1.0 + math::max(-0.3, math::min(0.25, l * 0.12));
+            let shade_top = 1.0 + (l * 0.12).clamp(-0.3, 0.25);
             let jit = 0.94 + hash2(xf, yf, 5.0) * 0.12;
             let sloped = shape.is_some_and(|s| (s.kind[i] & KIND::SLOPED) != 0);
             if sloped {
@@ -168,7 +169,7 @@ pub fn build_overview(dim: &Dimension, lift: &[f32], top_t: f64, extra_t: f64, o
             // tall props poke above their tile
             let up = prop(d).and_then(|p| p.pokes).unwrap_or(0.0);
             if let (Some(dc), true) = (dc, up != 0.0 && !up.is_nan()) {
-                let n2 = math::max(1.0, math::round(up * opx));
+                let n2 = (up * opx + 0.5).floor().max(1.0);
                 let mut py = 1.0;
                 while py <= n2 {
                     let mut px = 0.0;
@@ -227,7 +228,7 @@ impl AtlasColors<'_> {
         if let Some(f) = f {
             let src = if layer == Layer::Alb { &s.albedo } else { &s.emissive };
             // (a frame's size is in px; its texels are f.s times as many)
-            let y_end = rows.map_or(f.h, |r| math::min(f.h, f64::from(r.1))) * f.s;
+            let y_end = rows.map_or(f.h, |r| f.h.min(f64::from(r.1))) * f.s;
             let mut y = rows.map_or(0.0, |r| f64::from(r.0)) * f.s;
             while y < y_end {
                 let mut x = 0.0;

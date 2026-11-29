@@ -5,7 +5,6 @@
 use crate::terrain::DimRender;
 use canon::Canon;
 use content::{prop, tile, Emitter, T};
-use jsnum::math;
 use pcore::env::random;
 use pcore::types::{DimKind, Dimension};
 
@@ -92,13 +91,13 @@ impl Particles {
         let (ground, deco) = (&dim.ground, &dim.deco);
         let area = (vx1 - vx0) * (vy1 - vy0);
         // spawn density independent of zoom, with a ceiling
-        let tries = math::min(28.0, math::round(math::min(14.0, math::max(1.0, area * dt * 0.05)) * self.density));
+        let tries = ((area * dt * 0.05).clamp(1.0, 14.0) * self.density + 0.5).floor().min(28.0);
         let mut k = 0.0;
         while k < tries && self.list.len() < self.cap {
             k += 1.0;
             let fx = vx0 + random() * (vx1 - vx0);
             let fy = vy0 + random() * (vy1 - vy0) + dr.max_ve * dr.h_t * 0.5;
-            let (x, y) = (math::floor(fx), math::floor(fy));
+            let (x, y) = (fx.floor(), fy.floor());
             if x < 0.0 || y < 0.0 || x >= w || y >= h {
                 if dim.kind == DimKind::Sky && random() < 0.05 {
                     self.wisp(fx, fy);
@@ -193,12 +192,12 @@ impl Particles {
             }
             match p.k {
                 PKind::Firefly => {
-                    p.vx += (math::sin(t * 1.3 + p.ph * 3.0) * 0.6 - p.vx) * dt;
-                    p.vy += (math::cos(t * 1.1 + p.ph * 2.0) * 0.5 - p.vy) * dt;
+                    p.vx += (libm::sin(t * 1.3 + p.ph * 3.0) * 0.6 - p.vx) * dt;
+                    p.vy += (libm::cos(t * 1.1 + p.ph * 2.0) * 0.5 - p.vy) * dt;
                 }
-                PKind::Leaf => p.vx = 0.3 + math::sin(t * 2.0 + p.ph) * 0.4,
-                PKind::Snow => p.vx = 0.2 + math::sin(t + p.ph) * 0.2,
-                PKind::Dust | PKind::Mote => p.vx = math::sin(t * 0.5 + p.ph) * 0.08,
+                PKind::Leaf => p.vx = 0.3 + libm::sin(t * 2.0 + p.ph) * 0.4,
+                PKind::Snow => p.vx = 0.2 + libm::sin(t + p.ph) * 0.2,
+                PKind::Dust | PKind::Mote => p.vx = libm::sin(t * 0.5 + p.ph) * 0.08,
                 _ => {}
             }
             p.x += p.vx * dt;

@@ -9,7 +9,6 @@ use bake::sheet::{AssetSheet, Frame};
 use bake::walls::{FaceKey, WallBaker, WallPiece, WallShapeData};
 use canon::{Canon, CV};
 use content::{prop, tile, T};
-use jsnum::math;
 use pcore::types::{DimKind, Dimension};
 
 /// `{ x0, y0, x1, y1 }`: a rect of tiles (inclusive-exclusive)
@@ -53,10 +52,10 @@ fn shape_str(s: content::CornerShape) -> String {
 pub fn build_static(dim: &Dimension, lay: &Layout, sheet: &mut AssetSheet, baker: &mut WallBaker, seed: f64, rect: Option<TileRect>, out: Option<InstBuf>) -> StaticOut {
     let (w, h) = (dim.w as f64, dim.h as f64);
     let (ground, deco) = (&dim.ground, &dim.deco);
-    let rx0 = math::max(0.0, rect.map_or(0.0, |r| r.x0)) as i64;
-    let ry0 = math::max(0.0, rect.map_or(0.0, |r| r.y0)) as i64;
-    let rx1 = math::min(w, rect.map_or(w, |r| r.x1)) as i64;
-    let ry1 = math::min(h, rect.map_or(h, |r| r.y1)) as i64;
+    let rx0 = rect.map_or(0.0, |r| r.x0).max(0.0) as i64;
+    let ry0 = rect.map_or(0.0, |r| r.y0).max(0.0) as i64;
+    let rx1 = w.min(rect.map_or(w, |r| r.x1)) as i64;
+    let ry1 = h.min(rect.map_or(h, |r| r.y1)) as i64;
     let (lift_px, top, void_lift_px) = (&lay.lift_px, lay.top, lay.void_lift_px);
     let mut inst = out.unwrap_or_default();
     inst.n = 0;
@@ -376,7 +375,7 @@ pub fn build_static(dim: &Dimension, lay: &Layout, sheet: &mut AssetSheet, baker
                         if xx < 0 || yy < 0 || xx >= wi || yy >= hi || (kind[idx(xx, yy)] & 3) == KIND::VOID {
                             continue;
                         }
-                        low = math::min(low, f64::from(lift_px[idx(xx, yy)]));
+                        low = low.min(f64::from(lift_px[idx(xx, yy)]));
                     }
                 }
                 if kind[i] & KIND::CUT != 0 {

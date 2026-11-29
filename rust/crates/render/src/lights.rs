@@ -7,7 +7,7 @@ use crate::util::hex_rgb;
 use bake::sheet::{AssetSheet, TILE_PX};
 use canon::Canon;
 use content::{enemy_kind, entrance, gate_kind, interior, prop, tile};
-use jsnum::math;
+use std::f64::consts::PI;
 use pcore::types::{Dimension, DimKind, Dir, MapObject, ObjKind, Phase, PlaceStyle, World};
 use std::collections::HashMap;
 
@@ -38,13 +38,13 @@ impl LightGrid {
     pub fn new(lights: Vec<Light>, cell: f64) -> Self {
         let mut cells: HashMap<(i64, i64), Vec<Light>> = HashMap::new();
         for l in lights {
-            cells.entry((math::floor(l.x / cell) as i64, math::floor(l.y / cell) as i64)).or_default().push(l);
+            cells.entry(((l.x / cell).floor() as i64, (l.y / cell).floor() as i64)).or_default().push(l);
         }
         Self { cells, cell }
     }
     pub fn query(&self, x0: f64, y0: f64, x1: f64, y1: f64, mut cb: impl FnMut(&Light)) {
         let (c, m) = (self.cell, 6.0); // lights reach a few tiles beyond their cell
-        let cell = |v: f64| math::floor(v / c) as i64;
+        let cell = |v: f64| (v / c).floor() as i64;
         for cy in cell(y0 - m)..=cell(y1 + m) {
             for cx in cell(x0 - m)..=cell(x1 + m) {
                 self.cells.get(&(cx, cy)).into_iter().flatten().for_each(&mut cb);
@@ -222,7 +222,7 @@ pub struct Mood {
 }
 
 fn norm(v: Rgb) -> Rgb {
-    let l = math::hypot(&v);
+    let l = libm::hypot(libm::hypot(v[0], v[1]), v[2]);
     [v[0] / l, v[1] / l, v[2] / l]
 }
 
@@ -350,7 +350,7 @@ fn lerp3(a: Rgb, b: Rgb, t: f64) -> Rgb {
 }
 
 fn sstep(a: f64, b: f64, v: f64) -> f64 {
-    let t = math::min(1.0, math::max(0.0, (v - a) / (b - a)));
+    let t = ((v - a) / (b - a)).clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
 }
 
@@ -360,12 +360,12 @@ fn sstep(a: f64, b: f64, v: f64) -> f64 {
 /// Key colour, strength and direction are weighted blends of both, so twilight (about 5-7 and
 /// 17-19) cross-fades instead of switching; shadows fade out where sun and moon are equally weak.
 pub fn sun_at(hours: f64) -> Sun {
-    let ph = ((hours - 6.0) / 24.0) * math::PI * 2.0;
-    let se = math::sin(ph); // sun height: 1 noon, -1 midnight
+    let ph = ((hours - 6.0) / 24.0) * PI * 2.0;
+    let se = libm::sin(ph); // sun height: 1 noon, -1 midnight
     let pos = |sign: f64| -> Rgb {
-        let mut v = [math::cos(ph) * sign, (-0.8 * math::sin(ph) - 0.15) * sign, 1.15 * math::sin(ph) * sign];
-        v[2] = math::max(0.12, v[2] + 0.1);
-        let l = math::hypot3(v[0], v[1], v[2]);
+        let mut v = [libm::cos(ph) * sign, (-0.8 * libm::sin(ph) - 0.15) * sign, 1.15 * libm::sin(ph) * sign];
+        v[2] = (v[2] + 0.1).max(0.12);
+        let l = libm::hypot(libm::hypot(v[0], v[1]), v[2]);
         [v[0] / l, v[1] / l, v[2] / l]
     };
     // the sun fades out just below the horizon before the moon fades in: at the hand-over both weights
@@ -374,8 +374,8 @@ pub fn sun_at(hours: f64) -> Sun {
     let wm = sstep(0.06, 0.4, -se) * 0.85;
     let (sd, md) = (pos(1.0), pos(-1.0));
     let mut k = if ws + wm > 1e-4 { [sd[0] * ws + md[0] * wm, sd[1] * ws + md[1] * wm, sd[2] * ws + md[2] * wm] } else { [0.0, 0.0, 1.0] };
-    k[2] = math::max(0.12, k[2]);
-    let kl = math::hypot3(k[0], k[1], k[2]);
+    k[2] = k[2].max(0.12);
+    let kl = libm::hypot(libm::hypot(k[0], k[1]), k[2]);
     let day = sstep(-0.22, 0.3, se);
     let low = 1.0 - sstep(0.02, 0.55, se); // warm near the horizon
     let sun_col = lerp3([1.2, 1.05, 0.88], [1.45, 0.66, 0.34], low);
@@ -386,6 +386,6 @@ pub fn sun_at(hours: f64) -> Sun {
         amb: 0.35 + 0.75 * day,
         amb_tint: lerp3([0.45, 0.6, 1.25], lerp3([1.0, 0.92, 0.95], [1.1, 0.85, 0.8], low), day),
         night: 1.0 - day,
-        shadow_k: math::max(ws, wm * 0.6),
+        shadow_k: ws.max(wm * 0.6),
     }
 }
