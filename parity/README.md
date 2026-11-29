@@ -22,6 +22,15 @@ atlas at each scale of `--scales`, and hashes each world and atlas as the dump h
 and fails if any run gives a hash the first did not. The hashes of each run are written to
 `parity/out/determinism/<tier>.<run>.txt`.
 
+## Visual check (`node parity/run.mjs [tier] --only ui --shots`, or `node parity/ts/ui-check.mjs [tier] --shots`)
+
+The page gate with `--shots` also takes a screenshot of the TS page and of the Rust page after each
+step of its session (load, generate, settings, scrub, layers, zoom-pan, pin, each tab), for each
+seed of the tier, into `parity/out/visual/<seed>/<step>.{ts,rs}.png`, with a diff image
+(`<step>.diff.png`: differing pixels red, the rest the TS picture faded) and the share of pixels that
+differ. For steps that change the picture on purpose, compared by eye; `--case <prefix>` and
+`--steps <regexp>` narrow it. Page errors on either side are printed.
+
 ## GL gate (`node parity/run.mjs --only gl`, or `node parity/gl.mjs`)
 
 The Rust renderer (`rust/crates/gl`) must make the same WebGL2 calls as the TS renderer

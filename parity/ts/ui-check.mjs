@@ -1,7 +1,10 @@
 // UI gate: the Rust page (demo/dist/rust.html) must leave the same DOM, the same 2D canvas pixels and the
 // same localStorage as the TS page (demo/dist/index.html) after every step of one scripted session.
-//   node parity/ts/ui-check.mjs [tier=quick] [--case <prefix>] [--no-build] [--steps <regexp>] [--dump]
-// (--dump writes every step's HTML and storage to parity/out/ui/<seed>/, not only differing ones)
+//   node parity/ts/ui-check.mjs [tier=quick] [--case <prefix>] [--no-build] [--steps <regexp>] [--dump] [--shots]
+// (--dump writes every step's HTML and storage to parity/out/ui/<seed>/, not only differing ones;
+// --shots, the visual check, writes a screenshot of each page after every step to
+// parity/out/visual/<seed>/<step>.{ts,rs}.png, a diff image <step>.diff.png and the share of pixels
+// that differ)
 // For each generator case of parity/cases/<tier>.json (its seed only: the session changes settings
 // through the page), both pages are driven the same way, in a browser with a fake clock and a seeded
 // Math.random (the Rust page's pcore::env reads those same functions):
@@ -25,6 +28,7 @@ const tier = args.find((a, i) => !a.startsWith('--') && !['--case', '--steps'].i
 const casePrefix = opt('--case', '');
 const stepRe = new RegExp(opt('--steps', '.'));
 const OUT = 'parity/out/ui';
+const SHOTS = args.includes('--shots') ? 'parity/out/visual' : null;
 mkdirSync(OUT, { recursive: true });
 
 if (!args.includes('--no-build')) {
@@ -180,6 +184,7 @@ async function session(browser, file, seed, shared, keep) {
   await page.waitForFunction(() => document.getElementById('status')?.textContent !== '…' && document.getElementById('scrubsNow')?.textContent, null, { polling: 20, timeout: 300000 });
   const out = [];
   const times = {};
+  const shots = {};
   for (const [name, act] of steps(seed)) {
     if (act === null) {
       const ids = await page.$$eval('.pa-tab', (bs) => bs.map((b) => b.id.replace(/^.*-t-/, '')));
@@ -190,6 +195,7 @@ async function session(browser, file, seed, shared, keep) {
         await page.click(`.pa-tab[id$="-t-${id}"]`);
         out.push([st, await snap(page)]);
         times[st] = Date.now() - t;
+        if (SHOTS) shots[st] = await page.screenshot();
         if (keep(st)) out[out.length - 1].push(await pixels(page));
       }
       continue;
@@ -198,13 +204,53 @@ async function session(browser, file, seed, shared, keep) {
     await act(page, shared);
     if (stepRe.test(name)) {
       out.push([name, await snap(page)]);
+      if (SHOTS) shots[name] = await page.screenshot();
       if (keep(name)) out[out.length - 1].push(await pixels(page));
     }
     times[name] = Date.now() - t;
   }
   times.total = Date.now() - t0;
   await ctx.close();
-  return { out, errors, times };
+  return { out, errors, times, shots };
+}
+
+/** writes both screenshots of each step and a diff image (differing pixels red, the rest the TS
+ *  picture faded), and prints the share of pixels that differ and by how much */
+async function compareShots(browser, seed, a, b) {
+  const dir = `${SHOTS}/${seed}`;
+  mkdirSync(dir, { recursive: true });
+  const page = await browser.newPage();
+  for (const step of Object.keys(a)) {
+    writeFileSync(`${dir}/${step}.ts.png`, a[step]);
+    if (!b[step]) { console.log(`  ${seed}: visual ${step}: no Rust screenshot`); continue; }
+    writeFileSync(`${dir}/${step}.rs.png`, b[step]);
+    const r = await page.evaluate(async ([x, y]) => {
+      const load = async (b64) => { const i = new Image(); i.src = 'data:image/png;base64,' + b64; await i.decode(); return i; };
+      const [ia, ib] = [await load(x), await load(y)];
+      const w = Math.min(ia.width, ib.width), h = Math.min(ia.height, ib.height);
+      const px = (img) => { const c = new OffscreenCanvas(w, h); const g = c.getContext('2d'); g.drawImage(img, 0, 0); return g.getImageData(0, 0, w, h); };
+      const [da, db] = [px(ia), px(ib)];
+      const out = new ImageData(w, h);
+      let n = 0, big = 0, sum = 0;
+      for (let i = 0; i < da.data.length; i += 4) {
+        let d = 0;
+        for (let k = 0; k < 3; k++) d = Math.max(d, Math.abs(da.data[i + k] - db.data[i + k]));
+        if (d) { n++; sum += d; if (d > 32) big++; }
+        const grey = (da.data[i] + da.data[i + 1] + da.data[i + 2]) / 3;
+        out.data.set(d ? [255, 0, 0, 255] : [grey, grey, grey, 70], i);
+      }
+      const c = new OffscreenCanvas(w, h);
+      c.getContext('2d').putImageData(out, 0, 0);
+      const blob = await c.convertToBlob({ type: 'image/png' });
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      let s = '';
+      for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      return { n, big, mean: n ? sum / n : 0, total: w * h, size: ia.width === ib.width && ia.height === ib.height, png: btoa(s) };
+    }, [a[step].toString('base64'), b[step].toString('base64')]);
+    writeFileSync(`${dir}/${step}.diff.png`, Buffer.from(r.png, 'base64'));
+    console.log(`  ${seed}: visual ${step.padEnd(14)} ${(100 * r.n / r.total).toFixed(2).padStart(6)}% of pixels differ (${(100 * r.big / r.total).toFixed(2)}% by more than 32 of 255; mean ${r.mean.toFixed(1)})${r.size ? '' : ' SIZE DIFFERS'}`);
+  }
+  await page.close();
 }
 
 const cases = JSON.parse(readFileSync(`parity/cases/${tier}.json`, 'utf8')).gen.filter((c) => c.id.startsWith(casePrefix));
@@ -219,6 +265,7 @@ for (const seed of seeds) {
   const ts = await session(browser, 'index.html', seed, shared, () => false);
   const firstDiff = new Set();
   const rs = await session(browser, 'rust.html', seed, shared, () => false);
+  if (SHOTS) await compareShots(browser, seed, ts.shots, rs.shots);
   if (ts.errors.length) console.log(`  ${seed}: TS page errors: ${ts.errors.join(' | ')}`);
   if (rs.errors.length) console.log(`  ${seed}: Rust page errors: ${rs.errors.join(' | ')}`);
   console.log(`  ${seed}: ts ${JSON.stringify(ts.times)}\n  ${seed}: rs ${JSON.stringify(rs.times)}`);
