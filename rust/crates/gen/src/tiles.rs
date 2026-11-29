@@ -182,7 +182,7 @@ pub fn realise_tiles(bp: &mut Blueprint, seed: u32, can_retry: bool) -> Result<T
         settle_tiles(dim, &keep, &gate, settled.get(k));
     }
     trace("settled", || layers_cv(&layers));
-    verify(&layers, &bp.graph(), &mut problems, &mut wet)?;
+    verify(&layers, &bp.graph(), &mut problems, &mut wet);
 
     // coordinates the rest of the app wants
     let mut loc_at: HashMap<LocId, Xy> = HashMap::new();
@@ -348,8 +348,9 @@ fn zones(layers: &mut Layers, k: usize, g: &LogicGraph, problems: &mut Vec<Strin
     }
 }
 
-/// `Err`: what the TS throws (an entrance on an edge that is no longer in the graph).
-fn verify(layers: &Layers, g: &LogicGraph, problems: &mut Vec<String>, realised: &mut IndexSet<String>) -> Result<(), String> {
+/// What does not match between the maps and the logic graph, as problems; `realised`: the edges
+/// that have a gate or an entrance on some map.
+fn verify(layers: &Layers, g: &LogicGraph, problems: &mut Vec<String>, realised: &mut IndexSet<String>) {
     let edge: HashMap<&str, &pcore::types::Edge> = g.edges.iter().map(|e| (e.id.as_str(), e)).collect();
     let check: HashMap<&str, &pcore::types::Check> = g.checks.iter().map(|c| (c.id.as_str(), c)).collect();
     let source: HashMap<&str, &pcore::types::Source> = g.sources.iter().map(|s| (s.id.as_str(), s)).collect();
@@ -409,7 +410,11 @@ fn verify(layers: &Layers, g: &LogicGraph, problems: &mut Vec<String>, realised:
             }
             if o.kind == ObjKind::Entrance {
                 if let Some(eid) = o.edge_id.as_ref().filter(|e| !e.is_empty()) {
-                    let Some(e) = edge.get(eid.as_str()) else { return Err("Cannot read properties of undefined (reading 'a')".into()) };
+                    let Some(e) = edge.get(eid.as_str()) else {
+                        // its edge was taken out of the logic: the way exists on the map but not in the graph
+                        problems.push(format!("{} in {} leads along {eid}, which the logic no longer has", o.label, dim.name));
+                        continue;
+                    };
                     if here != Some(e.a.as_str()) && here != Some(e.b.as_str()) {
                         problems.push(format!("{} stands in {}, not on its edge {} / {}", o.label, show(&here), e.a, e.b));
                     }
@@ -423,5 +428,25 @@ fn verify(layers: &Layers, g: &LogicGraph, problems: &mut Vec<String>, realised:
             problems.push(format!("edge {} — {} has no gate or door on any map", e.a, e.b));
         }
     }
-    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tile_util::new_dim;
+
+    /// An entrance whose edge was taken out of the logic is a problem of the attempt, not a crash.
+    #[test]
+    fn entrance_on_a_dropped_edge_is_a_problem() {
+        let mut dim = new_dim("in", "Cellar", DimKind::Interior, 3, 3, 3, 3, None);
+        let mut o = map_obj("v.e9", ObjKind::Entrance, 1, 1, "Stairs");
+        o.edge_id = Some("e9".into());
+        dim.objects.push(o);
+        let layers = Layers { sts: vec![], ins: vec![Layer { dim, barriers: IndexMap::new(), anchors: IndexMap::new() }] };
+        let g = LogicGraph { time_flows: false, start: "a".into(), goal: "flag:victory".into(), locs: vec![], edges: vec![], checks: vec![], sources: vec![] };
+        let (mut problems, mut realised) = (Vec::new(), IndexSet::new());
+        verify(&layers, &g, &mut problems, &mut realised);
+        assert_eq!(problems, ["Stairs in Cellar leads along e9, which the logic no longer has"]);
+        assert!(realised.is_empty());
+    }
 }

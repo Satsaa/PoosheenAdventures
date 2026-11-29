@@ -74,6 +74,11 @@ Bugs and oddities the port found in the TS, fixed in the Rust engine once it was
   is anchored there). The placeholder entries and the dump's `null` patching are gone, and
   `set_region` refuses to make a hole. Tests: `gen/tests/fixed_after_parity.rs`
   `every_region_is_listed`, `set_region_lists_regions_in_order`.
+- **`verify` threw on an entrance whose edge was dropped** (gen, `realiseTiles`). Optional ways the
+  map has no room for are taken out of the logic (`dropEdge`); an entrance object still naming such
+  an edge made `verify` read `.a` of `undefined` and the whole generation throw. It is now a
+  problem of the attempt like any other mismatch between map and logic (another attempt follows
+  when one can). Test: `gen` `tiles::tests::entrance_on_a_dropped_edge_is_a_problem`.
 - **A corner fill taken back kept the wall's lip** (gen, `fill_corners`). A floor tile in a cave
   corner is raised to wall, then put back when the result is not a clean corner; the put-back
   restored ground, level, solidity and zone, but not the lip `raise` had copied from the wall, so a
