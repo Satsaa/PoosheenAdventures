@@ -171,7 +171,7 @@ fn outdoor_gates(add: &mut dyn FnMut(&str, Model)) {
         model(
             vec![mat(r::CYAN).emit([30.0, 110.0, 150.0])],
             vec![p(|x, y, z| math::min(torus_z(x, y, z, 0.5, 0.55, 0.0, 0.32, 0.025), torus_z(x, y, z, 0.5, 0.55, 0.0, 0.16, 0.02)), 0.0)],
-            o(0.05, 0.0).outline(0.0),
+            o(0.05, 0.0),
         ),
     );
     add(
@@ -274,7 +274,7 @@ fn doors(add: &mut dyn FnMut(&str, Model)) {
                 ),
                 p(|x, y, z| math::min(box0(x, y, z, 0.12, 0.6, 0.06, 0.08, 0.08, 0.06), box0(x, y, z, 0.88, 0.6, 0.06, 0.08, 0.08, 0.06)), 1.0),
             ],
-            o(0.85, 0.1).outline(0.8),
+            o(0.85, 0.1),
         ),
     );
     add(
@@ -381,7 +381,7 @@ fn doors(add: &mut dyn FnMut(&str, Model)) {
                     },
                     0.0,
                 )],
-                o(0.04, 0.0).outline(0.0),
+                o(0.04, 0.0),
             ),
         );
     }

@@ -107,3 +107,9 @@ Bugs and oddities the port found in the TS, fixed in the Rust engine once it was
   the shading pass skipped texels whose step was exactly -1 as "whitecap already written", left
   from a whitecap pass that no longer exists: such a texel would have stayed transparent. Both are
   gone. Test: `bake` `ground::tests::ground_tiles_are_opaque`.
+- **Baked outlines by an `< 0.5` rule** (bake, `renderModel` `outline`). Models carried an outline
+  strength, but only one below 0.5 was baked in (darkening the edge), so of all the strengths set
+  only the dock's 0.45 ever did anything: the dock's edge was darkened for good, on top of the rim
+  the renderer draws from the Outline settings, and the other strengths were dead. Outlines are now
+  only the renderer's (every model marks its rim), and the strengths are gone. Test: `bake`
+  `fixtures::tests::the_dock_is_not_baked_darker_at_its_edge`.

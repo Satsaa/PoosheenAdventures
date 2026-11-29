@@ -43,12 +43,12 @@ pub(crate) fn fixtures(add: &mut dyn FnMut(&str, crate::sdf::Model)) {
         if ld {
             s_parts.push(part(ladder(0.86, 0.03, true), 1.0));
         }
-        add(&format!("o:wf:s{sfx}"), model(vec![foam_m.clone(), vine.clone()], s_parts, o(0.65, 0.1).outline(0.85)));
+        add(&format!("o:wf:s{sfx}"), model(vec![foam_m.clone(), vine.clone()], s_parts, o(0.65, 0.1)));
         let mut n_parts = vec![part(foam_row(0.9), 0.0)];
         if ld {
             n_parts.push(part(ladder(0.86, 0.97, true), 1.0));
         }
-        add(&format!("o:wf:n{sfx}"), model(vec![foam_m.clone(), vine.clone()], n_parts, o(0.65, 0.1).outline(0.85)));
+        add(&format!("o:wf:n{sfx}"), model(vec![foam_m.clone(), vine.clone()], n_parts, o(0.65, 0.1)));
         for dir in ['e', 'w'] {
             let ex = if dir == 'e' { 0.04 } else { 0.96 };
             let mut parts = vec![
@@ -67,7 +67,7 @@ pub(crate) fn fixtures(add: &mut dyn FnMut(&str, crate::sdf::Model)) {
             if ld {
                 parts.push(part(ladder(ex, 0.9, false), 2.0));
             }
-            add(&format!("o:wf:{dir}{sfx}"), model(vec![sheet.clone(), foam_m.clone(), vine.clone()], parts, o(0.65, 0.15).outline(0.85)));
+            add(&format!("o:wf:{dir}{sfx}"), model(vec![sheet.clone(), foam_m.clone(), vine.clone()], parts, o(0.65, 0.15)));
         }
     }
     // bridge rails: along the long sides of a plank tile (ns = bridge runs north-south)
@@ -86,15 +86,15 @@ pub(crate) fn fixtures(add: &mut dyn FnMut(&str, crate::sdf::Model)) {
             dd
         }
     };
-    add("rail:ns", model(vec![rail_m.clone()], vec![p(rails(true), 0.0)], o(0.32, 0.05).outline(0.7)));
-    add("rail:ew", model(vec![rail_m], vec![p(rails(false), 0.0)], o(0.32, 0.05).outline(0.7)));
+    add("rail:ns", model(vec![rail_m.clone()], vec![p(rails(true), 0.0)], o(0.32, 0.05)));
+    add("rail:ew", model(vec![rail_m], vec![p(rails(false), 0.0)], o(0.32, 0.05)));
     // interior wall torch
     add(
         "torch",
         model(
             vec![mat(r::WOOD), mat(r::EMBER).emit([255.0, 150.0, 40.0])],
             vec![p(|x, y, z| capsule(x, y, z, 0.5, 0.92, 0.25, 0.5, 0.98, 0.45, 0.04), 0.0), p(|x, y, z| ellip(x, y, z, 0.5, 0.97, 0.56, 0.06, 0.05, 0.1), 1.0)],
-            o(0.7, 0.0).outline(0.8),
+            o(0.7, 0.0),
         ),
     );
     // dock: a mooring post with a lantern and a small boat tied up, pointing out to sea (dir)
@@ -155,7 +155,7 @@ pub(crate) fn fixtures(add: &mut dyn FnMut(&str, crate::sdf::Model)) {
                 2.0,
             ),
         ];
-        add(&format!("o:ent:dock:{dir}"), model(vec![mat(r::WOOD), hull_m, mat(r::EMBER).emit([255.0, 170.0, 70.0]), sail_m], parts, o(1.0, 0.2).fh(2.0).outline(0.45)));
+        add(&format!("o:ent:dock:{dir}"), model(vec![mat(r::WOOD), hull_m, mat(r::EMBER).emit([255.0, 170.0, 70.0]), sail_m], parts, o(1.0, 0.2).fh(2.0)));
     }
     // open archways in a wall line: a lintel with jambs where the wall ends (mask 1 = west end, 2 = east end)
     let lintel_m: Mat = mat(&["#2c2838", "#3f394d", "#554e67", "#6d6582"]).bias(0.4);
@@ -180,5 +180,32 @@ pub(crate) fn fixtures(add: &mut dyn FnMut(&str, crate::sdf::Model)) {
                 o(0.68, 0.05),
             ),
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::objects::object_models;
+    use crate::sdf::render_model;
+    use crate::sheet::RIM_ALPHA;
+
+    /// The dock's edge is outlined by the renderer (marked rim texels, as every model's), not baked
+    /// darker: its rim is about as bright as the rest of it.
+    #[test]
+    fn the_dock_is_not_baked_darker_at_its_edge() {
+        let dock = object_models().into_iter().find(|s| s.key == "o:ent:dock:s").expect("a south dock");
+        let s = render_model(&dock.model, 1.0, 1.0);
+        let (mut rim, mut inner) = ((0.0, 0), (0.0, 0));
+        for p in s.alb.chunks(4) {
+            let l = f64::from(p[0]) + f64::from(p[1]) + f64::from(p[2]);
+            match p[3] {
+                RIM_ALPHA => rim = (rim.0 + l, rim.1 + 1),
+                255 => inner = (inner.0 + l, inner.1 + 1),
+                _ => {}
+            }
+        }
+        assert!(rim.1 > 0 && inner.1 > 0, "the dock has no rim or no inside");
+        let (rim, inner) = (rim.0 / f64::from(rim.1), inner.0 / f64::from(inner.1));
+        assert!(rim > inner * 0.7, "rim {rim:.1} against inside {inner:.1}");
     }
 }

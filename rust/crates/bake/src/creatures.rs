@@ -99,7 +99,6 @@ fn build(mats: Vec<Mat>, parts: Vec<Part>, dir: Dir, z_max: f64, pad_x: f64) -> 
         mats,
         z_max,
         pad_x: Some(pad_x),
-        outline: Some(0.5),
         grain: Some(0.35),
         sdf: Rc::new(move |x, y, z| {
             let (u, v) = rot(x, y);
