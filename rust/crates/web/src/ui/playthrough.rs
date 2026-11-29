@@ -65,7 +65,7 @@ fn inventory(ctx: &TabCtx) -> Element {
         chip(world, &t.id, 1.0, &ChipOpts { ghost: own(&t.id) == 0.0, title: Some(&title), ..Default::default() })
     }));
     let cons_chips = h("span").a("class", "pa-chips").ks(cons.iter().map(|c| {
-        let cap = capacity(&world.items, &inv, &c.id);
+        let cap = f64::from(capacity(&world.items, &inv, &c.id));
         let ren = state.renewable.contains(&c.id);
         let extra = if cap != 0.0 { format!("{}{}", to_js_string(cap), if ren { " ↻" } else { "" }) } else { "none".into() };
         let title = format!(

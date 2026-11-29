@@ -2,13 +2,14 @@
 //! Public entry point: seed string in, finished World out.
 
 use canon::{Canon, CV};
-use jsnum::{math, JsMap};
+use jsnum::math;
 use pcore::rng::{child_seed, hash_str};
 use pcore::settings::{normalize_settings, GenSettings};
 use pcore::solver::{solve, SolveOpts};
 use pcore::trace::trace;
-use pcore::types::{Lint, World, WorldStats};
+use pcore::types::{DimKind, Lint, World, WorldStats};
 use shape::tileset::{check_tiles, summarise_issues};
+use std::collections::HashMap;
 
 use crate::encode::blueprint_cv;
 use crate::logic::{build_blueprint, Blueprint};
@@ -16,15 +17,15 @@ use crate::tiles::realise_tiles;
 use crate::validate::run_lints;
 
 /// The seed of attempt `n`: `childSeed(hashStr(seedStr), 'attempt' + n)`.
-pub fn attempt_seed(seed_str: &str, n: f64) -> u32 {
-    child_seed(hash_str(seed_str), &format!("attempt{}", jsnum::to_js_string(n)))
+pub fn attempt_seed(seed_str: &str, n: u32) -> u32 {
+    child_seed(hash_str(seed_str), &format!("attempt{n}"))
 }
 
 /// The start of `attempt(seedStr, S, n)`: the attempt's seed and its blueprint, traced as the TS
 /// traces them (`attempt`, then `blueprint`). An `Err` is what `buildBlueprint` throws.
-pub fn attempt_blueprint(seed_str: &str, s: &GenSettings, n: f64) -> Result<(u32, Blueprint), String> {
+pub fn attempt_blueprint(seed_str: &str, s: &GenSettings, n: u32) -> Result<(u32, Blueprint), String> {
     let seed = attempt_seed(seed_str, n);
-    trace("attempt", || CV::Obj(vec![("n".into(), CV::Num(n)), ("seed".into(), CV::Num(f64::from(seed)))]));
+    trace("attempt", || CV::Obj(vec![("n".into(), n.to_cv()), ("seed".into(), seed.to_cv())]));
     let bp = build_blueprint(seed, s)?;
     trace("blueprint", || blueprint_cv(&bp));
     Ok((seed, bp))
@@ -36,7 +37,7 @@ fn lint(id: &str, label: &str, ok: bool, detail: String, warn: Option<bool>) -> 
 
 /// One attempt. An `Err` is what the TS throws (the blueprint could not be built, or the tile pass
 /// found it cramped and another attempt will follow).
-fn attempt(seed_str: &str, s: &GenSettings, n: f64, t0: f64, can_retry: bool) -> Result<World, String> {
+fn attempt(seed_str: &str, s: &GenSettings, n: u32, t0: f64, can_retry: bool) -> Result<World, String> {
     let (seed, mut bp) = attempt_blueprint(seed_str, s, n)?;
     let tiles = realise_tiles(&mut bp, seed, can_retry)?;
     trace("tiles", || {
@@ -46,9 +47,9 @@ fn attempt(seed_str: &str, s: &GenSettings, n: f64, t0: f64, can_retry: bool) ->
     let graph = bp.graph();
     let solution = solve(&graph, &bp.ctx.items, &SolveOpts::default());
     trace("solution", || solution.to_cv());
-    let kind: JsMap<String, String> = tiles.dims.iter().map(|d| (d.id.clone(), kind_str(d.kind))).collect();
-    let dim_of: JsMap<String, String> = graph.locs.iter().map(|l| (l.id.clone(), l.dim.clone())).collect();
-    let dim_kind = |loc: &str| dim_of.get(loc).and_then(|d| kind.get(d)).cloned().unwrap_or_else(|| "interior".into());
+    let kind: HashMap<&str, DimKind> = tiles.dims.iter().map(|d| (d.id.as_str(), d.kind)).collect();
+    let dim_of: HashMap<&str, &str> = graph.locs.iter().map(|l| (l.id.as_str(), l.dim.as_str())).collect();
+    let dim_kind = |loc: &str| dim_of.get(loc).and_then(|d| kind.get(d)).map_or_else(|| "interior".into(), |&k| kind_str(k));
     let tree = bp.ctx.hnode_tree(bp.tree);
     let mut lints = run_lints(&graph, &bp.ctx.items, &solution, &bp.ctx.npcs, &tree, &dim_kind);
     let p = &tiles.problems;
@@ -95,11 +96,11 @@ fn attempt(seed_str: &str, s: &GenSettings, n: f64, t0: f64, can_retry: bool) ->
         solution,
         lints,
         ok,
-        stats: WorldStats { attempts: n as u32 + 1, ms: pcore::env::date_now() - t0 },
+        stats: WorldStats { attempts: n + 1, ms: pcore::env::date_now() - t0 },
     })
 }
 
-fn kind_str(k: pcore::types::DimKind) -> String {
+fn kind_str(k: DimKind) -> String {
     match k.to_cv() {
         CV::Str(s) => s,
         _ => unreachable!(),
@@ -114,9 +115,9 @@ pub fn generate_world(seed_str: &str, settings: Option<&canon::serde_json::Value
     let max_attempts = s.max_attempts;
     let t0 = pcore::env::date_now();
     let mut best: Option<World> = None;
-    let mut n = 0.0;
-    while n < max_attempts {
-        match attempt(seed_str, &s, n, t0, n < max_attempts - 1.0) {
+    for n in 0..max_attempts {
+        let last = n + 1 == max_attempts;
+        match attempt(seed_str, &s, n, t0, !last) {
             Ok(w) => {
                 if w.ok {
                     return Ok(w);
@@ -126,12 +127,11 @@ pub fn generate_world(seed_str: &str, settings: Option<&canon::serde_json::Value
                 }
             }
             Err(e) => {
-                if n == max_attempts - 1.0 && best.is_none() {
+                if last && best.is_none() {
                     return Err(e);
                 }
             }
         }
-        n += 1.0;
     }
     best.ok_or_else(|| "no attempt was made".into())
 }

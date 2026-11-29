@@ -3,7 +3,8 @@
 //! the graph is known (built places, sub-worlds, the village, secrets, enemies) is in
 //! `logic_places.rs`; loops and the report up the tree in `logic_loops.rs`.
 
-use jsnum::{math, JsMap, JsSet};
+use indexmap::{IndexMap, IndexSet};
+use jsnum::math;
 use content::{filler_names, BASE_ITEMS, BIOMES, ISLAND_BIOMES, ISLAND_NAMES};
 use pcore::rng::{child_seed, Rng};
 use pcore::settings::{land_screens, screens_per_region, GenSettings};
@@ -40,15 +41,15 @@ impl Blueprint {
 }
 
 pub(crate) fn connected(p: &Partition) -> bool {
-    let mut seen: JsSet<usize> = JsSet::new();
-    seen.add(0);
+    let mut seen: IndexSet<usize> = IndexSet::new();
+    seen.insert(0);
     let mut grew = true;
     while grew {
         grew = false;
         for a in &p.adj {
-            if seen.has(&a.a) != seen.has(&a.b) {
-                seen.add(a.a);
-                seen.add(a.b);
+            if seen.contains(&a.a) != seen.contains(&a.b) {
+                seen.insert(a.a);
+                seen.insert(a.b);
                 grew = true;
             }
         }
@@ -69,9 +70,9 @@ pub(crate) struct Layout {
     pub entry_region: usize,
     pub min_bank: f64,
     pub themes: RefCell<Vec<Theme>>,
-    pub used_names: RefCell<JsSet<String>>,
+    pub used_names: RefCell<IndexSet<String>>,
     /** bank names given so far */
-    pub taken: RefCell<JsSet<String>>,
+    pub taken: RefCell<IndexSet<String>>,
     pub game: HId,
 }
 
@@ -96,7 +97,7 @@ fn centre(gw: usize, screens: &[usize]) -> (f64, f64) {
 }
 
 /// A split region's parts are named after where they lie: "north bank", "east bank", ...
-pub(crate) fn bank_themes(gw: usize, taken: &mut JsSet<String>, whole: &Partition, split: &Split, of: &[Theme], keep: usize) -> Vec<Theme> {
+pub(crate) fn bank_themes(gw: usize, taken: &mut IndexSet<String>, whole: &Partition, split: &Split, of: &[Theme], keep: usize) -> Vec<Theme> {
     split
         .origin
         .iter()
@@ -105,7 +106,7 @@ pub(crate) fn bank_themes(gw: usize, taken: &mut JsSet<String>, whole: &Partitio
             let t = &of[o];
             let parts = split.origin.iter().filter(|&&x| x == o).count();
             if parts == 1 || i == keep {
-                taken.add(t.name.clone());
+                taken.insert(t.name.clone());
                 return t.clone();
             }
             let all = centre(gw, &whole.regions[o]);
@@ -124,11 +125,11 @@ pub(crate) fn bank_themes(gw: usize, taken: &mut JsSet<String>, whole: &Partitio
             };
             let mut name = format!("{}, {side} bank", t.name);
             let mut k = 2;
-            while taken.has(&name) {
+            while taken.contains(&name) {
                 name = format!("{}, {side} bank {k}", t.name);
                 k += 1;
             }
-            taken.add(name.clone());
+            taken.insert(name.clone());
             Theme { name, ..t.clone() }
         })
         .collect()
@@ -165,7 +166,7 @@ pub fn build_blueprint(seed: u32, s: &GenSettings) -> Result<Blueprint, String> 
         let def = ctx.items.get_mut(id).unwrap();
         def.base_cap = cap.or(def.base_cap);
     }
-    let wallet = s.items.get("wallet").and_then(|x| x.cap).unwrap_or(300.0);
+    let wallet = s.items.get("wallet").and_then(|x| x.cap).unwrap_or(300);
     ctx.items.get_mut("rupees").unwrap().upgrades.as_mut().unwrap()[0].cap = wallet;
     let mut rng = Rng::new(child_seed(seed, "world"));
 
@@ -176,22 +177,22 @@ pub fn build_blueprint(seed: u32, s: &GenSettings) -> Result<Blueprint, String> 
     let sea = Sea { n: srng.next() >= landlocked, e: srng.next() >= landlocked, s: srng.next() >= landlocked, w: srng.next() >= landlocked };
     ctx.shape = WorldShape { landlocked, sea: sea.clone() };
     //    open sea lies beyond the land on every sea side: the map is the land's rectangle plus that margin
-    let m = math::max(0.0, math::round(s.ocean_size)) as usize;
+    let m = s.ocean_size as usize;
     let x0 = if sea.w { m } else { 0 };
     let y0 = if sea.n { m } else { 0 };
     let rect = Rect { x0, y0, x1: x0 + s.world_w as usize - 1, y1: y0 + s.world_h as usize - 1 };
     let gw = rect.x1 + 1 + if sea.e { m } else { 0 };
     let gh = rect.y1 + 1 + if sea.s { m } else { 0 };
-    let land = land_mask(child_seed(seed, "land"), gw, gh, land_screens(s), &sea, &rect);
+    let land = land_mask(child_seed(seed, "land"), gw, gh, land_screens(s) as usize, &sea, &rect);
     //    what is not land is a filler region: ocean toward sea sides, ranges, thicket or wastes elsewhere
     let mut fill = fillers(child_seed(seed, "fill"), gw, gh, &land, &sea, &rect);
-    let mut nth: JsMap<i8, usize> = JsMap::new();
+    let mut nth: IndexMap<i8, usize> = IndexMap::new();
     fill.names = Some(
         fill.list
             .iter()
             .map(|f| {
                 let k = nth.get(&f.kind).copied().unwrap_or(0);
-                nth.set(f.kind, k + 1);
+                nth.insert(f.kind, k + 1);
                 nth_name(filler_names(f.kind).expect("no filler names for this kind"), k)
             })
             .collect(),
@@ -202,8 +203,8 @@ pub fn build_blueprint(seed: u32, s: &GenSettings) -> Result<Blueprint, String> 
 
     // 1. worlds: partition space first
     let mainland = |s: usize| land[s] == 1;
-    let land_count: f64 = land.iter().map(|&x| x as f64).sum();
-    let n = math::max(1.0, math::min(s.regions, math::floor(land_count / screens_per_region(s))));
+    let land_count: usize = land.iter().map(|&x| usize::from(x)).sum();
+    let n = (s.regions as usize).min(math::floor(land_count as f64 / screens_per_region(s)) as usize).max(1);
     let base = grow_regions(&mut Rng::new(child_seed(seed, "over")), gw, gh, n, GrowOpts { allowed: Some(&mainland), ..Default::default() });
     // home is the land screen nearest the bottom middle
     let mut start_screen = 0;
@@ -218,7 +219,7 @@ pub fn build_blueprint(seed: u32, s: &GenSettings) -> Result<Blueprint, String> 
     let base_entry = base.cell[start_screen];
     let not_plains: Vec<_> = BIOMES.iter().filter(|b| b.id != "plains").collect();
     let mut others = rng.shuffle(&not_plains);
-    let mut used_names: JsSet<String> = JsSet::new();
+    let mut used_names: IndexSet<String> = IndexSet::new();
     let mut base_themes: Vec<Theme> = Vec::new();
     for i in 0..base.regions.len() {
         if others.is_empty() {
@@ -226,8 +227,8 @@ pub fn build_blueprint(seed: u32, s: &GenSettings) -> Result<Blueprint, String> 
         }
         let b = if i as i16 == base_entry { &BIOMES[0] } else { others.pop().unwrap() };
         let shuffled = rng.shuffle(b.name);
-        let name = shuffled.iter().find(|n| !used_names.has(**n)).map_or_else(|| format!("{} {i}", b.name[0]), |n| n.to_string());
-        used_names.add(name.clone());
+        let name = shuffled.iter().find(|n| !used_names.contains(**n)).map_or_else(|| format!("{} {i}", b.name[0]), |n| n.to_string());
+        used_names.insert(name.clone());
         // land that reaches the sea lies on the sea's level, so its coast is a shore and not a cliff;
         // the high country is inland
         let picked = if s.cliffs { *rng.pick(b.elev) } else { 1.0 };
@@ -291,18 +292,18 @@ pub fn build_blueprint(seed: u32, s: &GenSettings) -> Result<Blueprint, String> 
     // rivers flow downhill over this land; a region cut in two by one becomes two banks
     // (a course that would leave a bank too small to hold anything is not taken; wider rivers need wider
     // banks, and so do caves, whose walls are two tiles deep on every side)
-    let min_bank = 1.0 + s.river_width;
-    let rivers = if s.rivers > 0.0 {
+    let min_bank = 1.0 + f64::from(s.river_width);
+    let rivers = if s.rivers > 0 {
         let elev = |r: usize| base_themes[r].elev;
         let accept = |rs: &[River]| roomy_banks(&base, min_bank, 1.0, rs);
         let ocean = |sc: usize| fill.kind[sc] == FILL::OCEAN;
-        trace_rivers(&mut Rng::new(child_seed(seed, "rivers")), &base, &elev, s.rivers, Some(&accept), Some(&ocean))
+        trace_rivers(&mut Rng::new(child_seed(seed, "rivers")), &base, &elev, s.rivers as usize, Some(&accept), Some(&ocean))
     } else {
         vec![]
     };
     let cut = split_by_rivers(&base, &rivers);
     let entry_region = cut.part.cell[start_screen] as usize;
-    let mut taken: JsSet<String> = JsSet::new();
+    let mut taken: IndexSet<String> = IndexSet::new();
     let mut themes = bank_themes(gw, &mut taken, &base, &cut, &base_themes, entry_region);
     // 1b. islands: regions out at sea, with water on every side. Each is tied to the mainland over
     //     its sea, from a coastal region low enough for a pier (or from another island).
@@ -320,26 +321,26 @@ pub fn build_blueprint(seed: u32, s: &GenSettings) -> Result<Blueprint, String> 
     };
     let mut is_isle = canon::U8a::new(gw * gh);
     // a ferry is the only way over when the world has no Boat, so the fare must fit in the pouch
-    if s.islands > 0.0 && ctx.has_ocean && (ctx.has_boat || s.ferry_fare <= ctx.items.get("rupees").unwrap().base_cap.unwrap_or(0.0)) {
-        let mut coast: JsMap<i64, Vec<usize>> = JsMap::new();
+    if s.islands > 0 && ctx.has_ocean && (ctx.has_boat || s.ferry_fare <= ctx.items.get("rupees").unwrap().base_cap.unwrap_or(0)) {
+        let mut coast: IndexMap<i64, Vec<usize>> = IndexMap::new();
         for (r, screens) in part.regions.iter().enumerate() {
             if themes[r].elev > 2.0 || (screens.len() <= 1 && part.regions.len() > 1) {
                 continue;
             }
-            let mut seas: JsSet<i64> = JsSet::new();
+            let mut seas: IndexSet<i64> = IndexSet::new();
             for &sc in screens {
                 for t in neighbours(gw, gh, sc) {
                     if fill.kind[t] == FILL::OCEAN {
-                        seas.add(fill.of[t] as i64);
+                        seas.insert(fill.of[t] as i64);
                     }
                 }
             }
             for &f in seas.iter() {
-                coast.get_or_insert_with(f, Vec::new).push(r);
+                coast.entry(f).or_default().push(r);
             }
         }
         let mut irng = Rng::new(child_seed(seed, "isles"));
-        let isles: Vec<Vec<usize>> = carve_islands(&mut irng, gw, gh, &part.cell, &fill, s.islands, s.island_size).into_iter().filter(|sc| coast.has(&sea_of(&fill, sc))).collect();
+        let isles: Vec<Vec<usize>> = carve_islands(&mut irng, gw, gh, &part.cell, &fill, s.islands as usize, s.island_size as usize).into_iter().filter(|sc| coast.contains_key(&sea_of(&fill, sc))).collect();
         let first = part.regions.len();
         let names = irng.shuffle(ISLAND_NAMES);
         for (k, screens) in isles.iter().enumerate() {

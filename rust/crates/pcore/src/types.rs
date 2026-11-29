@@ -31,10 +31,10 @@ pub enum Req {
     None,
     /** owns >= n (default 1). Tools, skills, quest flags, counted collectibles. */
     #[canon(rename = "has")]
-    Has { item: ItemId, n: Option<f64> },
+    Has { item: ItemId, n: Option<u32> },
     /** spends n of a renewable consumable: needs capacity >= n AND a reachable source. */
     #[canon(rename = "use")]
-    Use { item: ItemId, n: Option<f64> },
+    Use { item: ItemId, n: Option<u32> },
     /** only at this time of day. Free where time passes on its own; otherwise needs the time-control item. */
     #[canon(rename = "time")]
     Time { phase: Phase },
@@ -60,7 +60,7 @@ pub enum ItemKind {
 #[derive(Canon, Bin, Clone, Debug, PartialEq)]
 pub struct Upgrade {
     pub item: ItemId,
-    pub cap: f64,
+    pub cap: u32,
 }
 
 #[derive(Canon, Bin, Clone, Debug, PartialEq)]
@@ -74,7 +74,7 @@ pub struct ItemDef {
     /** consumables: item that must be owned before any can be carried (bombs -> bombBag) */
     pub container: Option<ItemId>,
     /** consumables: capacity without upgrades */
-    pub base_cap: Option<f64>,
+    pub base_cap: Option<u32>,
     /** consumables: capacity upgrades, e.g. wallet */
     pub upgrades: Option<Vec<Upgrade>>,
 }
@@ -206,7 +206,7 @@ pub struct HMeta {
     pub elev: Option<f64>,
     pub place_kind: Option<String>,
     pub dim: Option<DimId>,
-    pub tier: Option<f64>,
+    pub tier: Option<u32>,
     /** a region out at sea, reached by boat or ferry */
     pub island: Option<bool>,
 }

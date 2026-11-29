@@ -125,7 +125,7 @@ fn raw_settings(i: usize) -> Value {
     let mut o = Map::new();
     for d in setting_defs().iter() {
         let (min, max) = (d.min.unwrap_or(0.0), d.max.unwrap_or(1.0));
-        let k = d.key.to_owned();
+        let k = d.key.name().to_owned();
         match r.int(9) {
             0 => {}
             1 => {
@@ -202,8 +202,8 @@ pub fn settings_dump() -> CV {
         let out = normalize_settings(Some(&input));
         cases.push(obj(vec![
             ("input", input.to_cv()),
-            ("changes", num(count_changes(&out))),
-            ("land", num(land_screens(&out))),
+            ("changes", count_changes(&out).to_cv()),
+            ("land", land_screens(&out).to_cv()),
             ("spr", num(screens_per_region(&out))),
             ("out", out.to_cv()),
         ]));
@@ -282,10 +282,10 @@ pub fn req_dump(w: &World) -> CV {
             .collect(),
     );
     let made = vec![
-        has("bombs", Some(3.0)),
-        has("x", Some(1.0)),
+        has("bombs", Some(3)),
+        has("x", Some(1)),
         has("y", None),
-        use_("arrows", Some(2.0)),
+        use_("arrows", Some(2)),
         use_("a", None),
         at(Phase::Night),
         at(Phase::Day),
@@ -298,6 +298,6 @@ pub fn req_dump(w: &World) -> CV {
     let made2 = CV::Arr(made.iter().map(|r| CV::Str(fmt_req(r, &w.items))).collect());
     let mut ids: Vec<String> = w.items.keys().into_iter().cloned().collect();
     jsnum::sort_default_str(&mut ids);
-    let caps2 = arr(ids.iter().map(|id| capacity(&w.items, &caps.inv, id)));
+    let caps2 = arr(ids.iter().map(|id| f64::from(capacity(&w.items, &caps.inv, id))));
     obj(vec![("evals", evals), ("made", made.to_cv()), ("made2", made2), ("caps", caps2)])
 }

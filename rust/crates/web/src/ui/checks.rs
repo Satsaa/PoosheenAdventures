@@ -129,14 +129,14 @@ impl ChecksTab {
 
     fn settings_hint(&self, ctx: &TabCtx) -> Option<Element> {
         let n = count_changes(&ctx.world.settings);
-        if ctx.world.lints.iter().all(|l| l.ok || l.warn == Some(true)) || n == 0.0 {
+        if ctx.world.lints.iter().all(|l| l.ok || l.warn == Some(true)) || n == 0 {
             return None;
         }
         let go = ctx.go_tab.clone();
         Some(
             h("div")
                 .a("class", "pa-hint")
-                .k(h("span").k(format!("Settings in effect differ from defaults ({} changed).", to_js_string(n))))
+                .k(h("span").k(format!("Settings in effect differ from defaults ({n} changed).")))
                 .k(h("button").a("class", "pa-btn2").a("type", "button").on("click", move |_| go("settings")).k("Open settings"))
                 .el(),
         )

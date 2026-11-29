@@ -37,17 +37,17 @@ fn draw(rng: &mut Rng) -> GenSettings {
         }
         if d.fields.contains(&ItemField::Cap) && rng.chance(0.4) {
             let (a, b) = d.cap_range.expect("a cap range");
-            it.cap = Some(f64::from(rng.range(a as i32, b as i32)));
+            it.cap = Some(rng.range(a as i32, b as i32) as u32);
         }
     }
-    s.max_attempts = 12.0;
+    s.max_attempts = 12;
     // the fuzz run stays at moderate sizes so it finishes quickly; test-scale covers the huge ones
-    s.world_w = s.world_w.min(16.0);
-    s.world_h = s.world_h.min(12.0);
-    s.underworld_size = s.underworld_size.min(60.0);
-    s.sky_size = s.sky_size.min(40.0);
-    s.dungeons = s.dungeons.min(8.0);
-    s.dungeon_rooms = s.dungeon_rooms.min(20.0);
+    s.world_w = s.world_w.min(16);
+    s.world_h = s.world_h.min(12);
+    s.underworld_size = s.underworld_size.min(60);
+    s.sky_size = s.sky_size.min(40);
+    s.dungeons = s.dungeons.min(8);
+    s.dungeon_rooms = s.dungeon_rooms.min(20);
     // keep the economy consistent; inconsistent prices are a legitimate lint failure, tested separately
     let base = s.item("rupees").cap.unwrap();
     let big = base.max(s.item("wallet").cap.unwrap());

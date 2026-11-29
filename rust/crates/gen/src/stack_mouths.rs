@@ -20,7 +20,7 @@ pub(crate) fn rim_mouth(st: &mut ST, r: usize) -> Option<(i64, i64, Dir)> {
     for gi in 0..st.interior[r].len() {
         let g = st.interior[r][gi] as i64;
         let c = g + d;
-        let barrier = |i: i64| i >= 0 && st.barriers.has(&(i as usize));
+        let barrier = |i: i64| i >= 0 && st.barriers.contains_key(&(i as usize));
         if truthy(&st.reserved, g) || truthy(&st.dim.solid, g) || barrier(g) {
             continue;
         }
@@ -58,7 +58,7 @@ pub(crate) fn cliff_mouth(st: &mut ST, r: usize, pts: &[Pt]) -> Option<Pt> {
     let mut best: Option<Pt> = None;
     {
         let dim = &st.dim;
-        let barrier = |i: i64| st.barriers.has(&(i as usize));
+        let barrier = |i: i64| st.barriers.contains_key(&(i as usize));
         let open = |i: i64| !truthy(&dim.solid, i) && !barrier(i) && !truthy(&st.reserved, i) && !truthy(&st.river, i);
         let rim = |i: i64, l: i8| get(&st.owner, i) == Some(r as i16) && truthy(&st.border, i) && truthy(&dim.solid, i) && get(&dim.elev, i) == Some(l) && !truthy(&st.river, i) && !truthy(&st.reserved, i) && !is_building(dim.deco[i as usize]);
         let cliff = |i: i64, l: i8| {
@@ -113,7 +113,7 @@ pub(crate) fn rim_alcove(st: &mut ST, r: usize, f: &Feature) -> bool {
             let side = if dx != 0 { w } else { 1 };
             let c = g + d;
             let wall = |st: &ST, i: i64| get(&st.dim.solid, i) == Some(1) && !truthy(&st.river, i);
-            let open = |st: &ST, i: i64| !truthy(&st.dim.solid, i) && !(i >= 0 && st.barriers.has(&(i as usize)));
+            let open = |st: &ST, i: i64| !truthy(&st.dim.solid, i) && !(i >= 0 && st.barriers.contains_key(&(i as usize)));
             // the chest tile: this region's rim, walled on its three other sides
             if get(&st.owner, c) != Some(r as i16) || !truthy(&st.border, c) || !wall(st, c) || truthy(&st.reserved, c) {
                 continue;
@@ -142,8 +142,8 @@ pub(crate) fn rim_alcove(st: &mut ST, r: usize, f: &Feature) -> bool {
             st.dim.elev[cu] = st.dim.elev[gu];
             st.reserved[cu] = 1;
             st.reserved[gu] = 1;
-            st.barriers.set(gu, edge_id.clone());
-            st.anchors.set(cu, loc.clone());
+            st.barriers.insert(gu, edge_id.clone());
+            st.anchors.insert(cu, loc.clone());
             if *gate == GateKind::Water {
                 st.dim.ground[gu] = T::WATER;
             }

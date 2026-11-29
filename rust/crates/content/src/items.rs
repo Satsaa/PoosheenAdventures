@@ -24,11 +24,11 @@ pub static BASE_ITEMS: LazyLock<Vec<ItemDef>> = LazyLock::new(|| {
         def("sundial", "Sun Dial", Tool, "◐", "#ffd98a"),
         def("boat", "Boat", Tool, "⛵", "#8fd0ff"),
         def("wallet", "Big Wallet", Tool, "▣", "#7ed87e"),
-        ItemDef { container: Some("bombBag".into()), base_cap: Some(10.0), ..def("bombs", "Bombs", Consumable, "●", "#6f8fd8") },
-        ItemDef { container: Some("bow".into()), base_cap: Some(30.0), ..def("arrows", "Arrows", Consumable, "↟", "#c9a36a") },
+        ItemDef { container: Some("bombBag".into()), base_cap: Some(10), ..def("bombs", "Bombs", Consumable, "●", "#6f8fd8") },
+        ItemDef { container: Some("bow".into()), base_cap: Some(30), ..def("arrows", "Arrows", Consumable, "↟", "#c9a36a") },
         ItemDef {
-            base_cap: Some(99.0),
-            upgrades: Some(vec![Upgrade { item: "wallet".into(), cap: 300.0 }]),
+            base_cap: Some(99),
+            upgrades: Some(vec![Upgrade { item: "wallet".into(), cap: 300 }]),
             ..def("rupees", "Rupees", Consumable, "◆", "#5fe08a")
         },
         def("medallion", "Medallion", Collectible, "✪", "#ffb347"),

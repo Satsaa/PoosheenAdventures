@@ -8,11 +8,11 @@
 //!
 //! `Payload` is in `blueprint.rs` (it lives in the payload arena); the payloads are passed by id.
 
-use jsnum::{math, JsMap, JsSet};
 use content::gate_for;
 use pcore::req::{at, NONE};
 use pcore::rng::Rng;
 use pcore::types::{GateKind, ItemId, Phase, Req};
+use std::collections::{HashMap, HashSet, VecDeque};
 
 use crate::blueprint::{PId, Payload};
 
@@ -39,7 +39,7 @@ pub struct LockGraphInput<'a> {
     /** items owned on entry; usable as gates */
     pub entry_caps: Vec<ItemId>,
     pub payloads: Vec<PId>,
-    pub entry_payloads: f64,
+    pub entry_payloads: usize,
     /** chance that a filler edge has no gate at all */
     pub free_chance: f64,
     /** dungeon scope: `key:<scope>` items lock doors */
@@ -56,14 +56,14 @@ pub struct LockGraphInput<'a> {
     pub sea_needs: Option<ItemId>,
     pub sea_req: Option<Req>,
     /** items that are placed like any other but never lock an edge */
-    pub no_gate: Option<JsSet<ItemId>>,
+    pub no_gate: Option<HashSet<ItemId>>,
     /** nodes too small to hold anything: attached like any other, but never given a payload */
-    pub barren: Option<JsSet<String>>,
+    pub barren: Option<HashSet<String>>,
 }
 
 impl LockGraphInput<'_> {
     /// the fields every caller sets; the rest are left out
-    pub fn new(nodes: Vec<String>, entry: String, candidates: Vec<(String, String)>, entry_caps: Vec<ItemId>, payloads: Vec<PId>, entry_payloads: f64, free_chance: f64) -> Self {
+    pub fn new(nodes: Vec<String>, entry: String, candidates: Vec<(String, String)>, entry_caps: Vec<ItemId>, payloads: Vec<PId>, entry_payloads: usize, free_chance: f64) -> Self {
         Self {
             nodes,
             entry,
@@ -88,14 +88,16 @@ impl LockGraphInput<'_> {
 pub struct LockGraphOutput {
     pub edges: Vec<LockEdge>,
     pub order: Vec<String>,
-    pub tier: JsMap<String, f64>,
-    pub assign: JsMap<String, Vec<PId>>,
-    pub caps_at: JsMap<String, Vec<ItemId>>,
+    /** number of edges between the entry and each node */
+    pub tier: HashMap<String, u32>,
+    pub assign: HashMap<String, Vec<PId>>,
+    pub caps_at: HashMap<String, Vec<ItemId>>,
     /** number of locked doors between the entry and each node */
-    pub lock_depth: JsMap<String, f64>,
+    pub lock_depth: HashMap<String, u32>,
     pub unused: Vec<(String, String)>,
 }
 
+#[derive(Clone)]
 struct Opt {
     p: String,
     c: String,
@@ -105,33 +107,29 @@ struct Opt {
 pub fn build_lock_graph(rng: &mut Rng, inp: &LockGraphInput, payloads: &mut [Payload]) -> LockGraphOutput {
     let mut have: Vec<ItemId> = inp.entry_caps.clone();
     let mut pending: Vec<ItemId> = Vec::new(); // freshly obtained items that have not locked anything yet
-    let mut queue: std::collections::VecDeque<PId> = inp.payloads.iter().copied().collect();
-    let mut assign: JsMap<String, Vec<PId>> = inp.nodes.iter().map(|n| (n.clone(), Vec::new())).collect();
-    let mut tier: JsMap<String, f64> = JsMap::new();
-    tier.set(inp.entry.clone(), 0.0);
-    let mut lock_depth: JsMap<String, f64> = JsMap::new();
-    lock_depth.set(inp.entry.clone(), 0.0);
-    let mut caps_at: JsMap<String, Vec<ItemId>> = JsMap::new();
-    caps_at.set(inp.entry.clone(), have.clone());
-    let mut sealed: JsSet<String> = JsSet::new();
-    let mut placed: JsSet<String> = JsSet::new();
-    placed.add(inp.entry.clone());
+    let mut queue: VecDeque<PId> = inp.payloads.iter().copied().collect();
+    let mut assign: HashMap<String, Vec<PId>> = inp.nodes.iter().map(|n| (n.clone(), Vec::new())).collect();
+    let mut tier = HashMap::from([(inp.entry.clone(), 0)]);
+    let mut lock_depth = HashMap::from([(inp.entry.clone(), 0)]);
+    let mut caps_at = HashMap::from([(inp.entry.clone(), have.clone())]);
+    let mut sealed: HashSet<String> = HashSet::new();
+    let mut placed = HashSet::from([inp.entry.clone()]);
     let mut order = vec![inp.entry.clone()];
     let mut edges: Vec<LockEdge> = Vec::new();
-    let mut used: JsSet<String> = JsSet::new();
+    // the candidate pairs that became edges, either way round
+    let mut used: HashSet<(String, String)> = HashSet::new();
     let key_item = inp.lock_scope.as_ref().map(|s| format!("key:{s}")).unwrap_or_default();
-    let mut max_lock = 0.0;
-    let no_gate = |it: &str| inp.no_gate.as_ref().is_some_and(|s| s.has(it));
-    let barren = |n: &str| inp.barren.as_ref().is_some_and(|s| s.has(n));
+    let mut max_lock = 0;
+    let no_gate = |it: &str| inp.no_gate.as_ref().is_some_and(|s| s.contains(it));
+    let barren = |n: &str| inp.barren.as_ref().is_some_and(|s| s.contains(n));
 
-    let mut give = |node: &str, n: f64, queue: &mut std::collections::VecDeque<PId>, have: &mut Vec<ItemId>, pending: &mut Vec<ItemId>, sealed: &mut JsSet<String>| {
-        let mut i = 0.0;
-        while i < n && !queue.is_empty() {
-            let p = queue.pop_front().unwrap();
+    let mut give = |node: &str, n: usize, queue: &mut VecDeque<PId>, have: &mut Vec<ItemId>, pending: &mut Vec<ItemId>, sealed: &mut HashSet<String>| {
+        for _ in 0..n {
+            let Some(p) = queue.pop_front() else { break };
             payloads[p].caps = Some(have.clone());
             assign.get_mut(node).unwrap().push(p);
             if payloads[p].terminal == Some(true) {
-                sealed.add(node.to_owned());
+                sealed.insert(node.to_owned());
             }
             for it in payloads[p].provides.clone() {
                 have.push(it.clone());
@@ -139,18 +137,17 @@ pub fn build_lock_graph(rng: &mut Rng, inp: &LockGraphInput, payloads: &mut [Pay
                     pending.push(it);
                 }
             }
-            i += 1.0;
         }
     };
     give(&inp.entry, inp.entry_payloads, &mut queue, &mut have, &mut pending, &mut sealed);
 
-    let key = |a: &str, b: &str| if a < b { format!("{a}|{b}") } else { format!("{b}|{a}") };
-    let options = |placed: &JsSet<String>, sealed: &JsSet<String>, have: &[ItemId]| {
+    let key = |a: &str, b: &str| if a < b { (a.to_owned(), b.to_owned()) } else { (b.to_owned(), a.to_owned()) };
+    let options = |placed: &HashSet<String>, sealed: &HashSet<String>, have: &[ItemId]| {
         let mut out: Vec<Opt> = Vec::new();
         for (a, b) in &inp.candidates {
-            if placed.has(a) && !placed.has(b) && !sealed.has(a) {
+            if placed.contains(a) && !placed.contains(b) && !sealed.contains(a) {
                 out.push(Opt { p: a.clone(), c: b.clone(), sea: false });
-            } else if placed.has(b) && !placed.has(a) && !sealed.has(b) {
+            } else if placed.contains(b) && !placed.contains(a) && !sealed.contains(b) {
                 out.push(Opt { p: b.clone(), c: a.clone(), sea: false });
             }
         }
@@ -158,9 +155,9 @@ pub fn build_lock_graph(rng: &mut Rng, inp: &LockGraphInput, payloads: &mut [Pay
         if let Some(sc) = &inp.sea_candidates {
             if inp.sea_needs.as_ref().is_none_or(|n| n.is_empty() || have.contains(n)) {
                 for (a, b) in sc {
-                    if placed.has(a) && !placed.has(b) && !sealed.has(a) {
+                    if placed.contains(a) && !placed.contains(b) && !sealed.contains(a) {
                         out.push(Opt { p: a.clone(), c: b.clone(), sea: true });
-                    } else if placed.has(b) && !placed.has(a) && !sealed.has(b) {
+                    } else if placed.contains(b) && !placed.contains(a) && !sealed.contains(b) {
                         out.push(Opt { p: b.clone(), c: a.clone(), sea: true });
                     }
                 }
@@ -168,7 +165,7 @@ pub fn build_lock_graph(rng: &mut Rng, inp: &LockGraphInput, payloads: &mut [Pay
         }
         out
     };
-    // `[...order].reverse().find((n) => !inp.barren?.has(n))`
+    // the latest node that can hold a payload
     let last_roomy = |order: &[String]| order.iter().rev().find(|n| !barren(n)).cloned();
 
     while placed.len() < inp.nodes.len() {
@@ -185,16 +182,15 @@ pub fn build_lock_graph(rng: &mut Rng, inp: &LockGraphInput, payloads: &mut [Pay
                 break;
             }
             let at_node = last_roomy(&order).unwrap_or_else(|| order[0].clone());
-            give(&at_node, 1.0, &mut queue, &mut have, &mut pending, &mut sealed);
+            give(&at_node, 1, &mut queue, &mut have, &mut pending, &mut sealed);
             continue;
         }
-        let roomy: Vec<usize> = (0..opts.len()).filter(|&i| !barren(&opts[i].c)).collect();
-        let remaining = inp.nodes.iter().filter(|n| !placed.has(*n) && !barren(n)).count() as f64;
-        let ql = queue.len() as f64;
-        let progress = !roomy.is_empty() && !queue.is_empty() && (ql >= remaining || rng.chance(ql / remaining + 0.25));
+        let roomy = opts.iter().any(|o| !barren(&o.c));
+        let remaining = inp.nodes.iter().filter(|n| !placed.contains(*n) && !barren(n)).count();
+        let ql = queue.len();
+        let progress = roomy && ql > 0 && (ql >= remaining || rng.chance(ql as f64 / remaining as f64 + 0.25));
         if progress {
-            let keep: JsSet<usize> = roomy.into_iter().collect();
-            opts = opts.into_iter().enumerate().filter(|(i, _)| keep.has(i)).map(|x| x.1).collect();
+            opts.retain(|o| !barren(&o.c));
         }
 
         let mut gate_item: Option<ItemId> = None;
@@ -202,7 +198,7 @@ pub fn build_lock_graph(rng: &mut Rng, inp: &LockGraphInput, payloads: &mut [Pay
             let g = pending.remove(0);
             if g == key_item {
                 // key doors must chain: a new lock only goes behind every earlier lock
-                let deep: Vec<Opt> = opts.iter().filter(|o| lock_depth.get(&o.p).copied() == Some(max_lock)).map(|o| Opt { p: o.p.clone(), c: o.c.clone(), sea: o.sea }).collect();
+                let deep: Vec<Opt> = opts.iter().filter(|o| lock_depth[&o.p] == max_lock).cloned().collect();
                 if !deep.is_empty() {
                     opts = deep;
                     gate_item = Some(g);
@@ -213,8 +209,7 @@ pub fn build_lock_graph(rng: &mut Rng, inp: &LockGraphInput, payloads: &mut [Pay
         }
         let bias = inp.depth_bias.unwrap_or(1.0);
         let opt = rng.weighted(&opts, |o| {
-            let t = *tier.get(&o.p).unwrap();
-            let mut w = if progress { 1.0 + t * bias } else { 1.5 };
+            let mut w = if progress { 1.0 + f64::from(tier[&o.p]) * bias } else { 1.5 };
             if let (Some(g), Some(likes)) = (&gate_item, inp.likes) {
                 if likes(&o.p, &o.c).contains(g) {
                     w *= 3.0;
@@ -254,26 +249,27 @@ pub fn build_lock_graph(rng: &mut Rng, inp: &LockGraphInput, payloads: &mut [Pay
         }
         let has_lock = edge.lock.is_some();
         edges.push(edge);
-        used.add(key(&op, &oc));
-        placed.add(oc.clone());
+        used.insert(key(&op, &oc));
+        placed.insert(oc.clone());
         order.push(oc.clone());
-        let t = *tier.get(&op).unwrap() + 1.0;
-        tier.set(oc.clone(), t);
-        let ld = *lock_depth.get(&op).unwrap() + if has_lock { 1.0 } else { 0.0 };
-        lock_depth.set(oc.clone(), ld);
-        max_lock = math::max(max_lock, ld);
-        caps_at.set(oc.clone(), have.clone());
+        let t = tier[&op] + 1;
+        tier.insert(oc.clone(), t);
+        let ld = lock_depth[&op] + u32::from(has_lock);
+        lock_depth.insert(oc.clone(), ld);
+        max_lock = max_lock.max(ld);
+        caps_at.insert(oc.clone(), have.clone());
         if progress {
-            let n = math::max(1.0, math::ceil(queue.len() as f64 / remaining));
+            // spread what is left over the nodes still to come (all of it when none are)
+            let n = if remaining == 0 { ql } else { ql.div_ceil(remaining) };
             give(&oc, n, &mut queue, &mut have, &mut pending, &mut sealed);
         }
     }
     if !queue.is_empty() {
         let at_node = last_roomy(&order).unwrap_or_else(|| order[order.len() - 1].clone());
-        let n = queue.len() as f64;
+        let n = queue.len();
         give(&at_node, n, &mut queue, &mut have, &mut pending, &mut sealed);
     }
 
-    let unused = inp.candidates.iter().filter(|(a, b)| placed.has(a) && placed.has(b) && !used.has(&key(a, b))).cloned().collect();
+    let unused = inp.candidates.iter().filter(|(a, b)| placed.contains(a) && placed.contains(b) && !used.contains(&key(a, b))).cloned().collect();
     LockGraphOutput { edges, order, tier, assign, caps_at, lock_depth, unused }
 }

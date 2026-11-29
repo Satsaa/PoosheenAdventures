@@ -43,7 +43,7 @@ pub struct ItemSetting {
     /** tools/skills: loose in the world, or a dungeon's treasure */
     pub home: Option<ItemHome>,
     /** consumables and capacity upgrades: how many can be carried */
-    pub cap: Option<f64>,
+    pub cap: Option<u32>,
 }
 
 /// The value of one flat setting (`number | boolean`).
@@ -81,6 +81,11 @@ impl From<f64> for SettingValue {
         Self::Num(x)
     }
 }
+impl From<u32> for SettingValue {
+    fn from(x: u32) -> Self {
+        Self::Num(f64::from(x))
+    }
+}
 impl From<bool> for SettingValue {
     fn from(b: bool) -> Self {
         Self::Bool(b)
@@ -95,6 +100,14 @@ impl FromSetting for f64 {
         v.num()
     }
 }
+impl FromSetting for u32 {
+    /// an `Int` setting: `normalize_settings` has rounded and clamped it into its (non-negative) range
+    fn from_setting(v: SettingValue) -> Self {
+        let x = v.num();
+        assert!(x.fract() == 0.0 && (0.0..=f64::from(u32::MAX)).contains(&x), "{x} is not a whole setting");
+        x as u32
+    }
+}
 impl FromSetting for bool {
     fn from_setting(v: SettingValue) -> Self {
         v.bool()
@@ -102,7 +115,36 @@ impl FromSetting for bool {
 }
 
 macro_rules! gen_settings {
-    ($($field:ident: $ty:ty = $key:literal),* $(,)?) => {
+    ($($key:ident $field:ident: $ty:ty = $name:literal),* $(,)?) => {
+        /// A flat setting: a field of [`GenSettings`] other than `items`.
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+        pub enum SettingKey {
+            $($key,)*
+        }
+
+        impl SettingKey {
+            /// every key, in the order of the `GenSettings` interface
+            pub const ALL: &[SettingKey] = &[$(SettingKey::$key),*];
+            /// the key's name in the TS (and in saved settings)
+            pub fn name(self) -> &'static str {
+                match self {
+                    $(SettingKey::$key => $name,)*
+                }
+            }
+            pub fn from_name(name: &str) -> Option<Self> {
+                match name {
+                    $($name => Some(SettingKey::$key),)*
+                    _ => None,
+                }
+            }
+        }
+
+        impl std::fmt::Display for SettingKey {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str(self.name())
+            }
+        }
+
         #[derive(Canon, Bin, Clone, Debug, PartialEq)]
         pub struct GenSettings {
             $(pub $field: $ty,)*
@@ -114,49 +156,51 @@ macro_rules! gen_settings {
             fn zero(items: Record<ItemSetting>) -> Self {
                 Self { $($field: Default::default(),)* items }
             }
-            /// `s[key]` for a flat setting (`SettingKey`); `None` for an unknown key.
-            pub fn get(&self, key: &str) -> Option<SettingValue> {
+            /// `s[key]` for a flat setting.
+            pub fn get(&self, key: SettingKey) -> SettingValue {
                 match key {
-                    $($key => Some(SettingValue::from(self.$field)),)*
-                    _ => None,
+                    $(SettingKey::$key => SettingValue::from(self.$field),)*
                 }
             }
-            /// `s[key] = v` for a flat setting; panics on an unknown key or a value of the wrong type.
-            pub fn set(&mut self, key: &str, v: SettingValue) {
+            /// `s[key] = v` for a flat setting; panics on a value of the wrong type.
+            pub fn set(&mut self, key: SettingKey, v: SettingValue) {
                 match key {
-                    $($key => self.$field = <$ty as FromSetting>::from_setting(v),)*
-                    _ => panic!("unknown setting {key}"),
+                    $(SettingKey::$key => self.$field = <$ty as FromSetting>::from_setting(v),)*
                 }
             }
         }
-
-        /// `SettingKey`s, in the order of the `GenSettings` interface.
-        pub const SETTING_KEYS: &[&str] = &[$($key),*];
     };
 }
 
 gen_settings! {
-    world_w: f64 = "worldW", world_h: f64 = "worldH", regions: f64 = "regions", border_wobble: f64 = "borderWobble",
-    cliffs: bool = "cliffs", scenery: f64 = "scenery", land_coverage: f64 = "landCoverage", coast_from_seed: bool = "coastFromSeed",
-    landlocked: f64 = "landlocked",
-    ocean_size: f64 = "oceanSize", islands: f64 = "islands", island_size: f64 = "islandSize", docks: f64 = "docks",
-    ferries: f64 = "ferries", ferry_fare: f64 = "ferryFare", outcrops: f64 = "outcrops",
-    rivers: f64 = "rivers", river_width: f64 = "riverWidth", river_caves: f64 = "riverCaves", cave_rivers: f64 = "caveRivers",
-    cave_heights: bool = "caveHeights", tunnels: f64 = "tunnels", lava: f64 = "lava",
-    castle: bool = "castle", town: bool = "town", town_houses: f64 = "townHouses", dungeon_floors: f64 = "dungeonFloors",
-    underworld: bool = "underworld", underworld_size: f64 = "underworldSize", underworld_regions: f64 = "underworldRegions",
-    sky: bool = "sky", sky_size: f64 = "skySize",
-    dungeons: f64 = "dungeons", seal_medallions: f64 = "sealMedallions", lock_density: f64 = "lockDensity",
-    linearity: f64 = "linearity", secrets: f64 = "secrets", every_tool_used: bool = "everyToolUsed",
-    dungeon_rooms: f64 = "dungeonRooms", small_keys: f64 = "smallKeys", dungeon_loops: f64 = "dungeonLoops",
-    shortcuts: f64 = "shortcuts", ledges: bool = "ledges", extra_stairs: f64 = "extraStairs",
-    favor_quest: bool = "favorQuest", trade_quest: bool = "tradeQuest", merchant: bool = "merchant",
-    time_flows: bool = "timeFlows", time_doors: bool = "timeDoors", time_chests: f64 = "timeChests",
-    time_creatures: f64 = "timeCreatures", time_npcs: f64 = "timeNpcs", time_shop: bool = "timeShop",
-    enemies: f64 = "enemies", village: f64 = "village",
-    price_bombs: f64 = "priceBombs", price_arrows: f64 = "priceArrows", price_heart: f64 = "priceHeart",
-    price_peddler_heart: f64 = "pricePeddlerHeart",
-    max_attempts: f64 = "maxAttempts",
+    WorldW world_w: u32 = "worldW", WorldH world_h: u32 = "worldH", Regions regions: u32 = "regions",
+    BorderWobble border_wobble: f64 = "borderWobble", Cliffs cliffs: bool = "cliffs", Scenery scenery: f64 = "scenery",
+    LandCoverage land_coverage: f64 = "landCoverage", CoastFromSeed coast_from_seed: bool = "coastFromSeed",
+    Landlocked landlocked: f64 = "landlocked",
+    OceanSize ocean_size: u32 = "oceanSize", Islands islands: u32 = "islands", IslandSize island_size: u32 = "islandSize",
+    Docks docks: f64 = "docks", Ferries ferries: f64 = "ferries", FerryFare ferry_fare: u32 = "ferryFare",
+    Outcrops outcrops: u32 = "outcrops",
+    Rivers rivers: u32 = "rivers", RiverWidth river_width: u32 = "riverWidth", RiverCaves river_caves: f64 = "riverCaves",
+    CaveRivers cave_rivers: u32 = "caveRivers", CaveHeights cave_heights: bool = "caveHeights", Tunnels tunnels: f64 = "tunnels",
+    Lava lava: f64 = "lava",
+    Castle castle: bool = "castle", Town town: bool = "town", TownHouses town_houses: u32 = "townHouses",
+    DungeonFloors dungeon_floors: u32 = "dungeonFloors",
+    Underworld underworld: bool = "underworld", UnderworldSize underworld_size: u32 = "underworldSize",
+    UnderworldRegions underworld_regions: u32 = "underworldRegions",
+    Sky sky: bool = "sky", SkySize sky_size: u32 = "skySize",
+    Dungeons dungeons: u32 = "dungeons", SealMedallions seal_medallions: u32 = "sealMedallions",
+    LockDensity lock_density: f64 = "lockDensity", Linearity linearity: f64 = "linearity", Secrets secrets: f64 = "secrets",
+    EveryToolUsed every_tool_used: bool = "everyToolUsed",
+    DungeonRooms dungeon_rooms: u32 = "dungeonRooms", SmallKeys small_keys: u32 = "smallKeys",
+    DungeonLoops dungeon_loops: f64 = "dungeonLoops",
+    Shortcuts shortcuts: f64 = "shortcuts", Ledges ledges: bool = "ledges", ExtraStairs extra_stairs: f64 = "extraStairs",
+    FavorQuest favor_quest: bool = "favorQuest", TradeQuest trade_quest: bool = "tradeQuest", Merchant merchant: bool = "merchant",
+    TimeFlows time_flows: bool = "timeFlows", TimeDoors time_doors: bool = "timeDoors", TimeChests time_chests: f64 = "timeChests",
+    TimeCreatures time_creatures: f64 = "timeCreatures", TimeNpcs time_npcs: f64 = "timeNpcs", TimeShop time_shop: bool = "timeShop",
+    Enemies enemies: f64 = "enemies", Village village: u32 = "village",
+    PriceBombs price_bombs: u32 = "priceBombs", PriceArrows price_arrows: u32 = "priceArrows", PriceHeart price_heart: u32 = "priceHeart",
+    PricePeddlerHeart price_peddler_heart: u32 = "pricePeddlerHeart",
+    MaxAttempts max_attempts: u32 = "maxAttempts",
 }
 
 impl GenSettings {
@@ -169,8 +213,8 @@ impl GenSettings {
         let mut o = Map::new();
         // (key order is irrelevant to normalizeSettings, which looks keys up)
         o.insert("items".into(), items_json(&self.items));
-        for k in SETTING_KEYS {
-            o.insert((*k).into(), self.get(k).unwrap().to_json());
+        for &k in SettingKey::ALL {
+            o.insert(k.name().into(), self.get(k).to_json());
         }
         Value::Object(o)
     }
@@ -188,7 +232,7 @@ fn item_json(it: &ItemSetting) -> Value {
         o.insert("home".into(), Value::String(home_str(x).into()));
     }
     if let Some(c) = it.cap {
-        o.insert("cap".into(), SettingValue::Num(c).to_json());
+        o.insert("cap".into(), SettingValue::from(c).to_json());
     }
     Value::Object(o)
 }
@@ -222,7 +266,7 @@ pub enum SettingType {
 
 #[derive(Clone, Debug)]
 pub struct SettingDef {
-    pub key: &'static str,
+    pub key: SettingKey,
     pub label: &'static str,
     pub group: &'static str,
     pub ty: SettingType,
@@ -250,7 +294,7 @@ pub struct ItemSettingDef {
     /** which fields of ItemSetting apply */
     pub fields: Vec<ItemField>,
     pub default: ItemSetting,
-    pub cap_range: Option<(f64, f64)>,
+    pub cap_range: Option<(u32, u32)>,
     pub help: &'static str,
 }
 
@@ -265,14 +309,15 @@ pub fn setting_defs() -> Rc<Vec<SettingDef>> {
 }
 
 /// How many screens of the rectangle are land. Small maps are all land.
-pub fn land_screens(s: &GenSettings) -> f64 {
+pub fn land_screens(s: &GenSettings) -> u32 {
     let total = s.world_w * s.world_h;
-    math::min(total, math::max(math::round(total * s.land_coverage), 8.0))
+    // (a share of a whole number of screens, rounded: a whole number again)
+    total.min(math::round(f64::from(total) * s.land_coverage).max(8.0) as u32)
 }
 
 /// Screens a region needs so its places fit: more with wobbly borders and wide rivers.
 pub fn screens_per_region(s: &GenSettings) -> f64 {
-    3.0 + s.border_wobble / 2.0 + (if s.rivers > 0.0 { (s.river_width - 1.0) * 1.5 } else { 0.0 })
+    3.0 + s.border_wobble / 2.0 + (if s.rivers > 0 { f64::from(s.river_width - 1) * 1.5 } else { 0.0 })
 }
 
 /**
@@ -281,9 +326,10 @@ pub fn screens_per_region(s: &GenSettings) -> f64 {
  * (Per thread here: the TS global is a thread-local.)
  */
 pub fn use_small_defaults() {
-    let small: [(&str, f64); 12] = [
-        ("worldW", 8.0), ("worldH", 6.0), ("regions", 7.0), ("underworldSize", 12.0), ("underworldRegions", 3.0), ("skySize", 7.0),
-        ("dungeons", 3.0), ("sealMedallions", 3.0), ("dungeonRooms", 8.0), ("smallKeys", 2.0), ("dungeonLoops", 0.3), ("maxAttempts", 12.0),
+    use SettingKey::*;
+    let small: [(SettingKey, f64); 12] = [
+        (WorldW, 8.0), (WorldH, 6.0), (Regions, 7.0), (UnderworldSize, 12.0), (UnderworldRegions, 3.0), (SkySize, 7.0),
+        (Dungeons, 3.0), (SealMedallions, 3.0), (DungeonRooms, 8.0), (SmallKeys, 2.0), (DungeonLoops, 0.3), (MaxAttempts, 12.0),
     ];
     SETTING_DEFS.with(|cell| {
         let mut defs: Vec<SettingDef> = (**cell.borrow()).clone();
@@ -334,7 +380,7 @@ pub fn normalize_settings(partial: Option<&Value>) -> GenSettings {
     let mut s = default_settings();
     let src = partial.filter(|p| !p.is_null());
     for d in setting_defs().iter() {
-        let v = prop(src, d.key);
+        let v = prop(src, d.key.name());
         if d.ty == SettingType::Bool {
             if let Some(Value::Bool(b)) = v {
                 s.set(d.key, SettingValue::Bool(*b));
@@ -369,7 +415,7 @@ pub fn normalize_settings(partial: Option<&Value>) -> GenSettings {
         if d.fields.contains(&ItemField::Cap) {
             if let Some(cap) = finite_num(prop(it, "cap")) {
                 let (lo, hi) = d.cap_range.unwrap();
-                t.cap = Some(math::round(math::max(lo, math::min(hi, cap))));
+                t.cap = Some(math::round(math::max(f64::from(lo), math::min(f64::from(hi), cap))) as u32);
             }
         }
     }
@@ -377,13 +423,13 @@ pub fn normalize_settings(partial: Option<&Value>) -> GenSettings {
     // a region needs room for its places. Measured: three screens each is enough with straight
     // borders, and wobblier borders eat into small regions, so they need more
     // (and wide rivers take a strip off every region they touch)
-    s.regions = math::max(1.0, math::min(s.regions, math::floor(land_screens(&s) / screens_per_region(&s))));
+    s.regions = s.regions.min(math::floor(f64::from(land_screens(&s)) / screens_per_region(&s)) as u32).max(1);
     // the Big Wallet is an upgrade: it can never hold less than the base wallet
-    let wallet = math::max(s.item("wallet").cap.unwrap_or(0.0), s.item("rupees").cap.unwrap_or(0.0));
+    let wallet = s.item("wallet").cap.unwrap_or(0).max(s.item("rupees").cap.unwrap_or(0));
     s.items.get_mut("wallet").unwrap().cap = Some(wallet);
-    s.seal_medallions = math::min(s.seal_medallions, s.dungeons);
-    s.underworld_size = math::min(s.underworld_size, land_screens(&s));
-    s.sky_size = math::min(s.sky_size, land_screens(&s));
+    s.seal_medallions = s.seal_medallions.min(s.dungeons);
+    s.underworld_size = s.underworld_size.min(land_screens(&s));
+    s.sky_size = s.sky_size.min(land_screens(&s));
     s
 }
 
@@ -410,21 +456,21 @@ fn same(a: SettingValue, b: SettingValue) -> bool {
 }
 
 /// Number of values that differ from the defaults (for a "modified" badge).
-pub fn count_changes(s: &GenSettings) -> f64 {
+pub fn count_changes(s: &GenSettings) -> usize {
     let d = default_settings();
-    let mut n = 0.0;
+    let mut n = 0;
     // a value only counts as changed if putting the default back would actually alter it
     // (a default that other settings clamp, like 7 regions on a small map, is not a change)
     for def in setting_defs().iter() {
-        let sv = s.get(def.key).unwrap();
-        let dv = d.get(def.key).unwrap();
+        let sv = s.get(def.key);
+        let dv = d.get(def.key);
         if same(sv, dv) {
             continue;
         }
         let mut probe = s.to_json();
-        probe[def.key] = dv.to_json();
-        if !same(normalize_settings(Some(&probe)).get(def.key).unwrap(), sv) {
-            n += 1.0;
+        probe[def.key.name()] = dv.to_json();
+        if !same(normalize_settings(Some(&probe)).get(def.key), sv) {
+            n += 1;
         }
     }
     for def in item_setting_defs() {
@@ -446,7 +492,7 @@ pub fn count_changes(s: &GenSettings) -> f64 {
             probe["items"][def.id] = it;
             let p = normalize_settings(Some(&probe));
             if item_field(p.items.get(def.id), f) != sf {
-                n += 1.0;
+                n += 1;
             }
         }
     }

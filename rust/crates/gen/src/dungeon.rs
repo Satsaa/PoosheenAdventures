@@ -2,11 +2,13 @@
 //! Place level -> rooms. A dungeon is the same lock-graph problem as the overworld, on a room
 //! grid, with small keys added. Interiors live in their own dimension, so they can be any size.
 
-use jsnum::{math, JsMap, JsSet};
+use indexmap::{IndexMap, IndexSet};
+use jsnum::math;
 use content::{gate_for, ENEMIES, WEAPONS};
 use pcore::req::{has, use_, NONE};
 use pcore::rng::{child_seed, Rng};
 use pcore::types::{CheckKind, GateKind, HKind, HMeta, ItemDef, ItemId, ItemKind, LocId, ObjKind, Req};
+use std::collections::{HashMap, HashSet};
 
 use crate::blueprint::{hnode, meta_dim, Ctx, DoorBP, EdgeExtra, HId, IId, InteriorBP, ObjTpl, PId, Payload, PayloadKind, RoomBP, StairBP};
 use crate::lockgraph::{build_lock_graph, LockGraphInput};
@@ -56,30 +58,31 @@ pub fn build_dungeon(ctx: &mut Ctx, id: &str, name: &str, seed: u32, payload: PI
 
     // Floors: a dungeon either climbs or digs down. Every floor uses the same room grid, so a
     // staircase joins the room directly above to the room directly below.
-    let count = math::max(2.0, f64::from(rng.range(s.dungeon_rooms as i32 - 1, s.dungeon_rooms as i32 + 1)));
-    let max_floors = math::max(1.0, math::min(s.dungeon_floors, math::floor(count / 3.0)));
-    let ff = if max_floors > 1.0 { f64::from(rng.range((max_floors as i32 - 1).max(1), max_floors as i32)) } else { 1.0 };
+    let rooms = s.dungeon_rooms as i32;
+    let count = rng.range(rooms - 1, rooms + 1).max(2) as usize;
+    let max_floors = (s.dungeon_floors as usize).min(count / 3).max(1);
+    let nf = if max_floors > 1 { rng.range(max_floors as i32 - 1, max_floors as i32) as usize } else { 1 };
     let digs = rng.chance(0.6);
-    let per = math::ceil(count / ff);
+    let per = count.div_ceil(nf);
     // the room grid grows with the room count, leaving about a third of it empty for interesting shapes
-    let gh = math::max(2.0, math::ceil(math::sqrt(per * 1.2))) as usize;
-    let gw = math::max(2.0, math::ceil((per * 1.5) / gh as f64)) as usize;
+    let gh = math::max(2.0, math::ceil(math::sqrt(per as f64 * 1.2))) as usize;
+    let gw = math::max(2.0, math::ceil((per as f64 * 1.5) / gh as f64)) as usize;
     let entry_cell = (gh - 1) * gw + rng.range((gw >> 2) as i32, (gw - 1 - (gw >> 2)) as i32) as usize;
     let dim_of = |f: usize| if f == 0 { id.to_owned() } else { format!("{id}.f{f}") };
     let rid = |f: usize, c: usize| format!("{}.r{c}", dim_of(f));
-    let mut where_: JsMap<String, Where> = JsMap::new();
+    let mut where_: IndexMap<String, Where> = IndexMap::new();
     let mut candidates: Vec<(String, String)> = Vec::new();
     let mut floor_cells: Vec<Vec<usize>> = Vec::new();
-    let nf = ff as usize;
-    let mut left = count;
+    let mut left = count as isize;
     for f in 0..nf {
-        let want = if f == nf - 1 { left } else { math::min(left - (ff - 1.0 - f as f64), per) };
+        // (leaving at least a room for each floor still to come)
+        let want = if f == nf - 1 { left } else { (left - (nf - 1 - f) as isize).min(per as isize) };
         let start = if f == 0 { entry_cell } else { *rng.pick(&floor_cells[f - 1]) };
-        let cells = grow_blob(&mut rng, gw, gh, start, math::max(1.0, want));
-        left -= cells.len() as f64;
+        let cells = grow_blob(&mut rng, gw, gh, start, want.max(1) as usize);
+        left -= cells.len() as isize;
         floor_cells.push(cells.clone());
         for &c in &cells {
-            where_.set(rid(f, c), Where { f, c });
+            where_.insert(rid(f, c), Where { f, c });
         }
         for &c in &cells {
             for n in neighbours(gw, gh, c) {
@@ -121,36 +124,30 @@ pub fn build_dungeon(ctx: &mut Ctx, id: &str, name: &str, seed: u32, payload: PI
         ctx.payloads.push(Payload::new(it, PayloadKind::Item, vec![it.to_owned()]));
         ctx.payloads.len() - 1
     };
-    let mut keys = if s.small_keys == 0.0 { 0.0 } else { f64::from(rng.range((s.small_keys as i32 - 1).max(1), s.small_keys as i32)) };
+    let keys = if s.small_keys == 0 { 0 } else { rng.range((s.small_keys as i32 - 1).max(1), s.small_keys as i32) };
     let mut payloads: Vec<PId> = Vec::new();
-    let k0 = keys;
-    keys -= 1.0;
-    if k0 > 0.0 {
+    // the first key comes before the tool, the rest after it
+    if keys > 0 {
         payloads.push(p(ctx, &key));
     }
     if let Some(t) = &tool {
         payloads.push(p(ctx, t));
     }
-    loop {
-        let k = keys;
-        keys -= 1.0;
-        if k <= 0.0 {
-            break;
-        }
+    for _ in 1..keys {
         payloads.push(p(ctx, &key));
     }
     payloads.push(p(ctx, &big));
     ctx.payloads.push(Payload { terminal: Some(true), ..Payload::new("boss", PayloadKind::Boss, vec!["medallion".into()]) });
     payloads.push(ctx.payloads.len() - 1);
 
-    let mut inp = LockGraphInput::new(nodes, rid(0, entry_cell), candidates, caps.clone(), payloads, 0.0, 0.65);
+    let mut inp = LockGraphInput::new(nodes, rid(0, entry_cell), candidates, caps.clone(), payloads, 0, 0.65);
     inp.lock_scope = Some(scope.clone());
     inp.depth_bias = Some(1.6);
     inp.no_gate = if s.time_doors { None } else { Some(["sundial".to_owned()].into_iter().collect()) };
     let mut lg = build_lock_graph(&mut rng, &inp, &mut ctx.payloads);
 
     // some open doorways are sealed until the room behind them is cleared: a lock made of enemies
-    let mut sealed: JsSet<String> = JsSet::new();
+    let mut sealed: HashSet<String> = HashSet::new();
     for le in lg.edges.iter_mut() {
         if le.gate != GateKind::Open || !rng.chance(0.45 * math::min(1.0, s.enemies)) {
             continue;
@@ -170,7 +167,7 @@ pub fn build_dungeon(ctx: &mut Ctx, id: &str, name: &str, seed: u32, payload: PI
         };
         le.spends = ammo.map(str::to_owned);
         le.label = "Sealed until the room is cleared".into();
-        sealed.add(le.a.clone()); // the fight is on the near side of the door
+        sealed.insert(le.a.clone()); // the fight is on the near side of the door
     }
     let foes: Vec<_> = ENEMIES.iter().filter(|e| e.biomes.contains(&"dungeon")).collect();
 
@@ -188,11 +185,11 @@ pub fn build_dungeon(ctx: &mut Ctx, id: &str, name: &str, seed: u32, payload: PI
             }
         })
         .collect();
-    let mut room_idx: JsMap<String, usize> = JsMap::new();
+    let mut room_idx: HashMap<String, usize> = HashMap::new();
     let mut entry: Option<(usize, usize)> = None; // (floor, room) of the entrance hall
     let mut children: Vec<HId> = Vec::new();
     for (i, r) in lg.order.iter().enumerate() {
-        let Where { f, c: cell } = *where_.get(r).unwrap();
+        let Where { f, c: cell } = where_[r];
         let got: Vec<PId> = lg.assign.get(r).unwrap().clone();
         let is_boss = got.iter().any(|&g| ctx.payloads[g].kind == PayloadKind::Boss);
         let rname = if i == 0 {
@@ -213,7 +210,7 @@ pub fn build_dungeon(ctx: &mut Ctx, id: &str, name: &str, seed: u32, payload: PI
             room.objs.push(ObjTpl { kind: if boss { ObjKind::Boss } else { ObjKind::Chest }, ..ObjTpl::chest(&c) });
         }
         if !is_boss {
-            let n = math::max(if sealed.has(r) { 1.0 } else { 0.0 }, if i == 0 { 0.0 } else { math::min(5.0, math::round(rng.next() * 2.0 * s.enemies)) });
+            let n = math::max(if sealed.contains(r) { 1.0 } else { 0.0 }, if i == 0 { 0.0 } else { math::min(5.0, math::round(rng.next() * 2.0 * s.enemies)) });
             let mut k = 0;
             while (k as f64) < n {
                 let e = rng.weighted(&foes, |x| x.weight);
@@ -233,22 +230,22 @@ pub fn build_dungeon(ctx: &mut Ctx, id: &str, name: &str, seed: u32, payload: PI
         ctx.node_mut(rn).provides = got.iter().map(|&g| ctx.payloads[g].provides[0].clone()).collect();
         ctx.node_mut(node).children.push(rn);
         children.push(rn);
-        room_idx.set(r.clone(), floors[f].rooms.len());
+        room_idx.insert(r.clone(), floors[f].rooms.len());
         entry.get_or_insert((f, floors[f].rooms.len()));
         floors[f].rooms.push(room);
     }
 
-    let mut spent: JsSet<ItemId> = JsSet::new();
-    let mut reached: JsSet<usize> = JsSet::new();
-    reached.add(0);
+    let mut spent: IndexSet<ItemId> = IndexSet::new();
+    let mut reached: HashSet<usize> = HashSet::new();
+    reached.insert(0);
     for le in &lg.edges {
         let e = ctx.edge(&le.a, &le.b, le.req.clone(), le.gate, EdgeExtra { lock: le.lock.clone(), ..Default::default() });
-        let (a, b) = (*where_.get(&le.a).unwrap(), *where_.get(&le.b).unwrap());
+        let (a, b) = (where_[&le.a], where_[&le.b]);
         if a.f == b.f {
             floors[a.f].doors.push(DoorBP {
                 edge_id: e.id.clone(),
-                a: *room_idx.get(&le.a).unwrap(),
-                b: *room_idx.get(&le.b).unwrap(),
+                a: room_idx[&le.a],
+                b: room_idx[&le.b],
                 gate: le.gate,
                 req: le.req.clone(),
                 label: le.label.clone(),
@@ -260,7 +257,7 @@ pub fn build_dungeon(ctx: &mut Ctx, id: &str, name: &str, seed: u32, payload: PI
             let mut flight = |from: Where, to: Where, r: &str, home: bool| {
                 floors[from.f].stairs.as_mut().unwrap().push(StairBP {
                     edge_id: e.id.clone(),
-                    room: *room_idx.get(r).unwrap(),
+                    room: room_idx[r],
                     to: dim_of(to.f),
                     up: if digs { to.f < from.f } else { to.f > from.f },
                     gate: le.gate,
@@ -271,13 +268,13 @@ pub fn build_dungeon(ctx: &mut Ctx, id: &str, name: &str, seed: u32, payload: PI
                 })
             };
             flight(a, b, &le.a, false);
-            flight(b, a, &le.b, !reached.has(&b.f)); // the first flight to reach a floor is its way back out
-            reached.add(b.f);
+            flight(b, a, &le.b, !reached.contains(&b.f)); // the first flight to reach a floor is its way back out
+            reached.insert(b.f);
         }
         let need: Req = if le.lock.is_some() { Req::Has { item: key.clone(), n: None } } else { le.req.clone() };
         ctx.node_mut(node).edges.push(pcore::types::HEdge { a: le.a.clone(), b: le.b.clone(), req: need.clone(), gate: le.gate, one_way: None });
         if let Some(sp) = &le.spends {
-            spent.add(sp.clone());
+            spent.insert(sp.clone());
         }
         let child = *children.iter().find(|&&c| ctx.node(c).id == le.b).unwrap();
         ctx.node_mut(child).needs = need;
@@ -294,9 +291,9 @@ pub fn build_dungeon(ctx: &mut Ctx, id: &str, name: &str, seed: u32, payload: PI
     // optional loops: unused room adjacencies on one floor become shortcut candidates, verified later
     // (only between rooms on the same side of every locked door, so key logic is untouched)
     for (a, b) in &lg.unused {
-        let (wa, wb) = (*where_.get(a).unwrap(), *where_.get(b).unwrap());
+        let (wa, wb) = (where_[a], where_[b]);
         if wa.f == wb.f && lg.lock_depth.get(a) == lg.lock_depth.get(b) {
-            floors[wa.f].loops.get_or_insert_with(Vec::new).push((*room_idx.get(a).unwrap(), *room_idx.get(b).unwrap()));
+            floors[wa.f].loops.get_or_insert_with(Vec::new).push((room_idx[a], room_idx[b]));
         }
     }
     let entry_loc = floors[ef].rooms[er].loc.clone();

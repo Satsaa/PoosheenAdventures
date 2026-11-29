@@ -3,21 +3,20 @@
 use crate::record::Record;
 use crate::types::{ItemDef, ItemId, Phase, Req};
 use indexmap::{IndexMap, IndexSet};
-use jsnum::math;
 
 /// The item that sets the time of day at will.
 pub const TIME_ITEM: &str = "sundial";
 
 pub const NONE: Req = Req::None;
 
-/// `n && n > 1 ? ... n : ...` (an `n` of 1 or less, or none, is left out)
-fn count(n: Option<f64>) -> Option<f64> {
-    n.filter(|&n| n != 0.0 && !n.is_nan() && n > 1.0)
+/// An `n` of 1 or less, or none, is left out.
+fn count(n: Option<u32>) -> Option<u32> {
+    n.filter(|&n| n > 1)
 }
-pub fn has(item: &str, n: Option<f64>) -> Req {
+pub fn has(item: &str, n: Option<u32>) -> Req {
     Req::Has { item: item.to_owned(), n: count(n) }
 }
-pub fn use_(item: &str, n: Option<f64>) -> Req {
+pub fn use_(item: &str, n: Option<u32>) -> Req {
     Req::Use { item: item.to_owned(), n: count(n) }
 }
 pub fn at(phase: Phase) -> Req {
@@ -73,27 +72,22 @@ pub(crate) fn owned(inv: &IndexMap<ItemId, f64>, item: &str) -> bool {
     inv.get(item).is_some_and(|&x| x != 0.0 && !x.is_nan())
 }
 
-pub fn capacity(items: &Record<ItemDef>, inv: &IndexMap<ItemId, f64>, item: &str) -> f64 {
-    let Some(def) = items.get(item) else { return 0.0 };
+pub fn capacity(items: &Record<ItemDef>, inv: &IndexMap<ItemId, f64>, item: &str) -> u32 {
+    let Some(def) = items.get(item) else { return 0 };
     if let Some(c) = def.container.as_deref().filter(|c| !c.is_empty()) {
         if !owned(inv, c) {
-            return 0.0;
+            return 0;
         }
     }
-    let mut cap = def.base_cap.unwrap_or(0.0);
-    for u in def.upgrades.iter().flatten() {
-        if owned(inv, &u.item) {
-            cap = math::max(cap, u.cap);
-        }
-    }
-    cap
+    let upgraded = def.upgrades.iter().flatten().filter(|u| owned(inv, &u.item)).map(|u| u.cap);
+    upgraded.fold(def.base_cap.unwrap_or(0), u32::max)
 }
 
 pub fn eval_req(req: &Req, caps: &Caps, items: &Record<ItemDef>) -> bool {
     match req {
         Req::None => true,
-        Req::Has { item, n } => caps.inv.get(item.as_str()).copied().unwrap_or(0.0) >= n.unwrap_or(1.0),
-        Req::Use { item, n } => caps.renewable.contains(item.as_str()) && capacity(items, &caps.inv, item) >= n.unwrap_or(1.0),
+        Req::Has { item, n } => caps.inv.get(item.as_str()).copied().unwrap_or(0.0) >= f64::from(n.unwrap_or(1)),
+        Req::Use { item, n } => caps.renewable.contains(item.as_str()) && capacity(items, &caps.inv, item) >= n.unwrap_or(1),
         Req::Time { .. } => caps.any_time == Some(true) || caps.inv.get(TIME_ITEM).copied().unwrap_or(0.0) > 0.0,
         Req::All { of } => of.iter().all(|r| eval_req(r, caps, items)),
         Req::Any { of } => of.iter().any(|r| eval_req(r, caps, items)),
@@ -136,11 +130,11 @@ pub fn fmt_req(req: &Req, items: &Record<ItemDef>) -> String {
     match req {
         Req::None => "free".into(),
         Req::Has { item, n } => match count(*n) {
-            Some(n) => format!("{}× {}", jsnum::to_js_string(n), name(item)),
+            Some(n) => format!("{n}× {}", name(item)),
             None => name(item),
         },
         Req::Use { item, n } => match count(*n) {
-            Some(n) => format!("spend {} {}", jsnum::to_js_string(n), name(item)),
+            Some(n) => format!("spend {n} {}", name(item)),
             None => format!("spend {}", name(item)),
         },
         Req::Time { phase } => (if *phase == Phase::Night { "at night" } else { "by day" }).into(),

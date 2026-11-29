@@ -306,7 +306,7 @@ pub fn setting_row(model: &Rc<SettingsModel>, d: &SettingDef, prefix: &str) -> R
     let label = h("label").a("for", &id).a("class", "pa-set-label").k(&lbl).el();
     let val = h("span").a("class", "pa-set-val pa-num").ao("aria-hidden", (d.ty == SettingType::Bool).then_some("true")).el();
     let reset = {
-        let (m, k) = (model.clone(), d.key);
+        let (m, k) = (model.clone(), d.key.name());
         reset_btn(d.label, move || {
             if let Some(v) = m.def(k) {
                 m.set(k, v)
@@ -320,10 +320,10 @@ pub fn setting_row(model: &Rc<SettingsModel>, d: &SettingDef, prefix: &str) -> R
         SettingType::Float => "float",
         SettingType::Bool => "bool",
     };
-    let el = h("div").a("class", format!("pa-set is-{ty}")).a("data-key", d.key).html();
+    let el = h("div").a("class", format!("pa-set is-{ty}")).a("data-key", d.key.name()).html();
 
     let sync: Box<dyn Fn()> = if d.ty == SettingType::Bool {
-        let (m, k) = (model.clone(), d.key);
+        let (m, k) = (model.clone(), d.key.name());
         let sw = switch_input(&id, move |v| m.set(k, Value::Bool(v)));
         sw.set_attribute("aria-describedby", &format!("{id}-help {id}-note")).unwrap();
         crate::dom::append(&el, h("div").a("class", "pa-set-top").k(&label).k(&reset).k(Element::from(sw.clone())));
@@ -362,7 +362,7 @@ pub fn setting_row(model: &Rc<SettingsModel>, d: &SettingDef, prefix: &str) -> R
             let (m, r, p, v2, n2, dd) = (model.clone(), range.clone(), parse.clone(), val.clone(), num.clone(), d.clone());
             on_slide(&range, move || {
                 let Some(v) = p(&r.value()) else { return };
-                m.set(dd.key, jnum(v));
+                m.set(dd.key.name(), jnum(v));
                 set_text(&v2, &fmt_num_setting(dd.ty, dd.min, dd.max, dd.step, v));
                 if let Some(n) = &n2 {
                     n.set_value(&to_js_string(v));
@@ -372,7 +372,7 @@ pub fn setting_row(model: &Rc<SettingsModel>, d: &SettingDef, prefix: &str) -> R
         let ctl = h("div").a("class", "pa-set-ctl").k(Element::from(range.clone())).el();
         if let Some(n) = &num {
             {
-                let (m, r, p, n2, k) = (model.clone(), range.clone(), parse.clone(), n.clone(), d.key);
+                let (m, r, p, n2, k) = (model.clone(), range.clone(), parse.clone(), n.clone(), d.key.name());
                 listen(n, "input", move |_| {
                     let Some(v) = p(&n2.value()) else { return };
                     m.set(k, jnum(v));
@@ -380,7 +380,7 @@ pub fn setting_row(model: &Rc<SettingsModel>, d: &SettingDef, prefix: &str) -> R
                 });
             }
             {
-                let (m, n2, k) = (model.clone(), n.clone(), d.key);
+                let (m, n2, k) = (model.clone(), n.clone(), d.key.name());
                 listen(n, "blur", move |_| n2.set_value(&str_of(m.get(k).as_ref())));
             }
             crate::dom::append(&ctl, h("label").a("for", format!("{id}-n")).a("class", "pa-sr").k(format!("{} value", d.label)));
@@ -394,7 +394,7 @@ pub fn setting_row(model: &Rc<SettingsModel>, d: &SettingDef, prefix: &str) -> R
         crate::dom::append(&el, &note);
         let (m, dd) = (model.clone(), d.clone());
         Box::new(move || {
-            let v = m.get(dd.key);
+            let v = m.get(dd.key.name());
             if not_focused(&range) {
                 range.set_value(&str_of(v.as_ref()));
             }
@@ -407,7 +407,7 @@ pub fn setting_row(model: &Rc<SettingsModel>, d: &SettingDef, prefix: &str) -> R
         })
     };
 
-    let deps = depends(d.key);
+    let deps = depends(d.key.name());
     let dep_label = deps.map(|ds| ds.iter().map(|k| label_of(k)).collect::<Vec<_>>().join(" or "));
     let (m1, m2, d1, d2) = (model.clone(), model.clone(), d.clone(), d.clone());
     let (el2, lbl2) = (el.clone(), lbl.clone());
@@ -417,11 +417,11 @@ pub fn setting_row(model: &Rc<SettingsModel>, d: &SettingDef, prefix: &str) -> R
         text: setting_text(&d),
         sync: Box::new(move |_, _| {
             sync();
-            let mod_ = m1.modified(d1.key);
+            let mod_ = m1.modified(d1.key.name());
             toggle_class(&el2, "is-mod", mod_);
             set_hidden(&reset, !mod_);
-            let eff = m1.eff_val(d1.key);
-            let asked = m1.get(d1.key);
+            let eff = m1.eff_val(d1.key.name());
+            let asked = m1.get(d1.key.name());
             let inert = deps.is_some_and(|ds| !ds.iter().any(|k| m1.eff_val(k) == Some(Value::Bool(true))));
             toggle_class(&el2, "is-inert", inert);
             if !crate::json::same_prim(eff.as_ref(), asked.as_ref()) {
@@ -437,12 +437,12 @@ pub fn setting_row(model: &Rc<SettingsModel>, d: &SettingDef, prefix: &str) -> R
             set_hidden(&note, note.text_content().unwrap_or_default().is_empty());
         }),
         highlight: Box::new(move |words| replace_children(&lbl2, marked(d2.label, words))),
-        changed: Box::new(move || if m2.modified(d.key) { 1.0 } else { 0.0 }),
+        changed: Box::new(move || if m2.modified(d.key.name()) { 1.0 } else { 0.0 }),
     }
 }
 
 pub(super) fn label_of(k: &str) -> String {
-    setting_defs().iter().find(|d| d.key == k).map_or_else(|| k.to_string(), |d| d.label.to_string())
+    setting_defs().iter().find(|d| d.key.name() == k).map_or_else(|| k.to_string(), |d| d.label.to_string())
 }
 
 /// `prefix-` + the id with everything but letters and digits removed

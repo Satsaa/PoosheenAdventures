@@ -73,7 +73,7 @@ pub fn item_json(it: &ItemSetting) -> Value {
         o.insert("home".into(), Value::String(home_str(x).into()));
     }
     if let Some(c) = it.cap {
-        o.insert("cap".into(), num(c));
+        o.insert("cap".into(), num(f64::from(c)));
     }
     Value::Object(o)
 }
@@ -97,7 +97,7 @@ pub fn settings_json(s: &GenSettings) -> Value {
     }
     o.insert("items".into(), Value::Object(items));
     for d in setting_defs().iter() {
-        o.insert(d.key.into(), s.get(d.key).unwrap().to_json());
+        o.insert(d.key.name().into(), s.get(d.key).to_json());
     }
     Value::Object(o)
 }

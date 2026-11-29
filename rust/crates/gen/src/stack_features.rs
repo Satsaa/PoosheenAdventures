@@ -4,10 +4,11 @@
 //! (Split by size: mouths, alcoves and piers are in `stack_mouths.rs`; paths, scenery, lava pools
 //! and outcrops in `stack_scenery.rs`.)
 
+use indexmap::IndexMap;
 use std::collections::HashMap;
 
 use content::D;
-use jsnum::{math, JsMap};
+use jsnum::math;
 use pcore::types::{DimId, DimKind, DimPos, Dir, ObjKind, RegionInfo};
 use shape::tileset::can_hold;
 
@@ -31,7 +32,7 @@ pub struct Door {
     pub obj: usize,
 }
 
-pub type DoorMap = JsMap<String, Door>;
+pub type DoorMap = IndexMap<String, Door>;
 
 /// A tile, `{ x, y }` (may lie off the map: town lots are tried before they are checked).
 pub type Pt = (i64, i64);
@@ -111,7 +112,7 @@ fn order(f: &Feature) -> f64 {
 pub struct SeaOpts {
     pub boat: bool,
     pub ferries: f64,
-    pub outcrops: f64,
+    pub outcrops: u32,
 }
 
 /// Two different stacks, both to change.
@@ -138,7 +139,7 @@ pub(crate) fn entrance(id: String, x: i64, y: i64, label: &str, style: &str, req
 
 /// `sts`: one per stack, in the order of `ctx.stacks`.
 pub fn place_features(ctx: &mut Ctx, sts: &mut [ST], drop: &mut dyn FnMut(&mut Ctx, &str), sea: &SeaOpts) -> DoorMap {
-    let mut doors: DoorMap = JsMap::new();
+    let mut doors: DoorMap = IndexMap::new();
     let mut pts: HashMap<RegionId, Vec<Pt>> = HashMap::new(); // (looked up only)
     let mut lot_cache: HashMap<RegionId, Vec<Pt>> = HashMap::new();
 
@@ -165,7 +166,7 @@ pub fn place_features(ctx: &mut Ctx, sts: &mut [ST], drop: &mut dyn FnMut(&mut C
                 continue;
             }
             let best = best as usize;
-            st.anchors.set(best, r.id.clone());
+            st.anchors.insert(best, r.id.clone());
             st.reserved[best] = 1;
             let info = RegionInfo { id: r.id.clone(), name: r.name.clone(), biome: r.biome.clone(), elev: r.elev, x: (best % w) as f64, y: (best / w) as f64, color: r.color.clone() };
             set_region(&mut st.dim, r.idx, info);
@@ -271,7 +272,7 @@ fn place_feature(
             st2.dim.objects.push(there);
             st.mouths[r.idx].push((at.1 * w + at.0) as usize);
             st2.mouths[other.idx].push((to.1 * st2.w as i64 + to.0) as usize);
-            doors.set(edge_id.clone(), Door { dim: st.dim.id.clone(), x: at.0 as usize, y: at.1 as usize, st: k, obj: st.dim.objects.len() - 1 });
+            doors.insert(edge_id.clone(), Door { dim: st.dim.id.clone(), x: at.0 as usize, y: at.1 as usize, st: k, obj: st.dim.objects.len() - 1 });
         }
         Feature::Entrance { .. } | Feature::House => place_building(&mut sts[k], k, r, rid, f, pts, lot_cache, doors, stack_kind),
         Feature::Dock { filler, edge_id, ferry } => {
@@ -315,8 +316,8 @@ fn place_feature(
                 }
             }
             let gt = ((at.1 + 1) * w + at.0) as usize;
-            st.barriers.set(gt, edge_id.clone());
-            st.anchors.set((at.1 * w + at.0) as usize, loc.clone());
+            st.barriers.insert(gt, edge_id.clone());
+            st.anchors.insert((at.1 * w + at.0) as usize, loc.clone());
             if *gate == pcore::types::GateKind::Water {
                 st.dim.ground[gt] = content::T::WATER;
             }

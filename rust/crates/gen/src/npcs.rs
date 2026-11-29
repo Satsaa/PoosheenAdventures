@@ -5,7 +5,7 @@
 //! forward. Anything an NPC offers is carried into later stages, so nothing becomes missable.
 //! The validator checks one extra rule: when a stage activates, its zone is already reachable.
 
-use jsnum::{to_js_string, JsSet};
+use indexmap::IndexSet;
 use content::{gate_for, NPC_NAMES};
 use pcore::req::{all, at, has, use_, NONE};
 use pcore::rng::Rng;
@@ -31,9 +31,9 @@ pub fn add_npcs(ctx: &mut Ctx, rng: &mut Rng, plan: &Plan, regions: &[RegionId],
     let elder = ctx.npcs.iter().position(|n| n.id == "elder").unwrap();
     let sanctum = region_of(ctx, &ctx.item_home.get("flag:victory").unwrap().clone());
     let m = plan.medallions;
-    if m > 0.0 {
-        if m > 1.0 {
-            let st = stage_at(ctx, start, has("medallion", None), &format!("One medallion already! {} more and the seal will break.", to_js_string(m - 1.0)), vec![]);
+    if m > 0 {
+        if m > 1 {
+            let st = stage_at(ctx, start, has("medallion", None), &format!("One medallion already! {} more and the seal will break.", m - 1), vec![]);
             ctx.npcs[elder].stages.push(st);
         }
         // he only leaves once the player can follow: everything that could gate the way there is owned
@@ -44,8 +44,8 @@ pub fn add_npcs(ctx: &mut Ctx, rng: &mut Rng, plan: &Plan, regions: &[RegionId],
     }
     let mut steps = vec![QuestStep { text: "Receive the Elder's gift".into(), req: NONE, check: ctx.npcs[elder].stages[0].offers.first().cloned() }];
     steps.extend(ctx.checks.iter().filter(|c| c.item == "medallion").map(|c| QuestStep { text: format!("Win a medallion: {}", c.label), req: NONE, check: Some(c.id.clone()) }));
-    if m > 0.0 {
-        steps.push(QuestStep { text: format!("Break the seal ({} medallion{})", to_js_string(m), if m > 1.0 { "s" } else { "" }), req: has("medallion", Some(m)), check: None });
+    if m > 0 {
+        steps.push(QuestStep { text: format!("Break the seal ({m} medallion{})", if m > 1 { "s" } else { "" }), req: has("medallion", Some(m)), check: None });
     }
     steps.push(QuestStep { text: "Defeat Baddie".into(), req: NONE, check: Some(ctx.checks.iter().find(|c| c.item == "flag:victory").unwrap().id.clone()) });
     ctx.quests.insert(0, Quest { id: "q.main".into(), name: "The Sealed Sanctum".into(), main: true, reward: "flag:victory".into(), steps });
@@ -56,7 +56,7 @@ pub fn add_npcs(ctx: &mut Ctx, rng: &mut Rng, plan: &Plan, regions: &[RegionId],
     let t = &plan.tools;
     let picks: Vec<usize> = if t.len() >= 6 { vec![1, 3, 5] } else { vec![1.min(t.len().saturating_sub(1)), t.len() >> 1, t.len().saturating_sub(1)] };
     let stops: Vec<ItemId> = if s.merchant && !t.is_empty() {
-        let mut uniq: Vec<usize> = picks.into_iter().collect::<JsSet<usize>>().iter().copied().collect();
+        let mut uniq: Vec<usize> = picks.into_iter().collect::<IndexSet<usize>>().iter().copied().collect();
         uniq.sort();
         uniq.into_iter().map(|i| t[i].clone()).collect()
     } else {
@@ -88,7 +88,7 @@ pub fn add_npcs(ctx: &mut Ctx, rng: &mut Rng, plan: &Plan, regions: &[RegionId],
             // every stage re-offers the same stock, so the supply never disappears from logic
             for ammo in ["bombs", "arrows"] {
                 let label = format!("Peddler ({})", ctx.items.get(ammo).unwrap().name);
-                ctx.source(&rid, ammo, &label, all(vec![when.clone(), by_day(), use_("rupees", Some(10.0))]));
+                ctx.source(&rid, ammo, &label, all(vec![when.clone(), by_day(), use_("rupees", Some(10))]));
             }
             let line = format!("Fresh stock! I heard you found the {}, so I followed you here.", ctx.items.get(tool).unwrap().name);
             let mut st = stage_at(ctx, r, when, &line, if i == 0 { vec![heart.id.clone()] } else { vec![] });

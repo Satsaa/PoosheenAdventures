@@ -10,8 +10,8 @@
 //! (`ctx.interiors`), [`HId`] (`ctx.nodes`), [`PId`] (`ctx.payloads`). The canonical encoding
 //! (`encode.rs`) expands them as the TS writer does.
 
+use indexmap::IndexMap;
 use canon::Canon;
-use jsnum::JsMap;
 use pcore::record::Record;
 use pcore::req::NONE;
 use pcore::settings::GenSettings;
@@ -355,7 +355,7 @@ pub struct EdgeExtra {
 pub struct Ctx {
     pub settings: GenSettings,
     pub items: Record<ItemDef>,
-    pub locs: JsMap<LocId, LocInfo>,
+    pub locs: IndexMap<LocId, LocInfo>,
     pub edges: Vec<Edge>,
     pub checks: Vec<Check>,
     pub sources: Vec<Source>,
@@ -364,7 +364,7 @@ pub struct Ctx {
     pub stacks: Vec<StackBP>,
     pub interiors: Vec<InteriorBP>,
     /** item -> zone where it is obtained, for NPCs that follow the player's progress */
-    pub item_home: JsMap<ItemId, LocId>,
+    pub item_home: IndexMap<ItemId, LocId>,
     /** how the world meets the map edge */
     pub shape: WorldShape,
     /** false when no side of this world is sea: nothing to sail, so no boat */
@@ -401,7 +401,7 @@ impl Ctx {
         Self {
             settings,
             items: Record::new(),
-            locs: JsMap::new(),
+            locs: IndexMap::new(),
             edges: vec![],
             checks: vec![],
             sources: vec![],
@@ -409,7 +409,7 @@ impl Ctx {
             quests: vec![],
             stacks: vec![],
             interiors: vec![],
-            item_home: JsMap::new(),
+            item_home: IndexMap::new(),
             shape: WorldShape { landlocked: 0.0, sea: Sea { n: true, e: true, s: true, w: true } },
             has_ocean: false,
             has_boat: false,
@@ -431,7 +431,7 @@ impl Ctx {
         format!("{prefix}{}", base36(s))
     }
     pub fn loc(&mut self, id: &str, name: &str, hnode: &str, dim: &str) -> LocId {
-        self.locs.set(id.to_owned(), LocInfo { name: name.into(), hnode: hnode.into(), dim: dim.into() });
+        self.locs.insert(id.to_owned(), LocInfo { name: name.into(), hnode: hnode.into(), dim: dim.into() });
         id.to_owned()
     }
     pub fn edge(&mut self, a: &str, b: &str, req: Req, gate: GateKind, extra: EdgeExtra) -> Edge {
@@ -442,8 +442,8 @@ impl Ctx {
     pub fn check(&mut self, loc: &str, item: &str, kind: CheckKind, label: &str, req: Req) -> Check {
         let c = Check { id: self.uid("c"), loc: loc.into(), item: item.into(), req, kind, label: label.into() };
         self.checks.push(c.clone());
-        if !self.item_home.has(item) {
-            self.item_home.set(item.to_owned(), loc.to_owned());
+        if !self.item_home.contains_key(item) {
+            self.item_home.insert(item.to_owned(), loc.to_owned());
         }
         c
     }

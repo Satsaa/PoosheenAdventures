@@ -87,7 +87,7 @@ pub fn item_row(model: &Rc<SettingsModel>, d: &ItemSettingDef, prefix: &str, wor
         outcome = Some(o);
     }
     if d.fields.contains(&ItemField::Cap) {
-        let (lo, hi) = d.cap_range.unwrap_or((1.0, 999.0));
+        let (lo, hi) = d.cap_range.map_or((1.0, 999.0), |(lo, hi)| (f64::from(lo), f64::from(hi)));
         let range: HtmlInputElement = h("input").a("type", "range").a("id", &id).a("min", to_js_string(lo)).a("max", to_js_string(hi)).a("step", "1").a("aria-describedby", format!("{id}-help")).cast();
         let num_in: HtmlInputElement =
             h("input").a("type", "number").a("id", format!("{id}-n")).a("class", "pa-num-in").a("min", to_js_string(lo)).a("max", to_js_string(hi)).a("step", "1").a("inputmode", "numeric").cast();
@@ -260,17 +260,16 @@ fn tool_outcome(w: &World, ix: &Index, id: &str, off: bool, focus_loc: &FocusLoc
 /// Shop prices next to the wallet rows; a price above the capacity that pays for it is flagged.
 fn price_line(w: &World, id: &str) -> (String, Vec<Kid>) {
     let s = &w.settings;
-    let base = s.items.get("rupees").and_then(|x| x.cap).unwrap_or(99.0);
-    let big = s.items.get("wallet").and_then(|x| x.cap).unwrap_or(300.0);
-    let g = |k: &str| s.get(k).unwrap();
+    let base = s.items.get("rupees").and_then(|x| x.cap).map_or(99.0, f64::from);
+    let big = s.items.get("wallet").and_then(|x| x.cap).map_or(300.0, f64::from);
     let list: Vec<(&str, f64, f64, &str)> = if id == "rupees" {
-        let mut l = vec![("Bombs", g("priceBombs").num(), base, "base wallet"), ("Arrows", g("priceArrows").num(), base, "base wallet")];
-        if g("merchant").bool() && w.npcs.iter().any(|n| n.id == "merchant") {
-            l.push(("Peddler heart", g("pricePeddlerHeart").num(), base, "base wallet"));
+        let mut l = vec![("Bombs", f64::from(s.price_bombs), base, "base wallet"), ("Arrows", f64::from(s.price_arrows), base, "base wallet")];
+        if s.merchant && w.npcs.iter().any(|n| n.id == "merchant") {
+            l.push(("Peddler heart", f64::from(s.price_peddler_heart), base, "base wallet"));
         }
         l
     } else {
-        vec![("Shop heart", g("priceHeart").num(), big, "Big Wallet")]
+        vec![("Shop heart", f64::from(s.price_heart), big, "Big Wallet")]
     };
     let key = format!("{list:?}");
     let n = |x: f64| to_js_string(x);

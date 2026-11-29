@@ -7,9 +7,10 @@
 //! Tile indices are `usize`; where the TS reads a typed array at an index that may lie outside it
 //! (`undefined`), the reads go through [`get`], which says what the TS would read there.
 
+use indexmap::IndexMap;
 use canon::{I16a, I8a, U8a};
 use content::{D, T};
-use jsnum::{math, JsMap};
+use jsnum::math;
 use pcore::rng::{child_seed, value_noise, Rng};
 use pcore::types::{Dimension, Dir, DimKind, LocId};
 
@@ -94,8 +95,8 @@ pub struct ST {
     /** shuffled interior tiles per region */
     pub interior: Vec<Vec<usize>>,
     /** tiles that separate two zones: tile -> edge id */
-    pub barriers: JsMap<usize, String>,
-    pub anchors: JsMap<usize, LocId>,
+    pub barriers: IndexMap<usize, String>,
+    pub anchors: IndexMap<usize, LocId>,
     /** tiles where paths should lead (openings, doors), per region */
     pub mouths: Vec<Vec<usize>>,
     pub problems: Vec<String>,
@@ -111,7 +112,7 @@ impl ST {
 pub(crate) const N8: [(i64, i64); 8] = [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)];
 
 #[allow(clippy::too_many_arguments)]
-pub fn init_stack(ctx: &Ctx, si: usize, gw: usize, gh: usize, seed: u32, wobble: f64, scenery: f64, river_width: f64, lava: f64) -> ST {
+pub fn init_stack(ctx: &Ctx, si: usize, gw: usize, gh: usize, seed: u32, wobble: f64, scenery: f64, river_width: u32, lava: f64) -> ST {
     let bp = &ctx.stacks[si];
     let (w, h) = (gw * SW, gh * SH);
     let n = w * h;
@@ -135,8 +136,8 @@ pub fn init_stack(ctx: &Ctx, si: usize, gw: usize, gh: usize, seed: u32, wobble:
         segs: vec![],
         reserved: U8a::new(n),
         interior: bp.regions.iter().map(|_| vec![]).collect(),
-        barriers: JsMap::new(),
-        anchors: JsMap::new(),
+        barriers: IndexMap::new(),
+        anchors: IndexMap::new(),
         mouths: bp.regions.iter().map(|_| vec![]).collect(),
         problems: vec![],
     };

@@ -211,7 +211,7 @@ pub fn carve_openings(ctx: &mut Ctx, st: &mut ST, drop: &mut dyn FnMut(&mut Ctx,
                 gate = path[last_a + 1];
             }
         }
-        st.barriers.set(gate, op.edge_id.clone());
+        st.barriers.insert(gate, op.edge_id.clone());
         let mut o = map_obj(format!("g.{}", op.edge_id), if op.one_way == Some(true) { ObjKind::Ledge } else { ObjKind::Gate }, gate % w, gate / w, op.label.clone());
         o.gate = Some(op.gate);
         o.req = Some(op.req.clone());
@@ -262,7 +262,7 @@ fn open_cliff(st: &mut ST, biome: &str, rows: &[usize], b: usize, low_elev: f64,
         let mut ok = true;
         {
             let dim = &st.dim;
-            let rim = |t: i64| get(&st.owner, t) == Some(b16) && truthy(&st.border, t) && truthy(&dim.solid, t) && !truthy(carved, t) && !truthy(&st.reserved, t) && !truthy(&st.river, t) && !(t >= 0 && st.barriers.has(&(t as usize)));
+            let rim = |t: i64| get(&st.owner, t) == Some(b16) && truthy(&st.border, t) && truthy(&dim.solid, t) && !truthy(carved, t) && !truthy(&st.reserved, t) && !truthy(&st.river, t) && !(t >= 0 && st.barriers.contains_key(&(t as usize)));
             for &j in rows {
                 let j = j as i64;
                 let mut k = 1;
@@ -283,7 +283,7 @@ fn open_cliff(st: &mut ST, biome: &str, rows: &[usize], b: usize, low_elev: f64,
             let mut k = -half;
             while k <= half && ok {
                 let t = back + k;
-                if truthy(&dim.solid, t) || truthy(&st.border, t) || get(&st.owner, t) != Some(b16) || truthy(&st.river, t) || (t >= 0 && st.barriers.has(&(t as usize))) {
+                if truthy(&dim.solid, t) || truthy(&st.border, t) || get(&st.owner, t) != Some(b16) || truthy(&st.river, t) || (t >= 0 && st.barriers.contains_key(&(t as usize))) {
                     ok = false;
                 }
                 k += 1;

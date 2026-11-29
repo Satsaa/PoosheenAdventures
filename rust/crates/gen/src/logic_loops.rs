@@ -1,6 +1,7 @@
 //! Port of `demo/src/gen/logic.ts`, part 3: `addLoops` and `finishTree`.
 
-use jsnum::{JsMap, JsSet};
+
+use indexmap::{IndexMap, IndexSet};
 use content::gate;
 use pcore::req::{any, has, NONE};
 use pcore::rng::Rng;
@@ -18,11 +19,11 @@ pub fn add_loops(ctx: &mut Ctx, rng: &mut Rng, locs: &[Loc], over: usize) {
     let s = ctx.settings.clone();
     let tools = |ctx: &Ctx, r: RegionId, q: RegionId| -> Vec<ItemId> {
         let (nr, nq) = (ctx.node(ctx.region(r).hnode), ctx.node(ctx.region(q).hnode));
-        let late = if nr.meta.tier.unwrap_or(0.0) >= nq.meta.tier.unwrap_or(0.0) { nr } else { nq };
+        let late = if nr.meta.tier.unwrap_or(0) >= nq.meta.tier.unwrap_or(0) { nr } else { nq };
         late.entry_caps.iter().filter(|c| gate(c).is_some() && (*c != "sundial" || s.time_doors)).cloned().collect()
     };
     for si in 0..ctx.stacks.len() {
-        let by_id: JsMap<String, usize> = ctx.stacks[si].regions.iter().map(|r| (r.id.clone(), r.idx)).collect();
+        let by_id: IndexMap<String, usize> = ctx.stacks[si].regions.iter().map(|r| (r.id.clone(), r.idx)).collect();
         let rid = |i: usize| RegionId { stack: si, idx: i };
         for (ia, ib) in ctx.stacks[si].unused.clone().unwrap_or_default() {
             if !rng.chance(s.shortcuts) {
@@ -109,10 +110,10 @@ pub fn add_loops(ctx: &mut Ctx, rng: &mut Rng, locs: &[Loc], over: usize) {
     if !added.is_empty() {
         let sol = solve(&graph_of(ctx, locs), &ctx.items, &SolveOpts::default());
         if !sol.ok || !sol.unreached_checks.is_empty() {
-            let ids: JsSet<String> = added.iter().map(|x| x.1.clone()).collect();
-            ctx.edges.retain(|e| !ids.has(&e.id));
+            let ids: IndexSet<String> = added.iter().map(|x| x.1.clone()).collect();
+            ctx.edges.retain(|e| !ids.contains(&e.id));
             for (d, _) in &added {
-                ctx.interiors[*d].doors.retain(|x| !ids.has(&x.edge_id));
+                ctx.interiors[*d].doors.retain(|x| !ids.contains(&x.edge_id));
             }
         }
     }
@@ -121,7 +122,7 @@ pub fn add_loops(ctx: &mut Ctx, rng: &mut Rng, locs: &[Loc], over: usize) {
     while again {
         again = false;
         let drops: Vec<_> = ctx.edges.iter().filter(|x| x.one_way == Some(true)).cloned().collect();
-        let table = if drops.is_empty() { JsMap::new() } else { required_table(&graph_of(ctx, locs), &ctx.items) };
+        let table = if drops.is_empty() { IndexMap::new() } else { required_table(&graph_of(ctx, locs), &ctx.items) };
         for e in drops {
             // (the graph shares `ctx.edges`: a drop taken out is gone for the next one judged)
             if one_way_safe(&graph_of(ctx, locs), &ctx.items, &e, &table) {
@@ -142,40 +143,40 @@ pub fn add_loops(ctx: &mut Ctx, rng: &mut Rng, locs: &[Loc], over: usize) {
 /// Report upward, after loops exist: what each node provides is the union of its children's,
 /// and `needs` is recomputed as "any of the ways in", so extra stairs and shortcuts show up.
 pub fn finish_tree(n: HId, ctx: &mut Ctx) -> Vec<ItemId> {
-    let mut own: JsSet<ItemId> = ctx.node(n).provides.iter().cloned().collect();
+    let mut own: IndexSet<ItemId> = ctx.node(n).provides.iter().cloned().collect();
     for l in &ctx.node(n).locs {
         for c in &ctx.checks {
             if &c.loc == l {
-                own.add(c.item.clone());
+                own.insert(c.item.clone());
             }
         }
     }
     for c in ctx.node(n).children.clone() {
         for it in finish_tree(c, ctx) {
-            own.add(it);
+            own.insert(it);
         }
     }
     let provides: Vec<ItemId> = own.iter().cloned().collect();
     ctx.node_mut(n).provides = provides.clone();
-    let caps: JsSet<ItemId> = ctx.node(n).entry_caps.iter().cloned().collect();
+    let caps: IndexSet<ItemId> = ctx.node(n).entry_caps.iter().cloned().collect();
     ctx.node_mut(n).entry_caps = caps.iter().cloned().collect();
-    let mut inside: JsSet<String> = JsSet::new();
-    fn collect(ctx: &Ctx, m: HId, inside: &mut JsSet<String>) {
+    let mut inside: IndexSet<String> = IndexSet::new();
+    fn collect(ctx: &Ctx, m: HId, inside: &mut IndexSet<String>) {
         for l in &ctx.node(m).locs {
-            inside.add(l.clone());
+            inside.insert(l.clone());
         }
         for &c in &ctx.node(m).children {
             collect(ctx, c, inside);
         }
     }
     collect(ctx, n, &mut inside);
-    if inside.has(&ctx.start) {
+    if inside.contains(&ctx.start) {
         ctx.node_mut(n).needs = NONE; // you begin here: nothing is needed to get in
     } else if !inside.is_empty() && ctx.node(n).kind != HKind::Game {
         let ways: Vec<Req> = ctx
             .edges
             .iter()
-            .filter(|e| (inside.has(&e.b) && !inside.has(&e.a)) || (inside.has(&e.a) && !inside.has(&e.b) && e.one_way != Some(true)))
+            .filter(|e| (inside.contains(&e.b) && !inside.contains(&e.a)) || (inside.contains(&e.a) && !inside.contains(&e.b) && e.one_way != Some(true)))
             .map(|e| match &e.lock {
                 Some(l) => has(&format!("key:{l}"), None),
                 None => e.req.clone(),

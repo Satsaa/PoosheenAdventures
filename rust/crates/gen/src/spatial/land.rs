@@ -1,8 +1,9 @@
 //! Port of `demo/src/gen/spatial.ts`: the land shape, what lies outside it, islands.
 
+use indexmap::IndexSet;
 use super::neighbours;
 use canon::{Canon, I16a, I8a, U8a};
-use jsnum::{math, JsSet};
+use jsnum::math;
 use pcore::rng::{value_noise, Rng};
 use pcore::types::Sea;
 
@@ -50,7 +51,7 @@ fn side_dist(rect: &Rect, x: usize, y: usize, k: Side) -> f64 {
     }) as f64
 }
 
-pub fn land_mask(seed: u32, gw: usize, gh: usize, count: f64, sea: &Sea, rect: &Rect) -> U8a {
+pub fn land_mask(seed: u32, gw: usize, gh: usize, count: usize, sea: &Sea, rect: &Rect) -> U8a {
     let total = gw * gh;
     let mut mask = U8a::new(total);
     let rw = rect.x1 - rect.x0 + 1;
@@ -59,7 +60,7 @@ pub fn land_mask(seed: u32, gw: usize, gh: usize, count: f64, sea: &Sea, rect: &
         let (x, y) = (s % gw, s / gw);
         x >= rect.x0 && x <= rect.x1 && y >= rect.y0 && y <= rect.y1
     };
-    if count >= (rw * rh) as f64 {
+    if count >= rw * rh {
         for s in 0..total {
             if allowed(s) {
                 mask[s] = 1;
@@ -97,8 +98,8 @@ pub fn land_mask(seed: u32, gw: usize, gh: usize, count: f64, sea: &Sea, rect: &
     }
     let start = start as usize;
     mask[start] = 1;
-    let mut frontier: JsSet<usize> = neighbours(gw, gh, start).into_iter().filter(|&t| allowed(t)).collect();
-    let mut n = 1.0;
+    let mut frontier: IndexSet<usize> = neighbours(gw, gh, start).into_iter().filter(|&t| allowed(t)).collect();
+    let mut n = 1;
     while n < count && !frontier.is_empty() {
         let mut best: i64 = -1;
         let mut best_score = f64::INFINITY;
@@ -111,14 +112,14 @@ pub fn land_mask(seed: u32, gw: usize, gh: usize, count: f64, sea: &Sea, rect: &
         }
         // (a score is never NaN, so `best` is a screen of the frontier)
         let best = best as usize;
-        frontier.delete(&best);
+        frontier.shift_remove(&best);
         mask[best] = 1;
         for t in neighbours(gw, gh, best) {
             if mask[t] == 0 && allowed(t) {
-                frontier.add(t);
+                frontier.insert(t);
             }
         }
-        n += 1.0;
+        n += 1;
     }
     mask
 }
@@ -212,7 +213,7 @@ pub fn fillers(seed: u32, gw: usize, gh: usize, land: &U8a, sea: &Sea, rect: &Re
 /// Island regions: blobs of screens taken out of the open sea. An island never touches the
 /// mainland, another island or the map edge, not even diagonally, so there is always water to
 /// sail all the way round it. Returns the screens of each island that found room.
-pub fn carve_islands(rng: &mut Rng, gw: usize, gh: usize, cell: &I16a, fill: &Fill, want: f64, size: f64) -> Vec<Vec<usize>> {
+pub fn carve_islands(rng: &mut Rng, gw: usize, gh: usize, cell: &I16a, fill: &Fill, want: usize, size: usize) -> Vec<Vec<usize>> {
     let total = gw * gh;
     let mut taken = U8a::new(total); // screens of islands placed so far
     let around = |s: usize| -> Vec<i64> {
@@ -230,7 +231,7 @@ pub fn carve_islands(rng: &mut Rng, gw: usize, gh: usize, cell: &I16a, fill: &Fi
         out
     };
     // open sea, with open sea (or this same island) on all eight sides
-    let free = |taken: &U8a, s: usize, own: &JsSet<usize>, sea: i16| {
+    let free = |taken: &U8a, s: usize, own: &IndexSet<usize>, sea: i16| {
         fill.kind[s] == FILL::OCEAN
             && fill.of[s] == sea
             && cell[s] < 0
@@ -238,30 +239,30 @@ pub fn carve_islands(rng: &mut Rng, gw: usize, gh: usize, cell: &I16a, fill: &Fi
             && around(s).into_iter().all(|t| {
                 t >= 0 && {
                     let t = t as usize;
-                    own.has(&t) || (fill.kind[t] == FILL::OCEAN && cell[t] < 0 && taken[t] == 0)
+                    own.contains(&t) || (fill.kind[t] == FILL::OCEAN && cell[t] < 0 && taken[t] == 0)
                 }
             })
     };
     let mut islands: Vec<Vec<usize>> = Vec::new();
-    let mut tries = 0.0;
-    while tries < want * 30.0 && (islands.len() as f64) < want {
-        tries += 1.0;
+    let mut tries = 0;
+    while tries < want * 30 && islands.len() < want {
+        tries += 1;
         let start = rng.int(total);
-        let mut own: JsSet<usize> = JsSet::new();
+        let mut own: IndexSet<usize> = IndexSet::new();
         if !free(&taken, start, &own, fill.of[start]) {
             continue;
         }
         let sea = fill.of[start];
-        own.add(start);
-        let target = math::max(2.0, size + f64::from(rng.range(-1, 1)));
+        own.insert(start);
+        let target = (size as i32 + rng.range(-1, 1)).max(2) as usize;
         let mut grow = 0;
-        while grow < 40 && (own.len() as f64) < target {
+        while grow < 40 && own.len() < target {
             grow += 1;
-            let mut options: JsSet<usize> = JsSet::new();
+            let mut options: IndexSet<usize> = IndexSet::new();
             for &s in own.iter() {
                 for t in neighbours(gw, gh, s) {
-                    if !own.has(&t) {
-                        options.add(t);
+                    if !own.contains(&t) {
+                        options.insert(t);
                     }
                 }
             }
@@ -270,11 +271,11 @@ pub fn carve_islands(rng: &mut Rng, gw: usize, gh: usize, cell: &I16a, fill: &Fi
                 break;
             }
             // compact shapes: a screen that closes a block is far likelier than one that makes a tail
-            let t = *rng.weighted(&options, |&o| math::pow(neighbours(gw, gh, o).into_iter().filter(|u| own.has(u)).count() as f64, 3.0));
-            own.add(t);
+            let t = *rng.weighted(&options, |&o| math::pow(neighbours(gw, gh, o).into_iter().filter(|u| own.contains(u)).count() as f64, 3.0));
+            own.insert(t);
             // every screen of the island must still have water all round after the island grew
             if !own.iter().all(|&s| free(&taken, s, &own, sea)) {
-                own.delete(&t);
+                own.shift_remove(&t);
             }
         }
         if own.len() < 2 {

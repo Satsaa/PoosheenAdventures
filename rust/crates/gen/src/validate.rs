@@ -1,8 +1,8 @@
 //! Port of `demo/src/gen/validate.ts`.
 //! Lints: every promise the generator makes is re-checked on the finished graph.
 
-use indexmap::IndexSet;
-use jsnum::{JsMap, JsSet};
+
+use indexmap::{IndexMap, IndexSet};
 use std::collections::HashSet;
 use pcore::record::Record;
 use pcore::req::{eval_req, req_items, Caps};
@@ -13,7 +13,7 @@ type Items = Record<ItemDef>;
 
 /// For every item a requirement mentions: the zones still reachable in a world without it.
 /// One solve per item answers "what must a player own to stand in zone Z" for every zone at once.
-pub fn required_table(g: &LogicGraph, items: &Items) -> JsMap<ItemId, Record<usize>> {
+pub fn required_table(g: &LogicGraph, items: &Items) -> IndexMap<ItemId, Record<usize>> {
     let mut mentioned: IndexSet<ItemId> = IndexSet::new();
     for e in &g.edges {
         req_items(&e.req, &mut mentioned);
@@ -38,30 +38,30 @@ pub fn required_table(g: &LogicGraph, items: &Items) -> JsMap<ItemId, Record<usi
             }
         }
     }
-    let mut table = JsMap::new();
+    let mut table = IndexMap::new();
     for it in mentioned.iter() {
         let without = HashSet::from([it.clone()]);
-        table.set(it.clone(), solve(g, items, &SolveOpts { without: Some(&without), ..Default::default() }).loc_sphere);
+        table.insert(it.clone(), solve(g, items, &SolveOpts { without: Some(&without), ..Default::default() }).loc_sphere);
     }
     table
 }
 
 /// A one-way edge is safe if a player holding only what is unavoidable at its top can still get
 /// back to the start (or finish the game) from its bottom. More inventory never hurts.
-pub fn one_way_safe(g: &LogicGraph, items: &Items, e: &Edge, table: &JsMap<ItemId, Record<usize>>) -> bool {
-    let mut must: JsSet<ItemId> = JsSet::new();
+pub fn one_way_safe(g: &LogicGraph, items: &Items, e: &Edge, table: &IndexMap<ItemId, Record<usize>>) -> bool {
+    let mut must: IndexSet<ItemId> = IndexSet::new();
     for (it, reach) in table.iter() {
         if reach.get(&e.a).is_none() {
-            must.add(it.clone());
+            must.insert(it.clone());
         }
     }
     let mut ri = Vec::new();
     req_items(&e.req, &mut ri);
     for it in ri {
-        must.add(it);
+        must.insert(it);
     }
     let inv: Vec<(ItemId, f64)> = must.iter().map(|it| (it.clone(), g.checks.iter().filter(|c| &c.item == it).count() as f64)).collect();
-    let skip: HashSet<String> = g.checks.iter().filter(|c| must.has(&c.item)).map(|c| c.id.clone()).collect();
+    let skip: HashSet<String> = g.checks.iter().filter(|c| must.contains(&c.item)).map(|c| c.id.clone()).collect();
     let s = solve(g, items, &SolveOpts { start: Some(e.b.clone()), inv: Some(inv), skip_checks: Some(&skip), ..Default::default() });
     s.loc_sphere.get(&g.start).is_some() || s.ok
 }
@@ -106,10 +106,10 @@ pub fn run_lints(g: &LogicGraph, items: &Items, sol: &Solution, npcs: &[Npc], tr
         };
         lints.push(Lint { id: id.into(), label: label.into(), ok: bad.is_empty(), detail, warn: None });
     };
-    let loc_name: JsMap<LocId, String> = g.locs.iter().map(|l| (l.id.clone(), l.name.clone())).collect();
+    let loc_name: IndexMap<LocId, String> = g.locs.iter().map(|l| (l.id.clone(), l.name.clone())).collect();
     let name_of = |id: &str| loc_name.get(id).cloned().unwrap_or_else(|| "undefined".into());
     // (floors of one building count as one place: its entrance hall refills whatever it makes you spend)
-    let loc_dim: JsMap<LocId, String> = g.locs.iter().map(|l| (l.id.clone(), strip_floor(&l.dim).to_owned())).collect();
+    let loc_dim: IndexMap<LocId, String> = g.locs.iter().map(|l| (l.id.clone(), strip_floor(&l.dim).to_owned())).collect();
     let sphere = |id: &str| sol.loc_sphere.get(id).map(|&s| s as f64);
 
     add("solvable", "Goal reachable from the start", if sol.ok { vec![] } else { vec!["goal item never collected".into()] }, format!("{} spheres", sol.spheres.len()));
@@ -122,7 +122,7 @@ pub fn run_lints(g: &LogicGraph, items: &Items, sol: &Solution, npcs: &[Npc], tr
     add("zones", "Every zone is reachable", g.locs.iter().filter(|l| sphere(&l.id).is_none()).map(|l| l.name.clone()).collect(), format!("{} zones", g.locs.len()));
 
     let one_way: Vec<&Edge> = g.edges.iter().filter(|e| e.one_way == Some(true)).collect();
-    let table = if one_way.is_empty() { JsMap::new() } else { required_table(g, items) };
+    let table = if one_way.is_empty() { IndexMap::new() } else { required_table(g, items) };
     add(
         "softlock",
         "One-way drops never trap the player",
@@ -166,7 +166,7 @@ pub fn run_lints(g: &LogicGraph, items: &Items, sol: &Solution, npcs: &[Npc], tr
     );
 
     // small keys: worst-case logic passed (implied by solvable); also report the raw counts
-    let scopes: JsSet<String> = g.edges.iter().filter_map(|e| e.lock.clone()).collect();
+    let scopes: IndexSet<String> = g.edges.iter().filter_map(|e| e.lock.clone()).collect();
     add(
         "keys",
         "Small keys cannot be wasted (worst-case order)",
@@ -224,8 +224,8 @@ pub fn run_lints(g: &LogicGraph, items: &Items, sol: &Solution, npcs: &[Npc], tr
             collect(n, &mut inside);
             if !inside.contains(&g.start) {
                 let s = solve(g, items, &SolveOpts { blocked: Some(&inside), ..Default::default() });
-                let got: JsSet<&ItemId> = s.spheres.iter().flat_map(|sp| sp.collected.iter().map(|c| &c.item)).collect();
-                let miss: Vec<&ItemId> = n.entry_caps.iter().filter(|c| !got.has(c)).collect();
+                let got: IndexSet<&ItemId> = s.spheres.iter().flat_map(|sp| sp.collected.iter().map(|c| &c.item)).collect();
+                let miss: Vec<&ItemId> = n.entry_caps.iter().filter(|c| !got.contains(c)).collect();
                 if !miss.is_empty() {
                     cap_bad.push(format!("{} was promised {}", n.name, miss.iter().map(|m| item_name(m)).collect::<Vec<_>>().join(", ")));
                 }
@@ -235,15 +235,15 @@ pub fn run_lints(g: &LogicGraph, items: &Items, sol: &Solution, npcs: &[Npc], tr
         if n.kind == HKind::Place && rooms.len() > 1 {
             // rooms are checked inside their own dungeon: given what the dungeon was promised, is each
             // room's promise obtainable without entering that room? (a small local solve per room)
-            let locs: JsSet<&LocId> = rooms.iter().flat_map(|r| r.locs.iter()).collect();
+            let locs: IndexSet<&LocId> = rooms.iter().flat_map(|r| r.locs.iter()).collect();
             let sub = LogicGraph {
                 time_flows: g.time_flows,
                 start: rooms[0].locs[0].clone(),
                 goal: String::new(),
-                locs: g.locs.iter().filter(|l| locs.has(&l.id)).cloned().collect(),
-                edges: g.edges.iter().filter(|e| locs.has(&e.a) && locs.has(&e.b)).cloned().collect(),
-                checks: g.checks.iter().filter(|c| locs.has(&c.loc)).cloned().collect(),
-                sources: g.sources.iter().filter(|x| locs.has(&x.loc)).cloned().collect(),
+                locs: g.locs.iter().filter(|l| locs.contains(&l.id)).cloned().collect(),
+                edges: g.edges.iter().filter(|e| locs.contains(&e.a) && locs.contains(&e.b)).cloned().collect(),
+                checks: g.checks.iter().filter(|c| locs.contains(&c.loc)).cloned().collect(),
+                sources: g.sources.iter().filter(|x| locs.contains(&x.loc)).cloned().collect(),
             };
             let inv: Vec<(ItemId, f64)> = n.entry_caps.iter().map(|c| (c.clone(), 99.0)).collect();
             for r in &rooms[1..] {
@@ -253,8 +253,8 @@ pub fn run_lints(g: &LogicGraph, items: &Items, sol: &Solution, npcs: &[Npc], tr
                 nodes += 1;
                 let blocked: HashSet<LocId> = r.locs.iter().cloned().collect();
                 let s = solve(&sub, items, &SolveOpts { blocked: Some(&blocked), inv: Some(inv.clone()), ..Default::default() });
-                let got: JsSet<&ItemId> = n.entry_caps.iter().chain(s.spheres.iter().flat_map(|sp| sp.collected.iter().map(|c| &c.item))).collect();
-                let miss: Vec<&ItemId> = r.entry_caps.iter().filter(|c| !got.has(c)).collect();
+                let got: IndexSet<&ItemId> = n.entry_caps.iter().chain(s.spheres.iter().flat_map(|sp| sp.collected.iter().map(|c| &c.item))).collect();
+                let miss: Vec<&ItemId> = r.entry_caps.iter().filter(|c| !got.contains(c)).collect();
                 if !miss.is_empty() {
                     cap_bad.push(format!("{}, {} was promised {}", n.name, r.name, miss.iter().map(|m| item_name(m)).collect::<Vec<_>>().join(", ")));
                 }

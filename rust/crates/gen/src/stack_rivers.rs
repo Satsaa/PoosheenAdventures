@@ -1,7 +1,7 @@
 //! Port of `demo/src/gen/stackBase.ts`, part 2: rivers on the tile grid (`markRivers`, `tidyRivers`).
 
-use jsnum::JsMap;
 
+use indexmap::IndexMap;
 use crate::blueprint::Ctx;
 use crate::spatial::line_key;
 use crate::stack_base::{Seg, ST, N8};
@@ -21,7 +21,7 @@ fn dir_of(from: usize, to: usize) -> u8 {
 
 /// River tiles: every tile that looks across a river line (or a river corner) of the warped screen
 /// grid. The same warp shapes regions, so a river on a region border replaces exactly its rim.
-pub(crate) fn mark_rivers(ctx: &Ctx, st: &mut ST, scr: &[usize], gw: usize, width: f64) {
+pub(crate) fn mark_rivers(ctx: &Ctx, st: &mut ST, scr: &[usize], gw: usize, width: u32) {
     let bp = &ctx.stacks[st.si];
     let rivers = bp.rivers.as_deref().unwrap_or(&[]);
     if rivers.is_empty() {
@@ -30,11 +30,11 @@ pub(crate) fn mark_rivers(ctx: &Ctx, st: &mut ST, scr: &[usize], gw: usize, widt
     let (w, h) = (st.w as i64, st.h as i64);
     let cw = gw + 1;
     // (looked up only, never iterated)
-    let mut line_at: JsMap<usize, usize> = JsMap::new();
-    let mut corner_at: JsMap<usize, usize> = JsMap::new();
+    let mut line_at: IndexMap<usize, usize> = IndexMap::new();
+    let mut corner_at: IndexMap<usize, usize> = IndexMap::new();
     // the course is known exactly, so every tile is told which way its water runs
-    let mut line_dir: JsMap<usize, u8> = JsMap::new();
-    let mut corner_dir: JsMap<usize, u8> = JsMap::new();
+    let mut line_dir: IndexMap<usize, u8> = IndexMap::new();
+    let mut corner_dir: IndexMap<usize, u8> = IndexMap::new();
     for (ri, r) in rivers.iter().enumerate() {
         let base = st.segs.len();
         let count = r.seg[r.seg.len() - 1] as usize + 1;
@@ -47,15 +47,15 @@ pub(crate) fn mark_rivers(ctx: &Ctx, st: &mut ST, scr: &[usize], gw: usize, widt
             st.segs.push(Seg { river: ri, seg: k as f64, level: r.level[at], lava });
         }
         for (k, l) in r.lines.iter().enumerate() {
-            line_at.set(line_key(l.a, l.b), base + r.seg[k] as usize);
-            line_dir.set(line_key(l.a, l.b), dir_of(r.corners[k], r.corners[k + 1]));
+            line_at.insert(line_key(l.a, l.b), base + r.seg[k] as usize);
+            line_dir.insert(line_key(l.a, l.b), dir_of(r.corners[k], r.corners[k + 1]));
         }
         for (k, &c) in r.corners.iter().enumerate() {
             let j = (k.max(1) - 1).min(r.lines.len() - 1);
-            corner_dir.set(c, dir_of(r.corners[j], r.corners[j + 1]));
+            corner_dir.insert(c, dir_of(r.corners[j], r.corners[j + 1]));
         }
         for (k, &c) in r.corners.iter().enumerate() {
-            corner_at.set(c, base + r.seg[(k.max(1) - 1).min(r.seg.len() - 1)] as usize);
+            corner_at.insert(c, base + r.seg[(k.max(1) - 1).min(r.seg.len() - 1)] as usize);
         }
     }
     for y in 0..h {
@@ -95,8 +95,7 @@ pub(crate) fn mark_rivers(ctx: &Ctx, st: &mut ST, scr: &[usize], gw: usize, widt
     }
     tidy_rivers(st);
     // wider rivers: grow the band, but never up onto land that lies below the water level
-    let mut grow = 1.0;
-    while grow < width {
+    for _ in 1..width {
         let prev = st.river.clone();
         for y in 1..h - 1 {
             for x in 1..w - 1 {
@@ -115,7 +114,6 @@ pub(crate) fn mark_rivers(ctx: &Ctx, st: &mut ST, scr: &[usize], gw: usize, widt
                 }
             }
         }
-        grow += 1.0;
     }
 }
 
@@ -157,18 +155,18 @@ fn tidy_rivers(st: &mut ST) {
             size.push(count);
             seg.push(river[s]);
         }
-        let mut main: JsMap<i16, usize> = JsMap::new();
+        let mut main: IndexMap<i16, usize> = IndexMap::new();
         for (id, &c) in size.iter().enumerate() {
-            if !main.has(&seg[id]) || c > size[*main.get(&seg[id]).unwrap()] {
-                main.set(seg[id], id);
+            if !main.contains_key(&seg[id]) || c > size[*main.get(&seg[id]).unwrap()] {
+                main.insert(seg[id], id);
             }
         }
         let is_main = |c: i32| main.get(&seg[c as usize]) == Some(&(c as usize));
         let mut changed = false;
-        let mut adopt: JsMap<i32, i16> = JsMap::new(); // stray component -> stretch it touches
+        let mut adopt: IndexMap<i32, i16> = IndexMap::new(); // stray component -> stretch it touches
         for i in 0..n {
             let c = comp[i];
-            if c < 0 || is_main(c) || adopt.has(&c) {
+            if c < 0 || is_main(c) || adopt.contains_key(&c) {
                 continue;
             }
             let x = i as i64 % w;
@@ -177,7 +175,7 @@ fn tidy_rivers(st: &mut ST) {
                 if j >= 0 && j < n as i64 {
                     let j = j as usize;
                     if river[j] != 0 && river[j] != river[i] && comp[j] >= 0 && main.get(&river[j]) == Some(&(comp[j] as usize)) {
-                        adopt.set(c, river[j]);
+                        adopt.insert(c, river[j]);
                         break;
                     }
                 }

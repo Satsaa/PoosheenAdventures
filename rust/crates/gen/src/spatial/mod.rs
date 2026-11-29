@@ -8,8 +8,9 @@
 //! are `usize` (`i16`/`i8` where the TS stores them in a typed array) here, which computes the
 //! same values (`(s / gw) | 0` is `s / gw`).
 
+use indexmap::{IndexMap, IndexSet};
 use canon::{Canon, I16a};
-use jsnum::{math, JsMap, JsSet};
+
 use pcore::rng::Rng;
 
 mod land;
@@ -56,7 +57,7 @@ pub fn neighbours(gw: usize, gh: usize, s: usize) -> Vec<usize> {
 
 pub(crate) fn finish(gw: usize, gh: usize, cell: I16a, n: usize) -> Partition {
     let mut regions: Vec<Vec<usize>> = vec![Vec::new(); n];
-    let mut adj_len: JsMap<(i16, i16), usize> = JsMap::new();
+    let mut adj_len: IndexMap<(i16, i16), usize> = IndexMap::new();
     for s in 0..cell.len() {
         let r = cell[s];
         if r < 0 {
@@ -67,7 +68,7 @@ pub(crate) fn finish(gw: usize, gh: usize, cell: I16a, n: usize) -> Partition {
             let q = cell[t];
             if q > r {
                 let k = adj_len.get(&(r, q)).copied().unwrap_or(0);
-                adj_len.set((r, q), k + 1);
+                adj_len.insert((r, q), k + 1);
             }
         }
     }
@@ -78,23 +79,21 @@ pub(crate) fn finish(gw: usize, gh: usize, cell: I16a, n: usize) -> Partition {
 /// Options of [`grow_regions`].
 #[derive(Default)]
 pub struct GrowOpts<'a> {
-    pub budget: Option<f64>,
+    pub budget: Option<usize>,
     pub seeds: Option<Vec<usize>>,
     pub allowed: Option<&'a dyn Fn(usize) -> bool>,
 }
 
 /// Grow `n` regions from seed screens until `budget` screens are used (or everything is).
 /// `allowed` restricts growth, `seeds` pins the first screens of the first regions.
-pub fn grow_regions(rng: &mut Rng, gw: usize, gh: usize, n: f64, opts: GrowOpts) -> Partition {
+pub fn grow_regions(rng: &mut Rng, gw: usize, gh: usize, n: usize, opts: GrowOpts) -> Partition {
     let total = gw * gh;
     let mut cell = I16a(vec![-1; total]);
     let yes = |_: usize| true;
     let allowed: &dyn Fn(usize) -> bool = opts.allowed.unwrap_or(&yes);
-    let budget = math::min(opts.budget.unwrap_or(total as f64), total as f64);
+    let budget = opts.budget.unwrap_or(total).min(total);
     let mut seeds: Vec<usize> = opts.seeds.clone().unwrap_or_default();
-    // (slice(0, n))
-    let keep = math::max(0.0, math::min(seeds.len() as f64, math::trunc(n))) as usize;
-    seeds.truncate(keep);
+    seeds.truncate(n);
     let dist = |a: usize, b: usize| ((a % gw) as i64 - (b % gw) as i64).abs() + ((a / gw) as i64 - (b / gw) as i64).abs();
     // remaining seeds: best of a few random candidates, far from existing ones
     // (drawn from the screens that are allowed: on a map that is mostly sea, blind picks would miss the land)
@@ -104,7 +103,7 @@ pub fn grow_regions(rng: &mut Rng, gw: usize, gh: usize, n: f64, opts: GrowOpts)
             pool.push(s);
         }
     }
-    while (seeds.len() as f64) < n && !pool.is_empty() {
+    while seeds.len() < n && !pool.is_empty() {
         let mut best: i64 = -1;
         let mut best_d: i64 = -1;
         for _ in 0..12 {
@@ -136,7 +135,7 @@ pub fn grow_regions(rng: &mut Rng, gw: usize, gh: usize, n: f64, opts: GrowOpts)
     }
     let mut size: Vec<i64> = seeds.iter().map(|_| 1).collect();
     let mut used_count = seeds.len();
-    while (used_count as f64) < budget {
+    while used_count < budget {
         // the smallest region that can still grow takes one more screen
         let mut order_idx = rng.shuffle(&(0..seeds.len()).collect::<Vec<usize>>());
         order_idx.sort_by_key(|&i| size[i]);
@@ -172,14 +171,14 @@ pub fn grow_regions(rng: &mut Rng, gw: usize, gh: usize, n: f64, opts: GrowOpts)
 }
 
 /// Random connected set of `count` cells on a small grid, starting at `start` (dungeon rooms).
-pub fn grow_blob(rng: &mut Rng, gw: usize, gh: usize, start: usize, count: f64) -> Vec<usize> {
+pub fn grow_blob(rng: &mut Rng, gw: usize, gh: usize, start: usize, count: usize) -> Vec<usize> {
     let mut set = vec![start];
-    while (set.len() as f64) < count {
-        let mut frontier: JsSet<usize> = JsSet::new();
+    while set.len() < count {
+        let mut frontier: IndexSet<usize> = IndexSet::new();
         for &s in &set {
             for t in neighbours(gw, gh, s) {
                 if !set.contains(&t) {
-                    frontier.add(t);
+                    frontier.insert(t);
                 }
             }
         }

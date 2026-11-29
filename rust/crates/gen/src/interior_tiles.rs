@@ -4,10 +4,10 @@
 //! doors become short tunnels, open doorways become wide arches, and rooms get features. The
 //! logic graph is unchanged: one zone per room, one gate per edge, all verified afterwards.
 
+use indexmap::IndexMap;
 use std::collections::HashSet;
 
 use content::{interior, InteriorDef, D, T};
-use jsnum::JsMap;
 use pcore::rng::{child_seed, Rng};
 use pcore::types::{DimKind, DimPos, Dimension, Dir, GateKind, LocId, ObjKind, RegionInfo, Xy};
 use shape::tileset::can_hold;
@@ -20,11 +20,11 @@ pub struct InteriorTiles {
     /** tile of the way out, inside the entry room (floors without a way out to the world: -1, -1) */
     pub exit: Xy,
     /** further ways out (a tunnel's other mouth): edge id -> tile inside the room it is in */
-    pub exits: JsMap<String, Xy>,
+    pub exits: IndexMap<String, Xy>,
     /** tiles that separate zones: door tile index -> edge id */
-    pub barriers: JsMap<usize, String>,
+    pub barriers: IndexMap<usize, String>,
     /** anchor tile index -> zone, for the tile/graph consistency check */
-    pub anchors: JsMap<usize, LocId>,
+    pub anchors: IndexMap<usize, LocId>,
 }
 
 #[derive(Clone, Copy)]
@@ -105,8 +105,8 @@ pub fn realise_interior(bp: &InteriorBP, seed: u32) -> InteriorTiles {
     }
     let n = (w * h) as usize;
     let mut b = Build { st, dim: new_dim(&bp.id, &bp.name, DimKind::Interior, w as usize, h as usize, 12, 10, None), w, taken: HashSet::new(), bp };
-    let mut anchors: JsMap<usize, LocId> = JsMap::new();
-    let mut barriers: JsMap<usize, String> = JsMap::new();
+    let mut anchors: IndexMap<usize, LocId> = IndexMap::new();
+    let mut barriers: IndexMap<usize, String> = IndexMap::new();
     let stairs = bp.stairs.as_deref().unwrap_or(&[]);
     let stair_rooms: HashSet<usize> = stairs.iter().map(|x| x.room).collect();
     let mut exit_rooms: HashSet<usize> = if truthy(bp.floor) { HashSet::new() } else { HashSet::from([bp.entry_room]) };
@@ -204,7 +204,7 @@ pub fn realise_interior(bp: &InteriorBP, seed: u32) -> InteriorTiles {
                 b.taken.insert(i as i64);
             }
             let gate = if horizontal { b.at(line, c) } else { b.at(c, line) };
-            barriers.set(gate, d.edge_id.clone());
+            barriers.insert(gate, d.edge_id.clone());
             // keep the mouths clear on both sides
             for m in [from - 1, from - 2, to + 1, to + 2] {
                 let t = if horizontal { m + c * w } else { c + m * w };
@@ -243,10 +243,10 @@ pub fn realise_interior(bp: &InteriorBP, seed: u32) -> InteriorTiles {
         Xy { x: x as f64, y: y as f64 }
     };
     let exit = if truthy(bp.floor) { Xy { x: -1.0, y: -1.0 } } else { way_out(&mut b, bp.entry_room) };
-    let mut exits: JsMap<String, Xy> = JsMap::new();
+    let mut exits: IndexMap<String, Xy> = IndexMap::new();
     for x in bp.exits.as_deref().unwrap_or(&[]) {
         let at = way_out(&mut b, x.room);
-        exits.set(x.edge_id.clone(), at);
+        exits.insert(x.edge_id.clone(), at);
     }
 
     // 4b. stairs to the floor above or below: at the middle of the cell, which every floor shares
@@ -300,7 +300,7 @@ pub fn realise_interior(bp: &InteriorBP, seed: u32) -> InteriorTiles {
                     let i = b.at(x, y);
                     b.dim.ground[i] = T::WATER;
                     b.dim.solid[i] = 1;
-                    barriers.set(i, far.edge_id.clone());
+                    barriers.insert(i, far.edge_id.clone());
                     b.taken.insert(i as i64);
                 }
             }
@@ -319,7 +319,7 @@ pub fn realise_interior(bp: &InteriorBP, seed: u32) -> InteriorTiles {
                 for x in r.x0..=r.x1 {
                     let i = b.at(x, y);
                     if b.dim.solid[i] == 0 {
-                        anchors.set(i, loc.clone());
+                        anchors.insert(i, loc.clone());
                         b.taken.insert(i as i64);
                         return;
                     }

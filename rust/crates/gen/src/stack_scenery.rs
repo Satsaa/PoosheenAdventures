@@ -1,10 +1,11 @@
 //! Port of `demo/src/gen/stackFeatures.ts`, part 3: footpaths, scenery, lava pools and outcrops,
 //! laid once everything that matters is placed.
 
+use indexmap::{IndexMap, IndexSet};
 use std::collections::HashMap;
 
 use content::{biome, tile, D, T};
-use jsnum::{math, JsMap, JsSet};
+use jsnum::math;
 use pcore::types::DimKind;
 
 use crate::blueprint::Ctx;
@@ -39,7 +40,7 @@ pub(crate) fn paths(ctx: &Ctx, st: &mut ST) {
         // steps (10 straight, 14 diagonal), and each way is traced back down it keeping its heading as
         // long as it can. A diagonal step is laid as a step of a staircase (one tile across, one along),
         // so the path stays walkable tile to tile; the ground's 45 degree edges draw it as a straight line.
-        let open = |st: &ST, j: i64| !truthy(&st.dim.solid, j) && get(&st.owner, j) == Some(ri) && !(j >= 0 && st.barriers.has(&(j as usize)));
+        let open = |st: &ST, j: i64| !truthy(&st.dim.solid, j) && get(&st.owner, j) == Some(ri) && !(j >= 0 && st.barriers.contains_key(&(j as usize)));
         const DIRS: [(i64, i64); 8] = [(0, -1), (1, 0), (0, 1), (-1, 0), (1, -1), (1, 1), (-1, 1), (-1, -1)];
         let step = |st: &ST, i: i64, k: usize| -> i64 {
             let (dx, dy) = DIRS[k];
@@ -148,7 +149,7 @@ pub(crate) fn scenery(ctx: &Ctx, st: &mut ST) {
             if roll < density {
                 let mut open = true;
                 for j in [i - 1, i + 1, i - w, i + w, i - w - 1, i - w + 1, i + w - 1, i + w + 1] {
-                    if st.dim.solid[j] != 0 || st.barriers.has(&j) {
+                    if st.dim.solid[j] != 0 || st.barriers.contains_key(&j) {
                         open = false;
                     }
                 }
@@ -183,7 +184,7 @@ pub(crate) fn stamp_lava(ctx: &Ctx, st: &mut ST) {
         let tiles = st.interior[r.idx].clone();
         let mut budget = math::round(tiles.len() as f64 * biome(&r.biome).and_then(|b| b.lava_share).unwrap_or(0.0) * st.lava);
         let ri = r.idx as i16;
-        let open = |st: &ST, i: i64| get(&st.owner, i) == Some(ri) && !truthy(&st.border, i) && !truthy(&st.dim.solid, i) && !(i >= 0 && st.barriers.has(&(i as usize)));
+        let open = |st: &ST, i: i64| get(&st.owner, i) == Some(ri) && !truthy(&st.border, i) && !truthy(&st.dim.solid, i) && !(i >= 0 && st.barriers.contains_key(&(i as usize)));
         let mut tries = 0;
         while budget > 2.0 && tries < 60 {
             tries += 1;
@@ -240,17 +241,17 @@ pub(crate) fn stamp_lava(ctx: &Ctx, st: &mut ST) {
 /// same outline: reefs of bare rock, sandbars, and cays big enough for a palm and
 /// maybe a chest. Only a sea somebody can sail gets ground to stand on; the rest get rocks.
 /// `count` is per 50 screens of water.
-pub(crate) fn stamp_outcrops(ctx: &Ctx, st: &mut ST, count: f64) {
+pub(crate) fn stamp_outcrops(ctx: &Ctx, st: &mut ST, count: u32) {
     let bp = &ctx.stacks[st.si];
     let Some(fill) = &bp.fill else { return };
-    if bp.kind != DimKind::Overworld || count <= 0.0 {
+    if bp.kind != DimKind::Overworld || count == 0 {
         return;
     }
     let (w, h) = (st.w as i64, st.h as i64);
-    let mut tiles_of: JsMap<i16, Vec<usize>> = JsMap::new();
+    let mut tiles_of: IndexMap<i16, Vec<usize>> = IndexMap::new();
     for (fi, f) in fill.list.iter().enumerate() {
         if f.kind == FILL::OCEAN {
-            tiles_of.set(fi as i16, vec![]);
+            tiles_of.insert(fi as i16, vec![]);
         }
     }
     for i in 0..st.fill_at.len() {
@@ -258,10 +259,10 @@ pub(crate) fn stamp_outcrops(ctx: &Ctx, st: &mut ST, count: f64) {
             t.push(i);
         }
     }
-    let sailable: JsSet<usize> = st.docks.iter().map(|d| d.filler).collect();
+    let sailable: IndexSet<usize> = st.docks.iter().map(|d| d.filler).collect();
     let mut mine = vec![0u8; (w * h) as usize]; // tiles of the outcrop being grown
     for (&f, tiles) in tiles_of.iter() {
-        let want = math::round((count * tiles.len() as f64) / (50.0 * 120.0));
+        let want = math::round((f64::from(count) * tiles.len() as f64) / (50.0 * 120.0));
         let (mut k, mut tries) = (0.0, 0.0);
         while k < want && tries < want * 30.0 {
             tries += 1.0;
@@ -273,7 +274,7 @@ pub(crate) fn stamp_outcrops(ctx: &Ctx, st: &mut ST, count: f64) {
                 Bar,
                 Cay,
             }
-            let kind = if !sailable.has(&(f as usize)) || roll < 0.45 {
+            let kind = if !sailable.contains(&(f as usize)) || roll < 0.45 {
                 Kind::Reef
             } else if roll < 0.75 {
                 Kind::Bar
@@ -374,7 +375,7 @@ pub(crate) fn stamp_outcrops(ctx: &Ctx, st: &mut ST, count: f64) {
                 mine[i as usize] = 0;
             }
             let loc = format!("{}.outcrop{}", st.dim.id, st.outcrops.len());
-            st.anchors.set(heart as usize, loc.clone());
+            st.anchors.insert(heart as usize, loc.clone());
             let holds = if kind == Kind::Cay {
                 if st.rng.chance(0.6) {
                     Holds::Chest

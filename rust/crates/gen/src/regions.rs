@@ -2,11 +2,12 @@
 //! World level -> regions -> places. One routine for overworld, underworld and sky.
 //! (`realise`, `elderGift` and `placeItem`, which turn payloads into places, are in `places.rs`.)
 
-use jsnum::{math, JsMap, JsSet};
+use jsnum::math;
 use content::{GateSpec, BIOMES};
 use pcore::req::{any, has, use_, NONE};
 use pcore::rng::{child_seed, Rng};
 use pcore::types::{DimId, DimKind, Edge, GateKind, HEdge, HKind, HMeta, ItemId, Req};
+use std::collections::{HashMap, HashSet};
 
 use crate::blueprint::{hnode, meta_dim, Ctx, DoorBP, EdgeExtra, ExitBP, Feature, HId, InteriorBP, ObjTpl, OpeningBP, PId, RegionBP, RegionId, RoomBP, StackBP};
 use crate::lockgraph::{build_lock_graph, LockGraphInput, LockGraphOutput};
@@ -41,7 +42,7 @@ pub struct StackSpec<'a> {
     pub payloads: Vec<PId>,
     pub entry_region: usize,
     pub entry_caps: Vec<ItemId>,
-    pub entry_payloads: f64,
+    pub entry_payloads: usize,
     pub theme: &'a dyn Fn(usize) -> Theme,
     pub rivers: Option<Vec<River>>,
     pub fill: Option<Fill>,
@@ -90,18 +91,19 @@ pub fn build_stack(ctx: &mut Ctx, spec: StackSpec) -> Result<usize, String> {
         ctx.stacks[si].regions.push(RegionBP { id, idx, stack: si, biome: th.biome, elev: th.elev, name: th.name, color: th.color, hnode: node, feats: vec![], barren, blocky: None });
     }
     let rid = |i: usize| RegionId { stack: si, idx: i };
-    let by_id: JsMap<String, usize> = ctx.stacks[si].regions.iter().map(|r| (r.id.clone(), r.idx)).collect();
-    let mut sea_of: JsMap<String, usize> = JsMap::new();
+    let by_id: HashMap<String, usize> = ctx.stacks[si].regions.iter().map(|r| (r.id.clone(), r.idx)).collect();
+    // the sea between two regions, either way round
+    let mut sea_of: HashMap<(usize, usize), usize> = HashMap::new();
     if let Some(s) = &sea {
         for &(a, b, f) in &s.pairs {
-            sea_of.set(format!("{a}|{b}"), f);
-            sea_of.set(format!("{b}|{a}"), f);
+            sea_of.insert((a, b), f);
+            sea_of.insert((b, a), f);
         }
     }
 
     // region graph: only regions that touch may be connected
     let regions = &ctx.stacks[si].regions;
-    let biome_of: JsMap<String, String> = regions.iter().map(|r| (r.id.clone(), r.biome.clone())).collect();
+    let biome_of: HashMap<String, String> = regions.iter().map(|r| (r.id.clone(), r.biome.clone())).collect();
     let likes = |a: &str, b: &str| -> Vec<ItemId> { likes_of(biome_of.get(a).unwrap()).iter().chain(likes_of(biome_of.get(b).unwrap())).map(|s| s.to_string()).collect() };
     let mut inp = LockGraphInput::new(
         regions.iter().map(|r| r.id.clone()).collect(),
@@ -115,7 +117,7 @@ pub fn build_stack(ctx: &mut Ctx, spec: StackSpec) -> Result<usize, String> {
     inp.no_gate = if ctx.settings.time_doors { None } else { Some(["sundial".to_owned()].into_iter().collect()) };
     inp.depth_bias = Some(ctx.settings.linearity);
     inp.likes = Some(&likes);
-    inp.barren = Some(regions.iter().filter(|r| r.barren).map(|r| r.id.clone()).collect::<JsSet<String>>());
+    inp.barren = Some(regions.iter().filter(|r| r.barren).map(|r| r.id.clone()).collect::<HashSet<String>>());
     if let Some(s) = &sea {
         inp.sea_candidates = Some(s.pairs.iter().map(|&(a, b, _)| (regions[a].id.clone(), regions[b].id.clone())).collect());
         inp.sea_needs = s.needs.clone();
@@ -143,7 +145,7 @@ pub fn build_stack(ctx: &mut Ctx, spec: StackSpec) -> Result<usize, String> {
         }
         if sea_edge {
             // over the water: a pier on each shore, both on the same sea
-            let f = *sea_of.get(&format!("{}|{}", a.idx, b.idx)).unwrap();
+            let f = sea_of[&(a.idx, b.idx)];
             sea_dock(ctx, a, f, &mut rng);
             let req = sea_dock(ctx, b, f, &mut rng).req;
             ctx.rnode(b).needs = req;
@@ -264,7 +266,7 @@ pub fn sea_dock(ctx: &mut Ctx, region: RegionId, filler: usize, rng: &mut Rng) -
     } else {
         fare
     };
-    if !ctx.locs.has(&sea) {
+    if !ctx.locs.contains_key(&sea) {
         let stack = &ctx.stacks[st];
         let name = stack.fill.as_ref().and_then(|f| f.names.as_ref()).and_then(|n| n.get(filler)).cloned().unwrap_or_else(|| "The Sea".into());
         let dim = stack.id.clone();

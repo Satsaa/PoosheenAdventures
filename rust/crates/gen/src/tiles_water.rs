@@ -1,8 +1,9 @@
 //! Port of `demo/src/gen/tiles.ts`, part 2: rivers and seas become logic once they are painted, and
 //! the one-way drops that more routes make unsafe get a way back up.
 
+use indexmap::{IndexMap, IndexSet};
 use content::FERRY_NAMES;
-use jsnum::{JsMap, JsSet};
+
 use pcore::req::{any, has, use_, NONE};
 use pcore::types::{CheckKind, Dir, Edge, GateKind, HEdge, HKind, HMeta, Loc, LocId, Npc, NpcStage, ObjKind, RegionInfo};
 
@@ -31,8 +32,8 @@ fn zone_loc(id: &str, name: &str, dim: &str, x: f64, y: f64) -> Loc {
 /// is a fact of the finished map. Every stretch of river is a zone; a level bank is a two-way
 /// "shore" edge that needs the Swim Gear; a drop to the next stretch is a one-way waterfall.
 /// Extra two-way edges can never break a solvable world, and one-way ones are re-checked below.
-pub(crate) fn add_rivers(bp: &mut Blueprint, st: &mut ST, problems: &mut Vec<String>) -> JsSet<String> {
-    let mut made: JsSet<String> = JsSet::new();
+pub(crate) fn add_rivers(bp: &mut Blueprint, st: &mut ST, problems: &mut Vec<String>) -> IndexSet<String> {
+    let mut made: IndexSet<String> = IndexSet::new();
     if st.segs.is_empty() {
         return made;
     }
@@ -42,8 +43,8 @@ pub(crate) fn add_rivers(bp: &mut Blueprint, st: &mut ST, problems: &mut Vec<Str
     let n = st.dim.ground.len();
     let segs = st.segs.clone();
     let mut tiles_of: Vec<Vec<usize>> = segs.iter().map(|_| vec![]).collect();
-    let mut shores: Vec<JsSet<LocId>> = segs.iter().map(|_| JsSet::new()).collect();
-    let mut falls: JsMap<(usize, usize), (usize, Dir)> = JsMap::new(); // (looked up only)
+    let mut shores: Vec<IndexSet<LocId>> = segs.iter().map(|_| IndexSet::new()).collect();
+    let mut falls: IndexMap<(usize, usize), (usize, Dir)> = IndexMap::new(); // (looked up only)
     for i in 0..n {
         let g = st.river[i];
         if g == 0 {
@@ -62,11 +63,11 @@ pub(crate) fn add_rivers(bp: &mut Blueprint, st: &mut ST, problems: &mut Vec<Str
             let j = j as usize;
             if st.river[j] != 0 {
                 let rj = st.river[j] as usize;
-                if rj != g && segs[rj - 1].level < level && !falls.has(&(g - 1, rj - 1)) {
-                    falls.set((g - 1, rj - 1), (j, dir));
+                if rj != g && segs[rj - 1].level < level && !falls.contains_key(&(g - 1, rj - 1)) {
+                    falls.insert((g - 1, rj - 1), (j, dir));
                 }
-            } else if st.dim.solid[j] == 0 && !st.barriers.has(&j) && st.dim.zone[j] >= 0 && f64::from(st.dim.elev[j]) == level {
-                shores[g - 1].add(st.dim.zone_loc[st.dim.zone[j] as usize].clone()); // a level bank: wade in, wade out
+            } else if st.dim.solid[j] == 0 && !st.barriers.contains_key(&j) && st.dim.zone[j] >= 0 && f64::from(st.dim.elev[j]) == level {
+                shores[g - 1].insert(st.dim.zone_loc[st.dim.zone[j] as usize].clone()); // a level bank: wade in, wade out
             }
         }
     }
@@ -144,7 +145,7 @@ pub(crate) fn add_rivers(bp: &mut Blueprint, st: &mut ST, problems: &mut Vec<Str
         let (mx, my) = ((mid % w) as f64, (mid / w) as f64);
         bp.graph_locs.push(zone_loc(&id, &name, &dim_id, mx, my));
         st.dim.regions.push(RegionInfo { id: id.clone(), name: name.clone(), biome: "river".into(), elev: sg.level, x: mx, y: my, color: "#4fb6e8".into() });
-        st.anchors.set(mid, id.clone());
+        st.anchors.insert(mid, id.clone());
         st.dim.zone_loc.push(id.clone());
         let z = st.dim.zone_loc.len() as i32 - 1;
         for &i in &all {
@@ -153,13 +154,13 @@ pub(crate) fn add_rivers(bp: &mut Blueprint, st: &mut ST, problems: &mut Vec<Str
         for land in shores[k].iter() {
             let e = ctx.edge(land, &id, has("flippers", None), GateKind::Shore, EdgeExtra::default());
             ctx.node_mut(world).edges.push(HEdge { a: land.clone(), b: id.clone(), req: e.req.clone(), gate: GateKind::Shore, one_way: None });
-            made.add(e.id);
+            made.insert(e.id);
         }
         if let Some(f) = fall {
             let e: Option<Edge> = up_loc.as_ref().map(|u| ctx.edge(u, &id, NONE, GateKind::Waterfall, EdgeExtra { one_way: Some(true), ..Default::default() }));
             if let Some(e) = &e {
                 ctx.node_mut(world).edges.push(HEdge { a: e.a.clone(), b: e.b.clone(), req: NONE, gate: GateKind::Waterfall, one_way: Some(true) });
-                made.add(e.id.clone());
+                made.insert(e.id.clone());
             }
             let mut o = fall_obj(e.as_ref().map_or_else(|| format!("wf.{k}"), |e| format!("g.{}", e.id)), f);
             o.edge_id = e.map(|e| e.id);
@@ -239,17 +240,17 @@ fn filler_color(kind: i8) -> &'static str {
 /// region to the sea for anyone with the Boat (or the fare, where a ferryman works). The piers
 /// that lead to islands were planned with the graph; every other dock, and every sandbar and cay,
 /// is an extra route read off the finished map, as rivers are.
-pub(crate) fn add_seas(bp: &mut Blueprint, st: &mut ST) -> JsSet<String> {
-    let mut made: JsSet<String> = JsSet::new();
+pub(crate) fn add_seas(bp: &mut Blueprint, st: &mut ST) -> IndexSet<String> {
+    let mut made: IndexSet<String> = IndexSet::new();
     let Some(fill) = bp.ctx.stacks[st.si].fill.clone() else { return made };
     let w = st.w;
     let s = bp.ctx.settings.clone();
     let dim_id = st.dim.id.clone();
     let world = world_of(bp, &dim_id);
     let boat = bp.plan.tools.iter().any(|t| t == "boat");
-    let mut sea_loc: JsMap<usize, LocId> = JsMap::new();
-    let mut sea_zone: JsMap<usize, i32> = JsMap::new();
-    let sea_with_dock: JsSet<usize> = st.docks.iter().map(|d| d.filler).collect();
+    let mut sea_loc: IndexMap<usize, LocId> = IndexMap::new();
+    let mut sea_zone: IndexMap<usize, i32> = IndexMap::new();
+    let sea_with_dock: IndexSet<usize> = st.docks.iter().map(|d| d.filler).collect();
     let gw = bp.ctx.stacks[st.si].part.gw;
 
     for (fi, f) in fill.list.iter().enumerate() {
@@ -280,7 +281,7 @@ pub(crate) fn add_seas(bp: &mut Blueprint, st: &mut ST) -> JsSet<String> {
             planned.x = x;
             planned.y = y;
         } else {
-            if f.kind != FILL::OCEAN || !sea_with_dock.has(&fi) {
+            if f.kind != FILL::OCEAN || !sea_with_dock.contains(&fi) {
                 continue;
             }
             // a sea someone can sail: a zone of its own
@@ -292,9 +293,9 @@ pub(crate) fn add_seas(bp: &mut Blueprint, st: &mut ST) -> JsSet<String> {
             ctx.node_mut(world).children.push(node);
             bp.graph_locs.push(zone_loc(&id, &name, &dim_id, x, y));
         }
-        sea_loc.set(fi, id.clone());
+        sea_loc.insert(fi, id.clone());
         st.dim.zone_loc.push(id);
-        sea_zone.set(fi, st.dim.zone_loc.len() as i32 - 1);
+        sea_zone.insert(fi, st.dim.zone_loc.len() as i32 - 1);
     }
     if sea_loc.is_empty() {
         return made;
@@ -311,7 +312,7 @@ pub(crate) fn add_seas(bp: &mut Blueprint, st: &mut ST) -> JsSet<String> {
     }
 
     let fare = use_("rupees", Some(s.ferry_fare));
-    let fare_s = jsnum::to_js_string(s.ferry_fare);
+    let fare_s = s.ferry_fare.to_string();
     let ctx = &mut bp.ctx;
     for (n, d) in st.docks.iter().enumerate() {
         let sea = sea_loc.get(&d.filler).expect("a dock on a sea that is not a zone").clone();
@@ -332,7 +333,7 @@ pub(crate) fn add_seas(bp: &mut Blueprint, st: &mut ST) -> JsSet<String> {
             e = Some(made_e);
         }
         let e = e.unwrap();
-        made.add(e.id.clone());
+        made.insert(e.id.clone());
         let label = if d.ferry { format!("Ferry dock ({fare_s} rupees{})", if boat { ", or your own Boat" } else { "" }) } else { "Dock".into() };
         let mut o = map_obj(format!("k.{}", e.id), ObjKind::Entrance, d.end % w, d.end / w, label);
         o.style = Some("dock".into());
@@ -382,7 +383,7 @@ pub(crate) fn add_seas(bp: &mut Blueprint, st: &mut ST) -> JsSet<String> {
         let sea_node = *ctx.node(world).children.iter().find(|&&c| ctx.node(c).id == sea).expect("no node for the sea");
         ctx.node_mut(sea_node).children.push(node);
         bp.graph_locs.push(zone_loc(&it.loc, &name, &dim_id, x as f64, y as f64));
-        made.add(ctx.edge(&sea, &it.loc, NONE, GateKind::Shore, EdgeExtra::default()).id);
+        made.insert(ctx.edge(&sea, &it.loc, NONE, GateKind::Shore, EdgeExtra::default()).id);
         if it.holds == Holds::Chest {
             ctx.node_mut(node).provides = vec!["heart".into()];
             let c = ctx.check(&it.loc, "heart", CheckKind::Chest, &format!("Cay chest, {sea_name}"), NONE);

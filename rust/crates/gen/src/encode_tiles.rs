@@ -2,8 +2,8 @@
 //! writes for the TS objects: a stack's state (`ST`, its blueprint written in full with its
 //! regions referring back to it), the `features` checkpoint (`{ sts, doors }`) and the layers.
 
+use indexmap::IndexMap;
 use canon::{Canon, CV};
-use jsnum::JsMap;
 use pcore::types::LocId;
 
 use crate::blueprint::Ctx;
@@ -21,11 +21,11 @@ fn tiles_cv(v: &[usize]) -> CV {
     CV::Arr(v.iter().map(|&i| CV::Num(i as f64)).collect())
 }
 
-fn barriers_cv(m: &JsMap<usize, String>) -> CV {
+fn barriers_cv(m: &IndexMap<usize, String>) -> CV {
     CV::Map(m.iter().map(|(&i, id)| (CV::Num(i as f64), CV::Str(id.clone()))).collect())
 }
 
-fn anchors_cv(m: &JsMap<usize, LocId>) -> CV {
+fn anchors_cv(m: &IndexMap<usize, LocId>) -> CV {
     barriers_cv(m)
 }
 

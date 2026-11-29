@@ -1,8 +1,9 @@
 //! Port of `demo/src/gen/spatial.ts`: rivers.
 
+use indexmap::IndexSet;
 use super::{finish, neighbours, Partition, N4};
 use canon::{Canon, I16a};
-use jsnum::{math, JsSet};
+use jsnum::math;
 use pcore::rng::Rng;
 
 // ---------------------------------------------------------------- rivers
@@ -47,7 +48,7 @@ pub fn trace_rivers(
     rng: &mut Rng,
     part: &Partition,
     elev_of: &dyn Fn(usize) -> f64,
-    count: f64,
+    count: usize,
     accept: Option<Accept>,
     is_sea: Option<&dyn Fn(usize) -> bool>,
 ) -> Vec<River> {
@@ -55,7 +56,7 @@ pub fn trace_rivers(
     let cw = gw + 1;
     let not_land = |s: usize| part.cell[s] < 0;
     let is_sea: &dyn Fn(usize) -> bool = is_sea.unwrap_or(&not_land);
-    let mut taken: JsSet<i64> = JsSet::new(); // corners used by any river, plus their neighbours, so rivers never touch
+    let mut taken: IndexSet<i64> = IndexSet::new(); // corners used by any river, plus their neighbours, so rivers never touch
     let mut rivers: Vec<River> = Vec::new();
     // the river ends where it meets the sea: the map edge, or a corner that touches a screen outside the land
     let edge = |cx: i64, cy: i64| {
@@ -98,9 +99,9 @@ pub fn trace_rivers(
             }
         }
     }
-    let mut tries = 0.0;
-    while tries < count * 12.0 && (rivers.len() as f64) < count {
-        tries += 1.0;
+    let mut tries = 0;
+    while tries < count * 12 && rivers.len() < count {
+        tries += 1;
         if gw < 3 || gh < 3 || inland.is_empty() {
             break;
         }
@@ -110,7 +111,7 @@ pub fn trace_rivers(
         for _ in 0..8 {
             let c = inland[rng.int(inland.len())];
             let (cx, cy) = (c % cw, c / cw);
-            if taken.has(&c) {
+            if taken.contains(&c) {
                 continue;
             }
             let mut best = -1.0;
@@ -128,8 +129,8 @@ pub fn trace_rivers(
             continue;
         }
         let mut r = River { corners: vec![start as usize], lines: vec![], level: vec![], seg: vec![] };
-        let mut seen: JsSet<i64> = JsSet::new();
-        seen.add(start);
+        let mut seen: IndexSet<i64> = IndexSet::new();
+        seen.insert(start);
         let (mut cx, mut cy) = (start % cw, start / cw);
         let mut level = 99.0;
         let (mut pdx, mut pdy) = (0, 0);
@@ -146,7 +147,7 @@ pub fn trace_rivers(
                 let (nx, ny) = (cx + dx, cy + dy);
                 let n = ny * cw + nx;
                 let Some(l) = sides(cx, cy, dx, dy) else { continue };
-                if seen.has(&n) || taken.has(&n) {
+                if seen.contains(&n) || taken.contains(&n) {
                     continue;
                 }
                 let lv = level_of(l);
@@ -181,7 +182,7 @@ pub fn trace_rivers(
             r.lines.push(o.l);
             r.level.push(o.lv);
             r.corners.push((cy * cw + cx) as usize);
-            seen.add(cy * cw + cx);
+            seen.insert(cy * cw + cx);
             if edge(cx, cy) {
                 break; // flows off the map
             }
@@ -200,7 +201,7 @@ pub fn trace_rivers(
             let (x, y) = (c as i64 % cw, c as i64 / cw);
             for yy in y - 1..=y + 1 {
                 for xx in x - 1..=x + 1 {
-                    taken.add(yy * cw + xx);
+                    taken.insert(yy * cw + xx);
                 }
             }
         }
@@ -220,10 +221,10 @@ pub struct Split {
 /// partition and, for each new region, the region it came from.
 pub fn split_by_rivers(part: &Partition, rivers: &[River]) -> Split {
     let (gw, gh) = (part.gw, part.gh);
-    let mut wet: JsSet<usize> = JsSet::new();
+    let mut wet: IndexSet<usize> = IndexSet::new();
     for r in rivers {
         for l in &r.lines {
-            wet.add(line_key(l.a, l.b));
+            wet.insert(line_key(l.a, l.b));
         }
     }
     let mut cell = I16a(vec![-1; part.cell.len()]);
@@ -238,7 +239,7 @@ pub fn split_by_rivers(part: &Partition, rivers: &[River]) -> Split {
         cell[s] = id;
         while let Some(u) = stack.pop() {
             for v in neighbours(gw, gh, u) {
-                if cell[v] >= 0 || part.cell[v] != part.cell[s] || wet.has(&line_key(u, v)) {
+                if cell[v] >= 0 || part.cell[v] != part.cell[s] || wet.contains(&line_key(u, v)) {
                     continue;
                 }
                 cell[v] = id;

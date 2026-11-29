@@ -113,7 +113,7 @@ impl SettingsModel {
     }
     pub fn gen_changes(&self) -> f64 {
         let eff = normalize_settings(Some(&self.eff.borrow()));
-        jsnum::math::max(count_changes(&eff), count_changes(&normalize_settings(Some(&self.cur.borrow()))))
+        count_changes(&eff).max(count_changes(&normalize_settings(Some(&self.cur.borrow())))) as f64
     }
     fn schedule_g(self: &Rc<Self>, now: bool) {
         self.g_pending.set(true);
@@ -249,9 +249,9 @@ impl SettingsModel {
         let mut out = Map::new();
         let eff = self.eff.borrow();
         for d in setting_defs().iter() {
-            let v = prop(&eff, d.key);
-            if !same_prim(v, prop(&self.defaults, d.key)) {
-                out.insert(d.key.into(), v.cloned().unwrap_or(Value::Null));
+            let v = prop(&eff, d.key.name());
+            if !same_prim(v, prop(&self.defaults, d.key.name())) {
+                out.insert(d.key.name().into(), v.cloned().unwrap_or(Value::Null));
             }
         }
         let mut items = Map::new();
@@ -320,7 +320,7 @@ impl SettingsModel {
             return Err("Expected an object like {\"regions\": 5}.".into());
         };
         let defs = setting_defs();
-        let known = |k: &str| defs.iter().any(|d| d.key == k) || k == "items" || k == "graphics";
+        let known = |k: &str| defs.iter().any(|d| d.key.name() == k) || k == "items" || k == "graphics";
         let unknown: Vec<&String> = r.keys().filter(|k| !known(k)).collect();
         if unknown.len() == r.len() && !unknown.is_empty() {
             let first: Vec<&str> = unknown.iter().take(3).map(|k| k.as_str()).collect();
@@ -329,8 +329,8 @@ impl SettingsModel {
         let mut next = settings_json(&default_settings());
         let o = next.as_object_mut().unwrap();
         for d in defs.iter() {
-            if let Some(v) = r.get(d.key) {
-                o.insert(d.key.into(), v.clone());
+            if let Some(v) = r.get(d.key.name()) {
+                o.insert(d.key.name().into(), v.clone());
             }
         }
         if let Some(Value::Object(items)) = r.get("items") {

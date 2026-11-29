@@ -106,7 +106,7 @@ pub(crate) fn place_building(
         if let Some(m) = cliff_mouth(st, r.idx, p_) {
             st.dim.objects.push(door_obj(m.0, m.1, Dir::N));
             st.mouths[r.idx].push((m.1 * w + m.0) as usize);
-            doors.set(edge_id.into(), Door { dim: st.dim.id.clone(), x: m.0 as usize, y: m.1 as usize, st: k, obj: st.dim.objects.len() - 1 });
+            doors.insert(edge_id.into(), Door { dim: st.dim.id.clone(), x: m.0 as usize, y: m.1 as usize, st: k, obj: st.dim.objects.len() - 1 });
             p_.push(m);
             return;
         }
@@ -144,7 +144,7 @@ pub(crate) fn place_building(
                 && st.owner[i] == r.idx as i16
                 && st.reserved[i] == 0
                 && st.river[i] == 0
-                && !st.barriers.has(&i)
+                && !st.barriers.contains_key(&i)
                 && st.dim.elev[i] == e
                 && !is_building(st.dim.deco[i])
                 && is_land(st.dim.ground[i])
@@ -201,7 +201,7 @@ pub(crate) fn place_building(
         };
         st.dim.objects.push(door_obj(mx, my, dir));
         st.mouths[r.idx].push((my * w + mx) as usize);
-        doors.set(edge_id.into(), Door { dim: st.dim.id.clone(), x: mx as usize, y: my as usize, st: k, obj: st.dim.objects.len() - 1 });
+        doors.insert(edge_id.into(), Door { dim: st.dim.id.clone(), x: mx as usize, y: my as usize, st: k, obj: st.dim.objects.len() - 1 });
         p_.push((mx, my));
         return;
     };
@@ -238,7 +238,7 @@ pub(crate) fn place_building(
     }
     st.dim.objects.push(door_obj(at.0, at.1, Dir::N));
     st.mouths[r.idx].push((at.1 * w + at.0) as usize);
-    doors.set(edge_id.into(), Door { dim: st.dim.id.clone(), x: at.0 as usize, y: at.1 as usize, st: k, obj: st.dim.objects.len() - 1 });
+    doors.insert(edge_id.into(), Door { dim: st.dim.id.clone(), x: at.0 as usize, y: at.1 as usize, st: k, obj: st.dim.objects.len() - 1 });
 }
 
 /// The lots of a town: door tiles on a lattice around the square, nearest first. The square's own column stays a street.

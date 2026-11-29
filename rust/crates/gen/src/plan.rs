@@ -3,7 +3,8 @@
 //! Children receive this as a brief (ordered payloads + guaranteed caps) and never report back
 //! anything the parent has to react to.
 
-use jsnum::{math, JsSet};
+use indexmap::IndexSet;
+use jsnum::math;
 use content::{PROGRESSION_TOOLS, QUEST_ITEMS};
 use pcore::req::has;
 use pcore::rng::Rng;
@@ -17,10 +18,10 @@ pub struct Plan {
     /** enabled tools in the order the player is meant to find them (gifts first) */
     pub tools: Vec<ItemId>,
     /** medallions the seal asks for */
-    pub medallions: f64,
-    pub dungeons: f64,
+    pub medallions: u32,
+    pub dungeons: u32,
     /** how many leading payloads the Elder hands over in the start region */
-    pub gifts: f64,
+    pub gifts: usize,
     pub over: Vec<PId>,
 }
 
@@ -84,20 +85,18 @@ pub fn make_plan(rng: &mut Rng, ctx: &mut Ctx) -> Plan {
     let wants: Vec<ItemId> = rest.iter().filter(|t| home(t) == Some(ItemHome::Dungeon)).cloned().collect();
     let free_tools: Vec<ItemId> = rest.iter().filter(|t| home(t).unwrap_or(ItemHome::Any) == ItemHome::Any).cloned().collect();
     let free = rng.shuffle(&free_tools);
-    let treasure: JsSet<ItemId> = wants.into_iter().chain(free).take(math::max(0.0, s.dungeons) as usize).collect();
+    let treasure: IndexSet<ItemId> = wants.into_iter().chain(free).take(s.dungeons as usize).collect();
 
     // 3. the sequence, in tool order
     let mut seq: Vec<PId> = Vec::new();
     for t in &rest {
-        let p = if treasure.has(t) { dungeon(ctx, next_id(), Some(t.clone())) } else { item(ctx, next_id(), t, None) };
+        let p = if treasure.contains(t) { dungeon(ctx, next_id(), Some(t.clone())) } else { item(ctx, next_id(), t, None) };
         seq.push(p);
     }
-    let mut i = treasure.len() as f64;
-    while i < s.dungeons {
+    for _ in treasure.len()..s.dungeons as usize {
         let at = rng.range(seq.len().min(1) as i32, seq.len() as i32) as usize;
         let d = dungeon(ctx, next_id(), None);
         seq.insert(at, d);
-        i += 1.0;
     }
     if s.favor_quest {
         let &(name, icon) = rng.pick(QUEST_ITEMS);
@@ -161,15 +160,15 @@ pub fn make_plan(rng: &mut Rng, ctx: &mut Ctx) -> Plan {
     let mut dn = 0;
     number(ctx, &seq, &mut dn);
 
-    let medallions = math::min(s.seal_medallions, s.dungeons);
+    let medallions = s.seal_medallions.min(s.dungeons);
     let mut over: Vec<PId> = Vec::new();
     for g in &gifts {
         over.push(item(ctx, next_id(), g, Some(PayloadData { gift: Some(true), fixed: Some(true), ..Default::default() })));
     }
     over.extend(seq);
-    let needs = if medallions > 0.0 { Some(has("medallion", Some(medallions))) } else { None };
+    let needs = if medallions > 0 { Some(has("medallion", Some(medallions))) } else { None };
     over.push(add(ctx, Payload { needs, terminal: Some(true), ..Payload::new(next_id(), PayloadKind::Sanctum, vec!["flag:victory".into()]) }));
     let mut tools: Vec<ItemId> = gifts.iter().filter(|g| *g != "heart").cloned().collect();
     tools.extend(rest);
-    Plan { tools, medallions, dungeons: s.dungeons, gifts: gifts.len() as f64, over }
+    Plan { tools, medallions, dungeons: s.dungeons, gifts: gifts.len(), over }
 }
