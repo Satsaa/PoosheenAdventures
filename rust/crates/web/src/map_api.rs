@@ -3,7 +3,8 @@
 
 use crate::dom::win;
 use crate::engine::via;
-use crate::map_view::{Cam, Fade, MapState, MapView};
+use crate::map_state::{Cam, Fade, MapState};
+use crate::map_view::MapView;
 use jsnum::math;
 use pcore::rng::hash_str;
 use pcore::types::{DimKind, World};
@@ -215,5 +216,10 @@ impl MapView {
     /// `litStats`-like numbers for the console handle: (lights, sprites) of the renderer, if any
     pub fn lit_ready(&self) -> bool {
         self.0.lit.borrow().is_some()
+    }
+
+    /// sprites and character frames still queued for baking, if there is a renderer (for timings)
+    pub fn bake_pending(&self) -> Option<(usize, usize)> {
+        self.0.lit.try_borrow().ok()?.as_ref().map(|l| l.src.pending())
     }
 }

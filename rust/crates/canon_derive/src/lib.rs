@@ -208,3 +208,83 @@ pub fn derive(input: TokenStream) -> TokenStream {
     };
     quote! { impl #ig ::canon::Canon for #name #tg #wc { #body } }.into()
 }
+
+/// (put statements, get field initialisers) for named fields; `access` gives a field's reference
+fn bin_named(fields: &syn::FieldsNamed, access: impl Fn(&syn::Ident) -> TS) -> (Vec<TS>, Vec<TS>) {
+    let mut put = Vec::new();
+    let mut get = Vec::new();
+    for f in &fields.named {
+        let id = f.ident.as_ref().unwrap();
+        if attrs(&f.attrs).skip {
+            get.push(quote! { #id: ::core::default::Default::default() });
+            continue;
+        }
+        let acc = access(id);
+        put.push(quote! { ::canon::bin::Bin::put(#acc, __o); });
+        get.push(quote! { #id: ::canon::bin::Bin::get(__r)? });
+    }
+    (put, get)
+}
+
+/// `#[derive(Bin)]`: see `canon::bin`.
+#[proc_macro_derive(Bin, attributes(canon))]
+pub fn derive_bin(input: TokenStream) -> TokenStream {
+    let input = parse_macro_input!(input as DeriveInput);
+    let name = &input.ident;
+    let name_s = name.to_string();
+    let (ig, tg, wc) = input.generics.split_for_impl();
+    let body = match &input.data {
+        Data::Struct(s) => match &s.fields {
+            Fields::Named(fields) => {
+                let (put, get) = bin_named(fields, |id| quote! { &self.#id });
+                quote! {
+                    fn put(&self, __o: &mut ::std::vec::Vec<u8>) { #(#put)* }
+                    fn get(__r: &mut ::canon::bin::Reader) -> ::canon::Result<Self> { Ok(Self { #(#get),* }) }
+                }
+            }
+            Fields::Unnamed(u) if u.unnamed.len() == 1 => quote! {
+                fn put(&self, __o: &mut ::std::vec::Vec<u8>) { ::canon::bin::Bin::put(&self.0, __o) }
+                fn get(__r: &mut ::canon::bin::Reader) -> ::canon::Result<Self> { Ok(Self(::canon::bin::Bin::get(__r)?)) }
+            },
+            Fields::Unit => quote! {
+                fn put(&self, _: &mut ::std::vec::Vec<u8>) {}
+                fn get(_: &mut ::canon::bin::Reader) -> ::canon::Result<Self> { Ok(Self) }
+            },
+            _ => panic!("Bin: unsupported struct shape for {name_s}"),
+        },
+        Data::Enum(e) => {
+            let mut put = Vec::new();
+            let mut get = Vec::new();
+            for (i, v) in e.variants.iter().enumerate() {
+                let vid = &v.ident;
+                let i = i as u64;
+                match &v.fields {
+                    Fields::Named(fields) => {
+                        let idents: Vec<_> = fields.named.iter().map(|f| f.ident.clone().unwrap()).collect();
+                        let (fp, fg) = bin_named(fields, |id| quote! { #id });
+                        put.push(quote! { #[allow(unused_variables)] Self::#vid { #(#idents),* } => { ::canon::bin::put_len(#i as usize, __o); #(#fp)* } });
+                        get.push(quote! { #i => Ok(Self::#vid { #(#fg),* }), });
+                    }
+                    Fields::Unnamed(u) => {
+                        let idents: Vec<_> = (0..u.unnamed.len()).map(|k| quote::format_ident!("__x{k}")).collect();
+                        put.push(quote! { Self::#vid(#(#idents),*) => { ::canon::bin::put_len(#i as usize, __o); #(::canon::bin::Bin::put(#idents, __o);)* } });
+                        let gets = idents.iter().map(|_| quote! { ::canon::bin::Bin::get(__r)? });
+                        get.push(quote! { #i => Ok(Self::#vid(#(#gets),*)), });
+                    }
+                    Fields::Unit => {
+                        put.push(quote! { Self::#vid => ::canon::bin::put_len(#i as usize, __o), });
+                        get.push(quote! { #i => Ok(Self::#vid), });
+                    }
+                }
+            }
+            quote! {
+                fn put(&self, __o: &mut ::std::vec::Vec<u8>) { match self { #(#put)* } }
+                fn get(__r: &mut ::canon::bin::Reader) -> ::canon::Result<Self> {
+                    match <u64 as ::canon::bin::Bin>::get(__r)? { #(#get)* n => Err(format!("{}: no variant {}", #name_s, n)) }
+                }
+            }
+        }
+        Data::Union(_) => panic!("Bin: unions are not supported"),
+    };
+    quote! { impl #ig ::canon::bin::Bin for #name #tg #wc { #body } }.into()
+}

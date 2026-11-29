@@ -1,6 +1,7 @@
 //! Port of `demo/src/ui/graph.ts`, second half of `render`: region nodes, satellites and label placement.
 
-use super::graph::{overlap, pick, status_class, GraphTab, Layout, Pending, RNode, Rect, EdgeRec, EFS, FS, SAT_R, W};
+use super::graph::{status_class, GraphTab, Pending, EdgeRec, EFS, FS, SAT_R, W};
+use super::graph_layout::{overlap, pick, Layout, RNode, Rect};
 use super::shared::{enemy_summary, focus_loc_of, req_ok};
 use super::tab::TabCtx;
 use crate::dom::{append, s, El};
@@ -12,7 +13,7 @@ use wasm_bindgen::JsCast;
 use web_sys::{Element, KeyboardEvent};
 
 fn place_name(k: &str) -> Option<&'static str> {
-    super::graph::PLACES.iter().find(|p| p.0 == k).map(|p| p.2)
+    super::graph_layout::PLACES.iter().find(|p| p.0 == k).map(|p| p.2)
 }
 
 /// click and Enter / Space both `go()`; satellites also stop the event reaching the region under them

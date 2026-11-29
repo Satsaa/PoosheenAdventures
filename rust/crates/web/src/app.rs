@@ -3,7 +3,8 @@
 
 use crate::dom::{self, by_id, doc, win};
 use crate::json::{settings_json, stringify};
-use crate::map_view::{create_map_view, MapState, MapView};
+use crate::map_state::MapState;
+use crate::map_view::{create_map_view, MapView};
 use crate::ui::panels::{create_panels, Panels};
 use crate::ui::shared::Sel;
 use crate::ui::tab::{PanelCallbacks, Progress};
@@ -92,8 +93,27 @@ impl PanelCallbacks for Cb {
         let g = normalize_graphics(Some(&graphics_json(&next)));
         dom::store_set(GFX, &stringify(&graphics_json(&g), 0));
         *a.graphics.borrow_mut() = g.clone();
-        a.map.set_graphics(&g);
-        a.panels().set_graphics(&g);
+        let ahead = if crate::gen_worker::inlined() { None } else { crate::bake_ahead::atlas(&[crate::bake_ahead::atlas_scale(render::graphics::gfx(&g).sprite_resolution)]) };
+        let apply = move || {
+            a.map.set_graphics(&g);
+            a.panels().set_graphics(&g);
+        };
+        match ahead {
+            // a resolution not baked yet: its terrain atlas is baked in the workers, and the page
+            // holds still meanwhile, as it does while the renderer bakes it itself (see hold.rs)
+            Some(p) => {
+                crate::hold::begin();
+                crate::bake_ahead::then(
+                    &p,
+                    move |_| {
+                        apply();
+                        crate::hold::end();
+                    },
+                    || {},
+                );
+            }
+            None => apply(),
+        }
     }
     fn change_settings(&self, next: Value) {
         let Some(a) = self.0.upgrade() else { return };
@@ -164,11 +184,22 @@ impl App {
     /// keepView: a settings tweak, so stay on the same layer, sphere and camera where possible
     pub(crate) fn generate(&self, seed: &str, keep_view: bool) {
         self.stop();
+        let (me, seed2) = (self.me.clone(), seed.to_string());
+        let settings = settings_json(&self.settings.borrow());
+        crate::gen_worker::generate(seed, &settings, move |r| {
+            if let Some(a) = me.upgrade() {
+                a.take_world(&seed2, keep_view, r);
+            }
+        });
+    }
+
+    /// the rest of `generate`, once the world is made
+    fn take_world(&self, seed: &str, keep_view: bool, r: Result<World, String>) {
         let prev_sphere = match (keep_view, self.state.borrow().as_ref()) {
             (true, Some(s)) => s.sphere,
             _ => -1.0,
         };
-        let w = match gen::index::generate_world(seed, Some(&settings_json(&self.settings.borrow()))) {
+        let w = match r {
             Ok(w) => Rc::new(w),
             Err(e) => {
                 web_sys::console::error_1(&JsValue::from_str(&e));
@@ -388,8 +419,31 @@ impl App {
     }
 }
 
+thread_local! {
+    /// the page's app, for `probe()`
+    static PAGE: RefCell<Weak<App>> = const { RefCell::new(Weak::new()) };
+}
+
+/// `[world generated (0|1), sprites queued, character frames queued]`; -1 for the queues without a
+/// renderer. For timing scripts; not part of the page's behaviour.
+pub fn probe() -> Vec<f64> {
+    PAGE.with(|p| match p.borrow().upgrade() {
+        None => vec![0.0, -1.0, -1.0],
+        Some(a) => {
+            let w = if a.world.borrow().is_some() && !crate::hold::busy() { 1.0 } else { 0.0 };
+            let (s, c) = a.map.bake_pending().map_or((-1.0, -1.0), |(s, c)| (s as f64, c as f64));
+            vec![w, s, c]
+        }
+    })
+}
+
 /// the page: `main.ts` from its first line to the first `generate`
 pub fn start_page() {
+    // the first world is made in the worker while the page builds itself (the renderer and its
+    // terrain atlas, the panels): the `generate` at the end asks for that same world
+    if let Some(seed) = crate::app_controls::start_seed() {
+        crate::gen_worker::prefetch(&seed, &settings_json(&load_settings()));
+    }
     let canvas: HtmlCanvasElement = by_id("map");
     let app = Rc::new_cyclic(|me: &Weak<App>| {
         let pick = me.clone();
@@ -426,6 +480,7 @@ pub fn start_page() {
     let panels = create_panels(&el("panels"), Rc::new(Cb(app.me.clone())));
     let _ = app.panels.set(panels);
     crate::app_controls::wire(&app);
+    PAGE.with(|p| *p.borrow_mut() = app.me.clone());
     // the page lives as long as the window
     std::mem::forget(app);
 }

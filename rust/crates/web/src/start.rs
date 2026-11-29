@@ -13,3 +13,28 @@ pub fn start() {
     });
     crate::app::start_page();
 }
+
+/// in the generator worker: the world of `seed` and `settings` (JSON) as `canon::bin` bytes (see
+/// `gen_worker.rs`)
+#[wasm_bindgen]
+pub fn worker_generate(seed: &str, settings: &str) -> Result<Vec<u8>, JsValue> {
+    crate::gen_worker::generate_bytes(seed, settings).map_err(|e| JsValue::from_str(&e))
+}
+
+/// in a bake worker: what a `bake::pre::Job` (`canon::bin` bytes) bakes (see `bake_ahead.rs`)
+#[wasm_bindgen]
+pub fn worker_bake(job: &[u8]) -> Result<Vec<u8>, JsValue> {
+    crate::bake_ahead::run(job).map_err(|e| JsValue::from_str(&e))
+}
+
+/// a world is being generated in the worker; the page holds still (see `hold.rs`)
+#[wasm_bindgen]
+pub fn busy() -> bool {
+    crate::hold::busy()
+}
+
+/// see [`crate::app::probe`]
+#[wasm_bindgen]
+pub fn probe() -> Vec<f64> {
+    crate::app::probe()
+}

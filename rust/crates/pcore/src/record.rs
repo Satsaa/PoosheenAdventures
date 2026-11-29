@@ -119,6 +119,16 @@ impl<V: Canon> Canon for Record<V> {
     }
 }
 
+/// The map as it is: keys in insertion order (see `canon::bin`).
+impl<V: canon::bin::Bin> canon::bin::Bin for Record<V> {
+    fn put(&self, o: &mut Vec<u8>) {
+        canon::bin::Bin::put(&self.map, o)
+    }
+    fn get(r: &mut canon::bin::Reader) -> canon::Result<Self> {
+        Ok(Self { map: <JsMap<String, V> as canon::bin::Bin>::get(r)? })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

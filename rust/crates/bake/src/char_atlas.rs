@@ -57,7 +57,7 @@ pub struct CharAtlas {
     /// texels per design px the frames are baked at
     pub scale: f64,
     pub anim_fps: f64,
-    /// frames baked ahead (`prebake`), by `Job::id`
+    /// frames baked ahead on this machine's threads (`prebake`), by `Job::id`
     ready: std::collections::HashMap<String, Sprite>,
 }
 
@@ -136,6 +136,22 @@ impl CharAtlas {
         self.queue.len()
     }
 
+    /// the frames still to bake, in order, as jobs another thread can bake (see pre.rs)
+    pub fn queued_jobs(&self) -> impl Iterator<Item = crate::pre::Job> + '_ {
+        self.queue.iter().map(|j| crate::pre::Job::Char {
+            kind: j.kind.to_string(),
+            walk: j.clip == ClipName::Walk,
+            dir: match j.dir {
+                Dir::S => 0,
+                Dir::E => 1,
+                Dir::N => 2,
+            },
+            f: j.f,
+            fps: self.anim_fps,
+            scale: self.scale,
+        })
+    }
+
     /// after a GL context restore: everything must be uploaded again
     pub fn mark_all(&mut self) {
         self.dirty = vec![Rect { x: 0.0, y: 0.0, w: self.w as f64, h: self.h as f64 }];
@@ -180,7 +196,11 @@ impl CharAtlas {
             return;
         }
         let (sc, big_w) = (self.scale, self.w);
-        let s = self.ready.remove(&j.id()).unwrap_or_else(|| j.render(sc, self.anim_fps));
+        // (a frame a worker has baked already is taken as it is: see pre.rs)
+        // (and those baked on this machine's other threads: see prebake)
+        let s = crate::pre::take_char(j.kind, j.clip, j.dir, j.f, self.anim_fps, sc)
+            .or_else(|| self.ready.remove(&j.id()))
+            .unwrap_or_else(|| j.render(sc, self.anim_fps));
         let slot = self.next;
         self.next += 1.0;
         // slot origin and size in texels; the sprite's w/h are multiples of sc, so the clipped size is too

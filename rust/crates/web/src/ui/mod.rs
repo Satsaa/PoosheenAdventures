@@ -3,6 +3,7 @@
 pub mod checks;
 pub mod config_tab;
 pub mod graph;
+mod graph_layout;
 mod graph_parts;
 pub mod items_tab;
 pub mod panels;

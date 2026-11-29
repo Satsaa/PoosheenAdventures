@@ -9,6 +9,7 @@
 
 use crate::record::Record;
 use crate::settings::GenSettings;
+use canon::bin::Bin;
 use canon::{Canon, I16a, I32a, I8a, U8a};
 
 pub type ItemId = String; // 'sword', 'bombs', 'key:d1', 'flag:favor', 'medallion'
@@ -16,14 +17,14 @@ pub type LocId = String; // one logic node = one walkable zone
 pub type DimId = String;
 
 // ---------------------------------------------------------------- requirements
-#[derive(Canon, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Canon, Bin, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[canon(rename_all = "lowercase")]
 pub enum Phase {
     Day,
     Night,
 }
 
-#[derive(Canon, Clone, Debug, PartialEq)]
+#[derive(Canon, Bin, Clone, Debug, PartialEq)]
 #[canon(tag = "t")]
 pub enum Req {
     #[canon(rename = "none")]
@@ -44,7 +45,7 @@ pub enum Req {
 }
 
 // ---------------------------------------------------------------- items
-#[derive(Canon, Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Canon, Bin, Clone, Copy, Debug, PartialEq, Eq)]
 #[canon(rename_all = "lowercase")]
 pub enum ItemKind {
     Tool,
@@ -56,13 +57,13 @@ pub enum ItemKind {
     Quest,
 }
 
-#[derive(Canon, Clone, Debug, PartialEq)]
+#[derive(Canon, Bin, Clone, Debug, PartialEq)]
 pub struct Upgrade {
     pub item: ItemId,
     pub cap: f64,
 }
 
-#[derive(Canon, Clone, Debug, PartialEq)]
+#[derive(Canon, Bin, Clone, Debug, PartialEq)]
 pub struct ItemDef {
     pub id: ItemId,
     pub name: String,
@@ -79,7 +80,7 @@ pub struct ItemDef {
 }
 
 // ---------------------------------------------------------------- logic graph
-#[derive(Canon, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Canon, Bin, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[canon(rename_all = "lowercase")]
 pub enum GateKind {
     Open,
@@ -108,7 +109,7 @@ pub enum GateKind {
     Dock,
 }
 
-#[derive(Canon, Clone, Debug, PartialEq)]
+#[derive(Canon, Bin, Clone, Debug, PartialEq)]
 pub struct Loc {
     pub id: LocId,
     pub name: String,
@@ -120,7 +121,7 @@ pub struct Loc {
     pub y: f64,
 }
 
-#[derive(Canon, Clone, Debug, PartialEq)]
+#[derive(Canon, Bin, Clone, Debug, PartialEq)]
 pub struct Edge {
     pub id: String,
     pub a: LocId,
@@ -133,7 +134,7 @@ pub struct Edge {
     pub lock: Option<String>,
 }
 
-#[derive(Canon, Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Canon, Bin, Clone, Copy, Debug, PartialEq, Eq)]
 #[canon(rename_all = "lowercase")]
 pub enum CheckKind {
     Chest,
@@ -143,7 +144,7 @@ pub enum CheckKind {
     Ground,
 }
 
-#[derive(Canon, Clone, Debug, PartialEq)]
+#[derive(Canon, Bin, Clone, Debug, PartialEq)]
 pub struct Check {
     pub id: String,
     pub loc: LocId,
@@ -154,7 +155,7 @@ pub struct Check {
 }
 
 /// Renewable supply of a consumable (grass, pots, shop, merchant).
-#[derive(Canon, Clone, Debug, PartialEq)]
+#[derive(Canon, Bin, Clone, Debug, PartialEq)]
 pub struct Source {
     pub id: String,
     pub loc: LocId,
@@ -165,7 +166,7 @@ pub struct Source {
     pub enemy: Option<String>,
 }
 
-#[derive(Canon, Clone, Debug, PartialEq)]
+#[derive(Canon, Bin, Clone, Debug, PartialEq)]
 pub struct LogicGraph {
     /** true: day and night alternate by themselves, so time requirements only mean waiting */
     pub time_flows: bool,
@@ -179,7 +180,7 @@ pub struct LogicGraph {
 }
 
 // ---------------------------------------------------------------- hierarchy
-#[derive(Canon, Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Canon, Bin, Clone, Copy, Debug, PartialEq, Eq)]
 #[canon(rename_all = "lowercase")]
 pub enum HKind {
     Game,
@@ -190,7 +191,7 @@ pub enum HKind {
 }
 
 /// A connection between direct children of an [`HNode`].
-#[derive(Canon, Clone, Debug, PartialEq)]
+#[derive(Canon, Bin, Clone, Debug, PartialEq)]
 pub struct HEdge {
     pub a: String,
     pub b: String,
@@ -199,7 +200,7 @@ pub struct HEdge {
     pub one_way: Option<bool>,
 }
 
-#[derive(Canon, Clone, Debug, Default, PartialEq)]
+#[derive(Canon, Bin, Clone, Debug, Default, PartialEq)]
 pub struct HMeta {
     pub biome: Option<String>,
     pub elev: Option<f64>,
@@ -211,7 +212,7 @@ pub struct HMeta {
 }
 
 /// One node of the World > Region > Place > Room tree. Same interface at every level.
-#[derive(Canon, Clone, Debug, PartialEq)]
+#[derive(Canon, Bin, Clone, Debug, PartialEq)]
 pub struct HNode {
     pub id: String,
     pub kind: HKind,
@@ -234,7 +235,7 @@ pub struct HNode {
 /// ground (T) and prop (D) ids: see `crate::ids`, and the `content` crate for what they are
 pub use crate::ids::{D, T};
 
-#[derive(Canon, Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Canon, Bin, Clone, Copy, Debug, PartialEq, Eq)]
 #[canon(rename_all = "lowercase")]
 pub enum ObjKind {
     Gate,
@@ -250,7 +251,7 @@ pub enum ObjKind {
 }
 
 /// `'n' | 's' | 'e' | 'w'`
-#[derive(Canon, Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Canon, Bin, Clone, Copy, Debug, PartialEq, Eq)]
 #[canon(rename_all = "lowercase")]
 pub enum Dir {
     N,
@@ -260,14 +261,14 @@ pub enum Dir {
 }
 
 /// A tile in a dimension: `{ dim, x, y }`.
-#[derive(Canon, Clone, Debug, PartialEq)]
+#[derive(Canon, Bin, Clone, Debug, PartialEq)]
 pub struct DimPos {
     pub dim: DimId,
     pub x: f64,
     pub y: f64,
 }
 
-#[derive(Canon, Clone, Debug, PartialEq)]
+#[derive(Canon, Bin, Clone, Debug, PartialEq)]
 pub struct MapObject {
     pub id: String,
     pub kind: ObjKind,
@@ -299,7 +300,7 @@ pub struct MapObject {
     pub icon: Option<String>,
 }
 
-#[derive(Canon, Clone, Debug, PartialEq)]
+#[derive(Canon, Bin, Clone, Debug, PartialEq)]
 pub struct RegionInfo {
     pub id: String, // hnode id
     pub name: String,
@@ -312,14 +313,14 @@ pub struct RegionInfo {
 }
 
 /// `{ x, y }`
-#[derive(Canon, Clone, Debug, PartialEq)]
+#[derive(Canon, Bin, Clone, Debug, PartialEq)]
 pub struct Xy {
     pub x: f64,
     pub y: f64,
 }
 
 /// A building: a footprint of tiles (not always a rectangle) with its door on the south side.
-#[derive(Canon, Clone, Debug, PartialEq)]
+#[derive(Canon, Bin, Clone, Debug, PartialEq)]
 pub struct Structure {
     pub id: String,
     /** what it is: house, shop, dungeon, sanctum, cave */
@@ -334,7 +335,7 @@ pub struct Structure {
     pub floors: f64,
 }
 
-#[derive(Canon, Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Canon, Bin, Clone, Copy, Debug, PartialEq, Eq)]
 #[canon(rename_all = "lowercase")]
 pub enum DimKind {
     Overworld,
@@ -343,7 +344,7 @@ pub enum DimKind {
     Interior,
 }
 
-#[derive(Canon, Clone, Debug, PartialEq)]
+#[derive(Canon, Bin, Clone, Debug, PartialEq)]
 pub struct Dimension {
     pub id: DimId,
     pub name: String,
@@ -386,7 +387,7 @@ pub struct Dimension {
 
 // ---------------------------------------------------------------- npcs & quests
 /// NPCs are monotone stage machines: the active stage is the last one whose `when` holds.
-#[derive(Canon, Clone, Debug, PartialEq)]
+#[derive(Canon, Bin, Clone, Debug, PartialEq)]
 pub struct NpcStage {
     pub when: Req,
     pub loc: LocId,
@@ -400,7 +401,7 @@ pub struct NpcStage {
     pub phase: Option<Phase>,
 }
 
-#[derive(Canon, Clone, Debug, PartialEq)]
+#[derive(Canon, Bin, Clone, Debug, PartialEq)]
 pub struct Npc {
     pub id: String,
     pub name: String,
@@ -410,14 +411,14 @@ pub struct Npc {
     pub stages: Vec<NpcStage>,
 }
 
-#[derive(Canon, Clone, Debug, PartialEq)]
+#[derive(Canon, Bin, Clone, Debug, PartialEq)]
 pub struct QuestStep {
     pub text: String,
     pub check: Option<String>,
     pub req: Req,
 }
 
-#[derive(Canon, Clone, Debug, PartialEq)]
+#[derive(Canon, Bin, Clone, Debug, PartialEq)]
 pub struct Quest {
     pub id: String,
     pub name: String,
@@ -428,13 +429,13 @@ pub struct Quest {
 
 // ---------------------------------------------------------------- solver output
 /// `{ check, item }`: one check collected in a sphere.
-#[derive(Canon, Clone, Debug, PartialEq)]
+#[derive(Canon, Bin, Clone, Debug, PartialEq)]
 pub struct Collected {
     pub check: String,
     pub item: ItemId,
 }
 
-#[derive(Canon, Clone, Debug, PartialEq)]
+#[derive(Canon, Bin, Clone, Debug, PartialEq)]
 pub struct Sphere {
     pub index: f64,
     pub new_locs: Vec<LocId>,
@@ -444,7 +445,7 @@ pub struct Sphere {
     pub renewable: Vec<ItemId>,
 }
 
-#[derive(Canon, Clone, Debug, PartialEq)]
+#[derive(Canon, Bin, Clone, Debug, PartialEq)]
 pub struct Solution {
     pub ok: bool,
     pub spheres: Vec<Sphere>,
@@ -453,7 +454,7 @@ pub struct Solution {
     pub unreached_checks: Vec<String>,
 }
 
-#[derive(Canon, Clone, Debug, PartialEq)]
+#[derive(Canon, Bin, Clone, Debug, PartialEq)]
 pub struct Lint {
     pub id: String,
     pub label: String,
@@ -464,7 +465,7 @@ pub struct Lint {
 }
 
 /// `{ n, e, s, w }`: which sides of the map are sea.
-#[derive(Canon, Clone, Debug, PartialEq)]
+#[derive(Canon, Bin, Clone, Debug, PartialEq)]
 pub struct Sea {
     pub n: bool,
     pub e: bool,
@@ -473,20 +474,20 @@ pub struct Sea {
 }
 
 /// How this world meets the edge of the map.
-#[derive(Canon, Clone, Debug, PartialEq)]
+#[derive(Canon, Bin, Clone, Debug, PartialEq)]
 pub struct WorldShape {
     /** 0 = island, 1 = landlocked */
     pub landlocked: f64,
     pub sea: Sea,
 }
 
-#[derive(Canon, Clone, Debug, PartialEq)]
+#[derive(Canon, Bin, Clone, Debug, PartialEq)]
 pub struct WorldStats {
     pub attempts: f64,
     pub ms: f64,
 }
 
-#[derive(Canon, Clone, Debug, PartialEq)]
+#[derive(Canon, Bin, Clone, Debug, PartialEq)]
 pub struct World {
     pub seed: String,
     /** the (normalised) settings this world was generated with */

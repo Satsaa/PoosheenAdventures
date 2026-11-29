@@ -69,12 +69,23 @@ pub fn last_bake_ms() -> f64 {
 /// (The TS caches the sheet per scale and hands out the same object; here the caller keeps it.)
 pub fn bake_atlas(scale: f64) -> AssetSheet {
     let t0 = perf_now();
-    // every sprite baked on all threads (each thread lists them for itself: the models are not Send),
+    // (a piece a worker has baked already is taken as it is: see pre.rs)
+    let n = atlas_pieces(scale).len();
+    let mut ahead: Vec<Option<Sprite>> = (0..n).map(|i| crate::pre::take_atlas(scale, i)).collect();
+    // the rest baked on all threads (each thread lists the pieces for itself: they are not Send),
     // then put in the sheet in the list's order
-    let n = atlas_items(scale).len();
-    let made = pcore::par::map_init(n, || atlas_items(scale), |items, k| (items[k].0.clone(), (items[k].1)()));
+    let todo: Vec<bool> = ahead.iter().map(Option::is_none).collect();
+    let made = pcore::par::map_init(
+        n,
+        || atlas_pieces(scale).into_iter().map(Some).collect::<Vec<_>>(),
+        |pieces, i| {
+            let (k, make) = pieces[i].take().expect("each piece once");
+            (k, if todo[i] { Some(make()) } else { None })
+        },
+    );
     let mut sprites: JsMap<String, Vec<Sprite>> = JsMap::new();
-    for (k, s) in made {
+    for (i, (k, s)) in made.into_iter().enumerate() {
+        let s = s.or_else(|| ahead[i].take()).expect("a piece baked here or ahead");
         sprites.get_or_insert_with(k, Vec::new).push(s);
     }
     // room is kept for the wall tiles, which are baked as the map shows them (bake/walls.rs)
@@ -83,13 +94,14 @@ pub fn bake_atlas(scale: f64) -> AssetSheet {
     sheet
 }
 
-/// a sprite of the atlas, by key, still to be baked
-type Item = (String, Box<dyn Fn() -> Sprite>);
+/// one sprite of the terrain's sheet: its key, and what bakes it
+pub type Piece = (String, Box<dyn FnOnce() -> Sprite>);
 
-/// The atlas's sprites in the order they go in the sheet.
-fn atlas_items(scale: f64) -> Vec<Item> {
-    let mut items: Vec<Item> = Vec::new();
-    let mut put = |k: String, f: Box<dyn Fn() -> Sprite>| items.push((k, f));
+/// Every sprite of `bake_atlas(scale)`, in the order it bakes and packs them. Each is a pure
+/// function of the scale, so any of them can be baked elsewhere (a worker) and handed in.
+pub fn atlas_pieces(scale: f64) -> Vec<Piece> {
+    let mut out: Vec<Piece> = Vec::new();
+    let mut put = |k: String, f: Box<dyn FnOnce() -> Sprite>| out.push((k, f));
     for &g in GROUND_IDS.iter() {
         for v in 0..4 {
             put(format!("g:{g}"), Box::new(move || ground_tile(g, f64::from(v), scale)));
@@ -109,29 +121,8 @@ fn atlas_items(scale: f64) -> Vec<Item> {
     for c in 0..4 {
         put(format!("mi:{c}"), Box::new(move || inner_mask(c, scale)));
     }
-    // dg:<corner>  the half of a tile toward a corner (0 NE, 1 SE, 2 SW, 3 NW): where ground of one
-    //              kind ends in a 45 degree line against another kind on the same level
     for c in 0..4 {
-        let n = (16.0 * scale) as usize;
-        let nf = n as f64;
-        let mut m = Sprite::new(n, n, 0.0, 0.0);
-        m.scale = scale;
-        let cx = if c < 2 { nf } else { 0.0 };
-        let cy = if c == 1 || c == 2 { nf } else { 0.0 };
-        // soft like the other blend masks (alpha = weight, 0.5 on the diagonal): a hard cut takes the
-        // diagonal itself, a height blend lets the two grounds' relief move it
-        for y in 0..n {
-            for x in 0..n {
-                let sd = (math::abs(x as f64 + 0.5 - cx) + math::abs(y as f64 + 0.5 - cy) - nf) / scale / math::SQRT2;
-                let wgt = math::max(0.0, math::min(1.0, 0.5 - sd / 7.0));
-                if wgt <= 0.0 {
-                    continue;
-                }
-                m.set(x, y, [255.0, 255.0, 255.0], 0.0, 0.0, 1.0, 0.0, None, 0.0);
-                m.alb[(y * n + x) * 4 + 3] = to_alpha(wgt);
-            }
-        }
-        put(format!("dg:{c}"), Box::new(move || m.clone()));
+        put(format!("dg:{c}"), Box::new(move || diagonal_mask(c, scale)));
     }
     for shape in [Shape::Round, Shape::Chamfer, Shape::Rock] {
         for bits in 0..16 {
@@ -155,12 +146,12 @@ fn atlas_items(scale: f64) -> Vec<Item> {
     }
     // flat decals and the terrain's own model pieces are drawn into it, so they share its resolution;
     // the standing props are only here for their colours
-    let props = Rc::new(prop_makers());
-    for (key, list) in props.iter() {
+    let pm = Rc::new(prop_makers());
+    for (key, list) in pm.iter() {
         let sc = if decal_key(key) { scale } else { 1.0 };
-        for j in 0..list.len() {
-            let (props, k) = (props.clone(), key.clone());
-            put(key.clone(), Box::new(move || (props.get(&k).expect("a prop's makers")[j])(sc)));
+        for i in 0..list.len() {
+            let (pm, k) = (pm.clone(), key.clone());
+            put(key.clone(), Box::new(move || (pm.get(&k).expect("a prop key")[i])(sc)));
         }
     }
     for o in object_models() {
@@ -170,14 +161,44 @@ fn atlas_items(scale: f64) -> Vec<Item> {
         }
     }
     // 1 px checkerboard test sprite (d:255): verifies that every source pixel is drawn the same size
-    let mut chk = Sprite::new(16, 16, 0.0, 0.0);
-    for y in 0..16 {
-        for x in 0..16 {
-            chk.set(x, y, if (x + y) & 1 != 0 { [250.0, 250.0, 250.0] } else { [10.0, 10.0, 10.0] }, 0.0, 0.0, 1.0, 0.0, None, 0.0);
+    put(
+        "d:255".into(),
+        Box::new(|| {
+            let mut chk = Sprite::new(16, 16, 0.0, 0.0);
+            for y in 0..16 {
+                for x in 0..16 {
+                    chk.set(x, y, if (x + y) & 1 != 0 { [250.0, 250.0, 250.0] } else { [10.0, 10.0, 10.0] }, 0.0, 0.0, 1.0, 0.0, None, 0.0);
+                }
+            }
+            chk
+        }),
+    );
+    out
+}
+
+/// dg:<corner>  the half of a tile toward a corner (0 NE, 1 SE, 2 SW, 3 NW): where ground of one
+///              kind ends in a 45 degree line against another kind on the same level
+fn diagonal_mask(c: u32, scale: f64) -> Sprite {
+    let n = (16.0 * scale) as usize;
+    let nf = n as f64;
+    let mut m = Sprite::new(n, n, 0.0, 0.0);
+    m.scale = scale;
+    let cx = if c < 2 { nf } else { 0.0 };
+    let cy = if c == 1 || c == 2 { nf } else { 0.0 };
+    // soft like the other blend masks (alpha = weight, 0.5 on the diagonal): a hard cut takes the
+    // diagonal itself, a height blend lets the two grounds' relief move it
+    for y in 0..n {
+        for x in 0..n {
+            let sd = (math::abs(x as f64 + 0.5 - cx) + math::abs(y as f64 + 0.5 - cy) - nf) / scale / math::SQRT2;
+            let wgt = math::max(0.0, math::min(1.0, 0.5 - sd / 7.0));
+            if wgt <= 0.0 {
+                continue;
+            }
+            m.set(x, y, [255.0, 255.0, 255.0], 0.0, 0.0, 1.0, 0.0, None, 0.0);
+            m.alb[(y * n + x) * 4 + 3] = to_alpha(wgt);
         }
     }
-    put("d:255".into(), Box::new(move || chk.clone()));
-    items
+    m
 }
 
 // ---------------------------------------------------------------- standing sprites, on demand
@@ -266,7 +287,7 @@ pub struct SpriteSheet {
     /// total time spent baking sprites on demand (`deferredBakeMs`)
     pub deferred_bake_ms: f64,
     all: Rc<JsMap<String, Vec<Maker>>>,
-    /// sprites baked ahead (`prebake`), by key
+    /// sprites baked ahead on this machine's threads (`prebake`), by key
     ready: HashMap<String, Vec<Sprite>>,
 }
 
@@ -326,11 +347,16 @@ impl SpriteSheet {
         loop {
             let key = self.queue.remove(0);
             let mut list: Vec<Frame> = Vec::new();
-            let made = match self.ready.remove(&key) {
-                Some(v) => v,
-                None => self.all.get(&key).expect("a queued key has makers").iter().map(|make| make(self.scale)).collect(),
-            };
-            for s in made {
+            let all = self.all.clone();
+            let makers = all.get(&key).expect("a queued key has makers");
+            // (variants a worker has baked already are taken as they are: see pre.rs)
+            // (and those baked on this machine's other threads: see prebake)
+            let mut ahead = crate::pre::take_sprite(&key, self.scale)
+                .or_else(|| self.ready.remove(&key))
+                .filter(|v| v.len() == makers.len())
+                .map(Vec::into_iter);
+            for make in makers {
+                let s = ahead.as_mut().and_then(Iterator::next).unwrap_or_else(|| make(self.scale));
                 let c = &mut self.cursor;
                 if c.x + s.w as f64 + 1.0 > self.w {
                     c.x = 0.0;

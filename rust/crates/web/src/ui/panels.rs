@@ -19,7 +19,6 @@ use pcore::view::WorldState;
 use render::graphics::GraphicsSettings;
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
-use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
 use web_sys::{Element, HtmlElement, HtmlInputElement, KeyboardEvent, ResizeObserver};
 
@@ -232,7 +231,7 @@ pub fn create_panels(root: &Element, cb: Rc<dyn PanelCallbacks>) -> Panels {
             }
         });
         let me6 = me.clone();
-        let hint_cb = Closure::<dyn FnMut()>::new(move || {
+        let hint_cb = crate::dom::held(move || {
             if let Some(p) = me6.upgrade() {
                 p.hint();
             }
