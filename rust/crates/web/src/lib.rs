@@ -4,8 +4,11 @@
 
 pub mod app;
 pub mod app_controls;
+pub mod bake_ahead;
 pub mod dom;
 pub mod engine;
+pub mod gen_worker;
+pub mod hold;
 pub mod json;
 pub mod map_api;
 pub mod map_frame;

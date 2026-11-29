@@ -249,12 +249,14 @@ impl ConfigTab {
                     show_fallback();
                     return;
                 };
-                                let (fbox2, st2) = (fbox.clone(), st.clone());
+                let (fbox2, st2) = (fbox.clone(), st.clone());
                 let ok: JsValue = wasm_bindgen::closure::Closure::once_into_js(move |_: JsValue| {
-                    set_hidden(&fbox2, true);
-                    set_text(&st2, if n > 0 { "Copied the changed values as JSON." } else { "Copied {} (everything is at its default)." });
+                    crate::hold::when_idle(move || {
+                        set_hidden(&fbox2, true);
+                        set_text(&st2, if n > 0 { "Copied the changed values as JSON." } else { "Copied {} (everything is at its default)." });
+                    })
                 });
-                let bad: JsValue = wasm_bindgen::closure::Closure::once_into_js(move |_: JsValue| show_fallback());
+                let bad: JsValue = wasm_bindgen::closure::Closure::once_into_js(move |_: JsValue| crate::hold::when_idle(show_fallback));
                 if let Ok(then) = js_sys::Reflect::get(&p, &JsValue::from_str("then")) {
                     let _ = then.unchecked_ref::<js_sys::Function>().call2(&p, &ok, &bad);
                 }

@@ -250,7 +250,7 @@ pub(crate) fn attach(i: &Rc<Inner>) {
         }
     });
     let me = i.me.clone();
-    let cb = Closure::<dyn FnMut()>::new(move || {
+    let cb = crate::dom::held(move || {
         if let Some(i) = me.upgrade() {
             MapView(i).resize();
         }

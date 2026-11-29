@@ -13,6 +13,8 @@
 //! `#[canon(rename_all = "lowercase" | "camelCase" | "kebab-case")]`, `#[canon(rename = "x")]` per
 //! variant, and `#[canon(tag = "f")]` for unions of objects told apart by a field.
 
+pub mod bin;
+
 pub use canon_derive::Canon;
 pub use serde_json;
 use serde_json::Value;
@@ -399,6 +401,20 @@ macro_rules! typed_array {
         impl std::ops::DerefMut for $name {
             fn deref_mut(&mut self) -> &mut Vec<$t> {
                 &mut self.0
+            }
+        }
+        impl bin::Bin for $name {
+            fn put(&self, o: &mut Vec<u8>) {
+                bin::put_len(self.0.len(), o);
+                for x in &self.0 {
+                    o.extend_from_slice(&x.to_le_bytes());
+                }
+            }
+            fn get(r: &mut bin::Reader) -> Result<Self> {
+                let n = r.len()?;
+                const W: usize = std::mem::size_of::<$t>();
+                let b = r.take(n.checked_mul(W).ok_or("bin: length")?)?;
+                Ok(Self(b.chunks_exact(W).map(|c| <$t>::from_le_bytes(c.try_into().unwrap())).collect()))
             }
         }
         impl Canon for $name {

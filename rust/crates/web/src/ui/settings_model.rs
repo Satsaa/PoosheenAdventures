@@ -131,7 +131,8 @@ impl SettingsModel {
             if self.g_raf.get() != 0 {
                 cancel_raf(self.g_raf.get());
             }
-            fire();
+            // the caller goes on with the new graphics in place (reset, undo, import)
+            crate::gen_worker::inline(fire);
             return;
         }
         if self.g_raf.get() != 0 {
@@ -367,7 +368,8 @@ impl SettingsModel {
             if self.raf.get() != 0 {
                 cancel_raf(self.raf.get());
             }
-            fire();
+            // the caller goes on with the new world in place (reset, undo, import)
+            crate::gen_worker::inline(fire);
             return;
         }
         if self.raf.get() != 0 {

@@ -5,6 +5,11 @@
 //                                       window.poosheenRust = { ...exports }, dispatches 'poosheen-rust',
 //                                       then calls the exported `start()` if there is one (not on
 //                                       `?glreplay`: the GL gate drives the page itself)
+// The loader also makes globalThis.__poosheenPool: up to min(4, cores - 1) workers, started lazily
+// from a Blob URL of the same bindings (as a classic script) and the module compiled once, so the
+// page stays one file. Worker 0 generates worlds (`worker_generate`), the others bake ahead
+// (`worker_bake`); results come back as canon::bin bytes. Without Worker or Blob URLs, or after a
+// worker dies, the pool is gone (logged once) and everything runs on the page, with the same output.
 //   node rust/build-wasm.mjs [--no-opt]
 // Needs: rustup target wasm32-unknown-unknown; wasm-bindgen-cli of the same version as the crate
 // (cargo install wasm-bindgen-cli --version <it>). wasm-opt: on PATH, or binaryen from npm in
@@ -42,13 +47,97 @@ const glue = readFileSync(join(out, 'web.js'), 'utf8');
 // every class and function the crate exports (wasm-bindgen's own helpers are not exported this way)
 const names = [...glue.matchAll(/^export (?:class|function) (\w+)/gm)].map((m) => m[1]).filter((n) => n !== 'initSync');
 const b64 = readFileSync(wasm).toString('base64');
+// The same bindings as a classic worker script (no `export`, no import.meta): a worker gets the
+// compiled module from the page and runs the crate's `worker_*` exports on request.
+const workerFns = names.filter((n) => n.startsWith('worker_'));
+const workerSrc = `${glue.replace(/^export (?=(?:async )?function |class )/gm, '').replace(/^export \{[^}]*\};?$/gm, '').replace(/import\.meta\.url/g, 'self.location.href')}
+const fns = { ${workerFns.join(', ')} };
+let ready = null;
+self.onmessage = async (e) => {
+  const d = e.data;
+  if (d.module) {
+    ready = __wbg_init({ module_or_path: d.module });
+    return;
+  }
+  try {
+    await ready;
+  } catch (err) {
+    self.postMessage({ id: d.id, fail: 'init: ' + err });
+    return;
+  }
+  let out;
+  try {
+    out = fns[d.fn](...d.args);
+  } catch (err) {
+    // an Err of the call (a string) is its answer; anything else (a trap) leaves this worker unusable
+    if (typeof err === 'string') self.postMessage({ id: d.id, err });
+    else self.postMessage({ id: d.id, fail: String(err) });
+    return;
+  }
+  self.postMessage({ id: d.id, ok: out }, [out.buffer]);
+};
+`;
 const page = `${glue}
 // ---- loader: the wasm is embedded (base64)
 {
   const s = atob(${JSON.stringify(b64)});
   const bytes = new Uint8Array(s.length);
   for (let i = 0; i < s.length; i++) bytes[i] = s.charCodeAt(i);
-  await __wbg_init({ module_or_path: bytes });
+  const module = await WebAssembly.compile(bytes);
+  await __wbg_init({ module_or_path: module });
+  // Workers running the same module (built from a Blob URL: no extra file, no fetch). The page uses
+  // them through globalThis.__poosheenPool and does the work itself where there are none.
+  globalThis.__poosheenPool = null;
+  let said = false;
+  const noWorkers = (why) => {
+    globalThis.__poosheenPool = null;
+    if (!said) console.info('poosheen: no workers (' + why + '); everything runs on the page');
+    said = true;
+  };
+  try {
+    if (typeof Worker !== 'function' || typeof Blob !== 'function' || typeof URL.createObjectURL !== 'function') throw new Error('Worker or Blob URLs unavailable');
+    const url = URL.createObjectURL(new Blob([${JSON.stringify(workerSrc)}], { type: 'text/javascript' }));
+    const max = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1));
+    const workers = [];
+    const pending = new Map();
+    let next = 1, dead = false;
+    const die = (why) => {
+      if (dead) return;
+      dead = true;
+      for (const w of workers) w.terminate();
+      for (const p of pending.values()) p.reject(new Error(why));
+      pending.clear();
+      noWorkers(why);
+    };
+    const spawn = () => {
+      const w = new Worker(url, { name: 'poosheen-' + workers.length });
+      w.onmessage = (e) => {
+        const d = e.data, p = pending.get(d.id);
+        if (!p) return;
+        pending.delete(d.id);
+        if (d.fail !== undefined) { p.reject(new Error(d.fail)); die(d.fail); }
+        else p.resolve(d.ok !== undefined ? d.ok : String(d.err));
+      };
+      w.onerror = (e) => { e.preventDefault?.(); die('worker error' + (e.message ? ': ' + e.message : '')); };
+      w.onmessageerror = () => die('message error');
+      w.postMessage({ module });
+      workers.push(w);
+      return w;
+    };
+    spawn();
+    // call(i, fn, args): worker i (made on first use, i < size) runs fn(...args); resolves with its
+    // bytes, or with the error text the call returned; rejects when the workers are gone
+    const call = (i, fn, args) => new Promise((resolve, reject) => {
+      if (dead) return reject(new Error('no workers'));
+      while (workers.length <= i) spawn();
+      const id = next++;
+      pending.set(id, { resolve, reject });
+      workers[i].postMessage({ id, fn, args });
+    });
+    globalThis.__poosheenPool = { size: max, call, generate: (seed, settings) => call(0, 'worker_generate', [seed, settings]) };
+  } catch (e) {
+    noWorkers(e && e.message ? e.message : String(e));
+  }
   window.poosheenRust = { ${names.join(', ')} };
   window.dispatchEvent(new Event('poosheen-rust'));
   ${names.includes('start') ? "if (!new URLSearchParams(location.search).has('glreplay')) start();" : ''}

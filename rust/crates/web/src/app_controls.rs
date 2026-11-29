@@ -94,8 +94,8 @@ fn after(p: JsValue, ok: impl FnOnce() + 'static, err: impl FnOnce() + 'static) 
         ok();
         return;
     };
-    let ok: Closure<dyn FnMut(JsValue)> = Closure::once(move |_: JsValue| ok());
-    let err: Closure<dyn FnMut(JsValue)> = Closure::once(move |_: JsValue| err());
+    let ok: Closure<dyn FnMut(JsValue)> = Closure::once(move |_: JsValue| crate::hold::when_idle(ok));
+    let err: Closure<dyn FnMut(JsValue)> = Closure::once(move |_: JsValue| crate::hold::when_idle(err));
     let _ = p.then2(&ok, &err);
     // one of the two runs, once; both live as long as the page
     ok.forget();
@@ -232,7 +232,7 @@ pub(crate) fn wire(app: &Rc<App>) {
         }
     });
     let me = app.me.clone();
-    let cb = Closure::<dyn FnMut()>::new(move || {
+    let cb = crate::dom::held(move || {
         if let Some(a) = me.upgrade() {
             a.map.resize();
         }

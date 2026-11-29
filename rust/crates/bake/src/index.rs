@@ -69,94 +69,122 @@ pub fn last_bake_ms() -> f64 {
 pub fn bake_atlas(scale: f64) -> AssetSheet {
     let t0 = perf_now();
     let mut sprites: JsMap<String, Vec<Sprite>> = JsMap::new();
-    let mut put = |k: String, s: Sprite| sprites.get_or_insert_with(k, Vec::new).push(s);
+    // (a piece a worker has baked already is taken as it is: see pre.rs)
+    for (i, (k, make)) in atlas_pieces(scale).into_iter().enumerate() {
+        let s = crate::pre::take_atlas(scale, i).unwrap_or_else(make);
+        sprites.get_or_insert_with(k, Vec::new).push(s);
+    }
+    // room is kept for the wall tiles, which are baked as the map shows them (bake/walls.rs)
+    let sheet = pack_sheet(&sprites, math::min(8192.0, 1024.0 * scale) as usize, 1024.0, 16.0 * 16.0 * scale);
+    LAST_BAKE_MS.with(|c| c.set(perf_now() - t0));
+    sheet
+}
+
+/// one sprite of the terrain's sheet: its key, and what bakes it
+pub type Piece = (String, Box<dyn FnOnce() -> Sprite>);
+
+/// Every sprite of `bake_atlas(scale)`, in the order it bakes and packs them. Each is a pure
+/// function of the scale, so any of them can be baked elsewhere (a worker) and handed in.
+pub fn atlas_pieces(scale: f64) -> Vec<Piece> {
+    let mut out: Vec<Piece> = Vec::new();
+    let mut put = |k: String, f: Box<dyn FnOnce() -> Sprite>| out.push((k, f));
     for &g in GROUND_IDS.iter() {
         for v in 0..4 {
-            put(format!("g:{g}"), ground_tile(g, f64::from(v), scale));
+            put(format!("g:{g}"), Box::new(move || ground_tile(g, f64::from(v), scale)));
         }
         for v in 0..2 {
-            put(format!("f:{g}"), face_strip(g, f64::from(v), scale));
+            put(format!("f:{g}"), Box::new(move || face_strip(g, f64::from(v), scale)));
         }
     }
     for dir in 0..4 {
         for v in 0..3 {
             let v = f64::from(v);
-            put(format!("m:{dir}"), edge_mask(dir, v, false, scale));
-            put(format!("fm:{dir}"), edge_mask(dir, v, true, scale));
-            put(format!("mc:{dir}"), corner_mask(dir, v, scale));
+            put(format!("m:{dir}"), Box::new(move || edge_mask(dir, v, false, scale)));
+            put(format!("fm:{dir}"), Box::new(move || edge_mask(dir, v, true, scale)));
+            put(format!("mc:{dir}"), Box::new(move || corner_mask(dir, v, scale)));
         }
     }
     for c in 0..4 {
-        put(format!("mi:{c}"), inner_mask(c, scale));
+        put(format!("mi:{c}"), Box::new(move || inner_mask(c, scale)));
     }
-    // dg:<corner>  the half of a tile toward a corner (0 NE, 1 SE, 2 SW, 3 NW): where ground of one
-    //              kind ends in a 45 degree line against another kind on the same level
     for c in 0..4 {
-        let n = (16.0 * scale) as usize;
-        let nf = n as f64;
-        let mut m = Sprite::new(n, n, 0.0, 0.0);
-        m.scale = scale;
-        let cx = if c < 2 { nf } else { 0.0 };
-        let cy = if c == 1 || c == 2 { nf } else { 0.0 };
-        // soft like the other blend masks (alpha = weight, 0.5 on the diagonal): a hard cut takes the
-        // diagonal itself, a height blend lets the two grounds' relief move it
-        for y in 0..n {
-            for x in 0..n {
-                let sd = (math::abs(x as f64 + 0.5 - cx) + math::abs(y as f64 + 0.5 - cy) - nf) / scale / math::SQRT2;
-                let wgt = math::max(0.0, math::min(1.0, 0.5 - sd / 7.0));
-                if wgt <= 0.0 {
-                    continue;
-                }
-                m.set(x, y, [255.0, 255.0, 255.0], 0.0, 0.0, 1.0, 0.0, None, 0.0);
-                m.alb[(y * n + x) * 4 + 3] = to_alpha(wgt);
-            }
-        }
-        put(format!("dg:{c}"), m);
+        put(format!("dg:{c}"), Box::new(move || diagonal_mask(c, scale)));
     }
     for shape in [Shape::Round, Shape::Chamfer, Shape::Rock] {
         for bits in 0..16 {
-            put(format!("wm:{}:{bits}", shape_name(shape)), top_mask(shape, bits, scale));
+            put(format!("wm:{}:{bits}", shape_name(shape)), Box::new(move || top_mask(shape, bits, scale)));
         }
     }
     for g in edge_grounds() {
         for i in 0..4 {
-            put(format!("w:{g}:e{i}"), rim_piece(g, RimKind::E, i, scale));
-            put(format!("w:{g}:oc{i}"), rim_piece(g, RimKind::Oc, i, scale));
-            put(format!("w:{g}:ic{i}"), rim_piece(g, RimKind::Ic, i, scale));
+            put(format!("w:{g}:e{i}"), Box::new(move || rim_piece(g, RimKind::E, i, scale)));
+            put(format!("w:{g}:oc{i}"), Box::new(move || rim_piece(g, RimKind::Oc, i, scale)));
+            put(format!("w:{g}:ic{i}"), Box::new(move || rim_piece(g, RimKind::Ic, i, scale)));
         }
         for l in ['p', 'o', 'i'] {
             for r in ['p', 'o', 'i'] {
-                put(format!("wf:{g}:{l}{r}"), face_piece(g, 0.0, l, r, scale));
+                put(format!("wf:{g}:{l}{r}"), Box::new(move || face_piece(g, 0.0, l, r, scale)));
             }
         }
     }
     for bits in 0..32 {
-        put(format!("wb:{bits}"), base_piece(bits, scale));
+        put(format!("wb:{bits}"), Box::new(move || base_piece(bits, scale)));
     }
     // flat decals and the terrain's own model pieces are drawn into it, so they share its resolution;
     // the standing props are only here for their colours
-    for (key, list) in prop_makers().iter() {
-        for make in list {
-            put(key.clone(), make(if decal_key(key) { scale } else { 1.0 }));
+    let pm = Rc::new(prop_makers());
+    for (key, list) in pm.iter() {
+        let sc = if decal_key(key) { scale } else { 1.0 };
+        for i in 0..list.len() {
+            let (pm, k) = (pm.clone(), key.clone());
+            put(key.clone(), Box::new(move || (pm.get(&k).expect("a prop key")[i])(sc)));
         }
     }
     for o in object_models() {
         if static_key(&o.key) {
-            put(o.key.clone(), render_model(&o.model, o.key.encode_utf16().count() as f64, scale));
+            let (model, seed) = (o.model, o.key.encode_utf16().count() as f64);
+            put(o.key, Box::new(move || render_model(&model, seed, scale)));
         }
     }
     // 1 px checkerboard test sprite (d:255): verifies that every source pixel is drawn the same size
-    let mut chk = Sprite::new(16, 16, 0.0, 0.0);
-    for y in 0..16 {
-        for x in 0..16 {
-            chk.set(x, y, if (x + y) & 1 != 0 { [250.0, 250.0, 250.0] } else { [10.0, 10.0, 10.0] }, 0.0, 0.0, 1.0, 0.0, None, 0.0);
+    put(
+        "d:255".into(),
+        Box::new(|| {
+            let mut chk = Sprite::new(16, 16, 0.0, 0.0);
+            for y in 0..16 {
+                for x in 0..16 {
+                    chk.set(x, y, if (x + y) & 1 != 0 { [250.0, 250.0, 250.0] } else { [10.0, 10.0, 10.0] }, 0.0, 0.0, 1.0, 0.0, None, 0.0);
+                }
+            }
+            chk
+        }),
+    );
+    out
+}
+
+/// dg:<corner>  the half of a tile toward a corner (0 NE, 1 SE, 2 SW, 3 NW): where ground of one
+///              kind ends in a 45 degree line against another kind on the same level
+fn diagonal_mask(c: u32, scale: f64) -> Sprite {
+    let n = (16.0 * scale) as usize;
+    let nf = n as f64;
+    let mut m = Sprite::new(n, n, 0.0, 0.0);
+    m.scale = scale;
+    let cx = if c < 2 { nf } else { 0.0 };
+    let cy = if c == 1 || c == 2 { nf } else { 0.0 };
+    // soft like the other blend masks (alpha = weight, 0.5 on the diagonal): a hard cut takes the
+    // diagonal itself, a height blend lets the two grounds' relief move it
+    for y in 0..n {
+        for x in 0..n {
+            let sd = (math::abs(x as f64 + 0.5 - cx) + math::abs(y as f64 + 0.5 - cy) - nf) / scale / math::SQRT2;
+            let wgt = math::max(0.0, math::min(1.0, 0.5 - sd / 7.0));
+            if wgt <= 0.0 {
+                continue;
+            }
+            m.set(x, y, [255.0, 255.0, 255.0], 0.0, 0.0, 1.0, 0.0, None, 0.0);
+            m.alb[(y * n + x) * 4 + 3] = to_alpha(wgt);
         }
     }
-    put("d:255".into(), chk);
-    // room is kept for the wall tiles, which are baked as the map shows them (bake/walls.rs)
-    let sheet = pack_sheet(&sprites, math::min(8192.0, 1024.0 * scale) as usize, 1024.0, 16.0 * 16.0 * scale);
-    LAST_BAKE_MS.with(|c| c.set(perf_now() - t0));
-    sheet
+    m
 }
 
 // ---------------------------------------------------------------- standing sprites, on demand
@@ -300,8 +328,12 @@ impl SpriteSheet {
         loop {
             let key = self.queue.remove(0);
             let mut list: Vec<Frame> = Vec::new();
-            for make in self.all.get(&key).expect("a queued key has makers") {
-                let s = make(self.scale);
+            let all = self.all.clone();
+            let makers = all.get(&key).expect("a queued key has makers");
+            // (variants a worker has baked already are taken as they are: see pre.rs)
+            let mut ahead = crate::pre::take_sprite(&key, self.scale).filter(|v| v.len() == makers.len()).map(Vec::into_iter);
+            for make in makers {
+                let s = ahead.as_mut().and_then(Iterator::next).unwrap_or_else(|| make(self.scale));
                 let c = &mut self.cursor;
                 if c.x + s.w as f64 + 1.0 > self.w {
                     c.x = 0.0;

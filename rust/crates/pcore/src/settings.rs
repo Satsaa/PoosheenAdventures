@@ -9,6 +9,7 @@
 
 use crate::record::Record;
 use canon::serde_json::{Map, Number, Value};
+use canon::bin::Bin;
 use canon::Canon;
 use jsnum::math;
 use std::cell::RefCell;
@@ -16,7 +17,7 @@ use std::rc::Rc;
 
 pub use crate::settings_defs::{item_setting_defs, OptionDef, HOME_OPTIONS, ORDER_OPTIONS};
 
-#[derive(Canon, Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Canon, Bin, Clone, Copy, Debug, PartialEq, Eq)]
 #[canon(rename_all = "lowercase")]
 pub enum ItemOrder {
     Start,
@@ -25,7 +26,7 @@ pub enum ItemOrder {
     Late,
 }
 
-#[derive(Canon, Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Canon, Bin, Clone, Copy, Debug, PartialEq, Eq)]
 #[canon(rename_all = "lowercase")]
 pub enum ItemHome {
     Any,
@@ -33,7 +34,7 @@ pub enum ItemHome {
     Dungeon,
 }
 
-#[derive(Canon, Clone, Debug, Default, PartialEq)]
+#[derive(Canon, Bin, Clone, Debug, Default, PartialEq)]
 pub struct ItemSetting {
     /** tools/skills: part of this world at all */
     pub enabled: Option<bool>,
@@ -102,7 +103,7 @@ impl FromSetting for bool {
 
 macro_rules! gen_settings {
     ($($field:ident: $ty:ty = $key:literal),* $(,)?) => {
-        #[derive(Canon, Clone, Debug, PartialEq)]
+        #[derive(Canon, Bin, Clone, Debug, PartialEq)]
         pub struct GenSettings {
             $(pub $field: $ty,)*
             pub items: Record<ItemSetting>,

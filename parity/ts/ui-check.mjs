@@ -46,8 +46,25 @@ const init = () => {
   Date.now = () => 1.7e12 + Math.floor(now);
   window.requestAnimationFrame = (cb) => { const id = next++; queue.set(id, cb); return id; };
   window.cancelAnimationFrame = (id) => { queue.delete(id); };
+  // the Rust page generates in a worker: while it does, the page holds still (as the TS page does
+  // during its synchronous generate) and so does this clock; a frame read owed meanwhile is taken
+  // once the world is in (the TS page defines none of these hooks)
+  const busy = () => !!window.poosheenRust?.busy?.();
+  let owed = false;
+  const capture = () => {
+    const g = document.querySelector('canvas[aria-hidden="true"]');
+    window.__gl = null;
+    if (g && g.width && g.height) {
+      const o = document.createElement('canvas');
+      o.width = g.width; o.height = g.height;
+      const x = o.getContext('2d');
+      x.drawImage(g, 0, 0);
+      window.__gl = x.getImageData(0, 0, o.width, o.height).data;
+    }
+  };
+  window.__poosheenIdle = () => { if (owed) { owed = false; capture(); } };
   const tick = () => {
-    if (budget > 0) {
+    if (budget > 0 && !busy()) {
       budget--;
       now += 1000 / 60;
       frames++;
@@ -56,21 +73,14 @@ const init = () => {
       for (const cb of q.values()) { try { cb(now); } catch (e) { setTimeout(() => { throw e; }); } }
       // the WebGL canvas is read in the frame that drew it (its buffer is not kept after compositing)
       if (budget === 0) {
-        const g = document.querySelector('canvas[aria-hidden="true"]');
-        window.__gl = null;
-        if (g && g.width && g.height) {
-          const o = document.createElement('canvas');
-          o.width = g.width; o.height = g.height;
-          const x = o.getContext('2d');
-          x.drawImage(g, 0, 0);
-          window.__gl = x.getImageData(0, 0, o.width, o.height).data;
-        }
+        if (busy()) owed = true;
+        else capture();
       }
     }
     raf(tick);
   };
   raf(tick);
-  window.__clock = { run: (n) => { budget = n; }, idle: () => budget === 0, frames: () => frames };
+  window.__clock = { run: (n) => { budget = n; }, idle: () => budget === 0 && !owed && !busy(), frames: () => frames };
 };
 
 const pageUrl = (f) => pathToFileURL(resolve('demo/dist', f)).href;

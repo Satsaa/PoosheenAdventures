@@ -116,6 +116,20 @@ impl EngineSources {
     pub fn pending(&self) -> (usize, usize) {
         (self.spr.as_ref().map_or(0, |s| s.1.pending()), self.chars.as_ref().map_or(0, |c| c.1.pending()))
     }
+    /// the sprites and character frames still queued, in the order they will be baked, as jobs a
+    /// worker can bake ahead (bake::pre)
+    pub fn queued_jobs(&self) -> Vec<bake::pre::Job> {
+        let mut out = vec![];
+        if let Some((_, s)) = &self.spr {
+            if !s.full {
+                out.extend(s.queue.iter().map(|k| bake::pre::Job::Sprite { key: k.clone(), scale: s.scale }));
+            }
+        }
+        if let Some((_, c)) = &self.chars {
+            out.extend(c.queued_jobs());
+        }
+        out
+    }
     fn lay(&self, dim: &Dimension) -> Rc<compose::Layout> {
         self.lays.get(&dim.id).expect("layout first").clone()
     }

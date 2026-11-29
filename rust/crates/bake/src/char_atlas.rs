@@ -124,6 +124,22 @@ impl CharAtlas {
         self.queue.len()
     }
 
+    /// the frames still to bake, in order, as jobs another thread can bake (see pre.rs)
+    pub fn queued_jobs(&self) -> impl Iterator<Item = crate::pre::Job> + '_ {
+        self.queue.iter().map(|j| crate::pre::Job::Char {
+            kind: j.kind.to_string(),
+            walk: j.clip == ClipName::Walk,
+            dir: match j.dir {
+                Dir::S => 0,
+                Dir::E => 1,
+                Dir::N => 2,
+            },
+            f: j.f,
+            fps: self.anim_fps,
+            scale: self.scale,
+        })
+    }
+
     /// after a GL context restore: everything must be uploaded again
     pub fn mark_all(&mut self) {
         self.dirty = vec![Rect { x: 0.0, y: 0.0, w: self.w as f64, h: self.h as f64 }];
@@ -149,7 +165,9 @@ impl CharAtlas {
             return;
         }
         let (sc, big_w) = (self.scale, self.w);
-        let s = render_model(&creature_model(j.kind, j.dir, j.clip, j.f, clip_frames(j.clip, self.anim_fps)), j.f + 1.0, sc);
+        // (a frame a worker has baked already is taken as it is: see pre.rs)
+        let s = crate::pre::take_char(j.kind, j.clip, j.dir, j.f, self.anim_fps, sc)
+            .unwrap_or_else(|| render_model(&creature_model(j.kind, j.dir, j.clip, j.f, clip_frames(j.clip, self.anim_fps)), j.f + 1.0, sc));
         let slot = self.next;
         self.next += 1.0;
         // slot origin and size in texels; the sprite's w/h are multiples of sc, so the clipped size is too

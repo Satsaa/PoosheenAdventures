@@ -150,15 +150,38 @@ pub fn set_style(el: &Element, p: &str, v: &str) {
     el.unchecked_ref::<HtmlElement>().style().set_property(p, v).expect("setProperty");
 }
 
+/// `f` as an event listener that waits while a world is generated (see `hold.rs`). The page's
+/// `submit` and `wheel` handlers always cancel the default action, so a held one cancels it at once.
+fn held_listener(f: impl FnMut(Event) + 'static) -> Closure<dyn FnMut(Event)> {
+    let f = std::rc::Rc::new(std::cell::RefCell::new(f));
+    Closure::<dyn FnMut(Event)>::new(move |e: Event| {
+        if crate::hold::busy() && matches!(e.type_().as_str(), "submit" | "wheel") {
+            e.prevent_default();
+        }
+        let f = f.clone();
+        crate::hold::when_idle(move || (f.borrow_mut())(e));
+    })
+}
+
+/// `f` as a callback without arguments (an observer, a promise reaction) that waits while a world
+/// is generated (see `hold.rs`)
+pub fn held(f: impl FnMut() + 'static) -> Closure<dyn FnMut()> {
+    let f = std::rc::Rc::new(std::cell::RefCell::new(f));
+    Closure::<dyn FnMut()>::new(move || {
+        let f = f.clone();
+        crate::hold::when_idle(move || (f.borrow_mut())());
+    })
+}
+
 /// `el.addEventListener(ev, f)` for the life of the page
 pub fn listen(t: &web_sys::EventTarget, ev: &str, f: impl FnMut(Event) + 'static) {
-    let c = Closure::<dyn FnMut(Event)>::new(f);
+    let c = held_listener(f);
     t.add_event_listener_with_callback(ev, c.as_ref().unchecked_ref()).expect("addEventListener");
     c.forget();
 }
 /// `el.addEventListener(ev, f, { passive })`
 pub fn listen_opts(t: &web_sys::EventTarget, ev: &str, passive: bool, f: impl FnMut(Event) + 'static) {
-    let c = Closure::<dyn FnMut(Event)>::new(f);
+    let c = held_listener(f);
     let o = web_sys::AddEventListenerOptions::new();
     o.set_passive(passive);
     t.add_event_listener_with_callback_and_add_event_listener_options(ev, c.as_ref().unchecked_ref(), &o).expect("addEventListener");
@@ -167,7 +190,7 @@ pub fn listen_opts(t: &web_sys::EventTarget, ev: &str, passive: bool, f: impl Fn
 
 /// `setTimeout(f, ms)`
 pub fn set_timeout(ms: f64, f: impl FnOnce() + 'static) -> i32 {
-    let c = Closure::once_into_js(f);
+    let c = Closure::once_into_js(move || crate::hold::when_idle(f));
     win().set_timeout_with_callback_and_timeout_and_arguments_0(c.unchecked_ref(), ms as i32).expect("setTimeout")
 }
 pub fn clear_timeout(id: i32) {
@@ -175,7 +198,7 @@ pub fn clear_timeout(id: i32) {
 }
 /// `setInterval(f, ms)`
 pub fn set_interval(ms: f64, f: impl FnMut() + 'static) -> i32 {
-    let c = Closure::<dyn FnMut()>::new(f);
+    let c = held(f);
     let id = win().set_interval_with_callback_and_timeout_and_arguments_0(c.as_ref().unchecked_ref(), ms as i32).expect("setInterval");
     c.forget();
     id
@@ -185,7 +208,7 @@ pub fn clear_interval(id: i32) {
 }
 /// `requestAnimationFrame(f)`
 pub fn raf(f: impl FnOnce(f64) + 'static) -> i32 {
-    let c = Closure::once_into_js(f);
+    let c = Closure::once_into_js(move |t: f64| crate::hold::when_idle(move || f(t)));
     win().request_animation_frame(c.unchecked_ref()).expect("requestAnimationFrame")
 }
 pub fn cancel_raf(id: i32) {

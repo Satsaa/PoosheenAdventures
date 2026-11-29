@@ -1,0 +1,95 @@
+//! Generating a world off the main thread: the loader (rust/build-wasm.mjs) runs this same wasm in a
+//! worker and offers it as `globalThis.__poosheenPool`; the world comes back as `canon::bin` bytes,
+//! which read back to exactly the same value. While it is out, the page holds still (see `hold.rs`).
+//! Without a pool (no workers, or they failed), the world is generated right here, as before.
+
+use pcore::types::World;
+use std::cell::Cell;
+use wasm_bindgen::prelude::*;
+use wasm_bindgen::JsCast;
+
+thread_local! {
+    static INLINE: Cell<u32> = const { Cell::new(0) };
+}
+
+/// The worker's side: the world of `seed` and `settings` (a JSON text), as `canon::bin` bytes.
+/// Its `stats.ms` is the worker's (the main thread puts its own in, see [`generate`]).
+pub fn generate_bytes(seed: &str, settings: &str) -> Result<Vec<u8>, String> {
+    let settings: canon::serde_json::Value = canon::serde_json::from_str(settings).map_err(|e| e.to_string())?;
+    let w = gen::index::generate_world(seed, Some(&settings))?;
+    Ok(canon::bin::to_bytes(&w))
+}
+
+/// `f`, with any world it asks for generated right here: for callers that go on after the request
+/// and must find the new world in place, as they would after the TS page's synchronous `generate`.
+pub fn inline<R>(f: impl FnOnce() -> R) -> R {
+    INLINE.with(|c| c.set(c.get() + 1));
+    let r = f();
+    INLINE.with(|c| c.set(c.get() - 1));
+    r
+}
+
+/// inside [`inline`]: work the caller goes on from is done right here
+pub fn inlined() -> bool {
+    INLINE.with(Cell::get) > 0
+}
+
+fn pool() -> Option<js_sys::Function> {
+    let p = js_sys::Reflect::get(&js_sys::global(), &"__poosheenPool".into()).ok()?;
+    if p.is_null() || p.is_undefined() {
+        return None;
+    }
+    js_sys::Reflect::get(&p, &"generate".into()).ok()?.dyn_into::<js_sys::Function>().ok().map(|f| f.bind0(&p))
+}
+
+/// `generateWorld(seed, settings)`, then `done` with the world. In a worker where there is one: the
+/// page holds every callback until `done` has run. `stats.ms` is then the time from this request to
+/// the reply, on the page's own clock (which is what the TS page measures around its synchronous call).
+/// `ahead` sends more work to the workers that the world is to wait for (the terrain atlas the
+/// renderer will ask for next, see bake_ahead.rs); it is only called when the world goes to a worker.
+pub fn generate(seed: &str, settings: &canon::serde_json::Value, ahead: impl FnOnce() -> Option<js_sys::Promise>, done: impl FnOnce(Result<World, String>) + 'static) {
+    let here = |seed: &str| gen::index::generate_world(seed, Some(settings));
+    let f = if INLINE.with(Cell::get) > 0 { None } else { pool() };
+    let Some(f) = f else { return done(here(seed)) };
+    let text = canon::serde_json::to_string(settings).expect("settings JSON");
+    let Ok(p) = f.call2(&JsValue::NULL, &JsValue::from_str(seed), &JsValue::from_str(&text)) else { return done(here(seed)) };
+    let Ok(p) = p.dyn_into::<js_sys::Promise>() else { return done(here(seed)) };
+    let p = match ahead() {
+        Some(a) => js_sys::Promise::all(&js_sys::Array::of2(&p, &a)),
+        None => p,
+    };
+    crate::hold::begin();
+    let t0 = pcore::env::date_now();
+    let done = std::rc::Rc::new(std::cell::RefCell::new(Some(done)));
+    let (d1, d2) = (done.clone(), done);
+    let ok = Closure::once_into_js(move |v: JsValue| {
+        let v = if js_sys::Array::is_array(&v) { js_sys::Array::from(&v).get(0) } else { v };
+        let r = match v.dyn_into::<js_sys::Uint8Array>() {
+            Ok(b) => canon::bin::from_bytes::<World>(&b.to_vec()).map(|mut w| {
+                w.stats.ms = pcore::env::date_now() - t0;
+                w
+            }),
+            Err(e) => Err(e.as_string().unwrap_or_else(|| "generation failed".into())),
+        };
+        if let Some(d) = d1.borrow_mut().take() {
+            d(r);
+        }
+        crate::hold::end();
+    });
+    // the worker is gone (the loader has logged it): this one is made here after all
+    let seed2 = seed.to_string();
+    let bad = Closure::once_into_js(move |_: JsValue| {
+        let settings: canon::serde_json::Value = canon::serde_json::from_str(&text).expect("settings JSON");
+        let r = gen::index::generate_world(&seed2, Some(&settings)).map(|mut w| {
+            w.stats.ms = pcore::env::date_now() - t0;
+            w
+        });
+        if let Some(d) = d2.borrow_mut().take() {
+            d(r);
+        }
+        crate::hold::end();
+    });
+    if let Ok(then) = js_sys::Reflect::get(&p, &"then".into()) {
+        let _ = then.unchecked_ref::<js_sys::Function>().call2(&p, &ok, &bad);
+    }
+}

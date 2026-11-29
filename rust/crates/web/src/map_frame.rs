@@ -119,6 +119,10 @@ impl Inner {
         if self.lit.borrow().is_none() && !self.st.borrow().gl_failed {
             self.init_gl();
         }
+        // what the sheets still have queued goes to the workers meanwhile
+        if let Some(l) = self.lit.borrow().as_ref() {
+            crate::bake_ahead::feed(l.src.queued_jobs());
+        }
         let ctx = &self.ctx;
         let _ = ctx.set_transform(1.0, 0.0, 0.0, 1.0, 0.0, 0.0);
         ctx.clear_rect(0.0, 0.0, f64::from(self.canvas.width()), f64::from(self.canvas.height()));
