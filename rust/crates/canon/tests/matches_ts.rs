@@ -11,7 +11,7 @@ fn same_text_as_ts() {
         ("m".into(), CV::Map(vec![(CV::Str("x".into()), CV::Num(1.0)), (CV::Num(2.0), CV::Str("y".into()))])),
         ("s".into(), CV::Set(vec![CV::Num(3.0), CV::Str("w".into())])),
         ("t".into(), U8a(vec![1, 2, 255]).to_cv()),
-        ("f".into(), F32a(vec![jsnum::math::fround(0.1) as f32, -2.0]).to_cv()),
+        ("f".into(), F32a(vec![0.1, -2.0]).to_cv()),
         ("i16".into(), I16a(vec![-3, 300]).to_cv()),
         ("n".into(), CV::Null),
         ("o".into(), CV::Obj(vec![("y".into(), CV::Num(1.0)), ("X".into(), CV::Num(2.0)), ("_".into(), CV::Num(3.0))])),

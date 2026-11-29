@@ -9,11 +9,9 @@ workspace = true
 
 [dependencies]
 indexmap = "2"
-jsnum = { path = "../jsnum" }
 canon_derive = { path = "../canon_derive" }
 sha2 = "0.10"
 base64 = "0.22"
 serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }
 
 [dev-dependencies]
-jsnum = { path = "../jsnum" }

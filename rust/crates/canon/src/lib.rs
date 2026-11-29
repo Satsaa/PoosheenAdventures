@@ -14,6 +14,7 @@
 //! variant, and `#[canon(tag = "f")]` for unions of objects told apart by a field.
 
 pub mod bin;
+pub mod num;
 
 pub use canon_derive::Canon;
 pub use serde_json;
@@ -80,7 +81,7 @@ fn num(x: f64, out: &mut String) {
     } else if x == 0.0 && x.is_sign_negative() {
         out.push_str("\"-0\"");
     } else {
-        out.push_str(&jsnum::fmt::to_js_string(x));
+        out.push_str(&num::number(x));
     }
 }
 
@@ -439,7 +440,7 @@ macro_rules! typed_array {
     };
 }
 typed_array!(U8a, u8, "u8", "`Uint8Array`");
-typed_array!(U8c, u8, "u8c", "`Uint8ClampedArray` (store with `jsnum` clamped conversion)");
+typed_array!(U8c, u8, "u8c", "`Uint8ClampedArray`");
 typed_array!(I8a, i8, "i8", "`Int8Array`");
 typed_array!(U16a, u16, "u16", "`Uint16Array`");
 typed_array!(I16a, i16, "i16", "`Int16Array`");
