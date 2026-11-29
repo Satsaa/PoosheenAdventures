@@ -124,3 +124,7 @@ Bugs and oddities the port found in the TS, fixed in the Rust engine once it was
   any other scale it fell back to 16 px a tile, and the sprite sheet, kept by its id, stayed dead
   too. `init` now makes every texture again, at the scale in use. Checked in the browser by losing
   and restoring the context (`WEBGL_lose_context`); there is no GL in the unit tests.
+- **A badly encoded address stopped the page** (page, `main.ts`). `decodeURIComponent` on a hash
+  like `#%E0%A4%A` throws, and nothing after it ran: no world was ever made. Such a hash now counts
+  as no hash, and the page starts from the seed box. Checked in the browser with that hash (the
+  page is wasm only; no unit test reaches `location`).

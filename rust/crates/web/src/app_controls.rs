@@ -264,28 +264,27 @@ pub(crate) fn wire(app: &Rc<App>) {
         // a full day in about a minute, advanced every frame so light and shadows glide
         clock_tick(a.me.clone(), pcore::env::perf_now());
     });
-    let hash = win().location().hash().unwrap_or_default();
-    let Ok(dec) = js_sys::decode_uri_component(hash.get(1..).unwrap_or("")) else {
-        // (decodeURIComponent throws: the rest of main.ts does not run)
-        return;
-    };
-    let from_hash = clean_seed(&String::from(dec));
     let seed: HtmlInputElement = el("seed").unchecked_into();
-    if hash.encode_utf16().count() > 1 {
-        seed.set_value(&from_hash);
+    if let Some(s) = hash_seed() {
+        seed.set_value(&s);
     }
     app.generate(&seed.value(), false);
 }
 
-/// the seed `wire` starts with (the address's `#seed`, or else the seed box's), without touching
-/// the page; None when the address does not decode (and `wire` generates nothing)
-pub(crate) fn start_seed() -> Option<String> {
+/// the seed the address names (`#seed`, percent-decoded and cleaned); None when it names none, or
+/// does not decode (a hand-typed `#%E0%A4%A`: the page then starts from the seed box like without one)
+fn hash_seed() -> Option<String> {
     let hash = win().location().hash().unwrap_or_default();
-    let dec = js_sys::decode_uri_component(hash.get(1..).unwrap_or("")).ok()?;
-    if hash.encode_utf16().count() > 1 {
-        return Some(clean_seed(&String::from(dec)));
+    if hash.encode_utf16().count() <= 1 {
+        return None;
     }
-    Some(el("seed").unchecked_into::<HtmlInputElement>().value())
+    let dec = js_sys::decode_uri_component(hash.get(1..).unwrap_or("")).ok()?;
+    Some(clean_seed(&String::from(dec)))
+}
+
+/// the seed `wire` starts with (the address's `#seed`, or else the seed box's), without touching the page
+pub(crate) fn start_seed() -> String {
+    hash_seed().unwrap_or_else(|| el("seed").unchecked_into::<HtmlInputElement>().value())
 }
 
 /// the `tick` of the clock button: requests a frame that advances the hours by the time since `last`
