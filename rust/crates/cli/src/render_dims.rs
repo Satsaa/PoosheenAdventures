@@ -5,7 +5,8 @@ use bake::sheet::{AssetSheet, Frame, TILE_PX};
 use bake::walls::WallBaker;
 use canon::{Canon, F32a, CV, U8a};
 use content::GROUND_IDS;
-use jsnum::{math, JsSet};
+use indexmap::IndexSet;
+use jsnum::math;
 use pcore::rng::{child_seed, hash_str, Rng};
 use pcore::types::{DimKind, Dimension, World};
 use render::compose::{build_static, layout, object_key, static_features, wall_style, FrameSet, TileRect};
@@ -119,13 +120,9 @@ fn overview_dim(dim: &Dimension, sheet: &AssetSheet) -> CV {
     let walls = lay.walls.unwrap();
     let shape = OverviewShape { lift_px: &lay.lift_px, kind: lay.kind.as_ref().unwrap(), fits: lay.fits.as_ref().unwrap(), walls: &walls };
     let ov = build_overview(dim, &lift, lay.void_lift_px / TILE_PX, lay.top / TILE_PX, (lay.h - lay.top) / TILE_PX - dim.h as f64, opx, &mut col, true, Some(&shape));
-    let mut pairs: JsSet<u32> = JsSet::new();
-    for i in 0..n {
-        if dim.deco[i] != 0 {
-            pairs.add(u32::from(dim.deco[i]) * 256 + u32::from(dim.ground[i]));
-        }
-    }
-    let deco = CV::Arr(pairs.iter().map(|&k| CV::Arr(vec![num(f64::from(k)), rgb(col.deco((k >> 8) as u8, (k & 255) as u8))])).collect());
+    // (deco, ground) pairs, in the order first seen
+    let pairs: IndexSet<(u8, u8)> = (0..n).filter(|&i| dim.deco[i] != 0).map(|i| (dim.deco[i], dim.ground[i])).collect();
+    let deco = CV::Arr(pairs.iter().map(|&(d, g)| CV::Arr(vec![num(f64::from(u32::from(d) * 256 + u32::from(g))), rgb(col.deco(d, g))])).collect());
     obj(vec![
         ("ov", ov.to_cv()),
         ("ground", CV::Arr(GROUND_IDS.iter().map(|&g| rgb(Some(col.ground(g)))).collect())),
