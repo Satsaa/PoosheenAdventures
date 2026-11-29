@@ -216,4 +216,9 @@ impl MapView {
     pub fn lit_ready(&self) -> bool {
         self.0.lit.borrow().is_some()
     }
+
+    /// sprites and character frames still queued for baking, if there is a renderer (for timings)
+    pub fn bake_pending(&self) -> Option<(usize, usize)> {
+        self.0.lit.try_borrow().ok()?.as_ref().map(|l| l.src.pending())
+    }
 }

@@ -13,3 +13,9 @@ pub fn start() {
     });
     crate::app::start_page();
 }
+
+/// see [`crate::app::probe`]
+#[wasm_bindgen]
+pub fn probe() -> Vec<f64> {
+    crate::app::probe()
+}

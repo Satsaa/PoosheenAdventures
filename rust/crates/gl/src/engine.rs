@@ -112,6 +112,10 @@ impl EngineSources {
         }
         &mut self.chars.as_mut().expect("made").1
     }
+    /// sprites and character frames still queued for baking (for timings)
+    pub fn pending(&self) -> (usize, usize) {
+        (self.spr.as_ref().map_or(0, |s| s.1.pending()), self.chars.as_ref().map_or(0, |c| c.1.pending()))
+    }
     fn lay(&self, dim: &Dimension) -> Rc<compose::Layout> {
         self.lays.get(&dim.id).expect("layout first").clone()
     }

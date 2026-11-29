@@ -388,6 +388,24 @@ impl App {
     }
 }
 
+thread_local! {
+    /// the page's app, for `probe()`
+    static PAGE: RefCell<Weak<App>> = RefCell::new(Weak::new());
+}
+
+/// `[world generated (0|1), sprites queued, character frames queued]`; -1 for the queues without a
+/// renderer. For timing scripts; not part of the page's behaviour.
+pub fn probe() -> Vec<f64> {
+    PAGE.with(|p| match p.borrow().upgrade() {
+        None => vec![0.0, -1.0, -1.0],
+        Some(a) => {
+            let w = if a.world.borrow().is_some() { 1.0 } else { 0.0 };
+            let (s, c) = a.map.bake_pending().map_or((-1.0, -1.0), |(s, c)| (s as f64, c as f64));
+            vec![w, s, c]
+        }
+    })
+}
+
 /// the page: `main.ts` from its first line to the first `generate`
 pub fn start_page() {
     let canvas: HtmlCanvasElement = by_id("map");
@@ -426,6 +444,7 @@ pub fn start_page() {
     let panels = create_panels(&el("panels"), Rc::new(Cb(app.me.clone())));
     let _ = app.panels.set(panels);
     crate::app_controls::wire(&app);
+    PAGE.with(|p| *p.borrow_mut() = app.me.clone());
     // the page lives as long as the window
     std::mem::forget(app);
 }
