@@ -1,7 +1,7 @@
 //! test-rivers.ts: rivers, their banks, falls, bridges and caves over 200 worlds.
 //! (Its map print, `argv[4]`, is a debugging aid and is left out.)
 
-use super::{failed_lints, fixed_num, generate, hash_ids, js, json_obj, per_seed, slice16, Log, Why};
+use super::{failed_lints, fixed_num, generate, hash_ids, json_obj, per_seed, slice16, Log, Why};
 use content::T;
 use pcore::types::GateKind;
 use std::ops::Range;
@@ -61,7 +61,7 @@ pub fn run(seeds: Range<usize>, log: &mut Log) {
         }
     }
     log.line(why.top(8));
-    let mut fields = vec![("N", js(n)), ("bad", js(bad as f64)), ("thrown", js(thrown as f64))];
+    let mut fields = vec![("N", n.to_string()), ("bad", bad.to_string()), ("thrown", thrown.to_string())];
     fields.extend(KEYS.iter().zip(sum).map(|(k, v)| (*k, fixed_num(v / n, 2))));
     log.line(format!("RIVERS {}", json_obj(&fields)));
     if bad as f64 > n * 0.02 || thrown > 0 {

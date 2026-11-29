@@ -3,7 +3,6 @@
 
 use super::features_run::{measure, KEYS};
 use super::{generate, pad_end, per_seed, Log};
-use jsnum::to_fixed;
 use serde_json::{json, Value};
 use std::ops::Range;
 
@@ -116,7 +115,7 @@ pub fn run(seeds: Range<usize>, log: &mut Log) {
             }
         }
         let why = expect(&S(sum));
-        let vals: Vec<String> = KEYS.iter().zip(sum).map(|(k, v)| format!("{k} {}", to_fixed(v, 2))).collect();
+        let vals: Vec<String> = KEYS.iter().zip(sum).map(|(k, v)| format!("{k} {v:.2}")).collect();
         log.line(format!("{} bad {bad}/{per}  {}{}", pad_end(name, 22), vals.join("  "), why.map_or(String::new(), |w| format!("  FAILED: {w}"))));
         if bad as f64 > n * 0.02 || why.is_some() {
             log.fail();

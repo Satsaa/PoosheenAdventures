@@ -20,7 +20,7 @@ mod tiles_plant;
 mod world;
 
 use canon::{Canon, CV};
-use jsnum::{to_fixed, to_js_string, JsMap};
+use indexmap::IndexMap;
 use std::ops::Range;
 use std::time::Instant;
 
@@ -146,14 +146,9 @@ pub fn per_seed<T: Send>(seeds: Range<usize>, f: impl Fn(usize) -> T + Sync) -> 
     pcore::par::map_init(seeds.len(), setup, |_, k| f(lo + k))
 }
 
-/// `+(x).toFixed(d)` written as a JS number
+/// `x` rounded to `d` decimals, without trailing zeros
 pub fn fixed_num(x: f64, d: usize) -> String {
-    to_js_string(jsnum::parse_float(&to_fixed(x, d)))
-}
-
-/// a number as `${x}` writes it
-pub fn js(x: f64) -> String {
-    to_js_string(x)
+    format!("{x:.d$}").parse::<f64>().expect("a formatted number reads back").to_string()
 }
 
 /// a string as JSON
@@ -226,18 +221,17 @@ pub fn hash_ids(s: &str) -> String {
 
 /// A tally of failure reasons in the order first seen (the TS `why` map).
 #[derive(Default)]
-pub struct Why(JsMap<String, f64>);
+pub struct Why(IndexMap<String, f64>);
 
 impl Why {
     pub fn add(&mut self, k: String) {
-        let n = self.0.get(&k).copied().unwrap_or(0.0) + 1.0;
-        self.0.set(k, n);
+        *self.0.entry(k).or_default() += 1.0;
     }
-    /// `[...why].sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, v]) => v + 'x ' + k).join('\n')`
+    /// The `n` most common reasons, as `<count>x <reason>` lines (ties in the order first seen).
     pub fn top(&self, n: usize) -> String {
         let mut v: Vec<(&String, f64)> = self.0.iter().map(|(k, v)| (k, *v)).collect();
-        v.sort_by(|a, b| jsnum::ordering(b.1 - a.1));
-        v.iter().take(n).map(|(k, c)| format!("{}x {k}", js(*c))).collect::<Vec<_>>().join("\n")
+        v.sort_by(|a, b| b.1.total_cmp(&a.1));
+        v.iter().take(n).map(|(k, c)| format!("{c}x {k}")).collect::<Vec<_>>().join("\n")
     }
 }
 

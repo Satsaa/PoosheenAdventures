@@ -1,8 +1,8 @@
 //! test-stats.ts: how the tools are used across 150 worlds (a report; it never fails).
 
-use super::{fixed_num, generate, js, json_obj, json_str, name_of, per_seed, Log};
+use super::{fixed_num, generate, json_obj, json_str, name_of, per_seed, Log};
 use content::PROGRESSION_TOOLS;
-use jsnum::JsMap;
+use indexmap::IndexMap;
 use std::collections::HashSet;
 use pcore::req::req_items;
 use pcore::solver::required_for;
@@ -33,19 +33,18 @@ fn one(i: usize) -> Seed {
 pub fn run(seeds: Range<usize>, log: &mut Log) {
     let n = seeds.len() as f64;
     let (mut dead, mut not_req, mut edges) = (0, 0, 0);
-    let mut gates: JsMap<String, f64> = JsMap::new();
+    let mut gates: IndexMap<String, f64> = IndexMap::new();
     for s in per_seed(seeds, one) {
         dead += s.dead;
         not_req += s.not_req;
         edges += s.edges;
         for g in s.gates {
-            let c = gates.get(&g).copied().unwrap_or(0.0) + 1.0;
-            gates.set(g, c);
+            *gates.entry(g).or_default() += 1.0;
         }
     }
     let g: Vec<String> = gates.iter().map(|(k, v)| format!("{}:{}", json_str(k), fixed_num(v / n, 1))).collect();
     log.line(json_obj(&[
-        ("deadToolsPerSeed", js(dead as f64 / n)),
+        ("deadToolsPerSeed", (dead as f64 / n).to_string()),
         ("toolsNotRequiredForGoalPerSeed", fixed_num(not_req as f64 / n, 2)),
         ("edgesPerSeed", fixed_num(edges as f64 / n, 1)),
         ("gates", format!("{{{}}}", g.join(","))),

@@ -1,7 +1,7 @@
 //! test-dungeon.ts: 200 worlds' dungeons must be valid; why the failures failed.
 //! (Its map print, `argv[4]`, is a debugging aid and is left out.)
 
-use super::{failed_lints, generate, hash_ids, js, json_obj, per_seed, slice16, Log, Why};
+use super::{failed_lints, generate, hash_ids, json_obj, per_seed, slice16, Log, Why};
 use std::ops::Range;
 
 /// the failed lints of a world that is not ok (`None` when it is)
@@ -30,7 +30,7 @@ pub fn run(seeds: Range<usize>, log: &mut Log) {
         }
     }
     log.line(why.top(8));
-    log.line(format!("DUNGEONS {}", json_obj(&[("N", js(n)), ("bad", js(bad as f64))])));
+    log.line(format!("DUNGEONS {}", json_obj(&[("N", n.to_string()), ("bad", bad.to_string())])));
     if bad as f64 > n * 0.02 {
         log.fail();
     }

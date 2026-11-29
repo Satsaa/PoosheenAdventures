@@ -33,8 +33,8 @@ fn sum_dims(w: &World, f: impl Fn(&Dimension) -> f64) -> f64 {
 }
 
 fn odd_house(d: &Dimension, tiles: &[usize]) -> bool {
-    let xs: Vec<f64> = tiles.iter().map(|&t| jsnum::rem(t as f64, d.w as f64)).collect();
-    let ys: Vec<f64> = tiles.iter().map(|&t| f64::from(jsnum::to_i32(t as f64 / d.w as f64))).collect();
+    let xs: Vec<f64> = tiles.iter().map(|&t| (t as f64) % (d.w as f64)).collect();
+    let ys: Vec<f64> = tiles.iter().map(|&t| (t as f64 / d.w as f64).trunc()).collect();
     let span = |v: &[f64]| v.iter().copied().fold(f64::NEG_INFINITY, f64::max) - v.iter().copied().fold(f64::INFINITY, f64::min) + 1.0;
     tiles.len() as f64 != span(&xs) * span(&ys)
 }

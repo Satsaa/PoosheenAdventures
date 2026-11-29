@@ -1,6 +1,6 @@
 //! test-logic.ts: blueprints alone (no tiles), solved and linted.
 
-use super::{fixed_num, js, json_obj, name_of, per_seed, Log};
+use super::{fixed_num, json_obj, name_of, per_seed, Log};
 use pcore::req::fmt_req;
 use pcore::rng::hash_str;
 use pcore::settings::default_settings;
@@ -43,7 +43,7 @@ fn one(i: usize) -> Seed {
         s.first.push(format!("order {}", bp.plan.tools.join(" > ")));
         for sp in &sol.spheres {
             let got: Vec<&str> = sp.collected.iter().map(|c| c.item.as_str()).collect();
-            s.first.push(format!(" sphere {} locs+ {} {}", js(sp.index as f64), sp.new_locs.len(), got.join(",")));
+            s.first.push(format!(" sphere {} locs+ {} {}", (sp.index as f64), sp.new_locs.len(), got.join(",")));
         }
         for e in graph.edges.iter().take(12) {
             let arrow = if e.one_way == Some(true) { "->" } else { "<->" };
@@ -81,10 +81,10 @@ pub fn run(seeds: Range<usize>, log: &mut Log) {
     let names = ["spheres", "checks", "locs", "oneWay"];
     let avg: Vec<(&str, String)> = names.iter().zip(stats).map(|(k, v)| (*k, fixed_num(v / n, 1))).collect();
     let summary = json_obj(&[
-        ("N", js(n)),
-        ("fail", js(fail as f64)),
-        ("thrown", js(thrown as f64)),
-        ("ms", js(t0.elapsed().as_millis() as f64)),
+        ("N", n.to_string()),
+        ("fail", fail.to_string()),
+        ("thrown", thrown.to_string()),
+        ("ms", t0.elapsed().as_millis().to_string()),
         ("avg", json_obj(&avg)),
     ]);
     log.line(format!("SUMMARY {summary}"));

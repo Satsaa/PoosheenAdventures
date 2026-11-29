@@ -6,14 +6,13 @@
 //! them; here each world is composed on its own copy of the atlas, cleared the same way.
 
 use super::render_world::{bump, measure, Tot, WorldTot};
-use super::{js, per_seed, Log};
+use super::{per_seed, Log};
 use bake::walls::WallStats;
-use jsnum::{math, to_fixed};
 use pcore::types::World;
 use std::ops::Range;
 
 fn pct(a: f64, b: f64) -> String {
-    format!("{} of {} ({}%)", js(a), js(b), if b != 0.0 { to_fixed(a / b * 100.0, 1) } else { "100.0".into() })
+    format!("{a} of {b} ({:.1}%)", if b != 0.0 { a / b * 100.0 } else { 100.0 })
 }
 
 pub fn run(seeds: Range<usize>, log: &mut Log) {
@@ -43,17 +42,17 @@ pub fn run(seeds: Range<usize>, log: &mut Log) {
         log.line(format!("FAILED: {m}"));
     };
     let t = &tot;
-    log.line(format!("composed the terrain of {} worlds", js(n)));
-    log.line(format!("  walls drawn the slow way (not from a baked piece): {} (wall pieces baked per world: {}; times the sheet was full: {})", js(t.wall_live), js(math::round(f64::from(walls.baked) / n)), js(f64::from(walls.full))));
+    log.line(format!("composed the terrain of {} worlds", n));
+    log.line(format!("  walls drawn the slow way (not from a baked piece): {} (wall pieces baked per world: {}; times the sheet was full: {})", t.wall_live, (f64::from(walls.baked) / n + 0.5).floor(), f64::from(walls.full)));
     log.line(format!("  wall pieces that take the fog of lower ground they face: {}", pct(t.face_fog_lower, t.face_fog_lower + t.face_fog_own)));
     log.line(format!("  outward corners of raised ground cut at 45 degrees: {}", pct(t.corners_cut, t.corners)));
-    let kinds: Vec<String> = all.iter().map(|(k, v)| format!("{k} {} of {}", js(v - uncut.iter().find(|e| e.0 == *k).map_or(0.0, |e| e.1)), js(*v))).collect();
+    let kinds: Vec<String> = all.iter().map(|(k, v)| format!("{k} {} of {}", (v - uncut.iter().find(|e| e.0 == *k).map_or(0.0, |e| e.1)), (*v))).collect();
     log.line(format!("    by kind of map (cut of all): {} (a corner stays square only where an object, a gate or a building stands on or beside it)", kinds.join(", ")));
-    log.line(format!("  doorway and gateway jambs (kept upright): {} | cut by mistake: {}", js(t.jambs), js(t.jambs_cut)));
+    log.line(format!("  doorway and gateway jambs (kept upright): {} | cut by mistake: {}", t.jambs, t.jambs_cut));
     if t.corners_cut / f64::max(1.0, t.corners) < 0.95 {
         fail(log, "outward corners are not cut at 45 degrees");
     }
-    log.line(format!("  corners of raised ground too narrow for diagonals (kept square, so its top stays a whole tile): {} | cut by mistake: {}", js(t.narrow), js(t.narrow_cut)));
+    log.line(format!("  corners of raised ground too narrow for diagonals (kept square, so its top stays a whole tile): {} | cut by mistake: {}", t.narrow, t.narrow_cut));
     if t.jambs_cut != 0.0 {
         fail(log, "a doorway jamb was cut");
     }
@@ -62,14 +61,14 @@ pub fn run(seeds: Range<usize>, log: &mut Log) {
     }
     log.line(format!("  cut corners that show the lower ground on their cut half: {}", pct(t.cut_with_half, t.cut_tiles)));
     log.line(format!("  shore corners (water on two sides that meet) drawn as a 45 degree line: {}", pct(t.shore_diag, t.shore_corners)));
-    log.line(format!("  specks of top (smaller than a tile, among wall faces): {} in {} worlds; at the edge of the rock outside a cave: {}", js(t.specks), js(n), js(t.specks_void)));
+    log.line(format!("  specks of top (smaller than a tile, among wall faces): {} in {} worlds; at the edge of the rock outside a cave: {}", t.specks, n, t.specks_void));
     if t.specks / n > 0.1 {
         fail(log, "walls leave specks of top");
     }
     log.line(format!("  bodies of water and lava with a shore flush with the land: {}", pct(t.bodies_flush, t.bodies)));
-    log.line(format!("  shore, tile by tile: flush {} | under a wall of higher land {} | land below the water {}", pct(t.shore_flush, t.shore_pairs), js(t.shore_wall), js(t.shore_pairs - t.shore_flush - t.shore_wall)));
-    log.line(format!("  steps between two water tiles: {} (of which on a flowing river, a waterfall: {})", js(t.water_steps), js(t.waterfall_steps)));
-    log.line(format!("  steps that run along a river instead of across it (a wall in the water): {}", js(t.river_seams)));
+    log.line(format!("  shore, tile by tile: flush {} | under a wall of higher land {} | land below the water {}", pct(t.shore_flush, t.shore_pairs), t.shore_wall, (t.shore_pairs - t.shore_flush - t.shore_wall)));
+    log.line(format!("  steps between two water tiles: {} (of which on a flowing river, a waterfall: {})", t.water_steps, t.waterfall_steps));
+    log.line(format!("  steps that run along a river instead of across it (a wall in the water): {}", t.river_seams));
     log.line(format!("  water crossed from bank to bank with a wall on both sides (a canyon through a raised rim, a channel through a wall): {}", pct(t.trenches, t.crossings)));
     if t.river_seams / n > 0.5 {
         fail(log, "walls run along inside rivers");

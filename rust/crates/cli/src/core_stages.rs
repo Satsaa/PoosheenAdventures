@@ -4,11 +4,9 @@
 use canon::serde_json::{Map, Number, Value};
 use canon::{Canon, CV};
 use indexmap::IndexSet;
-use jsnum::math;
 use std::collections::HashSet;
 use pcore::record::Record;
 use pcore::req::{all, any, at, capacity, eval_req, fmt_req, has, open_now, req_items, use_, Caps, NONE};
-use jsnum::conv::to_u32;
 use pcore::rng::{child_seed, hash_str, hash_str_from, value_noise, Rng};
 use pcore::settings::{count_changes, default_settings, item_setting_defs, land_screens, normalize_settings, screens_per_region, setting_defs};
 use pcore::solver::{required_for, solve, SolveOpts};
@@ -43,8 +41,8 @@ pub fn rng_dump() -> CV {
         f64::from(child_seed(42, "é😀")),
         f64::NAN,
     ]
-    .map(to_u32);
-    let hashes = CV::Arr(hash_strings.iter().map(|s| arr([hash_str(s), hash_str_from(s, 12345), child_seed(99, s), child_seed(to_u32(-1.5), s)].map(f64::from))).collect());
+    .map(|x| x as i64 as u32);
+    let hashes = CV::Arr(hash_strings.iter().map(|s| arr([hash_str(s), hash_str_from(s, 12345), child_seed(99, s), child_seed((-1.5) as i64 as u32, s)].map(f64::from))).collect());
     let list = ["a", "b", "c", "d", "e"];
     let nums: Vec<f64> = (0..10).map(f64::from).collect();
     let ws = [3.0, -1.0, 0.5, 2.0, 0.0, 7.0];
@@ -102,7 +100,7 @@ pub fn rng_dump() -> CV {
 
 /// `rng.range(a, b)` over bounds that need not be integers: `a + Math.floor(next() * (b - a + 1))`
 pub(crate) fn range_f64(r: &mut Rng, a: f64, b: f64) -> f64 {
-    a + math::floor(r.next() * (b - a + 1.0))
+    a + (r.next() * (b - a + 1.0)).floor()
 }
 
 fn jnum(x: f64) -> Value {
@@ -150,7 +148,7 @@ fn raw_settings(i: usize) -> Value {
                 o.insert(k, jnum(range_f64(&mut r, min - 5.0, max + 5.0)));
             }
             _ => {
-                o.insert(k, jnum(min + r.int(math::round((max - min) * 2.0) as usize + 1) as f64 / 2.0));
+                o.insert(k, jnum(min + r.int(((max - min) * 2.0 + 0.5).floor() as usize + 1) as f64 / 2.0));
             }
         }
     }
@@ -218,7 +216,7 @@ fn strs<'a>(xs: impl IntoIterator<Item = &'a String>) -> CV {
 pub fn solve_dump(w: &World) -> CV {
     let sol = solve(&w.graph, &w.items, &SolveOpts::default());
     let mut tools: Vec<String> = w.items.keys().into_iter().cloned().collect();
-    jsnum::sort_default_str(&mut tools);
+    tools.sort();
     tools.retain(|id| w.items.get(id).unwrap().kind == ItemKind::Tool);
     let target = sol.spheres.last().and_then(|s| s.new_locs.first()).cloned().unwrap_or_else(|| w.graph.start.clone());
     let required = required_for(&w.graph, &w.items, &target, &tools);
@@ -242,14 +240,14 @@ pub fn view_dump(w: &World) -> CV {
     let mut ws = w.clone();
     ws.solution = solve(&w.graph, &w.items, &SolveOpts::default());
     let n = ws.solution.spheres.len() as f64;
-    let ks = [-1.0, 0.0, 1.0, math::floor(n / 2.0), n - 1.0, n + 3.0, 2.5];
+    let ks = [-1.0, 0.0, 1.0, (n / 2.0).floor(), n - 1.0, n + 3.0, 2.5];
     let hs = [10.0, 3.0, 18.0, 6.0, 17.99, 24.0, 0.0];
     CV::Arr(ks.iter().zip(hs).flat_map(|(&k, h)| [state_at(&ws, k, 10.0).to_cv(), state_at(&ws, k, h).to_cv()]).collect())
 }
 
 pub fn req_dump(w: &World) -> CV {
     let sol = solve(&w.graph, &w.items, &SolveOpts::default());
-    let sp = sol.spheres.get(math::floor(sol.spheres.len() as f64 / 2.0) as usize);
+    let sp = sol.spheres.get((sol.spheres.len() as f64 / 2.0).floor() as usize);
     let inv: Record<f64> = sp.map(|s| s.inv.clone()).unwrap_or_default();
     let caps = Caps {
         inv: inv.entries().into_iter().map(|(k, v)| (k.clone(), *v)).collect(),
@@ -297,7 +295,7 @@ pub fn req_dump(w: &World) -> CV {
     ];
     let made2 = CV::Arr(made.iter().map(|r| CV::Str(fmt_req(r, &w.items))).collect());
     let mut ids: Vec<String> = w.items.keys().into_iter().cloned().collect();
-    jsnum::sort_default_str(&mut ids);
+    ids.sort();
     let caps2 = arr(ids.iter().map(|id| f64::from(capacity(&w.items, &caps.inv, id))));
     obj(vec![("evals", evals), ("made", made.to_cv()), ("made2", made2), ("caps", caps2)])
 }

@@ -4,7 +4,7 @@
 //! The settings are drawn from one `Rng(12345)` in seed order first, then the worlds are generated
 //! in parallel.
 
-use super::{failed_lints, fixed_num, generate, hash_ids, js, json_obj, setup, slice16, Log, Why};
+use super::{failed_lints, fixed_num, generate, hash_ids, json_obj, setup, slice16, Log, Why};
 use pcore::rng::Rng;
 use pcore::settings::{default_settings, item_setting_defs, normalize_settings, setting_defs, GenSettings, ItemField, ItemHome, ItemOrder, SettingType, SettingValue};
 use serde_json::{json, Value};
@@ -168,7 +168,7 @@ pub fn run(seeds: Range<usize>, log: &mut Log) {
         return;
     }
     let nf = n as f64;
-    let summary = json_obj(&[("N", js(nf)), ("bad", js(bad as f64)), ("thrown", js(thrown as f64)), ("avgAttempts", fixed_num(attempts / nf, 2)), ("msPer", fixed_num(ms / nf, 1))]);
+    let summary = json_obj(&[("N", nf.to_string()), ("bad", bad.to_string()), ("thrown", thrown.to_string()), ("avgAttempts", fixed_num(attempts / nf, 2)), ("msPer", fixed_num(ms / nf, 1))]);
     log.line(format!("SETTINGS {summary}"));
     // extreme combinations may be too cramped for the tile pass; that must stay rare and must be REPORTED (a failed check), never a crash
     if thrown > 0 || bad as f64 > nf * 0.02 {

@@ -3,7 +3,6 @@
 
 use canon::serde_json::{Map, Number, Value};
 use canon::{Canon, CV};
-use jsnum::math;
 use pcore::rng::{child_seed, Rng};
 use render::graphics::{default_graphics, gfx, normalize_graphics, GRAPHICS_DEFS};
 use render::palette::{pal, OBJ_COL};
@@ -45,7 +44,7 @@ fn raw_graphics(i: usize) -> Value {
             5 => Value::Null,
             6 => Value::String(if r.chance(0.5) { "NaN" } else { "-Infinity" }.into()),
             7 => jnum(crate::core_stages::range_f64(&mut r, min - 5.0, max + 5.0)),
-            8 => jnum(min + r.int(math::round((max - min) * 2.0) as usize + 1) as f64 / 2.0),
+            8 => jnum(min + r.int(((max - min) * 2.0 + 0.5).floor() as usize + 1) as f64 / 2.0),
             _ => Value::String(match d.options {
                 Some(opts) => r.pick(opts).value.to_owned(),
                 None => r.pick(&["filmic", "off", "8", "subtle"]).to_string(),
@@ -67,7 +66,7 @@ pub fn graphics_dump() -> CV {
     let mut hashes = Vec::new();
     for i in 0..2000 {
         let x = (r.next() - 0.5) * 2e5;
-        let y = math::floor((r.next() - 0.5) * 1e4);
+        let y = ((r.next() - 0.5) * 1e4).floor();
         let s = if i % 7 == 0 { (r.next() - 0.5) * 1e12 } else { f64::from(i) };
         hashes.push(num(hash2(x, y, s)));
     }

@@ -1,7 +1,7 @@
 //! test-world.ts: whole worlds, with the generator's retries; why the failures failed.
 //! (Its map print, `argv[4]`, is a debugging aid and is left out.)
 
-use super::{failed_lints, fixed_num, generate, hash_ids, js, json_obj, per_seed, slice16, Log, Why};
+use super::{failed_lints, fixed_num, generate, hash_ids, json_obj, per_seed, slice16, Log, Why};
 use std::ops::Range;
 use std::time::Instant;
 
@@ -51,10 +51,10 @@ pub fn run(seeds: Range<usize>, log: &mut Log) {
     log.line(why.top(12));
     let ms = t0.elapsed().as_millis() as f64;
     let summary = json_obj(&[
-        ("N", js(n)),
-        ("bad", js(bad as f64)),
-        ("thrown", js(thrown as f64)),
-        ("firstTry", js(first as f64)),
+        ("N", n.to_string()),
+        ("bad", bad.to_string()),
+        ("thrown", thrown.to_string()),
+        ("firstTry", first.to_string()),
         ("avgAttempts", fixed_num(attempts / n, 2)),
         ("msPer", fixed_num(ms / n, 1)),
     ]);

@@ -3,9 +3,8 @@
 //! `tiles_plant`.
 
 use super::tiles_plant::{planted, sketches};
-use super::{generate, js, pad_end, Log};
+use super::{generate, pad_end, Log};
 use content::tile;
-use jsnum::{cmp_utf16, to_fixed};
 use pcore::types::{DimKind, Dimension, World};
 use shape::shape::{field_of, kind_at, lift_at, surface};
 use shape::tileset::{check_tiles, summarise_issues};
@@ -94,7 +93,7 @@ fn faces(s: &mut Seed, d: &Dimension) {
                     px += 1;
                 }
                 let key = format!("{}, facing {name}", if room { "rooms and caves" } else { "outdoors" });
-                tally(s, key, jsnum::math::round(px as f64 / 4.0) / 4.0);
+                tally(s, key, (px as f64 / 4.0 + 0.5).floor() / 4.0);
             }
         }
     }
@@ -195,8 +194,7 @@ pub fn run(seeds: Range<usize>, log: &mut Log) {
     // what the wall table promises: outdoors two tiles facing south and one tile the other ways; two tiles all round in rooms and caves
     log.line("wall face depth in tiles, every straight stretch of wall in these worlds (depth: how many):");
     let (mut off_size, mut all_faces) = (0.0, 0.0);
-    // (`[...depth].sort()` compares the entries as strings: `${key},[object Map]`)
-    depth.sort_by(|a, b| cmp_utf16(&format!("{},[object Map]", a.0), &format!("{},[object Map]", b.0)));
+    depth.sort_by(|a, b| a.0.cmp(&b.0));
     for (k, m) in &depth {
         let want = if k.starts_with("rooms") || k.ends_with("south") { 2.0 } else { 1.0 };
         let total: f64 = m.iter().map(|e| e.1).sum();
@@ -204,14 +202,14 @@ pub fn run(seeds: Range<usize>, log: &mut Log) {
         all_faces += total;
         off_size += total - ok;
         let mut others: Vec<&(f64, f64)> = m.iter().filter(|e| e.0 != want).collect();
-        others.sort_by(|a, b| jsnum::ordering(b.1 - a.1));
-        let rest = if ok < total { format!("  others: {}", others.iter().take(4).map(|(q, c)| format!("{} x{}", js(*q), js(*c))).collect::<Vec<_>>().join(", ")) } else { String::new() };
-        log.line(format!("  {} wanted {}: {} of {} ({}%){rest}", pad_end(k, 32), js(want), js(ok), js(total), to_fixed(ok / total * 100.0, 1)));
+        others.sort_by(|a, b| b.1.total_cmp(&a.1));
+        let rest = if ok < total { format!("  others: {}", others.iter().take(4).map(|(q, c)| format!("{q} x{c}")).collect::<Vec<_>>().join(", ")) } else { String::new() };
+        log.line(format!("  {} wanted {want}: {ok} of {total} ({:.1}%){rest}", pad_end(k, 32), ok / total * 100.0));
     }
     if off_size / f64::max(1.0, all_faces) > 0.005 {
         fail(log, "wall faces are not the size the wall table gives");
     }
-    log.line(format!("walkways along a drop that could not be given a wall: {} per world ({walkways} in {n} worlds)", to_fixed(walkways as f64 / n as f64, 2)));
+    log.line(format!("walkways along a drop that could not be given a wall: {:.2} per world ({walkways} in {n} worlds)", walkways as f64 / n as f64));
     log.line(format!("docks: {docks}, of which more than one level above their water (or below it): {bad_docks}"));
     if bad_docks > 0 {
         fail(log, "a dock stands on a cliff");

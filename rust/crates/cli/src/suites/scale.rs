@@ -2,7 +2,6 @@
 //! `--seeds a..b` picks the seeds of each case (3 by default).
 
 use super::{pad_end, pad_start, per_seed, slice16, Log};
-use jsnum::to_fixed;
 use serde_json::{json, Value};
 use std::ops::Range;
 
@@ -71,6 +70,6 @@ pub fn run(seeds: Range<usize>, log: &mut Log) {
             log.fail();
         }
         let n = per as f64;
-        log.line(format!("{} ok {ok}/{per}  {} ms  attempts {}  {detail}", pad_end(name, 24), pad_start(&to_fixed(ms / n, 0), 6), to_fixed(att / n, 1)));
+        log.line(format!("{} ok {ok}/{per}  {} ms  attempts {:.1}  {detail}", pad_end(name, 24), pad_start(&format!("{:.0}", ms / n), 6), att / n));
     }
 }

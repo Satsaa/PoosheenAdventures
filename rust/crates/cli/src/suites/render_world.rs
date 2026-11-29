@@ -5,7 +5,6 @@
 use bake::walls::{reset_wall_sprites, WallBaker, WallStats};
 use bake::AssetSheet;
 use content::{tile, T};
-use jsnum::math::round;
 use pcore::types::{DimKind, Dimension, World};
 use render::compose::{build_static, layout, FLOATS};
 use render::terrain::compute_ve;
@@ -94,8 +93,8 @@ fn measure_dim(dim: &Dimension, sheet: &mut AssetSheet, baker: &mut WallBaker, o
     for k in 0..st.inst.n {
         let o = k * FLOATS;
         let v = |q: usize| f64::from(f[o + q]);
-        let x = round(v(0) / 16.0);
-        let y = round((v(1) - lay.top) / 16.0);
+        let x = (v(0) / 16.0 + 0.5).floor();
+        let y = ((v(1) - lay.top) / 16.0 + 0.5).floor();
         if v(2) != 16.0 || v(3) != 16.0 || x < 0.0 || y < 0.0 || x >= dim.w as f64 || y >= dim.h as f64 {
             continue;
         }
@@ -209,10 +208,10 @@ fn specks(dim: &Dimension, lkind: &[u8], tot: &mut Tot) {
                 for a2 in 0..4 {
                     let q = (y * 4 + b) * w4 + x * 4 + a2;
                     if k & KIND::WALK != 0 {
-                        top[q] = jsnum::to_i16(l);
+                        top[q] = l as i16;
                         walk[q] = 1;
                     } else if lkind[i] & KIND::SLOPED == 0 || surface(&f, x as i32, y as i32, (a2 * 4 + 2) as f64, (b * 4 + 2) as f64) >= l - 0.3 {
-                        top[q] = jsnum::to_i16(l);
+                        top[q] = l as i16;
                     }
                 }
             }

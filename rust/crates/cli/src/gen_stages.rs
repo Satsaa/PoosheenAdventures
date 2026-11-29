@@ -2,9 +2,8 @@
 //! inputs the same way (read that file for what each stage covers).
 
 use canon::{Canon, CV};
-use jsnum::JsMap;
 use pcore::solver::{solve, SolveOpts};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use pcore::types::{DimKind, ItemKind, LogicGraph, World};
 
 fn kind_str(k: DimKind) -> String {
@@ -15,11 +14,11 @@ fn kind_str(k: DimKind) -> String {
 }
 
 pub fn lints_dump(w: &World) -> CV {
-    let kind: JsMap<String, String> = w.dims.iter().map(|d| (d.id.clone(), kind_str(d.kind))).collect();
-    let dim_of: JsMap<String, String> = w.graph.locs.iter().map(|l| (l.id.clone(), l.dim.clone())).collect();
+    let kind: HashMap<String, String> = w.dims.iter().map(|d| (d.id.clone(), kind_str(d.kind))).collect();
+    let dim_of: HashMap<String, String> = w.graph.locs.iter().map(|l| (l.id.clone(), l.dim.clone())).collect();
     let dim_kind = |loc: &str| dim_of.get(loc).and_then(|d| kind.get(d)).cloned().unwrap_or_else(|| "interior".into());
     let mut tools: Vec<String> = w.items.keys().into_iter().cloned().collect();
-    jsnum::sort_default_str(&mut tools);
+    tools.sort();
     tools.retain(|id| w.items.get(id).unwrap().kind == ItemKind::Tool);
     let first: HashSet<String> = tools.into_iter().take(1).collect();
     let without = solve(&w.graph, &w.items, &SolveOpts { without: Some(&first), ..Default::default() });

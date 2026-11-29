@@ -6,7 +6,6 @@ use bake::walls::WallBaker;
 use canon::{Canon, F32a, CV, U8a};
 use content::GROUND_IDS;
 use indexmap::IndexSet;
-use jsnum::math;
 use pcore::rng::{child_seed, hash_str, Rng};
 use pcore::types::{DimKind, Dimension, World};
 use render::compose::{build_static, layout, object_key, static_features, wall_style, FrameSet, TileRect};
@@ -35,7 +34,7 @@ fn rgb(c: Option<[f64; 3]>) -> CV {
 fn key_hash(k: &str) -> f64 {
     let mut h: i32 = 0;
     for c in k.encode_utf16() {
-        h = jsnum::to_i32(f64::from(h) * 31.0 + f64::from(c));
+        h = h.wrapping_mul(31).wrapping_add(i32::from(c));
     }
     f64::from(h).abs()
 }
@@ -113,9 +112,9 @@ fn overview_dim(world: &World, dim: &Dimension, sheet: &AssetSheet) -> CV {
     let ve = compute_ve(dim);
     let lay = layout(dim, &ve.ve, ve.void_elev);
     let n = dim.w * dim.h;
-    let lift: Vec<f32> = (0..n).map(|i| jsnum::fround(f64::from(lay.lift_px[i]) / TILE_PX) as f32).collect();
+    let lift: Vec<f32> = (0..n).map(|i| (f64::from(lay.lift_px[i]) / TILE_PX) as f32).collect();
     let under = dim.kind == DimKind::Underworld || dim.kind == DimKind::Interior;
-    let opx = overview_px(dim.w as f64, math::ceil(lay.h / TILE_PX), 4096.0);
+    let opx = overview_px(dim.w as f64, (lay.h / TILE_PX).ceil(), 4096.0);
     let mut col = atlas_colors(sheet, under, f64::from(hash_str(&world.seed)));
     let walls = lay.walls.unwrap();
     let shape = OverviewShape { lift_px: &lay.lift_px, kind: lay.kind.as_ref().unwrap(), fits: lay.fits.as_ref().unwrap(), walls: &walls };

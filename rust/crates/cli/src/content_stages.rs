@@ -3,7 +3,6 @@
 
 use canon::{Canon, CV};
 use content::*;
-use jsnum::fmt::to_js_string;
 use pcore::types::GateKind;
 
 fn obj(fields: Vec<(&str, CV)>) -> CV {
@@ -24,7 +23,7 @@ fn keys<'a, K: 'a, V: 'a>(pairs: impl IntoIterator<Item = &'a (K, V)>, key: impl
     CV::Arr(pairs.into_iter().map(|(k, _)| CV::Str(key(k))).collect())
 }
 fn id_key(id: u8) -> String {
-    to_js_string(f64::from(id))
+    id.to_string()
 }
 fn str_key(k: &impl std::fmt::Display) -> String {
     k.to_string()
@@ -129,8 +128,8 @@ pub fn content_dump() -> CV {
                 ("NPC_NAMES", NPC_NAMES.to_cv()),
                 ("QUEST_ITEMS", QUEST_ITEMS.to_cv()),
                 ("ISLAND_NAMES", ISLAND_NAMES.to_cv()),
-                ("FILLER_NAMES", record(FILLER_NAMES, |k| to_js_string(f64::from(*k)))),
-                ("fillerKeys", keys(FILLER_NAMES, |k| to_js_string(f64::from(*k)))),
+                ("FILLER_NAMES", record(FILLER_NAMES, |k| k.to_string())),
+                ("fillerKeys", keys(FILLER_NAMES, |k| k.to_string())),
                 ("filler", arr(0..=5, |k| filler_names(k).to_cv())),
                 ("FERRY_NAMES", FERRY_NAMES.to_cv()),
                 ("CASTLE_NAMES", CASTLE_NAMES.to_cv()),

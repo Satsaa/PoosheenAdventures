@@ -2,7 +2,6 @@
 //! same way (read that file for what they cover).
 
 use canon::{Canon, F64a, I16a, I32a, I8a, U8a, CV};
-use jsnum::{to_i16, to_i8, to_js_string, to_u8};
 use pcore::types::{DimKind, Dimension, ObjKind, World};
 use shape::shape::*;
 use shape::tileset::*;
@@ -35,7 +34,7 @@ const GRID7: [f64; 7] = [0.0, 0.5, 3.25, 8.0, 12.75, 15.5, 16.0];
 
 pub fn shape_global() -> CV {
     let made = |what: &str, lacks: &str, x: f64| TileIssue {
-        dim: String::from("d") + &to_js_string(x % 3.0),
+        dim: String::from("d") + &(x % 3.0).to_string(),
         x,
         y: x * 2.0 + 0.5,
         what: what.into(),
@@ -88,13 +87,13 @@ pub fn perturb(d: &Dimension) -> Dimension {
     let mut cut = d.cut.clone().unwrap_or_else(|| U8a::new(n));
     for i in 0..n {
         if i % 17 == 3 {
-            e.elev[i] = to_i8(f64::from(e.elev[i]) + 1.0);
+            e.elev[i] = (f64::from(e.elev[i]) + 1.0) as i8;
         }
         if i % 23 == 5 {
-            e.ground[i] = to_u8((f64::from(e.ground[i]) + i as f64) % 19.0);
+            e.ground[i] = ((f64::from(e.ground[i]) + i as f64) % 19.0) as u8;
         }
         if i % 29 == 7 {
-            e.deco[i] = to_u8((i % 17) as f64);
+            e.deco[i] = ((i % 17) as f64) as u8;
         }
         if i % 31 == 11 {
             e.solid[i] ^= 1;
@@ -119,7 +118,7 @@ fn dim_dump(dim: &Dimension) -> (CV, Vec<TileIssue>) {
         ve[i] = ve_at(dim, i);
         lift[i] = lift_at(dim, i);
         kind[i] = kind_at(dim, i);
-        lift_px[i] = to_i16(lift_at(dim, i));
+        lift_px[i] = lift_at(dim, i) as i16;
     }
     let kinds = tile_kinds(dim, &lift_px[..]);
     let pat = patterns_for(dim.kind, &DEFAULT_WALLS);
@@ -138,7 +137,7 @@ fn dim_dump(dim: &Dimension) -> (CV, Vec<TileIssue>) {
     let mut thin = Vec::new();
     for i in 0..n {
         let r = i * R;
-        let set = |x: f64| jsnum::to_i32(x);
+        let set = |x: f64| x as i32;
         rules[r] = set(b(level_at(dim, i)));
         rules[r + 1] = set(b(thin_at(dim, i, 0.0)));
         rules[r + 2] = set(b(thin_at(dim, i, 1.0)));
