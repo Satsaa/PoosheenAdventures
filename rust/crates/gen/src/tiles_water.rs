@@ -136,7 +136,7 @@ pub(crate) fn add_rivers(bp: &mut Blueprint, st: &mut ST, problems: &mut Vec<Str
         let id = format!("{dim_id}.rv{}.{seg_s}", sg.river);
         let mid = all[all.len() >> 1];
         let ctx = &mut bp.ctx;
-        let node = hnode(ctx, &id, HKind::Region, &name, 0.0, HMeta { biome: Some("river".into()), elev: Some(sg.level), dim: Some(dim_id.clone()), ..Default::default() });
+        let node = hnode(ctx, &id, HKind::Region, &name, 0, HMeta { biome: Some("river".into()), elev: Some(sg.level), dim: Some(dim_id.clone()), ..Default::default() });
         let l = ctx.loc(&id, &name, &id, &dim_id);
         ctx.node_mut(node).locs.push(l);
         ctx.node_mut(node).needs = has("flippers", None);
@@ -285,7 +285,7 @@ pub(crate) fn add_seas(bp: &mut Blueprint, st: &mut ST) -> JsSet<String> {
             }
             // a sea someone can sail: a zone of its own
             let ctx = &mut bp.ctx;
-            let node = hnode(ctx, &id, HKind::Region, &name, 0.0, HMeta { biome: Some("ocean".into()), elev: Some(0.0), dim: Some(dim_id.clone()), ..Default::default() });
+            let node = hnode(ctx, &id, HKind::Region, &name, 0, HMeta { biome: Some("ocean".into()), elev: Some(0.0), dim: Some(dim_id.clone()), ..Default::default() });
             let l = ctx.loc(&id, &name, &id, &dim_id);
             ctx.node_mut(node).locs.push(l);
             ctx.node_mut(node).needs = if boat { has("boat", None) } else { use_("rupees", Some(s.ferry_fare)) };
@@ -376,7 +376,7 @@ pub(crate) fn add_seas(bp: &mut Blueprint, st: &mut ST) -> JsSet<String> {
         let what = if it.holds == Holds::Chest { "Cay" } else { "Sandbar" };
         let name = format!("{what} in {sea_name}");
         let (x, y) = (it.tile % w, it.tile / w);
-        let node = hnode(ctx, &it.loc, HKind::Place, what, 0.0, HMeta { place_kind: Some("outcrop".into()), dim: Some(dim_id.clone()), ..Default::default() });
+        let node = hnode(ctx, &it.loc, HKind::Place, what, 0, HMeta { place_kind: Some("outcrop".into()), dim: Some(dim_id.clone()), ..Default::default() });
         let l = ctx.loc(&it.loc, &name, &it.loc, &dim_id);
         ctx.node_mut(node).locs.push(l);
         let sea_node = *ctx.node(world).children.iter().find(|&&c| ctx.node(c).id == sea).expect("no node for the sea");

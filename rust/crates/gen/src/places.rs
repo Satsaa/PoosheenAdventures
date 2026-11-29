@@ -52,7 +52,7 @@ pub fn realise(ctx: &mut Ctx, rng: &mut Rng, region: RegionId, p: PId, on_portal
         }
         PayloadKind::Portal => return on_portal(ctx, region, p),
         PayloadKind::Favor => {
-            let who = NPC_NAMES[rng.int(NPC_NAMES.len() as f64) as usize];
+            let who = NPC_NAMES[rng.int(NPC_NAMES.len())];
             let quest = ctx.items.values().into_iter().find(|i| i.id == "quest:favor").unwrap().clone();
             let needs = pl.needs.clone().unwrap_or(NONE);
             let c = ctx.check(&rid, &pl.provides[0], CheckKind::Npc, &format!("{who}'s thanks"), needs.clone());

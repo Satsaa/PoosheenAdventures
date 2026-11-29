@@ -334,7 +334,7 @@ pub struct GNode {
     pub id: String,
     pub kind: HKind,
     pub name: String,
-    pub seed: f64,
+    pub seed: u32,
     pub entry_caps: Vec<ItemId>,
     pub provides: Vec<ItemId>,
     pub needs: Req,
@@ -499,7 +499,7 @@ impl Ctx {
     }
 }
 
-pub fn hnode(ctx: &mut Ctx, id: &str, kind: HKind, name: &str, seed: f64, meta: HMeta) -> HId {
+pub fn hnode(ctx: &mut Ctx, id: &str, kind: HKind, name: &str, seed: u32, meta: HMeta) -> HId {
     ctx.nodes.push(GNode {
         id: id.into(),
         kind,

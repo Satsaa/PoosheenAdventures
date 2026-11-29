@@ -80,7 +80,7 @@ impl Build<'_> {
     }
 }
 
-pub fn realise_interior(bp: &InteriorBP, seed: f64) -> InteriorTiles {
+pub fn realise_interior(bp: &InteriorBP, seed: u32) -> InteriorTiles {
     let mut rng = Rng::new(child_seed(seed, &bp.id));
     let st = style_of(&bp.style);
     let dungeon = bp.rooms.len() > 1;
@@ -89,8 +89,8 @@ pub fn realise_interior(bp: &InteriorBP, seed: f64) -> InteriorTiles {
     // 1. the uneven grid: floor span of every column and row, with one shared wall line between.
     //    Floors of one building draw the same grid, so stairs come out at the same tile on both.
     let mut grid = Rng::new(child_seed(seed, &format!("grid{}", bp.group.as_deref().unwrap_or(&bp.id))));
-    let col_w: Vec<i64> = (0..bp.gw).map(|_| if dungeon { grid.range(7.0, 12.0) as i64 } else { 10 }).collect();
-    let row_h: Vec<i64> = (0..bp.gh).map(|_| if dungeon { grid.range(6.0, 9.0) as i64 } else { 8 }).collect();
+    let col_w: Vec<i64> = (0..bp.gw).map(|_| if dungeon { i64::from(grid.range(7, 12)) } else { 10 }).collect();
+    let row_h: Vec<i64> = (0..bp.gh).map(|_| if dungeon { i64::from(grid.range(6, 9)) } else { 8 }).collect();
     //    Walls are WT tiles thick: every side of a room shows its wall as a face that leans away
     //    from the floor, and a wall needs the depth for a face on either side of it.
     let (mut col_x, mut row_y) = (Vec::new(), Vec::new());
@@ -135,7 +135,7 @@ pub fn realise_interior(bp: &InteriorBP, seed: f64) -> InteriorTiles {
                 b.dim.region[i] = ri as i16;
             }
         }
-        let mut inset = || if dungeon && room.far.is_none() && !stair_rooms.contains(&ri) && rng.chance(0.35) { rng.range(1.0, 2.0) as i64 } else { 0 };
+        let mut inset = || if dungeon && room.far.is_none() && !stair_rooms.contains(&ri) && rng.chance(0.35) { i64::from(rng.range(1, 2)) } else { 0 };
         let (mut l, mut r, mut t, mut bt) = (inset(), inset(), inset(), inset());
         if cw - l - r < 5 {
             l = 0;
@@ -171,8 +171,8 @@ pub fn realise_interior(bp: &InteriorBP, seed: f64) -> InteriorTiles {
         let hi = if horizontal { p.y1.min(q.y1) } else { p.x1.min(q.x1) };
         // (a passage that changes height is one flight of stairs wide)
         let level = b.elev_of(d.a) == b.elev_of(d.b);
-        let width = if d.gate == GateKind::Open && level { (rng.range(2.0, 3.0) as i64).min(hi - lo + 1) } else { 1 };
-        let first = rng.range(lo as f64, (hi - width + 1) as f64) as i64;
+        let width = if d.gate == GateKind::Open && level { i64::from(rng.range(2, 3)).min(hi - lo + 1) } else { 1 };
+        let first = i64::from(rng.range(lo as i32, (hi - width + 1) as i32));
         // the shared wall line: the one tile row/column that belongs to neither cell's floor span
         let qc = bp.rooms[if horizontal {
             if a_.x0 < b_.x0 {
@@ -342,8 +342,8 @@ pub fn realise_interior(bp: &InteriorBP, seed: f64) -> InteriorTiles {
                 let mut tries = 0;
                 while tries < 200 && !placed {
                     tries += 1;
-                    let x = rng.range((r.x0 + m) as f64, (r.x1 - m) as f64) as i64;
-                    let y = rng.range(y0 as f64, y1 as f64) as i64;
+                    let x = i64::from(rng.range((r.x0 + m) as i32, (r.x1 - m) as i32));
+                    let y = i64::from(rng.range(y0 as i32, y1 as i32));
                     let i = b.at(x, y);
                     if !b.free(i) || !can_hold(&b.dim, i, tpl.kind) || (!small && (b.taken.contains(&(i as i64 - 1)) || b.taken.contains(&(i as i64 + 1)))) {
                         continue;
@@ -498,7 +498,7 @@ fn room_feature(b: &mut Build, rng: &mut Rng, ri: usize, r: Rect, dungeon: bool,
             }
             if clear {
                 let e = b.elev_of(ri);
-                let sx = rng.range((r.x0 + 1) as f64, (r.x1 - 1) as f64) as i64;
+                let sx = i64::from(rng.range((r.x0 + 1) as i32, (r.x1 - 1) as i32));
                 let edge = r.y0 + 2;
                 // (the edge is two rows deep: the ledge's face looks south into the room, and that is two tiles)
                 for y in r.y0..=edge + 1 {

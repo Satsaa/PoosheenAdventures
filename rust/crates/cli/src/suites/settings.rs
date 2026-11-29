@@ -19,7 +19,7 @@ fn draw(rng: &mut Rng) -> GenSettings {
         }
         let v = match d.ty {
             SettingType::Bool => SettingValue::Bool(rng.chance(0.5)),
-            SettingType::Int => SettingValue::Num(rng.range(d.min.unwrap(), d.max.unwrap())),
+            SettingType::Int => SettingValue::Num(f64::from(rng.range(d.min.unwrap() as i32, d.max.unwrap() as i32))),
             SettingType::Float => SettingValue::Num(d.min.unwrap() + rng.next() * (d.max.unwrap() - d.min.unwrap())),
         };
         s.set(d.key, v);
@@ -37,7 +37,7 @@ fn draw(rng: &mut Rng) -> GenSettings {
         }
         if d.fields.contains(&ItemField::Cap) && rng.chance(0.4) {
             let (a, b) = d.cap_range.expect("a cap range");
-            it.cap = Some(rng.range(a, b));
+            it.cap = Some(f64::from(rng.range(a as i32, b as i32)));
         }
     }
     s.max_attempts = 12.0;
@@ -117,7 +117,7 @@ fn tiny() -> Out {
 
 pub fn run(seeds: Range<usize>, log: &mut Log) {
     let n = seeds.len();
-    let mut rng = Rng::new(12345.0);
+    let mut rng = Rng::new(12345);
     let drawn: Vec<GenSettings> = seeds.clone().map(|_| draw(&mut rng)).collect();
     let lo = seeds.start;
     let outs = pcore::par::map_init(n + 2, setup, |_, k| {

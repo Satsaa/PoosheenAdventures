@@ -222,7 +222,7 @@ pub(crate) fn place_building(
         let look = looks(kind);
         let sty = (*st.rng.pick(look)).to_owned();
         let floors = if kind == "house" {
-            st.rng.range(1.0, 2.0)
+            f64::from(st.rng.range(1, 2))
         } else if kind == "shop" {
             1.0
         } else {

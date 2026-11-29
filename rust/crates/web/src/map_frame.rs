@@ -44,7 +44,7 @@ impl St {
             ObjKind::Start => "hero",
             _ => creature_for(o.enemy.as_deref()),
         };
-        let ph = (hash_str(&o.id) % 1000.0) / 1000.0 * ROUGH_TAU;
+        let ph = f64::from(hash_str(&o.id) % 1000) / 1000.0 * ROUGH_TAU;
         let moving = !self.reduced && self.g.animation;
         let (mut dx, mut dy, mut dir, mut clip) = (0.0, 0.0, "s", "idle");
         if moving && o.kind == ObjKind::Enemy {

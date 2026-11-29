@@ -111,7 +111,7 @@ impl ST {
 pub(crate) const N8: [(i64, i64); 8] = [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)];
 
 #[allow(clippy::too_many_arguments)]
-pub fn init_stack(ctx: &Ctx, si: usize, gw: usize, gh: usize, seed: f64, wobble: f64, scenery: f64, river_width: f64, lava: f64) -> ST {
+pub fn init_stack(ctx: &Ctx, si: usize, gw: usize, gh: usize, seed: u32, wobble: f64, scenery: f64, river_width: f64, lava: f64) -> ST {
     let bp = &ctx.stacks[si];
     let (w, h) = (gw * SW, gh * SH);
     let n = w * h;
@@ -162,7 +162,7 @@ pub fn init_stack(ctx: &Ctx, si: usize, gw: usize, gh: usize, seed: f64, wobble:
     const Q: usize = 4;
     let (qw, qh) = (w.div_ceil(Q), h.div_ceil(Q));
     let mut qs = vec![0usize; qw * qh];
-    let seed2 = f64::from(jsnum::conv::xor(seed, f64::from(0x51ed)));
+    let seed2 = seed ^ 0x51ed;
     for by in 0..qh {
         for bx in 0..qw {
             let x = (w - 1).min(bx * Q + Q / 2) as f64;
@@ -469,7 +469,7 @@ pub fn init_stack(ctx: &Ctx, si: usize, gw: usize, gh: usize, seed: f64, wobble:
             let kind = bp.fill.as_ref().map_or(FILL::OCEAN, |f| f.kind[scr[i]]);
             st.fill_at[i] = bp.fill.as_ref().map_or(-1, |f| f.of[scr[i]]);
             if kind == FILL::RANGE {
-                let peak = value_noise(f64::from(jsnum::conv::xor(seed, f64::from(0x99))), (i % w) as f64 / 5.0, (i / w) as f64 / 5.0);
+                let peak = value_noise(seed ^ 0x99, (i % w) as f64 / 5.0, (i / w) as f64 / 5.0);
                 // one height for the whole range (a wall needs room; a height of its own for every tile is a
                 // jumble of walls): the peaks are snow on the same rock
                 st.dim.elev[i] = 4;

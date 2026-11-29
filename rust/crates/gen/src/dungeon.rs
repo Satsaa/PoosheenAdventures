@@ -25,7 +25,7 @@ fn meta_place(kind: &str, dim: &str) -> HMeta {
 
 /// A one-room interior: cave, house, shop, sanctum. (`room` of the TS result is
 /// `ctx.interiors[interior].rooms[0]`.)
-pub fn single_room(ctx: &mut Ctx, id: &str, name: &str, style: &str, seed: f64) -> PlaceResult {
+pub fn single_room(ctx: &mut Ctx, id: &str, name: &str, style: &str, seed: u32) -> PlaceResult {
     let node = hnode(ctx, id, HKind::Place, name, seed, meta_place(style, id));
     let loc = ctx.loc(&format!("{id}.r0"), name, id, id);
     let room = RoomBP { cell: 0, loc: loc.clone(), objs: vec![], far: None, elev: None };
@@ -43,7 +43,7 @@ struct Where {
     c: usize,
 }
 
-pub fn build_dungeon(ctx: &mut Ctx, id: &str, name: &str, seed: f64, payload: PId) -> PlaceResult {
+pub fn build_dungeon(ctx: &mut Ctx, id: &str, name: &str, seed: u32, payload: PId) -> PlaceResult {
     let mut rng = Rng::new(seed);
     let pdata = ctx.payloads[payload].data.clone().unwrap();
     let scope = pdata.scope.clone().unwrap();
@@ -56,15 +56,15 @@ pub fn build_dungeon(ctx: &mut Ctx, id: &str, name: &str, seed: f64, payload: PI
 
     // Floors: a dungeon either climbs or digs down. Every floor uses the same room grid, so a
     // staircase joins the room directly above to the room directly below.
-    let count = math::max(2.0, rng.range(s.dungeon_rooms - 1.0, s.dungeon_rooms + 1.0));
+    let count = math::max(2.0, f64::from(rng.range(s.dungeon_rooms as i32 - 1, s.dungeon_rooms as i32 + 1)));
     let max_floors = math::max(1.0, math::min(s.dungeon_floors, math::floor(count / 3.0)));
-    let ff = if max_floors > 1.0 { rng.range(math::max(1.0, max_floors - 1.0), max_floors) } else { 1.0 };
+    let ff = if max_floors > 1.0 { f64::from(rng.range((max_floors as i32 - 1).max(1), max_floors as i32)) } else { 1.0 };
     let digs = rng.chance(0.6);
     let per = math::ceil(count / ff);
     // the room grid grows with the room count, leaving about a third of it empty for interesting shapes
     let gh = math::max(2.0, math::ceil(math::sqrt(per * 1.2))) as usize;
     let gw = math::max(2.0, math::ceil((per * 1.5) / gh as f64)) as usize;
-    let entry_cell = (gh - 1) * gw + rng.range((gw >> 2) as f64, (gw - 1 - (gw >> 2)) as f64) as usize;
+    let entry_cell = (gh - 1) * gw + rng.range((gw >> 2) as i32, (gw - 1 - (gw >> 2)) as i32) as usize;
     let dim_of = |f: usize| if f == 0 { id.to_owned() } else { format!("{id}.f{f}") };
     let rid = |f: usize, c: usize| format!("{}.r{c}", dim_of(f));
     let mut where_: JsMap<String, Where> = JsMap::new();
@@ -121,7 +121,7 @@ pub fn build_dungeon(ctx: &mut Ctx, id: &str, name: &str, seed: f64, payload: PI
         ctx.payloads.push(Payload::new(it, PayloadKind::Item, vec![it.to_owned()]));
         ctx.payloads.len() - 1
     };
-    let mut keys = if s.small_keys == 0.0 { 0.0 } else { rng.range(math::max(1.0, s.small_keys - 1.0), s.small_keys) };
+    let mut keys = if s.small_keys == 0.0 { 0.0 } else { f64::from(rng.range((s.small_keys as i32 - 1).max(1), s.small_keys as i32)) };
     let mut payloads: Vec<PId> = Vec::new();
     let k0 = keys;
     keys -= 1.0;

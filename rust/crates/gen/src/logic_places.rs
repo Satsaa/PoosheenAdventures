@@ -45,8 +45,8 @@ pub(crate) fn on_portal(lay: &Layout, ctx: &mut Ctx, region: RegionId, p: PId) -
     let mut sub = grow_regions(&mut prng, gw, gh, 1.0, GrowOpts { budget: Some(size), seeds: Some(vec![seed_screen]), allowed: Some(is_land) });
     let mut i = 0;
     while i < 6 && max_regions > 1.0 {
-        let n = prng.range(math::min(2.0, max_regions), max_regions);
-        let budget = math::max(2.0, prng.range(size - 1.0, size + 1.0));
+        let n = f64::from(prng.range((max_regions as i32).min(2), max_regions as i32));
+        let budget = math::max(2.0, f64::from(prng.range(size as i32 - 1, size as i32 + 1)));
         let try_p = grow_regions(&mut prng, gw, gh, n, GrowOpts { budget: Some(budget), seeds: Some(vec![seed_screen]), allowed: Some(is_land) });
         if connected(&try_p) {
             sub = try_p;

@@ -108,7 +108,7 @@ pub fn trace_rivers(
         let mut start: i64 = -1;
         let mut start_level = -1.0;
         for _ in 0..8 {
-            let c = inland[rng.int(inland.len() as f64) as usize];
+            let c = inland[rng.int(inland.len())];
             let (cx, cy) = (c % cw, c / cw);
             if taken.has(&c) {
                 continue;

@@ -37,7 +37,7 @@ pub struct StackSpec<'a> {
     pub name: String,
     pub stack: f64,
     pub part: Partition,
-    pub seed: f64,
+    pub seed: u32,
     pub payloads: Vec<PId>,
     pub entry_region: usize,
     pub entry_caps: Vec<ItemId>,
@@ -184,7 +184,7 @@ pub fn tunnel(ctx: &mut Ctx, rng: &mut Rng, a: RegionId, b: RegionId, gate: &Gat
     let aseed = ctx.node(ra.hnode).seed;
     let id = format!("{}.{}", ra.id, ctx.uid("tunnel"));
     let name = format!("Tunnel, {} to {}", ra.name, rb.name);
-    let n = rng.range(2.0, 3.0) as usize;
+    let n = rng.range(2, 3) as usize;
     let node = hnode(ctx, &id, HKind::Place, &name, child_seed(aseed, &id), HMeta { place_kind: Some("tunnel".into()), dim: Some(id.clone()), ..Default::default() });
     ctx.node_mut(node).needs = gate.req.clone();
     // heights: from one mouth's level to the other's; a level tunnel may still hump in the middle
@@ -212,7 +212,7 @@ pub fn tunnel(ctx: &mut Ctx, rng: &mut Rng, a: RegionId, b: RegionId, gate: &Gat
     }
     let lava = molten(ctx, a) || molten(ctx, b);
     let mut interior = InteriorBP { heights: Some(heights), lava: Some(lava), ..InteriorBP::new(&id, &name, "cave", n, 1, rooms) };
-    let gated = rng.int((n - 1) as f64) as usize;
+    let gated = rng.int(n - 1);
     for k in 0..n - 1 {
         let open = GateSpec { gate: GateKind::Open, req: NONE, spends: None, label: "Open passage".into() };
         let g = if k == gated { gate.clone() } else { open };
@@ -269,7 +269,7 @@ pub fn sea_dock(ctx: &mut Ctx, region: RegionId, filler: usize, rng: &mut Rng) -
         let name = stack.fill.as_ref().and_then(|f| f.names.as_ref()).and_then(|n| n.get(filler)).cloned().unwrap_or_else(|| "The Sea".into());
         let dim = stack.id.clone();
         let meta = HMeta { biome: Some("ocean".into()), elev: Some(0.0), dim: Some(dim.clone()), ..Default::default() };
-        let node = hnode(ctx, &sea, HKind::Region, &name, 0.0, meta);
+        let node = hnode(ctx, &sea, HKind::Region, &name, 0, meta);
         let l = ctx.loc(&sea, &name, &sea, &dim);
         ctx.node_mut(node).locs.push(l);
         ctx.node_mut(node).needs = req.clone();

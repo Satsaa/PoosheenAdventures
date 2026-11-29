@@ -108,7 +108,7 @@ pub fn grow_regions(rng: &mut Rng, gw: usize, gh: usize, n: f64, opts: GrowOpts)
         let mut best: i64 = -1;
         let mut best_d: i64 = -1;
         for _ in 0..12 {
-            let s = pool[rng.int(pool.len() as f64) as usize];
+            let s = pool[rng.int(pool.len())];
             if seeds.contains(&s) {
                 continue;
             }

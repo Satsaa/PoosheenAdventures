@@ -31,12 +31,12 @@ fn raw_graphics(i: usize) -> Value {
     if i == 2 {
         return render::graphics::graphics_json(&default_graphics());
     }
-    let mut r = Rng::new(child_seed(778.0, &format!("graphics{i}")));
+    let mut r = Rng::new(child_seed(778, &format!("graphics{i}")));
     let mut o = Map::new();
     for d in GRAPHICS_DEFS {
         let (min, max) = (d.min.unwrap_or(0.0), d.max.unwrap_or(1.0));
         let k = d.key.to_owned();
-        let v = match r.int(10.0) as u32 {
+        let v = match r.int(10) {
             0 => continue,
             1 => jnum(min + r.next() * (max - min)),
             2 => jnum((r.next() - 0.5) * 4000.0),
@@ -44,8 +44,8 @@ fn raw_graphics(i: usize) -> Value {
             4 => Value::String("x".into()),
             5 => Value::Null,
             6 => Value::String(if r.chance(0.5) { "NaN" } else { "-Infinity" }.into()),
-            7 => jnum(r.range(min - 5.0, max + 5.0)),
-            8 => jnum(min + r.int(math::round((max - min) * 2.0) + 1.0) / 2.0),
+            7 => jnum(crate::core_stages::range_f64(&mut r, min - 5.0, max + 5.0)),
+            8 => jnum(min + r.int(math::round((max - min) * 2.0) as usize + 1) as f64 / 2.0),
             _ => Value::String(match d.options {
                 Some(opts) => r.pick(opts).value.to_owned(),
                 None => r.pick(&["filmic", "off", "8", "subtle"]).to_string(),
@@ -63,7 +63,7 @@ pub fn graphics_dump() -> CV {
         let out = normalize_graphics(Some(&input));
         cases.push(obj(vec![("input", input.to_cv()), ("gfx", gfx(&out).to_cv()), ("out", out.to_cv())]));
     }
-    let mut r = Rng::new(4343.0);
+    let mut r = Rng::new(4343);
     let mut hashes = Vec::new();
     for i in 0..2000 {
         let x = (r.next() - 0.5) * 2e5;

@@ -50,7 +50,7 @@ fn side_dist(rect: &Rect, x: usize, y: usize, k: Side) -> f64 {
     }) as f64
 }
 
-pub fn land_mask(seed: f64, gw: usize, gh: usize, count: f64, sea: &Sea, rect: &Rect) -> U8a {
+pub fn land_mask(seed: u32, gw: usize, gh: usize, count: f64, sea: &Sea, rect: &Rect) -> U8a {
     let total = gw * gh;
     let mut mask = U8a::new(total);
     let rw = rect.x1 - rect.x0 + 1;
@@ -153,7 +153,7 @@ pub struct Fill {
 /// Filler regions: every screen that is not land belongs to one. Toward a sea side it is ocean;
 /// toward a side where the world continues it is a mountain range, an impenetrable thicket or
 /// barren wastes. Connected screens of one kind form one named region.
-pub fn fillers(seed: f64, gw: usize, gh: usize, land: &U8a, sea: &Sea, rect: &Rect) -> Fill {
+pub fn fillers(seed: u32, gw: usize, gh: usize, land: &U8a, sea: &Sea, rect: &Rect) -> Fill {
     let total = gw * gh;
     let mut kind = I8a::new(total);
     let mut of = I16a(vec![-1; total]);
@@ -246,14 +246,14 @@ pub fn carve_islands(rng: &mut Rng, gw: usize, gh: usize, cell: &I16a, fill: &Fi
     let mut tries = 0.0;
     while tries < want * 30.0 && (islands.len() as f64) < want {
         tries += 1.0;
-        let start = rng.int(total as f64) as usize;
+        let start = rng.int(total);
         let mut own: JsSet<usize> = JsSet::new();
         if !free(&taken, start, &own, fill.of[start]) {
             continue;
         }
         let sea = fill.of[start];
         own.add(start);
-        let target = math::max(2.0, size + rng.range(-1.0, 1.0));
+        let target = math::max(2.0, size + f64::from(rng.range(-1, 1)));
         let mut grow = 0;
         while grow < 40 && (own.len() as f64) < target {
             grow += 1;

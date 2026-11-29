@@ -6,6 +6,7 @@ use canon::{Canon, CV};
 use jsnum::{math, JsSet};
 use pcore::record::Record;
 use pcore::req::{all, any, at, capacity, eval_req, fmt_req, has, open_now, req_items, use_, Caps, NONE};
+use jsnum::conv::to_u32;
 use pcore::rng::{child_seed, hash_str, hash_str_from, value_noise, Rng};
 use pcore::settings::{count_changes, default_settings, item_setting_defs, land_screens, normalize_settings, screens_per_region, setting_defs};
 use pcore::solver::{required_for, solve, SolveOpts};
@@ -24,6 +25,7 @@ fn obj(fields: Vec<(&str, CV)>) -> CV {
 
 pub fn rng_dump() -> CV {
     let hash_strings: Vec<String> = ["", "a", "seed0", "é", "😀x", "key:d1", &"ab".repeat(500), "\u{0}", "\u{ffff}", "Ωmega region 12"].iter().map(|s| s.to_string()).collect();
+    // seeds as the TS passes them (any JS number); the RNG takes them modulo 2^32 (`>>> 0`)
     let seeds = [
         0.0,
         1.0,
@@ -34,12 +36,13 @@ pub fn rng_dump() -> CV {
         -5.0,
         3.7,
         2f64.powi(40) + 3.0,
-        hash_str("seed0"),
-        child_seed(hash_str("x"), "region3"),
-        child_seed(42.0, "é😀"),
+        f64::from(hash_str("seed0")),
+        f64::from(child_seed(hash_str("x"), "region3")),
+        f64::from(child_seed(42, "é😀")),
         f64::NAN,
-    ];
-    let hashes = CV::Arr(hash_strings.iter().map(|s| arr([hash_str(s), hash_str_from(s, 12345.0), child_seed(99.0, s), child_seed(-1.5, s)])).collect());
+    ]
+    .map(to_u32);
+    let hashes = CV::Arr(hash_strings.iter().map(|s| arr([hash_str(s), hash_str_from(s, 12345), child_seed(99, s), child_seed(to_u32(-1.5), s)].map(f64::from))).collect());
     let list = ["a", "b", "c", "d", "e"];
     let nums: Vec<f64> = (0..10).map(f64::from).collect();
     let ws = [3.0, -1.0, 0.5, 2.0, 0.0, 7.0];
@@ -52,8 +55,8 @@ pub fn rng_dump() -> CV {
                 for i in 0..10000 {
                     draws.push(match i % 7 {
                         0 => num(r.next()),
-                        1 => num(r.int(17.0)),
-                        2 => num(r.range(-3.0, 9.0)),
+                        1 => num(r.int(17) as f64),
+                        2 => num(f64::from(r.range(-3, 9))),
                         3 => CV::Bool(r.chance(0.3)),
                         4 => CV::Str(r.pick(&list).to_string()),
                         5 => arr(r.shuffle(&nums)),
@@ -72,7 +75,7 @@ pub fn rng_dump() -> CV {
             })
             .collect(),
     );
-    let mut pr = Rng::new(4242.0);
+    let mut pr = Rng::new(4242);
     let noise = CV::Arr(
         seeds
             .iter()
@@ -95,6 +98,11 @@ pub fn rng_dump() -> CV {
     obj(vec![("hashes", hashes), ("streams", streams), ("noise", noise)])
 }
 
+/// `rng.range(a, b)` over bounds that need not be integers: `a + Math.floor(next() * (b - a + 1))`
+pub(crate) fn range_f64(r: &mut Rng, a: f64, b: f64) -> f64 {
+    a + math::floor(r.next() * (b - a + 1.0))
+}
+
 fn jnum(x: f64) -> Value {
     Value::Number(Number::from_f64(x).unwrap())
 }
@@ -111,12 +119,12 @@ fn raw_settings(i: usize) -> Value {
     if i == 2 {
         return default_settings().to_json();
     }
-    let mut r = Rng::new(child_seed(777.0, &format!("settings{i}")));
+    let mut r = Rng::new(child_seed(777, &format!("settings{i}")));
     let mut o = Map::new();
     for d in setting_defs().iter() {
         let (min, max) = (d.min.unwrap_or(0.0), d.max.unwrap_or(1.0));
         let k = d.key.to_owned();
-        match r.int(9.0) as u32 {
+        match r.int(9) {
             0 => {}
             1 => {
                 o.insert(k, jnum(min + r.next() * (max - min)));
@@ -137,14 +145,14 @@ fn raw_settings(i: usize) -> Value {
                 o.insert(k, Value::String(if r.chance(0.5) { "NaN" } else { "-Infinity" }.into()));
             }
             7 => {
-                o.insert(k, jnum(r.range(min - 5.0, max + 5.0)));
+                o.insert(k, jnum(range_f64(&mut r, min - 5.0, max + 5.0)));
             }
             _ => {
-                o.insert(k, jnum(min + r.int(math::round((max - min) * 2.0) + 1.0) / 2.0));
+                o.insert(k, jnum(min + r.int(math::round((max - min) * 2.0) as usize + 1) as f64 / 2.0));
             }
         }
     }
-    match r.int(4.0) as u32 {
+    match r.int(4) {
         0 => {}
         1 => {
             o.insert("items".into(), Value::Null);
@@ -156,7 +164,7 @@ fn raw_settings(i: usize) -> Value {
             let mut items = Map::new();
             for d in item_setting_defs() {
                 let id = d.id.to_owned();
-                match r.int(6.0) as u32 {
+                match r.int(6) {
                     0 => {}
                     1 => {
                         items.insert(id, jnum(0.0));

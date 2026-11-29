@@ -324,7 +324,7 @@ impl St {
     /// `getDr`: the render data of a dimension, made once
     pub fn ensure_meta(&mut self, d: &Dimension) {
         if !self.metas.contains_key(&d.id) {
-            let seed = hash_str(&format!("{}:{}", self.world.as_ref().unwrap().seed, d.id));
+            let seed = f64::from(hash_str(&format!("{}:{}", self.world.as_ref().unwrap().seed, d.id)));
             self.metas.insert(d.id.clone(), Meta::of(build_dim_render(d, seed)));
         }
     }

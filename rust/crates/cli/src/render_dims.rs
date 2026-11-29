@@ -56,7 +56,7 @@ impl FrameSet for Synth {
 }
 
 fn terrain_dim(world: &World, dim: &Dimension) -> CV {
-    let seed = hash_str(&format!("{}:{}", world.seed, dim.id));
+    let seed = f64::from(hash_str(&format!("{}:{}", world.seed, dim.id)));
     let ve = compute_ve(dim);
     let dr = build_dim_render(dim, seed);
     let meta = obj(vec![
@@ -135,7 +135,7 @@ fn overview_dim(dim: &Dimension, sheet: &AssetSheet) -> CV {
 }
 
 fn props_dim(world: &World, dim: &Dimension, sheet: &AssetSheet) -> CV {
-    let seed = hash_str(&world.seed);
+    let seed = f64::from(hash_str(&world.seed));
     let g = build_prop_grid(dim);
     let mut looks = Vec::new();
     for_props(&g, dim, 0.0, 0.0, dim.w - 1.0, dim.h - 1.0, |i| {
@@ -175,7 +175,7 @@ fn lights_dim(world: &World, dim: &Dimension, sheet: &AssetSheet) -> CV {
     let ve = compute_ve(dim);
     let lay = layout(dim, &ve.ve, ve.void_elev);
     let feats = static_features(dim, &lay);
-    let lights = static_lights(dim, &lay, &feats, sheet, hash_str(&world.seed));
+    let lights = static_lights(dim, &lay, &feats, sheet, f64::from(hash_str(&world.seed)));
     let objs: Vec<ObjLightIn> = dim
         .objects
         .iter()
@@ -210,7 +210,7 @@ fn lights_dim(world: &World, dim: &Dimension, sheet: &AssetSheet) -> CV {
 }
 
 fn particles_dim(world: &World, dim: &Dimension) -> CV {
-    let dr = build_dim_render(dim, hash_str(&format!("{}:{}", world.seed, dim.id)));
+    let dr = build_dim_render(dim, f64::from(hash_str(&format!("{}:{}", world.seed, dim.id))));
     let mut rng = Rng::new(child_seed(hash_str(&world.seed), &format!("particles:{}", dim.id)));
     pcore::env::install(pcore::env::Env { random: Box::new(move || rng.next()), ..Default::default() });
     let mut out = Vec::new();
@@ -254,7 +254,7 @@ fn compose_dim(world: &World, dim: &Dimension, base: &AssetSheet, baker: &mut Wa
     let ve = compute_ve(dim);
     let lay = layout(dim, &ve.ve, ve.void_elev);
     let mut sheet = base.clone();
-    let seed = hash_str(&world.seed);
+    let seed = f64::from(hash_str(&world.seed));
     let chunks: Vec<CV> = rects_of(dim)
         .into_iter()
         .map(|r| {

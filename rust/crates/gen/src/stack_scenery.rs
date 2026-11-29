@@ -187,16 +187,16 @@ pub(crate) fn stamp_lava(ctx: &Ctx, st: &mut ST) {
         let mut tries = 0;
         while budget > 2.0 && tries < 60 {
             tries += 1;
-            let c = tiles.get(st.rng.int(tiles.len() as f64) as usize).map(|&c| c as i64);
+            let c = tiles.get(st.rng.int(tiles.len())).map(|&c| c as i64);
             let fits = |st: &ST, mine: &[u8], i: i64| open(st, i) && !truthy(&st.reserved, i) && ring.iter().all(|&d| truthy(mine, i + d) || open(st, i + d));
             let Some(c) = c.filter(|&c| fits(st, &mine, c)) else { continue };
             let mut blob = vec![c];
             mine[c as usize] = 1;
-            let size = math::min(budget, st.rng.range(4.0, 26.0));
+            let size = math::min(budget, f64::from(st.rng.range(4, 26)));
             let mut grow = 0.0;
             while grow < size * 8.0 && (blob.len() as f64) < size {
                 grow += 1.0;
-                let from = blob[st.rng.int(blob.len() as f64) as usize];
+                let from = blob[st.rng.int(blob.len())];
                 let t = from + *st.rng.pick(&[-1, 1, -w, w]);
                 if truthy(&mine, t) || !fits(st, &mine, t) {
                     continue;
@@ -265,7 +265,7 @@ pub(crate) fn stamp_outcrops(ctx: &Ctx, st: &mut ST, count: f64) {
         let (mut k, mut tries) = (0.0, 0.0);
         while k < want && tries < want * 30.0 {
             tries += 1.0;
-            let c = tiles[st.rng.int(tiles.len() as f64) as usize] as i64;
+            let c = tiles[st.rng.int(tiles.len())] as i64;
             let roll = st.rng.next();
             #[derive(PartialEq)]
             enum Kind {
@@ -281,9 +281,9 @@ pub(crate) fn stamp_outcrops(ctx: &Ctx, st: &mut ST, count: f64) {
                 Kind::Cay
             };
             let size = match kind {
-                Kind::Reef => st.rng.range(3.0, 12.0),
-                Kind::Bar => st.rng.range(6.0, 22.0),
-                Kind::Cay => st.rng.range(12.0, 40.0),
+                Kind::Reef => f64::from(st.rng.range(3, 12)),
+                Kind::Bar => f64::from(st.rng.range(6, 22)),
+                Kind::Cay => f64::from(st.rng.range(12, 40)),
             };
             // open water of this sea for two tiles around every tile, so an outcrop never touches a coast, a pier or another outcrop
             let clear = |st: &ST, mine: &[u8], i: i64| {
@@ -311,7 +311,7 @@ pub(crate) fn stamp_outcrops(ctx: &Ctx, st: &mut ST, count: f64) {
             let mut grow = 0.0;
             while grow < size * 6.0 && (blob.len() as f64) < size {
                 grow += 1.0;
-                let from = blob[st.rng.int(blob.len() as f64) as usize];
+                let from = blob[st.rng.int(blob.len())];
                 let t = from + *st.rng.pick(&[-1, 1, -w, w]);
                 if truthy(&mine, t) || !clear(st, &mine, t) {
                     continue;

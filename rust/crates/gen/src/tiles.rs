@@ -77,7 +77,7 @@ pub(crate) fn drop_edge(ctx: &mut Ctx, tree: HId, edge_id: &str, dropped: &mut u
 
 /// `Err`: the attempt is cramped (something did not fit and another attempt will follow, so
 /// nothing more is worked out for it), with the first problem.
-pub fn realise_tiles(bp: &mut Blueprint, seed: f64, can_retry: bool) -> Result<TileResult, String> {
+pub fn realise_tiles(bp: &mut Blueprint, seed: u32, can_retry: bool) -> Result<TileResult, String> {
     let mut problems: Vec<String> = Vec::new();
     let tree = bp.tree;
     let mut dropped = 0;

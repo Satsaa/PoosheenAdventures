@@ -214,7 +214,7 @@ impl Inner {
             }
         })));
         if let Some(w) = world {
-            let seed = hash_str(&w.seed);
+            let seed = f64::from(hash_str(&w.seed));
             r.set_world(w, seed);
         }
         *self.lit.borrow_mut() = Some(r);

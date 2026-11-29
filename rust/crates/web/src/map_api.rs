@@ -30,7 +30,7 @@ impl MapView {
             prev
         };
         if let Some(l) = i.lit.borrow_mut().as_mut() {
-            l.set_world(w.clone(), hash_str(&w.seed));
+            l.set_world(w.clone(), f64::from(hash_str(&w.seed)));
         }
         {
             let mut st = i.st.borrow_mut();

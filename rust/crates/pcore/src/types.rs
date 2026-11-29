@@ -217,7 +217,7 @@ pub struct HNode {
     pub id: String,
     pub kind: HKind,
     pub name: String,
-    pub seed: f64,
+    pub seed: u32,
     /** items guaranteed to be owned when this node is first entered (passed down by parent) */
     pub entry_caps: Vec<ItemId>,
     /** items collectable anywhere inside (reported up) */

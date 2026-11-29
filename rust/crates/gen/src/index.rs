@@ -16,15 +16,15 @@ use crate::tiles::realise_tiles;
 use crate::validate::run_lints;
 
 /// The seed of attempt `n`: `childSeed(hashStr(seedStr), 'attempt' + n)`.
-pub fn attempt_seed(seed_str: &str, n: f64) -> f64 {
+pub fn attempt_seed(seed_str: &str, n: f64) -> u32 {
     child_seed(hash_str(seed_str), &format!("attempt{}", jsnum::to_js_string(n)))
 }
 
 /// The start of `attempt(seedStr, S, n)`: the attempt's seed and its blueprint, traced as the TS
 /// traces them (`attempt`, then `blueprint`). An `Err` is what `buildBlueprint` throws.
-pub fn attempt_blueprint(seed_str: &str, s: &GenSettings, n: f64) -> Result<(f64, Blueprint), String> {
+pub fn attempt_blueprint(seed_str: &str, s: &GenSettings, n: f64) -> Result<(u32, Blueprint), String> {
     let seed = attempt_seed(seed_str, n);
-    trace("attempt", || CV::Obj(vec![("n".into(), CV::Num(n)), ("seed".into(), CV::Num(seed))]));
+    trace("attempt", || CV::Obj(vec![("n".into(), CV::Num(n)), ("seed".into(), CV::Num(f64::from(seed)))]));
     let bp = build_blueprint(seed, s)?;
     trace("blueprint", || blueprint_cv(&bp));
     Ok((seed, bp))

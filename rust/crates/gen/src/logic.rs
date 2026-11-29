@@ -58,7 +58,7 @@ pub(crate) fn connected(p: &Partition) -> bool {
 
 /// What the rest of `buildBlueprint` shares once the land is laid out (the TS closes over these).
 pub(crate) struct Layout {
-    pub seed: f64,
+    pub seed: u32,
     pub gw: usize,
     pub gh: usize,
     pub land: canon::U8a,
@@ -154,7 +154,7 @@ pub fn graph_of(ctx: &Ctx, locs: &[Loc]) -> LogicGraph {
     }
 }
 
-pub fn build_blueprint(seed: f64, s: &GenSettings) -> Result<Blueprint, String> {
+pub fn build_blueprint(seed: u32, s: &GenSettings) -> Result<Blueprint, String> {
     let mut ctx = Ctx::new(s.clone());
     for d in BASE_ITEMS.iter().cloned() {
         ctx.item(d);

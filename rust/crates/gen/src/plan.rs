@@ -94,7 +94,7 @@ pub fn make_plan(rng: &mut Rng, ctx: &mut Ctx) -> Plan {
     }
     let mut i = treasure.len() as f64;
     while i < s.dungeons {
-        let at = rng.range(math::min(1.0, seq.len() as f64), seq.len() as f64) as usize;
+        let at = rng.range(seq.len().min(1) as i32, seq.len() as i32) as usize;
         let d = dungeon(ctx, next_id(), None);
         seq.insert(at, d);
         i += 1.0;
@@ -103,7 +103,7 @@ pub fn make_plan(rng: &mut Rng, ctx: &mut Ctx) -> Plan {
         let &(name, icon) = rng.pick(QUEST_ITEMS);
         let q = ctx.item(ItemDef { id: "quest:favor".into(), name: name.into(), kind: ItemKind::Quest, icon: icon.into(), color: "#f0c674".into(), container: None, base_cap: None, upgrades: None });
         let flag = ctx.item(ItemDef { id: "flag:favor".into(), name: "Guard's Trust".into(), kind: ItemKind::Flag, icon: "⚑".into(), color: "#f0c674".into(), container: None, base_cap: None, upgrades: None });
-        let at = rng.range(0.0, seq.len() as f64) as usize;
+        let at = rng.range(0, seq.len() as i32) as usize;
         let fixed = || Some(PayloadData { fixed: Some(true), ..Default::default() });
         let a = item(ctx, next_id(), &q, fixed());
         let b = add(ctx, Payload { needs: Some(has(&q, None)), data: fixed(), ..Payload::new(next_id(), PayloadKind::Favor, vec![flag]) });
@@ -134,11 +134,11 @@ pub fn make_plan(rng: &mut Rng, ctx: &mut Ctx) -> Plan {
         seq.insert(at, p);
     };
     if s.underworld {
-        let want = rng.range(2.0, 3.0);
+        let want = f64::from(rng.range(2, 3));
         wrap(ctx, rng, &mut seq, SubWorld::Under, want, 0.15, 0.6);
     }
     if s.sky {
-        let want = rng.range(1.0, 2.0);
+        let want = f64::from(rng.range(1, 2));
         wrap(ctx, rng, &mut seq, SubWorld::Sky, want, 0.6, 1.0);
     }
 
