@@ -67,3 +67,11 @@ Bugs and oddities the port found in the TS, fixed in the Rust engine once it was
   the lints and the page's map never saw them, and their edges led outside the graph. The tunnel's
   zones are now added to the list as it is dug. Test: `gen/tests/fixed_after_parity.rs`
   `tunnel_rooms_are_graph_zones`.
+- **A corner fill taken back kept the wall's lip** (gen, `fill_corners`). A floor tile in a cave
+  corner is raised to wall, then put back when the result is not a clean corner; the put-back
+  restored ground, level, solidity and zone, but not the lip `raise` had copied from the wall, so a
+  floor tile could keep a wall's lip. Everything `raise` changes is now saved and restored. The
+  TS's separate `jambLate` was the same rule as `jamb`; the port already shares one. Test:
+  `gen` `settle_shape::tests::undone_fill_restores_the_lip`.
+- **The unused `tower` array** (gen, `initStack`) was never ported; only a note about it was left,
+  now removed.

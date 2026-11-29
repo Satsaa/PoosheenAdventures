@@ -269,8 +269,8 @@ pub fn settle_shape(dim: &mut Dimension, keep_tile: &dyn Fn(usize) -> bool, gate
             }
         }
     }
-    // (the sides of a gap one tile wide stay square: a gateway or a doorway through a wall has upright jambs)
-    // (settling again keeps the cuts there are, where they still are corners: `jambLate`, the same rule)
+    // (the sides of a gap one tile wide stay square: a gateway or a doorway through a wall has upright
+    // jambs; settling again keeps the cuts there are by the same rule)
     let jamb = |dim: &Dimension, i: usize| -> bool {
         let l = lift_at(dim, i);
         for d in [1i64, -1, w as i64, -(w as i64)] {
@@ -458,16 +458,39 @@ fn fill_corners(dim: &mut Dimension, keep: &dyn Fn(&Dimension, usize) -> bool, s
         if [i - 1, i + 1, i - w, i + w].iter().any(|j| filled.contains(j)) || !spare(dim, i) {
             continue;
         }
-        let (g, e, z) = (dim.ground[i], dim.elev[i], dim.zone[i]);
+        let was = Floor::of(dim, i);
         raise(dim, i, a);
         if corner_at(dim, i) && !thin_at(dim, i, 0.0) {
             set_cut(dim, i, 1);
             filled.insert(i);
         } else {
-            dim.ground[i] = g;
-            dim.elev[i] = e;
-            dim.solid[i] = 0;
-            dim.zone[i] = z;
+            was.restore(dim, i);
+        }
+    }
+}
+
+/// What `raise` changes on a floor tile, to put it back when the fill is not kept.
+struct Floor {
+    ground: u8,
+    elev: i8,
+    solid: u8,
+    deco: u8,
+    zone: i32,
+    lip: Option<u8>,
+}
+
+impl Floor {
+    fn of(dim: &Dimension, i: usize) -> Self {
+        Floor { ground: dim.ground[i], elev: dim.elev[i], solid: dim.solid[i], deco: dim.deco[i], zone: dim.zone[i], lip: dim.lip.as_ref().map(|l| l[i]) }
+    }
+    fn restore(self, dim: &mut Dimension, i: usize) {
+        dim.ground[i] = self.ground;
+        dim.elev[i] = self.elev;
+        dim.solid[i] = self.solid;
+        dim.deco[i] = self.deco;
+        dim.zone[i] = self.zone;
+        if let (Some(lip), Some(v)) = (dim.lip.as_mut(), self.lip) {
+            lip[i] = v;
         }
     }
 }
@@ -546,5 +569,32 @@ fn trim_cave_edge(dim: &mut Dimension, keep: &dyn Fn(&Dimension, usize) -> bool)
         if cut_at(dim, i) && !corner_at(dim, i) {
             set_cut(dim, i, 0);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tile_util::new_dim;
+    use pcore::types::DimKind;
+
+    /// A corner fill that is taken back leaves the floor tile as it was, its lip included.
+    #[test]
+    fn undone_fill_restores_the_lip() {
+        let mut dim = new_dim("t", "t", DimKind::Underworld, 4, 4, 4, 4, None);
+        dim.lip = Some(canon::U8a(vec![0; 16]));
+        let (i, a) = (5, 6);
+        dim.ground[a] = T::CAVEWALL;
+        dim.elev[a] = 2;
+        dim.solid[a] = 1;
+        dim.lip.as_mut().unwrap()[a] = 1;
+        dim.ground[i] = T::CAVE;
+        dim.zone[i] = 3;
+        let before = dim.clone();
+        let was = Floor::of(&dim, i);
+        raise(&mut dim, i, a);
+        assert_eq!(dim.lip.as_ref().unwrap()[i], 1);
+        was.restore(&mut dim, i);
+        assert!(dim == before, "the floor tile is not as it was");
     }
 }
