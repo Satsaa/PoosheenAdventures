@@ -10,6 +10,7 @@ use super::tree::css_escape;
 use crate::dom::{append, h, query_all, replace_children, s, toggle_class, El};
 use jsnum::coll::cmp_utf16;
 use jsnum::math::hypot2;
+use indexmap::IndexSet;
 use jsnum::{to_fixed, to_js_string, JsMap, JsSet};
 use pcore::req::{fmt_req, req_items, TIME_ITEM};
 use pcore::types::{Edge, GateKind, HKind, HNode, Phase, Req, World};
@@ -147,7 +148,7 @@ impl TabView for GraphTab {
         append(&svg, defs);
 
         let mut obstacles: Vec<Rect> = Vec::new();
-        let reachable = |r: &RNode| state.reachable.has(&r.loc);
+        let reachable = |r: &RNode| state.reachable.contains(&r.loc);
                 let n = to_js_string;
 
         // bands
@@ -230,7 +231,7 @@ impl TabView for GraphTab {
                 let phases: Vec<Phase> = ph.iter().copied().collect();
                 recs.push(EdgeRec { e: (*e).clone(), path, reach, label: None, timed: !phases.is_empty() });
                 if !label.is_empty() {
-                    let mut items = JsSet::new();
+                    let mut items = IndexSet::new();
                     req_items(&e.req, &mut items);
                     let first = items.iter().find(|x| !(!phases.is_empty() && x.as_str() == TIME_ITEM)).cloned();
                     let def = first.and_then(|f| world.items.get(&f));

@@ -229,3 +229,32 @@ impl<T: Bin + std::hash::Hash + Eq + Clone> Bin for jsnum::JsSet<T> {
         Ok(s)
     }
 }
+
+/// `IndexMap`: its entries in order.
+impl<K: Bin + std::hash::Hash + Eq, V: Bin> Bin for indexmap::IndexMap<K, V> {
+    fn put(&self, o: &mut Vec<u8>) {
+        put_len(self.len(), o);
+        for (k, v) in self {
+            k.put(o);
+            v.put(o);
+        }
+    }
+    fn get(r: &mut Reader) -> crate::Result<Self> {
+        let n = r.len()?;
+        (0..n).map(|_| Ok((K::get(r)?, V::get(r)?))).collect()
+    }
+}
+
+/// `IndexSet`: its values in order.
+impl<T: Bin + std::hash::Hash + Eq> Bin for indexmap::IndexSet<T> {
+    fn put(&self, o: &mut Vec<u8>) {
+        put_len(self.len(), o);
+        for x in self {
+            x.put(o);
+        }
+    }
+    fn get(r: &mut Reader) -> crate::Result<Self> {
+        let n = r.len()?;
+        (0..n).map(|_| T::get(r)).collect()
+    }
+}

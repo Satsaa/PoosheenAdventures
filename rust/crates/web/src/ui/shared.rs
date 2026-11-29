@@ -3,6 +3,7 @@
 //! index over the World.
 
 use crate::dom::{h, media, s, El};
+use indexmap::IndexMap;
 use jsnum::{math, JsMap, JsSet};
 use pcore::req::{eval_req, Caps};
 use pcore::types::{Check, Edge, HKind, HNode, Loc, MapObject, Npc, ObjKind, Phase, Req, Source, World};
@@ -221,9 +222,9 @@ pub fn focus_loc_of(ix: &Index, n: &HNode) -> Option<String> {
 }
 
 pub fn caps_of(world: &World, state: &WorldState) -> Caps {
-    let mut inv = JsMap::new();
+    let mut inv = IndexMap::new();
     for (k, v) in state.inv.entries() {
-        inv.set(k.clone(), *v);
+        inv.insert(k.clone(), *v);
     }
     Caps { inv, renewable: state.renewable.clone(), any_time: Some(world.graph.time_flows) }
 }

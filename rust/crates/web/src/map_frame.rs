@@ -91,7 +91,7 @@ impl St {
     /// current fade of an object: alpha (0 = gone) and the done look it is fading from
     fn fade_of(&mut self, o: &MapObject, dt: f64) -> (f64, Option<bool>, f64) {
         let Some(f) = self.fades.get_mut(&o.id) else {
-            return (if self.state.hidden.has(&o.id) { 0.0 } else { 1.0 }, None, 1.0);
+            return (if self.state.hidden.contains(&o.id) { 0.0 } else { 1.0 }, None, 1.0);
         };
         let step = dt / FADE_SECS;
         f.a = if f.show { math::min(1.0, f.a + step) } else { math::max(0.0, f.a - step) };
@@ -158,7 +158,7 @@ impl Inner {
             let (owner, zf, reach) = (&m.owner, st.zone_fog.as_ref(), st.state.reachable.is_some());
             let fresh = &st.state.fresh;
             let fogged = |i: usize| reach && owner[i] >= 0 && zf.is_some_and(|f| f.get(owner[i] as usize) == Some(&1));
-            let fr = |i: usize| !fresh.is_empty() && owner[i] >= 0 && fresh.has(&d.zone_loc[owner[i] as usize]);
+            let fr = |i: usize| !fresh.is_empty() && owner[i] >= 0 && fresh.contains(&d.zone_loc[owner[i] as usize]);
             lit.set_mask(d, DimMetaIn { ve: &m.ve, void_elev: m.void_elev }, &fogged, &fr);
         }
         // objects near the view, with fades; characters become actors
@@ -178,7 +178,7 @@ impl Inner {
             if fa <= 0.0 {
                 continue;
             }
-            let done = st.state.done.has(&o.id);
+            let done = st.state.done.contains(&o.id);
             let mut z = if o.x >= 0.0 && o.y >= 0.0 && o.x < d.w && o.y < d.h { st.stand_t((o.y * d.w + o.x) as usize) } else { 0.0 };
             let mut act = None;
             if is_actor_obj(o) {

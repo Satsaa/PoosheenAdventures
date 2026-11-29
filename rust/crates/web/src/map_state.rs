@@ -3,7 +3,8 @@
 //! `map_view.rs` and `map_api.rs`.
 
 use canon::{F32a, I32a};
-use jsnum::{math, JsSet};
+use indexmap::IndexSet;
+use jsnum::math;
 use pcore::rng::hash_str;
 use pcore::types::{Dimension, MapObject, World};
 use render::compose::Layout;
@@ -27,13 +28,13 @@ pub(crate) const NO_GL_MSG: &str = "This map needs WebGL2, which this browser or
 #[derive(Clone, Default)]
 pub struct MapState {
     /// logic zones the player can currently reach; tiles whose zone's LocId is not in here are fogged. None = no fog
-    pub reachable: Option<JsSet<String>>,
+    pub reachable: Option<IndexSet<String>>,
     /// zones that became reachable in the current step: give them a brief highlight pulse
-    pub fresh: JsSet<String>,
+    pub fresh: IndexSet<String>,
     /// object ids to not draw at all (e.g. NPC stages that are not active)
-    pub hidden: JsSet<String>,
+    pub hidden: IndexSet<String>,
     /// object ids drawn in their "done" look
-    pub done: JsSet<String>,
+    pub done: IndexSet<String>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -295,7 +296,7 @@ impl St {
             self.zone_fog = None;
             return;
         };
-        let f = d.zone_loc.iter().map(|z| if r.has(z) { 0 } else { 1 }).collect();
+        let f = d.zone_loc.iter().map(|z| if r.contains(z) { 0 } else { 1 }).collect();
         self.zone_fog = Some(f);
     }
 

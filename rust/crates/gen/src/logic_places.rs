@@ -8,6 +8,7 @@ use pcore::req::{all, at, has, req_items, use_, NONE};
 use pcore::rng::{child_seed, Rng};
 use pcore::types::{CheckKind, DimKind, GateKind, HEdge, ItemId, Loc, Npc, NpcStage, ObjKind, Phase, Req};
 use std::cell::RefCell;
+use std::collections::HashSet;
 
 use crate::blueprint::{Ctx, EdgeExtra, Feature, ObjTpl, PId, PayloadKind, RegionId, SubWorld};
 use crate::dungeon::{lower_first, single_room};
@@ -347,7 +348,7 @@ pub(crate) fn after_over(lay: &Layout, ctx: &mut Ctx, plan: &Plan, over: usize, 
         }
     }
     // every tool should open something somewhere: a tool no edge asks for gets its own secret alcove
-    let mut asked: JsSet<ItemId> = JsSet::new();
+    let mut asked: HashSet<ItemId> = HashSet::new();
     for e in &ctx.edges {
         req_items(&e.req, &mut asked);
     }
@@ -357,7 +358,7 @@ pub(crate) fn after_over(lay: &Layout, ctx: &mut Ctx, plan: &Plan, over: usize, 
         if t == "sundial" && !s.time_doors {
             continue;
         }
-        if asked.has(&t) || g.spends.as_ref().is_some_and(|sp| asked.has(sp)) {
+        if asked.contains(&t) || g.spends.as_ref().is_some_and(|sp| asked.contains(sp)) {
             continue;
         }
         let r = *drng.pick(&roomy);

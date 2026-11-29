@@ -207,7 +207,7 @@ fn tool_outcome(w: &World, ix: &Index, id: &str, off: bool, focus_loc: &FocusLoc
         asks.push(s);
     }
     let mentions = |r: &pcore::types::Req| {
-        let mut s = jsnum::JsSet::new();
+        let mut s = Vec::new();
         req_items(r, &mut s);
         let hit = s.iter().any(|x: &String| asks.contains(x));
         hit

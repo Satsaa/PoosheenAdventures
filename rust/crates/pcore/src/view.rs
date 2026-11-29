@@ -5,7 +5,9 @@ use crate::record::Record;
 use crate::req::{eval_req, Caps};
 use crate::types::{GateKind, ItemId, LocId, Phase, World};
 use canon::{Canon, CV};
-use jsnum::{math, JsSet};
+use indexmap::IndexSet;
+use jsnum::math;
+use std::collections::HashSet;
 
 /// Day runs from 6:00 to 18:00.
 pub fn phase_at(hours: f64) -> Phase {
@@ -16,27 +18,28 @@ pub fn phase_at(hours: f64) -> Phase {
     }
 }
 
+/// The sets keep the order their members were added in: dumps write them in that order.
 #[derive(Clone, Debug)]
 pub struct WorldState {
     pub sphere: f64,
     /** time of day, 0..24 */
     pub hours: f64,
     pub phase: Phase,
-    pub reachable: JsSet<LocId>,
-    pub fresh: JsSet<LocId>,
+    pub reachable: IndexSet<LocId>,
+    pub fresh: IndexSet<LocId>,
     pub inv: Record<f64>,
-    pub renewable: JsSet<ItemId>,
+    pub renewable: IndexSet<ItemId>,
     /** map object ids: opened chests, cleared gates, unlocked doors */
-    pub done: JsSet<String>,
+    pub done: IndexSet<String>,
     /** map object ids of NPC stages that are not the active one */
-    pub hidden: JsSet<String>,
+    pub hidden: IndexSet<String>,
     /** active stage index per npc id; -1 while the NPC has not appeared */
     pub npc_stage: Record<f64>,
     /** items picked up in exactly this sphere */
     pub gained: Vec<ItemId>,
 }
 
-fn set_cv(s: &JsSet<String>) -> CV {
+fn set_cv(s: &IndexSet<String>) -> CV {
     CV::Set(s.iter().map(|x| CV::Str(x.clone())).collect())
 }
 
@@ -74,28 +77,28 @@ pub fn state_at(world: &World, k: f64, hours: f64) -> WorldState {
         renewable: sp.map(|s| s.renewable.iter().cloned().collect()).unwrap_or_default(),
         any_time: Some(world.graph.time_flows),
     };
-    let mut reachable: JsSet<LocId> = JsSet::new();
-    let mut fresh: JsSet<LocId> = JsSet::new();
+    let mut reachable: IndexSet<LocId> = IndexSet::new();
+    let mut fresh: IndexSet<LocId> = IndexSet::new();
     for (loc, &s) in sol.loc_sphere.entries() {
         if s <= k {
-            reachable.add(loc.clone());
+            reachable.insert(loc.clone());
         }
         if s == k {
-            fresh.add(loc.clone());
+            fresh.insert(loc.clone());
         }
     }
-    let mut done: JsSet<String> = JsSet::new();
+    let mut done: IndexSet<String> = IndexSet::new();
     for (check, &s) in sol.check_sphere.entries() {
         if s <= k {
-            done.add(format!("o.{check}"));
+            done.insert(format!("o.{check}"));
         }
     }
     // spheres.slice(0, k + 1)
     let end = (math::trunc(k + 1.0) as usize).min(sol.spheres.len());
-    let unlocked: JsSet<String> = sol.spheres[..end].iter().flat_map(|s| s.opened.iter().cloned()).collect();
+    let unlocked: HashSet<&str> = sol.spheres[..end].iter().flat_map(|s| s.opened.iter().map(String::as_str)).collect();
     for e in &world.graph.edges {
         let open = if e.lock.as_deref().is_some_and(|l| !l.is_empty()) {
-            unlocked.has(e.id.as_str())
+            unlocked.contains(e.id.as_str())
         } else {
             e.gate != GateKind::Open
                 && e.gate != GateKind::Ledge
@@ -105,10 +108,10 @@ pub fn state_at(world: &World, k: f64, hours: f64) -> WorldState {
                 && eval_req(&e.req, &caps, &world.items)
         };
         if open {
-            done.add(format!("g.{}", e.id));
+            done.insert(format!("g.{}", e.id));
         }
     }
-    let mut hidden: JsSet<String> = JsSet::new();
+    let mut hidden: IndexSet<String> = IndexSet::new();
     let mut npc_stage: Record<f64> = Record::new();
     for n in &world.npcs {
         let mut active = -1.0; // -1: this NPC has not appeared yet
@@ -121,7 +124,7 @@ pub fn state_at(world: &World, k: f64, hours: f64) -> WorldState {
         // an NPC that keeps hours is simply not out at the wrong time of day
         for (i, st) in n.stages.iter().enumerate() {
             if i as f64 != active || st.phase.is_some_and(|p| p != phase) {
-                hidden.add(format!("o.{}.{i}", n.id));
+                hidden.insert(format!("o.{}.{i}", n.id));
             }
         }
     }
@@ -129,7 +132,7 @@ pub fn state_at(world: &World, k: f64, hours: f64) -> WorldState {
     for d in &world.dims {
         for o in &d.objects {
             if o.phase.is_some_and(|p| p != phase) {
-                hidden.add(o.id.clone());
+                hidden.insert(o.id.clone());
             }
         }
     }

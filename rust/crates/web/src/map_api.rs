@@ -119,8 +119,8 @@ impl MapView {
         if let (Some(world), false) = (st.world.clone(), st.reduced) {
             for d in &world.dims {
                 for o in &d.objects {
-                    let (was_shown, is_shown) = (!st.state.hidden.has(&o.id), !s.hidden.has(&o.id));
-                    let (was_done, is_done) = (st.state.done.has(&o.id), s.done.has(&o.id));
+                    let (was_shown, is_shown) = (!st.state.hidden.contains(&o.id), !s.hidden.contains(&o.id));
+                    let (was_done, is_done) = (st.state.done.contains(&o.id), s.done.contains(&o.id));
                     if was_shown == is_shown && was_done == is_done {
                         continue;
                     }

@@ -3,7 +3,9 @@
 
 use canon::serde_json::{Map, Number, Value};
 use canon::{Canon, CV};
-use jsnum::{math, JsSet};
+use indexmap::IndexSet;
+use jsnum::math;
+use std::collections::HashSet;
 use pcore::record::Record;
 use pcore::req::{all, any, at, capacity, eval_req, fmt_req, has, open_now, req_items, use_, Caps, NONE};
 use jsnum::conv::to_u32;
@@ -221,9 +223,9 @@ pub fn solve_dump(w: &World) -> CV {
     let target = sol.spheres.last().and_then(|s| s.new_locs.first()).cloned().unwrap_or_else(|| w.graph.start.clone());
     let required = required_for(&w.graph, &w.items, &target, &tools);
     let locs = &w.graph.locs;
-    let blocked: JsSet<String> = locs.iter().enumerate().filter(|(i, _)| i % 97 == 50).map(|(_, l)| l.id.clone()).collect();
-    let skip: JsSet<String> = w.graph.checks.iter().enumerate().filter(|(i, _)| i % 5 == 1).map(|(_, c)| c.id.clone()).collect();
-    let without: JsSet<String> = ["bow".to_owned()].into_iter().collect();
+    let blocked: HashSet<String> = locs.iter().enumerate().filter(|(i, _)| i % 97 == 50).map(|(_, l)| l.id.clone()).collect();
+    let skip: HashSet<String> = w.graph.checks.iter().enumerate().filter(|(i, _)| i % 5 == 1).map(|(_, c)| c.id.clone()).collect();
+    let without = HashSet::from(["bow".to_owned()]);
     let opts = SolveOpts {
         start: None,
         inv: Some(vec![("sword".into(), 1.0), ("key:d1".into(), 2.0)]),
@@ -265,7 +267,7 @@ pub fn req_dump(w: &World) -> CV {
         reqs.iter()
             .enumerate()
             .map(|(i, r)| {
-                let mut items = JsSet::new();
+                let mut items = IndexSet::new();
                 req_items(r, &mut items);
                 CV::Arr(vec![
                     CV::Str(fmt_req(r, &w.items)),

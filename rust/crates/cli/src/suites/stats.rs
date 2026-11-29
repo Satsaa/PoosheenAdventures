@@ -2,7 +2,8 @@
 
 use super::{fixed_num, generate, js, json_obj, json_str, name_of, per_seed, Log};
 use content::PROGRESSION_TOOLS;
-use jsnum::{JsMap, JsSet};
+use jsnum::JsMap;
+use std::collections::HashSet;
 use pcore::req::req_items;
 use pcore::solver::required_for;
 use std::ops::Range;
@@ -16,13 +17,13 @@ struct Seed {
 
 fn one(i: usize) -> Seed {
     let w = generate(&format!("st{i}"), &serde_json::json!({})).unwrap_or_else(|e| panic!("st{i}: {e}"));
-    let mut used = JsSet::new();
+    let mut used = HashSet::new();
     let mut gates = Vec::new();
     for e in &w.graph.edges {
         req_items(&e.req, &mut used);
         gates.push(name_of(&e.gate));
     }
-    let dead = PROGRESSION_TOOLS.iter().filter(|&&t| !used.has(t) && !(t == "bombBag" && used.has("bombs")) && !(t == "bow" && used.has("arrows"))).count();
+    let dead = PROGRESSION_TOOLS.iter().filter(|&&t| !used.contains(t) && !(t == "bombBag" && used.contains("bombs")) && !(t == "bow" && used.contains("arrows"))).count();
     let goal_loc = &w.graph.checks.iter().find(|c| c.item == w.graph.goal).expect("the goal's check").loc;
     let tools: Vec<String> = PROGRESSION_TOOLS.iter().map(|t| t.to_string()).collect();
     let req = required_for(&w.graph, &w.items, goal_loc, &tools);

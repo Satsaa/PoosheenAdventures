@@ -1,7 +1,9 @@
 //! Port of `demo/src/gen/validate.ts`.
 //! Lints: every promise the generator makes is re-checked on the finished graph.
 
+use indexmap::IndexSet;
 use jsnum::{JsMap, JsSet};
+use std::collections::HashSet;
 use pcore::record::Record;
 use pcore::req::{eval_req, req_items, Caps};
 use pcore::solver::{solve, SolveOpts};
@@ -12,11 +14,11 @@ type Items = Record<ItemDef>;
 /// For every item a requirement mentions: the zones still reachable in a world without it.
 /// One solve per item answers "what must a player own to stand in zone Z" for every zone at once.
 pub fn required_table(g: &LogicGraph, items: &Items) -> JsMap<ItemId, Record<f64>> {
-    let mut mentioned: JsSet<ItemId> = JsSet::new();
+    let mut mentioned: IndexSet<ItemId> = IndexSet::new();
     for e in &g.edges {
         req_items(&e.req, &mut mentioned);
         if let Some(l) = &e.lock {
-            mentioned.add(format!("key:{l}"));
+            mentioned.insert(format!("key:{l}"));
         }
     }
     for c in &g.checks {
@@ -29,16 +31,16 @@ pub fn required_table(g: &LogicGraph, items: &Items) -> JsMap<ItemId, Record<f64
     for it in snapshot {
         if let Some(def) = items.get(&it) {
             if let Some(c) = &def.container {
-                mentioned.add(c.clone());
+                mentioned.insert(c.clone());
             }
             for u in def.upgrades.iter().flatten() {
-                mentioned.add(u.item.clone());
+                mentioned.insert(u.item.clone());
             }
         }
     }
     let mut table = JsMap::new();
     for it in mentioned.iter() {
-        let without: JsSet<ItemId> = [it.clone()].into_iter().collect();
+        let without = HashSet::from([it.clone()]);
         table.set(it.clone(), solve(g, items, &SolveOpts { without: Some(&without), ..Default::default() }).loc_sphere);
     }
     table
@@ -53,13 +55,13 @@ pub fn one_way_safe(g: &LogicGraph, items: &Items, e: &Edge, table: &JsMap<ItemI
             must.add(it.clone());
         }
     }
-    let mut ri = JsSet::new();
+    let mut ri = Vec::new();
     req_items(&e.req, &mut ri);
-    for it in ri.iter() {
-        must.add(it.clone());
+    for it in ri {
+        must.add(it);
     }
     let inv: Vec<(ItemId, f64)> = must.iter().map(|it| (it.clone(), g.checks.iter().filter(|c| &c.item == it).count() as f64)).collect();
-    let skip: JsSet<String> = g.checks.iter().filter(|c| must.has(&c.item)).map(|c| c.id.clone()).collect();
+    let skip: HashSet<String> = g.checks.iter().filter(|c| must.has(&c.item)).map(|c| c.id.clone()).collect();
     let s = solve(g, items, &SolveOpts { start: Some(e.b.clone()), inv: Some(inv), skip_checks: Some(&skip), ..Default::default() });
     s.loc_sphere.get(&g.start).is_some() || s.ok
 }
@@ -205,9 +207,9 @@ pub fn run_lints(g: &LogicGraph, items: &Items, sol: &Solution, npcs: &[Npc], tr
     let mut cap_bad: Vec<String> = Vec::new();
     let mut nodes = 0;
     let item_name = |m: &ItemId| items.get(m).map_or_else(|| m.clone(), |d| d.name.clone());
-    fn collect(m: &HNode, inside: &mut JsSet<LocId>) {
+    fn collect(m: &HNode, inside: &mut HashSet<LocId>) {
         for l in &m.locs {
-            inside.add(l.clone());
+            inside.insert(l.clone());
         }
         for c in &m.children {
             collect(c, inside);
@@ -218,9 +220,9 @@ pub fn run_lints(g: &LogicGraph, items: &Items, sol: &Solution, npcs: &[Npc], tr
     while let Some(n) = stack.pop() {
         if !n.locs.is_empty() && !n.entry_caps.is_empty() && n.kind != HKind::Game {
             nodes += 1;
-            let mut inside = JsSet::new();
+            let mut inside = HashSet::new();
             collect(n, &mut inside);
-            if !inside.has(&g.start) {
+            if !inside.contains(&g.start) {
                 let s = solve(g, items, &SolveOpts { blocked: Some(&inside), ..Default::default() });
                 let got: JsSet<&ItemId> = s.spheres.iter().flat_map(|sp| sp.collected.iter().map(|c| &c.item)).collect();
                 let miss: Vec<&ItemId> = n.entry_caps.iter().filter(|c| !got.has(c)).collect();
@@ -249,7 +251,7 @@ pub fn run_lints(g: &LogicGraph, items: &Items, sol: &Solution, npcs: &[Npc], tr
                     continue;
                 }
                 nodes += 1;
-                let blocked: JsSet<LocId> = r.locs.iter().cloned().collect();
+                let blocked: HashSet<LocId> = r.locs.iter().cloned().collect();
                 let s = solve(&sub, items, &SolveOpts { blocked: Some(&blocked), inv: Some(inv.clone()), ..Default::default() });
                 let got: JsSet<&ItemId> = n.entry_caps.iter().chain(s.spheres.iter().flat_map(|sp| sp.collected.iter().map(|c| &c.item))).collect();
                 let miss: Vec<&ItemId> = r.entry_caps.iter().filter(|c| !got.has(c)).collect();

@@ -15,18 +15,19 @@
 use crate::record::Record;
 use crate::req::{eval_req, owned, Caps};
 use crate::types::{Collected, Edge, ItemDef, ItemId, LocId, LogicGraph, Solution, Sphere};
-use jsnum::{JsMap, JsSet};
+use indexmap::{IndexMap, IndexSet};
+use std::collections::{HashMap, HashSet};
 
 #[derive(Clone, Debug, Default)]
 pub struct SolveOpts<'a> {
     pub start: Option<LocId>,
     pub inv: Option<Vec<(ItemId, f64)>>,
     /** pretend these items do not exist (used for "is item X required for Y" analysis) */
-    pub without: Option<&'a JsSet<ItemId>>,
+    pub without: Option<&'a HashSet<ItemId>>,
     /** skip these checks */
-    pub skip_checks: Option<&'a JsSet<String>>,
+    pub skip_checks: Option<&'a HashSet<String>>,
     /** zones that may not be entered ("is X obtainable without going in here?") */
-    pub blocked: Option<&'a JsSet<LocId>>,
+    pub blocked: Option<&'a HashSet<LocId>>,
 }
 
 /// `e.lock` read as a truth value
@@ -37,19 +38,20 @@ fn has_lock(e: &Edge) -> bool {
 struct Search<'a> {
     g: &'a LogicGraph,
     items: &'a Record<ItemDef>,
-    without: Option<&'a JsSet<ItemId>>,
-    blocked: Option<&'a JsSet<LocId>>,
+    without: Option<&'a HashSet<ItemId>>,
+    blocked: Option<&'a HashSet<LocId>>,
     caps: Caps,
-    reach: JsSet<LocId>,
-    opened: JsSet<String>,
-    opened_by_scope: JsMap<String, f64>,
+    reach: HashSet<LocId>,
+    opened: HashSet<String>,
+    /** small keys spent per dungeon scope */
+    opened_by_scope: HashMap<String, usize>,
     /** edges by the zone they leave (both ends unless one-way) */
-    out: JsMap<LocId, Vec<usize>>,
-    checks_at: JsMap<LocId, Vec<usize>>,
+    out: HashMap<LocId, Vec<usize>>,
+    checks_at: HashMap<LocId, Vec<usize>>,
     /** edges leaving the reached set that were not passable yet: (edge, to) */
     pend: Vec<(usize, LocId)>,
-    /** unopened locked doors touching the reached set */
-    locks: JsMap<String, usize>,
+    /** unopened locked doors touching the reached set, in the order they were met */
+    locks: IndexMap<String, usize>,
     /** checks in reached zones that could not be collected yet */
     pend_checks: Vec<usize>,
 }
@@ -60,7 +62,7 @@ impl Search<'_> {
         while changed {
             changed = false;
             for s in &self.g.sources {
-                if self.caps.renewable.has(s.gives.as_str()) || self.without.is_some_and(|w| w.has(s.gives.as_str())) || !self.reach.has(s.loc.as_str()) {
+                if self.caps.renewable.contains(s.gives.as_str()) || self.without.is_some_and(|w| w.contains(s.gives.as_str())) || !self.reach.contains(s.loc.as_str()) {
                     continue;
                 }
                 let def = self.items.get(&s.gives);
@@ -70,7 +72,7 @@ impl Search<'_> {
                     }
                 }
                 if eval_req(&s.req, &self.caps, self.items) {
-                    self.caps.renewable.add(s.gives.clone());
+                    self.caps.renewable.insert(s.gives.clone());
                     changed = true;
                 }
             }
@@ -78,7 +80,7 @@ impl Search<'_> {
     }
 
     fn enter(&mut self, u: &str, fresh: Option<&mut Vec<LocId>>) {
-        self.reach.add(u.to_owned());
+        self.reach.insert(u.to_owned());
         if let Some(f) = fresh {
             f.push(u.to_owned());
         }
@@ -87,13 +89,13 @@ impl Search<'_> {
             for ei in es {
                 let e = &g.edges[ei];
                 let v = if e.a == u { &e.b } else { &e.a };
-                if self.blocked.is_some_and(|b| b.has(v.as_str())) {
+                if self.blocked.is_some_and(|b| b.contains(v.as_str())) {
                     continue;
                 }
-                if has_lock(e) && !self.opened.has(e.id.as_str()) {
-                    self.locks.set(e.id.clone(), ei);
+                if has_lock(e) && !self.opened.contains(e.id.as_str()) {
+                    self.locks.insert(e.id.clone(), ei);
                 }
-                if !self.reach.has(v.as_str()) {
+                if !self.reach.contains(v.as_str()) {
                     self.pend.push((ei, v.clone()));
                 }
             }
@@ -120,11 +122,11 @@ impl Search<'_> {
             while i < self.pend.len() {
                 let p = self.pend[i].clone();
                 i += 1;
-                if self.reach.has(p.1.as_str()) {
+                if self.reach.contains(p.1.as_str()) {
                     continue;
                 }
                 let e = &g.edges[p.0];
-                if (has_lock(e) && !self.opened.has(e.id.as_str())) || !eval_req(&e.req, &self.caps, self.items) {
+                if (has_lock(e) && !self.opened.contains(e.id.as_str())) || !eval_req(&e.req, &self.caps, self.items) {
                     self.pend[keep] = p;
                     keep += 1;
                     continue;
@@ -135,25 +137,25 @@ impl Search<'_> {
             self.pend.truncate(keep);
             // worst-case small keys, per dungeon scope: a door between two reached rooms still counts,
             // because the player could spend a key on it
-            let mut frontier: JsMap<String, Vec<usize>> = JsMap::new();
+            let mut frontier: IndexMap<&str, Vec<usize>> = IndexMap::new();
             for &ei in self.locks.values() {
                 let e = &g.edges[ei];
                 if !eval_req(&e.req, &self.caps, self.items) {
                     continue;
                 }
-                frontier.get_or_insert_with(e.lock.clone().unwrap(), Vec::new).push(ei);
+                frontier.entry(e.lock.as_deref().unwrap()).or_default().push(ei);
             }
-            for (scope, fs) in frontier.iter() {
-                let left = self.caps.inv.get(format!("key:{scope}").as_str()).copied().unwrap_or(0.0) - self.opened_by_scope.get(scope.as_str()).copied().unwrap_or(0.0);
+            for (scope, fs) in frontier {
+                let spent = self.opened_by_scope.get(scope).copied().unwrap_or(0);
+                let left = self.caps.inv.get(format!("key:{scope}").as_str()).copied().unwrap_or(0.0) - spent as f64;
                 if left >= fs.len() as f64 {
-                    for &ei in fs {
+                    for &ei in &fs {
                         let id = &g.edges[ei].id;
-                        self.opened.add(id.clone());
-                        self.locks.delete(id.as_str());
+                        self.opened.insert(id.clone());
+                        self.locks.shift_remove(id.as_str());
                         doors.push(id.clone());
                     }
-                    let n = self.opened_by_scope.get(scope.as_str()).copied().unwrap_or(0.0) + fs.len() as f64;
-                    self.opened_by_scope.set(scope.clone(), n);
+                    self.opened_by_scope.insert(scope.to_owned(), spent + fs.len());
                     progress = true;
                 }
             }
@@ -163,26 +165,26 @@ impl Search<'_> {
 }
 
 pub fn solve(g: &LogicGraph, items: &Record<ItemDef>, opts: &SolveOpts) -> Solution {
-    let inv: JsMap<ItemId, f64> = opts.inv.clone().unwrap_or_default().into_iter().collect();
-    let caps = Caps { inv, renewable: JsSet::new(), any_time: Some(g.time_flows) };
-    let mut done: JsSet<String> = JsSet::new();
+    let inv: IndexMap<ItemId, f64> = opts.inv.clone().unwrap_or_default().into_iter().collect();
+    let caps = Caps { inv, renewable: IndexSet::new(), any_time: Some(g.time_flows) };
+    let mut done: HashSet<&str> = HashSet::new();
     let mut loc_sphere: Record<f64> = Record::new();
     let mut check_sphere: Record<f64> = Record::new();
     let mut spheres: Vec<Sphere> = Vec::new();
 
-    let mut out: JsMap<LocId, Vec<usize>> = JsMap::new();
+    let mut out: HashMap<LocId, Vec<usize>> = HashMap::new();
     for (ei, e) in g.edges.iter().enumerate() {
-        out.get_or_insert_with(e.a.clone(), Vec::new).push(ei);
+        out.entry(e.a.clone()).or_default().push(ei);
         if e.one_way != Some(true) {
-            out.get_or_insert_with(e.b.clone(), Vec::new).push(ei);
+            out.entry(e.b.clone()).or_default().push(ei);
         }
     }
 
     // Incremental bookkeeping, so a solve costs about (edges + checks) x spheres instead of
     // rescanning the whole graph on every step. Large worlds run thousands of solves.
-    let mut checks_at: JsMap<LocId, Vec<usize>> = JsMap::new();
+    let mut checks_at: HashMap<LocId, Vec<usize>> = HashMap::new();
     for (ci, c) in g.checks.iter().enumerate() {
-        checks_at.get_or_insert_with(c.loc.clone(), Vec::new).push(ci);
+        checks_at.entry(c.loc.clone()).or_default().push(ci);
     }
     let mut st = Search {
         g,
@@ -190,13 +192,13 @@ pub fn solve(g: &LogicGraph, items: &Record<ItemDef>, opts: &SolveOpts) -> Solut
         without: opts.without,
         blocked: opts.blocked,
         caps,
-        reach: JsSet::new(),
-        opened: JsSet::new(),
-        opened_by_scope: JsMap::new(),
+        reach: HashSet::new(),
+        opened: HashSet::new(),
+        opened_by_scope: HashMap::new(),
         out,
         checks_at,
         pend: Vec::new(),
-        locks: JsMap::new(),
+        locks: IndexMap::new(),
         pend_checks: Vec::new(),
     };
     let start = opts.start.clone().unwrap_or_else(|| g.start.clone());
@@ -214,21 +216,20 @@ pub fn solve(g: &LogicGraph, items: &Record<ItemDef>, opts: &SolveOpts) -> Solut
         let mut waiting: Vec<usize> = Vec::new();
         for &ci in &st.pend_checks {
             let c = &g.checks[ci];
-            if opts.skip_checks.is_some_and(|s| s.has(c.id.as_str())) || opts.without.is_some_and(|w| w.has(c.item.as_str())) {
+            if opts.skip_checks.is_some_and(|s| s.contains(c.id.as_str())) || opts.without.is_some_and(|w| w.contains(c.item.as_str())) {
                 continue;
             }
             if !eval_req(&c.req, &st.caps, items) {
                 waiting.push(ci);
                 continue;
             }
-            done.add(c.id.clone());
+            done.insert(&c.id);
             check_sphere.set(c.id.clone(), k as f64);
             collected.push(Collected { check: c.id.clone(), item: c.item.clone() });
         }
         st.pend_checks = waiting;
         for c in &collected {
-            let n = st.caps.inv.get(c.item.as_str()).copied().unwrap_or(0.0) + 1.0;
-            st.caps.inv.set(c.item.clone(), n);
+            *st.caps.inv.entry(c.item.clone()).or_insert(0.0) += 1.0;
         }
         st.update_renewable();
         if locs.is_empty() && collected.is_empty() && doors.is_empty() {
@@ -249,7 +250,7 @@ pub fn solve(g: &LogicGraph, items: &Record<ItemDef>, opts: &SolveOpts) -> Solut
         spheres,
         loc_sphere,
         check_sphere,
-        unreached_checks: g.checks.iter().filter(|c| !done.has(c.id.as_str())).map(|c| c.id.clone()).collect(),
+        unreached_checks: g.checks.iter().filter(|c| !done.contains(c.id.as_str())).map(|c| c.id.clone()).collect(),
     }
 }
 
@@ -258,7 +259,7 @@ pub fn required_for(g: &LogicGraph, items: &Record<ItemDef>, target: &str, candi
     candidates
         .iter()
         .filter(|it| {
-            let without: JsSet<ItemId> = [(*it).clone()].into_iter().collect();
+            let without = HashSet::from([(*it).clone()]);
             solve(g, items, &SolveOpts { without: Some(&without), ..Default::default() }).loc_sphere.get(target).is_none()
         })
         .cloned()

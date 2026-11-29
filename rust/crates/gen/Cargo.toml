@@ -8,6 +8,7 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+indexmap = "2"
 jsnum = { path = "../jsnum" }
 pcore = { path = "../pcore" }
 content = { path = "../content" }

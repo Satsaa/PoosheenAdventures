@@ -8,6 +8,7 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+indexmap = "2"
 jsnum = { path = "../jsnum" }
 canon = { path = "../canon" }
 base64 = "0.22"

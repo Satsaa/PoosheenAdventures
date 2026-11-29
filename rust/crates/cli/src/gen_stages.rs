@@ -2,8 +2,9 @@
 //! inputs the same way (read that file for what each stage covers).
 
 use canon::{Canon, CV};
-use jsnum::{JsMap, JsSet};
+use jsnum::JsMap;
 use pcore::solver::{solve, SolveOpts};
+use std::collections::HashSet;
 use pcore::types::{DimKind, ItemKind, LogicGraph, World};
 
 fn kind_str(k: DimKind) -> String {
@@ -20,7 +21,7 @@ pub fn lints_dump(w: &World) -> CV {
     let mut tools: Vec<String> = w.items.keys().into_iter().cloned().collect();
     jsnum::sort_default_str(&mut tools);
     tools.retain(|id| w.items.get(id).unwrap().kind == ItemKind::Tool);
-    let first: JsSet<String> = tools.into_iter().take(1).collect();
+    let first: HashSet<String> = tools.into_iter().take(1).collect();
     let without = solve(&w.graph, &w.items, &SolveOpts { without: Some(&first), ..Default::default() });
     let mut drops: LogicGraph = w.graph.clone();
     for (i, e) in drops.edges.iter_mut().enumerate() {

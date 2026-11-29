@@ -1,7 +1,7 @@
 //! What test-features.ts measures on each world (`add(key, value)`, in the order it adds them).
 
 use content::{tile, T};
-use jsnum::JsSet;
+use std::collections::HashSet;
 use pcore::solver::{required_for, solve, SolveOpts};
 use pcore::types::{DimKind, Dimension, GateKind, ObjKind, Phase, Req, World};
 
@@ -57,7 +57,7 @@ pub fn measure(w: &World) -> [f64; 35] {
     let len = d.ground.len() as f64;
     let isles: Vec<_> = w.tree.children[0].children.iter().filter(|c| c.meta.island == Some(true)).collect();
     let dry = (!isles.is_empty()).then(|| {
-        let without: JsSet<String> = ["boat", "rupees"].iter().map(|s| s.to_string()).collect();
+        let without: HashSet<String> = ["boat", "rupees"].iter().map(|s| s.to_string()).collect();
         solve(g, &w.items, &SolveOpts { without: Some(&without), ..Default::default() })
     });
     let tunnels: Vec<&Dimension> = w.dims.iter().filter(|x| x.name.starts_with("Tunnel")).collect();

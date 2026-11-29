@@ -45,7 +45,7 @@ impl GraphTab {
     /// region nodes + satellites; returns the region labels still to place
     pub(super) fn nodes<'l>(&self, ctx: &TabCtx, ll: &'l Layout, node_layer: &Element, sat_lines: &Element) -> Vec<(&'l RNode, String)> {
         let (world, state, ix, cb) = (&ctx.world, &ctx.state, &ctx.ix, &ctx.cb);
-        let reachable = |r: &RNode| state.reachable.has(&r.loc);
+        let reachable = |r: &RNode| state.reachable.contains(&r.loc);
         for nd in ll.nodes.values() {
             for st in &nd.sats {
                 append(sat_lines, s("line").a("class", "pa-g-satline").a("x1", n(nd.x)).a("y1", n(nd.y)).a("x2", n(st.x)).a("y2", n(st.y)));
@@ -64,7 +64,7 @@ impl GraphTab {
                 if on { "reachable" } else { "not reachable yet" }
             );
             let river = nd.region.meta.biome.as_deref() == Some("river");
-            let fresh = state.fresh.has(&nd.loc);
+            let fresh = state.fresh.contains(&nd.loc);
             let mut g = s("g")
                 .a("class", format!("pa-g-node{}{}", if on { "" } else { " is-dim" }, if fresh { " is-fresh" } else { "" }))
                 .a("data-region", &nd.region.id)
@@ -89,8 +89,8 @@ impl GraphTab {
             for st in &nd.sats {
                 let empty = Vec::new();
                 let sub = ix.sub_locs.get(&st.place.id).unwrap_or(&empty);
-                let s_on = if !sub.is_empty() { sub.iter().any(|l| state.reachable.has(l)) } else { on && req_ok(world, state, &st.place.needs) };
-                let s_fresh = sub.iter().any(|l| state.fresh.has(l));
+                let s_on = if !sub.is_empty() { sub.iter().any(|l| state.reachable.contains(l)) } else { on && req_ok(world, state, &st.place.needs) };
+                let s_fresh = sub.iter().any(|l| state.fresh.contains(l));
                 let need = match &st.entry {
                     Some(en) if en.req != Req::None => &en.req,
                     _ => &st.place.needs,
@@ -150,7 +150,7 @@ impl GraphTab {
             append(
                 lbl_layer,
                 s("text")
-                    .a("class", format!("pa-g-rlabel{}", if state.reachable.has(&nd.loc) { "" } else { " is-dim" }))
+                    .a("class", format!("pa-g-rlabel{}", if state.reachable.contains(&nd.loc) { "" } else { " is-dim" }))
                     .a("data-region-label", &nd.region.id)
                     .a("x", n(r.x + r.w / 2.0))
                     .a("y", n(r.y + hgt / 2.0 + 0.5))

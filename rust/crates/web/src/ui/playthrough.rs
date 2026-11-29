@@ -5,7 +5,8 @@ use super::shared::{chip, phase_mark, req_phases, sel_loc, ChipOpts, Sel};
 use super::tab::{TabCtx, TabView};
 use super::tree::css_escape;
 use crate::dom::{append, h, query_all, radix_string, replace_children};
-use jsnum::{to_js_string, JsMap, JsSet};
+use indexmap::IndexMap;
+use jsnum::{to_js_string, JsSet};
 use pcore::req::capacity;
 use pcore::types::{ItemKind, Phase, World};
 use std::cell::RefCell;
@@ -40,9 +41,9 @@ fn short(name: Option<&str>) -> String {
 
 fn inventory(ctx: &TabCtx) -> Element {
     let (world, state) = (&ctx.world, &ctx.state);
-    let mut inv: JsMap<String, f64> = JsMap::new();
+    let mut inv: IndexMap<String, f64> = IndexMap::new();
     for (k, v) in state.inv.entries() {
-        inv.set(k.clone(), *v);
+        inv.insert(k.clone(), *v);
     }
     let own = |id: &str| inv.get(id).copied().unwrap_or(0.0);
     let items: Vec<_> = world.items.values();
@@ -65,7 +66,7 @@ fn inventory(ctx: &TabCtx) -> Element {
     }));
     let cons_chips = h("span").a("class", "pa-chips").ks(cons.iter().map(|c| {
         let cap = capacity(&world.items, &inv, &c.id);
-        let ren = state.renewable.has(&c.id);
+        let ren = state.renewable.contains(&c.id);
         let extra = if cap != 0.0 { format!("{}{}", to_js_string(cap), if ren { " ↻" } else { "" }) } else { "none".into() };
         let title = format!(
             "{}: {}{}",

@@ -66,7 +66,7 @@ impl Inner {
     fn draw_tooltip(&self, st: &St, o: &MapObject, x: f64, y: f64) {
         let ctx = &self.ctx;
         let label = if o.label.is_empty() { kind_str(o.kind) } else { &o.label };
-        let done = st.state.done.has(&o.id);
+        let done = st.state.done.contains(&o.id);
         let sub = match o.kind {
             ObjKind::Gate => format!("{}{}", gate_str(o.gate), if done { " · cleared" } else { "" }),
             ObjKind::Entrance => o.style.clone().filter(|s| !s.is_empty()).unwrap_or_else(|| "entrance".into()),
@@ -269,7 +269,7 @@ impl Inner {
         ctx.set_global_alpha(1.0);
         if let Some(hv) = st.hover {
             let ho = &d.objects[hv];
-            if !st.state.hidden.has(&ho.id) {
+            if !st.state.hidden.contains(&ho.id) {
                 let h = st.hits.iter().find(|q| q.o == hv);
                 if let Some(h) = h {
                     if sprites || pin_sel.contains(&hv) {

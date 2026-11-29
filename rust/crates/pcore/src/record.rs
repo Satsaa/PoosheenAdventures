@@ -7,16 +7,16 @@
 //! writes it; reading one back from a dump inserts the keys in the dump's (sorted) order.
 
 use canon::{Canon, CV};
-use jsnum::JsMap;
+use indexmap::IndexMap;
 
 #[derive(Clone, Debug)]
 pub struct Record<V> {
-    map: JsMap<String, V>,
+    map: IndexMap<String, V>,
 }
 
 impl<V> Default for Record<V> {
     fn default() -> Self {
-        Self { map: JsMap::new() }
+        Self { map: IndexMap::new() }
     }
 }
 
@@ -45,7 +45,7 @@ impl<V> Record<V> {
     }
     /// `k in obj` (own keys only)
     pub fn has(&self, k: &str) -> bool {
-        self.map.has(k)
+        self.map.contains_key(k)
     }
     /// `obj[k]`
     pub fn get(&self, k: &str) -> Option<&V> {
@@ -56,17 +56,17 @@ impl<V> Record<V> {
     }
     /// `obj[k] = v`
     pub fn set(&mut self, k: impl Into<String>, v: V) {
-        self.map.set(k.into(), v);
+        self.map.insert(k.into(), v);
     }
-    /// `delete obj[k]`
+    /// `delete obj[k]` (the keys after it keep their order)
     pub fn delete(&mut self, k: &str) -> Option<V> {
-        self.map.delete(k)
+        self.map.shift_remove(k)
     }
     /// `Object.entries(obj)`, in JS property order.
     pub fn entries(&self) -> Vec<(&String, &V)> {
         let mut idx: Vec<(u32, (&String, &V))> = Vec::new();
         let mut rest = Vec::new();
-        for (k, v) in self.map.iter() {
+        for (k, v) in &self.map {
             match array_index(k) {
                 Some(n) => idx.push((n, (k, v))),
                 None => rest.push((k, v)),
@@ -125,7 +125,7 @@ impl<V: canon::bin::Bin> canon::bin::Bin for Record<V> {
         canon::bin::Bin::put(&self.map, o)
     }
     fn get(r: &mut canon::bin::Reader) -> canon::Result<Self> {
-        Ok(Self { map: <JsMap<String, V> as canon::bin::Bin>::get(r)? })
+        Ok(Self { map: canon::bin::Bin::get(r)? })
     }
 }
 

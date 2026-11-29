@@ -59,8 +59,8 @@ impl TreeTab {
         let (world, state, ix) = (&ctx.world, &ctx.state, &ctx.ix);
         let empty: Vec<String> = Vec::new();
         let sub = ix.sub_locs.get(&n.id).unwrap_or(&empty);
-        let reach = if !sub.is_empty() { sub.iter().any(|l| state.reachable.has(l)) } else { true };
-        let fresh = sub.iter().any(|l| state.fresh.has(l));
+        let reach = if !sub.is_empty() { sub.iter().any(|l| state.reachable.contains(l)) } else { true };
+        let fresh = sub.iter().any(|l| state.fresh.contains(l));
         let is_open = self.open.borrow().has(&n.id);
         let has_kids = !n.children.is_empty();
         let toggle = {

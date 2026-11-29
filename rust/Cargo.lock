@@ -40,6 +40,7 @@ version = "0.1.0"
 dependencies = [
  "base64",
  "canon_derive",
+ "indexmap",
  "jsnum",
  "serde_json",
  "sha2",
@@ -68,6 +69,7 @@ dependencies = [
  "canon",
  "content",
  "gen",
+ "indexmap",
  "jsnum",
  "pcore",
  "render",
@@ -155,6 +157,7 @@ version = "0.1.0"
 dependencies = [
  "canon",
  "content",
+ "indexmap",
  "jsnum",
  "pcore",
  "shape",
@@ -244,6 +247,7 @@ version = "0.1.0"
 dependencies = [
  "base64",
  "canon",
+ "indexmap",
  "jsnum",
 ]
 
@@ -453,6 +457,7 @@ dependencies = [
  "content",
  "gen",
  "gl",
+ "indexmap",
  "js-sys",
  "jsnum",
  "pcore",
