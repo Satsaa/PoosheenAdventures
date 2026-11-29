@@ -11,7 +11,6 @@ use crate::record::Record;
 use canon::serde_json::{Map, Number, Value};
 use canon::bin::Bin;
 use canon::Canon;
-use jsnum::math;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -312,7 +311,7 @@ pub fn setting_defs() -> Rc<Vec<SettingDef>> {
 pub fn land_screens(s: &GenSettings) -> u32 {
     let total = s.world_w * s.world_h;
     // (a share of a whole number of screens, rounded: a whole number again)
-    total.min(math::round(f64::from(total) * s.land_coverage).max(8.0) as u32)
+    total.min((f64::from(total) * s.land_coverage + 0.5).floor().max(8.0) as u32)
 }
 
 /// Screens a region needs so its places fit: more with wobbly borders and wide rivers.
@@ -388,8 +387,8 @@ pub fn normalize_settings(partial: Option<&Value>) -> GenSettings {
             continue;
         }
         let Some(v) = finite_num(v) else { continue };
-        let c = math::max(d.min.unwrap(), math::min(d.max.unwrap(), v));
-        s.set(d.key, SettingValue::Num(if d.ty == SettingType::Int { math::round(c) } else { c }));
+        let c = d.min.unwrap().max(d.max.unwrap().min(v));
+        s.set(d.key, SettingValue::Num(if d.ty == SettingType::Int { (c + 0.5).floor() } else { c }));
     }
     for d in item_setting_defs() {
         let it = prop(prop(src, "items"), d.id);
@@ -415,7 +414,7 @@ pub fn normalize_settings(partial: Option<&Value>) -> GenSettings {
         if d.fields.contains(&ItemField::Cap) {
             if let Some(cap) = finite_num(prop(it, "cap")) {
                 let (lo, hi) = d.cap_range.unwrap();
-                t.cap = Some(math::round(math::max(f64::from(lo), math::min(f64::from(hi), cap))) as u32);
+                t.cap = Some((f64::from(lo).max(f64::from(hi).min(cap)) + 0.5).floor() as u32);
             }
         }
     }
@@ -423,7 +422,7 @@ pub fn normalize_settings(partial: Option<&Value>) -> GenSettings {
     // a region needs room for its places. Measured: three screens each is enough with straight
     // borders, and wobblier borders eat into small regions, so they need more
     // (and wide rivers take a strip off every region they touch)
-    s.regions = s.regions.min(math::floor(f64::from(land_screens(&s)) / screens_per_region(&s)) as u32).max(1);
+    s.regions = s.regions.min((f64::from(land_screens(&s)) / screens_per_region(&s)).floor() as u32).max(1);
     // the Big Wallet is an upgrade: it can never hold less than the base wallet
     let wallet = s.item("wallet").cap.unwrap_or(0).max(s.item("rupees").cap.unwrap_or(0));
     s.items.get_mut("wallet").unwrap().cap = Some(wallet);

@@ -6,7 +6,6 @@ use crate::req::{eval_req, Caps};
 use crate::types::{GateKind, ItemId, LocId, Phase, World};
 use canon::{Canon, CV};
 use indexmap::IndexSet;
-use jsnum::math;
 use std::collections::HashSet;
 
 /// Day runs from 6:00 to 18:00.
@@ -68,7 +67,7 @@ impl Canon for WorldState {
 pub fn state_at(world: &World, k: f64, hours: f64) -> WorldState {
     let phase = phase_at(hours);
     let sol = &world.solution;
-    let k = math::max(0.0, math::min(sol.spheres.len() as f64 - 1.0, k));
+    let k = (sol.spheres.len() as f64 - 1.0).min(k).max(0.0);
     // (`sol.spheres[k]`: undefined past the end, and for a k that is not an integer)
     let sp = if k.fract() == 0.0 { sol.spheres.get(k as usize) } else { None };
     let inv = sp.map(|s| s.inv.clone()).unwrap_or_default();
@@ -95,7 +94,7 @@ pub fn state_at(world: &World, k: f64, hours: f64) -> WorldState {
         }
     }
     // spheres.slice(0, k + 1)
-    let end = (math::trunc(k + 1.0) as usize).min(sol.spheres.len());
+    let end = ((k + 1.0).trunc() as usize).min(sol.spheres.len());
     let unlocked: HashSet<&str> = sol.spheres[..end].iter().flat_map(|s| s.opened.iter().map(String::as_str)).collect();
     for e in &world.graph.edges {
         let open = if e.lock.as_deref().is_some_and(|l| !l.is_empty()) {

@@ -239,7 +239,7 @@ pub fn is_building(d: u8) -> bool {
 /// Sheet key of prop d's look on ground g: a snowy look on snowy ground, a glowing one underground.
 pub fn prop_key(d: u8, g: u8, under: bool) -> String {
     let p = prop(d);
-    let mut key = String::from("d:") + &jsnum::fmt::to_js_string(f64::from(d));
+    let mut key = format!("d:{d}");
     if p.is_some_and(|p| p.snow.is_some()) && tile(g).snowy {
         key += ":snow";
     }

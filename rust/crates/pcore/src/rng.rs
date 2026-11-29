@@ -60,7 +60,7 @@ impl Rng {
     /// `range(a, b)`: an integer in `a..=b`.
     pub fn range(&mut self, a: i32, b: i32) -> i32 {
         // (`Math.floor`: an empty range, `b < a`, gives values below `a`, as in the TS)
-        a + jsnum::math::floor(self.next() * f64::from(b - a + 1)) as i32
+        a + (self.next() * f64::from(b - a + 1)).floor() as i32
     }
     pub fn chance(&mut self, p: f64) -> bool {
         self.next() < p
@@ -76,8 +76,8 @@ impl Rng {
     }
     /// `weighted(xs, w)`; `None` where the TS gets `undefined` (an empty list).
     pub fn weighted_opt<'a, A>(&mut self, xs: &'a [A], mut w: impl FnMut(&A) -> f64) -> Option<&'a A> {
-        // (`Math.max(0, w)`: a NaN weight counts as NaN, as in the TS)
-        let weight = |x: f64| jsnum::math::max(0.0, x);
+        // a NaN weight counts as none
+        let weight = |x: f64| x.max(0.0);
         let total = xs.iter().fold(0.0, |t, x| t + weight(w(x)));
         let mut r = self.next() * total;
         for x in xs {
@@ -105,12 +105,12 @@ impl Rng {
 
 /// Smooth 2D value noise in [0,1], deterministic per seed.
 pub fn value_noise(seed: u32, x: f64, y: f64) -> f64 {
-    let xi = jsnum::math::floor(x);
-    let yi = jsnum::math::floor(y);
+    let xi = x.floor();
+    let yi = y.floor();
     let fx = x - xi;
     let fy = y - yi;
     // lattice coordinates wrap to 32 bits, as `Math.imul` reads them
-    let (ix, iy) = (jsnum::conv::to_i32(xi) as u32, jsnum::conv::to_i32(yi) as u32);
+    let (ix, iy) = (xi as i64 as u32, yi as i64 as u32);
     let h = |ix: u32, iy: u32| {
         let mut n = ix.wrapping_mul(374761393) ^ iy.wrapping_mul(668265263) ^ seed;
         n = (n ^ (n >> 13)).wrapping_mul(1274126177);
