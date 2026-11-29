@@ -44,7 +44,7 @@ pub fn run(seeds: Range<usize>, log: &mut Log) {
     };
     let t = &tot;
     log.line(format!("composed the terrain of {} worlds", js(n)));
-    log.line(format!("  walls drawn the slow way (not from a baked piece): {} (wall pieces baked per world: {}; times the sheet was full: {})", js(t.wall_live), js(math::round(walls.baked / n)), js(walls.full)));
+    log.line(format!("  walls drawn the slow way (not from a baked piece): {} (wall pieces baked per world: {}; times the sheet was full: {})", js(t.wall_live), js(math::round(f64::from(walls.baked) / n)), js(f64::from(walls.full))));
     log.line(format!("  wall pieces that take the fog of lower ground they face: {}", pct(t.face_fog_lower, t.face_fog_lower + t.face_fog_own)));
     log.line(format!("  outward corners of raised ground cut at 45 degrees: {}", pct(t.corners_cut, t.corners)));
     let kinds: Vec<String> = all.iter().map(|(k, v)| format!("{k} {} of {}", js(v - uncut.iter().find(|e| e.0 == *k).map_or(0.0, |e| e.1)), js(*v))).collect();

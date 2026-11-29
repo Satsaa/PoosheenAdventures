@@ -12,9 +12,11 @@
 //! it shows there.
 
 use crate::sheet::{add_to_sheet, or1, AssetSheet, Frame, Sprite};
-use jsnum::{math, rem, to_js_string, JsSet};
+use jsnum::{math, rem, to_js_string};
 use shape::shape::{lows_of, over_info, Field, Low, WallPatterns, KIND};
 use std::collections::{HashMap, HashSet};
+use std::fmt;
+use std::hash::{Hash, Hasher};
 
 /// What the renderer's layout knows of a dimension's shape (compose.ts `Layout`).
 pub struct WallShapeData<'a> {
@@ -29,16 +31,12 @@ pub struct WallShapeData<'a> {
 /// when another world is shown, the last one's pieces would only fill the sheet until none fit,
 /// and walls without a piece are drawn the slow way.
 pub fn reset_wall_sprites(sheet: &mut AssetSheet) {
-    let (Some(spare), Some(_)) = (sheet.spare_start, sheet.cursor) else { return };
-    let keys: Vec<String> = sheet.frames.keys().filter(|k| k.starts_with("wl:")).cloned().collect();
-    for k in keys {
-        sheet.frames.delete(&k);
-    }
-    sheet.cursor = Some(spare);
+    sheet.walls.clear();
+    sheet.cursor = sheet.spare_start;
 }
 
-/// What `wall_sprite` gives: the piece's frame, nothing (`null`: the sheet is full, or has no room
-/// for pieces) or `NO_FACE` (the tile turns out to have no wall face on it: nothing is drawn for it).
+/// What `wall_sprite` gives: the piece's frame, nothing (`null`: the sheet is full) or `NO_FACE`
+/// (the tile turns out to have no wall face on it: nothing is drawn for it).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum WallPiece {
     Frame(Frame),
@@ -49,31 +47,105 @@ pub enum WallPiece {
 /// how many wall tiles were baked, and how many found the sheet full (those are drawn the slow way)
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct WallStats {
-    pub baked: f64,
-    pub full: f64,
+    pub baked: u32,
+    pub full: u32,
+}
+
+/// The face texture a piece is painted with: the ground whose face it is, and which of its variants.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct FaceKey {
+    pub ground: u8,
+    pub variant: u8,
+}
+impl fmt::Display for FaceKey {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        write!(f, "{}:{}", self.ground, self.variant)
+    }
+}
+
+/// A number in a key: two are the same key exactly when the TS writes them the same (0 and -0 are one).
+#[derive(Clone, Copy, Debug)]
+struct KeyNum(f64);
+impl KeyNum {
+    fn bits(self) -> u64 {
+        if self.0 == 0.0 {
+            0
+        } else if self.0.is_nan() {
+            f64::NAN.to_bits()
+        } else {
+            self.0.to_bits()
+        }
+    }
+}
+impl PartialEq for KeyNum {
+    fn eq(&self, o: &Self) -> bool {
+        self.bits() == o.bits()
+    }
+}
+impl Eq for KeyNum {}
+impl Hash for KeyNum {
+    fn hash<H: Hasher>(&self, h: &mut H) {
+        self.bits().hash(h);
+    }
+}
+impl fmt::Display for KeyNum {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str(&to_js_string(self.0))
+    }
+}
+
+/// One piece of lower ground as a piece's key has it, relative to the tile's own top `l`: where it
+/// lies in tiles, how far below, its runs, and the corner of a cut half.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+struct LowSig {
+    at: [KeyNum; 5],
+    corner: Option<[KeyNum; 2]>,
+}
+impl LowSig {
+    fn of(q: &Low, l: f64) -> Self {
+        LowSig { at: [q.ox / 16.0, q.oy / 16.0, l - q.lq, q.rx, q.ry].map(KeyNum), corner: q.cx.zip(q.cy).map(|(cx, cy)| [cx / 16.0, cy / 16.0].map(KeyNum)) }
+    }
+}
+impl fmt::Display for LowSig {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        let [a, b, c, d, e] = self.at;
+        write!(f, "{a},{b},{c},{d},{e}")?;
+        if let Some([cx, cy]) = self.corner {
+            write!(f, ",{cx},{cy}")?;
+        }
+        Ok(())
+    }
+}
+
+/// What names a wall piece: its face texture, whether the tile is a lip, its fit and the lower
+/// ground that shapes it. Its text (`Display`) is the TS's key, `wl:...`.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct WallKey {
+    face: FaceKey,
+    lip: bool,
+    fit: [u8; 2],
+    lows: Vec<LowSig>,
+}
+impl fmt::Display for WallKey {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        write!(f, "wl:{}:{}:{},{}:", self.face, u8::from(self.lip), self.fit[0], self.fit[1])?;
+        for (k, q) in self.lows.iter().enumerate() {
+            if k > 0 {
+                f.write_str(";")?;
+            }
+            write!(f, "{q}")?;
+        }
+        Ok(())
+    }
 }
 
 /// The module state of walls.ts: the keys found blank, and `wallStats`. Keep one for the session.
 #[derive(Default)]
 pub struct WallBaker {
-    blank: JsSet<String>,
+    blank: HashSet<WallKey>,
     /// pieces baked ahead (`prebake`), by key; None: blank
-    ready: HashMap<String, Option<Sprite>>,
+    ready: HashMap<WallKey, Option<Sprite>>,
     pub stats: WallStats,
-}
-
-fn sig(lows: &[&Low], l: f64) -> String {
-    let s = to_js_string;
-    lows.iter()
-        .map(|q| {
-            let mut t = format!("{},{},{},{},{}", s(q.ox / 16.0), s(q.oy / 16.0), s(l - q.lq), s(q.rx), s(q.ry));
-            if let (Some(cx), Some(cy)) = (q.cx, q.cy) {
-                t += &format!(",{},{}", s(cx / 16.0), s(cy / 16.0));
-            }
-            t
-        })
-        .collect::<Vec<_>>()
-        .join(";")
 }
 
 /// Only the lower ground that shapes this tile: what is too far for its wall to reach the tile is
@@ -120,7 +192,7 @@ fn relevant(lows: &[Low], sx: f64, sy: f64) -> Vec<&Low> {
 
 /// What names a tile's piece, and what it is baked from.
 struct Plan {
-    key: String,
+    key: WallKey,
     lows: Vec<Low>,
     l: f64,
     sx: f64,
@@ -128,37 +200,38 @@ struct Plan {
 }
 
 /// The piece for the wall faces on tile (x, y): None when the tile has none.
-fn plan(dim_w: usize, dim_h: usize, sh: &WallShapeData, x: usize, y: usize, face_key: &str) -> Option<Plan> {
+fn plan(dim_w: usize, dim_h: usize, sh: &WallShapeData, x: usize, y: usize, face: FaceKey) -> Option<Plan> {
     let i = y * dim_w + x;
     let l = f64::from(sh.lift_px[i]);
     let f = Field::of_arrays(dim_w as i32, dim_h as i32, sh.lift_px, sh.kind, sh.walls);
-    let (sx, sy) = (f64::from(sh.fits[i * 2]) / 255.0, f64::from(sh.fits[i * 2 + 1]) / 255.0);
+    let fit = [sh.fits[i * 2], sh.fits[i * 2 + 1]];
+    let (sx, sy) = (f64::from(fit[0]) / 255.0, f64::from(fit[1]) / 255.0);
     let all = lows_of(&f, x as i32, y as i32);
     let lows = relevant(&all, sx, sy);
     if lows.is_empty() {
         return None;
     }
-    let key = format!("wl:{face_key}:{}:{},{}:{}", if sh.kind[i] & KIND::LIP != 0 { 1 } else { 0 }, sh.fits[i * 2], sh.fits[i * 2 + 1], sig(&lows, l));
-    Some(Plan { key, lows: lows.iter().map(|q| **q).collect(), l, sx, sy })
+    let key = WallKey { face, lip: sh.kind[i] & KIND::LIP != 0, fit, lows: lows.iter().map(|q| LowSig::of(q, l)).collect() };
+    Some(Plan { key, lows: lows.into_iter().copied().collect(), l, sx, sy })
 }
 
 /// a tile that may get a wall piece: (x, y, its face texture, the face's key)
-pub type WallTile = (usize, usize, Frame, String);
+pub type WallTile = (usize, usize, Frame, FaceKey);
 
 impl WallBaker {
     /// Bakes on all threads the pieces `wall_sprite` would bake for `tiles` (a piece is the same
     /// whoever bakes it). `wall_sprite` still adds them to the sheet one at a time, in its own order,
     /// so the sheet comes out byte for byte the same.
     pub fn prebake(&mut self, sheet: &AssetSheet, dim_w: usize, dim_h: usize, sh: &WallShapeData, tiles: &[WallTile]) {
-        if sheet.cursor.is_none() || tiles.len() < 2 || pcore::par::threads() <= 1 {
+        if tiles.len() < 2 || pcore::par::threads() <= 1 {
             return;
         }
-        let plans = pcore::par::map(tiles.len(), |k| plan(dim_w, dim_h, sh, tiles[k].0, tiles[k].1, &tiles[k].3));
+        let plans = pcore::par::map(tiles.len(), |k| plan(dim_w, dim_h, sh, tiles[k].0, tiles[k].1, tiles[k].3));
         let mut todo: Vec<(&Plan, Frame)> = Vec::new();
         let mut seen = HashSet::new();
         for (p, t) in plans.iter().zip(tiles) {
             if let Some(p) = p {
-                if !sheet.frames.has(&p.key) && !self.blank.has(&p.key) && !self.ready.contains_key(&p.key) && seen.insert(&p.key) {
+                if !sheet.walls.contains_key(&p.key) && !self.blank.contains(&p.key) && !self.ready.contains_key(&p.key) && seen.insert(&p.key) {
                     todo.push((p, t.2));
                 }
             }
@@ -171,15 +244,12 @@ impl WallBaker {
 
     /// The baked sprite of the wall faces on tile (x, y), or Null when the tile has none or the sheet is full.
     #[allow(clippy::too_many_arguments)]
-    pub fn wall_sprite(&mut self, sheet: &mut AssetSheet, dim_w: usize, dim_h: usize, sh: &WallShapeData, x: usize, y: usize, face: Frame, face_key: &str) -> WallPiece {
-        if sheet.cursor.is_none() {
-            return WallPiece::Null;
-        }
+    pub fn wall_sprite(&mut self, sheet: &mut AssetSheet, dim_w: usize, dim_h: usize, sh: &WallShapeData, x: usize, y: usize, face: Frame, face_key: FaceKey) -> WallPiece {
         let Some(p) = plan(dim_w, dim_h, sh, x, y, face_key) else { return WallPiece::NoFace };
-        if let Some(had) = sheet.frames.get(&p.key) {
-            return WallPiece::Frame(had[0]);
+        if let Some(&had) = sheet.walls.get(&p.key) {
+            return WallPiece::Frame(had);
         }
-        if self.blank.has(&p.key) {
+        if self.blank.contains(&p.key) {
             return WallPiece::NoFace;
         }
         let made = match self.ready.remove(&p.key) {
@@ -187,15 +257,16 @@ impl WallBaker {
             None => paint(sheet, &p, face),
         };
         let Some(s) = made else {
-            self.blank.add(p.key);
+            self.blank.insert(p.key);
             return WallPiece::NoFace;
         };
-        if !add_to_sheet(sheet, &p.key, &s) {
-            self.stats.full += 1.0;
+        let Some(fr) = add_to_sheet(sheet, &s) else {
+            self.stats.full += 1;
             return WallPiece::Null;
-        }
-        self.stats.baked += 1.0;
-        WallPiece::Frame(sheet.frames.get(&p.key).expect("a piece just added")[0])
+        };
+        sheet.walls.insert(p.key, fr);
+        self.stats.baked += 1;
+        WallPiece::Frame(fr)
     }
 }
 
@@ -203,94 +274,92 @@ impl WallBaker {
 /// is all top).
 fn paint(sheet: &AssetSheet, p: &Plan, face: Frame) -> Option<Sprite> {
     let (l, sx, sy, owned) = (p.l, p.sx, p.sy, &p.lows);
-    {
-        let s_ = face.s;
-        let n = (16.0 * s_) as usize;
-        let big_w = sheet.w as f64;
-        let mut s = Sprite::new(n, n, 0.0, 0.0);
-        s.scale = s_;
-        let mut any = false;
-        for ty in 0..n {
-            for tx in 0..n {
-                let (px, py) = ((tx as f64 + 0.5) / s_, (ty as f64 + 0.5) / s_);
-                let o = over_info(l, owned, px, py, sx, sy);
-                if o.h >= l - 0.3 {
-                    continue; // the top: the ground tile shows
-                }
-                let d_l = math::max(l - o.low_l, 0.01);
-                let frac = math::min(1.0, math::max(0.0, (o.h - o.low_l) / d_l));
-                let cut = o.dir;
-                if cut >= 5 && frac < 0.02 {
-                    continue; // the cut half of a diagonal tile: the lower ground shows (drawn under this)
-                }
-                // a cut is laid out as the straight face it looks most like: south (SE, SW) or north
-                let dir = match cut {
-                    6 | 7 => 1,
-                    5 | 8 => 2,
-                    d => d,
-                };
-                let ext = math::max(o.run, 2.0);
-                let down = (1.0 - frac) * ext;
-                // lay the face texture down the face at an even scale: across it along the wall, down it from the top edge
-                let u_f = math::min(15.999, math::max(0.0, if dir <= 2 { px } else { py }));
-                let mut v_f = down;
-                if v_f >= 48.0 {
-                    v_f = 4.0 + rem(v_f - 4.0, 44.0);
-                }
-                let at = (((face.y + math::floor(v_f * s_)) * big_w + face.x + math::floor(u_f * s_)) * 4.0) as usize;
-                let (mut k, mut add) = (1.0, 0.0);
-                if down < 1.5 {
-                    k = 1.35;
-                    add = 15.0; // the coping along the top edge
-                } else if down < 2.5 && ext > 6.0 {
-                    k = 0.7;
-                }
-                if frac * ext < 1.5 {
-                    k *= 0.72; // where it meets the ground
-                }
-                let alb = |c: usize| math::min(255.0, f64::from(sheet.albedo[at + c]) * k + add);
-                let rgb = [alb(0), alb(1), alb(2)];
-                // the face's own slope, with the texture's relief turned to lie on it
-                let mut pn = if dir == 1 {
-                    [0.0, d_l, o.run]
-                } else if dir == 2 {
-                    [0.0, -d_l, o.run]
-                } else if dir == 3 {
-                    [-d_l, 0.0, o.run]
-                } else {
-                    [d_l, 0.0, o.run]
-                };
-                if cut >= 5 {
-                    pn = [(if cut <= 6 { 0.707 } else { -0.707 }) * d_l, (if cut == 6 || cut == 7 { 0.707 } else { -0.707 }) * d_l, o.run];
-                }
-                let pl = or1(math::hypot3(pn[0], pn[1], pn[2]));
-                let nrm = |c: usize| f64::from(sheet.normal[at + c]) / 127.5 - 1.0;
-                let (dx0, dy0, dz0) = (nrm(0), nrm(1) - 1.0, nrm(2));
-                let det = if dir == 1 {
-                    [dx0, dy0, dz0]
-                } else if dir == 2 {
-                    [-dx0, -dy0, dz0]
-                } else if dir == 3 {
-                    [-dy0, dx0, dz0]
-                } else {
-                    [dy0, -dx0, dz0]
-                };
-                let (er, eg, eb) = (f64::from(sheet.emissive[at]), f64::from(sheet.emissive[at + 1]), f64::from(sheet.emissive[at + 2]));
-                let emit = if er != 0.0 || eg != 0.0 || eb != 0.0 { Some([er, eg, eb]) } else { None };
-                s.set(
-                    tx,
-                    ty,
-                    rgb,
-                    pn[0] / pl + det[0] * 0.6,
-                    pn[1] / pl + det[1] * 0.6,
-                    pn[2] / pl + det[2] * 0.6,
-                    (o.h - l) / 16.0,
-                    emit,
-                    f64::from(sheet.emissive[at + 3]),
-                );
-                any = true;
+    let s_ = face.s;
+    let n = (16.0 * s_) as usize;
+    let big_w = sheet.w as f64;
+    let mut s = Sprite::new(n, n, 0.0, 0.0);
+    s.scale = s_;
+    let mut any = false;
+    for ty in 0..n {
+        for tx in 0..n {
+            let (px, py) = ((tx as f64 + 0.5) / s_, (ty as f64 + 0.5) / s_);
+            let o = over_info(l, owned, px, py, sx, sy);
+            if o.h >= l - 0.3 {
+                continue; // the top: the ground tile shows
             }
+            let d_l = math::max(l - o.low_l, 0.01);
+            let frac = math::min(1.0, math::max(0.0, (o.h - o.low_l) / d_l));
+            let cut = o.dir;
+            if cut >= 5 && frac < 0.02 {
+                continue; // the cut half of a diagonal tile: the lower ground shows (drawn under this)
+            }
+            // a cut is laid out as the straight face it looks most like: south (SE, SW) or north
+            let dir = match cut {
+                6 | 7 => 1,
+                5 | 8 => 2,
+                d => d,
+            };
+            let ext = math::max(o.run, 2.0);
+            let down = (1.0 - frac) * ext;
+            // lay the face texture down the face at an even scale: across it along the wall, down it from the top edge
+            let u_f = math::min(15.999, math::max(0.0, if dir <= 2 { px } else { py }));
+            let mut v_f = down;
+            if v_f >= 48.0 {
+                v_f = 4.0 + rem(v_f - 4.0, 44.0);
+            }
+            let at = (((face.y + math::floor(v_f * s_)) * big_w + face.x + math::floor(u_f * s_)) * 4.0) as usize;
+            let (mut k, mut add) = (1.0, 0.0);
+            if down < 1.5 {
+                k = 1.35;
+                add = 15.0; // the coping along the top edge
+            } else if down < 2.5 && ext > 6.0 {
+                k = 0.7;
+            }
+            if frac * ext < 1.5 {
+                k *= 0.72; // where it meets the ground
+            }
+            let alb = |c: usize| math::min(255.0, f64::from(sheet.albedo[at + c]) * k + add);
+            let rgb = [alb(0), alb(1), alb(2)];
+            // the face's own slope, with the texture's relief turned to lie on it
+            let mut pn = if dir == 1 {
+                [0.0, d_l, o.run]
+            } else if dir == 2 {
+                [0.0, -d_l, o.run]
+            } else if dir == 3 {
+                [-d_l, 0.0, o.run]
+            } else {
+                [d_l, 0.0, o.run]
+            };
+            if cut >= 5 {
+                pn = [(if cut <= 6 { 0.707 } else { -0.707 }) * d_l, (if cut == 6 || cut == 7 { 0.707 } else { -0.707 }) * d_l, o.run];
+            }
+            let pl = or1(math::hypot3(pn[0], pn[1], pn[2]));
+            let nrm = |c: usize| f64::from(sheet.normal[at + c]) / 127.5 - 1.0;
+            let (dx0, dy0, dz0) = (nrm(0), nrm(1) - 1.0, nrm(2));
+            let det = if dir == 1 {
+                [dx0, dy0, dz0]
+            } else if dir == 2 {
+                [-dx0, -dy0, dz0]
+            } else if dir == 3 {
+                [-dy0, dx0, dz0]
+            } else {
+                [dy0, -dx0, dz0]
+            };
+            let (er, eg, eb) = (f64::from(sheet.emissive[at]), f64::from(sheet.emissive[at + 1]), f64::from(sheet.emissive[at + 2]));
+            let emit = if er != 0.0 || eg != 0.0 || eb != 0.0 { Some([er, eg, eb]) } else { None };
+            s.set(
+                tx,
+                ty,
+                rgb,
+                pn[0] / pl + det[0] * 0.6,
+                pn[1] / pl + det[1] * 0.6,
+                pn[2] / pl + det[2] * 0.6,
+                (o.h - l) / 16.0,
+                emit,
+                f64::from(sheet.emissive[at + 3]),
+            );
+            any = true;
         }
-        any.then_some(s)
     }
+    any.then_some(s)
 }
