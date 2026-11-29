@@ -263,29 +263,24 @@ fn compose_dim(world: &World, dim: &Dimension, base: &AssetSheet, baker: &mut Wa
         })
         .collect();
     // the wall sprites baked into the sheet, and their texels
-    let wl: Vec<(&String, &Vec<Frame>)> = sheet.frames.iter().filter(|(k, _)| k.starts_with("wl:")).collect();
     let texels = |layer: &[u8], per: usize| {
         let mut parts = Vec::new();
-        for (_, l) in &wl {
-            for f in l.iter() {
-                let (fw, fh) = ((f.w * f.s) as usize, (f.h * f.s) as usize);
-                for y in 0..fh {
-                    for x in 0..fw {
-                        let o = ((f.y as usize + y) * sheet.w + f.x as usize + x) * per;
-                        parts.extend_from_slice(&layer[o..o + per]);
-                    }
-                }
+        for f in sheet.walls.values() {
+            let (fw, fh) = ((f.w * f.s) as usize, (f.h * f.s) as usize);
+            for y in 0..fh {
+                let o = ((f.y as usize + y) * sheet.w + f.x as usize) * per;
+                parts.extend_from_slice(&layer[o..o + fw * per]);
             }
         }
         U8a(parts).to_cv()
     };
-    let wl_cv = CV::Map(wl.iter().map(|(k, l)| (CV::Str((*k).clone()), frames_cv(l.iter()))).collect());
+    let wl_cv = CV::Map(sheet.walls.iter().map(|(k, f)| (CV::Str(k.to_string()), frames_cv([f]))).collect());
     obj(vec![
         ("lay", lay.to_cv()),
         ("feats", static_features(dim, &lay).to_cv()),
         ("chunks", CV::Arr(chunks)),
         ("wl", wl_cv),
-        ("cursor", sheet.cursor.as_ref().map_or(CV::Null, cursor_cv)),
+        ("cursor", cursor_cv(&sheet.cursor)),
         ("alb", texels(&sheet.albedo, 4)),
         ("nrm", texels(&sheet.normal, 4)),
         ("emi", texels(&sheet.emissive, 4)),

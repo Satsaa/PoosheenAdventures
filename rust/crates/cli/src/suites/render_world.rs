@@ -82,7 +82,8 @@ fn measure_dim(dim: &Dimension, sheet: &mut AssetSheet, baker: &mut WallBaker, o
     let ve = compute_ve(dim);
     let lay = layout(dim, &ve.ve, ve.void_elev);
     let st = build_static(dim, &lay, sheet, baker, 1.0, None, None);
-    let (wl, dg) = (frames_of(sheet, "wl:"), frames_of(sheet, "dg:"));
+    let wl: HashSet<u64> = sheet.walls.values().map(|f| key(f.y * 65536.0 + f.x)).collect();
+    let dg = frames_of(sheet, "dg:");
     let lkind = lay.kind.as_ref().expect("the layout's kinds");
     let g = &dim.ground;
     let lift = |i: i64| lift_at(dim, i as usize);

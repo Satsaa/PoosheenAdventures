@@ -166,7 +166,7 @@ impl FrameSources for EngineSources {
         self.sheet(self.cur).frames.get(key).map(|l| l.iter().map(frame).collect())
     }
     fn take_atlas_dirty(&mut self) -> Vec<s::Rect> {
-        rects(self.sheet_mut().dirty.as_mut().map(std::mem::take).unwrap_or_default())
+        rects(std::mem::take(&mut self.sheet_mut().dirty))
     }
     fn reset_wall_sprites(&mut self) {
         reset_wall_sprites(self.sheet_mut());

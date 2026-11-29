@@ -51,25 +51,18 @@ pub fn sprite_cv(s: &Sprite) -> CV {
 
 /// An AssetSheet as the TS object holds it (it is consumed: its layers move into the value).
 pub fn sheet_cv(s: AssetSheet) -> CV {
+    let frames = s.frames.iter().map(|(k, l)| (CV::Str(k.clone()), frames_cv(l)));
+    let walls = s.walls.iter().map(|(k, f)| (CV::Str(k.to_string()), frames_cv([f])));
     let mut f = vec![
         ("w", num(s.w as f64)),
         ("h", num(s.h as f64)),
-        ("frames", CV::Map(s.frames.iter().map(|(k, l)| (CV::Str(k.clone()), frames_cv(l))).collect())),
+        ("frames", CV::Map(frames.chain(walls).collect())),
         ("anims", CV::Map(Vec::new())),
+        ("cursor", cursor_cv(&s.cursor)),
+        ("spareStart", cursor_cv(&s.spare_start)),
+        ("dirty", CV::Arr(s.dirty.iter().map(rect_cv).collect())),
+        ("version", num(f64::from(s.version))),
     ];
-    assert!(s.anims.is_empty(), "sheet_cv: anims are not dumped");
-    if let Some(c) = &s.cursor {
-        f.push(("cursor", cursor_cv(c)));
-    }
-    if let Some(c) = &s.spare_start {
-        f.push(("spareStart", cursor_cv(c)));
-    }
-    if let Some(d) = &s.dirty {
-        f.push(("dirty", CV::Arr(d.iter().map(rect_cv).collect())));
-    }
-    if let Some(v) = s.version {
-        f.push(("version", num(v)));
-    }
     f.push(("albedo", u8c(s.albedo)));
     f.push(("normal", u8c(s.normal)));
     f.push(("emissive", u8c(s.emissive)));
@@ -148,7 +141,7 @@ pub fn chars_dump(scale: f64) -> CV {
     obj(vec![
         ("w", num(ca.w as f64)),
         ("h", num(ca.h as f64)),
-        ("version", num(ca.version)),
+        ("version", num(f64::from(ca.version))),
         ("pending", num(ca.pending() as f64)),
         ("dirty", CV::Arr(ca.dirty.iter().map(rect_cv).collect())),
         ("clips", CV::Arr(clips)),

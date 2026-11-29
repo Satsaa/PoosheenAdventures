@@ -221,7 +221,7 @@ impl FrameSet for AssetSheet {
         self.frames.get(key).cloned()
     }
     fn has(&self, key: &str) -> bool {
-        self.frames.has(key)
+        self.frames.contains_key(key)
     }
 }
 

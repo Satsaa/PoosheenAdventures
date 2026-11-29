@@ -8,17 +8,18 @@
 use crate::creatures::{clip_frames, creature_for, creature_model, ClipName, Dir, CREATURES, DEFAULT_ANIM_FPS, DIRS};
 use crate::sdf::render_model;
 use crate::sheet::{blit_row, Frame, Rect, Sprite};
-use jsnum::{math, JsMap, JsSet};
+use jsnum::math;
 use pcore::env::perf_now;
+use std::collections::{HashMap, HashSet};
 
 // slot size in design px (the tile grid's px); an atlas baked at `scale` has slots SW*scale x SH*scale texels
 const SW: f64 = 32.0;
 const SH: f64 = 40.0;
-const COLS: f64 = 32.0;
-const ROWS: f64 = 12.0;
+const COLS: usize = 32;
+const ROWS: usize = 12;
 /// atlas size at scale 1 (texels == design px); a scaled atlas is CHAR_W*scale x CHAR_H*scale
 /// (at scale 8 that is 8192 x 4096 texels)
-pub const CHAR_W: f64 = SW * COLS;
+pub const CHAR_W: f64 = SW * COLS as f64;
 pub const CHAR_H: f64 = 512.0;
 
 /// kinds that only stand (no walk clip)
@@ -29,12 +30,13 @@ pub struct CharFrames<'a> {
     pub fps: f64,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 struct Job {
     kind: &'static str,
     clip: ClipName,
     dir: Dir,
-    f: f64,
+    /// frame of the clip
+    f: u16,
 }
 
 pub struct CharAtlas {
@@ -48,25 +50,24 @@ pub struct CharAtlas {
     /// slot rects written since the last upload (texels)
     pub dirty: Vec<Rect>,
     /// bumps whenever frames are added (flat path re-syncs its canvas)
-    pub version: f64,
-    next: f64,
-    clips: JsMap<String, Vec<Option<Frame>>>,
+    pub version: u32,
+    /// the next free slot
+    next: usize,
+    clips: HashMap<(&'static str, ClipName, Dir), Vec<Option<Frame>>>,
     queue: Vec<Job>,
-    queued: JsSet<&'static str>,
+    queued: HashSet<&'static str>,
     pub bake_ms: f64,
     /// texels per design px the frames are baked at
     pub scale: f64,
     pub anim_fps: f64,
-    /// frames baked ahead on this machine's threads (`prebake`), by `Job::id`
-    ready: std::collections::HashMap<String, Sprite>,
+    /// frames baked ahead on this machine's threads (`prebake`)
+    ready: HashMap<Job, Sprite>,
 }
 
 impl Job {
-    fn id(&self) -> String {
-        format!("{}:{}:{}:{}", self.kind, self.clip.name(), self.dir.name(), self.f)
-    }
     fn render(&self, scale: f64, anim_fps: f64) -> Sprite {
-        render_model(&creature_model(self.kind, self.dir, self.clip, self.f, clip_frames(self.clip, anim_fps)), self.f + 1.0, scale)
+        let f = f64::from(self.f);
+        render_model(&creature_model(self.kind, self.dir, self.clip, f, clip_frames(self.clip, anim_fps)), f + 1.0, scale)
     }
 }
 
@@ -82,25 +83,27 @@ impl CharAtlas {
             emissive: vec![0; w * h * 4],
             top: vec![0; w * h * 2],
             dirty: Vec::new(),
-            version: 0.0,
-            next: 0.0,
-            clips: JsMap::new(),
+            version: 0,
+            next: 0,
+            clips: HashMap::new(),
             queue: Vec::new(),
-            queued: JsSet::new(),
+            queued: HashSet::new(),
             bake_ms: 0.0,
             scale,
             anim_fps,
-            ready: std::collections::HashMap::new(),
+            ready: HashMap::new(),
         }
     }
 
+    /// the name of one clip/direction (the dump's)
     pub fn key(kind: &str, clip: ClipName, dir: Dir) -> String {
         format!("{kind}:{}:{}", clip.name(), dir.name())
     }
 
     /// frames of one clip/direction, or None while not baked yet
     pub fn get(&self, kind: &str, clip: ClipName, dir: Dir) -> Option<CharFrames<'_>> {
-        let f = self.clips.get(&Self::key(kind, clip, dir))?;
+        let kind = *CREATURES.iter().find(|&&k| k == kind)?;
+        let f = self.clips.get(&(kind, clip, dir))?;
         let n_f = clip_frames(clip, self.anim_fps);
         (f.len() as f64 == n_f && f.iter().all(Option::is_some)).then(|| CharFrames { frames: f, fps: n_f / clip.cycle() })
     }
@@ -111,19 +114,18 @@ impl CharAtlas {
             Some(k) => k,
             None => creature_for(Some(enemy_or_kind)),
         };
-        if self.queued.has(kind) {
+        if !self.queued.insert(kind) {
             return;
         }
-        self.queued.add(kind);
         let mut jobs: Vec<Job> = Vec::new();
         let clips_for: &[ClipName] = if IDLE_ONLY.contains(&kind) { &[ClipName::Idle] } else { &[ClipName::Idle, ClipName::Walk] };
         for &clip in clips_for {
             for dir in DIRS {
                 let n_f = clip_frames(clip, self.anim_fps);
-                let mut f = 0.0;
-                while f < n_f {
+                let mut f = 0;
+                while f64::from(f) < n_f {
                     jobs.push(Job { kind, clip, dir, f });
-                    f += 1.0;
+                    f += 1;
                 }
             }
         }
@@ -146,7 +148,7 @@ impl CharAtlas {
                 Dir::E => 1,
                 Dir::N => 2,
             },
-            f: j.f,
+            f: f64::from(j.f),
             fps: self.anim_fps,
             scale: self.scale,
         })
@@ -169,7 +171,7 @@ impl CharAtlas {
             self.bake_one(j);
         }
         self.bake_ms += perf_now() - t0;
-        self.version += 1.0;
+        self.version += 1;
         true
     }
 
@@ -179,15 +181,15 @@ impl CharAtlas {
         if pcore::par::threads() <= 1 {
             return;
         }
-        let room = (COLS * ROWS - self.next).max(0.0) as usize;
-        let todo: Vec<Job> = self.queue.iter().take(room).filter(|j| !self.ready.contains_key(&j.id())).copied().collect();
+        let room = (COLS * ROWS).saturating_sub(self.next);
+        let todo: Vec<Job> = self.queue.iter().take(room).filter(|j| !self.ready.contains_key(j)).copied().collect();
         if todo.len() < 2 {
             return;
         }
         let (sc, fps) = (self.scale, self.anim_fps);
         let made = pcore::par::map(todo.len(), |k| todo[k].render(sc, fps));
         for (j, s) in todo.iter().zip(made) {
-            self.ready.insert(j.id(), s);
+            self.ready.insert(*j, s);
         }
     }
 
@@ -198,23 +200,23 @@ impl CharAtlas {
         let (sc, big_w) = (self.scale, self.w);
         // (a frame a worker has baked already is taken as it is: see pre.rs)
         // (and those baked on this machine's other threads: see prebake)
-        let s = crate::pre::take_char(j.kind, j.clip, j.dir, j.f, self.anim_fps, sc)
-            .or_else(|| self.ready.remove(&j.id()))
+        let s = crate::pre::take_char(j.kind, j.clip, j.dir, f64::from(j.f), self.anim_fps, sc)
+            .or_else(|| self.ready.remove(&j))
             .unwrap_or_else(|| j.render(sc, self.anim_fps));
         let slot = self.next;
-        self.next += 1.0;
+        self.next += 1;
         // slot origin and size in texels; the sprite's w/h are multiples of sc, so the clipped size is too
         let (swt, sht) = (SW * sc, SH * sc);
-        let x0 = jsnum::rem(slot, COLS) * swt;
-        let y0 = math::floor(slot / COLS) * sht;
+        let x0 = (slot % COLS) as f64 * swt;
+        let y0 = (slot / COLS) as f64 * sht;
         let w = math::min(swt, s.w as f64);
         let h = math::min(sht, s.h as f64);
         for r in 0..h as usize {
             blit_row(&s, r, w as usize, [&mut self.albedo, &mut self.normal, &mut self.emissive, &mut self.top], big_w, x0 as usize, y0 as usize);
         }
-        let list = self.clips.get_or_insert_with(Self::key(j.kind, j.clip, j.dir), Vec::new);
+        let list = self.clips.entry((j.kind, j.clip, j.dir)).or_default();
         // x, y in atlas texels; sizes and pivots in design px
-        let fi = j.f as usize;
+        let fi = usize::from(j.f);
         if list.len() <= fi {
             list.resize(fi + 1, None);
         }

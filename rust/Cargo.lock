@@ -8,6 +8,7 @@ version = "0.1.0"
 dependencies = [
  "canon",
  "content",
+ "indexmap",
  "jsnum",
  "pcore",
  "shape",
@@ -354,6 +355,7 @@ version = "0.1.0"
 dependencies = [
  "canon",
  "content",
+ "indexmap",
  "jsnum",
  "pcore",
 ]

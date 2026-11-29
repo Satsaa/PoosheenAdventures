@@ -13,7 +13,7 @@ use jsnum::{math, rem};
 use std::rc::Rc;
 
 /// a facing: s, e, n
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Dir {
     S,
     E,
@@ -33,7 +33,7 @@ impl Dir {
 pub const DIRS: [Dir; 3] = [Dir::S, Dir::E, Dir::N];
 
 /// an animation clip
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ClipName {
     Idle,
     Walk,

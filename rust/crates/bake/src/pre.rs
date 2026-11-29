@@ -70,18 +70,24 @@ pub fn run(job: &Job) -> Vec<Sprite> {
     }
 }
 
-thread_local! {
-    static STORE: RefCell<HashMap<String, Vec<Sprite>>> = RefCell::new(HashMap::new());
+/// What a job's sprites are kept under until a sheet takes them. (Numbers by their bits: a scale,
+/// frame or rate is the very number the sheet asks with.)
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum JobKey {
+    /// piece `i` of `atlas_pieces(scale)`
+    Atlas { scale: u64, i: usize },
+    Sprite { key: String, scale: u64 },
+    Char { kind: String, walk: bool, dir: u8, f: u64, fps: u64, scale: u64 },
 }
 
-fn atlas_key(scale: f64, i: usize) -> String {
-    format!("a {scale} {i}")
+impl JobKey {
+    fn char(kind: &str, walk: bool, dir: u8, f: f64, fps: f64, scale: f64) -> Self {
+        JobKey::Char { kind: kind.to_owned(), walk, dir, f: f.to_bits(), fps: fps.to_bits(), scale: scale.to_bits() }
+    }
 }
-fn sprite_key(key: &str, scale: f64) -> String {
-    format!("s {scale} {key}")
-}
-fn char_key(kind: &str, walk: bool, dir: u8, f: f64, fps: f64, scale: f64) -> String {
-    format!("c {kind} {walk} {dir} {f} {fps} {scale}")
+
+thread_local! {
+    static STORE: RefCell<HashMap<JobKey, Vec<Sprite>>> = RefCell::new(HashMap::new());
 }
 
 /// keeps what a job baked until a sheet takes it
@@ -91,30 +97,27 @@ pub fn store(job: &Job, out: Vec<Sprite>) {
         match job {
             Job::Atlas { scale, from, .. } => {
                 for (i, sp) in out.into_iter().enumerate() {
-                    s.insert(atlas_key(*scale, from + i), vec![sp]);
+                    s.insert(JobKey::Atlas { scale: scale.to_bits(), i: from + i }, vec![sp]);
                 }
             }
-            Job::Sprite { key, scale } => {
-                s.insert(sprite_key(key, *scale), out);
-            }
-            Job::Char { kind, walk, dir, f, fps, scale } => {
-                s.insert(char_key(kind, *walk, *dir, *f, *fps, *scale), out);
+            _ => {
+                s.insert(job_key(job), out);
             }
         }
     })
 }
 
-fn take(k: &str) -> Option<Vec<Sprite>> {
+fn take(k: &JobKey) -> Option<Vec<Sprite>> {
     STORE.with(|s| s.borrow_mut().remove(k))
 }
 
 /// piece `i` of `atlas_pieces(scale)`, if it was baked ahead
 pub fn take_atlas(scale: f64, i: usize) -> Option<Sprite> {
-    take(&atlas_key(scale, i)).and_then(|mut v| v.pop())
+    take(&JobKey::Atlas { scale: scale.to_bits(), i }).and_then(|mut v| v.pop())
 }
 /// every variant of a standing sprite, if they were baked ahead
 pub fn take_sprite(key: &str, scale: f64) -> Option<Vec<Sprite>> {
-    take(&sprite_key(key, scale))
+    take(&JobKey::Sprite { key: key.to_owned(), scale: scale.to_bits() })
 }
 /// one character frame, if it was baked ahead
 pub fn take_char(kind: &str, clip: ClipName, dir: Dir, f: f64, fps: f64, scale: f64) -> Option<Sprite> {
@@ -123,22 +126,22 @@ pub fn take_char(kind: &str, clip: ClipName, dir: Dir, f: f64, fps: f64, scale: 
         Dir::E => 1,
         Dir::N => 2,
     };
-    take(&char_key(kind, clip == ClipName::Walk, d, f, fps, scale)).and_then(|mut v| v.pop())
+    take(&JobKey::char(kind, clip == ClipName::Walk, d, f, fps, scale)).and_then(|mut v| v.pop())
 }
 
 /// what a sprite or character job is kept under (an atlas job: its first piece's)
-pub fn job_key(job: &Job) -> String {
+pub fn job_key(job: &Job) -> JobKey {
     match job {
-        Job::Atlas { scale, from, .. } => atlas_key(*scale, *from),
-        Job::Sprite { key, scale } => sprite_key(key, *scale),
-        Job::Char { kind, walk, dir, f, fps, scale } => char_key(kind, *walk, *dir, *f, *fps, *scale),
+        Job::Atlas { scale, from, .. } => JobKey::Atlas { scale: scale.to_bits(), i: *from },
+        Job::Sprite { key, scale } => JobKey::Sprite { key: key.clone(), scale: scale.to_bits() },
+        Job::Char { kind, walk, dir, f, fps, scale } => JobKey::char(kind, *walk, *dir, *f, *fps, *scale),
     }
 }
 
 /// drops the sprites and character frames baked ahead that no sheet waits for any more (`keep`
 /// says which do, by [`job_key`]); atlas pieces stay
-pub fn retain(keep: impl Fn(&str) -> bool) {
-    STORE.with(|s| s.borrow_mut().retain(|k, _| k.starts_with("a ") || keep(k)))
+pub fn retain(keep: impl Fn(&JobKey) -> bool) {
+    STORE.with(|s| s.borrow_mut().retain(|k, _| matches!(k, JobKey::Atlas { .. }) || keep(k)))
 }
 
 /// how many atlas pieces `bake_atlas(scale)` bakes

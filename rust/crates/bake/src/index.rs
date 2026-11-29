@@ -38,7 +38,8 @@ use crate::objects::object_models;
 use crate::sdf::render_model;
 use crate::sheet::{frame_of, pack_sheet, to_alpha, AssetSheet, Cursor, Frame, Sprite};
 use content::{prop, GROUND_IDS, PROP_IDS};
-use jsnum::{math, JsMap};
+use indexmap::IndexMap;
+use jsnum::math;
 use pcore::env::perf_now;
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -47,10 +48,6 @@ use std::rc::Rc;
 /// model sprites that are composed into the terrain chunks, at the terrain's resolution (`/^(torch|rail:)/`)
 fn static_key(k: &str) -> bool {
     k.starts_with("torch") || k.starts_with("rail:")
-}
-/// flat decals (content/props.ts): baked at the terrain's resolution
-fn decal_key(k: &str) -> bool {
-    PROP_IDS.iter().any(|&d| prop(d).is_some_and(|p| p.decal) && k == format!("d:{d}"))
 }
 
 thread_local! {
@@ -83,10 +80,10 @@ pub fn bake_atlas(scale: f64) -> AssetSheet {
             (k, if todo[i] { Some(make()) } else { None })
         },
     );
-    let mut sprites: JsMap<String, Vec<Sprite>> = JsMap::new();
+    let mut sprites: IndexMap<String, Vec<Sprite>> = IndexMap::new();
     for (i, (k, s)) in made.into_iter().enumerate() {
         let s = s.or_else(|| ahead[i].take()).expect("a piece baked here or ahead");
-        sprites.get_or_insert_with(k, Vec::new).push(s);
+        sprites.entry(k).or_default().push(s);
     }
     // room is kept for the wall tiles, which are baked as the map shows them (bake/walls.rs)
     let sheet = pack_sheet(&sprites, math::min(8192.0, 1024.0 * scale) as usize, 1024.0, 16.0 * 16.0 * scale);
@@ -146,12 +143,14 @@ pub fn atlas_pieces(scale: f64) -> Vec<Piece> {
     }
     // flat decals and the terrain's own model pieces are drawn into it, so they share its resolution;
     // the standing props are only here for their colours
+    // (flat decals, content/props.ts, are baked at the terrain's resolution)
+    let decals: Vec<String> = PROP_IDS.iter().filter(|&&d| prop(d).is_some_and(|p| p.decal)).map(|d| format!("d:{d}")).collect();
     let pm = Rc::new(prop_makers());
-    for (key, list) in pm.iter() {
-        let sc = if decal_key(key) { scale } else { 1.0 };
+    for (k, (key, list)) in pm.iter().enumerate() {
+        let sc = if decals.contains(key) { scale } else { 1.0 };
         for i in 0..list.len() {
-            let (pm, k) = (pm.clone(), key.clone());
-            put(key.clone(), Box::new(move || (pm.get(&k).expect("a prop key")[i])(sc)));
+            let pm = pm.clone();
+            put(key.clone(), Box::new(move || (pm[k][i])(sc)));
         }
     }
     for o in object_models() {
@@ -209,9 +208,9 @@ fn diagonal_mask(c: u32, scale: f64) -> Sprite {
 /// bakes one variant of a sprite at a scale
 pub type Maker = Box<dyn Fn(f64) -> Sprite>;
 
-fn prop_makers() -> JsMap<String, Vec<Maker>> {
-    let mut m: JsMap<String, Vec<Maker>> = JsMap::new();
-    let mut add = |k: String, f: Maker| m.get_or_insert_with(k, Vec::new).push(f);
+fn prop_makers() -> IndexMap<String, Vec<Maker>> {
+    let mut m: IndexMap<String, Vec<Maker>> = IndexMap::new();
+    let mut add = |k: String, f: Maker| m.entry(k).or_default().push(f);
     for (d, n) in deco_variants() {
         let df = f64::from(d);
         let mut v = 0.0;
@@ -245,18 +244,18 @@ fn prop_makers() -> JsMap<String, Vec<Maker>> {
 }
 
 /// Every standing sprite the sprite sheet can bake, by key, in the TS's order.
-pub fn makers() -> JsMap<String, Vec<Maker>> {
+pub fn makers() -> IndexMap<String, Vec<Maker>> {
     let mut m = prop_makers();
     for o in object_models() {
         if !static_key(&o.key) {
             let (model, seed) = (o.model, o.key.encode_utf16().count() as f64);
-            m.set(o.key, vec![Box::new(move |sc| render_model(&model, seed, sc))]);
+            m.insert(o.key, vec![Box::new(move |sc| render_model(&model, seed, sc))]);
         }
     }
     for wall in WALL_KINDS {
         for floors in 1..=2u32 {
             for mask in 0..16u32 {
-                m.set(format!("hp:{wall}:{floors}:{mask}"), vec![Box::new(move |sc| render_model(&house_piece(mask, floors, wall), f64::from(mask + floors * 16), sc))]);
+                m.insert(format!("hp:{wall}:{floors}:{mask}"), vec![Box::new(move |sc| render_model(&house_piece(mask, floors, wall), f64::from(mask + floors * 16), sc))]);
             }
         }
     }
@@ -278,7 +277,7 @@ pub struct SpriteSheet {
     /// texels per px every sprite in this sheet is baked at
     pub scale: f64,
     /// frames of the sprites baked so far (a key appears once all its variants are in)
-    pub frames: JsMap<String, Vec<Frame>>,
+    pub frames: IndexMap<String, Vec<Frame>>,
     /// sprites baked since the last look, to be uploaded
     pub uploads: Vec<SpriteUpload>,
     pub cursor: Cursor,
@@ -286,7 +285,7 @@ pub struct SpriteSheet {
     pub full: bool,
     /// total time spent baking sprites on demand (`deferredBakeMs`)
     pub deferred_bake_ms: f64,
-    all: Rc<JsMap<String, Vec<Maker>>>,
+    all: Rc<IndexMap<String, Vec<Maker>>>,
     /// sprites baked ahead on this machine's threads (`prebake`), by key
     ready: HashMap<String, Vec<Sprite>>,
 }
@@ -308,7 +307,7 @@ impl SpriteSheet {
             w: side,
             h: side,
             scale,
-            frames: JsMap::new(),
+            frames: IndexMap::new(),
             uploads: Vec::new(),
             cursor: Cursor { x: 0.0, y: 0.0, row_h: 0.0 },
             queue: Vec::new(),
@@ -321,15 +320,15 @@ impl SpriteSheet {
 
     /// what `frames` will hold once asked for
     pub fn has(&self, key: &str) -> bool {
-        self.all.has(key)
+        self.all.contains_key(key)
     }
 
     /// the frames of a sprite if it is baked; otherwise it is queued and None comes back
     pub fn want(&mut self, key: &str) -> Option<&Vec<Frame>> {
-        if self.frames.has(key) {
+        if self.frames.contains_key(key) {
             return self.frames.get(key);
         }
-        if self.all.has(key) && !self.queue.iter().any(|q| q == key) {
+        if self.all.contains_key(key) && !self.queue.iter().any(|q| q == key) {
             self.queue.push(key.to_owned());
         }
         None
@@ -375,7 +374,7 @@ impl SpriteSheet {
                 self.uploads.push(SpriteUpload { x, y, sprite: s });
             }
             if !self.full {
-                self.frames.set(key, list);
+                self.frames.insert(key, list);
             }
             if !(!self.queue.is_empty() && !self.full && perf_now() - t0 < budget_ms) {
                 break;
@@ -393,7 +392,7 @@ impl SpriteSheet {
         }
         let mut todo: Vec<(&String, usize)> = Vec::new();
         for k in keys {
-            if !self.frames.has(k) && !self.ready.contains_key(k) && !todo.iter().any(|t| t.0 == k) {
+            if !self.frames.contains_key(k) && !self.ready.contains_key(k) && !todo.iter().any(|t| t.0 == k) {
                 todo.extend((0..self.all.get(k).map_or(0, Vec::len)).map(|j| (k, j)));
             }
         }

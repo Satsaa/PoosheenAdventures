@@ -4,7 +4,7 @@
 //! sheets in their own order, so they hold the same pixels in the same places; whatever has not come
 //! back when it is due is baked on the page as before. Without workers nothing here does anything.
 
-use bake::pre::{self, Job};
+use bake::pre::{self, Job, JobKey};
 use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
 use wasm_bindgen::prelude::*;
@@ -12,7 +12,7 @@ use wasm_bindgen::JsCast;
 
 thread_local! {
     /// sprite and character jobs out in a worker (by `pre::job_key`)
-    static OUT: RefCell<HashSet<String>> = RefCell::new(HashSet::new());
+    static OUT: RefCell<HashSet<JobKey>> = RefCell::new(HashSet::new());
     /// atlas scales asked for already
     static ATLAS: RefCell<Vec<f64>> = const { RefCell::new(Vec::new()) };
     static NEXT: Cell<usize> = const { Cell::new(0) };
@@ -136,8 +136,8 @@ pub fn atlas(scales: &[f64]) -> Option<js_sys::Promise> {
 /// to the workers, a few at a time; what no sheet waits for any more is dropped.
 pub fn feed(jobs: Vec<Job>) {
     let Some((call, size)) = pool() else { return };
-    let keys: Vec<String> = jobs.iter().map(pre::job_key).collect();
-    let live: HashSet<&str> = keys.iter().map(String::as_str).collect();
+    let keys: Vec<JobKey> = jobs.iter().map(pre::job_key).collect();
+    let live: HashSet<&JobKey> = keys.iter().collect();
     pre::retain(|k| live.contains(k));
     let cap = 2 * size.saturating_sub(1).max(1);
     // (the first is the one the page bakes next itself)

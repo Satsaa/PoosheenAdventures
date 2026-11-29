@@ -184,7 +184,7 @@ pub(crate) fn over(l: f64, lows: &[Low], px: f64, py: f64, sx: f64, sy: f64) -> 
 #[derive(Canon, Clone, Copy, Debug, PartialEq)]
 pub struct OverInfo {
     pub h: f64,
-    pub dir: f64,
+    pub dir: u8,
     #[canon(rename = "lowL")]
     pub low_l: f64,
     pub run: f64,
@@ -195,7 +195,7 @@ pub struct OverInfo {
 /// the level it rises from and how deep the face is. Used to bake wall tiles into sprites; the
 /// shader has the same in terrH().
 pub fn over_info(l: f64, lows: &[Low], px: f64, py: f64, sx: f64, sy: f64) -> OverInfo {
-    let mut out = OverInfo { h: l, dir: 0.0, low_l: l, run: 0.0 };
+    let mut out = OverInfo { h: l, dir: 0, low_l: l, run: 0.0 };
     for q in lows {
         let (dx, dy, d, dd, rd, rx, ry) = reach(q, px, py, sx, sy);
         let hq = q.lq + q.d_l * math::min(d, 1.0);
@@ -210,21 +210,21 @@ pub fn over_info(l: f64, lows: &[Low], px: f64, py: f64, sx: f64, sy: f64) -> Ov
             let south = cy > q.oy;
             out.dir = if east {
                 if south {
-                    6.0
+                    6
                 } else {
-                    5.0
+                    5
                 }
             } else if south {
-                7.0
+                7
             } else {
-                8.0
+                8
             };
             out.run = rd * 0.354;
         } else if dx >= dy {
-            out.dir = if q.ox < 0.0 { 3.0 } else { 4.0 };
+            out.dir = if q.ox < 0.0 { 3 } else { 4 };
             out.run = rx;
         } else {
-            out.dir = if q.oy > 0.0 { 1.0 } else { 2.0 };
+            out.dir = if q.oy > 0.0 { 1 } else { 2 };
             out.run = ry;
         }
     }

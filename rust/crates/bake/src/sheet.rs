@@ -19,7 +19,9 @@
 //! where (ox, oy) is the frame pivot = the pixel where the tile's north-west ground corner sits.
 //! So a 1x1 tile footprint covers pixels [ox, ox+16) x [oy, oy+16) and anything taller rises above it.
 
-use jsnum::{math, to_u8, to_u8_clamped, JsMap};
+use crate::walls::WallKey;
+use indexmap::IndexMap;
+use jsnum::{math, to_u8, to_u8_clamped};
 
 pub const TILE_PX: f64 = 16.0;
 
@@ -65,18 +67,6 @@ pub struct Frame {
     pub ty: f64,
 }
 
-/// One animation clip of a character: frames per facing direction.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Clip {
-    pub fps: f64,
-    /// frame keys per direction, in order s, e, n (west = e mirrored when `mirrorW`)
-    pub s: String,
-    pub e: String,
-    pub n: String,
-    pub mirror_w: bool,
-    pub frames: f64,
-}
-
 /// `{ x, y, rowH }`: a shelf cursor
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Cursor {
@@ -106,16 +96,16 @@ pub struct AssetSheet {
     /// and the underside (height * 40) of what stands over each ground point
     pub top: Vec<u8>,
     /// key -> variants. Keys are listed in ./index.rs (ASSET_KEYS doc).
-    pub frames: JsMap<String, Vec<Frame>>,
-    /// character animations: anim key ('c:<kind>') -> clip name ('idle', 'walk') -> clip; each clip's
-    /// direction key (e.g. 'c:bat:walk:s') maps in `frames` to its frame list
-    pub anims: JsMap<String, Vec<(String, Clip)>>,
+    pub frames: IndexMap<String, Vec<Frame>>,
+    /// the wall pieces baked into the free space as the map shows them (./walls.rs), in the order they
+    /// were added: in the TS they are `frames` too, after everything packed
+    pub walls: IndexMap<WallKey, Frame>,
     /// progressive baking: shelf cursor for sprites added later, rects changed since the last upload, change counter
-    pub cursor: Option<Cursor>,
-    pub dirty: Option<Vec<Rect>>,
-    pub version: Option<f64>,
+    pub cursor: Cursor,
+    pub dirty: Vec<Rect>,
+    pub version: u32,
     /// where the sprites added later begin: everything from here on can be dropped and baked again
-    pub spare_start: Option<Cursor>,
+    pub spare_start: Cursor,
 }
 
 /// Copy row `r` of a sprite's four layers (the first `w` texels) to texel (px, py + r) of layers `W` wide.
@@ -135,28 +125,26 @@ pub(crate) fn frame_of(s: &Sprite, x: f64, y: f64) -> Frame {
     Frame { x, y, w: s.w as f64 / s.scale, h: s.h as f64 / s.scale, ox: s.ox / s.scale, oy: s.oy / s.scale, ty: s.ty / s.scale, s: s.scale }
 }
 
-/// Place one more sprite into a sheet's free space (progressive baking). Returns false when full.
-pub fn add_to_sheet(sheet: &mut AssetSheet, key: &str, s: &Sprite) -> bool {
-    let c = sheet.cursor.as_mut().expect("addToSheet: a sheet without a cursor");
+/// Place one more sprite into a sheet's free space (progressive baking): its frame, or None when full.
+pub(crate) fn add_to_sheet(sheet: &mut AssetSheet, s: &Sprite) -> Option<Frame> {
+    let c = &mut sheet.cursor;
     if c.x + s.w as f64 + 1.0 > sheet.w as f64 {
         c.x = 0.0;
         c.y += c.row_h + 1.0;
         c.row_h = 0.0;
     }
     if c.y + s.h as f64 > sheet.h as f64 {
-        return false;
+        return None;
     }
-    let (px, py, big_w) = (c.x, c.y, sheet.w);
-    for r in 0..s.h {
-        blit_row(s, r, s.w, [&mut sheet.albedo, &mut sheet.normal, &mut sheet.emissive, &mut sheet.top], big_w, px as usize, py as usize);
-    }
-    let c = sheet.cursor.as_mut().unwrap();
+    let (px, py) = (c.x, c.y);
     c.x += s.w as f64 + 1.0;
     c.row_h = math::max(c.row_h, s.h as f64);
-    sheet.frames.get_or_insert_with(key.to_owned(), Vec::new).push(frame_of(s, px, py));
-    sheet.dirty.as_mut().expect("addToSheet: a sheet without dirty rects").push(Rect { x: px, y: py, w: s.w as f64, h: s.h as f64 });
-    sheet.version = Some(sheet.version.unwrap_or(0.0) + 1.0);
-    true
+    for r in 0..s.h {
+        blit_row(s, r, s.w, [&mut sheet.albedo, &mut sheet.normal, &mut sheet.emissive, &mut sheet.top], sheet.w, px as usize, py as usize);
+    }
+    sheet.dirty.push(Rect { x: px, y: py, w: s.w as f64, h: s.h as f64 });
+    sheet.version += 1;
+    Some(frame_of(s, px, py))
 }
 
 /// One sprite with its four layers, before packing.
@@ -282,7 +270,7 @@ pub(crate) fn or1(x: f64) -> f64 {
 }
 
 /// Shelf-pack sprites into one sheet.
-pub fn pack_sheet(sprites: &JsMap<String, Vec<Sprite>>, width: usize, min_h: f64, spare: f64) -> AssetSheet {
+pub fn pack_sheet(sprites: &IndexMap<String, Vec<Sprite>>, width: usize, min_h: f64, spare: f64) -> AssetSheet {
     struct Item<'a> {
         key: &'a str,
         idx: usize,
@@ -320,25 +308,30 @@ pub fn pack_sheet(sprites: &JsMap<String, Vec<Sprite>>, width: usize, min_h: f64
     let mut normal = vec![0u8; width * hu * 4];
     let mut emissive = vec![0u8; width * hu * 4];
     let mut top = vec![0u8; width * hu * 2];
-    let mut frames: JsMap<String, Vec<Option<Frame>>> = JsMap::new();
+    let mut frames: IndexMap<String, Vec<Option<Frame>>> = IndexMap::new();
     for (k, it) in items.iter().enumerate() {
         let (px, py) = pos[k];
         let s = it.s;
         for r in 0..s.h {
             blit_row(s, r, s.w, [&mut albedo, &mut normal, &mut emissive, &mut top], width, px as usize, py as usize);
         }
-        let list = frames.get_or_insert_with(it.key.to_owned(), Vec::new);
+        let list = frames.entry(it.key.to_owned()).or_default();
         if list.len() <= it.idx {
             list.resize(it.idx + 1, None);
         }
         list[it.idx] = Some(frame_of(s, px, py));
     }
-    let frames = frames.iter().map(|(k, l)| (k.clone(), l.iter().map(|f| f.expect("packSheet: a hole in a frame list")).collect())).collect();
+    let frames = frames.into_iter().map(|(k, l)| (k, l.into_iter().map(|f| f.expect("packSheet: a hole in a frame list")).collect())).collect();
     let after = Cursor { x: 0.0, y: y + row_h + 1.0, row_h: 0.0 };
-    AssetSheet { w: width, h: hu, albedo, normal, emissive, top, frames, anims: JsMap::new(), cursor: Some(after), spare_start: Some(after), dirty: Some(Vec::new()), version: Some(0.0) }
+    AssetSheet { w: width, h: hu, albedo, normal, emissive, top, frames, walls: IndexMap::new(), cursor: after, spare_start: after, dirty: Vec::new(), version: 0 }
 }
 
 pub fn hex_to_rgb(hex: &str) -> [f64; 3] {
+    // the usual "#rrggbb" read directly; anything else as parseInt reads it
+    if let Some(d) = hex.strip_prefix('#').filter(|d| d.len() == 6 && d.bytes().all(|c| c.is_ascii_hexdigit())) {
+        let n = u32::from_str_radix(d, 16).expect("six hex digits");
+        return [f64::from(n >> 16), f64::from((n >> 8) & 255), f64::from(n & 255)];
+    }
     let n = jsnum::parse_int_radix(&hex.replacen('#', "", 1), 16.0);
     [f64::from(jsnum::conv::and(f64::from(jsnum::shr(n, 16.0)), 255.0)), f64::from(jsnum::conv::and(f64::from(jsnum::shr(n, 8.0)), 255.0)), f64::from(jsnum::conv::and(n, 255.0))]
 }

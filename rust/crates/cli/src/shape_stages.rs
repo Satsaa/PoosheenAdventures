@@ -190,7 +190,7 @@ fn dim_dump(dim: &Dimension) -> (CV, Vec<TileIssue>) {
             for py in GRID3 {
                 for px in GRID3 {
                     let o = over_info(l, &lows, px, py, 1.0, 1.0);
-                    s3.extend([o.h, o.dir, o.low_l, o.run]);
+                    s3.extend([o.h, f64::from(o.dir), o.low_l, o.run]);
                     surf.extend([surface(&f, x, y, px, py), surface_px(dim, &lift_px[..], &kinds, &fits, pat, x, y, px, py)]);
                 }
             }
@@ -201,7 +201,7 @@ fn dim_dump(dim: &Dimension) -> (CV, Vec<TileIssue>) {
                 for py in GRID7 {
                     for px in GRID7 {
                         let o = over_info(l, &lows, px, py, sx, sy);
-                        s7.extend([o.h, o.dir, o.low_l, o.run]);
+                        s7.extend([o.h, f64::from(o.dir), o.low_l, o.run]);
                     }
                 }
             }
@@ -245,7 +245,7 @@ fn dim_dump(dim: &Dimension) -> (CV, Vec<TileIssue>) {
         ("ctx", ctx.to_cv()),
         ("ctxMode", c.mode.to_cv()),
         ("ctxLand", CV::Arr([-1, -wi, ni, ni + 5].iter().map(|&j| CV::Bool(c.land(j))).collect())),
-        ("joins", CV::Set(c.joins.iter().map(|k| CV::Num(k.get())).collect())),
+        ("joins", CV::Set(c.joins.iter().map(|&k| CV::Num(k as f64)).collect())),
         ("issues", issues.to_cv()),
     ]);
     (v, issues)
