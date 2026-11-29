@@ -109,6 +109,22 @@ float lightOcc(vec3 P, vec3 Lp) {
   // pillar never falls between two samples, and the samples move smoothly with the point. (A fixed
   // number of steps per ray moved every sample at once wherever the count changed, and the edge of
   // a pillar's shadow came out in steps.)
+  // A light carried by something standing (the boss, a wisp, a lit chest) sits in or on that thing's
+  // own column in the caster map, and every ray from beyond it to the light passes through it: it
+  // would shadow its own light over everything behind it, ending in a hard line at its row. The map
+  // does not say what drew a texel, so the light's carrier is what stands at the light, walking out
+  // along the ray until the ray leaves it; the ray is not shadowed by that part of it.
+  float own = 0.0;
+  for (int k = 0; k <= 30; k++) {
+    float s = float(k) * 0.1;
+    if (s >= len) break;
+    vec3 c = castLit(Lp.xy - dxy * (s / len));
+    if (c.y <= c.z) {
+      if (own > 0.0 || k >= 2) break;
+      continue;
+    }
+    own = s + 0.1;
+  }
   float occ = 0.0;
   for (int k = 1; k <= 96; k++) {
     float t = float(k) * 0.1;
@@ -119,7 +135,7 @@ float lightOcc(vec3 P, vec3 Lp) {
     vec3 c = castLit(P.xy + dxy * u);
     float zr = mix(P.z, Lp.z, u);
     // the ray is blocked by ground above it, or by something standing there whose volume it passes through
-    occ = max(occ, max(smoothstep(0.02, 0.05 + uLSSoft * 0.35, c.x * uTerrainSh - zr), smoothstep(0.02, 0.05 + uLSSoft * 0.35, c.y - zr) * step(c.z, zr + 0.03)));
+    occ = max(occ, max(smoothstep(0.02, 0.05 + uLSSoft * 0.35, c.x * uTerrainSh - zr), smoothstep(0.02, 0.05 + uLSSoft * 0.35, c.y - zr) * step(c.z, zr + 0.03) * step(own, len - t)));
     if (occ >= 0.999) break;
   }
   return occ;
@@ -197,6 +213,7 @@ void main() {
   int mat = matRaw >= 128 ? matRaw - 128 : matRaw;
   vec4 Tt = texelFetch(gT, fc, 0);
   ivec3 tb = ivec3(Tt.rgb * 255.0 + 0.5);
+  bool face = (tb.z & 128) != 0;
   tb.z &= 63;   // (the two high bits mark wall faces and fixtures, for the caster map)
   ivec2 tile = ivec2(tb.x + (tb.z & 15) * 256, tb.y + (tb.z >> 4) * 256);
   vec4 M = texelFetch(uMask, tile, 0);
@@ -317,8 +334,18 @@ void main() {
     float nd = dot(N, l);
     // the light's height in those terms (it hangs above the ground under it by what it always did)
     float lz = uCastOn > 0.5 ? L.z + castLit(L.xy).x * (1.0 - 1.0 / uDepth) : L.z;
-    // a surface above the light and facing up (wall tops, cliff tops) gets nothing from it
-    if (zl > lz + 0.04 && N.z > 0.6) continue;
+    // A surface above the light and facing up (wall tops, cliff tops) gets nothing from it. A wall
+    // face leans back (its normal points well up) but is not a top: the face a light hangs on or
+    // stands in front of is lit above the light as well as below it. A face's pixels carry the tile
+    // its foot stands on, so that face is the one with its foot on the light's row or the row
+    // behind it, and the part of it drawn up the screen from the light; the faces of walls further
+    // back stay dark, and the walls beside it fade out below the light rather than end in a line.
+    if (zl > lz + 0.04 && N.z > 0.6) {
+      float front = L.y - float(tile.y);
+      if (!face || front < -0.25 || front > 1.25) continue;
+      att *= smoothstep(L.y + 0.6, L.y, P.y);
+      if (att <= 0.0) continue;
+    }
     float lo = (i < uLSN) ? lightOcc(vec3(P.xy, zl + 0.03), vec3(L.xy, lz)) * uLSK : 0.0;
     if (mat == 5 || mat == 3) nd = (nd + 0.4) / 1.4;
     float pul = uLC[i].w > 0.0 ? 0.72 + 0.28 * sin(uTime * uMotion * uLC[i].w + L.x * 3.1 + L.y) : 1.0;
