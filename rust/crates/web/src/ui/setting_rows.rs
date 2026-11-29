@@ -7,7 +7,6 @@ use super::shared::Index;
 use crate::dom::{doc, h, listen, radix_string, replace_children, set_hidden, set_text, toggle_class, Kid};
 use crate::json::num as jnum;
 use canon::serde_json::Value;
-use jsnum::{math, to_fixed, to_js_string};
 use pcore::settings::{setting_defs, ItemField, ItemSettingDef, SettingDef, SettingKey, SettingType};
 use pcore::types::World;
 use render::graphics::GraphicsDef;
@@ -107,18 +106,18 @@ pub(super) fn decimals(step: f64, cap: usize) -> usize {
     if step >= 1.0 {
         return 0;
     }
-    let s = to_js_string(step);
+    let s = step.to_string();
     std::cmp::min(cap, s.split('.').nth(1).map_or(0, str::len))
 }
 
 pub(super) fn fmt_num_setting(ty: SettingType, min: Option<f64>, max: Option<f64>, step: Option<f64>, v: f64) -> String {
     if ty == SettingType::Int {
-        return to_js_string(v);
+        return v.to_string();
     }
     if min == Some(0.0) && max == Some(1.0) {
-        return format!("{}%", to_js_string(math::round(v * 100.0)));
+        return format!("{}%", (v * 100.0 + 0.5).floor());
     }
-    to_fixed(v, decimals(step.unwrap_or(0.1), 2))
+    format!("{v:.*}", decimals(step.unwrap_or(0.1), 2))
 }
 
 /// `fmtSetting(d, v)`
@@ -134,7 +133,7 @@ pub fn fmt_setting(d: &SettingDef, v: Option<&Value>) -> String {
 /// `String(v)` of a setting value
 pub(super) fn str_of(v: Option<&Value>) -> String {
     match v {
-        Some(Value::Number(n)) => to_js_string(n.as_f64().unwrap_or(f64::NAN)),
+        Some(Value::Number(n)) => n.as_f64().unwrap_or(f64::NAN).to_string(),
         Some(Value::Bool(b)) => b.to_string(),
         Some(Value::String(s)) => s.clone(),
         Some(Value::Null) => "null".into(),
@@ -242,8 +241,8 @@ pub(super) fn on_slide(range: &HtmlInputElement, apply: impl Fn() + 'static) {
                 if tt.decided {
                     return;
                 }
-                let dx = math::abs(e.client_x() as f64 - tt.x);
-                let dy = math::abs(e.client_y() as f64 - tt.y);
+                let dx = (e.client_x() as f64 - tt.x).abs();
+                let dy = (e.client_y() as f64 - tt.y).abs();
                 if dx > 6.0 && dx > dy {
                     tt.decided = true;
                     if tt.held {
@@ -336,25 +335,25 @@ pub fn setting_row(model: &Rc<SettingsModel>, d: &SettingDef, prefix: &str) -> R
         let range: HtmlInputElement = h("input")
             .a("type", "range")
             .a("id", &id)
-            .ao("min", d.min.map(to_js_string))
-            .ao("max", d.max.map(to_js_string))
-            .a("step", to_js_string(step))
+            .ao("min", d.min.map(|x| x.to_string()))
+            .ao("max", d.max.map(|x| x.to_string()))
+            .a("step", step.to_string())
             .a("aria-describedby", format!("{id}-help {id}-note"))
             .cast();
         let dd = d.clone();
         let parse = Rc::new(move |s: &str| -> Option<f64> {
             let n = parse_num(s)?;
-            let c = math::max(dd.min.unwrap(), math::min(dd.max.unwrap(), n));
-            Some(if dd.ty == SettingType::Int { math::round(c) } else { c })
+            let c = dd.min.unwrap().max(dd.max.unwrap().min(n));
+            Some(if dd.ty == SettingType::Int { (c + 0.5).floor() } else { c })
         });
         let num: Option<HtmlInputElement> = (d.ty == SettingType::Int).then(|| {
             h("input")
                 .a("type", "number")
                 .a("id", format!("{id}-n"))
                 .a("class", "pa-num-in")
-                .ao("min", d.min.map(to_js_string))
-                .ao("max", d.max.map(to_js_string))
-                .a("step", to_js_string(d.step.unwrap_or(1.0)))
+                .ao("min", d.min.map(|x| x.to_string()))
+                .ao("max", d.max.map(|x| x.to_string()))
+                .a("step", d.step.unwrap_or(1.0).to_string())
                 .a("inputmode", "numeric")
                 .cast()
         });
@@ -365,7 +364,7 @@ pub fn setting_row(model: &Rc<SettingsModel>, d: &SettingDef, prefix: &str) -> R
                 m.set(dd.key, jnum(v));
                 set_text(&v2, &fmt_num_setting(dd.ty, dd.min, dd.max, dd.step, v));
                 if let Some(n) = &n2 {
-                    n.set_value(&to_js_string(v));
+                    n.set_value(&v.to_string());
                 }
             });
         }
@@ -376,7 +375,7 @@ pub fn setting_row(model: &Rc<SettingsModel>, d: &SettingDef, prefix: &str) -> R
                 listen(n, "input", move |_| {
                     let Some(v) = p(&n2.value()) else { return };
                     m.set(k, jnum(v));
-                    r.set_value(&to_js_string(v));
+                    r.set_value(&v.to_string());
                 });
             }
             {

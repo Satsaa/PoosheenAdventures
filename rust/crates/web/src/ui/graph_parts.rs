@@ -5,8 +5,6 @@ use super::graph_layout::{overlap, pick, Layout, RNode, Rect};
 use super::shared::{enemy_summary, focus_loc_of, req_ok};
 use super::tab::TabCtx;
 use crate::dom::{append, s, El};
-use jsnum::math::{max, min, sqrt};
-use jsnum::to_js_string as n;
 use pcore::types::Req;
 use std::rc::Rc;
 use wasm_bindgen::JsCast;
@@ -48,7 +46,7 @@ impl GraphTab {
         let reachable = |r: &RNode| state.reachable.contains(&r.loc);
         for nd in ll.nodes.values() {
             for st in &nd.sats {
-                append(sat_lines, s("line").a("class", "pa-g-satline").a("x1", n(nd.x)).a("y1", n(nd.y)).a("x2", n(st.x)).a("y2", n(st.y)));
+                append(sat_lines, s("line").a("class", "pa-g-satline").a("x1", nd.x.to_string()).a("y1", nd.y.to_string()).a("x2", st.x.to_string()).a("y2", st.y.to_string()));
             }
         }
         let mut region_labels: Vec<(&RNode, String)> = Vec::new();
@@ -72,15 +70,15 @@ impl GraphTab {
                 .a("role", "button")
                 .a("aria-label", format!("{}{}: show on map", nd.region.name, if on { "" } else { " (not reachable yet)" }))
                 .k(s("title").k(title))
-                .k(s("circle").a("class", "pa-g-selring").a("cx", n(nd.x)).a("cy", n(nd.y)).a("r", n(nd.r + 7.0)))
-                .k(s("circle").a("class", "pa-g-fresh").a("cx", n(nd.x)).a("cy", n(nd.y)).a("r", n(nd.r + 4.0)))
-                .k(s("circle").a("class", format!("pa-g-dot{}", if river { " is-river" } else { "" })).a("cx", n(nd.x)).a("cy", n(nd.y)).a("r", n(nd.r)).st("fill", &nd.color))
-                .ko(is_start.then(|| s("circle").a("class", "pa-g-start").a("cx", n(nd.x)).a("cy", n(nd.y)).a("r", "3")));
+                .k(s("circle").a("class", "pa-g-selring").a("cx", nd.x.to_string()).a("cy", nd.y.to_string()).a("r", (nd.r + 7.0).to_string()))
+                .k(s("circle").a("class", "pa-g-fresh").a("cx", nd.x.to_string()).a("cy", nd.y.to_string()).a("r", (nd.r + 4.0).to_string()))
+                .k(s("circle").a("class", format!("pa-g-dot{}", if river { " is-river" } else { "" })).a("cx", nd.x.to_string()).a("cy", nd.y.to_string()).a("r", nd.r.to_string()).st("fill", &nd.color))
+                .ko(is_start.then(|| s("circle").a("class", "pa-g-start").a("cx", nd.x.to_string()).a("cy", nd.y.to_string()).a("r", "3")));
             if !foes.is_empty() {
                 let nf = foes.len() as f64;
-                let pr = min(4.5, 1.6 + sqrt(nf) * 0.7);
-                let tip = format!("{} enem{}: {}", n(nf), if nf == 1.0 { "y" } else { "ies" }, enemy_summary(&foes).text);
-                g = g.k(s("circle").a("class", "pa-g-threat").a("cx", n(nd.x + nd.r * 0.75)).a("cy", n(nd.y + nd.r * 0.75)).a("r", n(pr)).k(s("title").k(tip)));
+                let pr = (1.6 + nf.sqrt() * 0.7).min(4.5);
+                let tip = format!("{} enem{}: {}", nf, if nf == 1.0 { "y" } else { "ies" }, enemy_summary(&foes).text);
+                g = g.k(s("circle").a("class", "pa-g-threat").a("cx", (nd.x + nd.r * 0.75).to_string()).a("cy", (nd.y + nd.r * 0.75).to_string()).a("r", pr.to_string()).k(s("title").k(tip)));
             }
             let (cb1, loc) = (cb.clone(), nd.loc.clone());
             append(node_layer, keyed(g, Rc::new(move || cb1.focus_loc(&loc)), false));
@@ -112,9 +110,9 @@ impl GraphTab {
                     .a("role", "button")
                     .a("aria-label", format!("{} ({kind_name}){}: show on map", st.place.name, if s_on { "" } else { ", not reachable yet" }))
                     .k(s("title").k(tip))
-                    .k(s("circle").a("class", "pa-g-selring").a("cx", n(st.x)).a("cy", n(st.y)).a("r", n(SAT_R + 4.0)))
-                    .k(s("circle").a("class", "pa-g-satdot").a("cx", n(st.x)).a("cy", n(st.y)).a("r", n(SAT_R)))
-                    .k(s("text").a("class", "pa-g-satg").a("x", n(st.x)).a("y", n(st.y + 0.5)).a("text-anchor", "middle").a("dominant-baseline", "central").k(st.glyph));
+                    .k(s("circle").a("class", "pa-g-selring").a("cx", st.x.to_string()).a("cy", st.y.to_string()).a("r", (SAT_R + 4.0).to_string()))
+                    .k(s("circle").a("class", "pa-g-satdot").a("cx", st.x.to_string()).a("cy", st.y.to_string()).a("r", SAT_R.to_string()))
+                    .k(s("text").a("class", "pa-g-satg").a("x", st.x.to_string()).a("y", (st.y + 0.5).to_string()).a("text-anchor", "middle").a("dominant-baseline", "central").k(st.glyph));
                 let (cb2, ix2, place) = (cb.clone(), ix.clone(), st.place.clone());
                 let go_s = Rc::new(move || {
                     if let Some(l) = focus_loc_of(&ix2, &place) {
@@ -134,7 +132,7 @@ impl GraphTab {
         for (nd, text) in region_labels {
             let w = self.text_w(text, FS, 600.0) + 2.0;
             let hgt = FS + 2.0;
-            let clamp_x = |x: f64| max(4.0, min(W - 4.0 - w, x));
+            let clamp_x = |x: f64| (W - 4.0 - w).min(x).max(4.0);
             let rc = |x: f64, y: f64| Rect { x: clamp_x(x), y, w, h: hgt };
             let cands = [
                 rc(nd.x - w / 2.0, nd.y + nd.r + 3.0),
@@ -152,8 +150,8 @@ impl GraphTab {
                 s("text")
                     .a("class", format!("pa-g-rlabel{}", if state.reachable.contains(&nd.loc) { "" } else { " is-dim" }))
                     .a("data-region-label", &nd.region.id)
-                    .a("x", n(r.x + r.w / 2.0))
-                    .a("y", n(r.y + hgt / 2.0 + 0.5))
+                    .a("x", (r.x + r.w / 2.0).to_string())
+                    .a("y", (r.y + hgt / 2.0 + 0.5).to_string())
                     .a("text-anchor", "middle")
                     .a("dominant-baseline", "central")
                     .k(text),
@@ -175,7 +173,7 @@ impl GraphTab {
                     cands.push(Rect { x: x - w / 2.0 + pl.nx * off, y: y - hgt / 2.0 + pl.ny * off, w, h: hgt });
                 }
                 for c in cands.iter_mut() {
-                    c.x = max(3.0, min(W - 3.0 - w, c.x));
+                    c.x = (W - 3.0 - w).min(c.x).max(3.0);
                 }
                 cands
             };
@@ -193,8 +191,8 @@ impl GraphTab {
             }
             obstacles.push(r);
             let t = s("text")
-                .a("x", n(r.x + 5.0))
-                .a("y", n(r.y + hgt / 2.0 + 0.5))
+                .a("x", (r.x + 5.0).to_string())
+                .a("y", (r.y + hgt / 2.0 + 0.5).to_string())
                 .a("dominant-baseline", "central")
                 .ko(pl.glyph.as_ref().map(|g| s("tspan").a("class", "pa-g-eglyph").st("fill", &g.1).k(format!("{}{}", g.0, if compact { "" } else { " " }))))
                 .ko((!compact).then(|| s("tspan").k(&pl.text)))
@@ -203,7 +201,7 @@ impl GraphTab {
                 .a("class", pend_label(pl.st, compact))
                 .a("data-edge-label", &pl.e.id)
                 .k(s("title").k(&pl.text))
-                .k(s("rect").a("x", n(r.x)).a("y", n(r.y)).a("width", n(r.w)).a("height", n(hgt)).a("rx", n(hgt / 2.0)))
+                .k(s("rect").a("x", r.x.to_string()).a("y", r.y.to_string()).a("width", r.w.to_string()).a("height", hgt.to_string()).a("rx", (hgt / 2.0).to_string()))
                 .k(t)
                 .el();
             recs[pl.rec].label = Some(g.clone());

@@ -8,7 +8,6 @@ use super::shared::{Index, Sel};
 use super::tab::{TabCtx, TabView};
 use crate::dom::{append, h, set_text};
 use canon::serde_json::Value;
-use jsnum::to_js_string;
 use pcore::settings::{item_setting_defs, ItemField, ItemSettingDef};
 use pcore::types::World;
 use std::cell::{Cell, RefCell};
@@ -139,10 +138,10 @@ fn summarize(w: &World, ix: &Index, model: &SettingsModel) -> String {
     let nd = dungeons.len() as f64;
     format!(
         "{} of {} tools enabled · {} handed over at the start · {} dungeon{} hold{} a tool",
-        to_js_string(on),
-        to_js_string(tool_ids.len() as f64),
-        to_js_string(gifts),
-        to_js_string(nd),
+        on,
+        (tool_ids.len() as f64),
+        gifts,
+        nd,
         if nd == 1.0 { "" } else { "s" },
         if nd == 1.0 { "s" } else { "" }
     )

@@ -2,7 +2,6 @@
 
 use super::settings_model::{geq, SettingsModel};
 use crate::dom::{h, listen, replace_children, set_hidden, set_text, toggle_class};
-use jsnum::{math, to_fixed, to_js_string};
 use render::graphics::{GType, GVal, GraphicsDef};
 use std::rc::Rc;
 use web_sys::{Element, HtmlInputElement, HtmlSelectElement};
@@ -14,7 +13,7 @@ pub fn fmt_graphic(d: &GraphicsDef, v: Option<&GVal>) -> String {
     if d.ty == GType::Enum {
         let s = match v {
             GVal::Str(s) => s.clone(),
-            GVal::Num(x) => to_js_string(*x),
+            GVal::Num(x) => (*x).to_string(),
             GVal::Bool(b) => b.to_string(),
         };
         return d.options.and_then(|o| o.iter().find(|o| o.value == s)).map_or(s, |o| o.label.to_string());
@@ -25,12 +24,12 @@ pub fn fmt_graphic(d: &GraphicsDef, v: Option<&GVal>) -> String {
         GVal::Str(s) => return s.clone(),
     };
     if d.ty == GType::Int {
-        return to_js_string(x);
+        return x.to_string();
     }
     if d.min == Some(0.0) && d.max == Some(1.0) {
-        return format!("{}%", to_js_string(math::round(x * 100.0)));
+        return format!("{}%", (x * 100.0 + 0.5).floor());
     }
-    to_fixed(x, decimals(d.step.unwrap_or(0.1), 3))
+    format!("{x:.*}", decimals(d.step.unwrap_or(0.1), 3))
 }
 
 /// A graphics row has no effect when its "master" in the same group is off: the master is another
@@ -133,7 +132,7 @@ pub fn graphics_row(model: &Rc<SettingsModel>, d: &'static GraphicsDef, defs: &'
     } else {
         let (min, max) = (d.min.unwrap_or(0.0), d.max.unwrap_or(1.0));
         let step = d.step.unwrap_or(if d.ty == GType::Int { 1.0 } else { 0.01 });
-        let range: HtmlInputElement = h("input").a("type", "range").a("id", &id).a("min", to_js_string(min)).a("max", to_js_string(max)).a("step", to_js_string(step)).a("aria-describedby", format!("{id}-help")).cast();
+        let range: HtmlInputElement = h("input").a("type", "range").a("id", &id).a("min", min.to_string()).a("max", max.to_string()).a("step", step.to_string()).a("aria-describedby", format!("{id}-help")).cast();
         {
             let (m, r, v2) = (model.clone(), range.clone(), val.clone());
             on_slide(&range, move || {
@@ -141,7 +140,7 @@ pub fn graphics_row(model: &Rc<SettingsModel>, d: &'static GraphicsDef, defs: &'
                 if !n.is_finite() {
                     return;
                 }
-                let v = if d.ty == GType::Int { math::round(n) } else { n };
+                let v = if d.ty == GType::Int { (n + 0.5).floor() } else { n };
                 m.set_g(d.key, GVal::Num(v));
                 set_text(&v2, &fmt_graphic(d, Some(&GVal::Num(v))));
             });
@@ -154,7 +153,7 @@ pub fn graphics_row(model: &Rc<SettingsModel>, d: &'static GraphicsDef, defs: &'
         Box::new(move || {
             let v = m.get_g(d.key);
             if let (true, Some(GVal::Num(x))) = (not_focused(&range), &v) {
-                range.set_value(&to_js_string(*x));
+                range.set_value(&(*x).to_string());
             }
             set_text(&val, &fmt_graphic(d, v.as_ref()));
         })
@@ -201,7 +200,7 @@ fn gdefault(d: &GraphicsDef) -> GVal {
 /// `String(v)` of a graphics value
 fn gstr(v: &Option<GVal>) -> String {
     match v {
-        Some(GVal::Num(x)) => to_js_string(*x),
+        Some(GVal::Num(x)) => (*x).to_string(),
         Some(GVal::Bool(b)) => b.to_string(),
         Some(GVal::Str(s)) => s.clone(),
         None => "undefined".into(),

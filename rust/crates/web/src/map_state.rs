@@ -4,7 +4,6 @@
 
 use canon::{F32a, I32a};
 use indexmap::IndexSet;
-use jsnum::math;
 use pcore::rng::hash_str;
 use pcore::types::{Dimension, MapObject, World};
 use render::compose::Layout;
@@ -200,10 +199,10 @@ impl St {
     pub fn fit_scale(&self) -> f64 {
         let (x0, x1, y0, y1) = self.world_bounds();
         let pad = 24.0;
-        math::max(1.0, math::min((self.w - pad * 2.0) / (x1 - x0), (self.hh - pad * 2.0) / (y1 - y0)))
+        ((self.w - pad * 2.0) / (x1 - x0)).min((self.hh - pad * 2.0) / (y1 - y0)).max(1.0)
     }
     pub fn max_s(&self) -> f64 {
-        math::max(MAX_ZOOM, self.min_s * 1.5)
+        MAX_ZOOM.max(self.min_s * 1.5)
     }
     pub fn sx(&self, wx: f64) -> f64 {
         (wx - self.cam.x) * self.cam.s + self.w / 2.0
@@ -238,12 +237,12 @@ impl St {
         let d = self.dim()?;
         self.lay.as_ref()?;
         let (wx, wy) = self.to_world(px, py);
-        let tx = math::floor(wx);
+        let tx = wx.floor();
         if tx < 0.0 || tx >= d.w as f64 {
             return None;
         }
-        let y_hi = math::min(d.h as f64 - 1.0, math::floor(wy - self.void_lift_t()) + 1.0);
-        let y_lo = math::max(0.0, math::floor(wy - self.max_lift_t()) - 1.0);
+        let y_hi = (d.h as f64 - 1.0).min((wy - self.void_lift_t()).floor() + 1.0);
+        let y_lo = ((wy - self.max_lift_t()).floor() - 1.0).max(0.0);
         let mut y = y_hi;
         while y >= y_lo {
             let i = (y * d.w as f64 + tx) as usize;
@@ -262,7 +261,7 @@ impl St {
         let mut best: Option<&Hit> = None;
         let mut bd = f64::INFINITY;
         for h in &self.hits {
-            let d = math::hypot2(px - h.x, py - h.y);
+            let d = libm::hypot(px - h.x, py - h.y);
             if d <= h.r && d < bd {
                 bd = d;
                 best = Some(h);
@@ -332,8 +331,8 @@ impl St {
 
     /// internal-resolution divisor under integer zoom (device px per internal px)
     pub fn int_div(&self) -> f64 {
-        let by_px = math::ceil(math::sqrt((self.w * self.dpr * self.hh * self.dpr) / (self.g.max_pixels * 1e6)) - 1e-6);
-        math::max(math::max(1.0, by_px), math::round(1.0 / self.g.render_scale))
+        let by_px = (((self.w * self.dpr * self.hh * self.dpr) / (self.g.max_pixels * 1e6)).sqrt() - 1e-6).ceil();
+        by_px.max(1.0).max((1.0 / self.g.render_scale + 0.5).floor())
     }
     /// integer zoom: whole device pixels (and whole internal pixels) per source pixel once >= 1
     pub fn snap_scale(&self, sc: f64) -> f64 {
@@ -345,7 +344,7 @@ impl St {
             return sc;
         }
         let m = self.int_div();
-        let n2 = math::max(m, math::round(n / m) * m);
-        clamp((n2 * 16.0) / self.dpr, self.min_s, math::max(self.max_s(), (m * 16.0) / self.dpr))
+        let n2 = m.max((n / m + 0.5).floor() * m);
+        clamp((n2 * 16.0) / self.dpr, self.min_s, self.max_s().max((m * 16.0) / self.dpr))
     }
 }

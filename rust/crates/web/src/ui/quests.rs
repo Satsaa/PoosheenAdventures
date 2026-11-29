@@ -5,7 +5,6 @@ use super::shared::{chip, phase_mark, phase_of, phase_only, req_ok, req_phases, 
 use super::tab::{TabCtx, TabView};
 use super::tree::css_escape;
 use crate::dom::{append, h, query_all, replace_children, set_hidden, set_text};
-use jsnum::to_js_string;
 use pcore::req::fmt_req;
 use pcore::types::{Phase, Req};
 use pcore::view::WorldState;
@@ -93,7 +92,7 @@ impl TabView for QuestsTab {
                 };
                 let meta = match chk {
                     Some(_) => match k {
-                        Some(k) => format!("sphere {}", to_js_string(*k)),
+                        Some(k) => format!("sphere {}", (*k)),
                         None => "never reached".into(),
                     },
                     None if st.req != Req::None => format!("when you own {}", fmt_req(&st.req, &world.items)),
@@ -149,7 +148,7 @@ impl TabView for QuestsTab {
                 let (cb, loc) = (ctx.cb.clone(), st.loc.clone());
                 append(
                     &ol,
-                    h("li").a("class", cls).a("data-stage", format!("{}.{}", n.id, to_js_string(i))).k(h("button")
+                    h("li").a("class", cls).a("data-stage", format!("{}.{}", n.id, i)).k(h("button")
                         .a("class", "pa-stage")
                         .a("type", "button")
                         .on("click", move |_| cb.focus_loc(&loc))

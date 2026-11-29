@@ -6,7 +6,6 @@ use super::shared::{chip_list, enemy_drops, enemy_name, enemy_summary, focus_loc
 use super::tab::{TabCtx, TabView};
 use crate::dom::{append, h, query_all, replace_children};
 use indexmap::IndexSet;
-use jsnum::to_js_string;
 use std::collections::HashSet;
 use pcore::req::fmt_req;
 use pcore::types::{HKind, HNode, Req, World};
@@ -129,7 +128,7 @@ impl TreeTab {
                 &fields,
                 h("div").a("class", "pa-tf").k(h("span").a("class", "pa-tf-k").k("enemies")).k(h("span")
                     .a("class", "pa-foe")
-                    .a("title", format!("{} enem{} inside", to_js_string(nf), if nf == 1.0 { "y" } else { "ies" }))
+                    .a("title", format!("{} enem{} inside", nf, if nf == 1.0 { "y" } else { "ies" }))
                     .k(h("span").a("class", "pa-foe-i").a("aria-hidden", "true").k(icon))
                     .k(sum.text.clone())),
             );
@@ -148,7 +147,7 @@ impl TreeTab {
         let r = h("div")
             .a("class", format!("pa-trow is-{}{}", kind_str(n.kind), if reach { "" } else { " is-dim" }))
             .a("data-node", &n.id)
-            .st("--depth", to_js_string(depth))
+            .st("--depth", depth.to_string())
             .k(head)
             .k(fields)
             .el();

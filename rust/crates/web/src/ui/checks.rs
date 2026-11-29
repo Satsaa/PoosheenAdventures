@@ -4,7 +4,6 @@
 use super::shared::{enemy_summary, phase_glyph, req_phases, Sel};
 use super::tab::{TabCtx, TabView};
 use crate::dom::{h, replace_children, set_style, set_text, toggle_class, Kid};
-use jsnum::to_js_string;
 use pcore::req::TIME_ITEM;
 use pcore::settings::count_changes;
 use pcore::types::{Phase, Req};
@@ -62,12 +61,12 @@ impl ChecksTab {
             return format!("Stopped: {}", b.error);
         }
         if !b.running && !b.finished {
-            return format!("Generates {} fresh seeds and runs every check on each.", to_js_string(BATCH));
+            return format!("Generates {} fresh seeds and runs every check on each.", BATCH);
         }
         let valid = b.done - b.bad;
-        let t = format!("{}/{} valid, {} on the first attempt", to_js_string(valid), to_js_string(b.done), to_js_string(b.first));
+        let t = format!("{}/{} valid, {} on the first attempt", valid, b.done, b.first);
         if b.running {
-            format!("{t} … ({}/{})", to_js_string(b.done), to_js_string(b.n))
+            format!("{t} … ({}/{})", b.done, b.n)
         } else {
             t
         }
@@ -76,9 +75,9 @@ impl ChecksTab {
     fn paint(&self) {
         let b = self.batch.borrow().clone();
         if let Some(bar) = self.bar.borrow().as_ref() {
-            set_style(bar, "--p", &to_js_string(if b.n != 0.0 { b.done / b.n } else { 0.0 }));
+            set_style(bar, "--p", &(if b.n != 0.0 { b.done / b.n } else { 0.0 }).to_string());
             if let Some(p) = bar.parent_element() {
-                p.set_attribute("aria-valuenow", &to_js_string(b.done)).unwrap();
+                p.set_attribute("aria-valuenow", &b.done.to_string()).unwrap();
                 toggle_class(&p, "has-bad", b.bad > 0.0);
             }
         }
@@ -87,7 +86,7 @@ impl ChecksTab {
         }
         if let Some(btn) = self.btn.borrow().as_ref() {
             btn.set_disabled(b.running);
-            set_text(btn, &if b.running { "Testing…".to_string() } else { format!("Test {} seeds", to_js_string(BATCH)) });
+            set_text(btn, &if b.running { "Testing…".to_string() } else { format!("Test {} seeds", BATCH) });
         }
     }
 
@@ -190,7 +189,7 @@ impl TabView for ChecksTab {
             format!(
                 "Time is frozen until the {dial_name} is found{}; before that, time gates stay shut.",
                 match (dial, dial_k) {
-                    (Some(_), Some(k)) => format!(" (sphere {})", to_js_string(k as f64)),
+                    (Some(_), Some(k)) => format!(" (sphere {})", (k as f64)),
                     (Some(_), None) => " (never reached)".into(),
                     (None, _) => " (it is not in this world)".into(),
                 }
@@ -203,8 +202,8 @@ impl TabView for ChecksTab {
             .a("role", "progressbar")
             .a("aria-label", "Seeds tested")
             .a("aria-valuemin", "0")
-            .a("aria-valuemax", to_js_string(self.batch.borrow().n))
-            .a("aria-valuenow", to_js_string(self.batch.borrow().done))
+            .a("aria-valuemax", self.batch.borrow().n.to_string())
+            .a("aria-valuenow", self.batch.borrow().done.to_string())
             .k(h("div").a("class", "pa-bar-fill"))
             .el();
         *self.bar.borrow_mut() = track.first_element_child();
@@ -229,33 +228,33 @@ impl TabView for ChecksTab {
                 .a("class", "pa-sum")
                 .k(h("div")
                     .a("class", format!("pa-verdict {}", if world.ok { "is-ok" } else { "is-bad" }))
-                    .k(h("span").a("class", "pa-verdict-v pa-num").k(format!("{}/{}", to_js_string(passed), to_js_string(n(world.lints.len())))))
+                    .k(h("span").a("class", "pa-verdict-v pa-num").k(format!("{}/{}", passed, n(world.lints.len()))))
                     .k(h("span").k(if world.ok { "checks pass for this seed" } else { "checks fail for this seed" })))
-                .k(h("p").a("class", "pa-muted pa-num").k(format!("Seed “{}” · {} attempt{} · {} ms", world.seed, to_js_string(f64::from(s.attempts)), pl(f64::from(s.attempts), "", "s"), to_js_string(s.ms))))
+                .k(h("p").a("class", "pa-muted pa-num").k(format!("Seed “{}” · {} attempt{} · {} ms", world.seed, f64::from(s.attempts), pl(f64::from(s.attempts), "", "s"), s.ms)))
                 .into(),
             h("h3").a("class", "pa-label pa-sec-t").k("Validator").into(),
             lints.into(),
             self.settings_hint(ctx).map_or_else(|| Kid::from(""), Kid::from),
             h("h3").a("class", "pa-label pa-sec-t").k("This world").into(),
-            h("dl").a("class", "pa-counts").ks(counts.iter().map(|(k, v)| h("div").k(h("dt").k(*k)).k(h("dd").a("class", "pa-num").k(to_js_string(*v))))).into(),
+            h("dl").a("class", "pa-counts").ks(counts.iter().map(|(k, v)| h("div").k(h("dt").k(*k)).k(h("dd").a("class", "pa-num").k((*v).to_string())))).into(),
             h("h3").a("class", "pa-label pa-sec-t").k("Time and enemies").into(),
             h("p").a("class", "pa-line").k(time_line).into(),
             h("p")
                 .a("class", "pa-line pa-muted pa-num")
                 .k(format!(
                     "Depends on the time of day: {} edge{}, {} check{} or source{}, {} NPC stage{}, {} enem{}.",
-                    to_js_string(t_edges),
+                    t_edges,
                     pl(t_edges, "", "s"),
-                    to_js_string(t_checks),
+                    t_checks,
                     pl(t_checks, "", "s"),
                     pl(t_checks, "", "s"),
-                    to_js_string(t_stages),
+                    t_stages,
                     pl(t_stages, "", "s"),
-                    to_js_string(t_foes),
+                    t_foes,
                     pl(t_foes, "y", "ies")
                 ))
                 .into(),
-            h("p").a("class", "pa-line pa-num").k(if ne != 0.0 { format!("{} enemies: {}", to_js_string(ne), foe_sum.text) } else { "No enemies in this world.".into() }).into(),
+            h("p").a("class", "pa-line pa-num").k(if ne != 0.0 { format!("{} enemies: {}", ne, foe_sum.text) } else { "No enemies in this world.".into() }).into(),
             h("h3").a("class", "pa-label pa-sec-t").k("Batch test").into(),
             h("div").a("class", "pa-batch").k(Element::from(btn)).k(track).k(tally).into(),
         ];

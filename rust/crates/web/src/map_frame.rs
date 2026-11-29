@@ -7,7 +7,6 @@ use bake::creatures::{creature_for, FLYERS};
 use content::{is_building, T};
 use gl::frame::{Actor, Cam as GCam, Clip, LitFrame, ObjDraw, Particle};
 use gl::sources::DimMetaIn;
-use jsnum::math;
 use pcore::rng::hash_str;
 use pcore::types::{Dimension, Dir, MapObject, ObjKind};
 use render::lights::{object_lights, ObjLightIn};
@@ -47,14 +46,14 @@ impl St {
             let fly = FLYERS.contains(&kind);
             let t0 = self.t * (if kind == "wisp" { 0.25 } else { 0.45 }) + ph;
             // stop-and-go path: u advances fast, then slowly (an idle pause)
-            let (u, du) = (t0 - 0.85 * math::sin(t0), 1.0 - 0.85 * math::cos(t0));
+            let (u, du) = (t0 - 0.85 * libm::sin(t0), 1.0 - 0.85 * libm::cos(t0));
             let (ax, ay) = if fly { (1.1, 0.7) } else { (0.7, 0.45) };
-            dx = ax * math::sin(u);
-            dy = ay * math::sin(u * 0.7 + 1.0);
-            let (vx, vy) = (ax * math::cos(u) * du, ay * 0.7 * math::cos(u * 0.7 + 1.0) * du);
+            dx = ax * libm::sin(u);
+            dy = ay * libm::sin(u * 0.7 + 1.0);
+            let (vx, vy) = (ax * libm::cos(u) * du, ay * 0.7 * libm::cos(u * 0.7 + 1.0) * du);
             if du > 0.35 {
                 clip = Clip::Walk;
-                dir = if math::abs(vx) > math::abs(vy) {
+                dir = if vx.abs() > vy.abs() {
                     if vx > 0.0 {
                         Dir::E
                     } else {
@@ -68,7 +67,7 @@ impl St {
             }
         }
         let (x, y) = (o.x + dx, o.y + dy);
-        let (tx, ty) = (clamp(math::round(x), 0.0, d.w as f64 - 1.0), clamp(math::round(y), 0.0, d.h as f64 - 1.0));
+        let (tx, ty) = (clamp((x + 0.5).floor(), 0.0, d.w as f64 - 1.0), clamp((y + 0.5).floor(), 0.0, d.h as f64 - 1.0));
         let tint = if o.kind == ObjKind::Npc { hex_rgb(npc_color(o)).map(|v| v / 255.0) } else { [1.0, 1.0, 1.0] };
         Actor {
             kind: kind.to_string(),
@@ -90,8 +89,8 @@ impl St {
             return (if self.state.hidden.contains(&o.id) { 0.0 } else { 1.0 }, None, 1.0);
         };
         let step = dt / FADE_SECS;
-        f.a = if f.show { math::min(1.0, f.a + step) } else { math::max(0.0, f.a - step) };
-        f.mix = math::min(1.0, f.mix + step);
+        f.a = if f.show { (f.a + step).min(1.0) } else { (f.a - step).max(0.0) };
+        f.mix = (f.mix + step).min(1.0);
         let r = (f.a, if f.mix < 1.0 { f.prev_done } else { None }, f.mix);
         if (if f.show { f.a >= 1.0 } else { f.a <= 0.0 }) && f.mix >= 1.0 {
             self.fades.remove(&o.id);
@@ -203,7 +202,7 @@ impl Inner {
         if !st.reduced && st.fresh_t0 >= 0.0 {
             let u = (st.t - st.fresh_t0) / FRESH_SECS;
             if u < 1.0 {
-                fresh = math::sin(PI * math::min(1.0, u * 1.4)) * (1.0 - u * 0.5);
+                fresh = libm::sin(PI * (u * 1.4).min(1.0)) * (1.0 - u * 0.5);
             }
         }
         let mut gd: Option<&Dimension> = None;

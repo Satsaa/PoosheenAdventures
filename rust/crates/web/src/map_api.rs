@@ -4,7 +4,6 @@
 use crate::dom::win;
 use crate::map_state::{Cam, Fade, MapState};
 use crate::map_view::MapView;
-use jsnum::math;
 use pcore::rng::hash_str;
 use pcore::types::{DimKind, World};
 use render::compose::layout;
@@ -98,7 +97,7 @@ impl MapView {
         let mut st = i.st.borrow_mut();
         st.mask_dirty = true;
         st.particles.density = st.g.particles;
-        st.particles.cap = math::round(300.0 * math::min(1.5, st.g.particles)) as usize;
+        st.particles.cap = (300.0 * st.g.particles.min(1.5) + 0.5).floor() as usize;
         drop(st);
         i.start();
     }
@@ -152,7 +151,7 @@ impl MapView {
         if st.dim.is_none() {
             return;
         }
-        let mut tt = Cam { x: x + 0.5, y: y + 0.5 - st.tile_elev_y(x, y), s: zoom.unwrap_or_else(|| math::max(st.cam.s, 32.0)) };
+        let mut tt = Cam { x: x + 0.5, y: y + 0.5 - st.tile_elev_y(x, y), s: zoom.unwrap_or_else(|| st.cam.s.max(32.0)) };
         st.clamp_cam(&mut tt);
         if st.reduced {
             st.cam = tt;
@@ -183,17 +182,17 @@ impl MapView {
         let i = &self.0;
         let rect = i.canvas.get_bounding_client_rect();
         let or = |a: f64, b: f64| if a == 0.0 || a.is_nan() { b } else { a };
-        let nw = math::max(1.0, math::round(or(or(rect.width(), f64::from(i.canvas.client_width())), 300.0)));
-        let nh = math::max(1.0, math::round(or(or(rect.height(), f64::from(i.canvas.client_height())), 150.0)));
-        let nd = math::min(3.0, or(win().device_pixel_ratio(), 1.0));
+        let nw = (or(or(rect.width(), f64::from(i.canvas.client_width())), 300.0) + 0.5).floor().max(1.0);
+        let nh = (or(or(rect.height(), f64::from(i.canvas.client_height())), 150.0) + 0.5).floor().max(1.0);
+        let nd = or(win().device_pixel_ratio(), 1.0).min(3.0);
         {
             let mut st = i.st.borrow_mut();
-            let was_fit = st.dim.is_some() && math::abs(st.cam.s - st.fit_scale()) < 1e-3;
+            let was_fit = st.dim.is_some() && (st.cam.s - st.fit_scale()).abs() < 1e-3;
             st.w = nw;
             st.hh = nh;
             st.dpr = nd;
-            i.canvas.set_width(math::round(st.w * st.dpr) as u32);
-            i.canvas.set_height(math::round(st.hh * st.dpr) as u32);
+            i.canvas.set_width((st.w * st.dpr + 0.5).floor() as u32);
+            i.canvas.set_height((st.hh * st.dpr + 0.5).floor() as u32);
             drop(st);
             i.sync_gl_canvas();
             let mut st = i.st.borrow_mut();

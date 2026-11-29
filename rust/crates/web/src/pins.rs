@@ -1,7 +1,6 @@
 //! Port of the map pins of `demo/src/render/objects.ts` (`drawPin` and its helpers): the crisp 2D
 //! pins of the zoomed-out overlay drawn over the lit map.
 
-use jsnum::math;
 use pcore::types::{GateKind, MapObject, ObjKind};
 use render::objects::{pin_color, pin_rank};
 use render::util::{shade, FONT};
@@ -29,7 +28,7 @@ fn arch(c: &C, x: f64, y: f64, w: f64, h: f64) {
 fn pin_glyph(c: &C, o: &MapObject, x: f64, y: f64, r: f64) {
     c.set_fill_style_str("#1a1424");
     c.set_stroke_style_str("#1a1424");
-    c.set_line_width(math::max(1.0, r * 0.22));
+    c.set_line_width((r * 0.22).max(1.0));
     match o.kind {
         ObjKind::Chest => {
             c.fill_rect(x - r * 0.5, y - r * 0.3, r, r * 0.65);
@@ -53,14 +52,14 @@ fn pin_glyph(c: &C, o: &MapObject, x: f64, y: f64, r: f64) {
             for i in 0..10 {
                 let a = -PI / 2.0 + (f64::from(i) * PI) / 5.0;
                 let rad = if i % 2 == 1 { r * 0.3 } else { r * 0.7 };
-                c.line_to(x + math::cos(a) * rad, y + math::sin(a) * rad);
+                c.line_to(x + libm::cos(a) * rad, y + libm::sin(a) * rad);
             }
             c.close_path();
             c.fill();
         }
         ObjKind::Npc => {
             if let Some(icon) = o.icon.as_deref().filter(|s| !s.is_empty()) {
-                c.set_font(&format!("700 {}px {}", jsnum::to_js_string(math::round(r * 1.25)), FONT));
+                c.set_font(&format!("700 {}px {}", (r * 1.25 + 0.5).floor(), FONT));
                 c.set_text_align("center");
                 c.set_text_baseline("middle");
                 let _ = c.fill_text(icon, x, y + r * 0.06);

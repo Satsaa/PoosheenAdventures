@@ -4,8 +4,6 @@
 use super::shared::focus_loc_of;
 use super::tab::TabCtx;
 use canon::{Canon, CV};
-use jsnum::math::{cos, sin};
-use jsnum::math::floor;
 use indexmap::IndexMap;
 use std::collections::HashSet;
 use pcore::types::{Edge, HKind, HNode};
@@ -143,11 +141,11 @@ impl GraphTab {
                     (*r, x, y, ri.map_or("currentColor".to_string(), |q| q.color.clone()))
                 })
                 .collect();
-            let min_y = anchors.iter().map(|a| a.2).fold(f64::INFINITY, jsnum::math::min);
-            let max_y = anchors.iter().map(|a| a.2).fold(f64::NEG_INFINITY, jsnum::math::max);
+            let min_y = anchors.iter().map(|a| a.2).fold(f64::INFINITY, f64::min);
+            let max_y = anchors.iter().map(|a| a.2).fold(f64::NEG_INFINITY, f64::max);
             // panels are tall and narrow: give each band a height that grows with its region count
-            let span = jsnum::math::max(1.0, (max_y - min_y) * scale);
-            let stretch = jsnum::math::max(1.2, jsnum::math::min_n(&[3.0, (60.0 + regions.len() as f64 * 26.0) / span, Y_STRETCH * 1.6]));
+            let span = ((max_y - min_y) * scale).max(1.0);
+            let stretch = ((60.0 + regions.len() as f64 * 26.0) / span).min(3.0).clamp(1.2, Y_STRETCH * 1.6);
             let head = 18.0;
             let pad_top = 26.0; // satellites sit above nodes
             let pad_bot = 26.0; // labels sit below nodes
@@ -163,13 +161,13 @@ impl GraphTab {
                     .filter(|c| c.kind == HKind::Place)
                     .enumerate()
                     .map(|(i, p)| {
-                        let ring = NODE_R + 10.0 + floor(i as f64 / angles.len() as f64) * 15.0;
+                        let ring = NODE_R + 10.0 + (i as f64 / angles.len() as f64).floor() * 15.0;
                         let ang = (angles[i % angles.len()] * std::f64::consts::PI) / 180.0;
                         let sub: HashSet<&String> = ix.sub_locs.get(&p.id).into_iter().flatten().collect();
                         let edges = &world.graph.edges;
                         let entry = edges.iter().find(|e| sub.contains(&e.b) && !sub.contains(&e.a)).or_else(|| edges.iter().find(|e| sub.contains(&e.a) && !sub.contains(&e.b))).cloned();
                         let pk = p.meta.place_kind.as_deref().unwrap_or("");
-                        Sat { place: p.clone(), x: nx + cos(ang) * ring, y: ny + sin(ang) * ring, glyph: place_glyph(pk).unwrap_or("•"), entry }
+                        Sat { place: p.clone(), x: nx + libm::cos(ang) * ring, y: ny + libm::sin(ang) * ring, glyph: place_glyph(pk).unwrap_or("•"), entry }
                     })
                     .collect();
                 let loc = r.locs.first().cloned().or_else(|| focus_loc_of(ix, r)).unwrap_or_default();
@@ -188,6 +186,6 @@ impl GraphTab {
             })
             .cloned()
             .collect();
-        Layout { bands, nodes, height: jsnum::math::max(40.0, y - 10.0), region_edges }
+        Layout { bands, nodes, height: (y - 10.0).max(40.0), region_edges }
     }
 }

@@ -8,15 +8,11 @@ use super::tab::{TabCtx, TabView};
 use super::graph_layout::{cv_str, Layout, RNode, Rect, PLACES};
 use super::tree::css_escape;
 use crate::dom::{append, h, query_all, replace_children, s, toggle_class, El};
-use jsnum::coll::cmp_utf16;
-use jsnum::math::hypot2;
 use indexmap::{IndexMap, IndexSet};
-use jsnum::{to_fixed, to_js_string};
 use std::collections::HashSet;
 use pcore::req::{fmt_req, req_items, TIME_ITEM};
 use pcore::types::{Edge, GateKind, HKind, HNode, Phase, Req, World};
 use std::cell::{Cell, RefCell};
-use std::cmp::Ordering;
 use std::rc::{Rc, Weak};
 use wasm_bindgen::JsCast;
 use web_sys::{CanvasRenderingContext2d, Element, HtmlCanvasElement, HtmlElement};
@@ -98,7 +94,7 @@ impl GraphTab {
             *self.measure.borrow_mut() = c.and_then(|c| c.get_context("2d").ok().flatten()).and_then(|x| x.dyn_into().ok());
         }
         if let Some(m) = self.measure.borrow().as_ref() {
-            m.set_font(&format!("{} {}px {}", to_js_string(weight), to_js_string(fs), self.family.borrow()));
+            m.set_font(&format!("{} {}px {}", weight, fs, self.family.borrow()));
             return m.measure_text(t).map(|x| x.width()).unwrap_or(0.0);
         }
         t.encode_utf16().count() as f64 * fs * 0.56
@@ -130,7 +126,7 @@ impl TabView for GraphTab {
         let lb = self.layout.borrow();
         let ll = lb.as_ref().expect("layout");
         replace_children(&self.el, vec![]);
-        let svg = s("svg").a("class", "pa-g").a("viewBox", format!("0 0 {} {}", to_js_string(W), to_js_string(ll.height))).a("role", "group").a("aria-label", "Region logic graph").el();
+        let svg = s("svg").a("class", "pa-g").a("viewBox", format!("0 0 {} {}", W, ll.height)).a("role", "group").a("aria-label", "Region logic graph").el();
         let defs = s("defs").el();
         for v in ["on", "off"] {
             append(
@@ -150,13 +146,12 @@ impl TabView for GraphTab {
 
         let mut obstacles: Vec<Rect> = Vec::new();
         let reachable = |r: &RNode| state.reachable.contains(&r.loc);
-                let n = to_js_string;
 
         // bands
         for b in &ll.bands {
             let up = b.name.to_uppercase();
-            append(&svg, s("rect").a("class", format!("pa-g-band is-{}", b.kind)).a("x", "2").a("y", n(b.top)).a("width", n(W - 4.0)).a("height", n(b.h)).a("rx", "8"));
-            append(&svg, s("text").a("class", "pa-g-bandt").a("x", "12").a("y", n(b.top + 13.0)).k(up.clone()));
+            append(&svg, s("rect").a("class", format!("pa-g-band is-{}", b.kind)).a("x", "2").a("y", b.top.to_string()).a("width", (W - 4.0).to_string()).a("height", b.h.to_string()).a("rx", "8"));
+            append(&svg, s("text").a("class", "pa-g-bandt").a("x", "12").a("y", (b.top + 13.0).to_string()).k(up.clone()));
             obstacles.push(Rect { x: 8.0, y: b.top + 2.0, w: self.text_w(&up, 9.0, 600.0) * 1.15 + 8.0, h: 14.0 });
         }
         for nd in ll.nodes.values() {
@@ -174,7 +169,7 @@ impl TabView for GraphTab {
         let mut groups: IndexMap<(String, String), Vec<&Edge>> = IndexMap::new();
         for e in &ll.region_edges {
             let (a, b) = (node_id(&e.a), node_id(&e.b));
-            let k = if cmp_utf16(&a, &b) == Ordering::Less { (a, b) } else { (b, a) };
+            let k = if a < b { (a, b) } else { (b, a) };
             groups.entry(k).or_default().push(e);
         }
         let mut pending: Vec<Pending> = Vec::new();
@@ -188,11 +183,11 @@ impl TabView for GraphTab {
                 let reach = reachable(a_n) || reachable(b_n);
                 let st = if reach { req_status(world, state, &e.req) } else { Status::Locked };
                 let (dx, dy) = (b_n.x - a_n.x, b_n.y - a_n.y);
-                let len = hypot2(dx, dy);
+                let len = libm::hypot(dx, dy);
                 let len = if len == 0.0 || len.is_nan() { 1.0 } else { len };
                 let (ux, uy) = (dx / len, dy / len);
                 // perpendicular, oriented consistently for the pair so parallels separate
-                let flip = if cmp_utf16(&a_n.region.id, &b_n.region.id) == Ordering::Less { 1.0 } else { -1.0 };
+                let flip = if a_n.region.id < b_n.region.id { 1.0 } else { -1.0 };
                 let (nx, ny) = (-uy * flip, ux * flip);
                 let one_way = e.one_way == Some(true);
                 let bow = (gi as f64 - (group.len() as f64 - 1.0) / 2.0) * 22.0 + if cross { 18.0 } else { 0.0 };
@@ -201,7 +196,7 @@ impl TabView for GraphTab {
                 let (x2, y2) = (b_n.x - ux * sb, b_n.y - uy * sb);
                 let (cx, cy) = ((x1 + x2) / 2.0 + nx * bow, (y1 + y2) / 2.0 + ny * bow);
                 let portal = e.gate == GateKind::Portal || cross;
-                let d = format!("M{},{} Q{},{} {},{}", to_fixed(x1, 1), to_fixed(y1, 1), to_fixed(cx, 1), to_fixed(cy, 1), to_fixed(x2, 1), to_fixed(y2, 1));
+                let d = format!("M{x1:.1},{y1:.1} Q{cx:.1},{cy:.1} {x2:.1},{y2:.1}");
                 let path = s("path")
                     .a("d", &d)
                     .a("class", format!("pa-g-edge {}{}", status_class(st), if portal { " is-portal" } else { "" }))
@@ -277,7 +272,7 @@ impl TabView for GraphTab {
 
         let counts = h("p")
             .a("class", "pa-note")
-            .k(format!("{} regions, {} region links. ", n(ll.nodes.len() as f64), n(ll.region_edges.len() as f64)))
+            .k(format!("{} regions, {} region links. ", ll.nodes.len(), ll.region_edges.len()))
             .k("Satellites are the places inside a region. Click anything to find it on the map.");
         replace_children(&self.el, vec![h("div").a("class", "pa-g-wrap").k(svg).into(), legend.into(), counts.into()]);
     }

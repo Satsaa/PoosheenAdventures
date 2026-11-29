@@ -4,7 +4,6 @@
 use crate::dom::{self, doc};
 use crate::map_state::{Cam, Drag, Pinch, Ptr};
 use crate::map_view::{Inner, MapView};
-use jsnum::math;
 use render::util::clamp;
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
@@ -48,7 +47,7 @@ impl Inner {
     fn begin_pinch(&self) {
         let mut st = self.st.borrow_mut();
         let (a, b) = (&st.pointers[0].1, &st.pointers[1].1);
-        let mut d = math::hypot2(a.x - b.x, a.y - b.y);
+        let mut d = libm::hypot(a.x - b.x, a.y - b.y);
         if d == 0.0 || d.is_nan() {
             d = 1.0;
         }
@@ -111,7 +110,7 @@ impl Inner {
         if st.pointers.len() >= 2 {
             if let Some(pinch) = st.pinch.as_ref() {
                 let (a, b) = (&st.pointers[0].1, &st.pointers[1].1);
-                let mut d = math::hypot2(a.x - b.x, a.y - b.y);
+                let mut d = libm::hypot(a.x - b.x, a.y - b.y);
                 if d == 0.0 || d.is_nan() {
                     d = 1.0;
                 }
@@ -130,7 +129,7 @@ impl Inner {
         let cam_s = st.cam.s;
         if let Some(drag) = st.drag.as_mut() {
             let (dx, dy) = (x - drag.x, y - drag.y);
-            if !drag.moved && math::hypot2(dx, dy) > 4.0 {
+            if !drag.moved && libm::hypot(dx, dy) > 4.0 {
                 drag.moved = true;
                 dom::set_style(&self.canvas, "cursor", "grabbing");
             }
@@ -169,7 +168,7 @@ impl Inner {
             if had.ty != "mouse" {
                 let now = pcore::env::perf_now();
                 let lt = self.st.borrow().last_tap;
-                if now - lt.0 < 320.0 && math::hypot2(x - lt.1, y - lt.2) < 30.0 {
+                if now - lt.0 < 320.0 && libm::hypot(x - lt.1, y - lt.2) < 30.0 {
                     self.zoom_at(x, y, 2.0, true);
                     self.st.borrow_mut().last_tap.0 = 0.0;
                 } else {
@@ -201,7 +200,7 @@ impl Inner {
             2 => 400.0,
             _ => 1.0,
         };
-        self.zoom_at(x, y, math::exp(-clamp(e.delta_y() * unit, -300.0, 300.0) * 0.0016), false);
+        self.zoom_at(x, y, libm::exp(-clamp(e.delta_y() * unit, -300.0, 300.0) * 0.0016), false);
     }
 }
 

@@ -6,7 +6,6 @@ use super::tab::{TabCtx, TabView};
 use super::tree::css_escape;
 use crate::dom::{append, h, query_all, radix_string, replace_children};
 use indexmap::IndexMap;
-use jsnum::to_js_string;
 use std::collections::HashSet;
 use pcore::req::capacity;
 use pcore::types::{ItemKind, Phase, World};
@@ -66,11 +65,11 @@ fn inventory(ctx: &TabCtx) -> Element {
     let cons_chips = h("span").a("class", "pa-chips").ks(cons.iter().map(|c| {
         let cap = f64::from(capacity(&world.items, &inv, &c.id));
         let ren = state.renewable.contains(&c.id);
-        let extra = if cap != 0.0 { format!("{}{}", to_js_string(cap), if ren { " ↻" } else { "" }) } else { "none".into() };
+        let extra = if cap != 0.0 { format!("{}{}", cap, if ren { " ↻" } else { "" }) } else { "none".into() };
         let title = format!(
             "{}: {}{}",
             c.name,
-            if cap != 0.0 { format!("carry up to {}", to_js_string(cap)) } else { "cannot carry yet".into() },
+            if cap != 0.0 { format!("carry up to {}", cap) } else { "cannot carry yet".into() },
             if ren {
                 ", renewable (a refill is reachable)"
             } else if cap != 0.0 {
@@ -82,7 +81,6 @@ fn inventory(ctx: &TabCtx) -> Element {
         chip(world, &c.id, 1.0, &ChipOpts { ghost: cap == 0.0, extra: Some(&extra), title: Some(&title), ..Default::default() })
     }));
     let stat = |label: &str, v: String, title: Option<&str>| h("div").a("class", "pa-stat").ao("title", title).k(h("span").a("class", "pa-stat-v").k(v)).k(h("span").a("class", "pa-stat-k").k(label));
-    let n = to_js_string;
 
     h("section")
         .a("class", "pa-inv")
@@ -90,13 +88,13 @@ fn inventory(ctx: &TabCtx) -> Element {
         .k(h("div")
             .a("class", "pa-sec-h")
             .k(h("h3").a("class", "pa-label").k("Inventory"))
-            .k(h("span").a("class", "pa-muted pa-num").k(format!("after sphere {} of {}", n(state.sphere), n(world.solution.spheres.len() as f64 - 1.0)))))
+            .k(h("span").a("class", "pa-muted pa-num").k(format!("after sphere {} of {}", state.sphere, world.solution.spheres.len() as f64 - 1.0))))
         .k(h("div")
             .a("class", "pa-stats")
-            .k(stat("medallions", format!("{}/{}", n(own("medallion")), n(total("medallion"))), None))
-            .k(stat("heart pieces", format!("{}/{}", n(own("heart")), n(total("heart"))), None))
-            .k(stat("small keys", n(small), Some("Small keys picked up (spent keys still count here)")))
-            .k(stat("big keys", n(big), None))
+            .k(stat("medallions", format!("{}/{}", own("medallion"), total("medallion")), None))
+            .k(stat("heart pieces", format!("{}/{}", own("heart"), total("heart")), None))
+            .k(stat("small keys", small.to_string(), Some("Small keys picked up (spent keys still count here)")))
+            .k(stat("big keys", big.to_string(), None))
             .k(stat("tools", format!("{}/{}", owned_tools, tools.len()), None)))
         .k(h("div").a("class", "pa-kv").k(h("span").a("class", "pa-tf-k").k("tools")).k(tool_chips))
         .k(h("div").a("class", "pa-kv").k(h("span").a("class", "pa-tf-k").k("ammo")).k(cons_chips))
@@ -146,7 +144,7 @@ impl TabView for PlaythroughTab {
             let nc = sp.collected.len();
             let li = h("li")
                 .a("class", format!("pa-sp{}{}", if cur { " is-current" } else { "" }, if k > state.sphere { " is-future" } else { "" }))
-                .a("data-sphere", to_js_string(k))
+                .a("data-sphere", k.to_string())
                 .k(h("span").a("class", "pa-sp-dot").a("aria-hidden", "true"))
                 .k(h("div")
                     .a("class", "pa-sp-head")
@@ -155,8 +153,8 @@ impl TabView for PlaythroughTab {
                         .a("type", "button")
                         .ao("aria-current", cur.then_some("step"))
                         .on("click", move |_| cb.set_sphere(k))
-                        .a("title", format!("Show the world after sphere {}", to_js_string(k)))
-                        .k(h("span").a("class", "pa-sp-k").k(format!("Sphere {}", to_js_string(k)))))
+                        .a("title", format!("Show the world after sphere {}", k))
+                        .k(h("span").a("class", "pa-sp-k").k(format!("Sphere {}", k))))
                     .k(h("span").a("class", "pa-muted pa-num").k(format!("{nl} new zone{} · {nc} item{}", s(nl, "", "s"), s(nc, "", "s")))))
                 .el();
             if !main.is_empty() {
@@ -237,7 +235,7 @@ impl TabView for PlaythroughTab {
                 append(&li, line);
             }
             if nl > 0 {
-                let zid = format!("pa-z-{}-{}", to_js_string(k), rand_id());
+                let zid = format!("pa-z-{}-{}", k, rand_id());
                 let (oz, rr, i) = (self.open_zones.clone(), ctx.rerender.clone(), sp.index);
                 let btn = h("button")
                     .a("class", "pa-more")
@@ -314,6 +312,6 @@ impl TabView for PlaythroughTab {
         }
     }
     fn on_state(&self, ctx: &TabCtx) -> Option<Element> {
-        self.el.query_selector(&format!("[data-sphere=\"{}\"]", to_js_string(ctx.state.sphere))).ok().flatten()
+        self.el.query_selector(&format!("[data-sphere=\"{}\"]", ctx.state.sphere)).ok().flatten()
     }
 }

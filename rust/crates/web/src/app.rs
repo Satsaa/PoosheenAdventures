@@ -9,7 +9,6 @@ use crate::ui::panels::{create_panels, Panels};
 use crate::ui::shared::Sel;
 use crate::ui::tab::{PanelCallbacks, Progress};
 use canon::serde_json::Value;
-use jsnum::{math, to_js_string as js};
 use pcore::req::fmt_req;
 use pcore::settings::{normalize_settings, GenSettings};
 use pcore::types::{DimKind, MapObject, Req, World};
@@ -148,7 +147,7 @@ struct BatchRun {
 /// `runBatch`: the loop of the async function, resumed after each `await new Promise(setTimeout)`
 fn batch_step(r: Rc<BatchRun>, mut i: f64, mut bad: f64, mut first: f64, done: Box<dyn FnOnce(Option<String>)>) {
     while i < r.n {
-        match gen::index::generate_world(&format!("batch-{}-{}", r.seed, js(i)), Some(&r.settings)) {
+        match gen::index::generate_world(&format!("batch-{}-{}", r.seed, i), Some(&r.settings)) {
             Ok(w) => {
                 if !w.ok {
                     bad += 1.0;
@@ -214,20 +213,20 @@ impl App {
         self.map.set_world(w.clone());
         self.panels().set_world(w.clone());
         let n = w.solution.spheres.len() as f64;
-        self.sphere.set_max(&js(n - 1.0));
+        self.sphere.set_max(&(n - 1.0).to_string());
         let bad = w.lints.iter().filter(|l| !l.ok).count();
         let status = el("status");
         let text = if bad > 0 {
             format!("{bad} check{} failed", if bad > 1 { "s" } else { "" })
         } else {
-            format!("valid · {} ms · attempt {}", js(w.stats.ms), js(f64::from(w.stats.attempts)))
+            format!("valid · {} ms · attempt {}", w.stats.ms, f64::from(w.stats.attempts))
         };
         dom::set_text(&status, &text);
         status.set_class_name(&format!("pill {}", if bad > 0 { "bad" } else { "ok" }));
         self.build_dim_tabs(None);
         let id = self.dim_id.borrow().clone();
         self.show_dim(&id, None);
-        self.set_sphere(math::min(if prev_sphere >= 0.0 { prev_sphere } else { 2.0 }, n - 1.0));
+        self.set_sphere((if prev_sphere >= 0.0 { prev_sphere } else { 2.0 }).min(n - 1.0));
         self.hide_info();
         if let Ok(h) = win().history() {
             let _ = h.replace_state_with_url(&JsValue::NULL, "", Some(&format!("#{seed}")));
@@ -308,8 +307,8 @@ impl App {
         let world = self.world();
         let state = Rc::new(state_at(&world, k, self.hours.get()));
         *self.state.borrow_mut() = Some(state.clone());
-        self.sphere.set_value(&js(state.sphere));
-        dom::set_text(&el("sphereLabel"), &format!("Sphere {} of {}", js(state.sphere), js(world.solution.spheres.len() as f64 - 1.0)));
+        self.sphere.set_value(&state.sphere.to_string());
+        dom::set_text(&el("sphereLabel"), &format!("Sphere {} of {}", state.sphere, (world.solution.spheres.len() as f64 - 1.0)));
         let names: Vec<String> = state
             .gained
             .iter()
@@ -358,7 +357,7 @@ impl App {
                 rows.push(("Needs", "one small key of this dungeon".into()));
             }
             let ls = |k: &str| sol.loc_sphere.get(k).map_or(0.0, |&s| s as f64);
-            rows.push(("Reachable", format!("sphere {}", js(math::max(ls(&edge.a), ls(&edge.b))))));
+            rows.push(("Reachable", format!("sphere {}", ls(&edge.a).max(ls(&edge.b)))));
         }
         if let Some(req) = req.filter(|r| **r != Req::None) {
             rows.push(("Needs", esc(&fmt_req(req, &world.items))));
@@ -366,7 +365,7 @@ impl App {
         if let Some(check) = check {
             let it = world.items.get(&check.item).expect("item");
             rows.push(("Gives", format!("<b style=\"color:{}\">{}</b> {}", esc(&it.color), esc(&it.icon), esc(&it.name))));
-            rows.push(("Collected", format!("sphere {}", sol.check_sphere.get(&check.id).map_or("—".to_string(), |&v| js(v as f64)))));
+            rows.push(("Collected", format!("sphere {}", sol.check_sphere.get(&check.id).map_or("—".to_string(), |&v| v.to_string()))));
         }
         if let Some(source) = source {
             rows.push(("Refills", esc(&world.items.get(&source.gives).expect("item").name) + " (renewable)"));
@@ -377,7 +376,7 @@ impl App {
             let st = &npc.stages[stage as usize];
             rows.push(("Role", esc(&npc.role)));
             let when = if st.when == Req::None { String::new() } else { format!(", once you have {}", esc(&fmt_req(&st.when, &world.items))) };
-            rows.push(("Stage", format!("{} of {}{}", js(stage + 1.0), npc.stages.len(), when)));
+            rows.push(("Stage", format!("{} of {}{}", (stage + 1.0), npc.stages.len(), when)));
             quote = format!("<p><q>{}</q></p>", esc(&st.line));
         }
         let dl: String = rows.iter().map(|(k, v)| format!("<dt>{k}</dt><dd>{v}</dd>")).collect();

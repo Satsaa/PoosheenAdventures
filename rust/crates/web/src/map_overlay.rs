@@ -5,7 +5,6 @@ use crate::map_frame::Vis;
 use crate::map_state::{Hit, St, SPRITE_MIN};
 use crate::map_view::Inner;
 use crate::pins::draw_pin;
-use jsnum::{math, to_js_string as js};
 use pcore::env::random;
 use pcore::types::{Dimension, GateKind, MapObject, ObjKind};
 use render::objects::{kind_str, pin_color, pin_rank};
@@ -57,7 +56,7 @@ impl Inner {
         ctx.line_to(x + r * 0.35, y + r * 0.8);
         ctx.fill();
         ctx.set_fill_style_str("#1c1626");
-        ctx.set_font(&format!("700 {}px {}", js(math::round(r * 1.2)), FONT));
+        ctx.set_font(&format!("700 {}px {}", (r * 1.2 + 0.5).floor(), FONT));
         ctx.set_text_align("center");
         ctx.set_text_baseline("middle");
         let _ = ctx.fill_text(icon, x, y + 0.5);
@@ -77,7 +76,7 @@ impl Inner {
         ctx.set_font(&format!("600 12px {FONT}"));
         let w1 = mw(label);
         ctx.set_font(&format!("500 10px {FONT}"));
-        let (w, h) = (math::max(w1, mw(&sub)) + 18.0, 34.0);
+        let (w, h) = (w1.max(mw(&sub)) + 18.0, 34.0);
         let bx = clamp(x - w / 2.0, 6.0, st.w - w - 6.0);
         let mut by = y - h;
         if by < 6.0 {
@@ -113,7 +112,7 @@ impl Inner {
         ctx.save();
         ctx.set_text_align("center");
         ctx.set_text_baseline("middle");
-        let fs = math::round(clamp(st.cam.s * 0.95, 11.0, 15.0) * st.g.label_size);
+        let fs = (clamp(st.cam.s * 0.95, 11.0, 15.0) * st.g.label_size + 0.5).floor();
         ctx.set_line_join("round");
         // biggest regions first; small regions fade out first; no overlapping labels
         let mut order: Vec<(usize, f64)> = (0..d.regions.len()).map(|i| (i, st.region_size.as_ref().and_then(|r| r.get(i)).map_or(0.0, |&v| f64::from(v)))).collect();
@@ -130,7 +129,7 @@ impl Inner {
                 continue;
             }
             let river = matches!(r.biome.as_str(), "river" | "ocean" | "range" | "thicket" | "wastes");
-            ctx.set_font(&if river { format!("italic 600 {}px {}", js(math::max(10.0, fs - 2.0)), FONT) } else { format!("700 {}px {}", js(fs), FONT) });
+            ctx.set_font(&if river { format!("italic 600 {}px {}", (fs - 2.0).max(10.0), FONT) } else { format!("700 {}px {}", fs, FONT) });
             let _ = js_sys::Reflect::set(ctx, &"letterSpacing".into(), &(if river { "0.5px" } else { "1.5px" }).into());
             let txt = if river { r.name.clone() } else { r.name.to_uppercase() };
             let tw = ctx.measure_text(&txt).map(|m| m.width()).unwrap_or(0.0);
@@ -190,7 +189,7 @@ impl Inner {
                 } else if o.kind == ObjKind::Gate && (o.gate == Some(GateKind::Seal) || o.gate == Some(GateKind::Portal)) && !done && random() < dt * 5.0 {
                     let a = random() * TAU;
                     let col = if o.gate == Some(GateKind::Seal) { "rgb(255,110,240)" } else { "rgb(190,120,255)" };
-                    p.add(PKind::Mote, wx + math::cos(a) * 0.45, wy + math::sin(a) * 0.45, POpts { vx: Some(-math::cos(a) * 0.3), vy: Some(-math::sin(a) * 0.3 - 0.2), max: Some(1.2), size: Some(4.0), col: Some(col) });
+                    p.add(PKind::Mote, wx + libm::cos(a) * 0.45, wy + libm::sin(a) * 0.45, POpts { vx: Some(-libm::cos(a) * 0.3), vy: Some(-libm::sin(a) * 0.3 - 0.2), max: Some(1.2), size: Some(4.0), col: Some(col) });
                 } else if is_waterfall(o) && random() < dt * 7.0 {
                     let x = wx + (random() - 0.5) * 0.9;
                     let y = wy - 0.1 - random() * 0.3;
@@ -208,7 +207,7 @@ impl Inner {
         let show_pins = !sprites && g.pins && g.pin_density > 0.0;
         let mut pin_sel: HashSet<usize> = HashSet::new();
         if show_pins {
-            let base = if s < 3.0 {
+            let base: f64 = if s < 3.0 {
                 4.0
             } else if s < 6.0 {
                 3.0
@@ -226,14 +225,14 @@ impl Inner {
             } else {
                 0.0
             };
-            let min_pri = math::max(0.0, base + adj);
-            let cell = (15.0 * g.pin_size) / math::max(0.25, g.pin_density);
+            let min_pri = (base + adj).max(0.0);
+            let cell = (15.0 * g.pin_size) / g.pin_density.max(0.25);
             let mut occ: HashSet<u64> = HashSet::new();
             let mut cands: Vec<&Vis> = vis.iter().filter(|v| v.a > 0.5 && d.objects[v.o].gate != Some(GateKind::Open) && pin_priority(&d.objects[v.o]) >= min_pri).collect();
             cands.sort_by(|p, q| (pin_priority(&d.objects[q.o]) - pin_priority(&d.objects[p.o])).partial_cmp(&0.0).unwrap_or(std::cmp::Ordering::Equal));
             for q in cands {
                 // (+ 0.0: a Set holds -0 and 0 as one key)
-                let key = math::floor(q.x / cell) * 100003.0 + math::floor(q.y / cell) + 0.0;
+                let key = (q.x / cell).floor() * 100003.0 + (q.y / cell).floor() + 0.0;
                 if !occ.insert(key.to_bits()) {
                     continue;
                 }
@@ -260,7 +259,7 @@ impl Inner {
                     3.5
                 }) * st.g.pin_size;
                 draw_pin(ctx, o, x, y, r, v.done);
-                hits.push(Hit { o: v.o, x, y: if rank == 0.0 { y } else { y - r * 1.55 }, r: math::max(r + 3.0, 8.0) });
+                hits.push(Hit { o: v.o, x, y: if rank == 0.0 { y } else { y - r * 1.55 }, r: (r + 3.0).max(8.0) });
             } else if !sprites {
                 hits.push(Hit { o: v.o, x, y, r: 6.0 });
             }
@@ -273,7 +272,7 @@ impl Inner {
                 let h = st.hits.iter().find(|q| q.o == hv);
                 if let Some(h) = h {
                     if sprites || pin_sel.contains(&hv) {
-                        let pulse = if st.reduced { 0.0 } else { math::sin(st.t * 5.0) * 1.5 };
+                        let pulse = if st.reduced { 0.0 } else { libm::sin(st.t * 5.0) * 1.5 };
                         ctx.set_stroke_style_str("rgba(10,8,20,0.7)");
                         ctx.set_line_width(4.0);
                         ctx.begin_path();

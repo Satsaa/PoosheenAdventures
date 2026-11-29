@@ -3,7 +3,6 @@
 
 use crate::app::{el, App};
 use crate::dom::{self, doc, win};
-use jsnum::{math, to_js_string as js};
 use pcore::view::phase_at;
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
@@ -44,16 +43,16 @@ impl App {
     pub(crate) fn summarise(&self) {
         let (Some(world), Some(state)) = (self.world.borrow().clone(), self.state.borrow().clone()) else { return };
         let hl = el("hoursLabel").text_content().unwrap_or_default();
-        dom::set_text(&el("scrubsNow"), &format!("Sphere {} of {} · {} {}", js(state.sphere), js(world.solution.spheres.len() as f64 - 1.0), hl, phase_str(self.hours.get())));
+        dom::set_text(&el("scrubsNow"), &format!("Sphere {} of {} · {} {}", state.sphere, (world.solution.spheres.len() as f64 - 1.0), hl, phase_str(self.hours.get())));
     }
 
     pub(crate) fn set_hours(&self, h: f64) {
         let flipped = phase_at(h) != phase_at(self.hours.get());
         self.hours.set(h);
-        let hh = math::floor(h) % 24.0;
-        let mm = math::floor((h - math::floor(h)) * 60.0);
+        let hh = h.floor() % 24.0;
+        let mm = ((h - h.floor()) * 60.0).floor();
         let pad = |x: f64| {
-            let s = js(x);
+            let s = x.to_string();
             if s.chars().count() < 2 {
                 format!("0{s}")
             } else {
@@ -62,7 +61,7 @@ impl App {
         };
         dom::set_text(&el("hoursLabel"), &format!("{}:{}", pad(hh), pad(mm)));
         dom::set_text(&el("phaseLabel"), &phase_str(h));
-        el("hours").unchecked_into::<HtmlInputElement>().set_value(&js(h));
+        el("hours").unchecked_into::<HtmlInputElement>().set_value(&h.to_string());
         self.map.set_time(h);
         self.summarise();
         // what is out and about only changes at dawn and dusk
@@ -219,9 +218,9 @@ pub(crate) fn wire(app: &Rc<App>) {
         a.generate(&input.value(), false);
     });
     on("btnRandom", "click", |a, _| {
-        let r = |n: f64| math::floor(pcore::env::random() * n);
+        let r = |n: f64| (pcore::env::random() * n).floor();
         let (x, y) = (r(A.len() as f64), r(B.len() as f64));
-        let seed = format!("{}-{}-{}", A[x as usize], B[y as usize], js(r(900.0) + 100.0));
+        let seed = format!("{}-{}-{}", A[x as usize], B[y as usize], (r(900.0) + 100.0));
         el("seed").unchecked_into::<HtmlInputElement>().set_value(&seed);
         a.generate(&seed, false);
     });

@@ -7,7 +7,6 @@
 use crate::dom::{self, doc, win};
 use gl::engine::EngineSources;
 use gl::renderer::LitRenderer;
-use jsnum::math;
 use pcore::rng::hash_str;
 use pcore::types::MapObject;
 use render::compose::layout;
@@ -136,23 +135,23 @@ impl Inner {
             if !st.running {
                 return;
             }
-            let dt = math::min(0.1, math::max(0.0, (now - st.last) / 1000.0));
+            let dt = ((now - st.last) / 1000.0).clamp(0.0, 0.1);
             st.last = now;
             st.t += dt;
             if let Some(tg) = st.target {
-                let k = 1.0 - math::exp(-dt * 9.0);
+                let k = 1.0 - libm::exp(-dt * 9.0);
                 let c = &mut st.cam;
                 c.x += (tg.x - c.x) * k;
                 c.y += (tg.y - c.y) * k;
-                c.s = math::exp(math::log(c.s) + (math::log(tg.s) - math::log(c.s)) * k);
-                if math::abs(tg.x - c.x) * c.s < 0.3 && math::abs(tg.y - c.y) * c.s < 0.3 && math::abs(tg.s - c.s) < 0.02 {
+                c.s = libm::exp(libm::log(c.s) + (libm::log(tg.s) - libm::log(c.s)) * k);
+                if (tg.x - c.x).abs() * c.s < 0.3 && (tg.y - c.y).abs() * c.s < 0.3 && (tg.s - c.s).abs() < 0.02 {
                     st.cam = tg;
                     st.target = None;
                 }
             }
             if st.g.integer_zoom && st.pinch.is_none() && st.target.is_none() && st.dim.is_some() {
                 let sn = st.snap_scale(st.cam.s);
-                if math::abs(sn - st.cam.s) > 1e-4 {
+                if (sn - st.cam.s).abs() > 1e-4 {
                     if st.reduced {
                         st.cam.s = sn;
                     } else {

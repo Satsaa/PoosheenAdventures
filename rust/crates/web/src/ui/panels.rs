@@ -155,7 +155,7 @@ pub fn create_panels(root: &Element, cb: Rc<dyn PanelCallbacks>) -> Panels {
             model.on_change(move || {
                 let n = count();
                 set_hidden(&dot, n == 0.0);
-                btn.set_attribute("aria-label", &if n != 0.0 { format!("{label} ({} changed)", jsnum::to_js_string(n)) } else { label.to_string() }).unwrap();
+                btn.set_attribute("aria-label", &if n != 0.0 { format!("{label} ({} changed)", n) } else { label.to_string() }).unwrap();
             });
         };
         let (m1, m2) = (Rc::downgrade(&model), Rc::downgrade(&model));
@@ -394,7 +394,7 @@ impl Inner {
         let bar: &Element = &self.bar;
         let (ol, ow, sl, cw) = (b.offset_left() as f64, b.offset_width() as f64, get_num(bar, "scrollLeft"), bar.client_width() as f64);
         if ol < sl + 8.0 || ol + ow > sl + cw - 8.0 {
-            set_num(bar, "scrollLeft", jsnum::math::max(0.0, ol - (cw - ow) / 2.0));
+            set_num(bar, "scrollLeft", (ol - (cw - ow) / 2.0).max(0.0));
         }
         self.hint();
     }

@@ -12,7 +12,7 @@ workspace = true
 
 [dependencies]
 indexmap = "2"
-jsnum = { path = "../jsnum" }
+libm = "0.2.16"
 pcore = { path = "../pcore" }
 content = { path = "../content" }
 gen = { path = "../gen" }

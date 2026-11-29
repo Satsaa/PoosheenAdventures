@@ -4,7 +4,6 @@
 use crate::ui::setting_rows::{matches, search_words};
 use crate::ui::tab::TabCtx;
 use crate::dom::{append, clear_timeout, h, listen, replace_children, set_hidden, set_text, set_timeout, toggle_class};
-use jsnum::to_js_string;
 use std::rc::Rc;
 use wasm_bindgen::JsCast;
 use web_sys::{Element, HtmlButtonElement, HtmlTextAreaElement};
@@ -96,7 +95,7 @@ impl ConfigTab {
         let ctx = self.ctx.borrow().clone();
         let other = if words.is_empty() { 0.0 } else { self.o.other_count(&words, ctx.as_ref()) };
         set_hidden(&self.other_box, other == 0.0);
-        set_text(&self.other_btn, &format!("{} more in {} →", to_js_string(other), self.o.other_label()));
+        set_text(&self.other_btn, &format!("{} more in {} →", other, self.o.other_label()));
         set_text(&self.empty_q, &format!("“{}”", js_trim(&query)));
         set_hidden(&self.empty, any > 0.0 || words.is_empty());
     }
@@ -165,11 +164,11 @@ impl ConfigTab {
         }
         for g in self.groups.borrow().iter() {
             let n: f64 = g.rows.iter().fold(0.0, |a, r| a + (r.changed)());
-            set_text(&g.badge, &if n != 0.0 { format!("{} changed", to_js_string(n)) } else { String::new() });
+            set_text(&g.badge, &if n != 0.0 { format!("{} changed", n) } else { String::new() });
             set_hidden(&g.badge, n == 0.0);
         }
         let n = self.o.changes();
-        set_text(&self.count, &if n != 0.0 { format!("{} changed", to_js_string(n)) } else { "All defaults".into() });
+        set_text(&self.count, &if n != 0.0 { format!("{} changed", n) } else { "All defaults".into() });
         toggle_class(&self.count, "is-mod", n > 0.0);
         self.reset_btn.set_disabled(n == 0.0);
         if !self.query.borrow().is_empty() {

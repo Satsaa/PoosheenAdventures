@@ -5,7 +5,6 @@ use super::shared::Index;
 use crate::dom::{h, listen, replace_children, set_hidden, set_text, toggle_class, Kid};
 use crate::json::num as jnum;
 use canon::serde_json::Value;
-use jsnum::{math, to_js_string};
 use pcore::req::req_items;
 use pcore::settings::{ItemField, ItemSettingDef, HOME_OPTIONS, ORDER_OPTIONS};
 use pcore::types::World;
@@ -88,19 +87,19 @@ pub fn item_row(model: &Rc<SettingsModel>, d: &ItemSettingDef, prefix: &str, wor
     }
     if d.fields.contains(&ItemField::Cap) {
         let (lo, hi) = d.cap_range.map_or((1.0, 999.0), |(lo, hi)| (f64::from(lo), f64::from(hi)));
-        let range: HtmlInputElement = h("input").a("type", "range").a("id", &id).a("min", to_js_string(lo)).a("max", to_js_string(hi)).a("step", "1").a("aria-describedby", format!("{id}-help")).cast();
+        let range: HtmlInputElement = h("input").a("type", "range").a("id", &id).a("min", lo.to_string()).a("max", hi.to_string()).a("step", "1").a("aria-describedby", format!("{id}-help")).cast();
         let num_in: HtmlInputElement =
-            h("input").a("type", "number").a("id", format!("{id}-n")).a("class", "pa-num-in").a("min", to_js_string(lo)).a("max", to_js_string(hi)).a("step", "1").a("inputmode", "numeric").cast();
+            h("input").a("type", "number").a("id", format!("{id}-n")).a("class", "pa-num-in").a("min", lo.to_string()).a("max", hi.to_string()).a("step", "1").a("inputmode", "numeric").cast();
         let unit = h("span").a("class", "pa-set-val pa-num").el();
-        let parse = move |s: &str| parse_num(s).map(|n| math::round(math::max(lo, math::min(hi, n))));
+        let parse = move |s: &str| parse_num(s).map(|n| (lo.max(hi.min(n)) + 0.5).floor());
         let iid = d.id;
         {
             let (m, r, n, u) = (model.clone(), range.clone(), num_in.clone(), unit.clone());
             on_slide(&range, move || {
                 let Some(v) = parse(&r.value()) else { return };
                 m.set_item(iid, ItemField::Cap, Some(jnum(v)));
-                n.set_value(&to_js_string(v));
-                set_text(&u, &format!("carry up to {}", to_js_string(v)));
+                n.set_value(&v.to_string());
+                set_text(&u, &format!("carry up to {}", v));
             });
         }
         {
@@ -108,8 +107,8 @@ pub fn item_row(model: &Rc<SettingsModel>, d: &ItemSettingDef, prefix: &str, wor
             listen(&num_in, "input", move |_| {
                 let Some(v) = parse(&n.value()) else { return };
                 m.set_item(iid, ItemField::Cap, Some(jnum(v)));
-                r.set_value(&to_js_string(v));
-                set_text(&u, &format!("carry up to {}", to_js_string(v)));
+                r.set_value(&v.to_string());
+                set_text(&u, &format!("carry up to {}", v));
             });
         }
         {
@@ -215,7 +214,7 @@ fn tool_outcome(w: &World, ix: &Index, id: &str, off: bool, focus_loc: &FocusLoc
     let n_edges = w.graph.edges.iter().filter(|e| mentions(&e.req)).count() as f64;
     let n_other = (w.graph.checks.iter().filter(|c| mentions(&c.req)).count() + w.graph.sources.iter().filter(|s| mentions(&s.req)).count()) as f64;
     let found: Vec<_> = checks.iter().map(|c| (c, w.solution.check_sphere.get(&c.id).map(|&k| k as f64), ix.loc.get(&c.loc).map_or(c.loc.clone(), |l| l.name.clone()))).collect();
-    let n = |x: f64| to_js_string(x);
+    let n = |x: f64| x.to_string();
     let pl = |x: f64| if x == 1.0 { "" } else { "s" };
     let opens = match g {
         Some(g) if n_edges + n_other != 0.0 => format!(
@@ -272,7 +271,7 @@ fn price_line(w: &World, id: &str) -> (String, Vec<Kid>) {
         vec![("Shop heart", f64::from(s.price_heart), big, "Big Wallet")]
     };
     let key = format!("{list:?}");
-    let n = |x: f64| to_js_string(x);
+    let n = |x: f64| x.to_string();
     let bx = h("span").a("class", "pa-out-v").el();
     let tool_off = |t: &str| s.items.get(t).and_then(|x| x.enabled) == Some(false);
     let moot = |nm: &str| (nm == "Bombs" && tool_off("bombBag")) || (nm == "Arrows" && tool_off("bow"));
