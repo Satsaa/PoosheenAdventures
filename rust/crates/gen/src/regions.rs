@@ -2,6 +2,7 @@
 //! World level -> regions -> places. One routine for overworld, underworld and sky.
 //! (`realise`, `elderGift` and `placeItem`, which turn payloads into places, are in `places.rs`.)
 
+use pcore::types::{BiomeId, PlaceStyle};
 use jsnum::math;
 use content::{GateSpec, BIOMES};
 use pcore::req::{any, has, use_, NONE};
@@ -17,7 +18,7 @@ use crate::spatial::{Fill, Partition, River};
 /// `{ biome, elev, name, color }`: how a region looks.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Theme {
-    pub biome: String,
+    pub biome: BiomeId,
     pub elev: f64,
     pub name: String,
     pub color: String,
@@ -54,7 +55,7 @@ pub struct StackSpec<'a> {
     pub on_portal: &'a mut dyn FnMut(&mut Ctx, RegionId, PId) -> Result<(), String>,
 }
 
-fn likes_of(biome: &str) -> &'static [&'static str] {
+fn likes_of(biome: BiomeId) -> &'static [&'static str] {
     BIOMES.iter().find(|b| b.id == biome).map_or(&[], |b| b.likes)
 }
 
@@ -83,7 +84,7 @@ pub fn build_stack(ctx: &mut Ctx, spec: StackSpec) -> Result<usize, String> {
     for idx in 0..nreg {
         let th = theme(idx);
         let id = format!("{sid}{idx}");
-        let meta = HMeta { biome: Some(th.biome.clone()), elev: Some(th.elev), dim: Some(sid.clone()), ..Default::default() };
+        let meta = HMeta { biome: Some(th.biome), elev: Some(th.elev), dim: Some(sid.clone()), ..Default::default() };
         let node = hnode(ctx, &id, HKind::Region, &th.name, child_seed(seed, &id), meta);
         let l = ctx.loc(&id, &th.name, &id, &sid);
         ctx.node_mut(node).locs.push(l);
@@ -103,8 +104,8 @@ pub fn build_stack(ctx: &mut Ctx, spec: StackSpec) -> Result<usize, String> {
 
     // region graph: only regions that touch may be connected
     let regions = &ctx.stacks[si].regions;
-    let biome_of: HashMap<String, String> = regions.iter().map(|r| (r.id.clone(), r.biome.clone())).collect();
-    let likes = |a: &str, b: &str| -> Vec<ItemId> { likes_of(biome_of.get(a).unwrap()).iter().chain(likes_of(biome_of.get(b).unwrap())).map(|s| s.to_string()).collect() };
+    let biome_of: HashMap<String, BiomeId> = regions.iter().map(|r| (r.id.clone(), r.biome)).collect();
+    let likes = |a: &str, b: &str| -> Vec<ItemId> { likes_of(biome_of[a]).iter().chain(likes_of(biome_of[b])).map(|s| s.to_string()).collect() };
     let mut inp = LockGraphInput::new(
         regions.iter().map(|r| r.id.clone()).collect(),
         regions[entry_region].id.clone(),
@@ -213,7 +214,7 @@ pub fn tunnel(ctx: &mut Ctx, rng: &mut Rng, a: RegionId, b: RegionId, gate: &Gat
         rooms.push(RoomBP { cell: k, loc, objs: vec![], far: None, elev: Some(elev) });
     }
     let lava = molten(ctx, a) || molten(ctx, b);
-    let mut interior = InteriorBP { heights: Some(heights), lava: Some(lava), ..InteriorBP::new(&id, &name, "cave", n, 1, rooms) };
+    let mut interior = InteriorBP { heights: Some(heights), lava: Some(lava), ..InteriorBP::new(&id, &name, PlaceStyle::Cave, n, 1, rooms) };
     let gated = rng.int(n - 1);
     for k in 0..n - 1 {
         let open = GateSpec { gate: GateKind::Open, req: NONE, spends: None, label: "Open passage".into() };
@@ -237,8 +238,8 @@ pub fn tunnel(ctx: &mut Ctx, rng: &mut Rng, a: RegionId, b: RegionId, gate: &Gat
     interior.exits = Some(vec![ExitBP { edge_id: eb0.id.clone(), room: n - 1 }]);
     ctx.interiors.push(interior);
     let ii = ctx.interiors.len() - 1;
-    ctx.region_mut(a).feats.push(Feature::Entrance { edge_id: ea0.id, style: "cave".into(), label: format!("Tunnel to {}", rb.name), req: NONE, interior: ii });
-    ctx.region_mut(b).feats.push(Feature::Entrance { edge_id: eb0.id, style: "cave".into(), label: format!("Tunnel to {}", ra.name), req: NONE, interior: ii });
+    ctx.region_mut(a).feats.push(Feature::Entrance { edge_id: ea0.id, style: PlaceStyle::Cave, label: format!("Tunnel to {}", rb.name), req: NONE, interior: ii });
+    ctx.region_mut(b).feats.push(Feature::Entrance { edge_id: eb0.id, style: PlaceStyle::Cave, label: format!("Tunnel to {}", ra.name), req: NONE, interior: ii });
     ctx.rnode(a).children.push(node);
 }
 
@@ -270,7 +271,7 @@ pub fn sea_dock(ctx: &mut Ctx, region: RegionId, filler: usize, rng: &mut Rng) -
         let stack = &ctx.stacks[st];
         let name = stack.fill.as_ref().and_then(|f| f.names.as_ref()).and_then(|n| n.get(filler)).cloned().unwrap_or_else(|| "The Sea".into());
         let dim = stack.id.clone();
-        let meta = HMeta { biome: Some("ocean".into()), elev: Some(0.0), dim: Some(dim.clone()), ..Default::default() };
+        let meta = HMeta { biome: Some(BiomeId::Ocean), elev: Some(0.0), dim: Some(dim.clone()), ..Default::default() };
         let node = hnode(ctx, &sea, HKind::Region, &name, 0, meta);
         let l = ctx.loc(&sea, &name, &sea, &dim);
         ctx.node_mut(node).locs.push(l);
@@ -288,7 +289,7 @@ pub fn sea_dock(ctx: &mut Ctx, region: RegionId, filler: usize, rng: &mut Rng) -
 
 /// Places entered from a magma cave are hot inside too.
 pub fn molten(ctx: &Ctx, region: RegionId) -> bool {
-    ctx.settings.lava > 0.0 && ctx.region(region).biome == "magma"
+    ctx.settings.lava > 0.0 && ctx.region(region).biome == BiomeId::Magma
 }
 
 /// Whatever a gate makes the player spend, the near side of the gate gives back.

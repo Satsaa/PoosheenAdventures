@@ -8,7 +8,7 @@ use bake::sheet::{AssetSheet, TILE_PX};
 use canon::Canon;
 use content::{entrance, gate_kind, interior, prop, tile};
 use jsnum::math;
-use pcore::types::{Dimension, DimKind, Dir, MapObject, ObjKind, Phase, World};
+use pcore::types::{Dimension, DimKind, Dir, MapObject, ObjKind, Phase, PlaceStyle, World};
 use std::collections::HashMap;
 
 pub type Rgb = [f64; 3];
@@ -152,7 +152,7 @@ pub fn object_lights(objs: &[ObjLightIn], night: f64) -> Vec<Light> {
         match o.kind {
             ObjKind::Entrance | ObjKind::Stairs => {
                 let style = o.style.as_deref().filter(|s| !s.is_empty()).unwrap_or(if o.kind == ObjKind::Stairs { "stairs-down" } else { "house" });
-                let e = entrance(style).unwrap_or_else(|| entrance("house").unwrap()).light;
+                let e = PlaceStyle::from_name(style).and_then(entrance).unwrap_or_else(|| entrance(PlaceStyle::House).unwrap()).light;
                 out.push(l(x, y + 0.2, z + 0.6, e.0, e.1, e.2));
             }
             ObjKind::Chest => {
@@ -323,7 +323,7 @@ pub fn mood_for(world: Option<&World>, dim: &Dimension) -> Mood {
         DimKind::Interior => {
             let st = world.map_or_else(|| "dungeon".to_owned(), |w| interior_style(w, dim));
             let dark = Mood { exposure: 1.15, outdoor: false, key_dir: norm([-0.3, 0.2, 0.9]), shadow_len: 0.0, rock: 1.0, haze: 0.0, bg0: [0.012, 0.01, 0.018], bg1: [0.025, 0.02, 0.03], ..base };
-            let m = interior(&st).unwrap_or_else(|| interior("dungeon").unwrap()).mood;
+            let m = PlaceStyle::from_name(&st).and_then(interior).unwrap_or_else(|| interior(PlaceStyle::Dungeon).unwrap()).mood;
             Mood {
                 key_col: m.key_col,
                 amb_top: m.amb_top,

@@ -2,6 +2,7 @@
 //! spawns (`onPortal`), the built places (`builtPlaces`), and everything placed once the overworld
 //! exists: docks, the village, the castle keep and the town's houses, secrets, time of day, enemies, NPCs.
 
+use pcore::types::{BiomeId, PlaceStyle};
 use indexmap::{IndexMap, IndexSet};
 use jsnum::math;
 use content::{gate, under_biome, CASTLE_NAMES, ENEMIES, NPC_NAMES, TOWN_LINES, TOWN_NAMES, WEAPONS};
@@ -58,19 +59,18 @@ pub(crate) fn on_portal(lay: &Layout, ctx: &mut Ctx, region: RegionId, p: PId) -
     }
     let mut theme = |idx: usize| -> Theme {
         if kind == SubWorld::Sky {
-            return Theme { biome: "sky".into(), elev: 0.0, name: ["Cloudnap Isle", "Highpurr Terrace"][idx % 2].into(), color: "#dfe9ff".into() };
+            return Theme { biome: BiomeId::Sky, elev: 0.0, name: ["Cloudnap Isle", "Highpurr Terrace"][idx % 2].into(), color: "#dfe9ff".into() };
         }
         // what lies above decides what the cave is like: lakes flood it, mountains fill it with crystal
-        let mut count: IndexMap<String, usize> = IndexMap::new();
+        let mut count: IndexMap<BiomeId, usize> = IndexMap::new();
         for &sc in &sub.regions[idx] {
             let c = lay.part.cell[sc];
-            let b = if c < 0 { "beach".to_owned() } else { lay.themes.borrow()[c as usize].biome.clone() };
-            let k = count.get(&b).copied().unwrap_or(0);
-            count.insert(b, k + 1);
+            let b = if c < 0 { BiomeId::Beach } else { lay.themes.borrow()[c as usize].biome };
+            *count.entry(b).or_default() += 1;
         }
         // (the first of the most common: a stable sort by count, descending)
-        let mut above: Option<(&String, usize)> = None;
-        for (b, &n) in count.iter() {
+        let mut above: Option<(BiomeId, usize)> = None;
+        for (&b, &n) in &count {
             if above.is_none_or(|a| n > a.1) {
                 above = Some((b, n));
             }
@@ -85,8 +85,8 @@ pub(crate) fn on_portal(lay: &Layout, ctx: &mut Ctx, region: RegionId, p: PId) -
         }
         used.insert(name.clone());
         // cave floors lie at different heights: stairs and drops between cave systems, and water runs downhill
-        let elev = if s.cave_heights && s.cliffs { *prng.pick(if u.id == "flooded" { &[0.0, 0.0, 1.0][..] } else { &[0.0, 1.0, 1.0, 2.0][..] }) } else { 0.0 };
-        Theme { biome: u.id.into(), elev, name, color: u.color.into() }
+        let elev = if s.cave_heights && s.cliffs { *prng.pick(if u.id == BiomeId::Flooded { &[0.0, 0.0, 1.0][..] } else { &[0.0, 1.0, 1.0, 2.0][..] }) } else { 0.0 };
+        Theme { biome: u.id, elev, name, color: u.color.into() }
     };
     let whole: Vec<Theme> = (0..sub.regions.len()).map(&mut theme).collect();
     // rivers run through the underworld too; a cave system cut in two by one becomes two banks
@@ -133,8 +133,8 @@ pub(crate) fn on_portal(lay: &Layout, ctx: &mut Ctx, region: RegionId, p: PId) -
     let first = RegionId { stack: si, idx: entry };
     let (rid, fid) = (ctx.region(region).id.clone(), ctx.region(first).id.clone());
     let e = ctx.edge(&rid, &fid, NONE, GateKind::Portal, EdgeExtra::default());
-    let (style, label) = if down { ("stairs-down", "Stairs to the Underworld") } else { ("beanstalk", "Beanstalk to the Sky") };
-    ctx.region_mut(region).feats.push(Feature::Vertical { edge_id: e.id, style: style.into(), label: label.into(), req: NONE, other: first, optional: None });
+    let (style, label) = if down { (PlaceStyle::StairsDown, "Stairs to the Underworld") } else { (PlaceStyle::Beanstalk, "Beanstalk to the Sky") };
+    ctx.region_mut(region).feats.push(Feature::Vertical { edge_id: e.id, style, label: label.into(), req: NONE, other: first, optional: None });
     ctx.node_mut(lay.game).edges.push(HEdge { a: "over".into(), b: kname.into(), req: NONE, gate: GateKind::Portal, one_way: None });
     Ok(())
 }
@@ -150,18 +150,18 @@ pub(crate) fn built_places(lay: &Layout, built: &RefCell<Built>, ctx: &mut Ctx, 
         let reg = ctx.region(r);
         !reg.barren && reg.idx != lay.entry_region && lay.is_isle[part.regions[reg.idx][0]] == 0 && part.regions[reg.idx].len() >= screens
     };
-    let become_ = |ctx: &mut Ctx, r: RegionId, biome: &str, name: &str, color: &str| {
+    let become_ = |ctx: &mut Ctx, r: RegionId, biome: BiomeId, name: &str, color: &str| {
         let reg = ctx.region_mut(r);
-        reg.biome = biome.into();
+        reg.biome = biome;
         reg.name = name.into();
         reg.color = color.into();
         let id = reg.id.clone();
         let n = ctx.rnode(r);
         n.name = name.into();
-        n.meta.biome = Some(biome.into());
+        n.meta.biome = Some(biome);
         ctx.locs.get_mut(&id).unwrap().name = name.into();
         let mut th = lay.themes.borrow_mut();
-        th[r.idx] = Theme { biome: biome.into(), name: name.into(), color: color.into(), ..th[r.idx].clone() };
+        th[r.idx] = Theme { biome, name: name.into(), color: color.into(), ..th[r.idx].clone() };
     };
     let tier = |ctx: &Ctx, r: RegionId| lg.tier.get(&ctx.region(r).id).copied().unwrap_or(0);
     let regions: Vec<RegionId> = (0..ctx.stacks[si].regions.len()).map(|idx| RegionId { stack: si, idx }).collect();
@@ -199,14 +199,14 @@ pub(crate) fn built_places(lay: &Layout, built: &RefCell<Built>, ctx: &mut Ctx, 
         }
         if let Some(c) = castle {
             let name = *brng.pick(CASTLE_NAMES);
-            become_(ctx, c, "castle", name, "#b9b4c6");
+            become_(ctx, c, BiomeId::Castle, name, "#b9b4c6");
             ctx.region_mut(c).blocky = Some(true);
         }
     }
     let mut town: Option<RegionId> = None;
     if s.town {
         // near the start, and of the regions that are, the roomiest
-        let mut cands: Vec<RegionId> = regions.iter().copied().filter(|&r| fits(ctx, r, 4) && Some(r) != castle && ctx.region(r).elev <= 2.0 && ctx.region(r).biome != "lake").collect();
+        let mut cands: Vec<RegionId> = regions.iter().copied().filter(|&r| fits(ctx, r, 4) && Some(r) != castle && ctx.region(r).elev <= 2.0 && ctx.region(r).biome != BiomeId::Lake).collect();
         if let Some(nearest) = cands.iter().map(|&r| tier(ctx, r)).min() {
             cands.retain(|&r| tier(ctx, r) <= nearest + 1);
         }
@@ -214,7 +214,7 @@ pub(crate) fn built_places(lay: &Layout, built: &RefCell<Built>, ctx: &mut Ctx, 
         town = cands.first().copied();
         if let Some(t) = town {
             let name = *brng.pick(TOWN_NAMES);
-            become_(ctx, t, "town", name, "#e0b98a");
+            become_(ctx, t, BiomeId::Town, name, "#e0b98a");
         }
     }
     *built.borrow_mut() = Built { castle, town };
@@ -271,7 +271,7 @@ pub(crate) fn after_over(lay: &Layout, ctx: &mut Ctx, plan: &Plan, over: usize, 
     ctx.region_mut(start).feats.push(spot(ObjTpl::new("o.start", ObjKind::Start, "Home (start)")));
     let pots = ctx.source(&start_id, "rupees", "Village pots (rupees)", NONE);
     ctx.region_mut(start).feats.push(spot(ObjTpl::source(&pots, "pot", "◆")));
-    let shop = single_room(ctx, &format!("{start_id}.shop"), "Village Shop", "shop", child_seed(seed, "shop"));
+    let shop = single_room(ctx, &format!("{start_id}.shop"), "Village Shop", PlaceStyle::Shop, child_seed(seed, "shop"));
     let se = ctx.edge(&start_id, &shop.entry_loc, NONE, GateKind::Portal, EdgeExtra::default());
     ctx.interiors[shop.interior].entrance_edge = se.id.clone();
     for (ammo, price) in [("bombs", s.price_bombs), ("arrows", s.price_arrows)] {
@@ -283,23 +283,23 @@ pub(crate) fn after_over(lay: &Layout, ctx: &mut Ctx, plan: &Plan, over: usize, 
     let pricey = ctx.check(&shop.entry_loc, "heart", CheckKind::Shop, &format!("Shop: heart piece ({} rupees)", s.price_heart), use_("rupees", Some(s.price_heart)));
     ctx.interiors[shop.interior].rooms[0].objs.push(ObjTpl::chest(&pricey));
     ctx.node_mut(shop.node).provides = vec!["heart".into()];
-    ctx.region_mut(start).feats.push(Feature::Entrance { edge_id: se.id, style: "shop".into(), label: "Village Shop".into(), req: NONE, interior: shop.interior });
+    ctx.region_mut(start).feats.push(Feature::Entrance { edge_id: se.id, style: PlaceStyle::Shop, label: "Village Shop".into(), req: NONE, interior: shop.interior });
     ctx.rnode(start).children.push(shop.node);
 
     // 3b. the castle keep and the town's houses
     let mut lived = Rng::new(child_seed(seed, "lived"));
     if let Some(big) = built.castle {
-        if !ctx.region(big).feats.iter().any(|f| matches!(f, Feature::Entrance { style, .. } if style == "sanctum")) {
+        if !ctx.region(big).feats.iter().any(|f| matches!(f, Feature::Entrance { style: PlaceStyle::Sanctum, .. })) {
             // no sanctum to be its keep: the keep is a hall with the royal treasury in it
             let (bid, bname) = (ctx.region(big).id.clone(), ctx.region(big).name.clone());
-            let keep = single_room(ctx, &format!("{bid}.keep"), &format!("Keep of {bname}"), "dungeon", child_seed(seed, "keep"));
+            let keep = single_room(ctx, &format!("{bid}.keep"), &format!("Keep of {bname}"), PlaceStyle::Dungeon, child_seed(seed, "keep"));
             let e = ctx.edge(&bid, &keep.entry_loc, NONE, GateKind::Portal, EdgeExtra::default());
             ctx.interiors[keep.interior].entrance_edge = e.id.clone();
             let c = ctx.check(&keep.entry_loc, "heart", CheckKind::Chest, "Royal treasury (heart piece)", NONE);
             ctx.interiors[keep.interior].rooms[0].objs.push(ObjTpl::chest(&c));
             ctx.node_mut(keep.node).provides = vec!["heart".into()];
             let label = ctx.interiors[keep.interior].name.clone();
-            ctx.region_mut(big).feats.push(Feature::Entrance { edge_id: e.id, style: "dungeon".into(), label, req: NONE, interior: keep.interior });
+            ctx.region_mut(big).feats.push(Feature::Entrance { edge_id: e.id, style: PlaceStyle::Dungeon, label, req: NONE, interior: keep.interior });
             ctx.rnode(big).children.push(keep.node);
         }
     }
@@ -318,7 +318,7 @@ pub(crate) fn after_over(lay: &Layout, ctx: &mut Ctx, plan: &Plan, over: usize, 
             }
             // a few houses can be entered: somebody lives there, and keeps pots or a little treasure
             let who = names[k];
-            let home = single_room(ctx, &format!("{bid}.home{k}"), &format!("{who}'s house"), "house", child_seed(seed, &format!("home{k}")));
+            let home = single_room(ctx, &format!("{bid}.home{k}"), &format!("{who}'s house"), PlaceStyle::House, child_seed(seed, &format!("home{k}")));
             let e = ctx.edge(&bid, &home.entry_loc, NONE, GateKind::Portal, EdgeExtra::default());
             ctx.interiors[home.interior].entrance_edge = e.id.clone();
             if k == 0 {
@@ -330,7 +330,7 @@ pub(crate) fn after_over(lay: &Layout, ctx: &mut Ctx, plan: &Plan, over: usize, 
                 ctx.interiors[home.interior].rooms[0].objs.push(ObjTpl::source(&src, "pot", "◆"));
             }
             let label = ctx.interiors[home.interior].name.clone();
-            ctx.region_mut(burg).feats.push(Feature::Entrance { edge_id: e.id, style: "house".into(), label, req: NONE, interior: home.interior });
+            ctx.region_mut(burg).feats.push(Feature::Entrance { edge_id: e.id, style: PlaceStyle::House, label, req: NONE, interior: home.interior });
             ctx.rnode(burg).children.push(home.node);
             let stage = NpcStage { when: NONE, loc: bid.clone(), dim: bdim.clone(), x: 0.0, y: 0.0, line: lines[k % lines.len()].into(), offers: vec![], phase: None };
             ctx.npcs.push(Npc { id: format!("town{k}"), name: who.into(), role: "Townsfolk".into(), icon: "☺".into(), color: "#e0b98a".into(), stages: vec![stage] });
@@ -413,11 +413,11 @@ pub(crate) fn after_over(lay: &Layout, ctx: &mut Ctx, plan: &Plan, over: usize, 
     };
     for &r in &roomy {
         let mut erng = Rng::new(child_seed(ctx.rnode(r).seed, "enemies"));
-        let (rid, biome) = (ctx.region(r).id.clone(), ctx.region(r).biome.clone());
-        let pool: Vec<_> = ENEMIES.iter().filter(|e| (e.biomes.contains(&biome.as_str()) || e.biomes.contains(&"*")) && (!(e.night || e.day) || (time_ok && s.time_creatures > 0.0))).collect();
+        let (rid, biome) = (ctx.region(r).id.clone(), ctx.region(r).biome);
+        let pool: Vec<_> = ENEMIES.iter().filter(|e| (e.biomes.contains(&biome.name()) || e.biomes.contains(&"*")) && (!(e.night || e.day) || (time_ok && s.time_creatures > 0.0))).collect();
         let screens = ctx.stacks[r.stack].part.regions[r.idx].len() as f64;
         let count = math::min(16.0, math::round(screens * 0.7 * s.enemies * if r == start { 0.4 } else { 1.0 }));
-        let mut seen: IndexSet<String> = IndexSet::new();
+        let mut seen: HashSet<String> = HashSet::new();
         let mut k = 0usize;
         while (k as f64) < count && !pool.is_empty() {
             let e = *erng.weighted(&pool, |x| x.weight * if x.night || x.day { s.time_creatures } else { 1.0 });

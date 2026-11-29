@@ -2,6 +2,7 @@
 //! Place level -> rooms. A dungeon is the same lock-graph problem as the overworld, on a room
 //! grid, with small keys added. Interiors live in their own dimension, so they can be any size.
 
+use pcore::types::PlaceStyle;
 use indexmap::{IndexMap, IndexSet};
 use jsnum::math;
 use content::{gate_for, ENEMIES, WEAPONS};
@@ -27,8 +28,8 @@ fn meta_place(kind: &str, dim: &str) -> HMeta {
 
 /// A one-room interior: cave, house, shop, sanctum. (`room` of the TS result is
 /// `ctx.interiors[interior].rooms[0]`.)
-pub fn single_room(ctx: &mut Ctx, id: &str, name: &str, style: &str, seed: u32) -> PlaceResult {
-    let node = hnode(ctx, id, HKind::Place, name, seed, meta_place(style, id));
+pub fn single_room(ctx: &mut Ctx, id: &str, name: &str, style: PlaceStyle, seed: u32) -> PlaceResult {
+    let node = hnode(ctx, id, HKind::Place, name, seed, meta_place(style.name(), id));
     let loc = ctx.loc(&format!("{id}.r0"), name, id, id);
     let room = RoomBP { cell: 0, loc: loc.clone(), objs: vec![], far: None, elev: None };
     let rn = hnode(ctx, &loc, HKind::Room, name, child_seed(seed, "r0"), meta_dim(id));
@@ -181,7 +182,7 @@ pub fn build_dungeon(ctx: &mut Ctx, id: &str, name: &str, seed: u32, payload: PI
                 floor_name: Some(floor_name(f)),
                 stairs: Some(vec![]),
                 heights: Some(s.cave_heights),
-                ..InteriorBP::new(&dim_of(f), &fname, "dungeon", gw, gh, vec![])
+                ..InteriorBP::new(&dim_of(f), &fname, PlaceStyle::Dungeon, gw, gh, vec![])
             }
         })
         .collect();

@@ -10,6 +10,7 @@
 //! (`ctx.interiors`), [`HId`] (`ctx.nodes`), [`PId`] (`ctx.payloads`). The canonical encoding
 //! (`encode.rs`) expands them as the TS writer does.
 
+use pcore::types::{BiomeId, PlaceStyle};
 use indexmap::IndexMap;
 use canon::Canon;
 use pcore::record::Record;
@@ -93,7 +94,7 @@ pub enum Feature {
     /** a one-tile alcove closed by a gate, holding one object */
     Pocket { edge_id: String, gate: GateKind, req: Req, label: String, loc: LocId, obj: ObjTpl },
     /** a building / cave mouth leading to an interior dimension */
-    Entrance { edge_id: String, style: String, label: String, req: Req, interior: IId },
+    Entrance { edge_id: String, style: PlaceStyle, label: String, req: Req, interior: IId },
     /**
      * a pier out into the sea this region lies on (index of the ocean filler). With an edge it is
      * part of the graph (the way to an island) and must be built; without, it is built where it fits.
@@ -102,7 +103,7 @@ pub enum Feature {
     /** a house nobody needs to enter: it makes the village a village */
     House,
     /** stairs between stacked worlds; realised at the same tile in both */
-    Vertical { edge_id: String, style: String, label: String, req: Req, other: RegionId, optional: Option<bool> },
+    Vertical { edge_id: String, style: PlaceStyle, label: String, req: Req, other: RegionId, optional: Option<bool> },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -111,7 +112,7 @@ pub struct RegionBP {
     pub idx: usize,
     /** index of its stack in `ctx.stacks` */
     pub stack: usize,
-    pub biome: String,
+    pub biome: BiomeId,
     pub elev: f64,
     pub name: String,
     pub color: String,
@@ -214,7 +215,7 @@ pub struct ExitBP {
 pub struct InteriorBP {
     pub id: DimId,
     pub name: String,
-    pub style: String,
+    pub style: PlaceStyle,
     pub gw: usize,
     pub gh: usize,
     pub rooms: Vec<RoomBP>,
@@ -239,11 +240,11 @@ pub struct InteriorBP {
 
 impl InteriorBP {
     /// `{ id, name, style, gw, gh, rooms, doors: [], entryRoom: 0, entranceEdge: '' }`
-    pub fn new(id: &str, name: &str, style: &str, gw: usize, gh: usize, rooms: Vec<RoomBP>) -> Self {
+    pub fn new(id: &str, name: &str, style: PlaceStyle, gw: usize, gh: usize, rooms: Vec<RoomBP>) -> Self {
         Self {
             id: id.into(),
             name: name.into(),
-            style: style.into(),
+            style,
             gw,
             gh,
             rooms,

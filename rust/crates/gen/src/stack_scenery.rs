@@ -1,8 +1,9 @@
 //! Port of `demo/src/gen/stackFeatures.ts`, part 3: footpaths, scenery, lava pools and outcrops,
 //! laid once everything that matters is placed.
 
-use indexmap::{IndexMap, IndexSet};
-use std::collections::HashMap;
+use pcore::types::BiomeId;
+use indexmap::IndexMap;
+use std::collections::{HashMap, HashSet};
 
 use content::{biome, tile, D, T};
 use jsnum::math;
@@ -23,8 +24,8 @@ pub(crate) fn paths(ctx: &Ctx, st: &mut ST) {
     for r in &bp.regions {
         let Some(start) = st.anchors.iter().find(|(_, loc)| **loc == r.id).map(|(&i, _)| i) else { continue };
         let ri = r.idx as i16;
-        let base = style_of(&r.biome).ground;
-        if r.biome == "town" || r.biome == "castle" {
+        let base = style_of(r.biome).ground;
+        if matches!(r.biome, BiomeId::Town | BiomeId::Castle) {
             // the square (or the castle yard's paved middle)
             let (sx, sy) = (start as i64 % w, start as i64 / w);
             for y in sy - 2..=sy + 2 {
@@ -138,7 +139,7 @@ pub(crate) fn paths(ctx: &Ctx, st: &mut ST) {
 pub(crate) fn scenery(ctx: &Ctx, st: &mut ST) {
     let w = st.w;
     for r in &ctx.stacks[st.si].regions {
-        let style = style_of(&r.biome);
+        let style = style_of(r.biome);
         for k in 0..st.interior[r.idx].len() {
             let i = st.interior[r.idx][k];
             if st.reserved[i] != 0 || st.dim.solid[i] != 0 {
@@ -182,7 +183,7 @@ pub(crate) fn stamp_lava(ctx: &Ctx, st: &mut ST) {
     let ring: [i64; 8] = [-w - 1, -w, -w + 1, 1, w + 1, w, w - 1, -1]; // the eight neighbours, in a circle
     for r in &bp.regions {
         let tiles = st.interior[r.idx].clone();
-        let mut budget = math::round(tiles.len() as f64 * biome(&r.biome).and_then(|b| b.lava_share).unwrap_or(0.0) * st.lava);
+        let mut budget = math::round(tiles.len() as f64 * biome(r.biome).and_then(|b| b.lava_share).unwrap_or(0.0) * st.lava);
         let ri = r.idx as i16;
         let open = |st: &ST, i: i64| get(&st.owner, i) == Some(ri) && !truthy(&st.border, i) && !truthy(&st.dim.solid, i) && !(i >= 0 && st.barriers.contains_key(&(i as usize)));
         let mut tries = 0;
@@ -259,7 +260,7 @@ pub(crate) fn stamp_outcrops(ctx: &Ctx, st: &mut ST, count: u32) {
             t.push(i);
         }
     }
-    let sailable: IndexSet<usize> = st.docks.iter().map(|d| d.filler).collect();
+    let sailable: HashSet<usize> = st.docks.iter().map(|d| d.filler).collect();
     let mut mine = vec![0u8; (w * h) as usize]; // tiles of the outcrop being grown
     for (&f, tiles) in tiles_of.iter() {
         let want = math::round((f64::from(count) * tiles.len() as f64) / (50.0 * 120.0));

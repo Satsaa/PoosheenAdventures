@@ -500,7 +500,7 @@ pub fn init_stack(ctx: &Ctx, si: usize, gw: usize, gh: usize, seed: u32, wobble:
             continue;
         }
         let region = &regions[r as usize];
-        let sty = style_of(&region.biome);
+        let sty = style_of(region.biome);
         st.dim.elev[i] = jsnum::to_i8(region.elev);
         st.dim.ground[i] = sty.ground;
         if st.river[i] != 0 {

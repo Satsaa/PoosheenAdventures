@@ -1,6 +1,7 @@
 //! Port of `demo/src/gen/stackFeatures.ts`, part 4: buildings and cave mouths (the footprints of
 //! houses and halls, the lots of a town).
 
+use pcore::types::BiomeId;
 use std::collections::HashMap;
 
 use content::{is_building, is_land, D};
@@ -87,7 +88,7 @@ pub(crate) fn place_building(
     let (w, h) = (st.w as i64, st.h as i64);
     let is_house = matches!(f, Feature::House);
     let (edge_id, style, label, req) = match f {
-        Feature::Entrance { edge_id, style, label, req, .. } => (edge_id.as_str(), style.as_str(), label.as_str(), Some(req)),
+        Feature::Entrance { edge_id, style, label, req, .. } => (edge_id.as_str(), style.name(), label.as_str(), Some(req)),
         _ => ("", "", "", None),
     };
     let kind = if is_house { "house" } else { style };
@@ -115,7 +116,7 @@ pub(crate) fn place_building(
     for s in &all {
         let (x0, y0, x1) = bounds(s);
         // a town is laid out: houses stand in rows along streets, on the lot nearest the square that is still free
-        if r.biome == "town" && kind == "house" {
+        if r.biome == BiomeId::Town && kind == "house" {
             let ls = lot_cache.entry(rid).or_insert_with(|| lots(st, r));
             at = ls.iter().copied().find(|l| free_block(st, r.idx, l.0 + x0, l.1 + y0, l.0 + x1, l.1 + 1));
         }
@@ -230,7 +231,7 @@ pub(crate) fn place_building(
         };
         structures.push(Structure { id, kind: kind.into(), style: sty, tiles: tiles.to_vec(), door: Xy { x: at.0 as f64, y: at.1 as f64 }, floors });
     }
-    if r.biome == "town" {
+    if r.biome == BiomeId::Town {
         st.mouths[r.idx].push((at.1 * w + at.0) as usize); // every door is on a street
     }
     if is_house {

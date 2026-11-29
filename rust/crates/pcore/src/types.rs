@@ -109,6 +109,79 @@ pub enum GateKind {
     Dock,
 }
 
+/// Writes a fieldless enum whose canonical form is a fixed string: the enum, `ALL`, `name()` (that
+/// string) and `from_name()`.
+macro_rules! named {
+    ($(#[$m:meta])* $name:ident { $($v:ident = $s:literal,)* }) => {
+        $(#[$m])*
+        #[derive(Canon, Bin, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+        pub enum $name {
+            $(#[canon(rename = $s)] $v,)*
+        }
+        impl $name {
+            pub const ALL: &[$name] = &[$($name::$v),*];
+            pub fn name(self) -> &'static str {
+                match self {
+                    $($name::$v => $s,)*
+                }
+            }
+            pub fn from_name(s: &str) -> Option<Self> {
+                Self::ALL.iter().copied().find(|v| v.name() == s)
+            }
+        }
+        impl std::fmt::Display for $name {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str(self.name())
+            }
+        }
+    };
+}
+
+named! {
+    /// What a region is: a biome of the registry (content/biomes), or one of the waters and wilds
+    /// that fill the space between regions.
+    BiomeId {
+        Plains = "plains",
+        Forest = "forest",
+        Mountain = "mountain",
+        Lake = "lake",
+        Desert = "desert",
+        Snow = "snow",
+        Badlands = "badlands",
+        Beach = "beach",
+        Cavern = "cavern",
+        Flooded = "flooded",
+        Crystal = "crystal",
+        Magma = "magma",
+        Castle = "castle",
+        Town = "town",
+        Sky = "sky",
+        River = "river",
+        Ocean = "ocean",
+        Range = "range",
+        Thicket = "thicket",
+        Wastes = "wastes",
+    }
+}
+
+named! {
+    /// The style of a way in, and of the interior it leads to: how its door looks and is lit, what
+    /// the rooms behind it are built of.
+    PlaceStyle {
+        House = "house",
+        Shop = "shop",
+        Dungeon = "dungeon",
+        Cave = "cave",
+        Dock = "dock",
+        Shrine = "shrine",
+        Sanctum = "sanctum",
+        StairsDown = "stairs-down",
+        StairsUp = "stairs-up",
+        Beanstalk = "beanstalk",
+        Exit = "exit",
+    }
+}
+
 #[derive(Canon, Bin, Clone, Debug, PartialEq)]
 pub struct Loc {
     pub id: LocId,
@@ -202,7 +275,7 @@ pub struct HEdge {
 
 #[derive(Canon, Bin, Clone, Debug, Default, PartialEq)]
 pub struct HMeta {
-    pub biome: Option<String>,
+    pub biome: Option<BiomeId>,
     pub elev: Option<f64>,
     pub place_kind: Option<String>,
     pub dim: Option<DimId>,

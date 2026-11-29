@@ -4,6 +4,7 @@
 //! doors become short tunnels, open doorways become wide arches, and rooms get features. The
 //! logic graph is unchanged: one zone per room, one gate per edge, all verified afterwards.
 
+use pcore::types::PlaceStyle;
 use indexmap::IndexMap;
 use std::collections::HashSet;
 
@@ -39,8 +40,8 @@ struct Rect {
 const WT: i64 = 6;
 
 /// what each style of interior is built of (content/places.ts)
-fn style_of(s: &str) -> &'static InteriorDef {
-    interior(s).or_else(|| interior("dungeon")).unwrap()
+fn style_of(s: PlaceStyle) -> &'static InteriorDef {
+    interior(s).or_else(|| interior(PlaceStyle::Dungeon)).unwrap()
 }
 
 /// `x` is truthy (a number that is set and not 0)
@@ -82,7 +83,7 @@ impl Build<'_> {
 
 pub fn realise_interior(bp: &InteriorBP, seed: u32) -> InteriorTiles {
     let mut rng = Rng::new(child_seed(seed, &bp.id));
-    let st = style_of(&bp.style);
+    let st = style_of(bp.style);
     let dungeon = bp.rooms.len() > 1;
     let gw = bp.gw;
 
@@ -155,7 +156,7 @@ pub fn realise_interior(bp: &InteriorBP, seed: u32) -> InteriorTiles {
                 b.floor(i, e);
             }
         }
-        b.dim.regions.push(RegionInfo { id: room.loc.clone(), name: String::new(), biome: bp.style.clone(), elev: e, x: ((rect.x0 + rect.x1) >> 1) as f64, y: ((rect.y0 + rect.y1) >> 1) as f64, color: "#888".into() });
+        b.dim.regions.push(RegionInfo { id: room.loc.clone(), name: String::new(), biome: bp.style.name().into(), elev: e, x: ((rect.x0 + rect.x1) >> 1) as f64, y: ((rect.y0 + rect.y1) >> 1) as f64, color: "#888".into() });
         rects.push(rect);
     }
 
@@ -275,7 +276,7 @@ pub fn realise_interior(bp: &InteriorBP, seed: u32) -> InteriorTiles {
     for (ri, room) in bp.rooms.iter().enumerate() {
         let r = rects[ri];
         let (rw, rh) = (r.x1 - r.x0 + 1, r.y1 - r.y0 + 1);
-        let ps = style_of(&bp.style).pillars;
+        let ps = style_of(bp.style).pillars;
         let prop = if ps.len() > 1 {
             if rng.chance(0.5) {
                 ps[0]
@@ -309,7 +310,7 @@ pub fn realise_interior(bp: &InteriorBP, seed: u32) -> InteriorTiles {
             o.req = Some(far.req.clone());
             o.edge_id = Some(far.edge_id.clone());
             b.dim.objects.push(o);
-        } else if bp.style != "shop" && bp.style != "house" {
+        } else if !matches!(bp.style, PlaceStyle::Shop | PlaceStyle::House) {
             room_feature(&mut b, &mut rng, ri, r, dungeon, stair_rooms.contains(&ri), &block);
         }
 
@@ -401,7 +402,7 @@ pub fn realise_interior(bp: &InteriorBP, seed: u32) -> InteriorTiles {
 fn room_feature(b: &mut Build, rng: &mut Rng, ri: usize, r: Rect, dungeon: bool, stair_room: bool, block: &dyn Fn(&mut Build, usize)) {
     let bp = b.bp;
     let (rw, rh) = (r.x1 - r.x0 + 1, r.y1 - r.y0 + 1);
-    let cave = bp.style == "cave";
+    let cave = bp.style == PlaceStyle::Cave;
     let roomy = rw >= 7 && rh >= 6 && !stair_room;
     let heights = bp.heights == Some(true);
     const KINDS: [&str; 7] = ["plain", "pillars", "pool", "pit", "corners", "rows", "ledge"];

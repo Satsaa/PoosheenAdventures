@@ -174,7 +174,7 @@ impl GraphTab {
                     })
                     .collect();
                 let loc = r.locs.first().cloned().or_else(|| focus_loc_of(ix, r)).unwrap_or_default();
-                let rr = if r.meta.biome.as_deref() == Some("river") { 7.0 } else { NODE_R };
+                let rr = if r.meta.biome == Some(pcore::types::BiomeId::River) { 7.0 } else { NODE_R };
                 nodes.set(r.id.clone(), RNode { region: r.clone(), loc, x: nx, y: ny, r: rr, color, sats, band });
             }
             y += bands[band].h + 10.0;

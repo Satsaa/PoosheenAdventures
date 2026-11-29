@@ -1,7 +1,9 @@
 //! Port of `demo/src/gen/tiles.ts`, part 2: rivers and seas become logic once they are painted, and
 //! the one-way drops that more routes make unsafe get a way back up.
 
-use indexmap::{IndexMap, IndexSet};
+use pcore::types::BiomeId;
+use indexmap::IndexSet;
+use std::collections::{HashMap, HashSet};
 use content::FERRY_NAMES;
 
 use pcore::req::{any, has, use_, NONE};
@@ -44,7 +46,7 @@ pub(crate) fn add_rivers(bp: &mut Blueprint, st: &mut ST, problems: &mut Vec<Str
     let segs = st.segs.clone();
     let mut tiles_of: Vec<Vec<usize>> = segs.iter().map(|_| vec![]).collect();
     let mut shores: Vec<IndexSet<LocId>> = segs.iter().map(|_| IndexSet::new()).collect();
-    let mut falls: IndexMap<(usize, usize), (usize, Dir)> = IndexMap::new(); // (looked up only)
+    let mut falls: HashMap<(usize, usize), (usize, Dir)> = HashMap::new();
     for i in 0..n {
         let g = st.river[i];
         if g == 0 {
@@ -137,14 +139,14 @@ pub(crate) fn add_rivers(bp: &mut Blueprint, st: &mut ST, problems: &mut Vec<Str
         let id = format!("{dim_id}.rv{}.{seg_s}", sg.river);
         let mid = all[all.len() >> 1];
         let ctx = &mut bp.ctx;
-        let node = hnode(ctx, &id, HKind::Region, &name, 0, HMeta { biome: Some("river".into()), elev: Some(sg.level), dim: Some(dim_id.clone()), ..Default::default() });
+        let node = hnode(ctx, &id, HKind::Region, &name, 0, HMeta { biome: Some(BiomeId::River), elev: Some(sg.level), dim: Some(dim_id.clone()), ..Default::default() });
         let l = ctx.loc(&id, &name, &id, &dim_id);
         ctx.node_mut(node).locs.push(l);
         ctx.node_mut(node).needs = has("flippers", None);
         ctx.node_mut(world).children.push(node);
         let (mx, my) = ((mid % w) as f64, (mid / w) as f64);
         bp.graph_locs.push(zone_loc(&id, &name, &dim_id, mx, my));
-        st.dim.regions.push(RegionInfo { id: id.clone(), name: name.clone(), biome: "river".into(), elev: sg.level, x: mx, y: my, color: "#4fb6e8".into() });
+        st.dim.regions.push(RegionInfo { id: id.clone(), name: name.clone(), biome: BiomeId::River.name().into(), elev: sg.level, x: mx, y: my, color: "#4fb6e8".into() });
         st.anchors.insert(mid, id.clone());
         st.dim.zone_loc.push(id.clone());
         let z = st.dim.zone_loc.len() as i32 - 1;
@@ -219,12 +221,12 @@ pub(crate) fn settle_one_ways(bp: &mut Blueprint, layers: &mut Layers) {
     }
 }
 
-fn filler_biome(kind: i8) -> &'static str {
+fn filler_biome(kind: i8) -> BiomeId {
     match kind {
-        FILL::OCEAN => "ocean",
-        FILL::RANGE => "range",
-        FILL::THICKET => "thicket",
-        _ => "wastes",
+        FILL::OCEAN => BiomeId::Ocean,
+        FILL::RANGE => BiomeId::Range,
+        FILL::THICKET => BiomeId::Thicket,
+        _ => BiomeId::Wastes,
     }
 }
 fn filler_color(kind: i8) -> &'static str {
@@ -248,9 +250,9 @@ pub(crate) fn add_seas(bp: &mut Blueprint, st: &mut ST) -> IndexSet<String> {
     let dim_id = st.dim.id.clone();
     let world = world_of(bp, &dim_id);
     let boat = bp.plan.tools.iter().any(|t| t == "boat");
-    let mut sea_loc: IndexMap<usize, LocId> = IndexMap::new();
-    let mut sea_zone: IndexMap<usize, i32> = IndexMap::new();
-    let sea_with_dock: IndexSet<usize> = st.docks.iter().map(|d| d.filler).collect();
+    let mut sea_loc: HashMap<usize, LocId> = HashMap::new();
+    let mut sea_zone: HashMap<usize, i32> = HashMap::new();
+    let sea_with_dock: HashSet<usize> = st.docks.iter().map(|d| d.filler).collect();
     let gw = bp.ctx.stacks[st.si].part.gw;
 
     for (fi, f) in fill.list.iter().enumerate() {
@@ -276,7 +278,7 @@ pub(crate) fn add_seas(bp: &mut Blueprint, st: &mut ST) -> IndexSet<String> {
         }
         let (x, y) = best.map_or((f64::NAN, f64::NAN), |b| (((b % gw) * 12 + 6) as f64, ((b / gw) * 10 + 5) as f64));
         let id = format!("{dim_id}.fill{fi}");
-        st.dim.regions.push(RegionInfo { id: id.clone(), name: name.clone(), biome: filler_biome(f.kind).into(), elev: 0.0, x, y, color: filler_color(f.kind).into() });
+        st.dim.regions.push(RegionInfo { id: id.clone(), name: name.clone(), biome: filler_biome(f.kind).name().into(), elev: 0.0, x, y, color: filler_color(f.kind).into() });
         if let Some(planned) = bp.graph_locs.iter_mut().find(|l| l.id == id) {
             planned.x = x;
             planned.y = y;
@@ -286,7 +288,7 @@ pub(crate) fn add_seas(bp: &mut Blueprint, st: &mut ST) -> IndexSet<String> {
             }
             // a sea someone can sail: a zone of its own
             let ctx = &mut bp.ctx;
-            let node = hnode(ctx, &id, HKind::Region, &name, 0, HMeta { biome: Some("ocean".into()), elev: Some(0.0), dim: Some(dim_id.clone()), ..Default::default() });
+            let node = hnode(ctx, &id, HKind::Region, &name, 0, HMeta { biome: Some(BiomeId::Ocean), elev: Some(0.0), dim: Some(dim_id.clone()), ..Default::default() });
             let l = ctx.loc(&id, &name, &id, &dim_id);
             ctx.node_mut(node).locs.push(l);
             ctx.node_mut(node).needs = if boat { has("boat", None) } else { use_("rupees", Some(s.ferry_fare)) };

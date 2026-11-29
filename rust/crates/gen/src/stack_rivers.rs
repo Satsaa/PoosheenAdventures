@@ -1,7 +1,7 @@
 //! Port of `demo/src/gen/stackBase.ts`, part 2: rivers on the tile grid (`markRivers`, `tidyRivers`).
 
 
-use indexmap::IndexMap;
+use std::collections::HashMap;
 use crate::blueprint::Ctx;
 use crate::spatial::line_key;
 use crate::stack_base::{Seg, ST, N8};
@@ -30,17 +30,17 @@ pub(crate) fn mark_rivers(ctx: &Ctx, st: &mut ST, scr: &[usize], gw: usize, widt
     let (w, h) = (st.w as i64, st.h as i64);
     let cw = gw + 1;
     // (looked up only, never iterated)
-    let mut line_at: IndexMap<usize, usize> = IndexMap::new();
-    let mut corner_at: IndexMap<usize, usize> = IndexMap::new();
+    let mut line_at: HashMap<usize, usize> = HashMap::new();
+    let mut corner_at: HashMap<usize, usize> = HashMap::new();
     // the course is known exactly, so every tile is told which way its water runs
-    let mut line_dir: IndexMap<usize, u8> = IndexMap::new();
-    let mut corner_dir: IndexMap<usize, u8> = IndexMap::new();
+    let mut line_dir: HashMap<usize, u8> = HashMap::new();
+    let mut corner_dir: HashMap<usize, u8> = HashMap::new();
     for (ri, r) in rivers.iter().enumerate() {
         let base = st.segs.len();
         let count = r.seg[r.seg.len() - 1] as usize + 1;
         // a river that rises in a magma cave runs molten all the way
         let c0 = bp.part.cell[r.lines[0].a];
-        let molten = c0 >= 0 && bp.regions.get(c0 as usize).and_then(|x| content::biome(&x.biome)).is_some_and(|b| b.molten);
+        let molten = c0 >= 0 && bp.regions.get(c0 as usize).and_then(|x| content::biome(x.biome)).is_some_and(|b| b.molten);
         let lava = st.lava > 0.0 && bp.kind == pcore::types::DimKind::Underworld && molten;
         for k in 0..count {
             let at = r.seg.iter().position(|&s| s == k as f64).expect("a stretch with no line");
@@ -155,7 +155,7 @@ fn tidy_rivers(st: &mut ST) {
             size.push(count);
             seg.push(river[s]);
         }
-        let mut main: IndexMap<i16, usize> = IndexMap::new();
+        let mut main: HashMap<i16, usize> = HashMap::new();
         for (id, &c) in size.iter().enumerate() {
             if !main.contains_key(&seg[id]) || c > size[*main.get(&seg[id]).unwrap()] {
                 main.insert(seg[id], id);
@@ -163,7 +163,7 @@ fn tidy_rivers(st: &mut ST) {
         }
         let is_main = |c: i32| main.get(&seg[c as usize]) == Some(&(c as usize));
         let mut changed = false;
-        let mut adopt: IndexMap<i32, i16> = IndexMap::new(); // stray component -> stretch it touches
+        let mut adopt: HashMap<i32, i16> = HashMap::new(); // stray component -> stretch it touches
         for i in 0..n {
             let c = comp[i];
             if c < 0 || is_main(c) || adopt.contains_key(&c) {

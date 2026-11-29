@@ -80,7 +80,7 @@ impl TreeTab {
         let target = focus_loc_of(ix, n);
         let sub2 = match (&n.meta.place_kind, &n.meta.biome) {
             (Some(p), _) if !p.is_empty() => p.clone(),
-            (_, Some(b)) if !b.is_empty() && n.kind != HKind::Game => b.clone(),
+            (_, Some(b)) if n.kind != HKind::Game => b.name().to_owned(),
             _ => String::new(),
         };
         let cb = ctx.cb.clone();

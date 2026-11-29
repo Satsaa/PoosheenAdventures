@@ -5,6 +5,7 @@
 //! `tiles_water.rs`; the dumps of the working state in `encode_tiles.rs`.)
 
 use indexmap::{IndexMap, IndexSet};
+use std::collections::HashMap;
 use canon::CV;
 
 use pcore::trace::trace;
@@ -184,7 +185,7 @@ pub fn realise_tiles(bp: &mut Blueprint, seed: u32, can_retry: bool) -> Result<T
     verify(&layers, &bp.graph(), &mut problems, &mut wet)?;
 
     // coordinates the rest of the app wants
-    let mut loc_at: IndexMap<LocId, Xy> = IndexMap::new();
+    let mut loc_at: HashMap<LocId, Xy> = HashMap::new();
     for k in 0..layers.len() {
         let (dim, _, anchors) = layers.get(k);
         let w = dim.w;
@@ -286,7 +287,7 @@ fn zones(layers: &mut Layers, k: usize, g: &LogicGraph, problems: &mut Vec<Strin
     let n = w * dim.h;
     let mut comp = vec![-1i64; n];
     // (later objects on a tile replace earlier ones, as in a Map built from the list)
-    let mut obj_at: IndexMap<usize, usize> = IndexMap::new();
+    let mut obj_at: HashMap<usize, usize> = HashMap::new();
     for (k, o) in dim.objects.iter().enumerate() {
         obj_at.insert((o.y * dim.w as f64 + o.x) as usize, k);
     }
@@ -340,7 +341,7 @@ fn zones(layers: &mut Layers, k: usize, g: &LogicGraph, problems: &mut Vec<Strin
         }
     }
     // a gate tile is drawn with the zone on its near side
-    let edge: IndexMap<&str, &pcore::types::Edge> = g.edges.iter().map(|e| (e.id.as_str(), e)).collect();
+    let edge: HashMap<&str, &pcore::types::Edge> = g.edges.iter().map(|e| (e.id.as_str(), e)).collect();
     for (&i, id) in barriers.iter() {
         let a = edge.get(id.as_str()).map_or("", |e| e.a.as_str());
         dim.zone[i] = dim.zone_loc.iter().position(|l| l == a).map_or(-1, |p| p as i32);
@@ -349,9 +350,9 @@ fn zones(layers: &mut Layers, k: usize, g: &LogicGraph, problems: &mut Vec<Strin
 
 /// `Err`: what the TS throws (an entrance on an edge that is no longer in the graph).
 fn verify(layers: &Layers, g: &LogicGraph, problems: &mut Vec<String>, realised: &mut IndexSet<String>) -> Result<(), String> {
-    let edge: IndexMap<&str, &pcore::types::Edge> = g.edges.iter().map(|e| (e.id.as_str(), e)).collect();
-    let check: IndexMap<&str, &pcore::types::Check> = g.checks.iter().map(|c| (c.id.as_str(), c)).collect();
-    let source: IndexMap<&str, &pcore::types::Source> = g.sources.iter().map(|s| (s.id.as_str(), s)).collect();
+    let edge: HashMap<&str, &pcore::types::Edge> = g.edges.iter().map(|e| (e.id.as_str(), e)).collect();
+    let check: HashMap<&str, &pcore::types::Check> = g.checks.iter().map(|c| (c.id.as_str(), c)).collect();
+    let source: HashMap<&str, &pcore::types::Source> = g.sources.iter().map(|s| (s.id.as_str(), s)).collect();
     let show = |l: &Option<&str>| l.unwrap_or("undefined").to_owned();
     for k in 0..layers.len() {
         let (dim, barriers, _) = layers.get(k);

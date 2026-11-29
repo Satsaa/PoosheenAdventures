@@ -1,6 +1,7 @@
 //! Small helpers the ports of the tile pass share: reading a typed array where the TS may read
 //! outside it, map objects, new dimensions, a biome's style.
 
+use pcore::types::BiomeId;
 use canon::{I16a, I32a, I8a, U8a};
 use content::{style, BiomeStyle};
 use pcore::types::{DimKind, Dimension, MapObject, ObjKind};
@@ -20,7 +21,7 @@ pub fn truthy<T: Copy + Default + PartialEq>(a: &[T], i: i64) -> bool {
 }
 
 /// `STYLES[biome]`
-pub fn style_of(biome: &str) -> &'static BiomeStyle {
+pub fn style_of(biome: BiomeId) -> &'static BiomeStyle {
     style(biome).unwrap_or_else(|| panic!("no style for biome {biome}"))
 }
 

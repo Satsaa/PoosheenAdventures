@@ -63,7 +63,7 @@ impl GraphTab {
                 if nd.region.needs != Req::None { format!("\nentry: {}", pcore::req::fmt_req(&nd.region.needs, &world.items)) } else { String::new() },
                 if on { "reachable" } else { "not reachable yet" }
             );
-            let river = nd.region.meta.biome.as_deref() == Some("river");
+            let river = nd.region.meta.biome == Some(pcore::types::BiomeId::River);
             let fresh = state.fresh.contains(&nd.loc);
             let mut g = s("g")
                 .a("class", format!("pa-g-node{}{}", if on { "" } else { " is-dim" }, if fresh { " is-fresh" } else { "" }))

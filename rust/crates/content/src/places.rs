@@ -7,6 +7,7 @@
 use crate::ids::{D, T};
 use canon::Canon;
 use pcore::types::{GateKind, Phase};
+pub use pcore::types::PlaceStyle;
 
 type Rgb = [f64; 3];
 
@@ -33,9 +34,9 @@ pub struct InteriorDef {
 
 /// Interiors by style (the style of the entrance that leads in): what their rooms are built of, what
 /// stands in them (one of `pillars`, picked at random where there are two), and their light.
-pub static INTERIORS: &[(&str, InteriorDef)] = &[
+pub static INTERIORS: &[(PlaceStyle, InteriorDef)] = &[
     (
-        "dungeon",
+        PlaceStyle::Dungeon,
         InteriorDef {
             floor: T::FLOOR,
             wall: T::WALL,
@@ -52,7 +53,7 @@ pub static INTERIORS: &[(&str, InteriorDef)] = &[
         },
     ),
     (
-        "sanctum",
+        PlaceStyle::Sanctum,
         InteriorDef {
             floor: T::STONE,
             wall: T::WALL,
@@ -69,7 +70,7 @@ pub static INTERIORS: &[(&str, InteriorDef)] = &[
         },
     ),
     (
-        "cave",
+        PlaceStyle::Cave,
         InteriorDef {
             floor: T::CAVE,
             wall: T::CAVEWALL,
@@ -86,7 +87,7 @@ pub static INTERIORS: &[(&str, InteriorDef)] = &[
         },
     ),
     (
-        "shop",
+        PlaceStyle::Shop,
         InteriorDef {
             floor: T::PLANK,
             wall: T::WALL,
@@ -103,7 +104,7 @@ pub static INTERIORS: &[(&str, InteriorDef)] = &[
         },
     ),
     (
-        "house",
+        PlaceStyle::House,
         InteriorDef {
             floor: T::PLANK,
             wall: T::WALL,
@@ -122,7 +123,7 @@ pub static INTERIORS: &[(&str, InteriorDef)] = &[
 ];
 
 /// `INTERIORS[style]`
-pub fn interior(style: &str) -> Option<&'static InteriorDef> {
+pub fn interior(style: PlaceStyle) -> Option<&'static InteriorDef> {
     INTERIORS.iter().find(|(k, _)| *k == style).map(|(_, d)| d)
 }
 
@@ -137,22 +138,22 @@ const fn ent(r: f64, c: Rgb, pulse: f64) -> EntranceDef {
 }
 
 /// Light at an entrance of each style: [radius, colour, pulse].
-pub static ENTRANCES: &[(&str, EntranceDef)] = &[
-    ("house", ent(2.4, [1.0, 0.65, 0.3], 0.0)),
-    ("shop", ent(2.6, [1.05, 0.7, 0.32], 0.0)),
-    ("dungeon", ent(2.6, [1.2, 0.5, 0.25], 4.0)),
-    ("cave", ent(2.0, [0.7, 0.45, 0.3], 0.0)),
-    ("dock", ent(1.8, [0.9, 0.6, 0.3], 0.6)),
-    ("shrine", ent(3.0, [1.4, 1.1, 0.45], 1.5)),
-    ("sanctum", ent(3.6, [0.45, 0.75, 1.8], 1.5)),
-    ("stairs-down", ent(1.8, [0.6, 0.45, 0.8], 0.0)),
-    ("stairs-up", ent(2.4, [1.0, 1.0, 0.8], 0.0)),
-    ("beanstalk", ent(3.0, [0.5, 1.3, 0.5], 1.0)),
-    ("exit", ent(2.6, [0.45, 1.3, 0.85], 1.2)),
+pub static ENTRANCES: &[(PlaceStyle, EntranceDef)] = &[
+    (PlaceStyle::House, ent(2.4, [1.0, 0.65, 0.3], 0.0)),
+    (PlaceStyle::Shop, ent(2.6, [1.05, 0.7, 0.32], 0.0)),
+    (PlaceStyle::Dungeon, ent(2.6, [1.2, 0.5, 0.25], 4.0)),
+    (PlaceStyle::Cave, ent(2.0, [0.7, 0.45, 0.3], 0.0)),
+    (PlaceStyle::Dock, ent(1.8, [0.9, 0.6, 0.3], 0.6)),
+    (PlaceStyle::Shrine, ent(3.0, [1.4, 1.1, 0.45], 1.5)),
+    (PlaceStyle::Sanctum, ent(3.6, [0.45, 0.75, 1.8], 1.5)),
+    (PlaceStyle::StairsDown, ent(1.8, [0.6, 0.45, 0.8], 0.0)),
+    (PlaceStyle::StairsUp, ent(2.4, [1.0, 1.0, 0.8], 0.0)),
+    (PlaceStyle::Beanstalk, ent(3.0, [0.5, 1.3, 0.5], 1.0)),
+    (PlaceStyle::Exit, ent(2.6, [0.45, 1.3, 0.85], 1.2)),
 ];
 
 /// `ENTRANCES[style]`
-pub fn entrance(style: &str) -> Option<&'static EntranceDef> {
+pub fn entrance(style: PlaceStyle) -> Option<&'static EntranceDef> {
     ENTRANCES.iter().find(|(k, _)| *k == style).map(|(_, d)| d)
 }
 

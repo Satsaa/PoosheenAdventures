@@ -1,7 +1,9 @@
 //! Port of `demo/src/gen/logic.ts`, part 3: `addLoops` and `finishTree`.
 
 
+use pcore::types::PlaceStyle;
 use indexmap::{IndexMap, IndexSet};
+use std::collections::{HashMap, HashSet};
 use content::gate;
 use pcore::req::{any, has, NONE};
 use pcore::rng::Rng;
@@ -23,14 +25,14 @@ pub fn add_loops(ctx: &mut Ctx, rng: &mut Rng, locs: &[Loc], over: usize) {
         late.entry_caps.iter().filter(|c| gate(c).is_some() && (*c != "sundial" || s.time_doors)).cloned().collect()
     };
     for si in 0..ctx.stacks.len() {
-        let by_id: IndexMap<String, usize> = ctx.stacks[si].regions.iter().map(|r| (r.id.clone(), r.idx)).collect();
+        let by_id: HashMap<String, usize> = ctx.stacks[si].regions.iter().map(|r| (r.id.clone(), r.idx)).collect();
         let rid = |i: usize| RegionId { stack: si, idx: i };
         for (ia, ib) in ctx.stacks[si].unused.clone().unwrap_or_default() {
             if !rng.chance(s.shortcuts) {
                 continue;
             }
-            let mut a = rid(*by_id.get(&ia).unwrap());
-            let mut b = rid(*by_id.get(&ib).unwrap());
+            let mut a = rid(by_id[&ia]);
+            let mut b = rid(by_id[&ib]);
             let sh = ctx.stacks[si].hnode;
             if ctx.region(a).elev != ctx.region(b).elev && s.ledges {
                 if ctx.region(a).elev < ctx.region(b).elev {
@@ -89,8 +91,8 @@ pub fn add_loops(ctx: &mut Ctx, rng: &mut Rng, locs: &[Loc], over: usize) {
             let (tid, rid_) = (ctx.region(top).id.clone(), ctx.region(r).id.clone());
             let e = ctx.edge(&tid, &rid_, NONE, GateKind::Portal, EdgeExtra::default());
             let down = ctx.stacks[si].stack < 0;
-            let (style, label) = if down { ("stairs-down", "Stairs to the Underworld (shortcut)") } else { ("beanstalk", "Beanstalk (shortcut)") };
-            ctx.region_mut(top).feats.push(Feature::Vertical { edge_id: e.id, style: style.into(), label: label.into(), req: NONE, other: r, optional: Some(true) });
+            let (style, label) = if down { (PlaceStyle::StairsDown, "Stairs to the Underworld (shortcut)") } else { (PlaceStyle::Beanstalk, "Beanstalk (shortcut)") };
+            ctx.region_mut(top).feats.push(Feature::Vertical { edge_id: e.id, style, label: label.into(), req: NONE, other: r, optional: Some(true) });
         }
     }
     // dungeon shortcuts only join rooms on the same side of every locked door, so key logic should
@@ -110,7 +112,7 @@ pub fn add_loops(ctx: &mut Ctx, rng: &mut Rng, locs: &[Loc], over: usize) {
     if !added.is_empty() {
         let sol = solve(&graph_of(ctx, locs), &ctx.items, &SolveOpts::default());
         if !sol.ok || !sol.unreached_checks.is_empty() {
-            let ids: IndexSet<String> = added.iter().map(|x| x.1.clone()).collect();
+            let ids: HashSet<String> = added.iter().map(|x| x.1.clone()).collect();
             ctx.edges.retain(|e| !ids.contains(&e.id));
             for (d, _) in &added {
                 ctx.interiors[*d].doors.retain(|x| !ids.contains(&x.edge_id));
@@ -160,8 +162,8 @@ pub fn finish_tree(n: HId, ctx: &mut Ctx) -> Vec<ItemId> {
     ctx.node_mut(n).provides = provides.clone();
     let caps: IndexSet<ItemId> = ctx.node(n).entry_caps.iter().cloned().collect();
     ctx.node_mut(n).entry_caps = caps.iter().cloned().collect();
-    let mut inside: IndexSet<String> = IndexSet::new();
-    fn collect(ctx: &Ctx, m: HId, inside: &mut IndexSet<String>) {
+    let mut inside: HashSet<String> = HashSet::new();
+    fn collect(ctx: &Ctx, m: HId, inside: &mut HashSet<String>) {
         for l in &ctx.node(m).locs {
             inside.insert(l.clone());
         }

@@ -168,7 +168,7 @@ pub fn place_features(ctx: &mut Ctx, sts: &mut [ST], drop: &mut dyn FnMut(&mut C
             let best = best as usize;
             st.anchors.insert(best, r.id.clone());
             st.reserved[best] = 1;
-            let info = RegionInfo { id: r.id.clone(), name: r.name.clone(), biome: r.biome.clone(), elev: r.elev, x: (best % w) as f64, y: (best / w) as f64, color: r.color.clone() };
+            let info = RegionInfo { id: r.id.clone(), name: r.name.clone(), biome: r.biome.name().into(), elev: r.elev, x: (best % w) as f64, y: (best / w) as f64, color: r.color.clone() };
             set_region(&mut st.dim, r.idx, info);
         }
     }
@@ -261,7 +261,7 @@ fn place_feature(
             reserve(st, at.0 - 1, at.1 - 1, at.0 + 1, at.1 + 1);
             reserve(st2, to.0 - 1, to.1 - 1, to.0 + 1, to.1 + 1);
             pts.entry(*other).or_default().push(to);
-            let mut here = entrance(format!("v.{edge_id}"), at.0, at.1, label, style, req, edge_id, None);
+            let mut here = entrance(format!("v.{edge_id}"), at.0, at.1, label, style.name(), req, edge_id, None);
             here.to = Some(DimPos { dim: st2.dim.id.clone(), x: to.0 as f64, y: to.1 as f64 });
             let up = ctx.stacks[st2.si].stack < ctx.stacks[st.si].stack;
             let mut there = map_obj(format!("w.{edge_id}"), ObjKind::Entrance, to.0 as usize, to.1 as usize, format!("Back to {}", r.name));
@@ -303,7 +303,7 @@ fn place_feature(
             let wall = match stack_kind {
                 DimKind::Underworld => D::STALAG,
                 DimKind::Sky => D::PILLAR,
-                _ => style_of(&r.biome).rim.first().copied().unwrap_or(D::ROCK),
+                _ => style_of(r.biome).rim.first().copied().unwrap_or(D::ROCK),
             };
             for y in at.1 - 1..=at.1 + 1 {
                 for x in at.0 - 1..=at.0 + 1 {

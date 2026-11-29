@@ -3,7 +3,9 @@
 //! the graph is known (built places, sub-worlds, the village, secrets, enemies) is in
 //! `logic_places.rs`; loops and the report up the tree in `logic_loops.rs`.
 
+use pcore::types::BiomeId;
 use indexmap::{IndexMap, IndexSet};
+use std::collections::{HashMap, HashSet};
 use jsnum::math;
 use content::{filler_names, BASE_ITEMS, BIOMES, ISLAND_BIOMES, ISLAND_NAMES};
 use pcore::rng::{child_seed, Rng};
@@ -41,7 +43,7 @@ impl Blueprint {
 }
 
 pub(crate) fn connected(p: &Partition) -> bool {
-    let mut seen: IndexSet<usize> = IndexSet::new();
+    let mut seen: HashSet<usize> = HashSet::new();
     seen.insert(0);
     let mut grew = true;
     while grew {
@@ -70,9 +72,9 @@ pub(crate) struct Layout {
     pub entry_region: usize,
     pub min_bank: f64,
     pub themes: RefCell<Vec<Theme>>,
-    pub used_names: RefCell<IndexSet<String>>,
+    pub used_names: RefCell<HashSet<String>>,
     /** bank names given so far */
-    pub taken: RefCell<IndexSet<String>>,
+    pub taken: RefCell<HashSet<String>>,
     pub game: HId,
 }
 
@@ -97,7 +99,7 @@ fn centre(gw: usize, screens: &[usize]) -> (f64, f64) {
 }
 
 /// A split region's parts are named after where they lie: "north bank", "east bank", ...
-pub(crate) fn bank_themes(gw: usize, taken: &mut IndexSet<String>, whole: &Partition, split: &Split, of: &[Theme], keep: usize) -> Vec<Theme> {
+pub(crate) fn bank_themes(gw: usize, taken: &mut HashSet<String>, whole: &Partition, split: &Split, of: &[Theme], keep: usize) -> Vec<Theme> {
     split
         .origin
         .iter()
@@ -186,7 +188,7 @@ pub fn build_blueprint(seed: u32, s: &GenSettings) -> Result<Blueprint, String> 
     let land = land_mask(child_seed(seed, "land"), gw, gh, land_screens(s) as usize, &sea, &rect);
     //    what is not land is a filler region: ocean toward sea sides, ranges, thicket or wastes elsewhere
     let mut fill = fillers(child_seed(seed, "fill"), gw, gh, &land, &sea, &rect);
-    let mut nth: IndexMap<i8, usize> = IndexMap::new();
+    let mut nth: HashMap<i8, usize> = HashMap::new();
     fill.names = Some(
         fill.list
             .iter()
@@ -217,9 +219,9 @@ pub fn build_blueprint(seed: u32, s: &GenSettings) -> Result<Blueprint, String> 
         }
     }
     let base_entry = base.cell[start_screen];
-    let not_plains: Vec<_> = BIOMES.iter().filter(|b| b.id != "plains").collect();
+    let not_plains: Vec<_> = BIOMES.iter().filter(|b| b.id != BiomeId::Plains).collect();
     let mut others = rng.shuffle(&not_plains);
-    let mut used_names: IndexSet<String> = IndexSet::new();
+    let mut used_names: HashSet<String> = HashSet::new();
     let mut base_themes: Vec<Theme> = Vec::new();
     for i in 0..base.regions.len() {
         if others.is_empty() {
@@ -233,7 +235,7 @@ pub fn build_blueprint(seed: u32, s: &GenSettings) -> Result<Blueprint, String> 
         // the high country is inland
         let picked = if s.cliffs { *rng.pick(b.elev) } else { 1.0 };
         let coastal = base.regions[i].iter().any(|&sc| neighbours(gw, gh, sc).iter().any(|&t| fill.kind[t] == FILL::OCEAN));
-        base_themes.push(Theme { biome: b.id.into(), elev: if coastal { 1.0 } else { picked }, name, color: b.color.into() });
+        base_themes.push(Theme { biome: b.id, elev: if coastal { 1.0 } else { picked }, name, color: b.color.into() });
     }
     // At any point where screens meet, at most two heights: where three or more regions of different
     // heights meet, their walls collide and there is no clean way to shape the ground (one wall is cut
@@ -303,7 +305,7 @@ pub fn build_blueprint(seed: u32, s: &GenSettings) -> Result<Blueprint, String> 
     };
     let cut = split_by_rivers(&base, &rivers);
     let entry_region = cut.part.cell[start_screen] as usize;
-    let mut taken: IndexSet<String> = IndexSet::new();
+    let mut taken: HashSet<String> = HashSet::new();
     let mut themes = bank_themes(gw, &mut taken, &base, &cut, &base_themes, entry_region);
     // 1b. islands: regions out at sea, with water on every side. Each is tied to the mainland over
     //     its sea, from a coastal region low enough for a pier (or from another island).
@@ -355,7 +357,7 @@ pub fn build_blueprint(seed: u32, s: &GenSettings) -> Result<Blueprint, String> 
             }
             let look = *irng.pick(ISLAND_BIOMES);
             let b = BIOMES.iter().find(|x| x.id == look).unwrap();
-            themes.push(Theme { biome: b.id.into(), elev: 1.0, name: nth_name(&names, k), color: b.color.into() });
+            themes.push(Theme { biome: b.id, elev: 1.0, name: nth_name(&names, k), color: b.color.into() });
         }
         for screens in &isles {
             for &sc in screens {

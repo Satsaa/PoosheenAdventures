@@ -1,6 +1,7 @@
 //! Port of `demo/src/gen/stackBase.ts`, part 3: the gated openings cut through region rims
 //! (`carveOpenings`, `openCliff`).
 
+use pcore::types::BiomeId;
 use canon::U8a;
 use content::{D, T};
 use pcore::types::{DimKind, Dir, GateKind, ObjKind};
@@ -155,7 +156,7 @@ pub fn carve_openings(ctx: &mut Ctx, st: &mut ST, drop: &mut dyn FnMut(&mut Ctx,
             st.border[t] = 1;
             st.dim.solid[t] = 1;
             let owner = &bp.regions[st.owner[t] as usize];
-            let sty = style_of(&owner.biome);
+            let sty = style_of(owner.biome);
             if let Some(rise) = sty.rim_rise.filter(|&x| x != 0.0) {
                 st.dim.ground[t] = sty.rim_ground.unwrap();
                 st.dim.elev[t] = jsnum::to_i8(owner.elev + rise);
@@ -203,10 +204,10 @@ pub fn carve_openings(ctx: &mut Ctx, st: &mut ST, drop: &mut dyn FnMut(&mut Ctx,
         let (pa, pb) = (c.pa, c.pb);
         let path = c.path.clone();
         if climb && c.d == 0 && rb.elev > ra.elev {
-            wide = open_cliff(st, &rb.biome, &path[last_a + 1..], op.b, ra.elev, &mut carved);
+            wide = open_cliff(st, rb.biome, &path[last_a + 1..], op.b, ra.elev, &mut carved);
         } else if climb && c.d == 2 && ra.elev > rb.elev {
             let rows: Vec<usize> = path[..=last_a].iter().rev().copied().collect();
-            wide = open_cliff(st, &ra.biome, &rows, op.a, rb.elev, &mut carved);
+            wide = open_cliff(st, ra.biome, &rows, op.a, rb.elev, &mut carved);
             if wide.is_some() {
                 gate = path[last_a + 1];
             }
@@ -250,7 +251,7 @@ pub fn carve_openings(ctx: &mut Ctx, st: &mut ST, drop: &mut dyn FnMut(&mut Ctx,
 /// as wide. Only where the rim is solid all round the opening and b's open ground lies behind it, so
 /// the opening is closed on its sides and leads nowhere but up. Returns the stair tiles (the middle
 /// one first), or null. (`biome`: region b's.)
-fn open_cliff(st: &mut ST, biome: &str, rows: &[usize], b: usize, low_elev: f64, carved: &mut U8a) -> Option<Vec<usize>> {
+fn open_cliff(st: &mut ST, biome: BiomeId, rows: &[usize], b: usize, low_elev: f64, carved: &mut U8a) -> Option<Vec<usize>> {
     let w = st.w as i64;
     if rows.is_empty() {
         return None;

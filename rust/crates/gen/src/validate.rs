@@ -3,7 +3,7 @@
 
 
 use indexmap::{IndexMap, IndexSet};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use pcore::record::Record;
 use pcore::req::{eval_req, req_items, Caps};
 use pcore::solver::{solve, SolveOpts};
@@ -106,10 +106,10 @@ pub fn run_lints(g: &LogicGraph, items: &Items, sol: &Solution, npcs: &[Npc], tr
         };
         lints.push(Lint { id: id.into(), label: label.into(), ok: bad.is_empty(), detail, warn: None });
     };
-    let loc_name: IndexMap<LocId, String> = g.locs.iter().map(|l| (l.id.clone(), l.name.clone())).collect();
+    let loc_name: HashMap<LocId, String> = g.locs.iter().map(|l| (l.id.clone(), l.name.clone())).collect();
     let name_of = |id: &str| loc_name.get(id).cloned().unwrap_or_else(|| "undefined".into());
     // (floors of one building count as one place: its entrance hall refills whatever it makes you spend)
-    let loc_dim: IndexMap<LocId, String> = g.locs.iter().map(|l| (l.id.clone(), strip_floor(&l.dim).to_owned())).collect();
+    let loc_dim: HashMap<LocId, String> = g.locs.iter().map(|l| (l.id.clone(), strip_floor(&l.dim).to_owned())).collect();
     let sphere = |id: &str| sol.loc_sphere.get(id).map(|&s| s as f64);
 
     add("solvable", "Goal reachable from the start", if sol.ok { vec![] } else { vec!["goal item never collected".into()] }, format!("{} spheres", sol.spheres.len()));

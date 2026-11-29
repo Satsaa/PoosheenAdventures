@@ -26,8 +26,8 @@ fn keys<'a, K: 'a, V: 'a>(pairs: impl IntoIterator<Item = &'a (K, V)>, key: impl
 fn id_key(id: u8) -> String {
     to_js_string(f64::from(id))
 }
-fn str_key(k: &&str) -> String {
-    (*k).to_owned()
+fn str_key(k: &impl std::fmt::Display) -> String {
+    k.to_string()
 }
 /// a lookup of `f` over a record's keys and the unknown ones, as [key, value or null]
 fn lookup<V: Canon>(keys: &[&str], f: impl Fn(&str) -> Option<V>) -> CV {
@@ -59,9 +59,9 @@ pub fn content_dump() -> CV {
     let base_ids: Vec<String> = BASE_ITEMS.iter().map(|i| i.id.clone()).collect();
     let items: Vec<&str> =
         base_ids.iter().map(String::as_str).chain(["bigkey:d1", "bigkey:", "flag:favor", "flag:favor2", "flag:favo", "key:d1", "boat", ""]).collect();
-    let biome_keys: Vec<&str> = BIOME_DEFS.iter().map(|(k, _)| *k).collect();
-    let interior_keys: Vec<&str> = INTERIORS.iter().map(|(k, _)| *k).collect();
-    let entrance_keys: Vec<&str> = ENTRANCES.iter().map(|(k, _)| *k).collect();
+    let biome_keys: Vec<&str> = BIOME_DEFS.iter().map(|(k, _)| k.name()).collect();
+    let interior_keys: Vec<&str> = INTERIORS.iter().map(|(k, _)| k.name()).collect();
+    let entrance_keys: Vec<&str> = ENTRANCES.iter().map(|(k, _)| k.name()).collect();
     let gate_kind_key = |k: &GateKind| match k.to_cv() {
         CV::Str(x) => x,
         _ => unreachable!(),
@@ -105,8 +105,8 @@ pub fn content_dump() -> CV {
                 ("UNDER_BIOMES", record(UNDER_BIOMES.iter(), str_key)),
                 ("underKeys", keys(UNDER_BIOMES.iter(), str_key)),
                 ("ISLAND_BIOMES", ISLAND_BIOMES.to_cv()),
-                ("biome", lookup(&biome_keys, |k| biome(k).copied())),
-                ("under", lookup(&biome_keys, |k| under_biome(k).copied())),
+                ("biome", lookup(&biome_keys, |k| BiomeId::from_name(k).and_then(biome).copied())),
+                ("under", lookup(&biome_keys, |k| BiomeId::from_name(k).and_then(under_biome).copied())),
             ]),
         ),
         (
@@ -143,10 +143,10 @@ pub fn content_dump() -> CV {
             obj(vec![
                 ("INTERIORS", record(INTERIORS, str_key)),
                 ("interiorKeys", keys(INTERIORS, str_key)),
-                ("interior", lookup(&interior_keys, |k| interior(k).copied())),
+                ("interior", lookup(&interior_keys, |k| PlaceStyle::from_name(k).and_then(interior).copied())),
                 ("ENTRANCES", record(ENTRANCES, str_key)),
                 ("entranceKeys", keys(ENTRANCES, str_key)),
-                ("entrance", lookup(&entrance_keys, |k| entrance(k).copied())),
+                ("entrance", lookup(&entrance_keys, |k| PlaceStyle::from_name(k).and_then(entrance).copied())),
                 ("GATE_KINDS", record(GATE_KINDS, gate_kind_key)),
                 ("gateKindKeys", keys(GATE_KINDS, gate_kind_key)),
                 ("gateKind", arr(GATE_KIND_IDS, |k| CV::Arr(vec![CV::Str(gate_kind_key(&k)), gate_kind(k).copied().to_cv()]))),

@@ -1,6 +1,7 @@
 //! Port of `demo/src/gen/regions.ts`, second half: how a region turns its payloads into places
 //! (`realise`, `elderGift`, `placeItem`). Split from `regions.rs` by size.
 
+use pcore::types::PlaceStyle;
 use jsnum::math;
 use content::{gate, DUNGEON_NAMES, NPC_NAMES};
 use pcore::req::{has, NONE};
@@ -47,7 +48,7 @@ pub fn realise(ctx: &mut Ctx, rng: &mut Rng, region: RegionId, p: PId, on_portal
             }
             let e = ctx.edge(&rid, &d.entry_loc, NONE, GateKind::Portal, EdgeExtra::default());
             ctx.interiors[d.interior].entrance_edge = e.id.clone();
-            ctx.region_mut(region).feats.push(Feature::Entrance { edge_id: e.id, style: "dungeon".into(), label: name, req: NONE, interior: d.interior });
+            ctx.region_mut(region).feats.push(Feature::Entrance { edge_id: e.id, style: PlaceStyle::Dungeon, label: name, req: NONE, interior: d.interior });
             ctx.rnode(region).children.push(d.node);
         }
         PayloadKind::Portal => return on_portal(ctx, region, p),
@@ -78,7 +79,7 @@ pub fn realise(ctx: &mut Ctx, rng: &mut Rng, region: RegionId, p: PId, on_portal
             });
         }
         PayloadKind::Sanctum => {
-            let s = single_room(ctx, &format!("{rid}.sanctum"), "Sealed Sanctum", "sanctum", child_seed(rseed, "sanctum"));
+            let s = single_room(ctx, &format!("{rid}.sanctum"), "Sealed Sanctum", PlaceStyle::Sanctum, child_seed(rseed, "sanctum"));
             let needs = pl.needs.clone().unwrap_or(NONE);
             let e = ctx.edge(&rid, &s.entry_loc, needs.clone(), GateKind::Seal, EdgeExtra::default());
             ctx.interiors[s.interior].entrance_edge = e.id.clone();
@@ -88,7 +89,7 @@ pub fn realise(ctx: &mut Ctx, rng: &mut Rng, region: RegionId, p: PId, on_portal
             ctx.node_mut(s.node).needs = needs.clone();
             ctx.node_mut(s.node).entry_caps = caps.clone();
             ctx.sanctum_caps = caps;
-            ctx.region_mut(region).feats.push(Feature::Entrance { edge_id: e.id, style: "sanctum".into(), label: "Sealed Sanctum".into(), req: needs, interior: s.interior });
+            ctx.region_mut(region).feats.push(Feature::Entrance { edge_id: e.id, style: PlaceStyle::Sanctum, label: "Sealed Sanctum".into(), req: needs, interior: s.interior });
             ctx.rnode(region).children.push(s.node);
         }
         PayloadKind::Boss => {}
@@ -134,7 +135,7 @@ pub fn place_item(ctx: &mut Ctx, rng: &mut Rng, region: RegionId, item: &str, ca
         let id = format!("{rid}.{}", ctx.uid("cave"));
         // a river can run through a place too: the cave's treasure then sits on the far bank
         let wet = caps.iter().any(|c| c == "flippers") && rng.chance(ctx.settings.river_caves);
-        let s = single_room(ctx, &id, if wet { "River Cave" } else if dark { "Lightless Cave" } else { "Cave" }, "cave", child_seed(rseed, &id));
+        let s = single_room(ctx, &id, if wet { "River Cave" } else if dark { "Lightless Cave" } else { "Cave" }, PlaceStyle::Cave, child_seed(rseed, &id));
         let req = if dark { has("lantern", None) } else { NONE };
         let lava = !wet && molten(ctx, region);
         ctx.interiors[s.interior].lava = Some(lava);
@@ -166,7 +167,7 @@ pub fn place_item(ctx: &mut Ctx, rng: &mut Rng, region: RegionId, item: &str, ca
             ctx.node_mut(s.node).entry_caps = caps.to_vec();
         }
         let label = ctx.interiors[s.interior].name.clone();
-        ctx.region_mut(region).feats.push(Feature::Entrance { edge_id: e.id, style: "cave".into(), label, req, interior: s.interior });
+        ctx.region_mut(region).feats.push(Feature::Entrance { edge_id: e.id, style: PlaceStyle::Cave, label, req, interior: s.interior });
         ctx.node_mut(rh).children.push(s.node);
     } else if roll < 0.8 && !gateable.is_empty() {
         let index_of = |c: &ItemId| gateable.iter().position(|x| x == c).unwrap() as f64;
