@@ -327,6 +327,11 @@ pub fn pack_sheet(sprites: &IndexMap<String, Vec<Sprite>>, width: usize, min_h: 
 }
 
 pub fn hex_to_rgb(hex: &str) -> [f64; 3] {
+    // the usual "#rrggbb" read directly; anything else as parseInt reads it
+    if let Some(d) = hex.strip_prefix('#').filter(|d| d.len() == 6 && d.bytes().all(|c| c.is_ascii_hexdigit())) {
+        let n = u32::from_str_radix(d, 16).expect("six hex digits");
+        return [f64::from(n >> 16), f64::from((n >> 8) & 255), f64::from(n & 255)];
+    }
     let n = jsnum::parse_int_radix(&hex.replacen('#', "", 1), 16.0);
     [f64::from(jsnum::conv::and(f64::from(jsnum::shr(n, 16.0)), 255.0)), f64::from(jsnum::conv::and(f64::from(jsnum::shr(n, 8.0)), 255.0)), f64::from(jsnum::conv::and(n, 255.0))]
 }

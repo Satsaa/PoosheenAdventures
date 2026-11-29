@@ -5,7 +5,7 @@
 //! Units: tiles. Tile footprint = [0,1] x [0,1] in (x east, y south), z up.
 
 use crate::sheet::{hex_to_rgb, or1, u8s, Sprite, TILE_PX};
-use jsnum::{fround, imul, math, to_i16, ushr, JsMap, NumKey};
+use jsnum::{fround, imul, math, to_i16, ushr};
 use std::rc::Rc;
 
 /// A material.
@@ -294,6 +294,7 @@ pub fn render_model(m: &Model, seed: f64, scale: f64) -> Sprite {
     // of the 9 samples is covered; they take the dominant material and the normal at the samples' centroid
     const SS: usize = 3;
     let (wi, hi) = (wu as i64, hu as i64);
+    let mut votes: Vec<(f64, u32)> = Vec::new();
     for j in 0..hu {
         for i in 0..wu {
             let k = j * wu + i;
@@ -318,7 +319,9 @@ pub fn render_model(m: &Model, seed: f64, scale: f64) -> Sprite {
                 continue;
             }
             let (mut n, mut ax, mut zs, mut ys) = (0.0, 0.0, 0.0, 0.0);
-            let mut votes: JsMap<NumKey, f64> = JsMap::new();
+            // each material's samples, in the order first seen (the first of equal counts wins); a
+            // material is a key as in a JS Map: -0 is 0 and every NaN one
+            votes.clear();
             for b in 0..SS {
                 for a in 0..SS {
                     let px = i as f64 + (a as f64 + 0.5) / SS as f64;
@@ -326,8 +329,11 @@ pub fn render_model(m: &Model, seed: f64, scale: f64) -> Sprite {
                     let Some((ry, rz)) = ray(px, py) else { continue };
                     let ssx = (px - ox) / px_t;
                     let mi = (m.mat)(ssx, ry, rz);
-                    let v = votes.get(&NumKey::new(mi)).copied().unwrap_or(0.0);
-                    votes.set(NumKey::new(mi), v + 1.0);
+                    let mi = if mi == 0.0 { 0.0 } else if mi.is_nan() { f64::NAN } else { mi };
+                    match votes.iter_mut().find(|(k, _)| k.to_bits() == mi.to_bits()) {
+                        Some((_, v)) => *v += 1,
+                        None => votes.push((mi, 1)),
+                    }
                     ax += ssx;
                     zs += rz;
                     ys += ry;
@@ -337,11 +343,11 @@ pub fn render_model(m: &Model, seed: f64, scale: f64) -> Sprite {
             if n * 2.0 < (SS * SS) as f64 {
                 continue;
             }
-            let (mut best, mut bv) = (0.0, -1.0);
-            for (mi, &v) in votes.iter() {
+            let (mut best, mut bv) = (0.0, 0);
+            for &(mi, v) in &votes {
                 if v > bv {
                     bv = v;
-                    best = mi.get();
+                    best = mi;
                 }
             }
             // normal at the centroid of the covered samples
