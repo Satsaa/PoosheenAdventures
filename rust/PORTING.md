@@ -128,3 +128,6 @@ Bugs and oddities the port found in the TS, fixed in the Rust engine once it was
   like `#%E0%A4%A` throws, and nothing after it ran: no world was ever made. Such a hash now counts
   as no hash, and the page starts from the seed box. Checked in the browser with that hash (the
   page is wasm only; no unit test reaches `location`).
+- **`BANK_RISE = 0`** (shape, `veAt`). Land was to stand a little above liquid of its own level, but
+  the rise was set to 0, so the term added nothing to every tile's height. The constant and the
+  term are gone; heights are unchanged (the parity `shape-global` dump no longer lists it).

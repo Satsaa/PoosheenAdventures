@@ -33,9 +33,6 @@ pub fn is_wall_g(g: u8) -> bool {
 }
 /// walls stand this much taller than their level says, so rooms read as solid blocks
 pub const WALL_BOOST: f64 = 0.6;
-/// Land stands this much (in levels; about 3 px) above water and lava of its own level, so every
-/// shore has a bank: a short slope from the land down into the liquid.
-pub const BANK_RISE: f64 = 0.0;
 /// the run of a bank in px, on every side; short enough that the middle of the tile stays level
 pub const BANK_RUN: f64 = 4.0;
 /// steps down to liquid of at most this many px are banks on the south side too (taller ones are cliffs there)
@@ -45,7 +42,7 @@ pub const LIFT_PX: f64 = 6.4;
 
 /// Height of a tile in levels as drawn: its level, plus the boost for wall material.
 pub fn ve_at(dim: &Dimension, i: usize) -> f64 {
-    f64::from(dim.elev[i]) + (if is_wall_g(dim.ground[i]) { WALL_BOOST } else { 0.0 }) + (if tile(dim.ground[i]).liquid { 0.0 } else { BANK_RISE })
+    f64::from(dim.elev[i]) + (if is_wall_g(dim.ground[i]) { WALL_BOOST } else { 0.0 })
 }
 pub fn lift_of(ve: f64) -> f64 {
     math::round(ve * LIFT_PX)
