@@ -131,6 +131,7 @@ impl FrameSources for EngineSources {
     }
     fn reset_wall_sprites(&mut self) {
         reset_wall_sprites(self.sheet_mut());
+        self.baker.reset();
     }
     fn sprite_sheet(&mut self, px_per_tile: f64, max_tex: f64) -> SheetInfo {
         let scale = SpriteSheet::scale_for(px_per_tile);

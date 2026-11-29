@@ -142,6 +142,9 @@ impl fmt::Display for WallKey {
 /// The module state of walls.ts: the keys found blank, and `wallStats`. Keep one for the session.
 #[derive(Default)]
 pub struct WallBaker {
+    /// the texels per px the pieces below were made at: a key names a piece at any scale, but
+    /// whether it is blank, and its sprite, are the scale's
+    scale: f64,
     blank: HashSet<WallKey>,
     /// pieces baked ahead (`prebake`), by key; None: blank
     ready: HashMap<WallKey, Option<Sprite>>,
@@ -219,6 +222,20 @@ fn plan(dim_w: usize, dim_h: usize, sh: &WallShapeData, x: usize, y: usize, face
 pub type WallTile = (usize, usize, Frame, FaceKey);
 
 impl WallBaker {
+    /// Forget what was found for the last world's pieces (with `reset_wall_sprites`).
+    pub fn reset(&mut self) {
+        self.blank.clear();
+        self.ready.clear();
+    }
+
+    /// Pieces are about to be made at `scale`: what was found at another scale does not hold.
+    fn use_scale(&mut self, scale: f64) {
+        if self.scale != scale {
+            self.reset();
+            self.scale = scale;
+        }
+    }
+
     /// Bakes on all threads the pieces `wall_sprite` would bake for `tiles` (a piece is the same
     /// whoever bakes it). `wall_sprite` still adds them to the sheet one at a time, in its own order,
     /// so the sheet comes out byte for byte the same.
@@ -226,6 +243,7 @@ impl WallBaker {
         if tiles.len() < 2 || pcore::par::threads() <= 1 {
             return;
         }
+        self.use_scale(tiles[0].2.s); // (the faces of one call are all from one sheet)
         let plans = pcore::par::map(tiles.len(), |k| plan(dim_w, dim_h, sh, tiles[k].0, tiles[k].1, tiles[k].3));
         let mut todo: Vec<(&Plan, Frame)> = Vec::new();
         let mut seen = HashSet::new();
@@ -246,6 +264,7 @@ impl WallBaker {
     #[allow(clippy::too_many_arguments)]
     pub fn wall_sprite(&mut self, sheet: &mut AssetSheet, dim_w: usize, dim_h: usize, sh: &WallShapeData, x: usize, y: usize, face: Frame, face_key: FaceKey) -> WallPiece {
         let Some(p) = plan(dim_w, dim_h, sh, x, y, face_key) else { return WallPiece::NoFace };
+        self.use_scale(face.s);
         if let Some(&had) = sheet.walls.get(&p.key) {
             return WallPiece::Frame(had);
         }
@@ -362,4 +381,29 @@ fn paint(sheet: &AssetSheet, p: &Plan, face: Frame) -> Option<Sprite> {
         }
     }
     any.then_some(s)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn key(g: u8) -> WallKey {
+        WallKey { face: FaceKey { ground: g, variant: 0 }, lip: false, fit: [255, 255], lows: vec![] }
+    }
+
+    /// What was found blank (or baked ahead) at one scale is forgotten at another, and on a reset.
+    #[test]
+    fn blank_pieces_belong_to_their_scale_and_world() {
+        let mut b = WallBaker::default();
+        b.use_scale(1.0);
+        b.blank.insert(key(1));
+        b.ready.insert(key(2), None);
+        b.use_scale(1.0);
+        assert!(b.blank.contains(&key(1)) && b.ready.contains_key(&key(2)), "kept at the same scale");
+        b.use_scale(4.0);
+        assert!(b.blank.is_empty() && b.ready.is_empty(), "kept across scales");
+        b.blank.insert(key(3));
+        b.reset();
+        assert!(b.blank.is_empty(), "kept across worlds");
+    }
 }

@@ -96,6 +96,13 @@ Bugs and oddities the port found in the TS, fixed in the Rust engine once it was
   the atlas must hold every frame of every kind; it does (372 at the most frames a clip can have),
   and `CharAtlas::new` now checks that it does, and a full atlas is an error, not a silent skip.
   Tests: `bake` `char_atlas::tests::every_kind_fits_at_any_frame_rate`, `every_kind_bakes_whole`.
+- **Wall pieces found blank stayed blank for good** (bake, `walls.ts` `blank`). The set of piece keys
+  found to have no face texel was never cleared: not for a new world (it only grew), and not when
+  the resolution changed, though a key does not name the scale and a piece blank when sampled
+  coarsely can have face texels at a finer scale (it would then never be drawn). The pieces baked
+  ahead on other threads had the same problem, and could be taken at the wrong scale. Both are
+  now the current scale's, and forgotten with the sheet's wall pieces when a new world is shown.
+  Test: `bake` `walls::tests::blank_pieces_belong_to_their_scale_and_world`.
 - **Dead branches in the ground recipes** (bake, `groundTile`). Magma added `(n1 > 0.6 ? 0 : 0)`, and
   the shading pass skipped texels whose step was exactly -1 as "whitecap already written", left
   from a whitecap pass that no longer exists: such a texel would have stayed transparent. Both are
