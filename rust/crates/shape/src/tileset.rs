@@ -14,7 +14,6 @@ use crate::shape::{bare_edge, corner_at, face_depth, faced_at, kind_at, level_at
 use canon::Canon;
 use content::{prop, tile, TileIs, TILES};
 use indexmap::{IndexMap, IndexSet};
-use jsnum::to_js_string;
 use pcore::types::{DimKind, Dimension, ObjKind};
 use std::cell::Cell;
 
@@ -207,7 +206,7 @@ pub fn check_tiles(dim: &Dimension) -> Vec<TileIssue> {
                 let b = short_face(dim, i, dx, dy);
                 // (so does a gate's own tile: closed ground that belongs to a zone)
                 if b >= 0 && !held_at(b as usize) && !held_at(i) && dim.zone[i] < 0 {
-                    say(i, g.name.into(), format!("closed ground {} tiles deep behind its wall face: walkable ground begins before the face ends", to_js_string(face_depth(dim, dx, dy, crate::shape::LIFT_PX))));
+                    say(i, g.name.into(), format!("closed ground {} tiles deep behind its wall face: walkable ground begins before the face ends", face_depth(dim, dx, dy, crate::shape::LIFT_PX)));
                     break;
                 }
             }
@@ -259,7 +258,7 @@ pub fn check_tiles(dim: &Dimension) -> Vec<TileIssue> {
         if o.x < 0.0 || o.y < 0.0 || o.x >= dim.w as f64 || o.y >= dim.h as f64 {
             continue;
         }
-        let i = jsnum::to_i32(o.y * dim.w as f64 + o.x) as usize;
+        let i = (o.y * dim.w as f64 + o.x) as usize;
         for &nd in spec.needs {
             if !(need(nd).holds)(&c, i) {
                 say(i, format!("{} ({})", spec.name, o.label), need(nd).wants.into());
@@ -295,6 +294,6 @@ pub fn summarise_issues(issues: &[TileIssue], max: usize) -> Vec<String> {
     v.sort_by_key(|e| std::cmp::Reverse(e.1 .0));
     v.into_iter()
         .take(max)
-        .map(|(key, (n, first))| format!("{key} ({}×, e.g. {} at {},{})", n, first.dim, to_js_string(first.x), to_js_string(first.y)))
+        .map(|(key, (n, first))| format!("{key} ({}×, e.g. {} at {},{})", n, first.dim, first.x, first.y))
         .collect()
 }

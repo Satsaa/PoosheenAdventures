@@ -3,7 +3,6 @@
 use super::surface::{fit_of, has_top, lows_of, over};
 use super::{at, field_of, game_walls, is_wall_g, kind_at, lift_at, size, xy, Field, BANK_STEP, KIND, MAX_RUN, REACH};
 use content::{is_void, tile};
-use jsnum::math;
 use pcore::types::Dimension;
 
 /// Where a thing stands on a tile: down its middle. A face along the tile's west or east side
@@ -141,7 +140,7 @@ pub fn bare_edge(dim: &Dimension, i: usize) -> isize {
 /// How deep a wall is across a 45 degree cut that looks south (sy > 0) or north, for a step of dL px: as the model draws it.
 pub fn diag_depth(dim: &Dimension, sy: f64, _d_l: f64) -> f64 {
     let w = game_walls(dim.kind).main;
-    math::min(MAX_RUN, w[3]) + math::min(MAX_RUN, if sy > 0.0 { w[0] } else { w[2] })
+    MAX_RUN.min(w[3]) + MAX_RUN.min(if sy > 0.0 { w[0] } else { w[2] })
 }
 
 /// Which tiles lie within R tiles, along their row or column, of a step in height: the only ones a
@@ -177,7 +176,7 @@ pub fn step_mask(dim: &Dimension, r: i32) -> Vec<u8> {
 pub fn face_depth(dim: &Dimension, dx: i32, dy: i32, _d_l: f64) -> f64 {
     let w = game_walls(dim.kind).main;
     // (a face that looks north reaches further in by the height of its step: see run_of)
-    math::ceil(math::min(MAX_RUN, if dx != 0 { w[3] } else if dy > 0 { w[0] } else { w[2] }) / 16.0 - 1e-6)
+    (MAX_RUN.min(if dx != 0 { w[3] } else if dy > 0 { w[0] } else { w[2] }) / 16.0 - 1e-6).ceil()
 }
 
 /// Is the face that tile i shows toward (dx, dy) cut short: does walkable ground begin behind the

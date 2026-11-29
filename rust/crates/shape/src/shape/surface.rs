@@ -3,7 +3,6 @@
 
 use super::{at, Field, BANK_RUN, BANK_STEP, KIND, MAX_RUN, MIN_TOP, REACH};
 use canon::Canon;
-use jsnum::math;
 
 const NO_FIT: bool = true;
 
@@ -19,7 +18,7 @@ fn run_of(f: &Field, lip: bool, sideways: bool, south: bool, kq: u8, d_l: f64, w
         return 0.0;
     }
     let w = if lip { &f.pat.lip } else { &f.pat.main };
-    math::min(MAX_RUN, if sideways { w[3] } else if south { w[0] } else { w[2] })
+    MAX_RUN.min(if sideways { w[3] } else if south { w[0] } else { w[2] })
 }
 
 /// One piece of lower ground, as far as a tile's surface is concerned: a whole tile, or the cut
@@ -64,7 +63,7 @@ pub fn cuts_of(f: &Field, qx: i32, qy: i32) -> Vec<(i32, i32, f64, bool)> {
     for (sx, sy) in CORNERS {
         let (a, b) = (beside(qx + sx, qy), beside(qx, qy + sy));
         let (Some(a), Some(b)) = (a, b) else { continue };
-        let lc = math::max(a.0, b.0);
+        let lc = a.0.max(b.0);
         out.push((sx, sy, lc, (a.1 || b.1) && top - lc <= BANK_STEP));
     }
     out
@@ -146,12 +145,12 @@ pub fn lows_of(f: &Field, x: i32, y: i32) -> Vec<Low> {
 /// dd, rd, rx, ry), as `over` and `over_info` both work it out.
 #[inline]
 fn reach(q: &Low, px: f64, py: f64, sx: f64, sy: f64) -> (f64, f64, f64, f64, f64, f64, f64) {
-    let gx = math::max_n(&[q.ox - px, px - (q.ox + 16.0), 0.0]);
-    let gy = math::max_n(&[q.oy - py, py - (q.oy + 16.0), 0.0]);
+    let gx = (q.ox - px).max(px - (q.ox + 16.0)).max(0.0);
+    let gy = (q.oy - py).max(py - (q.oy + 16.0)).max(0.0);
     let (rx, ry) = (q.rx * sx, q.ry * sy);
     let dx = if gx <= 0.0 { 0.0 } else if rx < 0.25 { 9.0 } else { gx / rx };
     let dy = if gy <= 0.0 { 0.0 } else if ry < 0.25 { 9.0 } else { gy / ry };
-    let mut d = math::max(dx, dy);
+    let mut d = dx.max(dy);
     let (mut dd, mut rd) = (-1.0, 0.0);
     if let (Some(cx), Some(cy)) = (q.cx, q.cy) {
         // A cut half is lower ground like any other, measured by the same rule: a wall reaches rx
@@ -159,9 +158,9 @@ fn reach(q: &Low, px: f64, py: f64, sx: f64, sy: f64) -> (f64, f64, f64, f64, f6
         // rx + ry measured across and down together, which is exactly the two straight walls on
         // either side of the corner carried round it. (One rule, so walls always meet.)
         rd = rx + ry;
-        let past = math::abs(px - cx) + math::abs(py - cy) - 16.0;
+        let past = (px - cx).abs() + (py - cy).abs() - 16.0;
         dd = if past <= 0.0 { 0.0 } else if rd < 0.25 { 9.0 } else { past / rd };
-        d = math::max(d, dd);
+        d = d.max(dd);
     }
     (dx, dy, d, dd, rd, rx, ry)
 }
@@ -171,7 +170,7 @@ pub(crate) fn over(l: f64, lows: &[Low], px: f64, py: f64, sx: f64, sy: f64) -> 
     let mut out = l;
     for q in lows {
         let (_, _, d, _, _, _, _) = reach(q, px, py, sx, sy);
-        let hq = q.lq + q.d_l * math::min(d, 1.0);
+        let hq = q.lq + q.d_l * d.min(1.0);
         if hq < out {
             out = hq;
         }
@@ -198,13 +197,13 @@ pub fn over_info(l: f64, lows: &[Low], px: f64, py: f64, sx: f64, sy: f64) -> Ov
     let mut out = OverInfo { h: l, dir: 0, low_l: l, run: 0.0 };
     for q in lows {
         let (dx, dy, d, dd, rd, rx, ry) = reach(q, px, py, sx, sy);
-        let hq = q.lq + q.d_l * math::min(d, 1.0);
+        let hq = q.lq + q.d_l * d.min(1.0);
         if hq >= out.h {
             continue;
         }
         out.h = hq;
         out.low_l = q.lq;
-        let cut = if dd >= math::max(dx, dy) { q.cx.zip(q.cy) } else { None };
+        let cut = if dd >= dx.max(dy) { q.cx.zip(q.cy) } else { None };
         if let Some((cx, cy)) = cut {
             let east = cx > q.ox;
             let south = cy > q.oy;
@@ -276,7 +275,7 @@ fn axis_fit(f: &Field, x: i32, y: i32) -> (f64, f64) {
         // (ground that ends at the void or the map's edge needs no top there: the face may run right up to it)
         let room = (ak + bk - 1.0) * 16.0 - (if arun > 0.0 && brun > 0.0 { MIN_TOP } else { 0.0 });
         if arun + brun > room {
-            math::max(room, 0.0) / (arun + brun)
+            room.max(0.0) / (arun + brun)
         } else {
             1.0
         }

@@ -21,7 +21,6 @@ pub use surface::*;
 
 use canon::Canon;
 use content::{is_void, tile, WallStyleName};
-use jsnum::math;
 use pcore::types::{DimKind, Dimension};
 use std::borrow::Cow;
 
@@ -45,7 +44,7 @@ pub fn ve_at(dim: &Dimension, i: usize) -> f64 {
     f64::from(dim.elev[i]) + (if is_wall_g(dim.ground[i]) { WALL_BOOST } else { 0.0 })
 }
 pub fn lift_of(ve: f64) -> f64 {
-    math::round(ve * LIFT_PX)
+    (ve * LIFT_PX + 0.5).floor()
 }
 /// Lift of a tile's top in px.
 pub fn lift_at(dim: &Dimension, i: usize) -> f64 {
@@ -317,7 +316,7 @@ pub(crate) fn game_walls(kind: DimKind) -> WallPatterns {
 pub fn frozen_field(dim: &Dimension) -> Field<'static> {
     let (w, h) = size(dim);
     let n = (w * h) as usize;
-    let lift: Vec<i16> = (0..n).map(|i| jsnum::to_i16(lift_at(dim, i))).collect();
+    let lift: Vec<i16> = (0..n).map(|i| lift_at(dim, i) as i16).collect();
     let kind: Vec<u8> = (0..n).map(|i| kind_at(dim, i)).collect();
     Field { w, h, pat: game_walls(dim.kind), tiles: Tiles::Worked { lift: Cow::Owned(lift), kind: Cow::Owned(kind) } }
 }
@@ -338,8 +337,8 @@ pub fn tile_fits(dim: &Dimension, lift_px: &[i16], kind: &[u8], pat: WallPattern
         }
         let (x, y) = xy(i, w);
         let (sx, sy) = fit_of(&f, x, y, None);
-        fit[0] = jsnum::to_u8(math::floor(sx * 255.0));
-        fit[1] = jsnum::to_u8(math::floor(sy * 255.0));
+        fit[0] = (sx * 255.0).floor() as u8;
+        fit[1] = (sy * 255.0).floor() as u8;
     }
     out
 }
