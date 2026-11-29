@@ -118,3 +118,9 @@ Bugs and oddities the port found in the TS, fixed in the Rust engine once it was
   phase from the same constant, particles theirs from `6.28`, and the wisp's tail swung through
   `sin(walk * 6.28)`, which does not come back to its start when the walk cycle does. All are a
   full turn (`TAU`) now. Not tested: the difference is a sliver of the circle, under a texel.
+- **A restored GL context kept dead textures** (gl, `init` on `webglcontextrestored`). `init` asked
+  for `useResolution(16)`, which does nothing when the bake scale is already 1: the terrain atlas,
+  character atlas and sprite sheet textures stayed those of the lost context (nothing drawn). At
+  any other scale it fell back to 16 px a tile, and the sprite sheet, kept by its id, stayed dead
+  too. `init` now makes every texture again, at the scale in use. Checked in the browser by losing
+  and restoring the context (`WEBGL_lose_context`); there is no GL in the unit tests.

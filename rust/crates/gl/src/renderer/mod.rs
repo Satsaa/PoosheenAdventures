@@ -296,7 +296,11 @@ impl<S: FrameSources> LitRenderer<S> {
             return Err("MAX_TEXTURE_SIZE too small".into());
         }
         self.hdr = gl.get_extension("EXT_color_buffer_float").ok().flatten().is_some();
-        self.use_resolution(16.0)?;
+        // a restored context has none of the textures: make them all again, at the resolution in use
+        let px = if self.tex_s > 0.0 { self.tex_s * 16.0 } else { 16.0 };
+        self.tex_s = 0.0;
+        self.spr = None;
+        self.use_resolution(px)?;
         let lin = TexOpts { min: Some(Gl::LINEAR), mag: Some(Gl::LINEAR), ..Default::default() };
         let cast = texture(&gl, 1024.0, 1024.0, lin);
         self.cast_fbo = Some(framebuffer(&gl, &[&cast])?);
