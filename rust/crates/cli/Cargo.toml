@@ -16,5 +16,6 @@ content = { path = "../content" }
 shape = { path = "../shape" }
 gen = { path = "../gen" }
 bake = { path = "../bake" }
+determinism = { path = "../determinism" }
 render = { path = "../render" }
 serde_json = "1"

@@ -3,6 +3,25 @@
 `node parity/run.mjs [tier]` dumps the TS reference and the Rust engine over a tier of cases and
 compares them stage by stage (see the header of `run.mjs` and `compare.mjs`).
 
+Since `jsnum::math` uses the `libm` crate instead of V8's functions (graduation step 2,
+`rust/PLAN.md` 8c), the Rust engine's output differs from the TS's from the first `Math.sin` on, so
+the CPU, page and GL gates report differences against the current TS. They still answer "did the port
+match?" when run on the `parity-proven` commit (`20c7fad`).
+
+## Determinism (`node parity/determinism.mjs [tier] [--scales 1,2] [--no-build]`)
+
+The same seed and settings must give the same bytes on every platform, run after run, whatever the
+thread count, natively and in wasm. The check generates every gen case of `parity/cases/<tier>.json`
+(quick: 6 seeds on the default settings, 3 on the small ones, 3 on random settings) and bakes the
+atlas at each scale of `--scales`, and hashes each world and atlas as the dump hashes a stage
+(`rust/crates/determinism`). It runs that:
+- natively (`cli hashes`, release): twice on all threads, then with `POOSHEEN_THREADS=1` and `=2`;
+- in wasm: the `determinism` crate built for `wasm32-unknown-unknown` with the page's profile
+  (`release-wasm`), through `wasm-bindgen --target nodejs`, in node;
+
+and fails if any run gives a hash the first did not. The hashes of each run are written to
+`parity/out/determinism/<tier>.<run>.txt`.
+
 ## GL gate (`node parity/run.mjs --only gl`, or `node parity/gl.mjs`)
 
 The Rust renderer (`rust/crates/gl`) must make the same WebGL2 calls as the TS renderer

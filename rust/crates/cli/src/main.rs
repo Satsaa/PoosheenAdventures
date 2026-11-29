@@ -1,6 +1,7 @@
 //! Command line for the Rust engine. `dump` is the Rust side of the parity gate (parity/run.mjs):
 //!   cli dump <tier> [--only gen|bake|core|content|shape|render] [--case <id-prefix>] [--keep] [--deep] [--times]
 //!   cli test <suite|all> [--seeds a..b]   the TS test suites (src/suites)
+//!   cli hashes <cases.json>   the native side of parity/determinism.mjs (the determinism crate)
 //! It writes parity/out/rs/<tier>/manifest.jsonl exactly as parity/ts/dump.ts does for the TS engine.
 //! The per-case core stages (and the golden-in gen.* stages) read the world the TS engine dumped (golden in: run the TS side with
 //! --keep), from parity/out/ts/<tier>/<case>/world.json; so do the per-case shape stages.
@@ -136,8 +137,22 @@ fn main() {
     if args.first().map(String::as_str) == Some("test") {
         std::process::exit(cli::suites::main(&args[1..]));
     }
+    if args.first().map(String::as_str) == Some("hashes") {
+        let Some(f) = args.get(1) else {
+            eprintln!("usage: cli hashes <cases.json>");
+            std::process::exit(2);
+        };
+        match determinism::hashes(&fs::read_to_string(f).expect("read the cases file")) {
+            Ok(h) => print!("{h}"),
+            Err(e) => {
+                eprintln!("{e}");
+                std::process::exit(1);
+            }
+        }
+        return;
+    }
     if args.first().map(String::as_str) != Some("dump") {
-        eprintln!("usage: cli test <suite|all> [--seeds a..b]\n       cli dump <tier> [--only gen|bake|core|content|shape|render] [--case <prefix>] [--keep] [--deep] [--times]");
+        eprintln!("usage: cli test <suite|all> [--seeds a..b]\n       cli hashes <cases.json>   (parity/determinism.mjs)\n       cli dump <tier> [--only gen|bake|core|content|shape|render] [--case <prefix>] [--keep] [--deep] [--times]");
         std::process::exit(2);
     }
     let flag = |k: &str| args.iter().position(|a| a == k).map(|i| args.get(i + 1).cloned().unwrap_or_default());
