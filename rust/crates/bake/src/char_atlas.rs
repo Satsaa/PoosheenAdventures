@@ -15,11 +15,9 @@ use std::collections::{HashMap, HashSet};
 const SW: f64 = 32.0;
 const SH: f64 = 40.0;
 const COLS: usize = 32;
-const ROWS: usize = 12;
-/// atlas size at scale 1 (texels == design px); a scaled atlas is CHAR_W*scale x CHAR_H*scale
-/// (at scale 8 that is 8192 x 4096 texels)
+/// atlas width at scale 1 (texels == design px); its height is as many rows of slots as the kinds
+/// need at the frame rate (see `rows_needed`), so adding a creature never runs out of room
 pub const CHAR_W: f64 = SW * COLS as f64;
-pub const CHAR_H: f64 = 512.0;
 
 /// kinds that only stand (no walk clip)
 const IDLE_ONLY: [&str; 2] = ["npc", "hero"];
@@ -38,6 +36,11 @@ fn slots_needed(anim_fps: f64) -> usize {
     CREATURES.iter().map(|k| clips_of(k).iter().map(|&c| clip_frames(c, anim_fps) as usize * DIRS.len()).sum::<usize>()).sum()
 }
 
+/// Rows of slots that hold every frame of every kind at a frame rate.
+fn rows_needed(anim_fps: f64) -> usize {
+    slots_needed(anim_fps).div_ceil(COLS).max(1)
+}
+
 pub struct CharFrames<'a> {
     pub frames: &'a [Option<Frame>],
     pub fps: f64,
@@ -53,7 +56,7 @@ struct Job {
 }
 
 pub struct CharAtlas {
-    /// atlas size in texels (CHAR_W * scale x CHAR_H * scale; 8192 x 4096 at scale 8)
+    /// atlas size in texels (CHAR_W * scale wide, a row of SH * scale per COLS frames)
     pub w: usize,
     pub h: usize,
     pub albedo: Vec<u8>,
@@ -87,9 +90,9 @@ impl Job {
 impl CharAtlas {
     pub fn new(scale: f64, anim_fps: f64) -> CharAtlas {
         // every frame of every kind has a slot, whatever is requested: nothing is ever dropped
-        assert!(slots_needed(anim_fps) <= COLS * ROWS, "the character atlas has {} slots, {} frames need one", COLS * ROWS, slots_needed(anim_fps));
+        let rows = rows_needed(anim_fps);
         let w = (CHAR_W * scale) as usize;
-        let h = (CHAR_H * scale) as usize;
+        let h = (rows as f64 * SH * scale) as usize;
         CharAtlas {
             w,
             h,
@@ -195,7 +198,7 @@ impl CharAtlas {
         if pcore::par::threads() <= 1 {
             return;
         }
-        let room = (COLS * ROWS).saturating_sub(self.next);
+        let room = self.slots().saturating_sub(self.next);
         let todo: Vec<Job> = self.queue.iter().take(room).filter(|j| !self.ready.contains_key(j)).copied().collect();
         if todo.len() < 2 {
             return;
@@ -207,9 +210,14 @@ impl CharAtlas {
         }
     }
 
+    /// slots in this atlas (`new` gave it a row for every COLS frames the kinds have)
+    fn slots(&self) -> usize {
+        COLS * rows_needed(self.anim_fps)
+    }
+
     fn bake_one(&mut self, j: Job) {
         // (`new` made sure there is room for every frame of every kind)
-        assert!(self.next < COLS * ROWS, "character atlas full");
+        assert!(self.next < self.slots(), "character atlas full");
         let (sc, big_w) = (self.scale, self.w);
         // (a frame a worker has baked already is taken as it is: see pre.rs)
         // (and those baked on this machine's other threads: see prebake)
@@ -252,11 +260,14 @@ pub fn char_atlas(current: Option<CharAtlas>, scale: f64, anim_fps: Option<f64>)
 mod tests {
     use super::*;
 
-    /// At any frame rate, the atlas has a slot for every frame of every kind (no frame is dropped).
+    /// At any frame rate the atlas grows to hold every frame of every kind, and stays no taller than
+    /// it is wide, so it fits in a texture wherever its width does.
     #[test]
     fn every_kind_fits_at_any_frame_rate() {
         for fps in [1.0, DEFAULT_ANIM_FPS, 17.0, 60.0] {
-            assert!(slots_needed(fps) <= COLS * ROWS, "{fps} fps: {} slots", slots_needed(fps));
+            let a = CharAtlas::new(1.0, fps);
+            assert!(slots_needed(fps) <= a.slots(), "{fps} fps: {} slots", slots_needed(fps));
+            assert!(a.h <= a.w, "{fps} fps: {}x{} atlas", a.w, a.h);
         }
     }
 
