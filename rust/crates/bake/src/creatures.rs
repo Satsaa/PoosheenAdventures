@@ -389,8 +389,7 @@ fn bat(p_: Pose, dir: Dir) -> Model {
 fn wisp(p_: Pose, dir: Dir) -> Model {
     let pulse = 1.0 + math::sin((if p_.moving { p_.walk } else { p_.idle }) * math::PI * 2.0) * 0.12;
     let walk = p_.walk;
-    #[allow(clippy::approx_constant)] // (the TS's own literal, not TAU)
-    let k = 6.28;
+    let k = math::PI * 2.0;
     build(
         vec![mat(r::WISP).emit([90.0, 200.0, 255.0]).bias(1.0), mat(r::WISP).emit([40.0, 120.0, 180.0])],
         vec![

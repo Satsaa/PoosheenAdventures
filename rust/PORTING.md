@@ -113,3 +113,8 @@ Bugs and oddities the port found in the TS, fixed in the Rust engine once it was
   the renderer draws from the Outline settings, and the other strengths were dead. Outlines are now
   only the renderer's (every model marks its rim), and the strengths are gone. Test: `bake`
   `fixtures::tests::the_dock_is_not_baked_darker_at_its_edge`.
+- **`6.283` and `6.28` for a full turn** (page `mapView.ts`, `particles.ts`, `creatures.ts`). The
+  motes around a seal or a portal were spawned at `random() * 6.283`, the map's creatures got their
+  phase from the same constant, particles theirs from `6.28`, and the wisp's tail swung through
+  `sin(walk * 6.28)`, which does not come back to its start when the walk cycle does. All are a
+  full turn (`TAU`) now. Not tested: the difference is a sliver of the circle, under a texel.
