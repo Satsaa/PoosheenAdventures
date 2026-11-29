@@ -6,7 +6,8 @@ use super::tab::{TabCtx, TabView};
 use super::tree::css_escape;
 use crate::dom::{append, h, query_all, radix_string, replace_children};
 use indexmap::IndexMap;
-use jsnum::{to_js_string, JsSet};
+use jsnum::to_js_string;
+use std::collections::HashSet;
 use pcore::req::capacity;
 use pcore::types::{ItemKind, Phase, World};
 use std::cell::RefCell;
@@ -15,12 +16,13 @@ use web_sys::{Element, HtmlElement};
 
 pub struct PlaythroughTab {
     el: HtmlElement,
-    open_zones: Rc<RefCell<JsSet<u64>>>,
+    /// the spheres whose new zones are listed
+    open_zones: Rc<RefCell<HashSet<usize>>>,
     for_world: RefCell<Weak<World>>,
 }
 
 pub fn create_playthrough_tab() -> Rc<PlaythroughTab> {
-    Rc::new(PlaythroughTab { el: h("div").a("class", "pa-play").html(), open_zones: Rc::new(RefCell::new(JsSet::new())), for_world: RefCell::new(Weak::new()) })
+    Rc::new(PlaythroughTab { el: h("div").a("class", "pa-play").html(), open_zones: Rc::new(RefCell::new(HashSet::new())), for_world: RefCell::new(Weak::new()) })
 }
 
 fn s(n: usize, one: &'static str, many: &'static str) -> &'static str {
@@ -47,11 +49,8 @@ fn inventory(ctx: &TabCtx) -> Element {
     }
     let own = |id: &str| inv.get(id).copied().unwrap_or(0.0);
     let items: Vec<_> = world.items.values();
-    let mut placed: JsSet<String> = JsSet::new();
-    for c in &world.graph.checks {
-        placed.add(c.item.clone());
-    }
-    let tools: Vec<_> = items.iter().filter(|i| matches!(i.kind, ItemKind::Tool | ItemKind::Skill) && placed.has(&i.id)).collect();
+    let placed: HashSet<&String> = world.graph.checks.iter().map(|c| &c.item).collect();
+    let tools: Vec<_> = items.iter().filter(|i| matches!(i.kind, ItemKind::Tool | ItemKind::Skill) && placed.contains(&i.id)).collect();
     let cons: Vec<_> = items.iter().filter(|i| i.kind == ItemKind::Consumable).collect();
     let owned_tools = tools.iter().filter(|t| own(&t.id) > 0.0).count();
     let total = |id: &str| world.graph.checks.iter().filter(|c| c.item == id).count() as f64;
@@ -118,7 +117,7 @@ impl PlaythroughTab {
     fn ensure(&self, ctx: &TabCtx) {
         let same = self.for_world.borrow().upgrade().is_some_and(|w| Rc::ptr_eq(&w, &ctx.world));
         if !same {
-            *self.open_zones.borrow_mut() = JsSet::new();
+            self.open_zones.borrow_mut().clear();
             *self.for_world.borrow_mut() = Rc::downgrade(&ctx.world);
         }
     }
@@ -141,7 +140,7 @@ impl TabView for PlaythroughTab {
             let cur = k == state.sphere;
             let main: Vec<_> = sp.collected.iter().filter(|c| kind_of(&c.item) != Some(ItemKind::Key)).collect();
             let keys: Vec<_> = sp.collected.iter().filter(|c| kind_of(&c.item) == Some(ItemKind::Key)).collect();
-            let zones_open = self.open_zones.borrow().has(&(k as u64));
+            let zones_open = self.open_zones.borrow().contains(&sp.index);
             let cb = ctx.cb.clone();
             let nl = sp.new_locs.len();
             let nc = sp.collected.len();
@@ -165,11 +164,7 @@ impl TabView for PlaythroughTab {
                 for c in main {
                     let chk = ix.check.get(&c.check).cloned();
                     let (cb, loc) = (ctx.cb.clone(), chk.as_ref().map(|c| c.loc.clone()));
-                    let phases: Vec<Phase> = chk.as_ref().map_or(Vec::new(), |chk| {
-                        let mut s = JsSet::new();
-                        req_phases(&chk.req, &mut s);
-                        s.iter().copied().collect()
-                    });
+                    let phases: Vec<Phase> = chk.as_ref().map_or(Vec::new(), |chk| req_phases(&chk.req));
                     append(
                         &ul,
                         h("li")
@@ -243,7 +238,7 @@ impl TabView for PlaythroughTab {
             }
             if nl > 0 {
                 let zid = format!("pa-z-{}-{}", to_js_string(k), rand_id());
-                let (oz, rr) = (self.open_zones.clone(), ctx.rerender.clone());
+                let (oz, rr, i) = (self.open_zones.clone(), ctx.rerender.clone(), sp.index);
                 let btn = h("button")
                     .a("class", "pa-more")
                     .a("type", "button")
@@ -252,10 +247,8 @@ impl TabView for PlaythroughTab {
                     .on("click", move |_| {
                         {
                             let mut o = oz.borrow_mut();
-                            if o.has(&(k as u64)) {
-                                o.delete(&(k as u64));
-                            } else {
-                                o.add(k as u64);
+                            if !o.remove(&i) {
+                                o.insert(i);
                             }
                         }
                         rr();
@@ -296,11 +289,7 @@ impl TabView for PlaythroughTab {
         let loc = sel_loc(&ctx.ix, Some(&ctx.state), Some(sel));
         let k = loc.and_then(|l| ctx.world.solution.loc_sphere.get(&l).copied());
         let Some(k) = k else { return Some(false) };
-        if self.open_zones.borrow().has(&(k as u64)) {
-            return Some(false);
-        }
-        self.open_zones.borrow_mut().add(k as u64);
-        Some(true)
+        Some(self.open_zones.borrow_mut().insert(k))
     }
     fn match_sel(&self, sel: &Sel, ctx: &TabCtx) -> Vec<Element> {
         if let Some(c) = sel.check() {

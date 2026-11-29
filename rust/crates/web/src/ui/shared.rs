@@ -4,7 +4,8 @@
 
 use crate::dom::{h, media, s, El};
 use indexmap::IndexMap;
-use jsnum::{math, JsMap, JsSet};
+use jsnum::math;
+use std::collections::{HashMap, HashSet};
 use pcore::req::{eval_req, Caps};
 use pcore::types::{Check, Edge, HKind, HNode, Loc, MapObject, Npc, ObjKind, Phase, Req, Source, World};
 use pcore::view::WorldState;
@@ -82,13 +83,12 @@ pub fn chip(world: &World, id: &str, count: f64, opts: &ChipOpts) -> Element {
 }
 
 /// Collapse duplicates ("♥ ×3") while keeping first-seen order.
-pub fn count_items<S: AsRef<str>>(ids: &[S]) -> Vec<(String, f64)> {
-    let mut m: JsMap<String, f64> = JsMap::new();
+pub fn count_items<S: AsRef<str>>(ids: &[S]) -> Vec<(String, usize)> {
+    let mut m: IndexMap<&str, usize> = IndexMap::new();
     for id in ids {
-        let n = m.get(id.as_ref()).copied().unwrap_or(0.0);
-        m.set(id.as_ref().to_string(), n + 1.0);
+        *m.entry(id.as_ref()).or_default() += 1;
     }
-    m.iter().map(|(k, v)| (k.clone(), *v)).collect()
+    m.into_iter().map(|(k, v)| (k.to_string(), v)).collect()
 }
 
 pub fn chip_list<S: AsRef<str>>(world: &World, ids: &[S], compact: bool, empty: Option<&str>) -> Element {
@@ -100,7 +100,7 @@ pub fn chip_list<S: AsRef<str>>(world: &World, ids: &[S], compact: bool, empty: 
         }
     }
     for (id, n) in counted {
-        crate::dom::append(&bx, chip(world, &id, n, &ChipOpts { compact, ..Default::default() }));
+        crate::dom::append(&bx, chip(world, &id, n as f64, &ChipOpts { compact, ..Default::default() }));
     }
     bx
 }
@@ -113,64 +113,55 @@ pub struct EnemyInfo {
 }
 
 pub struct Index {
-    pub node: JsMap<String, Rc<HNode>>,
-    pub parent: JsMap<String, Rc<HNode>>,
-    pub loc: JsMap<String, Loc>,
-    pub check: JsMap<String, Check>,
-    pub edge: JsMap<String, Edge>,
-    pub npc: JsMap<String, Npc>,
+    /// by id, in tree order (pre-order)
+    pub node: IndexMap<String, Rc<HNode>>,
+    pub parent: HashMap<String, Rc<HNode>>,
+    pub loc: HashMap<String, Loc>,
+    pub check: HashMap<String, Check>,
+    pub edge: HashMap<String, Edge>,
+    pub npc: HashMap<String, Npc>,
     /** loc -> hierarchy node that owns it */
-    pub loc_node: JsMap<String, Rc<HNode>>,
+    pub loc_node: HashMap<String, Rc<HNode>>,
     /** loc -> region node above it (or null for interiors without one) */
-    pub loc_region: JsMap<String, Rc<HNode>>,
+    pub loc_region: HashMap<String, Rc<HNode>>,
     /** every loc inside a node's subtree */
-    pub sub_locs: JsMap<String, Vec<String>>,
+    pub sub_locs: HashMap<String, Vec<String>>,
     pub enemies: Vec<Rc<EnemyInfo>>,
     /** enemies inside each node's subtree */
-    pub node_enemies: JsMap<String, Vec<Rc<EnemyInfo>>>,
+    pub node_enemies: HashMap<String, Vec<Rc<EnemyInfo>>>,
 }
 
-fn walk(n: &HNode, p: Option<&Rc<HNode>>, node: &mut JsMap<String, Rc<HNode>>, parent: &mut JsMap<String, Rc<HNode>>, sub: &mut JsMap<String, Vec<String>>) -> Vec<String> {
+fn walk(n: &HNode, p: Option<&Rc<HNode>>, node: &mut IndexMap<String, Rc<HNode>>, parent: &mut HashMap<String, Rc<HNode>>, sub: &mut HashMap<String, Vec<String>>) -> Vec<String> {
     let me = Rc::new(n.clone());
-    node.set(n.id.clone(), me.clone());
+    node.insert(n.id.clone(), me.clone());
     if let Some(p) = p {
-        parent.set(n.id.clone(), p.clone());
+        parent.insert(n.id.clone(), p.clone());
     }
     let mut all = n.locs.clone();
     for c in &n.children {
         all.extend(walk(c, Some(&me), node, parent, sub));
     }
-    sub.set(n.id.clone(), all.clone());
+    sub.insert(n.id.clone(), all.clone());
     all
 }
 
-fn map_by<T: Clone>(v: &[T], id: impl Fn(&T) -> &String) -> JsMap<String, T> {
-    let mut m = JsMap::new();
-    for x in v {
-        m.set(id(x).clone(), x.clone());
-    }
-    m
+fn map_by<T: Clone>(v: &[T], id: impl Fn(&T) -> &String) -> HashMap<String, T> {
+    v.iter().map(|x| (id(x).clone(), x.clone())).collect()
 }
 
 pub fn build_index(world: &World) -> Index {
-    let mut node = JsMap::new();
-    let mut parent = JsMap::new();
-    let mut sub_locs = JsMap::new();
+    let mut node = IndexMap::new();
+    let mut parent = HashMap::new();
+    let mut sub_locs = HashMap::new();
     walk(&world.tree, None, &mut node, &mut parent, &mut sub_locs);
     let loc = map_by(&world.graph.locs, |l| &l.id);
-    let mut loc_node: JsMap<String, Rc<HNode>> = JsMap::new();
-    let mut loc_region: JsMap<String, Rc<HNode>> = JsMap::new();
-    for n in node.values() {
-        for l in &n.locs {
-            loc_node.set(l.clone(), n.clone());
-        }
-    }
+    // (a loc listed by several nodes belongs to the last in tree order)
+    let mut loc_node: HashMap<String, Rc<HNode>> = node.values().flat_map(|n| n.locs.iter().map(move |l| (l.clone(), n.clone()))).collect();
+    let mut loc_region: HashMap<String, Rc<HNode>> = HashMap::new();
     for l in &world.graph.locs {
         let mut n = loc_node.get(&l.id).or_else(|| node.get(&l.hnode)).cloned();
         if let Some(nn) = &n {
-            if !loc_node.has(&l.id) {
-                loc_node.set(l.id.clone(), nn.clone());
-            }
+            loc_node.entry(l.id.clone()).or_insert_with(|| nn.clone());
         }
         while let Some(nn) = n.clone() {
             if nn.kind == HKind::Region {
@@ -179,15 +170,15 @@ pub fn build_index(world: &World) -> Index {
             n = parent.get(&nn.id).cloned();
         }
         if let Some(n) = n {
-            loc_region.set(l.id.clone(), n);
+            loc_region.insert(l.id.clone(), n);
         }
     }
     let enemies: Vec<Rc<EnemyInfo>> = collect_enemies(world).into_iter().map(Rc::new).collect();
-    let mut node_enemies: JsMap<String, Vec<Rc<EnemyInfo>>> = JsMap::new();
+    let mut node_enemies: HashMap<String, Vec<Rc<EnemyInfo>>> = HashMap::new();
     for e in &enemies {
         let mut n = loc_node.get(&e.loc).cloned();
         while let Some(nn) = n {
-            node_enemies.get_or_insert_with(nn.id.clone(), Vec::new).push(e.clone());
+            node_enemies.entry(nn.id.clone()).or_default().push(e.clone());
             n = parent.get(&nn.id).cloned();
         }
     }
@@ -246,15 +237,22 @@ pub fn phase_str(p: Phase) -> &'static str {
     }
 }
 
-/// Phases a requirement mentions (empty for timeless requirements).
-pub fn req_phases(req: &Req, out: &mut JsSet<Phase>) {
-    match req {
-        Req::Time { phase } => {
-            out.add(*phase);
+/// Phases a requirement mentions, in the order first mentioned (empty for timeless requirements).
+pub fn req_phases(req: &Req) -> Vec<Phase> {
+    fn add(req: &Req, out: &mut Vec<Phase>) {
+        match req {
+            Req::Time { phase } => {
+                if !out.contains(phase) {
+                    out.push(*phase);
+                }
+            }
+            Req::All { of } | Req::Any { of } => of.iter().for_each(|r| add(r, out)),
+            _ => {}
         }
-        Req::All { of } | Req::Any { of } => of.iter().for_each(|r| req_phases(r, out)),
-        _ => {}
     }
+    let mut out = Vec::new();
+    add(req, &mut out);
+    out
 }
 
 /// Like evalReq, but a time requirement only holds in its own phase (when `phase` is known).
@@ -359,30 +357,28 @@ pub fn enemy_name(o: &MapObject) -> String {
 
 pub struct EnemySummary {
     pub text: String,
-    pub kinds: Vec<(String, f64, Option<Phase>)>,
+    pub kinds: Vec<(String, usize, Option<Phase>)>,
 }
 
 /// "4 Knoblin, 2 Wisp (night)"
 pub fn enemy_summary(list: &[Rc<EnemyInfo>]) -> EnemySummary {
-    let mut m: JsMap<String, (String, f64, Option<Phase>)> = JsMap::new();
+    // (in the order first seen, then most common first: the sort is stable)
+    let mut m: IndexMap<(String, Option<Phase>), usize> = IndexMap::new();
     for e in list {
-        let k = format!("{}|{}", enemy_name(&e.obj), e.obj.phase.map_or("", phase_str));
-        let mut cur = m.get(&k).cloned().unwrap_or((enemy_name(&e.obj), 0.0, e.obj.phase));
-        cur.1 += 1.0;
-        m.set(k, cur);
+        *m.entry((enemy_name(&e.obj), e.obj.phase)).or_default() += 1;
     }
-    let mut kinds: Vec<_> = m.values().cloned().collect();
-    kinds.sort_by(|a, b| jsnum::ordering(b.1 - a.1));
+    let mut kinds: Vec<_> = m.into_iter().map(|((n, p), c)| (n, c, p)).collect();
+    kinds.sort_by_key(|k| std::cmp::Reverse(k.1));
     let text = kinds
         .iter()
-        .map(|(n, c, p)| format!("{} {n}{}", jsnum::to_js_string(*c), p.map_or(String::new(), |p| format!(" ({})", phase_str(p)))))
+        .map(|(n, c, p)| format!("{c} {n}{}", p.map_or(String::new(), |p| format!(" ({})", phase_str(p)))))
         .collect::<Vec<_>>()
         .join(", ");
     EnemySummary { text, kinds }
 }
 
 /// Sources dropped by enemies: their label starts with the enemy's name.
-pub fn enemy_drops<'w>(world: &'w World, names: &[String], locs: Option<&JsSet<String>>) -> Vec<&'w Source> {
+pub fn enemy_drops<'w>(world: &'w World, names: &[String], locs: Option<&HashSet<&String>>) -> Vec<&'w Source> {
     let roots: Vec<String> = names
         .iter()
         .map(|n| {
@@ -390,7 +386,7 @@ pub fn enemy_drops<'w>(world: &'w World, names: &[String], locs: Option<&JsSet<S
             l.strip_suffix('s').map(str::to_string).unwrap_or(l)
         })
         .collect();
-    world.graph.sources.iter().filter(|s| locs.is_none_or(|l| l.has(&s.loc)) && roots.iter().any(|r| !r.is_empty() && s.label.to_lowercase().starts_with(r.as_str()))).collect()
+    world.graph.sources.iter().filter(|s| locs.is_none_or(|l| l.contains(&s.loc)) && roots.iter().any(|r| !r.is_empty() && s.label.to_lowercase().starts_with(r.as_str()))).collect()
 }
 
 /// `{ loc?, checkId?, edgeId?, npcId? }`

@@ -9,7 +9,7 @@
 use crate::dom::{cancel_raf, raf};
 use crate::json::{self, same, same_prim, settings_json, stringify};
 use canon::serde_json::{Map, Value};
-use pcore::settings::{count_changes, default_settings, item_setting_defs, normalize_settings, setting_defs, GenSettings, ItemField};
+use pcore::settings::{count_changes, default_settings, item_setting_defs, normalize_settings, setting_defs, GenSettings, ItemField, SettingKey};
 use pcore::types::World;
 use render::graphics::{default_graphics, graphics_json, normalize_graphics, GVal, GraphicsSettings, GRAPHICS_DEFS};
 use std::cell::{Cell, RefCell};
@@ -172,14 +172,14 @@ impl SettingsModel {
         }
     }
 
-    pub fn get(&self, key: &str) -> Option<Value> {
-        prop(&self.cur.borrow(), key).cloned()
+    pub fn get(&self, key: SettingKey) -> Option<Value> {
+        prop(&self.cur.borrow(), key.name()).cloned()
     }
-    pub fn eff_val(&self, key: &str) -> Option<Value> {
-        prop(&self.eff.borrow(), key).cloned()
+    pub fn eff_val(&self, key: SettingKey) -> Option<Value> {
+        prop(&self.eff.borrow(), key.name()).cloned()
     }
-    pub fn def(&self, key: &str) -> Option<Value> {
-        prop(&self.defaults, key).cloned()
+    pub fn def(&self, key: SettingKey) -> Option<Value> {
+        prop(&self.defaults, key.name()).cloned()
     }
     fn item_of(v: &Value, id: &str, f: ItemField) -> Option<Value> {
         prop(v, "items").and_then(|i| prop(i, id)).and_then(|it| prop(it, field_key(f))).cloned()
@@ -195,19 +195,19 @@ impl SettingsModel {
     }
 
     // "modified" means the user asked for something else. A default that other settings limit is not a change.
-    pub fn modified(&self, key: &str) -> bool {
+    pub fn modified(&self, key: SettingKey) -> bool {
         !same_prim(self.get(key).as_ref(), self.def(key).as_ref())
     }
     pub fn modified_item(&self, id: &str, f: ItemField) -> bool {
         !same_prim(self.get_item(id, f).as_ref(), self.def_item(id, f).as_ref())
     }
 
-    pub fn set(self: &Rc<Self>, key: &str, v: Value) {
+    pub fn set(self: &Rc<Self>, key: SettingKey, v: Value) {
         if same_prim(self.get(key).as_ref(), Some(&v)) {
             return;
         }
         if let Some(o) = self.cur.borrow_mut().as_object_mut() {
-            o.insert(key.into(), v);
+            o.insert(key.name().into(), v);
         }
         self.schedule(false);
     }

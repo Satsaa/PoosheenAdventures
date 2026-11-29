@@ -6,7 +6,8 @@ use super::tab::TabCtx;
 use canon::{Canon, CV};
 use jsnum::math::{cos, sin};
 use jsnum::math::floor;
-use jsnum::{JsMap, JsSet};
+use indexmap::IndexMap;
+use std::collections::HashSet;
 use pcore::types::{Edge, HKind, HNode};
 use std::cmp::Ordering;
 use super::graph::{GraphTab, W};
@@ -80,7 +81,8 @@ pub(super) struct Band {
 }
 pub(super) struct Layout {
     pub(super) bands: Vec<Band>,
-    pub(super) nodes: JsMap<String, RNode>,
+    /// by region id, in band order
+    pub(super) nodes: IndexMap<String, RNode>,
     pub(super) height: f64,
     pub(super) region_edges: Vec<Edge>,
 }
@@ -123,7 +125,7 @@ impl GraphTab {
             .collect();
         sorted.sort_by(|a, b| band_order(&cv_str(&a.1.kind)).partial_cmp(&band_order(&cv_str(&b.1.kind))).unwrap_or(Ordering::Equal));
         let mut bands: Vec<Band> = Vec::new();
-        let mut nodes: JsMap<String, RNode> = JsMap::new();
+        let mut nodes: IndexMap<String, RNode> = IndexMap::new();
         let mut y = 0.0;
         for (w, d) in sorted {
             let regions: Vec<&HNode> = w.children.iter().filter(|c| c.kind == HKind::Region).collect();
@@ -163,19 +165,16 @@ impl GraphTab {
                     .map(|(i, p)| {
                         let ring = NODE_R + 10.0 + floor(i as f64 / angles.len() as f64) * 15.0;
                         let ang = (angles[i % angles.len()] * std::f64::consts::PI) / 180.0;
-                        let mut sub: JsSet<String> = JsSet::new();
-                        for l in ix.sub_locs.get(&p.id).map(|v| v.as_slice()).unwrap_or(&[]) {
-                            sub.add(l.clone());
-                        }
+                        let sub: HashSet<&String> = ix.sub_locs.get(&p.id).into_iter().flatten().collect();
                         let edges = &world.graph.edges;
-                        let entry = edges.iter().find(|e| sub.has(&e.b) && !sub.has(&e.a)).or_else(|| edges.iter().find(|e| sub.has(&e.a) && !sub.has(&e.b))).cloned();
+                        let entry = edges.iter().find(|e| sub.contains(&e.b) && !sub.contains(&e.a)).or_else(|| edges.iter().find(|e| sub.contains(&e.a) && !sub.contains(&e.b))).cloned();
                         let pk = p.meta.place_kind.as_deref().unwrap_or("");
                         Sat { place: p.clone(), x: nx + cos(ang) * ring, y: ny + sin(ang) * ring, glyph: place_glyph(pk).unwrap_or("•"), entry }
                     })
                     .collect();
                 let loc = r.locs.first().cloned().or_else(|| focus_loc_of(ix, r)).unwrap_or_default();
                 let rr = if r.meta.biome == Some(pcore::types::BiomeId::River) { 7.0 } else { NODE_R };
-                nodes.set(r.id.clone(), RNode { region: r.clone(), loc, x: nx, y: ny, r: rr, color, sats, band });
+                nodes.insert(r.id.clone(), RNode { region: r.clone(), loc, x: nx, y: ny, r: rr, color, sats, band });
             }
             y += bands[band].h + 10.0;
         }
@@ -185,7 +184,7 @@ impl GraphTab {
             .iter()
             .filter(|e| {
                 let (Some(na), Some(nb)) = (ix.loc_node.get(&e.a), ix.loc_node.get(&e.b)) else { return false };
-                na.id != nb.id && na.kind == HKind::Region && nb.kind == HKind::Region && nodes.has(&na.id) && nodes.has(&nb.id)
+                na.id != nb.id && na.kind == HKind::Region && nb.kind == HKind::Region && nodes.contains_key(&na.id) && nodes.contains_key(&nb.id)
             })
             .cloned()
             .collect();
