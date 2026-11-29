@@ -3,7 +3,8 @@
 
 use crate::dom::win;
 use crate::engine::via;
-use crate::map_view::{Cam, Fade, MapState, MapView};
+use crate::map_state::{Cam, Fade, MapState};
+use crate::map_view::MapView;
 use jsnum::math;
 use pcore::rng::hash_str;
 use pcore::types::{DimKind, World};

@@ -3,7 +3,8 @@
 
 use crate::dom::{self, by_id, doc, win};
 use crate::json::{settings_json, stringify};
-use crate::map_view::{create_map_view, MapState, MapView};
+use crate::map_state::MapState;
+use crate::map_view::{create_map_view, MapView};
 use crate::ui::panels::{create_panels, Panels};
 use crate::ui::shared::Sel;
 use crate::ui::tab::{PanelCallbacks, Progress};
@@ -390,7 +391,7 @@ impl App {
 
 thread_local! {
     /// the page's app, for `probe()`
-    static PAGE: RefCell<Weak<App>> = RefCell::new(Weak::new());
+    static PAGE: RefCell<Weak<App>> = const { RefCell::new(Weak::new()) };
 }
 
 /// `[world generated (0|1), sprites queued, character frames queued]`; -1 for the queues without a

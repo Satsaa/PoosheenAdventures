@@ -2,7 +2,8 @@
 //! double-click zoom, hover, page visibility and the canvas' ResizeObserver.
 
 use crate::dom::{self, doc};
-use crate::map_view::{Cam, Drag, Inner, MapView, Pinch, Ptr};
+use crate::map_state::{Cam, Drag, Pinch, Ptr};
+use crate::map_view::{Inner, MapView};
 use jsnum::math;
 use render::util::clamp;
 use std::rc::Rc;
