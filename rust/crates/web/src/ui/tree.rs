@@ -5,7 +5,9 @@
 use super::shared::{chip_list, enemy_drops, enemy_name, enemy_summary, focus_loc_of, lock_icon, sel_loc, Sel};
 use super::tab::{TabCtx, TabView};
 use crate::dom::{append, h, query_all, replace_children};
-use jsnum::{to_js_string, JsSet};
+use indexmap::IndexSet;
+use jsnum::to_js_string;
+use std::collections::HashSet;
 use pcore::req::fmt_req;
 use pcore::types::{HKind, HNode, Req, World};
 use std::cell::RefCell;
@@ -33,21 +35,22 @@ fn kind_label(k: HKind) -> &'static str {
 
 pub struct TreeTab {
     el: HtmlElement,
-    open: Rc<RefCell<JsSet<String>>>,
+    /// the expanded nodes' ids
+    open: Rc<RefCell<HashSet<String>>>,
     for_world: RefCell<Weak<World>>,
 }
 
 pub fn create_tree_tab() -> Rc<TreeTab> {
     Rc::new(TreeTab {
         el: h("div").a("class", "pa-tree").a("role", "tree").a("aria-label", "World hierarchy").html(),
-        open: Rc::new(RefCell::new(JsSet::new())),
+        open: Rc::new(RefCell::new(HashSet::new())),
         for_world: RefCell::new(Weak::new()),
     })
 }
 
-fn defaults(open: &mut JsSet<String>, n: &HNode) {
+fn defaults(open: &mut HashSet<String>, n: &HNode) {
     if matches!(n.kind, HKind::Game | HKind::World | HKind::Region) {
-        open.add(n.id.clone());
+        open.insert(n.id.clone());
     }
     for c in &n.children {
         defaults(open, c);
@@ -61,17 +64,15 @@ impl TreeTab {
         let sub = ix.sub_locs.get(&n.id).unwrap_or(&empty);
         let reach = if !sub.is_empty() { sub.iter().any(|l| state.reachable.contains(l)) } else { true };
         let fresh = sub.iter().any(|l| state.fresh.contains(l));
-        let is_open = self.open.borrow().has(&n.id);
+        let is_open = self.open.borrow().contains(&n.id);
         let has_kids = !n.children.is_empty();
         let toggle = {
             let (open, id, rr) = (self.open.clone(), n.id.clone(), ctx.rerender.clone());
             move |_| {
                 {
                     let mut o = open.borrow_mut();
-                    if o.has(&id) {
-                        o.delete(&id);
-                    } else {
-                        o.add(id.clone());
+                    if !o.remove(&id) {
+                        o.insert(id.clone());
                     }
                 }
                 rr();
@@ -134,16 +135,10 @@ impl TreeTab {
             );
             if is_open {
                 let names: Vec<String> = sum.kinds.iter().map(|k| k.0.clone()).collect();
-                let mut locs = JsSet::new();
-                for l in sub {
-                    locs.add(l.clone());
-                }
+                let locs: HashSet<&String> = sub.iter().collect();
                 let drops = enemy_drops(world, &names, Some(&locs));
-                let mut gives: JsSet<String> = JsSet::new();
-                for d in &drops {
-                    gives.add(d.gives.clone());
-                }
-                let gives: Vec<String> = gives.iter().cloned().collect();
+                let gives: IndexSet<&String> = drops.iter().map(|d| &d.gives).collect();
+                let gives: Vec<&String> = gives.into_iter().collect();
                 append(
                     &fields,
                     h("div").a("class", "pa-tf").k(h("span").a("class", "pa-tf-k").k("drops")).k(if !drops.is_empty() { chip_list(world, &gives, false, None) } else { h("span").a("class", "pa-none").k("nothing listed").el() }),
@@ -171,7 +166,7 @@ impl TreeTab {
     fn ensure(&self, ctx: &TabCtx) {
         let same = self.for_world.borrow().upgrade().is_some_and(|w| Rc::ptr_eq(&w, &ctx.world));
         if !same {
-            let mut o = JsSet::new();
+            let mut o = HashSet::new();
             defaults(&mut o, &ctx.world.tree);
             *self.open.borrow_mut() = o;
             *self.for_world.borrow_mut() = Rc::downgrade(&ctx.world);
@@ -204,10 +199,7 @@ impl TabView for TreeTab {
         let mut changed = false;
         let mut p = n.and_then(|n| ctx.ix.parent.get(&n.id).cloned());
         while let Some(pp) = p {
-            if !self.open.borrow().has(&pp.id) {
-                self.open.borrow_mut().add(pp.id.clone());
-                changed = true;
-            }
+            changed |= self.open.borrow_mut().insert(pp.id.clone());
             p = ctx.ix.parent.get(&pp.id).cloned();
         }
         Some(changed)

@@ -8,7 +8,11 @@ use crate::frame::LitFrame;
 use crate::shaders::{CU, MAX_LIGHTS};
 use crate::sources::{DimView, FrameSources, InstBuf, Light};
 use jsnum::math::{ceil, floor, hypot2, log2, max, min, sin};
-use jsnum::{to_js_string, JsSet};
+use jsnum::to_js_string;
+use pcore::types::DimKind;
+use render::graphics::{LightShadows, ToneMap};
+use render::particles::PKind;
+use std::collections::HashSet;
 use web_sys::{WebGl2RenderingContext as Gl, WebGlTexture};
 
 struct Cand<'l> {
@@ -167,7 +171,7 @@ impl<S: FrameSources> LitRenderer<S> {
         u1f("uAmbK", g.ambient);
         u1f("uSunK", g.sun_strength);
         u1f("uPointK", g.point_lights * (0.5 + 0.7 * v.night));
-        u1f("uSea", if f.dim.kind() == "overworld" { 1.0 } else { 0.0 });
+        u1f("uSea", if f.dim.kind() == DimKind::Overworld { 1.0 } else { 0.0 });
         let sea = self.sea_avg_cached();
         let d = self.dims.get(&v.d_id).expect("prepared");
         let gd = v.gd_id.as_ref().map(|id| self.dims.get(id).expect("prepared"));
@@ -213,19 +217,20 @@ impl<S: FrameSources> LitRenderer<S> {
         let nl = self.choose_lights(f, v);
         let pl = prog(&self.p_light);
         // point-light shadows for the strongest lights when zoomed in (faded in around the zoom threshold)
-        let ls_n = match g.light_shadows.as_str() {
-            "off" => 0.0,
-            "all" => nl,
-            n => min(nl, jsnum::parse_float(n)),
+        let ls_n = match g.light_shadows {
+            LightShadows::Off => 0,
+            LightShadows::Nearest4 => nl.min(4),
+            LightShadows::Nearest8 => nl.min(8),
+            LightShadows::All => nl,
         };
-        let ls_k = if ls_n != 0.0 && !ls_n.is_nan() { min(1.0, max(0.0, (s - g.light_shadows_zoom + 3.0) / 6.0)) } else { 0.0 };
-        gl.uniform1i(pl.u("uLSN"), if ls_k > 0.0 { jsnum::to_i32(ls_n) } else { 0 });
+        let ls_k = if ls_n != 0 { min(1.0, max(0.0, (s - g.light_shadows_zoom + 3.0) / 6.0)) } else { 0.0 };
+        gl.uniform1i(pl.u("uLSN"), if ls_k > 0.0 { ls_n as i32 } else { 0 });
         gl.uniform1f(pl.u("uCastOn"), if shadows_on || g.terrain_shadows { 1.0 } else { 0.0 });
         gl.uniform1f(pl.u("uLSK"), ls_k as f32);
         gl.uniform1f(pl.u("uLSSoft"), g.light_shadows_softness as f32);
         gl.uniform4fv_with_f32_array(pl.u("uLP"), &self.lp);
         gl.uniform4fv_with_f32_array(pl.u("uLC"), &self.lc);
-        gl.uniform1i(pl.u("uNL"), jsnum::to_i32(nl));
+        gl.uniform1i(pl.u("uNL"), nl as i32);
         gl.bind_vertex_array(self.vao_empty.as_ref());
         gl.draw_arrays(Gl::TRIANGLES, 0, 3);
 
@@ -306,32 +311,30 @@ impl<S: FrameSources> LitRenderer<S> {
     /// (with hysteresis), and lights entering / leaving the active set fade over ~0.4 s. A light that
     /// cannot reach any visible pixel (further outside the view than its radius) is dropped at once.
     /// Fills `lp` / `lc`; returns how many are on.
-    fn choose_lights(&mut self, f: &LitFrame<S::Dim, S::Obj>, v: &View) -> f64 {
+    fn choose_lights(&mut self, f: &LitFrame<S::Dim, S::Obj>, v: &View) -> usize {
         let g = f.gfx;
-        let mut nl = 0.0;
         if self.light_dim.as_deref() != Some(v.d_id.as_str()) {
             self.light_w.clear();
             self.light_dim = Some(v.d_id.clone());
         }
         if v.s < 5.0 {
-            return nl;
+            return 0;
         }
         let lay = &v.lay;
         let (wx0, wx1, wy0, wy1) = (v.vx0 / TILE_PX, v.vx1 / TILE_PX, (v.vy0 - lay.top) / TILE_PX, (v.vy1 - lay.top) / TILE_PX + 2.0);
         let d = self.dims.get(&v.d_id).expect("prepared");
         let grid_lights = self.src.query_lights(&d.lights, wx0, wy0, wx1, wy1);
         let mut cand: Vec<Cand> = vec![];
-        let mut seen: JsSet<String> = JsSet::new();
+        let mut seen: HashSet<String> = HashSet::new();
         for l in grid_lights.iter().chain(f.lights.iter()) {
             let ly = l.y - l.z;
             if l.x + l.r < wx0 || l.x - l.r > wx1 || ly + l.r < wy0 || ly - l.r > wy1 {
                 continue;
             }
             let key = l.id.clone().unwrap_or_else(|| format!("{},{},{}", to_js_string(l.x), to_js_string(l.y), to_js_string(l.z)));
-            if seen.has(&key) {
+            if !seen.insert(key.clone()) {
                 continue;
             }
-            seen.add(key.clone());
             let cov = ((min(wx1, l.x + l.r) - max(wx0, l.x - l.r)) * (min(wy1, ly + l.r) - max(wy0, ly - l.r))) / (4.0 * l.r * l.r);
             let prev = self.light_w.get(&key).copied().unwrap_or(0.0);
             let score = (l.c[0] + l.c[1] + l.c[2]) * l.r * l.r * max(0.05, cov) * (if prev > 0.0 { 1.35 } else { 1.0 });
@@ -345,21 +348,16 @@ impl<S: FrameSources> LitRenderer<S> {
             let prev = self.light_w.get(&c.key).copied().unwrap_or(0.0);
             let w = if (k as f64) < max_n { min(1.0, prev + step) } else { max(0.0, prev - step) };
             if w > 0.0 {
-                self.light_w.set(c.key.clone(), w);
+                self.light_w.insert(c.key.clone(), w);
                 act.push((c.l, w, c.score));
             } else {
-                self.light_w.delete(&c.key);
+                self.light_w.remove(&c.key);
             }
         }
-        let keys: Vec<String> = self.light_w.keys().cloned().collect();
-        for key in keys {
-            if !seen.has(&key) {
-                self.light_w.delete(&key); // off screen: gone at once
-            }
-        }
+        self.light_w.retain(|key, _| seen.contains(key)); // off screen: gone at once
         act.sort_by(|a, b| jsnum::ordering(b.2 * b.1 - a.2 * a.1));
-        nl = min(MAX_LIGHTS as f64, act.len() as f64);
-        for (i, &(l, w, _)) in act.iter().take(nl as usize).enumerate() {
+        let nl = MAX_LIGHTS.min(act.len());
+        for (i, &(l, w, _)) in act.iter().take(nl).enumerate() {
             for (j, x) in [l.x, l.y, l.z, l.r].into_iter().enumerate() {
                 self.lp[i * 4 + j] = x as f32;
             }
@@ -386,22 +384,19 @@ impl<S: FrameSources> LitRenderer<S> {
             }
             let u = p.life / p.max;
             let mut a = jsnum::math::min_n(&[1.0, u * 5.0, (1.0 - u) * 4.0]);
-            if p.k == "firefly" {
-                a *= 0.55 + 0.45 * sin(f.t * 4.0 + p.ph * 5.0);
-            }
-            if p.k == "glint" || p.k == "sparkle" {
-                a *= sin(u * std::f64::consts::PI) * 1.4;
-            }
-            if p.k == "wisp" {
-                a *= 0.12;
+            match p.k {
+                PKind::Firefly => a *= 0.55 + 0.45 * sin(f.t * 4.0 + p.ph * 5.0),
+                PKind::Glint | PKind::Sparkle => a *= sin(u * std::f64::consts::PI) * 1.4,
+                PKind::Wisp => a *= 0.12,
+                _ => {}
             }
             let c = self.rgb(&p.col);
             let o = n * 7;
             let pd = &mut self.point_data;
             pd[o] = ((p.x * TILE_PX) * k + v.off_x) as f32;
             pd[o + 1] = ((p.y * TILE_PX + v.lay.top) * k + v.off_y) as f32;
-            pd[o + 2] = max(2.0, (if p.k == "wisp" { p.size * 0.8 } else { p.size * 0.9 }) * zs) as f32;
-            pd[o + 3] = (max(0.0, a) * (if p.k == "snow" || p.k == "leaf" { 0.7 } else { 1.3 })) as f32;
+            pd[o + 2] = max(2.0, (if p.k == PKind::Wisp { p.size * 0.8 } else { p.size * 0.9 }) * zs) as f32;
+            pd[o + 3] = (max(0.0, a) * (if matches!(p.k, PKind::Snow | PKind::Leaf) { 0.7 } else { 1.3 })) as f32;
             pd[o + 4] = c[0] as f32;
             pd[o + 5] = c[1] as f32;
             pd[o + 6] = c[2] as f32;
@@ -484,12 +479,11 @@ impl<S: FrameSources> LitRenderer<S> {
         gl.uniform1f(pc.u("uContrast"), (mood.contrast * g.contrast) as f32);
         gl.uniform1f(pc.u("uVig"), (mood.vig * g.vignette) as f32);
         gl.uniform1f(pc.u("uExp"), (mood.exposure * g.exposure) as f32);
-        let tone = match g.tone_map.as_str() {
-            "filmic" => 0,
-            "reinhard" => 1,
-            "punchy" => 2,
-            "none" => 3,
-            _ => 0,
+        let tone = match g.tone_map {
+            ToneMap::Filmic => 0,
+            ToneMap::Reinhard => 1,
+            ToneMap::Punchy => 2,
+            ToneMap::None => 3,
         };
         gl.uniform1i(pc.u("uTone"), tone);
         gl.uniform1f(pc.u("uTime"), f.t as f32);

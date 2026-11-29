@@ -3,6 +3,10 @@
 
 use crate::sources::{DimMetaIn, Light, Sun};
 use canon::Canon;
+use pcore::types::Dir;
+use render::graphics::{LightShadows, Outline, PixelSnap, Shadows, ToneMap};
+use render::particles::PKind;
+use render::util::Rgb;
 
 /// `ObjDraw`
 pub struct ObjDraw<'a, O> {
@@ -14,7 +18,7 @@ pub struct ObjDraw<'a, O> {
 }
 
 /// `Actor`: an animated character (NPCs, enemies, the player marker)
-#[derive(Canon, Clone, Debug, Default, PartialEq)]
+#[derive(Canon, Clone, Debug, PartialEq)]
 pub struct Actor {
     /// creature kind (see bake/creatures.ts)
     pub kind: String,
@@ -22,23 +26,39 @@ pub struct Actor {
     pub x: f64,
     pub y: f64,
     pub tile: f64,
-    /// `Dir | 'w'`
-    pub dir: String,
-    /// `'idle' | 'walk'`
-    pub clip: String,
+    pub dir: Dir,
+    pub clip: Clip,
     /// animation time in seconds
     pub at: f64,
-    pub tint: Vec<f64>,
+    pub tint: Rgb,
     /// emissive scale
     pub e: f64,
     /// 0..1 fade
     pub alpha: f64,
 }
 
+/// `'idle' | 'walk'`
+#[derive(Canon, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[canon(rename_all = "lowercase")]
+pub enum Clip {
+    #[default]
+    Idle,
+    Walk,
+}
+
+impl From<Clip> for bake::creatures::ClipName {
+    fn from(c: Clip) -> Self {
+        match c {
+            Clip::Idle => Self::Idle,
+            Clip::Walk => Self::Walk,
+        }
+    }
+}
+
 /// A particle (`P` in particles.ts), the fields the renderer reads.
-#[derive(Canon, Clone, Debug, Default, PartialEq)]
+#[derive(Canon, Clone, Debug, PartialEq)]
 pub struct Particle {
-    pub k: String,
+    pub k: PKind,
     pub x: f64,
     pub y: f64,
     pub life: f64,
@@ -60,7 +80,7 @@ pub struct Cam {
 #[derive(Canon, Clone, Debug, Default, PartialEq)]
 pub struct Gfx {
     pub exposure: f64,
-    pub tone_map: String,
+    pub tone_map: ToneMap,
     pub ambient: f64,
     pub sun_strength: f64,
     pub point_lights: f64,
@@ -68,8 +88,7 @@ pub struct Gfx {
     pub bloom: f64,
     pub bloom_threshold: f64,
     pub bloom_radius: f64,
-    /// `'baked' | 'flat' | 'off'`
-    pub shadows: String,
+    pub shadows: Shadows,
     pub shadow_strength: f64,
     pub shadow_softness: f64,
     pub terrain_shadows: bool,
@@ -97,17 +116,29 @@ pub struct Gfx {
     pub vignette: f64,
     pub fog_darkness: f64,
     pub fog_desaturation: f64,
-    /// `'world' | 'screen' | 'none'`
-    pub pixel_snap: String,
+    pub pixel_snap: PixelSnap,
     pub animation_fps: f64,
-    /// `'off' | 'subtle' | 'strong'`
-    pub outline_creatures: String,
-    pub outline_objects: String,
-    pub outline_props: String,
-    /// `'off' | '4' | '8' | 'all'`
-    pub light_shadows: String,
+    pub outline_creatures: Outline,
+    pub outline_objects: Outline,
+    pub outline_props: Outline,
+    pub light_shadows: LightShadows,
     pub light_shadows_zoom: f64,
     pub light_shadows_softness: f64,
+}
+
+impl From<&render::graphics::Gfx> for Gfx {
+    fn from(g: &render::graphics::Gfx) -> Self {
+        Self {
+            exposure: g.exposure, tone_map: g.tone_map, ambient: g.ambient, sun_strength: g.sun_strength, point_lights: g.point_lights, max_lights: g.max_lights,
+            bloom: g.bloom, bloom_threshold: g.bloom_threshold, bloom_radius: g.bloom_radius, shadows: g.shadows, shadow_strength: g.shadow_strength, shadow_softness: g.shadow_softness,
+            terrain_shadows: g.terrain_shadows, contact_shadows: g.contact_shadows, depth_overworld: g.depth_overworld, depth_underworld: g.depth_underworld, depth_sky: g.depth_sky, depth_interior: g.depth_interior,
+            detail_distance: g.detail_distance, detail_fade: g.detail_fade, dither: g.dither, mipmaps: g.mipmaps, render_scale: g.render_scale, max_pixels: g.max_pixels,
+            water: g.water, water_foam: g.water_foam, water_glint: g.water_glint, water_glint_density: g.water_glint_density, water_glint_size: g.water_glint_size, water_glint_crest: g.water_glint_crest,
+            water_glint_low_sun: g.water_glint_low_sun, water_glint_lights: g.water_glint_lights, saturation: g.saturation, contrast: g.contrast, vignette: g.vignette, fog_darkness: g.fog_darkness,
+            fog_desaturation: g.fog_desaturation, pixel_snap: g.pixel_snap, animation_fps: g.animation_fps, outline_creatures: g.outline_creatures, outline_objects: g.outline_objects, outline_props: g.outline_props,
+            light_shadows: g.light_shadows, light_shadows_zoom: g.light_shadows_zoom, light_shadows_softness: g.light_shadows_softness,
+        }
+    }
 }
 
 /// `LitFrame`

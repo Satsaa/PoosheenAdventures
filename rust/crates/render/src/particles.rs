@@ -53,13 +53,13 @@ pub struct POpts {
 #[derive(Canon, Clone, Debug, PartialEq)]
 pub struct Particles {
     pub list: Vec<P>,
-    pub cap: f64,
+    pub cap: usize,
     pub density: f64,
 }
 
 impl Default for Particles {
     fn default() -> Self {
-        Self { list: Vec::new(), cap: 300.0, density: 1.0 }
+        Self { list: Vec::new(), cap: 300, density: 1.0 }
     }
 }
 
@@ -78,7 +78,7 @@ impl Particles {
 
     #[allow(clippy::approx_constant)] // (6.28 as the TS writes it, not 2 pi)
     pub fn add(&mut self, k: PKind, x: f64, y: f64, o: POpts) {
-        if self.list.len() as f64 >= self.cap {
+        if self.list.len() >= self.cap {
             return;
         }
         let ph = random() * 6.28;
@@ -95,7 +95,7 @@ impl Particles {
         // spawn density independent of zoom, with a ceiling
         let tries = math::min(28.0, math::round(math::min(14.0, math::max(1.0, area * dt * 0.05)) * self.density));
         let mut k = 0.0;
-        while k < tries && (self.list.len() as f64) < self.cap {
+        while k < tries && self.list.len() < self.cap {
             k += 1.0;
             let fx = vx0 + random() * (vx1 - vx0);
             let fy = vy0 + random() * (vy1 - vy0) + dr.max_ve * dr.h_t * 0.5;

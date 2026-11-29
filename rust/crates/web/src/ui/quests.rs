@@ -5,7 +5,7 @@ use super::shared::{chip, phase_mark, phase_of, phase_only, req_ok, req_phases, 
 use super::tab::{TabCtx, TabView};
 use super::tree::css_escape;
 use crate::dom::{append, h, query_all, replace_children, set_hidden, set_text};
-use jsnum::{to_js_string, JsSet};
+use jsnum::to_js_string;
 use pcore::req::fmt_req;
 use pcore::types::{Phase, Req};
 use pcore::view::WorldState;
@@ -46,9 +46,7 @@ fn paint_out(o: &OutTag, state: &WorldState) {
 }
 
 fn phases_of(r: &Req) -> Vec<Phase> {
-    let mut s = JsSet::new();
-    req_phases(r, &mut s);
-    s.iter().copied().collect()
+    req_phases(r)
 }
 
 impl QuestsTab {

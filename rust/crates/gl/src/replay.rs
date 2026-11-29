@@ -30,7 +30,7 @@ struct GhostArgs {
     meta: u32,
 }
 
-#[derive(Canon, Default)]
+#[derive(Canon)]
 struct ObjArgs {
     o: GoldenObj,
     done: bool,
@@ -38,12 +38,12 @@ struct ObjArgs {
     alpha: f64,
 }
 
-#[derive(Canon, Default)]
+#[derive(Canon)]
 struct ParticleArgs {
     list: Vec<Particle>,
 }
 
-#[derive(Canon, Default)]
+#[derive(Canon)]
 struct FrameArgs {
     dim: u32,
     meta: u32,

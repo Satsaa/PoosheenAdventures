@@ -2,7 +2,6 @@
 //! `setState`, `setGhost`, `focus`, `fitAll`, `resize`).
 
 use crate::dom::win;
-use crate::engine::via;
 use crate::map_state::{Cam, Fade, MapState};
 use crate::map_view::MapView;
 use jsnum::math;
@@ -74,7 +73,7 @@ impl MapView {
         let i = &self.0;
         let mut st = i.st.borrow_mut();
         st.g = gfx(g);
-        st.gl_g = via(&st.g);
+        st.gl_g = (&st.g).into();
         let gg = &st.g;
         let mut reset = false;
         if set_wall_shape(WallShape { room: gg.face_room, south: gg.face_south, north: gg.face_north, side: gg.face_side, lip: gg.wall_lip }) {
@@ -99,7 +98,7 @@ impl MapView {
         let mut st = i.st.borrow_mut();
         st.mask_dirty = true;
         st.particles.density = st.g.particles;
-        st.particles.cap = math::round(300.0 * math::min(1.5, st.g.particles));
+        st.particles.cap = math::round(300.0 * math::min(1.5, st.g.particles)) as usize;
         drop(st);
         i.start();
     }
@@ -107,7 +106,6 @@ impl MapView {
     pub fn set_time(&self, h: f64) {
         let mut st = self.0.st.borrow_mut();
         st.sun = sun_at(h);
-        st.gl_sun = via(&st.sun);
         drop(st);
         self.0.start();
     }

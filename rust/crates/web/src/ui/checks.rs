@@ -4,7 +4,7 @@
 use super::shared::{enemy_summary, phase_glyph, req_phases, Sel};
 use super::tab::{TabCtx, TabView};
 use crate::dom::{h, replace_children, set_style, set_text, toggle_class, Kid};
-use jsnum::{to_js_string, JsSet};
+use jsnum::to_js_string;
 use pcore::req::TIME_ITEM;
 use pcore::settings::count_changes;
 use pcore::types::{Phase, Req};
@@ -144,9 +144,7 @@ impl ChecksTab {
 }
 
 fn timed(r: &Req) -> bool {
-    let mut s: JsSet<Phase> = JsSet::new();
-    req_phases(r, &mut s);
-    !s.is_empty()
+    !req_phases(r).is_empty()
 }
 
 impl TabView for ChecksTab {

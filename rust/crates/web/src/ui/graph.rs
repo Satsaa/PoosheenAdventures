@@ -10,8 +10,9 @@ use super::tree::css_escape;
 use crate::dom::{append, h, query_all, replace_children, s, toggle_class, El};
 use jsnum::coll::cmp_utf16;
 use jsnum::math::hypot2;
-use indexmap::IndexSet;
-use jsnum::{to_fixed, to_js_string, JsMap, JsSet};
+use indexmap::{IndexMap, IndexSet};
+use jsnum::{to_fixed, to_js_string};
+use std::collections::HashSet;
 use pcore::req::{fmt_req, req_items, TIME_ITEM};
 use pcore::types::{Edge, GateKind, HKind, HNode, Phase, Req, World};
 use std::cell::{Cell, RefCell};
@@ -169,11 +170,12 @@ impl TabView for GraphTab {
         let edge_layer = s("g").a("class", "pa-g-edges").el();
         let label_layer = s("g").a("class", "pa-g-elabels").el();
         let node_id = |l: &String| ix.loc_node.get(l).expect("region edge").id.clone();
-        let mut groups: JsMap<String, Vec<&Edge>> = JsMap::new();
+        // (drawn in the order first seen)
+        let mut groups: IndexMap<(String, String), Vec<&Edge>> = IndexMap::new();
         for e in &ll.region_edges {
             let (a, b) = (node_id(&e.a), node_id(&e.b));
-            let k = if cmp_utf16(&a, &b) == Ordering::Less { format!("{a}|{b}") } else { format!("{b}|{a}") };
-            groups.get_or_insert_with(k, Vec::new).push(e);
+            let k = if cmp_utf16(&a, &b) == Ordering::Less { (a, b) } else { (b, a) };
+            groups.entry(k).or_default().push(e);
         }
         let mut pending: Vec<Pending> = Vec::new();
         let mut recs: Vec<EdgeRec> = Vec::new();
@@ -226,9 +228,7 @@ impl TabView for GraphTab {
                 );
                 let hit = s("path").a("d", &d).a("class", "pa-g-hit");
                 append(&edge_layer, s("g").a("class", "pa-g-e").a("data-edge", &e.id).k(s("title").k(title)).k(hit).k(path.clone()));
-                let mut ph: JsSet<Phase> = JsSet::new();
-                req_phases(&e.req, &mut ph);
-                let phases: Vec<Phase> = ph.iter().copied().collect();
+                let phases: Vec<Phase> = req_phases(&e.req);
                 recs.push(EdgeRec { e: (*e).clone(), path, reach, label: None, timed: !phases.is_empty() });
                 if !label.is_empty() {
                     let mut items = IndexSet::new();
@@ -261,12 +261,7 @@ impl TabView for GraphTab {
             append(&svg, l);
         }
         
-        let mut used: JsSet<String> = JsSet::new();
-        for nd in ll.nodes.values() {
-            for st in &nd.sats {
-                used.add(st.place.meta.place_kind.clone().unwrap_or_default());
-            }
-        }
+        let used: HashSet<&str> = ll.nodes.values().flat_map(|nd| &nd.sats).map(|st| st.place.meta.place_kind.as_deref().unwrap_or_default()).collect();
         let lg = |i: El, t: &str| h("span").a("class", "pa-lg").k(i).k(t);
         let legend = h("div")
             .a("class", "pa-legend")
@@ -278,7 +273,7 @@ impl TabView for GraphTab {
             .k(lg(h("i").a("class", "pa-lg-ring"), "new this sphere"))
             .k(lg(h("i").a("class", "pa-lg-dot is-dim"), "not reachable yet"))
             .ko((!ix.enemies.is_empty()).then(|| lg(h("i").a("class", "pa-lg-threat"), "enemies")))
-            .ks(PLACES.iter().filter(|p| used.has(p.0)).map(|p| lg(h("b").a("class", "pa-lg-sat").k(p.1), p.2)));
+            .ks(PLACES.iter().filter(|p| used.contains(p.0)).map(|p| lg(h("b").a("class", "pa-lg-sat").k(p.1), p.2)));
 
         let counts = h("p")
             .a("class", "pa-note")

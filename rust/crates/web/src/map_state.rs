@@ -144,9 +144,9 @@ pub(crate) struct St {
     pub sorted_objs: Vec<usize>,
     pub fades: HashMap<String, Fade>,
     pub g: Gfx,
+    /// `g` as the renderer takes it
     pub gl_g: gl::frame::Gfx,
     pub sun: Sun,
-    pub gl_sun: gl::sources::Sun,
     pub gl_failed: bool,
     pub gl_canvas: Option<HtmlCanvasElement>,
     pub mask_dirty: bool,

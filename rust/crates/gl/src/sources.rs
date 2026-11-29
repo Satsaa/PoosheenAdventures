@@ -7,14 +7,18 @@
 //! The golden source (`crate::golden`) replays what the TS engine returned; the real engine
 //! (render, bake crates) implements the trait over its own state.
 
-use canon::{Canon, F32a, I16a, U8a};
-use pcore::types::{Dimension, MapObject};
+use bake::creatures::{ClipName, Dir};
+use canon::{Canon, F32a, U8a};
+use pcore::types::{DimKind, Dimension, GateKind, MapObject, ObjKind};
+
+pub use render::compose::Layout;
+pub use render::lights::{Light, Mood, Sun};
+pub use render::water::WaterInfo;
 
 /// What the renderer reads of a dimension (`Dimension` in core/types.ts).
 pub trait DimView {
     fn id(&self) -> &str;
-    /// `'overworld' | 'underworld' | 'sky' | 'interior'`
-    fn kind(&self) -> &str;
+    fn kind(&self) -> DimKind;
     fn w(&self) -> f64;
     fn h(&self) -> f64;
     fn ground(&self) -> &[u8];
@@ -24,14 +28,8 @@ impl DimView for Dimension {
     fn id(&self) -> &str {
         &self.id
     }
-    fn kind(&self) -> &str {
-        use pcore::types::DimKind::*;
-        match self.kind {
-            Overworld => "overworld",
-            Underworld => "underworld",
-            Sky => "sky",
-            Interior => "interior",
-        }
+    fn kind(&self) -> DimKind {
+        self.kind
     }
     fn w(&self) -> f64 {
         self.w as f64
@@ -48,15 +46,8 @@ impl DimView for Dimension {
 pub trait ObjView {
     fn x(&self) -> f64;
     fn y(&self) -> f64;
-    /// `o.kind === kind`
-    fn kind_is(&self, kind: &str) -> bool;
-    /// `o.gate === gate`
-    fn gate_is(&self, gate: &str) -> bool;
-}
-
-/// a string union as the TS writes it
-fn is_str<T: Canon>(v: &T, s: &str) -> bool {
-    matches!(v.to_cv(), canon::CV::Str(x) if x == s)
+    fn kind(&self) -> ObjKind;
+    fn gate(&self) -> Option<GateKind>;
 }
 
 impl ObjView for MapObject {
@@ -66,11 +57,11 @@ impl ObjView for MapObject {
     fn y(&self) -> f64 {
         self.y
     }
-    fn kind_is(&self, kind: &str) -> bool {
-        is_str(&self.kind, kind)
+    fn kind(&self) -> ObjKind {
+        self.kind
     }
-    fn gate_is(&self, gate: &str) -> bool {
-        self.gate.as_ref().is_some_and(|g| is_str(g, gate))
+    fn gate(&self) -> Option<GateKind> {
+        self.gate
     }
 }
 
@@ -112,34 +103,14 @@ pub struct Frame {
     pub ty: f64,
 }
 
-/// `WallPatterns` (core/shape.ts)
-#[derive(Canon, Clone, Debug, Default, PartialEq)]
-pub struct WallPatterns {
-    pub main: Vec<f64>,
-    pub lip: Vec<f64>,
-}
-
-/// `Layout` (compose.ts)
-#[derive(Canon, Clone, Debug, Default, PartialEq)]
-pub struct Layout {
-    #[canon(rename = "W")]
-    pub w: f64,
-    #[canon(rename = "H")]
-    pub h: f64,
-    pub top: f64,
-    pub lift_px: I16a,
-    pub void_lift_px: f64,
-    pub max_lift_px: f64,
-    pub kind: Option<U8a>,
-    pub walls: Option<WallPatterns>,
-    pub fits: Option<U8a>,
-    pub stand_px: Option<I16a>,
-}
-
 /// `standOf` (compose.ts): lift of the ground under a prop, object or creature standing on tile i.
+/// (0 off the map, as reading past a typed array is in the TS)
 pub fn stand_of(lay: &Layout, i: f64) -> f64 {
-    let at = |a: &I16a| if i >= 0.0 && (i as usize) < a.len() && i.fract() == 0.0 { Some(a[i as usize] as f64) } else { None };
-    (if lay.stand_px.is_some() { lay.stand_px.as_ref().and_then(at) } else { at(&lay.lift_px) }).unwrap_or(0.0)
+    if i >= 0.0 && i.fract() == 0.0 {
+        render::compose::stand_of(lay, i as usize)
+    } else {
+        0.0
+    }
 }
 
 /// `Overview` (overview.ts), without its timing
@@ -153,63 +124,6 @@ pub struct Overview {
     pub nrm: Option<U8a>,
     pub emi: Option<U8a>,
     pub tid: Option<U8a>,
-}
-
-/// `Light` (lights.ts)
-#[derive(Canon, Clone, Debug, Default, PartialEq)]
-pub struct Light {
-    pub x: f64,
-    pub y: f64,
-    pub z: f64,
-    pub r: f64,
-    pub c: Vec<f64>,
-    pub pulse: f64,
-    pub id: Option<String>,
-}
-
-/// `WaterInfo` (water.ts)
-#[derive(Canon, Clone, Debug, Default, PartialEq)]
-pub struct WaterInfo {
-    pub kind: U8a,
-    pub flow: U8a,
-    pub dist: U8a,
-}
-
-/// `Mood` (lights.ts)
-#[derive(Canon, Clone, Debug, Default, PartialEq)]
-pub struct Mood {
-    pub exposure: f64,
-    pub outdoor: bool,
-    pub key_dir: Vec<f64>,
-    pub key_col: Vec<f64>,
-    pub amb_top: Vec<f64>,
-    pub amb_bot: Vec<f64>,
-    pub bg0: Vec<f64>,
-    pub bg1: Vec<f64>,
-    pub fog_tint: Vec<f64>,
-    pub rock: f64,
-    pub shadow_len: f64,
-    pub bloom: f64,
-    pub bloom_thr: f64,
-    pub sat: f64,
-    pub contrast: f64,
-    pub vig: f64,
-    pub shadow_tint: Vec<f64>,
-    pub high_tint: Vec<f64>,
-    pub haze: f64,
-    pub haze_col: Vec<f64>,
-    pub ghost_tint: Vec<f64>,
-}
-
-/// `Sun` (lights.ts)
-#[derive(Canon, Clone, Debug, Default, PartialEq)]
-pub struct Sun {
-    pub dir: Vec<f64>,
-    pub key_col: Vec<f64>,
-    pub amb: f64,
-    pub amb_tint: Vec<f64>,
-    pub night: f64,
-    pub shadow_k: f64,
 }
 
 /// `PropLook` (props.ts)
@@ -330,7 +244,7 @@ pub trait FrameSources {
     /// `charAtlas(...).markAll()`
     fn char_mark_all(&mut self);
     /// `ca.get(kind, clip, dir)`
-    fn char_get(&mut self, kind: &str, clip: &str, dir: &str) -> Option<CharFrames>;
+    fn char_get(&mut self, kind: &str, clip: ClipName, dir: Dir) -> Option<CharFrames>;
     /// `ca.request(kind)`
     fn char_request(&mut self, kind: &str);
     /// `ca.step(budgetMs)`

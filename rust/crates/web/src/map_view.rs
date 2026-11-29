@@ -5,7 +5,6 @@
 //! canvas inserted beneath the given canvas.
 
 use crate::dom::{self, doc, win};
-use crate::engine::via;
 use gl::engine::EngineSources;
 use gl::renderer::LitRenderer;
 use jsnum::math;
@@ -62,9 +61,8 @@ pub fn create_map_view(canvas: HtmlCanvasElement, on_pick: Option<PickFn>) -> Ma
         fresh_t0: -1.0,
         sorted_objs: Vec::new(),
         fades: HashMap::new(),
-        gl_g: via(&g),
+        gl_g: (&g).into(),
         g,
-        gl_sun: via(&sun),
         sun,
         gl_failed: false,
         gl_canvas: None,

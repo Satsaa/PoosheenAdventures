@@ -5,8 +5,8 @@
 
 use canon::{Canon, U8a};
 use content::{tile, WaterKind, T};
-use jsnum::{JsMap, JsSet, NumKey};
 use pcore::types::{Dimension, Dir, GateKind, MapObject, ObjKind};
+use std::collections::HashMap;
 
 /// per-tile water kind
 pub mod wk {
@@ -27,7 +27,7 @@ fn dir_code(d: Option<Dir>) -> u8 {
     }
 }
 
-#[derive(Canon, Clone, Debug, PartialEq)]
+#[derive(Canon, Clone, Debug, Default, PartialEq)]
 pub struct WaterInfo {
     pub kind: U8a,
     pub flow: U8a,
@@ -148,10 +148,10 @@ pub fn compute_water(dim: &Dimension, ve: &[f32]) -> WaterInfo {
     // components: rivers are long thin bands (thickness <= ~4.5), ponds / lakes are not
     let mut comp = vec![-1i64; n];
     // (looked up only, never iterated)
-    let mut fall_dir: JsMap<usize, u8> = JsMap::new();
+    let mut fall_dir: HashMap<usize, u8> = HashMap::new();
     for o in &dim.objects {
         if is_waterfall(o) && o.x >= 0.0 && o.y >= 0.0 && o.x < dim.w as f64 && o.y < dim.h as f64 {
-            fall_dir.set((o.y * dim.w as f64 + o.x) as usize, dir_code(o.dir));
+            fall_dir.insert((o.y * dim.w as f64 + o.x) as usize, dir_code(o.dir));
         }
     }
     let mut q: Vec<usize> = Vec::new();
@@ -164,15 +164,17 @@ pub fn compute_water(dim: &Dimension, ve: &[f32]) -> WaterInfo {
         q.push(s);
         comp[s] = id;
         let mut thick = 0.0;
-        let mut levels: JsSet<NumKey> = JsSet::new();
+        // (whether the component's water stands at more than one level)
+        let level = ve[s];
+        let mut levels = false;
         let mut falls = 0;
         let mut k = 0;
         while k < q.len() {
             let i = q[k];
             k += 1;
             thick += f64::from(hr[i].min(vr[i]));
-            levels.add(NumKey::new(f64::from(ve[i])));
-            if fall_dir.has(&i) {
+            levels |= ve[i] != level;
+            if fall_dir.contains_key(&i) {
                 falls += 1;
             }
             let (x, y) = (i % w, i / w);
@@ -194,7 +196,7 @@ pub fn compute_water(dim: &Dimension, ve: &[f32]) -> WaterInfo {
             }
         }
         let avg_thick = thick / q.len() as f64;
-        let river = q.len() >= 16 && (avg_thick <= 4.5 || levels.len() > 1 || falls > 0);
+        let river = q.len() >= 16 && (avg_thick <= 4.5 || levels || falls > 0);
         for &i in &q {
             kind[i] = if river { wk::RIVER } else { wk::CALM };
         }

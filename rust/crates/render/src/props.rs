@@ -12,7 +12,8 @@ use bake::parity::frame_cv;
 use bake::sheet::Frame;
 use canon::{Canon, U32a, CV};
 use content::{is_building, is_standing, prop_key, T};
-use jsnum::{math, JsMap};
+use indexmap::IndexMap;
+use jsnum::math;
 use pcore::types::{DimKind, Dimension};
 
 pub const CELL: f64 = 32.0;
@@ -29,13 +30,13 @@ pub struct PropGrid {
     pub start: U32a,
     pub idx: U32a,
     pub count: usize,
-    /** per building tile: structure index (or -1), only for tiles listed in houseOf */
-    pub house_of: JsMap<usize, f64>,
+    /** per building tile: structure index; the dump lists them in the order they were set */
+    pub house_of: IndexMap<usize, usize>,
 }
 
 impl Canon for PropGrid {
     fn to_cv(&self) -> CV {
-        let house = CV::Map(self.house_of.iter().map(|(k, v)| (CV::Num(*k as f64), CV::Num(*v))).collect());
+        let house = CV::Map(self.house_of.iter().map(|(&k, &v)| (CV::Num(k as f64), CV::Num(v as f64))).collect());
         CV::Obj(vec![
             ("cols".into(), CV::Num(self.cols as f64)),
             ("rows".into(), CV::Num(self.rows as f64)),
@@ -85,10 +86,10 @@ pub fn build_prop_grid(dim: &Dimension) -> PropGrid {
             fill[c] += 1;
         }
     }
-    let mut house_of = JsMap::new();
+    let mut house_of = IndexMap::new();
     for (k, s) in dim.structures.iter().flatten().enumerate() {
         for &t in &s.tiles {
-            house_of.set(t, k as f64);
+            house_of.insert(t, k);
         }
     }
     PropGrid { cols, rows, start, idx, count: total, house_of }
@@ -152,14 +153,13 @@ pub fn prop_look(dim: &Dimension, g: &PropGrid, i: usize, sheet: &dyn FrameSet, 
     let (d, w) = (dim.deco[i], dim.w);
     let (x, y) = (i % w, i / w);
     if is_building(d) {
-        let house = |j: usize| g.house_of.get(&j).copied().unwrap_or(-1.0);
+        let house = |j: usize| g.house_of.get(&j).copied();
         let is_h = |xx: i64, yy: i64| {
             xx >= 0 && yy >= 0 && xx < w as i64 && yy < dim.h as i64 && is_building(dim.deco[yy as usize * w + xx as usize]) && house(yy as usize * w + xx as usize) == house(i)
         };
         let (xi, yi) = (x as i64, y as i64);
         let mask = (if is_h(xi, yi - 1) { 1 } else { 0 }) | (if is_h(xi + 1, yi) { 2 } else { 0 }) | (if is_h(xi, yi + 1) { 4 } else { 0 }) | (if is_h(xi - 1, yi) { 8 } else { 0 });
-        let hi = house(i);
-        let st = if hi >= 0.0 { dim.structures.as_ref().and_then(|s| s.get(hi as usize)) } else { None };
+        let st = house(i).and_then(|k| dim.structures.as_ref()?.get(k));
         let style = st.map_or("timber-red", |s| s.style.as_str());
         let wall = if style.contains("stone") || style.contains("marble") { "stone" } else { "plaster" };
         let floors = math::max(1.0, math::min(2.0, st.map_or(1.0, |s| f64::from(s.floors))));
