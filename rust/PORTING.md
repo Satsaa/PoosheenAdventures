@@ -67,6 +67,13 @@ Bugs and oddities the port found in the TS, fixed in the Rust engine once it was
   the lints and the page's map never saw them, and their edges led outside the graph. The tunnel's
   zones are now added to the list as it is dug. Test: `gen/tests/fixed_after_parity.rs`
   `tunnel_rooms_are_graph_zones`.
+- **Holes in `dim.regions`** (gen, `placeFeatures`). A region with no free walkable tile for its
+  anchor was reported as a problem and then skipped, leaving a hole in the map's region list
+  (`undefined`, dumped as `null`) for every reader of `dim.regions[dim.region[i]]` to trip on. It
+  is now still listed, at its tile nearest its middle (the problem is still reported, and no zone
+  is anchored there). The placeholder entries and the dump's `null` patching are gone, and
+  `set_region` refuses to make a hole. Tests: `gen/tests/fixed_after_parity.rs`
+  `every_region_is_listed`, `set_region_lists_regions_in_order`.
 - **A corner fill taken back kept the wall's lip** (gen, `fill_corners`). A floor tile in a cave
   corner is raised to wall, then put back when the result is not a clean corner; the put-back
   restored ground, level, solidity and zone, but not the lip `raise` had copied from the wall, so a

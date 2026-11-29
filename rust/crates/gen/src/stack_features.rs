@@ -163,6 +163,19 @@ pub fn place_features(ctx: &mut Ctx, sts: &mut [ST], drop: &mut dyn FnMut(&mut C
             }
             if best < 0 {
                 st.problems.push(format!("{} has no walkable tile", r.name));
+                // the region is still listed (every index of `dim.regions` names its region), at the
+                // tile of it nearest its middle, walkable or not; with no zone anchored there
+                let own: Vec<usize> = (0..st.dim.region.len()).filter(|&i| st.dim.region[i] == r.idx as i16).collect();
+                let pool = if tiles.is_empty() { &own } else { tiles };
+                let len = math::max(1.0, pool.len() as f64);
+                let (cx, cy) = (pool.iter().fold(0.0, |a, &i| a + (i % w) as f64) / len, pool.iter().fold(0.0, |a, &i| a + (i / w) as f64) / len);
+                let at = pool.iter().copied().min_by(|&i, &j| {
+                    let d = |i: usize| math::abs((i % w) as f64 - cx) + math::abs((i / w) as f64 - cy);
+                    d(i).total_cmp(&d(j))
+                });
+                let (x, y) = at.map_or((cx, cy), |i| ((i % w) as f64, (i / w) as f64));
+                let info = RegionInfo { id: r.id.clone(), name: r.name.clone(), biome: r.biome.name().into(), elev: r.elev, x, y, color: r.color.clone() };
+                set_region(&mut st.dim, r.idx, info);
                 continue;
             }
             let best = best as usize;
