@@ -25,7 +25,6 @@ pub(crate) struct O {
     pub pad_x: Option<f64>,
     pub fh: Option<f64>,
     pub z_min: Option<f64>,
-    pub outline: Option<f64>,
     pub grain: Option<f64>,
 }
 
@@ -35,10 +34,6 @@ pub(crate) fn o(z_max: f64, pad_x: f64) -> O {
 }
 
 impl O {
-    pub fn outline(mut self, v: f64) -> Self {
-        self.outline = Some(v);
-        self
-    }
     pub fn grain(mut self, v: f64) -> Self {
         self.grain = Some(v);
         self
@@ -62,7 +57,6 @@ pub(crate) fn model(mats: Vec<Mat>, parts: Vec<Part>, o: O) -> Model {
         pad_x: o.pad_x,
         z_max: o.z_max,
         z_min: o.z_min,
-        outline: o.outline,
         grain: o.grain,
         mats,
         sdf: Rc::new(move |x, y, z| {
@@ -277,7 +271,7 @@ fn tuft(a: &DecoArgs) -> Model {
             },
             0.0,
         )],
-        o(0.32, 0.05).outline(0.75),
+        o(0.32, 0.05),
     )
 }
 
@@ -316,7 +310,7 @@ fn flower(a: &DecoArgs) -> Model {
                 1.0,
             ),
         ],
-        o(0.22, 0.05).outline(0.7),
+        o(0.22, 0.05),
     )
 }
 
@@ -446,7 +440,7 @@ fn reed(a: &DecoArgs) -> Model {
                 1.0,
             ),
         ],
-        o(0.7, 0.05).outline(0.7),
+        o(0.7, 0.05),
     )
 }
 
@@ -550,7 +544,7 @@ pub fn house_piece(mask: u32, floors: u32, wall: &str) -> Model {
             mat(&["#ffb040", "#ffd27a"]).emit([255.0, 165.0, 60.0]),
         ],
         parts,
-        o(wall_h + max_rise + px, 1.0 / 16.0).outline(0.0).grain(0.25),
+        o(wall_h + max_rise + px, 1.0 / 16.0).grain(0.25),
     )
 }
 

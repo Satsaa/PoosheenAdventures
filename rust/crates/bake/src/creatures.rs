@@ -99,7 +99,6 @@ fn build(mats: Vec<Mat>, parts: Vec<Part>, dir: Dir, z_max: f64, pad_x: f64) -> 
         mats,
         z_max,
         pad_x: Some(pad_x),
-        outline: Some(0.5),
         grain: Some(0.35),
         sdf: Rc::new(move |x, y, z| {
             let (u, v) = rot(x, y);
@@ -390,8 +389,7 @@ fn bat(p_: Pose, dir: Dir) -> Model {
 fn wisp(p_: Pose, dir: Dir) -> Model {
     let pulse = 1.0 + math::sin((if p_.moving { p_.walk } else { p_.idle }) * math::PI * 2.0) * 0.12;
     let walk = p_.walk;
-    #[allow(clippy::approx_constant)] // (the TS's own literal, not TAU)
-    let k = 6.28;
+    let k = math::PI * 2.0;
     build(
         vec![mat(r::WISP).emit([90.0, 200.0, 255.0]).bias(1.0), mat(r::WISP).emit([40.0, 120.0, 180.0])],
         vec![

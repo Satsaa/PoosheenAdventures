@@ -8,9 +8,9 @@ use crate::terrain::{is_wall_g, surface_px, tile_fits, tile_kinds, wall_patterns
 use crate::util::hash2;
 use bake::sheet::{AssetSheet, Frame, TILE_PX};
 use canon::{Canon, F32a, I16a, U8a, CV};
-use content::{is_building, T};
+use content::{entrance, is_building, T};
 use jsnum::{fround, math, to_i16};
-use pcore::types::{Dimension, DimKind, Dir, GateKind, MapObject, ObjKind};
+use pcore::types::{Dimension, DimKind, Dir, GateKind, MapObject, ObjKind, PlaceStyle};
 
 pub use crate::compose_static::{build_static, StaticOut, TileRect};
 pub use shape::shape::lift_of;
@@ -267,15 +267,13 @@ pub fn object_key(o: &MapObject, done: bool, sheet: &dyn FrameSet, dim: Option<&
             .into()
         }
         ObjKind::Stairs | ObjKind::Entrance => {
-            let st = if o.kind == ObjKind::Stairs && !style.starts_with("stairs") {
-                "stairs-down"
-            } else if style.is_empty() {
-                "house"
-            } else {
-                style
+            let st = match (o.kind, PlaceStyle::from_name(style)) {
+                (ObjKind::Stairs, Some(s @ (PlaceStyle::StairsDown | PlaceStyle::StairsUp))) => s,
+                (ObjKind::Stairs, _) => PlaceStyle::StairsDown,
+                (_, s) => s.unwrap_or(PlaceStyle::House),
             };
             let mut k = format!("o:ent:{st}");
-            if st == "dock" {
+            if st == PlaceStyle::Dock {
                 k += &format!(":{}", dir_str(o.dir));
             }
             if !has(&k) {
@@ -301,7 +299,7 @@ pub fn object_key(o: &MapObject, done: bool, sheet: &dyn FrameSet, dim: Option<&
                 GateKind::Waterfall => format!("o:wf:{}{}", dir_str(o.dir), if style == "ladder" { ":ladder" } else { "" }),
                 GateKind::Ledge => format!("o:ledge:{}", dir_str(o.dir)),
                 GateKind::Guard => "o:guard".into(),
-                GateKind::Stairs => "o:ent:stairs-down".into(),
+                GateKind::Stairs => format!("o:ent:{}", PlaceStyle::StairsDown),
                 _ => format!("o:gate:{}", gate_str(g)),
             }
         }
@@ -324,5 +322,7 @@ pub fn wall_style(o: &MapObject, key: &str) -> bool {
     if o.kind == ObjKind::Gate {
         return o.gate == Some(GateKind::Cracked);
     }
-    key.starts_with("o:ent:") && !["stairs", "beanstalk", "exit"].iter().any(|w| key.contains(w))
+    // (an entrance's key is `o:ent:{style}`, then its facing for a dock)
+    let Some(style) = key.strip_prefix("o:ent:").map(|r| r.split(':').next().unwrap_or(r)) else { return false };
+    !PlaceStyle::from_name(style).and_then(entrance).is_some_and(|e| e.free)
 }

@@ -195,38 +195,6 @@ impl Sprite {
         self.emi[i + 3] = to_u8_clamped(mat);
     }
 
-    /// darken opaque pixels that touch empty ones: a 1 px inner outline that keeps props readable
-    pub fn outline(&mut self, k: f64) -> &mut Self {
-        let (w, h) = (self.w as i64, self.h as i64);
-        let alb = &mut self.alb;
-        let mut edge: Vec<usize> = Vec::new();
-        let reach = self.scale as i64; // the outline stays 1 px of the tile grid wide, however fine the bake
-        for y in 0..h {
-            for x in 0..w {
-                let i = ((y * w + x) * 4) as usize;
-                if alb[i + 3] == 0 {
-                    continue;
-                }
-                let e = |xx: i64, yy: i64| xx < 0 || yy < 0 || xx >= w || yy >= h || alb[((yy * w + xx) * 4 + 3) as usize] == 0;
-                let mut on = false;
-                let mut d = 1;
-                while d <= reach && !on {
-                    on = e(x - d, y) || e(x + d, y) || e(x, y - d) || e(x, y + d);
-                    d += 1;
-                }
-                if on {
-                    edge.push(i);
-                }
-            }
-        }
-        for i in edge {
-            alb[i] = to_u8_clamped(f64::from(alb[i]) * k);
-            alb[i + 1] = to_u8_clamped(f64::from(alb[i + 1]) * k);
-            alb[i + 2] = to_u8_clamped(f64::from(alb[i + 2]) * (k * 1.05));
-        }
-        self
-    }
-
     /// Mark the silhouette's edge texels for the renderer's outline: albedo alpha RIM_ALPHA instead of 255
     /// (still solid). The band is 1 px of the tile grid wide at any bake scale. The sprite's own border is
     /// not an edge: modular pieces continue there.

@@ -131,6 +131,7 @@ impl FrameSources for EngineSources {
     }
     fn reset_wall_sprites(&mut self) {
         reset_wall_sprites(self.sheet_mut());
+        self.baker.reset();
     }
     fn sprite_sheet(&mut self, px_per_tile: f64, max_tex: f64) -> SheetInfo {
         let scale = SpriteSheet::scale_for(px_per_tile);
@@ -211,7 +212,7 @@ impl FrameSources for EngineSources {
     fn overview_px(&mut self, w: f64, h: f64, max_tex: f64) -> f64 {
         render::overview::overview_px(w, h, max_tex)
     }
-    fn build_overview(&mut self, dim: &Dimension, lift: &[f32], void_lift: f64, top: f64, bottom: f64, opx: f64, under: bool, lay: &s::Layout) -> s::Overview {
+    fn build_overview(&mut self, dim: &Dimension, lift: &[f32], top: f64, bottom: f64, opx: f64, under: bool, seed: f64, lay: &s::Layout) -> s::Overview {
         let walls = lay.walls.as_ref().expect("layout walls");
         let shape = render::overview::OverviewShape {
             lift_px: &lay.lift_px,
@@ -220,8 +221,8 @@ impl FrameSources for EngineSources {
             walls,
         };
         // (atlasColors: the renderer takes them from the sheet it baked first)
-        let mut col = render::overview::atlas_colors(self.sheet(self.first.expect("baked")), under);
-        overview(render::overview::build_overview(dim, lift, void_lift, top, bottom, opx, &mut col, true, Some(&shape)))
+        let mut col = render::overview::atlas_colors(self.sheet(self.first.expect("baked")), under, seed);
+        overview(render::overview::build_overview(dim, lift, top, bottom, opx, &mut col, true, Some(&shape)))
     }
     fn static_lights(&mut self, dim: &Dimension, lay: &s::Layout, seed: f64) -> Vec<s::Light> {
         let feats = compose::static_features(dim, lay);

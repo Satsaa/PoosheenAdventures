@@ -162,7 +162,6 @@ pub struct LitRenderer<S: FrameSources> {
     cpx: f64,
     spr_tex: Vec<WebGlTexture>,
     char_tex: Vec<WebGlTexture>,
-    char_version: f64,
     p_caster: Option<Prog>,
     p_cast_blit: Option<Prog>,
     cast_tex: Option<WebGlTexture>,
@@ -264,7 +263,6 @@ impl<S: FrameSources> LitRenderer<S> {
             cpx: 512.0,
             spr_tex: vec![],
             char_tex: vec![],
-            char_version: -1.0,
             p_caster: None,
             p_cast_blit: None,
             cast_tex: None,
@@ -296,7 +294,25 @@ impl<S: FrameSources> LitRenderer<S> {
             return Err("MAX_TEXTURE_SIZE too small".into());
         }
         self.hdr = gl.get_extension("EXT_color_buffer_float").ok().flatten().is_some();
-        self.use_resolution(16.0)?;
+        // a restored context has none of the textures: make them all again, at the resolution in use
+        // (the old handles belong to the lost context: they are dropped, not deleted)
+        let px = if self.tex_s > 0.0 { self.tex_s * 16.0 } else { 16.0 };
+        self.tex_s = 0.0;
+        self.spr = None;
+        self.atlas.clear();
+        self.top_tex = None;
+        self.char_tex.clear();
+        self.spr_tex.clear();
+        self.g_tex.clear();
+        self.g_fbo = None;
+        self.lit_tex = None;
+        self.lit_fbo = None;
+        self.b_tex.clear();
+        self.b_fbo.clear();
+        self.depth_rb = None;
+        self.occ_tex = None;
+        self.occ_fbo = None;
+        self.use_resolution(px)?;
         let lin = TexOpts { min: Some(Gl::LINEAR), mag: Some(Gl::LINEAR), ..Default::default() };
         let cast = texture(&gl, 1024.0, 1024.0, lin);
         self.cast_fbo = Some(framebuffer(&gl, &[&cast])?);

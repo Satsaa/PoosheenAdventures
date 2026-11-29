@@ -56,7 +56,6 @@ pub fn shape_global() -> CV {
             "consts",
             obj(vec![
                 ("WALL_BOOST", num(WALL_BOOST)),
-                ("BANK_RISE", num(BANK_RISE)),
                 ("BANK_RUN", num(BANK_RUN)),
                 ("BANK_STEP", num(BANK_STEP)),
                 ("LIFT_PX", num(LIFT_PX)),

@@ -76,12 +76,11 @@ impl Particles {
         self.list.clear();
     }
 
-    #[allow(clippy::approx_constant)] // (6.28 as the TS writes it, not 2 pi)
     pub fn add(&mut self, k: PKind, x: f64, y: f64, o: POpts) {
         if self.list.len() >= self.cap {
             return;
         }
-        let ph = random() * 6.28;
+        let ph = random() * std::f64::consts::TAU;
         let base = P { k, x, y, vx: o.vx.unwrap_or(0.0), vy: o.vy.unwrap_or(0.0), life: 0.0, max: o.max.unwrap_or(3.0), size: o.size.unwrap_or(4.0), col: o.col.unwrap_or("rgb(255,255,255)"), ph };
         self.list.push(base);
     }

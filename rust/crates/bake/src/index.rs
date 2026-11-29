@@ -45,9 +45,10 @@ use std::cell::Cell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-/// model sprites that are composed into the terrain chunks, at the terrain's resolution (`/^(torch|rail:)/`)
+/// model sprites that are composed into the terrain chunks, at the terrain's resolution: the wall
+/// torch and the bridge rails (a model merely named like the torch is not one)
 fn static_key(k: &str) -> bool {
-    k.starts_with("torch") || k.starts_with("rail:")
+    k == "torch" || k.starts_with("rail:")
 }
 
 thread_local! {
@@ -414,5 +415,19 @@ impl SpriteSheet {
     /// every key this sheet can bake, in order
     pub fn keys(&self) -> impl Iterator<Item = &String> + '_ {
         self.all.keys()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::static_key;
+
+    #[test]
+    fn static_keys_are_the_torch_and_the_rails() {
+        assert!(static_key("torch"));
+        assert!(static_key("rail:h"));
+        assert!(!static_key("torchbearer"));
+        assert!(!static_key("torch:stand"));
+        assert!(!static_key("o:ent:dock"));
     }
 }

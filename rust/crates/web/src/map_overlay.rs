@@ -1,6 +1,7 @@
 //! The 2D overlay of `demo/src/render/mapView.ts`'s frame: labels, pins, hover ring, tooltip, NPC
 //! bubbles and the message shown without WebGL.
 
+use crate::map_frame::Vis;
 use crate::map_state::{Hit, St, SPRITE_MIN};
 use crate::map_view::Inner;
 use crate::pins::draw_pin;
@@ -12,9 +13,8 @@ use render::particles::{PKind, POpts};
 use render::util::{clamp, shade, smoothstep, FONT};
 use render::water::is_waterfall;
 use std::collections::HashSet;
-use std::f64::consts::PI;
+use std::f64::consts::{PI, TAU};
 use wasm_bindgen::JsCast;
-use crate::map_frame::{Vis, ROUGH_TAU};
 
 fn gate_str(g: Option<GateKind>) -> String {
     g.map_or_else(|| "undefined".to_string(), |g| canon::to_string(&g).trim_matches('"').to_string())
@@ -188,7 +188,7 @@ impl Inner {
                     let y = wy - 0.2 - random() * 0.4;
                     p.add(PKind::Sparkle, x, y, POpts { max: Some(0.8), size: Some(5.0), col: Some("rgb(255,220,120)"), ..Default::default() });
                 } else if o.kind == ObjKind::Gate && (o.gate == Some(GateKind::Seal) || o.gate == Some(GateKind::Portal)) && !done && random() < dt * 5.0 {
-                    let a = random() * ROUGH_TAU;
+                    let a = random() * TAU;
                     let col = if o.gate == Some(GateKind::Seal) { "rgb(255,110,240)" } else { "rgb(190,120,255)" };
                     p.add(PKind::Mote, wx + math::cos(a) * 0.45, wy + math::sin(a) * 0.45, POpts { vx: Some(-math::cos(a) * 0.3), vy: Some(-math::sin(a) * 0.3 - 0.2), max: Some(1.2), size: Some(4.0), col: Some(col) });
                 } else if is_waterfall(o) && random() < dt * 7.0 {

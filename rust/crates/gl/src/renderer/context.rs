@@ -78,7 +78,9 @@ impl<S: FrameSources> LitRenderer<S> {
     }
 
     /// What the context's events asked for: drop what lived in a lost context; init again once it is back.
-    pub(super) fn poll(&mut self) {
+    /// The renderer's calls do this first; a page that only asks `lost()` while the context is gone
+    /// calls it each frame, or the context's return is never seen.
+    pub fn poll(&mut self) {
         if self.ctx.lost.get() && !self.dims.is_empty() {
             self.dims.clear();
         }

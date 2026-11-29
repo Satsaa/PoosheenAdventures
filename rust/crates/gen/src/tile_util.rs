@@ -106,18 +106,9 @@ pub fn new_dim(id: &str, name: &str, kind: DimKind, w: usize, h: usize, sw: usiz
     }
 }
 
-// ---------------------------------------------------------------- holes in `dim.regions`
-// The TS sets `dim.regions[r.idx]` for each region with a walkable tile; a region without one leaves
-// a hole in the array (read as `undefined`, written as `null` by the dump). Here a hole is a
-// placeholder entry that no region can be mistaken for.
-
-const HOLE: &str = "\u{0}hole";
-
-/// `dim.regions[k] = info`: holes up to k, then info.
+/// `dim.regions[k] = info`. Regions are listed in order, each once: there are no holes.
 pub fn set_region(dim: &mut Dimension, k: usize, info: pcore::types::RegionInfo) {
-    while dim.regions.len() < k {
-        dim.regions.push(pcore::types::RegionInfo { id: HOLE.into(), name: String::new(), biome: String::new(), elev: f64::NAN, x: f64::NAN, y: f64::NAN, color: String::new() });
-    }
+    assert!(k <= dim.regions.len(), "region {k} listed before region {}", dim.regions.len());
     if k < dim.regions.len() {
         dim.regions[k] = info;
     } else {
@@ -125,31 +116,7 @@ pub fn set_region(dim: &mut Dimension, k: usize, info: pcore::types::RegionInfo)
     }
 }
 
-/// `dim.regions[k]`, `None` for a hole or past the end
+/// `dim.regions[k]`, `None` past the end
 pub fn region_info(dim: &Dimension, k: usize) -> Option<&pcore::types::RegionInfo> {
-    dim.regions.get(k).filter(|r| r.id != HOLE)
-}
-
-/// A dimension as the TS dump writes it (holes in its regions as `null`).
-pub fn dim_cv(dim: &Dimension) -> canon::CV {
-    let mut v = canon::Canon::to_cv(dim);
-    patch_holes(&mut v);
-    v
-}
-
-/// Holes in the regions of a dimension's canonical value written as `null`.
-pub fn patch_holes(v: &mut canon::CV) {
-    let canon::CV::Obj(fields) = v else { return };
-    for (k, x) in fields.iter_mut() {
-        if k != "regions" {
-            continue;
-        }
-        let canon::CV::Arr(rs) = x else { continue };
-        for r in rs.iter_mut() {
-            let hole = matches!(r, canon::CV::Obj(f) if f.iter().any(|(k, x)| k == "id" && *x == canon::CV::Str(HOLE.into())));
-            if hole {
-                *r = canon::CV::Null;
-            }
-        }
-    }
+    dim.regions.get(k)
 }

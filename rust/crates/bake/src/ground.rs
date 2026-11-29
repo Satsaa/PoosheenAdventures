@@ -220,7 +220,7 @@ fn recipe(t: &mut Texel, rc: BakeRecipe) {
             let e = d2 - d1;
             let crust = e > 1.6 && n2 > 0.35;
             t.h = if crust { 0.03 } else { 0.0 };
-            t.st = if crust { 0.6 + (n1 - 0.5) } else { top - (if e < 0.8 { 0.0 } else { 1.0 }) + 0.0 }; // (the TS adds `(n1 > 0.6 ? 0 : 0)`)
+            t.st = if crust { 0.6 + (n1 - 0.5) } else { top - (if e < 0.8 { 0.0 } else { 1.0 }) };
             if !crust {
                 let k = if e < 0.9 { 1.0 } else { 0.6 };
                 t.e[i] = Some([255.0 * k, (110.0 + 80.0 * (1.0 - math::min(1.0, e / 2.0))) * k, 20.0 * k]);
@@ -284,7 +284,6 @@ pub fn ground_tile(g: u8, v: f64, scale: f64) -> Sprite {
             ss[i] = fround(t.st);
         }
     }
-    let pre: Vec<bool> = ss.iter().map(|&v| v == -1.0).collect();
     for y in 0..ns {
         for x in 0..ns {
             let i = y * ns + x;
@@ -292,9 +291,6 @@ pub fn ground_tile(g: u8, v: f64, scale: f64) -> Sprite {
             let hx = (hh[y * ns + ((x + 1) % ns)] - hh[y * ns + ((x + ns - 1) % ns)]) * scale;
             let hy = (hh[((y + 1) % ns) * ns + x] - hh[((y + ns - 1) % ns) * ns + x]) * scale;
             let k = 0.5 * N * 2.2;
-            if pre[i] {
-                continue; // whitecap pixel already written
-            }
             let st = math::max(0.0, math::min(top, math::round(ss[i])));
             s.set(x, y, rgb(ramp[st as usize]), -hx * k, -hy * k, 1.0, hh[i], e[i], f64::from(m[i]));
         }
@@ -428,4 +424,22 @@ pub fn face_strip(g: u8, v: f64, scale: f64) -> Sprite {
         }
     }
     s
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ground_tile;
+
+    /// Every texel of every ground tile is drawn (no step value leaves one out).
+    #[test]
+    fn ground_tiles_are_opaque() {
+        for &g in content::GROUND_IDS.iter() {
+            for scale in [1.0, 2.0] {
+                for v in [0.0, 1.0, 2.0] {
+                    let s = ground_tile(g, v, scale);
+                    assert!(s.alb.chunks(4).all(|p| p[3] == 255), "ground {g} variant {v} at {scale}x has a hole");
+                }
+            }
+        }
+    }
 }

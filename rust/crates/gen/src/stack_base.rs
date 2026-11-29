@@ -367,7 +367,6 @@ pub fn init_stack(ctx: &Ctx, si: usize, gw: usize, gh: usize, seed: u32, wobble:
             let y = (s / gw) as i64 + dy;
             x >= 0 && y >= 0 && x < gw as i64 && y < gh as i64 && bp.part.cell[(y * gw as i64 + x) as usize] == bp.part.cell[s]
         };
-        // (the TS also marks these tiles in a `tower` array it never reads again)
         for (k, r) in regions.iter().enumerate() {
             if r.blocky != Some(true) {
                 continue;

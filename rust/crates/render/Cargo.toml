@@ -15,3 +15,6 @@ bake = { path = "../bake" }
 canon = { path = "../canon" }
 indexmap = "2"
 shape = { path = "../shape" }
+
+[dev-dependencies]
+gen = { path = "../gen" }

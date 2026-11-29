@@ -16,8 +16,8 @@ use crate::regions::{local_source, tunnel};
 use crate::validate::{one_way_safe, required_table};
 
 /// Cycles: shortcuts, one-way ledges, extra stairs between stacked worlds. Each is kept only if
-/// still valid. (`locs`: the zones of the TS `graph` object, copied when it was made.)
-pub fn add_loops(ctx: &mut Ctx, rng: &mut Rng, locs: &[Loc], over: usize) {
+/// still valid. `locs` are the graph's zones; the caves a tunnel digs are added to them.
+pub fn add_loops(ctx: &mut Ctx, rng: &mut Rng, locs: &mut Vec<Loc>, over: usize) {
     let s = ctx.settings.clone();
     let tools = |ctx: &Ctx, r: RegionId, q: RegionId| -> Vec<ItemId> {
         let (nr, nq) = (ctx.node(ctx.region(r).hnode), ctx.node(ctx.region(q).hnode));
@@ -53,6 +53,8 @@ pub fn add_loops(ctx: &mut Ctx, rng: &mut Rng, locs: &[Loc], over: usize) {
                 if ctx.stacks[si].kind != DimKind::Sky && !ctx.region(a).barren && !ctx.region(b).barren && rng.chance(s.tunnels) {
                     // the shortcut is a cave under the border
                     tunnel(ctx, rng, a, b, g);
+                    // its rooms are zones of the graph too, or nothing could be reached through them
+                    add_new_locs(ctx, locs);
                     ctx.node_mut(sh).edges.push(HEdge { a: aid, b: bid, req: g.req.clone(), gate: g.gate, one_way: None });
                     if let Some(sp) = &g.spends {
                         local_source(ctx, a, sp);
@@ -140,6 +142,13 @@ pub fn add_loops(ctx: &mut Ctx, rng: &mut Rng, locs: &[Loc], over: usize) {
             again = true;
         }
     }
+}
+
+/// Append the zones made since `locs` was taken from `ctx.locs` (placed later, by the tile pass).
+fn add_new_locs(ctx: &Ctx, locs: &mut Vec<Loc>) {
+    let have: HashSet<&str> = locs.iter().map(|l| l.id.as_str()).collect();
+    let new: Vec<Loc> = ctx.locs.iter().filter(|(id, _)| !have.contains(id.as_str())).map(|(id, l)| Loc { id: id.clone(), name: l.name.clone(), hnode: l.hnode.clone(), dim: l.dim.clone(), x: 0.0, y: 0.0 }).collect();
+    locs.extend(new);
 }
 
 /// Report upward, after loops exist: what each node provides is the union of its children's,

@@ -13,12 +13,9 @@ use pcore::types::{Dimension, Dir, MapObject, ObjKind};
 use render::lights::{object_lights, ObjLightIn};
 use render::objects::npc_color;
 use render::util::{clamp, hex_rgb};
-use std::f64::consts::PI;
+use std::f64::consts::{PI, TAU};
 use wasm_bindgen::JsValue;
 
-/// the TS writes 6.283, not 2π
-#[allow(clippy::approx_constant)]
-pub(crate) const ROUGH_TAU: f64 = 6.283;
 
 /// `{ o, x, y, fog, done, a, act }` (o: index into the dimension's objects; act: (x, y) of its actor)
 pub(crate) struct Vis {
@@ -43,7 +40,7 @@ impl St {
             ObjKind::Start => "hero",
             _ => creature_for(o.enemy.as_deref()),
         };
-        let ph = f64::from(hash_str(&o.id) % 1000) / 1000.0 * ROUGH_TAU;
+        let ph = f64::from(hash_str(&o.id) % 1000) / 1000.0 * TAU;
         let moving = !self.reduced && self.g.animation;
         let (mut dx, mut dy, mut dir, mut clip) = (0.0, 0.0, Dir::S, Clip::Idle);
         if moving && o.kind == ObjKind::Enemy {
@@ -121,6 +118,10 @@ impl Inner {
         // what the sheets still have queued goes to the workers meanwhile
         if let Some(l) = self.lit.borrow().as_ref() {
             crate::bake_ahead::feed(l.src.queued_jobs());
+        }
+        // (a context that came back is set up again here: while lost, nothing below calls the renderer)
+        if let Some(l) = self.lit.borrow_mut().as_mut() {
+            l.poll();
         }
         let ctx = &self.ctx;
         let _ = ctx.set_transform(1.0, 0.0, 0.0, 1.0, 0.0, 0.0);

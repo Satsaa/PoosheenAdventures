@@ -44,15 +44,7 @@ pub fn parity_generate(seed: &str, settings: &canon::serde_json::Value, small: b
     Some(match index::generate_world(seed, Some(settings)) {
         Ok(mut w) => {
             w.stats.ms = 0.0;
-            let mut v = w.to_cv();
-            if let canon::CV::Obj(fields) = &mut v {
-                for (k, x) in fields.iter_mut() {
-                    if let (true, canon::CV::Arr(dims)) = (k == "dims", x) {
-                        dims.iter_mut().for_each(tile_util::patch_holes);
-                    }
-                }
-            }
-            v
+            w.to_cv()
         }
         Err(e) => canon::CV::Obj(vec![("error".into(), canon::CV::Str(e))]),
     })

@@ -9,6 +9,7 @@
 //! (pre-shaded RGBA) paths.
 
 use crate::terrain::{surface_px, WallPatterns, KIND};
+use crate::compose::variant;
 use crate::util::hash2;
 use bake::ground::ground_mat;
 use bake::sheet::AssetSheet;
@@ -63,10 +64,9 @@ pub struct OverviewShape<'a> {
 }
 
 /// - `lift`: per-tile lift in tiles (same as the full-res renderer uses)
-/// - `void_lift`: lift of VOID / out-of-map (for faces at the map edge)
 /// - `top_t`: tiles of margin above row 0 (must match the renderer's layout top / 16)
 /// - `extra_t`: tiles of margin below the last row
-pub fn build_overview(dim: &Dimension, lift: &[f32], void_lift: f64, top_t: f64, extra_t: f64, opx: f64, col: &mut dyn OverviewColors, lit: bool, shape: Option<&OverviewShape>) -> Overview {
+pub fn build_overview(dim: &Dimension, lift: &[f32], top_t: f64, extra_t: f64, opx: f64, col: &mut dyn OverviewColors, lit: bool, shape: Option<&OverviewShape>) -> Overview {
     let t0 = pcore::env::perf_now();
     let (w, h) = (dim.w, dim.h);
     let (ground, deco) = (&dim.ground, &dim.deco);
@@ -105,7 +105,6 @@ pub fn build_overview(dim: &Dimension, lift: &[f32], void_lift: f64, top_t: f64,
         }
     };
     let mix = |a: Rgb, b: Rgb, t: f64| -> Rgb { [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t] };
-    // (the TS caches the mixes by colour object: the same values either way)
     let mixed = |a: Rgb, b: Rgb| mix(a, b, 0.75);
     for y in 0..h {
         for x in 0..w {
@@ -117,8 +116,6 @@ pub fn build_overview(dim: &Dimension, lift: &[f32], void_lift: f64, top_t: f64,
             let (xf, yf) = (x as f64, y as f64);
             let l = f64::from(lift[i]);
             let oy0 = math::round((top_t + yf) * opx);
-            let ls = if y + 1 < h && ground[i + w] != T::VOID { f64::from(lift[i + w]) } else { void_lift };
-            let _oy1 = math::round((top_t + yf + 1.0 - math::min(l, ls)) * opx);
             let base = col.ground(g);
             let d = deco[i];
             let dc = if d != 0 { col.deco(d, g) } else { None };
@@ -168,7 +165,6 @@ pub fn build_overview(dim: &Dimension, lift: &[f32], void_lift: f64, top_t: f64,
                     py += 1.0;
                 }
             }
-            // (the TS keeps a switched-off branch here that drew the cliff face below: `if (false && ...)`)
             // tall props poke above their tile
             let up = prop(d).and_then(|p| p.pokes).unwrap_or(0.0);
             if let (Some(dc), true) = (dc, up != 0.0 && !up.is_nan()) {
@@ -196,6 +192,8 @@ pub fn build_overview(dim: &Dimension, lift: &[f32], void_lift: f64, top_t: f64,
 pub struct AtlasColors<'s> {
     sheet: &'s AssetSheet,
     under: bool,
+    /// the world's render seed, which picks each prop's variant (a crystal's colour among them)
+    seed: f64,
     // (all looked up only, never iterated)
     cache: HashMap<AvgKey, Option<Rgb>>,
     g_c: HashMap<u8, Rgb>,
@@ -212,8 +210,8 @@ enum Layer {
     Emi,
 }
 
-pub fn atlas_colors(sheet: &AssetSheet, under: bool) -> AtlasColors<'_> {
-    AtlasColors { sheet, under, cache: HashMap::new(), g_c: HashMap::new(), f_c: HashMap::new(), d_c: HashMap::new() }
+pub fn atlas_colors(sheet: &AssetSheet, under: bool, seed: f64) -> AtlasColors<'_> {
+    AtlasColors { sheet, under, seed, cache: HashMap::new(), g_c: HashMap::new(), f_c: HashMap::new(), d_c: HashMap::new() }
 }
 
 impl AtlasColors<'_> {
@@ -291,7 +289,10 @@ impl OverviewColors for AtlasColors<'_> {
             return None;
         }
         if pe.crystal {
-            let c = CRYSTAL_LIGHT[((x * 7.0 + y * 13.0) % CRYSTAL_LIGHT.len() as f64) as usize];
+            // the colour of the variant drawn there, as its light has
+            let n = self.sheet.frames.get(&format!("d:{d}")).map_or(2.0, |l| l.len() as f64);
+            let v = variant(x, y, self.seed + f64::from(d) * 7.0, n);
+            let c = CRYSTAL_LIGHT[(v % CRYSTAL_LIGHT.len() as f64) as usize];
             return Some([c[0] * 140.0, c[1] * 140.0, c[2] * 140.0]);
         }
         let rgb = pe.rgb.unwrap();

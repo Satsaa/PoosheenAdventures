@@ -10,7 +10,6 @@ use crate::blueprint::Ctx;
 use crate::encode::stack_cv_in;
 use crate::stack_base::{Dock, Holds, Outcrop, Seg, ST};
 use crate::stack_features::DoorMap;
-use crate::tile_util::dim_cv;
 use crate::tiles::Layers;
 
 fn obj(fields: Vec<(&str, CV)>) -> CV {
@@ -61,7 +60,7 @@ fn seg_cv(s: &Seg) -> CV {
 pub fn st_cv(ctx: &Ctx, st: &ST, depth: usize) -> CV {
     obj(vec![
         ("bp", stack_cv_in(ctx, st.si, depth + 1)),
-        ("dim", dim_cv(&st.dim)),
+        ("dim", st.dim.to_cv()),
         ("rng", obj(vec![("s", CV::Num(st.rng.state()))])),
         ("w", st.w.to_cv()),
         ("h", st.h.to_cv()),
@@ -107,7 +106,7 @@ pub fn layers_cv(layers: &Layers) -> CV {
         (0..layers.len())
             .map(|k| {
                 let (dim, barriers, anchors) = layers.get(k);
-                obj(vec![("dim", dim_cv(dim)), ("barriers", barriers_cv(barriers)), ("anchors", anchors_cv(anchors))])
+                obj(vec![("dim", dim.to_cv()), ("barriers", barriers_cv(barriers)), ("anchors", anchors_cv(anchors))])
             })
             .collect(),
     )

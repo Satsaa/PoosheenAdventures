@@ -41,7 +41,7 @@ fn attempt(seed_str: &str, s: &GenSettings, n: u32, t0: f64, can_retry: bool) ->
     let (seed, mut bp) = attempt_blueprint(seed_str, s, n)?;
     let tiles = realise_tiles(&mut bp, seed, can_retry)?;
     trace("tiles", || {
-        let t = CV::Obj(vec![("dims".into(), CV::Arr(tiles.dims.iter().map(crate::tile_util::dim_cv).collect())), ("problems".into(), tiles.problems.to_cv())]);
+        let t = CV::Obj(vec![("dims".into(), CV::Arr(tiles.dims.iter().map(Canon::to_cv).collect())), ("problems".into(), tiles.problems.to_cv())]);
         CV::Obj(vec![("tiles".into(), t), ("bp".into(), blueprint_cv(&bp))])
     });
     let graph = bp.graph();

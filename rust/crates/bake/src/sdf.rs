@@ -59,7 +59,6 @@ pub struct Model {
     /// material index at a surface point
     pub mat: Sdf,
     pub mats: Vec<Mat>,
-    pub outline: Option<f64>,
     /// extra per-pixel ramp noise amplitude (default 0.6)
     pub grain: Option<f64>,
 }
@@ -353,11 +352,6 @@ pub fn render_model(m: &Model, seed: f64, scale: f64) -> Sprite {
             // normal at the centroid of the covered samples
             let (nx, ny, nz) = normal(ax / n, ys / n, zs / n);
             shade_at(&mut s, i, j, sx, ys / n, zs / n, best, nx, ny, nz);
-        }
-    }
-    if let Some(o) = m.outline {
-        if o != 0.0 && o < 0.5 {
-            s.outline(o);
         }
     }
     s.mark_rim();

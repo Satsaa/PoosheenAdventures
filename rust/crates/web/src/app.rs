@@ -441,9 +441,7 @@ pub fn probe() -> Vec<f64> {
 pub fn start_page() {
     // the first world is made in the worker while the page builds itself (the renderer and its
     // terrain atlas, the panels): the `generate` at the end asks for that same world
-    if let Some(seed) = crate::app_controls::start_seed() {
-        crate::gen_worker::prefetch(&seed, &settings_json(&load_settings()));
-    }
+    crate::gen_worker::prefetch(&crate::app_controls::start_seed(), &settings_json(&load_settings()));
     let canvas: HtmlCanvasElement = by_id("map");
     let app = Rc::new_cyclic(|me: &Weak<App>| {
         let pick = me.clone();
