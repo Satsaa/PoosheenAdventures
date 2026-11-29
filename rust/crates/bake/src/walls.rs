@@ -131,7 +131,7 @@ struct Plan {
 fn plan(dim_w: usize, dim_h: usize, sh: &WallShapeData, x: usize, y: usize, face_key: &str) -> Option<Plan> {
     let i = y * dim_w + x;
     let l = f64::from(sh.lift_px[i]);
-    let f = Field { w: dim_w as i32, h: dim_h as i32, lift: Box::new(|j| f64::from(sh.lift_px[j])), kind: Box::new(|j| sh.kind[j]), pat: sh.walls };
+    let f = Field::of_arrays(dim_w as i32, dim_h as i32, sh.lift_px, sh.kind, sh.walls);
     let (sx, sy) = (f64::from(sh.fits[i * 2]) / 255.0, f64::from(sh.fits[i * 2 + 1]) / 255.0);
     let all = lows_of(&f, x as i32, y as i32);
     let lows = relevant(&all, sx, sy);
@@ -219,23 +219,20 @@ fn paint(sheet: &AssetSheet, p: &Plan, face: Frame) -> Option<Sprite> {
                 }
                 let d_l = math::max(l - o.low_l, 0.01);
                 let frac = math::min(1.0, math::max(0.0, (o.h - o.low_l) / d_l));
-                if o.dir >= 5.0 && frac < 0.02 {
+                let cut = o.dir;
+                if cut >= 5 && frac < 0.02 {
                     continue; // the cut half of a diagonal tile: the lower ground shows (drawn under this)
                 }
-                let cut = o.dir;
-                let dir = if o.dir >= 5.0 {
-                    if o.dir == 6.0 || o.dir == 7.0 {
-                        1.0
-                    } else {
-                        2.0
-                    }
-                } else {
-                    o.dir
+                // a cut is laid out as the straight face it looks most like: south (SE, SW) or north
+                let dir = match cut {
+                    6 | 7 => 1,
+                    5 | 8 => 2,
+                    d => d,
                 };
                 let ext = math::max(o.run, 2.0);
                 let down = (1.0 - frac) * ext;
                 // lay the face texture down the face at an even scale: across it along the wall, down it from the top edge
-                let u_f = math::min(15.999, math::max(0.0, if dir <= 2.0 { px } else { py }));
+                let u_f = math::min(15.999, math::max(0.0, if dir <= 2 { px } else { py }));
                 let mut v_f = down;
                 if v_f >= 48.0 {
                     v_f = 4.0 + rem(v_f - 4.0, 44.0);
@@ -254,26 +251,26 @@ fn paint(sheet: &AssetSheet, p: &Plan, face: Frame) -> Option<Sprite> {
                 let alb = |c: usize| math::min(255.0, f64::from(sheet.albedo[at + c]) * k + add);
                 let rgb = [alb(0), alb(1), alb(2)];
                 // the face's own slope, with the texture's relief turned to lie on it
-                let mut pn = if dir == 1.0 {
+                let mut pn = if dir == 1 {
                     [0.0, d_l, o.run]
-                } else if dir == 2.0 {
+                } else if dir == 2 {
                     [0.0, -d_l, o.run]
-                } else if dir == 3.0 {
+                } else if dir == 3 {
                     [-d_l, 0.0, o.run]
                 } else {
                     [d_l, 0.0, o.run]
                 };
-                if cut >= 5.0 {
-                    pn = [(if cut <= 6.0 { 0.707 } else { -0.707 }) * d_l, (if cut == 6.0 || cut == 7.0 { 0.707 } else { -0.707 }) * d_l, o.run];
+                if cut >= 5 {
+                    pn = [(if cut <= 6 { 0.707 } else { -0.707 }) * d_l, (if cut == 6 || cut == 7 { 0.707 } else { -0.707 }) * d_l, o.run];
                 }
                 let pl = or1(math::hypot3(pn[0], pn[1], pn[2]));
                 let nrm = |c: usize| f64::from(sheet.normal[at + c]) / 127.5 - 1.0;
                 let (dx0, dy0, dz0) = (nrm(0), nrm(1) - 1.0, nrm(2));
-                let det = if dir == 1.0 {
+                let det = if dir == 1 {
                     [dx0, dy0, dz0]
-                } else if dir == 2.0 {
+                } else if dir == 2 {
                     [-dx0, -dy0, dz0]
-                } else if dir == 3.0 {
+                } else if dir == 3 {
                     [-dy0, dx0, dz0]
                 } else {
                     [dy0, -dx0, dz0]

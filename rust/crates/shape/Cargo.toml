@@ -12,3 +12,4 @@ jsnum = { path = "../jsnum" }
 canon = { path = "../canon" }
 pcore = { path = "../pcore" }
 content = { path = "../content" }
+indexmap = "2"

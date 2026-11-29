@@ -23,6 +23,7 @@ use canon::Canon;
 use content::{is_void, tile, WallStyleName};
 use jsnum::math;
 use pcore::types::{DimKind, Dimension};
+use std::borrow::Cow;
 
 pub use content::WallMode;
 
@@ -224,14 +225,11 @@ pub fn kind_at(dim: &Dimension, i: usize) -> u8 {
 }
 
 /// Per tile: its kind, and whether it has lower ground within reach of a slope (precomputed for drawing).
-pub fn tile_kinds<L: Copy + Into<f64>>(dim: &Dimension, lift_px: &[L]) -> Vec<u8> {
+pub fn tile_kinds(dim: &Dimension, lift_px: &[i16]) -> Vec<u8> {
     let (w, h) = size(dim);
     let n = (w * h) as usize;
-    let lift = |j: usize| -> f64 { lift_px[j].into() };
-    let mut kind = vec![0u8; n];
-    for (i, k) in kind.iter_mut().enumerate() {
-        *k = kind_at(dim, i);
-    }
+    let lift = |j: usize| f64::from(lift_px[j]);
+    let mut kind: Vec<u8> = (0..n).map(|i| kind_at(dim, i)).collect();
     for y in 0..h {
         for x in 0..w {
             let i = at(x, y, w);
@@ -276,20 +274,36 @@ pub fn tile_kinds<L: Copy + Into<f64>>(dim: &Dimension, lift_px: &[L]) -> Vec<u8
 pub struct Field<'a> {
     pub w: i32,
     pub h: i32,
-    pub lift: Box<dyn Fn(usize) -> f64 + 'a>,
-    pub kind: Box<dyn Fn(usize) -> u8 + 'a>,
     pub pat: WallPatterns,
+    tiles: Tiles<'a>,
 }
-impl Field<'_> {
+/// Where a field's heights and kinds come from.
+enum Tiles<'a> {
+    /// asked of the map at every look, so they follow a map that is still changing
+    Live(&'a Dimension),
+    /// per tile, worked out before
+    Worked { lift: Cow<'a, [i16]>, kind: Cow<'a, [u8]> },
+}
+impl<'a> Field<'a> {
+    /// A field over arrays worked out before (what the renderer has): lift in px and kind, per tile.
+    pub fn of_arrays(w: i32, h: i32, lift: &'a [i16], kind: &'a [u8], pat: WallPatterns) -> Self {
+        Field { w, h, pat, tiles: Tiles::Worked { lift: Cow::Borrowed(lift), kind: Cow::Borrowed(kind) } }
+    }
     /// `F.lift(j)`
     #[inline]
     pub fn lift(&self, j: usize) -> f64 {
-        (self.lift)(j)
+        match &self.tiles {
+            Tiles::Live(dim) => lift_at(dim, j),
+            Tiles::Worked { lift, .. } => f64::from(lift[j]),
+        }
     }
     /// `F.kind(j)`
     #[inline]
     pub fn kind(&self, j: usize) -> u8 {
-        (self.kind)(j)
+        match &self.tiles {
+            Tiles::Live(dim) => kind_at(dim, j),
+            Tiles::Worked { kind, .. } => kind[j],
+        }
     }
 }
 
@@ -304,51 +318,42 @@ pub(crate) fn game_walls(kind: DimKind) -> WallPatterns {
 }
 /// The same, with every tile's height and kind worked out once: for passes that ask about the whole of a map that no longer changes.
 pub fn frozen_field(dim: &Dimension) -> Field<'static> {
-    let n = (size(dim).0 * size(dim).1) as usize;
-    let mut lift = vec![0i16; n];
-    let mut kind = vec![0u8; n];
-    for i in 0..n {
-        lift[i] = jsnum::to_i16(lift_at(dim, i));
-        kind[i] = kind_at(dim, i);
-    }
     let (w, h) = size(dim);
-    Field { w, h, lift: Box::new(move |j| f64::from(lift[j])), kind: Box::new(move |j| kind[j]), pat: game_walls(dim.kind) }
+    let n = (w * h) as usize;
+    let lift: Vec<i16> = (0..n).map(|i| jsnum::to_i16(lift_at(dim, i))).collect();
+    let kind: Vec<u8> = (0..n).map(|i| kind_at(dim, i)).collect();
+    Field { w, h, pat: game_walls(dim.kind), tiles: Tiles::Worked { lift: Cow::Owned(lift), kind: Cow::Owned(kind) } }
 }
 pub fn field_of(dim: &Dimension) -> Field<'_> {
     let (w, h) = size(dim);
-    Field { w, h, lift: Box::new(move |j| lift_at(dim, j)), kind: Box::new(move |j| kind_at(dim, j)), pat: game_walls(dim.kind) }
+    Field { w, h, pat: game_walls(dim.kind), tiles: Tiles::Live(dim) }
 }
 
 // ---- for drawing: everything per tile worked out once
-/// A field over precomputed arrays (what the renderer has).
-fn drawn_field<'a, L: Copy + Into<f64>>(dim: &Dimension, lift_px: &'a [L], kind: &'a [u8], pat: WallPatterns) -> Field<'a> {
-    let (w, h) = size(dim);
-    Field { w, h, lift: Box::new(move |j| lift_px[j].into()), kind: Box::new(move |j| kind[j]), pat }
-}
 /// Per tile, the two fit factors as bytes (255 = full run): what the shader reads instead of working them out.
-pub fn tile_fits<L: Copy + Into<f64>>(dim: &Dimension, lift_px: &[L], kind: &[u8], pat: WallPatterns) -> Vec<u8> {
-    let f = drawn_field(dim, lift_px, kind, pat);
-    let n = (f.w * f.h) as usize;
-    let mut out = vec![255u8; n * 2];
-    for i in 0..n {
-        if kind[i] & KIND::SLOPED == 0 {
+pub fn tile_fits(dim: &Dimension, lift_px: &[i16], kind: &[u8], pat: WallPatterns) -> Vec<u8> {
+    let (w, h) = size(dim);
+    let f = Field::of_arrays(w, h, lift_px, kind, pat);
+    let mut out = vec![255u8; kind.len() * 2];
+    for (i, (k, fit)) in kind.iter().zip(out.chunks_exact_mut(2)).enumerate() {
+        if k & KIND::SLOPED == 0 {
             continue;
         }
-        let (x, y) = xy(i, f.w);
+        let (x, y) = xy(i, w);
         let (sx, sy) = fit_of(&f, x, y, None);
-        out[i * 2] = jsnum::to_u8(math::floor(sx * 255.0));
-        out[i * 2 + 1] = jsnum::to_u8(math::floor(sy * 255.0));
+        fit[0] = jsnum::to_u8(math::floor(sx * 255.0));
+        fit[1] = jsnum::to_u8(math::floor(sy * 255.0));
     }
     out
 }
 
 /// The surface from precomputed arrays (what the renderer has).
-pub fn surface_px<L: Copy + Into<f64>>(dim: &Dimension, lift_px: &[L], kind: &[u8], fits: &[u8], pat: WallPatterns, x: i32, y: i32, px: f64, py: f64) -> f64 {
-    let (w, _) = size(dim);
+pub fn surface_px(dim: &Dimension, lift_px: &[i16], kind: &[u8], fits: &[u8], pat: WallPatterns, x: i32, y: i32, px: f64, py: f64) -> f64 {
+    let (w, h) = size(dim);
     let i = at(x, y, w);
     if kind[i] & KIND::SLOPED == 0 {
-        return lift_px[i].into();
+        return f64::from(lift_px[i]);
     }
-    let f = drawn_field(dim, lift_px, kind, pat);
-    over(lift_px[i].into(), &lows_of(&f, x, y), px, py, f64::from(fits[i * 2]) / 255.0, f64::from(fits[i * 2 + 1]) / 255.0)
+    let f = Field::of_arrays(w, h, lift_px, kind, pat);
+    over(f64::from(lift_px[i]), &lows_of(&f, x, y), px, py, f64::from(fits[i * 2]) / 255.0, f64::from(fits[i * 2 + 1]) / 255.0)
 }

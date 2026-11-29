@@ -13,9 +13,10 @@
 use crate::shape::{bare_edge, corner_at, face_depth, faced_at, kind_at, level_at, lift_at, short_face, step_mask, thin_at, wall_style, Corners};
 use canon::Canon;
 use content::{prop, tile, TileIs, TILES};
-use jsnum::{to_js_string, JsMap, JsSet, NumKey};
+use indexmap::{IndexMap, IndexSet};
+use jsnum::to_js_string;
 use pcore::types::{DimKind, Dimension, ObjKind};
-use std::cell::RefCell;
+use std::cell::Cell;
 
 pub use crate::shape::{wall_mode, WallMode};
 pub use content::NeedId;
@@ -74,22 +75,26 @@ const JOINS: [ObjKind; 4] = [ObjKind::Stairs, ObjKind::Gate, ObjKind::Ledge, Obj
 pub struct TileCtx<'a> {
     pub dim: &'a Dimension,
     pub mode: WallMode,
-    edge_memo: RefCell<Vec<i8>>,
-    level_memo: RefCell<Vec<i8>>,
-    pub joins: JsSet<NumKey>,
+    edge_memo: Vec<Cell<Option<bool>>>,
+    level_memo: Vec<Cell<Option<bool>>>,
+    /// the tiles that something joining two heights stands on, in the order of the objects
+    pub joins: IndexSet<usize>,
 }
 
 /// `memo(f)(i)` of `tileCtx`: f(i), worked out once
-fn memo(m: &RefCell<Vec<i8>>, i: usize, f: impl FnOnce() -> bool) -> bool {
-    let had = m.borrow()[i];
-    let v = if had < 0 {
-        let v: i8 = if f() { 1 } else { 0 };
-        m.borrow_mut()[i] = v;
+fn memo(m: &[Cell<Option<bool>>], i: usize, f: impl FnOnce() -> bool) -> bool {
+    m[i].get().unwrap_or_else(|| {
+        let v = f();
+        m[i].set(Some(v));
         v
-    } else {
-        had
-    };
-    v == 1
+    })
+}
+
+/// The tile an object at (x, y) stands on, if that is a tile of the map. (`y * w + x` as the TS
+/// has it: one past the right edge is the next row's first tile.)
+fn tile_of(dim: &Dimension, x: f64, y: f64) -> Option<usize> {
+    let i = y * dim.w + x;
+    (i >= 0.0 && i < dim.ground.len() as f64 && i.fract() == 0.0).then_some(i as usize)
 }
 
 impl TileCtx<'_> {
@@ -126,12 +131,8 @@ pub fn can_hold(dim: &Dimension, i: usize, kind: ObjKind) -> bool {
 
 pub fn tile_ctx(dim: &Dimension) -> TileCtx<'_> {
     let n = dim.ground.len();
-    let w = dim.w;
-    let mut joins = JsSet::new();
-    for o in dim.objects.iter().filter(|o| JOINS.contains(&o.kind)) {
-        joins.add(NumKey::new(o.y * w + o.x));
-    }
-    TileCtx { dim, mode: wall_mode(dim.kind), edge_memo: RefCell::new(vec![-1; n]), level_memo: RefCell::new(vec![-1; n]), joins }
+    let joins = dim.objects.iter().filter(|o| JOINS.contains(&o.kind)).filter_map(|o| tile_of(dim, o.x, o.y)).collect();
+    TileCtx { dim, mode: wall_mode(dim.kind), edge_memo: vec![Cell::new(None); n], level_memo: vec![Cell::new(None); n], joins }
 }
 
 // ---------------------------------------------------------------- the checker
@@ -164,12 +165,12 @@ pub fn check_tiles(dim: &Dimension) -> Vec<TileIssue> {
     let mut say = |i: usize, what: String, lacks: String| {
         out.push(TileIssue { dim: dim.name.clone(), x: (i % w) as f64, y: (i / w) as f64, what, lacks });
     };
-    let mut held = JsSet::new();
-    for o in &dim.objects {
-        held.add(NumKey::new(o.y * dim.w + o.x));
+    let mut held = vec![false; ground.len()];
+    for i in dim.objects.iter().filter_map(|o| tile_of(dim, o.x, o.y)) {
+        held[i] = true;
     }
-    let held_at = |i: usize| held.has(&NumKey::new(i as f64));
-    let joins_at = |i: usize| c.joins.has(&NumKey::new(i as f64));
+    let held_at = |i: usize| held[i];
+    let joins_at = |i: usize| c.joins.contains(&i);
     let near = step_mask(dim, 5);
     let at_where = match dim.kind {
         DimKind::Interior => "an interior",
@@ -284,14 +285,10 @@ fn strip_paren(what: &str) -> &str {
 /// The issues of a whole world as a few lines: one per kind of problem, with a count and a place
 /// to look. (`max`: the TS default is 4.)
 pub fn summarise_issues(issues: &[TileIssue], max: usize) -> Vec<String> {
-    let mut groups: JsMap<String, (u32, &TileIssue)> = JsMap::new();
+    // in the order each kind was first met: the sort below keeps it among kinds met as often
+    let mut groups: IndexMap<String, (u32, &TileIssue)> = IndexMap::new();
     for it in issues {
-        let key = format!("{} needs {}", strip_paren(&it.what), it.lacks);
-        if let Some(g) = groups.get_mut(&key) {
-            g.0 += 1;
-        } else {
-            groups.set(key, (1, it));
-        }
+        groups.entry(format!("{} needs {}", strip_paren(&it.what), it.lacks)).or_insert((0, it)).0 += 1;
     }
     let mut v: Vec<(&String, &(u32, &TileIssue))> = groups.iter().collect();
     // (b.n - a.n, stable: as Array.prototype.sort)
