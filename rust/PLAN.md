@@ -246,6 +246,25 @@ the TS made:
 
 After graduation the TS is frozen as the historical reference, or retired.
 
+### 8c. How graduation runs
+
+Parity was proven on commit `20c7fad` (tagged `parity-proven` locally; the harness can check out that
+commit to answer "did the port ever match?"):
+- CPU gate: all 700 cases of the full tier, 274998 stage results, 0 different, 0 missing.
+- Page gate: all 100 std cases x 15 steps, 0 different.
+- GL gate: every view and graphics configuration, every renderer call and checked frame identical.
+
+The steps run in this order, because the first ones keep the output and can still lean on the TS gate:
+
+1. **Idiomatic Rust, same output.** Integer types, ordered maps instead of `JsMap`, typed keys, enums
+   instead of string unions, iterators. Checked by the TS parity gate (quick + std CPU, quick page,
+   quick GL) staying at 0 differences. Order: the foundation (`pcore`, `content`, `canon`) first, then
+   `gen`, `shape` + `bake`, and `render` + `gl` + `web` in parallel, each in its own worktree.
+2. **`libm` for `jsnum::math`.** The first step that changes the output. Checked by the ported test
+   suites (`cargo test -p cli`), native = wasm determinism, and a screenshot comparison.
+3. **The bugs the port found**, fixed in Rust (and the TS, while it is kept), each with a test.
+4. `jsnum` is deleted once nothing uses it.
+
 ## 9. Risks
 
 | Risk | Mitigation |
