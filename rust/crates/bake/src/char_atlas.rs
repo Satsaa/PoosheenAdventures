@@ -25,6 +25,20 @@ pub const CHAR_H: f64 = 512.0;
 /// kinds that only stand (no walk clip)
 const IDLE_ONLY: [&str; 2] = ["npc", "hero"];
 
+fn clips_of(kind: &str) -> &'static [ClipName] {
+    if IDLE_ONLY.contains(&kind) {
+        &[ClipName::Idle]
+    } else {
+        &[ClipName::Idle, ClipName::Walk]
+    }
+}
+
+/// Slots every kind takes at once, at a frame rate. The slots are never given back, so the atlas
+/// has room for all of them at the most frames a clip can have (see `CharAtlas::new`).
+fn slots_needed(anim_fps: f64) -> usize {
+    CREATURES.iter().map(|k| clips_of(k).iter().map(|&c| clip_frames(c, anim_fps) as usize * DIRS.len()).sum::<usize>()).sum()
+}
+
 pub struct CharFrames<'a> {
     pub frames: &'a [Option<Frame>],
     pub fps: f64,
@@ -73,6 +87,8 @@ impl Job {
 
 impl CharAtlas {
     pub fn new(scale: f64, anim_fps: f64) -> CharAtlas {
+        // every frame of every kind has a slot, whatever is requested: nothing is ever dropped
+        assert!(slots_needed(anim_fps) <= COLS * ROWS, "the character atlas has {} slots, {} frames need one", COLS * ROWS, slots_needed(anim_fps));
         let w = (CHAR_W * scale) as usize;
         let h = (CHAR_H * scale) as usize;
         CharAtlas {
@@ -118,8 +134,7 @@ impl CharAtlas {
             return;
         }
         let mut jobs: Vec<Job> = Vec::new();
-        let clips_for: &[ClipName] = if IDLE_ONLY.contains(&kind) { &[ClipName::Idle] } else { &[ClipName::Idle, ClipName::Walk] };
-        for &clip in clips_for {
+        for &clip in clips_of(kind) {
             for dir in DIRS {
                 let n_f = clip_frames(clip, self.anim_fps);
                 let mut f = 0;
@@ -194,9 +209,8 @@ impl CharAtlas {
     }
 
     fn bake_one(&mut self, j: Job) {
-        if self.next >= COLS * ROWS {
-            return;
-        }
+        // (`new` made sure there is room for every frame of every kind)
+        assert!(self.next < COLS * ROWS, "character atlas full");
         let (sc, big_w) = (self.scale, self.w);
         // (a frame a worker has baked already is taken as it is: see pre.rs)
         // (and those baked on this machine's other threads: see prebake)
@@ -232,5 +246,35 @@ pub fn char_atlas(current: Option<CharAtlas>, scale: f64, anim_fps: Option<f64>)
     match current {
         Some(c) if c.scale == scale && c.anim_fps == fps => c,
         _ => CharAtlas::new(scale, fps),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// At any frame rate, the atlas has a slot for every frame of every kind (no frame is dropped).
+    #[test]
+    fn every_kind_fits_at_any_frame_rate() {
+        for fps in [1.0, DEFAULT_ANIM_FPS, 17.0, 60.0] {
+            assert!(slots_needed(fps) <= COLS * ROWS, "{fps} fps: {} slots", slots_needed(fps));
+        }
+    }
+
+    /// Asking for every kind at the most frames bakes all of their clips.
+    #[test]
+    fn every_kind_bakes_whole() {
+        let mut a = CharAtlas::new(1.0, 60.0);
+        for k in CREATURES {
+            a.request(k);
+        }
+        while a.step(1e9) {}
+        for k in CREATURES {
+            for &c in clips_of(k) {
+                for d in DIRS {
+                    assert!(a.get(k, c, d).is_some(), "{k} {} {} not baked", c.name(), d.name());
+                }
+            }
+        }
     }
 }

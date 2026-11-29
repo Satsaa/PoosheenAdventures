@@ -91,6 +91,11 @@ Bugs and oddities the port found in the TS, fixed in the Rust engine once it was
   model whose key starts with "torch" as the wall torch, composed into the terrain. Only "torch"
   itself is now. No model is named like that today, so nothing drawn changes. Test: `bake`
   `index::tests::static_keys_are_the_torch_and_the_rails`.
+- **The character atlas dropped frames silently** (bake, `charAtlas`). Past slot 384 `bakeOne`
+  returned without baking, and the clip stayed unready for good. Slots are never given back, so
+  the atlas must hold every frame of every kind; it does (372 at the most frames a clip can have),
+  and `CharAtlas::new` now checks that it does, and a full atlas is an error, not a silent skip.
+  Tests: `bake` `char_atlas::tests::every_kind_fits_at_any_frame_rate`, `every_kind_bakes_whole`.
 - **Dead branches in the ground recipes** (bake, `groundTile`). Magma added `(n1 > 0.6 ? 0 : 0)`, and
   the shading pass skipped texels whose step was exactly -1 as "whitecap already written", left
   from a whitecap pass that no longer exists: such a texel would have stayed transparent. Both are
