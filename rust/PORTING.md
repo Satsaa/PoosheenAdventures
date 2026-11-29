@@ -56,3 +56,14 @@ rules are how you get there; read `PLAN.md` for the why.
 - Report the first divergence you can't explain instead of papering over it. Never special-case a
   seed, a value or a tolerance to get green.
 - Bugs found in the TS are reported, not fixed in one engine only.
+
+## Fixed after parity
+
+Bugs and oddities the port found in the TS, fixed in the Rust engine once it was proven identical
+(tag `parity-proven`). Each changes the output on purpose; the TS keeps the old behaviour.
+
+- **Tunnel rooms were not graph zones** (gen, `add_loops`). A shortcut tunnel dug under a border
+  makes new zones (`{id}.r{k}`), but the graph's zone list had been copied before, so the solver,
+  the lints and the page's map never saw them, and their edges led outside the graph. The tunnel's
+  zones are now added to the list as it is dug. Test: `gen/tests/fixed_after_parity.rs`
+  `tunnel_rooms_are_graph_zones`.

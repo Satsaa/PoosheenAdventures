@@ -418,13 +418,13 @@ pub fn build_blueprint(seed: u32, s: &GenSettings) -> Result<Blueprint, String> 
     let children: Vec<HId> = ctx.stacks.iter().map(|st| st.hnode).collect();
     ctx.node_mut(game).children = children;
     let built = built.into_inner();
-    let (start, locs) = after_over(&lay, &mut ctx, &plan, over, built)?;
+    let (start, mut locs) = after_over(&lay, &mut ctx, &plan, over, built)?;
 
     let graph = graph_of(&ctx, &locs);
     if !solve(&graph, &ctx.items, &SolveOpts::default()).ok {
         return Err("tree not solvable".into());
     }
-    add_loops(&mut ctx, &mut Rng::new(child_seed(seed, "loops")), &locs, over);
+    add_loops(&mut ctx, &mut Rng::new(child_seed(seed, "loops")), &mut locs, over);
     finish_tree(game, &mut ctx);
     Ok(Blueprint { ctx, plan, tree: game, graph_locs: locs, start })
 }
