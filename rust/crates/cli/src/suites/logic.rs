@@ -43,7 +43,7 @@ fn one(i: usize) -> Seed {
         s.first.push(format!("order {}", bp.plan.tools.join(" > ")));
         for sp in &sol.spheres {
             let got: Vec<&str> = sp.collected.iter().map(|c| c.item.as_str()).collect();
-            s.first.push(format!(" sphere {} locs+ {} {}", js(sp.index), sp.new_locs.len(), got.join(",")));
+            s.first.push(format!(" sphere {} locs+ {} {}", js(sp.index as f64), sp.new_locs.len(), got.join(",")));
         }
         for e in graph.edges.iter().take(12) {
             let arrow = if e.one_way == Some(true) { "->" } else { "<->" };

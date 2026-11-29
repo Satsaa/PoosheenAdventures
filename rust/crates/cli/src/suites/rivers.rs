@@ -21,7 +21,7 @@ fn one(i: usize) -> Seed {
     };
     let d = &w.dims[0];
     let counts = [
-        w.stats.attempts,
+        f64::from(w.stats.attempts),
         w.graph.locs.iter().filter(|l| l.id.contains(".rv")).count() as f64,
         w.graph.edges.iter().filter(|e| e.gate == GateKind::Shore).count() as f64,
         d.objects.iter().filter(|o| o.gate == Some(GateKind::Waterfall)).count() as f64,

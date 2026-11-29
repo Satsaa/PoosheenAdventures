@@ -13,7 +13,7 @@ type Items = Record<ItemDef>;
 
 /// For every item a requirement mentions: the zones still reachable in a world without it.
 /// One solve per item answers "what must a player own to stand in zone Z" for every zone at once.
-pub fn required_table(g: &LogicGraph, items: &Items) -> JsMap<ItemId, Record<f64>> {
+pub fn required_table(g: &LogicGraph, items: &Items) -> JsMap<ItemId, Record<usize>> {
     let mut mentioned: IndexSet<ItemId> = IndexSet::new();
     for e in &g.edges {
         req_items(&e.req, &mut mentioned);
@@ -48,7 +48,7 @@ pub fn required_table(g: &LogicGraph, items: &Items) -> JsMap<ItemId, Record<f64
 
 /// A one-way edge is safe if a player holding only what is unavoidable at its top can still get
 /// back to the start (or finish the game) from its bottom. More inventory never hurts.
-pub fn one_way_safe(g: &LogicGraph, items: &Items, e: &Edge, table: &JsMap<ItemId, Record<f64>>) -> bool {
+pub fn one_way_safe(g: &LogicGraph, items: &Items, e: &Edge, table: &JsMap<ItemId, Record<usize>>) -> bool {
     let mut must: JsSet<ItemId> = JsSet::new();
     for (it, reach) in table.iter() {
         if reach.get(&e.a).is_none() {
@@ -110,7 +110,7 @@ pub fn run_lints(g: &LogicGraph, items: &Items, sol: &Solution, npcs: &[Npc], tr
     let name_of = |id: &str| loc_name.get(id).cloned().unwrap_or_else(|| "undefined".into());
     // (floors of one building count as one place: its entrance hall refills whatever it makes you spend)
     let loc_dim: JsMap<LocId, String> = g.locs.iter().map(|l| (l.id.clone(), strip_floor(&l.dim).to_owned())).collect();
-    let sphere = |id: &str| sol.loc_sphere.get(id).copied();
+    let sphere = |id: &str| sol.loc_sphere.get(id).map(|&s| s as f64);
 
     add("solvable", "Goal reachable from the start", if sol.ok { vec![] } else { vec!["goal item never collected".into()] }, format!("{} spheres", sol.spheres.len()));
     add(

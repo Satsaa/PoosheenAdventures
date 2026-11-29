@@ -15,7 +15,7 @@ struct Seed {
 fn one(i: usize) -> Seed {
     match generate(&format!("seed{i}"), &serde_json::json!({ "maxAttempts": 12 })) {
         Ok(w) => Seed {
-            attempts: w.stats.attempts,
+            attempts: f64::from(w.stats.attempts),
             ok: w.ok,
             why: if w.ok { Vec::new() } else { failed_lints(&w).into_iter().map(|(id, d)| format!("{id}: {}", slice16(&hash_ids(&d), 90))).collect() },
             thrown: None,

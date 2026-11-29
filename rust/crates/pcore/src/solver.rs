@@ -168,8 +168,8 @@ pub fn solve(g: &LogicGraph, items: &Record<ItemDef>, opts: &SolveOpts) -> Solut
     let inv: IndexMap<ItemId, f64> = opts.inv.clone().unwrap_or_default().into_iter().collect();
     let caps = Caps { inv, renewable: IndexSet::new(), any_time: Some(g.time_flows) };
     let mut done: HashSet<&str> = HashSet::new();
-    let mut loc_sphere: Record<f64> = Record::new();
-    let mut check_sphere: Record<f64> = Record::new();
+    let mut loc_sphere: Record<usize> = Record::new();
+    let mut check_sphere: Record<usize> = Record::new();
     let mut spheres: Vec<Sphere> = Vec::new();
 
     let mut out: HashMap<LocId, Vec<usize>> = HashMap::new();
@@ -210,7 +210,7 @@ pub fn solve(g: &LogicGraph, items: &Record<ItemDef>, opts: &SolveOpts) -> Solut
             locs.insert(0, start.clone());
         }
         for l in &locs {
-            loc_sphere.set(l.clone(), k as f64);
+            loc_sphere.set(l.clone(), k);
         }
         let mut collected: Vec<Collected> = Vec::new();
         let mut waiting: Vec<usize> = Vec::new();
@@ -224,7 +224,7 @@ pub fn solve(g: &LogicGraph, items: &Record<ItemDef>, opts: &SolveOpts) -> Solut
                 continue;
             }
             done.insert(&c.id);
-            check_sphere.set(c.id.clone(), k as f64);
+            check_sphere.set(c.id.clone(), k);
             collected.push(Collected { check: c.id.clone(), item: c.item.clone() });
         }
         st.pend_checks = waiting;
@@ -236,7 +236,7 @@ pub fn solve(g: &LogicGraph, items: &Record<ItemDef>, opts: &SolveOpts) -> Solut
             break;
         }
         spheres.push(Sphere {
-            index: k as f64,
+            index: k,
             new_locs: locs,
             collected,
             opened: doors,

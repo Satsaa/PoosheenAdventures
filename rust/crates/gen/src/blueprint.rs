@@ -47,7 +47,7 @@ pub struct ObjTpl {
     pub to: Option<DimPos>,
     pub dir: Option<Dir>,
     pub npc_id: Option<String>,
-    pub stage: Option<f64>,
+    pub stage: Option<usize>,
     pub enemy: Option<String>,
     pub phase: Option<Phase>,
     pub style: Option<String>,

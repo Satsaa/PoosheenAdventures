@@ -23,15 +23,15 @@ pub const ISLAND_NAMES: &[&str] = &[
     "Hairball Holm",
 ];
 /// Names of what lies outside the land, by FILL kind (1 ocean, 2 range, 3 thicket, 4 wastes).
-pub const FILLER_NAMES: &[(f64, &[&str])] = &[
-    (1.0, &["The Saucer Sea", "Milkwater Deep", "Tuna Reach", "The Long Blue"]),
-    (2.0, &["The Grumble Wall", "Scratchpost Spires", "The Cold Shoulders"]),
-    (3.0, &["The Tanglewall", "Hairball Thicket", "Bramblehold"]),
-    (4.0, &["The Empty Bowl", "Litterbox Flats", "The Dry Dish"]),
+pub const FILLER_NAMES: &[(i8, &[&str])] = &[
+    (1, &["The Saucer Sea", "Milkwater Deep", "Tuna Reach", "The Long Blue"]),
+    (2, &["The Grumble Wall", "Scratchpost Spires", "The Cold Shoulders"]),
+    (3, &["The Tanglewall", "Hairball Thicket", "Bramblehold"]),
+    (4, &["The Empty Bowl", "Litterbox Flats", "The Dry Dish"]),
 ];
 
 /// `FILLER_NAMES[kind]`
-pub fn filler_names(kind: f64) -> Option<&'static [&'static str]> {
+pub fn filler_names(kind: i8) -> Option<&'static [&'static str]> {
     FILLER_NAMES.iter().find(|(k, _)| *k == kind).map(|(_, n)| *n)
 }
 

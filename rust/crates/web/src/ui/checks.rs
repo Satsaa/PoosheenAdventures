@@ -192,7 +192,7 @@ impl TabView for ChecksTab {
             format!(
                 "Time is frozen until the {dial_name} is found{}; before that, time gates stay shut.",
                 match (dial, dial_k) {
-                    (Some(_), Some(k)) => format!(" (sphere {})", to_js_string(k)),
+                    (Some(_), Some(k)) => format!(" (sphere {})", to_js_string(k as f64)),
                     (Some(_), None) => " (never reached)".into(),
                     (None, _) => " (it is not in this world)".into(),
                 }
@@ -233,7 +233,7 @@ impl TabView for ChecksTab {
                     .a("class", format!("pa-verdict {}", if world.ok { "is-ok" } else { "is-bad" }))
                     .k(h("span").a("class", "pa-verdict-v pa-num").k(format!("{}/{}", to_js_string(passed), to_js_string(n(world.lints.len())))))
                     .k(h("span").k(if world.ok { "checks pass for this seed" } else { "checks fail for this seed" })))
-                .k(h("p").a("class", "pa-muted pa-num").k(format!("Seed “{}” · {} attempt{} · {} ms", world.seed, to_js_string(s.attempts), pl(s.attempts, "", "s"), to_js_string(s.ms))))
+                .k(h("p").a("class", "pa-muted pa-num").k(format!("Seed “{}” · {} attempt{} · {} ms", world.seed, to_js_string(f64::from(s.attempts)), pl(f64::from(s.attempts), "", "s"), to_js_string(s.ms))))
                 .into(),
             h("h3").a("class", "pa-label pa-sec-t").k("Validator").into(),
             lints.into(),

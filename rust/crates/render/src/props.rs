@@ -88,7 +88,7 @@ pub fn build_prop_grid(dim: &Dimension) -> PropGrid {
     let mut house_of = JsMap::new();
     for (k, s) in dim.structures.iter().flatten().enumerate() {
         for &t in &s.tiles {
-            house_of.set(t as usize, k as f64);
+            house_of.set(t, k as f64);
         }
     }
     PropGrid { cols, rows, start, idx, count: total, house_of }
@@ -162,7 +162,7 @@ pub fn prop_look(dim: &Dimension, g: &PropGrid, i: usize, sheet: &dyn FrameSet, 
         let st = if hi >= 0.0 { dim.structures.as_ref().and_then(|s| s.get(hi as usize)) } else { None };
         let style = st.map_or("timber-red", |s| s.style.as_str());
         let wall = if style.contains("stone") || style.contains("marble") { "stone" } else { "plaster" };
-        let floors = math::max(1.0, math::min(2.0, st.map_or(1.0, |s| s.floors)));
+        let floors = math::max(1.0, math::min(2.0, st.map_or(1.0, |s| f64::from(s.floors))));
         let f = *sheet.get(&format!("hp:{wall}:{}:{mask}", jsnum::to_js_string(floors)))?.first()?;
         let c = style_color(style);
         return Some(PropLook { frame: f, r: c[0], g: c[1], b: c[2], windows: true });

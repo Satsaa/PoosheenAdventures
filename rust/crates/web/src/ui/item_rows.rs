@@ -214,7 +214,7 @@ fn tool_outcome(w: &World, ix: &Index, id: &str, off: bool, focus_loc: &FocusLoc
     };
     let n_edges = w.graph.edges.iter().filter(|e| mentions(&e.req)).count() as f64;
     let n_other = (w.graph.checks.iter().filter(|c| mentions(&c.req)).count() + w.graph.sources.iter().filter(|s| mentions(&s.req)).count()) as f64;
-    let found: Vec<_> = checks.iter().map(|c| (c, w.solution.check_sphere.get(&c.id).copied(), ix.loc.get(&c.loc).map_or(c.loc.clone(), |l| l.name.clone()))).collect();
+    let found: Vec<_> = checks.iter().map(|c| (c, w.solution.check_sphere.get(&c.id).map(|&k| k as f64), ix.loc.get(&c.loc).map_or(c.loc.clone(), |l| l.name.clone()))).collect();
     let n = |x: f64| to_js_string(x);
     let pl = |x: f64| if x == 1.0 { "" } else { "s" };
     let opens = match g {

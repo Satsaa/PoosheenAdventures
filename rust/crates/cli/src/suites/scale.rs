@@ -39,7 +39,7 @@ fn one(s: &Value, i: usize, first: bool) -> Seed {
             } else {
                 None
             };
-            Seed { ok: w.ok, ms: w.stats.ms, att: w.stats.attempts, detail }
+            Seed { ok: w.ok, ms: w.stats.ms, att: f64::from(w.stats.attempts), detail }
         }
         Err(e) => Seed { ok: false, ms: 0.0, att: 0.0, detail: Some(format!("THROW Error: {e}")) },
     }

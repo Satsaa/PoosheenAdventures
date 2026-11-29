@@ -222,13 +222,13 @@ pub(crate) fn place_building(
         let look = looks(kind);
         let sty = (*st.rng.pick(look)).to_owned();
         let floors = if kind == "house" {
-            f64::from(st.rng.range(1, 2))
+            st.rng.range(1, 2) as u8
         } else if kind == "shop" {
-            1.0
+            1
         } else {
-            2.0
+            2
         };
-        structures.push(Structure { id, kind: kind.into(), style: sty, tiles: tiles.iter().map(|&t| t as f64).collect(), door: Xy { x: at.0 as f64, y: at.1 as f64 }, floors });
+        structures.push(Structure { id, kind: kind.into(), style: sty, tiles: tiles.to_vec(), door: Xy { x: at.0 as f64, y: at.1 as f64 }, floors });
     }
     if r.biome == "town" {
         st.mouths[r.idx].push((at.1 * w + at.0) as usize); // every door is on a street

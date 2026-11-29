@@ -152,7 +152,7 @@ fn batch_step(r: Rc<BatchRun>, mut i: f64, mut bad: f64, mut first: f64, done: B
             Ok(w) => {
                 if !w.ok {
                     bad += 1.0;
-                } else if w.stats.attempts == 1.0 {
+                } else if w.stats.attempts == 1 {
                     first += 1.0;
                 }
             }
@@ -220,7 +220,7 @@ impl App {
         let text = if bad > 0 {
             format!("{bad} check{} failed", if bad > 1 { "s" } else { "" })
         } else {
-            format!("valid · {} ms · attempt {}", js(w.stats.ms), js(w.stats.attempts))
+            format!("valid · {} ms · attempt {}", js(w.stats.ms), js(f64::from(w.stats.attempts)))
         };
         dom::set_text(&status, &text);
         status.set_class_name(&format!("pill {}", if bad > 0 { "bad" } else { "ok" }));
@@ -357,7 +357,7 @@ impl App {
             if edge.lock.as_deref().is_some_and(|l| !l.is_empty()) {
                 rows.push(("Needs", "one small key of this dungeon".into()));
             }
-            let ls = |k: &str| sol.loc_sphere.get(k).copied().unwrap_or(0.0);
+            let ls = |k: &str| sol.loc_sphere.get(k).map_or(0.0, |&s| s as f64);
             rows.push(("Reachable", format!("sphere {}", js(math::max(ls(&edge.a), ls(&edge.b))))));
         }
         if let Some(req) = req.filter(|r| **r != Req::None) {
@@ -366,14 +366,14 @@ impl App {
         if let Some(check) = check {
             let it = world.items.get(&check.item).expect("item");
             rows.push(("Gives", format!("<b style=\"color:{}\">{}</b> {}", esc(&it.color), esc(&it.icon), esc(&it.name))));
-            rows.push(("Collected", format!("sphere {}", sol.check_sphere.get(&check.id).map_or("—".to_string(), |v| js(*v)))));
+            rows.push(("Collected", format!("sphere {}", sol.check_sphere.get(&check.id).map_or("—".to_string(), |&v| js(v as f64)))));
         }
         if let Some(source) = source {
             rows.push(("Refills", esc(&world.items.get(&source.gives).expect("item").name) + " (renewable)"));
         }
         let mut quote = String::new();
         if let Some(npc) = npc {
-            let stage = o.stage.unwrap_or(0.0);
+            let stage = o.stage.unwrap_or(0) as f64;
             let st = &npc.stages[stage as usize];
             rows.push(("Role", esc(&npc.role)));
             let when = if st.when == Req::None { String::new() } else { format!(", once you have {}", esc(&fmt_req(&st.when, &world.items))) };

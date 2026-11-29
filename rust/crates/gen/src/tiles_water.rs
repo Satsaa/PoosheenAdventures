@@ -365,7 +365,7 @@ pub(crate) fn add_seas(bp: &mut Blueprint, st: &mut ST) -> JsSet<String> {
         });
         let mut o = map_obj(format!("o.{id}.0"), ObjKind::Npc, d.first % w, d.first / w, format!("{who} (Ferry)"));
         o.npc_id = Some(id);
-        o.stage = Some(0.0);
+        o.stage = Some(0);
         o.icon = Some("⚓".into());
         st.dim.objects.push(o);
     }

@@ -192,7 +192,7 @@ pub fn build_blueprint(seed: u32, s: &GenSettings) -> Result<Blueprint, String> 
             .map(|f| {
                 let k = nth.get(&f.kind).copied().unwrap_or(0);
                 nth.set(f.kind, k + 1);
-                nth_name(filler_names(f64::from(f.kind)).expect("no filler names for this kind"), k)
+                nth_name(filler_names(f.kind).expect("no filler names for this kind"), k)
             })
             .collect(),
     );

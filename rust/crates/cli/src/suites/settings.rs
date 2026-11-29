@@ -67,7 +67,7 @@ enum Out {
 fn fuzz(i: usize, s: &GenSettings) -> Out {
     match generate(&format!("fuzz{i}"), &s.to_json()) {
         Ok(w) => Out::Fuzz {
-            attempts: w.stats.attempts,
+            attempts: f64::from(w.stats.attempts),
             ms: w.stats.ms,
             ok: w.ok,
             why: failed_lints(&w).into_iter().map(|(id, d)| format!("{id}: {}", slice16(&hash_ids(&d), 100))).collect(),

@@ -142,7 +142,7 @@ pub fn add_npcs(ctx: &mut Ctx, rng: &mut Rng, plan: &Plan, regions: &[RegionId],
     for n in &ctx.npcs {
         for (i, st) in n.stages.iter().enumerate() {
             let r = *regions.iter().find(|&&q| ctx.region(q).id == st.loc).unwrap();
-            let obj = ObjTpl { npc_id: Some(n.id.clone()), stage: Some(i as f64), icon: Some(n.icon.clone()), ..ObjTpl::new(format!("o.{}.{i}", n.id), ObjKind::Npc, format!("{} ({})", n.name, n.role)) };
+            let obj = ObjTpl { npc_id: Some(n.id.clone()), stage: Some(i), icon: Some(n.icon.clone()), ..ObjTpl::new(format!("o.{}.{i}", n.id), ObjKind::Npc, format!("{} ({})", n.name, n.role)) };
             objs.push((r, obj));
         }
     }

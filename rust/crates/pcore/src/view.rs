@@ -80,6 +80,7 @@ pub fn state_at(world: &World, k: f64, hours: f64) -> WorldState {
     let mut reachable: IndexSet<LocId> = IndexSet::new();
     let mut fresh: IndexSet<LocId> = IndexSet::new();
     for (loc, &s) in sol.loc_sphere.entries() {
+        let s = s as f64;
         if s <= k {
             reachable.insert(loc.clone());
         }
@@ -89,7 +90,7 @@ pub fn state_at(world: &World, k: f64, hours: f64) -> WorldState {
     }
     let mut done: IndexSet<String> = IndexSet::new();
     for (check, &s) in sol.check_sphere.entries() {
-        if s <= k {
+        if s as f64 <= k {
             done.insert(format!("o.{check}"));
         }
     }

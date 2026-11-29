@@ -95,7 +95,7 @@ fn attempt(seed_str: &str, s: &GenSettings, n: f64, t0: f64, can_retry: bool) ->
         solution,
         lints,
         ok,
-        stats: WorldStats { attempts: n + 1.0, ms: pcore::env::date_now() - t0 },
+        stats: WorldStats { attempts: n as u32 + 1, ms: pcore::env::date_now() - t0 },
     })
 }
 

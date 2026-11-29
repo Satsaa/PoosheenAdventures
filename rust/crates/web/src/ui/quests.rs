@@ -71,7 +71,7 @@ impl TabView for QuestsTab {
                 .steps
                 .iter()
                 .map(|st| {
-                    let k = st.check.as_ref().filter(|c| !c.is_empty()).and_then(|c| world.solution.check_sphere.get(c).copied());
+                    let k = st.check.as_ref().filter(|c| !c.is_empty()).and_then(|c| world.solution.check_sphere.get(c).map(|&k| k as f64));
                     let done = if st.check.as_ref().is_some_and(|c| !c.is_empty()) { k.is_some_and(|k| k <= state.sphere) } else { req_ok(world, state, &st.req) };
                     (st, done, k)
                 })

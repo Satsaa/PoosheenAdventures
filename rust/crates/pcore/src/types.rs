@@ -290,7 +290,7 @@ pub struct MapObject {
     pub dir: Option<Dir>,
     /** npc: which npc and which stage stands here */
     pub npc_id: Option<String>,
-    pub stage: Option<f64>,
+    pub stage: Option<usize>,
     /** enemy: which kind (see ENEMIES in core/content), e.g. 'knoblin', 'bat', 'wisp' */
     pub enemy: Option<String>,
     /** only present during this part of the day (night creatures, day-time stalls) */
@@ -328,11 +328,11 @@ pub struct Structure {
     /** look, e.g. 'timber-red', 'stone-moss', 'marble': the same style always looks the same */
     pub style: String,
     /** tile indices (y * w + x) the building stands on; all have deco D.HOUSE */
-    pub tiles: Vec<f64>,
+    pub tiles: Vec<usize>,
     /** the walkable tile in front of the door; the door is in the wall just north of it */
     pub door: Xy,
     /** floors above ground, 1 or 2: taller buildings have taller walls */
-    pub floors: f64,
+    pub floors: u8,
 }
 
 #[derive(Canon, Bin, Clone, Copy, Debug, PartialEq, Eq)]
@@ -437,7 +437,7 @@ pub struct Collected {
 
 #[derive(Canon, Bin, Clone, Debug, PartialEq)]
 pub struct Sphere {
-    pub index: f64,
+    pub index: usize,
     pub new_locs: Vec<LocId>,
     pub collected: Vec<Collected>,
     pub opened: Vec<String>, // edge ids of key doors opened
@@ -449,8 +449,8 @@ pub struct Sphere {
 pub struct Solution {
     pub ok: bool,
     pub spheres: Vec<Sphere>,
-    pub loc_sphere: Record<f64>,
-    pub check_sphere: Record<f64>,
+    pub loc_sphere: Record<usize>,
+    pub check_sphere: Record<usize>,
     pub unreached_checks: Vec<String>,
 }
 
@@ -483,7 +483,7 @@ pub struct WorldShape {
 
 #[derive(Canon, Bin, Clone, Debug, PartialEq)]
 pub struct WorldStats {
-    pub attempts: f64,
+    pub attempts: u32,
     pub ms: f64,
 }
 

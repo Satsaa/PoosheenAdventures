@@ -201,7 +201,7 @@ pub fn realise_tiles(bp: &mut Blueprint, seed: u32, can_retry: bool) -> Result<T
         let (dim, _, _) = layers.get(k);
         for o in &dim.objects {
             let Some(npc_id) = &o.npc_id else { continue };
-            let stage = bp.ctx.npcs.iter_mut().find(|n| &n.id == npc_id).and_then(|n| n.stages.get_mut(o.stage.unwrap_or(0.0) as usize));
+            let stage = bp.ctx.npcs.iter_mut().find(|n| &n.id == npc_id).and_then(|n| n.stages.get_mut(o.stage.unwrap_or(0)));
             if let Some(stage) = stage {
                 stage.x = o.x;
                 stage.y = o.y;

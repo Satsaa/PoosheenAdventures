@@ -137,7 +137,7 @@ impl TabView for PlaythroughTab {
         let list = h("ol").a("class", "pa-tl").a("aria-label", "Spheres").el();
         let kind_of = |id: &str| world.items.get(id).map(|d| d.kind);
         for sp in &world.solution.spheres {
-            let k = sp.index;
+            let k = sp.index as f64;
             let cur = k == state.sphere;
             let main: Vec<_> = sp.collected.iter().filter(|c| kind_of(&c.item) != Some(ItemKind::Key)).collect();
             let keys: Vec<_> = sp.collected.iter().filter(|c| kind_of(&c.item) == Some(ItemKind::Key)).collect();
