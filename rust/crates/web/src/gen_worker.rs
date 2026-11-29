@@ -4,12 +4,14 @@
 //! Without a pool (no workers, or they failed), the world is generated right here, as before.
 
 use pcore::types::World;
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
 
 thread_local! {
     static INLINE: Cell<u32> = const { Cell::new(0) };
+    /// a world asked for ahead (see [`prefetch`]): its seed, settings text and the worker's promise
+    static AHEAD: RefCell<Option<(String, String, js_sys::Promise)>> = const { RefCell::new(None) };
 }
 
 /// The worker's side: the world of `seed` and `settings` (a JSON text), as `canon::bin` bytes.
@@ -42,28 +44,40 @@ fn pool() -> Option<js_sys::Function> {
     js_sys::Reflect::get(&p, &"generate".into()).ok()?.dyn_into::<js_sys::Function>().ok().map(|f| f.bind0(&p))
 }
 
+fn request(f: &js_sys::Function, seed: &str, text: &str) -> Option<js_sys::Promise> {
+    f.call2(&JsValue::NULL, &JsValue::from_str(seed), &JsValue::from_str(text)).ok()?.dyn_into().ok()
+}
+
+/// Starts making the world of `seed` and `settings` in the worker before the page asks for it (the
+/// first one, while the page builds itself): a [`generate`] of the same seed and settings then takes
+/// it. A world depends on nothing else, so it is the world that request would have made.
+pub fn prefetch(seed: &str, settings: &canon::serde_json::Value) {
+    let Some(f) = pool() else { return };
+    let text = canon::serde_json::to_string(settings).expect("settings JSON");
+    if let Some(p) = request(&f, seed, &text) {
+        AHEAD.with(|a| *a.borrow_mut() = Some((seed.to_string(), text, p)));
+    }
+}
+
 /// `generateWorld(seed, settings)`, then `done` with the world. In a worker where there is one: the
 /// page holds every callback until `done` has run. `stats.ms` is then the time from this request to
 /// the reply, on the page's own clock (which is what the TS page measures around its synchronous call).
-/// `ahead` sends more work to the workers that the world is to wait for (the terrain atlas the
-/// renderer will ask for next, see bake_ahead.rs); it is only called when the world goes to a worker.
-pub fn generate(seed: &str, settings: &canon::serde_json::Value, ahead: impl FnOnce() -> Option<js_sys::Promise>, done: impl FnOnce(Result<World, String>) + 'static) {
+pub fn generate(seed: &str, settings: &canon::serde_json::Value, done: impl FnOnce(Result<World, String>) + 'static) {
     let here = |seed: &str| gen::index::generate_world(seed, Some(settings));
+    let ahead = AHEAD.with(|a| a.borrow_mut().take());
     let f = if INLINE.with(Cell::get) > 0 { None } else { pool() };
     let Some(f) = f else { return done(here(seed)) };
     let text = canon::serde_json::to_string(settings).expect("settings JSON");
-    let Ok(p) = f.call2(&JsValue::NULL, &JsValue::from_str(seed), &JsValue::from_str(&text)) else { return done(here(seed)) };
-    let Ok(p) = p.dyn_into::<js_sys::Promise>() else { return done(here(seed)) };
-    let p = match ahead() {
-        Some(a) => js_sys::Promise::all(&js_sys::Array::of2(&p, &a)),
-        None => p,
+    let p = match ahead {
+        Some((s, t, p)) if s == seed && t == text => Some(p),
+        _ => request(&f, seed, &text),
     };
+    let Some(p) = p else { return done(here(seed)) };
     crate::hold::begin();
     let t0 = pcore::env::date_now();
     let done = std::rc::Rc::new(std::cell::RefCell::new(Some(done)));
     let (d1, d2) = (done.clone(), done);
     let ok = Closure::once_into_js(move |v: JsValue| {
-        let v = if js_sys::Array::is_array(&v) { js_sys::Array::from(&v).get(0) } else { v };
         let r = match v.dyn_into::<js_sys::Uint8Array>() {
             Ok(b) => canon::bin::from_bytes::<World>(&b.to_vec()).map(|mut w| {
                 w.stats.ms = pcore::env::date_now() - t0;

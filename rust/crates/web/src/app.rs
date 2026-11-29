@@ -186,10 +186,7 @@ impl App {
         self.stop();
         let (me, seed2) = (self.me.clone(), seed.to_string());
         let settings = settings_json(&self.settings.borrow());
-        // the renderer's first atlas, and the one for the resolution in use, are baked meanwhile
-        let res = render::graphics::gfx(&self.graphics.borrow()).sprite_resolution;
-        let ahead = move || crate::bake_ahead::atlas(&[1.0, crate::bake_ahead::atlas_scale(res)]);
-        crate::gen_worker::generate(seed, &settings, ahead, move |r| {
+        crate::gen_worker::generate(seed, &settings, move |r| {
             if let Some(a) = me.upgrade() {
                 a.take_world(&seed2, keep_view, r);
             }
@@ -442,6 +439,11 @@ pub fn probe() -> Vec<f64> {
 
 /// the page: `main.ts` from its first line to the first `generate`
 pub fn start_page() {
+    // the first world is made in the worker while the page builds itself (the renderer and its
+    // terrain atlas, the panels): the `generate` at the end asks for that same world
+    if let Some(seed) = crate::app_controls::start_seed() {
+        crate::gen_worker::prefetch(&seed, &settings_json(&load_settings()));
+    }
     let canvas: HtmlCanvasElement = by_id("map");
     let app = Rc::new_cyclic(|me: &Weak<App>| {
         let pick = me.clone();

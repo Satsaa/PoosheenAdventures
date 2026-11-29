@@ -58,6 +58,12 @@ fn conv<A: Canon, B: Canon>(a: &A) -> B {
     B::from_cv(&json(a.to_cv())).unwrap_or_else(|e| panic!("engine value of another shape: {e}"))
 }
 
+/// `conv` of an overview, without the trip through JSON (its pixels are most of a frame's work
+/// otherwise): the same fields, which JSON gives back exactly (-0 included)
+fn overview(o: render::overview::Overview) -> s::Overview {
+    s::Overview { opx: o.opx, w: o.w, h: o.h, top_t: o.top_t, alb: o.alb, nrm: o.nrm, emi: o.emi, tid: o.tid }
+}
+
 fn frame(f: &bake::sheet::Frame) -> s::Frame {
     s::Frame { x: f.x, y: f.y, w: f.w, h: f.h, ox: f.ox, oy: f.oy, s: f.s, ty: f.ty }
 }
@@ -265,7 +271,7 @@ impl FrameSources for EngineSources {
         };
         // (atlasColors: the renderer takes them from the sheet it baked first)
         let mut col = render::overview::atlas_colors(self.sheet(self.first.expect("baked")), under);
-        conv(&render::overview::build_overview(dim, lift, void_lift, top, bottom, opx, &mut col, true, Some(&shape)))
+        overview(render::overview::build_overview(dim, lift, void_lift, top, bottom, opx, &mut col, true, Some(&shape)))
     }
     fn static_lights(&mut self, dim: &Dimension, _lay: &s::Layout, seed: f64) -> Vec<s::Light> {
         let lay = self.lay(dim);
@@ -318,5 +324,22 @@ impl FrameSources for EngineSources {
         let mut out = vec![];
         g.query(x0, y0, x1, y1, |l| out.push(light(l)));
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use canon::U8a;
+
+    #[test]
+    fn overview_is_conv_without_json() {
+        let px = |n: usize, k: u8| U8a((0..n).map(|i| (i as u8).wrapping_mul(k)).collect());
+        for (opx, top_t, nrm) in [(4.0, -0.0, None), (2.5, 3.0, Some(px(4096, 7))), (0.1 + 0.2, 1e-9, Some(U8a(vec![])))] {
+            let o = render::overview::Overview { opx, w: 640.0, h: 481.0, top_t, alb: px(10_000, 3), nrm, emi: Some(px(77, 5)), tid: None, ms: 12.5 };
+            let a: s::Overview = conv(&o);
+            let b = overview(o);
+            assert!(a == b && a.top_t.is_sign_negative() == b.top_t.is_sign_negative() && a.opx.to_bits() == b.opx.to_bits());
+        }
     }
 }

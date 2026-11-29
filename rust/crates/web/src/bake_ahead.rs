@@ -82,6 +82,17 @@ pub fn atlas_scale(px_per_tile: f64) -> f64 {
     }
 }
 
+/// the renderer has baked the terrain atlas at `scale` itself (it keeps every atlas it bakes): it
+/// will not ask for it again
+pub fn baked(scale: f64) {
+    ATLAS.with(|a| {
+        let mut a = a.borrow_mut();
+        if !a.contains(&scale) {
+            a.push(scale);
+        }
+    });
+}
+
 /// Sends the terrain atlas at each of `scales` not asked for before to the workers, in pieces;
 /// `None` without workers or when there is nothing to send, else a promise that settles once every
 /// piece is kept (or the workers are gone).

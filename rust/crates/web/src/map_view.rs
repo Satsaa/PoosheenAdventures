@@ -196,6 +196,9 @@ impl Inner {
         if let Err(e) = r.set_resolution(res) {
             web_sys::console::error_1(&e.into());
         }
+        // (the atlases it has baked just now: scale 1 at its start, then this resolution's)
+        crate::bake_ahead::baked(1.0);
+        crate::bake_ahead::baked(crate::bake_ahead::atlas_scale(res));
         self.st.borrow_mut().gl_canvas = Some(gc);
         let me = self.me.clone();
         r.set_on_lost(Some(Rc::new(move || {

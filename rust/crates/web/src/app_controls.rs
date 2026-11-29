@@ -277,6 +277,17 @@ pub(crate) fn wire(app: &Rc<App>) {
     app.generate(&seed.value(), false);
 }
 
+/// the seed `wire` starts with (the address's `#seed`, or else the seed box's), without touching
+/// the page; None when the address does not decode (and `wire` generates nothing)
+pub(crate) fn start_seed() -> Option<String> {
+    let hash = win().location().hash().unwrap_or_default();
+    let dec = js_sys::decode_uri_component(hash.get(1..).unwrap_or("")).ok()?;
+    if hash.encode_utf16().count() > 1 {
+        return Some(clean_seed(&String::from(dec)));
+    }
+    Some(el("seed").unchecked_into::<HtmlInputElement>().value())
+}
+
 /// the `tick` of the clock button: requests a frame that advances the hours by the time since `last`
 fn clock_tick(me: std::rc::Weak<App>, last: f64) {
     let Some(a) = me.upgrade() else { return };

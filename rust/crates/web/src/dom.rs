@@ -189,30 +189,86 @@ pub fn listen_opts(t: &web_sys::EventTarget, ev: &str, passive: bool, f: impl Fn
 }
 
 /// `setTimeout(f, ms)`
+/// (a timeout that fires while the page holds still waits, and is dropped when cleared meanwhile)
 pub fn set_timeout(ms: f64, f: impl FnOnce() + 'static) -> i32 {
-    let c = Closure::once_into_js(move || crate::hold::when_idle(f));
-    win().set_timeout_with_callback_and_timeout_and_arguments_0(c.unchecked_ref(), ms as i32).expect("setTimeout")
+    let id = std::rc::Rc::new(std::cell::Cell::new(0));
+    let id2 = id.clone();
+    let c = Closure::once_into_js(move || {
+        crate::hold::when_idle(move || {
+            if LIVE_TIMEOUTS.with(|l| l.borrow_mut().remove(&id2.get())) {
+                f();
+            }
+        })
+    });
+    let n = win().set_timeout_with_callback_and_timeout_and_arguments_0(c.unchecked_ref(), ms as i32).expect("setTimeout");
+    id.set(n);
+    LIVE_TIMEOUTS.with(|l| l.borrow_mut().insert(n));
+    n
 }
 pub fn clear_timeout(id: i32) {
+    LIVE_TIMEOUTS.with(|l| l.borrow_mut().remove(&id));
     win().clear_timeout_with_handle(id);
 }
+thread_local! {
+    static LIVE_TIMEOUTS: std::cell::RefCell<std::collections::HashSet<i32>> = std::cell::RefCell::new(std::collections::HashSet::new());
+}
 /// `setInterval(f, ms)`
+/// While the page holds still (see `hold.rs`) its ticks wait as one, as the browser's do behind a
+/// long task, and a tick that waits is dropped when the interval is cleared meanwhile.
 pub fn set_interval(ms: f64, f: impl FnMut() + 'static) -> i32 {
-    let c = held(f);
-    let id = win().set_interval_with_callback_and_timeout_and_arguments_0(c.as_ref().unchecked_ref(), ms as i32).expect("setInterval");
+    let f = std::rc::Rc::new(std::cell::RefCell::new(f));
+    let id = std::rc::Rc::new(std::cell::Cell::new(0));
+    let waiting = std::rc::Rc::new(std::cell::Cell::new(false));
+    let id2 = id.clone();
+    let c = Closure::<dyn FnMut()>::new(move || {
+        if waiting.get() {
+            return;
+        }
+        waiting.set(true);
+        let (f, id, waiting) = (f.clone(), id2.get(), waiting.clone());
+        crate::hold::when_idle(move || {
+            waiting.set(false);
+            if LIVE_INTERVALS.with(|l| l.borrow().contains(&id)) {
+                (f.borrow_mut())();
+            }
+        });
+    });
+    let n = win().set_interval_with_callback_and_timeout_and_arguments_0(c.as_ref().unchecked_ref(), ms as i32).expect("setInterval");
     c.forget();
-    id
+    id.set(n);
+    LIVE_INTERVALS.with(|l| l.borrow_mut().insert(n));
+    n
 }
 pub fn clear_interval(id: i32) {
+    LIVE_INTERVALS.with(|l| l.borrow_mut().remove(&id));
     win().clear_interval_with_handle(id);
 }
+thread_local! {
+    static LIVE_INTERVALS: std::cell::RefCell<std::collections::HashSet<i32>> = std::cell::RefCell::new(std::collections::HashSet::new());
+}
 /// `requestAnimationFrame(f)`
+/// (a frame that comes while the page holds still waits, and is dropped when cancelled meanwhile)
 pub fn raf(f: impl FnOnce(f64) + 'static) -> i32 {
-    let c = Closure::once_into_js(move |t: f64| crate::hold::when_idle(move || f(t)));
-    win().request_animation_frame(c.unchecked_ref()).expect("requestAnimationFrame")
+    let id = std::rc::Rc::new(std::cell::Cell::new(0));
+    let id2 = id.clone();
+    let c = Closure::once_into_js(move |t: f64| {
+        crate::hold::when_idle(move || {
+            if LIVE_RAFS.with(|l| l.borrow_mut().remove(&id2.get())) {
+                f(t);
+            }
+        })
+    });
+    let n = win().request_animation_frame(c.unchecked_ref()).expect("requestAnimationFrame");
+    id.set(n);
+    LIVE_RAFS.with(|l| l.borrow_mut().insert(n));
+    n
 }
 pub fn cancel_raf(id: i32) {
+    LIVE_RAFS.with(|l| l.borrow_mut().remove(&id));
     let _ = win().cancel_animation_frame(id);
+}
+thread_local! {
+    static LIVE_RAFS: std::cell::RefCell<std::collections::HashSet<i32>> = std::cell::RefCell::new(std::collections::HashSet::new());
 }
 
 /// `localStorage.getItem(k)` (None when storage is unavailable or the key is missing)
