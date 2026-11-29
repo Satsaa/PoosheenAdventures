@@ -261,7 +261,7 @@ pub trait FrameSources {
     /// `buildOverview(dim, lift, voidLift, top, bottom, opx, colors, true, shape)`, with the
     /// colours the renderer's `atlasColors(under)` takes from the terrain's sheet
     #[allow(clippy::too_many_arguments)]
-    fn build_overview(&mut self, dim: &Self::Dim, lift: &[f32], void_lift: f64, top: f64, bottom: f64, opx: f64, under: bool, lay: &Layout) -> Overview;
+    fn build_overview(&mut self, dim: &Self::Dim, lift: &[f32], top: f64, bottom: f64, opx: f64, under: bool, lay: &Layout) -> Overview;
     /// `staticLights(dim, lay, staticFeatures(dim, lay), sheet, seed)`
     fn static_lights(&mut self, dim: &Self::Dim, lay: &Layout, seed: f64) -> Vec<Light>;
     /// `computeWater(dim, meta.ve)`

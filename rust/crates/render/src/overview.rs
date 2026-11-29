@@ -63,10 +63,9 @@ pub struct OverviewShape<'a> {
 }
 
 /// - `lift`: per-tile lift in tiles (same as the full-res renderer uses)
-/// - `void_lift`: lift of VOID / out-of-map (for faces at the map edge)
 /// - `top_t`: tiles of margin above row 0 (must match the renderer's layout top / 16)
 /// - `extra_t`: tiles of margin below the last row
-pub fn build_overview(dim: &Dimension, lift: &[f32], void_lift: f64, top_t: f64, extra_t: f64, opx: f64, col: &mut dyn OverviewColors, lit: bool, shape: Option<&OverviewShape>) -> Overview {
+pub fn build_overview(dim: &Dimension, lift: &[f32], top_t: f64, extra_t: f64, opx: f64, col: &mut dyn OverviewColors, lit: bool, shape: Option<&OverviewShape>) -> Overview {
     let t0 = pcore::env::perf_now();
     let (w, h) = (dim.w, dim.h);
     let (ground, deco) = (&dim.ground, &dim.deco);
@@ -105,7 +104,6 @@ pub fn build_overview(dim: &Dimension, lift: &[f32], void_lift: f64, top_t: f64,
         }
     };
     let mix = |a: Rgb, b: Rgb, t: f64| -> Rgb { [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t] };
-    // (the TS caches the mixes by colour object: the same values either way)
     let mixed = |a: Rgb, b: Rgb| mix(a, b, 0.75);
     for y in 0..h {
         for x in 0..w {
@@ -117,8 +115,6 @@ pub fn build_overview(dim: &Dimension, lift: &[f32], void_lift: f64, top_t: f64,
             let (xf, yf) = (x as f64, y as f64);
             let l = f64::from(lift[i]);
             let oy0 = math::round((top_t + yf) * opx);
-            let ls = if y + 1 < h && ground[i + w] != T::VOID { f64::from(lift[i + w]) } else { void_lift };
-            let _oy1 = math::round((top_t + yf + 1.0 - math::min(l, ls)) * opx);
             let base = col.ground(g);
             let d = deco[i];
             let dc = if d != 0 { col.deco(d, g) } else { None };
@@ -168,7 +164,6 @@ pub fn build_overview(dim: &Dimension, lift: &[f32], void_lift: f64, top_t: f64,
                     py += 1.0;
                 }
             }
-            // (the TS keeps a switched-off branch here that drew the cliff face below: `if (false && ...)`)
             // tall props poke above their tile
             let up = prop(d).and_then(|p| p.pokes).unwrap_or(0.0);
             if let (Some(dc), true) = (dc, up != 0.0 && !up.is_nan()) {

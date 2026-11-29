@@ -67,7 +67,6 @@ impl<S: FrameSources> LitRenderer<S> {
         if self.lost() {
             return Ok(());
         }
-        let _t0 = perf_now();
         let g = f.gfx;
         self.outline_k = [ok(g.outline_creatures), ok(g.outline_objects), ok(g.outline_props)];
         let rs = f.rs_fix.unwrap_or_else(|| {

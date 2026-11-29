@@ -131,3 +131,9 @@ Bugs and oddities the port found in the TS, fixed in the Rust engine once it was
 - **`BANK_RISE = 0`** (shape, `veAt`). Land was to stand a little above liquid of its own level, but
   the rise was set to 0, so the term added nothing to every tile's height. The constant and the
   term are gone; heights are unchanged (the parity `shape-global` dump no longer lists it).
+- **Dead code in the overview and the renderer's compose** (render `buildOverview`, gl
+  `composeChunk`, `prepareDim`, `frame`). The overview worked out the lift and bottom row of a
+  cliff face for a branch switched off with `if (false && ...)`, and so took the void's lift only
+  for that; the renderer read the clock for timings it no longer keeps, and kept a character atlas
+  version nobody read. All gone (`build_overview` no longer takes `void_lift`). Nothing drawn
+  changes.

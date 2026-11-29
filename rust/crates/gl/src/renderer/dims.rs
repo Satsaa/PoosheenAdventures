@@ -58,14 +58,13 @@ impl<S: FrameSources> LitRenderer<S> {
             self.free_dims(Some(&keep));
         }
         let gl = self.gl.clone();
-        let _t0 = perf_now();
         let lay = self.src.layout(dim, meta);
         let (w, h) = (dim.w(), dim.h());
         let n = (w * h) as usize;
         let lift: Vec<f32> = (0..n).map(|i| (lay.lift_px[i] as f64 / TILE_PX) as f32).collect();
         let under = matches!(dim.kind(), DimKind::Underworld | DimKind::Interior);
         let opx = self.src.overview_px(w, ceil(lay.h / TILE_PX), self.max_tex);
-        let mut ov = self.src.build_overview(dim, &lift, lay.void_lift_px / TILE_PX, lay.top / TILE_PX, (lay.h - lay.top) / TILE_PX - h, opx, under, &lay);
+        let mut ov = self.src.build_overview(dim, &lift, lay.top / TILE_PX, (lay.h - lay.top) / TILE_PX - h, opx, under, &lay);
         let tex = |data: &[u8], mip: bool, nearest: bool| {
             let t = texture(
                 &gl,
@@ -243,7 +242,6 @@ impl<S: FrameSources> LitRenderer<S> {
     /// Compose one 512x512 chunk of a dimension's static G-buffer; returns its key.
     pub(super) fn compose_chunk(&mut self, id: &str, dim: &S::Dim, cx: f64, cy: f64) -> Result<ChunkKey, String> {
         let gl = self.gl.clone();
-        let _t0 = perf_now();
         let lin = TexOpts { min: Some(Gl::LINEAR), mag: Some(Gl::NEAREST), ..Default::default() };
         // a chunk spans CPX px of the tile grid and holds S texels for each of them
         let (cpx, s) = (self.cpx, self.tex_s);

@@ -76,7 +76,6 @@ impl<S: FrameSources> LitRenderer<S> {
         let ca = self.src.char_atlas(Some(s_), None);
         self.char_tex = (0..3).map(|_| texture(&gl, ca.w, ca.h, TexOpts::default())).collect();
         self.char_tex.push(texture(&gl, ca.w, ca.h, TexOpts { internal: Some(Gl::RG8), format: Some(Gl::RG), ..Default::default() }));
-        self.char_version = -1.0;
         self.src.char_mark_all();
         self.use_sprites(s_ * 16.0);
         Ok(())
