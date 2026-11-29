@@ -182,7 +182,7 @@ impl TabView for ChecksTab {
         let t_foes = n(ctx.ix.enemies.iter().filter(|e| e.obj.phase.is_some()).count());
         let dial = g.checks.iter().find(|c| c.item == TIME_ITEM);
         let dial_k = dial.and_then(|d| world.solution.check_sphere.get(&d.id).copied());
-        let dial_name = world.items.get(TIME_ITEM).map_or("Sun Dial".to_string(), |d| d.name.clone());
+        let dial_name = world.items.get(TIME_ITEM.name()).map_or("Sun Dial".to_string(), |d| d.name.clone());
         let time_line = if g.time_flows {
             format!("{} {} Time flows: day and night alternate by themselves, so time gates only mean waiting.", phase_glyph(Phase::Day), phase_glyph(Phase::Night))
         } else {

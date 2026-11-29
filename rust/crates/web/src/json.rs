@@ -86,8 +86,8 @@ pub fn settings_json(s: &GenSettings) -> Value {
     let defs = item_setting_defs();
     // the defaults' ids first (in ITEM_SETTING_DEFS order), as defaultSettings inserts them
     for d in &defs {
-        if let Some(it) = s.items.get(d.id) {
-            items.insert(d.id.into(), item_json(it));
+        if let Some(it) = s.items.get(d.id.name()) {
+            items.insert(d.id.name().into(), item_json(it));
         }
     }
     for (k, it) in s.items.entries() {

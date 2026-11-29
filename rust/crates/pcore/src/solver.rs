@@ -14,16 +14,16 @@
 
 use crate::record::Record;
 use crate::req::{eval_req, owned, Caps};
-use crate::types::{Collected, Edge, ItemDef, ItemId, LocId, LogicGraph, Solution, Sphere};
+use crate::types::{Collected, Edge, ItemDef, ItemKey, LocId, LogicGraph, Solution, Sphere};
 use indexmap::{IndexMap, IndexSet};
 use std::collections::{HashMap, HashSet};
 
 #[derive(Clone, Debug, Default)]
 pub struct SolveOpts<'a> {
     pub start: Option<LocId>,
-    pub inv: Option<Vec<(ItemId, f64)>>,
+    pub inv: Option<Vec<(ItemKey, f64)>>,
     /** pretend these items do not exist (used for "is item X required for Y" analysis) */
-    pub without: Option<&'a HashSet<ItemId>>,
+    pub without: Option<&'a HashSet<ItemKey>>,
     /** skip these checks */
     pub skip_checks: Option<&'a HashSet<String>>,
     /** zones that may not be entered ("is X obtainable without going in here?") */
@@ -38,7 +38,7 @@ fn has_lock(e: &Edge) -> bool {
 struct Search<'a> {
     g: &'a LogicGraph,
     items: &'a Record<ItemDef>,
-    without: Option<&'a HashSet<ItemId>>,
+    without: Option<&'a HashSet<ItemKey>>,
     blocked: Option<&'a HashSet<LocId>>,
     caps: Caps,
     reach: HashSet<LocId>,
@@ -165,7 +165,7 @@ impl Search<'_> {
 }
 
 pub fn solve(g: &LogicGraph, items: &Record<ItemDef>, opts: &SolveOpts) -> Solution {
-    let inv: IndexMap<ItemId, f64> = opts.inv.clone().unwrap_or_default().into_iter().collect();
+    let inv: IndexMap<ItemKey, f64> = opts.inv.clone().unwrap_or_default().into_iter().collect();
     let caps = Caps { inv, renewable: IndexSet::new(), any_time: Some(g.time_flows) };
     let mut done: HashSet<&str> = HashSet::new();
     let mut loc_sphere: Record<usize> = Record::new();
@@ -255,7 +255,7 @@ pub fn solve(g: &LogicGraph, items: &Record<ItemDef>, opts: &SolveOpts) -> Solut
 }
 
 /// Items whose removal makes `target` unreachable: the inventory every player must hold there.
-pub fn required_for(g: &LogicGraph, items: &Record<ItemDef>, target: &str, candidates: &[ItemId]) -> Vec<ItemId> {
+pub fn required_for(g: &LogicGraph, items: &Record<ItemDef>, target: &str, candidates: &[ItemKey]) -> Vec<ItemKey> {
     candidates
         .iter()
         .filter(|it| {

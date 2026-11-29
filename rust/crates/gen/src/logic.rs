@@ -3,6 +3,7 @@
 //! the graph is known (built places, sub-worlds, the village, secrets, enemies) is in
 //! `logic_places.rs`; loops and the report up the tree in `logic_loops.rs`.
 
+use content::ItemId;
 use pcore::types::BiomeId;
 use indexmap::{IndexMap, IndexSet};
 use std::collections::{HashMap, HashSet};
@@ -148,7 +149,7 @@ pub fn graph_of(ctx: &Ctx, locs: &[Loc]) -> LogicGraph {
     LogicGraph {
         time_flows: ctx.settings.time_flows,
         start: ctx.start.clone(),
-        goal: "flag:victory".into(),
+        goal: ItemId::Victory.key(),
         locs: locs.to_vec(),
         edges: ctx.edges.clone(),
         checks: ctx.checks.clone(),
@@ -162,13 +163,13 @@ pub fn build_blueprint(seed: u32, s: &GenSettings) -> Result<Blueprint, String> 
         ctx.item(d);
     }
     // item settings: how much can be carried
-    for id in ["bombs", "arrows", "rupees"] {
-        let cap = s.items.get(id).and_then(|x| x.cap);
-        let def = ctx.items.get_mut(id).unwrap();
+    for id in [ItemId::Bombs, ItemId::Arrows, ItemId::Rupees] {
+        let cap = s.items.get(id.name()).and_then(|x| x.cap);
+        let def = ctx.items.get_mut(id.name()).unwrap();
         def.base_cap = cap.or(def.base_cap);
     }
-    let wallet = s.items.get("wallet").and_then(|x| x.cap).unwrap_or(300);
-    ctx.items.get_mut("rupees").unwrap().upgrades.as_mut().unwrap()[0].cap = wallet;
+    let wallet = s.items.get(ItemId::Wallet.name()).and_then(|x| x.cap).unwrap_or(300);
+    ctx.items.get_mut(ItemId::Rupees.name()).unwrap().upgrades.as_mut().unwrap()[0].cap = wallet;
     let mut rng = Rng::new(child_seed(seed, "world"));
 
     // 0. the shape of the world. Every seed has its own islandiness: each side of the map is sea
@@ -200,7 +201,7 @@ pub fn build_blueprint(seed: u32, s: &GenSettings) -> Result<Blueprint, String> 
     );
     ctx.has_ocean = fill.list.iter().any(|f| f.kind == FILL::OCEAN);
     let plan = make_plan(&mut Rng::new(child_seed(seed, "plan")), &mut ctx);
-    ctx.has_boat = plan.tools.iter().any(|t| t == "boat");
+    ctx.has_boat = plan.tools.iter().any(|t| t == ItemId::Boat);
 
     // 1. worlds: partition space first
     let mainland = |s: usize| land[s] == 1;
@@ -322,7 +323,7 @@ pub fn build_blueprint(seed: u32, s: &GenSettings) -> Result<Blueprint, String> 
     };
     let mut is_isle = canon::U8a::new(gw * gh);
     // a ferry is the only way over when the world has no Boat, so the fare must fit in the pouch
-    if s.islands > 0 && ctx.has_ocean && (ctx.has_boat || s.ferry_fare <= ctx.items.get("rupees").unwrap().base_cap.unwrap_or(0)) {
+    if s.islands > 0 && ctx.has_ocean && (ctx.has_boat || s.ferry_fare <= ctx.items.get(ItemId::Rupees.name()).unwrap().base_cap.unwrap_or(0)) {
         let mut coast: IndexMap<i64, Vec<usize>> = IndexMap::new();
         for (r, screens) in part.regions.iter().enumerate() {
             if themes[r].elev > 2.0 || (screens.len() <= 1 && part.regions.len() > 1) {
@@ -392,7 +393,7 @@ pub fn build_blueprint(seed: u32, s: &GenSettings) -> Result<Blueprint, String> 
     let mut portal = |ctx: &mut Ctx, region: RegionId, p| on_portal(&lay, ctx, region, p);
     let mut after = |ctx: &mut Ctx, si: usize, lg: &crate::lockgraph::LockGraphOutput| built_places(&lay, &built, ctx, si, lg);
     let theme = |i: usize| lay.themes.borrow()[i].clone();
-    let boat: Option<String> = if ctx.has_boat { Some("boat".into()) } else { None };
+    let boat: Option<String> = if ctx.has_boat { Some(ItemId::Boat.key()) } else { None };
     let over = build_stack(
         &mut ctx,
         StackSpec {

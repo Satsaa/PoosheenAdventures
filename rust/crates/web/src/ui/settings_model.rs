@@ -257,9 +257,9 @@ impl SettingsModel {
         let mut items = Map::new();
         for d in item_setting_defs() {
             for &f in &d.fields {
-                let v = Self::item_of(&eff, d.id, f);
-                if !same_prim(v.as_ref(), Self::item_of(&self.defaults, d.id, f).as_ref()) {
-                    let e = items.entry(d.id).or_insert_with(|| Value::Object(Map::new()));
+                let v = Self::item_of(&eff, d.id.name(), f);
+                if !same_prim(v.as_ref(), Self::item_of(&self.defaults, d.id.name(), f).as_ref()) {
+                    let e = items.entry(d.id.name()).or_insert_with(|| Value::Object(Map::new()));
                     if let (Some(e), Some(v)) = (e.as_object_mut(), v) {
                         e.insert(field_key(f).into(), v);
                     }

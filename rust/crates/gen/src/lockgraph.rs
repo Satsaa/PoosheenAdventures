@@ -11,7 +11,7 @@
 use content::gate_for;
 use pcore::req::{at, NONE};
 use pcore::rng::Rng;
-use pcore::types::{GateKind, ItemId, Phase, Req};
+use pcore::types::{GateKind, ItemKey, Phase, Req};
 use std::collections::{HashMap, HashSet, VecDeque};
 
 use crate::blueprint::{PId, Payload};
@@ -23,21 +23,21 @@ pub struct LockEdge {
     pub req: Req,
     pub gate: GateKind,
     pub lock: Option<String>,
-    pub spends: Option<ItemId>,
+    pub spends: Option<ItemKey>,
     pub label: String,
     /** not a border between neighbours but a crossing of open sea, dock to dock */
     pub sea: Option<bool>,
 }
 
 /// `likes(a, b)`: items whose gate fits the border between two nodes
-pub type Likes<'a> = &'a dyn Fn(&str, &str) -> Vec<ItemId>;
+pub type Likes<'a> = &'a dyn Fn(&str, &str) -> Vec<ItemKey>;
 
 pub struct LockGraphInput<'a> {
     pub nodes: Vec<String>,
     pub entry: String,
     pub candidates: Vec<(String, String)>,
     /** items owned on entry; usable as gates */
-    pub entry_caps: Vec<ItemId>,
+    pub entry_caps: Vec<ItemKey>,
     pub payloads: Vec<PId>,
     pub entry_payloads: usize,
     /** chance that a filler edge has no gate at all */
@@ -53,17 +53,17 @@ pub struct LockGraphInput<'a> {
      * used once `seaNeeds` is owned; with no such item they are open from the start (a ferry).
      */
     pub sea_candidates: Option<Vec<(String, String)>>,
-    pub sea_needs: Option<ItemId>,
+    pub sea_needs: Option<ItemKey>,
     pub sea_req: Option<Req>,
     /** items that are placed like any other but never lock an edge */
-    pub no_gate: Option<HashSet<ItemId>>,
+    pub no_gate: Option<HashSet<ItemKey>>,
     /** nodes too small to hold anything: attached like any other, but never given a payload */
     pub barren: Option<HashSet<String>>,
 }
 
 impl LockGraphInput<'_> {
     /// the fields every caller sets; the rest are left out
-    pub fn new(nodes: Vec<String>, entry: String, candidates: Vec<(String, String)>, entry_caps: Vec<ItemId>, payloads: Vec<PId>, entry_payloads: usize, free_chance: f64) -> Self {
+    pub fn new(nodes: Vec<String>, entry: String, candidates: Vec<(String, String)>, entry_caps: Vec<ItemKey>, payloads: Vec<PId>, entry_payloads: usize, free_chance: f64) -> Self {
         Self {
             nodes,
             entry,
@@ -91,7 +91,7 @@ pub struct LockGraphOutput {
     /** number of edges between the entry and each node */
     pub tier: HashMap<String, u32>,
     pub assign: HashMap<String, Vec<PId>>,
-    pub caps_at: HashMap<String, Vec<ItemId>>,
+    pub caps_at: HashMap<String, Vec<ItemKey>>,
     /** number of locked doors between the entry and each node */
     pub lock_depth: HashMap<String, u32>,
     pub unused: Vec<(String, String)>,
@@ -105,8 +105,8 @@ struct Opt {
 }
 
 pub fn build_lock_graph(rng: &mut Rng, inp: &LockGraphInput, payloads: &mut [Payload]) -> LockGraphOutput {
-    let mut have: Vec<ItemId> = inp.entry_caps.clone();
-    let mut pending: Vec<ItemId> = Vec::new(); // freshly obtained items that have not locked anything yet
+    let mut have: Vec<ItemKey> = inp.entry_caps.clone();
+    let mut pending: Vec<ItemKey> = Vec::new(); // freshly obtained items that have not locked anything yet
     let mut queue: VecDeque<PId> = inp.payloads.iter().copied().collect();
     let mut assign: HashMap<String, Vec<PId>> = inp.nodes.iter().map(|n| (n.clone(), Vec::new())).collect();
     let mut tier = HashMap::from([(inp.entry.clone(), 0)]);
@@ -123,7 +123,7 @@ pub fn build_lock_graph(rng: &mut Rng, inp: &LockGraphInput, payloads: &mut [Pay
     let no_gate = |it: &str| inp.no_gate.as_ref().is_some_and(|s| s.contains(it));
     let barren = |n: &str| inp.barren.as_ref().is_some_and(|s| s.contains(n));
 
-    let mut give = |node: &str, n: usize, queue: &mut VecDeque<PId>, have: &mut Vec<ItemId>, pending: &mut Vec<ItemId>, sealed: &mut HashSet<String>| {
+    let mut give = |node: &str, n: usize, queue: &mut VecDeque<PId>, have: &mut Vec<ItemKey>, pending: &mut Vec<ItemKey>, sealed: &mut HashSet<String>| {
         for _ in 0..n {
             let Some(p) = queue.pop_front() else { break };
             payloads[p].caps = Some(have.clone());
@@ -142,7 +142,7 @@ pub fn build_lock_graph(rng: &mut Rng, inp: &LockGraphInput, payloads: &mut [Pay
     give(&inp.entry, inp.entry_payloads, &mut queue, &mut have, &mut pending, &mut sealed);
 
     let key = |a: &str, b: &str| if a < b { (a.to_owned(), b.to_owned()) } else { (b.to_owned(), a.to_owned()) };
-    let options = |placed: &HashSet<String>, sealed: &HashSet<String>, have: &[ItemId]| {
+    let options = |placed: &HashSet<String>, sealed: &HashSet<String>, have: &[ItemKey]| {
         let mut out: Vec<Opt> = Vec::new();
         for (a, b) in &inp.candidates {
             if placed.contains(a) && !placed.contains(b) && !sealed.contains(a) {
@@ -193,7 +193,7 @@ pub fn build_lock_graph(rng: &mut Rng, inp: &LockGraphInput, payloads: &mut [Pay
             opts.retain(|o| !barren(&o.c));
         }
 
-        let mut gate_item: Option<ItemId> = None;
+        let mut gate_item: Option<ItemKey> = None;
         if progress && !pending.is_empty() {
             let g = pending.remove(0);
             if g == key_item {
@@ -230,10 +230,10 @@ pub fn build_lock_graph(rng: &mut Rng, inp: &LockGraphInput, payloads: &mut [Pay
             edge = LockEdge { a: op.clone(), b: oc.clone(), req: NONE, gate: GateKind::Locked, lock: inp.lock_scope.clone(), spends: None, label: "Locked door".into(), sea: None };
         } else {
             if gate_item.is_none() && !rng.chance(inp.free_chance) {
-                let pool: Vec<ItemId> = have.iter().filter(|it| **it != key_item && gate_for(it).is_some() && !no_gate(it)).cloned().collect();
+                let pool: Vec<ItemKey> = have.iter().filter(|it| **it != key_item && gate_for(it).is_some() && !no_gate(it)).cloned().collect();
                 if !pool.is_empty() {
                     let likes = inp.likes.map(|l| l(&op, &oc)).unwrap_or_default();
-                    let index_of = |it: &ItemId| pool.iter().position(|x| x == it).unwrap() as f64;
+                    let index_of = |it: &ItemKey| pool.iter().position(|x| x == it).unwrap() as f64;
                     gate_item = Some(rng.weighted(&pool, |it| (1.0 + index_of(it)) * if likes.contains(it) { 3.0 } else { 1.0 }).clone());
                 }
             }

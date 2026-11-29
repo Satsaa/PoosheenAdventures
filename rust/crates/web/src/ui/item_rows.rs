@@ -5,6 +5,7 @@ use super::shared::Index;
 use crate::dom::{h, listen, replace_children, set_hidden, set_text, toggle_class, Kid};
 use crate::json::num as jnum;
 use canon::serde_json::Value;
+use pcore::items::ItemId;
 use pcore::req::req_items;
 use pcore::settings::{ItemField, ItemSettingDef, HOME_OPTIONS, ORDER_OPTIONS};
 use pcore::types::World;
@@ -18,9 +19,9 @@ pub type FocusLoc = Rc<dyn Fn(&str)>;
 
 pub fn item_row(model: &Rc<SettingsModel>, d: &ItemSettingDef, prefix: &str, world: &World, focus_loc: FocusLoc) -> Row {
     let d = Rc::new(d.clone());
-    let def = world.items.get(d.id);
-    let name = def.map_or(d.id.to_string(), |x| x.name.clone());
-    let id = uid(&format!("{prefix}-{}", clean_id(d.id)));
+    let def = world.items.get(d.id.name());
+    let name = def.map_or(d.id.name().to_string(), |x| x.name.clone());
+    let id = uid(&format!("{prefix}-{}", clean_id(d.id.name())));
     let glyph = || h("span").a("class", "pa-item-g").a("aria-hidden", "true").st("--chip-c", def.map_or("currentColor", |x| x.color.as_str())).k(def.map_or("?", |x| x.icon.as_str())).el();
     let lbl = h("span").a("class", "pa-set-lbl").k(&name).el();
     let help = h("p").a("class", "pa-set-help").a("id", format!("{id}-help")).k(d.help).el();
@@ -29,18 +30,18 @@ pub fn item_row(model: &Rc<SettingsModel>, d: &ItemSettingDef, prefix: &str, wor
         let (m, d) = (model.clone(), d.clone());
         reset_btn(&name, move || {
             for &f in &d.fields {
-                m.set_item(d.id, f, m.def_item(d.id, f));
+                m.set_item(d.id.name(), f, m.def_item(d.id.name(), f));
             }
         })
     };
-    let el = h("div").a("class", "pa-set pa-item").a("data-item", d.id).html();
+    let el = h("div").a("class", "pa-set pa-item").a("data-item", d.id.name()).html();
     let mut syncers: Vec<Box<dyn Fn()>> = Vec::new();
     let is_tool = d.fields.contains(&ItemField::Enabled);
     let mut outcome: Option<Element> = None;
     let mut prices: Option<Element> = None;
 
     if is_tool {
-        let (m, iid) = (model.clone(), d.id);
+        let (m, iid) = (model.clone(), d.id.name());
         let sw = switch_input(&id, move |v| m.set_item(iid, ItemField::Enabled, Some(Value::Bool(v))));
         sw.set_attribute("aria-describedby", &format!("{id}-help")).unwrap();
         crate::dom::append(&el, h("div").a("class", "pa-set-top").k(glyph()).k(h("label").a("for", &id).a("class", "pa-set-label").k(&lbl)).k(&reset).k(Element::from(sw.clone())));
@@ -92,7 +93,7 @@ pub fn item_row(model: &Rc<SettingsModel>, d: &ItemSettingDef, prefix: &str, wor
             h("input").a("type", "number").a("id", format!("{id}-n")).a("class", "pa-num-in").a("min", lo.to_string()).a("max", hi.to_string()).a("step", "1").a("inputmode", "numeric").cast();
         let unit = h("span").a("class", "pa-set-val pa-num").el();
         let parse = move |s: &str| parse_num(s).map(|n| (lo.max(hi.min(n)) + 0.5).floor());
-        let iid = d.id;
+        let iid = d.id.name();
         {
             let (m, r, n, u) = (model.clone(), range.clone(), num_in.clone(), unit.clone());
             on_slide(&range, move || {
@@ -132,7 +133,7 @@ pub fn item_row(model: &Rc<SettingsModel>, d: &ItemSettingDef, prefix: &str, wor
             }
             set_text(&unit, &format!("carry up to {}", str_of(v.as_ref())));
         }));
-        if d.id == "rupees" || d.id == "wallet" {
+        if d.id == ItemId::Rupees || d.id == ItemId::Wallet {
             let p = h("div").a("class", "pa-prices").el();
             crate::dom::append(&el, &p);
             prices = Some(p);
@@ -152,17 +153,17 @@ pub fn item_row(model: &Rc<SettingsModel>, d: &ItemSettingDef, prefix: &str, wor
             for s in &syncers {
                 s();
             }
-            let mod_ = d1.fields.iter().any(|&f| m1.modified_item(d1.id, f));
+            let mod_ = d1.fields.iter().any(|&f| m1.modified_item(d1.id.name(), f));
             toggle_class(&el2, "is-mod", mod_);
             set_hidden(&reset, !mod_);
-            let off = is_tool && m1.eff_item(d1.id, ItemField::Enabled) == Some(Value::Bool(false));
+            let off = is_tool && m1.eff_item(d1.id.name(), ItemField::Enabled) == Some(Value::Bool(false));
             toggle_class(&el2, "is-off", off);
             // consumables whose container tool is switched off
-            let container = w.and_then(|w| w.items.get(d1.id)).and_then(|x| x.container.clone()).filter(|c| !c.is_empty());
+            let container = w.and_then(|w| w.items.get(d1.id.name())).and_then(|x| x.container.clone()).filter(|c| !c.is_empty());
             let cont_off = container.as_ref().is_some_and(|c| m1.eff_item(c, ItemField::Enabled) == Some(Value::Bool(false)));
             toggle_class(&el2, "is-inert", cont_off);
-            let cap_asked = m1.get_item(d1.id, ItemField::Cap);
-            let cap_eff = m1.eff_item(d1.id, ItemField::Cap);
+            let cap_asked = m1.get_item(d1.id.name(), ItemField::Cap);
+            let cap_eff = m1.eff_item(d1.id.name(), ItemField::Cap);
             if cap_asked.is_some() && !crate::json::same_prim(cap_asked.as_ref(), cap_eff.as_ref()) {
                 set_text(&note, &format!("Using {} in this world: limited by other settings.", str_of(cap_eff.as_ref())));
             } else if cont_off {
@@ -174,14 +175,14 @@ pub fn item_row(model: &Rc<SettingsModel>, d: &ItemSettingDef, prefix: &str, wor
             }
             set_hidden(&note, note.text_content().unwrap_or_default().is_empty());
             if let (Some(outcome), Some(w), Some(ix)) = (&outcome, w, ix) {
-                let o = tool_outcome(w, ix, d1.id, off, &focus_loc);
+                let o = tool_outcome(w, ix, d1.id.name(), off, &focus_loc);
                 if o.0 != *outcome_key.borrow() {
                     *outcome_key.borrow_mut() = o.0;
                     replace_children(outcome, o.1);
                 }
             }
             if let (Some(prices), Some(w)) = (&prices, w) {
-                let p = price_line(w, d1.id);
+                let p = price_line(w, d1.id.name());
                 if p.0 != *prices_key.borrow() {
                     *prices_key.borrow_mut() = p.0;
                     replace_children(prices, p.1);
@@ -189,7 +190,7 @@ pub fn item_row(model: &Rc<SettingsModel>, d: &ItemSettingDef, prefix: &str, wor
             }
         }),
         highlight: Box::new(move |words| replace_children(&lbl2, marked(&name2, words))),
-        changed: Box::new(move || d2.fields.iter().filter(|&&f| m2.modified_item(d2.id, f)).count() as f64),
+        changed: Box::new(move || d2.fields.iter().filter(|&&f| m2.modified_item(d2.id.name(), f)).count() as f64),
     }
 }
 
@@ -259,9 +260,9 @@ fn tool_outcome(w: &World, ix: &Index, id: &str, off: bool, focus_loc: &FocusLoc
 /// Shop prices next to the wallet rows; a price above the capacity that pays for it is flagged.
 fn price_line(w: &World, id: &str) -> (String, Vec<Kid>) {
     let s = &w.settings;
-    let base = s.items.get("rupees").and_then(|x| x.cap).map_or(99.0, f64::from);
-    let big = s.items.get("wallet").and_then(|x| x.cap).map_or(300.0, f64::from);
-    let list: Vec<(&str, f64, f64, &str)> = if id == "rupees" {
+    let base = s.items.get(ItemId::Rupees.name()).and_then(|x| x.cap).map_or(99.0, f64::from);
+    let big = s.items.get(ItemId::Wallet.name()).and_then(|x| x.cap).map_or(300.0, f64::from);
+    let list: Vec<(&str, f64, f64, &str)> = if id == ItemId::Rupees {
         let mut l = vec![("Bombs", f64::from(s.price_bombs), base, "base wallet"), ("Arrows", f64::from(s.price_arrows), base, "base wallet")];
         if s.merchant && w.npcs.iter().any(|n| n.id == "merchant") {
             l.push(("Peddler heart", f64::from(s.price_peddler_heart), base, "base wallet"));
@@ -274,7 +275,7 @@ fn price_line(w: &World, id: &str) -> (String, Vec<Kid>) {
     let n = |x: f64| x.to_string();
     let bx = h("span").a("class", "pa-out-v").el();
     let tool_off = |t: &str| s.items.get(t).and_then(|x| x.enabled) == Some(false);
-    let moot = |nm: &str| (nm == "Bombs" && tool_off("bombBag")) || (nm == "Arrows" && tool_off("bow"));
+    let moot = |nm: &str| (nm == "Bombs" && tool_off(ItemId::BombBag.name())) || (nm == "Arrows" && tool_off(ItemId::Bow.name()));
     for (i, (nm, p, cap, wallet)) in list.iter().enumerate() {
         if i > 0 {
             crate::dom::append(&bx, " · ");

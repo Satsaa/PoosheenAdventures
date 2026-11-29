@@ -7,6 +7,7 @@
 //! `serde_json::Value`; a JSON `null` stands for `undefined`, and any non-number (a string such as
 //! `"NaN"` included) for a number that is not finite: `normalizeSettings` treats them alike.
 
+use crate::items::ItemId;
 use crate::record::Record;
 use canon::serde_json::{Map, Number, Value};
 use canon::bin::Bin;
@@ -14,7 +15,8 @@ use canon::Canon;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-pub use crate::settings_defs::{item_setting_defs, OptionDef, HOME_OPTIONS, ORDER_OPTIONS};
+pub use crate::items::item_setting_defs;
+pub use crate::settings_defs::{OptionDef, HOME_OPTIONS, ORDER_OPTIONS};
 
 #[derive(Canon, Bin, Clone, Copy, Debug, PartialEq, Eq)]
 #[canon(rename_all = "lowercase")]
@@ -204,7 +206,8 @@ gen_settings! {
 
 impl GenSettings {
     /// `items[id]`, which every normalised settings object has for each `ITEM_SETTING_DEFS` id.
-    pub fn item(&self, id: &str) -> &ItemSetting {
+    pub fn item(&self, id: impl AsRef<str>) -> &ItemSetting {
+        let id = id.as_ref();
         self.items.get(id).unwrap_or_else(|| panic!("no item setting {id}"))
     }
     /// The settings as a plain JS object (the input `normalizeSettings` takes).
@@ -289,7 +292,7 @@ pub enum ItemField {
 
 #[derive(Clone, Debug)]
 pub struct ItemSettingDef {
-    pub id: &'static str,
+    pub id: crate::items::ItemId,
     /** which fields of ItemSetting apply */
     pub fields: Vec<ItemField>,
     pub default: ItemSetting,
@@ -344,7 +347,7 @@ pub fn use_small_defaults() {
 pub fn default_settings() -> GenSettings {
     let mut items = Record::new();
     for d in item_setting_defs() {
-        items.set(d.id, d.default.clone());
+        items.set(d.id.name(), d.default.clone());
     }
     let mut s = GenSettings::zero(items);
     for d in setting_defs().iter() {
@@ -391,11 +394,11 @@ pub fn normalize_settings(partial: Option<&Value>) -> GenSettings {
         s.set(d.key, SettingValue::Num(if d.ty == SettingType::Int { (c + 0.5).floor() } else { c }));
     }
     for d in item_setting_defs() {
-        let it = prop(prop(src, "items"), d.id);
+        let it = prop(prop(src, "items"), d.id.name());
         if !truthy(it) {
             continue;
         }
-        let t = s.items.get_mut(d.id).unwrap();
+        let t = s.items.get_mut(d.id.name()).unwrap();
         if d.fields.contains(&ItemField::Enabled) {
             if let Some(Value::Bool(b)) = prop(it, "enabled") {
                 t.enabled = Some(*b);
@@ -424,8 +427,8 @@ pub fn normalize_settings(partial: Option<&Value>) -> GenSettings {
     // (and wide rivers take a strip off every region they touch)
     s.regions = s.regions.min((f64::from(land_screens(&s)) / screens_per_region(&s)).floor() as u32).max(1);
     // the Big Wallet is an upgrade: it can never hold less than the base wallet
-    let wallet = s.item("wallet").cap.unwrap_or(0).max(s.item("rupees").cap.unwrap_or(0));
-    s.items.get_mut("wallet").unwrap().cap = Some(wallet);
+    let wallet = s.item(ItemId::Wallet).cap.unwrap_or(0).max(s.item(ItemId::Rupees).cap.unwrap_or(0));
+    s.items.get_mut(ItemId::Wallet.name()).unwrap().cap = Some(wallet);
     s.seal_medallions = s.seal_medallions.min(s.dungeons);
     s.underworld_size = s.underworld_size.min(land_screens(&s));
     s.sky_size = s.sky_size.min(land_screens(&s));
@@ -474,13 +477,13 @@ pub fn count_changes(s: &GenSettings) -> usize {
     }
     for def in item_setting_defs() {
         for &f in &def.fields {
-            let sf = item_field(s.items.get(def.id), f);
-            let df = item_field(d.items.get(def.id), f);
+            let sf = item_field(s.items.get(def.id.name()), f);
+            let df = item_field(d.items.get(def.id.name()), f);
             if sf == df {
                 continue;
             }
             let mut probe = s.to_json();
-            let mut it = s.items.get(def.id).map_or_else(|| Value::Object(Map::new()), item_json);
+            let mut it = s.items.get(def.id.name()).map_or_else(|| Value::Object(Map::new()), item_json);
             let k = match f {
                 ItemField::Enabled => "enabled",
                 ItemField::Order => "order",
@@ -488,9 +491,9 @@ pub fn count_changes(s: &GenSettings) -> usize {
                 ItemField::Cap => "cap",
             };
             it[k] = df;
-            probe["items"][def.id] = it;
+            probe["items"][def.id.name()] = it;
             let p = normalize_settings(Some(&probe));
-            if item_field(p.items.get(def.id), f) != sf {
+            if item_field(p.items.get(def.id.name()), f) != sf {
                 n += 1;
             }
         }

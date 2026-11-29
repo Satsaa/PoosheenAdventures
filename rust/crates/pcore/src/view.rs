@@ -3,7 +3,7 @@
 
 use crate::record::Record;
 use crate::req::{eval_req, Caps};
-use crate::types::{GateKind, ItemId, LocId, Phase, World};
+use crate::types::{GateKind, ItemKey, LocId, Phase, World};
 use canon::{Canon, CV};
 use indexmap::IndexSet;
 use std::collections::HashSet;
@@ -27,7 +27,7 @@ pub struct WorldState {
     pub reachable: IndexSet<LocId>,
     pub fresh: IndexSet<LocId>,
     pub inv: Record<f64>,
-    pub renewable: IndexSet<ItemId>,
+    pub renewable: IndexSet<ItemKey>,
     /** map object ids: opened chests, cleared gates, unlocked doors */
     pub done: IndexSet<String>,
     /** map object ids of NPC stages that are not the active one */
@@ -35,7 +35,7 @@ pub struct WorldState {
     /** active stage index per npc id; -1 while the NPC has not appeared */
     pub npc_stage: Record<f64>,
     /** items picked up in exactly this sphere */
-    pub gained: Vec<ItemId>,
+    pub gained: Vec<ItemKey>,
 }
 
 fn set_cv(s: &IndexSet<String>) -> CV {

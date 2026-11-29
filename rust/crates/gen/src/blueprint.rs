@@ -16,7 +16,7 @@ use canon::Canon;
 use pcore::record::Record;
 use pcore::req::NONE;
 use pcore::settings::GenSettings;
-use pcore::types::{Check, CheckKind, DimId, DimKind, DimPos, Dir, Edge, GateKind, HEdge, HKind, HMeta, HNode, ItemDef, ItemId, LocId, Npc, ObjKind, Phase, Quest, Req, Sea, Source};
+use pcore::types::{Check, CheckKind, DimId, DimKind, DimPos, Dir, Edge, GateKind, HEdge, HKind, HMeta, HNode, ItemDef, ItemKey, LocId, Npc, ObjKind, Phase, Quest, Req, Sea, Source};
 
 use crate::spatial::{Fill, Partition, River, WorldShape};
 
@@ -290,7 +290,7 @@ pub struct PayloadData {
     pub gift: Option<bool>,
     pub fixed: Option<bool>,
     /** dungeons: the tool inside (`null` for a dungeon that holds only its medallion) */
-    pub tool: Option<Option<ItemId>>,
+    pub tool: Option<Option<ItemKey>>,
     /** dungeons: `d1`, `d2`, ... in the order the player meets them */
     pub scope: Option<String>,
     /** portals: which world, and the payloads inside it */
@@ -303,18 +303,18 @@ pub struct Payload {
     pub id: String,
     pub kind: PayloadKind,
     /** everything the player owns after finishing this payload */
-    pub provides: Vec<ItemId>,
+    pub provides: Vec<ItemKey>,
     /** extra requirement on the payload itself (seal, trade item, ...) */
     pub needs: Option<Req>,
     /** nothing may be attached behind the node holding this payload */
     pub terminal: Option<bool>,
     /** filled by the builder: what the player is guaranteed to own when reaching the payload */
-    pub caps: Option<Vec<ItemId>>,
+    pub caps: Option<Vec<ItemKey>>,
     pub data: Option<PayloadData>,
 }
 
 impl Payload {
-    pub fn new(id: impl Into<String>, kind: PayloadKind, provides: Vec<ItemId>) -> Self {
+    pub fn new(id: impl Into<String>, kind: PayloadKind, provides: Vec<ItemKey>) -> Self {
         Self { id: id.into(), kind, provides, needs: None, terminal: None, caps: None, data: None }
     }
 }
@@ -336,8 +336,8 @@ pub struct GNode {
     pub kind: HKind,
     pub name: String,
     pub seed: u32,
-    pub entry_caps: Vec<ItemId>,
-    pub provides: Vec<ItemId>,
+    pub entry_caps: Vec<ItemKey>,
+    pub provides: Vec<ItemKey>,
     pub needs: Req,
     pub edges: Vec<HEdge>,
     pub children: Vec<HId>,
@@ -365,7 +365,7 @@ pub struct Ctx {
     pub stacks: Vec<StackBP>,
     pub interiors: Vec<InteriorBP>,
     /** item -> zone where it is obtained, for NPCs that follow the player's progress */
-    pub item_home: IndexMap<ItemId, LocId>,
+    pub item_home: IndexMap<ItemKey, LocId>,
     /** how the world meets the map edge */
     pub shape: WorldShape,
     /** false when no side of this world is sea: nothing to sail, so no boat */
@@ -375,7 +375,7 @@ pub struct Ctx {
     /** the zone the player starts in */
     pub start: LocId,
     /** what the player is guaranteed to own when the sanctum is placed */
-    pub sanctum_caps: Vec<ItemId>,
+    pub sanctum_caps: Vec<ItemKey>,
     seq: u64,
     /** arenas (not fields of the TS class): hierarchy nodes and payloads */
     pub nodes: Vec<GNode>,
@@ -440,7 +440,8 @@ impl Ctx {
         self.edges.push(e.clone());
         e
     }
-    pub fn check(&mut self, loc: &str, item: &str, kind: CheckKind, label: &str, req: Req) -> Check {
+    pub fn check(&mut self, loc: &str, item: impl AsRef<str>, kind: CheckKind, label: &str, req: Req) -> Check {
+        let item = item.as_ref();
         let c = Check { id: self.uid("c"), loc: loc.into(), item: item.into(), req, kind, label: label.into() };
         self.checks.push(c.clone());
         if !self.item_home.contains_key(item) {
@@ -448,12 +449,13 @@ impl Ctx {
         }
         c
     }
-    pub fn source(&mut self, loc: &str, gives: &str, label: &str, req: Req) -> Source {
+    pub fn source(&mut self, loc: &str, gives: impl AsRef<str>, label: &str, req: Req) -> Source {
+        let gives = gives.as_ref();
         let s = Source { id: self.uid("s"), loc: loc.into(), gives: gives.into(), req, label: label.into(), enemy: None };
         self.sources.push(s.clone());
         s
     }
-    pub fn item(&mut self, def: ItemDef) -> ItemId {
+    pub fn item(&mut self, def: ItemDef) -> ItemKey {
         let id = def.id.clone();
         self.items.set(id.clone(), def);
         id

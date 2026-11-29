@@ -2,12 +2,13 @@
 //! spawns (`onPortal`), the built places (`builtPlaces`), and everything placed once the overworld
 //! exists: docks, the village, the castle keep and the town's houses, secrets, time of day, enemies, NPCs.
 
+use content::ItemId;
 use pcore::types::{BiomeId, PlaceStyle};
 use indexmap::{IndexMap, IndexSet};
 use content::{gate, under_biome, CASTLE_NAMES, ENEMIES, NPC_NAMES, TOWN_LINES, TOWN_NAMES, WEAPONS};
-use pcore::req::{all, at, has, req_items, use_, NONE};
+use pcore::req::{all, at, req_items, use_, NONE};
 use pcore::rng::{child_seed, Rng};
-use pcore::types::{CheckKind, DimKind, GateKind, HEdge, ItemId, Loc, Npc, NpcStage, ObjKind, Phase, Req};
+use pcore::types::{CheckKind, DimKind, GateKind, HEdge, ItemKey, Loc, Npc, NpcStage, ObjKind, Phase, Req};
 use std::cell::RefCell;
 use std::collections::HashSet;
 
@@ -268,20 +269,20 @@ pub(crate) fn after_over(lay: &Layout, ctx: &mut Ctx, plan: &Plan, over: usize, 
 
     // 3. the village: spawn, shop, and a rupee source that needs nothing
     ctx.region_mut(start).feats.push(spot(ObjTpl::new("o.start", ObjKind::Start, "Home (start)")));
-    let pots = ctx.source(&start_id, "rupees", "Village pots (rupees)", NONE);
+    let pots = ctx.source(&start_id, ItemId::Rupees, "Village pots (rupees)", NONE);
     ctx.region_mut(start).feats.push(spot(ObjTpl::source(&pots, "pot", "◆")));
     let shop = single_room(ctx, &format!("{start_id}.shop"), "Village Shop", PlaceStyle::Shop, child_seed(seed, "shop"));
     let se = ctx.edge(&start_id, &shop.entry_loc, NONE, GateKind::Portal, EdgeExtra::default());
     ctx.interiors[shop.interior].entrance_edge = se.id.clone();
-    for (ammo, price) in [("bombs", s.price_bombs), ("arrows", s.price_arrows)] {
-        let label = format!("Shop shelf: {} ({} rupees)", ctx.items.get(ammo).unwrap().name, price);
-        let src = ctx.source(&shop.entry_loc, ammo, &label, use_("rupees", Some(price)));
-        let icon = ctx.items.get(ammo).unwrap().icon.clone();
+    for (ammo, price) in [(ItemId::Bombs, s.price_bombs), (ItemId::Arrows, s.price_arrows)] {
+        let label = format!("Shop shelf: {} ({} rupees)", ctx.items.get(ammo.name()).unwrap().name, price);
+        let src = ctx.source(&shop.entry_loc, ammo, &label, use_(ItemId::Rupees, Some(price)));
+        let icon = ctx.items.get(ammo.name()).unwrap().icon.clone();
         ctx.interiors[shop.interior].rooms[0].objs.push(ObjTpl::source(&src, "pot", &icon));
     }
-    let pricey = ctx.check(&shop.entry_loc, "heart", CheckKind::Shop, &format!("Shop: heart piece ({} rupees)", s.price_heart), use_("rupees", Some(s.price_heart)));
+    let pricey = ctx.check(&shop.entry_loc, ItemId::Heart, CheckKind::Shop, &format!("Shop: heart piece ({} rupees)", s.price_heart), use_(ItemId::Rupees, Some(s.price_heart)));
     ctx.interiors[shop.interior].rooms[0].objs.push(ObjTpl::chest(&pricey));
-    ctx.node_mut(shop.node).provides = vec!["heart".into()];
+    ctx.node_mut(shop.node).provides = vec![ItemId::Heart.key()];
     ctx.region_mut(start).feats.push(Feature::Entrance { edge_id: se.id, style: PlaceStyle::Shop, label: "Village Shop".into(), req: NONE, interior: shop.interior });
     ctx.rnode(start).children.push(shop.node);
 
@@ -294,9 +295,9 @@ pub(crate) fn after_over(lay: &Layout, ctx: &mut Ctx, plan: &Plan, over: usize, 
             let keep = single_room(ctx, &format!("{bid}.keep"), &format!("Keep of {bname}"), PlaceStyle::Dungeon, child_seed(seed, "keep"));
             let e = ctx.edge(&bid, &keep.entry_loc, NONE, GateKind::Portal, EdgeExtra::default());
             ctx.interiors[keep.interior].entrance_edge = e.id.clone();
-            let c = ctx.check(&keep.entry_loc, "heart", CheckKind::Chest, "Royal treasury (heart piece)", NONE);
+            let c = ctx.check(&keep.entry_loc, ItemId::Heart, CheckKind::Chest, "Royal treasury (heart piece)", NONE);
             ctx.interiors[keep.interior].rooms[0].objs.push(ObjTpl::chest(&c));
-            ctx.node_mut(keep.node).provides = vec!["heart".into()];
+            ctx.node_mut(keep.node).provides = vec![ItemId::Heart.key()];
             let label = ctx.interiors[keep.interior].name.clone();
             ctx.region_mut(big).feats.push(Feature::Entrance { edge_id: e.id, style: PlaceStyle::Dungeon, label, req: NONE, interior: keep.interior });
             ctx.rnode(big).children.push(keep.node);
@@ -321,11 +322,11 @@ pub(crate) fn after_over(lay: &Layout, ctx: &mut Ctx, plan: &Plan, over: usize, 
             let e = ctx.edge(&bid, &home.entry_loc, NONE, GateKind::Portal, EdgeExtra::default());
             ctx.interiors[home.interior].entrance_edge = e.id.clone();
             if k == 0 {
-                let c = ctx.check(&home.entry_loc, "heart", CheckKind::Chest, &format!("Chest in {who}'s house (heart piece)"), NONE);
+                let c = ctx.check(&home.entry_loc, ItemId::Heart, CheckKind::Chest, &format!("Chest in {who}'s house (heart piece)"), NONE);
                 ctx.interiors[home.interior].rooms[0].objs.push(ObjTpl::chest(&c));
-                ctx.node_mut(home.node).provides = vec!["heart".into()];
+                ctx.node_mut(home.node).provides = vec![ItemId::Heart.key()];
             } else {
-                let src = ctx.source(&home.entry_loc, "rupees", &format!("{who}'s pots (rupees)"), NONE);
+                let src = ctx.source(&home.entry_loc, ItemId::Rupees, &format!("{who}'s pots (rupees)"), NONE);
                 ctx.interiors[home.interior].rooms[0].objs.push(ObjTpl::source(&src, "pot", "◆"));
             }
             let label = ctx.interiors[home.interior].name.clone();
@@ -341,32 +342,32 @@ pub(crate) fn after_over(lay: &Layout, ctx: &mut Ctx, plan: &Plan, over: usize, 
     for &r in &roomy {
         let mut frng = Rng::new(child_seed(ctx.rnode(r).seed, "filler"));
         if frng.chance(s.secrets) {
-            let tools: Vec<ItemId> = frng.shuffle(&plan.tools).into_iter().take(3).collect();
-            place_item(ctx, &mut frng, r, "heart", &tools, false, false);
+            let tools: Vec<ItemKey> = frng.shuffle(&plan.tools).into_iter().take(3).collect();
+            place_item(ctx, &mut frng, r, ItemId::Heart, &tools, false, false);
         }
         if r != start && frng.chance(0.4) {
-            local_source(ctx, r, "rupees");
+            local_source(ctx, r, ItemId::Rupees);
         }
     }
     // every tool should open something somewhere: a tool no edge asks for gets its own secret alcove
-    let mut asked: HashSet<ItemId> = HashSet::new();
+    let mut asked: HashSet<ItemKey> = HashSet::new();
     for e in &ctx.edges {
         req_items(&e.req, &mut asked);
     }
     let mut drng = Rng::new(child_seed(seed, "dead"));
     for t in if s.every_tool_used { plan.tools.clone() } else { vec![] } {
         let Some(g) = gate(&t) else { continue };
-        if t == "sundial" && !s.time_doors {
+        if t == ItemId::Sundial && !s.time_doors {
             continue;
         }
         if asked.contains(&t) || g.spends.as_ref().is_some_and(|sp| asked.contains(sp)) {
             continue;
         }
         let r = *drng.pick(&roomy);
-        place_item(ctx, &mut drng, r, "heart", std::slice::from_ref(&t), false, true);
+        place_item(ctx, &mut drng, r, ItemId::Heart, std::slice::from_ref(&t), false, true);
     }
     // time of day only matters if the player can ever reach the other half of it
-    let time_ok = s.time_flows || plan.tools.iter().any(|t| t == "sundial");
+    let time_ok = s.time_flows || plan.tools.iter().any(|t| t == ItemId::Sundial);
     let mut trng = Rng::new(child_seed(seed, "time"));
     if time_ok {
         // moonlit and sunlit chests: some secrets only show themselves at one time of day
@@ -377,7 +378,7 @@ pub(crate) fn after_over(lay: &Layout, ctx: &mut Ctx, plan: &Plan, over: usize, 
                     _ => continue,
                 };
                 let Some(ci) = check_id.and_then(|id| ctx.checks.iter().position(|k| k.id == id)) else { continue };
-                if ctx.checks[ci].item != "heart" || ctx.checks[ci].kind != CheckKind::Chest || !trng.chance(s.time_chests) {
+                if ctx.checks[ci].item != ItemId::Heart || ctx.checks[ci].kind != CheckKind::Chest || !trng.chance(s.time_chests) {
                     continue;
                 }
                 let phase = if trng.chance(0.7) { Phase::Night } else { Phase::Day };
@@ -403,13 +404,7 @@ pub(crate) fn after_over(lay: &Layout, ctx: &mut Ctx, plan: &Plan, over: usize, 
         }
     }
     // enemies: they roam regions, and beating them is a renewable source of what they drop
-    let weapon = WEAPONS.iter().find(|x| plan.tools.iter().any(|t| t == **x)).copied();
-    let fight: Option<Req> = match weapon {
-        Some("sword") => Some(has("sword", None)),
-        Some("bow") => Some(use_("arrows", None)),
-        Some("bombBag") => Some(use_("bombs", None)),
-        _ => None,
-    };
+    let fight: Option<Req> = WEAPONS.iter().find(|&&w| plan.tools.iter().any(|t| *t == w)).and_then(|&w| content::fight(w)).map(|(req, _)| req);
     for &r in &roomy {
         let mut erng = Rng::new(child_seed(ctx.rnode(r).seed, "enemies"));
         let (rid, biome) = (ctx.region(r).id.clone(), ctx.region(r).biome);
@@ -456,8 +451,8 @@ pub(crate) fn after_over(lay: &Layout, ctx: &mut Ctx, plan: &Plan, over: usize, 
     // without the trade chain the wallet would not exist; hide it in a chest instead
     if !s.trade_quest {
         let r = *drng.pick(&roomy);
-        let tools: Vec<ItemId> = drng.shuffle(&plan.tools).into_iter().take(2).collect();
-        place_item(ctx, &mut drng, r, "wallet", &tools, false, false);
+        let tools: Vec<ItemKey> = drng.shuffle(&plan.tools).into_iter().take(2).collect();
+        place_item(ctx, &mut drng, r, ItemId::Wallet, &tools, false, false);
     }
     add_npcs(ctx, &mut Rng::new(child_seed(seed, "npc")), plan, &regions, start);
 

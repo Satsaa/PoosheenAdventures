@@ -1,11 +1,12 @@
 //! Port of `demo/src/gen/regions.ts`, second half: how a region turns its payloads into places
 //! (`realise`, `elderGift`, `placeItem`). Split from `regions.rs` by size.
 
+use content::ItemId;
 use pcore::types::PlaceStyle;
 use content::{gate, DUNGEON_NAMES, NPC_NAMES};
 use pcore::req::{has, NONE};
 use pcore::rng::{child_seed, Rng};
-use pcore::types::{CheckKind, GateKind, HEdge, HKind, ItemId, Npc, NpcStage, ObjKind, Quest, QuestStep, Req};
+use pcore::types::{CheckKind, GateKind, HEdge, HKind, ItemKey, Npc, NpcStage, ObjKind, Quest, QuestStep, Req};
 
 use crate::blueprint::{hnode, meta_dim, Ctx, EdgeExtra, FarBank, Feature, ObjTpl, PId, PayloadKind, RegionId};
 use crate::dungeon::{build_dungeon, single_room};
@@ -122,20 +123,21 @@ fn elder_gift(ctx: &mut Ctx, region: RegionId, p: PId) {
 }
 
 /// A loose item: cave, gated alcove, or chest in the open. `main` items never hide behind later tools.
-pub fn place_item(ctx: &mut Ctx, rng: &mut Rng, region: RegionId, item: &str, caps: &[ItemId], main: bool, force_alcove: bool) {
-    let gateable: Vec<ItemId> = caps.iter().filter(|c| gate(c).is_some() && (*c != "sundial" || ctx.settings.time_doors)).cloned().collect();
+pub fn place_item(ctx: &mut Ctx, rng: &mut Rng, region: RegionId, item: impl AsRef<str>, caps: &[ItemKey], main: bool, force_alcove: bool) {
+    let item = item.as_ref();
+    let gateable: Vec<ItemKey> = caps.iter().filter(|c| gate(c).is_some() && (*c != ItemId::Sundial || ctx.settings.time_doors)).cloned().collect();
     let roll = if force_alcove { 0.5 } else { rng.next() };
     let what = ctx.items.get(item).unwrap().name.clone();
     let r = ctx.region(region);
     let (rid, rh, rname) = (r.id.clone(), r.hnode, r.name.clone());
     let rseed = ctx.node(rh).seed;
     if roll < 0.34 {
-        let dark = caps.iter().any(|c| c == "lantern") && rng.chance(0.4);
+        let dark = caps.iter().any(|c| c == ItemId::Lantern) && rng.chance(0.4);
         let id = format!("{rid}.{}", ctx.uid("cave"));
         // a river can run through a place too: the cave's treasure then sits on the far bank
-        let wet = caps.iter().any(|c| c == "flippers") && rng.chance(ctx.settings.river_caves);
+        let wet = caps.iter().any(|c| c == ItemId::Flippers) && rng.chance(ctx.settings.river_caves);
         let s = single_room(ctx, &id, if wet { "River Cave" } else if dark { "Lightless Cave" } else { "Cave" }, PlaceStyle::Cave, child_seed(rseed, &id));
-        let req = if dark { has("lantern", None) } else { NONE };
+        let req = if dark { has(ItemId::Lantern, None) } else { NONE };
         let lava = !wet && molten(ctx, region);
         ctx.interiors[s.interior].lava = Some(lava);
         ctx.interiors[s.interior].heights = Some(ctx.settings.cave_heights);
@@ -143,7 +145,7 @@ pub fn place_item(ctx: &mut Ctx, rng: &mut Rng, region: RegionId, item: &str, ca
         ctx.interiors[s.interior].entrance_edge = e.id.clone();
         let mut chest_loc = s.entry_loc.clone();
         if wet {
-            let swim = has("flippers", None);
+            let swim = has(ItemId::Flippers, None);
             chest_loc = ctx.loc(&format!("{id}.far"), "River Cave: far bank", &format!("{id}.far"), &id);
             let far = hnode(ctx, &chest_loc, HKind::Room, "Far bank", child_seed(rseed, &format!("{id}far")), meta_dim(&id));
             ctx.node_mut(far).locs.push(chest_loc.clone());
@@ -169,7 +171,7 @@ pub fn place_item(ctx: &mut Ctx, rng: &mut Rng, region: RegionId, item: &str, ca
         ctx.region_mut(region).feats.push(Feature::Entrance { edge_id: e.id, style: PlaceStyle::Cave, label, req, interior: s.interior });
         ctx.node_mut(rh).children.push(s.node);
     } else if roll < 0.8 && !gateable.is_empty() {
-        let index_of = |c: &ItemId| gateable.iter().position(|x| x == c).unwrap() as f64;
+        let index_of = |c: &ItemKey| gateable.iter().position(|x| x == c).unwrap() as f64;
         let g = gate(rng.weighted(&gateable, |c| 1.0 + index_of(c))).unwrap();
         let node = place(ctx, region, "alcove", &format!("{} alcove", g.label), &[item.to_owned()], g.req.clone());
         if main {

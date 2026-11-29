@@ -1,6 +1,7 @@
 //! Port of `demo/src/gen/tiles.ts`, part 2: rivers and seas become logic once they are painted, and
 //! the one-way drops that more routes make unsafe get a way back up.
 
+use content::ItemId;
 use pcore::types::BiomeId;
 use indexmap::IndexSet;
 use std::collections::{HashMap, HashSet};
@@ -104,7 +105,7 @@ pub(crate) fn add_rivers(bp: &mut Blueprint, st: &mut ST, problems: &mut Vec<Str
         }
     }
 
-    let swim = bp.plan.tools.iter().any(|t| t == "flippers");
+    let swim = bp.plan.tools.iter().any(|t| t == ItemId::Flippers);
     let dim_id = st.dim.id.clone();
     let world = world_of(bp, &dim_id);
     let mut kept: Vec<Option<LocId>> = Vec::new();
@@ -142,7 +143,7 @@ pub(crate) fn add_rivers(bp: &mut Blueprint, st: &mut ST, problems: &mut Vec<Str
         let node = hnode(ctx, &id, HKind::Region, &name, 0, HMeta { biome: Some(BiomeId::River), elev: Some(sg.level), dim: Some(dim_id.clone()), ..Default::default() });
         let l = ctx.loc(&id, &name, &id, &dim_id);
         ctx.node_mut(node).locs.push(l);
-        ctx.node_mut(node).needs = has("flippers", None);
+        ctx.node_mut(node).needs = has(ItemId::Flippers, None);
         ctx.node_mut(world).children.push(node);
         let (mx, my) = ((mid % w) as f64, (mid / w) as f64);
         bp.graph_locs.push(zone_loc(&id, &name, &dim_id, mx, my));
@@ -154,7 +155,7 @@ pub(crate) fn add_rivers(bp: &mut Blueprint, st: &mut ST, problems: &mut Vec<Str
             st.dim.zone[i] = z;
         }
         for land in shores[k].iter() {
-            let e = ctx.edge(land, &id, has("flippers", None), GateKind::Shore, EdgeExtra::default());
+            let e = ctx.edge(land, &id, has(ItemId::Flippers, None), GateKind::Shore, EdgeExtra::default());
             ctx.node_mut(world).edges.push(HEdge { a: land.clone(), b: id.clone(), req: e.req.clone(), gate: GateKind::Shore, one_way: None });
             made.insert(e.id);
         }
@@ -249,7 +250,7 @@ pub(crate) fn add_seas(bp: &mut Blueprint, st: &mut ST) -> IndexSet<String> {
     let s = bp.ctx.settings.clone();
     let dim_id = st.dim.id.clone();
     let world = world_of(bp, &dim_id);
-    let boat = bp.plan.tools.iter().any(|t| t == "boat");
+    let boat = bp.plan.tools.iter().any(|t| t == ItemId::Boat);
     let mut sea_loc: HashMap<usize, LocId> = HashMap::new();
     let mut sea_zone: HashMap<usize, i32> = HashMap::new();
     let sea_with_dock: HashSet<usize> = st.docks.iter().map(|d| d.filler).collect();
@@ -291,7 +292,7 @@ pub(crate) fn add_seas(bp: &mut Blueprint, st: &mut ST) -> IndexSet<String> {
             let node = hnode(ctx, &id, HKind::Region, &name, 0, HMeta { biome: Some(BiomeId::Ocean), elev: Some(0.0), dim: Some(dim_id.clone()), ..Default::default() });
             let l = ctx.loc(&id, &name, &id, &dim_id);
             ctx.node_mut(node).locs.push(l);
-            ctx.node_mut(node).needs = if boat { has("boat", None) } else { use_("rupees", Some(s.ferry_fare)) };
+            ctx.node_mut(node).needs = if boat { has(ItemId::Boat, None) } else { use_(ItemId::Rupees, Some(s.ferry_fare)) };
             ctx.node_mut(world).children.push(node);
             bp.graph_locs.push(zone_loc(&id, &name, &dim_id, x, y));
         }
@@ -313,7 +314,7 @@ pub(crate) fn add_seas(bp: &mut Blueprint, st: &mut ST) -> IndexSet<String> {
         }
     }
 
-    let fare = use_("rupees", Some(s.ferry_fare));
+    let fare = use_(ItemId::Rupees, Some(s.ferry_fare));
     let fare_s = s.ferry_fare.to_string();
     let ctx = &mut bp.ctx;
     for (n, d) in st.docks.iter().enumerate() {
@@ -323,12 +324,12 @@ pub(crate) fn add_seas(bp: &mut Blueprint, st: &mut ST) -> IndexSet<String> {
         if e.is_none() {
             let req = if d.ferry {
                 if boat {
-                    any(vec![has("boat", None), fare.clone()])
+                    any(vec![has(ItemId::Boat, None), fare.clone()])
                 } else {
                     fare.clone()
                 }
             } else {
-                has("boat", None)
+                has(ItemId::Boat, None)
             };
             let made_e = ctx.edge(&region, &sea, req.clone(), GateKind::Dock, EdgeExtra::default());
             ctx.node_mut(world).edges.push(HEdge { a: region.clone(), b: sea.clone(), req, gate: GateKind::Dock, one_way: None });
@@ -387,13 +388,13 @@ pub(crate) fn add_seas(bp: &mut Blueprint, st: &mut ST) -> IndexSet<String> {
         bp.graph_locs.push(zone_loc(&it.loc, &name, &dim_id, x as f64, y as f64));
         made.insert(ctx.edge(&sea, &it.loc, NONE, GateKind::Shore, EdgeExtra::default()).id);
         if it.holds == Holds::Chest {
-            ctx.node_mut(node).provides = vec!["heart".into()];
-            let c = ctx.check(&it.loc, "heart", CheckKind::Chest, &format!("Cay chest, {sea_name}"), NONE);
+            ctx.node_mut(node).provides = vec![ItemId::Heart.key()];
+            let c = ctx.check(&it.loc, ItemId::Heart, CheckKind::Chest, &format!("Cay chest, {sea_name}"), NONE);
             let mut o = map_obj(format!("o.{}", c.id), ObjKind::Chest, x, y, c.label.clone());
             o.check_id = Some(c.id);
             st.dim.objects.push(o);
         } else if it.holds == Holds::Pots {
-            let sr = ctx.source(&it.loc, "rupees", "Washed-up pots (rupees)", NONE);
+            let sr = ctx.source(&it.loc, ItemId::Rupees, "Washed-up pots (rupees)", NONE);
             let mut o = map_obj(format!("o.{}", sr.id), ObjKind::Source, x, y, sr.label.clone());
             o.source_id = Some(sr.id);
             o.style = Some("pot".into());

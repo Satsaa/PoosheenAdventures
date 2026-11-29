@@ -1,7 +1,7 @@
 //! test-stats.ts: how the tools are used across 150 worlds (a report; it never fails).
 
 use super::{fixed_num, generate, json_obj, json_str, name_of, per_seed, Log};
-use content::PROGRESSION_TOOLS;
+use content::{ItemId, PROGRESSION_TOOLS};
 use indexmap::IndexMap;
 use std::collections::HashSet;
 use pcore::req::req_items;
@@ -23,7 +23,9 @@ fn one(i: usize) -> Seed {
         req_items(&e.req, &mut used);
         gates.push(name_of(&e.gate));
     }
-    let dead = PROGRESSION_TOOLS.iter().filter(|&&t| !used.contains(t) && !(t == "bombBag" && used.contains("bombs")) && !(t == "bow" && used.contains("arrows"))).count();
+    // a tool counts as used when a gate asks for it, or for the consumable it carries
+    let spent = |t: ItemId| t.def().gate.and_then(|g| g.opens_with.spends()).is_some_and(|c| used.contains(c.name()));
+    let dead = PROGRESSION_TOOLS.iter().filter(|&&t| !used.contains(t.name()) && !spent(t)).count();
     let goal_loc = &w.graph.checks.iter().find(|c| c.item == w.graph.goal).expect("the goal's check").loc;
     let tools: Vec<String> = PROGRESSION_TOOLS.iter().map(|t| t.to_string()).collect();
     let req = required_for(&w.graph, &w.items, goal_loc, &tools);
