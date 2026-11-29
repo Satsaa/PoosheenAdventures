@@ -137,3 +137,9 @@ Bugs and oddities the port found in the TS, fixed in the Rust engine once it was
   for that; the renderer read the clock for timings it no longer keeps, and kept a character atlas
   version nobody read. All gone (`build_overview` no longer takes `void_lift`). Nothing drawn
   changes.
+- **The crystal biome's overview colour** (render `atlasColors.emit`). On the overview a crystal
+  glowed in a colour picked from its position (`(x * 7 + y * 13) % 2`), while the crystal drawn
+  there and its light take the colour of the sprite variant the world's seed picks; about half the
+  crystals showed the other colour when the map was zoomed out. The overview now picks the same
+  variant (`atlasColors` takes the seed). Test: `render/tests/fixed_after_parity.rs`
+  `crystals_glow_on_the_overview_as_they_light`.

@@ -109,14 +109,14 @@ fn terrain_dim(world: &World, dim: &Dimension) -> CV {
     ])
 }
 
-fn overview_dim(dim: &Dimension, sheet: &AssetSheet) -> CV {
+fn overview_dim(world: &World, dim: &Dimension, sheet: &AssetSheet) -> CV {
     let ve = compute_ve(dim);
     let lay = layout(dim, &ve.ve, ve.void_elev);
     let n = dim.w * dim.h;
     let lift: Vec<f32> = (0..n).map(|i| jsnum::fround(f64::from(lay.lift_px[i]) / TILE_PX) as f32).collect();
     let under = dim.kind == DimKind::Underworld || dim.kind == DimKind::Interior;
     let opx = overview_px(dim.w as f64, math::ceil(lay.h / TILE_PX), 4096.0);
-    let mut col = atlas_colors(sheet, under);
+    let mut col = atlas_colors(sheet, under, f64::from(hash_str(&world.seed)));
     let walls = lay.walls.unwrap();
     let shape = OverviewShape { lift_px: &lay.lift_px, kind: lay.kind.as_ref().unwrap(), fits: lay.fits.as_ref().unwrap(), walls: &walls };
     let ov = build_overview(dim, &lift, lay.top / TILE_PX, (lay.h - lay.top) / TILE_PX - dim.h as f64, opx, &mut col, true, Some(&shape));
@@ -292,7 +292,7 @@ pub fn render_dims(world: &World, sheet: &AssetSheet, emit: &mut dyn FnMut(&str,
         let mut s = |name: &str, v: CV| emit(&format!("render.{name}#{k}"), v);
         s("terrain", terrain_dim(world, dim));
         s("water", compute_water(dim, &compute_ve(dim).ve).to_cv());
-        s("overview", overview_dim(dim, sheet));
+        s("overview", overview_dim(world, dim, sheet));
         s("props", props_dim(world, dim, sheet));
         s("objects", objects_dim(dim, sheet));
         s("lights", lights_dim(world, dim, sheet));

@@ -301,7 +301,7 @@ impl FrameSources for GoldenSources {
     fn overview_px(&mut self, _w: f64, _h: f64, _max_tex: f64) -> f64 {
         self.pop("overviewPx")
     }
-    fn build_overview(&mut self, _dim: &GoldenDim, _lift: &[f32], _top: f64, _bottom: f64, _opx: f64, _under: bool, _lay: &Layout) -> Overview {
+    fn build_overview(&mut self, _dim: &GoldenDim, _lift: &[f32], _top: f64, _bottom: f64, _opx: f64, _under: bool, _seed: f64, _lay: &Layout) -> Overview {
         self.pop("buildOverview")
     }
     fn static_lights(&mut self, _dim: &GoldenDim, _lay: &Layout, _seed: f64) -> Vec<Light> {

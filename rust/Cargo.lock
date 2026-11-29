@@ -284,6 +284,7 @@ dependencies = [
  "bake",
  "canon",
  "content",
+ "gen",
  "indexmap",
  "jsnum",
  "pcore",

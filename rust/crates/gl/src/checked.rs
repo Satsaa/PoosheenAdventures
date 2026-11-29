@@ -220,10 +220,10 @@ impl FrameSources for CheckedSources {
         let (g, e) = (self.golden.overview_px(w, h, max_tex), self.engine.overview_px(w, h, max_tex));
         self.check("overviewPx", g, e)
     }
-    fn build_overview(&mut self, dim: &GoldenDim, lift: &[f32], top: f64, bottom: f64, opx: f64, under: bool, lay: &Layout) -> Overview {
-        by_dim!(self, "buildOverview", dim, self.golden.build_overview(dim, lift, top, bottom, opx, under, lay), |d| self
+    fn build_overview(&mut self, dim: &GoldenDim, lift: &[f32], top: f64, bottom: f64, opx: f64, under: bool, seed: f64, lay: &Layout) -> Overview {
+        by_dim!(self, "buildOverview", dim, self.golden.build_overview(dim, lift, top, bottom, opx, under, seed, lay), |d| self
             .engine
-            .build_overview(d, lift, top, bottom, opx, under, lay))
+            .build_overview(d, lift, top, bottom, opx, under, seed, lay))
     }
     fn static_lights(&mut self, dim: &GoldenDim, lay: &Layout, seed: f64) -> Vec<Light> {
         by_dim!(self, "staticLights", dim, self.golden.static_lights(dim, lay, seed), |d| self.engine.static_lights(d, lay, seed))

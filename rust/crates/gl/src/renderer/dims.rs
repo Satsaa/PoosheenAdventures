@@ -64,7 +64,7 @@ impl<S: FrameSources> LitRenderer<S> {
         let lift: Vec<f32> = (0..n).map(|i| (lay.lift_px[i] as f64 / TILE_PX) as f32).collect();
         let under = matches!(dim.kind(), DimKind::Underworld | DimKind::Interior);
         let opx = self.src.overview_px(w, ceil(lay.h / TILE_PX), self.max_tex);
-        let mut ov = self.src.build_overview(dim, &lift, lay.top / TILE_PX, (lay.h - lay.top) / TILE_PX - h, opx, under, &lay);
+        let mut ov = self.src.build_overview(dim, &lift, lay.top / TILE_PX, (lay.h - lay.top) / TILE_PX - h, opx, under, self.seed, &lay);
         let tex = |data: &[u8], mip: bool, nearest: bool| {
             let t = texture(
                 &gl,

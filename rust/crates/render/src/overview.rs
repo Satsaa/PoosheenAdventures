@@ -9,6 +9,7 @@
 //! (pre-shaded RGBA) paths.
 
 use crate::terrain::{surface_px, WallPatterns, KIND};
+use crate::compose::variant;
 use crate::util::hash2;
 use bake::ground::ground_mat;
 use bake::sheet::AssetSheet;
@@ -191,6 +192,8 @@ pub fn build_overview(dim: &Dimension, lift: &[f32], top_t: f64, extra_t: f64, o
 pub struct AtlasColors<'s> {
     sheet: &'s AssetSheet,
     under: bool,
+    /// the world's render seed, which picks each prop's variant (a crystal's colour among them)
+    seed: f64,
     // (all looked up only, never iterated)
     cache: HashMap<AvgKey, Option<Rgb>>,
     g_c: HashMap<u8, Rgb>,
@@ -207,8 +210,8 @@ enum Layer {
     Emi,
 }
 
-pub fn atlas_colors(sheet: &AssetSheet, under: bool) -> AtlasColors<'_> {
-    AtlasColors { sheet, under, cache: HashMap::new(), g_c: HashMap::new(), f_c: HashMap::new(), d_c: HashMap::new() }
+pub fn atlas_colors(sheet: &AssetSheet, under: bool, seed: f64) -> AtlasColors<'_> {
+    AtlasColors { sheet, under, seed, cache: HashMap::new(), g_c: HashMap::new(), f_c: HashMap::new(), d_c: HashMap::new() }
 }
 
 impl AtlasColors<'_> {
@@ -286,7 +289,10 @@ impl OverviewColors for AtlasColors<'_> {
             return None;
         }
         if pe.crystal {
-            let c = CRYSTAL_LIGHT[((x * 7.0 + y * 13.0) % CRYSTAL_LIGHT.len() as f64) as usize];
+            // the colour of the variant drawn there, as its light has
+            let n = self.sheet.frames.get(&format!("d:{d}")).map_or(2.0, |l| l.len() as f64);
+            let v = variant(x, y, self.seed + f64::from(d) * 7.0, n);
+            let c = CRYSTAL_LIGHT[(v % CRYSTAL_LIGHT.len() as f64) as usize];
             return Some([c[0] * 140.0, c[1] * 140.0, c[2] * 140.0]);
         }
         let rgb = pe.rgb.unwrap();
