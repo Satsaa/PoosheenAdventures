@@ -67,8 +67,9 @@ pub fn clip_frames(clip: ClipName, fps: f64) -> f64 {
     clip.max_frames().min((clip.cycle() * fps + 0.5).floor()).max(2.0)
 }
 
-/// kinds with baked animation; unknown enemy ids fall back to 'generic'
-pub const CREATURES: [&str; 12] = ["knoblin", "snapjaw", "frostmite", "dustling", "rockback", "bat", "wisp", "puff", "pinjata", "generic", "npc", "hero"];
+/// the creatures with baked animation (content's registry: every id has a model below; an enemy id
+/// that names none is drawn as the generic one)
+pub use content::CreatureId;
 
 const CX: f64 = 0.5;
 const CY: f64 = 0.56;
@@ -216,27 +217,27 @@ fn biped(p_: Pose, body: Mat, head: Mat, opts: BipedOpts) -> (Vec<Mat>, Vec<Part
 
 type CreatureFn = fn(Pose, Dir) -> Model;
 
-/// The creature models by kind (`CREATURES`); anything else is the generic one.
-const CREATURE_MODELS: &[(&str, CreatureFn)] = &[
-    ("knoblin", knoblin),
-    ("npc", npc),
-    ("hero", hero),
-    ("snapjaw", snapjaw),
-    ("frostmite", frostmite),
-    ("dustling", dustling),
-    ("rockback", rockback),
-    ("bat", bat),
-    ("wisp", wisp),
-    ("puff", puff),
-    ("pinjata", pinjata),
-];
-
-pub fn creature_model(kind: &str, dir: Dir, clip: ClipName, frame: f64, n_f: f64) -> Model {
-    let pose = Pose { walk: frame / n_f, idle: frame / n_f, moving: clip == ClipName::Walk };
-    match CREATURE_MODELS.iter().find(|(k, _)| *k == kind) {
-        Some((_, f)) => f(pose, dir),
-        None => generic(pose, dir),
+/// The model of each creature (a creature added to the registry does not compile until it has one).
+const fn model_of(kind: CreatureId) -> CreatureFn {
+    match kind {
+        CreatureId::Knoblin => knoblin,
+        CreatureId::Snapjaw => snapjaw,
+        CreatureId::Frostmite => frostmite,
+        CreatureId::Dustling => dustling,
+        CreatureId::Rockback => rockback,
+        CreatureId::Bat => bat,
+        CreatureId::Wisp => wisp,
+        CreatureId::Puff => puff,
+        CreatureId::Pinjata => pinjata,
+        CreatureId::Generic => generic,
+        CreatureId::Npc => npc,
+        CreatureId::Hero => hero,
     }
+}
+
+pub fn creature_model(kind: CreatureId, dir: Dir, clip: ClipName, frame: f64, n_f: f64) -> Model {
+    let pose = Pose { walk: frame / n_f, idle: frame / n_f, moving: clip == ClipName::Walk };
+    model_of(kind)(pose, dir)
 }
 
 fn knoblin(p_: Pose, dir: Dir) -> Model {
@@ -458,13 +459,3 @@ fn generic(p_: Pose, dir: Dir) -> Model {
     )
 }
 
-/// the creature kind used for an enemy id
-pub fn creature_for(enemy: Option<&str>) -> &'static str {
-    match enemy {
-        Some(e) => CREATURES.iter().find(|&&k| k == e).copied().unwrap_or("generic"),
-        None => "generic",
-    }
-}
-
-/// enemies that hover (no ground contact: their shadow is offset)
-pub const FLYERS: [&str; 3] = ["bat", "wisp", "puff"];

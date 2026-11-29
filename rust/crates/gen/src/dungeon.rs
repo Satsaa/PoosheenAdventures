@@ -161,7 +161,7 @@ pub fn build_dungeon(ctx: &mut Ctx, id: &str, name: &str, seed: u32, payload: PI
         le.label = "Sealed until the room is cleared".into();
         sealed.insert(le.a.clone()); // the fight is on the near side of the door
     }
-    let foes: Vec<_> = ENEMIES.iter().filter(|e| e.biomes.contains(&"dungeon")).collect();
+    let foes: Vec<_> = ENEMIES.iter().filter(|e| e.haunts(PlaceStyle::Dungeon)).collect();
 
     let node = hnode(ctx, id, HKind::Place, name, seed, meta_place("dungeon", id));
     let mut floors: Vec<InteriorBP> = (0..nf)
@@ -206,7 +206,7 @@ pub fn build_dungeon(ctx: &mut Ctx, id: &str, name: &str, seed: u32, payload: PI
             let mut k = 0;
             while (k as f64) < n {
                 let e = rng.weighted(&foes, |x| x.weight);
-                room.objs.push(ObjTpl { enemy: Some(e.id.into()), icon: Some(e.icon.into()), ..ObjTpl::new(format!("o.en.{r}.{k}"), ObjKind::Enemy, e.name) });
+                room.objs.push(ObjTpl { enemy: Some(e.creature.name().into()), icon: Some(e.icon.into()), ..ObjTpl::new(format!("o.en.{r}.{k}"), ObjKind::Enemy, e.name) });
                 k += 1;
             }
         }

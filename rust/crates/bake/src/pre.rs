@@ -3,7 +3,7 @@
 //! stored sprite instead of baking it ([`take_atlas`], [`take_sprite`], [`take_char`]) and bake
 //! anything not stored themselves, so what they hold is the same either way, in the same order.
 
-use crate::creatures::{clip_frames, creature_model, ClipName, Dir};
+use crate::creatures::{clip_frames, creature_model, ClipName, CreatureId, Dir};
 use crate::index::{atlas_pieces, makers};
 use crate::sdf::render_model;
 use crate::sheet::Sprite;
@@ -65,7 +65,7 @@ pub fn run(job: &Job) -> Vec<Sprite> {
         Job::Sprite { key, scale } => makers().get(key).map(|l| l.iter().map(|m| m(*scale)).collect()).unwrap_or_default(),
         Job::Char { kind, walk, dir, f, fps, scale } => {
             let clip = clip_of(*walk);
-            vec![render_model(&creature_model(kind, dir_of(*dir), clip, *f, clip_frames(clip, *fps)), f + 1.0, *scale)]
+            vec![render_model(&creature_model(CreatureId::of_enemy(Some(kind)), dir_of(*dir), clip, *f, clip_frames(clip, *fps)), f + 1.0, *scale)]
         }
     }
 }
@@ -120,13 +120,13 @@ pub fn take_sprite(key: &str, scale: f64) -> Option<Vec<Sprite>> {
     take(&JobKey::Sprite { key: key.to_owned(), scale: scale.to_bits() })
 }
 /// one character frame, if it was baked ahead
-pub fn take_char(kind: &str, clip: ClipName, dir: Dir, f: f64, fps: f64, scale: f64) -> Option<Sprite> {
+pub fn take_char(kind: CreatureId, clip: ClipName, dir: Dir, f: f64, fps: f64, scale: f64) -> Option<Sprite> {
     let d = match dir {
         Dir::S => 0,
         Dir::E => 1,
         Dir::N => 2,
     };
-    take(&JobKey::char(kind, clip == ClipName::Walk, d, f, fps, scale)).and_then(|mut v| v.pop())
+    take(&JobKey::char(kind.name(), clip == ClipName::Walk, d, f, fps, scale)).and_then(|mut v| v.pop())
 }
 
 /// what a sprite or character job is kept under (an atlas job: its first piece's)

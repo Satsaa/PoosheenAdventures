@@ -408,7 +408,7 @@ pub(crate) fn after_over(lay: &Layout, ctx: &mut Ctx, plan: &Plan, over: usize, 
     for &r in &roomy {
         let mut erng = Rng::new(child_seed(ctx.rnode(r).seed, "enemies"));
         let (rid, biome) = (ctx.region(r).id.clone(), ctx.region(r).biome);
-        let pool: Vec<_> = ENEMIES.iter().filter(|e| (e.biomes.contains(&biome.name()) || e.biomes.contains(&"*")) && (!(e.night || e.day) || (time_ok && s.time_creatures > 0.0))).collect();
+        let pool: Vec<_> = ENEMIES.iter().filter(|e| e.roams(biome) && (!(e.night || e.day) || (time_ok && s.time_creatures > 0.0))).collect();
         let screens = ctx.stacks[r.stack].part.regions[r.idx].len() as f64;
         let count = ((screens * 0.7 * s.enemies * if r == start { 0.4 } else { 1.0 }) + 0.5).floor().min(16.0);
         let mut seen: HashSet<String> = HashSet::new();
@@ -422,7 +422,7 @@ pub(crate) fn after_over(lay: &Layout, ctx: &mut Ctx, plan: &Plan, over: usize, 
             } else {
                 None
             };
-            let obj = ObjTpl { enemy: Some(e.id.into()), icon: Some(e.icon.into()), phase, ..ObjTpl::new(format!("o.en.{rid}.{k}"), ObjKind::Enemy, e.name) };
+            let obj = ObjTpl { enemy: Some(e.creature.name().into()), icon: Some(e.icon.into()), phase, ..ObjTpl::new(format!("o.en.{rid}.{k}"), ObjKind::Enemy, e.name) };
             ctx.region_mut(r).feats.push(spot(obj));
             k += 1;
             let tag = format!("{}{}", e.drops, match phase {
@@ -435,13 +435,13 @@ pub(crate) fn after_over(lay: &Layout, ctx: &mut Ctx, plan: &Plan, over: usize, 
                 continue;
             }
             seen.insert(tag);
-            let label = format!("{} ({})", e.plural, ctx.items.get(e.drops).unwrap().name.to_lowercase());
+            let label = format!("{} ({})", e.plural, ctx.items.get(e.drops.name()).unwrap().name.to_lowercase());
             let req = match phase {
                 Some(ph) => all(vec![fight.clone(), at(ph)]),
                 None => fight.clone(),
             };
             ctx.source(&rid, e.drops, &label, req);
-            ctx.sources.last_mut().unwrap().enemy = Some(e.id.into());
+            ctx.sources.last_mut().unwrap().enemy = Some(e.creature.name().into());
         }
     }
     // home should look like a village

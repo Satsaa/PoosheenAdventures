@@ -3,7 +3,7 @@
 
 use crate::map_state::{St, FADE_SECS, FRESH_SECS, NO_GL_MSG};
 use crate::map_view::Inner;
-use bake::creatures::{creature_for, FLYERS};
+use bake::creatures::CreatureId;
 use content::{is_building, T};
 use gl::frame::{Actor, Cam as GCam, Clip, LitFrame, ObjDraw, Particle};
 use gl::sources::DimMetaIn;
@@ -35,16 +35,16 @@ impl St {
     /// animated character for an NPC / enemy / start object; enemies wander a tile or so (visual only)
     fn actor_for(&self, d: &Dimension, o: &MapObject, alpha: f64) -> Actor {
         let kind = match o.kind {
-            ObjKind::Npc => "npc",
-            ObjKind::Start => "hero",
-            _ => creature_for(o.enemy.as_deref()),
+            ObjKind::Npc => CreatureId::Npc,
+            ObjKind::Start => CreatureId::Hero,
+            _ => CreatureId::of_enemy(o.enemy.as_deref()),
         };
         let ph = f64::from(hash_str(&o.id) % 1000) / 1000.0 * TAU;
         let moving = !self.reduced && self.g.animation;
         let (mut dx, mut dy, mut dir, mut clip) = (0.0, 0.0, Dir::S, Clip::Idle);
         if moving && o.kind == ObjKind::Enemy {
-            let fly = FLYERS.contains(&kind);
-            let t0 = self.t * (if kind == "wisp" { 0.25 } else { 0.45 }) + ph;
+            let fly = kind.def().flies;
+            let t0 = self.t * kind.def().wander + ph;
             // stop-and-go path: u advances fast, then slowly (an idle pause)
             let (u, du) = (t0 - 0.85 * libm::sin(t0), 1.0 - 0.85 * libm::cos(t0));
             let (ax, ay) = if fly { (1.1, 0.7) } else { (0.7, 0.45) };
@@ -70,7 +70,7 @@ impl St {
         let (tx, ty) = (clamp((x + 0.5).floor(), 0.0, d.w as f64 - 1.0), clamp((y + 0.5).floor(), 0.0, d.h as f64 - 1.0));
         let tint = if o.kind == ObjKind::Npc { hex_rgb(npc_color(o)).map(|v| v / 255.0) } else { [1.0, 1.0, 1.0] };
         Actor {
-            kind: kind.to_string(),
+            kind: kind.name().to_owned(),
             x,
             y,
             tile: ty * d.w as f64 + tx,
@@ -78,7 +78,7 @@ impl St {
             clip,
             at: if moving { self.t + ph } else { 0.0 },
             tint,
-            e: if kind == "wisp" { 1.0 + self.sun.night } else { 1.0 },
+            e: if kind.def().glows { 1.0 + self.sun.night } else { 1.0 },
             alpha,
         }
     }
