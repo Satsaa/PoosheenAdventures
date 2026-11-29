@@ -1,8 +1,10 @@
 # jsnum
 
-JavaScript number semantics in Rust, **bit for bit as V8 12.4.254.21 (Node 22) computes them**. Every
+JavaScript number semantics in Rust, **bit for bit as V8 12.4.254.21 (Node 22) computes them**, except
+`Math`'s transcendental functions and `hypot`: those are the `libm` crate's (pure Rust, a port of
+musl), so they give the same bits natively and in wasm, whatever the platform or browser. Every
 port uses it for `Math.*`, number conversions, number-to-string and `Map`/`Set` order (see
-`rust/PORTING.md`). No dependencies; builds for native and `wasm32-unknown-unknown`.
+`rust/PORTING.md`). One dependency (`libm`); builds for native and `wasm32-unknown-unknown`.
 
 ## Checking it
 
@@ -16,7 +18,7 @@ node rust/parity/jsnum/gen.mjs && cargo test -p jsnum --release
 `gen.mjs` runs ~27M inputs through this Node and writes inputs and V8's outputs to
 `rust/parity/jsnum/vectors.bin` (~480 MB, gitignored; per-section counts in
 `vectors.counts.json`). `tests/vectors.rs` replays every vector and compares output bits (any NaN
-equals any NaN); it prints a SKIPPED notice and passes if the file is missing, so generate it first.
+equals any NaN), except the sections of the `libm` functions, which it reads and leaves out; it prints a SKIPPED notice and passes if the file is missing, so generate it first.
 `--seed S` and `--scale N` give other / more vectors (seeds 2–4 at scale 2, 150M more vectors, also
 pass). `JSNUM_VECTORS=/path` points the test at another file.
 
@@ -46,8 +48,8 @@ values, and uniform ranges the app uses (angles, [0,1], ±10, ±1000, ±1e5, exp
 
 `jsnum::math` (`Math.*`):
 `sin cos tan asin acos atan atan2 asinh acosh atanh exp expm1 log log1p log2 log10 cbrt sinh cosh
-tanh pow` (ports of V8 `src/base/ieee754.cc`), `hypot(&[f64]) hypot2 hypot3` (V8 Torque
-`MathHypot`), `round` (CSA `Float64Round`), `floor ceil trunc abs sqrt fround sign clz32`,
+tanh pow` (`libm`; `pow` keeps JS's NaN for a NaN exponent and for `(±1) ** ±Infinity`),
+`hypot(&[f64]) hypot2 hypot3` (`libm::hypot`, folded pairwise), `round` (CSA `Float64Round`), `floor ceil trunc abs sqrt fround sign clz32`,
 `min max` (2 args) and `min_n max_n` (n args), constants `PI E LN2 LN10 LOG2E LOG10E SQRT2 SQRT1_2`.
 
 `jsnum::conv`: `to_i32 to_u32` (ToInt32/ToUint32, `x|0`, `x>>>0`, Int32/Uint32Array stores),
@@ -69,17 +71,6 @@ The most used items are re-exported at the crate root (`jsnum::to_i32`, `jsnum::
 
 ## V8 behaviour worth knowing
 
-- `Math.sin`/`cos`: Node's V8 is built **without** `V8_USE_LIBM_TRIG_FUNCTIONS` (V8 can be built
-  to use glibc-derived versions behind `--use-libm-trig-functions`; Node 22 has no such flag), so they
-  are fdlibm's like every other function here.
-- `Math.pow` and `**` are the same function in every tier (`base::ieee754::pow`, fdlibm `e_pow.c`):
-  `pow(NaN, ±0) = 1`, `pow(±1, ±Infinity) = NaN`, `pow(-0, 0.5) = +0`, `pow(x, 0.5) = sqrt(x)` for
-  `x ≥ +0`, `pow(x, 2) = x*x`, `pow(x, -1) = 1/x`. It is not correctly rounded and can differ from
-  the platform libm (and from Rust's `powf`) in the last bit.
-- `exp(1)` is special-cased to return exactly `Math.E` (the polynomial gets the last bit wrong).
-- `Math.hypot` is not libm's `hypot`: Infinity wins over NaN, then NaN, then everything is divided by
-  the largest |x|, squared, Kahan-summed, `sqrt(sum) * max`. `hypot(3, 4) == 5`, but in general it
-  differs from `sqrt(a*a + b*b)` in the last bit.
 - `Math.round(x)` is `c = ceil(x); c - 0.5 <= x ? c : c - 1`: `round(-2.5) = -2`, `round(-0.4) = -0`,
   `round(0.49999999999999994) = 0`.
 - `String(x)`: shortest round-trip digits, but when `x` is exactly halfway between the two closest

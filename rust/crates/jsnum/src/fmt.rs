@@ -380,7 +380,8 @@ fn parse_pow2(ds: &[u8], radix: u32) -> f64 {
     if exponent == 0 {
         number as f64
     } else {
-        crate::math::fdlibm::pow(2.0, exponent as f64) * number as f64
+        // `2 ** exponent * number`, rounded once
+        libm::scalbn(number as f64, exponent)
     }
 }
 
@@ -426,9 +427,11 @@ pub fn to_fixed(x: f64, digits: usize) -> String {
         return to_js_string(x);
     }
     let (sign, x) = if x < 0.0 { ("-", -x) } else { ("", x.abs()) }; // (abs: -0 has no sign)
-    // a double has at most 1074 fractional digits: this is its exact value
+                                                                     // a double has at most 1074 fractional digits: this is its exact value
     let exact = format!("{x:.1100}");
-    let (int, frac) = exact.split_once('.').expect("a fixed precision always has a point");
+    let (int, frac) = exact
+        .split_once('.')
+        .expect("a fixed precision always has a point");
     let mut ds: Vec<u8> = int.bytes().chain(frac.bytes().take(digits)).collect();
     if frac.as_bytes()[digits] >= b'5' {
         let mut k = ds.len();

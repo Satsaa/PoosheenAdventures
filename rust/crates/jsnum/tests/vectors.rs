@@ -1,6 +1,9 @@
 //! Differential fuzz against V8: replays `rust/parity/jsnum/vectors.bin` (written by
 //! `node rust/parity/jsnum/gen.mjs`) and compares every output bit for bit (any NaN equals any
 //! NaN). Skips, loudly, when the file has not been generated. Run with `--release`.
+//!
+//! The sections of the functions `jsnum::math` takes from `libm` are read and not compared: those
+//! are deliberately not V8's (see `src/math.rs`).
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -43,6 +46,40 @@ impl Val {
 
 type Imp = fn(&[Val]) -> Val;
 
+/// sections whose function is `libm`'s, not V8's
+const LIBM: &[&str] = &[
+    "sin",
+    "cos",
+    "tan",
+    "asin",
+    "acos",
+    "atan",
+    "asinh",
+    "acosh",
+    "atanh",
+    "exp",
+    "expm1",
+    "sinh",
+    "cosh",
+    "tanh",
+    "log",
+    "log1p",
+    "log2",
+    "log10",
+    "cbrt",
+    "pow",
+    "pow_fn",
+    "atan2",
+    "hypot0",
+    "hypot1",
+    "hypot2",
+    "hypot2_direct",
+    "hypot3",
+    "hypot3_direct",
+    "hypot4",
+    "hypot5",
+];
+
 fn implementation(name: &str) -> Option<Imp> {
     macro_rules! u {
         ($f:expr) => {
@@ -55,25 +92,6 @@ fn implementation(name: &str) -> Option<Imp> {
         };
     }
     match name {
-        "sin" => u!(math::sin),
-        "cos" => u!(math::cos),
-        "tan" => u!(math::tan),
-        "asin" => u!(math::asin),
-        "acos" => u!(math::acos),
-        "atan" => u!(math::atan),
-        "asinh" => u!(math::asinh),
-        "acosh" => u!(math::acosh),
-        "atanh" => u!(math::atanh),
-        "exp" => u!(math::exp),
-        "expm1" => u!(math::expm1),
-        "sinh" => u!(math::sinh),
-        "cosh" => u!(math::cosh),
-        "tanh" => u!(math::tanh),
-        "log" => u!(math::log),
-        "log1p" => u!(math::log1p),
-        "log2" => u!(math::log2),
-        "log10" => u!(math::log10),
-        "cbrt" => u!(math::cbrt),
         "round" => u!(math::round),
         "floor" => u!(math::floor),
         "ceil" => u!(math::ceil),
@@ -83,17 +101,8 @@ fn implementation(name: &str) -> Option<Imp> {
         "sqrt" => u!(math::sqrt),
         "fround" | "f32_store" => u!(math::fround),
         "clz32" => u!(math::clz32),
-        "pow" | "pow_fn" => b!(math::pow),
-        "atan2" => b!(math::atan2),
         "max" => b!(math::max),
         "min" => b!(math::min),
-        "hypot2" | "hypot2_direct" => b!(math::hypot2),
-        "hypot3" | "hypot3_direct" => {
-            Some(|a: &[Val]| Val::D(math::hypot3(a[0].d(), a[1].d(), a[2].d())))
-        }
-        "hypot0" | "hypot1" | "hypot4" | "hypot5" => {
-            Some(|a: &[Val]| Val::D(math::hypot(&a.iter().map(Val::d).collect::<Vec<_>>())))
-        }
         "to_i32" | "to_i32_store" => u!(conv::to_i32),
         "to_u32" | "to_u32_store" => u!(conv::to_u32),
         "to_u8" => u!(conv::to_u8),
@@ -163,6 +172,7 @@ fn v8_vectors_match_bit_for_bit() {
     let mut r = Reader { buf: &buf, pos: 8 };
     let mut summary: BTreeMap<String, (u64, u64)> = BTreeMap::new();
     let mut total_bad = 0u64;
+    let mut skipped = 0u64;
     while r.pos < buf.len() {
         let nl = r.u8() as usize;
         let name = String::from_utf8(r.take(nl).to_vec()).unwrap();
@@ -170,8 +180,15 @@ fn v8_vectors_match_bit_for_bit() {
         let sig = r.take(ni).to_vec();
         let out_t = r.u8();
         let count = r.u32();
-        let f =
-            implementation(&name).unwrap_or_else(|| panic!("no implementation for section {name}"));
+        let libm = LIBM.contains(&name.as_str());
+        let f = if libm {
+            None
+        } else {
+            Some(
+                implementation(&name)
+                    .unwrap_or_else(|| panic!("no implementation for section {name}")),
+            )
+        };
         let mut bad = 0u64;
         let mut inputs = Vec::with_capacity(ni);
         for _ in 0..count {
@@ -180,6 +197,7 @@ fn v8_vectors_match_bit_for_bit() {
                 inputs.push(r.val(t));
             }
             let want = r.val(out_t);
+            let Some(f) = f else { continue };
             let got = f(&inputs);
             if !got.same(&want) {
                 if bad < 8 {
@@ -195,13 +213,17 @@ fn v8_vectors_match_bit_for_bit() {
             }
         }
         total_bad += bad;
-        summary.insert(name, (count as u64, bad));
+        if libm {
+            skipped += count as u64;
+        } else {
+            summary.insert(name, (count as u64, bad));
+        }
     }
     let mut total = 0;
     for (name, (count, bad)) in &summary {
         total += count;
         eprintln!("{name:>18}: {count:>9} vectors, {bad} mismatches");
     }
-    eprintln!("{total} vectors, {total_bad} mismatches");
+    eprintln!("{total} vectors, {total_bad} mismatches ({skipped} vectors of libm functions not compared)");
     assert_eq!(total_bad, 0, "jsnum differs from V8");
 }

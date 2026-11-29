@@ -8,6 +8,4 @@ license.workspace = true
 workspace = true
 
 [dependencies]
-
-[target.'cfg(target_arch = "wasm32")'.dependencies]
-js-sys = "0.3"
+libm = "0.2.16"
