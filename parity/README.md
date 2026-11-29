@@ -3,7 +3,7 @@
 `node parity/run.mjs [tier]` dumps the TS reference and the Rust engine over a tier of cases and
 compares them stage by stage (see the header of `run.mjs` and `compare.mjs`).
 
-Since `jsnum::math` uses the `libm` crate instead of V8's functions (graduation step 2,
+Since the Rust engine uses the `libm` crate instead of V8's functions (graduation step 2,
 `rust/PLAN.md` 8c), the Rust engine's output can differ from the TS's in the last bit of any
 transcendental result. On the quick tier the generator still makes the TS's worlds (libm and V8 both
 descend from fdlibm and agree on most inputs, and the generator mostly decides on integers), but

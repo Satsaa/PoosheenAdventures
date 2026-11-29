@@ -9,7 +9,7 @@ dependencies = [
  "canon",
  "content",
  "indexmap",
- "jsnum",
+ "libm",
  "pcore",
  "shape",
 ]
@@ -42,7 +42,6 @@ dependencies = [
  "base64",
  "canon_derive",
  "indexmap",
- "jsnum",
  "serde_json",
  "sha2",
 ]
@@ -72,7 +71,6 @@ dependencies = [
  "determinism",
  "gen",
  "indexmap",
- "jsnum",
  "pcore",
  "render",
  "serde_json",
@@ -84,7 +82,6 @@ name = "content"
 version = "0.1.0"
 dependencies = [
  "canon",
- "jsnum",
  "pcore",
 ]
 
@@ -171,7 +168,7 @@ dependencies = [
  "canon",
  "content",
  "indexmap",
- "jsnum",
+ "libm",
  "pcore",
  "shape",
 ]
@@ -196,7 +193,7 @@ dependencies = [
  "gen",
  "indexmap",
  "js-sys",
- "jsnum",
+ "libm",
  "pcore",
  "render",
  "wasm-bindgen",
@@ -237,13 +234,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "jsnum"
-version = "0.1.0"
-dependencies = [
- "libm",
-]
-
-[[package]]
 name = "libc"
 version = "0.2.191"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -268,7 +258,6 @@ dependencies = [
  "base64",
  "canon",
  "indexmap",
- "jsnum",
 ]
 
 [[package]]
@@ -304,7 +293,7 @@ dependencies = [
  "content",
  "gen",
  "indexmap",
- "jsnum",
+ "libm",
  "pcore",
  "shape",
 ]
@@ -377,7 +366,6 @@ dependencies = [
  "canon",
  "content",
  "indexmap",
- "jsnum",
  "pcore",
 ]
 
@@ -482,7 +470,7 @@ dependencies = [
  "gl",
  "indexmap",
  "js-sys",
- "jsnum",
+ "libm",
  "pcore",
  "render",
  "wasm-bindgen",

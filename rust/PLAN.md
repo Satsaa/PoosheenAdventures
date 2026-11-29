@@ -25,7 +25,6 @@ About 18k lines of TS, so expect 20–25k lines of Rust.
 rust/
   Cargo.toml                workspace
   crates/
-    jsnum/                  JS number semantics (see section 5): the foundation every port uses
     core/                   = demo/src/core
     gen/                    = demo/src/gen
     bake/                   = demo/src/render/bake
@@ -89,39 +88,24 @@ item is one entry and its model, adding a prop the same.
 1. **Port line by line, not by idea.** Same functions, same order of operations, same loop order,
    same early exits. Names in snake_case, otherwise the same. Comments carried over.
 2. **`number` is `f64`** unless the TS stores it in a typed array; then it is that type, written
-   through the `jsnum` conversions (`to_u8`, `to_u8_clamped`, `to_i16`, `fround`, ...).
+   with the store's semantics (wrapping, clamping, rounding to f32).
 3. **Never reorder float arithmetic.** `a + b + c` stays `(a + b) + c`; no `mul_add`, no "simplify".
    No `-ffast-math` equivalents; `#![deny(clippy::suboptimal_flops)]` stays off.
-4. **All JS built-ins go through `jsnum`**: `Math.*`, `%`, `|0`, `>>>`, `Math.imul`, `Math.round`,
-   number to string, `parseInt`/`parseFloat`, sorting, `Map`/`Set` iteration.
+4. **JS built-ins keep their JS semantics**: `Math.*`, `%`, `|0`, `>>>`, `Math.imul`, `Math.round`,
+   number to string, `parseInt`/`parseFloat`, sorting, `Map`/`Set` iteration (section 5).
 5. **No improvements inside the parity boundary** (see section 8). Bugs found are reported, then fixed
    in both versions in the same commit, never in one.
 6. Each module is done when its parity stage is green on the full seed matrix, not when it compiles.
 
-## 5. `jsnum`: JavaScript number semantics in Rust
+## 5. JavaScript number semantics
 
-The parts of JS that Rust does differently, and how each is matched.
-
-| JS | Pitfall | Rust |
-|---|---|---|
-| `Math.sin/cos/exp/log/pow/atan2/log2/...` | V8 uses its own fdlibm port (`ieee754.cc`); Rust's std calls the platform libm, which can differ in the last bit | ported V8's `ieee754.cc` exactly until parity was proven; since graduation step 2 (8c), the `libm` crate |
-| `Math.hypot` | V8 has its own scaled algorithm (49 call sites!) | ported V8's `MathHypot` until graduation step 2; now `libm::hypot` |
-| `Math.round` | rounds half up (`-2.5 → -2`); Rust rounds half away from zero | `js_round` |
-| `x \| 0`, `>>> 0`, `Math.imul`, `<<` | ToInt32/ToUint32 wrap modulo 2^32, NaN/Inf → 0 | `to_i32`, `to_u32`, `imul` |
-| `%` | float remainder, sign of the dividend | Rust `%` on f64 matches; checked anyway |
-| `Uint8ClampedArray[i] = v` | clamps, rounds half to even | `to_u8_clamped` |
-| `Uint8Array`/`Int16Array` | wrap modulo, truncate toward zero | `to_u8`, `to_i16`, ... |
-| `Float32Array` | rounds to f32 on store | `fround` |
-| `` `${x}` `` / `String(x)` | shortest round-trip, JS exponent rules (`1e+21`, `-0` → `"0"`) | `js_to_string` (keys like `wl:...` are built this way) |
-| `arr.sort(cmp)` | stable TimSort; a bare `.sort()` sorts numbers as strings | audit all 34 sorts; stable `sort_by`, string order where JS uses it |
-| `Map`/`Set` | insertion order; delete then set moves to the end | `JsMap`/`JsSet` (insertion order, delete-aware) |
-| Object key order | integer-like keys come first, ascending | audited case by case |
-| `charCodeAt` | UTF-16 code units | `hash_str` over UTF-16 |
-| `Math.random`, `Date.now`, `performance.now` | not deterministic | injected source; parity runs seed it (section 6) |
-
-**Verified before anything else is ported:** a differential fuzz runs millions of inputs (edge cases,
-random bit patterns, the ranges the code actually uses) through Node and through `jsnum`, and compares
-bit patterns. It stays in the test suite.
+Until graduation, the port matched JS numbers with a crate of its own: V8's `ieee754.cc` math and
+`MathHypot` ported exactly, `Math.round` half up, the ToInt32/ToUint32 conversions and typed-array
+stores (wrap, clamp, `fround`), `String(x)`'s shortest round-trip format, string-ordered default
+sorts and insertion-ordered maps. A differential fuzz ran millions of inputs through Node and through
+it and compared bit patterns. Graduation (8c) replaced V8's math with the `libm` crate and then removed
+the crate: the engine is plain Rust now (`PORTING.md`), and `String(x)`'s format lives on only in
+the dumps (`canon::num::number`).
 
 ## 6. Parity harness
 
@@ -132,7 +116,6 @@ The harness is what makes "exactly" checkable, and what lets agents work indepen
 
 | Stage | Dumped |
 |---|---|
-| `jsnum` | fuzz vectors |
 | `rng` | streams for seeds/child seeds |
 | `blueprint`, `plan`, `logic` | canonical JSON of each stage's output |
 | `stack.*` | each layer's tile arrays after init, carve, settle, features, rivers, verify |
@@ -166,7 +149,7 @@ and anything that uses `Math.random` run with an injected, seeded source in both
 
 **Phase 0: foundation (me, serially).** Everything parallel work depends on.
 - Workspace, crate skeletons, `PORTING.md`, the build that embeds wasm in the page with the engine toggle.
-- `jsnum`, with the V8 math ports and the differential fuzz green.
+- JS number semantics (section 5), with the V8 math ports and the differential fuzz green.
 - `core` types and `rng` (every crate needs them), and the canonical (de)serialisers for every stage.
 - The parity harness: TS trace hooks, dumper, comparer, seed matrix, `run.mjs`.
 - GLSL moved to shared `.glsl` files (TS output checked unchanged).
@@ -192,9 +175,9 @@ nobody waits on anybody.
 Agent G starts once A–E have merged, since it needs the real crates. The others run at once. That is
 seven agents, under the default limit of ten.
 
-**My role while they run:** merge green branches into `rust/` on the session branch, keep `jsnum` and
-the harness authoritative (an agent that needs a new JS behaviour asks; I add it to `jsnum` and the
-fuzz), resolve shared-type changes, and re-run the full gate after each merge.
+**My role while they run:** merge green branches into `rust/` on the session branch, keep the number
+layer and the harness authoritative (an agent that needs a new JS behaviour asks; I add it there and
+to the fuzz), resolve shared-type changes, and re-run the full gate after each merge.
 
 **Agent brief (every agent gets):** the module list, the parity stages it must turn green, the commands
 to run them, `PORTING.md`, and "report the first divergence you can't explain rather than paper over it".
@@ -228,7 +211,7 @@ question of "did the port ever match?" has an answer. Then the JS emulation is r
 
 | JS emulation | Becomes |
 |---|---|
-| `jsnum::math` (V8's own sin, pow, hypot...) | the `libm` crate: pure Rust, the same result on every platform and in wasm (Rust's std math calls the platform's libm, so a seed could give a different world on another machine) |
+| V8's own sin, pow, hypot... | the `libm` crate: pure Rust, the same result on every platform and in wasm (Rust's std math calls the platform's libm, so a seed could give a different world on another machine) |
 | `f64` everywhere, `to_i32`/`imul`/`>>> 0` | real integer types (`u32` with wrapping arithmetic for the RNG and hashes, `usize` indices, `u8` tiles) |
 | `JsMap`/`JsSet`, `Record` | `Vec`, `IndexMap`, `BTreeMap` or a struct, whichever fits; insertion order kept only where it means something |
 | keys built from strings (`'wl:' + ...`, `'g:' + g`) | typed keys (enums and structs); no number formatting in hot paths |
@@ -260,7 +243,7 @@ The steps run in this order, because the first ones keep the output and can stil
    instead of string unions, iterators. Checked by the TS parity gate (quick + std CPU, quick page,
    quick GL) staying at 0 differences. Order: the foundation (`pcore`, `content`, `canon`) first, then
    `gen`, `shape` + `bake`, and `render` + `gl` + `web` in parallel, each in its own worktree.
-2. **`libm` for `jsnum::math`.** Done. The first step that changes the output: `jsnum::math`'s
+2. **`libm` for V8's math.** Done. The first step that changes the output: the
    transcendental functions and `hypot` are the `libm` crate's on every target (the fdlibm ports and
    the wasm build's calls into the browser's `Math` are gone); `round`, `min`/`max` and `pow`'s NaN
    cases keep their JS semantics. Checked by the ported test suites (`cargo test`, `cli test all`),
@@ -272,7 +255,11 @@ The steps run in this order, because the first ones keep the output and can stil
    differences there were before the change too). Generation time is unchanged natively and in the
    page.
 3. **The bugs the port found**, fixed in Rust (and the TS, while it is kept), each with a test.
-4. `jsnum` is deleted once nothing uses it.
+4. **The JS number layer is deleted.** Done. Maths is `libm` for the transcendental functions and
+   `f64` methods for the exact ones; conversions are `as` casts or typed integer maths (wrapping
+   `u32` for hashes); bit operations are Rust's; numbers are formatted and parsed with std, except
+   the dumps' canonical number (`canon::num::number`); sorts use `total_cmp` and `str::cmp`; maps
+   are `IndexMap`/`HashMap`. Checked as step 2 was.
 
 ## 9. Risks
 
@@ -280,7 +267,7 @@ The steps run in this order, because the first ones keep the output and can stil
 |---|---|
 | V8 math differs from any Rust libm | port V8's own code; the fuzz proves it before any other port starts |
 | Sort comparators that aren't consistent (NaN, ties) behave differently | audit all 34; port V8's TimSort if any depends on it |
-| Hidden JS coercions (`undefined` in arithmetic, `NaN` keys) | `rngTrace` and stage dumps find them; fixed with a test in `jsnum` |
+| Hidden JS coercions (`undefined` in arithmetic, `NaN` keys) | `rngTrace` and stage dumps find them; fixed with a test |
 | GPU differences between machines | parity runs on SwiftShader, which is deterministic; real GPUs are only checked by eye |
 | The TS keeps changing during the port | the harness pins a TS commit; changes after it land in both, one commit each |
 | wasm size in a single-file page | release build with `opt-level = "z"`, wasm-opt; expected well under the 16 MB limit |
