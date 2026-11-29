@@ -7,7 +7,7 @@
 
 use crate::creatures::{clip_frames, creature_for, creature_model, ClipName, Dir, CREATURES, DEFAULT_ANIM_FPS, DIRS};
 use crate::sdf::render_model;
-use crate::sheet::{blit_row, Frame, Rect};
+use crate::sheet::{blit_row, Frame, Rect, Sprite};
 use jsnum::{math, JsMap, JsSet};
 use pcore::env::perf_now;
 
@@ -57,6 +57,17 @@ pub struct CharAtlas {
     /// texels per design px the frames are baked at
     pub scale: f64,
     pub anim_fps: f64,
+    /// frames baked ahead (`prebake`), by `Job::id`
+    ready: std::collections::HashMap<String, Sprite>,
+}
+
+impl Job {
+    fn id(&self) -> String {
+        format!("{}:{}:{}:{}", self.kind, self.clip.name(), self.dir.name(), self.f)
+    }
+    fn render(&self, scale: f64, anim_fps: f64) -> Sprite {
+        render_model(&creature_model(self.kind, self.dir, self.clip, self.f, clip_frames(self.clip, anim_fps)), self.f + 1.0, scale)
+    }
 }
 
 impl CharAtlas {
@@ -79,6 +90,7 @@ impl CharAtlas {
             bake_ms: 0.0,
             scale,
             anim_fps,
+            ready: std::collections::HashMap::new(),
         }
     }
 
@@ -135,6 +147,7 @@ impl CharAtlas {
             return false;
         }
         let t0 = perf_now();
+        self.prebake();
         while !self.queue.is_empty() && perf_now() - t0 < budget_ms {
             let j = self.queue.remove(0);
             self.bake_one(j);
@@ -144,12 +157,30 @@ impl CharAtlas {
         true
     }
 
+    /// Bakes the queued frames that will find a slot on all threads, ahead of `bake_one` (which still
+    /// puts them in their slots one by one, in the queue's order).
+    fn prebake(&mut self) {
+        if pcore::par::threads() <= 1 {
+            return;
+        }
+        let room = (COLS * ROWS - self.next).max(0.0) as usize;
+        let todo: Vec<Job> = self.queue.iter().take(room).filter(|j| !self.ready.contains_key(&j.id())).copied().collect();
+        if todo.len() < 2 {
+            return;
+        }
+        let (sc, fps) = (self.scale, self.anim_fps);
+        let made = pcore::par::map(todo.len(), |k| todo[k].render(sc, fps));
+        for (j, s) in todo.iter().zip(made) {
+            self.ready.insert(j.id(), s);
+        }
+    }
+
     fn bake_one(&mut self, j: Job) {
         if self.next >= COLS * ROWS {
             return;
         }
         let (sc, big_w) = (self.scale, self.w);
-        let s = render_model(&creature_model(j.kind, j.dir, j.clip, j.f, clip_frames(j.clip, self.anim_fps)), j.f + 1.0, sc);
+        let s = self.ready.remove(&j.id()).unwrap_or_else(|| j.render(sc, self.anim_fps));
         let slot = self.next;
         self.next += 1.0;
         // slot origin and size in texels; the sprite's w/h are multiples of sc, so the clipped size is too

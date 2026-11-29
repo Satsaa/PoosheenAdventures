@@ -41,6 +41,7 @@ use content::{prop, GROUND_IDS, PROP_IDS};
 use jsnum::{math, JsMap};
 use pcore::env::perf_now;
 use std::cell::Cell;
+use std::collections::HashMap;
 use std::rc::Rc;
 
 /// model sprites that are composed into the terrain chunks, at the terrain's resolution (`/^(torch|rail:)/`)
@@ -68,26 +69,45 @@ pub fn last_bake_ms() -> f64 {
 /// (The TS caches the sheet per scale and hands out the same object; here the caller keeps it.)
 pub fn bake_atlas(scale: f64) -> AssetSheet {
     let t0 = perf_now();
+    // every sprite baked on all threads (each thread lists them for itself: the models are not Send),
+    // then put in the sheet in the list's order
+    let n = atlas_items(scale).len();
+    let made = pcore::par::map_init(n, || atlas_items(scale), |items, k| (items[k].0.clone(), (items[k].1)()));
     let mut sprites: JsMap<String, Vec<Sprite>> = JsMap::new();
-    let mut put = |k: String, s: Sprite| sprites.get_or_insert_with(k, Vec::new).push(s);
+    for (k, s) in made {
+        sprites.get_or_insert_with(k, Vec::new).push(s);
+    }
+    // room is kept for the wall tiles, which are baked as the map shows them (bake/walls.rs)
+    let sheet = pack_sheet(&sprites, math::min(8192.0, 1024.0 * scale) as usize, 1024.0, 16.0 * 16.0 * scale);
+    LAST_BAKE_MS.with(|c| c.set(perf_now() - t0));
+    sheet
+}
+
+/// a sprite of the atlas, by key, still to be baked
+type Item = (String, Box<dyn Fn() -> Sprite>);
+
+/// The atlas's sprites in the order they go in the sheet.
+fn atlas_items(scale: f64) -> Vec<Item> {
+    let mut items: Vec<Item> = Vec::new();
+    let mut put = |k: String, f: Box<dyn Fn() -> Sprite>| items.push((k, f));
     for &g in GROUND_IDS.iter() {
         for v in 0..4 {
-            put(format!("g:{g}"), ground_tile(g, f64::from(v), scale));
+            put(format!("g:{g}"), Box::new(move || ground_tile(g, f64::from(v), scale)));
         }
         for v in 0..2 {
-            put(format!("f:{g}"), face_strip(g, f64::from(v), scale));
+            put(format!("f:{g}"), Box::new(move || face_strip(g, f64::from(v), scale)));
         }
     }
     for dir in 0..4 {
         for v in 0..3 {
             let v = f64::from(v);
-            put(format!("m:{dir}"), edge_mask(dir, v, false, scale));
-            put(format!("fm:{dir}"), edge_mask(dir, v, true, scale));
-            put(format!("mc:{dir}"), corner_mask(dir, v, scale));
+            put(format!("m:{dir}"), Box::new(move || edge_mask(dir, v, false, scale)));
+            put(format!("fm:{dir}"), Box::new(move || edge_mask(dir, v, true, scale)));
+            put(format!("mc:{dir}"), Box::new(move || corner_mask(dir, v, scale)));
         }
     }
     for c in 0..4 {
-        put(format!("mi:{c}"), inner_mask(c, scale));
+        put(format!("mi:{c}"), Box::new(move || inner_mask(c, scale)));
     }
     // dg:<corner>  the half of a tile toward a corner (0 NE, 1 SE, 2 SW, 3 NW): where ground of one
     //              kind ends in a 45 degree line against another kind on the same level
@@ -111,38 +131,42 @@ pub fn bake_atlas(scale: f64) -> AssetSheet {
                 m.alb[(y * n + x) * 4 + 3] = to_alpha(wgt);
             }
         }
-        put(format!("dg:{c}"), m);
+        put(format!("dg:{c}"), Box::new(move || m.clone()));
     }
     for shape in [Shape::Round, Shape::Chamfer, Shape::Rock] {
         for bits in 0..16 {
-            put(format!("wm:{}:{bits}", shape_name(shape)), top_mask(shape, bits, scale));
+            put(format!("wm:{}:{bits}", shape_name(shape)), Box::new(move || top_mask(shape, bits, scale)));
         }
     }
     for g in edge_grounds() {
         for i in 0..4 {
-            put(format!("w:{g}:e{i}"), rim_piece(g, RimKind::E, i, scale));
-            put(format!("w:{g}:oc{i}"), rim_piece(g, RimKind::Oc, i, scale));
-            put(format!("w:{g}:ic{i}"), rim_piece(g, RimKind::Ic, i, scale));
+            put(format!("w:{g}:e{i}"), Box::new(move || rim_piece(g, RimKind::E, i, scale)));
+            put(format!("w:{g}:oc{i}"), Box::new(move || rim_piece(g, RimKind::Oc, i, scale)));
+            put(format!("w:{g}:ic{i}"), Box::new(move || rim_piece(g, RimKind::Ic, i, scale)));
         }
         for l in ['p', 'o', 'i'] {
             for r in ['p', 'o', 'i'] {
-                put(format!("wf:{g}:{l}{r}"), face_piece(g, 0.0, l, r, scale));
+                put(format!("wf:{g}:{l}{r}"), Box::new(move || face_piece(g, 0.0, l, r, scale)));
             }
         }
     }
     for bits in 0..32 {
-        put(format!("wb:{bits}"), base_piece(bits, scale));
+        put(format!("wb:{bits}"), Box::new(move || base_piece(bits, scale)));
     }
     // flat decals and the terrain's own model pieces are drawn into it, so they share its resolution;
     // the standing props are only here for their colours
-    for (key, list) in prop_makers().iter() {
-        for make in list {
-            put(key.clone(), make(if decal_key(key) { scale } else { 1.0 }));
+    let props = Rc::new(prop_makers());
+    for (key, list) in props.iter() {
+        let sc = if decal_key(key) { scale } else { 1.0 };
+        for j in 0..list.len() {
+            let (props, k) = (props.clone(), key.clone());
+            put(key.clone(), Box::new(move || (props.get(&k).expect("a prop's makers")[j])(sc)));
         }
     }
     for o in object_models() {
         if static_key(&o.key) {
-            put(o.key.clone(), render_model(&o.model, o.key.encode_utf16().count() as f64, scale));
+            let (model, seed) = (o.model, o.key.encode_utf16().count() as f64);
+            put(o.key, Box::new(move || render_model(&model, seed, scale)));
         }
     }
     // 1 px checkerboard test sprite (d:255): verifies that every source pixel is drawn the same size
@@ -152,11 +176,8 @@ pub fn bake_atlas(scale: f64) -> AssetSheet {
             chk.set(x, y, if (x + y) & 1 != 0 { [250.0, 250.0, 250.0] } else { [10.0, 10.0, 10.0] }, 0.0, 0.0, 1.0, 0.0, None, 0.0);
         }
     }
-    put("d:255".into(), chk);
-    // room is kept for the wall tiles, which are baked as the map shows them (bake/walls.rs)
-    let sheet = pack_sheet(&sprites, math::min(8192.0, 1024.0 * scale) as usize, 1024.0, 16.0 * 16.0 * scale);
-    LAST_BAKE_MS.with(|c| c.set(perf_now() - t0));
-    sheet
+    put("d:255".into(), Box::new(move || chk.clone()));
+    items
 }
 
 // ---------------------------------------------------------------- standing sprites, on demand
@@ -245,6 +266,8 @@ pub struct SpriteSheet {
     /// total time spent baking sprites on demand (`deferredBakeMs`)
     pub deferred_bake_ms: f64,
     all: Rc<JsMap<String, Vec<Maker>>>,
+    /// sprites baked ahead (`prebake`), by key
+    ready: HashMap<String, Vec<Sprite>>,
 }
 
 impl SpriteSheet {
@@ -270,6 +293,7 @@ impl SpriteSheet {
             queue: Vec::new(),
             full: false,
             deferred_bake_ms: 0.0,
+            ready: HashMap::new(),
             all: Rc::new(makers()),
         }
     }
@@ -297,11 +321,16 @@ impl SpriteSheet {
             return false;
         }
         let t0 = perf_now();
+        let queue = self.queue.clone();
+        self.prebake(&queue);
         loop {
             let key = self.queue.remove(0);
             let mut list: Vec<Frame> = Vec::new();
-            for make in self.all.get(&key).expect("a queued key has makers") {
-                let s = make(self.scale);
+            let made = match self.ready.remove(&key) {
+                Some(v) => v,
+                None => self.all.get(&key).expect("a queued key has makers").iter().map(|make| make(self.scale)).collect(),
+            };
+            for s in made {
                 let c = &mut self.cursor;
                 if c.x + s.w as f64 + 1.0 > self.w {
                     c.x = 0.0;
@@ -328,6 +357,28 @@ impl SpriteSheet {
         }
         self.deferred_bake_ms += perf_now() - t0;
         !self.queue.is_empty()
+    }
+
+    /// Bakes the sprites of `keys` on all threads, ahead of `bake_step` (which still puts them in the
+    /// sheet one by one, in its own order). Each thread makes its own makers: they are not Send.
+    pub fn prebake(&mut self, keys: &[String]) {
+        if pcore::par::threads() <= 1 || self.full {
+            return;
+        }
+        let mut todo: Vec<(&String, usize)> = Vec::new();
+        for k in keys {
+            if !self.frames.has(k) && !self.ready.contains_key(k) && !todo.iter().any(|t| t.0 == k) {
+                todo.extend((0..self.all.get(k).map_or(0, Vec::len)).map(|j| (k, j)));
+            }
+        }
+        if todo.len() < 2 {
+            return;
+        }
+        let scale = self.scale;
+        let made = pcore::par::map_init(todo.len(), makers, |m, i| (m.get(todo[i].0).expect("a key with makers")[todo[i].1])(scale));
+        for ((k, _), s) in todo.into_iter().zip(made) {
+            self.ready.entry(k.clone()).or_default().push(s);
+        }
     }
 
     /// `bakePending()`

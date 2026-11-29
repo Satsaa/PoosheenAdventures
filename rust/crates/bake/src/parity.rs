@@ -93,7 +93,11 @@ pub fn sprites_dump(prefix: &str, emit: &mut dyn FnMut(&str, CV)) {
         let mut sh = SpriteSheet::new(scale * 16.0, 1e9);
         let keys: Vec<String> = sh.keys().cloned().collect();
         let mut listed = Vec::new();
-        for key in &keys {
+        for (k, key) in keys.iter().enumerate() {
+            // (baked ahead on all threads, a few dozen keys at a time)
+            if k % 48 == 0 {
+                sh.prebake(&keys[k..(k + 48).min(keys.len())]);
+            }
             let kc = format!("{case}/{key}");
             sh.want(key);
             while sh.bake_step(f64::INFINITY) {}

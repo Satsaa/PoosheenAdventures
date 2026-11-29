@@ -114,6 +114,25 @@ pub fn build_static(dim: &Dimension, lay: &Layout, sheet: &mut AssetSheet, baker
     // corner textures in the sheet win; a sheet without them falls back to shader-drawn rims
     let art = sheet.frames.has("wm:round:0");
     let lay_kind = lay.kind.as_ref();
+    // the wall pieces the tiles below will ask for, baked ahead on all threads (where there are threads)
+    if let (Some(kind), Some(fits), Some(walls)) = (lay.kind.as_ref(), lay.fits.as_ref(), lay.walls) {
+        if pcore::par::threads() > 1 {
+            let mut tiles = Vec::new();
+            for y in ry0..ry1 {
+                for x in rx0..rx1 {
+                    let (i, g) = (idx(x, y), ground[idx(x, y)]);
+                    if g == T::VOID || kind[i] & KIND::SLOPED == 0 || !sheet.frames.has(&format!("g:{g}")) || !sheet.frames.has(&format!("f:{g}")) {
+                        continue;
+                    }
+                    let fg = face_ground(g);
+                    let ff = sheet.frames.get(&format!("f:{fg}")).or_else(|| sheet.frames.get(&format!("f:{g}"))).unwrap()[0];
+                    tiles.push((x as usize, y as usize, ff, format!("{fg}:0")));
+                }
+            }
+            let sh = WallShapeData { lift_px, kind, fits, walls };
+            baker.prebake(sheet, dim.w as usize, dim.h as usize, &sh, &tiles);
+        }
+    }
     for y in ry0..ry1 {
         for x in rx0..rx1 {
             let i = idx(x, y);

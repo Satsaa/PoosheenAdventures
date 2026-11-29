@@ -3,7 +3,7 @@
 
 use bake::parity::{frame_cv, sheet_cv};
 use bake::sheet::AssetSheet;
-use bake::walls::{WallBaker, WallPiece, WallShapeData};
+use bake::walls::{WallBaker, WallPiece, WallShapeData, WallTile};
 use canon::{Canon, CV};
 use content::{is_void, tile};
 use pcore::types::{Dimension, World};
@@ -30,7 +30,8 @@ pub fn walls_dump(world: &World, base: &AssetSheet, baker: &mut WallBaker, emit:
         let before = baker.stats;
         let (w, h) = (dim.w as usize, dim.h as usize);
         let sh = WallShapeData { lift_px: &lift_px, kind: &kind, fits: &fits, walls };
-        let mut got = Vec::new();
+        // the tiles that may have a piece, with their face texture
+        let mut tiles: Vec<WallTile> = Vec::new();
         for y in 0..h {
             for x in 0..w {
                 let i = y * w + x;
@@ -43,14 +44,18 @@ pub fn walls_dump(world: &World, base: &AssetSheet, baker: &mut WallBaker, emit:
                 }
                 let fg = tile(g).face_ground.unwrap_or(g);
                 let fl = sheet.frames.get(&format!("f:{fg}")).or_else(|| sheet.frames.get(&format!("f:{g}"))).expect("a sloped tile's ground has a face");
-                let face = fl[0];
-                let r = match baker.wall_sprite(&mut sheet, w, h, &sh, x, y, face, &format!("{fg}:0")) {
-                    WallPiece::Frame(f) => frame_cv(&f),
-                    WallPiece::NoFace => CV::Str("none".into()),
-                    WallPiece::Null => CV::Null,
-                };
-                got.push(CV::Arr(vec![CV::Num(i as f64), r]));
+                tiles.push((x, y, fl[0], format!("{fg}:0")));
             }
+        }
+        baker.prebake(&sheet, w, h, &sh, &tiles);
+        let mut got = Vec::new();
+        for (x, y, face, face_key) in tiles {
+            let r = match baker.wall_sprite(&mut sheet, w, h, &sh, x, y, face, &face_key) {
+                WallPiece::Frame(f) => frame_cv(&f),
+                WallPiece::NoFace => CV::Str("none".into()),
+                WallPiece::Null => CV::Null,
+            };
+            got.push(CV::Arr(vec![CV::Num((y * w + x) as f64), r]));
         }
         let stats = CV::Obj(vec![("baked".into(), CV::Num(baker.stats.baked - before.baked)), ("full".into(), CV::Num(baker.stats.full - before.full))]);
         let layout = CV::Obj(vec![

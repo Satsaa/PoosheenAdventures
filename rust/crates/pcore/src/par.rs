@@ -68,6 +68,15 @@ pub fn map<T: Send>(n: usize, f: impl Fn(usize) -> T + Sync) -> Vec<T> {
     map_init(n, || (), |_, i| f(i))
 }
 
+/// `f()` on a fresh thread (its thread-locals at their defaults) that may itself use all the
+/// threads: for a big job among the small ones [`jobs`] runs. In wasm, on this thread.
+pub fn solo<T: Send>(f: impl FnOnce() -> T + Send) -> T {
+    if cfg!(target_arch = "wasm32") {
+        return f();
+    }
+    std::thread::scope(|scope| std::thread::Builder::new().stack_size(STACK).spawn_scoped(scope, f).expect("spawn a thread").join().unwrap_or_else(|e| std::panic::resume_unwind(e)))
+}
+
 /// `f(i)` for `i` in `0..n`, each on a fresh thread (its thread-locals at their defaults), at most
 /// [`threads`] at a time; results in order of `i`. Run in order on this thread, the jobs would see
 /// each other's thread-local state: only use this where each job sets up all it reads.

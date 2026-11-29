@@ -14,6 +14,7 @@
 use crate::sheet::{add_to_sheet, or1, AssetSheet, Frame, Sprite};
 use jsnum::{math, rem, to_js_string, JsSet};
 use shape::shape::{lows_of, over_info, Field, Low, WallPatterns, KIND};
+use std::collections::{HashMap, HashSet};
 
 /// What the renderer's layout knows of a dimension's shape (compose.ts `Layout`).
 pub struct WallShapeData<'a> {
@@ -56,6 +57,8 @@ pub struct WallStats {
 #[derive(Default)]
 pub struct WallBaker {
     blank: JsSet<String>,
+    /// pieces baked ahead (`prebake`), by key; None: blank
+    ready: HashMap<String, Option<Sprite>>,
     pub stats: WallStats,
 }
 
@@ -115,30 +118,92 @@ fn relevant(lows: &[Low], sx: f64, sy: f64) -> Vec<&Low> {
         .collect()
 }
 
+/// What names a tile's piece, and what it is baked from.
+struct Plan {
+    key: String,
+    lows: Vec<Low>,
+    l: f64,
+    sx: f64,
+    sy: f64,
+}
+
+/// The piece for the wall faces on tile (x, y): None when the tile has none.
+fn plan(dim_w: usize, dim_h: usize, sh: &WallShapeData, x: usize, y: usize, face_key: &str) -> Option<Plan> {
+    let i = y * dim_w + x;
+    let l = f64::from(sh.lift_px[i]);
+    let f = Field { w: dim_w as i32, h: dim_h as i32, lift: Box::new(|j| f64::from(sh.lift_px[j])), kind: Box::new(|j| sh.kind[j]), pat: sh.walls };
+    let (sx, sy) = (f64::from(sh.fits[i * 2]) / 255.0, f64::from(sh.fits[i * 2 + 1]) / 255.0);
+    let all = lows_of(&f, x as i32, y as i32);
+    let lows = relevant(&all, sx, sy);
+    if lows.is_empty() {
+        return None;
+    }
+    let key = format!("wl:{face_key}:{}:{},{}:{}", if sh.kind[i] & KIND::LIP != 0 { 1 } else { 0 }, sh.fits[i * 2], sh.fits[i * 2 + 1], sig(&lows, l));
+    Some(Plan { key, lows: lows.iter().map(|q| **q).collect(), l, sx, sy })
+}
+
+/// a tile that may get a wall piece: (x, y, its face texture, the face's key)
+pub type WallTile = (usize, usize, Frame, String);
+
 impl WallBaker {
+    /// Bakes on all threads the pieces `wall_sprite` would bake for `tiles` (a piece is the same
+    /// whoever bakes it). `wall_sprite` still adds them to the sheet one at a time, in its own order,
+    /// so the sheet comes out byte for byte the same.
+    pub fn prebake(&mut self, sheet: &AssetSheet, dim_w: usize, dim_h: usize, sh: &WallShapeData, tiles: &[WallTile]) {
+        if sheet.cursor.is_none() || tiles.len() < 2 || pcore::par::threads() <= 1 {
+            return;
+        }
+        let plans = pcore::par::map(tiles.len(), |k| plan(dim_w, dim_h, sh, tiles[k].0, tiles[k].1, &tiles[k].3));
+        let mut todo: Vec<(&Plan, Frame)> = Vec::new();
+        let mut seen = HashSet::new();
+        for (p, t) in plans.iter().zip(tiles) {
+            if let Some(p) = p {
+                if !sheet.frames.has(&p.key) && !self.blank.has(&p.key) && !self.ready.contains_key(&p.key) && seen.insert(&p.key) {
+                    todo.push((p, t.2));
+                }
+            }
+        }
+        let made = pcore::par::map(todo.len(), |k| paint(sheet, todo[k].0, todo[k].1));
+        for ((p, _), s) in todo.into_iter().zip(made) {
+            self.ready.insert(p.key.clone(), s);
+        }
+    }
+
     /// The baked sprite of the wall faces on tile (x, y), or Null when the tile has none or the sheet is full.
     #[allow(clippy::too_many_arguments)]
     pub fn wall_sprite(&mut self, sheet: &mut AssetSheet, dim_w: usize, dim_h: usize, sh: &WallShapeData, x: usize, y: usize, face: Frame, face_key: &str) -> WallPiece {
         if sheet.cursor.is_none() {
             return WallPiece::Null;
         }
-        let i = y * dim_w + x;
-        let l = f64::from(sh.lift_px[i]);
-        let f = Field { w: dim_w as i32, h: dim_h as i32, lift: Box::new(|j| f64::from(sh.lift_px[j])), kind: Box::new(|j| sh.kind[j]), pat: sh.walls };
-        let (sx, sy) = (f64::from(sh.fits[i * 2]) / 255.0, f64::from(sh.fits[i * 2 + 1]) / 255.0);
-        let all = lows_of(&f, x as i32, y as i32);
-        let lows = relevant(&all, sx, sy);
-        if lows.is_empty() {
-            return WallPiece::NoFace;
-        }
-        let key = format!("wl:{face_key}:{}:{},{}:{}", if sh.kind[i] & KIND::LIP != 0 { 1 } else { 0 }, sh.fits[i * 2], sh.fits[i * 2 + 1], sig(&lows, l));
-        if let Some(had) = sheet.frames.get(&key) {
+        let Some(p) = plan(dim_w, dim_h, sh, x, y, face_key) else { return WallPiece::NoFace };
+        if let Some(had) = sheet.frames.get(&p.key) {
             return WallPiece::Frame(had[0]);
         }
-        if self.blank.has(&key) {
+        if self.blank.has(&p.key) {
             return WallPiece::NoFace;
         }
-        let owned: Vec<Low> = lows.iter().map(|q| **q).collect();
+        let made = match self.ready.remove(&p.key) {
+            Some(s) => s,
+            None => paint(sheet, &p, face),
+        };
+        let Some(s) = made else {
+            self.blank.add(p.key);
+            return WallPiece::NoFace;
+        };
+        if !add_to_sheet(sheet, &p.key, &s) {
+            self.stats.full += 1.0;
+            return WallPiece::Null;
+        }
+        self.stats.baked += 1.0;
+        WallPiece::Frame(sheet.frames.get(&p.key).expect("a piece just added")[0])
+    }
+}
+
+/// A piece's sprite, from its face texture in `sheet`: None when no texel of it is face (the tile
+/// is all top).
+fn paint(sheet: &AssetSheet, p: &Plan, face: Frame) -> Option<Sprite> {
+    let (l, sx, sy, owned) = (p.l, p.sx, p.sy, &p.lows);
+    {
         let s_ = face.s;
         let n = (16.0 * s_) as usize;
         let big_w = sheet.w as f64;
@@ -148,7 +213,7 @@ impl WallBaker {
         for ty in 0..n {
             for tx in 0..n {
                 let (px, py) = ((tx as f64 + 0.5) / s_, (ty as f64 + 0.5) / s_);
-                let o = over_info(l, &owned, px, py, sx, sy);
+                let o = over_info(l, owned, px, py, sx, sy);
                 if o.h >= l - 0.3 {
                     continue; // the top: the ground tile shows
                 }
@@ -229,15 +294,6 @@ impl WallBaker {
                 any = true;
             }
         }
-        if !any {
-            self.blank.add(key);
-            return WallPiece::NoFace;
-        }
-        if !add_to_sheet(sheet, &key, &s) {
-            self.stats.full += 1.0;
-            return WallPiece::Null;
-        }
-        self.stats.baked += 1.0;
-        WallPiece::Frame(sheet.frames.get(&key).expect("a piece just added")[0])
+        any.then_some(s)
     }
 }
