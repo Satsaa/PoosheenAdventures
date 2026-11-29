@@ -3,9 +3,9 @@
 use canon::serde_json::json;
 use content::{CRYSTAL_LIGHT, D};
 use pcore::rng::hash_str;
-use pcore::types::DimKind;
-use render::compose::{layout, static_features};
-use render::lights::static_lights;
+use pcore::types::{DimKind, ObjKind, PlaceStyle};
+use render::compose::{layout, static_features, wall_style};
+use render::lights::{object_lights, static_lights, ObjLightIn};
 use render::overview::{atlas_colors, OverviewColors};
 use render::terrain::compute_ve;
 
@@ -40,4 +40,32 @@ fn crystals_glow_on_the_overview_as_they_light() {
         }
     }
     assert!(lit > 0 && both == [true, true], "no crystals of both colours ({lit} lit)");
+}
+
+/// An enemy carries the light its kind's registry entry gives it: the wisp its glow, the rest none.
+#[test]
+fn enemies_carry_their_kinds_light() {
+    for e in content::ENEMIES {
+        let mut o = gen::tile_util::map_obj("e", ObjKind::Enemy, 3, 4, e.name);
+        o.enemy = Some(e.id.into());
+        let lights = object_lights(&[ObjLightIn { o: &o, done: false, z: 1.0, alpha: None, at: None }], 0.0);
+        assert_eq!(lights.len(), usize::from(e.light.is_some()), "{}", e.id);
+        if let (Some(l), Some(cl)) = (lights.first(), e.light) {
+            assert_eq!((l.z, l.r, l.c, l.pulse), (1.0 + cl.dz, cl.r, cl.c, cl.pulse), "{}", e.id);
+        }
+    }
+    assert!(content::enemy_kind("wisp").and_then(|e| e.light).is_some(), "the wisp glows");
+}
+
+/// Entrances are drawn into the wall behind them by their style's registry entry: house fronts and
+/// cliff faces are, free-standing ways (stairs, a beanstalk, a way out) are not.
+#[test]
+fn entrances_stand_in_walls_by_their_style() {
+    let o = gen::tile_util::map_obj("v", ObjKind::Entrance, 1, 1, "Door");
+    for &st in PlaceStyle::ALL {
+        let free = matches!(st, PlaceStyle::StairsDown | PlaceStyle::StairsUp | PlaceStyle::Beanstalk | PlaceStyle::Exit);
+        let key = if st == PlaceStyle::Dock { format!("o:ent:{st}:s") } else { format!("o:ent:{st}") };
+        assert_eq!(wall_style(&o, &key), !free, "{key}");
+        assert!(!wall_style(&o, &format!("{key}:side")), "{key}:side");
+    }
 }

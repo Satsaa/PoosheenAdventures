@@ -143,3 +143,12 @@ Bugs and oddities the port found in the TS, fixed in the Rust engine once it was
   crystals showed the other colour when the map was zoomed out. The overview now picks the same
   variant (`atlasColors` takes the seed). Test: `render/tests/fixed_after_parity.rs`
   `crystals_glow_on_the_overview_as_they_light`.
+- **Ids matched outside `content`** (render `objectLights`, `objectKey`, `wallStyle`). The wisp's
+  glow was a light for `enemy === 'wisp'` in the renderer; entrance sprites were picked by
+  `style.startsWith('stairs')` and `=== 'dock'`, and drawn into the wall unless their key
+  contained "stairs", "beanstalk" or "exit" (any style named with one of those words would have
+  been taken in). The light is now the enemy kind's registry data (`EnemyKind.light`, looked up
+  with `enemy_kind`), whether an entrance stands free is its style's (`EntranceDef.free`), and the
+  styles are the `PlaceStyle` enum. What is drawn and lit does not change (the parity content dump
+  now lists the two new fields). Tests: `render/tests/fixed_after_parity.rs`
+  `enemies_carry_their_kinds_light`, `entrances_stand_in_walls_by_their_style`.

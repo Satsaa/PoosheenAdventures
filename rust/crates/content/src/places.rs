@@ -131,10 +131,18 @@ pub fn interior(style: PlaceStyle) -> Option<&'static InteriorDef> {
 #[derive(Canon, Clone, Copy, Debug, PartialEq)]
 pub struct EntranceDef {
     pub light: (f64, Rgb, f64),
+    /** stands free (stairs, a beanstalk, a way out), not in a house front or cliff face: the map does
+    not draw it into the wall behind it */
+    #[canon(flag)]
+    pub free: bool,
 }
 
 const fn ent(r: f64, c: Rgb, pulse: f64) -> EntranceDef {
-    EntranceDef { light: (r, c, pulse) }
+    EntranceDef { light: (r, c, pulse), free: false }
+}
+
+const fn free(d: EntranceDef) -> EntranceDef {
+    EntranceDef { free: true, ..d }
 }
 
 /// Light at an entrance of each style: [radius, colour, pulse].
@@ -146,10 +154,10 @@ pub static ENTRANCES: &[(PlaceStyle, EntranceDef)] = &[
     (PlaceStyle::Dock, ent(1.8, [0.9, 0.6, 0.3], 0.6)),
     (PlaceStyle::Shrine, ent(3.0, [1.4, 1.1, 0.45], 1.5)),
     (PlaceStyle::Sanctum, ent(3.6, [0.45, 0.75, 1.8], 1.5)),
-    (PlaceStyle::StairsDown, ent(1.8, [0.6, 0.45, 0.8], 0.0)),
-    (PlaceStyle::StairsUp, ent(2.4, [1.0, 1.0, 0.8], 0.0)),
-    (PlaceStyle::Beanstalk, ent(3.0, [0.5, 1.3, 0.5], 1.0)),
-    (PlaceStyle::Exit, ent(2.6, [0.45, 1.3, 0.85], 1.2)),
+    (PlaceStyle::StairsDown, free(ent(1.8, [0.6, 0.45, 0.8], 0.0))),
+    (PlaceStyle::StairsUp, free(ent(2.4, [1.0, 1.0, 0.8], 0.0))),
+    (PlaceStyle::Beanstalk, free(ent(3.0, [0.5, 1.3, 0.5], 1.0))),
+    (PlaceStyle::Exit, free(ent(2.6, [0.45, 1.3, 0.85], 1.2))),
 ];
 
 /// `ENTRANCES[style]`

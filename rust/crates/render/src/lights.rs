@@ -6,7 +6,7 @@ use crate::objects::npc_color;
 use crate::util::hex_rgb;
 use bake::sheet::{AssetSheet, TILE_PX};
 use canon::Canon;
-use content::{entrance, gate_kind, interior, prop, tile};
+use content::{enemy_kind, entrance, gate_kind, interior, prop, tile};
 use jsnum::math;
 use pcore::types::{Dimension, DimKind, Dir, MapObject, ObjKind, Phase, PlaceStyle, World};
 use std::collections::HashMap;
@@ -159,8 +159,8 @@ pub fn object_lights(objs: &[ObjLightIn], night: f64) -> Vec<Light> {
             ObjKind::Start => out.push(l(x, y + 0.2, z + 0.9, 3.6, [1.15, 1.05, 0.8], 1.2)),
             ObjKind::Source => out.push(l(x, y, z + 0.3, 1.5, [0.35, 0.7, 0.4], 0.0)),
             ObjKind::Enemy => {
-                if o.enemy.as_deref() == Some("wisp") {
-                    out.push(l(x, y, z + 0.7, 2.6, [0.4, 0.9, 1.4], 2.0));
+                if let Some(cl) = o.enemy.as_deref().and_then(enemy_kind).and_then(|e| e.light) {
+                    out.push(l(x, y, z + cl.dz, cl.r, cl.c, cl.pulse));
                 }
             }
             ObjKind::Boss => {
