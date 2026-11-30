@@ -16,6 +16,25 @@ pub const SPRITE_FS: &str = include_str!("../shaders/SPRITE_FS.glsl");
 pub const SPRITE_VS: &str = include_str!("../shaders/SPRITE_VS.glsl");
 pub const SUNSHADOW_FS: &str = include_str!("../shaders/SUNSHADOW_FS.glsl");
 
+/// A shader's source: the built-in one, unless the page was handed an edited copy of that file in
+/// `globalThis.__poosheenShaders[file]` (the dev page, `node build.mjs --rust --dev`, loads every
+/// `shaders/*.glsl` from disk that way), so a shader change is tried with a page reload, no build.
+pub fn source(file: &str, built_in: &'static str) -> std::borrow::Cow<'static, str> {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let over = js_sys::Reflect::get(&js_sys::global(), &"__poosheenShaders".into())
+            .ok()
+            .filter(|o| o.is_object())
+            .and_then(|o| js_sys::Reflect::get(&o, &file.into()).ok())
+            .and_then(|v| v.as_string());
+        if let Some(text) = over {
+            return std::borrow::Cow::Owned(text);
+        }
+    }
+    let _ = file;
+    std::borrow::Cow::Borrowed(built_in)
+}
+
 /// lights the lighting pass takes
 pub const MAX_LIGHTS: usize = 32;
 /// caster height units per level

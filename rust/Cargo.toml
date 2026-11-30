@@ -24,3 +24,12 @@ codegen-units = 1
 [profile.release-wasm]
 inherits = "release"
 opt-level = "z"
+
+# The dev page's build (node demo/build.mjs --rust --dev): no LTO, parallel and incremental codegen,
+# so an edit rebuilds in seconds. Same float semantics as release: the worlds are the same.
+[profile.dev-wasm]
+inherits = "release"
+opt-level = 1
+lto = false
+codegen-units = 256
+incremental = true
