@@ -7,7 +7,7 @@ use content::{D, T};
 use pcore::types::{DimKind, Dir, GateKind, ObjKind};
 
 use crate::blueprint::Ctx;
-use crate::stack_base::{cave_face, ST};
+use crate::stack_base::{cave_drop, CAVE_FACE, ST};
 use crate::tile_util::{get, map_obj, style_of, truthy};
 
 /// A way cut through two rims: where it starts and ends, the tiles cut, its direction, and the open
@@ -34,7 +34,8 @@ pub fn carve_openings(ctx: &mut Ctx, st: &mut ST, drop: &mut dyn FnMut(&mut Ctx,
         // five where a floor lies more than a level under the top.
         let thick = if st.bp(ctx).kind == DimKind::Underworld {
             let regions = &st.bp(ctx).regions;
-            cave_face(regions, regions[op.a].elev) + cave_face(regions, regions[op.b].elev) + 1
+            let (ea, eb) = (regions[op.a].elev, regions[op.b].elev);
+            2 * CAVE_FACE + 1 + cave_drop(ea, eb) + cave_drop(eb, ea)
         } else {
             5
         };

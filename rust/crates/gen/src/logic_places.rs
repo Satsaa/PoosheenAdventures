@@ -88,7 +88,34 @@ pub(crate) fn on_portal(lay: &Layout, ctx: &mut Ctx, region: RegionId, p: PId) -
         let elev = if s.cave_heights && s.cliffs { *prng.pick(if u.id == BiomeId::Flooded { &[0.0, 0.0, 1.0][..] } else { &[0.0, 1.0, 1.0, 2.0][..] }) } else { 0.0 };
         Theme { biome: u.id, elev, name, color: u.color.into() }
     };
-    let whole: Vec<Theme> = (0..sub.regions.len()).map(&mut theme).collect();
+    let mut whole: Vec<Theme> = (0..sub.regions.len()).map(&mut theme).collect();
+    // Cave systems side by side differ by at most a level. Every height difference is separated by
+    // its wall, two tiles a level, so two levels between neighbours is a wall seven tiles deep on the
+    // higher side, and a small cave system is all wall. The higher of two such neighbours comes down
+    // to a level above the lower, until no pair is left.
+    loop {
+        let mut changed = false;
+        for sc in 0..gw * gh {
+            let a = sub.cell[sc];
+            if a < 0 {
+                continue;
+            }
+            for t in crate::spatial::neighbours(gw, gh, sc) {
+                let b = sub.cell[t];
+                if b < 0 || b == a {
+                    continue;
+                }
+                let (ea, eb) = (whole[a as usize].elev, whole[b as usize].elev);
+                if ea > eb + 1.0 {
+                    whole[a as usize].elev = eb + 1.0;
+                    changed = true;
+                }
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
     // rivers run through the underworld too; a cave system cut in two by one becomes two banks
     let under = kind == SubWorld::Under && s.cave_rivers > 0;
     let sub_rivers: Vec<River> = if under {

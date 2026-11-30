@@ -354,6 +354,8 @@ pub static TILES: [TileDef; 17] = [
         coping: Some(COPING),
         bake: Some(BakeRecipe::Tiles { size: 8.0 }),
         particles: Some(Emitter::Dust),
+        // a raised floor in a built room (a ledge) is built: its corners stay square
+        walls: Some(WallsByKind { overworld: None, underworld: None, sky: None, interior: Some(WallStyleName::Built) }),
         ..def(T::FLOOR, "Dungeon floor", TileIs::Floor, &[Interior], IN, -1.0)
     },
     TileDef {

@@ -108,16 +108,20 @@ impl ST {
     }
 }
 
-/// The height the walls of a cave stand at: a level above its highest floor (see the base paint).
-pub(crate) fn cave_top(regions: &[RegionBP]) -> f64 {
-    regions.iter().map(|r| r.elev).fold(f64::NEG_INFINITY, f64::max) + 1.0
+/// How deep a cave's face is for each level it falls: two tiles.
+pub(crate) const CAVE_FACE: i64 = 2;
+
+/// How deep the wall of a cave region at `elev` is on the side toward ground at `below`. Every
+/// region's wall stands one level above its own floor, so its face toward its own floor is one level
+/// deep; toward lower ground (a lower region's wall, or water) the wall carries the face for the
+/// whole drop, two tiles a level. Toward ground as high or higher it carries nothing: that ground's
+/// own wall carries the face.
+pub(crate) fn cave_drop(elev: f64, below: f64) -> i64 {
+    CAVE_FACE * (elev - below).max(0.0) as i64
 }
 
-/// How deep the face of a cave's wall is from a floor at `elev` (or water) up to the top of the
-/// walls: two tiles for every level.
-pub(crate) fn cave_face(regions: &[RegionBP], elev: f64) -> i64 {
-    2 * (cave_top(regions) - elev).max(1.0) as i64
-}
+/// `border` of a cave tile that is the edge of its floor over lower water: a ledge, not a wall.
+const BANK: u8 = 2;
 
 pub(crate) const N8: [(i64, i64); 8] = [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)];
 
@@ -240,10 +244,13 @@ pub fn init_stack(ctx: &Ctx, si: usize, gw: usize, gh: usize, seed: u32, wobble:
     // tile (which is what turns a straight wall into a row of bumps):
     //  - under the open sky, a region that stands higher than the ground beside it is closed as deep
     //    as its wall there: two tiles where the wall looks south, one elsewhere (the wall table);
-    //  - in a cave a wall's face is two tiles deep for every level it stands above the floor, on both
-    //    sides with a tile of top between: the wall between two regions a level under the top of the
-    //    walls is five tiles thick, and the wall against the rock outside two; a floor lower down has
-    //    its wall deeper by two tiles a level.
+    //  - in a cave each region's wall stands one level over its own floor, so its face is two tiles
+    //    deep, and a tile of top follows: the wall between two regions on one level is five tiles thick
+    //    and the wall against the rock outside two. Between regions of different levels each side keeps
+    //    its own wall, and the higher one's face is two tiles deeper for every level it stands over the
+    //    lower floor (neighbouring systems differ by at most a level, see `logic_places`);
+    //  - a cave floor over a river lower down is a ledge, not a wall: its bank is two tiles a level of
+    //    unwalkable floor, the face down to the water.
     // (a river lies on the level of its lower bank: its higher bank is a wall like any other)
     let has_segs = !st.segs.is_empty();
     let mut river_level = I8a(vec![127; if has_segs { n } else { 0 }]);
@@ -269,57 +276,57 @@ pub fn init_stack(ctx: &Ctx, si: usize, gw: usize, gh: usize, seed: u32, wobble:
         }
     }
     if bp.kind == DimKind::Underworld {
-        // (a river lies on the level of its lower bank: no deeper than the lowest floor)
-        let deepest = cave_face(regions, regions.iter().map(|r| r.elev).fold(f64::INFINITY, f64::min));
         for y in 0..hi {
             for x in 0..wi {
                 let i = (y * wi + x) as usize;
                 if reg[i] < 0 || st.border[i] != 0 {
                     continue;
                 }
-                // the face from this floor up to the top of the walls
-                let own = cave_face(regions, elev_of(reg[i]));
-                // (toward a river that lies lower, the bank is a wall like every wall in a cave: this floor's
-                // face, a tile of top, and the face down to the water, as deep as the water lies under the top)
-                if has_segs {
-                    let r = own + 1 + deepest;
-                    'rv: for dy in -r..=r {
-                        for dx in -r..=r {
-                            let (nx, ny) = (x + dx, y + dy);
-                            if nx >= 0 && ny >= 0 && nx < wi && ny < hi {
-                                let j = (ny * wi + nx) as usize;
-                                if st.river[j] != 0 && f64::from(river_level[j]) < elev_of(reg[i]) && dx.abs().max(dy.abs()) <= own + 1 + cave_face(regions, f64::from(river_level[j])) {
-                                    st.border[i] = 1;
-                                    break 'rv;
+                let e = elev_of(reg[i]);
+                // How far the wall of this region reaches from other ground: its face down to its own
+                // floor (one level), then toward another region a tile of top (taken from one side only:
+                // toward the right and the bottom) and the face down to that region's lower wall; toward
+                // the rock outside, the face alone. Toward water that lies lower there is no wall: the
+                // floor ends in a ledge whose face falls to the water, two tiles a level.
+                let toward_region = |e2: f64| CAVE_FACE + 1 + cave_drop(e, e2);
+                let toward_water = |l: f64| cave_drop(e, l);
+                let reach = toward_water(-8.0).max(toward_region(-8.0));
+                let mut ledge = false;
+                'cave: for dy in -reach..=reach {
+                    for dx in -reach..=reach {
+                        let (nx, ny) = (x + dx, y + dy);
+                        let d = dx.abs().max(dy.abs());
+                        // (the box a band of `b` covers between regions: `b` toward the right and the bottom, one less back)
+                        let in_box = |b: i64| dx >= -(b - 1) && dx <= b && dy >= -(b - 1) && dy <= b;
+                        let hit = if nx < 0 || ny < 0 || nx >= wi || ny >= hi {
+                            d <= CAVE_FACE
+                        } else {
+                            let j = (ny * wi + nx) as usize;
+                            if has_segs && st.river[j] != 0 && f64::from(river_level[j]) < e {
+                                ledge |= d <= toward_water(f64::from(river_level[j]));
+                                false
+                            } else {
+                                let r2 = reg[j];
+                                if r2 == reg[i] {
+                                    false
+                                } else if r2 < 0 {
+                                    d <= CAVE_FACE
+                                } else if elev_of(r2) == e {
+                                    in_box(toward_region(e))
+                                } else {
+                                    // (walls at two heights: each carries a tile of top of its own)
+                                    d <= toward_region(elev_of(r2))
                                 }
                             }
-                        }
-                    }
-                }
-                if st.border[i] != 0 {
-                    continue;
-                }
-                'cave: for dy in -own..=own + 1 {
-                    for dx in -own..=own + 1 {
-                        let (nx, ny) = (x + dx, y + dy);
-                        if nx < 0 || ny < 0 || nx >= wi || ny >= hi {
-                            if dx <= own && dy <= own {
-                                st.border[i] = 1;
-                                break 'cave;
-                            }
-                            continue;
-                        }
-                        let r2 = reg[(ny * wi + nx) as usize];
-                        if r2 == reg[i] {
-                            continue;
-                        }
-                        // (the third tile only toward another region, and only from one side: each region's face
-                        // and a tile of top between them; against the rock outside, the face alone)
-                        if if r2 < 0 { dx.abs() <= own && dy.abs() <= own } else { true } {
+                        };
+                        if hit {
                             st.border[i] = 1;
                             break 'cave;
                         }
                     }
+                }
+                if st.border[i] == 0 && ledge {
+                    st.border[i] = BANK;
                 }
             }
         }
@@ -475,7 +482,6 @@ pub fn init_stack(ctx: &Ctx, si: usize, gw: usize, gh: usize, seed: u32, wobble:
     }
 
     // 4. base paint
-    let cave_top = cave_top(regions);
     for i in 0..n {
         let r = reg[i];
         st.dim.region[i] = r;
@@ -532,12 +538,15 @@ pub fn init_stack(ctx: &Ctx, si: usize, gw: usize, gh: usize, seed: u32, wobble:
             st.dim.solid[i] = 0;
             continue;
         }
+        if st.border[i] == BANK {
+            continue; // (a ledge over water: the floor itself, closed)
+        }
         if let Some(rg) = sty.rim_ground {
             st.dim.ground[i] = rg;
-            // (cave walls stand at one height all through a cave, above its highest floor: two regions' walls
-            // side by side are then one wall, deep enough for a full face on either side)
+            // (a cave region's wall stands one level above its own floor: a lower region beside it has
+            // its own lower wall, and the step between the two is a face as deep as the levels it falls)
             if rg == T::CAVEWALL {
-                st.dim.elev[i] = cave_top as i8;
+                st.dim.elev[i] = (region.elev + 1.0) as i8;
             }
             // (corner towers are part of the wall, at its height: a tower a level higher would be a raised
             // place of its own, too small to carry walls)
