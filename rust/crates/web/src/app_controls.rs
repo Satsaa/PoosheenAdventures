@@ -203,6 +203,12 @@ pub(crate) fn wire(app: &Rc<App>) {
         let _ = b.set_attribute("aria-pressed", if on { "true" } else { "false" });
         a.map.set_ghost(on);
     });
+    on("btnDepth", "click", |a, e| {
+        let b: Element = e.current_target().expect("currentTarget").unchecked_into();
+        let on = b.get_attribute("aria-pressed").as_deref() != Some("true");
+        let _ = b.set_attribute("aria-pressed", if on { "true" } else { "false" });
+        a.map.set_depth(on);
+    });
     on("btnFog", "click", |a, e| {
         let b: Element = e.current_target().expect("currentTarget").unchecked_into();
         let fog = b.get_attribute("aria-pressed").as_deref() != Some("true");

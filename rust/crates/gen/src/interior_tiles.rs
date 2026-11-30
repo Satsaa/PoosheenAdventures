@@ -548,11 +548,12 @@ fn room_feature(b: &mut Build, rng: &mut Rng, ri: usize, r: Rect, dungeon: bool,
                         b.taken.insert(i as i64);
                     }
                 }
-                // the stairs: a walkable gap through the edge, at the lower level
+                // the stairs: a walkable way down through the edge. They are the ledge's own height, so the
+                // ledge's top stays whole behind them and the edge beside them has no face into them; they
+                // meet the floor at their foot, where the stairs join the two heights.
                 for ey in [edge, edge + 1] {
                     let i = b.at(sx, ey);
                     b.dim.solid[i] = 0;
-                    b.dim.elev[i] = e as i8;
                 }
                 // the walls behind it rise with it
                 for y in r.y0 - b.wt..=r.y0 + 2 {
@@ -563,7 +564,7 @@ fn room_feature(b: &mut Build, rng: &mut Rng, ri: usize, r: Rect, dungeon: bool,
                         }
                     }
                 }
-                let mut o = map_obj(format!("s.ledge.{ri}"), ObjKind::Stairs, sx as usize, edge as usize, "Stairs");
+                let mut o = map_obj(format!("s.ledge.{ri}"), ObjKind::Stairs, sx as usize, (edge + 1) as usize, "Stairs");
                 o.dir = Some(Dir::N);
                 b.dim.objects.push(o);
                 b.taken.insert((edge - 1) * b.w + sx);

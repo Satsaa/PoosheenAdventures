@@ -151,8 +151,12 @@ fn main() {
         }
         return;
     }
+    if args.first().map(String::as_str) == Some("depth") {
+        depth(&args[1..]);
+        return;
+    }
     if args.first().map(String::as_str) != Some("dump") {
-        eprintln!("usage: cli test <suite|all> [--seeds a..b]\n       cli hashes <cases.json>   (parity/determinism.mjs)\n       cli dump <tier> [--only gen|bake|core|content|shape|render] [--case <prefix>] [--keep] [--deep] [--times]");
+        eprintln!("usage: cli test <suite|all> [--seeds a..b]\n       cli hashes <cases.json>   (parity/determinism.mjs)\n       cli depth <seed> [<dim> <out.ppm> [x0 y0 x1 y1]]   (the depth view; no dim: list the dimensions)\n       cli dump <tier> [--only gen|bake|core|content|shape|render] [--case <prefix>] [--keep] [--deep] [--times]");
         std::process::exit(2);
     }
     let flag = |k: &str| args.iter().position(|a| a == k).map(|i| args.get(i + 1).cloned().unwrap_or_default());
@@ -314,4 +318,35 @@ fn main() {
     }
     fs::write(format!("{dir}/manifest.jsonl"), lines.concat().concat()).unwrap();
     println!("dumped {tier} -> parity/out/rs/{tier}/manifest.jsonl");
+}
+
+/// `cli depth <seed> [<dim> <out.ppm> [x0 y0 x1 y1]]`: the depth view of a dimension (or a part of it, in
+/// tiles) as a PPM image, 8 samples a tile; with no dimension, the world's dimensions and their sizes
+fn depth(args: &[String]) {
+    let Some(seed) = args.first() else {
+        eprintln!("usage: cli depth <seed> [<dim> <out.ppm> [x0 y0 x1 y1]]");
+        std::process::exit(2);
+    };
+    let w = gen::index::generate_world(seed, None).unwrap_or_else(|e| panic!("{seed}: {e}"));
+    let (Some(id), Some(out)) = (args.get(1), args.get(2)) else {
+        for d in &w.dims {
+            println!("{} {:?} {}x{}", d.id, d.kind, d.w, d.h);
+        }
+        return;
+    };
+    let d = w.dims.iter().find(|d| &d.id == id).unwrap_or_else(|| panic!("no dimension {id}"));
+    let dp = render::depth::depth_of(d, 8);
+    let rgba = render::depth::depth_rgba(&dp);
+    let n = |k: usize, or: usize| args.get(3 + k).map_or(or, |v| v.parse::<usize>().expect("a tile number"));
+    let (x0, y0, x1, y1) = (n(0, 0), n(1, 0), n(2, d.w).min(d.w), n(3, d.h).min(d.h));
+    let (sw, sh) = ((x1 - x0) * 8, (y1 - y0) * 8);
+    let mut img = format!("P6 {sw} {sh} 255\n").into_bytes();
+    for y in y0 * 8..y1 * 8 {
+        for x in x0 * 8..x1 * 8 {
+            let o = (y * dp.w + x) * 4;
+            img.extend_from_slice(&rgba[o..o + 3]);
+        }
+    }
+    fs::write(out, img).expect("write the image");
+    println!("{id}: lift {:.1}..{:.1} px ({:.2}..{:.2} levels)", dp.lo, dp.hi, dp.lo / shape::shape::LIFT_PX, dp.hi / shape::shape::LIFT_PX);
 }

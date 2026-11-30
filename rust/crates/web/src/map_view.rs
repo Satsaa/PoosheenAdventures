@@ -53,6 +53,8 @@ pub fn create_map_view(canvas: HtmlCanvasElement, on_pick: Option<PickFn>) -> Ma
         cam_mem: HashMap::new(),
         lay: None,
         ghost_on: false,
+        depth_on: false,
+        depth: None,
         state: MapState::default(),
         fog_dirty: true,
         zone_fog: None,

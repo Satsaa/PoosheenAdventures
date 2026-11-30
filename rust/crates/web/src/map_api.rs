@@ -145,6 +145,12 @@ impl MapView {
         self.0.start();
     }
 
+    /// show the depth view over the map, or not
+    pub fn set_depth(&self, on: bool) {
+        self.0.st.borrow_mut().depth_on = on;
+        self.0.start();
+    }
+
     pub fn focus(&self, x: f64, y: f64, zoom: Option<f64>) {
         let i = &self.0;
         let mut st = i.st.borrow_mut();

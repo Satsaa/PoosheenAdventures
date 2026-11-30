@@ -260,6 +260,7 @@ impl Inner {
             ctx.stroke_with_path(&outline);
             ctx.restore();
         }
+        self.draw_depth(st);
         self.draw_overlay_objects(st, d, &vis, dt);
         self.draw_labels(st);
         let hover_now = st.mouse.is_some() && !st.drag.as_ref().is_some_and(|d| d.moved) && st.target.is_none();

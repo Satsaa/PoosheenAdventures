@@ -134,6 +134,9 @@ pub(crate) struct St {
     pub cam_mem: HashMap<String, Cam>,
     pub lay: Option<Layout>,
     pub ghost_on: bool,
+    /// the depth view is shown (the Depth button), and its image of the current dimension
+    pub depth_on: bool,
+    pub depth: Option<crate::map_depth::DepthView>,
     pub state: MapState,
     pub fog_dirty: bool,
     pub zone_fog: Option<Vec<u8>>,
