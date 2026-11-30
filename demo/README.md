@@ -277,3 +277,11 @@ run of random settings across seeds.
   must hold at the top of a drop.
 - Rooms are single screens; there is no room-internal puzzle generation.
 - Tile art is procedural placeholder drawing, not the pre-rendered 3D look planned for Bevy.
+
+## Fast loop for the Rust engine
+
+    node build.mjs --rust --dev   # dist/rust-dev.html: no LTO, no wasm-opt (~3 s after an edit; release takes ~80 s)
+    node serve.mjs                # http://localhost:8080/demo/dist/rust-dev.html
+
+The dev page reads every `rust/crates/gl/shaders/*.glsl` from disk when it loads, so a shader edit
+needs only a page reload, with no build. Run the full release build and the gates once, at the end.

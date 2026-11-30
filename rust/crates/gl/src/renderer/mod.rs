@@ -321,17 +321,17 @@ impl<S: FrameSources> LitRenderer<S> {
         let sh_opt = if self.hdr { TexOpts { internal: Some(Gl::RGBA16F), ty: Some(Gl::HALF_FLOAT), ..lin } } else { lin };
         self.sh_tex = (0..4).map(|_| texture(&gl, 1024.0, 1024.0, sh_opt)).collect();
         self.sh_fbo = self.sh_tex.iter().map(|t| framebuffer(&gl, &[t])).collect::<Result<_, _>>()?;
-        self.p_sun_shadow = Some(program(&gl, FULL_VS, SUNSHADOW_FS, "sunShadow")?);
-        self.p_caster = Some(program(&gl, SPRITE_VS, CASTER_FS, "caster")?);
-        self.p_cast_blit = Some(program(&gl, QUAD_VS, CASTBLIT_FS, "castBlit")?);
+        self.p_sun_shadow = Some(program(&gl, &source("FULL_VS", FULL_VS), &source("SUNSHADOW_FS", SUNSHADOW_FS), "sunShadow")?);
+        self.p_caster = Some(program(&gl, &source("SPRITE_VS", SPRITE_VS), &source("CASTER_FS", CASTER_FS), "caster")?);
+        self.p_cast_blit = Some(program(&gl, &source("QUAD_VS", QUAD_VS), &source("CASTBLIT_FS", CASTBLIT_FS), "castBlit")?);
         // (atlasColors(false / true): the overview's colours are the overview source's to take from the sheet)
-        self.p_sprite = Some(program(&gl, SPRITE_VS, SPRITE_FS, "sprite")?);
-        self.p_blit = Some(program(&gl, QUAD_VS, BLIT_FS, "blit")?);
-        self.p_light = Some(program(&gl, FULL_VS, LIGHT_FS, "light")?);
-        self.p_point = Some(program(&gl, POINT_VS, POINT_FS, "point")?);
-        self.p_bright = Some(program(&gl, FULL_VS, BRIGHT_FS, "bright")?);
-        self.p_blur = Some(program(&gl, FULL_VS, BLUR_FS, "blur")?);
-        self.p_comp = Some(program(&gl, FULL_VS, COMPOSITE_FS, "composite")?);
+        self.p_sprite = Some(program(&gl, &source("SPRITE_VS", SPRITE_VS), &source("SPRITE_FS", SPRITE_FS), "sprite")?);
+        self.p_blit = Some(program(&gl, &source("QUAD_VS", QUAD_VS), &source("BLIT_FS", BLIT_FS), "blit")?);
+        self.p_light = Some(program(&gl, &source("FULL_VS", FULL_VS), &source("LIGHT_FS", LIGHT_FS), "light")?);
+        self.p_point = Some(program(&gl, &source("POINT_VS", POINT_VS), &source("POINT_FS", POINT_FS), "point")?);
+        self.p_bright = Some(program(&gl, &source("FULL_VS", FULL_VS), &source("BRIGHT_FS", BRIGHT_FS), "bright")?);
+        self.p_blur = Some(program(&gl, &source("FULL_VS", FULL_VS), &source("BLUR_FS", BLUR_FS), "blur")?);
+        self.p_comp = Some(program(&gl, &source("FULL_VS", FULL_VS), &source("COMPOSITE_FS", COMPOSITE_FS), "composite")?);
         let vao_sprite = gl.create_vertex_array().ok_or("createVertexArray")?;
         gl.bind_vertex_array(Some(&vao_sprite));
         let quad = gl.create_buffer().ok_or("createBuffer")?;

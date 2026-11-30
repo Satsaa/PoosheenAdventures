@@ -10,7 +10,8 @@
 // page stays one file. Worker 0 generates worlds (`worker_generate`), the others bake ahead
 // (`worker_bake`); results come back as canon::bin bytes. Without Worker or Blob URLs, or after a
 // worker dies, the pool is gone (logged once) and everything runs on the page, with the same output.
-//   node rust/build-wasm.mjs [--no-opt]
+//   node rust/build-wasm.mjs [--no-opt] [--fast]
+// --fast: profile dev-wasm (no LTO, incremental) and no wasm-opt, for the dev page.
 // Needs: rustup target wasm32-unknown-unknown; wasm-bindgen-cli of the same version as the crate
 // (cargo install wasm-bindgen-cli --version <it>). wasm-opt: on PATH, or binaryen from npm in
 // rust/.tools (npm install --no-save --prefix rust/.tools binaryen@132.0.0); without one the wasm
@@ -25,8 +26,10 @@ const out = join(root, 'target/wasm-pkg');
 const run = (cmd, args, opts = {}) => execFileSync(cmd, args, { stdio: 'inherit', cwd: root, ...opts });
 const kB = (f) => `${(statSync(f).size / 1024).toFixed(0)} kB`;
 
-run('cargo', ['build', '-q', '-p', 'web', '--target', 'wasm32-unknown-unknown', '--profile', 'release-wasm']);
-const raw = join(root, 'target/wasm32-unknown-unknown/release-wasm/web.wasm');
+const fast = process.argv.includes('--fast');
+const profile = fast ? 'dev-wasm' : 'release-wasm';
+run('cargo', ['build', '-q', '-p', 'web', '--target', 'wasm32-unknown-unknown', '--profile', profile]);
+const raw = join(root, `target/wasm32-unknown-unknown/${profile}/web.wasm`);
 mkdirSync(out, { recursive: true });
 run('wasm-bindgen', ['--target', 'web', '--no-typescript', '--out-dir', out, '--out-name', 'web', raw]);
 let wasm = join(out, 'web_bg.wasm');
@@ -36,7 +39,7 @@ const optBin = [process.env.WASM_OPT, 'wasm-opt', join(root, '.tools/node_module
   if (!b) return false;
   try { execFileSync(b, ['--version'], { stdio: 'ignore' }); return true; } catch { return false; }
 });
-if (!process.argv.includes('--no-opt') && optBin) {
+if (!fast && !process.argv.includes('--no-opt') && optBin) {
   const opt = join(out, 'web_opt.wasm');
   run(optBin, ['-Oz', '--enable-bulk-memory', '--enable-nontrapping-float-to-int', '--enable-sign-ext', '--enable-mutable-globals', wasm, '-o', opt]);
   wasm = opt;

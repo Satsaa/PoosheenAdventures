@@ -2,8 +2,11 @@
 //   node build.mjs          -> dist/index.html (open in a browser) and dist/artifact.html (fragment)
 //   node build.mjs --test   -> also runs the generator across many seeds in Node
 //   node build.mjs --rust   -> also dist/rust.html: the Rust engine (wasm, embedded) in one page
+//   node build.mjs --rust --dev -> dist/rust-dev.html instead: a fast build (no LTO, no wasm-opt) whose
+//                              shaders are read from rust/crates/gl/shaders/*.glsl at every page load,
+//                              so a shader edit needs only a reload. Serve it: node serve.mjs
 import { build } from 'esbuild';
-import { readFileSync, writeFileSync, mkdirSync, existsSync, statSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, existsSync, statSync, readdirSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 
 mkdirSync('dist', { recursive: true });
@@ -51,10 +54,26 @@ writeFileSync('dist/index.html', pageOf(fragment));
 console.log(`built dist/index.html (${(fragment.length / 1024).toFixed(0)} kB)`);
 
 if (process.argv.includes('--rust')) {
+  const dev = process.argv.includes('--dev');
   // the wasm and its loader, as one module script (see rust/build-wasm.mjs)
-  execFileSync('node', ['../rust/build-wasm.mjs'], { stdio: 'inherit' });
+  execFileSync('node', ['../rust/build-wasm.mjs', ...(dev ? ['--fast'] : [])], { stdio: 'inherit' });
   const rust = readFileSync('../rust/target/wasm-pkg/rust-page.js', 'utf8').replace(/<\/script/gi, '<\\/script');
+  // dev: before the engine starts, every shader is read from disk (served by serve.mjs from the repo
+  // root) into globalThis.__poosheenShaders, which the gl crate prefers to its built-in copies
+  const shaders = readdirSync('../rust/crates/gl/shaders').filter((f) => f.endsWith('.glsl')).map((f) => f.slice(0, -5));
+  const prelude = `<script>
+globalThis.__poosheenShaders = {};
+for (const name of ${JSON.stringify(shaders)}) {
+  const r = new XMLHttpRequest();
+  r.open('GET', '/rust/crates/gl/shaders/' + name + '.glsl?' + Date.now(), false);
+  r.send();
+  if (r.status === 200) globalThis.__poosheenShaders[name] = r.responseText;
+  else console.warn('shader ' + name + ': ' + r.status + ', using the built-in one');
+}
+</script>
+`;
+  const file = dev ? 'dist/rust-dev.html' : 'dist/rust.html';
   // the same page as the TS one (body, CSS, head); only the script element differs, and start() fills it
-  writeFileSync('dist/rust.html', pageOf(fragmentWith(`<script type="module">\n${rust}</script>`)));
-  console.log(`built dist/rust.html (${(statSync('dist/rust.html').size / 1024).toFixed(0)} kB)`);
+  writeFileSync(file, pageOf(fragmentWith(`${dev ? prelude : ''}<script type="module">\n${rust}</script>`)));
+  console.log(`built ${file} (${(statSync(file).size / 1024).toFixed(0)} kB)${dev ? ': node serve.mjs, then open http://localhost:8080/demo/dist/rust-dev.html' : ''}`);
 }
