@@ -6,7 +6,7 @@ use super::frame::View;
 use super::{prog, LitRenderer, TILE_PX};
 use crate::frame::LitFrame;
 use crate::shaders::{CU, MAX_LIGHTS};
-use crate::sources::{DimView, FrameSources, InstBuf, Light};
+use crate::sources::{stand_of, DimView, FrameSources, InstBuf, Light};
 use pcore::types::DimKind;
 use render::graphics::{LightShadows, ToneMap};
 use render::particles::PKind;
@@ -202,6 +202,9 @@ impl<S: FrameSources> LitRenderer<S> {
         u1f("uFresh", f.fresh);
         u1f("uHdr", if self.hdr { 1.0 } else { 0.5 });
         u1f("uRock", mood.rock);
+        gl.active_texture(Gl::TEXTURE11);
+        gl.bind_texture(Gl::TEXTURE_2D, Some(&d.lift_tex));
+        u1i("uLift", 11);
         if let Some(gd) = gd {
             // blur level: about 2 css px of the ghost overview per screen px
             let g_scale = gd.ov.opx / TILE_PX;
@@ -355,8 +358,21 @@ impl<S: FrameSources> LitRenderer<S> {
         self.light_w.retain(|key, _| seen.contains(key)); // off screen: gone at once
         act.sort_by(|a, b| (b.2 * b.1).total_cmp(&(a.2 * a.1)));
         let nl = MAX_LIGHTS.min(act.len());
+        // A light's height is given above the ground under it as the map has it; lighting is in the
+        // world's terms, where the ground's level counts the layer's depth times over (as in the
+        // caster map: a room's walls stand two tiles tall), and the light keeps its height above it.
+        let tw = (lay.w / TILE_PX) as i64;
+        let ground_at = |x: f64, y: f64| {
+            let (tx, ty) = (x.floor() as i64, y.floor() as i64);
+            if tx < 0 || ty < 0 || tx >= tw {
+                0.0
+            } else {
+                stand_of(lay, (ty * tw + tx) as f64) / TILE_PX
+            }
+        };
         for (i, &(l, w, _)) in act.iter().take(nl).enumerate() {
-            for (j, x) in [l.x, l.y, l.z, l.r].into_iter().enumerate() {
+            let z = l.z + ground_at(l.x, l.y) * (v.depth - 1.0);
+            for (j, x) in [l.x, l.y, z, l.r].into_iter().enumerate() {
                 self.lp[i * 4 + j] = x as f32;
             }
             for (j, x) in [l.c[0] * w, l.c[1] * w, l.c[2] * w, l.pulse].into_iter().enumerate() {

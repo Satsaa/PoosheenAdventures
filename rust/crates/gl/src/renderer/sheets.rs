@@ -15,7 +15,7 @@ fn sub_image(gl: &Gl, x: f64, y: f64, w: f64, h: f64, format: u32, data: &[u8]) 
 
 /// Upload the dirty rects of a sheet: the whole layer is handed over, with the rect picked out by
 /// the unpack state (as the TS does).
-fn upload_rects(gl: &Gl, dirty: &[Rect], l: &Layers, tex: &[WebGlTexture], top: Option<&WebGlTexture>) {
+fn upload_rects(gl: &Gl, dirty: &[Rect], l: &Layers, tex: &[WebGlTexture], top: Option<&WebGlTexture>, face: Option<&WebGlTexture>) {
     let i = |x: f64| x as i32;
     gl.pixel_storei(Gl::UNPACK_ROW_LENGTH, i(l.w));
     gl.pixel_storei(Gl::UNPACK_ALIGNMENT, 1);
@@ -28,6 +28,10 @@ fn upload_rects(gl: &Gl, dirty: &[Rect], l: &Layers, tex: &[WebGlTexture], top: 
         }
         gl.bind_texture(Gl::TEXTURE_2D, top);
         sub_image(gl, r.x, r.y, r.w, r.h, Gl::RG, l.top);
+        if face.is_some() && !l.face.is_empty() {
+            gl.bind_texture(Gl::TEXTURE_2D, face);
+            sub_image(gl, r.x, r.y, r.w, r.h, Gl::RG, l.face);
+        }
     }
     gl.pixel_storei(Gl::UNPACK_ROW_LENGTH, 0);
     gl.pixel_storei(Gl::UNPACK_SKIP_PIXELS, 0);
@@ -65,12 +69,17 @@ impl<S: FrameSources> LitRenderer<S> {
         if self.top_tex.is_some() {
             del_texture(&gl, self.top_tex.as_ref());
         }
+        if self.face_tex.is_some() {
+            del_texture(&gl, self.face_tex.as_ref());
+        }
         self.sheet = self.src.bake_atlas(s_);
         let (w, h) = (self.sheet.w, self.sheet.h);
         let l = self.src.atlas_layers();
         self.atlas = [l.albedo, l.normal, l.emissive].into_iter().map(|d| texture(&gl, w, h, TexOpts { data: Some(d), ..Default::default() })).collect();
         gl.pixel_storei(Gl::UNPACK_ALIGNMENT, 1);
         self.top_tex = Some(texture(&gl, w, h, TexOpts { internal: Some(Gl::RG8), format: Some(Gl::RG), data: Some(l.top), ..Default::default() }));
+        let face = (l.face.len() == (w * h * 2.0) as usize).then_some(l.face);
+        self.face_tex = Some(texture(&gl, w, h, TexOpts { internal: Some(Gl::RG8), format: Some(Gl::RG), data: face, ..Default::default() }));
         self.src.take_atlas_dirty();
         self.char_tex.iter().for_each(|t| del_texture(&gl, Some(t)));
         let ca = self.src.char_atlas(Some(s_), None);
@@ -145,7 +154,7 @@ impl<S: FrameSources> LitRenderer<S> {
         if dirty.is_empty() {
             return;
         }
-        upload_rects(gl, &dirty, &self.src.atlas_layers(), &self.atlas, self.top_tex.as_ref());
+        upload_rects(gl, &dirty, &self.src.atlas_layers(), &self.atlas, self.top_tex.as_ref(), self.face_tex.as_ref());
     }
 
     /// upload character frames baked since the last frame
@@ -157,7 +166,7 @@ impl<S: FrameSources> LitRenderer<S> {
         if dirty.is_empty() {
             return;
         }
-        upload_rects(&self.gl, &dirty, &self.src.char_layers(), &self.char_tex, self.char_tex.get(3));
+        upload_rects(&self.gl, &dirty, &self.src.char_layers(), &self.char_tex, self.char_tex.get(3), None);
     }
 
     pub fn destroy(&mut self) {
@@ -168,6 +177,7 @@ impl<S: FrameSources> LitRenderer<S> {
             self.atlas.iter().for_each(del);
             self.char_tex.iter().for_each(del);
             del_texture(&gl, self.top_tex.as_ref());
+            del_texture(&gl, self.face_tex.as_ref());
             del_texture(&gl, self.cast_tex.as_ref());
             del_texture(&gl, self.occ_tex.as_ref());
             del_framebuffer(&gl, self.cast_fbo.as_ref());

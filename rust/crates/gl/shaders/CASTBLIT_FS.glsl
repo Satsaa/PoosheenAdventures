@@ -21,10 +21,9 @@ void main() {
   ivec2 sz = textureSize(uLift, 0);
   float L = t.x >= 0 && t.y >= 0 && t.x < sz.x && t.y < sz.y ? texelFetch(uLift, t, 0).r * 255.0 / 16.0 : h;
   // only the level is scaled, not the texture's own small bumps (those would shadow their neighbours);
-  // a pixel below its tile's level (the low half of a tile cut at 45 degrees, a bank) is scaled as low as it is
+  // a pixel below its tile's level (the low half of a tile cut at 45 degrees, a bank) is scaled as low
+  // as it is. A wall face is drawn inside its raised tile, but the wall stands upright at the tile's
+  // edge: the ground there is the top's, and the terrain is solid boxes, for the sun and point lights.
   float g = (tb.z & 128) != 0 ? L * uDepth : h + (uDepth - 1.0) * min(L, h);
-  // A, for point lights: the same, but a wall face as its slope (a torch hangs on a face, below the
-  // top of its wall, and lights the face itself)
-  float gl = h + (uDepth - 1.0) * min(L, h);
-  o = vec4(0.0, clamp(max(g, 0.0) * 20.0 / 255.0, 0.0, 1.0), 0.0, clamp(max(gl, 0.0) * 20.0 / 255.0, 0.0, 1.0));
+  o = vec4(0.0, clamp(max(g, 0.0) * 20.0 / 255.0, 0.0, 1.0), 0.0, 0.0);
 }

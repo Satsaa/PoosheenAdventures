@@ -161,6 +161,9 @@ pub struct Layers<'a> {
     pub normal: &'a [u8],
     pub emissive: &'a [u8],
     pub top: &'a [u8],
+    /// the wall pieces' faces (2 bytes a texel, bake's `walls::face_code`), for point lights: empty
+    /// where the sheet has none (the TS's sheets, the characters')
+    pub face: &'a [u8],
 }
 
 /// `SpriteUpload` (bake/index.ts): a sprite baked since the last look, and where it goes.

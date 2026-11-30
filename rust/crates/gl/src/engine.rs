@@ -121,7 +121,7 @@ impl FrameSources for EngineSources {
     }
     fn atlas_layers(&self) -> Layers<'_> {
         let sh = self.sheet(self.cur);
-        Layers { w: sh.w as f64, albedo: &sh.albedo, normal: &sh.normal, emissive: &sh.emissive, top: &sh.top }
+        Layers { w: sh.w as f64, albedo: &sh.albedo, normal: &sh.normal, emissive: &sh.emissive, top: &sh.top, face: &sh.face }
     }
     fn atlas_frames(&mut self, key: &str) -> Option<Vec<s::Frame>> {
         self.sheet(self.cur).frames.get(key).map(|l| l.iter().map(frame).collect())
@@ -203,7 +203,7 @@ impl FrameSources for EngineSources {
     }
     fn char_layers(&self) -> Layers<'_> {
         let ca = &self.chars.as_ref().expect("charAtlas first").1;
-        Layers { w: ca.w as f64, albedo: &ca.albedo, normal: &ca.normal, emissive: &ca.emissive, top: &ca.top }
+        Layers { w: ca.w as f64, albedo: &ca.albedo, normal: &ca.normal, emissive: &ca.emissive, top: &ca.top, face: &[] }
     }
 
     fn layout(&mut self, dim: &Dimension, meta: DimMetaIn) -> s::Layout {

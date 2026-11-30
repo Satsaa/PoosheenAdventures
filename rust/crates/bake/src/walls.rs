@@ -147,7 +147,7 @@ pub struct WallBaker {
     scale: f64,
     blank: HashSet<WallKey>,
     /// pieces baked ahead (`prebake`), by key; None: blank
-    ready: HashMap<WallKey, Option<Sprite>>,
+    ready: HashMap<WallKey, Option<(Sprite, Vec<u8>)>>,
     pub stats: WallStats,
 }
 
@@ -274,7 +274,7 @@ impl WallBaker {
             Some(s) => s,
             None => paint(sheet, &p, face),
         };
-        let Some(s) = made else {
+        let Some((s, faces)) = made else {
             self.blank.insert(p.key);
             return WallPiece::NoFace;
         };
@@ -282,21 +282,47 @@ impl WallBaker {
             self.stats.full += 1;
             return WallPiece::Null;
         };
+        if sheet.face.len() != sheet.w * sheet.h * 2 {
+            sheet.face = vec![0; sheet.w * sheet.h * 2];
+        }
+        for r in 0..s.h {
+            let d = ((fr.y as usize + r) * sheet.w + fr.x as usize) * 2;
+            sheet.face[d..d + s.w * 2].copy_from_slice(&faces[r * s.w * 2..(r + 1) * s.w * 2]);
+        }
         sheet.walls.insert(p.key, fr);
         self.stats.baked += 1;
         WallPiece::Frame(fr)
     }
 }
 
-/// A piece's sprite, from its face texture in `sheet`: None when no texel of it is face (the tile
-/// is all top).
-fn paint(sheet: &AssetSheet, p: &Plan, face: Frame) -> Option<Sprite> {
+/// What a point light needs of the face a texel of a piece shows, as the renderer keeps it (2 bytes;
+/// SPRITE_FS copies them into the g-buffer, LIGHT_FS reads them there). The face is upright along its
+/// foot, the edge (or, cut at 45 degrees, the diagonal) of the lower tile it rises from; it is drawn
+/// as a ramp inside the raised tile, rising back from that foot.
+///   byte 0: (dir - 1) * 32 + 1 + how far the drawn ramp leans back from upright, atan(rise / run) in
+///     30 steps of a right angle (dir as `over_info` gives it: 1 S, 2 N, 3 W, 4 E, 5..8 NE, SE, SW, NW;
+///     its low 5 bits are never 0, which tells a face from a texel with none recorded)
+///   byte 1: 1 (a face) + 16 * how far the texel is from the foot along the ground, in half tiles
+/// `frac`: how far up the face the texel is (0 at its foot); `rise`, `run`: the face's, in px (for a
+/// cut, `over_info`'s run is 0.354 of its run across the diagonal).
+pub fn face_code(dir: u8, frac: f64, rise: f64, run: f64) -> [u8; 2] {
+    let across = if dir >= 5 { run / (0.354 * std::f64::consts::SQRT_2) } else { run };
+    let dist = frac * across / 16.0;
+    let lean = (libm::atan2(rise, run.max(0.01)) / std::f64::consts::FRAC_PI_2 * 30.0 + 0.5).floor().clamp(0.0, 30.0) as u8 + 1;
+    let half = (dist * 2.0 + 0.5).floor().clamp(0.0, 7.0) as u8;
+    [(dir - 1) * 32 + lean, 1 + half * 16]
+}
+
+/// A piece's sprite, from its face texture in `sheet`, and its texels' faces (`face_code`, 2 bytes
+/// a texel): None when no texel of it is face (the tile is all top).
+fn paint(sheet: &AssetSheet, p: &Plan, face: Frame) -> Option<(Sprite, Vec<u8>)> {
     let (l, sx, sy, owned) = (p.l, p.sx, p.sy, &p.lows);
     let s_ = face.s;
     let n = (16.0 * s_) as usize;
     let big_w = sheet.w as f64;
     let mut s = Sprite::new(n, n, 0.0, 0.0);
     s.scale = s_;
+    let mut faces = vec![0; n * n * 2];
     let mut any = false;
     for ty in 0..n {
         for tx in 0..n {
@@ -376,10 +402,11 @@ fn paint(sheet: &AssetSheet, p: &Plan, face: Frame) -> Option<Sprite> {
                 emit,
                 f64::from(sheet.emissive[at + 3]),
             );
+            faces[(ty * n + tx) * 2..(ty * n + tx) * 2 + 2].copy_from_slice(&face_code(cut, frac, d_l, o.run));
             any = true;
         }
     }
-    any.then_some(s)
+    any.then_some((s, faces))
 }
 
 #[cfg(test)]

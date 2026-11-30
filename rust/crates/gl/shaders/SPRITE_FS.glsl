@@ -8,6 +8,7 @@ uniform sampler2D uHB;           // terrain sheet: G = each ground texel's blend
 uniform int uOccOn;
 
 uniform sampler2D uLift;
+uniform sampler2D uFace;          // terrain sheet: the face each texel of a baked wall piece shows (bake walls.rs face_code)
 uniform vec4 uWallP, uWallL;
 // the 7 x 7 tiles around the loaded one (index j * 7 + i, the tile itself is 24)
 float nbL[49];
@@ -118,6 +119,25 @@ float terrH(vec2 p, out int dir, out float lowL, out float run) {
   return h;
 }
 
+// What the g-buffer keeps of a wall-face texel's geometry, for point lights (LIGHT_FS): the face
+// is upright, and lights see it there, not as the ramp it is drawn as.
+//   T.a, bits 5-7: which way the face looks (dir - 1, dir as terrH gives it); bits 0-4: 1 + how far
+//     the drawn ramp leans back from upright, atan(dL / run) in 30 steps of a right angle (the normal
+//     in N.rgb leans with the ramp: the sun lights the face as it is drawn). 0 there: no face recorded.
+//   E.a, bits 4-6: how far the texel is from the face's foot along the ground, in half tiles (the foot
+//     runs along tile edges or tile diagonals, so LIGHT_FS puts the texel back on it exactly)
+// frac: how far up the face the texel is (0 at its foot); dL, run: the face's rise and its run on
+// screen (px). For a cut, terrH's run is 0.354 of its run across the diagonal. (A baked wall piece
+// has these from its bake, the same numbers made the same way: bake walls.rs face_code.)
+void faceGeo(int dir, float frac, float dL, float run, inout vec4 oT, inout vec4 oE) {
+  float dist = frac * (dir >= 5 ? run / (0.354 * 1.41421356) : run) / 16.0;
+  int lean = clamp(int(floor(atan(dL, max(run, 0.01)) / 1.5707963 * 30.0 + 0.5)), 0, 30) + 1;
+  oT.b = float(int(oT.b * 255.0 + 0.5) | 128) / 255.0;
+  oT.a = float((dir - 1) * 32 + lean) / 255.0;
+  int m = int(oE.a * 255.0 + 0.5) & 15;
+  oE.a = float(m + clamp(int(floor(dist * 2.0 + 0.5)), 0, 7) * 16) / 255.0;
+}
+
 uniform float uFade;             // detail fade (dithered)
 uniform float uMip;              // 1: average the texels under a screen pixel when zoomed out
 uniform float uBlock;            // texels of the sprite per drawn sprite pixel (1 = as baked)
@@ -180,6 +200,7 @@ void main() {
     oE = vec4(e2.rgb, e2.a);
     int tx2 = int(vInst.y + 0.5), ty2 = int(vInst.z + 0.5);
     oT = vec4(float(tx2 & 255), float(ty2 & 255), float((tx2 >> 8) + (ty2 >> 8) * 16), 0.0) / 255.0;
+    faceGeo(cutDir, frac, dL, run, oT, oE);
     return;
   }
   bool face = (flags & 1) != 0;
@@ -330,4 +351,12 @@ void main() {
   // The map is a flat grid: ground is drawn where it is, whatever its height. Only what stands on
   // the ground is drawn higher up the screen, by its height above that ground: this is that height.
   oT.a = uOccOn == 1 && !face ? clamp((h - vInst.x) * 40.0 / 255.0, 0.0, 1.0) : 0.0;
+  if ((flags & 16777216) != 0) {
+    // a baked wall piece: the face this texel shows, as its bake recorded it (what faceGeo writes)
+    ivec2 fb = ivec2(texelFetch(uFace, st, 0).rg * 255.0 + 0.5);
+    if ((fb.y & 1) != 0) {
+      oT.a = float(fb.x) / 255.0;
+      oE.a = float((int(oE.a * 255.0 + 0.5) & 15) + (fb.y & 112)) / 255.0;
+    }
+  }
 }

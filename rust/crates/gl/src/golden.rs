@@ -100,7 +100,7 @@ struct Sheet {
 
 impl Sheet {
     fn layers(&self) -> Layers<'_> {
-        Layers { w: self.w, albedo: &self.albedo, normal: &self.normal, emissive: &self.emissive, top: &self.top }
+        Layers { w: self.w, albedo: &self.albedo, normal: &self.normal, emissive: &self.emissive, top: &self.top, face: &[] }
     }
     /// copy a dirty rect's texels in
     fn patch(&mut self, r: &DirtyRec) {

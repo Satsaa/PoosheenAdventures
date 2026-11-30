@@ -212,6 +212,10 @@ impl<S: FrameSources> LitRenderer<S> {
             gl.active_texture(Gl::TEXTURE5);
             gl.bind_texture(Gl::TEXTURE_2D, self.top_tex.as_ref());
             gl.uniform1i(p.u("uHB"), 5);
+            // the faces the wall pieces show, as the bake made them (for point lights)
+            gl.active_texture(Gl::TEXTURE6);
+            gl.bind_texture(Gl::TEXTURE_2D, self.face_tex.as_ref());
+            gl.uniform1i(p.u("uFace"), 6);
             // the per-tile lifts and the wall pattern shape the sloped sides
             gl.active_texture(Gl::TEXTURE4);
             gl.bind_texture(Gl::TEXTURE_2D, Some(lift));

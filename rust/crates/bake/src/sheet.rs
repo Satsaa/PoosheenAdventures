@@ -76,6 +76,10 @@ pub struct AssetSheet {
     /// top-down volume map used to cast world-space shadows, 2 bytes/px: the top ((height * 40) + 1, 0 = empty)
     /// and the underside (height * 40) of what stands over each ground point
     pub top: Vec<u8>,
+    /// the wall pieces' faces, 2 bytes/px (`walls::face_code`; 0 where no wall piece's face is): what a
+    /// point light needs of the face each texel of a piece shows. Empty until the first piece is
+    /// added. (Only the renderer reads it: it is no part of the TS sheet.)
+    pub face: Vec<u8>,
     /// key -> variants. Keys are listed in ./index.rs (ASSET_KEYS doc).
     pub frames: IndexMap<String, Vec<Frame>>,
     /// the wall pieces baked into the free space as the map shows them (./walls.rs), in the order they
@@ -271,7 +275,7 @@ pub fn pack_sheet(sprites: &IndexMap<String, Vec<Sprite>>, width: usize, min_h: 
     }
     let frames = frames.into_iter().map(|(k, l)| (k, l.into_iter().map(|f| f.expect("packSheet: a hole in a frame list")).collect())).collect();
     let after = Cursor { x: 0.0, y: y + row_h + 1.0, row_h: 0.0 };
-    AssetSheet { w: width, h: hu, albedo, normal, emissive, top, frames, walls: IndexMap::new(), cursor: after, spare_start: after, dirty: Vec::new(), version: 0 }
+    AssetSheet { w: width, h: hu, albedo, normal, emissive, top, face: Vec::new(), frames, walls: IndexMap::new(), cursor: after, spare_start: after, dirty: Vec::new(), version: 0 }
 }
 
 pub fn hex_to_rgb(hex: &str) -> [f64; 3] {
