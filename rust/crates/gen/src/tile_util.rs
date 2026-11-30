@@ -3,7 +3,7 @@
 
 use pcore::types::BiomeId;
 use canon::{I16a, I32a, I8a, U8a};
-use content::{style, BiomeStyle};
+use content::{style, BiomeStyle, T};
 use pcore::types::{DimKind, Dimension, MapObject, ObjKind};
 
 /// `a[i]` for an index that may lie outside the array: `None` where the TS reads `undefined`.
@@ -119,4 +119,30 @@ pub fn set_region(dim: &mut Dimension, k: usize, info: pcore::types::RegionInfo)
 /// `dim.regions[k]`, `None` past the end
 pub fn region_info(dim: &Dimension, k: usize) -> Option<&pcore::types::RegionInfo> {
     dim.regions.get(k)
+}
+
+/// How many tiles deep a flight of stairs up a step `levels` high, climbing toward (ux, uy), is:
+/// the depth of the face that step has on this kind of map, on that side.
+pub fn flight_depth(dim: &Dimension, (ux, uy): (i64, i64), levels: f64) -> i64 {
+    shape::shape::face_depth(dim, -ux as i32, -uy as i32, levels * shape::shape::LIFT_PX) as i64
+}
+
+/// A flight of stairs up a step `levels` high, climbing toward (ux, uy) from `foot`, the upper
+/// tile right above the step: stairs ground on the tiles the face of that step would stand on, as
+/// deep as that face (so many tiles a level, as the wall table has it for that side), each at level
+/// `top` and open to walk on. The terrain model slopes them as it would the face. Returns the
+/// tiles, from the foot up.
+pub fn lay_flight(dim: &mut Dimension, foot: usize, (ux, uy): (i64, i64), levels: f64, top: f64) -> Vec<usize> {
+    let depth = flight_depth(dim, (ux, uy), levels);
+    let w = dim.w as i64;
+    let (fx, fy) = ((foot as i64) % w, (foot as i64) / w);
+    (0..depth)
+        .map(|k| {
+            let t = ((fy + uy * k) * w + fx + ux * k) as usize;
+            dim.ground[t] = T::STAIRS;
+            dim.solid[t] = 0;
+            dim.elev[t] = top as i8;
+            t
+        })
+        .collect()
 }

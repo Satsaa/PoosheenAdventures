@@ -8,7 +8,7 @@ use pcore::types::{DimKind, Dir, GateKind, ObjKind};
 
 use crate::blueprint::Ctx;
 use crate::stack_base::{cave_drop, CAVE_FACE, ST};
-use crate::tile_util::{get, map_obj, style_of, truthy};
+use crate::tile_util::{flight_depth, get, lay_flight, map_obj, style_of, truthy};
 
 /// A way cut through two rims: where it starts and ends, the tiles cut, its direction, and the open
 /// ground beside it that is walled up.
@@ -207,22 +207,28 @@ pub fn carve_openings(ctx: &mut Ctx, st: &mut ST, drop: &mut dyn FnMut(&mut Ctx,
         }
         let dir = [Dir::N, Dir::E, Dir::S, Dir::W][c.d];
         // A way between two levels through a cliff that faces south becomes an opening in that cliff: a
-        // notch two (or one) tiles wider than the way on either side, floored at the lower level, with a
-        // flight of stairs as wide across its back. The gate stands one tile wide in the lower region's
-        // rim in front of it (moved there from the higher rim when the way is cut from above).
+        // flight of stairs two (or one) tiles wider than the way on either side, laid over the cliff's
+        // face (as deep as that face), floored at the lower level in front of it where the rim is deeper
+        // still. The gate stands one tile wide in the lower region's rim in front of it (moved there from
+        // the higher rim when the way is cut from above). Any other way between two levels climbs a
+        // flight as deep as the face along the cut itself, on its higher side.
         let climb = ra.elev != rb.elev && op.one_way != Some(true) && last_a + 1 < c.path.len();
-        let mut wide: Option<Vec<usize>> = None;
+        let mut wide = false;
         let mut gate = c.path[last_a];
         let (pa, pb) = (c.pa, c.pb);
         let path = c.path.clone();
         if climb && c.d == 0 && rb.elev > ra.elev {
-            wide = open_cliff(st, rb.biome, &path[last_a + 1..], op.b, ra.elev, &mut carved);
+            wide = open_cliff(st, rb.biome, &path[last_a + 1..], op.b, ra.elev, rb.elev, &mut carved);
         } else if climb && c.d == 2 && ra.elev > rb.elev {
             let rows: Vec<usize> = path[..=last_a].iter().rev().copied().collect();
-            wide = open_cliff(st, ra.biome, &rows, op.a, rb.elev, &mut carved);
-            if wide.is_some() {
+            wide = open_cliff(st, ra.biome, &rows, op.a, rb.elev, ra.elev, &mut carved);
+            if wide {
                 gate = path[last_a + 1];
             }
+        }
+        // (a narrow climb: the gate stands on the lower side's tile at the step, off the flight)
+        if climb && !wide && op.gate != GateKind::Water && ra.elev > rb.elev {
+            gate = path[last_a + 1];
         }
         st.barriers.insert(gate, op.edge_id.clone());
         let mut o = map_obj(format!("g.{}", op.edge_id), if op.one_way == Some(true) { ObjKind::Ledge } else { ObjKind::Gate }, gate % w, gate / w, op.label.clone());
@@ -231,18 +237,11 @@ pub fn carve_openings(ctx: &mut Ctx, st: &mut ST, drop: &mut dyn FnMut(&mut Ctx,
         o.edge_id = Some(op.edge_id.clone());
         o.dir = Some(dir);
         st.dim.objects.push(o);
-        if let Some(wide) = wide {
-            for (k, &t) in wide.iter().enumerate() {
-                let id = format!("s.{}{}", op.edge_id, if k > 0 { format!(".{k}") } else { String::new() });
-                let mut s = map_obj(id, ObjKind::Stairs, t % w, t / w, "Stairs");
-                s.dir = Some(dir);
-                st.dim.objects.push(s);
-            }
-        } else if climb {
-            let s = path[last_a + 1];
-            let mut o = map_obj(format!("s.{}", op.edge_id), ObjKind::Stairs, s % w, s / w, "Stairs");
-            o.dir = Some(dir);
-            st.dim.objects.push(o);
+        if climb && !wide && op.gate != GateKind::Water {
+            // (its foot: the higher side's tile right above the step)
+            let fwd = [(0, -1), (1, 0), (0, 1), (-1, 0)][c.d];
+            let (foot, up) = if rb.elev > ra.elev { (path[last_a + 1], fwd) } else { (path[last_a], (-fwd.0, -fwd.1)) };
+            lay_flight(&mut st.dim, foot, up, (rb.elev - ra.elev).abs(), ra.elev.max(rb.elev));
         }
         for m in [pa, pb] {
             let (mx, my) = (m % w, m / w);
@@ -258,18 +257,23 @@ pub fn carve_openings(ctx: &mut Ctx, st: &mut ST, drop: &mut dyn FnMut(&mut Ctx,
 }
 
 /// Widen the cut through region b's rim (the tiles of `rows`, from the lower side northward) into an
-/// opening in its cliff: the cut and two (or one) tiles either side of it lowered to the lower
-/// region's level, and across its back, on b's open ground right behind the rim, a flight of stairs
-/// as wide. Only where the rim is solid all round the opening and b's open ground lies behind it, so
-/// the opening is closed on its sides and leads nowhere but up. Returns the stair tiles (the middle
-/// one first), or null. (`biome`: region b's.)
-fn open_cliff(st: &mut ST, biome: BiomeId, rows: &[usize], b: usize, low_elev: f64, carved: &mut U8a) -> Option<Vec<usize>> {
+/// opening in its cliff: the cut and two (or one) tiles either side of it, a flight of stairs from
+/// the lower region's level up to b's (`high_elev`) laid over the cliff's face, as deep as that face,
+/// ending on b's open ground behind the rim; where the rim is deeper than the face, the rows in front
+/// of the flight are floored at the lower level. Only where the rim is solid all round the opening and
+/// b's open ground lies behind it, so the opening is closed on its sides and leads nowhere but up.
+/// Returns whether it was opened. (`biome`: region b's.)
+fn open_cliff(st: &mut ST, biome: BiomeId, rows: &[usize], b: usize, low_elev: f64, high_elev: f64, carved: &mut U8a) -> bool {
     let w = st.w as i64;
     if rows.is_empty() {
-        return None;
+        return false;
     }
     let ground = style_of(biome).ground;
     let b16 = b as i16;
+    let levels = high_elev - low_elev;
+    let depth = flight_depth(&st.dim, (0, -1), levels) as usize;
+    // (a flight deeper than the rim runs on into b's open ground: those rows must be open too, as must the one it ends on)
+    let behind = depth.saturating_sub(rows.len()) as i64;
     let back = rows[rows.len() - 1] as i64 - w;
     for half in [2i64, 1] {
         let mut ok = true;
@@ -293,13 +297,15 @@ fn open_cliff(st: &mut ST, biome: BiomeId, rows: &[usize], b: usize, low_elev: f
                     break;
                 }
             }
-            let mut k = -half;
-            while k <= half && ok {
-                let t = back + k;
-                if truthy(&dim.solid, t) || truthy(&st.border, t) || get(&st.owner, t) != Some(b16) || truthy(&st.river, t) || (t >= 0 && st.barriers.contains_key(&(t as usize))) {
-                    ok = false;
+            for row in 0..=behind {
+                let mut k = -half;
+                while k <= half && ok {
+                    let t = back - row * w + k;
+                    if truthy(&dim.solid, t) || truthy(&st.border, t) || get(&st.owner, t) != Some(b16) || truthy(&st.river, t) || (t >= 0 && st.barriers.contains_key(&(t as usize))) {
+                        ok = false;
+                    }
+                    k += 1;
                 }
-                k += 1;
             }
         }
         if !ok {
@@ -319,15 +325,18 @@ fn open_cliff(st: &mut ST, biome: BiomeId, rows: &[usize], b: usize, low_elev: f
                 st.dim.elev[t] = low_elev as i8;
             }
         }
+        // the flight: its foot on the row `depth` rows from the top of the rim (or the rim's first)
+        let foot_row = rows[rows.len().saturating_sub(depth)] as i64;
         for k in -half..=half {
-            st.reserved[(back + k) as usize] = 1;
+            for t in lay_flight(&mut st.dim, (foot_row + k) as usize, (0, -1), levels, high_elev) {
+                carved[t] = 1;
+                st.reserved[t] = 1;
+                st.dim.deco[t] = D::NONE;
+                st.dim.region[t] = b16;
+            }
+            st.reserved[(back - behind * w + k) as usize] = 1;
         }
-        let mut out = vec![back as usize];
-        for k in 1..=half {
-            out.push((back - k) as usize);
-            out.push((back + k) as usize);
-        }
-        return Some(out);
+        return true;
     }
-    None
+    false
 }

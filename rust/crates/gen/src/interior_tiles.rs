@@ -15,6 +15,7 @@ use shape::tileset::can_hold;
 
 use crate::blueprint::{InteriorBP, ObjTpl};
 use crate::stack_base::{map_obj, new_dim, place};
+use crate::tile_util::{flight_depth, lay_flight};
 
 pub struct InteriorTiles {
     pub dim: Dimension,
@@ -221,17 +222,23 @@ pub fn realise_interior(bp: &InteriorBP, seed: u32) -> InteriorTiles {
         }]
         .cell;
         let line = if horizontal { col_x[qc % gw] - 1 } else { row_y[qc / gw] - 1 };
-        // rooms at different heights: the passage stays level up to the gate, then steps up or down
+        // rooms at different heights: a flight of stairs in the wall right before the gate, as deep as
+        // the face of that step (two tiles a level), with wall on both sides of it all the way
         let e_p = b.elev_of(if a_first { d.a } else { d.b });
         let e_q = b.elev_of(if a_first { d.b } else { d.a });
         let dir = if horizontal { Dir::E } else { Dir::S };
+        let fwd = if horizontal { (1, 0) } else { (0, 1) };
+        let up = if e_q > e_p { fwd } else { (-fwd.0, -fwd.1) };
+        let depth = if e_p != e_q { flight_depth(&b.dim, up, (e_q - e_p).abs()) } else { 0 };
+        // (the passage is at P's level before `split`, at Q's from it on; the flight is the `depth` tiles before the gate)
+        let split = if e_q > e_p { line - depth } else { line };
         for k in 0..width {
             let c = first + k;
             let from = if horizontal { p.x1 + 1 } else { p.y1 + 1 };
             let to = if horizontal { q.x0 - 1 } else { q.y0 - 1 };
             for s in from..=to {
                 let i = if horizontal { b.at(s, c) } else { b.at(c, s) };
-                b.floor(i, if s <= line { e_p } else { e_q });
+                b.floor(i, if s < split { e_p } else { e_q });
                 if d.gate == GateKind::Water {
                     b.dim.ground[i] = T::WATER; // a flooded passage: swim through
                 }
@@ -245,10 +252,10 @@ pub fn realise_interior(bp: &InteriorBP, seed: u32) -> InteriorTiles {
                 b.taken.insert(t);
             }
             if e_p != e_q {
-                let (x, y) = if horizontal { (line + 1, c) } else { (c, line + 1) };
-                let mut o = map_obj(format!("s.{}.{k}", d.edge_id), ObjKind::Stairs, x as usize, y as usize, "Stairs");
-                o.dir = Some(dir);
-                b.dim.objects.push(o);
+                // (its foot: the upper tile right above the step)
+                let s = if e_q > e_p { line - depth } else { line - 1 };
+                let foot = if horizontal { b.at(s, c) } else { b.at(c, s) };
+                lay_flight(&mut b.dim, foot, up, (e_q - e_p).abs(), e_p.max(e_q));
             }
         }
         let mid = first + ((width - 1) >> 1);
@@ -548,13 +555,11 @@ fn room_feature(b: &mut Build, rng: &mut Rng, ri: usize, r: Rect, dungeon: bool,
                         b.taken.insert(i as i64);
                     }
                 }
-                // the stairs: a walkable way down through the edge. They are the ledge's own height, so the
-                // ledge's top stays whole behind them and the edge beside them has no face into them; they
-                // meet the floor at their foot, where the stairs join the two heights.
-                for ey in [edge, edge + 1] {
-                    let i = b.at(sx, ey);
-                    b.dim.solid[i] = 0;
-                }
+                // the stairs: a flight down through the edge, laid over the face it would have (both rows),
+                // at the ledge's own height, so the ledge's top stays whole behind them and the edge beside
+                // them has no face into them; they come down to the floor at their foot.
+                let foot = b.at(sx, edge + 1);
+                lay_flight(&mut b.dim, foot, (0, -1), 1.0, e + 1.0);
                 // the walls behind it rise with it
                 for y in r.y0 - b.wt..=r.y0 + 2 {
                     for x in r.x0 - b.wt..=r.x1 + b.wt {
@@ -564,9 +569,6 @@ fn room_feature(b: &mut Build, rng: &mut Rng, ri: usize, r: Rect, dungeon: bool,
                         }
                     }
                 }
-                let mut o = map_obj(format!("s.ledge.{ri}"), ObjKind::Stairs, sx as usize, (edge + 1) as usize, "Stairs");
-                o.dir = Some(Dir::N);
-                b.dim.objects.push(o);
                 b.taken.insert((edge - 1) * b.w + sx);
                 b.taken.insert((edge + 2) * b.w + sx);
             }

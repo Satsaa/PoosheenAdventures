@@ -2,7 +2,7 @@
 
 use super::surface::{fit_of, has_top, lows_in, lows_of, over};
 use super::{at, field_of, game_pattern, is_wall_g, kind_at, levels_in, lift_at, lift_of, size, xy, Field, BANK_STEP, KIND, LOWEST_LEVEL};
-use content::{is_void, tile};
+use content::{is_stairs, is_void, tile};
 use pcore::types::Dimension;
 
 /// Where a thing stands on a tile: down its middle. A face along the tile's west or east side
@@ -59,7 +59,8 @@ pub fn level_at(dim: &Dimension, i: usize) -> bool {
 /// the void or the map's edge on one side has no face there and is not measured. Water or lava a
 /// bank's height below is not "lower": a bank is not a wall. (`extra`: the TS default is 0.)
 pub fn thin_pairs(dim: &Dimension, i: usize, extra: f64) -> Vec<(usize, usize, f64)> {
-    if kind_at(dim, i) & (3 | KIND::WALK) != 0 {
+    // (stairs are no place: they are laid over the face of the step they climb)
+    if kind_at(dim, i) & (3 | KIND::WALK) != 0 || is_stairs(dim.ground[i]) {
         return Vec::new();
     }
     let (w, h) = size(dim);

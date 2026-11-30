@@ -12,7 +12,7 @@
 
 use crate::shape::{bare_edge, corner_at, crowded, face_depth, faced_at, frozen_field, kind_at, level_at, lift_at, reach_at, short_face, step_mask, thin_at, wall_style, Corners, LOWEST_LEVEL, MAX_REACH};
 use canon::Canon;
-use content::{prop, tile, TileIs, TILES};
+use content::{is_stairs, prop, tile, TileIs, TILES};
 use indexmap::{IndexMap, IndexSet};
 use pcore::types::{DimKind, Dimension, ObjKind};
 use std::cell::Cell;
@@ -252,7 +252,8 @@ pub fn check_tiles(dim: &Dimension) -> Vec<TileIssue> {
                 if solid[j] != 0 || TILES.get(usize::from(ground[j])).map(|t| t.is) != Some(TileIs::Floor) || elev[j] == elev[i] {
                     continue;
                 }
-                if !joins_at(i) && !joins_at(j) {
+                // (a flight of stairs joins them: the step is the face its ground is laid over)
+                if !joins_at(i) && !joins_at(j) && !is_stairs(ground[i]) && !is_stairs(ground[j]) {
                     say(i, g.name.into(), "stairs: a height step lies between two tiles that can be walked on".into());
                 }
             }

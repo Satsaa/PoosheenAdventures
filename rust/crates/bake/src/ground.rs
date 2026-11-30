@@ -80,6 +80,7 @@ fn face_ramp(kind: FaceKind) -> &'static [&'static str] {
         FaceKind::Cave => &["#221c2c", "#2e263b", "#3b304b", "#4a3d5d"],
         FaceKind::Cloud => &["#7b8ac0", "#97a6d6", "#b8c5ec", "#dce4fb"],
         FaceKind::Wood => &["#1e1209", "#2e1c0e", "#432a15"],
+        FaceKind::Stairs => &["#26222e", "#3b3644", "#58526a", "#7a7390", "#9d97b2"],
         // (no ramp in the TS: those kinds never reach it)
         FaceKind::Water | FaceKind::Sea | FaceKind::Lava => panic!("FACE_RAMP has no {kind:?}"),
     }
@@ -319,6 +320,8 @@ pub fn ground_tile(g: u8, v: f64, scale: f64) -> Sprite {
 }
 
 pub const FACE_PX: f64 = 48.0;
+/// design px of face per step of a flight of stairs (a tread and its riser)
+const STEP_PX: f64 = 4.0;
 
 /// Cliff face strip (16 x 48) below a tile of ground g: lip of the top material, then the wall.
 pub fn face_strip(g: u8, v: f64, scale: f64) -> Sprite {
@@ -391,6 +394,19 @@ pub fn face_strip(g: u8, v: f64, scale: f64) -> Sprite {
                 nx = if pu < -0.5 { -0.6 } else if pu >= 0.5 { 0.6 } else { 0.0 };
                 if scale > 1.0 {
                     nx = pu * 0.6;
+                }
+            } else if kind == FaceKind::Stairs {
+                // treads and risers across the run, one step every STEP_PX down the face: the tread
+                // looks up (lit, its front edge brightest), the riser under it looks out and is in shade
+                let k = (r / STEP_PX).floor();
+                let u = r - k * STEP_PX;
+                let tread = u < STEP_PX - 1.0;
+                st = if tread { 2.6 + (hash_n((xi as i64 >> 2) as f64, k, seed) - 0.5) * 0.8 + (n1 - 0.5) * 0.6 } else { 0.6 };
+                if tread {
+                    nz = 0.9;
+                    if u >= STEP_PX - 2.0 {
+                        st += 1.0; // the nosing
+                    }
                 }
             } else if kind == FaceKind::Cloud {
                 st = 2.0 + (n1 - 0.5) * 2.0;

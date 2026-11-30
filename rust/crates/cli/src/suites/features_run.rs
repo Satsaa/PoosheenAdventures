@@ -102,7 +102,7 @@ pub fn measure(w: &World) -> [f64; 35] {
         sum_dims(w, |x| if some(&x.group) { count(&x.objects, |o| o.kind == ObjKind::Entrance && o.style.as_deref().unwrap_or("").starts_with("stairs")) } else { 0.0 }),
         tunnels.len() as f64,
         tunnels.iter().map(|x| count(&x.objects, |o| o.style.as_deref() == Some("exit"))).sum(),
-        sum_dims(w, |x| if x.kind == DimKind::Interior { count(&x.objects, |o| o.kind == ObjKind::Stairs) } else { 0.0 }),
+        sum_dims(w, |x| if x.kind == DimKind::Interior { x.ground.iter().filter(|&&g| content::is_stairs(g)).count() as f64 } else { 0.0 }),
         under.map_or(0.0, |u| {
             let mut levels: Vec<f64> = Vec::new();
             for r in u.regions.iter().filter(|r| r.biome != "river") {

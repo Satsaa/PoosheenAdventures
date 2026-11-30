@@ -20,7 +20,7 @@ pub use rules::*;
 pub use surface::*;
 
 use canon::Canon;
-use content::{is_void, tile, WallStyleName};
+use content::{is_stairs, is_void, tile, WallStyleName};
 use pcore::types::{DimKind, Dimension};
 use std::borrow::Cow;
 
@@ -271,7 +271,8 @@ pub const MIN_TOP: f64 = 4.0;
 pub fn is_liquid_g(g: u8) -> bool {
     tile(g).liquid
 }
-/// What a tile is for the shape: ground, nothing, liquid; plus the lip flag.
+/// What a tile is for the shape: ground, nothing, liquid; plus the lip flag. Stairs are walked on,
+/// but for the shape they are the face of the step they climb: never level walkable ground.
 pub fn kind_at(dim: &Dimension, i: usize) -> u8 {
     let g = dim.ground[i];
     let flag = |a: &Option<canon::U8a>| a.as_ref().and_then(|a| a.get(i)).is_some_and(|&v| v != 0);
@@ -280,7 +281,7 @@ pub fn kind_at(dim: &Dimension, i: usize) -> u8 {
     } else if is_liquid_g(g) {
         KIND::LIQUID
     } else {
-        (if flag(&dim.lip) { KIND::LIP } else { KIND::GROUND }) | (if dim.solid[i] != 0 { 0 } else { KIND::WALK }) | (if flag(&dim.cut) { KIND::CUT } else { 0 })
+        (if flag(&dim.lip) { KIND::LIP } else { KIND::GROUND }) | (if dim.solid[i] != 0 || is_stairs(g) { 0 } else { KIND::WALK }) | (if flag(&dim.cut) { KIND::CUT } else { 0 })
     }
 }
 

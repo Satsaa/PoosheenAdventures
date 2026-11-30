@@ -62,6 +62,8 @@ pub enum FaceKind {
     Cave,
     Cloud,
     Wood,
+    /** a flight of stairs: treads and risers across the run */
+    Stairs,
     Water,
     Sea,
     Lava,
@@ -272,7 +274,7 @@ const BOTH: &[WallMode] = &[WallMode::Room, WallMode::Outdoor];
 const COPING: &[&str] = &["#4a4458", "#6a6280", "#8a83a2", "#a8a2c0"];
 
 /// Every ground by id (ascending: the order grounds are baked and listed in); `TILES[g].id == g`.
-pub static TILES: [TileDef; 17] = [
+pub static TILES: [TileDef; 18] = [
     def(T::VOID, "Nothing", TileIs::None, ANY, BOTH, -1.0),
     TileDef {
         natural: true,
@@ -448,6 +450,19 @@ pub static TILES: [TileDef; 17] = [
         particles: Some(Emitter::Meadow { firefly: "rgb(170,255,120)" }),
         ..def(T::SWAMP, "Marsh", TileIs::Floor, &[Overworld], OUT, 5.0)
     },
+    TileDef {
+        // A flight of stairs: walkable ground laid over the whole face of a step, as deep as that face.
+        // The terrain model slopes it as it slopes the wall beside it (see `kind_at`), and its face
+        // texture is treads and risers, so it climbs the step where the wall would stand.
+        face: FaceKind::Stairs,
+        built: true,
+        shape: CornerShape::Chamfer,
+        corner_r: 0.0,
+        flip: false,
+        ramp: Some(&["#3b3644", "#58526a", "#7a7390", "#9d97b2"]),
+        bake: Some(BakeRecipe::Flagstones { size: 8.0 }),
+        ..def(T::STAIRS, "Stairs", TileIs::Floor, ANY, BOTH, -1.0)
+    },
 ];
 
 /// The registry entry of ground g (an id outside the table reads as stone).
@@ -461,6 +476,11 @@ pub static GROUND_IDS: std::sync::LazyLock<Vec<u8>> = std::sync::LazyLock::new(|
 /// the void beside and between maps: nothing there
 pub fn is_void(g: u8) -> bool {
     g == T::VOID
+}
+
+/// a flight of stairs: walkable, but shaped as the face of the step it climbs
+pub fn is_stairs(g: u8) -> bool {
+    g == T::STAIRS
 }
 
 /// land: neither nothing nor liquid
