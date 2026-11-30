@@ -508,11 +508,15 @@ impl<S: FrameSources> LitRenderer<S> {
         gl.uniform3fv_with_f32_array(pc.u("uHazeCol"), &f32s(&mood.haze_col));
         gl.draw_arrays(Gl::TRIANGLES, 0, 3);
         gl.bind_vertex_array(None);
-        if !self.err_logged {
-            let e = gl.get_error();
-            if e != 0 && !gl.is_context_lost() {
-                web_sys::console::warn_1(&format!("GL error 0x{e:x}").into());
-                self.err_logged = true;
+        // (GL errors are looked for on the first frame and then every 600 frames, not every frame)
+        if let Some(n) = self.err_check {
+            self.err_check = Some(if n == 0 { 600 } else { n - 1 });
+            if n == 0 {
+                let e = gl.get_error();
+                if e != 0 && !gl.is_context_lost() {
+                    web_sys::console::warn_1(&format!("GL error 0x{e:x}").into());
+                    self.err_check = None;
+                }
             }
         }
     }

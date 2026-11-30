@@ -146,7 +146,10 @@ pub struct LitRenderer<S: FrameSources> {
     b_fbo: Vec<WebGlFramebuffer>,
     hdr: bool,
     seed: f64,
-    err_logged: bool,
+    /// frames until the next glGetError: it waits for the GPU to finish everything sent so far, so a
+    /// frame that asks stalls (badly on phones, where the GPU runs in another process); None once one
+    /// error has been reported
+    err_check: Option<u32>,
     point_data: Vec<f32>,
     chunk_inst: InstBuf,
     prop_inst: InstBuf,
@@ -252,7 +255,7 @@ impl<S: FrameSources> LitRenderer<S> {
             b_fbo: vec![],
             hdr: false,
             seed: 1.0,
-            err_logged: false,
+            err_check: Some(0),
             point_data: vec![0.0; 7 * 320],
             chunk_inst: InstBuf::new(),
             prop_inst: InstBuf::new(),
