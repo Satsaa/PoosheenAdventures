@@ -52,8 +52,8 @@ pub fn level_at(dim: &Dimension, i: usize) -> bool {
 
 /// A raised place is never smaller than its walls plus one tile of top: across, the west face,
 /// a tile of top and the east face; up and down, the north face, a tile of top and the south
-/// face. Each face as deep as the step at its end needs: at the normal step outdoors that is 3 by 4
-/// tiles (the south face is two tiles), indoors 5 by 5; a step twice as high, twice the faces.
+/// face. Each face as deep as the step at its end needs: for a step of one level outdoors that is 3
+/// by 4 tiles (the south face is two tiles), indoors 3 by 3; a step twice as high, twice the faces.
 /// For the raised ground tile i is part of, this gives each direction in which it falls short:
 /// the two lower tiles just beyond its ends, and how many tiles are missing. Ground that ends at
 /// the void or the map's edge on one side has no face there and is not measured. Water or lava a

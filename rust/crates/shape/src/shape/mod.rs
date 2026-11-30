@@ -159,9 +159,9 @@ pub struct WallStyles {
     pub outdoor: WallStyle,
     /** built walls under the open sky (a castle's ramparts and towers): the same depths, rectangular */
     pub rampart: WallStyle,
-    /** caves and the underworld: two tiles all round, rounded off */
+    /** caves and the underworld: one tile all round, rounded off */
     pub cave: WallStyle,
-    /** built rooms (dungeons, houses): two tiles all round, rectangular */
+    /** built rooms (dungeons, houses): one tile all round, rectangular */
     pub built: WallStyle,
 }
 impl WallStyles {
@@ -178,8 +178,8 @@ impl WallStyles {
 pub const WALL_STYLES: WallStyles = WallStyles {
     outdoor: WallStyle { north: 1.0, south: 2.0, side: 1.0, corners: Corners::Cut },
     rampart: WallStyle { north: 1.0, south: 2.0, side: 1.0, corners: Corners::Square },
-    cave: WallStyle { north: 2.0, south: 2.0, side: 2.0, corners: Corners::Cut },
-    built: WallStyle { north: 2.0, south: 2.0, side: 2.0, corners: Corners::Square },
+    cave: WallStyle { north: 1.0, south: 1.0, side: 1.0, corners: Corners::Cut },
+    built: WallStyle { north: 1.0, south: 1.0, side: 1.0, corners: Corners::Square },
 };
 /// Which row of the wall table raised ground of this material follows on this kind of map.
 pub fn wall_style(kind: DimKind, ground: u8) -> WallStyle {
@@ -208,23 +208,13 @@ pub const DEFAULT_WALLS: WallShape = WallShape {
 ///  3 "lip": the face that looks south as in the map's own pattern, the others a thin bevel.
 ///
 /// Every map has pattern 1 or 2; a tile can ask for the lip, and steps down to water use it.
-/// The sizes in `s` are a face's at the map's normal step ([`normal_step`]): a room's wall one level
-/// over its floor, a cliff two levels high outdoors. A face is that deep per normal step, so a step
-/// of more levels has a deeper face and one of fewer a shallower one. `floor`: the lift in px of
+/// The sizes in `s` are a face's per level of the step, in whole tiles: outdoors 1 tile looking
+/// north, east or west and 2 looking south, in a room or cave 1 every way. A step of more levels
+/// has a face that many times as deep. `floor`: the lift in px of
 /// the map's lowest ground ([`floor_of`]). (`s`: the TS default is [`DEFAULT_WALLS`].)
 pub fn patterns_for(kind: DimKind, s: &WallShape, floor: f64) -> WallPatterns {
-    let n = normal_step(kind);
-    let main: WallPattern = if wall_mode(kind) == WallMode::Room { [s.room / n, 0.0, s.room / n, s.room / n] } else { [s.south / n, 0.0, s.north / n, s.side / n] };
-    WallPatterns { main, lip: [main[0] * n, main[1], s.lip, s.lip], floor }
-}
-/// How many levels the normal step of a kind of map spans: the step its wall sizes are given for.
-/// Indoors a wall stands one level over its floor; outdoors a cliff is two levels high.
-pub fn normal_step(kind: DimKind) -> f64 {
-    if wall_mode(kind) == WallMode::Room {
-        1.0
-    } else {
-        2.0
-    }
+    let main: WallPattern = if wall_mode(kind) == WallMode::Room { [s.room, 0.0, s.room, s.room] } else { [s.south, 0.0, s.north, s.side] };
+    WallPatterns { main, lip: [main[0], main[1], s.lip, s.lip], floor }
 }
 /// Lift in px of the lowest level on a map: no ground on it is lower. (Read straight off the levels,
 /// the void's among them.)

@@ -38,7 +38,7 @@ struct Rect {
 }
 
 /// How thick the walls between rooms are, in tiles. Each height difference is separated by its
-/// wall: indoors a face runs two tiles for every level it falls, and walls stand at one height all
+/// wall: indoors a face runs as many tiles as the wall table gives rooms for every level it falls (one), and walls stand at one height all
 /// through the building, one level above its highest floor and one more where a room may have a
 /// ledge. So the wall between two rooms on the lowest floor carries a face that deep on either
 /// side, with a tile of top between and one to spare (for the inner corners and the doorways).
@@ -47,7 +47,8 @@ struct Rect {
 fn wall_thickness(bp: &InteriorBP) -> i64 {
     let (lo, hi) = elev_range(bp);
     let levels = (hi - lo) as i64 + 1 + i64::from(ledge_raises(bp));
-    2 * (2 * levels) + 2
+    let per = (shape::shape::DEFAULT_WALLS.room / 16.0) as i64;
+    2 * (per * levels) + 2
 }
 
 /// The lowest and the highest floor of the building.
@@ -529,8 +530,10 @@ fn room_feature(b: &mut Build, rng: &mut Rng, ri: usize, r: Rect, dungeon: bool,
             // the back of the room is a ledge one step up. Its edge is a row that cannot be walked
             // (a height step never lies between two walkable tiles) with a gap for the stairs. Only
             // where no door or stair comes in at that height, so every passage still meets level floor.
+            // (the edge is as deep as the face the ledge shows into the room, which looks south: the wall table's depth for one level)
+            let deep = flight_depth(&b.dim, (0, -1), 1.0);
             let mut clear = true;
-            for y in r.y0..=r.y0 + 3 {
+            for y in r.y0..=r.y0 + 1 + deep {
                 for x in r.x0..=r.x1 {
                     if b.taken.contains(&(y * b.w + x)) {
                         clear = false;
@@ -540,26 +543,27 @@ fn room_feature(b: &mut Build, rng: &mut Rng, ri: usize, r: Rect, dungeon: bool,
             if clear {
                 let e = b.elev_of(ri);
                 let sx = i64::from(rng.range((r.x0 + 1) as i32, (r.x1 - 1) as i32));
+                // (two rows of top, then the edge)
                 let edge = r.y0 + 2;
-                // (the edge is two rows deep: the ledge's face looks south into the room, and that is two tiles)
-                for y in r.y0..=edge + 1 {
+                let foot = edge + deep - 1;
+                for y in r.y0..=foot {
                     for x in r.x0..=r.x1 {
                         let i = b.at(x, y);
                         b.dim.elev[i] = (e + 1.0) as i8;
                     }
                 }
-                for ey in [edge, edge + 1] {
+                for ey in edge..=foot {
                     for x in r.x0..=r.x1 {
                         let i = b.at(x, ey);
                         b.dim.solid[i] = 1;
                         b.taken.insert(i as i64);
                     }
                 }
-                // the stairs: a flight down through the edge, laid over the face it would have (both rows),
+                // the stairs: a flight down through the edge, laid over the face it would have (all its rows),
                 // at the ledge's own height, so the ledge's top stays whole behind them and the edge beside
                 // them has no face into them; they come down to the floor at their foot.
-                let foot = b.at(sx, edge + 1);
-                lay_flight(&mut b.dim, foot, (0, -1), 1.0, e + 1.0);
+                let foot_i = b.at(sx, foot);
+                lay_flight(&mut b.dim, foot_i, (0, -1), 1.0, e + 1.0);
                 // the walls behind it rise with it
                 for y in r.y0 - b.wt..=r.y0 + 2 {
                     for x in r.x0 - b.wt..=r.x1 + b.wt {
@@ -570,7 +574,7 @@ fn room_feature(b: &mut Build, rng: &mut Rng, ri: usize, r: Rect, dungeon: bool,
                     }
                 }
                 b.taken.insert((edge - 1) * b.w + sx);
-                b.taken.insert((edge + 2) * b.w + sx);
+                b.taken.insert((foot + 1) * b.w + sx);
             }
         }
         "corners" => {

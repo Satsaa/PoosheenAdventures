@@ -230,7 +230,7 @@ pub static BIOME_DEFS: &[(BiomeId, BiomeDef)] = &[
             ground: T::STONE,
             rim: &[],
             rim_ground: Some(T::WALL),
-            rim_rise: Some(2.0),
+            rim_rise: Some(1.0),
             solid: &[D::PILLAR],
             soft: &[D::TUFT],
             density: 0.01,

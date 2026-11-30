@@ -108,13 +108,18 @@ impl ST {
     }
 }
 
-/// How deep a cave's face is for each level it falls: two tiles.
-pub(crate) const CAVE_FACE: i64 = 2;
+/// How deep a cave's face is for each level it falls, in tiles: the deepest side of the cave wall
+/// style (one tile all round).
+pub(crate) const CAVE_FACE: i64 = {
+    let c = shape::shape::WALL_STYLES.cave;
+    let m = if c.south > c.north { c.south } else { c.north };
+    (if m > c.side { m } else { c.side }) as i64
+};
 
 /// How deep the wall of a cave region at `elev` is on the side toward ground at `below`. Every
 /// region's wall stands one level above its own floor, so its face toward its own floor is one level
 /// deep; toward lower ground (a lower region's wall, or water) the wall carries the face for the
-/// whole drop, two tiles a level. Toward ground as high or higher it carries nothing: that ground's
+/// whole drop, `CAVE_FACE` tiles a level. Toward ground as high or higher it carries nothing: that ground's
 /// own wall carries the face.
 pub(crate) fn cave_drop(elev: f64, below: f64) -> i64 {
     CAVE_FACE * (elev - below).max(0.0) as i64

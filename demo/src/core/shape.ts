@@ -62,10 +62,10 @@ export const WALL_STYLES = {
   outdoor: { north: 1, south: 2, side: 1, corners: 'cut' },
   /** built walls under the open sky (a castle's ramparts and towers): the same depths, rectangular */
   rampart: { north: 1, south: 2, side: 1, corners: 'square' },
-  /** caves and the underworld: two tiles all round, rounded off */
-  cave: { north: 2, south: 2, side: 2, corners: 'cut' },
-  /** built rooms (dungeons, houses): two tiles all round, rectangular */
-  built: { north: 2, south: 2, side: 2, corners: 'square' },
+  /** caves and the underworld: one tile all round, rounded off */
+  cave: { north: 1, south: 1, side: 1, corners: 'cut' },
+  /** built rooms (dungeons, houses): one tile all round, rectangular */
+  built: { north: 1, south: 1, side: 1, corners: 'square' },
 } as const satisfies Record<string, WallStyle>;
 /** Which row of the wall table raised ground of this material follows on this kind of map. */
 export function wallStyle(kind: DimKind, ground: number): WallStyle {

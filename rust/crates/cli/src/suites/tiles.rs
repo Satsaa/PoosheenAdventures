@@ -211,14 +211,14 @@ pub fn run(seeds: Range<usize>, log: &mut Log) {
         }
     }
     log.line(format!("generated worlds with warnings: {warned}/{n}"));
-    // what the wall table promises, for every level a face falls: outdoors one tile facing south and half a
-    // tile the other ways (a common cliff, two levels, is two tiles and one); two tiles all round in rooms and caves
+    // what the wall table promises, for every level a face falls: outdoors two tiles facing south and one
+    // tile the other ways; one tile all round in rooms and caves
     log.line("wall face depth in tiles, every straight stretch of wall in these worlds (depth: how many):");
     let (mut off_size, mut all_faces) = (0.0, 0.0);
     depth.sort_by(|a, b| a.0.cmp(&b.0));
     for (k, m) in &depth {
         let levels: f64 = k.rsplit(", ").next().and_then(|s| s.split(' ').next()).and_then(|s| s.parse().ok()).expect("levels");
-        let per = if k.starts_with("rooms") { 2.0 } else if k.contains("south") { 1.0 } else { 0.5 };
+        let per = if k.contains("south") && !k.starts_with("rooms") { 2.0 } else { 1.0 };
         let want = per * levels;
         let total: f64 = m.iter().map(|e| e.1).sum();
         let ok = m.iter().find(|e| e.0 == want).map_or(0.0, |e| e.1);

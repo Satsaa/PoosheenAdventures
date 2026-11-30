@@ -71,11 +71,11 @@ for (let i = 0; i < N; i++) {
   if (issues.length && warned++ < 3) console.log('  tiles' + i, summariseIssues(issues).join('; '));
 }
 console.log(`generated worlds with warnings: ${warned}/${N}`);
-// what the wall table promises: outdoors two tiles facing south and one tile the other ways; two tiles all round in rooms and caves
+// what the wall table promises: outdoors two tiles facing south and one tile the other ways; one tile all round in rooms and caves
 console.log('wall face depth in tiles, every straight stretch of wall in these worlds (depth: how many):');
 let offSize = 0, allFaces = 0;
 for (const [k, m] of [...depth].sort()) {
-  const want = k.startsWith('rooms') || k.endsWith('south') ? 2 : 1, total = [...m.values()].reduce((a, b) => a + b, 0), ok = m.get(want) ?? 0;
+  const want = k.endsWith('south') && !k.startsWith('rooms') ? 2 : 1, total = [...m.values()].reduce((a, b) => a + b, 0), ok = m.get(want) ?? 0;
   allFaces += total; offSize += total - ok;
   console.log(`  ${k.padEnd(32)} wanted ${want}: ${ok} of ${total} (${((ok / total) * 100).toFixed(1)}%)` + (ok < total ? '  others: ' + [...m].filter(([q]) => q !== want).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([q, c]) => `${q} x${c}`).join(', ') : ''));
 }
@@ -172,15 +172,15 @@ const sketch = (rows: string[], kind: Dimension['kind'] = 'overworld'): Dimensio
   return d;
 };
 const block = (bw: number, bh: number): string[] => { const pad = '.'.repeat(bw + 4); return [pad, pad, ...Array.from({ length: bh }, () => '..' + '#'.repeat(bw) + '..'), pad, pad, pad]; };
-// [name, map, too small outdoors (walls 1 + 1 top + 1 across, 1 + 1 + 2 down), too small in rooms (2 + 1 + 2 both ways)]
+// [name, map, too small outdoors (walls 1 + 1 top + 1 across, 1 + 1 + 2 down), too small in rooms (1 + 1 + 1 both ways)]
 const shapes: [string, string[], boolean, boolean][] = [
   ['a lone hill', block(1, 1), true, true],
   ['a ridge running east', block(6, 1), true, true],
   ['a ridge running south', block(1, 6), true, true],
   ['a wall two tiles thick', block(6, 2), true, true],
-  ['a block of 3 x 3', block(3, 3), true, true],
-  ['a block of 3 x 4', block(3, 4), false, true],
-  ['a block of 4 x 4', block(4, 4), false, true],
+  ['a block of 3 x 3', block(3, 3), true, false],
+  ['a block of 3 x 4', block(3, 4), false, false],
+  ['a block of 4 x 4', block(4, 4), false, false],
   ['a block of 5 x 5', block(5, 5), false, false],
   ['a wall with nothing behind it', ['......', '......', '######', '      ', '      '], false, false],
   ['a causeway between two waters', ['~~~~~~', '~~~~~~', '======', '~~~~~~', '~~~~~~'], false, false],

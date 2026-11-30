@@ -87,7 +87,7 @@ export const BIOME_DEFS: Record<string, BiomeDef> = {
   magma: { ground: T.CAVE, rim: [], rimGround: T.CAVEWALL, solid: [D.STALAG], soft: [], density: 0.02, pond: T.LAVA, lavaShare: 0.07, molten: true },
   // built places: a castle stands on the screen grid inside straight stone walls; a town is a meadow with streets
   castle: {
-    ground: T.STONE, rim: [], rimGround: T.WALL, rimRise: 2, solid: [D.PILLAR], soft: [D.TUFT], density: 0.01,
+    ground: T.STONE, rim: [], rimGround: T.WALL, rimRise: 1, solid: [D.PILLAR], soft: [D.TUFT], density: 0.01,
     under: { id: 'cavern', name: 'Castle Catacombs', color: '#6b5a48' },
   },
   town: {

@@ -8,7 +8,7 @@ use canon::{I16a, I32a, I8a, U8a};
 use content::{tile, WaterKind, D, T};
 use gen::settle::settle_tiles;
 use pcore::types::{DimKind, Dimension, ObjKind, World};
-use shape::shape::{faced_at, level_at, lift_at, normal_step};
+use shape::shape::{faced_at, level_at, lift_at};
 use shape::tileset::{check_tiles, tile_ctx};
 
 type Lines = Vec<(bool, String)>;
@@ -115,10 +115,13 @@ fn dungeon_floor() -> Lines {
     let mut out = Vec::new();
     let mut d = over(fresh());
     let w = d.w;
-    // (a block of 3 by 4, the smallest raised place there may be: anything smaller is tidied away, which is another rule's business)
-    let free = |k: usize| d.solid[k] == 0 && tile(d.ground[k]).natural && !near_object(&d, k);
+    // (a block of 3 by 4, the smallest raised place there may be outdoors: anything smaller is tidied away, which is another rule's business;
+    // on open natural ground, and whatever stands on or beside it moved off, so nothing but the floor is reported)
+    let free = |k: usize| d.solid[k] == 0 && tile(d.ground[k]).natural;
     let around = |k: usize| (-1..=4).all(|r: i64| (-1..=3).all(|c: i64| free((k as i64 + r * w as i64 + c) as usize)));
     let i = find(&d, |k| k > 2 * w && k < w * (d.h - 6) && around(k)).expect("no such tile");
+    let (x0, y0) = ((i % w) as f64, (i / w) as f64);
+    d.objects.retain(|o| !(o.x > x0 - 3.0 && o.x < x0 + 5.0 && o.y > y0 - 3.0 && o.y < y0 + 6.0));
     for r in 0..4 {
         for c in 0..3 {
             let k = i + r * w + c;
@@ -191,9 +194,9 @@ fn sketch(rows: &[String], kind: DimKind) -> Dimension {
                 '~' => T::WATER,
                 _ => T::STONE,
             };
-            // (raised ground stands a common step above the low ground: the step the wall table's sizes are for)
+            // (raised ground stands one level above the low ground: the step the wall table's sizes are for)
             d.elev[i] = match ch {
-                '#' => 1 + normal_step(kind) as i8,
+                '#' => 2,
                 '=' => 2,
                 '~' => 0,
                 _ => 1,
@@ -219,15 +222,15 @@ fn rows(r: &[&str]) -> Vec<String> {
 /// 3. the size rule: a raised place has room for its walls and a tile of top, or the checker says so;
 ///    and ground one can walk on is level whatever stands beside it
 pub fn sketches() -> Lines {
-    // [name, map, too small outdoors (walls 1 + 1 top + 1 across, 1 + 1 + 2 down), too small in rooms (2 + 1 + 2 both ways)]
+    // [name, map, too small outdoors (walls 1 + 1 top + 1 across, 1 + 1 + 2 down), too small in rooms (1 + 1 + 1 both ways)]
     let shapes: Vec<(&str, Vec<String>, bool, bool)> = vec![
         ("a lone hill", block(1, 1), true, true),
         ("a ridge running east", block(6, 1), true, true),
         ("a ridge running south", block(1, 6), true, true),
         ("a wall two tiles thick", block(6, 2), true, true),
-        ("a block of 3 x 3", block(3, 3), true, true),
-        ("a block of 3 x 4", block(3, 4), false, true),
-        ("a block of 4 x 4", block(4, 4), false, true),
+        ("a block of 3 x 3", block(3, 3), true, false),
+        ("a block of 3 x 4", block(3, 4), false, false),
+        ("a block of 4 x 4", block(4, 4), false, false),
         ("a block of 5 x 5", block(5, 5), false, false),
         ("a wall with nothing behind it", rows(&["......", "......", "######", "      ", "      "]), false, false),
         ("a causeway between two waters", rows(&["~~~~~~", "~~~~~~", "======", "~~~~~~", "~~~~~~"]), false, false),
