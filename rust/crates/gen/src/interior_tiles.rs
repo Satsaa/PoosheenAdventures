@@ -37,18 +37,23 @@ struct Rect {
     y1: i64,
 }
 
-/// How thick the walls between rooms are, in tiles. Each height difference is separated by its
-/// wall: indoors a face runs as many tiles as the wall table gives rooms for every level it falls (one), and walls stand at one height all
-/// through the building, one level above its highest floor and one more where a room may have a
-/// ledge. So the wall between two rooms on the lowest floor carries a face that deep on either
-/// side, with a tile of top between and one to spare (for the inner corners and the doorways).
-/// The floors of one building have no rooms at different heights and the same setting for ledges,
-/// so they are all as thick and their grids still line up.
+/// How thick the walls between rooms are, in tiles. A wall stands one level above the floor it
+/// faces, so every face in a building is one level deep (as many tiles as the wall table gives
+/// rooms for a level: one). Between floors at different heights the wall's top steps down from the
+/// higher wall to the lower one, a face of its own for every level between them. So a wall carries
+/// a face on either side, a tile of top on either side of its step and the step itself, plus a tile
+/// to spare (for the inner corners and the doorways). The floors of one building have no rooms at
+/// different heights and the same setting for ledges, so they are all as thick and their grids
+/// still line up.
 fn wall_thickness(bp: &InteriorBP) -> i64 {
     let (lo, hi) = elev_range(bp);
-    let levels = (hi - lo) as i64 + 1 + i64::from(ledge_raises(bp));
+    let span = (hi - lo) as i64 + i64::from(bp.heights == Some(true));
     let per = (shape::shape::DEFAULT_WALLS.room / 16.0) as i64;
-    2 * (per * levels) + 2
+    if span == 0 {
+        2 * per + 2
+    } else {
+        per * (2 + span) + 3
+    }
 }
 
 /// The lowest and the highest floor of the building.
@@ -56,18 +61,6 @@ fn elev_range(bp: &InteriorBP) -> (f64, f64) {
     let elev = |r: &crate::blueprint::RoomBP| r.elev.unwrap_or(0.0);
     let hi = bp.rooms.iter().map(elev).fold(0.0, f64::max);
     (bp.rooms.iter().map(elev).fold(hi, f64::min), hi)
-}
-
-/// The most levels a wall stands above the floor below it: its face is then as deep as the drawing
-/// looks for lower ground (`MAX_REACH` tiles, two a level).
-const MOST_LEVELS: f64 = 3.0;
-
-/// May a ledge raise the walls above the rest (a ledge in the highest room does: the walls behind
-/// it rise a level above it)? Only while the walls still stand at most MOST_LEVELS above the lowest
-/// floor; otherwise ledges go only in rooms below the highest, under walls as high as they are anyway.
-fn ledge_raises(bp: &InteriorBP) -> bool {
-    let (lo, hi) = elev_range(bp);
-    bp.heights == Some(true) && hi - lo + 2.0 <= MOST_LEVELS
 }
 
 /// what each style of interior is built of (content/places.ts)
@@ -84,8 +77,6 @@ struct Build<'a> {
     st: &'static InteriorDef,
     dim: Dimension,
     w: i64,
-    /// the walls' thickness (`wall_thickness`)
-    wt: i64,
     taken: HashSet<i64>, // (only asked, never iterated)
     bp: &'a InteriorBP,
 }
@@ -139,8 +130,7 @@ pub fn realise_interior(bp: &InteriorBP, seed: u32) -> InteriorTiles {
         row_y.push(h);
         h += r + WT;
     }
-    let n = (w * h) as usize;
-    let mut b = Build { st, dim: new_dim(&bp.id, &bp.name, DimKind::Interior, w as usize, h as usize, 12, 10, None), w, wt: WT, taken: HashSet::new(), bp };
+    let mut b = Build { st, dim: new_dim(&bp.id, &bp.name, DimKind::Interior, w as usize, h as usize, 12, 10, None), w, taken: HashSet::new(), bp };
     let mut anchors: IndexMap<usize, LocId> = IndexMap::new();
     let mut barriers: IndexMap<usize, String> = IndexMap::new();
     let stairs = bp.stairs.as_deref().unwrap_or(&[]);
@@ -161,13 +151,11 @@ pub fn realise_interior(bp: &InteriorBP, seed: u32) -> InteriorTiles {
         let (cx, cy) = (room.cell % gw, room.cell / gw);
         let (x_, y_, cw, ch) = (col_x[cx], row_y[cy], col_w[cx], row_h[cy]);
         let e = b.elev_of(ri);
-        // (a wall shared with a higher room keeps the higher top)
+        // (how high each wall stands is settled once every floor is laid: `rest_walls`)
         for y in y_ - WT..y_ + ch + WT {
             for x in x_ - WT..x_ + cw + WT {
                 let i = b.at(x, y);
-                let was = if b.dim.ground[i] == st.wall { b.dim.elev[i] } else { 0 };
                 b.wall(i, e);
-                b.dim.elev[i] = b.dim.elev[i].max(was);
                 b.dim.region[i] = ri as i16;
             }
         }
@@ -421,20 +409,38 @@ pub fn realise_interior(bp: &InteriorBP, seed: u32) -> InteriorTiles {
             drop(&mut b, &room.objs, r.y0 + m, r.y1 - m);
         }
     }
-    // walls stand at one height all through a building or a cave, above its highest floor: walls of
-    // rooms on different levels are then one wall, not a stack of narrow steps
-    let mut top = 0;
-    for i in 0..n {
-        if b.dim.ground[i] == st.wall && b.dim.elev[i] > top {
-            top = b.dim.elev[i];
-        }
-    }
-    for i in 0..n {
-        if b.dim.ground[i] == st.wall {
-            b.dim.elev[i] = top;
-        }
-    }
+    // every wall stands one level above the floor it faces: a raised floor raises only the walls
+    // round it, and between floors at two heights the wall's top steps (its thickness has room)
+    rest_walls(&mut b.dim, st.wall);
     InteriorTiles { dim: b.dim, exit, exits, barriers, anchors }
+}
+
+/// Sets the height of every wall tile: one level above the floors it faces. A floor's wall reaches
+/// as far as its face, a tile of top, and the face of the step down to the rock beyond (as many
+/// tiles as the wall table gives rooms for a level, so many a level); where it reaches from floors
+/// at two heights, the higher wins. Rock no floor's wall reaches stands one level above the lowest
+/// floor, so a raised room raises only the walls round it. (`wall_thickness` leaves room for both.)
+fn rest_walls(dim: &mut Dimension, wall: u8) {
+    let (w, h) = (dim.w as i64, dim.h as i64);
+    let per = (shape::shape::DEFAULT_WALLS.room / 16.0) as i64;
+    let floor = |i: usize| dim.ground[i] != wall;
+    let lo = (0..dim.ground.len()).filter(|&i| floor(i)).map(|i| dim.elev[i]).min().unwrap_or(0);
+    let mut top = vec![lo + 1; dim.ground.len()];
+    for i in (0..dim.ground.len()).filter(|&i| floor(i)) {
+        let (x, y) = (i as i64 % w, i as i64 / w);
+        let reach = per + 1 + per * i64::from(dim.elev[i] - lo);
+        for ny in (y - reach).max(0)..=(y + reach).min(h - 1) {
+            for nx in (x - reach).max(0)..=(x + reach).min(w - 1) {
+                let j = (ny * w + nx) as usize;
+                top[j] = top[j].max(dim.elev[i] + 1);
+            }
+        }
+    }
+    for (i, t) in top.into_iter().enumerate() {
+        if dim.ground[i] == wall {
+            dim.elev[i] = t;
+        }
+    }
 }
 
 /// The feature of a room with no river through it: pillars, rows of them, a pool or a pit, a
@@ -459,7 +465,7 @@ fn room_feature(b: &mut Build, rng: &mut Rng, ri: usize, r: Rect, dungeon: bool,
         }
         "corners" => 2.0,
         "ledge" => {
-            if heights && roomy && (ledge_raises(bp) || b.elev_of(ri) + 1.0 <= elev_range(bp).1 - 1.0 + 1e-9) {
+            if heights && roomy {
                 if cave {
                     3.0
                 } else {
@@ -564,15 +570,6 @@ fn room_feature(b: &mut Build, rng: &mut Rng, ri: usize, r: Rect, dungeon: bool,
                 // them has no face into them; they come down to the floor at their foot.
                 let foot_i = b.at(sx, foot);
                 lay_flight(&mut b.dim, foot_i, (0, -1), 1.0, e + 1.0);
-                // the walls behind it rise with it
-                for y in r.y0 - b.wt..=r.y0 + 2 {
-                    for x in r.x0 - b.wt..=r.x1 + b.wt {
-                        let i = b.at(x, y);
-                        if b.dim.ground[i] == b.st.wall {
-                            b.dim.elev[i] = f64::from(b.dim.elev[i]).max(e + 2.0) as i8;
-                        }
-                    }
-                }
                 b.taken.insert((edge - 1) * b.w + sx);
                 b.taken.insert((foot + 1) * b.w + sx);
             }
