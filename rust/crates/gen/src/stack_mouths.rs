@@ -3,7 +3,7 @@
 
 use content::{is_building, is_void, tile, D, T};
 use pcore::types::{DimKind, Dir, GateKind, ObjKind};
-use shape::shape::level_at;
+use shape::shape::{field_of, level_at, lift_at, MAX_REACH};
 
 use crate::blueprint::{Ctx, Feature};
 use crate::stack_base::{get, map_obj, place, truthy, Dock, ST};
@@ -102,7 +102,10 @@ pub(crate) fn cliff_mouth(st: &mut ST, r: usize, pts: &[Pt]) -> Option<Pt> {
 /// free-standing alcove.
 pub(crate) fn rim_alcove(st: &mut ST, r: usize, f: &Feature) -> bool {
     let Feature::Pocket { edge_id, gate, req, label, loc, obj } = f else { unreachable!() };
-    let w = st.w as i64;
+    let (w, h) = (st.w as i64, st.h as i64);
+    // how many tiles a face runs down a step of dL px
+    let pat = field_of(&st.dim).pat;
+    let run = |d_l: f64| (pat.deepest(d_l) / 16.0).ceil() as i64;
     for gi in 0..st.interior[r].len() {
         let g = st.interior[r][gi] as i64;
         if st.reserved[g as usize] != 0 || st.dim.solid[g as usize] != 0 {
@@ -130,6 +133,26 @@ pub(crate) fn rim_alcove(st: &mut ST, r: usize, f: &Feature) -> bool {
             let level = level_at(&st.dim, cu);
             (st.dim.solid[cu], st.dim.ground[cu], st.dim.elev[cu]) = was;
             if !level {
+                continue;
+            }
+            // the wall around it keeps a top: the face from the alcove's floor into the wall, a tile of top,
+            // and the face of any lower ground beyond, each as deep as its step, fit between the two
+            let top = lift_at(&st.dim, cu);
+            let ra = run(top - lift_at(&st.dim, gu));
+            let far = ra + 1 + i64::from(MAX_REACH);
+            let (cx, cy) = (c % w, c / w);
+            let crowded = (-far..=far).any(|oy| {
+                (-far..=far).any(|ox| {
+                    let (qx, qy) = (cx + ox, cy + oy);
+                    if ox * dx + oy * dy < 0 || qx < 0 || qy < 0 || qx >= w || qy >= h {
+                        return false;
+                    }
+                    let q = (qy * w + qx) as usize;
+                    let lq = lift_at(&st.dim, q);
+                    lq < top && !is_void(st.dim.ground[q]) && ox.abs().max(oy.abs()) < ra + 2 + run(top - lq)
+                })
+            });
+            if crowded {
                 continue;
             }
             // the gate tile must sit on a straight edge of open ground, so taking it cuts nothing off

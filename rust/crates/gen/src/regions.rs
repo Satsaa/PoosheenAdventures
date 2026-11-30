@@ -190,10 +190,12 @@ pub fn tunnel(ctx: &mut Ctx, rng: &mut Rng, a: RegionId, b: RegionId, gate: &Gat
     let n = rng.range(2, 3) as usize;
     let node = hnode(ctx, &id, HKind::Place, &name, child_seed(aseed, &id), HMeta { place_kind: Some("tunnel".into()), dim: Some(id.clone()), ..Default::default() });
     ctx.node_mut(node).needs = gate.req.clone();
-    // heights: from one mouth's level to the other's; a level tunnel may still hump in the middle
+    // heights: from one mouth's level to the other's; a level tunnel may still hump in the middle.
+    // (At most two levels apart: the walls stand a level above the highest floor, and a wall more than
+    // three levels above the lowest would have a face deeper than the drawing looks for lower ground.)
     let base = ra.elev.min(rb.elev);
-    let ea = (ra.elev - base).min(3.0);
-    let eb = (rb.elev - base).min(3.0);
+    let ea = (ra.elev - base).min(2.0);
+    let eb = (rb.elev - base).min(2.0);
     let heights = ctx.settings.cave_heights;
     let hump = if heights && ea == eb && n == 3 && rng.chance(0.5) { 1.0 } else { 0.0 };
     let mut rooms: Vec<RoomBP> = Vec::new();

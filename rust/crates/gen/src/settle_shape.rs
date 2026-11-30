@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use canon::U8a;
 use content::{is_building, is_void, tile, D, T};
 use pcore::types::{DimKind, Dimension};
-use shape::shape::{bare_edge, corner_at, cuts_of, diag_depth, field_of, is_wall_g, level_at, lift_at, short_face, step_mask, thin_at, thin_pairs, top_share, wall_style, Corners};
+use shape::shape::{bare_edge, corner_at, crowded, MAX_REACH, cuts_of, diag_depth, field_of, is_wall_g, level_at, levels_in, lift_at, short_face, step_mask, thin_at, thin_pairs, top_share, wall_style, Corners};
 
 use crate::settle::{raise, sea_level, spare, Terrain};
 
@@ -158,9 +158,22 @@ pub fn settle_shape(dim: &mut Dimension, keep_tile: &dyn Fn(usize) -> bool, gate
     let deepen = |dim: &mut Dimension, lowered: &HashSet<usize>| -> bool {
         let mut any = false;
         let cand = near_steps(dim, 1); // (a face that is cut short, or an edge without a wall, has lower ground right beside it)
+        // (a walkable tile in a face's way: lower ground lies within a face's reach of it, along the diagonals too)
+        let far = near_steps(dim, MAX_REACH);
         for _pass in 0..3 {
             let mut changed = false;
             for i in 0..n {
+                if far[i] != 0 && dim.solid[i] == 0 && !is_void(dim.ground[i]) && !tile(dim.ground[i]).bridge && bare_edge(dim, i) < 0 && crowded(&field_of(dim), i) >= 0 {
+                    // this tile closes and takes the face. (Not the lower ground coming up instead: it is
+                    // a face's reach away, and raising it there leaves a sliver that only comes down again.)
+                    if !keep(dim, i) && spare(dim, i) {
+                        dim.solid[i] = 1;
+                        dim.zone[i] = -1;
+                        dim.deco[i] = D::NONE;
+                        changed = true;
+                        continue;
+                    }
+                }
                 if cand[i] == 0 || is_void(dim.ground[i]) {
                     continue;
                 }
@@ -515,13 +528,15 @@ fn trim_cave_edge(dim: &mut Dimension, keep: &dyn Fn(&Dimension, usize) -> bool)
             }
             let (x, y) = ((i % w) as i64, (i / w) as i64);
             let l = lift_at(dim, i);
-            // (lower ground within the two tiles a cave's face is deep: all face. None that near: all
-            // top. Only where a diagonal face reaches part of the way in is it measured.)
+            // (lower ground straight across from it within the depth of its face, two tiles a level in a
+            // cave: all face. None near enough for its face to reach the tile: all top. Only where a face
+            // reaches part of the way in, along a diagonal, is it measured.)
             let mut top = 16.0;
             let mut near = false;
-            let mut dy = -3;
-            while dy <= 3 && top != 0.0 {
-                for dx in -3..=3i64 {
+            let r = MAX_REACH as i64 + 1;
+            let mut dy = -r;
+            while dy <= r && top != 0.0 {
+                for dx in -r..=r {
                     let (xx, yy) = (x + dx, y + dy);
                     if xx < 0 || yy < 0 || xx >= w as i64 || yy >= h as i64 {
                         continue;
@@ -530,13 +545,13 @@ fn trim_cave_edge(dim: &mut Dimension, keep: &dyn Fn(&Dimension, usize) -> bool)
                     if is_void(dim.ground[j]) || lift_at(dim, j) >= l {
                         continue;
                     }
-                    let m = dx.abs() + dy.abs();
-                    if m <= 2 {
+                    let run = 2 * levels_in(l - lift_at(dim, j)) as i64;
+                    if (dx == 0 || dy == 0) && dx.abs() + dy.abs() <= run {
                         top = 0.0;
                         break;
                     }
-                    if m == 3 && dx != 0 && dy != 0 {
-                        near = true; // (a diagonal face reaches part of the way in)
+                    if dx.abs().max(dy.abs()) <= run {
+                        near = true; // (a face reaches part of the way in)
                     }
                 }
                 dy += 1;

@@ -36,8 +36,37 @@ struct Rect {
     y1: i64,
 }
 
-/// wall thickness in tiles
-const WT: i64 = 6;
+/// How thick the walls between rooms are, in tiles. Each height difference is separated by its
+/// wall: indoors a face runs two tiles for every level it falls, and walls stand at one height all
+/// through the building, one level above its highest floor and one more where a room may have a
+/// ledge. So the wall between two rooms on the lowest floor carries a face that deep on either
+/// side, with a tile of top between and one to spare (for the inner corners and the doorways).
+/// The floors of one building have no rooms at different heights and the same setting for ledges,
+/// so they are all as thick and their grids still line up.
+fn wall_thickness(bp: &InteriorBP) -> i64 {
+    let (lo, hi) = elev_range(bp);
+    let levels = (hi - lo) as i64 + 1 + i64::from(ledge_raises(bp));
+    2 * (2 * levels) + 2
+}
+
+/// The lowest and the highest floor of the building.
+fn elev_range(bp: &InteriorBP) -> (f64, f64) {
+    let elev = |r: &crate::blueprint::RoomBP| r.elev.unwrap_or(0.0);
+    let hi = bp.rooms.iter().map(elev).fold(0.0, f64::max);
+    (bp.rooms.iter().map(elev).fold(hi, f64::min), hi)
+}
+
+/// The most levels a wall stands above the floor below it: its face is then as deep as the drawing
+/// looks for lower ground (`MAX_REACH` tiles, two a level).
+const MOST_LEVELS: f64 = 3.0;
+
+/// May a ledge raise the walls above the rest (a ledge in the highest room does: the walls behind
+/// it rise a level above it)? Only while the walls still stand at most MOST_LEVELS above the lowest
+/// floor; otherwise ledges go only in rooms below the highest, under walls as high as they are anyway.
+fn ledge_raises(bp: &InteriorBP) -> bool {
+    let (lo, hi) = elev_range(bp);
+    bp.heights == Some(true) && hi - lo + 2.0 <= MOST_LEVELS
+}
 
 /// what each style of interior is built of (content/places.ts)
 fn style_of(s: PlaceStyle) -> &'static InteriorDef {
@@ -53,6 +82,8 @@ struct Build<'a> {
     st: &'static InteriorDef,
     dim: Dimension,
     w: i64,
+    /// the walls' thickness (`wall_thickness`)
+    wt: i64,
     taken: HashSet<i64>, // (only asked, never iterated)
     bp: &'a InteriorBP,
 }
@@ -94,6 +125,8 @@ pub fn realise_interior(bp: &InteriorBP, seed: u32) -> InteriorTiles {
     let row_h: Vec<i64> = (0..bp.gh).map(|_| if dungeon { i64::from(grid.range(6, 9)) } else { 8 }).collect();
     //    Walls are WT tiles thick: every side of a room shows its wall as a face that leans away
     //    from the floor, and a wall needs the depth for a face on either side of it.
+    #[allow(non_snake_case)]
+    let WT = wall_thickness(bp);
     let (mut col_x, mut row_y) = (Vec::new(), Vec::new());
     let (mut w, mut h) = (WT, WT);
     for &c in &col_w {
@@ -105,7 +138,7 @@ pub fn realise_interior(bp: &InteriorBP, seed: u32) -> InteriorTiles {
         h += r + WT;
     }
     let n = (w * h) as usize;
-    let mut b = Build { st, dim: new_dim(&bp.id, &bp.name, DimKind::Interior, w as usize, h as usize, 12, 10, None), w, taken: HashSet::new(), bp };
+    let mut b = Build { st, dim: new_dim(&bp.id, &bp.name, DimKind::Interior, w as usize, h as usize, 12, 10, None), w, wt: WT, taken: HashSet::new(), bp };
     let mut anchors: IndexMap<usize, LocId> = IndexMap::new();
     let mut barriers: IndexMap<usize, String> = IndexMap::new();
     let stairs = bp.stairs.as_deref().unwrap_or(&[]);
@@ -418,7 +451,7 @@ fn room_feature(b: &mut Build, rng: &mut Rng, ri: usize, r: Rect, dungeon: bool,
         }
         "corners" => 2.0,
         "ledge" => {
-            if heights && roomy {
+            if heights && roomy && (ledge_raises(bp) || b.elev_of(ri) + 1.0 <= elev_range(bp).1 - 1.0 + 1e-9) {
                 if cave {
                     3.0
                 } else {
@@ -522,8 +555,8 @@ fn room_feature(b: &mut Build, rng: &mut Rng, ri: usize, r: Rect, dungeon: bool,
                     b.dim.elev[i] = e as i8;
                 }
                 // the walls behind it rise with it
-                for y in r.y0 - WT..=r.y0 + 2 {
-                    for x in r.x0 - WT..=r.x1 + WT {
+                for y in r.y0 - b.wt..=r.y0 + 2 {
+                    for x in r.x0 - b.wt..=r.x1 + b.wt {
                         let i = b.at(x, y);
                         if b.dim.ground[i] == b.st.wall {
                             b.dim.elev[i] = f64::from(b.dim.elev[i]).max(e + 2.0) as i8;

@@ -10,7 +10,7 @@
 //!   - the generator's tidy-up (`gen/settle.ts`) asks the same questions and applies the
 //!     fix the table names (remove the prop, or swap it for a low one).
 
-use crate::shape::{bare_edge, corner_at, face_depth, faced_at, kind_at, level_at, lift_at, short_face, step_mask, thin_at, wall_style, Corners};
+use crate::shape::{bare_edge, corner_at, crowded, face_depth, faced_at, frozen_field, kind_at, level_at, lift_at, reach_at, short_face, step_mask, thin_at, wall_style, Corners, LOWEST_LEVEL, MAX_REACH};
 use canon::Canon;
 use content::{prop, tile, TileIs, TILES};
 use indexmap::{IndexMap, IndexSet};
@@ -170,7 +170,8 @@ pub fn check_tiles(dim: &Dimension) -> Vec<TileIssue> {
     }
     let held_at = |i: usize| held[i];
     let joins_at = |i: usize| c.joins.contains(&i);
-    let near = step_mask(dim, 5);
+    let near = step_mask(dim, MAX_REACH);
+    let field = frozen_field(dim);
     let at_where = match dim.kind {
         DimKind::Interior => "an interior",
         DimKind::Overworld => "the overworld",
@@ -185,6 +186,12 @@ pub fn check_tiles(dim: &Dimension) -> Vec<TileIssue> {
         };
         if g.is == TileIs::None {
             continue;
+        }
+        if elev[i] < LOWEST_LEVEL {
+            say(i, g.name.into(), format!("to be at level {LOWEST_LEVEL} or higher: no ground is lower"));
+        }
+        if near[i] == 1 && reach_at(&field, i) > MAX_REACH {
+            say(i, g.name.into(), format!("a step it can draw: lower ground within {MAX_REACH} tiles is all the drawing looks at, and the face of this one reaches further"));
         }
         if !g.on.contains(&dim.kind) {
             say(i, g.name.into(), format!("to be on a map it belongs on (not {at_where})"));
@@ -206,7 +213,8 @@ pub fn check_tiles(dim: &Dimension) -> Vec<TileIssue> {
                 let b = short_face(dim, i, dx, dy);
                 // (so does a gate's own tile: closed ground that belongs to a zone)
                 if b >= 0 && !held_at(b as usize) && !held_at(i) && dim.zone[i] < 0 {
-                    say(i, g.name.into(), format!("closed ground {} tiles deep behind its wall face: walkable ground begins before the face ends", face_depth(dim, dx, dy, crate::shape::LIFT_PX)));
+                    let f = ((i % w) as i64 + i64::from(dx) + (i / w) as i64 * w as i64 + i64::from(dy) * w as i64) as usize;
+                    say(i, g.name.into(), format!("closed ground {} tiles deep behind its wall face: walkable ground begins before the face ends", face_depth(dim, dx, dy, lift_at(dim, i) - lift_at(dim, f))));
                     break;
                 }
             }
@@ -221,6 +229,17 @@ pub fn check_tiles(dim: &Dimension) -> Vec<TileIssue> {
             let f = bare_edge(dim, i);
             if f >= 0 && !held_at(f as usize) && !joins_at(f as usize) && solid[f as usize] != 0 {
                 say(i, g.name.into(), "a wall under its edge: it can be walked on and the ground right beside it is lower, with no closed ground between for the wall".into());
+            }
+            // (where stairs or a ledge join the two heights, or something stands at the foot, the face gives way to it)
+            let f = crowded(&field, i);
+            // (nor where stairs or a gate stand between this tile and the lower ground: the step there is theirs)
+            let toward = |f: usize| {
+                let (x0, x1) = ((i % w).min(f % w), (i % w).max(f % w));
+                let (y0, y1) = ((i / w).min(f / w), (i / w).max(f / w));
+                (y0..=y1).any(|y| (x0..=x1).any(|x| joins_at(y * w + x)))
+            };
+            if f >= 0 && !held_at(f as usize) && !toward(f as usize) {
+                say(i, g.name.into(), "room for the walls around it: lower ground nearby is closer than the face of its step reaches, so the face would run on under it".into());
             }
         }
         // a step between two walkable tiles is only passable, and only drawn right, with something that joins them

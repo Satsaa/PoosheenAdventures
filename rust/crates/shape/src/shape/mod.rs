@@ -77,12 +77,45 @@ pub fn wall_mode(kind: DimKind) -> WallMode {
 }
 
 /// (south, unused, north, sideways): how far into the raised ground each face reaches, in px.
-/// A footprint, not a size on screen: it is the same whatever the height of the step.
+/// A footprint, not a size on screen. In `main` it is per level of the step: a face spans the
+/// difference in height linearly, so the faces of a map all have the same slope and a step two
+/// levels high has a face twice as deep as a step one level high. In `lip` it is the same whatever
+/// the height of the step (a lip is a bevel along a step down to water, not a wall).
 pub type WallPattern = [f64; 4];
 #[derive(Canon, Clone, Copy, Debug, PartialEq)]
 pub struct WallPatterns {
     pub main: WallPattern,
     pub lip: WallPattern,
+    /// lift in px of the lowest ground on the map: no face is deeper than the step down to it, so
+    /// it bounds how far away lower ground can still shape a tile (see [`WallPatterns::reach`])
+    pub floor: f64,
+}
+/// How many levels a step of `d_l` px spans, as its face counts them: at least one. The boost of
+/// wall material is left out: a wall one level over its floor is one level, as is a floor one level
+/// over another, and a floor over a wall counts the levels between their tops.
+pub fn levels_in(d_l: f64) -> f64 {
+    (d_l / LIFT_PX + LEVEL_ROUND).floor().max(1.0)
+}
+/// (lift_of rounds every level to whole px, so a step of k levels is within a px of k * LIFT_PX,
+/// and with the boost of wall material on top up to WALL_BOOST * LIFT_PX + 1 more: anything between
+/// 1 / LIFT_PX and 1 - WALL_BOOST - 1 / LIFT_PX counts every such step right)
+const LEVEL_ROUND: f64 = 0.2;
+impl WallPatterns {
+    /// The deepest face a tile `d` px above the floor of the map can have, in px.
+    pub fn deepest(&self, d: f64) -> f64 {
+        if d <= 0.0 {
+            return 0.0;
+        }
+        let most = |p: &WallPattern| p.iter().copied().fold(0.0, f64::max);
+        (most(&self.main) * levels_in(d)).max(most(&self.lip)).max(BANK_RUN)
+    }
+    /// How many tiles away lower ground can still shape a tile whose top is at `l`: the run of the
+    /// deepest face it can have, in whole tiles (a face from ground k tiles away reaches the tile
+    /// when (k - 1) * 16 is less than its run; the cut half of a tile cut at 45 degrees reaches no
+    /// further than its whole tile would).
+    pub fn reach(&self, l: f64) -> i32 {
+        (self.deepest(l - self.floor) / 16.0 - 1e-9).ceil().max(0.0) as i32
+    }
 }
 /// Face sizes in px (a tile is 16).
 #[derive(Canon, Clone, Copy, Debug, PartialEq)]
@@ -175,10 +208,41 @@ pub const DEFAULT_WALLS: WallShape = WallShape {
 ///  3 "lip": the face that looks south as in the map's own pattern, the others a thin bevel.
 ///
 /// Every map has pattern 1 or 2; a tile can ask for the lip, and steps down to water use it.
-/// (`s`: the TS default is [`DEFAULT_WALLS`].)
-pub fn patterns_for(kind: DimKind, s: &WallShape) -> WallPatterns {
-    let main: WallPattern = if wall_mode(kind) == WallMode::Room { [s.room, 0.0, s.room, s.room] } else { [s.south, 0.0, s.north, s.side] };
-    WallPatterns { main, lip: [main[0], main[1], s.lip, s.lip] }
+/// The sizes in `s` are a face's at the map's normal step ([`normal_step`]): a room's wall one level
+/// over its floor, a cliff two levels high outdoors. A face is that deep per normal step, so a step
+/// of more levels has a deeper face and one of fewer a shallower one. `floor`: the lift in px of
+/// the map's lowest ground ([`floor_of`]). (`s`: the TS default is [`DEFAULT_WALLS`].)
+pub fn patterns_for(kind: DimKind, s: &WallShape, floor: f64) -> WallPatterns {
+    let n = normal_step(kind);
+    let main: WallPattern = if wall_mode(kind) == WallMode::Room { [s.room / n, 0.0, s.room / n, s.room / n] } else { [s.south / n, 0.0, s.north / n, s.side / n] };
+    WallPatterns { main, lip: [main[0] * n, main[1], s.lip, s.lip], floor }
+}
+/// How many levels the normal step of a kind of map spans: the step its wall sizes are given for.
+/// Indoors a wall stands one level over its floor; outdoors a cliff is two levels high.
+pub fn normal_step(kind: DimKind) -> f64 {
+    if wall_mode(kind) == WallMode::Room {
+        1.0
+    } else {
+        2.0
+    }
+}
+/// Lift in px of the lowest level on a map: no ground on it is lower. (Read straight off the levels,
+/// the void's among them.)
+pub fn floor_of(dim: &Dimension) -> f64 {
+    dim.elev.iter().copied().min().map_or(0.0, |e| lift_of(f64::from(e)))
+}
+/// No map has ground below level 0 (the tile check reports any that does): the floor of every map
+/// at most, for questions asked of a map that is still changing, where working its own out at every
+/// look would cost more than the few tiles more it makes them look at.
+pub const LOWEST_LEVEL: i8 = 0;
+/// The same, from lifts and kinds worked out before.
+pub fn floor_px(lift_px: &[i16], kind: &[u8]) -> f64 {
+    let low = lift_px.iter().zip(kind).filter(|(_, &k)| k & 3 != KIND::VOID).map(|(&l, _)| f64::from(l)).fold(f64::INFINITY, f64::min);
+    if low.is_finite() {
+        low
+    } else {
+        0.0
+    }
 }
 
 // ---------------------------------------------------------------- tile kinds
@@ -221,11 +285,13 @@ pub fn kind_at(dim: &Dimension, i: usize) -> u8 {
 }
 
 /// Per tile: its kind, and whether it has lower ground within reach of a slope (precomputed for drawing).
+/// (The reach is the game's own walls': the graphics settings only ever make faces smaller.)
 pub fn tile_kinds(dim: &Dimension, lift_px: &[i16]) -> Vec<u8> {
     let (w, h) = size(dim);
     let n = (w * h) as usize;
     let lift = |j: usize| f64::from(lift_px[j]);
     let mut kind: Vec<u8> = (0..n).map(|i| kind_at(dim, i)).collect();
+    let pat = game_walls(dim.kind, floor_px(lift_px, &kind));
     for y in 0..h {
         for x in 0..w {
             let i = at(x, y, w);
@@ -233,7 +299,7 @@ pub fn tile_kinds(dim: &Dimension, lift_px: &[i16]) -> Vec<u8> {
                 continue; // liquid and nothing have no sloped sides
             }
             let walk = (kind[i] & KIND::WALK) != 0; // walkable ground only banks into liquid right beside it
-            let r = if walk { 1 } else { REACH };
+            let r = if walk { 1 } else { pat.reach(lift(i)) };
             let mut sloped = (kind[i] & KIND::CUT) != 0;
             let mut dy = -r;
             while dy <= r && !sloped {
@@ -303,14 +369,20 @@ impl<'a> Field<'a> {
     }
 }
 
-/// how many tiles away lower ground can still shape a tile: the deepest face is three tiles
-pub const REACH: i32 = 3;
-pub(crate) const MAX_RUN: f64 = (REACH * 16) as f64;
+/// The most tiles away lower ground can shape a tile on any map: what the drawing reads around a
+/// tile (SPRITE_FS's neighbourhood). The generator keeps every step within it (the tile check
+/// reports one that is not): indoors three levels, a tunnel's floors two apart under a wall one
+/// level higher still.
+pub const MAX_REACH: i32 = 6;
 
 /// A map as the model sees it at the game's own face sizes: for rules, placement and checks
-/// (`GAME_WALLS[kind]`).
-pub(crate) fn game_walls(kind: DimKind) -> WallPatterns {
-    patterns_for(kind, &DEFAULT_WALLS)
+/// (`GAME_WALLS[kind]`), with its floor at `floor` px.
+pub fn game_walls(kind: DimKind, floor: f64) -> WallPatterns {
+    patterns_for(kind, &DEFAULT_WALLS, floor)
+}
+/// The game's own face depths per level on a kind of map (`game_walls(kind, _).main`).
+pub(crate) fn game_pattern(kind: DimKind) -> WallPattern {
+    game_walls(kind, 0.0).main
 }
 /// The same, with every tile's height and kind worked out once: for passes that ask about the whole of a map that no longer changes.
 pub fn frozen_field(dim: &Dimension) -> Field<'static> {
@@ -318,11 +390,17 @@ pub fn frozen_field(dim: &Dimension) -> Field<'static> {
     let n = (w * h) as usize;
     let lift: Vec<i16> = (0..n).map(|i| lift_at(dim, i) as i16).collect();
     let kind: Vec<u8> = (0..n).map(|i| kind_at(dim, i)).collect();
-    Field { w, h, pat: game_walls(dim.kind), tiles: Tiles::Worked { lift: Cow::Owned(lift), kind: Cow::Owned(kind) } }
+    let floor = floor_px(&lift, &kind);
+    Field { w, h, pat: game_walls(dim.kind, floor), tiles: Tiles::Worked { lift: Cow::Owned(lift), kind: Cow::Owned(kind) } }
 }
+/// The map as it is at every look (it may still be changing: its floor is taken to be LOWEST_LEVEL).
 pub fn field_of(dim: &Dimension) -> Field<'_> {
     let (w, h) = size(dim);
-    Field { w, h, pat: game_walls(dim.kind), tiles: Tiles::Live(dim) }
+    Field { w, h, pat: live_walls(dim.kind), tiles: Tiles::Live(dim) }
+}
+/// The game's walls on a map that may still be changing: its floor at LOWEST_LEVEL.
+pub(crate) fn live_walls(kind: DimKind) -> WallPatterns {
+    game_walls(kind, lift_of(f64::from(LOWEST_LEVEL)))
 }
 
 // ---- for drawing: everything per tile worked out once

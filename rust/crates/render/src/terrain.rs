@@ -14,7 +14,7 @@ use std::collections::HashMap;
 // Here: the face sizes the graphics settings choose (the picture may differ from the rules'
 // defaults, the model never does).
 pub use shape::shape::{is_wall_g, surface_px, tile_fits, tile_kinds, WallPattern, WallPatterns, WallShape, KIND};
-use shape::shape::{patterns_for, ve_at, DEFAULT_WALLS};
+use shape::shape::{floor_of, patterns_for, ve_at, DEFAULT_WALLS};
 
 pub struct DimRender<'a> {
     pub dim: &'a Dimension,
@@ -233,7 +233,7 @@ thread_local! {
 }
 
 pub fn wall_patterns(dim: &Dimension) -> WallPatterns {
-    WALL_SHAPE.with(|s| patterns_for(dim.kind, &s.borrow()))
+    WALL_SHAPE.with(|s| patterns_for(dim.kind, &s.borrow(), floor_of(dim)))
 }
 
 /// Returns true if the shape changed, in which case layouts and terrain chunks must be rebuilt.

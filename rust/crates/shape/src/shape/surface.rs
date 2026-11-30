@@ -1,14 +1,16 @@
 //! `core/shape.ts`, the surface: lower ground around a tile, the height of every point of it, and
 //! how its faces are fitted.
 
-use super::{at, Field, BANK_RUN, BANK_STEP, KIND, MAX_RUN, MIN_TOP, REACH};
+use super::{at, levels_in, Field, BANK_RUN, BANK_STEP, KIND, MAX_REACH, MIN_TOP};
 use canon::Canon;
 
 const NO_FIT: bool = true;
 
 /// The run in px of a face of this tile toward a neighbour `d_l` px lower, before fitting.
-/// It is the depth the wall table gives, whatever the height of the step: the map is drawn as a
-/// flat grid of tiles, so a face covers exactly the tiles it stands on.
+/// It is the depth the wall table gives per level, times the levels of the step: a face spans the
+/// difference in height linearly, so every face of a map has the same slope. The map is drawn as a
+/// flat grid of tiles, so a face covers exactly the tiles it stands on. (A lip is a bevel: the same
+/// whatever the step.)
 fn run_of(f: &Field, lip: bool, sideways: bool, south: bool, kq: u8, d_l: f64, walk: bool) -> f64 {
     // into water or lava on its own level: a bank. A real step down to water is a wall like any other.
     if kq == KIND::LIQUID && d_l <= BANK_STEP {
@@ -18,7 +20,12 @@ fn run_of(f: &Field, lip: bool, sideways: bool, south: bool, kq: u8, d_l: f64, w
         return 0.0;
     }
     let w = if lip { &f.pat.lip } else { &f.pat.main };
-    MAX_RUN.min(if sideways { w[3] } else if south { w[0] } else { w[2] })
+    let per = if sideways { w[3] } else if south { w[0] } else { w[2] };
+    if lip {
+        per
+    } else {
+        per * levels_in(d_l)
+    }
 }
 
 /// One piece of lower ground, as far as a tile's surface is concerned: a whole tile, or the cut
@@ -71,14 +78,21 @@ pub fn cuts_of(f: &Field, qx: i32, qy: i32) -> Vec<(i32, i32, f64, bool)> {
 
 /// Everything lower than tile (x, y) within a face's reach, looked up once.
 pub fn lows_of(f: &Field, x: i32, y: i32) -> Vec<Low> {
+    let walk = (f.kind(at(x, y, f.w)) & KIND::WALK) != 0;
+    lows_in(f, x, y, walk, true)
+}
+/// The same as though the tile were walkable or not (`walk`), with or without the banks into
+/// liquid on its own level (`banks`).
+pub(crate) fn lows_in(f: &Field, x: i32, y: i32, walk: bool, banks: bool) -> Vec<Low> {
     let (w, h) = (f.w, f.h);
     let i = at(x, y, w);
     let l = f.lift(i);
     let lip = (f.kind(i) & KIND::LIP) != 0;
-    let walk = (f.kind(i) & KIND::WALK) != 0;
     let mut out = Vec::new();
-    for j in -REACH..=REACH {
-        for k in -REACH..=REACH {
+    // (walkable ground only banks into liquid, a bank's run from it)
+    let r = if walk { 1 } else { f.pat.reach(l) };
+    for j in -r..=r {
+        for k in -r..=r {
             let (xx, yy) = (x + k, y + j);
             if xx < 0 || yy < 0 || xx >= w || yy >= h {
                 continue;
@@ -93,7 +107,8 @@ pub fn lows_of(f: &Field, x: i32, y: i32) -> Vec<Low> {
                 if j == 0 && k == 0 {
                     continue;
                 }
-                if walk && (kq != KIND::LIQUID || l - lq > BANK_STEP) {
+                let bank = kq == KIND::LIQUID && l - lq <= BANK_STEP;
+                if (walk && !bank) || (bank && !banks) {
                     continue;
                 }
                 // lower ground diagonally beside this tile, reached past two tiles that are cut at 45 degrees:
@@ -117,21 +132,27 @@ pub fn lows_of(f: &Field, x: i32, y: i32) -> Vec<Low> {
             }
             // ground at least as high that is cut at 45 degrees: its cut half is lower ground too,
             // and the wall follows the diagonal
-            if (f.kind(q) & KIND::CUT) == 0 || j.abs() > 2 || k.abs() > 2 {
+            if (f.kind(q) & KIND::CUT) == 0 {
                 continue;
             }
             for (sx, sy, lc, bank) in cuts_of(f, xx, yy) {
-                if lc >= l || (walk && !bank) {
+                if lc >= l || (walk && !bank) || (bank && !banks) {
                     continue;
                 }
                 let kc = if bank { KIND::LIQUID } else { KIND::GROUND };
+                let rx = run_of(f, lip, true, false, kc, l - lc, walk);
+                let ry = run_of(f, lip, false, sy > 0, kc, l - lc, walk);
+                // (a cut half reaches no further than its whole tile would: past that, it changes nothing here)
+                if f64::from(k.abs() - 1) * 16.0 >= rx || f64::from(j.abs() - 1) * 16.0 >= ry {
+                    continue;
+                }
                 out.push(Low {
                     ox: f64::from(k * 16),
                     oy: f64::from(j * 16),
                     lq: lc,
                     d_l: l - lc,
-                    rx: run_of(f, lip, true, false, kc, l - lc, walk),
-                    ry: run_of(f, lip, false, sy > 0, kc, l - lc, walk),
+                    rx,
+                    ry,
                     cx: Some(f64::from(k * 16 + if sx > 0 { 16 } else { 0 })),
                     cy: Some(f64::from(j * 16 + if sy > 0 { 16 } else { 0 })),
                 });
@@ -139,6 +160,16 @@ pub fn lows_of(f: &Field, x: i32, y: i32) -> Vec<Low> {
         }
     }
     out
+}
+
+/// How many tiles away the farthest lower ground that shapes tile i is (0: none does). Asked only
+/// where the map's floor lets a face reach past MAX_REACH: below that, it is within it anyway.
+pub fn reach_at(f: &Field, i: usize) -> i32 {
+    if f.kind(i) & (3 | KIND::WALK) != 0 || f.pat.reach(f.lift(i)) <= MAX_REACH {
+        return 0;
+    }
+    let (x, y) = (i as i32 % f.w, i as i32 / f.w);
+    lows_of(f, x, y).iter().map(|q| ((q.ox / 16.0).abs() as i32).max((q.oy / 16.0).abs() as i32)).max().unwrap_or(0)
 }
 
 /// How far point (px, py) is into the face of `q`, with the runs scaled by (sx, sy): (dx, dy, d,
@@ -251,7 +282,7 @@ fn axis_fit(f: &Field, x: i32, y: i32) -> (f64, f64) {
     // how far the raised ground goes one way, and the run of the face at its end: lower ground ends
     // it with a face, nothing (the void, the map edge) without one; over two tiles away does not matter
     let end = |dx: i32, dy: i32| -> Option<(f64, f64)> {
-        for k in 1..=REACH {
+        for k in 1..=f.pat.reach(l) {
             let (xx, yy) = (x + dx * k, y + dy * k);
             if xx < 0 || yy < 0 || xx >= w || yy >= h {
                 return Some((f64::from(k), 0.0));

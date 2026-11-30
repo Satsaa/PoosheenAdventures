@@ -309,7 +309,7 @@ pub fn face_code(dir: u8, frac: f64, rise: f64, run: f64) -> [u8; 2] {
     let across = if dir >= 5 { run / (0.354 * std::f64::consts::SQRT_2) } else { run };
     let dist = frac * across / 16.0;
     let lean = (libm::atan2(rise, run.max(0.01)) / std::f64::consts::FRAC_PI_2 * 30.0 + 0.5).floor().clamp(0.0, 30.0) as u8 + 1;
-    let half = (dist * 2.0 + 0.5).floor().clamp(0.0, 7.0) as u8;
+    let half = (dist * 2.0 + 0.5).floor().clamp(0.0, 15.0) as u8;
     [(dir - 1) * 32 + lean, 1 + half * 16]
 }
 

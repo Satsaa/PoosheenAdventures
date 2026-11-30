@@ -318,7 +318,7 @@ void main() {
            : fdir == 5 ? vec2(1.0, -1.0) : fdir == 6 ? vec2(1.0, 1.0) : fdir == 7 ? vec2(-1.0, 1.0) : vec2(-1.0, -1.0);
     vec2 nH = normalize(s);
     vec2 S0 = vec2(X, Ys);
-    float foot = floor(dot(s, S0) + length(s) * float((matRaw >> 4) & 7) * 0.5 + 0.5);
+    float foot = floor(dot(s, S0) + length(s) * float((matRaw >> 4) & 15) * 0.5 + 0.5);
     W = vec3(S0 + s * (foot - dot(s, S0)) / dot(s, s), h * uDepth);
     // The face stands only along the part of that line where the raised ground does end there: a
     // straight face where the tile behind the line is raised to the face's top and the tile in front is
@@ -395,7 +395,7 @@ void main() {
   float ao = 1.0 - min(occ * 0.55, 0.6) * uContact / 0.6;
   vec3 amb = mix(uAmbBot, uAmbTop, N.z * 0.5 + 0.5) * ao * uAmbK;
   // dynamic objects (chests, doors, NPCs, gates) get a lift + rim so they stay easy to spot
-  float isObj = matRaw >= 128 ? 1.0 : 0.0;
+  float isObj = !face && matRaw >= 128 ? 1.0 : 0.0;   // (a wall face keeps its distance from its foot in the high bits)
   amb += vec3(0.3, 0.28, 0.34) * isObj;
   vec3 key = uKeyCol * uSunK * toon(max(nl, 0.0)) * sh;
   vec3 V = vec3(0.0, 0.7071, 0.7071);

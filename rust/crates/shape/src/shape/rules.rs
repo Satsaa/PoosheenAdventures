@@ -1,7 +1,7 @@
 //! `core/shape.ts`, for rules: straight from a map.
 
-use super::surface::{fit_of, has_top, lows_of, over};
-use super::{at, field_of, game_walls, is_wall_g, kind_at, lift_at, size, xy, Field, BANK_STEP, KIND, MAX_RUN, REACH};
+use super::surface::{fit_of, has_top, lows_in, lows_of, over};
+use super::{at, field_of, game_pattern, is_wall_g, kind_at, levels_in, lift_at, lift_of, size, xy, Field, BANK_STEP, KIND, LOWEST_LEVEL};
 use content::{is_void, tile};
 use pcore::types::Dimension;
 
@@ -10,18 +10,19 @@ use pcore::types::Dimension;
 /// comes across from the north or south does.
 const FOOTPRINT: [(f64, f64); 3] = [(8.0, 8.0), (8.0, 4.0), (8.0, 12.0)];
 /// Is anything within a face's reach of the tile lower than it? Most tiles: no, and then they are simply flat.
-fn lower_near(dim: &Dimension, i: usize) -> bool {
-    let (w, h) = size(dim);
+fn lower_near(f: &Field, i: usize) -> bool {
+    let (w, h) = (f.w, f.h);
     let (x, y) = xy(i, w);
-    let l = lift_at(dim, i);
-    for dy in -REACH..=REACH {
-        for dx in -REACH..=REACH {
+    let l = f.lift(i);
+    let r = f.pat.reach(l);
+    for dy in -r..=r {
+        for dx in -r..=r {
             let (xx, yy) = (x + dx, y + dy);
             if xx < 0 || yy < 0 || xx >= w || yy >= h {
                 continue;
             }
             let j = at(xx, yy, w);
-            if !is_void(dim.ground[j]) && lift_at(dim, j) < l {
+            if f.kind(j) & 3 != KIND::VOID && f.lift(j) < l {
                 return true;
             }
         }
@@ -31,10 +32,13 @@ fn lower_near(dim: &Dimension, i: usize) -> bool {
 
 /// Is the tile level where something would stand on it: no face under the line down its middle?
 pub fn level_at(dim: &Dimension, i: usize) -> bool {
-    if (kind_at(dim, i) & (3 | KIND::WALK)) != 0 || !lower_near(dim, i) {
+    if (kind_at(dim, i) & (3 | KIND::WALK)) != 0 {
         return true;
     }
     let f = field_of(dim);
+    if !lower_near(&f, i) {
+        return true;
+    }
     let (x, y) = xy(i, f.w);
     let l = lift_at(dim, i);
     let lows = lows_of(&f, x, y);
@@ -48,7 +52,8 @@ pub fn level_at(dim: &Dimension, i: usize) -> bool {
 
 /// A raised place is never smaller than its walls plus one tile of top: across, the west face,
 /// a tile of top and the east face; up and down, the north face, a tile of top and the south
-/// face. Outdoors that is 3 by 4 tiles (the south face is two tiles), indoors 5 by 5.
+/// face. Each face as deep as the step at its end needs: at the normal step outdoors that is 3 by 4
+/// tiles (the south face is two tiles), indoors 5 by 5; a step twice as high, twice the faces.
 /// For the raised ground tile i is part of, this gives each direction in which it falls short:
 /// the two lower tiles just beyond its ends, and how many tiles are missing. Ground that ends at
 /// the void or the map's edge on one side has no face there and is not measured. Water or lava a
@@ -62,14 +67,16 @@ pub fn thin_pairs(dim: &Dimension, i: usize, extra: f64) -> Vec<(usize, usize, f
     let l = lift_at(dim, i);
     let mut out = Vec::new();
     let (g, el) = (&dim.ground, &dim.elev);
+    let floor = lift_of(f64::from(LOWEST_LEVEL));
     for (dx, dy) in [(1, 0), (0, 1)] {
-        // (face depths do not depend on the height of the step: the size a place needs is known up front)
-        let need = face_depth(dim, -dx, -dy, super::LIFT_PX) + 1.0 + face_depth(dim, dx, dy, super::LIFT_PX) + extra;
+        // (the size a place needs depends on the steps at its ends; it needs no more than with the
+        // deepest faces there can be at both, and is long enough this way alone past that)
+        let most = face_depth(dim, -dx, -dy, l - floor) + 1.0 + face_depth(dim, dx, dy, l - floor) + extra;
         // walk to both ends of the ground that is at least this high; -1: it ends at nothing, or it is
         // long enough this way alone
         let end = |s: i32| -> (isize, f64) {
             let mut k = 1;
-            while f64::from(k) < need {
+            while f64::from(k) < most {
                 let (xx, yy) = (x + dx * k * s, y + dy * k * s);
                 if xx < 0 || yy < 0 || xx >= w || yy >= h {
                     return (-1, f64::from(k - 1));
@@ -90,7 +97,7 @@ pub fn thin_pairs(dim: &Dimension, i: usize, extra: f64) -> Vec<(usize, usize, f
                 }
                 k += 1;
             }
-            (-1, need)
+            (-1, most)
         };
         let (a, na) = end(-1);
         if a < 0 {
@@ -100,6 +107,7 @@ pub fn thin_pairs(dim: &Dimension, i: usize, extra: f64) -> Vec<(usize, usize, f
         if b < 0 {
             continue;
         }
+        let need = face_depth(dim, -dx, -dy, l - lift_at(dim, a as usize)) + 1.0 + face_depth(dim, dx, dy, l - lift_at(dim, b as usize)) + extra;
         if na + nb + 1.0 < need {
             out.push((b as usize, a as usize, need - (na + nb + 1.0)));
         }
@@ -110,6 +118,40 @@ pub fn thin_pairs(dim: &Dimension, i: usize, extra: f64) -> Vec<(usize, usize, f
 /// more, or the diagonals leave its top no whole tile); the TS default is 0
 pub fn thin_at(dim: &Dimension, i: usize, extra: f64) -> bool {
     !thin_pairs(dim, i, extra).is_empty()
+}
+
+/// Is walkable tile i clear of every wall face: is all lower ground far enough away that its face,
+/// as deep as its step needs, stays on the closed ground between? Each height difference must be
+/// separated by its wall: a face that would run on into walkable ground is cut short there.
+/// Returns the lower tile whose face would reach into this one, or -1. Ground right beside the tile
+/// is `bare_edge`'s business (and stairs' where the two heights are joined), banks into liquid are
+/// no walls. (`field`: a field of the map, as `field_of` gives.)
+pub fn crowded(f: &Field, i: usize) -> isize {
+    if f.kind(i) & KIND::WALK == 0 {
+        return -1;
+    }
+    let (x, y) = xy(i, f.w);
+    let l = f.lift(i);
+    for q in lows_in(f, x, y, false, false) {
+        let (k, j) = ((q.ox / 16.0) as i32, (q.oy / 16.0) as i32);
+        // (into the tile: a face that ends right on its side or corner leaves it whole)
+        let reaches = (0..8).any(|b| (0..8).any(|a| over(l, std::slice::from_ref(&q), f64::from(a * 2 + 1), f64::from(b * 2 + 1), 1.0, 1.0) < l - 0.01));
+        // (a face stands on closed ground between the two, at this tile's level: where all there is
+        // between them is higher ground and walkable ground, stairs and such, no face runs from here)
+        let between = || {
+            let fl = f.lift(at(x + k, y + j, f.w));
+            (j.min(0)..=j.max(0)).any(|b| {
+                (k.min(0)..=k.max(0)).any(|a| {
+                    let c = at(x + a, y + b, f.w);
+                    (a, b) != (0, 0) && (a, b) != (k, j) && f.kind(c) & 3 == KIND::GROUND && f.kind(c) & KIND::WALK == 0 && f.lift(c) <= l + 0.01 && f.lift(c) > fl + 0.01
+                })
+            })
+        };
+        if k.abs().max(j.abs()) > 1 && reaches && between() {
+            return at(x + k, y + j, f.w) as isize;
+        }
+    }
+    -1
 }
 
 /// Does walkable tile i stand at the edge of a drop with no wall under it: is the ground right
@@ -138,9 +180,9 @@ pub fn bare_edge(dim: &Dimension, i: usize) -> isize {
 }
 
 /// How deep a wall is across a 45 degree cut that looks south (sy > 0) or north, for a step of dL px: as the model draws it.
-pub fn diag_depth(dim: &Dimension, sy: f64, _d_l: f64) -> f64 {
-    let w = game_walls(dim.kind).main;
-    MAX_RUN.min(w[3]) + MAX_RUN.min(if sy > 0.0 { w[0] } else { w[2] })
+pub fn diag_depth(dim: &Dimension, sy: f64, d_l: f64) -> f64 {
+    let w = game_pattern(dim.kind);
+    (w[3] + if sy > 0.0 { w[0] } else { w[2] }) * levels_in(d_l)
 }
 
 /// Which tiles lie within R tiles, along their row or column, of a step in height: the only ones a
@@ -171,12 +213,11 @@ pub fn step_mask(dim: &Dimension, r: i32) -> Vec<u8> {
     out
 }
 
-/// How many tiles of closed raised ground a face needs behind its edge: its footprint in whole
-/// tiles. (`d_l`: the TS default is `LIFT_PX`.)
-pub fn face_depth(dim: &Dimension, dx: i32, dy: i32, _d_l: f64) -> f64 {
-    let w = game_walls(dim.kind).main;
-    // (a face that looks north reaches further in by the height of its step: see run_of)
-    (MAX_RUN.min(if dx != 0 { w[3] } else if dy > 0 { w[0] } else { w[2] }) / 16.0 - 1e-6).ceil()
+/// How many tiles of closed raised ground a face needs behind its edge, for a step of `d_l` px:
+/// its footprint in whole tiles (its depth per level times the levels of the step: see run_of).
+pub fn face_depth(dim: &Dimension, dx: i32, dy: i32, d_l: f64) -> f64 {
+    let w = game_pattern(dim.kind);
+    ((if dx != 0 { w[3] } else if dy > 0 { w[0] } else { w[2] }) * levels_in(d_l) / 16.0 - 1e-6).ceil()
 }
 
 /// Is the face that tile i shows toward (dx, dy) cut short: does walkable ground begin behind the

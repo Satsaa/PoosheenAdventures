@@ -59,7 +59,7 @@ pub fn shape_global() -> CV {
                 ("BANK_STEP", num(BANK_STEP)),
                 ("LIFT_PX", num(LIFT_PX)),
                 ("MIN_TOP", num(MIN_TOP)),
-                ("REACH", num(f64::from(REACH))),
+                ("MAX_REACH", num(f64::from(MAX_REACH))),
                 ("CORNERS", CV::Arr(CORNERS.iter().map(|&(x, y)| nums([f64::from(x), f64::from(y)])).collect())),
                 ("KIND", CV::Arr(KIND::ENTRIES.iter().map(|&(k, v)| CV::Arr(vec![CV::Str(k.into()), num(f64::from(v))])).collect())),
             ]),
@@ -67,7 +67,7 @@ pub fn shape_global() -> CV {
         ("WALL_MODE", CV::Arr(KINDS.iter().map(|&k| wall_mode(k).to_cv()).collect())),
         ("WALL_STYLES", WALL_STYLES.to_cv()),
         ("DEFAULT_WALLS", DEFAULT_WALLS.to_cv()),
-        ("patterns", CV::Arr(KINDS.iter().map(|&k| CV::Arr(vec![patterns_for(k, &DEFAULT_WALLS).to_cv(), patterns_for(k, &shape1).to_cv(), patterns_for(k, &shape2).to_cv()])).collect())),
+        ("patterns", CV::Arr(KINDS.iter().map(|&k| CV::Arr(vec![patterns_for(k, &DEFAULT_WALLS, 0.0).to_cv(), patterns_for(k, &shape1, 6.0).to_cv(), patterns_for(k, &shape2, 13.0).to_cv()])).collect())),
         ("wallStyle", CV::Arr(KINDS.iter().map(|&k| CV::Arr((0..20u8).map(|g| wall_style(k, g).to_cv()).collect())).collect())),
         ("isWallG", CV::Arr((0..=255u8).map(|g| CV::Bool(is_wall_g(g))).collect())),
         ("isLiquidG", CV::Arr((0..=255u8).map(|g| CV::Bool(is_liquid_g(g))).collect())),
@@ -121,7 +121,7 @@ fn dim_dump(dim: &Dimension) -> (CV, Vec<TileIssue>) {
         lift_px[i] = lift_at(dim, i) as i16;
     }
     let kinds = tile_kinds(dim, &lift_px[..]);
-    let pat = patterns_for(dim.kind, &DEFAULT_WALLS);
+    let pat = patterns_for(dim.kind, &DEFAULT_WALLS, floor_of(dim));
     let fits = tile_fits(dim, &lift_px[..], &kinds, pat);
     let f = field_of(dim);
     let z = frozen_field(dim);
@@ -220,7 +220,7 @@ fn dim_dump(dim: &Dimension) -> (CV, Vec<TileIssue>) {
     let (wi, ni) = (w as isize, n as isize);
     let issues = check_tiles(dim);
     let mut depth: Vec<f64> = DIRS.iter().map(|&(dx, dy)| face_depth(dim, dx, dy, LIFT_PX)).collect();
-    depth.extend([face_depth(dim, 0, 1, 30.0), diag_depth(dim, 1.0, 6.4), diag_depth(dim, -1.0, 6.4), diag_depth(dim, 0.0, 0.0)]);
+    depth.extend([face_depth(dim, 0, 1, 30.0), face_depth(dim, 0, -1, 17.0), face_depth(dim, 1, 0, 23.0), diag_depth(dim, 1.0, 6.4), diag_depth(dim, -1.0, 6.4), diag_depth(dim, 0.0, 0.0), diag_depth(dim, 1.0, 13.0)]);
     let v = obj(vec![
         ("name", CV::Str(dim.name.clone())),
         ("ve", ve.to_cv()),

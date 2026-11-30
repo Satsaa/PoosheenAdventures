@@ -222,6 +222,7 @@ impl<S: FrameSources> LitRenderer<S> {
             gl.uniform1i(p.u("uLift"), 4);
             gl.uniform4fv_with_f32_array(p.u("uWallP"), &f32s(&walls.main));
             gl.uniform4fv_with_f32_array(p.u("uWallL"), &f32s(&walls.lip));
+            gl.uniform1f(p.u("uFloor"), walls.floor as f32);
         }
         gl.uniform2f(p.u("uOff"), ox as f32, oy as f32);
         gl.uniform1f(p.u("uK"), k as f32);

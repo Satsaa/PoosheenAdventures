@@ -8,7 +8,7 @@ use canon::{I16a, I32a, I8a, U8a};
 use content::{tile, WaterKind, D, T};
 use gen::settle::settle_tiles;
 use pcore::types::{DimKind, Dimension, ObjKind, World};
-use shape::shape::{faced_at, level_at, lift_at};
+use shape::shape::{faced_at, level_at, lift_at, normal_step};
 use shape::tileset::{check_tiles, tile_ctx};
 
 type Lines = Vec<(bool, String)>;
@@ -153,7 +153,7 @@ pub fn planted() -> Vec<fn() -> Lines> {
     vec![pine, bank_tree, face_tree, step, dungeon_floor, chest]
 }
 
-/// '.' low ground, '#' raised and solid, '=' raised and walkable, '~' water (lower), ' ' nothing
+/// '.' low ground, '#' raised a common step and solid, '=' raised a level and walkable, '~' water (lower), ' ' nothing
 fn sketch(rows: &[String], kind: DimKind) -> Dimension {
     let (h, w) = (rows.len(), rows[0].len());
     let n = w * h;
@@ -191,8 +191,10 @@ fn sketch(rows: &[String], kind: DimKind) -> Dimension {
                 '~' => T::WATER,
                 _ => T::STONE,
             };
+            // (raised ground stands a common step above the low ground: the step the wall table's sizes are for)
             d.elev[i] = match ch {
-                '#' | '=' => 2,
+                '#' => 1 + normal_step(kind) as i8,
+                '=' => 2,
                 '~' => 0,
                 _ => 1,
             };

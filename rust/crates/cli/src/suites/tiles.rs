@@ -6,13 +6,15 @@ use super::tiles_plant::{planted, sketches};
 use super::{generate, pad_end, Log};
 use content::tile;
 use pcore::types::{DimKind, Dimension, World};
-use shape::shape::{field_of, kind_at, lift_at, surface};
+use shape::shape::{field_of, kind_at, levels_in, lift_at, surface, MAX_REACH};
 use shape::tileset::{check_tiles, summarise_issues};
 use std::ops::Range;
 
-/// `/a wall under its edge|deep behind its wall face/`
+/// `/a wall under its edge|deep behind its wall face/`, and walkable ground that a face would run on
+/// into from further off (along a diagonal, or past the tile beside it): the same need, a walkway
+/// along a drop with too little closed ground beside it for the wall's face
 fn walkway(lacks: &str) -> bool {
-    lacks.contains("a wall under its edge") || lacks.contains("deep behind its wall face")
+    lacks.contains("a wall under its edge") || lacks.contains("deep behind its wall face") || lacks.contains("room for the walls around it")
 }
 
 /// a map of number -> count, in insertion order
@@ -67,17 +69,35 @@ fn faces(s: &mut Seed, d: &Dimension) {
                 if !low(fi, l) {
                     continue;
                 }
-                // a straight stretch: the tiles two to either side along the wall are the same wall, uncut
-                let straight = [-2, -1, 1, 2].iter().all(|k| {
+                // a straight stretch: the tiles to either side along the wall are the same wall, uncut, as far
+                // as a face of this step runs (a corner nearer than that shapes this face too)
+                let levels = levels_in(l - lift(fi));
+                let along = (levels * if room { 2.0 } else { 1.0 }).ceil().max(2.0) as i64;
+                let straight = (-along..=along).filter(|&k| k != 0).all(|k| {
+                    let (qx, qy) = (x + sx * k, y + sy * k);
+                    if qx < 1 || qy < 1 || qx >= w - 1 || qy >= h - 1 {
+                        return false;
+                    }
                     let q = t + (sx + sy * w) * k;
                     !(lift(q) != l || d.solid[q as usize] == 0 || flag(&d.cut, q) || !low(q + dx + dy * w, l) || lift(q + dx + dy * w) != lift(fi))
                 });
-                if !straight {
+                // nor does ground lower than the step in front lie behind it or beside it (or beside the ground in
+                // front), as far as the drawing looks for lower ground: the face down to it runs further, and
+                // shapes this one too
+                let r = i64::from(f.pat.reach(l));
+                let clear = (-1..=r).all(|j| {
+                    (-r..=r).all(|k| {
+                        let (qx, qy) = (x - dx * j + sx * k, y - dy * j + sy * k);
+                        qx < 0 || qy < 0 || qx >= w || qy >= h || !low(qy * w + qx, lift(fi))
+                    })
+                });
+                if !straight || !clear {
                     continue;
                 }
                 // walk in from the edge along the middle of the tile until the surface is at full height
+                // (as far as the drawing ever looks for lower ground)
                 let mut px = 0;
-                while px < 64 {
+                while px < 16 * MAX_REACH as i64 {
                     let k = px / 16;
                     let (xx, yy) = (x - dx * k, y - dy * k);
                     let q = yy * w + xx;
@@ -92,7 +112,7 @@ fn faces(s: &mut Seed, d: &Dimension) {
                     }
                     px += 1;
                 }
-                let key = format!("{}, facing {name}", if room { "rooms and caves" } else { "outdoors" });
+                let key = format!("{}, facing {name}, {levels} level{}", if room { "rooms and caves" } else { "outdoors" }, if levels > 1.0 { "s" } else { "" });
                 tally(s, key, (px as f64 / 4.0 + 0.5).floor() / 4.0);
             }
         }
@@ -191,12 +211,15 @@ pub fn run(seeds: Range<usize>, log: &mut Log) {
         }
     }
     log.line(format!("generated worlds with warnings: {warned}/{n}"));
-    // what the wall table promises: outdoors two tiles facing south and one tile the other ways; two tiles all round in rooms and caves
+    // what the wall table promises, for every level a face falls: outdoors one tile facing south and half a
+    // tile the other ways (a common cliff, two levels, is two tiles and one); two tiles all round in rooms and caves
     log.line("wall face depth in tiles, every straight stretch of wall in these worlds (depth: how many):");
     let (mut off_size, mut all_faces) = (0.0, 0.0);
     depth.sort_by(|a, b| a.0.cmp(&b.0));
     for (k, m) in &depth {
-        let want = if k.starts_with("rooms") || k.ends_with("south") { 2.0 } else { 1.0 };
+        let levels: f64 = k.rsplit(", ").next().and_then(|s| s.split(' ').next()).and_then(|s| s.parse().ok()).expect("levels");
+        let per = if k.starts_with("rooms") { 2.0 } else if k.contains("south") { 1.0 } else { 0.5 };
+        let want = per * levels;
         let total: f64 = m.iter().map(|e| e.1).sum();
         let ok = m.iter().find(|e| e.0 == want).map_or(0.0, |e| e.1);
         all_faces += total;

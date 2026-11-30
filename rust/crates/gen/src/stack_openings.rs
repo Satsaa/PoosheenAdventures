@@ -7,7 +7,7 @@ use content::{D, T};
 use pcore::types::{DimKind, Dir, GateKind, ObjKind};
 
 use crate::blueprint::Ctx;
-use crate::stack_base::ST;
+use crate::stack_base::{cave_face, ST};
 use crate::tile_util::{get, map_obj, style_of, truthy};
 
 /// A way cut through two rims: where it starts and ends, the tiles cut, its direction, and the open
@@ -28,6 +28,17 @@ pub fn carve_openings(ctx: &mut Ctx, st: &mut ST, drop: &mut dyn FnMut(&mut Ctx,
     let openings = st.bp(ctx).openings.clone();
     for op in &openings {
         let mut cands: Vec<Cand> = Vec::new();
+        // the longest way through: twice the wall between the two regions (five tiles) and one more, for
+        // a border that runs at a slant. A cave's wall is as thick as the faces on either side of it up to
+        // the top of the walls, two tiles a level, with a tile of top between (stack_base): thicker than
+        // five where a floor lies more than a level under the top.
+        let thick = if st.bp(ctx).kind == DimKind::Underworld {
+            let regions = &st.bp(ctx).regions;
+            cave_face(regions, regions[op.a].elev) + cave_face(regions, regions[op.b].elev) + 1
+        } else {
+            5
+        };
+        let longest = 2 * thick + 1;
         // First look for a cut whose sides are already solid. If the border runs too diagonally for
         // that, accept a cut with open ground beside it and wall that ground up.
         for force in [false, true] {
@@ -45,7 +56,7 @@ pub fn carve_openings(ctx: &mut Ctx, st: &mut ST, drop: &mut dyn FnMut(&mut Ctx,
                     let (mut cx, mut cy) = (x + dx, y + dy);
                     let mut ok = true;
                     let mut seen_b = false;
-                    while ok && path.len() < 12 {
+                    while ok && path.len() <= longest as usize {
                         if cx < 1 || cy < 1 || cx >= wi - 1 || cy >= hi - 1 {
                             ok = false;
                             break;
@@ -86,7 +97,7 @@ pub fn carve_openings(ctx: &mut Ctx, st: &mut ST, drop: &mut dyn FnMut(&mut Ctx,
                         cx += dx;
                         cy += dy;
                     }
-                    if ok && path.len() >= 2 && path.len() < 12 && st.border[(cy * wi + cx) as usize] == 0 {
+                    if ok && path.len() >= 2 && path.len() <= longest as usize && st.border[(cy * wi + cx) as usize] == 0 {
                         let d = if dy != 0 {
                             if dy > 0 {
                                 2

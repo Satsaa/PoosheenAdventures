@@ -5,6 +5,7 @@ use crate::compose::{auto, flag, torch_at, variant, InstBuf, Layout, StaticFeatu
 use crate::palette::pal;
 use crate::terrain::KIND;
 use crate::util::hash2;
+use shape::shape::MAX_REACH;
 use bake::sheet::{AssetSheet, Frame};
 use bake::walls::{FaceKey, WallBaker, WallPiece, WallShapeData};
 use canon::{Canon, CV};
@@ -57,6 +58,7 @@ pub fn build_static(dim: &Dimension, lay: &Layout, sheet: &mut AssetSheet, baker
     let rx1 = w.min(rect.map_or(w, |r| r.x1)) as i64;
     let ry1 = h.min(rect.map_or(h, |r| r.y1)) as i64;
     let (lift_px, top, void_lift_px) = (&lay.lift_px, lay.top, lay.void_lift_px);
+    let pats = crate::terrain::wall_patterns(dim);
     let mut inst = out.unwrap_or_default();
     inst.n = 0;
     let mut torches: Vec<[f64; 3]> = Vec::new();
@@ -398,10 +400,12 @@ pub fn build_static(dim: &Dimension, lay: &Layout, sheet: &mut AssetSheet, baker
                 if let Some(wf) = &wf {
                     // a wall face is seen from the lower ground it looks at: it counts as that ground's tile, so
                     // it clears of fog with the place in front of it, while the top above keeps its own
+                    // (as far off as lower ground can shape this tile: a face runs further the more levels it falls)
+                    let r = i64::from(pats.reach(l).clamp(1, MAX_REACH));
                     let (mut fx, mut fy) = (x, y);
-                    let mut best = 99.0;
-                    for dy in -3i64..=3 {
-                        for dx in -3i64..=3 {
+                    let mut best = f64::INFINITY;
+                    for dy in -r..=r {
+                        for dx in -r..=r {
                             let (xx, yy) = (x + dx, y + dy);
                             let d2 = (dx * dx + dy * dy) as f64 - if dy > 0 { 0.5 } else { 0.0 }; // (of two as near, the one to the south: that face is the one seen most)
                             if d2 >= best || xx < 0 || yy < 0 || xx >= wi || yy >= hi || ground[idx(xx, yy)] == T::VOID || f64::from(lift_px[idx(xx, yy)]) >= l {

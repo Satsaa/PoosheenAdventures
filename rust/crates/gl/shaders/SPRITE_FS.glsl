@@ -10,47 +10,68 @@ uniform int uOccOn;
 uniform sampler2D uLift;
 uniform sampler2D uFace;          // terrain sheet: the face each texel of a baked wall piece shows (bake walls.rs face_code)
 uniform vec4 uWallP, uWallL;
-// the 7 x 7 tiles around the loaded one (index j * 7 + i, the tile itself is 24)
-float nbL[49];
-float nbK[49];
+uniform float uFloor;             // lift (px) of the lowest ground on the map: no face is deeper than the step down to it
+// the tiles around the loaded one, as far as lower ground can shape it and one more (a cut's tiles
+// beside it): 15 x 15 at most, index (j + 7) * 15 + i + 7 for the tile (i, j) from it; the tile itself is 112
+float nbL[225];
+float nbK[225];
 vec2 nbFit;
+int nbR;                          // how many tiles away lower ground can still shape the loaded tile
 // cut halves of tiles cut at 45 degrees near the loaded one: rect origin (px), corner point (px), low level, runs
-vec2 cgO[10]; vec2 cgC[10]; float cgL[10]; vec2 cgR[10]; float cgS[10];
+vec2 cgO[16]; vec2 cgC[16]; float cgL[16]; vec2 cgR[16]; float cgS[16];
 int cgN;
+int nbAt(int i, int j) { return (j + 7) * 15 + i + 7; }
+// how many levels a step of dL px spans, as its face counts them: at least one (levels_in in core/shape)
+float levelsIn(float dL) { return max(1.0, floor(dL / 6.4 + 0.2)); }
+// the run of a face toward ground dL px lower: the wall table's run per level times the levels of the
+// step (a lip is a bevel: the same whatever the step), or a bank's into liquid on its own level
 float runOf(bool sideways, bool south, float kq, float dL, bool lip, bool walk) {
   if (kq > 1.5 && dL <= 4.0) return 4.0;   // a bank into water or lava on its own level
   if (walk) return 0.0;
   vec4 W = lip ? uWallL : uWallP;
-  return min(48.0, sideways ? W.w : south ? W.x : W.z);
+  float per = sideways ? W.w : south ? W.x : W.z;
+  return lip ? per : per * levelsIn(dL);
+}
+// how many tiles away lower ground can shape a tile whose top is at L (WallPatterns::reach)
+int reachOf(float L) {
+  float d = L - uFloor;
+  if (d <= 0.0) return 0;
+  float deepest = max(max(max(max(uWallP.x, uWallP.z), uWallP.w) * levelsIn(d), max(max(uWallL.x, uWallL.z), uWallL.w)), 4.0);
+  return min(int(ceil(deepest / 16.0 - 1e-6)), 6);
 }
 void loadNb(ivec2 t) {
   ivec2 sz = textureSize(uLift, 0);
-  nbFit = texelFetch(uLift, clamp(t, ivec2(0), sz - 1), 0).ba;
-  for (int j = 0; j < 7; j++) for (int i = 0; i < 7; i++) {
-    ivec2 q = t + ivec2(i - 3, j - 3);
-    float L = 0.0, K = 1.0;
-    if (q.x >= 0 && q.y >= 0 && q.x < sz.x && q.y < sz.y) { vec4 v = texelFetch(uLift, q, 0); L = v.r * 255.0; K = floor(v.g * 255.0 + 0.5); }
-    nbL[j * 7 + i] = L; nbK[j * 7 + i] = K;
+  vec4 c0 = texelFetch(uLift, clamp(t, ivec2(0), sz - 1), 0);
+  nbFit = c0.ba;
+  float L = c0.r * 255.0, K = floor(c0.g * 255.0 + 0.5);
+  bool walk = mod(K, 32.0) >= 15.5;
+  // (walkable ground only banks into liquid, a bank's run from it)
+  nbR = mod(K, 4.0) > 0.5 ? 0 : walk ? 1 : reachOf(L);
+  int r1 = nbR + 1;
+  for (int j = -r1; j <= r1; j++) for (int i = -r1; i <= r1; i++) {
+    ivec2 q = t + ivec2(i, j);
+    float Lq = 0.0, Kq = 1.0;
+    if (q.x >= 0 && q.y >= 0 && q.x < sz.x && q.y < sz.y) { vec4 v = texelFetch(uLift, q, 0); Lq = v.r * 255.0; Kq = floor(v.g * 255.0 + 0.5); }
+    nbL[nbAt(i, j)] = Lq; nbK[nbAt(i, j)] = Kq;
   }
-  // (the twin of cutsOf() and the cut lows of lowsOf() in core/shape.ts)
+  // (the twin of cutsOf() and the cut lows of lowsOf() in core/shape)
   cgN = 0;
-  float L = nbL[24], K = nbK[24];
   if (mod(K, 4.0) > 0.5) return;
-  bool walk = mod(K, 32.0) >= 15.5, lip = mod(K, 8.0) >= 3.5;
-  for (int j = 1; j < 6; j++) for (int i = 1; i < 6; i++) {
-    int n = j * 7 + i;
+  bool lip = mod(K, 8.0) >= 3.5;
+  for (int j = -nbR; j <= nbR; j++) for (int i = -nbR; i <= nbR; i++) {
+    int n = nbAt(i, j);
     if (nbK[n] < 31.5 || mod(nbK[n], 4.0) > 0.5 || nbL[n] < L) continue;
     float top = nbL[n];
     for (int c = 0; c < 4; c++) {
       int sx = c < 2 ? 1 : -1, sy = (c == 1 || c == 2) ? 1 : -1;
-      int na = n + sx, nb = n + sy * 7;
+      int na = nbAt(i + sx, j), nb = nbAt(i, j + sy);
       float ka = mod(nbK[na], 4.0), kb = mod(nbK[nb], 4.0);
       if ((ka > 0.5 && ka < 1.5) || (kb > 0.5 && kb < 1.5) || nbL[na] >= top || nbL[nb] >= top) continue;
       float Lc = max(nbL[na], nbL[nb]);
       bool bank = (ka > 1.5 || kb > 1.5) && top - Lc <= 4.0;
-      if (Lc >= L || (walk && !bank) || cgN >= 10) continue;
+      if (Lc >= L || (walk && !bank) || cgN >= 16) continue;
       float kc = bank ? 2.0 : 0.0;
-      vec2 o = vec2(float(i - 3), float(j - 3)) * 16.0;
+      vec2 o = vec2(float(i), float(j)) * 16.0;
       cgO[cgN] = o; cgC[cgN] = o + vec2(sx > 0 ? 16.0 : 0.0, sy > 0 ? 16.0 : 0.0); cgL[cgN] = Lc;
       cgR[cgN] = vec2(runOf(true, false, kc, L - Lc, lip, walk), runOf(false, sy > 0, kc, L - Lc, lip, walk));
       cgS[cgN] = float(c);
@@ -61,44 +82,44 @@ void loadNb(ivec2 t) {
 // Surface lift (px) at point p (px, relative to the centre tile's corner) of the loaded tile.
 // dir: 0 top, 1 faces south, 2 faces north, 3 faces west, 4 faces east, 5..8 a 45 degree cut that
 // faces NE, SE, SW, NW; lowL: the ground it rises from.
-// (the twin of over() in core/shape.ts. How much a tile's faces are scaled so that a top
-// is always left is worked out there, once per tile, and arrives in the lift texture.)
+// (the twin of over() in core/shape. How much a tile's faces are scaled so that a top is always
+// left is worked out there, once per tile, and arrives in the lift texture.)
 float terrH(vec2 p, out int dir, out float lowL, out float run) {
-  float L = nbL[24], K = nbK[24];
+  float L = nbL[112], K = nbK[112];
   dir = 0; lowL = L; run = 0.0;
   if (mod(K, 4.0) > 0.5) return L;
   bool walk = mod(K, 32.0) >= 15.5;   // walkable ground: only banks into liquid beside it
   bool lip = mod(K, 8.0) >= 3.5;
   float sx = nbFit.x, sy = nbFit.y;
   float h = L;
-  for (int j = 0; j < 7; j++) for (int i = 0; i < 7; i++) {
-    int n = j * 7 + i;
-    if (n == 24) continue;
+  for (int j = -nbR; j <= nbR; j++) for (int i = -nbR; i <= nbR; i++) {
+    if (i == 0 && j == 0) continue;
+    int n = nbAt(i, j);
     float Lq = nbL[n];
     if (Lq >= L) continue;
     float kq = mod(nbK[n], 4.0);
     if (kq > 0.5 && kq < 1.5) continue;
     float dL = L - Lq;
     if (walk && (kq < 1.5 || dL > 4.0)) continue;
-    if (i != 3 && j != 3) {
+    if (i != 0 && j != 0) {
       // past two tiles cut at 45 degrees: the wall there is their diagonal, not a square corner
-      int na = n - (j > 3 ? 7 : -7), nb = n - (i > 3 ? 1 : -1);
+      int na = nbAt(i, j - (j > 0 ? 1 : -1)), nb = nbAt(i - (i > 0 ? 1 : -1), j);
       if (nbK[na] >= 31.5 && nbK[nb] >= 31.5 && nbL[na] >= L && nbL[nb] >= L) continue;
     }
-    float ox = float(i - 3) * 16.0, oy = float(j - 3) * 16.0;
+    float ox = float(i) * 16.0, oy = float(j) * 16.0;
     float gx = max(max(ox - p.x, p.x - (ox + 16.0)), 0.0);
     float gy = max(max(oy - p.y, p.y - (oy + 16.0)), 0.0);
     float rx = runOf(true, false, kq, dL, lip, walk) * sx;
-    float ry = runOf(false, j > 3, kq, dL, lip, walk) * sy;
+    float ry = runOf(false, j > 0, kq, dL, lip, walk) * sy;
     float dx = gx <= 0.0 ? 0.0 : (rx < 0.25 ? 9.0 : gx / rx);
     float dy = gy <= 0.0 ? 0.0 : (ry < 0.25 ? 9.0 : gy / ry);
     float hq = Lq + dL * min(max(dx, dy), 1.0);
     if (hq < h) {
       h = hq; lowL = Lq;
-      if (dx >= dy) { dir = i < 3 ? 3 : 4; run = rx; } else { dir = j > 3 ? 1 : 2; run = ry; }
+      if (dx >= dy) { dir = i < 0 ? 3 : 4; run = rx; } else { dir = j > 0 ? 1 : 2; run = ry; }
     }
   }
-  for (int c = 0; c < 10; c++) {
+  for (int c = 0; c < 16; c++) {
     if (c >= cgN) break;
     vec2 o = cgO[c];
     float gx = max(max(o.x - p.x, p.x - (o.x + 16.0)), 0.0);
@@ -124,7 +145,7 @@ float terrH(vec2 p, out int dir, out float lowL, out float run) {
 //   T.a, bits 5-7: which way the face looks (dir - 1, dir as terrH gives it); bits 0-4: 1 + how far
 //     the drawn ramp leans back from upright, atan(dL / run) in 30 steps of a right angle (the normal
 //     in N.rgb leans with the ramp: the sun lights the face as it is drawn). 0 there: no face recorded.
-//   E.a, bits 4-6: how far the texel is from the face's foot along the ground, in half tiles (the foot
+//   E.a, bits 4-7: how far the texel is from the face's foot along the ground, in half tiles (the foot
 //     runs along tile edges or tile diagonals, so LIGHT_FS puts the texel back on it exactly)
 // frac: how far up the face the texel is (0 at its foot); dL, run: the face's rise and its run on
 // screen (px). For a cut, terrH's run is 0.354 of its run across the diagonal. (A baked wall piece
@@ -135,7 +156,7 @@ void faceGeo(int dir, float frac, float dL, float run, inout vec4 oT, inout vec4
   oT.b = float(int(oT.b * 255.0 + 0.5) | 128) / 255.0;
   oT.a = float((dir - 1) * 32 + lean) / 255.0;
   int m = int(oE.a * 255.0 + 0.5) & 15;
-  oE.a = float(m + clamp(int(floor(dist * 2.0 + 0.5)), 0, 7) * 16) / 255.0;
+  oE.a = float(m + clamp(int(floor(dist * 2.0 + 0.5)), 0, 15) * 16) / 255.0;
 }
 
 uniform float uFade;             // detail fade (dithered)
@@ -161,7 +182,7 @@ void main() {
     // ---- the wall faces of raised ground. The map is a flat grid: this instance covers its own
     // tile, and each pixel shows the surface right there (the top itself is the tile's own sprite).
     loadNb(ivec2(int(vInst.y + 0.5), int(vInst.z + 0.5)));
-    float L = nbL[24];
+    float L = nbL[112];
     // (px of the tile grid, with the texel's own sub-px position when the terrain is baked finer)
     vec2 tc = (floor(vLocal * uS) + 0.5) / uS;
     float px = tc.x, ys = tc.y - L;
@@ -213,7 +234,7 @@ void main() {
     // the top of a tile with sloped sides: only where the surface really is at the top
     loadNb(ivec2(int(vInst.y + 0.5), int(vInst.z + 0.5)));
     int d3; float l3, r3;
-    if (terrH((floor(vLocal * uS) + 0.5) / uS, d3, l3, r3) < nbL[24] - 0.3) discard;
+    if (terrH((floor(vLocal * uS) + 0.5) / uS, d3, l3, r3) < nbL[112] - 0.3) discard;
   }
   ivec2 lq = flip ? ivec2(tSize.x - 1 - lp.x, lp.y) : lp;
   ivec2 st = ivec2(vSrc.xy) + lq;
@@ -356,7 +377,7 @@ void main() {
     ivec2 fb = ivec2(texelFetch(uFace, st, 0).rg * 255.0 + 0.5);
     if ((fb.y & 1) != 0) {
       oT.a = float(fb.x) / 255.0;
-      oE.a = float((int(oE.a * 255.0 + 0.5) & 15) + (fb.y & 112)) / 255.0;
+      oE.a = float((int(oE.a * 255.0 + 0.5) & 15) + (fb.y & 240)) / 255.0;
     }
   }
 }
