@@ -315,12 +315,13 @@ export function realiseInterior(bp: InteriorBP, seed: number): InteriorTiles {
         for (const e of bp.exits ?? []) if (e.room === ri) landing(exits.get(e.edgeId)!);
       });
     }
-    // Carry the local wall top past the face and its top tile. A distant ledge cannot raise it.
+    // The unbroken masonry uses the ordinary corridor level, including outside the rooms.
     const top = new Int8Array(n);
     let low = Infinity;
     for (let i = 0; i < n; i++) if (dim.ground[i] !== st.wall) low = Math.min(low, dim.elev[i]);
-    top.fill(low + 1);
-    for (let i = 0; i < n; i++) if (dim.ground[i] !== st.wall) {
+    const corridorFloor = bp.rooms.reduce((min, _, ri) => Math.min(min, elevOf(ri)), Infinity) + lift;
+    top.fill(corridorFloor + 1);
+    for (let i = 0; i < n; i++) if (dim.ground[i] !== st.wall && dim.elev[i] > corridorFloor) {
       const x = i % w, y = Math.floor(i / w), reach = 2 + dim.elev[i] - low;
       for (let yy = Math.max(0, y - reach); yy <= Math.min(h - 1, y + reach); yy++) {
         for (let xx = Math.max(0, x - reach); xx <= Math.min(w - 1, x + reach); xx++) {

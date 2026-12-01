@@ -42,8 +42,11 @@ fn deep_chambers_have_staircases_at_their_doors_and_keep_the_ordinary_grid() {
         for i in stairs {
             assert_eq!((d.ground[i], d.solid[i]), (T::STAIRS, 0), "seed {seed} staircase {i}");
         }
-        // Every ordinary room uses a one-level wall, even with multiple ledges on this floor.
-        assert!(d.elev.iter().enumerate().all(|(i, &e)| d.ground[i] != T::WALL || e <= high + 1));
+        // A step within solid masonry renders a second ring outside the room, even if
+        // every individual wall tile is below the maximum permitted height.
+        for (i, &e) in d.elev.iter().enumerate().filter(|(i, _)| d.ground[*i] == T::WALL) {
+            assert_eq!(e, high + 1, "extra wall tier at ({},{}) in seed {seed}", i % d.w, i / d.w);
+        }
         for edge in &bp.doors {
             let lanes: Vec<_> = built.barriers.iter().filter(|(_, id)| *id == &edge.edge_id).map(|(&i, _)| i).collect();
             assert!(!lanes.is_empty());

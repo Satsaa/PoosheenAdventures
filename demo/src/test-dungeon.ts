@@ -42,6 +42,12 @@ const N = Number(process.argv[2] ?? 200); let bad = 0; const why = new Map<strin
 for (let i = 0; i < N; i++) {
   const w = generateWorld('dng' + i, JSON.parse(process.argv[3] ?? '{}'));
   if (!w.ok) { bad++; for (const l of w.lints.filter((x) => !x.ok)) { const k = l.id + ': ' + l.detail.split(';')[0].replace(/[a-z]+\d+[\w.]*/g, '#').slice(0, 110); why.set(k, (why.get(k) ?? 0) + 1); } }
+  for (const d of w.dims) {
+    if (d.kind !== 'interior' || !d.regions.some(r => r.biome === 'dungeon') || !d.objects.some(o => o.id.startsWith('s.ledge.'))) continue;
+    const crest = d.elev.reduce((highest, e, j) => d.ground[j] === T.FLOOR ? Math.max(highest, e + 1) : highest, -Infinity);
+    const seam = d.elev.findIndex((e, j) => d.ground[j] === T.WALL && e !== crest);
+    if (seam >= 0) throw new Error(`Extra masonry tier in dng${i} ${d.id} at ${seam % d.w},${Math.floor(seam / d.w)}`);
+  }
   if (i === Number(process.argv[4] ?? -1)) {
     const d = w.dims.find((x) => x.kind === 'interior' && x.zoneLoc.length > 4)!;
     const ch = (t: number) => { const o = d.objects.find((q) => q.y * d.w + q.x === t);

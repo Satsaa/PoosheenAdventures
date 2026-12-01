@@ -429,18 +429,17 @@ pub fn realise_interior(bp: &InteriorBP, seed: u32) -> InteriorTiles {
             drop(&mut b, &room.objs, r.y0 + m, r.y1 - m);
         }
     }
-    if bp.style == PlaceStyle::Dungeon {
-        sink_chambers(&mut b, &rects, &passages, &mut exit, &mut exits);
-    }
-    // every wall stands one level above the floor it faces: a raised floor raises only the walls
-    // round it, and between floors at two heights the wall's top steps (its thickness has room)
-    rest_walls(&mut b.dim, st.wall);
+    let dungeon_floor = (bp.style == PlaceStyle::Dungeon).then(|| {
+        let lift = sink_chambers(&mut b, &rects, &passages, &mut exit, &mut exits);
+        elev_range(bp).0 as i8 + lift
+    });
+    rest_walls(&mut b.dim, st.wall, dungeon_floor);
     InteriorTiles { dim: b.dim, exit, exits, barriers, anchors }
 }
 
 /// A chamber with an upper shelf needs extra headroom. Drop its floor by the rise of
 /// the shelf, keeping the shelf level with the corridor and a staircase at each entrance.
-fn sink_chambers(b: &mut Build, rects: &[Rect], passages: &[Passage], exit: &mut Xy, exits: &mut IndexMap<String, Xy>) {
+fn sink_chambers(b: &mut Build, rects: &[Rect], passages: &[Passage], exit: &mut Xy, exits: &mut IndexMap<String, Xy>) -> i8 {
     let depths: Vec<i8> = rects.iter().enumerate().map(|(ri, r)| {
         let base = b.elev_of(ri) as i8;
         r.tiles(b.dim.w).filter(|&i| b.dim.ground[i] != b.st.wall)
@@ -448,7 +447,7 @@ fn sink_chambers(b: &mut Build, rects: &[Rect], passages: &[Passage], exit: &mut
     }).collect();
     let lift = depths.iter().copied().max().unwrap_or(0);
     if lift == 0 {
-        return;
+        return 0;
     }
     // Heights are relative to the lowest floor. Lift the corridors to leave room below them.
     for e in b.dim.elev.iter_mut() {
@@ -501,6 +500,7 @@ fn sink_chambers(b: &mut Build, rects: &[Rect], passages: &[Passage], exit: &mut
     for other in bp.exits.as_deref().unwrap_or(&[]) {
         landing(exits.get_mut(&other.edge_id).unwrap(), other.room);
     }
+    lift
 }
 
 /// Sets the height of every wall tile: one level above the floors it faces. A floor's wall reaches
@@ -508,13 +508,16 @@ fn sink_chambers(b: &mut Build, rects: &[Rect], passages: &[Passage], exit: &mut
 /// tiles as the wall table gives rooms for a level, so many a level); where it reaches from floors
 /// at two heights, the higher wins. Rock no floor's wall reaches stands one level above the lowest
 /// floor, so a raised room raises only the walls round it. (`wall_thickness` leaves room for both.)
-fn rest_walls(dim: &mut Dimension, wall: u8) {
+fn rest_walls(dim: &mut Dimension, wall: u8, dungeon_floor: Option<i8>) {
     let (w, h) = (dim.w as i64, dim.h as i64);
     let per = (shape::shape::DEFAULT_WALLS.room / 16.0) as i64;
     let floor = |i: usize| dim.ground[i] != wall;
     let lo = (0..dim.ground.len()).filter(|&i| floor(i)).map(|i| dim.elev[i]).min().unwrap_or(0);
-    let mut top = vec![lo + 1; dim.ground.len()];
-    for i in (0..dim.ground.len()).filter(|&i| floor(i)) {
+    // The masonry extends all the way to the map boundary. A recessed room changes
+    // the floor inside its walls. Its depth must not create a second outline in the masonry.
+    let base = dungeon_floor.unwrap_or(lo);
+    let mut top = vec![base + 1; dim.ground.len()];
+    for i in (0..dim.ground.len()).filter(|&i| floor(i) && dim.elev[i] > base) {
         let (x, y) = (i as i64 % w, i as i64 / w);
         let reach = per + 1 + per * i64::from(dim.elev[i] - lo);
         for ny in (y - reach).max(0)..=(y + reach).min(h - 1) {
