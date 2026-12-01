@@ -56,12 +56,13 @@ export function charsDump(scale: number): unknown {
 }
 
 // Per kept dimension and atlas scale, sample each exposed drop in the shared tile height map
-// and all twelve wall frames. Pixels are sampled at the centers of the
+// and every wall frame. Pixels are sampled at the centers of the
 // design pixels, in row order, as albedo RGBA, normal RGBA and emissive/material RGBA.
 import { T, type World } from '../../demo/src/core/types';
 import { tile } from '../../demo/src/content';
 import { bakeAtlas, type AssetSheet } from '../../demo/src/render/bake/index';
 import type { Frame } from '../../demo/src/render/bake/sheet';
+import { WALL_FRAME_COUNT } from '../../demo/src/render/bake/wallTiles';
 
 export const WALL_SCALES = [1, 2];
 
@@ -95,7 +96,7 @@ export function wallsDump(world: World, scale: number, emit: (dimId: string, val
     }
     const materials = [...used].sort((a, b) => a - b).map(material => {
       const frames = sheet.frames.get('wall:' + material);
-      if (frames?.length !== 12) throw new Error(`wall:${material} must supply twelve wall frames`);
+      if (frames?.length !== WALL_FRAME_COUNT) throw new Error(`wall:${material} must supply ${WALL_FRAME_COUNT} wall frames`);
       return [material, frames.map(f => wallFrame(sheet, f))];
     });
     emit(dim.id, { got, materials });

@@ -53,22 +53,40 @@ void main() {
     vec2 tangent = vec2(dir == 0 || dir == 3 ? 1.0 : -1.0, dir < 2 ? 1.0 : -1.0)*0.70710678;
     vWallFraction = dot(iDst.xy+position,tangent);
   }
-  if (iInst.w >= 16777216.0 && iInst.w < 16809984.0) {
+  float crest = iInst.x;
+  if (iInst.w >= 16777216.0 && iInst.w < 16908288.0) {
     // The usual four-vertex strip becomes one triangle by repeating its last vertex.
     int i = aCorner.y > 0.5 ? 2 : aCorner.x > 0.5 ? 1 : 0;
-    position = 16.0*unpackPoint(i == 0 ? iDst.z : i == 1 ? iDst.w : iSrc.z);
+    float third = iSrc.z < 0.0 ? -1.0-iSrc.z : iSrc.z;
+    position = 16.0*unpackPoint(i == 0 ? iDst.z : i == 1 ? iDst.w : third);
     vLocal = unpackPoint(iTint[i]);
     int chart = int(abs(iTint.a)), dir = (chart >> 16) & 15;
-    vWallTangent = (chart >> 22) < 2 ? vLocal.x : dir == 1 ? position.x/16.0 :
+    int shape = chart >> 22;
+    vWallTangent = shape == 0 ? vLocal.x : dir == 1 ? position.x/16.0 :
       dir == 2 ? 1.0-position.x/16.0 : dir == 3 ? position.y/16.0 : 1.0-position.y/16.0;
     int heights = int(iSrc.w);
     if (heights < 0) heights = -1-heights;
-    // A diagonal's spare UV component carries a 12-bit height for deep, finely baked cuts.
-    vWallFraction = (int(abs(iTint.a)) >> 22) == 1 ? vLocal.y : float((heights >> (8*i)) & 255)/255.0;
+    int h = (heights >> (8*i)) & 255;
+    vWallFraction = float(h)/255.0;
+    if (shape == 1) {
+      crest = floor(iInst.x*16.0)/16.0;
+      // Two height nibbles share the unused fraction of the crest. The third spans
+      // the high bits of the two visibility coordinates.
+      int firstTwo = int(round((iInst.x-crest)*4096.0));
+      int thirdNibble = (int(iInst.y) >> 22) | ((int(iInst.z) >> 22) << 2);
+      int lowNibble = i == 2 ? thirdNibble : (firstTwo >> (4*i)) & 15;
+      vWallFraction = float((h << 4) | lowNibble)/4095.0;
+      if (dir >= 5) {
+        float depth = iTint.a < 0.0 ? 32.0 : 16.0;
+        vec2 map = vLocal*vec2(32.0,16.0+depth)-vec2(16.0,depth);
+        float t = map.x/16.0 + (16.0-map.x-map.y)/(16.0+depth);
+        vWallTangent = ((chart >> 20) & 1) == 0 ? t : 1.0-t;
+      }
+    }
   }
   vec2 p = (iDst.xy + position) * uK + uOff;
   gl_Position = vec4(p / uTarget * 2.0 - 1.0, 0.0, 1.0);
-  vSrc = iSrc; vInst = iInst; vTint = iTint; vSize = iDst.zw;
+  vSrc = iSrc; vInst = vec4(crest,iInst.yzw); vTint = iTint; vSize = iDst.zw;
 }`;
 
 export const SPRITE_FS = HDR + `
@@ -208,7 +226,7 @@ void main() {
     diagonalAlpha = texelFetch(uA,(ivec2(vSize) >> 10)+ivec2(floor(uv*uS)),0).a;
     if (diagonalAlpha == 0.0) discard;
   }
-  if (flags >= 16777216 && flags < 16809984) {
+  if (flags >= 16777216 && flags < 16908288) {
     // Rasterization interpolates the face UVs and height over the preselected triangle.
     // The facing normal follows the face plane. The atlas supplies its surface detail.
     bool tall = vTint.a < 0.0;
@@ -226,44 +244,42 @@ void main() {
     bool body = vSrc.w < 0.0 && progress >= 0.5 && progress < levels-0.5;
     if (body) band = fract(progress-0.5);
     if (shape == 0) uv.y = band;
-    if (shape == 1) {
-      // Address individual baked texels along each diagonal of the full-resolution chart.
-      int width = int(16.0*uS), rows = tall ? 2*width : width;
-      int row = min(rows-1,int(floor(band*float(rows))));
-      int x = int(floor((vLocal.x-0.5)*float(width)+0.5*float(row+1)));
-      x = (x%width+width)%width;
-      int y = ((row-x)%rows+rows)%rows;
-      uv = (vec2(x,y)+0.5)/vec2(width,rows);
-    }
     // Map a whole level around the turn too. Crown and toe continue into the two
     // straight arms; the turn keeps its corner shape instead of repeating a 2-D grid.
     if (levels > 1.0 && shape == 2) uv = 1.0-(1.0-uv)*(1.0-band)/max(1.0-depth,0.00001);
     if (levels > 1.0 && shape == 3) uv *= band/max(depth,0.00001);
-    ivec2 size = ivec2(vec2(16.0, tall ? 32.0 : 16.0)*uS);
+    float panelDepth = tall ? 32.0 : 16.0;
+    // The full diagonal or turn is a fixed map-space tile, including the adjoining straight wedge.
+    vec2 dimensions = shape == 1 ? vec2(32.0,16.0+panelDepth) : vec2(16.0,panelDepth);
+    ivec2 size = ivec2(dimensions*uS);
     ivec2 packedSrc = ivec2(vSrc.xy), packedOwner = ivec2(vInst.yz);
     ivec2 origin = packedSrc & 8191;
     ivec2 texel = clamp(ivec2(floor(uv*vec2(size))),ivec2(0),size-1);
-    if (body) texel.y += size.y;
+    if (shape == 1 ? vSrc.z < 0.0 : body) texel.y += size.y;
     ivec2 st = origin+texel;
     int joins = (flags-16777216) >> 1;
     bool left = vWallTangent < 0.5;
     float edgeDistance = min(vWallTangent,1.0-vWallTangent)*16.0;
     if (edgeDistance < 4.0 && (joins & (left ? 4096 : 8192)) != 0) {
       int high = left ? joins : joins >> 6;
-      ivec2 other = (left ? packedSrc >> 13 : packedOwner >> 12) | (ivec2(high & 7,(high >> 3) & 7) << 10);
+      ivec2 other = ((left ? packedSrc >> 13 : packedOwner >> 12) & 1023) | (ivec2(high & 7,(high >> 3) & 7) << 10);
       // The material's baked relief selects whole texels, including their normals and emission.
       // Shared low-frequency variation follows the seam through the complete height of the panel.
       float ownHeight = texelFetch(uHB,st,0).g, otherHeight = texelFetch(uHB,other+texel,0).g;
       float side = left ? -1.0 : 1.0;
-      float shift = terrainRelief(vec2(0.0,depth*levels*float(size.y)/uS))*1.65*side;
+      float shift = terrainRelief(vec2(0.0,depth*levels*panelDepth))*1.65*side;
       if ((otherHeight-ownHeight)*4.0 + shift*(1.0-edgeDistance/4.0) > edgeDistance) st = other+texel;
     }
     vec4 a = texelFetch(uA,st,0);
     if (a.a < 0.5) discard;
     vec3 n = texelFetch(uN,st,0).rgb*2.0-1.0;
-    if (turns == 1) n.xy = vec2(-n.y,n.x);
-    if (turns == 2) n.xy = -n.xy;
-    if (turns == 3) n.xy = vec2(n.y,-n.x);
+    if (shape == 1) {
+      n.xy *= vec2(turns == 1 || turns == 2 ? -1.0 : 1.0, turns >= 2 ? -1.0 : 1.0);
+    } else {
+      if (turns == 1) n.xy = vec2(-n.y,n.x);
+      if (turns == 2) n.xy = -n.xy;
+      if (turns == 3) n.xy = vec2(n.y,-n.x);
+    }
     vec2 gradient = vec2(dFdx(vWallFraction),dFdy(vWallFraction))*uK;
     vec3 faceNormal = normalize(vec3(-rise*gradient,1.0));
     vec3 tangent = normalize(vec3(1.0,0.0,-faceNormal.x/max(faceNormal.z,0.001)));

@@ -176,9 +176,8 @@ export function packSheet(sprites: Map<string, Sprite[]>, width = 1024, minH = 1
     x += it.s.w + 1;
     rowH = Math.max(rowH, it.s.h);
   }
-  let h = 1;
-  // (`spare` rows are kept free below what is packed, for sprites added later)
-  while (h < Math.max(minH, y + rowH + 1 + spare)) h *= 2;
+  // The terrain atlas is sampled at integer texels. Allocate its occupied rows and requested spare.
+  const h = Math.ceil(Math.max(minH, y + rowH + 1 + spare));
   const albedo = new Uint8ClampedArray(width * h * 4), normal = new Uint8ClampedArray(width * h * 4), emissive = new Uint8ClampedArray(width * h * 4);
   const top = new Uint8Array(width * h * 2);
   const frames = new Map<string, Frame[]>();

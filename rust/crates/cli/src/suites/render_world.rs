@@ -86,7 +86,7 @@ fn measure_dim(dim: &Dimension, sheet: &AssetSheet, out: &mut WorldTot) {
     let ground_frames: HashMap<u64,u8> = content::GROUND_IDS.iter().flat_map(|&g| {
         sheet.frames[&format!("g:{g}")].iter().map(move |fr| (key(fr.y*65536.0 + fr.x), g))
     }).collect();
-    let wall_shapes: HashMap<u64,usize> = sheet.frames.iter().filter(|(k,_)| k.starts_with("wall:"))
+    let wall_shapes: HashSet<(u64,usize)> = sheet.frames.iter().filter(|(k,_)| k.starts_with("wall:"))
         .flat_map(|(_,frames)| frames.iter().enumerate().map(|(i,f)| (key(f.y*65536.+f.x),i))).collect();
     let mut bases = vec![T::VOID;n as usize];
     let mut dry_wedges = vec![0u8;n as usize];
@@ -99,10 +99,15 @@ fn measure_dim(dim: &Dimension, sheet: &AssetSheet, out: &mut WorldTot) {
         if x < 0.0 || y < 0.0 || x >= dim.w as f64 || y >= dim.h as f64 { continue; }
         let t = (y * dim.w as f64 + x) as i64;
         let wall_flag = f64::from(render::compose::auto::WALLFACE);
-        if (wall_flag..wall_flag + 32768.).contains(&v(11)) {
-            let shape = (v(15).abs() as usize >> 22) + if v(15)<0. {4} else {0} + if v(7)<0. {6} else {0};
+        let wall_flags = v(11) - wall_flag;
+        if (0.0..f64::from(4 << 15)).contains(&wall_flags) {
+            let ends = (wall_flags as usize) >> 15;
+            let chart = (v(15).abs() as usize) >> 22;
+            let tall = usize::from(v(15) < 0.);
+            let joined = usize::from(v(7) < 0.);
+            let shape = if ends == 0 { chart + 4 * tall + 6 * joined } else { 12 + (ends - 1) * 4 + tall + 2 * joined };
             let origin = key((v(5)%8192.)*65536.+(v(4)%8192.));
-            if wall_shapes.get(&origin)==Some(&shape) {
+            if wall_shapes.contains(&(origin, shape)) {
                 wall_at.insert(t,[v(9)%4096.,v(10)%4096.]);
             } else {tot.wall_live+=1.0;}
             continue;

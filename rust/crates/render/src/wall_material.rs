@@ -1,6 +1,6 @@
 //! Resolve a physical face at its crest, independent of which terrain tile contains its mesh.
 use content::{tile, T};
-use shape::shape::{cuts_of, Field, Low, KIND};
+use shape::shape::{cuts_of, run_of, Field, Low, KIND};
 const NORMAL: [[i32; 2]; 9] = [
     [0, 0],
     [0, 1],
@@ -12,6 +12,70 @@ const NORMAL: [[i32; 2]; 9] = [
     [-1, 1],
     [-1, -1],
 ];
+
+/// Whether the same cut continues through a toe endpoint instead of turning onto a cardinal face.
+pub(crate) fn cut_continues(field: &Field, ax: i32, ay: i32, sx: i32, sy: i32, low: f64, side: i32) -> bool {
+    let (x, y) = (ax + side * sx, ay - side * sy);
+    x >= 0
+        && y >= 0
+        && x < field.w
+        && y < field.h
+        && field.lift((y * field.w + x) as usize) == field.lift((ay * field.w + ax) as usize)
+        && cuts_of(field, x, y).iter().any(|&(dx, dy, z, _)| dx == sx && dy == sy && z == low)
+}
+
+/// A turn's cardinal arm shares the cut crest up to its physical endpoint, across all atlas panels.
+fn cut_crest(field: &Field, ax: i32, ay: i32, nx: i32, ny: i32, q: Low, local_kind: u8) -> Option<[f64; 4]> {
+    let top = q.lq + q.d_l;
+    if field.lift((ay * field.w + ax) as usize) != q.lq {
+        return None;
+    }
+    let horizontal = ny != 0;
+    let (lip, walk) = (local_kind & KIND::LIP != 0, local_kind & KIND::WALK != 0);
+    for sign in [-1, 1] {
+        let (sx, sy) = if horizontal { (sign, ny) } else { (nx, sign) };
+        let run =
+            |sideways, bank| run_of(field, lip, sideways, sy > 0, if bank { KIND::LIQUID } else { KIND::GROUND }, q.d_l, walk);
+        let reach = (run(horizontal, false) / 16.).ceil() as i32;
+        for d in 1..=reach {
+            let (fx, fy) = if horizontal { (ax + d * sign, ay) } else { (ax, ay + d * sign) };
+            let (x, y) = (fx - nx, fy - ny);
+            if x < 0
+                || y < 0
+                || x >= field.w
+                || y >= field.h
+                || field.lift((y * field.w + x) as usize) != top
+                || field.lift((fy * field.w + fx) as usize) != q.lq
+            {
+                break;
+            }
+            let Some((_, _, _, bank)) = cuts_of(field, x, y).into_iter().find(|&(dx, dy, z, _)| dx == sx && dy == sy && z == q.lq)
+            else {
+                continue;
+            };
+            if (f64::from(d) - 0.5) * 16. >= run(horizontal, bank)
+                || cut_continues(field, x, y, sx, sy, q.lq, if horizontal { -1 } else { 1 })
+            {
+                continue;
+            }
+            return Some([
+                f64::from(x) + 0.5,
+                f64::from(y) + 0.5,
+                f64::from(sx) * run(true, bank) / 16.,
+                f64::from(sy) * run(false, bank) / 16.,
+            ]);
+        }
+    }
+    None
+}
+
+/// Straight sectors under a cut crest can extend beyond its fixed atlas footprint.
+pub(crate) fn on_cut_arm(field: &Field, x: i32, y: i32, q: Low, dir: u8) -> bool {
+    let [nx, ny] = NORMAL[usize::from(dir)];
+    let ax = x + if nx != 0 { (q.ox / 16.) as i32 } else { 0 };
+    let ay = y + if ny != 0 { (q.oy / 16.) as i32 } else { 0 };
+    cut_crest(field, ax, ay, nx, ny, q, field.kind((y * field.w + x) as usize)).is_some()
+}
 
 /// Offset follows the texture tangent; -1/+1 selects a neighbouring panel for the contact.
 pub(crate) fn material(
@@ -50,10 +114,13 @@ pub(crate) fn material(
             return None;
         }
     }
-    let toe_x = f64::from(ax) + 0.5 - if slope { 0. } else { f64::from(nx) * 0.5 };
-    let toe_y = f64::from(ay) + 0.5 - if slope { 0. } else { f64::from(ny) * 0.5 };
-    let run_x = f64::from(nx) * q.rx / 16.;
-    let run_y = f64::from(ny) * q.ry / 16.;
+    let turn = if slope { None } else { cut_crest(field, ax, ay, nx, ny, q, field.kind((y * field.w + x) as usize)) };
+    let [toe_x, toe_y, run_x, run_y] = turn.unwrap_or([
+        f64::from(ax) + 0.5 - if slope { 0. } else { f64::from(nx) * 0.5 },
+        f64::from(ay) + 0.5 - if slope { 0. } else { f64::from(ny) * 0.5 },
+        f64::from(nx) * q.rx / 16.,
+        f64::from(ny) * q.ry / 16.,
+    ]);
     let steps = run_x.abs().max(run_y.abs()).ceil().max(1.) as i32;
     let face = |g| tile(g).face_ground.unwrap_or(g);
     for k in (0..=steps).rev() {

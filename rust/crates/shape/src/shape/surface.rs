@@ -11,7 +11,7 @@ const NO_FIT: bool = true;
 /// difference in height linearly, so every face of a map has the same slope. The map is drawn as a
 /// flat grid of tiles, so a face covers exactly the tiles it stands on. (A lip is a bevel: the same
 /// whatever the step.)
-fn run_of(f: &Field, lip: bool, sideways: bool, south: bool, kq: u8, d_l: f64, walk: bool) -> f64 {
+pub fn run_of(f: &Field, lip: bool, sideways: bool, south: bool, kq: u8, d_l: f64, walk: bool) -> f64 {
     // into water or lava on its own level: a bank. A real step down to water is a wall like any other.
     if kq == KIND::LIQUID && d_l <= BANK_STEP {
         return BANK_RUN;

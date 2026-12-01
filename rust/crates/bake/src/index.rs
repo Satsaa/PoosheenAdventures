@@ -4,7 +4,7 @@
 //!
 //! ASSET KEYS (each maps to 1..n variants; a drop-in sheet must provide the same keys):
 //!   g:<T>          ground top, 16 variants indexed by shared corner colours, pivot (0,0)                       e.g. g:1 = grass
-//!   wall:<T>       procedural frames for straight, diagonal, corner and connected multi-level faces
+//!   wall:<T>       straight faces, square corners and 45° faces with zero, one or two straight ends
 //!   fm:<dir>       shore foam mask (albedo = foam colour)
 //!   Raised edges (corner textures; the composer picks them from the 8 neighbours):
 //!   wm:<shape>:<bits>  top silhouette mask, shape round|chamfer|rock, bits 1 NW 2 NE 4 SE 8 SW = corner cut away
@@ -14,7 +14,7 @@
 //!   wb:<bits>, wc:<bits>  alpha masks on flat ground for the wall foot and upper lip.
 //!   The four bits are N=1, E=2, S=4 and W=8. Zero is transparent.
 //!   A sheet without wm: keys falls back to shader-drawn rims.
-//!   Face tiles are rotated and clipped to the wall's footprint. Both contact rows are fixed atlas art.
+//!   The 45° tiles include the adjoining straight faces in their footprints. Tall and stacked cuts have their own frames.
 //!   d:<D>          deco prop, pivot = tile NW ground corner             d:2:snow, d:8:glow variants
 //!   hp:<wall>:<floors>:<mask>  modular building piece (wall plaster|stone, floors 1|2, mask = N1 E2 S4 W8 neighbours in the footprint)
 //!   characters (enemies, NPCs, player) live in a second, progressively baked sheet: see char_atlas.rs
@@ -24,13 +24,13 @@
 
 use crate::ground::{ground_tile, GROUND_VARIANTS};
 use crate::ground_pieces::{wall_overlay, edge_grounds, edge_mask, rim_piece, shape_name, top_mask, RimKind, Shape};
-use crate::wall_tiles::wall_tile;
+use crate::wall_tiles::{wall_frames, wall_tile, WALL_PACKED_VARIANTS};
 use crate::floating_rock::floating_rock;
 use crate::models::{deco_model, deco_variants, house_piece, WALL_KINDS};
 use crate::objects::object_models;
 use crate::sdf::render_model;
 use crate::sheet::{frame_of, pack_sheet, to_alpha, AssetSheet, Cursor, Frame, Sprite};
-use content::{prop, GROUND_IDS, PROP_IDS};
+use content::{prop, tile, GROUND_IDS, PROP_IDS};
 use indexmap::IndexMap;
 use std::f64::consts::SQRT_2;
 use pcore::env::perf_now;
@@ -79,7 +79,17 @@ pub fn bake_atlas(scale: f64) -> AssetSheet {
         let s = s.or_else(|| ahead[i].take()).expect("a piece baked here or ahead");
         sprites.entry(k).or_default().push(s);
     }
-    let sheet = pack_sheet(&sprites, (1024.0 * scale).min(8192.0) as usize, 1024.0, 0.0);
+    let mut sheet = pack_sheet(&sprites, (1024.0 * scale).min(8192.0) as usize, 1.0, 0.0);
+    for &g in GROUND_IDS.iter().filter(|&&g| tile(g).face_ground.is_none()) {
+        let frames = sheet.frames.get_mut(&format!("wall:{g}")).unwrap();
+        *frames = wall_frames(frames);
+    }
+    for &g in GROUND_IDS.iter() {
+        if let Some(material) = tile(g).face_ground {
+            let frames = sheet.frames[&format!("wall:{material}")].clone();
+            sheet.frames.insert(format!("wall:{g}"), frames);
+        }
+    }
     LAST_BAKE_MS.with(|c| c.set(perf_now() - t0));
     sheet
 }
@@ -96,8 +106,10 @@ pub fn atlas_pieces(scale: f64) -> Vec<Piece> {
         for v in 0..GROUND_VARIANTS {
             put(format!("g:{g}"), Box::new(move || ground_tile(g, v as f64, scale)));
         }
-        for shape in 0..12 {
-            put(format!("wall:{g}"), Box::new(move || wall_tile(g, shape, scale as usize)));
+        if tile(g).face_ground.is_none() {
+            for variant in WALL_PACKED_VARIANTS {
+                put(format!("wall:{g}"), Box::new(move || wall_tile(g, variant, scale as usize)));
+            }
         }
     }
     // Waterfalls still use foam sprites. Same-level outlines derive from the connected material field.

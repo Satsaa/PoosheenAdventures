@@ -31,20 +31,38 @@ void main() {
     vec2 tangent = vec2(dir == 0 || dir == 3 ? 1.0 : -1.0, dir < 2 ? 1.0 : -1.0)*0.70710678;
     vWallFraction = dot(iDst.xy+position,tangent);
   }
-  if (iInst.w >= 16777216.0 && iInst.w < 16809984.0) {
+  float crest = iInst.x;
+  if (iInst.w >= 16777216.0 && iInst.w < 16908288.0) {
     // The usual four-vertex strip becomes one triangle by repeating its last vertex.
     int i = aCorner.y > 0.5 ? 2 : aCorner.x > 0.5 ? 1 : 0;
-    position = 16.0*unpackPoint(i == 0 ? iDst.z : i == 1 ? iDst.w : iSrc.z);
+    float third = iSrc.z < 0.0 ? -1.0-iSrc.z : iSrc.z;
+    position = 16.0*unpackPoint(i == 0 ? iDst.z : i == 1 ? iDst.w : third);
     vLocal = unpackPoint(iTint[i]);
     int chart = int(abs(iTint.a)), dir = (chart >> 16) & 15;
-    vWallTangent = (chart >> 22) < 2 ? vLocal.x : dir == 1 ? position.x/16.0 :
+    int shape = chart >> 22;
+    vWallTangent = shape == 0 ? vLocal.x : dir == 1 ? position.x/16.0 :
       dir == 2 ? 1.0-position.x/16.0 : dir == 3 ? position.y/16.0 : 1.0-position.y/16.0;
     int heights = int(iSrc.w);
     if (heights < 0) heights = -1-heights;
-    // A diagonal's spare UV component carries a 12-bit height for deep, finely baked cuts.
-    vWallFraction = (int(abs(iTint.a)) >> 22) == 1 ? vLocal.y : float((heights >> (8*i)) & 255)/255.0;
+    int h = (heights >> (8*i)) & 255;
+    vWallFraction = float(h)/255.0;
+    if (shape == 1) {
+      crest = floor(iInst.x*16.0)/16.0;
+      // Two height nibbles share the unused fraction of the crest. The third spans
+      // the high bits of the two visibility coordinates.
+      int firstTwo = int(round((iInst.x-crest)*4096.0));
+      int thirdNibble = (int(iInst.y) >> 22) | ((int(iInst.z) >> 22) << 2);
+      int lowNibble = i == 2 ? thirdNibble : (firstTwo >> (4*i)) & 15;
+      vWallFraction = float((h << 4) | lowNibble)/4095.0;
+      if (dir >= 5) {
+        float depth = iTint.a < 0.0 ? 32.0 : 16.0;
+        vec2 map = vLocal*vec2(32.0,16.0+depth)-vec2(16.0,depth);
+        float t = map.x/16.0 + (16.0-map.x-map.y)/(16.0+depth);
+        vWallTangent = ((chart >> 20) & 1) == 0 ? t : 1.0-t;
+      }
+    }
   }
   vec2 p = (iDst.xy + position) * uK + uOff;
   gl_Position = vec4(p / uTarget * 2.0 - 1.0, 0.0, 1.0);
-  vSrc = iSrc; vInst = iInst; vTint = iTint; vSize = iDst.zw;
+  vSrc = iSrc; vInst = vec4(crest,iInst.yzw); vTint = iTint; vSize = iDst.zw;
 }

@@ -220,12 +220,8 @@ pub fn pack_sheet(sprites: &IndexMap<String, Vec<Sprite>>, width: usize, min_h: 
         x += it.s.w as f64 + 1.0;
         row_h = row_h.max(it.s.h as f64);
     }
-    let mut h = 1.0;
-    // (`spare` rows are kept free below what is packed, for sprites added later)
-    while h < min_h.max(y + row_h + 1.0 + spare) {
-        h *= 2.0;
-    }
-    let hu = h as usize;
+    // The terrain atlas is sampled at integer texels. Allocate its occupied rows and requested spare.
+    let hu = min_h.max(y + row_h + 1.0 + spare).ceil() as usize;
     let mut albedo = vec![0u8; width * hu * 4];
     let mut normal = vec![0u8; width * hu * 4];
     let mut emissive = vec![0u8; width * hu * 4];

@@ -63,7 +63,7 @@ fn cliffs() -> Dimension {
 }
 
 fn mixed_wall() -> Dimension {
-    let mut d = blank("mixed", DimKind::Overworld, 35, 17, T::GRASS);
+    let mut d = blank("mixed", DimKind::Overworld, 47, 17, T::GRASS);
     for y in 2usize..=13 {
         for x in 2usize..=17 {
             let from_corner = (x-2).min(17-x)+(y-2).min(13-y);
@@ -83,6 +83,34 @@ fn mixed_wall() -> Dimension {
         }
     }
 
+    // Both straight wings of the snow cut touch a stone crest. The entire double join
+    // must use the cut's snow atlas; the stone can enter only at its material blend.
+    for y in 4..=13 {
+        for x in 37..=44 {
+            block(&mut d, x, y, T::STONE, 2);
+        }
+    }
+    // At full height this two-storey southeast cut reaches (42,9) from its toe (44,13).
+    block(&mut d, 42, 9, T::SNOW, 2);
+    d.cut.as_mut().unwrap()[13*d.w+44] = 1;
+    d
+}
+
+// A sandstone shelf over grass. The four corners have respectively six, one, four
+// and seven cut tiles; the southwest run begins after two square rock steps.
+fn sandstone() -> Dimension {
+    let mut d = blank("sandstone", DimKind::Overworld, 29, 23, T::GRASS);
+    for y in 2usize..=20 {
+        for x in 2usize..=26 {
+            let from_edges = [x-2+y-2, 26-x+y-2, 26-x+20-y, x-2+20-y];
+            let radii = [5, 0, 3, 6];
+            if from_edges.iter().zip(radii).any(|(&n,r)| n<r) { continue; }
+            block(&mut d, x, y, T::SAND, 2);
+            let clipped = from_edges.iter().zip(radii).enumerate()
+                .any(|(corner, (&n,r))| n==r && (corner!=3 || x>=4));
+            if clipped { d.cut.as_mut().unwrap()[y*d.w+x]=1; }
+        }
+    }
     d
 }
 
@@ -138,6 +166,30 @@ fn reference_faces(d: &Dimension, lay: &render::compose::Layout, scale: usize) -
     reference
 }
 
+// The floor plan determines whether another cut continues the wall on either side of
+// the toe. These expectations do not use the wall mesh, its frame picker or its UVs.
+fn cut_runs(d: &Dimension) -> Vec<Value> {
+    use shape::shape::{corner_direction, levels_in, lift_at};
+    let mut out = Vec::new();
+    let cuts = d.cut.as_ref().unwrap();
+    for (i, &cut) in cuts.iter().enumerate() {
+        if cut == 0 { continue; }
+        let (sx, sy) = corner_direction(d, i).expect("fixture cut faces two adjacent sides");
+        let (x, y) = ((i % d.w) as i32, (i / d.w) as i32);
+        let at = |x: i32, y: i32| y as usize * d.w + x as usize;
+        let continues = |x: i32, y: i32| {
+            let j = at(x, y);
+            cuts[j] != 0 && corner_direction(d, j) == Some((sx, sy)) && d.elev[j] == d.elev[i]
+        };
+        let left = !continues(x - sx, y + sy);
+        let right = !continues(x + sx, y - sy);
+        let low = lift_at(d, at(x + sx, y)).max(lift_at(d, at(x, y + sy)));
+        let levels = levels_in(lift_at(d, i) - low) as u32;
+        out.push(json!({"x": x, "y": y, "sx": sx, "sy": sy, "ends": u8::from(left) + 2 * u8::from(right), "levels": levels}));
+    }
+    out
+}
+
 fn capture(dir: &Path, sheet: &AssetSheet, d: Dimension, scale: usize) -> Value {
     let ve = compute_ve(&d);
     let lay = layout(&d, &ve.ve, ve.void_elev);
@@ -162,7 +214,7 @@ fn capture(dir: &Path, sheet: &AssetSheet, d: Dimension, scale: usize) -> Value 
     fs::write(dir.join(format!("{}.reference", d.id)), reference_faces(&d, &lay,scale)).unwrap();
     let bytes: Vec<_> = facets.inst.f[..facets.inst.n * 16].iter().flat_map(|f| f.to_le_bytes()).collect();
     fs::write(dir.join(format!("{}.instances", d.id)), bytes).unwrap();
-    json!({"id": d.id, "w": d.w, "h": d.h, "top": lay.top})
+    json!({"id": d.id, "w": d.w, "h": d.h, "top": lay.top, "cuts": cut_runs(&d)})
 }
 
 fn main() {
@@ -171,7 +223,7 @@ fn main() {
     let scale = std::env::args().nth(2).map_or(2, |arg| arg.parse::<usize>().unwrap());
     assert!([1,2,4].contains(&scale));
     let sheet = bake_atlas(scale as f64);
-    let scenes = [capture(dir, &sheet, cliffs(),scale), capture(dir, &sheet, stacked(),scale), capture(dir, &sheet, dungeon(),scale), capture(dir,&sheet,mixed_wall(),scale)];
+    let scenes = [capture(dir, &sheet, cliffs(),scale), capture(dir, &sheet, stacked(),scale), capture(dir, &sheet, dungeon(),scale), capture(dir,&sheet,mixed_wall(),scale), capture(dir,&sheet,sandstone(),scale)];
     let mut frames = Vec::new();
     for (key, list) in &sheet.frames {
         if key.starts_with("wall:") || key.starts_with("wb:") || key.starts_with("wc:") {
@@ -190,7 +242,7 @@ fn main() {
     }
     let manifest = json!({
         "scenes": scenes, "w": sheet.w, "h": sheet.h, "scale": scale, "frames": frames,
-        "stairs": format!("wall:{}", T::STAIRS), "stone": format!("wall:{}", T::STONE), "ice": format!("wall:{}", T::SNOW), "brick": format!("wall:{}", T::WALL),
+        "sand": format!("wall:{}", T::SAND), "stairs": format!("wall:{}", T::STAIRS), "stone": format!("wall:{}", T::STONE), "ice": format!("wall:{}", T::SNOW), "brick": format!("wall:{}", T::WALL),
     });
     fs::write(dir.join("manifest.json"), manifest.to_string()).unwrap();
 }

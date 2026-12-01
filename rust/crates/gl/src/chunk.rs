@@ -47,9 +47,17 @@ mod tests {
     fn worker_builds_the_same_instances_with_only_frame_coordinates() {
         let mut dim = gen::tile_util::new_dim("test", "test", pcore::types::DimKind::Overworld, 16, 16, 1, 1, None);
         dim.ground.fill(pcore::types::T::GRASS);
+        let mut cuts = canon::U8a::new(dim.w * dim.h);
         for y in 4..12 {
-            dim.elev[y * dim.w + 4..y * dim.w + 12].fill(2);
+            for x in 4..12 {
+                let i = y * dim.w + x;
+                if x + y <= 19 {
+                    dim.elev[i] = 2;
+                    cuts[i] = u8::from(x + y == 19);
+                }
+            }
         }
+        dim.cut = Some(cuts);
         let ve = render::terrain::compute_ve(&dim);
         let lay = render::compose::layout(&dim, &ve.ve, ve.void_elev);
         let sheet = bake::bake_atlas(1.0);
@@ -57,7 +65,7 @@ mod tests {
         let rect = TileRect {
             x0: 0.0,
             y0: 0.0,
-            x1: 16.0,
+            x1: 10.0,
             y1: 16.0,
         };
         let wire = worker.build(91.0, rect);
@@ -73,9 +81,15 @@ mod tests {
         for v in &reference.inst.f[..n * FLOATS] {
             assert_eq!(f32::get(&mut r).unwrap(), *v);
         }
-        assert!(reference.inst.f[..n * FLOATS]
-            .chunks_exact(FLOATS)
-            .any(|p| p[11] == render::compose::auto::WALLFACE as f32));
+        let whole = render::compose::build_static(&dim, &lay, &sheet, 91.0, None, None);
+        let wall = render::compose::auto::WALLFACE;
+        let walls_in_chunk = |p: &&[f32]| {
+            p[0] < 16.0 * rect.x1 as f32 && (wall..wall + (4 << 15)).contains(&(p[11] as u32))
+        };
+        let expected: Vec<_> = whole.inst.f[..whole.inst.n * FLOATS].chunks_exact(FLOATS).filter(walls_in_chunk).collect();
+        let actual: Vec<_> = reference.inst.f[..n * FLOATS].chunks_exact(FLOATS).filter(walls_in_chunk).collect();
+        assert_eq!(actual, expected, "splitting a diagonal run at the chunk boundary must preserve its wall tiles");
+        assert!(actual.iter().any(|p| p[11] as u32 >= wall + (1 << 15)), "the chunk contains a baked endpoint tile");
         assert!(r.is_empty(), "a chunk never uploads wall pixels");
     }
 }

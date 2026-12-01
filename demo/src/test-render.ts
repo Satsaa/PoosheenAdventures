@@ -8,7 +8,8 @@ import { T, type Dimension } from './core/types';
 import { tile } from './content';
 import { KIND, wallCutAt, fieldOf, kindAt, liftAt, lowsOf, overInfo, surface, thinAt } from './core/shape';
 import { bakeAtlas } from './render/bake';
-import { buildStatic, layout, FLOATS } from './render/lit/compose';
+import { WALL_FRAME_COUNT } from './render/bake/wallTiles';
+import { AUTO, buildStatic, layout, FLOATS } from './render/lit/compose';
 import { computeVe } from './render/terrain';
 useSmallDefaults();
 
@@ -34,18 +35,23 @@ for (let s = 0; s < N; s++) {
     const wallAt = new Map<number, [number, number]>(), halfAt = new Set<number>();
     const groundFrames = new Map<number,number>();
     for (const [k,fs] of sheet.frames) if (k.startsWith('g:')) for (const f of fs) groundFrames.set(f.y*65536+f.x,Number(k.slice(2)));
-    const wallShapes = new Map<number, number>();
+    // A cap and a stacked frame share an origin. Keep the variant in the lookup as well.
+    const wallShapes = new Set<number>();
     for (const [key, frames] of sheet.frames) if (key.startsWith('wall:'))
-      frames.forEach((f, variant) => wallShapes.set(f.y*65536 + f.x, variant));
+      frames.forEach((f, variant) => wallShapes.add((f.y * 65536 + f.x) * WALL_FRAME_COUNT + variant));
     const bases = new Uint8Array(n), dryWedges = new Uint8Array(n);
     for (let k = 0; k < inst.n; k++) {
       const o = k * FLOATS, f = inst.f;
       const x = Math.round(f[o] / 16), y = Math.round((f[o + 1] - lay.top) / 16), t = y * w + x;
       if (x<0 || y<0 || x>=w || y>=h) continue;
-      if (f[o+11] >= 16777216 && f[o+11] < 16809984) {
-        const meta = f[o+15], shape = (Math.abs(meta) >> 22) + (meta < 0 ? 4 : 0) + (f[o+7] < 0 ? 6 : 0);
+      const wallFlags = f[o+11] - AUTO.WALLFACE;
+      if (wallFlags >= 0 && wallFlags < (4 << 15)) {
+        const ends = wallFlags >> 15;
+        const meta = f[o+15], chart = Math.abs(meta) >> 22;
+        const tall = Number(meta < 0), joined = Number(f[o+7] < 0);
+        const shape = ends ? 12 + (ends - 1) * 4 + tall + 2 * joined : chart + 4 * tall + 6 * joined;
         const origin = (f[o+5] % 8192)*65536 + (f[o+4] % 8192);
-        if (wallShapes.get(origin) === shape) wallAt.set(t,[f[o+9] % 4096,f[o+10] % 4096]);
+        if (wallShapes.has(origin * WALL_FRAME_COUNT + shape)) wallAt.set(t,[f[o+9] % 4096,f[o+10] % 4096]);
         else tot.wallLive++;
         continue;
       }

@@ -157,7 +157,7 @@ export function faceReach(walls: WallPatterns, lift: number): number {
 }
 
 /** Per-level wall and fixed lip footprints, measured against the actual lower ground. */
-function runOf(F: Field, lip: boolean, sideways: boolean, south: boolean, kq: number, dL: number, walk = false): number {
+export function runOf(F: Field, lip: boolean, sideways: boolean, south: boolean, kq: number, dL: number, walk = false): number {
   // into water or lava on its own level: a bank. A real step down to water is a wall like any other.
   if (kq === KIND.LIQUID && dL <= BANK_STEP) return BANK_RUN;
   if (walk) return 0;

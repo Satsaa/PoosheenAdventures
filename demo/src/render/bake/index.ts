@@ -2,7 +2,7 @@
 //
 // ASSET KEYS (each maps to 1..n variants; a drop-in sheet must provide the same keys):
 //   g:<T>          ground top, 16 variants indexed by shared corner colours, pivot (0,0)                       e.g. g:1 = grass
-//   wall:<T>       six procedural wall charts and their multi-level variants
+//   wall:<T>       straight faces, square corners and 45° faces with zero, one or two straight ends
 //   fm:<dir>       shore foam mask (albedo = foam colour)
 //   Raised edges (corner textures; the composer picks them from the 8 neighbours):
 //   wm:<shape>:<bits>  top silhouette mask, shape round|chamfer|rock, bits 1 NW 2 NE 4 SE 8 SW = corner cut away
@@ -12,16 +12,16 @@
 //   wb:<bits>, wc:<bits>  alpha masks on flat ground for the wall foot and upper lip.
 //   The four bits are N=1, E=2, S=4 and W=8. Zero is transparent.
 //   A sheet without wm: keys falls back to shader-drawn rims.
-//   Face tiles are rotated and clipped to the wall's footprint. Both contact rows are fixed atlas art.
+//   The 45° tiles include the adjoining straight faces in their footprints. Tall and stacked cuts have their own frames.
 //   d:<D>          deco prop, pivot = tile NW ground corner             d:2:snow, d:8:glow variants
 //   hp:<wall>:<floors>:<mask>  modular building piece (wall plaster|stone, floors 1|2, mask = N1 E2 S4 W8 neighbours in the footprint)
 //   characters (enemies, NPCs, player) live in a second, progressively baked sheet: see charAtlas.ts
 //   o:<...>        objects: o:chest, o:chest:done, o:gate:<kind>[:done], o:ent:<style>, o:npc,
 //                  o:guard, o:start, o:boss, o:src:<pot|grass|flower>, o:ledge:<n|e|s|w>
 //   torch          wall torch for interiors
-import { wallTile } from './wallTiles';
+import { WALL_PACKED_VARIANTS, wallFrames, wallTile } from './wallTiles';
 import { floatingRock } from './floatingRock';
-import { GROUND_IDS, PROP_IDS, prop } from '../../content';
+import { GROUND_IDS, PROP_IDS, prop, tile } from '../../content';
 import { EDGE_GROUNDS, GROUND_VARIANTS, wallOverlay, edgeMask, groundTile, rimPiece, topMask, type Shape } from './ground';
 import { DECO_VARIANTS, WALL_KINDS, decoModel, housePiece, objectModels } from './models';
 import { renderModel } from './sdf';
@@ -58,7 +58,8 @@ export function bakeAtlas(scale = 1): AssetSheet {
   };
   for (const g of GROUND_IDS) {
     for (let v = 0; v < GROUND_VARIANTS; v++) put('g:' + g, groundTile(g, v, scale));
-    for (let shape = 0; shape < 12; shape++) put('wall:' + g, wallTile(g, shape, scale));
+    if (tile(g).faceGround === undefined)
+      for (const variant of WALL_PACKED_VARIANTS) put('wall:' + g, wallTile(g, variant, scale));
   }
   // Waterfalls still use foam sprites. Same-level outlines derive from the connected material field.
   for (let dir = 0; dir < 4; dir++) for (let v = 0; v < 3; v++) put('fm:' + dir, edgeMask(dir, v, true, scale));
@@ -97,7 +98,14 @@ export function bakeAtlas(scale = 1): AssetSheet {
   const chk = new Sprite(16, 16, 0, 0);
   for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) chk.set(x, y, (x + y) & 1 ? [250, 250, 250] : [10, 10, 10], 0, 0, 1, 0, null, 0);
   put('d:255', chk);
-  const sheet = packSheet(sprites, Math.min(8192, 1024 * scale), 1024);
+  const sheet = packSheet(sprites, Math.min(8192, 1024 * scale));
+  for (const g of GROUND_IDS) {
+    if (tile(g).faceGround === undefined) sheet.frames.set('wall:' + g, wallFrames(sheet.frames.get('wall:' + g)!));
+  }
+  for (const g of GROUND_IDS) {
+    const material = tile(g).faceGround;
+    if (material !== undefined) sheet.frames.set('wall:' + g, sheet.frames.get('wall:' + material)!);
+  }
   cachedAt.set(scale, sheet);
   lastBakeMs = performance.now() - t0;
   return sheet;

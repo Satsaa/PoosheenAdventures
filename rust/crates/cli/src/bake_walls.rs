@@ -1,6 +1,7 @@
 //! The `bake.walls` parity stage, mirrored in `parity/ts/bake.ts`.
 use bake::parity::frame_cv;
 use bake::sheet::{AssetSheet, Frame};
+use bake::wall_tiles::WALL_FRAME_COUNT;
 use canon::CV;
 use content::{tile, T};
 use pcore::types::World;
@@ -48,7 +49,7 @@ pub fn walls_dump(world: &World, sheet: &AssetSheet, emit: &mut dyn FnMut(&str, 
             .into_iter()
             .map(|g| {
                 let frames = &sheet.frames[&format!("wall:{g}")];
-                assert_eq!(frames.len(), 12, "wall:{g} must supply twelve wall frames");
+                assert_eq!(frames.len(), WALL_FRAME_COUNT, "incomplete wall:{g} tileset");
                 CV::Arr(vec![
                     CV::Num(f64::from(g)),
                     CV::Arr(frames.iter().map(|f| wall_frame(sheet, f)).collect()),
