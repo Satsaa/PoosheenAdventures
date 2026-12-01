@@ -184,7 +184,9 @@ impl Inner {
         dom::set_style(&gc, "pointer-events", "none");
         dom::set_style(&gc, "image-rendering", "pixelated");
         let _ = parent.insert_before(&gc, Some(&self.canvas));
-        let Some(mut r) = LitRenderer::create(gc.clone(), EngineSources::default()) else {
+        let mut src = EngineSources::default();
+        src.chunks = Some(Box::new(crate::chunk_worker::Chunks::default()));
+        let Some(mut r) = LitRenderer::create(gc.clone(), src) else {
             gc.remove();
             self.st.borrow_mut().gl_failed = true;
             return;

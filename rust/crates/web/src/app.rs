@@ -463,15 +463,15 @@ thread_local! {
     static PAGE: RefCell<Weak<App>> = const { RefCell::new(Weak::new()) };
 }
 
-/// `[world generated (0|1), sprites queued, character frames queued]`; -1 for the queues without a
+/// `[world generated (0|1), queued sprites, queued frames, missing visible chunks, cached chunks]`; -1 without a
 /// renderer. For timing scripts; not part of the page's behaviour.
 pub fn probe() -> Vec<f64> {
     PAGE.with(|p| match p.borrow().upgrade() {
-        None => vec![0.0, -1.0, -1.0],
+        None => vec![0.0, -1.0, -1.0, -1.0, -1.0],
         Some(a) => {
             let w = if a.world.borrow().is_some() && !crate::hold::busy() { 1.0 } else { 0.0 };
-            let (s, c) = a.map.bake_pending().map_or((-1.0, -1.0), |(s, c)| (s as f64, c as f64));
-            vec![w, s, c]
+            let (s, c, pending, live) = a.map.bake_pending().map_or((-1.0, -1.0, -1.0, -1.0), |(s, c, p, l)| (s as f64, c as f64, p as f64, l as f64));
+            vec![w, s, c, pending, live]
         }
     })
 }

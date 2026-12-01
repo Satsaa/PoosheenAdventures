@@ -82,7 +82,7 @@ pub fn wall_mode(kind: DimKind) -> WallMode {
 /// levels high has a face twice as deep as a step one level high. In `lip` it is the same whatever
 /// the height of the step (a lip is a bevel along a step down to water, not a wall).
 pub type WallPattern = [f64; 4];
-#[derive(Canon, Clone, Copy, Debug, PartialEq)]
+#[derive(canon::bin::Bin, Canon, Clone, Copy, Debug, PartialEq)]
 pub struct WallPatterns {
     pub main: WallPattern,
     pub lip: WallPattern,

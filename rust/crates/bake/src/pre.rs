@@ -107,6 +107,10 @@ pub fn store(job: &Job, out: Vec<Sprite>) {
     })
 }
 
+pub fn has(k: &JobKey) -> bool {
+    STORE.with(|s| s.borrow().contains_key(k))
+}
+
 fn take(k: &JobKey) -> Option<Vec<Sprite>> {
     STORE.with(|s| s.borrow_mut().remove(k))
 }

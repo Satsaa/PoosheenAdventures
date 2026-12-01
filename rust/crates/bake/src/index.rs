@@ -338,20 +338,31 @@ impl SpriteSheet {
     /// Bake queued sprites for up to `budget_ms` (always at least one); true while work remains.
     /// (The time only decides how many are baked in this call, never what they are.)
     pub fn bake_step(&mut self, budget_ms: f64) -> bool {
+        self.step(budget_ms, false)
+    }
+
+    /// The live viewer consumes a single completed worker job, leaving the head queued if pending.
+    pub fn step(&mut self, budget_ms: f64, workers: bool) -> bool {
         if self.queue.is_empty() || self.full {
             return false;
         }
         let t0 = perf_now();
-        let queue = self.queue.clone();
-        self.prebake(&queue);
+        if !workers && pcore::par::threads() > 1 {
+            self.prebake(&self.queue.clone());
+        }
         loop {
+            let head = &self.queue[0];
+            let baked = crate::pre::take_sprite(head, self.scale);
+            if workers && baked.is_none() {
+                break;
+            }
             let key = self.queue.remove(0);
             let mut list: Vec<Frame> = Vec::new();
             let all = self.all.clone();
             let makers = all.get(&key).expect("a queued key has makers");
             // (variants a worker has baked already are taken as they are: see pre.rs)
             // (and those baked on this machine's other threads: see prebake)
-            let mut ahead = crate::pre::take_sprite(&key, self.scale)
+            let mut ahead = baked
                 .or_else(|| self.ready.remove(&key))
                 .filter(|v| v.len() == makers.len())
                 .map(Vec::into_iter);
@@ -377,7 +388,7 @@ impl SpriteSheet {
             if !self.full {
                 self.frames.insert(key, list);
             }
-            if !(!self.queue.is_empty() && !self.full && perf_now() - t0 < budget_ms) {
+            if workers || !(!self.queue.is_empty() && !self.full && perf_now() - t0 < budget_ms) {
                 break;
             }
         }

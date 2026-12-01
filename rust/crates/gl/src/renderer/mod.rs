@@ -135,6 +135,7 @@ pub struct LitRenderer<S: FrameSources> {
     point_buf: Option<WebGlBuffer>,
     /// by dimension id, in the order prepared: freeing and eviction go in that order
     dims: IndexMap<String, DimGL<S>>,
+    spare_chunk: Option<Chunk>,
     world: Option<S::World>,
     iw: f64,
     ih: f64,
@@ -244,6 +245,7 @@ impl<S: FrameSources> LitRenderer<S> {
             inst_buf: None,
             point_buf: None,
             dims: IndexMap::new(),
+            spare_chunk: None,
             world: None,
             iw: 0.0,
             ih: 0.0,
@@ -304,6 +306,7 @@ impl<S: FrameSources> LitRenderer<S> {
         // (the old handles belong to the lost context: they are dropped, not deleted)
         let px = if self.tex_s > 0.0 { self.tex_s * 16.0 } else { 16.0 };
         self.tex_s = 0.0;
+        self.spare_chunk = None;
         self.spr = None;
         self.atlas.clear();
         self.top_tex = None;

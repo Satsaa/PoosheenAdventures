@@ -150,6 +150,11 @@ impl<S: FrameSources> LitRenderer<S> {
                 sub_image(gl, sp.x, sp.y, sp.w, sp.h, Gl::RG, &sp.top);
             }
         }
+        self.sync_walls();
+    }
+
+    pub(super) fn sync_walls(&mut self) {
+        let gl = &self.gl;
         let dirty = self.src.take_atlas_dirty();
         if dirty.is_empty() {
             return;

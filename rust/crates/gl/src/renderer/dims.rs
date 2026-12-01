@@ -2,7 +2,7 @@
 //! `freeChunk` to `blitLayer`.
 
 use super::{prog, Chunk, ChunkKey, DimGL, LitRenderer, TILE_PX};
-use crate::gl::{del_framebuffer, del_texture, framebuffer, texture, TexOpts};
+use crate::gl::{chunk_framebuffer, define_texture, del_framebuffer, del_texture, framebuffer, texture, TexOpts};
 use crate::sources::{DimMetaIn, DimView, FrameSources, InstBuf, TileRect};
 use indexmap::IndexMap;
 use pcore::env::perf_now;
@@ -22,6 +22,9 @@ impl<S: FrameSources> LitRenderer<S> {
 
     pub(super) fn free_dims(&mut self, keep: Option<&HashSet<String>>) {
         let (gl, lost) = (&self.gl, self.lost());
+        if keep.is_none() {
+            if let Some(c) = self.spare_chunk.take() { Self::free_chunk(gl, lost, &c); }
+        }
         self.dims.retain(|id, d| {
             if keep.is_some_and(|k| k.contains(id)) {
                 return true;
@@ -239,14 +242,12 @@ impl<S: FrameSources> LitRenderer<S> {
     }
 
     /// Compose one 512x512 chunk of a dimension's static G-buffer; returns its key.
-    pub(super) fn compose_chunk(&mut self, id: &str, dim: &S::Dim, cx: f64, cy: f64) -> Result<ChunkKey, String> {
+    pub(super) fn compose_chunk(&mut self, id: &str, dim: &S::Dim, cx: f64, cy: f64) -> Result<Option<ChunkKey>, String> {
         let gl = self.gl.clone();
         let lin = TexOpts { min: Some(Gl::LINEAR), mag: Some(Gl::NEAREST), ..Default::default() };
         // a chunk spans CPX px of the tile grid and holds S texels for each of them
         let (cpx, s) = (self.cpx, self.tex_s);
         let (t, chunk_tiles) = (cpx * s, cpx / TILE_PX);
-        let tex = vec![texture(&gl, t, t, lin), texture(&gl, t, t, lin), texture(&gl, t, t, lin), texture(&gl, t, t, TexOpts::default())];
-        let fbo = framebuffer(&gl, &tex.iter().collect::<Vec<_>>())?;
         let d = self.dims.get(id).expect("prepared");
         let lay = d.lay.clone();
         // every tile whose sprites can reach into this chunk: faces drop below their row, lifted tiles and
@@ -258,8 +259,31 @@ impl<S: FrameSources> LitRenderer<S> {
             y0: ((y0px - lay.top - TILE_PX - (lay.max_lift_px - lay.void_lift_px)) / TILE_PX).floor() - 1.0,
             y1: ((y1px - lay.top + lay.max_lift_px + 80.0) / TILE_PX).ceil() + 1.0,
         };
-        self.src.build_static(dim, &lay, self.seed, &rect, &mut self.chunk_inst);
-        self.sync_atlas(); // wall tiles baked for this chunk go to the GPU before it is drawn
+        let step = self.src.chunk_step((cx as i64, cy as i64), dim, &lay, self.seed, &rect, &mut self.chunk_inst);
+        for wall in step.walls {
+            gl.pixel_storei(Gl::UNPACK_ALIGNMENT, 1);
+            let textures = [Some(&self.atlas[0]), Some(&self.atlas[1]), Some(&self.atlas[2]), self.top_tex.as_ref(), self.face_tex.as_ref()];
+            for (i, data) in wall.layers.iter().enumerate() {
+                gl.bind_texture(Gl::TEXTURE_2D, textures[i]);
+                gl.tex_sub_image_2d_with_i32_and_i32_and_u32_and_type_and_opt_js_u8_array(
+                    Gl::TEXTURE_2D, 0, wall.x, wall.y, wall.w, wall.h, if i < 3 { Gl::RGBA } else { Gl::RG }, Gl::UNSIGNED_BYTE, Some(data)
+                ).map_err(|e| format!("upload wall: {e:?}"))?;
+            }
+        }
+        if !step.ready { return Ok(None); }
+        if self.src.streaming_chunks() {
+            self.sync_walls(); // also handles the no-worker fallback
+        } else {
+            self.sync_atlas(); // replay includes the original per-chunk sprite scheduling
+        }
+        let (tex, fbo) = if let Some(c) = self.spare_chunk.take() {
+            (c.tex, c.fbo)
+        } else {
+            let tex = vec![texture(&gl, t, t, lin), texture(&gl, t, t, lin), texture(&gl, t, t, lin), texture(&gl, t, t, TexOpts::default())];
+            let fbo = chunk_framebuffer(&gl, &tex.iter().collect::<Vec<_>>())?;
+            (tex, fbo)
+        };
+
         gl.bind_framebuffer(Gl::FRAMEBUFFER, Some(&fbo));
         gl.viewport(0, 0, t as i32, t as i32);
         gl.disable(Gl::BLEND);
@@ -277,7 +301,7 @@ impl<S: FrameSources> LitRenderer<S> {
         let key = (cx as i64, cy as i64);
         let c = Chunk { cx, cy, tex, fbo, last_use: perf_now() };
         self.dims.get_mut(id).expect("prepared").chunks.insert(key, c);
-        Ok(key)
+        Ok(Some(key))
     }
 
     /// Evict least-recently-used chunks beyond the budget; chunks of `pinned` (dimension `pin_dim`) are never evicted.
@@ -297,24 +321,42 @@ impl<S: FrameSources> LitRenderer<S> {
         for (id, k, _) in all.into_iter().take(n - budget) {
             let d = self.dims.get_mut(&id).expect("listed");
             let c = d.chunks.shift_remove(&k).expect("listed");
-            Self::free_chunk(&self.gl, lost, &c);
+            if self.src.streaming_chunks() && !lost && self.spare_chunk.is_none() {
+                self.spare_chunk = Some(c);
+            } else {
+                Self::free_chunk(&self.gl, lost, &c);
+            }
         }
     }
 
     pub(super) fn ensure_targets(&mut self, iw: f64, ih: f64, bd: f64) -> Result<(), String> {
-        if iw == self.iw && ih == self.ih && bd == self.bd && self.g_fbo.is_some() {
+        if iw == self.iw && ih == self.ih && bd == self.bd && self.b_fbo.len() == 3 {
             return Ok(());
         }
-        self.bd = bd;
         let gl = self.gl.clone();
-        self.g_tex.iter().for_each(|t| del_texture(&gl, Some(t)));
-        del_texture(&gl, self.lit_tex.as_ref());
-        self.b_tex.iter().for_each(|t| del_texture(&gl, Some(t)));
-        del_framebuffer(&gl, self.g_fbo.as_ref());
-        del_framebuffer(&gl, self.lit_fbo.as_ref());
-        self.b_fbo.iter().for_each(|f| del_framebuffer(&gl, Some(f)));
-        self.iw = iw;
-        self.ih = ih;
+        let lin = TexOpts { min: Some(Gl::LINEAR), mag: Some(Gl::LINEAR), ..Default::default() };
+        let hdr_opt = if self.hdr { TexOpts { internal: Some(Gl::RGBA16F), ty: Some(Gl::HALF_FLOAT), ..lin } } else { lin };
+        let (bw, bh) = ((iw / bd).ceil().max(1.0), (ih / bd).ceil().max(1.0));
+        if self.b_fbo.len() == 3 {
+            // Zoom changes the pixel dimensions, but the attachments and validated formats stay
+            // the same. Redefine just the storage whose dimensions changed without a GPU readback.
+            let resize = |t: &WebGlTexture, w, h, opts| {
+                gl.bind_texture(Gl::TEXTURE_2D, Some(t));
+                define_texture(&gl, w, h, opts);
+            };
+            if iw != self.iw || ih != self.ih {
+                for t in self.g_tex.iter().chain(self.occ_tex.iter()) { resize(t, iw, ih, TexOpts::default()); }
+                resize(self.lit_tex.as_ref().unwrap(), iw, ih, hdr_opt);
+                gl.bind_renderbuffer(Gl::RENDERBUFFER, self.depth_rb.as_ref());
+                gl.renderbuffer_storage(Gl::RENDERBUFFER, Gl::DEPTH_COMPONENT24, iw as i32, ih as i32);
+            }
+            if bw != (self.iw / self.bd).ceil() || bh != (self.ih / self.bd).ceil() {
+                for t in &self.b_tex { resize(t, bw, bh, hdr_opt); }
+            }
+            (self.iw, self.ih, self.bd) = (iw, ih, bd);
+            return Ok(());
+        }
+        (self.iw, self.ih, self.bd) = (iw, ih, bd);
         self.g_tex = (0..4).map(|_| texture(&gl, iw, ih, TexOpts::default())).collect();
         let g_fbo = framebuffer(&gl, &self.g_tex.iter().collect::<Vec<_>>())?;
         if let Some(rb) = &self.depth_rb {
@@ -333,12 +375,9 @@ impl<S: FrameSources> LitRenderer<S> {
         let occ = texture(&gl, iw, ih, TexOpts::default());
         self.occ_fbo = Some(framebuffer(&gl, &[&occ])?);
         self.occ_tex = Some(occ);
-        let lin = TexOpts { min: Some(Gl::LINEAR), mag: Some(Gl::LINEAR), ..Default::default() };
-        let hdr_opt = if self.hdr { TexOpts { internal: Some(Gl::RGBA16F), ty: Some(Gl::HALF_FLOAT), ..lin } } else { lin };
         let lit = texture(&gl, iw, ih, hdr_opt);
         self.lit_fbo = Some(framebuffer(&gl, &[&lit])?);
         self.lit_tex = Some(lit);
-        let (bw, bh) = ((iw / self.bd).ceil().max(1.0), (ih / self.bd).ceil().max(1.0));
         self.b_tex = (0..3).map(|_| texture(&gl, bw, bh, hdr_opt)).collect();
         self.b_fbo = self.b_tex.iter().map(|t| framebuffer(&gl, &[t])).collect::<Result<_, _>>()?;
         Ok(())

@@ -6,6 +6,7 @@
 //!   (`parity/gl.mjs`).
 
 pub mod checked;
+pub mod chunk;
 pub mod engine;
 pub mod frame;
 pub mod gl;

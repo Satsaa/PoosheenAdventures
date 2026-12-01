@@ -149,6 +149,19 @@ pub struct WallBaker {
     /// pieces baked ahead (`prebake`), by key; None: blank
     ready: HashMap<WallKey, Option<(Sprite, Vec<u8>)>>,
     pub stats: WallStats,
+    worker: Option<WorkerWalls>,
+}
+
+pub struct WallPatch {
+    pub frame: Frame,
+    pub sprite: Sprite,
+    pub faces: Vec<u8>,
+}
+
+struct WorkerWalls {
+    materials: HashMap<(usize, usize), FaceKey>,
+    strips: HashMap<FaceKey, Sprite>,
+    patches: Vec<WallPatch>,
 }
 
 /// Only the lower ground that shapes this tile: what is too far for its wall to reach the tile is
@@ -221,6 +234,21 @@ fn plan(dim_w: usize, dim_h: usize, sh: &WallShapeData, x: usize, y: usize, face
 pub type WallTile = (usize, usize, Frame, FaceKey);
 
 impl WallBaker {
+    pub fn for_chunk_worker(sheet: &AssetSheet) -> Self {
+        let mut materials = HashMap::new();
+        for (key, variants) in &sheet.frames {
+            let Some(ground) = key.strip_prefix("f:").and_then(|s| s.parse().ok()) else { continue };
+            for (variant, f) in variants.iter().enumerate() {
+                materials.insert((f.x as usize, f.y as usize), FaceKey { ground, variant: variant as u8 });
+            }
+        }
+        Self { worker: Some(WorkerWalls { materials, strips: HashMap::new(), patches: Vec::new() }), ..Self::default() }
+    }
+
+    pub fn take_patches(&mut self) -> Vec<WallPatch> {
+        std::mem::take(&mut self.worker.as_mut().expect("chunk worker").patches)
+    }
+
     /// Forget what was found for the last world's pieces (with `reset_wall_sprites`).
     pub fn reset(&mut self) {
         self.blank.clear();
@@ -239,7 +267,7 @@ impl WallBaker {
     /// whoever bakes it). `wall_sprite` still adds them to the sheet one at a time, in its own order,
     /// so the sheet comes out byte for byte the same.
     pub fn prebake(&mut self, sheet: &AssetSheet, dim_w: usize, dim_h: usize, sh: &WallShapeData, tiles: &[WallTile]) {
-        if tiles.len() < 2 || pcore::par::threads() <= 1 {
+        if self.worker.is_some() || tiles.len() < 2 || pcore::par::threads() <= 1 {
             return;
         }
         self.use_scale(tiles[0].2.s); // (the faces of one call are all from one sheet)
@@ -272,12 +300,27 @@ impl WallBaker {
         }
         let made = match self.ready.remove(&p.key) {
             Some(s) => s,
-            None => paint(sheet, &p, face),
+            None => match &mut self.worker {
+                Some(w) => {
+                    let k = w.materials[&(face.x as usize, face.y as usize)];
+                    let strip = w.strips.entry(k).or_insert_with(|| crate::ground::face_strip(k.ground, f64::from(k.variant), face.s));
+                    paint_layers(strip.w, [&strip.alb, &strip.nrm, &strip.emi], &p, Frame { x: 0.0, y: 0.0, ..face })
+                }
+                None => paint(sheet, &p, face),
+            },
         };
         let Some((s, faces)) = made else {
             self.blank.insert(p.key);
             return WallPiece::NoFace;
         };
+        if let Some(worker) = &mut self.worker {
+            let Some(frame) = crate::sheet::place_sprite(&mut sheet.cursor, sheet.w, sheet.h, &s) else {
+                return WallPiece::Null;
+            };
+            worker.patches.push(WallPatch { frame, sprite: s, faces });
+            sheet.walls.insert(p.key, frame);
+            return WallPiece::Frame(frame);
+        }
         let Some(fr) = add_to_sheet(sheet, &s) else {
             self.stats.full += 1;
             return WallPiece::Null;
@@ -316,10 +359,14 @@ pub fn face_code(dir: u8, frac: f64, rise: f64, run: f64) -> [u8; 2] {
 /// A piece's sprite, from its face texture in `sheet`, and its texels' faces (`face_code`, 2 bytes
 /// a texel): None when no texel of it is face (the tile is all top).
 fn paint(sheet: &AssetSheet, p: &Plan, face: Frame) -> Option<(Sprite, Vec<u8>)> {
+    paint_layers(sheet.w, [&sheet.albedo, &sheet.normal, &sheet.emissive], p, face)
+}
+
+fn paint_layers(width: usize, [albedo, normal, emissive]: [&[u8]; 3], p: &Plan, face: Frame) -> Option<(Sprite, Vec<u8>)> {
     let (l, sx, sy, owned) = (p.l, p.sx, p.sy, &p.lows);
     let s_ = face.s;
     let n = (16.0 * s_) as usize;
-    let big_w = sheet.w as f64;
+    let big_w = width as f64;
     let mut s = Sprite::new(n, n, 0.0, 0.0);
     s.scale = s_;
     let mut faces = vec![0; n * n * 2];
@@ -362,7 +409,7 @@ fn paint(sheet: &AssetSheet, p: &Plan, face: Frame) -> Option<(Sprite, Vec<u8>)>
             if frac * ext < 1.5 {
                 k *= 0.72; // where it meets the ground
             }
-            let alb = |c: usize| (f64::from(sheet.albedo[at + c]) * k + add).min(255.0);
+            let alb = |c: usize| (f64::from(albedo[at + c]) * k + add).min(255.0);
             let rgb = [alb(0), alb(1), alb(2)];
             // the face's own slope, with the texture's relief turned to lie on it
             let mut pn = if dir == 1 {
@@ -378,7 +425,7 @@ fn paint(sheet: &AssetSheet, p: &Plan, face: Frame) -> Option<(Sprite, Vec<u8>)>
                 pn = [(if cut <= 6 { 0.707 } else { -0.707 }) * d_l, (if cut == 6 || cut == 7 { 0.707 } else { -0.707 }) * d_l, o.run];
             }
             let pl = or1(libm::hypot(libm::hypot(pn[0], pn[1]), pn[2]));
-            let nrm = |c: usize| f64::from(sheet.normal[at + c]) / 127.5 - 1.0;
+            let nrm = |c: usize| f64::from(normal[at + c]) / 127.5 - 1.0;
             let (dx0, dy0, dz0) = (nrm(0), nrm(1) - 1.0, nrm(2));
             let det = if dir == 1 {
                 [dx0, dy0, dz0]
@@ -389,7 +436,7 @@ fn paint(sheet: &AssetSheet, p: &Plan, face: Frame) -> Option<(Sprite, Vec<u8>)>
             } else {
                 [dy0, -dx0, dz0]
             };
-            let (er, eg, eb) = (f64::from(sheet.emissive[at]), f64::from(sheet.emissive[at + 1]), f64::from(sheet.emissive[at + 2]));
+            let (er, eg, eb) = (f64::from(emissive[at]), f64::from(emissive[at + 1]), f64::from(emissive[at + 2]));
             let emit = if er != 0.0 || eg != 0.0 || eb != 0.0 { Some([er, eg, eb]) } else { None };
             s.set(
                 tx,
@@ -400,7 +447,7 @@ fn paint(sheet: &AssetSheet, p: &Plan, face: Frame) -> Option<(Sprite, Vec<u8>)>
                 pn[2] / pl + det[2] * 0.6,
                 (o.h - l) / 16.0,
                 emit,
-                f64::from(sheet.emissive[at + 3]),
+                f64::from(emissive[at + 3]),
             );
             faces[(ty * n + tx) * 2..(ty * n + tx) * 2 + 2].copy_from_slice(&face_code(cut, frac, d_l, o.run));
             any = true;

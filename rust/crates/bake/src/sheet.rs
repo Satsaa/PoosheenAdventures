@@ -33,7 +33,7 @@ pub const RIM_ALPHA: u8 = 200;
 
 
 /// A frame of the sheet (all numbers, as the TS object holds them).
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(canon::bin::Bin, Clone, Copy, Debug, PartialEq)]
 pub struct Frame {
     pub x: f64,
     pub y: f64,
@@ -49,7 +49,7 @@ pub struct Frame {
 }
 
 /// `{ x, y, rowH }`: a shelf cursor
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(canon::bin::Bin, Clone, Copy, Debug, PartialEq)]
 pub struct Cursor {
     pub x: f64,
     pub y: f64,
@@ -110,26 +110,32 @@ pub(crate) fn frame_of(s: &Sprite, x: f64, y: f64) -> Frame {
     Frame { x, y, w: s.w as f64 / s.scale, h: s.h as f64 / s.scale, ox: s.ox / s.scale, oy: s.oy / s.scale, ty: s.ty / s.scale, s: s.scale }
 }
 
-/// Place one more sprite into a sheet's free space (progressive baking): its frame, or None when full.
-pub(crate) fn add_to_sheet(sheet: &mut AssetSheet, s: &Sprite) -> Option<Frame> {
-    let c = &mut sheet.cursor;
-    if c.x + s.w as f64 + 1.0 > sheet.w as f64 {
+/// Reserve a sprite's atlas coordinates. The worker uses the same packing without allocating the sheet.
+pub(crate) fn place_sprite(c: &mut Cursor, w: usize, h: usize, s: &Sprite) -> Option<Frame> {
+    if c.x + s.w as f64 + 1.0 > w as f64 {
         c.x = 0.0;
         c.y += c.row_h + 1.0;
         c.row_h = 0.0;
     }
-    if c.y + s.h as f64 > sheet.h as f64 {
+    if c.y + s.h as f64 > h as f64 {
         return None;
     }
-    let (px, py) = (c.x, c.y);
+    let frame = frame_of(s, c.x, c.y);
     c.x += s.w as f64 + 1.0;
     c.row_h = c.row_h.max(s.h as f64);
+    Some(frame)
+}
+
+/// Place one more sprite into a sheet's free space (progressive baking): its frame, or None when full.
+pub(crate) fn add_to_sheet(sheet: &mut AssetSheet, s: &Sprite) -> Option<Frame> {
+    let fr = place_sprite(&mut sheet.cursor, sheet.w, sheet.h, s)?;
+    let (px, py) = (fr.x, fr.y);
     for r in 0..s.h {
         blit_row(s, r, s.w, [&mut sheet.albedo, &mut sheet.normal, &mut sheet.emissive, &mut sheet.top], sheet.w, px as usize, py as usize);
     }
     sheet.dirty.push(Rect { x: px, y: py, w: s.w as f64, h: s.h as f64 });
     sheet.version += 1;
-    Some(frame_of(s, px, py))
+    Some(fr)
 }
 
 /// One sprite with its four layers, before packing.

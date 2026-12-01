@@ -174,18 +174,30 @@ impl CharAtlas {
 
     /// bake queued frames for up to `budget_ms` (the time only decides how many, never what they are)
     pub fn step(&mut self, budget_ms: f64) -> bool {
+        self.step_with_workers(budget_ms, false)
+    }
+
+    pub fn step_with_workers(&mut self, budget_ms: f64, workers: bool) -> bool {
         if self.queue.is_empty() {
             return false;
         }
         let t0 = perf_now();
-        self.prebake();
+        if !workers { self.prebake(); }
+        let mut changed = false;
         while !self.queue.is_empty() && perf_now() - t0 < budget_ms {
-            let j = self.queue.remove(0);
-            self.bake_one(j);
+            let j = self.queue[0];
+            let baked = crate::pre::take_char(j.kind, j.clip, j.dir, f64::from(j.f), self.anim_fps, self.scale);
+            if workers && baked.is_none() {
+                break;
+            }
+            self.queue.remove(0);
+            self.bake_one(j, baked);
+            changed = true;
+            if workers { break; }
         }
         self.bake_ms += perf_now() - t0;
-        self.version += 1;
-        true
+        if changed { self.version += 1; }
+        changed
     }
 
     /// Bakes the queued frames that will find a slot on all threads, ahead of `bake_one` (which still
@@ -211,13 +223,13 @@ impl CharAtlas {
         COLS * rows_needed(self.anim_fps)
     }
 
-    fn bake_one(&mut self, j: Job) {
+    fn bake_one(&mut self, j: Job, baked: Option<Sprite>) {
         // (`new` made sure there is room for every frame of every kind)
         assert!(self.next < self.slots(), "character atlas full");
         let (sc, big_w) = (self.scale, self.w);
         // (a frame a worker has baked already is taken as it is: see pre.rs)
         // (and those baked on this machine's other threads: see prebake)
-        let s = crate::pre::take_char(j.kind, j.clip, j.dir, f64::from(j.f), self.anim_fps, sc)
+        let s = baked
             .or_else(|| self.ready.remove(&j))
             .unwrap_or_else(|| j.render(sc, self.anim_fps));
         let slot = self.next;

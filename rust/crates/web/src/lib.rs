@@ -5,6 +5,7 @@
 pub mod app;
 pub mod app_controls;
 pub mod bake_ahead;
+pub mod chunk_worker;
 pub mod dom;
 pub mod gen_worker;
 pub mod hold;

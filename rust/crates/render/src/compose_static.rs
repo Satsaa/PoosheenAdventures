@@ -58,7 +58,7 @@ pub fn build_static(dim: &Dimension, lay: &Layout, sheet: &mut AssetSheet, baker
     let rx1 = w.min(rect.map_or(w, |r| r.x1)) as i64;
     let ry1 = h.min(rect.map_or(h, |r| r.y1)) as i64;
     let (lift_px, top, void_lift_px) = (&lay.lift_px, lay.top, lay.void_lift_px);
-    let pats = crate::terrain::wall_patterns(dim);
+    let pats = lay.walls.unwrap_or_else(|| crate::terrain::wall_patterns(dim));
     let mut inst = out.unwrap_or_default();
     inst.n = 0;
     let mut torches: Vec<[f64; 3]> = Vec::new();

@@ -181,21 +181,30 @@ impl<S: FrameSources> LitRenderer<S> {
                 cy += 1.0;
             }
             missing.sort_by(|a, b| a.2.total_cmp(&b.2));
+            // A pan can move the centre before a reply arrives. Finish a requested chunk
+            // while it is still visible, then give the worker the new nearest missing chunk.
+            if let Some((x, y)) = self.src.active_chunk(&lay) {
+                if let Some(i) = missing.iter().position(|&(cx, cy, _)| cx as i64 == x && cy as i64 == y) {
+                    missing.swap(0, i);
+                }
+            }
             // small dimensions compose everything at once (no placeholder flash); big ones a few per frame
             // (chunks span fewer tiles at finer bakes, so more of them are composed per frame)
             let per_tile = (512.0 / cpx + 0.5).floor() as usize;
             let n_missing = missing.len();
-            let budget = if visible.is_empty() && n_missing <= 9 * per_tile { n_missing } else { 3 * per_tile };
+            let budget = if self.src.streaming_chunks() { 1 } else if visible.is_empty() && n_missing <= 9 * per_tile { n_missing } else { 3 * per_tile };
             let mut pinned: HashSet<ChunkKey> = visible.iter().copied().collect();
             self.evict(&d_id, &pinned, CHUNK_BUDGET.saturating_sub(budget).max(pinned.len()));
             let take = budget.min(n_missing);
+            let mut composed = 0;
             for &(cx, cy, _) in &missing[..take] {
-                let c = self.compose_chunk(&d_id, f.dim, cx, cy)?;
+                let Some(c) = self.compose_chunk(&d_id, f.dim, cx, cy)? else { break };
+                composed += 1;
                 visible.push(c);
                 pinned.insert(c);
             }
-            self.stats.chunks_composed_last_frame = take;
-            missing.drain(..take);
+            self.stats.chunks_composed_last_frame = composed;
+            missing.drain(..composed);
         } else {
             self.stats.chunks_composed_last_frame = 0;
         }

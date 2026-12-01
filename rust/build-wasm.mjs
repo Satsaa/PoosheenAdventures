@@ -8,7 +8,7 @@
 // The loader also makes globalThis.__poosheenPool: up to min(4, cores - 1) workers, started lazily
 // from a Blob URL of the same bindings (as a classic script) and the module compiled once, so the
 // page stays one file. Worker 0 generates worlds (`worker_generate`), the others bake ahead
-// (`worker_bake`); results come back as canon::bin bytes. Without Worker or Blob URLs, or after a
+// (`worker_bake`) and prepare terrain chunks (`worker_chunk`); results come back as canon::bin bytes. Without Worker or Blob URLs, or after a
 // worker dies, the pool is gone (logged once) and everything runs on the page, with the same output.
 //   node rust/build-wasm.mjs [--no-opt] [--fast]
 // --fast: profile dev-wasm (no LTO, incremental) and no wasm-opt, for the dev page.
@@ -135,7 +135,8 @@ const page = `${glue}
       while (workers.length <= i) spawn();
       const id = next++;
       pending.set(id, { resolve, reject });
-      workers[i].postMessage({ id, fn, args });
+      // The chunk's scene snapshot is owned by this request and can move to the worker.
+      workers[i].postMessage({ id, fn, args }, fn === 'worker_chunk' ? [args[0].buffer] : []);
     });
     globalThis.__poosheenPool = { size: max, call, generate: (seed, settings) => call(0, 'worker_generate', [seed, settings]) };
   } catch (e) {

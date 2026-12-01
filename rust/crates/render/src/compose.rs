@@ -91,7 +91,7 @@ impl InstBuf {
     }
 }
 
-#[derive(Canon, Clone, Debug, Default, PartialEq)]
+#[derive(canon::bin::Bin, Canon, Clone, Debug, Default, PartialEq)]
 pub struct Layout {
     /** G-buffer size in px */
     #[canon(rename = "W")]

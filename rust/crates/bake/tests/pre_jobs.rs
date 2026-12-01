@@ -49,3 +49,32 @@ fn sprites_baked_ahead_make_the_same_sheet() {
     };
     assert!(bake(false) == bake(true));
 }
+
+#[test]
+fn live_sheets_wait_for_the_head_and_consume_one_ready_job() {
+    let mut sprites = SpriteSheet::new(16.0, 2048.0);
+    let keys: Vec<_> = sprites.keys().take(2).cloned().collect();
+    let jobs: Vec<_> = keys.iter().map(|k| Job::Sprite { key: k.clone(), scale: 1.0 }).collect();
+    for key in &keys { sprites.want(key); }
+    pre::store(&jobs[1], pre::run(&jobs[1]));
+    sprites.step(1e9, true);
+    assert_eq!(sprites.pending(), 2);
+    assert!(sprites.uploads.is_empty());
+    pre::store(&jobs[0], pre::run(&jobs[0]));
+    sprites.step(1e9, true);
+    assert_eq!(sprites.pending(), 1);
+    sprites.step(1e9, true);
+    assert_eq!(sprites.pending(), 0);
+
+    let mut chars = bake::char_atlas::CharAtlas::new(1.0, 4.0);
+    chars.request("hero");
+    let jobs: Vec<_> = chars.queued_jobs().take(2).collect();
+    let pending = chars.pending();
+    assert!(!chars.step_with_workers(1e9, true));
+    assert_eq!(chars.pending(), pending);
+    for job in &jobs { pre::store(job, pre::run(job)); }
+    assert!(chars.step_with_workers(1e9, true));
+    assert_eq!(chars.pending(), pending - 1);
+    assert!(chars.step_with_workers(1e9, true));
+    assert_eq!(chars.pending(), pending - 2);
+}

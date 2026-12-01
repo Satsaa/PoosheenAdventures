@@ -211,6 +211,20 @@ impl InstBuf {
     }
 }
 
+/// A wall rectangle in the transferred worker reply, with the five GL layer views.
+pub struct WallUpload {
+    pub x: i32,
+    pub y: i32,
+    pub w: i32,
+    pub h: i32,
+    pub layers: [js_sys::Uint8Array; 5],
+}
+
+pub struct ChunkStep {
+    pub ready: bool,
+    pub walls: Vec<WallUpload>,
+}
+
 /// Everything the renderer asks of the rest of the engine; see the module docs. Each method names
 /// the TS call it stands for.
 pub trait FrameSources {
@@ -277,6 +291,17 @@ pub trait FrameSources {
     fn mood_for(&mut self, world: Option<&Self::World>, dim: &Self::Dim) -> Mood;
     /// `buildStatic(dim, lay, sheet, seed, rect, out)`
     fn build_static(&mut self, dim: &Self::Dim, lay: &Layout, seed: f64, rect: &TileRect, out: &mut InstBuf);
+    /// Advance the currently requested chunk. A pending chunk continues showing its overview.
+    fn chunk_step(&mut self, _key: (i64, i64), dim: &Self::Dim, lay: &std::rc::Rc<Layout>, seed: f64, rect: &TileRect, out: &mut InstBuf) -> ChunkStep {
+        self.build_static(dim, lay, seed, rect, out);
+        ChunkStep { ready: true, walls: vec![] }
+    }
+    fn active_chunk(&self, _lay: &std::rc::Rc<Layout>) -> Option<(i64, i64)> {
+        None
+    }
+    fn streaming_chunks(&self) -> bool {
+        false
+    }
     /// the tiles `forProps(grid, dim, x0, y0, x1, y1, cb)` calls `cb` with, in order
     #[allow(clippy::too_many_arguments)]
     fn for_props(&mut self, g: &Self::PropGrid, dim: &Self::Dim, x0: f64, y0: f64, x1: f64, y1: f64) -> Vec<f64>;

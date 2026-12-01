@@ -239,8 +239,11 @@ impl MapView {
         self.0.lit.borrow().is_some()
     }
 
-    /// sprites and character frames still queued for baking, if there is a renderer (for timings)
-    pub fn bake_pending(&self) -> Option<(usize, usize)> {
-        self.0.lit.try_borrow().ok()?.as_ref().map(|l| l.src.pending())
+    /// Queued sprites/characters and visible detail still missing, plus the number of cached chunks.
+    pub fn bake_pending(&self) -> Option<(usize, usize, usize, usize)> {
+        self.0.lit.try_borrow().ok()?.as_ref().map(|l| {
+            let (s, c) = l.src.pending();
+            (s, c, l.stats.pending_chunks, l.stats.chunks_live)
+        })
     }
 }

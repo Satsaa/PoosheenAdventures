@@ -1,25 +1,26 @@
 //! Baking in the page's workers (`globalThis.__poosheenPool`, see rust/build-wasm.mjs) ahead of the
-//! sheets: the terrain atlas of a resolution before the renderer asks for it, and the sprites and
-//! character frames the sheets have queued. What comes back is kept in `bake::pre` and taken by the
-//! sheets in their own order, so they hold the same pixels in the same places; whatever has not come
-//! back when it is due is baked on the page as before. Without workers nothing here does anything.
+//! sheets: the terrain atlas of a resolution, and the standing sprites and character frames in
+//! demand. Live sheets wait for completed jobs and switch to local baking if the workers fail.
 
 use bake::pre::{self, Job, JobKey};
 use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
+use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
 
 thread_local! {
     /// sprite and character jobs out in a worker (by `pre::job_key`)
     static OUT: RefCell<HashSet<JobKey>> = RefCell::new(HashSet::new());
+    static LIVE: RefCell<HashSet<JobKey>> = RefCell::new(HashSet::new());
+    static FEED_FAILED: Cell<bool> = const { Cell::new(false) };
     /// atlas scales asked for already
     static ATLAS: RefCell<Vec<f64>> = const { RefCell::new(Vec::new()) };
     static NEXT: Cell<usize> = const { Cell::new(0) };
 }
 
 /// `(pool.call, pool.size)`
-fn pool() -> Option<(js_sys::Function, usize)> {
+pub(crate) fn pool() -> Option<(js_sys::Function, usize)> {
     let p = js_sys::Reflect::get(&js_sys::global(), &"__poosheenPool".into()).ok()?;
     if p.is_null() || p.is_undefined() {
         return None;
@@ -50,21 +51,34 @@ fn send(call: &js_sys::Function, w: usize, job: &Job) -> Option<js_sys::Promise>
 }
 
 /// keeps what a job sent back
-fn keep(job: &Job, v: &JsValue) {
+fn keep(job: &Job, v: &JsValue) -> bool {
     if let Some(b) = v.dyn_ref::<js_sys::Uint8Array>() {
         if let Ok(out) = canon::bin::from_bytes::<Vec<bake::Sprite>>(&b.to_vec()) {
+            if out.is_empty() { return false; }
             pre::store(job, out);
+            return true;
         }
     }
+    false
 }
 
 /// `then(ok, err)` on a promise, with both reactions run once
 pub(crate) fn then(p: &js_sys::Promise, ok: impl FnOnce(JsValue) + 'static, err: impl FnOnce() + 'static) {
-    let ok = Closure::once_into_js(ok);
-    let err = Closure::once_into_js(move |_: JsValue| err());
-    if let Ok(t) = js_sys::Reflect::get(p, &"then".into()) {
-        let _ = t.unchecked_ref::<js_sys::Function>().call2(p, &ok, &err);
-    }
+    // A promise calls just one reaction. Drop both closures when it settles, including the
+    // uncalled reaction, which otherwise retains its captured job for the lifetime of the page.
+    type Reactions = (Closure<dyn FnMut(JsValue)>, Closure<dyn FnMut(JsValue)>);
+    let pair: Rc<RefCell<Option<Reactions>>> = Rc::default();
+    let (a, b) = (pair.clone(), pair.clone());
+    let resolved = Closure::once(move |v| {
+        a.borrow_mut().take();
+        ok(v);
+    });
+    let rejected = Closure::once(move |_: JsValue| {
+        b.borrow_mut().take();
+        err();
+    });
+    let _ = p.then2(&resolved, &rejected);
+    *pair.borrow_mut() = Some((resolved, rejected));
 }
 
 /// The texel scale the renderer bakes its terrain atlas at for a `spriteResolution` (renderer
@@ -134,34 +148,47 @@ pub fn atlas(scales: &[f64]) -> Option<js_sys::Promise> {
 
 /// Sprites and character frames the sheets have queued (in their order): those not out already go
 /// to the workers, a few at a time; what no sheet waits for any more is dropped.
-pub fn feed(jobs: Vec<Job>) {
-    let Some((call, size)) = pool() else { return };
+pub fn feed(jobs: Vec<Job>) -> bool {
+    if FEED_FAILED.with(Cell::get) { return false; }
+    let Some((call, size)) = pool() else { return false };
+    // Leave the last worker available for terrain where a separate bake worker is available.
+    let size = if size > 2 { size - 1 } else { size };
     let keys: Vec<JobKey> = jobs.iter().map(pre::job_key).collect();
-    let live: HashSet<&JobKey> = keys.iter().collect();
-    pre::retain(|k| live.contains(k));
+    LIVE.with(|live| {
+        let mut live = live.borrow_mut();
+        live.clear();
+        live.extend(keys.iter().cloned());
+        pre::retain(|k| live.contains(k));
+    });
     let cap = 2 * size.saturating_sub(1).max(1);
-    // (the first is the one the page bakes next itself)
-    for (job, key) in jobs.into_iter().zip(keys.iter()).skip(1) {
+    for (job, key) in jobs.into_iter().zip(keys.iter()) {
         if OUT.with(|o| o.borrow().len()) >= cap {
             break;
         }
-        if OUT.with(|o| o.borrow().contains(key)) {
+        if pre::has(key) || OUT.with(|o| o.borrow().contains(key)) {
             continue;
         }
-        let Some(p) = send(&call, next_worker(size), &job) else { return };
+        let Some(p) = send(&call, next_worker(size), &job) else {
+            FEED_FAILED.with(|v| v.set(true));
+            return false;
+        };
         OUT.with(|o| o.borrow_mut().insert(key.clone()));
         let (k1, k2) = (key.clone(), key.clone());
         then(
             &p,
             move |v| {
                 OUT.with(|o| o.borrow_mut().remove(&k1));
-                keep(&job, &v);
+                if LIVE.with(|live| live.borrow().contains(&k1)) && !keep(&job, &v) {
+                    FEED_FAILED.with(|v| v.set(true));
+                }
             },
             move || {
                 OUT.with(|o| o.borrow_mut().remove(&k2));
+                FEED_FAILED.with(|v| v.set(true));
             },
         );
     }
+    true
 }
 
 /// the worker's side: what `job` (`canon::bin` bytes of a [`Job`]) bakes, as bytes

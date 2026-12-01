@@ -95,6 +95,16 @@ pub fn texture(gl: &Gl, w: f64, h: f64, opts: TexOpts) -> WebGlTexture {
     let t = gl.create_texture().expect("createTexture");
     count(|s| s.textures += 1);
     gl.bind_texture(Gl::TEXTURE_2D, Some(&t));
+    define_texture(gl, w, h, opts);
+    gl.tex_parameteri(Gl::TEXTURE_2D, Gl::TEXTURE_MIN_FILTER, opts.min.unwrap_or(Gl::NEAREST) as i32);
+    gl.tex_parameteri(Gl::TEXTURE_2D, Gl::TEXTURE_MAG_FILTER, opts.mag.unwrap_or(Gl::NEAREST) as i32);
+    gl.tex_parameteri(Gl::TEXTURE_2D, Gl::TEXTURE_WRAP_S, Gl::CLAMP_TO_EDGE as i32);
+    gl.tex_parameteri(Gl::TEXTURE_2D, Gl::TEXTURE_WRAP_T, Gl::CLAMP_TO_EDGE as i32);
+    t
+}
+
+/// Define storage for the bound texture, also used to resize existing framebuffer attachments.
+pub fn define_texture(gl: &Gl, w: f64, h: f64, opts: TexOpts) {
     let _ = gl.tex_image_2d_with_i32_and_i32_and_i32_and_format_and_type_and_opt_u8_array(
         Gl::TEXTURE_2D,
         0,
@@ -106,11 +116,6 @@ pub fn texture(gl: &Gl, w: f64, h: f64, opts: TexOpts) -> WebGlTexture {
         opts.ty.unwrap_or(Gl::UNSIGNED_BYTE),
         opts.data,
     );
-    gl.tex_parameteri(Gl::TEXTURE_2D, Gl::TEXTURE_MIN_FILTER, opts.min.unwrap_or(Gl::NEAREST) as i32);
-    gl.tex_parameteri(Gl::TEXTURE_2D, Gl::TEXTURE_MAG_FILTER, opts.mag.unwrap_or(Gl::NEAREST) as i32);
-    gl.tex_parameteri(Gl::TEXTURE_2D, Gl::TEXTURE_WRAP_S, Gl::CLAMP_TO_EDGE as i32);
-    gl.tex_parameteri(Gl::TEXTURE_2D, Gl::TEXTURE_WRAP_T, Gl::CLAMP_TO_EDGE as i32);
-    t
 }
 
 pub fn del_texture(gl: &Gl, t: Option<&WebGlTexture>) {
@@ -120,6 +125,16 @@ pub fn del_texture(gl: &Gl, t: Option<&WebGlTexture>) {
 }
 
 pub fn framebuffer(gl: &Gl, attachments: &[&WebGlTexture]) -> Result<WebGlFramebuffer, String> {
+    make_framebuffer(gl, attachments, true)
+}
+
+/// The screen G-buffer already validated the four RGBA8 color attachments on this context.
+/// Rechecking the same configuration for every terrain chunk stalls until queued GPU work finishes.
+pub fn chunk_framebuffer(gl: &Gl, attachments: &[&WebGlTexture]) -> Result<WebGlFramebuffer, String> {
+    make_framebuffer(gl, attachments, false)
+}
+
+fn make_framebuffer(gl: &Gl, attachments: &[&WebGlTexture], validate: bool) -> Result<WebGlFramebuffer, String> {
     let f = gl.create_framebuffer().ok_or("createFramebuffer failed")?;
     count(|s| s.framebuffers += 1);
     gl.bind_framebuffer(Gl::FRAMEBUFFER, Some(&f));
@@ -131,9 +146,10 @@ pub fn framebuffer(gl: &Gl, attachments: &[&WebGlTexture]) -> Result<WebGlFrameb
         bufs.push(&(Gl::COLOR_ATTACHMENT0 + i as u32).into());
     }
     gl.draw_buffers(&bufs);
-    let st = gl.check_framebuffer_status(Gl::FRAMEBUFFER);
+    let st = if validate { gl.check_framebuffer_status(Gl::FRAMEBUFFER) } else { Gl::FRAMEBUFFER_COMPLETE };
     gl.bind_framebuffer(Gl::FRAMEBUFFER, None);
     if st != Gl::FRAMEBUFFER_COMPLETE && !gl.is_context_lost() {
+        del_framebuffer(gl, Some(&f));
         return Err(format!("framebuffer incomplete 0x{st:x}"));
     }
     Ok(f)

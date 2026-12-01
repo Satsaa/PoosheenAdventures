@@ -55,6 +55,14 @@ pub struct EngineSources {
     spr: Option<(f64, SpriteSheet)>,
     chars: Option<(f64, CharAtlas)>,
     next_id: f64,
+    pub chunks: Option<Box<dyn ChunkSource>>,
+    pub worker_sprites: bool,
+}
+
+/// The shipped viewer provides the worker transport. Offline rendering and replay use build_static.
+pub trait ChunkSource {
+    fn active(&self, lay: &Rc<s::Layout>) -> Option<(i64, i64)>;
+    fn step(&mut self, key: (i64, i64), dim: &Dimension, lay: &Rc<s::Layout>, sheet: &AssetSheet, seed: f64, rect: &s::TileRect, out: &mut s::InstBuf) -> Option<s::ChunkStep>;
 }
 
 impl EngineSources {
@@ -92,11 +100,11 @@ impl EngineSources {
         let mut out = vec![];
         if let Some((_, s)) = &self.spr {
             if !s.full {
-                out.extend(s.queue.iter().map(|k| bake::pre::Job::Sprite { key: k.clone(), scale: s.scale }));
+                out.extend(s.queue.iter().take(8).map(|k| bake::pre::Job::Sprite { key: k.clone(), scale: s.scale }));
             }
         }
         if let Some((_, c)) = &self.chars {
-            out.extend(c.queued_jobs());
+            out.extend(c.queued_jobs().take(8));
         }
         out
     }
@@ -155,7 +163,7 @@ impl FrameSources for EngineSources {
     }
     fn bake_step(&mut self, budget_ms: f64) {
         if let Some((_, sh)) = &mut self.spr {
-            sh.bake_step(budget_ms);
+            sh.step(budget_ms, self.worker_sprites);
         }
     }
     fn take_sprite_uploads(&mut self) -> Vec<s::SpriteUpload> {
@@ -196,7 +204,8 @@ impl FrameSources for EngineSources {
         self.ca().request(kind);
     }
     fn char_step(&mut self, budget_ms: f64) {
-        self.ca().step(budget_ms);
+        let workers = self.worker_sprites;
+        self.ca().step_with_workers(budget_ms, workers);
     }
     fn take_char_dirty(&mut self) -> Vec<s::Rect> {
         rects(std::mem::take(&mut self.ca().dirty))
@@ -251,6 +260,22 @@ impl FrameSources for EngineSources {
         }
         out.f[..used.len()].copy_from_slice(used);
         out.n = st.inst.n;
+    }
+    fn streaming_chunks(&self) -> bool {
+        self.chunks.is_some()
+    }
+    fn active_chunk(&self, lay: &Rc<s::Layout>) -> Option<(i64, i64)> {
+        self.chunks.as_ref()?.active(lay)
+    }
+    fn chunk_step(&mut self, key: (i64, i64), dim: &Dimension, lay: &Rc<s::Layout>, seed: f64, rect: &s::TileRect, out: &mut s::InstBuf) -> s::ChunkStep {
+        if let Some(worker) = &mut self.chunks {
+            let sheet = &self.sheets.iter().find(|x| x.0 == self.cur).expect("baked").2;
+            if let Some(step) = worker.step(key, dim, lay, sheet, seed, rect, out) {
+                return step;
+            }
+        }
+        self.build_static(dim, lay, seed, rect, out);
+        s::ChunkStep { ready: true, walls: vec![] }
     }
     fn for_props(&mut self, g: &PropGrid, dim: &Dimension, x0: f64, y0: f64, x1: f64, y1: f64) -> Vec<f64> {
         let mut out = vec![];

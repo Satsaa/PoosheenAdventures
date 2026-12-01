@@ -115,8 +115,8 @@ impl Inner {
             self.init_gl();
         }
         // what the sheets still have queued goes to the workers meanwhile
-        if let Some(l) = self.lit.borrow().as_ref() {
-            crate::bake_ahead::feed(l.src.queued_jobs());
+        if let Some(l) = self.lit.borrow_mut().as_mut() {
+            l.src.worker_sprites = crate::bake_ahead::feed(l.src.queued_jobs());
         }
         // (a context that came back is set up again here: while lost, nothing below calls the renderer)
         if let Some(l) = self.lit.borrow_mut().as_mut() {
