@@ -333,35 +333,22 @@ pub fn face_piece(g: u8, v: f64, l: char, r_: char, scale: f64) -> Sprite {
 
 /// Wall-foot base `wb:<bits>` (bits 1 N, 2 E, 4 W, 8 NW, 16 NE: which neighbours are higher): an albedo
 /// multiplier for the ground at the foot of a wall or cliff (white = unchanged), with matching inner and
-/// outer corners.
-pub fn base_piece(bits: u32, scale: f64) -> Sprite {
-    let ns = (N * scale) as usize;
-    let mut s = Sprite::new(ns, ns, 0.0, 0.0);
-    s.scale = scale;
-    for ty in 0..ns {
-        for tx in 0..ns {
-            let (px, py) = (dp(tx as f64, scale) + 0.5, dp(ty as f64, scale) + 0.5);
-            let mut k: f64 = 0.0;
-            if bits & 1 != 0 {
-                k = k.max(1.0 - py / 3.5);
-            }
-            if bits & 2 != 0 {
-                k = k.max(1.0 - (N - px) / 2.5);
-            }
-            if bits & 4 != 0 {
-                k = k.max(1.0 - px / 2.5);
-            }
-            if bits & 8 != 0 {
-                k = k.max(1.0 - libm::hypot(px, py) / 3.5);
-            }
-            if bits & 16 != 0 {
-                k = k.max(1.0 - libm::hypot(N - px, py) / 3.5);
-            }
-            let m = (255.0 * (1.0 - k.clamp(0.0, 1.0) * 0.45) + 0.5).floor();
-            s.set(tx, ty, [m, m, (m + 6.0).min(255.0)], 0.0, 0.0, 1.0, 0.0, None, 0.0);
+/// Shared flat-to-wall transition mask. Bits 1, 2, 4 and 8 face N, E, S and W.
+pub fn wall_overlay(bits: u32, upper: bool, scale: f64) -> Sprite {
+    let n = (N * scale) as usize;
+    let mut sprite = Sprite::new(n, n, 0.0, 0.0);
+    sprite.scale = scale;
+    let width = if upper { 1.75 } else { 3.0 };
+    for y in 0..n {
+        for x in 0..n {
+            let (px, py) = ((x as f64 + 0.5)/scale, (y as f64 + 0.5)/scale);
+            let d = [py, N-px, N-py, px].into_iter().enumerate()
+                .filter(|(dir, _)| bits & (1 << dir) != 0).map(|(_, d)| d).fold(width, f64::min);
+            let alpha = (255.0 * (1.0-d/width)).round() as u8;
+            sprite.alb[(y*n+x)*4+3] = alpha;
         }
     }
-    s
+    sprite
 }
 
 /// Inner-corner blend mask `mi:<c>`: fills the concave corner where two edges of the same neighbour meet.

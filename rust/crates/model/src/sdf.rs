@@ -21,6 +21,9 @@ pub mod MAT {
     pub const FALL: f64 = 7.0;
     /// surf foam: breathes in the shader
     pub const FOAM: f64 = 8.0;
+    /// Ground-water texels that keep their own lighting when they extend into another map tile.
+    pub const SEA: f64 = 9.0;
+    pub const MARSH_POOL: f64 = 10.0;
 }
 
 /// A material.

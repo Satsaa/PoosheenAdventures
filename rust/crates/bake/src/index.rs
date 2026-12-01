@@ -3,23 +3,17 @@
 //! Builds the default AssetSheet by software-rendering every model once.
 //!
 //! ASSET KEYS (each maps to 1..n variants; a drop-in sheet must provide the same keys):
-//!   g:<T>          ground top, 16x16, pivot (0,0)                       e.g. g:1 = grass
+//!   g:<T>          ground top, row-major patches of one 4×4-tile periodic texture, pivot (0,0)                       e.g. g:1 = grass
 //!   f:<T>          cliff face strip below a tile of ground T, 16x48     (rows are used from the top)
-//!   m:<dir>        edge blend mask (albedo alpha), dir 0..3 = N E S W
 //!   fm:<dir>       shore foam mask (albedo = foam colour)
-//!   mi:<corner>    inner-corner blend mask: fills the concave corner where two edges of one neighbour meet
 //!   Raised edges (corner textures; the composer picks them from the 8 neighbours):
 //!   wm:<shape>:<bits>  top silhouette mask, shape round|chamfer|rock, bits 1 NW 2 NE 4 SE 8 SW = corner cut away
 //!   w:<T>:e<0-3>       rim along a straight exposed edge N E S W of a raised top of ground T
 //!   w:<T>:oc<0-3>      outer-corner rim following the cut corner (0 NW 1 NE 2 SE 3 SW)
 //!   w:<T>:ic<0-3>      inner-corner rim (the edge turning a concave corner)
-//!   wf:<T>:<L><R>      south face, 16 x 51, pivot oy 3; ends p = continues, o = outer corner (columns recede
-//!                      and rise to follow the cut top corner), i = inner corner crease
-//!   wb:<bits>          wall-foot base: albedo multiplier on the ground at the foot of higher ground,
-//!                      bits 1 N 2 E 4 W 8 NW 16 NE (white = unchanged)
+//!   wb:<bits>, wc:<bits>  alpha masks on flat ground for the wall foot and upper lip.
+//!   The four bits are N=1, E=2, S=4 and W=8. Zero is transparent.
 //!   A sheet without wm: keys falls back to shader-drawn rims.
-//!   mc:<corner>    corner blend mask (albedo alpha), corner 0..3 = NW NE SE SW: a diagonal neighbour of higher
-//!                  priority bleeds into this corner (outer corners of grass around a path, sand around a pond...)
 //!   Raised edges (wall / cave wall / cliff tops and faces) are autotiled in the sprite shader from per-instance
 //!   neighbour flags (see lit/compose.ts AUTO): rims and coping on exposed edges, rounded (cave, cliff) or
 //!   chamfered (wall) outer corners, lit inner corners, face end returns, and contact skirting on the ground at
@@ -31,8 +25,8 @@
 //!                  o:guard, o:start, o:boss, o:src:<pot|grass|flower>, o:ledge:<n|e|s|w>
 //!   torch          wall torch for interiors
 
-use crate::ground::{face_strip, ground_tile};
-use crate::ground_pieces::{base_piece, corner_mask, edge_grounds, edge_mask, face_piece, inner_mask, rim_piece, shape_name, top_mask, RimKind, Shape};
+use crate::ground::{face_strip, ground_tile, GROUND_PERIOD};
+use crate::ground_pieces::{wall_overlay, edge_grounds, edge_mask, rim_piece, shape_name, top_mask, RimKind, Shape};
 use crate::models::{deco_model, deco_variants, house_piece, WALL_KINDS};
 use crate::objects::object_models;
 use crate::sdf::render_model;
@@ -101,23 +95,18 @@ pub fn atlas_pieces(scale: f64) -> Vec<Piece> {
     let mut out: Vec<Piece> = Vec::new();
     let mut put = |k: String, f: Box<dyn FnOnce() -> Sprite>| out.push((k, f));
     for &g in GROUND_IDS.iter() {
-        for v in 0..4 {
-            put(format!("g:{g}"), Box::new(move || ground_tile(g, f64::from(v), scale)));
+        for v in 0..GROUND_PERIOD * GROUND_PERIOD {
+            put(format!("g:{g}"), Box::new(move || ground_tile(g, v as f64, scale)));
         }
         for v in 0..2 {
             put(format!("f:{g}"), Box::new(move || face_strip(g, f64::from(v), scale)));
         }
     }
+    // Waterfalls still use foam sprites. Same-level outlines derive from the connected material field.
     for dir in 0..4 {
         for v in 0..3 {
-            let v = f64::from(v);
-            put(format!("m:{dir}"), Box::new(move || edge_mask(dir, v, false, scale)));
-            put(format!("fm:{dir}"), Box::new(move || edge_mask(dir, v, true, scale)));
-            put(format!("mc:{dir}"), Box::new(move || corner_mask(dir, v, scale)));
+            put(format!("fm:{dir}"), Box::new(move || edge_mask(dir, f64::from(v), true, scale)));
         }
-    }
-    for c in 0..4 {
-        put(format!("mi:{c}"), Box::new(move || inner_mask(c, scale)));
     }
     for c in 0..4 {
         put(format!("dg:{c}"), Box::new(move || diagonal_mask(c, scale)));
@@ -133,14 +122,11 @@ pub fn atlas_pieces(scale: f64) -> Vec<Piece> {
             put(format!("w:{g}:oc{i}"), Box::new(move || rim_piece(g, RimKind::Oc, i, scale)));
             put(format!("w:{g}:ic{i}"), Box::new(move || rim_piece(g, RimKind::Ic, i, scale)));
         }
-        for l in ['p', 'o', 'i'] {
-            for r in ['p', 'o', 'i'] {
-                put(format!("wf:{g}:{l}{r}"), Box::new(move || face_piece(g, 0.0, l, r, scale)));
-            }
-        }
+        // Sloped walls use f:<ground> and bake their exact connected face on demand.
     }
-    for bits in 0..32 {
-        put(format!("wb:{bits}"), Box::new(move || base_piece(bits, scale)));
+    for bits in 0..16 {
+        put(format!("wb:{bits}"), Box::new(move || wall_overlay(bits, false, scale)));
+        put(format!("wc:{bits}"), Box::new(move || wall_overlay(bits, true, scale)));
     }
     // flat decals and the terrain's own model pieces are drawn into it, so they share its resolution;
     // the standing props are only here for their colours

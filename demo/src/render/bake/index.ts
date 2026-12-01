@@ -1,23 +1,17 @@
 // Builds the default AssetSheet by software-rendering every model once.
 //
 // ASSET KEYS (each maps to 1..n variants; a drop-in sheet must provide the same keys):
-//   g:<T>          ground top, 16x16, pivot (0,0)                       e.g. g:1 = grass
+//   g:<T>          ground top, row-major patches of one 4×4-tile periodic texture, pivot (0,0)                       e.g. g:1 = grass
 //   f:<T>          cliff face strip below a tile of ground T, 16x48     (rows are used from the top)
-//   m:<dir>        edge blend mask (albedo alpha), dir 0..3 = N E S W
 //   fm:<dir>       shore foam mask (albedo = foam colour)
-//   mi:<corner>    inner-corner blend mask: fills the concave corner where two edges of one neighbour meet
 //   Raised edges (corner textures; the composer picks them from the 8 neighbours):
 //   wm:<shape>:<bits>  top silhouette mask, shape round|chamfer|rock, bits 1 NW 2 NE 4 SE 8 SW = corner cut away
 //   w:<T>:e<0-3>       rim along a straight exposed edge N E S W of a raised top of ground T
 //   w:<T>:oc<0-3>      outer-corner rim following the cut corner (0 NW 1 NE 2 SE 3 SW)
 //   w:<T>:ic<0-3>      inner-corner rim (the edge turning a concave corner)
-//   wf:<T>:<L><R>      south face, 16 x 51, pivot oy 3; ends p = continues, o = outer corner (columns recede
-//                      and rise to follow the cut top corner), i = inner corner crease
-//   wb:<bits>          wall-foot base: albedo multiplier on the ground at the foot of higher ground,
-//                      bits 1 N 2 E 4 W 8 NW 16 NE (white = unchanged)
+//   wb:<bits>, wc:<bits>  alpha masks on flat ground for the wall foot and upper lip.
+//   The four bits are N=1, E=2, S=4 and W=8. Zero is transparent.
 //   A sheet without wm: keys falls back to shader-drawn rims.
-//   mc:<corner>    corner blend mask (albedo alpha), corner 0..3 = NW NE SE SW: a diagonal neighbour of higher
-//                  priority bleeds into this corner (outer corners of grass around a path, sand around a pond...)
 //   Raised edges (wall / cave wall / cliff tops and faces) are autotiled in the sprite shader from per-instance
 //   neighbour flags (see lit/compose.ts AUTO): rims and coping on exposed edges, rounded (cave, cliff) or
 //   chamfered (wall) outer corners, lit inner corners, face end returns, and contact skirting on the ground at
@@ -29,7 +23,7 @@
 //                  o:guard, o:start, o:boss, o:src:<pot|grass|flower>, o:ledge:<n|e|s|w>
 //   torch          wall torch for interiors
 import { GROUND_IDS, PROP_IDS, prop } from '../../content';
-import { EDGE_GROUNDS, basePiece, cornerMask, edgeMask, facePiece, faceStrip, groundTile, innerMask, rimPiece, topMask, type Shape } from './ground';
+import { EDGE_GROUNDS, GROUND_PERIOD, wallOverlay, edgeMask, faceStrip, groundTile, rimPiece, topMask, type Shape } from './ground';
 import { DECO_VARIANTS, WALL_KINDS, decoModel, housePiece, objectModels } from './models';
 import { renderModel } from './sdf';
 import { type AssetSheet, type Frame, Sprite, packSheet } from './sheet';
@@ -64,16 +58,11 @@ export function bakeAtlas(scale = 1): AssetSheet {
     l.push(s);
   };
   for (const g of GROUND_IDS) {
-    for (let v = 0; v < 4; v++) put('g:' + g, groundTile(g, v, scale));
+    for (let v = 0; v < GROUND_PERIOD * GROUND_PERIOD; v++) put('g:' + g, groundTile(g, v, scale));
     for (let v = 0; v < 2; v++) put('f:' + g, faceStrip(g, v, scale));
   }
-  for (let dir = 0; dir < 4; dir++)
-    for (let v = 0; v < 3; v++) {
-      put('m:' + dir, edgeMask(dir, v, false, scale));
-      put('fm:' + dir, edgeMask(dir, v, true, scale));
-      put('mc:' + dir, cornerMask(dir, v, scale));
-    }
-  for (let c = 0; c < 4; c++) put('mi:' + c, innerMask(c, scale));
+  // Waterfalls still use foam sprites. Same-level outlines derive from the connected material field.
+  for (let dir = 0; dir < 4; dir++) for (let v = 0; v < 3; v++) put('fm:' + dir, edgeMask(dir, v, true, scale));
   // dg:<corner>  the half of a tile toward a corner (0 NE, 1 SE, 2 SW, 3 NW): where ground of one
   //              kind ends in a 45 degree line against another kind on the same level
   for (let c = 0; c < 4; c++) {
@@ -94,9 +83,12 @@ export function bakeAtlas(scale = 1): AssetSheet {
   for (const shape of ['round', 'chamfer', 'rock'] as Shape[]) for (let bits = 0; bits < 16; bits++) put(`wm:${shape}:${bits}`, topMask(shape, bits, scale));
   for (const g of EDGE_GROUNDS) {
     for (let i = 0; i < 4; i++) { put(`w:${g}:e${i}`, rimPiece(g, 'e', i, scale)); put(`w:${g}:oc${i}`, rimPiece(g, 'oc', i, scale)); put(`w:${g}:ic${i}`, rimPiece(g, 'ic', i, scale)); }
-    for (const L of ['p', 'o', 'i']) for (const R of ['p', 'o', 'i']) put(`wf:${g}:${L}${R}`, facePiece(g, 0, L, R, scale));
+    // Sloped walls use f:<ground> and bake their exact connected face on demand.
   }
-  for (let bits = 0; bits < 32; bits++) put('wb:' + bits, basePiece(bits, scale));
+  for (let bits = 0; bits < 16; bits++) {
+    put('wb:' + bits, wallOverlay(bits, false, scale));
+    put('wc:' + bits, wallOverlay(bits, true, scale));
+  }
   // flat decals and the terrain's own model pieces are drawn into it, so they share its resolution;
   // the standing props are only here for their colours
   for (const [key, list] of propMakers()) list.forEach((make) => put(key, make(DECAL_KEYS.has(key) ? scale : 1)));

@@ -393,11 +393,15 @@ fn paint_layers(width: usize, [albedo, normal, emissive]: [&[u8]; 3], p: &Plan, 
             let ext = o.run.max(2.0);
             let down = (1.0 - frac) * ext;
             // lay the face texture down the face at an even scale: across it along the wall, down it from the top edge
-            let u_f = (if dir <= 2 { px } else { py }).clamp(0.0, 15.999);
-            let mut v_f = down;
-            if v_f >= 48.0 {
-                v_f = 4.0 + (v_f - 4.0) % 44.0;
-            }
+            let along = match cut {
+                5 | 7 => px + py,
+                6 | 8 => px - py,
+                _ if dir <= 2 => px,
+                _ => py,
+            };
+            let u_f = along.rem_euclid(16.0);
+            let levels = shape::shape::levels_in(d_l);
+            let v_f = ((1.0-frac)*levels).min(levels-0.00001).fract() * 16.0;
             let at = (((face.y + (v_f * s_).floor()) * big_w + face.x + (u_f * s_).floor()) * 4.0) as usize;
             let (mut k, mut add) = (1.0, 0.0);
             if down < 1.5 {
@@ -427,7 +431,12 @@ fn paint_layers(width: usize, [albedo, normal, emissive]: [&[u8]; 3], p: &Plan, 
             let pl = or1(libm::hypot(libm::hypot(pn[0], pn[1]), pn[2]));
             let nrm = |c: usize| f64::from(normal[at + c]) / 127.5 - 1.0;
             let (dx0, dy0, dz0) = (nrm(0), nrm(1) - 1.0, nrm(2));
-            let det = if dir == 1 {
+            let det = if cut >= 5 {
+                let outward_x = if cut <= 6 { 1.0 } else { -1.0 };
+                let outward_y = if cut == 6 || cut == 7 { 1.0 } else { -1.0 };
+                let tangent_y = if cut == 5 || cut == 7 { 1.0 } else { -1.0 };
+                [0.707 * (dx0 + dy0*outward_x), 0.707 * (dx0*tangent_y + dy0*outward_y), dz0]
+            } else if dir == 1 {
                 [dx0, dy0, dz0]
             } else if dir == 2 {
                 [-dx0, -dy0, dz0]

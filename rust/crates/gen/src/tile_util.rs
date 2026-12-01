@@ -95,6 +95,7 @@ pub fn new_dim(id: &str, name: &str, kind: DimKind, w: usize, h: usize, sw: usiz
         flow: None,
         region: I16a(vec![-1; n]),
         zone: I32a(vec![-1; n]),
+        gate_tiles: None,
         zone_loc: vec![],
         regions: vec![],
         objects: vec![],

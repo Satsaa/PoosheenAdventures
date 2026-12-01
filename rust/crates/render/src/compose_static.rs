@@ -4,7 +4,7 @@
 use crate::compose::{auto, flag, torch_at, variant, InstBuf, Layout, StaticFeatures, P};
 use crate::palette::pal;
 use crate::terrain::KIND;
-use crate::util::hash2;
+use crate::flat_material::{phase, FlatField};
 use shape::shape::MAX_REACH;
 use bake::sheet::{AssetSheet, Frame};
 use bake::walls::{FaceKey, WallBaker, WallPiece, WallShapeData};
@@ -69,49 +69,7 @@ pub fn build_static(dim: &Dimension, lay: &Layout, sheet: &mut AssetSheet, baker
     let l_at = |x: i64, y: i64| if x < 0 || y < 0 || x >= wi || y >= hi { void_lift_px } else { f64::from(lift_px[idx(x, y)]) };
     // the ground whose face texture a wall under ground g shows: earth under anything that grows or is trodden
     let face_ground = |g: u8| -> u8 { tile(g).face_ground.unwrap_or(g) };
-    // which corners of tile (x, y) are another ground's, cut at 45 degrees (bit 0 NE, 1 SE, 2 SW, 3 NW)
-    let flat_cuts = |x: i64, y: i64| -> u32 {
-        let g = g_at(x, y);
-        if g == T::VOID {
-            return 0;
-        }
-        let (p, l) = (pal(g), l_at(x, y));
-        if p.liquid {
-            return 0;
-        }
-        let mut out = 0;
-        for c in 0..4 {
-            let sx = if c < 2 { 1 } else { -1 };
-            let sy = if c == 1 || c == 2 { 1 } else { -1 };
-            let b = g_at(x + sx, y);
-            if b == g || b == T::VOID || b != g_at(x, y + sy) || l_at(x + sx, y) != l || l_at(x, y + sy) != l {
-                continue;
-            }
-            if g_at(x - sx, y) == b || g_at(x, y - sy) == b {
-                continue;
-            }
-            let q = pal(b);
-            if q.liquid || (q.prio > p.prio && p.prio >= 0.0) {
-                out |= 1 << c;
-            }
-        }
-        out
-    };
-    // is the land tile at (nx, ny) cut at 45 degrees along its edge with the water tile at (x, y)?
-    let cut_toward = |nx: i64, ny: i64, x: i64, y: i64| -> bool {
-        let cuts = flat_cuts(nx, ny);
-        for c in 0..4 {
-            if cuts & (1 << c) == 0 {
-                continue;
-            }
-            let sx = if c < 2 { 1 } else { -1 };
-            let sy = if c == 1 || c == 2 { 1 } else { -1 };
-            if (nx + sx == x && ny == y) || (nx == x && ny + sy == y) {
-                return true;
-            }
-        }
-        false
-    };
+    let flat = FlatField::new(rx0, ry0, rx1, ry1, g_at, l_at);
     // corner textures in the sheet win; a sheet without them falls back to shader-drawn rims
     let art = sheet.frames.contains_key("wm:round:0");
     let lay_kind = lay.kind.as_ref();
@@ -145,7 +103,9 @@ pub fn build_static(dim: &Dimension, lay: &Layout, sheet: &mut AssetSheet, baker
             let l = f64::from(lift_px[i]);
             // (a flat grid: every tile is drawn in its own place, whatever its height)
             let (px, py) = (xf * P, top + yf * P);
-            let Some(gl) = get(sheet, &format!("g:{g}")) else { continue };
+            let base = flat.base(x,y);
+            let Some(gl) = sheet.frames.get(&format!("g:{base}")) else { continue };
+            let f0 = gl[phase(x,y,seed,gl.len())];
             let p = pal(g);
             // sides that slope down to lower ground are drawn by one "slope" instance; the top keeps
             // only what is really at the top, and loses the rims and corner cuts of a box-shaped tile
@@ -211,35 +171,23 @@ pub fn build_static(dim: &Dimension, lay: &Layout, sheet: &mut AssetSheet, baker
                     flags |= auto::SK_NE;
                 }
             }
-            let f0 = gl[variant(xf, yf, seed + f64::from(g), gl.len() as f64) as usize];
-            let mut flip: u32 = if tile(g).flip && hash2(xf, yf, seed + 13.0) < 0.5 { 128 } else { 0 };
             // corner textures from the sheet (fallback: shader rims from the flags above)
             let (l_s, l_sw, l_se) = (lv(x, y + 1), lv(x - 1, y + 1), lv(x + 1, y + 1));
             let mut top_mask_f: Option<Frame> = None;
+            let mut clip = 0;
             let mut rims: Vec<Frame> = Vec::new();
             if art && !p.liquid && !sloped {
                 let cut = (if l_n < l && l_w < l && l_nw < l { 1 } else { 0 }) | (if l_n < l && l_e < l && l_ne < l { 2 } else { 0 }) | (if l_s < l && l_e < l && l_se < l { 4 } else { 0 }) | (if l_s < l && l_w < l && l_sw < l { 8 } else { 0 });
                 top_mask_f = if cut != 0 { get(sheet, &format!("wm:{}:{cut}", shape_str(tile(g).shape))).and_then(|l| l.first().copied()) } else { None };
                 if top_mask_f.is_some() {
-                    flip = 0;
+                    let shape = match tile(g).shape { content::CornerShape::Round => 0, content::CornerShape::Chamfer => 1, content::CornerShape::Rock => 2 };
+                    clip = cut | (shape << 4);
                 }
                 let mut r = |k: &str| {
                     if let Some(f) = get(sheet, &format!("w:{g}:{k}")).and_then(|l| l.first().copied()) {
                         rims.push(f);
                     }
                 };
-                if l_n < l {
-                    r("e0");
-                }
-                if l_e < l {
-                    r("e1");
-                }
-                if l_s < l {
-                    r("e2");
-                }
-                if l_w < l {
-                    r("e3");
-                }
                 for c in 0..4 {
                     if cut & (1 << c) != 0 {
                         r(&format!("oc{c}"));
@@ -257,102 +205,50 @@ pub fn build_static(dim: &Dimension, lay: &Layout, sheet: &mut AssetSheet, baker
                 if l_s >= l && l_w >= l && l_sw < l {
                     r("ic3");
                 }
-                // wall-foot base piece instead of shader skirting
-                // the dark line at the foot of a wall: only under a straight wall. Beside a tile cut at 45
-                // degrees the wall's foot is the diagonal, and a line along the tile edge would stick out past it.
-                let cut_at = |xx: i64, yy: i64| xx >= 0 && yy >= 0 && xx < wi && yy < hi && lay_kind.is_some_and(|k| k[idx(xx, yy)] & KIND::CUT != 0);
-                let bb = (if l_n > l && !cut_at(x, y - 1) { 1 } else { 0 }) | (if l_e > l && !cut_at(x + 1, y) { 2 } else { 0 }) | (if l_w > l && !cut_at(x - 1, y) { 4 } else { 0 });
-                let bf = if bb != 0 { get(sheet, &format!("wb:{bb}")).and_then(|l| l.first().copied()) } else { None };
                 flags &= !(flag::BEV_N | flag::BEV_W | flag::BEV_E | auto::CUT_NW | auto::CUT_NE | auto::IN_NW | auto::IN_NE | auto::SK_N | auto::SK_E | auto::SK_W | auto::SK_NW | auto::SK_NE);
-                let (mx, my) = top_mask_f.as_ref().map_or((-1.0, 0.0), |m| (m.x, m.y));
-                if let Some(bf) = bf {
-                    inst.push(px, py, P, P, f0.x, f0.y, mx, my, l / P, xf, yf, f64::from(flags | flip | auto::BASE), bf.x, bf.y, 1.0, 1.0);
-                } else {
-                    inst.push(px, py, P, P, f0.x, f0.y, mx, my, l / P, xf, yf, f64::from(flags | flip), 1.0, 1.0, 1.0, 1.0);
-                }
-            } else {
-                let my = if flags & (flag::BEV_N | flag::BEV_W | flag::BEV_E | auto::IN_NW | auto::IN_NE) != 0 { tile(g).corner_r } else { 0.0 };
-                inst.push(px, py, P, P, f0.x, f0.y, -1.0, my, l / P, xf, yf, f64::from(flags | flip), 1.0, 1.0, 1.0, 1.0);
             }
-            // blends of other grounds over this tile are height blends: the tint carries this tile's own
-            // ground frame (and whether it is drawn flipped) for the shader to weigh the two grounds' relief
-            let hb = [f0.x, f0.y, if flip != 0 { -2.0 } else { -1.0 }, 1.0];
-            // edge blends with higher-priority neighbours on the same level
-            if p.prio >= 0.0 {
-                let nbs: [(i64, i64, i64); 4] = [(x, y - 1, 0), (x + 1, y, 1), (x, y + 1, 2), (x - 1, y, 3)];
-                for (nx, ny, dir) in nbs {
-                    let ng = g_at(nx, ny);
-                    if ng == g || ng == T::VOID {
-                        continue;
-                    }
-                    let q = pal(ng);
-                    if l_at(nx, ny) != l {
-                        // (no surf against a wall: the wall's own foot is the shore there)
-                        continue;
-                    }
-                    if p.liquid && !q.liquid && cut_toward(nx, ny, x, y) {
-                        continue; // the shore there is the diagonal
-                    }
-                    if p.liquid && !q.liquid {
-                        let fm = get(sheet, &format!("fm:{dir}")).unwrap();
-                        let mv = &fm[variant(nx.min(x) as f64, ny.min(y) as f64, seed + 7.0 + dir as f64, fm.len() as f64) as usize];
-                        let tint = tile(g).shore_tint.unwrap_or([1.0, 1.0, 1.0]);
-                        inst.push(px, py, P, P, mv.x, mv.y, -1.0, -1.0, l / P, xf, yf, f64::from(flag::TINTALL), tint[0], tint[1], tint[2], 1.0);
-                        if q.prio < 0.0 {
-                            continue;
-                        }
-                    }
-                    if q.prio <= p.prio {
-                        continue;
-                    }
-                    if p.liquid && q.liquid {
-                        continue;
-                    }
-                    let (Some(ngl), Some(mk)) = (get(sheet, &format!("g:{ng}")), get(sheet, &format!("m:{dir}"))) else { continue };
-                    let nf = &ngl[variant(nx as f64, ny as f64, seed + f64::from(ng), ngl.len() as f64) as usize];
-                    let mv = &mk[variant(nx.min(x) as f64, ny.min(y) as f64, seed + 3.0 + dir as f64, mk.len() as f64) as usize];
-                    inst.push(px, py, P, P, nf.x, nf.y, mv.x, mv.y, l / P, xf, yf, f64::from(flags & !(auto::CUT_NW | auto::CUT_NE)), hb[0], hb[1], hb[2], hb[3]);
-                }
-                // outer corners: a diagonal neighbour of higher priority whose two orthogonal neighbours are not it
-                let cns: [(i64, i64, i64); 4] = [(-1, -1, 0), (1, -1, 1), (1, 1, 2), (-1, 1, 3)];
-                for (dx, dy, c) in cns {
-                    let ng = g_at(x + dx, y + dy);
-                    let og = g_at(x + dx, y);
-                    if flat_cuts(x, y) == 0 && !cut_toward(x + dx, y, x, y) && !cut_toward(x, y + dy, x, y) && og != g && og != T::VOID && og == g_at(x, y + dy) && pal(og).prio > p.prio && !(p.liquid && pal(og).liquid) && l_at(x + dx, y) == l && l_at(x, y + dy) == l {
-                        // inner corner: two edges of the same neighbour meet; fill the concave corner
-                        if let (Some(ngl), Some(mk)) = (get(sheet, &format!("g:{og}")), get(sheet, &format!("mi:{c}"))) {
-                            let v = variant((x + dx) as f64, yf, seed + f64::from(og), ngl.len() as f64) as usize;
-                            inst.push(px, py, P, P, ngl[v].x, ngl[v].y, mk[0].x, mk[0].y, l / P, xf, yf, 0.0, hb[0], hb[1], hb[2], hb[3]);
-                        }
-                    }
-                    if ng == g || ng == T::VOID || g_at(x + dx, y) == ng || g_at(x, y + dy) == ng {
-                        continue;
-                    }
-                    if flat_cuts(x + dx, y + dy) != 0 || flat_cuts(x, y) != 0 {
-                        continue; // a 45 degree line passes here: no corner blend across it
-                    }
-                    let q = pal(ng);
-                    if q.prio <= p.prio || (p.liquid && q.liquid) || l_at(x + dx, y + dy) != l || l_at(x + dx, y) != l || l_at(x, y + dy) != l {
-                        continue;
-                    }
-                    let (Some(ngl), Some(mk)) = (get(sheet, &format!("g:{ng}")), get(sheet, &format!("mc:{c}"))) else { continue };
-                    let nf = &ngl[variant((x + dx) as f64, (y + dy) as f64, seed + f64::from(ng), ngl.len() as f64) as usize];
-                    let mv = &mk[variant(xf, yf, seed + 5.0 + c as f64, mk.len() as f64) as usize];
-                    inst.push(px, py, P, P, nf.x, nf.y, mv.x, mv.y, l / P, xf, yf, f64::from(flags & !(auto::CUT_NW | auto::CUT_NE)), hb[0], hb[1], hb[2], hb[3]);
+            let mut foot = 0;
+            let mut cap = 0;
+            if art && crate::compose::stand_of(lay, i) == l {
+                for (dir, (dx, dy)) in [(0,-1), (1,0), (0,1), (-1,0)].into_iter().enumerate() {
+                    let (nx, ny) = (x+dx,y+dy);
+                    if g_at(nx,ny) == T::VOID { continue; }
+                    let j = idx(nx,ny);
+                    // A diagonal's contact runs through its face, already shaded by the wall baker.
+                    if lay_kind.is_some_and(|k| (k[i] | k[j]) & KIND::CUT != 0) { continue; }
+                    let neighbor = crate::compose::stand_of(lay,j);
+                    if neighbor > l { foot |= 1 << dir; }
+                    if neighbor < l && !p.liquid { cap |= 1 << dir; }
                 }
             }
-            // ground that ends in a 45 degree line: where the same other ground lies on two sides that meet
-            // (and not on the other two), that corner's half of the tile is the other ground. Water takes
-            // the corner of land, and of two kinds of land the one that blends over the other does.
-            let cuts = flat_cuts(x, y);
-            for c in 0..4 {
-                if cuts & (1 << c) == 0 {
-                    continue;
+            let bevel = flags & (flag::BEV_N | flag::BEV_W | flag::BEV_E | auto::IN_NW | auto::IN_NE) != 0;
+            let (mx,my) = top_mask_f.as_ref().map_or((-1.0, if bevel { tile(g).corner_r } else { 0.0 }), |m| (m.x,m.y));
+            let mut tint = [1.0; 4];
+            if foot != 0 || cap != 0 {
+                if let (Some(b),Some(c)) = (sheet.frames.get(&format!("wb:{foot}")), sheet.frames.get(&format!("wc:{cap}"))) {
+                    flags |= auto::BASE;
+                    tint = [b[0].x,b[0].y,c[0].x,c[0].y];
                 }
-                let og = g_at(x + if c < 2 { 1 } else { -1 }, y);
-                let (Some(ogl), Some(mk)) = (get(sheet, &format!("g:{og}")), get(sheet, &format!("dg:{c}"))) else { continue };
-                let nf = &ogl[variant(xf, yf, seed + f64::from(og), ogl.len() as f64) as usize];
-                inst.push(px, py, P, P, nf.x, nf.y, mk[0].x, mk[0].y, l / P, xf, yf, 0.0, hb[0], hb[1], hb[2], hb[3]);
+            }
+            inst.push(px, py, P, P, f0.x, f0.y, mx, my, l / P, xf, yf, f64::from(flags), tint[0], tint[1], tint[2], tint[3]);
+            for layer in flat.layers(x, y, base, |nx,ny| g_at(nx,ny) != T::VOID && l_at(nx,ny) == l) {
+                let Some(frames) = sheet.frames.get(&format!("g:{}", layer.ground)) else { continue };
+                let f = frames[phase(x,y,seed,frames.len())];
+                let (mx,my) = layer.mask();
+                // At a cut, the two halves can have different underlying materials. Each fragment
+                // feathers against the texture belonging to its actual half of the receiving tile.
+                for (under, wedges) in flat.substrates(x,y) {
+                    let Some(frames) = sheet.frames.get(&format!("g:{under}")) else { continue };
+                    let u = frames[phase(x,y,seed,frames.len())];
+                    let (ux,uy) = (u.x as u32,u.y as u32);
+                    let water = if tile(under).molten { 2 } else if tile(under).liquid { 1 } else { 0 };
+                    // Pack the substrate UV beside the four original wall mask coordinates. Each
+                    // integer remains exact even at the largest supported (8192 texel) atlas.
+                    let packed = [tint[0]*1024.0 + f64::from(ux & 1023), tint[1]*32.0 + f64::from((ux >> 10) | (water << 3)),
+                                  tint[2]*1024.0 + f64::from(uy & 1023), tint[3]*8.0 + f64::from(uy >> 10)];
+                    let mask = mx - f64::from((clip << 14) | (wedges << 20));
+                    inst.push(px,py,P,P,f.x,f.y,mask,my,l/P,xf,yf,f64::from(flags),packed[0],packed[1],packed[2],packed[3]);
+                }
             }
             for rf in &rims {
                 let (mx, my) = top_mask_f.as_ref().map_or((-1.0, 0.0), |m| (m.x, m.y));
@@ -392,7 +288,7 @@ pub fn build_static(dim: &Dimension, lay: &Layout, sheet: &mut AssetSheet, baker
                         }
                         let (nx, ny, lg, ll) = if la >= lb { (x + sx, y, ga, la) } else { (x, y + sy, gb, lb) };
                         if let (Some(lfs), Some(mk)) = (get(sheet, &format!("g:{lg}")), get(sheet, &format!("dg:{c}"))) {
-                            let f = &lfs[variant(nx as f64, ny as f64, seed + f64::from(lg), lfs.len() as f64) as usize];
+                            let f = &lfs[phase(x,y,seed,lfs.len())];
                             inst.push(px, py, P, P, f.x, f.y, mk[0].x, mk[0].y, ll / P, nx as f64, ny as f64, 0.0, 1.0, 1.0, 1.0, 1.0);
                         }
                     }

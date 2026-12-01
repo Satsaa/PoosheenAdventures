@@ -9,6 +9,7 @@ import { TILE_PX } from '../bake/sheet';
 import { pal } from '../palette';
 import { hash2 } from '../util';
 import { KIND, isWallG, surfacePx, tileFits, tileKinds, wallPatterns, type WallPatterns } from '../terrain';
+import { FlatField, groundPhase, materialMask } from './flatMaterial';
 import { FACE_OFF } from '../bake/ground';
 import { isBuilding, prop, tile } from '../../content';
 
@@ -18,7 +19,7 @@ export const FLAG = { FACE: 1, BEV_N: 2, BEV_W: 4, BEV_E: 8, SLOPED: 16, TINTALL
 export const AUTO = {
   FACE_L: 4096, FACE_R: 8192, CUT_NW: 16384, CUT_NE: 32768, IN_NW: 65536, IN_NE: 131072,
   SK_N: 262144, SK_E: 524288, SK_W: 1048576, SK_NW: 2097152, SK_NE: 4194304,
-  /** ground top: multiply albedo by the wall-foot base piece whose frame x, y travel in the tint */
+  /** ground top: tint.xy and tint.zw locate its foot and upper-lip overlays */
   BASE: 8388608,
   /** a baked wall face: light and shadow treat it as the upright side of the ground it falls from */
   WALLFACE: 16777216,
@@ -132,33 +133,7 @@ export function buildStatic(dim: Dimension, lay: Layout, sheet: AssetSheet, seed
   const get = (k: string) => fr.get(k);
   /** the ground whose face texture a wall under ground g shows: earth under anything that grows or is trodden */
   const faceGround = (g: number): number => tile(g).faceGround ?? g;
-  /** which corners of tile (x, y) are another ground's, cut at 45 degrees (bit 0 NE, 1 SE, 2 SW, 3 NW) */
-  const flatCuts = (x: number, y: number): number => {
-    const g = gAt(x, y);
-    if (g === T.VOID) return 0;
-    const p = pal(g), L = lAt(x, y);
-    if (p.liquid) return 0;
-    let out = 0;
-    for (let c = 0; c < 4; c++) {
-      const sx = c < 2 ? 1 : -1, sy = c === 1 || c === 2 ? 1 : -1;
-      const b = gAt(x + sx, y);
-      if (b === g || b === T.VOID || b !== gAt(x, y + sy) || lAt(x + sx, y) !== L || lAt(x, y + sy) !== L) continue;
-      if (gAt(x - sx, y) === b || gAt(x, y - sy) === b) continue;
-      const q = pal(b);
-      if (q.liquid || (q.prio > p.prio && p.prio >= 0)) out |= 1 << c;
-    }
-    return out;
-  };
-  /** is the land tile at (nx, ny) cut at 45 degrees along its edge with the water tile at (x, y)? */
-  const cutToward = (nx: number, ny: number, x: number, y: number): boolean => {
-    const cuts = flatCuts(nx, ny);
-    for (let c = 0; c < 4; c++) {
-      if (!(cuts & (1 << c))) continue;
-      const sx = c < 2 ? 1 : -1, sy = c === 1 || c === 2 ? 1 : -1;
-      if ((nx + sx === x && ny === y) || (nx === x && ny + sy === y)) return true;
-    }
-    return false;
-  };
+  const flat = new FlatField(rx0, ry0, rx1, ry1, gAt, lAt);
   // corner textures in the sheet win; a sheet without them falls back to shader-drawn rims
   const art = fr.has('wm:round:0');
   for (let y = ry0; y < ry1; y++) {
@@ -169,7 +144,7 @@ export function buildStatic(dim: Dimension, lay: Layout, sheet: AssetSheet, seed
       const L = liftPx[i];
       // (a flat grid: every tile is drawn in its own place, whatever its height)
       const px = x * P, py = top + y * P;
-      const gl = get('g:' + g);
+      const base = flat.base(x,y), gl = get('g:' + base);
       if (!gl) continue;
       const p = pal(g);
       // sides that slope down to lower ground are drawn by one "slope" instance; the top keeps
@@ -205,100 +180,53 @@ export function buildStatic(dim: Dimension, lay: Layout, sheet: AssetSheet, seed
         if (lN <= L && lW <= L && lNW > L) flags |= AUTO.SK_NW;
         if (lN <= L && lE <= L && lNE > L) flags |= AUTO.SK_NE;
       }
-      const f0 = gl[variant(x, y, seed + g, gl.length)];
-      let flip = tile(g).flip && hash2(x, y, seed + 13) < 0.5 ? 128 : 0;
+      const f0 = gl[groundPhase(x,y,seed,gl.length)];
       // corner textures from the sheet (fallback: shader rims from the flags above)
       const lS = lv(x, y + 1), lSW = lv(x - 1, y + 1), lSE = lv(x + 1, y + 1);
       let topMaskF: Frame | null = null;
+      let clip = 0;
       const rims: Frame[] = [];
       if (art && !p.liquid && !sloped) {
         const cut = (lN < L && lW < L && lNW < L ? 1 : 0) | (lN < L && lE < L && lNE < L ? 2 : 0) |
           (lS < L && lE < L && lSE < L ? 4 : 0) | (lS < L && lW < L && lSW < L ? 8 : 0);
         topMaskF = cut ? get(`wm:${tile(g).shape}:${cut}`)?.[0] ?? null : null;
-        if (topMaskF) flip = 0;
+        if (topMaskF) clip = cut | ((tile(g).shape === 'chamfer' ? 1 : tile(g).shape === 'rock' ? 2 : 0) << 4);
         const r = (k: string) => { const f = get(`w:${g}:${k}`)?.[0]; if (f) rims.push(f); };
-        if (lN < L) r('e0');
-        if (lE < L) r('e1');
-        if (lS < L) r('e2');
-        if (lW < L) r('e3');
         for (let c = 0; c < 4; c++) if (cut & (1 << c)) r('oc' + c);
         if (lN >= L && lW >= L && lNW < L) r('ic0');
         if (lN >= L && lE >= L && lNE < L) r('ic1');
         if (lS >= L && lE >= L && lSE < L) r('ic2');
         if (lS >= L && lW >= L && lSW < L) r('ic3');
-        // wall-foot base piece instead of shader skirting
-        // the dark line at the foot of a wall: only under a straight wall. Beside a tile cut at 45
-        // degrees the wall's foot is the diagonal, and a line along the tile edge would stick out past it.
-        const cutAt = (xx: number, yy: number) => xx >= 0 && yy >= 0 && xx < w && yy < h && !!lay.kind && (lay.kind[yy * w + xx] & KIND.CUT) !== 0;
-        const bb = (lN > L && !cutAt(x, y - 1) ? 1 : 0) | (lE > L && !cutAt(x + 1, y) ? 2 : 0) | (lW > L && !cutAt(x - 1, y) ? 4 : 0);
-        const bf = bb ? get('wb:' + bb)?.[0] : null;
         flags &= ~(FLAG.BEV_N | FLAG.BEV_W | FLAG.BEV_E | AUTO.CUT_NW | AUTO.CUT_NE | AUTO.IN_NW | AUTO.IN_NE | AUTO.SK_N | AUTO.SK_E | AUTO.SK_W | AUTO.SK_NW | AUTO.SK_NE);
-        if (bf) inst.push(px, py, P, P, f0.x, f0.y, topMaskF ? topMaskF.x : -1, topMaskF ? topMaskF.y : 0, L / P, x, y, flags | flip | AUTO.BASE, bf.x, bf.y, 1, 1);
-        else inst.push(px, py, P, P, f0.x, f0.y, topMaskF ? topMaskF.x : -1, topMaskF ? topMaskF.y : 0, L / P, x, y, flags | flip);
-      } else
-      inst.push(px, py, P, P, f0.x, f0.y, -1, flags & (FLAG.BEV_N | FLAG.BEV_W | FLAG.BEV_E | AUTO.IN_NW | AUTO.IN_NE) ? tile(g).cornerR : 0, L / P, x, y, flags | flip);
-      // blends of other grounds over this tile are height blends: the tint carries this tile's own
-      // ground frame (and whether it is drawn flipped) for the shader to weigh the two grounds' relief
-      const hb = [f0.x, f0.y, flip ? -2 : -1, 1] as const;
-      // edge blends with higher-priority neighbours on the same level
-      if (p.prio >= 0) {
-        const nbs: [number, number, number][] = [[x, y - 1, 0], [x + 1, y, 1], [x, y + 1, 2], [x - 1, y, 3]];
-        for (const [nx, ny, dir] of nbs) {
-          const ng = gAt(nx, ny);
-          if (ng === g || ng === T.VOID) continue;
-          const q = pal(ng);
-          if (lAt(nx, ny) !== L) {
-            // (no surf against a wall: the wall's own foot is the shore there)
-            continue;
-          }
-          if (p.liquid && !q.liquid && cutToward(nx, ny, x, y)) continue; // the shore there is the diagonal
-          if (p.liquid && !q.liquid) {
-            const fm = get('fm:' + dir)!;
-            const mv = fm[variant(Math.min(x, nx), Math.min(y, ny), seed + 7 + dir, fm.length)];
-            const tint = tile(g).shoreTint ?? [1, 1, 1];
-            inst.push(px, py, P, P, mv.x, mv.y, -1, -1, L / P, x, y, FLAG.TINTALL, tint[0], tint[1], tint[2], 1);
-            if (q.prio < 0) continue;
-          }
-          if (q.prio <= p.prio) continue;
-          if (p.liquid && q.liquid) continue;
-          const ngl = get('g:' + ng);
-          const mk = get('m:' + dir);
-          if (!ngl || !mk) continue;
-          const nf = ngl[variant(nx, ny, seed + ng, ngl.length)];
-          const mv = mk[variant(Math.min(x, nx), Math.min(y, ny), seed + 3 + dir, mk.length)];
-          inst.push(px, py, P, P, nf.x, nf.y, mv.x, mv.y, L / P, x, y, flags & ~(AUTO.CUT_NW | AUTO.CUT_NE), ...hb);
-        }
-        // outer corners: a diagonal neighbour of higher priority whose two orthogonal neighbours are not it
-        const cns: [number, number, number][] = [[-1, -1, 0], [1, -1, 1], [1, 1, 2], [-1, 1, 3]];
-        for (const [dx, dy, c] of cns) {
-          const ng = gAt(x + dx, y + dy);
-          const og = gAt(x + dx, y);
-          if (!flatCuts(x, y) && !cutToward(x + dx, y, x, y) && !cutToward(x, y + dy, x, y) && og !== g && og !== T.VOID && og === gAt(x, y + dy) && pal(og).prio > p.prio && !(p.liquid && pal(og).liquid) && lAt(x + dx, y) === L && lAt(x, y + dy) === L) {
-            // inner corner: two edges of the same neighbour meet; fill the concave corner
-            const ngl = get('g:' + og), mk = get('mi:' + c);
-            if (ngl && mk) inst.push(px, py, P, P, ngl[variant(x + dx, y, seed + og, ngl.length)].x, ngl[variant(x + dx, y, seed + og, ngl.length)].y, mk[0].x, mk[0].y, L / P, x, y, 0, ...hb);
-          }
-          if (ng === g || ng === T.VOID || gAt(x + dx, y) === ng || gAt(x, y + dy) === ng) continue;
-          if (flatCuts(x + dx, y + dy) || flatCuts(x, y)) continue; // a 45 degree line passes here: no corner blend across it
-          const q = pal(ng);
-          if (q.prio <= p.prio || (p.liquid && q.liquid) || lAt(x + dx, y + dy) !== L || lAt(x + dx, y) !== L || lAt(x, y + dy) !== L) continue;
-          const ngl = get('g:' + ng), mk = get('mc:' + c);
-          if (!ngl || !mk) continue;
-          const nf = ngl[variant(x + dx, y + dy, seed + ng, ngl.length)];
-          const mv = mk[variant(x, y, seed + 5 + c, mk.length)];
-          inst.push(px, py, P, P, nf.x, nf.y, mv.x, mv.y, L / P, x, y, flags & ~(AUTO.CUT_NW | AUTO.CUT_NE), ...hb);
+      }
+      let foot = 0, cap = 0;
+      if (art && standOf(lay, i) === L) {
+        for (const [direction, [dx,dy]] of [[0,-1],[1,0],[0,1],[-1,0]].entries()) {
+          const nx = x + dx, ny = y + dy, j = ny * w + nx;
+          if (gAt(nx,ny) === T.VOID || lay.kind && ((lay.kind[i] | lay.kind[j]) & KIND.CUT)) continue;
+          const neighbor = standOf(lay,j);
+          if (neighbor > L) foot |= 1 << direction;
+          if (neighbor < L && !p.liquid) cap |= 1 << direction;
         }
       }
-      // ground that ends in a 45 degree line: where the same other ground lies on two sides that meet
-      // (and not on the other two), that corner's half of the tile is the other ground. Water takes
-      // the corner of land, and of two kinds of land the one that blends over the other does.
-      const cuts = flatCuts(x, y);
-      for (let c = 0; c < 4; c++) {
-        if (!(cuts & (1 << c))) continue;
-        const og = gAt(x + (c < 2 ? 1 : -1), y), ogl = get('g:' + og), mk = get('dg:' + c);
-        if (!ogl || !mk) continue;
-        const nf = ogl[variant(x, y, seed + og, ogl.length)];
-        inst.push(px, py, P, P, nf.x, nf.y, mk[0].x, mk[0].y, L / P, x, y, 0, ...hb);
+      const bf = (foot || cap) ? get('wb:' + foot)?.[0] : undefined;
+      const cf = (foot || cap) ? get('wc:' + cap)?.[0] : undefined;
+      const bevel = flags & (FLAG.BEV_N | FLAG.BEV_W | FLAG.BEV_E | AUTO.IN_NW | AUTO.IN_NE);
+      inst.push(px, py, P, P, f0.x, f0.y, topMaskF?.x ?? -1, topMaskF?.y ?? (bevel ? tile(g).cornerR : 0),
+        L/P, x, y, flags | (bf && cf ? AUTO.BASE : 0), bf?.x ?? 1, bf?.y ?? 1, cf?.x ?? 1, cf?.y ?? 1);
+      for (const layer of flat.layers(x,y,base,(nx,ny) => gAt(nx,ny) !== T.VOID && lAt(nx,ny) === L)) {
+        const frames = get('g:' + layer.ground);
+        if (!frames) continue;
+        const f = frames[groundPhase(x,y,seed,frames.length)], [mx,my] = materialMask(layer);
+        for (const [under,wedges] of flat.substrates(x,y)) {
+          const ul = get('g:' + under);
+          if (!ul) continue;
+          const u = ul[groundPhase(x,y,seed,ul.length)], liquid = tile(under).molten ? 2 : tile(under).liquid ? 1 : 0;
+          const mask = mx - ((clip << 14) | (wedges << 20));
+          inst.push(px,py,P,P,f.x,f.y,mask,my,L/P,x,y,flags | (bf && cf ? AUTO.BASE : 0),
+            (bf?.x ?? 1)*1024+(u.x & 1023), (bf?.y ?? 1)*32+((u.x >> 10) | (liquid << 3)),
+            (cf?.x ?? 1)*1024+(u.y & 1023), (cf?.y ?? 1)*8+(u.y >> 10));
+        }
       }
       for (const rf of rims) inst.push(px, py, P, P, rf.x, rf.y, topMaskF ? topMaskF.x : -1, topMaskF ? topMaskF.y : 0, L / P, x, y, 0);
       // foam where a waterfall lands (the water tile north of this one is higher)
@@ -329,7 +257,7 @@ export function buildStatic(dim: Dimension, lay: Layout, sheet: AssetSheet, seed
             if (ga === T.VOID || gb === T.VOID || la >= L || lb >= L) continue;
             const [nx, ny, lg, ll] = la >= lb ? [x + sx, y, ga, la] : [x, y + sy, gb, lb];
             const lfs = get('g:' + lg), mk = get('dg:' + c);
-            if (lfs && mk) { const f = lfs[variant(nx, ny, seed + lg, lfs.length)]; inst.push(px, py, P, P, f.x, f.y, mk[0].x, mk[0].y, ll / P, nx, ny, 0); }
+            if (lfs && mk) { const f = lfs[groundPhase(x,y,seed,lfs.length)]; inst.push(px, py, P, P, f.x, f.y, mk[0].x, mk[0].y, ll / P, nx, ny, 0); }
           }
         }
         if (wf) {

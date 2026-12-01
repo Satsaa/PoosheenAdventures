@@ -169,22 +169,48 @@ impl MapView {
         i.start();
     }
 
-    pub fn burrow(&self) {
-        self.0.st.borrow_mut().flight = None;
+    pub(crate) fn aim(&self, from: (f64, f64), crossing: crate::map_state::Crossing) {
+        use crate::map_state::{Aim, Crossing};
+        let mut st = self.0.st.borrow_mut();
+        let Some(d) = st.dim() else { return };
+        let i = from.1 as usize * d.w + from.0 as usize;
+        let range = match crossing {
+            Crossing::Flower => gen::flowers::FLOWER_RANGE,
+            Crossing::Hookshot => gen::flowers::HOOKSHOT_RANGE,
+        };
+        let gate_objects = d.objects.iter()
+            .filter(|o| o.kind == pcore::types::ObjKind::Gate)
+            .map(|o| o.y as usize * d.w + o.x as usize);
+        let gates: std::collections::HashSet<_> = d.gate_tiles.iter().flatten().copied().chain(gate_objects).collect();
+        let targets = gen::flowers::landings(d, i, range, |j| {
+            gates.contains(&j) || (d.solid[j] == 0 && d.zone[j] != d.zone[i])
+        });
+        st.flight = None;
+        st.aim = Some(Aim { from, crossing, targets });
+        drop(st);
+        self.0.start();
     }
 
-    pub(crate) fn cross_gap(&self, from: (f64, f64), to: (f64, f64), crossing: crate::map_state::Crossing) {
+    pub(crate) fn cancel_aim(&self, crossing: Option<crate::map_state::Crossing>) -> bool {
         let mut st = self.0.st.borrow_mut();
-        // Step out of the landing bloom onto the same platform so the petals don't hide the rider.
-        let step = (to.0 + (to.0 - from.0) / 2.0, to.1 + (to.1 - from.1) / 2.0);
-        let Some(d) = st.dim() else { return };
-        let tile = |p: (f64, f64)| p.1 as usize * d.w + p.0 as usize;
-        let to = if step.0 >= 0.0 && step.0 < d.w as f64 && step.1 >= 0.0 && step.1 < d.h as f64
-            && d.solid[tile(step)] == 0 && d.zone[tile(step)] == d.zone[tile(to)]
-            && !d.objects.iter().any(|o| (o.x, o.y) == step) { step } else { to };
-        st.flight = Some(crate::map_state::FlowerFlight { from, to, crossing, start: st.t });
+        if st.aim.as_ref().is_some_and(|aim| crossing.is_none() || crossing == Some(aim.crossing)) {
+            st.aim = None;
+            return true;
+        }
+        false
+    }
+
+    pub(crate) fn land_at(&self, tile: Option<(f64, f64)>) -> Option<bool> {
+        let mut st = self.0.st.borrow_mut();
+        let aim = st.aim.as_ref()?;
+        let Some(to) = tile else { return Some(false) };
+        let d = st.dim()?;
+        if !aim.targets.contains(&(to.1 as usize * d.w + to.0 as usize)) { return Some(false); }
+        st.flight = Some(crate::map_state::FlowerFlight { from: aim.from, to, crossing: aim.crossing, start: st.t });
+        st.aim = None;
         drop(st);
         self.focus(to.0, to.1, None);
+        Some(true)
     }
 
     pub fn fit_all(&self) {

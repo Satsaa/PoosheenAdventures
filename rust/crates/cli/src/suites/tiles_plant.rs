@@ -177,6 +177,7 @@ fn sketch(rows: &[String], kind: DimKind) -> Dimension {
         flow: None,
         region: I16a(vec![-1; n]),
         zone: I32a(vec![-1; n]),
+        gate_tiles: None,
         zone_loc: Vec::new(),
         regions: Vec::new(),
         objects: Vec::new(),

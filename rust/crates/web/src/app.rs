@@ -348,6 +348,11 @@ impl App {
         if let Ok(Some(button)) = self.info.query_selector(".hookshot") {
             let owned = self.state().inv.get(ItemId::Hookshot.name()).copied().unwrap_or(0.0) > 0.0;
             button.unchecked_ref::<web_sys::HtmlButtonElement>().set_disabled(!owned);
+            if !owned && self.map.cancel_aim(Some(crate::map_state::Crossing::Hookshot)) {
+                if let Ok(Some(hint)) = self.info.query_selector(".aim-hint") {
+                    hint.set_text_content(Some("This step requires the flower launch."));
+                }
+            }
         }
     }
 
@@ -398,18 +403,25 @@ impl App {
         let hook = if flower {
             "<button type=\"button\" class=\"btn small hookshot\" title=\"Requires the Hookshot in the current playthrough step\">Use Hookshot</button>"
         } else { "" };
-        self.info.set_inner_html(&format!("<button type=\"button\" class=\"btn small close\" aria-label=\"Close\">×</button><h3>{}</h3>{quote}<dl>{dl}</dl>{go}{hook}", esc(&o.label)));
+        self.info.set_inner_html(&format!("<button type=\"button\" class=\"btn small close\" aria-label=\"Close\">×</button><h3>{}</h3>{quote}<dl>{dl}</dl>{go}{hook}<span class=\"aim-hint\" role=\"status\"></span>", esc(&o.label)));
         self.info.set_hidden(false);
-        if let (Ok(Some(button)), Some(to)) = (self.info.query_selector(".hookshot"), o.to.as_ref()) {
+        if flower {
             self.update_hookshot();
-            let (from, landing) = ((o.x, o.y), (to.x, to.y));
-            let me = self.me.clone();
-            dom::listen(&button, "click", move |_| {
-                if let Some(a) = me.upgrade() {
-                    a.hide_info();
-                    a.map.cross_gap(from, landing, crate::map_state::Crossing::Hookshot);
-                }
-            });
+            for (selector, crossing) in [(".go", crate::map_state::Crossing::Flower), (".hookshot", crate::map_state::Crossing::Hookshot)] {
+                let Ok(Some(button)) = self.info.query_selector(selector) else { continue };
+                let (from, me) = ((o.x, o.y), self.me.clone());
+                dom::listen(&button, "click", move |_| {
+                    let Some(a) = me.upgrade() else { return };
+                    a.map.aim(from, crossing);
+                    let range = match crossing {
+                        crate::map_state::Crossing::Flower => gen::flowers::FLOWER_RANGE,
+                        crate::map_state::Crossing::Hookshot => gen::flowers::HOOKSHOT_RANGE,
+                    };
+                    if let Ok(Some(hint)) = a.info.query_selector(".aim-hint") {
+                        hint.set_text_content(Some(&format!("Choose a highlighted tile within {range} tiles.")));
+                    }
+                });
+            }
         }
         let me = self.me.clone();
         if let Ok(Some(c)) = self.info.query_selector(".close") {
@@ -419,25 +431,12 @@ impl App {
                 }
             });
         }
-        if let (Ok(Some(b)), Some(to)) = (self.info.query_selector(".go"), o.to.clone()) {
+        if let (false, Ok(Some(b)), Some(to)) = (flower, self.info.query_selector(".go"), o.to.clone()) {
             let me = self.me.clone();
-            let from = (o.x, o.y);
-            let mut burrowed = false;
-            dom::listen(&b, "click", move |event| {
+            dom::listen(&b, "click", move |_| {
                 let Some(a) = me.upgrade() else { return };
-                if flower && !burrowed {
-                    a.map.burrow();
-                    burrowed = true;
-                    let button: Element = event.current_target().expect("launch button").unchecked_into();
-                    dom::set_text(&button, "Launch across the gap");
-                    return;
-                }
                 a.hide_info();
-                if flower {
-                    a.map.cross_gap(from, (to.x, to.y), crate::map_state::Crossing::Flower);
-                } else {
-                    a.show_dim(&to.dim, Some((to.x, to.y, None)));
-                }
+                a.show_dim(&to.dim, Some((to.x, to.y, None)));
             });
         }
         let dim_id = self.dim_id.borrow().clone();
@@ -453,6 +452,7 @@ impl App {
     }
 
     pub(crate) fn hide_info(&self) {
+        self.map.cancel_aim(None);
         self.info.set_hidden(true);
         self.panels().select(None, false);
     }
@@ -486,8 +486,12 @@ pub fn start_page() {
         let pick = me.clone();
         let map = create_map_view(
             canvas.clone(),
-            Some(Rc::new(move |obj: Option<MapObject>, _tile| {
+            Some(Rc::new(move |obj: Option<MapObject>, tile| {
                 if let Some(a) = pick.upgrade() {
+                    if let Some(landed) = a.map.land_at(tile) {
+                        if landed { a.hide_info(); }
+                        return;
+                    }
                     match obj {
                         Some(o) => a.show_info(&o),
                         None => a.hide_info(),

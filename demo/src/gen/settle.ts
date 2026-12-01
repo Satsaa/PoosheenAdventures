@@ -432,39 +432,7 @@ export function settleShape(dim: Dimension, keepTile: (i: number) => boolean = (
     }
   }
   for (let i = 0; i < n; i++) if (cut[i] && (!cornerAt(dim, i) || (dim.solid[i] && (jamb(i) || !diagRoom(i))))) cut[i] = 0;
-  // The rock outside a cave begins where the cave's wall face ends. A wall tile at that edge that
-  // is mostly top is not part of any face: it is rock like the rest, and showing it would leave a
-  // ragged fringe of bright patches round every cave.
-  if (dim.kind === 'underworld' && since) {
-    // (once, when the map is finished; each round only looks at what the last one laid bare)
-    const F2 = fieldOf(dim);
-    const atEdge = (i: number) => { const x = i % w, y = (i / w) | 0; return x >= 1 && y >= 1 && x < w - 1 && y < h - 1 && (dim.ground[i - 1] === T.VOID || dim.ground[i + 1] === T.VOID || dim.ground[i - w] === T.VOID || dim.ground[i + w] === T.VOID); };
-    let front: number[] = [];
-    for (let i = 0; i < n; i++) if (isWallG(dim.ground[i]) && atEdge(i)) front.push(i);
-    for (let round = 0; round < 6 && front.length; round++) {
-      const gone: number[] = [];
-      for (const i of front) {
-        if (!isWallG(dim.ground[i]) || keep(i) || !atEdge(i)) continue;
-        const x = i % w, y = (i / w) | 0, L = liftAt(dim, i);
-        // (lower ground within the two tiles a cave's face is deep: all face. None that near: all
-        // top. Only where a diagonal face reaches part of the way in is it measured.)
-        let top = 16, near = false;
-        for (let dy = -3; dy <= 3 && top; dy++) for (let dx = -3; dx <= 3; dx++) {
-          const xx = x + dx, yy = y + dy, j = yy * w + xx;
-          if (xx < 0 || yy < 0 || xx >= w || yy >= h || dim.ground[j] === T.VOID || liftAt(dim, j) >= L) continue;
-          const m = Math.abs(dx) + Math.abs(dy);
-          if (m <= 2) { top = 0; break; }
-          if (m === 3 && dx && dy) near = true; // (a diagonal face reaches part of the way in)
-        }
-        if (near && top) top = topShare(F2, x, y);
-        if (top >= 6) gone.push(i);
-      }
-      front = [];
-      for (const i of gone) { dim.ground[i] = T.VOID; dim.region[i] = -1; dim.zone[i] = -1; dim.deco[i] = D.NONE; cut[i] = 0; }
-      for (const i of gone) for (const j of [i - 1, i + 1, i - w, i + w]) if (j >= 0 && j < n && isWallG(dim.ground[j])) front.push(j);
-    }
-    for (let i = 0; i < n; i++) if (cut[i] && !cornerAt(dim, i)) cut[i] = 0;
-  }
+
 }
 
 export function settleTiles(dim: Dimension, keepTile?: (i: number) => boolean, gate?: (i: number) => boolean, since?: Terrain): void {

@@ -5,6 +5,8 @@ import { MAT, Sprite, TILE_PX } from './sheet';
 import { hashN, rgb } from './sdf';
 
 const N = TILE_PX;
+export const GROUND_PERIOD = 4;
+const PERIOD_PX = N * GROUND_PERIOD;
 
 // Resolution independence: every generator takes a last `scale` argument (texels per design px; the
 // tile grid has 16 design px per tile). Continuous parts (noise, voronoi, sines, distances, mask shapes,
@@ -20,8 +22,8 @@ const dp = (t: number, scale: number) => (t + 0.5) / scale - 0.5;
 const pmod = (a: number, m: number) => ((a % m) + m) % m;
 
 /** periodic value noise on the 16 px tile: cell = lattice spacing in px (divides 16) */
-function pnoise(x: number, y: number, cell: number, seed: number): number {
-  const p = N / cell;
+function pnoise(x: number, y: number, cell: number, seed: number, period = N): number {
+  const p = period / cell;
   const fx = x / cell, fy = y / cell;
   const xi = Math.floor(fx), yi = Math.floor(fy);
   const tx = fx - xi, ty = fy - yi;
@@ -34,6 +36,7 @@ function pnoise(x: number, y: number, cell: number, seed: number): number {
 /** periodic Voronoi: [distance to nearest, distance to 2nd nearest, cell id] in px */
 function voro(x: number, y: number, cells: number, seed: number): [number, number, number] {
   const cs = N / cells;
+  cells *= GROUND_PERIOD;
   const cx = Math.floor(x / cs), cy = Math.floor(y / cs);
   let d1 = 1e9, d2 = 1e9, id = 0;
   for (let j = -1; j <= 1; j++)
@@ -76,7 +79,7 @@ interface Texel {
   n1: number; n2: number;
   /** per-texel grain */
   r: number;
-  top: number; seed: number; scale: number; v: number;
+  top: number; seed: number; scale: number;
   /** texel index, emissive and material arrays of the tile */
   i: number; E: ([number, number, number] | null)[]; M: Uint8Array;
   h: number; st: number;
@@ -94,9 +97,9 @@ const RECIPES: { [K in BakeRecipe['kind']]: (t: Texel, rc: Extract<BakeRecipe, {
   },
   ripples: (t) => {
     const { x, y, n1, n2, r, top } = t;
-    const rip = Math.sin((x * 0.9 + y * 0.35 + n1 * 5) * 1.3);
-    t.h = rip * 0.006 + n2 * 0.01;
-    t.st = top * 0.55 + (n1 - 0.5) * 1.0 + rip * 0.22 + (r < 0.04 ? -1 : r > 0.97 ? 1 : 0);
+    const rip = Math.sin(2*Math.PI * (12*x + 5*y) / PERIOD_PX + n1 * 6.5);
+    t.h = rip * 0.004 + n2 * 0.008;
+    t.st = top * 0.66 + (n1 - 0.5) * 0.55 + rip * 0.20 + (r < 0.04 ? -0.5 : r > 0.97 ? 0.45 : 0);
   },
   pebbles: (t, rc) => {
     const { x, y, xi, yi, n1, r, seed } = t;
@@ -120,14 +123,15 @@ const RECIPES: { [K in BakeRecipe['kind']]: (t: Texel, rc: Extract<BakeRecipe, {
     t.st = top * 0.62 + (n1 - 0.5) * 1.0 + (n2 - 0.5) * 0.6 + (r > 0.97 ? 1 : 0);
   },
   calm: (t) => {
-    // clear and calm: two close shades in broad blotches (the shader adds slow swells)
-    t.h = 0;
-    t.st = t.top * 0.5 + (t.n1 - 0.5) * 0.7;
+    // Long, intermittent glints follow the water, with broader swells supplied by lighting.
+    const wave = Math.sin(2*Math.PI * (t.x + 7*t.y) / PERIOD_PX + 3.2*t.n1);
+    t.h = wave * 0.0015;
+    t.st = t.top*0.55 + (t.n1-0.5)*0.65 + (t.n2-0.5)*0.2 + Math.max(0,wave-0.72)*1.1;
   },
   chop: (t) => {
     // rough: dark, choppy ridges with whitecaps
     const { x, y, n1, n2, top } = t;
-    const ridge = Math.sin((x * 0.8 + y * 1.3 + n1 * 6) * 1.4);
+    const ridge = Math.sin(2*Math.PI * (11*x + 19*y) / PERIOD_PX + n1 * 8.4);
     t.h = ridge * 0.01;
     t.st = top * 0.4 + (n2 - 0.5) * 1.4 + ridge * 0.5;
   },
@@ -142,14 +146,14 @@ const RECIPES: { [K in BakeRecipe['kind']]: (t: Texel, rc: Extract<BakeRecipe, {
   flagstones: (t, rc) => {
     // flagstone wall top on an 8 px grid (2 x 2 per tile, rows offset by 4): seamless across tiles,
     // so thick walls read as one paved mass; the coping rim is added on exposed edges by the composer
-    const { x, y, xi, yi, n2, seed, v } = t, S = rc.size;
+    const { x, y, xi, yi, n2, seed } = t, S = rc.size;
     const row = Math.floor(yi / S);
     const off = (row & 1) * (S / 2);
     const bx = Math.floor((xi + off) / S);
     const gx = x + off - bx * S, gy = y - row * S;
     const grout = gx < 0.5 || gy < 0.5;
     t.h = grout ? 0 : 0.02;
-    t.st = grout ? 0.6 : 1.6 + hashN(bx + v * 3, row, seed) * 1.1 + (n2 - 0.5) * 0.4;
+    t.st = grout ? 0.6 : 1.6 + hashN(pmod(bx, PERIOD_PX / S), row, seed) * 1.1 + (n2 - 0.5) * 0.4;
   },
   cells: (t, rc) => {
     const { x, y, n1, r, top, seed } = t;
@@ -181,12 +185,12 @@ const RECIPES: { [K in BakeRecipe['kind']]: (t: Texel, rc: Extract<BakeRecipe, {
   planks: (t) => {
     const { x, y, xi, yi, n2, seed } = t;
     const row = Math.floor(yi / 4);
-    const plank = Math.floor((xi + row * 5) / 16);
-    const gy = y - row * 4, gx = x + row * 5 - plank * 16;
+    const plank = Math.floor((xi + row * 4) / 16);
+    const gy = y - row * 4, gx = x + row * 4 - plank * 16;
     const gap = gy < 0.5;
     const seam = gx < 0.5;
     t.h = gap || seam ? 0 : 0.02;
-    t.st = gap || seam ? 0 : 1.4 + hashN(row, plank, seed) * 1.2 + (n2 - 0.5) * 0.8;
+    t.st = gap || seam ? 0 : 1.4 + hashN(row, pmod(plank, PERIOD_PX / 16), seed) * 1.2 + (n2 - 0.5) * 0.8;
     // knot: one pixel at 1x, a small round dot at finer scales
     if (!gap && Math.hypot(gx - 2, gy - 2) < 0.7) t.st = 3;
   },
@@ -195,62 +199,47 @@ const RECIPES: { [K in BakeRecipe['kind']]: (t: Texel, rc: Extract<BakeRecipe, {
     const pool = n1 < 0.38;
     t.h = pool ? 0 : 0.02 + n2 * 0.02;
     t.st = pool ? 0.5 : 1.5 + (n2 - 0.5) * 1.5 + (r < 0.12 ? 1 : 0);
-    if (pool) t.M[i] = MAT.WATER;
+    if (pool) t.M[i] = MAT.MARSH_POOL;
   },
 };
 
-/** Render one 16x16 ground tile variant. */
+/** Sample one patch of the repeating material, with a one-texel halo for cross-patch normals. */
 export function groundTile(g: number, v: number, scale = 1): Sprite {
-  const NS = N * scale;
-  const s = new Sprite(NS, NS, 0, 0);
+  const size = N * scale, stride = size + 2, count = stride * stride, period = PERIOD_PX * scale;
+  const ox = (v % GROUND_PERIOD) * size, oy = Math.floor(v / GROUND_PERIOD) * size;
+  const s = new Sprite(size, size, 0, 0);
   s.scale = scale;
-  const ramp = GROUND_RAMP[g] || GROUND_RAMP[T.STONE];
-  const seed = g * 101 + v * 17 + 3;
-  const H = new Float32Array(NS * NS); // height (tiles)
-  const S = new Float32Array(NS * NS); // ramp step (float)
-  const E: ([number, number, number] | null)[] = new Array(NS * NS).fill(null);
-  const M = new Uint8Array(NS * NS).fill(groundMat(g));
-  const top = ramp.length - 1;
-  // the ground's recipe (content/tiles.ts) sets each texel's height and ramp step
-  const rc = tile(g).bake;
+  const ramp = GROUND_RAMP[g] || GROUND_RAMP[T.STONE], top = ramp.length - 1;
+  const seed = g * 101 + 3;
+  const height = new Float32Array(count), steps = new Float32Array(count);
+  const E: ([number, number, number] | null)[] = new Array(count).fill(null);
+  const def = tile(g), rc = def.bake;
+  const M = new Uint8Array(count).fill(def.water === 'deep' ? MAT.SEA : groundMat(g));
   const bake = rc ? (RECIPES[rc.kind] as (t: Texel, rc: BakeRecipe) => void) : null;
-  const t: Texel = { x: 0, y: 0, xi: 0, yi: 0, n1: 0, n2: 0, r: 0, top, seed, scale, v, i: 0, E, M, h: 0, st: 0 };
-  for (let ty = 0; ty < NS; ty++)
-    for (let tx = 0; tx < NS; tx++) {
-      const i = ty * NS + tx;
-      // x, y: continuous design px; xi, yi: the design pixel this texel lies in
-      const x = dp(tx, scale), y = dp(ty, scale), xi = Math.floor(tx / scale), yi = Math.floor(ty / scale);
-      // r: per-texel grain
-      const n1 = pnoise(x, y, 8, seed), n2 = pnoise(x, y, 4, seed + 1), r = hashN(tx, ty, seed + 2);
-      t.x = x; t.y = y; t.xi = xi; t.yi = yi; t.n1 = n1; t.n2 = n2; t.r = r; t.i = i;
-      t.h = 0; t.st = top * 0.5 + (n1 - 0.5) * 1.4 + (n2 - 0.5) * 0.8;
-      if (bake) bake(t, rc!);
-      H[i] = t.h;
-      S[i] = t.st;
+  const t: Texel = { x: 0, y: 0, xi: 0, yi: 0, n1: 0, n2: 0, r: 0, top, seed, scale, i: 0, E, M, h: 0, st: 0 };
+  for (let ty = 0; ty < stride; ty++) for (let tx = 0; tx < stride; tx++) {
+    const i = ty * stride + tx, wx = (ox + tx + period - 1) % period, wy = (oy + ty + period - 1) % period;
+    const x = dp(wx, scale), y = dp(wy, scale);
+    const n1 = pnoise(x, y, 8, seed, PERIOD_PX), n2 = pnoise(x, y, 4, seed + 1, PERIOD_PX);
+    t.x = x; t.y = y; t.xi = Math.floor(wx / scale); t.yi = Math.floor(wy / scale);
+    t.n1 = n1; t.n2 = n2; t.r = hashN(wx, wy, seed + 2); t.i = i;
+    t.h = 0; t.st = top * 0.5 + (n1 - 0.5) * 1.4 + (n2 - 0.5) * 0.8;
+    if (bake) bake(t, rc!);
+    height[i] = t.h; steps[i] = t.st;
+  }
+  const k = 0.5 * N * 2.2 * scale;
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const i = (y + 1) * stride + x + 1;
+    const hx = height[i+1] - height[i-1], hy = height[i+stride] - height[i-stride];
+    const st = Math.max(0, Math.min(top, steps[i]));
+    let color = rgb(ramp[Math.round(st)]);
+    if (rc?.kind === 'calm' || rc?.kind === 'ripples' || rc?.kind === 'pools') {
+      const v = Math.round(st*4)/4, a = rgb(ramp[Math.floor(v)]), b = rgb(ramp[Math.ceil(v)]);
+      color = a.map((n,k) => n + (b[k]-n)*(v-Math.floor(v))) as typeof a;
     }
-  const pre = new Uint8Array(NS * NS);
-  for (let i = 0; i < NS * NS; i++) pre[i] = S[i] === -1 ? 1 : 0;
-  for (let y = 0; y < NS; y++)
-    for (let x = 0; x < NS; x++) {
-      const i = y * NS + x;
-      // central differences over 2 texels = 2 / scale design px; * scale gives the 1x (2 px) difference
-      const hx = (H[y * NS + ((x + 1) % NS)] - H[y * NS + ((x + NS - 1) % NS)]) * scale;
-      const hy = (H[((y + 1) % NS) * NS + x] - H[((y + NS - 1) % NS) * NS + x]) * scale;
-      const k = 0.5 * N * 2.2;
-      if (pre[i]) continue; // whitecap pixel already written
-      const st = Math.max(0, Math.min(top, Math.round(S[i])));
-      s.set(x, y, rgb(ramp[st]), -hx * k, -hy * k, 1, H[i], E[i], M[i]);
-    }
-  // Blend height (top layer, second byte): where two grounds meet, each texel shows the ground that
-  // stands higher there once the blend mask's weight is added. The texture's own relief (its height
-  // and its light and dark steps, stones and grain standing up, cracks and grout down), each spread
-  // over 0..1 for this tile. Liquids are flat and low: land's relief always shows over them.
-  let h0 = Infinity, h1 = -Infinity, s0 = Infinity, s1 = -Infinity;
-  for (let i = 0; i < NS * NS; i++) { h0 = Math.min(h0, H[i]); h1 = Math.max(h1, H[i]); s0 = Math.min(s0, S[i]); s1 = Math.max(s1, S[i]); }
-  const flat = tile(g).liquid;
-  for (let i = 0; i < NS * NS; i++) {
-    const bh = flat ? 0.3 : (h1 > h0 ? (H[i] - h0) / (h1 - h0) : 0.5) * 0.6 + (s1 > s0 ? (S[i] - s0) / (s1 - s0) : 0.5) * 0.4;
-    s.top[i * 2 + 1] = Math.round(bh * 255);
+    s.set(x, y, color, -hx*k, -hy*k, 1, height[i], E[i], M[i]);
+    const relief = def.liquid ? 0.3 : Math.max(0, Math.min(1, height[i]*12 + steps[i]/top*0.55));
+    s.top[(y*size + x)*2+1] = Math.round(relief*255);
   }
   return s;
 }
@@ -298,7 +287,7 @@ export function faceStrip(g: number, v: number, scale = 1): Sprite {
       if (kind === 'brick') {
         const row = Math.floor(ri / 5), off = (row & 1) * 4;
         const bx = Math.floor((xi + off) / 8);
-        const gx = x + off - bx * 8, gy = r - row * 5; // grout lines centred on 0
+        const gx = x + off - bx * 8, gy = r - row * 4; // grout lines centred on 0
         const grout = gx < 0.5 || gy < 0.5;
         st = grout ? 0 : 1 + hashN(bx, row, seed) * 2;
         if (gy < 1.5 && !grout) { nz = 0.6; st += 0.6; }
@@ -525,28 +514,19 @@ export function facePiece(g: number, v: number, L: string, R: string, scale = 1)
   return s;
 }
 
-/**
- * Wall-foot base `wb:<bits>` (bits 1 N, 2 E, 4 W, 8 NW, 16 NE: which neighbours are higher): an albedo
- * multiplier for the ground at the foot of a wall or cliff (white = unchanged), with matching inner and
- * outer corners.
- */
-export function basePiece(bits: number, scale = 1): Sprite {
-  const NS = N * scale;
-  const s = new Sprite(NS, NS, 0, 0);
-  s.scale = scale;
-  for (let ty = 0; ty < NS; ty++)
-    for (let tx = 0; tx < NS; tx++) {
-      const px = dp(tx, scale) + 0.5, py = dp(ty, scale) + 0.5;
-      let k = 0;
-      if (bits & 1) k = Math.max(k, 1 - py / 3.5);
-      if (bits & 2) k = Math.max(k, 1 - (N - px) / 2.5);
-      if (bits & 4) k = Math.max(k, 1 - px / 2.5);
-      if (bits & 8) k = Math.max(k, 1 - Math.hypot(px, py) / 3.5);
-      if (bits & 16) k = Math.max(k, 1 - Math.hypot(N - px, py) / 3.5);
-      const m = Math.round(255 * (1 - Math.max(0, Math.min(1, k)) * 0.45));
-      s.set(tx, ty, [m, m, Math.min(255, m + 6)], 0, 0, 1, 0, null, 0);
-    }
-  return s;
+/** Alpha masks for the foot and lip of a wall. Bits 1, 2, 4 and 8 face N, E, S and W. */
+export function wallOverlay(bits: number, upper: boolean, scale = 1): Sprite {
+  const size = N * scale, sprite = new Sprite(size, size, 0, 0);
+  sprite.scale = scale;
+  const width = upper ? 1.75 : 3;
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const px = (x + 0.5) / scale, py = (y + 0.5) / scale;
+    const edges = [py, N - px, N - py, px];
+    let d = width;
+    for (let dir = 0; dir < 4; dir++) if (bits & (1 << dir)) d = Math.min(d, edges[dir]);
+    sprite.alb[(y * size + x) * 4 + 3] = Math.round(255 * (1 - d / width));
+  }
+  return sprite;
 }
 
 /** Inner-corner blend mask `mi:<c>`: fills the concave corner where two edges of the same neighbour meet. */

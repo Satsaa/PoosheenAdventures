@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use canon::U8a;
 use content::{is_building, is_void, tile, D, T};
 use pcore::types::{DimKind, Dimension};
-use shape::shape::{bare_edge, corner_at, crowded, MAX_REACH, cuts_of, diag_depth, field_of, is_wall_g, level_at, levels_in, lift_at, short_face, step_mask, thin_at, thin_pairs, top_share, wall_style, Corners};
+use shape::shape::{bare_edge, corner_at, crowded, MAX_REACH, cuts_of, diag_depth, field_of, is_wall_g, level_at, lift_at, short_face, step_mask, thin_at, thin_pairs, wall_style, Corners};
 
 use crate::settle::{raise, sea_level, spare, Terrain};
 
@@ -431,12 +431,7 @@ pub fn settle_shape(dim: &mut Dimension, keep_tile: &dyn Fn(usize) -> bool, gate
             set_cut(dim, i, 0);
         }
     }
-    // The rock outside a cave begins where the cave's wall face ends. A wall tile at that edge that
-    // is mostly top is not part of any face: it is rock like the rest, and showing it would leave a
-    // ragged fringe of bright patches round every cave.
-    if dim.kind == DimKind::Underworld && since.is_some() {
-        trim_cave_edge(dim, &keep);
-    }
+
 }
 
 /// Inner corners of rooms and caves: a floor tile in the corner of a room (wall on two sides that
@@ -504,85 +499,6 @@ impl Floor {
         dim.zone[i] = self.zone;
         if let (Some(lip), Some(v)) = (dim.lip.as_mut(), self.lip) {
             lip[i] = v;
-        }
-    }
-}
-
-/// A cave's wall tiles at the edge of the map's void that are mostly top become void (once, when
-/// the map is finished; each round only looks at what the last one laid bare).
-fn trim_cave_edge(dim: &mut Dimension, keep: &dyn Fn(&Dimension, usize) -> bool) {
-    let (w, h) = (dim.w, dim.h);
-    let n = w * h;
-    let at_edge = |dim: &Dimension, i: usize| {
-        let (x, y) = (i % w, i / w);
-        x >= 1 && y >= 1 && x < w - 1 && y < h - 1 && (is_void(dim.ground[i - 1]) || is_void(dim.ground[i + 1]) || is_void(dim.ground[i - w]) || is_void(dim.ground[i + w]))
-    };
-    let mut front: Vec<usize> = (0..n).filter(|&i| is_wall_g(dim.ground[i]) && at_edge(dim, i)).collect();
-    let mut round = 0;
-    while round < 6 && !front.is_empty() {
-        round += 1;
-        let mut gone: Vec<usize> = Vec::new();
-        for &i in &front {
-            if !is_wall_g(dim.ground[i]) || keep(dim, i) || !at_edge(dim, i) {
-                continue;
-            }
-            let (x, y) = ((i % w) as i64, (i / w) as i64);
-            let l = lift_at(dim, i);
-            // (lower ground straight across from it within the depth of its face, two tiles a level in a
-            // cave: all face. None near enough for its face to reach the tile: all top. Only where a face
-            // reaches part of the way in, along a diagonal, is it measured.)
-            let mut top = 16.0;
-            let mut near = false;
-            let r = MAX_REACH as i64 + 1;
-            let mut dy = -r;
-            while dy <= r && top != 0.0 {
-                for dx in -r..=r {
-                    let (xx, yy) = (x + dx, y + dy);
-                    if xx < 0 || yy < 0 || xx >= w as i64 || yy >= h as i64 {
-                        continue;
-                    }
-                    let j = (yy * w as i64 + xx) as usize;
-                    if is_void(dim.ground[j]) || lift_at(dim, j) >= l {
-                        continue;
-                    }
-                    let run = 2 * levels_in(l - lift_at(dim, j)) as i64;
-                    if (dx == 0 || dy == 0) && dx.abs() + dy.abs() <= run {
-                        top = 0.0;
-                        break;
-                    }
-                    if dx.abs().max(dy.abs()) <= run {
-                        near = true; // (a face reaches part of the way in)
-                    }
-                }
-                dy += 1;
-            }
-            if near && top != 0.0 {
-                top = top_share(&field_of(dim), x as i32, y as i32);
-            }
-            if top >= 6.0 {
-                gone.push(i);
-            }
-        }
-        front = Vec::new();
-        for &i in &gone {
-            dim.ground[i] = T::VOID;
-            dim.region[i] = -1;
-            dim.zone[i] = -1;
-            dim.deco[i] = D::NONE;
-            set_cut(dim, i, 0);
-        }
-        for &i in &gone {
-            let ii = i as i64;
-            for j in [ii - 1, ii + 1, ii - w as i64, ii + w as i64] {
-                if j >= 0 && j < n as i64 && is_wall_g(dim.ground[j as usize]) {
-                    front.push(j as usize);
-                }
-            }
-        }
-    }
-    for i in 0..n {
-        if cut_at(dim, i) && !corner_at(dim, i) {
-            set_cut(dim, i, 0);
         }
     }
 }

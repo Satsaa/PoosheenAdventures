@@ -37,17 +37,28 @@ struct Rect {
     y1: i64,
 }
 
-/// How thick the walls between rooms are, in tiles. A wall stands one level above the floor it
-/// faces, so every face in a building is one level deep (as many tiles as the wall table gives
-/// rooms for a level: one). Between floors at different heights the wall's top steps down from the
-/// higher wall to the lower one, a face of its own for every level between them. So a wall carries
-/// a face on either side, a tile of top on either side of its step and the step itself, plus a tile
-/// to spare (for the inner corners and the doorways). The floors of one building have no rooms at
-/// different heights and the same setting for ledges, so they are all as thick and their grids
-/// still line up.
+impl Rect {
+    fn tiles(self, width: usize) -> impl Iterator<Item = usize> {
+        (self.y0..=self.y1).flat_map(move |y| {
+            let row = y as usize * width;
+            row + self.x0 as usize..=row + self.x1 as usize
+        })
+    }
+}
+
+/// One walkable lane through a shared wall, from the left or upper room toward its neighbour.
+struct Passage {
+    rooms: [usize; 2],
+    mouths: [usize; 2],
+    forward: (i64, i64),
+}
+
+/// A level dungeon corridor needs a face on each side, a tile of top, and room for door jambs.
+/// Its sunken chambers use the same grid on every storey. A climbing tunnel needs extra space
+/// for the step between room walls.
 fn wall_thickness(bp: &InteriorBP) -> i64 {
     let (lo, hi) = elev_range(bp);
-    let span = (hi - lo) as i64 + i64::from(bp.heights == Some(true));
+    let span = (hi - lo) as i64 + i64::from(bp.style != PlaceStyle::Dungeon && bp.heights == Some(true));
     let per = (shape::shape::DEFAULT_WALLS.room / 16.0) as i64;
     if span == 0 {
         2 * per + 2
@@ -114,8 +125,9 @@ pub fn realise_interior(bp: &InteriorBP, seed: u32) -> InteriorTiles {
     // 1. the uneven grid: floor span of every column and row, with one shared wall line between.
     //    Floors of one building draw the same grid, so stairs come out at the same tile on both.
     let mut grid = Rng::new(child_seed(seed, &format!("grid{}", bp.group.as_deref().unwrap_or(&bp.id))));
-    let col_w: Vec<i64> = (0..bp.gw).map(|_| if dungeon { i64::from(grid.range(7, 12)) } else { 10 }).collect();
-    let row_h: Vec<i64> = (0..bp.gh).map(|_| if dungeon { i64::from(grid.range(6, 9)) } else { 8 }).collect();
+    let shared_grid = dungeon || bp.group.is_some();
+    let col_w: Vec<i64> = (0..bp.gw).map(|_| if shared_grid { i64::from(grid.range(7, 12)) } else { 10 }).collect();
+    let row_h: Vec<i64> = (0..bp.gh).map(|_| if shared_grid { i64::from(grid.range(6, 9)) } else { 8 }).collect();
     //    Walls are WT tiles thick: every side of a room shows its wall as a face that leans away
     //    from the floor, and a wall needs the depth for a face on either side of it.
     #[allow(non_snake_case)]
@@ -131,6 +143,8 @@ pub fn realise_interior(bp: &InteriorBP, seed: u32) -> InteriorTiles {
         h += r + WT;
     }
     let mut b = Build { st, dim: new_dim(&bp.id, &bp.name, DimKind::Interior, w as usize, h as usize, 12, 10, None), w, taken: HashSet::new(), bp };
+    b.dim.ground.fill(st.wall);
+    b.dim.elev.fill(1);
     let mut anchors: IndexMap<usize, LocId> = IndexMap::new();
     let mut barriers: IndexMap<usize, String> = IndexMap::new();
     let stairs = bp.stairs.as_deref().unwrap_or(&[]);
@@ -185,6 +199,7 @@ pub fn realise_interior(bp: &InteriorBP, seed: u32) -> InteriorTiles {
 
     // 3. doors: a tunnel from room to room through whatever wall lies between. Open doorways are
     //    wide arches; anything gated is one tile wide so the gate fills it.
+    let mut passages = Vec::new();
     for d in &bp.doors {
         let (a_, b_) = (rects[d.a], rects[d.b]);
         let (ca, cb) = (bp.rooms[d.a].cell, bp.rooms[d.b].cell);
@@ -197,7 +212,7 @@ pub fn realise_interior(bp: &InteriorBP, seed: u32) -> InteriorTiles {
         let level = b.elev_of(d.a) == b.elev_of(d.b);
         let width = if d.gate == GateKind::Open && level { i64::from(rng.range(2, 3)).min(hi - lo + 1) } else { 1 };
         let first = i64::from(rng.range(lo as i32, (hi - width + 1) as i32));
-        // the shared wall line: the one tile row/column that belongs to neither cell's floor span
+        // The gate stands inside the shared wall, leaving a separate stair at either mouth.
         let qc = bp.rooms[if horizontal {
             if a_.x0 < b_.x0 {
                 d.b
@@ -210,9 +225,11 @@ pub fn realise_interior(bp: &InteriorBP, seed: u32) -> InteriorTiles {
             d.a
         }]
         .cell;
-        let line = if horizontal { col_x[qc % gw] - 1 } else { row_y[qc / gw] - 1 };
+        let flat_dungeon = bp.style == PlaceStyle::Dungeon && level;
+        let gate_offset = if flat_dungeon { WT / 2 } else { 1 };
+        let line = if horizontal { col_x[qc % gw] - gate_offset } else { row_y[qc / gw] - gate_offset };
         // rooms at different heights: a flight of stairs in the wall right before the gate, as deep as
-        // the face of that step (two tiles a level), with wall on both sides of it all the way
+        // the face of that step, with wall on both sides of it all the way
         let e_p = b.elev_of(if a_first { d.a } else { d.b });
         let e_q = b.elev_of(if a_first { d.b } else { d.a });
         let dir = if horizontal { Dir::E } else { Dir::S };
@@ -225,6 +242,9 @@ pub fn realise_interior(bp: &InteriorBP, seed: u32) -> InteriorTiles {
             let c = first + k;
             let from = if horizontal { p.x1 + 1 } else { p.y1 + 1 };
             let to = if horizontal { q.x0 - 1 } else { q.y0 - 1 };
+            let mouth = |s| if horizontal { b.at(s, c) } else { b.at(c, s) };
+            let (left, right) = if a_first { (d.a, d.b) } else { (d.b, d.a) };
+            passages.push(Passage { rooms: [left, right], mouths: [mouth(from), mouth(to)], forward: fwd });
             for s in from..=to {
                 let i = if horizontal { b.at(s, c) } else { b.at(c, s) };
                 b.floor(i, if s < split { e_p } else { e_q });
@@ -272,7 +292,7 @@ pub fn realise_interior(bp: &InteriorBP, seed: u32) -> InteriorTiles {
         }
         Xy { x: x as f64, y: y as f64 }
     };
-    let exit = if truthy(bp.floor) { Xy { x: -1.0, y: -1.0 } } else { way_out(&mut b, bp.entry_room) };
+    let mut exit = if truthy(bp.floor) { Xy { x: -1.0, y: -1.0 } } else { way_out(&mut b, bp.entry_room) };
     let mut exits: IndexMap<String, Xy> = IndexMap::new();
     for x in bp.exits.as_deref().unwrap_or(&[]) {
         let at = way_out(&mut b, x.room);
@@ -409,10 +429,78 @@ pub fn realise_interior(bp: &InteriorBP, seed: u32) -> InteriorTiles {
             drop(&mut b, &room.objs, r.y0 + m, r.y1 - m);
         }
     }
+    if bp.style == PlaceStyle::Dungeon {
+        sink_chambers(&mut b, &rects, &passages, &mut exit, &mut exits);
+    }
     // every wall stands one level above the floor it faces: a raised floor raises only the walls
     // round it, and between floors at two heights the wall's top steps (its thickness has room)
     rest_walls(&mut b.dim, st.wall);
     InteriorTiles { dim: b.dim, exit, exits, barriers, anchors }
+}
+
+/// A chamber with an upper shelf needs extra headroom. Drop its floor by the rise of
+/// the shelf, keeping the shelf level with the corridor and a staircase at each entrance.
+fn sink_chambers(b: &mut Build, rects: &[Rect], passages: &[Passage], exit: &mut Xy, exits: &mut IndexMap<String, Xy>) {
+    let depths: Vec<i8> = rects.iter().enumerate().map(|(ri, r)| {
+        let base = b.elev_of(ri) as i8;
+        r.tiles(b.dim.w).filter(|&i| b.dim.ground[i] != b.st.wall)
+            .map(|i| b.dim.elev[i] - base).max().unwrap_or(0).max(0)
+    }).collect();
+    let lift = depths.iter().copied().max().unwrap_or(0);
+    if lift == 0 {
+        return;
+    }
+    // Heights are relative to the lowest floor. Lift the corridors to leave room below them.
+    for e in b.dim.elev.iter_mut() {
+        *e += lift;
+    }
+    for (ri, &depth) in depths.iter().enumerate() {
+        b.dim.regions[ri].elev += f64::from(lift - depth);
+        if depth == 0 {
+            continue;
+        }
+        for i in rects[ri].tiles(b.dim.w) {
+            b.dim.elev[i] -= depth;
+        }
+    }
+    // A passage joining two sunken rooms descends with both. Keeping a raised strip of
+    // corridor between equal floors would create two unnecessary flights and thin jambs.
+    for p in passages {
+        let [a, c] = p.rooms;
+        let shared = depths[a].min(depths[c]);
+        let (dx, dy) = p.forward;
+        if shared > 0 {
+            let stride = (dx + dy * b.w) as usize;
+            for i in (p.mouths[0]..=p.mouths[1]).step_by(stride) {
+                b.dim.elev[i] -= shared;
+            }
+        }
+        for (room, foot, up) in [(a, p.mouths[0], (dx, dy)), (c, p.mouths[1], (-dx, -dy))] {
+            let descent = depths[room] - shared;
+            if descent > 0 {
+                let top = b.elev_of(room) + f64::from(lift - shared);
+                lay_flight(&mut b.dim, foot, up, f64::from(descent), top);
+            }
+        }
+    }
+    // Outside entrances spawn on a level landing at the head of the same descent.
+    let bp = b.bp;
+    let mut landing = |door: &mut Xy, room: usize| {
+        if depths[room] > 0 {
+            let top = b.elev_of(room) + f64::from(lift);
+            let foot = b.at(door.x as i64, door.y as i64 + 1);
+            let tiles = lay_flight(&mut b.dim, foot, (0, 1), f64::from(depths[room]), top);
+            door.y += (tiles.len() + 1) as f64;
+            let head = b.at(door.x as i64, door.y as i64);
+            b.floor(head, top);
+        }
+    };
+    if !truthy(bp.floor) {
+        landing(exit, bp.entry_room);
+    }
+    for other in bp.exits.as_deref().unwrap_or(&[]) {
+        landing(exits.get_mut(&other.edge_id).unwrap(), other.room);
+    }
 }
 
 /// Sets the height of every wall tile: one level above the floors it faces. A floor's wall reaches
@@ -444,7 +532,7 @@ fn rest_walls(dim: &mut Dimension, wall: u8) {
 }
 
 /// Two broad shelves flank a smaller rock island. All three are separate walking components.
-fn flower_cavern(b: &mut Build, rng: &mut Rng, ri: usize, r: Rect, horizontal: bool) -> bool {
+fn flower_platforms(b: &mut Build, rng: &mut Rng, ri: usize, r: Rect, horizontal: bool) -> bool {
     let (width, height) = (r.x1 - r.x0 + 1, r.y1 - r.y0 + 1);
     let (length, breadth) = if horizontal { (width, height) } else { (height, width) };
     if length < 8 || breadth < 6 {
@@ -457,8 +545,27 @@ fn flower_cavern(b: &mut Build, rng: &mut Rng, ri: usize, r: Rect, horizontal: b
     let end = start + island_width - 1;
     let top = i64::from(rng.range(1, (breadth - island_height - 1) as i32));
     let bottom = top + island_height - 1;
-    let in_gap = |u, v| u >= start - 1 && u <= end + 1 && (!(start..=end).contains(&u) || !(top..=bottom).contains(&v));
-    let flowers = [xy(start - 2, top), xy(start, top), xy(end, bottom), xy(end + 2, bottom)];
+    // A spacious room can fit a directed circuit. The outbound shore reaches the island,
+    // the island's far end reaches the other shore, and its northern spur launches back.
+    // The width of each gap puts the previous shore out of range at every departure.
+    let circuit = length >= 10 && breadth >= 8 && rng.chance(0.20);
+    let (start, end, top, bottom) = if circuit {
+        (4, 6, breadth - 3, breadth - 2)
+    } else {
+        (start, end, top, bottom)
+    };
+    let west_gap = if circuit { start - 2 } else { start - 1 };
+    let in_gap = |u, v| {
+        if circuit && v == 0 {
+            return u == start + 1;
+        }
+        (west_gap..=end + 1).contains(&u) && (!(start..=end).contains(&u) || !(top..=bottom).contains(&v))
+    };
+    let flowers = if circuit {
+        vec![xy(west_gap - 1, top), xy(end, bottom), xy(start + 2, 0)]
+    } else {
+        vec![xy(start - 2, top), xy(start, top), xy(end, bottom), xy(end + 2, bottom)]
+    };
     let mut free_for_objects = 0;
     for u in 0..length {
         for v in 0..breadth {
@@ -482,25 +589,19 @@ fn flower_cavern(b: &mut Build, rng: &mut Rng, ri: usize, r: Rect, horizontal: b
             let (x, y) = xy(u, v);
             let i = b.at(x, y);
             if in_gap(u, v) {
-                b.dim.ground[i] = T::VOID;
+                b.dim.ground[i] = T::WATER;
                 b.dim.solid[i] = 1;
-            } else if (start..=end).contains(&u) {
+            } else if (start..=end).contains(&u) && (top..=bottom).contains(&v) {
+                // Compact islands have no space for a rock face behind the walkable rim.
                 b.dim.ground[i] = T::STONE;
             }
         }
     }
-    for (k, &(x, y)) in flowers.iter().enumerate() {
-        let (tx, ty) = flowers[k ^ 1];
-        let direction = if tx > x { "east" } else if tx < x { "west" } else if ty > y { "south" } else { "north" };
-        let mut flower = map_obj(format!("flower.{}.{ri}.{k}", b.dim.id), ObjKind::Entrance, x as usize, y as usize, format!("Launch flower · {direction}"));
-        flower.style = Some(PlaceStyle::LaunchFlower.name().into());
-        flower.to = Some(DimPos { dim: b.dim.id.clone(), x: tx as f64, y: ty as f64 });
-        b.dim.objects.push(flower);
-        b.taken.insert(y * b.w + x);
+    for (x, y) in flowers {
+        let i = b.at(x, y);
+        crate::flowers::add_flower(&mut b.dim, i);
+        b.taken.insert(i as i64);
     }
-    b.dim.regions[ri].biome = "flower-cavern".into();
-    b.dim.regions[ri].name = "Flower Cavern".into();
-    b.dim.regions[ri].color = "#db839f".into();
     true
 }
 
@@ -515,7 +616,7 @@ fn room_feature(b: &mut Build, rng: &mut Rng, ri: usize, r: Rect, dungeon: bool,
     let heights = bp.heights == Some(true);
     if roomy && (cave || bp.style == PlaceStyle::Dungeon) && rng.chance(0.40) {
         let horizontal = rng.chance(0.5);
-        if flower_cavern(b, rng, ri, r, horizontal) || flower_cavern(b, rng, ri, r, !horizontal) {
+        if flower_platforms(b, rng, ri, r, horizontal) || flower_platforms(b, rng, ri, r, !horizontal) {
             return;
         }
     }
@@ -591,10 +692,10 @@ fn room_feature(b: &mut Build, rng: &mut Rng, ri: usize, r: Rect, dungeon: bool,
                     b.taken.insert(i as i64);
                     b.dim.ground[i] = if bp.lava == Some(true) {
                         T::LAVA
-                    } else if kind == "pool" {
-                        T::WATER
+                    } else if kind == "pit" {
+                        T::DEEP
                     } else {
-                        T::VOID
+                        T::WATER
                     };
                 }
             }

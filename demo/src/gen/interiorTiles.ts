@@ -2,10 +2,12 @@
 // own size), neighbouring rooms share one wall, a room may be inset so its walls are thicker,
 // doors become short tunnels, open doorways become wide arches, and rooms get features. The
 // logic graph is unchanged: one zone per room, one gate per edge, all verified afterwards.
+import { addFlower } from './flowers';
 import { D, T, type Dimension, type LocId, type MapObject } from '../core/types';
 import { Rng, childSeed } from '../core/rng';
 import type { InteriorBP, ObjTpl } from './blueprint';
 import { canHold } from '../core/tileset';
+import { faceDepth } from '../core/shape';
 import { INTERIORS } from '../content';
 
 /** what each style of interior is built of (content/places.ts) */
@@ -26,17 +28,22 @@ export interface InteriorTiles {
 interface Rect { x0: number; y0: number; x1: number; y1: number }
 
 /** Lay out two wall shelves and an isolated pillar, preserving every reserved approach. */
-function flowerCavern(dim: Dimension, r: Rect, ri: number, taken: Set<number>, rng: Rng, horizontal: boolean, objects: number): boolean {
+function flowerPlatforms(dim: Dimension, r: Rect, ri: number, taken: Set<number>, rng: Rng, horizontal: boolean, objects: number): boolean {
   const width = r.x1 - r.x0 + 1, height = r.y1 - r.y0 + 1;
   const length = horizontal ? width : height, breadth = horizontal ? height : width;
   if (length < 8 || breadth < 6) return false;
   const tile = (u: number, v: number) => horizontal
     ? (r.y0 + v) * dim.w + r.x0 + u : (r.y0 + u) * dim.w + r.x0 + v;
   const iw = rng.range(2, Math.min(3, length - 6)), ih = rng.range(2, Math.min(4, breadth - 2));
-  const start = rng.range(3, length - iw - 3), end = start + iw - 1;
-  const top = rng.range(1, breadth - ih - 1), bottom = top + ih - 1;
-  const gap = (u: number, v: number) => u >= start - 1 && u <= end + 1 && (u < start || u > end || v < top || v > bottom);
-  const flowers = [tile(start - 2, top), tile(start, top), tile(end, bottom), tile(end + 2, bottom)];
+  let start = rng.range(3, length - iw - 3), end = start + iw - 1;
+  let top = rng.range(1, breadth - ih - 1), bottom = top + ih - 1;
+  const circuit = length >= 10 && breadth >= 8 && rng.chance(0.20);
+  if (circuit) [start, end, top, bottom] = [4, 6, breadth - 3, breadth - 2];
+  const westGap = circuit ? start - 2 : start - 1;
+  const gap = (u: number, v: number) => circuit && v === 0 ? u === start + 1
+    : u >= westGap && u <= end + 1 && (u < start || u > end || v < top || v > bottom);
+  const flowers = circuit ? [tile(westGap - 1, top), tile(end, bottom), tile(start + 2, 0)]
+    : [tile(start - 2, top), tile(start, top), tile(end, bottom), tile(end + 2, bottom)];
   let capacity = 0;
   for (let u = 0; u < length; u++) for (let v = 0; v < breadth; v++) {
     const i = tile(u, v), free = !taken.has(i) && !dim.solid[i], flower = flowers.includes(i);
@@ -47,34 +54,28 @@ function flowerCavern(dim: Dimension, r: Rect, ri: number, taken: Set<number>, r
   if (capacity < objects + 1) return false;
   for (let u = 0; u < length; u++) for (let v = 0; v < breadth; v++) {
     const i = tile(u, v);
-    if (gap(u, v)) { dim.ground[i] = T.VOID; dim.solid[i] = 1; }
-    else if (u >= start && u <= end) dim.ground[i] = T.STONE;
+    if (gap(u, v)) { dim.ground[i] = T.WATER; dim.solid[i] = 1; }
+    else if (u >= start && u <= end && v >= top && v <= bottom) dim.ground[i] = T.STONE;
   }
-  flowers.forEach((i, k) => {
-    const j = flowers[k ^ 1], x = i % dim.w, y = Math.floor(i / dim.w);
-    const tx = j % dim.w, ty = Math.floor(j / dim.w);
-    const direction = tx > x ? 'east' : tx < x ? 'west' : ty > y ? 'south' : 'north';
-    dim.objects.push({ id: `flower.${dim.id}.${ri}.${k}`, kind: 'entrance', style: 'launch-flower',
-      label: 'Launch flower · ' + direction, x, y, to: { dim: dim.id, x: tx, y: ty } });
+  for (const i of flowers) {
+    addFlower(dim, i);
     taken.add(i);
-  });
-  Object.assign(dim.regions[ri], { biome: 'flower-cavern', name: 'Flower Cavern', color: '#db839f' });
+  }
   return true;
 }
-
-/** wall thickness in tiles */
-const WT = 6;
 
 export function realiseInterior(bp: InteriorBP, seed: number): InteriorTiles {
   const rng = new Rng(childSeed(seed, bp.id));
   const st = STYLE[bp.style] ?? STYLE.dungeon;
   const dungeon = bp.rooms.length > 1;
+  const sharedGrid = dungeon || !!bp.group;
+  const WT = bp.style === 'dungeon' ? 4 : 6;
 
   // 1. the uneven grid: floor span of every column and row, with one shared wall line between.
   //    Floors of one building draw the same grid, so stairs come out at the same tile on both.
   const grid = new Rng(childSeed(seed, 'grid' + (bp.group ?? bp.id)));
-  const colW = Array.from({ length: bp.gw }, () => (dungeon ? grid.range(7, 12) : 10));
-  const rowH = Array.from({ length: bp.gh }, () => (dungeon ? grid.range(6, 9) : 8));
+  const colW = Array.from({ length: bp.gw }, () => (sharedGrid ? grid.range(7, 12) : 10));
+  const rowH = Array.from({ length: bp.gh }, () => (sharedGrid ? grid.range(6, 9) : 8));
   //    Walls are WT tiles thick: every side of a room shows its wall as a face that leans away
   //    from the floor, and a wall needs the depth for a face on either side of it.
   const colX: number[] = [], rowY: number[] = [];
@@ -84,7 +85,7 @@ export function realiseInterior(bp: InteriorBP, seed: number): InteriorTiles {
   const n = w * h;
   const dim: Dimension = {
     id: bp.id, name: bp.name, kind: 'interior', w, h, sw: 12, sh: 10,
-    ground: new Uint8Array(n), deco: new Uint8Array(n), elev: new Int8Array(n), solid: new Uint8Array(n).fill(1),
+    ground: new Uint8Array(n).fill(st.wall), deco: new Uint8Array(n), elev: new Int8Array(n).fill(1), solid: new Uint8Array(n).fill(1),
     region: new Int16Array(n).fill(-1), zone: new Int32Array(n).fill(-1), zoneLoc: [], regions: [], objects: [],
   };
   const anchors = new Map<number, LocId>();
@@ -119,6 +120,7 @@ export function realiseInterior(bp: InteriorBP, seed: number): InteriorTiles {
 
   // 3. doors: a tunnel from room to room through whatever wall lies between. Open doorways are
   //    wide arches; anything gated is one tile wide so the gate fills it.
+  const passages: { left: number; right: number; from: number; to: number; horizontal: boolean }[] = [];
   for (const d of bp.doors) {
     const A = rects[d.a], B = rects[d.b];
     const ca = bp.rooms[d.a].cell, cb = bp.rooms[d.b].cell;
@@ -132,12 +134,17 @@ export function realiseInterior(bp: InteriorBP, seed: number): InteriorTiles {
     const first = rng.range(lo, hi - width + 1);
     // the shared wall line: the one tile row/column that belongs to neither cell's floor span
     const qc = bp.rooms[horizontal ? (A.x0 < B.x0 ? d.b : d.a) : (A.y0 < B.y0 ? d.b : d.a)].cell;
-    const line = horizontal ? colX[qc % bp.gw] - 1 : rowY[(qc / bp.gw) | 0] - 1;
+    const gateOffset = bp.style === 'dungeon' && level ? WT >> 1 : 1;
+    const line = (horizontal ? colX[qc % bp.gw] : rowY[(qc / bp.gw) | 0]) - gateOffset;
     // rooms at different heights: the passage stays level up to the gate, then steps up or down
     const eP = elevOf(P === A ? d.a : d.b), eQ = elevOf(P === A ? d.b : d.a);
     for (let k = 0; k < width; k++) {
       const c = first + k;
       const from = horizontal ? P.x1 + 1 : P.y1 + 1, to = horizontal ? Q.x0 - 1 : Q.y0 - 1;
+      passages.push({
+        left: P === A ? d.a : d.b, right: Q === A ? d.a : d.b,
+        from: horizontal ? at(from, c) : at(c, from), to: horizontal ? at(to, c) : at(c, to), horizontal,
+      });
       for (let s = from; s <= to; s++) {
         const i = horizontal ? at(s, c) : at(c, s);
         floor(i, s <= line ? eP : eQ);
@@ -206,8 +213,8 @@ export function realiseInterior(bp: InteriorBP, seed: number): InteriorTiles {
       let flowers = false;
       if (roomy && (cave || bp.style === 'dungeon') && rng.chance(0.40)) {
         const horizontal = rng.chance(0.5);
-        flowers = flowerCavern(dim, R, ri, taken, rng, horizontal, room.objs.length)
-          || flowerCavern(dim, R, ri, taken, rng, !horizontal, room.objs.length);
+        flowers = flowerPlatforms(dim, R, ri, taken, rng, horizontal, room.objs.length)
+          || flowerPlatforms(dim, R, ri, taken, rng, !horizontal, room.objs.length);
       }
       const kind = flowers ? 'flowers' : rng.weighted(['plain', 'pillars', 'pool', 'pit', 'corners', 'rows', 'ledge'], (k) =>
         k === 'plain' ? 2 : k === 'pillars' ? 3 : k === 'rows' ? (rw >= 8 ? 2 : 0) : k === 'corners' ? 2
@@ -222,27 +229,25 @@ export function realiseInterior(bp: InteriorBP, seed: number): InteriorTiles {
         for (let y = R.y0 + 2; y <= R.y1 - 2; y++) for (let x = R.x0 + 2; x <= R.x1 - 2; x++) {
           const i = at(x, y);
           dim.solid[i] = 1; taken.add(i);
-          dim.ground[i] = bp.lava ? T.LAVA : kind === 'pool' ? T.WATER : T.VOID;
+          dim.ground[i] = bp.lava ? T.LAVA : kind === 'pit' ? T.DEEP : T.WATER;
         }
       } else if (kind === 'ledge') {
-        // the back of the room is a ledge one step up. Its edge is a row that cannot be walked
-        // (a height step never lies between two walkable tiles) with a gap for the stairs. Only
-        // where no door or stair comes in at that height, so every passage still meets level floor.
-        const rows = [R.y0, R.y0 + 1, R.y0 + 2, R.y0 + 3];
+        // Two rows of shelf top sit behind its south-facing edge. Keep existing door and stair approaches clear.
+        const edge = R.y0 + 2, foot = edge + faceDepth(dim, 0, 1) - 1;
         let clear = true;
-        for (const y of rows) for (let x = R.x0; x <= R.x1; x++) if (taken.has(at(x, y))) clear = false;
+        for (let y = R.y0; y <= foot; y++) for (let x = R.x0; x <= R.x1; x++) if (taken.has(at(x, y))) clear = false;
         if (clear) {
-          const E = elevOf(ri), sx = rng.range(R.x0 + 1, R.x1 - 1), edge = R.y0 + 2;
-          // (the edge is two rows deep: the ledge's face looks south into the room, and that is two tiles)
-          for (let y = R.y0; y <= edge + 1; y++) for (let x = R.x0; x <= R.x1; x++) dim.elev[at(x, y)] = E + 1;
-          for (const ey of [edge, edge + 1]) for (let x = R.x0; x <= R.x1; x++) { dim.solid[at(x, ey)] = 1; taken.add(at(x, ey)); }
-          // the stairs: a walkable gap through the edge, at the lower level
-          for (const ey of [edge, edge + 1]) { dim.solid[at(sx, ey)] = 0; dim.elev[at(sx, ey)] = E; }
-          // the walls behind it rise with it
-          for (let y = R.y0 - WT; y <= R.y0 + 2; y++) for (let x = R.x0 - WT; x <= R.x1 + WT; x++) { const i = at(x, y); if (dim.ground[i] === st.wall) dim.elev[i] = Math.max(dim.elev[i], E + 2); }
-          dim.objects.push({ id: `s.ledge.${ri}`, kind: 'stairs', x: sx, y: edge, label: 'Stairs', dir: 'n' });
+          const E = elevOf(ri), sx = rng.range(R.x0 + 1, R.x1 - 1);
+          for (let y = R.y0; y <= foot; y++) for (let x = R.x0; x <= R.x1; x++) {
+            const i = at(x, y);
+            dim.elev[i] = E + 1;
+            if (y >= edge) { dim.solid[i] = x === sx ? 0 : 1; taken.add(i); }
+          }
+          // The stairs cover the face up to its top. Reserve a level landing at both ends.
+          dim.objects.push({ id: `s.ledge.${ri}`, kind: 'stairs', x: sx, y: foot, label: 'Stairs', dir: 'n' });
           taken.add(at(sx, edge - 1));
-          taken.add(at(sx, edge + 2));
+          taken.add(at(sx, foot + 1));
+          for (let y = R.y0 - WT; y <= edge; y++) for (let x = R.x0 - WT; x <= R.x1 + WT; x++) { const i = at(x, y); if (dim.ground[i] === st.wall) dim.elev[i] = Math.max(dim.elev[i], E + 2); }
         }
       } else if (kind === 'corners') {
         // cut corners make an eight-sided room
@@ -288,10 +293,63 @@ export function realiseInterior(bp: InteriorBP, seed: number): InteriorTiles {
     if (room.far) { drop(room.objs, riverRow + 2, R.y1 - 1); drop(room.far.objs, R.y0, riverRow - 1); }
     else drop(room.objs, R.y0 + (rh > 3 ? 1 : 0), R.y1 - (rh > 3 ? 1 : 0));
   });
-  // walls stand at one height all through a building or a cave, above its highest floor: walls of
-  // rooms on different levels are then one wall, not a stack of narrow steps
-  let top = 0;
-  for (let i = 0; i < n; i++) if (dim.ground[i] === st.wall && dim.elev[i] > top) top = dim.elev[i];
-  for (let i = 0; i < n; i++) if (dim.ground[i] === st.wall) dim.elev[i] = top;
+  if (bp.style === 'dungeon') {
+    // Drop a chamber by its feature's rise. The upper shelf and corridor then share a level,
+    // leaving a one-level wall around every ordinary chamber.
+    const depths = rects.map((r, ri) => {
+      let depth = 0;
+      for (let y = r.y0; y <= r.y1; y++) for (let x = r.x0; x <= r.x1; x++) {
+        const i = at(x, y);
+        if (dim.ground[i] !== st.wall) depth = Math.max(depth, dim.elev[i] - elevOf(ri));
+      }
+      return depth;
+    });
+    const lift = Math.max(0, ...depths);
+    if (lift) {
+      for (let i = 0; i < n; i++) dim.elev[i] += lift;
+      const stair = (i: number, top: number, dir: 'n' | 's' | 'e' | 'w') => {
+        floor(i, top);
+        dim.objects.push({ id: `s.mouth.${i}`, kind: 'stairs', x: i % w, y: Math.floor(i / w), dir, label: 'Stairs' });
+      };
+      for (const p of passages) {
+        const shared = Math.min(depths[p.left], depths[p.right]);
+        for (let i = p.from; i <= p.to; i += p.horizontal ? 1 : w) dim.elev[i] -= shared;
+        if (depths[p.left] > shared) stair(p.from, elevOf(p.left) + lift - shared, p.horizontal ? 'e' : 's');
+        if (depths[p.right] > shared) stair(p.to, elevOf(p.right) + lift - shared, p.horizontal ? 'w' : 'n');
+      }
+      rects.forEach((r, ri) => {
+        const depth = depths[ri];
+        dim.regions[ri].elev += lift - depth;
+        if (!depth) return;
+        for (let y = r.y0; y <= r.y1; y++) for (let x = r.x0; x <= r.x1; x++) dim.elev[at(x, y)] -= depth;
+        const landing = (door: { x: number; y: number }) => {
+          stair(at(door.x, door.y + 1), elevOf(ri) + lift, 's');
+          door.y += 2;
+          floor(at(door.x, door.y), elevOf(ri) + lift);
+        };
+        if (!bp.floor && bp.entryRoom === ri) landing(exit);
+        for (const e of bp.exits ?? []) if (e.room === ri) landing(exits.get(e.edgeId)!);
+      });
+    }
+    // Carry the local wall top past the face and its top tile. A distant ledge cannot raise it.
+    const top = new Int8Array(n);
+    let low = Infinity;
+    for (let i = 0; i < n; i++) if (dim.ground[i] !== st.wall) low = Math.min(low, dim.elev[i]);
+    top.fill(low + 1);
+    for (let i = 0; i < n; i++) if (dim.ground[i] !== st.wall) {
+      const x = i % w, y = Math.floor(i / w), reach = 2 + dim.elev[i] - low;
+      for (let yy = Math.max(0, y - reach); yy <= Math.min(h - 1, y + reach); yy++) {
+        for (let xx = Math.max(0, x - reach); xx <= Math.min(w - 1, x + reach); xx++) {
+          const j = at(xx, yy);
+          top[j] = Math.max(top[j], dim.elev[i] + 1);
+        }
+      }
+    }
+    for (let i = 0; i < n; i++) if (dim.ground[i] === st.wall) dim.elev[i] = top[i];
+  } else {
+    let top = 0;
+    for (let i = 0; i < n; i++) if (dim.ground[i] === st.wall) top = Math.max(top, dim.elev[i]);
+    for (let i = 0; i < n; i++) if (dim.ground[i] === st.wall) dim.elev[i] = top;
+  }
   return { dim, exit, exits, barriers, anchors };
 }

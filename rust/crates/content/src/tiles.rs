@@ -274,7 +274,7 @@ const BOTH: &[WallMode] = &[WallMode::Room, WallMode::Outdoor];
 const COPING: &[&str] = &["#4a4458", "#6a6280", "#8a83a2", "#a8a2c0"];
 
 /// Every ground by id (ascending: the order grounds are baked and listed in); `TILES[g].id == g`.
-pub static TILES: [TileDef; 18] = [
+pub static TILES: [TileDef; 19] = [
     def(T::VOID, "Nothing", TileIs::None, ANY, BOTH, -1.0),
     TileDef {
         natural: true,
@@ -314,7 +314,7 @@ pub static TILES: [TileDef; 18] = [
         face: FaceKind::Rock,
         ramp: Some(&["#2a2a36", "#3b3c4b", "#525465", "#6d7083"]),
         bake: Some(BakeRecipe::Slabs { cells: 2.0, seed: 5.0, shared: None }),
-        ..def(T::STONE, "Stone", TileIs::Floor, &[Overworld, Interior], BOTH, 3.5)
+        ..def(T::STONE, "Stone", TileIs::Floor, &[Overworld, Underworld, Interior], BOTH, 3.5)
     },
     TileDef {
         natural: true,
@@ -344,7 +344,7 @@ pub static TILES: [TileDef; 18] = [
         face: FaceKind::Sea,
         ramp: Some(&["#050f26", "#081a3a", "#0c2550", "#123166"]),
         bake: Some(BakeRecipe::Chop),
-        ..def(T::DEEP, "Deep water", TileIs::Liquid, &[Overworld], OUT, 0.0)
+        ..def(T::DEEP, "Deep water", TileIs::Liquid, &[Overworld, Interior], BOTH, 0.0)
     },
     TileDef {
         rims: true,
@@ -462,6 +462,11 @@ pub static TILES: [TileDef; 18] = [
         ramp: Some(&["#3b3644", "#58526a", "#7a7390", "#9d97b2"]),
         bake: Some(BakeRecipe::Flagstones { size: 8.0 }),
         ..def(T::STAIRS, "Stairs", TileIs::Floor, ANY, BOTH, -1.0)
+    },
+    TileDef {
+        liquid: true,
+        ramp: Some(&["#39495f", "#536682", "#6f829b", "#8698ad"]),
+        ..def(T::MIST, "Cloud sea", TileIs::Liquid, &[Sky], OUT, 0.0)
     },
 ];
 

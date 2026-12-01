@@ -1,3 +1,4 @@
+import { checkRoutes, FLOWER_RANGE, landings, seedUnderworld } from './flowers';
 // Blueprint -> tile maps, then PROVE the maps say the same thing as the logic graph:
 // flood-fill the walkable tiles into zones and check every edge, gate and object against it.
 import type { Dimension, DimId, Edge, LocId, LogicGraph, MapObject } from '../core/types';
@@ -110,6 +111,7 @@ export function realiseTiles(bp: Blueprint, seed: number, canRetry = false): Til
   }
 
   trace('interiors', () => layers);
+  for (const st of sts.values()) if (st.dim.kind === 'underworld') seedUnderworld(st);
   for (const l of layers) zones(l, bp.graph, problems);
   trace('zones', () => layers);
   const over = sts.get('over');
@@ -123,6 +125,7 @@ export function realiseTiles(bp: Blueprint, seed: number, canRetry = false): Til
   trace('water', () => ({ layers, wet: [...wet] }));
   // props and walls get what the tile table says they need (the checker then confirms it)
   for (const l of layers) settleTiles(l.dim, (i) => l.barriers.has(i) || l.anchors.has(i), (i) => l.barriers.has(i), settled.get(l.dim));
+  checkRoutes(layers, bp.graph, problems);
   trace('settled', () => layers);
   verify(layers, bp.graph, problems, wet);
 
@@ -135,6 +138,9 @@ export function realiseTiles(bp: Blueprint, seed: number, canRetry = false): Til
     const stage = bp.ctx.npcs.find((n) => n.id === o.npcId)?.stages[o.stage ?? 0];
     if (stage) { stage.x = o.x; stage.y = o.y; }
   }
+  for (const { dim, barriers } of layers) {
+    if (dim.objects.some(o => o.style === 'launch-flower')) dim.gateTiles = [...barriers.keys()];
+  }
   return { dims: layers.map((l) => l.dim), problems };
 }
 
@@ -144,16 +150,16 @@ function zones(l: Layer, g: LogicGraph, problems: string[]): void {
   const { w, h } = dim, n = w * h;
   const comp = new Int32Array(n).fill(-1);
   const objAt = new Map<number, MapObject>(dim.objects.map((o) => [o.y * w + o.x, o]));
-  const flights = new Map<number, number>();
-  for (const o of dim.objects) {
-    if (o.style !== 'launch-flower') continue;
-    const i = o.y * w + o.x, p = o.to;
-    const j = p ? p.y * w + p.x : -1, back = objAt.get(j);
-    const acrossGap = p && ((Math.abs(o.x - p.x) === 2 && o.y === p.y) || (Math.abs(o.y - p.y) === 2 && o.x === p.x));
-    if (acrossGap && p.dim === dim.id && back?.style === 'launch-flower' && back.to?.dim === dim.id && back.to.x === o.x && back.to.y === o.y
-      && dim.ground[(i + j) / 2] === T.VOID && dim.region[i] === dim.region[j] && !dim.solid[i] && !dim.solid[j] && !barriers.has(i) && !barriers.has(j)) {
-      flights.set(i, j);
-    } else problems.push(`Broken flower route at ${o.label} in ${dim.name}`);
+  const flights = new Map<number, number[]>();
+  for (const o of dim.objects) if (o.style === 'launch-flower') {
+    const i = o.y*w+o.x;
+    // Ownership is undirected. The final physical route check retains flight directions.
+    for (const j of landings(dim, i, FLOWER_RANGE, j => barriers.has(j))) {
+      if (!flights.has(i)) flights.set(i, []);
+      if (!flights.has(j)) flights.set(j, []);
+      flights.get(i)!.push(j);
+      flights.get(j)!.push(i);
+    }
   }
   for (let s = 0; s < n; s++) {
     if (dim.solid[s] || barriers.has(s) || comp[s] >= 0) continue;
@@ -162,8 +168,9 @@ function zones(l: Layer, g: LogicGraph, problems: string[]): void {
     const locs = new Set<LocId>();
     for (let k = 0; k < tiles.length; k++) {
       const i = tiles[k];
-      const landing = flights.get(i);
-      if (landing !== undefined && comp[landing] < 0) { comp[landing] = s; tiles.push(landing); }
+      for (const landing of flights.get(i) ?? []) {
+        if (comp[landing] < 0) { comp[landing] = s; tiles.push(landing); }
+      }
       const a = anchors.get(i);
       if (a) locs.add(a);
       const x = i % w;

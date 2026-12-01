@@ -81,9 +81,10 @@ export function wallSprite(sheet: AssetSheet, dim: Dimension, sh: WallShapeData,
     const cut = o.dir, dir = o.dir >= 5 ? (o.dir === 6 || o.dir === 7 ? 1 : 2) : o.dir;
     const ext = Math.max(o.run, 2), down = (1 - frac) * ext;
     // lay the face texture down the face at an even scale: across it along the wall, down it from the top edge
-    const uF = Math.min(15.999, Math.max(0, dir <= 2 ? px : py));
-    let vF = down;
-    if (vF >= 48) vF = 4 + ((vF - 4) % 44);
+    const along = cut === 5 || cut === 7 ? px + py : cut === 6 || cut === 8 ? px - py : dir <= 2 ? px : py;
+    const uF = (along % 16 + 16) % 16;
+    const levels = Math.max(1, Math.floor(dL / 6.4 + 0.2));
+    const vF = Math.min((1-frac)*levels, levels-0.00001) * 16 % 16;
     const at = ((face.y + Math.floor(vF * S)) * W + face.x + Math.floor(uF * S)) * 4;
     let k = 1, add = 0;
     if (down < 1.5) { k = 1.35; add = 15; }             // the coping along the top edge
@@ -95,7 +96,9 @@ export function wallSprite(sheet: AssetSheet, dim: Dimension, sh: WallShapeData,
     if (cut >= 5) pn = [(cut <= 6 ? 0.707 : -0.707) * dL, (cut === 6 || cut === 7 ? 0.707 : -0.707) * dL, o.run];
     const pl = Math.hypot(pn[0], pn[1], pn[2]) || 1;
     const dx0 = sheet.normal[at] / 127.5 - 1, dy0 = sheet.normal[at + 1] / 127.5 - 1 - 1, dz0 = sheet.normal[at + 2] / 127.5 - 1;
-    const det: [number, number, number] = dir === 1 ? [dx0, dy0, dz0] : dir === 2 ? [-dx0, -dy0, dz0] : dir === 3 ? [-dy0, dx0, dz0] : [dy0, -dx0, dz0];
+    const det: [number, number, number] = cut >= 5
+      ? [0.707 * (dx0 + dy0 * (cut <= 6 ? 1 : -1)), 0.707 * (dx0 * (cut === 5 || cut === 7 ? 1 : -1) + dy0 * (cut === 6 || cut === 7 ? 1 : -1)), dz0]
+      : dir === 1 ? [dx0, dy0, dz0] : dir === 2 ? [-dx0, -dy0, dz0] : dir === 3 ? [-dy0, dx0, dz0] : [dy0, -dx0, dz0];
     const er = sheet.emissive[at], eg = sheet.emissive[at + 1], eb = sheet.emissive[at + 2];
     s.set(tx, ty, rgb, pn[0] / pl + det[0] * 0.6, pn[1] / pl + det[1] * 0.6, pn[2] / pl + det[2] * 0.6, (o.h - L) / 16, er || eg || eb ? [er, eg, eb] : null, sheet.emissive[at + 3]);
     any = true;

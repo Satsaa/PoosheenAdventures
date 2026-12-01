@@ -157,7 +157,14 @@ pub(crate) fn wire(app: &Rc<App>) {
             let zone = d.zone[o.y as usize * d.w + o.x as usize];
             d.zone_loc.get(zone as usize).is_some_and(|loc| state.reachable.contains(loc))
         };
-        if let Some((dim, flower)) = flowers.clone().find(reachable).or_else(|| flowers.into_iter().next()) {
+        let current = a.dim_id.borrow().clone();
+        let found = flowers.clone().find(|&(d,o)| d.id == current && reachable(&(d,o)))
+            .or_else(|| flowers.clone().find(|(d,_)| d.id == current))
+            .or_else(|| flowers.clone().find(|&(d,o)| d.kind == pcore::types::DimKind::Underworld && reachable(&(d,o))))
+            .or_else(|| flowers.clone().find(|(d,_)| d.kind == pcore::types::DimKind::Underworld))
+            .or_else(|| flowers.clone().find(reachable))
+            .or_else(|| flowers.into_iter().next());
+        if let Some((dim, flower)) = found {
             a.show_dim(&dim.id, Some((flower.x, flower.y, Some(48.0))));
             a.show_info(flower);
         }

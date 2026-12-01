@@ -139,7 +139,7 @@ const DEFS: Record<number, Def> = {
     ramp: ['#38241a', '#52341f', '#6c4729', '#875c36'], bake: { kind: 'pebbles', cells: 4, seed: 4 },
   },
   [T.STONE]: {
-    name: 'Stone', is: 'floor', on: ['overworld', 'interior'], faces: BOTH, prio: 3.5, natural: true, rims: true, face: 'rock',
+    name: 'Stone', is: 'floor', on: ['overworld', 'underworld', 'interior'], faces: BOTH, prio: 3.5, natural: true, rims: true, face: 'rock',
     ramp: ['#2a2a36', '#3b3c4b', '#525465', '#6d7083'], bake: { kind: 'slabs', cells: 2, seed: 5 },
   },
   [T.SNOW]: {
@@ -151,7 +151,7 @@ const DEFS: Record<number, Def> = {
     ramp: ['#17507a', '#1f6a96', '#2a85ae', '#3fa3c6'], bake: { kind: 'calm' }, particles: { kind: 'glints' },
   },
   [T.DEEP]: {
-    name: 'Deep water', is: 'liquid', on: ['overworld'], faces: OUT, prio: 0, water: 'deep', mat: 'WATER', face: 'sea',
+    name: 'Deep water', is: 'liquid', on: ['overworld', 'interior'], faces: BOTH, prio: 0, water: 'deep', mat: 'WATER', face: 'sea',
     ramp: ['#050f26', '#081a3a', '#0c2550', '#123166'], bake: { kind: 'chop' },
   },
   [T.FLOOR]: {
@@ -173,6 +173,8 @@ const DEFS: Record<number, Def> = {
     // cave wall tops: one shared cell pattern for every variant, so a thick wall reads as one rock mass
     ramp: ['#272035', '#372e4c', '#4a3f63', '#5e5279'], bake: { kind: 'slabs', cells: 2, seed: 5, shared: 11 }, particles: { kind: 'dust' },
   },
+  [T.MIST]: { name: 'Cloud sea', is: 'liquid', on: ['sky'], faces: OUT, prio: 0,
+    ramp: ['#39495f', '#536682', '#6f829b', '#8698ad'] },
   [T.CLOUD]: {
     name: 'Cloud', is: 'floor', on: ['sky'], faces: OUT, prio: 2, rims: true, lip: true, mat: 'CLOUD', face: 'cloud', shape: 'rock',
     ramp: ['#8d9dd0', '#b5c2ea', '#d9e2fb', '#f3f6ff'], bake: { kind: 'puffs' }, particles: { kind: 'wisps' },

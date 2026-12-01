@@ -36,7 +36,7 @@ pub mod auto {
     pub const SK_W: u32 = 1048576;
     pub const SK_NW: u32 = 2097152;
     pub const SK_NE: u32 = 4194304;
-    /** ground top: multiply albedo by the wall-foot base piece whose frame x, y travel in the tint */
+    /** ground top: tint.xy and tint.zw locate its foot and upper-lip overlays */
     pub const BASE: u32 = 8388608;
     /** a baked wall face: light and shadow treat it as the upright side of the ground it falls from */
     pub const WALLFACE: u32 = 16777216;

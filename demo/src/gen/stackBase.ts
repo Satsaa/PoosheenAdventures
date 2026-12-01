@@ -121,8 +121,8 @@ export function initStack(bp: StackBP, gw: number, gh: number, seed: number, wob
   // tile (which is what turns a straight wall into a row of bumps):
   //  - under the open sky, a region that stands higher than the ground beside it is closed as deep
   //    as its wall there: two tiles where the wall looks south, one elsewhere (the wall table);
-  //  - in a cave every wall is two tiles deep on both sides with a tile of top between, so the
-  //    wall between two regions is five tiles thick, and the wall against the rock outside two.
+  //  - in a cave the wall stands a level above its own floor. Its rear face takes more room
+  //    where a lower region or unexcavated rock meets it.
   // (a river lies on the level of its lower bank: its higher bank is a wall like any other)
   const riverLevel = new Int8Array(st.segs.length ? n : 0).fill(127);
   if (st.segs.length) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
@@ -135,22 +135,27 @@ export function initStack(bp: StackBP, gw: number, gh: number, seed: number, wob
   }
   if (bp.kind === 'underworld') {
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      const i = y * w + x;
-      if (reg[i] < 0 || st.border[i]) continue;
-      // (toward a river that lies lower, the bank is a wall two tiles deep like every wall in a cave)
-      if (st.segs.length) for (let dy = -2; dy <= 2 && !st.border[i]; dy++) for (let dx = -2; dx <= 2; dx++) {
-        const nx = x + dx, ny = y + dy, j = ny * w + nx;
-        if (nx >= 0 && ny >= 0 && nx < w && ny < h && st.river[j] && riverLevel[j] < bp.regions[reg[i]].elev) { st.border[i] = 1; break; }
+      const i = y*w+x;
+      if (reg[i]<0 || st.border[i]) continue;
+      const e = bp.regions[reg[i]].elev;
+      const band = (neighbor: number) => 2 + Math.max(0, e-neighbor);
+      const reach = band(0);
+      let bank = false;
+      for (let dy=-reach; dy<=reach && !st.border[i]; dy++) for (let dx=-reach; dx<=reach; dx++) {
+        const nx=x+dx, ny=y+dy, d=Math.max(Math.abs(dx),Math.abs(dy));
+        if (nx<0 || ny<0 || nx>=w || ny>=h) {
+          if (d<=1) { st.border[i]=1; break; }
+          continue;
+        }
+        const j=ny*w+nx, r = reg[j];
+        if (st.river[j] && riverLevel[j]<e) { bank ||= d<=e-riverLevel[j]; continue; }
+        if (r===reg[i]) continue;
+        const other = r<0 ? 0 : bp.regions[r].elev;
+        const depth = r<0 && e===0 ? 1 : band(other);
+        const edge = r>=0 && e===other ? dx>=1-depth && dy>=1-depth && dx<=depth && dy<=depth : d<=depth;
+        if (edge) { st.border[i]=1; break; }
       }
-      if (st.border[i]) continue;
-      for (let dy = -2; dy <= 3 && !st.border[i]; dy++) for (let dx = -2; dx <= 3; dx++) {
-        const nx = x + dx, ny = y + dy;
-        if (nx < 0 || ny < 0 || nx >= w || ny >= h) { if (dx >= -2 && dx <= 2 && dy >= -2 && dy <= 2) { st.border[i] = 1; break; } continue; }
-        const r2 = reg[ny * w + nx];
-        if (r2 === reg[i]) continue;
-        // (the third tile only toward another region, and only from one side: 2 + 3 = 5 between them)
-        if (r2 < 0 ? Math.abs(dx) <= 2 && Math.abs(dy) <= 2 : true) { st.border[i] = 1; break; }
-      }
+      if (!st.border[i] && bank) st.border[i]=2;
     }
   } else if (bp.kind === 'overworld') {
     const levelAt = (j: number) => (st.river[j] && riverLevel[j] !== 127 ? riverLevel[j] : reg[j] >= 0 ? bp.regions[reg[j]].elev : (bp.fill?.kind[scr[j]] ?? FILL.OCEAN) === FILL.RANGE ? 4 : 1);
@@ -226,13 +231,15 @@ export function initStack(bp: StackBP, gw: number, gh: number, seed: number, wob
   });
 
   // 4. base paint
-  const caveTop = Math.max(...bp.regions.map((r) => r.elev)) + 1;
   for (let i = 0; i < n; i++) {
     const r = reg[i];
     dim.region[i] = r;
     if (r < 0) {
-      dim.ground[i] = T.VOID;
-      if (bp.kind !== 'overworld') continue;
+      if (bp.kind !== 'overworld') {
+        dim.ground[i] = bp.kind === 'sky' ? T.MIST : T.CAVEWALL;
+        dim.elev[i] = bp.kind === 'sky' ? 0 : 1;
+        continue;
+      }
       // outside the land: whatever filler region this screen belongs to
       const kind = bp.fill?.kind[scr[i]] ?? FILL.OCEAN;
       st.fillAt[i] = bp.fill?.of[scr[i]] ?? -1;
@@ -262,15 +269,14 @@ export function initStack(bp: StackBP, gw: number, gh: number, seed: number, wob
     if (st.river[i]) { const sg = st.segs[st.river[i] - 1]; dim.ground[i] = sg.lava ? T.LAVA : T.WATER; dim.elev[i] = sg.level; continue; }
     st.flow[i] = 0;
     if (!st.border[i]) { dim.solid[i] = 0; continue; }
+    if (st.border[i] === 2) continue;
     if (style.rimGround !== undefined) {
       dim.ground[i] = style.rimGround;
-      // (cave walls stand at one height all through a cave, above its highest floor: two regions' walls
-      // side by side are then one wall, deep enough for a full face on either side)
-      if (style.rimGround === T.CAVEWALL) dim.elev[i] = caveTop;
+      if (style.rimGround === T.CAVEWALL) dim.elev[i] = bp.regions[r].elev + 1;
       // (corner towers are part of the wall, at its height: a tower a level higher would be a raised
       // place of its own, too small to carry walls)
       if (style.rimRise) dim.elev[i] = region.elev + style.rimRise;
-      if (style.rimGround === T.VOID) dim.region[i] = -1; // sky islands simply end
+      if (style.rimGround === T.MIST) { dim.region[i] = -1; dim.elev[i] = 0; } // sky islands simply end
     } else dim.deco[i] = st.rng.pick(style.rim);
   }
   if (st.segs.length) dim.flow = st.flow;

@@ -1,3 +1,4 @@
+import { FLOWER_RANGE, HOOKSHOT_RANGE } from './gen/flowers';
 // Page wiring: seed bar, map stage, sphere scrubber, info card, side panels.
 import { D, T, type Dimension, type DimId, type LocId, type MapObject, type World } from './core/types';
 import { settleTiles } from './gen/settle';
@@ -37,7 +38,11 @@ const info = $('info');
 const sphere = $<HTMLInputElement>('sphere');
 
 const map = createMapView(canvas, {
-  onPick: (obj) => (obj ? showInfo(obj) : hideInfo()),
+  onPick: (obj, tile) => {
+    const landed = map.landAt(tile);
+    if (landed === true) hideInfo();
+    if (landed === undefined) { if (obj) showInfo(obj); else hideInfo(); }
+  },
 });
 // (a variable rather than a literal, so callbacks the panels do not know yet are tolerated)
 const callbacks = {
@@ -181,7 +186,11 @@ sphere.addEventListener('input', () => { stop(); setSphere(Number(sphere.value))
 // ------------------------------------------------------------------ info card
 function updateHookshot(): void {
   const button = info.querySelector<HTMLButtonElement>('.hookshot');
-  if (button) button.disabled = !(state.inv.hookshot > 0);
+  if (!button) return;
+  button.disabled = !(state.inv.hookshot > 0);
+  if (button.disabled && map.cancelAim('hookshot')) {
+    info.querySelector('.aim-hint')!.textContent = 'This step requires the flower launch.';
+  }
 }
 
 function showInfo(o: MapObject): void {
@@ -215,23 +224,19 @@ function showInfo(o: MapObject): void {
   const flower = o.style === 'launch-flower';
   info.innerHTML = `<button type="button" class="btn small close" aria-label="Close">×</button><h3>${esc(o.label)}</h3>${quote}` +
     `<dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>` +
-    (o.to ? `<button type="button" class="btn small primary go">${flower ? 'Burrow into flower' : 'Go through'}</button>` : '') +
-    (flower ? '<button type="button" class="btn small hookshot" title="Requires the Hookshot in the current playthrough step">Use Hookshot</button>' : '');
+    (flower || o.to ? `<button type="button" class="btn small primary go">${flower ? 'Burrow into flower' : 'Go through'}</button>` : '') +
+    (flower ? '<button type="button" class="btn small hookshot" title="Requires the Hookshot in the current playthrough step">Use Hookshot</button><span class="aim-hint" role="status"></span>' : '');
   info.hidden = false;
   info.querySelector('.close')!.addEventListener('click', hideInfo);
-  let burrowed = false;
   updateHookshot();
-  info.querySelector('.hookshot')?.addEventListener('click', () => { hideInfo(); map.crossGap(o, o.to!, 'hookshot'); });
-  info.querySelector('.go')?.addEventListener('click', (event) => {
-    if (flower && !burrowed) {
-      map.burrow();
-      burrowed = true;
-      (event.currentTarget as HTMLButtonElement).textContent = 'Launch across the gap';
-      return;
-    }
-    hideInfo();
-    if (flower) map.crossGap(o, o.to!, 'flower');
-    else showDim(o.to!.dim, o.to);
+  function aim(method: 'flower' | 'hookshot') {
+    map.aim(o, method);
+    info.querySelector('.aim-hint')!.textContent = `Choose a highlighted tile within ${method === 'flower' ? FLOWER_RANGE : HOOKSHOT_RANGE} tiles.`;
+  }
+  info.querySelector('.hookshot')?.addEventListener('click', () => aim('hookshot'));
+  info.querySelector('.go')?.addEventListener('click', () => {
+    if (flower) aim('flower');
+    else if (o.to) { hideInfo(); showDim(o.to.dim, o.to); }
   });
   const loc = world.dims.find((d) => d.id === dimId);
   const zone = loc ? loc.zoneLoc[loc.zone[o.y * loc.w + o.x]] : undefined;
@@ -239,6 +244,7 @@ function showInfo(o: MapObject): void {
 }
 
 function hideInfo(): void {
+  map.cancelAim();
   info.hidden = true;
   panels.select(null);
 }
@@ -250,7 +256,10 @@ $('btnBack').addEventListener('click', () => {
 });
 $('btnFlowers').addEventListener('click', () => {
   const flowers = world.dims.flatMap((d) => d.objects.filter((o) => o.style === 'launch-flower').map((o) => ({ d, o })));
-  const found = flowers.find(({ d, o }) => state.reachable.has(d.zoneLoc[d.zone[o.y * d.w + o.x]])) ?? flowers[0];
+  const reachable = ({d,o}: typeof flowers[number]) => state.reachable.has(d.zoneLoc[d.zone[o.y*d.w+o.x]]);
+  const found = flowers.find(f => f.d.id === dimId && reachable(f)) ?? flowers.find(f => f.d.id === dimId) ??
+    flowers.find(f => f.d.kind === 'underworld' && reachable(f)) ?? flowers.find(f => f.d.kind === 'underworld') ??
+    flowers.find(reachable) ?? flowers[0];
   if (found) {
     showDim(found.d.id, { x: found.o.x, y: found.o.y, s: 48 });
     showInfo(found.o);

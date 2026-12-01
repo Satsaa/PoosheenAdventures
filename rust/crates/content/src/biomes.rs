@@ -250,7 +250,7 @@ pub static BIOME_DEFS: &[(BiomeId, BiomeDef)] = &[
             ..BIOME
         },
     ),
-    (BiomeId::Sky, BiomeDef { ground: T::CLOUD, rim: &[], rim_ground: Some(T::VOID), solid: &[D::PILLAR], soft: &[], density: 0.015, ..BIOME }),
+    (BiomeId::Sky, BiomeDef { ground: T::CLOUD, rim: &[], rim_ground: Some(T::MIST), solid: &[D::PILLAR], soft: &[], density: 0.015, ..BIOME }),
 ];
 
 /// The look of every biome, by id.

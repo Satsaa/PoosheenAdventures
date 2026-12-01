@@ -195,6 +195,8 @@ export interface Structure {
 export type DimKind = 'overworld' | 'underworld' | 'sky' | 'interior';
 
 export interface Dimension {
+  /** Gate footprints for flower and hookshot aiming, including wide doorways. */
+  gateTiles?: number[];
   id: DimId;
   name: string;
   kind: DimKind;

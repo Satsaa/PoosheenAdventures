@@ -11,6 +11,7 @@ pub mod logic;
 pub mod logic_loops;
 mod logic_places;
 pub mod npcs;
+pub mod flowers;
 pub mod places;
 pub mod plan;
 pub mod regions;

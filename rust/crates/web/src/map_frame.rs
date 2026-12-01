@@ -276,6 +276,17 @@ impl Inner {
             ctx.restore();
         }
         self.draw_depth(st);
+        if let Some(aim) = &st.aim {
+            ctx.save();
+            ctx.set_fill_style_str("rgba(133,238,194,0.28)");
+            ctx.set_stroke_style_str("rgba(175,255,204,0.86)");
+            for &i in &aim.targets {
+                let (x, y) = (st.sx((i % d.w) as f64), st.sy((i / d.w) as f64));
+                ctx.fill_rect(x+1.0, y+1.0, s-2.0, s-2.0);
+                ctx.stroke_rect(x+1.0, y+1.0, s-2.0, s-2.0);
+            }
+            ctx.restore();
+        }
         self.draw_overlay_objects(st, d, &vis, dt);
         self.draw_labels(st);
         let hover_now = st.mouse.is_some() && !st.drag.as_ref().is_some_and(|d| d.moved) && st.target.is_none();

@@ -61,6 +61,7 @@ pub fn run(seeds: Range<usize>, log: &mut Log) {
     }
     log.line(format!("  cut corners that show the lower ground on their cut half: {}", pct(t.cut_with_half, t.cut_tiles)));
     log.line(format!("  shore corners (water on two sides that meet) drawn as a 45 degree line: {}", pct(t.shore_diag, t.shore_corners)));
+    log.line(format!("  rigid deck or floor corners beside water kept square: {}", pct(t.rigid_square, t.rigid_shores)));
     log.line(format!("  specks of top (smaller than a tile, among wall faces): {} in {} worlds; at the edge of the rock outside a cave: {}", t.specks, n, t.specks_void));
     if t.specks / n > 0.1 {
         fail(log, "walls leave specks of top");
@@ -82,7 +83,10 @@ pub fn run(seeds: Range<usize>, log: &mut Log) {
     if t.cut_with_half / f64::max(1.0, t.cut_tiles) < 0.99 {
         fail(log, "cut corners do not show the lower ground on their cut half");
     }
-    if t.shore_diag / f64::max(1.0, t.shore_corners) < 0.97 {
+    if t.rigid_square != t.rigid_shores {
+        fail(log, "water cuts a rigid deck or floor corner");
+    }
+    if t.shore_diag != t.shore_corners {
         fail(log, "shore corners are not drawn as 45 degree lines");
     }
     if t.bodies_flush / f64::max(1.0, t.bodies) < 0.97 {

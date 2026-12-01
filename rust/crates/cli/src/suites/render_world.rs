@@ -23,7 +23,7 @@ macro_rules! tot {
 }
 
 tot!(
-    wall_tiles, wall_baked, wall_live, face_fog_own, face_fog_lower, cut_tiles, cut_with_half, corners, corners_cut, shore_corners, shore_diag, jambs, jambs_cut, narrow, narrow_cut, specks,
+    wall_tiles, wall_baked, wall_live, face_fog_own, face_fog_lower, cut_tiles, cut_with_half, corners, corners_cut, shore_corners, shore_diag, rigid_shores, rigid_square, jambs, jambs_cut, narrow, narrow_cut, specks,
     specks_void, shore_pairs, shore_flush, shore_wall, bodies, bodies_flush, water_steps, waterfall_steps, river_seams, crossings, trenches,
 );
 
@@ -88,7 +88,12 @@ fn measure_dim(dim: &Dimension, sheet: &mut AssetSheet, baker: &mut WallBaker, o
     let lift = |i: i64| lift_at(dim, i as usize);
     let cut = |i: i64| dim.cut.as_ref().is_some_and(|c| c[i as usize] != 0);
     let mut wall_at: HashMap<i64, [f64; 2]> = HashMap::new();
-    let (mut half_at, mut diag_at) = (HashSet::new(), HashSet::new());
+    let mut half_at = HashSet::new();
+    let ground_frames: HashMap<u64,u8> = content::GROUND_IDS.iter().flat_map(|&g| {
+        sheet.frames[&format!("g:{g}")].iter().map(move |fr| (key(fr.y*65536.0 + fr.x), g))
+    }).collect();
+    let mut bases = vec![T::VOID;n as usize];
+    let mut dry_wedges = vec![0u8;n as usize];
     let f = &st.inst.f;
     for k in 0..st.inst.n {
         let o = k * FLOATS;
@@ -105,11 +110,15 @@ fn measure_dim(dim: &Dimension, sheet: &mut AssetSheet, baker: &mut WallBaker, o
         if wl.contains(&key(v(5) * 65536.0 + v(4))) {
             wall_at.insert(t, [v(9), v(10)]);
         }
-        if v(6) >= 0.0 && dg.contains(&key(v(7) * 65536.0 + v(6))) {
-            diag_at.insert(t);
-            if v(9) != x || v(10) != y {
-                half_at.insert(t);
+        if let Some(&material) = ground_frames.get(&key(v(5)*65536.0 + v(4))) {
+            if bases[t as usize] == T::VOID { bases[t as usize] = material; }
+            if v(6) <= -4.0 && ((-4.0-v(6)) as i32 >> 12) & 3 == 0 && !liquid(material) {
+                let receiver = (-4.0-v(6)) as u32 >> 20;
+                dry_wedges[t as usize] |= ((v(7) as u32 >> 4) & receiver & 15) as u8;
             }
+        }
+        if v(6) >= 0.0 && dg.contains(&key(v(7) * 65536.0 + v(6))) && (v(9) != x || v(10) != y) {
+            half_at.insert(t);
         }
     }
     for i in 0..n {
@@ -169,11 +178,15 @@ fn measure_dim(dim: &Dimension, sheet: &mut AssetSheet, baker: &mut WallBaker, o
         if !liquid(g[iu]) && g[iu] != T::VOID && x > 0 && y > 0 && x < w - 1 && y < h - 1 {
             let wet = |j: i64| liquid(g[j as usize]) && lift(j) == l;
             let dry = |j: i64| !liquid(g[j as usize]) && g[j as usize] != T::VOID;
-            for [a, b, c, d] in [[i - w, i + 1, i + w, i - 1], [i + 1, i + w, i - 1, i - w], [i + w, i - 1, i - w, i + 1], [i - 1, i - w, i + 1, i + w]] {
+            for (dir,[a,b,c,d]) in [[i-w,i+1,i+w,i-1],[i+1,i+w,i-1,i-w],[i+w,i-1,i-w,i+1],[i-1,i-w,i+1,i+w]].into_iter().enumerate() {
                 if wet(a) && wet(b) && g[a as usize] == g[b as usize] && dry(c) && dry(d) {
-                    tot.shore_corners += 1.0;
-                    if diag_at.contains(&i) {
-                        tot.shore_diag += 1.0;
+                    if tile(g[iu]).prio < 0.0 {
+                        tot.rigid_shores += 1.0;
+                        if bases[iu] == g[iu] && dry_wedges[iu] == 0 { tot.rigid_square += 1.0; }
+                    } else {
+                        tot.shore_corners += 1.0;
+                        let land = 15 ^ ((1<<dir) | (1<<((dir+1)%4)));
+                        if bases[iu] == g[a as usize] && dry_wedges[iu] == land { tot.shore_diag += 1.0; }
                     }
                     break;
                 }

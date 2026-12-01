@@ -481,6 +481,8 @@ pub struct Dimension {
     /** walk component -> logic node; -1 for solid tiles. zone[i] indexes zoneLoc */
     pub zone: I32a,
     pub zone_loc: Vec<LocId>,
+    /// All gate tiles, including the rest of the footprint of a wide doorway or river.
+    pub gate_tiles: Option<Vec<usize>>,
     pub regions: Vec<RegionInfo>,
     pub objects: Vec<MapObject>,
     /** buildings standing in this dimension, built from tiles */

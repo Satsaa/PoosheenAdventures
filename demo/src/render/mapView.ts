@@ -1,3 +1,4 @@
+import { FLOWER_RANGE, HOOKSHOT_RANGE, landings } from '../gen/flowers';
 // Map view: camera, input, state (fog, fades, time of day, graphics settings) and the 2D overlay
 // (labels, pins, hover ring, tooltip, NPC bubbles, coastline ghost). The map itself is drawn by the
 // WebGL2 lit renderer (lit/renderer.ts) into its own canvas inserted beneath the given canvas.
@@ -37,8 +38,9 @@ export interface MapView {
   setState(s: MapState): void;
   setGhost(on: boolean): void;
   focus(x: number, y: number, zoom?: number): void;
-  burrow(): void;
-  crossGap(from: Point, to: Point, method: 'flower' | 'hookshot'): void;
+  aim(from: Point, method: 'flower' | 'hookshot'): void;
+  cancelAim(method?: 'flower' | 'hookshot'): boolean;
+  landAt(tile: Point | null): boolean | undefined;
   fitAll(): void;
   resize(): void;
   destroy(): void;
@@ -108,6 +110,7 @@ export function createMapView(canvas: HTMLCanvasElement, opts: MapViewOptions = 
   let running = false;
   let last = 0;
   let t = 0;
+  let aim: { from: Point; method: 'flower' | 'hookshot'; targets: number[] } | undefined;
   let flight: { from: Point; to: Point; start: number; method: 'flower' | 'hookshot' } | undefined;
   let destroyed = false;
 
@@ -149,21 +152,12 @@ export function createMapView(canvas: HTMLCanvasElement, opts: MapViewOptions = 
     return 0; // a flat grid: nothing is drawn higher up the screen for its height
   }
 
-  /** screen -> tile, accounting for elevation (southernmost covering tile wins). */
-  function pickTile(px: number, py: number): { x: number; y: number } | null {
+  function pickTile(px: number, py: number): Point | null {
     if (!dim || !lay) return null;
-    const wpt = toWorld(px, py);
-    const tx = Math.floor(wpt.x);
-    if (tx < 0 || tx >= dim.w) return null;
-    const yHi = Math.min(dim.h - 1, Math.floor(wpt.y - voidLiftT()) + 1);
-    const yLo = Math.max(0, Math.floor(wpt.y - maxLiftT()) - 1);
-    for (let y = yHi; y >= yLo; y--) {
-      const i = y * dim.w + tx;
-      if (dim.ground[i] === T.VOID) continue;
-      const top = y;
-      if (wpt.y >= top && wpt.y < top + 1) return { x: tx, y };
-    }
-    return null;
+    const world = toWorld(px, py);
+    const x = Math.floor(world.x), y = Math.floor(world.y);
+    if (x < 0 || y < 0 || x >= dim.w || y >= dim.h) return null;
+    return dim.ground[y * dim.w + x] === T.VOID ? null : { x, y };
   }
 
   function pickObj(px: number, py: number): MapObject | null {
@@ -797,6 +791,17 @@ export function createMapView(canvas: HTMLCanvasElement, opts: MapViewOptions = 
       ctx.stroke(outline);
       ctx.restore();
     }
+    if (aim) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(133,238,194,0.28)';
+      ctx.strokeStyle = 'rgba(175,255,204,0.86)';
+      for (const i of aim.targets) {
+        const x = sx(i % dim.w), y = sy(Math.floor(i / dim.w));
+        ctx.fillRect(x+1,y+1,s-2,s-2);
+        ctx.strokeRect(x+1,y+1,s-2,s-2);
+      }
+      ctx.restore();
+    }
     drawOverlayObjects(vis, dt);
     drawLabels();
     if (mouse && !drag?.moved && !target) updateHover();
@@ -890,15 +895,28 @@ export function createMapView(canvas: HTMLCanvasElement, opts: MapViewOptions = 
   resize();
   initGL();
   return { setWorld, setDimension, setState, setGhost, focus, fitAll, resize, destroy, setGraphics, setTime,
-    burrow() { flight = undefined; },
-    crossGap(from, to, method) {
+    aim(from, method) {
       if (!dim) return;
-      const step = { x: to.x + (to.x - from.x) / 2, y: to.y + (to.y - from.y) / 2 };
-      const i = step.y * dim.w + step.x, j = to.y * dim.w + to.x;
-      if (step.x >= 0 && step.x < dim.w && step.y >= 0 && step.y < dim.h && !dim.solid[i] && dim.zone[i] === dim.zone[j]
-        && !dim.objects.some((o) => o.x === step.x && o.y === step.y)) to = step;
-      flight = { from, to, start: t, method };
+      const d = dim, i = from.y * d.w + from.x;
+      const gateObjects = d.objects.filter(o => o.kind === 'gate').map(o => o.y * d.w + o.x);
+      const gates = new Set([...(d.gateTiles ?? []), ...gateObjects]);
+      const range = method === 'flower' ? FLOWER_RANGE : HOOKSHOT_RANGE;
+      const targets = landings(d, i, range, j => gates.has(j) || (!d.solid[j] && d.zone[j] !== d.zone[i]));
+      flight = undefined;
+      aim = { from, method, targets };
+    },
+    cancelAim(method) {
+      if (!aim || (method && aim.method !== method)) return false;
+      aim = undefined;
+      return true;
+    },
+    landAt(to) {
+      if (!aim || !dim) return;
+      if (!to || !aim.targets.includes(to.y * dim.w + to.x)) return false;
+      flight = { from: aim.from, to, start: t, method: aim.method };
+      aim = undefined;
       focus(to.x, to.y);
+      return true;
     },
   };
 }

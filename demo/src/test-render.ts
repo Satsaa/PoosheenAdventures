@@ -21,7 +21,7 @@ const framesOf = (prefix: string) => { const s = new Set<number>(); for (const [
 const liquid = (g: number) => tile(g).liquid;
 
 const uncut = new Map<string, number>(), all = new Map<string, number>();
-const tot = { wallTiles: 0, wallBaked: 0, wallLive: 0, faceFogOwn: 0, faceFogLower: 0, cutTiles: 0, cutWithHalf: 0, corners: 0, cornersCut: 0, shoreCorners: 0, shoreDiag: 0, jambs: 0, jambsCut: 0, narrow: 0, narrowCut: 0, specks: 0, specksVoid: 0,
+const tot = { wallTiles: 0, wallBaked: 0, wallLive: 0, faceFogOwn: 0, faceFogLower: 0, cutTiles: 0, cutWithHalf: 0, corners: 0, cornersCut: 0, shoreCorners: 0, shoreDiag: 0, rigidShores: 0, rigidSquare: 0, jambs: 0, jambsCut: 0, narrow: 0, narrowCut: 0, specks: 0, specksVoid: 0,
   shorePairs: 0, shoreFlush: 0, shoreWall: 0, bodies: 0, bodiesFlush: 0, waterSteps: 0, waterfallSteps: 0, riverSeams: 0, crossings: 0, trenches: 0 };
 for (let s = 0; s < N; s++) {
   const world = generateWorld('render' + s);
@@ -32,14 +32,22 @@ for (let s = 0; s < N; s++) {
     const lay = layout(dim, ve, voidElev);
     const { inst } = buildStatic(dim, lay, sheet, 1);
     const wl = framesOf('wl:'), dg = framesOf('dg:');
-    const wallAt = new Map<number, [number, number]>(), halfAt = new Set<number>(), diagAt = new Set<number>();
+    const wallAt = new Map<number, [number, number]>(), halfAt = new Set<number>();
+    const groundFrames = new Map<number,number>();
+    for (const [k,fs] of sheet.frames) if (k.startsWith('g:')) for (const f of fs) groundFrames.set(f.y*65536+f.x,Number(k.slice(2)));
+    const bases = new Uint8Array(n), dryWedges = new Uint8Array(n);
     for (let k = 0; k < inst.n; k++) {
       const o = k * FLOATS, f = inst.f;
       const x = Math.round(f[o] / 16), y = Math.round((f[o + 1] - lay.top) / 16), t = y * w + x;
       if (f[o + 2] !== 16 || f[o + 3] !== 16 || x < 0 || y < 0 || x >= w || y >= h) continue;
       if (f[o + 6] === -3) tot.wallLive++;
       if (wl.has(f[o + 5] * 65536 + f[o + 4])) wallAt.set(t, [f[o + 9], f[o + 10]]);
-      if (f[o + 6] >= 0 && dg.has(f[o + 7] * 65536 + f[o + 6])) { diagAt.add(t); if (f[o + 9] !== x || f[o + 10] !== y) halfAt.add(t); }
+      const material = groundFrames.get(f[o+5]*65536+f[o+4]);
+      if (material !== undefined) {
+        if (!bases[t]) bases[t] = material;
+        if (f[o+6] <= -4 && (((-4-f[o+6]) >> 12) & 3) === 0 && !liquid(material)) dryWedges[t] |= (f[o+7] >> 4) & ((-4-f[o+6]) >> 20) & 15;
+      }
+      if (f[o+6] >= 0 && dg.has(f[o+7]*65536+f[o+6]) && (f[o+9] !== x || f[o+10] !== y)) halfAt.add(t);
     }
     for (let i = 0; i < n; i++) {
       const x = i % w, y = (i / w) | 0, L = liftAt(dim, i), k = lay.kind![i];
@@ -70,8 +78,18 @@ for (let s = 0; s < N; s++) {
       // ---- 45 degrees, ground: land with water on its own level on two sides that meet (and land on the other two)
       if (!liquid(dim.ground[i]) && dim.ground[i] !== T.VOID && x > 0 && y > 0 && x < w - 1 && y < h - 1) {
         const wet = (j: number) => liquid(dim.ground[j]) && liftAt(dim, j) === L, dry = (j: number) => !liquid(dim.ground[j]) && dim.ground[j] !== T.VOID;
-        for (const [a, b, c, d] of [[i - w, i + 1, i + w, i - 1], [i + 1, i + w, i - 1, i - w], [i + w, i - 1, i - w, i + 1], [i - 1, i - w, i + 1, i + w]])
-          if (wet(a) && wet(b) && dim.ground[a] === dim.ground[b] && dry(c) && dry(d)) { tot.shoreCorners++; if (diagAt.has(i)) tot.shoreDiag++; break; }
+        for (const [dir,[a,b,c,d]] of [[i-w,i+1,i+w,i-1],[i+1,i+w,i-1,i-w],[i+w,i-1,i-w,i+1],[i-1,i-w,i+1,i+w]].entries()) {
+          if (!(wet(a) && wet(b) && dim.ground[a] === dim.ground[b] && dry(c) && dry(d))) continue;
+          if (tile(dim.ground[i]).prio < 0) {
+            tot.rigidShores++;
+            if (bases[i] === dim.ground[i] && !dryWedges[i]) tot.rigidSquare++;
+          } else {
+            tot.shoreCorners++;
+            const land = 15 ^ ((1<<dir) | (1<<((dir+1)%4)));
+            if (bases[i] === dim.ground[a] && dryWedges[i] === land) tot.shoreDiag++;
+          }
+          break;
+        }
       }
     }
     // ---- specks: a patch of top smaller than a tile, cut off from any ground one can stand on
@@ -191,6 +209,7 @@ if (tot.jambsCut) fail('a doorway jamb was cut');
 if (tot.narrowCut) fail('a corner was cut where that leaves no whole tile of top');
 console.log('  cut corners that show the lower ground on their cut half:', pct(tot.cutWithHalf, tot.cutTiles));
 console.log('  shore corners (water on two sides that meet) drawn as a 45 degree line:', pct(tot.shoreDiag, tot.shoreCorners));
+console.log('  rigid deck or floor corners beside water kept square:', pct(tot.rigidSquare, tot.rigidShores));
 console.log(`  specks of top (smaller than a tile, among wall faces): ${tot.specks} in ${N} worlds; at the edge of the rock outside a cave: ${tot.specksVoid}`);
 if (tot.specks / N > 0.1) fail('walls leave specks of top');
 console.log('  bodies of water and lava with a shore flush with the land:', pct(tot.bodiesFlush, tot.bodies));
@@ -202,7 +221,8 @@ if (tot.riverSeams / N > 0.5) fail('walls run along inside rivers');
 if (tot.wallLive) fail('some walls are drawn the slow way');
 if (tot.faceFogLower / Math.max(1, tot.faceFogLower + tot.faceFogOwn) < 0.97) fail('wall faces do not take the fog of the ground they face');
 if (tot.cutWithHalf / Math.max(1, tot.cutTiles) < 0.99) fail('cut corners do not show the lower ground on their cut half');
-if (tot.shoreDiag / Math.max(1, tot.shoreCorners) < 0.97) fail('shore corners are not drawn as 45 degree lines');
+if (tot.rigidSquare !== tot.rigidShores) fail('water cuts a rigid deck or floor corner');
+if (tot.shoreDiag !== tot.shoreCorners) fail('shore corners are not drawn as 45 degree lines');
 if (tot.bodiesFlush / Math.max(1, tot.bodies) < 0.97) fail('water lies below the land around it');
 if ((tot.shorePairs - tot.shoreFlush - tot.shoreWall) / Math.max(1, tot.shorePairs) > 0.001) fail('land lies below the water beside it');
 console.log(failed ? `RENDER ${failed} failed` : 'RENDER ok');

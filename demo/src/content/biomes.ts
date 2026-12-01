@@ -94,7 +94,7 @@ export const BIOME_DEFS: Record<string, BiomeDef> = {
     ground: T.GRASS, rim: [D.TREE], solid: [D.TREE], soft: [D.FLOWER, D.FLOWER, D.TUFT], density: 0.012,
     under: { id: 'cavern', name: 'Town Cellars', color: '#6b5a48' },
   },
-  sky: { ground: T.CLOUD, rim: [], rimGround: T.VOID, solid: [D.PILLAR], soft: [], density: 0.015 },
+  sky: { ground: T.CLOUD, rim: [], rimGround: T.MIST, solid: [D.PILLAR], soft: [], density: 0.015 },
 };
 
 /** The look of every biome, by id. */

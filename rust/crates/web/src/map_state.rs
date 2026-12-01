@@ -124,7 +124,7 @@ impl Meta {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 pub(crate) enum Crossing {
     Flower,
     Hookshot,
@@ -137,7 +137,14 @@ pub(crate) struct FlowerFlight {
     pub start: f64,
 }
 
+pub(crate) struct Aim {
+    pub from: (f64, f64),
+    pub crossing: Crossing,
+    pub targets: Vec<usize>,
+}
+
 pub(crate) struct St {
+    pub aim: Option<Aim>,
     pub flight: Option<FlowerFlight>,
     pub world: Option<Rc<World>>,
     /// index of the current dimension in `world.dims`
@@ -249,29 +256,15 @@ impl St {
         0.0
     }
 
-    /// screen -> tile, accounting for elevation (southernmost covering tile wins).
     pub fn pick_tile(&self, px: f64, py: f64) -> Option<(f64, f64)> {
         let d = self.dim()?;
         self.lay.as_ref()?;
         let (wx, wy) = self.to_world(px, py);
-        let tx = wx.floor();
-        if tx < 0.0 || tx >= d.w as f64 {
+        let (x, y) = (wx.floor(), wy.floor());
+        if x < 0.0 || y < 0.0 || x >= d.w as f64 || y >= d.h as f64 {
             return None;
         }
-        let y_hi = (d.h as f64 - 1.0).min((wy - self.void_lift_t()).floor() + 1.0);
-        let y_lo = ((wy - self.max_lift_t()).floor() - 1.0).max(0.0);
-        let mut y = y_hi;
-        while y >= y_lo {
-            let i = (y * d.w as f64 + tx) as usize;
-            if d.ground[i] != content::T::VOID {
-                let top = y;
-                if wy >= top && wy < top + 1.0 {
-                    return Some((tx, y));
-                }
-            }
-            y -= 1.0;
-        }
-        None
+        (d.ground[y as usize * d.w + x as usize] != content::T::VOID).then_some((x, y))
     }
 
     pub fn pick_obj(&self, px: f64, py: f64) -> Option<usize> {

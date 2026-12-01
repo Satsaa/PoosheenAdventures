@@ -49,6 +49,7 @@ pub fn create_map_view(canvas: HtmlCanvasElement, on_pick: Option<PickFn>) -> Ma
         world: None,
         dim: None,
         flight: None,
+        aim: None,
         metas: HashMap::new(),
         outlines: HashMap::new(),
         cam_mem: HashMap::new(),

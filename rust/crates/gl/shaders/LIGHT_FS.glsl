@@ -248,6 +248,10 @@ void main() {
   float t = uTime * uMotion * uWaterK;
   vec3 emi = E.rgb * 1.8;
   int flowC = int(M.b * 255.0 + 0.5), wk = int(M.a * 255.0 + 0.5);
+  // CTM overlays can cross the logical shore. Open sea and still marsh pools retain
+  // their optical material even when the map cell underneath is land or flowing water.
+  if (mat == 9) { mat = 1; wk = 2; }
+  if (mat == 10) { mat = 1; wk = 0; flowC = 0; }
   float waterGlint = 0.0;
   if (mat == 1) {
     vec2 q = floor(P.xy * 16.0 * uTexS) / (16.0 * uTexS);

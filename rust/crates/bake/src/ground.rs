@@ -9,6 +9,9 @@ use model::{hash_n, MAT};
 use content::{tile, BakeRecipe, FaceKind, GroundMat, T};
 
 pub(crate) const N: f64 = TILE_PX;
+/// Side length in tiles of the repeating ground material.
+pub const GROUND_PERIOD: usize = 4;
+const PERIOD_PX: f64 = N * GROUND_PERIOD as f64;
 
 // Resolution independence: every generator takes a last `scale` argument (texels per design px; the
 // tile grid has 16 design px per tile). Continuous parts (noise, voronoi, sines, distances, mask shapes,
@@ -28,8 +31,8 @@ pub(crate) fn pmod(a: f64, m: f64) -> f64 {
 }
 
 /// periodic value noise on the 16 px tile: cell = lattice spacing in px (divides 16)
-fn pnoise(x: f64, y: f64, cell: f64, seed: f64) -> f64 {
-    let p = N / cell;
+fn pnoise(x: f64, y: f64, cell: f64, seed: f64, period: f64) -> f64 {
+    let p = period / cell;
     let (fx, fy) = (x / cell, y / cell);
     let (xi, yi) = (fx.floor(), fy.floor());
     let (tx, ty) = (fx - xi, fy - yi);
@@ -43,6 +46,7 @@ fn pnoise(x: f64, y: f64, cell: f64, seed: f64) -> f64 {
 /// periodic Voronoi: [distance to nearest, distance to 2nd nearest, cell id] in px
 fn voro(x: f64, y: f64, cells: f64, seed: f64) -> (f64, f64, f64) {
     let cs = N / cells;
+    let cells = cells * GROUND_PERIOD as f64;
     let (cx, cy) = ((x / cs).floor(), (y / cs).floor());
     let (mut d1, mut d2, mut id) = (1e9, 1e9, 0.0);
     for j in -1..=1 {
@@ -112,7 +116,6 @@ struct Texel<'a> {
     top: f64,
     seed: f64,
     scale: f64,
-    v: f64,
     /// texel index, emissive and material arrays of the tile
     i: usize,
     e: &'a mut [Option<[f64; 3]>],
@@ -138,9 +141,9 @@ fn recipe(t: &mut Texel, rc: BakeRecipe) {
         }
         BakeRecipe::Ripples => {
             let (x, y, n1, n2, r, top) = (t.x, t.y, t.n1, t.n2, t.r, t.top);
-            let rip = libm::sin((x * 0.9 + y * 0.35 + n1 * 5.0) * 1.3);
-            t.h = rip * 0.006 + n2 * 0.01;
-            t.st = top * 0.55 + (n1 - 0.5) * 1.0 + rip * 0.22 + if r < 0.04 { -1.0 } else if r > 0.97 { 1.0 } else { 0.0 };
+            let rip = libm::sin(std::f64::consts::TAU * (12.0*x + 5.0*y) / PERIOD_PX + n1 * 6.5);
+            t.h = rip * 0.004 + n2 * 0.008;
+            t.st = top * 0.66 + (n1 - 0.5) * 0.55 + rip * 0.20 + if r < 0.04 { -0.5 } else if r > 0.97 { 0.45 } else { 0.0 };
         }
         BakeRecipe::Pebbles { cells, seed: rs } => {
             let (x, y, xi, yi, n1, r, seed) = (t.x, t.y, t.xi, t.yi, t.n1, t.r, t.seed);
@@ -168,14 +171,15 @@ fn recipe(t: &mut Texel, rc: BakeRecipe) {
             t.st = top * 0.62 + (n1 - 0.5) * 1.0 + (n2 - 0.5) * 0.6 + if r > 0.97 { 1.0 } else { 0.0 };
         }
         BakeRecipe::Calm => {
-            // clear and calm: two close shades in broad blotches (the shader adds slow swells)
-            t.h = 0.0;
-            t.st = t.top * 0.5 + (t.n1 - 0.5) * 0.7;
+            // Long, intermittent glints follow the water, with broader swells supplied by lighting.
+            let wave = libm::sin(std::f64::consts::TAU * (t.x + 7.0*t.y) / PERIOD_PX + 3.2*t.n1);
+            t.h = wave * 0.0015;
+            t.st = t.top*0.55 + (t.n1-0.5)*0.65 + (t.n2-0.5)*0.2 + (wave-0.72).max(0.0)*1.1;
         }
         BakeRecipe::Chop => {
             // rough: dark, choppy ridges with whitecaps
             let (x, y, n1, n2, top) = (t.x, t.y, t.n1, t.n2, t.top);
-            let ridge = libm::sin((x * 0.8 + y * 1.3 + n1 * 6.0) * 1.4);
+            let ridge = libm::sin(std::f64::consts::TAU * (11.0*x + 19.0*y) / PERIOD_PX + n1 * 8.4);
             t.h = ridge * 0.01;
             t.st = top * 0.4 + (n2 - 0.5) * 1.4 + ridge * 0.5;
         }
@@ -190,14 +194,14 @@ fn recipe(t: &mut Texel, rc: BakeRecipe) {
         BakeRecipe::Flagstones { size: s } => {
             // flagstone wall top on an 8 px grid (2 x 2 per tile, rows offset by 4): seamless across tiles,
             // so thick walls read as one paved mass; the coping rim is added on exposed edges by the composer
-            let (x, y, xi, yi, n2, seed, v) = (t.x, t.y, t.xi, t.yi, t.n2, t.seed, t.v);
+            let (x, y, xi, yi, n2, seed) = (t.x, t.y, t.xi, t.yi, t.n2, t.seed);
             let row = (yi / s).floor();
             let off = (row as i64 & 1) as f64 * (s / 2.0);
             let bx = ((xi + off) / s).floor();
             let (gx, gy) = (x + off - bx * s, y - row * s);
             let grout = gx < 0.5 || gy < 0.5;
             t.h = if grout { 0.0 } else { 0.02 };
-            t.st = if grout { 0.6 } else { 1.6 + hash_n(bx + v * 3.0, row, seed) * 1.1 + (n2 - 0.5) * 0.4 };
+            t.st = if grout { 0.6 } else { 1.6 + hash_n(pmod(bx, PERIOD_PX / s), row, seed) * 1.1 + (n2 - 0.5) * 0.4 };
         }
         BakeRecipe::Cells { cells, seed: rs } => {
             let (x, y, n1, r, top, seed) = (t.x, t.y, t.n1, t.r, t.top, t.seed);
@@ -231,12 +235,12 @@ fn recipe(t: &mut Texel, rc: BakeRecipe) {
         BakeRecipe::Planks => {
             let (x, y, xi, yi, n2, seed) = (t.x, t.y, t.xi, t.yi, t.n2, t.seed);
             let row = (yi / 4.0).floor();
-            let plank = ((xi + row * 5.0) / 16.0).floor();
-            let (gy, gx) = (y - row * 4.0, x + row * 5.0 - plank * 16.0);
+            let plank = ((xi + row * 4.0) / 16.0).floor();
+            let (gy, gx) = (y - row * 4.0, x + row * 4.0 - plank * 16.0);
             let gap = gy < 0.5;
             let seam = gx < 0.5;
             t.h = if gap || seam { 0.0 } else { 0.02 };
-            t.st = if gap || seam { 0.0 } else { 1.4 + hash_n(row, plank, seed) * 1.2 + (n2 - 0.5) * 0.8 };
+            t.st = if gap || seam { 0.0 } else { 1.4 + hash_n(row, pmod(plank, PERIOD_PX / 16.0), seed) * 1.2 + (n2 - 0.5) * 0.8 };
             // knot: one pixel at 1x, a small round dot at finer scales
             if !gap && libm::hypot(gx - 2.0, gy - 2.0) < 0.7 {
                 t.st = 3.0;
@@ -248,75 +252,71 @@ fn recipe(t: &mut Texel, rc: BakeRecipe) {
             t.h = if pool { 0.0 } else { 0.02 + n2 * 0.02 };
             t.st = if pool { 0.5 } else { 1.5 + (n2 - 0.5) * 1.5 + if r < 0.12 { 1.0 } else { 0.0 } };
             if pool {
-                t.m[i] = MAT::WATER as u8;
+                t.m[i] = MAT::MARSH_POOL as u8;
             }
         }
     }
 }
 
-/// Render one 16x16 ground tile variant.
-pub fn ground_tile(g: u8, v: f64, scale: f64) -> Sprite {
-    let ns = (N * scale) as usize;
-    let mut s = Sprite::new(ns, ns, 0.0, 0.0);
-    s.scale = scale;
+/// Sample a rectangular patch of the periodic material. The halo supplies normals on all four
+/// sides, including the wrap from the last atlas patch to the first.
+fn ground_patch(g: u8, ox: usize, oy: usize, size: usize, scale: f64) -> Sprite {
+    let period = (PERIOD_PX * scale) as usize;
+    let stride = size + 2;
+    let len = stride * stride;
+    let mut sprite = Sprite::new(size, size, 0.0, 0.0);
+    sprite.scale = scale;
     let ramp = ground_ramp(g);
-    let gf = f64::from(g);
-    let seed = gf * 101.0 + v * 17.0 + 3.0;
-    let mut hh = vec![0f64; ns * ns]; // height (tiles), Float32Array
-    let mut ss = vec![0f64; ns * ns]; // ramp step (float), Float32Array
-    let mut e: Vec<Option<[f64; 3]>> = vec![None; ns * ns];
-    let mut m = vec![ground_mat(g) as u8; ns * ns];
     let top = ramp.len() as f64 - 1.0;
-    // the ground's recipe (content/tiles.ts) sets each texel's height and ramp step
-    let rc = tile(g).bake;
-    for ty in 0..ns {
-        for tx in 0..ns {
-            let i = ty * ns + tx;
-            let (txf, tyf) = (tx as f64, ty as f64);
-            // x, y: continuous design px; xi, yi: the design pixel this texel lies in
-            let (x, y, xi, yi) = (dp(txf, scale), dp(tyf, scale), (txf / scale).floor(), (tyf / scale).floor());
-            // r: per-texel grain
-            let (n1, n2, r) = (pnoise(x, y, 8.0, seed), pnoise(x, y, 4.0, seed + 1.0), hash_n(txf, tyf, seed + 2.0));
-            let mut t = Texel { x, y, xi, yi, n1, n2, r, top, seed, scale, v, i, e: &mut e, m: &mut m, h: 0.0, st: top * 0.5 + (n1 - 0.5) * 1.4 + (n2 - 0.5) * 0.8 };
-            if let Some(rc) = rc {
-                recipe(&mut t, rc);
-            }
-            hh[i] = f64::from(t.h as f32);
-            ss[i] = f64::from(t.st as f32);
+    let seed = f64::from(g) * 101.0 + 3.0;
+    let mut height = vec![0f32; len];
+    let mut steps = vec![0f32; len];
+    let mut emission = vec![None; len];
+    let def = tile(g);
+    let base_mat = if def.water == Some(content::WaterKind::Deep) { MAT::SEA } else { ground_mat(g) };
+    let mut material = vec![base_mat as u8; len];
+    for ty in 0..stride {
+        for tx in 0..stride {
+            let i = ty * stride + tx;
+            let wx = ((ox + tx + period - 1) % period) as f64;
+            let wy = ((oy + ty + period - 1) % period) as f64;
+            let (x, y) = (dp(wx, scale), dp(wy, scale));
+            let n1 = pnoise(x, y, 8.0, seed, PERIOD_PX);
+            let n2 = pnoise(x, y, 4.0, seed + 1.0, PERIOD_PX);
+            let mut t = Texel { x, y, xi: (wx/scale).floor(), yi: (wy/scale).floor(), n1, n2,
+                r: hash_n(wx, wy, seed + 2.0), top, seed, scale, i, e: &mut emission, m: &mut material,
+                h: 0.0, st: top * 0.5 + (n1 - 0.5) * 1.4 + (n2 - 0.5) * 0.8 };
+            if let Some(rc) = def.bake { recipe(&mut t, rc); }
+            height[i] = t.h as f32;
+            steps[i] = t.st as f32;
         }
     }
-    for y in 0..ns {
-        for x in 0..ns {
-            let i = y * ns + x;
-            // central differences over 2 texels = 2 / scale design px; * scale gives the 1x (2 px) difference
-            let hx = (hh[y * ns + ((x + 1) % ns)] - hh[y * ns + ((x + ns - 1) % ns)]) * scale;
-            let hy = (hh[((y + 1) % ns) * ns + x] - hh[((y + ns - 1) % ns) * ns + x]) * scale;
-            let k = 0.5 * N * 2.2;
-            let st = top.min((ss[i] + 0.5).floor()).max(0.0);
-            s.set(x, y, rgb(ramp[st as usize]), -hx * k, -hy * k, 1.0, hh[i], e[i], f64::from(m[i]));
+    let k = 0.5 * N * 2.2 * scale;
+    for y in 0..size {
+        for x in 0..size {
+            let i = (y + 1) * stride + x + 1;
+            let hx = f64::from(height[i+1]) - f64::from(height[i-1]);
+            let hy = f64::from(height[i+stride]) - f64::from(height[i-stride]);
+            let h = f64::from(height[i]);
+            let step = f64::from(steps[i]);
+            let color = if matches!(def.bake, Some(BakeRecipe::Calm | BakeRecipe::Ripples | BakeRecipe::Pools)) {
+                let v = ((step.clamp(0.0, top)*4.0 + 0.5).floor()) / 4.0;
+                let (a,b) = (rgb(ramp[v.floor() as usize]), rgb(ramp[v.ceil() as usize]));
+                std::array::from_fn(|k| a[k] + (b[k]-a[k])*v.fract())
+            } else { rgb(ramp[(step + 0.5).floor().clamp(0.0, top) as usize]) };
+            sprite.set(x, y, color, -hx*k, -hy*k, 1.0, h, emission[i], material[i] as f64);
+            // A common height range across all patches also keeps transition outlines continuous.
+            let relief = if def.liquid { 0.3 } else { (h*12.0 + step/top*0.55).clamp(0.0, 1.0) };
+            sprite.top[(y*size + x)*2+1] = (relief*255.0 + 0.5).floor() as u8;
         }
     }
-    // Blend height (top layer, second byte): where two grounds meet, each texel shows the ground that
-    // stands higher there once the blend mask's weight is added. The texture's own relief (its height
-    // and its light and dark steps, stones and grain standing up, cracks and grout down), each spread
-    // over 0..1 for this tile. Liquids are flat and low: land's relief always shows over them.
-    let (mut h0, mut h1, mut s0, mut s1) = (f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY, f64::NEG_INFINITY);
-    for i in 0..ns * ns {
-        h0 = h0.min(hh[i]);
-        h1 = h1.max(hh[i]);
-        s0 = s0.min(ss[i]);
-        s1 = s1.max(ss[i]);
-    }
-    let flat = tile(g).liquid;
-    for i in 0..ns * ns {
-        let bh = if flat {
-            0.3
-        } else {
-            (if h1 > h0 { (hh[i] - h0) / (h1 - h0) } else { 0.5 }) * 0.6 + (if s1 > s0 { (ss[i] - s0) / (s1 - s0) } else { 0.5 }) * 0.4
-        };
-        s.top[i * 2 + 1] = (bh * 255.0 + 0.5).floor() as u8;
-    }
-    s
+    sprite
+}
+
+pub fn ground_tile(g: u8, v: f64, scale: f64) -> Sprite {
+    let size = (N * scale) as usize;
+    let v = v as usize;
+    ground_patch(g, (v % GROUND_PERIOD) * size, (v / GROUND_PERIOD) * size, size, scale)
 }
 
 pub const FACE_PX: f64 = 48.0;
@@ -341,7 +341,7 @@ pub fn face_strip(g: u8, v: f64, scale: f64) -> Sprite {
             let (x, r, xi, ri) = (dp(txf, scale), dp(trf, scale), (txf / scale).floor(), (trf / scale).floor());
             let blk = (ri / 16.0).floor();
             // rr: per-texel grain
-            let (n1, rr) = (pnoise(x, r - blk * 16.0, 8.0, seed + blk), hash_n(txf, trf, seed));
+            let (n1, rr) = (pnoise(x, r - blk * 16.0, 8.0, seed + blk, N), hash_n(txf, trf, seed));
             // drips of the lip (one length per 2 design px column)
             let lip_len = if has_lip { 1.0 + (hash_n((xi as i64 >> 1) as f64, 0.0, seed) * 3.0).floor() } else { 0.0 };
             if r < lip_len - 0.5 {
@@ -371,7 +371,7 @@ pub fn face_strip(g: u8, v: f64, scale: f64) -> Sprite {
                 let row = (ri / 5.0).floor();
                 let off = (row as i64 & 1) as f64 * 4.0;
                 let bx = ((xi + off) / 8.0).floor();
-                let (gx, gy) = (x + off - bx * 8.0, r - row * 5.0); // grout lines centred on 0
+                let (gx, gy) = (x + off - bx * 8.0, r - row * 4.0); // grout lines centred on 0
                 let grout = gx < 0.5 || gy < 0.5;
                 st = if grout { 0.0 } else { 1.0 + hash_n(bx, row, seed) * 2.0 };
                 if gy < 1.5 && !grout {
@@ -444,7 +444,48 @@ pub fn face_strip(g: u8, v: f64, scale: f64) -> Sprite {
 
 #[cfg(test)]
 mod tests {
-    use super::ground_tile;
+    use super::{ground_patch, ground_tile, GROUND_PERIOD};
+
+    #[test]
+    fn wet_texels_keep_their_water_kind_across_the_shore() {
+        let sea = ground_tile(content::T::DEEP,0.0,1.0);
+        assert!(sea.emi.chunks_exact(4).all(|p| p[3] == model::MAT::SEA as u8));
+        let mut pool = false;
+        for v in 0..GROUND_PERIOD*GROUND_PERIOD {
+            let marsh = ground_tile(content::T::SWAMP,v as f64,1.0);
+            for p in marsh.emi.chunks_exact(4) {
+                pool |= p[3] == model::MAT::MARSH_POOL as u8;
+                assert!(p[3] == model::MAT::MARSH_POOL as u8 || p[3] == model::MAT::DIFFUSE as u8);
+            }
+        }
+        assert!(pool);
+    }
+
+    #[test]
+    fn atlas_patches_reassemble_the_continuous_material() {
+        for &g in content::GROUND_IDS.iter() {
+            for scale in [1.0, 2.0] {
+                let size = (16.0 * scale) as usize;
+                let width = GROUND_PERIOD * size;
+                // Start on the last patch in each axis, crossing both periodic seams.
+                let origin = width - size;
+                let whole = ground_patch(g, origin, origin, width, scale);
+                for py in 0..GROUND_PERIOD {
+                    for px in 0..GROUND_PERIOD {
+                        let phase = (px + GROUND_PERIOD-1)%GROUND_PERIOD + GROUND_PERIOD*((py+GROUND_PERIOD-1)%GROUND_PERIOD);
+                        let piece = ground_tile(g,phase as f64,scale);
+                        for (a,b,bytes) in [(&whole.alb,&piece.alb,4),(&whole.nrm,&piece.nrm,4),(&whole.emi,&piece.emi,4),(&whole.top,&piece.top,2)] {
+                            for y in 0..size {
+                                let src = ((py*size+y)*width+px*size)*bytes;
+                                let dst = y*size*bytes;
+                                assert_eq!(&a[src..src+size*bytes],&b[dst..dst+size*bytes],"ground {g}, {scale}x, phase {phase}, row {y}");
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     /// Every texel of every ground tile is drawn (no step value leaves one out).
     #[test]

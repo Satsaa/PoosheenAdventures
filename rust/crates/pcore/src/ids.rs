@@ -25,7 +25,7 @@ ids!(
     /// `T`: ground ids (the values stored in `Dimension::ground`).
     T {
         VOID: 0, GRASS: 1, SAND: 2, DIRT: 3, STONE: 4, SNOW: 5, WATER: 6, DEEP: 7,
-        FLOOR: 8, WALL: 9, CAVE: 10, CAVEWALL: 11, CLOUD: 12, PATH: 13, LAVA: 14, PLANK: 15, SWAMP: 16, STAIRS: 17,
+        FLOOR: 8, WALL: 9, CAVE: 10, CAVEWALL: 11, CLOUD: 12, PATH: 13, LAVA: 14, PLANK: 15, SWAMP: 16, STAIRS: 17, MIST: 18,
     }
 );
 

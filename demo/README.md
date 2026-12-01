@@ -105,6 +105,10 @@ Open `dist/index.html` in a browser. No server needed.
 - Cave heights (`caveHeights`): underworld regions lie on different levels, so the existing
   stairs, ledges and waterfalls appear underground; tunnels climb from one mouth's height to
   the other's; cave and dungeon rooms may have a raised ledge with stairs.
+- Launch flowers grow in underworld chambers and dungeon rooms. A flower can reach walkable
+  ground within four tiles. The Hookshot extends the range to five. Walls and gates block
+  both. Most islands allow a direct return. Some form a directed circuit or lead to another
+  exit. Generation checks the actual landing areas and their routes back into the world.
 - Cave water: rivers run through the underworld (`caveRivers`) under the rules of rivers above
   ground, caves have pools, and a swim gate inside a tunnel is a flooded passage.
 - Lava (`lava`): pools are grown tile by tile in underworld caves, mostly magma ones. A pool has
@@ -127,13 +131,10 @@ Open `dist/index.html` in a browser. No server needed.
 
 ## Walls seen from every side
 
-The renderer draws a point at height z that much further up the screen. A box-shaped wall on
-the near side of a room therefore hides its own face and covers the floor behind it. So raised
-ground is not a box: toward lower ground it slopes, with a run that depends on the side.
-The model is `core/shape.ts`, and it is the only one: the renderer draws it (with a GLSL twin,
-`TERRAIN_SHAPE` in `render/lit/shaders.ts`), and the tile checker, the generator's placement
-and its tidy-up ask it where the faces are. Water below a bank makes a face just as lower land
-does.
+The map uses a flat tile grid. Raised rock slopes toward its lower neighbour. A wall face
+occupies part of the rock's footprint. The generator, tile checker and renderer share the
+geometry in `core/shape.ts` and its shader equivalent. Lower land and lower water both
+expose a wall face.
 
 - Pattern 1, rooms (interiors and the underworld): runs chosen so all four faces are about
   equally wide on screen.
@@ -157,9 +158,9 @@ Nothing is flat: the slope is real geometry in the G-buffer (height and normal p
 the height map that sun and lamp shadows are cast over is built from the same function, so
 lighting and picture agree. The face sizes are graphics settings ("Graphics: walls").
 
-What the generator guarantees for this: interior walls are two tiles thick, the way out of a
-room is a real gap in its south wall, and a height step never lies between two walkable tiles
-except at a stairs object (a ledge inside a room has a solid edge row with a gap for the stairs).
+Dungeon rooms share the same grid spacing. A chamber that needs an extra level for its ledge
+has a lower floor and stairs at entrances from higher ground. Two adjacent sunken rooms
+share a level passage. Storey stairs still line up on the same tile across floors.
 
 ### A flat grid of tiles, walls as baked sprites
 
@@ -178,9 +179,17 @@ Diagonals come in two kinds, and every ground supports both:
   walls it joins. The tiles the diagonal wall crosses are closed ground, so the edge of the top
   above it is diagonal too; where a walkable tile is in the way and cannot be closed, the corner
   is left square.
-- **Two kinds of ground on one level meeting at 45 degrees** (grass against sand, land against
-  water). Where the same other ground lies on two sides of a tile that meet, and not on the other
-  two, that corner's half of the tile is drawn as the other ground (masks `dg:<corner>`).
+- **Flat material transitions.** Water, sand, marsh and other natural grounds sample a
+  repeating texture patch aligned to world coordinates. Cardinal and diagonal neighbours determine the overlay's
+  shape. Compatible materials blend across its edge, including their surface normals and
+  heights. Deck planks retain straight edges and a consistent grain direction.
+
+Straight faces, diagonal cuts and their corner joins use the same wall material. Face shape
+and projection give them their orientation and depth. Each material can contact flat ground
+at the foot (`wb`) or the upper lip (`wc`). Each contact set has 16 masks. Add north = 1,
+east = 2, south = 4 and west = 8 for every adjoining side. For example, east and south
+use mask 6. Mask 0 is transparent, leaving 15 painted variants per set. A two-tile south
+face uses the same material stretched across its depth.
 
 `poosheen.scene(rows, { settle })` in the browser console replaces the overworld with a hand-drawn
 test map (one character per tile; the legend is in `src/main.ts`), which is how wall shapes are
@@ -196,8 +205,8 @@ degrees:
 | --- | --- | --- | --- | --- |
 | `outdoor` (cliffs, hills) | 1 | 2 | 1 | cut |
 | `rampart` (a castle's walls and towers) | 1 | 2 | 1 | square |
-| `cave` (caves, the underworld) | 2 | 2 | 2 | cut |
-| `built` (dungeons, houses) | 2 | 2 | 2 | square |
+| `cave` (caves, the underworld) | 1 | 1 | 1 | cut |
+| `built` (dungeons, houses) | 1 | 1 | 1 | square |
 
 Everything else follows from the row, nothing is written twice:
 
@@ -205,7 +214,7 @@ Everything else follows from the row, nothing is written twice:
 - the generator's tidy-up (`src/gen/settle.ts`) closes the ground behind a face to that depth,
   so a face is never cut short by walkable ground;
 - a raised place is never smaller than its walls plus one tile of top: 3 by 4 tiles outdoors,
-  5 by 5 in rooms. Something one tile short grows by a tile where that changes nothing about
+  3 by 3 in rooms. Something one tile short grows by a tile where that changes nothing about
   where one can walk; anything smaller comes down to the ground beside it and stays closed;
 - outward corners of `cut` kinds are cut, so a raised place ends up eight-sided;
 - the tile checker reports every one of these that does not hold.

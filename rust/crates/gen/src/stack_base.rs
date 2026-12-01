@@ -315,7 +315,9 @@ pub fn init_stack(ctx: &Ctx, si: usize, gw: usize, gh: usize, seed: u32, wobble:
                                 if r2 == reg[i] {
                                     false
                                 } else if r2 < 0 {
-                                    d <= CAVE_FACE
+                                    // Solid backing rock has a level-one top. A higher cavern wall
+                                    // needs its inner face, a crest and the drop on its far side.
+                                    d <= if e > 0.0 { toward_region(0.0) } else { CAVE_FACE }
                                 } else if elev_of(r2) == e {
                                     in_box(toward_region(e))
                                 } else {
@@ -491,8 +493,10 @@ pub fn init_stack(ctx: &Ctx, si: usize, gw: usize, gh: usize, seed: u32, wobble:
         let r = reg[i];
         st.dim.region[i] = r;
         if r < 0 {
-            st.dim.ground[i] = T::VOID;
             if bp.kind != DimKind::Overworld {
+                let sky = bp.kind == DimKind::Sky;
+                st.dim.ground[i] = if sky { T::MIST } else { T::CAVEWALL };
+                st.dim.elev[i] = if sky { 0 } else { 1 };
                 continue;
             }
             // outside the land: whatever filler region this screen belongs to
@@ -558,7 +562,8 @@ pub fn init_stack(ctx: &Ctx, si: usize, gw: usize, gh: usize, seed: u32, wobble:
             if let Some(rise) = sty.rim_rise.filter(|&x| x != 0.0) {
                 st.dim.elev[i] = (region.elev + rise) as i8;
             }
-            if content::is_void(rg) {
+            if rg == T::MIST {
+                st.dim.elev[i] = 0;
                 st.dim.region[i] = -1; // sky islands simply end
             }
         } else {

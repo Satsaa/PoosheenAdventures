@@ -41,6 +41,9 @@ export const MAT = {
   FALL: 7,
   /** surf foam: breathes in the shader */
   FOAM: 8,
+  /** Ground water that keeps its lighting across a material transition onto another map tile. */
+  SEA: 9,
+  MARSH_POOL: 10,
 } as const;
 
 export interface Frame {
