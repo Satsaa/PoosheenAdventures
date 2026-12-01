@@ -2,7 +2,8 @@
 // G-buffer) and the dynamic objects (drawn each frame on top). Same painter order and elevation rules
 // as the flat renderer: row by row north -> south, tile tops shifted up by their lift, cliff faces
 // below where the south neighbour is lower, tall props overlapping the row above.
-import { NO_FACE, wallSprite } from '../bake/walls';
+import { drawWallTiles } from './wallTiles';
+import type { Field } from '../../core/shape';
 import { T, type Dimension, type MapObject } from '../../core/types';
 import type { AssetSheet, Frame } from '../bake/sheet';
 import { TILE_PX } from '../bake/sheet';
@@ -10,18 +11,17 @@ import { pal } from '../palette';
 import { hash2 } from '../util';
 import { KIND, isWallG, surfacePx, tileFits, tileKinds, wallPatterns, type WallPatterns } from '../terrain';
 import { FlatField, groundPhase, materialMask } from './flatMaterial';
-import { FACE_OFF } from '../bake/ground';
 import { isBuilding, prop, tile } from '../../content';
 
 /** SLOPED: the top of a tile whose sides slope; the shader keeps only what is really at the top */
-export const FLAG = { FACE: 1, BEV_N: 2, BEV_W: 4, BEV_E: 8, SLOPED: 16, TINTALL: 32 } as const;
-/** autotile flags (see SPRITE_FS): face end returns, outer corner cuts, inner corners, contact skirting */
+export const FLAG = { BEV_N: 2, BEV_W: 4, BEV_E: 8, SLOPED: 16, TINTALL: 32 } as const;
+/** autotile flags (see SPRITE_FS): outer corner cuts, inner corners, contact skirting */
 export const AUTO = {
-  FACE_L: 4096, FACE_R: 8192, CUT_NW: 16384, CUT_NE: 32768, IN_NW: 65536, IN_NE: 131072,
+  CUT_NW: 16384, CUT_NE: 32768, IN_NW: 65536, IN_NE: 131072,
   SK_N: 262144, SK_E: 524288, SK_W: 1048576, SK_NW: 2097152, SK_NE: 4194304,
   /** ground top: tint.xy and tint.zw locate its foot and upper-lip overlays */
   BASE: 8388608,
-  /** a baked wall face: light and shadow treat it as the upright side of the ground it falls from */
+  /** an authored wall face: light and shadow treat it as the upright side of the ground it falls from */
   WALLFACE: 16777216,
   /** something hung on the terrain (a torch): drawn with it, but not ground, so it casts no shadow as ground */
   FIXTURE: 33554432,
@@ -136,6 +136,7 @@ export function buildStatic(dim: Dimension, lay: Layout, sheet: AssetSheet, seed
   const flat = new FlatField(rx0, ry0, rx1, ry1, gAt, lAt);
   // corner textures in the sheet win; a sheet without them falls back to shader-drawn rims
   const art = fr.has('wm:round:0');
+  const wallField: Field | undefined = lay.kind && lay.walls ? {w,h,lift: i=>liftPx[i],kind:i=>lay.kind![i],pat:lay.walls} : undefined;
   for (let y = ry0; y < ry1; y++) {
     for (let x = rx0; x < rx1; x++) {
       const i = y * w + x;
@@ -144,23 +145,12 @@ export function buildStatic(dim: Dimension, lay: Layout, sheet: AssetSheet, seed
       const L = liftPx[i];
       // (a flat grid: every tile is drawn in its own place, whatever its height)
       const px = x * P, py = top + y * P;
-      const base = flat.base(x,y), gl = get('g:' + base);
+      const base = flat.base(x,y), gl = get('g:' + (g === T.FLOATSTONE ? T.CHASM : base));
       if (!gl) continue;
       const p = pal(g);
-      // sides that slope down to lower ground are drawn by one "slope" instance; the top keeps
-      // only what is really at the top, and loses the rims and corner cuts of a box-shaped tile
-      const sloped = !!lay.kind && (lay.kind[i] & KIND.SLOPED) !== 0 && !!get('f:' + g);
-      // the wall faces on this tile: a baked sprite, shared by every tile with the same surroundings.
-      // (Only if the sheet has no room left are they drawn straight from the model.)
-      let wf: Frame | null = null, faceF: Frame | null = null, noFace = false;
-      if (sloped) {
-        // one face material along a wall, whatever ground lies on top of it (a path, a patch of sand)
-        const fg = faceGround(g), fl = get('f:' + fg) ?? get('f:' + g)!, fv = 0; // (one face texture per ground: half as many wall pieces to bake and keep)
-        faceF = fl[fv];
-        const got = wallSprite(sheet, dim, { liftPx, kind: lay.kind!, fits: lay.fits!, walls: lay.walls! }, x, y, faceF, fg + ':' + fv);
-        if (got === NO_FACE) noFace = true; else wf = got;
-      }
-      let flags = sloped && !wf && !noFace ? FLAG.SLOPED : 0;
+      const wallFrames = wallField && (lay.kind![i] & KIND.SLOPED) ? get('wall:'+faceGround(g)) : undefined;
+      const sloped = !!wallFrames && wallFrames.length>=4;
+      let flags=0;
       // (the void beside a map is not lower ground: no rim, no corner cut and no wall foot toward it)
       const lv = (xx: number, yy: number) => (gAt(xx, yy) === T.VOID ? L : lAt(xx, yy));
       const lN = lv(x, y - 1), lW = lv(x - 1, y), lE = lv(x + 1, y), lNW = lv(x - 1, y - 1), lNE = lv(x + 1, y - 1);
@@ -219,6 +209,7 @@ export function buildStatic(dim: Dimension, lay: Layout, sheet: AssetSheet, seed
         if (!frames) continue;
         const f = frames[groundPhase(x,y,seed,frames.length)], [mx,my] = materialMask(layer);
         for (const [under,wedges] of flat.substrates(x,y)) {
+          if (my < 0 && tile(under).is !== 'floor') continue;
           const ul = get('g:' + under);
           if (!ul) continue;
           const u = ul[groundPhase(x,y,seed,ul.length)], liquid = tile(under).molten ? 2 : tile(under).liquid ? 1 : 0;
@@ -229,6 +220,15 @@ export function buildStatic(dim: Dimension, lay: Layout, sheet: AssetSheet, seed
         }
       }
       for (const rf of rims) inst.push(px, py, P, P, rf.x, rf.y, topMaskF ? topMaskF.x : -1, topMaskF ? topMaskF.y : 0, L / P, x, y, 0);
+      if (g === T.FLOATSTONE) {
+        let mask = 0;
+        for (const [dir,[dx,dy]] of [[0,-1],[1,0],[0,1],[-1,0]].entries()) {
+          const neighbor = tile(gAt(x+dx,y+dy));
+          if ((neighbor.is === 'floor' || neighbor.wall) && lAt(x+dx,y+dy) === L) mask |= 1 << dir;
+        }
+        const frame = get('floating-rock')?.[mask];
+        if (frame) inst.push(px, py, P, P, frame.x, frame.y, -1, 0, L/P, x, y, 0);
+      }
       // foam where a waterfall lands (the water tile north of this one is higher)
       if (tile(g).fallFoam && gAt(x, y - 1) === g && lAt(x, y - 1) > L) {
         const fm = get('fm:0');
@@ -237,17 +237,7 @@ export function buildStatic(dim: Dimension, lay: Layout, sheet: AssetSheet, seed
           inst.push(px, py, P, P, mv.x, mv.y, -1, -1, L / P, x, y, FLAG.TINTALL, 1, 1, 1, 1);
         }
       }
-      // cliff face below
-      const LS = lAt(x, y + 1);
-      if (sloped) {
-        // everything this tile's sloped sides can project to: from its top row at full lift down
-        // to its bottom row at the lift of the lowest ground around it
-        let low = L;
-        for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
-          const xx = x + dx, yy = y + dy;
-          if (xx < 0 || yy < 0 || xx >= w || yy >= h || (lay.kind![yy * w + xx] & 3) === KIND.VOID) continue;
-          low = Math.min(low, liftPx[yy * w + xx]);
-        }
+      if (sloped && wallFrames && wallField) {
         if (lay.kind![i] & KIND.CUT) {
           // a tile cut at 45 degrees: the cut half is the lower ground beside it (land or water). It is
           // drawn as that neighbour's ground and counts as that neighbour's tile (its fog, its water).
@@ -260,19 +250,8 @@ export function buildStatic(dim: Dimension, lay: Layout, sheet: AssetSheet, seed
             if (lfs && mk) { const f = lfs[groundPhase(x,y,seed,lfs.length)]; inst.push(px, py, P, P, f.x, f.y, mk[0].x, mk[0].y, ll / P, nx, ny, 0); }
           }
         }
-        if (wf) {
-          // a wall face is seen from the lower ground it looks at: it counts as that ground's tile, so
-          // it clears of fog with the place in front of it, while the top above keeps its own
-          let fx = x, fy = y;
-          let best = 99;
-          for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
-            const xx = x + dx, yy = y + dy, d2 = dx * dx + dy * dy - (dy > 0 ? 0.5 : 0); // (of two as near, the one to the south: that face is the one seen most)
-            if (d2 >= best || xx < 0 || yy < 0 || xx >= w || yy >= h || ground[yy * w + xx] === T.VOID || liftPx[yy * w + xx] >= L) continue;
-            best = d2; fx = xx; fy = yy;
-          }
-          inst.push(px, py, P, P, wf.x, wf.y, -1, 0, L / P, fx, fy, AUTO.WALLFACE);
-        }
-        else if (!noFace) inst.push(px, py, P, P, faceF!.x, faceF!.y, -3, 1, L / P, x, y, 0, low, 1, 1, 1);
+        const fit: [number, number] = lay.fits ? [lay.fits[2*i]/255, lay.fits[2*i+1]/255] : [1, 1];
+        drawWallTiles(inst, wallFrames, wallField, x, y, py, fit);
       }
       // (no upright faces below a tile: in a flat grid a wall is the tiles it stands on)
     }

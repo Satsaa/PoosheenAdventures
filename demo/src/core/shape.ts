@@ -1,5 +1,5 @@
 // The shape of the terrain: how high every point of every tile is. ONE model, used by the
-// renderer (which draws it, and has a GLSL twin of `surface` in render/lit/shaders.ts), by the
+// renderer to position its wall triangles, by the
 // tile checker, by the generator when it places things, and by the game. If the picture and the
 // rules ever disagree about where a wall face is, it is a bug in whoever is not using this file.
 //
@@ -39,10 +39,10 @@ export const WALL_MODE: Record<DimKind, WallMode> = { overworld: 'outdoor', sky:
 
 /**
  * (south, unused, north, sideways): how far into the raised ground each face reaches, in px.
- * A footprint, not a size on screen: it is the same whatever the height of the step.
+ * The main pattern gives the footprint per elevation level. A lip has a fixed footprint.
  */
 export type WallPattern = [number, number, number, number];
-export interface WallPatterns { main: WallPattern; lip: WallPattern }
+export interface WallPatterns { main: WallPattern; lip: WallPattern; floor: number }
 /** Face sizes in px (a tile is 16). */
 export interface WallShape { room: number; south: number; north: number; side: number; lip: number }
 /**
@@ -85,9 +85,9 @@ export const DEFAULT_WALLS: WallShape = {
  *  3 "lip": the face that looks south as in the map's own pattern, the others a thin bevel.
  * Every map has pattern 1 or 2; a tile can ask for the lip, and steps down to water use it.
  */
-export function patternsFor(kind: DimKind, s: WallShape = DEFAULT_WALLS): WallPatterns {
+export function patternsFor(kind: DimKind, s: WallShape = DEFAULT_WALLS, floor = 0): WallPatterns {
   const main: WallPattern = WALL_MODE[kind] === 'room' ? [s.room, 0, s.room, s.room] : [s.south, 0, s.north, s.side];
-  return { main, lip: [main[0], main[1], s.lip, s.lip] };
+  return { main, lip: [main[0], main[1], s.lip, s.lip], floor };
 }
 
 // ---------------------------------------------------------------- tile kinds
@@ -111,12 +111,17 @@ export const kindAt = (dim: Dimension, i: number): number =>
 export function tileKinds(dim: Dimension, liftPx: ArrayLike<number>): Uint8Array {
   const { w, h } = dim, n = w * h;
   const kind = new Uint8Array(n);
-  for (let i = 0; i < n; i++) kind[i] = kindAt(dim, i);
+  let floor = Infinity;
+  for (let i = 0; i < n; i++) {
+    kind[i] = kindAt(dim, i);
+    if ((kind[i] & 3) !== KIND.VOID) floor = Math.min(floor, liftPx[i]);
+  }
+  const walls = patternsFor(dim.kind, DEFAULT_WALLS, Number.isFinite(floor) ? floor : 0);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const i = y * w + x;
     if (kind[i] & 3) continue; // liquid and nothing have no sloped sides
     const walk = (kind[i] & KIND.WALK) !== 0; // walkable ground only banks into liquid right beside it
-    const R = walk ? 1 : REACH;
+    const R = walk ? 1 : faceReach(walls, liftPx[i]);
     let sloped = (kind[i] & KIND.CUT) !== 0;
     for (let dy = -R; dy <= R && !sloped; dy++) for (let dx = -R; dx <= R; dx++) {
       const xx = x + dx, yy = y + dy;
@@ -142,21 +147,23 @@ export interface Field {
 }
 
 const NO_FIT = true;
-/** how many tiles away lower ground can still shape a tile: the deepest face is three tiles */
-export const REACH = 3;
-const MAX_RUN = REACH * 16;
+/** liftOf rounds each end of a step separately. The bias also excludes a wall material's partial-level boost. */
+export const levelsIn = (drop: number): number => Math.max(1, Math.floor(drop / LIFT_PX + 0.2));
+export function faceReach(walls: WallPatterns, lift: number): number {
+  const drop = lift - walls.floor;
+  if (drop <= 0) return 0;
+  const run = Math.max(Math.max(...walls.main) * levelsIn(drop), Math.max(...walls.lip), BANK_RUN);
+  return Math.ceil(run / 16 - 1e-9);
+}
 
-/**
- * The run in px of a face of this tile toward a neighbour `dL` px lower, before fitting.
- * It is the depth the wall table gives, whatever the height of the step: the map is drawn as a
- * flat grid of tiles, so a face covers exactly the tiles it stands on.
- */
+/** Per-level wall and fixed lip footprints, measured against the actual lower ground. */
 function runOf(F: Field, lip: boolean, sideways: boolean, south: boolean, kq: number, dL: number, walk = false): number {
   // into water or lava on its own level: a bank. A real step down to water is a wall like any other.
   if (kq === KIND.LIQUID && dL <= BANK_STEP) return BANK_RUN;
   if (walk) return 0;
   const W = lip ? F.pat.lip : F.pat.main;
-  return Math.min(MAX_RUN, sideways ? W[3] : south ? W[0] : W[2]);
+  const per = sideways ? W[3] : south ? W[0] : W[2];
+  return lip ? per : per * levelsIn(dL);
 }
 
 /**
@@ -172,9 +179,9 @@ export const CORNERS: [number, number][] = [[1, -1], [1, 1], [-1, 1], [-1, -1]];
  * The cut halves of tile (qx, qy): for each corner where the ground beside it is lower on both
  * sides that meet there, [sx, sy, level of that lower ground, is it water on the tile's own level].
  */
-export function cutsOf(F: Field, qx: number, qy: number): [number, number, number, boolean][] {
+export function cutsOf(F: Field, qx: number, qy: number, proposed = false): [number, number, number, boolean][] {
   const out: [number, number, number, boolean][] = [];
-  if (!(F.kind(qy * F.w + qx) & KIND.CUT)) return out;
+  if (!proposed && !(F.kind(qy * F.w + qx) & KIND.CUT)) return out;
   const top = F.lift(qy * F.w + qx);
   const beside = (x: number, y: number): [number, boolean] | null => {
     if (x < 0 || y < 0 || x >= F.w || y >= F.h) return null;
@@ -194,7 +201,8 @@ export function cutsOf(F: Field, qx: number, qy: number): [number, number, numbe
 export function lowsOf(F: Field, x: number, y: number): Low[] {
   const { w, h } = F, i = y * w + x, L = F.lift(i), lip = (F.kind(i) & KIND.LIP) !== 0, walk = (F.kind(i) & KIND.WALK) !== 0;
   const out: Low[] = [];
-  for (let j = -REACH; j <= REACH; j++) for (let k = -REACH; k <= REACH; k++) {
+  const reach = walk ? 1 : faceReach(F.pat, L);
+  for (let j = -reach; j <= reach; j++) for (let k = -reach; k <= reach; k++) {
     const xx = x + k, yy = y + j;
     if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
     const q = yy * w + xx, kq = F.kind(q) & 3;
@@ -218,11 +226,13 @@ export function lowsOf(F: Field, x: number, y: number): Low[] {
     }
     // ground at least as high that is cut at 45 degrees: its cut half is lower ground too,
     // and the wall follows the diagonal
-    if (!(F.kind(q) & KIND.CUT) || Math.abs(j) > 2 || Math.abs(k) > 2) continue;
+    if (!(F.kind(q) & KIND.CUT)) continue;
     for (const [sx, sy, Lc, bank] of cutsOf(F, xx, yy)) {
       if (Lc >= L || (walk && !bank)) continue;
       const kc = bank ? KIND.LIQUID : KIND.GROUND;
-      out.push({ ox: k * 16, oy: j * 16, Lq: Lc, dL: L - Lc, rx: runOf(F, lip, true, false, kc, L - Lc, walk), ry: runOf(F, lip, false, sy > 0, kc, L - Lc, walk), cx: k * 16 + (sx > 0 ? 16 : 0), cy: j * 16 + (sy > 0 ? 16 : 0) });
+      const rx = runOf(F, lip, true, false, kc, L - Lc, walk), ry = runOf(F, lip, false, sy > 0, kc, L - Lc, walk);
+      if ((Math.abs(k)-1)*16 >= rx || (Math.abs(j)-1)*16 >= ry) continue;
+      out.push({ ox: k * 16, oy: j * 16, Lq: Lc, dL: L - Lc, rx, ry, cx: k * 16 + (sx > 0 ? 16 : 0), cy: j * 16 + (sy > 0 ? 16 : 0) });
     }
   }
   return out;
@@ -253,8 +263,7 @@ function over(L: number, lows: Low[], px: number, py: number, sx: number, sy: nu
 /**
  * The surface at a point with what a picture of it needs: its height, which way the face there
  * looks (0 top, 1 south, 2 north, 3 west, 4 east, 5..8 a 45 degree cut that faces NE, SE, SW, NW),
- * the level it rises from and how deep the face is. Used to bake wall tiles into sprites; the
- * shader has the same in terrH().
+ * the level it rises from and how deep the face is.
  */
 export function overInfo(L: number, lows: Low[], px: number, py: number, sx: number, sy: number): { h: number; dir: number; lowL: number; run: number } {
   const out = { h: L, dir: 0, lowL: L, run: 0 };
@@ -295,7 +304,7 @@ function axisFit(F: Field, x: number, y: number): [number, number] {
   // how far the raised ground goes one way, and the run of the face at its end: lower ground ends
   // it with a face, nothing (the void, the map edge) without one; over two tiles away does not matter
   const end = (dx: number, dy: number): { k: number; run: number } | null => {
-    for (let k = 1; k <= REACH; k++) {
+    for (let k = 1; k <= faceReach(F.pat,L); k++) {
       const xx = x + dx * k, yy = y + dy * k;
       if (xx < 0 || yy < 0 || xx >= w || yy >= h) return { k, run: 0 };
       const q = yy * w + xx, kq = F.kind(q) & 3;
@@ -416,7 +425,8 @@ const FOOTPRINT: [number, number][] = [[8, 8], [8, 4], [8, 12]];
 /** Is anything within a face's reach of the tile lower than it? Most tiles: no, and then they are simply flat. */
 function lowerNear(dim: Dimension, i: number): boolean {
   const { w, h } = dim, x = i % w, y = (i / w) | 0, L = liftAt(dim, i);
-  for (let dy = -REACH; dy <= REACH; dy++) for (let dx = -REACH; dx <= REACH; dx++) {
+  const reach = faceReach(GAME_WALLS[dim.kind], L);
+  for (let dy = -reach; dy <= reach; dy++) for (let dx = -reach; dx <= reach; dx++) {
     const xx = x + dx, yy = y + dy;
     if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
     const j = yy * w + xx;
@@ -451,12 +461,11 @@ export function thinPairs(dim: Dimension, i: number, extra = 0): [number, number
   const out: [number, number, number][] = [];
   const g = dim.ground, el = dim.elev;
   for (const [dx, dy] of [[1, 0], [0, 1]]) {
-    // (face depths do not depend on the height of the step: the size a place needs is known up front)
-    const need = faceDepth(dim, -dx, -dy) + 1 + faceDepth(dim, dx, dy) + extra;
+    const most = faceDepth(dim, -dx, -dy, L) + 1 + faceDepth(dim, dx, dy, L) + extra;
     // walk to both ends of the ground that is at least this high; -1: it ends at nothing, or it is
     // long enough this way alone
     const end = (s: number): [number, number] => {
-      for (let k = 1; k < need; k++) {
+      for (let k = 1; k < most; k++) {
         const xx = x + dx * k * s, yy = y + dy * k * s;
         if (xx < 0 || yy < 0 || xx >= w || yy >= h) return [-1, k - 1];
         const j = yy * w + xx, gj = g[j];
@@ -466,12 +475,13 @@ export function thinPairs(dim: Dimension, i: number, extra = 0): [number, number
         if (el[j] === el[i] && gj === g[i]) continue;
         if (liftAt(dim, j) < L - (liquid ? BANK_STEP : 0)) return [j, k - 1];
       }
-      return [-1, need];
+      return [-1, most];
     };
     const [a, na] = end(-1);
     if (a < 0) continue;
     const [b, nb] = end(1);
     if (b < 0) continue;
+    const need = faceDepth(dim, -dx, -dy, L - liftAt(dim,a)) + 1 + faceDepth(dim, dx, dy, L - liftAt(dim,b)) + extra;
     if (na + nb + 1 < need) out.push([b, a, need - (na + nb + 1)]);
   }
   return out;
@@ -500,8 +510,7 @@ export function bareEdge(dim: Dimension, i: number): number {
 /** How deep a wall is across a 45 degree cut that looks south (sy > 0) or north, for a step of dL px: as the model draws it. */
 export function diagDepth(dim: Dimension, sy: number, dL: number): number {
   const W = GAME_WALLS[dim.kind].main;
-  void dL;
-  return Math.min(MAX_RUN, W[3]) + Math.min(MAX_RUN, sy > 0 ? W[0] : W[2]);
+  return (W[3] + (sy > 0 ? W[0] : W[2])) * levelsIn(dL);
 }
 
 /**
@@ -522,9 +531,7 @@ export function stepMask(dim: Dimension, R: number): Uint8Array {
 /** How many tiles of closed raised ground a face needs behind its edge: its footprint in whole tiles. */
 export function faceDepth(dim: Dimension, dx: number, dy: number, dL = LIFT_PX): number {
   const W = GAME_WALLS[dim.kind].main;
-  // (a face that looks north reaches further in by the height of its step: see runOf)
-  void dL;
-  return Math.ceil(Math.min(MAX_RUN, dx !== 0 ? W[3] : dy > 0 ? W[0] : W[2]) / 16 - 1e-6);
+  return Math.ceil((dx !== 0 ? W[3] : dy > 0 ? W[0] : W[2]) * levelsIn(dL) / 16 - 1e-6);
 }
 
 /**

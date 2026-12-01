@@ -43,6 +43,7 @@ pub enum BakeRecipe {
     /** cave floor: voronoi cells with dark cracks */
     Cells { cells: f64, seed: f64 },
     Puffs,
+    Chasm,
     /** molten rock with a cooled crust, emissive between the plates */
     Magma { cells: f64, seed: f64 },
     Planks,
@@ -125,6 +126,7 @@ pub enum TileIs {
     Floor,
     Wall,
     Liquid,
+    Gap,
     None,
 }
 
@@ -274,7 +276,7 @@ const BOTH: &[WallMode] = &[WallMode::Room, WallMode::Outdoor];
 const COPING: &[&str] = &["#4a4458", "#6a6280", "#8a83a2", "#a8a2c0"];
 
 /// Every ground by id (ascending: the order grounds are baked and listed in); `TILES[g].id == g`.
-pub static TILES: [TileDef; 19] = [
+pub static TILES: [TileDef; 21] = [
     def(T::VOID, "Nothing", TileIs::None, ANY, BOTH, -1.0),
     TileDef {
         natural: true,
@@ -321,7 +323,6 @@ pub static TILES: [TileDef; 19] = [
         rims: true,
         lip: true,
         face: FaceKind::Ice,
-        face_ground: Some(T::STONE),
         snowy: true,
         ramp: Some(&["#6a80a6", "#94abc9", "#c2d3e7", "#e8f1fb"]),
         bake: Some(BakeRecipe::Snow),
@@ -465,8 +466,23 @@ pub static TILES: [TileDef; 19] = [
     },
     TileDef {
         liquid: true,
+        face: FaceKind::Cloud,
         ramp: Some(&["#39495f", "#536682", "#6f829b", "#8698ad"]),
         ..def(T::MIST, "Cloud sea", TileIs::Liquid, &[Sky], OUT, 0.0)
+    },
+    TileDef {
+        face: FaceKind::Cave,
+        ramp: Some(&["#15131f", "#181622", "#1c1828", "#211c2c"]),
+        bake: Some(BakeRecipe::Chasm),
+        ..def(T::CHASM, "Cavern chasm", TileIs::Gap, &[Underworld, Interior], IN, -1.0)
+    },
+    TileDef {
+        face: FaceKind::Cave,
+        natural: true,
+        shape: CornerShape::Rock,
+        ramp: Some(&["#3e3546", "#554955", "#75616c", "#9c8184"]),
+        bake: Some(BakeRecipe::Slabs { cells: 2.0, seed: 31.0, shared: None }),
+        ..def(T::FLOATSTONE, "Floating rock", TileIs::Floor, &[Underworld, Interior], IN, -1.0)
     },
 ];
 
@@ -490,5 +506,5 @@ pub fn is_stairs(g: u8) -> bool {
 
 /// land: neither nothing nor liquid
 pub fn is_land(g: u8) -> bool {
-    g != T::VOID && !tile(g).liquid
+    matches!(tile(g).is, TileIs::Floor | TileIs::Wall)
 }

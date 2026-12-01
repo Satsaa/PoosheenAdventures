@@ -52,11 +52,10 @@ pub fn sprite_cv(s: &Sprite) -> CV {
 /// An AssetSheet as the TS object holds it (it is consumed: its layers move into the value).
 pub fn sheet_cv(s: AssetSheet) -> CV {
     let frames = s.frames.iter().map(|(k, l)| (CV::Str(k.clone()), frames_cv(l)));
-    let walls = s.walls.iter().map(|(k, f)| (CV::Str(k.to_string()), frames_cv([f])));
     let mut f = vec![
         ("w", num(s.w as f64)),
         ("h", num(s.h as f64)),
-        ("frames", CV::Map(frames.chain(walls).collect())),
+        ("frames", CV::Map(frames.collect())),
         ("anims", CV::Map(Vec::new())),
         ("cursor", cursor_cv(&s.cursor)),
         ("spareStart", cursor_cv(&s.spare_start)),

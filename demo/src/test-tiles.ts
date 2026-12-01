@@ -3,7 +3,7 @@
 // generator has a fix for it, the tidy-up must make the report go away again.
 import { generateWorld } from './gen/index';
 import { checkTiles, summariseIssues, tileCtx } from './core/tileset';
-import { facedAt, fieldOf, kindAt, levelAt, liftAt, surface } from './core/shape';
+import { facedAt, faceReach, levelsIn, fieldOf, kindAt, levelAt, liftAt, surface } from './core/shape';
 import { settleTiles } from './gen/settle';
 import { D, T, type Dimension } from './core/types';
 import { tile } from './content';
@@ -38,19 +38,29 @@ for (let i = 0; i < N; i++) {
       for (const [dx, dy, name] of [[0, 1, 'south'], [0, -1, 'north'], [1, 0, 'east'], [-1, 0, 'west']] as const) {
         const f = t + dx + dy * d.w, sx = dy !== 0 ? 1 : 0, sy = dx !== 0 ? 1 : 0;
         if (!low(f, L)) continue;
-        // a straight stretch: the tiles two to either side along the wall are the same wall, uncut
+        const levels = levelsIn(L - liftAt(d, f)), along = Math.max(2, levels * (room ? 2 : 1));
+        // A straight face has a constant drop along its full width and no deeper drop within reach.
         let straight = true;
-        for (const k of [-2, -1, 1, 2]) { const q = t + (sx + sy * d.w) * k; if (liftAt(d, q) !== L || !d.solid[q] || d.cut?.[q] || !low(q + dx + dy * d.w, L) || liftAt(d, q + dx + dy * d.w) !== liftAt(d, f)) straight = false; }
+        for (let k = -along; k <= along && straight; k++) {
+          const xx = x+sx*k, yy = y+sy*k, q = yy*d.w+xx, front = q+dx+dy*d.w;
+          if (xx < 1 || yy < 1 || xx >= d.w-1 || yy >= d.h-1 || liftAt(d, q) !== L ||
+              !d.solid[q] || d.cut?.[q] || !low(front, L) || liftAt(d, front) !== liftAt(d, f)) straight = false;
+        }
+        const reach = faceReach(F.pat, L);
+        for (let j = -1; j <= reach && straight; j++) for (let k = -reach; k <= reach; k++) {
+          const xx = x-dx*j+sx*k, yy = y-dy*j+sy*k;
+          if (xx >= 0 && yy >= 0 && xx < d.w && yy < d.h && low(yy*d.w+xx, liftAt(d,f))) {straight = false; break;}
+        }
         if (!straight) continue;
         // walk in from the edge along the middle of the tile until the surface is at full height
         let px = 0;
-        for (; px < 64; px++) {
+        for (; px < (reach+1)*16; px++) {
           const k = Math.floor(px / 16), xx = x - dx * k, yy = y - dy * k, q = yy * d.w + xx;
-          if (liftAt(d, q) !== L || (kindAt(d, q) & 3)) break;
+          if (xx < 0 || yy < 0 || xx >= d.w || yy >= d.h || liftAt(d, q) !== L || (kindAt(d, q) & 3)) break;
           const u = px - k * 16 + 0.5, lx = dx > 0 ? 16 - u : dx < 0 ? u : 8, ly = dy > 0 ? 16 - u : dy < 0 ? u : 8;
           if (surface(F, xx, yy, lx, ly) >= L - 0.01) break;
         }
-        tally((room ? 'rooms and caves' : 'outdoors') + ', facing ' + name, Math.round(px / 4) / 4);
+        tally((room ? 'rooms and caves' : 'outdoors') + ', facing ' + name + ', ' + levels + ' level(s)', Math.round(px / 4) / 4);
       }
     }
   }
@@ -75,7 +85,8 @@ console.log(`generated worlds with warnings: ${warned}/${N}`);
 console.log('wall face depth in tiles, every straight stretch of wall in these worlds (depth: how many):');
 let offSize = 0, allFaces = 0;
 for (const [k, m] of [...depth].sort()) {
-  const want = k.endsWith('south') && !k.startsWith('rooms') ? 2 : 1, total = [...m.values()].reduce((a, b) => a + b, 0), ok = m.get(want) ?? 0;
+  const levels = Number(k.split(', ').pop()!.split(' ')[0]);
+  const want = levels * (k.includes('south') && !k.startsWith('rooms') ? 2 : 1), total = [...m.values()].reduce((a, b) => a + b, 0), ok = m.get(want) ?? 0;
   allFaces += total; offSize += total - ok;
   console.log(`  ${k.padEnd(32)} wanted ${want}: ${ok} of ${total} (${((ok / total) * 100).toFixed(1)}%)` + (ok < total ? '  others: ' + [...m].filter(([q]) => q !== want).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([q, c]) => `${q} x${c}`).join(', ') : ''));
 }
@@ -197,5 +208,28 @@ for (const mode of ['overworld', 'interior'] as const) {
   }
 }
 console.log(`  sizes: ${shapes.length} sketches x 2 kinds of map are reported exactly when they are too small for their walls`);
+// Isolate each front on a broad plateau so every source texel of one, two and three
+// courses has a known surface height. The first map cell beyond each toe stays level.
+for (const mode of ['overworld', 'interior'] as const) {
+  for (const levels of [1, 2, 3]) {
+    const d = sketch(block(20, 20), mode);
+    for (let i = 0; i < d.elev.length; i++) d.elev[i] = d.solid[i] ? levels : 0;
+    const field = fieldOf(d), top = liftAt(d, 12*d.w+12);
+    for (const [dx, dy] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) {
+      const run = 16 * levels * (dy === 1 && mode === 'overworld' ? 2 : 1);
+      const ox = 16 * (dx > 0 ? 22 : dx < 0 ? 2 : 12.5);
+      const oy = 16 * (dy > 0 ? 22 : dy < 0 ? 2 : 12.5);
+      for (let depth = -.5; depth <= run + 1; depth++) {
+        const px = ox - dx*depth, py = oy - dy*depth;
+        const actual = surface(field, Math.floor(px/16), Math.floor(py/16), px%16, py%16);
+        const wanted = top*Math.min(1, Math.max(0, depth/run));
+        if (Math.abs(actual-wanted) > 1e-6) {
+          fail(`${mode} ${levels}-level wall toward (${dx},${dy}), ${depth}px from toe: expected ${wanted}, got ${actual}`);
+          break;
+        }
+      }
+    }
+  }
+}
 console.log(failed ? `TILES ${failed} failed` : 'TILES ok');
 if (failed) process.exitCode = 1;

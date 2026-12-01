@@ -2,7 +2,7 @@
 // own size), neighbouring rooms share one wall, a room may be inset so its walls are thicker,
 // doors become short tunnels, open doorways become wide arches, and rooms get features. The
 // logic graph is unchanged: one zone per room, one gate per edge, all verified afterwards.
-import { addFlower } from './flowers';
+import { chasmLayout, paintChasm } from './flowers';
 import { D, T, type Dimension, type LocId, type MapObject } from '../core/types';
 import { Rng, childSeed } from '../core/rng';
 import type { InteriorBP, ObjTpl } from './blueprint';
@@ -27,40 +27,24 @@ export interface InteriorTiles {
 
 interface Rect { x0: number; y0: number; x1: number; y1: number }
 
-/** Lay out two wall shelves and an isolated pillar, preserving every reserved approach. */
-function flowerPlatforms(dim: Dimension, r: Rect, ri: number, taken: Set<number>, rng: Rng, horizontal: boolean, objects: number): boolean {
+/** Carve an archipelago between the room's existing door approaches. */
+function flowerPlatforms(dim: Dimension, r: Rect, taken: Set<number>, rng: Rng, horizontal: boolean, objects: number): boolean {
   const width = r.x1 - r.x0 + 1, height = r.y1 - r.y0 + 1;
-  const length = horizontal ? width : height, breadth = horizontal ? height : width;
-  if (length < 8 || breadth < 6) return false;
-  const tile = (u: number, v: number) => horizontal
-    ? (r.y0 + v) * dim.w + r.x0 + u : (r.y0 + u) * dim.w + r.x0 + v;
-  const iw = rng.range(2, Math.min(3, length - 6)), ih = rng.range(2, Math.min(4, breadth - 2));
-  let start = rng.range(3, length - iw - 3), end = start + iw - 1;
-  let top = rng.range(1, breadth - ih - 1), bottom = top + ih - 1;
-  const circuit = length >= 10 && breadth >= 8 && rng.chance(0.20);
-  if (circuit) [start, end, top, bottom] = [4, 6, breadth - 3, breadth - 2];
-  const westGap = circuit ? start - 2 : start - 1;
-  const gap = (u: number, v: number) => circuit && v === 0 ? u === start + 1
-    : u >= westGap && u <= end + 1 && (u < start || u > end || v < top || v > bottom);
-  const flowers = circuit ? [tile(westGap - 1, top), tile(end, bottom), tile(start + 2, 0)]
-    : [tile(start - 2, top), tile(start, top), tile(end, bottom), tile(end + 2, bottom)];
-  let capacity = 0;
-  for (let u = 0; u < length; u++) for (let v = 0; v < breadth; v++) {
-    const i = tile(u, v), free = !taken.has(i) && !dim.solid[i], flower = flowers.includes(i);
-    if (!free && (gap(u, v) || flower)) return false;
+  const w = horizontal ? width : height, h = horizontal ? height : width;
+  const tiles = Array.from({ length: w * h }, (_, i) => {
+    const u = i % w, v = Math.floor(i / w);
+    return horizontal ? (r.y0 + v) * dim.w + r.x0 + u : (r.y0 + u) * dim.w + r.x0 + v;
+  });
+  const free = tiles.map(i => !taken.has(i) && !dim.solid[i]);
+  const plan = chasmLayout(w, h, false, free, rng);
+  if (!plan) return false;
+  const capacity = tiles.filter((i, k) => {
     const y = Math.floor(i / dim.w);
-    if (free && !gap(u, v) && !flower && y > r.y0 && y < r.y1) capacity++;
-  }
+    return free[k] && plan.cells[k] >= 0 && !plan.flowers.includes(k) && y > r.y0 && y < r.y1;
+  }).length;
   if (capacity < objects + 1) return false;
-  for (let u = 0; u < length; u++) for (let v = 0; v < breadth; v++) {
-    const i = tile(u, v);
-    if (gap(u, v)) { dim.ground[i] = T.WATER; dim.solid[i] = 1; }
-    else if (u >= start && u <= end && v >= top && v <= bottom) dim.ground[i] = T.STONE;
-  }
-  for (const i of flowers) {
-    addFlower(dim, i);
-    taken.add(i);
-  }
+  paintChasm(dim, tiles, plan);
+  for (const site of plan.flowers) taken.add(tiles[site]);
   return true;
 }
 
@@ -213,8 +197,8 @@ export function realiseInterior(bp: InteriorBP, seed: number): InteriorTiles {
       let flowers = false;
       if (roomy && (cave || bp.style === 'dungeon') && rng.chance(0.40)) {
         const horizontal = rng.chance(0.5);
-        flowers = flowerPlatforms(dim, R, ri, taken, rng, horizontal, room.objs.length)
-          || flowerPlatforms(dim, R, ri, taken, rng, !horizontal, room.objs.length);
+        flowers = flowerPlatforms(dim, R, taken, rng, horizontal, room.objs.length)
+          || flowerPlatforms(dim, R, taken, rng, !horizontal, room.objs.length);
       }
       const kind = flowers ? 'flowers' : rng.weighted(['plain', 'pillars', 'pool', 'pit', 'corners', 'rows', 'ledge'], (k) =>
         k === 'plain' ? 2 : k === 'pillars' ? 3 : k === 'rows' ? (rw >= 8 ? 2 : 0) : k === 'corners' ? 2

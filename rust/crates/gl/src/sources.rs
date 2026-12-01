@@ -161,9 +161,6 @@ pub struct Layers<'a> {
     pub normal: &'a [u8],
     pub emissive: &'a [u8],
     pub top: &'a [u8],
-    /// the wall pieces' faces (2 bytes a texel, bake's `walls::face_code`), for point lights: empty
-    /// where the sheet has none (the TS's sheets, the characters')
-    pub face: &'a [u8],
 }
 
 /// `SpriteUpload` (bake/index.ts): a sprite baked since the last look, and where it goes.
@@ -212,17 +209,8 @@ impl InstBuf {
 }
 
 /// A wall rectangle in the transferred worker reply, with the five GL layer views.
-pub struct WallUpload {
-    pub x: i32,
-    pub y: i32,
-    pub w: i32,
-    pub h: i32,
-    pub layers: [js_sys::Uint8Array; 5],
-}
-
 pub struct ChunkStep {
     pub ready: bool,
-    pub walls: Vec<WallUpload>,
 }
 
 /// Everything the renderer asks of the rest of the engine; see the module docs. Each method names
@@ -242,10 +230,6 @@ pub trait FrameSources {
     fn atlas_layers(&self) -> Layers<'_>;
     /// `sheet.frames.get(key)` of the terrain's sheet
     fn atlas_frames(&mut self, key: &str) -> Option<Vec<Frame>>;
-    /// `sheet.dirty`, emptied (`sheet.dirty.length = 0`)
-    fn take_atlas_dirty(&mut self) -> Vec<Rect>;
-    /// `resetWallSprites(sheet)`
-    fn reset_wall_sprites(&mut self);
     /// `spriteSheet(pxPerTile, maxTex)`
     fn sprite_sheet(&mut self, px_per_tile: f64, max_tex: f64) -> SheetInfo;
     /// `useSprites`: what the sheet held is queued to be baked again, and the sheet emptied
@@ -294,7 +278,7 @@ pub trait FrameSources {
     /// Advance the currently requested chunk. A pending chunk continues showing its overview.
     fn chunk_step(&mut self, _key: (i64, i64), dim: &Self::Dim, lay: &std::rc::Rc<Layout>, seed: f64, rect: &TileRect, out: &mut InstBuf) -> ChunkStep {
         self.build_static(dim, lay, seed, rect, out);
-        ChunkStep { ready: true, walls: vec![] }
+        ChunkStep { ready: true }
     }
     fn active_chunk(&self, _lay: &std::rc::Rc<Layout>) -> Option<(i64, i64)> {
         None

@@ -11,22 +11,19 @@ use canon::{Canon, F32a, I16a, U8a, CV};
 use content::{entrance, is_building, T};
 use pcore::types::{Dimension, DimKind, Dir, GateKind, MapObject, ObjKind, PlaceStyle};
 
-pub use crate::compose_static::{build_static, StaticOut, TileRect};
+pub use crate::compose_static::{build_static, build_static_with_frames, StaticOut, TileRect};
 pub use shape::shape::lift_of;
 
 /// SLOPED: the top of a tile whose sides slope; the shader keeps only what is really at the top
 pub mod flag {
-    pub const FACE: u32 = 1;
     pub const BEV_N: u32 = 2;
     pub const BEV_W: u32 = 4;
     pub const BEV_E: u32 = 8;
     pub const SLOPED: u32 = 16;
     pub const TINTALL: u32 = 32;
 }
-/// autotile flags (see SPRITE_FS): face end returns, outer corner cuts, inner corners, contact skirting
+/// autotile flags (see SPRITE_FS): outer corner cuts, inner corners, contact skirting
 pub mod auto {
-    pub const FACE_L: u32 = 4096;
-    pub const FACE_R: u32 = 8192;
     pub const CUT_NW: u32 = 16384;
     pub const CUT_NE: u32 = 32768;
     pub const IN_NW: u32 = 65536;
@@ -38,7 +35,7 @@ pub mod auto {
     pub const SK_NE: u32 = 4194304;
     /** ground top: tint.xy and tint.zw locate its foot and upper-lip overlays */
     pub const BASE: u32 = 8388608;
-    /** a baked wall face: light and shadow treat it as the upright side of the ground it falls from */
+    /** an authored wall face: light and shadow treat it as the upright side of the ground it falls from */
     pub const WALLFACE: u32 = 16777216;
     /** something hung on the terrain (a torch): drawn with it, but not ground, so it casts no shadow as ground */
     pub const FIXTURE: u32 = 33554432;

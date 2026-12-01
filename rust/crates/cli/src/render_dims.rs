@@ -1,8 +1,7 @@
 //! The per-dimension render.* stages of `parity/ts/render.ts` (`renderWorld`), built the same way.
 
-use bake::parity::{cursor_cv, frames_cv};
+use bake::parity::cursor_cv;
 use bake::sheet::{AssetSheet, Frame, TILE_PX};
-use bake::walls::WallBaker;
 use canon::{Canon, F32a, CV, U8a};
 use content::GROUND_IDS;
 use indexmap::IndexSet;
@@ -246,47 +245,33 @@ fn rects_of(dim: &Dimension) -> Vec<TileRect> {
     out
 }
 
-fn compose_dim(world: &World, dim: &Dimension, base: &AssetSheet, baker: &mut WallBaker) -> CV {
+fn compose_dim(world: &World, dim: &Dimension, base: &AssetSheet) -> CV {
     let ve = compute_ve(dim);
     let lay = layout(dim, &ve.ve, ve.void_elev);
-    let mut sheet = base.clone();
+    let sheet = base;
     let seed = f64::from(hash_str(&world.seed));
     let chunks: Vec<CV> = rects_of(dim)
         .into_iter()
         .map(|r| {
-            let s = build_static(dim, &lay, &mut sheet, baker, seed, Some(r), None);
+            let s = build_static(dim, &lay, &sheet, seed, Some(r), None);
             obj(vec![("n", num(s.inst.n as f64)), ("f", F32a(s.inst.f[..s.inst.n * 16].to_vec()).to_cv()), ("torches", s.torches.to_cv()), ("windows", s.windows.to_cv())])
         })
         .collect();
-    // the wall sprites baked into the sheet, and their texels
-    let texels = |layer: &[u8], per: usize| {
-        let mut parts = Vec::new();
-        for f in sheet.walls.values() {
-            let (fw, fh) = ((f.w * f.s) as usize, (f.h * f.s) as usize);
-            for y in 0..fh {
-                let o = ((f.y as usize + y) * sheet.w + f.x as usize) * per;
-                parts.extend_from_slice(&layer[o..o + fw * per]);
-            }
-        }
-        U8a(parts).to_cv()
-    };
-    let wl_cv = CV::Map(sheet.walls.iter().map(|(k, f)| (CV::Str(k.to_string()), frames_cv([f]))).collect());
     obj(vec![
         ("lay", lay.to_cv()),
         ("feats", static_features(dim, &lay).to_cv()),
         ("chunks", CV::Arr(chunks)),
-        ("wl", wl_cv),
+        ("wl", CV::Map(vec![])),
         ("cursor", cursor_cv(&sheet.cursor)),
-        ("alb", texels(&sheet.albedo, 4)),
-        ("nrm", texels(&sheet.normal, 4)),
-        ("emi", texels(&sheet.emissive, 4)),
-        ("top", texels(&sheet.top, 2)),
+        ("alb", U8a(vec![]).to_cv()),
+        ("nrm", U8a(vec![]).to_cv()),
+        ("emi", U8a(vec![]).to_cv()),
+        ("top", U8a(vec![]).to_cv()),
     ])
 }
 
 /// every render.* stage of one world, one dump per stage per dimension (`render.<stage>#<dim index>`)
 pub fn render_dims(world: &World, sheet: &AssetSheet, emit: &mut dyn FnMut(&str, CV)) {
-    let mut baker = WallBaker::default();
     for (k, dim) in world.dims.iter().enumerate() {
         let mut s = |name: &str, v: CV| emit(&format!("render.{name}#{k}"), v);
         s("terrain", terrain_dim(world, dim));
@@ -296,6 +281,6 @@ pub fn render_dims(world: &World, sheet: &AssetSheet, emit: &mut dyn FnMut(&str,
         s("objects", objects_dim(dim, sheet));
         s("lights", lights_dim(world, dim, sheet));
         s("particles", particles_dim(world, dim));
-        s("compose", compose_dim(world, dim, sheet, &mut baker));
+        s("compose", compose_dim(world, dim, sheet));
     }
 }

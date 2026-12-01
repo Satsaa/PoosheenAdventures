@@ -7,7 +7,7 @@
 //                case sprites/<scale>: the sheet after all of them (frames, cursor, queue, full)
 //  bake.chars    per scale, case chars/<scale>: a fresh CharAtlas, every creature kind requested in order
 //                and baked in one step; the atlas layers, dirty rects, version, and every kind x clip x dir
-//  bake.walls    per kept world and dimension (walls.ts here)
+//  bake.walls    authored wall tiles per material used by a kept dimension
 import { PROP_IDS, prop } from '../../demo/src/content';
 import { DECO_VARIANTS, WALL_KINDS, decoModel, objectModels } from '../../demo/src/render/bake/models';
 import { SPRITE_SCALES, bakeStep, spriteSheet } from '../../demo/src/render/bake/index';
@@ -55,46 +55,49 @@ export function charsDump(scale: number): unknown {
   return { w: ca.w, h: ca.h, version: ca.version, pending: ca.pending(), dirty: ca.dirty, clips, albedo: ca.albedo, normal: ca.normal, emissive: ca.emissive, top: ca.top };
 }
 
-// ---------------------------------------------------------------- bake.walls
-// Per kept world, dimension and WALL_SCALES scale, case <gen case>/<dim id>/s<scale>: the wall pieces
-// baked the way lit/compose.ts buildStatic does it (wallSprite for every sloped tile, in row order, with
-// the face texture of the ground's face ground, variant 0) on a fresh copy of bakeAtlas(scale); the
-// layout it works from (lit/compose.ts layout over render/terrain.ts computeVe, default wall shape),
-// what each call gave (tile index, frame | 'none' | null), the wallStats it added and the sheet after.
+// Per kept dimension and atlas scale, sample each exposed drop in the shared tile height map
+// and all four authored variants. Pixels are sampled at the centers of the 16×16
+// design pixels, in row order, as albedo RGBA, normal RGBA and emissive/material RGBA.
 import { T, type World } from '../../demo/src/core/types';
 import { tile } from '../../demo/src/content';
 import { bakeAtlas, type AssetSheet } from '../../demo/src/render/bake/index';
-import { NO_FACE, wallSprite, wallStats } from '../../demo/src/render/bake/walls';
-import { computeVe } from '../../demo/src/render/terrain';
-import { layout } from '../../demo/src/render/lit/compose';
-import { KIND } from '../../demo/src/core/shape';
+import type { Frame } from '../../demo/src/render/bake/sheet';
 
 export const WALL_SCALES = [1, 2];
 
-function freshSheet(b: AssetSheet): AssetSheet {
-  return {
-    ...b, albedo: b.albedo.slice(), normal: b.normal.slice(), emissive: b.emissive.slice(), top: b.top.slice(),
-    frames: new Map([...b.frames].map(([k, l]) => [k, [...l]])), anims: new Map(), cursor: { ...b.cursor! }, spareStart: { ...b.spareStart! }, dirty: [], version: 0,
-  };
+function wallFrame(sheet: AssetSheet, frame: Frame) {
+  const pixels = new Uint8Array(16 * 16 * 12);
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    const sx = frame.x + Math.floor((x + 0.5) * frame.s);
+    const sy = frame.y + Math.floor((y + 0.5) * frame.s);
+    const source = (sy * sheet.w + sx) * 4, dest = (y * 16 + x) * 12;
+    pixels.set(sheet.albedo.subarray(source, source + 4), dest);
+    pixels.set(sheet.normal.subarray(source, source + 4), dest + 4);
+    pixels.set(sheet.emissive.subarray(source, source + 4), dest + 8);
+  }
+  return { frame, pixels };
 }
 
 export function wallsDump(world: World, scale: number, emit: (dimId: string, value: unknown) => void): void {
-  const base = bakeAtlas(scale);
+  const sheet = bakeAtlas(scale);
   for (const dim of world.dims) {
-    const sheet = freshSheet(base);
-    const { ve, voidElev } = computeVe(dim);
-    const lay = layout(dim, ve, voidElev);
-    const before = { ...wallStats };
-    const got: unknown[] = [];
-    const fr = sheet.frames;
-    for (let y = 0; y < dim.h; y++) for (let x = 0; x < dim.w; x++) {
-      const i = y * dim.w + x, g = dim.ground[i];
-      if (g === T.VOID || !fr.get('g:' + g)) continue;
-      if (!((lay.kind![i] & KIND.SLOPED) !== 0 && !!fr.get('f:' + g))) continue;
-      const fg = tile(g).faceGround ?? g, fl = fr.get('f:' + fg) ?? fr.get('f:' + g)!;
-      const r = wallSprite(sheet, dim, { liftPx: lay.liftPx, kind: lay.kind!, fits: lay.fits!, walls: lay.walls! }, x, y, fl[0], fg + ':' + 0);
-      got.push([i, r === NO_FACE ? 'none' : r]);
+    const used = new Set<number>(), got: number[][] = [];
+    for (let i = 0; i < dim.ground.length; i++) {
+      const g = dim.ground[i];
+      if (g === T.VOID) continue;
+      const x = i % dim.w, y = Math.floor(i / dim.w);
+      const lower = (j: number) => dim.elev[j] < dim.elev[i];
+      if (!(x > 0 && lower(i-1) || x+1 < dim.w && lower(i+1) ||
+            y > 0 && lower(i-dim.w) || y+1 < dim.h && lower(i+dim.w))) continue;
+      const material = tile(g).faceGround ?? g;
+      got.push([i, material]);
+      used.add(material);
     }
-    emit(dim.id, { layout: { liftPx: lay.liftPx, kind: lay.kind, fits: lay.fits, walls: lay.walls }, got, wallStats: { baked: wallStats.baked - before.baked, full: wallStats.full - before.full }, sheet });
+    const materials = [...used].sort((a, b) => a - b).map(material => {
+      const frames = sheet.frames.get('wall:' + material);
+      if (frames?.length !== 4) throw new Error(`wall:${material} must supply four wall frames`);
+      return [material, frames.map(f => wallFrame(sheet, f))];
+    });
+    emit(dim.id, { got, materials });
   }
 }

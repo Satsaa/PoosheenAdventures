@@ -19,7 +19,6 @@
 //! where (ox, oy) is the frame pivot = the pixel where the tile's north-west ground corner sits.
 //! So a 1x1 tile footprint covers pixels [ox, ox+16) x [oy, oy+16) and anything taller rises above it.
 
-use crate::walls::WallKey;
 use indexmap::IndexMap;
 
 pub const TILE_PX: f64 = 16.0;
@@ -76,15 +75,8 @@ pub struct AssetSheet {
     /// top-down volume map used to cast world-space shadows, 2 bytes/px: the top ((height * 40) + 1, 0 = empty)
     /// and the underside (height * 40) of what stands over each ground point
     pub top: Vec<u8>,
-    /// the wall pieces' faces, 2 bytes/px (`walls::face_code`; 0 where no wall piece's face is): what a
-    /// point light needs of the face each texel of a piece shows. Empty until the first piece is
-    /// added. (Only the renderer reads it: it is no part of the TS sheet.)
-    pub face: Vec<u8>,
     /// key -> variants. Keys are listed in ./index.rs (ASSET_KEYS doc).
     pub frames: IndexMap<String, Vec<Frame>>,
-    /// the wall pieces baked into the free space as the map shows them (./walls.rs), in the order they
-    /// were added: in the TS they are `frames` too, after everything packed
-    pub walls: IndexMap<WallKey, Frame>,
     /// progressive baking: shelf cursor for sprites added later, rects changed since the last upload, change counter
     pub cursor: Cursor,
     pub dirty: Vec<Rect>,
@@ -108,34 +100,6 @@ pub(crate) fn blit_row(s: &Sprite, r: usize, w: usize, dst: [&mut [u8]; 4], big_
 /// the frame of a sprite placed at (x, y)
 pub(crate) fn frame_of(s: &Sprite, x: f64, y: f64) -> Frame {
     Frame { x, y, w: s.w as f64 / s.scale, h: s.h as f64 / s.scale, ox: s.ox / s.scale, oy: s.oy / s.scale, ty: s.ty / s.scale, s: s.scale }
-}
-
-/// Reserve a sprite's atlas coordinates. The worker uses the same packing without allocating the sheet.
-pub(crate) fn place_sprite(c: &mut Cursor, w: usize, h: usize, s: &Sprite) -> Option<Frame> {
-    if c.x + s.w as f64 + 1.0 > w as f64 {
-        c.x = 0.0;
-        c.y += c.row_h + 1.0;
-        c.row_h = 0.0;
-    }
-    if c.y + s.h as f64 > h as f64 {
-        return None;
-    }
-    let frame = frame_of(s, c.x, c.y);
-    c.x += s.w as f64 + 1.0;
-    c.row_h = c.row_h.max(s.h as f64);
-    Some(frame)
-}
-
-/// Place one more sprite into a sheet's free space (progressive baking): its frame, or None when full.
-pub(crate) fn add_to_sheet(sheet: &mut AssetSheet, s: &Sprite) -> Option<Frame> {
-    let fr = place_sprite(&mut sheet.cursor, sheet.w, sheet.h, s)?;
-    let (px, py) = (fr.x, fr.y);
-    for r in 0..s.h {
-        blit_row(s, r, s.w, [&mut sheet.albedo, &mut sheet.normal, &mut sheet.emissive, &mut sheet.top], sheet.w, px as usize, py as usize);
-    }
-    sheet.dirty.push(Rect { x: px, y: py, w: s.w as f64, h: s.h as f64 });
-    sheet.version += 1;
-    Some(fr)
 }
 
 /// One sprite with its four layers, before packing.
@@ -281,7 +245,7 @@ pub fn pack_sheet(sprites: &IndexMap<String, Vec<Sprite>>, width: usize, min_h: 
     }
     let frames = frames.into_iter().map(|(k, l)| (k, l.into_iter().map(|f| f.expect("packSheet: a hole in a frame list")).collect())).collect();
     let after = Cursor { x: 0.0, y: y + row_h + 1.0, row_h: 0.0 };
-    AssetSheet { w: width, h: hu, albedo, normal, emissive, top, face: Vec::new(), frames, walls: IndexMap::new(), cursor: after, spare_start: after, dirty: Vec::new(), version: 0 }
+    AssetSheet { w: width, h: hu, albedo, normal, emissive, top, frames, cursor: after, spare_start: after, dirty: Vec::new(), version: 0 }
 }
 
 pub fn hex_to_rgb(hex: &str) -> [f64; 3] {

@@ -1,13 +1,7 @@
-//! test-render.ts: the terrain the renderer composes. Walls are baked pieces that take the fog of
-//! the ground they face, raised corners are cut at 45 degrees (but not doorway jambs, nor where
-//! that leaves no whole tile of top), shore corners are diagonal, water lies flush with its land.
-//!
-//! The TS composes the worlds one after another on one atlas, clearing its wall pieces between
-//! them; here each world is composed on its own copy of the atlas, cleared the same way.
+//! Check composed wall tiles, ground contacts, shorelines and the fog owner of each wall.
 
 use super::render_world::{bump, measure, Tot, WorldTot};
 use super::{per_seed, Log};
-use bake::walls::WallStats;
 use pcore::types::World;
 use std::ops::Range;
 
@@ -24,7 +18,6 @@ pub fn run(seeds: Range<usize>, log: &mut Log) {
     });
     let mut tot = Tot::default();
     let (mut all, mut uncut) = (Vec::new(), Vec::new());
-    let mut walls = WallStats::default();
     for w in &worlds {
         tot.add(&w.tot);
         for (k, v) in &w.all {
@@ -33,8 +26,6 @@ pub fn run(seeds: Range<usize>, log: &mut Log) {
         for (k, v) in &w.uncut {
             bump(&mut uncut, k, *v);
         }
-        walls.baked += w.walls.baked;
-        walls.full += w.walls.full;
     }
     let mut failed = 0;
     let mut fail = |log: &mut Log, m: &str| {
@@ -43,7 +34,7 @@ pub fn run(seeds: Range<usize>, log: &mut Log) {
     };
     let t = &tot;
     log.line(format!("composed the terrain of {} worlds", n));
-    log.line(format!("  walls drawn the slow way (not from a baked piece): {} (wall pieces baked per world: {}; times the sheet was full: {})", t.wall_live, (f64::from(walls.baked) / n + 0.5).floor(), f64::from(walls.full)));
+    log.line(format!("  tiles drawn with authored wall frames: {}; missing or unrecognized faces: {}",t.wall_baked,t.wall_live));
     log.line(format!("  wall pieces that take the fog of lower ground they face: {}", pct(t.face_fog_lower, t.face_fog_lower + t.face_fog_own)));
     log.line(format!("  outward corners of raised ground cut at 45 degrees: {}", pct(t.corners_cut, t.corners)));
     let kinds: Vec<String> = all.iter().map(|(k, v)| format!("{k} {} of {}", (v - uncut.iter().find(|e| e.0 == *k).map_or(0.0, |e| e.1)), (*v))).collect();
@@ -74,8 +65,8 @@ pub fn run(seeds: Range<usize>, log: &mut Log) {
     if t.river_seams / n > 0.5 {
         fail(log, "walls run along inside rivers");
     }
-    if t.wall_live != 0.0 {
-        fail(log, "some walls are drawn the slow way");
+    if t.wall_live != 0.0 || t.wall_baked==0.0 {
+        fail(log, "missing or unrecognized authored wall faces");
     }
     if t.face_fog_lower / f64::max(1.0, t.face_fog_lower + t.face_fog_own) < 0.97 {
         fail(log, "wall faces do not take the fog of the ground they face");

@@ -347,12 +347,16 @@ export function settleShape(dim: Dimension, keepTile: (i: number) => boolean = (
   // by thinAt; a band that runs at 45 degrees can be wide enough across them and still too thin here.)
   const diagRoom = (i: number): boolean => {
     const F0 = fieldOf(dim), x = i % w, y = (i / w) | 0, L = liftAt(dim, i);
-    for (const [sx, sy] of cutsOf(F0, x, y)) {
-      const need = (diagDepth(dim, sy, 0) + diagDepth(dim, -sy, 0)) / 32 + 1;
-      for (let k = 1; k <= 8; k++) {
-        const xx = x - sx * k, yy = y - sy * k, t = yy * w + xx;
+    for (const [sx, sy, low] of cutsOf(F0, x, y, true)) {
+      const front = diagDepth(dim, sy, L-low);
+      const search = Math.ceil((front + diagDepth(dim, -sy, L)) / 32 + 1);
+      for (let k = 1; k < search; k++) {
+        const xx = x - sx*k, yy = y - sy*k, t = yy*w + xx;
         if (xx < 0 || yy < 0 || xx >= w || yy >= h || dim.ground[t] === T.VOID) break;
-        if (liftAt(dim, t) < L) { if (k < need) return false; break; }
+        const back = liftAt(dim,t);
+        if (back >= L) continue;
+        if (k < (front + diagDepth(dim, -sy, L-back)) / 32 + 1) return false;
+        break;
       }
     }
     return true;
@@ -405,7 +409,8 @@ export function settleShape(dim: Dimension, keepTile: (i: number) => boolean = (
       const close: number[] = [];
       for (const [sx, sy, Lc] of cutsOf(F, x, y)) {
         const rd = diagDepth(dim, sy, L - Lc);
-        for (let a = 0; a <= 3 && ok; a++) for (let b = 0; b <= 3; b++) {
+        const reach = Math.ceil(rd/16);
+        for (let a = 0; a <= reach && ok; a++) for (let b = 0; b <= reach-a; b++) {
           if ((!a && !b) || 16 * (a + b) - 16 >= rd - 0.01) continue;
           const xx = x - sx * a, yy = y - sy * b;
           if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
@@ -432,6 +437,33 @@ export function settleShape(dim: Dimension, keepTile: (i: number) => boolean = (
     }
   }
   for (let i = 0; i < n; i++) if (cut[i] && (!cornerAt(dim, i) || (dim.solid[i] && (jamb(i) || !diagRoom(i))))) cut[i] = 0;
+  // At a meeting of several tall faces, a diagonal can shave the only remaining
+  // level tile down to a detached sliver. Keep that corner square if removing
+  // its cut restores a whole tile of top. Other material and heights stay put.
+  const share = (x: number, y: number, level: number) => {
+    if (x < 0 || y < 0 || x >= w || y >= h || liftAt(dim,y*w+x) !== level) return 0;
+    return topShare(F, x, y);
+  };
+  for (let i = 0; i < n; i++) {
+    if (!cut[i] || !dim.solid[i]) continue;
+    const x = i%w, y = Math.floor(i/w), level = liftAt(dim,i);
+    for (const [sx, sy, low] of cutsOf(F, x, y)) {
+      const run = diagDepth(dim,sy,level-low);
+      for (let a = 0; a <= Math.ceil(run/16) && cut[i]; a++) {
+        // Only tiles straddling this cut's crest can gain level top when it is squared.
+        for (let b = Math.max(0, Math.floor(run/16)-a-1); b <= Math.ceil(run/16)-a; b++) {
+          const xx = x-sx*a, yy = y-sy*b;
+          const before = share(xx, yy, level);
+          if (!before || before === 16) continue;
+          if (share(xx-1,yy,level) || share(xx+1,yy,level) || share(xx,yy-1,level) || share(xx,yy+1,level)) continue;
+          cut[i] = 0;
+          if (share(xx,yy,level) === 16) break;
+          cut[i] = 1;
+        }
+      }
+      if (!cut[i]) break;
+    }
+  }
 
 }
 

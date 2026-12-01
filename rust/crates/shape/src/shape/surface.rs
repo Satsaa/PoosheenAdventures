@@ -222,8 +222,7 @@ pub struct OverInfo {
 
 /// The surface at a point with what a picture of it needs: its height, which way the face there
 /// looks (0 top, 1 south, 2 north, 3 west, 4 east, 5..8 a 45 degree cut that faces NE, SE, SW, NW),
-/// the level it rises from and how deep the face is. Used to bake wall tiles into sprites; the
-/// shader has the same in terrH().
+/// the level it rises from and how deep the face is.
 pub fn over_info(l: f64, lows: &[Low], px: f64, py: f64, sx: f64, sy: f64) -> OverInfo {
     let mut out = OverInfo { h: l, dir: 0, low_l: l, run: 0.0 };
     for q in lows {

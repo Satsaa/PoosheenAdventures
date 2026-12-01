@@ -159,7 +159,6 @@ pub struct LitRenderer<S: FrameSources> {
     char_inst: InstBuf,
     top_tex: Option<WebGlTexture>,
     /// the terrain sheet's wall-piece faces (RG, `Layers::face`), for point lights
-    face_tex: Option<WebGlTexture>,
     /// standing sprites: their own sheet, baked on demand at the chosen resolution
     spr: Option<SheetInfo>,
     /// texels per px of the tile grid: the texture resolution setting / 16 (1, 2, 4 or 8)
@@ -265,7 +264,6 @@ impl<S: FrameSources> LitRenderer<S> {
             cast_char_inst: InstBuf::new(),
             char_inst: InstBuf::new(),
             top_tex: None,
-            face_tex: None,
             spr: None,
             tex_s: 0.0,
             cpx: 512.0,
@@ -310,7 +308,6 @@ impl<S: FrameSources> LitRenderer<S> {
         self.spr = None;
         self.atlas.clear();
         self.top_tex = None;
-        self.face_tex = None;
         self.char_tex.clear();
         self.spr_tex.clear();
         self.g_tex.clear();
@@ -395,7 +392,6 @@ impl<S: FrameSources> LitRenderer<S> {
         self.seed = seed;
         self.free_dims(None);
         // (every chunk is composed again for the new world, and bakes the pieces it needs)
-        self.src.reset_wall_sprites();
     }
 
     /// Texels per tile for every texture (16, 32, 64 or 128). Call between frames: it drops what was composed, and the fog mask must be sent again.

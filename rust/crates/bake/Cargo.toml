@@ -13,5 +13,4 @@ pcore = { path = "../pcore" }
 content = { path = "../content" }
 model = { path = "../model" }
 canon = { path = "../canon" }
-shape = { path = "../shape" }
 indexmap = "2"

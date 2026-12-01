@@ -284,10 +284,8 @@ fn main() {
                 false,
                 Box::new(move |o| {
                     let Some(w) = ts_world(tier, id) else { return };
-                    // (a wall piece found blank is blank whichever baker finds it: one per piece is the same as one for the run)
-                    let mut baker = bake::walls::WallBaker::default();
                     for (scale, base) in bases {
-                        bake_walls::walls_dump(&w, base, &mut baker, &mut |dim, v| o.emit(&format!("{id}/{dim}/s{scale}"), "bake.walls", &v));
+                        bake_walls::walls_dump(&w, base, &mut |dim, v| o.emit(&format!("{id}/{dim}/s{scale}"), "bake.walls", &v));
                     }
                 }),
             );

@@ -410,8 +410,8 @@ impl<S: FrameSources> LitRenderer<S> {
             gl.depth_mask(true);
             gl.clear(Gl::DEPTH_BUFFER_BIT);
             let spr_scale = self.spr.as_ref().and_then(|s| s.scale).unwrap_or(1.0);
-            self.draw_sprites(&self.prop_inst, v.k, v.off_x, v.off_y, v.iw, v.ih, &self.spr_tex, Some(&d.lift_tex), fade, None, spr_scale);
-            self.draw_sprites(&self.char_inst, v.k, v.off_x, v.off_y, v.iw, v.ih, &self.char_tex, Some(&d.lift_tex), fade, None, v.tex_s);
+            self.draw_sprites(&self.prop_inst, v.k, v.off_x, v.off_y, v.iw, v.ih, &self.spr_tex, true, fade, spr_scale);
+            self.draw_sprites(&self.char_inst, v.k, v.off_x, v.off_y, v.iw, v.ih, &self.char_tex, true, fade, v.tex_s);
             gl.disable(Gl::DEPTH_TEST);
         }
     }

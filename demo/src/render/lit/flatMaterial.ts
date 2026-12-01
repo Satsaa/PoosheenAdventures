@@ -10,6 +10,8 @@ const DIR = [
   [0, 1],
   [-1, 0],
 ] as const;
+const NEIGHBORS = [...DIR, [-1, -1], [1, -1], [1, 1], [-1, 1]];
+const NEAR_PATH = 0x739c0; // central 3x3 of a 5x5 bit field
 const priority = (a: number, b: number) => tile(a).prio - tile(b).prio || a - b;
 type At = (x: number, y: number) => number;
 export function groundPhase(x: number, y: number, seed: number, count: number) {
@@ -21,14 +23,19 @@ interface Layer {
   ground: number;
   shore: boolean;
   rows: number[];
+  path?: number;
 }
+// A negative second word selects a 5x5 path neighbourhood. Ordinary materials
+// carry three rows of wedge bits, with a nonnegative second word.
 export function materialMask(layer: Layer): [number, number] {
+  if (layer.path !== undefined) return [-4 - (layer.path & 4095), -1 - (layer.path >>> 12)];
   const mode = !layer.shore ? 0 : tile(layer.ground).molten ? 2 : 1;
   return [-4 - layer.rows[0] - (mode << 12), layer.rows[1] | (layer.rows[2] << 12)];
 }
 
 export class FlatField {
   private wedges: Uint8Array;
+  private paths: Uint32Array;
   private w: number;
   private h: number;
   constructor(
@@ -44,15 +51,49 @@ export class FlatField {
     this.w = Math.max(0, x1 + 1 - this.x0);
     this.h = Math.max(0, y1 + 1 - this.y0);
     this.wedges = new Uint8Array(this.w * this.h * 4);
+    this.paths = new Uint32Array(this.w * this.h);
+    // The path is drawn over the surrounding ground. At a wide path's interior
+    // there is no exposed substrate, so its original full tile can stay.
+    const substrate = (x: number, y: number) => {
+      const g = ground(x, y);
+      if (g !== T.PATH) return g;
+      for (const [dx, dy] of NEIGHBORS) {
+        const a = ground(x + dx, y + dy);
+        if (a !== T.PATH && tile(a).is === 'floor' && tile(a).prio >= 0 && lift(x + dx, y + dy) === lift(x, y)) return a;
+      }
+      return g;
+    };
+    // Cache path cells (and the entrances to planks/stairs) outside the chunk too.
+    const pitch = this.w + 4,
+      routes = new Uint8Array(pitch * (this.h + 4));
+    for (let y = -2; y < this.h + 2; y++)
+      for (let x = -2; x < this.w + 2; x++) {
+        const px = this.x0 + x,
+          py = this.y0 + y,
+          g = ground(px, py);
+        const entry =
+          (tile(g).bridge || (tile(g).built && tile(g).is === 'floor')) &&
+          DIR.some(([dx, dy]) => ground(px + dx, py + dy) === T.PATH && lift(px + dx, py + dy) === lift(px, py));
+        if (g === T.PATH || entry) routes[(y + 2) * pitch + x + 2] = 1;
+      }
     for (let y = this.y0; y < y1 + 1; y++)
       for (let x = this.x0; x < x1 + 1; x++) {
         const i = ((y - this.y0) * this.w + x - this.x0) * 4,
-          g = ground(x, y),
+          g = substrate(x, y),
           p = tile(g);
         this.wedges.fill(g, i, i + 4);
+        if (p.is === 'floor' && p.prio >= 0) {
+          let path = 0;
+          const center = (y - this.y0 + 2) * pitch + x - this.x0 + 2,
+            level = lift(x, y);
+          for (let dy = -2; dy <= 2; dy++)
+            for (let dx = -2; dx <= 2; dx++)
+              if (routes[center + dy * pitch + dx] && lift(x + dx, y + dy) === level) path |= 1 << ((dy + 2) * 5 + dx + 2);
+          this.paths[i / 4] = path;
+        }
         if (p.prio < 0 || p.liquid) continue;
         const level = lift(x, y);
-        const n = DIR.map(([dx, dy]) => (lift(x + dx, y + dy) === level ? ground(x + dx, y + dy) : T.VOID));
+        const n = DIR.map(([dx, dy]) => (lift(x + dx, y + dy) === level ? substrate(x + dx, y + dy) : T.VOID));
         for (let d = 0; d < 4; d++) {
           const a = n[d],
             next = (d + 1) % 4;
@@ -118,6 +159,8 @@ export class FlatField {
       }
     layers.sort((a, b) => priority(a.ground, b.ground));
     if (shore.rows.some(Boolean)) layers.unshift(shore);
+    const path = this.paths[this.index(x, y) / 4];
+    if (path & NEAR_PATH) layers.push({ ground: T.PATH, shore: false, rows: [0, 0, 0], path });
     return layers;
   }
 }

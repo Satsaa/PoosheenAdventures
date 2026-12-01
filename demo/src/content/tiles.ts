@@ -29,6 +29,7 @@ export type BakeRecipe =
   /** cave floor: voronoi cells with dark cracks */
   | { kind: 'cells'; cells: number; seed: number }
   | { kind: 'puffs' }
+  | { kind: 'chasm' }
   /** molten rock with a cooled crust, emissive between the plates */
   | { kind: 'magma'; cells: number; seed: number }
   | { kind: 'planks' }
@@ -61,7 +62,7 @@ export interface TileDef {
   /** what the tile checker calls it */
   name: string;
   /** floor: can be stood on; wall: built or natural wall; liquid: water, lava; none: nothing there */
-  is: 'floor' | 'wall' | 'liquid' | 'none';
+  is: 'floor' | 'wall' | 'liquid' | 'gap' | 'none';
   /** (is === 'liquid'): flat, low, gets shore foam, never blends with another liquid */
   liquid: boolean;
   /** (is === 'wall') */
@@ -143,7 +144,7 @@ const DEFS: Record<number, Def> = {
     ramp: ['#2a2a36', '#3b3c4b', '#525465', '#6d7083'], bake: { kind: 'slabs', cells: 2, seed: 5 },
   },
   [T.SNOW]: {
-    name: 'Snow', is: 'floor', on: ['overworld'], faces: OUT, prio: 7, natural: true, rims: true, lip: true, face: 'ice', faceGround: T.STONE, snowy: true,
+    name: 'Snow', is: 'floor', on: ['overworld'], faces: OUT, prio: 7, natural: true, rims: true, lip: true, face: 'ice', snowy: true,
     ramp: ['#6a80a6', '#94abc9', '#c2d3e7', '#e8f1fb'], bake: { kind: 'snow' }, particles: { kind: 'snowfall' },
   },
   [T.WATER]: {
@@ -173,7 +174,16 @@ const DEFS: Record<number, Def> = {
     // cave wall tops: one shared cell pattern for every variant, so a thick wall reads as one rock mass
     ramp: ['#272035', '#372e4c', '#4a3f63', '#5e5279'], bake: { kind: 'slabs', cells: 2, seed: 5, shared: 11 }, particles: { kind: 'dust' },
   },
-  [T.MIST]: { name: 'Cloud sea', is: 'liquid', on: ['sky'], faces: OUT, prio: 0,
+  [T.CHASM]: {
+    name: 'Cavern chasm', is: 'gap', on: ['underworld', 'interior'], faces: IN, prio: -1,
+    ramp: ['#15131f', '#181622', '#1c1828', '#211c2c'], bake: { kind: 'chasm' }, face: 'cave',
+  },
+  [T.FLOATSTONE]: {
+    name: 'Floating rock', is: 'floor', on: ['underworld', 'interior'], faces: IN, prio: -1, face: 'cave',
+    shape: 'rock', natural: true, ramp: ['#3e3546', '#554955', '#75616c', '#9c8184'],
+    bake: { kind: 'slabs', cells: 2, seed: 31 },
+  },
+  [T.MIST]: { name: 'Cloud sea', is: 'liquid', on: ['sky'], faces: OUT, prio: 0, face: 'cloud',
     ramp: ['#39495f', '#536682', '#6f829b', '#8698ad'] },
   [T.CLOUD]: {
     name: 'Cloud', is: 'floor', on: ['sky'], faces: OUT, prio: 2, rims: true, lip: true, mat: 'CLOUD', face: 'cloud', shape: 'rock',
@@ -215,4 +225,4 @@ export const GROUND_IDS: number[] = Object.values(TILES).map((t) => t.id).filter
 /** the void beside and between maps: nothing there */
 export const isVoid = (g: number): boolean => g === T.VOID;
 /** land: neither nothing nor liquid */
-export const isLand = (g: number): boolean => g !== T.VOID && !tile(g).liquid;
+export const isLand = (g: number): boolean => tile(g).is === 'floor' || tile(g).is === 'wall';

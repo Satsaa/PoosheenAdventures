@@ -265,7 +265,7 @@ impl OverviewColors for AtlasColors<'_> {
         if let Some(c) = self.f_c.get(&g) {
             return *c;
         }
-        let c = self.avg(&format!("f:{g}"), Layer::Alb, Some((3, 14))).unwrap_or([40.0, 30.0, 30.0]);
+        let c = self.avg(&format!("wall:{g}"), Layer::Alb, None).unwrap_or([40.0, 30.0, 30.0]);
         self.f_c.insert(g, c);
         c
     }

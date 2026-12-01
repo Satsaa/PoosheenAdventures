@@ -4,6 +4,7 @@ pub mod compose;
 pub mod depth;
 mod compose_static;
 mod flat_material;
+mod wall_tiles;
 pub mod graphics;
 pub mod lights;
 pub mod objects;

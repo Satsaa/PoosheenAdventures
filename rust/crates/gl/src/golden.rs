@@ -100,7 +100,7 @@ struct Sheet {
 
 impl Sheet {
     fn layers(&self) -> Layers<'_> {
-        Layers { w: self.w, albedo: &self.albedo, normal: &self.normal, emissive: &self.emissive, top: &self.top, face: &[] }
+        Layers { w: self.w, albedo: &self.albedo, normal: &self.normal, emissive: &self.emissive, top: &self.top }
     }
     /// copy a dirty rect's texels in
     fn patch(&mut self, r: &DirtyRec) {
@@ -219,13 +219,6 @@ impl GoldenSources {
     fn nothing(&mut self, name: &str) {
         let _: Option<bool> = self.pop(name);
     }
-
-    fn sheet_dirty(&mut self, name: &str, chars: bool) -> Vec<Rect> {
-        let recs: Vec<DirtyRec> = self.pop(name);
-        let sheet = if chars { &mut self.chars } else { &mut self.atlas };
-        recs.iter().for_each(|r| sheet.patch(r));
-        recs.into_iter().map(|r| Rect { x: r.x, y: r.y, w: r.w, h: r.h }).collect()
-    }
 }
 
 impl FrameSources for GoldenSources {
@@ -246,12 +239,6 @@ impl FrameSources for GoldenSources {
     }
     fn atlas_frames(&mut self, _key: &str) -> Option<Vec<Frame>> {
         self.pop("atlasFrames")
-    }
-    fn take_atlas_dirty(&mut self) -> Vec<Rect> {
-        self.sheet_dirty("atlasDirty", false)
-    }
-    fn reset_wall_sprites(&mut self) {
-        self.nothing("resetWallSprites")
     }
     fn sprite_sheet(&mut self, _px_per_tile: f64, _max_tex: f64) -> SheetInfo {
         self.pop("spriteSheet")
@@ -290,7 +277,9 @@ impl FrameSources for GoldenSources {
         self.nothing("charStep")
     }
     fn take_char_dirty(&mut self) -> Vec<Rect> {
-        self.sheet_dirty("charDirty", true)
+        let recs: Vec<DirtyRec> = self.pop("charDirty");
+        for rec in &recs { self.chars.patch(rec); }
+        recs.into_iter().map(|r| Rect { x: r.x, y: r.y, w: r.w, h: r.h }).collect()
     }
     fn char_layers(&self) -> Layers<'_> {
         self.chars.layers()

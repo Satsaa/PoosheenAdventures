@@ -26,7 +26,6 @@ const GFX = opt('--gfx', null);
 
 /** [what renderer.ts says, what the capture build says instead] */
 const PATCHES = [
-  ['resetWallSprites(this.sheet);', `__S.r('resetWallSprites', () => resetWallSprites(this.sheet), __S.none);`],
   ['const lay = layout(dim, meta.ve, meta.voidElev);', `const lay = __S.r('layout', () => layout(dim, meta.ve, meta.voidElev));`],
   ['const opx = overviewPx(dim.w, Math.ceil(lay.H / TILE_PX), this.maxTex);', `const opx = __S.r('overviewPx', () => overviewPx(dim.w, Math.ceil(lay.H / TILE_PX), this.maxTex));`],
   ['const ov = buildOverview(', `const ov = __S.r('buildOverview', () => buildOverview(`],
@@ -51,7 +50,6 @@ const PATCHES = [
   ['d.lights.query(wx0, wy0, wx1, wy1, consider);',
     `__S.r('queryLights', () => { const l: Light[] = []; d.lights.query(wx0, wy0, wx1, wy1, (x) => l.push(x)); return l; });\n      d.lights.query(wx0, wy0, wx1, wy1, consider);`],
   ['const s = (this.sheet = bakeAtlas(S));', `const s = (this.sheet = __S.r('bakeAtlas', () => bakeAtlas(S), __S.atlas));`],
-  ['if (s.dirty) s.dirty.length = 0;', `__S.r('atlasDirty', () => s.dirty, (d) => __S.dirty(d, s));\n    if (s.dirty) s.dirty.length = 0;`],
   ['const ca = charAtlas(S);', `const ca = __S.r('charAtlas', () => charAtlas(S), __S.charInfo);`],
   ['ca.markAll();', `__S.r('charMarkAll', () => ca.markAll(), __S.none);`],
   ['const sh = spriteSheet(pxPerTile, this.maxTex);', `const sh = __S.r('spriteSheet', () => spriteSheet(pxPerTile, this.maxTex), __S.sheetInfo);`],
@@ -60,7 +58,6 @@ const PATCHES = [
   [`for (const f of s.frames.get('g:' + T.DEEP) ?? [])`, `for (const f of __S.r('atlasFrames', () => s.frames.get('g:' + T.DEEP)) ?? [])`],
   ['bakeStep(5);', `__S.r('bakeStep', () => bakeStep(5), __S.none);`],
   ['const up = this.spr.uploads;', `const up = __S.r('spriteUploads', () => this.spr.uploads, __S.uploads);`],
-  ['const sh = this.sheet;\n    if (!sh.dirty || !sh.dirty.length) return;', `const sh = this.sheet;\n    __S.r('atlasDirty', () => sh.dirty, (d) => __S.dirty(d, sh));\n    if (!sh.dirty || !sh.dirty.length) return;`],
   ['const ca = charAtlas(this.texS);', `const ca = __S.r('charAtlas', () => charAtlas(this.texS), __S.charInfo);`],
   ['ca.step(6);\n    if (!ca.dirty.length) return;', `__S.r('charStep', () => ca.step(6), __S.none);\n    __S.r('charDirty', () => ca.dirty, (d) => __S.dirty(d, ca));\n    if (!ca.dirty.length) return;`],
 ];
@@ -88,7 +85,7 @@ const instrument = {
 };
 
 async function buildPage() {
-  const js = await build({ entryPoints: ['demo/src/main.ts'], bundle: true, format: 'iife', target: 'es2020', write: false, logLevel: 'warning', plugins: [instrument],
+  const js = await build({ entryPoints: ['demo/src/main.ts'], loader: { '.bmp': 'binary' }, bundle: true, format: 'iife', target: 'es2020', write: false, logLevel: 'warning', plugins: [instrument],
     // canon.ts writes base64 with Buffer: in the page, gl-hooks.ts's b64 does it
     banner: { js: 'var Buffer = { from: (b, o, l) => ({ toString: () => window.__b64(new Uint8Array(b, o, l)) }) };' } });
   const script = js.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');

@@ -3,7 +3,7 @@
 // outline used by the stacked-world ghost overlay.
 import { T, type Dimension } from '../core/types';
 import { isLand } from '../content';
-import { DEFAULT_WALLS, isWallG, patternsFor, veAt, type WallPatterns, type WallShape } from '../core/shape';
+import { DEFAULT_WALLS, isWallG, liftOf, patternsFor, veAt, type WallPatterns, type WallShape } from '../core/shape';
 
 export interface DimRender {
   dim: Dimension;
@@ -158,7 +158,8 @@ export { KIND, isWallG, surfacePx, tileFits, tileKinds, type WallPattern, type W
 
 let wallShape: WallShape = { ...DEFAULT_WALLS };
 export function wallPatterns(dim: Dimension): WallPatterns {
-  return patternsFor(dim.kind, wallShape);
+  const floor = dim.elev.reduce((low, e) => Math.min(low, e), Infinity);
+  return patternsFor(dim.kind, wallShape, Number.isFinite(floor) ? liftOf(floor) : 0);
 }
 /** Returns true if the shape changed, in which case layouts and terrain chunks must be rebuilt. */
 export function setWallShape(next: WallShape): boolean {

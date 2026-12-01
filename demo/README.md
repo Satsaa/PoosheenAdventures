@@ -105,10 +105,13 @@ Open `dist/index.html` in a browser. No server needed.
 - Cave heights (`caveHeights`): underworld regions lie on different levels, so the existing
   stairs, ledges and waterfalls appear underground; tunnels climb from one mouth's height to
   the other's; cave and dungeon rooms may have a raised ledge with stairs.
-- Launch flowers grow in underworld chambers and dungeon rooms. A flower can reach walkable
-  ground within four tiles. The Hookshot extends the range to five. Walls and gates block
-  both. Most islands allow a direct return. Some form a directed circuit or lead to another
-  exit. Generation checks the actual landing areas and their routes back into the world.
+- Launch flowers grow on small suspended rocks and on shelves along cavern walls. The dark
+  chasm is dry, impassable terrain. An island's exposed edge shows a hanging rock face.
+  In the viewer, choose a flower and burrow to launch up to four tiles. To grapple, select
+  nearby walkable ground, choose **Aim Hookshot from here**, then select a highlighted flower
+  within five tiles. The player is pulled into the flower and can launch from there.
+  Walls and gates block both moves. World generation checks that one-way landings have an
+  onward route even when the Hookshot is unavailable.
 - Cave water: rivers run through the underworld (`caveRivers`) under the rules of rivers above
   ground, caves have pools, and a swim gate inside a tunnel is a flooded passage.
 - Lava (`lava`): pools are grown tile by tile in underworld caves, mostly magma ones. A pool has
@@ -133,7 +136,7 @@ Open `dist/index.html` in a browser. No server needed.
 
 The map uses a flat tile grid. Raised rock slopes toward its lower neighbour. A wall face
 occupies part of the rock's footprint. The generator, tile checker and renderer share the
-geometry in `core/shape.ts` and its shader equivalent. Lower land and lower water both
+surface geometry in `core/shape.ts` and the Rust shape crate. Lower land and lower water both
 expose a wall face.
 
 - Pattern 1, rooms (interiors and the underworld): runs chosen so all four faces are about
@@ -154,25 +157,35 @@ shape model, so they cannot change which tiles can be walked on, the zones or th
   its own faces until it has one; at zero it is a plain block, so this always ends. The fit is
   worked out once per tile on the CPU and handed to the shader in the lift texture.
 
-Nothing is flat: the slope is real geometry in the G-buffer (height and normal per pixel), and
-the height map that sun and lamp shadows are cast over is built from the same function, so
-lighting and picture agree. The face sizes are graphics settings ("Graphics: walls").
+The renderer writes each textured face's height and normal to the G-buffer for lighting.
+The wall settings control how far each face projects into its map tile.
 
 Dungeon rooms share the same grid spacing. A chamber that needs an extra level for its ledge
 has a lower floor and stairs at entrances from higher ground. Two adjacent sunken rooms
 share a level passage. Storey stairs still line up on the same tile across floors.
 
-### A flat grid of tiles, walls as baked sprites
+### Wall textures
 
-The map is drawn as a flat grid: no ground is shifted up the screen for its height. A wall is the
-tiles it stands on. Each wall tile is a sprite baked from the terrain model (`src/render/bake/walls.ts`):
-for every texel the height of the surface there and the face it belongs to, and from those the
-face texture, its shading, its normal and its height for lighting and shadows. Tiles with the same
-surroundings share one sprite (key `wl:<ground>:<variant>:<shape>`), so a straight wall is a
-handful of pieces, and a hand-drawn sheet can replace them key for key. The shader can still
-draw a wall tile straight from the model; that path is only used if the sheet runs out of room.
+The game uses two shared, editable 24-bit BMP sheets. Both the browser demo and the Rust
+viewer pack them into the terrain atlas. The artwork stays at its painted 16×16 resolution
+as the viewer zooms in.
 
-Diagonals come in two kinds, and every ground supports both:
+- [Wall faces](assets/terrain/wall-faces.bmp) has four columns: straight, diagonal, inside
+  corner, and outside corner. The twelve material rows, top to bottom, are earth, sandstone,
+  rock, ice, brick, cave rock, cloud, wood, stairs, falling water, deep water, and lava.
+  Wall and floor types select their face material from the terrain registry. A path through
+  grass, for example, exposes the same earth along the cliff as the surrounding grass.
+- The canonical straight face has its crown at the top and its foot at the bottom. The other
+  three frames face southeast. The diagonal reaches its foot on the line from northeast to
+  southwest. The renderer selects the frame and its orientation from adjacent elevations.
+  It stretches the outdoor south face over two tiles per level. Ordinary room faces span one.
+- [Wall contacts](assets/terrain/wall-contacts.bmp) has sixteen columns. The first row
+  darkens the lower flat surface at the foot. The second follows the upper lip. Grayscale
+  controls opacity. Add north = 1, east = 2, south = 4 and west = 8 for adjoining sides.
+  East plus south is column 6, counting from zero. Column 0 is transparent in both rows.
+- [Floating rock](assets/terrain/floating-rock.bmp) uses the same four neighbour bits for
+  platforms. The upper row paints the connected surface and hanging underside. Magenta leaves
+  the chasm visible through the silhouette. The lower row encodes the rock's surface height.
 
 - **A wall cut at 45 degrees.** The corner tile of raised ground is cut: its outer half is the
   lower ground beside it (land or water), and the wall runs along the diagonal, as deep as the
@@ -181,15 +194,9 @@ Diagonals come in two kinds, and every ground supports both:
   is left square.
 - **Flat material transitions.** Water, sand, marsh and other natural grounds sample a
   repeating texture patch aligned to world coordinates. Cardinal and diagonal neighbours determine the overlay's
-  shape. Compatible materials blend across its edge, including their surface normals and
-  heights. Deck planks retain straight edges and a consistent grain direction.
-
-Straight faces, diagonal cuts and their corner joins use the same wall material. Face shape
-and projection give them their orientation and depth. Each material can contact flat ground
-at the foot (`wb`) or the upper lip (`wc`). Each contact set has 16 masks. Add north = 1,
-east = 2, south = 4 and west = 8 for every adjoining side. For example, east and south
-use mask 6. Mask 0 is transparent, leaving 15 painted variants per set. A two-tile south
-face uses the same material stretched across its depth.
+  shape. The two materials' height maps select exposed texels along the boundary, so rock
+  breaks up a shoreline and gravel extends unevenly into grass. Paths keep their width through
+  45° turns. Deck planks retain straight edges and a consistent grain direction.
 
 `poosheen.scene(rows, { settle })` in the browser console replaces the overworld with a hand-drawn
 test map (one character per tile; the legend is in `src/main.ts`), which is how wall shapes are
@@ -210,7 +217,7 @@ degrees:
 
 Everything else follows from the row, nothing is written twice:
 
-- the terrain model and its shader twin slope the faces to that depth;
+- the renderer clips the painted face to the triangles that occupy that depth;
 - the generator's tidy-up (`src/gen/settle.ts`) closes the ground behind a face to that depth,
   so a face is never cut short by walkable ground;
 - a raised place is never smaller than its walls plus one tile of top: 3 by 4 tiles outdoors,

@@ -8,7 +8,7 @@ use bake::char_atlas::{char_atlas, CharAtlas};
 use bake::creatures::{ClipName, Dir};
 use bake::index::{bake_atlas, SpriteSheet};
 use bake::sheet::{AssetSheet, Cursor};
-use bake::walls::{reset_wall_sprites, WallBaker};
+
 use pcore::types::{Dimension, MapObject, World};
 use render::compose::{self, FrameSet};
 use render::lights::{self, LightGrid};
@@ -51,7 +51,6 @@ pub struct EngineSources {
     /// the scale of the sheet in use, and of the first one (`atlasColors` reads that one)
     cur: f64,
     first: Option<f64>,
-    baker: WallBaker,
     spr: Option<(f64, SpriteSheet)>,
     chars: Option<(f64, CharAtlas)>,
     next_id: f64,
@@ -75,10 +74,6 @@ impl EngineSources {
     }
     fn sheet(&self, scale: f64) -> &AssetSheet {
         &self.sheets.iter().find(|x| x.0 == scale).expect("baked").2
-    }
-    fn sheet_mut(&mut self) -> &mut AssetSheet {
-        let cur = self.cur;
-        &mut self.sheets.iter_mut().find(|x| x.0 == cur).expect("baked").2
     }
     fn spr(&mut self) -> &mut SpriteSheet {
         &mut self.spr.as_mut().expect("spriteSheet first").1
@@ -129,17 +124,10 @@ impl FrameSources for EngineSources {
     }
     fn atlas_layers(&self) -> Layers<'_> {
         let sh = self.sheet(self.cur);
-        Layers { w: sh.w as f64, albedo: &sh.albedo, normal: &sh.normal, emissive: &sh.emissive, top: &sh.top, face: &sh.face }
+        Layers { w: sh.w as f64, albedo: &sh.albedo, normal: &sh.normal, emissive: &sh.emissive, top: &sh.top }
     }
     fn atlas_frames(&mut self, key: &str) -> Option<Vec<s::Frame>> {
         self.sheet(self.cur).frames.get(key).map(|l| l.iter().map(frame).collect())
-    }
-    fn take_atlas_dirty(&mut self) -> Vec<s::Rect> {
-        rects(std::mem::take(&mut self.sheet_mut().dirty))
-    }
-    fn reset_wall_sprites(&mut self) {
-        reset_wall_sprites(self.sheet_mut());
-        self.baker.reset();
     }
     fn sprite_sheet(&mut self, px_per_tile: f64, max_tex: f64) -> SheetInfo {
         let scale = SpriteSheet::scale_for(px_per_tile);
@@ -212,7 +200,7 @@ impl FrameSources for EngineSources {
     }
     fn char_layers(&self) -> Layers<'_> {
         let ca = &self.chars.as_ref().expect("charAtlas first").1;
-        Layers { w: ca.w as f64, albedo: &ca.albedo, normal: &ca.normal, emissive: &ca.emissive, top: &ca.top, face: &[] }
+        Layers { w: ca.w as f64, albedo: &ca.albedo, normal: &ca.normal, emissive: &ca.emissive, top: &ca.top }
     }
 
     fn layout(&mut self, dim: &Dimension, meta: DimMetaIn) -> s::Layout {
@@ -253,7 +241,7 @@ impl FrameSources for EngineSources {
         let r = compose::TileRect { x0: rect.x0, y0: rect.y0, x1: rect.x1, y1: rect.y1 };
         let cur = self.cur;
         let sheet = &mut self.sheets.iter_mut().find(|x| x.0 == cur).expect("baked").2;
-        let st = compose::build_static(dim, lay, sheet, &mut self.baker, seed, Some(r), None);
+        let st = compose::build_static(dim, lay, sheet, seed, Some(r), None);
         let used = &st.inst.f[..st.inst.n * s::FLOATS];
         if out.f.len() < used.len() {
             out.f.resize(used.len(), 0.0);
@@ -275,7 +263,7 @@ impl FrameSources for EngineSources {
             }
         }
         self.build_static(dim, lay, seed, rect, out);
-        s::ChunkStep { ready: true, walls: vec![] }
+        s::ChunkStep { ready: true }
     }
     fn for_props(&mut self, g: &PropGrid, dim: &Dimension, x0: f64, y0: f64, x1: f64, y1: f64) -> Vec<f64> {
         let mut out = vec![];

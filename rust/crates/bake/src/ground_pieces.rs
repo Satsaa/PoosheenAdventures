@@ -1,8 +1,9 @@
 //! Port of `demo/src/render/bake/ground.ts`, continued: the blend masks and the autotile pieces for
 //! raised edges.
 
-use crate::ground::{dp, face_strip, ground_mat, ground_ramp, FACE_PX, N};
+use crate::ground::{dp, ground_mat, ground_ramp, N};
 use crate::sdf::rgb;
+use crate::wall_tiles::bitmap_pixel;
 use crate::sheet::{to_alpha, Sprite};
 use model::{hash_n, MAT};
 use content::{tile, CornerShape, GROUND_IDS};
@@ -239,113 +240,20 @@ pub fn rim_piece(g: u8, kind: RimKind, i: u32, scale: f64) -> Sprite {
     s
 }
 
-pub const FACE_OFF: f64 = 3.0;
-/// South face piece `wf:<g>:<L><R>` with end types p (continues), o (outer corner: the face follows the
-/// rounded / chamfered top corner, columns recede and shift up), i (inner corner: a darker crease).
-/// FACE_OFF extra rows on top hold the shifted columns of 'o' ends; rows FACE_OFF.. match `f:<g>` rows.
-pub fn face_piece(g: u8, v: f64, l: char, r_: char, scale: f64) -> Sprite {
-    let base = face_strip(g, v, scale);
-    let ns = (N * scale) as usize;
-    let fo = (FACE_OFF * scale) as usize;
-    let fp = (FACE_PX * scale) as usize;
-    let mut s = Sprite::new(ns, fp + fo, 0.0, fo as f64);
-    s.scale = scale;
-    let shape = shape_of(g);
-    let r = shape_r(shape);
-    let recede = |u: f64| {
-        if u >= r {
-            0.0
-        } else if shape == Shape::Chamfer {
-            r - u
-        } else {
-            r - (r * r - (r - u) * (r - u)).max(0.0).sqrt()
-        }
-    };
-    for x in 0..ns {
-        let xd = dp(x as f64, scale);
-        let (ul, ur) = (xd + 0.5, N - xd - 0.5);
-        // upward shift of this column, in texels
-        let d = ((if l == 'o' { recede(ul) } else { 0.0 }).max(if r_ == 'o' { recede(ur) } else { 0.0 }) * scale + 0.5).floor();
-        let shade_l = if l == 'o' && ul < r {
-            1.25
-        } else if l == 'i' && ul < 2.0 {
-            if ul < 1.0 {
-                0.5
-            } else {
-                0.72
-            }
-        } else {
-            1.0
-        };
-        let shade_r = if r_ == 'o' && ur < r {
-            0.6
-        } else if r_ == 'i' && ur < 2.0 {
-            if ur < 1.0 {
-                0.5
-            } else {
-                0.72
-            }
-        } else {
-            1.0
-        };
-        let k = shade_l * shade_r;
-        for row in 0..fp {
-            let so = (row * ns + x) * 4;
-            if base.alb[so + 3] == 0 {
-                continue;
-            }
-            let dr = (row + fo) as f64 - d;
-            if dr < 0.0 || dr >= (fp + fo) as f64 - d {
-                continue;
-            }
-            let di = (dr as usize * ns + x) * 4;
-            s.alb[di] = crate::sheet::byte((f64::from(base.alb[so]) * k).min(255.0));
-            s.alb[di + 1] = crate::sheet::byte((f64::from(base.alb[so + 1]) * k).min(255.0));
-            s.alb[di + 2] = crate::sheet::byte((f64::from(base.alb[so + 2]) * k).min(255.0));
-            s.alb[di + 3] = 255;
-            let mut nx = f64::from(base.nrm[so]) / 127.5 - 1.0;
-            if l == 'o' && ul < r {
-                nx -= 0.7;
-            }
-            if r_ == 'o' && ur < r {
-                nx += 0.7;
-            }
-            if l == 'i' && ul < 2.0 {
-                nx += 0.5;
-            }
-            if r_ == 'i' && ur < 2.0 {
-                nx -= 0.5;
-            }
-            let ny = f64::from(base.nrm[so + 1]) / 127.5 - 1.0;
-            let nz = f64::from(base.nrm[so + 2]) / 127.5 - 1.0;
-            let ln = crate::sheet::or1(libm::hypot(libm::hypot(nx, ny), nz));
-            s.nrm[di] = crate::sheet::byte((nx / ln) * 127.5 + 127.5);
-            s.nrm[di + 1] = crate::sheet::byte((ny / ln) * 127.5 + 127.5);
-            s.nrm[di + 2] = crate::sheet::byte((nz / ln) * 127.5 + 127.5);
-            s.nrm[di + 3] = base.nrm[so + 3];
-            for c in 0..4 {
-                s.emi[di + c] = base.emi[so + c];
-            }
-        }
-    }
-    s
-}
+const WALL_CONTACTS: &[u8] = include_bytes!("../../../../demo/assets/terrain/wall-contacts.bmp");
 
-/// Wall-foot base `wb:<bits>` (bits 1 N, 2 E, 4 W, 8 NW, 16 NE: which neighbours are higher): an albedo
-/// multiplier for the ground at the foot of a wall or cliff (white = unchanged), with matching inner and
-/// Shared flat-to-wall transition mask. Bits 1, 2, 4 and 8 face N, E, S and W.
+/// Grayscale contact strength for the wall foot (first row) or upper rim (second row).
+/// The four column bits select north, east, south and west edges, respectively.
 pub fn wall_overlay(bits: u32, upper: bool, scale: f64) -> Sprite {
     let n = (N * scale) as usize;
     let mut sprite = Sprite::new(n, n, 0.0, 0.0);
     sprite.scale = scale;
-    let width = if upper { 1.75 } else { 3.0 };
+    let left = (bits & 15) as usize * N as usize;
+    let top = usize::from(upper) * N as usize;
     for y in 0..n {
         for x in 0..n {
-            let (px, py) = ((x as f64 + 0.5)/scale, (y as f64 + 0.5)/scale);
-            let d = [py, N-px, N-py, px].into_iter().enumerate()
-                .filter(|(dir, _)| bits & (1 << dir) != 0).map(|(_, d)| d).fold(width, f64::min);
-            let alpha = (255.0 * (1.0-d/width)).round() as u8;
-            sprite.alb[(y*n+x)*4+3] = alpha;
+            let [alpha, _, _] = bitmap_pixel(WALL_CONTACTS, left + (x as f64 / scale) as usize, top + (y as f64 / scale) as usize);
+            sprite.alb[(y * n + x) * 4 + 3] = alpha;
         }
     }
     sprite

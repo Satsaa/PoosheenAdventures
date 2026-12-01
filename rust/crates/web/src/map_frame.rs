@@ -198,7 +198,11 @@ impl Inner {
             let fog = st.obj_fogged(o);
             vis.push(Vis { o: oi, x, y, fog, done, a: fa, act });
         }
-        if let Some(flight) = &st.flight {
+        if let Some(aim) = st.aim.as_ref().filter(|a| a.crossing == crate::map_state::Crossing::Hookshot) {
+            let (x, y) = aim.from;
+            actors.push(Actor { kind: CreatureId::Hero.name().into(), x, y, tile: y * d.w as f64 + x,
+                dir: Dir::S, clip: Clip::Idle, at: st.t, tint: [1.0; 3], e: 1.0, alpha: 1.0 });
+        } else if let Some(flight) = &st.flight {
             let (x, y) = flight.from;
             let (dx, dy) = (flight.to.0 - x, flight.to.1 - y);
             let (duration, height) = match flight.crossing {
@@ -210,7 +214,7 @@ impl Inner {
             actors.push(Actor {
                 kind: CreatureId::Hero.name().into(), x: x + u * dx, y: y + u * dy - height * 4.0 * u * (1.0 - u),
                 tile: flight.to.1 * d.w as f64 + flight.to.0, dir, clip: Clip::Idle, at: st.t,
-                tint: [1.0; 3], e: 1.0, alpha: 1.0,
+                tint: [1.0; 3], e: 1.0, alpha: if flight.crossing == crate::map_state::Crossing::Hookshot { 1.0 - u.powi(6) } else { 1.0 },
             });
         }
         let mut fresh = 0.0;

@@ -6,10 +6,9 @@ import { generateWorld } from './gen/index';
 import { useSmallDefaults } from './core/settings';
 import { T, type Dimension } from './core/types';
 import { tile } from './content';
-import { KIND, cornerAt, fieldOf, kindAt, liftAt, surface, thinAt, wallStyle } from './core/shape';
+import { KIND, cornerAt, fieldOf, kindAt, liftAt, lowsOf, overInfo, surface, thinAt, wallStyle } from './core/shape';
 import { bakeAtlas } from './render/bake';
 import { buildStatic, layout, FLOATS } from './render/lit/compose';
-import { resetWallSprites, wallStats } from './render/bake/walls';
 import { computeVe } from './render/terrain';
 useSmallDefaults();
 
@@ -25,13 +24,13 @@ const tot = { wallTiles: 0, wallBaked: 0, wallLive: 0, faceFogOwn: 0, faceFogLow
   shorePairs: 0, shoreFlush: 0, shoreWall: 0, bodies: 0, bodiesFlush: 0, waterSteps: 0, waterfallSteps: 0, riverSeams: 0, crossings: 0, trenches: 0 };
 for (let s = 0; s < N; s++) {
   const world = generateWorld('render' + s);
-  resetWallSprites(sheet);
   for (const dim of world.dims) {
     const { w, h } = dim, n = w * h;
     const { ve, voidElev } = computeVe(dim);
     const lay = layout(dim, ve, voidElev);
     const { inst } = buildStatic(dim, lay, sheet, 1);
-    const wl = framesOf('wl:'), dg = framesOf('dg:');
+    const dg = framesOf('dg:');
+    const field = { w, h, lift: (j: number) => lay.liftPx[j], kind: (j: number) => lay.kind![j], pat: lay.walls! };
     const wallAt = new Map<number, [number, number]>(), halfAt = new Set<number>();
     const groundFrames = new Map<number,number>();
     for (const [k,fs] of sheet.frames) if (k.startsWith('g:')) for (const f of fs) groundFrames.set(f.y*65536+f.x,Number(k.slice(2)));
@@ -39,21 +38,40 @@ for (let s = 0; s < N; s++) {
     for (let k = 0; k < inst.n; k++) {
       const o = k * FLOATS, f = inst.f;
       const x = Math.round(f[o] / 16), y = Math.round((f[o + 1] - lay.top) / 16), t = y * w + x;
-      if (f[o + 2] !== 16 || f[o + 3] !== 16 || x < 0 || y < 0 || x >= w || y >= h) continue;
-      if (f[o + 6] === -3) tot.wallLive++;
-      if (wl.has(f[o + 5] * 65536 + f[o + 4])) wallAt.set(t, [f[o + 9], f[o + 10]]);
+      if (x<0 || y<0 || x>=w || y>=h) continue;
+      if (f[o+11] === 16777216) {
+        const g=dim.ground[t], art=sheet.frames.get('wall:'+(tile(g).faceGround ?? g));
+        const frame = art?.[f[o+15] >> 22];
+        if (frame && frame.x === f[o+4] && frame.y === f[o+5]) wallAt.set(t,[f[o+9],f[o+10]]);
+        else tot.wallLive++;
+        continue;
+      }
+      if (f[o+6] === -3) tot.wallLive++;
+      if (f[o+2]!==16 || f[o+3]!==16) continue;
       const material = groundFrames.get(f[o+5]*65536+f[o+4]);
       if (material !== undefined) {
         if (!bases[t]) bases[t] = material;
-        if (f[o+6] <= -4 && (((-4-f[o+6]) >> 12) & 3) === 0 && !liquid(material)) dryWedges[t] |= (f[o+7] >> 4) & ((-4-f[o+6]) >> 20) & 15;
+        if (f[o+6] <= -4 && f[o+7] >= 0 && (((-4-f[o+6]) >> 12) & 3) === 0 && !liquid(material)) dryWedges[t] |= (f[o+7] >> 4) & ((-4-f[o+6]) >> 20) & 15;
       }
       if (f[o+6] >= 0 && dg.has(f[o+7]*65536+f[o+6]) && (f[o+9] !== x || f[o+10] !== y)) halfAt.add(t);
     }
     for (let i = 0; i < n; i++) {
       const x = i % w, y = (i / w) | 0, L = liftAt(dim, i), k = lay.kind![i];
-      // ---- walls: every tile with a wall face on it is a baked piece, and takes the fog of lower ground it faces
+      // Each visible slope needs an authored frame. The flat low half of a cut belongs to its ground.
       if ((k & KIND.SLOPED) && !(k & 3)) {
         const at = wallAt.get(i);
+        if (!at) {
+          const lows = lowsOf(field, x, y), top = field.lift(i);
+          const sx = lay.fits![2*i] / 255, sy = lay.fits![2*i+1] / 255;
+          let missing = false;
+          for (let py = 0; py < 16 && !missing; py++) {
+            for (let px = 0; px < 16; px++) {
+              const sample = overInfo(top, lows, px + .5, py + .5, sx, sy);
+              if (sample.h > sample.lowL + .0001 && sample.h < top - .0001) { missing = true; break; }
+            }
+          }
+          if (missing) tot.wallLive++;
+        }
         if (at) {
           tot.wallBaked++;
           const j = at[1] * w + at[0];
@@ -198,7 +216,8 @@ for (let s = 0; s < N; s++) {
 }
 const pct = (a: number, b: number) => `${a} of ${b} (${b ? ((a / b) * 100).toFixed(1) : '100.0'}%)`;
 console.log(`composed the terrain of ${N} worlds`);
-console.log('  walls drawn the slow way (not from a baked piece):', tot.wallLive, `(wall pieces baked per world: ${Math.round(wallStats.baked / N)}; times the sheet was full: ${wallStats.full})`);
+console.log('  tiles drawn with authored wall frames:',tot.wallBaked,'missing or unrecognized faces:',tot.wallLive);
+
 console.log('  wall pieces that take the fog of lower ground they face:', pct(tot.faceFogLower, tot.faceFogLower + tot.faceFogOwn));
 console.log('  outward corners of raised ground cut at 45 degrees:', pct(tot.cornersCut, tot.corners));
 console.log('    by kind of map (cut of all):', [...all].map(([k, v]) => `${k} ${v - (uncut.get(k) ?? 0)} of ${v}`).join(', '), '(a corner stays square only where an object, a gate or a building stands on or beside it)');
@@ -218,7 +237,7 @@ console.log('  steps between two water tiles:', tot.waterSteps, '(of which on a 
 console.log('  steps that run along a river instead of across it (a wall in the water):', tot.riverSeams);
 console.log('  water crossed from bank to bank with a wall on both sides (a canyon through a raised rim, a channel through a wall):', pct(tot.trenches, tot.crossings));
 if (tot.riverSeams / N > 0.5) fail('walls run along inside rivers');
-if (tot.wallLive) fail('some walls are drawn the slow way');
+if (tot.wallLive || !tot.wallBaked) fail('missing or unrecognized authored wall faces');
 if (tot.faceFogLower / Math.max(1, tot.faceFogLower + tot.faceFogOwn) < 0.97) fail('wall faces do not take the fog of the ground they face');
 if (tot.cutWithHalf / Math.max(1, tot.cutTiles) < 0.99) fail('cut corners do not show the lower ground on their cut half');
 if (tot.rigidSquare !== tot.rigidShores) fail('water cuts a rigid deck or floor corner');

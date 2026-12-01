@@ -531,76 +531,36 @@ fn rest_walls(dim: &mut Dimension, wall: u8) {
     }
 }
 
-/// Two broad shelves flank a smaller rock island. All three are separate walking components.
+/// Carve an archipelago between the room's existing door approaches.
 fn flower_platforms(b: &mut Build, rng: &mut Rng, ri: usize, r: Rect, horizontal: bool) -> bool {
-    let (width, height) = (r.x1 - r.x0 + 1, r.y1 - r.y0 + 1);
-    let (length, breadth) = if horizontal { (width, height) } else { (height, width) };
-    if length < 8 || breadth < 6 {
+    let (width, height) = ((r.x1 - r.x0 + 1) as usize, (r.y1 - r.y0 + 1) as usize);
+    let (w, h) = if horizontal { (width, height) } else { (height, width) };
+    let tiles: Vec<_> = (0..h * w)
+        .map(|i| {
+            let (u, v) = ((i % w) as i64, (i / w) as i64);
+            if horizontal {
+                b.at(r.x0 + u, r.y0 + v)
+            } else {
+                b.at(r.x0 + v, r.y0 + u)
+            }
+        })
+        .collect();
+    let free: Vec<_> = tiles.iter().map(|&i| b.free(i)).collect();
+    let Some(plan) = crate::flowers::chasm_layout(w, h, false, &free, rng) else {
+        return false;
+    };
+    let capacity = (0..tiles.len())
+        .filter(|&k| {
+            let y = tiles[k] as i64 / b.w;
+            free[k] && plan.cells[k] >= 0 && !plan.flowers.contains(&k) && y > r.y0 && y < r.y1
+        })
+        .count();
+    if capacity < b.bp.rooms[ri].objs.len() + 1 {
         return false;
     }
-    let xy = |u, v| if horizontal { (r.x0 + u, r.y0 + v) } else { (r.x0 + v, r.y0 + u) };
-    let island_width = i64::from(rng.range(2, 3.min(length as i32 - 6)));
-    let island_height = i64::from(rng.range(2, 4.min(breadth as i32 - 2)));
-    let start = i64::from(rng.range(3, (length - island_width - 3) as i32));
-    let end = start + island_width - 1;
-    let top = i64::from(rng.range(1, (breadth - island_height - 1) as i32));
-    let bottom = top + island_height - 1;
-    // A spacious room can fit a directed circuit. The outbound shore reaches the island,
-    // the island's far end reaches the other shore, and its northern spur launches back.
-    // The width of each gap puts the previous shore out of range at every departure.
-    let circuit = length >= 10 && breadth >= 8 && rng.chance(0.20);
-    let (start, end, top, bottom) = if circuit {
-        (4, 6, breadth - 3, breadth - 2)
-    } else {
-        (start, end, top, bottom)
-    };
-    let west_gap = if circuit { start - 2 } else { start - 1 };
-    let in_gap = |u, v| {
-        if circuit && v == 0 {
-            return u == start + 1;
-        }
-        (west_gap..=end + 1).contains(&u) && (!(start..=end).contains(&u) || !(top..=bottom).contains(&v))
-    };
-    let flowers = if circuit {
-        vec![xy(west_gap - 1, top), xy(end, bottom), xy(start + 2, 0)]
-    } else {
-        vec![xy(start - 2, top), xy(start, top), xy(end, bottom), xy(end + 2, bottom)]
-    };
-    let mut free_for_objects = 0;
-    for u in 0..length {
-        for v in 0..breadth {
-            let (x, y) = xy(u, v);
-            let free = b.free(b.at(x, y));
-            let flower = flowers.contains(&(x, y));
-            // Reject the layout before touching a reserved doorway or the approach to it.
-            if !free && (in_gap(u, v) || flower) {
-                return false;
-            }
-            if free && !in_gap(u, v) && !flower && y > r.y0 && y < r.y1 {
-                free_for_objects += 1;
-            }
-        }
-    }
-    if free_for_objects < b.bp.rooms[ri].objs.len() + 1 {
-        return false;
-    }
-    for u in 0..length {
-        for v in 0..breadth {
-            let (x, y) = xy(u, v);
-            let i = b.at(x, y);
-            if in_gap(u, v) {
-                b.dim.ground[i] = T::WATER;
-                b.dim.solid[i] = 1;
-            } else if (start..=end).contains(&u) && (top..=bottom).contains(&v) {
-                // Compact islands have no space for a rock face behind the walkable rim.
-                b.dim.ground[i] = T::STONE;
-            }
-        }
-    }
-    for (x, y) in flowers {
-        let i = b.at(x, y);
-        crate::flowers::add_flower(&mut b.dim, i);
-        b.taken.insert(i as i64);
+    crate::flowers::paint_chasm(&mut b.dim, &tiles, &plan);
+    for site in plan.flowers {
+        b.taken.insert(tiles[site] as i64);
     }
     true
 }

@@ -148,18 +148,6 @@ impl FrameSources for CheckedSources {
         let (g, e) = (self.golden.atlas_frames(key), self.engine.atlas_frames(key));
         self.check("atlasFrames", g, e)
     }
-    fn take_atlas_dirty(&mut self) -> Vec<Rect> {
-        let (g, e) = (self.golden.take_atlas_dirty(), self.engine.take_atlas_dirty());
-        let r = self.check("atlasDirty", g, e);
-        if !r.is_empty() && self.golden.atlas_layers().albedo != self.engine.atlas_layers().albedo {
-            self.errors.push("atlasDirty: the engine's atlas differs from the TS's after its wall pieces".into());
-        }
-        r
-    }
-    fn reset_wall_sprites(&mut self) {
-        self.golden.reset_wall_sprites();
-        self.engine.reset_wall_sprites();
-    }
     fn sprite_sheet(&mut self, px: f64, max_tex: f64) -> SheetInfo {
         let (g, e) = (self.golden.sprite_sheet(px, max_tex), self.engine.sprite_sheet(px, max_tex));
         self.check("spriteSheet", (g.w, g.h, g.scale), (e.w, e.h, e.scale));

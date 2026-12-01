@@ -12,7 +12,7 @@ const args = process.argv.slice(2);
 const tier = args.find((a) => !a.startsWith('--') && !/^\d/.test(a) && args[args.indexOf(a) - 1] !== '--only' && args[args.indexOf(a) - 1] !== '--case' && args[args.indexOf(a) - 1] !== '--views' && args[args.indexOf(a) - 1] !== '--max' && args[args.indexOf(a) - 1] !== '--steps') ?? 'quick';
 const pass = args.filter((a) => a !== tier);
 mkdirSync('parity/out', { recursive: true });
-const bundle = async (entry, out) => build({ entryPoints: [entry], bundle: true, platform: 'node', outfile: out, logLevel: 'warning' });
+const bundle = async (entry, out) => build({ entryPoints: [entry], loader: { '.bmp': 'binary' }, bundle: true, platform: 'node', outfile: out, logLevel: 'warning' });
 
 if (!existsSync(`parity/cases/${tier}.json`)) {
   await bundle('parity/ts/cases.ts', 'parity/out/cases.cjs');

@@ -17,7 +17,7 @@ pub mod parity;
 pub mod pre;
 pub mod sdf;
 pub mod sheet;
-pub mod walls;
+pub mod wall_tiles;
 
 pub use index::{bake_atlas, SpriteSheet, SPRITE_SCALES};
 pub use parity::parity_bake;

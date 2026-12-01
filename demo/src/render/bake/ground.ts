@@ -1,8 +1,10 @@
-// Ground tiles (heightfields), cliff face strips and edge masks, rendered into 16 px sprites.
+// Ground heightfields, edge masks and rim pieces for the terrain atlas.
 import { T } from '../../core/types';
 import { GROUND_IDS, tile, type BakeRecipe, type CornerShape } from '../../content';
 import { MAT, Sprite, TILE_PX } from './sheet';
 import { hashN, rgb } from './sdf';
+import wallContacts from '../../../assets/terrain/wall-contacts.bmp';
+import { bitmapPixel } from './wallTiles';
 
 const N = TILE_PX;
 export const GROUND_PERIOD = 4;
@@ -53,17 +55,6 @@ function voro(x: number, y: number, cells: number, seed: number): [number, numbe
 /** the ground textures' colour ramps (content/tiles.ts), by ground */
 export const GROUND_RAMP: Record<number, string[]> = {};
 for (const g of GROUND_IDS) { const r = tile(g).ramp; if (r) GROUND_RAMP[g] = r; }
-
-const FACE_RAMP = {
-  earth: ['#3a2316', '#55331f', '#74482b', '#91603a', '#ad7a4c'],
-  sandstone: ['#6a4a30', '#8a6440', '#aa8052', '#c89c66'],
-  rock: ['#34343f', '#474856', '#5d5f70', '#76798c'],
-  ice: ['#3c4a6c', '#52648a', '#6e84ac', '#94a8cc'],
-  brick: ['#2a2433', '#3a3346', '#4b425a', '#5e546e'],
-  cave: ['#221c2c', '#2e263b', '#3b304b', '#4a3d5d'],
-  cloud: ['#7b8ac0', '#97a6d6', '#b8c5ec', '#dce4fb'],
-  wood: ['#1e1209', '#2e1c0e', '#432a15'],
-};
 
 /** ground material id of a tile */
 export function groundMat(g: number): number {
@@ -163,6 +154,11 @@ const RECIPES: { [K in BakeRecipe['kind']]: (t: Texel, rc: Extract<BakeRecipe, {
     t.st = top * 0.5 + (n1 - 0.5) * 0.9 + Math.min(e, 2) * 0.35 - 0.35 + (r < 0.06 ? 1 : 0);
     if (e < 0.6) t.st -= 1;
   },
+  chasm: (t) => {
+    const distantRock = pnoise(t.x, t.y, 16, t.seed + 128, PERIOD_PX);
+    t.h = -0.85 + distantRock * 0.02;
+    t.st = distantRock * t.top + (t.n1 - 0.5) * 0.4;
+  },
   puffs: (t) => {
     const { x, y, n1, top } = t;
     const p = Math.max(0, 1 - Math.hypot(pmod(x, 8) - 4, pmod(y, 8) - 4) / 5.2);
@@ -233,96 +229,14 @@ export function groundTile(g: number, v: number, scale = 1): Sprite {
     const hx = height[i+1] - height[i-1], hy = height[i+stride] - height[i-stride];
     const st = Math.max(0, Math.min(top, steps[i]));
     let color = rgb(ramp[Math.round(st)]);
-    if (rc?.kind === 'calm' || rc?.kind === 'ripples' || rc?.kind === 'pools') {
-      const v = Math.round(st*4)/4, a = rgb(ramp[Math.floor(v)]), b = rgb(ramp[Math.ceil(v)]);
+    if (rc?.kind === 'calm' || rc?.kind === 'ripples' || rc?.kind === 'pools' || rc?.kind === 'chasm') {
+      const v = rc.kind === 'chasm' ? st : Math.round(st*4)/4, a = rgb(ramp[Math.floor(v)]), b = rgb(ramp[Math.ceil(v)]);
       color = a.map((n,k) => n + (b[k]-n)*(v-Math.floor(v))) as typeof a;
     }
     s.set(x, y, color, -hx*k, -hy*k, 1, height[i], E[i], M[i]);
     const relief = def.liquid ? 0.3 : Math.max(0, Math.min(1, height[i]*12 + steps[i]/top*0.55));
     s.top[(y*size + x)*2+1] = Math.round(relief*255);
   }
-  return s;
-}
-
-export const FACE_PX = 48;
-
-/** Cliff face strip (16 x 48) below a tile of ground g: lip of the top material, then the wall. */
-export function faceStrip(g: number, v: number, scale = 1): Sprite {
-  const NS = N * scale;
-  const s = new Sprite(NS, FACE_PX * scale, 0, 0);
-  s.scale = scale;
-  const kind = tile(g).face;
-  const seed = g * 73 + v * 11 + 5;
-  const lipRamp = GROUND_RAMP[g] || GROUND_RAMP[T.STONE];
-  const hasLip = tile(g).lip;
-  for (let tr = 0; tr < FACE_PX * scale; tr++)
-    for (let tx = 0; tx < NS; tx++) {
-      // x, r: continuous design px; xi, ri: the design pixel this texel lies in
-      const x = dp(tx, scale), r = dp(tr, scale), xi = Math.floor(tx / scale), ri = Math.floor(tr / scale);
-      const blk = Math.floor(ri / 16);
-      // rr: per-texel grain
-      const n1 = pnoise(x, r - blk * 16, 8, seed + blk), rr = hashN(tx, tr, seed);
-      // drips of the lip (one length per 2 design px column)
-      const lipLen = hasLip ? 1 + Math.floor(hashN(xi >> 1, 0, seed) * 3) : 0;
-      if (r < lipLen - 0.5) {
-        const st = Math.min(lipRamp.length - 1, 2 + (r < 0.5 ? 1 : 0));
-        s.set(tx, tr, rgb(lipRamp[st]), 0, 0.5, 0.85, 0, null, groundMat(g) === MAT.WATER ? MAT.DIFFUSE : groundMat(g));
-        continue;
-      }
-      if (kind === 'water' || kind === 'sea') {
-        const streak = hashN(xi, 0, seed) < 0.3 || (rr < 0.08);
-        const st = streak ? 3 : 1 + Math.round(n1);
-        const deep = kind === 'sea';
-        s.set(tx, tr, rgb(GROUND_RAMP[g][Math.min(3, st)]), 0, 1, 0.15, 0, streak ? [40, 70, 90] : null, deep ? MAT.WATER : MAT.FALL);
-        continue;
-      }
-      if (kind === 'lava') {
-        const streak = hashN(xi, 0, seed) < 0.45;
-        s.set(tx, tr, rgb(GROUND_RAMP[g][streak ? 3 : 2]), 0, 1, 0, 0, streak ? [255, 150, 40] : [190, 60, 10], MAT.LAVA);
-        continue;
-      }
-      const ramp = FACE_RAMP[kind as keyof typeof FACE_RAMP];
-      const top = ramp.length - 1;
-      let st: number, nx = 0, nz = 0;
-      if (kind === 'brick') {
-        const row = Math.floor(ri / 5), off = (row & 1) * 4;
-        const bx = Math.floor((xi + off) / 8);
-        const gx = x + off - bx * 8, gy = r - row * 4; // grout lines centred on 0
-        const grout = gx < 0.5 || gy < 0.5;
-        st = grout ? 0 : 1 + hashN(bx, row, seed) * 2;
-        if (gy < 1.5 && !grout) { nz = 0.6; st += 0.6; }
-        if (gx < 1.5 && !grout) nx = -0.5;
-      } else if (kind === 'wood') {
-        const post = x >= 1.5 && x < 4.5 || x >= 10.5 && x < 13.5;
-        st = post ? 2 : 0;
-        // between the posts: the dark gap under the bridge deck
-        if (!post) { s.set(tx, tr, r < 2.5 ? [20, 12, 6] : [10, 18, 30], 0, 1, 0, 0, null, 0); continue; }
-        // round posts: the normal turns smoothly across the post (-0.6, 0, 0.6 on the three 1x columns)
-        const pu = x < 8 ? x - 3 : x - 12;
-        nx = pu < -0.5 ? -0.6 : pu >= 0.5 ? 0.6 : 0;
-        if (scale > 1) nx = pu * 0.6;
-      } else if (kind === 'cloud') {
-        st = 2 + (n1 - 0.5) * 2;
-        nz = -0.3;
-      } else {
-        // rock strata with blocky ledges
-        // band ids and their offsets are design features: picked per design pixel row / 4 px column group
-        const jo = hashN(xi >> 2, 3, seed);
-        const band = Math.floor((ri + jo * 3) / 5);
-        const lt = pmod(r + Math.floor(jo * 3), 5);
-        const bandTop = lt < 0.5 || lt >= 4.5;
-        st = top * 0.5 + (hashN(band, xi >> 3, seed) - 0.5) * 1.6 + (n1 - 0.5) * 1.2;
-        if (bandTop) { nz = 0.8; st += 1.2; }
-        if (rr < 0.05) st -= 1.5;
-        // cracks: a 1 px column at 1x; at finer scales thinner and wandering a little
-        const cxw = x + band * 3 + (scale > 1 ? 0.3 * Math.sin(r * 0.9 + band * 1.7) : 0);
-        const ck = Math.round(cxw / 7);
-        const crack = Math.abs(cxw - ck * 7) < (scale > 1 ? 0.35 : 0.5) && hashN(band, ck * 7 - band * 3, seed) < 0.5;
-        if (crack) { st -= 2; nx = 0.5; }
-      }
-      st = Math.max(0, Math.min(top, Math.round(st)));
-      s.set(tx, tr, rgb(ramp[st]), nx, 1, nz, 0, null, kind === 'cloud' ? MAT.CLOUD : 0);
-    }
   return s;
 }
 
@@ -475,56 +389,14 @@ export function rimPiece(g: number, kind: 'e' | 'oc' | 'ic', i: number, scale = 
   return s;
 }
 
-export const FACE_OFF = 3;
-/**
- * South face piece `wf:<g>:<L><R>` with end types p (continues), o (outer corner: the face follows the
- * rounded / chamfered top corner, columns recede and shift up), i (inner corner: a darker crease).
- * FACE_OFF extra rows on top hold the shifted columns of 'o' ends; rows FACE_OFF.. match `f:<g>` rows.
- */
-export function facePiece(g: number, v: number, L: string, R: string, scale = 1): Sprite {
-  const base = faceStrip(g, v, scale);
-  const NS = N * scale, FO = FACE_OFF * scale, FP = FACE_PX * scale;
-  const s = new Sprite(NS, FP + FO, 0, FO);
-  s.scale = scale;
-  const shape = shapeOf(g), r = SHAPE_R[shape];
-  const recede = (u: number) => (u >= r ? 0 : shape === 'chamfer' ? r - u : r - Math.sqrt(Math.max(0, r * r - (r - u) * (r - u))));
-  for (let x = 0; x < NS; x++) {
-    const xd = dp(x, scale);
-    const uL = xd + 0.5, uR = N - xd - 0.5;
-    // upward shift of this column, in texels
-    const d = Math.round(Math.max(L === 'o' ? recede(uL) : 0, R === 'o' ? recede(uR) : 0) * scale);
-    const shadeL = L === 'o' && uL < r ? 1.25 : L === 'i' && uL < 2 ? (uL < 1 ? 0.5 : 0.72) : 1;
-    const shadeR = R === 'o' && uR < r ? 0.6 : R === 'i' && uR < 2 ? (uR < 1 ? 0.5 : 0.72) : 1;
-    const k = shadeL * shadeR;
-    for (let row = 0; row < FP; row++) {
-      const so = (row * NS + x) * 4;
-      if (!base.alb[so + 3]) continue;
-      const dr = row + FO - d;
-      if (dr < 0 || dr >= FP + FO - d) continue;
-      const di = (dr * NS + x) * 4;
-      s.alb[di] = Math.min(255, base.alb[so] * k); s.alb[di + 1] = Math.min(255, base.alb[so + 1] * k); s.alb[di + 2] = Math.min(255, base.alb[so + 2] * k); s.alb[di + 3] = 255;
-      let nx = base.nrm[so] / 127.5 - 1;
-      if (L === 'o' && uL < r) nx -= 0.7; if (R === 'o' && uR < r) nx += 0.7;
-      if (L === 'i' && uL < 2) nx += 0.5; if (R === 'i' && uR < 2) nx -= 0.5;
-      const ny = base.nrm[so + 1] / 127.5 - 1, nz = base.nrm[so + 2] / 127.5 - 1, l = Math.hypot(nx, ny, nz) || 1;
-      s.nrm[di] = (nx / l) * 127.5 + 127.5; s.nrm[di + 1] = (ny / l) * 127.5 + 127.5; s.nrm[di + 2] = (nz / l) * 127.5 + 127.5; s.nrm[di + 3] = base.nrm[so + 3];
-      for (let c = 0; c < 4; c++) s.emi[di + c] = base.emi[so + c];
-    }
-  }
-  return s;
-}
-
 /** Alpha masks for the foot and lip of a wall. Bits 1, 2, 4 and 8 face N, E, S and W. */
 export function wallOverlay(bits: number, upper: boolean, scale = 1): Sprite {
   const size = N * scale, sprite = new Sprite(size, size, 0, 0);
   sprite.scale = scale;
-  const width = upper ? 1.75 : 3;
+  const left = (bits & 15) * N, top = upper ? N : 0;
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-    const px = (x + 0.5) / scale, py = (y + 0.5) / scale;
-    const edges = [py, N - px, N - py, px];
-    let d = width;
-    for (let dir = 0; dir < 4; dir++) if (bits & (1 << dir)) d = Math.min(d, edges[dir]);
-    sprite.alb[(y * size + x) * 4 + 3] = Math.round(255 * (1 - d / width));
+    const [alpha] = bitmapPixel(wallContacts, left + Math.floor(x / scale), top + Math.floor(y / scale));
+    sprite.alb[(y * size + x) * 4 + 3] = alpha;
   }
   return sprite;
 }

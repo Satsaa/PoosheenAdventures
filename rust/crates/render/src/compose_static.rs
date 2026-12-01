@@ -5,9 +5,9 @@ use crate::compose::{auto, flag, torch_at, variant, InstBuf, Layout, StaticFeatu
 use crate::palette::pal;
 use crate::terrain::KIND;
 use crate::flat_material::{phase, FlatField};
-use shape::shape::MAX_REACH;
+use indexmap::IndexMap;
 use bake::sheet::{AssetSheet, Frame};
-use bake::walls::{FaceKey, WallBaker, WallPiece, WallShapeData};
+use shape::shape::Field;
 use canon::{Canon, CV};
 use content::{prop, tile, T};
 use pcore::types::{DimKind, Dimension};
@@ -35,11 +35,6 @@ impl StaticOut {
     }
 }
 
-/// a frame list of the sheet, copied out (the sheet takes wall pieces while the chunk is built)
-fn get(sheet: &AssetSheet, k: &str) -> Option<Vec<Frame>> {
-    sheet.frames.get(k).cloned()
-}
-
 /// the name of a corner shape, as the sheet's keys spell it
 fn shape_str(s: content::CornerShape) -> String {
     match s.to_cv() {
@@ -49,8 +44,14 @@ fn shape_str(s: content::CornerShape) -> String {
 }
 
 /// Sprite instances for the tiles in `rect` (inclusive-exclusive), in global painter order.
-/// (`baker` is the module state of bake/walls.ts: keep one for the session)
-pub fn build_static(dim: &Dimension, lay: &Layout, sheet: &mut AssetSheet, baker: &mut WallBaker, seed: f64, rect: Option<TileRect>, out: Option<InstBuf>) -> StaticOut {
+pub fn build_static(dim: &Dimension, lay: &Layout, sheet: &AssetSheet, seed: f64, rect: Option<TileRect>, out: Option<InstBuf>) -> StaticOut {
+    build_static_with_frames(dim, lay, &sheet.frames, seed, rect, out)
+}
+
+/// Chunk workers receive the atlas coordinates and never allocate its pixel layers.
+pub fn build_static_with_frames(
+    dim: &Dimension, lay: &Layout, atlas: &IndexMap<String, Vec<Frame>>, seed: f64, rect: Option<TileRect>, out: Option<InstBuf>,
+) -> StaticOut {
     let (w, h) = (dim.w as f64, dim.h as f64);
     let (ground, deco) = (&dim.ground, &dim.deco);
     let rx0 = rect.map_or(0.0, |r| r.x0).max(0.0) as i64;
@@ -71,27 +72,9 @@ pub fn build_static(dim: &Dimension, lay: &Layout, sheet: &mut AssetSheet, baker
     let face_ground = |g: u8| -> u8 { tile(g).face_ground.unwrap_or(g) };
     let flat = FlatField::new(rx0, ry0, rx1, ry1, g_at, l_at);
     // corner textures in the sheet win; a sheet without them falls back to shader-drawn rims
-    let art = sheet.frames.contains_key("wm:round:0");
+    let art = atlas.contains_key("wm:round:0");
     let lay_kind = lay.kind.as_ref();
-    // the wall pieces the tiles below will ask for, baked ahead on all threads (where there are threads)
-    if let (Some(kind), Some(fits), Some(walls)) = (lay.kind.as_ref(), lay.fits.as_ref(), lay.walls) {
-        if pcore::par::threads() > 1 {
-            let mut tiles = Vec::new();
-            for y in ry0..ry1 {
-                for x in rx0..rx1 {
-                    let (i, g) = (idx(x, y), ground[idx(x, y)]);
-                    if g == T::VOID || kind[i] & KIND::SLOPED == 0 || !sheet.frames.contains_key(&format!("g:{g}")) || !sheet.frames.contains_key(&format!("f:{g}")) {
-                        continue;
-                    }
-                    let fg = face_ground(g);
-                    let ff = sheet.frames.get(&format!("f:{fg}")).or_else(|| sheet.frames.get(&format!("f:{g}"))).unwrap()[0];
-                    tiles.push((x as usize, y as usize, ff, FaceKey { ground: fg, variant: 0 }));
-                }
-            }
-            let sh = WallShapeData { lift_px, kind, fits, walls };
-            baker.prebake(sheet, dim.w, dim.h, &sh, &tiles);
-        }
-    }
+    let wall_field = lay.kind.as_ref().map(|kind| Field::of_arrays(dim.w as i32,dim.h as i32,lift_px,kind,pats));
     for y in ry0..ry1 {
         for x in rx0..rx1 {
             let i = idx(x, y);
@@ -104,30 +87,14 @@ pub fn build_static(dim: &Dimension, lay: &Layout, sheet: &mut AssetSheet, baker
             // (a flat grid: every tile is drawn in its own place, whatever its height)
             let (px, py) = (xf * P, top + yf * P);
             let base = flat.base(x,y);
-            let Some(gl) = sheet.frames.get(&format!("g:{base}")) else { continue };
+            let Some(gl) = atlas.get(&format!("g:{}", if g == T::FLOATSTONE { T::CHASM } else { base })) else { continue };
             let f0 = gl[phase(x,y,seed,gl.len())];
             let p = pal(g);
-            // sides that slope down to lower ground are drawn by one "slope" instance; the top keeps
-            // only what is really at the top, and loses the rims and corner cuts of a box-shaped tile
-            let sloped = lay_kind.is_some_and(|k| k[i] & KIND::SLOPED != 0) && sheet.frames.contains_key(&format!("f:{g}"));
-            // the wall faces on this tile: a baked sprite, shared by every tile with the same surroundings.
-            // (Only if the sheet has no room left are they drawn straight from the model.)
-            let (mut wf, mut face_f, mut no_face): (Option<Frame>, Option<Frame>, bool) = (None, None, false);
-            if sloped {
-                // one face material along a wall, whatever ground lies on top of it (a path, a patch of sand)
-                let fg = face_ground(g);
-                let fl = get(sheet, &format!("f:{fg}")).or_else(|| get(sheet, &format!("f:{g}"))).unwrap();
-                let fv = 0; // (one face texture per ground: half as many wall pieces to bake and keep)
-                let ff = fl[fv];
-                let sh = WallShapeData { lift_px, kind: lay.kind.as_ref().unwrap(), fits: lay.fits.as_ref().unwrap(), walls: lay.walls.unwrap() };
-                match baker.wall_sprite(sheet, dim.w, dim.h, &sh, x as usize, y as usize, ff, FaceKey { ground: fg, variant: fv as u8 }) {
-                    WallPiece::NoFace => no_face = true,
-                    WallPiece::Frame(f) => wf = Some(f),
-                    WallPiece::Null => {}
-                }
-                face_f = Some(ff);
-            }
-            let mut flags: u32 = if sloped && wf.is_none() && !no_face { flag::SLOPED } else { 0 };
+            let wall_frames = if lay_kind.is_some_and(|k| k[i] & KIND::SLOPED != 0) {
+                atlas.get(&format!("wall:{}",face_ground(g)))
+            } else {None};
+            let sloped = wall_frames.is_some_and(|frames|frames.len()>=4);
+            let mut flags = 0u32;
             // (the void beside a map is not lower ground: no rim, no corner cut and no wall foot toward it)
             let lv = |xx: i64, yy: i64| if g_at(xx, yy) == T::VOID { l } else { l_at(xx, yy) };
             let (l_n, l_w, l_e, l_nw, l_ne) = (lv(x, y - 1), lv(x - 1, y), lv(x + 1, y), lv(x - 1, y - 1), lv(x + 1, y - 1));
@@ -178,13 +145,13 @@ pub fn build_static(dim: &Dimension, lay: &Layout, sheet: &mut AssetSheet, baker
             let mut rims: Vec<Frame> = Vec::new();
             if art && !p.liquid && !sloped {
                 let cut = (if l_n < l && l_w < l && l_nw < l { 1 } else { 0 }) | (if l_n < l && l_e < l && l_ne < l { 2 } else { 0 }) | (if l_s < l && l_e < l && l_se < l { 4 } else { 0 }) | (if l_s < l && l_w < l && l_sw < l { 8 } else { 0 });
-                top_mask_f = if cut != 0 { get(sheet, &format!("wm:{}:{cut}", shape_str(tile(g).shape))).and_then(|l| l.first().copied()) } else { None };
+                top_mask_f = if cut != 0 { atlas.get(&format!("wm:{}:{cut}", shape_str(tile(g).shape))).and_then(|l| l.first().copied()) } else { None };
                 if top_mask_f.is_some() {
                     let shape = match tile(g).shape { content::CornerShape::Round => 0, content::CornerShape::Chamfer => 1, content::CornerShape::Rock => 2 };
                     clip = cut | (shape << 4);
                 }
                 let mut r = |k: &str| {
-                    if let Some(f) = get(sheet, &format!("w:{g}:{k}")).and_then(|l| l.first().copied()) {
+                    if let Some(f) = atlas.get(&format!("w:{g}:{k}")).and_then(|l| l.first().copied()) {
                         rims.push(f);
                     }
                 };
@@ -214,7 +181,7 @@ pub fn build_static(dim: &Dimension, lay: &Layout, sheet: &mut AssetSheet, baker
                     let (nx, ny) = (x+dx,y+dy);
                     if g_at(nx,ny) == T::VOID { continue; }
                     let j = idx(nx,ny);
-                    // A diagonal's contact runs through its face, already shaded by the wall baker.
+                    // A diagonal's contact runs through its face, already shaded by the wall tile.
                     if lay_kind.is_some_and(|k| (k[i] | k[j]) & KIND::CUT != 0) { continue; }
                     let neighbor = crate::compose::stand_of(lay,j);
                     if neighbor > l { foot |= 1 << dir; }
@@ -225,20 +192,20 @@ pub fn build_static(dim: &Dimension, lay: &Layout, sheet: &mut AssetSheet, baker
             let (mx,my) = top_mask_f.as_ref().map_or((-1.0, if bevel { tile(g).corner_r } else { 0.0 }), |m| (m.x,m.y));
             let mut tint = [1.0; 4];
             if foot != 0 || cap != 0 {
-                if let (Some(b),Some(c)) = (sheet.frames.get(&format!("wb:{foot}")), sheet.frames.get(&format!("wc:{cap}"))) {
+                if let (Some(b),Some(c)) = (atlas.get(&format!("wb:{foot}")), atlas.get(&format!("wc:{cap}"))) {
                     flags |= auto::BASE;
                     tint = [b[0].x,b[0].y,c[0].x,c[0].y];
                 }
             }
             inst.push(px, py, P, P, f0.x, f0.y, mx, my, l / P, xf, yf, f64::from(flags), tint[0], tint[1], tint[2], tint[3]);
             for layer in flat.layers(x, y, base, |nx,ny| g_at(nx,ny) != T::VOID && l_at(nx,ny) == l) {
-                let Some(frames) = sheet.frames.get(&format!("g:{}", layer.ground)) else { continue };
+                let Some(frames) = atlas.get(&format!("g:{}", layer.ground)) else { continue };
                 let f = frames[phase(x,y,seed,frames.len())];
                 let (mx,my) = layer.mask();
-                // At a cut, the two halves can have different underlying materials. Each fragment
-                // feathers against the texture belonging to its actual half of the receiving tile.
+                // Compare relief with the substrate on this side of a cut.
                 for (under, wedges) in flat.substrates(x,y) {
-                    let Some(frames) = sheet.frames.get(&format!("g:{under}")) else { continue };
+                    if my < 0.0 && tile(under).is != content::TileIs::Floor { continue; }
+                    let Some(frames) = atlas.get(&format!("g:{under}")) else { continue };
                     let u = frames[phase(x,y,seed,frames.len())];
                     let (ux,uy) = (u.x as u32,u.y as u32);
                     let water = if tile(under).molten { 2 } else if tile(under).liquid { 1 } else { 0 };
@@ -254,9 +221,21 @@ pub fn build_static(dim: &Dimension, lay: &Layout, sheet: &mut AssetSheet, baker
                 let (mx, my) = top_mask_f.as_ref().map_or((-1.0, 0.0), |m| (m.x, m.y));
                 inst.push(px, py, P, P, rf.x, rf.y, mx, my, l / P, xf, yf, 0.0, 1.0, 1.0, 1.0, 1.0);
             }
+            if g == T::FLOATSTONE {
+                let mut mask = 0;
+                for (dir, (dx, dy)) in [(0,-1), (1,0), (0,1), (-1,0)].into_iter().enumerate() {
+                    let neighbor = g_at(x+dx,y+dy);
+                    if content::is_land(neighbor) && l_at(x+dx,y+dy) == l {
+                        mask |= 1 << dir;
+                    }
+                }
+                if let Some(frame) = atlas.get("floating-rock").and_then(|frames| frames.get(mask)) {
+                    inst.push(px, py, P, P, frame.x, frame.y, -1.0, 0.0, l/P, xf, yf, 0.0, 1.0, 1.0, 1.0, 1.0);
+                }
+            }
             // foam where a waterfall lands (the water tile north of this one is higher)
             if tile(g).fall_foam && g_at(x, y - 1) == g && l_at(x, y - 1) > l {
-                if let Some(fm) = get(sheet, "fm:0") {
+                if let Some(fm) = atlas.get("fm:0") {
                     let mv = &fm[variant(xf, yf, seed + 21.0, fm.len() as f64) as usize];
                     inst.push(px, py, P, P, mv.x, mv.y, -1.0, -1.0, l / P, xf, yf, f64::from(flag::TINTALL), 1.0, 1.0, 1.0, 1.0);
                 }
@@ -264,18 +243,6 @@ pub fn build_static(dim: &Dimension, lay: &Layout, sheet: &mut AssetSheet, baker
             // cliff face below
             if sloped {
                 let kind = lay_kind.unwrap();
-                // everything this tile's sloped sides can project to: from its top row at full lift down
-                // to its bottom row at the lift of the lowest ground around it
-                let mut low = l;
-                for dy in -3..=3 {
-                    for dx in -3..=3 {
-                        let (xx, yy) = (x + dx, y + dy);
-                        if xx < 0 || yy < 0 || xx >= wi || yy >= hi || (kind[idx(xx, yy)] & 3) == KIND::VOID {
-                            continue;
-                        }
-                        low = low.min(f64::from(lift_px[idx(xx, yy)]));
-                    }
-                }
                 if kind[i] & KIND::CUT != 0 {
                     // a tile cut at 45 degrees: the cut half is the lower ground beside it (land or water). It is
                     // drawn as that neighbour's ground and counts as that neighbour's tile (its fog, its water).
@@ -287,35 +254,15 @@ pub fn build_static(dim: &Dimension, lay: &Layout, sheet: &mut AssetSheet, baker
                             continue;
                         }
                         let (nx, ny, lg, ll) = if la >= lb { (x + sx, y, ga, la) } else { (x, y + sy, gb, lb) };
-                        if let (Some(lfs), Some(mk)) = (get(sheet, &format!("g:{lg}")), get(sheet, &format!("dg:{c}"))) {
+                        if let (Some(lfs), Some(mk)) = (atlas.get(&format!("g:{lg}")), atlas.get(&format!("dg:{c}"))) {
                             let f = &lfs[phase(x,y,seed,lfs.len())];
                             inst.push(px, py, P, P, f.x, f.y, mk[0].x, mk[0].y, ll / P, nx as f64, ny as f64, 0.0, 1.0, 1.0, 1.0, 1.0);
                         }
                     }
                 }
-                if let Some(wf) = &wf {
-                    // a wall face is seen from the lower ground it looks at: it counts as that ground's tile, so
-                    // it clears of fog with the place in front of it, while the top above keeps its own
-                    // (as far off as lower ground can shape this tile: a face runs further the more levels it falls)
-                    let r = i64::from(pats.reach(l).clamp(1, MAX_REACH));
-                    let (mut fx, mut fy) = (x, y);
-                    let mut best = f64::INFINITY;
-                    for dy in -r..=r {
-                        for dx in -r..=r {
-                            let (xx, yy) = (x + dx, y + dy);
-                            let d2 = (dx * dx + dy * dy) as f64 - if dy > 0 { 0.5 } else { 0.0 }; // (of two as near, the one to the south: that face is the one seen most)
-                            if d2 >= best || xx < 0 || yy < 0 || xx >= wi || yy >= hi || ground[idx(xx, yy)] == T::VOID || f64::from(lift_px[idx(xx, yy)]) >= l {
-                                continue;
-                            }
-                            best = d2;
-                            fx = xx;
-                            fy = yy;
-                        }
-                    }
-                    inst.push(px, py, P, P, wf.x, wf.y, -1.0, 0.0, l / P, fx as f64, fy as f64, f64::from(auto::WALLFACE), 1.0, 1.0, 1.0, 1.0);
-                } else if !no_face {
-                    let ff = face_f.as_ref().unwrap();
-                    inst.push(px, py, P, P, ff.x, ff.y, -3.0, 1.0, l / P, xf, yf, 0.0, low, 1.0, 1.0, 1.0);
+                if let (Some(field),Some(frames)) = (&wall_field,wall_frames) {
+                    let fit = lay.fits.as_ref().map_or([1.0; 2], |f| [f64::from(f[2*i])/255.0, f64::from(f[2*i+1])/255.0]);
+                    crate::wall_tiles::draw(&mut inst, frames, field, x as i32, y as i32, py, fit);
                 }
             }
             // (no upright faces below a tile: in a flat grid a wall is the tiles it stands on)
@@ -330,7 +277,7 @@ pub fn build_static(dim: &Dimension, lay: &Layout, sheet: &mut AssetSheet, baker
             let (xf, yf) = (x as f64, y as f64);
             // standing props are per-frame sprite instances (props.ts); only flat decals stay in the chunk
             if d != 0 && prop(d).is_some_and(|p| p.decal) {
-                if let Some(dl) = get(sheet, &format!("d:{d}")) {
+                if let Some(dl) = atlas.get(&format!("d:{d}")) {
                     let f = &dl[variant(xf, yf, seed + f64::from(d) * 7.0, dl.len() as f64) as usize];
                     inst.sprite(f, xf, yf, xf, yf, 0.0, top, 0.0, [1.0, 1.0, 1.0], 1.0, 0.0);
                 }
@@ -343,14 +290,14 @@ pub fn build_static(dim: &Dimension, lay: &Layout, sheet: &mut AssetSheet, baker
                 };
                 let ns = wet(x - 1, y) && wet(x + 1, y);
                 let ew = wet(x, y - 1) && wet(x, y + 1);
-                let rl = if ns || ew { get(sheet, if ns { "rail:ns" } else { "rail:ew" }) } else { None };
+                let rl = if ns || ew { atlas.get(if ns { "rail:ns" } else { "rail:ew" }) } else { None };
                 if let Some(rl) = rl {
                     inst.sprite(&rl[0], xf, yf, xf, yf, 0.0, top, 0.0, [1.0, 1.0, 1.0], 1.0, 0.0);
                 }
             }
             // wall torches on south-facing interior walls
             if torch_at(dim, x as usize, y as usize) {
-                let tl = get(sheet, "torch");
+                let tl = atlas.get("torch");
                 let ls = f64::from(lift_px[i + w as usize]);
                 if let Some(tl) = tl {
                     let f = &tl[0];

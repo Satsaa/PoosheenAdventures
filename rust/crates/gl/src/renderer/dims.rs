@@ -7,7 +7,6 @@ use crate::sources::{DimMetaIn, DimView, FrameSources, InstBuf, TileRect};
 use indexmap::IndexMap;
 use pcore::env::perf_now;
 use pcore::types::{DimKind, T};
-use render::terrain::WallPatterns;
 use std::collections::HashSet;
 use std::rc::Rc;
 use web_sys::{WebGl2RenderingContext as Gl, WebGlTexture};
@@ -179,8 +178,8 @@ impl<S: FrameSources> LitRenderer<S> {
 
     #[allow(clippy::too_many_arguments)]
     pub(super) fn draw_sprites(
-        &self, inst: &InstBuf, k: f64, ox: f64, oy: f64, tw: f64, th: f64, tex: &[WebGlTexture], occ: Option<&WebGlTexture>, fade: f64,
-        shape: Option<(&WebGlTexture, &WallPatterns)>, texels_per_px: f64,
+        &self, inst: &InstBuf, k: f64, ox: f64, oy: f64, tw: f64, th: f64, tex: &[WebGlTexture], standing: bool, fade: f64,
+        texels_per_px: f64,
     ) {
         if inst.n == 0 {
             return;
@@ -194,38 +193,18 @@ impl<S: FrameSources> LitRenderer<S> {
         gl.uniform1i(p.u("uA"), 0);
         gl.uniform1i(p.u("uN"), 1);
         gl.uniform1i(p.u("uE"), 2);
-        gl.uniform1i(p.u("uOccOn"), if occ.is_some() { 1 } else { 0 });
-        gl.uniform1f(p.u("uDepthOn"), if occ.is_some() { 1.0 } else { 0.0 });
+        gl.uniform1i(p.u("uOccOn"), if standing { 1 } else { 0 });
+        gl.uniform1f(p.u("uDepthOn"), if standing { 1.0 } else { 0.0 });
         gl.uniform1f(p.u("uFade"), fade as f32);
-        gl.uniform1f(p.u("uMip"), if occ.is_some() && self.mip_sprites { 1.0 } else { 0.0 });
+        gl.uniform1f(p.u("uMip"), if standing && self.mip_sprites { 1.0 } else { 0.0 });
         gl.uniform1f(p.u("uS"), texels_per_px as f32);
         // the resolution slider is in px per tile; a block is how many of the sprite's texels one of those px takes
-        gl.uniform1f(p.u("uBlock"), if occ.is_some() { ((16.0 * texels_per_px) / self.sprite_res).max(1.0) as f32 } else { 1.0 });
+        gl.uniform1f(p.u("uBlock"), if standing { ((16.0 * texels_per_px) / self.sprite_res).max(1.0) as f32 } else { 1.0 });
         gl.uniform3f(p.u("uOutline"), self.outline_k[0] as f32, self.outline_k[1] as f32, self.outline_k[2] as f32);
-        if let Some(lift) = occ {
-            gl.active_texture(Gl::TEXTURE3);
-            gl.bind_texture(Gl::TEXTURE_2D, self.occ_tex.as_ref());
-            gl.active_texture(Gl::TEXTURE4);
-            gl.bind_texture(Gl::TEXTURE_2D, Some(lift));
-            gl.uniform1i(p.u("uOcc"), 3);
-            gl.uniform1i(p.u("uLift"), 4);
-        }
-        if let Some((lift, walls)) = shape {
-            // static terrain: blend heights of the ground textures (height-blended transitions)
+        if !standing {
             gl.active_texture(Gl::TEXTURE5);
             gl.bind_texture(Gl::TEXTURE_2D, self.top_tex.as_ref());
             gl.uniform1i(p.u("uHB"), 5);
-            // the faces the wall pieces show, as the bake made them (for point lights)
-            gl.active_texture(Gl::TEXTURE6);
-            gl.bind_texture(Gl::TEXTURE_2D, self.face_tex.as_ref());
-            gl.uniform1i(p.u("uFace"), 6);
-            // the per-tile lifts and the wall pattern shape the sloped sides
-            gl.active_texture(Gl::TEXTURE4);
-            gl.bind_texture(Gl::TEXTURE_2D, Some(lift));
-            gl.uniform1i(p.u("uLift"), 4);
-            gl.uniform4fv_with_f32_array(p.u("uWallP"), &f32s(&walls.main));
-            gl.uniform4fv_with_f32_array(p.u("uWallL"), &f32s(&walls.lip));
-            gl.uniform1f(p.u("uFloor"), walls.floor as f32);
         }
         gl.uniform2f(p.u("uOff"), ox as f32, oy as f32);
         gl.uniform1f(p.u("uK"), k as f32);
@@ -260,22 +239,7 @@ impl<S: FrameSources> LitRenderer<S> {
             y1: ((y1px - lay.top + lay.max_lift_px + 80.0) / TILE_PX).ceil() + 1.0,
         };
         let step = self.src.chunk_step((cx as i64, cy as i64), dim, &lay, self.seed, &rect, &mut self.chunk_inst);
-        for wall in step.walls {
-            gl.pixel_storei(Gl::UNPACK_ALIGNMENT, 1);
-            let textures = [Some(&self.atlas[0]), Some(&self.atlas[1]), Some(&self.atlas[2]), self.top_tex.as_ref(), self.face_tex.as_ref()];
-            for (i, data) in wall.layers.iter().enumerate() {
-                gl.bind_texture(Gl::TEXTURE_2D, textures[i]);
-                gl.tex_sub_image_2d_with_i32_and_i32_and_u32_and_type_and_opt_js_u8_array(
-                    Gl::TEXTURE_2D, 0, wall.x, wall.y, wall.w, wall.h, if i < 3 { Gl::RGBA } else { Gl::RG }, Gl::UNSIGNED_BYTE, Some(data)
-                ).map_err(|e| format!("upload wall: {e:?}"))?;
-            }
-        }
         if !step.ready { return Ok(None); }
-        if self.src.streaming_chunks() {
-            self.sync_walls(); // also handles the no-worker fallback
-        } else {
-            self.sync_atlas(); // replay includes the original per-chunk sprite scheduling
-        }
         let (tex, fbo) = if let Some(c) = self.spare_chunk.take() {
             (c.tex, c.fbo)
         } else {
@@ -289,9 +253,7 @@ impl<S: FrameSources> LitRenderer<S> {
         gl.disable(Gl::BLEND);
         gl.clear_color(0.0, 0.0, 0.0, 0.0);
         gl.clear(Gl::COLOR_BUFFER_BIT);
-        let d = self.dims.get(id).expect("prepared");
-        let walls = lay.walls.as_ref().expect("layout walls");
-        self.draw_sprites(&self.chunk_inst, s, -cx * t, -cy * t, t, t, &self.atlas, None, 1.0, Some((&d.lift_tex, walls)), s);
+        self.draw_sprites(&self.chunk_inst, s, -cx * t, -cy * t, t, t, &self.atlas, false, 1.0, s);
         gl.bind_framebuffer(Gl::FRAMEBUFFER, None);
         // mipmaps of albedo, normal + height and emission, for zoomed-out views (the tile ids are never filtered)
         for tx in tex.iter().take(3) {

@@ -2,7 +2,6 @@ import { FLOWER_RANGE, HOOKSHOT_RANGE } from './gen/flowers';
 // Page wiring: seed bar, map stage, sphere scrubber, info card, side panels.
 import { D, T, type Dimension, type DimId, type LocId, type MapObject, type World } from './core/types';
 import { settleTiles } from './gen/settle';
-import { wallStats } from './render/bake/walls';
 import { litStats } from './render/lit/renderer';
 import { fmtReq } from './core/req';
 import { phaseAt, stateAt, type WorldState } from './core/view';
@@ -39,9 +38,14 @@ const sphere = $<HTMLInputElement>('sphere');
 
 const map = createMapView(canvas, {
   onPick: (obj, tile) => {
-    const landed = map.landAt(tile);
-    if (landed === true) hideInfo();
-    if (landed === undefined) { if (obj) showInfo(obj); else hideInfo(); }
+    const picked = map.landAt(tile);
+    if (picked === 'landed') hideInfo();
+    else if (typeof picked === 'object') { showInfo(picked); launchFrom(picked); }
+    else if (picked === undefined) {
+      if (obj) showInfo(obj);
+      else if (tile && map.canHookFlower(tile)) showHookshotOrigin(tile);
+      else hideInfo();
+    }
   },
 });
 // (a variable rather than a literal, so callbacks the panels do not know yet are tolerated)
@@ -189,7 +193,7 @@ function updateHookshot(): void {
   if (!button) return;
   button.disabled = !(state.inv.hookshot > 0);
   if (button.disabled && map.cancelAim('hookshot')) {
-    info.querySelector('.aim-hint')!.textContent = 'This step requires the flower launch.';
+    info.querySelector('.aim-hint')!.textContent = 'Collect the Hookshot in the playthrough to use it here.';
   }
 }
 
@@ -222,25 +226,49 @@ function showInfo(o: MapObject): void {
     quote = `<p><q>${esc(st.line)}</q></p>`;
   }
   const flower = o.style === 'launch-flower';
+  const origin = flower ? map.playerHookOrigin(o) : undefined;
   info.innerHTML = `<button type="button" class="btn small close" aria-label="Close">×</button><h3>${esc(o.label)}</h3>${quote}` +
     `<dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>` +
     (flower || o.to ? `<button type="button" class="btn small primary go">${flower ? 'Burrow into flower' : 'Go through'}</button>` : '') +
-    (flower ? '<button type="button" class="btn small hookshot" title="Requires the Hookshot in the current playthrough step">Use Hookshot</button><span class="aim-hint" role="status"></span>' : '');
+    (origin ? '<button type="button" class="btn small hookshot" title="Requires the Hookshot in this playthrough step">Hookshot into this flower</button>' : '') +
+    (flower ? `<span class="aim-hint" role="status">${origin ? '' : 'Select nearby ground to aim the Hookshot at this flower.'}</span>` : '');
   info.hidden = false;
   info.querySelector('.close')!.addEventListener('click', hideInfo);
-  updateHookshot();
-  function aim(method: 'flower' | 'hookshot') {
-    map.aim(o, method);
-    info.querySelector('.aim-hint')!.textContent = `Choose a highlighted tile within ${method === 'flower' ? FLOWER_RANGE : HOOKSHOT_RANGE} tiles.`;
+  if (origin) {
+    updateHookshot();
+    info.querySelector('.hookshot')!.addEventListener('click', () => {
+      map.aim(origin, 'hookshot');
+      if (typeof map.landAt(o) === 'object') {
+        info.querySelector('.hookshot')?.remove();
+        launchFrom(o);
+      }
+    });
   }
-  info.querySelector('.hookshot')?.addEventListener('click', () => aim('hookshot'));
   info.querySelector('.go')?.addEventListener('click', () => {
-    if (flower) aim('flower');
+    if (flower) launchFrom(o);
     else if (o.to) { hideInfo(); showDim(o.to.dim, o.to); }
   });
   const loc = world.dims.find((d) => d.id === dimId);
   const zone = loc ? loc.zoneLoc[loc.zone[o.y * loc.w + o.x]] : undefined;
   panels.select({ loc: zone, checkId: o.checkId, edgeId: o.edgeId, npcId: o.npcId }, false);
+}
+
+function launchFrom(flower: {x:number; y:number}): void {
+  map.aim(flower, 'flower');
+  info.querySelector('.aim-hint')!.textContent = `Inside the flower. Choose a landing within ${FLOWER_RANGE} tiles.`;
+}
+
+function showHookshotOrigin(from: {x:number; y:number}): void {
+  info.innerHTML = '<button type="button" class="btn small close" aria-label="Close">×</button><h3>Hookshot position</h3>' +
+    '<button type="button" class="btn small primary hookshot" title="Requires the Hookshot in this playthrough step">Aim Hookshot from here</button><span class="aim-hint" role="status"></span>';
+  info.hidden = false;
+  panels.select(null);
+  updateHookshot();
+  info.querySelector('.close')!.addEventListener('click', hideInfo);
+  info.querySelector('.hookshot')!.addEventListener('click', () => {
+    map.aim(from, 'hookshot');
+    info.querySelector('.aim-hint')!.textContent = `Choose a highlighted flower within ${HOOKSHOT_RANGE} tiles. It will pull you inside.`;
+  });
 }
 
 function hideInfo(): void {
@@ -296,7 +324,7 @@ function scene(rows: string[], opts: { settle?: boolean; kind?: 'overworld' | 'i
   showDim(dim.id);
   map.fitAll();
 }
-(window as unknown as Record<string, unknown>).poosheen = { show: (id: DimId) => { showDim(id); map.fitAll(); }, world: () => world, time: (h: number) => view.setTime?.(h), wallStats, litStats, scene, focus: (id: DimId, x: number, y: number, s?: number) => showDim(id, { x, y, s }) };
+(window as unknown as Record<string, unknown>).poosheen = { show: (id: DimId) => { showDim(id); map.fitAll(); }, world: () => world, time: (h: number) => view.setTime?.(h), litStats, scene, focus: (id: DimId, x: number, y: number, s?: number) => showDim(id, { x, y, s }) };
 
 // fullscreen for the map: the browser's own where it is allowed, otherwise the stage fills the page
 const stage = document.querySelector('.stage') as HTMLElement;

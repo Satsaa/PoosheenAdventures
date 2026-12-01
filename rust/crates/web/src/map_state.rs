@@ -130,6 +130,12 @@ pub(crate) enum Crossing {
     Hookshot,
 }
 
+pub(crate) enum AimPick {
+    Miss,
+    Landed,
+    Entered(MapObject),
+}
+
 pub(crate) struct FlowerFlight {
     pub crossing: Crossing,
     pub from: (f64, f64),

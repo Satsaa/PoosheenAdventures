@@ -314,8 +314,7 @@ void main() {
     // a corner cut at 45 degrees), and looks out along the ground (s). It is drawn as a ramp inside
     // the raised tile, rising back from its foot: the pixel is on the face straight back from where
     // it is drawn, at its own height. (The g-buffer has its distance from the foot to half a tile;
-    // the foot is a line of whole tiles, which puts the pixel on it exactly. Which face a pixel shows
-    // is what drew it: a baked wall piece's bake, or terrH for one drawn here.)
+    // the foot is a line of whole tiles, which puts the pixel on it exactly.)
     int fdir = (fcode >> 5) + 1;
     float lean = float((fcode & 31) - 1) / 30.0 * 1.5707963;
     vec2 s = fdir == 1 ? vec2(0.0, 1.0) : fdir == 2 ? vec2(0.0, -1.0) : fdir == 3 ? vec2(-1.0, 0.0) : fdir == 4 ? vec2(1.0, 0.0)

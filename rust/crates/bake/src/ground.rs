@@ -1,12 +1,9 @@
-//! Port of `demo/src/render/bake/ground.ts` (ground tiles and cliff face strips; the masks and the
-//! autotile pieces for raised edges are in ./ground_pieces.rs).
-//!
-//! Ground tiles (heightfields), cliff face strips and edge masks, rendered into 16 px sprites.
+//! Ground material heightfields and repeating 16-pixel atlas tiles.
 
 use crate::sdf::rgb;
 use crate::sheet::{Sprite, TILE_PX};
 use model::{hash_n, MAT};
-use content::{tile, BakeRecipe, FaceKind, GroundMat, T};
+use content::{tile, BakeRecipe, GroundMat, T};
 
 pub(crate) const N: f64 = TILE_PX;
 /// Side length in tiles of the repeating ground material.
@@ -71,23 +68,6 @@ fn voro(x: f64, y: f64, cells: f64, seed: f64) -> (f64, f64, f64) {
 /// the ground textures' colour ramps (content/tiles.ts), by ground: `GROUND_RAMP[g] || GROUND_RAMP[T.STONE]`
 pub(crate) fn ground_ramp(g: u8) -> &'static [&'static str] {
     tile(g).ramp.or(tile(T::STONE).ramp).expect("the stone ground has a ramp")
-}
-
-/// `FACE_RAMP[kind]`
-fn face_ramp(kind: FaceKind) -> &'static [&'static str] {
-    match kind {
-        FaceKind::Earth => &["#3a2316", "#55331f", "#74482b", "#91603a", "#ad7a4c"],
-        FaceKind::Sandstone => &["#6a4a30", "#8a6440", "#aa8052", "#c89c66"],
-        FaceKind::Rock => &["#34343f", "#474856", "#5d5f70", "#76798c"],
-        FaceKind::Ice => &["#3c4a6c", "#52648a", "#6e84ac", "#94a8cc"],
-        FaceKind::Brick => &["#2a2433", "#3a3346", "#4b425a", "#5e546e"],
-        FaceKind::Cave => &["#221c2c", "#2e263b", "#3b304b", "#4a3d5d"],
-        FaceKind::Cloud => &["#7b8ac0", "#97a6d6", "#b8c5ec", "#dce4fb"],
-        FaceKind::Wood => &["#1e1209", "#2e1c0e", "#432a15"],
-        FaceKind::Stairs => &["#26222e", "#3b3644", "#58526a", "#7a7390", "#9d97b2"],
-        // (no ramp in the TS: those kinds never reach it)
-        FaceKind::Water | FaceKind::Sea | FaceKind::Lava => panic!("FACE_RAMP has no {kind:?}"),
-    }
 }
 
 /// ground material id of a tile
@@ -213,6 +193,11 @@ fn recipe(t: &mut Texel, rc: BakeRecipe) {
                 t.st -= 1.0;
             }
         }
+        BakeRecipe::Chasm => {
+            let distant_rock = pnoise(t.x, t.y, 16.0, t.seed + 128.0, PERIOD_PX);
+            t.h = -0.85 + distant_rock * 0.02;
+            t.st = distant_rock * t.top + (t.n1 - 0.5) * 0.4;
+        }
         BakeRecipe::Puffs => {
             let (x, y, n1, top) = (t.x, t.y, t.n1, t.top);
             let p = (1.0 - libm::hypot(pmod(x, 8.0) - 4.0, pmod(y, 8.0) - 4.0) / 5.2).max(0.0);
@@ -299,8 +284,8 @@ fn ground_patch(g: u8, ox: usize, oy: usize, size: usize, scale: f64) -> Sprite 
             let hy = f64::from(height[i+stride]) - f64::from(height[i-stride]);
             let h = f64::from(height[i]);
             let step = f64::from(steps[i]);
-            let color = if matches!(def.bake, Some(BakeRecipe::Calm | BakeRecipe::Ripples | BakeRecipe::Pools)) {
-                let v = ((step.clamp(0.0, top)*4.0 + 0.5).floor()) / 4.0;
+            let color = if matches!(def.bake, Some(BakeRecipe::Calm | BakeRecipe::Ripples | BakeRecipe::Pools | BakeRecipe::Chasm)) {
+                let v = if matches!(def.bake, Some(BakeRecipe::Chasm)) { step.clamp(0.0, top) } else { ((step.clamp(0.0, top)*4.0 + 0.5).floor()) / 4.0 };
                 let (a,b) = (rgb(ramp[v.floor() as usize]), rgb(ramp[v.ceil() as usize]));
                 std::array::from_fn(|k| a[k] + (b[k]-a[k])*v.fract())
             } else { rgb(ramp[(step + 0.5).floor().clamp(0.0, top) as usize]) };
@@ -317,129 +302,6 @@ pub fn ground_tile(g: u8, v: f64, scale: f64) -> Sprite {
     let size = (N * scale) as usize;
     let v = v as usize;
     ground_patch(g, (v % GROUND_PERIOD) * size, (v / GROUND_PERIOD) * size, size, scale)
-}
-
-pub const FACE_PX: f64 = 48.0;
-/// design px of face per step of a flight of stairs (a tread and its riser)
-const STEP_PX: f64 = 4.0;
-
-/// Cliff face strip (16 x 48) below a tile of ground g: lip of the top material, then the wall.
-pub fn face_strip(g: u8, v: f64, scale: f64) -> Sprite {
-    let ns = (N * scale) as usize;
-    let rows = (FACE_PX * scale) as usize;
-    let mut s = Sprite::new(ns, rows, 0.0, 0.0);
-    s.scale = scale;
-    let kind = tile(g).face;
-    let gf = f64::from(g);
-    let seed = gf * 73.0 + v * 11.0 + 5.0;
-    let lip_ramp = ground_ramp(g);
-    let has_lip = tile(g).lip;
-    for tr in 0..rows {
-        for tx in 0..ns {
-            let (txf, trf) = (tx as f64, tr as f64);
-            // x, r: continuous design px; xi, ri: the design pixel this texel lies in
-            let (x, r, xi, ri) = (dp(txf, scale), dp(trf, scale), (txf / scale).floor(), (trf / scale).floor());
-            let blk = (ri / 16.0).floor();
-            // rr: per-texel grain
-            let (n1, rr) = (pnoise(x, r - blk * 16.0, 8.0, seed + blk, N), hash_n(txf, trf, seed));
-            // drips of the lip (one length per 2 design px column)
-            let lip_len = if has_lip { 1.0 + (hash_n((xi as i64 >> 1) as f64, 0.0, seed) * 3.0).floor() } else { 0.0 };
-            if r < lip_len - 0.5 {
-                let st = (lip_ramp.len() as f64 - 1.0).min(2.0 + if r < 0.5 { 1.0 } else { 0.0 });
-                let gm = ground_mat(g);
-                s.set(tx, tr, rgb(lip_ramp[st as usize]), 0.0, 0.5, 0.85, 0.0, None, if gm == MAT::WATER { MAT::DIFFUSE } else { gm });
-                continue;
-            }
-            if kind == FaceKind::Water || kind == FaceKind::Sea {
-                let streak = hash_n(xi, 0.0, seed) < 0.3 || rr < 0.08;
-                let st = if streak { 3.0 } else { 1.0 + (n1 + 0.5).floor() };
-                let deep = kind == FaceKind::Sea;
-                s.set(tx, tr, rgb(tile(g).ramp.expect("a water ground has a ramp")[st.min(3.0) as usize]), 0.0, 1.0, 0.15, 0.0, if streak { Some([40.0, 70.0, 90.0]) } else { None }, if deep { MAT::WATER } else { MAT::FALL });
-                continue;
-            }
-            if kind == FaceKind::Lava {
-                let streak = hash_n(xi, 0.0, seed) < 0.45;
-                let ramp = tile(g).ramp.expect("a lava ground has a ramp");
-                s.set(tx, tr, rgb(ramp[if streak { 3 } else { 2 }]), 0.0, 1.0, 0.0, 0.0, Some(if streak { [255.0, 150.0, 40.0] } else { [190.0, 60.0, 10.0] }), MAT::LAVA);
-                continue;
-            }
-            let ramp = face_ramp(kind);
-            let top = ramp.len() as f64 - 1.0;
-            let mut st: f64;
-            let (mut nx, mut nz) = (0.0, 0.0);
-            if kind == FaceKind::Brick {
-                let row = (ri / 5.0).floor();
-                let off = (row as i64 & 1) as f64 * 4.0;
-                let bx = ((xi + off) / 8.0).floor();
-                let (gx, gy) = (x + off - bx * 8.0, r - row * 4.0); // grout lines centred on 0
-                let grout = gx < 0.5 || gy < 0.5;
-                st = if grout { 0.0 } else { 1.0 + hash_n(bx, row, seed) * 2.0 };
-                if gy < 1.5 && !grout {
-                    nz = 0.6;
-                    st += 0.6;
-                }
-                if gx < 1.5 && !grout {
-                    nx = -0.5;
-                }
-            } else if kind == FaceKind::Wood {
-                let post = (1.5..4.5).contains(&x) || (10.5..13.5).contains(&x);
-                st = if post { 2.0 } else { 0.0 };
-                // between the posts: the dark gap under the bridge deck
-                if !post {
-                    s.set(tx, tr, if r < 2.5 { [20.0, 12.0, 6.0] } else { [10.0, 18.0, 30.0] }, 0.0, 1.0, 0.0, 0.0, None, 0.0);
-                    continue;
-                }
-                // round posts: the normal turns smoothly across the post (-0.6, 0, 0.6 on the three 1x columns)
-                let pu = if x < 8.0 { x - 3.0 } else { x - 12.0 };
-                nx = if pu < -0.5 { -0.6 } else if pu >= 0.5 { 0.6 } else { 0.0 };
-                if scale > 1.0 {
-                    nx = pu * 0.6;
-                }
-            } else if kind == FaceKind::Stairs {
-                // treads and risers across the run, one step every STEP_PX down the face: the tread
-                // looks up (lit, its front edge brightest), the riser under it looks out and is in shade
-                let k = (r / STEP_PX).floor();
-                let u = r - k * STEP_PX;
-                let tread = u < STEP_PX - 1.0;
-                st = if tread { 2.6 + (hash_n((xi as i64 >> 2) as f64, k, seed) - 0.5) * 0.8 + (n1 - 0.5) * 0.6 } else { 0.6 };
-                if tread {
-                    nz = 0.9;
-                    if u >= STEP_PX - 2.0 {
-                        st += 1.0; // the nosing
-                    }
-                }
-            } else if kind == FaceKind::Cloud {
-                st = 2.0 + (n1 - 0.5) * 2.0;
-                nz = -0.3;
-            } else {
-                // rock strata with blocky ledges
-                // band ids and their offsets are design features: picked per design pixel row / 4 px column group
-                let jo = hash_n((xi as i64 >> 2) as f64, 3.0, seed);
-                let band = ((ri + jo * 3.0) / 5.0).floor();
-                let lt = pmod(r + (jo * 3.0).floor(), 5.0);
-                let band_top = !(0.5..4.5).contains(&lt);
-                st = top * 0.5 + (hash_n(band, (xi as i64 >> 3) as f64, seed) - 0.5) * 1.6 + (n1 - 0.5) * 1.2;
-                if band_top {
-                    nz = 0.8;
-                    st += 1.2;
-                }
-                if rr < 0.05 {
-                    st -= 1.5;
-                }
-                // cracks: a 1 px column at 1x; at finer scales thinner and wandering a little
-                let cxw = x + band * 3.0 + if scale > 1.0 { 0.3 * libm::sin(r * 0.9 + band * 1.7) } else { 0.0 };
-                let ck = (cxw / 7.0 + 0.5).floor();
-                let crack = (cxw - ck * 7.0).abs() < (if scale > 1.0 { 0.35 } else { 0.5 }) && hash_n(band, ck * 7.0 - band * 3.0, seed) < 0.5;
-                if crack {
-                    st -= 2.0;
-                    nx = 0.5;
-                }
-            }
-            st = top.min((st + 0.5).floor()).max(0.0);
-            s.set(tx, tr, rgb(ramp[st as usize]), nx, 1.0, nz, 0.0, None, if kind == FaceKind::Cloud { MAT::CLOUD } else { 0.0 });
-        }
-    }
-    s
 }
 
 #[cfg(test)]

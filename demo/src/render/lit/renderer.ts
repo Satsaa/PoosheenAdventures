@@ -10,7 +10,6 @@
 // Per frame: screen G-buffer (overview + chunks + dynamic object sprites) -> toon-banded lighting with
 // coloured point lights (culled by a spatial grid) and height-field shadows -> additive particles ->
 // bloom -> grade/vignette composite.
-import { resetWallSprites } from '../bake/walls';
 import type { DimId, Dimension, MapObject, World } from '../../core/types';
 import { T } from '../../core/types';
 import { CRYSTAL_LIGHT, prop, propKey, tile } from '../../content';
@@ -24,7 +23,6 @@ import { type Overview, type OverviewColors, type RGB, buildOverview, overviewPx
 import { hexRgb } from '../util';
 import { computeWater } from '../water';
 import { FLOATS, InstBuf, type Layout, buildStatic, layout, objectKey, standOf, staticFeatures, wallStyle } from './compose';
-import type { WallPatterns } from '../terrain';
 import { type Prog, delFramebuffer, delTexture, framebuffer, glStats, program, texture } from './gl';
 import { type Light, LightGrid, type Mood, type Sun, moodFor, staticLights } from './lights';
 import { charAtlas } from '../bake/charAtlas';
@@ -339,7 +337,7 @@ export class LitRenderer {
     const gC: (RGB | null)[] = [], fC: (RGB | null)[] = [], dC = new Map<number, RGB | null>();
     return {
       ground: (g) => (gC[g] !== undefined ? gC[g]! : (gC[g] = avg('g:' + g, 'alb') ?? [90, 90, 90])),
-      face: (g) => (fC[g] !== undefined ? fC[g]! : (fC[g] = avg('f:' + g, 'alb', [3, 14]) ?? [40, 30, 30])),
+      face: (g) => (fC[g] !== undefined ? fC[g]! : (fC[g] = avg('wall:' + g, 'alb') ?? [40, 30, 30])),
       deco: (d, g) => {
         const ck = d * 32 + g;
         let c = dC.get(ck);
@@ -370,7 +368,6 @@ export class LitRenderer {
     this.world = world;
     this.seed = seed;
     this.freeDims();
-    resetWallSprites(this.sheet); // (every chunk is composed again for the new world, and bakes the pieces it needs)
   }
 
   /** Texels per tile for every texture (16, 32, 64 or 128). Call between frames: it drops what was composed, and the fog mask must be sent again. */
@@ -483,7 +480,7 @@ export class LitRenderer {
   }
 
   private drawSprites(inst: InstBuf, k: number, ox: number, oy: number, tw: number, th: number,
-    tex: WebGLTexture[] = this.atlas, occ: { lift: WebGLTexture } | null = null, fade = 1, shape: { lift: WebGLTexture; walls: WallPatterns } | null = null, texelsPerPx = 1) {
+    tex: WebGLTexture[], standing: boolean, fade: number, texelsPerPx: number) {
     if (!inst.n) return;
     const gl = this.gl, p = this.pSprite;
     gl.useProgram(p.p);
@@ -494,33 +491,18 @@ export class LitRenderer {
     gl.uniform1i(p.u.uA, 0);
     gl.uniform1i(p.u.uN, 1);
     gl.uniform1i(p.u.uE, 2);
-    gl.uniform1i(p.u.uOccOn, occ ? 1 : 0);
-    gl.uniform1f(p.u.uDepthOn, occ ? 1 : 0);
+    gl.uniform1i(p.u.uOccOn, standing ? 1 : 0);
+    gl.uniform1f(p.u.uDepthOn, standing ? 1 : 0);
     gl.uniform1f(p.u.uFade, fade);
-    gl.uniform1f(p.u.uMip, occ && this.mipSprites ? 1 : 0);
+    gl.uniform1f(p.u.uMip, standing && this.mipSprites ? 1 : 0);
     gl.uniform1f(p.u.uS, texelsPerPx);
     // the resolution slider is in px per tile; a block is how many of the sprite's texels one of those px takes
-    gl.uniform1f(p.u.uBlock, occ ? Math.max(1, (16 * texelsPerPx) / this.spriteRes) : 1);
+    gl.uniform1f(p.u.uBlock, standing ? Math.max(1, (16 * texelsPerPx) / this.spriteRes) : 1);
     gl.uniform3f(p.u.uOutline, this.outlineK[0], this.outlineK[1], this.outlineK[2]);
-    if (occ) {
-      gl.activeTexture(gl.TEXTURE3);
-      gl.bindTexture(gl.TEXTURE_2D, this.occTex);
-      gl.activeTexture(gl.TEXTURE4);
-      gl.bindTexture(gl.TEXTURE_2D, occ.lift);
-      gl.uniform1i(p.u.uOcc, 3);
-      gl.uniform1i(p.u.uLift, 4);
-    }
-    if (shape) {
-      // static terrain: blend heights of the ground textures (height-blended transitions)
+    if (!standing) {
       gl.activeTexture(gl.TEXTURE5);
       gl.bindTexture(gl.TEXTURE_2D, this.topTex);
       gl.uniform1i(p.u.uHB, 5);
-      // the per-tile lifts and the wall pattern shape the sloped sides
-      gl.activeTexture(gl.TEXTURE4);
-      gl.bindTexture(gl.TEXTURE_2D, shape.lift);
-      gl.uniform1i(p.u.uLift, 4);
-      gl.uniform4fv(p.u.uWallP, shape.walls.main);
-      gl.uniform4fv(p.u.uWallL, shape.walls.lip);
     }
     gl.uniform2f(p.u.uOff, ox, oy);
     gl.uniform1f(p.u.uK, k);
@@ -558,13 +540,12 @@ export class LitRenderer {
       y1: Math.ceil((y1px - lay.top + lay.maxLiftPx + 80) / TILE_PX) + 1,
     };
     buildStatic(d.dim, lay, this.sheet, this.seed, rect, this.chunkInst);
-    this.syncAtlas(); // wall tiles baked for this chunk go to the GPU before it is drawn
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
     gl.viewport(0, 0, T, T);
     gl.disable(gl.BLEND);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
-    this.drawSprites(this.chunkInst, S, -cx * T, -cy * T, T, T, this.atlas, null, 1, { lift: d.liftTex, walls: lay.walls! }, S);
+    this.drawSprites(this.chunkInst, S, -cx * T, -cy * T, T, T, this.atlas, false, 1, S);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     // mipmaps of albedo, normal + height and emission, for zoomed-out views (the tile ids are never filtered)
     for (let i = 0; i < 3; i++) { gl.bindTexture(gl.TEXTURE_2D, tex[i]); gl.generateMipmap(gl.TEXTURE_2D); }
@@ -847,8 +828,8 @@ export class LitRenderer {
       gl.depthFunc(gl.LESS);
       gl.depthMask(true);
       gl.clear(gl.DEPTH_BUFFER_BIT);
-      this.drawSprites(pi, k, offX, offY, iw, ih, this.sprTex, { lift: d.liftTex }, fade, null, spr.scale);
-      this.drawSprites(ai, k, offX, offY, iw, ih, this.charTex, { lift: d.liftTex }, fade, null, texS);
+      this.drawSprites(pi, k, offX, offY, iw, ih, this.sprTex, true, fade, spr.scale);
+      this.drawSprites(ai, k, offX, offY, iw, ih, this.charTex, true, fade, texS);
       gl.disable(gl.DEPTH_TEST);
     }
 
@@ -1043,6 +1024,9 @@ export class LitRenderer {
     gl.uniform1f(pl.u.uFresh, f.fresh);
     gl.uniform1f(pl.u.uHdr, this.hdr ? 1 : 0.5);
     gl.uniform1f(pl.u.uRock, mood.rock);
+    gl.activeTexture(gl.TEXTURE11);
+    gl.bindTexture(gl.TEXTURE_2D, d.liftTex);
+    gl.uniform1i(pl.u.uLift, 11);
     if (gd) {
       // blur level: about 2 css px of the ghost overview per screen px
       const gScale = gd.ov.opx / TILE_PX;
@@ -1088,7 +1072,10 @@ export class LitRenderer {
       nl = Math.min(MAX_LIGHTS, act.length);
       for (let i = 0; i < nl; i++) {
         const { l, w } = act[i];
-        this.lp.set([l.x, l.y, l.z, l.r], i * 4);
+        // Scale the ground under a light by the layer depth, keeping its height above that ground.
+        const tx = Math.floor(l.x), ty = Math.floor(l.y);
+        const ground = tx >= 0 && ty >= 0 && tx < f.dim.w && ty < f.dim.h ? standOf(lay, ty*f.dim.w+tx)/TILE_PX : 0;
+        this.lp.set([l.x, l.y, l.z + ground*(depth-1), l.r], i * 4);
         this.lc.set([l.c[0] * w, l.c[1] * w, l.c[2] * w, l.pulse], i * 4);
       }
       litStats.lightsActive = nl;
@@ -1231,7 +1218,6 @@ export class LitRenderer {
     this.atlas = [s.albedo, s.normal, s.emissive].map((d) => texture(gl, s.w, s.h, { data: new Uint8Array(d.buffer, d.byteOffset, d.byteLength) }));
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
     this.topTex = texture(gl, s.w, s.h, { internal: gl.RG8, format: gl.RG, data: s.top });
-    if (s.dirty) s.dirty.length = 0;
     this.charTex.forEach((t) => delTexture(gl, t));
     const ca = charAtlas(S);
     this.charTex = [0, 1, 2].map(() => texture(gl, ca.w, ca.h));
@@ -1292,26 +1278,6 @@ export class LitRenderer {
       }
       up.length = 0;
     }
-    const sh = this.sheet;
-    if (!sh.dirty || !sh.dirty.length) return;
-    const gl = this.gl;
-    gl.pixelStorei(gl.UNPACK_ROW_LENGTH, sh.w);
-    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-    for (const r of sh.dirty) {
-      gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, r.x);
-      gl.pixelStorei(gl.UNPACK_SKIP_ROWS, r.y);
-      const layers = [sh.albedo, sh.normal, sh.emissive];
-      for (let i = 0; i < 3; i++) {
-        gl.bindTexture(gl.TEXTURE_2D, this.atlas[i]);
-        gl.texSubImage2D(gl.TEXTURE_2D, 0, r.x, r.y, r.w, r.h, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(layers[i].buffer));
-      }
-      gl.bindTexture(gl.TEXTURE_2D, this.topTex);
-      gl.texSubImage2D(gl.TEXTURE_2D, 0, r.x, r.y, r.w, r.h, gl.RG, gl.UNSIGNED_BYTE, sh.top);
-    }
-    gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0);
-    gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, 0);
-    gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
-    sh.dirty.length = 0;
   }
 
   /** upload character frames baked since the last frame */

@@ -2,13 +2,12 @@
 //! (`buildStatic` on the atlas), and the pieces checked against the rules for walls, diagonals and
 //! water. (The `SPECK` and `BODY` printouts, debugging aids, are left out.)
 
-use bake::walls::{reset_wall_sprites, WallBaker, WallStats};
 use bake::AssetSheet;
 use content::{tile, T};
 use pcore::types::{DimKind, Dimension, World};
 use render::compose::{build_static, layout, FLOATS};
 use render::terrain::compute_ve;
-use shape::shape::{corner_at, field_of, kind_at, lift_at, surface, thin_at, wall_style, Corners, KIND};
+use shape::shape::{corner_at, field_of, kind_at, lift_at, lows_of, over_info, surface, thin_at, wall_style, Corners, Field, KIND};
 use std::collections::{HashMap, HashSet};
 
 macro_rules! tot {
@@ -28,13 +27,12 @@ tot!(
 );
 
 /// One world's counts: `tot`, the corners by kind of map (`all`, `uncut`, in first-seen order) and
-/// the wall pieces baked.
+/// the wall frame, fog and shoreline counts.
 #[derive(Default)]
 pub struct WorldTot {
     pub tot: Tot,
     pub all: Vec<(String, f64)>,
     pub uncut: Vec<(String, f64)>,
-    pub walls: WallStats,
 }
 
 pub fn bump(m: &mut Vec<(String, f64)>, k: &str, n: f64) {
@@ -61,33 +59,29 @@ fn kind_name(k: DimKind) -> String {
     super::name_of(&k)
 }
 
-/// The world's terrain composed on a copy of the atlas, as the TS composes it after `resetWallSprites`.
-pub fn measure(world: &World, base: &AssetSheet) -> WorldTot {
-    let mut sheet = base.clone();
-    reset_wall_sprites(&mut sheet);
-    let mut baker = WallBaker::default();
+/// Compose on the same immutable game atlas used by the renderer.
+pub fn measure(world: &World, sheet: &AssetSheet) -> WorldTot {
     let mut out = WorldTot::default();
-    for dim in &world.dims {
-        measure_dim(dim, &mut sheet, &mut baker, &mut out);
-    }
-    out.walls = baker.stats;
+    for dim in &world.dims { measure_dim(dim,sheet,&mut out); }
     out
 }
 
-fn measure_dim(dim: &Dimension, sheet: &mut AssetSheet, baker: &mut WallBaker, out: &mut WorldTot) {
+fn measure_dim(dim: &Dimension, sheet: &AssetSheet, out: &mut WorldTot) {
     let tot = &mut out.tot;
     let (w, h) = (dim.w as i64, dim.h as i64);
     let n = w * h;
     let ve = compute_ve(dim);
     let lay = layout(dim, &ve.ve, ve.void_elev);
-    let st = build_static(dim, &lay, sheet, baker, 1.0, None, None);
-    let wl: HashSet<u64> = sheet.walls.values().map(|f| key(f.y * 65536.0 + f.x)).collect();
+    let st = build_static(dim, &lay, sheet, 1.0, None, None);
+
     let dg = frames_of(sheet, "dg:");
     let lkind = lay.kind.as_ref().expect("the layout's kinds");
     let g = &dim.ground;
     let lift = |i: i64| lift_at(dim, i as usize);
     let cut = |i: i64| dim.cut.as_ref().is_some_and(|c| c[i as usize] != 0);
     let mut wall_at: HashMap<i64, [f64; 2]> = HashMap::new();
+    let field = Field::of_arrays(w as i32, h as i32, &lay.lift_px, lkind, lay.walls.unwrap());
+    let fits = lay.fits.as_ref().unwrap();
     let mut half_at = HashSet::new();
     let ground_frames: HashMap<u64,u8> = content::GROUND_IDS.iter().flat_map(|&g| {
         sheet.frames[&format!("g:{g}")].iter().map(move |fr| (key(fr.y*65536.0 + fr.x), g))
@@ -100,19 +94,22 @@ fn measure_dim(dim: &Dimension, sheet: &mut AssetSheet, baker: &mut WallBaker, o
         let v = |q: usize| f64::from(f[o + q]);
         let x = (v(0) / 16.0 + 0.5).floor();
         let y = ((v(1) - lay.top) / 16.0 + 0.5).floor();
-        if v(2) != 16.0 || v(3) != 16.0 || x < 0.0 || y < 0.0 || x >= dim.w as f64 || y >= dim.h as f64 {
+        if x < 0.0 || y < 0.0 || x >= dim.w as f64 || y >= dim.h as f64 { continue; }
+        let t = (y * dim.w as f64 + x) as i64;
+        if v(11) == render::compose::auto::WALLFACE as f64 {
+            let g=g[t as usize];
+            let material=tile(g).face_ground.unwrap_or(g);
+            let shape = (v(15) as usize) >> 22;
+            if sheet.frames.get(&format!("wall:{material}")).and_then(|fs|fs.get(shape)).is_some_and(|f|f.x==v(4)&&f.y==v(5)) {
+                wall_at.insert(t,[v(9),v(10)]);
+            } else {tot.wall_live+=1.0;}
             continue;
         }
-        let t = (y * dim.w as f64 + x) as i64;
-        if v(6) == -3.0 {
-            tot.wall_live += 1.0;
-        }
-        if wl.contains(&key(v(5) * 65536.0 + v(4))) {
-            wall_at.insert(t, [v(9), v(10)]);
-        }
+        if v(6) == -3.0 { tot.wall_live+=1.0; }
+        if v(2) != 16.0 || v(3) != 16.0 {continue;}
         if let Some(&material) = ground_frames.get(&key(v(5)*65536.0 + v(4))) {
             if bases[t as usize] == T::VOID { bases[t as usize] = material; }
-            if v(6) <= -4.0 && ((-4.0-v(6)) as i32 >> 12) & 3 == 0 && !liquid(material) {
+            if v(6) <= -4.0 && v(7) >= 0.0 && ((-4.0-v(6)) as i32 >> 12) & 3 == 0 && !liquid(material) {
                 let receiver = (-4.0-v(6)) as u32 >> 20;
                 dry_wedges[t as usize] |= ((v(7) as u32 >> 4) & receiver & 15) as u8;
             }
@@ -125,8 +122,20 @@ fn measure_dim(dim: &Dimension, sheet: &mut AssetSheet, baker: &mut WallBaker, o
         let (x, y) = (i % w, i / w);
         let l = lift(i);
         let k = lkind[i as usize];
-        // ---- walls: every tile with a wall face on it is a baked piece, and takes the fog of lower ground it faces
+        // Each visible slope requires an authored wall frame. The flat low half of a cut belongs to its ground.
         if k & KIND::SLOPED != 0 && k & 3 == 0 {
+            if !wall_at.contains_key(&i) {
+                let j = i as usize;
+                let lows = lows_of(&field, x as i32, y as i32);
+                let (sx, sy) = (f64::from(fits[2*j])/255.0, f64::from(fits[2*j+1])/255.0);
+                let top = f64::from(lay.lift_px[j]);
+                if (0..16).any(|py| (0..16).any(|px| {
+                    let sample = over_info(top, &lows, f64::from(px)+0.5, f64::from(py)+0.5, sx, sy);
+                    sample.h > sample.low_l + 0.0001 && sample.h < top - 0.0001
+                })) {
+                    tot.wall_live += 1.0;
+                }
+            }
             if let Some(at) = wall_at.get(&i) {
                 tot.wall_baked += 1.0;
                 let j = at[1] * dim.w as f64 + at[0];

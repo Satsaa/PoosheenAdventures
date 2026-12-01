@@ -3,7 +3,7 @@
 // does not compare ids.
 export const T = {
   VOID: 0, GRASS: 1, SAND: 2, DIRT: 3, STONE: 4, SNOW: 5, WATER: 6, DEEP: 7,
-  FLOOR: 8, WALL: 9, CAVE: 10, CAVEWALL: 11, CLOUD: 12, PATH: 13, LAVA: 14, PLANK: 15, SWAMP: 16, MIST: 18,
+  FLOOR: 8, WALL: 9, CAVE: 10, CAVEWALL: 11, CLOUD: 12, PATH: 13, LAVA: 14, PLANK: 15, SWAMP: 16, MIST: 18, CHASM: 19, FLOATSTONE: 20,
 } as const;
 
 export const D = {

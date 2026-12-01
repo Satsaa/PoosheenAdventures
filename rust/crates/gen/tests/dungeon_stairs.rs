@@ -18,7 +18,8 @@ fn deep_chambers_have_staircases_at_their_doors_and_keep_the_ordinary_grid() {
     let mut stepped_mouths = 0;
     let mut sunken_passages = 0;
     let mut outside_stairs = 0;
-    for seed in 0..192 {
+    // Seed 1549 places upper ledges on both sides of the same underground passage.
+    for seed in (0..192).chain([1549]) {
         // A second layout enters the exterior room from the west, leaving its north ledge free.
         let cells = if seed % 2 == 0 { [7, 4, 3, 5, 1] } else { [8, 7, 6, 4, 5] };
         for (room, cell) in bp.rooms.iter_mut().zip(cells) {

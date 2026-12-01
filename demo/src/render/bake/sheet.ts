@@ -93,29 +93,6 @@ export interface AssetSheet {
   spareStart?: { x: number; y: number; rowH: number };
 }
 
-/** Place one more sprite into a sheet's free space (progressive baking). Returns false when full. */
-export function addToSheet(sheet: AssetSheet, key: string, s: Sprite): boolean {
-  const c = sheet.cursor!;
-  if (c.x + s.w + 1 > sheet.w) { c.x = 0; c.y += c.rowH + 1; c.rowH = 0; }
-  if (c.y + s.h > sheet.h) return false;
-  const px = c.x, py = c.y, W = sheet.w;
-  for (let r = 0; r < s.h; r++) {
-    const so = r * s.w * 4, d = ((py + r) * W + px) * 4;
-    sheet.albedo.set(s.alb.subarray(so, so + s.w * 4), d);
-    sheet.normal.set(s.nrm.subarray(so, so + s.w * 4), d);
-    sheet.emissive.set(s.emi.subarray(so, so + s.w * 4), d);
-    sheet.top.set(s.top.subarray(r * s.w * 2, (r + 1) * s.w * 2), ((py + r) * W + px) * 2);
-  }
-  c.x += s.w + 1;
-  c.rowH = Math.max(c.rowH, s.h);
-  let list = sheet.frames.get(key);
-  if (!list) sheet.frames.set(key, (list = []));
-  list.push({ x: px, y: py, w: s.w / s.scale, h: s.h / s.scale, ox: s.ox / s.scale, oy: s.oy / s.scale, ty: s.ty / s.scale, s: s.scale });
-  sheet.dirty!.push({ x: px, y: py, w: s.w, h: s.h });
-  sheet.version = (sheet.version || 0) + 1;
-  return true;
-}
-
 /** One sprite with its four layers, before packing. */
 export class Sprite {
   readonly alb: Uint8ClampedArray;

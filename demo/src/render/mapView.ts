@@ -38,9 +38,11 @@ export interface MapView {
   setState(s: MapState): void;
   setGhost(on: boolean): void;
   focus(x: number, y: number, zoom?: number): void;
+  canHookFlower(from: Point): boolean;
+  playerHookOrigin(flower: Point): Point | undefined;
   aim(from: Point, method: 'flower' | 'hookshot'): void;
   cancelAim(method?: 'flower' | 'hookshot'): boolean;
-  landAt(tile: Point | null): boolean | undefined;
+  landAt(tile: Point | null): 'miss' | 'landed' | MapObject | undefined;
   fitAll(): void;
   resize(): void;
   destroy(): void;
@@ -757,12 +759,15 @@ export function createMapView(canvas: HTMLCanvasElement, opts: MapViewOptions = 
       lz.push({ o, done, z, alpha: f.a, at: act ? { x: act.x, y: act.y } : undefined });
       vis.push({ o, x, y, fog: objFogged(o), done, a: f.a, act });
     }
-    if (flight) {
+    if (aim?.method === 'hookshot') {
+      const {x,y} = aim.from;
+      actors.push({kind:'hero', x, y, tile:y*d.w+x, dir:'s', clip:'idle', at:t, tint:[1,1,1], e:1, alpha:1});
+    } else if (flight) {
       const { from, to, start, method } = flight, dx = to.x - from.x, dy = to.y - from.y;
       const u = reduced || !G.animation ? 1 : clamp((t - start) / (method === 'flower' ? 0.75 : 0.35), 0, 1);
       const arc = method === 'flower' ? 4 * u * (1 - u) : 0;
       actors.push({ kind: 'hero', x: from.x + u * dx, y: from.y + u * dy - arc, tile: to.y * d.w + to.x,
-        dir: dx > 0 ? 'e' : dx < 0 ? 'w' : dy > 0 ? 's' : 'n', clip: 'idle', at: t, tint: [1, 1, 1], e: 1, alpha: 1 });
+        dir: dx > 0 ? 'e' : dx < 0 ? 'w' : dy > 0 ? 's' : 'n', clip: 'idle', at: t, tint: [1, 1, 1], e: 1, alpha: method === 'hookshot' ? 1 - u**6 : 1 });
     }
     let fresh = 0;
     if (!reduced && freshT0 >= 0) {
@@ -892,18 +897,34 @@ export function createMapView(canvas: HTMLCanvasElement, opts: MapViewOptions = 
     particles.clear();
   }
 
+  function crossingTargets(from: Point, method: 'flower' | 'hookshot'): number[] {
+    const d = dim;
+    if (!d || from.x < 0 || from.y < 0 || from.x >= d.w || from.y >= d.h) return [];
+    const i = from.y * d.w + from.x;
+    if (d.solid[i]) return [];
+    const gateObjects = d.objects.filter(o => o.kind === 'gate').map(o => o.y * d.w + o.x);
+    const gates = new Set([...(d.gateTiles ?? []), ...gateObjects]);
+    const range = method === 'flower' ? FLOWER_RANGE : HOOKSHOT_RANGE;
+    const targets = landings(d, i, range, j => gates.has(j) || (!d.solid[j] && d.zone[j] !== d.zone[i]));
+    if (method === 'flower') return targets;
+    const flowers = new Set(d.objects.filter(o => o.style === 'launch-flower').map(o => o.y*d.w + o.x));
+    return targets.filter(j => flowers.has(j));
+  }
+
   resize();
   initGL();
   return { setWorld, setDimension, setState, setGhost, focus, fitAll, resize, destroy, setGraphics, setTime,
+    playerHookOrigin(flower) {
+      if (!dim || flight?.method === 'hookshot') return;
+      const from = flight?.to ?? dim.objects.find(o => o.kind === 'start');
+      if (from && crossingTargets(from, 'hookshot').includes(flower.y * dim.w + flower.x)) return from;
+    },
+    canHookFlower(from) { return crossingTargets(from, 'hookshot').length > 0; },
     aim(from, method) {
-      if (!dim) return;
-      const d = dim, i = from.y * d.w + from.x;
-      const gateObjects = d.objects.filter(o => o.kind === 'gate').map(o => o.y * d.w + o.x);
-      const gates = new Set([...(d.gateTiles ?? []), ...gateObjects]);
-      const range = method === 'flower' ? FLOWER_RANGE : HOOKSHOT_RANGE;
-      const targets = landings(d, i, range, j => gates.has(j) || (!d.solid[j] && d.zone[j] !== d.zone[i]));
-      flight = undefined;
-      aim = { from, method, targets };
+      if (method === 'flower' && !(flight?.method === 'hookshot' && flight.to.x === from.x && flight.to.y === from.y)) {
+        flight = undefined;
+      }
+      aim = { from, method, targets: crossingTargets(from, method) };
     },
     cancelAim(method) {
       if (!aim || (method && aim.method !== method)) return false;
@@ -912,11 +933,16 @@ export function createMapView(canvas: HTMLCanvasElement, opts: MapViewOptions = 
     },
     landAt(to) {
       if (!aim || !dim) return;
-      if (!to || !aim.targets.includes(to.y * dim.w + to.x)) return false;
+      if (!to || !aim.targets.includes(to.y * dim.w + to.x)) return 'miss';
+      if (aim.method === 'flower' && flight?.method === 'hookshot' && !reduced && G.animation &&
+          flight.to.x === aim.from.x && flight.to.y === aim.from.y && t-flight.start < 0.35) return 'miss';
+      const picked = aim.method === 'hookshot'
+        ? dim.objects.find(o => o.style === 'launch-flower' && o.x === to.x && o.y === to.y) : 'landed';
+      if (!picked) return 'miss';
       flight = { from: aim.from, to, start: t, method: aim.method };
       aim = undefined;
       focus(to.x, to.y);
-      return true;
+      return picked;
     },
   };
 }

@@ -2,6 +2,41 @@ import { generateWorld } from './gen/index';
 import { T, D } from './core/types';
 import { tile } from './content';
 import { useSmallDefaults } from './core/settings';
+import { Rng } from './core/rng';
+import { chasmLayout } from './gen/flowers';
+
+// Exercise both a cavern surrounded by dry floor and a dungeon room with two distinct banks.
+for (const continuousShore of [false, true]) {
+  const width = 16, height = 12;
+  const approaches = [2 * width + 1, 3 * width + 1];
+  const free = Array.from({ length: width * height }, (_, i) => !approaches.includes(i));
+  const plan = chasmLayout(width, height, continuousShore, free, new Rng(91));
+  if (!plan) throw new Error('Expected the spacious flower chamber to fit');
+  if (approaches.some(i => plan.cells[i] !== 0 || plan.flowers.includes(i))) throw new Error('Flower chamber covered a door approach');
+  const islands = new Set(plan.cells.filter(id => id >= plan.banks));
+  const sizes = new Set<number>();
+  let nonrectangular = 0;
+  for (const id of islands) {
+    const cells = plan.cells.flatMap((v, i) => v === id ? [i] : []);
+    const xs = cells.map(i => i % width), ys = cells.map(i => Math.floor(i / width));
+    const box = (Math.max(...xs) - Math.min(...xs) + 1) * (Math.max(...ys) - Math.min(...ys) + 1);
+    sizes.add(cells.length);
+    if (box > cells.length) nonrectangular++;
+  }
+  for (let bank = 0; bank < plan.banks; bank++) {
+    if (plan.cells.filter(id => id === bank).length <= Math.max(...sizes)) throw new Error('Expected broad wall shelves');
+  }
+  if (islands.size < 3 || sizes.size < 2 || nonrectangular < 2) throw new Error('Expected varied floating island silhouettes');
+  if (continuousShore) {
+    const opening = plan.cells.flatMap((id, i) => id !== 0 ? [[i % width, Math.floor(i / width)]] : []);
+    const xs = opening.map(p => p[0]), ys = opening.map(p => p[1]);
+    const [west, east, north, south] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+    const cavityW = east - west + 1, cavityH = south - north + 1;
+    const narrowSides = [west, east].every(x => xs.filter(v => v === x).length <= Math.ceil(cavityH / 2));
+    const narrowEnds = [north, south].every(y => ys.filter(v => v === y).length <= Math.ceil(cavityW / 2));
+    if (opening.length * 100 > 84 * cavityW * cavityH || !narrowSides || !narrowEnds) throw new Error('Cavern outline lost its inlets');
+  }
+}
 useSmallDefaults();
 const N = Number(process.argv[2] ?? 200); let bad = 0; const why = new Map<string, number>();
 for (let i = 0; i < N; i++) {

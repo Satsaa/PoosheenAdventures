@@ -12,9 +12,23 @@ flat out vec4 vSrc;
 flat out vec4 vInst;
 flat out vec4 vTint;
 flat out vec2 vSize;
+out float vWallFraction;
+vec2 unpackPoint(float packedPoint) {
+  int v = int(packedPoint);
+  return vec2(v & 4095, v >> 12)/4095.0;
+}
 void main() {
-  vec2 p = (iDst.xy + aCorner * iDst.zw) * uK + uOff;
+  vec2 position = aCorner * iDst.zw;
+  vLocal = position;
+  vWallFraction = 0.0;
+  if (iInst.w == 16777216.0) {
+    // The usual four-vertex strip becomes one triangle by repeating its last vertex.
+    int i = aCorner.y > 0.5 ? 2 : aCorner.x > 0.5 ? 1 : 0;
+    position = 16.0*unpackPoint(i == 0 ? iDst.z : i == 1 ? iDst.w : iSrc.z);
+    vLocal = unpackPoint(iTint[i]);
+    vWallFraction = float((int(iSrc.w) >> (8*i)) & 255)/255.0;
+  }
+  vec2 p = (iDst.xy + position) * uK + uOff;
   gl_Position = vec4(p / uTarget * 2.0 - 1.0, 0.0, 1.0);
-  vLocal = aCorner * iDst.zw;
   vSrc = iSrc; vInst = iInst; vTint = iTint; vSize = iDst.zw;
 }

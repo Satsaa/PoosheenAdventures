@@ -20,130 +20,6 @@ void main() {
   gl_Position = vec4(p, 0.0, 1.0);
 }`;
 
-// ---------------------------------------------------------------- the shape of raised ground
-// Walls and cliffs are not boxes: toward lower ground they slope, with a run that depends on the
-// side. Under this renderer's projection (a point at height z is drawn z further up the screen) a
-// slope that rises away from the viewer shows a long face, one that rises toward the viewer a short
-// one, and with the right runs every side of a room shows its wall. The same function shapes the
-// drawn terrain and the height map that shadows are cast over, so light and picture agree.
-//   uLift: R = lift of the tile in px, G = kind (0 ground, 1 void, 2 liquid; +4 lip; +8 has slopes; +16 walkable; +32 corner cut at 45 degrees),
-//          B, A = how much the tile's faces are scaled sideways / up-down so a top is always left
-//   uWallP / uWallL: the pattern and its "lip" variant: (south, unused, north, sideways), how far
-//   into the raised ground each face reaches, in px.
-const TERRAIN_SHAPE = `
-uniform sampler2D uLift;
-uniform vec4 uWallP, uWallL;
-// the 7 x 7 tiles around the loaded one (index j * 7 + i, the tile itself is 24)
-float nbL[49];
-float nbK[49];
-vec2 nbFit;
-// cut halves of tiles cut at 45 degrees near the loaded one: rect origin (px), corner point (px), low level, runs
-vec2 cgO[10]; vec2 cgC[10]; float cgL[10]; vec2 cgR[10]; float cgS[10];
-int cgN;
-float runOf(bool sideways, bool south, float kq, float dL, bool lip, bool walk) {
-  if (kq > 1.5 && dL <= 4.0) return 4.0;   // a bank into water or lava on its own level
-  if (walk) return 0.0;
-  vec4 W = lip ? uWallL : uWallP;
-  return min(48.0, sideways ? W.w : south ? W.x : W.z);
-}
-void loadNb(ivec2 t) {
-  ivec2 sz = textureSize(uLift, 0);
-  nbFit = texelFetch(uLift, clamp(t, ivec2(0), sz - 1), 0).ba;
-  for (int j = 0; j < 7; j++) for (int i = 0; i < 7; i++) {
-    ivec2 q = t + ivec2(i - 3, j - 3);
-    float L = 0.0, K = 1.0;
-    if (q.x >= 0 && q.y >= 0 && q.x < sz.x && q.y < sz.y) { vec4 v = texelFetch(uLift, q, 0); L = v.r * 255.0; K = floor(v.g * 255.0 + 0.5); }
-    nbL[j * 7 + i] = L; nbK[j * 7 + i] = K;
-  }
-  // (the twin of cutsOf() and the cut lows of lowsOf() in core/shape.ts)
-  cgN = 0;
-  float L = nbL[24], K = nbK[24];
-  if (mod(K, 4.0) > 0.5) return;
-  bool walk = mod(K, 32.0) >= 15.5, lip = mod(K, 8.0) >= 3.5;
-  for (int j = 1; j < 6; j++) for (int i = 1; i < 6; i++) {
-    int n = j * 7 + i;
-    if (nbK[n] < 31.5 || mod(nbK[n], 4.0) > 0.5 || nbL[n] < L) continue;
-    float top = nbL[n];
-    for (int c = 0; c < 4; c++) {
-      int sx = c < 2 ? 1 : -1, sy = (c == 1 || c == 2) ? 1 : -1;
-      int na = n + sx, nb = n + sy * 7;
-      float ka = mod(nbK[na], 4.0), kb = mod(nbK[nb], 4.0);
-      if ((ka > 0.5 && ka < 1.5) || (kb > 0.5 && kb < 1.5) || nbL[na] >= top || nbL[nb] >= top) continue;
-      float Lc = max(nbL[na], nbL[nb]);
-      bool bank = (ka > 1.5 || kb > 1.5) && top - Lc <= 4.0;
-      if (Lc >= L || (walk && !bank) || cgN >= 10) continue;
-      float kc = bank ? 2.0 : 0.0;
-      vec2 o = vec2(float(i - 3), float(j - 3)) * 16.0;
-      cgO[cgN] = o; cgC[cgN] = o + vec2(sx > 0 ? 16.0 : 0.0, sy > 0 ? 16.0 : 0.0); cgL[cgN] = Lc;
-      cgR[cgN] = vec2(runOf(true, false, kc, L - Lc, lip, walk), runOf(false, sy > 0, kc, L - Lc, lip, walk));
-      cgS[cgN] = float(c);
-      cgN++;
-    }
-  }
-}
-// Surface lift (px) at point p (px, relative to the centre tile's corner) of the loaded tile.
-// dir: 0 top, 1 faces south, 2 faces north, 3 faces west, 4 faces east, 5..8 a 45 degree cut that
-// faces NE, SE, SW, NW; lowL: the ground it rises from.
-// (the twin of over() in core/shape.ts. How much a tile's faces are scaled so that a top
-// is always left is worked out there, once per tile, and arrives in the lift texture.)
-float terrH(vec2 p, out int dir, out float lowL, out float run) {
-  float L = nbL[24], K = nbK[24];
-  dir = 0; lowL = L; run = 0.0;
-  if (mod(K, 4.0) > 0.5) return L;
-  bool walk = mod(K, 32.0) >= 15.5;   // walkable ground: only banks into liquid beside it
-  bool lip = mod(K, 8.0) >= 3.5;
-  float sx = nbFit.x, sy = nbFit.y;
-  float h = L;
-  for (int j = 0; j < 7; j++) for (int i = 0; i < 7; i++) {
-    int n = j * 7 + i;
-    if (n == 24) continue;
-    float Lq = nbL[n];
-    if (Lq >= L) continue;
-    float kq = mod(nbK[n], 4.0);
-    if (kq > 0.5 && kq < 1.5) continue;
-    float dL = L - Lq;
-    if (walk && (kq < 1.5 || dL > 4.0)) continue;
-    if (i != 3 && j != 3) {
-      // past two tiles cut at 45 degrees: the wall there is their diagonal, not a square corner
-      int na = n - (j > 3 ? 7 : -7), nb = n - (i > 3 ? 1 : -1);
-      if (nbK[na] >= 31.5 && nbK[nb] >= 31.5 && nbL[na] >= L && nbL[nb] >= L) continue;
-    }
-    float ox = float(i - 3) * 16.0, oy = float(j - 3) * 16.0;
-    float gx = max(max(ox - p.x, p.x - (ox + 16.0)), 0.0);
-    float gy = max(max(oy - p.y, p.y - (oy + 16.0)), 0.0);
-    float rx = runOf(true, false, kq, dL, lip, walk) * sx;
-    float ry = runOf(false, j > 3, kq, dL, lip, walk) * sy;
-    float dx = gx <= 0.0 ? 0.0 : (rx < 0.25 ? 9.0 : gx / rx);
-    float dy = gy <= 0.0 ? 0.0 : (ry < 0.25 ? 9.0 : gy / ry);
-    float hq = Lq + dL * min(max(dx, dy), 1.0);
-    if (hq < h) {
-      h = hq; lowL = Lq;
-      if (dx >= dy) { dir = i < 3 ? 3 : 4; run = rx; } else { dir = j > 3 ? 1 : 2; run = ry; }
-    }
-  }
-  for (int c = 0; c < 10; c++) {
-    if (c >= cgN) break;
-    vec2 o = cgO[c];
-    float gx = max(max(o.x - p.x, p.x - (o.x + 16.0)), 0.0);
-    float gy = max(max(o.y - p.y, p.y - (o.y + 16.0)), 0.0);
-    float rx = cgR[c].x * sx, ry = cgR[c].y * sy;
-    float dx = gx <= 0.0 ? 0.0 : (rx < 0.25 ? 9.0 : gx / rx);
-    float dy = gy <= 0.0 ? 0.0 : (ry < 0.25 ? 9.0 : gy / ry);
-    float rd = rx + ry, past = abs(p.x - cgC[c].x) + abs(p.y - cgC[c].y) - 16.0;
-    float dd = past <= 0.0 ? 0.0 : (rd < 0.25 ? 9.0 : past / rd);
-    float d = max(max(dx, dy), dd);
-    float hq = cgL[c] + (L - cgL[c]) * min(d, 1.0);
-    if (hq < h) {
-      h = hq; lowL = cgL[c];
-      if (dd >= max(dx, dy)) { dir = 5 + int(cgS[c]); run = rd * 0.354; }
-      else if (dx >= dy) { dir = cgO[c].x < 0.0 ? 3 : 4; run = rx; } else { dir = cgO[c].y > 0.0 ? 1 : 2; run = ry; }
-    }
-  }
-  return h;
-}
-`;
-
-// ---------------------------------------------------------------- sprite instances -> G-buffer
 export const SPRITE_VS = `#version 300 es
 layout(location=0) in vec2 aCorner;
 layout(location=1) in vec4 iDst;   // x, y, w, h (source px)
@@ -158,19 +34,41 @@ flat out vec4 vSrc;
 flat out vec4 vInst;
 flat out vec4 vTint;
 flat out vec2 vSize;
+out float vWallFraction;
+vec2 unpackPoint(float packedPoint) {
+  int v = int(packedPoint);
+  return vec2(v & 4095, v >> 12)/4095.0;
+}
 void main() {
-  vec2 p = (iDst.xy + aCorner * iDst.zw) * uK + uOff;
+  vec2 position = aCorner * iDst.zw;
+  vLocal = position;
+  vWallFraction = 0.0;
+  if (iInst.w == 16777216.0) {
+    // The usual four-vertex strip becomes one triangle by repeating its last vertex.
+    int i = aCorner.y > 0.5 ? 2 : aCorner.x > 0.5 ? 1 : 0;
+    position = 16.0*unpackPoint(i == 0 ? iDst.z : i == 1 ? iDst.w : iSrc.z);
+    vLocal = unpackPoint(iTint[i]);
+    vWallFraction = float((int(iSrc.w) >> (8*i)) & 255)/255.0;
+  }
+  vec2 p = (iDst.xy + position) * uK + uOff;
   gl_Position = vec4(p / uTarget * 2.0 - 1.0, 0.0, 1.0);
-  vLocal = aCorner * iDst.zw;
   vSrc = iSrc; vInst = iInst; vTint = iTint; vSize = iDst.zw;
 }`;
 
 export const SPRITE_FS = HDR + `
 uniform sampler2D uA, uN, uE;
-uniform sampler2D uOcc;          // terrain tile ids of the screen (copied)
 uniform sampler2D uHB;           // terrain sheet: G = each ground texel's blend height (terrain draws only)
 uniform int uOccOn;
-` + TERRAIN_SHAPE + `
+void faceGeo(int dir, float frac, float dL, float run, inout vec4 oT, inout vec4 oE) {
+  float dist = frac * run / 16.0;
+  int lean = clamp(int(floor(atan(dL, max(run, 0.01)) / 1.5707963 * 30.0 + 0.5)), 0, 30) + 1;
+  oT.b = float(int(oT.b * 255.0 + 0.5) | 128) / 255.0;
+  oT.a = float((dir - 1) * 32 + lean) / 255.0;
+  int m = int(oE.a * 255.0 + 0.5) & 15;
+  oE.a = float(m + clamp(int(floor(dist * 2.0 + 0.5)), 0, 15) * 16) / 255.0;
+}
+
+
 uniform float uFade;             // detail fade (dithered)
 uniform float uMip;              // 1: average the texels under a screen pixel when zoomed out
 uniform float uBlock;            // texels of the sprite per drawn sprite pixel (1 = as baked)
@@ -178,6 +76,7 @@ uniform float uS;                // texels per px of the sprites in this draw (t
 uniform float uK;
 uniform float uDepthOn;
 uniform vec3 uOutline;          // rim strength: creatures, objects, props
+in float vWallFraction;
 in vec2 vLocal;
 flat in vec4 vSrc;
 flat in vec4 vInst;
@@ -220,75 +119,109 @@ float materialDistance(vec2 local, ivec3 rows) {
   return d;
 }
 
+// A one-cell route is a stroke through the midpoints it shares with its neighbours.
+// A staircase's consecutive bends form one straight 45-degree line. Corner-only
+// neighbours meet at their common vertex. At a junction each branch meets the centre.
+bool pathAt(int mask, ivec2 q) { return (mask & (1 << ((q.y+2)*5+q.x+2))) != 0; }
+
+float segmentDistance(vec2 p, vec2 a, vec2 b) {
+  vec2 ab = b-a;
+  return length(p-a-ab*clamp(dot(p-a,ab)/max(dot(ab,ab),0.0001),0.0,1.0));
+}
+
+float pathDistance(vec2 local, int mask) {
+  vec2 p = local-8.0;
+  ivec2 side = ivec2(p.x < 0.0 ? -1 : 1,p.y < 0.0 ? -1 : 1);
+  // A filled 2x2 block has a solid interior between its four centres.
+  if (pathAt(mask,ivec2(0)) && pathAt(mask,ivec2(side.x,0)) &&
+      pathAt(mask,ivec2(0,side.y)) && pathAt(mask,side)) return 0.0;
+  const ivec2 dirs[8] = ivec2[8](ivec2(0,-1),ivec2(1,0),ivec2(0,1),ivec2(-1,0),
+                                   ivec2(1,-1),ivec2(1,1),ivec2(-1,1),ivec2(-1,-1));
+  float d = 32.0;
+  for (int iy=0;iy<2;iy++) for (int ix=0;ix<2;ix++) {
+    ivec2 cell = side*ivec2(ix,iy);
+    if (!pathAt(mask,cell)) continue;
+    vec2 q = p-16.0*vec2(cell), a=vec2(0.0), b=vec2(0.0);
+    int links=0;
+    float branch=32.0;
+    for (int k=0;k<8;k++) {
+      ivec2 dir=dirs[k];
+      if (!pathAt(mask,cell+dir)) continue;
+      if (k>=4 && (pathAt(mask,cell+ivec2(dir.x,0)) || pathAt(mask,cell+ivec2(0,dir.y)))) continue;
+      vec2 end=8.0*vec2(dir);
+      if (links==0) a=end; else b=end;
+      links++;
+      branch=min(branch,segmentDistance(q,vec2(0.0),end));
+    }
+    d=min(d,links>2 ? branch : segmentDistance(q,a,b));
+  }
+  return d;
+}
+
+float terrainGrain(ivec2 cell) {
+  uint h=uint(cell.x)*1597334677u ^ uint(cell.y)*3812015801u;
+  h=(h^(h>>16))*2246822519u;
+  return float(h>>16)/65535.0;
+}
+
+float terrainRelief(vec2 world) {
+  // Sub-tile ledges and gravel are stationary across tile, chunk and atlas boundaries.
+  vec2 v=world/3.5, f=fract(v); f=f*f*(3.0-2.0*f);
+  ivec2 c=ivec2(floor(v));
+  float ridge=mix(mix(terrainGrain(c),terrainGrain(c+ivec2(1,0)),f.x),
+                  mix(terrainGrain(c+ivec2(0,1)),terrainGrain(c+ivec2(1,1)),f.x),f.y);
+  return (ridge-0.5)*2.1+(terrainGrain(ivec2(floor(world)))-0.5)*0.55;
+}
+
 void main() {
   ivec2 lp = clamp(ivec2(floor(vLocal)), ivec2(0), ivec2(vSize) - 1);
   int flags = int(vInst.w + 0.5);
-  if (vSrc.z == -3.0) {
-    // ---- the wall faces of raised ground. The map is a flat grid: this instance covers its own
-    // tile, and each pixel shows the surface right there (the top itself is the tile's own sprite).
-    loadNb(ivec2(int(vInst.y + 0.5), int(vInst.z + 0.5)));
-    float L = nbL[24];
-    // (px of the tile grid, with the texel's own sub-px position when the terrain is baked finer)
-    vec2 tc = (floor(vLocal * uS) + 0.5) / uS;
-    float px = tc.x, ys = tc.y - L;
-    int dir = 0; float lowL = L, run = 0.0;
-    float hh = terrH(tc, dir, lowL, run);
-    if (hh >= L - 0.3) discard;
-    float dL = max(L - lowL, 0.01);
-    float frac = clamp((hh - lowL) / dL, 0.0, 1.0);
-    // the cut half of a tile cut at 45 degrees is the lower ground itself: that ground is drawn
-    // under this tile, and shows where the wall has come all the way down
-    if (dir >= 5 && frac < 0.02) discard;
-    // how long the face is on screen, to lay the texture down it at an even scale
-    int cutDir = dir;                              // 5 NE, 6 SE, 7 SW, 8 NW: laid out like the south or north face they lean toward
-    if (dir >= 5) dir = (dir == 6 || dir == 7) ? 1 : 2;
-    float ext = max(run, 2.0);
-    float down = (1.0 - frac) * ext;
-    float py2 = tc.y;
-    float along = (cutDir == 5 || cutDir == 7) ? px + py2 : (cutDir == 6 || cutDir == 8) ? px - py2 : (dir <= 2 ? px : py2);
-    float uF = mod(along, 16.0);
-    float levels = max(1.0, floor(dL / 6.4 + 0.2));
-    float vF = fract(min((1.0-frac)*levels, levels-0.00001)) * 16.0;
-    ivec2 st2 = ivec2(vSrc.xy) + ivec2(floor(vec2(uF, vF) * uS));
-    vec4 a2 = texelFetch(uA, st2, 0);
-    vec4 n2 = texelFetch(uN, st2, 0);
-    vec4 e2 = texelFetch(uE, st2, 0);
-    vec3 alb2 = a2.rgb;
-    if (down < 1.5) alb2 = min(alb2 * 1.35 + 0.06, 1.0);          // the coping along the top edge
-    else if (down < 2.5 && ext > 6.0) alb2 *= 0.7;
-    if (frac * ext < 1.5) alb2 *= 0.72;                           // where it meets the floor
-    vec3 pn = dir == 1 ? vec3(0.0, dL, run) : dir == 2 ? vec3(0.0, -dL, run) : dir == 3 ? vec3(-dL, 0.0, run) : vec3(dL, 0.0, run);
-    if (cutDir >= 5) pn = vec3((cutDir <= 6 ? 0.707 : -0.707) * dL, ((cutDir == 6 || cutDir == 7) ? 0.707 : -0.707) * dL, run);
-    vec3 det = (n2.rgb * 2.0 - 1.0) - vec3(0.0, 1.0, 0.0);
-    if (cutDir >= 5) {
-      vec2 outward = vec2(cutDir <= 6 ? 1.0 : -1.0, (cutDir == 6 || cutDir == 7) ? 1.0 : -1.0);
-      vec2 tangent = vec2(1.0, (cutDir == 5 || cutDir == 7) ? 1.0 : -1.0);
-      det.xy = 0.707 * (tangent*det.x + outward*det.y);
-    } else det = dir == 1 ? det : dir == 2 ? vec3(-det.x, -det.y, det.z) : dir == 3 ? vec3(-det.y, det.x, det.z) : vec3(det.y, -det.x, det.z);
-    vec3 nn2 = normalize(normalize(pn) + det * 0.6);
-    oA = vec4(alb2, 1.0);
-    oN = vec4(nn2 * 0.5 + 0.5, clamp((hh / 16.0 + 1.0) * 40.0 / 255.0, 0.0, 1.0));
-    oE = vec4(e2.rgb, e2.a);
-    int tx2 = int(vInst.y + 0.5), ty2 = int(vInst.z + 0.5);
-    oT = vec4(float(tx2 & 255), float(ty2 & 255), float((tx2 >> 8) + (ty2 >> 8) * 16), 0.0) / 255.0;
+  if (flags == 16777216) {
+    // Rasterization interpolates the authored UVs and height over the preselected triangle.
+    // The facing normal follows the face plane. The atlas supplies its surface detail.
+    int meta = int(vTint.a);
+    int dir = (meta >> 16) & 15, turns = (meta >> 20) & 3;
+    float rise = float(meta & 65535), frac = clamp(vWallFraction,0.0,1.0);
+    vec2 uv = vLocal;
+    int shape = meta >> 22;
+    float levels = max(1.0,floor(rise/6.4+0.2));
+    float depth = 1.0-frac;
+    float band = depth >= 1.0 ? 1.0 : fract(depth*levels);
+    if (shape == 0) uv.y = band;
+    if (shape == 1) uv = band * vec2(vLocal.x,1.0-vLocal.x);
+    // Map a whole level around the turn too. Crown and toe continue into the two
+    // straight arms; the turn keeps its authored shape instead of repeating a 2-D grid.
+    if (levels > 1.0 && shape == 2) uv = 1.0-(1.0-uv)*(1.0-band)/max(1.0-depth,0.00001);
+    if (levels > 1.0 && shape == 3) uv *= band/max(depth,0.00001);
+    ivec2 size = ivec2(16.0*uS);
+    ivec2 st = ivec2(vSrc.xy)+clamp(ivec2(floor(uv*vec2(size))),ivec2(0),size-1);
+    vec4 a = texelFetch(uA,st,0);
+    if (a.a < 0.5) discard;
+    vec3 n = texelFetch(uN,st,0).rgb*2.0-1.0;
+    if (turns == 1) n.xy = vec2(-n.y,n.x);
+    if (turns == 2) n.xy = -n.xy;
+    if (turns == 3) n.xy = vec2(n.y,-n.x);
+    vec2 gradient = vec2(dFdx(vWallFraction),dFdy(vWallFraction))*uK;
+    vec3 faceNormal = normalize(vec3(-rise*gradient,1.0));
+    vec3 tangent = normalize(vec3(1.0,0.0,-faceNormal.x/max(faceNormal.z,0.001)));
+    vec3 normal = normalize(tangent*n.x + cross(faceNormal,tangent)*n.y + faceNormal*n.z);
+    float h = vInst.x - (1.0-frac)*rise/16.0;
+    oA = vec4(a.rgb,1.0);
+    oN = vec4(normal*0.5+0.5,clamp((h+1.0)*40.0/255.0,0.0,1.0));
+    oE = texelFetch(uE,st,0);
+    ivec2 owner = ivec2(vInst.yz);
+    oT = vec4(float(owner.x & 255),float(owner.y & 255),float((owner.x>>8)+((owner.y>>8)*16)),0.0)/255.0;
+    float run = 1.0/max(length(gradient),0.0001);
+    faceGeo(dir,frac,rise,run,oT,oE);
     return;
   }
-  bool face = (flags & 1) != 0;
   bool flip = (flags & 128) != 0;
   // from here on in the sprite's own texels: a sprite baked finer than the tile grid has uS of them per px
   vec2 tLocal = vLocal * uS;
   ivec2 tSize = ivec2(vSize * uS + 0.5);
   lp = clamp(ivec2(floor(tLocal)), ivec2(0), tSize - 1);
-  if ((flags & 16) != 0 && !face) {
-    // the top of a tile with sloped sides: only where the surface really is at the top
-    loadNb(ivec2(int(vInst.y + 0.5), int(vInst.z + 0.5)));
-    int d3; float l3, r3;
-    if (terrH((floor(vLocal * uS) + 0.5) / uS, d3, l3, r3) < nbL[24] - 0.3) discard;
-  }
   ivec2 lq = flip ? ivec2(tSize.x - 1 - lp.x, lp.y) : lp;
   ivec2 st = ivec2(vSrc.xy) + lq;
-  int iS = int(uS + 0.5);
-  if (face && lp.y >= 48 * iS) st = ivec2(vSrc.xy) + ivec2(lp.x, 4 * iS + (lp.y - 4 * iS) % (44 * iS));
   vec4 a = texelFetch(uA, st, 0);
   // Mipmapping for sprites, on all three of their textures (colour, normal + height, emission).
   // A sheet's stock mipmaps would bleed neighbouring sprites into each other, so each screen
@@ -301,18 +234,18 @@ void main() {
   // tile grid wide at any resolution. They are darkened as they are read, so the mip average below
   // is taken of the finished, outlined sprite.
   float rimK = (flags & 512) != 0 ? uOutline.x : (flags & 1024) != 0 ? uOutline.y : (flags & 2048) != 0 ? uOutline.z : 0.0;
-  if (face || uOccOn != 1) rimK = 0.0;
+  if (uOccOn != 1) rimK = 0.0;
   vec3 rimMul = vec3(1.0 - rimK, 1.0 - rimK, 1.0 - rimK * 0.85);
   float fMip = uMip > 0.5 ? uS / uK : 1.0;
   float foot = max(fMip, uBlock);
-  if (uBlock > 1.001 && uBlock >= fMip && !face) {
+  if (uBlock > 1.001 && uBlock >= fMip) {
     // sprite resolution below the bake: one texel stands for its whole block (crisp, not blurred)
     ivec2 q = clamp(ivec2(floor((floor(tLocal / uBlock) + 0.5) * uBlock)), ivec2(0), tSize - 1);
     lp = q;
     lq = flip ? ivec2(tSize.x - 1 - q.x, q.y) : q;
     st = ivec2(vSrc.xy) + lq;
     a = texelFetch(uA, st, 0);
-  } else if (foot > 1.001 && !face) {
+  } else if (foot > 1.001) {
     vec2 org = tLocal - 0.5 * foot;
     int nS = foot > 3.3 ? 4 : foot > 2.2 ? 3 : 2;
     vec3 sum = vec3(0.0); float cov = 0.0; bool gotMat = false;
@@ -347,20 +280,18 @@ void main() {
   // a height blend (the tint's blue is negative and its red and green hold this tile's own ground
   // frame) each texel shows whichever ground stands higher there once the weights are added, so
   // stones and tufts of one ground poke out over the other; otherwise the mask is cut at one half.
-  int shore = 0, underLiquid = 0;
+  bool foamTexel = false;
+  int underLiquid = 0;
   bool ctm = vSrc.z <= -4.0;
-  float coverage = 1.0, surfCoverage = 1.0;
-  ivec2 underUV = ivec2(0);
   vec4 contact = vTint;
   if (ctm) {
     int aMask = int(-4.0-vSrc.z), bMask = int(vSrc.w);
-    ivec3 rows = ivec3(aMask & 4095, bMask & 4095, bMask >> 12);
     vec2 local = (vec2(lp)+0.5)/uS;
     vec2 center = local-8.0;
     int side = abs(center.y) >= abs(center.x) ? (center.y < 0.0 ? 0 : 2) : (center.x > 0.0 ? 1 : 3);
     if (((aMask >> 20) & (1 << side)) == 0) discard;
     ivec4 packedUV = ivec4(vTint);
-    underUV = ivec2((packedUV.r & 1023) | ((packedUV.g & 7) << 10), (packedUV.b & 1023) | ((packedUV.a & 7) << 10)) + lp;
+    ivec2 underUV = ivec2((packedUV.r & 1023) | ((packedUV.g & 7) << 10), (packedUV.b & 1023) | ((packedUV.a & 7) << 10)) + lp;
     underLiquid = (packedUV.g >> 3) & 3;
     contact = vec4(packedUV.r >> 10, packedUV.g >> 5, packedUV.b >> 10, packedUV.a >> 3);
     int clip = (aMask >> 14) & 63;
@@ -372,17 +303,23 @@ void main() {
         if (max(uv.x,uv.y) < r && ((clip >> 4) == 1 ? uv.x+uv.y < r : length(vec2(r)-uv) > r)) discard;
       }
     }
-    float d = materialDistance(local,rows);
-    shore = (aMask >> 12) & 3;
-    vec2 world = vInst.yz*16.0 + local;
-    // The width varies in world space. A higher material pushes its textured edge out a
-    // little farther where the incoming texel is raised (grass tussocks, pebbles, sand ridges).
-    float wave = 0.35*sin(dot(world,vec2(0.30,0.19))) + 0.22*sin(dot(world,vec2(-0.15,0.37)));
-    float relief = texelFetch(uHB,st,0).g;
-    float width = max(1.25, 1.25 + 1.6*relief + wave);
-    surfCoverage = 1.0 - smoothstep(2.5+wave,3.8+wave,d);
-    coverage = shore != 0 ? surfCoverage : 1.0-smoothstep(width-1.25,width+1.25,d);
-    if (coverage <= 0.0) discard;
+    float upper = texelFetch(uHB,st,0).g, lower = texelFetch(uHB,underUV,0).g;
+    float grain = terrainRelief(vInst.yz*16.0+local);
+    if (bMask < 0) {
+      int path = (aMask & 4095) | ((-1-bMask) << 12);
+      if (pathDistance(local,path) > clamp(6.6+3.1*(upper-lower)+grain,4.0,7.85)) discard;
+    } else {
+      ivec3 rows = ivec3(aMask & 4095,bMask & 4095,bMask >> 12);
+      float d = materialDistance(local,rows);
+      float edge = clamp(1.55+3.8*(upper-lower)+grain,0.12,4.4);
+      if (((aMask >> 12) & 3) != 0) {
+        if (d > max(0.15,0.85+grain)) discard;
+        foamTexel = true;
+      } else if (d > edge) {
+        if (underLiquid == 0 || d > edge+max(0.12,0.75+0.65*grain)) discard;
+        foamTexel = true;
+      }
+    }
   }
   bool hBlend = vSrc.z >= 0.0 && vTint.b < 0.0;
   if (hBlend) {
@@ -397,26 +334,9 @@ void main() {
   if (mipd) { n = nM; e = eM; }
   int mat = int(e.a * 255.0 + 0.5);
   vec3 alb = a.rgb;
-  if (ctm) {
-    vec3 foam = vec3(178.0,198.0,208.0)/255.0 * (underLiquid == 2 ? vec3(1.0,0.55,0.2) : vec3(1.0));
-    vec4 foamN = vec4(0.5,0.5,1.0,40.4/255.0);
-    if (shore != 0) { alb = foam; mat = 8; n = foamN; e.rgb = vec3(0.0); }
-    if (coverage < 1.0) {
-      vec3 lowerA = texelFetch(uA,underUV,0).rgb;
-      vec4 lowerN = texelFetch(uN,underUV,0), lowerE = texelFetch(uE,underUV,0);
-      int lowerMat = int(lowerE.a*255.0+0.5);
-      if (shore == 0 && underLiquid != 0) {
-        lowerA = mix(lowerA,foam,surfCoverage);
-        lowerN = mix(lowerN,foamN,surfCoverage);
-        lowerE.rgb *= 1.0-surfCoverage;
-        if (surfCoverage >= 0.5) lowerMat = 8;
-      }
-      alb = mix(lowerA,alb,coverage);
-      n = mix(lowerN,n,coverage);
-      n.rgb = normalize(n.rgb*2.0-1.0)*0.5+0.5;
-      e.rgb = mix(lowerE.rgb,e.rgb,coverage);
-      if (coverage < 0.5) mat = lowerMat;
-    }
+  if (foamTexel) {
+    alb = vec3(178.0,198.0,208.0)/255.0 * (underLiquid == 2 ? vec3(1.0,0.55,0.2) : vec3(1.0));
+    mat = 8; n = vec4(0.5,0.5,1.0,40.4/255.0); e.rgb = vec3(0.0);
   }
   // Flat connections share two alpha masks on the material beneath. Keep its relief and emission.
   bool connected = (flags & 8388608) != 0;
@@ -428,12 +348,12 @@ void main() {
   }
   if (mat == 6) { if (!hBlend && !ctm && !connected) alb *= vTint.rgb; mat = 0; }
   else if ((flags & 32) != 0) alb *= vTint.rgb;
-  float h = face ? vInst.x - (float(lp.y) + 0.5) / (16.0 * uS) + 0.5 / 16.0 : vInst.x + n.a * 255.0 / 40.0 - 1.0;
+  float h = vInst.x + n.a * 255.0 / 40.0 - 1.0;
   vec3 nn = n.rgb * 2.0 - 1.0;
   if (flip) nn.x = -nn.x;
   // ---- autotiled raised edges (terrain tops): rims / coping on exposed edges, rounded or chamfered
   // outer corners, lit inner corners; and contact skirting where higher ground meets this tile
-  if (!face && vSrc.z > -1.5 && vSrc.z < -0.5) {
+  if (vSrc.z > -1.5 && vSrc.z < -0.5) {
     float cr = vSrc.w;
     bool chamfer = cr >= 15.5;
     if (chamfer) cr -= 16.0;
@@ -469,11 +389,6 @@ void main() {
     if ((flags & 4194304) != 0) sk = max(sk, 1.0 - length(vec2(16.0 - pc.x, pc.y)) / 3.0);
     alb *= 1.0 - clamp(sk, 0.0, 1.0) * 0.4;
   }
-  if (face) {
-    // face end returns: lit west edge, shaded east edge where the face turns a corner
-    if ((flags & 4096) != 0 && int(vLocal.x) == 0) { alb = min(alb * 1.3 + 0.03, 1.0); nn = normalize(nn + vec3(-0.9, 0.0, 0.0)); }
-    if ((flags & 8192) != 0 && int(vLocal.x) >= int(vSize.x) - 2) { alb *= int(vLocal.x) == int(vSize.x) - 1 ? 0.5 : 0.75; nn = normalize(nn + vec3(0.9, 0.0, 0.0)); }
-  }
   oA = vec4(alb, 1.0);
   oN = vec4(nn * 0.5 + 0.5, clamp((h + 1.0) * 40.0 / 255.0, 0.0, 1.0));
   // (the material's high bit marks objects: chests, doors, characters)
@@ -481,10 +396,10 @@ void main() {
   int tx = int(vInst.y + 0.5), ty = int(vInst.z + 0.5);
   // (the high bits of B: 128 a wall face, which shadows treat as the upright side of the ground above
   // it; 64 a fixture hung on the terrain, a torch, which is no ground at all for shadows)
-  oT = vec4(float(tx & 255), float(ty & 255), float((tx >> 8) + (ty >> 8) * 16 + ((flags & 16777216) != 0 ? 128 : 0) + ((flags & 33554432) != 0 ? 64 : 0)), 0.0) / 255.0;
+  oT = vec4(float(tx & 255), float(ty & 255), float((tx >> 8) + (ty >> 8) * 16 + ((flags & 33554432) != 0 ? 64 : 0)), 0.0) / 255.0;
   // The map is a flat grid: ground is drawn where it is, whatever its height. Only what stands on
   // the ground is drawn higher up the screen, by its height above that ground: this is that height.
-  oT.a = uOccOn == 1 && !face ? clamp((h - vInst.x) * 40.0 / 255.0, 0.0, 1.0) : 0.0;
+  oT.a = uOccOn == 1 ? clamp((h - vInst.x) * 40.0 / 255.0, 0.0, 1.0) : 0.0;
 }`;
 
 // ---------------------------------------------------------------- world-space shadow caster height map
@@ -553,12 +468,11 @@ void main() {
   ivec2 sz = textureSize(uLift, 0);
   float L = t.x >= 0 && t.y >= 0 && t.x < sz.x && t.y < sz.y ? texelFetch(uLift, t, 0).r * 255.0 / 16.0 : h;
   // only the level is scaled, not the texture's own small bumps (those would shadow their neighbours);
-  // a pixel below its tile's level (the low half of a tile cut at 45 degrees, a bank) is scaled as low as it is
+  // a pixel below its tile's level (the low half of a tile cut at 45 degrees, a bank) is scaled as low
+  // as it is. A wall face is drawn inside its raised tile, but the wall stands upright at the tile's
+  // edge: the ground there is the top's, and the terrain is solid boxes, for the sun and point lights.
   float g = (tb.z & 128) != 0 ? L * uDepth : h + (uDepth - 1.0) * min(L, h);
-  // A, for point lights: the same, but a wall face as its slope (a torch hangs on a face, below the
-  // top of its wall, and lights the face itself)
-  float gl = h + (uDepth - 1.0) * min(L, h);
-  o = vec4(0.0, clamp(max(g, 0.0) * ${CU}.0 / 255.0, 0.0, 1.0), 0.0, clamp(max(gl, 0.0) * ${CU}.0 / 255.0, 0.0, 1.0));
+  o = vec4(0.0, clamp(max(g, 0.0) * ${CU}.0 / 255.0, 0.0, 1.0), 0.0, 0.0);
 }`;
 
 // Sun shadows over the caster map, without marching a ray from every pixel on screen. For one sun
@@ -640,8 +554,8 @@ uniform float uK;
 uniform float uTop;
 uniform vec2 uIS;
 uniform vec3 uKeyDir, uKeyCol, uAmbTop, uAmbBot, uBg0, uBg1, uFogTint, uGhostTint;
-uniform vec4 uLP[${32}];
-uniform vec4 uLC[${32}];
+uniform vec4 uLP[${MAX_LIGHTS}];
+uniform vec4 uLC[${MAX_LIGHTS}];
 uniform int uNL;
 uniform float uTime, uFresh, uMotion, uHdr, uRock, uShadowLen;
 uniform sampler2D uCast;
@@ -664,7 +578,13 @@ uniform float uCastOn;     // 1: the caster map was drawn this frame
 uniform float uLSK, uLSSoft;
 uniform vec4 uGhost0;   // on, ghost top (dim px), ghost overview px per dim px
 uniform vec2 uGhostSize;
+uniform sampler2D uLift;   // per tile: R its ground's lift (px / 255), G its kind
 out vec4 o;
+// the lift texture by tile: R the ground's lift (px / 255), G its kind (the shape's KIND bits)
+float liftAt(ivec2 t, ivec2 sz) { return texelFetch(uLift, clamp(t, ivec2(0), sz - 1), 0).r; }
+int kindAt(ivec2 t, ivec2 sz) { return int(texelFetch(uLift, clamp(t, ivec2(0), sz - 1), 0).g * 255.0 + 0.5); }
+bool cutAt(ivec2 t, ivec2 sz) { return (kindAt(t, sz) & 32) != 0; }
+bool voidAt(ivec2 t, ivec2 sz) { return t.x < 0 || t.y < 0 || t.x >= sz.x || t.y >= sz.y || (kindAt(t, sz) & 3) == 1; }
 float dh(vec4 n) { return n.a * 255.0 / 40.0 - 1.0; }
 // what is over world point q: (terrain height, top of what stands there, its underside), in tiles
 vec3 castAt(vec2 q) {
@@ -676,19 +596,17 @@ vec3 castAt(vec2 q) {
   float g = texture(uCast, uv / vec2(textureSize(uCast, 0))).g;
   return vec3(g, c.r, 1.0 - c.b) * 255.0 / ${CU}.0;
 }
+// The caster map at world point q as it is, texel by texel: the terrain's boxes with their sides on
+// the texels' edges (a tile's edge is one), for rays that run along a wall face close in front of it.
+vec3 castBox(vec2 q) {
+  vec2 uv = (q - uCastO) * uCastR;
+  if (uv.x < 0.0 || uv.y < 0.0 || uv.x >= uCastSize.x || uv.y >= uCastSize.y) return vec3(-9.0, -9.0, 9.0);
+  vec4 c = texelFetch(uCast, ivec2(uv), 0);
+  return vec3(c.g, c.r, 1.0 - c.b) * 255.0 / ${CU}.0;
+}
 // Is P in the sun's shadow? m is a shadow map for one sun direction (SUNSHADOW_FS): for every point of
 // the caster map, the highest ground and the span of what stands there as seen along the ray toward
 // the sun, each lowered by how far the ray has climbed when it gets there.
-// What is over world point q for point lights (tiles, the ground's level scaled by the layer's depth
-// as for the sun): the ground with wall faces as their slope (a torch hangs on a face and lights the
-// face itself), and the top and underside of what stands there.
-vec3 castLit(vec2 q) {
-  vec2 uv = (q - uCastO) * uCastR;
-  if (uv.x < 0.0 || uv.y < 0.0 || uv.x >= uCastSize.x || uv.y >= uCastSize.y) return vec3(-9.0, -9.0, 9.0);
-  vec4 c = texelFetch(uCast, ivec2(uv), 0) * 255.0 / ${CU}.0;
-  float g = texture(uCast, uv / vec2(textureSize(uCast, 0))).a * 255.0 / ${CU}.0;
-  return vec3(g, c.r, 255.0 / ${CU}.0 - c.b);
-}
 float sunOcc(sampler2D m, vec3 P) {
   vec2 uv = (P.xy - uCastO) * uCastR;
   if (uv.x < 0.0 || uv.y < 0.0 || uv.x >= uCastSize.x || uv.y >= uCastSize.y) return 0.0;
@@ -732,26 +650,46 @@ vec3 seaAlbedo(vec2 w, float dist, float t, out vec3 n) {
   return base;
 }
 
-// occlusion of the segment from surface point P to point light Lp over the world height map
+// Is the segment from world point P to point light Lp blocked? Both are in the world's own terms
+// (tiles; z: height, the ground's level scaled by the layer's depth), the terms of the caster map:
+// the terrain as solid boxes, a raised tile standing to its top over its whole footprint (its wall
+// faces are the boxes' sides), and the span of every standing thing's column, read texel by texel
+// (castBox): read smoothly between texels, a box would reach half a texel out over the ground in front
+// of it and swallow a torch that hangs a few hundredths of a tile off its wall. P is off the surface
+// by a caster texel along its normal, so it is outside the box it lies on even where the box's side
+// is a diagonal (a corner cut at 45 degrees runs through texels as a staircase).
 float lightOcc(vec3 P, vec3 Lp) {
   vec2 dxy = Lp.xy - P.xy;
   float len = length(dxy);
-  if (len < 0.3) return 0.0;
   // Step a fixed distance in the world from the lit point: every 0.1 tile, so a one-tile wall or a
   // pillar never falls between two samples, and the samples move smoothly with the point. (A fixed
   // number of steps per ray moved every sample at once wherever the count changed, and the edge of
   // a pillar's shadow came out in steps.)
+  // A light carried by something standing (the boss, a wisp, a lit chest) is that thing's own glow:
+  // it sits in or against that thing's column in the caster map, and the thing does not shadow its
+  // own light. The map does not say what drew a texel, so the carrier is the run of standing columns
+  // the light is in or against (within a sample of it), walking out along the ray from the light
+  // until the ray leaves it; only that run is left out of the caster term.
+  float own = 0.0;
+  for (int k = 0; k <= 30; k++) {
+    float s = float(k) * 0.1;
+    if (s >= len) break;
+    vec3 c = castBox(Lp.xy - dxy * (s / len));
+    if (c.y <= c.z) {
+      if (own > 0.0 || k >= 2) break;
+      continue;
+    }
+    own = s + 0.1;
+  }
   float occ = 0.0;
   for (int k = 1; k <= 96; k++) {
     float t = float(k) * 0.1;
-    // Only the light's own fixture is exempt (a torch bracket, a crystal). This used to skip
-    // 0.55 tile, which is most of the wall a torch hangs on, and let its light through that wall.
-    if (len - t < 0.22) break;
+    if (t >= len) break;
     float u = t / len;
-    vec3 c = castLit(P.xy + dxy * u);
+    vec3 c = castBox(P.xy + dxy * u);
     float zr = mix(P.z, Lp.z, u);
     // the ray is blocked by ground above it, or by something standing there whose volume it passes through
-    occ = max(occ, max(smoothstep(0.02, 0.05 + uLSSoft * 0.35, c.x * uTerrainSh - zr), smoothstep(0.02, 0.05 + uLSSoft * 0.35, c.y - zr) * step(c.z, zr + 0.03)));
+    occ = max(occ, max(smoothstep(0.02, 0.05 + uLSSoft * 0.35, c.x * uTerrainSh - zr), smoothstep(0.02, 0.05 + uLSSoft * 0.35, c.y - zr) * step(c.z, zr + 0.03) * step(own, len - t)));
     if (occ >= 0.999) break;
   }
   return occ;
@@ -760,6 +698,20 @@ float toon(float x) { return smoothstep(0.02, 0.07, x) * 0.36 + smoothstep(0.28,
 // Point lights: the same bands near the light, but the first one fades in over the whole outer part of
 // the light's reach instead of switching on at once. (With the sun's curve, a torch half a tile
 // above the floor ended in a hard line three tiles out, stepped along the floor's blocks.)
+// How strong a point light is at distance \`dist\` (tiles) for one whose light reaches \`reach\`: the light
+// of a small source falls off with the square of the distance, faded out to nothing at its reach
+// (by (1 - t^4)^2, t = dist / reach, which leaves the near part as it is). A light's data give its
+// colour and its reach, not its strength: it is as strong as makes it give half way out what the
+// falloff these lights were made for, (1 - t)^2, gives there, so a light ends where it always did,
+// the same for every light. Nearer than the size of a source (a flame, a wisp, a crystal: about a
+// quarter of a tile across) the distance is that size, as light from inside its source.
+const float SRC = 0.125;
+const float HALF = 0.0711111;   // (1 - 1/2)^2 * (1/2)^2 / (1 - (1/2)^4)^2
+float pointFalloff(float dist, float reach) {
+  float t = max(dist, SRC) / reach, t2 = t * t;
+  float win = 1.0 - t2 * t2;
+  return win * win * HALF / t2;
+}
 float toonPoint(float x) { return smoothstep(0.0, 0.07, x) * 0.36 + smoothstep(0.28, 0.34, x) * 0.34 + smoothstep(0.6, 0.66, x) * 0.30; }
 void main() {
   ivec2 fc = ivec2(gl_FragCoord.xy);
@@ -829,13 +781,15 @@ void main() {
   int mat = matRaw >= 128 ? matRaw - 128 : matRaw;
   vec4 Tt = texelFetch(gT, fc, 0);
   ivec3 tb = ivec3(Tt.rgb * 255.0 + 0.5);
+  bool face = (tb.z & 128) != 0;
   tb.z &= 63;   // (the two high bits mark wall faces and fixtures, for the caster map)
   ivec2 tile = ivec2(tb.x + (tb.z & 15) * 256, tb.y + (tb.z >> 4) * 256);
   vec4 M = texelFetch(uMask, tile, 0);
   float fog = M.r, fresh = M.g;
+  if (face) mat = matRaw & 15;   // (a wall face keeps how far it is from its foot in the bits above)
   // The map is a flat grid: a pixel of ground is where it is drawn. What stands on the ground is
   // drawn higher up the screen by its height above that ground (hp); h is its height in the world.
-  float hp = Tt.a * 255.0 / 40.0;
+  float hp = face ? 0.0 : Tt.a * 255.0 / 40.0;
   vec3 P = vec3(X, Ys + hp, h);
   float t = uTime * uMotion * uWaterK;
   vec3 emi = E.rgb * 1.8;
@@ -895,6 +849,74 @@ void main() {
   } else if (mat == 3) {
     N = normalize(N + vec3(sin(P.y * 2.0 + t * 0.4), 0.0, 0.0) * 0.1);
   }
+  // ---- The pixel as a point of the world, for point lights: where it is (W), the way its surface
+  // faces (Ng), and that with the texture's relief on it (Np). Heights are the world's: the ground's
+  // level scaled by the layer's depth (as the caster map and the lights have them), and what stands
+  // on the ground by its own height above it.
+  vec3 W, Ng, Np;
+  int fcode = int(Tt.a * 255.0 + 0.5);
+  if (face && (fcode & 31) != 0) {
+    // A wall face is upright, along the foot of the raised ground (a tile edge, or a tile diagonal for
+    // a corner cut at 45 degrees), and looks out along the ground (s). It is drawn as a ramp inside
+    // the raised tile, rising back from its foot: the pixel is on the face straight back from where
+    // it is drawn, at its own height. (The g-buffer has its distance from the foot to half a tile;
+    // the foot is a line of whole tiles, which puts the pixel on it exactly.)
+    int fdir = (fcode >> 5) + 1;
+    float lean = float((fcode & 31) - 1) / 30.0 * 1.5707963;
+    vec2 s = fdir == 1 ? vec2(0.0, 1.0) : fdir == 2 ? vec2(0.0, -1.0) : fdir == 3 ? vec2(-1.0, 0.0) : fdir == 4 ? vec2(1.0, 0.0)
+           : fdir == 5 ? vec2(1.0, -1.0) : fdir == 6 ? vec2(1.0, 1.0) : fdir == 7 ? vec2(-1.0, 1.0) : vec2(-1.0, -1.0);
+    vec2 nH = normalize(s);
+    vec2 S0 = vec2(X, Ys);
+    float foot = floor(dot(s, S0) + length(s) * float((matRaw >> 4) & 15) * 0.5 + 0.5);
+    W = vec3(S0 + s * (foot - dot(s, S0)) / dot(s, s), h * uDepth);
+    // The face stands only along the part of that line where the raised ground does end there: a
+    // straight face where the tile behind the line is raised to the face's top and the tile in front is
+    // lower; a cut where the tile behind is cut at 45 degrees on that side (its two tiles beside that
+    // corner lower). The drawing carries a face a little past its ends (an inner corner's square shows
+    // two faces meeting on a diagonal; a cut's ramp runs on into the tile beside it): there the pixel is
+    // the face at its nearest end. The line is cut into whole tiles' sides or diagonals, between points
+    // of the tile grid; this looks at the five pieces of it nearest the pixel.
+    {
+      ivec2 lsz = textureSize(uLift, 0);
+      float Lself = liftAt(ivec2(floor(S0)), lsz);
+      vec2 tg = vec2(-s.y, s.x);
+      float u = dot(tg, W.xy) / dot(tg, tg);
+      // (where along the line the grid's points are: a point of the grid on it, as u)
+      float u0 = fdir <= 4 ? 0.0 : dot(tg, vec2(0.0, foot * s.y)) / 2.0;
+      float base = u0 + floor(u - u0);
+      float best = 0.0, bestD = 9.0;
+      for (int m = -2; m <= 2; m++) {
+        float c = base + float(m) + 0.5;   // the middle of a piece, m pieces over
+        vec2 C = W.xy + tg * (c - u);
+        bool stands;
+        if (fdir <= 4) {
+          stands = liftAt(ivec2(floor(C - s * 0.5)), lsz) >= Lself && liftAt(ivec2(floor(C + s * 0.5)), lsz) < Lself;
+        } else {
+          ivec2 q = ivec2(floor(C - s * 0.25)), sd = ivec2(s);
+          float Lq = liftAt(q, lsz);
+          float La = liftAt(q + ivec2(sd.x, 0), lsz), Lb = liftAt(q + ivec2(0, sd.y), lsz);
+          stands = cutAt(q, lsz) && Lq >= Lself && max(La, Lb) < Lself && !voidAt(q + ivec2(sd.x, 0), lsz) && !voidAt(q + ivec2(0, sd.y), lsz);
+        }
+        float e = clamp(u, c - 0.5, c + 0.5) - u;   // how far along the line that piece's nearest point is
+        if (stands && abs(e) < bestD) { bestD = abs(e); best = e; }
+      }
+      if (bestD < 9.0) W.xy += tg * best;
+    }
+    Ng = vec3(nH, 0.0);
+    // the relief: the g-buffer's normal is the ramp's, leaning back by \`lean\`, with the texture's
+    // relief added; the same relief on the upright face
+    vec3 Gl = vec3(nH * sin(lean), cos(lean));
+    Np = normalize(Ng + N / max(dot(N, Gl), 0.5) - Gl);
+  } else {
+    vec2 q = vec2(X, Ys + hp);
+    ivec2 lsz = textureSize(uLift, 0);
+    float Lt = texelFetch(uLift, clamp(ivec2(floor(q)), ivec2(0), lsz - 1), 0).r * 255.0 / 16.0;
+    // (only the ground's level is scaled, not the relief of its texture, as in the caster map)
+    float zb = h - hp;
+    W = vec3(q, zb + (uDepth - 1.0) * min(Lt, zb) + hp);
+    Ng = N;
+    Np = N;
+  }
   // key light with height-field shadow march toward the light
   float nl = dot(N, uKeyDir);
   if (mat == 5 || mat == 3) nl = (nl + 0.4) / 1.4;
@@ -922,7 +944,7 @@ void main() {
   float ao = 1.0 - min(occ * 0.55, 0.6) * uContact / 0.6;
   vec3 amb = mix(uAmbBot, uAmbTop, N.z * 0.5 + 0.5) * ao * uAmbK;
   // dynamic objects (chests, doors, NPCs, gates) get a lift + rim so they stay easy to spot
-  float isObj = matRaw >= 128 ? 1.0 : 0.0;
+  float isObj = !face && matRaw >= 128 ? 1.0 : 0.0;   // (a wall face keeps its distance from its foot in the high bits)
   amb += vec3(0.3, 0.28, 0.34) * isObj;
   vec3 key = uKeyCol * uSunK * toon(max(nl, 0.0)) * sh;
   vec3 V = vec3(0.0, 0.7071, 0.7071);
@@ -937,33 +959,27 @@ void main() {
     spec += uKeyCol * step(0.965, dot(N, hv)) * sh * 0.6;
   }
   vec3 pl = vec3(0.0);
-  // heights for point lights, the same as for the sun: the ground's level scaled by the layer's depth
-  // (a room's walls stand two tiles tall on screen; unscaled they were lower than the torches on
-  // them, and torchlight went over them onto the tops of walls beyond)
-  float zl = uCastOn > 0.5 ? castLit(P.xy).x + hp : P.z;
-  for (int i = 0; i < ${32}; i++) {
+  // where shadow rays start: a caster texel off the surface along its normal (see lightOcc)
+  vec3 W0 = W + vec3(Ng.xy / uCastR, 0.03);
+  for (int i = 0; i < ${MAX_LIGHTS}; i++) {
     if (i >= uNL) break;
-    vec4 L = uLP[i];
-    vec3 d = L.xyz - P;
+    vec4 L = uLP[i];   // (in the world's terms, as W)
+    vec3 d = L.xyz - W;
     float dist = length(d);
-    float att = clamp(1.0 - dist / L.w, 0.0, 1.0);
-    if (att <= 0.0) continue;
-    att *= att;
+    if (dist >= L.w) continue;
+    float att = pointFalloff(dist, L.w);
     vec3 l = d / max(dist, 1e-3);
-    float nd = dot(N, l);
-    // the light's height in those terms (it hangs above the ground under it by what it always did)
-    float lz = uCastOn > 0.5 ? L.z + castLit(L.xy).x * (1.0 - 1.0 / uDepth) : L.z;
-    // a surface above the light and facing up (wall tops, cliff tops) gets nothing from it
-    if (zl > lz + 0.04 && N.z > 0.6) continue;
-    float lo = (i < uLSN) ? lightOcc(vec3(P.xy, zl + 0.03), vec3(L.xy, lz)) * uLSK : 0.0;
+    float nd = dot(Np, l);
     if (mat == 5 || mat == 3) nd = (nd + 0.4) / 1.4;
+    if (nd <= 0.0) continue;
+    float lo = (i < uLSN && uCastOn > 0.5) ? lightOcc(W0, L.xyz) * uLSK : 0.0;
     float pul = uLC[i].w > 0.0 ? 0.72 + 0.28 * sin(uTime * uMotion * uLC[i].w + L.x * 3.1 + L.y) : 1.0;
-    pl += uLC[i].rgb * uPointK * toonPoint(max(nd, 0.0) * att * 1.6) * pul * (1.0 - lo);
+    pl += uLC[i].rgb * uPointK * toonPoint(nd * att * 1.6) * pul * (1.0 - lo);
     if (shiny && mat != 1) {
       vec3 hv = normalize(l + V);
-      spec += uLC[i].rgb * step(0.93, dot(N, hv)) * att * 0.8 * pul;
+      spec += uLC[i].rgb * step(0.93, dot(Np, hv)) * att * 0.8 * pul * (1.0 - lo);
     }
-    if (mat == 1) spec += uLC[i].rgb * waterGlint * att * 0.6 * pul * uGlintPL;
+    if (mat == 1) spec += uLC[i].rgb * waterGlint * att * 0.6 * pul * uGlintPL * (1.0 - lo);
   }
   if (fog > 0.5) { pl *= 0.25; spec *= 0.2; emi *= 0.35; }
   vec3 c = A.rgb * (amb + key + pl) + spec + emi;

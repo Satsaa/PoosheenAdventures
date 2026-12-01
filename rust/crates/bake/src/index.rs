@@ -4,7 +4,7 @@
 //!
 //! ASSET KEYS (each maps to 1..n variants; a drop-in sheet must provide the same keys):
 //!   g:<T>          ground top, row-major patches of one 4×4-tile periodic texture, pivot (0,0)                       e.g. g:1 = grass
-//!   f:<T>          cliff face strip below a tile of ground T, 16x48     (rows are used from the top)
+//!   wall:<T>       four painted 16×16 frames: straight, diagonal, inside, outside
 //!   fm:<dir>       shore foam mask (albedo = foam colour)
 //!   Raised edges (corner textures; the composer picks them from the 8 neighbours):
 //!   wm:<shape>:<bits>  top silhouette mask, shape round|chamfer|rock, bits 1 NW 2 NE 4 SE 8 SW = corner cut away
@@ -14,10 +14,7 @@
 //!   wb:<bits>, wc:<bits>  alpha masks on flat ground for the wall foot and upper lip.
 //!   The four bits are N=1, E=2, S=4 and W=8. Zero is transparent.
 //!   A sheet without wm: keys falls back to shader-drawn rims.
-//!   Raised edges (wall / cave wall / cliff tops and faces) are autotiled in the sprite shader from per-instance
-//!   neighbour flags (see lit/compose.ts AUTO): rims and coping on exposed edges, rounded (cave, cliff) or
-//!   chamfered (wall) outer corners, lit inner corners, face end returns, and contact skirting on the ground at
-//!   a wall foot. A sheet with hand-drawn blob pieces could replace them by adding `w:<mat>:<mask47>` keys.
+//!   Face tiles are rotated and clipped to the wall's footprint. Both contact rows are fixed atlas art.
 //!   d:<D>          deco prop, pivot = tile NW ground corner             d:2:snow, d:8:glow variants
 //!   hp:<wall>:<floors>:<mask>  modular building piece (wall plaster|stone, floors 1|2, mask = N1 E2 S4 W8 neighbours in the footprint)
 //!   characters (enemies, NPCs, player) live in a second, progressively baked sheet: see char_atlas.rs
@@ -25,8 +22,9 @@
 //!                  o:guard, o:start, o:boss, o:src:<pot|grass|flower>, o:ledge:<n|e|s|w>
 //!   torch          wall torch for interiors
 
-use crate::ground::{face_strip, ground_tile, GROUND_PERIOD};
+use crate::ground::{ground_tile, GROUND_PERIOD};
 use crate::ground_pieces::{wall_overlay, edge_grounds, edge_mask, rim_piece, shape_name, top_mask, RimKind, Shape};
+use crate::wall_tiles::{floating_rock, wall_tile};
 use crate::models::{deco_model, deco_variants, house_piece, WALL_KINDS};
 use crate::objects::object_models;
 use crate::sdf::render_model;
@@ -80,8 +78,7 @@ pub fn bake_atlas(scale: f64) -> AssetSheet {
         let s = s.or_else(|| ahead[i].take()).expect("a piece baked here or ahead");
         sprites.entry(k).or_default().push(s);
     }
-    // room is kept for the wall tiles, which are baked as the map shows them (bake/walls.rs)
-    let sheet = pack_sheet(&sprites, (1024.0 * scale).min(8192.0) as usize, 1024.0, 16.0 * 16.0 * scale);
+    let sheet = pack_sheet(&sprites, (1024.0 * scale).min(8192.0) as usize, 1024.0, 0.0);
     LAST_BAKE_MS.with(|c| c.set(perf_now() - t0));
     sheet
 }
@@ -98,8 +95,8 @@ pub fn atlas_pieces(scale: f64) -> Vec<Piece> {
         for v in 0..GROUND_PERIOD * GROUND_PERIOD {
             put(format!("g:{g}"), Box::new(move || ground_tile(g, v as f64, scale)));
         }
-        for v in 0..2 {
-            put(format!("f:{g}"), Box::new(move || face_strip(g, f64::from(v), scale)));
+        for shape in 0..4 {
+            put(format!("wall:{g}"), Box::new(move || wall_tile(g, shape, scale as usize)));
         }
     }
     // Waterfalls still use foam sprites. Same-level outlines derive from the connected material field.
@@ -122,9 +119,9 @@ pub fn atlas_pieces(scale: f64) -> Vec<Piece> {
             put(format!("w:{g}:oc{i}"), Box::new(move || rim_piece(g, RimKind::Oc, i, scale)));
             put(format!("w:{g}:ic{i}"), Box::new(move || rim_piece(g, RimKind::Ic, i, scale)));
         }
-        // Sloped walls use f:<ground> and bake their exact connected face on demand.
     }
     for bits in 0..16 {
+        put("floating-rock".into(), Box::new(move || floating_rock(bits as usize, scale as usize)));
         put(format!("wb:{bits}"), Box::new(move || wall_overlay(bits, false, scale)));
         put(format!("wc:{bits}"), Box::new(move || wall_overlay(bits, true, scale)));
     }

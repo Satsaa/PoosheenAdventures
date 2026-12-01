@@ -2,7 +2,7 @@
 //
 // ASSET KEYS (each maps to 1..n variants; a drop-in sheet must provide the same keys):
 //   g:<T>          ground top, row-major patches of one 4×4-tile periodic texture, pivot (0,0)                       e.g. g:1 = grass
-//   f:<T>          cliff face strip below a tile of ground T, 16x48     (rows are used from the top)
+//   wall:<T>       four painted 16×16 frames: straight, diagonal, inside, outside
 //   fm:<dir>       shore foam mask (albedo = foam colour)
 //   Raised edges (corner textures; the composer picks them from the 8 neighbours):
 //   wm:<shape>:<bits>  top silhouette mask, shape round|chamfer|rock, bits 1 NW 2 NE 4 SE 8 SW = corner cut away
@@ -12,18 +12,16 @@
 //   wb:<bits>, wc:<bits>  alpha masks on flat ground for the wall foot and upper lip.
 //   The four bits are N=1, E=2, S=4 and W=8. Zero is transparent.
 //   A sheet without wm: keys falls back to shader-drawn rims.
-//   Raised edges (wall / cave wall / cliff tops and faces) are autotiled in the sprite shader from per-instance
-//   neighbour flags (see lit/compose.ts AUTO): rims and coping on exposed edges, rounded (cave, cliff) or
-//   chamfered (wall) outer corners, lit inner corners, face end returns, and contact skirting on the ground at
-//   a wall foot. A sheet with hand-drawn blob pieces could replace them by adding `w:<mat>:<mask47>` keys.
+//   Face tiles are rotated and clipped to the wall's footprint. Both contact rows are fixed atlas art.
 //   d:<D>          deco prop, pivot = tile NW ground corner             d:2:snow, d:8:glow variants
 //   hp:<wall>:<floors>:<mask>  modular building piece (wall plaster|stone, floors 1|2, mask = N1 E2 S4 W8 neighbours in the footprint)
 //   characters (enemies, NPCs, player) live in a second, progressively baked sheet: see charAtlas.ts
 //   o:<...>        objects: o:chest, o:chest:done, o:gate:<kind>[:done], o:ent:<style>, o:npc,
 //                  o:guard, o:start, o:boss, o:src:<pot|grass|flower>, o:ledge:<n|e|s|w>
 //   torch          wall torch for interiors
+import { floatingRock, wallTile } from './wallTiles';
 import { GROUND_IDS, PROP_IDS, prop } from '../../content';
-import { EDGE_GROUNDS, GROUND_PERIOD, wallOverlay, edgeMask, faceStrip, groundTile, rimPiece, topMask, type Shape } from './ground';
+import { EDGE_GROUNDS, GROUND_PERIOD, wallOverlay, edgeMask, groundTile, rimPiece, topMask, type Shape } from './ground';
 import { DECO_VARIANTS, WALL_KINDS, decoModel, housePiece, objectModels } from './models';
 import { renderModel } from './sdf';
 import { type AssetSheet, type Frame, Sprite, packSheet } from './sheet';
@@ -59,7 +57,7 @@ export function bakeAtlas(scale = 1): AssetSheet {
   };
   for (const g of GROUND_IDS) {
     for (let v = 0; v < GROUND_PERIOD * GROUND_PERIOD; v++) put('g:' + g, groundTile(g, v, scale));
-    for (let v = 0; v < 2; v++) put('f:' + g, faceStrip(g, v, scale));
+    for (let shape = 0; shape < 4; shape++) put('wall:' + g, wallTile(g, shape, scale));
   }
   // Waterfalls still use foam sprites. Same-level outlines derive from the connected material field.
   for (let dir = 0; dir < 4; dir++) for (let v = 0; v < 3; v++) put('fm:' + dir, edgeMask(dir, v, true, scale));
@@ -83,9 +81,9 @@ export function bakeAtlas(scale = 1): AssetSheet {
   for (const shape of ['round', 'chamfer', 'rock'] as Shape[]) for (let bits = 0; bits < 16; bits++) put(`wm:${shape}:${bits}`, topMask(shape, bits, scale));
   for (const g of EDGE_GROUNDS) {
     for (let i = 0; i < 4; i++) { put(`w:${g}:e${i}`, rimPiece(g, 'e', i, scale)); put(`w:${g}:oc${i}`, rimPiece(g, 'oc', i, scale)); put(`w:${g}:ic${i}`, rimPiece(g, 'ic', i, scale)); }
-    // Sloped walls use f:<ground> and bake their exact connected face on demand.
   }
   for (let bits = 0; bits < 16; bits++) {
+    put('floating-rock', floatingRock(bits, scale));
     put('wb:' + bits, wallOverlay(bits, false, scale));
     put('wc:' + bits, wallOverlay(bits, true, scale));
   }
@@ -97,8 +95,7 @@ export function bakeAtlas(scale = 1): AssetSheet {
   const chk = new Sprite(16, 16, 0, 0);
   for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) chk.set(x, y, (x + y) & 1 ? [250, 250, 250] : [10, 10, 10], 0, 0, 1, 0, null, 0);
   put('d:255', chk);
-  // room is kept for the wall tiles, which are baked as the map shows them (bake/walls.ts)
-  const sheet = packSheet(sprites, Math.min(8192, 1024 * scale), 1024, 16 * 16 * scale);
+  const sheet = packSheet(sprites, Math.min(8192, 1024 * scale), 1024);
   cachedAt.set(scale, sheet);
   lastBakeMs = performance.now() - t0;
   return sheet;

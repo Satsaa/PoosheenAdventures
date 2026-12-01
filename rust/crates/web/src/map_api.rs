@@ -169,23 +169,32 @@ impl MapView {
         i.start();
     }
 
+    pub(crate) fn can_hook_flower(&self, from: (f64, f64)) -> bool {
+        self.0.st.borrow().dim().is_some_and(|d| !crossing_targets(d, from, crate::map_state::Crossing::Hookshot).is_empty())
+    }
+
+    pub(crate) fn player_hook_origin(&self, flower: (f64, f64)) -> Option<(f64, f64)> {
+        use crate::map_state::Crossing;
+        let st = self.0.st.borrow();
+        let d = st.dim()?;
+        let from = match st.flight.as_ref() {
+            Some(flight) if flight.crossing == Crossing::Flower => flight.to,
+            Some(_) => return None,
+            None => d.objects.iter().find(|o| o.kind == pcore::types::ObjKind::Start).map(|o| (o.x, o.y))?,
+        };
+        let target = flower.1 as usize * d.w + flower.0 as usize;
+        crossing_targets(d, from, Crossing::Hookshot).contains(&target).then_some(from)
+    }
+
     pub(crate) fn aim(&self, from: (f64, f64), crossing: crate::map_state::Crossing) {
-        use crate::map_state::{Aim, Crossing};
+        use crate::map_state::Aim;
         let mut st = self.0.st.borrow_mut();
         let Some(d) = st.dim() else { return };
-        let i = from.1 as usize * d.w + from.0 as usize;
-        let range = match crossing {
-            Crossing::Flower => gen::flowers::FLOWER_RANGE,
-            Crossing::Hookshot => gen::flowers::HOOKSHOT_RANGE,
-        };
-        let gate_objects = d.objects.iter()
-            .filter(|o| o.kind == pcore::types::ObjKind::Gate)
-            .map(|o| o.y as usize * d.w + o.x as usize);
-        let gates: std::collections::HashSet<_> = d.gate_tiles.iter().flatten().copied().chain(gate_objects).collect();
-        let targets = gen::flowers::landings(d, i, range, |j| {
-            gates.contains(&j) || (d.solid[j] == 0 && d.zone[j] != d.zone[i])
-        });
-        st.flight = None;
+        let targets = crossing_targets(d, from, crossing);
+        if crossing == crate::map_state::Crossing::Flower && !st.flight.as_ref()
+            .is_some_and(|f| f.crossing == crate::map_state::Crossing::Hookshot && f.to == from) {
+            st.flight = None;
+        }
         st.aim = Some(Aim { from, crossing, targets });
         drop(st);
         self.0.start();
@@ -200,17 +209,29 @@ impl MapView {
         false
     }
 
-    pub(crate) fn land_at(&self, tile: Option<(f64, f64)>) -> Option<bool> {
+    pub(crate) fn land_at(&self, tile: Option<(f64, f64)>) -> Option<crate::map_state::AimPick> {
+        use crate::map_state::{AimPick, Crossing, FlowerFlight};
         let mut st = self.0.st.borrow_mut();
         let aim = st.aim.as_ref()?;
-        let Some(to) = tile else { return Some(false) };
         let d = st.dim()?;
-        if !aim.targets.contains(&(to.1 as usize * d.w + to.0 as usize)) { return Some(false); }
-        st.flight = Some(crate::map_state::FlowerFlight { from: aim.from, to, crossing: aim.crossing, start: st.t });
+        let Some(to) = tile else { return Some(AimPick::Miss) };
+        if !aim.targets.contains(&(to.1 as usize * d.w + to.0 as usize)) { return Some(AimPick::Miss); }
+        if aim.crossing == Crossing::Flower && !st.reduced && st.g.animation && st.flight.as_ref()
+            .is_some_and(|f| f.crossing == Crossing::Hookshot && f.to == aim.from && st.t - f.start < 0.35) {
+            return Some(AimPick::Miss);
+        }
+        let picked = match aim.crossing {
+            Crossing::Flower => AimPick::Landed,
+            Crossing::Hookshot => {
+                let flower = d.objects.iter().find(|o| o.is_launch_flower() && (o.x, o.y) == to)?;
+                AimPick::Entered(flower.clone())
+            }
+        };
+        st.flight = Some(FlowerFlight { from: aim.from, to, crossing: aim.crossing, start: st.t });
         st.aim = None;
         drop(st);
         self.focus(to.0, to.1, None);
-        Some(true)
+        Some(picked)
     }
 
     pub fn fit_all(&self) {
@@ -271,5 +292,60 @@ impl MapView {
             let (s, c) = l.src.pending();
             (s, c, l.stats.pending_chunks, l.stats.chunks_live)
         })
+    }
+}
+
+fn crossing_targets(d: &pcore::types::Dimension, from: (f64, f64), crossing: crate::map_state::Crossing) -> Vec<usize> {
+    use crate::map_state::Crossing;
+    use pcore::types::ObjKind;
+    if from.0 < 0.0 || from.1 < 0.0 || from.0 >= d.w as f64 || from.1 >= d.h as f64 {
+        return Vec::new();
+    }
+    let i = from.1 as usize * d.w + from.0 as usize;
+    if d.solid[i] != 0 { return Vec::new(); }
+    let range = match crossing {
+        Crossing::Flower => gen::flowers::FLOWER_RANGE,
+        Crossing::Hookshot => gen::flowers::HOOKSHOT_RANGE,
+    };
+    let gate_objects = d.objects.iter().filter(|o| o.kind == ObjKind::Gate)
+        .map(|o| o.y as usize * d.w + o.x as usize);
+    let gates: std::collections::HashSet<_> = d.gate_tiles.iter().flatten().copied().chain(gate_objects).collect();
+    let mut targets = gen::flowers::landings(d, i, range, |j| {
+        gates.contains(&j) || (d.solid[j] == 0 && d.zone[j] != d.zone[i])
+    });
+    if crossing == Crossing::Hookshot {
+        let flowers: std::collections::HashSet<_> = d.objects.iter().filter(|o| o.is_launch_flower())
+            .map(|o| o.y as usize * d.w + o.x as usize).collect();
+        targets.retain(|j| flowers.contains(j));
+    }
+    targets
+}
+
+#[cfg(test)]
+mod flower_tests {
+    use super::*;
+    use crate::map_state::Crossing;
+    use content::T;
+    use gen::tile_util::{map_obj, new_dim};
+    use pcore::types::{DimKind, ObjKind};
+
+    #[test]
+    fn grapple_terminates_in_a_flower_and_the_next_launch_uses_flower_range() {
+        let mut d = new_dim("test", "test", DimKind::Underworld, 8, 3, 1, 1, None);
+        d.ground.fill(T::FLOATSTONE);
+        d.region.fill(0);
+        d.zone.fill(0);
+        d.solid.fill(0);
+        let mut flower = map_obj("flower", ObjKind::Entrance, 5, 1, "Launch flower");
+        flower.style = Some("launch-flower".into());
+        d.objects.push(flower);
+        let from = (0.0, 1.0);
+        let flower_tile = d.w + 5;
+        assert_eq!(crossing_targets(&d, from, Crossing::Hookshot), [flower_tile]);
+        let landings = crossing_targets(&d, (5.0, 1.0), Crossing::Flower);
+        assert!(landings.contains(&(d.w + 1)));
+        assert!(!landings.contains(&d.w));
+        d.gate_tiles = Some(vec![d.w+2]);
+        assert!(crossing_targets(&d, from, Crossing::Hookshot).is_empty());
     }
 }
