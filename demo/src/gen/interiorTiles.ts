@@ -25,6 +25,43 @@ export interface InteriorTiles {
 
 interface Rect { x0: number; y0: number; x1: number; y1: number }
 
+/** Lay out two wall shelves and an isolated pillar, preserving every reserved approach. */
+function flowerCavern(dim: Dimension, r: Rect, ri: number, taken: Set<number>, rng: Rng, horizontal: boolean, objects: number): boolean {
+  const width = r.x1 - r.x0 + 1, height = r.y1 - r.y0 + 1;
+  const length = horizontal ? width : height, breadth = horizontal ? height : width;
+  if (length < 8 || breadth < 6) return false;
+  const tile = (u: number, v: number) => horizontal
+    ? (r.y0 + v) * dim.w + r.x0 + u : (r.y0 + u) * dim.w + r.x0 + v;
+  const iw = rng.range(2, Math.min(3, length - 6)), ih = rng.range(2, Math.min(4, breadth - 2));
+  const start = rng.range(3, length - iw - 3), end = start + iw - 1;
+  const top = rng.range(1, breadth - ih - 1), bottom = top + ih - 1;
+  const gap = (u: number, v: number) => u >= start - 1 && u <= end + 1 && (u < start || u > end || v < top || v > bottom);
+  const flowers = [tile(start - 2, top), tile(start, top), tile(end, bottom), tile(end + 2, bottom)];
+  let capacity = 0;
+  for (let u = 0; u < length; u++) for (let v = 0; v < breadth; v++) {
+    const i = tile(u, v), free = !taken.has(i) && !dim.solid[i], flower = flowers.includes(i);
+    if (!free && (gap(u, v) || flower)) return false;
+    const y = Math.floor(i / dim.w);
+    if (free && !gap(u, v) && !flower && y > r.y0 && y < r.y1) capacity++;
+  }
+  if (capacity < objects + 1) return false;
+  for (let u = 0; u < length; u++) for (let v = 0; v < breadth; v++) {
+    const i = tile(u, v);
+    if (gap(u, v)) { dim.ground[i] = T.VOID; dim.solid[i] = 1; }
+    else if (u >= start && u <= end) dim.ground[i] = T.STONE;
+  }
+  flowers.forEach((i, k) => {
+    const j = flowers[k ^ 1], x = i % dim.w, y = Math.floor(i / dim.w);
+    const tx = j % dim.w, ty = Math.floor(j / dim.w);
+    const direction = tx > x ? 'east' : tx < x ? 'west' : ty > y ? 'south' : 'north';
+    dim.objects.push({ id: `flower.${dim.id}.${ri}.${k}`, kind: 'entrance', style: 'launch-flower',
+      label: 'Launch flower · ' + direction, x, y, to: { dim: dim.id, x: tx, y: ty } });
+    taken.add(i);
+  });
+  Object.assign(dim.regions[ri], { biome: 'flower-cavern', name: 'Flower Cavern', color: '#db839f' });
+  return true;
+}
+
 /** wall thickness in tiles */
 const WT = 6;
 
@@ -166,7 +203,13 @@ export function realiseInterior(bp: InteriorBP, seed: number): InteriorTiles {
       dim.objects.push({ id: 'g.' + room.far.edgeId, kind: 'gate', x: (R.x0 + R.x1) >> 1, y: riverRow, label: 'Underground river', gate: 'water', req: room.far.req, edgeId: room.far.edgeId });
     } else if (bp.style !== 'shop' && bp.style !== 'house') {
       const cave = bp.style === 'cave', roomy = rw >= 7 && rh >= 6 && !stairRooms.has(ri);
-      const kind = rng.weighted(['plain', 'pillars', 'pool', 'pit', 'corners', 'rows', 'ledge'], (k) =>
+      let flowers = false;
+      if (roomy && (cave || bp.style === 'dungeon') && rng.chance(0.40)) {
+        const horizontal = rng.chance(0.5);
+        flowers = flowerCavern(dim, R, ri, taken, rng, horizontal, room.objs.length)
+          || flowerCavern(dim, R, ri, taken, rng, !horizontal, room.objs.length);
+      }
+      const kind = flowers ? 'flowers' : rng.weighted(['plain', 'pillars', 'pool', 'pit', 'corners', 'rows', 'ledge'], (k) =>
         k === 'plain' ? 2 : k === 'pillars' ? 3 : k === 'rows' ? (rw >= 8 ? 2 : 0) : k === 'corners' ? 2
         : k === 'ledge' ? (bp.heights && roomy ? (cave ? 3 : 1.5) : 0)
         : k === 'pool' ? (roomy && (dungeon || cave) ? (cave ? 2.5 : 1.5) : 0) : roomy && dungeon && !cave ? 1.5 : 0);

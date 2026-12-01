@@ -3,6 +3,7 @@
 // the whole sheet with real pre-rendered sprites (see ./sheet.ts).
 import { PROP_IDS, prop } from '../../content';
 import { MAT } from './sheet';
+import { creatureModel } from './creatures';
 import {
   type Mat, type Model, box, capsule, coneZ, cylZ, ellip, hashN, noise3, roofX, smin, sph, torusZ,
 } from './sdf';
@@ -481,6 +482,19 @@ export function objectModels(): ObjSpec[] {
   ], { zMax: up ? 0.3 : 0.05, zMin: up ? 0 : -0.45, padX: 0.05 });
   add('o:ent:stairs-down', stairs(false));
   add('o:ent:stairs-up', stairs(true));
+  const bloom: Part[] = [
+    [(x, y, z) => ellip(x, y, z, 0.5, 0.5, 0.08, 0.46, 0.39, 0.10), 0],
+    [(x, y, z) => torusZ(x, y, z, 0.5, 0.5, 0.25, 0.14, 0.045), 2],
+    [(x, y, z) => ellip(x, y, z, 0.5, 0.5, 0.16, 0.14, 0.14, 0.04), 3],
+  ];
+  for (let k = 0; k < 7; k++) {
+    const angle = k * 2 * Math.PI / 7, sin = Math.sin(angle), cos = Math.cos(angle);
+    bloom.push([(x, y, z) => {
+      const along = (x - 0.5) * cos + (y - 0.5) * sin, across = (y - 0.5) * cos - (x - 0.5) * sin;
+      return ellip(along, across, z - along * 0.35, 0.30, 0, 0.13, 0.18, 0.12, 0.085);
+    }, 1]);
+  }
+  add('o:ent:launch-flower', model([{ ramp: R.leaf }, { ramp: R.capRed }, gold, dark], bloom, { zMax: 0.42, padX: 0.08 }));
   add('o:ent:beanstalk', model([{ ramp: R.leaf, id: MAT.FOLIAGE, bias: 0.4 }], [
     [(x, y, z) => {
       let dd = 1e9;
@@ -501,11 +515,8 @@ export function objectModels(): ObjSpec[] {
     [(x, y, z) => box(x, y, z, 0.5, 0.55, 0.015, 0.34, 0.3, 0.015, 0.02), 1],
     [(x, y, z) => Math.max(box(x, y, z, 0.5, 0.55, 0.03, 0.26, 0.22, 0.01), -box(x, y, z, 0.5, 0.55, 0.03, 0.2, 0.16, 0.05)), 0],
   ], { zMax: 0.06, padX: 0.05 }));
-  // npcs
-  add('o:npc', figure({ ramp: R.cloth, id: MAT.TINT }, [], [(x, y, z) => Math.max(sph(x, y, z, 0.5, 0.54, 0.64, 0.16), 0.62 - z + (y - 0.54) * 0.6), 4]));
-  add('o:start', figure({ ramp: R.hero }, [
-    [(x, y, z) => torusZ(x, y, z, 0.5, 0.56, 0.01, 0.42, 0.025), 6],
-  ], [(x, y, z) => coneZ(x, y, z, 0.53, 0.5, 0.66, 0.38, 0.15), 5]));
+  add('o:npc', creatureModel('npc', 's', 'idle', 0, 2));
+  add('o:start', creatureModel('hero', 's', 'idle', 0, 2));
   // sources
   add('o:src:pot', model([{ ramp: R.clay }, dark], [
     [(x, y, z) => Math.max(smin(ellip(x, y, z, 0.5, 0.56, 0.2, 0.22, 0.22, 0.2), cylZ(x, y, z, 0.5, 0.56, 0.3, 0.46, 0.1), 0.05), -cylZ(x, y, z, 0.5, 0.56, 0.35, 0.6, 0.07)), 0],

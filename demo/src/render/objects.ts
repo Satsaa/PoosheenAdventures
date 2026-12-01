@@ -35,6 +35,7 @@ export function npcColor(o: MapObject): string {
 // ------------------------------------------------------------------ pins (far zoom)
 
 export function pinColor(o: MapObject): string {
+  if (o.style === 'launch-flower') return '#df839f';
   if (o.kind === 'gate') return GATE_KINDS[o.gate || 'open']?.color || OBJ_COL.gate;
   if (o.kind === 'npc') return npcColor(o);
   return OBJ_COL[o.kind] || '#ffffff';
@@ -67,6 +68,14 @@ function pinGlyph(c: C, o: MapObject, x: number, y: number, r: number) {
       c.fillRect(x - r * 0.12, y - r * 0.12, r * 0.24, r * 0.24);
       return;
     case 'entrance':
+      if (o.style === 'launch-flower') {
+        for (let k = 0; k < 5; k++) {
+          const a = k * TAU / 5;
+          circle(c, x + r * 0.33 * Math.cos(a), y + r * 0.33 * Math.sin(a), r * 0.24, '#fff1df');
+        }
+        circle(c, x, y, r * 0.2, '#54273e');
+        return;
+      }
     case 'stairs':
       arch(c, x, y + r * 0.5, r * 0.75, r * 1.0);
       c.fill();

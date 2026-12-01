@@ -3,7 +3,7 @@
 
 use std::f64::consts::PI;
 use crate::models::{model, o, r};
-use crate::objects::{arch, arch_f, door, figure};
+use crate::objects::{arch, arch_f, door};
 use model::{box0, box_, capsule, cone_z, cyl_z, ellip, hash_n, mat, noise3 as n3, p, roof_x, smin, sph, torus_z, Model, MAT};
 
 pub(crate) fn entrances(add: &mut dyn FnMut(&str, Model)) {
@@ -50,7 +50,7 @@ pub(crate) fn entrances(add: &mut dyn FnMut(&str, Model)) {
     add(
         "o:ent:shrine",
         model(
-            vec![mat(r::WALL), dark.clone(), gold],
+            vec![mat(r::WALL), dark.clone(), gold.clone()],
             vec![
                 p(arch_f(0.9, 0.9, 0.1), 0.0),
                 p(|x, y, z| box0(x, y, z, 0.5, 0.9, 0.3, 0.22, 0.04, 0.3), 1.0),
@@ -87,6 +87,22 @@ pub(crate) fn entrances(add: &mut dyn FnMut(&str, Model)) {
     };
     add("o:ent:stairs-down", stairs(false));
     add("o:ent:stairs-up", stairs(true));
+    // A low rosette with cupped petals and an open throat to burrow into.
+    let mut bloom = vec![
+        p(|x, y, z| ellip(x, y, z, 0.5, 0.5, 0.08, 0.46, 0.39, 0.10), 0.0),
+        p(|x, y, z| torus_z(x, y, z, 0.5, 0.5, 0.25, 0.14, 0.045), 2.0),
+        p(|x, y, z| ellip(x, y, z, 0.5, 0.5, 0.16, 0.14, 0.14, 0.04), 3.0),
+    ];
+    for petal in 0..7 {
+        let angle = f64::from(petal) * 2.0 * PI / 7.0;
+        let (sin, cos) = (libm::sin(angle), libm::cos(angle));
+        bloom.push(p(move |x, y, z| {
+            let along = (x - 0.5) * cos + (y - 0.5) * sin;
+            let across = (y - 0.5) * cos - (x - 0.5) * sin;
+            ellip(along, across, z - along * 0.35, 0.30, 0.0, 0.13, 0.18, 0.12, 0.085)
+        }, 1.0));
+    }
+    add("o:ent:launch-flower", model(vec![mat(r::LEAF), mat(r::CAP_RED), gold, dark.clone()], bloom, o(0.42, 0.08)));
     add(
         "o:ent:beanstalk",
         model(
@@ -126,12 +142,9 @@ pub(crate) fn entrances(add: &mut dyn FnMut(&str, Model)) {
 
 pub(crate) fn figures_and_things(add: &mut dyn FnMut(&str, Model)) {
     let dark = mat(r::DARK);
-    // npcs
-    add("o:npc", figure(mat(r::CLOTH).id(MAT::TINT), vec![], Some(p(|x, y, z| sph(x, y, z, 0.5, 0.54, 0.64, 0.16).max(0.62 - z + (y - 0.54) * 0.6), 4.0))));
-    add(
-        "o:start",
-        figure(mat(r::HERO), vec![p(|x, y, z| torus_z(x, y, z, 0.5, 0.56, 0.01, 0.42, 0.025), 6.0)], Some(p(|x, y, z| cone_z(x, y, z, 0.53, 0.5, 0.66, 0.38, 0.15), 5.0))),
-    );
+    for (key, kind) in [("o:npc", content::CreatureId::Npc), ("o:start", content::CreatureId::Hero)] {
+        add(key, crate::creatures::creature_model(kind, model::Dir::S, crate::creatures::ClipName::Idle, 0.0, 2.0));
+    }
     // sources
     add(
         "o:src:pot",

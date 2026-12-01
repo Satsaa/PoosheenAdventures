@@ -464,5 +464,5 @@ export function objectKey(o: MapObject, done: boolean, sheet: AssetSheet, dim?: 
 export function wallStyle(o: MapObject, key: string): boolean {
   if (key.endsWith(':side') || key.startsWith('o:arch:')) return false;
   if (o.kind === 'gate') return o.gate === 'cracked';
-  return key.startsWith('o:ent:') && !/stairs|beanstalk|exit/.test(key);
+  return key.startsWith('o:ent:') && !/stairs|beanstalk|exit|launch-flower/.test(key);
 }

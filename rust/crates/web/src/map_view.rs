@@ -48,6 +48,7 @@ pub fn create_map_view(canvas: HtmlCanvasElement, on_pick: Option<PickFn>) -> Ma
     let st = St {
         world: None,
         dim: None,
+        flight: None,
         metas: HashMap::new(),
         outlines: HashMap::new(),
         cam_mem: HashMap::new(),
@@ -246,6 +247,7 @@ impl Inner {
         }
         let d = &world.dims[di];
         st.dim = Some(di);
+        st.flight = None;
         st.ensure_meta(d);
         let m = &st.metas[&d.id];
         st.lay = Some(layout(d, &m.ve, m.void_elev));

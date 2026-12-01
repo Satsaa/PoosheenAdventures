@@ -443,6 +443,67 @@ fn rest_walls(dim: &mut Dimension, wall: u8) {
     }
 }
 
+/// Two broad shelves flank a smaller rock island. All three are separate walking components.
+fn flower_cavern(b: &mut Build, rng: &mut Rng, ri: usize, r: Rect, horizontal: bool) -> bool {
+    let (width, height) = (r.x1 - r.x0 + 1, r.y1 - r.y0 + 1);
+    let (length, breadth) = if horizontal { (width, height) } else { (height, width) };
+    if length < 8 || breadth < 6 {
+        return false;
+    }
+    let xy = |u, v| if horizontal { (r.x0 + u, r.y0 + v) } else { (r.x0 + v, r.y0 + u) };
+    let island_width = i64::from(rng.range(2, 3.min(length as i32 - 6)));
+    let island_height = i64::from(rng.range(2, 4.min(breadth as i32 - 2)));
+    let start = i64::from(rng.range(3, (length - island_width - 3) as i32));
+    let end = start + island_width - 1;
+    let top = i64::from(rng.range(1, (breadth - island_height - 1) as i32));
+    let bottom = top + island_height - 1;
+    let in_gap = |u, v| u >= start - 1 && u <= end + 1 && (!(start..=end).contains(&u) || !(top..=bottom).contains(&v));
+    let flowers = [xy(start - 2, top), xy(start, top), xy(end, bottom), xy(end + 2, bottom)];
+    let mut free_for_objects = 0;
+    for u in 0..length {
+        for v in 0..breadth {
+            let (x, y) = xy(u, v);
+            let free = b.free(b.at(x, y));
+            let flower = flowers.contains(&(x, y));
+            // Reject the layout before touching a reserved doorway or the approach to it.
+            if !free && (in_gap(u, v) || flower) {
+                return false;
+            }
+            if free && !in_gap(u, v) && !flower && y > r.y0 && y < r.y1 {
+                free_for_objects += 1;
+            }
+        }
+    }
+    if free_for_objects < b.bp.rooms[ri].objs.len() + 1 {
+        return false;
+    }
+    for u in 0..length {
+        for v in 0..breadth {
+            let (x, y) = xy(u, v);
+            let i = b.at(x, y);
+            if in_gap(u, v) {
+                b.dim.ground[i] = T::VOID;
+                b.dim.solid[i] = 1;
+            } else if (start..=end).contains(&u) {
+                b.dim.ground[i] = T::STONE;
+            }
+        }
+    }
+    for (k, &(x, y)) in flowers.iter().enumerate() {
+        let (tx, ty) = flowers[k ^ 1];
+        let direction = if tx > x { "east" } else if tx < x { "west" } else if ty > y { "south" } else { "north" };
+        let mut flower = map_obj(format!("flower.{}.{ri}.{k}", b.dim.id), ObjKind::Entrance, x as usize, y as usize, format!("Launch flower · {direction}"));
+        flower.style = Some(PlaceStyle::LaunchFlower.name().into());
+        flower.to = Some(DimPos { dim: b.dim.id.clone(), x: tx as f64, y: ty as f64 });
+        b.dim.objects.push(flower);
+        b.taken.insert(y * b.w + x);
+    }
+    b.dim.regions[ri].biome = "flower-cavern".into();
+    b.dim.regions[ri].name = "Flower Cavern".into();
+    b.dim.regions[ri].color = "#db839f".into();
+    true
+}
+
 /// The feature of a room with no river through it: pillars, rows of them, a pool or a pit, a
 /// raised ledge at its back, or cut corners.
 #[allow(clippy::too_many_arguments)]
@@ -452,6 +513,12 @@ fn room_feature(b: &mut Build, rng: &mut Rng, ri: usize, r: Rect, dungeon: bool,
     let cave = bp.style == PlaceStyle::Cave;
     let roomy = rw >= 7 && rh >= 6 && !stair_room;
     let heights = bp.heights == Some(true);
+    if roomy && (cave || bp.style == PlaceStyle::Dungeon) && rng.chance(0.40) {
+        let horizontal = rng.chance(0.5);
+        if flower_cavern(b, rng, ri, r, horizontal) || flower_cavern(b, rng, ri, r, !horizontal) {
+            return;
+        }
+    }
     const KINDS: [&str; 7] = ["plain", "pillars", "pool", "pit", "corners", "rows", "ledge"];
     let kind = *rng.weighted(&KINDS, |&k| match k {
         "plain" => 2.0,

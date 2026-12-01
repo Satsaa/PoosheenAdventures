@@ -291,6 +291,26 @@ fn zones(layers: &mut Layers, k: usize, g: &LogicGraph, problems: &mut Vec<Strin
     for (k, o) in dim.objects.iter().enumerate() {
         obj_at.insert((o.y * dim.w as f64 + o.x) as usize, k);
     }
+    // A launch joins walking components only if the actual landing flower sends the player back.
+    // Test the endpoints and intervening pit before treating it as another flood-fill neighbour.
+    let mut flights = HashMap::new();
+    for flower in dim.objects.iter().filter(|o| o.is_launch_flower()) {
+        let i = flower.y as usize * w + flower.x as usize;
+        let destination = flower.to.as_ref().filter(|p| p.dim == dim.id && p.x >= 0.0 && p.y >= 0.0 && p.x < w as f64 && p.y < dim.h as f64);
+        let landing = destination.and_then(|p| {
+            let j = p.y as usize * w + p.x as usize;
+            let back = &dim.objects[*obj_at.get(&j)?];
+            let across_gap = ((p.x - flower.x).abs() == 2.0 && p.y == flower.y) || ((p.y - flower.y).abs() == 2.0 && p.x == flower.x);
+            let returns = back.is_launch_flower() && back.to.as_ref().is_some_and(|q| q.dim == dim.id && q.x == flower.x && q.y == flower.y);
+            (across_gap && returns && dim.ground[(i + j) / 2] == content::T::VOID && dim.region[i] == dim.region[j]
+                && dim.solid[i] == 0 && dim.solid[j] == 0 && !barriers.contains_key(&i) && !barriers.contains_key(&j)).then_some(j)
+        });
+        if let Some(j) = landing {
+            flights.insert(i, j);
+        } else {
+            problems.push(format!("Broken flower route at {} in {}", flower.label, dim.name));
+        }
+    }
     for s in 0..n {
         if dim.solid[s] != 0 || barriers.contains_key(&s) || comp[s] >= 0 {
             continue;
@@ -303,6 +323,14 @@ fn zones(layers: &mut Layers, k: usize, g: &LogicGraph, problems: &mut Vec<Strin
             let i = tiles[k];
             if let Some(a) = anchors.get(&i).filter(|a| !a.is_empty()) {
                 locs.insert(a.clone());
+            }
+            if !flights.is_empty() {
+                if let Some(&j) = flights.get(&i) {
+                    if comp[j] < 0 {
+                        comp[j] = s as i64;
+                        tiles.push(j);
+                    }
+                }
             }
             let x = i % w;
             let ii = i as i64;

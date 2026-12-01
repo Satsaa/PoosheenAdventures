@@ -9,6 +9,7 @@ use crate::ui::panels::{create_panels, Panels};
 use crate::ui::shared::Sel;
 use crate::ui::tab::{PanelCallbacks, Progress};
 use canon::serde_json::Value;
+use pcore::items::ItemId;
 use pcore::req::fmt_req;
 use pcore::settings::{normalize_settings, GenSettings};
 use pcore::types::{DimKind, MapObject, Req, World};
@@ -210,6 +211,7 @@ impl App {
         if !keep_view || !w.dims.iter().any(|d| d.id == *self.dim_id.borrow()) {
             *self.dim_id.borrow_mut() = "over".into();
         }
+        el("btnFlowers").set_hidden(!w.dims.iter().any(|d| d.objects.iter().any(MapObject::is_launch_flower)));
         self.map.set_world(w.clone());
         self.panels().set_world(w.clone());
         let n = w.solution.spheres.len() as f64;
@@ -278,6 +280,7 @@ impl App {
     pub(crate) fn show_dim(&self, id: &str, at: Option<(f64, f64, Option<f64>)>) {
         let world = self.world();
         let Some(dim) = world.dims.iter().find(|d| d.id == id) else { return };
+        self.hide_info();
         *self.dim_id.borrow_mut() = id.to_string();
         let tabs = el("dimTabs");
         if tabs.dataset().get("group").unwrap_or_default() != dim.group.clone().unwrap_or_default() {
@@ -324,6 +327,7 @@ impl App {
             .collect();
         el("gained").set_inner_html(&if names.is_empty() { "Nothing new to pick up".into() } else { format!("Found: {}", names.join(", ")) });
         self.push_state();
+        self.update_hookshot();
         self.panels().set_state(state);
         self.summarise();
     }
@@ -340,6 +344,13 @@ impl App {
     }
 
     // ------------------------------------------------------------------ info card
+    fn update_hookshot(&self) {
+        if let Ok(Some(button)) = self.info.query_selector(".hookshot") {
+            let owned = self.state().inv.get(ItemId::Hookshot.name()).copied().unwrap_or(0.0) > 0.0;
+            button.unchecked_ref::<web_sys::HtmlButtonElement>().set_disabled(!owned);
+        }
+    }
+
     pub(crate) fn show_info(&self, o: &MapObject) {
         let world = self.world();
         let g = &world.graph;
@@ -380,9 +391,26 @@ impl App {
             quote = format!("<p><q>{}</q></p>", esc(&st.line));
         }
         let dl: String = rows.iter().map(|(k, v)| format!("<dt>{k}</dt><dd>{v}</dd>")).collect();
-        let go = if o.to.is_some() { "<button type=\"button\" class=\"btn small primary go\">Go through</button>" } else { "" };
-        self.info.set_inner_html(&format!("<button type=\"button\" class=\"btn small close\" aria-label=\"Close\">×</button><h3>{}</h3>{quote}<dl>{dl}</dl>{go}", esc(&o.label)));
+        let flower = o.is_launch_flower();
+        let go = if flower {
+            "<button type=\"button\" class=\"btn small primary go\">Burrow into flower</button>"
+        } else if o.to.is_some() { "<button type=\"button\" class=\"btn small primary go\">Go through</button>" } else { "" };
+        let hook = if flower {
+            "<button type=\"button\" class=\"btn small hookshot\" title=\"Requires the Hookshot in the current playthrough step\">Use Hookshot</button>"
+        } else { "" };
+        self.info.set_inner_html(&format!("<button type=\"button\" class=\"btn small close\" aria-label=\"Close\">×</button><h3>{}</h3>{quote}<dl>{dl}</dl>{go}{hook}", esc(&o.label)));
         self.info.set_hidden(false);
+        if let (Ok(Some(button)), Some(to)) = (self.info.query_selector(".hookshot"), o.to.as_ref()) {
+            self.update_hookshot();
+            let (from, landing) = ((o.x, o.y), (to.x, to.y));
+            let me = self.me.clone();
+            dom::listen(&button, "click", move |_| {
+                if let Some(a) = me.upgrade() {
+                    a.hide_info();
+                    a.map.cross_gap(from, landing, crate::map_state::Crossing::Hookshot);
+                }
+            });
+        }
         let me = self.me.clone();
         if let Ok(Some(c)) = self.info.query_selector(".close") {
             dom::listen(&c, "click", move |_| {
@@ -393,9 +421,21 @@ impl App {
         }
         if let (Ok(Some(b)), Some(to)) = (self.info.query_selector(".go"), o.to.clone()) {
             let me = self.me.clone();
-            dom::listen(&b, "click", move |_| {
-                if let Some(a) = me.upgrade() {
-                    a.hide_info();
+            let from = (o.x, o.y);
+            let mut burrowed = false;
+            dom::listen(&b, "click", move |event| {
+                let Some(a) = me.upgrade() else { return };
+                if flower && !burrowed {
+                    a.map.burrow();
+                    burrowed = true;
+                    let button: Element = event.current_target().expect("launch button").unchecked_into();
+                    dom::set_text(&button, "Launch across the gap");
+                    return;
+                }
+                a.hide_info();
+                if flower {
+                    a.map.cross_gap(from, (to.x, to.y), crate::map_state::Crossing::Flower);
+                } else {
                     a.show_dim(&to.dim, Some((to.x, to.y, None)));
                 }
             });

@@ -56,9 +56,11 @@ const R = {
   pink: ['#8a1a5a', '#d03a8a', '#ff7ac0'],
   yellow: ['#8a6a0a', '#d0a81a', '#ffe04a'],
   teal: ['#0a5a5a', '#1a9a9a', '#4ae0d0'],
-  skin: ['#7a4a34', '#b07856', '#e0a882'],
+  fur: ['#877d83', '#aa9fa0', '#c5bcb6', '#ded5cc'],
+  ink: ['#382938', '#4b3944', '#65505a'],
+  brass: ['#705139', '#b39262', '#e8d196'],
   plain: ['#6a6a74', '#9a9aa6', '#cfcfda', '#f0f0f6'],
-  hero: ['#0e3a1c', '#1a6430', '#2c8e44', '#48b05a'],
+  hero: ['#214347', '#35615d', '#508780', '#76a79b'],
   hair: ['#3a2414', '#5a3a20'],
 };
 
@@ -91,6 +93,61 @@ function biped(p: Pose, body: Mat, head: Mat, opts: { ears?: boolean; club?: boo
   return [mats, parts, hz2 + 0.4 * k];
 }
 
+/** Upright tabby. Fur markings are painted onto the posed surface at every sprite scale. */
+function poosheen(pose: Pose, dir: Dir, hero: boolean): Model {
+  const breath = Math.cos(2 * Math.PI * pose.idle);
+  const lift = pose.moving ? bob(pose, 0.045) : 0.014 * breath;
+  const tailTip = 0.27 + 0.035 * breath;
+  const footStep = legSwing(pose, 0, 2, 0.065);
+  const scarf = hero ? { ramp: R.hero } : { ramp: R.plain, id: MAT.TINT };
+  const mats = [{ ramp: R.fur }, { ramp: R.ink }, { ramp: R.fur }, scarf, { ramp: R.brass, id: MAT.GLOSS }];
+  const parts: Part[] = [
+    [(x, y, z) => smin(
+      ellip(x, y, z, CX, CY, 0.36 + lift, 0.31, 0.225, 0.31),
+      ellip(x, y, z, CX, CY, 0.58 + lift, 0.265, 0.21, 0.225), 0.10), 0],
+    [(x, y, z) => coneZ(Math.abs(x - CX) - 0.178 - 0.14 * (z - 0.68 - lift), y, z,
+      0, CY - 0.090, 0.65 + lift, 0.31, 0.133) - 0.024, 0],
+    [(x, y, z) => ellip(Math.abs(x - CX), y, z, 0.155, CY + 0.085 + (x < CX ? footStep : -footStep), 0.083, 0.088, 0.103, 0.071), 0],
+    [(x, y, z) => ellip(Math.abs(x - CX), y, z, 0.191, CY + 0.167, 0.39 + lift, 0.066, 0.067, 0.085), 0],
+    [(x, y, z) => smin(
+      capsule(x, y, z, CX + 0.19, CY - 0.10, 0.17, CX + 0.35, CY - 0.13, 0.145, 0.065),
+      capsule(x, y, z, CX + 0.35, CY - 0.13, 0.145, CX + 0.415, CY - 0.15, tailTip, 0.060), 0.025), 2],
+    [(x, y, z) => Math.min(
+      capsule(Math.abs(x - CX), y, z, 0.225, CY + 0.12, 0.588 + lift, 0.345, CY + 0.13, 0.616 + lift, 0.014),
+      capsule(Math.abs(x - CX), y, z, 0.239, CY + 0.12, 0.552 + lift, 0.340, CY + 0.14, 0.533 + lift, 0.014)), 1],
+  ];
+  if (hero) parts.push([(x, y, z) => ellip(x, y, z, CX - 0.115, CY + 0.209, 0.451 + lift, 0.045, 0.031, 0.042), 4]);
+  const model = build(mats, parts, dir, 1.03);
+  const shape = model.sdf;
+  model.sdf = (x, y, z) => shape(CX + (x - CX) / 1.16, CY + (y - CY) / 1.16, z / 0.87) * 0.87;
+  model.zMax *= 0.87;
+  const base = model.mat;
+  model.mat = (wx, wy, wz) => {
+    const x = CX + (wx - CX) / 1.16, y = CY + (wy - CY) / 1.16, z = wz / 0.87;
+    const surface = base(x, y, z);
+    const [u, v] = dir === 's' ? [x - CX, y - CY] : dir === 'e' ? [CY - y, x - CX] : [CX - x, CY - y];
+    const h = z - lift;
+    if (surface === 2) {
+      const ring = u + (z - 0.15) * 0.46;
+      return (ring >= 0.26 && ring < 0.308) || (ring >= 0.36 && ring < 0.404) || ring > 0.463 ? 1 : 2;
+    }
+    if (surface !== 0) return surface;
+    const dx = Math.abs(u);
+    const crown = dx < 0.103 && (dx < 0.016 || Math.abs(dx - 0.078) < 0.017) && h > 0.756 + dx * 0.16 && v > -0.07;
+    const spine = v < -0.09 && dx < 0.215 && (Math.abs(h - 0.31 - dx * 0.18) < 0.027 || Math.abs(h - 0.53 - dx * 0.18) < 0.029);
+    if (crown || spine) return 1;
+    if (v > 0) {
+      const eye = Math.hypot(dx - 0.108, (h - 0.643) * 0.93) < 0.035;
+      const mouth = dx < 0.064 && Math.abs(h - 0.611 + 0.028 * Math.sin(Math.PI * dx / 0.064)) < 0.012;
+      if (eye || mouth) return 1;
+    }
+    const collar = 0.457 + 0.03 * u;
+    const bib = v > 0.10 ? Math.max(0, 0.105 - Math.abs(u + 0.015) * 0.77) : 0;
+    return h < collar + 0.019 && h > collar - 0.024 - bib ? 3 : 0;
+  };
+  return model;
+}
+
 export function creatureModel(kind: string, dir: Dir, clip: 'idle' | 'walk', frame: number, nF: number): Model {
   const p: Pose = { walk: frame / nF, idle: frame / nF, moving: clip === 'walk' };
   switch (kind) {
@@ -98,14 +155,10 @@ export function creatureModel(kind: string, dir: Dir, clip: 'idle' | 'walk', fra
       const [m, parts, z] = biped(p, { ramp: R.goblin }, { ramp: R.goblin, bias: 0.3 }, { ears: true, club: true, eye: { ramp: R.eye, emit: [140, 110, 20] }, scale: 0.9 });
       return build(m, parts, dir, z);
     }
-    case 'npc': {
-      const [m, parts, z] = biped(p, { ramp: R.plain, id: MAT.TINT }, { ramp: R.skin }, { hat: { ramp: R.hair } });
-      return build(m, parts, dir, z);
-    }
-    case 'hero': {
-      const [m, parts, z] = biped(p, { ramp: R.hero }, { ramp: R.skin }, { hat: { ramp: R.hero, bias: 0.4 } });
-      return build(m, parts, dir, z);
-    }
+    case 'npc':
+    case 'hero':
+      return poosheen(p, dir, kind === 'hero');
+
     case 'snapjaw': {
       const jaw = p.moving ? 0 : Math.max(0, Math.sin(p.idle * Math.PI * 2)) * 0.06;
       const parts: Part[] = [

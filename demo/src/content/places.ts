@@ -46,6 +46,7 @@ export const ENTRANCES: Record<string, { light: [number, RGB, number] }> = {
   sanctum: { light: [3.6, [0.45, 0.75, 1.8], 1.5] },
   'stairs-down': { light: [1.8, [0.6, 0.45, 0.8], 0] },
   'stairs-up': { light: [2.4, [1.0, 1.0, 0.8], 0] },
+  'launch-flower': { light: [1.7, [0.46, 0.17, 0.28], 0.55] },
   beanstalk: { light: [3.0, [0.5, 1.3, 0.5], 1] },
   exit: { light: [2.6, [0.45, 1.3, 0.85], 1.2] },
 };

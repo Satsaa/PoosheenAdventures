@@ -169,6 +169,24 @@ impl MapView {
         i.start();
     }
 
+    pub fn burrow(&self) {
+        self.0.st.borrow_mut().flight = None;
+    }
+
+    pub(crate) fn cross_gap(&self, from: (f64, f64), to: (f64, f64), crossing: crate::map_state::Crossing) {
+        let mut st = self.0.st.borrow_mut();
+        // Step out of the landing bloom onto the same platform so the petals don't hide the rider.
+        let step = (to.0 + (to.0 - from.0) / 2.0, to.1 + (to.1 - from.1) / 2.0);
+        let Some(d) = st.dim() else { return };
+        let tile = |p: (f64, f64)| p.1 as usize * d.w + p.0 as usize;
+        let to = if step.0 >= 0.0 && step.0 < d.w as f64 && step.1 >= 0.0 && step.1 < d.h as f64
+            && d.solid[tile(step)] == 0 && d.zone[tile(step)] == d.zone[tile(to)]
+            && !d.objects.iter().any(|o| (o.x, o.y) == step) { step } else { to };
+        st.flight = Some(crate::map_state::FlowerFlight { from, to, crossing, start: st.t });
+        drop(st);
+        self.focus(to.0, to.1, None);
+    }
+
     pub fn fit_all(&self) {
         let i = &self.0;
         let mut st = i.st.borrow_mut();

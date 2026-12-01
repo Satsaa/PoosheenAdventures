@@ -30,12 +30,15 @@ export interface MapViewOptions {
   onPick?: (obj: MapObject | null, tile: { x: number; y: number } | null) => void;
   onHover?: (obj: MapObject | null, tile: { x: number; y: number } | null) => void;
 }
+interface Point { x: number; y: number }
 export interface MapView {
   setWorld(world: World): void;
   setDimension(id: DimId): void;
   setState(s: MapState): void;
   setGhost(on: boolean): void;
   focus(x: number, y: number, zoom?: number): void;
+  burrow(): void;
+  crossGap(from: Point, to: Point, method: 'flower' | 'hookshot'): void;
   fitAll(): void;
   resize(): void;
   destroy(): void;
@@ -105,6 +108,7 @@ export function createMapView(canvas: HTMLCanvasElement, opts: MapViewOptions = 
   let running = false;
   let last = 0;
   let t = 0;
+  let flight: { from: Point; to: Point; start: number; method: 'flower' | 'hookshot' } | undefined;
   let destroyed = false;
 
   // ------------------------------------------------------------ geometry (tile lift = whole 16 px-per-tile pixels)
@@ -235,6 +239,7 @@ export function createMapView(canvas: HTMLCanvasElement, opts: MapViewOptions = 
   }
 
   function showDim(d: Dimension, how: 'keep' | 'restore' | 'fit') {
+    flight = undefined;
     if (dim) camMem.set(dim.id, target ? { ...target } : { ...cam });
     dim = d;
     dr = getDr(d);
@@ -758,6 +763,13 @@ export function createMapView(canvas: HTMLCanvasElement, opts: MapViewOptions = 
       lz.push({ o, done, z, alpha: f.a, at: act ? { x: act.x, y: act.y } : undefined });
       vis.push({ o, x, y, fog: objFogged(o), done, a: f.a, act });
     }
+    if (flight) {
+      const { from, to, start, method } = flight, dx = to.x - from.x, dy = to.y - from.y;
+      const u = reduced || !G.animation ? 1 : clamp((t - start) / (method === 'flower' ? 0.75 : 0.35), 0, 1);
+      const arc = method === 'flower' ? 4 * u * (1 - u) : 0;
+      actors.push({ kind: 'hero', x: from.x + u * dx, y: from.y + u * dy - arc, tile: to.y * d.w + to.x,
+        dir: dx > 0 ? 'e' : dx < 0 ? 'w' : dy > 0 ? 's' : 'n', clip: 'idle', at: t, tint: [1, 1, 1], e: 1, alpha: 1 });
+    }
     let fresh = 0;
     if (!reduced && freshT0 >= 0) {
       const u = (t - freshT0) / FRESH_SECS;
@@ -877,5 +889,16 @@ export function createMapView(canvas: HTMLCanvasElement, opts: MapViewOptions = 
 
   resize();
   initGL();
-  return { setWorld, setDimension, setState, setGhost, focus, fitAll, resize, destroy, setGraphics, setTime };
+  return { setWorld, setDimension, setState, setGhost, focus, fitAll, resize, destroy, setGraphics, setTime,
+    burrow() { flight = undefined; },
+    crossGap(from, to, method) {
+      if (!dim) return;
+      const step = { x: to.x + (to.x - from.x) / 2, y: to.y + (to.y - from.y) / 2 };
+      const i = step.y * dim.w + step.x, j = to.y * dim.w + to.x;
+      if (step.x >= 0 && step.x < dim.w && step.y >= 0 && step.y < dim.h && !dim.solid[i] && dim.zone[i] === dim.zone[j]
+        && !dim.objects.some((o) => o.x === step.x && o.y === step.y)) to = step;
+      flight = { from, to, start: t, method };
+      focus(to.x, to.y);
+    },
+  };
 }

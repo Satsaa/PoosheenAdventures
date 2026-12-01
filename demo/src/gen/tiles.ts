@@ -1,7 +1,7 @@
 // Blueprint -> tile maps, then PROVE the maps say the same thing as the logic graph:
 // flood-fill the walkable tiles into zones and check every edge, gate and object against it.
 import type { Dimension, DimId, Edge, LocId, LogicGraph, MapObject } from '../core/types';
-import { D } from '../core/types';
+import { D, T } from '../core/types';
 import type { Blueprint } from './logic';
 import { finishTree } from './logic';
 import { NONE, any, has, use } from '../core/req';
@@ -144,6 +144,17 @@ function zones(l: Layer, g: LogicGraph, problems: string[]): void {
   const { w, h } = dim, n = w * h;
   const comp = new Int32Array(n).fill(-1);
   const objAt = new Map<number, MapObject>(dim.objects.map((o) => [o.y * w + o.x, o]));
+  const flights = new Map<number, number>();
+  for (const o of dim.objects) {
+    if (o.style !== 'launch-flower') continue;
+    const i = o.y * w + o.x, p = o.to;
+    const j = p ? p.y * w + p.x : -1, back = objAt.get(j);
+    const acrossGap = p && ((Math.abs(o.x - p.x) === 2 && o.y === p.y) || (Math.abs(o.y - p.y) === 2 && o.x === p.x));
+    if (acrossGap && p.dim === dim.id && back?.style === 'launch-flower' && back.to?.dim === dim.id && back.to.x === o.x && back.to.y === o.y
+      && dim.ground[(i + j) / 2] === T.VOID && dim.region[i] === dim.region[j] && !dim.solid[i] && !dim.solid[j] && !barriers.has(i) && !barriers.has(j)) {
+      flights.set(i, j);
+    } else problems.push(`Broken flower route at ${o.label} in ${dim.name}`);
+  }
   for (let s = 0; s < n; s++) {
     if (dim.solid[s] || barriers.has(s) || comp[s] >= 0) continue;
     const tiles = [s];
@@ -151,6 +162,8 @@ function zones(l: Layer, g: LogicGraph, problems: string[]): void {
     const locs = new Set<LocId>();
     for (let k = 0; k < tiles.length; k++) {
       const i = tiles[k];
+      const landing = flights.get(i);
+      if (landing !== undefined && comp[landing] < 0) { comp[landing] = s; tiles.push(landing); }
       const a = anchors.get(i);
       if (a) locs.add(a);
       const x = i % w;

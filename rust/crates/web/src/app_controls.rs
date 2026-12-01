@@ -149,6 +149,19 @@ pub(crate) fn wire(app: &Rc<App>) {
             a.show_dim(&p.dim, Some((p.x, p.y, None)));
         }
     });
+    on("btnFlowers", "click", |a, _| {
+        let world = a.world();
+        let state = a.state();
+        let flowers = world.dims.iter().flat_map(|d| d.objects.iter().filter(|o| o.is_launch_flower()).map(move |o| (d, o)));
+        let reachable = |(d, o): &(&pcore::types::Dimension, &pcore::types::MapObject)| {
+            let zone = d.zone[o.y as usize * d.w + o.x as usize];
+            d.zone_loc.get(zone as usize).is_some_and(|loc| state.reachable.contains(loc))
+        };
+        if let Some((dim, flower)) = flowers.clone().find(reachable).or_else(|| flowers.into_iter().next()) {
+            a.show_dim(&dim.id, Some((flower.x, flower.y, Some(48.0))));
+            a.show_info(flower);
+        }
+    });
     on("btnFit", "click", |a, _| a.map.fit_all());
 
     on("btnFull", "click", |a, _| {

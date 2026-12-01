@@ -157,6 +157,7 @@ pub static ENTRANCES: &[(PlaceStyle, EntranceDef)] = &[
     (PlaceStyle::StairsDown, free(ent(1.8, [0.6, 0.45, 0.8], 0.0))),
     (PlaceStyle::StairsUp, free(ent(2.4, [1.0, 1.0, 0.8], 0.0))),
     (PlaceStyle::Beanstalk, free(ent(3.0, [0.5, 1.3, 0.5], 1.0))),
+    (PlaceStyle::LaunchFlower, free(ent(1.7, [0.46, 0.17, 0.28], 0.55))),
     (PlaceStyle::Exit, free(ent(2.6, [0.45, 1.3, 0.85], 1.2))),
 ];
 

@@ -207,6 +207,7 @@ named! {
         StairsUp = "stairs-up",
         Beanstalk = "beanstalk",
         Exit = "exit",
+        LaunchFlower = "launch-flower",
     }
 }
 
@@ -400,6 +401,13 @@ pub struct MapObject {
     pub style: Option<String>,
     pub icon: Option<String>,
 }
+
+impl MapObject {
+    pub fn is_launch_flower(&self) -> bool {
+        self.kind == ObjKind::Entrance && self.style.as_deref() == Some(PlaceStyle::LaunchFlower.name())
+    }
+}
+
 
 #[derive(Canon, Bin, Clone, Debug, PartialEq)]
 pub struct RegionInfo {

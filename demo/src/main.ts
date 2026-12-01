@@ -86,6 +86,7 @@ function generate(seed: string, keepView = false): void {
   const prevSphere = keepView && state ? state.sphere : -1;
   world = generateWorld(seed, settings);
   settings = world.settings;
+  $('btnFlowers').hidden = !world.dims.some((d) => d.objects.some((o) => o.style === 'launch-flower'));
   if (!keepView || !world.dims.some((d) => d.id === dimId)) dimId = 'over';
   map.setWorld(world);
   panels.setWorld(world);
@@ -126,6 +127,7 @@ function buildDimTabs(group?: DimId): void {
 function showDim(id: DimId, at?: { x: number; y: number; s?: number }): void {
   const dim = world.dims.find((d) => d.id === id);
   if (!dim) return;
+  hideInfo();
   dimId = id;
   if (($('dimTabs').dataset.group ?? '') !== (dim.group ?? '')) buildDimTabs(dim.group);
   map.setDimension(id);
@@ -150,6 +152,7 @@ function setSphere(k: number): void {
   const names = state.gained.map((it) => `<b style="color:${esc(world.items[it]?.color ?? '')}">${esc(world.items[it]?.icon ?? '')}</b> ${esc(world.items[it]?.name ?? it)}`);
   $('gained').innerHTML = names.length ? 'Found: ' + names.join(', ') : 'Nothing new to pick up';
   pushState();
+  updateHookshot();
   panels.setState(state);
   summarise();
 }
@@ -176,6 +179,11 @@ $('btnPlay').addEventListener('click', () => {
 sphere.addEventListener('input', () => { stop(); setSphere(Number(sphere.value)); });
 
 // ------------------------------------------------------------------ info card
+function updateHookshot(): void {
+  const button = info.querySelector<HTMLButtonElement>('.hookshot');
+  if (button) button.disabled = !(state.inv.hookshot > 0);
+}
+
 function showInfo(o: MapObject): void {
   const rows: [string, string][] = [];
   const g = world.graph;
@@ -204,12 +212,27 @@ function showInfo(o: MapObject): void {
     rows.push(['Stage', `${(o.stage ?? 0) + 1} of ${npc.stages.length}${st.when.t === 'none' ? '' : ', once you have ' + esc(fmtReq(st.when, world.items))}`]);
     quote = `<p><q>${esc(st.line)}</q></p>`;
   }
+  const flower = o.style === 'launch-flower';
   info.innerHTML = `<button type="button" class="btn small close" aria-label="Close">×</button><h3>${esc(o.label)}</h3>${quote}` +
     `<dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>` +
-    (o.to ? `<button type="button" class="btn small primary go">Go through</button>` : '');
+    (o.to ? `<button type="button" class="btn small primary go">${flower ? 'Burrow into flower' : 'Go through'}</button>` : '') +
+    (flower ? '<button type="button" class="btn small hookshot" title="Requires the Hookshot in the current playthrough step">Use Hookshot</button>' : '');
   info.hidden = false;
   info.querySelector('.close')!.addEventListener('click', hideInfo);
-  info.querySelector('.go')?.addEventListener('click', () => { hideInfo(); showDim(o.to!.dim, o.to); });
+  let burrowed = false;
+  updateHookshot();
+  info.querySelector('.hookshot')?.addEventListener('click', () => { hideInfo(); map.crossGap(o, o.to!, 'hookshot'); });
+  info.querySelector('.go')?.addEventListener('click', (event) => {
+    if (flower && !burrowed) {
+      map.burrow();
+      burrowed = true;
+      (event.currentTarget as HTMLButtonElement).textContent = 'Launch across the gap';
+      return;
+    }
+    hideInfo();
+    if (flower) map.crossGap(o, o.to!, 'flower');
+    else showDim(o.to!.dim, o.to);
+  });
   const loc = world.dims.find((d) => d.id === dimId);
   const zone = loc ? loc.zoneLoc[loc.zone[o.y * loc.w + o.x]] : undefined;
   panels.select({ loc: zone, checkId: o.checkId, edgeId: o.edgeId, npcId: o.npcId }, false);
@@ -224,6 +247,14 @@ function hideInfo(): void {
 $('btnBack').addEventListener('click', () => {
   const p = world.dims.find((d) => d.id === dimId)?.parent;
   if (p) showDim(p.dim, p);
+});
+$('btnFlowers').addEventListener('click', () => {
+  const flowers = world.dims.flatMap((d) => d.objects.filter((o) => o.style === 'launch-flower').map((o) => ({ d, o })));
+  const found = flowers.find(({ d, o }) => state.reachable.has(d.zoneLoc[d.zone[o.y * d.w + o.x]])) ?? flowers[0];
+  if (found) {
+    showDim(found.d.id, { x: found.o.x, y: found.o.y, s: 48 });
+    showInfo(found.o);
+  }
 });
 $('btnFit').addEventListener('click', () => map.fitAll());
 // a handle for the console and for automated checks

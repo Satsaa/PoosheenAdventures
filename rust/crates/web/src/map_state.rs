@@ -124,7 +124,21 @@ impl Meta {
     }
 }
 
+#[derive(Clone, Copy)]
+pub(crate) enum Crossing {
+    Flower,
+    Hookshot,
+}
+
+pub(crate) struct FlowerFlight {
+    pub crossing: Crossing,
+    pub from: (f64, f64),
+    pub to: (f64, f64),
+    pub start: f64,
+}
+
 pub(crate) struct St {
+    pub flight: Option<FlowerFlight>,
     pub world: Option<Rc<World>>,
     /// index of the current dimension in `world.dims`
     pub dim: Option<usize>,

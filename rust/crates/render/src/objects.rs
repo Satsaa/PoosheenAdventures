@@ -41,6 +41,9 @@ pub fn npc_color(o: &MapObject) -> &'static str {
 // ------------------------------------------------------------------ pins (far zoom)
 
 pub fn pin_color(o: &MapObject) -> &'static str {
+    if o.is_launch_flower() {
+        return "#df839f";
+    }
     if o.kind == ObjKind::Gate {
         return gate_kind(o.gate.unwrap_or(GateKind::Open)).map(|g| g.color).filter(|c| !c.is_empty()).unwrap_or_else(|| obj_col("gate").unwrap());
     }

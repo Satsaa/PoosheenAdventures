@@ -35,6 +35,13 @@ fn pin_glyph(c: &C, o: &MapObject, x: f64, y: f64, r: f64) {
             c.set_fill_style_str("#fff3c0");
             c.fill_rect(x - r * 0.12, y - r * 0.12, r * 0.24, r * 0.24);
         }
+        ObjKind::Entrance if o.is_launch_flower() => {
+            for k in 0..5 {
+                let a = f64::from(k) * TAU / 5.0;
+                circle(c, x + r * 0.33 * libm::cos(a), y + r * 0.33 * libm::sin(a), r * 0.24, "#fff1df");
+            }
+            circle(c, x, y, r * 0.20, "#54273e");
+        }
         ObjKind::Entrance | ObjKind::Stairs => {
             arch(c, x, y + r * 0.5, r * 0.75, r * 1.0);
             c.fill();

@@ -80,9 +80,11 @@ mod r {
     pub const PINK: &[&str] = &["#8a1a5a", "#d03a8a", "#ff7ac0"];
     pub const YELLOW: &[&str] = &["#8a6a0a", "#d0a81a", "#ffe04a"];
     pub const TEAL: &[&str] = &["#0a5a5a", "#1a9a9a", "#4ae0d0"];
-    pub const SKIN: &[&str] = &["#7a4a34", "#b07856", "#e0a882"];
+    pub const FUR: &[&str] = &["#877d83", "#aa9fa0", "#c5bcb6", "#ded5cc"];
+    pub const INK: &[&str] = &["#382938", "#4b3944", "#65505a"];
+    pub const BRASS: &[&str] = &["#705139", "#b39262", "#e8d196"];
     pub const PLAIN: &[&str] = &["#6a6a74", "#9a9aa6", "#cfcfda", "#f0f0f6"];
-    pub const HERO: &[&str] = &["#0e3a1c", "#1a6430", "#2c8e44", "#48b05a"];
+    pub const HERO: &[&str] = &["#214347", "#35615d", "#508780", "#76a79b"];
     pub const HAIR: &[&str] = &["#3a2414", "#5a3a20"];
 }
 
@@ -95,7 +97,7 @@ struct BipedOpts {
     eye: Option<Mat>,
 }
 
-/// a two-legged body with arms and a head (the knoblin, NPCs, the hero)
+/// The two-legged body of the knoblin.
 fn biped(p_: Pose, body: Mat, head: Mat, opts: BipedOpts) -> (Vec<Mat>, Vec<Part>, f64) {
     let k = opts.scale.unwrap_or(1.0);
     let b = bob(p_, 0.03);
@@ -345,14 +347,95 @@ fn generic(p_: Pose, dir: Dir) -> Model {
     )
 }
 
-fn npc(p_: Pose, dir: Dir) -> Model {
-    let (m, parts, z) = biped(p_, mat(r::PLAIN).id(MAT::TINT), mat(r::SKIN), BipedOpts { hat: Some(mat(r::HAIR)), ..BipedOpts::default() });
-    build(m, parts, dir, z, 0.18)
+fn npc(pose: Pose, dir: Dir) -> Model {
+    poosheen(pose, dir, false)
 }
 
-fn hero(p_: Pose, dir: Dir) -> Model {
-    let (m, parts, z) = biped(p_, mat(r::HERO), mat(r::SKIN), BipedOpts { hat: Some(mat(r::HERO).bias(0.4)), ..BipedOpts::default() });
-    build(m, parts, dir, z, 0.18)
+fn hero(pose: Pose, dir: Dir) -> Model {
+    poosheen(pose, dir, true)
+}
+
+/// An upright tabby. The face and stripes are painted on the fur so they follow the body
+/// through all facings and stay legible in a sixteen-pixel tile.
+fn poosheen(pose: Pose, dir: Dir, hero: bool) -> Model {
+    let breath = libm::cos(2.0 * PI * pose.idle);
+    let lift = if pose.moving { bob(pose, 0.045) } else { 0.014 * breath };
+    let tail_tip = 0.27 + 0.035 * breath;
+    let foot_step = leg_swing(pose, 0.0, 2.0, 0.065);
+    let scarf = if hero { mat(r::HERO) } else { mat(r::PLAIN).id(MAT::TINT) };
+    // Index 0 is fur, 1 ink, 2 the ringed tail, 3 cloth, 4 the hero's old brass brooch.
+    let mats = vec![mat(r::FUR), mat(r::INK), mat(r::FUR), scarf, mat(r::BRASS).id(MAT::GLOSS)];
+    let mut parts = vec![
+        p(move |x, y, z| {
+            let belly = ellip(x, y, z, CX, CY, 0.36 + lift, 0.31, 0.225, 0.31);
+            let cheek = ellip(x, y, z, CX, CY, 0.58 + lift, 0.265, 0.21, 0.225);
+            smin(belly, cheek, 0.10)
+        }, 0.0),
+        // The small pointed ears grow directly out of the round silhouette.
+        p(move |x, y, z| {
+            let ear_x = (x - CX).abs() - 0.178 - 0.14 * (z - 0.68 - lift);
+            cone_z(ear_x, y, z, 0.0, CY - 0.090, 0.65 + lift, 0.31, 0.133) - 0.024
+        }, 0.0),
+        p(move |x, y, z| {
+            let step = if x < CX { foot_step } else { -foot_step };
+            ellip((x - CX).abs(), y, z, 0.155, CY + 0.085 + step, 0.083, 0.088, 0.103, 0.071)
+        }, 0.0),
+        p(move |x, y, z| ellip((x - CX).abs(), y, z, 0.191, CY + 0.167, 0.39 + lift, 0.066, 0.067, 0.085), 0.0),
+        p(move |x, y, z| {
+            let root = capsule(x, y, z, CX + 0.19, CY - 0.10, 0.17, CX + 0.35, CY - 0.13, 0.145, 0.065);
+            let tip = capsule(x, y, z, CX + 0.35, CY - 0.13, 0.145, CX + 0.415, CY - 0.15, tail_tip, 0.060);
+            smin(root, tip, 0.025)
+        }, 2.0),
+        p(move |x, y, z| {
+            let dx = (x - CX).abs();
+            let top = capsule(dx, y, z, 0.225, CY + 0.12, 0.588 + lift, 0.345, CY + 0.13, 0.616 + lift, 0.014);
+            let low = capsule(dx, y, z, 0.239, CY + 0.12, 0.552 + lift, 0.340, CY + 0.14, 0.533 + lift, 0.014);
+            top.min(low)
+        }, 1.0),
+    ];
+    if hero {
+        parts.push(p(move |x, y, z| ellip(x, y, z, CX - 0.115, CY + 0.209, 0.451 + lift, 0.045, 0.031, 0.042), 4.0));
+    }
+    let mut model = build(mats, parts, dir, 1.03, 0.18);
+    // Give the standing cat a broad plush silhouette under the game's high camera angle.
+    let unscale = |x, y, z| (CX + (x - CX) / 1.16, CY + (y - CY) / 1.16, z / 0.87);
+    let shape = model.sdf.clone();
+    model.sdf = std::rc::Rc::new(move |x, y, z| {
+        let (x, y, z) = unscale(x, y, z);
+        shape(x, y, z) * 0.87
+    });
+    model.z_max *= 0.87;
+    let base = model.mat.clone();
+    model.mat = std::rc::Rc::new(move |x, y, z| {
+        let (x, y, z) = unscale(x, y, z);
+        let surface = base(x, y, z);
+        let (u, v) = match dir {
+            Dir::S => (x - CX, y - CY),
+            Dir::E => (CY - y, x - CX),
+            Dir::N => (CX - x, CY - y),
+        };
+        let h = z - lift;
+        if surface == 2.0 {
+            let ring = u + (z - 0.15) * 0.46;
+            return if (0.26..0.308).contains(&ring) || (0.36..0.404).contains(&ring) || ring > 0.463 { 1.0 } else { 2.0 };
+        }
+        if surface != 0.0 { return surface; }
+        let dx = u.abs();
+        // Broad back bands and the short trio of marks between the ears.
+        let crown = dx < 0.103 && (dx < 0.016 || (dx - 0.078).abs() < 0.017) && h > 0.756 + dx * 0.16 && v > -0.07;
+        let spine = v < -0.09 && dx < 0.215 && ((h - 0.31 - dx * 0.18).abs() < 0.027 || (h - 0.53 - dx * 0.18).abs() < 0.029);
+        if crown || spine { return 1.0; }
+        if v > 0.0 {
+            let eye = libm::hypot(dx - 0.108, (h - 0.643) * 0.93) < 0.035;
+            let mouth = dx < 0.064 && (h - 0.611 + 0.028 * libm::sin(PI * dx / 0.064)).abs() < 0.012;
+            if eye || mouth { return 1.0; }
+        }
+        // The little triangular neckerchief droops toward the chest.
+        let collar = 0.457 + 0.03 * u;
+        let bib = if v > 0.10 { (0.105 - (u + 0.015).abs() * 0.77).max(0.0) } else { 0.0 };
+        if h < collar + 0.019 && h > collar - 0.024 - bib { 3.0 } else { 0.0 }
+    });
+    model
 }
 
 #[cfg(test)]
