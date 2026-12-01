@@ -3,11 +3,10 @@ import { T } from '../../core/types';
 import { GROUND_IDS, tile, type BakeRecipe, type CornerShape } from '../../content';
 import { MAT, Sprite, TILE_PX } from './sheet';
 import { hashN, rgb } from './sdf';
-import wallContacts from '../../../assets/terrain/wall-contacts.bmp';
-import { bitmapPixel } from './wallTiles';
 
 const N = TILE_PX;
-export const GROUND_PERIOD = 4;
+export const GROUND_VARIANTS = 16;
+const GROUND_PERIOD = 4;
 const PERIOD_PX = N * GROUND_PERIOD;
 
 // Resolution independence: every generator takes a last `scale` argument (texels per design px; the
@@ -24,7 +23,7 @@ const dp = (t: number, scale: number) => (t + 0.5) / scale - 0.5;
 const pmod = (a: number, m: number) => ((a % m) + m) % m;
 
 /** periodic value noise on the 16 px tile: cell = lattice spacing in px (divides 16) */
-function pnoise(x: number, y: number, cell: number, seed: number, period = N): number {
+export function pnoise(x: number, y: number, cell: number, seed: number, period = N): number {
   const p = period / cell;
   const fx = x / cell, fy = y / cell;
   const xi = Math.floor(fx), yi = Math.floor(fy);
@@ -71,8 +70,7 @@ interface Texel {
   /** per-texel grain */
   r: number;
   top: number; seed: number; scale: number;
-  /** texel index, emissive and material arrays of the tile */
-  i: number; E: ([number, number, number] | null)[]; M: Uint8Array;
+  emission: [number, number, number] | null;
   h: number; st: number;
 }
 
@@ -166,7 +164,7 @@ const RECIPES: { [K in BakeRecipe['kind']]: (t: Texel, rc: Extract<BakeRecipe, {
     t.st = top * 0.55 + p * 1.6 + (n1 - 0.5) * 0.8;
   },
   magma: (t, rc) => {
-    const { x, y, n1, n2, top, seed, i } = t;
+    const { x, y, n1, n2, top, seed } = t;
     const [d1, d2] = voro(x, y, rc.cells, seed + rc.seed);
     const e = d2 - d1;
     const crust = e > 1.6 && n2 > 0.35;
@@ -174,9 +172,8 @@ const RECIPES: { [K in BakeRecipe['kind']]: (t: Texel, rc: Extract<BakeRecipe, {
     t.st = crust ? 0.6 + (n1 - 0.5) : top - (e < 0.8 ? 0 : 1) + (n1 > 0.6 ? 0 : 0);
     if (!crust) {
       const k = e < 0.9 ? 1 : 0.6;
-      t.E[i] = [255 * k, (110 + 80 * (1 - Math.min(1, e / 2))) * k, 20 * k];
+      t.emission = [255 * k, (110 + 80 * (1 - Math.min(1, e / 2))) * k, 20 * k];
     }
-    t.M[i] = MAT.LAVA;
   },
   planks: (t) => {
     const { x, y, xi, yi, n2, seed } = t;
@@ -190,19 +187,16 @@ const RECIPES: { [K in BakeRecipe['kind']]: (t: Texel, rc: Extract<BakeRecipe, {
     // knot: one pixel at 1x, a small round dot at finer scales
     if (!gap && Math.hypot(gx - 2, gy - 2) < 0.7) t.st = 3;
   },
-  pools: (t) => {
-    const { n1, n2, r, i } = t;
-    const pool = n1 < 0.38;
-    t.h = pool ? 0 : 0.02 + n2 * 0.02;
-    t.st = pool ? 0.5 : 1.5 + (n2 - 0.5) * 1.5 + (r < 0.12 ? 1 : 0);
-    if (pool) t.M[i] = MAT.MARSH_POOL;
-  },
+  pools: () => {}, // Choose wet or dry after blending the pool field below.
 };
 
-/** Sample one patch of the repeating material, with a one-texel halo for cross-patch normals. */
-export function groundTile(g: number, v: number, scale = 1): Sprite {
+/** Sample a corner-coloured Wang tile with a one-texel halo for cross-tile normals. */
+export function groundTile(g: number, code: number, scale = 1): Sprite {
   const size = N * scale, stride = size + 2, count = stride * stride, period = PERIOD_PX * scale;
-  const ox = (v % GROUND_PERIOD) * size, oy = Math.floor(v / GROUND_PERIOD) * size;
+  const edgeWeight = (position: number) => {
+    const u = Math.max(0, Math.min(1, (4.5 - Math.min(position, N - position)) / 3));
+    return u * u * (3 - 2 * u);
+  };
   const s = new Sprite(size, size, 0, 0);
   s.scale = scale;
   const ramp = GROUND_RAMP[g] || GROUND_RAMP[T.STONE], top = ramp.length - 1;
@@ -210,18 +204,57 @@ export function groundTile(g: number, v: number, scale = 1): Sprite {
   const height = new Float32Array(count), steps = new Float32Array(count);
   const E: ([number, number, number] | null)[] = new Array(count).fill(null);
   const def = tile(g), rc = def.bake;
-  const M = new Uint8Array(count).fill(def.water === 'deep' ? MAT.SEA : groundMat(g));
+  const baseMat = def.water === 'deep' ? MAT.SEA : groundMat(g);
+  const M = new Uint8Array(count).fill(baseMat);
   const bake = rc ? (RECIPES[rc.kind] as (t: Texel, rc: BakeRecipe) => void) : null;
-  const t: Texel = { x: 0, y: 0, xi: 0, yi: 0, n1: 0, n2: 0, r: 0, top, seed, scale, i: 0, E, M, h: 0, st: 0 };
+  const t: Texel = { x: 0, y: 0, xi: 0, yi: 0, n1: 0, n2: 0, r: 0, top, seed, scale, emission: null, h: 0, st: 0 };
+  // Prepare the four source fields for each quadrant once per frame. Corner and edge
+  // identities are independent of which tile is sampling them.
+  const bit = (corner: number) => (code >>> corner) & 1;
+  const quadrants = Array.from({ length: 4 }, (_, q) => {
+    const east = q & 1, south = q >>> 1;
+    return [
+      [10 + code, 0, 0],
+      [6 + bit(east) + 2 * bit(east + 2), east, 0],
+      [2 + bit(2 * south) + 2 * bit(2 * south + 1), 0, south],
+      [bit(q), east, south],
+    ].map(([source, anchorX, anchorY]) => {
+      const origin = 13 * source + 3;
+      return { seed: seed + 131 * source, x: (origin % 4 - anchorX) * size + period, y: ((origin >>> 2) % 4 - anchorY) * size + period };
+    });
+  });
   for (let ty = 0; ty < stride; ty++) for (let tx = 0; tx < stride; tx++) {
-    const i = ty * stride + tx, wx = (ox + tx + period - 1) % period, wy = (oy + ty + period - 1) % period;
-    const x = dp(wx, scale), y = dp(wy, scale);
-    const n1 = pnoise(x, y, 8, seed, PERIOD_PX), n2 = pnoise(x, y, 4, seed + 1, PERIOD_PX);
-    t.x = x; t.y = y; t.xi = Math.floor(wx / scale); t.yi = Math.floor(wy / scale);
-    t.n1 = n1; t.n2 = n2; t.r = hashN(wx, wy, seed + 2); t.i = i;
-    t.h = 0; t.st = top * 0.5 + (n1 - 0.5) * 1.4 + (n2 - 0.5) * 0.8;
-    if (bake) bake(t, rc!);
-    height[i] = t.h; steps[i] = t.st;
+    const i = ty * stride + tx, u = (tx - 0.5) / scale, v = (ty - 0.5) / scale;
+    const ew = edgeWeight(u), eh = edgeWeight(v);
+    const quadrant = quadrants[Number(u >= N / 2) + 2 * Number(v >= N / 2)];
+    let h = 0, st = 0, poolNoise = 0, poolDetail = 0, poolGrain = 0;
+    let red = 0, green = 0, blue = 0;
+    for (let k = 0; k < 4; k++) {
+      const w = ((k & 1) ? ew : 1 - ew) * ((k & 2) ? eh : 1 - eh);
+      if (w === 0) continue;
+      const source = quadrant[k], sourceSeed = source.seed;
+      const wx = (source.x + tx - 1) % period, wy = (source.y + ty - 1) % period;
+      const x = dp(wx, scale), y = dp(wy, scale);
+      const n1 = pnoise(x, y, 8, sourceSeed, PERIOD_PX), n2 = pnoise(x, y, 4, sourceSeed + 1, PERIOD_PX);
+      t.x = x; t.y = y; t.xi = Math.floor(wx / scale); t.yi = Math.floor(wy / scale);
+      t.n1 = n1; t.n2 = n2; t.r = hashN(wx, wy, sourceSeed + 2); t.seed = sourceSeed;
+      t.h = 0; t.st = top * 0.5 + (n1 - 0.5) * 1.4 + (n2 - 0.5) * 0.8;
+      t.emission = null;
+      if (bake) bake(t, rc!);
+      h += w * t.h; st += w * t.st;
+      if (rc?.kind === 'pools') {
+        poolNoise += w * n1; poolDetail += w * n2; poolGrain += w * Number(t.r < 0.12);
+      }
+      const emit = t.emission;
+      if (emit) { red += emit[0] * w; green += emit[1] * w; blue += emit[2] * w; }
+    }
+    M[i] = baseMat;
+    if (rc?.kind === 'pools') {
+      if (poolNoise < 0.38) { h = 0; st = 0.5; M[i] = MAT.MARSH_POOL; }
+      else { h = 0.02 + poolDetail * 0.02; st = 1.5 + (poolDetail - 0.5) * 1.5 + poolGrain; }
+    }
+    height[i] = h; steps[i] = st;
+    if (red || green || blue) E[i] = [red, green, blue];
   }
   const k = 0.5 * N * 2.2 * scale;
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
@@ -393,10 +426,18 @@ export function rimPiece(g: number, kind: 'e' | 'oc' | 'ic', i: number, scale = 
 export function wallOverlay(bits: number, upper: boolean, scale = 1): Sprite {
   const size = N * scale, sprite = new Sprite(size, size, 0, 0);
   sprite.scale = scale;
-  const left = (bits & 15) * N, top = upper ? N : 0;
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-    const [alpha] = bitmapPixel(wallContacts, left + Math.floor(x / scale), top + Math.floor(y / scale));
-    sprite.alb[(y * size + x) * 4 + 3] = alpha;
+    const u = (x + 0.5) / scale, v = (y + 0.5) / scale;
+    const distance = [v, N-u, N-v, u], along = [u,v,N-u,N-v];
+    let alpha = 0;
+    for (let dir = 0; dir < 4; dir++) {
+      if (!(bits & (1 << dir))) continue;
+      const grain = pnoise(along[dir], 0, 2, upper ? 39 : 19);
+      const width = (upper ? 1.15 : 2.85) + grain * (upper ? 0.65 : 1.15);
+      const t = Math.max(0, 1-distance[dir]/width);
+      alpha = Math.max(alpha, t*t*(3-2*t)*(0.72+0.28*grain));
+    }
+    sprite.alb[(y*size+x)*4+3] = Math.round(255*alpha);
   }
   return sprite;
 }

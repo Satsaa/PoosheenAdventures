@@ -124,7 +124,7 @@ The harness is what makes "exactly" checkable, and what lets agents work indepen
 | `stack.*` | each layer's tile arrays after init, carve, settle, features, rivers, verify |
 | `world` | the final `World` (JSON + typed arrays) |
 | `bake.<res>` | atlas layers (albedo, normal, emissive, top) and frame tables, at 16/32/64/128 |
-| `walls.<seed>` | exposed drops and canonical authored wall texture samples for each material |
+| `walls.<seed>` | exposed drops and canonical baked wall texture samples for each material |
 | `compose` | chunk instance buffers (f32 bits) for sampled chunks |
 | `overview`, `lights`, `water`, `props` | their outputs |
 | `frame` | the GL call stream for scripted views (calls, arguments, buffer and texture data hashed) |

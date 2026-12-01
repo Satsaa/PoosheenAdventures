@@ -10,9 +10,10 @@ pub const WALL_SCALES: [f64; 2] = [1.0, 2.0];
 
 /// Sample the center of each design pixel so different resolutions cover the same artwork.
 fn wall_frame(sheet: &AssetSheet, frame: &Frame) -> CV {
-    let mut pixels = Vec::with_capacity(16 * 16 * 12);
-    for y in 0..16 {
-        for x in 0..16 {
+    let (w, h) = (frame.w as usize, frame.h as usize);
+    let mut pixels = Vec::with_capacity(w * h * 12);
+    for y in 0..h {
+        for x in 0..w {
             let sx = frame.x as usize + ((x as f64 + 0.5) * frame.s) as usize;
             let sy = frame.y as usize + ((y as f64 + 0.5) * frame.s) as usize;
             let at = (sy * sheet.w + sx) * 4;
@@ -47,7 +48,7 @@ pub fn walls_dump(world: &World, sheet: &AssetSheet, emit: &mut dyn FnMut(&str, 
             .into_iter()
             .map(|g| {
                 let frames = &sheet.frames[&format!("wall:{g}")];
-                assert_eq!(frames.len(), 4, "wall:{g} must supply four wall frames");
+                assert_eq!(frames.len(), 12, "wall:{g} must supply twelve wall frames");
                 CV::Arr(vec![
                     CV::Num(f64::from(g)),
                     CV::Arr(frames.iter().map(|f| wall_frame(sheet, f)).collect()),

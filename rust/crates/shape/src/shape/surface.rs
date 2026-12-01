@@ -44,6 +44,22 @@ pub struct Low {
     pub cx: Option<f64>,
     pub cy: Option<f64>,
 }
+impl Low {
+    /// Tile owning this lower surface. A cut shares the level and fog of its adjacent floor.
+    pub fn owner(self, field: &Field, x: i32, y: i32) -> [i32; 2] {
+        let lx = x + (self.ox / 16.) as i32;
+        let ly = y + (self.oy / 16.) as i32;
+        if let (Some(cx), Some(cy)) = (self.cx, self.cy) {
+            let xx = lx + if cx > self.ox { 1 } else { -1 };
+            if field.lift((ly * field.w + xx) as usize) == self.lq {
+                return [xx, ly];
+            }
+            return [lx, ly + if cy > self.oy { 1 } else { -1 }];
+        }
+        [lx, ly]
+    }
+}
+
 /// the four corners of a tile, by the way they point
 pub const CORNERS: [(i32, i32); 4] = [(1, -1), (1, 1), (-1, 1), (-1, -1)];
 
@@ -215,6 +231,8 @@ pub(crate) fn over(l: f64, lows: &[Low], px: f64, py: f64, sx: f64, sy: f64) -> 
 pub struct OverInfo {
     pub h: f64,
     pub dir: u8,
+    #[canon(skip)]
+    pub source: Option<usize>,
     #[canon(rename = "lowL")]
     pub low_l: f64,
     pub run: f64,
@@ -224,14 +242,15 @@ pub struct OverInfo {
 /// looks (0 top, 1 south, 2 north, 3 west, 4 east, 5..8 a 45 degree cut that faces NE, SE, SW, NW),
 /// the level it rises from and how deep the face is.
 pub fn over_info(l: f64, lows: &[Low], px: f64, py: f64, sx: f64, sy: f64) -> OverInfo {
-    let mut out = OverInfo { h: l, dir: 0, low_l: l, run: 0.0 };
-    for q in lows {
+    let mut out = OverInfo { h: l, dir: 0, low_l: l, run: 0.0, source: None };
+    for (index, q) in lows.iter().enumerate() {
         let (dx, dy, d, dd, rd, rx, ry) = reach(q, px, py, sx, sy);
         let hq = q.lq + q.d_l * d.min(1.0);
         if hq >= out.h {
             continue;
         }
         out.h = hq;
+        out.source = Some(index);
         out.low_l = q.lq;
         let cut = if dd >= dx.max(dy) { q.cx.zip(q.cy) } else { None };
         if let Some((cx, cy)) = cut {
@@ -248,7 +267,7 @@ pub fn over_info(l: f64, lows: &[Low], px: f64, py: f64, sx: f64, sy: f64) -> Ov
             } else {
                 8
             };
-            out.run = rd * 0.354;
+            out.run = rd * std::f64::consts::FRAC_1_SQRT_2;
         } else if dx >= dy {
             out.dir = if q.ox < 0.0 { 3 } else { 4 };
             out.run = rx;

@@ -166,34 +166,29 @@ share a level passage. Storey stairs still line up on the same tile across floor
 
 ### Wall textures
 
-The game uses two shared, editable 24-bit BMP sheets. Both the browser demo and the Rust
-viewer pack them into the terrain atlas. The artwork stays at its painted 16×16 resolution
-as the viewer zooms in.
+The terrain worker bakes the material geometry, albedo, normal, relief, emission and contact
+masks at the selected **Texture resolution** (16, 32, 64 or 128 texels per tile). World position
+selects among compatible ground variants. The same geometry and seed survive resolution changes.
 
-- [Wall faces](assets/terrain/wall-faces.bmp) has four columns: straight, diagonal, inside
-  corner, and outside corner. The twelve material rows, top to bottom, are earth, sandstone,
-  rock, ice, brick, cave rock, cloud, wood, stairs, falling water, deep water, and lava.
-  Wall and floor types select their face material from the terrain registry. A path through
-  grass, for example, exposes the same earth along the cliff as the surrounding grass.
-- The canonical straight face has its crown at the top and its foot at the bottom. The other
-  three frames face southeast. The diagonal reaches its foot on the line from northeast to
-  southwest. The renderer selects the frame and its orientation from adjacent elevations.
-  It stretches the outdoor south face over two tiles per level. Ordinary room faces span one.
-- [Wall contacts](assets/terrain/wall-contacts.bmp) has sixteen columns. The first row
-  darkens the lower flat surface at the foot. The second follows the upper lip. Grayscale
-  controls opacity. Add north = 1, east = 2, south = 4 and west = 8 for adjoining sides.
-  East plus south is column 6, counting from zero. Column 0 is transparent in both rows.
-- [Floating rock](assets/terrain/floating-rock.bmp) uses the same four neighbour bits for
-  platforms. The upper row paints the connected surface and hanging underside. Magenta leaves
-  the chasm visible through the silhouette. The lower row encodes the rock's surface height.
+- Straight, diagonal, inside-corner and outside-corner frames follow the actual cliff geometry.
+  A two-row south face has a 1×2 frame, including a full-height diagonal at its ends. At 64 texels
+  per tile, the face has 64×128 texels per level. Multi-level faces use a connecting middle section
+  between a single crest and foot. Wall materials come from the crest of each panel, and the relief
+  of adjoining materials breaks up the boundary between them.
+- Wall-foot and lip overlays each have sixteen connection masks. North, east, south and west
+  contribute 1, 2, 4 and 8. At a 45° cut, both contacts run along the face geometry.
+- Floating rocks use their four neighbours to shape the exposed ledge. The top uses the world’s
+  connected slab material. The underside is baked from the ledge contour and its tapered lower
+  cross-section, with per-texel height and normals above the chasm.
 
 - **A wall cut at 45 degrees.** The corner tile of raised ground is cut: its outer half is the
   lower ground beside it (land or water), and the wall runs along the diagonal, as deep as the
   walls it joins. The tiles the diagonal wall crosses are closed ground, so the edge of the top
   above it is diagonal too; where a walkable tile is in the way and cannot be closed, the corner
   is left square.
-- **Flat material transitions.** Water, sand, marsh and other natural grounds sample a
-  repeating texture patch aligned to world coordinates. Cardinal and diagonal neighbours determine the overlay's
+- **Flat material transitions.** Water, sand, marsh and other natural grounds choose among sixteen texture variants
+  using the world seed and the four vertices of each tile. Adjacent tiles share the two colours
+  along their common edge, keeping material detail and surface normals continuous. Cardinal and diagonal neighbours determine the overlay's
   shape. The two materials' height maps select exposed texels along the boundary, so rock
   breaks up a shoreline and gravel extends unevenly into grass. Paths keep their width through
   45° turns. Deck planks retain straight edges and a consistent grain direction.
@@ -213,11 +208,11 @@ degrees:
 | `outdoor` (cliffs, hills) | 1 | 2 | 1 | cut |
 | `rampart` (a castle's walls and towers) | 1 | 2 | 1 | square |
 | `cave` (caves, the underworld) | 1 | 1 | 1 | cut |
-| `built` (dungeons, houses) | 1 | 1 | 1 | square |
+| `built` (dungeons, houses) | 1 | 1 | 1 | cut along diagonal runs in the floor plan |
 
 Everything else follows from the row, nothing is written twice:
 
-- the renderer clips the painted face to the triangles that occupy that depth;
+- the renderer clips the baked face to the triangles that occupy that depth;
 - the generator's tidy-up (`src/gen/settle.ts`) closes the ground behind a face to that depth,
   so a face is never cut short by walkable ground;
 - a raised place is never smaller than its walls plus one tile of top: 3 by 4 tiles outdoors,

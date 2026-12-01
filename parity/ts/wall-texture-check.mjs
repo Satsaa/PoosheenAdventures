@@ -9,25 +9,26 @@ import { createRequire } from 'node:module';
 import { LAUNCH, playwright } from './views.mjs';
 
 const png = process.argv.includes('--png') ? process.argv[process.argv.indexOf('--png') + 1] : null;
+const scale = process.argv.includes('--scale') ? Number(process.argv[process.argv.indexOf('--scale')+1]) : 2;
+assert([1,2,4].includes(scale), '--scale must be 1, 2 or 4');
 const dir = mkdtempSync(join(tmpdir(), 'poosheen-wall-textures-'));
 let browser;
 try {
   execFileSync(
     'cargo',
-    ['run', '--quiet', '--release', '--manifest-path', 'rust/Cargo.toml', '-p', 'render', '--example', 'wall_texture_fixture', '--', dir],
+    ['run', '--quiet', '--release', '--manifest-path', 'rust/Cargo.toml', '-p', 'render', '--example', 'wall_texture_fixture', '--', dir, String(scale)],
     { stdio: 'inherit' },
   );
   const require = createRequire(resolve('demo/package.json'));
   const { outputFiles } = await require('esbuild').build({
     stdin: {
       contents:
-        "export * from './src/render/lit/gl'; export { SPRITE_VS, SPRITE_FS, LIGHT_FS, CASTBLIT_FS, FULL_VS } from './src/render/lit/shaders';",
+        "export * from './src/render/lit/gl'; export { wallTile } from './src/render/bake/wallTiles'; export { SPRITE_VS, SPRITE_FS, LIGHT_FS, CASTBLIT_FS, FULL_VS } from './src/render/lit/shaders';",
       resolveDir: resolve('demo'),
     },
     globalName: 'gpu',
     bundle: true,
     write: false,
-    loader: { '.bmp': 'binary' },
   });
   const shaders = ['SPRITE_VS', 'SPRITE_FS', 'FULL_VS', 'CASTBLIT_FS', 'LIGHT_FS'].map((name) =>
     readFileSync(`rust/crates/gl/shaders/${name}.glsl`, 'utf8'),
@@ -45,7 +46,7 @@ try {
     content: `
     *{box-sizing:border-box}body{margin:0;background:#171c20;color:#e8e7dd;font:16px sans-serif}
     main{display:inline-flex;gap:22px;padding:22px}figure{margin:0}figcaption{font-weight:600;margin:0 0 10px}
-    canvas{display:block;image-rendering:pixelated}section{margin-top:20px}table{width:100%;border-spacing:0 6px}th,td{font-size:13px;font-weight:400;text-align:left;color:#c9d2ce}td canvas{width:48px;height:48px}
+    canvas{display:block;image-rendering:pixelated}section{margin-top:20px}table{width:100%;border-spacing:0 6px}th,td{font-size:13px;font-weight:400;text-align:left;color:#c9d2ce}td canvas{width:48px;height:auto}
   `,
   });
   const summary = await page.evaluate(async (shaders) => {
@@ -65,11 +66,23 @@ try {
       noContacts = atlas[0].slice();
     const wallFrames = meta.frames.filter((f) => f.key.startsWith('wall:'));
     if (!wallFrames.length) throw Error('Terrain atlas has no wall material frames');
+    for (const f of wallFrames.filter((f) => [meta.stone, meta.brick, meta.ice].includes(f.key))) {
+      const baked = gpu.wallTile(Number(f.key.split(':')[1]), f.variant, meta.scale);
+      for (const [layer, src] of [baked.alb, baked.nrm, baked.emi, baked.top].entries()) {
+        const channels = layer === 3 ? 2 : 4;
+        for (let y = 0; y < f.h; y++)
+          for (let x = 0; x < f.w * channels; x++) {
+            const index = ((f.y + y) * meta.w + f.x) * channels + x;
+            if (src[y * baked.w * channels + x] !== atlas[layer][index])
+              throw Error(`Rust and TS wall bakes differ for ${f.key} variant ${f.variant}, layer ${layer}, texel ${Math.floor(x/channels)},${y}`);
+          }
+      }
+    }
     for (const f of meta.frames) {
       for (let y = 0; y < f.h; y++)
         for (let x = 0; x < f.w; x++) {
           const i = ((f.y + y) * meta.w + f.x + x) * 4;
-          if (f.key.startsWith('wall:')) tagged.set(f.key === meta.stairs ? [255, 255, 0] : colors[f.variant], i);
+          if (f.key.startsWith('wall:')) tagged.set(f.key === meta.stairs ? [255, 255, 0] : colors[(f.variant % 6) % 4], i);
           else noContacts[i + 3] = 0;
         }
     }
@@ -191,6 +204,97 @@ try {
             if (f >= 0) throw Error('Changing wall art overwrote a ground contact');
           }
         }
+      if (s.id === 'mixed') {
+        // Tag the two materials and change only their relief. Every changed material pixel
+        // must still belong to the same face and retain the same height and visibility owner.
+        const reliefRange={};
+        const marked = atlas[0].slice(), highIce = atlas[3].slice(), highRock = atlas[3].slice();
+        for (const f of wallFrames.filter(f => f.key===meta.ice || f.key===meta.stone)) {
+          const ice = f.key === meta.ice;
+          let minimum=255,maximum=0;
+          for (let y=0;y<f.h;y++) for (let x=0;x<f.w;x++) {
+            const j=(f.y+y)*meta.w+f.x+x;
+            marked.set(ice ? [0,240,240] : [230,0,0],4*j);
+            minimum=Math.min(minimum,atlas[3][2*j+1]); maximum=Math.max(maximum,atlas[3][2*j+1]);
+            highIce[2*j+1]=ice ? 255 : 0;
+            highRock[2*j+1]=ice ? 0 : 255;
+          }
+          if (maximum-minimum<8) throw Error(`Missing baked blend relief in ${f.key} variant ${f.variant}`);
+          if (f.variant===4) reliefRange[ice ? 'ice' : 'rock']=[minimum,maximum];
+        }
+        const renderHeight = (relief) => {
+          gl.activeTexture(gl.TEXTURE3);
+          gl.bindTexture(gl.TEXTURE_2D,textures[3]);
+          gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,meta.w,meta.h,gl.RG,gl.UNSIGNED_BYTE,relief);
+          return draw(marked);
+        };
+        const textured=draw(marked), ice=renderHeight(highIce), rock=renderHeight(highRock);
+        const rockIds=readTarget(3), rockNormals=readTarget(1);
+        const regions = { southUpper: 0, southLower: 0, diagonal: 0, corner: 0 };
+        let bakedIce=0, bakedRock=0, reliefSteps=0;
+        const edges=new Set();
+        for(let y=0;y<h;y++) for(let x=0;x<w;x++) {
+          const i=4*(y*w+x);
+          if (!(ids[i+2]&128)) continue;
+          if (ids.slice(i,i+4).some((c,k)=>c!==rockIds[i+k]) || normals[i+3]!==rockNormals[i+3])
+            throw Error('A material join changed the wall geometry or visibility owner');
+          if (ice[i]===rock[i]) continue;
+          if (ice[i]!==0 || rock[i]!==230) throw Error('Higher baked relief should win the join');
+          const dir=1+(ids[i+3]>>5);
+          if (dir===1 && x<18*px) regions[y<13*px ? 'southUpper' : 'southLower']++;
+          if (x>=22*px && [2,3].includes(family(x,y))) regions.corner++;
+          if (dir>=5) regions.diagonal++;
+          if (textured[i]===0) bakedIce++;
+          else if (textured[i]===230) bakedRock++;
+          if (dir===1 && x>8.6*px && x<9.4*px && y>=12*px && y<14*px) {
+            if (textured[i]!==textured[i-4]) { edges.add(x); reliefSteps++; }
+          }
+        }
+        const center=(x,y)=>textured[4*(Math.floor(y*px)*w+Math.floor(x*px))];
+        for (const y of [12.1,12.95,13.05,13.9]) {
+          if (center(8.5,y)!==230 || center(9.5,y)!==0)
+            throw Error('One 1×2 south-facing panel changed material halfway up its wall');
+        }
+        if (Object.values(regions).some(n=>n<12) || !bakedIce || !bakedRock || reliefSteps<8 || edges.size<3)
+          throw Error('Missing relief-driven wall joins '+JSON.stringify({regions,bakedIce,bakedRock,reliefSteps,steps:edges.size}));
+        const full = document.createElement('canvas');
+        full.width=w; full.height=h;
+        full.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(actual.buffer),w,h),0,0);
+        const preview=document.querySelector('figure:last-child'), detail=document.createElement('section');
+        const title=document.createElement('figcaption');
+        title.textContent='Ice and rock on straight and angled walls';
+        detail.append(title);
+        // Pixel zoom of the actual rendered atlas, including both halves of the south wall.
+        const panel=document.createElement('canvas');
+        panel.width=5*px; panel.height=5*px;
+        const ctx=panel.getContext('2d');
+        ctx.drawImage(full,7*px,12*px,5*px,2*px,0,0,5*px,2*px);
+        ctx.drawImage(full,2.25*px,8.5*px,5*px,3*px,0,2*px,5*px,3*px);
+        panel.style.width=(panel.width*2)+'px';
+        detail.append(panel); preview.append(detail);
+        gl.getExtension('WEBGL_lose_context')?.loseContext();
+        return {id:s.id,counts,contacts,reliefRange,materialJoinPixels:regions,bakedEdgePositions:edges.size};
+      }
+      if (s.id === 'cliffs') {
+        // Follow each edge through several tiles. The lip is displaced by the actual width
+        // of the face; the long south-facing slope has a different displacement in Y.
+        for (const [cx,cy,sx,sy] of [[22.5,4.5,-1,-1],[33.5,4.5,1,-1],[33.5,14.5,1,1],[22.5,14.5,-1,1]]) {
+          for (let k=-14; k<=14; k++) {
+            const t=k/8, tx=cx+t, ty=cy-t*sx*sy;
+            const change=(x,y) => {
+              const i=4*(Math.floor(y*px)*w+Math.floor(x*px));
+              if (ids[i+2]&128) throw Error(`Expected ground beside cut at ${x},${y}`);
+              for (let c=0;c<3;c++) if (actual[i+c]!==demoPixels[i+c]) throw Error('Diagonal contact shader parity');
+              return actual[i]-plain[i];
+            };
+            const rimX=tx-sx, rimY=ty-sy*(sy>0 ? 2 : 1);
+            if (change(tx+sx*0.02,ty+sy*0.02)>=0 || change(rimX-sx*0.02,rimY-sy*0.02)<=0)
+              throw Error(`Missing diagonal foot or lip along (${tx},${ty}), direction ${sx},${sy}: ${change(tx+sx*0.02,ty+sy*0.02)},${change(rimX-sx*0.02,rimY-sy*0.02)}`);
+            if (change(tx+sx*0.24,ty+sy*0.24)!==0 || change(rimX-sx*0.24,rimY-sy*0.24)!==0)
+              throw Error('Contact continued beyond its baked strip');
+          }
+        }
+      }
       const sample = (x, y) => family(Math.floor(x * px), Math.floor(y * px));
       const expectFamily = (x, y, expected) => {
         const seen = sample(x, y);
@@ -202,7 +306,88 @@ try {
         const dir = 1 + (ids[4 * i + 3] >> 5);
         if (!(ids[4 * i + 2] & 128) || dir !== want) throw Error(`${s.id} (${x},${y}): expected wall facing ${want}, saw ${dir}`);
       };
+      if (s.id === 'cliffs' || s.id === 'stacked') {
+        // Decode the sampled source texel independently of the triangle UVs. The four
+        // strips cross cut boundaries and the terrain cells behind them, from toe to crest.
+        const levels = s.id === 'stacked' ? 3 : 1, joined = levels > 1;
+        const diagonals = wallFrames.filter((f) => f.key === meta.stone && [1, 5].includes(f.variant - (joined ? 6 : 0)));
+        const coordinates = atlas[0].slice();
+        for (const frame of diagonals)
+          for (let v = 0; v < frame.h; v++)
+            for (let u = 0; u < frame.w; u++)
+              coordinates.set([u, v, 250], 4 * ((frame.y + v) * meta.w + frame.x + u));
+        const addressed = draw(coordinates);
+        for (const [basisX, basisY, east, south, dir] of [
+          [33, 4, 1, -1, 5],
+          [33, 14, 1, 1, 6],
+          [22, 14, -1, 1, 7],
+          [22, 4, -1, -1, 8],
+        ]) {
+          const tx = basisX - (joined ? (east > 0 ? 9 : 17) : 0);
+          const ty = basisY + (joined && south > 0 ? 8 : 0);
+          const covered = new Set(), segments = new Set(), subtexelDetail = [0, 0];
+          const runY = south > 0 ? 2 : 1, width = 16 * meta.scale, rows = width * runY;
+          const frame = diagonals.find((f) => f.h === rows * (joined ? 2 : 1));
+          if (!frame) throw Error(`Missing 16×${rows} diagonal art`);
+          for (let y = Math.max(0, (ty - 9) * px); y < Math.min(h, (ty + 9) * px); y++)
+            for (let x = Math.max(0, (tx - 6) * px); x < Math.min(w, (tx + 6) * px); x++) {
+              const wx = (x + 0.5) / px, wy = (y + 0.5) / px;
+              const fraction = (east * (tx + 0.5 - wx) + south * (ty + 0.5 - wy)) / (levels * (1 + runY));
+              if (fraction <= 0.012 || fraction >= 0.988) continue;
+              const footX = wx + east * levels * fraction - tx;
+              const along = south > 0 ? footX : 1 - footX;
+              if (along < -1.5 || along >= 2.5) continue;
+              const i = 4 * (y * w + x);
+              if (addressed[i + 2] !== 250 || 1 + (ids[i + 3] >> 5) !== dir)
+                throw Error(`Break in diagonal ${dir} at ${wx},${wy}: sample ${addressed.slice(i,i+3)}, facing ${1+(ids[i+3]>>5)}`);
+              const progress = levels * (1 - fraction);
+              const body = joined && progress >= 0.5 && progress < levels - 0.5;
+              const z = rows * (progress - (body ? 0.5 : 0)), row = Math.floor(z) % rows;
+              const u = width * (along - 0.5) + (row + 1) / 2;
+              // Sub-texel rounding of packed triangle vertices can choose either neighbor.
+              if (Math.abs(z - Math.round(z)) < 0.012 * levels || Math.abs(u - Math.round(u)) < 0.02) continue;
+              const sx = Math.floor(u) & (width - 1), sy = ((row - sx) & (rows - 1)) + (body ? rows : 0);
+              const texel = 4 * ((frame.y + sy) * meta.w + frame.x + sx);
+              if (addressed[i] !== sx || addressed[i + 1] !== sy || [0, 1, 2].some((k) => actual[i + k] !== atlas[0][texel + k]))
+                throw Error(`Diagonal ${dir} at ${wx},${wy} should show baked texel ${sx},${sy}, saw ${addressed.slice(i, i + 3)}`);
+              if (meta.scale > 1) {
+                const cx = sx - sx % meta.scale + Math.floor(meta.scale / 2);
+                const cy = sy - sy % meta.scale + Math.floor(meta.scale / 2);
+                const center = 4 * ((frame.y + cy) * meta.w + frame.x + cx);
+                if ([0, 1, 2].some((k) => actual[i + k] !== atlas[0][center + k]))
+                  subtexelDetail[Number(body)]++;
+              }
+              covered.add(sy * width + sx);
+              segments.add(Math.floor(along));
+            }
+          if (meta.scale > 1 && (subtexelDetail[0] < 100 || (joined && subtexelDetail[1] < 100)))
+            throw Error(`Diagonal ${dir} lost its baked subtexel detail: ${subtexelDetail}`);
+          if (covered.size < rows * width * (joined ? 2 : 1) * 0.33 || segments.size !== 5) throw Error(`Incomplete diagonal ${dir}: ${covered.size} texels, ${segments.size} segments`);
+        }
+      }
       if (s.id === 'cliffs') {
+        // A two-row face has 32 design texels per level. Sample a complete column of
+        // a single drop and a double drop, including the 1×2 connector in the latter.
+        for (const [tileX, tileY, levels] of [[27,15,1],[4,12,2]]) {
+          const frame = wallFrames.find(f => f.key===meta.stone && f.variant===(levels===1 ? 4 : 10));
+          if (!frame || frame.w !== px || frame.h !== px*2*(levels===1 ? 1 : 2)) throw Error('Wrong native south frame dimensions');
+          const unique = atlas[0].slice();
+          for (let sy=0; sy<frame.h; sy++) for (let sx=0; sx<frame.w; sx++) {
+            unique.set([sx,sy,253],4*((frame.y+sy)*meta.w+frame.x+sx));
+          }
+          const uv = draw(unique);
+          for (let row=0; row<32*levels; row++) {
+            const screenY = tileY*px + row*meta.scale + Math.floor(meta.scale/2);
+            const sx=Math.floor(px*0.55), at=4*(screenY*w+tileX*px+sx);
+            const progress=(screenY-tileY*px+0.5)/(px*2);
+            const body=levels>1 && progress>=0.5 && progress<levels-0.5;
+            const y = (progress - (body ? 0.5 : 0)) * px*2;
+            const sy = Math.floor(y) % (2*px) + (body ? 2*px : 0);
+            if (uv[at]!==sx || Math.abs(uv[at+1]-sy)>1 || uv[at+2]!==253) throw Error(
+              'South face repeated or stretched source row at '+tileX+','+screenY+': '+uv.slice(at,at+3)+' expected '+[sx,sy]);
+          }
+        }
+        if (counts[4] !== 4 * px * px) throw Error('Stair material extended beyond its four-tile flight: '+counts[4]);
         // Four broad sides away from corners. The central line along the south-facing cliff spans four tiles.
         for (const [x, y] of [
           [6.5, 2.5],
@@ -215,10 +400,10 @@ try {
         ])
           expectFamily(x, y, 0);
         for (const [x, y] of [
-          [19.75, 2.75],
-          [29.25, 2.75],
-          [29.25, 15.25],
-          [19.75, 15.25],
+          [22.75, 4.75],
+          [33.25, 4.75],
+          [33.25, 14.25],
+          [22.75, 14.25],
         ])
           expectFamily(x, y, 1);
         for (const [x, y, dir] of [
@@ -226,10 +411,10 @@ try {
           [2.5, 8, 3],
           [15.5, 4.5, 4],
           [4.5, 14.5, 1],
-          [19.75, 2.75, 8],
-          [29.25, 2.75, 5],
-          [29.25, 15.25, 6],
-          [19.75, 15.25, 7],
+          [22.75, 4.75, 8],
+          [33.25, 4.75, 5],
+          [33.25, 14.25, 6],
+          [22.75, 14.25, 7],
         ])
           facing(x, y, dir);
         expectFamily(9.5, 8.5, 2);
@@ -248,25 +433,25 @@ try {
           [7.5, 1.5],
         ])
           expectFamily(x, y, -1);
-      } else {
+      } else if (s.id === 'dungeon') {
         expectFamily(6.5, 8.5, 4);
         expectFamily(4.5, 8.5, 0);
         expectFamily(4.5, 7.5, -1);
         expectFamily(4.5, 9.5, -1);
       }
       let lit;
-      {
+      if (s.id !== 'stacked') {
         // Light the south-facing dungeon wall and a NW diagonal independently from each side.
         const dungeon = s.id === 'dungeon';
-        const sampleAt = dungeon ? [4.5, 8.5] : [19.75, 2.75];
+        const sampleAt = dungeon ? [4.5, 8.5] : [22.75, 4.75];
         const lights = dungeon
           ? [
               [4.5, 9.5, 0.65],
               [4.5, 8.5, 0.65],
             ]
           : [
-              [19, 2, 0.25],
-              [20, 3, 0.25],
+              [22, 4, 0.25],
+              [23, 5, 0.25],
             ];
         const plateauY = dungeon ? 7.5 : 11.5,
           wallY = dungeon ? 8.5 : 14.5;
@@ -352,7 +537,7 @@ try {
       }
       const figure = document.createElement('figure'),
         title = document.createElement('figcaption');
-      title.textContent = s.id === 'cliffs' ? 'Outdoor cliffs and stairs' : 'Dungeon walls and stairs';
+      title.textContent = { cliffs: 'Outdoor cliffs and stairs', stacked: 'Three-level rock face', dungeon: 'Dungeon walls and stairs' }[s.id];
       const canvas = document.createElement('canvas');
       canvas.width = w;
       canvas.height = h;
@@ -375,7 +560,7 @@ try {
     const tr = document.createElement('tr');
     table.append(tr);
     tr.append(document.createElement('td'));
-    for (const shape of families.slice(0, 4)) {
+    for (const shape of [...families.slice(0, 4), "south 1×2", "diagonal 1×2"]) {
       const col = document.createElement('th');
       col.textContent = shape;
       tr.append(col);
@@ -390,7 +575,7 @@ try {
       const labelCell = document.createElement('td');
       labelCell.textContent = label;
       row.append(labelCell);
-      for (const f of wallFrames.filter((f) => f.key === key)) {
+      for (const f of wallFrames.filter((f) => f.key === key && f.variant < 6)) {
         const cell = document.createElement('td'),
           c = document.createElement('canvas');
         c.width = f.w;

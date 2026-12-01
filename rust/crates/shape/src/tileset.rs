@@ -10,7 +10,7 @@
 //!   - the generator's tidy-up (`gen/settle.ts`) asks the same questions and applies the
 //!     fix the table names (remove the prop, or swap it for a low one).
 
-use crate::shape::{bare_edge, corner_at, crowded, face_depth, faced_at, frozen_field, kind_at, level_at, lift_at, reach_at, short_face, step_mask, thin_at, wall_style, Corners, LOWEST_LEVEL, MAX_REACH};
+use crate::shape::{bare_edge, corner_at, crowded, face_depth, faced_at, frozen_field, kind_at, level_at, lift_at, reach_at, short_face, step_mask, thin_at, wall_cut_at, LOWEST_LEVEL, MAX_REACH};
 use canon::Canon;
 use content::{is_stairs, prop, tile, TileIs, TILES};
 use indexmap::{IndexMap, IndexSet};
@@ -219,11 +219,12 @@ pub fn check_tiles(dim: &Dimension) -> Vec<TileIssue> {
                 }
             }
         }
-        if cut_at(i) && wall_style(dim.kind, ground[i]).corners != Corners::Cut {
-            say(i, g.name.into(), "square corners: its kind of wall is not cut at 45 degrees".into());
-        }
-        if cut_at(i) && !corner_at(dim, i) {
-            say(i, g.name.into(), "an outward corner to be cut at 45 degrees: lower ground on two sides that meet, and not on the other two".into());
+        if cut_at(i) {
+            if !corner_at(dim, i) {
+                say(i, g.name.into(), "an outward corner to be cut at 45 degrees: lower ground on two sides that meet, and not on the other two".into());
+            } else if !wall_cut_at(dim, i) {
+                say(i, g.name.into(), "a square corner here under this wall material's corner rule".into());
+            }
         }
         if walls && solid[i] == 0 && !held_at(i) && !tile(ground[i]).bridge {
             let f = bare_edge(dim, i);

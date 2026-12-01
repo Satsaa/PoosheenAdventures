@@ -2,7 +2,7 @@
 // to the same neighbor. Both sides of a tile boundary read the same underlying polygons.
 import { tile } from '../../content';
 import { T } from '../../core/types';
-import { GROUND_PERIOD } from '../bake/ground';
+import { GROUND_VARIANTS } from '../bake/ground';
 
 const DIR = [
   [0, -1],
@@ -15,8 +15,17 @@ const NEAR_PATH = 0x739c0; // central 3x3 of a 5x5 bit field
 const priority = (a: number, b: number) => tile(a).prio - tile(b).prio || a - b;
 type At = (x: number, y: number) => number;
 export function groundPhase(x: number, y: number, seed: number, count: number) {
-  const n = count >= GROUND_PERIOD * GROUND_PERIOD ? GROUND_PERIOD : count >= 4 ? 2 : 1;
-  return ((x + Math.floor(seed)) & (n - 1)) + n * ((y + Math.floor(seed / n)) & (n - 1));
+  if (count < GROUND_VARIANTS) {
+    const n = count >= 4 ? 2 : 1;
+    return ((x + Math.floor(seed)) & (n - 1)) + n * ((y + Math.floor(seed / n)) & (n - 1));
+  }
+  const vertex = (x: number, y: number) => {
+    let h = Math.floor(seed) ^ Math.imul(x, 0x85ebca6b) ^ Math.imul(y, 0x27d4eb2d);
+    h = Math.imul(h ^ (h >>> 16), 0x7feb352d);
+    h = Math.imul(h ^ (h >>> 15), 0x846ca68b);
+    return h >>> 31;
+  };
+  return vertex(x, y) | (vertex(x + 1, y) << 1) | (vertex(x, y + 1) << 2) | (vertex(x + 1, y + 1) << 3);
 }
 
 interface Layer {

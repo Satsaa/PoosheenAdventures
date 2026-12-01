@@ -5,8 +5,9 @@
 // (pre-shaded RGBA) paths.
 import { T, type Dimension } from '../core/types';
 import { prop } from '../content';
-import { hash2 } from './util';
-import { KIND, surfacePx, type WallPatterns } from './terrain';
+import { wallMaterial } from './wallMaterial';
+import { lowOwner, lowsOf, overInfo, type Field } from '../core/shape';
+import { KIND, type WallPatterns } from './terrain';
 
 export type RGB = [number, number, number];
 
@@ -50,7 +51,7 @@ export function overviewPx(w: number, h: number, maxTex: number): number {
  * @param extraT tiles of margin below the last row
  */
 export function buildOverview(
-  dim: Dimension, lift: Float32Array, voidLift: number, topT: number, extraT: number, opx: number,
+  dim: Dimension, lift: Float32Array, _voidLift: number, topT: number, extraT: number, opx: number,
   col: OverviewColors, lit: boolean,
   /** the sloped sides of raised ground, as the full-detail terrain draws them */
   shape?: { liftPx: ArrayLike<number>; kind: Uint8Array; fits: Uint8Array; walls: WallPatterns },
@@ -64,15 +65,31 @@ export function buildOverview(
   const emi = lit ? new Uint8Array(n * 4) : null;
   const tid = lit ? new Uint8Array(n * 4) : null;
 
-  const put = (px: number, py: number, c: RGB, top: boolean, hgt: number, e: RGB | null, mat: number, tx: number, ty: number, shade: number) => {
+  const field: Field | undefined = shape && { w, h, lift: i => shape.liftPx[i], kind: i => shape.kind[i], pat: shape.walls };
+  const diagonal = Math.SQRT1_2;
+  const facing = [[0,0], [0,1], [0,-1], [-1,0], [1,0], [diagonal,-diagonal], [diagonal,diagonal], [-diagonal,diagonal], [-diagonal,-diagonal]];
+  const put = (px: number, py: number, c: RGB, hgt: number, e: RGB | null, mat: number, tx: number, ty: number,
+               face?: ReturnType<typeof overInfo>, crest = 0) => {
     if (px < 0 || py < 0 || px >= OW || py >= OH) return;
     const o = (py * OW + px) * 4;
     alb[o] = c[0]; alb[o + 1] = c[1]; alb[o + 2] = c[2]; alb[o + 3] = 255;
     if (nrm) {
-      nrm[o] = 128; nrm[o + 1] = top ? 128 : 255; nrm[o + 2] = top ? 255 : 128;
+      nrm[o] = 128; nrm[o + 1] = 128; nrm[o + 2] = 255;
       nrm[o + 3] = Math.max(0, Math.min(255, Math.round((hgt + 1) * 40)));
       emi![o] = e ? e[0] : 0; emi![o + 1] = e ? e[1] : 0; emi![o + 2] = e ? e[2] : 0; emi![o + 3] = mat;
       tid![o] = tx & 255; tid![o + 1] = ty & 255; tid![o + 2] = (tx >> 8) + (ty >> 8) * 16; tid![o + 3] = 0;
+      if (face) {
+        const rise = crest - face.lowL, len = Math.hypot(rise, face.run);
+        const [dx, dy] = facing[face.dir];
+        nrm[o] = Math.round(127.5 * (1 + dx * rise / len));
+        nrm[o + 1] = Math.round(127.5 * (1 + dy * rise / len));
+        nrm[o + 2] = Math.round(127.5 * (1 + face.run / len));
+        const lean = 1 + Math.round(Math.atan2(rise, face.run) * 30 / (Math.PI / 2));
+        tid![o + 2] |= 128;
+        tid![o + 3] = (face.dir - 1) * 32 + lean;
+        const distance = (face.h - face.lowL) / rise * face.run / 16;
+        emi![o + 3] |= Math.min(15, Math.round(distance * 2)) << 4;
+      }
     }
   };
   const mix = (a: RGB, b: RGB, t: number): RGB => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
@@ -85,42 +102,36 @@ export function buildOverview(
       if (g === T.VOID) continue;
       const L = lift[i];
       const oy0 = Math.round((topT + y) * opx);
-      const LS = y + 1 < h && ground[i + w] !== T.VOID ? lift[i + w] : voidLift;
-      const oy1 = Math.round((topT + y + 1 - Math.min(L, LS)) * opx);
       const base = col.ground(g);
       const d = deco[i];
       const dc = d ? col.deco(d, g) : null;
       const e = col.emit(g, d, x, y);
       const mat = col.mat(g);
-      const shadeTop = 1 + Math.max(-0.3, Math.min(0.25, L * 0.12));
-      const jit = 0.94 + hash2(x, y, 5) * 0.12;
-      const sloped = !!shape && (shape.kind[i] & KIND.SLOPED) !== 0;
-      if (sloped) {
-        // sample the surface north to south and put every sample where the projection takes it:
-        // a face that leans toward the camera stretches, so there are three samples per pixel row
-        const fc = col.face(g), rows = opx, Lpx = shape!.liftPx[i];
-        for (let sy = 0; sy < rows; sy++)
-          for (let px = 0; px < opx; px++) {
-            const fx = ((px + 0.5) / opx) * 16, fy = ((sy + 0.5) / rows) * 16;
-            const H = surfacePx(dim, shape!.liftPx, shape!.kind, shape!.fits, shape!.walls, x, y, fx, fy);
-            const top = H >= Lpx - 0.3;
-            const row = oy0 + sy;
-            let c = top ? base : fc;
-            if (top && dc && (opx === 1 || (px + sy) % 2 === 0)) c = mixed(base, dc);
-            put(x * opx + px, row, c, top, H / 16, top ? e : null, top ? mat : 0, x, y, top ? shadeTop * jit : 0.62);
-          }
-      } else
-      for (let py = 0; py < opx; py++)
+      const sloped = shape && field && (shape.kind[i] & KIND.SLOPED);
+      const lows = sloped ? lowsOf(field!, x, y) : [];
+      const sx = sloped ? shape!.fits[2*i] / 255 : 1, sy = sloped ? shape!.fits[2*i+1] / 255 : 1;
+      const crest = sloped ? shape!.liftPx[i] : 0;
+
+      for (let py = 0; py < opx; py++) {
         for (let px = 0; px < opx; px++) {
-          let c = base;
-          if (dc && (opx === 1 || (px + py) % 2 === 0 || py === 0)) c = mixed(base, dc);
-          put(x * opx + px, oy0 + py, c, true, L, e, mat, x, y, shadeTop * jit);
+          const ox = x * opx + px, oy = oy0 + py;
+          if (lows.length) {
+            const f = overInfo(crest, lows, (px + 0.5) * 16 / opx, (py + 0.5) * 16 / opx, sx, sy);
+            if (f.source) {
+              const [tx, ty] = lowOwner(field!, x, y, f.source);
+              if (f.h > f.lowL) {
+                const material = wallMaterial(field!, ground, x, y, f.source, f.dir) ?? g;
+                put(ox, oy, col.face(material), f.h / 16, null, 0, tx, ty, f, crest);
+              } else {
+                const lower = ground[ty * w + tx];
+                put(ox, oy, col.ground(lower), f.h / 16, col.emit(lower, 0, tx, ty), col.mat(lower), tx, ty);
+              }
+              continue;
+            }
+          }
+          const decorated = dc && (opx === 1 || (px + py) % 2 === 0 || (!sloped && py === 0));
+          put(ox, oy, decorated ? mixed(base, dc!) : base, L, e, mat, x, y);
         }
-      // cliff face below
-      if (false && LS < L && (!sloped || y + 1 >= h || ground[i + w] === T.VOID) && !(dim.kind === 'overworld' && y + 1 >= h)) {
-        const fc = col.face(g);
-        for (let py = oy0 + opx; py < oy1; py++)
-          for (let px = 0; px < opx; px++) put(x * opx + px, py, fc, false, L - (py - oy0 - opx) / opx, null, 0, x, y, 0.62);
       }
       // tall props poke above their tile
       const up = prop(d)?.pokes;
@@ -128,7 +139,7 @@ export function buildOverview(
         const n2 = Math.max(1, Math.round(up * opx));
         for (let py = 1; py <= n2; py++)
           for (let px = 0; px < opx; px++)
-            if (opx < 3 || (px > 0 && px < opx - 1)) put(x * opx + px, oy0 - py, dc, true, L + 0.5, e, 5, x, y, 1.05 * jit);
+            if (opx < 3 || (px > 0 && px < opx - 1)) put(x * opx + px, oy0 - py, dc, L + 0.5, e, 5, x, y);
       }
     }
   }

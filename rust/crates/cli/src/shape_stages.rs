@@ -152,7 +152,7 @@ fn dim_dump(dim: &Dimension) -> (CV, Vec<TileIssue>) {
         rules[r + 12] = set(b(can_hold(dim, i, ObjKind::Chest)));
         rules[r + 13] = set(b(can_hold(dim, i, ObjKind::Entrance)));
         rules[r + 14] = set(b(can_hold(dim, i, ObjKind::Gate)));
-        rules[r + 15] = set(b(wall_style(dim.kind, dim.ground[i]).corners == Corners::Cut));
+        rules[r + 15] = set(b(wall_cut_at(dim, i)));
         for extra in [0.0, 1.0, 2.0] {
             for (bb, a, m) in thin_pairs(dim, i, extra) {
                 thin.push(nums([i as f64, extra, bb as f64, a as f64, m]));

@@ -3,9 +3,9 @@
 use std::collections::HashSet;
 
 use canon::U8a;
-use content::{is_building, is_void, tile, D, T};
+use content::{is_building, is_stairs, is_void, tile, D, T};
 use pcore::types::{DimKind, Dimension};
-use shape::shape::{bare_edge, corner_at, crowded, MAX_REACH, cuts_of, diag_depth, field_of, is_wall_g, level_at, lift_at, short_face, step_mask, thin_at, thin_pairs, wall_style, Corners};
+use shape::shape::{bare_edge, corner_at, corner_direction, wall_cut_at, crowded, MAX_REACH, cuts_of, diag_depth, field_of, is_wall_g, level_at, lift_at, short_face, step_mask, thin_at, thin_pairs, wall_style, Corners};
 
 use crate::settle::{raise, sea_level, spare, Terrain};
 
@@ -28,14 +28,14 @@ fn set_cut(dim: &mut Dimension, i: usize, v: u8) {
 ///  - caves get inner corners at 45 degrees (a floor corner becomes cave wall, cut diagonally);
 ///  - every outward corner of raised ground is cut at 45 degrees, so a raised place ends up
 ///    eight-sided and a staircase of tiles becomes one diagonal wall. Built walls indoors
-///    (dungeons, houses) stay square.
+///    follow diagonal runs in the floor plan and keep isolated corners square.
 ///
 /// `keep` names tiles that must stay as they are (gates, anchors of the logic, anything with an object).
 pub fn settle_shape(dim: &mut Dimension, keep_tile: &dyn Fn(usize) -> bool, gate: &dyn Fn(usize) -> bool, since: Option<&Terrain>) {
     let (w, h) = (dim.w, dim.h);
     let n = w * h;
     let held: HashSet<usize> = dim.objects.iter().map(|o| (o.y * dim.w as f64 + o.x) as usize).collect(); // (only asked)
-    let keep = |dim: &Dimension, i: usize| held.contains(&i) || keep_tile(i) || is_building(dim.deco[i]);
+    let keep = |dim: &Dimension, i: usize| held.contains(&i) || keep_tile(i) || is_building(dim.deco[i]) || is_stairs(dim.ground[i]);
     let liquid = |dim: &Dimension, j: usize| tile(dim.ground[j]).liquid;
     // open sea (not a river or a lake, which the logic knows tile by tile) may give a tile to a wall
     let fixed_water = |dim: &Dimension, j: usize| liquid(dim, j) && !(dim.kind == DimKind::Overworld && dim.region[j] < 0 && dim.zone[j] < 0);
@@ -307,24 +307,23 @@ pub fn settle_shape(dim: &mut Dimension, keep_tile: &dyn Fn(usize) -> bool, gate
     let diag_room = |dim: &Dimension, i: usize| -> bool {
         let (x, y) = ((i % w) as i32, (i / w) as i32);
         let l = lift_at(dim, i);
-        let cs = cuts_of(&field_of(dim), x, y);
-        for (sx, sy, _, _) in cs {
-            let need = (diag_depth(dim, f64::from(sy), 0.0) + diag_depth(dim, f64::from(-sy), 0.0)) / 32.0 + 1.0;
-            for k in 1..=8i32 {
-                let (xx, yy) = (i64::from(x - sx * k), i64::from(y - sy * k));
-                if xx < 0 || yy < 0 || xx >= w as i64 || yy >= h as i64 {
-                    break;
-                }
-                let t = (yy * w as i64 + xx) as usize;
-                if is_void(dim.ground[t]) {
-                    break;
-                }
-                if lift_at(dim, t) < l {
-                    if (k as f64) < need {
-                        return false;
-                    }
-                    break;
-                }
+        let Some((sx, sy)) = corner_direction(dim, i) else { return true };
+        let low_x = (y as usize) * w + (x + sx) as usize;
+        let low_y = (y + sy) as usize * w + x as usize;
+        let front = diag_depth(dim, f64::from(sy), l - lift_at(dim, low_x).max(lift_at(dim, low_y)));
+        let search = ((front + diag_depth(dim, f64::from(-sy), l)) / 32.0 + 1.0).ceil() as i32;
+        for k in 1..search {
+            let (xx, yy) = (x - sx * k, y - sy * k);
+            if xx < 0 || yy < 0 || xx >= w as i32 || yy >= h as i32 {
+                break;
+            }
+            let t = yy as usize * w + xx as usize;
+            if is_void(dim.ground[t]) {
+                break;
+            }
+            let back = lift_at(dim, t);
+            if back < l {
+                return f64::from(k) >= (front + diag_depth(dim, f64::from(-sy), l - back)) / 32.0 + 1.0;
             }
         }
         true
@@ -335,7 +334,7 @@ pub fn settle_shape(dim: &mut Dimension, keep_tile: &dyn Fn(usize) -> bool, gate
         for i in 0..n {
             if was[i] != 0 {
                 set_cut(dim, i, 0);
-                if corner_at(dim, i) && !jamb(dim, i) && cuts(dim, dim.ground[i]) && !(dim.solid[i] != 0 && (thin_at(dim, i, 1.0) || !diag_room(dim, i))) {
+                if wall_cut_at(dim, i) && !keep(dim, i) && !jamb(dim, i) && !(dim.solid[i] != 0 && (thin_at(dim, i, 1.0) || !diag_room(dim, i))) {
                     set_cut(dim, i, 1);
                 }
             }
@@ -348,7 +347,7 @@ pub fn settle_shape(dim: &mut Dimension, keep_tile: &dyn Fn(usize) -> bool, gate
     for i in 0..n {
         // (which walls are cut is the wall table's business: core/shape.ts)
         // closed ground and walkable shores alike: any tile can be cut (what may be is cornerAt's business)
-        if edge1[i] == 0 || !corner_at(dim, i) || keep(dim, i) || !cuts(dim, dim.ground[i]) || jamb(dim, i) || thin_at(dim, i, 1.0) || near_house(dim, i) || !diag_room(dim, i) {
+        if edge1[i] == 0 || !wall_cut_at(dim, i) || keep(dim, i) || jamb(dim, i) || thin_at(dim, i, 1.0) || near_house(dim, i) || !diag_room(dim, i) {
             continue;
         }
         set_cut(dim, i, 1);
@@ -369,9 +368,10 @@ pub fn settle_shape(dim: &mut Dimension, keep_tile: &dyn Fn(usize) -> bool, gate
             let mut close: Vec<usize> = Vec::new();
             for (sx, sy, lc, _) in cuts_of(&field_of(dim), x, y) {
                 let rd = diag_depth(dim, f64::from(sy), l - lc);
+                let reach = (rd / 16.0).ceil() as i32;
                 let mut a = 0;
-                while a <= 3 && ok {
-                    for b in 0..=3i32 {
+                while a <= reach && ok {
+                    for b in 0..=reach - a {
                         if (a == 0 && b == 0) || (16 * (a + b) - 16) as f64 >= rd - 0.01 {
                             continue;
                         }
@@ -420,14 +420,14 @@ pub fn settle_shape(dim: &mut Dimension, keep_tile: &dyn Fn(usize) -> bool, gate
         let edge2 = step_mask(dim, 1);
         // closing tiles can make new corners
         for i in 0..n {
-            if cut_at(dim, i) || edge2[i] == 0 || !corner_at(dim, i) || square.contains(&i) || keep(dim, i) || !cuts(dim, dim.ground[i]) || jamb(dim, i) || thin_at(dim, i, 1.0) || near_house(dim, i) || !diag_room(dim, i) {
+            if cut_at(dim, i) || edge2[i] == 0 || !wall_cut_at(dim, i) || square.contains(&i) || keep(dim, i) || jamb(dim, i) || thin_at(dim, i, 1.0) || near_house(dim, i) || !diag_room(dim, i) {
                 continue;
             }
             set_cut(dim, i, 1);
         }
     }
     for i in 0..n {
-        if cut_at(dim, i) && (!corner_at(dim, i) || (dim.solid[i] != 0 && (jamb(dim, i) || !diag_room(dim, i)))) {
+        if cut_at(dim, i) && (!wall_cut_at(dim, i) || (dim.solid[i] != 0 && (jamb(dim, i) || !diag_room(dim, i)))) {
             set_cut(dim, i, 0);
         }
     }
@@ -450,6 +450,12 @@ fn fill_corners(dim: &mut Dimension, keep: &dyn Fn(&Dimension, usize) -> bool, s
                 let at = |dx: i64, dy: i64| (i as i64 + dx + dy * w as i64) as usize;
                 let (a, b, c, oa, ob, oc) = (at(sx, 0), at(0, sy), at(sx, sy), at(-sx, 0), at(0, -sy), at(-sx, -sy));
                 if !is_wall_g(dim.ground[a]) || dim.ground[a] != dim.ground[b] || dim.ground[a] != dim.ground[c] || !cuts(dim, dim.ground[a]) {
+                    continue;
+                }
+                // These two wall tiles may already trace a diagonal. Filling its lower
+                // half would move the entire wall one tile further into the room on each settle.
+                let toward_floor = Some((-sx as i32, -sy as i32));
+                if [a, b].iter().any(|&j| corner_direction(dim, j) == toward_floor) {
                     continue;
                 }
                 if dim.solid[oa] != 0 || dim.solid[ob] != 0 || dim.solid[oc] != 0 || dim.elev[oa] != dim.elev[i] || dim.elev[ob] != dim.elev[i] || dim.elev[oc] != dim.elev[i] {
@@ -508,6 +514,88 @@ mod tests {
     use super::*;
     use crate::tile_util::new_dim;
     use pcore::types::DimKind;
+
+    #[test]
+    fn settling_a_long_diagonal_preserves_the_floor_plan_and_faces_along_the_run() {
+        use shape::shape::{field_of, lows_of, over_info};
+
+        const SIDE: usize = 23;
+        for (kind, wall, floor) in [(DimKind::Interior, T::WALL, T::FLOOR), (DimKind::Underworld, T::CAVEWALL, T::CAVE), (DimKind::Overworld, T::STONE, T::GRASS)] {
+            for (sx, sy, dir) in [(1, -1, 5), (1, 1, 6), (-1, 1, 7), (-1, -1, 8)] {
+                let mut dim = new_dim("diagonal", "Diagonal", kind, SIDE, SIDE, SIDE, SIDE, None);
+                let local = |v, sign| if sign > 0 { v } else { SIDE - 1 - v };
+                for y in 0..SIDE {
+                    for x in 0..SIDE {
+                        let i = y * SIDE + x;
+                        let high = local(x, sx) + local(y, sy) < SIDE;
+                        dim.ground[i] = if high { wall } else { floor };
+                        dim.elev[i] = i8::from(high);
+                        dim.solid[i] = u8::from(high);
+                        dim.zone[i] = if high { -1 } else { 0 };
+                    }
+                }
+                let original = dim.clone();
+                for _ in 0..2 {
+                    settle_shape(&mut dim, &|_| false, &|_| false, None);
+                    let f = field_of(&dim);
+                    for u in 4..SIDE - 4 {
+                        let x = local(u, sx);
+                        let y = local(SIDE - 1 - u, sy);
+                        let i = y * SIDE + x;
+                        assert!(cut_at(&dim, i), "{kind:?} ({sx},{sy}) at ({x},{y})");
+                        let adjacent = i.checked_add_signed(sx as isize).unwrap();
+                        assert_eq!(dim.solid[adjacent], original.solid[adjacent], "a settled wall moved onto its floor");
+                        let lows = lows_of(&f, x as i32, y as i32);
+                        let sample = over_info(lift_at(&dim, i), &lows, 8.0 - 4.0 * f64::from(sx), 8.0 - 4.0 * f64::from(sy), 1.0, 1.0);
+                        assert_eq!(sample.dir, dir, "a cardinal face interrupts the diagonal");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_tall_diagonal_reserves_its_whole_face_and_keeps_stairs_walkable() {
+        let w = 31;
+        let mut d = new_dim("cliff", "Cliff", DimKind::Overworld, w, w, w, w, None);
+        for y in 0..w {
+            for x in 0..w {
+                let i = y * w + x;
+                let high = x + y < w;
+                d.ground[i] = T::GRASS;
+                d.elev[i] = if high { 2 } else { 0 };
+                d.solid[i] = u8::from(high);
+                d.zone[i] = if high { -1 } else { 0 };
+            }
+        }
+        let edge = 15 * w + 15;
+        let stairs = edge - 5;
+        d.ground[stairs] = T::STAIRS;
+        d.solid[stairs] = 0;
+        settle_shape(&mut d, &|_| false, &|_| false, None);
+        assert_eq!((d.ground[stairs], d.elev[stairs], d.solid[stairs]), (T::STAIRS, 2, 0));
+        assert!(!cut_at(&d, edge), "the diagonal runs five tiles back across a staircase");
+        assert!(cut_at(&d, edge + 8 * w - 8), "the clear stretch of cliff still has a diagonal face");
+    }
+
+    #[test]
+    fn standalone_masonry_corners_remain_square() {
+        let mut d = new_dim("square", "Square", DimKind::Interior, 17, 17, 17, 17, None);
+        for y in 0..d.h {
+            for x in 0..d.w {
+                let i = y * d.w + x;
+                let wall = x <= 8 && y <= 8;
+                d.ground[i] = if wall { T::WALL } else { T::FLOOR };
+                d.elev[i] = i8::from(wall);
+                d.solid[i] = u8::from(wall);
+                d.zone[i] = if wall { -1 } else { 0 };
+            }
+        }
+        let i = 8 * d.w + 8;
+        assert!(corner_at(&d, i));
+        settle_shape(&mut d, &|_| false, &|_| false, None);
+        assert!(!cut_at(&d, i));
+    }
 
     /// A corner fill that is taken back leaves the floor tile as it was, its lip included.
     #[test]

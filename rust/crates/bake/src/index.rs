@@ -3,8 +3,8 @@
 //! Builds the default AssetSheet by software-rendering every model once.
 //!
 //! ASSET KEYS (each maps to 1..n variants; a drop-in sheet must provide the same keys):
-//!   g:<T>          ground top, row-major patches of one 4×4-tile periodic texture, pivot (0,0)                       e.g. g:1 = grass
-//!   wall:<T>       four painted 16×16 frames: straight, diagonal, inside, outside
+//!   g:<T>          ground top, 16 variants indexed by shared corner colours, pivot (0,0)                       e.g. g:1 = grass
+//!   wall:<T>       procedural frames for straight, diagonal, corner and connected multi-level faces
 //!   fm:<dir>       shore foam mask (albedo = foam colour)
 //!   Raised edges (corner textures; the composer picks them from the 8 neighbours):
 //!   wm:<shape>:<bits>  top silhouette mask, shape round|chamfer|rock, bits 1 NW 2 NE 4 SE 8 SW = corner cut away
@@ -22,9 +22,10 @@
 //!                  o:guard, o:start, o:boss, o:src:<pot|grass|flower>, o:ledge:<n|e|s|w>
 //!   torch          wall torch for interiors
 
-use crate::ground::{ground_tile, GROUND_PERIOD};
+use crate::ground::{ground_tile, GROUND_VARIANTS};
 use crate::ground_pieces::{wall_overlay, edge_grounds, edge_mask, rim_piece, shape_name, top_mask, RimKind, Shape};
-use crate::wall_tiles::{floating_rock, wall_tile};
+use crate::wall_tiles::wall_tile;
+use crate::floating_rock::floating_rock;
 use crate::models::{deco_model, deco_variants, house_piece, WALL_KINDS};
 use crate::objects::object_models;
 use crate::sdf::render_model;
@@ -92,10 +93,10 @@ pub fn atlas_pieces(scale: f64) -> Vec<Piece> {
     let mut out: Vec<Piece> = Vec::new();
     let mut put = |k: String, f: Box<dyn FnOnce() -> Sprite>| out.push((k, f));
     for &g in GROUND_IDS.iter() {
-        for v in 0..GROUND_PERIOD * GROUND_PERIOD {
+        for v in 0..GROUND_VARIANTS {
             put(format!("g:{g}"), Box::new(move || ground_tile(g, v as f64, scale)));
         }
-        for shape in 0..4 {
+        for shape in 0..12 {
             put(format!("wall:{g}"), Box::new(move || wall_tile(g, shape, scale as usize)));
         }
     }
@@ -121,7 +122,8 @@ pub fn atlas_pieces(scale: f64) -> Vec<Piece> {
         }
     }
     for bits in 0..16 {
-        put("floating-rock".into(), Box::new(move || floating_rock(bits as usize, scale as usize)));
+        put("floating-rock".into(), Box::new(move || floating_rock(bits, scale as usize, false)));
+        put("floating-top".into(), Box::new(move || floating_rock(bits, scale as usize, true)));
         put(format!("wb:{bits}"), Box::new(move || wall_overlay(bits, false, scale)));
         put(format!("wc:{bits}"), Box::new(move || wall_overlay(bits, true, scale)));
     }

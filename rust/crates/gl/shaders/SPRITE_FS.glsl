@@ -23,6 +23,7 @@ uniform float uK;
 uniform float uDepthOn;
 uniform vec3 uOutline;          // rim strength: creatures, objects, props
 in float vWallFraction;
+in float vWallTangent;
 in vec2 vLocal;
 flat in vec4 vSrc;
 flat in vec4 vInst;
@@ -121,11 +122,27 @@ float terrainRelief(vec2 world) {
 
 void main() {
   ivec2 lp = clamp(ivec2(floor(vLocal)), ivec2(0), ivec2(vSize) - 1);
-  int flags = int(vInst.w + 0.5);
-  if (flags == 16777216) {
-    // Rasterization interpolates the authored UVs and height over the preselected triangle.
+  bool diagonalContact = vInst.w < 0.0;
+  int strip = diagonalContact ? int(-vInst.w)-1 : 0;
+  int flags = diagonalContact ? strip & 8388608 : int(vInst.w + 0.5);
+  float diagonalAlpha = 0.0;
+  bool upper = (strip & 2048) != 0;
+  if (diagonalContact) {
+    int dir = (strip >> 9) & 3;
+    vec2 normal = vec2(dir < 2 ? -1.0 : 1.0, dir == 0 || dir == 3 ? 1.0 : -1.0)*0.70710678;
+    vec2 delta = vLocal-(vec2(ivec2(vSize) & 1023)/16.0-16.0);
+    float along = dot(delta,vec2(normal.y,-normal.x));
+    float across = dot(delta,normal)*(upper ? 1.0 : -1.0);
+    if (along < -0.0001 || along > float(strip & 511)*1.41421356/16.0+0.0001 || across < -0.0001 || across >= 16.0) discard;
+    vec2 uv = vec2(mod(vWallFraction,16.0),max(0.0,across));
+    diagonalAlpha = texelFetch(uA,(ivec2(vSize) >> 10)+ivec2(floor(uv*uS)),0).a;
+    if (diagonalAlpha == 0.0) discard;
+  }
+  if (flags >= 16777216 && flags < 16809984) {
+    // Rasterization interpolates the face UVs and height over the preselected triangle.
     // The facing normal follows the face plane. The atlas supplies its surface detail.
-    int meta = int(vTint.a);
+    bool tall = vTint.a < 0.0;
+    int meta = int(abs(vTint.a));
     int dir = (meta >> 16) & 15, turns = (meta >> 20) & 3;
     float rise = float(meta & 65535), frac = clamp(vWallFraction,0.0,1.0);
     vec2 uv = vLocal;
@@ -133,14 +150,44 @@ void main() {
     float levels = max(1.0,floor(rise/6.4+0.2));
     float depth = 1.0-frac;
     float band = depth >= 1.0 ? 1.0 : fract(depth*levels);
+    // A tall cliff keeps one crown and one toe. The centre panel repeats from
+    // mid-level to mid-level, so storey boundaries pass through solid material.
+    float progress = depth*levels;
+    bool body = vSrc.w < 0.0 && progress >= 0.5 && progress < levels-0.5;
+    if (body) band = fract(progress-0.5);
     if (shape == 0) uv.y = band;
-    if (shape == 1) uv = band * vec2(vLocal.x,1.0-vLocal.x);
+    if (shape == 1) {
+      // Address individual baked texels along each diagonal of the full-resolution chart.
+      int width = int(16.0*uS), rows = tall ? 2*width : width;
+      int row = min(rows-1,int(floor(band*float(rows))));
+      int x = int(floor((vLocal.x-0.5)*float(width)+0.5*float(row+1)));
+      x = (x%width+width)%width;
+      int y = ((row-x)%rows+rows)%rows;
+      uv = (vec2(x,y)+0.5)/vec2(width,rows);
+    }
     // Map a whole level around the turn too. Crown and toe continue into the two
-    // straight arms; the turn keeps its authored shape instead of repeating a 2-D grid.
+    // straight arms; the turn keeps its corner shape instead of repeating a 2-D grid.
     if (levels > 1.0 && shape == 2) uv = 1.0-(1.0-uv)*(1.0-band)/max(1.0-depth,0.00001);
     if (levels > 1.0 && shape == 3) uv *= band/max(depth,0.00001);
-    ivec2 size = ivec2(16.0*uS);
-    ivec2 st = ivec2(vSrc.xy)+clamp(ivec2(floor(uv*vec2(size))),ivec2(0),size-1);
+    ivec2 size = ivec2(vec2(16.0, tall ? 32.0 : 16.0)*uS);
+    ivec2 packedSrc = ivec2(vSrc.xy), packedOwner = ivec2(vInst.yz);
+    ivec2 origin = packedSrc & 8191;
+    ivec2 texel = clamp(ivec2(floor(uv*vec2(size))),ivec2(0),size-1);
+    if (body) texel.y += size.y;
+    ivec2 st = origin+texel;
+    int joins = (flags-16777216) >> 1;
+    bool left = vWallTangent < 0.5;
+    float edgeDistance = min(vWallTangent,1.0-vWallTangent)*16.0;
+    if (edgeDistance < 4.0 && (joins & (left ? 4096 : 8192)) != 0) {
+      int high = left ? joins : joins >> 6;
+      ivec2 other = (left ? packedSrc >> 13 : packedOwner >> 12) | (ivec2(high & 7,(high >> 3) & 7) << 10);
+      // The material's baked relief selects whole texels, including their normals and emission.
+      // Shared low-frequency variation follows the seam through the complete height of the panel.
+      float ownHeight = texelFetch(uHB,st,0).g, otherHeight = texelFetch(uHB,other+texel,0).g;
+      float side = left ? -1.0 : 1.0;
+      float shift = terrainRelief(vec2(0.0,depth*levels*float(size.y)/uS))*1.65*side;
+      if ((otherHeight-ownHeight)*4.0 + shift*(1.0-edgeDistance/4.0) > edgeDistance) st = other+texel;
+    }
     vec4 a = texelFetch(uA,st,0);
     if (a.a < 0.5) discard;
     vec3 n = texelFetch(uN,st,0).rgb*2.0-1.0;
@@ -155,7 +202,7 @@ void main() {
     oA = vec4(a.rgb,1.0);
     oN = vec4(normal*0.5+0.5,clamp((h+1.0)*40.0/255.0,0.0,1.0));
     oE = texelFetch(uE,st,0);
-    ivec2 owner = ivec2(vInst.yz);
+    ivec2 owner = packedOwner & 4095;
     oT = vec4(float(owner.x & 255),float(owner.y & 255),float((owner.x>>8)+((owner.y>>8)*16)),0.0)/255.0;
     float run = 1.0/max(length(gradient),0.0001);
     faceGeo(dir,frac,rise,run,oT,oE);
@@ -164,7 +211,7 @@ void main() {
   bool flip = (flags & 128) != 0;
   // from here on in the sprite's own texels: a sprite baked finer than the tile grid has uS of them per px
   vec2 tLocal = vLocal * uS;
-  ivec2 tSize = ivec2(vSize * uS + 0.5);
+  ivec2 tSize = ivec2((diagonalContact ? vec2(16.0) : vSize) * uS + 0.5);
   lp = clamp(ivec2(floor(tLocal)), ivec2(0), tSize - 1);
   ivec2 lq = flip ? ivec2(tSize.x - 1 - lp.x, lp.y) : lp;
   ivec2 st = ivec2(vSrc.xy) + lq;
@@ -291,6 +338,10 @@ void main() {
     float cap = texelFetch(uA, ivec2(contact.ba) + lp, 0).a;
     alb = mix(alb, alb * vec3(0.55, 0.57, 0.62), foot);
     alb = mix(alb, min(alb * 1.23 + 0.04, vec3(1.0)), cap);
+  }
+  if (diagonalContact) {
+    alb = upper ? mix(alb,min(alb*1.23+0.04,vec3(1.0)),diagonalAlpha)
+                : mix(alb,alb*vec3(0.55,0.57,0.62),diagonalAlpha);
   }
   if (mat == 6) { if (!hBlend && !ctm && !connected) alb *= vTint.rgb; mat = 0; }
   else if ((flags & 32) != 0) alb *= vTint.rgb;

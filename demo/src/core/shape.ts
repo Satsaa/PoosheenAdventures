@@ -52,11 +52,11 @@ export interface WallShape { room: number; south: number; north: number; side: n
  * reports. To add a kind of wall, add a row and name it in `wallStyle` below.
  *   north / south / side: how many tiles each face reaches into the raised ground
  *   corners: 'cut' = outward corners at 45 degrees (a raised place ends up eight-sided),
- *            'square' = left as they are
+ *            'run' = cut only matching steps in a diagonal wall, 'square' = keep all corners square
  * One limit: the depths belong to the kind of map (all walls of a map share them, the drawing
  * reads them once per map); corners can differ from ground to ground.
  */
-export interface WallStyle { north: number; south: number; side: number; corners: 'cut' | 'square' }
+export interface WallStyle { north: number; south: number; side: number; corners: 'cut' | 'run' | 'square' }
 export const WALL_STYLES = {
   /** cliffs and hills under the open sky: one tile on three sides, two looking south */
   outdoor: { north: 1, south: 2, side: 1, corners: 'cut' },
@@ -64,8 +64,8 @@ export const WALL_STYLES = {
   rampart: { north: 1, south: 2, side: 1, corners: 'square' },
   /** caves and the underworld: one tile all round, rounded off */
   cave: { north: 1, south: 1, side: 1, corners: 'cut' },
-  /** built rooms (dungeons, houses): one tile all round, rectangular */
-  built: { north: 1, south: 1, side: 1, corners: 'square' },
+  /** built rooms: one tile all round; only a staircase of corners makes a diagonal */
+  built: { north: 1, south: 1, side: 1, corners: 'run' },
 } as const satisfies Record<string, WallStyle>;
 /** Which row of the wall table raised ground of this material follows on this kind of map. */
 export function wallStyle(kind: DimKind, ground: number): WallStyle {
@@ -173,6 +173,13 @@ function runOf(F: Field, lip: boolean, sideways: boolean, south: boolean, kq: nu
  */
 export interface Low { ox: number; oy: number; Lq: number; dL: number; rx: number; ry: number; cx?: number; cy?: number }
 /** the four corners of a tile, by the way they point */
+/** Tile owning the level and fog below this face, including a cut tile's exposed floor. */
+export function lowOwner(field: Field, x: number, y: number, low: Low): [number, number] {
+  const lx = x + low.ox / 16, ly = y + low.oy / 16;
+  if (low.cx === undefined || low.cy === undefined) return [lx, ly];
+  const xx = lx + (low.cx > low.ox ? 1 : -1);
+  return field.lift(ly * field.w + xx) === low.Lq ? [xx, ly] : [lx, ly + (low.cy > low.oy ? 1 : -1)];
+}
 export const CORNERS: [number, number][] = [[1, -1], [1, 1], [-1, 1], [-1, -1]];
 
 /**
@@ -265,8 +272,8 @@ function over(L: number, lows: Low[], px: number, py: number, sx: number, sy: nu
  * looks (0 top, 1 south, 2 north, 3 west, 4 east, 5..8 a 45 degree cut that faces NE, SE, SW, NW),
  * the level it rises from and how deep the face is.
  */
-export function overInfo(L: number, lows: Low[], px: number, py: number, sx: number, sy: number): { h: number; dir: number; lowL: number; run: number } {
-  const out = { h: L, dir: 0, lowL: L, run: 0 };
+export function overInfo(L: number, lows: Low[], px: number, py: number, sx: number, sy: number): { h: number; dir: number; lowL: number; run: number; source?: Low } {
+  const out = { source: undefined as Low | undefined, h: L, dir: 0, lowL: L, run: 0 };
   for (const q of lows) {
     const gx = Math.max(q.ox - px, px - (q.ox + 16), 0), gy = Math.max(q.oy - py, py - (q.oy + 16), 0);
     const rx = q.rx * sx, ry = q.ry * sy;
@@ -280,10 +287,10 @@ export function overInfo(L: number, lows: Low[], px: number, py: number, sx: num
     }
     const hq = q.Lq + q.dL * Math.min(d, 1);
     if (hq >= out.h) continue;
-    out.h = hq; out.lowL = q.Lq;
+    out.source = q; out.h = hq; out.lowL = q.Lq;
     if (q.cx !== undefined && dd >= Math.max(dx, dy)) {
       const east = q.cx > q.ox, south = q.cy! > q.oy;
-      out.dir = east ? (south ? 6 : 5) : south ? 7 : 8; out.run = rd * 0.354;
+      out.dir = east ? (south ? 6 : 5) : south ? 7 : 8; out.run = rd * Math.SQRT1_2;
     } else if (dx >= dy) { out.dir = q.ox < 0 ? 3 : 4; out.run = rx; } else { out.dir = q.oy > 0 ? 1 : 2; out.run = ry; }
   }
   return out;
@@ -564,9 +571,9 @@ export function shortFace(dim: Dimension, i: number, dx: number, dy: number): nu
  * Closed ground is cut toward any lower ground. Ground one can walk on is cut only toward
  * water or lava on its own level (a shore), never toward a drop.
  */
-export function cornerAt(dim: Dimension, i: number): boolean {
+export function cornerDirection(dim: Dimension, i: number): [number, number] | undefined {
   const ki = kindAt(dim, i);
-  if (ki & 3) return false;
+  if (ki & 3) return undefined;
   const walk = (ki & KIND.WALK) !== 0;
   const { w, h } = dim, x = i % w, y = (i / w) | 0, L = liftAt(dim, i);
   const side = (xx: number, yy: number): number => {   // 1 lower, 0 as high or higher, -1 nothing or not allowed
@@ -577,8 +584,30 @@ export function cornerAt(dim: Dimension, i: number): boolean {
     return walk && !(k === KIND.LIQUID && L - liftAt(dim, j) <= BANK_STEP) ? -1 : 1;
   };
   const n = side(x, y - 1), e = side(x + 1, y), s = side(x, y + 1), wst = side(x - 1, y);
-  return (n === 1 && e === 1 && s === 0 && wst === 0) || (e === 1 && s === 1 && wst === 0 && n === 0) ||
-    (s === 1 && wst === 1 && n === 0 && e === 0) || (wst === 1 && n === 1 && e === 0 && s === 0);
+  if (n === 1 && e === 1 && s === 0 && wst === 0) return [1, -1];
+  if (e === 1 && s === 1 && wst === 0 && n === 0) return [1, 1];
+  if (s === 1 && wst === 1 && n === 0 && e === 0) return [-1, 1];
+  if (wst === 1 && n === 1 && e === 0 && s === 0) return [-1, -1];
+}
+
+export function cornerAt(dim: Dimension, i: number): boolean {
+  return cornerDirection(dim, i) !== undefined;
+}
+
+/** Masonry follows matching steps in the floor plan. An isolated room corner stays square. */
+export function wallCutAt(dim: Dimension, i: number): boolean {
+  const corner = cornerDirection(dim, i);
+  if (!corner) return false;
+  const policy = wallStyle(dim.kind, dim.ground[i]).corners;
+  if (policy !== 'run') return policy === 'cut';
+  const [sx, sy] = corner, { w, h } = dim, x = i % w, y = Math.floor(i / w);
+  return [[x + sx, y - sy], [x - sx, y + sy]].some(([xx, yy]) => {
+    if (xx < 0 || yy < 0 || xx >= w || yy >= h) return false;
+    const j = yy * w + xx;
+    if (dim.ground[i] !== dim.ground[j] || dim.elev[i] !== dim.elev[j]) return false;
+    const other = cornerDirection(dim, j);
+    return other?.[0] === sx && other[1] === sy;
+  });
 }
 
 /** Does the tile show a face at all: is anything beside it lower? (Walkable ground and liquid never do.) */

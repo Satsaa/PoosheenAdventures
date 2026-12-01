@@ -7,7 +7,7 @@ use content::{tile, T};
 use pcore::types::{DimKind, Dimension, World};
 use render::compose::{build_static, layout, FLOATS};
 use render::terrain::compute_ve;
-use shape::shape::{corner_at, field_of, kind_at, lift_at, lows_of, over_info, surface, thin_at, wall_style, Corners, Field, KIND};
+use shape::shape::{wall_cut_at, field_of, kind_at, lift_at, lows_of, over_info, surface, thin_at, Field, KIND};
 use std::collections::{HashMap, HashSet};
 
 macro_rules! tot {
@@ -86,6 +86,8 @@ fn measure_dim(dim: &Dimension, sheet: &AssetSheet, out: &mut WorldTot) {
     let ground_frames: HashMap<u64,u8> = content::GROUND_IDS.iter().flat_map(|&g| {
         sheet.frames[&format!("g:{g}")].iter().map(move |fr| (key(fr.y*65536.0 + fr.x), g))
     }).collect();
+    let wall_shapes: HashMap<u64,usize> = sheet.frames.iter().filter(|(k,_)| k.starts_with("wall:"))
+        .flat_map(|(_,frames)| frames.iter().enumerate().map(|(i,f)| (key(f.y*65536.+f.x),i))).collect();
     let mut bases = vec![T::VOID;n as usize];
     let mut dry_wedges = vec![0u8;n as usize];
     let f = &st.inst.f;
@@ -96,12 +98,12 @@ fn measure_dim(dim: &Dimension, sheet: &AssetSheet, out: &mut WorldTot) {
         let y = ((v(1) - lay.top) / 16.0 + 0.5).floor();
         if x < 0.0 || y < 0.0 || x >= dim.w as f64 || y >= dim.h as f64 { continue; }
         let t = (y * dim.w as f64 + x) as i64;
-        if v(11) == render::compose::auto::WALLFACE as f64 {
-            let g=g[t as usize];
-            let material=tile(g).face_ground.unwrap_or(g);
-            let shape = (v(15) as usize) >> 22;
-            if sheet.frames.get(&format!("wall:{material}")).and_then(|fs|fs.get(shape)).is_some_and(|f|f.x==v(4)&&f.y==v(5)) {
-                wall_at.insert(t,[v(9),v(10)]);
+        let wall_flag = f64::from(render::compose::auto::WALLFACE);
+        if (wall_flag..wall_flag + 32768.).contains(&v(11)) {
+            let shape = (v(15).abs() as usize >> 22) + if v(15)<0. {4} else {0} + if v(7)<0. {6} else {0};
+            let origin = key((v(5)%8192.)*65536.+(v(4)%8192.));
+            if wall_shapes.get(&origin)==Some(&shape) {
+                wall_at.insert(t,[v(9)%4096.,v(10)%4096.]);
             } else {tot.wall_live+=1.0;}
             continue;
         }
@@ -149,7 +151,7 @@ fn measure_dim(dim: &Dimension, sheet: &AssetSheet, out: &mut WorldTot) {
         }
         // ---- 45 degrees, walls: every outward corner of ground whose kind of wall is cut
         let iu = i as usize;
-        if dim.solid[iu] != 0 && kind_at(dim, iu) & 3 == 0 && corner_at(dim, iu) && wall_style(dim.kind, g[iu]).corners == Corners::Cut {
+        if dim.solid[iu] != 0 && kind_at(dim, iu) & 3 == 0 && wall_cut_at(dim, iu) {
             // a corner at a gap one tile wide is the jamb of a doorway or a gateway, and those stay upright
             let jamb = [1, -1, w, -w].iter().any(|d| {
                 let (t, u) = (i + d, i + 2 * d);

@@ -1,9 +1,8 @@
 //! Port of `demo/src/render/bake/ground.ts`, continued: the blend masks and the autotile pieces for
 //! raised edges.
 
-use crate::ground::{dp, ground_mat, ground_ramp, N};
+use crate::ground::{dp, ground_mat, ground_ramp, pnoise, N};
 use crate::sdf::rgb;
-use crate::wall_tiles::bitmap_pixel;
 use crate::sheet::{to_alpha, Sprite};
 use model::{hash_n, MAT};
 use content::{tile, CornerShape, GROUND_IDS};
@@ -240,22 +239,24 @@ pub fn rim_piece(g: u8, kind: RimKind, i: u32, scale: f64) -> Sprite {
     s
 }
 
-const WALL_CONTACTS: &[u8] = include_bytes!("../../../../demo/assets/terrain/wall-contacts.bmp");
-
-/// Grayscale contact strength for the wall foot (first row) or upper rim (second row).
-/// The four column bits select north, east, south and west edges, respectively.
+/// Bake the wall-foot shadow or upper lip at the output texel centres, including the corner union.
 pub fn wall_overlay(bits: u32, upper: bool, scale: f64) -> Sprite {
-    let n = (N * scale) as usize;
-    let mut sprite = Sprite::new(n, n, 0.0, 0.0);
+    let n = (N*scale) as usize;
+    let mut sprite = Sprite::new(n,n,0.,0.);
     sprite.scale = scale;
-    let left = (bits & 15) as usize * N as usize;
-    let top = usize::from(upper) * N as usize;
-    for y in 0..n {
-        for x in 0..n {
-            let [alpha, _, _] = bitmap_pixel(WALL_CONTACTS, left + (x as f64 / scale) as usize, top + (y as f64 / scale) as usize);
-            sprite.alb[(y * n + x) * 4 + 3] = alpha;
+    for y in 0..n { for x in 0..n {
+        let u = (x as f64+0.5)/scale;
+        let v = (y as f64+0.5)/scale;
+        let mut alpha:f64 = 0.;
+        for (dir,(distance,along)) in [(v,u),(N-u,v),(N-v,N-u),(u,N-v)].into_iter().enumerate() {
+            if bits & (1<<dir)==0 {continue;}
+            let grain = pnoise(along,0.,2.,if upper {39.} else {19.},N);
+            let width = if upper {1.15+grain*0.65} else {2.85+grain*1.15};
+            let t = (1.-distance/width).max(0.);
+            alpha = alpha.max(t*t*(3.-2.*t)*(0.72+0.28*grain));
         }
-    }
+        sprite.alb[(y*n+x)*4+3]=(255.*alpha).round() as u8;
+    }}
     sprite
 }
 

@@ -1,8 +1,8 @@
 //! Cut the fixed wall tiles into triangles on the terrain's planar faces. Geometry is worked
-//! out once per map chunk. The draw samples authored atlas pixels and interpolates vertex height.
+//! out once per map chunk. The draw samples baked atlas pixels and interpolates vertex height.
 use crate::compose::{auto, InstBuf, P};
 use bake::Frame;
-use shape::shape::{lows_of, Field, Low};
+use shape::shape::{levels_in, lows_of, Field, Low};
 
 type Point = [f64; 2];
 type Polygon = Vec<Point>;
@@ -176,7 +176,10 @@ fn pack_pair(p: Point) -> f64 {
 }
 struct Draw<'a> {
     inst: &'a mut InstBuf,
-    frames: &'a [Frame],
+    atlas: &'a [&'a [Frame]],
+    ground: &'a [u8],
+    field: &'a Field<'a>,
+    y: i32,
     x: i32,
     py: f64,
     top: f64,
@@ -188,10 +191,30 @@ impl Draw<'_> {
         if poly.len() < 3 {
             return;
         }
+        let owner_at = |facing, offset| crate::wall_material::material(self.field, self.ground, self.x, self.y, s.low, facing, offset);
+        let Some(owner) = owner_at(orient, 0) else {return;};
+        let frames = self.atlas[usize::from(owner)];
+        if frames.len() < 4 {return;}
         let (low, rise) = (s.low.lq, s.low.d_l);
         let norm = |a: f64| ((a - low) / rise).clamp(0., 1.);
         let rot = quarter(orient);
-        let frame = self.frames[shape];
+        let south = (shape == 0 && dir == 1) || (shape == 1 && matches!(dir, 6 | 7));
+        let tall_south = south && s.low.ry * self.fit[1] > P * levels_in(rise) && frames.len() > 4 + shape;
+        let base_variant = if tall_south {4+shape} else {shape};
+        let joined = levels_in(rise)>1. && frames.len()>6+base_variant;
+        let variant = base_variant + if joined {6} else {0};
+        let frame = frames[variant];
+        let neighbor = |offset| {
+            let g = owner_at(dir, offset)?;
+            (g!=owner).then(|| self.atlas[g as usize].get(variant)).flatten()
+        };
+        let left = neighbor(-1);
+        let right = neighbor(1);
+        let coords = |f:Option<&Frame>| f.map_or([0,0], |f| [f.x as u32, f.y as u32]);
+        let [lx,ly] = coords(left);
+        let [rx,ry] = coords(right);
+        let blend = (lx>>10) | ((ly>>10)<<3) | ((rx>>10)<<6) | ((ry>>10)<<9)
+            | ((left.is_some() as u32)<<12) | ((right.is_some() as u32)<<13);
         // A rise is the difference of two i16 layout lifts. Store the unsigned difference,
         // keeping the absolute crest in the instance so negative and tall maps work too.
         let meta = rise.round() as u32 | ((dir as u32) << 16) | ((rot as u32) << 20) | ((shape as u32) << 22);
@@ -208,12 +231,12 @@ impl Draw<'_> {
                 ],
                 1 => {
                     // Along the diagonal, the endpoints of its face travel sideways by rx as
-                    // the face climbs. Project that interval onto the authored triangle.
+                    // the face climbs. Its endpoints are one repeat of the baked diagonal apart.
                     let east = orient == 5 || orient == 6;
                     let shift = if east { 1. } else { -1. } * s.low.rx * self.fit[0] * f;
                     let t = ((p[0] - s.low.ox + shift) / P).clamp(0., 1.);
                     let t = if orient == 6 || orient == 7 { t } else { 1. - t };
-                    [t, 0.0]
+                    [t, f]
                 }
                 _ => {
                     let u = 1. - norm(axes[0].unwrap().at(p));
@@ -238,32 +261,30 @@ impl Draw<'_> {
             let h = tri.map(|p| norm(plane.at(p)));
             let uv = [pack_pair(uv(a, h[0])), pack_pair(uv(b, h[1])), pack_pair(uv(c, h[2]))];
             let h = h.map(|v| (v * 255.).round() as u32);
+            let heights = f64::from(h[0] | (h[1] << 8) | (h[2] << 16));
             self.inst.push(
                 self.x as f64 * P,
                 self.py,
                 pos[0],
                 pos[1],
-                frame.x,
-                frame.y,
+                frame.x + f64::from((lx&1023)*8192),
+                frame.y + f64::from((ly&1023)*8192),
                 pos[2],
-                f64::from(h[0] | (h[1] << 8) | (h[2] << 16)),
+                if joined { -1.0 - heights } else { heights },
                 self.top / P,
-                self.fog[0] as f64,
-                self.fog[1] as f64,
-                auto::WALLFACE as f64,
+                self.fog[0] as f64 + f64::from((rx&1023)*4096),
+                self.fog[1] as f64 + f64::from((ry&1023)*4096),
+                f64::from(auto::WALLFACE + blend*2),
                 uv[0],
                 uv[1],
                 uv[2],
-                meta as f64,
+                if tall_south { -f64::from(meta) } else { f64::from(meta) },
             );
         }
     }
 }
 
-pub fn draw(inst: &mut InstBuf, frames: &[Frame], field: &Field, x: i32, y: i32, py: f64, fit: Point) {
-    if frames.len() < 4 {
-        return;
-    }
+pub fn draw(inst: &mut InstBuf, atlas: &[&[Frame]], ground: &[u8], field: &Field, x: i32, y: i32, py: f64, fit: Point, contacts: &mut crate::wall_contacts::WallContacts) {
     let top = field.lift((y * field.w + x) as usize);
     let mut src: Vec<_> = lows_of(field, x, y).into_iter().filter_map(|l| source(l, fit, top)).collect();
     // Prefer a straight front over a same-height extension of an adjacent corner. At an
@@ -274,7 +295,7 @@ pub fn draw(inst: &mut InstBuf, frames: &[Frame], field: &Field, x: i32, y: i32,
     });
     let mut out = Draw {
         inst,
-        frames,
+        atlas, ground, field, y,
         x,
         py,
         top,
@@ -284,20 +305,7 @@ pub fn draw(inst: &mut InstBuf, frames: &[Frame], field: &Field, x: i32, y: i32,
     for (i, s) in src.iter().enumerate() {
         // A face clears with the lower ground in front of this plane. A cut low is the
         // lower half of an elevated tile, so use the adjoining ground at the cut's level.
-        let lx = x + (s.low.ox / P) as i32;
-        let ly = y + (s.low.oy / P) as i32;
-        out.fog = match (s.low.cx, s.low.cy) {
-            (Some(cx), Some(cy)) => {
-                let xx = lx + if cx > s.low.ox { 1 } else { -1 };
-                let yy = ly + if cy > s.low.oy { 1 } else { -1 };
-                if field.lift((ly * field.w + xx) as usize) == s.low.lq {
-                    [xx, ly]
-                } else {
-                    [lx, yy]
-                }
-            }
-            _ => [lx, ly],
-        };
+        out.fog = s.low.owner(field, x, y);
         for &(dir, p) in &s.planes {
             if dir == 0 {
                 continue;
@@ -323,6 +331,16 @@ pub fn draw(inst: &mut InstBuf, frames: &[Frame], field: &Field, x: i32, y: i32,
             }
             if dir >= 5 {
                 for part in parts {
+                    let area: f64 = part.iter().zip(part.iter().cycle().skip(1)).map(|(a,b)| a[0]*b[1]-b[0]*a[1]).sum();
+                    if area.abs() < 0.0001 { continue; }
+                    contacts.diagonal.insert((y*field.w+x) as usize);
+                    for (&a,&b) in part.iter().zip(part.iter().cycle().skip(1)) {
+                        for (level,upper) in [(s.low.lq,false),(top,true)] {
+                            if (p.at(a)-level).abs() < EPS && (p.at(b)-level).abs() < EPS {
+                                contacts.edge(x,y,dir,a,b,level,upper);
+                            }
+                        }
+                    }
                     out.polygon(&part, s, dir, p, 1, [None, None], dir);
                 }
                 continue;

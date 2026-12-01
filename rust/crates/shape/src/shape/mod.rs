@@ -128,11 +128,12 @@ pub struct WallShape {
 }
 
 /// `WallStyle['corners']`: 'cut' = outward corners at 45 degrees (a raised place ends up
-/// eight-sided), 'square' = left as they are
+/// eight-sided), 'run' = cut only matching steps in a diagonal wall, 'square' = keep all corners square
 #[derive(Canon, Clone, Copy, Debug, PartialEq, Eq)]
 #[canon(rename_all = "lowercase")]
 pub enum Corners {
     Cut,
+    Run,
     Square,
 }
 
@@ -142,7 +143,7 @@ pub enum Corners {
 /// reports. To add a kind of wall, add a row and name it in `wall_style` below.
 ///   north / south / side: how many tiles each face reaches into the raised ground
 ///   corners: 'cut' = outward corners at 45 degrees (a raised place ends up eight-sided),
-///            'square' = left as they are
+///            'run' = cut only matching steps in a diagonal wall, 'square' = keep all corners square
 /// One limit: the depths belong to the kind of map (all walls of a map share them, the drawing
 /// reads them once per map); corners can differ from ground to ground.
 #[derive(Canon, Clone, Copy, Debug, PartialEq)]
@@ -161,7 +162,7 @@ pub struct WallStyles {
     pub rampart: WallStyle,
     /** caves and the underworld: one tile all round, rounded off */
     pub cave: WallStyle,
-    /** built rooms (dungeons, houses): one tile all round, rectangular */
+    /** built rooms: one tile all round; only a staircase of corners makes a diagonal */
     pub built: WallStyle,
 }
 impl WallStyles {
@@ -179,7 +180,7 @@ pub const WALL_STYLES: WallStyles = WallStyles {
     outdoor: WallStyle { north: 1.0, south: 2.0, side: 1.0, corners: Corners::Cut },
     rampart: WallStyle { north: 1.0, south: 2.0, side: 1.0, corners: Corners::Square },
     cave: WallStyle { north: 1.0, south: 1.0, side: 1.0, corners: Corners::Cut },
-    built: WallStyle { north: 1.0, south: 1.0, side: 1.0, corners: Corners::Square },
+    built: WallStyle { north: 1.0, south: 1.0, side: 1.0, corners: Corners::Run },
 };
 /// Which row of the wall table raised ground of this material follows on this kind of map.
 pub fn wall_style(kind: DimKind, ground: u8) -> WallStyle {

@@ -6,7 +6,7 @@ import { generateWorld } from './gen/index';
 import { useSmallDefaults } from './core/settings';
 import { T, type Dimension } from './core/types';
 import { tile } from './content';
-import { KIND, cornerAt, fieldOf, kindAt, liftAt, lowsOf, overInfo, surface, thinAt, wallStyle } from './core/shape';
+import { KIND, wallCutAt, fieldOf, kindAt, liftAt, lowsOf, overInfo, surface, thinAt } from './core/shape';
 import { bakeAtlas } from './render/bake';
 import { buildStatic, layout, FLOATS } from './render/lit/compose';
 import { computeVe } from './render/terrain';
@@ -34,15 +34,18 @@ for (let s = 0; s < N; s++) {
     const wallAt = new Map<number, [number, number]>(), halfAt = new Set<number>();
     const groundFrames = new Map<number,number>();
     for (const [k,fs] of sheet.frames) if (k.startsWith('g:')) for (const f of fs) groundFrames.set(f.y*65536+f.x,Number(k.slice(2)));
+    const wallShapes = new Map<number, number>();
+    for (const [key, frames] of sheet.frames) if (key.startsWith('wall:'))
+      frames.forEach((f, variant) => wallShapes.set(f.y*65536 + f.x, variant));
     const bases = new Uint8Array(n), dryWedges = new Uint8Array(n);
     for (let k = 0; k < inst.n; k++) {
       const o = k * FLOATS, f = inst.f;
       const x = Math.round(f[o] / 16), y = Math.round((f[o + 1] - lay.top) / 16), t = y * w + x;
       if (x<0 || y<0 || x>=w || y>=h) continue;
-      if (f[o+11] === 16777216) {
-        const g=dim.ground[t], art=sheet.frames.get('wall:'+(tile(g).faceGround ?? g));
-        const frame = art?.[f[o+15] >> 22];
-        if (frame && frame.x === f[o+4] && frame.y === f[o+5]) wallAt.set(t,[f[o+9],f[o+10]]);
+      if (f[o+11] >= 16777216 && f[o+11] < 16809984) {
+        const meta = f[o+15], shape = (Math.abs(meta) >> 22) + (meta < 0 ? 4 : 0) + (f[o+7] < 0 ? 6 : 0);
+        const origin = (f[o+5] % 8192)*65536 + (f[o+4] % 8192);
+        if (wallShapes.get(origin) === shape) wallAt.set(t,[f[o+9] % 4096,f[o+10] % 4096]);
         else tot.wallLive++;
         continue;
       }
@@ -57,7 +60,7 @@ for (let s = 0; s < N; s++) {
     }
     for (let i = 0; i < n; i++) {
       const x = i % w, y = (i / w) | 0, L = liftAt(dim, i), k = lay.kind![i];
-      // Each visible slope needs an authored frame. The flat low half of a cut belongs to its ground.
+      // Each visible slope needs a baked frame. The flat low half of a cut belongs to its ground.
       if ((k & KIND.SLOPED) && !(k & 3)) {
         const at = wallAt.get(i);
         if (!at) {
@@ -79,7 +82,7 @@ for (let s = 0; s < N; s++) {
         }
       }
       // ---- 45 degrees, walls: every outward corner of ground whose kind of wall is cut
-      if (dim.solid[i] && !(kindAt(dim, i) & 3) && cornerAt(dim, i) && wallStyle(dim.kind, dim.ground[i]).corners === 'cut') {
+      if (dim.solid[i] && !(kindAt(dim, i) & 3) && wallCutAt(dim, i)) {
         // a corner at a gap one tile wide is the jamb of a doorway or a gateway, and those stay upright
         let jamb = false;
         for (const d of [1, -1, w, -w]) { const t = i + d, u = t + d; if (t >= 0 && u >= 0 && t < n && u < n && dim.ground[t] !== T.VOID && liftAt(dim, t) < L && dim.ground[u] !== T.VOID && liftAt(dim, u) >= L) jamb = true; }
@@ -216,7 +219,7 @@ for (let s = 0; s < N; s++) {
 }
 const pct = (a: number, b: number) => `${a} of ${b} (${b ? ((a / b) * 100).toFixed(1) : '100.0'}%)`;
 console.log(`composed the terrain of ${N} worlds`);
-console.log('  tiles drawn with authored wall frames:',tot.wallBaked,'missing or unrecognized faces:',tot.wallLive);
+console.log('  tiles drawn with baked wall frames:',tot.wallBaked,'missing or unrecognized faces:',tot.wallLive);
 
 console.log('  wall pieces that take the fog of lower ground they face:', pct(tot.faceFogLower, tot.faceFogLower + tot.faceFogOwn));
 console.log('  outward corners of raised ground cut at 45 degrees:', pct(tot.cornersCut, tot.corners));
@@ -237,7 +240,7 @@ console.log('  steps between two water tiles:', tot.waterSteps, '(of which on a 
 console.log('  steps that run along a river instead of across it (a wall in the water):', tot.riverSeams);
 console.log('  water crossed from bank to bank with a wall on both sides (a canyon through a raised rim, a channel through a wall):', pct(tot.trenches, tot.crossings));
 if (tot.riverSeams / N > 0.5) fail('walls run along inside rivers');
-if (tot.wallLive || !tot.wallBaked) fail('missing or unrecognized authored wall faces');
+if (tot.wallLive || !tot.wallBaked) fail('missing or unrecognized baked wall faces');
 if (tot.faceFogLower / Math.max(1, tot.faceFogLower + tot.faceFogOwn) < 0.97) fail('wall faces do not take the fog of the ground they face');
 if (tot.cutWithHalf / Math.max(1, tot.cutTiles) < 0.99) fail('cut corners do not show the lower ground on their cut half');
 if (tot.rigidSquare !== tot.rigidShores) fail('water cuts a rigid deck or floor corner');

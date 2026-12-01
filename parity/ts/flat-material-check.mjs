@@ -17,7 +17,6 @@ const { outputFiles } = await require('esbuild').build({
   `,
     resolveDir: resolve('demo'),
   },
-  loader: { '.bmp': 'binary' },
   bundle: true,
   globalName: 'fixture',
   write: false,
@@ -270,11 +269,35 @@ try {
 
     // The preview uses the same composer and native terrain shader with real atlas channels.
     const real = new Map();
-    for (const g of [T.WATER, T.SAND, T.STONE, T.GRASS, T.PATH, T.PLANK])
+    const natural = [T.WATER, T.DEEP, T.SAND, T.SNOW, T.GRASS, T.SWAMP];
+    for (const g of [...natural, T.STONE, T.PATH, T.PLANK])
       real.set(
         'g:' + g,
         Array.from({ length: 16 }, (_, i) => groundTile(g, i, scale)),
       );
+    const realSheet = packSheet(real, 1024);
+    // Inspect the actual composed pixels over broad homogeneous fields. Comparing at both
+    // displacements detects a repeating atlas, even when the seed shifts its starting tile.
+    const side = 20;
+    for (const g of natural) {
+      const field = draw(rust, new Uint8Array(side * side).fill(g), side, side, realSheet)[0];
+      const sameTile = (x, y, dx, dy) => {
+        for (let py = 0; py < size; py += scale) for (let px = 0; px < size; px += scale) {
+          const i = ((y * size + py) * side * size + x * size + px) * 4;
+          const j = i + (dy * side * size + dx) * size * 4;
+          if (field[i] !== field[j] || field[i + 1] !== field[j + 1] || field[i + 2] !== field[j + 2]) return false;
+        }
+        return true;
+      };
+      for (const [dx, dy] of [[4, 0], [0, 4], [9, 0], [0, 9]]) {
+        let changed = 0, pairs = 0;
+        for (let y = 1; y < side - 1 - dy; y++) for (let x = 1; x < side - 1 - dx; x++) {
+          pairs++;
+          if (!sameTile(x, y, dx, dy)) changed++;
+        }
+        if (changed < pairs * 0.8) throw Error(`Repeating flat ground ${g} at offset ${dx},${dy}: ${changed}/${pairs} changed`);
+      }
+    }
     const scenery = route.slice();
     for (let y = 0; y < h; y++)
       for (let x = 0; x < w; x++) {
@@ -282,7 +305,7 @@ try {
         if (y >= coastLine) scenery[y * w + x] = T.WATER;
         else if (y >= coastLine - 2) scenery[y * w + x] = x <= 6 || x >= 13 ? T.STONE : T.SAND;
       }
-    const pixels = draw(rust, scenery, w, h, packSheet(real, 1024));
+    const pixels = draw(rust, scenery, w, h, realSheet);
     const canvas = document.createElement('canvas');
     canvas.width = w * size;
     canvas.height = h * size;

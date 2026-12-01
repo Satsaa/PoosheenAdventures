@@ -1,62 +1,98 @@
-import { tile, type FaceKind } from '../../content';
-import floatingArt from '../../../assets/terrain/floating-rock.bmp';
-import faceArt from '../../../assets/terrain/wall-faces.bmp';
+import { T, tile, type FaceKind } from '../../content';
+import { hashN, rgb } from './sdf';
+import { pnoise } from './ground';
 import { MAT, Sprite } from './sheet';
 
-// The source sheets are 24-bit, uncompressed Windows bitmaps (BGR, padded scanlines).
-const layouts = new WeakMap<Uint8Array, { origin: number; step: number }>();
+const mod = (v: number, period: number) => ((v % period) + period) % period;
+const saturate = (v: number) => Math.max(0, Math.min(1, v));
+const distanceToJoint = (v: number, period: number) => Math.abs(mod(v + period / 2, period) - period / 2);
 
-export function bitmapPixel(bitmap: Uint8Array, x: number, y: number): [number, number, number] {
-  let layout = layouts.get(bitmap);
-  if (!layout) {
-    const view = new DataView(bitmap.buffer, bitmap.byteOffset, bitmap.byteLength);
-    const width = view.getInt32(18, true), height = view.getInt32(22, true);
-    const stride = (width * 3 + 3) & ~3;
-    const offset = view.getUint32(10, true);
-    layout = height > 0 ? { origin: offset + (height - 1) * stride, step: -stride } : { origin: offset, step: stride };
-    layouts.set(bitmap, layout);
-  }
-  const i = layout.origin + y * layout.step + x * 3;
-  return [bitmap[i + 2], bitmap[i + 1], bitmap[i]];
-}
-
-const ART_ROWS: Record<FaceKind, number> = {
-  earth: 0, sandstone: 1, rock: 2, ice: 3, brick: 4, cave: 5, cloud: 6, wood: 7,
-  water: 9, sea: 10, lava: 11,
-};
-
-export function wallTile(ground: number, shape: number, scale: number): Sprite {
-  const face = tile(tile(ground).faceGround ?? ground).face;
-  const row = ART_ROWS[face];
-  const pixels = Array.from({ length: 256 }, (_, i) =>
-    bitmapPixel(faceArt, shape * 16 + i % 16, row * 16 + Math.floor(i / 16)));
-  const light = pixels.map(([r,g,b]) => (r + 2*g + b) / 1020);
-  const material = face === 'water' ? MAT.FALL : face === 'sea' ? MAT.SEA :
-    face === 'lava' ? MAT.LAVA : face === 'cloud' ? MAT.CLOUD : MAT.DIFFUSE;
-  const sprite = new Sprite(16 * scale, 16 * scale, 0, 0);
-  sprite.scale = scale;
-  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
-    const i = 16 * y + x, color = pixels[i];
-    const nx = light[y*16 + Math.max(0,x-1)] - light[y*16 + Math.min(15,x+1)];
-    const ny = light[Math.max(0,y-1)*16 + x] - light[Math.min(15,y+1)*16 + x];
-    const emit = face === 'lava' && color[0] >= 180 ? color : null;
-    for (let dy = 0; dy < scale; dy++) for (let dx = 0; dx < scale; dx++) {
-      sprite.set(x*scale+dx, y*scale+dy, color, nx, ny, 1, light[i] * 0.06, emit, material);
+/** Relief in wall coordinates. All features repeat across a panel's sides and through its connector. */
+function faceRelief(face: FaceKind | 'stairs', along: number, down: number, height: number, seed: number): number {
+  const x = mod(along, 16), y = mod(down, height);
+  const broad = pnoise(x, y * 16 / height, 4, seed);
+  const grain = pnoise(x, y, 1, seed + 7);
+  const course = Math.floor(y / 4);
+  let relief: number;
+  switch (face) {
+    case 'brick': {
+      const offsetX = x + (course % 2) * 4;
+      const mortar = Math.min(distanceToJoint(offsetX, 8), distanceToJoint(y, 4));
+      const block = hashN(Math.floor(offsetX / 8) % 2, course, seed);
+      relief = 0.13 + saturate((mortar - 0.1) / 0.85) * (0.32 + 0.21 * block) + 0.13 * broad;
+      break;
+    }
+    case 'stairs':
+      relief = 0.18 + 0.62 * saturate((3.5 - mod(y, 4)) / 1.8) + 0.07 * broad;
+      break;
+    case 'wood': {
+      const annualRing = Math.sin(Math.PI * (x + 0.8 * broad));
+      relief = 0.27 + 0.32 * saturate(distanceToJoint(x, 8)) + 0.10 * annualRing;
+      break;
+    }
+    case 'cloud':
+      relief = 0.22 + 0.62 * broad + 0.08 * Math.cos(Math.PI * (x / 4 + y / 8));
+      break;
+    case 'water': case 'sea': case 'lava': case 'ice': {
+      const frequency = face === 'ice' ? 0.5 : 1;
+      const streak = 0.5 + 0.5 * Math.cos(Math.PI * frequency * x + 5.2 * broad);
+      relief = 0.15 + 0.42 * broad + 0.37 * streak * streak;
+      break;
+    }
+    default: {
+      // Strata change thickness and wander laterally. Narrow vertical fissures cross the beds.
+      const tilt = face === 'rock' || face === 'cave' ? 0.25 : 0;
+      const bed = mod(y + x * tilt + 2.8 * broad, 4);
+      const ledge = saturate(bed / 0.65) * saturate((4 - bed) / 1.75);
+      const fissure = saturate(1 - distanceToJoint(x + 2.5 * broad + course * 2, 8) / 0.55);
+      relief = 0.14 + 0.35 * ledge + 0.35 * broad - 0.20 * fissure * ledge;
     }
   }
-  return sprite;
+  return relief + 0.12 * (grain - 0.5);
 }
 
-// The second row paints relief. Exposed rock tapers down into the cavern beneath its top.
-export function floatingRock(mask: number, scale: number): Sprite {
-  const sprite = new Sprite(16 * scale, 16 * scale, 0, 0);
+export function wallTile(ground: number, variant: number, scale: number): Sprite {
+  const g = tile(ground).faceGround ?? ground, face = tile(g).face;
+  const ramp = (tile(face === 'earth' ? T.DIRT : g).ramp ?? tile(T.STONE).ramp!).map(rgb);
+  const material = face === 'water' ? MAT.FALL : face === 'sea' ? MAT.SEA :
+    face === 'lava' ? MAT.LAVA : face === 'cloud' ? MAT.CLOUD : MAT.DIFFUSE;
+  const shape = variant % 6, panel = shape >= 4 ? 32 : 16;
+  const w = 16 * scale, panelH = panel * scale, h = panelH * (variant >= 6 ? 2 : 1);
+  const relief = new Float64Array(w * h);
+  const diagonal = shape === 1 || shape === 5;
+  for (let ty = 0; ty < h; ty++) for (let tx = 0; tx < w; tx++) {
+    const x = (tx + 0.5) / scale, y = ((ty % panelH) + 0.5) / scale;
+    let along = x, down = y;
+    if (diagonal) { along = 8 + x - y; down = mod(x + y - 0.5 / scale, panel); }
+    else if ((shape === 2 && y > x) || (shape === 3 && x > y)) { along = 16 - y; down = x; }
+    const body = ty >= panelH;
+    // The connector begins on the centre stratum and returns to it without a lip or a toe.
+    const z = body ? down + panel / 2 : down;
+    const edge = body ? 0 : 0.22 * saturate(1 - down / 1.3) - 0.30 * saturate(1 - (panel - down) / 1.8);
+    relief[ty * w + tx] = saturate(faceRelief(face, along, z, panel, g * 73 + 5) + edge);
+  }
+  const sprite = new Sprite(w, h, 0, 0);
   sprite.scale = scale;
-  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
-    const color = bitmapPixel(floatingArt, mask * 16 + x, y);
-    if (color[0] === 255 && color[1] === 0 && color[2] === 255) continue;
-    const level = bitmapPixel(floatingArt, mask * 16 + x, y + 16)[0] / 255;
-    for (let dy = 0; dy < scale; dy++) for (let dx = 0; dx < scale; dx++) {
-      sprite.set(x*scale+dx, y*scale+dy, color, 0, level < 1 ? 0.8 : 0, 1, (level - 1) * 0.75, null, MAT.DIFFUSE);
+  for (let ty = 0; ty < h; ty++) {
+    const start = ty >= panelH ? panelH : 0, y = ty - start;
+    const corner = shape === 2 || shape === 3;
+    const sample = (x: number, v: number) => {
+      if (diagonal && (x < 0 || x >= w)) v += w;
+      const column = corner ? Math.max(0, Math.min(w - 1, x)) : mod(x, w);
+      const row = diagonal || (start > 0 && !corner) ? mod(v, panelH) : Math.max(0, Math.min(panelH - 1, v));
+      return relief[(start + row) * w + column];
+    };
+    for (let tx = 0; tx < w; tx++) {
+      const i = ty * w + tx, z = relief[i];
+      const nx = (sample(tx - 1, y) - sample(tx + 1, y)) * scale;
+      const ny = (sample(tx, y - 1) - sample(tx, y + 1)) * scale;
+      const value = saturate((z - 0.12) * 1.4) * (ramp.length - 1), lo = Math.floor(value);
+      const a = ramp[lo], b = ramp[Math.min(lo + 1, ramp.length - 1)];
+      const color = a.map((v, k) => v + (b[k] - v) * (value - lo));
+      sprite.set(tx, ty, color, nx, ny, 1, z * 0.08, face === 'lava' && z > 0.53 ? color : null, material);
+      const span = 2 * scale;
+      const localMean = (sample(tx - span, y) + sample(tx + span, y) + sample(tx, y - span) + sample(tx, y + span)) * 0.25;
+      sprite.top[2 * i + 1] = Math.round(saturate(0.5 + (z - localMean) * 2) * 255);
     }
   }
   return sprite;

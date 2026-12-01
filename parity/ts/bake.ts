@@ -7,7 +7,7 @@
 //                case sprites/<scale>: the sheet after all of them (frames, cursor, queue, full)
 //  bake.chars    per scale, case chars/<scale>: a fresh CharAtlas, every creature kind requested in order
 //                and baked in one step; the atlas layers, dirty rects, version, and every kind x clip x dir
-//  bake.walls    authored wall tiles per material used by a kept dimension
+//  bake.walls    procedural wall tiles per material used by a kept dimension
 import { PROP_IDS, prop } from '../../demo/src/content';
 import { DECO_VARIANTS, WALL_KINDS, decoModel, objectModels } from '../../demo/src/render/bake/models';
 import { SPRITE_SCALES, bakeStep, spriteSheet } from '../../demo/src/render/bake/index';
@@ -56,7 +56,7 @@ export function charsDump(scale: number): unknown {
 }
 
 // Per kept dimension and atlas scale, sample each exposed drop in the shared tile height map
-// and all four authored variants. Pixels are sampled at the centers of the 16×16
+// and all twelve wall frames. Pixels are sampled at the centers of the
 // design pixels, in row order, as albedo RGBA, normal RGBA and emissive/material RGBA.
 import { T, type World } from '../../demo/src/core/types';
 import { tile } from '../../demo/src/content';
@@ -66,11 +66,11 @@ import type { Frame } from '../../demo/src/render/bake/sheet';
 export const WALL_SCALES = [1, 2];
 
 function wallFrame(sheet: AssetSheet, frame: Frame) {
-  const pixels = new Uint8Array(16 * 16 * 12);
-  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+  const pixels = new Uint8Array(frame.w * frame.h * 12);
+  for (let y = 0; y < frame.h; y++) for (let x = 0; x < frame.w; x++) {
     const sx = frame.x + Math.floor((x + 0.5) * frame.s);
     const sy = frame.y + Math.floor((y + 0.5) * frame.s);
-    const source = (sy * sheet.w + sx) * 4, dest = (y * 16 + x) * 12;
+    const source = (sy * sheet.w + sx) * 4, dest = (y * frame.w + x) * 12;
     pixels.set(sheet.albedo.subarray(source, source + 4), dest);
     pixels.set(sheet.normal.subarray(source, source + 4), dest + 4);
     pixels.set(sheet.emissive.subarray(source, source + 4), dest + 8);
@@ -95,7 +95,7 @@ export function wallsDump(world: World, scale: number, emit: (dimId: string, val
     }
     const materials = [...used].sort((a, b) => a - b).map(material => {
       const frames = sheet.frames.get('wall:' + material);
-      if (frames?.length !== 4) throw new Error(`wall:${material} must supply four wall frames`);
+      if (frames?.length !== 12) throw new Error(`wall:${material} must supply twelve wall frames`);
       return [material, frames.map(f => wallFrame(sheet, f))];
     });
     emit(dim.id, { got, materials });

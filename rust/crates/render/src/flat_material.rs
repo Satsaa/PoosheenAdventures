@@ -1,6 +1,6 @@
 //! Connected same-level terrain. Four triangles from a tile's centre to its sides describe
 //! full tiles and either 45-degree half. Adjacent receivers read the same source triangles.
-use bake::ground::GROUND_PERIOD;
+use bake::ground::GROUND_VARIANTS;
 use content::{tile, T};
 use std::cmp::Ordering;
 
@@ -9,15 +9,19 @@ const DIR: [(i64, i64); 4] = [(0, -1), (1, 0), (0, 1), (-1, 0)];
 const NEAR_PATH: u32 = 0x739c0; // central 3x3 of a 5x5 bit field
 
 pub fn phase(x: i64, y: i64, seed: f64, count: usize) -> usize {
-    let n = if count >= GROUND_PERIOD * GROUND_PERIOD {
-        GROUND_PERIOD
-    } else if count >= 4 {
-        2
-    } else {
-        1
-    } as i64;
-    let seed = seed.floor() as i64;
-    ((x + seed).rem_euclid(n) + n * (y + seed.div_euclid(n)).rem_euclid(n)) as usize
+    if count < GROUND_VARIANTS {
+        let n = if count >= 4 { 2 } else { 1 };
+        let seed = seed.floor() as i64;
+        return ((x + seed).rem_euclid(n) + n * (y + seed.div_euclid(n)).rem_euclid(n)) as usize;
+    }
+    let seed = seed.floor() as i64 as u32;
+    let vertex = |x: i64, y: i64| {
+        let mut h = seed ^ (x as u32).wrapping_mul(0x85ebca6b) ^ (y as u32).wrapping_mul(0x27d4eb2d);
+        h = (h ^ (h >> 16)).wrapping_mul(0x7feb352d);
+        h = (h ^ (h >> 15)).wrapping_mul(0x846ca68b);
+        (h >> 31) as usize
+    };
+    vertex(x, y) | (vertex(x + 1, y) << 1) | (vertex(x, y + 1) << 2) | (vertex(x + 1, y + 1) << 3)
 }
 
 fn priority(a: u8, b: u8) -> Ordering {
@@ -226,6 +230,32 @@ impl Layer {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn seeded_flat_fields_break_patch_repetition_and_share_edge_colours() {
+        use bake::ground::ground_tile;
+        let seed = 0xff81_2a00u32 as f64;
+        for g in [T::WATER, T::DEEP, T::SAND, T::SNOW, T::GRASS, T::SWAMP, T::PLANK] {
+            let frames: Vec<_> = (0..GROUND_VARIANTS).map(|v| ground_tile(g, v as f64, 1.0)).collect();
+            let tile_at = |x, y, seed| phase(x, y, seed, frames.len());
+            let mut changed = [0; 5];
+            let mut used = [false; GROUND_VARIANTS];
+            for y in -12..12 {
+                for x in -18..18 {
+                    let v = tile_at(x, y, seed);
+                    used[v] = true;
+                    assert_eq!((v & 10) >> 1, tile_at(x + 1, y, seed) & 5);
+                    assert_eq!((v & 12) >> 2, tile_at(x, y + 1, seed) & 3);
+                    for (i, (dx, dy, s)) in [(4, 0, seed), (0, 4, seed), (9, 0, seed), (0, 9, seed), (0, 0, seed + 1.0)].into_iter().enumerate() {
+                        let other = tile_at(x + dx, y + dy, s);
+                        changed[i] += usize::from(frames[v].alb != frames[other].alb);
+                    }
+                }
+            }
+            assert!(used.iter().all(|&v| v));
+            assert!(changed.iter().all(|&n| n > 36 * 24 * 4 / 5), "ground {g} repeated across the field: {changed:?}");
+        }
+    }
+
     #[test]
     fn shore_shape_and_material_masks_agree_across_chunks() {
         // Water north and east of a sand tile makes a 45-degree shore. Marsh south of

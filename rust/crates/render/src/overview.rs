@@ -8,9 +8,9 @@
 //! source of the stacked-world ghost layer. Shared by the lit (G-buffer layers) and flat
 //! (pre-shaded RGBA) paths.
 
-use crate::terrain::{surface_px, WallPatterns, KIND};
+use crate::terrain::{WallPatterns, KIND};
+use shape::shape::{lows_of, over_info, Field, OverInfo};
 use crate::compose::variant;
-use crate::util::hash2;
 use bake::ground::ground_mat;
 use bake::sheet::AssetSheet;
 use canon::{Canon, U8a};
@@ -77,7 +77,10 @@ pub fn build_overview(dim: &Dimension, lift: &[f32], top_t: f64, extra_t: f64, o
     let mut emi = lit.then(|| U8a::new(n * 4));
     let mut tid = lit.then(|| U8a::new(n * 4));
 
-    let mut put = |px: f64, py: f64, c: Rgb, top: bool, hgt: f64, e: Option<Rgb>, mat: f64, tx: f64, ty: f64, _shade: f64| {
+    let field = shape.map(|s| Field::of_arrays(w as i32, h as i32, s.lift_px, s.kind, *s.walls));
+    let diagonal = std::f64::consts::FRAC_1_SQRT_2;
+    let facing = [[0.,0.], [0.,1.], [0.,-1.], [-1.,0.], [1.,0.], [diagonal,-diagonal], [diagonal,diagonal], [-diagonal,diagonal], [-diagonal,-diagonal]];
+    let mut put = |px: f64, py: f64, c: Rgb, hgt: f64, e: Option<Rgb>, mat: f64, tx: usize, ty: usize, face: Option<(OverInfo, f64)>| {
         if px < 0.0 || py < 0.0 || px >= ow || py >= oh {
             return;
         }
@@ -88,8 +91,8 @@ pub fn build_overview(dim: &Dimension, lift: &[f32], top_t: f64, extra_t: f64, o
         alb[o + 3] = 255;
         if let Some(nrm) = nrm.as_mut() {
             nrm[o] = 128;
-            nrm[o + 1] = if top { 128 } else { 255 };
-            nrm[o + 2] = if top { 255 } else { 128 };
+            nrm[o + 1] = 128;
+            nrm[o + 2] = 255;
             nrm[o + 3] = ((hgt + 1.0) * 40.0 + 0.5).floor().clamp(0.0, 255.0) as u8;
             let emi = emi.as_mut().unwrap();
             emi[o] = e.map_or(0, |e| e[0] as u8);
@@ -103,6 +106,19 @@ pub fn build_overview(dim: &Dimension, lift: &[f32], top_t: f64, extra_t: f64, o
             tid[o + 1] = (ty & 255) as u8;
             tid[o + 2] = ((tx >> 8) + (ty >> 8) * 16) as u8;
             tid[o + 3] = 0;
+            if let Some((f, crest)) = face {
+                let rise = crest - f.low_l;
+                let len = rise.hypot(f.run);
+                let [dx, dy] = facing[f.dir as usize];
+                nrm[o] = (127.5 * (1. + dx * rise / len)).round() as u8;
+                nrm[o+1] = (127.5 * (1. + dy * rise / len)).round() as u8;
+                nrm[o+2] = (127.5 * (1. + f.run / len)).round() as u8;
+                let lean = 1 + (rise.atan2(f.run) * 30. / std::f64::consts::FRAC_PI_2).round() as u8;
+                tid[o+2] |= 128;
+                tid[o+3] = (f.dir - 1) * 32 + lean;
+                let distance = (f.h - f.low_l) / rise * f.run / 16.;
+                emi[o+3] |= ((distance * 2.).round().min(15.) as u8) << 4;
+            }
         }
     };
     let mix = |a: Rgb, b: Rgb, t: f64| -> Rgb { [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t] };
@@ -122,48 +138,31 @@ pub fn build_overview(dim: &Dimension, lift: &[f32], top_t: f64, extra_t: f64, o
             let dc = if d != 0 { col.deco(d, g) } else { None };
             let e = col.emit(g, d, xf, yf);
             let mat = col.mat(g);
-            let shade_top = 1.0 + (l * 0.12).clamp(-0.3, 0.25);
-            let jit = 0.94 + hash2(xf, yf, 5.0) * 0.12;
-            let sloped = shape.is_some_and(|s| (s.kind[i] & KIND::SLOPED) != 0);
-            if sloped {
-                // sample the surface north to south and put every sample where the projection takes it:
-                // a face that leans toward the camera stretches, so there are three samples per pixel row
-                let sh = shape.unwrap();
-                let (fc, rows, lpx) = (col.face(g), opx, f64::from(sh.lift_px[i]));
-                let mut sy = 0.0;
-                while sy < rows {
-                    let mut px = 0.0;
-                    while px < opx {
-                        let (fx, fy) = (((px + 0.5) / opx) * 16.0, ((sy + 0.5) / rows) * 16.0);
-                        let hh = surface_px(dim, sh.lift_px, sh.kind, sh.fits, *sh.walls, x as i32, y as i32, fx, fy);
-                        let top = hh >= lpx - 0.3;
-                        let row = oy0 + sy;
-                        let mut c = if top { base } else { fc };
-                        if let (true, Some(dc)) = (top, dc) {
-                            if opx == 1.0 || (px + sy) % 2.0 == 0.0 {
-                                c = mixed(base, dc);
+            let slope = shape.filter(|s| s.kind[i] & KIND::SLOPED != 0);
+            let surface = slope.zip(field.as_ref()).map(|(s, field)| {
+                let lows = lows_of(field, x as i32, y as i32);
+                (field, lows, f64::from(s.lift_px[i]), f64::from(s.fits[i*2])/255., f64::from(s.fits[i*2+1])/255.)
+            });
+            for py in 0..opx as usize {
+                for px in 0..opx as usize {
+                    let ox = xf * opx + px as f64;
+                    let oy = oy0 + py as f64;
+                    if let Some((field, lows, crest, sx, sy)) = &surface {
+                        let f = over_info(*crest, lows, (px as f64 + 0.5)*16./opx, (py as f64 + 0.5)*16./opx, *sx, *sy);
+                        if let Some(index) = f.source {
+                            let [tx, ty] = lows[index].owner(field, x as i32, y as i32).map(|v| v as usize);
+                            if f.h > f.low_l {
+                                let material = crate::wall_material::material(field,ground,x as i32,y as i32,lows[index],f.dir,0).unwrap_or(g);
+                                put(ox, oy, col.face(material), f.h/16., None, 0., tx, ty, Some((f, *crest)));
+                            } else {
+                                let g = ground[ty*w+tx];
+                                put(ox, oy, col.ground(g), f.h/16., col.emit(g, 0, tx as f64, ty as f64), col.mat(g), tx, ty, None);
                             }
+                            continue;
                         }
-                        put(xf * opx + px, row, c, top, hh / 16.0, if top { e } else { None }, if top { mat } else { 0.0 }, xf, yf, if top { shade_top * jit } else { 0.62 });
-                        px += 1.0;
                     }
-                    sy += 1.0;
-                }
-            } else {
-                let mut py = 0.0;
-                while py < opx {
-                    let mut px = 0.0;
-                    while px < opx {
-                        let mut c = base;
-                        if let Some(dc) = dc {
-                            if opx == 1.0 || (px + py) % 2.0 == 0.0 || py == 0.0 {
-                                c = mixed(base, dc);
-                            }
-                        }
-                        put(xf * opx + px, oy0 + py, c, true, l, e, mat, xf, yf, shade_top * jit);
-                        px += 1.0;
-                    }
-                    py += 1.0;
+                    let color = dc.filter(|_| opx == 1. || (px+py)%2 == 0 || (slope.is_none() && py==0)).map_or(base, |d| mixed(base,d));
+                    put(ox, oy, color, l, e, mat, x, y, None);
                 }
             }
             // tall props poke above their tile
@@ -175,7 +174,7 @@ pub fn build_overview(dim: &Dimension, lift: &[f32], top_t: f64, extra_t: f64, o
                     let mut px = 0.0;
                     while px < opx {
                         if opx < 3.0 || (px > 0.0 && px < opx - 1.0) {
-                            put(xf * opx + px, oy0 - py, dc, true, l + 0.5, e, 5.0, xf, yf, 1.05 * jit);
+                            put(xf * opx + px, oy0 - py, dc, l + 0.5, e, 5.0, x, y, None);
                         }
                         px += 1.0;
                     }
@@ -301,5 +300,58 @@ impl OverviewColors for AtlasColors<'_> {
     }
     fn mat(&mut self, g: u8) -> f64 {
         ground_mat(g)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{compose::layout, terrain::compute_ve};
+    use gen::tile_util::new_dim;
+    use pcore::types::DimKind;
+
+    struct Colors;
+    impl OverviewColors for Colors {
+        fn ground(&mut self, g:u8)->Rgb { [f64::from(g),0.,0.] }
+        fn face(&mut self, g:u8)->Rgb { [0.,f64::from(g),0.] }
+        fn deco(&mut self,_:u8,_:u8)->Option<Rgb>{None}
+        fn emit(&mut self,_:u8,_:u8,_:f64,_:f64)->Option<Rgb>{None}
+        fn mat(&mut self,_:u8)->f64{0.}
+    }
+
+    #[test]
+    fn overview_exposes_the_floor_and_lights_all_four_diagonal_faces() {
+        let w=18;
+        let mut d=new_dim("test","test",DimKind::Overworld,w,w,w,w,None);
+        d.ground.fill(T::SAND);
+        d.solid.fill(0);
+        d.cut=Some(U8a::new(w*w));
+        for y in 4..14 { for x in 4..14 {
+            let i=y*w+x;
+            d.ground[i]=T::STONE;
+            d.elev[i]=1;
+            d.solid[i]=1;
+            if [4,13].contains(&x)&&[4,13].contains(&y) {d.cut.as_mut().unwrap()[i]=1;}
+        }}
+        let ve=compute_ve(&d);
+        let lay=layout(&d,&ve.ve,ve.void_elev);
+        let lifts:Vec<_>=lay.lift_px.iter().map(|&v| f32::from(v)/16.).collect();
+        let walls=lay.walls.unwrap();
+        let s=OverviewShape{lift_px:&lay.lift_px,kind:lay.kind.as_ref().unwrap(),fits:lay.fits.as_ref().unwrap(),walls:&walls};
+        let ov=build_overview(&d,&lifts,0.,0.,4.,&mut Colors,true,Some(&s));
+        for (x,y,px,py,dir,nx,ny) in [(13,4,3,0,5,1,-1),(13,13,3,3,6,1,1),(4,13,0,3,7,-1,1),(4,4,0,0,8,-1,-1)] {
+            let lo=4*((y*4+py)*w*4+x*4+px);
+            assert_eq!(ov.alb[lo],T::SAND,"a cut's lower half must expose the surrounding floor");
+            assert_eq!(ov.tid.as_ref().unwrap()[lo+2]&128,0);
+            let mut matching=0;
+            for (p,id) in ov.tid.as_ref().unwrap().chunks_exact(4).enumerate() {
+                if id[2]&128==0 || 1+(id[3]>>5)!=dir {continue;}
+                let n=&ov.nrm.as_ref().unwrap()[p*4..p*4+4];
+                assert_eq!((i32::from(n[0])-128).signum(),nx);
+                assert_eq!((i32::from(n[1])-128).signum(),ny);
+                matching+=1;
+            }
+            assert!(matching>=4,"no diagonal face in overview for direction {dir}");
+        }
     }
 }

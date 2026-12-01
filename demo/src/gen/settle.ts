@@ -6,7 +6,7 @@
 import { D, T, type Dimension } from '../core/types';
 import { isBuilding, tile } from '../content';
 import { NEEDS, PROPS, tileCtx } from '../core/tileset';
-import { bareEdge, cornerAt, cutsOf, diagDepth, fieldOf, isWallG, levelAt, liftAt, shortFace, stepMask, thinAt, thinPairs, topShare, wallStyle } from '../core/shape';
+import { bareEdge, cornerAt, cornerDirection, wallCutAt, cutsOf, diagDepth, fieldOf, isWallG, levelAt, liftAt, shortFace, stepMask, thinAt, thinPairs, topShare, wallStyle } from '../core/shape';
 
 /**
  * Would closing walkable tile c leave everything around it as connected as before? True when the
@@ -167,7 +167,7 @@ function raise(dim: Dimension, c: number, i: number): void {
  *  - caves get inner corners at 45 degrees (a floor corner becomes cave wall, cut diagonally);
  *  - every outward corner of raised ground is cut at 45 degrees, so a raised place ends up
  *    eight-sided and a staircase of tiles becomes one diagonal wall. Built walls indoors
- *    (dungeons, houses) stay square.
+ *    follow diagonal runs in the floor plan and keep isolated corners square.
  * `keep` names tiles that must stay as they are (gates, anchors of the logic, anything with an object).
  */
 export function settleShape(dim: Dimension, keepTile: (i: number) => boolean = () => false, gate: (i: number) => boolean = () => false, since?: Terrain): void {
@@ -363,7 +363,7 @@ export function settleShape(dim: Dimension, keepTile: (i: number) => boolean = (
   };
   const was = dim.cut;
   const cut = (dim.cut = new Uint8Array(n));
-  if (was) for (let i = 0; i < n; i++) if (was[i]) { dim.cut[i] = 0; if (cornerAt(dim, i) && !jambLate(i) && wallStyle(dim.kind, dim.ground[i]).corners === 'cut' && !(dim.solid[i] && (thinAt(dim, i, 1) || !diagRoom(i)))) cut[i] = 1; }
+  if (was) for (let i = 0; i < n; i++) if (was[i]) { dim.cut[i] = 0; if (wallCutAt(dim, i) && !keep(i) && !jambLate(i) && !(dim.solid[i] && (thinAt(dim, i, 1) || !diagRoom(i)))) cut[i] = 1; }
   if (dim.kind === 'interior' || dim.kind === 'underworld') {
     const fills: [number, number][] = [];
     // a floor tile in the corner of a room: wall on two sides that meet, floor on the other two
@@ -373,6 +373,12 @@ export function settleShape(dim: Dimension, keepTile: (i: number) => boolean = (
       for (const [sx, sy] of [[1, -1], [1, 1], [-1, 1], [-1, -1]]) {
         const a = i + sx, b = i + sy * w, c = i + sx + sy * w, oa = i - sx, ob = i - sy * w, oc = i - sx - sy * w;
         if (!isWallG(dim.ground[a]) || dim.ground[a] !== dim.ground[b] || dim.ground[a] !== dim.ground[c] || wallStyle(dim.kind, dim.ground[a]).corners !== 'cut') continue;
+        // An existing diagonal already occupies this corner. Filling its lower side again
+        // would move the entire wall further into the room every time the map settles.
+        if ([a, b].some((j) => {
+          const direction = cornerDirection(dim, j);
+          return direction?.[0] === -sx && direction[1] === -sy;
+        })) continue;
         if (dim.solid[oa] || dim.solid[ob] || dim.solid[oc] || dim.elev[oa] !== dim.elev[i] || dim.elev[ob] !== dim.elev[i] || dim.elev[oc] !== dim.elev[i]) continue;
         fills.push([i, a]);
         break;
@@ -392,7 +398,7 @@ export function settleShape(dim: Dimension, keepTile: (i: number) => boolean = (
   for (let i = 0; i < n; i++) {
     // (which walls are cut is the wall table's business: core/shape.ts)
     // closed ground and walkable shores alike: any tile can be cut (what may be is cornerAt's business)
-    if (!edge1[i] || !cornerAt(dim, i) || keep(i) || wallStyle(dim.kind, dim.ground[i]).corners !== 'cut' || jamb(i) || thinAt(dim, i, 1) || nearHouse(i) || !diagRoom(i)) continue;
+    if (!edge1[i] || !wallCutAt(dim, i) || keep(i) || jamb(i) || thinAt(dim, i, 1) || nearHouse(i) || !diagRoom(i)) continue;
     cut[i] = 1;
   }
   // A diagonal wall is as deep as the straight walls it joins, so the edge of the top above it is
@@ -432,11 +438,11 @@ export function settleShape(dim: Dimension, keepTile: (i: number) => boolean = (
     edge2 = stepMask(dim, 1);
     // closing tiles can make new corners
     for (let i = 0; i < n; i++) {
-      if (cut[i] || !edge2[i] || !cornerAt(dim, i) || square.has(i) || keep(i) || wallStyle(dim.kind, dim.ground[i]).corners !== 'cut' || jamb(i) || thinAt(dim, i, 1) || nearHouse(i) || !diagRoom(i)) continue;
+      if (cut[i] || !edge2[i] || !wallCutAt(dim, i) || square.has(i) || keep(i) || jamb(i) || thinAt(dim, i, 1) || nearHouse(i) || !diagRoom(i)) continue;
       cut[i] = 1;
     }
   }
-  for (let i = 0; i < n; i++) if (cut[i] && (!cornerAt(dim, i) || (dim.solid[i] && (jamb(i) || !diagRoom(i))))) cut[i] = 0;
+  for (let i = 0; i < n; i++) if (cut[i] && (!wallCutAt(dim, i) || (dim.solid[i] && (jamb(i) || !diagRoom(i))))) cut[i] = 0;
   // At a meeting of several tall faces, a diagonal can shave the only remaining
   // level tile down to a detached sliver. Keep that corner square if removing
   // its cut restores a whole tile of top. Other material and heights stay put.

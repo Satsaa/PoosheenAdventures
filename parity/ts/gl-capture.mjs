@@ -85,7 +85,7 @@ const instrument = {
 };
 
 async function buildPage() {
-  const js = await build({ entryPoints: ['demo/src/main.ts'], loader: { '.bmp': 'binary' }, bundle: true, format: 'iife', target: 'es2020', write: false, logLevel: 'warning', plugins: [instrument],
+  const js = await build({ entryPoints: ['demo/src/main.ts'], bundle: true, format: 'iife', target: 'es2020', write: false, logLevel: 'warning', plugins: [instrument],
     // canon.ts writes base64 with Buffer: in the page, gl-hooks.ts's b64 does it
     banner: { js: 'var Buffer = { from: (b, o, l) => ({ toString: () => window.__b64(new Uint8Array(b, o, l)) }) };' } });
   const script = js.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');

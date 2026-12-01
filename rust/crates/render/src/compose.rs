@@ -82,6 +82,17 @@ impl InstBuf {
             self.f[o + k] = v as f32;
         }
     }
+    pub(crate) fn append(&mut self, records: &[f32]) {
+        debug_assert_eq!(records.len() % FLOATS, 0);
+        let start = self.n * FLOATS;
+        let end = start + records.len();
+        if end > self.f.len() {
+            let size = end.max(self.f.len()*2);
+            self.f.resize(size,0.);
+        }
+        self.f[start..end].copy_from_slice(records);
+        self.n = end / FLOATS;
+    }
     /// (`flags` 0, `tint` [1, 1, 1], `e` 1 and `dy_extra` 0 in the TS by default)
     pub fn sprite(&mut self, fr: &Frame, tile_x: f64, tile_y: f64, x: f64, y: f64, lift_px: f64, top: f64, flags: f64, tint: [f64; 3], e: f64, dy_extra: f64) {
         self.push(x * P - fr.ox, top + y * P - lift_px - fr.oy + dy_extra, fr.w, fr.h, fr.x, fr.y, -1.0, -1.0, lift_px / P, tile_x, tile_y, flags, tint[0], tint[1], tint[2], e);

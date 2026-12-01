@@ -1,8 +1,8 @@
 // Builds the default AssetSheet by software-rendering every model once.
 //
 // ASSET KEYS (each maps to 1..n variants; a drop-in sheet must provide the same keys):
-//   g:<T>          ground top, row-major patches of one 4×4-tile periodic texture, pivot (0,0)                       e.g. g:1 = grass
-//   wall:<T>       four painted 16×16 frames: straight, diagonal, inside, outside
+//   g:<T>          ground top, 16 variants indexed by shared corner colours, pivot (0,0)                       e.g. g:1 = grass
+//   wall:<T>       six procedural wall charts and their multi-level variants
 //   fm:<dir>       shore foam mask (albedo = foam colour)
 //   Raised edges (corner textures; the composer picks them from the 8 neighbours):
 //   wm:<shape>:<bits>  top silhouette mask, shape round|chamfer|rock, bits 1 NW 2 NE 4 SE 8 SW = corner cut away
@@ -19,9 +19,10 @@
 //   o:<...>        objects: o:chest, o:chest:done, o:gate:<kind>[:done], o:ent:<style>, o:npc,
 //                  o:guard, o:start, o:boss, o:src:<pot|grass|flower>, o:ledge:<n|e|s|w>
 //   torch          wall torch for interiors
-import { floatingRock, wallTile } from './wallTiles';
+import { wallTile } from './wallTiles';
+import { floatingRock } from './floatingRock';
 import { GROUND_IDS, PROP_IDS, prop } from '../../content';
-import { EDGE_GROUNDS, GROUND_PERIOD, wallOverlay, edgeMask, groundTile, rimPiece, topMask, type Shape } from './ground';
+import { EDGE_GROUNDS, GROUND_VARIANTS, wallOverlay, edgeMask, groundTile, rimPiece, topMask, type Shape } from './ground';
 import { DECO_VARIANTS, WALL_KINDS, decoModel, housePiece, objectModels } from './models';
 import { renderModel } from './sdf';
 import { type AssetSheet, type Frame, Sprite, packSheet } from './sheet';
@@ -56,8 +57,8 @@ export function bakeAtlas(scale = 1): AssetSheet {
     l.push(s);
   };
   for (const g of GROUND_IDS) {
-    for (let v = 0; v < GROUND_PERIOD * GROUND_PERIOD; v++) put('g:' + g, groundTile(g, v, scale));
-    for (let shape = 0; shape < 4; shape++) put('wall:' + g, wallTile(g, shape, scale));
+    for (let v = 0; v < GROUND_VARIANTS; v++) put('g:' + g, groundTile(g, v, scale));
+    for (let shape = 0; shape < 12; shape++) put('wall:' + g, wallTile(g, shape, scale));
   }
   // Waterfalls still use foam sprites. Same-level outlines derive from the connected material field.
   for (let dir = 0; dir < 4; dir++) for (let v = 0; v < 3; v++) put('fm:' + dir, edgeMask(dir, v, true, scale));
@@ -83,7 +84,8 @@ export function bakeAtlas(scale = 1): AssetSheet {
     for (let i = 0; i < 4; i++) { put(`w:${g}:e${i}`, rimPiece(g, 'e', i, scale)); put(`w:${g}:oc${i}`, rimPiece(g, 'oc', i, scale)); put(`w:${g}:ic${i}`, rimPiece(g, 'ic', i, scale)); }
   }
   for (let bits = 0; bits < 16; bits++) {
-    put('floating-rock', floatingRock(bits, scale));
+    put('floating-rock', floatingRock(bits, scale, false));
+    put('floating-top', floatingRock(bits, scale, true));
     put('wb:' + bits, wallOverlay(bits, false, scale));
     put('wc:' + bits, wallOverlay(bits, true, scale));
   }

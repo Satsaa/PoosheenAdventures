@@ -10,7 +10,7 @@
 // The Rust port can load the same table.
 import type { Dimension, MapObject } from './types';
 import { PROPS, TILES, tile, type PropDef, type TileDef } from '../content';
-import { WALL_MODE, stepMask, bareEdge, wallStyle, faceDepth, shortFace, cornerAt, facedAt, kindAt, levelAt, liftAt, thinAt, type WallMode } from './shape';
+import { WALL_MODE, stepMask, bareEdge, wallCutAt, faceDepth, shortFace, cornerAt, facedAt, kindAt, levelAt, liftAt, thinAt, type WallMode } from './shape';
 
 export { WALL_MODE, type WallMode } from './shape';
 
@@ -129,8 +129,10 @@ export function checkTiles(dim: Dimension): TileIssue[] {
       // (so does a gate's own tile: closed ground that belongs to a zone)
       if (b >= 0 && !held.has(b) && !held.has(i) && dim.zone[i] < 0) { say(i, g.name, `closed ground ${faceDepth(dim, dx, dy)} tiles deep behind its wall face: walkable ground begins before the face ends`); break; }
     }
-    if (dim.cut?.[i] && wallStyle(dim.kind, ground[i]).corners !== 'cut') say(i, g.name, 'square corners: its kind of wall is not cut at 45 degrees');
-    if (dim.cut?.[i] && !cornerAt(dim, i)) say(i, g.name, 'an outward corner to be cut at 45 degrees: lower ground on two sides that meet, and not on the other two');
+    if (dim.cut?.[i]) {
+      if (!cornerAt(dim, i)) say(i, g.name, 'an outward corner to be cut at 45 degrees: lower ground on two sides that meet, and not on the other two');
+      else if (!wallCutAt(dim, i)) say(i, g.name, "a square corner here under this wall material's corner rule");
+    }
     if (walls && !solid[i] && !held.has(i) && !tile(ground[i]).bridge) {
       const f = bareEdge(dim, i);
       if (f >= 0 && !held.has(f) && !c.joins.has(f) && solid[f]) say(i, g.name, 'a wall under its edge: it can be walked on and the ground right beside it is lower, with no closed ground between for the wall');

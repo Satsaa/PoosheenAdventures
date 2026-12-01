@@ -9,7 +9,7 @@
 import { readFileSync } from 'node:fs';
 import {
   BANK_RISE, BANK_RUN, BANK_STEP, CORNERS, DEFAULT_WALLS, KIND, LIFT_PX, MIN_TOP, REACH, WALL_BOOST, WALL_MODE, WALL_STYLES,
-  bareEdge, cornerAt, cutsOf, diagDepth, faceDepth, facedAt, fieldOf, fitOf, frozenField, isLiquidG, isWallG, kindAt, levelAt,
+  bareEdge, cornerAt, wallCutAt, cutsOf, diagDepth, faceDepth, facedAt, fieldOf, fitOf, frozenField, isLiquidG, isWallG, kindAt, levelAt,
   liftAt, liftOf, lowsOf, overInfo, patternsFor, reachesTop, shortFace, stepMask, surface, surfacePx, thinAt, thinPairs,
   tileFits, tileKinds, topShare, veAt, wallStyle,
 } from '../../demo/src/core/shape';
@@ -75,7 +75,7 @@ function dimDump(dim: Dimension): { issues: TileIssue[] } & Record<string, unkno
     DIRS.forEach(([dx, dy], k) => { rules[r + 4 + k] = shortFace(dim, i, dx, dy); });
     rules[r + 8] = +cornerAt(dim, i); rules[r + 9] = +facedAt(dim, i); rules[r + 10] = +reachesTop(dim, i); rules[r + 11] = +reachesTop(dim, i, memo, Z);
     rules[r + 12] = +canHold(dim, i, 'chest'); rules[r + 13] = +canHold(dim, i, 'entrance'); rules[r + 14] = +canHold(dim, i, 'gate');
-    rules[r + 15] = wallStyle(dim.kind, dim.ground[i]).corners === 'cut' ? 1 : 0;
+    rules[r + 15] = wallCutAt(dim, i) ? 1 : 0;
     for (const extra of [0, 1, 2]) for (const [b, a, m] of thinPairs(dim, i, extra)) thin.push([i, extra, b, a, m]);
   }
   // the surface, per tile

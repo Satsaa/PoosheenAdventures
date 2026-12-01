@@ -1,42 +1,58 @@
-//! The shared wall tileset is an ordinary 24-bit bitmap. Packing enlarges its painted
-//! pixels with nearest-neighbour sampling, independent of terrain and camera position.
+//! Material relief and atlas frames for the sloped terrain faces.
+use crate::ground::{ground_ramp, pmod, pnoise};
+use crate::sdf::rgb;
 use crate::sheet::Sprite;
-use content::{tile, FaceKind};
+use content::{tile, FaceKind, T};
 use model::MAT;
 
-const FACE_ART: &[u8] = include_bytes!("../../../../demo/assets/terrain/wall-faces.bmp");
-
-pub(crate) fn bitmap_pixel(bitmap: &[u8], x: usize, y: usize) -> [u8; 3] {
-    let field = |at| i32::from_le_bytes(bitmap[at..at + 4].try_into().unwrap());
-    let width = field(18) as usize;
-    let height = field(22);
-    let stride = (width * 3 + 3) & !3;
-    let row = if height > 0 {
-        height as usize - 1 - y
-    } else {
-        y
-    };
-    let i = field(10) as usize + row * stride + x * 3;
-    [bitmap[i + 2], bitmap[i + 1], bitmap[i]]
+fn distance_to_joint(v: f64, period: f64) -> f64 {
+    (pmod(v + period / 2., period) - period / 2.).abs()
 }
 
-pub fn wall_tile(ground: u8, shape: usize, scale: usize) -> Sprite {
+/// Relief in wall coordinates. All features repeat across a panel's sides and through its connector.
+fn face_relief(face: FaceKind, along: f64, down: f64, height: f64, seed: f64) -> f64 {
     use FaceKind::*;
-    let face = tile(tile(ground).face_ground.unwrap_or(ground)).face;
-    let row = match face {
-        Earth => 0,
-        Sandstone => 1,
-        Rock => 2,
-        Ice => 3,
-        Brick => 4,
-        Cave => 5,
-        Cloud => 6,
-        Wood => 7,
-        Stairs => 8,
-        Water => 9,
-        Sea => 10,
-        Lava => 11,
+    let (x, y) = (pmod(along, 16.), pmod(down, height));
+    let broad = pnoise(x, y * 16. / height, 4., seed, 16.);
+    let grain = pnoise(x, y, 1., seed + 7., 16.);
+    let course = (y / 4.).floor();
+    let relief = match face {
+        Brick => {
+            let offset = x + (course % 2.) * 4.;
+            let mortar = distance_to_joint(offset, 8.).min(distance_to_joint(y, 4.));
+            let block = model::hash_n((offset / 8.).floor() % 2., course, seed);
+            0.13 + ((mortar - 0.1) / 0.85).clamp(0., 1.) * (0.32 + 0.21 * block) + 0.13 * broad
+        }
+        Stairs => 0.18 + 0.62 * ((3.5 - pmod(y, 4.)) / 1.8).clamp(0., 1.) + 0.07 * broad,
+        Wood => {
+            let ring = libm::sin(std::f64::consts::PI * (x + 0.8 * broad));
+            0.27 + 0.32 * distance_to_joint(x, 8.).clamp(0., 1.) + 0.10 * ring
+        }
+        Cloud => 0.22 + 0.62 * broad + 0.08 * libm::cos(std::f64::consts::PI * (x / 4. + y / 8.)),
+        Water | Sea | Lava | Ice => {
+            let frequency = if face == Ice { 0.5 } else { 1. };
+            let streak = 0.5 + 0.5 * libm::cos(std::f64::consts::PI * frequency * x + 5.2 * broad);
+            0.15 + 0.42 * broad + 0.37 * streak * streak
+        }
+        Earth | Sandstone | Rock | Cave => {
+            let tilt = if matches!(face, Rock | Cave) { 0.25 } else { 0. };
+            let bed = pmod(y + x * tilt + 2.8 * broad, 4.);
+            let ledge = (bed / 0.65).clamp(0., 1.) * ((4. - bed) / 1.75).clamp(0., 1.);
+            let fissure = (1. - distance_to_joint(x + 2.5 * broad + course * 2., 8.) / 0.55).clamp(0., 1.);
+            0.14 + 0.35 * ledge + 0.35 * broad - 0.20 * fissure * ledge
+        }
     };
+    relief + 0.12 * (grain - 0.5)
+}
+
+pub fn wall_tile(ground: u8, variant: usize, scale: usize) -> Sprite {
+    use FaceKind::*;
+    let g = tile(ground).face_ground.unwrap_or(ground);
+    let face = tile(g).face;
+    let ramp: Vec<_> = ground_ramp(if face == Earth { T::DIRT } else { g })
+        .iter()
+        .map(|c| rgb(c))
+        .collect();
     let material = match face {
         Water => MAT::FALL,
         Sea => MAT::SEA,
@@ -44,54 +60,73 @@ pub fn wall_tile(ground: u8, shape: usize, scale: usize) -> Sprite {
         Cloud => MAT::CLOUD,
         _ => MAT::DIFFUSE,
     };
-    let pixels: [[u8; 3]; 256] =
-        std::array::from_fn(|i| bitmap_pixel(FACE_ART, shape * 16 + i % 16, row * 16 + i / 16));
-    let light = pixels.map(|[r, g, b]| (f64::from(r) + 2.0 * f64::from(g) + f64::from(b)) / 1020.0);
-    let mut sprite = Sprite::new(16 * scale, 16 * scale, 0.0, 0.0);
-    sprite.scale = scale as f64;
-    for y in 0_usize..16 {
-        for x in 0_usize..16 {
-            let i = y * 16 + x;
-            let color = pixels[i].map(f64::from);
-            let nx = light[y * 16 + x.saturating_sub(1)] - light[y * 16 + (x + 1).min(15)];
-            let ny = light[y.saturating_sub(1) * 16 + x] - light[(y + 1).min(15) * 16 + x];
-            let emit = (face == Lava && color[0] >= 180.0).then_some(color);
-            for dy in 0..scale {
-                for dx in 0..scale {
-                    sprite.set(
-                        x * scale + dx,
-                        y * scale + dy,
-                        color,
-                        nx,
-                        ny,
-                        1.0,
-                        light[i] * 0.06,
-                        emit,
-                        material,
-                    );
-                }
-            }
+    let shape = variant % 6;
+    let panel = if shape >= 4 { 32 } else { 16 };
+    let (w, panel_h) = (16 * scale, panel * scale);
+    let h = panel_h * if variant >= 6 { 2 } else { 1 };
+    let diagonal = matches!(shape, 1 | 5);
+    let mut relief = vec![0.; w * h];
+    let (s, ph) = (scale as f64, panel as f64);
+    for ty in 0..h {
+        for tx in 0..w {
+            let (x, y) = ((tx as f64 + 0.5) / s, ((ty % panel_h) as f64 + 0.5) / s);
+            let (along, down) = if diagonal {
+                (8. + x - y, pmod(x + y - 0.5 / s, ph))
+            } else if (shape == 2 && y > x) || (shape == 3 && x > y) {
+                (16. - y, x)
+            } else {
+                (x, y)
+            };
+            let body = ty >= panel_h;
+            let z = if body { down + ph / 2. } else { down };
+            let edge = if body {
+                0.
+            } else {
+                0.22 * (1. - down / 1.3).clamp(0., 1.) - 0.30 * (1. - (ph - down) / 1.8).clamp(0., 1.)
+            };
+            relief[ty * w + tx] = (face_relief(face, along, z, ph, f64::from(g) * 73. + 5.) + edge).clamp(0., 1.);
         }
     }
-    sprite
-}
-
-/// Artist-painted island silhouette above a chasm, with a second bitmap row for relief.
-pub fn floating_rock(mask: usize, scale: usize) -> Sprite {
-    const ART: &[u8] = include_bytes!("../../../../demo/assets/terrain/floating-rock.bmp");
-    let mut sprite = Sprite::new(16 * scale, 16 * scale, 0.0, 0.0);
-    sprite.scale = scale as f64;
-    for y in 0..16 {
-        for x in 0..16 {
-            let color = bitmap_pixel(ART, mask * 16 + x, y);
-            if color == [255, 0, 255] { continue; }
-            let level = f64::from(bitmap_pixel(ART, mask * 16 + x, y + 16)[0]) / 255.0;
-            let ny = if level < 1.0 { 0.8 } else { 0.0 };
-            for dy in 0..scale {
-                for dx in 0..scale {
-                    sprite.set(x*scale+dx,y*scale+dy,color.map(f64::from),0.0,ny,1.0,(level-1.0)*0.75,None,MAT::DIFFUSE);
-                }
+    let mut sprite = Sprite::new(w, h, 0., 0.);
+    sprite.scale = s;
+    for ty in 0..h {
+        let start = if ty >= panel_h { panel_h } else { 0 };
+        let corner = matches!(shape, 2 | 3);
+        let sample = |x: i32, mut y: i32| {
+            if diagonal && !(0..w as i32).contains(&x) {
+                y += w as i32;
             }
+            let column = if corner { x.clamp(0, w as i32 - 1) } else { x.rem_euclid(w as i32) };
+            let row = if diagonal || (start > 0 && !corner) {
+                y.rem_euclid(panel_h as i32)
+            } else {
+                y.clamp(0, panel_h as i32 - 1)
+            };
+            relief[(start + row as usize) * w + column as usize]
+        };
+        for tx in 0..w {
+            let (x, y) = (tx as i32, (ty - start) as i32);
+            let i = ty * w + tx;
+            let z = relief[i];
+            let (nx, ny) = ((sample(x - 1, y) - sample(x + 1, y)) * s, (sample(x, y - 1) - sample(x, y + 1)) * s);
+            let value = ((z - 0.12) * 1.4).clamp(0., 1.) * (ramp.len() - 1) as f64;
+            let lo = value.floor() as usize;
+            let (a, b) = (ramp[lo], ramp[(lo + 1).min(ramp.len() - 1)]);
+            let color = std::array::from_fn(|k| a[k] + (b[k] - a[k]) * (value - lo as f64));
+            sprite.set(
+                tx,
+                ty,
+                color,
+                nx,
+                ny,
+                1.,
+                z * 0.08,
+                (face == Lava && z > 0.53).then_some(color),
+                material,
+            );
+            let span = 2 * scale as i32;
+            let mean = (sample(x - span, y) + sample(x + span, y) + sample(x, y - span) + sample(x, y + span)) * 0.25;
+            sprite.top[2 * i + 1] = ((0.5 + (z - mean) * 2.).clamp(0., 1.) * 255.).round() as u8;
         }
     }
     sprite
@@ -100,17 +135,9 @@ pub fn floating_rock(mask: usize, scale: usize) -> Sprite {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use content::T;
-
     #[test]
-    fn four_wall_frames_keep_the_artists_pixels_at_each_detail_setting() {
-        assert_eq!(&FACE_ART[..2], b"BM");
-        assert_eq!(u16::from_le_bytes(FACE_ART[28..30].try_into().unwrap()), 24);
-        assert_eq!(u32::from_le_bytes(FACE_ART[30..34].try_into().unwrap()), 0);
-        let width = i32::from_le_bytes(FACE_ART[18..22].try_into().unwrap());
-        let height = i32::from_le_bytes(FACE_ART[22..26].try_into().unwrap());
-        assert_eq!((width, height), (64, 192));
-        let grounds = [
+    fn each_face_gains_color_normal_and_relief_detail_at_finer_resolutions() {
+        for g in [
             T::GRASS,
             T::SAND,
             T::STONE,
@@ -123,21 +150,27 @@ mod tests {
             T::WATER,
             T::DEEP,
             T::LAVA,
-        ];
-        for (row, g) in grounds.into_iter().enumerate() {
-            for shape in 0..4 {
-                for scale in [1, 2, 4, 8] {
-                    let tile = wall_tile(g, shape, scale);
-                    for y in 0..16 {
+        ] {
+            for variant in 0..12 {
+                for scale in [2, 4, 8] {
+                    let wall = wall_tile(g, variant, scale);
+                    let panel = if variant % 6 >= 4 { 32 } else { 16 };
+                    let h = panel * if variant >= 6 { 2 } else { 1 };
+                    assert_eq!((wall.w, wall.h), (16 * scale, h * scale));
+                    let mut variation = [0; 3];
+                    for y in 0..h {
                         for x in 0..16 {
-                            let expected = bitmap_pixel(FACE_ART, shape * 16 + x, row * 16 + y);
-                            for (dx, dy) in [(0, 0), (scale - 1, scale - 1)] {
-                                let i = 4 * ((y * scale + dy) * tile.w + x * scale + dx);
-                                assert_eq!(&tile.alb[i..i + 3], &expected);
-                                assert_eq!(tile.alb[i + 3], 255);
-                            }
+                            let a = (y * wall.w + x) * scale;
+                            let b = a + (scale - 1) * (wall.w + 1);
+                            variation[0] += usize::from(wall.alb[4 * a..4 * a + 3] != wall.alb[4 * b..4 * b + 3]);
+                            variation[1] += usize::from(wall.nrm[4 * a..4 * a + 3] != wall.nrm[4 * b..4 * b + 3]);
+                            variation[2] += usize::from(wall.top[2 * a + 1] != wall.top[2 * b + 1]);
                         }
                     }
+                    assert!(
+                        variation.iter().all(|&n| n > h * 4),
+                        "ground={g} variant={variant} scale={scale} detail={variation:?}"
+                    );
                 }
             }
         }

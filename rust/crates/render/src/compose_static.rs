@@ -1,7 +1,7 @@
 //! `buildStatic` of `demo/src/render/lit/compose.ts` (split from `compose.rs` for size): the sprite
 //! instances of the static terrain, in global painter order.
 
-use crate::compose::{auto, flag, torch_at, variant, InstBuf, Layout, StaticFeatures, P};
+use crate::compose::{auto, flag, torch_at, variant, InstBuf, Layout, StaticFeatures, FLOATS, P};
 use crate::palette::pal;
 use crate::terrain::KIND;
 use crate::flat_material::{phase, FlatField};
@@ -75,6 +75,31 @@ pub fn build_static_with_frames(
     let art = atlas.contains_key("wm:round:0");
     let lay_kind = lay.kind.as_ref();
     let wall_field = lay.kind.as_ref().map(|kind| Field::of_arrays(dim.w as i32,dim.h as i32,lift_px,kind,pats));
+    let contact_frame = |key| if art { atlas.get(key).and_then(|frames| frames.first()).copied() } else { None };
+    let mut contacts = crate::wall_contacts::WallContacts::new(wi as i32,hi as i32,contact_frame("wb:1"),contact_frame("wc:1"));
+    let mut wall_atlas = [&[][..]; 256];
+    for &g in content::GROUND_IDS.iter() {
+        if let Some(frames) = atlas.get(&format!("wall:{}",face_ground(g))) {
+            wall_atlas[g as usize] = frames.as_slice();
+        }
+    }
+    let mut faces = InstBuf::new();
+    let mut ranges = std::collections::HashMap::new();
+    // An edge just outside a chunk can paint its first row of flat ground.
+    if let (Some(field), Some(kind)) = (&wall_field, lay_kind) {
+        for y in (ry0-1).max(0)..(ry1+1).min(hi) {
+            for x in (rx0-1).max(0)..(rx1+1).min(wi) {
+                let i = idx(x,y);
+                if kind[i] & KIND::SLOPED == 0 { continue; }
+                let Some(frames) = atlas.get(&format!("wall:{}",face_ground(ground[i]))) else { continue };
+                if frames.len() < 4 { continue; }
+                let fit = lay.fits.as_ref().map_or([1.0; 2], |f| [f64::from(f[2*i])/255.0, f64::from(f[2*i+1])/255.0]);
+                let start = faces.n;
+                crate::wall_tiles::draw(&mut faces,&wall_atlas,ground,field,x as i32,y as i32,top+y as f64*P,fit,&mut contacts);
+                ranges.insert(i,(start,faces.n));
+            }
+        }
+    }
     for y in ry0..ry1 {
         for x in rx0..rx1 {
             let i = idx(x, y);
@@ -181,9 +206,14 @@ pub fn build_static_with_frames(
                     let (nx, ny) = (x+dx,y+dy);
                     if g_at(nx,ny) == T::VOID { continue; }
                     let j = idx(nx,ny);
-                    // A diagonal's contact runs through its face, already shaded by the wall tile.
-                    if lay_kind.is_some_and(|k| (k[i] | k[j]) & KIND::CUT != 0) { continue; }
                     let neighbor = crate::compose::stand_of(lay,j);
+                    if neighbor == l { continue; }
+                    if let (Some(kind),Some(fits)) = (lay_kind,&lay.fits) {
+                        if contacts.diagonal.contains(&i) || contacts.diagonal.contains(&j) {
+                            let h = crate::terrain::surface_px(dim,lift_px,kind,fits,pats,nx as i32,ny as i32,8.-dx as f64*7.875,8.-dy as f64*7.875);
+                            if (neighbor > l && h <= l+1e-6) || (neighbor < l && h >= l-1e-6) { continue; }
+                        }
+                    }
                     if neighbor > l { foot |= 1 << dir; }
                     if neighbor < l && !p.liquid { cap |= 1 << dir; }
                 }
@@ -198,6 +228,7 @@ pub fn build_static_with_frames(
                 }
             }
             inst.push(px, py, P, P, f0.x, f0.y, mx, my, l / P, xf, yf, f64::from(flags), tint[0], tint[1], tint[2], tint[3]);
+            contacts.ground(&mut inst,i,l);
             for layer in flat.layers(x, y, base, |nx,ny| g_at(nx,ny) != T::VOID && l_at(nx,ny) == l) {
                 let Some(frames) = atlas.get(&format!("g:{}", layer.ground)) else { continue };
                 let f = frames[phase(x,y,seed,frames.len())];
@@ -215,6 +246,7 @@ pub fn build_static_with_frames(
                                   tint[2]*1024.0 + f64::from(uy & 1023), tint[3]*8.0 + f64::from(uy >> 10)];
                     let mask = mx - f64::from((clip << 14) | (wedges << 20));
                     inst.push(px,py,P,P,f.x,f.y,mask,my,l/P,xf,yf,f64::from(flags),packed[0],packed[1],packed[2],packed[3]);
+                    contacts.ground(&mut inst,i,l);
                 }
             }
             for rf in &rims {
@@ -228,6 +260,10 @@ pub fn build_static_with_frames(
                     if content::is_land(neighbor) && l_at(x+dx,y+dy) == l {
                         mask |= 1 << dir;
                     }
+                }
+                if let (Some(mask_frame), Some(top_frames)) = (atlas.get("floating-top").and_then(|fs| fs.get(mask)),atlas.get(&format!("g:{g}"))) {
+                    let f = top_frames[phase(x, y, seed, top_frames.len())];
+                    inst.push(px, py, P, P, f.x, f.y, mask_frame.x, mask_frame.y, l/P, xf, yf, 0., 1., 1., 1., 1.);
                 }
                 if let Some(frame) = atlas.get("floating-rock").and_then(|frames| frames.get(mask)) {
                     inst.push(px, py, P, P, frame.x, frame.y, -1.0, 0.0, l/P, xf, yf, 0.0, 1.0, 1.0, 1.0, 1.0);
@@ -257,12 +293,12 @@ pub fn build_static_with_frames(
                         if let (Some(lfs), Some(mk)) = (atlas.get(&format!("g:{lg}")), atlas.get(&format!("dg:{c}"))) {
                             let f = &lfs[phase(x,y,seed,lfs.len())];
                             inst.push(px, py, P, P, f.x, f.y, mk[0].x, mk[0].y, ll / P, nx as f64, ny as f64, 0.0, 1.0, 1.0, 1.0, 1.0);
+                            contacts.ground(&mut inst,i,ll);
                         }
                     }
                 }
-                if let (Some(field),Some(frames)) = (&wall_field,wall_frames) {
-                    let fit = lay.fits.as_ref().map_or([1.0; 2], |f| [f64::from(f[2*i])/255.0, f64::from(f[2*i+1])/255.0]);
-                    crate::wall_tiles::draw(&mut inst, frames, field, x as i32, y as i32, py, fit);
+                if let Some(&(start,end)) = ranges.get(&i) {
+                    inst.append(&faces.f[start*FLOATS..end*FLOATS]);
                 }
             }
             // (no upright faces below a tile: in a flat grid a wall is the tiles it stands on)

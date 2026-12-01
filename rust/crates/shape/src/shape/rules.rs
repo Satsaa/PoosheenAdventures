@@ -1,7 +1,7 @@
 //! `core/shape.ts`, for rules: straight from a map.
 
 use super::surface::{fit_of, has_top, lows_in, lows_of, over};
-use super::{at, field_of, game_pattern, is_wall_g, kind_at, levels_in, lift_at, lift_of, size, xy, Field, BANK_STEP, KIND, LOWEST_LEVEL};
+use super::{at, field_of, game_pattern, is_wall_g, kind_at, levels_in, lift_at, lift_of, size, xy, wall_style, Corners, Field, BANK_STEP, KIND, LOWEST_LEVEL};
 use content::{is_stairs, is_void, tile};
 use pcore::types::Dimension;
 
@@ -268,10 +268,10 @@ pub fn short_face(dim: &Dimension, i: usize, dx: i32, dy: i32) -> isize {
 /// meet, and ground at least as high on the other two, so the half that stays joins the rest.
 /// Closed ground is cut toward any lower ground. Ground one can walk on is cut only toward
 /// water or lava on its own level (a shore), never toward a drop.
-pub fn corner_at(dim: &Dimension, i: usize) -> bool {
+pub fn corner_direction(dim: &Dimension, i: usize) -> Option<(i32, i32)> {
     let ki = kind_at(dim, i);
     if ki & 3 != 0 {
-        return false;
+        return None;
     }
     let walk = (ki & KIND::WALK) != 0;
     let (w, h) = size(dim);
@@ -297,10 +297,36 @@ pub fn corner_at(dim: &Dimension, i: usize) -> bool {
         }
     };
     let (n, e, s, wst) = (side(x, y - 1), side(x + 1, y), side(x, y + 1), side(x - 1, y));
-    (n == 1 && e == 1 && s == 0 && wst == 0)
-        || (e == 1 && s == 1 && wst == 0 && n == 0)
-        || (s == 1 && wst == 1 && n == 0 && e == 0)
-        || (wst == 1 && n == 1 && e == 0 && s == 0)
+    match (n, e, s, wst) {
+        (1, 1, 0, 0) => Some((1, -1)),
+        (0, 1, 1, 0) => Some((1, 1)),
+        (0, 0, 1, 1) => Some((-1, 1)),
+        (1, 0, 0, 1) => Some((-1, -1)),
+        _ => None,
+    }
+}
+
+pub fn corner_at(dim: &Dimension, i: usize) -> bool {
+    corner_direction(dim, i).is_some()
+}
+
+/// Masonry follows a diagonal drawn in the floor plan when consecutive steps expose
+/// the same face. A single right-angled turn in a room or doorway stays square.
+pub fn wall_cut_at(dim: &Dimension, i: usize) -> bool {
+    let Some((sx, sy)) = corner_direction(dim, i) else { return false };
+    match wall_style(dim.kind, dim.ground[i]).corners {
+        Corners::Cut => true,
+        Corners::Square => false,
+        Corners::Run => {
+            let (w, h) = size(dim);
+            let (x, y) = xy(i, w);
+            [(x + sx, y - sy), (x - sx, y + sy)].into_iter().any(|(xx, yy)| {
+                if xx < 0 || yy < 0 || xx >= w || yy >= h { return false }
+                let j = at(xx, yy, w);
+                dim.ground[j] == dim.ground[i] && dim.elev[j] == dim.elev[i] && corner_direction(dim, j) == Some((sx, sy))
+            })
+        }
+    }
 }
 
 /// Does the tile show a face at all: is anything beside it lower? (Walkable ground and liquid never do.)

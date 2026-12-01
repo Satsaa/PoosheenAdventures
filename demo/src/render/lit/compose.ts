@@ -3,6 +3,7 @@
 // as the flat renderer: row by row north -> south, tile tops shifted up by their lift, cliff faces
 // below where the south neighbour is lower, tall props overlapping the row above.
 import { drawWallTiles } from './wallTiles';
+import { WallContacts } from './wallContacts';
 import type { Field } from '../../core/shape';
 import { T, type Dimension, type MapObject } from '../../core/types';
 import type { AssetSheet, Frame } from '../bake/sheet';
@@ -11,7 +12,7 @@ import { pal } from '../palette';
 import { hash2 } from '../util';
 import { KIND, isWallG, surfacePx, tileFits, tileKinds, wallPatterns, type WallPatterns } from '../terrain';
 import { FlatField, groundPhase, materialMask } from './flatMaterial';
-import { isBuilding, prop, tile } from '../../content';
+import { GROUND_IDS, isBuilding, prop, tile } from '../../content';
 
 /** SLOPED: the top of a tile whose sides slope; the shader keeps only what is really at the top */
 export const FLAG = { BEV_N: 2, BEV_W: 4, BEV_E: 8, SLOPED: 16, TINTALL: 32 } as const;
@@ -21,7 +22,7 @@ export const AUTO = {
   SK_N: 262144, SK_E: 524288, SK_W: 1048576, SK_NW: 2097152, SK_NE: 4194304,
   /** ground top: tint.xy and tint.zw locate its foot and upper-lip overlays */
   BASE: 8388608,
-  /** an authored wall face: light and shadow treat it as the upright side of the ground it falls from */
+  /** a baked wall face: light and shadow treat it as the upright side of the ground it falls from */
   WALLFACE: 16777216,
   /** something hung on the terrain (a torch): drawn with it, but not ground, so it casts no shadow as ground */
   FIXTURE: 33554432,
@@ -44,6 +45,16 @@ export class InstBuf {
     f[o + 4] = sx; f[o + 5] = sy; f[o + 6] = mx; f[o + 7] = my;
     f[o + 8] = z; f[o + 9] = tx; f[o + 10] = ty; f[o + 11] = flags;
     f[o + 12] = r; f[o + 13] = g; f[o + 14] = b; f[o + 15] = e;
+  }
+  append(records: Float32Array) {
+    const start = this.n * FLOATS, end = start + records.length;
+    if (end > this.f.length) {
+      const storage = new Float32Array(Math.max(this.f.length*2,end));
+      storage.set(this.f);
+      this.f = storage;
+    }
+    this.f.set(records,start);
+    this.n = end / FLOATS;
   }
   sprite(fr: Frame, tileX: number, tileY: number, x: number, y: number, liftPx: number, top: number, flags = 0, tint: readonly number[] = [1, 1, 1], e = 1, dyExtra = 0) {
     this.push(x * P - fr.ox, top + y * P - liftPx - fr.oy + dyExtra, fr.w, fr.h, fr.x, fr.y, -1, -1, liftPx / P, tileX, tileY, flags, tint[0], tint[1], tint[2], e);
@@ -133,10 +144,26 @@ export function buildStatic(dim: Dimension, lay: Layout, sheet: AssetSheet, seed
   const get = (k: string) => fr.get(k);
   /** the ground whose face texture a wall under ground g shows: earth under anything that grows or is trodden */
   const faceGround = (g: number): number => tile(g).faceGround ?? g;
+  const wallAtlas: Frame[][] = [];
+  for (const id of GROUND_IDS) wallAtlas[id] = get('wall:' + faceGround(id)) ?? [];
   const flat = new FlatField(rx0, ry0, rx1, ry1, gAt, lAt);
   // corner textures in the sheet win; a sheet without them falls back to shader-drawn rims
   const art = fr.has('wm:round:0');
   const wallField: Field | undefined = lay.kind && lay.walls ? {w,h,lift: i=>liftPx[i],kind:i=>lay.kind![i],pat:lay.walls} : undefined;
+  const contacts = new WallContacts(w,h,art ? get('wb:1')?.[0] : undefined,art ? get('wc:1')?.[0] : undefined);
+  const faces = new InstBuf(), ranges = new Map<number,[number,number]>();
+  // An edge just outside a chunk can paint its first row of flat ground.
+  if (wallField) for (let y=Math.max(0,ry0-1); y<Math.min(h,ry1+1); y++) {
+    for (let x=Math.max(0,rx0-1); x<Math.min(w,rx1+1); x++) {
+      const i = y*w+x;
+      if (!(lay.kind![i] & KIND.SLOPED)) continue;
+      const frames = get('wall:'+faceGround(ground[i]));
+      if (!frames || frames.length<4) continue;
+      const start = faces.n, fit: [number,number] = lay.fits ? [lay.fits[2*i]/255,lay.fits[2*i+1]/255] : [1,1];
+      drawWallTiles(faces,wallAtlas,ground,wallField,x,y,top+y*P,fit,contacts);
+      ranges.set(i,[start,faces.n]);
+    }
+  }
   for (let y = ry0; y < ry1; y++) {
     for (let x = rx0; x < rx1; x++) {
       const i = y * w + x;
@@ -193,8 +220,14 @@ export function buildStatic(dim: Dimension, lay: Layout, sheet: AssetSheet, seed
       if (art && standOf(lay, i) === L) {
         for (const [direction, [dx,dy]] of [[0,-1],[1,0],[0,1],[-1,0]].entries()) {
           const nx = x + dx, ny = y + dy, j = ny * w + nx;
-          if (gAt(nx,ny) === T.VOID || lay.kind && ((lay.kind[i] | lay.kind[j]) & KIND.CUT)) continue;
+          if (gAt(nx,ny) === T.VOID) continue;
           const neighbor = standOf(lay,j);
+          if (neighbor === L) continue;
+          if (lay.kind && lay.fits && lay.walls && (contacts.diagonal.has(i) || contacts.diagonal.has(j))) {
+            // Centre heights can straddle a diagonal although the shared cardinal edge is flat.
+            const h = surfacePx(dim,liftPx,lay.kind,lay.fits,lay.walls,nx,ny,8-dx*7.875,8-dy*7.875);
+            if (neighbor > L ? h <= L+1e-6 : h >= L-1e-6) continue;
+          }
           if (neighbor > L) foot |= 1 << direction;
           if (neighbor < L && !p.liquid) cap |= 1 << direction;
         }
@@ -204,6 +237,7 @@ export function buildStatic(dim: Dimension, lay: Layout, sheet: AssetSheet, seed
       const bevel = flags & (FLAG.BEV_N | FLAG.BEV_W | FLAG.BEV_E | AUTO.IN_NW | AUTO.IN_NE);
       inst.push(px, py, P, P, f0.x, f0.y, topMaskF?.x ?? -1, topMaskF?.y ?? (bevel ? tile(g).cornerR : 0),
         L/P, x, y, flags | (bf && cf ? AUTO.BASE : 0), bf?.x ?? 1, bf?.y ?? 1, cf?.x ?? 1, cf?.y ?? 1);
+      contacts.ground(inst,x,y,L);
       for (const layer of flat.layers(x,y,base,(nx,ny) => gAt(nx,ny) !== T.VOID && lAt(nx,ny) === L)) {
         const frames = get('g:' + layer.ground);
         if (!frames) continue;
@@ -217,6 +251,7 @@ export function buildStatic(dim: Dimension, lay: Layout, sheet: AssetSheet, seed
           inst.push(px,py,P,P,f.x,f.y,mask,my,L/P,x,y,flags | (bf && cf ? AUTO.BASE : 0),
             (bf?.x ?? 1)*1024+(u.x & 1023), (bf?.y ?? 1)*32+((u.x >> 10) | (liquid << 3)),
             (cf?.x ?? 1)*1024+(u.y & 1023), (cf?.y ?? 1)*8+(u.y >> 10));
+          contacts.ground(inst,x,y,L);
         }
       }
       for (const rf of rims) inst.push(px, py, P, P, rf.x, rf.y, topMaskF ? topMaskF.x : -1, topMaskF ? topMaskF.y : 0, L / P, x, y, 0);
@@ -225,6 +260,11 @@ export function buildStatic(dim: Dimension, lay: Layout, sheet: AssetSheet, seed
         for (const [dir,[dx,dy]] of [[0,-1],[1,0],[0,1],[-1,0]].entries()) {
           const neighbor = tile(gAt(x+dx,y+dy));
           if ((neighbor.is === 'floor' || neighbor.wall) && lAt(x+dx,y+dy) === L) mask |= 1 << dir;
+        }
+        const topMask = get('floating-top')?.[mask], tops = get('g:'+g);
+        if (topMask && tops?.length) {
+          const f = tops[groundPhase(x,y,seed,tops.length)];
+          inst.push(px,py,P,P,f.x,f.y,topMask.x,topMask.y,L/P,x,y,0,1,1,1,1);
         }
         const frame = get('floating-rock')?.[mask];
         if (frame) inst.push(px, py, P, P, frame.x, frame.y, -1, 0, L/P, x, y, 0);
@@ -247,11 +287,11 @@ export function buildStatic(dim: Dimension, lay: Layout, sheet: AssetSheet, seed
             if (ga === T.VOID || gb === T.VOID || la >= L || lb >= L) continue;
             const [nx, ny, lg, ll] = la >= lb ? [x + sx, y, ga, la] : [x, y + sy, gb, lb];
             const lfs = get('g:' + lg), mk = get('dg:' + c);
-            if (lfs && mk) { const f = lfs[groundPhase(x,y,seed,lfs.length)]; inst.push(px, py, P, P, f.x, f.y, mk[0].x, mk[0].y, ll / P, nx, ny, 0); }
+            if (lfs && mk) { const f = lfs[groundPhase(x,y,seed,lfs.length)]; inst.push(px, py, P, P, f.x, f.y, mk[0].x, mk[0].y, ll / P, nx, ny, 0); contacts.ground(inst,x,y,ll); }
           }
         }
-        const fit: [number, number] = lay.fits ? [lay.fits[2*i]/255, lay.fits[2*i+1]/255] : [1, 1];
-        drawWallTiles(inst, wallFrames, wallField, x, y, py, fit);
+        const range = ranges.get(i);
+        if (range) inst.append(faces.f.subarray(range[0]*FLOATS,range[1]*FLOATS));
       }
       // (no upright faces below a tile: in a flat grid a wall is the tiles it stands on)
     }
