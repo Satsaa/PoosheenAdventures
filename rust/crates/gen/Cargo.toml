@@ -14,3 +14,7 @@ pcore = { path = "../pcore" }
 content = { path = "../content" }
 canon = { path = "../canon" }
 shape = { path = "../shape" }
+
+[[example]]
+name = "height_field"
+test = true
