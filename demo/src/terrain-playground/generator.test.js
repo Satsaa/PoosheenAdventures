@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {generateTerrain} from './generator.js';
 import {compile,contains} from './geometry.js';
 import {assignTiles} from './tileset.js';
@@ -13,13 +14,18 @@ test('seed and relief settings reproduce the same terrain',()=>{
   assert.notDeepEqual(generateTerrain('poosheen',{relief:'gentle'}).contours,base.contours);
 });
 
-test('generated tiles pass the playground checker for every relief and northward rise setting',()=>{
+test('generated tiles pass the playground checker across terrain settings',()=>{
   let foundBasin=false,foundTriple=false;
   for(const relief of ['gentle','varied','rugged']) for(const north of ['off','usual','strong']){
     for(let i=0;i<16;i++){
-      const seed='terrain-'+i,scene=generateTerrain(seed,{relief,north});
+      const seed='terrain-'+i;
+      const options={relief,north,ridges:['off','one','ranges'][i%3],
+        variation:['regular','natural','broken'][Math.floor(i/3)%3],
+        ridgeWidth:['narrow','medium','broad'][(i+1)%3],
+        size:['compact','standard','large'][Math.floor(i/2)%3]};
+      const scene=generateTerrain(seed,options);
       const model=compile(scene),tiles=assignTiles(model,new Map());
-      const label=[seed,relief,north].join('/');
+      const label=seed+' '+JSON.stringify(options);
       assert.deepEqual(checkWalls(scene.w,scene.h,tiles),[],label);
       for(const {hole,crest,toe} of scene.contours){
         for(const path of [toe,crest]) for(let j=0;j<path.length;j++){
@@ -84,4 +90,61 @@ test('default heights favor the north across seeds and still allow higher southe
   }
   assert.ok(northHigher>32);
   assert.ok(southHigher>0);
+});
+
+test('ridge controls change the elevation and preserve the original seed-link layout',()=>{
+  const old=generateTerrain('poosheen',{ridges:'off',variation:'regular',size:'compact'});
+  assert.equal(createHash('sha256').update(JSON.stringify(old)).digest('hex'),
+    '327c917e7ba1c1e08db10a167fceadc90cca536b8080b01533628c8768968600');
+  const one=generateTerrain('poosheen',{ridges:'one'});
+  assert.notDeepEqual(one.contours,generateTerrain('poosheen',{ridges:'ranges'}).contours);
+  assert.notDeepEqual(one.contours,generateTerrain('poosheen',{ridges:'one',ridgeWidth:'narrow'}).contours);
+  assert.deepEqual(generateTerrain('poosheen',{ridges:'off',ridgeWidth:'narrow'}),
+    generateTerrain('poosheen',{ridges:'off',ridgeWidth:'broad'}));
+});
+
+// A crest has lower ground on BOTH sides. Measure the longest visible run
+// along the four tile axes, using actual tile heights and distances in tiles.
+function longestCrest(scene){
+  const {w,h}=scene;
+  const z=assignTiles(compile(scene),new Map()).map(tile=>{
+    const s=tile.sectors[0];
+    return s.kind==='wall'?s.level-1+(s.offset+.5*s.nx+.5*s.ny)/s.depth:s.level;
+  });
+  let longest=0;
+  for(const [vx,vy] of [[1,0],[0,1],[1,1],[-1,1]]){
+    const step=Math.hypot(vx,vy),radius=Math.round(18/step),side=(vx*w-vy)*radius;
+    const run=new Uint16Array(w*h);
+    for(let y=radius;y<h-radius;y++) for(let x=radius;x<w-radius;x++){
+      const i=y*w+x;
+      if(z[i]<2 || z[i]-Math.max(z[i+side],z[i-side])<.9) continue;
+      run[i]=1+run[i-vx-w*vy];
+      longest=Math.max(longest,run[i]*step);
+    }
+  }
+  return longest;
+}
+test('enabling ranges increases the typical length of a crest with two lower flanks',()=>{
+  let off=0,on=0;
+  for(let i=0;i<32;i++){
+    const seed='range-'+i;
+    off+=longestCrest(generateTerrain(seed,{ridges:'off'}));
+    on+=longestCrest(generateTerrain(seed,{ridges:'ranges'}));
+  }
+  assert.ok(on>1.3*off,'mean crest length with ranges '+on/32+', without '+off/32);
+});
+
+test('variable contours produce more distinct cliff-run lengths at the same map size',()=>{
+  const totals={regular:0,natural:0,broken:0};
+  for(let i=0;i<16;i++) for(const variation of Object.keys(totals)){
+    const scene=generateTerrain('variation-'+i,{variation,ridges:'off'});
+    const lengths=new Set();
+    for(const {toe} of scene.contours) for(let j=0;j<toe.length;j++){
+      const [x,y]=toe[j],[a,b]=toe[(j+1)%toe.length];
+      if(Math.min(x,a)<0 || Math.max(x,a)>scene.w || Math.min(y,b)<0 || Math.max(y,b)>scene.h) continue;
+      lengths.add(Math.max(Math.abs(a-x),Math.abs(b-y)));
+    }
+    totals[variation]+=lengths.size;
+  }
+  assert.ok(totals.natural>totals.regular*1.25 && totals.broken>totals.regular*1.25);
 });

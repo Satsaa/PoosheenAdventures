@@ -175,9 +175,12 @@ function showTile(){
   }
   el('tile').textContent='Tile ('+x+', '+y+') · Texture #'+tile.id+' · '+[...regions].join(' / ');
 }
+const terrainOptions=['relief','north','levels','ridges','ridgeWidth','variation','size'];
 function generate(){
   const seed=el('seed').value;
-  const settings={seed,relief:el('relief').value,north:el('north').value,levels:Number(el('levels').value)};
+  const settings={seed};
+  for(const id of terrainOptions) settings[id]=el(id).value;
+  settings.levels=Number(settings.levels);
   const scene=generateTerrain(seed,settings);
   const next=prepare(scene,new Map(),new Map());
   const issues=checkWalls(scene.w,scene.h,next.tiles);
@@ -254,9 +257,16 @@ canvas.onkeydown=e=>{
 const [layout,query]=location.hash.slice(1).split('?');
 const params=new URLSearchParams(query);
 el('seed').value=params.get('seed')||'poosheen';
-for(const id of ['relief','north','levels']){
+// Links exported by the first generator retain their original height field.
+if(layout==='generated' && params.has('seed') && !params.has('variation') && !params.has('ridges') && !params.has('size')){
+  el('variation').value='regular';el('ridges').value='off';el('size').value='compact';
+}
+for(const id of terrainOptions){
   const select=el(id),value=params.get(id);
   if([...select.options].some(option=>option.value===value)) select.value=value;
 }
+function updateRidgeControls(){el('ridgeWidth').disabled=el('ridges').value==='off';}
+el('ridges').onchange=updateRidgeControls;
+updateRidgeControls();
 useScene(layouts.includes(layout)?layouts.indexOf(layout):generatedIndex);
 new ResizeObserver(resize).observe(canvas);

@@ -81,32 +81,168 @@ function shiftInward(points,storeys){
   });
 }
 
-export function generateTerrain(seed,{relief='varied',north='usual',levels=3}={}){
+// A bend shares its radius across thresholds. Each end of a lattice edge
+// gets a share of the available run, reserving room for stacked south walls.
+function makeAxis(rng,end,minimum,variation){
+  const coords=[-4*minimum-rng.int(3*minimum)],before=[minimum],after=[];
+  const spread=variation==='broken'?4:2;
+  while(coords.at(-1)<end+5*minimum){
+    const length=3*minimum+rng.range(1,spread*minimum);
+    const spare=length-2*minimum,share=rng.range(Math.floor(spare*.28),Math.ceil(spare*.72));
+    after.push(minimum+share);
+    before.push(minimum+spare-share);
+    coords.push(coords.at(-1)+length);
+  }
+  after.push(minimum);
+  return {coords,before,after};
+}
+
+// A staircase of alternating turns can become one long diagonal. Let the
+// cuts at its two ends meet. Across all storeys, shorten shared cuts where
+// the remaining straight would collapse or turn a corner into a sharp tip.
+function roundedContours(loops,cols,xAxis,yAxis,minimum){
+  const shared=new Map();
+  const paths=loops.map(({boundary})=>{
+    const corners=[];
+    for(let i=0;i<boundary.length;i++){
+      const [v,outgoing]=boundary[i],incoming=boundary[(i+boundary.length-1)%boundary.length][1];
+      if(incoming===outgoing) continue;
+      const back=(incoming+2)%4,key=v*16+Math.min(back,outgoing)*4+Math.max(back,outgoing);
+      if(!shared.has(key)){
+        const col=v%(cols+1),row=Math.floor(v/(cols+1));
+        const reach=[xAxis.after[col],yAxis.after[row],xAxis.before[col],yAxis.before[row]];
+        shared.set(key,{x:xAxis.coords[col],y:yAxis.coords[row],r:Math.min(reach[back],reach[outgoing])});
+      }
+      corners.push({corner:shared.get(key),incoming,outgoing});
+    }
+    return corners;
+  });
+  let changed;
+  do{
+    changed=false;
+    for(const path of paths) for(let i=0;i<path.length;i++){
+      const a=path[i],b=path[(i+1)%path.length];
+      const length=Math.abs(a.corner.x-b.corner.x)+Math.abs(a.corner.y-b.corner.y);
+      const gap=length-a.corner.r-b.corner.r;
+      if(gap>=minimum || (gap===0 && a.incoming===b.outgoing)) continue;
+      const adjustment=minimum-gap;
+      const fromA=Math.min(a.corner.r-minimum,Math.ceil(adjustment/2));
+      const fromB=Math.min(b.corner.r-minimum,adjustment-fromA);
+      a.corner.r-=adjustment-fromB;
+      b.corner.r-=fromB;
+      changed=true;
+    }
+  }while(changed);
+  return paths.map(path=>{
+    const points=[];
+    for(const {corner:{x,y,r},incoming,outgoing} of path){
+      points.push([x-r*dx[incoming],y-r*dy[incoming]],[x+r*dx[outgoing],y+r*dy[outgoing]]);
+    }
+    // A zero-length straight joins two collinear diagonals at one point.
+    // Drop both copies of that point before intersecting the offset lines.
+    return points.filter(([x,y],i)=>{
+      const neighbour=points[(i+points.length+(i%2?1:-1))%points.length];
+      return x!==neighbour[0] || y!==neighbour[1];
+    });
+  });
+}
+
+// A range is a finite chain of overlapping uplifts. Sampling distance to
+// each segment gives a continuous crest. Width, curvature and end taper
+// vary along it, so a range can run out into a saddle or a broad shoulder.
+function ridgeChains(rng,w,h,count,width){
+  const chains=[];
+  const scale=Math.min(w,h),heading=rng.next()*Math.PI;
+  const side=rng.chance(.5)?1:-1;
+  for(let i=0;i<count;i++){
+    const angle=heading+rng.next()*1.1-.55;
+    const vx=Math.cos(angle),vy=Math.sin(angle);
+    const spacing=(i===0?0:i===1?side:-side)*.43;
+    const offset=scale*(spacing+.16*(rng.next()-.5)),alongCentre=scale*.46*(rng.next()-.5);
+    const cx=w/2+vx*alongCentre-vy*offset,cy=h/2+vy*alongCentre+vx*offset;
+    const length=scale*(.8+.65*rng.next());
+    const radius=scale*width*(.85+.35*rng.next());
+    const phase=rng.next()*2*Math.PI,bend=.06+.09*rng.next();
+    const points=[];
+    for(let j=0;j<=8;j++){
+      const t=j/8,along=(t-.5)*length;
+      const across=scale*bend*(Math.sin(phase+t*5)-Math.sin(phase+2.5));
+      points.push({x:cx+vx*along-vy*across,y:cy+vy*along+vx*across,
+        width:radius*(1+.2*Math.cos(t*7+phase)),lift:Math.min(1,j/2,(8-j)/2)*(.87+.13*Math.cos(phase+t*9))});
+    }
+    chains.push(points);
+  }
+  return chains;
+}
+
+function ridgeHeight(chains,x,y){
+  let crest=0,flank=0;
+  for(const path of chains){
+    let distance=Infinity,lift=0;
+    for(let i=1;i<path.length;i++){
+      const a=path[i-1],b=path[i],vx=b.x-a.x,vy=b.y-a.y;
+      const t=Math.max(0,Math.min(1,((x-a.x)*vx+(y-a.y)*vy)/(vx*vx+vy*vy)));
+      const width=a.width+(b.width-a.width)*t;
+      const d=Math.hypot(x-a.x-t*vx,y-a.y-t*vy)/width;
+      if(d<distance){
+        distance=d;
+        lift=a.lift+(b.lift-a.lift)*t;
+      }
+    }
+    const crown=Math.max(0,1-distance*distance);
+    crest=Math.max(crest,crown*crown*lift);
+    flank=Math.max(flank,Math.max(0,1-Math.abs(distance-1.08)/.65)*lift);
+  }
+  return 2.65*crest-.88*flank*(1-crest);
+}
+
+export function generateTerrain(seed,{relief='varied',north='usual',levels=3,ridges='ranges',
+  ridgeWidth='medium',variation='natural',size='standard'}={}){
   const amplitude=({gentle:.58,varied:1,rugged:1.55})[relief]??1;
   const northwardRise=({off:0,usual:1.35,strong:2.4})[north]??1.35;
-  const w=104,h=80,hashed=hashStr(String(seed)),rng=new Rng(hashed);
+  const [w,h]=({compact:[104,80],standard:[176,132],large:[224,168]})[size]??[176,132];
+  const hashed=hashStr(String(seed)),rng=new Rng(hashed);
   if(!Number.isSafeInteger(levels) || levels<1) throw new RangeError('Height limit must be a positive integer');
-  // The shortest diagonal must survive both corner cuts and all inward
-  // shifts. Widen the underlying cells when taller cliffs need more space.
   const cut=Math.ceil((levels+1)/2);
   const pitch=2*(2*cut+levels+1+rng.int(3));
   const ox=-2*pitch+rng.int(pitch),oy=-2*pitch+rng.int(pitch);
-  const cols=Math.ceil((w-ox)/pitch)+2,rows=Math.ceil((h-oy)/pitch)+2;
+  const regular=variation==='regular';
+  // Project from the middle storey in the variable grid. Both the lowest
+  // toe and the highest crest fit without reserving the full height twice.
+  const anchor=regular?0:Math.floor(levels/2);
+  const clearance=Math.max(levels-anchor+1,Math.ceil((3*anchor+2)/2));
+  const xAxis=makeAxis(rng,w,clearance,variation),yAxis=makeAxis(rng,h,clearance,variation);
+  const cols=regular?Math.ceil((w-ox)/pitch)+2:xAxis.coords.length-1;
+  const rows=regular?Math.ceil((h-oy)/pitch)+2:yAxis.coords.length-1;
+  const chainRng=new Rng(hashStr('ridges',hashed));
+  const rangeCount=2+chainRng.int(2);
+  const count=ridges==='off'?0:ridges==='one'?1:rangeCount;
+  const width=({narrow:.10,medium:.15,broad:.23})[ridgeWidth]??.15;
+  const chains=ridgeChains(chainRng,w,h,count,width);
+  const warp=({regular:0,natural:.10,broken:.21})[variation]??.10;
   const field=new Float64Array(cols*rows);
   for(let y=0;y<rows;y++) for(let x=0;x<cols;x++){
-    const u=(ox+(x+.5)*pitch)/w,v=(oy+(y+.5)*pitch)/h;
-    const broad=valueNoise(hashed,u*3.1+.3,v*3.0+.6);
-    const local=valueNoise(hashed^0x650a,5*u+.7,5*v+.4);
+    const px=regular?ox+(x+.5)*pitch:(xAxis.coords[x]+xAxis.coords[x+1])/2;
+    const py=regular?oy+(y+.5)*pitch:(yAxis.coords[y]+yAxis.coords[y+1])/2;
+    const u=px/w,v=py/h;
+    const a=u+warp*(valueNoise(hashed^0x5821,3*u,3*v)-.5);
+    const b=v+warp*(valueNoise(hashed^0x9217,3*u,3*v)-.5);
+    const broad=valueNoise(hashed,a*3.1+.3,b*3+.6);
+    const local=regular?valueNoise(hashed^0x650a,5*a+.7,5*b+.4):
+      valueNoise(hashed^0x650a,5.3*a+3*b+.7,5.3*b-3*a+.4);
+    const ground=(broad-.5)*3.9+(local-.5)*2.1;
     const edge=Math.min(1,Math.abs(2*u-1));
-    const elevation=((broad-.5)*3.9+(local-.5)*2.1)*amplitude+(0.5-v)*northwardRise+edge*.25+1.85;
+    const elevation=(ground+ridgeHeight(chains,px,py))*amplitude+(0.5-v)*northwardRise+edge*.25+1.85;
     field[y*cols+x]=Math.max(0,Math.min(levels,Math.floor(elevation*levels/3)));
   }
-  const contours=[];
+  const loops=[];
   for(let level=1;level<=levels;level++){
-    for(const {boundary,hole} of trace(field,cols,rows,level)){
-      const points=outline(boundary,cols,pitch,ox,oy,cut);
-      contours.push({level,hole,closed:true,toe:shiftInward(points,level-1),crest:shiftInward(points,level)});
-    }
+    for(const loop of trace(field,cols,rows,level)) loops.push({...loop,level});
   }
+  const paths=regular?loops.map(loop=>outline(loop.boundary,cols,pitch,ox,oy,cut)):
+    roundedContours(loops,cols,xAxis,yAxis,clearance);
+  const contours=loops.map(({level,hole},i)=>({
+    level,hole,closed:true,toe:shiftInward(paths[i],level-anchor-1),crest:shiftInward(paths[i],level-anchor)
+  }));
   return {name:'Generated terrain',w,h,low:'grass',contours};
 }
