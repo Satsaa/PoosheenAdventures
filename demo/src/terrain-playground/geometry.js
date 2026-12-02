@@ -41,7 +41,7 @@ export function compile(scene) {
     ...contour, level:index===0?1:2,
     high:contour.closed ? contour.crest : [...contour.crest,[scene.w+2,25],[scene.w+2,-3]]
   }));
-  const edges=[];
+  const edges=[], contacts=[];
   for(const layer of layers) addContour(layer);
   // A shared straight edge has no exposed toe or crest at the middle storey.
   // Limit its through-rock artwork to the actual overlapping interval.
@@ -55,9 +55,10 @@ export function compile(scene) {
       const hi=Math.min(Math.max(c[axis],d[axis]), Math.max(p[axis],q[axis]));
       if(lo>=hi) continue;
       const seam={axis,lo,hi};base.seams.push(seam);peak.seams.push(seam);
+      contacts.push({...seam,line:c[fixed]});
     }
   }
-  return {scene,layers,cells};
+  return {scene,layers,cells,contacts};
 
   function addContour({toe,crest,closed,level}) {
     const n=toe.length;
@@ -114,6 +115,41 @@ function noise(x,y) {
   return ((z^(z>>>13))>>>0)/4294967296;
 }
 
+// Four shared corner samples give straight runs different bed profiles while
+// matching the stone and the ground contact across each tile edge.
+export function edgeVariation(tile,u,v){
+  const flags=tile.corners??0;
+  const x=u*u*(3-2*u), y=v*v*(3-2*v);
+  const a=(flags&1)*(1-x)+((flags>>1)&1)*x;
+  const b=((flags>>2)&1)*(1-x)+((flags>>3)&1)*x;
+  return 2*(a+(b-a)*y)-1;
+}
+
+export const JOIN_REACH=1.15;
+export function jointWeight(tile,u,v){
+  let distance=JOIN_REACH;
+  for(const join of tile.contacts??[]){
+    const along=join.axis===0?u:v, across=join.axis===0?v:u;
+    const end=Math.max(0,join.lo-along,along-join.hi);
+    distance=Math.min(distance,Math.hypot(end,across-join.line));
+  }
+  const t=distance/JOIN_REACH;
+  return 1-t*t*(3-2*t);
+}
+
+// A complete two-storey face, sampled in uninterrupted tile units across its
+// middle. Only its exposed bottom and top have a foot shadow or crown.
+const tallStone=[...stone.slice(0,10),3,5,5,4,3,3,3,2,2,4,3,5,...stone.slice(6)];
+const tones=[0,2,4,1,7,3,5,6]; // rock palette sorted from recess to highlight
+function jointShade(point,height,wave,weight){
+  const step=Math.round(16*height-.5+wave+1.6*weight);
+  const local=stone[Math.max(0,Math.min(15,step))];
+  if(!weight) return local;
+  const full=tallStone[Math.max(0,Math.min(31,(point.level-1)*16+step))];
+  // Quantize the terminating ledge to the same stone palette as the facing.
+  return tones[Math.round(tones.indexOf(local)*(1-weight)+tones.indexOf(full)*weight)];
+}
+
 export function texel(tile,point,x,y,rx,ry,relief) {
   if(relief) {
     if(point.kind==='wall'){
@@ -129,12 +165,10 @@ export function texel(tile,point,x,y,rx,ry,relief) {
   const broad=Math.sin(turn*x+Math.sin(turn*y))+Math.cos(turn*(x+y));
   if(point.kind==='wall'){
     const wave=Math.sin(turn*(x+y)+0.65*Math.sin(turn*(x-y)));
-    const k=Math.max(0,Math.min(15,Math.round(point.band+wave*0.75)));
+    const height=(point.offset+point.nx*x+point.ny*y)/point.depth;
+    const weight=jointWeight(tile,x,y);
+    const shade=jointShade(point,height,wave*.75+edgeVariation(tile,x,y)*.72,weight);
     const light=(grain-.5)*8 + broad*1.6;
-    // Continue a middle stone bed across the shared edge, at native scale.
-    let shade=stone[k];
-    if(point.joined && point.level===1 && k>=11) shade=[5,4,3,3,3][k-11];
-    if(point.joined && point.level===2 && k<=4) shade=[3,3,2,2,3][k];
     return bands[shade].map(c=>c+light);
   }
   const grass=point.kind==='lower' && tile.low==='grass';

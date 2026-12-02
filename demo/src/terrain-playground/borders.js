@@ -1,6 +1,6 @@
 // Exposed wall-to-ground contacts. A toe and a crest at the same elevation
 // and on the same grid edge form a stacked wall, with no ground between them.
-import {texel} from './geometry.js';
+import {edgeVariation,jointWeight,texel} from './geometry.js';
 import {surfaceOf} from './tileset.js';
 
 function exposedEdges(model){
@@ -76,14 +76,17 @@ export function bakeBorder(tile,border,size,mode){
   for(let y=0;y<size;y++) for(let x=0;x<size;x++){
     const u=(x+.5)/size,v=(y+.5)/size,wall=surfaceOf(tile,u,v);
     if(wall.kind!=='wall') continue;
-    let nearest=null,dist=.24;
+    let nearest=null,dist=.28;
     for(const e of edges){
       if(e.level!==wall.level || (wall.joined && e.side===(wall.level===1?'top':'bottom'))) continue;
       const d=distance(e,u,v);
       if(d<dist){dist=d;nearest=e;}
     }
     if(!nearest) continue;
-    const grass=nearest.material==='grass', width=reach(u,v,grass);
+    const grass=nearest.material==='grass';
+    const middle=wall.level===1 ? nearest.side==='top' : nearest.side==='bottom';
+    const taper=middle ? 1-jointWeight(tile,u,v) : 1;
+    const width=(reach(u,v,grass)+.035*edgeVariation(tile,u,v))*taper;
     if(dist>=width) continue;
     const ground=texel(floors[nearest.material],floorPoint,u,v,x,y,false);
     const shade=dist>width-.04 ? (grass?.80:.86) : 1;
