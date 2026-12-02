@@ -8,7 +8,7 @@ use canon::{I16a, I32a, I8a, U8a};
 use content::{tile, WaterKind, D, T};
 use gen::settle::settle_tiles;
 use pcore::types::{DimKind, Dimension, ObjKind, World};
-use shape::shape::{faced_at, level_at, lift_at};
+use shape::shape::{level_at, lift_at};
 use shape::tileset::{check_tiles, tile_ctx};
 
 type Lines = Vec<(bool, String)>;
@@ -47,14 +47,9 @@ fn expect(out: &mut Lines, name: &str, d: &mut Dimension, wants: &dyn Fn(&str) -
     out.push((false, format!("  {} reported as \"{}\"{}", pad_end(name, 34), before[0], if fixable { ", then fixed" } else { "" })));
 }
 
-fn near_object(d: &Dimension, k: usize) -> bool {
-    let (x, y) = ((k % d.w) as f64, (k / d.w) as f64);
-    d.objects.iter().any(|o| (o.x - x).abs() < 2.0 && (o.y - y).abs() < 2.0)
-}
-
 fn pine() -> Lines {
     let mut out = Vec::new();
-    let mut d = over(fresh());
+    let mut d = sketch(&block(8, 8), DimKind::Overworld);
     let i = {
         let c = tile_ctx(&d);
         find(&d, |k| d.solid[k] == 1 && d.deco[k] == 0 && !c.level(k) && d.ground[k] != T::WALL).expect("no such tile")
@@ -67,7 +62,10 @@ fn pine() -> Lines {
 fn bank_tree() -> Lines {
     // the case a screenshot caught: water below a bank makes a face just as lower land does
     let mut out = Vec::new();
-    let mut d = over(fresh());
+    let mut rows = block(10, 10);
+    let bank = rows.len() - 3;
+    rows[bank] = format!("..{}..", "~".repeat(10));
+    let mut d = sketch(&rows, DimKind::Overworld);
     let w = d.w;
     let wet = |d: &Dimension, k: usize| tile(d.ground[k]).water.is_some();
     let i = find(&d, |k| d.solid[k] == 1 && !wet(&d, k) && d.ground[k] != T::VOID && wet(&d, k + w) && lift_at(&d, k + w) < lift_at(&d, k) && d.deco[k] == 0).expect("no such tile");
@@ -103,9 +101,9 @@ fn face_tree() -> Lines {
 
 fn step() -> Lines {
     let mut out = Vec::new();
-    let mut d = over(fresh());
-    let i = find(&d, |k| d.solid[k] == 0 && d.solid[k + 1] == 0 && d.ground[k] == T::GRASS && d.ground[k + 1] == T::GRASS && !faced_at(&d, k) && !faced_at(&d, k + 1) && !near_object(&d, k)).expect("no such tile");
-    d.elev[i] += 1;
+    let mut d = sketch(&vec![".........".into(); 9], DimKind::Overworld);
+    d.ground.fill(T::GRASS);
+    d.elev[4 * d.w + 4] += 1;
     // (the tidy-up closes a lone raised tile and brings it down: raised ground is never that small)
     expect(&mut out, "a step between walkable tiles", &mut d, &|s| s.contains("needs stairs"), true);
     out
@@ -137,15 +135,16 @@ fn dungeon_floor() -> Lines {
 
 fn chest() -> Lines {
     let mut out = Vec::new();
-    let mut d = over(fresh());
+    let mut d = sketch(&block(8, 8), DimKind::Overworld);
     let i = {
         let c = tile_ctx(&d);
         find(&d, |k| !c.level(k) && d.ground[k] != T::WALL).expect("no such tile")
     };
     let w = d.w;
-    let o = d.objects.iter_mut().find(|o| o.kind == ObjKind::Chest).expect("a chest");
+    let mut o = over(fresh()).objects.into_iter().find(|o| o.kind == ObjKind::Chest).expect("a chest");
     o.x = (i % w) as f64;
     o.y = (i / w) as f64;
+    d.objects.push(o);
     // `/^Chest .*needs level ground/`
     expect(&mut out, "a chest on a cliff edge", &mut d, &|s| s.strip_prefix("Chest ").is_some_and(|r| r.contains("needs level ground")), false);
     out

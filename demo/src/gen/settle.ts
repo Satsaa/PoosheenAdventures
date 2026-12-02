@@ -354,6 +354,15 @@ export function settleShape(dim: Dimension, keepTile: (i: number) => boolean = (
         const xx = x - sx*k, yy = y - sy*k, t = yy*w + xx;
         if (xx < 0 || yy < 0 || xx >= w || yy >= h || dim.ground[t] === T.VOID) break;
         const back = liftAt(dim,t);
+        // A cut on the far side starts inside its own tile. Measure from
+        // corner to corner, reserving 32 diagonal pixels for one full tile.
+        if (back === L && dim.solid[t] && wallCutAt(dim, t)) {
+          const other = cornerDirection(dim, t);
+          if (other?.[0] === -sx && other[1] === -sy) {
+            const low = Math.max(liftAt(dim, t - sx), liftAt(dim, t - sy * w));
+            if (32 * k < front + diagDepth(dim, -sy, L - low) + 32) return false;
+          }
+        }
         if (back >= L) continue;
         if (k < (front + diagDepth(dim, -sy, L-back)) / 32 + 1) return false;
         break;

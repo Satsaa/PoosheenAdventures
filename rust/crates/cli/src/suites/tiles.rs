@@ -6,7 +6,7 @@ use super::tiles_plant::{planted, sketches};
 use super::{generate, pad_end, Log};
 use content::tile;
 use pcore::types::{DimKind, Dimension, World};
-use shape::shape::{field_of, kind_at, levels_in, lift_at, surface, MAX_REACH};
+use shape::shape::{field_of, kind_at, levels_in, lift_at, surface};
 use shape::tileset::{check_tiles, summarise_issues};
 use std::ops::Range;
 
@@ -97,9 +97,10 @@ fn faces(s: &mut Seed, d: &Dimension) {
                 // walk in from the edge along the middle of the tile until the surface is at full height
                 // (as far as the drawing ever looks for lower ground)
                 let mut px = 0;
-                while px < 16 * MAX_REACH as i64 {
+                while px < 16 * (r + 1) {
                     let k = px / 16;
                     let (xx, yy) = (x - dx * k, y - dy * k);
+                    if xx < 0 || yy < 0 || xx >= w || yy >= h { break; }
                     let q = yy * w + xx;
                     if lift(q) != l || kind(q) != 0 {
                         break;

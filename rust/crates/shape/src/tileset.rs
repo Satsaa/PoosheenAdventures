@@ -10,7 +10,7 @@
 //!   - the generator's tidy-up (`gen/settle.ts`) asks the same questions and applies the
 //!     fix the table names (remove the prop, or swap it for a low one).
 
-use crate::shape::{bare_edge, corner_at, crowded, face_depth, faced_at, frozen_field, kind_at, level_at, lift_at, reach_at, short_face, step_mask, thin_at, wall_cut_at, LOWEST_LEVEL, MAX_REACH};
+use crate::shape::{bare_edge, corner_at, crowded, face_depth, faced_at, frozen_field, kind_at, level_at, lift_at, short_face, step_mask, thin_at, wall_cut_at, LOWEST_LEVEL};
 use canon::Canon;
 use content::{is_stairs, prop, tile, TileIs, TILES};
 use indexmap::{IndexMap, IndexSet};
@@ -170,8 +170,8 @@ pub fn check_tiles(dim: &Dimension) -> Vec<TileIssue> {
     }
     let held_at = |i: usize| held[i];
     let joins_at = |i: usize| c.joins.contains(&i);
-    let near = step_mask(dim, MAX_REACH);
     let field = frozen_field(dim);
+    let near = step_mask(dim, field.max_reach().max(1));
     let at_where = match dim.kind {
         DimKind::Interior => "an interior",
         DimKind::Overworld => "the overworld",
@@ -189,9 +189,6 @@ pub fn check_tiles(dim: &Dimension) -> Vec<TileIssue> {
         }
         if elev[i] < LOWEST_LEVEL {
             say(i, g.name.into(), format!("to be at level {LOWEST_LEVEL} or higher: no ground is lower"));
-        }
-        if near[i] == 1 && reach_at(&field, i) > MAX_REACH {
-            say(i, g.name.into(), format!("a step it can draw: lower ground within {MAX_REACH} tiles is all the drawing looks at, and the face of this one reaches further"));
         }
         if !g.on.contains(&dim.kind) {
             say(i, g.name.into(), format!("to be on a map it belongs on (not {at_where})"));

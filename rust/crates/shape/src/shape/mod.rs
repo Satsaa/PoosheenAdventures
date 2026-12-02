@@ -343,6 +343,12 @@ impl<'a> Field<'a> {
     pub fn of_arrays(w: i32, h: i32, lift: &'a [i16], kind: &'a [u8], pat: WallPatterns) -> Self {
         Field { w, h, pat, tiles: Tiles::Worked { lift: Cow::Borrowed(lift), kind: Cow::Borrowed(kind) } }
     }
+    /// Deepest possible face on this map, in whole tiles.
+    pub fn max_reach(&self) -> i32 {
+        let highest = (0..(self.w * self.h) as usize).map(|i| self.lift(i)).fold(self.pat.floor, f64::max);
+        self.pat.reach(highest)
+    }
+
     /// `F.lift(j)`
     #[inline]
     pub fn lift(&self, j: usize) -> f64 {
@@ -361,10 +367,8 @@ impl<'a> Field<'a> {
     }
 }
 
-/// The most tiles away lower ground can shape a tile on any map: what the drawing reads around a
-/// tile (SPRITE_FS's neighbourhood). The generator keeps every step within it (the tile check
-/// reports one that is not): indoors three levels, a tunnel's floors two apart under a wall one
-/// level higher still.
+/// Historical six-tile planning margin retained for compatibility with the shape table.
+/// Rendering uses the elevation-dependent WallPatterns::reach.
 pub const MAX_REACH: i32 = 6;
 
 /// A map as the model sees it at the game's own face sizes: for rules, placement and checks

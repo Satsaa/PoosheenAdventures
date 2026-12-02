@@ -10,6 +10,20 @@ fn regional_screen_samples_match_the_browser_fixture_including_ocean_padding() {
     assert_eq!(rows, ["111111111111", "144321123431", "133321122221", "155321122331", "133221122441", "122221112231", "132221122231", "111111111111"]);
 }
 
+#[test]
+fn the_live_shape_field_resolves_a_south_face_beyond_six_tiles() {
+    use shape::shape::{lift_at, reach_at, surface};
+    let mut dim = blank(DimKind::Overworld, 32, 32);
+    dim.elev.fill(1);
+    dim.elev[..20 * 32].fill(5);
+    let field = frozen_field(&dim);
+    assert!(field.max_reach() >= 8);
+    let i = 13 * 32 + 16; // Seven tiles back from the low ground at row 20.
+    assert!(reach_at(&field, i) >= 7);
+    assert!(surface(&field, 16, 13, 8.0, 8.0) < lift_at(&dim, i));
+    assert_eq!(surface(&field, 16, 11, 8.0, 8.0), lift_at(&dim, i));
+}
+
 // At a boundary two lower tiles may describe the same plane. Classify by its
 // measured gradient so iteration order at an equal-height tie cannot change a facing.
 fn facing_at(top: f64, lows: &[Low], x: f64, y: f64) -> u8 {

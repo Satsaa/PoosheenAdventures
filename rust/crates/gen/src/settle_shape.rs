@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use canon::U8a;
 use content::{is_building, is_stairs, is_void, tile, D, T};
 use pcore::types::{DimKind, Dimension};
-use shape::shape::{bare_edge, corner_at, corner_direction, wall_cut_at, crowded, MAX_REACH, cuts_of, diag_depth, field_of, is_wall_g, level_at, lift_at, short_face, step_mask, thin_at, thin_pairs, wall_style, Corners};
+use shape::shape::{bare_edge, corner_at, corner_direction, wall_cut_at, crowded, cuts_of, diag_depth, field_of, is_wall_g, level_at, lift_at, short_face, step_mask, thin_at, thin_pairs, wall_style, Corners};
 
 use crate::settle::{raise, sea_level, spare, Terrain};
 
@@ -159,7 +159,7 @@ pub fn settle_shape(dim: &mut Dimension, keep_tile: &dyn Fn(usize) -> bool, gate
         let mut any = false;
         let cand = near_steps(dim, 1); // (a face that is cut short, or an edge without a wall, has lower ground right beside it)
         // (a walkable tile in a face's way: lower ground lies within a face's reach of it, along the diagonals too)
-        let far = near_steps(dim, MAX_REACH);
+        let far = near_steps(dim, field_of(dim).max_reach().max(1));
         for _pass in 0..3 {
             let mut changed = false;
             for i in 0..n {
@@ -322,6 +322,16 @@ pub fn settle_shape(dim: &mut Dimension, keep_tile: &dyn Fn(usize) -> bool, gate
                 break;
             }
             let back = lift_at(dim, t);
+            // The opposite cut starts inside its own tile. Reserve a whole
+            // tile of crest (32 diagonal pixels) between the two faces.
+            if back == l && dim.solid[t] != 0 && corner_direction(dim, t) == Some((-sx, -sy)) && wall_cut_at(dim, t) {
+                let far_x = yy as usize * w + (xx - sx) as usize;
+                let far_y = (yy - sy) as usize * w + xx as usize;
+                let low = lift_at(dim, far_x).max(lift_at(dim, far_y));
+                if f64::from(32 * k) < front + diag_depth(dim, f64::from(-sy), l - low) + 32.0 {
+                    return false;
+                }
+            }
             if back < l {
                 return f64::from(k) >= (front + diag_depth(dim, f64::from(-sy), l - back)) / 32.0 + 1.0;
             }
@@ -552,6 +562,23 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn opposing_cave_faces_leave_a_whole_crest_tile() {
+        use shape::shape::{field_of, top_share};
+
+        let side = 19;
+        let mut dim = new_dim("ridge", "Ridge", DimKind::Underworld, side, side, side, side, None);
+        dim.ground.fill(T::CAVEWALL);
+        dim.solid.fill(1);
+        for y in 0..side {
+            for x in 0..side {
+                dim.elev[y * side + x] = if (16..=20).contains(&(x + y)) { 2 } else { 1 };
+            }
+        }
+        settle_shape(&mut dim, &|_| false, &|_| false, None);
+        assert_eq!(top_share(&field_of(&dim), 9, 9), 16.0);
     }
 
     #[test]

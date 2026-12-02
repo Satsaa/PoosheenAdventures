@@ -3,7 +3,7 @@
 
 use content::{is_building, is_void, tile, D, T};
 use pcore::types::{DimKind, Dir, GateKind, ObjKind};
-use shape::shape::{field_of, level_at, lift_at, MAX_REACH};
+use shape::shape::{field_of, level_at, lift_at};
 
 use crate::blueprint::{Ctx, Feature};
 use crate::stack_base::{get, map_obj, place, truthy, Dock, ST};
@@ -139,7 +139,7 @@ pub(crate) fn rim_alcove(st: &mut ST, r: usize, f: &Feature) -> bool {
             // and the face of any lower ground beyond, each as deep as its step, fit between the two
             let top = lift_at(&st.dim, cu);
             let ra = run(top - lift_at(&st.dim, gu));
-            let far = ra + 1 + i64::from(MAX_REACH);
+            let far = ra + 1 + i64::from(pat.reach(top));
             let (cx, cy) = (c % w, c / w);
             let crowded = (-far..=far).any(|oy| {
                 (-far..=far).any(|ox| {

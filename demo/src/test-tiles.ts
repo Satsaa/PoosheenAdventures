@@ -3,7 +3,7 @@
 // generator has a fix for it, the tidy-up must make the report go away again.
 import { generateWorld } from './gen/index';
 import { checkTiles, summariseIssues, tileCtx } from './core/tileset';
-import { facedAt, faceReach, levelsIn, fieldOf, kindAt, levelAt, liftAt, surface } from './core/shape';
+import { faceReach, levelsIn, fieldOf, kindAt, levelAt, liftAt, surface } from './core/shape';
 import { settleTiles } from './gen/settle';
 import { D, T, type Dimension } from './core/types';
 import { tile } from './content';
@@ -97,6 +97,23 @@ if (badDocks) fail('a dock stands on a cliff');
 if (warned) fail('the generator leaves tiles without what they need');
 if (walkways / N > 6) fail('too many edges without a wall');
 
+const sketch = (rows: string[], kind: Dimension['kind'] = 'overworld'): Dimension => {
+  // '.' low ground, '#' raised and solid, '=' raised and walkable, '~' water (lower), ' ' nothing
+  const h = rows.length, w = rows[0].length, n = w * h;
+  const d: Dimension = {
+    id: 't', name: 'sketch', kind, w, h, sw: 12, sh: 10, ground: new Uint8Array(n), deco: new Uint8Array(n), elev: new Int8Array(n),
+    solid: new Uint8Array(n), region: new Int16Array(n).fill(-1), zone: new Int32Array(n).fill(-1), zoneLoc: [], regions: [], objects: [],
+  };
+  rows.forEach((row, y) => [...row].forEach((ch, x) => {
+    const i = y * w + x;
+    d.ground[i] = ch === ' ' ? T.VOID : ch === '~' ? T.WATER : T.STONE;
+    d.elev[i] = ch === '#' || ch === '=' ? 2 : ch === '~' ? 0 : 1;
+    d.solid[i] = ch === '.' || ch === '=' ? 0 : 1;
+  }));
+  return d;
+};
+const block = (bw: number, bh: number): string[] => { const pad = '.'.repeat(bw + 4); return [pad, pad, ...Array.from({ length: bh }, () => '..' + '#'.repeat(bw) + '..'), pad, pad, pad]; };
+
 // 2. planted violations are found, and named from the table
 const fresh = () => generateWorld('tiles-plant');
 const over = (w: ReturnType<typeof fresh>) => w.dims.find((d) => d.kind === 'overworld')!;
@@ -112,14 +129,16 @@ const expect = (name: string, d: Dimension, wants: RegExp, fixable: boolean) => 
   console.log(`  ${name.padEnd(34)} reported as "${before[0].what} needs ${before[0].lacks}"${fixable ? ', then fixed' : ''}`);
 };
 {
-  const d = over(fresh()), c = tileCtx(d);
+  const d = sketch(block(8, 8)), c = tileCtx(d);
   const i = find(d, (k) => d.solid[k] === 1 && !d.deco[k] && !c.level(k) && d.ground[k] !== T.WALL);
   d.deco[i] = D.PINE;
   expect('a pine on a cliff edge', d, /^Pine needs level ground/, true);
 }
 {
   // the case a screenshot caught: water below a bank makes a face just as lower land does
-  const d = over(fresh());
+  const bank = block(10, 10);
+  bank[bank.length - 3] = '..' + '~'.repeat(10) + '..';
+  const d = sketch(bank);
   const wet = (k: number) => !!tile(d.ground[k]).water;
   const i = find(d, (k) => d.solid[k] === 1 && !wet(k) && d.ground[k] !== T.VOID && wet(k + d.w) && liftAt(d, k + d.w) < liftAt(d, k) && !d.deco[k]);
   d.deco[i] = D.TREE;
@@ -140,9 +159,9 @@ const expect = (name: string, d: Dimension, wants: RegExp, fixable: boolean) => 
   if (d.deco[i] === D.TREE) fail('a tree under a face should become a rock');
 }
 {
-  const d = over(fresh());
-  const i = find(d, (k) => !d.solid[k] && !d.solid[k + 1] && d.ground[k] === T.GRASS && d.ground[k + 1] === T.GRASS && !facedAt(d, k) && !facedAt(d, k + 1) && !d.objects.some((o) => Math.abs(o.x - (k % d.w)) < 2 && Math.abs(o.y - ((k / d.w) | 0)) < 2));
-  d.elev[i]++;
+  const d = sketch(Array(9).fill('.........'));
+  d.ground.fill(T.GRASS);
+  d.elev[4 * d.w + 4]++;
   // (the tidy-up closes a lone raised tile and brings it down: raised ground is never that small)
   expect('a step between walkable tiles', d, /needs stairs/, true);
 }
@@ -158,8 +177,9 @@ const expect = (name: string, d: Dimension, wants: RegExp, fixable: boolean) => 
   expect('a dungeon tile on the overworld', d, /^Dungeon floor needs to be on a map it belongs on/, false);
 }
 {
-  const d = over(fresh()), c = tileCtx(d);
-  const chest = d.objects.find((o) => o.kind === 'chest')!;
+  const d = sketch(block(8, 8)), c = tileCtx(d);
+  const chest = over(fresh()).objects.find((o) => o.kind === 'chest')!;
+  d.objects.push(chest);
   const i = find(d, (k) => !c.level(k) && d.ground[k] !== T.WALL);
   chest.x = i % d.w; chest.y = (i / d.w) | 0;
   expect('a chest on a cliff edge', d, /^Chest .*needs level ground/, false);
@@ -167,22 +187,6 @@ const expect = (name: string, d: Dimension, wants: RegExp, fixable: boolean) => 
 
 // 3. the size rule: a raised place has room for its walls and a tile of top, or the checker says so;
 //    and ground one can walk on is level whatever stands beside it
-const sketch = (rows: string[], kind: Dimension['kind'] = 'overworld'): Dimension => {
-  // '.' low ground, '#' raised and solid, '=' raised and walkable, '~' water (lower), ' ' nothing
-  const h = rows.length, w = rows[0].length, n = w * h;
-  const d: Dimension = {
-    id: 't', name: 'sketch', kind, w, h, sw: 12, sh: 10, ground: new Uint8Array(n), deco: new Uint8Array(n), elev: new Int8Array(n),
-    solid: new Uint8Array(n), region: new Int16Array(n).fill(-1), zone: new Int32Array(n).fill(-1), zoneLoc: [], regions: [], objects: [],
-  };
-  rows.forEach((row, y) => [...row].forEach((ch, x) => {
-    const i = y * w + x;
-    d.ground[i] = ch === ' ' ? T.VOID : ch === '~' ? T.WATER : T.STONE;
-    d.elev[i] = ch === '#' || ch === '=' ? 2 : ch === '~' ? 0 : 1;
-    d.solid[i] = ch === '.' || ch === '=' ? 0 : 1;
-  }));
-  return d;
-};
-const block = (bw: number, bh: number): string[] => { const pad = '.'.repeat(bw + 4); return [pad, pad, ...Array.from({ length: bh }, () => '..' + '#'.repeat(bw) + '..'), pad, pad, pad]; };
 // [name, map, too small outdoors (walls 1 + 1 top + 1 across, 1 + 1 + 2 down), too small in rooms (1 + 1 + 1 both ways)]
 const shapes: [string, string[], boolean, boolean][] = [
   ['a lone hill', block(1, 1), true, true],
