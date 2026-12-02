@@ -162,19 +162,63 @@ fn opposing_wall_faces_have_room_for_a_whole_crest_tile() {
 }
 
 #[test]
-fn the_same_seed_repeats_and_northern_highlands_are_a_bias() {
+fn the_same_seed_repeats_and_geographic_preferences_allow_exceptions() {
     let a = generate(751, 110, 93);
     let b = generate(751, 110, 93);
     assert_eq!(a.bed, b.bed);
     assert_eq!(a.water, b.water);
+    let (w, h) = (160, 112);
     let mut north = 0;
+    let mut elevation_difference = 0.0;
+    let mut edge = [0.0; 4]; // north, south, west, east
+    let mut disconnected = 0;
+    let mut high_tiles = 0;
+    let mut narrow_high_tiles = 0;
     for seed in 0..96 {
-        let map = generate(seed, 128, 96);
-        let half = map.bed.len() / 2;
-        let high = |s: &[i16]| s.iter().filter(|&&z| level(z) >= 4).count();
-        north += usize::from(high(&map.bed[..half]) > high(&map.bed[half..]));
+        let map = generate(seed, w, h);
+        let mut sum = [0.0; 2];
+        let mut count = [0; 2];
+        for (i, &z) in map.bed.iter().enumerate() {
+            if map.water[i] != DRY {
+                continue;
+            }
+            let half = usize::from(i >= w * h / 2);
+            sum[half] += f64::from(z) / 256.0;
+            count[half] += 1;
+            let (x, y) = (i % w, i / w);
+            if z >= 4 * 256 && x >= 5 && x + 5 < w && y >= 5 && y + 5 < h {
+                high_tiles += 1;
+                // A sustained narrow ridge has two noticeably lower flanks
+                // within a short transverse section, in any orientation.
+                if [1, w, w - 1, w + 1]
+                    .iter()
+                    .any(|d| z - map.bed[i - 5 * d] > 180 && z - map.bed[i + 5 * d] > 180)
+                {
+                    narrow_high_tiles += 1;
+                }
+            }
+        }
+        let diff = sum[0] / f64::from(count[0]) - sum[1] / f64::from(count[1]);
+        north += usize::from(diff > 0.0);
+        elevation_difference += diff;
+        for x in 0..w {
+            edge[0] += f64::from(map.water[x] == OCEAN) / w as f64;
+            edge[1] += f64::from(map.water[(h - 1) * w + x] == OCEAN) / w as f64;
+        }
+        for y in 0..h {
+            edge[2] += f64::from(map.water[y * w] == OCEAN) / h as f64;
+            edge[3] += f64::from(map.water[y * w + w - 1] == OCEAN) / h as f64;
+        }
+        disconnected += usize::from(detached_sea_area(&map.bed, w, h).0 > 0);
     }
-    assert!(north > 48 && north < 96, "{north} of 96 seeds");
+    assert!((70..94).contains(&north) && elevation_difference / 96.0 > 1.0);
+    assert!(edge[1] > edge[2] + 10.0 && edge[1] > edge[3] + 10.0);
+    assert!(edge[2] > edge[0] + 15.0 && edge[3] > edge[0] + 15.0);
+    assert!((1..24).contains(&disconnected));
+    assert!(
+        high_tiles > 1000 && narrow_high_tiles * 30 < high_tiles,
+        "{narrow_high_tiles}/{high_tiles}"
+    );
 }
 
 #[test]
@@ -210,4 +254,52 @@ fn land_biomes_use_heights_across_their_footprint() {
         .find(|b| Some(b.id) == result[3])
         .unwrap();
     assert!(high.elev.contains(&5.0));
+}
+
+#[test]
+fn flat_lowland_regions_follow_the_kind_of_water_available() {
+    use pcore::types::BiomeId;
+    // Identical land height, with a freshwater pool at one end and a
+    // sea-connected inlet at the other. The central plain has neither.
+    let (w, h) = (100, 32);
+    let mut bed = vec![125; w * h];
+    for y in 0..h {
+        bed[y * w..y * w + 4].fill(-40);
+    }
+    for y in 8..24 {
+        bed[y * w + 84..y * w + 96].fill(-40);
+    }
+    let map = drainage::finish(bed, w, h);
+    let mut ids = vec![1; w * h];
+    for y in 10..22 {
+        for (range, id) in [(4..7, 2), (81..84, 3), (43..48, 4)] {
+            for x in range {
+                ids[y * w + x] = id;
+            }
+        }
+    }
+    let biomes = region_biomes(&map, &ids, 151);
+    assert_eq!(biomes[2], Some(BiomeId::Beach));
+    assert_eq!(biomes[3], Some(BiomeId::Lake));
+    assert!(!matches!(biomes[4], Some(BiomeId::Lake | BiomeId::Beach)));
+}
+
+#[test]
+fn generated_marshes_can_occupy_broad_naturally_level_ground() {
+    use pcore::types::BiomeId;
+    let mut flat_marsh_maps = 0;
+    for seed in 0..48 {
+        let map = generate(seed, 160, 112);
+        let (ids, types) = place_regions(&map, seed, 12);
+        let mut counts = vec![(0, 0); types.len()];
+        for (i, &id) in ids.iter().enumerate() {
+            let r = id as usize;
+            if types[r] == Some(BiomeId::Lake) {
+                counts[r].0 += 1;
+                counts[r].1 += usize::from(level(map.bed[i]) == 1);
+            }
+        }
+        flat_marsh_maps += usize::from(counts.iter().any(|&(n, low)| n >= 32 && low * 5 >= n * 4));
+    }
+    assert!(flat_marsh_maps >= 6, "{flat_marsh_maps} of 48 seeds");
 }

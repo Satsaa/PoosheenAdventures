@@ -1,5 +1,5 @@
 //! Offline inspector for the first terrain generation stage.
-use gen::landscape::{assign_regions, generate, region_biomes, walkable_shelves, Landscape};
+use gen::landscape::{generate, place_regions, walkable_shelves, Landscape};
 use std::cell::RefCell;
 struct View {
     map: Landscape,
@@ -28,8 +28,7 @@ pub extern "C" fn place(seed: u32, count: usize) {
     VIEW.with(|v| {
         let mut v = v.borrow_mut();
         let view = v.as_mut().unwrap();
-        view.regions = assign_regions(&view.map, seed, count.clamp(1, 64));
-        view.biomes = region_biomes(&view.map, &view.regions, seed);
+        (view.regions, view.biomes) = place_regions(&view.map, seed, count.clamp(1, 64));
     });
 }
 macro_rules! buffer {
@@ -60,4 +59,18 @@ pub extern "C" fn biome_name(i: usize) -> *const u8 {
 #[no_mangle]
 pub extern "C" fn biome_name_len(i: usize) -> usize {
     biome_at(i).len()
+}
+
+// Hex map colors and names come from the same catalog as the playable map.
+#[no_mangle]
+pub extern "C" fn biome_rgb(i: usize) -> u32 {
+    VIEW.with(|v| {
+        let v = v.borrow();
+        let view = v.as_ref().unwrap();
+        let Some(id) = view.biomes[view.regions[i] as usize] else {
+            return 0;
+        };
+        let entry = content::BIOMES.iter().find(|entry| entry.id == id).unwrap();
+        u32::from_str_radix(&entry.color[1..], 16).unwrap()
+    })
 }

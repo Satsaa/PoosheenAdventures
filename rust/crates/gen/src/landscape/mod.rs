@@ -7,7 +7,7 @@ pub use shelves::walkable_shelves;
 
 use pcore::rng::{child_seed, value_noise, Rng};
 
-pub use regions::{assign_regions, region_biomes};
+pub use regions::{assign_regions, place_regions, region_biomes};
 pub const DRY: u8 = 0;
 pub const OCEAN: u8 = 1;
 pub const LAKE: u8 = 2;
@@ -39,6 +39,11 @@ pub fn level(bed: i16) -> i8 {
     (-(-i32::from(bed)).div_euclid(256)) as i8
 }
 
+fn smooth(value: f64) -> f64 {
+    let v = value.clamp(0.0, 1.0);
+    v * v * (3.0 - 2.0 * v)
+}
+
 /// Smoothly bend a continental shelf and a set of mountain belts in world
 /// coordinates. Wavelengths stay in tile units even on large maps.
 fn relief(seed: u32, w: usize, h: usize) -> Vec<i16> {
@@ -48,10 +53,19 @@ fn relief(seed: u32, w: usize, h: usize) -> Vec<i16> {
     let seeds =
         ["coast", "upland", "ridge", "fold", "east", "north", "basin"].map(|s| child_seed(seed, s));
     let scale = (w.min(h) as f64 * 0.24).clamp(18.0, 41.0);
-    let dx = rng.next() * 0.24 - 0.12;
-    let dy = rng.next() * 0.24 - 0.12;
-    let stretch = 0.88 + rng.next() * 0.24;
-    let fault_offset = rng.next() * 6.0;
+    // Most continental shelves face south. A smaller set of seeds turn
+    // sideways or face north, carrying the inland rise along with them.
+    let heading = if rng.chance(0.13) {
+        std::f64::consts::PI
+    } else {
+        0.0
+    } + (rng.next() - 0.5) * 1.75;
+    let (shore_x, shore_y) = heading.sin_cos();
+    let offset = (rng.next() - 0.5) * 0.46;
+    let sea_position = 1.07 + (rng.next() - 0.5) * 1.1;
+    let mountain_x = (rng.next() - 0.5) * 1.25;
+    let mountain_inland = 0.22 + rng.next() * 0.55;
+    let floodplain_phase = rng.next() * 4.0;
     let mut bed = Vec::with_capacity(w * h);
     for y in 0..h {
         for x in 0..w {
@@ -62,25 +76,61 @@ fn relief(seed: u32, w: usize, h: usize) -> Vec<i16> {
             let v = (x as f64 * sin + y as f64 * cos) / scale;
             let p = u + 0.60 * noise(4, u * 0.77, v * 0.77);
             let q = v + 0.60 * noise(5, u * 0.77, v * 0.77);
-            let radius = ((nx - dx).powi(2) * stretch + (ny - dy).powi(2) / stretch).sqrt();
-            let continental = 3.35 - 4.20 * radius.powf(1.55) - 1.05 * ny
-                + 2.1 * noise(0, p * 0.70, q * 0.70)
-                + 0.78 * noise(3, p * 1.6, q * 1.6)
-                + 0.28 * noise(5, p * 3.1 + 4.7, q * 2.7);
-            let massif = (0.56 + 0.50 * noise(1, p * 0.68, q * 0.68) - 0.19 * ny + 0.13 * nx.abs())
-                .clamp(0.0, 1.0);
-            let spine = (1.0 - noise(2, p * 0.68, q * 1.14).abs()).powi(3);
-            let basin = (noise(6, p * 1.07, q * 1.07) - 0.16).max(0.0);
-            // Uplift one side of a winding fault. Changes in throw along
-            // its length leave both low passes and exposed multi-level scarps.
-            let fault = q - 0.68 * (p * 1.2 + fault_offset).sin() + 0.40 * noise(3, p, q);
-            let throw = (1.3 + 2.2 * noise(1, p + 2.6, q - 0.9)).max(0.0);
-            let uplift = ((fault + 0.03) / 0.06).clamp(0.0, 1.0) * throw;
-            let z = continental + 4.5 * massif * spine + uplift - 1.25 - 2.4 * basin;
+            let inland = nx * shore_x - ny * shore_y;
+            let across = nx * shore_y + ny * shore_x;
+            let continental = sea_position + 2.55 * inland
+                - 1.55 * (across - offset).abs().powf(2.4)
+                + 1.28 * noise(0, p * 0.70, q * 0.70)
+                + 0.55 * noise(3, p * 1.6, q * 1.6);
+            // Rounded summits and broad shoulders. A scarp can expose one
+            // flank of a massif, and dies out with that particular mountain.
+            let mx = (across - mountain_x + 0.12 * noise(5, p, q)) / 0.64;
+            let my = (inland - mountain_inland + 0.12 * noise(4, p, q)) / 0.55;
+            let shoulder = (-1.5 * (mx * mx + my * my)).exp();
+            let flank = mx + 0.23 * my + 0.16 * noise(3, p, q);
+            let scarp = shoulder * 2.85 * smooth((flank + 0.014) / 0.028);
+            let hills = smooth((noise(2, p * 0.85, q * 0.85) + 0.68) / 1.50);
+            let roughness = smooth((continental + 0.7) / 3.0);
+            let uplands = roughness
+                * (1.9 * hills + 2.2 * shoulder + scarp + 0.29 * noise(5, p * 2.5, q * 2.5));
+            let basin = (noise(6, p * 1.1, q * 1.1) - 0.25).max(0.0);
+            let mut z = continental + uplands - 1.6 * basin;
+            // In scattered lowlands, sediment fills shallow depressions
+            // and gentle banks approach the same floodplain elevation.
+            let alluvium = smooth((noise(1, p * 0.75 + floodplain_phase, q * 0.75) + 0.38) / 0.83)
+                * smooth((z + 0.18) / 0.65)
+                * smooth((2.3 - z) / 1.0);
+            z += (0.62 + 0.12 * z - z) * alluvium;
             bed.push((z * 256.0).round() as i16);
         }
     }
     bed
+}
+
+// Soften two-sided knife edges in high rock. A one-sided scarp retains its
+// full drop because the opposite sample is still on the upper shoulder.
+fn round_high_crests(bed: &mut Vec<i16>, w: usize, h: usize) {
+    let mut out = bed.clone();
+    for _ in 0..3 {
+        for (i, &z) in bed.iter().enumerate() {
+            let (x, y) = (i % w, i / w);
+            let weight = smooth((f64::from(z) / 256.0 - 2.6) / 1.2);
+            let mut trim = 0;
+            if weight > 0.0 {
+                for (dx, dy) in [(5isize, 0isize), (0, 5), (4, 4), (4, -4)] {
+                    let sample = |sign: isize| {
+                        let xx = x.saturating_add_signed(sign * dx).min(w - 1);
+                        let yy = y.saturating_add_signed(sign * dy).min(h - 1);
+                        bed[yy * w + xx]
+                    };
+                    let flank = sample(1).max(sample(-1));
+                    trim = trim.max(z - flank - 90);
+                }
+            }
+            out[i] = z - (weight * 0.55 * f64::from(trim)).round() as i16;
+        }
+        std::mem::swap(bed, &mut out);
+    }
 }
 
 // Open each superlevel set by erosion followed by dilation. Applied to the
@@ -148,16 +198,72 @@ fn bend_valleys(bed: &[i16], seed: u32, w: usize, h: usize) -> Vec<i16> {
     out
 }
 
+// A map crop can cut one sea into several bays that cannot reach each
+// other on screen. Prefer coastlines connected inside the visible map.
+// Inland depressions are lakes and do not enter the score.
+fn detached_sea_area(bed: &[i16], w: usize, h: usize) -> (usize, usize) {
+    let mut seen = vec![false; bed.len()];
+    let mut largest = 0;
+    let mut total = 0;
+    let mut stack = Vec::new();
+    for i in 0..bed.len() {
+        if i >= w && i < (h - 1) * w && i % w != 0 && i % w != w - 1 {
+            continue;
+        }
+        if bed[i] > 0 || seen[i] {
+            continue;
+        }
+        seen[i] = true;
+        stack.push(i);
+        let mut size = 0;
+        while let Some(t) = stack.pop() {
+            size += 1;
+            for j in adjacent(t, w, bed.len()) {
+                if bed[j] <= 0 && !seen[j] {
+                    seen[j] = true;
+                    stack.push(j);
+                }
+            }
+        }
+        total += size;
+        largest = largest.max(size);
+    }
+    (total - largest, total)
+}
+
 pub fn generate(seed: u32, width: usize, height: usize) -> Landscape {
     assert!(width >= 12 && height >= 12);
     let mut bed = relief(seed, width, height);
+    let mut coast_rng = Rng::new(child_seed(seed, "visible coast"));
+    if coast_rng.chance(0.91) {
+        let coast_score = |bed: &[i16]| {
+            let (detached, sea) = detached_sea_area(bed, width, height);
+            if sea == 0 {
+                1.0
+            } else {
+                detached as f64 / sea as f64
+            }
+        };
+        let mut score = coast_score(&bed);
+        for _ in 0..4 {
+            if score == 0.0 {
+                break;
+            }
+            let candidate = relief(coast_rng.int(u32::MAX as usize) as u32, width, height);
+            let next = coast_score(&candidate);
+            if next < score {
+                score = next;
+                bed = candidate;
+            }
+        }
+    }
     // Incise tributary valleys *before* fixing the tile heights. Catchment
     // provides the channel position and strength, including at confluences.
     let first = drainage::route(&bed, width, height);
     let mut incision = vec![0i16; bed.len()];
     for (i, &area) in first.area.iter().enumerate() {
         if bed[i] > 0 && first.spill[i] == bed[i] {
-            incision[i] = ((f64::from(area) / 12.0).ln_1p() * 49.0).min(225.0) as i16;
+            incision[i] = ((f64::from(area) / 36.0).ln_1p() * 39.0).min(158.0) as i16;
         }
     }
     // A channel cuts a valley with banks on either side. Spread incision
@@ -174,6 +280,7 @@ pub fn generate(seed: u32, width: usize, height: usize) -> Landscape {
         *z -= cut;
     }
     let mut bed = bend_valleys(&bed, seed, width, height);
+    round_high_crests(&mut bed, width, height);
     supported_crests(&mut bed, width, height);
     let mut map = drainage::finish(bed, width, height);
     // Inspect the tile geometry on the actual water surface. Tall cliffs
