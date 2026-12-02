@@ -4,6 +4,7 @@ import {createHash} from 'node:crypto';
 import {generateTerrain} from './generator.js';
 import {compile,contains} from './geometry.js';
 import {assignTiles} from './tileset.js';
+import {walkableShelves} from './shelves.js';
 import {checkWalls} from './wall-rules.js';
 
 test('seed and relief settings reproduce the same terrain',()=>{
@@ -19,7 +20,7 @@ test('generated tiles pass the playground checker across terrain settings',()=>{
   for(const relief of ['gentle','varied','rugged']) for(const north of ['off','usual','strong']){
     for(let i=0;i<16;i++){
       const seed='terrain-'+i;
-      const options={relief,north,ridges:['off','one','ranges'][i%3],
+      const options={relief,north,shelves:['varied','off','frequent'][Math.floor(i/2)%3],ridges:['off','one','ranges'][i%3],
         variation:['regular','natural','broken'][Math.floor(i/3)%3],
         ridgeWidth:['narrow','medium','broad'][(i+1)%3],
         size:['compact','standard','large'][Math.floor(i/2)%3]};
@@ -93,7 +94,7 @@ test('default heights favor the north across seeds and still allow higher southe
 });
 
 test('ridge controls change the elevation and preserve the original seed-link layout',()=>{
-  const old=generateTerrain('poosheen',{ridges:'off',variation:'regular',size:'compact'});
+  const old=generateTerrain('poosheen',{legacyGrid:true,shelves:'off',ridges:'off',variation:'regular',size:'compact'});
   assert.equal(createHash('sha256').update(JSON.stringify(old)).digest('hex'),
     '327c917e7ba1c1e08db10a167fceadc90cca536b8080b01533628c8768968600');
   const one=generateTerrain('poosheen',{ridges:'one'});
@@ -147,4 +148,30 @@ test('variable contours produce more distinct cliff-run lengths at the same map 
     totals[variation]+=lengths.size;
   }
   assert.ok(totals.natural>totals.regular*1.25 && totals.broken>totals.regular*1.25);
+});
+
+test('shelf preferences increase connected, fully walkable ledges between two heights',()=>{
+  const counts={off:0,varied:0,frequent:0};
+  for(let i=0;i<32;i++) for(const shelves of Object.keys(counts)){
+    const scene=generateTerrain(i===0?'poosheen':'bench-'+i,{shelves});
+    const tiles=assignTiles(compile(scene),new Map()),mask=walkableShelves(scene,tiles);
+    counts[shelves]+=mask.reduce((sum,n)=>sum+n,0);
+    for(let j=0;j<mask.length;j++) if(mask[j]){
+      assert.ok(tiles[j].sectors.every(s=>s.kind!=='wall' && s.level===tiles[j].sectors[0].level));
+    }
+  }
+  assert.ok(counts.varied>counts.off*1.15 && counts.frequent>counts.varied,JSON.stringify(counts));
+});
+
+test('shelf inspection distinguishes a walkable ledge from a ridge or a short pocket',()=>{
+  const w=17,h=16;
+  const make=levels=>Array.from({length:w*h},(_,i)=>{
+    const z=levels(i%w,Math.floor(i/w));
+    return {sectors:Array(4).fill({kind:z?'upper':'lower',level:z})};
+  });
+  const marked=levels=>walkableShelves({w,h},make(levels));
+  const ledge=marked(x=>x<7?0:x<10?1:2);
+  assert.ok(ledge[8*w+8]);
+  assert.ok(!marked(x=>x<7 || x>=10?0:1).some(Boolean));
+  assert.ok(!marked((x,y)=>y>=6 && y<=8 && x>=6 && x<=10?(x<9?1:2):0).some(Boolean));
 });

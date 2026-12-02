@@ -73,23 +73,54 @@ export function bakeBorder(tile,border,size,mode){
   const pixels=new Uint8ClampedArray(size*size*4);
   if(!border || mode==='off') return pixels;
   const edges=border.edges.filter(e=>mode==='both' || mode===e.side);
+  // A diagonal through the centre splits the sprite into wall and landing.
+  // Match the projected wall plane to this exact exposed toe or crest so
+  // a nearby diagonal from another face cannot paint the landing.
+  const northFaces=edges.map(e=>e.dx && e.dy && tile.sectors.find(s=>
+    s.kind==='wall' && s.ny===1 && s.level===e.level && s.nx*e.dx+s.ny*e.dy===0 &&
+    s.offset+s.nx*e.ax+s.ny*e.ay===(e.side==='top'?s.depth:0) &&
+    !(e.side==='top'?s.joinedTop:s.joinedBottom)));
   for(let y=0;y<size;y++) for(let x=0;x<size;x++){
-    const u=(x+.5)/size,v=(y+.5)/size,wall=surfaceOf(tile,u,v);
-    if(wall.kind!=='wall') continue;
-    let nearest=null,dist=.28;
-    for(const e of edges){
-      if(e.level!==wall.level || (e.side==='top'?wall.joinedTop:wall.joinedBottom)) continue;
+    const u=(x+.5)/size,v=(y+.5)/size,point=surfaceOf(tile,u,v);
+    const onWall=point.kind==='wall';
+    let index=-1,dist=.28;
+    for(let k=0;k<edges.length;k++){
+      const e=edges[k];
+      if(onWall){
+        if(e.level!==point.level || (e.side==='top'?point.joinedTop:point.joinedBottom)) continue;
+      }else if(!northFaces[k] || point.level!==e.level-(e.side==='bottom'?1:0)) continue;
       const d=distance(e,u,v);
-      if(d<dist){dist=d;nearest=e;}
+      if(d<dist){dist=d;index=k;}
     }
-    if(!nearest) continue;
-    const grass=nearest.material==='grass';
-    const taper=1-jointWeight(tile,u,v,nearest.side==='top'?wall.level:wall.level-1);
-    const width=(reach(u,v,grass)+.035*edgeVariation(tile,u,v))*taper;
+    if(index<0) continue;
+    const nearest=edges[index],face=northFaces[index],grass=nearest.material==='grass';
+    const floorLevel=nearest.level-(nearest.side==='bottom'?1:0);
+    const taper=1-jointWeight(tile,u,v,floorLevel);
+    const grain=reach(u,v,grass)+.035*edgeVariation(tile,u,v);
+    let width=grain*taper;
+    if(face && (!onWall || point.facing===face.facing)){
+      // Preserve the straight sprite's edge width at a turn, then centre
+      // the material variation on the geometric diagonal over half a tile.
+      let blend=1;
+      for(const e of edges){
+        if(e.side!==nearest.side || e.level!==nearest.level || (e.dx && e.dy)) continue;
+        blend=Math.min(blend,Math.max(0,(distance(e,u,v)-dist)*3));
+      }
+      const along=((u-nearest.ax)*nearest.dx+(v-nearest.ay)*nearest.dy)/2;
+      const ripple=Math.sin(2*Math.PI*Math.max(0,Math.min(1,along)));
+      const centred=.34*grain*ripple;
+      width=((1-blend)*grain+blend*centred)*taper;
+    }
+    const i=4*(y*size+x);
+    if(!onWall){
+      if(-dist<width || width>=0) continue;
+      const rock=texel(tile,face,u,v,x,y,false);
+      pixels.set([...rock,255],i);
+      continue;
+    }
     if(dist>=width) continue;
     const ground=texel(floors[nearest.material],floorPoint,u,v,x,y,false);
     const shade=dist>width-.04 ? (grass?.80:.86) : 1;
-    const i=4*(y*size+x);
     pixels[i]=ground[0]*shade;pixels[i+1]=ground[1]*shade;pixels[i+2]=ground[2]*shade;pixels[i+3]=255;
   }
   return pixels;

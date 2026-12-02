@@ -1,4 +1,5 @@
 import {generateTerrain} from './generator.js';
+import {walkableShelves} from './shelves.js';
 import {checkWalls} from './wall-rules.js';
 import {scenes,compile,heightColor} from './geometry.js';
 import {assignBorders,bakeBorder} from './borders.js';
@@ -23,17 +24,20 @@ let width=0,height=0, frame=0;
 const pointers=new Map();
 let previous=null, press=null;
 const textures=new Map();
-let size,relief,blend;
+let size,relief,blend,shelfView;
 function texture(i){
   const tile=model.tiles[i],border=model.borders[i];
   const mode=model.overrides.get(i)??blend;
   const useBorder=border && !relief && mode!=='off';
-  const key=useBorder?tile.id+'/'+border.id+'/'+mode:String(tile.id);
+  const marked=shelfView && model.shelfTiles[i];
+  const key=(useBorder?tile.id+'/'+border.id+'/'+mode:String(tile.id))+(marked?'/shelf':'');
   if(textures.has(key)) return textures.get(key);
   const image=document.createElement('canvas');
   image.width=image.height=size;
   const pixels=bakeTile(tile,size,relief);
-  if(useBorder){
+  if(marked){
+    for(let p=0;p<pixels.length;p+=4) pixels.set([57,177,177],p);
+  }else if(useBorder){
     const overlay=bakeBorder(tile,border,size,mode);
     for(let p=0;p<pixels.length;p+=4){
       if(overlay[p+3]) pixels.set(overlay.subarray(p,p+3),p);
@@ -44,9 +48,12 @@ function texture(i){
   return image;
 }
 function bake(){
-  const nextSize=Number(el('bake').value), nextRelief=el('view').value==='Heights'?Math.max(3,model.maxLevel):0;
+  const nextSize=Number(el('bake').value), nextRelief=el('view').value!=='Terrain'?Math.max(3,model.maxLevel):0;
   const nextBlend=el('blend').value;
   if(size!==nextSize || relief!==nextRelief || blend!==nextBlend) textures.clear();
+  shelfView=el('view').value==='Shelves';
+  if(shelfView) model.shelfTiles??=walkableShelves(model.scene,model.tiles);
+  el('shelf-key').hidden=!shelfView;
   blend=nextBlend;el('blend').disabled=nextRelief;
   size=nextSize;relief=nextRelief;
   el('legend').hidden=!relief;
@@ -128,6 +135,9 @@ function useScene(index){
   }
   const wallKey=document.createElement('span');
   wallKey.style.setProperty('--sw','#99795b');wallKey.textContent='Wall';legend.append(wallKey);
+  const shelfKey=document.createElement('span');
+  shelfKey.id='shelf-key';shelfKey.style.setProperty('--sw','#39b1b1');shelfKey.textContent='Walkable shelf';
+  legend.append(shelfKey);
   const hash=layouts[index]+(generated?'?'+new URLSearchParams(generatedSettings):'');
   history.replaceState(null,'','#'+hash);
   if(!width) resize(); else fit();
@@ -165,7 +175,7 @@ function showTile(){
   link.href=image.toDataURL('image/png');
   const border=model.borders[i];
   const mode=model.overrides.get(i)??blend;
-  const suffix=relief?'-height':border && mode!=='off'?'-edge'+border.id+'-'+mode:'';
+  const suffix=shelfView && model.shelfTiles[i]?'-shelf':relief?'-height':border && mode!=='off'?'-edge'+border.id+'-'+mode:'';
   link.download='poosheen-tile-'+tile.id+'-'+size+suffix+'.png';
   const regions=new Set();
   for(let v=0;v<8;v++) for(let u=0;u<8;u++){
@@ -173,14 +183,16 @@ function showTile(){
     if(p.kind==='wall') regions.add('Wall '+p.facing+' ('+(p.level-1)+' → '+p.level+')');
     else regions.add(p.kind==='upper'?'Upper ground · level '+p.level:'Lower ground · level 0');
   }
+  if(shelfView && model.shelfTiles[i]) regions.add('Walkable shelf');
   el('tile').textContent='Tile ('+x+', '+y+') · Texture #'+tile.id+' · '+[...regions].join(' / ');
 }
-const terrainOptions=['relief','north','levels','ridges','ridgeWidth','variation','size'];
+const terrainOptions=['shelves','relief','north','levels','ridges','ridgeWidth','variation','size'];
 function generate(){
   const seed=el('seed').value;
   const settings={seed};
   for(const id of terrainOptions) settings[id]=el(id).value;
   settings.levels=Number(settings.levels);
+  if(legacyGrid && settings.shelves==='off') settings.legacyGrid=true;
   const scene=generateTerrain(seed,settings);
   const next=prepare(scene,new Map(),new Map());
   const issues=checkWalls(scene.w,scene.h,next.tiles);
@@ -256,6 +268,8 @@ canvas.onkeydown=e=>{
 };
 const [layout,query]=location.hash.slice(1).split('?');
 const params=new URLSearchParams(query);
+const legacyGrid=layout==='generated' && params.has('seed') && (!params.has('shelves') || params.get('legacyGrid')==='true');
+if(legacyGrid) el('shelves').value='off';
 el('seed').value=params.get('seed')||'poosheen';
 // Links exported by the first generator retain their original height field.
 if(layout==='generated' && params.has('seed') && !params.has('variation') && !params.has('ridges') && !params.has('size')){

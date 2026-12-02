@@ -67,17 +67,17 @@ function outline(boundary,cols,pitch,ox,oy,cut){
 // Intersect the inward-shifted lines on either side of each corner. Adjacent
 // normals differ by 45 degrees, so the determinant is ±1 and every new crest
 // lands exactly on a tile corner. A south-facing storey consumes two rows.
-function shiftInward(points,storeys){
+function shiftInward(points,storeys,setback=0,dx=0,dy=0){
   const normals=points.map(([x,y],i)=>{
     const [ex,ey]=points[(i+1)%points.length];
     const nx=-Math.sign(ey-y),ny=Math.sign(ex-x);
-    return [nx,ny,ny<0?2:1];
+    return [nx,ny,storeys*(ny<0?2:1)+setback*Math.max(0,nx*dx+ny*dy)];
   });
   return points.map(([x,y],i)=>{
     const [a,b,p]=normals[(i+points.length-1)%points.length];
     const [c,d,q]=normals[i];
     const det=a*d-b*c;
-    return [x+storeys*(p*d-b*q)/det,y+storeys*(a*q-p*c)/det];
+    return [x+(p*d-b*q)/det,y+(a*q-p*c)/det];
   });
 }
 
@@ -196,21 +196,50 @@ function ridgeHeight(chains,x,y){
   return 2.65*crest-.88*flank*(1-crest);
 }
 
-export function generateTerrain(seed,{relief='varied',north='usual',levels=3,ridges='ranges',
-  ridgeWidth='medium',variation='natural',size='standard'}={}){
+// Choose a flank with visible cliff runs. A one-sided setback leaves room
+// around bends, narrows on diagonals and ends on the opposite flank.
+function shelfDirection(loops,paths,level,w,h,rng){
+  const directions=[[1,0],[-1,0],[0,1],[0,-1]];
+  const scores=directions.map(()=>0);
+  for(let i=0;i<loops.length;i++){
+    if(loops[i].level!==level+1) continue;
+    const points=paths[i];
+    for(let j=0;j<points.length;j++){
+      const a=points[j],b=points[(j+1)%points.length];
+      const tx=b[0]-a[0],ty=b[1]-a[1];
+      // Count visible unit segments, including cliffs clipped by the map.
+      const length=Math.max(Math.abs(tx),Math.abs(ty));
+      for(let k=0;k<length;k++){
+        const t=(k+.5)/length,x=a[0]+tx*t,y=a[1]+ty*t;
+        if(x<0 || y<0 || x>w || y>h) continue;
+        directions.forEach(([dx,dy],d)=>{if(tx*dy-ty*dx>0) scores[d]++;});
+      }
+    }
+  }
+  const weights=scores.map(n=>n*(.6+rng.next()));
+  return directions[weights.indexOf(Math.max(...weights))];
+}
+
+export function generateTerrain(seed,{relief='varied',north='usual',levels=3,ridges='off',shelves='varied',
+  ridgeWidth='medium',variation='natural',size='standard',legacyGrid=false}={}){
   const amplitude=({gentle:.58,varied:1,rugged:1.55})[relief]??1;
   const northwardRise=({off:0,usual:1.35,strong:2.4})[north]??1.35;
   const [w,h]=({compact:[104,80],standard:[176,132],large:[224,168]})[size]??[176,132];
   const hashed=hashStr(String(seed)),rng=new Rng(hashed);
   if(!Number.isSafeInteger(levels) || levels<1) throw new RangeError('Height limit must be a positive integer');
-  const cut=Math.ceil((levels+1)/2);
-  const pitch=2*(2*cut+levels+1+rng.int(3));
+  const shelfRng=new Rng(hashStr('walkable shelves',hashed));
+  const shelfLevel=levels>1?shelfRng.range(1,levels-1):0;
+  const shelfWidth=shelves==='off' || !shelfLevel?0:shelves==='frequent'?4:3;
+  // All shelf settings sample the same field, with space for the widest ledge.
+  const margin=levels===1 || (legacyGrid && !shelfWidth)?0:2;
+  const cut=Math.ceil((levels+1+margin)/2);
+  const pitch=2*(2*cut+levels+margin+1+rng.int(3));
   const ox=-2*pitch+rng.int(pitch),oy=-2*pitch+rng.int(pitch);
   const regular=variation==='regular';
   // Project from the middle storey in the variable grid. Both the lowest
   // toe and the highest crest fit without reserving the full height twice.
   const anchor=regular?0:Math.floor(levels/2);
-  const clearance=Math.max(levels-anchor+1,Math.ceil((3*anchor+2)/2));
+  const clearance=Math.max(levels-anchor+1,Math.ceil((3*anchor+2)/2))+margin;
   const xAxis=makeAxis(rng,w,clearance,variation),yAxis=makeAxis(rng,h,clearance,variation);
   const cols=regular?Math.ceil((w-ox)/pitch)+2:xAxis.coords.length-1;
   const rows=regular?Math.ceil((h-oy)/pitch)+2:yAxis.coords.length-1;
@@ -233,7 +262,15 @@ export function generateTerrain(seed,{relief='varied',north='usual',levels=3,rid
     const ground=(broad-.5)*3.9+(local-.5)*2.1;
     const edge=Math.min(1,Math.abs(2*u-1));
     const elevation=(ground+ridgeHeight(chains,px,py))*amplitude+(0.5-v)*northwardRise+edge*.25+1.85;
-    field[y*cols+x]=Math.max(0,Math.min(levels,Math.floor(elevation*levels/3)));
+    const raw=elevation*levels/3;
+    let z=Math.max(0,Math.min(levels,Math.floor(raw)));
+    // Bring a pair of height transitions together in patches before laying
+    // out their walls. Elsewhere the original broad intermediate floor stays.
+    if(shelfWidth && z===shelfLevel){
+      const patch=valueNoise(hashed^0x741d,2.4*u+.6,2.4*v+.3);
+      if(patch>(shelves==='frequent'?.18:.38)) z+=raw-z<.5?-1:1;
+    }
+    field[y*cols+x]=z;
   }
   const loops=[];
   for(let level=1;level<=levels;level++){
@@ -241,8 +278,11 @@ export function generateTerrain(seed,{relief='varied',north='usual',levels=3,rid
   }
   const paths=regular?loops.map(loop=>outline(loop.boundary,cols,pitch,ox,oy,cut)):
     roundedContours(loops,cols,xAxis,yAxis,clearance);
-  const contours=loops.map(({level,hole},i)=>({
-    level,hole,closed:true,toe:shiftInward(paths[i],level-anchor-1),crest:shiftInward(paths[i],level-anchor)
-  }));
+  const [dx,dy]=shelfWidth?shelfDirection(loops,paths,shelfLevel,w,h,shelfRng):[0,0];
+  const contours=loops.map(({level,hole},i)=>{
+    const setback=level>shelfLevel?Math.ceil(shelfWidth/2):-Math.floor(shelfWidth/2);
+    return {level,hole,closed:true,toe:shiftInward(paths[i],level-anchor-1,setback,dx,dy),
+      crest:shiftInward(paths[i],level-anchor,setback,dx,dy)};
+  });
   return {name:'Generated terrain',w,h,low:'grass',contours};
 }

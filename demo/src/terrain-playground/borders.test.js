@@ -69,7 +69,39 @@ test('the combined overlay is the exact union of its independent edges',()=>{
       assert.ok(!(top[j+3] && bottom[j+3]));
       const expected=top[j+3]?top:bottom;
       for(let k=0;k<4;k++) assert.equal(both[j+k],expected[j+k]);
-      if(both[j+3]) assert.equal(surfaceOf(tile,((j/4%16)+.5)/16,(Math.floor(j/64)+.5)/16).kind,'wall');
+      if(both[j+3]){
+        const u=(j/4%16+.5)/16,v=(Math.floor(j/64)+.5)/16,point=surfaceOf(tile,u,v);
+        if(point.kind!=='wall'){
+          const side=top[j+3]?'top':'bottom';
+          assert.ok(tile.sectors.some(s=>s.kind==='wall' && ['NW','NE'].includes(s.facing) &&
+            point.level===s.level-(side==='bottom'?1:0) &&
+            Math.abs(s.offset+s.nx*u+s.ny*v-(side==='top'?s.depth:0))/Math.SQRT2<.09));
+        }
+      }
+    }
+  }
+});
+
+test('both north diagonal landing sprites meet the tile centre and keep half a tile of rock',()=>{
+  const map=compile(scenes[2]),tiles=assignTiles(map,new Map()),borders=assignBorders(map,tiles,new Map());
+  for(const [x,y,side,face] of [[4,4,'bottom','NW'],[4,5,'top','NW'],[18,4,'bottom','NE'],[18,5,'top','NE']]){
+    const i=y*23+x,tile=tiles[i];
+    for(const n of [16,32,64]){
+      const overlay=bakeBorder(tile,borders[i],n,side);
+      let rock=0;
+      for(let py=0;py<n;py++) for(let px=0;px<n;px++){
+        const onWall=surfaceOf(tile,(px+.5)/n,(py+.5)/n).kind==='wall';
+        const painted=overlay[4*(py*n+px)+3]!==0;
+        const visibleRock=painted?!onWall:onWall;
+        rock+=Number(visibleRock);
+        // Trace a horizontal cut through the centre. The two samples
+        // bracketing the diagonal must still fall on their respective sides.
+        if(py===n/2){
+          const line=face==='NW'?n-1-py:py;
+          if(px===line-1 || px===line+1) assert.equal(visibleRock,onWall);
+        }
+      }
+      assert.ok(Math.abs(rock/(n*n)-.5)<.045,face+' '+side+' at '+n);
     }
   }
 });
