@@ -114,7 +114,7 @@ function noise(x,y) {
   return ((z^(z>>>13))>>>0)/4294967296;
 }
 
-export function texel(scene,point,x,y,rx,ry,relief) {
+export function texel(tile,point,x,y,rx,ry,relief) {
   if(relief) {
     if(point.kind==='wall'){
       const lift=point.level===2?38:0;
@@ -123,10 +123,12 @@ export function texel(scene,point,x,y,rx,ry,relief) {
     if(point.level===2) return [247,231,190];
     return point.kind==='upper'?[218,198,150]:[82,126,94];
   }
-  const grain=noise(rx,ry);
-  const broad=Math.sin(x*5.2+Math.sin(y*3.1))+Math.cos(y*4.4+x*2.7);
+  const grain=noise(rx+37*tile.variant,ry+67*tile.variant);
+  // Periodic edge profiles carry the bedding across cardinal and diagonal tiles.
+  const turn=2*Math.PI;
+  const broad=Math.sin(turn*x+Math.sin(turn*y))+Math.cos(turn*(x+y));
   if(point.kind==='wall'){
-    const wave=Math.sin(x*6.28+y*6.28+0.65*Math.sin(x*3-y*2));
+    const wave=Math.sin(turn*(x+y)+0.65*Math.sin(turn*(x-y)));
     const k=Math.max(0,Math.min(15,Math.round(point.band+wave*0.75)));
     const light=(grain-.5)*8 + broad*1.6;
     // Continue a middle stone bed across the shared edge, at native scale.
@@ -135,7 +137,7 @@ export function texel(scene,point,x,y,rx,ry,relief) {
     if(point.joined && point.level===2 && k<=4) shade=[3,3,2,2,3][k];
     return bands[shade].map(c=>c+light);
   }
-  const grass=point.kind==='lower' && scene.low==='grass';
+  const grass=point.kind==='lower' && tile.low==='grass';
   const base=grass?[91,137,71]:[185,159,107];
   const fleck=grain>.962 ? (grass?11:16) : grain<.035 ? -13 : 0;
   return base.map(c=>c+(grain-.5)*9+broad*2.2+fleck);
