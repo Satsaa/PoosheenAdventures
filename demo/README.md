@@ -16,7 +16,7 @@ The release build needs the wasm32-unknown-unknown Rust target and the wasm-bind
 
 ## Terrain playground
 
-Run `node build-playground.mjs` from this directory and open `dist/terrain-playground.html` offline. The two fixed layouts trace the isolated rise and winding cliff on tile corners. Tap a tile for its coordinates and wall facings. Scroll or pinch to zoom, drag to pan, and use **Grid** to override the automatic grid. **Heights** distinguishes the walkable surfaces above and below each face. Run `node --test src/terrain-playground/geometry.test.js` to check the reference dimensions and joins.
+Run `node build-playground.mjs` from this directory and open `dist/terrain-playground.html` offline. The isolated rise and winding cliff trace the references on tile corners. Two-depth mountain adds four level-two peaks touching the edges of a level-one mountain. Tap a tile for its coordinates and wall facings. Scroll or pinch to zoom, drag to pan, and use **Grid** to override the automatic grid. **Heights** distinguishes the walkable surfaces above and below each face. Run `node --test src/terrain-playground/geometry.test.js` to check the reference dimensions and joins.
 
 ## Terrain atlas
 

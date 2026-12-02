@@ -2,6 +2,7 @@ import {scenes,compile,sample,texel} from './geometry.js';
 
 const el=id=>document.getElementById(id);
 const canvas=el('map'), ctx=canvas.getContext('2d',{alpha:false});
+const layouts=['rise','cliff','two-depth'];
 let model, baked, camera, selected=null;
 let width=0,height=0, frame=0;
 const pointers=new Map();
@@ -74,7 +75,8 @@ function draw(){
 function useScene(index){
   model=compile(scenes[index]);selected=null;
   el('tile').textContent='Tap a tile to inspect it';
-  el('rise').setAttribute('aria-pressed',String(index===0));el('cliff').setAttribute('aria-pressed',String(index===1));
+  layouts.forEach((id,i)=>el(id).setAttribute('aria-pressed',String(index===i)));
+  el('summit-key').hidden=!model.scene.peaks;
   if(!width) resize(); else fit();
   bake();
 }
@@ -94,12 +96,13 @@ function inspect(px,py){
   const regions=new Set();
   for(let v=0;v<8;v++) for(let u=0;u<8;u++){
     const p=sample(model,x+(u+.5)/8,y+(v+.5)/8);
-    regions.add(p.kind==='wall'?'Wall '+p.facing:p.kind==='upper'?'Upper ground':'Lower ground');
+    if(p.kind==='wall') regions.add('Wall '+p.facing+' ('+(p.level-1)+' → '+p.level+')');
+    else regions.add(p.kind==='upper'?'Upper ground · level '+p.level:'Lower ground · level 0');
   }
   el('tile').textContent='Tile ('+x+', '+y+') · '+[...regions].join(' / ');
   redraw();
 }
-el('rise').onclick=()=>useScene(0);el('cliff').onclick=()=>useScene(1);
+layouts.forEach((id,index)=>{el(id).onclick=()=>useScene(index);});
 el('view').onchange=bake;el('bake').onchange=bake;el('grid').onchange=redraw;
 el('fit').onclick=fit;el('in').onclick=()=>zoomAt(width/2,height/2,1.4);el('out').onclick=()=>zoomAt(width/2,height/2,1/1.4);
 
@@ -145,5 +148,5 @@ canvas.onkeydown=e=>{
   } else return;
   e.preventDefault();
 };
-useScene(0);
+useScene(Math.max(0,layouts.indexOf(location.hash.slice(1))));
 new ResizeObserver(resize).observe(canvas);
