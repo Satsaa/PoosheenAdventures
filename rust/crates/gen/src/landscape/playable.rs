@@ -28,8 +28,18 @@ pub struct PlayableTerrain {
 }
 /// At small map sizes a valid coastline can leave only slivers of land.
 /// Choose a seed variation with room for doors before assigning any regions.
-fn playable_bed(seed: u32, w: usize, h: usize, settings: &GenSettings, sea: Option<&Sea>) -> super::Landscape {
-    let candidate = |seed| generate_configured(seed, w, h, Some(settings), sea);
+pub fn playable_bed(seed: u32, w: usize, h: usize, settings: &GenSettings) -> super::Landscape {
+    let manual = (!settings.coast_from_seed).then(|| {
+        let mut rng = pcore::rng::Rng::new(pcore::rng::child_seed(seed, "shape"));
+        Sea {
+            n: rng.next() >= settings.landlocked,
+            e: rng.next() >= settings.landlocked,
+            s: rng.next() >= settings.landlocked,
+            w: rng.next() >= settings.landlocked,
+        }
+    });
+
+    let candidate = |seed| generate_configured(seed, w, h, Some(settings), manual.as_ref());
     let room = |map: &super::Landscape| {
         (0..w * h)
             .filter(|&i| {
@@ -92,16 +102,7 @@ pub(crate) fn cave_floor(map: &super::Landscape) -> Vec<i8> {
 impl PlayableTerrain {
     pub fn new(seed: u32, placement: u32, gw: usize, gh: usize, s: &GenSettings) -> Self {
         let (w, h) = (gw * SW, gh * SH);
-        let manual = (!s.coast_from_seed).then(|| {
-            let mut rng = pcore::rng::Rng::new(pcore::rng::child_seed(seed, "shape"));
-            Sea {
-                n: rng.next() >= s.landlocked,
-                e: rng.next() >= s.landlocked,
-                s: rng.next() >= s.landlocked,
-                w: rng.next() >= s.landlocked,
-            }
-        });
-        let map = playable_bed(seed, w, h, s, manual.as_ref());
+        let map = playable_bed(seed, w, h, s);
         let (ids, types) = place_regions_with_frequency(
             &map,
             placement,

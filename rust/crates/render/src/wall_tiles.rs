@@ -691,3 +691,86 @@ pub fn draw(
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pcore::types::DimKind;
+    use shape::shape::{cuts_of, frozen_field};
+
+    #[test]
+    fn generated_southern_cliffs_link_both_terminal_tiles_to_the_native_diagonal() {
+        let world = gen::index::generate_world("poosheen", None).unwrap();
+        let d = world
+            .dims
+            .iter()
+            .find(|d| d.kind == DimKind::Overworld)
+            .unwrap();
+        let field = frozen_field(d);
+        let cut = |x: i32, y: i32, sx: i32, level: f64| {
+            lows_of(&field, x, y)
+                .into_iter()
+                .filter(|q| {
+                    q.ox == 0.
+                        && q.oy == 0.
+                        && q.cy == Some(P)
+                        && q.cx == Some(if sx > 0 { P } else { 0. })
+                        && q.lq == level
+                })
+                .find_map(|q| cut_chart(&field, &d.ground, x, y, q, [1., 1.]))
+        };
+        let mut verified = [false; 2];
+        for i in 0..d.ground.len() {
+            if verified == [true; 2] {
+                return;
+            }
+            if d.cut.as_ref().unwrap()[i] == 0 {
+                continue;
+            }
+            let (x, y) = ((i % d.w) as i32, (i / d.w) as i32);
+            for (sx, sy, low, _) in cuts_of(&field, x, y) {
+                let facing = usize::from(sx > 0);
+                if sy != 1 || verified[facing] {
+                    continue;
+                }
+                let Some(start) = cut(x, y, sx, low) else {
+                    continue;
+                };
+                if start.ends != 1 || start.levels != 1 || start.ry != 2. * P {
+                    continue;
+                }
+                // Follow this same face from its horizontal join, through a
+                // full diagonal panel, to its vertical join one row deeper.
+                let mut through = false;
+                for n in 1..=field.w.min(y) {
+                    let xx = x + n * sx;
+                    if xx < 0 || xx >= field.w {
+                        break;
+                    }
+                    let Some(c) = cut(xx, y - n, sx, low) else {
+                        break;
+                    };
+                    if c.levels != 1 || c.ry != 2. * P {
+                        break;
+                    }
+                    assert_eq!((c.rx, c.depth), (P, 2. * P));
+                    assert_eq!(c.dir, if sx == 1 { 6 } else { 7 });
+                    if c.ends == 0 {
+                        assert_eq!(c.frame, 5);
+                        through = true;
+                    } else {
+                        if through && c.ends == 2 {
+                            assert_eq!((start.frame, c.frame), (13, 17));
+                            verified[facing] = true;
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+        assert_eq!(
+            verified, [true; 2],
+            "expected both mirrored side-to-south joins"
+        );
+    }
+}

@@ -21,4 +21,5 @@ test = true
 
 [[example]]
 name = "terrain_inspector"
+test = true
 crate-type = ["cdylib"]

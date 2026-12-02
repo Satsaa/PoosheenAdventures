@@ -4,6 +4,8 @@ mod drainage;
 pub(crate) mod playable;
 mod regions;
 mod shelves;
+mod terraces;
+pub use playable::playable_bed;
 pub use shelves::walkable_shelves;
 
 use pcore::rng::{child_seed, value_noise, Rng};
@@ -315,6 +317,7 @@ pub(crate) fn generate_configured(
     }
     let mut bed = bend_valleys(&bed, seed, width, height);
     round_high_crests(&mut bed, width, height);
+    terraces::shape(&mut bed, seed, width, height);
     supported_crests(&mut bed, width, height);
     let drain = |bed| drainage::with_streams(bed, width, height, settings.map_or(2, |s| s.rivers), settings.map_or(1, |s| s.river_width));
     let mut map = drain(bed);

@@ -23,7 +23,7 @@ output{display:block;color:#344a3c;font-variant-numeric:tabular-nums;margin-top:
 <output id="sample" aria-live="polite">Select a tile to inspect its bed and water level.</output><output id="fingerprint"></output></main>
 <script type="module">
 const el=id=>document.getElementById(id);
-const W=232,H=160,N=W*H;
+
 const colors=[[34,51,75],[50,76,96],[76,108,119],[111,143,148],[151,169,153],[124,152,112],[143,158,111],[171,171,122],[193,180,139],[200,188,159],[215,206,182],[234,228,211]];
 function ground(z){
   const t=Math.max(0,Math.min(colors.length-1,z/256+4)), i=Math.floor(t), f=t-i;
@@ -37,6 +37,10 @@ for(const v of [-4,-2,0,2,4,6]){
 }
 const {instance}=await WebAssembly.instantiate(Uint8Array.from(atob('__WASM_BYTES__'), c=>c.charCodeAt(0)));
 const engine=instance.exports;
+const W=engine.default_width(),H=engine.default_height(),N=W*H;
+const extra=engine.default_extra_regions();
+if(![...el('count').options].some(o=>Number(o.value)===extra)) el('count').add(new Option(String(extra),String(extra)));
+el('count').value=String(extra);
 function seedHash(s){let h=2166136261;for(let i=0;i<s.length;i++)h=Math.imul(h^s.charCodeAt(i),16777619);h=Math.imul(h^(h>>>13),0x5bd1e995);return (h^(h>>>15))>>>0;}
 function checksum(bytes){let h=2166136261;for(const byte of bytes)h=Math.imul(h^byte,16777619);return (h>>>0).toString(16).padStart(8,'0');}
 let tiles,seed,placement,selected;
