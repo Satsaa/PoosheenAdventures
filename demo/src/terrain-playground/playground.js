@@ -1,32 +1,47 @@
 import {scenes,compile} from './geometry.js';
+import {assignBorders,bakeBorder} from './borders.js';
 import {assignTiles,bakeTile,surfaceOf} from './tileset.js';
 
 const el=id=>document.getElementById(id);
 const canvas=el('map'), ctx=canvas.getContext('2d',{alpha:false});
 const layouts=['rise','cliff','two-depth'];
 const catalog=new Map();
+const borderCatalog=new Map();
 const maps=scenes.map(scene=>{
   const geometry=compile(scene);
-  return {scene,tiles:assignTiles(geometry,catalog)};
+  const tiles=assignTiles(geometry,catalog);
+  return {scene,tiles,borders:assignBorders(geometry,tiles,borderCatalog),overrides:new Map()};
 });
 let model, camera, selected=null;
 let width=0,height=0, frame=0;
 const pointers=new Map();
 let previous=null, press=null;
 const textures=new Map();
-let size,relief;
-function texture(tile){
-  if(textures.has(tile.id)) return textures.get(tile.id);
+let size,relief,blend;
+function texture(i){
+  const tile=model.tiles[i],border=model.borders[i];
+  const mode=model.overrides.get(i)??blend;
+  const useBorder=border && !relief && mode!=='off';
+  const key=useBorder?tile.id+'/'+border.id+'/'+mode:String(tile.id);
+  if(textures.has(key)) return textures.get(key);
   const image=document.createElement('canvas');
   image.width=image.height=size;
   const pixels=bakeTile(tile,size,relief);
+  if(useBorder){
+    const overlay=bakeBorder(tile,border,size,mode);
+    for(let p=0;p<pixels.length;p+=4){
+      if(overlay[p+3]) pixels.set(overlay.subarray(p,p+3),p);
+    }
+  }
   image.getContext('2d').putImageData(new ImageData(pixels,size,size),0,0);
-  textures.set(tile.id,image);
+  textures.set(key,image);
   return image;
 }
 function bake(){
   const nextSize=Number(el('bake').value), nextRelief=el('view').value==='Heights';
-  if(size!==nextSize || relief!==nextRelief) textures.clear();
+  const nextBlend=el('blend').value;
+  if(size!==nextSize || relief!==nextRelief || blend!==nextBlend) textures.clear();
+  blend=nextBlend;el('blend').disabled=nextRelief;
   size=nextSize;relief=nextRelief;
   el('legend').hidden=!relief;
   if(selected) showTile();
@@ -65,8 +80,8 @@ function draw(){
   const x0=Math.max(0,Math.floor(-left/s)), x1=Math.min(model.scene.w,Math.ceil((width-left)/s));
   const y0=Math.max(0,Math.floor(-top/s)), y1=Math.min(model.scene.h,Math.ceil((height-top)/s));
   for(let y=y0;y<y1;y++) for(let x=x0;x<x1;x++){
-    const tile=model.tiles[y*model.scene.w+x];
-    ctx.drawImage(texture(tile),edgeX(x),edgeY(y),edgeX(x+1)-edgeX(x),edgeY(y+1)-edgeY(y));
+    const i=y*model.scene.w+x;
+    ctx.drawImage(texture(i),edgeX(x),edgeY(y),edgeX(x+1)-edgeX(x),edgeY(y+1)-edgeY(y));
   }
   const grid=el('grid').value;
   if(grid==='On' || (grid==='Auto' && s>=28)){
@@ -88,7 +103,7 @@ function draw(){
   el('scale').textContent=Math.round(s)+' px/tile';
 }
 function useScene(index){
-  model=maps[index];selected=null;el('tile-save').hidden=true;
+  model=maps[index];selected=null;el('inspection').hidden=true;el('tile-save').hidden=true;
   el('tile').textContent='Tap a tile to inspect it';
   layouts.forEach((id,i)=>el(id).setAttribute('aria-pressed',String(index===i)));
   el('summit-key').hidden=!model.scene.peaks;
@@ -114,14 +129,21 @@ function inspect(px,py){
 function showTile(){
   const {x,y}=selected;
   const tile=model.tiles[y*model.scene.w+x];
-  const image=texture(tile);
+  const i=y*model.scene.w+x;
+  const image=texture(i);
   const preview=el('tile-preview');
   preview.width=preview.height=size;
   preview.getContext('2d').drawImage(image,0,0);
   const link=el('tile-save');
+  el('inspection').hidden=false;
+  el('tile-blend').value=model.overrides.get(i)??'inherit';
+  el('tile-blend').disabled=relief || !model.borders[i];
   link.hidden=false;
   link.href=image.toDataURL('image/png');
-  link.download='poosheen-tile-'+tile.id+'-'+size+(relief?'-height':'')+'.png';
+  const border=model.borders[i];
+  const mode=model.overrides.get(i)??blend;
+  const suffix=relief?'-height':border && mode!=='off'?'-edge'+border.id+'-'+mode:'';
+  link.download='poosheen-tile-'+tile.id+'-'+size+suffix+'.png';
   const regions=new Set();
   for(let v=0;v<8;v++) for(let u=0;u<8;u++){
     const p=surfaceOf(tile,(u+.5)/8,(v+.5)/8);
@@ -131,7 +153,13 @@ function showTile(){
   el('tile').textContent='Tile ('+x+', '+y+') · Texture #'+tile.id+' · '+[...regions].join(' / ');
 }
 layouts.forEach((id,index)=>{el(id).onclick=()=>useScene(index);});
-el('view').onchange=bake;el('bake').onchange=bake;el('grid').onchange=redraw;
+el('tile-blend').onchange=()=>{
+  const i=selected.y*model.scene.w+selected.x, mode=el('tile-blend').value;
+  if(mode==='inherit') model.overrides.delete(i);
+  else model.overrides.set(i,mode);
+  showTile();redraw();
+};
+el('blend').onchange=bake;el('view').onchange=bake;el('bake').onchange=bake;el('grid').onchange=redraw;
 el('fit').onclick=fit;el('in').onclick=()=>zoomAt(width/2,height/2,1.4);el('out').onclick=()=>zoomAt(width/2,height/2,1/1.4);
 
 function local(e){
