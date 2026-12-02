@@ -9,14 +9,8 @@ function sectorAt(model,tx,ty,u,v){
   const x=tx+u,y=ty+v;
   for(const strip of model.cells[ty*model.scene.w+tx]){
     if(!contains(strip.quad,x,y)) continue;
-    const [a,b,c,d]=strip.quad;
-    // Signed perpendicular distance from the toe, measured in tile units.
-    // A triangular join may have a zero-length toe; its crest gives the tangent.
-    const tip=a[0]===b[0] && a[1]===b[1];
-    let nx=Math.sign(tip ? c[1]-d[1] : b[1]-a[1]);
-    let ny=-Math.sign(tip ? c[0]-d[0] : b[0]-a[0]);
-    let depth=nx*(d[0]-a[0])+ny*(d[1]-a[1]);
-    if(depth<0){nx=-nx;ny=-ny;depth=-depth;}
+    const [a]=strip.quad;
+    const {nx,ny,depth}=strip;
     if(!depth) throw new Error('Wall has no depth at '+tx+', '+ty);
     const offset=nx*(tx-a[0])+ny*(ty-a[1]);
     const joined=strip.seams.some(s=>{

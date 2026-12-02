@@ -65,12 +65,15 @@ export function compile(scene) {
     for (let i=0;i<(closed?n:n-1);i++) {
       const j=(i+1)%n, a=toe[i], b=toe[j], c=crest[j], d=crest[i];
       const quad=[a,b,c,d];
-      const dx=(a[0]+b[0]-c[0]-d[0])/2, dy=(a[1]+b[1]-c[1]-d[1])/2;
-      // A side-to-south join shifts its endpoints along the tangent too.
-      // Only the normal to the tile edge determines the wall's facing.
-      const tangentX=b[0]-a[0] || d[0]-c[0], tangentY=b[1]-a[1] || d[1]-c[1];
-      const facing=(tangentX?(dy<0?'N':'S'):'')+(tangentY?(dx<0?'W':'E'):'');
-      const strip={quad,facing,level,seams:[],bands:Array.from({length:16},(_,k)=>section(a,b,c,d,(k+1)/16))};
+      // The inward normal is perpendicular to the toe (or the crest for
+      // a triangular join). A slant in the endpoint connector is tangential.
+      const tip=a[0]===b[0] && a[1]===b[1];
+      let nx=Math.sign(tip ? c[1]-d[1] : b[1]-a[1]);
+      let ny=-Math.sign(tip ? c[0]-d[0] : b[0]-a[0]);
+      let depth=nx*(d[0]-a[0])+ny*(d[1]-a[1]);
+      if(depth<0){nx=-nx;ny=-ny;depth=-depth;}
+      const facing=(ny>0?'N':ny<0?'S':'')+(nx>0?'W':nx<0?'E':'');
+      const strip={quad,facing,nx,ny,depth,level,seams:[],bands:Array.from({length:16},(_,k)=>section(a,b,c,d,(k+1)/16))};
       edges.push(strip);
       const xs=quad.map(p=>p[0]), ys=quad.map(p=>p[1]);
       for(let y=Math.max(0,Math.min(...ys));y<Math.min(scene.h,Math.max(...ys));y++){
