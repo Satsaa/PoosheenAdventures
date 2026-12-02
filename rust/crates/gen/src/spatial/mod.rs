@@ -82,6 +82,7 @@ pub struct GrowOpts<'a> {
     pub budget: Option<usize>,
     pub seeds: Option<Vec<usize>>,
     pub allowed: Option<&'a dyn Fn(usize) -> bool>,
+    pub levels: Option<&'a [i8]>,
 }
 
 /// Grow `n` regions from seed screens until `budget` screens are used (or everything is).
@@ -154,6 +155,11 @@ pub fn grow_regions(rng: &mut Rng, gw: usize, gh: usize, n: usize, opts: GrowOpt
             }
             if frontier.is_empty() {
                 continue;
+            }
+            if let Some(levels) = opts.levels {
+                let anchor = levels[seeds[r]];
+                let gap = frontier.iter().map(|&t| anchor.abs_diff(levels[t])).min().unwrap();
+                frontier.retain(|&t| anchor.abs_diff(levels[t]) == gap);
             }
             let t = *rng.pick(&frontier);
             cell[t] = r as i16;

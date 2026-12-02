@@ -162,8 +162,8 @@ fn plan_uplands(seed: u32, dim: &Dimension, w: usize) -> Uplands {
                     headland.ry += summit.ry;
                     headland.shelf = true;
                     let run = face_depth(dim, 0, 1, lift_of(inland_level.into()) - lift_of(2.)) as usize;
-                    headland.inset[shelves.range(2, 3) as usize] =
-                        shelves.range(0, (headland.ry - summit.ry).saturating_sub(run + 1) as i32) as usize;
+                    let inset = shelves.range(0, (headland.ry - summit.ry).saturating_sub(run + 1) as i32) as usize;
+                    headland.inset[shelves.range(2, 3) as usize] = inset;
                 }
                 patches.push((boundary, offset, headland));
                 if edge_level > inland_level {
@@ -205,9 +205,14 @@ fn plan_uplands(seed: u32, dim: &Dimension, w: usize) -> Uplands {
     plan
 }
 
-/// Generate bare terrain for an overworld or underworld and record its traversable cliff rims.
-/// No regions, links between elevations, or features have been placed yet.
-pub fn generate(seed: u32, kind: DimKind) -> Landscape {
+struct BareTerrain {
+    dim: Dimension,
+    shelf_ground: Vec<bool>,
+    sites: Vec<usize>,
+    bank_sites: Vec<(usize, isize)>,
+}
+
+fn bare_terrain(seed: u32, kind: DimKind) -> BareTerrain {
     let w = 216;
     let plan = plan_uplands(seed, &blank(kind, 1, 1), w);
     let h = plan.height;
@@ -273,7 +278,36 @@ pub fn generate(seed: u32, kind: DimKind) -> Landscape {
     for (x, y, t) in plan.terraces {
         t.place(&mut dim, x, y, &mut shelf_ground);
     }
-    let mut sites = plan.sites;
+    BareTerrain { dim, shelf_ground, sites: plan.sites, bank_sites }
+}
+
+/// Average the prototype's bare elevations over each mainland screen footprint.
+/// Padding for open ocean does not change the terrain sampled on land.
+pub(crate) fn screen_levels(seed: u32, gw: usize, gh: usize, rect: &crate::spatial::Rect) -> Vec<i8> {
+    let dim = bare_terrain(seed, DimKind::Overworld).dim;
+    let mut levels = vec![1; gw * gh];
+    let (width, height) = (rect.x1 - rect.x0 + 1, rect.y1 - rect.y0 + 1);
+    for y in 0..height {
+        let y0 = y * dim.h / height;
+        let y1 = ((y + 1) * dim.h / height).max(y0 + 1);
+        for x in 0..width {
+            let x0 = x * dim.w / width;
+            let x1 = ((x + 1) * dim.w / width).max(x0 + 1);
+            let mut sum = 0;
+            for row in y0..y1 {
+                sum += dim.elev[row * dim.w + x0..row * dim.w + x1].iter().map(|&e| i32::from(e)).sum::<i32>();
+            }
+            let area = ((x1 - x0) * (y1 - y0)) as i32;
+            levels[(rect.y0 + y) * gw + rect.x0 + x] = ((sum + area / 2) / area).max(1) as i8;
+        }
+    }
+    levels
+}
+
+/// Generate bare terrain and classify its traversable cliff rims for inspection.
+pub fn generate(seed: u32, kind: DimKind) -> Landscape {
+    let BareTerrain { mut dim, shelf_ground, mut sites, bank_sites } = bare_terrain(seed, kind);
+    let w = dim.w;
     let rim = open_terrain(&mut dim, &shelf_ground);
     for (i, step) in bank_sites {
         // A taper can put the nominal station inside a wall. Stay on this

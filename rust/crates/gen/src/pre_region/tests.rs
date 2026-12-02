@@ -2,6 +2,14 @@ use super::*;
 use shape::shape::{over_info, thin_at};
 use std::collections::{HashSet, VecDeque};
 
+#[test]
+fn regional_screen_samples_match_the_browser_fixture_including_ocean_padding() {
+    let rect = crate::spatial::Rect { x0: 1, y0: 1, x1: 10, y1: 6 };
+    let levels = screen_levels(2026, 12, 8, &rect);
+    let rows: Vec<String> = levels.chunks(12).map(|row| row.iter().map(|&v| char::from(b'0' + v as u8)).collect()).collect();
+    assert_eq!(rows, ["111111111111", "144321123431", "133321122221", "155321122331", "133221122441", "122221112231", "132221122231", "111111111111"]);
+}
+
 // At a boundary two lower tiles may describe the same plane. Classify by its
 // measured gradient so iteration order at an equal-height tie cannot change a facing.
 fn facing_at(top: f64, lows: &[Low], x: f64, y: f64) -> u8 {

@@ -207,7 +207,14 @@ pub fn build_blueprint(seed: u32, s: &GenSettings) -> Result<Blueprint, String> 
     let mainland = |s: usize| land[s] == 1;
     let land_count: usize = land.iter().map(|&x| usize::from(x)).sum();
     let n = (s.regions as usize).min((land_count as f64 / screens_per_region(s)).floor() as usize).max(1);
-    let base = grow_regions(&mut Rng::new(child_seed(seed, "over")), gw, gh, n, GrowOpts { allowed: Some(&mainland), ..Default::default() });
+    let mut levels = if s.cliffs { crate::pre_region::screen_levels(seed, gw, gh, &rect) } else { vec![1; gw * gh] };
+    let coastal = |sc| neighbours(gw, gh, sc).iter().any(|&t| fill.kind[t] == FILL::OCEAN);
+    for (sc, height) in levels.iter_mut().enumerate() {
+        if land[sc] != 0 && coastal(sc) {
+            *height = 1;
+        }
+    }
+    let base = grow_regions(&mut Rng::new(child_seed(seed, "over")), gw, gh, n, GrowOpts { allowed: Some(&mainland), levels: Some(&levels), ..Default::default() });
     // home is the land screen nearest the bottom middle
     let mut start_screen = 0;
     let mut start_dist = i64::MAX;
@@ -219,32 +226,19 @@ pub fn build_blueprint(seed: u32, s: &GenSettings) -> Result<Blueprint, String> 
         }
     }
     let base_entry = base.cell[start_screen];
-    let not_plains: Vec<_> = BIOMES.iter().filter(|b| b.id != BiomeId::Plains).collect();
-    let mut others = rng.shuffle(&not_plains);
-    let mut used_names: HashSet<String> = HashSet::new();
-    let mut base_themes: Vec<Theme> = Vec::new();
-    for i in 0..base.regions.len() {
-        if others.is_empty() {
-            others = rng.shuffle(&not_plains);
-        }
-        let b = if i as i16 == base_entry { &BIOMES[0] } else { others.pop().unwrap() };
-        let shuffled = rng.shuffle(b.name);
-        let name = shuffled.iter().find(|n| !used_names.contains(**n)).map_or_else(|| format!("{} {i}", b.name[0]), |n| n.to_string());
-        used_names.insert(name.clone());
-        // land that reaches the sea lies on the sea's level, so its coast is a shore and not a cliff;
-        // the high country is inland
-        let picked = if s.cliffs { *rng.pick(b.elev) } else { 1.0 };
-        let coastal = base.regions[i].iter().any(|&sc| neighbours(gw, gh, sc).iter().any(|&t| fill.kind[t] == FILL::OCEAN));
-        base_themes.push(Theme { biome: b.id, elev: if coastal { 1.0 } else { picked }, name, color: b.color.into() });
-    }
+    let mut floors: Vec<f64> = base.regions.iter().map(|screens| {
+        if screens.iter().any(|&sc| coastal(sc)) { return 1.0; }
+        let sum: i32 = screens.iter().map(|&sc| i32::from(levels[sc])).sum();
+        (f64::from(sum) / screens.len() as f64).round()
+    }).collect();
     // At any point where screens meet, at most two heights: where three or more regions of different
     // heights meet, their walls collide and there is no clean way to shape the ground (one wall is cut
     // short, or a stub of top is left over). The highest of three comes down to the next height below
     // it, until no such point is left. (Sea and plain fillers lie at 1, a mountain range at 4; neither moves.)
     if s.cliffs {
-        let level_of = |th: &[Theme], sc: usize| -> f64 {
+        let level_of = |heights: &[f64], sc: usize| -> f64 {
             if base.cell[sc] >= 0 {
-                th[base.cell[sc] as usize].elev
+                heights[base.cell[sc] as usize]
             } else if fill.kind[sc] == FILL::RANGE {
                 4.0
             } else {
@@ -258,7 +252,7 @@ pub fn build_blueprint(seed: u32, s: &GenSettings) -> Result<Blueprint, String> 
                     let scs = [(cy - 1) * gw + cx - 1, (cy - 1) * gw + cx, cy * gw + cx - 1, cy * gw + cx];
                     let mut lv: Vec<f64> = Vec::new();
                     for &sc in &scs {
-                        let l = level_of(&base_themes, sc);
+                        let l = level_of(&floors, sc);
                         if !lv.contains(&l) {
                             lv.push(l);
                         }
@@ -268,18 +262,18 @@ pub fn build_blueprint(seed: u32, s: &GenSettings) -> Result<Blueprint, String> 
                         continue;
                     }
                     let (top, next) = (lv[lv.len() - 1], lv[lv.len() - 2]);
-                    let movable: Vec<usize> = scs.iter().copied().filter(|&sc| base.cell[sc] >= 0 && level_of(&base_themes, sc) == top).collect();
+                    let movable: Vec<usize> = scs.iter().copied().filter(|&sc| base.cell[sc] >= 0 && level_of(&floors, sc) == top).collect();
                     if !movable.is_empty() {
                         for sc in movable {
-                            base_themes[base.cell[sc] as usize].elev = next;
+                            floors[base.cell[sc] as usize] = next;
                         }
                         changed = true;
                         continue;
                     }
                     // (the highest is a fixed range: the regions between come up or down to one of its neighbours' heights)
-                    let mid: Vec<usize> = scs.iter().copied().filter(|&sc| base.cell[sc] >= 0 && level_of(&base_themes, sc) != lv[0] && level_of(&base_themes, sc) != top).collect();
+                    let mid: Vec<usize> = scs.iter().copied().filter(|&sc| base.cell[sc] >= 0 && level_of(&floors, sc) != lv[0] && level_of(&floors, sc) != top).collect();
                     for &sc in &mid {
-                        base_themes[base.cell[sc] as usize].elev = lv[0];
+                        floors[base.cell[sc] as usize] = lv[0];
                     }
                     if !mid.is_empty() {
                         changed = true;
@@ -290,6 +284,29 @@ pub fn build_blueprint(seed: u32, s: &GenSettings) -> Result<Blueprint, String> 
                 break;
             }
         }
+    }
+    let candidates: Vec<_> = BIOMES.iter().filter(|b| b.id != BiomeId::Plains).collect();
+    let mut remaining = rng.shuffle(&candidates);
+    let mut used_names = HashSet::new();
+    let mut base_themes = Vec::new();
+    for (i, screens) in base.regions.iter().enumerate() {
+        let floor = floors[i];
+        let b = if i as i16 == base_entry {
+            &BIOMES[0]
+        } else {
+            if remaining.is_empty() { remaining = rng.shuffle(&candidates); }
+            // Prefer a suitable floor and a region whose relief fits the biome's range.
+            // Shuffling breaks ties, and drawing without replacement retains variety.
+            let best = remaining.iter().enumerate().min_by_key(|(_, b)| {
+                let gap = |level: i8| b.elev.iter().map(|&e| level.abs_diff(e as i8) as usize).min().unwrap();
+                2 * screens.len() * gap(floor as i8) + screens.iter().map(|&sc| gap(levels[sc])).sum::<usize>()
+            }).unwrap().0;
+            remaining.remove(best)
+        };
+        let shuffled = rng.shuffle(b.name);
+        let name = shuffled.iter().find(|n| !used_names.contains(**n)).map_or_else(|| format!("{} {i}", b.name[0]), |n| n.to_string());
+        used_names.insert(name.clone());
+        base_themes.push(Theme { biome: b.id, elev: floor, name, color: b.color.into() });
     }
     // rivers flow downhill over this land; a region cut in two by one becomes two banks
     // (a course that would leave a bank too small to hold anything is not taken; wider rivers need wider

@@ -45,12 +45,21 @@ pub(crate) fn on_portal(lay: &Layout, ctx: &mut Ctx, region: RegionId, p: PId) -
     let is_land: &dyn Fn(usize) -> bool = if lay.is_isle[seed_screen] != 0 { &anywhere } else { &mainland };
     let size = if kind == SubWorld::Under { s.underworld_size } else { s.sky_size };
     let max_regions = (if kind == SubWorld::Under { s.underworld_regions } else { 2 }).min((size / 3).max(1)) as i32;
-    let mut sub = grow_regions(&mut prng, gw, gh, 1, GrowOpts { budget: Some(size as usize), seeds: Some(vec![seed_screen]), allowed: Some(is_land) });
+    // Cave level zero corresponds to surface lowland (level one). Unclaimed
+    // screens under the sea or wilderness use their surface fill elevation.
+    let cave_levels = (kind == SubWorld::Under && s.cave_heights && s.cliffs).then(|| {
+        let themes = lay.themes.borrow();
+        lay.part.cell.iter().enumerate().map(|(sc, &r)| {
+            let above = if r >= 0 { themes[r as usize].elev } else if lay.fill.kind[sc] == FILL::RANGE { 4.0 } else { 1.0 };
+            (above as i8 - 1).max(0)
+        }).collect::<Vec<_>>()
+    });
+    let mut sub = grow_regions(&mut prng, gw, gh, 1, GrowOpts { budget: Some(size as usize), seeds: Some(vec![seed_screen]), allowed: Some(is_land), levels: cave_levels.as_deref() });
     let mut i = 0;
     while i < 6 && max_regions > 1 {
         let n = prng.range(max_regions.min(2), max_regions) as usize;
         let budget = prng.range(size as i32 - 1, size as i32 + 1).max(2) as usize;
-        let try_p = grow_regions(&mut prng, gw, gh, n, GrowOpts { budget: Some(budget), seeds: Some(vec![seed_screen]), allowed: Some(is_land) });
+        let try_p = grow_regions(&mut prng, gw, gh, n, GrowOpts { budget: Some(budget), seeds: Some(vec![seed_screen]), allowed: Some(is_land), levels: cave_levels.as_deref() });
         if connected(&try_p) {
             sub = try_p;
             break;
@@ -84,8 +93,12 @@ pub(crate) fn on_portal(lay: &Layout, ctx: &mut Ctx, region: RegionId, p: PId) -
             k += 1;
         }
         used.insert(name.clone());
-        // cave floors lie at different heights: stairs and drops between cave systems, and water runs downhill
-        let elev = if s.cave_heights && s.cliffs { *prng.pick(if u.id == BiomeId::Flooded { &[0.0, 0.0, 1.0][..] } else { &[0.0, 1.0, 1.0, 2.0][..] }) } else { 0.0 };
+        let elev = cave_levels.as_ref().map_or(0.0, |levels| {
+            let screens = &sub.regions[idx];
+            let sum: i32 = screens.iter().map(|&sc| i32::from(levels[sc])).sum();
+            let floor = (f64::from(sum) / screens.len() as f64).round();
+            (floor + prng.pick(&[-1.0, 0.0, 0.0, 0.0, 0.0, 1.0])).max(0.0)
+        });
         Theme { biome: u.id, elev, name, color: u.color.into() }
     };
     let mut whole: Vec<Theme> = (0..sub.regions.len()).map(&mut theme).collect();

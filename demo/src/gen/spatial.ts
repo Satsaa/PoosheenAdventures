@@ -54,7 +54,7 @@ function finish(gw: number, gh: number, cell: Int16Array, n: number): Partition 
  */
 export function growRegions(
   rng: Rng, gw: number, gh: number, n: number,
-  opts: { budget?: number; seeds?: number[]; allowed?: (s: number) => boolean } = {},
+  opts: { budget?: number; seeds?: number[]; allowed?: (s: number) => boolean; levels?: Int8Array } = {},
 ): Partition {
   const total = gw * gh;
   const cell = new Int16Array(total).fill(-1);
@@ -92,7 +92,14 @@ export function growRegions(
         for (const t of neighbours(gw, gh, s)) if (cell[t] < 0 && allowed(t)) frontier.push(t);
       }
       if (!frontier.length) continue;
-      cell[rng.pick(frontier)] = r;
+      const levels = opts.levels;
+      if (levels) {
+        const anchor = levels[seeds[r]];
+        const gap = Math.min(...frontier.map(t => Math.abs(anchor - levels[t])));
+        cell[rng.pick(frontier.filter(t => Math.abs(anchor - levels[t]) === gap))] = r;
+      } else {
+        cell[rng.pick(frontier)] = r;
+      }
       size[r]++;
       usedCount++;
       grew = true;
