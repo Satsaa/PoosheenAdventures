@@ -1,6 +1,7 @@
 //! Tile-scale topography and surface drainage. Region assignment is a separate
 //! read-only operation. Heights use 256 units per terrain level, with sea at zero.
 mod drainage;
+pub(crate) mod playable;
 mod regions;
 mod shelves;
 pub use shelves::walkable_shelves;
@@ -234,6 +235,17 @@ fn detached_sea_area(bed: &[i16], w: usize, h: usize) -> (usize, usize) {
 }
 
 pub fn generate(seed: u32, width: usize, height: usize) -> Landscape {
+    generate_configured(seed, width, height, None, None)
+}
+
+/// Coastal and discharge controls affect the bed or its drainage before any biome is chosen.
+pub(crate) fn generate_configured(
+    seed: u32,
+    width: usize,
+    height: usize,
+    settings: Option<&pcore::settings::GenSettings>,
+    sea: Option<&pcore::types::Sea>,
+) -> Landscape {
     assert!(width >= 12 && height >= 12);
     let mut bed = relief(seed, width, height);
     let mut coast_rng = Rng::new(child_seed(seed, "visible coast"));
@@ -257,6 +269,26 @@ pub fn generate(seed: u32, width: usize, height: usize) -> Landscape {
                 score = next;
                 bed = candidate;
             }
+        }
+    }
+    if let Some(s) = settings {
+        let shelf_width = (width.min(height) as f64 / 8.0).min(8.0);
+        for (i, z) in bed.iter_mut().enumerate() {
+            let (x, y) = (i % width, i / width);
+            let distances = [y, width - 1 - x, height - 1 - y, x];
+            let coast = distances.iter().copied().min().unwrap() as f64;
+            let adjustment = (s.land_coverage - 0.8) * 4.0 + (4.0 - s.ocean_size as f64) * 0.12 * (-coast / 20.0).exp();
+            let mut height = f64::from(*z) / 256.0 + adjustment;
+            if !s.cliffs && height > 0.0 { height *= 0.60; }
+            if let Some(sides) = sea {
+                // A manual sea edge descends below datum; a land edge rises
+                // above it. Use distance from the edge to taper the shelf.
+                for (d, wet) in distances.into_iter().zip([sides.n, sides.e, sides.s, sides.w]) {
+                    let rise = d as f64 / shelf_width;
+                    height = if wet { height.min(-0.7 + rise) } else { height.max(0.7 - rise) };
+                }
+            }
+            *z = (height * 256.0).round() as i16;
         }
     }
     // Incise tributary valleys *before* fixing the tile heights. Catchment
@@ -284,7 +316,8 @@ pub fn generate(seed: u32, width: usize, height: usize) -> Landscape {
     let mut bed = bend_valleys(&bed, seed, width, height);
     round_high_crests(&mut bed, width, height);
     supported_crests(&mut bed, width, height);
-    let mut map = drainage::finish(bed, width, height);
+    let drain = |bed| drainage::with_streams(bed, width, height, settings.map_or(2, |s| s.rivers), settings.map_or(1, |s| s.river_width));
+    let mut map = drain(bed);
     // Inspect the tile geometry on the actual water surface. Tall cliffs
     // need a deeper face, so a fixed minimum summit width alone is insufficient.
     // Only trim a pinched crest. Recompute its outlets if the sill moved.
@@ -306,7 +339,7 @@ pub fn generate(seed: u32, width: usize, height: usize) -> Landscape {
         if !changed {
             return map;
         }
-        map = drainage::finish(map.bed, width, height);
+        map = drain(map.bed);
     }
 }
 

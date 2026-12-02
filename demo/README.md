@@ -1,24 +1,22 @@
-# Worldgen demo (TypeScript)
+# Playable world generator
 
-A small, runnable prototype of the world generator planned for the Rust/Bevy game.
-It generates the **logic** of a Zelda-like world first (what unlocks what), turns that
-into tile maps, and then re-checks every promise it made.
+The default build embeds the Rust engine in a standalone HTML game. The overworld starts with elevation and drainage. Regions, gates and entrances are then placed on that terrain. The progression solver checks the finished world.
 
 ## Run it
 
 ```sh
 cd demo
 npm install
-npm run build        # writes dist/index.html, a single self-contained page
+npm run build        # builds the Rust/Wasm game into dist/index.html
 npm test             # generator across hundreds of seeds, in Node
 npm run check        # type-check
 ```
 
-Open `dist/index.html` in a browser. No server needed.
+The release build needs the wasm32-unknown-unknown Rust target and the wasm-bindgen CLI version from rust/Cargo.lock. Open `dist/index.html` directly in a browser. Use `node build.mjs --typescript` to build the older TypeScript prototype in `dist/typescript.html`.
 
 ## Terrain atlas
 
-With the Rust target `wasm32-unknown-unknown` installed, run `node build-terrain.mjs` from this directory and open `dist/terrain.html`. This offline atlas runs the tile-scale Rust landscape generator. The left pane shows the bed, including the seabed. The right pane colors land regions with their game biome colors and shows oceans, lakes and rivers. Use the Land color control to compare the biome footprints with elevation. Beach frequency and Marsh frequency range from Off to 4×. The defaults are 2× and 0.5× respectively. Set both to 1× to use the original balance. Reassigning regions keeps the same terrain in memory. The playable demo currently uses its earlier world builder.
+With the Rust target `wasm32-unknown-unknown` installed, run `node build-terrain.mjs` from this directory and open `dist/terrain.html`. This offline atlas runs the tile-scale Rust landscape generator. The left pane shows the bed, including the seabed. The right pane colors land regions with their game biome colors and shows oceans, lakes and rivers. Use the Land color control to compare the biome footprints with elevation. Beach frequency and Marsh frequency range from Off to 4×. The defaults are 2× and 0.5× respectively. Set both to 1× to use the original balance. Reassigning regions keeps the same terrain in memory. The playable Rust game exposes the same frequency controls in World settings.
 
 ## What is where
 

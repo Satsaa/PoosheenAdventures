@@ -175,6 +175,7 @@ macro_rules! gen_settings {
 
 gen_settings! {
     WorldW world_w: u32 = "worldW", WorldH world_h: u32 = "worldH", Regions regions: u32 = "regions",
+    BeachFrequency beach_frequency: f64 = "beachFrequency", MarshFrequency marsh_frequency: f64 = "marshFrequency",
     BorderWobble border_wobble: f64 = "borderWobble", Cliffs cliffs: bool = "cliffs", Scenery scenery: f64 = "scenery",
     LandCoverage land_coverage: f64 = "landCoverage", CoastFromSeed coast_from_seed: bool = "coastFromSeed",
     Landlocked landlocked: f64 = "landlocked",

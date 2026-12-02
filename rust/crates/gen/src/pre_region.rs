@@ -344,6 +344,9 @@ fn projected(seed: u32, width: usize, height: usize) -> Vec<i8> {
 
 pub(crate) fn tile_levels(seed: u32, w: usize, h: usize, ctx: &crate::blueprint::Ctx, under: bool) -> Vec<i8> {
     use crate::spatial::{SH, SW};
+    if let Some(t) = ctx.landscape.as_ref() {
+        return if under { t.cave_elev.clone() } else { t.elev.clone() };
+    }
     let s = &ctx.settings;
     let sea = &ctx.shape.sea;
     let left = usize::from(sea.w) * s.ocean_size as usize * SW;

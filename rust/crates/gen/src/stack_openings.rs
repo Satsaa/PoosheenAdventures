@@ -169,7 +169,7 @@ pub fn carve_openings(ctx: &mut Ctx, st: &mut ST, drop: &mut dyn FnMut(&mut Ctx,
             st.dim.solid[t] = 1;
             let owner = &bp.regions[st.owner[t] as usize];
             let sty = style_of(owner.biome);
-            if let Some(rise) = sty.rim_rise.filter(|&x| x != 0.0) {
+            if let Some(rise) = sty.rim_rise.filter(|&x| x != 0.0 && !(st.dim.kind == DimKind::Overworld && ctx.landscape.is_some())) {
                 st.dim.ground[t] = sty.rim_ground.unwrap();
                 st.dim.elev[t] = st.terrain.as_ref().map_or(owner.elev as i8, |field| field[t]) + rise as i8;
             } else {
@@ -195,7 +195,7 @@ pub fn carve_openings(ctx: &mut Ctx, st: &mut ST, drop: &mut dyn FnMut(&mut Ctx,
             // either side is deck already, not a path along a bare edge)
             let across = if c.d == 0 || c.d == 2 { 1 } else { w };
             let over_water = [j - across, j + across].iter().any(|&t| st.river[t] != 0 && f64::from(st.dim.elev[t]) < side.elev);
-            st.dim.ground[j] = if op.gate == GateKind::Water {
+            st.dim.ground[j] = if op.gate == GateKind::Water && (ctx.landscape.is_none() || bp.kind != DimKind::Overworld) {
                 T::WATER
             } else if st.river[j] != 0 || over_water || bp.kind == DimKind::Sky {
                 T::PLANK
@@ -215,6 +215,9 @@ pub fn carve_openings(ctx: &mut Ctx, st: &mut ST, drop: &mut dyn FnMut(&mut Ctx,
         let climb = st.terrain.is_none() && ra.elev != rb.elev && op.one_way != Some(true) && last_a + 1 < c.path.len();
         let mut wide = false;
         let mut gate = c.path[last_a];
+        if op.gate == GateKind::Water && ctx.landscape.is_some() && bp.kind == DimKind::Overworld {
+            st.dim.ground[gate] = T::WATER;
+        }
         let (pa, pb) = (c.pa, c.pb);
         let path = c.path.clone();
         if climb && c.d == 0 && rb.elev > ra.elev {

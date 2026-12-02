@@ -279,6 +279,16 @@ fn place_feature(
                     pts.entry(rid).or_default().push(a);
                 }
             }
+            let mut radius = 1;
+            if at.is_none() && !optional && (st.terrain.is_some() || st2.terrain.is_some()) {
+                // A vertical passage only needs one reachable landing on each terrace.
+                radius = 0;
+                at = find_block(st, r.idx, &mut Vec::new(), 0, 0, 0, 0, None);
+                to = find_block(st2, other.idx, &mut Vec::new(), 0, 0, 0, 0, None);
+                if let Some(a) = at {
+                    pts.entry(rid).or_default().push(a);
+                }
+            }
             let (Some(at), Some(to)) = (at, to) else {
                 if optional {
                     drop(ctx, edge_id);
@@ -287,8 +297,8 @@ fn place_feature(
                 }
                 return;
             };
-            reserve(st, at.0 - 1, at.1 - 1, at.0 + 1, at.1 + 1);
-            reserve(st2, to.0 - 1, to.1 - 1, to.0 + 1, to.1 + 1);
+            reserve(st, at.0 - radius, at.1 - radius, at.0 + radius, at.1 + radius);
+            reserve(st2, to.0 - radius, to.1 - radius, to.0 + radius, to.1 + radius);
             pts.entry(*other).or_default().push(to);
             let mut here = entrance(format!("v.{edge_id}"), at.0, at.1, label, style.name(), req, edge_id, None);
             here.to = Some(DimPos { dim: st2.dim.id.clone(), x: to.0 as f64, y: to.1 as f64 });

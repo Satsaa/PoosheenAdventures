@@ -31,7 +31,8 @@ const profile = fast ? 'dev-wasm' : 'release-wasm';
 run('cargo', ['build', '-q', '-p', 'web', '--target', 'wasm32-unknown-unknown', '--profile', profile]);
 const raw = join(root, `target/wasm32-unknown-unknown/${profile}/web.wasm`);
 mkdirSync(out, { recursive: true });
-run('wasm-bindgen', ['--target', 'web', '--no-typescript', '--out-dir', out, '--out-name', 'web', raw]);
+const localBindgen = join(root, '.tools/wasm-bindgen');
+run(existsSync(localBindgen) ? localBindgen : 'wasm-bindgen', ['--target', 'web', '--no-typescript', '--out-dir', out, '--out-name', 'web', raw]);
 let wasm = join(out, 'web_bg.wasm');
 const sizes = [`rust ${kB(raw)}`, `bindgen ${kB(wasm)}`];
 

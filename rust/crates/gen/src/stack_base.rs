@@ -137,9 +137,10 @@ pub fn init_stack(ctx: &Ctx, si: usize, gw: usize, gh: usize, seed: u32, terrain
     let (w, h) = (gw * SW, gh * SH);
     let n = w * h;
     let dim = new_dim(&bp.id, &bp.name, bp.kind, w, h, SW, SH, Some(bp.stack));
+    let physical = ctx.landscape.as_deref().filter(|_| bp.kind == DimKind::Overworld);
     let mut st = ST {
         si,
-        terrain: (ctx.settings.cliffs && (bp.kind == DimKind::Overworld || bp.kind == DimKind::Underworld && ctx.settings.cave_heights))
+        terrain: (bp.kind == DimKind::Overworld || bp.kind == DimKind::Underworld && ctx.settings.cave_heights)
             .then(|| crate::pre_region::tile_levels(terrain_seed, w, h, ctx, bp.kind == DimKind::Underworld)),
         dim,
         rng: Rng::new(child_seed(seed, &format!("tiles{}", bp.id))),
@@ -182,50 +183,54 @@ pub fn init_stack(ctx: &Ctx, si: usize, gw: usize, gh: usize, seed: u32, terrain
     // region is cut off diagonally, half a block along each side. A corner that sticks out and the
     // corner that goes in next to it are cut the same way, so blocks that step diagonally become one
     // straight 45 degree line, and a shallower slope becomes straight runs joined by 45 degree runs.
-    const Q: usize = 4;
-    let (qw, qh) = (w.div_ceil(Q), h.div_ceil(Q));
-    let mut qs = vec![0usize; qw * qh];
-    let seed2 = seed ^ 0x51ed;
-    for by in 0..qh {
-        for bx in 0..qw {
-            let x = (w - 1).min(bx * Q + Q / 2) as f64;
-            let y = (h - 1).min(by * Q + Q / 2) as f64;
-            let wx = x + (value_noise(seed, x / 9.0, y / 9.0) - 0.5) * 2.0 * a;
-            let wy = y + (value_noise(seed2, x / 9.0, y / 9.0) - 0.5) * 2.0 * a;
-            let sx = ((gw - 1) as f64).min((wx / SW as f64).floor()).max(0.0);
-            let sy = ((gh - 1) as f64).min((wy / SH as f64).floor()).max(0.0);
-            qs[by * qw + bx] = sy as usize * gw + sx as usize;
-        }
-    }
-    let q_at = |bx: i64, by: i64| qs[(by.clamp(0, qh as i64 - 1) as usize) * qw + bx.clamp(0, qw as i64 - 1) as usize];
-    for y in 0..h {
-        for x in 0..w {
-            let (bx, by) = (x / Q, y / Q);
-            let (u, v) = (x - bx * Q, y - by * Q);
-            let mut s = q_at(bx as i64, by as i64);
-            // the nearest corner of the block, and how far in from it this tile is
-            let cx: i64 = if u < Q / 2 { -1 } else { 1 };
-            let cy: i64 = if v < Q / 2 { -1 } else { 1 };
-            let du = if cx < 0 { u as f64 + 0.5 } else { Q as f64 - u as f64 - 0.5 };
-            let dv = if cy < 0 { v as f64 + 0.5 } else { Q as f64 - v as f64 - 0.5 };
-            if du + dv < (Q / 2) as f64 {
-                let hs = q_at(bx as i64 + cx, by as i64);
-                let vs = q_at(bx as i64, by as i64 + cy);
-                if cell(hs) == cell(vs) && cell(hs) != cell(s) {
-                    s = hs;
-                }
+    if let Some(t) = physical {
+        st.owner.0.clone_from(&t.owner);
+    } else {
+        const Q: usize = 4;
+        let (qw, qh) = (w.div_ceil(Q), h.div_ceil(Q));
+        let mut qs = vec![0usize; qw * qh];
+        let seed2 = seed ^ 0x51ed;
+        for by in 0..qh {
+            for bx in 0..qw {
+                let x = (w - 1).min(bx * Q + Q / 2) as f64;
+                let y = (h - 1).min(by * Q + Q / 2) as f64;
+                let wx = x + (value_noise(seed, x / 9.0, y / 9.0) - 0.5) * 2.0 * a;
+                let wy = y + (value_noise(seed2, x / 9.0, y / 9.0) - 0.5) * 2.0 * a;
+                let sx = ((gw - 1) as f64).min((wx / SW as f64).floor()).max(0.0);
+                let sy = ((gh - 1) as f64).min((wy / SH as f64).floor()).max(0.0);
+                qs[by * qw + bx] = sy as usize * gw + sx as usize;
             }
-            if any_blocky {
-                let plain = (y / SH) * gw + x / SW;
-                if is_blocky(plain) || is_blocky(s) {
-                    s = plain;
-                }
-            }
-            scr[y * w + x] = s;
-            st.owner[y * w + x] = cell(s);
         }
+        let q_at = |bx: i64, by: i64| qs[(by.clamp(0, qh as i64 - 1) as usize) * qw + bx.clamp(0, qw as i64 - 1) as usize];
+        for y in 0..h {
+            for x in 0..w {
+                let (bx, by) = (x / Q, y / Q);
+                let (u, v) = (x - bx * Q, y - by * Q);
+                let mut s = q_at(bx as i64, by as i64);
+                // the nearest corner of the block, and how far in from it this tile is
+                let cx: i64 = if u < Q / 2 { -1 } else { 1 };
+                let cy: i64 = if v < Q / 2 { -1 } else { 1 };
+                let du = if cx < 0 { u as f64 + 0.5 } else { Q as f64 - u as f64 - 0.5 };
+                let dv = if cy < 0 { v as f64 + 0.5 } else { Q as f64 - v as f64 - 0.5 };
+                if du + dv < (Q / 2) as f64 {
+                    let hs = q_at(bx as i64 + cx, by as i64);
+                    let vs = q_at(bx as i64, by as i64 + cy);
+                    if cell(hs) == cell(vs) && cell(hs) != cell(s) {
+                        s = hs;
+                    }
+                }
+                if any_blocky {
+                    let plain = (y / SH) * gw + x / SW;
+                    if is_blocky(plain) || is_blocky(s) {
+                        s = plain;
+                    }
+                }
+                scr[y * w + x] = s;
+                st.owner[y * w + x] = cell(s);
+            }
+        }
+        mark_rivers(ctx, &mut st, &scr, gw, river_width);
     }
-    mark_rivers(ctx, &mut st, &scr, gw, river_width);
     let reg = st.owner.clone();
     let (wi, hi) = (w as i64, h as i64);
 
@@ -238,6 +243,11 @@ pub fn init_stack(ctx: &Ctx, si: usize, gw: usize, gh: usize, seed: u32, terrain
             }
             for (dx, dy) in N8 {
                 let (nx, ny) = (x + dx, y + dy);
+                if physical.is_some_and(|t| {
+                    nx >= 0 && ny >= 0 && nx < wi && ny < hi && matches!(t.water[(ny * wi + nx) as usize], crate::landscape::LAKE | crate::landscape::RIVER)
+                }) {
+                    continue;
+                }
                 if nx < 0 || ny < 0 || nx >= wi || ny >= hi || reg[(ny * wi + nx) as usize] != reg[i] {
                     st.border[i] = 1;
                     break;
@@ -340,7 +350,7 @@ pub fn init_stack(ctx: &Ctx, si: usize, gw: usize, gh: usize, seed: u32, terrain
                 }
             }
         }
-    } else if bp.kind == DimKind::Overworld {
+    } else if bp.kind == DimKind::Overworld && physical.is_none() {
         let level_at = |j: usize| -> f64 {
             if st.river[j] != 0 && river_level[j] != 127 {
                 f64::from(river_level[j])
@@ -378,7 +388,7 @@ pub fn init_stack(ctx: &Ctx, si: usize, gw: usize, gh: usize, seed: u32, terrain
         st.border = border;
     }
     // built walls are thick enough to carry their faces, and every outward corner carries a tower
-    if any_blocky {
+    if any_blocky && physical.is_none() {
         for y in 0..hi {
             for x in 0..wi {
                 let i = (y * wi + x) as usize;
@@ -420,6 +430,27 @@ pub fn init_stack(ctx: &Ctx, si: usize, gw: usize, gh: usize, seed: u32, terrain
                                 st.border[y * w + x] = 1;
                             }
                         }
+                    }
+                }
+            }
+        }
+    }
+
+    let mut masonry = vec![false; if physical.is_some() && any_blocky { n } else { 0 }];
+    if let Some(t) = physical {
+        for (r, _) in regions.iter().enumerate().filter(|(r, _)| blocky[*r]) {
+            if let Some((x0, y0, side)) = t.yards[r] {
+                for y in 0..side {
+                    for x in 0..side {
+                        if x >= 4 && x + 4 < side && y >= 6 && y + 6 < side {
+                            continue;
+                        }
+                        if y + 6 >= side && x.abs_diff(side / 2) < 2 {
+                            continue;
+                        }
+                        let i = (y0 + y) * w + x0 + x;
+                        masonry[i] = true;
+                        st.border[i] = 1;
                     }
                 }
             }
@@ -502,6 +533,16 @@ pub fn init_stack(ctx: &Ctx, si: usize, gw: usize, gh: usize, seed: u32, terrain
                 st.dim.elev[i] = if sky { 0 } else { st.terrain.as_ref().map_or(1, |field| field[i] + 1) };
                 continue;
             }
+            if let Some(t) = physical {
+                st.dim.elev[i] = t.elev[i];
+                st.fill_at[i] = t.bodies[i];
+                st.dim.ground[i] = match t.water[i] {
+                    crate::landscape::OCEAN => T::DEEP,
+                    crate::landscape::DRY => style_of(t.biome[i]).ground,
+                    _ => T::WATER,
+                };
+                continue;
+            }
             // outside the land: whatever filler region this screen belongs to
             let kind = bp.fill.as_ref().map_or(FILL::OCEAN, |f| f.kind[scr[i]]);
             st.fill_at[i] = bp.fill.as_ref().map_or(-1, |f| f.of[scr[i]]);
@@ -554,7 +595,11 @@ pub fn init_stack(ctx: &Ctx, si: usize, gw: usize, gh: usize, seed: u32, terrain
         if st.border[i] == BANK {
             continue; // (a ledge over water: the floor itself, closed)
         }
-        if let Some(rg) = sty.rim_ground {
+        if physical.is_some() && blocky[r as usize] && !masonry[i] {
+            st.dim.deco[i] = D::ROCK;
+        } else if physical.is_some() && sty.rim_ground == Some(T::DEEP) {
+            st.dim.deco[i] = D::REED;
+        } else if let Some(rg) = sty.rim_ground {
             st.dim.ground[i] = rg;
             // (a cave region's wall stands one level above its own floor: a lower region beside it has
             // its own lower wall, and the step between the two is a face as deep as the levels it falls)
@@ -572,6 +617,23 @@ pub fn init_stack(ctx: &Ctx, si: usize, gw: usize, gh: usize, seed: u32, terrain
             }
         } else {
             st.dim.deco[i] = st.rng.pick_opt(sty.rim).copied().unwrap_or(0);
+        }
+    }
+    if let Some(t) = physical {
+        for i in 0..n {
+            if st.owner[i] >= 0
+                && !blocky[st.owner[i] as usize]
+                && st.dim.ground[i] == style_of(regions[st.owner[i] as usize].biome).ground
+                && regions[st.owner[i] as usize].biome != pcore::types::BiomeId::Town
+            {
+                st.dim.ground[i] = style_of(t.biome[i]).ground;
+            }
+        }
+        crate::landscape::playable::water_reaches(t, &mut st);
+        for (i, direction) in st.flow.iter_mut().enumerate() {
+            if t.water[i] == crate::landscape::RIVER {
+                *direction = t.downstream[i];
+            }
         }
     }
     if !st.segs.is_empty() {

@@ -139,7 +139,8 @@ pub fn build_stack(ctx: &mut Ctx, spec: StackSpec) -> Result<usize, String> {
         let b = rid(*by_id.get(&le.b).unwrap());
         let gate = GateSpec { gate: le.gate, req: le.req.clone(), spends: le.spends.clone(), label: le.label.clone() };
         let sea_edge = le.sea == Some(true);
-        if !sea_edge && kind != DimKind::Sky && !ctx.region(a).barren && !ctx.region(b).barren && rng.chance(ctx.settings.tunnels) {
+        let separated = kind == DimKind::Overworld && ctx.landscape.as_ref().is_some_and(|t| t.tunnels.contains(&(a.idx.min(b.idx), a.idx.max(b.idx))));
+        if !sea_edge && (separated || kind != DimKind::Sky && !ctx.region(a).barren && !ctx.region(b).barren && rng.chance(ctx.settings.tunnels)) {
             // not a gap in the border but a cave under it, with a mouth on either side and the gate inside
             tunnel(ctx, &mut rng, a, b, &gate);
             let he = HEdge { a: ctx.region(a).id.clone(), b: ctx.region(b).id.clone(), req: le.req.clone(), gate: le.gate, one_way: None };

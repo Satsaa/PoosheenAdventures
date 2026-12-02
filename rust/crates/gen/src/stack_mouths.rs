@@ -127,6 +127,7 @@ pub(crate) fn rim_alcove(st: &mut ST, r: usize, f: &Feature) -> bool {
             let (cu, gu) = (c as usize, g as usize);
             // the chest stands on level ground: try the alcove's floor, and leave it if a face would run under the chest
             if st.terrain.as_ref().is_some_and(|bed| bed[cu] != st.dim.elev[gu]) {continue;}
+            if st.terrain.as_ref().is_some_and(|field| field[cu] != field[gu]) { continue; }
             let was = (st.dim.solid[cu], st.dim.ground[cu], st.dim.elev[cu]);
             st.dim.solid[cu] = 0;
             st.dim.ground[cu] = st.dim.ground[gu];
@@ -257,6 +258,18 @@ pub(crate) fn build_dock(ctx: &Ctx, st: &mut ST, r: usize, filler: usize, ferry:
             }
             if !ok {
                 continue;
+            }
+            // On a headland the approach can run along the back of a cliff.
+            // Keep the full face beside the pier, including its second south row.
+            if let Some(t) = &ctx.landscape {
+                let supported = rim.iter().all(|&tile| {
+                    let step = (dy + dx * w) as isize;
+                    [-step, step].into_iter().all(|side| {
+                        let shift = |n: isize| tile.checked_add_signed(side * n).filter(|&j| j < t.elev.len() && (j % st.w).abs_diff(tile % st.w) <= 2);
+                        (1..=2).all(|n| shift(n).is_some_and(|j| t.elev[j] >= t.elev[tile]))
+                    })
+                });
+                if !supported { continue; }
             }
             st.reserved[((y + 2 * dy) * w + x + 2 * dx) as usize] = 1;
             for &i in rim.iter().chain(pier.iter()) {

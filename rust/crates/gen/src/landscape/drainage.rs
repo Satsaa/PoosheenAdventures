@@ -61,7 +61,11 @@ pub(super) fn route(bed: &[i16], w: usize, h: usize) -> Drainage {
     Drainage { spill, next, area }
 }
 
+#[cfg(test)]
 pub(super) fn finish(bed: Vec<i16>, w: usize, h: usize) -> Landscape {
+    with_streams(bed, w, h, 2, 1)
+}
+pub(super) fn with_streams(bed: Vec<i16>, w: usize, h: usize, rivers: u32, width_scale: u32) -> Landscape {
     let n = bed.len();
     let Drainage { spill, next, area } = route(&bed, w, h);
     let mut water = vec![DRY; n];
@@ -89,7 +93,7 @@ pub(super) fn finish(bed: Vec<i16>, w: usize, h: usize) -> Landscape {
     }
     // Accumulated runoff identifies tributaries. Width grows with upstream
     // area. The banks bound inundation at the channel's own surface height.
-    let threshold = (n as u32 / 310).clamp(42, 300);
+    let threshold = if rivers == 0 { u32::MAX } else { ((n as u32 / 310).clamp(42, 300) * 2 / rivers).max(10) };
     let mut surface = spill.clone();
     for i in 0..n {
         if area[i] >= threshold && water[i] == DRY {
@@ -114,7 +118,7 @@ pub(super) fn finish(bed: Vec<i16>, w: usize, h: usize) -> Landscape {
         if area[i] < threshold || bed[i] != spill[i] || water[i] != RIVER {
             continue;
         }
-        let width = ((f64::from(area[i]) / f64::from(threshold)).sqrt() * 0.55) as usize;
+        let width = ((f64::from(area[i]) / f64::from(threshold)).sqrt() * 0.55 * f64::from(width_scale)) as usize;
         let d = next[i].unwrap_or(i);
         let horizontal = d / w != i / w;
         for sign in [-1, 1] {

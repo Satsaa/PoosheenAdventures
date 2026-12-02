@@ -102,8 +102,10 @@ pub(crate) fn realise_placement(bp: &mut Blueprint, seed: u32, placement: u32, c
         // the walls are settled now, on the bare terrain, before anything is placed: every building,
         // object and prop then goes onto ground that already has its final shape
         if st.terrain.is_some() {
-            crate::settle::sea_level(&mut st.dim, true);
-            crate::terrain_routes::fit_coast(&mut st);
+            if st.dim.kind != DimKind::Overworld || bp.ctx.landscape.is_none() {
+                crate::settle::sea_level(&mut st.dim, true);
+                crate::terrain_routes::fit_coast(&mut st);
+            }
             crate::terrain_routes::shape_routes(&mut st);
         } else {
             let barriers = &st.barriers;

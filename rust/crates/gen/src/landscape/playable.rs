@@ -1,0 +1,533 @@
+//! Tile ownership for the playable world. Screens summarize physical regions
+//! for placing buildings and vertical connections. They never paint the coast.
+use super::{adjacent, generate_configured, level, place_regions_with_frequency, BiomeFrequency, DRY, OCEAN};
+use crate::spatial::{self, Adj, Fill, Filler, Partition, FILL, SH, SW};
+use canon::{I16a, I8a};
+use pcore::settings::GenSettings;
+use pcore::types::{BiomeId, Sea};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
+
+#[derive(Debug)]
+pub struct PlayableTerrain {
+    pub owner: Vec<i16>,
+    pub biome: Vec<BiomeId>,
+    pub elev: Vec<i8>,
+    pub cave_elev: Vec<i8>,
+    pub cave_levels: Vec<i8>,
+    pub water: Vec<u8>,
+    pub downstream: Vec<u8>,
+    pub bodies: Vec<i16>,
+    pub fill: Fill,
+    pub part: Partition,
+    pub region_types: Vec<BiomeId>,
+    pub levels: Vec<i8>,
+    pub yards: Vec<Option<(usize, usize, usize)>>,
+    pub tunnels: HashSet<(usize, usize)>,
+    pub sea: Sea,
+    pub island_routes: Vec<(usize, usize, usize)>,
+}
+/// At small map sizes a valid coastline can leave only slivers of land.
+/// Choose a seed variation with room for doors before assigning any regions.
+fn playable_bed(seed: u32, w: usize, h: usize, settings: &GenSettings, sea: Option<&Sea>) -> super::Landscape {
+    let candidate = |seed| generate_configured(seed, w, h, Some(settings), sea);
+    let room = |map: &super::Landscape| {
+        (0..w * h)
+            .filter(|&i| {
+                let (x, y) = (i % w, i / w);
+                x >= 2
+                    && y >= 2
+                    && x + 2 < w
+                    && y + 2 < h
+                    && map.water[i] == DRY
+                    && [i - w - 1, i - w, i - w + 1, i - 1, i + 1, i + w - 1, i + w, i + w + 1]
+                        .into_iter()
+                        .all(|j| map.water[j] == DRY && level(map.surface[j]) == level(map.surface[i]))
+            })
+            .take(220)
+            .count()
+    };
+    let mut best = candidate(seed);
+    let mut capacity = room(&best);
+    for pass in 1..=16 {
+        if capacity >= 220 {
+            break;
+        }
+        let next = candidate(pcore::rng::child_seed(seed, &format!("playable-coast-{pass}")));
+        let available = room(&next);
+        if available > capacity {
+            best = next;
+            capacity = available;
+        }
+    }
+    best
+}
+
+/// The cave floor follows the rock bed under lakes and streams. A narrow
+/// water surface can fit between banks where a solid rock ridge cannot.
+pub(crate) fn cave_floor(map: &super::Landscape) -> Vec<i8> {
+    let mut dim = super::shelves::tile_geometry(map);
+    dim.kind = pcore::types::DimKind::Underworld;
+    dim.ground.fill(content::T::CAVE);
+    dim.solid.fill(1);
+    for (z, &bed) in dim.elev.iter_mut().zip(&map.bed) {
+        *z = (level(bed) - 1).max(0);
+    }
+    loop {
+        let mut changed = false;
+        for i in 0..dim.elev.len() {
+            for (a, b, _) in shape::shape::thin_pairs(&dim, i, 0.0) {
+                let sill = dim.elev[a].max(dim.elev[b]);
+                if sill < dim.elev[i] {
+                    dim.elev[i] = sill;
+                    changed = true;
+                }
+            }
+        }
+        if !changed {
+            return dim.elev.0;
+        }
+    }
+}
+
+impl PlayableTerrain {
+    pub fn new(seed: u32, placement: u32, gw: usize, gh: usize, s: &GenSettings) -> Self {
+        let (w, h) = (gw * SW, gh * SH);
+        let manual = (!s.coast_from_seed).then(|| {
+            let mut rng = pcore::rng::Rng::new(pcore::rng::child_seed(seed, "shape"));
+            Sea {
+                n: rng.next() >= s.landlocked,
+                e: rng.next() >= s.landlocked,
+                s: rng.next() >= s.landlocked,
+                w: rng.next() >= s.landlocked,
+            }
+        });
+        let map = playable_bed(seed, w, h, s, manual.as_ref());
+        let (ids, types) = place_regions_with_frequency(
+            &map,
+            placement,
+            s.regions.saturating_sub(1) as usize,
+            BiomeFrequency { beach: s.beach_frequency, marsh: s.marsh_frequency },
+        );
+        let biome: Vec<_> = ids.iter().map(|&id| types[id as usize].unwrap_or(BiomeId::Lake)).collect();
+        let elev: Vec<_> = map.surface.iter().map(|&z| level(z).max(0)).collect();
+        let cave_elev = cave_floor(&map);
+        let mut cave_levels = vec![0i32; gw * gh];
+        let mut votes = vec![BTreeMap::<u32, usize>::new(); gw * gh];
+        let mut wet_votes = votes.clone();
+        let mut sizes = vec![0; types.len()];
+        let mut levels = vec![0i32; gw * gh];
+        for (i, &id) in ids.iter().enumerate() {
+            let sc = (i / w / SH) * gw + (i % w / SW);
+            levels[sc] += i32::from(elev[i]);
+            cave_levels[sc] += i32::from(cave_elev[i]);
+            if map.water[i] == DRY {
+                *votes[sc].entry(id).or_default() += 1;
+                sizes[id as usize] += 1;
+            } else if map.water[i] == OCEAN {
+                *wet_votes[sc].entry(id).or_default() += 1;
+            }
+        }
+        let screen_means = |sums: Vec<i32>| {
+            sums.into_iter().map(|v| ((v + (SW * SH / 2) as i32) / (SW * SH) as i32) as i8).collect()
+        };
+        let levels = screen_means(levels);
+        let cave_levels = screen_means(cave_levels);
+        let strongest = |v: &BTreeMap<u32, usize>| v.iter().max_by_key(|(_, n)| *n).map(|(&id, &n)| (id, n));
+        let winner: Vec<_> = votes.iter().map(strongest).collect();
+        // Keep enough interior for doors, buildings and progression items.
+        let mut roots = Vec::new();
+        for &(id, n) in winner.iter().flatten() {
+            if n >= SW * SH / 2 && sizes[id as usize] >= 150 && !roots.contains(&id) {
+                roots.push(id);
+            }
+        }
+        if roots.is_empty() {
+            roots.push(sizes.iter().enumerate().max_by_key(|(_, n)| *n).unwrap().0 as u32);
+        }
+        roots.sort_unstable_by_key(|&id| std::cmp::Reverse(sizes[id as usize]));
+        roots.truncate(s.regions.max(1) as usize);
+        let by_id: HashMap<_, _> = roots.iter().enumerate().map(|(i, &r)| (r, i as i16)).collect();
+        let region_types = roots.iter().map(|&r| types[r as usize].unwrap_or(BiomeId::Plains)).collect();
+        let mut owner = vec![-1; w * h];
+        let mut queue = VecDeque::new();
+        for (i, id) in ids.iter().enumerate() {
+            if let Some(&r) = by_id.get(id) {
+                owner[i] = r;
+                queue.push_back(i);
+            }
+        }
+        // Fold small contiguous patches into a playable neighbor, retaining
+        // their local biome material. Offshore rocks retain their actual bed.
+        while let Some(i) = queue.pop_front() {
+            for j in adjacent(i, w, w * h) {
+                if owner[j] < 0 && map.water[j] == DRY {
+                    owner[j] = owner[i];
+                    queue.push_back(j);
+                }
+            }
+        }
+        // A castle needs a level yard and enough rock to support its walls.
+        let mut square = vec![0usize; w * h];
+        let mut best = vec![(0usize, 0usize); roots.len()];
+        for (i, &r) in owner.iter().enumerate() {
+            if r < 0 {
+                continue;
+            }
+            let mut size = 1;
+            if i >= w
+                && i % w > 0
+                && [i - 1, i - w, i - w - 1].iter().all(|&j| owner[j] == r && elev[j] == elev[i])
+            {
+                size += square[i - 1].min(square[i - w]).min(square[i - w - 1]);
+            }
+            square[i] = size;
+            if size > best[r as usize].0 {
+                best[r as usize] = (size, i);
+            }
+        }
+        let yards = best
+            .into_iter()
+            .map(|(size, i)| {
+                if size < 23 {
+                    return None;
+                }
+                let side = (size - 4).min(36);
+                Some((i % w + 1 - (size + side) / 2, i / w + 1 - (size + side) / 2, side))
+            })
+            .collect();
+        let mut cell = I16a(vec![-1; gw * gh]);
+        for (sc, v) in votes.iter().enumerate() {
+            if let Some((&id, _)) = v.iter().filter(|(id, _)| by_id.contains_key(id)).max_by_key(|(_, n)| *n) {
+                cell[sc] = by_id[&id];
+            }
+        }
+        let mut part = spatial::finish(gw, gh, cell, roots.len());
+        // Real tile contacts determine which edges can receive outdoor gates.
+        let mut contacts = BTreeMap::<(usize, usize), usize>::new();
+        for (i, &a) in owner.iter().enumerate() {
+            if a < 0 {
+                continue;
+            }
+            for j in adjacent(i, w, w * h) {
+                let b = owner[j];
+                if b > a {
+                    *contacts.entry((a as usize, b as usize)).or_default() += 1;
+                }
+            }
+        }
+        part.adj = contacts.iter().map(|(&(a, b), &len)| Adj { a, b, len }).collect();
+        let mut tunnels: HashSet<_> = contacts.iter().filter(|(_, n)| **n < 18).map(|(&k, _)| k).collect();
+        // Connect separated landmasses through the nearest pair of shores.
+        // The mouths are independent placements carrying the original lock.
+        let mut fronts = owner.clone();
+        let mut dist = vec![0u32; w * h];
+        queue.extend((0..w * h).filter(|&i| owner[i] >= 0 && adjacent(i, w, w * h).any(|j| owner[j] < 0)));
+        let mut gaps = BTreeMap::new();
+        while let Some(i) = queue.pop_front() {
+            for j in adjacent(i, w, w * h) {
+                if fronts[j] < 0 {
+                    fronts[j] = fronts[i];
+                    dist[j] = dist[i] + 1;
+                    queue.push_back(j);
+                } else if fronts[j] != fronts[i] {
+                    let pair = (fronts[i].min(fronts[j]) as usize, fronts[i].max(fronts[j]) as usize);
+                    let d = dist[i] + dist[j];
+                    gaps.entry(pair).and_modify(|v: &mut u32| *v = (*v).min(d)).or_insert(d);
+                }
+            }
+        }
+        let mut groups: Vec<_> = (0..roots.len()).collect();
+        let mut join = |a: usize, b: usize| {
+            let old = groups[b];
+            let new = groups[a];
+            if old == new {
+                return false;
+            }
+            for g in &mut groups {
+                if *g == old {
+                    *g = new;
+                }
+            }
+            true
+        };
+        for &(a, b) in contacts.keys() {
+            join(a, b);
+        }
+        let mut gaps: Vec<_> = gaps.into_iter().collect();
+        gaps.sort_by_key(|x| x.1);
+        for ((a, b), _) in gaps {
+            if join(a, b) {
+                part.adj.push(Adj { a, b, len: 1 });
+                tunnels.insert((a, b));
+            }
+        }
+        let mut fill =
+            Fill { kind: I8a(vec![FILL::LAND; gw * gh]), of: I16a(vec![-1; gw * gh]), list: vec![], names: None };
+        let mut seas = HashMap::new();
+        let mut bodies = vec![-1; w * h];
+        for (i, &id) in ids.iter().enumerate() {
+            if map.water[i] != OCEAN {
+                continue;
+            }
+            let n = seas.len();
+            let f = *seas.entry(id).or_insert(n);
+            if f == fill.list.len() {
+                fill.list.push(Filler { kind: FILL::OCEAN, screens: vec![] });
+            }
+            bodies[i] = f as i16;
+        }
+        for (sc, v) in wet_votes.iter().enumerate() {
+            for id in v.keys() {
+                fill.list[seas[id]].screens.push(sc);
+            }
+            if let Some((id, _)) = strongest(v) {
+                fill.kind[sc] = FILL::OCEAN;
+                fill.of[sc] = seas[&id] as i16;
+            }
+        }
+        let sea = Sea {
+            n: (0..w).any(|i| bodies[i] >= 0),
+            s: (w * (h - 1)..w * h).any(|i| bodies[i] >= 0),
+            w: (0..h).any(|y| bodies[y * w] >= 0),
+            e: (0..h).any(|y| bodies[y * w + w - 1] >= 0),
+        };
+        let downstream = map
+            .downstream
+            .iter()
+            .enumerate()
+            .map(|(i, j)| {
+                if map.water[i] == DRY {
+                    0
+                } else {
+                    match *j {
+                        Some(j) if j + w == i => 1,
+                        Some(j) if j == i + 1 => 2,
+                        Some(j) if j == i + w => 3,
+                        Some(_) => 4,
+                        None => 0,
+                    }
+                }
+            })
+            .collect();
+        let island_routes = island_routes(w, &bodies, &owner, &part, s);
+        Self {
+            island_routes,
+            cave_elev,
+            cave_levels,
+            yards,
+            owner,
+            biome,
+            elev,
+            water: map.water,
+            downstream,
+            bodies,
+            fill,
+            part,
+            region_types,
+            levels,
+            tunnels,
+            sea,
+        }
+    }
+}
+
+/// A ferry can replace a tunnel when the destination is a genuine offshore
+/// landmass and both it and the mainland have room for a pier on the same sea.
+fn island_routes(
+    w: usize,
+    sea: &[i16],
+    owner: &[i16],
+    part: &Partition,
+    s: &GenSettings,
+) -> Vec<(usize, usize, usize)> {
+    if s.islands == 0 {
+        return vec![];
+    }
+    let h = sea.len() / w;
+    let mut visited = vec![false; sea.len()];
+    let mut sites = vec![BTreeMap::<i16, usize>::new(); part.regions.len()];
+    let mut mainland = vec![false; part.regions.len()];
+    let mut islands = Vec::new();
+    for start in 0..sea.len() {
+        if sea[start] >= 0 || visited[start] {
+            continue;
+        }
+        visited[start] = true;
+        let mut shore = false;
+        let mut regions = std::collections::BTreeSet::new();
+        let mut land = VecDeque::from([start]);
+        let mut area = 0usize;
+        while let Some(i) = land.pop_front() {
+            area += 1;
+            let (x, y) = (i % w, i / w);
+            shore |= x == 0 || x + 1 == w || y == 0 || y + 1 == h;
+            let r = owner[i];
+            if r >= 0 {
+                regions.insert(r as usize);
+            }
+            for j in adjacent(i, w, sea.len()) {
+                if sea[j] < 0 {
+                    if !visited[j] {
+                        visited[j] = true;
+                        land.push_back(j);
+                    }
+                } else if r >= 0 && x >= 5 && x + 5 < w && y >= 5 && y + 5 < h {
+                    let step = j as isize - i as isize;
+                    let tile = |d: isize| (i as isize + step * d) as usize;
+                    if [1, 2, 3].iter().all(|&d| sea[tile(d)] == sea[j])
+                        && [1, 2, 3].iter().all(|&d| owner[tile(-d)] == r)
+                    {
+                        *sites[r as usize].entry(sea[j]).or_default() += 1;
+                    }
+                }
+            }
+        }
+        if shore || regions.len() > 1 {
+            for r in regions {
+                mainland[r] = true;
+            }
+        } else if let Some(&r) = regions.first() {
+            islands.push((area.abs_diff(s.island_size as usize * SW * SH), r));
+        }
+    }
+    islands.sort_unstable();
+    let mut routes = Vec::new();
+    for (_, island) in islands {
+        let edges: Vec<_> = part.adj.iter().filter(|e| e.a == island || e.b == island).collect();
+        if edges.len() != 1 {
+            continue;
+        }
+        let edge = edges[0];
+        let other = if edge.a == island { edge.b } else { edge.a };
+        if !mainland[other] {
+            continue;
+        }
+        if let Some((&body, _)) = sites[island]
+            .iter()
+            .filter(|(body, _)| sites[other].contains_key(body))
+            .max_by_key(|(_, sites)| **sites)
+        {
+            routes.push((island, other, body as usize));
+            if routes.len() == s.islands as usize {
+                break;
+            }
+        }
+    }
+    routes
+}
+
+/// Trace level reaches of the real water surface before deriving downstream
+/// edges and accessible banks from the finished tile map.
+pub(crate) fn water_reaches(t: &PlayableTerrain, st: &mut crate::stack_base::ST) {
+    use crate::stack_base::Seg;
+    let n = t.water.len();
+    let mut seen = vec![false; n];
+    for start in 0..n {
+        if seen[start] || !matches!(t.water[start], super::RIVER | super::LAKE) {
+            continue;
+        }
+        let mut tiles = vec![start];
+        seen[start] = true;
+        let mut cursor = 0;
+        while cursor < tiles.len() {
+            let i = tiles[cursor];
+            cursor += 1;
+            for j in adjacent(i, st.w, n) {
+                if !seen[j] && matches!(t.water[j], super::RIVER | super::LAKE) && t.elev[j] == t.elev[start] {
+                    seen[j] = true;
+                    tiles.push(j);
+                }
+            }
+        }
+        let k = st.segs.len();
+        st.segs.push(Seg { river: k, seg: 0.0, level: f64::from(t.elev[start]), lava: false });
+        for i in tiles {
+            st.river[i] = (k + 1) as i16;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pcore::settings::normalize_settings;
+
+    #[test]
+    fn disabling_beach_and_marsh_keeps_playable_beds_shores_and_region_ownership() {
+        let baseline = normalize_settings(None);
+        let mut off = baseline.clone();
+        off.beach_frequency = 0.0;
+        off.marsh_frequency = 0.0;
+        for seed in 0..5 {
+            let a = PlayableTerrain::new(seed, seed, 16, 11, &baseline);
+            let b = PlayableTerrain::new(seed, seed, 16, 11, &off);
+            assert_eq!(a.elev, b.elev);
+            assert_eq!(a.water, b.water);
+            assert_eq!(a.owner, b.owner);
+            for (i, &water) in b.water.iter().enumerate() {
+                if water == DRY {
+                    assert!(!matches!(b.biome[i], BiomeId::Beach | BiomeId::Lake));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn small_ocean_maps_have_a_reachable_start_and_room_for_required_places() {
+        let settings = canon::serde_json::json!({
+            "worldW": 3, "worldH": 3, "coastFromSeed": false,
+            "landlocked": 0.0, "landCoverage": 0.3
+        });
+        for seed in ["tidal-4", "tidal-9"] {
+            let world = crate::index::generate_world(seed, Some(&settings)).unwrap();
+            assert!(world.ok && world.solution.ok, "{seed}");
+        }
+    }
+
+    #[test]
+    fn a_submerged_ridge_and_a_headland_pier_have_supported_faces_in_play() {
+        let settings = canon::serde_json::json!({"worldW": 8, "worldH": 6});
+        for seed in ["compact-14", "compact-36"] {
+            let world = crate::index::generate_world(seed, Some(&settings)).unwrap();
+            assert!(world.ok && world.solution.ok, "{seed}");
+            for dim in &world.dims {
+                let issues = shape::tileset::check_tiles(dim);
+                assert!(issues.is_empty(), "{seed}: {issues:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn gentle_relief_keeps_real_height_differences_in_the_game() {
+        let mut settings = normalize_settings(None);
+        settings.cliffs = false;
+        let terrain = crate::logic::prepare_terrain(7, 7, &settings);
+        let levels: HashSet<_> =
+            (0..terrain.elev.len()).filter(|&i| terrain.owner[i] >= 0).map(|i| terrain.elev[i]).collect();
+        assert!(levels.len() >= 3);
+    }
+
+    #[test]
+    fn a_real_offshore_island_can_use_piers_on_the_same_sea() {
+        let (w, h) = (48, 36);
+        let mut sea = vec![0; w * h];
+        let mut owner = vec![-1; w * h];
+        for i in 0..w * h {
+            let (x, y) = (i % w, i / w);
+            if x < 16 {
+                sea[i] = -1;
+                owner[i] = 0;
+            }
+            if (26..36).contains(&x) && (9..23).contains(&y) {
+                sea[i] = -1;
+                owner[i] = 1;
+            }
+        }
+        let mut part = spatial::finish(2, 1, I16a(vec![0, 1]), 2);
+        part.adj = vec![Adj { a: 0, b: 1, len: 1 }];
+        let mut settings = normalize_settings(None);
+        assert_eq!(island_routes(w, &sea, &owner, &part, &settings), vec![(1, 0, 0)]);
+        settings.islands = 0;
+        assert!(island_routes(w, &sea, &owner, &part, &settings).is_empty());
+    }
+}

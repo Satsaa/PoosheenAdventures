@@ -38,8 +38,11 @@ pub(crate) fn on_portal(lay: &Layout, ctx: &mut Ctx, region: RegionId, p: PId) -
     let kname = if kind == SubWorld::Under { "under" } else { "sky" };
     let (gw, gh, seed) = (lay.gw, lay.gh, lay.seed);
     let mut prng = Rng::new(child_seed(seed, kname));
-    let cave_levels = (kind == SubWorld::Under && s.cave_heights && s.cliffs)
-        .then(|| crate::pre_region::screen_levels(lay.terrain_seed, gw, gh, &lay.rect, true));
+    let cave_levels = (kind == SubWorld::Under && s.cave_heights).then(|| {
+        ctx.landscape
+            .as_ref()
+            .map_or_else(|| crate::pre_region::screen_levels(lay.terrain_seed, gw, gh, &lay.rect, true), |t| t.cave_levels.clone())
+    });
     let sites = &lay.part.regions[region.idx];
     let mut seed_screen = *prng.pick(sites);
     if let Some(levels) = &cave_levels {
@@ -182,6 +185,10 @@ pub(crate) fn built_places(lay: &Layout, built: &RefCell<Built>, ctx: &mut Ctx, 
         // of the yard: it needs to be two screens deep everywhere, so every screen of the region must lie
         // in a block of 2 x 2 of its screens. A world with no region that has such a block has no castle.
         let fat = |r: RegionId| {
+            if let Some(t) = ctx.landscape.as_ref() {
+                let fits = t.yards[r.idx].is_some();
+                return (fits, fits);
+            }
             let own: HashSet<usize> = part.regions[r.idx].iter().copied().collect();
             let block = |sc: usize| {
                 [0i64, -1, -(gw as i64), -(gw as i64) - 1].iter().any(|&o| {

@@ -354,6 +354,7 @@ pub struct EdgeExtra {
 
 #[derive(Clone, Debug)]
 pub struct Ctx {
+    pub(crate) landscape: Option<std::sync::Arc<crate::landscape::playable::PlayableTerrain>>,
     pub settings: GenSettings,
     pub items: Record<ItemDef>,
     pub locs: IndexMap<LocId, LocInfo>,
@@ -412,6 +413,7 @@ impl Ctx {
             interiors: vec![],
             item_home: IndexMap::new(),
             shape: WorldShape { landlocked: 0.0, sea: Sea { n: true, e: true, s: true, w: true } },
+            landscape: None,
             has_ocean: false,
             has_boat: false,
             start: String::new(),

@@ -195,8 +195,15 @@ pub(crate) fn place_building(
         if is_house {
             return;
         }
-        // no open ground for a free-standing mouth: a cave can just as well open in the region's own rim
-        let m = if built { None } else { rim_mouth(st, r.idx) };
+        // A required interior can open in the hillside or through a cellar
+        // stair on a narrow terrace. Both keep the original progression lock.
+        let mut m = if !built || st.terrain.is_some() { rim_mouth(st, r.idx) } else { None };
+        if m.is_none() && st.terrain.is_some() {
+            if let Some((x, y)) = find_block(st, r.idx, &mut Vec::new(), 0, 0, 0, 0, None) {
+                reserve(st, x, y, x, y);
+                m = Some((x, y, Dir::N));
+            }
+        }
         let Some((mx, my, dir)) = m else {
             st.problems.push(format!("no room for {label} in {}", r.name));
             return;

@@ -387,20 +387,36 @@ fn optional_summit_shelf_leaves_a_connected_walk_and_can_end_at_a_bluff() {
 
 #[test]
 fn finished_playable_regions_retain_the_pre_region_tile_heights() {
-    use crate::index::{attempt_blueprint, attempt_seed, generate_world};
+    use crate::{index::generate_world, landscape};
     use content::T;
-    use pcore::settings::normalize_settings;
+    use pcore::rng::hash_str;
     for seed in ["poosheen", "flower-0", "ground-below-1"] {
         let world = generate_world(seed, None).unwrap();
         assert!(world.ok && world.solution.ok, "{seed}");
-        let (_, bp) = attempt_blueprint(seed, &normalize_settings(None), world.stats.attempts - 1).unwrap();
-        let terrain_seed = attempt_seed(seed, 0);
+        let over = world.dims.iter().find(|d| d.kind == DimKind::Overworld).unwrap();
+        let raw = landscape::generate(hash_str(seed), over.w, over.h);
         for dim in world
             .dims
             .iter()
             .filter(|d| matches!(d.kind, DimKind::Overworld | DimKind::Underworld))
         {
-            let field = tile_levels(terrain_seed, dim.w, dim.h, &bp.ctx, dim.kind == DimKind::Underworld);
+            let field: Vec<_> = if dim.kind == DimKind::Underworld {
+                landscape::playable::cave_floor(&raw)
+            } else {
+                raw.surface.iter().map(|&z| landscape::level(z).max(0)).collect()
+            };
+            if dim.kind == DimKind::Overworld {
+                let water_gates: HashSet<_> =
+                    dim.objects.iter().filter(|o| o.gate == Some(pcore::types::GateKind::Water)).map(|o| o.y as usize * dim.w + o.x as usize).collect();
+                for (i, &ground) in dim.ground.iter().enumerate() {
+                    if ground == T::DEEP {
+                        assert_eq!(raw.water[i], landscape::OCEAN);
+                    }
+                    if ground == T::WATER && !water_gates.contains(&i) {
+                        assert_ne!(raw.water[i], landscape::DRY, "{seed} at {i}");
+                    }
+                }
+            }
             let mut floors = vec![HashSet::new(); dim.regions.len()];
             let mut sampled = 0;
             for i in 0..field.len() {
@@ -425,7 +441,7 @@ fn finished_playable_regions_retain_the_pre_region_tile_heights() {
                 }
             }
             assert!(
-                sampled > 100 && floors.iter().any(|levels| levels.len() >= 2),
+                sampled > 100 && (dim.kind == DimKind::Underworld || floors.iter().any(|levels| levels.len() >= 2)),
                 "{seed} {} lost its playable terraces",
                 dim.id
             );
@@ -435,7 +451,10 @@ fn finished_playable_regions_retain_the_pre_region_tile_heights() {
 
 #[test]
 fn assigned_region_heights_describe_their_actual_screen_footprints() {
-    use crate::{logic::build_blueprint, spatial::Rect};
+    use crate::{
+        logic::build_blueprint,
+        spatial::{SH, SW},
+    };
     use pcore::{rng::hash_str, settings::normalize_settings};
     let settings = normalize_settings(Some(&canon::serde_json::json!({
         "worldW": 14, "worldH": 10, "regions": 16, "landCoverage": 0.9,
@@ -445,21 +464,20 @@ fn assigned_region_heights_describe_their_actual_screen_footprints() {
     for seed in 0..32 {
         let seed = hash_str(&format!("ground-below-{seed}"));
         let Ok(bp) = build_blueprint(seed, &settings) else { continue };
-        let sea = &bp.ctx.shape.sea;
-        let x0 = usize::from(sea.w) * settings.ocean_size as usize;
-        let y0 = usize::from(sea.n) * settings.ocean_size as usize;
-        let rect = Rect {
-            x0,
-            y0,
-            x1: x0 + settings.world_w as usize - 1,
-            y1: y0 + settings.world_h as usize - 1,
-        };
+        let terrain = bp.ctx.landscape.as_ref().unwrap();
+        let gw = settings.world_w as usize;
+        let width = gw * SW;
         for stack in &bp.ctx.stacks {
             let below = stack.kind == DimKind::Underworld;
             if !below && stack.kind != DimKind::Overworld {
                 continue;
             }
-            let heights = screen_levels(seed, stack.part.gw, stack.part.gh, &rect, below);
+            let mut height_sums = vec![0; gw * settings.world_h as usize];
+            let field = if below { &terrain.cave_elev } else { &terrain.elev };
+            for (i, &z) in field.iter().enumerate() {
+                height_sums[(i / width / SH) * gw + i % width / SW] += i32::from(z);
+            }
+            let heights: Vec<_> = height_sums.iter().map(|&sum| (sum as f64 / (SW*SH) as f64).round() as i32).collect();
             for (region, screens) in stack.regions.iter().zip(&stack.part.regions) {
                 let sum: i32 = screens.iter().map(|&sc| i32::from(heights[sc])).sum();
                 let expected = (f64::from(sum) / screens.len() as f64).round();

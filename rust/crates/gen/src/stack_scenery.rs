@@ -157,7 +157,10 @@ pub(crate) fn scenery(ctx: &Ctx, st: &mut ST) {
                     continue;
                 }
                 st.dim.solid[i] = 1;
-                if style.pond.is_some_and(|p| !(tile(p).molten && st.lava <= 0.0)) && st.rng.chance(0.6) {
+                if !(ctx.landscape.is_some() && st.dim.kind == pcore::types::DimKind::Overworld)
+                    && style.pond.is_some_and(|p| !(tile(p).molten && st.lava <= 0.0))
+                    && st.rng.chance(0.6)
+                {
                     st.dim.ground[i] = style.pond.unwrap();
                 } else if !style.solid.is_empty() {
                     st.dim.deco[i] = *st.rng.pick(style.solid);

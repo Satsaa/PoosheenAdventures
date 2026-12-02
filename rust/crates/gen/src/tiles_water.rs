@@ -44,6 +44,7 @@ pub(crate) fn add_rivers(bp: &mut Blueprint, st: &mut ST, problems: &mut Vec<Str
     let wi = w as i64;
     let rivers = if st.dim.kind == pcore::types::DimKind::Underworld { CAVE_RIVER_NAMES } else { RIVER_NAMES };
     let n = st.dim.ground.len();
+    let physical = st.dim.kind == pcore::types::DimKind::Overworld && bp.ctx.landscape.is_some();
     let segs = st.segs.clone();
     let mut tiles_of: Vec<Vec<usize>> = segs.iter().map(|_| vec![]).collect();
     let mut shores: Vec<IndexSet<LocId>> = segs.iter().map(|_| IndexSet::new()).collect();
@@ -59,14 +60,18 @@ pub(crate) fn add_rivers(bp: &mut Blueprint, st: &mut ST, problems: &mut Vec<Str
         let x = i % w;
         let ii = i as i64;
         let around = [(ii - wi, Dir::N), (if x < w - 1 { ii + 1 } else { -1 }, Dir::E), (ii + wi, Dir::S), (if x > 0 { ii - 1 } else { -1 }, Dir::W)];
-        for (j, dir) in around {
+        for (direction, (j, dir)) in around.into_iter().enumerate() {
             if j < 0 || j >= n as i64 {
                 continue;
             }
             let j = j as usize;
             if st.river[j] != 0 {
                 let rj = st.river[j] as usize;
-                if rj != g && segs[rj - 1].level < level && !falls.contains_key(&(g - 1, rj - 1)) {
+                if (!physical || bp.ctx.landscape.as_ref().unwrap().downstream[i] == direction as u8 + 1)
+                    && rj != g
+                    && segs[rj - 1].level < level
+                    && !falls.contains_key(&(g - 1, rj - 1))
+                {
                     falls.insert((g - 1, rj - 1), (j, dir));
                 }
             } else if st.dim.solid[j] == 0 && !st.barriers.contains_key(&j) && st.dim.zone[j] >= 0 && f64::from(st.dim.elev[j]) == level {
@@ -108,11 +113,27 @@ pub(crate) fn add_rivers(bp: &mut Blueprint, st: &mut ST, problems: &mut Vec<Str
     let swim = bp.plan.tools.iter().any(|t| t == ItemId::Flippers);
     let dim_id = st.dim.id.clone();
     let world = world_of(bp, &dim_id);
-    let mut kept: Vec<Option<LocId>> = Vec::new();
-    for (k, sg) in segs.iter().enumerate() {
-        let up = if k > 0 && segs[k - 1].river == sg.river { Some(k - 1) } else { None };
-        let fall = up.and_then(|u| falls.get(&(u, k)).copied());
-        let up_loc = up.and_then(|u| kept[u].clone());
+    let mut kept: Vec<Option<LocId>> = vec![None; segs.len()];
+    let mut order: Vec<_> = (0..segs.len()).collect();
+    if physical {
+        order.sort_by(|&a, &b| segs[b].level.total_cmp(&segs[a].level));
+    }
+    // The graph tracks every swimmable pool. At world scale label only
+    // substantial bodies, so small pockets of runoff don't hide the land.
+    let mut by_size: Vec<_> = (0..segs.len()).filter(|&k| tiles_of[k].len() >= 32).collect();
+    by_size.sort_by_key(|&k| std::cmp::Reverse(tiles_of[k].len()));
+    let labels: HashSet<_> = by_size.into_iter().take((n / 20_000).clamp(2, 10)).collect();
+    let mut incoming = vec![Vec::new(); segs.len()];
+    for (&(u, v), &f) in &falls {
+        if physical || (v == u + 1 && segs[u].river == segs[v].river) {
+            incoming[v].push((u, f));
+        }
+    }
+    for edges in &mut incoming {
+        edges.sort_by_key(|e| e.0);
+    }
+    for k in order {
+        let sg = &segs[k];
         let all: Vec<usize> = tiles_of[k].iter().copied().filter(|&i| st.bridge[i] == 0).collect();
         let fall_obj = |id: String, (tile, dir): (usize, Dir)| {
             let mut o = map_obj(id, ObjKind::Gate, tile % w, tile / w, "Waterfall");
@@ -120,34 +141,52 @@ pub(crate) fn add_rivers(bp: &mut Blueprint, st: &mut ST, problems: &mut Vec<Str
             o.dir = Some(dir);
             o
         };
-        if !swim || sg.lava || all.is_empty() || !(!shores[k].is_empty() || (up_loc.is_some() && fall.is_some())) {
-            kept.push(None);
-            // still a waterfall to look at, even when nobody can swim (molten rock just pours over the edge)
-            if let Some(f) = fall.filter(|_| !sg.lava) {
-                st.dim.objects.push(fall_obj(format!("wf.{k}"), f));
+        if !swim || sg.lava || all.is_empty() || (shores[k].is_empty() && !incoming[k].iter().any(|&(u, _)| kept[u].is_some())) {
+            for &(u, f) in &incoming[k] {
+                if !sg.lava {
+                    st.dim.objects.push(fall_obj(format!("wf.{u}.{k}"), f));
+                }
             }
             continue;
         }
-        let stretches = segs.iter().filter(|o| o.river == sg.river).count() as f64;
+        let stretches = if physical { 1.0 } else { segs.iter().filter(|o| o.river == sg.river).count() as f64 };
         let course = if stretches == 1.0 {
             String::new()
         } else {
             format!(", {} course", if sg.seg == 0.0 { "upper" } else if sg.seg == stretches - 1.0 { "lower" } else { "middle" })
         };
-        let base = rivers[sg.river % rivers.len()];
+        let lake = physical && bp.ctx.landscape.as_ref().is_some_and(|t| all.iter().filter(|&&i| t.water[i] == crate::landscape::LAKE).count() * 2 > all.len());
+        let biome = if lake { BiomeId::Lake } else { BiomeId::River };
+        let base = if lake { "Lake" } else { rivers[sg.river % rivers.len()] };
         let seg_s = sg.seg.to_string();
-        let name = if stretches > 3.0 && sg.seg > 0.0 && sg.seg < stretches - 1.0 { format!("{base}{course} {seg_s}") } else { format!("{base}{course}") };
+        let name = if lake {
+            format!("Lake {}", k + 1)
+        } else if stretches > 3.0 && sg.seg > 0.0 && sg.seg < stretches - 1.0 {
+            format!("{base}{course} {seg_s}")
+        } else {
+            format!("{base}{course}")
+        };
         let id = format!("{dim_id}.rv{}.{seg_s}", sg.river);
         let mid = all[all.len() >> 1];
         let ctx = &mut bp.ctx;
-        let node = hnode(ctx, &id, HKind::Region, &name, 0, HMeta { biome: Some(BiomeId::River), elev: Some(sg.level), dim: Some(dim_id.clone()), ..Default::default() });
+        let node = hnode(ctx, &id, HKind::Region, &name, 0, HMeta { biome: Some(biome), elev: Some(sg.level), dim: Some(dim_id.clone()), ..Default::default() });
         let l = ctx.loc(&id, &name, &id, &dim_id);
         ctx.node_mut(node).locs.push(l);
         ctx.node_mut(node).needs = has(ItemId::Flippers, None);
         ctx.node_mut(world).children.push(node);
         let (mx, my) = ((mid % w) as f64, (mid / w) as f64);
         bp.graph_locs.push(zone_loc(&id, &name, &dim_id, mx, my));
-        st.dim.regions.push(RegionInfo { id: id.clone(), name: name.clone(), biome: BiomeId::River.name().into(), elev: sg.level, x: mx, y: my, color: "#4fb6e8".into() });
+        if !physical || labels.contains(&k) {
+            st.dim.regions.push(RegionInfo {
+                id: id.clone(),
+                name: name.clone(),
+                biome: biome.name().into(),
+                elev: sg.level,
+                x: mx,
+                y: my,
+                color: "#4fb6e8".into(),
+            });
+        }
         st.anchors.insert(mid, id.clone());
         st.dim.zone_loc.push(id.clone());
         let z = st.dim.zone_loc.len() as i32 - 1;
@@ -159,7 +198,8 @@ pub(crate) fn add_rivers(bp: &mut Blueprint, st: &mut ST, problems: &mut Vec<Str
             ctx.node_mut(world).edges.push(HEdge { a: land.clone(), b: id.clone(), req: e.req.clone(), gate: GateKind::Shore, one_way: None });
             made.insert(e.id);
         }
-        if let Some(f) = fall {
+        for &(u, f) in &incoming[k] {
+            let up_loc = &kept[u];
             let e: Option<Edge> = up_loc.as_ref().map(|u| ctx.edge(u, &id, NONE, GateKind::Waterfall, EdgeExtra { one_way: Some(true), ..Default::default() }));
             if let Some(e) = &e {
                 ctx.node_mut(world).edges.push(HEdge { a: e.a.clone(), b: e.b.clone(), req: NONE, gate: GateKind::Waterfall, one_way: Some(true) });
@@ -169,7 +209,7 @@ pub(crate) fn add_rivers(bp: &mut Blueprint, st: &mut ST, problems: &mut Vec<Str
             o.edge_id = e.map(|e| e.id);
             st.dim.objects.push(o);
         }
-        kept.push(Some(id));
+        kept[k] = Some(id);
     }
     made
 }

@@ -1,7 +1,8 @@
 // Bundles the demo into a single self-contained page.
 //   node build.mjs          -> dist/index.html (open in a browser) and dist/artifact.html (fragment)
 //   node build.mjs --test   -> also runs the generator across many seeds in Node
-//   node build.mjs --rust   -> also dist/rust.html: the Rust engine (wasm, embedded) in one page
+//   node build.mjs --typescript -> dist/typescript.html, the standalone reference implementation
+//   node build.mjs --rust   -> same Rust release build as the default
 //   node build.mjs --rust --dev -> dist/rust-dev.html instead: a fast build (no LTO, no wasm-opt) whose
 //                              shaders are read from rust/crates/gl/shaders/*.glsl at every page load,
 //                              so a shader edit needs only a reload. Serve it: node serve.mjs
@@ -29,10 +30,6 @@ if (process.argv.includes('--test')) {
   execFileSync('node', ['dist/test-render.cjs', '30'], { stdio: 'inherit' });
 }
 
-const js = await build({
-  entryPoints: ['src/main.ts'], bundle: true, format: 'iife', minify: true, target: 'es2020', write: false, logLevel: 'warning',
-});
-const script = js.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
 const css = ['src/shell.css', 'src/ui/panels.css'].filter(existsSync).map((f) => readFileSync(f, 'utf8')).join('\n');
 const body = readFileSync('src/page.html', 'utf8');
 const fonts = 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap';
@@ -48,12 +45,16 @@ ${body}
 ${scriptEl}
 `;
 const pageOf = (frag) => `<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n<style>html,body{margin:0}</style>\n</head>\n<body>\n${frag}</body>\n</html>\n`;
-const fragment = fragmentWith(`<script>\n${script}\n</script>`);
-writeFileSync('dist/artifact.html', fragment);
-writeFileSync('dist/index.html', pageOf(fragment));
-console.log(`built dist/index.html (${(fragment.length / 1024).toFixed(0)} kB)`);
+if (process.argv.includes('--typescript') || process.argv.includes('--test')) {
+  const js = await build({
+    entryPoints: ['src/main.ts'], bundle: true, format: 'iife', minify: true, target: 'es2020', write: false, logLevel: 'warning',
+  });
+  const script = js.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
+  const fragment = fragmentWith(`<script>\n${script}\n</script>`);
+  writeFileSync('dist/typescript.html', pageOf(fragment));
+}
 
-if (process.argv.includes('--rust')) {
+if (process.argv.includes('--rust') || (!process.argv.includes('--typescript') && !process.argv.includes('--test'))) {
   const dev = process.argv.includes('--dev');
   // the wasm and its loader, as one module script (see rust/build-wasm.mjs)
   execFileSync('node', ['../rust/build-wasm.mjs', ...(dev ? ['--fast'] : [])], { stdio: 'inherit' });
@@ -74,6 +75,11 @@ for (const name of ${JSON.stringify(shaders)}) {
 `;
   const file = dev ? 'dist/rust-dev.html' : 'dist/rust.html';
   // the same page as the TS one (body, CSS, head); only the script element differs, and start() fills it
-  writeFileSync(file, pageOf(fragmentWith(`${dev ? prelude : ''}<script type="module">\n${rust}</script>`)));
+  const playable = fragmentWith(`${dev ? prelude : ''}<script type="module">\n${rust}</script>`);
+  writeFileSync(file, pageOf(playable));
+  if (!dev) {
+    writeFileSync('dist/index.html', pageOf(playable));
+    writeFileSync('dist/artifact.html', playable);
+  }
   console.log(`built ${file} (${(statSync(file).size / 1024).toFixed(0)} kB)${dev ? ': node serve.mjs, then open http://localhost:8080/demo/dist/rust-dev.html' : ''}`);
 }
