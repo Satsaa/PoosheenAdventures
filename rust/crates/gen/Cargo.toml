@@ -18,3 +18,7 @@ shape = { path = "../shape" }
 [[example]]
 name = "height_field"
 test = true
+
+[[example]]
+name = "terrain_inspector"
+crate-type = ["cdylib"]

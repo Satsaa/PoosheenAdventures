@@ -16,6 +16,10 @@ npm run check        # type-check
 
 Open `dist/index.html` in a browser. No server needed.
 
+## Terrain atlas
+
+With the Rust target `wasm32-unknown-unknown` installed, run `node build-terrain.mjs` from this directory and open `dist/terrain.html`. This offline atlas runs the tile-scale Rust landscape generator. The left pane shows the bed, including the seabed. The right pane shows drainage and region placement on that bed. Reassigning regions keeps the same terrain in memory. The playable demo currently uses its earlier world builder.
+
 ## What is where
 
 | Path | Role |

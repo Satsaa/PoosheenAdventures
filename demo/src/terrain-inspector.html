@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Poosheen · Terrain atlas</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f2e9;color:#242c26;font:16px/1.45 system-ui,sans-serif}
+main{width:min(1460px,100%);margin:auto;padding:clamp(16px,3vw,48px)}
+header{display:flex;align-items:end;justify-content:space-between;gap:12px;flex-wrap:wrap;border-bottom:1px solid #aeb5a6;padding-bottom:18px}
+h1,h2{font:normal clamp(30px,4vw,56px)/1.1 Georgia,serif;margin:0}h2{font-size:clamp(22px,2.4vw,32px);margin-bottom:10px}
+fieldset{border:0;margin:0;padding:0;display:flex;align-items:center;gap:8px;flex-wrap:wrap}input,button,select{font:inherit;background:#fcfbf6;border:1px solid #919c8f;color:inherit;padding:5px 9px;border-radius:4px}button{cursor:pointer}input[type=text]{width:9em}
+article{margin-top:24px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}figure{margin:0;min-width:0}canvas{width:100%;height:auto;image-rendering:pixelated;display:block;border:1px solid #778778;cursor:crosshair;background:#dde3d8}
+.controls,.legend{display:flex;align-items:center;flex-wrap:wrap;gap:8px 18px;font-size:14px}.controls{margin-top:16px}.legend{margin-top:9px;color:#434f44}
+.key{display:inline-flex;align-items:center;gap:5px}.swatch{width:13px;height:13px;border:1px solid #5555;display:inline-block}
+output{display:block;color:#344a3c;font-variant-numeric:tabular-nums;margin-top:12px}
+#sample{min-height:1.6em} #fingerprint{font:13px/1.5 ui-monospace,monospace}
+@media(max-width:780px){article{grid-template-columns:1fr}main{padding:14px}header{align-items:center}figure{max-width:640px}}
+</style></head>
+<body><main><header><h1>Terrain atlas</h1><form id="seedForm"><fieldset><label for="seed">World seed</label><input id="seed" type="text" value="poosheen" required><button>Generate</button><button type="button" id="next">Next seed</button></fieldset></form></header>
+<article><figure><h2>Ground elevation</h2><canvas id="raw" aria-label="Raw terrain elevation by tile"></canvas>
+<figcaption class="legend"><span>Bed height in levels</span><span id="ramp"></span></figcaption></figure>
+<figure><h2>Water and land regions</h2><canvas id="placed" aria-label="Water and region assignment on the same terrain"></canvas>
+<figcaption class="legend"><span class="key"><i class="swatch" style="background:#426c88"></i>Ocean</span><span class="key"><i class="swatch" style="background:#559aa7"></i>Lake</span><span class="key"><i class="swatch" style="background:#2c849a"></i>River</span><span class="key"><i class="swatch" style="background:#eeb76e"></i>Whole walkable shelf</span></figcaption></figure></article>
+<section class="controls"><label><input id="bounds" type="checkbox" checked> Region boundaries</label><label><input id="ledges" type="checkbox"> Walkable shelves</label><label>Extra land regions <select id="count"><option>4</option><option selected>12</option><option>24</option><option>40</option></select></label><button id="reroll">Reassign regions</button></section>
+<output id="sample" aria-live="polite">Select a tile to inspect its bed and water level.</output><output id="fingerprint"></output></main>
+<script type="module">
+const el=id=>document.getElementById(id);
+const W=232,H=160,N=W*H;
+const colors=[[34,51,75],[50,76,96],[76,108,119],[111,143,148],[151,169,153],[124,152,112],[143,158,111],[171,171,122],[193,180,139],[200,188,159],[215,206,182],[234,228,211]];
+function ground(z){
+  const t=Math.max(0,Math.min(colors.length-1,z/256+4)), i=Math.floor(t), f=t-i;
+  return colors[i].map((c,k)=>c+(colors[Math.min(i+1,colors.length-1)][k]-c)*f);
+}
+const ramp=el('ramp');
+for(const v of [-4,-2,0,2,4,6]){
+  const item=document.createElement('span');item.className='key';item.style.marginRight='8px';
+  const swatch=document.createElement('i');swatch.className='swatch';swatch.style.background='rgb('+ground(v*256).join(',')+')';
+  item.append(swatch,String(v));ramp.append(item);
+}
+const {instance}=await WebAssembly.instantiate(Uint8Array.from(atob('__WASM_BYTES__'), c=>c.charCodeAt(0)));
+const engine=instance.exports;
+function seedHash(s){let h=2166136261;for(let i=0;i<s.length;i++)h=Math.imul(h^s.charCodeAt(i),16777619);h=Math.imul(h^(h>>>13),0x5bd1e995);return (h^(h>>>15))>>>0;}
+function checksum(bytes){let h=2166136261;for(const byte of bytes)h=Math.imul(h^byte,16777619);return (h>>>0).toString(16).padStart(8,'0');}
+let tiles,seed,placement,selected;
+function read(){
+  const m=engine.memory.buffer;
+  tiles={bed:new Int16Array(m,engine.bed(),N),water:new Uint8Array(m,engine.water(),N),
+    surface:new Int16Array(m,engine.surface(),N),shelf:new Uint8Array(m,engine.shelves(),N),
+    region:new Uint32Array(m,engine.regions(),N)};
+}
+function draw(){
+  const {bed,water,shelf,region}=tiles;
+  const ledges=el('ledges').checked,bounds=el('bounds').checked;
+  for(const name of ['raw','placed']){
+    const canvas=el(name);
+    canvas.width=W;canvas.height=H;
+    const ctx=canvas.getContext('2d'),img=ctx.createImageData(W,H);
+    for(let i=0;i<N;i++){
+      const left=i%W?i-1:i,up=i>=W?i-W:i;
+      const grad=(bed[i]-bed[left])*.14+(bed[i]-bed[up])*.2;
+      let shade=Math.max(-27,Math.min(27,grad));
+      let rgb=ground(bed[i]);
+      const tier=Math.ceil(bed[i]/256);
+      if(tier!==Math.ceil(bed[left]/256)||tier!==Math.ceil(bed[up]/256))shade-=16;
+      if(name==='placed'){
+        if(water[i]===1){const depth=Math.min(1,-bed[i]/1150);rgb=[67-depth*26,110-depth*34,137-depth*29];shade*=.24;}
+        if(water[i]===2){rgb=[85,154,167];shade*=.20;}
+        if(water[i]===3){rgb=[44,132,154];shade*=.25;}
+        if(ledges && shelf[i]){rgb=[238,183,110];}
+        if(bounds && !water[i] &&
+          ((!water[left]&&region[left]!==region[i])||(!water[up]&&region[up]!==region[i])))rgb=rgb.map(c=>c*.49);
+      }
+      const p=i*4;
+      for(let k=0;k<3;k++)img.data[p+k]=rgb[k]+shade;
+      img.data[p+3]=255;
+    }
+    ctx.putImageData(img,0,0);
+  }
+  if(selected!==undefined)inspect(selected);
+}
+function inspect(i){selected=i;const {bed,surface,water,shelf,region}=tiles;
+  el('sample').textContent='Tile ('+(i%W)+', '+Math.floor(i/W)+') · Bed '+(bed[i]/256).toFixed(2)+' · '+
+    (water[i]?['','Ocean','Lake','River'][water[i]]+' surface '+(surface[i]/256).toFixed(2):'Dry land')+
+    (shelf[i]?' · Whole walkable shelf':'')+' · Region '+region[i]+
+    (water[i]?'':' · '+new TextDecoder().decode(new Uint8Array(engine.memory.buffer,engine.biome_name(i),engine.biome_name_len(i))));}
+function assign(){
+  engine.place(seedHash(seed+'|'+placement),Number(el('count').value));
+  read();draw();
+  const bedBytes=new Uint8Array(tiles.bed.buffer,tiles.bed.byteOffset,tiles.bed.byteLength);
+  el('fingerprint').textContent=W+' × '+H+' tiles · Bed '+checksum(bedBytes)+' · Water '+checksum(tiles.water)+' · Region pass '+(placement+1);
+}
+function generate(){seed=el('seed').value;placement=0;engine.terrain(seedHash(seed),W,H);assign();}
+el('seedForm').onsubmit=e=>{e.preventDefault();generate();};
+el('next').onclick=()=>{el('seed').value=String(crypto.getRandomValues(new Uint32Array(1))[0]);generate();};
+el('reroll').onclick=()=>{placement++;assign();};el('count').onchange=assign;
+el('bounds').onchange=draw;el('ledges').onchange=draw;
+for(const c of [el('raw'),el('placed')])c.onpointerdown=e=>{
+  const r=c.getBoundingClientRect();
+  const x=Math.min(W-1,Math.max(0,Math.floor((e.clientX-r.left)*W/r.width)));
+  const y=Math.min(H-1,Math.max(0,Math.floor((e.clientY-r.top)*H/r.height)));inspect(y*W+x);
+};
+generate();
+</script></body></html>
