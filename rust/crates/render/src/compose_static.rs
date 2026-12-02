@@ -76,7 +76,7 @@ pub fn build_static_with_frames(
     let lay_kind = lay.kind.as_ref();
     let wall_field = lay.kind.as_ref().map(|kind| Field::of_arrays(dim.w as i32,dim.h as i32,lift_px,kind,pats));
     let contact_frame = |key| if art { atlas.get(key).and_then(|frames| frames.first()).copied() } else { None };
-    let mut contacts = crate::wall_contacts::WallContacts::new(wi as i32,hi as i32,contact_frame("wb:1"),contact_frame("wc:1"));
+    let mut contacts = crate::wall_contacts::WallContacts::new(wi as i32,hi as i32,contact_frame("wb:1"),contact_frame("wc:1"),contact_frame("cliff-contact:1"));
     let mut wall_atlas = [&[][..]; 256];
     for &g in content::GROUND_IDS.iter() {
         if let Some(frames) = atlas.get(&format!("wall:{}",face_ground(g))) {
@@ -200,6 +200,7 @@ pub fn build_static_with_frames(
                 flags &= !(flag::BEV_N | flag::BEV_W | flag::BEV_E | auto::CUT_NW | auto::CUT_NE | auto::IN_NW | auto::IN_NE | auto::SK_N | auto::SK_E | auto::SK_W | auto::SK_NW | auto::SK_NE);
             }
             let mut foot = 0;
+            let mut cliff_foot = 0;
             let mut cap = 0;
             if art && crate::compose::stand_of(lay, i) == l {
                 for (dir, (dx, dy)) in [(0,-1), (1,0), (0,1), (-1,0)].into_iter().enumerate() {
@@ -214,7 +215,10 @@ pub fn build_static_with_frames(
                             if (neighbor > l && h <= l+1e-6) || (neighbor < l && h >= l-1e-6) { continue; }
                         }
                     }
-                    if neighbor > l { foot |= 1 << dir; }
+                    if neighbor > l {
+                        foot |= 1 << dir;
+                        if bake::wall_tiles::has_cliff_strata(g_at(nx,ny)) { cliff_foot |= 1 << dir; }
+                    }
                     if neighbor < l && !p.liquid { cap |= 1 << dir; }
                 }
             }
@@ -222,7 +226,11 @@ pub fn build_static_with_frames(
             let (mx,my) = top_mask_f.as_ref().map_or((-1.0, if bevel { tile(g).corner_r } else { 0.0 }), |m| (m.x,m.y));
             let mut tint = [1.0; 4];
             if foot != 0 || cap != 0 {
-                if let (Some(b),Some(c)) = (atlas.get(&format!("wb:{foot}")), atlas.get(&format!("wc:{cap}"))) {
+                let contact = |bits, cliff, fallback| {
+                    let profile = if cliff { atlas.get(&format!("cliff-contact:{bits}")) } else { None };
+                    profile.or_else(|| atlas.get(&format!("{fallback}:{bits}")))
+                };
+                if let (Some(b),Some(c)) = (contact(foot,cliff_foot == foot,"wb"), contact(cap,bake::wall_tiles::has_cliff_strata(g),"wc")) {
                     flags |= auto::BASE;
                     tint = [b[0].x,b[0].y,c[0].x,c[0].y];
                 }

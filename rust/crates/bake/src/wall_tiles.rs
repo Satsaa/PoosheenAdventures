@@ -38,25 +38,15 @@ fn face_relief(face: FaceKind, along: f64, down: f64, height: f64, seed: f64, cu
             let streak = 0.5 + 0.5 * libm::cos(std::f64::consts::PI * frequency * run + 5.2 * broad);
             0.15 + 0.42 * broad + 0.37 * streak * streak
         }
-        Earth | Sandstone | Rock | Cave => {
-            let tilt = if matches!(face, Rock | Cave) { 0.25 } else { 0. };
-            let fold = if cut {
-                2.7 * (pnoise(x, y * 16. / height, 8., seed + 41., 16.) - 0.5)
-            } else {
-                0.
-            };
-            let bed = pmod(y + x * tilt + 2.8 * broad + fold, 4.);
-            let ledge = (bed / 0.65).clamp(0., 1.) * ((4. - bed) / 1.75).clamp(0., 1.);
-            let fissure = (1. - distance_to_joint(run + 2.5 * broad + course * 2., 8.) / 0.55).clamp(0., 1.);
-            0.14 + 0.35 * ledge + 0.35 * broad - 0.20 * fissure * ledge
-        }
+        Earth | Sandstone | Rock | Cave => unreachable!("natural cliff relief comes from the grid tiles"),
     };
     relief + 0.12 * (grain - 0.5)
 }
 
 /// The canonical south-east cut joins (0,16) to (16,0). Its crown is displaced
 /// (-16,-depth). Mask bit 0 continues into a south face, bit 1 into an east face.
-pub const WALL_FRAME_COUNT: usize = 24;
+pub const WALL_FRAME_COUNT: usize = 28;
+pub(crate) const TALL_CORNERS: std::ops::Range<usize> = 24..WALL_FRAME_COUNT;
 pub(crate) const WALL_PACKED_VARIANTS: [usize; 12] = [6, 7, 8, 9, 10, 11, 14, 15, 18, 19, 22, 23];
 
 fn wall_variant(v: usize) -> (usize, usize, bool) {
@@ -70,7 +60,7 @@ fn wall_variant(v: usize) -> (usize, usize, bool) {
 
 /// A single-storey cap is the first panel of the corresponding multi-storey tile.
 pub(crate) fn wall_frames(packed: &[crate::Frame]) -> Vec<crate::Frame> {
-    (0..WALL_FRAME_COUNT)
+    let mut frames: Vec<_> = (0..TALL_CORNERS.start)
         .map(|v| {
             let index = if v < 12 { v % 6 } else { 6 + (v - 12) / 4 * 2 + v % 2 };
             let mut frame = packed[index];
@@ -79,10 +69,20 @@ pub(crate) fn wall_frames(packed: &[crate::Frame]) -> Vec<crate::Frame> {
             }
             frame
         })
-        .collect()
+        .collect();
+    frames.extend_from_slice(&packed[WALL_PACKED_VARIANTS.len()..]);
+    frames
+}
+
+pub fn has_cliff_strata(ground: u8) -> bool {
+    let source = tile(ground).face_ground.unwrap_or(ground);
+    matches!(tile(source).face, FaceKind::Earth | FaceKind::Rock | FaceKind::Sandstone | FaceKind::Cave)
 }
 
 fn material_height(face: FaceKind, along: f64, depth: f64, panel: f64, seed: f64, body: bool, cut: bool) -> f64 {
+    if matches!(face, FaceKind::Earth | FaceKind::Rock | FaceKind::Sandstone | FaceKind::Cave) {
+        return strata::straight(along, depth, panel, body);
+    }
     let edge = if body {
         0.
     } else {
@@ -115,6 +115,8 @@ impl CutTile {
         } else if right && t >= 1. {
             let level = (16. - x) / 16.;
             (material_height(face, east_along, (1. - level) * 16., 16., seed, body, false), level)
+        } else if matches!(face, FaceKind::Earth | FaceKind::Rock | FaceKind::Sandstone | FaceKind::Cave) {
+            (strata::cut(x, y, d, self.ends, body), f)
         } else {
             let depth = (1. - f) * d;
             let run = material_height(face, t * 16., depth, d, seed, body, true);
@@ -152,10 +154,12 @@ pub fn wall_tile(ground: u8, variant: usize, scale: usize) -> Sprite {
         Cloud => MAT::CLOUD,
         _ => MAT::DIFFUSE,
     };
-    let (shape, ends, joined) = wall_variant(variant);
-    let panel = if shape >= 4 { 32 } else { 16 };
+    let corner = TALL_CORNERS.contains(&variant);
+    let (shape, ends, joined) = if corner { (2 + variant % 2, 0, false) } else { wall_variant(variant) };
+    let panel = if shape >= 4 || (corner && variant < 26) { 32 } else { 16 };
     let diagonal = matches!(shape, 1 | 5);
-    let w = if diagonal { 32 } else { 16 } * scale;
+    let width = if diagonal || (corner && variant >= 26) { 32 } else { 16 };
+    let w = width * scale;
     let panel_h = if diagonal { panel + 16 } else { panel } * scale;
     let h = panel_h * if joined { 2 } else { 1 };
     let (s, ph, seed) = (scale as f64, panel as f64, f64::from(g) * 73. + 5.);
@@ -169,9 +173,10 @@ pub fn wall_tile(ground: u8, variant: usize, scale: usize) -> Sprite {
             let (z, inside) = if diagonal {
                 cut.surface(x - 16., y - ph, seed, face, body, 0.75 / s)
             } else {
-                let side = (shape == 2 && y > x) || (shape == 3 && x > y);
-                let (u, v) = if side { (16. - y, x) } else { (x, y) };
-                (material_height(face, u, v, ph, seed, body, false), true)
+                let across = x * ph / width as f64;
+                let side = (shape == 2 && y > across) || (shape == 3 && across > y);
+                let (u, v, depth) = if side { (16. - y, x, width as f64) } else { (x, y, ph) };
+                (material_height(face, u, v, depth, seed, body, false), true)
             };
             relief[ty * w + tx] = z;
             coverage[ty * w + tx] = inside;
@@ -185,14 +190,7 @@ pub fn wall_tile(ground: u8, variant: usize, scale: usize) -> Sprite {
         let sample = |x: i32, y: i32| {
             if diagonal && (!(0..w as i32).contains(&x) || !(0..panel_h as i32).contains(&y)) {
                 return cut
-                    .surface(
-                        (f64::from(x) + 0.5) / s - 16.,
-                        (f64::from(y) + 0.5) / s - ph,
-                        seed,
-                        face,
-                        start > 0,
-                        0.,
-                    )
+                    .surface((f64::from(x) + 0.5) / s - 16., (f64::from(y) + 0.5) / s - ph, seed, face, start > 0, 0.)
                     .0;
             }
             let column = if diagonal || corner {
@@ -219,17 +217,7 @@ pub fn wall_tile(ground: u8, variant: usize, scale: usize) -> Sprite {
             let lo = value.floor() as usize;
             let (a, b) = (ramp[lo], ramp[(lo + 1).min(ramp.len() - 1)]);
             let color = std::array::from_fn(|k| a[k] + (b[k] - a[k]) * (value - lo as f64));
-            sprite.set(
-                tx,
-                ty,
-                color,
-                nx,
-                ny,
-                1.,
-                z * 0.08,
-                (face == Lava && z > 0.53).then_some(color),
-                material,
-            );
+            sprite.set(tx, ty, color, nx, ny, 1., z * 0.08, (face == Lava && z > 0.53).then_some(color), material);
             let span = 2 * scale as i32;
             let mean = (sample(x - span, y) + sample(x + span, y) + sample(x, y - span) + sample(x, y + span)) * 0.25;
             sprite.top[2 * i + 1] = ((0.5 + (z - mean) * 2.).clamp(0., 1.) * 255.).round() as u8;
@@ -260,10 +248,11 @@ mod tests {
             for variant in 0..WALL_FRAME_COUNT {
                 for scale in [2, 4, 8] {
                     let wall = wall_tile(g, variant, scale);
-                    let (shape, _, joined) = wall_variant(variant);
+                    let corner = TALL_CORNERS.contains(&variant);
+                    let (shape, _, joined) = if corner { (2 + variant % 2, 0, false) } else { wall_variant(variant) };
                     let diagonal = matches!(shape, 1 | 5);
-                    let w = if diagonal { 32 } else { 16 };
-                    let panel = if shape >= 4 { 32 } else { 16 };
+                    let w = if diagonal || (corner && variant >= 26) { 32 } else { 16 };
+                    let panel = if shape >= 4 || (corner && variant < 26) { 32 } else { 16 };
                     let h = (panel + if diagonal { 16 } else { 0 }) * if joined { 2 } else { 1 };
                     assert_eq!((wall.w, wall.h), (w * scale, h * scale));
                     let mut variation = [0; 3];
@@ -349,6 +338,7 @@ mod tests {
     fn exposed_caps_and_joined_frames_share_the_same_atlas_pixels() {
         let frames: Vec<_> = WALL_PACKED_VARIANTS
             .into_iter()
+            .chain(TALL_CORNERS)
             .enumerate()
             .map(|(i, v)| {
                 let sprite = wall_tile(T::STONE, v, 1);
@@ -356,16 +346,19 @@ mod tests {
             })
             .collect();
         let atlas = wall_frames(&frames);
+        assert_eq!(atlas.len(), WALL_FRAME_COUNT);
         for (i, frame) in atlas.iter().enumerate() {
             let sprite = wall_tile(T::STONE, i, 1);
             assert_eq!((frame.w as usize, frame.h as usize), (sprite.w, sprite.h));
-            if !wall_variant(i).2 {
+            if !TALL_CORNERS.contains(&i) && !wall_variant(i).2 {
                 let stacked = &atlas[i + if i < 6 { 6 } else { 2 }];
                 assert_eq!((frame.x, frame.y, frame.h * 2.), (stacked.x, stacked.y, stacked.h));
             }
         }
     }
 }
+
+mod strata;
 
 #[cfg(test)]
 mod south_turn;

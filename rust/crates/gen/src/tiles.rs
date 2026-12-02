@@ -81,28 +81,36 @@ pub(crate) fn drop_edge(ctx: &mut Ctx, tree: HId, edge_id: &str, dropped: &mut u
 /// `Err`: the attempt is cramped (something did not fit and another attempt will follow, so
 /// nothing more is worked out for it), with the first problem.
 pub fn realise_tiles(bp: &mut Blueprint, seed: u32, can_retry: bool) -> Result<TileResult, String> {
+    realise_placement(bp, seed, seed, can_retry)
+}
+
+pub(crate) fn realise_placement(bp: &mut Blueprint, seed: u32, placement: u32, can_retry: bool) -> Result<TileResult, String> {
     let mut problems: Vec<String> = Vec::new();
     let tree = bp.tree;
     let mut dropped = 0;
     let mut sts: Vec<ST> = Vec::new();
     // each stack's terrain as the first wall pass left it: the last pass only looks where it changed since
-    let mut settled: Vec<Terrain> = Vec::new();
+    let mut settled: Vec<Option<Terrain>> = Vec::new();
     for si in 0..bp.ctx.stacks.len() {
         let s = bp.ctx.settings.clone();
         let part = &bp.ctx.stacks[si].part;
-        let mut st = init_stack(&bp.ctx, si, part.gw, part.gh, seed, s.border_wobble, s.scenery, s.river_width, s.lava);
+        let mut st = init_stack(&bp.ctx, si, part.gw, part.gh, placement, bp.terrain_seed, s.border_wobble, s.scenery, s.river_width, s.lava);
         let id = bp.ctx.stacks[si].id.clone();
         trace(&format!("stack.init.{id}"), || st_cv(&bp.ctx, &st, 0));
         carve_openings(&mut bp.ctx, &mut st, &mut |ctx, e| drop_edge(ctx, tree, e, &mut dropped));
         trace(&format!("stack.carve.{id}"), || st_cv(&bp.ctx, &st, 0));
         // the walls are settled now, on the bare terrain, before anything is placed: every building,
         // object and prop then goes onto ground that already has its final shape
-        {
+        if st.terrain.is_some() {
+            crate::settle::sea_level(&mut st.dim, true);
+            crate::terrain_routes::fit_coast(&mut st);
+            crate::terrain_routes::shape_routes(&mut st);
+        } else {
             let barriers = &st.barriers;
             let gate = |i: usize| barriers.contains_key(&i);
             settle_shape(&mut st.dim, &gate, &gate, None);
         }
-        settled.push(Terrain { elev: st.dim.elev.clone(), solid: st.dim.solid.clone(), ground: st.dim.ground.clone() });
+        settled.push(st.terrain.is_none().then(|| Terrain { elev: st.dim.elev.clone(), solid: st.dim.solid.clone(), ground: st.dim.ground.clone() }));
         close_cut_off(&mut st);
         trace(&format!("stack.shape.{id}"), || st_cv(&bp.ctx, &st, 0));
         sts.push(st);
@@ -180,10 +188,16 @@ pub fn realise_tiles(bp: &mut Blueprint, seed: u32, can_retry: bool) -> Result<T
     trace("water", || CV::Obj(vec![("layers".into(), layers_cv(&layers)), ("wet".into(), CV::Arr(wet.iter().map(|s| CV::Str(s.clone())).collect()))]));
     // props and walls get what the tile table says they need (the checker then confirms it)
     for k in 0..layers.len() {
+        let terrain = layers.sts.get(k).is_some_and(|st| st.terrain.is_some());
         let (dim, barriers, anchors) = layers.get_mut(k);
         let keep = |i: usize| barriers.contains_key(&i) || anchors.contains_key(&i);
         let gate = |i: usize| barriers.contains_key(&i);
-        settle_tiles(dim, &keep, &gate, settled.get(k));
+        if terrain {
+            crate::terrain_routes::finish(dim);
+            crate::settle::settle_props(dim);
+        } else {
+            settle_tiles(dim, &keep, &gate, settled.get(k).and_then(Option::as_ref));
+        }
     }
     crate::flowers::check_routes(&layers, &bp.graph(), &mut problems);
     trace("settled", || layers_cv(&layers));

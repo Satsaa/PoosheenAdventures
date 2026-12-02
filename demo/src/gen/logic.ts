@@ -10,7 +10,7 @@ import { makePlan, type Plan } from './plan';
 import { buildStack, localSource, placeItem, tunnel } from './regions';
 import { singleRoom } from './dungeon';
 import { addNpcs } from './npcs';
-import { FILL, addRegions, carveIslands, fillers, growRegions, landMask, neighbours as neighboursOf, splitByRivers, traceRivers, type Partition, type Rect } from './spatial';
+import { SW, SH, FILL, addRegions, carveIslands, fillers, growRegions, landMask, neighbours as neighboursOf, splitByRivers, traceRivers, type Partition, type Rect } from './spatial';
 import { oneWaySafe, requiredTable } from './validate';
 import { landScreens, screensPerRegion, type GenSettings } from '../core/settings';
 
@@ -33,7 +33,7 @@ function connected(p: Partition): boolean {
   return seen.size === p.regions.length;
 }
 
-export function buildBlueprint(seed: number, S: GenSettings): Blueprint {
+export function buildBlueprint(seed: number, S: GenSettings, terrainSeed = seed): Blueprint {
   const ctx = new Ctx(S);
   BASE_ITEMS.forEach((d) => ctx.item({ ...d, upgrades: d.upgrades?.map((u) => ({ ...u })) }));
   // item settings: how much can be carried
@@ -43,7 +43,7 @@ export function buildBlueprint(seed: number, S: GenSettings): Blueprint {
 
   // 0. the shape of the world. Every seed has its own islandiness: each side of the map is sea
   //    with probability 1 - landlocked, so 0 is a full island and 1 has no ocean at all.
-  const srng = new Rng(childSeed(seed, 'shape'));
+  const srng = new Rng(childSeed(terrainSeed, 'shape'));
   const landlocked = S.coastFromSeed ? srng.next() : S.landlocked;
   const sea = { n: srng.next() >= landlocked, e: srng.next() >= landlocked, s: srng.next() >= landlocked, w: srng.next() >= landlocked };
   ctx.shape = { landlocked, sea };
@@ -69,9 +69,7 @@ export function buildBlueprint(seed: number, S: GenSettings): Blueprint {
   const mainland = (s: number) => land[s] === 1;
   let landCount = 0;
   for (let s = 0; s < land.length; s++) landCount += land[s];
-  const levels = S.cliffs ? screenLevels(seed, GW, GH, rect) : new Int8Array(GW * GH).fill(1);
-  const coastal = (sc: number) => neighboursOf(GW, GH, sc).some(t => fill.kind[t] === FILL.OCEAN);
-  for (let sc = 0; sc < levels.length; sc++) if (land[sc] && coastal(sc)) levels[sc] = 1;
+  const levels = S.cliffs ? screenLevels(terrainSeed, GW, GH, rect) : new Int8Array(GW * GH).fill(1);
   const base = growRegions(new Rng(childSeed(seed, 'over')), GW, GH, Math.max(1, Math.min(S.regions, Math.floor(landCount / screensPerRegion(S)))), { allowed: mainland, levels });
   // home is the land screen nearest the bottom middle
   let startScreen = 0, startDist = Infinity;
@@ -80,44 +78,23 @@ export function buildBlueprint(seed: number, S: GenSettings): Blueprint {
     if (land[s] && base.cell[s] >= 0 && d < startDist) { startDist = d; startScreen = s; }
   }
   const baseEntry = base.cell[startScreen];
-  const floors = base.regions.map(screens => screens.some(coastal) ? 1 :
-    Math.round(screens.reduce((sum, sc) => sum + levels[sc], 0) / screens.length));
-  // At any point where screens meet, at most two heights: where three or more regions of different
-  // heights meet, their walls collide and there is no clean way to shape the ground (one wall is cut
-  // short, or a stub of top is left over). The highest of three comes down to the next height below
-  // it, until no such point is left. (Sea and plain fillers lie at 1, a mountain range at 4; neither moves.)
-  if (S.cliffs) {
-    const levelOf = (sc: number): number => (base.cell[sc] >= 0 ? floors[base.cell[sc]] : fill.kind[sc] === FILL.RANGE ? 4 : 1);
-    for (let round = 0; round < 32; round++) {
-      let changed = false;
-      for (let cy = 1; cy < GH; cy++) for (let cx = 1; cx < GW; cx++) {
-        const scs = [(cy - 1) * GW + cx - 1, (cy - 1) * GW + cx, cy * GW + cx - 1, cy * GW + cx];
-        const lv = [...new Set(scs.map(levelOf))].sort((a, b) => a - b);
-        if (lv.length <= 2) continue;
-        const top = lv[lv.length - 1], next = lv[lv.length - 2];
-        const movable = scs.filter((sc) => base.cell[sc] >= 0 && levelOf(sc) === top);
-        if (movable.length) { for (const sc of movable) floors[base.cell[sc]] = next; changed = true; continue; }
-        // (the highest is a fixed range: the regions between come up or down to one of its neighbours' heights)
-        const mid = scs.filter((sc) => base.cell[sc] >= 0 && levelOf(sc) !== lv[0] && levelOf(sc) !== top);
-        for (const sc of mid) floors[base.cell[sc]] = lv[0];
-        if (mid.length) changed = true;
-      }
-      if (!changed) break;
-    }
-  }
-  const candidates = BIOMES.filter(b => b.id !== 'plains');
-  let remaining = rng.shuffle(candidates);
+  const meanLevel = (heights: Int8Array, screens: number[]) =>
+    Math.round(screens.reduce((sum, sc) => sum + heights[sc], 0) / screens.length);
+  const floors = base.regions.map(screens => meanLevel(levels, screens));
+  const candidates = rng.shuffle(BIOMES.filter(b => b.id !== 'plains'));
+  const counts = candidates.map(() => 0);
   const usedNames = new Set<string>();
   const baseThemes = base.regions.map((screens, i) => {
     const floor = floors[i];
     let b = BIOMES[0];
     if (i !== baseEntry) {
-      if (!remaining.length) remaining = rng.shuffle(candidates);
-      const scores = remaining.map(candidate => {
+      const scores = candidates.map((candidate, j) => {
         const gap = (level: number) => Math.min(...candidate.elev.map(e => Math.abs(e - level)));
-        return 2 * screens.length * gap(floor) + screens.reduce((sum, sc) => sum + gap(levels[sc]), 0);
+        return (4 * gap(floor) + 2 * counts[j]) * screens.length + screens.reduce((sum, sc) => sum + gap(levels[sc]), 0);
       });
-      [b] = remaining.splice(scores.indexOf(Math.min(...scores)), 1);
+      const best = scores.indexOf(Math.min(...scores));
+      counts[best]++;
+      b = candidates[best];
     }
     const name = rng.shuffle(b.name).find(n => !usedNames.has(n)) ?? `${b.name[0]} ${i}`;
     usedNames.add(name);
@@ -152,8 +129,9 @@ export function buildBlueprint(seed: number, S: GenSettings): Blueprint {
     return { ...t, name };
   });
   const themes = bankThemes(base, cut, baseThemes, entryRegion);
+  themes.forEach((theme, i) => { theme.elev = meanLevel(levels, cut.part.regions[i]); });
   // 1b. islands: regions out at sea, with water on every side. Each is tied to the mainland over
-  //     its sea, from a coastal region low enough for a pier (or from another island).
+  //     its sea, from a region with a local pier site (or from another island).
   let part = cut.part;
   const seaPairs: [number, number, number][] = [];
   const seaOf = (screens: number[]) => { for (const s of screens) for (const t of neighboursOf(GW, GH, s)) if (fill.kind[t] === FILL.OCEAN) return fill.of[t]; return -1; };
@@ -162,13 +140,28 @@ export function buildBlueprint(seed: number, S: GenSettings): Blueprint {
   if (S.islands > 0 && ctx.hasOcean && (ctx.hasBoat || S.ferryFare <= (ctx.items.rupees.baseCap ?? 0))) {
     const coast = new Map<number, number[]>();
     part.regions.forEach((screens, r) => {
-      if (themes[r].elev > 2 || (screens.length <= 1 && part.regions.length > 1)) return;
+      if (screens.length <= 1 && part.regions.length > 1) return;
       const seas = new Set<number>();
       for (const s of screens) for (const t of neighboursOf(GW, GH, s)) if (fill.kind[t] === FILL.OCEAN) seas.add(fill.of[t]);
       for (const f of seas) (coast.get(f) ?? coast.set(f, []).get(f)!).push(r);
     });
     const irng = new Rng(childSeed(seed, 'isles'));
-    const isles = carveIslands(irng, GW, GH, part.cell, fill, S.islands, S.islandSize).filter((screens) => coast.has(seaOf(screens)));
+    const hasLanding = (screens: number[]) => screens.some(sc => {
+      const span = (step: number) => {
+        let length = 1;
+        for (const sign of [-1, 1]) for (let j = sc + sign * step;
+          screens.includes(j) && (step !== 1 || Math.floor(j / GW) === Math.floor(sc / GW)); j += sign * step) length++;
+        return length;
+      };
+      const rise = Math.max(0, levels[sc] - 1);
+      return span(1) * SW >= 8 + 2 * rise && span(GW) * SH >= 8 + 3 * rise;
+    });
+    let isles: number[][] = [];
+    for (let i = 0; i < 4 && isles.length < S.islands; i++) {
+      const sites = carveIslands(irng, GW, GH, part.cell, fill, S.islands, S.islandSize)
+        .filter(sc => coast.has(seaOf(sc)) && hasLanding(sc));
+      if (sites.length > isles.length) isles = sites;
+    }
     const first = part.regions.length;
     const names = irng.shuffle(ISLAND_NAMES);
     isles.forEach((screens, k) => {
@@ -177,7 +170,7 @@ export function buildBlueprint(seed: number, S: GenSettings): Blueprint {
       for (let j = 0; j < k; j++) if (seaOf(isles[j]) === f) seaPairs.push([first + k, first + j, f]);
       const look = irng.pick(ISLAND_BIOMES);
       const b = BIOMES.find((x) => x.id === look)!;
-      themes.push({ biome: b.id, elev: 1, name: names[k % names.length] + (k >= names.length ? ` ${1 + Math.floor(k / names.length)}` : ''), color: b.color });
+      themes.push({ biome: b.id, elev: meanLevel(levels, screens), name: names[k % names.length] + (k >= names.length ? ` ${1 + Math.floor(k / names.length)}` : ''), color: b.color });
     });
     for (const screens of isles) for (const s of screens) {
       isIsle[s] = 1;
@@ -193,15 +186,17 @@ export function buildBlueprint(seed: number, S: GenSettings): Blueprint {
   const onPortal = (region: RegionBP, p: (typeof plan.over)[number]) => {
     const kind = p.data!.world as 'under' | 'sky';
     const prng = new Rng(childSeed(seed, kind));
-    const seedScreen = prng.pick(part.regions[region.idx]);
+    const caveLevels = kind === 'under' && S.caveHeights && S.cliffs ? screenLevels(terrainSeed, GW, GH, rect, true) : undefined;
+    const sites = part.regions[region.idx];
+    let seedScreen = prng.pick(sites);
+    if (caveLevels) {
+      const relief = (sc: number) => neighboursOf(GW, GH, sc).reduce((max, j) => Math.max(max, Math.abs(caveLevels[j] - caveLevels[sc])), 0);
+      for (const sc of sites) if (relief(sc) > relief(seedScreen)) seedScreen = sc;
+    }
     // an island is too small to carry a whole world on its back: what starts there runs on under (or over) the sea
     const isLand = isIsle[seedScreen] ? () => true : mainland;
     const size = kind === 'under' ? S.underworldSize : S.skySize;
     const maxRegions = Math.min(kind === 'under' ? S.underworldRegions : 2, Math.max(1, Math.floor(size / 3)));
-    const caveLevels = kind === 'under' && S.caveHeights && S.cliffs ? Int8Array.from(part.cell, (r, sc) => {
-      const above = r >= 0 ? themes[r].elev : fill.kind[sc] === FILL.RANGE ? 4 : 1;
-      return Math.max(0, above - 1);
-    }) : undefined;
     let sub = growRegions(prng, GW, GH, 1, { budget: size, seeds: [seedScreen], allowed: isLand, levels: caveLevels });
     for (let i = 0; i < 6 && maxRegions > 1; i++) {
       const tryP = growRegions(prng, GW, GH, prng.range(Math.min(2, maxRegions), maxRegions), { budget: Math.max(2, prng.range(size - 1, size + 1)), seeds: [seedScreen], allowed: isLand, levels: caveLevels });
@@ -218,33 +213,17 @@ export function buildBlueprint(seed: number, S: GenSettings): Blueprint {
       for (let k = 2; usedNames.has(name); k++) name = k === 2 ? `Deep ${u.name}` : `${u.name} ${k}`;
       usedNames.add(name);
       const screens = sub.regions[idx];
-      const floor = caveLevels ? Math.round(screens.reduce((sum, sc) => sum + caveLevels[sc], 0) / screens.length) : 0;
-      const elev = caveLevels ? Math.max(0, floor + prng.pick([-1, 0, 0, 0, 0, 1])) : 0;
+      const elev = caveLevels ? meanLevel(caveLevels, screens) : 0;
       return { biome: u.id, elev, name, color: u.color };
     };
     const whole = sub.regions.map((_, i) => theme(i));
-    // Adjacent cave systems need space for a walkable floor on both sides of their wall.
-    let lowered = true;
-    while (lowered) {
-      lowered = false;
-      for (let sc = 0; sc < sub.cell.length; sc++) {
-        const a = sub.cell[sc];
-        if (a < 0) continue;
-        for (const t of neighboursOf(GW, GH, sc)) {
-          const b = sub.cell[t];
-          if (b >= 0 && whole[a].elev > whole[b].elev + 1) {
-            whole[a].elev = whole[b].elev + 1;
-            lowered = true;
-          }
-        }
-      }
-    }
     // rivers run through the underworld too; a cave system cut in two by one becomes two banks
     const under = kind === 'under' && S.caveRivers > 0;
     const subRivers = under ? traceRivers(new Rng(childSeed(seed, 'caverivers')), sub, (r) => whole[r].elev, S.caveRivers, roomyBanks(sub, 1)) : [];
     const subCut = splitByRivers(sub, subRivers);
     const entry = subCut.part.cell[seedScreen];
     const subThemes = bankThemes(sub, subCut, whole, entry);
+    if (caveLevels) subThemes.forEach((theme, i) => { theme.elev = meanLevel(caveLevels, subCut.part.regions[i]); });
     const stack = buildStack(ctx, {
       id: kind, kind: kind === 'under' ? 'underworld' : 'sky', name: kind === 'under' ? 'Underworld' : 'Sky', stack: kind === 'under' ? -1 : 1,
       part: subCut.part, seed: childSeed(seed, kind + 'w'), payloads: p.data!.inner as typeof plan.over, entryRegion: entry, entryCaps: p.caps ?? [],
@@ -313,7 +292,7 @@ export function buildBlueprint(seed: number, S: GenSettings): Blueprint {
   // 2b. the sea: regions on a coast may get a dock. With the Boat every dock on a sea is one
   //     hop from the others; a ferryman does the same for a fare. (Built by the tile pass, and
   //     only where a pier fits, so these are extra routes and never part of the tree.)
-  if (ctx.hasBoat || S.ferries > 0) {
+  if (ctx.hasBoat || (S.ferries > 0 && S.ferryFare <= (ctx.items.rupees.baseCap ?? 0))) {
     const drng = new Rng(childSeed(seed, 'docks'));
     for (const r of over.regions) {
       if (r.barren) continue;

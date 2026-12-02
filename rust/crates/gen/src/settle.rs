@@ -66,9 +66,9 @@ fn around(i: usize, w: usize, n: usize) -> impl Iterator<Item = usize> {
 }
 
 /// the level of the ground at j as a shore: its own where it is open (or outside any region), else its region's
-fn shore_level(dim: &Dimension, j: usize) -> f64 {
+fn shore_level(dim: &Dimension, j: usize, local_shores: bool) -> f64 {
     let r = dim.region[j];
-    if dim.solid[j] == 0 || r < 0 {
+    if local_shores || dim.solid[j] == 0 || r < 0 {
         f64::from(dim.elev[j])
     } else {
         crate::tile_util::region_info(dim, r as usize).map_or(f64::from(dim.elev[j]), |x| x.elev)
@@ -84,7 +84,7 @@ fn deep(g: u8) -> bool {
 /// shores then meet the water with a bank, not a wall, and there is never a step, and so never a
 /// wall, between two tiles of water. Higher ground that reaches the water ends in a cliff, as it
 /// should. Rivers keep their own levels: they are the logic's, and they fall where they step.
-pub(crate) fn sea_level(dim: &mut Dimension) {
+pub(crate) fn sea_level(dim: &mut Dimension, local_shores: bool) {
     let (w, h) = (dim.w, dim.h);
     let n = w * h;
     let land_kind = dim.kind == DimKind::Overworld || dim.kind == DimKind::Underworld;
@@ -103,7 +103,7 @@ pub(crate) fn sea_level(dim: &mut Dimension) {
                 if wet(dim, j) || is_void(dim.ground[j]) {
                     continue;
                 }
-                let e = shore_level(dim, j);
+                let e = shore_level(dim, j, local_shores);
                 if e < low {
                     low = e;
                 }
@@ -163,7 +163,7 @@ pub(crate) fn sea_level(dim: &mut Dimension) {
         }
     }
     if dim.kind == DimKind::Overworld {
-        still_water(dim);
+        still_water(dim, local_shores);
     }
     // and at a bend, or where a river runs along other water: it stands above the water beside it
     // only where it flows into it (once the sea and the lakes have their levels)
@@ -201,7 +201,7 @@ pub(crate) fn sea_level(dim: &mut Dimension) {
 }
 
 /// The open sea and every lake with deep water in it: one level each, that of its lowest shore.
-fn still_water(dim: &mut Dimension) {
+fn still_water(dim: &mut Dimension, local_shores: bool) {
     let (w, h) = (dim.w, dim.h);
     let n = w * h;
     let water = |dim: &Dimension, i: usize| tile(dim.ground[i]).water.is_some();
@@ -213,12 +213,13 @@ fn still_water(dim: &mut Dimension) {
         }
         let mut body = vec![s];
         seen[s] = 1;
-        let (mut level, mut wet, mut is_deep) = (99.0, 99.0, false);
+        let (mut level, mut wet, mut is_deep) = (99.0_f64, 99.0, false);
         let mut k = 0;
         while k < body.len() {
             let i = body[k];
             if deep(dim.ground[i]) || dim.region[i] < 0 {
                 is_deep = true;
+                if local_shores { level = level.min(f64::from(dim.elev[i])); }
             }
             for j in around(i, w, n) {
                 if seen[j] != 0 {
@@ -239,7 +240,7 @@ fn still_water(dim: &mut Dimension) {
                     }
                     continue;
                 }
-                let e = shore_level(dim, j);
+                let e = shore_level(dim, j, local_shores);
                 if e < level {
                     level = e;
                 }
@@ -279,6 +280,10 @@ pub(crate) fn raise(dim: &mut Dimension, c: usize, i: usize) {
 
 pub fn settle_tiles(dim: &mut Dimension, keep_tile: &dyn Fn(usize) -> bool, gate: &dyn Fn(usize) -> bool, since: Option<&Terrain>) {
     settle_shape(dim, keep_tile, gate, since);
+    settle_props(dim);
+}
+
+pub(crate) fn settle_props(dim: &mut Dimension) {
     // (what a need asks never looks at props, so the new props are worked out first and set after)
     let mut deco = dim.deco.clone();
     {

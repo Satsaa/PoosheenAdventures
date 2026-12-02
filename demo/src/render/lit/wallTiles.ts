@@ -1,4 +1,5 @@
 // Fixed atlas wall art on polygonal faces. These are the TS counterparts of render/wall_tiles.rs.
+import { hasCliffStrata, WALL_FRAME_COUNT } from '../bake/wallTiles';
 import { cutContinues, onCutArm, wallMaterial } from '../wallMaterial';
 import { levelsIn, lowOwner, lowsOf, type Field, type Low } from '../../core/shape';
 import type { Frame } from '../bake/sheet';
@@ -86,6 +87,7 @@ interface Stamp {
   u: Plane;
   v: Plane;
   body: boolean;
+  cell?: Point;
 }
 const affine = (a: Plane, scale: number, offset = 0): Plane => [scale * a[0], scale * a[1], scale * a[2] + offset];
 const plus = (a: Plane, b: Plane): Plane => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
@@ -164,6 +166,7 @@ export function drawWallTiles(
   contacts: WallContacts,
 ) {
   const top = field.lift(y * field.w + x);
+  const nativeGrid = (g: number) => (atlas[g]?.length ?? 0) >= WALL_FRAME_COUNT && hasCliffStrata(g);
   const src = lowsOf(field, x, y)
     .map((low) => source(low, fit, top))
     .filter((v): v is Source => !!v);
@@ -188,17 +191,29 @@ export function drawWallTiles(
     if (poly.length < 3) return;
     // The wedge and the diagonal form one stamp falling from the cut's crest.
     const owner = stamp?.chart.material ?? wallMaterial(field, ground, x, y, s.low, orient);
-    const frames = owner === undefined ? [] : (atlas[owner] ?? []);
+    if (owner === undefined) return;
+    const strata = nativeGrid(owner);
+    const center: Point = [poly.reduce((sum, p) => sum + p[0], 0) / poly.length,
+      poly.reduce((sum, p) => sum + p[1], 0) / poly.length];
+    const levels = levelsIn(s.low.dL);
+    const storey = (axis: Plane) => Math.floor((at(axis, center) - s.low.Lq) * levels / s.low.dL);
+    if (strata && shape >= 2 && levels > 1 && storey(axes[0]) !== storey(axes[1])) {
+      shape = 0;
+      orient = dir;
+    }
+    const gridCorner = strata && shape >= 2;
+    const frames = atlas[owner] ?? [];
     if (!stamp && frames.length < 4) return;
     const low = s.low.Lq,
       rise = s.low.dL,
       rot = quarter(stamp?.chart.dir ?? orient),
       south = shape === 0 && dir === 1,
       tallSouth = stamp ? stamp.chart.depth === 32 : south && s.low.ry * fit[1] > 16 * levelsIn(rise) && frames.length > 4,
+      tallCorner = gridCorner && (orient === 6 || orient === 7) && s.low.ry * fit[1] > 16 * levels && frames.length >= 28,
       variant = tallSouth ? 4 + shape : shape,
       joined = stamp ? stamp.chart.levels > 1 : levelsIn(rise) > 1 && frames.length > 6 + variant,
       ends = stamp?.chart.ends ?? 0,
-      frameIndex = stamp?.chart.frame ?? variant + (joined ? 6 : 0),
+      frameIndex = tallCorner ? 24 + (shape - 2) + 2 * (rot % 2) : stamp?.chart.frame ?? variant + (joined ? 6 : 0),
       frame = frames[frameIndex];
     if (stamp) {
       const expectedH = (16 + stamp.chart.depth) * (joined ? 2 : 1);
@@ -211,22 +226,35 @@ export function drawWallTiles(
     };
     const left = neighbor(-1),
       right = neighbor(1);
-    const lx = left?.x ?? 0,
-      ly = left?.y ?? 0,
-      rx = right?.x ?? 0,
-      ry = right?.y ?? 0;
+    const cell = stamp?.cell;
+    const origin = (f: Frame | undefined): Point => f
+      ? [f.x + (cell?.[0] ?? 0) * 16 * f.s, f.y + (cell?.[1] ?? 0) * 16 * f.s] : [0, 0];
+    const [fx, fy] = origin(frame), [lx, ly] = origin(left), [rx, ry] = origin(right);
     // Keep each packed value exactly representable in a Float32 instance.
     const blend =
       (lx >>> 10) | ((ly >>> 10) << 3) | ((rx >>> 10) << 6) | ((ry >>> 10) << 9) | (left ? 4096 : 0) | (right ? 8192 : 0);
     const norm = (a: number) => clamp((a - low) / rise);
     // The sign selects the outdoor face depth while keeping the packed integer exact.
     const packed = Math.round(rise) | (dir << 16) | (rot << 20) | (shape << 22);
-    const meta = tallSouth ? -packed : packed;
+    const meta = tallSouth || tallCorner ? -packed : packed;
+    function cornerUV(p: Point): Point {
+      const u = 1 - (at(axes[0], p) - low) / rise * (s.low.rx * fit[0]) / 16;
+      const v = 1 - (at(axes[1], p) - low) / rise * (s.low.ry * fit[1]) / (tallCorner ? 32 : 16);
+      return rot % 2 === 0 ? [u, v] : [v, u];
+    }
+    const cornerOrigin = gridCorner ? cornerUV(center).map(Math.floor) : [0, 0];
     function uv(p: Point, f: number): Point {
       if (shape === 0) {
-        return [dir === 1 ? p[0] / 16 : dir === 2 ? 1 - p[0] / 16 : dir === 3 ? p[1] / 16 : 1 - p[1] / 16, 1 - f];
+        const tangent = dir === 1 ? p[0] / 16 : dir === 2 ? 1 - p[0] / 16 : dir === 3 ? p[1] / 16 : 1 - p[1] / 16;
+        const run = dir <= 2 ? s.low.ry * fit[1] : s.low.rx * fit[0];
+        const panel = tallSouth ? 32 : 16;
+        return [tangent, strata ? 1 - f * Math.min(1, run / (levelsIn(rise) * panel)) : 1 - f];
       }
       if (stamp) return [at(stamp.u, p) / 32, at(stamp.v, p) / (16 + stamp.chart.depth)];
+      if (gridCorner) {
+        const [u, v] = cornerUV(p);
+        return [u - cornerOrigin[0], v - cornerOrigin[1]];
+      }
       const u = 1 - norm(at(axes[0], p)),
         v = 1 - norm(at(axes[1], p));
       return rot % 2 === 0 ? [u, v] : [v, u];
@@ -251,11 +279,11 @@ export function drawWallTiles(
       inst.push(
         x * 16,
         py,
-        pos[0],
+        cell ? -1 - pos[0] : pos[0],
         pos[1],
-        frame.x + (lx & 1023) * 8192,
-        frame.y + (ly & 1023) * 8192,
-        stamp?.body ? -1 - pos[2] : pos[2],
+        fx + (lx & 1023) * 8192,
+        fy + (ly & 1023) * 8192,
+        (strata && shape !== 1) || stamp?.body ? -1 - pos[2] : pos[2],
         joined ? -1 - heights : heights,
         top / 16 + detail / 4096,
         ownerX,
@@ -266,6 +294,28 @@ export function drawWallTiles(
         texture[2],
         meta,
       );
+    }
+  }
+  // Split a geological chart at each 16-pixel grid line. A half-storey can start
+  // halfway through the screen tile containing it.
+  function drawStamp(poly: Point[], source: Source, dir: number, plane: Plane, stamp: Stamp) {
+    if (poly.length < 3) return;
+    if (!nativeGrid(stamp.chart.material)) {
+      polygon(poly, source, dir, plane, 1, [], dir, stamp);
+      return;
+    }
+    const rows = 1 + stamp.chart.depth / 16;
+    function cells(axis: Plane, count: number): Point {
+      const coords = poly.map(p => at(axis, p) / 16);
+      return [Math.max(0, Math.floor(Math.min(...coords) + eps)), Math.min(count, Math.ceil(Math.max(...coords) - eps))];
+    }
+    const [x0, x1] = cells(stamp.u, 2), [y0, y1] = cells(stamp.v, rows);
+    for (let cy = y0; cy < y1; cy++) for (let cx = x0; cx < x1; cx++) {
+      const left = affine(stamp.u, 1, -cx * 16), top = affine(stamp.v, 1, -cy * 16);
+      let piece = poly;
+      for (const edge of [left, affine(left, -1, 16), top, affine(top, -1, 16)])
+        if (piece.some(p => at(edge, p) < -eps)) piece = clip(piece, edge);
+      polygon(piece, source, dir, plane, 1, [], dir, { ...stamp, cell: [cx, cy + Number(stamp.body) * rows] });
     }
   }
   // Each storey is a fixed screen-space stamp. Only a fitted or narrow bank needs scaling
@@ -297,12 +347,15 @@ export function drawWallTiles(
         if (band.length < 3) continue;
         // Shift from the whole cliff's toe to this panel's toe. On native runs
         // the height terms cancel, leaving only a reflection and integer translation.
-        const u = plus(toeX, affine(heightFraction, -16 * levels, 16 * (1 + toeLevel)));
-        const v = plus(toeY, affine(heightFraction, -cut.depth * levels, cut.depth * (1 + toeLevel)));
+        const native = nativeGrid(cut.material);
+        const u = native ? affine(cut.x, 1, 16 + toeLevel * cut.rx / levels)
+          : plus(toeX, affine(heightFraction, -16 * levels, 16 * (1 + toeLevel)));
+        const v = native ? affine(cut.y, 1, cut.depth + toeLevel * cut.ry / levels)
+          : plus(toeY, affine(heightFraction, -cut.depth * levels, cut.depth * (1 + toeLevel)));
         const limits = wing === 1 ? [reverse(toeX), u] : wing === 2 ? [reverse(toeY), v] : [];
         const [inside, outside] = partition(band, limits);
         rest.push(...outside);
-        polygon(inside, s, dir, plane, 1, [], dir, { chart: cut, u, v, body });
+        drawStamp(inside, s, dir, plane, { chart: cut, u, v, body });
       }
     }
     return rest;
@@ -337,7 +390,7 @@ export function drawWallTiles(
               [top, true],
             ] as const) {
               if (Math.abs(at(p, a) - level) < eps && Math.abs(at(p, b) - level) < eps)
-                contacts.edge(x, y, dir, a, b, level, upper);
+                contacts.edge(x, y, dir, a, b, level, upper, hasCliffStrata(s.cut!.material));
             }
           }
           stampParts([part], s, dir, p, s.cut!, 0);

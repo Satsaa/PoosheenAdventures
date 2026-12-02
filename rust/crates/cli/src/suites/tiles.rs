@@ -85,12 +85,18 @@ fn faces(s: &mut Seed, d: &Dimension) {
                 // front), as far as the drawing looks for lower ground: the face down to it runs further, and
                 // shapes this one too
                 let r = i64::from(f.pat.reach(l));
-                let clear = (-1..=r).all(|j| {
-                    (-r..=r).all(|k| {
-                        let (qx, qy) = (x - dx * j + sx * k, y - dy * j + sy * k);
-                        qx < 0 || qy < 0 || qx >= w || qy >= h || !low(qy * w + qx, lift(fi))
-                    })
-                });
+                // Measure an isolated straight cross-section. A perpendicular cliff at
+                // the same height as the toe can shape the sample from either side.
+                let run = levels as i64 * if !room && dy > 0 {2} else {1};
+                let clear = (-r..=run+r).all(|j| (-r..=r).all(|k| {
+                    let (qx, qy) = (x - dx*j + sx*k, y - dy*j + sy*k);
+                    if qx < 0 || qy < 0 || qx >= w || qy >= h { return k != 0 || !(0..=run).contains(&j); }
+                    let q = qy*w + qx;
+                    if j < 0 { return !low(q, lift(fi)); }
+                    if lift(q) < l || flag(&d.cut, q) { return false; }
+                    k != 0 || j > run || (lift(q) == l && kind(q) == 0 &&
+                        (j == run || (d.solid[q as usize] != 0 && !flag(&d.lip,q))))
+                }));
                 if !straight || !clear {
                     continue;
                 }
@@ -125,23 +131,17 @@ fn docks(s: &mut Seed, d: &Dimension) {
     let (w, h) = (d.w as i64, d.h as i64);
     for o in d.objects.iter().filter(|q| q.style.as_deref() == Some("dock")) {
         let (ox, oy) = (o.x as i64, o.y as i64);
-        let mut sea = -1i32;
-        'r: for r in 1..=4i64 {
-            for dy in -r..=r {
-                for dx in -r..=r {
-                    let (x, y) = (ox + dx, oy + dy);
-                    if x < 0 || y < 0 || x >= w || y >= h {
-                        continue;
-                    }
-                    let j = (y * w + x) as usize;
-                    if tile(d.ground[j]).water.is_some() {
-                        sea = i32::from(d.elev[j]);
-                        break 'r;
-                    }
-                }
-            }
-        }
-        let depth = if sea < 0 { 99 } else { i32::from(d.elev[(oy * w + ox) as usize]) - sea };
+        // A river on the terrace above can be closer than the ocean in scan order.
+        // Measure the actual launch cell, immediately beyond the seaward end.
+        let step = match o.dir {
+            Some(pcore::types::Dir::N) => (0, -1), Some(pcore::types::Dir::S) => (0, 1),
+            Some(pcore::types::Dir::W) => (-1, 0), Some(pcore::types::Dir::E) => (1, 0),
+            None => (0, 0),
+        };
+        let (x, y) = (ox + step.0, oy + step.1);
+        let depth = if x >= 0 && x < w && y >= 0 && y < h && tile(d.ground[(y*w+x) as usize]).water.is_some() {
+            i32::from(d.elev[(oy*w+ox) as usize]) - i32::from(d.elev[(y*w+x) as usize])
+        } else {99};
         s.docks += 1;
         if !(0..=1).contains(&depth) {
             s.bad_docks += 1;

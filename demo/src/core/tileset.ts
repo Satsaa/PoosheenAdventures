@@ -9,7 +9,7 @@
 //     fix the table names (remove the prop, or swap it for a low one).
 // The Rust port can load the same table.
 import type { Dimension, MapObject } from './types';
-import { PROPS, TILES, tile, type PropDef, type TileDef } from '../content';
+import { PROPS, TILES, isStairs, tile, type PropDef, type TileDef } from '../content';
 import { WALL_MODE, stepMask, bareEdge, wallCutAt, faceDepth, shortFace, cornerAt, facedAt, kindAt, levelAt, liftAt, thinAt, type WallMode } from './shape';
 
 export { WALL_MODE, type WallMode } from './shape';
@@ -141,7 +141,7 @@ export function checkTiles(dim: Dimension): TileIssue[] {
     if (!solid[i] && g.is === 'floor') {
       for (const j of [(i % w) + 1 < w ? i + 1 : -1, i + w < w * h ? i + w : -1]) {
         if (j < 0 || solid[j] || TILES[ground[j]]?.is !== 'floor' || elev[j] === elev[i]) continue;
-        if (!c.joins.has(i) && !c.joins.has(j)) say(i, g.name, 'stairs: a height step lies between two tiles that can be walked on');
+        if (!c.joins.has(i) && !c.joins.has(j) && !isStairs(ground[i]) && !isStairs(ground[j])) say(i, g.name, 'stairs: a height step lies between two tiles that can be walked on');
       }
     }
     const p = deco[i] ? PROPS[deco[i]] : null;

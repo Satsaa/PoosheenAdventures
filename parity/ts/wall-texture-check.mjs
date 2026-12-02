@@ -24,7 +24,15 @@ try {
   const { outputFiles } = await require('esbuild').build({
     stdin: {
       contents:
-        "export * from './src/render/lit/gl'; export { wallTile } from './src/render/bake/wallTiles'; export { SPRITE_VS, SPRITE_FS, LIGHT_FS, CASTBLIT_FS, FULL_VS } from './src/render/lit/shaders';",
+        `export * from './src/render/lit/gl';
+         export { wallTile } from './src/render/bake/wallTiles';
+         export { cliffContact } from './src/render/bake/ground';
+         export { GROUND_IDS, tile } from './src/content';
+         export { KIND, patternsFor } from './src/core/shape';
+         export { InstBuf } from './src/render/lit/compose';
+         export { WallContacts } from './src/render/lit/wallContacts';
+         export { drawWallTiles } from './src/render/lit/wallTiles';
+         export { SPRITE_VS, SPRITE_FS, LIGHT_FS, CASTBLIT_FS, FULL_VS } from './src/render/lit/shaders';`,
       resolveDir: resolve('demo'),
     },
     globalName: 'gpu',
@@ -67,8 +75,10 @@ try {
       noContacts = atlas[0].slice();
     const wallFrames = meta.frames.filter((f) => f.key.startsWith('wall:'));
     if (!wallFrames.length) throw Error('Terrain atlas has no wall material frames');
-    for (const f of wallFrames.filter((f) => [meta.stone, meta.brick, meta.ice, meta.sand].includes(f.key))) {
-      const baked = gpu.wallTile(Number(f.key.split(':')[1]), f.variant, meta.scale);
+    const materialFrames = wallFrames.filter(f => [meta.stone, meta.brick, meta.ice, meta.sand, meta.stairs].includes(f.key));
+    for (const f of [...materialFrames, ...meta.frames.filter(f => f.key.startsWith('cliff-contact:'))]) {
+      const id = Number(f.key.split(':')[1]);
+      const baked = f.key.startsWith('wall:') ? gpu.wallTile(id, f.variant, meta.scale) : gpu.cliffContact(id, meta.scale);
       for (const [layer, src] of [baked.alb, baked.nrm, baked.emi, baked.top].entries()) {
         const channels = layer === 3 ? 2 : 4;
         for (let y = 0; y < f.h; y++)
@@ -83,9 +93,40 @@ try {
       for (let y = 0; y < f.h; y++)
         for (let x = 0; x < f.w; x++) {
           const i = ((f.y + y) * meta.w + f.x + x) * 4;
-          if (f.key.startsWith('wall:')) tagged.set(f.key === meta.stairs ? [255, 255, 0] : colors[f.variant >= 12 ? 1 : (f.variant % 6) % 4], i);
+          if (f.key.startsWith('wall:')) tagged.set(f.key === meta.stairs ? [255, 255, 0] : colors[f.variant >= 24 ? 2 + f.variant % 2 : f.variant >= 12 ? 1 : (f.variant % 6) % 4], i);
           else noContacts[i + 3] = 0;
         }
+    }
+
+    // Compose the demo triangles independently with the fixture's terrain and atlas.
+    const wallAtlas = gpu.GROUND_IDS.reduce((all, g) => {
+      const key = 'wall:' + (gpu.tile(g).faceGround ?? g);
+      all[g] = wallFrames.filter(f => f.key === key).map(f => ({
+        ...f, w: f.w / meta.scale, h: f.h / meta.scale, s: meta.scale,
+      }));
+      return all;
+    }, []);
+    async function checkComposition(s, native) {
+      const [ground, fits, lift] = await Promise.all(['ground', 'fits', 'lift'].map(ext => load(s.id + '.' + ext)));
+      const field = {
+        w: s.w, h: s.h, lift: i => lift[4*i], kind: i => lift[4*i+1],
+        pat: gpu.patternsFor(s.id === 'dungeon' ? 'interior' : 'overworld'),
+      };
+      const demo = new gpu.InstBuf(), contacts = new gpu.WallContacts(s.w, s.h);
+      for (let y = 0; y < s.h; y++) for (let x = 0; x < s.w; x++) {
+        const i = y*s.w+x;
+        if (!(field.kind(i) & gpu.KIND.SLOPED)) continue;
+        gpu.drawWallTiles(demo, wallAtlas, ground, field, x, y, s.top + 16*y,
+          [fits[2*i]/255, fits[2*i+1]/255], contacts);
+      }
+      let j = 0;
+      for (let i = 0; i < native.length; i += 16) {
+        if (native[i+11] < 16777216 || native[i+11] >= 16908288) continue;
+        for (let k = 0; k < 16; k++) if (native[i+k] !== demo.f[j+k])
+          throw Error(`${s.id} wall triangle ${j/16} at ${native[i]/16},${(native[i+1]-s.top)/16}: field ${k} differs (${native[i+k]} vs ${demo.f[j+k]})`);
+        j += 16;
+      }
+      if (j !== 16*demo.n) throw Error(`${s.id} composed ${j/16} native wall triangles and ${demo.n} demo triangles`);
     }
 
     async function scene(s) {
@@ -124,6 +165,7 @@ try {
       };
       activate(native);
       const inst = new Float32Array((await load(s.id + '.instances')).buffer);
+      await checkComposition(s, inst);
       const bind = (arr) => {
         gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
         gl.bufferData(gl.ARRAY_BUFFER, arr, gl.STATIC_DRAW);
@@ -348,7 +390,7 @@ try {
               return actual[i]-plain[i];
             };
             const rimX=tx-sx, rimY=ty-sy*(sy>0 ? 2 : 1);
-            if (change(tx+sx*0.02,ty+sy*0.02)>=0 || change(rimX-sx*0.02,rimY-sy*0.02)<=0)
+            if (change(tx+sx*0.02,ty+sy*0.02)>=0 || change(rimX-sx*0.02,rimY-sy*0.02)>=0)
               throw Error(`Missing diagonal foot or lip along (${tx},${ty}), direction ${sx},${sy}: ${change(tx+sx*0.02,ty+sy*0.02)},${change(rimX-sx*0.02,rimY-sy*0.02)}`);
             if (change(tx+sx*0.24,ty+sy*0.24)!==0 || change(rimX-sx*0.24,rimY-sy*0.24)!==0)
               throw Error('Contact continued beyond its baked strip');

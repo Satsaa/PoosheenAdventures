@@ -80,8 +80,8 @@ pub fn run(seeds: Range<usize>, log: &mut Log) {
     if t.shore_diag != t.shore_corners {
         fail(log, "shore corners are not drawn as 45 degree lines");
     }
-    if t.bodies_flush / f64::max(1.0, t.bodies) < 0.97 {
-        fail(log, "water lies below the land around it");
+    if (t.bodies_flush + t.bodies_enclosed) / f64::max(1.0, t.bodies) < 0.97 {
+        fail(log, "water body lacks a flush shore or a continuous enclosing cliff");
     }
     if (t.shore_pairs - t.shore_flush - t.shore_wall) / f64::max(1.0, t.shore_pairs) > 0.001 {
         fail(log, "land lies below the water beside it");

@@ -4,9 +4,9 @@
 // cliffs. (That raised ground always keeps a top is not settled here: the terrain model itself
 // fits faces to the room they have, see core/shape.ts.)
 import { D, T, type Dimension } from '../core/types';
-import { isBuilding, tile } from '../content';
+import { isBuilding, isStairs, tile } from '../content';
 import { NEEDS, PROPS, tileCtx } from '../core/tileset';
-import { bareEdge, cornerAt, cornerDirection, wallCutAt, cutsOf, diagDepth, fieldOf, isWallG, levelAt, liftAt, shortFace, stepMask, thinAt, thinPairs, topShare, wallStyle } from '../core/shape';
+import { faceDepth, surface, type Field, bareEdge, cornerAt, cornerDirection, wallCutAt, cutsOf, diagDepth, fieldOf, isWallG, levelAt, liftAt, shortFace, stepMask, thinAt, thinPairs, topShare, wallStyle } from '../core/shape';
 
 /**
  * Would closing walkable tile c leave everything around it as connected as before? True when the
@@ -45,7 +45,7 @@ function spare(dim: Dimension, c: number, _keep: (i: number) => boolean): boolea
  * wall, between two tiles of water. Higher ground that reaches the water ends in a cliff, as it
  * should. Rivers keep their own levels: they are the logic's, and they fall where they step.
  */
-function seaLevel(dim: Dimension): void {
+export function seaLevel(dim: Dimension, localShores = false): void {
   const { w, h } = dim, n = w * h;
   // a river or a pool lies on the level of its lower bank, never in a trench below both: each
   // water tile comes up to the lowest land beside it (tiles in mid-stream follow the ones at the
@@ -61,7 +61,7 @@ function seaLevel(dim: Dimension): void {
       for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) {
         if (j < 0 || j >= n || wet(j) || dim.ground[j] === T.VOID) continue;
         const r = dim.region[j];
-        const e = !dim.solid[j] || r < 0 ? dim.elev[j] : dim.regions[r]?.elev ?? dim.elev[j];
+        const e = localShores || !dim.solid[j] || r < 0 ? dim.elev[j] : dim.regions[r]?.elev ?? dim.elev[j];
         if (e < low) low = e;
       }
       if (low !== 99) want[i] = low;
@@ -99,7 +99,7 @@ function seaLevel(dim: Dimension): void {
     }
     for (let i = 0; i < n; i++) if (want[i] >= 0 && want[i] !== dim.elev[i] && tile(dim.ground[i]).water !== 'deep') dim.elev[i] = want[i];
   }
-  if (dim.kind === 'overworld') stillWater(dim);
+  if (dim.kind === 'overworld') stillWater(dim, localShores);
   // and at a bend, or where a river runs along other water: it stands above the water beside it
   // only where it flows into it (once the sea and the lakes have their levels)
   if (dim.flow && (dim.kind === 'overworld' || dim.kind === 'underworld')) {
@@ -121,7 +121,7 @@ function seaLevel(dim: Dimension): void {
 }
 
 /** The open sea and every lake with deep water in it: one level each, that of its lowest shore. */
-function stillWater(dim: Dimension): void {
+function stillWater(dim: Dimension, localShores = false): void {
   const { w, h } = dim, n = w * h;
   const water = (i: number) => !!tile(dim.ground[i]).water;
   const still = (i: number) => water(i) && !(dim.flow && dim.flow[i]) && (tile(dim.ground[i]).water === 'deep' || dim.region[i] < 0 || dim.zone[i] < 0);
@@ -133,7 +133,10 @@ function stillWater(dim: Dimension): void {
     let level = 99, wet = 99, deep = false;
     for (let k = 0; k < body.length; k++) {
       const i = body[k], x = i % w;
-      if (tile(dim.ground[i]).water === 'deep' || dim.region[i] < 0) deep = true;
+      if (tile(dim.ground[i]).water === 'deep' || dim.region[i] < 0) {
+        deep = true;
+        if (localShores) level = Math.min(level, dim.elev[i]);
+      }
       for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) {
         if (j < 0 || j >= n || seen[j]) continue;
         if (still(j)) { seen[j] = 1; body.push(j); continue; }
@@ -141,7 +144,7 @@ function stillWater(dim: Dimension): void {
         const r = dim.region[j];
         // other water it touches (a lake's shallows, a river mouth) sets the level before any land does
         if (water(j)) { if (dim.elev[j] < wet) wet = dim.elev[j]; continue; }
-        const e = !dim.solid[j] || r < 0 ? dim.elev[j] : dim.regions[r]?.elev ?? dim.elev[j];
+        const e = localShores || !dim.solid[j] || r < 0 ? dim.elev[j] : dim.regions[r]?.elev ?? dim.elev[j];
         if (e < level) level = e;
       }
     }
@@ -174,7 +177,7 @@ export function settleShape(dim: Dimension, keepTile: (i: number) => boolean = (
   gateAt = gate;
   const { w, h } = dim, n = w * h;
   const held = new Set(dim.objects.map((o) => o.y * w + o.x));
-  const keep = (i: number) => held.has(i) || keepTile(i) || isBuilding(dim.deco[i]);
+  const keep = (i: number) => held.has(i) || keepTile(i) || isBuilding(dim.deco[i]) || isStairs(dim.ground[i]);
   const liquid = (j: number) => tile(dim.ground[j]).liquid;
   // open sea (not a river or a lake, which the logic knows tile by tile) may give a tile to a wall
   const fixedWater = (j: number) => liquid(j) && !(dim.kind === 'overworld' && dim.region[j] < 0 && dim.zone[j] < 0);
@@ -333,46 +336,9 @@ export function settleShape(dim: Dimension, keepTile: (i: number) => boolean = (
     return false;
   };
   // (settling again keeps the cuts there are, where they still are corners)
-  const jambLate = (i: number): boolean => {
-    const L = liftAt(dim, i);
-    for (const d of [1, -1, w, -w]) {
-      const t = i + d, u = t + d;
-      if (t < 0 || t >= n || u < 0 || u >= n) continue;
-      if (dim.ground[t] !== T.VOID && liftAt(dim, t) < L && dim.ground[u] !== T.VOID && liftAt(dim, u) >= L) return true;
-    }
-    return false;
-  };
-  // (a cut corner's diagonal face needs room behind it, measured along the diagonal: its own depth,
-  // the depth of the face at the far side, and a tile of top between. Rows and columns are measured
-  // by thinAt; a band that runs at 45 degrees can be wide enough across them and still too thin here.)
-  const diagRoom = (i: number): boolean => {
-    const F0 = fieldOf(dim), x = i % w, y = (i / w) | 0, L = liftAt(dim, i);
-    for (const [sx, sy, low] of cutsOf(F0, x, y, true)) {
-      const front = diagDepth(dim, sy, L-low);
-      const search = Math.ceil((front + diagDepth(dim, -sy, L)) / 32 + 1);
-      for (let k = 1; k < search; k++) {
-        const xx = x - sx*k, yy = y - sy*k, t = yy*w + xx;
-        if (xx < 0 || yy < 0 || xx >= w || yy >= h || dim.ground[t] === T.VOID) break;
-        const back = liftAt(dim,t);
-        // A cut on the far side starts inside its own tile. Measure from
-        // corner to corner, reserving 32 diagonal pixels for one full tile.
-        if (back === L && dim.solid[t] && wallCutAt(dim, t)) {
-          const other = cornerDirection(dim, t);
-          if (other?.[0] === -sx && other[1] === -sy) {
-            const low = Math.max(liftAt(dim, t - sx), liftAt(dim, t - sy * w));
-            if (32 * k < front + diagDepth(dim, -sy, L - low) + 32) return false;
-          }
-        }
-        if (back >= L) continue;
-        if (k < (front + diagDepth(dim, -sy, L-back)) / 32 + 1) return false;
-        break;
-      }
-    }
-    return true;
-  };
   const was = dim.cut;
   const cut = (dim.cut = new Uint8Array(n));
-  if (was) for (let i = 0; i < n; i++) if (was[i]) { dim.cut[i] = 0; if (wallCutAt(dim, i) && !keep(i) && !jambLate(i) && !(dim.solid[i] && (thinAt(dim, i, 1) || !diagRoom(i)))) cut[i] = 1; }
+  if (was) for (let i = 0; i < n; i++) if (was[i]) { dim.cut[i] = 0; if (wallCutAt(dim, i) && !keep(i) && !jambAt(dim,i) && !(dim.solid[i] && (thinAt(dim, i, 1) || !diagRoom(dim,i)))) cut[i] = 1; }
   if (dim.kind === 'interior' || dim.kind === 'underworld') {
     const fills: [number, number][] = [];
     // a floor tile in the corner of a room: wall on two sides that meet, floor on the other two
@@ -407,7 +373,7 @@ export function settleShape(dim: Dimension, keepTile: (i: number) => boolean = (
   for (let i = 0; i < n; i++) {
     // (which walls are cut is the wall table's business: core/shape.ts)
     // closed ground and walkable shores alike: any tile can be cut (what may be is cornerAt's business)
-    if (!edge1[i] || !wallCutAt(dim, i) || keep(i) || jamb(i) || thinAt(dim, i, 1) || nearHouse(i) || !diagRoom(i)) continue;
+    if (!edge1[i] || !wallCutAt(dim, i) || keep(i) || jamb(i) || thinAt(dim, i, 1) || nearHouse(i) || !diagRoom(dim,i)) continue;
     cut[i] = 1;
   }
   // A diagonal wall is as deep as the straight walls it joins, so the edge of the top above it is
@@ -447,11 +413,11 @@ export function settleShape(dim: Dimension, keepTile: (i: number) => boolean = (
     edge2 = stepMask(dim, 1);
     // closing tiles can make new corners
     for (let i = 0; i < n; i++) {
-      if (cut[i] || !edge2[i] || !wallCutAt(dim, i) || square.has(i) || keep(i) || jamb(i) || thinAt(dim, i, 1) || nearHouse(i) || !diagRoom(i)) continue;
+      if (cut[i] || !edge2[i] || !wallCutAt(dim, i) || square.has(i) || keep(i) || jamb(i) || thinAt(dim, i, 1) || nearHouse(i) || !diagRoom(dim,i)) continue;
       cut[i] = 1;
     }
   }
-  for (let i = 0; i < n; i++) if (cut[i] && (!wallCutAt(dim, i) || (dim.solid[i] && (jamb(i) || !diagRoom(i))))) cut[i] = 0;
+  for (let i = 0; i < n; i++) if (cut[i] && (!wallCutAt(dim, i) || (dim.solid[i] && (jamb(i) || !diagRoom(dim,i))))) cut[i] = 0;
   // At a meeting of several tall faces, a diagonal can shave the only remaining
   // level tile down to a detached sliver. Keep that corner square if removing
   // its cut restores a whole tile of top. Other material and heights stay put.
@@ -484,6 +450,10 @@ export function settleShape(dim: Dimension, keepTile: (i: number) => boolean = (
 
 export function settleTiles(dim: Dimension, keepTile?: (i: number) => boolean, gate?: (i: number) => boolean, since?: Terrain): void {
   settleShape(dim, keepTile, gate, since);
+  settleProps(dim);
+}
+
+export function settleProps(dim: Dimension): void {
   const c = tileCtx(dim);
   const n = dim.w * dim.h;
   for (let i = 0; i < n; i++) {
@@ -496,4 +466,66 @@ export function settleTiles(dim: Dimension, keepTile?: (i: number) => boolean, g
       dim.deco[i] = spec.instead?.[unmet] ?? D.NONE;
     }
   }
+}
+
+export function jambAt(dim: Dimension, i: number): boolean {
+    const w=dim.w, n=w*dim.h;
+    const L = liftAt(dim, i);
+    for (const d of [1, -1, w, -w]) {
+      const t = i + d, u = t + d;
+      if (t < 0 || t >= n || u < 0 || u >= n) continue;
+      if (dim.ground[t] !== T.VOID && liftAt(dim, t) < L && dim.ground[u] !== T.VOID && liftAt(dim, u) >= L) return true;
+    }
+    return false;
+}
+/** A partial cut-crest tile must meet a dry top along one of its four sides. */
+export function hasDryCrest(dim: Dimension, field: Field, i: number): boolean {
+  const corner = cornerDirection(dim,i);
+  if (!corner) return true;
+  const [sx,sy] = corner, {w,h} = dim, x = i%w, y = Math.floor(i/w);
+  const level = field.lift(i), rise = level-Math.max(field.lift(i+sx),field.lift(i+sy*w));
+  const cx = x-sx*faceDepth(dim,sx,0,rise), cy = y-sy*faceDepth(dim,0,sy,rise);
+  const dry = (x:number,y:number) => x>=0 && y>=0 && x<w && y<h && !(field.kind(y*w+x)&3) && field.lift(y*w+x)===level;
+  if (!dry(cx,cy) || !dim.solid[cy*w+cx]) return true;
+  const area = topShare(field,cx,cy);
+  if (area===0 || area===16) return true;
+  for (const [dx,dy] of [[0,-1],[1,0],[0,1],[-1,0]]) {
+    const nx=cx+dx, ny=cy+dy;
+    if (!dry(nx,ny)) continue;
+    for (const t of [2,6,10,14]) {
+      const px=dx===0?t:8+6*dx, py=dy===0?t:8+6*dy;
+      if (surface(field,cx,cy,px,py)>=level-0.3 && surface(field,nx,ny,px-12*dx,py-12*dy)>=level-0.3) return true;
+    }
+  }
+  return false;
+}
+
+  // (a cut corner's diagonal face needs room behind it, measured along the diagonal: its own depth,
+  // the depth of the face at the far side, and a tile of top between. Rows and columns are measured
+  // by thinAt; a band that runs at 45 degrees can be wide enough across them and still too thin here.)
+export function diagRoom(dim: Dimension, i: number): boolean {
+    const {w,h}=dim;
+    const F0 = fieldOf(dim), x = i % w, y = (i / w) | 0, L = liftAt(dim, i);
+    for (const [sx, sy, low] of cutsOf(F0, x, y, true)) {
+      const front = diagDepth(dim, sy, L-low);
+      const search = Math.ceil((front + diagDepth(dim, -sy, L)) / 32 + 1);
+      for (let k = 1; k < search; k++) {
+        const xx = x - sx*k, yy = y - sy*k, t = yy*w + xx;
+        if (xx < 0 || yy < 0 || xx >= w || yy >= h || dim.ground[t] === T.VOID) break;
+        const back = liftAt(dim,t);
+        // A cut on the far side starts inside its own tile. Measure from
+        // corner to corner, reserving 32 diagonal pixels for one full tile.
+        if (back === L && dim.solid[t] && wallCutAt(dim, t)) {
+          const other = cornerDirection(dim, t);
+          if (other?.[0] === -sx && other[1] === -sy) {
+            const low = Math.max(liftAt(dim, t - sx), liftAt(dim, t - sy * w));
+            if (32 * k < front + diagDepth(dim, -sy, L - low) + 32) return false;
+          }
+        }
+        if (back >= L) continue;
+        if (k < (front + diagDepth(dim, -sy, L-back)) / 32 + 1) return false;
+        break;
+      }
+    }
+    return true;
 }

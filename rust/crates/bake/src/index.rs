@@ -11,6 +11,7 @@
 //!   w:<T>:e<0-3>       rim along a straight exposed edge N E S W of a raised top of ground T
 //!   w:<T>:oc<0-3>      outer-corner rim following the cut corner (0 NW 1 NE 2 SE 3 SW)
 //!   w:<T>:ic<0-3>      inner-corner rim (the edge turning a concave corner)
+//!   cliff-contact:<bits>  one-pixel geological cliff contact on the adjoining flat tile.
 //!   wb:<bits>, wc:<bits>  alpha masks on flat ground for the wall foot and upper lip.
 //!   The four bits are N=1, E=2, S=4 and W=8. Zero is transparent.
 //!   A sheet without wm: keys falls back to shader-drawn rims.
@@ -23,8 +24,8 @@
 //!   torch          wall torch for interiors
 
 use crate::ground::{ground_tile, GROUND_VARIANTS};
-use crate::ground_pieces::{wall_overlay, edge_grounds, edge_mask, rim_piece, shape_name, top_mask, RimKind, Shape};
-use crate::wall_tiles::{wall_frames, wall_tile, WALL_PACKED_VARIANTS};
+use crate::ground_pieces::{cliff_contact, wall_overlay, edge_grounds, edge_mask, rim_piece, shape_name, top_mask, RimKind, Shape};
+use crate::wall_tiles::{wall_frames, wall_tile, WALL_PACKED_VARIANTS, TALL_CORNERS};
 use crate::floating_rock::floating_rock;
 use crate::models::{deco_model, deco_variants, house_piece, WALL_KINDS};
 use crate::objects::object_models;
@@ -107,7 +108,7 @@ pub fn atlas_pieces(scale: f64) -> Vec<Piece> {
             put(format!("g:{g}"), Box::new(move || ground_tile(g, v as f64, scale)));
         }
         if tile(g).face_ground.is_none() {
-            for variant in WALL_PACKED_VARIANTS {
+            for variant in WALL_PACKED_VARIANTS.into_iter().chain(TALL_CORNERS) {
                 put(format!("wall:{g}"), Box::new(move || wall_tile(g, variant, scale as usize)));
             }
         }
@@ -136,6 +137,7 @@ pub fn atlas_pieces(scale: f64) -> Vec<Piece> {
     for bits in 0..16 {
         put("floating-rock".into(), Box::new(move || floating_rock(bits, scale as usize, false)));
         put("floating-top".into(), Box::new(move || floating_rock(bits, scale as usize, true)));
+        put(format!("cliff-contact:{bits}"), Box::new(move || cliff_contact(bits, scale)));
         put(format!("wb:{bits}"), Box::new(move || wall_overlay(bits, false, scale)));
         put(format!("wc:{bits}"), Box::new(move || wall_overlay(bits, true, scale)));
     }

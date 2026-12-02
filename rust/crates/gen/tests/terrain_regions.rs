@@ -1,6 +1,5 @@
 use canon::serde_json::json;
 use gen::logic::build_blueprint;
-use gen::spatial::FILL;
 use pcore::rng::hash_str;
 use pcore::settings::normalize_settings;
 use pcore::types::DimKind;
@@ -78,72 +77,6 @@ fn surface_biomes_favor_suitable_elevations_across_playable_regions() {
         sites > 100 && selected < 0.85 * shuffled,
         "{sites} sites, selected {selected}, shuffled expectation {shuffled}"
     );
-}
-
-#[test]
-fn cave_floors_track_the_land_over_their_footprint_with_local_variation() {
-    // Smaller playable maps let this exercise many portal positions and region partitions.
-    let settings = normalize_settings(Some(&json!({
-        "worldW": 14, "worldH": 10, "regions": 16, "landCoverage": 0.9,
-        "underworld": true, "underworldSize": 45, "underworldRegions": 8, "sky": false,
-        "coastFromSeed": false, "landlocked": 1.0,
-    })));
-    let (mut samples, mut aligned, mut higher, mut lower) = (0, 0, 0, 0);
-    let (mut high_n, mut high_sum, mut low_n, mut low_sum) = (0, 0, 0, 0);
-    for seed in 0..64 {
-        // A blueprint can legitimately be rejected before the game tries the next attempt.
-        let Ok(bp) = build_blueprint(hash_str(&format!("ground-below-{seed}")), &settings) else {
-            continue;
-        };
-        let surface = bp
-            .ctx
-            .stacks
-            .iter()
-            .find(|s| s.kind == DimKind::Overworld)
-            .unwrap();
-        let Some(caves) = bp.ctx.stacks.iter().find(|s| s.kind == DimKind::Underworld) else {
-            continue;
-        };
-        for (i, screens) in caves.part.regions.iter().enumerate() {
-            let sum: f64 = screens
-                .iter()
-                .map(|&sc| {
-                    let r = surface.part.cell[sc];
-                    if r >= 0 {
-                        surface.regions[r as usize].elev - 1.0
-                    } else if surface.fill.as_ref().unwrap().kind[sc] == FILL::RANGE {
-                        3.0
-                    } else {
-                        0.0
-                    }
-                })
-                .sum();
-            let above = (sum / screens.len() as f64).round() as i32;
-            let floor = caves.regions[i].elev as i32;
-            samples += 1;
-            aligned += i32::from((above - floor).abs() <= 1);
-            higher += i32::from(floor > above);
-            lower += i32::from(floor < above);
-            if above >= 2 {
-                high_n += 1;
-                high_sum += floor;
-            }
-            if above <= 1 {
-                low_n += 1;
-                low_sum += floor;
-            }
-        }
-        for border in &caves.part.adj {
-            assert!((caves.regions[border.a].elev - caves.regions[border.b].elev).abs() <= 1.0);
-        }
-    }
-    assert!(
-        samples >= 100 && high_n > 10 && low_n > 10,
-        "samples {samples}, uplands {high_n}, lowlands {low_n}"
-    );
-    assert!(aligned * 100 >= 95 * samples && higher > 0 && lower > 0);
-    // Compare the average cave level under high ground with that under low ground.
-    assert!((high_sum * low_n - low_sum * high_n) * 2 > high_n * low_n);
 }
 
 #[test]

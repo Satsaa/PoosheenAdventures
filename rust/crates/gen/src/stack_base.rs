@@ -64,6 +64,7 @@ pub struct ST {
     /** its blueprint: `ctx.stacks[si]` */
     pub si: usize,
     pub dim: Dimension,
+    pub terrain: Option<Vec<i8>>,
     pub rng: Rng,
     pub w: usize,
     pub h: usize,
@@ -131,13 +132,15 @@ const BANK: u8 = 2;
 pub(crate) const N8: [(i64, i64); 8] = [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)];
 
 #[allow(clippy::too_many_arguments)]
-pub fn init_stack(ctx: &Ctx, si: usize, gw: usize, gh: usize, seed: u32, wobble: f64, scenery: f64, river_width: u32, lava: f64) -> ST {
+pub fn init_stack(ctx: &Ctx, si: usize, gw: usize, gh: usize, seed: u32, terrain_seed: u32, wobble: f64, scenery: f64, river_width: u32, lava: f64) -> ST {
     let bp = &ctx.stacks[si];
     let (w, h) = (gw * SW, gh * SH);
     let n = w * h;
     let dim = new_dim(&bp.id, &bp.name, bp.kind, w, h, SW, SH, Some(bp.stack));
     let mut st = ST {
         si,
+        terrain: (ctx.settings.cliffs && (bp.kind == DimKind::Overworld || bp.kind == DimKind::Underworld && ctx.settings.cave_heights))
+            .then(|| crate::pre_region::tile_levels(terrain_seed, w, h, ctx, bp.kind == DimKind::Underworld)),
         dim,
         rng: Rng::new(child_seed(seed, &format!("tiles{}", bp.id))),
         w,
@@ -496,7 +499,7 @@ pub fn init_stack(ctx: &Ctx, si: usize, gw: usize, gh: usize, seed: u32, wobble:
             if bp.kind != DimKind::Overworld {
                 let sky = bp.kind == DimKind::Sky;
                 st.dim.ground[i] = if sky { T::MIST } else { T::CAVEWALL };
-                st.dim.elev[i] = if sky { 0 } else { 1 };
+                st.dim.elev[i] = if sky { 0 } else { st.terrain.as_ref().map_or(1, |field| field[i] + 1) };
                 continue;
             }
             // outside the land: whatever filler region this screen belongs to
@@ -504,20 +507,19 @@ pub fn init_stack(ctx: &Ctx, si: usize, gw: usize, gh: usize, seed: u32, wobble:
             st.fill_at[i] = bp.fill.as_ref().map_or(-1, |f| f.of[scr[i]]);
             if kind == FILL::RANGE {
                 let peak = value_noise(seed ^ 0x99, (i % w) as f64 / 5.0, (i / w) as f64 / 5.0);
-                // one height for the whole range (a wall needs room; a height of its own for every tile is a
-                // jumble of walls): the peaks are snow on the same rock
-                st.dim.elev[i] = 4;
+                // Snow and exposed stone share the underlying rock elevation.
+                st.dim.elev[i] = st.terrain.as_ref().map_or(4, |field| field[i]);
                 st.dim.ground[i] = if peak > 0.55 { T::SNOW } else { T::STONE };
                 if st.rng.chance(0.1) {
                     st.dim.deco[i] = D::ROCK;
                 }
             } else if kind == FILL::THICKET {
                 // a wall of trees nobody gets through
-                st.dim.elev[i] = 1;
+                st.dim.elev[i] = st.terrain.as_ref().map_or(1, |field| field[i]);
                 st.dim.ground[i] = T::GRASS;
                 st.dim.deco[i] = if st.rng.chance(0.3) { D::PINE } else { D::TREE };
             } else if kind == FILL::WASTES {
-                st.dim.elev[i] = 1;
+                st.dim.elev[i] = st.terrain.as_ref().map_or(1, |field| field[i]);
                 st.dim.ground[i] = T::SAND;
                 let roll = st.rng.next();
                 if roll < 0.14 {
@@ -529,17 +531,19 @@ pub fn init_stack(ctx: &Ctx, si: usize, gw: usize, gh: usize, seed: u32, wobble:
                 }
             } else {
                 st.dim.ground[i] = T::DEEP;
+                if st.terrain.is_some() { st.dim.elev[i] = 1; }
             }
             continue;
         }
         let region = &regions[r as usize];
         let sty = style_of(region.biome);
-        st.dim.elev[i] = region.elev as i8;
+        let floor = st.terrain.as_ref().map_or(region.elev as i8, |field| field[i]);
+        st.dim.elev[i] = floor;
         st.dim.ground[i] = sty.ground;
         if st.river[i] != 0 {
             let sg = &st.segs[st.river[i] as usize - 1];
             st.dim.ground[i] = if sg.lava { T::LAVA } else { T::WATER };
-            st.dim.elev[i] = sg.level as i8;
+            st.dim.elev[i] = st.terrain.as_ref().map_or(sg.level as i8, |field| field[i]);
             continue;
         }
         st.flow[i] = 0;
@@ -555,12 +559,12 @@ pub fn init_stack(ctx: &Ctx, si: usize, gw: usize, gh: usize, seed: u32, wobble:
             // (a cave region's wall stands one level above its own floor: a lower region beside it has
             // its own lower wall, and the step between the two is a face as deep as the levels it falls)
             if rg == T::CAVEWALL {
-                st.dim.elev[i] = (region.elev + 1.0) as i8;
+                st.dim.elev[i] = floor + 1;
             }
             // (corner towers are part of the wall, at its height: a tower a level higher would be a raised
             // place of its own, too small to carry walls)
             if let Some(rise) = sty.rim_rise.filter(|&x| x != 0.0) {
-                st.dim.elev[i] = (region.elev + rise) as i8;
+                st.dim.elev[i] = floor + rise as i8;
             }
             if rg == T::MIST {
                 st.dim.elev[i] = 0;

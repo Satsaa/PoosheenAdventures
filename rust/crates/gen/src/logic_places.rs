@@ -15,7 +15,7 @@ use std::collections::HashSet;
 use crate::blueprint::{Ctx, EdgeExtra, Feature, ObjTpl, PId, PayloadKind, RegionId, SubWorld};
 use crate::dungeon::{lower_first, single_room};
 use crate::lockgraph::LockGraphOutput;
-use crate::logic::{bank_themes, connected, roomy_banks, Layout};
+use crate::logic::{bank_themes, connected, mean_level, roomy_banks, Layout};
 use crate::npcs::add_npcs;
 use crate::places::place_item;
 use crate::plan::Plan;
@@ -38,22 +38,20 @@ pub(crate) fn on_portal(lay: &Layout, ctx: &mut Ctx, region: RegionId, p: PId) -
     let kname = if kind == SubWorld::Under { "under" } else { "sky" };
     let (gw, gh, seed) = (lay.gw, lay.gh, lay.seed);
     let mut prng = Rng::new(child_seed(seed, kname));
-    let seed_screen = *prng.pick(&lay.part.regions[region.idx]);
+    let cave_levels = (kind == SubWorld::Under && s.cave_heights && s.cliffs)
+        .then(|| crate::pre_region::screen_levels(lay.terrain_seed, gw, gh, &lay.rect, true));
+    let sites = &lay.part.regions[region.idx];
+    let mut seed_screen = *prng.pick(sites);
+    if let Some(levels) = &cave_levels {
+        let relief = |sc| neighbours(gw, gh, sc).into_iter().map(|j| i8::abs_diff(levels[j], levels[sc])).max().unwrap_or(0);
+        for &sc in sites { if relief(sc) > relief(seed_screen) { seed_screen = sc; } }
+    }
     // an island is too small to carry a whole world on its back: what starts there runs on under (or over) the sea
     let anywhere = |_: usize| true;
     let mainland = |sc: usize| lay.mainland(sc);
     let is_land: &dyn Fn(usize) -> bool = if lay.is_isle[seed_screen] != 0 { &anywhere } else { &mainland };
     let size = if kind == SubWorld::Under { s.underworld_size } else { s.sky_size };
     let max_regions = (if kind == SubWorld::Under { s.underworld_regions } else { 2 }).min((size / 3).max(1)) as i32;
-    // Cave level zero corresponds to surface lowland (level one). Unclaimed
-    // screens under the sea or wilderness use their surface fill elevation.
-    let cave_levels = (kind == SubWorld::Under && s.cave_heights && s.cliffs).then(|| {
-        let themes = lay.themes.borrow();
-        lay.part.cell.iter().enumerate().map(|(sc, &r)| {
-            let above = if r >= 0 { themes[r as usize].elev } else if lay.fill.kind[sc] == FILL::RANGE { 4.0 } else { 1.0 };
-            (above as i8 - 1).max(0)
-        }).collect::<Vec<_>>()
-    });
     let mut sub = grow_regions(&mut prng, gw, gh, 1, GrowOpts { budget: Some(size as usize), seeds: Some(vec![seed_screen]), allowed: Some(is_land), levels: cave_levels.as_deref() });
     let mut i = 0;
     while i < 6 && max_regions > 1 {
@@ -93,42 +91,10 @@ pub(crate) fn on_portal(lay: &Layout, ctx: &mut Ctx, region: RegionId, p: PId) -
             k += 1;
         }
         used.insert(name.clone());
-        let elev = cave_levels.as_ref().map_or(0.0, |levels| {
-            let screens = &sub.regions[idx];
-            let sum: i32 = screens.iter().map(|&sc| i32::from(levels[sc])).sum();
-            let floor = (f64::from(sum) / screens.len() as f64).round();
-            (floor + prng.pick(&[-1.0, 0.0, 0.0, 0.0, 0.0, 1.0])).max(0.0)
-        });
+        let elev = cave_levels.as_ref().map_or(0.0, |levels| mean_level(levels, &sub.regions[idx]));
         Theme { biome: u.id, elev, name, color: u.color.into() }
     };
-    let mut whole: Vec<Theme> = (0..sub.regions.len()).map(&mut theme).collect();
-    // Cave systems side by side differ by at most a level. Every height difference is separated by
-    // its wall, two tiles a level, so two levels between neighbours is a wall seven tiles deep on the
-    // higher side, and a small cave system is all wall. The higher of two such neighbours comes down
-    // to a level above the lower, until no pair is left.
-    loop {
-        let mut changed = false;
-        for sc in 0..gw * gh {
-            let a = sub.cell[sc];
-            if a < 0 {
-                continue;
-            }
-            for t in crate::spatial::neighbours(gw, gh, sc) {
-                let b = sub.cell[t];
-                if b < 0 || b == a {
-                    continue;
-                }
-                let (ea, eb) = (whole[a as usize].elev, whole[b as usize].elev);
-                if ea > eb + 1.0 {
-                    whole[a as usize].elev = eb + 1.0;
-                    changed = true;
-                }
-            }
-        }
-        if !changed {
-            break;
-        }
-    }
+    let whole: Vec<Theme> = (0..sub.regions.len()).map(&mut theme).collect();
     // rivers run through the underworld too; a cave system cut in two by one becomes two banks
     let under = kind == SubWorld::Under && s.cave_rivers > 0;
     let sub_rivers: Vec<River> = if under {
@@ -140,7 +106,12 @@ pub(crate) fn on_portal(lay: &Layout, ctx: &mut Ctx, region: RegionId, p: PId) -
     };
     let sub_cut = split_by_rivers(&sub, &sub_rivers);
     let entry = sub_cut.part.cell[seed_screen] as usize;
-    let sub_themes = bank_themes(gw, &mut lay.taken.borrow_mut(), &sub, &sub_cut, &whole, entry);
+    let mut sub_themes = bank_themes(gw, &mut lay.taken.borrow_mut(), &sub, &sub_cut, &whole, entry);
+    if let Some(levels) = &cave_levels {
+        for (theme, screens) in sub_themes.iter_mut().zip(&sub_cut.part.regions) {
+            theme.elev = mean_level(levels, screens);
+        }
+    }
     let entry_payloads = usize::from(prng.chance(0.5));
     let mut nested = |_: &mut Ctx, _: RegionId, _: PId| -> Result<(), String> { Err("nested portal".into()) };
     let sub_theme = |i: usize| sub_themes[i].clone();
@@ -284,7 +255,7 @@ pub(crate) fn after_over(lay: &Layout, ctx: &mut Ctx, plan: &Plan, over: usize, 
     // 2b. the sea: regions on a coast may get a dock. With the Boat every dock on a sea is one
     //     hop from the others; a ferryman does the same for a fare. (Built by the tile pass, and
     //     only where a pier fits, so these are extra routes and never part of the tree.)
-    if ctx.has_boat || s.ferries > 0.0 {
+    if ctx.has_boat || (s.ferries > 0.0 && s.ferry_fare <= ctx.items.get(ItemId::Rupees.name()).unwrap().base_cap.unwrap_or(0)) {
         let mut drng = Rng::new(child_seed(seed, "docks"));
         for &r in &over_regions {
             if ctx.region(r).barren {

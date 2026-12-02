@@ -104,6 +104,12 @@ pub fn grow_regions(rng: &mut Rng, gw: usize, gh: usize, n: usize, opts: GrowOpt
             pool.push(s);
         }
     }
+    if opts.budget.is_some() && opts.levels.is_some() && !seeds.is_empty() {
+        // A cave grows from its entrance. Keep secondary region seeds within
+        // the growth budget so the chambers can meet across the local relief.
+        let radius = (budget / n.max(1)).max(1) as i64;
+        pool.retain(|&sc| dist(sc, seeds[0]) <= radius);
+    }
     while seeds.len() < n && !pool.is_empty() {
         let mut best: i64 = -1;
         let mut best_d: i64 = -1;

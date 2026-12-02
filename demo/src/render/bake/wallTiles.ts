@@ -1,5 +1,6 @@
 import { T, tile, type FaceKind } from '../../content';
 import { hashN, rgb } from './sdf';
+import { cutStrata, straightStrata } from './cliffStrata';
 import { pnoise } from './ground';
 import { MAT, Sprite, type Frame } from './sheet';
 
@@ -8,7 +9,7 @@ const saturate = (v: number) => Math.max(0, Math.min(1, v));
 const distanceToJoint = (v: number, period: number) => Math.abs(mod(v + period / 2, period) - period / 2);
 
 /** Relief in wall coordinates. All features repeat across a panel's sides and through its connector. */
-function faceRelief(face: FaceKind | 'stairs', along: number, down: number, height: number, seed: number, cut: boolean): number {
+function faceRelief(face: FaceKind, along: number, down: number, height: number, seed: number, cut: boolean): number {
   const x = mod(along, 16), y = mod(down, height);
   const broad = pnoise(x, y * 16 / height, 4, seed);
   const grain = pnoise(x, y, 1, seed + 7);
@@ -42,21 +43,15 @@ function faceRelief(face: FaceKind | 'stairs', along: number, down: number, heig
       relief = 0.15 + 0.42 * broad + 0.37 * streak * streak;
       break;
     }
-    default: {
-      // Strata change thickness and wander laterally. Narrow vertical fissures cross the beds.
-      const tilt = face === 'rock' || face === 'cave' ? 0.25 : 0;
-      const fold = cut ? 2.7 * (pnoise(x, y * 16 / height, 8, seed + 41) - 0.5) : 0;
-      const bed = mod(y + x * tilt + 2.8 * broad + fold, 4);
-      const ledge = saturate(bed / 0.65) * saturate((4 - bed) / 1.75);
-      const fissure = saturate(1 - distanceToJoint(run + 2.5 * broad + course * 2, 8) / 0.55);
-      relief = 0.14 + 0.35 * ledge + 0.35 * broad - 0.20 * fissure * ledge;
-    }
+    default:
+      throw new Error('Natural cliff relief comes from the geological tiles');
   }
   return relief + 0.12 * (grain - 0.5);
 }
 
-export const WALL_FRAME_COUNT = 24;
-export const WALL_PACKED_VARIANTS = [6, 7, 8, 9, 10, 11, 14, 15, 18, 19, 22, 23];
+const TALL_CORNERS = [24, 25, 26, 27];
+export const WALL_FRAME_COUNT = 24 + TALL_CORNERS.length;
+export const WALL_PACKED_VARIANTS = [6, 7, 8, 9, 10, 11, 14, 15, 18, 19, 22, 23, ...TALL_CORNERS];
 function wallVariant(v: number): [number, number, boolean] {
   if (v < 12) return [v % 6, 0, v >= 6];
   const join = v - 12;
@@ -65,14 +60,24 @@ function wallVariant(v: number): [number, number, boolean] {
 
 /** A single-storey cap is the first panel of the corresponding multi-storey tile. */
 export function wallFrames(packed: Frame[]): Frame[] {
-  return Array.from({ length: WALL_FRAME_COUNT }, (_, v) => {
+  const caps = Array.from({ length: TALL_CORNERS[0] }, (_, v) => {
     const index = v < 12 ? v % 6 : 6 + Math.floor((v - 12) / 4) * 2 + v % 2;
     const frame = packed[index];
     return wallVariant(v)[2] ? frame : { ...frame, h: frame.h / 2 };
   });
+  return caps.concat(packed.slice(12));
+}
+
+function strataFace(face: FaceKind) {
+  return face === 'earth' || face === 'rock' || face === 'sandstone' || face === 'cave';
+}
+
+export function hasCliffStrata(ground: number) {
+  return strataFace(tile(tile(ground).faceGround ?? ground).face);
 }
 
 function materialHeight(face: FaceKind, along: number, depth: number, panel: number, seed: number, body: boolean, cut = false) {
+  if (strataFace(face)) return straightStrata(along, depth, panel, body);
   const edge = body ? 0 : 0.22 * saturate(1 - depth / 1.3) - 0.30 * saturate(1 - (panel - depth) / 1.8);
   return saturate(faceRelief(face, along, depth + (body ? panel / 2 : 0), panel, seed, cut) + edge);
 }
@@ -92,6 +97,8 @@ function cutSurface(x: number, y: number, d: number, ends: number, seed: number,
   } else if (right && t >= 1) {
     level = (16 - x) / 16;
     height = materialHeight(face, eastAlong, (1 - level) * 16, 16, seed, body);
+  } else if (strataFace(face)) {
+    height = cutStrata(x, y, d, ends, body);
   } else {
     const depth = (1 - f) * d;
     const run = materialHeight(face, t * 16, depth, d, seed, body, true);
@@ -112,9 +119,12 @@ export function wallTile(ground: number, variant: number, scale: number): Sprite
   const ramp = (tile(face === 'earth' ? T.DIRT : g).ramp ?? tile(T.STONE).ramp!).map(rgb);
   const material = face === 'water' ? MAT.FALL : face === 'sea' ? MAT.SEA :
     face === 'lava' ? MAT.LAVA : face === 'cloud' ? MAT.CLOUD : MAT.DIFFUSE;
-  const [shape, ends, joined] = wallVariant(variant), panel = shape >= 4 ? 32 : 16;
+  const tallCorner = TALL_CORNERS.includes(variant);
+  const [shape, ends, joined] = tallCorner ? [2 + variant % 2, 0, false] as const : wallVariant(variant);
+  const panel = shape >= 4 || (tallCorner && variant < 26) ? 32 : 16;
   const diagonal = shape === 1 || shape === 5;
-  const w = (diagonal ? 32 : 16) * scale, panelH = (diagonal ? panel + 16 : panel) * scale;
+  const width = diagonal || (tallCorner && variant >= 26) ? 32 : 16;
+  const w = width * scale, panelH = (diagonal ? panel + 16 : panel) * scale;
   const h = panelH * (joined ? 2 : 1), seed = g * 73 + 5;
   const relief = new Float64Array(w * h), coverage = new Uint8Array(w * h);
   for (let ty = 0; ty < h; ty++) for (let tx = 0; tx < w; tx++) {
@@ -124,8 +134,9 @@ export function wallTile(ground: number, variant: number, scale: number): Sprite
       const [z, inside] = cutSurface(x - 16, y - panel, panel, ends, seed, face, body, 0.75 / scale);
       relief[i] = z; coverage[i] = Number(inside);
     } else {
-      const side = (shape === 2 && y > x) || (shape === 3 && x > y);
-      relief[i] = materialHeight(face, side ? 16 - y : x, side ? x : y, panel, seed, body);
+      const across = x * panel / width;
+      const side = (shape === 2 && y > across) || (shape === 3 && across > y);
+      relief[i] = materialHeight(face, side ? 16 - y : x, side ? x : y, side ? width : panel, seed, body);
       coverage[i] = 1;
     }
   }

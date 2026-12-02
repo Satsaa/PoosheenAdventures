@@ -442,6 +442,22 @@ export function wallOverlay(bits: number, upper: boolean, scale = 1): Sprite {
   return sprite;
 }
 
+/** Shade the flat ground within one design pixel of the geological toe or crest. */
+export function cliffContact(bits: number, scale = 1): Sprite {
+  const size = N * scale, sprite = new Sprite(size, size, 0, 0);
+  sprite.scale = scale;
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const distances = [y, size - 1 - x, size - 1 - y, x];
+    let d = size;
+    for (let dir = 0; dir < 4; dir++) if (bits & (1 << dir)) d = Math.min(d, distances[dir]);
+    if (d >= scale) continue;
+    const i = (y * size + x) * 4;
+    sprite.alb[i] = 255;
+    sprite.alb[i + 3] = Math.round(64 * (1 - (d + 0.5) / scale));
+  }
+  return sprite;
+}
+
 /** Inner-corner blend mask `mi:<c>`: fills the concave corner where two edges of the same neighbour meet. */
 export function innerMask(c: number, scale = 1): Sprite {
   const NS = N * scale;

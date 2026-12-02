@@ -3,6 +3,7 @@
 // as the flat renderer: row by row north -> south, tile tops shifted up by their lift, cliff faces
 // below where the south neighbour is lower, tall props overlapping the row above.
 import { drawWallTiles } from './wallTiles';
+import { hasCliffStrata } from '../bake/wallTiles';
 import { WallContacts } from './wallContacts';
 import type { Field } from '../../core/shape';
 import { T, type Dimension, type MapObject } from '../../core/types';
@@ -150,7 +151,8 @@ export function buildStatic(dim: Dimension, lay: Layout, sheet: AssetSheet, seed
   // corner textures in the sheet win; a sheet without them falls back to shader-drawn rims
   const art = fr.has('wm:round:0');
   const wallField: Field | undefined = lay.kind && lay.walls ? {w,h,lift: i=>liftPx[i],kind:i=>lay.kind![i],pat:lay.walls} : undefined;
-  const contacts = new WallContacts(w,h,art ? get('wb:1')?.[0] : undefined,art ? get('wc:1')?.[0] : undefined);
+  const contactFrame = (key: string) => art ? get(key)?.[0] : undefined;
+  const contacts = new WallContacts(w,h,contactFrame('wb:1'),contactFrame('wc:1'),contactFrame('cliff-contact:1'));
   const faces = new InstBuf(), ranges = new Map<number,[number,number]>();
   // An edge just outside a chunk can paint its first row of flat ground.
   if (wallField) for (let y=Math.max(0,ry0-1); y<Math.min(h,ry1+1); y++) {
@@ -216,7 +218,7 @@ export function buildStatic(dim: Dimension, lay: Layout, sheet: AssetSheet, seed
         if (lS >= L && lW >= L && lSW < L) r('ic3');
         flags &= ~(FLAG.BEV_N | FLAG.BEV_W | FLAG.BEV_E | AUTO.CUT_NW | AUTO.CUT_NE | AUTO.IN_NW | AUTO.IN_NE | AUTO.SK_N | AUTO.SK_E | AUTO.SK_W | AUTO.SK_NW | AUTO.SK_NE);
       }
-      let foot = 0, cap = 0;
+      let foot = 0, cliffFoot = 0, cap = 0;
       if (art && standOf(lay, i) === L) {
         for (const [direction, [dx,dy]] of [[0,-1],[1,0],[0,1],[-1,0]].entries()) {
           const nx = x + dx, ny = y + dy, j = ny * w + nx;
@@ -228,12 +230,17 @@ export function buildStatic(dim: Dimension, lay: Layout, sheet: AssetSheet, seed
             const h = surfacePx(dim,liftPx,lay.kind,lay.fits,lay.walls,nx,ny,8-dx*7.875,8-dy*7.875);
             if (neighbor > L ? h <= L+1e-6 : h >= L-1e-6) continue;
           }
-          if (neighbor > L) foot |= 1 << direction;
+          if (neighbor > L) {
+            foot |= 1 << direction;
+            if (hasCliffStrata(gAt(nx, ny))) cliffFoot |= 1 << direction;
+          }
           if (neighbor < L && !p.liquid) cap |= 1 << direction;
         }
       }
-      const bf = (foot || cap) ? get('wb:' + foot)?.[0] : undefined;
-      const cf = (foot || cap) ? get('wc:' + cap)?.[0] : undefined;
+      const contact = (bits: number, cliff: boolean, fallback: string) =>
+        (cliff ? get('cliff-contact:' + bits)?.[0] : undefined) ?? get(fallback + bits)?.[0];
+      const bf = (foot || cap) ? contact(foot, cliffFoot === foot, 'wb:') : undefined;
+      const cf = (foot || cap) ? contact(cap, hasCliffStrata(g), 'wc:') : undefined;
       const bevel = flags & (FLAG.BEV_N | FLAG.BEV_W | FLAG.BEV_E | AUTO.IN_NW | AUTO.IN_NE);
       inst.push(px, py, P, P, f0.x, f0.y, topMaskF?.x ?? -1, topMaskF?.y ?? (bevel ? tile(g).cornerR : 0),
         L/P, x, y, flags | (bf && cf ? AUTO.BASE : 0), bf?.x ?? 1, bf?.y ?? 1, cf?.x ?? 1, cf?.y ?? 1);

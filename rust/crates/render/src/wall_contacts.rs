@@ -10,6 +10,7 @@ struct Strip {
     length: u32,
     dir: u8,
     upper: bool,
+    cliff: bool,
 }
 pub(crate) struct WallContacts {
     strips: HashMap<usize, Vec<Strip>>,
@@ -18,9 +19,10 @@ pub(crate) struct WallContacts {
     h: i32,
     foot: Option<Frame>,
     cap: Option<Frame>,
+    cliff: Option<Frame>,
 }
 impl WallContacts {
-    pub fn new(w: i32, h: i32, foot: Option<Frame>, cap: Option<Frame>) -> Self {
+    pub fn new(w: i32, h: i32, foot: Option<Frame>, cap: Option<Frame>, cliff: Option<Frame>) -> Self {
         Self {
             strips: HashMap::new(),
             diagonal: HashSet::new(),
@@ -28,6 +30,7 @@ impl WallContacts {
             h,
             foot,
             cap,
+            cliff,
         }
     }
 
@@ -40,6 +43,7 @@ impl WallContacts {
         mut b: [f64; 2],
         level: f64,
         upper: bool,
+        cliff: bool,
     ) {
         let tx = if dir == 5 || dir == 8 { 1. } else { -1. };
         if (b[0] - a[0]) * tx < 0. {
@@ -70,6 +74,7 @@ impl WallContacts {
                         length,
                         dir,
                         upper,
+                        cliff,
                     });
             }
         }
@@ -82,7 +87,8 @@ impl WallContacts {
         let start = (inst.n - 1) * FLOATS;
         let source: [f32; FLOATS] = inst.f[start..start + FLOATS].try_into().unwrap();
         for s in strips {
-            let frame = if s.upper { self.cap } else { self.foot };
+            let standard = if s.upper { self.cap } else { self.foot };
+            let frame = if s.cliff { self.cliff.or(standard) } else { standard };
             let Some(frame) = frame.filter(|_| s.level == level) else {
                 continue;
             };

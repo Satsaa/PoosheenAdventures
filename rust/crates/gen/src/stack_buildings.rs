@@ -6,7 +6,7 @@ use std::collections::HashMap;
 
 use content::{is_building, is_land, D};
 use pcore::types::{DimKind, Dir, Structure, Xy};
-use shape::shape::level_at;
+use shape::shape::level_when_solid;
 
 use crate::blueprint::{Feature, RegionBP, RegionId};
 use crate::stack_base::ST;
@@ -115,16 +115,17 @@ pub(crate) fn place_building(
     let all: Vec<Shape> = tries.iter().cloned().chain(std::iter::once(plain.clone())).collect();
     for s in &all {
         let (x0, y0, x1) = bounds(s);
+        let supported = |x: i64, y: i64| st.terrain.is_none() || s.iter().all(|&(dx,dy)| level_when_solid(&st.dim, ((y+dy)*w+x+dx) as usize));
         // a town is laid out: houses stand in rows along streets, on the lot nearest the square that is still free
         if r.biome == BiomeId::Town && kind == "house" {
             let ls = lot_cache.entry(rid).or_insert_with(|| lots(st, r));
-            at = ls.iter().copied().find(|l| free_block(st, r.idx, l.0 + x0, l.1 + y0, l.0 + x1, l.1 + 1));
+            at = ls.iter().copied().find(|l| free_block(st, r.idx, l.0 + x0, l.1 + y0, l.0 + x1, l.1 + 1) && supported(l.0,l.1));
         }
         if let Some(a) = at {
             p_.push(a);
         }
         if at.is_none() {
-            at = find_block(st, r.idx, p_, x0, y0, x1, 1, None);
+            at = find_block(st, r.idx, p_, x0, y0, x1, 1, Some(&supported));
         }
         if let Some(a) = at {
             shape = s.clone();
@@ -149,7 +150,7 @@ pub(crate) fn place_building(
                 && st.dim.elev[i] == e
                 && !is_building(st.dim.deco[i])
                 && is_land(st.dim.ground[i])
-                && level_at(&st.dim, i)
+                && level_when_solid(&st.dim, i)
         };
         for s in &all {
             let (x0, y0, x1) = bounds(s);

@@ -11,10 +11,31 @@ import { trace } from '../core/trace';
 
 function attempt(seedStr: string, S: GenSettings, n: number, t0: number, canRetry = false): World {
   const seed = childSeed(hashStr(seedStr), 'attempt' + n);
+  const terrainSeed = childSeed(hashStr(seedStr), 'attempt0');
   trace('attempt', () => ({ n, seed }));
-  const bp = buildBlueprint(seed, S);
+  let bp = buildBlueprint(seed, S, terrainSeed);
   trace('blueprint', () => bp);
-  const tiles = realiseTiles(bp, seed, canRetry);
+  let tiles: ReturnType<typeof realiseTiles>;
+  let issues: ReturnType<typeof checkTiles>;
+  let best: { bp: typeof bp; tiles: typeof tiles; issues: typeof issues } | undefined;
+  for (let placement = 0; ; placement++) {
+    const last = placement === 2 || !S.cliffs;
+    if (placement) bp = buildBlueprint(seed, S, terrainSeed);
+    const layout = placement ? childSeed(seed, 'placement' + placement) : seed;
+    try {
+      tiles = realiseTiles(bp, seed, canRetry || !last, layout, terrainSeed);
+      if (!tiles.problems.length || last) {
+        issues = tiles.dims.flatMap(d => checkTiles(d));
+        if (!tiles.problems.length && (!best || issues.length < best.issues.length)) {
+          if (!issues.length) break;
+          best = { bp, tiles, issues };
+        } else if (last && !best) break;
+      }
+    } catch (error) {
+      if (last && !best) throw error;
+    }
+    if (last && best) { ({ bp, tiles, issues } = best); break; }
+  }
   trace('tiles', () => ({ tiles, bp }));
   const solution = solve(bp.graph, bp.ctx.items);
   trace('solution', () => solution);
@@ -26,7 +47,6 @@ function attempt(seedStr: string, S: GenSettings, n: number, t0: number, canRetr
     detail: tiles.problems.length ? tiles.problems.slice(0, 4).join('; ') : `${tiles.dims.length} tile maps, ${bp.graph.edges.length} edges realised`,
   });
   // the tile table's own check: every ground, prop and object has what its place needs
-  const issues = tiles.dims.flatMap((d) => checkTiles(d));
   lints.push({
     id: 'tileset', label: 'Every tile has what it needs where it stands (tile table)', ok: issues.length === 0, warn: true,
     detail: issues.length ? summariseIssues(issues).join('; ') : `${tiles.dims.reduce((a, d) => a + d.w * d.h, 0)} tiles and ${tiles.dims.reduce((a, d) => a + d.objects.length, 0)} objects checked`,
@@ -57,8 +77,8 @@ export function generateWorld(seedStr: string, settings?: Partial<GenSettings> |
   for (let n = 0; n < maxAttempts; n++) {
     try {
       const w = attempt(seedStr, S, n, t0, n < maxAttempts - 1);
-      if (w.ok) return w;
-      best ??= w;
+      if (w.ok && (!S.cliffs || w.lints.every(l => l.id !== 'tileset' || l.ok))) return w;
+      if (!best || (w.ok && !best.ok)) best = w;
     } catch (e) {
       if (n === maxAttempts - 1 && !best) throw e;
     }

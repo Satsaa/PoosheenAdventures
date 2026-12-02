@@ -32,16 +32,19 @@ fn lower_near(f: &Field, i: usize) -> bool {
 
 /// Is the tile level where something would stand on it: no face under the line down its middle?
 pub fn level_at(dim: &Dimension, i: usize) -> bool {
-    if (kind_at(dim, i) & (3 | KIND::WALK)) != 0 {
-        return true;
-    }
+    kind_at(dim, i) & KIND::WALK != 0 || level_when_solid(dim, i)
+}
+
+/// Check a prospective building tile with the cliff face it will expose once occupied.
+pub fn level_when_solid(dim: &Dimension, i: usize) -> bool {
+    if kind_at(dim, i) & 3 != 0 { return true; }
     let f = field_of(dim);
     if !lower_near(&f, i) {
         return true;
     }
     let (x, y) = xy(i, f.w);
     let l = lift_at(dim, i);
-    let lows = lows_of(&f, x, y);
+    let lows = lows_in(&f, x, y, false, true);
     // (faces are only ever fitted smaller: level under full-size faces is level, without working the fit out)
     if FOOTPRINT.iter().all(|&(px, py)| over(l, &lows, px, py, 1.0, 1.0) >= l - 0.5) {
         return true;

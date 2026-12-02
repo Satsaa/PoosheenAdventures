@@ -36,7 +36,8 @@ void main() {
     // The usual four-vertex strip becomes one triangle by repeating its last vertex.
     int i = aCorner.y > 0.5 ? 2 : aCorner.x > 0.5 ? 1 : 0;
     float third = iSrc.z < 0.0 ? -1.0-iSrc.z : iSrc.z;
-    position = 16.0*unpackPoint(i == 0 ? iDst.z : i == 1 ? iDst.w : third);
+    float first = iDst.z < 0.0 ? -1.0-iDst.z : iDst.z;
+    position = 16.0*unpackPoint(i == 0 ? first : i == 1 ? iDst.w : third);
     vLocal = unpackPoint(iTint[i]);
     int chart = int(abs(iTint.a)), dir = (chart >> 16) & 15;
     int shape = chart >> 22;

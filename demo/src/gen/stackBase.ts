@@ -10,6 +10,7 @@ export { STYLES, type BiomeStyle } from '../content';
 
 /** Working state of one stacked dimension while it is being realised. */
 export interface ST {
+  terrain?: Int8Array;
   bp: StackBP;
   dim: Dimension;
   rng: Rng;
@@ -51,14 +52,14 @@ export interface ST {
 
 const N8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]] as const;
 
-export function initStack(bp: StackBP, gw: number, gh: number, seed: number, wobble: number, scenery: number, riverWidth = 1, lava = 0): ST {
+export function initStack(bp: StackBP, gw: number, gh: number, seed: number, wobble: number, scenery: number, riverWidth = 1, lava = 0, terrain?: Int8Array): ST {
   const w = gw * SW, h = gh * SH, n = w * h;
   const dim: Dimension = {
     id: bp.id, name: bp.name, kind: bp.kind, w, h, sw: SW, sh: SH, stack: bp.stack,
     ground: new Uint8Array(n), deco: new Uint8Array(n), elev: new Int8Array(n), solid: new Uint8Array(n).fill(1),
     region: new Int16Array(n).fill(-1), zone: new Int32Array(n).fill(-1), zoneLoc: [], regions: [], objects: [],
   };
-  const st: ST = {
+  const st: ST = { terrain,
     bp, dim, rng: new Rng(childSeed(seed, 'tiles' + bp.id)), w, h, scenery, lava, owner: new Int16Array(n).fill(-1),
     border: new Uint8Array(n), river: new Int16Array(n), bridge: new Uint8Array(n), flow: new Uint8Array(n), fillAt: new Int16Array(n).fill(-1), docks: [], outcrops: [], segs: [], reserved: new Uint8Array(n), interior: bp.regions.map(() => []),
     barriers: new Map(), anchors: new Map(), mouths: bp.regions.map(() => []), problems: [],
@@ -237,7 +238,7 @@ export function initStack(bp: StackBP, gw: number, gh: number, seed: number, wob
     if (r < 0) {
       if (bp.kind !== 'overworld') {
         dim.ground[i] = bp.kind === 'sky' ? T.MIST : T.CAVEWALL;
-        dim.elev[i] = bp.kind === 'sky' ? 0 : 1;
+        dim.elev[i] = bp.kind === 'sky' ? 0 : (terrain?.[i] ?? 0) + 1;
         continue;
       }
       // outside the land: whatever filler region this screen belongs to
@@ -245,37 +246,37 @@ export function initStack(bp: StackBP, gw: number, gh: number, seed: number, wob
       st.fillAt[i] = bp.fill?.of[scr[i]] ?? -1;
       if (kind === FILL.RANGE) {
         const peak = valueNoise(seed ^ 0x99, (i % w) / 5, ((i / w) | 0) / 5);
-        // one height for the whole range (a wall needs room; a height of its own for every tile is a
-        // jumble of walls): the peaks are snow on the same rock
-        dim.elev[i] = 4;
+        // Snow and exposed stone share the underlying rock elevation.
+        dim.elev[i] = terrain?.[i] ?? 4;
         dim.ground[i] = peak > 0.55 ? T.SNOW : T.STONE;
         if (st.rng.chance(0.1)) dim.deco[i] = D.ROCK;
       } else if (kind === FILL.THICKET) {
         // a wall of trees nobody gets through
-        dim.elev[i] = 1;
+        dim.elev[i] = terrain?.[i] ?? 1;
         dim.ground[i] = T.GRASS;
         dim.deco[i] = st.rng.chance(0.3) ? D.PINE : D.TREE;
       } else if (kind === FILL.WASTES) {
-        dim.elev[i] = 1;
+        dim.elev[i] = terrain?.[i] ?? 1;
         dim.ground[i] = T.SAND;
         const roll = st.rng.next();
         if (roll < 0.14) dim.deco[i] = D.ROCK; else if (roll < 0.2) dim.deco[i] = D.CACTUS; else if (roll < 0.23) dim.deco[i] = D.DEADTREE;
-      } else dim.ground[i] = T.DEEP;
+      } else { dim.ground[i] = T.DEEP; if (terrain) dim.elev[i]=1; }
       continue;
     }
     const region = bp.regions[r], style = STYLES[region.biome];
-    dim.elev[i] = region.elev;
+    const floor = terrain?.[i] ?? region.elev;
+    dim.elev[i] = floor;
     dim.ground[i] = style.ground;
-    if (st.river[i]) { const sg = st.segs[st.river[i] - 1]; dim.ground[i] = sg.lava ? T.LAVA : T.WATER; dim.elev[i] = sg.level; continue; }
+    if (st.river[i]) { const sg = st.segs[st.river[i] - 1]; dim.ground[i] = sg.lava ? T.LAVA : T.WATER; dim.elev[i] = terrain?.[i] ?? sg.level; continue; }
     st.flow[i] = 0;
     if (!st.border[i]) { dim.solid[i] = 0; continue; }
     if (st.border[i] === 2) continue;
     if (style.rimGround !== undefined) {
       dim.ground[i] = style.rimGround;
-      if (style.rimGround === T.CAVEWALL) dim.elev[i] = bp.regions[r].elev + 1;
+      if (style.rimGround === T.CAVEWALL) dim.elev[i] = floor + 1;
       // (corner towers are part of the wall, at its height: a tower a level higher would be a raised
       // place of its own, too small to carry walls)
-      if (style.rimRise) dim.elev[i] = region.elev + style.rimRise;
+      if (style.rimRise) dim.elev[i] = floor + style.rimRise;
       if (style.rimGround === T.MIST) { dim.region[i] = -1; dim.elev[i] = 0; } // sky islands simply end
     } else dim.deco[i] = st.rng.pick(style.rim);
   }
@@ -355,7 +356,7 @@ export function carveOpenings(st: ST, drop: (edgeId: string) => void): void {
       border[t] = 1;
       dim.solid[t] = 1;
       const owner = st.bp.regions[regOf[t]], style = STYLES[owner.biome];
-      if (style.rimRise) { dim.ground[t] = style.rimGround!; dim.elev[t] = owner.elev + style.rimRise; }
+      if (style.rimRise) { dim.ground[t] = style.rimGround!; dim.elev[t] = (st.terrain?.[t] ?? owner.elev) + style.rimRise; }
       else dim.deco[t] = style.rim[0] ?? D.ROCK;
     }
     let lastA = 0;
@@ -366,7 +367,7 @@ export function carveOpenings(st: ST, drop: (edgeId: string) => void): void {
       dim.solid[j] = 0;
       dim.deco[j] = D.NONE;
       dim.region[j] = regOf[j];
-      dim.elev[j] = side.elev;
+      dim.elev[j] = st.terrain?.[j] ?? side.elev;
       if (st.river[j]) st.bridge[j] = 1; // a bridge deck: walkers cross above, swimmers pass below
       // (the deck begins where the water does: a tile of the higher bank with the river below it on
       // either side is deck already, not a path along a bare edge)
@@ -379,7 +380,7 @@ export function carveOpenings(st: ST, drop: (edgeId: string) => void): void {
     // notch two (or one) tiles wider than the way on either side, floored at the lower level, with a
     // flight of stairs as wide across its back. The gate stands one tile wide in the lower region's
     // rim in front of it (moved there from the higher rim when the way is cut from above).
-    const climb = ra.elev !== rb.elev && !op.oneWay && lastA + 1 < c.path.length;
+    const climb = !st.terrain && ra.elev !== rb.elev && !op.oneWay && lastA + 1 < c.path.length;
     let wide: number[] | null = null, gate = c.path[lastA];
     if (climb && c.d === 0 && rb.elev > ra.elev) wide = openCliff(st, c.path.slice(lastA + 1), op.b, ra.elev, carved);
     else if (climb && c.d === 2 && ra.elev > rb.elev) {

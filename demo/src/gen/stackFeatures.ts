@@ -16,9 +16,22 @@ function freeBlock(st: ST, r: number, x0: number, y0: number, x1: number, y1: nu
   if (x0 < 1 || y0 < 1 || x1 >= st.w - 1 || y1 >= st.h - 1) return false;
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
     const i = y * st.w + x;
-    if (st.owner[i] !== r || st.border[i] || st.reserved[i] || st.dim.solid[i]) return false;
+    if (st.owner[i] !== r || st.border[i] || st.reserved[i] || st.dim.solid[i] || (st.terrain && (st.dim.elev[i] !== st.dim.elev[y0 * st.w + x0] || st.dim.ground[i] === T.STAIRS))) return false;
   }
   return true;
+}
+
+function compactPocket(st: ST, r: number): { x: number; y: number } | null {
+  const offsets = [[-2,-2],[-1,-2],[0,-2],[1,-2],[2,-2],[2,-1],[2,0],[2,1],[2,2],[1,2],[0,2],[-1,2],[-2,2],[-2,1],[-2,0],[-2,-1]];
+  for(const i of st.interior[r]) {
+    const x=i%st.w,y=Math.floor(i/st.w);
+    if(x<2 || y<2 || x+2>=st.w || y+2>=st.h || !freeBlock(st,r,x-1,y-1,x+1,y+1)) continue;
+    const ring=offsets.map(([dx,dy])=>(y+dy)*st.w+x+dx);
+    if(ring.some(j=>st.barriers.has(j)) || st.dim.solid[ring[10]]) continue;
+    const changes=ring.filter((j,k)=>st.dim.solid[j]!==st.dim.solid[ring[(k+1)%16]]).length;
+    if(changes<=2) return {x,y};
+  }
+  return null;
 }
 
 function reserve(st: ST, x0: number, y0: number, x1: number, y1: number): void {
@@ -164,9 +177,10 @@ export function placeFeatures(sts: Map<DimId, ST>, drop: (edgeId: string) => voi
             const xs = s.map((o) => o[0]), ys = s.map((o) => o[1]);
             const x0 = Math.min(...xs) - 1, y0 = Math.min(...ys) - 1, x1 = Math.max(...xs) + 1;
             // a town is laid out: houses stand in rows along streets, on the lot nearest the square that is still free
-            if (r.biome === 'town' && kind === 'house') at = lots(st, r).find((l) => freeBlock(st, r.idx, l.x + x0, l.y + y0, l.x + x1, l.y + 1)) ?? null;
+            const supported = (x:number,y:number) => !st.terrain || s.every(([dx,dy]) => levelAt(dim,(y+dy)*w+x+dx,true));
+            if (r.biome === 'town' && kind === 'house') at = lots(st, r).find((l) => freeBlock(st, r.idx, l.x + x0, l.y + y0, l.x + x1, l.y + 1) && supported(l.x,l.y)) ?? null;
             if (at) P.push(at);
-            at ??= findBlock(st, r.idx, P, x0, y0, x1, 1);
+            at ??= findBlock(st, r.idx, P, x0, y0, x1, 1, supported);
             if (at) { shape = s; reserve(st, at.x + x0, at.y + y0, at.x + x1, at.y + 1); break; }
           }
           if (!at && built) {
@@ -176,7 +190,7 @@ export function placeFeatures(sts: Map<DimId, ST>, drop: (edgeId: string) => voi
             const backs = (x: number, y: number, e: number) => {
               const i = y * w + x;
               return x >= 1 && y >= 1 && x < w - 1 && y < st.h - 1 && st.owner[i] === r.idx && !st.reserved[i] && !st.river[i] && !st.barriers.has(i)
-                && dim.elev[i] === e && !isBuilding(dim.deco[i]) && isLand(dim.ground[i]) && levelAt(dim, i);
+                && dim.elev[i] === e  && !isBuilding(dim.deco[i]) && isLand(dim.ground[i]) && levelAt(dim, i, true);
             };
             for (const s of [...tries, plain]) {
               const xs = s.map((o) => o[0]), ys = s.map((o) => o[1]);
@@ -234,7 +248,7 @@ export function placeFeatures(sts: Map<DimId, ST>, drop: (edgeId: string) => voi
           const ferry = rng.chance(sea.ferries);
           if (sea.boat || ferry) buildDock(st, r.idx, f.filler, ferry);
         } else if (f.f === 'pocket') {
-          const at = findBlock(st, r.idx, P, -2, -2, 2, 2);
+          const at = findBlock(st, r.idx, P, -2, -2, 2, 2) ?? (st.terrain ? compactPocket(st, r.idx) : null);
           if (!at) {
             // no open ground left for a free-standing alcove: cut one into the region's own rim
             if (!rimAlcove(st, r.idx, f)) fail(f.label);
@@ -462,12 +476,13 @@ function rimAlcove(st: ST, r: number, f: Extract<Feature, { f: 'pocket' }>): boo
       if (!wall(c + d) || !wall(c + side) || !wall(c - side)) continue;
       // the chest stands on level ground: try the alcove's floor, and leave it if a face would run under the chest
       const was = [dim.solid[c], dim.ground[c], dim.elev[c]];
+      if (st.terrain && st.terrain[c] !== dim.elev[g]) continue;
       dim.solid[c] = 0; dim.ground[c] = dim.ground[g]; dim.elev[c] = dim.elev[g];
       const level = levelAt(dim, c);
       [dim.solid[c], dim.ground[c], dim.elev[c]] = was;
       if (!level) continue;
       // the gate tile must sit on a straight edge of open ground, so taking it cuts nothing off
-      if (st.reserved[g - d] || ![g - d, g + side, g - side, g - d + side, g - d - side].every(open)) continue;
+      if (!open(g - d) || [side, -side].some(s => st.barriers.has(g + s) || (open(g + s) && !open(g - d + s)))) continue;
       dim.solid[c] = 0;
       dim.deco[c] = 0;
       dim.ground[c] = dim.ground[g];
@@ -490,39 +505,42 @@ function rimAlcove(st: ST, r: number, f: Extract<Feature, { f: 'pocket' }>): boo
 function buildDock(st: ST, r: number, filler: number, ferry: boolean, edgeId?: string): boolean {
   const { w, h, dim } = st;
   const region = st.bp.regions[r];
-  if (region.elev > SEA_LEVEL + 1) return false; // a jetty stands on the water's level or one above it, never on a cliff
+  if (!st.terrain && region.elev > SEA_LEVEL + 1) return false; // a jetty stands on the water's level or one above it, never on a cliff
   const dirs: [number, number, 'n' | 'e' | 's' | 'w'][] = [[0, -1, 'n'], [1, 0, 'e'], [0, 1, 's'], [-1, 0, 'w']];
   for (const g of st.interior[r]) {
     if (st.reserved[g] || dim.solid[g]) continue;
     const gx = g % w, gy = (g / w) | 0;
+    const maxRim = 4 + (st.terrain ? 2 * Math.max(0, dim.elev[g]) : 0);
     for (const [dx, dy, dir] of dirs) {
       const rim: number[] = [], pier: number[] = [];
       let x = gx + dx, y = gy + dy, ok = true;
-      while (ok && rim.length <= 4) {
+      while (ok && rim.length <= maxRim) {
         if (x < 1 || y < 1 || x >= w - 1 || y >= h - 1) { ok = false; break; }
         const i = y * w + x;
         if (st.fillAt[i] === filler) break; // reached the sea
-        if (st.owner[i] !== r || !st.border[i] || st.river[i] || !dim.solid[i]) { ok = false; break; }
+        const headland = st.terrain && st.owner[i] < 0 && dim.ground[i] === T.STONE;
+        if ((!headland && (st.owner[i] !== r || !st.border[i])) || st.river[i] || !dim.solid[i] || st.reserved[i]) { ok = false; break; }
         rim.push(i);
         x += dx; y += dy;
       }
-      if (!ok || !rim.length || rim.length > 4) continue;
+      if (!ok || !rim.length || rim.length > maxRim) continue;
       // three tiles of this sea straight ahead: two for the pier, one of open water beyond it
       for (let k = 0; k < 3 && ok; k++) {
         const i = (y + dy * k) * w + x + dx * k;
-        if (x + dx * k < 1 || y + dy * k < 1 || x + dx * k >= w - 1 || y + dy * k >= h - 1 || st.fillAt[i] !== filler || !dim.solid[i]) ok = false;
+        if (x + dx * k < 1 || y + dy * k < 1 || x + dx * k >= w - 1 || y + dy * k >= h - 1 || st.fillAt[i] !== filler || !dim.solid[i] || dim.ground[i] !== T.DEEP || st.reserved[i]) ok = false;
         else if (k < 2) pier.push(i);
       }
       if (!ok) continue;
+      st.reserved[(y + 2 * dy) * w + x + 2 * dx] = 1;
       for (const i of [...rim, ...pier]) {
         dim.solid[i] = 0;
         dim.deco[i] = 0;
-        dim.ground[i] = T.PLANK;
-        dim.elev[i] = region.elev;
+        dim.ground[i] = st.terrain && rim.includes(i) && st.terrain[i] > SEA_LEVEL ? T.STAIRS : T.PLANK;
+        dim.elev[i] = rim.includes(i) ? st.terrain?.[i] ?? region.elev : SEA_LEVEL;
         st.reserved[i] = 1;
       }
       for (let yy = gy - 1; yy <= gy + 1; yy++) for (let xx = gx - 1; xx <= gx + 1; xx++) st.reserved[yy * w + xx] = 1;
-      st.docks.push({ region: r, filler, end: pier[1], first: rim[0], dir, ferry, edgeId });
+      st.docks.push({ region: r, filler, end: pier[1], first: pier[0], dir, ferry, edgeId });
       st.mouths[r].push(g);
       return true;
     }
@@ -596,6 +614,7 @@ function stampOutcrops(st: ST, count: number): void {
       // open water of this sea for two tiles around every tile, so an outcrop never touches a coast, a pier or another outcrop
       const clear = (i: number) => {
         const x = i % w, y = (i / w) | 0;
+        if (kind !== 'reef' && st.terrain && st.terrain[i] !== SEA_LEVEL) return false;
         if (x < 3 || y < 3 || x >= w - 3 || y >= h - 3) return false;
         for (let yy = y - 2; yy <= y + 2; yy++) for (let xx = x - 2; xx <= x + 2; xx++) {
           const j = yy * w + xx;
@@ -624,7 +643,7 @@ function stampOutcrops(st: ST, count: number): void {
         k++;
         continue;
       }
-      for (const i of blob) { dim.ground[i] = T.SAND; dim.solid[i] = 0; dim.elev[i] = SEA_LEVEL; }
+      for (const i of blob) { dim.ground[i] = T.SAND; dim.solid[i] = 0; dim.elev[i] = st.terrain?.[i] ?? SEA_LEVEL; }
       // where to stand (and where a chest would be): the tile deepest inside
       const inside = (i: number) => [i - 1, i + 1, i - w, i + w, i - w - 1, i - w + 1, i + w - 1, i + w + 1].filter((j) => mine[j]).length;
       const heart = blob.reduce((a, b) => (inside(b) > inside(a) ? b : a));

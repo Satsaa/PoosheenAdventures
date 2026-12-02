@@ -45,7 +45,10 @@ export function buildStack(ctx: Ctx, spec: StackSpec): StackBP {
     const id = `${spec.id}${idx}`;
     const node = hnode(id, 'region', th.name, childSeed(spec.seed, id), { biome: th.biome, elev: th.elev, dim: spec.id });
     node.locs.push(ctx.loc(id, th.name, id, spec.id));
-    stack.regions.push({ id, idx, stack, hnode: node, feats: [], ...th, barren: spec.part.regions[idx].length <= 1 && spec.part.regions.length > 1 });
+    const screens = spec.part.regions[idx], gw = spec.part.gw;
+    const island = spec.sea && !spec.part.adj.some(e => e.a === idx || e.b === idx);
+    const smallIsland = island && !screens.some(sc => sc % gw + 1 < gw && [sc + 1, sc + gw, sc + gw + 1].every(j => screens.includes(j)));
+    stack.regions.push({ id, idx, stack, hnode: node, feats: [], ...th, barren: spec.part.regions.length > 1 && (spec.part.regions[idx].length <= 1 || !!smallIsland) });
   });
   const byId = new Map(stack.regions.map((r) => [r.id, r]));
   const seaOf = new Map<string, number>();

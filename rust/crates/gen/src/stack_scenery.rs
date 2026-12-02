@@ -292,6 +292,9 @@ pub(crate) fn stamp_outcrops(ctx: &Ctx, st: &mut ST, count: u32) {
                 if x < 3 || y < 3 || x >= w - 3 || y >= h - 3 {
                     return false;
                 }
+                if kind != Kind::Reef && st.terrain.as_ref().is_some_and(|bed| bed[i as usize] != SEA_LEVEL as i8) {
+                    return false;
+                }
                 for yy in y - 2..=y + 2 {
                     for xx in x - 2..=x + 2 {
                         let j = (yy * w + xx) as usize;
@@ -356,7 +359,7 @@ pub(crate) fn stamp_outcrops(ctx: &Ctx, st: &mut ST, count: u32) {
                 let iu = i as usize;
                 st.dim.ground[iu] = T::SAND;
                 st.dim.solid[iu] = 0;
-                st.dim.elev[iu] = SEA_LEVEL as i8;
+                st.dim.elev[iu] = st.terrain.as_ref().map_or(SEA_LEVEL as i8, |bed| bed[iu]);
             }
             // where to stand (and where a chest would be): the tile deepest inside
             let inside = |i: i64| [i - 1, i + 1, i - w, i + w, i - w - 1, i - w + 1, i + w - 1, i + w + 1].iter().filter(|&&j| truthy(&mine, j)).count();

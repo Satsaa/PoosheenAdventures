@@ -198,6 +198,8 @@ fn capture(dir: &Path, sheet: &AssetSheet, d: Dimension, scale: usize) -> Value 
         dst.copy_from_slice(&[lay.lift_px[i].clamp(0, 255) as u8, lay.kind.as_ref().unwrap()[i], 255, 255]);
     }
     fs::write(dir.join(format!("{}.lift", d.id)), lift).unwrap();
+    fs::write(dir.join(format!("{}.ground", d.id)), &d.ground[..]).unwrap();
+    fs::write(dir.join(format!("{}.fits", d.id)), &lay.fits.as_ref().unwrap()[..]).unwrap();
     let facets = build_static(&d, &lay, sheet, 23.0, None, None);
     if d.id == "cliffs" {
         // This strip crosses the toe, both ends of a triangle and the crown at a chunk boundary.
@@ -226,7 +228,7 @@ fn main() {
     let scenes = [capture(dir, &sheet, cliffs(),scale), capture(dir, &sheet, stacked(),scale), capture(dir, &sheet, dungeon(),scale), capture(dir,&sheet,mixed_wall(),scale), capture(dir,&sheet,sandstone(),scale)];
     let mut frames = Vec::new();
     for (key, list) in &sheet.frames {
-        if key.starts_with("wall:") || key.starts_with("wb:") || key.starts_with("wc:") {
+        if key.starts_with("wall:") || key.starts_with("cliff-contact:") || key.starts_with("wb:") || key.starts_with("wc:") {
             for (variant, f) in list.iter().enumerate() {
                 frames.push(json!({"key":key, "variant":variant, "x":f.x, "y":f.y, "w":f.w*f.s, "h":f.h*f.s}));
             }

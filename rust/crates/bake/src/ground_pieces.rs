@@ -260,6 +260,27 @@ pub fn wall_overlay(bits: u32, upper: bool, scale: f64) -> Sprite {
     sprite
 }
 
+/// Native cliff contact on the adjoining flat grid cell. The red channel identifies
+/// the shaded crest profile to the sprite shader, including when it overlays a material blend.
+pub fn cliff_contact(bits: u32, scale: f64) -> Sprite {
+    let n = (N * scale) as usize;
+    let mut sprite = Sprite::new(n, n, 0., 0.);
+    sprite.scale = scale;
+    for y in 0..n {
+        for x in 0..n {
+            let d = [y, n - 1 - x, n - 1 - y, x].into_iter().enumerate()
+                .filter_map(|(dir, d)| (bits & (1 << dir) != 0).then_some(d))
+                .min().unwrap_or(n);
+            if (d as f64) < scale {
+                let i = (y*n+x)*4;
+                sprite.alb[i] = 255;
+                sprite.alb[i+3] = (64. * (1.-(d as f64+0.5)/scale)).round() as u8;
+            }
+        }
+    }
+    sprite
+}
+
 /// Inner-corner blend mask `mi:<c>`: fills the concave corner where two edges of the same neighbour meet.
 pub fn inner_mask(c: u32, scale: f64) -> Sprite {
     let ns = (N * scale) as usize;

@@ -1,7 +1,7 @@
 // Look up a wall panel on the crest of its actual face. Its screen tiles may span several materials.
 import { cutsOf, runOf, KIND, type Field, type Low } from '../core/shape';
 import { T } from '../core/types';
-import { tile } from '../content';
+import { isStairs, tile } from '../content';
 
 const NORMAL = [
   [0, 0],
@@ -82,6 +82,8 @@ export function wallMaterial(
   dir: number,
   offset = 0,
 ): number | undefined {
+  const local = ground[y * field.w + x];
+  if (isStairs(local)) return offset === 0 ? local : undefined;
   const [nx, ny] = NORMAL[dir];
   const slope = nx !== 0 && ny !== 0,
     top = q.Lq + q.dL;
@@ -116,6 +118,10 @@ export function wallMaterial(
     const i = index(Math.floor(toeX - runX * t), Math.floor(toeY - runY * t));
     if (i >= 0 && field.lift(i) === top && ground[i] !== T.VOID) {
       const g = ground[i];
+      if (isStairs(g)) {
+        if (offset) return;
+        continue;
+      }
       return tile(g).faceGround ?? g;
     }
   }

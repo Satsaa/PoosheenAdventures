@@ -4,7 +4,7 @@ import type { Frame } from '../bake/sheet';
 import { AUTO, FLOATS, InstBuf } from './compose';
 
 type Point = [number, number];
-type Strip = { level: number; x: number; y: number; length: number; dir: number; upper: boolean };
+type Strip = { level: number; x: number; y: number; length: number; dir: number; upper: boolean; cliff: boolean };
 
 export class WallContacts {
   private strips = new Map<number, Strip[]>();
@@ -14,9 +14,10 @@ export class WallContacts {
     private h: number,
     private foot?: Frame,
     private cap?: Frame,
+    private cliff?: Frame,
   ) {}
 
-  edge(x: number, y: number, dir: number, a: Point, b: Point, level: number, upper: boolean) {
+  edge(x: number, y: number, dir: number, a: Point, b: Point, level: number, upper: boolean, cliff: boolean) {
     // Orient the texture tangent a quarter turn from the inward normal.
     const tx = dir === 5 || dir === 8 ? 1 : -1;
     if ((b[0] - a[0]) * tx < 0) [a, b] = [b, a];
@@ -48,6 +49,7 @@ export class WallContacts {
           length,
           dir,
           upper,
+          cliff,
         });
       }
   }
@@ -58,7 +60,8 @@ export class WallContacts {
     const start = (inst.n - 1) * FLOATS;
     const source = inst.f.subarray(start, start + FLOATS);
     for (const s of strips) {
-      const frame = s.upper ? this.cap : this.foot;
+      const standard = s.upper ? this.cap : this.foot;
+      const frame = s.cliff ? this.cliff ?? standard : standard;
       if (s.level !== level || !frame) continue;
       // Keep the original material, its connected layers and any cardinal contact masks.
       const offset = inst.n * FLOATS;

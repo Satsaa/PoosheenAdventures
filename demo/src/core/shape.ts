@@ -7,7 +7,7 @@
 // side; under the game's projection (a point at height z is drawn z further up the screen)
 // that makes every wall of a room show a face. See "Walls seen from every side" in the README.
 import { T, type Dimension, type DimKind } from './types';
-import { tile } from '../content';
+import { isStairs, tile } from '../content';
 
 /** built or natural wall (content/tiles.ts) */
 export const isWallG = (g: number): boolean => tile(g).wall;
@@ -105,7 +105,7 @@ export const MIN_TOP = 4;
 export const isLiquidG = (g: number): boolean => tile(g).liquid;
 /** What a tile is for the shape: ground, nothing, liquid; plus the lip flag. */
 export const kindAt = (dim: Dimension, i: number): number =>
-  dim.ground[i] === T.VOID ? KIND.VOID : isLiquidG(dim.ground[i]) ? KIND.LIQUID : (dim.lip?.[i] ? KIND.LIP : KIND.GROUND) | (dim.solid[i] ? 0 : KIND.WALK) | (dim.cut?.[i] ? KIND.CUT : 0);
+  dim.ground[i] === T.VOID ? KIND.VOID : isLiquidG(dim.ground[i]) ? KIND.LIQUID : (dim.lip?.[i] ? KIND.LIP : KIND.GROUND) | (dim.solid[i] || isStairs(dim.ground[i]) ? 0 : KIND.WALK) | (dim.cut?.[i] ? KIND.CUT : 0);
 
 /** Per tile: its kind, and whether it has lower ground within reach of a slope (precomputed for drawing). */
 export function tileKinds(dim: Dimension, liftPx: ArrayLike<number>): Uint8Array {
@@ -205,8 +205,8 @@ export function cutsOf(F: Field, qx: number, qy: number, proposed = false): [num
 }
 
 /** Everything lower than tile (x, y) within a face's reach, looked up once. */
-export function lowsOf(F: Field, x: number, y: number): Low[] {
-  const { w, h } = F, i = y * w + x, L = F.lift(i), lip = (F.kind(i) & KIND.LIP) !== 0, walk = (F.kind(i) & KIND.WALK) !== 0;
+export function lowsOf(F: Field, x: number, y: number, solid = false): Low[] {
+  const { w, h } = F, i = y * w + x, L = F.lift(i), lip = (F.kind(i) & KIND.LIP) !== 0, walk = !solid && (F.kind(i) & KIND.WALK) !== 0;
   const out: Low[] = [];
   const reach = walk ? 1 : faceReach(F.pat, L);
   for (let j = -reach; j <= reach; j++) for (let k = -reach; k <= reach; k++) {
@@ -443,10 +443,10 @@ function lowerNear(dim: Dimension, i: number): boolean {
 }
 
 /** Is the tile level where something would stand on it: no face under the line down its middle? */
-export function levelAt(dim: Dimension, i: number): boolean {
-  if ((kindAt(dim, i) & (3 | KIND.WALK)) || !lowerNear(dim, i)) return true;
+export function levelAt(dim: Dimension, i: number, solid = false): boolean {
+  if ((kindAt(dim, i) & (3 | (solid ? 0 : KIND.WALK))) || !lowerNear(dim, i)) return true;
   const F = fieldOf(dim), x = i % dim.w, y = (i / dim.w) | 0, L = liftAt(dim, i);
-  const lows = lowsOf(F, x, y);
+  const lows = lowsOf(F, x, y, solid);
   // (faces are only ever fitted smaller: level under full-size faces is level, without working the fit out)
   if (FOOTPRINT.every(([px, py]) => over(L, lows, px, py, 1, 1) >= L - 0.5)) return true;
   const [sx, sy] = fitOf(F, x, y, lows);
@@ -463,7 +463,7 @@ export function levelAt(dim: Dimension, i: number): boolean {
  * bank's height below is not "lower": a bank is not a wall.
  */
 export function thinPairs(dim: Dimension, i: number, extra = 0): [number, number, number][] {
-  if (kindAt(dim, i) & (3 | KIND.WALK)) return [];
+  if ((kindAt(dim, i) & (3 | KIND.WALK)) || isStairs(dim.ground[i])) return [];
   const { w, h } = dim, x = i % w, y = (i / w) | 0, L = liftAt(dim, i);
   const out: [number, number, number][] = [];
   const g = dim.ground, el = dim.elev;

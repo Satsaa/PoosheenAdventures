@@ -210,6 +210,7 @@ struct BareTerrain {
     shelf_ground: Vec<bool>,
     sites: Vec<usize>,
     bank_sites: Vec<(usize, isize)>,
+    terraces: Vec<(usize, usize, Terrace)>,
 }
 
 fn bare_terrain(seed: u32, kind: DimKind) -> BareTerrain {
@@ -275,38 +276,124 @@ fn bare_terrain(seed: u32, kind: DimKind) -> BareTerrain {
         dim.cut.as_mut().unwrap()[y * w + bed_right as usize + 1] = 1;
     }
 
-    for (x, y, t) in plan.terraces {
-        t.place(&mut dim, x, y, &mut shelf_ground);
+    BareTerrain {
+        dim,
+        shelf_ground,
+        sites: plan.sites,
+        bank_sites,
+        terraces: plan.terraces,
     }
-    BareTerrain { dim, shelf_ground, sites: plan.sites, bank_sites }
 }
 
-/// Average the prototype's bare elevations over each mainland screen footprint.
-/// Padding for open ocean does not change the terrain sampled on land.
-pub(crate) fn screen_levels(seed: u32, gw: usize, gh: usize, rect: &crate::spatial::Rect) -> Vec<i8> {
-    let dim = bare_terrain(seed, DimKind::Overworld).dim;
-    let mut levels = vec![1; gw * gh];
-    let (width, height) = (rect.x1 - rect.x0 + 1, rect.y1 - rect.y0 + 1);
+/// Rasterize the terrace footprints directly in playable tile coordinates. A
+/// bevel consumes one tile in x per tile in y at every map aspect ratio.
+fn projected(seed: u32, width: usize, height: usize) -> Vec<i8> {
+    let BareTerrain { dim, terraces, .. } = bare_terrain(seed, DimKind::Overworld);
+    let vw = width.max(dim.w);
+    let vh = height.max(dim.h);
+    let mut rng = Rng::new(child_seed(seed, "terrain-window"));
+    let ox = rng.range(0, (vw - width) as i32) as isize;
+    let oy = rng.range(0, (vh - height) as i32) as isize;
+    // Trace the four bank boundaries in world tiles. Each row moves a boundary
+    // by at most one column, even when the map and design have different aspects.
+    let mut grid = vec![0; width * height];
+    let mut banks = [0isize; 4];
     for y in 0..height {
-        let y0 = y * dim.h / height;
-        let y1 = ((y + 1) * dim.h / height).max(y0 + 1);
-        for x in 0..width {
-            let x0 = x * dim.w / width;
-            let x1 = ((x + 1) * dim.w / width).max(x0 + 1);
-            let mut sum = 0;
-            for row in y0..y1 {
-                sum += dim.elev[row * dim.w + x0..row * dim.w + x1].iter().map(|&e| i32::from(e)).sum::<i32>();
+        let sy = (y + oy as usize) * dim.h / vh;
+        let row = &dim.elev[sy * dim.w..(sy + 1) * dim.w];
+        let first = |level| row.iter().position(|&z| z == level).unwrap();
+        let last = |level| row.iter().rposition(|&z| z == level).unwrap() + 1;
+        let target = [
+            row.iter().take_while(|&&z| z == 2).count(),
+            first(0),
+            last(0),
+            dim.w - row.iter().rev().take_while(|&&z| z == 2).count(),
+        ]
+        .map(|x| (x * vw).div_ceil(dim.w) as isize - ox);
+        for (edge, goal) in banks.iter_mut().zip(target) {
+            *edge = if y == 0 { goal } else { *edge + (goal - *edge).signum() };
+        }
+        let [a, b, c, d] = banks.map(|x| x.clamp(0, width as isize) as usize);
+        let row = &mut grid[y * width..(y + 1) * width];
+        row[..a].fill(2);
+        row[a..b].fill(1);
+        row[c..d].fill(1);
+        row[d..].fill(2);
+    }
+    for (cx, cy, t) in terraces {
+        let [w, e, n, s] = t.inset;
+        let scale_x = |x: isize| (x as f64 * vw as f64 / dim.w as f64).round() as isize - ox;
+        let scale_y = |y: isize| (y as f64 * vh as f64 / dim.h as f64).round() as isize - oy;
+        let left = scale_x(cx as isize - (t.rx - w) as isize);
+        let right = scale_x((cx + t.rx - e + 1) as isize) - 1;
+        let top = scale_y(cy as isize - (t.ry - n) as isize);
+        let bottom = scale_y((cy + t.ry - s + 1) as isize) - 1;
+        let scale = (vw as f64 / dim.w as f64).min(vh as f64 / dim.h as f64);
+        let [nw, ne, se, sw] = t.corners.map(|c| (c as f64 * scale).round() as isize);
+        for y in top.max(0)..=bottom.min(height as isize - 1) {
+            let a = left + (nw - (y - top)).max(sw - (bottom - y)).max(0);
+            let b = right - (ne - (y - top)).max(se - (bottom - y)).max(0);
+            let (a, b) = (a.max(0), b.min(width as isize - 1));
+            if a <= b {
+                grid[y as usize * width + a as usize..=y as usize * width + b as usize].fill(t.level);
             }
-            let area = ((x1 - x0) * (y1 - y0)) as i32;
-            levels[(rect.y0 + y) * gw + rect.x0 + x] = ((sum + area / 2) / area).max(1) as i8;
         }
     }
-    levels
+    grid
+}
+
+pub(crate) fn tile_levels(seed: u32, w: usize, h: usize, ctx: &crate::blueprint::Ctx, under: bool) -> Vec<i8> {
+    use crate::spatial::{SH, SW};
+    let s = &ctx.settings;
+    let sea = &ctx.shape.sea;
+    let left = usize::from(sea.w) * s.ocean_size as usize * SW;
+    let top = usize::from(sea.n) * s.ocean_size as usize * SH;
+    let (width, height) = (s.world_w as usize * SW, s.world_h as usize * SH);
+    placed_levels(seed, w, h, left, top, width, height, under)
+}
+
+fn placed_levels(seed: u32, w: usize, h: usize, left: usize, top: usize, width: usize, height: usize, under: bool) -> Vec<i8> {
+    let grid = projected(seed, width, height);
+    let shift = usize::from(under);
+    (0..w * h)
+        .map(|i| {
+            let x = (i % w + shift).saturating_sub(left).min(width - 1);
+            let y = (i / w + shift).saturating_sub(top).min(height - 1);
+            grid[y * width + x] + i8::from(!under)
+        })
+        .collect()
+}
+
+pub(crate) fn screen_levels(seed: u32, gw: usize, gh: usize, rect: &crate::spatial::Rect, under: bool) -> Vec<i8> {
+    use crate::spatial::{SH, SW};
+    let (width, height) = ((rect.x1 + 1 - rect.x0) * SW, (rect.y1 + 1 - rect.y0) * SH);
+    let stride = gw * SW;
+    let grid = placed_levels(seed, stride, gh * SH, rect.x0 * SW, rect.y0 * SH, width, height, under);
+    (0..gw * gh)
+        .map(|sc| {
+            let start = (sc / gw * SH) * stride + sc % gw * SW;
+            let mut sum = 0;
+            for dy in 0..SH {
+                let i = start + dy * stride;
+                sum += grid[i..i + SW].iter().map(|&v| v as usize).sum::<usize>();
+            }
+            ((sum + SW * SH / 2) / (SW * SH)) as i8
+        })
+        .collect()
 }
 
 /// Generate bare terrain and classify its traversable cliff rims for inspection.
 pub fn generate(seed: u32, kind: DimKind) -> Landscape {
-    let BareTerrain { mut dim, shelf_ground, mut sites, bank_sites } = bare_terrain(seed, kind);
+    let BareTerrain {
+        mut dim,
+        mut shelf_ground,
+        mut sites,
+        bank_sites,
+        terraces,
+    } = bare_terrain(seed, kind);
+    for (x, y, t) in terraces {
+        t.place(&mut dim, x, y, &mut shelf_ground);
+    }
     let w = dim.w;
     let rim = open_terrain(&mut dim, &shelf_ground);
     for (i, step) in bank_sites {
@@ -324,7 +411,7 @@ pub fn generate(seed: u32, kind: DimKind) -> Landscape {
     Landscape { dim, sites, rim }
 }
 
-fn whole_top(lows: &[Low]) -> bool {
+pub(crate) fn whole_top(lows: &[Low]) -> bool {
     // A separating axis for each lower source proves every point of the closed
     // 16×16 tile is at crest height, including the corners between sample points.
     let gap_to_tile = |v: f64| (-v).max(v - 16.0).max(0.0);

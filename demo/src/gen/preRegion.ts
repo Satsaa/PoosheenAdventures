@@ -1,8 +1,7 @@
-// Screen-resolution view of the same bare terrace and channel plan as gen::pre_region.
-// The blueprint only needs heights. Classification of individual walkable tiles comes later.
+// The blueprint samples this terrain by screen. The finished map samples it by tile.
 import { childSeed, Rng, valueNoise } from '../core/rng';
 import { patternsFor } from '../core/shape';
-import type { Rect } from './spatial';
+import { SW, SH, type Rect } from './spatial';
 
 interface Terrace {
   level: number;
@@ -94,7 +93,7 @@ function uplands(seed: number) {
   return { patches, height };
 }
 
-export function screenLevels(seed: number, gw: number, gh: number, rect: Rect): Int8Array {
+function bareTerrain(seed: number) {
   const { patches, height } = uplands(seed);
   const grid = new Int8Array(width * height).fill(1);
   const water = new Rng(childSeed(seed, 'channel')), shelves = new Rng(childSeed(seed, 'bank-shelves'));
@@ -116,26 +115,79 @@ export function screenLevels(seed: number, gw: number, gh: number, rect: Rect): 
     grid.fill(2, row + cliffRight, row + width);
     grid.fill(0, row + left, row + right + 1);
   }
+  return { grid, height, patches };
+}
+
+function projected(seed: number, w: number, h: number): Int8Array {
+  const { grid: source, height, patches } = bareTerrain(seed);
+  const vw = Math.max(w, width),
+    vh = Math.max(h, height);
+  const rng = new Rng(childSeed(seed, 'terrain-window'));
+  const ox = rng.range(0, vw - w),
+    oy = rng.range(0, vh - h);
+  const grid = new Int8Array(w * h),
+    banks = [0, 0, 0, 0];
+  for (let y = 0; y < h; y++) {
+    const sy = Math.floor(((y + oy) * height) / vh);
+    const row = source.subarray(sy * width, (sy + 1) * width);
+    const target = [
+      row.findIndex((z) => z !== 2),
+      row.indexOf(0),
+      row.lastIndexOf(0) + 1,
+      Math.max(row.lastIndexOf(0), row.lastIndexOf(1)) + 1,
+    ].map((x) => Math.ceil((x * vw) / width) - ox);
+    for (let i = 0; i < 4; i++) banks[i] = y === 0 ? target[i] : banks[i] + Math.sign(target[i] - banks[i]);
+    const [a, b, c, d] = banks.map((x) => Math.max(0, Math.min(w, x)));
+    grid.fill(2, y * w, y * w + a);
+    grid.fill(1, y * w + a, y * w + b);
+    grid.fill(1, y * w + c, y * w + d);
+    grid.fill(2, y * w + d, (y + 1) * w);
+  }
+  const sx = (v: number) => Math.sign(v) * Math.round((Math.abs(v) * vw) / width) - ox;
+  const sy = (v: number) => Math.sign(v) * Math.round((Math.abs(v) * vh) / height) - oy;
+  const scale = Math.min(vw / width, vh / height);
   for (const { x, y, terrace: t } of patches) {
-    const left = x - t.rx + t.inset[0], right = x + t.rx - t.inset[1];
-    const top = y - t.ry + t.inset[2], bottom = y + t.ry - t.inset[3];
-    for (let row = Math.max(0, top); row <= Math.min(height - 1, bottom); row++) {
-      const dy = row - top, by = bottom - row;
-      const x0 = Math.max(0, left, left + t.corners[0] - dy, left + t.corners[3] - by);
-      const x1 = Math.min(width - 1, right, right - t.corners[1] + dy, right - t.corners[2] + by);
-      if (x0 <= x1) grid.fill(t.level, row * width + x0, row * width + x1 + 1);
+    const left = sx(x - t.rx + t.inset[0]),
+      right = sx(x + t.rx - t.inset[1] + 1) - 1;
+    const top = sy(y - t.ry + t.inset[2]),
+      bottom = sy(y + t.ry - t.inset[3] + 1) - 1;
+    const [nw, ne, se, sw] = t.corners.map((c) => Math.round(c * scale));
+    for (let row = Math.max(0, top); row <= Math.min(h - 1, bottom); row++) {
+      const a = Math.max(0, left + Math.max(0, nw - (row - top), sw - (bottom - row)));
+      const b = Math.min(w - 1, right - Math.max(0, ne - (row - top), se - (bottom - row)));
+      if (a <= b) grid.fill(t.level, row * w + a, row * w + b + 1);
     }
   }
-  const levels = new Int8Array(gw * gh).fill(1);
-  const cols = rect.x1 - rect.x0 + 1, rows = rect.y1 - rect.y0 + 1;
-  for (let y = 0; y < rows; y++) {
-    const y0 = Math.floor(y * height / rows), y1 = Math.max(y0 + 1, Math.floor((y + 1) * height / rows));
-    for (let x = 0; x < cols; x++) {
-      const x0 = Math.floor(x * width / cols), x1 = Math.max(x0 + 1, Math.floor((x + 1) * width / cols));
-      let sum = 0;
-      for (let j = y0; j < y1; j++) for (let i = x0; i < x1; i++) sum += grid[j * width + i];
-      levels[(rect.y0 + y) * gw + rect.x0 + x] = Math.max(1, Math.round(sum / ((y1 - y0) * (x1 - x0))));
-    }
-  }
-  return levels;
+  return grid;
+}
+
+export function tileLevels(
+  seed: number,
+  w: number,
+  h: number,
+  left: number,
+  top: number,
+  landW: number,
+  landH: number,
+  under: boolean,
+): Int8Array {
+  const grid = projected(seed, landW, landH),
+    shift = Number(under);
+  return Int8Array.from({ length: w * h }, (_, i) => {
+    const x = Math.min(landW - 1, Math.max(0, (i % w) + shift - left));
+    const y = Math.min(landH - 1, Math.max(0, Math.floor(i / w) + shift - top));
+    return grid[y * landW + x] + Number(!under);
+  });
+}
+
+export function screenLevels(seed: number, gw: number, gh: number, rect: Rect, under = false): Int8Array {
+  const width = (rect.x1 + 1 - rect.x0) * SW, height = (rect.y1 + 1 - rect.y0) * SH;
+  const stride = gw * SW;
+  const grid = tileLevels(seed, stride, gh * SH, rect.x0 * SW, rect.y0 * SH, width, height, under);
+  return Int8Array.from({ length: gw * gh }, (_, sc) => {
+    const start = Math.floor(sc / gw) * SH * stride + (sc % gw) * SW;
+    let sum = 0;
+    for (let dy = 0; dy < SH; dy++) for (let dx = 0; dx < SW; dx++) sum += grid[start + dy * stride + dx];
+    return Math.round(sum / (SW * SH));
+  });
 }

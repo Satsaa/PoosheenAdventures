@@ -47,9 +47,16 @@ for (let i = 0; i < N; i++) {
               !d.solid[q] || d.cut?.[q] || !low(front, L) || liftAt(d, front) !== liftAt(d, f)) straight = false;
         }
         const reach = faceReach(F.pat, L);
-        for (let j = -1; j <= reach && straight; j++) for (let k = -reach; k <= reach; k++) {
-          const xx = x-dx*j+sx*k, yy = y-dy*j+sy*k;
-          if (xx >= 0 && yy >= 0 && xx < d.w && yy < d.h && low(yy*d.w+xx, liftAt(d,f))) {straight = false; break;}
+        const run = levels * (!room && dy > 0 ? 2 : 1);
+        for (let j = -reach; j <= run + reach && straight; j++) for (let k = -reach; k <= reach; k++) {
+          const xx = x-dx*j+sx*k, yy = y-dy*j+sy*k, q = yy*d.w+xx;
+          if (xx < 0 || yy < 0 || xx >= d.w || yy >= d.h) {
+            if (k === 0 && j >= 0 && j <= run) straight = false;
+          } else if (j < 0) {
+            if (low(q, liftAt(d,f))) straight = false;
+          } else if (liftAt(d,q) < L || d.cut?.[q] || (k === 0 && j <= run && (liftAt(d,q) !== L ||
+                     (kindAt(d,q) & 3) || (j < run && (!d.solid[q] || d.lip?.[q]))))) straight = false;
+          if (!straight) break;
         }
         if (!straight) continue;
         // walk in from the edge along the middle of the tile until the surface is at full height
@@ -66,14 +73,10 @@ for (let i = 0; i < N; i++) {
   }
   // a jetty stands on the water's level or one above it, never on a cliff
   for (const d of w.dims) for (const o of d.objects.filter((q) => q.style === 'dock')) {
-    let sea = -1;
-    for (let r = 1; r <= 4 && sea < 0; r++) for (let dy = -r; dy <= r && sea < 0; dy++) for (let dx = -r; dx <= r; dx++) {
-      const x = o.x + dx, y = o.y + dy;
-      if (x < 0 || y < 0 || x >= d.w || y >= d.h) continue;
-      const j = y * d.w + x;
-      if (tile(d.ground[j]).water) { sea = d.elev[j]; break; }
-    }
-    const depth = sea < 0 ? 99 : d.elev[o.y * d.w + o.x] - sea;
+    const dx = o.dir === 'e' ? 1 : o.dir === 'w' ? -1 : 0;
+    const dy = o.dir === 's' ? 1 : o.dir === 'n' ? -1 : 0;
+    const end = o.y * d.w + o.x, launch = end + dy*d.w + dx;
+    const depth = tile(d.ground[launch]).water ? d.elev[end] - d.elev[launch] : 99;
     docks++;
     if (depth < 0 || depth > 1) badDocks++;
   }

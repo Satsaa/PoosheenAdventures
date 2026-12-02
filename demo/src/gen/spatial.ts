@@ -65,7 +65,7 @@ export function growRegions(
   // remaining seeds: best of a few random candidates, far from existing ones
   // (drawn from the screens that are allowed: on a map that is mostly sea, blind picks would miss the land)
   const pool: number[] = [];
-  for (let s = 0; s < total; s++) if (allowed(s)) pool.push(s);
+  for (let s = 0; s < total; s++) if (allowed(s) && (opts.budget === undefined || !opts.levels || !seeds.length || dist(s, seeds[0]) <= Math.max(1, Math.floor(budget / Math.max(1, n))))) pool.push(s);
   while (seeds.length < n && pool.length) {
     let best = -1, bestD = -1;
     for (let i = 0; i < 12; i++) {

@@ -44,7 +44,8 @@ pub(crate) fn free_block(st: &ST, r: usize, x0: i64, y0: i64, x1: i64, y1: i64) 
     for y in y0..=y1 {
         for x in x0..=x1 {
             let i = (y * w + x) as usize;
-            if st.owner[i] != r as i16 || st.border[i] != 0 || st.reserved[i] != 0 || st.dim.solid[i] != 0 {
+            if st.owner[i] != r as i16 || st.border[i] != 0 || st.reserved[i] != 0 || st.dim.solid[i] != 0
+                || st.terrain.is_some() && (st.dim.elev[i] != st.dim.elev[(y0*w+x0) as usize] || content::is_stairs(st.dim.ground[i])) {
                 return false;
             }
         }
@@ -95,6 +96,22 @@ pub(crate) fn find_block(st: &ST, r: usize, pts: &mut Vec<Pt>, dx0: i64, dy0: i6
         pts.push(b);
     }
     best
+}
+
+/// A pocket can sit against a terrace edge if its open perimeter still joins
+/// all approaches. The chest and its gate use the same footprint and rules.
+fn compact_pocket(st: &ST, r: usize) -> Option<Pt> {
+    let offsets = [(-2,-2),(-1,-2),(0,-2),(1,-2),(2,-2),(2,-1),(2,0),(2,1),
+                   (2,2),(1,2),(0,2),(-1,2),(-2,2),(-2,1),(-2,0),(-2,-1)];
+    for &i in &st.interior[r] {
+        let (x,y) = ((i%st.w) as i64,(i/st.w) as i64);
+        if x<2 || y<2 || x+2>=st.w as i64 || y+2>=st.h as i64 || !free_block(st,r,x-1,y-1,x+1,y+1) { continue; }
+        let ring = offsets.map(|(dx,dy)| ((y+dy)*st.w as i64+x+dx) as usize);
+        if ring.iter().any(|j| st.barriers.contains_key(j)) || st.dim.solid[ring[10]] != 0 { continue; }
+        let changes = (0..16).filter(|&k| st.dim.solid[ring[k]] != st.dim.solid[ring[(k+1)%16]]).count();
+        if changes <= 2 { return Some((x,y)); }
+    }
+    None
 }
 
 fn order(f: &Feature) -> f64 {
@@ -304,7 +321,8 @@ fn place_feature(
         Feature::Pocket { edge_id, gate, req, label, loc, obj } => {
             let st = &mut sts[k];
             let w = st.w as i64;
-            let Some(at) = find_block(st, r.idx, pts.entry(rid).or_default(), -2, -2, 2, 2, None) else {
+            let at = find_block(st, r.idx, pts.entry(rid).or_default(), -2, -2, 2, 2, None);
+            let Some(at) = at.or_else(|| st.terrain.as_ref().and_then(|_| compact_pocket(st, r.idx))) else {
                 // no open ground left for a free-standing alcove: cut one into the region's own rim
                 if !rim_alcove(st, r.idx, f) {
                     fail(st, label);

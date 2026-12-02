@@ -23,7 +23,7 @@ macro_rules! tot {
 
 tot!(
     wall_tiles, wall_baked, wall_live, face_fog_own, face_fog_lower, cut_tiles, cut_with_half, corners, corners_cut, shore_corners, shore_diag, rigid_shores, rigid_square, jambs, jambs_cut, narrow, narrow_cut, specks,
-    specks_void, shore_pairs, shore_flush, shore_wall, bodies, bodies_flush, water_steps, waterfall_steps, river_seams, crossings, trenches,
+    specks_void, shore_pairs, shore_flush, shore_wall, bodies, bodies_flush, bodies_enclosed, water_steps, waterfall_steps, river_seams, crossings, trenches,
 );
 
 /// One world's counts: `tot`, the corners by kind of map (`all`, `uncut`, in first-seen order) and
@@ -86,8 +86,20 @@ fn measure_dim(dim: &Dimension, sheet: &AssetSheet, out: &mut WorldTot) {
     let ground_frames: HashMap<u64,u8> = content::GROUND_IDS.iter().flat_map(|&g| {
         sheet.frames[&format!("g:{g}")].iter().map(move |fr| (key(fr.y*65536.0 + fr.x), g))
     }).collect();
-    let wall_shapes: HashSet<(u64,usize)> = sheet.frames.iter().filter(|(k,_)| k.starts_with("wall:"))
-        .flat_map(|(_,frames)| frames.iter().enumerate().map(|(i,f)| (key(f.y*65536.+f.x),i))).collect();
+    let mut wall_shapes = HashSet::new();
+    let mut cut_cells = HashSet::new();
+    for (name,frames) in &sheet.frames {
+        if !name.starts_with("wall:") { continue; }
+        for (variant, f) in frames.iter().enumerate() {
+            wall_shapes.insert((key(f.y*65536.+f.x),variant));
+            if variant >= 24 || f.w != 32. { continue; }
+            for y in (0..f.h as usize).step_by(16) {
+                for x in (0..f.w as usize).step_by(16) {
+                    cut_cells.insert((key((f.y+y as f64*f.s)*65536.+f.x+x as f64*f.s),variant));
+                }
+            }
+        }
+    }
     let mut bases = vec![T::VOID;n as usize];
     let mut dry_wedges = vec![0u8;n as usize];
     let f = &st.inst.f;
@@ -105,9 +117,13 @@ fn measure_dim(dim: &Dimension, sheet: &AssetSheet, out: &mut WorldTot) {
             let chart = (v(15).abs() as usize) >> 22;
             let tall = usize::from(v(15) < 0.);
             let joined = usize::from(v(7) < 0.);
-            let shape = if ends == 0 { chart + 4 * tall + 6 * joined } else { 12 + (ends - 1) * 4 + tall + 2 * joined };
+            let rotation = ((v(15).abs() as usize) >> 20) & 3;
+            let shape = if chart >= 2 && tall != 0 { 24 + chart - 2 + 2*(rotation % 2) }
+                else if ends == 0 { chart + 4*tall + 6*joined }
+                else { 12 + (ends-1)*4 + tall + 2*joined };
             let origin = key((v(5)%8192.)*65536.+(v(4)%8192.));
-            if wall_shapes.contains(&(origin, shape)) {
+            let origins = if v(2) < 0. { &cut_cells } else { &wall_shapes };
+            if origins.contains(&(origin, shape)) {
                 wall_at.insert(t,[v(9)%4096.,v(10)%4096.]);
             } else {tot.wall_live+=1.0;}
             continue;
@@ -304,7 +320,7 @@ fn water(dim: &Dimension, tot: &mut Tot) {
         }
         let mut body = vec![s0];
         seen[s0 as usize] = true;
-        let (mut flush, mut shore) = (false, 0);
+        let (mut flush, mut enclosed, mut shore) = (false, true, 0);
         let mut q = 0;
         while q < body.len() {
             let i = body[q];
@@ -338,6 +354,7 @@ fn water(dim: &Dimension, tot: &mut Tot) {
                 shore += 1;
                 tot.shore_pairs += 1.0;
                 let dl = lift(j) - li;
+                enclosed &= dl > 0.0;
                 if dl == 0.0 {
                     tot.shore_flush += 1.0;
                     flush = true;
@@ -350,6 +367,8 @@ fn water(dim: &Dimension, tot: &mut Tot) {
             tot.bodies += 1.0;
             if flush {
                 tot.bodies_flush += 1.0;
+            } else if enclosed {
+                tot.bodies_enclosed += 1.0;
             }
         }
     }

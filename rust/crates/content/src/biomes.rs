@@ -122,7 +122,7 @@ pub static BIOME_DEFS: &[(BiomeId, BiomeDef)] = &[
             solid: &[D::ROCK],
             soft: &[D::TUFT],
             density: 0.05,
-            pick: Some(BiomePick { name: &["Stonepaw Crags", "Knoblin Heights", "Grumble Peaks"], elev: &[3.0], color: "#9a8f86", likes: &[Glove, BombBag, Hookshot] }),
+            pick: Some(BiomePick { name: &["Stonepaw Crags", "Knoblin Heights", "Grumble Peaks"], elev: &[3.0, 4.0, 5.0, 6.0, 7.0], color: "#9a8f86", likes: &[Glove, BombBag, Hookshot] }),
             under: Some(UnderBiome { id: Crystal, name: "Crystal Deeps", color: "#7a6fc0" }),
             ..BIOME
         },
@@ -163,7 +163,7 @@ pub static BIOME_DEFS: &[(BiomeId, BiomeDef)] = &[
             solid: &[D::PINE, D::ROCK],
             soft: &[],
             density: 0.045,
-            pick: Some(BiomePick { name: &["Frostpaw Ridge", "Cold Nap Tundra", "Shiver Shelf"], elev: &[2.0, 3.0], color: "#cfe3ee", likes: &[Hookshot, Bow] }),
+            pick: Some(BiomePick { name: &["Frostpaw Ridge", "Cold Nap Tundra", "Shiver Shelf"], elev: &[2.0, 3.0, 4.0, 5.0, 6.0], color: "#cfe3ee", likes: &[Hookshot, Bow] }),
             under: Some(UnderBiome { id: Crystal, name: "Glacier Vault", color: "#7a6fc0" }),
             ..BIOME
         },
@@ -176,7 +176,7 @@ pub static BIOME_DEFS: &[(BiomeId, BiomeDef)] = &[
             solid: &[D::DEADTREE, D::ROCK],
             soft: &[D::TUFT],
             density: 0.045,
-            pick: Some(BiomePick { name: &["Echo Canyon", "Rustrock Gulch", "Cracked Mesa"], elev: &[2.0], color: "#b8694a", likes: &[Hookshot, BombBag, Bow] }),
+            pick: Some(BiomePick { name: &["Echo Canyon", "Rustrock Gulch", "Cracked Mesa"], elev: &[2.0, 3.0, 4.0], color: "#b8694a", likes: &[Hookshot, BombBag, Bow] }),
             under: Some(UnderBiome { id: Magma, name: "Cinder Warrens", color: "#b4543a" }),
             ..BIOME
         },

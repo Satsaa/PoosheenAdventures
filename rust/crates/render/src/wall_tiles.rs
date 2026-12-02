@@ -146,6 +146,7 @@ struct Stamp {
     u: Plane,
     v: Plane,
     body: bool,
+    cell: Option<[usize; 2]>,
 }
 
 impl Plane {
@@ -265,6 +266,10 @@ struct Draw<'a> {
     fog: [i32; 2],
 }
 impl Draw<'_> {
+    fn native_grid(&self, ground: u8) -> bool {
+        self.atlas[usize::from(ground)].len() >= bake::wall_tiles::WALL_FRAME_COUNT && bake::wall_tiles::has_cliff_strata(ground)
+    }
+
     fn polygon(
         &mut self,
         poly: &[Point],
@@ -285,6 +290,18 @@ impl Draw<'_> {
         let Some(owner) = stamp.map(|v| v.chart.material).or_else(|| owner_at(orient, 0)) else {
             return;
         };
+        let strata = self.native_grid(owner);
+        let center = poly
+            .iter()
+            .fold([0., 0.], |s, p| [s[0] + p[0], s[1] + p[1]])
+            .map(|v| v / poly.len() as f64);
+        // Where one face extends past the other storey's miter, it is a
+        // cardinal arm. Repeating square corners there would add false cross-grain.
+        let levels = levels_in(s.low.d_l);
+        let same_storey = |p: Plane| ((p.at(center) - s.low.lq) * levels / s.low.d_l).floor();
+        let arm = strata && shape >= 2 && levels > 1. && same_storey(axes[0].unwrap()) != same_storey(axes[1].unwrap());
+        let (shape, orient) = if arm { (0, dir) } else { (shape, orient) };
+        let grid_corner = strata && shape >= 2;
         let frames = self.atlas[usize::from(owner)];
         if stamp.is_none() && frames.len() < 4 {
             return;
@@ -292,14 +309,19 @@ impl Draw<'_> {
         let (low, rise) = (s.low.lq, s.low.d_l);
         let norm = |a: f64| ((a - low) / rise).clamp(0., 1.);
         let rot = quarter(stamp.map_or(orient, |v| v.chart.dir));
-        let tall_south = stamp
-            .map_or(shape == 0 && dir == 1 && s.low.ry * self.fit[1] > P * levels_in(rise) && frames.len() > 4, |v| {
-                v.chart.depth == 32.
-            });
+        let tall_south = stamp.map_or(
+            shape == 0 && dir == 1 && s.low.ry * self.fit[1] > P * levels_in(rise) && frames.len() > 4,
+            |v| v.chart.depth == 32.,
+        );
+        let tall_corner = grid_corner && matches!(orient, 6 | 7) && s.low.ry * self.fit[1] > P * levels;
         let base_variant = shape + if tall_south { 4 } else { 0 };
         let joined = stamp.map_or(levels_in(rise) > 1. && frames.len() > 6 + base_variant, |v| v.chart.levels > 1);
         let ends = stamp.map_or(0, |v| v.chart.ends);
-        let variant = stamp.map_or(base_variant + if joined { 6 } else { 0 }, |v| v.chart.frame);
+        let variant = if tall_corner {
+            24 + shape - 2 + 2 * usize::from(rot % 2)
+        } else {
+            stamp.map_or(base_variant + if joined { 6 } else { 0 }, |v| v.chart.frame)
+        };
         if let Some(stamp) = stamp {
             let expected_height = (P + stamp.chart.depth) * if joined { 2. } else { 1. };
             assert!(
@@ -307,14 +329,19 @@ impl Draw<'_> {
                 "Cut terrain requires wall:{owner} frame {variant} to be 32×{expected_height}"
             );
         }
-        let frame = frames[variant];
+        let cell = stamp.and_then(|stamp| stamp.cell);
+        let cell_origin = |frame: &Frame| {
+            let [x, y] = cell.unwrap_or([0, 0]);
+            [(frame.x + x as f64 * P * frame.s) as u32, (frame.y + y as f64 * P * frame.s) as u32]
+        };
+        let [fx, fy] = cell_origin(&frames[variant]);
         let neighbor = |offset| {
             let g = owner_at(dir, offset)?;
             (g != owner).then(|| self.atlas[g as usize].get(variant)).flatten()
         };
         let left = neighbor(-1);
         let right = neighbor(1);
-        let coords = |f: Option<&Frame>| f.map_or([0, 0], |f| [f.x as u32, f.y as u32]);
+        let coords = |f: Option<&Frame>| f.map_or([0, 0], cell_origin);
         let [lx, ly] = coords(left);
         let [rx, ry] = coords(right);
         let blend = (lx >> 10)
@@ -326,6 +353,19 @@ impl Draw<'_> {
         // A rise is the difference of two i16 layout lifts. Store the unsigned difference,
         // keeping the absolute crest in the instance so negative and tall maps work too.
         let meta = rise.round() as u32 | ((dir as u32) << 16) | ((rot as u32) << 20) | ((shape as u32) << 22);
+        // A map cell already clips these planar corners to one 16×16 grid square.
+        // Measure the UV against its physical toe in pixels, including short banks.
+        let corner_uv = |p: Point| {
+            let at = |axis: usize, run: f64, depth| 1. - (axes[axis].unwrap().at(p) - low) / rise * run / depth;
+            let u = at(0, s.low.rx * self.fit[0], P);
+            let v = at(1, s.low.ry * self.fit[1], if tall_corner { 2. * P } else { P });
+            if rot % 2 == 0 {
+                [u, v]
+            } else {
+                [v, u]
+            }
+        };
+        let corner_origin = if grid_corner { corner_uv(center).map(f64::floor) } else { [0.; 2] };
         let uv = |p: Point, f: f64| -> Point {
             match shape {
                 0 => [
@@ -335,11 +375,21 @@ impl Draw<'_> {
                         3 => p[1] / P,
                         _ => 1. - p[1] / P,
                     },
-                    1. - f,
+                    if strata {
+                        let run = if dir <= 2 { s.low.ry * self.fit[1] } else { s.low.rx * self.fit[0] };
+                        let panel = if tall_south { 32. } else { 16. };
+                        1. - f * (run / (levels_in(rise) * panel)).min(1.)
+                    } else {
+                        1. - f
+                    },
                 ],
                 1 => {
                     let chart = stamp.unwrap();
                     [chart.u.at(p) / 32., chart.v.at(p) / (16. + chart.chart.depth)]
+                }
+                _ if grid_corner => {
+                    let pos = corner_uv(p);
+                    [pos[0] - corner_origin[0], pos[1] - corner_origin[1]]
                 }
                 _ => {
                     let u = 1. - norm(axes[0].unwrap().at(p));
@@ -376,11 +426,15 @@ impl Draw<'_> {
             self.inst.push(
                 self.x as f64 * P,
                 self.py,
-                pos[0],
+                if cell.is_some() { -1. - pos[0] } else { pos[0] },
                 pos[1],
-                frame.x + f64::from((lx & 1023) * 8192),
-                frame.y + f64::from((ly & 1023) * 8192),
-                if stamp.is_some_and(|s| s.body) { -1. - pos[2] } else { pos[2] },
+                f64::from(fx) + f64::from((lx & 1023) * 8192),
+                f64::from(fy) + f64::from((ly & 1023) * 8192),
+                if (strata && shape != 1) || stamp.is_some_and(|s| s.body) {
+                    -1. - pos[2]
+                } else {
+                    pos[2]
+                },
                 if joined { -1.0 - heights } else { heights },
                 self.top / P + f64::from(detail) / 4096.,
                 f64::from(self.fog[0]) + f64::from((rx & 1023) * 4096 + extra_x),
@@ -389,8 +443,41 @@ impl Draw<'_> {
                 uv[0],
                 uv[1],
                 uv[2],
-                if tall_south { -f64::from(meta) } else { f64::from(meta) },
+                if tall_south || tall_corner { -f64::from(meta) } else { f64::from(meta) },
             );
+        }
+    }
+    /// Place the authored grid cells at their native map size. A half-storey can
+    /// start halfway across a map tile, so split it at each crossed atlas cell edge.
+    fn stamp(&mut self, poly: &[Point], source: &Source, dir: u8, plane: Plane, stamp: Stamp) {
+        if poly.len() < 3 {
+            return;
+        }
+        if !self.native_grid(stamp.chart.material) {
+            self.polygon(poly, source, dir, plane, 1, [None, None], dir, Some(stamp));
+            return;
+        }
+        let rows = 1 + (stamp.chart.depth / P) as usize;
+        let cells = |axis: Plane, n: usize| {
+            let (lo, hi) = poly
+                .iter()
+                .map(|&p| axis.at(p) / P)
+                .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), v| (lo.min(v), hi.max(v)));
+            ((lo + EPS).floor().max(0.) as usize)..((hi - EPS).ceil().max(0.) as usize).min(n)
+        };
+        for cy in cells(stamp.v, rows) {
+            for cx in cells(stamp.u, 2) {
+                let left = stamp.u.affine(1., -(cx as f64) * P);
+                let top = stamp.v.affine(1., -(cy as f64) * P);
+                let mut piece = poly.to_vec();
+                for edge in [left, left.affine(-1., P), top, top.affine(-1., P)] {
+                    if piece.iter().any(|&p| edge.at(p) < -EPS) {
+                        piece = clip(&piece, edge);
+                    }
+                }
+                let cell = Some([cx, cy + usize::from(stamp.body) * rows]);
+                self.polygon(&piece, source, dir, plane, 1, [None, None], dir, Some(Stamp { cell, ..stamp }));
+            }
         }
     }
     /// Use one fixed screen-space stamp per storey. The fitted and bank runs map onto the
@@ -422,15 +509,37 @@ impl Draw<'_> {
                 }
                 // Shift to the toe of this storey. For native runs the height terms
                 // cancel, leaving only a reflection and integer translation.
-                let u = toe_x.plus(fraction.affine(-P * levels, P * (1. + toe_level)));
-                let v = toe_y.plus(fraction.affine(-cut.depth * levels, cut.depth * (1. + toe_level)));
+                let (u, v) = if self.native_grid(cut.material) {
+                    // Cropping at the physical crown leaves narrow banks at native scale too.
+                    (
+                        cut.x.affine(1., P + toe_level * cut.rx / levels),
+                        cut.y.affine(1., cut.depth + toe_level * cut.ry / levels),
+                    )
+                } else {
+                    (
+                        toe_x.plus(fraction.affine(-P * levels, P * (1. + toe_level))),
+                        toe_y.plus(fraction.affine(-cut.depth * levels, cut.depth * (1. + toe_level))),
+                    )
+                };
                 let (inside, outside) = match wing {
                     1 => partition(band, &[toe_x.reverse(), u]),
                     2 => partition(band, &[toe_y.reverse(), v]),
                     _ => (band, Vec::new()),
                 };
                 rest.extend(outside);
-                self.polygon(&inside, s, dir, plane, 1, [None, None], dir, Some(Stamp { chart: cut, u, v, body }));
+                self.stamp(
+                    &inside,
+                    s,
+                    dir,
+                    plane,
+                    Stamp {
+                        chart: cut,
+                        u,
+                        v,
+                        body,
+                        cell: None,
+                    },
+                );
             }
         }
         rest
@@ -498,7 +607,7 @@ pub fn draw(
                     for (&a, &b) in part.iter().zip(part.iter().cycle().skip(1)) {
                         for (level, upper) in [(s.low.lq, false), (top, true)] {
                             if (p.at(a) - level).abs() < EPS && (p.at(b) - level).abs() < EPS {
-                                contacts.edge(x, y, dir, a, b, level, upper);
+                                contacts.edge(x, y, dir, a, b, level, upper, bake::wall_tiles::has_cliff_strata(s.cut.unwrap().material));
                             }
                         }
                     }

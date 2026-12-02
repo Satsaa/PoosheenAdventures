@@ -37,7 +37,7 @@ export type BakeRecipe =
   | { kind: 'pools' };
 
 /** The face texture of a wall under a ground. */
-export type FaceKind = 'earth' | 'sandstone' | 'rock' | 'ice' | 'brick' | 'cave' | 'cloud' | 'wood' | 'water' | 'sea' | 'lava';
+export type FaceKind = 'stairs' | 'earth' | 'sandstone' | 'rock' | 'ice' | 'brick' | 'cave' | 'cloud' | 'wood' | 'water' | 'sea' | 'lava';
 /** How the outer corners of raised ground are cut (render/bake/ground.ts SHAPE_R). */
 export type CornerShape = 'round' | 'chamfer' | 'rock';
 /** Material channel of the ground texture (render/bake/sheet.ts MAT). */
@@ -201,6 +201,11 @@ const DEFS: Record<number, Def> = {
     name: 'Planks', is: 'floor', on: ANY, faces: BOTH, prio: -1, rims: true, face: 'wood', shape: 'chamfer', cornerR: 0, flip: false, bridge: true,
     ramp: ['#382011', '#58351b', '#784b27', '#916033'], bake: { kind: 'planks' },
   },
+  [T.STAIRS]: {
+    name: 'Stairs', is: 'floor', on: ANY, faces: BOTH, prio: -1, face: 'stairs', built: true,
+    shape: 'chamfer', cornerR: 0, flip: false,
+    ramp: ['#3b3644', '#58526a', '#7a7390', '#9d97b2'], bake: { kind: 'flagstones', size: 8 },
+  },
   [T.SWAMP]: {
     name: 'Marsh', is: 'floor', on: ['overworld'], faces: OUT, prio: 5, rims: true, lip: true, faceGround: T.GRASS,
     ramp: ['#18281d', '#233628', '#304731', '#425c3a'], bake: { kind: 'pools' }, particles: { kind: 'meadow', firefly: 'rgb(170,255,120)' },
@@ -224,5 +229,7 @@ export const tile = (g: number): TileDef => TILES[g] || TILES[T.STONE];
 export const GROUND_IDS: number[] = Object.values(TILES).map((t) => t.id).filter((g) => g !== T.VOID);
 /** the void beside and between maps: nothing there */
 export const isVoid = (g: number): boolean => g === T.VOID;
+/** A walkable flight following the face of its step. */
+export const isStairs = (g: number): boolean => g === T.STAIRS;
 /** land: neither nothing nor liquid */
 export const isLand = (g: number): boolean => tile(g).is === 'floor' || tile(g).is === 'wall';

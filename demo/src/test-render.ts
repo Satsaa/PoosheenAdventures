@@ -22,7 +22,7 @@ const liquid = (g: number) => tile(g).liquid;
 
 const uncut = new Map<string, number>(), all = new Map<string, number>();
 const tot = { wallTiles: 0, wallBaked: 0, wallLive: 0, faceFogOwn: 0, faceFogLower: 0, cutTiles: 0, cutWithHalf: 0, corners: 0, cornersCut: 0, shoreCorners: 0, shoreDiag: 0, rigidShores: 0, rigidSquare: 0, jambs: 0, jambsCut: 0, narrow: 0, narrowCut: 0, specks: 0, specksVoid: 0,
-  shorePairs: 0, shoreFlush: 0, shoreWall: 0, bodies: 0, bodiesFlush: 0, waterSteps: 0, waterfallSteps: 0, riverSeams: 0, crossings: 0, trenches: 0 };
+  shorePairs: 0, shoreFlush: 0, shoreWall: 0, bodies: 0, bodiesFlush: 0, bodiesEnclosed: 0, waterSteps: 0, waterfallSteps: 0, riverSeams: 0, crossings: 0, trenches: 0 };
 for (let s = 0; s < N; s++) {
   const world = generateWorld('render' + s);
   for (const dim of world.dims) {
@@ -36,9 +36,15 @@ for (let s = 0; s < N; s++) {
     const groundFrames = new Map<number,number>();
     for (const [k,fs] of sheet.frames) if (k.startsWith('g:')) for (const f of fs) groundFrames.set(f.y*65536+f.x,Number(k.slice(2)));
     // A cap and a stacked frame share an origin. Keep the variant in the lookup as well.
-    const wallShapes = new Set<number>();
-    for (const [key, frames] of sheet.frames) if (key.startsWith('wall:'))
-      frames.forEach((f, variant) => wallShapes.add((f.y * 65536 + f.x) * WALL_FRAME_COUNT + variant));
+    const wallShapes = new Set<number>(), cutCells = new Set<number>();
+    for (const [key, frames] of sheet.frames) if (key.startsWith('wall:')) {
+      frames.forEach((f, variant) => {
+        wallShapes.add((f.y * 65536 + f.x) * WALL_FRAME_COUNT + variant);
+        if (variant >= 24 || f.w !== 32) return;
+        for (let y = 0; y < f.h; y += 16) for (let x = 0; x < f.w; x += 16)
+          cutCells.add(((f.y + y*f.s) * 65536 + f.x + x*f.s) * WALL_FRAME_COUNT + variant);
+      });
+    }
     const bases = new Uint8Array(n), dryWedges = new Uint8Array(n);
     for (let k = 0; k < inst.n; k++) {
       const o = k * FLOATS, f = inst.f;
@@ -49,9 +55,12 @@ for (let s = 0; s < N; s++) {
         const ends = wallFlags >> 15;
         const meta = f[o+15], chart = Math.abs(meta) >> 22;
         const tall = Number(meta < 0), joined = Number(f[o+7] < 0);
-        const shape = ends ? 12 + (ends - 1) * 4 + tall + 2 * joined : chart + 4 * tall + 6 * joined;
+        const rotation = (Math.abs(meta) >> 20) & 3;
+        const shape = chart >= 2 && tall ? 24 + chart - 2 + 2 * (rotation % 2)
+          : ends ? 12 + (ends - 1) * 4 + tall + 2 * joined : chart + 4 * tall + 6 * joined;
         const origin = (f[o+5] % 8192)*65536 + (f[o+4] % 8192);
-        if (wallShapes.has(origin * WALL_FRAME_COUNT + shape)) wallAt.set(t,[f[o+9] % 4096,f[o+10] % 4096]);
+        const origins = f[o+2] < 0 ? cutCells : wallShapes;
+        if (origins.has(origin * WALL_FRAME_COUNT + shape)) wallAt.set(t,[f[o+9] % 4096,f[o+10] % 4096]);
         else tot.wallLive++;
         continue;
       }
@@ -169,7 +178,7 @@ for (let s = 0; s < N; s++) {
     for (let s0 = 0; s0 < n; s0++) {
       if (seen[s0] || !liquid(dim.ground[s0])) continue;
       const body = [s0]; seen[s0] = 1;
-      let flush = false, shore = 0;
+      let flush = false, enclosed = true, shore = 0;
       for (let q = 0; q < body.length; q++) {
         const i = body[q], x = i % w, Li = liftAt(dim, i);
         for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) {
@@ -190,11 +199,12 @@ for (let s = 0; s < N; s++) {
           }
           shore++; tot.shorePairs++;
           const dL = liftAt(dim, j) - Li;
+          enclosed &&= dL > 0;
           if (dL === 0) { tot.shoreFlush++; flush = true; } else if (dL > 0) tot.shoreWall++;
         }
       }
       if (shore) {
-        tot.bodies++; if (flush) tot.bodiesFlush++;
+        tot.bodies++; if (flush) tot.bodiesFlush++; else if (enclosed) tot.bodiesEnclosed++;
         else if (process.env.BODY) {
           // (for looking into one: level, then ~ liquid, # closed, . open)
           const cx = s0 % w, cy = (s0 / w) | 0;
@@ -251,7 +261,7 @@ if (tot.faceFogLower / Math.max(1, tot.faceFogLower + tot.faceFogOwn) < 0.97) fa
 if (tot.cutWithHalf / Math.max(1, tot.cutTiles) < 0.99) fail('cut corners do not show the lower ground on their cut half');
 if (tot.rigidSquare !== tot.rigidShores) fail('water cuts a rigid deck or floor corner');
 if (tot.shoreDiag !== tot.shoreCorners) fail('shore corners are not drawn as 45 degree lines');
-if (tot.bodiesFlush / Math.max(1, tot.bodies) < 0.97) fail('water lies below the land around it');
+if ((tot.bodiesFlush + tot.bodiesEnclosed) / Math.max(1, tot.bodies) < 0.97) fail('water body lacks a flush shore or a continuous enclosing cliff');
 if ((tot.shorePairs - tot.shoreFlush - tot.shoreWall) / Math.max(1, tot.shorePairs) > 0.001) fail('land lies below the water beside it');
 console.log(failed ? `RENDER ${failed} failed` : 'RENDER ok');
 if (failed) process.exit(1);

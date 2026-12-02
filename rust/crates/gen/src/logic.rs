@@ -27,6 +27,7 @@ use crate::spatial::{add_regions, carve_islands, fillers, grow_regions, land_mas
 /// puts the graph together from them and `ctx`.
 #[derive(Clone, Debug)]
 pub struct Blueprint {
+    pub(crate) terrain_seed: u32,
     pub ctx: Ctx,
     pub plan: Plan,
     /** the `game` node of the hierarchy (`ctx.nodes`) */
@@ -59,11 +60,39 @@ pub(crate) fn connected(p: &Partition) -> bool {
     seen.len() == p.regions.len()
 }
 
+pub(crate) fn mean_level(levels: &[i8], screens: &[usize]) -> f64 {
+    let sum: i32 = screens.iter().map(|&sc| i32::from(levels[sc])).sum();
+    (f64::from(sum) / screens.len() as f64).round()
+}
+
+// A small island needs a level landing between its opposing cliff faces. Measure
+// the horizontal and vertical spans through the same screen before assigning content.
+fn island_landing(screens: &[usize], levels: &[i8], gw: usize) -> bool {
+    use crate::spatial::{SH, SW};
+    screens.iter().any(|&sc| {
+        let span = |step: isize| {
+            let count = |sign: isize| {
+                (1isize..)
+                    .take_while(|k| {
+                        sc.checked_add_signed(step * sign * k)
+                            .is_some_and(|j| (step != 1 || sc / gw == j / gw) && screens.contains(&j))
+                    })
+                    .count()
+            };
+            1 + count(-1) + count(1)
+        };
+        let rise = (levels[sc] - 1).max(0) as usize;
+        span(1) * SW >= 8 + 2 * rise && span(gw as isize) * SH >= 8 + 3 * rise
+    })
+}
+
 /// What the rest of `buildBlueprint` shares once the land is laid out (the TS closes over these).
 pub(crate) struct Layout {
+    pub terrain_seed: u32,
     pub seed: u32,
     pub gw: usize,
     pub gh: usize,
+    pub rect: Rect,
     pub land: canon::U8a,
     pub fill: Fill,
     /** the overworld partition, islands included */
@@ -158,6 +187,10 @@ pub fn graph_of(ctx: &Ctx, locs: &[Loc]) -> LogicGraph {
 }
 
 pub fn build_blueprint(seed: u32, s: &GenSettings) -> Result<Blueprint, String> {
+    build_blueprint_on(seed, seed, s)
+}
+
+pub(crate) fn build_blueprint_on(seed: u32, terrain_seed: u32, s: &GenSettings) -> Result<Blueprint, String> {
     let mut ctx = Ctx::new(s.clone());
     for d in BASE_ITEMS.iter().cloned() {
         ctx.item(d);
@@ -174,7 +207,7 @@ pub fn build_blueprint(seed: u32, s: &GenSettings) -> Result<Blueprint, String> 
 
     // 0. the shape of the world. Every seed has its own islandiness: each side of the map is sea
     //    with probability 1 - landlocked, so 0 is a full island and 1 has no ocean at all.
-    let mut srng = Rng::new(child_seed(seed, "shape"));
+    let mut srng = Rng::new(child_seed(terrain_seed, "shape"));
     let landlocked = if s.coast_from_seed { srng.next() } else { s.landlocked };
     let sea = Sea { n: srng.next() >= landlocked, e: srng.next() >= landlocked, s: srng.next() >= landlocked, w: srng.next() >= landlocked };
     ctx.shape = WorldShape { landlocked, sea: sea.clone() };
@@ -207,13 +240,7 @@ pub fn build_blueprint(seed: u32, s: &GenSettings) -> Result<Blueprint, String> 
     let mainland = |s: usize| land[s] == 1;
     let land_count: usize = land.iter().map(|&x| usize::from(x)).sum();
     let n = (s.regions as usize).min((land_count as f64 / screens_per_region(s)).floor() as usize).max(1);
-    let mut levels = if s.cliffs { crate::pre_region::screen_levels(seed, gw, gh, &rect) } else { vec![1; gw * gh] };
-    let coastal = |sc| neighbours(gw, gh, sc).iter().any(|&t| fill.kind[t] == FILL::OCEAN);
-    for (sc, height) in levels.iter_mut().enumerate() {
-        if land[sc] != 0 && coastal(sc) {
-            *height = 1;
-        }
-    }
+    let levels = if s.cliffs { crate::pre_region::screen_levels(terrain_seed, gw, gh, &rect, false) } else { vec![1; gw * gh] };
     let base = grow_regions(&mut Rng::new(child_seed(seed, "over")), gw, gh, n, GrowOpts { allowed: Some(&mainland), levels: Some(&levels), ..Default::default() });
     // home is the land screen nearest the bottom middle
     let mut start_screen = 0;
@@ -226,82 +253,24 @@ pub fn build_blueprint(seed: u32, s: &GenSettings) -> Result<Blueprint, String> 
         }
     }
     let base_entry = base.cell[start_screen];
-    let mut floors: Vec<f64> = base.regions.iter().map(|screens| {
-        if screens.iter().any(|&sc| coastal(sc)) { return 1.0; }
-        let sum: i32 = screens.iter().map(|&sc| i32::from(levels[sc])).sum();
-        (f64::from(sum) / screens.len() as f64).round()
-    }).collect();
-    // At any point where screens meet, at most two heights: where three or more regions of different
-    // heights meet, their walls collide and there is no clean way to shape the ground (one wall is cut
-    // short, or a stub of top is left over). The highest of three comes down to the next height below
-    // it, until no such point is left. (Sea and plain fillers lie at 1, a mountain range at 4; neither moves.)
-    if s.cliffs {
-        let level_of = |heights: &[f64], sc: usize| -> f64 {
-            if base.cell[sc] >= 0 {
-                heights[base.cell[sc] as usize]
-            } else if fill.kind[sc] == FILL::RANGE {
-                4.0
-            } else {
-                1.0
-            }
-        };
-        for _round in 0..32 {
-            let mut changed = false;
-            for cy in 1..gh {
-                for cx in 1..gw {
-                    let scs = [(cy - 1) * gw + cx - 1, (cy - 1) * gw + cx, cy * gw + cx - 1, cy * gw + cx];
-                    let mut lv: Vec<f64> = Vec::new();
-                    for &sc in &scs {
-                        let l = level_of(&floors, sc);
-                        if !lv.contains(&l) {
-                            lv.push(l);
-                        }
-                    }
-                    lv.sort_by(f64::total_cmp);
-                    if lv.len() <= 2 {
-                        continue;
-                    }
-                    let (top, next) = (lv[lv.len() - 1], lv[lv.len() - 2]);
-                    let movable: Vec<usize> = scs.iter().copied().filter(|&sc| base.cell[sc] >= 0 && level_of(&floors, sc) == top).collect();
-                    if !movable.is_empty() {
-                        for sc in movable {
-                            floors[base.cell[sc] as usize] = next;
-                        }
-                        changed = true;
-                        continue;
-                    }
-                    // (the highest is a fixed range: the regions between come up or down to one of its neighbours' heights)
-                    let mid: Vec<usize> = scs.iter().copied().filter(|&sc| base.cell[sc] >= 0 && level_of(&floors, sc) != lv[0] && level_of(&floors, sc) != top).collect();
-                    for &sc in &mid {
-                        floors[base.cell[sc] as usize] = lv[0];
-                    }
-                    if !mid.is_empty() {
-                        changed = true;
-                    }
-                }
-            }
-            if !changed {
-                break;
-            }
-        }
-    }
-    let candidates: Vec<_> = BIOMES.iter().filter(|b| b.id != BiomeId::Plains).collect();
-    let mut remaining = rng.shuffle(&candidates);
+    let floors: Vec<_> = base.regions.iter().map(|screens| mean_level(&levels, screens)).collect();
+    let candidates = rng.shuffle(&BIOMES.iter().filter(|b| b.id != BiomeId::Plains).collect::<Vec<_>>());
     let mut used_names = HashSet::new();
+    let mut counts = vec![0; candidates.len()];
     let mut base_themes = Vec::new();
     for (i, screens) in base.regions.iter().enumerate() {
         let floor = floors[i];
         let b = if i as i16 == base_entry {
             &BIOMES[0]
         } else {
-            if remaining.is_empty() { remaining = rng.shuffle(&candidates); }
-            // Prefer a suitable floor and a region whose relief fits the biome's range.
-            // Shuffling breaks ties, and drawing without replacement retains variety.
-            let best = remaining.iter().enumerate().min_by_key(|(_, b)| {
+            // Prefer a suitable elevation across the footprint. A repeat carries
+            // a small cost, so a high plateau can host several highland biomes.
+            let (best, _) = candidates.iter().enumerate().min_by_key(|(j, b)| {
                 let gap = |level: i8| b.elev.iter().map(|&e| level.abs_diff(e as i8) as usize).min().unwrap();
-                2 * screens.len() * gap(floor as i8) + screens.iter().map(|&sc| gap(levels[sc])).sum::<usize>()
-            }).unwrap().0;
-            remaining.remove(best)
+                (4 * gap(floor as i8) + 2 * counts[*j]) * screens.len() + screens.iter().map(|&sc| gap(levels[sc])).sum::<usize>()
+            }).unwrap();
+            counts[best] += 1;
+            candidates[best]
         };
         let shuffled = rng.shuffle(b.name);
         let name = shuffled.iter().find(|n| !used_names.contains(**n)).map_or_else(|| format!("{} {i}", b.name[0]), |n| n.to_string());
@@ -324,8 +293,11 @@ pub fn build_blueprint(seed: u32, s: &GenSettings) -> Result<Blueprint, String> 
     let entry_region = cut.part.cell[start_screen] as usize;
     let mut taken: HashSet<String> = HashSet::new();
     let mut themes = bank_themes(gw, &mut taken, &base, &cut, &base_themes, entry_region);
+    for (theme, screens) in themes.iter_mut().zip(&cut.part.regions) {
+        theme.elev = mean_level(&levels, screens);
+    }
     // 1b. islands: regions out at sea, with water on every side. Each is tied to the mainland over
-    //     its sea, from a coastal region low enough for a pier (or from another island).
+    //     its sea, from a region with a local pier site (or from another island).
     let mut part = cut.part.clone();
     let mut sea_pairs: Vec<(usize, usize, usize)> = Vec::new();
     let sea_of = |fill: &Fill, screens: &[usize]| -> i64 {
@@ -343,7 +315,7 @@ pub fn build_blueprint(seed: u32, s: &GenSettings) -> Result<Blueprint, String> 
     if s.islands > 0 && ctx.has_ocean && (ctx.has_boat || s.ferry_fare <= ctx.items.get(ItemId::Rupees.name()).unwrap().base_cap.unwrap_or(0)) {
         let mut coast: IndexMap<i64, Vec<usize>> = IndexMap::new();
         for (r, screens) in part.regions.iter().enumerate() {
-            if themes[r].elev > 2.0 || (screens.len() <= 1 && part.regions.len() > 1) {
+            if screens.len() <= 1 && part.regions.len() > 1 {
                 continue;
             }
             let mut seas: IndexSet<i64> = IndexSet::new();
@@ -359,7 +331,13 @@ pub fn build_blueprint(seed: u32, s: &GenSettings) -> Result<Blueprint, String> 
             }
         }
         let mut irng = Rng::new(child_seed(seed, "isles"));
-        let isles: Vec<Vec<usize>> = carve_islands(&mut irng, gw, gh, &part.cell, &fill, s.islands as usize, s.island_size as usize).into_iter().filter(|sc| coast.contains_key(&sea_of(&fill, sc))).collect();
+        let mut isles = Vec::new();
+        for _ in 0..4 {
+            let sites: Vec<_> = carve_islands(&mut irng, gw, gh, &part.cell, &fill, s.islands as usize, s.island_size as usize)
+                .into_iter().filter(|sc| coast.contains_key(&sea_of(&fill, sc)) && island_landing(sc, &levels, gw)).collect();
+            if sites.len() > isles.len() { isles = sites; }
+            if isles.len() == s.islands as usize { break; }
+        }
         let first = part.regions.len();
         let names = irng.shuffle(ISLAND_NAMES);
         for (k, screens) in isles.iter().enumerate() {
@@ -374,7 +352,7 @@ pub fn build_blueprint(seed: u32, s: &GenSettings) -> Result<Blueprint, String> 
             }
             let look = *irng.pick(ISLAND_BIOMES);
             let b = BIOMES.iter().find(|x| x.id == look).unwrap();
-            themes.push(Theme { biome: b.id, elev: 1.0, name: nth_name(&names, k), color: b.color.into() });
+            themes.push(Theme { biome: b.id, elev: mean_level(&levels, screens), name: nth_name(&names, k), color: b.color.into() });
         }
         for screens in &isles {
             for &sc in screens {
@@ -389,9 +367,11 @@ pub fn build_blueprint(seed: u32, s: &GenSettings) -> Result<Blueprint, String> 
     }
     let game = hnode(&mut ctx, "game", HKind::Game, "Poosheen Adventures", seed, HMeta::default());
     let lay = Layout {
+        terrain_seed,
         seed,
         gw,
         gh,
+        rect,
         land: land.clone(),
         fill: fill.clone(),
         part: part.clone(),
@@ -443,5 +423,5 @@ pub fn build_blueprint(seed: u32, s: &GenSettings) -> Result<Blueprint, String> 
     }
     add_loops(&mut ctx, &mut Rng::new(child_seed(seed, "loops")), &mut locs, over);
     finish_tree(game, &mut ctx);
-    Ok(Blueprint { ctx, plan, tree: game, graph_locs: locs, start })
+    Ok(Blueprint { terrain_seed, ctx, plan, tree: game, graph_locs: locs, start })
 }

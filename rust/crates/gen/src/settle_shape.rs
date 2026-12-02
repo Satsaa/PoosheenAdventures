@@ -40,7 +40,7 @@ pub fn settle_shape(dim: &mut Dimension, keep_tile: &dyn Fn(usize) -> bool, gate
     // open sea (not a river or a lake, which the logic knows tile by tile) may give a tile to a wall
     let fixed_water = |dim: &Dimension, j: usize| liquid(dim, j) && !(dim.kind == DimKind::Overworld && dim.region[j] < 0 && dim.zone[j] < 0);
     let spare = |dim: &Dimension, c: usize| spare(dim, c, gate);
-    sea_level(dim);
+    sea_level(dim, false);
     // `since`: the terrain as the walls were last settled. Only what lies near a change since then
     // (water levels just set included) is looked at again; the rest still holds.
     let only: Option<Vec<u8>> = since.map(|since| {
@@ -284,60 +284,11 @@ pub fn settle_shape(dim: &mut Dimension, keep_tile: &dyn Fn(usize) -> bool, gate
     }
     // (the sides of a gap one tile wide stay square: a gateway or a doorway through a wall has upright
     // jambs; settling again keeps the cuts there are by the same rule)
-    let jamb = |dim: &Dimension, i: usize| -> bool {
-        let l = lift_at(dim, i);
-        for d in [1i64, -1, w as i64, -(w as i64)] {
-            let t = i as i64 + d;
-            let u = t + d;
-            if t < 0 || t >= n as i64 || u < 0 || u >= n as i64 {
-                continue;
-            }
-            let (t, u) = (t as usize, u as usize);
-            if !is_void(dim.ground[t]) && lift_at(dim, t) < l && !is_void(dim.ground[u]) && lift_at(dim, u) >= l {
-                return true;
-            }
-        }
-        false
-    };
     // (a building is placed whole and stands on level ground: no diagonal wall comes within its reach)
     let near_house = |dim: &Dimension, i: usize| around3(i).any(|j| is_building(dim.deco[j]));
     // (a cut corner's diagonal face needs room behind it, measured along the diagonal: its own depth,
     // the depth of the face at the far side, and a tile of top between. Rows and columns are measured
     // by thinAt; a band that runs at 45 degrees can be wide enough across them and still too thin here.)
-    let diag_room = |dim: &Dimension, i: usize| -> bool {
-        let (x, y) = ((i % w) as i32, (i / w) as i32);
-        let l = lift_at(dim, i);
-        let Some((sx, sy)) = corner_direction(dim, i) else { return true };
-        let low_x = (y as usize) * w + (x + sx) as usize;
-        let low_y = (y + sy) as usize * w + x as usize;
-        let front = diag_depth(dim, f64::from(sy), l - lift_at(dim, low_x).max(lift_at(dim, low_y)));
-        let search = ((front + diag_depth(dim, f64::from(-sy), l)) / 32.0 + 1.0).ceil() as i32;
-        for k in 1..search {
-            let (xx, yy) = (x - sx * k, y - sy * k);
-            if xx < 0 || yy < 0 || xx >= w as i32 || yy >= h as i32 {
-                break;
-            }
-            let t = yy as usize * w + xx as usize;
-            if is_void(dim.ground[t]) {
-                break;
-            }
-            let back = lift_at(dim, t);
-            // The opposite cut starts inside its own tile. Reserve a whole
-            // tile of crest (32 diagonal pixels) between the two faces.
-            if back == l && dim.solid[t] != 0 && corner_direction(dim, t) == Some((-sx, -sy)) && wall_cut_at(dim, t) {
-                let far_x = yy as usize * w + (xx - sx) as usize;
-                let far_y = (yy - sy) as usize * w + xx as usize;
-                let low = lift_at(dim, far_x).max(lift_at(dim, far_y));
-                if f64::from(32 * k) < front + diag_depth(dim, f64::from(-sy), l - low) + 32.0 {
-                    return false;
-                }
-            }
-            if back < l {
-                return f64::from(k) >= (front + diag_depth(dim, f64::from(-sy), l - back)) / 32.0 + 1.0;
-            }
-        }
-        true
-    };
     let was = dim.cut.take();
     dim.cut = Some(U8a::new(n));
     if let Some(was) = was {
@@ -565,6 +516,34 @@ mod tests {
     }
 
     #[test]
+    fn a_diagonal_keeps_a_crest_between_its_toe_and_a_closed_rear_corner() {
+        let w = 17;
+        let mut dim = new_dim("terrace", "Terrace", DimKind::Underworld, w, w, w, w, None);
+        dim.ground.fill(T::CAVE);
+        dim.solid.fill(1);
+        for y in 0..w {
+            for x in 0..w {
+                dim.elev[y * w + x] = if x + y <= 16 { 2 } else { 1 };
+            }
+        }
+        let corner = 8 * w + 8;
+        dim.cut = Some(canon::U8a::new(w * w));
+        dim.cut.as_mut().unwrap()[corner] = 1;
+        assert!(has_dry_crest(&dim, &field_of(&dim), corner));
+        for (ground, level) in [(T::WATER, 2), (T::CAVE, 3)] {
+            let mut closed = dim.clone();
+            for index in [6 * w + 6, 6 * w + 7, 7 * w + 6] {
+                closed.ground[index] = ground;
+                closed.elev[index] = level;
+            }
+            assert!(!has_dry_crest(&closed, &field_of(&closed), corner));
+            closed.ground[7 * w + 6] = T::CAVE;
+            closed.elev[7 * w + 6] = 2;
+            assert!(has_dry_crest(&closed, &field_of(&closed), corner));
+        }
+    }
+
+    #[test]
     fn opposing_cave_faces_leave_a_whole_crest_tile() {
         use shape::shape::{field_of, top_share};
 
@@ -643,4 +622,95 @@ mod tests {
         was.restore(&mut dim, i);
         assert!(dim == before, "the floor tile is not as it was");
     }
+}
+
+pub(crate) fn jamb(dim: &Dimension, i: usize) -> bool {
+    let (w, n) = (dim.w, dim.w * dim.h);
+    let l = lift_at(dim, i);
+    for d in [1i64, -1, w as i64, -(w as i64)] {
+        let t = i as i64 + d;
+        let u = t + d;
+        if t < 0 || t >= n as i64 || u < 0 || u >= n as i64 {
+            continue;
+        }
+        let (t, u) = (t as usize, u as usize);
+        if !is_void(dim.ground[t]) && lift_at(dim, t) < l && !is_void(dim.ground[u]) && lift_at(dim, u) >= l {
+            return true;
+        }
+    }
+    false
+}
+
+/// The crest of a cut is displaced by the actual width of its two faces. A
+/// partial tile there needs a contiguous dry top on at least one adjacent tile.
+pub(crate) fn has_dry_crest(dim: &Dimension, f: &shape::shape::Field, i: usize) -> bool {
+    use shape::shape::{face_depth, surface, top_share};
+    let Some((sx, sy)) = corner_direction(dim, i) else { return true };
+    let (x, y, w, h) = ((i % dim.w) as i32, (i / dim.w) as i32, dim.w as i32, dim.h as i32);
+    let at = |x, y| (y * w + x) as usize;
+    let level = f.lift(i);
+    let rise = level - f.lift(at(x + sx, y)).max(f.lift(at(x, y + sy)));
+    let cx = x - sx * face_depth(dim, sx, 0, rise) as i32;
+    let cy = y - sy * face_depth(dim, 0, sy, rise) as i32;
+    let dry = |x, y| (0..w).contains(&x) && (0..h).contains(&y) && (f.kind(at(x, y)) & 3) == 0 && f.lift(at(x, y)) == level;
+    if !dry(cx, cy) || dim.solid[at(cx, cy)] == 0 {
+        return true;
+    }
+    let area = top_share(f, cx, cy);
+    if area == 0. || area == 16. {
+        return true;
+    }
+    for (dx, dy) in [(0, -1), (1, 0), (0, 1), (-1, 0)] {
+        let (nx, ny) = (cx + dx, cy + dy);
+        if !dry(nx, ny) {
+            continue;
+        }
+        // Match top_share's quarter-tile samples on the two sides of this seam.
+        for t in [2., 6., 10., 14.] {
+            let px = if dx == 0 { t } else { 8. + 6. * f64::from(dx) };
+            let py = if dy == 0 { t } else { 8. + 6. * f64::from(dy) };
+            if surface(f, cx, cy, px, py) >= level - 0.3
+                && surface(f, nx, ny, px - 12. * f64::from(dx), py - 12. * f64::from(dy)) >= level - 0.3
+            {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+pub(crate) fn diag_room(dim: &Dimension, i: usize) -> bool {
+    let (w, h) = (dim.w, dim.h);
+    let (x, y) = ((i % w) as i32, (i / w) as i32);
+    let l = lift_at(dim, i);
+    let Some((sx, sy)) = corner_direction(dim, i) else { return true };
+    let low_x = (y as usize) * w + (x + sx) as usize;
+    let low_y = (y + sy) as usize * w + x as usize;
+    let front = diag_depth(dim, f64::from(sy), l - lift_at(dim, low_x).max(lift_at(dim, low_y)));
+    let search = ((front + diag_depth(dim, f64::from(-sy), l)) / 32.0 + 1.0).ceil() as i32;
+    for k in 1..search {
+        let (xx, yy) = (x - sx * k, y - sy * k);
+        if xx < 0 || yy < 0 || xx >= w as i32 || yy >= h as i32 {
+            break;
+        }
+        let t = yy as usize * w + xx as usize;
+        if is_void(dim.ground[t]) {
+            break;
+        }
+        let back = lift_at(dim, t);
+        // The opposite cut starts inside its own tile. Reserve a whole
+        // tile of crest (32 diagonal pixels) between the two faces.
+        if back == l && dim.solid[t] != 0 && corner_direction(dim, t) == Some((-sx, -sy)) && wall_cut_at(dim, t) {
+            let far_x = yy as usize * w + (xx - sx) as usize;
+            let far_y = (yy - sy) as usize * w + xx as usize;
+            let low = lift_at(dim, far_x).max(lift_at(dim, far_y));
+            if f64::from(32 * k) < front + diag_depth(dim, f64::from(-sy), l - low) + 32.0 {
+                return false;
+            }
+        }
+        if back < l {
+            return f64::from(k) >= (front + diag_depth(dim, f64::from(-sy), l - back)) / 32.0 + 1.0;
+        }
+    }
+    true
 }

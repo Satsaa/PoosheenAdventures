@@ -70,3 +70,34 @@ fn the_contact_profile_and_rock_face_resolve_inside_a_design_pixel() {
         }
     }
 }
+
+#[test]
+fn geological_contacts_shade_only_the_first_adjacent_design_pixel() {
+    for s in [1, 2, 4, 8] {
+        let n = 16 * s;
+        for mask in 0..16 {
+            let frame = bake::ground_pieces::cliff_contact(mask, s as f64);
+            for y in 0..n {
+                for x in 0..n {
+                    let d = [y, n - 1 - x, n - 1 - y, x]
+                        .into_iter()
+                        .enumerate()
+                        .filter(|(dir, _)| mask & (1 << dir) != 0)
+                        .map(|(_, d)| d)
+                        .min()
+                        .unwrap_or(n);
+                    let i = 4 * (y * n + x);
+                    if d < s {
+                        assert_eq!(frame.alb[i], 255);
+                        assert_eq!(
+                            frame.alb[i + 3],
+                            (64. * (1. - (d as f64 + 0.5) / s as f64)).round() as u8
+                        );
+                    } else {
+                        assert_eq!(frame.alb[i + 3], 0);
+                    }
+                }
+            }
+        }
+    }
+}

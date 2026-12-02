@@ -9,6 +9,7 @@
 //   w:<T>:e<0-3>       rim along a straight exposed edge N E S W of a raised top of ground T
 //   w:<T>:oc<0-3>      outer-corner rim following the cut corner (0 NW 1 NE 2 SE 3 SW)
 //   w:<T>:ic<0-3>      inner-corner rim (the edge turning a concave corner)
+//   cliff-contact:<bits>  geological cliff shade on the adjacent flat tile.
 //   wb:<bits>, wc:<bits>  alpha masks on flat ground for the wall foot and upper lip.
 //   The four bits are N=1, E=2, S=4 and W=8. Zero is transparent.
 //   A sheet without wm: keys falls back to shader-drawn rims.
@@ -22,7 +23,7 @@
 import { WALL_PACKED_VARIANTS, wallFrames, wallTile } from './wallTiles';
 import { floatingRock } from './floatingRock';
 import { GROUND_IDS, PROP_IDS, prop, tile } from '../../content';
-import { EDGE_GROUNDS, GROUND_VARIANTS, wallOverlay, edgeMask, groundTile, rimPiece, topMask, type Shape } from './ground';
+import { EDGE_GROUNDS, GROUND_VARIANTS, cliffContact, wallOverlay, edgeMask, groundTile, rimPiece, topMask, type Shape } from './ground';
 import { DECO_VARIANTS, WALL_KINDS, decoModel, housePiece, objectModels } from './models';
 import { renderModel } from './sdf';
 import { type AssetSheet, type Frame, Sprite, packSheet } from './sheet';
@@ -87,6 +88,7 @@ export function bakeAtlas(scale = 1): AssetSheet {
   for (let bits = 0; bits < 16; bits++) {
     put('floating-rock', floatingRock(bits, scale, false));
     put('floating-top', floatingRock(bits, scale, true));
+    put('cliff-contact:' + bits, cliffContact(bits, scale));
     put('wb:' + bits, wallOverlay(bits, false, scale));
     put('wc:' + bits, wallOverlay(bits, true, scale));
   }

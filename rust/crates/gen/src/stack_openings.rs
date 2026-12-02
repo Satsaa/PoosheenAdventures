@@ -171,7 +171,7 @@ pub fn carve_openings(ctx: &mut Ctx, st: &mut ST, drop: &mut dyn FnMut(&mut Ctx,
             let sty = style_of(owner.biome);
             if let Some(rise) = sty.rim_rise.filter(|&x| x != 0.0) {
                 st.dim.ground[t] = sty.rim_ground.unwrap();
-                st.dim.elev[t] = (owner.elev + rise) as i8;
+                st.dim.elev[t] = st.terrain.as_ref().map_or(owner.elev as i8, |field| field[t]) + rise as i8;
             } else {
                 st.dim.deco[t] = sty.rim.first().copied().unwrap_or(D::ROCK);
             }
@@ -187,7 +187,7 @@ pub fn carve_openings(ctx: &mut Ctx, st: &mut ST, drop: &mut dyn FnMut(&mut Ctx,
             st.dim.solid[j] = 0;
             st.dim.deco[j] = D::NONE;
             st.dim.region[j] = st.owner[j];
-            st.dim.elev[j] = side.elev as i8;
+            st.dim.elev[j] = st.terrain.as_ref().map_or(side.elev as i8, |field| field[j]);
             if st.river[j] != 0 {
                 st.bridge[j] = 1; // a bridge deck: walkers cross above, swimmers pass below
             }
@@ -212,7 +212,7 @@ pub fn carve_openings(ctx: &mut Ctx, st: &mut ST, drop: &mut dyn FnMut(&mut Ctx,
         // still. The gate stands one tile wide in the lower region's rim in front of it (moved there from
         // the higher rim when the way is cut from above). Any other way between two levels climbs a
         // flight as deep as the face along the cut itself, on its higher side.
-        let climb = ra.elev != rb.elev && op.one_way != Some(true) && last_a + 1 < c.path.len();
+        let climb = st.terrain.is_none() && ra.elev != rb.elev && op.one_way != Some(true) && last_a + 1 < c.path.len();
         let mut wide = false;
         let mut gate = c.path[last_a];
         let (pa, pb) = (c.pa, c.pb);

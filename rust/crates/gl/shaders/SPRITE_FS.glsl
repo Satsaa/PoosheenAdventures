@@ -125,7 +125,7 @@ void main() {
   bool diagonalContact = vInst.w < 0.0;
   int strip = diagonalContact ? int(-vInst.w)-1 : 0;
   int flags = diagonalContact ? strip & 8388608 : int(vInst.w + 0.5);
-  float diagonalAlpha = 0.0;
+  vec4 diagonalMask = vec4(0.0);
   bool upper = (strip & 2048) != 0;
   if (diagonalContact) {
     int dir = (strip >> 9) & 3;
@@ -135,8 +135,8 @@ void main() {
     float across = dot(delta,normal)*(upper ? 1.0 : -1.0);
     if (along < -0.0001 || along > float(strip & 511)*1.41421356/16.0+0.0001 || across < -0.0001 || across >= 16.0) discard;
     vec2 uv = vec2(mod(vWallFraction,16.0),max(0.0,across));
-    diagonalAlpha = texelFetch(uA,(ivec2(vSize) >> 10)+ivec2(floor(uv*uS)),0).a;
-    if (diagonalAlpha == 0.0) discard;
+    diagonalMask = texelFetch(uA,(ivec2(vSize) >> 10)+ivec2(floor(uv*uS)),0);
+    if (diagonalMask.a == 0.0) discard;
   }
   if (flags >= 16777216 && flags < 16908288) {
     // Rasterization interpolates the face UVs and height over the preselected triangle.
@@ -156,18 +156,27 @@ void main() {
     bool body = vSrc.w < 0.0 && progress >= 0.5 && progress < levels-0.5;
     if (body) band = fract(progress-0.5);
     if (shape == 0) uv.y = band;
+    if (shape == 0 && vSrc.z < 0.0) {
+      // The composer crops the native panel at the crown of a shallow bank.
+      float panel = vLocal.y*levels;
+      uv.y = body ? fract(panel-0.5) : vLocal.y >= 1.0 ? 1.0 : fract(panel);
+    }
     // Map a whole level around the turn too. Crown and toe continue into the two
     // straight arms; the turn keeps its corner shape instead of repeating a 2-D grid.
-    if (levels > 1.0 && shape == 2) uv = 1.0-(1.0-uv)*(1.0-band)/max(1.0-depth,0.00001);
-    if (levels > 1.0 && shape == 3) uv *= band/max(depth,0.00001);
+    bool gridCorner = shape >= 2 && vSrc.z < 0.0;
+    if (!gridCorner && levels > 1.0 && shape == 2) uv = 1.0-(1.0-uv)*(1.0-band)/max(1.0-depth,0.00001);
+    if (!gridCorner && levels > 1.0 && shape == 3) uv *= band/max(depth,0.00001);
     float panelDepth = tall ? 32.0 : 16.0;
     // The full diagonal or turn is a fixed map-space tile, including the adjoining straight wedge.
     vec2 dimensions = shape == 1 ? vec2(32.0,16.0+panelDepth) : vec2(16.0,panelDepth);
+    if (gridCorner && tall && (turns & 1) != 0) dimensions = dimensions.yx;
     ivec2 size = ivec2(dimensions*uS);
     ivec2 packedSrc = ivec2(vSrc.xy), packedOwner = ivec2(vInst.yz);
     ivec2 origin = packedSrc & 8191;
     ivec2 texel = clamp(ivec2(floor(uv*vec2(size))),ivec2(0),size-1);
-    if (shape == 1 ? vSrc.z < 0.0 : body) texel.y += size.y;
+    if (shape == 1 ? vSrc.z < 0.0 : body && !gridCorner) texel.y += size.y;
+    // A native grid triangle carries the origin of its individual 16×16 tile.
+    if (vSize.x < 0.0) texel %= int(16.0*uS);
     ivec2 st = origin+texel;
     int joins = (flags-16777216) >> 1;
     bool left = vWallTangent < 0.5;
@@ -332,14 +341,14 @@ void main() {
   // Flat connections share two alpha masks on the material beneath. Keep its relief and emission.
   bool connected = (flags & 8388608) != 0;
   if (connected) {
-    float foot = texelFetch(uA, ivec2(contact.rg) + lp, 0).a;
-    float cap = texelFetch(uA, ivec2(contact.ba) + lp, 0).a;
-    alb = mix(alb, alb * vec3(0.55, 0.57, 0.62), foot);
-    alb = mix(alb, min(alb * 1.23 + 0.04, vec3(1.0)), cap);
+    vec4 foot = texelFetch(uA, ivec2(contact.rg) + lp, 0);
+    vec4 cap = texelFetch(uA, ivec2(contact.ba) + lp, 0);
+    alb = mix(alb, foot.r > 0.5 ? vec3(0.0) : alb * vec3(0.55, 0.57, 0.62), foot.a);
+    alb = mix(alb, cap.r > 0.5 ? vec3(0.0) : min(alb * 1.23 + 0.04, vec3(1.0)), cap.a);
   }
   if (diagonalContact) {
-    alb = upper ? mix(alb,min(alb*1.23+0.04,vec3(1.0)),diagonalAlpha)
-                : mix(alb,alb*vec3(0.55,0.57,0.62),diagonalAlpha);
+    vec3 edge = diagonalMask.r > 0.5 ? vec3(0.0) : upper ? min(alb*1.23+0.04,vec3(1.0)) : alb*vec3(0.55,0.57,0.62);
+    alb = mix(alb,edge,diagonalMask.a);
   }
   if (mat == 6) { if (!hBlend && !ctm && !connected) alb *= vTint.rgb; mat = 0; }
   else if ((flags & 32) != 0) alb *= vTint.rgb;

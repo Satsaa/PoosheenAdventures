@@ -52,7 +52,7 @@ export const BIOME_DEFS: Record<string, BiomeDef> = {
   },
   mountain: {
     ground: T.STONE, rim: [D.ROCK], solid: [D.ROCK], soft: [D.TUFT], density: 0.05,
-    pick: { name: ['Stonepaw Crags', 'Knoblin Heights', 'Grumble Peaks'], elev: [3], color: '#9a8f86', likes: ['glove', 'bombBag', 'hookshot'] },
+    pick: { name: ['Stonepaw Crags', 'Knoblin Heights', 'Grumble Peaks'], elev: [3, 4, 5, 6, 7], color: '#9a8f86', likes: ['glove', 'bombBag', 'hookshot'] },
     under: { id: 'crystal', name: 'Crystal Deeps', color: '#7a6fc0' },
   },
   lake: {
@@ -67,12 +67,12 @@ export const BIOME_DEFS: Record<string, BiomeDef> = {
   },
   snow: {
     ground: T.SNOW, rim: [D.PINE], solid: [D.PINE, D.ROCK], soft: [], density: 0.045,
-    pick: { name: ['Frostpaw Ridge', 'Cold Nap Tundra', 'Shiver Shelf'], elev: [2, 3], color: '#cfe3ee', likes: ['hookshot', 'bow'] },
+    pick: { name: ['Frostpaw Ridge', 'Cold Nap Tundra', 'Shiver Shelf'], elev: [2, 3, 4, 5, 6], color: '#cfe3ee', likes: ['hookshot', 'bow'] },
     under: { id: 'crystal', name: 'Glacier Vault', color: '#7a6fc0' },
   },
   badlands: {
     ground: T.DIRT, rim: [D.ROCK], solid: [D.DEADTREE, D.ROCK], soft: [D.TUFT], density: 0.045,
-    pick: { name: ['Echo Canyon', 'Rustrock Gulch', 'Cracked Mesa'], elev: [2], color: '#b8694a', likes: ['hookshot', 'bombBag', 'bow'] },
+    pick: { name: ['Echo Canyon', 'Rustrock Gulch', 'Cracked Mesa'], elev: [2, 3, 4], color: '#b8694a', likes: ['hookshot', 'bombBag', 'bow'] },
     under: { id: 'magma', name: 'Cinder Warrens', color: '#b4543a' },
   },
   beach: {

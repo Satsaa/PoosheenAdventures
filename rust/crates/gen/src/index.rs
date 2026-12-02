@@ -11,8 +11,8 @@ use shape::tileset::{check_tiles, summarise_issues};
 use std::collections::HashMap;
 
 use crate::encode::blueprint_cv;
-use crate::logic::{build_blueprint, Blueprint};
-use crate::tiles::realise_tiles;
+use crate::logic::{build_blueprint_on, Blueprint};
+use crate::tiles::realise_placement;
 use crate::validate::run_lints;
 
 /// The seed of attempt `n`: `childSeed(hashStr(seedStr), 'attempt' + n)`.
@@ -25,7 +25,7 @@ pub fn attempt_seed(seed_str: &str, n: u32) -> u32 {
 pub fn attempt_blueprint(seed_str: &str, s: &GenSettings, n: u32) -> Result<(u32, Blueprint), String> {
     let seed = attempt_seed(seed_str, n);
     trace("attempt", || CV::Obj(vec![("n".into(), n.to_cv()), ("seed".into(), seed.to_cv())]));
-    let bp = build_blueprint(seed, s)?;
+    let bp = build_blueprint_on(seed, attempt_seed(seed_str, 0), s)?;
     trace("blueprint", || blueprint_cv(&bp));
     Ok((seed, bp))
 }
@@ -37,8 +37,32 @@ fn lint(id: &str, label: &str, ok: bool, detail: String, warn: Option<bool>) -> 
 /// One attempt. An `Err` is what the TS throws (the blueprint could not be built, or the tile pass
 /// found it cramped and another attempt will follow).
 fn attempt(seed_str: &str, s: &GenSettings, n: u32, t0: f64, can_retry: bool) -> Result<World, String> {
-    let (seed, mut bp) = attempt_blueprint(seed_str, s, n)?;
-    let tiles = realise_tiles(&mut bp, seed, can_retry)?;
+    let (seed, blueprint) = attempt_blueprint(seed_str, s, n)?;
+    // A cramped gate or dock can fit elsewhere on the same relief and region graph.
+    let mut placement = 0;
+    let mut best = None;
+    let mut fewest_issues = usize::MAX;
+    let (bp, tiles, issues) = loop {
+        let mut bp = blueprint.clone();
+        let layout = if placement == 0 { seed } else { child_seed(seed, &format!("placement{placement}")) };
+        let last = placement == 2 || !s.cliffs;
+        match realise_placement(&mut bp, seed, layout, can_retry || !last) {
+            Ok(tiles) if tiles.problems.is_empty() || last => {
+                let issues: Vec<_> = tiles.dims.iter().flat_map(check_tiles).collect();
+                if tiles.problems.is_empty() && issues.len() < fewest_issues {
+                    if issues.is_empty() { break (bp, tiles, issues); }
+                    fewest_issues = issues.len();
+                    best = Some((bp, tiles, issues));
+                } else if last && best.is_none() {
+                    break (bp, tiles, issues);
+                }
+            }
+            Err(error) if last && best.is_none() => return Err(error),
+            _ => {}
+        }
+        if last { break best.expect("a valid placement was retained"); }
+        placement += 1;
+    };
     trace("tiles", || {
         let t = CV::Obj(vec![("dims".into(), CV::Arr(tiles.dims.iter().map(Canon::to_cv).collect())), ("problems".into(), tiles.problems.to_cv())]);
         CV::Obj(vec![("tiles".into(), t), ("bp".into(), blueprint_cv(&bp))])
@@ -60,7 +84,6 @@ fn attempt(seed_str: &str, s: &GenSettings, n: u32, t0: f64, can_retry: bool) ->
         None,
     ));
     // the tile table's own check: every ground, prop and object has what its place needs
-    let issues: Vec<_> = tiles.dims.iter().flat_map(check_tiles).collect();
     let detail = if issues.is_empty() {
         let area: usize = tiles.dims.iter().map(|d| d.w * d.h).sum();
         let objects: usize = tiles.dims.iter().map(|d| d.objects.len()).sum();
@@ -118,10 +141,10 @@ pub fn generate_world(seed_str: &str, settings: Option<&canon::serde_json::Value
         let last = n + 1 == max_attempts;
         match attempt(seed_str, &s, n, t0, !last) {
             Ok(w) => {
-                if w.ok {
+                if w.ok && (!s.cliffs || w.lints.iter().all(|l| l.id != "tileset" || l.ok)) {
                     return Ok(w);
                 }
-                if best.is_none() {
+                if best.as_ref().is_none_or(|previous| !previous.ok && w.ok) {
                     best = Some(w);
                 }
             }

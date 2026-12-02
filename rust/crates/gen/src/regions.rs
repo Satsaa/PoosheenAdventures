@@ -88,7 +88,14 @@ pub fn build_stack(ctx: &mut Ctx, spec: StackSpec) -> Result<usize, String> {
         let node = hnode(ctx, &id, HKind::Region, &th.name, child_seed(seed, &id), meta);
         let l = ctx.loc(&id, &th.name, &id, &sid);
         ctx.node_mut(node).locs.push(l);
-        let barren = part.regions[idx].len() <= 1 && nreg > 1;
+        // On a small island the approach to the pier and the cliff feet use
+        // much of the room. Keep major buildings on a larger landing.
+        let screens = &part.regions[idx];
+        let island = sea.is_some() && !part.adj.iter().any(|e| e.a == idx || e.b == idx);
+        let small_island = island && !screens.iter().any(|&sc| {
+            sc % part.gw + 1 < part.gw && [sc + 1, sc + part.gw, sc + part.gw + 1].iter().all(|j| screens.contains(j))
+        });
+        let barren = nreg > 1 && (part.regions[idx].len() <= 1 || small_island);
         ctx.stacks[si].regions.push(RegionBP { id, idx, stack: si, biome: th.biome, elev: th.elev, name: th.name, color: th.color, hnode: node, feats: vec![], barren, blocky: None });
     }
     let rid = |i: usize| RegionId { stack: si, idx: i };

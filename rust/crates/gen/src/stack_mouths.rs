@@ -126,6 +126,7 @@ pub(crate) fn rim_alcove(st: &mut ST, r: usize, f: &Feature) -> bool {
             }
             let (cu, gu) = (c as usize, g as usize);
             // the chest stands on level ground: try the alcove's floor, and leave it if a face would run under the chest
+            if st.terrain.as_ref().is_some_and(|bed| bed[cu] != st.dim.elev[gu]) {continue;}
             let was = (st.dim.solid[cu], st.dim.ground[cu], st.dim.elev[cu]);
             st.dim.solid[cu] = 0;
             st.dim.ground[cu] = st.dim.ground[gu];
@@ -155,8 +156,11 @@ pub(crate) fn rim_alcove(st: &mut ST, r: usize, f: &Feature) -> bool {
             if crowded {
                 continue;
             }
-            // the gate tile must sit on a straight edge of open ground, so taking it cuts nothing off
-            if truthy(&st.reserved, g - d) || ![g - d, g + side, g - side, g - d + side, g - d - side].iter().all(|&i| open(st, i)) {
+            // Each open side still reaches the approach around the gate. A solid
+            // side needs no bypass, so a natural terrace corner also fits.
+            if !open(st, g - d) || [side, -side].iter().any(|&s| {
+                st.barriers.contains_key(&((g + s) as usize)) || (open(st, g + s) && !open(st, g - d + s))
+            }) {
                 continue;
             }
             st.dim.solid[cu] = 0;
@@ -197,7 +201,7 @@ pub(crate) fn rim_alcove(st: &mut ST, r: usize, f: &Feature) -> bool {
 pub(crate) fn build_dock(ctx: &Ctx, st: &mut ST, r: usize, filler: usize, ferry: bool, edge_id: Option<String>) -> bool {
     let (w, h) = (st.w as i64, st.h as i64);
     let region_elev = ctx.stacks[st.si].regions[r].elev;
-    if region_elev > SEA_LEVEL + 1.0 {
+    if st.terrain.is_none() && region_elev > SEA_LEVEL + 1.0 {
         return false; // a jetty stands on the water's level or one above it, never on a cliff
     }
     let filler16 = filler as i16;
@@ -208,12 +212,13 @@ pub(crate) fn build_dock(ctx: &Ctx, st: &mut ST, r: usize, filler: usize, ferry:
             continue;
         }
         let (gx, gy) = ((g % st.w) as i64, (g / st.w) as i64);
+        let max_rim = 4 + if st.terrain.is_some() {2 * st.dim.elev[g].max(0) as usize} else {0};
         for (dx, dy, dir) in dirs {
             let mut rim: Vec<usize> = Vec::new();
             let mut pier: Vec<usize> = Vec::new();
             let (mut x, mut y) = (gx + dx, gy + dy);
             let mut ok = true;
-            while ok && rim.len() <= 4 {
+            while ok && rim.len() <= max_rim {
                 if x < 1 || y < 1 || x >= w - 1 || y >= h - 1 {
                     ok = false;
                     break;
@@ -222,7 +227,8 @@ pub(crate) fn build_dock(ctx: &Ctx, st: &mut ST, r: usize, filler: usize, ferry:
                 if st.fill_at[i] == filler16 {
                     break; // reached the sea
                 }
-                if st.owner[i] != r as i16 || st.border[i] == 0 || st.river[i] != 0 || st.dim.solid[i] == 0 {
+                let headland = st.terrain.is_some() && st.owner[i] < 0 && st.dim.ground[i] == T::STONE;
+                if (!headland && (st.owner[i] != r as i16 || st.border[i] == 0)) || st.river[i] != 0 || st.dim.solid[i] == 0 || st.reserved[i] != 0 {
                     ok = false;
                     break;
                 }
@@ -230,7 +236,7 @@ pub(crate) fn build_dock(ctx: &Ctx, st: &mut ST, r: usize, filler: usize, ferry:
                 x += dx;
                 y += dy;
             }
-            if !ok || rim.is_empty() || rim.len() > 4 {
+            if !ok || rim.is_empty() || rim.len() > max_rim {
                 continue;
             }
             // three tiles of this sea straight ahead: two for the pier, one of open water beyond it
@@ -241,7 +247,7 @@ pub(crate) fn build_dock(ctx: &Ctx, st: &mut ST, r: usize, filler: usize, ferry:
                     ok = false;
                 } else {
                     let i = (py * w + px) as usize;
-                    if st.fill_at[i] != filler16 || st.dim.solid[i] == 0 {
+                    if st.fill_at[i] != filler16 || st.dim.solid[i] == 0 || st.dim.ground[i] != T::DEEP || st.reserved[i] != 0 {
                         ok = false;
                     } else if k < 2 {
                         pier.push(i);
@@ -252,11 +258,13 @@ pub(crate) fn build_dock(ctx: &Ctx, st: &mut ST, r: usize, filler: usize, ferry:
             if !ok {
                 continue;
             }
+            st.reserved[((y + 2 * dy) * w + x + 2 * dx) as usize] = 1;
             for &i in rim.iter().chain(pier.iter()) {
                 st.dim.solid[i] = 0;
                 st.dim.deco[i] = 0;
-                st.dim.ground[i] = T::PLANK;
-                st.dim.elev[i] = region_elev as i8;
+                let coast_steps = rim.contains(&i) && st.terrain.as_ref().is_some_and(|bed| f64::from(bed[i]) > SEA_LEVEL);
+                st.dim.ground[i] = if coast_steps { T::STAIRS } else { T::PLANK };
+                st.dim.elev[i] = if rim.contains(&i) { st.terrain.as_ref().map_or(region_elev as i8, |bed| bed[i]) } else { SEA_LEVEL as i8 };
                 st.reserved[i] = 1;
             }
             for yy in gy - 1..=gy + 1 {
@@ -264,7 +272,7 @@ pub(crate) fn build_dock(ctx: &Ctx, st: &mut ST, r: usize, filler: usize, ferry:
                     st.reserved[(yy * w + xx) as usize] = 1;
                 }
             }
-            st.docks.push(Dock { region: r, filler, end: pier[1], first: rim[0], dir, ferry, edge_id });
+            st.docks.push(Dock { region: r, filler, end: pier[1], first: pier[0], dir, ferry, edge_id });
             st.mouths[r].push(g);
             return true;
         }

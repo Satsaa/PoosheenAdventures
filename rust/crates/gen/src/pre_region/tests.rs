@@ -5,9 +5,9 @@ use std::collections::{HashSet, VecDeque};
 #[test]
 fn regional_screen_samples_match_the_browser_fixture_including_ocean_padding() {
     let rect = crate::spatial::Rect { x0: 1, y0: 1, x1: 10, y1: 6 };
-    let levels = screen_levels(2026, 12, 8, &rect);
+    let levels = screen_levels(2026, 12, 8, &rect, false);
     let rows: Vec<String> = levels.chunks(12).map(|row| row.iter().map(|&v| char::from(b'0' + v as u8)).collect()).collect();
-    assert_eq!(rows, ["111111111111", "144321123431", "133321122221", "155321122331", "133221122441", "122221112231", "132221122231", "111111111111"]);
+    assert_eq!(rows, ["543221123333", "443321123333", "333331223333", "633331223334", "743321223334", "533321223334", "333221223333", "333221223333"]);
 }
 
 #[test]
@@ -383,4 +383,95 @@ fn optional_summit_shelf_leaves_a_connected_walk_and_can_end_at_a_bluff() {
         }
         assert!(partial > 0 && complete > 0, "{kind:?}: {partial} incomplete, {complete} complete");
     }
+}
+
+#[test]
+fn finished_playable_regions_retain_the_pre_region_tile_heights() {
+    use crate::index::{attempt_blueprint, attempt_seed, generate_world};
+    use content::T;
+    use pcore::settings::normalize_settings;
+    for seed in ["poosheen", "flower-0", "ground-below-1"] {
+        let world = generate_world(seed, None).unwrap();
+        assert!(world.ok && world.solution.ok, "{seed}");
+        let (_, bp) = attempt_blueprint(seed, &normalize_settings(None), world.stats.attempts - 1).unwrap();
+        let terrain_seed = attempt_seed(seed, 0);
+        for dim in world
+            .dims
+            .iter()
+            .filter(|d| matches!(d.kind, DimKind::Overworld | DimKind::Underworld))
+        {
+            let field = tile_levels(terrain_seed, dim.w, dim.h, &bp.ctx, dim.kind == DimKind::Underworld);
+            let mut floors = vec![HashSet::new(); dim.regions.len()];
+            let mut sampled = 0;
+            for i in 0..field.len() {
+                if !matches!(
+                    dim.ground[i],
+                    T::GRASS | T::DIRT | T::SAND | T::SNOW | T::STONE | T::CAVE | T::SWAMP | T::PATH
+                ) {
+                    continue;
+                }
+                assert_eq!(
+                    dim.elev[i],
+                    field[i],
+                    "{seed} {} at {},{} ground {}",
+                    dim.id,
+                    i % dim.w,
+                    i / dim.w,
+                    dim.ground[i]
+                );
+                sampled += 1;
+                if dim.region[i] >= 0 && dim.solid[i] == 0 {
+                    floors[dim.region[i] as usize].insert(dim.elev[i]);
+                }
+            }
+            assert!(
+                sampled > 100 && floors.iter().any(|levels| levels.len() >= 2),
+                "{seed} {} lost its playable terraces",
+                dim.id
+            );
+        }
+    }
+}
+
+#[test]
+fn assigned_region_heights_describe_their_actual_screen_footprints() {
+    use crate::{logic::build_blueprint, spatial::Rect};
+    use pcore::{rng::hash_str, settings::normalize_settings};
+    let settings = normalize_settings(Some(&canon::serde_json::json!({
+        "worldW": 14, "worldH": 10, "regions": 16, "landCoverage": 0.9,
+        "underworld": true, "underworldSize": 45, "underworldRegions": 8, "sky": false
+    })));
+    let (mut uplands, mut lowlands) = (0, 0);
+    for seed in 0..32 {
+        let seed = hash_str(&format!("ground-below-{seed}"));
+        let Ok(bp) = build_blueprint(seed, &settings) else { continue };
+        let sea = &bp.ctx.shape.sea;
+        let x0 = usize::from(sea.w) * settings.ocean_size as usize;
+        let y0 = usize::from(sea.n) * settings.ocean_size as usize;
+        let rect = Rect {
+            x0,
+            y0,
+            x1: x0 + settings.world_w as usize - 1,
+            y1: y0 + settings.world_h as usize - 1,
+        };
+        for stack in &bp.ctx.stacks {
+            let below = stack.kind == DimKind::Underworld;
+            if !below && stack.kind != DimKind::Overworld {
+                continue;
+            }
+            let heights = screen_levels(seed, stack.part.gw, stack.part.gh, &rect, below);
+            for (region, screens) in stack.regions.iter().zip(&stack.part.regions) {
+                let sum: i32 = screens.iter().map(|&sc| i32::from(heights[sc])).sum();
+                let expected = (f64::from(sum) / screens.len() as f64).round();
+                assert_eq!(region.elev, expected, "seed {seed}, {}", region.name);
+                if below && region.elev >= 2.0 {
+                    uplands += 1;
+                }
+                if below && region.elev <= 1.0 {
+                    lowlands += 1;
+                }
+            }
+        }
+    }
+    assert!(uplands > 10 && lowlands > 10, "{uplands} high caves and {lowlands} low caves");
 }

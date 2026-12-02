@@ -7,13 +7,15 @@ import type { Blueprint } from './logic';
 import { finishTree } from './logic';
 import { NONE, any, has, use } from '../core/req';
 import { FERRY_NAMES } from '../content';
-import { FILL } from './spatial';
+import { tileLevels } from './preRegion';
+import { FILL, SW, SH } from './spatial';
 import { hnode } from './blueprint';
 import { oneWaySafe, requiredTable } from './validate';
 import { realiseInterior } from './interiorTiles';
 import { carveOpenings, initStack, type ST } from './stackBase';
 import { placeFeatures } from './stackFeatures';
-import { settleShape, settleTiles } from './settle';
+import { fitCoast, shapeRoutes, finishRoutes } from './terrainRoutes';
+import { seaLevel, settleShape, settleTiles, settleProps } from './settle';
 import { trace } from '../core/trace';
 
 export interface TileResult {
@@ -30,7 +32,7 @@ interface Layer {
 /** thrown when an attempt cannot fit something and another attempt will follow: nothing more is worked out for it */
 export class Cramped extends Error {}
 
-export function realiseTiles(bp: Blueprint, seed: number, canRetry = false): TileResult {
+export function realiseTiles(bp: Blueprint, seed: number, canRetry = false, placement = seed, terrainSeed = seed): TileResult {
   const problems: string[] = [];
   // loops the map has no room for are taken out of the graph again; they were never needed
   let dropped = 0;
@@ -47,14 +49,19 @@ export function realiseTiles(bp: Blueprint, seed: number, canRetry = false): Til
   const settled = new Map<Dimension, { elev: Int8Array; solid: Uint8Array; ground: Uint8Array }>();
   for (const s of bp.ctx.stacks) {
     const S = bp.ctx.settings;
-    const st = initStack(s, s.part.gw, s.part.gh, seed, S.borderWobble, S.scenery, S.riverWidth, S.lava);
+    const terrain = S.cliffs && (s.kind === 'overworld' || s.kind === 'underworld' && S.caveHeights)
+      ? tileLevels(terrainSeed, s.part.gw*SW, s.part.gh*SH, bp.ctx.shape.sea.w ? S.oceanSize*SW : 0,
+          bp.ctx.shape.sea.n ? S.oceanSize*SH : 0, S.worldW*SW, S.worldH*SH, s.kind === 'underworld')
+      : undefined;
+    const st = initStack(s, s.part.gw, s.part.gh, placement, S.borderWobble, S.scenery, S.riverWidth, S.lava, terrain);
     trace('stack.init.' + s.id, () => st);
     carveOpenings(st, drop);
     trace('stack.carve.' + s.id, () => st);
     // the walls are settled now, on the bare terrain, before anything is placed: every building,
     // object and prop then goes onto ground that already has its final shape
-    settleShape(st.dim, (i) => st.barriers.has(i), (i) => st.barriers.has(i));
-    settled.set(st.dim, { elev: st.dim.elev.slice(), solid: st.dim.solid.slice(), ground: st.dim.ground.slice() });
+    if (terrain) { seaLevel(st.dim, true); fitCoast(st); shapeRoutes(st); }
+    else settleShape(st.dim, (i) => st.barriers.has(i), (i) => st.barriers.has(i));
+    if (!terrain) settled.set(st.dim, { elev: st.dim.elev.slice(), solid: st.dim.solid.slice(), ground: st.dim.ground.slice() });
     // the wall pass closes ground: each region keeps the piece of open ground its openings lead to
     // (failing that, its largest), and whatever was cut off from it becomes closed ground too, so
     // nothing is ever placed in a pocket nobody can reach
@@ -124,7 +131,15 @@ export function realiseTiles(bp: Blueprint, seed: number, canRetry = false): Til
   }
   trace('water', () => ({ layers, wet: [...wet] }));
   // props and walls get what the tile table says they need (the checker then confirms it)
-  for (const l of layers) settleTiles(l.dim, (i) => l.barriers.has(i) || l.anchors.has(i), (i) => l.barriers.has(i), settled.get(l.dim));
+  for (const l of layers) {
+    const stack = sts.get(l.dim.id);
+    if (stack?.terrain) {
+      finishRoutes(stack);
+      settleProps(l.dim);
+    } else {
+      settleTiles(l.dim, (i) => l.barriers.has(i) || l.anchors.has(i), (i) => l.barriers.has(i), settled.get(l.dim));
+    }
+  }
   checkRoutes(layers, bp.graph, problems);
   trace('settled', () => layers);
   verify(layers, bp.graph, problems, wet);
