@@ -18,7 +18,7 @@ Open `dist/index.html` in a browser. No server needed.
 
 ## Terrain atlas
 
-With the Rust target `wasm32-unknown-unknown` installed, run `node build-terrain.mjs` from this directory and open `dist/terrain.html`. This offline atlas runs the tile-scale Rust landscape generator. The left pane shows the bed, including the seabed. The right pane colors land regions with their game biome colors and shows oceans, lakes and rivers. Use the Land color control to compare the biome footprints with elevation. Reassigning regions keeps the same terrain in memory. The playable demo currently uses its earlier world builder.
+With the Rust target `wasm32-unknown-unknown` installed, run `node build-terrain.mjs` from this directory and open `dist/terrain.html`. This offline atlas runs the tile-scale Rust landscape generator. The left pane shows the bed, including the seabed. The right pane colors land regions with their game biome colors and shows oceans, lakes and rivers. Use the Land color control to compare the biome footprints with elevation. Beach frequency and Marsh frequency range from Off to 4×. The defaults are 2× and 0.5× respectively. Set both to 1× to use the original balance. Reassigning regions keeps the same terrain in memory. The playable demo currently uses its earlier world builder.
 
 ## What is where
 

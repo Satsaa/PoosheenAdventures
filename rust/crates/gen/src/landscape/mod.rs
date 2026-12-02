@@ -7,7 +7,9 @@ pub use shelves::walkable_shelves;
 
 use pcore::rng::{child_seed, value_noise, Rng};
 
-pub use regions::{assign_regions, place_regions, region_biomes};
+pub use regions::{
+    assign_regions, place_regions, place_regions_with_frequency, region_biomes, BiomeFrequency,
+};
 pub const DRY: u8 = 0;
 pub const OCEAN: u8 = 1;
 pub const LAKE: u8 = 2;

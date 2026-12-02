@@ -1,6 +1,6 @@
 use super::{adjacent, level, Landscape, DRY, LAKE, OCEAN, RIVER};
 use content::BIOMES;
-use pcore::rng::Rng;
+use pcore::rng::{child_seed, Rng};
 use pcore::types::BiomeId;
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, VecDeque};
@@ -108,11 +108,35 @@ impl Site {
     }
 }
 
+/// Relative frequency of land-region biomes among suitable footprints.
+#[derive(Clone, Copy)]
+pub struct BiomeFrequency {
+    pub beach: f64,
+    pub marsh: f64,
+}
+impl Default for BiomeFrequency {
+    fn default() -> Self {
+        Self {
+            beach: 2.0,
+            marsh: 0.5,
+        }
+    }
+}
+
 /// Compute site conditions once for both the growth fronts and biome selection.
 pub fn place_regions(map: &Landscape, seed: u32, extra: usize) -> (Vec<u32>, Vec<Option<BiomeId>>) {
+    place_regions_with_frequency(map, seed, extra, BiomeFrequency::default())
+}
+
+pub fn place_regions_with_frequency(
+    map: &Landscape,
+    seed: u32,
+    extra: usize,
+    frequency: BiomeFrequency,
+) -> (Vec<u32>, Vec<Option<BiomeId>>) {
     let sites = terrain_sites(map);
     let ids = grow_regions(map, seed, extra, &sites);
-    let biomes = choose_biomes(map, &ids, seed, &sites);
+    let biomes = choose_biomes(map, &ids, seed, &sites, frequency);
     (ids, biomes)
 }
 
@@ -281,10 +305,22 @@ pub fn region_biomes(
     ids: &[u32],
     seed: u32,
 ) -> Vec<Option<pcore::types::BiomeId>> {
-    choose_biomes(map, ids, seed, &terrain_sites(map))
+    choose_biomes(
+        map,
+        ids,
+        seed,
+        &terrain_sites(map),
+        BiomeFrequency::default(),
+    )
 }
 
-fn choose_biomes(map: &Landscape, ids: &[u32], seed: u32, sites: &[Site]) -> Vec<Option<BiomeId>> {
+fn choose_biomes(
+    map: &Landscape,
+    ids: &[u32],
+    seed: u32,
+    sites: &[Site],
+    frequency: BiomeFrequency,
+) -> Vec<Option<BiomeId>> {
     let count = ids.iter().copied().max().unwrap_or(0) as usize + 1;
     let mut scores = vec![vec![0u64; BIOMES.len()]; count];
     let mut sizes = vec![0u64; count];
@@ -298,6 +334,9 @@ fn choose_biomes(map: &Landscape, ids: &[u32], seed: u32, sites: &[Site]) -> Vec
             *score += (sites[i].score(biome) * 100.0).round() as u64;
         }
     }
+    // Below 1× a region admits that biome with the specified probability.
+    // Above 1× it admits progressively closer runners-up on suitable terrain.
+    let mut frequency_rng = Rng::new(child_seed(seed, "biome frequency"));
     let mut rng = Rng::new(seed);
     scores
         .iter()
@@ -307,7 +346,18 @@ fn choose_biomes(map: &Landscape, ids: &[u32], seed: u32, sites: &[Site]) -> Vec
                 return None;
             }
             let best = (0..scores.len())
-                .min_by_key(|&j| scores[j] / n + rng.int(20) as u64)
+                .min_by_key(|&j| {
+                    let score = (scores[j] / n) as i64 + rng.int(20) as i64;
+                    let (weight, bonus) = match BIOMES[j].id {
+                        BiomeId::Beach => (frequency.beach, 18.0),
+                        BiomeId::Lake => (frequency.marsh, 40.0),
+                        _ => return score,
+                    };
+                    if frequency_rng.next() >= weight {
+                        return i64::MAX;
+                    }
+                    score - (bonus * weight.clamp(1.0, 4.0).log2()).round() as i64
+                })
                 .unwrap();
             Some(BIOMES[best].id)
         })

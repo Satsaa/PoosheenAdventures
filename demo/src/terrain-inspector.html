@@ -19,7 +19,7 @@ output{display:block;color:#344a3c;font-variant-numeric:tabular-nums;margin-top:
 <figcaption class="legend"><span>Bed height in levels</span><span id="ramp"></span></figcaption></figure>
 <figure><h2>Land and water</h2><canvas id="placed" aria-label="Water and region assignment on the same terrain"></canvas>
 <figcaption class="legend"><span class="key"><i class="swatch" style="background:#426c88"></i>Ocean</span><span class="key"><i class="swatch" style="background:#559aa7"></i>Lake</span><span class="key"><i class="swatch" style="background:#2c849a"></i>River</span><span class="key"><i class="swatch" style="background:#eeb76e"></i>Whole walkable shelf</span><span class="legend" id="biomeLegend"></span></figcaption></figure></article>
-<section class="controls"><label>Land color <select id="color"><option value="biome" selected>Biome</option><option value="height">Elevation</option></select></label><label><input id="bounds" type="checkbox" checked> Region boundaries</label><label><input id="ledges" type="checkbox"> Walkable shelves</label><label>Extra land regions <select id="count"><option>4</option><option selected>12</option><option>24</option><option>40</option></select></label><button id="reroll">Reassign regions</button></section>
+<section class="controls"><label>Land color <select id="color"><option value="biome" selected>Biome</option><option value="height">Elevation</option></select></label><label><input id="bounds" type="checkbox" checked> Region boundaries</label><label><input id="ledges" type="checkbox"> Walkable shelves</label><label>Extra land regions <select id="count"><option>4</option><option selected>12</option><option>24</option><option>40</option></select></label><label>Beach frequency <select id="beach"></select></label><label>Marsh frequency <select id="marsh"></select></label><button id="reroll">Reassign regions</button></section>
 <output id="sample" aria-live="polite">Select a tile to inspect its bed and water level.</output><output id="fingerprint"></output></main>
 <script type="module">
 const el=id=>document.getElementById(id);
@@ -106,8 +106,22 @@ function inspect(i){selected=i;const {bed,surface,water,shelf,region}=tiles;
     (water[i]?['','Ocean','Lake','River'][water[i]]+' surface '+(surface[i]/256).toFixed(2):'Dry land')+
     (shelf[i]?' · Whole walkable shelf':'')+' · Region '+region[i]+
     (water[i]?'':' · '+biomeName(i));}
+for(const [id,initial] of [['beach',2],['marsh',0.5]]) {
+  for(const value of [0,0.25,0.5,0.75,1,1.5,2,3,4]){
+    el(id).add(new Option(value===0?'Off':value+'×',String(value),value===initial,value===initial));
+  }
+  const key='poosheen.atlas.frequency.'+id;
+  try {
+    const saved=localStorage.getItem(key);
+    if([...el(id).options].some(option=>option.value===saved))el(id).value=saved;
+  } catch { /* Local files may have storage disabled. */ }
+  el(id).onchange=()=>{
+    try { localStorage.setItem(key,el(id).value); } catch { /* The control still works for this visit. */ }
+    assign();
+  };
+}
 function assign(){
-  engine.place(seedHash(seed+'|'+placement),Number(el('count').value));
+  engine.place(seedHash(seed+'|'+placement),Number(el('count').value),Number(el('beach').value),Number(el('marsh').value));
   read();draw();
   const bedBytes=new Uint8Array(tiles.bed.buffer,tiles.bed.byteOffset,tiles.bed.byteLength);
   el('fingerprint').textContent=W+' × '+H+' tiles · Bed '+checksum(bedBytes)+' · Water '+checksum(tiles.water)+' · Region pass '+(placement+1);

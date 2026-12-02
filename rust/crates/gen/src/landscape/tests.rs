@@ -278,10 +278,15 @@ fn flat_lowland_regions_follow_the_kind_of_water_available() {
             }
         }
     }
-    let biomes = region_biomes(&map, &ids, 151);
-    assert_eq!(biomes[2], Some(BiomeId::Beach));
-    assert_eq!(biomes[3], Some(BiomeId::Lake));
-    assert!(!matches!(biomes[4], Some(BiomeId::Lake | BiomeId::Beach)));
+    let mut marsh_count = 0;
+    for seed in 0..96 {
+        let biomes = region_biomes(&map, &ids, seed);
+        assert_eq!(biomes[2], Some(BiomeId::Beach));
+        assert_ne!(biomes[3], Some(BiomeId::Beach));
+        marsh_count += usize::from(biomes[3] == Some(BiomeId::Lake));
+        assert!(!matches!(biomes[4], Some(BiomeId::Lake | BiomeId::Beach)));
+    }
+    assert!((32..64).contains(&marsh_count));
 }
 
 #[test]
@@ -302,4 +307,57 @@ fn generated_marshes_can_occupy_broad_naturally_level_ground() {
         flat_marsh_maps += usize::from(counts.iter().any(|&(n, low)| n >= 32 && low * 5 >= n * 4));
     }
     assert!(flat_marsh_maps >= 6, "{flat_marsh_maps} of 48 seeds");
+}
+
+#[test]
+fn beach_and_marsh_settings_change_biomes_on_the_same_footprints() {
+    use pcore::types::BiomeId;
+    let mut beaches = 0;
+    let mut marshes = 0;
+    for seed in 0..24 {
+        let map = generate(seed, 160, 112);
+        let (ids, neutral) = place_regions_with_frequency(
+            &map,
+            seed,
+            12,
+            BiomeFrequency {
+                beach: 1.0,
+                marsh: 1.0,
+            },
+        );
+        for (off, frequency) in [
+            (
+                BiomeId::Beach,
+                BiomeFrequency {
+                    beach: 0.0,
+                    marsh: 1.0,
+                },
+            ),
+            (
+                BiomeId::Lake,
+                BiomeFrequency {
+                    beach: 1.0,
+                    marsh: 0.0,
+                },
+            ),
+        ] {
+            let (adjusted, types) = place_regions_with_frequency(&map, seed, 12, frequency);
+            assert_eq!(ids, adjusted);
+            for (a, b) in neutral.iter().zip(&types) {
+                assert_ne!(*b, Some(off));
+                if *a != Some(off) {
+                    assert_eq!(a, b);
+                }
+            }
+        }
+        beaches += neutral
+            .iter()
+            .filter(|&&b| b == Some(BiomeId::Beach))
+            .count();
+        marshes += neutral
+            .iter()
+            .filter(|&&b| b == Some(BiomeId::Lake))
+            .count();
+    }
+    assert!(beaches > 0 && marshes > 0);
 }

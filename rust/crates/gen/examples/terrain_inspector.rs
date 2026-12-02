@@ -1,5 +1,7 @@
 //! Offline inspector for the first terrain generation stage.
-use gen::landscape::{generate, place_regions, walkable_shelves, Landscape};
+use gen::landscape::{
+    generate, place_regions_with_frequency, walkable_shelves, BiomeFrequency, Landscape,
+};
 use std::cell::RefCell;
 struct View {
     map: Landscape,
@@ -24,11 +26,16 @@ pub extern "C" fn terrain(seed: u32, w: usize, h: usize) {
 }
 
 #[no_mangle]
-pub extern "C" fn place(seed: u32, count: usize) {
+pub extern "C" fn place(seed: u32, count: usize, beach: f64, marsh: f64) {
     VIEW.with(|v| {
         let mut v = v.borrow_mut();
         let view = v.as_mut().unwrap();
-        (view.regions, view.biomes) = place_regions(&view.map, seed, count.clamp(1, 64));
+        (view.regions, view.biomes) = place_regions_with_frequency(
+            &view.map,
+            seed,
+            count.clamp(1, 64),
+            BiomeFrequency { beach, marsh },
+        );
     });
 }
 macro_rules! buffer {
