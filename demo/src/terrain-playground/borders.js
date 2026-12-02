@@ -78,14 +78,13 @@ export function bakeBorder(tile,border,size,mode){
     if(wall.kind!=='wall') continue;
     let nearest=null,dist=.28;
     for(const e of edges){
-      if(e.level!==wall.level || (wall.joined && e.side===(wall.level===1?'top':'bottom'))) continue;
+      if(e.level!==wall.level || (e.side==='top'?wall.joinedTop:wall.joinedBottom)) continue;
       const d=distance(e,u,v);
       if(d<dist){dist=d;nearest=e;}
     }
     if(!nearest) continue;
     const grass=nearest.material==='grass';
-    const middle=wall.level===1 ? nearest.side==='top' : nearest.side==='bottom';
-    const taper=middle ? 1-jointWeight(tile,u,v) : 1;
+    const taper=1-jointWeight(tile,u,v,nearest.side==='top'?wall.level:wall.level-1);
     const width=(reach(u,v,grass)+.035*edgeVariation(tile,u,v))*taper;
     if(dist>=width) continue;
     const ground=texel(floors[nearest.material],floorPoint,u,v,x,y,false);

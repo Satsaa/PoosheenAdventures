@@ -1,7 +1,7 @@
 // The layouts use tile edges and 45-degree cuts. The four sectors of a square
 // therefore each contain one surface. Classify these once when assigning tile
 // IDs. Everything the baker reads afterwards is in coordinates of ONE tile.
-import {contains, JOIN_REACH, texel} from './geometry.js';
+import {contains, floorAt, JOIN_REACH, texel} from './geometry.js';
 
 const centers=[[.5,.2],[.8,.5],[.5,.8],[.2,.5]]; // north, east, south, west
 
@@ -13,16 +13,17 @@ function sectorAt(model,tx,ty,u,v){
     const {nx,ny,depth}=strip;
     if(!depth) throw new Error('Wall has no depth at '+tx+', '+ty);
     const offset=nx*(tx-a[0])+ny*(ty-a[1]);
-    const joined=strip.seams.some(s=>{
+    let joinedTop=false,joinedBottom=false;
+    for(const s of strip.seams){
       const along=s.axis===0?x:y;
-      return along>=s.lo && along<s.hi;
-    });
-    return {kind:'wall',level:strip.level,facing:strip.facing,joined,nx,ny,depth,offset};
+      if(along<s.lo || along>=s.hi) continue;
+      if(s.level===strip.level) joinedTop=true;
+      else joinedBottom=true;
+    }
+    const joined=joinedTop||joinedBottom;
+    return {kind:'wall',level:strip.level,facing:strip.facing,joined,joinedTop,joinedBottom,nx,ny,depth,offset};
   }
-  for(const layer of model.layers){
-    if(layer.level===2 && contains(layer.high,x,y)) return {kind:'upper',level:2};
-  }
-  return contains(model.layers[0].high,x,y)?{kind:'upper',level:1}:{kind:'lower',level:0};
+  return floorAt(model.layers,x,y);
 }
 
 function cornerBit(x,y){
@@ -35,10 +36,11 @@ function localContacts(model,x,y){
   const result=[];
   for(const contact of model.contacts){
     const along=contact.axis===0?x:y, across=contact.axis===0?y:x;
-    const line=contact.line-across, lo=contact.lo-along, hi=contact.hi-along;
-    const gap=Math.max(0,lo-1,-hi), side=Math.max(0,line-1,-line);
+    const slope=contact.slope, line=contact.line+slope*along-across, lo=contact.lo-along, hi=contact.hi-along;
+    const gap=Math.max(0,lo-1,-hi);
+    const side=Math.max(0,Math.min(line,line+slope)-1,-Math.max(line,line+slope))/Math.hypot(1,slope);
     if(Math.hypot(gap,side)>=JOIN_REACH) continue;
-    result.push({axis:contact.axis,line,lo:Math.max(-2,lo),hi:Math.min(3,hi)});
+    result.push({axis:contact.axis,line,slope,level:contact.level,lo:Math.max(-2,lo),hi:Math.min(3,hi)});
   }
   return result;
 }

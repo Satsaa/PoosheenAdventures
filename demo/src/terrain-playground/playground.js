@@ -1,17 +1,23 @@
-import {scenes,compile} from './geometry.js';
+import {generateTerrain} from './generator.js';
+import {checkWalls} from './wall-rules.js';
+import {scenes,compile,heightColor} from './geometry.js';
 import {assignBorders,bakeBorder} from './borders.js';
 import {assignTiles,bakeTile,surfaceOf} from './tileset.js';
 
 const el=id=>document.getElementById(id);
 const canvas=el('map'), ctx=canvas.getContext('2d',{alpha:false});
-const layouts=['rise','cliff','two-depth'];
+const layouts=['rise','cliff','two-depth','generated'];
+const generatedIndex=layouts.indexOf('generated');
 const catalog=new Map();
 const borderCatalog=new Map();
-const maps=scenes.map(scene=>{
+function prepare(scene,catalog,borderCatalog){
   const geometry=compile(scene);
   const tiles=assignTiles(geometry,catalog);
-  return {scene,tiles,borders:assignBorders(geometry,tiles,borderCatalog),overrides:new Map()};
-});
+  const maxLevel=tiles.reduce((max,tile)=>Math.max(max,...tile.sectors.map(s=>s.level)),0);
+  return {scene,tiles,maxLevel,borders:assignBorders(geometry,tiles,borderCatalog),overrides:new Map()};
+}
+const maps=scenes.map(scene=>prepare(scene,catalog,borderCatalog));
+let generatedSettings;
 let model, camera, selected=null;
 let width=0,height=0, frame=0;
 const pointers=new Map();
@@ -38,7 +44,7 @@ function texture(i){
   return image;
 }
 function bake(){
-  const nextSize=Number(el('bake').value), nextRelief=el('view').value==='Heights';
+  const nextSize=Number(el('bake').value), nextRelief=el('view').value==='Heights'?Math.max(3,model.maxLevel):0;
   const nextBlend=el('blend').value;
   if(size!==nextSize || relief!==nextRelief || blend!==nextBlend) textures.clear();
   blend=nextBlend;el('blend').disabled=nextRelief;
@@ -103,10 +109,27 @@ function draw(){
   el('scale').textContent=Math.round(s)+' px/tile';
 }
 function useScene(index){
+  const generated=index===generatedIndex;
+  el('generator').hidden=!generated;
+  if(generated && !maps[index]){
+    if(!generate()) return;
+  }
+  if(model!==maps[index]) textures.clear();
   model=maps[index];selected=null;el('inspection').hidden=true;el('tile-save').hidden=true;
   el('tile').textContent='Tap a tile to inspect it';
   layouts.forEach((id,i)=>el(id).setAttribute('aria-pressed',String(index===i)));
-  el('summit-key').hidden=!model.scene.peaks;
+  const legend=el('legend');
+  legend.replaceChildren();
+  for(let level=0;level<=model.maxLevel;level++){
+    const key=document.createElement('span');
+    key.style.setProperty('--sw','rgb('+heightColor(level,model.maxLevel).join(',')+')');
+    key.textContent='Level '+level;
+    legend.append(key);
+  }
+  const wallKey=document.createElement('span');
+  wallKey.style.setProperty('--sw','#99795b');wallKey.textContent='Wall';legend.append(wallKey);
+  const hash=layouts[index]+(generated?'?'+new URLSearchParams(generatedSettings):'');
+  history.replaceState(null,'','#'+hash);
   if(!width) resize(); else fit();
   bake();
 }
@@ -152,6 +175,30 @@ function showTile(){
   }
   el('tile').textContent='Tile ('+x+', '+y+') · Texture #'+tile.id+' · '+[...regions].join(' / ');
 }
+function generate(){
+  const seed=el('seed').value;
+  const settings={seed,relief:el('relief').value,north:el('north').value,levels:Number(el('levels').value)};
+  const scene=generateTerrain(seed,settings);
+  const next=prepare(scene,new Map(),new Map());
+  const issues=checkWalls(scene.w,scene.h,next.tiles);
+  if(issues.length){
+    const first=issues[0];
+    el('validation').textContent=issues.length+' wall violations · '+first.rule+' at ('+first.x+', '+first.y+')';
+    return false;
+  }
+  generatedSettings=settings;
+  maps[generatedIndex]=next;
+  el('validation').textContent=scene.w+' × '+scene.h+' tiles · Wall checks passed';
+  return true;
+}
+el('generator').onsubmit=e=>{
+  e.preventDefault();
+  if(generate()) useScene(generatedIndex);
+};
+el('random-seed').onclick=()=>{
+  el('seed').value=crypto.getRandomValues(new Uint32Array(1))[0].toString(36);
+  el('generator').requestSubmit();
+};
 layouts.forEach((id,index)=>{el(id).onclick=()=>useScene(index);});
 el('tile-blend').onchange=()=>{
   const i=selected.y*model.scene.w+selected.x, mode=el('tile-blend').value;
@@ -204,5 +251,12 @@ canvas.onkeydown=e=>{
   } else return;
   e.preventDefault();
 };
-useScene(Math.max(0,layouts.indexOf(location.hash.slice(1))));
+const [layout,query]=location.hash.slice(1).split('?');
+const params=new URLSearchParams(query);
+el('seed').value=params.get('seed')||'poosheen';
+for(const id of ['relief','north','levels']){
+  const select=el(id),value=params.get(id);
+  if([...select.options].some(option=>option.value===value)) select.value=value;
+}
+useScene(layouts.includes(layout)?layouts.indexOf(layout):generatedIndex);
 new ResizeObserver(resize).observe(canvas);

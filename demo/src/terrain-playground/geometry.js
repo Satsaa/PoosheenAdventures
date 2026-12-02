@@ -37,7 +37,7 @@ function section(a,b,c,d,t) {
 
 export function compile(scene) {
   const cells=Array.from({length:scene.w*scene.h},()=>[]);
-  const layers=[scene,...(scene.peaks??[])].map((contour,index)=>({
+  const layers=scene.contours ?? [scene,...(scene.peaks??[])].map((contour,index)=>({
     ...contour, level:index===0?1:2,
     high:contour.closed ? contour.crest : [...contour.crest,[scene.w+2,25],[scene.w+2,-3]]
   }));
@@ -45,17 +45,21 @@ export function compile(scene) {
   for(const layer of layers) addContour(layer);
   // A shared straight edge has no exposed toe or crest at the middle storey.
   // Limit its through-rock artwork to the actual overlapping interval.
-  for(const base of edges.filter(e=>e.level===1)){
-    for(const peak of edges.filter(e=>e.level===2)){
+  for(const base of edges){
+    for(const peak of edges){
+      if(peak.level!==base.level+1) continue;
       const [,,c,d]=base.quad, [p,q]=peak.quad;
       if(base.facing!==peak.facing) continue;
       const axis=c[0]===d[0] ? 1 : 0, fixed=1-axis;
-      if(c[fixed]!==d[fixed] || p[fixed]!==c[fixed] || q[fixed]!==c[fixed]) continue;
+      if(c[axis]===d[axis]) continue;
+      const slope=(d[fixed]-c[fixed])/(d[axis]-c[axis]);
+      const line=c[fixed]-slope*c[axis];
+      if(p[fixed]-p[axis]*slope!==line || q[fixed]-q[axis]*slope!==line) continue;
       const lo=Math.max(Math.min(c[axis],d[axis]), Math.min(p[axis],q[axis]));
       const hi=Math.min(Math.max(c[axis],d[axis]), Math.max(p[axis],q[axis]));
       if(lo>=hi) continue;
-      const seam={axis,lo,hi};base.seams.push(seam);peak.seams.push(seam);
-      contacts.push({...seam,line:c[fixed]});
+      const seam={axis,lo,hi,slope,line,level:base.level};
+      base.seams.push(seam);peak.seams.push(seam);contacts.push(seam);
     }
   }
   return {scene,layers,cells,contacts};
@@ -85,6 +89,14 @@ export function compile(scene) {
   }
 }
 
+export function floorAt(layers,x,y){
+  let level=0;
+  for(const layer of layers){
+    if(contains(layer.high??layer.crest,x,y)) level+=layer.hole?-1:1;
+  }
+  return {kind:level?'upper':'lower',level};
+}
+
 export function sample(model,x,y) {
   const {scene,layers,cells}=model;
   const nearby=cells[Math.floor(y)*scene.w+Math.floor(x)];
@@ -102,10 +114,7 @@ export function sample(model,x,y) {
     });
     return {kind:'wall',facing:s.facing,band:lo,level:s.level,joined};
   }
-  for(let i=layers.length-1;i>=0;i--){
-    if(contains(layers[i].high,x,y)) return {kind:'upper',level:layers[i].level};
-  }
-  return {kind:'lower',level:0};
+  return floorAt(layers,x,y);
 }
 
 const rock=['#3c3028','#58412e','#725239','#886944','#715338','#a18053','#b89766','#816849'];
@@ -129,12 +138,15 @@ export function edgeVariation(tile,u,v){
 }
 
 export const JOIN_REACH=1.15;
-export function jointWeight(tile,u,v){
+export function jointWeight(tile,u,v,level){
   let distance=JOIN_REACH;
   for(const join of tile.contacts??[]){
+    if(level!==undefined && join.level!==level) continue;
     const along=join.axis===0?u:v, across=join.axis===0?v:u;
-    const end=Math.max(0,join.lo-along,along-join.hi);
-    distance=Math.min(distance,Math.hypot(end,across-join.line));
+    const slope=join.slope;
+    const projection=(along+slope*(across-join.line))/(1+slope*slope);
+    const nearest=Math.max(join.lo,Math.min(join.hi,projection));
+    distance=Math.min(distance,Math.hypot(along-nearest,across-join.line-slope*nearest));
   }
   const t=distance/JOIN_REACH;
   return 1-t*t*(3-2*t);
@@ -144,23 +156,29 @@ export function jointWeight(tile,u,v){
 // middle. Only its exposed bottom and top have a foot shadow or crown.
 const tallStone=[...stone.slice(0,10),3,5,5,4,3,3,3,2,2,4,3,5,...stone.slice(6)];
 const tones=[0,2,4,1,7,3,5,6]; // rock palette sorted from recess to highlight
-function jointShade(point,height,wave,weight){
+function jointShade(upperHalf,height,wave,weight){
   const step=Math.round(16*height-.5+wave+1.6*weight);
   const local=stone[Math.max(0,Math.min(15,step))];
   if(!weight) return local;
-  const full=tallStone[Math.max(0,Math.min(31,(point.level-1)*16+step))];
+  const full=tallStone[Math.max(0,Math.min(31,upperHalf*16+step))];
   // Quantize the terminating ledge to the same stone palette as the facing.
   return tones[Math.round(tones.indexOf(local)*(1-weight)+tones.indexOf(full)*weight)];
+}
+
+const heightColors=[[82,126,94],[218,198,150],[247,231,190],[251,248,232]];
+export function heightColor(level,maxLevel=3){
+  const n=3*level/Math.max(3,maxLevel),index=Math.floor(n);
+  const base=heightColors[index],next=heightColors[Math.min(3,index+1)];
+  return base.map((channel,k)=>Math.round(channel+(next[k]-channel)*(n-index)));
 }
 
 export function texel(tile,point,x,y,rx,ry,relief) {
   if(relief) {
     if(point.kind==='wall'){
-      const lift=point.level===2?38:0;
+      const lift=(point.level-1)*38*3/Math.max(3,relief);
       return [110+3*point.band+lift,82+3*point.band+lift,62+2*point.band+lift];
     }
-    if(point.level===2) return [247,231,190];
-    return point.kind==='upper'?[218,198,150]:[82,126,94];
+    return heightColor(point.level,Math.max(point.level,relief));
   }
   const grain=noise(rx+37*tile.variant,ry+67*tile.variant);
   // Periodic edge profiles carry the bedding across cardinal and diagonal tiles.
@@ -169,8 +187,9 @@ export function texel(tile,point,x,y,rx,ry,relief) {
   if(point.kind==='wall'){
     const wave=Math.sin(turn*(x+y)+0.65*Math.sin(turn*(x-y)));
     const height=(point.offset+point.nx*x+point.ny*y)/point.depth;
-    const weight=jointWeight(tile,x,y);
-    const shade=jointShade(point,height,wave*.75+edgeVariation(tile,x,y)*.72,weight);
+    const top=jointWeight(tile,x,y,point.level),bottom=jointWeight(tile,x,y,point.level-1);
+    const upperHalf=bottom>top || (bottom===top && height<.5);
+    const shade=jointShade(upperHalf,height,wave*.75+edgeVariation(tile,x,y)*.72,Math.max(top,bottom));
     const light=(grain-.5)*8 + broad*1.6;
     return bands[shade].map(c=>c+light);
   }
