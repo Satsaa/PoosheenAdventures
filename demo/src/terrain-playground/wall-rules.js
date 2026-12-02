@@ -64,7 +64,10 @@ export function checkWalls(width,heightInTiles,tiles){
     if(start!==height(b,otherP) || end!==height(b,otherQ)){
       issue(a.kind!=='wall' && b.kind!=='wall'?'flat-step':'edge-profile',i,where);
     }else if(a.kind==='wall' && b.kind==='wall'){
+      // On the eight compass directions a positive dot product means the
+      // contour continues straight or turns exactly one 45-degree step.
       if(a.nx===-b.nx && a.ny===-b.ny) issue('opposed-faces',i,where);
+      else if(a.nx*b.nx+a.ny*b.ny<=0) issue('sharp-turn',i,where);
       if(a.level!==b.level && !(a.joined && b.joined)) issue('stack-join',i,where);
     }
   }
@@ -93,8 +96,8 @@ export function checkWalls(width,heightInTiles,tiles){
     }
   }
 
-  // Flood flat sectors via shared edges. A closed summit must admit at least
-  // one whole flat tile. A bench against a higher wall can taper naturally.
+  // Both ends of the height range need a landing. A bench with higher and
+  // lower neighbours can still taper or meet another wall directly.
   const seen=new Uint8Array(tiles.length*4);
   for(let t=0;t<seen.length;t++){
     const start=Math.floor(t/4);
@@ -120,7 +123,9 @@ export function checkWalls(width,heightInTiles,tiles){
       if(x<0 || y<0 || x>=width || y>=heightInTiles) cropped=true;
       else visit(y*width+x,(k+2)%4);
     }
-    if(!whole && !cropped && downhill && !uphill) issue('summit-footprint',start);
+    if(!whole && !cropped && uphill!==downhill){
+      issue(downhill?'summit-footprint':'basin-footprint',start);
+    }
   }
   return issues;
 }

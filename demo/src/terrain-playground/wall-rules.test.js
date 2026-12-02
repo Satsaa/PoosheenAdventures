@@ -55,9 +55,6 @@ test('edge stencil compares both ends, including the diagonals inside a single t
   const errors=rules(1,1,tiles);
   assert.ok(errors.has('diagonal-run')); // a turn at the middle of the square
   assert.ok(errors.has('edge-profile')); // separated sheets inside that square
-  const ridge=[cell(west),cell(east(1))];
-  assert.deepEqual(rules(2,1,ridge),new Set(['opposed-faces']));
-  assert.deepEqual(checkWalls(3,1,[ridge[0],cell(flat(1)),ridge[1]]),[]);
 });
 
 test('2×2 stencil rejects a corner pinch even though every shared edge matches',()=>{
@@ -68,13 +65,54 @@ test('2×2 stencil rejects a corner pinch even though every shared edge matches'
   assert.deepEqual(rules(2,2,[at(5,6),at(6,6),at(4,1),at(5,1)]),new Set(['pinched-corner']));
 });
 
-test('an enclosed pointed peak or half-tile summit is illegal; a crop may cut a summit',()=>{
+test('a continuous contour may turn 45 degrees but cannot turn 90 degrees at one join',()=>{
+  const north={kind:'wall',level:1,nx:0,ny:1,depth:1,offset:0,facing:'N'};
+  const west={...north,nx:1,ny:0,facing:'W'};
+  // Both planes have exactly the same heights along x=y. Test both sides
+  // of the diagonal so that inward and outward square corners are covered.
+  for(const [a,b] of [[north,west],[west,north]]){
+    assert.deepEqual(rules(1,1,[{sectors:[a,a,b,b]}]),new Set(['sharp-turn']));
+  }
+  // A true north-to-northwest join at the vertical edge x=1. The
+  // diagonal wall meets its upper flat on the second tile's other half.
+  const nw={...north,nx:1,facing:'NW'};
+  const join={sectors:[nw,flat(1),flat(1),nw]};
+  assert.deepEqual(checkWalls(2,1,[cell(north),join]),[]);
+});
+
+test('opposing walls require a flat tile across either a ridge or a V-shaped trough',()=>{
+  const west={...east(1),nx:1,offset:0,facing:'W'};
+  for(const [left,right,landing] of [[west,east(1),1],[east(1),west,0]]){
+    assert.deepEqual(rules(2,1,[cell(left),cell(right)]),new Set(['opposed-faces']));
+    assert.deepEqual(checkWalls(3,1,[cell(left),cell(flat(landing)),cell(right)]),[]);
+  }
+});
+
+// Turn a one-storey rise into a pit (h -> 1-h). Reflect north/south in
+// the map as well, so each new south-facing wall still has two rows.
+function invertRise(width,height,tiles){
+  return tiles.map((_,i)=>{
+    const row=height-1-Math.floor(i/width), source=tiles[row*width+i%width];
+    return {sectors:[2,1,0,3].map(k=>{
+      const s=source.sectors[k];
+      if(s.kind!=='wall') return flat(1-s.level);
+      return {...s,nx:-s.nx,offset:s.depth-s.offset-s.ny,
+        facing:s.facing.replace(/[EW]/,side=>side==='W'?'E':'W')};
+    })};
+  });
+}
+
+test('enclosed summits and basin floors must contain at least one full flat tile',()=>{
   const summit={w:9,h:9,closed:true,low:'grass',
     toe:[[4,2],[6,4],[6,5],[4,7],[2,5],[2,4]],
     crest:[[4,3],[5,4],[5,4],[4,5],[3,4],[3,4]]};
   const tiles=grid(summit);
-  assert.deepEqual(rules(9,9,tiles),new Set(['summit-footprint']));
+  assert.deepEqual(rules(9,9,tiles),new Set(['summit-footprint','sharp-turn']));
+  assert.deepEqual(rules(9,9,invertRise(9,9,tiles)),new Set(['basin-footprint','sharp-turn']));
   assert.deepEqual(checkWalls(1,1,[tiles[3*9+4]]),[]);
   const peak={...summit,toe:[[4,3],[5,4],[5,5],[4,6],[3,5],[3,4]],crest:Array(6).fill([4,4])};
   assert.ok(rules(9,9,grid(peak)).has('point-extremum'));
+  assert.ok(rules(9,9,invertRise(9,9,grid(peak))).has('point-extremum'));
+  const rise=scenes[0];
+  assert.deepEqual(checkWalls(rise.w,rise.h,invertRise(rise.w,rise.h,grid(rise))),[]);
 });
