@@ -13,7 +13,7 @@ pub struct Landscape {
     pub dim: Dimension,
     /// Flat sites to which a subsequent region or feature can attach.
     pub sites: Vec<usize>,
-    /// Connected strips of walkable ground along cliff crests.
+    /// Walkable cells on intermediate shelves, including their wider landings.
     pub rim: Vec<bool>,
 }
 
@@ -28,9 +28,12 @@ fn blank(kind: DimKind, w: usize, h: usize) -> Dimension {
 
 struct Terrace {
     level: i8,
-    bevel: usize,
+    corners: [usize; 4],
     rx: usize,
     ry: usize,
+    /// Recede individual sides within the planned footprint (west, east, north, south).
+    inset: [usize; 4],
+    shelf: bool,
 }
 
 impl Terrace {
@@ -40,17 +43,32 @@ impl Terrace {
         // Room for opposing faces, the cut corner, and a flat interior in both axes.
         let rx = run(1, 0) + bevel + 2;
         let ry = run(0, 1).max(run(0, -1)) + bevel + 2;
-        Self { level, bevel, rx, ry }
+        Self {
+            level,
+            corners: [bevel; 4],
+            rx,
+            ry,
+            inset: [0; 4],
+            shelf: false,
+        }
     }
 
-    fn place(&self, dim: &mut Dimension, cx: usize, cy: usize) {
-        for y in cy.saturating_sub(self.ry)..=(cy + self.ry).min(dim.h - 1) {
-            for x in cx.saturating_sub(self.rx)..=(cx + self.rx).min(dim.w - 1) {
-                let from_corner = self.rx - x.abs_diff(cx) + self.ry - y.abs_diff(cy);
-                if from_corner >= self.bevel {
+    fn place(&self, dim: &mut Dimension, cx: usize, cy: usize, shelves: &mut [bool]) {
+        let [w, e, n, s] = self.inset;
+        let left = cx as isize - (self.rx - w) as isize;
+        let right = cx + self.rx - e;
+        let top = cy as isize - (self.ry - n) as isize;
+        let bottom = cy + self.ry - s;
+        for y in top.max(0) as usize..=bottom.min(dim.h - 1) {
+            for x in left.max(0) as usize..=right.min(dim.w - 1) {
+                let (lx, rx) = ((x as isize - left) as usize, right - x);
+                let (ty, by) = ((y as isize - top) as usize, bottom - y);
+                let distances = [lx + ty, rx + ty, rx + by, lx + by];
+                if distances.iter().zip(self.corners).all(|(&d, cut)| d >= cut) {
                     let i = y * dim.w + x;
                     dim.elev[i] = self.level;
-                    dim.cut.as_mut().unwrap()[i] = u8::from(from_corner == self.bevel);
+                    shelves[i] = self.shelf;
+                    dim.cut.as_mut().unwrap()[i] = u8::from(distances.iter().zip(self.corners).any(|(&d, cut)| d == cut && cut > 0));
                 }
             }
         }
@@ -59,14 +77,42 @@ impl Terrace {
 
 // Keep the summit elevation. On selected tall landforms, spend one level of
 // the drop on a lower terrace. Set its outer contour beyond the summit toe by
-// the run of its own face plus two whole walking tiles, even on the deep south face.
-fn add_upland(patches: &mut Vec<(usize, usize, Terrace)>, x: usize, y: usize, mut outer: Terrace, dim: &Dimension, shelf: bool) {
+// the run of its own face plus walking space, before tapering individual flanks.
+fn add_upland(
+    patches: &mut Vec<(usize, usize, Terrace)>,
+    x: usize,
+    y: usize,
+    mut outer: Terrace,
+    dim: &Dimension,
+    shelf: bool,
+    rng: &mut Rng,
+) {
     if shelf && outer.level >= 4 {
         let summit = Terrace::new(dim, 3, outer.level, 2);
         let rise = lift_of(3.) - lift_of(2.);
         outer.rx = outer.rx.max(summit.rx + face_depth(dim, 1, 0, rise) as usize + 3);
         outer.ry = outer.ry.max(summit.ry + face_depth(dim, 0, 1, rise) as usize + 3);
+        // Keep space on the sheltered sides, while the summit can reach the
+        // main cliff on one flank. Some shelves continue around the summit.
+        outer.ry += rng.range(1, 5) as usize;
+        let margins = [
+            outer.rx - summit.rx,
+            outer.rx - summit.rx,
+            outer.ry - summit.ry,
+            outer.ry - summit.ry,
+        ];
+        let flank = rng.range(0, 3) as usize;
+        for (i, &margin) in margins.iter().enumerate() {
+            outer.inset[i] = if i == flank && rng.chance(0.7) {
+                margin
+            } else {
+                let (dx, dy) = [(-1, 0), (1, 0), (0, -1), (0, 1)][i];
+                let support = face_depth(dim, dx, dy, rise) as usize + 3;
+                rng.range(0, margin.saturating_sub(support) as i32) as usize
+            };
+        }
         outer.level = 3;
+        outer.shelf = true;
         patches.push((x, y, outer));
         patches.push((x, y, summit));
     } else {
@@ -114,6 +160,10 @@ fn plan_uplands(seed: u32, dim: &Dimension, w: usize) -> Uplands {
                 let summit = Terrace::new(dim, inland_level, edge_level, 3);
                 if edge_level > inland_level {
                     headland.ry += summit.ry;
+                    headland.shelf = true;
+                    let run = face_depth(dim, 0, 1, lift_of(inland_level.into()) - lift_of(2.)) as usize;
+                    headland.inset[shelves.range(2, 3) as usize] =
+                        shelves.range(0, (headland.ry - summit.ry).saturating_sub(run + 1) as i32) as usize;
                 }
                 patches.push((boundary, offset, headland));
                 if edge_level > inland_level {
@@ -124,7 +174,7 @@ fn plan_uplands(seed: u32, dim: &Dimension, w: usize) -> Uplands {
                     if level > 2 {
                         let mut t = Terrace::new(dim, 2, level, shape.range(2, 5) as usize);
                         t.rx += shape.range(0, 4) as usize;
-                        add_upland(&mut patches, x, offset, t, dim, shelves.chance(0.75));
+                        add_upland(&mut patches, x, offset, t, dim, shelves.chance(0.75), &mut shelves);
                     }
                 }
             }
@@ -132,7 +182,20 @@ fn plan_uplands(seed: u32, dim: &Dimension, w: usize) -> Uplands {
         }
         let margin = patches.iter().map(|(_, _, t)| t.ry).max().unwrap_or(0) + 2;
         let center = plan.height + margin;
-        for (x, offset, t) in patches {
+        for (x, offset, mut t) in patches {
+            if t.shelf {
+                // Bevel each shoulder independently. Long headlands have room for a
+                // sweeping outer turn even when the summit above has square corners.
+                let drop = lift_of(t.level.into()) - lift_of(2.);
+                let x_room =
+                    t.rx.saturating_sub(t.inset[0].max(t.inset[1]) + face_depth(dim, 1, 0, drop) as usize + 2);
+                let y_room =
+                    t.ry.saturating_sub(t.inset[2].max(t.inset[3]) + face_depth(dim, 0, 1, drop) as usize + 2);
+                let room = x_room.min(y_room).max(1);
+                for corner in &mut t.corners {
+                    *corner = shelves.range(1, room as i32) as usize;
+                }
+            }
             plan.terraces.push((x, center + offset, t));
         }
         stations.sort_by_key(|&(x, _)| x);
@@ -151,57 +214,79 @@ pub fn generate(seed: u32, kind: DimKind) -> Landscape {
     let mut dim = blank(kind, w, h);
     dim.elev.fill(1);
     let mut water = Rng::new(child_seed(seed, "channel"));
-    let mut left: i32 = 101;
-    let mut right: i32 = 111;
-    let mut targets = (left, right);
-    let mut remaining = 0;
+    let mut bed_left: i32 = 101;
+    let mut bed_right: i32 = 111;
     let mut shelves = Rng::new(child_seed(seed, "bank-shelves"));
-    // A broad bank leaves a level-one route between the channel and the highlands.
-    // On a sheer bank the two drops coincide. The wall keeps its full depth.
-    let mut width = || if shelves.chance(0.78) { shelves.range(14, 18) } else { 1 };
-    let (west_terrace, east_terrace) = (width(), width());
-    let bank_height = if west_terrace == 1 || east_terrace == 1 { 2. } else { 1. };
-    let pause = face_depth(&dim, 0, 1, lift_of(bank_height)) as i32 + face_depth(&dim, 0, -1, lift_of(bank_height)) as i32 + 2;
+    let interrupted = [shelves.chance(0.48), shelves.chance(0.48)];
+    let mut setback = |side: usize| {
+        if interrupted[side] && shelves.chance(0.32) {
+            1
+        } else {
+            shelves.range(8, 24)
+        }
+    };
+    let (mut cliff_left, mut cliff_right) = (bed_left - setback(0), bed_right + setback(1));
+    let mut targets = [bed_left, bed_right, cliff_left, cliff_right];
+    let mut remaining = 0;
+    let rise = lift_of(2.);
+    let pause = face_depth(&dim, 0, 1, rise) as i32 + face_depth(&dim, 0, -1, rise) as i32 + 2;
     let mut bank_sites = Vec::new();
+    let mut shelf_ground = vec![false; w * h];
     for y in 0..h {
         if remaining == 0 {
             let center = water.range(98, 118);
             let half = water.range(3, if y + 32 >= h { 16 } else { 11 });
-            targets = (center - half, center + half);
-            // Leave a flat span between a bend and the next possible reversal.
-            remaining = (targets.0 - left).abs().max((targets.1 - right).abs()) + pause + water.range(2, 10);
+            let (l, r) = (center - half, center + half);
+            // The water and the back cliff have separate destinations. Both move
+            // in whole cardinal/diagonal steps; a shared endpoint makes a bluff.
+            targets = [l, r, (l - setback(0)).max(62), (r + setback(1)).min(153)];
+            remaining = [bed_left, bed_right, cliff_left, cliff_right]
+                .into_iter()
+                .zip(targets)
+                .map(|(a, b)| (b - a).abs())
+                .max()
+                .unwrap()
+                + pause
+                + water.range(2, 10);
         }
         remaining -= 1;
-        left += (targets.0 - left).signum();
-        right += (targets.1 - right).signum();
-        let west = (left - west_terrace) as usize;
-        let east = (right + east_terrace) as usize;
+        bed_left += (targets[0] - bed_left).signum();
+        bed_right += (targets[1] - bed_right).signum();
+        cliff_left += (targets[2] - cliff_left).signum();
+        cliff_right += (targets[3] - cliff_right).signum();
+        let (cliff_left, cliff_right) = (cliff_left as usize, cliff_right as usize);
+        shelf_ground[y * w + cliff_left + 1..y * w + bed_left as usize].fill(true);
+        shelf_ground[y * w + bed_right as usize + 1..y * w + cliff_right].fill(true);
         if (0..4).any(|band| y == (2 * band + 1) * h / 8) {
-            bank_sites.push(y * w + if west_terrace == 1 { west - 10 } else { (west + left as usize) / 2 });
-            bank_sites.push(
-                y * w
-                    + if east_terrace == 1 {
-                        east + 10
-                    } else {
-                        (east + right as usize) / 2
-                    },
-            );
+            bank_sites.push((y * w + (cliff_left + bed_left as usize) / 2, -1isize));
+            bank_sites.push((y * w + (cliff_right + bed_right as usize) / 2, 1isize));
         }
-        dim.elev[y * w..=y * w + west].fill(2);
-        dim.elev[y * w + east..(y + 1) * w].fill(2);
-        dim.cut.as_mut().unwrap()[y * w + west] = 1;
-        dim.cut.as_mut().unwrap()[y * w + east] = 1;
-        dim.elev[y * w + left as usize..=y * w + right as usize].fill(0);
-        dim.cut.as_mut().unwrap()[y * w + left as usize - 1] = 1;
-        dim.cut.as_mut().unwrap()[y * w + right as usize + 1] = 1;
+        dim.elev[y * w..=y * w + cliff_left].fill(2);
+        dim.elev[y * w + cliff_right..(y + 1) * w].fill(2);
+        dim.cut.as_mut().unwrap()[y * w + cliff_left] = 1;
+        dim.cut.as_mut().unwrap()[y * w + cliff_right] = 1;
+        dim.elev[y * w + bed_left as usize..=y * w + bed_right as usize].fill(0);
+        dim.cut.as_mut().unwrap()[y * w + bed_left as usize - 1] = 1;
+        dim.cut.as_mut().unwrap()[y * w + bed_right as usize + 1] = 1;
     }
 
     for (x, y, t) in plan.terraces {
-        t.place(&mut dim, x, y);
+        t.place(&mut dim, x, y, &mut shelf_ground);
     }
     let mut sites = plan.sites;
-    sites.extend(bank_sites);
-    let rim = open_terrain(&mut dim);
+    let rim = open_terrain(&mut dim, &shelf_ground);
+    for (i, step) in bank_sites {
+        // A taper can put the nominal station inside a wall. Stay on this
+        // bank and use the first whole tile inland on the same row.
+        let mut j = i;
+        while dim.solid[j] != 0 {
+            j = j
+                .checked_add_signed(step)
+                .filter(|k| k / w == i / w)
+                .expect("bank has inland floor");
+        }
+        sites.push(j);
+    }
     Landscape { dim, sites, rim }
 }
 
@@ -222,7 +307,7 @@ fn whole_top(lows: &[Low]) -> bool {
 
 // Classify against the unmodified cliff surface first. The live surface treats
 // walkable cells as flat, so opening cells before this pass would hide bad slopes.
-fn open_terrain(dim: &mut Dimension) -> Vec<bool> {
+fn open_terrain(dim: &mut Dimension, shelves: &[bool]) -> Vec<bool> {
     let (w, h) = (dim.w, dim.h);
     let field = frozen_field(dim);
     for (i, solid) in dim.solid.iter_mut().enumerate() {
@@ -230,18 +315,11 @@ fn open_terrain(dim: &mut Dimension) -> Vec<bool> {
             *solid = 0;
         }
     }
-    let mut edge = vec![false; w * h];
-    for i in 0..edge.len() {
-        if dim.solid[i] != 0 {
-            continue;
-        }
-        let mut adjacent = neighbors(i, w, h);
-        let at_cliff = adjacent.clone().any(|j| dim.solid[j] != 0 && dim.elev[j] <= dim.elev[i]);
-        edge[i] = at_cliff && adjacent.any(|j| dim.solid[j] == 0 && dim.elev[j] == dim.elev[i]);
-    }
-    // A second row joins the inside of 45-degree bends by cardinal steps.
-    (0..edge.len())
-        .map(|i| dim.solid[i] == 0 && (edge[i] || neighbors(i, w, h).any(|j| edge[j] && dim.elev[j] == dim.elev[i])))
+    // Expose the actual usable shelf footprint for later region placement.
+    (0..shelves.len())
+        .map(|i| {
+            shelves[i] && dim.solid[i] == 0 && neighbors(i, w, h).any(|j| shelves[j] && dim.solid[j] == 0 && dim.elev[i] == dim.elev[j])
+        })
         .collect()
 }
 

@@ -151,7 +151,8 @@ fn direct_stacked_faces_keep_their_height_and_flat_crest() {
             let terrace = Terrace::new(&d, 0, height, 3);
             let (cx, cy) = (terrace.rx + 3, terrace.ry + 3);
             d = blank(kind, 2 * cx + 1, 2 * cy + 1);
-            terrace.place(&mut d, cx, cy);
+            let mut mask = vec![false; d.w * d.h];
+            terrace.place(&mut d, cx, cy, &mut mask);
             let site = cy * d.w + cx;
             let map = Landscape {
                 dim: d,
@@ -261,64 +262,103 @@ fn walk_rim(map: &Landscape, start: usize) -> HashSet<usize> {
 }
 
 #[test]
-fn most_banks_have_an_end_to_end_walkable_rim() {
+fn bank_shelves_vary_within_a_bank_and_keep_long_walkable_runs() {
     for kind in [DimKind::Overworld, DimKind::Underworld] {
-        let mut routes = 0;
+        let (mut long, mut through, mut interrupted, mut varied) = (0, 0, 0, 0);
         for seed in 0..96 {
             let map = generate(seed, kind);
             let d = &map.dim;
             assert!(d.region.iter().all(|&r| r == -1) && d.objects.is_empty());
             for west in [true, false] {
-                let bed = (0..d.w).find(|&x| d.elev[x] == 0).unwrap();
-                let side = (0..d.w).filter(|&x| (x < bed) == west);
-                let exists = side.clone().any(|i| d.elev[i] == 1);
-                let starts = side.filter(|&i| map.rim[i] && d.elev[i] == 1);
-                let connected = starts.into_iter().any(|i| walk_rim(&map, i).iter().any(|&j| j / d.w + 1 == d.h));
-                assert_eq!(exists, connected, "seed {seed}, {kind:?}, west={west}");
-                routes += usize::from(connected);
+                let mut widths = Vec::new();
+                let mut visited = HashSet::new();
+                let mut span = 0;
+                for (y, row) in d.elev.chunks_exact(d.w).enumerate() {
+                    let bed = row.iter().position(|&z| z == 0).unwrap();
+                    let side = if west { 0..bed } else { bed..d.w };
+                    widths.push(side.clone().filter(|&x| row[x] == 1).count());
+                    for x in side {
+                        let i = y * d.w + x;
+                        if row[x] == 1 && map.rim[i] && !visited.contains(&i) {
+                            let run = walk_rim(&map, i);
+                            let min = run.iter().min().unwrap() / d.w;
+                            let max = run.iter().max().unwrap() / d.w;
+                            span = span.max(max - min + 1);
+                            visited.extend(run);
+                        }
+                    }
+                }
+                let widest = *widths.iter().max().unwrap();
+                let narrowest = *widths.iter().min().unwrap();
+                varied += usize::from(widest - narrowest >= 5);
+                interrupted += usize::from(widths.contains(&0) && widest >= 8);
+                long += usize::from(span >= d.h / 3);
+                through += usize::from(span == d.h);
             }
             assert!(map.sites.iter().all(|&i| d.solid[i] == 0));
         }
-        println!("{kind:?}: {routes} of 192 banks have a walkable shelf from end to end");
-        assert!((120..185).contains(&routes));
+        println!("{kind:?}: {varied} varying, {interrupted} locally interrupted, {long} long walks, {through} end-to-end / 192 banks");
+        assert!(varied > 160 && interrupted > 30 && long > 145 && through > 40 && through < 180);
     }
 }
 
 #[test]
-fn optional_summit_shelf_connects_all_four_sides_at_one_height() {
+fn optional_summit_shelf_leaves_a_connected_walk_and_can_end_at_a_bluff() {
     for kind in [DimKind::Overworld, DimKind::Underworld] {
+        let (mut partial, mut complete) = (0, 0);
         for height in [4, 7, 12] {
-            for reserve in [false, true] {
-                let mut d = blank(kind, 89, 101);
-                let (cx, cy) = (d.w / 2, d.h / 2);
-                d.elev.fill(2);
-                let mut patches = vec![];
-                let t = Terrace::new(&d, 2, height, 4);
-                add_upland(&mut patches, cx, cy, t, &d, reserve);
-                for (x, y, t) in patches {
-                    t.place(&mut d, x, y);
-                }
-                let rim = open_terrain(&mut d);
-                let upper = cx + cy * d.w;
-                assert_eq!(d.elev[upper], height);
-                let map = Landscape {
-                    dim: d,
-                    rim,
-                    sites: vec![upper],
-                };
-                let d = &map.dim;
-                let shelf = |i: usize| map.rim[i] && d.elev[i] == 3;
-                let Some(start) = (0..d.w * d.h).find(|&i| shelf(i)) else {
-                    assert!(!reserve);
-                    continue;
-                };
-                assert!(reserve);
-                let seen = walk_rim(&map, start);
-                for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
-                    assert!((1..(cx.min(cy) as i32))
-                        .any(|k| seen.contains(&(((cy as i32 + k * dy) as usize) * d.w + (cx as i32 + k * dx) as usize))));
+            for seed in 0..32 {
+                for reserve in [false, true] {
+                    let mut d = blank(kind, 89, 101);
+                    let (cx, cy) = (d.w / 2, d.h / 2);
+                    d.elev.fill(2);
+                    let mut patches = vec![];
+                    let t = Terrace::new(&d, 2, height, 4);
+                    add_upland(&mut patches, cx, cy, t, &d, reserve, &mut Rng::new(seed));
+                    let mut mask = vec![false; d.w * d.h];
+                    for (x, y, t) in patches {
+                        t.place(&mut d, x, y, &mut mask);
+                    }
+                    let rim = open_terrain(&mut d, &mask);
+                    let upper = cx + cy * d.w;
+                    assert_eq!(d.elev[upper], height);
+                    let map = Landscape {
+                        dim: d,
+                        rim,
+                        sites: vec![upper],
+                    };
+                    let d = &map.dim;
+                    let shelf = |i: usize| map.rim[i] && d.elev[i] == 3;
+                    let mut visited = HashSet::new();
+                    let mut reached = 0;
+                    for start in (0..d.w * d.h).filter(|&i| shelf(i)) {
+                        if visited.contains(&start) {
+                            continue;
+                        }
+                        let seen = walk_rim(&map, start);
+                        let sides = [(1, 0), (-1, 0), (0, 1), (0, -1)]
+                            .into_iter()
+                            .filter(|&(dx, dy)| {
+                                (1..cx.min(cy) as i32).any(|k| {
+                                    let x = (cx as i32 + k * dx) as usize;
+                                    let y = (cy as i32 + k * dy) as usize;
+                                    seen.contains(&(y * d.w + x))
+                                })
+                            })
+                            .count();
+                        reached = reached.max(sides);
+                        visited.extend(seen);
+                    }
+                    if !reserve {
+                        assert!(visited.is_empty());
+                        continue;
+                    }
+                    assert!(reached >= 2, "{kind:?}, height {height}, seed {seed}: {reached} sides");
+                    partial += usize::from(reached < 4);
+                    complete += usize::from(reached == 4);
                 }
             }
         }
+        assert!(partial > 0 && complete > 0, "{kind:?}: {partial} incomplete, {complete} complete");
     }
 }

@@ -18,7 +18,7 @@ fn late_site(map: &Landscape, seed: u32) -> usize {
     })
 }
 
-fn preview(map: &Landscape, path: &str, site: usize) -> std::io::Result<()> {
+fn preview(map: &Landscape, path: &str, site: usize, show_shelves: bool) -> std::io::Result<()> {
     let d = &map.dim;
     let field = frozen_field(d);
     let px = 6;
@@ -39,7 +39,7 @@ fn preview(map: &Landscape, path: &str, site: usize) -> std::io::Result<()> {
                         [255, 202, 73]
                     } else if d.elev[i] == 0 {
                         [60, 130, 181]
-                    } else if map.rim[i] {
+                    } else if show_shelves && map.rim[i] {
                         [106, 215, 159]
                     } else if info.h < top - 0.001 {
                         let band = (z * 3.0).rem_euclid(1.0);
@@ -74,14 +74,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     let map = generate(seed, kind);
     let site = late_site(&map, seed);
-    preview(&map, &path, site)?;
-    let bank = (0..map.dim.w).filter(|&i| map.dim.elev[i] == 1).collect::<Vec<_>>();
-    let bed = (0..map.dim.w).find(|&i| map.dim.elev[i] == 0).unwrap();
-    println!(
-        "bank shelves: west {}, east {}",
-        bank.iter().any(|&i| i < bed),
-        bank.iter().any(|&i| i > bed)
-    );
+    let show_shelves = match args.next().as_deref() {
+        None | Some("terrain") => false,
+        Some("shelves") => true,
+        Some(_) => return Err("expected terrain or shelves".into()),
+    };
+    preview(&map, &path, site, show_shelves)?;
     println!(
         "seed {seed}, {}×{} tiles, late-site sample ({}, {}), {path}",
         map.dim.w,
