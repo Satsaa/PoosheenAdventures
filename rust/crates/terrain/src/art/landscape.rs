@@ -18,6 +18,30 @@ pub mod water {
 const WATER_COLORS: [&str; 8] = ["", "#316f9d", "#4c98a9", "#253a54", "#4294b9", "#589fb6", "#647e88", "#376e95"];
 /// `landStart`: materials from here on are biomes, in `BIOMES` order.
 pub const LAND_START: u8 = WATER_COLORS.len() as u8;
+/// `waterNames`, by `WATER` value.
+const WATER_NAMES: [&str; 8] = ["Land", "Ocean", "Pond", "River hole", "River", "Waterfall", "Rocky shallows", "Dangerous rapids"];
+/// `biomeLabel`, in `BIOMES` order.
+const BIOME_LABELS: [&str; 8] = ["Plains", "Forest", "Mountain", "Marsh", "Desert", "Snow", "Badlands", "Beach"];
+
+/// A material's colour in the playground's Regions and Rivers legends.
+pub fn material_color(material: u8) -> [u8; 3] {
+    palette(material).map(|c| c as u8)
+}
+
+/// A material's name in the playground (`waterNames`, `biomeLabel`).
+pub fn material_name(material: u8) -> &'static str {
+    let m = material as usize;
+    if m < WATER_NAMES.len() {
+        WATER_NAMES[m]
+    } else {
+        BIOME_LABELS.get(m - WATER_NAMES.len()).copied().unwrap_or("Land")
+    }
+}
+
+/// Whether a material is water (`wet`).
+pub fn is_water(material: u8) -> bool {
+    wet(material)
+}
 
 fn rgb(hex: &str) -> [f64; 3] {
     if hex.is_empty() {
@@ -44,7 +68,19 @@ fn blend(a: f64, b: f64, t: f64) -> f64 {
     a + (b - a) * t
 }
 
-/// What the Terrain view reads of a landscape recipe.
+/// The playground's views of the landscape (`paintLandscape`'s `mode`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum View {
+    /// The game's terrain: ground, shores and water over the rock.
+    #[default]
+    Terrain,
+    /// Every cell in its region's colour (the biome's, or its water's), boundaries darkened.
+    Regions,
+    /// Water as in Terrain, everything else a grey height ramp.
+    Rivers,
+}
+
+/// A landscape recipe (`landscapeArt`), one per playground recipe key.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Art {
     /// Materials of the 3x3 neighbourhood, row by row (clamped at the map's edge).
@@ -54,6 +90,10 @@ pub struct Art {
     pub impact: u8,
     pub bank: u8,
     pub has_water: bool,
+    /// Region boundaries on the north, east, south and west edges (bits 0..3).
+    pub boundary: u8,
+    /// The region's tint step, -5..=5 (the Regions view adds `tint * .014` to its shade).
+    pub tint: i8,
 }
 
 /// `neighbours(i, w, n)`: north, east, south, west, -1 off the map.
@@ -150,19 +190,22 @@ pub fn landscape_art(map: &Map) -> Vec<Art> {
             impact,
             bank: edges.iter().copied().find(|&c| !wet(c)).unwrap_or(LAND_START),
             has_water: edges.iter().any(|&c| wet(c)),
+            boundary,
+            tint: tint as i8,
         });
         recipes.push(art);
     }
     recipes
 }
 
-/// `paintLandscape(pixels, size, tile, art, 'Terrain', overlay)`. Bake the
+/// `paintLandscape(pixels, size, tile, art, view, overlay)`. Bake the
 /// intersecting shore into the same square as its terrain. Corners use the four
 /// incident tile centers, so both sides agree on the waterline.
-pub fn paint_landscape(pixels: &mut [u8], size: usize, tile: &Tile, art: &Art, overlay: Option<&[u8]>) {
+pub fn paint_landscape(pixels: &mut [u8], size: usize, tile: &Tile, art: &Art, view: View, overlay: Option<&[u8]>) {
     let edges = art.edges;
     let center = edges[4];
     let tau = PI * 2.0;
+    let terrain = view == View::Terrain;
     for y in 0..size {
         for x in 0..size {
             let u = (x as f64 + 0.5) / size as f64;
@@ -177,6 +220,22 @@ pub fn paint_landscape(pixels: &mut [u8], size: usize, tile: &Tile, art: &Art, o
             let floor_on_wall = wall && contact;
             let grassy = if floor_on_wall { pixels[p + 1] as f64 > original } else { s.lower() && tile.low == Ground::Grass };
             let grain = original - if grassy { 91.0 } else { 185.0 };
+            if view == View::Regions {
+                let b = art.boundary;
+                let on_edge = (b & 1 != 0 && y == 0) || (b & 2 != 0 && x == size - 1) || (b & 4 != 0 && y == size - 1) || (b & 8 != 0 && x == 0);
+                let base = palette(center);
+                let shade = (if on_edge {
+                    0.67
+                } else if wall {
+                    0.85 + band as f64 * 0.008
+                } else {
+                    1.0
+                }) + art.tint as f64 * 0.014;
+                for c in 0..3 {
+                    pixels[p + c] = clamp8(base[c] * shade);
+                }
+                continue;
+            }
             let ix: i64 = if u < 0.5 { -1 } else { 1 };
             let iy: i64 = if v < 0.5 { -3 } else { 3 };
             let dx = (u - 0.5).abs();
@@ -242,7 +301,7 @@ pub fn paint_landscape(pixels: &mut [u8], size: usize, tile: &Tile, art: &Art, o
                 for c in 0..3 {
                     pixels[p + c] = clamp8(color[c] + tone);
                 }
-            } else if (!wall && !contact) || floor_on_wall {
+            } else if terrain && ((!wall && !contact) || floor_on_wall) {
                 let mut material = if wet(center) { art.bank } else { center };
                 let fringe = 0.09 + 0.055 * noise;
                 if !wet(horiz) && horiz > material && 0.5 - dx < fringe {
@@ -256,7 +315,28 @@ pub fn paint_landscape(pixels: &mut [u8], size: usize, tile: &Tile, art: &Art, o
                 for c in 0..3 {
                     pixels[p + c] = clamp8(color[c] + grain * 0.8 + edge);
                 }
+            } else if !terrain {
+                let z = if wall { s.level as f64 - 0.7 } else { s.level as f64 };
+                pixels[p] = clamp8(102.0 + z * 13.0);
+                pixels[p + 1] = clamp8(111.0 + z * 13.0);
+                pixels[p + 2] = clamp8(92.0 + z * 13.0);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn labels_follow_the_biome_order() {
+        assert_eq!(BIOMES.len(), BIOME_LABELS.len());
+        for (b, label) in BIOMES.iter().zip(BIOME_LABELS) {
+            let id = format!("{:?}", b.id).to_lowercase();
+            assert_eq!(if id == "lake" { "marsh".to_string() } else { id }, label.to_lowercase());
+        }
+        assert_eq!(material_name(LAND_START + 3), "Marsh");
+        assert_eq!(material_color(water::FALLS), [0x58, 0x9f, 0xb6]);
     }
 }
