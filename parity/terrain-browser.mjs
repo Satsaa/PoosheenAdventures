@@ -16,6 +16,9 @@ const expected = tile.pixels[[16, 32, 64, 128].indexOf(size)][mode];
 const browser = await playwright().chromium.launch(LAUNCH);
 try {
   const page = await browser.newPage({viewport: {width: 860, height: 620}});
+  if (process.env.NO_WORKERS === '1') {
+    await page.addInitScript(() => { window.Worker = undefined; });
+  }
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   // Capture before lighting so time of day, screen resolution and shadows cannot
