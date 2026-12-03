@@ -62,8 +62,11 @@ export function landscapeArt(map,regions){
   const materials=Uint8Array.from(water,(v,i)=>v || landStart+biomes.indexOf(regions.list[regions.id[i]].biome));
   const sheets=waterfallSheets(map);
   for(let i=0;i<water.length;i++){
-    const x=i%w,y=Math.floor(i/w),edges=offsets.map(([dx,dy])=>
-      materials[Math.max(0,Math.min(h-1,y+dy))*w+Math.max(0,Math.min(w-1,x+dx))]);
+    const x=i%w,y=Math.floor(i/w),near=offsets.map(([dx,dy])=>
+      Math.max(0,Math.min(h-1,y+dy))*w+Math.max(0,Math.min(w-1,x+dx)));
+    const edges=near.map(j=>materials[j]),firstLand=edges.find(m=>!wet(m));
+    const landLevels=near.some(j=>!map.flat[j]) && edges.some(m=>!wet(m) && m!==firstLand)
+      ?near.map(j=>map.flat[j] && !wet(materials[j])?map.bed[j]:-1):null;
     const center=edges[4],boundary=[1,5,7,3].reduce((mask,k,d)=>{
       const [dx,dy]=offsets[k],j=i+dy*w+dx;
       return x+dx>=0 && x+dx<w && y+dy>=0 && y+dy<h && regions.id[i]!==regions.id[j]?mask|1<<d:mask;
@@ -83,8 +86,8 @@ export function landscapeArt(map,regions){
     const tint=wet(center)?0:((regions.id[i]*7)%11-5)*.014;
     const varied=edges.includes(WATER.rocks) || (wet(center) && edges.some(m=>wet(m) && m!==center && m!==WATER.falls));
     const pattern=varied?(x&15)|((y&15)<<4):0;
-    const key=edges.join('.')+'/'+boundary+'/'+(wet(center)||edges.includes(WATER.falls)?dir:0)+'/'+pool+'/'+impact+'/'+tint+'/'+pattern;
-    if(!catalog.has(key)) catalog.set(key,{id:catalog.size,edges,center,boundary,dir,pool,impact,tint,pattern,
+    const key=edges.join('.')+'/'+boundary+'/'+(wet(center)||edges.includes(WATER.falls)?dir:0)+'/'+pool+'/'+impact+'/'+tint+'/'+pattern+'/'+(landLevels?.join('.')??'');
+    if(!catalog.has(key)) catalog.set(key,{id:catalog.size,edges,landLevels,center,boundary,dir,pool,impact,tint,pattern,
       bank:edges.find(c=>!wet(c))??landStart,hasWater:edges.some(wet)});
     recipes.push(catalog.get(key));
   }
@@ -228,9 +231,18 @@ export function paintLandscape(pixels,size,tile,art,mode,overlay){
       }
     }else if(terrain && ((!wall && !contact) || floorOnWall)){
       let material=wet(center)?art.bank:center;
+      const level=wall && s.band<8?s.level-1:s.level,levels=art.landLevels;
+      if(levels && levels[4]!==level){
+        let best=Infinity;
+        for(let k=0;k<9;k++){
+          if(levels[k]!==level) continue;
+          const [ox,oy]=offsets[k],x=u-.5-ox,y=v-.5-oy,dist=x*x+y*y;
+          if(dist<best){best=dist;material=edges[k];}
+        }
+      }
       const fringe=.09+.055*noise;
-      if(!wet(horiz) && horiz>material && .5-dx<fringe) material=horiz;
-      if(!wet(vert) && vert>material && .5-dy<fringe) material=vert;
+      if((!levels || levels[4+ix]===level) && !wet(horiz) && horiz>material && .5-dx<fringe) material=horiz;
+      if((!levels || levels[4+iy]===level) && !wet(vert) && vert>material && .5-dy<fringe) material=vert;
       for(let c=0;c<3;c++) pixels[p+c]=palette[material][c]+grain*.8+(shore>line-.04?-9:0);
     }else if(!terrain){
       const z=wall?s.level-.7:s.level;

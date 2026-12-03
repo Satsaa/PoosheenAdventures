@@ -75,6 +75,8 @@ pub enum View {
 pub struct Art {
     /// Materials of the 3x3 neighbourhood, row by row (clamped at the map's edge).
     pub edges: [u8; 9],
+    /// At a cliff between biomes, elevations of the dry land samples (−1 for wall or water).
+    pub land_levels: Option<[i32; 9]>,
     pub dir: u8,
     /// Tile coordinates modulo 16 for seamless water features (zero on uniform ground).
     pub pattern: u8,
@@ -113,19 +115,19 @@ pub struct Map<'a> {
     pub regions: &'a [usize],
 }
 
-/// Visit each edge-connected body of falling water once, with its rows and lanes together.
-pub fn each_sheet(w: usize, n: usize, falls: impl Fn(usize) -> bool, mut visit: impl FnMut(&[usize])) {
+/// Visit each four-connected component once.
+pub fn each_component(w: usize, n: usize, includes: impl Fn(usize) -> bool, mut visit: impl FnMut(&[usize])) {
     let mut seen = vec![false; n];
     let mut sheet = Vec::new();
     for start in 0..n {
-        if seen[start] || !falls(start) { continue; }
+        if seen[start] || !includes(start) { continue; }
         seen[start] = true;
         sheet.clear();
         sheet.push(start);
         let mut at = 0;
         while at < sheet.len() {
             for j in neighbours(sheet[at], w, n).into_iter().filter_map(|j| usize::try_from(j).ok()) {
-                if !seen[j] && falls(j) {
+                if !seen[j] && includes(j) {
                     seen[j] = true;
                     sheet.push(j);
                 }
@@ -143,7 +145,7 @@ fn waterfall_sheets(map: &Map, flat: &[bool], bed: &[f32]) -> (Vec<u8>, Vec<u8>)
     let mut dirs = vec![0; n];
     let mut impact = vec![0; n];
     let mut checked = vec![0; n];
-    each_sheet(w, n, |i| map.water[i] == water::FALLS, |sheet| {
+    each_component(w, n, |i| map.water[i] == water::FALLS, |sheet| {
         let mut exits = Vec::new();
         let (mut dx, mut dy, mut foot) = (0.0, 0.0, f32::INFINITY);
         let mut crest = bed[sheet[0]];
@@ -190,9 +192,48 @@ fn waterfall_sheets(map: &Map, flat: &[bool], bed: &[f32]) -> (Vec<u8>, Vec<u8>)
 }
 
 /// The playground's recipe key: edges, boundary, direction (wet only), pool, impact, tint.
-type ArtKey = ([u8; 9], u8, u8, u32, u8, i64, u8);
+type ArtKey = ([u8; 9], Option<[i32; 9]>, u8, u8, u32, u8, i64, u8);
 
 const OFFSETS: [[i64; 2]; 9] = [[-1, -1], [0, -1], [1, -1], [-1, 0], [0, 0], [1, 0], [-1, 1], [0, 1], [1, 1]];
+
+fn neighbourhood(w: usize, h: usize, i: usize) -> [usize; 9] {
+    let (x, y) = ((i % w) as i64, (i / w) as i64);
+    OFFSETS.map(|[dx, dy]| ((y + dy).clamp(0, h as i64 - 1) * w as i64 + (x + dx).clamp(0, w as i64 - 1)) as usize)
+}
+
+fn mixed_land(edges: &[u8; 9]) -> bool {
+    let mut land = edges.iter().filter(|&&m| !wet(m));
+    let first = land.next();
+    land.any(|m| Some(m) != first)
+}
+
+fn landing_levels(near: [usize; 9], edges: &[u8; 9], flat: &[bool], bed: &[f32]) -> Option<[i32; 9]> {
+    if !mixed_land(edges) || near.iter().all(|&j| flat[j]) { return None; }
+    Some(std::array::from_fn(|k| {
+        let j = near[k];
+        if flat[j] && !wet(edges[k]) { bed[j] as i32 } else { -1 }
+    }))
+}
+
+/// Older layers shared some recipes between walls with different landings. Split
+/// those recipes before a worker can cache the first cell's pixels for both.
+pub(super) fn restore_landings(layer: &mut super::Layer) {
+    if layer.recipes.iter().any(|r| r.art.land_levels.is_some())
+        || !layer.recipes.iter().any(|r| mixed_land(&r.art.edges)) { return; }
+    let (bed, flat): (Vec<_>, Vec<_>) = layer.ids.iter().map(|&id| bed_flat(&layer.recipes[id as usize].tile)).unzip();
+    let mut split = HashMap::new();
+    for (i, id) in layer.ids.iter_mut().enumerate() {
+        let recipe = &layer.recipes[*id as usize];
+        let Some(levels) = landing_levels(neighbourhood(layer.w, layer.h, i), &recipe.art.edges, &flat, &bed) else { continue };
+        *id = *split.entry((*id, levels)).or_insert_with(|| {
+            let mut r = layer.recipes[*id as usize].clone();
+            r.art.land_levels = Some(levels);
+            layer.recipes.push(r);
+            (layer.recipes.len() - 1) as u32
+        });
+    }
+    if !split.is_empty() { layer.overview.clear(); }
+}
 
 /// `landscapeArt(map, regions)`, one recipe per tile. As in the playground, tiles
 /// whose keys agree share the first such tile's recipe (its flow direction too).
@@ -206,7 +247,9 @@ pub fn landscape_art(map: &Map) -> Vec<Art> {
     let mut recipes = Vec::with_capacity(n);
     for i in 0..n {
         let (x, y) = ((i % w) as i64, (i / w) as i64);
-        let edges = OFFSETS.map(|[dx, dy]| materials[((y + dy).clamp(0, h as i64 - 1) * w as i64 + (x + dx).clamp(0, w as i64 - 1)) as usize]);
+        let near = neighbourhood(w, h, i);
+        let edges = near.map(|j| materials[j]);
+        let land_levels = landing_levels(near, &edges, &flat, &bed);
         let center = edges[4];
         let mut boundary = 0u8;
         for (d, k) in [1, 5, 7, 3].into_iter().enumerate() {
@@ -242,9 +285,10 @@ pub fn landscape_art(map: &Map) -> Vec<Art> {
         let tint = if wet(center) { 0 } else { ((map.regions[i] * 7) % 11) as i64 - 5 };
         let varied = edges.contains(&water::ROCKS) || wet(center) && edges.iter().any(|&m| wet(m) && m != center && m != water::FALLS);
         let pattern = if varied { ((x & 15) | ((y & 15) << 4)) as u8 } else { 0 };
-        let key = (edges, boundary, if wet(center) || edges.contains(&water::FALLS) { dir } else { 0 }, pool, impact, tint, pattern);
+        let key = (edges, land_levels, boundary, if wet(center) || edges.contains(&water::FALLS) { dir } else { 0 }, pool, impact, tint, pattern);
         let art = *catalog.entry(key).or_insert_with(|| Art {
             edges,
+            land_levels,
             dir,
             pattern,
             pool,
@@ -588,12 +632,26 @@ pub fn paint_landscape(pixels: &mut [u8], mut out: Option<&mut [u8]>, size: usiz
             if watered {
                 // (painted above)
             } else if terrain && ((!wall && !contact) || floor_on_wall) {
+                // A biome assigned to the centre of a wall cell belongs to neither
+                // landing. Sample actual floor at the height exposed by this pixel.
+                let level = if wall && band < 8 { s.level - 1 } else { s.level };
+                let accepts = |k: usize| art.land_levels.as_ref().is_none_or(|levels| levels[k] == level);
                 let mut material = if wet(center) { art.bank } else { center };
+                if !accepts(4) {
+                    let mut best = f64::INFINITY;
+                    for (k, [ox, oy]) in OFFSETS.iter().enumerate() {
+                        if !accepts(k) { continue; }
+                        let x = u - 0.5 - *ox as f64;
+                        let y = v - 0.5 - *oy as f64;
+                        let dist = x*x + y*y;
+                        if dist < best { best = dist; material = edges[k]; }
+                    }
+                }
                 let fringe = 0.09 + 0.055 * noise;
-                if !wet(horiz) && horiz > material && 0.5 - dx < fringe {
+                if accepts((4 + ix) as usize) && !wet(horiz) && horiz > material && 0.5 - dx < fringe {
                     material = horiz;
                 }
-                if !wet(vert) && vert > material && 0.5 - dy < fringe {
+                if accepts((4 + iy) as usize) && !wet(vert) && vert > material && 0.5 - dy < fringe {
                     material = vert;
                 }
                 let color = palette(material);
@@ -625,7 +683,7 @@ mod tests {
     }
 
     fn art(edges: [u8; 9], dir: u8) -> Art {
-        Art { edges, dir, pattern: 0, pool: 0, impact: 0, bank: LAND_START, has_water: true, boundary: 0, tint: 0 }
+        Art { edges, land_levels: None, dir, pattern: 0, pool: 0, impact: 0, bank: LAND_START, has_water: true, boundary: 0, tint: 0 }
     }
 
     /// The way a tile's water runs is drawn where the scene is lit, across tiles. Baked into the
@@ -759,6 +817,30 @@ mod tests {
         assert_eq!(Layer::decode(&bytes).unwrap().surface_current(), [3,3,6,2]);
         *bytes.last_mut().unwrap() = 9;
         assert!(Layer::decode(&bytes).is_err());
+    }
+
+    #[test]
+    fn old_layers_recover_the_landings_before_using_cached_overview_pixels() {
+        let w = 3;
+        let scene = crate::Scene { w, h: 1, contours: vec![], local_terraces: false };
+        let mut tiles = crate::geometry::compile(&scene);
+        tiles[1].sectors.fill(crate::Sector {
+            wall: true, nx: 1, offset: 0, depth: 1, level: 1, ..Default::default()
+        });
+        tiles[2].sectors.fill(crate::Sector { level: 1, ..Default::default() });
+        let mut expected = super::super::Layer::new(w, 1, tiles, &[0; 3], &[-1; 3], &[0; 3], &[0,4,4], &[0; 3]);
+        expected.prepare_overview();
+        let mut old = expected.clone();
+        for r in &mut old.recipes { r.art.land_levels = None; }
+        old.overview.fill([255,0,255]);
+        let mut restored = super::super::Layer::decode(&old.encode()).unwrap();
+        restored.prepare_overview();
+        for i in 0..w {
+            let a = expected.tile_id(i);
+            let b = restored.tile_id(i);
+            assert_eq!(expected.recipe(a), restored.recipe(b));
+            assert_eq!(expected.overview[16*a..16*a+16], restored.overview[16*b..16*b+16]);
+        }
     }
 
     #[test]

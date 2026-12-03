@@ -84,7 +84,7 @@ fn shipped_world_matches_the_playground_tile_bakes() {
         let i = y * over.w + x;
         let shipped = layer.recipe(layer.tile_id(i));
         assert_eq!(shipped, expected.recipe(expected.tile_id(i)), "unexpected change to shipped terrain at ({x},{y})");
-        let sampled = if !shipped.stairs { &layer } else { &natural };
+        let sampled = if shipped.stairs.is_none() { &layer } else { &natural };
         let id = sampled.tile_id(i);
         for (name, view) in [("Regions", pterrain::art::View::Regions), ("Rivers", pterrain::art::View::Rivers)] {
             let rgba = sampled.bake_view(id, 16, 0, view);

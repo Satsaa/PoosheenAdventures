@@ -410,7 +410,7 @@ mod tests {
             let stair_lane = (0..w*h).map(|i| i % w == 14).collect::<Vec<_>>();
             layer.apply_stairs(&stair_lane);
             let stair_art = TerrainArt::decode(&layer.encode(), w, h).unwrap();
-            assert!(layer.recipe(layer.tile_id(23*w+14)).stairs);
+            assert!(layer.recipe(layer.tile_id(23*w+14)).stairs.is_some());
             assert_eq!(cliff_stacks(&stair_art), stacks);
             assert_eq!(joined_codes(&stair_art), joined_codes(&art));
             for (row, want) in [

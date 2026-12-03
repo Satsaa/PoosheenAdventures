@@ -14,7 +14,8 @@ mod stairs;
 mod texel;
 
 use crate::geometry::Tile;
-pub use landscape::{each_sheet, info, is_water, material_color, material_name, Art, View, LAND_START};
+pub use landscape::each_component as each_sheet;
+pub use landscape::{info, is_water, material_color, material_name, Art, View, LAND_START};
 use std::collections::HashMap;
 
 /// Blend modes of [`Layer::bake_tile`]: the wall's ground lips drawn over it.
@@ -29,7 +30,7 @@ pub struct Recipe {
     pub tile: Tile,
     pub art: Art,
     /// A walkable flight baked into the original cliff face.
-    pub stairs: bool,
+    pub stairs: Option<(i32, i32)>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -88,14 +89,14 @@ fn bake_recipe(recipe: &Recipe, size: usize, blend: u8, view: View, info: Option
     // At a wet bank a staircase may end beside an actual water texel. Keep its
     // colour and class both in a plain bake and in a bake requested with heights.
     let mut scratch = Vec::new();
-    let mut samples = if info.is_none() && recipe.stairs && recipe.art.has_water {
+    let mut samples = if info.is_none() && recipe.stairs.is_some() && recipe.art.has_water {
         scratch.resize(2 * size * size, 0);
         Some(scratch.as_mut_slice())
     } else {
         info
     };
     let mut pixels = bake_info(&recipe.tile, Some(&recipe.art), size, blend, view, samples.as_deref_mut());
-    if recipe.stairs && view == View::Terrain { stairs::paint(recipe, size, &mut pixels, samples.as_deref()); }
+    if recipe.stairs.is_some() && view == View::Terrain { stairs::paint(recipe, size, &mut pixels, samples.as_deref()); }
     pixels
 }
 
@@ -122,7 +123,7 @@ impl Layer {
         let mut recipes = Vec::new();
         let mut ids = Vec::with_capacity(n);
         for (tile, art) in tiles.into_iter().zip(arts) {
-            let recipe = Recipe { tile, art, stairs: false };
+            let recipe = Recipe { tile, art, stairs: None };
             let mut key = Vec::new();
             codec::write_recipe(&mut key, &recipe);
             let id = *index.entry(key).or_insert_with(|| {
@@ -216,7 +217,7 @@ impl Layer {
     pub fn fall_directions(&self) -> Vec<u8> {
         let n = self.ids.len();
         let mut out = vec![0; n];
-        landscape::each_sheet(self.w, n, |i| self.material(i) == crate::geography::water::FALLS, |sheet| {
+        landscape::each_component(self.w, n, |i| self.material(i) == crate::geography::water::FALLS, |sheet| {
             let (mut dx, mut dy) = (0i32, 0i32);
             for &i in sheet {
                 match self.recipe(self.tile_id(i)).art.dir {

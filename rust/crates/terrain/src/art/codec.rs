@@ -47,8 +47,11 @@ pub fn write_recipe(out: &mut Vec<u8>, r: &Recipe) {
     for s in &t.sectors {
         sector(out, s);
     }
-    out.push((t.low == Ground::Sand) as u8 | (t.variant & 3) << 1 | (t.corners & 15) << 3 | (u8::from(r.stairs) << 7));
-    if r.stairs { uvar(out, 512); }
+    out.push((t.low == Ground::Sand) as u8 | (t.variant & 3) << 1 | (t.corners & 15) << 3 | (u8::from(r.stairs.is_some()) << 7));
+    if let Some(axis) = r.stairs {
+        let code = super::stairs::DIRECTIONS.iter().position(|&n| n == axis).expect("valid stair axis");
+        uvar(out, 513 + code as u64);
+    }
     uvar(out, t.contacts.len() as u64);
     for c in &t.contacts {
         out.push(c.axis);
@@ -68,8 +71,9 @@ pub fn write_recipe(out: &mut Vec<u8>, r: &Recipe) {
     out.extend_from_slice(&a.edges);
     out.push(a.dir | a.impact << 3 | (a.has_water as u8) << 7);
     uvar(out, a.pool as u64);
-    out.push(a.bank | if a.pattern != 0 { 128 } else { 0 });
+    out.push(a.bank | (u8::from(a.land_levels.is_some()) << 6) | if a.pattern != 0 { 128 } else { 0 });
     if a.pattern != 0 { out.push(a.pattern); }
+    if let Some(levels) = a.land_levels { for level in levels { ivar(out, i64::from(level)); } }
     out.push((a.boundary & 15) | ((a.tint + 5) as u8) << 4);
 }
 
@@ -216,9 +220,14 @@ impl Reader<'_> {
         let sectors = [self.sector()?, self.sector()?, self.sector()?, self.sector()?];
         let packed = self.byte()?;
         // Former 3×3 passage masks used bit 4 for the crossing itself.
-        let mask = if packed & 128 != 0 { self.len(512)? } else { 0 };
-        *legacy |= (1..512).contains(&mask);
-        let stairs = (mask == 512 || mask & 16 != 0) && sectors.iter().any(|s| s.wall);
+        let mask = if packed & 128 != 0 { self.len(520)? } else { 0 };
+        *legacy |= (1..=512).contains(&mask);
+        let stairs = if mask > 512 {
+            Some(super::stairs::DIRECTIONS[mask - 513])
+        } else {
+            // Old saves only marked the footprint. Refit the entire flight after reading the map.
+            ((mask == 512 || mask & 16 != 0) && sectors.iter().any(|s| s.wall)).then_some((0, -1))
+        };
         let mut tile = Tile {
             sectors,
             low: if packed & 1 != 0 { Ground::Sand } else { Ground::Grass },
@@ -255,9 +264,14 @@ impl Reader<'_> {
         let packed = self.byte()?;
         let pool = u32::try_from(self.uvar()?).map_err(|_| "terrain layer: pool out of range".to_string())?;
         let bank_byte = self.byte()?;
-        let bank = bank_byte & 127;
+        let bank = bank_byte & 63;
         if !(super::LAND_START..super::LAND_START + 8).contains(&bank) { return Err("terrain layer: invalid bank material".into()); }
         let pattern = if bank_byte & 128 != 0 { self.byte()? } else { 0 };
+        let land_levels = if bank_byte & 64 != 0 {
+            let mut levels = [-1; 9];
+            for v in &mut levels { *v = self.int()?; }
+            Some(levels)
+        } else { None };
         let regions = self.byte()?;
         let tint = (regions >> 4) as i8 - 5;
         if tint > 5 {
@@ -266,7 +280,7 @@ impl Reader<'_> {
         if packed & 7 > 4 {
             return Err("terrain layer: water direction out of range".into());
         }
-        let art = Art { edges, pattern, dir: packed & 7, impact: packed >> 3 & 15, has_water: packed & 128 != 0, pool, bank, boundary: regions & 15, tint };
+        let art = Art { edges, land_levels, pattern, dir: packed & 7, impact: packed >> 3 & 15, has_water: packed & 128 != 0, pool, bank, boundary: regions & 15, tint };
         Ok(Recipe { tile, art, stairs })
     }
 }
@@ -327,5 +341,11 @@ pub fn decode(bytes: &[u8]) -> Result<Layer, String> {
     if r.left() != 0 {
         return Err(format!("terrain layer: {} trailing bytes", r.left()));
     }
-    Ok(Layer { w, h, ids, recipes, overview, surface_current, regions })
+    let mut layer = Layer { w, h, ids, recipes, overview, surface_current, regions };
+    super::landscape::restore_landings(&mut layer);
+    if legacy {
+        let placed: Vec<_> = layer.ids.iter().map(|&id| layer.recipe(id as usize).stairs.is_some()).collect();
+        layer.apply_stairs(&placed);
+    }
+    Ok(layer)
 }

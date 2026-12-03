@@ -267,7 +267,7 @@ fn measure_dim(dim: &Dimension, sheet: &AssetSheet, out: &mut WorldTot) {
             let dry = |j: i64| !liquid(g[j as usize]) && g[j as usize] != T::VOID;
             for (dir,[a,b,c,d]) in [[i-w,i+1,i+w,i-1],[i+1,i+w,i-1,i-w],[i+w,i-1,i-w,i+1],[i-1,i-w,i+1,i+w]].into_iter().enumerate() {
                 if wet(a) && wet(b) && g[a as usize] == g[b as usize] && dry(c) && dry(d) {
-                    let cliff_stair = art.as_ref().is_some_and(|t| t.mask.at(iu) == Drawn::Art && t.recipe(i).stairs);
+                    let cliff_stair = art.as_ref().is_some_and(|t| t.mask.at(iu) == Drawn::Art && t.recipe(i).stairs.is_some());
                     if tile(g[iu]).prio < 0.0 && !cliff_stair {
                         tot.rigid_shores += 1.0;
                         if bases[iu] == g[iu] && dry_wedges[iu] == 0 { tot.rigid_square += 1.0; }

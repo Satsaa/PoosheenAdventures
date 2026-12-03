@@ -41,7 +41,7 @@ for(const [i,tile] of tiles.entries()){
     if(!probes.has(key)) probes.set(key,i);
   }
 }
-for(const [name,x,y] of [['south falls',42,91],['waterfall foot',42,94],['waterfall side step',71,98],['three-lane landing',73,100],['basin',53,102]]) probes.set(name,y*scene.w+x);
+for(const [name,x,y] of [['south falls',42,91],['waterfall foot',42,94],['waterfall side step',71,98],['three-lane landing',73,100],['basin',53,102],['forest cliff foot',90,44]]) probes.set(name,y*scene.w+x);
 const shelf=map.shelves.routes[0].path;
 probes.set('shelf',shelf[Math.floor(shelf.length/2)]);
 for(let kind=0;kind<8;kind++) {

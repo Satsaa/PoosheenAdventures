@@ -180,7 +180,7 @@ impl ArtMask {
                 } else if g == T::SAND && art.layer.material(i) == pterrain::geography::water::OCEAN {
                     // Sandbars and cays are placed in open sea after the watershed is baked.
                     Drawn::Top
-                } else if (g == T::STAIRS && art.layer.recipe(art.id(i)).stairs) || (t.natural && !t.liquid) {
+                } else if (g == T::STAIRS && art.layer.recipe(art.id(i)).stairs.is_some()) || (t.natural && !t.liquid) {
                     Drawn::Art
                 } else if t.liquid && !t.molten && art.wet(i) {
                     // the art's water, with its falls, shores and banks, is the water

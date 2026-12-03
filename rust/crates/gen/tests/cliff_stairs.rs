@@ -69,7 +69,7 @@ fn stairs_link_the_native_landings_at_their_existing_heights() {
         };
         let mut count = 0;
         for i in 0..n {
-            if seen[i] || !layer.recipe(layer.tile_id(i)).stairs {
+            if seen[i] || layer.recipe(layer.tile_id(i)).stairs.is_none() {
                 continue;
             }
             let mut cells = Vec::new();
@@ -78,16 +78,18 @@ fn stairs_link_the_native_landings_at_their_existing_heights() {
             seen[i] = true;
             while let Some(t) = q.pop_front() {
                 cells.push(t);
+                assert_eq!(layer.recipe(layer.tile_id(t)).stairs, layer.recipe(layer.tile_id(i)).stairs,
+                    "{seed}: staircase turns between cells {i} and {t}");
                 assert_eq!(d.solid[t], 0);
                 assert_eq!(d.ground[t], content::T::STAIRS);
                 for j in adj(t).into_iter().flatten() {
                     if d.solid[j] != 0 || d.region[j] != d.region[i] {
                         continue;
                     }
-                    if layer.recipe(layer.tile_id(j)).stairs && !seen[j] {
+                    if layer.recipe(layer.tile_id(j)).stairs.is_some() && !seen[j] {
                         seen[j] = true;
                         q.push_back(j);
-                    } else if !layer.recipe(layer.tile_id(j)).stairs
+                    } else if layer.recipe(layer.tile_id(j)).stairs.is_none()
                         && !content::tile(d.ground[j]).liquid
                     {
                         banks.insert(d.elev[j]);
