@@ -16,10 +16,11 @@ pub const N: usize = 36;
 /// landscape's own pairs of regions it joins by a tunnel whatever the setting). It is named
 /// `Tunnel, <region> to <region>`.
 fn optional_tunnel(over: &Dimension, tunnel: &Dimension, needed: &HashSet<(usize, usize)>) -> bool {
+    let place = tunnel.name.split_once(": ").map_or(tunnel.name.as_str(), |(place, _)| place);
     let named = |k: usize| over.regions[k].name.as_str();
     let Some((a, b)) = (0..over.regions.len())
         .flat_map(|a| (0..over.regions.len()).map(move |b| (a, b)))
-        .find(|&(a, b)| tunnel.name == format!("Tunnel, {} to {}", named(a), named(b)))
+        .find(|&(a, b)| place == format!("Tunnel, {} to {}", named(a), named(b)))
     else {
         return true;
     };
@@ -83,7 +84,8 @@ pub fn measure(w: &World) -> [f64; N] {
         let without: HashSet<String> = ["boat", "rupees"].iter().map(|s| s.to_string()).collect();
         solve(g, &w.items, &SolveOpts { without: Some(&without), ..Default::default() })
     });
-    let tunnels: Vec<&Dimension> = w.dims.iter().filter(|x| x.name.starts_with("Tunnel")).collect();
+    let tunnel_rooms: Vec<_> = w.dims.iter().filter(|x| x.name.starts_with("Tunnel, ")).collect();
+    let tunnels: Vec<_> = tunnel_rooms.iter().copied().filter(|x| x.group.as_ref().is_none_or(|group| group == &x.id)).collect();
     let under = w.dims.iter().find(|x| x.kind == DimKind::Underworld);
     let count_ground = |x: &Dimension, t: u8| x.ground.iter().filter(|&&g| g == t).count() as f64;
     let town_houses = match d.regions.iter().position(|r| r.biome == "town") {
@@ -128,8 +130,9 @@ pub fn measure(w: &World) -> [f64; N] {
             let needed = if tunnels.is_empty() { HashSet::new() } else { gen::landscape::needed_tunnels(&w.seed, &w.settings) };
             count(&tunnels, |t| optional_tunnel(d, t, &needed))
         },
-        tunnels.iter().map(|x| count(&x.objects, |o| o.style.as_deref() == Some("exit"))).sum(),
-        sum_dims(w, |x| if x.kind == DimKind::Interior { x.ground.iter().filter(|&&g| content::is_stairs(g)).count() as f64 } else { 0.0 }),
+        tunnel_rooms.iter().map(|x| count(&x.objects, |o| o.style.as_deref() == Some("exit"))).sum(),
+        sum_dims(w, |x| if x.kind == DimKind::Interior { x.ground.iter().filter(|&&g| content::is_stairs(g)).count() as f64
+            + count(&x.objects, |o| x.is_portal_room() && !x.is_dungeon_room() && o.style.as_deref() == Some("stairs-up")) } else { 0.0 }),
         under.map_or(0.0, |u| {
             let mut levels: Vec<f64> = Vec::new();
             for r in u.regions.iter().filter(|r| r.biome != "river") {

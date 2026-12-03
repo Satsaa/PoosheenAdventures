@@ -67,7 +67,7 @@ pub fn build_static_masked(
     let surface = crate::compose::room_masonry(dim);
     let dim = surface.as_ref();
     let mut doors = std::collections::HashMap::new();
-    if gameplay.is_dungeon_room() {
+    if gameplay.is_portal_room() {
         for o in &gameplay.objects {
             let Some(dir) = gameplay.wall_door(o) else { continue };
             let inside = match o.style.as_deref() {
@@ -75,7 +75,8 @@ pub fn build_static_masked(
                 Some("stairs-down") => "down",
                 _ => "open",
             };
-            let frame = format!("doorway:{}:{inside}", crate::compose::dir_str(Some(dir)));
+            let prefix = if dim.ground[o.y as usize * dim.w + o.x as usize] == T::CAVEWALL { "cave-doorway" } else { "doorway" };
+            let frame = format!("{prefix}:{}:{inside}", crate::compose::dir_str(Some(dir)));
             if let Some(f) = atlas.get(&frame).and_then(|frames| frames.first()) {
                 doors.insert(o.y as usize * dim.w + o.x as usize, *f);
             }

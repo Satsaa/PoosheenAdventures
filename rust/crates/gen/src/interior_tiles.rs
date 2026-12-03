@@ -100,7 +100,7 @@ impl Build<'_> {
     }
     fn elev_of(&self, ri: usize) -> f64 {
         // Reserve level zero for the floor of a chamber with a raised ledge.
-        self.bp.rooms[ri].elev.unwrap_or(0.0) + f64::from(self.bp.style == PlaceStyle::Dungeon)
+        self.bp.rooms[ri].elev.unwrap_or(0.0) + f64::from(self.bp.room_portals())
     }
     fn threshold(&mut self, ri: usize, x: i64, y: i64, dir: Dir) {
         let i = self.at(x, y);
@@ -210,7 +210,7 @@ pub fn realise_interior(bp: &InteriorBP, seed: u32) -> InteriorTiles {
         rects.push(rect);
     }
 
-    // 3. Align thresholds on the shared wall. Cave passages still run between the mouths.
+    // 3. Align paired thresholds on the shared plan.
 
     for d in &bp.doors {
         let (a_, b_) = (rects[d.a], rects[d.b]);
@@ -220,8 +220,17 @@ pub fn realise_interior(bp: &InteriorBP, seed: u32) -> InteriorTiles {
         let (p, q) = if a_first { (a_, b_) } else { (b_, a_) }; // P is left / above
         let lo = if horizontal { p.y0.max(q.y0) } else { p.x0.max(q.x0) };
         let hi = if horizontal { p.y1.min(q.y1) } else { p.x1.min(q.x1) };
-        if bp.style == PlaceStyle::Dungeon {
-            let c = (lo + hi) / 2;
+        // A cave doorway follows the centre of its seeded passage. Keep the same
+        // draw order so converting the passage preserves the chamber features.
+        let (first, width) = if bp.style == PlaceStyle::Dungeon {
+            ((lo + hi) / 2, 1)
+        } else {
+            let level = b.elev_of(d.a) == b.elev_of(d.b);
+            let width = if d.gate == GateKind::Open && level { i64::from(rng.range(2, 3)).min(hi - lo + 1) } else { 1 };
+            (i64::from(rng.range(lo as i32, (hi - width + 1) as i32)), width)
+        };
+        if bp.room_portals() {
+            let c = first + (width - 1) / 2;
             let (left, right) = if a_first { (d.a, d.b) } else { (d.b, d.a) };
             let (first, last) = if horizontal {
                 ((p.x1 + 1, c, Dir::E), (q.x0 - 1, c, Dir::W))
@@ -242,10 +251,6 @@ pub fn realise_interior(bp: &InteriorBP, seed: u32) -> InteriorTiles {
             }
             continue;
         }
-        // (a passage that changes height is one flight of stairs wide)
-        let level = b.elev_of(d.a) == b.elev_of(d.b);
-        let width = if d.gate == GateKind::Open && level { i64::from(rng.range(2, 3)).min(hi - lo + 1) } else { 1 };
-        let first = i64::from(rng.range(lo as i32, (hi - width + 1) as i32));
         // The gate stands inside the shared wall, leaving a separate stair at either mouth.
         let qc = bp.rooms[if horizontal {
             if a_.x0 < b_.x0 {
@@ -310,7 +315,7 @@ pub fn realise_interior(bp: &InteriorBP, seed: u32) -> InteriorTiles {
     let way_out = |b: &mut Build, ri: usize| -> Xy {
         let r = rects[ri];
         let (x, y) = ((r.x0 + r.x1) >> 1, r.y1);
-        if bp.style == PlaceStyle::Dungeon {
+        if bp.room_portals() {
             let (x, y) = b.free_threshold(ri, r, Dir::S);
             return Xy { x: x as f64, y: y as f64 };
         }
@@ -340,12 +345,12 @@ pub fn realise_interior(bp: &InteriorBP, seed: u32) -> InteriorTiles {
         let x = col_x[cx] + (col_w[cx] >> 1) + side;
         let y = row_y[cy] + (row_h[cy] >> 1);
         let dir = if side > 0 { Dir::E } else { Dir::W };
-        let (x, y) = if bp.style == PlaceStyle::Dungeon { b.free_threshold(sb.room, rects[sb.room], dir) } else { (x, y) };
+        let (x, y) = if bp.room_portals() { b.free_threshold(sb.room, rects[sb.room], dir) } else { (x, y) };
         for (xx, yy) in [(x, y), (x, y - 1), (x, y + 1), (x + side, y)] {
             b.taken.insert(yy * w + xx);
         }
         let mut o = map_obj(format!("v.{}", sb.edge_id), ObjKind::Entrance, x as usize, y as usize, sb.label.clone());
-        if bp.style == PlaceStyle::Dungeon { o.dir = Some(dir); }
+        if bp.room_portals() { o.dir = Some(dir); }
         o.style = Some(if sb.up { "stairs-up" } else { "stairs-down" }.into());
         o.edge_id = Some(sb.edge_id.clone());
         o.gate = if sb.gate == GateKind::Open { None } else { Some(sb.gate) };
@@ -465,7 +470,7 @@ pub fn realise_interior(bp: &InteriorBP, seed: u32) -> InteriorTiles {
             drop(&mut b, &room.objs, r.y0 + m, r.y1 - m);
         }
     }
-    let dungeon_floor = (bp.style == PlaceStyle::Dungeon).then(|| {
+    let dungeon_floor = bp.room_portals().then(|| {
         for (ri, rect) in rects.iter().enumerate() {
             let base = b.elev_of(ri) as i8;
             if rect.tiles(b.dim.w).any(|i| b.dim.ground[i] != st.wall && b.dim.elev[i] > base) {

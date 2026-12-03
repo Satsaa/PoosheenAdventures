@@ -73,10 +73,11 @@ pub fn build_overview(dim: &Dimension, lift: &[f32], top_t: f64, extra_t: f64, o
     let t0 = pcore::env::perf_now();
     let (w, h) = (dim.w, dim.h);
     let mut doors = HashMap::new();
-    if dim.is_dungeon_room() {
+    if dim.is_portal_room() {
         for o in &dim.objects {
             if let Some(dir) = dim.wall_door(o) {
-                let frame = bake::doorway::section(dir, o.style.as_deref(), opx / 16.);
+                let wall = if dim.is_dungeon_room() { T::WALL } else { T::CAVEWALL };
+                let frame = bake::doorway::section(dir, o.style.as_deref(), wall, opx / 16.);
                 doors.insert(o.y as usize * w + o.x as usize, frame);
             }
         }

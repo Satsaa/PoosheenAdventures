@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use canon::CV;
 
 use pcore::trace::trace;
-use pcore::types::{DimKind, DimPos, Dimension, Dir, LocId, LogicGraph, ObjKind, PlaceStyle};
+use pcore::types::{DimKind, DimPos, Dimension, Dir, LocId, LogicGraph, ObjKind};
 
 use crate::blueprint::{Ctx, HId};
 use crate::encode_tiles::{features_cv, layers_cv, st_cv};
@@ -161,7 +161,7 @@ pub(crate) fn realise_placement(bp: &mut Blueprint, seed: u32, placement: u32, c
                 it.dim.objects.push(o);
             }
         }
-        if ib.style == PlaceStyle::Dungeon {
+        if ib.room_portals() {
             for room in &mut it.dim.regions {
                 if let Some(loc) = bp.ctx.locs.get(&room.id) { room.name.clone_from(&loc.name); }
             }

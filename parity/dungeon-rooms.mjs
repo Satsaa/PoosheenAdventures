@@ -23,30 +23,32 @@ try {
   const current = page.locator('#dimTabs [data-room][aria-selected=true]');
   const selected = id => page.waitForFunction(id =>
     document.querySelector('#dimTabs [data-room][aria-selected=true]')?.dataset.dim === id, id);
-  async function visit(place, location, dimension) {
-    const node = page.locator('.pa-tname').filter({hasText: place}).filter({has: page.locator('.pa-tsub', {hasText: 'dungeon'})}).first();
+  async function visit(place, location, dimension, kind = 'dungeon') {
+    const node = page.locator('.pa-tname').filter({hasText: place}).filter({has: page.locator('.pa-tsub', {hasText: kind})}).first();
     await node.locator('..').locator('.pa-tw').evaluate(b => b.click());
     await page.locator('.pa-trow[data-node="' + location + '"] .pa-tname').first().evaluate(b => b.click());
     await selected(dimension);
   }
-  async function door(width, height, x, y, action, destination) {
+  async function door(width, height, x, y, action, destination, outdoors = false) {
     await page.locator('#btnFit').evaluate(b => b.click());
     await map.scrollIntoViewIfNeeded();
     const box = await map.boundingBox();
     const scale = Math.min(box.width / width, box.height / height);
     const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
-    // At room-fit there is no more floor to pan into or zoom out to reveal.
+    // Pull back from room-fit and use the door at its new position.
     await page.mouse.move(cx, cy);
-    await page.mouse.wheel(0, 1200);
+    await map.dispatchEvent('wheel', {clientX: cx, clientY: cy, deltaY: 300, deltaMode: 0});
+    const zoomed = scale * Math.exp(-300 * 0.0016);
     await page.mouse.down();
     await page.mouse.move(cx - 110, cy + 90, {steps: 3});
     await page.mouse.up();
-    await map.click({position: {x: box.width / 2 + (x + .5 - width / 2) * scale,
-      y: box.height / 2 + (y + .4 - height / 2) * scale}});
+    await map.click({position: {x: box.width / 2 + (x + .5 - width / 2) * zoomed,
+      y: box.height / 2 + (y + .4 - height / 2) * zoomed}});
     await page.getByRole('button', {name: action, exact: true}).click();
-    await selected(destination);
-    assert.equal(await current.count(), 1);
-    assert.equal(await page.locator('#dimTabs [data-room]').count(), 1);
+    await page.waitForFunction(id =>
+      document.querySelector('#dimTabs [aria-selected=true]')?.dataset.dim === id, destination);
+    assert.equal(await current.count(), outdoors ? 0 : 1);
+    assert.equal(await page.locator('#dimTabs [data-room]').count(), outdoors ? 0 : 1);
   }
   await visit('Temple of Naps', 'over6.d1.r22', 'over6.d1');
   await door(12, 11, 1, 4, 'Go through', 'over6.d1.r21');
@@ -56,8 +58,23 @@ try {
   assert.equal(await current.textContent(), 'B1');
   await door(12, 12, 1, 6, 'Go upstairs', 'over10.d4.r12');
   assert.equal(await current.textContent(), '1F');
+  await page.locator('#sphere').evaluate(slider => {
+    slider.value = slider.max;
+    slider.dispatchEvent(new Event('input', {bubbles: true}));
+  });
+  await visit('Tunnel, Gnawwood Thicket to Stonepaw Crags 10', 'over6.tunnel1.r1', 'over6.tunnel1.r1', 'tunnel');
+  if (process.env.ROOM_SCREENSHOT) {
+    await page.locator('#btnFit').evaluate(b => b.click());
+    await map.scrollIntoViewIfNeeded();
+    await page.mouse.move(0, 0);
+    await page.waitForFunction(() => window.poosheenRust.probe()[3] === 0);
+    await page.locator('.viewport').screenshot({path: process.env.ROOM_SCREENSHOT});
+  }
+  await door(16, 13, 1, 6, 'Go downstairs', 'over6.tunnel1');
+  await door(14, 13, 12, 6, 'Go upstairs', 'over6.tunnel1.r1');
+  await door(16, 13, 7, 11, 'Go through', 'over', true);
   assert.deepEqual(errors, []);
-  console.log('Dungeon camera, same-floor doors, downstairs and upstairs passed.');
+  console.log('Zoomed-out door round trips passed in a dungeon, between storeys, and in a two-mouth cave tunnel.');
 } finally {
   await browser.close();
 }

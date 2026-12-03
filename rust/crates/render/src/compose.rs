@@ -149,7 +149,7 @@ pub fn shape_layout(dim: &Dimension, lay: &mut Layout, kind: U8a, walls: WallPat
 /// section for meshing so the jambs meet straight masonry on both sides of the door.
 pub(crate) fn room_masonry(dim: &Dimension) -> std::borrow::Cow<'_, Dimension> {
     let mut surface = std::borrow::Cow::Borrowed(dim);
-    if dim.is_dungeon_room() {
+    if dim.is_portal_room() {
         for o in &dim.objects {
             let Some(dir) = dim.wall_door(o) else { continue };
             let (x, y) = (o.x as usize, o.y as usize);
@@ -196,7 +196,7 @@ pub fn layout(dim: &Dimension, ve: &[f32], void_elev: f64) -> Layout {
     let mut lay = Layout { w: dim.w as f64 * P, h: top + dim.h as f64 * P + (max_l - void_lift_px) + 8.0, top, lift_px, void_lift_px, max_lift_px: max_l, kind: None, walls: None, fits: None, stand_px: None };
     let kind = U8a(tile_kinds(dim, &lay.lift_px));
     shape_layout(dim, &mut lay, kind, wall_patterns(dim));
-    if gameplay.is_dungeon_room() {
+    if gameplay.is_portal_room() {
         for o in &gameplay.objects {
             if gameplay.wall_door(o).is_some() {
                 let i = o.y as usize * dim.w + o.x as usize;

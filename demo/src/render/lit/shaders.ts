@@ -1035,11 +1035,6 @@ void main() {
         A.rgb = mix(A.rgb, vec3(0.82,0.92,0.92), edge * (0.14+0.18*smoothstep(-0.2,0.8,churn))*zf*uFoamK);
       }
     }
-    if (uRock > 0.0) {
-      // underground water: a soft, banded caustic glow
-      float c = floor((0.5 + 0.5 * sin(q.x * 1.7 + t * 0.6) * sin(q.y * 1.4 - t * 0.7)) * 3.0) / 3.0;
-      emi += vec3(0.03, 0.1, 0.14) * (0.6 + c);
-    }
   } else if (mat == 7) {
     vec2 q = floor(P.xy*16.0*uTexS)/(16.0*uTexS);
     vec2 dir = flowVector(flowC >= 16 && wk != 2 ? flowC >> 4 : flowC);

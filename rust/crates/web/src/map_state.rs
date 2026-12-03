@@ -235,7 +235,7 @@ impl St {
     /// `{ x0, x1, y0, y1 }`
     pub fn world_bounds(&self) -> (f64, f64, f64, f64) {
         let (Some(d), Some(lay)) = (self.dim(), self.lay.as_ref()) else { return (0.0, 1.0, 0.0, 1.0) };
-        if d.is_dungeon_room() { return (0.0, d.w as f64, 0.0, d.h as f64); }
+        if d.is_portal_room() { return (0.0, d.w as f64, 0.0, d.h as f64); }
         (0.0, d.w as f64, -lay.top / 16.0 + 0.4, d.h as f64 + (self.max_lift_t() - self.void_lift_t()) * 0.6 + 0.2)
     }
     pub fn fit_scale(&self) -> f64 {
@@ -244,10 +244,10 @@ impl St {
         ((self.w - pad * 2.0) / (x1 - x0)).min((self.hh - pad * 2.0) / (y1 - y0)).max(1.0)
     }
     pub fn in_room(&self) -> bool {
-        self.dim().is_some_and(Dimension::is_dungeon_room)
+        self.dim().is_some_and(Dimension::is_portal_room)
     }
     pub fn minimum_scale(&self) -> f64 {
-        self.fit_scale() * if self.in_room() { 1.0 } else { 0.3 }
+        self.fit_scale() * 0.3
     }
     pub fn max_s(&self) -> f64 {
         MAX_ZOOM.max(self.min_s * 1.5)

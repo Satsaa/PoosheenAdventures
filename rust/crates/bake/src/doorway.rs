@@ -15,7 +15,7 @@ pub(crate) enum Inside {
 }
 
 /// Bake the visible room wall including the recess at overview or terrain resolution.
-pub fn section(dir: Dir, style: Option<&str>, scale: f64) -> Sprite {
+pub fn section(dir: Dir, style: Option<&str>, wall: u8, scale: f64) -> Sprite {
     bake(
         dir,
         match style {
@@ -23,6 +23,7 @@ pub fn section(dir: Dir, style: Option<&str>, scale: f64) -> Sprite {
             Some("stairs-down") => Inside::Down,
             _ => Inside::Passage,
         },
+        wall,
         scale,
     )
 }
@@ -37,12 +38,14 @@ fn wall_coords(dir: Dir, x: f64, y: f64) -> (f64, f64) {
     }
 }
 
-pub(crate) fn bake(dir: Dir, inside: Inside, scale: f64) -> Sprite {
+pub(crate) fn bake(dir: Dir, inside: Inside, wall: u8, scale: f64) -> Sprite {
     let n = (16. * scale) as usize;
     let mut tile = Sprite::new(n, n, 0., 0.);
     tile.scale = scale;
-    let stone = content::tile(content::T::WALL)
+    let material = content::tile(wall);
+    let stone = material
         .coping
+        .or(material.ramp)
         .unwrap()
         .iter()
         .map(|s| crate::sdf::rgb(s))
@@ -104,7 +107,7 @@ pub(crate) fn bake(dir: Dir, inside: Inside, scale: f64) -> Sprite {
                     1
                 };
                 let keystone = across < 1.45 && v < 4.;
-                let c = if keystone {
+                let c = if keystone && wall == content::T::WALL {
                     [155., 134., 102.]
                 } else {
                     stone[step]

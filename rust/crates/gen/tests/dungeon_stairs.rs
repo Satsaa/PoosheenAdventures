@@ -153,3 +153,65 @@ fn playable_doors_arrive_on_the_matching_room_and_return_to_the_same_threshold()
         "{doors} doors, {storeys} vertical doors, {irregular} irregular rooms"
     );
 }
+
+#[test]
+fn tunnel_mouths_and_gated_rooms_are_walkable_thresholds_cut_into_a_single_rock_perimeter() {
+    let world = gen::index::generate_world("poosheen", None).unwrap();
+    let rooms = world.dims.iter().filter(|d| d.name.starts_with("Tunnel, "));
+    let mut exits = std::collections::BTreeMap::new();
+    let mut pool_and_stairs = false;
+    for d in rooms {
+        assert!(d.is_portal_room(), "{}", d.name);
+        let mut rock = d
+            .ground
+            .iter()
+            .zip(&d.elev.0)
+            .filter(|(g, _)| **g == T::CAVEWALL);
+        let (_, ceiling) = rock.next().unwrap();
+        assert!(rock.all(|(_, e)| e == ceiling), "extra rim in {}", d.id);
+        assert!(!d.ground.contains(&T::PATH), "exposed corridor in {}", d.id);
+        for o in d.objects.iter().filter(|o| o.to.is_some()) {
+            let at = o.y as usize * d.w + o.x as usize;
+            let outward = match d.wall_door(o).unwrap() {
+                Dir::W => -1,
+                Dir::E => 1,
+                Dir::N => -(d.w as isize),
+                Dir::S => d.w as isize,
+            };
+            let back = at.checked_add_signed(outward).unwrap();
+            let approach = at.checked_add_signed(-outward).unwrap();
+            assert_eq!((d.ground[back], d.solid[back]), (T::CAVEWALL, 1));
+            assert_eq!(
+                (d.solid[at], d.solid[approach], d.elev[at]),
+                (0, 0, d.elev[approach])
+            );
+            let to = o.to.as_ref().unwrap();
+            let other = world.dims.iter().find(|room| room.id == to.dim).unwrap();
+            let mate = other
+                .objects
+                .iter()
+                .find(|door| {
+                    door.x == to.x
+                        && door.y == to.y
+                        && door
+                            .to
+                            .as_ref()
+                            .is_some_and(|p| p.dim == d.id && p.x == o.x && p.y == o.y)
+                })
+                .unwrap();
+            if o.style.as_deref() == Some("exit") {
+                assert_ne!(other.group, d.group);
+                assert_eq!(d.parent, o.to);
+                *exits.entry(d.group.as_ref().unwrap()).or_insert(0) += 1;
+            } else {
+                assert_ne!(other.id, d.id);
+                assert_eq!(other.group, d.group);
+                assert_eq!((&mate.edge_id, &mate.req), (&o.edge_id, &o.req));
+                pool_and_stairs |=
+                    d.ground.contains(&T::WATER) && o.style.as_deref() == Some("stairs-down");
+            }
+        }
+    }
+    assert!(pool_and_stairs && !exits.is_empty());
+    assert!(exits.values().all(|n| *n == 2));
+}

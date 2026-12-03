@@ -239,6 +239,10 @@ pub struct InteriorBP {
 }
 
 impl InteriorBP {
+    pub fn room_portals(&self) -> bool {
+        matches!(self.style, PlaceStyle::Dungeon | PlaceStyle::Cave)
+    }
+
     /// `{ id, name, style, gw, gh, rooms, doors: [], entryRoom: 0, entranceEdge: '' }`
     pub fn new(id: &str, name: &str, style: PlaceStyle, gw: usize, gh: usize, rooms: Vec<RoomBP>) -> Self {
         Self {

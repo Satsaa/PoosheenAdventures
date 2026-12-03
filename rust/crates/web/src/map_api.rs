@@ -290,7 +290,7 @@ impl MapView {
         use crate::map_state::{PlayerFlight, Travel};
         use pcore::types::Dir;
         let mut st = self.0.st.borrow_mut();
-        let Some(d) = st.dim().filter(|d| d.is_dungeon_room()) else { return };
+        let Some(d) = st.dim().filter(|d| d.is_portal_room()) else { return };
         let Some(dir) = d.objects.iter().find(|o| o.x == x && o.y == y && o.to.is_some()).and_then(|o| o.dir) else { return };
         let (dx, dy) = match dir { Dir::W => (1., 0.), Dir::E => (-1., 0.), Dir::N => (0., 1.), Dir::S => (0., -1.) };
         let to = (x + dx, y + dy);

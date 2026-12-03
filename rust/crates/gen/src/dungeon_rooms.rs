@@ -1,4 +1,4 @@
-//! A dungeon is planned on one common grid, then each chamber becomes its own renderable map.
+//! Connected chambers share a plan. Each chamber becomes its own renderable map.
 //! Door pairs retain their plan coordinates until both rooms (or both storeys) have been built.
 use crate::blueprint::InteriorBP;
 use crate::interior_tiles::InteriorTiles;
@@ -47,7 +47,7 @@ impl Rooms {
             let name = &d.regions[ri].name;
             let mut room = new_dim(&frame.id, name, d.kind, frame.w, frame.h, d.sw, d.sh, None);
             room.floor.clone_from(&d.floor);
-            room.group.clone_from(&d.group);
+            room.group = Some(d.group.as_ref().unwrap_or(&bp.id).clone());
             room.parent.clone_from(&d.parent);
             room.region.fill(0);
             let mut region = d.regions[ri].clone();
@@ -56,11 +56,25 @@ impl Rooms {
             room.regions.push(region);
             let indices =
                 (0..room.w * room.h).map(|i| (frame.y + i / frame.w) * d.w + frame.x + i % frame.w);
+            // Each chamber owns its enclosing rock. The shared plan may contain a
+            // higher neighbouring chamber whose wall heights reach into this crop.
+            let wall = content::interior(bp.style).unwrap().wall;
+            let ceiling = indices
+                .clone()
+                .filter(|&j| d.ground[j] != wall)
+                .map(|j| d.elev[j])
+                .max()
+                .unwrap_or(room.regions[0].elev as i8)
+                + 1;
             let mut barriers = indexmap::IndexMap::new();
             let mut anchors = indexmap::IndexMap::new();
             for (i, j) in indices.clone().enumerate() {
                 room.ground[i] = d.ground[j];
-                room.elev[i] = d.elev[j];
+                room.elev[i] = if d.ground[j] == wall {
+                    ceiling
+                } else {
+                    d.elev[j]
+                };
                 room.deco[i] = d.deco[j];
                 room.solid[i] = d.solid[j];
                 if let Some(edge) = it.barriers.get(&j) {
@@ -80,6 +94,13 @@ impl Rooms {
                     o.y -= frame.y as f64;
                     room.objects.push(o);
                 }
+            }
+            if let Some(exit) = room
+                .objects
+                .iter()
+                .find(|o| o.style.as_deref() == Some("exit"))
+            {
+                room.parent.clone_from(&exit.to);
             }
             layers.push(Layer {
                 dim: room,

@@ -227,7 +227,7 @@ fn norm(v: Rgb) -> Rgb {
 }
 
 pub fn interior_style(world: &World, dim: &Dimension) -> String {
-    if dim.is_dungeon_room() { return "dungeon".into(); }
+    if dim.is_portal_room() { return dim.regions[0].biome.clone(); }
     for d in &world.dims {
         for o in &d.objects {
             if o.to.as_ref().is_some_and(|t| t.dim == dim.id) && o.kind == ObjKind::Entrance {

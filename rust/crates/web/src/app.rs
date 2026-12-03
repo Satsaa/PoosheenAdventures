@@ -266,13 +266,13 @@ impl App {
             tab(&d.id, &d.name, "");
         }
         let Some(group) = group.filter(|g| !g.is_empty()) else { return };
-        if let Some(room) = world.dims.iter().find(|d| d.id == *self.dim_id.borrow() && d.is_dungeon_room()) {
+        if let Some(room) = world.dims.iter().find(|d| d.id == *self.dim_id.borrow() && d.is_portal_room()) {
             let b = doc().create_element("button").expect("floor tab");
             let _ = b.set_attribute("type", "button");
             let _ = b.set_attribute("role", "tab");
             let _ = b.set_attribute("data-room", "");
             let _ = b.set_attribute("data-dim", &room.id);
-            dom::set_text(&b, room.floor.as_deref().unwrap_or("Dungeon"));
+            dom::set_text(&b, room.floor.as_deref().filter(|s| !s.is_empty()).unwrap_or(&room.name));
             let _ = b.set_attribute("title", &room.name);
             let _ = tabs.append_with_node_1(&b);
             return;
@@ -295,12 +295,12 @@ impl App {
         *self.dim_id.borrow_mut() = id.to_string();
         let tabs = el("dimTabs");
         let room_tab = tabs.query_selector("[data-room]").ok().flatten();
-        if tabs.dataset().get("group").unwrap_or_default() != dim.group.clone().unwrap_or_default() || dim.is_dungeon_room() != room_tab.is_some() {
+        if tabs.dataset().get("group").unwrap_or_default() != dim.group.clone().unwrap_or_default() || dim.is_portal_room() != room_tab.is_some() {
             self.build_dim_tabs(dim.group.as_deref());
         } else if let Some(b) = room_tab {
             let _ = b.set_attribute("data-dim", &dim.id);
             let _ = b.set_attribute("title", &dim.name);
-            dom::set_text(&b, dim.floor.as_deref().unwrap_or("Dungeon"));
+            dom::set_text(&b, dim.floor.as_deref().filter(|s| !s.is_empty()).unwrap_or(&dim.name));
         }
         self.map.set_dimension(id);
         if let Some((x, y, s)) = at {
@@ -473,7 +473,7 @@ impl App {
         }
         if let (false, Ok(Some(b)), Some(to)) = (flower, self.info.query_selector(".go"), o.to.clone()) {
             let me = self.me.clone();
-            if (o.id.starts_with("door.") || o.id.starts_with("v.")) && world.dims.iter().any(|d| d.id == *self.dim_id.borrow() && d.is_dungeon_room()) {
+            if (o.id.starts_with("door.") || o.id.starts_with("v.")) && world.dims.iter().any(|d| d.id == *self.dim_id.borrow() && d.is_portal_room()) {
                 if let Some(id) = &o.edge_id {
                     let _ = b.set_attribute("data-room-edge", id);
                     self.update_room_door();
