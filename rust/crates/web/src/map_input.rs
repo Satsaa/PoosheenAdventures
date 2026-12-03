@@ -23,7 +23,34 @@ impl Inner {
         (cx - r.left(), cy - r.top())
     }
 
+    /// Inspect a chamber under the zoom anchor when the gesture reaches room scale.
+    /// This is a camera action like selecting a room in the hierarchy.
+    fn inspect_at(&self, px: f64, py: f64, scale: Option<f64>) -> bool {
+        let st = self.st.borrow();
+        if !st.in_room() || st.cam.s >= st.fit_scale() { return false; }
+        let world = st.world.as_ref().unwrap();
+        let (wx, wy) = st.to_world(px, py);
+        let Some((di, x, y)) = st.floor_plan.room_at(world, wx, wy) else { return false };
+        let room = &world.dims[di];
+        let fit = (st.w / room.w as f64).min(st.hh / room.h as f64).max(1.);
+        if scale.is_some_and(|s| s <= st.cam.s || s < fit.min(st.fit_scale()) - 1e-6) { return false; }
+        let id = room.id.clone();
+        let s = scale.unwrap_or(fit).max(fit);
+        let mut cam = Cam { x: x - (px - st.w / 2.) / s, y: y - (py - st.hh / 2.) / s, s };
+        drop(st);
+        (self.inspect_room)(&id);
+        let mut st = self.st.borrow_mut();
+        st.clamp_cam(&mut cam);
+        st.cam = cam;
+        st.target = None;
+        drop(st);
+        self.start();
+        true
+    }
+
     pub(crate) fn zoom_at(&self, px: f64, py: f64, factor: f64, animate: bool) {
+        let next = self.st.borrow().cam.s * factor;
+        if factor > 1. && self.inspect_at(px, py, Some(next)) { return; }
         let mut st = self.st.borrow_mut();
         let base = match st.target {
             Some(t) if animate => t,
@@ -117,6 +144,12 @@ impl Inner {
                 let (mx, my) = ((a.x + b.x) / 2.0, (a.y + b.y) / 2.0);
                 let s = clamp(pinch.s * (d / pinch.d), st.min_s, st.max_s());
                 let (wx, wy) = (pinch.wx, pinch.wy);
+                drop(st);
+                if self.inspect_at(mx, my, Some(s)) {
+                    self.begin_pinch();
+                    return;
+                }
+                let mut st = self.st.borrow_mut();
                 st.cam.s = s;
                 st.cam.x = wx - (mx - st.w / 2.0) / s;
                 st.cam.y = wy - (my - st.hh / 2.0) / s;
@@ -162,6 +195,12 @@ impl Inner {
             let (o, tile) = (st.pick_obj(x, y), st.pick_tile(x, y));
             let obj = o.and_then(|i| st.dim().map(|d| d.objects[i].clone()));
             drop(st);
+            if self.inspect_at(x, y, None) {
+                let mut st = self.st.borrow_mut();
+                st.drag = None;
+                st.last_tap.0 = 0.;
+                return;
+            }
             if let Some(f) = self.on_pick.clone() {
                 f(obj, tile);
             }
@@ -200,6 +239,7 @@ impl Inner {
             2 => 400.0,
             _ => 1.0,
         };
+        self.st.borrow_mut().wheel_snap_after = pcore::env::perf_now() + 180.;
         self.zoom_at(x, y, libm::exp(-clamp(e.delta_y() * unit, -300.0, 300.0) * 0.0016), false);
     }
 }

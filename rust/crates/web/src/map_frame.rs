@@ -280,6 +280,7 @@ impl Inner {
             web_sys::console::error_1(&JsValue::from_str(&e));
         }
         drop(frame);
+        crate::map_floor::draw(ctx, st, &world, &mut lit.src);
         drop(lit_b);
         // coastline of the layer above (underworld) as a faint dashed overlay
         let outline = if st.ghost_on { st.outline_for(di) } else { None };

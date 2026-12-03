@@ -565,6 +565,7 @@ pub fn start_page() {
     crate::gen_worker::prefetch(&crate::app_controls::start_seed(), &settings_json(&load_settings()));
     let canvas: HtmlCanvasElement = by_id("map");
     let app = Rc::new_cyclic(|me: &Weak<App>| {
+        let inspect = me.clone();
         let pick = me.clone();
         let map = create_map_view(
             canvas.clone(),
@@ -586,6 +587,7 @@ pub fn start_page() {
                     }
                 }
             })),
+            Rc::new(move |id| if let Some(app) = inspect.upgrade() { app.show_dim(id, None); }),
         );
         App {
             me: me.clone(),

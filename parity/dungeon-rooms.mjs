@@ -11,11 +11,11 @@ try {
   const page = await browser.newPage({viewport: {width: 1056, height: 768}, reducedMotion: 'reduce'});
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
-  await page.addInitScript(() => {
+  await page.addInitScript(integerZoom => {
     localStorage.setItem('poosheen-worldgen-graphics', JSON.stringify({
-      integerZoom: false, spriteResolution: 32, pins: false, labels: false
+      integerZoom, spriteResolution: 32, pins: false, labels: false
     }));
-  });
+  }, process.env.INTEGER_ZOOM === '1');
   await page.goto(pathToFileURL(resolve(file)).href + '#poosheen');
   await page.waitForFunction(() => window.poosheenRust?.probe?.()[0] > 0, null, {timeout: 120000});
   await page.getByRole('tab', {name: 'Hierarchy', exact: true}).click();
@@ -39,11 +39,12 @@ try {
     await page.mouse.move(cx, cy);
     await map.dispatchEvent('wheel', {clientX: cx, clientY: cy, deltaY: 300, deltaMode: 0});
     const zoomed = scale * Math.exp(-300 * 0.0016);
+    const dx = -70, dy = 45;
     await page.mouse.down();
-    await page.mouse.move(cx - 110, cy + 90, {steps: 3});
+    await page.mouse.move(cx + dx, cy + dy, {steps: 3});
     await page.mouse.up();
-    await map.click({position: {x: box.width / 2 + (x + .5 - width / 2) * zoomed,
-      y: box.height / 2 + (y + .4 - height / 2) * zoomed}});
+    await map.click({position: {x: box.width / 2 + dx + (x + .5 - width / 2) * zoomed,
+      y: box.height / 2 + dy + (y + .4 - height / 2) * zoomed}});
     await page.getByRole('button', {name: action, exact: true}).click();
     await page.waitForFunction(id =>
       document.querySelector('#dimTabs [aria-selected=true]')?.dataset.dim === id, destination);
@@ -51,6 +52,36 @@ try {
     assert.equal(await page.locator('#dimTabs [data-room]').count(), outdoors ? 0 : 1);
   }
   await visit('Temple of Naps', 'over6.d1.r22', 'over6.d1');
+  // The west neighbour starts 16 tiles to the left on the generated floor.
+  // Read the overlay at its centre as well as exercising its actual zoom target.
+  await page.locator('#btnFit').evaluate(b => b.click());
+  await map.scrollIntoViewIfNeeded();
+  const box = await map.boundingBox();
+  const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+  const wheel = (x, y, delta) => map.dispatchEvent('wheel', {clientX: x, clientY: y, deltaY: delta, deltaMode: 0});
+  const fit = Math.min(box.width / 12, box.height / 11);
+  const out = fit * Math.exp(-0.96);
+  await wheel(cx, cy, 300);
+  await wheel(cx, cy, 300);
+  const westX = cx - 14 * out, westY = cy - out;
+  await page.waitForFunction(([x,y]) => {
+    const c = document.querySelector('#map'), b = c.getBoundingClientRect();
+    return c.getContext('2d').getImageData((x-b.left)*c.width/b.width, (y-b.top)*c.height/b.height, 1, 1).data[3] > 200;
+  }, [westX, westY]);
+  if (process.env.FLOOR_SCREENSHOT) await page.locator('.viewport').screenshot({path: process.env.FLOOR_SCREENSHOT});
+  await wheel(westX, westY, -300);
+  await wheel(westX, westY, -300);
+  await selected('over6.d1.r21');
+  // At room fit, a drag must leave the threshold in place.
+  await page.locator('#btnFit').evaluate(b => b.click());
+  await page.mouse.move(cx, cy);
+  await page.mouse.down();
+  await page.mouse.move(cx - 100, cy + 70, {steps: 3});
+  await page.mouse.up();
+  const locked = Math.min(box.width / 16, box.height / 9);
+  await map.click({position: {x: box.width / 2 + 6.5 * locked, y: box.height / 2 - .1 * locked}});
+  await page.getByRole('button', {name: 'Go through', exact: true}).click();
+  await selected('over6.d1');
   await door(12, 11, 1, 4, 'Go through', 'over6.d1.r21');
   await door(16, 9, 14, 4, 'Go through', 'over6.d1');
   await visit('Catacomb of Crumbs', 'over10.d4.r12', 'over10.d4.r12');
@@ -73,8 +104,30 @@ try {
   await door(16, 13, 1, 6, 'Go downstairs', 'over6.tunnel1');
   await door(14, 13, 12, 6, 'Go upstairs', 'over6.tunnel1.r1');
   await door(16, 13, 7, 11, 'Go through', 'over', true);
+  // Test two-finger pullback in a narrow viewport using touch contacts.
+  await page.setViewportSize({width: 430, height: 850});
+  const roomNode = page.locator('.pa-trow[data-node="over6.d1.r22"] .pa-tname').first();
+  await roomNode.evaluate(b => b.click());
+  await selected('over6.d1');
+  await page.locator('#btnFit').evaluate(b => b.click());
+  await map.scrollIntoViewIfNeeded();
+  const mobile = await map.boundingBox();
+  const mx = mobile.x + mobile.width / 2, my = mobile.y + mobile.height / 2;
+  const touch = await page.context().newCDPSession(page);
+  await touch.send('Emulation.setTouchEmulationEnabled', {enabled: true, maxTouchPoints: 2});
+  const contacts = radius => [{id: 1, x: mx - radius, y: my}, {id: 2, x: mx + radius, y: my}];
+  await touch.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: contacts(80)});
+  for (const radius of [65, 50, 35, 20]) {
+    await touch.send('Input.dispatchTouchEvent', {type: 'touchMove', touchPoints: contacts(radius)});
+  }
+  await touch.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []});
+  const tapScale = 0.25 * Math.min(mobile.width / 12, mobile.height / 11);
+  const target = [{x: mx - 14 * tapScale, y: my - tapScale}];
+  await touch.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: target});
+  await touch.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []});
+  await selected('over6.d1.r21');
   assert.deepEqual(errors, []);
-  console.log('Zoomed-out door round trips passed in a dungeon, between storeys, and in a two-mouth cave tunnel.');
+  console.log('Room lock, free floor panning, wheel and touch inspection, and door round trips passed.');
 } finally {
   await browser.close();
 }

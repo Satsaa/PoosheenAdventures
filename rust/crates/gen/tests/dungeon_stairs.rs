@@ -139,6 +139,19 @@ fn playable_doors_arrive_on_the_matching_room_and_return_to_the_same_threshold()
                     (d.solid[landing], d.elev[landing], d.zone[landing]),
                     (0, d.elev[at], d.zone[at])
                 );
+                if d.floor == next.floor {
+                    let here = d.room_origin.as_ref().unwrap();
+                    let there = next.room_origin.as_ref().unwrap();
+                    let dx = there.x + back.x - here.x - o.x;
+                    let dy = there.y + back.y - here.y - o.y;
+                    let aligned = match o.dir.unwrap() {
+                        Dir::W => dx < 0. && dy == 0.,
+                        Dir::E => dx > 0. && dy == 0.,
+                        Dir::N => dy < 0. && dx == 0.,
+                        Dir::S => dy > 0. && dx == 0.,
+                    };
+                    assert!(aligned, "misaligned floor plan {} to {}", d.id, next.id);
+                }
                 if o.id.starts_with("v.") {
                     assert_ne!(d.floor, next.floor);
                     assert_ne!(o.style, back.style);

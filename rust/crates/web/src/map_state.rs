@@ -164,6 +164,7 @@ pub(crate) struct St {
     pub dim: Option<usize>,
     pub metas: HashMap<String, Meta>,
     pub outlines: HashMap<String, Option<Path2d>>,
+    pub floor_plan: crate::map_floor::FloorPlan,
     /// last camera of each dimension (restored when coming back from an interior)
     pub cam_mem: HashMap<String, Cam>,
     pub lay: Option<Layout>,
@@ -196,6 +197,7 @@ pub(crate) struct St {
     pub cam: Cam,
     pub target: Option<Cam>,
     pub min_s: f64,
+    pub wheel_snap_after: f64,
     pub particles: Particles,
     pub reduced: bool,
     pub hover: Option<usize>,
@@ -247,10 +249,18 @@ impl St {
         self.dim().is_some_and(Dimension::is_portal_room)
     }
     pub fn minimum_scale(&self) -> f64 {
-        self.fit_scale() * 0.3
+        let room_min = self.fit_scale() * 0.3;
+        if !self.in_room() { return room_min; }
+        let (x0, x1, y0, y1) = self.floor_plan.bounds;
+        room_min.min(0.9 * (self.w / (x1 - x0)).min(self.hh / (y1 - y0)))
+    }
+    /// Ease from the chamber bounds to free floor inspection over the first part of a pullback.
+    pub fn floor_reveal(&self, scale: f64) -> f64 {
+        let t = ((1. - scale / self.fit_scale()) / 0.20).clamp(0., 1.);
+        t * t * (3. - 2. * t)
     }
     pub fn max_s(&self) -> f64 {
-        MAX_ZOOM.max(self.min_s * 1.5)
+        if self.in_room() { MAX_ZOOM.max(self.fit_scale() * 2.) } else { MAX_ZOOM.max(self.min_s * 1.5) }
     }
     pub fn sx(&self, wx: f64) -> f64 {
         (wx - self.cam.x) * self.cam.s + self.w / 2.0
@@ -267,8 +277,10 @@ impl St {
         // the world may cover as little as ~10% of the view: the centre can go 80% of a half-view past each edge
         let (hw, hh) = (self.w / 2.0 / c.s, self.hh / 2.0 / c.s);
         if self.in_room() {
-            c.x = room_axis(c.x, x0, x1, hw);
-            c.y = room_axis(c.y, y0, y1, hh);
+            let reveal = self.floor_reveal(c.s);
+            let (left, right, top, bottom) = self.floor_plan.bounds;
+            c.x = room_axis(c.x, x0, x1, hw, left, right, reveal);
+            c.y = room_axis(c.y, y0, y1, hh, top, bottom, reveal);
             return;
         }
         c.x = clamp(c.x, x0 - hw * 0.8, x1 + hw * 0.8);
@@ -375,7 +387,7 @@ impl St {
     }
     /// integer zoom: whole device pixels (and whole internal pixels) per source pixel once >= 1
     pub fn snap_scale(&self, sc: f64) -> f64 {
-        if !self.g.integer_zoom {
+        if !self.g.integer_zoom || (self.in_room() && sc <= self.fit_scale()) {
             return sc;
         }
         let n = (sc * self.dpr) / 16.0;
@@ -384,27 +396,34 @@ impl St {
         }
         let m = self.int_div();
         let n2 = m.max((n / m + 0.5).floor() * m);
-        clamp((n2 * 16.0) / self.dpr, self.min_s, self.max_s().max((m * 16.0) / self.dpr))
+        let floor = if self.in_room() { self.fit_scale() } else { self.min_s };
+        clamp((n2 * 16.0) / self.dpr, floor, self.max_s().max((m * 16.0) / self.dpr))
     }
 }
 
 /// Show the player as centrally as the room edges allow. Letterbox the shorter axis.
-fn room_axis(player: f64, start: f64, end: f64, half_view: f64) -> f64 {
-    if half_view * 2.0 >= end - start {
-        (start + end) / 2.0
-    } else {
-        player.clamp(start + half_view, end - half_view)
-    }
+fn room_axis(at: f64, start: f64, end: f64, half_view: f64, floor_start: f64, floor_end: f64, reveal: f64) -> f64 {
+    let centre = (start + end) / 2.;
+    let locked_start = (start + half_view).min(centre);
+    let locked_end = (end - half_view).max(centre);
+    let left = locked_start + (floor_start - half_view * 0.5 - locked_start) * reveal;
+    let right = locked_end + (floor_end + half_view * 0.5 - locked_end) * reveal;
+    at.clamp(left, right)
 }
 
 #[cfg(test)]
 mod room_camera {
     use super::*;
+
     #[test]
-    fn stays_inside_room_or_centres_spare_space() {
-        assert_eq!(room_axis(0., 0., 12., 3.), 3.);
-        assert_eq!(room_axis(11., 0., 12., 3.), 9.);
-        assert_eq!(room_axis(7., 0., 12., 3.), 7.);
-        assert_eq!(room_axis(1., 0., 12., 9.), 6.);
+    fn pan_bounds_open_continuously_from_room_to_floor() {
+        let camera = |at, half_view, reveal| room_axis(at, 0., 12., half_view, -16., 40., reveal);
+        assert_eq!(camera(-100., 3., 0.), 3.);
+        assert_eq!(camera(100., 3., 0.), 9.);
+        assert_eq!(camera(7., 3., 0.), 7.);
+        assert_eq!(camera(1., 9., 0.), 6.);
+        assert_eq!(camera(-100., 10., 1.), -21.);
+        assert_eq!(camera(100., 10., 1.), 45.);
+        assert_eq!(camera(-100., 10., 0.5), -7.5);
     }
 }

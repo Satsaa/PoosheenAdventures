@@ -28,6 +28,7 @@ pub struct Inner {
     pub(crate) ctx: CanvasRenderingContext2d,
     pub(crate) st: RefCell<St>,
     pub(crate) lit: RefCell<Option<LitRenderer<EngineSources>>>,
+    pub(crate) inspect_room: Rc<dyn Fn(&str)>,
     pub(crate) on_pick: Option<PickFn>,
     rm: Option<MediaQueryList>,
 }
@@ -37,7 +38,7 @@ pub struct Inner {
 pub struct MapView(pub(crate) Rc<Inner>);
 
 /// `createMapView(canvas, opts)`
-pub fn create_map_view(canvas: HtmlCanvasElement, on_pick: Option<PickFn>) -> MapView {
+pub fn create_map_view(canvas: HtmlCanvasElement, on_pick: Option<PickFn>, inspect_room: Rc<dyn Fn(&str)>) -> MapView {
     let ctx: CanvasRenderingContext2d = canvas.get_context("2d").ok().flatten().expect("2d context unavailable").unchecked_into();
     dom::set_style(&canvas, "touch-action", "none");
     dom::set_style(&canvas, "user-select", "none");
@@ -52,6 +53,7 @@ pub fn create_map_view(canvas: HtmlCanvasElement, on_pick: Option<PickFn>) -> Ma
         aim: None,
         metas: HashMap::new(),
         outlines: HashMap::new(),
+        floor_plan: Default::default(),
         cam_mem: HashMap::new(),
         lay: None,
         ghost_on: false,
@@ -78,6 +80,7 @@ pub fn create_map_view(canvas: HtmlCanvasElement, on_pick: Option<PickFn>) -> Ma
         cam: Cam { x: 0.0, y: 0.0, s: 16.0 },
         target: None,
         min_s: 4.0,
+        wheel_snap_after: 0.,
         particles: Particles::new(),
         reduced,
         hover: None,
@@ -94,7 +97,7 @@ pub fn create_map_view(canvas: HtmlCanvasElement, on_pick: Option<PickFn>) -> Ma
         pinch: None,
         last_tap: (0.0, 0.0, 0.0),
     };
-    let inner = Rc::new_cyclic(|me| Inner { me: me.clone(), canvas, ctx, st: RefCell::new(st), lit: RefCell::new(None), on_pick, rm });
+    let inner = Rc::new_cyclic(|me| Inner { me: me.clone(), canvas, ctx, st: RefCell::new(st), lit: RefCell::new(None), on_pick, inspect_room, rm });
     let mv = MapView(inner);
     if let Some(m) = mv.0.rm.clone() {
         let me = mv.0.me.clone();
@@ -155,7 +158,7 @@ impl Inner {
                     st.target = None;
                 }
             }
-            if st.g.integer_zoom && st.pinch.is_none() && st.target.is_none() && st.dim.is_some() {
+            if st.g.integer_zoom && now >= st.wheel_snap_after && st.pinch.is_none() && st.target.is_none() && st.dim.is_some() {
                 let sn = st.snap_scale(st.cam.s);
                 if (sn - st.cam.s).abs() > 1e-4 {
                     if st.reduced {
@@ -252,6 +255,7 @@ impl Inner {
             st.cam_mem.insert(id, c);
         }
         let d = &world.dims[di];
+        st.floor_plan = crate::map_floor::FloorPlan::for_room(&world, d);
         st.dim = Some(di);
         st.flight = None;
         st.aim = None;

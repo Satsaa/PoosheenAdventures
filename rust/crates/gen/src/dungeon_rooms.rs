@@ -46,6 +46,7 @@ impl Rooms {
             };
             let name = &d.regions[ri].name;
             let mut room = new_dim(&frame.id, name, d.kind, frame.w, frame.h, d.sw, d.sh, None);
+            room.room_origin = Some(pcore::types::Xy { x: frame.x as f64, y: frame.y as f64 });
             room.floor.clone_from(&d.floor);
             room.group = Some(d.group.as_ref().unwrap_or(&bp.id).clone());
             room.parent.clone_from(&d.parent);

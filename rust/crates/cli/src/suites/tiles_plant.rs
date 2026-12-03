@@ -186,6 +186,7 @@ fn sketch(rows: &[String], kind: DimKind) -> Dimension {
         parent: None,
         group: None,
         floor: None,
+        room_origin: None,
     };
     for (y, row) in rows.iter().enumerate() {
         for (x, ch) in row.chars().enumerate() {

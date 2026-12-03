@@ -237,7 +237,7 @@ pub(crate) fn evict(stamps: &[(usize, u64)], bytes: usize, now: u64) -> Vec<usiz
     old.into_iter().take(stamps.len() - keep).map(|s| s.0).collect()
 }
 
-fn canvas_of(rgba: &[u8], w: usize, h: usize) -> Option<HtmlCanvasElement> {
+pub(crate) fn canvas_of(rgba: &[u8], w: usize, h: usize) -> Option<HtmlCanvasElement> {
     let canvas: HtmlCanvasElement = crate::dom::doc().create_element("canvas").ok()?.unchecked_into();
     canvas.set_width(w as u32);
     canvas.set_height(h as u32);

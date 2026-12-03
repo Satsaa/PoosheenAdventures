@@ -182,7 +182,8 @@ impl MapView {
         if st.dim.is_none() {
             return;
         }
-        let mut tt = Cam { x: x + 0.5, y: y + 0.5 - st.tile_elev_y(x, y), s: zoom.unwrap_or_else(|| st.cam.s.max(32.0)) };
+        let minimum = if st.in_room() { st.fit_scale() } else { 32. };
+        let mut tt = Cam { x: x + 0.5, y: y + 0.5 - st.tile_elev_y(x, y), s: zoom.unwrap_or_else(|| st.cam.s.max(minimum)) };
         st.clamp_cam(&mut tt);
         if st.reduced || st.in_room() {
             st.cam = tt;

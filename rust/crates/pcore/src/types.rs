@@ -496,6 +496,8 @@ pub struct Dimension {
     /** floors of one building: the id of its entrance floor, and this floor's short name ("1F", "B2") */
     pub group: Option<DimId>,
     pub floor: Option<String>,
+    /// Top-left tile of this chamber in the generated floor plan.
+    pub room_origin: Option<Xy>,
 }
 
 impl Dimension {
