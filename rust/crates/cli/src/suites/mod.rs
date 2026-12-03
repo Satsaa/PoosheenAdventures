@@ -9,6 +9,7 @@ mod dungeon;
 mod features;
 mod features_run;
 mod logic;
+mod moves;
 mod render;
 mod render_world;
 mod rivers;
@@ -74,6 +75,7 @@ pub const SUITES: &[Suite] = &[
     Suite { name: "tiles", seeds: 120, run: tiles::run },
     Suite { name: "render", seeds: 30, run: render::run },
     Suite { name: "stats", seeds: 150, run: stats::run },
+    Suite { name: "moves", seeds: 100, run: moves::run },
 ];
 
 pub fn suite(name: &str) -> Option<&'static Suite> {

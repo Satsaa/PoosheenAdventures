@@ -9,7 +9,6 @@ use crate::ui::panels::{create_panels, Panels};
 use crate::ui::shared::Sel;
 use crate::ui::tab::{PanelCallbacks, Progress};
 use canon::serde_json::Value;
-use pcore::items::ItemId;
 use pcore::req::fmt_req;
 use pcore::settings::{normalize_settings, GenSettings};
 use pcore::types::{DimKind, MapObject, Req, World};
@@ -62,7 +61,7 @@ pub struct App {
     pub(crate) hours: Cell<f64>,
     pub(crate) clock: Cell<i32>,
     pub(crate) canvas: HtmlCanvasElement,
-    info: HtmlElement,
+    pub(crate) info: HtmlElement,
     pub(crate) sphere: HtmlInputElement,
     pub(crate) map: MapView,
     pub(crate) panels: OnceCell<Panels>,
@@ -327,7 +326,7 @@ impl App {
             .collect();
         el("gained").set_inner_html(&if names.is_empty() { "Nothing new to pick up".into() } else { format!("Found: {}", names.join(", ")) });
         self.push_state();
-        self.update_hookshot();
+        self.update_moves();
         self.update_room_door();
         self.panels().set_state(state);
         self.summarise();
@@ -344,19 +343,7 @@ impl App {
         dom::set_text(&el("btnPlay"), "▶");
     }
 
-    // ------------------------------------------------------------------ info card
-    fn update_hookshot(&self) {
-        if let Ok(Some(button)) = self.info.query_selector(".hookshot") {
-            let owned = self.state().inv.get(ItemId::Hookshot.name()).copied().unwrap_or(0.0) > 0.0;
-            button.unchecked_ref::<web_sys::HtmlButtonElement>().set_disabled(!owned);
-            if !owned && self.map.cancel_aim(Some(crate::map_state::Crossing::Hookshot)) {
-                if let Ok(Some(hint)) = self.info.query_selector(".aim-hint") {
-                    hint.set_text_content(Some("Collect the Hookshot in the playthrough to use it here."));
-                }
-            }
-        }
-    }
-
+    // ------------------------------------------------------------------ info card (moves: `app_moves`)
     fn update_room_door(&self) {
         use crate::ui::shared::{req_status, Status};
         let Ok(Some(button)) = self.info.query_selector(".go[data-room-edge]") else { return };
@@ -409,9 +396,9 @@ impl App {
             quote = format!("<p><q>{}</q></p>", esc(&st.line));
         }
         let dl: String = rows.iter().map(|(k, v)| format!("<dt>{k}</dt><dd>{v}</dd>")).collect();
-        let flower = o.is_launch_flower();
-        let go = if flower {
-            "<button type=\"button\" class=\"btn small primary go\">Burrow into flower</button>"
+        let moves = self.card_moves(o);
+        let go = if let Some(mv) = moves.launch {
+            &format!("<button type=\"button\" class=\"btn small primary go\">{}</button>", esc(mv.def().start))
         } else if o.to.is_some() && render::water::is_waterfall(o) {
             "<button type=\"button\" class=\"btn small primary go\">Descend waterfall</button>"
         } else if o.to.is_some() && o.style.as_deref() == Some("stairs-up") {
@@ -419,34 +406,9 @@ impl App {
         } else if o.to.is_some() && o.style.as_deref() == Some("stairs-down") {
             "<button type=\"button\" class=\"btn small primary go\">Go downstairs</button>"
         } else if o.to.is_some() { "<button type=\"button\" class=\"btn small primary go\">Go through</button>" } else { "" };
-        let origin = flower.then(|| self.map.player_hook_origin((o.x, o.y))).flatten();
-        let hook = if origin.is_some() {
-            "<button type=\"button\" class=\"btn small hookshot\" title=\"Requires the Hookshot in this playthrough step\">Hookshot into this flower</button>"
-        } else { "" };
-        let hint = if flower && origin.is_none() { "Select nearby ground to aim the Hookshot at this flower." } else { "" };
-        self.info.set_inner_html(&format!("<button type=\"button\" class=\"btn small close\" aria-label=\"Close\">×</button><h3>{}</h3>{quote}<dl>{dl}</dl>{go}{hook}<span class=\"aim-hint\" role=\"status\">{hint}</span>", esc(&o.label)));
+        self.info.set_inner_html(&format!("<button type=\"button\" class=\"btn small close\" aria-label=\"Close\">×</button><h3>{}</h3>{quote}<dl>{dl}</dl>{go}{}<span class=\"aim-hint\" role=\"status\">{}</span>", esc(&o.label), moves.hook, esc(&moves.hint)));
         self.info.set_hidden(false);
-        if let (Some(from), Ok(Some(button))) = (origin, self.info.query_selector(".hookshot")) {
-            self.update_hookshot();
-            let (to, me) = ((o.x, o.y), self.me.clone());
-            dom::listen(&button, "click", move |_| {
-                if let Some(a) = me.upgrade() {
-                    a.map.aim(from, crate::map_state::Crossing::Hookshot);
-                    if let Some(crate::map_state::AimPick::Entered(_)) = a.map.land_at(Some(to)) {
-                        if let Ok(Some(hook)) = a.info.query_selector(".hookshot") { hook.remove(); }
-                        a.launch_from(to);
-                    }
-                }
-            });
-        }
-        if flower {
-            if let Ok(Some(button)) = self.info.query_selector(".go") {
-                let (from, me) = ((o.x, o.y), self.me.clone());
-                dom::listen(&button, "click", move |_| {
-                    if let Some(a) = me.upgrade() { a.launch_from(from); }
-                });
-            }
-        }
+        self.wire_card_moves(o, &moves);
         let me = self.me.clone();
         if let Ok(Some(c)) = self.info.query_selector(".close") {
             dom::listen(&c, "click", move |_| {
@@ -455,7 +417,7 @@ impl App {
                 }
             });
         }
-        if let (false, Ok(Some(b)), Some(to)) = (flower, self.info.query_selector(".go"), o.to.clone()) {
+        if let (None, Ok(Some(b)), Some(to)) = (moves.launch, self.info.query_selector(".go"), o.to.clone()) {
             let me = self.me.clone();
             if (o.id.starts_with("door.") || o.id.starts_with("v.")) && world.dims.iter().any(|d| d.id == *self.dim_id.borrow() && d.is_room_floor()) {
                 if let Some(id) = &o.edge_id {
@@ -484,37 +446,6 @@ impl App {
             }
         });
         self.panels().select(Some(Sel { loc: zone, check_id: o.check_id.clone(), edge_id: o.edge_id.clone(), npc_id: o.npc_id.clone() }), false);
-    }
-
-    fn launch_from(&self, flower: (f64, f64)) {
-        self.map.aim(flower, crate::map_state::Crossing::Flower);
-        if let Ok(Some(hint)) = self.info.query_selector(".aim-hint") {
-            hint.set_text_content(Some(&format!("Inside the flower. Choose a landing within {} tiles.", gen::flowers::FLOWER_RANGE)));
-        }
-    }
-
-    fn show_hookshot_origin(&self, from: (f64, f64)) {
-        self.info.set_inner_html("<button type=\"button\" class=\"btn small close\" aria-label=\"Close\">×</button><h3>Hookshot position</h3><button type=\"button\" class=\"btn small primary hookshot\" title=\"Requires the Hookshot in this playthrough step\">Aim Hookshot from here</button><span class=\"aim-hint\" role=\"status\"></span>");
-        self.info.set_hidden(false);
-        self.panels().select(None, false);
-        self.update_hookshot();
-        if let Ok(Some(button)) = self.info.query_selector(".hookshot") {
-            let me = self.me.clone();
-            dom::listen(&button, "click", move |_| {
-                if let Some(a) = me.upgrade() {
-                    a.map.aim(from, crate::map_state::Crossing::Hookshot);
-                    if let Ok(Some(hint)) = a.info.query_selector(".aim-hint") {
-                        hint.set_text_content(Some(&format!("Choose a highlighted flower within {} tiles. It will pull you inside.", gen::flowers::HOOKSHOT_RANGE)));
-                    }
-                }
-            });
-        }
-        if let Ok(Some(close)) = self.info.query_selector(".close") {
-            let me = self.me.clone();
-            dom::listen(&close, "click", move |_| {
-                if let Some(a) = me.upgrade() { a.hide_info(); }
-            });
-        }
     }
 
     pub(crate) fn hide_info(&self) {
@@ -557,14 +488,17 @@ pub fn start_page() {
                     use crate::map_state::AimPick;
                     match a.map.land_at(tile) {
                         Some(AimPick::Landed) => a.hide_info(),
-                        Some(AimPick::Entered(flower)) => {
-                            a.show_info(&flower);
-                            a.launch_from((flower.x, flower.y));
+                        Some(AimPick::Entered(anchor)) => {
+                            a.show_info(&anchor);
+                            a.enter_anchor(&anchor);
                         }
                         Some(AimPick::Miss) => {}
                         None => match (obj, tile) {
                             (Some(o), _) => a.show_info(&o),
-                            (_, Some(from)) if a.map.can_hook_flower(from) => a.show_hookshot_origin(from),
+                            (_, Some(from)) => match a.map.move_on_foot(from) {
+                                Some(mv) => a.show_move_origin(from, mv),
+                                None => a.hide_info(),
+                            },
                             _ => a.hide_info(),
                         }
                     }

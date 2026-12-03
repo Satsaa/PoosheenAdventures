@@ -201,16 +201,16 @@ impl Inner {
             let fog = st.obj_fogged(o);
             vis.push(Vis { o: oi, x, y, fog, done, a: fa, act });
         }
-        if let Some(aim) = st.aim.as_ref().filter(|a| a.crossing == crate::map_state::Crossing::Hookshot) {
+        // aiming on foot: the player stands where the move starts
+        if let Some(aim) = st.aim.as_ref().filter(|a| a.mv.def().from == content::Spot::Floor) {
             let (x, y) = aim.from;
             actors.push(Actor { kind: CreatureId::Hero.name().into(), x, y, tile: y * d.w as f64 + x,
                 dir: Dir::S, clip: Clip::Idle, at: st.t, tint: [1.0; 3], e: 1.0, alpha: 1.0 });
         } else if let Some(flight) = &st.flight {
-            use crate::map_state::{Crossing, Travel};
+            use crate::map_state::Travel;
             let (duration, height) = match &flight.travel {
                 Travel::Door => (0.18, 0.0),
-                Travel::Aimed(Crossing::Flower) => (0.75, 1.0),
-                Travel::Aimed(Crossing::Hookshot) => (0.35, 0.0),
+                Travel::Aimed(mv) => (mv.def().flight.secs, mv.def().flight.arc),
                 Travel::Waterfall(path) => ((path.len() as f64 * 0.10).clamp(0.35, 1.8), 0.0),
             };
             let u = if st.reduced || !st.g.animation { 1.0 } else { ((st.t - flight.start) / duration).clamp(0.0, 1.0) };
@@ -229,7 +229,7 @@ impl Inner {
             actors.push(Actor {
                 kind: CreatureId::Hero.name().into(), x, y: y - height * 4.0 * u * (1.0 - u),
                 tile, dir, clip: if flight.travel == Travel::Door && u < 1.0 { Clip::Walk } else { Clip::Idle }, at: st.t,
-                tint: [1.0; 3], e: 1.0, alpha: if flight.travel == Travel::Aimed(Crossing::Hookshot) { 1.0 - u.powi(6) } else { 1.0 },
+                tint: [1.0; 3], e: 1.0, alpha: if matches!(flight.travel, Travel::Aimed(mv) if mv.def().flight.fades) { 1.0 - u.powi(6) } else { 1.0 },
             });
         }
         let mut fresh = 0.0;

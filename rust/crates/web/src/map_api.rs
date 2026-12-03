@@ -5,7 +5,9 @@ use crate::dom::win;
 use crate::map_state::{Cam, Fade, MapState};
 use crate::map_view::MapView;
 use pcore::rng::hash_str;
-use pcore::types::{DimKind, World};
+use content::{MoveId, Spot, MOVES};
+use gen::reach::{holds, play_reach};
+use pcore::types::{DimKind, MapObject, World};
 use render::compose::layout;
 use render::graphics::{gfx, GraphicsSettings};
 use render::lights::sun_at;
@@ -200,40 +202,47 @@ impl MapView {
         i.start();
     }
 
-    pub(crate) fn can_hook_flower(&self, from: (f64, f64)) -> bool {
-        self.0.st.borrow().dim().is_some_and(|d| !crossing_targets(d, from, crate::map_state::Crossing::Hookshot).is_empty())
+    /// The first move of the registry the player could aim on foot from `from`, if any.
+    pub(crate) fn move_on_foot(&self, from: (f64, f64)) -> Option<MoveId> {
+        let st = self.0.st.borrow();
+        let d = st.dim()?;
+        MOVES.iter().find(|mv| mv.from == Spot::Floor && !play_reach(d, mv, from).is_empty()).map(|mv| mv.id)
     }
 
-    pub(crate) fn player_hook_origin(&self, flower: (f64, f64)) -> Option<(f64, f64)> {
-        use crate::map_state::{Crossing, Travel};
+    /// Where the player stands (the end of their last move, else the start), if a move landing on
+    /// `o` can take them there from it: that move and that place.
+    pub(crate) fn player_move_into(&self, o: &MapObject) -> Option<(MoveId, (f64, f64))> {
+        use crate::map_state::Travel;
         let st = self.0.st.borrow();
         let d = st.dim()?;
         let from = match st.flight.as_ref() {
-            Some(flight) if flight.travel != Travel::Aimed(Crossing::Hookshot) => flight.to,
-            Some(_) => return None,
+            // inside an anchor: the player has to come out first
+            Some(flight) if matches!(flight.travel, Travel::Aimed(m) if m.def().lands != Spot::Floor) => return None,
+            Some(flight) => flight.to,
             None => d.objects.iter().find(|o| o.kind == pcore::types::ObjKind::Start).map(|o| (o.x, o.y))?,
         };
-        let target = flower.1 as usize * d.w + flower.0 as usize;
-        crossing_targets(d, from, Crossing::Hookshot).contains(&target).then_some(from)
+        let target = o.y as usize * d.w + o.x as usize;
+        MOVES.iter().find(|mv| holds(o, mv.lands) && play_reach(d, mv, from).contains(&target)).map(|mv| (mv.id, from))
     }
 
-    pub(crate) fn aim(&self, from: (f64, f64), crossing: crate::map_state::Crossing) {
-        use crate::map_state::Aim;
+    pub(crate) fn aim(&self, from: (f64, f64), mv: MoveId) {
+        use crate::map_state::{Aim, Travel};
         let mut st = self.0.st.borrow_mut();
         let Some(d) = st.dim() else { return };
-        let targets = crossing_targets(d, from, crossing);
-        if crossing == crate::map_state::Crossing::Flower && !st.flight.as_ref()
-            .is_some_and(|f| f.travel == crate::map_state::Travel::Aimed(crate::map_state::Crossing::Hookshot) && f.to == from) {
+        let targets = play_reach(d, mv.def(), from);
+        // a move from an anchor keeps the flight that just landed the player in it
+        let start = mv.def().from;
+        if start != Spot::Floor && !st.flight.as_ref().is_some_and(|f| matches!(f.travel, Travel::Aimed(m) if m.def().lands == start) && f.to == from) {
             st.flight = None;
         }
-        st.aim = Some(Aim { from, crossing, targets });
+        st.aim = Some(Aim { from, mv, targets });
         drop(st);
         self.0.start();
     }
 
-    pub(crate) fn cancel_aim(&self, crossing: Option<crate::map_state::Crossing>) -> bool {
+    pub(crate) fn cancel_aim(&self, mv: Option<MoveId>) -> bool {
         let mut st = self.0.st.borrow_mut();
-        if st.aim.as_ref().is_some_and(|aim| crossing.is_none() || crossing == Some(aim.crossing)) {
+        if st.aim.as_ref().is_some_and(|aim| mv.is_none() || mv == Some(aim.mv)) {
             st.aim = None;
             return true;
         }
@@ -241,24 +250,24 @@ impl MapView {
     }
 
     pub(crate) fn land_at(&self, tile: Option<(f64, f64)>) -> Option<crate::map_state::AimPick> {
-        use crate::map_state::{AimPick, Crossing, PlayerFlight, Travel};
+        use crate::map_state::{AimPick, PlayerFlight, Travel};
         let mut st = self.0.st.borrow_mut();
         let aim = st.aim.as_ref()?;
         let d = st.dim()?;
         let Some(to) = tile else { return Some(AimPick::Miss) };
         if !aim.targets.contains(&(to.1 as usize * d.w + to.0 as usize)) { return Some(AimPick::Miss); }
-        if aim.crossing == Crossing::Flower && !st.reduced && st.g.animation && st.flight.as_ref()
-            .is_some_and(|f| f.travel == Travel::Aimed(Crossing::Hookshot) && f.to == aim.from && st.t - f.start < 0.35) {
+        // not while still being pulled into the anchor this move starts from
+        let start = aim.mv.def().from;
+        if start != Spot::Floor && !st.reduced && st.g.animation && st.flight.as_ref().is_some_and(|f| {
+            matches!(f.travel, Travel::Aimed(m) if m.def().lands == start && st.t - f.start < m.def().flight.secs) && f.to == aim.from
+        }) {
             return Some(AimPick::Miss);
         }
-        let picked = match aim.crossing {
-            Crossing::Flower => AimPick::Landed,
-            Crossing::Hookshot => {
-                let flower = d.objects.iter().find(|o| o.is_launch_flower() && (o.x, o.y) == to)?;
-                AimPick::Entered(flower.clone())
-            }
+        let picked = match aim.mv.def().lands {
+            Spot::Floor => AimPick::Landed,
+            spot => AimPick::Entered(d.objects.iter().find(|o| holds(o, spot) && (o.x, o.y) == to)?.clone()),
         };
-        st.flight = Some(PlayerFlight { from: aim.from, to, travel: Travel::Aimed(aim.crossing), start: st.t });
+        st.flight = Some(PlayerFlight { from: aim.from, to, travel: Travel::Aimed(aim.mv), start: st.t });
         st.aim = None;
         drop(st);
         self.focus(to.0, to.1, None);
@@ -366,42 +375,15 @@ impl MapView {
     }
 }
 
-fn crossing_targets(d: &pcore::types::Dimension, from: (f64, f64), crossing: crate::map_state::Crossing) -> Vec<usize> {
-    use crate::map_state::Crossing;
-    use pcore::types::ObjKind;
-    if from.0 < 0.0 || from.1 < 0.0 || from.0 >= d.w as f64 || from.1 >= d.h as f64 {
-        return Vec::new();
-    }
-    let i = from.1 as usize * d.w + from.0 as usize;
-    if d.solid[i] != 0 { return Vec::new(); }
-    let range = match crossing {
-        Crossing::Flower => gen::flowers::FLOWER_RANGE,
-        Crossing::Hookshot => gen::flowers::HOOKSHOT_RANGE,
-    };
-    let gate_objects = d.objects.iter().filter(|o| o.kind == ObjKind::Gate)
-        .map(|o| o.y as usize * d.w + o.x as usize);
-    let gates: std::collections::HashSet<_> = d.gate_tiles.iter().flatten().copied().chain(gate_objects).collect();
-    let mut targets = gen::flowers::landings(d, i, range, |j| {
-        gates.contains(&j) || (d.solid[j] == 0 && d.zone[j] != d.zone[i])
-    });
-    if crossing == Crossing::Hookshot {
-        let flowers: std::collections::HashSet<_> = d.objects.iter().filter(|o| o.is_launch_flower())
-            .map(|o| o.y as usize * d.w + o.x as usize).collect();
-        targets.retain(|j| flowers.contains(j));
-    }
-    targets
-}
-
 #[cfg(test)]
 mod flower_tests {
     use super::*;
-    use crate::map_state::Crossing;
     use content::T;
     use gen::tile_util::{map_obj, new_dim};
     use pcore::types::{DimKind, ObjKind};
 
     #[test]
-    fn grapple_terminates_in_a_flower_and_the_next_launch_uses_flower_range() {
+    fn grapple_terminates_in_a_flower_in_a_straight_line_and_the_next_launch_uses_flower_range() {
         let mut d = new_dim("test", "test", DimKind::Underworld, 8, 3, 1, 1, None);
         d.ground.fill(T::FLOATSTONE);
         d.region.fill(0);
@@ -410,13 +392,23 @@ mod flower_tests {
         let mut flower = map_obj("flower", ObjKind::Entrance, 5, 1, "Launch flower");
         flower.style = Some("launch-flower".into());
         d.objects.push(flower);
+        let hookshot = MoveId::Hookshot.def();
         let from = (0.0, 1.0);
         let flower_tile = d.w + 5;
-        assert_eq!(crossing_targets(&d, from, Crossing::Hookshot), [flower_tile]);
-        let landings = crossing_targets(&d, (5.0, 1.0), Crossing::Flower);
+        assert_eq!(play_reach(&d, hookshot, from), [flower_tile]);
+        // cardinal rays only: one row up or down is out of line, a column through it is in line
+        assert!(play_reach(&d, hookshot, (1.0, 0.0)).is_empty() && play_reach(&d, hookshot, (1.0, 2.0)).is_empty());
+        assert_eq!(play_reach(&d, hookshot, (5.0, 0.0)), [flower_tile]);
+        let landings = play_reach(&d, MoveId::LaunchFlower.def(), (5.0, 1.0));
         assert!(landings.contains(&(d.w + 1)));
         assert!(!landings.contains(&d.w));
-        d.gate_tiles = Some(vec![d.w+2]);
-        assert!(crossing_targets(&d, from, Crossing::Hookshot).is_empty());
+        // a launch starts only inside the flower
+        assert!(play_reach(&d, MoveId::LaunchFlower.def(), (4.0, 1.0)).is_empty());
+        d.gate_tiles = Some(vec![d.w + 2]);
+        assert!(play_reach(&d, hookshot, from).is_empty());
+        // logic zones do not stop a move: the generator makes the logic agree with the map instead
+        d.gate_tiles = None;
+        d.zone[flower_tile] = 1;
+        assert_eq!(play_reach(&d, hookshot, from), [flower_tile]);
     }
 }

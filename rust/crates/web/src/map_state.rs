@@ -124,12 +124,6 @@ impl Meta {
     }
 }
 
-#[derive(Clone, Copy, PartialEq)]
-pub(crate) enum Crossing {
-    Flower,
-    Hookshot,
-}
-
 pub(crate) enum AimPick {
     Miss,
     Landed,
@@ -139,7 +133,8 @@ pub(crate) enum AimPick {
 #[derive(PartialEq)]
 pub(crate) enum Travel {
     Door,
-    Aimed(Crossing),
+    /// a move of the registry (`content::moves`)
+    Aimed(content::MoveId),
     Waterfall(Vec<(f64, f64)>),
 }
 
@@ -152,7 +147,7 @@ pub(crate) struct PlayerFlight {
 
 pub(crate) struct Aim {
     pub from: (f64, f64),
-    pub crossing: Crossing,
+    pub mv: content::MoveId,
     pub targets: Vec<usize>,
 }
 

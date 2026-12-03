@@ -1,5 +1,6 @@
 use content::T;
-use gen::flowers::{landings, FLOWER_RANGE};
+use content::MoveId;
+use gen::reach::play_reach;
 use gen::index::generate_world;
 use pcore::types::DimKind;
 
@@ -39,10 +40,7 @@ fn flower_edges(d: &pcore::types::Dimension, zone: i32) -> Vec<std::collections:
         if d.zone[i] != zone {
             continue;
         }
-        let targets = landings(d, i, FLOWER_RANGE, |j| {
-            d.gate_tiles.as_deref().is_some_and(|tiles| tiles.contains(&j)) || d.solid[j] == 0 && d.zone[j] != zone
-        });
-        for j in targets {
+        for j in play_reach(d, MoveId::LaunchFlower.def(), (f.x, f.y)).into_iter().filter(|&j| d.zone[j] == zone) {
             if walking_area[i] != walking_area[j] {
                 flights[walking_area[i]].insert(walking_area[j]);
             }
@@ -182,9 +180,8 @@ fn generated_flowers_are_local_features_with_multiple_reachable_landings() {
             }
             for f in d.objects.iter().filter(|f| f.is_launch_flower()) {
                 let i = f.y as usize * d.w + f.x as usize;
-                let choices = landings(d, i, FLOWER_RANGE, |j| {
-                    d.gate_tiles.as_deref().is_some_and(|tiles| tiles.contains(&j)) || d.solid[j] == 0 && d.zone[j] != d.zone[i]
-                });
+                // play aims by geometry alone, and a free launch never leaves its location
+                let choices = play_reach(d, MoveId::LaunchFlower.def(), (f.x, f.y));
                 assert!(f.to.is_none() && choices.len() >= 2, "{seed} {} {:?}", f.id, choices);
                 assert!(choices.iter().all(|&j| d.zone[j] == d.zone[i] && d.zone[j] >= 0));
                 if d.kind == DimKind::Underworld {

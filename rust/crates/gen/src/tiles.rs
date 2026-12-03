@@ -206,7 +206,9 @@ pub(crate) fn realise_placement(bp: &mut Blueprint, seed: u32, placement: u32, c
             settle_tiles(dim, &keep, &gate, settled.get(k).and_then(Option::as_ref));
         }
     }
-    crate::flowers::check_routes(&layers, &bp.graph(), &mut problems);
+    // the logic gets what the moves on the finished maps allow
+    wet.extend(crate::move_logic::settle_moves(bp, &mut layers, &mut problems));
+    crate::routes::check_routes(&layers, &bp.graph(), &mut problems);
     trace("settled", || layers_cv(&layers));
     verify(&layers, &bp.graph(), &mut problems, &mut wet);
 
@@ -248,7 +250,8 @@ pub(crate) fn realise_placement(bp: &mut Blueprint, seed: u32, placement: u32, c
     }
     for k in 0..layers.len() {
         let (dim, barriers, _) = layers.get_mut(k);
-        if dim.objects.iter().any(|o| o.is_launch_flower()) {
+        // play aims moves on this map: it needs the gates that stop them
+        if content::MOVES.iter().any(|mv| crate::reach::Reach::new(dim, mv).possible()) {
             dim.gate_tiles = Some(barriers.keys().copied().collect());
         }
     }
@@ -333,14 +336,12 @@ fn zones(layers: &mut Layers, k: usize, g: &LogicGraph, problems: &mut Vec<Strin
         obj_at.insert((o.y * dim.w as f64 + o.x) as usize, k);
     }
     let mut flights = HashMap::new();
-    for flower in dim.objects.iter().filter(|o| o.is_launch_flower()) {
-        let i = flower.y as usize * w + flower.x as usize;
-        let targets = crate::flowers::landings(dim, i, crate::flowers::FLOWER_RANGE, |j| barriers.contains_key(&j));
-        // Ownership is undirected. The finished route check proves which direction
-        // players can actually travel, including returns by another exit.
-        for j in targets {
-            flights.entry(i).or_insert_with(Vec::new).push(j);
-            flights.entry(j).or_insert_with(Vec::new).push(i);
+    // A free move keeps its landings in its own zone. Ownership is undirected. The finished route
+    // check proves which direction players can actually travel, including returns by another exit.
+    for h in crate::routes::hops(dim, |j| barriers.contains_key(&j)) {
+        if h.mv.def().needs.is_none() {
+            flights.entry(h.from).or_insert_with(Vec::new).push(h.to);
+            flights.entry(h.to).or_insert_with(Vec::new).push(h.from);
         }
     }
     for s in 0..n {
