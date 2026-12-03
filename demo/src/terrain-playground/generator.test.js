@@ -78,7 +78,7 @@ test('the height limit scales cliff geometry through six storeys',()=>{
 
 test('default heights favor the north across seeds and still allow higher southern terrain',()=>{
   let northHigher=0,southHigher=0;
-  for(let i=0;i<64;i++){
+  for(let i=0;i<128;i++){
     const scene=generateTerrain('sweep-'+i),tiles=assignTiles(compile(scene),new Map());
     const band=Math.floor(scene.h/3)*scene.w;
     const sum=(start)=>tiles.slice(start,start+band).reduce((total,tile)=>{
@@ -89,7 +89,7 @@ test('default heights favor the north across seeds and still allow higher southe
     if(difference>0) northHigher++;
     if(difference<0) southHigher++;
   }
-  assert.ok(northHigher>32);
+  assert.ok(northHigher>64);
   assert.ok(southHigher>0);
 });
 
@@ -129,8 +129,9 @@ test('enabling ranges increases the typical length of a crest with two lower fla
   let off=0,on=0;
   for(let i=0;i<32;i++){
     const seed='range-'+i;
-    off+=longestCrest(generateTerrain(seed,{ridges:'off'}));
-    on+=longestCrest(generateTerrain(seed,{ridges:'ranges'}));
+    const baseline={levels:3,north:1.35,shelves:1,detail:1};
+    off+=longestCrest(generateTerrain(seed,{...baseline,ridges:'off'}));
+    on+=longestCrest(generateTerrain(seed,{...baseline,ridges:'ranges'}));
   }
   assert.ok(on>1.3*off,'mean crest length with ranges '+on/32+', without '+off/32);
 });
@@ -186,7 +187,7 @@ test('shelves must lead somewhere or save a significant detour',()=>{
 });
 
 test('feature scale mixes small rises, hollows and medium landforms into the same broad terrain',()=>{
-  const opts={shelves:'off',placement:'scattered'},broad=generateTerrain('poosheen',{...opts,detail:'broad'});
+  const opts={levels:3,north:1.35,detail:1,shelves:'off',placement:'scattered'},broad=generateTerrain('poosheen',{...opts,detail:'broad'});
   const mixed=generateTerrain('poosheen',opts),dense=generateTerrain('poosheen',{...opts,detail:'dense'});
   assert.deepEqual(mixed.contours.slice(0,broad.contours.length),broad.contours);
   assert.deepEqual(dense.contours.slice(0,mixed.contours.length),mixed.contours);
@@ -201,7 +202,7 @@ test('feature scale mixes small rises, hollows and medium landforms into the sam
 });
 
 test('closing a three-tile crossing on poosheen forces a detour or disconnects its landings',()=>{
-  const scene=generateTerrain('poosheen',{cliffRuns:'long',terraces:'flanks',placement:'scattered'}),{w}=scene,tiles=assignTiles(compile(scene),new Map());
+  const scene=generateTerrain('poosheen',{levels:3,north:1.35,shelves:1,detail:1,cliffRuns:'long',terraces:'flanks',placement:'scattered'}),{w}=scene,tiles=assignTiles(compile(scene),new Map());
   // Independently walk the final tiles, with and without a single cross-section.
   // This also catches a diagonal corridor whose full tiles only touch at corners.
   function steps([sx,sy],[ex,ey],blocked){

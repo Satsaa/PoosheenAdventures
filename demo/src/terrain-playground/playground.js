@@ -1,3 +1,7 @@
+import {defaults,numericSetting} from './settings.js';
+import {makeWatershed,rideCurrent,waterNames} from './watershed.js';
+import {assignRegions,biomeLabel,waterColors} from './regions.js';
+import {landscapeArt,paintLandscape} from './landscape-art.js';
 import {generateTerrain} from './generator.js';
 import {terraceWrap} from './cliff-shapes.js';
 import {shelfRoutes} from './shelves.js';
@@ -25,34 +29,40 @@ let width=0,height=0, frame=0;
 const pointers=new Map();
 let previous=null, press=null;
 const textures=new Map();
-let size,relief,blend,shelfView;
+let size,relief,blend,shelfView,view,ride;
 function texture(i){
   const tile=model.tiles[i],border=model.borders[i];
   const mode=model.overrides.get(i)??blend;
-  const useBorder=border && !relief && mode!=='off';
+  const useBorder=border && !relief && mode!=='off' && view==='Terrain';
   const marked=shelfView && model.shelves.mask[i];
-  const key=(useBorder?tile.id+'/'+border.id+'/'+mode:String(tile.id))+(marked?'/shelf'+marked:'');
+  const art=model.art && ['Terrain','Regions','Rivers'].includes(view)?model.art[i]:null;
+  const key=(useBorder?tile.id+'/'+border.id+'/'+mode:String(tile.id))+(marked?'/shelf'+marked:'')+(art?'/land'+art.id:'');
   if(textures.has(key)) return textures.get(key);
   const image=document.createElement('canvas');
   image.width=image.height=size;
   const pixels=bakeTile(tile,size,relief);
+  let overlay;
   if(marked){
     for(let p=0;p<pixels.length;p+=4) pixels.set(marked===2?[255,192,71]:[57,177,177],p);
   }else if(useBorder){
-    const overlay=bakeBorder(tile,border,size,mode);
+    overlay=bakeBorder(tile,border,size,mode);
     for(let p=0;p<pixels.length;p+=4){
       if(overlay[p+3]) pixels.set(overlay.subarray(p,p+3),p);
     }
   }
+  if(art) paintLandscape(pixels,size,tile,art,view,overlay);
   image.getContext('2d').putImageData(new ImageData(pixels,size,size),0,0);
   textures.set(key,image);
   return image;
 }
 function bake(){
-  const nextSize=Number(el('bake').value), nextRelief=el('view').value!=='Terrain'?Math.max(3,model.maxLevel):0;
+  const nextView=el('view').value;
+  const nextSize=Number(el('bake').value),nextRelief=['Shelves','Heights'].includes(nextView)?Math.max(3,model.maxLevel):0;
   const nextBlend=el('blend').value;
-  if(size!==nextSize || relief!==nextRelief || blend!==nextBlend) textures.clear();
-  shelfView=el('view').value==='Shelves';
+  if(view!==nextView || size!==nextSize || relief!==nextRelief || blend!==nextBlend) textures.clear();
+  view=nextView;ride=null;
+  shelfView=view==='Shelves';
+  el('gear').hidden=view!=='Rivers';
   if(shelfView){
     model.shelves??=shelfRoutes(model.scene,model.tiles);
     const count=model.shelves.routes.length;
@@ -62,8 +72,16 @@ function bake(){
   el('shelf-key').hidden=!shelfView;
   blend=nextBlend;el('blend').disabled=nextRelief;
   size=nextSize;relief=nextRelief;
-  el('legend').hidden=!relief;
+  const geographic=view==='Rivers' || view==='Regions';
+  for(const key of el('legend').children){
+    if(key.dataset.view) key.hidden=key.dataset.view!==view;
+    else if(geographic) key.hidden=true;
+    else if(!key.id) key.hidden=false;
+  }
+  el('legend').hidden=!relief && !geographic;
+  el('blend').disabled=nextRelief || geographic;
   if(selected) showTile();
+  else el('tile').textContent=view==='Rivers'?'Tap water to trace the current':'Tap a tile to inspect it';
   redraw();
 }
 
@@ -115,6 +133,13 @@ function draw(){
     }
     ctx.stroke();ctx.restore();
   }
+  if(ride && ride.path.length){
+    const point=i=>[left+(i%model.scene.w+.5)*s,top+(Math.floor(i/model.scene.w)+.5)*s];
+    ctx.beginPath();ride.path.forEach((i,j)=>{const [x,y]=point(i);if(j) ctx.lineTo(x,y);else ctx.moveTo(x,y);});
+    ctx.strokeStyle='#ffdc76';ctx.lineWidth=Math.max(1.5,s*.16);ctx.stroke();
+    const [ex,ey]=point(ride.end);ctx.beginPath();ctx.arc(ex,ey,Math.max(3,s*.28),0,2*Math.PI);
+    ctx.fillStyle='#ffbb48';ctx.fill();
+  }
   if(selected){
     ctx.strokeStyle='#fff3c1';ctx.lineWidth=2;
     ctx.strokeRect(left+selected.x*s+1,top+selected.y*s+1,s-2,s-2);
@@ -128,6 +153,8 @@ function useScene(index){
     if(!generate()) return;
   }
   if(model!==maps[index]) textures.clear();
+  for(const option of el('view').options) if(['Regions','Rivers'].includes(option.value)) option.disabled=!generated;
+  if(!generated && ['Regions','Rivers'].includes(el('view').value)) el('view').value='Terrain';
   model=maps[index];selected=null;el('inspection').hidden=true;el('tile-save').hidden=true;
   el('tile').textContent='Tap a tile to inspect it';
   layouts.forEach((id,i)=>el(id).setAttribute('aria-pressed',String(index===i)));
@@ -146,6 +173,19 @@ function useScene(index){
   const landingKey=document.createElement('span');
   landingKey.id='landing-key';landingKey.style.setProperty('--sw','#ffc047');landingKey.textContent='Open landing';
   legend.append(shelfKey,landingKey);
+  function addKey(label,color,mode){
+    const key=document.createElement('span');key.dataset.view=mode;key.textContent=label;
+    key.style.setProperty('--sw',color);legend.append(key);
+  }
+  if(generated){
+    const used=new Set();
+    for(const region of model.regions.list){
+      const label=region.water?region.name:biomeLabel(region.biome);
+      if(!used.has(label)){addKey(label,region.color,'Regions');used.add(label);}
+    }
+    const waters=new Set(model.hydro.water);
+    for(let i=1;i<waterNames.length;i++) if(waters.has(i)) addKey(waterNames[i],waterColors[i],'Rivers');
+  }
   const hash=layouts[index]+(generated?'?'+new URLSearchParams(generatedSettings):'');
   history.replaceState(null,'','#'+hash);
   if(!width) resize(); else fit();
@@ -178,12 +218,12 @@ function showTile(){
   const link=el('tile-save');
   el('inspection').hidden=false;
   el('tile-blend').value=model.overrides.get(i)??'inherit';
-  el('tile-blend').disabled=relief || !model.borders[i];
+  el('tile-blend').disabled=relief || view==='Regions' || view==='Rivers' || !model.borders[i];
   link.hidden=false;
   link.href=image.toDataURL('image/png');
   const border=model.borders[i];
   const mode=model.overrides.get(i)??blend;
-  const suffix=shelfView && model.shelves.mask[i]?'-shelf':relief?'-height':border && mode!=='off'?'-edge'+border.id+'-'+mode:'';
+  const suffix=view==='Regions' || view==='Rivers'?'-'+view.toLowerCase():shelfView && model.shelves.mask[i]?'-shelf':relief?'-height':border && mode!=='off'?'-edge'+border.id+'-'+mode:'';
   link.download='poosheen-tile-'+tile.id+'-'+size+suffix+'.png';
   const regions=new Set();
   for(let v=0;v<8;v++) for(let u=0;u<8;u++){
@@ -192,15 +232,23 @@ function showTile(){
     else regions.add(p.kind==='upper'?'Upper ground · level '+p.level:'Lower ground · level 0');
   }
   if(shelfView && model.shelves.mask[i]) regions.add(model.shelves.mask[i]===2?'Open landing':'Shelf route');
+  if(model.regions){
+    const r=model.regions.list[model.regions.id[i]];
+    regions.add(r.water?waterNames[model.hydro.water[i]]:biomeLabel(r.biome)+' · '+r.name);
+    if(view==='Rivers'){
+      ride=rideCurrent(model.hydro,i,el('flippers').checked);
+      regions.add(ride.status);
+    }
+  }
   el('tile').textContent='Tile ('+x+', '+y+') · Texture #'+tile.id+' · '+[...regions].join(' / ');
 }
-const terrainOptions=['shelves','relief','north','levels','ridges','ridgeWidth','variation','detail','cliffRuns','terraces','placement','size'];
+const terrainOptions=['shelves','relief','north','levels','ridges','ridgeWidth','variation','detail','cliffRuns','terraces','placement','size','riverWeight','seaWeight','regions','beachWeight','marshWeight'];
 function generate(){
   const seed=el('seed').value;
   const settings={seed};
-  for(const id of terrainOptions) settings[id]=el(id).value;
+  for(const id of terrainOptions) settings[id]=el(id).type==='number'?el(id).valueAsNumber:el(id).value;
   settings.levels=Number(settings.levels);
-  if(legacyGrid && settings.shelves==='off') settings.legacyGrid=true;
+  if(legacyGrid && settings.shelves===0) settings.legacyGrid=true;
   const scene=generateTerrain(seed,settings);
   const next=prepare(scene,new Map(),new Map());
   const issues=checkWalls(scene.w,scene.h,next.tiles);
@@ -209,9 +257,13 @@ function generate(){
     el('validation').textContent=issues.length+' wall violations · '+first.rule+' at ('+first.x+', '+first.y+')';
     return false;
   }
+  next.hydro=makeWatershed(scene,next.tiles,seed,settings);
+  next.shelves=next.hydro.shelves;
+  next.regions=assignRegions(next.hydro,seed,settings);
+  next.art=landscapeArt(next.hydro,next.regions);
   generatedSettings=settings;
   maps[generatedIndex]=next;
-  el('validation').textContent=scene.w+' × '+scene.h+' tiles · Wall checks passed';
+  el('validation').textContent=scene.w+' × '+scene.h+' tiles · '+next.hydro.sources.length+' sources · '+next.regions.list.filter(r=>!r.water).length+' land regions · Wall checks passed';
   return true;
 }
 el('generator').onsubmit=e=>{
@@ -229,6 +281,7 @@ el('tile-blend').onchange=()=>{
   else model.overrides.set(i,mode);
   showTile();redraw();
 };
+el('flippers').onchange=()=>{if(selected) showTile();redraw();};
 el('blend').onchange=bake;el('view').onchange=bake;el('bake').onchange=bake;el('grid').onchange=redraw;
 el('fit').onclick=fit;el('in').onclick=()=>zoomAt(width/2,height/2,1.4);el('out').onclick=()=>zoomAt(width/2,height/2,1/1.4);
 
@@ -277,24 +330,27 @@ canvas.onkeydown=e=>{
 const [layout,query]=location.hash.slice(1).split('?');
 const params=new URLSearchParams(query);
 const legacyGrid=layout==='generated' && params.has('seed') && (!params.has('shelves') || params.get('legacyGrid')==='true');
-if(legacyGrid) el('shelves').value='off';
-if(layout==='generated' && params.has('seed')){
+const saved=layout==='generated' && params.has('seed');
+const initial={...defaults};
+if(saved){
+  Object.assign(initial,{levels:3,north:1.35,shelves:1,detail:1});
+  if(legacyGrid) initial.shelves=0;
+  if(!params.has('detail')) initial.detail=0;
   for(const [id,value] of Object.entries({cliffRuns:'long',terraces:'flanks',placement:'scattered'})){
-    if(!params.has(id)) el(id).value=value;
+    if(!params.has(id)) initial[id]=value;
   }
+  if(!['variation','ridges','size'].some(id=>params.has(id))) Object.assign(initial,{variation:0,ridges:0,size:'compact'});
 }
-if(layout==='generated' && params.has('seed') && !params.has('detail')) el('detail').value='broad';
-el('seed').value=params.get('seed')||'poosheen';
-// Links exported by the first generator retain their original height field.
-if(layout==='generated' && params.has('seed') && !params.has('variation') && !params.has('ridges') && !params.has('size')){
-  el('variation').value='regular';el('ridges').value='off';el('size').value='compact';
-}
+el('seed').value=params.get('seed')||defaults.seed;
 for(const id of terrainOptions){
-  const select=el(id),value=params.get(id);
-  if([...select.options].some(option=>option.value===value)) select.value=value;
+  const input=el(id),raw=params.get(id)??initial[id];
+  if(input.type==='number'){
+    input.value=String(numericSetting(id,raw,el('seed').value));
+    if(!input.value || !input.validity.valid) input.value=String(initial[id]);
+  }else if([...input.options].some(option=>option.value===raw)) input.value=raw;
 }
-function updateRidgeControls(){el('ridgeWidth').disabled=el('ridges').value==='off';}
-el('ridges').onchange=updateRidgeControls;
+function updateRidgeControls(){el('ridgeWidth').disabled=el('ridges').valueAsNumber===0;}
+el('ridges').oninput=updateRidgeControls;
 updateRidgeControls();
 useScene(layouts.includes(layout)?layouts.indexOf(layout):generatedIndex);
 new ResizeObserver(resize).observe(canvas);

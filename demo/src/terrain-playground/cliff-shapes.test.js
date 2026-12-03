@@ -7,6 +7,8 @@ import {assignTiles} from './tileset.js';
 import {shelfRoutes} from './shelves.js';
 import {checkWalls} from './wall-rules.js';
 
+// Replay the settings used to record the tile coordinates in these fixtures.
+const fixture=(seed,options)=>generateTerrain(seed,{levels:3,north:1.35,shelves:1,detail:1,...options});
 const grid=scene=>assignTiles(compile(scene),new Map());
 const flat=(tile,z)=>tile.sectors.every(s=>s.kind!=='wall' && s.level===z);
 
@@ -55,7 +57,7 @@ test('the 24×20 wrap carries a two-tile-wide walk around the bend and has a fou
 
 test('screen-scale jogs alter the main cliffs even when small features and shelves are off',()=>{
   const opts={detail:'broad',shelves:'off'};
-  const a=generateTerrain('poosheen',{...opts,cliffRuns:'long'}),b=generateTerrain('poosheen',opts);
+  const a=fixture('poosheen',{...opts,cliffRuns:'long'}),b=fixture('poosheen',opts);
   assert.deepEqual(a.contours.map(c=>[c.level,c.hole]),b.contours.map(c=>[c.level,c.hole]));
   const shortDiagonals=s=>s.contours.flatMap(c=>c.toe.filter(([x,y],i)=>{
     const [u,v]=c.toe[(i+1)%c.toe.length];
@@ -65,9 +67,9 @@ test('screen-scale jogs alter the main cliffs even when small features and shelv
 });
 
 test('local terraces work on the primary cliffs and reject short loops back onto the same plain',()=>{
-  const s=generateTerrain('run-5',{shelves:'frequent',detail:'broad'});
+  const s=fixture('run-5',{shelves:'frequent',detail:'broad'});
   assert.ok(shelfRoutes(s,grid(s)).routes.length>0);
-  const old=generateTerrain('poosheen',{cliffRuns:'long',terraces:'flanks',placement:'scattered'}),t=grid(old);
+  const old=fixture('poosheen',{cliffRuns:'long',terraces:'flanks',placement:'scattered'}),t=grid(old);
   const legacy=shelfRoutes(old,t),strict=shelfRoutes({...old,terraces:'local'},t);
   assert.ok(legacy.mask[15*old.w+34]);
   assert.equal(strict.mask[15*old.w+34],0);
@@ -75,13 +77,13 @@ test('local terraces work on the primary cliffs and reject short loops back onto
 });
 
 test('cliff clusters form a seven-tile chamber with a three-tile entrance on poosheen',()=>{
-  const scene=generateTerrain('poosheen'),tiles=grid(scene),at=(x,y)=>tiles[scene.w*y+x];
+  const scene=fixture('poosheen'),tiles=grid(scene),at=(x,y)=>tiles[scene.w*y+x];
   for(let y=12;y<=16;y++) for(let x=30;x<=36;x++) assert.ok(flat(at(x,y),2));
   for(const x of [31,35]) assert.ok(at(x,8).sectors.some(s=>s.kind==='wall'));
   const entry=[[32,8],[33,8],[34,8]];
   assert.ok(connects(scene,tiles,2,[33,4],[33,14]));
   assert.ok(!connects(scene,tiles,2,[33,4],[33,14],entry));
-  const scattered=grid(generateTerrain('poosheen',{placement:'scattered'}));
+  const scattered=grid(fixture('poosheen',{placement:'scattered'}));
   assert.ok(connects(scene,scattered,2,[33,4],[33,14],entry));
 });
 

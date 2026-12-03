@@ -142,7 +142,7 @@ export function openTerraces(scene,rng,frequency){
         const A=tx?x:y,B=tx?a:b,C=tx?u:v,D=tx?p:q;
         return Math.min(Math.max(A,B),Math.max(C,D))-Math.max(Math.min(A,B),Math.min(C,D))>=4;
       }));
-      if(!shared || !rng.chance(frequency==='frequent'?.9:.58)) continue;
+      if(!shared || !rng.chance(Math.min(.98,.26+.32*frequency))) continue;
       const next=offsets.slice(),gap=rng.range(2,4);
       const runs=rng.range(2,4);
       for(let k=0;k<runs;k++){

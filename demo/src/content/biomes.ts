@@ -2,7 +2,7 @@
 // for the biomes a world's regions are drawn from, their names, heights, map colour and the gates
 // that feel at home there, plus what lies beneath them in the underworld.
 import type { ItemId } from '../core/types';
-import { D, T } from './ids';
+import { D, T } from './ids.ts';
 
 /** How a region of the biome is built (gen/stackBase.ts, gen/stackFeatures.ts). */
 export interface BiomeStyle {

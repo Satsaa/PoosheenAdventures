@@ -2,6 +2,7 @@
 // threshold is the union of cells reaching that elevation. Trace its boundary
 // with high ground on the right, including around holes and separate islands.
 import {hashStr,Rng,valueNoise} from '../core/rng.ts';
+import {defaults,numericSetting} from './settings.js';
 import {floorAt} from './geometry.js';
 import {shiftInward,crossesBox,shapeCliffRuns,openTerraces,terraceContours,validWall,verifyTerraces} from './cliff-shapes.js';
 
@@ -70,7 +71,7 @@ function outline(boundary,cols,pitch,ox,oy,cut){
 // gets a share of the available run, reserving room for stacked south walls.
 function makeAxis(rng,end,minimum,variation){
   const coords=[-4*minimum-rng.int(3*minimum)],before=[minimum],after=[];
-  const spread=variation==='broken'?4:2;
+  const spread=Math.round(2+2*Math.max(0,variation-.1)/.11);
   while(coords.at(-1)<end+5*minimum){
     const length=3*minimum+rng.range(1,spread*minimum);
     const spare=length-2*minimum,share=rng.range(Math.floor(spare*.28),Math.ceil(spare*.72));
@@ -308,7 +309,7 @@ function localLandforms(scene,rng,levels,detail,shelves,terraces,placement,reces
   // Leave the original plain running between a hollow and a rise. It opens
   // back onto the surrounding terrain at both ends and cuts across the flank.
   const area=w*h;
-  const pairs=shelves==='off' || levels<2?0:shelves==='frequent'?Math.ceil(area/6800):Math.ceil(area/16000);
+  const pairs=levels<2?0:Math.ceil(area*(Math.min(1,shelves)/16000+Math.max(0,shelves-1)*(1/6800-1/16000)));
   if(terraces==='local'){
     for(let i=0;i<pairs;i++){
       const width=rng.range(32,40),corner=rng.range(5,8),height=corner+rng.range(15,20);
@@ -360,7 +361,7 @@ function localLandforms(scene,rng,levels,detail,shelves,terraces,placement,reces
       faces.push({layer,i,hole,x,y,a,b,nx:-Math.sign(b-y)*sign,ny:Math.sign(a-x)*sign});
     }
   }
-  const count=Math.round(area/(detail==='dense'?950:1650));
+  const count=Math.round(area*(Math.min(1,detail)/1650+Math.max(0,detail-1)*(1/950-1/1650)));
   for(let k=0;k<count;k++){
     const small=k%3!==0;
     let width=rng.range(small?8:15,small?12:25),height=rng.range(small?8:10,small?12:17);
@@ -432,23 +433,26 @@ function localLandforms(scene,rng,levels,detail,shelves,terraces,placement,reces
   }
 }
 
-export function generateTerrain(seed,{relief='varied',north='usual',levels=3,ridges='off',shelves='varied',
-  ridgeWidth='medium',variation='natural',size='standard',legacyGrid=false,detail=legacyGrid?'broad':'mixed',
-  cliffRuns=legacyGrid?'long':'jogged',terraces=legacyGrid?'flanks':'local',placement=legacyGrid?'scattered':'attached'}={}){
-  const amplitude=({gentle:.58,varied:1,rugged:1.55})[relief]??1;
-  const northwardRise=({off:0,usual:1.35,strong:2.4})[north]??1.35;
+export function generateTerrain(seed=defaults.seed,options={}){
+  const legacyGrid=options.legacyGrid??false;
+  const settings={...defaults,...(legacyGrid?{levels:3,north:1.35,shelves:1,detail:0,
+    cliffRuns:'long',terraces:'flanks',placement:'scattered'}:{}),...options};
+  const {levels,cliffRuns,terraces,placement,size}=settings;
+  const value=key=>numericSetting(key,settings[key],seed);
+  const amplitude=value('relief'),northwardRise=value('north'),shelves=value('shelves');
+  const detail=value('detail'),variation=value('variation');
   const [w,h]=({compact:[104,80],standard:[176,132],large:[224,168]})[size]??[176,132];
   const hashed=hashStr(String(seed)),rng=new Rng(hashed);
   if(!Number.isSafeInteger(levels) || levels<1) throw new RangeError('Height limit must be a positive integer');
   const shelfRng=new Rng(hashStr('walkable shelves',hashed));
   const shelfLevel=levels>1?shelfRng.range(1,levels-1):0;
-  const shelfWidth=shelves==='off' || !shelfLevel?0:shelves==='frequent'?4:3;
+  const shelfWidth=!shelves || !shelfLevel?0:Math.min(4,Math.max(2,Math.round(2+shelves)));
   // All shelf settings sample the same field, with space for the widest ledge.
   const margin=levels===1 || (legacyGrid && !shelfWidth)?0:2;
   const cut=Math.ceil((levels+1+margin)/2);
   const pitch=2*(2*cut+levels+margin+1+rng.int(3));
   const ox=-2*pitch+rng.int(pitch),oy=-2*pitch+rng.int(pitch);
-  const regular=variation==='regular';
+  const regular=variation===0;
   // Project from the middle storey in the variable grid. Both the lowest
   // toe and the highest crest fit without reserving the full height twice.
   const anchor=regular?0:Math.floor(levels/2);
@@ -457,11 +461,11 @@ export function generateTerrain(seed,{relief='varied',north='usual',levels=3,rid
   const cols=regular?Math.ceil((w-ox)/pitch)+2:xAxis.coords.length-1;
   const rows=regular?Math.ceil((h-oy)/pitch)+2:yAxis.coords.length-1;
   const chainRng=new Rng(hashStr('ridges',hashed));
-  const rangeCount=2+chainRng.int(2);
-  const count=ridges==='off'?0:ridges==='one'?1:rangeCount;
-  const width=({narrow:.10,medium:.15,broad:.23})[ridgeWidth]??.15;
+  chainRng.int(2); // Preserve chain geometry for existing seeded range counts.
+  const count=value('ridges');
+  const width=value('ridgeWidth')/100;
   const chains=ridgeChains(chainRng,w,h,count,width);
-  const warp=({regular:0,natural:.10,broken:.21})[variation]??.10;
+  const warp=variation;
   const field=new Float64Array(cols*rows);
   for(let y=0;y<rows;y++) for(let x=0;x<cols;x++){
     const px=regular?ox+(x+.5)*pitch:(xAxis.coords[x]+xAxis.coords[x+1])/2;
@@ -481,13 +485,13 @@ export function generateTerrain(seed,{relief='varied',north='usual',levels=3,rid
     // out their walls. Elsewhere the original broad intermediate floor stays.
     if(shelfWidth && z===shelfLevel){
       const patch=valueNoise(hashed^0x741d,2.4*u+.6,2.4*v+.3);
-      if(patch>(shelves==='frequent'?.18:.38)) z+=raw-z<.5?-1:1;
+      if(patch>Math.max(.05,.58-.2*shelves)) z+=raw-z<.5?-1:1;
     }
     field[y*cols+x]=z;
   }
   const center=(x,y)=>regular?[ox+(x+.5)*pitch,oy+(y+.5)*pitch]:
     [(xAxis.coords[x]+xAxis.coords[x+1])/2,(yAxis.coords[y]+yAxis.coords[y+1])/2];
-  const normal=detail!=='broad' && shelfWidth && planShelf(field,cols,rows,shelfLevel,center,w,h,shelfRng);
+  const normal=detail>0 && shelfWidth && planShelf(field,cols,rows,shelfLevel,center,w,h,shelfRng);
   const loops=[];
   for(let level=1;level<=levels;level++){
     for(const loop of trace(field,cols,rows,level)) loops.push({...loop,level});
@@ -507,7 +511,7 @@ export function generateTerrain(seed,{relief='varied',north='usual',levels=3,rid
     scene.terraces=terraces;
     if(shelfWidth) recesses=openTerraces(scene,new Rng(hashStr('cliff terraces',hashed)),shelves);
   }
-  if(detail!=='broad'){
+  if(detail>0){
     localLandforms(scene,new Rng(hashStr('local relief',hashed)),levels,detail,shelves,terraces,placement,recesses);
   }else verifyTerraces(scene,recesses,[]);
   return scene;
