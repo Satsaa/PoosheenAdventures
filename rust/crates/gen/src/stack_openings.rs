@@ -124,6 +124,15 @@ pub fn carve_openings(ctx: &mut Ctx, st: &mut ST, drop: &mut dyn FnMut(&mut Ctx,
             st.problems.push(format!("no room for {} between {} and {}", op.label, bp.regions[op.a].name, bp.regions[op.b].name));
             continue;
         }
+        // (a water gate on the native terrain takes a cut with a seat for its water, if one has one)
+        let native_water = op.gate == GateKind::Water && ctx.landscape.is_some() && bp.kind == DimKind::Overworld;
+        if native_water {
+            let seated: Vec<bool> = cands.iter().map(|k| water_gate_tile(&st.dim, &st.owner, op.a, k, false).is_some()).collect();
+            if seated.contains(&true) {
+                let mut keep = seated.into_iter();
+                cands.retain(|_| keep.next().unwrap());
+            }
+        }
         let min = cands.iter().map(|c| c.path.len()).min().unwrap();
         cands.retain(|k| k.path.len() <= min + 1);
         let fewest = cands.iter().map(|k| k.walls.len()).min().unwrap();
@@ -215,7 +224,8 @@ pub fn carve_openings(ctx: &mut Ctx, st: &mut ST, drop: &mut dyn FnMut(&mut Ctx,
         let climb = st.terrain.is_none() && ra.elev != rb.elev && op.one_way != Some(true) && last_a + 1 < c.path.len();
         let mut wide = false;
         let mut gate = c.path[last_a];
-        if op.gate == GateKind::Water && ctx.landscape.is_some() && bp.kind == DimKind::Overworld {
+        if native_water {
+            gate = water_gate_tile(&st.dim, &st.owner, op.a, c, true).unwrap_or(gate);
             st.dim.ground[gate] = T::WATER;
         }
         let (pa, pb) = (c.pa, c.pb);
@@ -257,6 +267,32 @@ pub fn carve_openings(ctx: &mut Ctx, st: &mut ST, drop: &mut dyn FnMut(&mut Ctx,
         st.mouths[op.a].push(pa);
         st.mouths[op.b].push(pb);
     }
+}
+
+/// The tile of a cut that holds a water gate on the native terrain. A cut there can
+/// cross a cliff, and the tile at the region boundary may be on the cliff's crest. Use
+/// the cut tile nearest that boundary that lies no higher than the ground around it and
+/// stays closed on both sides. Water never stands as a pool above the path below.
+/// With `ledge`, a tile above nothing but solid rock (a cut along a narrow terrace) also
+/// does, where no tile of the cut lies at the foot of its ground.
+fn water_gate_tile(dim: &pcore::types::Dimension, owner: &[i16], a: usize, c: &Cand, ledge: bool) -> Option<usize> {
+    let (w, n) = (dim.w, dim.w * dim.h);
+    let across = if c.d == 0 || c.d == 2 { 1 } else { w };
+    let at = c.path.iter().rposition(|&j| owner[j] == a as i16).unwrap_or(0);
+    let solid = |t: usize| dim.solid[t] != 0 || c.walls.contains(&t);
+    let held = |t: usize, rock: bool| {
+        crate::terrain_routes::neighbors(t, w, n).all(|j| {
+            content::tile(dim.ground[j]).liquid
+                || dim.ground[j] == T::VOID
+                || dim.elev[j] >= dim.elev[t]
+                || (rock && solid(j) && !c.path.contains(&j))
+        })
+    };
+    let closed = |t: usize| t >= across && t + across < n && solid(t - across) && solid(t + across);
+    let mut order: Vec<usize> = (0..c.path.len()).collect();
+    order.sort_by_key(|&k| k.abs_diff(at));
+    let seat = |rock: bool| order.iter().map(|&k| c.path[k]).find(|&t| held(t, rock) && closed(t));
+    seat(false).or_else(|| if ledge { seat(true) } else { None })
 }
 
 /// Widen the cut through region b's rim (the tiles of `rows`, from the lower side northward) into an
