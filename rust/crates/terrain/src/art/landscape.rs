@@ -198,6 +198,9 @@ pub mod info {
     pub const RIVER: u8 = 2;
     pub const FALLS: u8 = 3;
     pub const OCEAN: u8 = 4;
+    /// Fast surface current and the edge where a waterfall lands.
+    pub const RAPIDS: u8 = 5;
+    pub const IMPACT: u8 = 6;
     /// steps of a storey in a texel's height
     pub const STEPS: i32 = 32;
     /// Two bytes per texel: the storey under it, then its class (top 3 bits) and how far above that
@@ -304,6 +307,7 @@ pub fn paint_landscape(pixels: &mut [u8], mut out: Option<&mut [u8]>, size: usiz
                     _ if pooled => (info::STILL, if wall { s.level as f64 - 1.0 } else { height }),
                     water::POND | water::HOLE => (info::STILL, height),
                     water::FALLS => (info::FALLS, height),
+                    water::RAPIDS => (info::RAPIDS, height),
                     1 => (info::OCEAN, height),
                     _ => (info::RIVER, height),
                 };
@@ -336,6 +340,7 @@ pub fn paint_landscape(pixels: &mut [u8], mut out: Option<&mut [u8]>, size: usiz
                         || (art.impact & 4 != 0 && 1.0 - v < reach)
                         || (art.impact & 8 != 0 && u < reach)
                     {
+                        texel.0 = info::IMPACT;
                         tone += 62.0;
                     }
                 }

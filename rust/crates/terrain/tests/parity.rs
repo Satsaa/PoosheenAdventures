@@ -288,6 +288,7 @@ fn texel_info_follows_the_drawn_landform() {
     use pterrain::art::info;
     let layer = generated("seed-default");
     let (size, mut faces, mut rising, mut wet, mut falls) = (32, 0, 0, 0, 0);
+    let (mut plunges, mut rapids) = (0, 0);
     for id in 0..layer.recipes() {
         let (px, bytes) = layer.bake_tile_info(id, size, 3);
         assert_eq!(px, layer.bake_tile(id, size, 3), "recipe {id}: the pixels are the plain bake's");
@@ -299,7 +300,12 @@ fn texel_info_follows_the_drawn_landform() {
         for y in 0..size {
             for x in 0..size {
                 let (class, height) = at(x, y);
-                assert!(class <= info::OCEAN);
+                assert!(class <= info::IMPACT);
+                if class == info::IMPACT {
+                    assert_ne!(layer.recipe(id).art.impact, 0, "foam needs an incoming drop");
+                    plunges += 1;
+                }
+                rapids += usize::from(class == info::RAPIDS);
                 assert!(height >= lo as f64 - 1e-9 && height <= hi as f64 + 1e-9, "recipe {id} texel {x},{y}: {height} outside {lo}..{hi}");
                 seen.insert((height * 32.0) as i32);
                 wet += usize::from(class != info::GROUND);
@@ -317,6 +323,7 @@ fn texel_info_follows_the_drawn_landform() {
         }
     }
     assert!(faces > 0 && rising * 2 > faces, "most faces rise across many heights ({rising} of {faces})");
+    assert!(rapids > 0 && plunges > 0, "rapids and plunge pixels have distinct materials");
     assert!(wet > 0 && falls > 0, "water ({wet} texels) and falls ({falls}) are in the info");
 }
 

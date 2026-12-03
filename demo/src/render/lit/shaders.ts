@@ -710,6 +710,46 @@ float sunOcc(sampler2D m, vec3 P) {
   return (g * uTerrainSh > P.z + 0.03 || (top > P.z + 0.03 && bot <= P.z + 0.03)) ? 1.0 : 0.0;
 }
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+
+// Interpolate directions at tile centres. Keeping their magnitude lets a current die
+// out naturally at a still pool or at an eddy where opposing directions meet.
+vec2 flowVector(int code) {
+  if (code == 1) return vec2(0,-1);
+  if (code == 2) return vec2(1,0);
+  if (code == 3) return vec2(0,1);
+  return code == 4 ? vec2(-1,0) : vec2(0);
+}
+vec2 flowSample(ivec2 cell) {
+  ivec2 hi = textureSize(uMask, 0) - 1;
+  return flowVector(int(texelFetch(uMask, clamp(cell, ivec2(0), hi), 0).b * 255.0 + 0.5));
+}
+vec2 waterVelocity(vec2 q) {
+  ivec2 cell = ivec2(floor(q - 0.5));
+  vec2 f = smoothstep(vec2(0), vec2(1), fract(q - 0.5));
+  return mix(mix(flowSample(cell), flowSample(cell+ivec2(1,0)), f.x),
+             mix(flowSample(cell+ivec2(0,1)), flowSample(cell+ivec2(1,1)), f.x), f.y);
+}
+// Short quadratic strokes, tapered at both ends. The anchors live in world
+// coordinates so a line may cross a tile (or a chunk) without starting over.
+float surfaceStrokes(vec2 q, vec2 dir, float strength, float t, bool rapids) {
+  vec2 p = q * (rapids ? 2.45 : 1.65), cell = floor(p);
+  vec2 normal = vec2(-dir.y,dir.x);
+  float mark = 0.0;
+  for (int j=0; j<2; ++j) for (int i=0; i<2; ++i) {
+    vec2 id = cell + vec2(i,j);
+    float seed = hash(id+3.1), bend = hash(id+11.7)-0.5;
+    vec2 delta = p-id-vec2(seed-0.5,bend)*0.43;
+    float phase = fract(seed*31.7+t*(0.25+strength*0.35));
+    float along = dot(delta,dir) - (phase-0.5)*0.44;
+    float len = (0.15+0.27*seed) * (0.8+0.2*strength);
+    float a = along/len;
+    float across = dot(delta,normal) - (1.0-a*a)*bend*0.13;
+    float width = (0.04+0.07*seed) * max(0.0,1.0-a*a);
+    float fade = smoothstep(0.0,0.2,phase)*(1.0-smoothstep(0.75,1.0,phase));
+    if (abs(a)<1.0 && abs(across)<width) mark = max(mark, (0.45+0.55*fade) * (a>0.3 ? 1.0 : 0.7));
+  }
+  return floor(mark*3.0+0.5)/3.0;
+}
 // ---- water: broad slow swells (world space, a few tiles long), rare drifting foam streaks
 float swell(vec2 w, float t) {
   return sin(w.x * 0.55 + w.y * 0.32 - t * 0.45) * 0.6 + sin(w.x * 0.21 - w.y * 0.62 + t * 0.31) * 0.4;
@@ -891,6 +931,8 @@ void main() {
   // their optical material even when the map cell underneath is land or flowing water.
   if (mat == 9) { mat = 1; wk = 2; }
   if (mat == 10) { mat = 1; wk = 0; flowC = 0; }
+  bool rapid = mat == 11, impact = mat == 12;
+  if (rapid || impact) mat = 1;
   float waterGlint = 0.0;
   if (mat == 1) {
     vec2 q = floor(P.xy * 16.0 * uTexS) / (16.0 * uTexS);
@@ -911,13 +953,16 @@ void main() {
       float sw = swell(q * 1.3, t * 0.7);
       A.rgb *= 1.0 + floor(sw * 1.2 + 0.5) / 1.2 * 0.05;
       N = normalize(vec3(-swellGrad(q * 1.3, t * 0.7) * 0.06, 1.0));
-      if (flowC > 0 && flowC < 16) {
-        // river: a few long, soft streaks drifting downstream
-        vec2 fd = flowC == 1 ? vec2(0.0, -1.0) : flowC == 2 ? vec2(1.0, 0.0) : flowC == 3 ? vec2(0.0, 1.0) : vec2(-1.0, 0.0);
-        float along = dot(q, fd), across = dot(q, vec2(-fd.y, fd.x));
-        float lane = floor(across * 16.0 / 3.0);
-        float st = fract(along * 0.35 - t * 0.35 + hash(vec2(lane, 1.0)) * 7.0);
-        emi += vec3(0.1, 0.14, 0.17) * smoothstep(0.7, 0.95, st) * (1.0 - smoothstep(0.95, 1.0, st)) * step(0.72, hash(vec2(lane, 2.0))) * zf * uFoamK;
+      if (zf > 0.0) {
+        vec2 velocity = wk == 0 ? vec2(0) : waterVelocity(q);
+        float speed = length(velocity);
+        vec2 dir = speed > 0.08 ? velocity/speed : vec2(1,0);
+        float motion = floor(t*8.0)/8.0;
+        float stroke = surfaceStrokes(q, dir, speed, motion, rapid);
+        // Current crests reflect ambient light, so they darken with the river at night.
+        float gain = rapid ? 0.48 : mix(0.07,0.22,smoothstep(0.08,0.7,speed));
+        A.rgb = mix(A.rgb,vec3(0.70,0.86,0.87),stroke*gain*zf*uFoamK);
+        if (impact) A.rgb = mix(A.rgb,vec3(0.82,0.92,0.91),(0.16+0.28*stroke)*zf*uFoamK);
       }
       waterGlint = step(0.85 * uGlintP.z, sw) * step(1.0 - 0.008 * uGlintP.x, hash(floor(P.xy * uGlintP.y))) * zf;
     }
@@ -927,11 +972,17 @@ void main() {
       emi += vec3(0.03, 0.1, 0.14) * (0.6 + c);
     }
   } else if (mat == 7) {
-    // falling water: bright streaks scrolling down the face, per texel column
-    float col = floor(dp.x);
-    float r = hash(vec2(col, 3.0));
-    float v = fract(dp.y / 16.0 * 0.8 - t * (0.9 + r * 0.6) + r * 7.0);
-    emi += (vec3(0.22, 0.3, 0.34) * smoothstep(0.6, 0.95, v) * step(0.55, r) * (uMotion > 0.0 ? 1.0 : 0.4) + vec3(0.04, 0.08, 0.12)) * smoothstep(0.35, 0.9, uK);
+    vec2 q = floor(P.xy*16.0*uTexS)/(16.0*uTexS);
+    vec2 dir = flowVector(flowC);
+    if (dot(dir,dir) < 0.5) dir = vec2(0,1);
+    float along = dot(q,dir), across = dot(q,vec2(-dir.y,dir.x)), motion=floor(t*8.0)/8.0;
+    float strand = across*5.7 + 0.13*sin(along*2.7-motion*1.6+across);
+    float lane = floor(strand), id = hash(vec2(lane,3.8));
+    float head = fract(along*(0.54+id*0.3)-motion*(0.63+id*0.27)+id*7.0);
+    float ribbon = step(abs(fract(strand)-0.5), 0.10+0.06*id);
+    float detail = smoothstep(0.35,0.9,uK);
+    A.rgb *= 1.0 - 0.11*detail*step(fract(strand),0.22);
+    A.rgb = mix(A.rgb, vec3(0.64,0.85,0.87), ribbon*(0.23+0.25*step(0.65,head))*detail);
     N = normalize(vec3(0.0, 0.7, 0.7));
   } else if (mat == 8) {
     // surf: a thin foam line hugging the coast, breathing in and out (kept below the bloom threshold)
@@ -1041,7 +1092,7 @@ void main() {
   amb += vec3(0.3, 0.28, 0.34) * isObj;
   vec3 key = uKeyCol * uSunK * toon(max(nl, 0.0)) * sh;
   vec3 V = vec3(0.0, 0.7071, 0.7071);
-  bool shiny = mat == 1 || mat == 4 || mat == 7;
+  bool shiny = mat == 1 || mat == 4;
   vec3 spec = vec3(0.0);
   if (mat == 1) {
     // sparse glints on swell crests, mostly when the sun or moon is low

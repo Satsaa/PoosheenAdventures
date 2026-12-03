@@ -34,7 +34,8 @@ void main() {
   float lift = vInst.x * 16.0 - floor(vSrc.w * uLiftPx + 0.5) + mix(lo, hi, float(info.y & 31) / 32.0);
   oN = vec4(0.5, 0.5, 1.0, clamp((lift / 16.0 + 1.0) * 40.0 / 255.0, 0.0, 1.0));
   // still water calm (10), a river (1, its tile's flow), falls (7), the sea (9); land its ground's
-  float mat = cls == 1 ? 10.0 : cls == 2 ? 1.0 : cls == 3 ? 7.0 : cls == 4 ? 9.0 : vTint.x;
+  float mat = cls == 1 ? 10.0 : cls == 2 ? 1.0 : cls == 3 ? 7.0 : cls == 4 ? 9.0 :
+              cls == 5 ? 11.0 : cls == 6 ? 12.0 : vTint.x;
   oE = vec4(0.0, 0.0, 0.0, mat / 255.0);
   int tx = int(vInst.y + 0.5), ty = int(vInst.z + 0.5);
   oT = vec4(float(tx & 255), float(ty & 255), float((tx >> 8) + (ty >> 8) * 16), 0.0) / 255.0;
