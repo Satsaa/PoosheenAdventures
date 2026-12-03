@@ -92,6 +92,73 @@ float foamStreak(vec2 w, float t) {
   float row = abs(floor(f.y * cs.y * 16.0) - floor(y0 * cs.y * 16.0));
   return step(row, 0.5) * step(x0, f.x) * step(f.x, x0 + len) * (life - 0.35) / 0.65;
 }
+// ---- rivers and still water: drawn here, in the world's own terms, so the pattern runs on from
+// tile to tile and turns with the water (the baked tiles hold only the water's colour).
+// The way the water of tile tl runs (xy; none for still water) and whether it is water at all (z).
+vec3 flowOf(ivec2 tl) {
+  ivec2 sz = textureSize(uMask, 0);
+  if (tl.x < 0 || tl.y < 0 || tl.x >= sz.x || tl.y >= sz.y) return vec3(0.0);
+  vec4 m = texelFetch(uMask, tl, 0);
+  int c = int(m.b * 255.0 + 0.5);
+  if (int(m.a * 255.0 + 0.5) == 0) return vec3(0.0);
+  if (c < 1 || c > 8) return vec3(0.0, 0.0, 1.0);
+  // (render's water.rs: 1 n, 2 e, 3 s, 4 w, 5 ne, 6 se, 7 sw, 8 nw)
+  vec2 f = c == 1 ? vec2(0.0, -1.0) : c == 2 ? vec2(1.0, 0.0) : c == 3 ? vec2(0.0, 1.0) : c == 4 ? vec2(-1.0, 0.0)
+         : c == 5 ? vec2(1.0, -1.0) : c == 6 ? vec2(1.0, 1.0) : c == 7 ? vec2(-1.0, 1.0) : vec2(-1.0, -1.0);
+  return vec3(normalize(f), 1.0);
+}
+// The current at world point w: the tiles' own, blended between the four tile centres around w
+// (the water ones), so it turns through a bend and slows into a pond instead of switching at a
+// tile's edge.
+vec2 flowAt(vec2 w) {
+  vec2 g = w - 0.5, f = fract(g);
+  ivec2 b = ivec2(floor(g));
+  vec3 a = flowOf(b) * (1.0 - f.x) * (1.0 - f.y) + flowOf(b + ivec2(1, 0)) * f.x * (1.0 - f.y)
+         + flowOf(b + ivec2(0, 1)) * (1.0 - f.x) * f.y + flowOf(b + ivec2(1, 1)) * f.x * f.y;
+  return a.z > 0.001 ? a.xy / a.z : vec2(0.0);
+}
+// Streaks of a current running along x, at p (texels of the 16 px tile grid): each a texel thick
+// and 4 to 10 px long, its downstream end (toward +x when way > 0) the brightest, so the way the
+// water runs reads from a still frame. 0 none, 0.5 a streak, 1 its head.
+float streaks(vec2 p, float way, float seed) {
+  float row = floor(p.y * uTexS);
+  float x = p.x + hash(vec2(row, seed)) * 97.0;
+  float id = floor(x / 14.0), fx = floor((x - id * 14.0) * uTexS) / uTexS;
+  if (hash(vec2(id, row + seed * 13.0)) > 0.17 / uTexS) return 0.0;
+  float len = 4.0 + floor(hash(vec2(id + 5.0, row + seed)) * 7.0);
+  float k = fx - floor(hash(vec2(id, row + 9.0 + seed)) * (14.0 - len));
+  if (k < 0.0 || k >= len) return 0.0;
+  return (way > 0.0 ? k >= len - 1.0 : k < 1.0) ? 1.0 : 0.5;
+}
+// The current's streaks at world point w, carried by flow f: sets along x, along y and along the
+// two diagonals (a stair of texels), each as strong as the water runs its way, so the streaks turn
+// with the water in steps of half a right angle.
+float current(vec2 w, vec2 f, float seed) {
+  float m = length(f);
+  if (m < 0.01) return 0.0;
+  vec2 d = f / m;
+  vec2 p = (floor(w * 16.0 * uTexS) + 0.5) / uTexS;   // texel centres, in px of the tile grid
+  const float C = 0.70711;
+  vec4 k = clamp((vec4(abs(d.x), abs(d.y), abs(d.x + d.y) * C, abs(d.x - d.y) * C) - C) / (1.0 - C), 0.0, 1.0);
+  float e = 0.5 / uTexS;
+  return min(m, 1.0) * (k.x * streaks(p, d.x, seed) + k.y * streaks(p.yx, d.y, seed + 31.0)
+    + k.z * streaks(vec2(p.x, p.y - p.x + e), d.x, seed + 57.0) + k.w * streaks(vec2(p.x, p.y + p.x + e), d.x, seed + 83.0));
+}
+// Still water at world point w: a few short level ripples that come and go, each lit above and
+// shaded below. -0.5 .. 1
+float ripples(vec2 w, float t) {
+  vec2 p = w * 16.0;
+  float row = floor(p.y / 3.0);
+  float x = p.x + hash(vec2(row, 4.0)) * 53.0;
+  float id = floor(x / 9.0), fx = floor(x - id * 9.0);
+  float h = hash(vec2(id, row));
+  if (h > 0.2 || sin(t * 0.5 + h * 60.0) < -0.2) return 0.0;
+  float len = 3.0 + floor(hash(vec2(id, row + 3.0)) * 3.0);
+  float k = fx - floor(hash(vec2(id + 2.0, row)) * (9.0 - len));
+  if (k < 0.0 || k >= len) return 0.0;
+  float y = floor(p.y) - row * 3.0;
+  return y == 1.0 ? 1.0 : (y == 2.0 && k >= 1.0 && k < len - 1.0) ? -0.5 : 0.0;
+}
 // deep-sea albedo and normal at world point w (shared by sea tiles and the sea past the map edge)
 vec3 seaAlbedo(vec2 w, float dist, float t, out vec3 n) {
   vec2 q = floor(w * 16.0 * uTexS) / (16.0 * uTexS);   // stay on the pixel grid
@@ -251,7 +318,8 @@ void main() {
   // CTM overlays can cross the logical shore. Open sea and still marsh pools retain
   // their optical material even when the map cell underneath is land or flowing water.
   if (mat == 9) { mat = 1; wk = 2; }
-  if (mat == 10) { mat = 1; wk = 0; flowC = 0; }
+  bool mat10 = mat == 10;
+  if (mat10) { mat = 1; wk = 0; }
   float waterGlint = 0.0;
   if (mat == 1) {
     vec2 q = floor(P.xy * 16.0 * uTexS) / (16.0 * uTexS);
@@ -272,14 +340,18 @@ void main() {
       float sw = swell(q * 1.3, t * 0.7);
       A.rgb *= 1.0 + floor(sw * 1.2 + 0.5) / 1.2 * 0.05;
       N = normalize(vec3(-swellGrad(q * 1.3, t * 0.7) * 0.06, 1.0));
-      if (flowC > 0 && flowC < 16) {
-        // river: a few long, soft streaks drifting downstream
-        vec2 fd = flowC == 1 ? vec2(0.0, -1.0) : flowC == 2 ? vec2(1.0, 0.0) : flowC == 3 ? vec2(0.0, 1.0) : vec2(-1.0, 0.0);
-        float along = dot(q, fd), across = dot(q, vec2(-fd.y, fd.x));
-        float lane = floor(across * 16.0 / 3.0);
-        float st = fract(along * 0.35 - t * 0.35 + hash(vec2(lane, 1.0)) * 7.0);
-        emi += vec3(0.1, 0.14, 0.17) * smoothstep(0.7, 0.95, st) * (1.0 - smoothstep(0.95, 1.0, st)) * step(0.72, hash(vec2(lane, 2.0))) * zf * uFoamK;
-      }
+      // The current: streaks carried downstream, in two sets half a turn apart, each fading in
+      // where it starts and out before it is set back, so nothing jumps and nothing is sheared
+      // where the water turns. Time runs in steps, as drawn frames. Standing water has ripples.
+      // (A still pool drawn over a tile of running water stays still.)
+      vec2 F = (mat10 && flowC > 0 && flowC < 16) ? vec2(0.0) : flowAt(P.xy);
+      float run = min(length(F), 1.0);
+      float ts = floor(t * 8.0) / 8.0;
+      float p0 = fract(ts * 0.22), p1 = fract(ts * 0.22 + 0.5);
+      float mark = mix(current(q - F * p0 * 3.0, F, 1.0), current(q - F * p1 * 3.0 + 3.7, F, 2.0), abs(1.0 - 2.0 * p0)) * uFoamK;
+      mark = floor(mark * 4.0 + 0.5) / 4.0 * zf;
+      A.rgb = mix(A.rgb, vec3(0.82, 0.93, 0.97), 0.42 * mark);
+      A.rgb *= 1.0 + 0.07 * ripples(q, ts) * (1.0 - run) * zf;
       waterGlint = step(0.85 * uGlintP.z, sw) * step(1.0 - 0.008 * uGlintP.x, hash(floor(P.xy * uGlintP.y))) * zf;
     }
     if (uRock > 0.0) {
@@ -289,9 +361,9 @@ void main() {
     }
   } else if (mat == 7) {
     // falling water: bright streaks scrolling down the face, per texel column
-    float col = floor(dp.x);
+    float col = floor(P.x * 16.0 * uTexS);
     float r = hash(vec2(col, 3.0));
-    float v = fract(dp.y / 16.0 * 0.8 - t * (0.9 + r * 0.6) + r * 7.0);
+    float v = fract(floor(P.y * 16.0 * uTexS) / (16.0 * uTexS) * 0.8 - t * (0.9 + r * 0.6) + r * 7.0);
     emi += (vec3(0.22, 0.3, 0.34) * smoothstep(0.6, 0.95, v) * step(0.55, r) * (uMotion > 0.0 ? 1.0 : 0.4) + vec3(0.04, 0.08, 0.12)) * smoothstep(0.35, 0.9, uK);
     N = normalize(vec3(0.0, 0.7, 0.7));
   } else if (mat == 8) {
@@ -402,7 +474,8 @@ void main() {
   amb += vec3(0.3, 0.28, 0.34) * isObj;
   vec3 key = uKeyCol * uSunK * toon(max(nl, 0.0)) * sh;
   vec3 V = vec3(0.0, 0.7071, 0.7071);
-  bool shiny = mat == 1 || mat == 4 || mat == 7;
+  // (falling water is not: its face has one normal, and a light beside it shone back as one hard blob)
+  bool shiny = mat == 1 || mat == 4;
   vec3 spec = vec3(0.0);
   if (mat == 1) {
     // sparse glints on swell crests, mostly when the sun or moon is low

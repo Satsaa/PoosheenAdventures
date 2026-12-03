@@ -15,7 +15,8 @@ pub mod wk {
     pub const ROUGH: u8 = 2;
     pub const RIVER: u8 = 3;
 }
-/// flow direction codes: 0 none, 1 n, 2 e, 3 s, 4 w
+/// flow direction codes: 0 none, 1 n, 2 e, 3 s, 4 w; and of a generated current (see
+/// [`current`]) also 5 ne, 6 se, 7 sw, 8 nw
 pub const FLOW_VEC: [[f64; 2]; 5] = [[0.0, 0.0], [0.0, -1.0], [1.0, 0.0], [0.0, 1.0], [-1.0, 0.0]];
 /// `DIR_CODE[o.dir || 's'] || 3`
 fn dir_code(d: Option<Dir>) -> u8 {
@@ -78,6 +79,85 @@ pub fn is_waterfall(o: &MapObject) -> bool {
     o.kind == ObjKind::Gate && o.gate == Some(GateKind::Waterfall)
 }
 
+/// Whether the baked terrain art draws the fall `o` marks: its water, the lip it pours over and
+/// the foam where it lands. The object then adds no foam of its own (see `compose::object_key`).
+pub fn fall_in_art(dim: &Dimension, o: &MapObject) -> bool {
+    dim.terrain_tiles.is_some() && fall_tile(dim, o).is_some_and(|i| tile(dim.ground[i]).liquid)
+}
+
+/// Whether the fall `o` is a step inside a longer one the art draws: within a face's depth
+/// downstream its water drops again, so it lands nowhere. A fall of several storeys has an object
+/// per storey; only the lowest is where the water lands, and only it has spray and a light.
+pub fn fall_runs_on(dim: &Dimension, o: &MapObject) -> bool {
+    let (Some(flow), Some(mut i), true) = (dim.flow.as_ref(), fall_tile(dim, o), fall_in_art(dim, o)) else { return false };
+    let level = dim.elev[i];
+    for _ in 0..2 {
+        let (x, y) = ((i % dim.w) as i64, (i / dim.w) as i64);
+        let (dx, dy) = match flow.get(i) {
+            Some(1) => (0, -1),
+            Some(2) => (1, 0),
+            Some(3) => (0, 1),
+            Some(4) => (-1, 0),
+            _ => return false,
+        };
+        let (x, y) = (x + dx, y + dy);
+        if x < 0 || y < 0 || x >= dim.w as i64 || y >= dim.h as i64 {
+            return false;
+        }
+        i = y as usize * dim.w + x as usize;
+        if !tile(dim.ground[i]).liquid {
+            return false;
+        }
+        if dim.elev[i] < level {
+            return true;
+        }
+    }
+    false
+}
+
+/// the tile a waterfall object stands on, if it is one on the map
+fn fall_tile(dim: &Dimension, o: &MapObject) -> Option<usize> {
+    (is_waterfall(o) && o.x >= 0.0 && o.y >= 0.0 && o.x < dim.w as f64 && o.y < dim.h as f64).then(|| o.y as usize * dim.w + o.x as usize)
+}
+
+/// The current drawn on each river tile, from each tile's own downstream step (`flow`, 1..=4): the
+/// way the water goes over the next two tiles, to the nearest of eight directions. A wide river's
+/// side tiles drain into its middle, and a channel turns in right angles; drawn by each tile's own
+/// step the water would run across itself. Followed downstream, the sides take the middle's way and
+/// a bend is entered and left at a slant.
+fn current(w: usize, h: usize, flow: &U8a) -> U8a {
+    const AHEAD: usize = 2;
+    let step = |i: usize| -> Option<usize> {
+        let (x, y) = (i % w, i / w);
+        match flow[i] {
+            1 if y > 0 => Some(i - w),
+            2 if x + 1 < w => Some(i + 1),
+            3 if y + 1 < h => Some(i + w),
+            4 if x > 0 => Some(i - 1),
+            _ => None,
+        }
+    };
+    let mut out = U8a::new(flow.len());
+    for i in 0..flow.len() {
+        if flow[i] == 0 {
+            continue;
+        }
+        // its own step counts half: where the water is going matters more than how it sets off
+        let [mut fx, mut fy] = FLOW_VEC[usize::from(flow[i])].map(|c| c * 0.5);
+        let mut at = i;
+        for _ in 0..AHEAD {
+            let Some(next) = step(at).filter(|&j| flow[j] != 0) else { break };
+            at = next;
+            fx += FLOW_VEC[usize::from(flow[at])][0];
+            fy += FLOW_VEC[usize::from(flow[at])][1];
+        }
+        // (two opposite steps cannot follow one another, so the sum is never nothing)
+        let turn = (libm::atan2(fx, -fy) / std::f64::consts::FRAC_PI_4).round().rem_euclid(8.0) as usize;
+        out[i] = [1, 5, 2, 6, 3, 7, 4, 8][turn];
+    }
+    out
+}
+
 pub fn compute_water(dim: &Dimension, ve: &[f32]) -> WaterInfo {
     let (w, h) = (dim.w, dim.h);
     let ground = &dim.ground;
@@ -100,6 +180,7 @@ pub fn compute_water(dim: &Dimension, ve: &[f32]) -> WaterInfo {
                 }
             }
         }
+        let flow = current(dim.w, dim.h, &flow);
         return WaterInfo { kind, flow, dist: sea_distance(dim) };
     }
     let is_w = |i: usize| tile(ground[i]).water == Some(WaterKind::Shallow);
@@ -255,4 +336,51 @@ pub fn compute_water(dim: &Dimension, ve: &[f32]) -> WaterInfo {
         }
     }
     WaterInfo { kind, flow, dist: sea_distance(dim) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use content::T;
+    use pcore::types::DimKind;
+
+    /// A dimension of water whose tiles step as `flow` says, row by row (`.`: still).
+    fn river(rows: &[&str]) -> Dimension {
+        let (w, h) = (rows[0].len(), rows.len());
+        let mut d = gen::tile_util::new_dim("t", "t", DimKind::Overworld, w, h, 1, 1, None);
+        d.ground.fill(T::WATER);
+        d.flow = Some(U8a(rows.concat().bytes().map(|c| b".nesw".iter().position(|&k| k == c).expect("a direction") as u8).collect()));
+        d
+    }
+
+    #[test]
+    fn a_wide_river_runs_one_way_and_turns_at_a_slant() {
+        // the side rows drain into the middle one, which runs east
+        let d = river(&["ssssssss", "eeeeeeee", "nnnnnnnn"]);
+        let info = compute_water(&d, &[0.0; 24]);
+        assert!((0..24).filter(|i| i % 8 < 7).all(|i| info.flow[i] == 2), "{:?}", info.flow);
+        assert!(info.kind.iter().all(|&k| k == wk::RIVER));
+        // a channel east, then south: the corner is entered south-east
+        let d = river(&["eees", "...s", "...s", "...s"]);
+        let info = compute_water(&d, &[0.0; 16]);
+        assert_eq!([info.flow[0], info.flow[1], info.flow[2], info.flow[3], info.flow[11]], [2, 6, 3, 3, 3]);
+        assert_eq!((info.kind[4], info.flow[4]), (wk::CALM, 0));
+    }
+
+    #[test]
+    fn only_the_lowest_step_of_a_fall_the_art_draws_lands() {
+        let mut d = river(&["s", "s", "s", "s", "s", "s"]);
+        d.elev = canon::I8a(vec![3, 2, 2, 1, 1, 1]);
+        let fall = |y: usize| {
+            let mut o = gen::tile_util::map_obj(format!("wf{y}"), pcore::types::ObjKind::Gate, 0, y, "Waterfall");
+            o.gate = Some(GateKind::Waterfall);
+            o
+        };
+        // (without baked terrain the falls are the objects' own, each with its foam)
+        assert!(!fall_in_art(&d, &fall(1)) && !fall_runs_on(&d, &fall(1)));
+        d.terrain_tiles = Some(U8a(crate::terrain_art::sample_layer(1, 6)));
+        assert!(fall_in_art(&d, &fall(1)) && fall_in_art(&d, &fall(3)));
+        assert!(fall_runs_on(&d, &fall(1)), "the water drops again two tiles on");
+        assert!(!fall_runs_on(&d, &fall(3)), "the lowest step is where it lands");
+    }
 }

@@ -194,7 +194,10 @@ impl Inner {
                     objs.push(ObjDraw { o, done: pd, attach, alpha: fa * (1.0 - mix) });
                 }
             }
-            lz.push(ObjLightIn { o, done, z, alpha: Some(fa), at: act });
+            // (a step inside a longer fall lands nowhere: the light is the lowest step's)
+            if !render::water::fall_runs_on(d, o) {
+                lz.push(ObjLightIn { o, done, z, alpha: Some(fa), at: act });
+            }
             let fog = st.obj_fogged(o);
             vis.push(Vis { o: oi, x, y, fog, done, a: fa, act });
         }
