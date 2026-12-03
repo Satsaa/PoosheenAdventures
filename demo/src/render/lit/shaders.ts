@@ -282,6 +282,12 @@ void main() {
     }
     vec4 a = texelFetch(uA,st,0);
     if (a.a < 0.5) discard;
+    if ((joins & (4096|8192|64)) == 64) {
+      // No neighbouring wall blend. The left address holds a full tread tile.
+      ivec2 origin = (packedSrc >> 13) | (ivec2(joins & 7, (joins >> 3) & 7) << 10);
+      vec2 tread = fract(vec2(vWallTangent, depth * levels * (panelDepth/16.0)));
+      a.rgb = texelFetch(uA, origin + ivec2(tread * 16.0*uS), 0).rgb;
+    }
     vec3 n = texelFetch(uN,st,0).rgb*2.0-1.0;
     if (shape == 1) {
       n.xy *= vec2(turns == 1 || turns == 2 ? -1.0 : 1.0, turns >= 2 ? -1.0 : 1.0);
@@ -1210,13 +1216,7 @@ void main() {
   float isObj = !face && matRaw >= 128 ? 1.0 : 0.0;   // (a wall face keeps its distance from its foot in the high bits)
   amb += vec3(0.3, 0.28, 0.34) * isObj;
   float direct = toon(max(nl, 0.0)) * sh;
-  // At a flat landing match the ground exactly. An incline changes irradiance
-  // continuously, so the walkable pass does not acquire a stripe at each toon threshold.
-  if (!face && mat == 15) {
-    float flatLight = toon(max(uKeyDir.z, 0.0));
-    direct = clamp(flatLight + 0.55 * (max(nl, 0.0) - max(uKeyDir.z, 0.0)), 0.0, 1.0) * sh;
-  }
-  if (cliff || curtain || mat == 14) {
+  if (cliff || curtain) {
     // The stone bands already describe the rock. Diffuse sky and ground bounce
     // keep them visible in daylight, even on a face turned away from the sun.
     float fill = curtain ? 0.78 : mix(0.41, 0.52, wallHeight);

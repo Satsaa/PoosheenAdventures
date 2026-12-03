@@ -272,8 +272,6 @@ pub mod info {
     /// Fast surface current and the edge where a waterfall lands.
     pub const RAPIDS: u8 = 5;
     pub const IMPACT: u8 = 6;
-    /// Walkable ground over a height change; its texel keeps the physical slope.
-    pub const SLOPE: u8 = 7;
     /// steps of a storey in a texel's height
     pub const STEPS: i32 = 32;
     /// Two bytes per texel: the storey under it, then its class (top 3 bits) and how far above that
@@ -285,36 +283,7 @@ pub mod info {
     }
     /// (class, height in storeys)
     pub fn decode(b: [u8; 2]) -> (u8, f64) {
-        let level = if b[1] >> 5 == SLOPE {
-            b[0] & 15
-        } else {
-            b[0]
-        };
-        (
-            b[1] >> 5,
-            f64::from(level) + f64::from(b[1] & 31) / f64::from(STEPS),
-        )
-    }
-
-    /// Four low bits hold the storey on a natural slope. The normal varies with
-    /// grade at a flat landing and stays continuous across a joined storey.
-    pub fn encode_grade(height: f64, joined_bottom: bool, joined_top: bool) -> [u8; 2] {
-        let mut b = encode(SLOPE, height);
-        b[0] |= (u8::from(joined_bottom) << 4) | (u8::from(joined_top) << 5);
-        b
-    }
-
-    /// The inward-facing bank of a cliff opening, at its own sampled height.
-    pub fn encode_cap(direction: u8, height: f64) -> [u8; 2] {
-        let mut b = encode(SLOPE, height);
-        debug_assert!((1..=8).contains(&direction));
-        if b[0] < 16 {
-            b[0] |= 128 | ((direction - 1) << 4);
-        }
-        b
-    }
-    pub fn cap_direction(b: [u8; 2]) -> Option<u8> {
-        (b[1] >> 5 == SLOPE && b[0] & 128 != 0).then_some(1 + ((b[0] >> 4) & 7))
+        (b[1] >> 5, f64::from(b[0]) + f64::from(b[1] & 31) / f64::from(STEPS))
     }
 }
 

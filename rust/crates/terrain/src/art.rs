@@ -10,7 +10,7 @@ mod border;
 mod codec;
 mod landscape;
 mod overview;
-mod opening;
+mod stairs;
 mod texel;
 
 use crate::geometry::Tile;
@@ -28,8 +28,8 @@ pub const BLEND_BOTH: u8 = 3;
 pub struct Recipe {
     pub tile: Tile,
     pub art: Art,
-    /// Row-major 3×3 centres of walkable cliff openings, bit 4 for this cell.
-    pub opening: u16,
+    /// A walkable flight baked into the original cliff face.
+    pub stairs: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -85,17 +85,17 @@ fn bake_info(tile: &Tile, art: Option<&Art>, size: usize, blend: u8, view: View,
 }
 
 fn bake_recipe(recipe: &Recipe, size: usize, blend: u8, view: View, info: Option<&mut [u8]>) -> Vec<u8> {
-    // At a wet bank an opening may end beside an actual water texel. Keep its
+    // At a wet bank a staircase may end beside an actual water texel. Keep its
     // colour and class both in a plain bake and in a bake requested with heights.
     let mut scratch = Vec::new();
-    let mut samples = if info.is_none() && recipe.opening != 0 && recipe.art.has_water {
+    let mut samples = if info.is_none() && recipe.stairs && recipe.art.has_water {
         scratch.resize(2 * size * size, 0);
         Some(scratch.as_mut_slice())
     } else {
         info
     };
     let mut pixels = bake_info(&recipe.tile, Some(&recipe.art), size, blend, view, samples.as_deref_mut());
-    if recipe.opening != 0 { opening::paint(recipe, size, view, &mut pixels, samples); }
+    if recipe.stairs && view == View::Terrain { stairs::paint(recipe, size, &mut pixels, samples.as_deref()); }
     pixels
 }
 
@@ -122,7 +122,7 @@ impl Layer {
         let mut recipes = Vec::new();
         let mut ids = Vec::with_capacity(n);
         for (tile, art) in tiles.into_iter().zip(arts) {
-            let recipe = Recipe { tile, art, opening: 0 };
+            let recipe = Recipe { tile, art, stairs: false };
             let mut key = Vec::new();
             codec::write_recipe(&mut key, &recipe);
             let id = *index.entry(key).or_insert_with(|| {
@@ -243,11 +243,7 @@ impl Layer {
         let s = texel::surface_of(&recipe.tile, u, v).s;
         if s.wall {
             let t = (s.offset as f64 + s.nx as f64 * u + s.ny as f64 * v) / s.depth as f64;
-            if recipe.opening != 0 {
-                opening::height(recipe, u, v, s, t.clamp(0., 1.)).0
-            } else {
-                s.level as f64 - 1.0 + t
-            }
+            s.level as f64 - 1.0 + t
         } else {
             s.level as f64
         }

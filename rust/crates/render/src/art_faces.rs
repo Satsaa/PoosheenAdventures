@@ -107,8 +107,8 @@ fn toe_lines(art: &crate::terrain_art::TerrainArt) -> ToeLines {
     lines
 }
 
-/// Sample across the actual crest/toe into the next storey. A flat shelf, ramp
-/// mouth or change of facing ends the vertical stack. The drawn width of a
+/// Sample across the actual crest/toe into the next storey. A flat shelf
+/// or change of facing ends the vertical stack. The drawn width of a
 /// south wall is two tiles per storey, but its physical foot is one line.
 pub fn cliff_stacks(art: &crate::terrain_art::TerrainArt) -> Vec<u8> {
     let layer = art.layer();
@@ -117,9 +117,6 @@ pub fn cliff_stacks(art: &crate::terrain_art::TerrainArt) -> Vec<u8> {
     let mut result = vec![0; layer.w() * layer.h() * 4];
     for i in 0..art.ids().len() {
         let r = layer.recipe(art.id(i));
-        if r.opening & 16 != 0 {
-            continue;
-        }
         for (k, &face) in r.tile.sectors.iter().enumerate() {
             if !face.wall {
                 continue;
@@ -140,8 +137,7 @@ pub fn cliff_stacks(art: &crate::terrain_art::TerrainArt) -> Vec<u8> {
                     }
                     let next = layer.recipe(art.id(y as usize * w + x as usize));
                     let side = next.tile.sectors[sector_of(x.fract(), y.fract())];
-                    if next.opening & 16 != 0
-                        || !side.wall
+                    if !side.wall
                         || side.nx != face.nx
                         || side.ny != face.ny
                         || side.depth != face.depth
@@ -408,9 +404,15 @@ mod tests {
             });
             let scene = Scene { w, h, contours: contours.to_vec(), local_terraces: false };
             let zero = vec![0; w * h];
-            let encoded = Layer::new(w, h, geometry::compile(&scene), &zero, &vec![-1; w * h], &zero, &zero, &vec![0; w * h]).encode();
-            let art = TerrainArt::decode(&encoded, w, h).unwrap();
+            let mut layer = Layer::new(w, h, geometry::compile(&scene), &zero, &vec![-1; w * h], &zero, &zero, &vec![0; w * h]);
+            let art = TerrainArt::decode(&layer.encode(), w, h).unwrap();
             let stacks = cliff_stacks(&art);
+            let stair_lane = (0..w*h).map(|i| i % w == 14).collect::<Vec<_>>();
+            layer.apply_stairs(&stair_lane);
+            let stair_art = TerrainArt::decode(&layer.encode(), w, h).unwrap();
+            assert!(layer.recipe(layer.tile_id(23*w+14)).stairs);
+            assert_eq!(cliff_stacks(&stair_art), stacks);
+            assert_eq!(joined_codes(&stair_art), joined_codes(&art));
             for (row, want) in [
                 (23, if shelf == 0 { 0x20 } else { 0 }),
                 (22 - shelf, if shelf == 0 { 0x11 } else { 0x10 }),

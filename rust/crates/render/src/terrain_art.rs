@@ -180,7 +180,7 @@ impl ArtMask {
                 } else if g == T::SAND && art.layer.material(i) == pterrain::geography::water::OCEAN {
                     // Sandbars and cays are placed in open sea after the watershed is baked.
                     Drawn::Top
-                } else if t.natural && !t.liquid {
+                } else if (g == T::STAIRS && art.layer.recipe(art.id(i)).stairs) || (t.natural && !t.liquid) {
                     Drawn::Art
                 } else if t.liquid && !t.molten && art.wet(i) {
                     // the art's water, with its falls, shores and banks, is the water
@@ -192,7 +192,7 @@ impl ArtMask {
             .collect();
         let open = (0..dim.w * dim.h).map(|i| {
             drawn[i] == Drawn::Art && !tile(dim.ground[i]).liquid && !art.wet(i)
-                && (!art.walled(art.id(i)) || content::is_opening(dim.ground[i]))
+                && !art.walled(art.id(i))
         }).collect();
         Self(Some((drawn, open)))
     }
@@ -202,7 +202,7 @@ impl ArtMask {
     pub fn at(&self, i: usize) -> Drawn {
         self.0.as_ref().map_or(Drawn::All, |d| d.0[i])
     }
-    /// Whether tile i has dry ground or a traversable opening on which the stroke of a
+    /// Whether tile i has flat dry ground on which the stroke of a
     /// path on a tile beside it is drawn where it reaches: a path that runs diagonally, from corner to
     /// corner, crosses the corners of the tiles beside it as one band, not a row of squares.
     pub fn carries_path(&self, i: usize) -> bool {
@@ -535,7 +535,7 @@ mod tests {
     }
 
     #[test]
-    fn road_over_the_waterfall_shelf_has_gravel_on_its_opening() {
+    fn gravel_ends_where_the_shelf_stairs_begin() {
         let world = gen::index::generate_world("1pk9tes", None).unwrap();
         let dim = world
             .dims
@@ -557,11 +557,10 @@ mod tests {
             let at = instances.chunks_exact(crate::compose::FLOATS).any(|sprite| {
                 sprite[9] == x as f32 && sprite[10] == y as f32 && sprite[7] < 0. && sprite[11] == 0.
             });
-            assert!(
-                at,
-                "missing gravel on level {} at {x},{y}",
-                dim.elev[y * dim.w + x]
-            );
+            assert_eq!(at, x == 60 || x == 63, "road crossing at {x},{y}");
+            if dim.ground[y * dim.w + x] == T::STAIRS {
+                assert_eq!(ArtMask::of(dim).at(y * dim.w + x), Drawn::Art);
+            }
         }
     }
 

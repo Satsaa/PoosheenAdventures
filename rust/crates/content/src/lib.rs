@@ -12,6 +12,7 @@ pub mod names;
 pub mod places;
 pub mod props;
 pub mod tiles;
+pub mod stairs;
 
 pub use biomes::*;
 pub use creatures::*;

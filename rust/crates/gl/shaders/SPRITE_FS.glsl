@@ -193,6 +193,12 @@ void main() {
     }
     vec4 a = texelFetch(uA,st,0);
     if (a.a < 0.5) discard;
+    if ((joins & (4096|8192|64)) == 64) {
+      // No neighbouring wall blend. The left address holds a full tread tile.
+      ivec2 origin = (packedSrc >> 13) | (ivec2(joins & 7, (joins >> 3) & 7) << 10);
+      vec2 tread = fract(vec2(vWallTangent, depth * levels * (panelDepth/16.0)));
+      a.rgb = texelFetch(uA, origin + ivec2(tread * 16.0*uS), 0).rgb;
+    }
     vec3 n = texelFetch(uN,st,0).rgb*2.0-1.0;
     if (shape == 1) {
       n.xy *= vec2(turns == 1 || turns == 2 ? -1.0 : 1.0, turns >= 2 ? -1.0 : 1.0);

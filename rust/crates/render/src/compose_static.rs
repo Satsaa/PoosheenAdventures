@@ -81,6 +81,17 @@ pub fn build_static_masked(
     let l_at = |x: i64, y: i64| if x < 0 || y < 0 || x >= wi || y >= hi { void_lift_px } else { f64::from(lift_px[idx(x, y)]) };
     // the ground whose face texture a wall under ground g shows: earth under anything that grows or is trodden
     let face_ground = |g: u8| -> u8 { tile(g).face_ground.unwrap_or(g) };
+    let stair_frame = |i: usize| {
+        if ground[i] != T::STAIRS { return None; }
+        let name = dim.regions.get(dim.region[i] as usize).map(|r| r.biome.as_str()).unwrap_or("");
+        let biome = content::BiomeId::from_name(name).unwrap_or_else(|| match (dim.kind, name) {
+            (DimKind::Sky, _) => content::BiomeId::Sky,
+            (DimKind::Underworld, _) | (_, "cave") => content::BiomeId::Cavern,
+            (_, "house" | "shop") => content::BiomeId::Town,
+            _ => content::BiomeId::Castle,
+        });
+        atlas.get(&format!("stairs:{}", biome.name())).and_then(|f| f.first()).copied()
+    };
     let flat = FlatField::new(rx0, ry0, rx1, ry1, g_at, l_at);
     // corner textures in the sheet win; a sheet without them falls back to shader-drawn rims
     let art = atlas.contains_key("wm:round:0");
@@ -108,7 +119,7 @@ pub fn build_static_masked(
                 if frames.len() < 4 { continue; }
                 let fit = lay.fits.as_ref().map_or([1.0; 2], |f| [f64::from(f[2*i])/255.0, f64::from(f[2*i+1])/255.0]);
                 let start = faces.n;
-                crate::wall_tiles::draw(&mut faces,&wall_atlas,ground,field,x as i32,y as i32,top+y as f64*P,fit,&mut contacts);
+                crate::wall_tiles::draw(&mut faces,&wall_atlas,ground,field,x as i32,y as i32,top+y as f64*P,fit,&mut contacts,stair_frame(i));
                 ranges.insert(i,(start,faces.n));
             }
         }
@@ -123,7 +134,7 @@ pub fn build_static_masked(
             if drawn.at(i) == Drawn::Art {
                 // Only the stroke of a path beside it, where it crosses this tile's corner: flat dry art
                 // carries it, so a diagonal path is one band from corner to corner over the art.
-                if let Some(layer) = (drawn.carries_path(i) && (g == T::RAMP_PATH || flat.crosses_corner(x, y))).then(|| flat.path_layer(x, y)).flatten() {
+                if let Some(layer) = (drawn.carries_path(i) && flat.crosses_corner(x, y)).then(|| flat.path_layer(x, y)).flatten() {
                     let Some(frames) = atlas.get(&format!("g:{}", T::PATH)) else { continue };
                     let f = frames[phase(x, y, seed, frames.len())];
                     let (mx, my) = layer.mask();
@@ -147,7 +158,7 @@ pub fn build_static_masked(
             let (px, py) = (xf * P, top + yf * P);
             let base = flat.base(x,y);
             let Some(gl) = atlas.get(&format!("g:{}", if g == T::FLOATSTONE { T::CHASM } else { base })) else { continue };
-            let f0 = gl[phase(x,y,seed,gl.len())];
+            let f0 = stair_frame(i).unwrap_or_else(|| gl[phase(x,y,seed,gl.len())]);
             let p = pal(g);
             // Over the art a top is drawn flat in its square: the art already draws the landform's
             // edges, cut halves, feet and faces, which the composed ones would draw again.

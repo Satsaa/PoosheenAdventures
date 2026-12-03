@@ -441,45 +441,27 @@ function run({shaders, SOUTH_FACE}) {
     return {length: length / PX, groundLight, groundShadow, toe: face[0], crest: face.at(-1), face};
   }
   report.stacks = [measure(4.5, 1), measure(14.5, 3)];
-  // Walk east through a two-storey opening. The adjoining storeys share
-  // a tangent at x=6; each outer end meets a flat landing. Encode the
-  // centreline height and endpoint flags as opening::height and encode_grade do.
-  const path = [], gradeInfo = new Uint8Array(4 * PX * PX * 2);
-  const westFace = 3 | (4 << 5);  // slope rises to the east
-  for (let slot = 0; slot < 4; slot++) {
-    const ramp = slot === 1 || slot === 2;
-    const top = Math.min(slot, 2);
-    const joinedBottom = slot === 2 ? 1 : 0, joinedTop = slot === 1 ? 1 : 0;
-    for (let px = 0; px < PX; px++) {
-      const t = (px + 0.5) / PX;
-      const grade = t + (joinedBottom - 1) * t * (1-t)**2 + (1 - joinedTop) * t*t * (1-t);
-      const q = Math.round(32 * (ramp ? top - 1 + grade : top));
-      for (let py = 0; py < PX; py++) gradeInfo.set([
-        (q >> 5) | (joinedBottom << 4) | (joinedTop << 5),
-        (q & 31) | (ramp ? 7 << 5 : 0),
-      ], 2 * (py * 4 * PX + slot * PX + px));
+  // The stair baker changes albedo and preserves the physical wall samples
+  // (checked against generated maps in cliff_stairs.rs). Swap the wall artwork
+  // under the same sun and compare the entire cast-shadow footprint.
+  const stairPixels = new Uint8Array(atlasWidth * PX * 4).fill(128);
+  for (let half = 0; half < 2; half++) {
+    for (let y = toe - 2*(2*half + 1); y < toe; y++) {
+      for (let py = 0; py < PX; py++) for (let px = 0; px < PX; px++) {
+        const i = 4*(py*atlasWidth + (y + H*half)*PX + px);
+        stairPixels.set(py%4 === 3 ? [91,76,57,255] : [182,158,122,255], i);
+      }
     }
   }
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    const slot = Math.min(3, Math.max(0, x - 4)), top = Math.min(slot, 2);
-    const l = Math.round(top * 6.4), face = slot === 1 || slot === 2 ? westFace : 0;
-    lift[4 * (y*W+x)] = l;
-    path.push(x*PX, y*PX, PX, PX, slot*PX, 0, PX, top, l/PX, x, y, face, 0, face, face, face);
-  }
-  bind(0, liftTex);
-  gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, lift);
   gl.bindFramebuffer(gl.FRAMEBUFFER, gFbo);
-  const gradeTex = texture(4*PX, PX, gradeInfo, gl.NEAREST, gl.RG, gl.RG8);
-  drawArt(path, a, gradeTex);  // neutral 128-grey art
-  const materials = new Uint8Array((2 * PX + 2) * 4);
-  gl.readBuffer(gl.COLOR_ATTACHMENT2);
-  gl.readPixels(5 * PX - 1, 6 * PX, 2 * PX + 2, 1, gl.RGBA, gl.UNSIGNED_BYTE, materials);
-  gl.readBuffer(gl.COLOR_ATTACHMENT0);
-  // From the downhill side, the gradient crosses the 0.60–0.66 toon band.
-  // Leave ground shadowing enabled, with no external casters.
-  const along = light(norm([-1, 0, 0.54]), []);
-  const samples = Array.from({length: 2 * PX + 2}, (_, i) => along(5 + (i - 0.5) / PX, 6.5));
-  report.opening = {samples, materials: [...materials].filter((_, i) => i % 4 === 3)};
+  drawArt(stackInstances, texture(atlasWidth,PX,stairPixels), heights);
+  const stairScene = light(afternoon, [], undefined, stacks);
+  for (const x of [4.5, 14.5]) {
+    for (let py = toe*PX; py < H*PX; py++) {
+      const y = (py+0.5)/PX;
+      if (scene(x,y) !== stairScene(x,y)) throw Error(`stair cast shadow differs at ${x},${y}`);
+    }
+  }
   return report;
 }
 
@@ -537,14 +519,4 @@ for (const [i, section] of result.stacks.entries()) {
   assert.ok(section.face.every((v, j, a) => j === 0 || v >= a[j-1] - 2), 'sky fill does not restart at a tile or storey boundary');
 }
 assert.ok(triple.length >= 2 * single.length, 'three touching storeys cast at least twice as far as one');
-const {samples, materials} = result.opening;
-assert.deepEqual(materials, [0, ...Array(32).fill(15), 0], 'only the opening grade receives the ramp material');
-const jump = Math.max(...samples.slice(1).map((v, i) => Math.abs(v - samples[i])));
-const join = (samples.length - 2) / 2;
-assert.ok(samples[0] === samples.at(-1), 'the two open landings have equal light');
-assert.ok(samples[join] - samples[0] >= 12 && samples[join + 1] - samples[0] >= 12,
-  'the shared edge carries the continuous slope between storeys');
-assert.ok(jump <= 7 && Math.abs(samples[join] - samples[join+1]) <= 4,
-  `the illuminated ramp changes gradually through the landings and shared storey (max ${jump}): ${samples}`);
-console.log('opening lighting', {landings: samples[0], shared: samples.slice(join, join+2), maxStep: jump});
 console.log('face shadows ok', result.elbow, {curtain:result.curtain});

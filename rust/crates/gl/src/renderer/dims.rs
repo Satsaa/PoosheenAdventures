@@ -16,8 +16,6 @@ use web_sys::{WebGl2RenderingContext as Gl, WebGlTexture};
 enum ArtPass {
     Ground,
     Height,
-    SlopeNormal,
-    OpeningRock,
 }
 
 
@@ -336,8 +334,6 @@ impl<S: FrameSources> LitRenderer<S> {
         self.draw_art(id, &self.art_lift_inst, ArtPass::Height, s, -cx * t, -cy * t, t, t);
         // The road keeps its own gravel on the incline. Restore the sampled normal
         // there, and let the rocks beside the path occlude its stroke at the cap.
-        self.draw_art(id, &self.art_opening_inst, ArtPass::SlopeNormal, s, -cx * t, -cy * t, t, t);
-        self.draw_art(id, &self.art_opening_inst, ArtPass::OpeningRock, s, -cx * t, -cy * t, t, t);
         gl.bind_framebuffer(Gl::FRAMEBUFFER, None);
         // mipmaps of albedo, normal + height and emission, for zoomed-out views (the tile ids are never filtered)
         for tx in tex.iter().take(3) {
@@ -378,7 +374,6 @@ impl<S: FrameSources> LitRenderer<S> {
     fn art_instances(&mut self, id: &str, dim: &S::Dim, rows: &[(usize, usize, usize)]) {
         self.art_inst.n = 0;
         self.art_lift_inst.n = 0;
-        self.art_opening_inst.n = 0;
         let d = self.dims.get(id).expect("prepared");
         let Some(a) = &d.art else { return };
         let (lay, w, ground) = (&d.lay, dim.w() as usize, dim.ground());
@@ -409,11 +404,7 @@ impl<S: FrameSources> LitRenderer<S> {
                 };
                 push(&mut self.art_inst);
                 if a.relift.get(i).copied().unwrap_or(false) {
-                    if matches!(g, T::RAMP | T::RAMP_PATH) {
-                        push(&mut self.art_opening_inst);
-                    } else {
-                        push(&mut self.art_lift_inst);
-                    }
+                    push(&mut self.art_lift_inst);
                 }
             }
         }
@@ -443,11 +434,9 @@ impl<S: FrameSources> LitRenderer<S> {
             }
             gl.draw_buffers(&bufs);
         };
-        gl.uniform1i(p.u("uOpeningRockOnly"), i32::from(pass == ArtPass::OpeningRock));
-        if matches!(pass, ArtPass::Height | ArtPass::SlopeNormal) {
-            targets([false, true, pass == ArtPass::SlopeNormal, false]);
-            let normal = pass == ArtPass::SlopeNormal;
-            gl.color_mask(normal, normal, normal, true);
+        if pass == ArtPass::Height {
+            targets([false, true, false, false]);
+            gl.color_mask(false, false, false, true);
         }
         gl.uniform2f(p.u("uOff"), ox as f32, oy as f32);
         gl.uniform1f(p.u("uK"), k as f32);
@@ -457,7 +446,7 @@ impl<S: FrameSources> LitRenderer<S> {
         gl.buffer_data_with_array_buffer_view(Gl::ARRAY_BUFFER, &js_sys::Float32Array::from(inst.used()), Gl::DYNAMIC_DRAW);
         gl.draw_arrays_instanced(Gl::TRIANGLE_STRIP, 0, 4, inst.n as i32);
         gl.bind_vertex_array(None);
-        if matches!(pass, ArtPass::Height | ArtPass::SlopeNormal) {
+        if pass == ArtPass::Height {
             gl.color_mask(true, true, true, true);
             targets([true; 4]);
         }

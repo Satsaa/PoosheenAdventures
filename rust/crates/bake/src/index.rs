@@ -113,6 +113,21 @@ pub fn atlas_pieces(scale: f64) -> Vec<Piece> {
             }
         }
     }
+    for &biome in content::BiomeId::ALL {
+        put(format!("stairs:{}", biome.name()), Box::new(move || {
+            let material = content::stairs::finish(biome);
+            let side = (16. * scale) as usize;
+            let mut s = Sprite::new(side, side, 0., 0.);
+            for y in 0..side {
+                for x in 0..side {
+                    let grain = (model::hash_n(x as f64, y as f64, 13.) - 0.5) * 5.;
+                    let rgb = material.texel((x as f64 + 0.5)/scale, 16. - (y as f64 + 0.5)/scale, grain);
+                    s.set(x, y, rgb.map(f64::from), 0., 0., 1., 0., None, model::MAT::DIFFUSE);
+                }
+            }
+            s
+        }));
+    }
     // Waterfalls still use foam sprites. Same-level outlines derive from the connected material field.
     for dir in 0..4 {
         for v in 0..3 {

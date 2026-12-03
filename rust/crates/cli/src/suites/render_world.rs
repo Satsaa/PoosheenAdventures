@@ -130,9 +130,14 @@ fn measure_dim(dim: &Dimension, sheet: &AssetSheet, out: &mut WorldTot) {
     let field = Field::of_arrays(w as i32, h as i32, &lay.lift_px, lkind, lay.walls.unwrap());
     let fits = lay.fits.as_ref().unwrap();
     let mut half_at = HashSet::new();
-    let ground_frames: HashMap<u64,u8> = content::GROUND_IDS.iter().flat_map(|&g| {
+    let mut ground_frames: HashMap<u64,u8> = content::GROUND_IDS.iter().flat_map(|&g| {
         sheet.frames[&format!("g:{g}")].iter().map(move |fr| (key(fr.y*65536.0 + fr.x), g))
     }).collect();
+    for (name, frames) in &sheet.frames {
+        if name.starts_with("stairs:") {
+            for fr in frames { ground_frames.insert(key(fr.y*65536.0 + fr.x), T::STAIRS); }
+        }
+    }
     let mut wall_shapes = HashSet::new();
     let mut cut_cells = HashSet::new();
     for (name,frames) in &sheet.frames {
@@ -262,7 +267,8 @@ fn measure_dim(dim: &Dimension, sheet: &AssetSheet, out: &mut WorldTot) {
             let dry = |j: i64| !liquid(g[j as usize]) && g[j as usize] != T::VOID;
             for (dir,[a,b,c,d]) in [[i-w,i+1,i+w,i-1],[i+1,i+w,i-1,i-w],[i+w,i-1,i-w,i+1],[i-1,i-w,i+1,i+w]].into_iter().enumerate() {
                 if wet(a) && wet(b) && g[a as usize] == g[b as usize] && dry(c) && dry(d) {
-                    if tile(g[iu]).prio < 0.0 {
+                    let cliff_stair = art.as_ref().is_some_and(|t| t.mask.at(iu) == Drawn::Art && t.recipe(i).stairs);
+                    if tile(g[iu]).prio < 0.0 && !cliff_stair {
                         tot.rigid_shores += 1.0;
                         if bases[iu] == g[iu] && dry_wedges[iu] == 0 { tot.rigid_square += 1.0; }
                     } else {
@@ -272,6 +278,7 @@ fn measure_dim(dim: &Dimension, sheet: &AssetSheet, out: &mut WorldTot) {
                         // between the two wet sides, where the art's water is the game's on every side)
                         let art_shore = art.as_ref().is_some_and(|t| {
                             t.mask.at(iu) == Drawn::Art
+                                && (!cliff_stair || t.wet_corner(iu, dir))
                                 && !t.wet(i, 0, 0)
                                 && [a, b, c, d].iter().all(|&j| {
                                     let native_water = t.wet(i, j % w - x, j / w - y);

@@ -254,6 +254,7 @@ fn pack_pair(p: Point) -> f64 {
     f64::from(q(p[0]) | (q(p[1]) << 12))
 }
 struct Draw<'a> {
+    stair_frame: Option<Frame>,
     inst: &'a mut InstBuf,
     atlas: &'a [&'a [Frame]],
     ground: &'a [u8],
@@ -345,17 +346,21 @@ impl Draw<'_> {
             let g = owner_at(dir, offset)?;
             (g != owner).then(|| self.atlas[g as usize].get(variant)).flatten()
         };
-        let left = neighbor(-1);
-        let right = neighbor(1);
+        let stair = self.stair_frame.filter(|_| owner == content::T::STAIRS);
+        let left = if stair.is_none() { neighbor(-1) } else { None };
+        let right = if stair.is_none() { neighbor(1) } else { None };
         let coords = |f: Option<&Frame>| f.map_or([0, 0], cell_origin);
-        let [lx, ly] = coords(left);
+        // Stair treads stop at their tile. Its unused left-neighbour address
+        // selects the baked biome texture, retaining the wall mesh and normals.
+        let [lx, ly] = stair.map_or_else(|| coords(left), |f| [f.x as u32, f.y as u32]);
         let [rx, ry] = coords(right);
         let blend = (lx >> 10)
             | ((ly >> 10) << 3)
             | ((rx >> 10) << 6)
             | ((ry >> 10) << 9)
             | ((left.is_some() as u32) << 12)
-            | ((right.is_some() as u32) << 13);
+            | ((right.is_some() as u32) << 13)
+            | (u32::from(stair.is_some()) << 6);
         // A rise is the difference of two i16 layout lifts. Store the unsigned difference,
         // keeping the absolute crest in the instance so negative and tall maps work too.
         let meta = rise.round() as u32 | ((dir as u32) << 16) | ((rot as u32) << 20) | ((shape as u32) << 22);
@@ -562,6 +567,7 @@ pub fn draw(
     py: f64,
     fit: Point,
     contacts: &mut crate::wall_contacts::WallContacts,
+    stair_frame: Option<Frame>,
 ) {
     let top = field.lift((y * field.w + x) as usize);
     let mut src: Vec<_> = lows_of(field, x, y).into_iter().filter_map(|l| source(l, fit, top)).collect();
@@ -575,7 +581,7 @@ pub fn draw(
         s.cut = cut_chart(field, ground, x, y, s.low, fit);
     }
     let cuts: Vec<_> = src.iter().filter(|s| s.cut.is_some()).collect();
-    let mut out = Draw { inst, atlas, ground, field, y, x, py, top, fit, fog: [x, y] };
+    let mut out = Draw { stair_frame, inst, atlas, ground, field, y, x, py, top, fit, fog: [x, y] };
     for (i, s) in src.iter().enumerate() {
         // A face clears with the lower ground in front of this plane. A cut low is the
         // lower half of an elevated tile, so use the adjoining ground at the cut's level.
@@ -734,7 +740,7 @@ mod tests {
             for i in 0..n * n {
                 if lift[i] > 0 {
                     let (x, y) = ((i % n) as i32, (i / n) as i32);
-                    draw(&mut inst, &atlas, &ground, &field, x, y, f64::from(y) * P, [1.; 2], &mut contacts);
+                    draw(&mut inst, &atlas, &ground, &field, x, y, f64::from(y) * P, [1.; 2], &mut contacts, None);
                 }
             }
             let unpack = |v: f32| {

@@ -447,7 +447,7 @@ pub(crate) fn shape_routes(st: &mut ST) {
             continue;
         }
         if stairs[i] || terminal[i] {
-            dim.ground[i] = if st.wall.is_some() && !tile(dim.ground[i]).built { T::RAMP } else { T::STAIRS };
+            dim.ground[i] = T::STAIRS;
             dim.deco[i] = D::NONE;
         } else {
             dim.solid[i] = 1;
@@ -491,8 +491,7 @@ pub(crate) fn finish(dim: &mut pcore::types::Dimension) {
                     "Stairs",
                 ));
             } else {
-                let native_face = layer.as_ref().is_some_and(|l| l.recipe(l.tile_id(i)).tile.sectors.iter().any(|s| s.wall));
-                dim.ground[i] = if native_face && !tile(dim.ground[i]).built { T::RAMP } else { T::STAIRS };
+                dim.ground[i] = T::STAIRS;
                 dim.deco[i] = D::NONE;
             }
             joins[i] = true;
@@ -502,12 +501,12 @@ pub(crate) fn finish(dim: &mut pcore::types::Dimension) {
         // Zone ownership can close an isolated pocket after the routes are laid.
         // Leave the original rock face there, in both collision and the baked art.
         for i in 0..n {
-            if content::is_opening(dim.ground[i]) && dim.solid[i] != 0 {
+            if dim.ground[i] == T::STAIRS && dim.solid[i] != 0 && l.recipe(l.tile_id(i)).tile.sectors.iter().any(|s| s.wall) {
                 dim.ground[i] = T::STONE;
             }
         }
-        let open: Vec<_> = (0..n).map(|i| content::is_opening(dim.ground[i]) && dim.solid[i] == 0).collect();
-        l.apply_openings(&open);
+        let open: Vec<_> = (0..n).map(|i| dim.ground[i] == T::STAIRS && dim.solid[i] == 0).collect();
+        l.apply_stairs(&open);
         dim.terrain_tiles = Some(canon::U8a(l.encode()));
     }
     if let Some(mut cuts) = dim.cut.take() {

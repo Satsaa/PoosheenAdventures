@@ -47,8 +47,8 @@ pub fn write_recipe(out: &mut Vec<u8>, r: &Recipe) {
     for s in &t.sectors {
         sector(out, s);
     }
-    out.push((t.low == Ground::Sand) as u8 | (t.variant & 3) << 1 | (t.corners & 15) << 3 | (u8::from(r.opening != 0) << 7));
-    if r.opening != 0 { uvar(out, u64::from(r.opening)); }
+    out.push((t.low == Ground::Sand) as u8 | (t.variant & 3) << 1 | (t.corners & 15) << 3 | (u8::from(r.stairs) << 7));
+    if r.stairs { uvar(out, 512); }
     uvar(out, t.contacts.len() as u64);
     for c in &t.contacts {
         out.push(c.axis);
@@ -212,10 +212,13 @@ impl Reader<'_> {
         }
         Ok(s)
     }
-    fn recipe(&mut self) -> Result<Recipe, String> {
+    fn recipe(&mut self, legacy: &mut bool) -> Result<Recipe, String> {
         let sectors = [self.sector()?, self.sector()?, self.sector()?, self.sector()?];
         let packed = self.byte()?;
-        let opening = if packed & 128 != 0 { self.len(511)? as u16 } else { 0 };
+        // Former 3×3 passage masks used bit 4 for the crossing itself.
+        let mask = if packed & 128 != 0 { self.len(512)? } else { 0 };
+        *legacy |= (1..512).contains(&mask);
+        let stairs = (mask == 512 || mask & 16 != 0) && sectors.iter().any(|s| s.wall);
         let mut tile = Tile {
             sectors,
             low: if packed & 1 != 0 { Ground::Sand } else { Ground::Grass },
@@ -264,7 +267,7 @@ impl Reader<'_> {
             return Err("terrain layer: water direction out of range".into());
         }
         let art = Art { edges, pattern, dir: packed & 7, impact: packed >> 3 & 15, has_water: packed & 128 != 0, pool, bank, boundary: regions & 15, tint };
-        Ok(Recipe { tile, art, opening })
+        Ok(Recipe { tile, art, stairs })
     }
 }
 
@@ -281,8 +284,9 @@ pub fn decode(bytes: &[u8]) -> Result<Layer, String> {
     let cells = w.checked_mul(h).filter(|&n| n <= r.left()).ok_or("terrain layer: dimensions exceed the payload")?;
     let count = r.len(r.left())?;
     let mut recipes = Vec::with_capacity(count);
+    let mut legacy = false;
     for _ in 0..count {
-        recipes.push(r.recipe()?);
+        recipes.push(r.recipe(&mut legacy)?);
     }
     let mut ids = Vec::with_capacity(cells);
     for _ in 0..cells {
@@ -316,7 +320,7 @@ pub fn decode(bytes: &[u8]) -> Result<Layer, String> {
         }
         let preview = bytes[r.at..].as_chunks::<3>().0.to_vec();
         r.at += expected;
-        preview
+        if legacy { Vec::new() } else { preview }
     } else {
         Vec::new()
     };

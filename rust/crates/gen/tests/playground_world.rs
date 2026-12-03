@@ -69,22 +69,22 @@ fn shipped_world_matches_the_playground_tile_bakes() {
     }
     // Natural routes are cut after the playground's terrain has been generated.
     // Verify their footprint independently against collision, and compare the
-    // raw pixels at those sites before gameplay puts an opening through them.
+    // raw pixels at those sites before gameplay puts stairs on them.
     let native = gen::landscape::native::Native::generate(
         pcore::rng::hash_str(seed), &pcore::settings::default_settings(),
     );
     let natural = pterrain::art::Layer::decode(&native.into_art()).unwrap();
     let mut expected = natural.clone();
     let open: Vec<_> = over.ground.iter().zip(over.solid.iter())
-        .map(|(&g, &s)| content::is_opening(g) && s == 0).collect();
-    expected.apply_openings(&open);
+        .map(|(&g, &s)| g == content::T::STAIRS && s == 0).collect();
+    expected.apply_stairs(&open);
     for probe in reference["samples"].as_array().unwrap() {
         let x = probe["x"].as_u64().unwrap() as usize;
         let y = probe["y"].as_u64().unwrap() as usize;
         let i = y * over.w + x;
         let shipped = layer.recipe(layer.tile_id(i));
         assert_eq!(shipped, expected.recipe(expected.tile_id(i)), "unexpected change to shipped terrain at ({x},{y})");
-        let sampled = if shipped.opening == 0 { &layer } else { &natural };
+        let sampled = if !shipped.stairs { &layer } else { &natural };
         let id = sampled.tile_id(i);
         for (name, view) in [("Regions", pterrain::art::View::Regions), ("Rivers", pterrain::art::View::Rivers)] {
             let rgba = sampled.bake_view(id, 16, 0, view);
