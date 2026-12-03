@@ -15,5 +15,6 @@ pub mod palette;
 pub mod particles;
 pub mod props;
 pub mod terrain;
+pub mod terrain_art;
 pub mod util;
 pub mod water;
