@@ -53,6 +53,16 @@ pub fn build_static(dim: &Dimension, lay: &Layout, sheet: &AssetSheet, seed: f64
 pub fn build_static_with_frames(
     dim: &Dimension, lay: &Layout, atlas: &IndexMap<String, Vec<Frame>>, seed: f64, rect: Option<TileRect>, out: Option<InstBuf>,
 ) -> StaticOut {
+    build_static_masked(dim, lay, atlas, seed, rect, out, &ArtMask::of(dim))
+}
+
+/// [`build_static_with_frames`] with the dimension's [`ArtMask`] already made: `ArtMask::of`
+/// decodes the whole terrain tile layer, so callers that compose chunk after chunk of one
+/// dimension (the renderer, the chunk worker) make it once and pass it here.
+#[allow(clippy::too_many_arguments)]
+pub fn build_static_masked(
+    dim: &Dimension, lay: &Layout, atlas: &IndexMap<String, Vec<Frame>>, seed: f64, rect: Option<TileRect>, out: Option<InstBuf>, drawn: &ArtMask,
+) -> StaticOut {
     let (w, h) = (dim.w as f64, dim.h as f64);
     let (ground, deco) = (&dim.ground, &dim.deco);
     let rx0 = rect.map_or(0.0, |r| r.x0).max(0.0) as i64;
@@ -84,8 +94,7 @@ pub fn build_static_with_frames(
             wall_atlas[g as usize] = frames.as_slice();
         }
     }
-    // With baked terrain tiles the art is the ground: what is left to compose is said per tile.
-    let drawn = ArtMask::of(dim);
+    // With baked terrain tiles the art is the ground: what is left to compose is said per tile (`drawn`).
     let mut faces = InstBuf::new();
     let mut ranges = std::collections::HashMap::new();
     // An edge just outside a chunk can paint its first row of flat ground.

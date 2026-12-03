@@ -8,14 +8,16 @@ use canon::bin::{Bin, Reader};
 use indexmap::IndexMap;
 use pcore::types::Dimension;
 use crate::sources::{ArtTile, ArtWant};
-use render::compose::{build_static_with_frames, Layout, TileRect, FLOATS};
-use render::terrain_art::TerrainArt;
+use render::compose::{build_static_masked, Layout, TileRect, FLOATS};
+use render::terrain_art::{ArtMask, TerrainArt};
 
 pub struct Scene {
     dim: Dimension,
     lay: Layout,
     frames: IndexMap<String, Vec<Frame>>,
     art: Option<TerrainArt>,
+    /// what is composed over the art, made once per scene from the layer decoded with it
+    mask: ArtMask,
 }
 
 impl Scene {
@@ -34,11 +36,12 @@ impl Scene {
         let lay = Layout::get(&mut r)?;
         let frames = <IndexMap<String, Vec<Frame>> as Bin>::get(&mut r)?;
         let art = TerrainArt::of(&dim).transpose()?;
-        Ok(Self { dim, lay, frames, art })
+        let mask = ArtMask::with(&dim, art.as_ref());
+        Ok(Self { dim, lay, frames, art, mask })
     }
 
     pub fn build(&self, seed: f64, rect: TileRect, want: &ArtWant) -> Vec<u8> {
-        let data = build_static_with_frames(&self.dim, &self.lay, &self.frames, seed, Some(rect), None);
+        let data = build_static_masked(&self.dim, &self.lay, &self.frames, seed, Some(rect), None, &self.mask);
         let mut bytes = vec![];
         (data.inst.n as u32).put(&mut bytes);
         for f in &data.inst.f[..data.inst.n * FLOATS] {

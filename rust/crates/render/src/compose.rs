@@ -11,7 +11,7 @@ use canon::{Canon, F32a, I16a, U8a, CV};
 use content::{entrance, is_building, T};
 use pcore::types::{Dimension, DimKind, Dir, GateKind, MapObject, ObjKind, PlaceStyle};
 
-pub use crate::compose_static::{build_static, build_static_with_frames, StaticOut, TileRect};
+pub use crate::compose_static::{build_static, build_static_masked, build_static_with_frames, StaticOut, TileRect};
 pub use shape::shape::lift_of;
 
 /// SLOPED: the top of a tile whose sides slope; the shader keeps only what is really at the top
