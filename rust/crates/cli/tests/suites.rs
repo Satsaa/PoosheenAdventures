@@ -68,5 +68,5 @@ fn scale() {
 
 #[test]
 fn features() {
-    assert_eq!(run("features", 0..2).lines.len(), 15);
+    assert_eq!(run("features", 0..16).lines.len(), 15);
 }
