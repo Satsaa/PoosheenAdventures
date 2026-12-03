@@ -7,6 +7,13 @@ mod regions;
 mod shelves;
 mod terraces;
 pub use playable::{cave_floor_under, playable_bed};
+
+/// The overworld region pairs (lower index first) that the landscape of the world generated from
+/// `seed` joins by a tunnel whatever the settings ask for: regions that barely touch, separate
+/// landmasses, and a thin region kept for the requested count.
+pub fn needed_tunnels(seed: &str, s: &pcore::settings::GenSettings) -> std::collections::HashSet<(usize, usize)> {
+    playable::PlayableTerrain::new(pcore::rng::hash_str(seed), s).tunnels
+}
 pub use shelves::walkable_shelves;
 
 use pcore::rng::{child_seed, value_noise, Rng};

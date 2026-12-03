@@ -204,13 +204,16 @@ impl PlayableTerrain {
         };
         // A region can be large and still hold nothing: a thin shore round its ponds, a strip between
         // cliffs. One that has land neighbours folds into them like a small region, the thinnest
-        // first; one alone on its land stays, and holds nothing (see `regions`).
+        // first, unless the world would then have fewer regions than asked for and it has the tile
+        // pass's own minimum (it is then joined by tunnels, below); one alone on its land stays, and
+        // holds nothing (see `regions`).
         let (by_id, owner) = loop {
             let (by_id, owner) = fold(&roots);
             let thin = (0..roots.len())
                 .map(|r| (room_in(w, &owner, &water, &wall, r as i16, &|_| false), r))
                 .filter(|&(room, r)| {
                     room < PLACE_ROOM
+                        && (roots.len() > s.regions as usize || room < HOLD_ROOM)
                         && (0..w * h).any(|i| owner[i] == r as i16 && adjacent(i, w, w * h).any(|j| owner[j] >= 0 && owner[j] != r as i16 && water[j] == DRY))
                 })
                 .min();
@@ -280,7 +283,13 @@ impl PlayableTerrain {
             }
         }
         part.adj = contacts.iter().map(|(&(a, b), &len)| Adj { a, b, len }).collect();
-        let mut tunnels: HashSet<_> = contacts.iter().filter(|(_, n)| **n < 18).map(|(&k, _)| k).collect();
+        // (a thin region kept for the requested count has no room along its border for every kind
+        // of gate: it is joined by a cave under the border, with a mouth on either side)
+        let mut tunnels: HashSet<_> = contacts
+            .iter()
+            .filter(|(&(a, b), &n)| n < 18 || room[a] < PLACE_ROOM || room[b] < PLACE_ROOM)
+            .map(|(&k, _)| k)
+            .collect();
         // Connect separated landmasses through the nearest pair of shores.
         // The mouths are independent placements carrying the original lock.
         let mut fronts = owner.clone();
@@ -387,6 +396,8 @@ impl PlayableTerrain {
 /// The least ground a castle keeps inside and around its walls, so that its yard, gate and payloads
 /// all find a place.
 pub const CASTLE_ROOM: usize = 80;
+/// The tile pass's own minimum for an overworld region (see `stack_base`).
+pub const HOLD_ROOM: usize = 60;
 /// The least ground a region needs before anything is placed in it: the tile pass's own minimum
 /// for an overworld region, with room for a gate on each side.
 pub const PLACE_ROOM: usize = 90;
@@ -599,7 +610,7 @@ mod tests {
                     let neighbours = (0..n).any(|i| {
                         t.owner[i] == r as i16 && adjacent(i, t.w, n).any(|j| t.owner[j] >= 0 && t.owner[j] != r as i16 && t.water[j] == DRY)
                     });
-                    assert!(room >= PLACE_ROOM || !neighbours || t.room.len() == 1, "feat{k} region {r}: room {room}");
+                    assert!(room >= PLACE_ROOM || !neighbours || t.room.len() == 1 || room >= HOLD_ROOM && t.room.len() <= settings.regions as usize, "feat{k} region {r}: room {room}");
                     if let Some(yard) = t.yards[r] {
                         let walls = castle_masonry(t.w, yard);
                         assert!(room_in(t.w, &t.owner, &t.water, &t.wall, r as i16, &|i| walls.contains(&i)) >= CASTLE_ROOM, "feat{k} region {r}");
