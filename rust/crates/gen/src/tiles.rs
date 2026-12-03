@@ -114,6 +114,7 @@ pub(crate) fn realise_placement(bp: &mut Blueprint, seed: u32, placement: u32, c
         }
         settled.push(st.terrain.is_none().then(|| Terrain { elev: st.dim.elev.clone(), solid: st.dim.solid.clone(), ground: st.dim.ground.clone() }));
         close_cut_off(&mut st);
+        crate::terrain_routes::open_cliff_rims(&mut st);
         trace(&format!("stack.shape.{id}"), || st_cv(&bp.ctx, &st, 0));
         sts.push(st);
     }

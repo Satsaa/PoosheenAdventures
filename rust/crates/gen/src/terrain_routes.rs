@@ -379,3 +379,76 @@ pub(crate) fn finish(dim: &mut pcore::types::Dimension) {
         }
     }
 }
+
+/// A rim tile that only separates its region from another region's natural cliff (the next tiles of
+/// that region all around it are solid cliff face) is a second barrier beside one that already
+/// stops walkers: open it as plain ground of its region. Only where the open ground of its own region
+/// at its own level reaches it, so no pocket opens. Gates, the cuts and their sides, built walls,
+/// water and every rim facing ground or anything but a solid cliff stay as they are.
+pub(crate) fn open_cliff_rims(st: &mut ST) -> usize {
+    let Some(wall) = st.wall.as_ref() else { return 0 };
+    let (w, h) = (st.dim.w, st.dim.h);
+    let n = w * h;
+    let near_gate = |i: usize| {
+        let (x, y) = ((i % w) as i64, (i / w) as i64);
+        st.barriers.keys().any(|&g| ((g % w) as i64 - x).abs() <= 2 && ((g / w) as i64 - y).abs() <= 2)
+    };
+    let redundant = |st: &ST, i: usize| -> bool {
+        let r = st.owner[i];
+        if r < 0
+            || st.border[i] != 1
+            || st.dim.solid[i] == 0
+            || wall[i]
+            || st.river[i] != 0
+            || st.bridge[i] != 0
+            || st.reserved[i] != 0
+            || tile(st.dim.ground[i]).liquid
+            || tile(st.dim.ground[i]).built
+            || near_gate(i)
+        {
+            return false;
+        }
+        let (x, y) = ((i % w) as i64, (i / w) as i64);
+        let mut cliff = false;
+        for dy in -1..=1i64 {
+            for dx in -1..=1i64 {
+                let (nx, ny) = (x + dx, y + dy);
+                if nx < 0 || ny < 0 || nx >= w as i64 || ny >= h as i64 {
+                    return false;
+                }
+                let j = (ny * w as i64 + nx) as usize;
+                if st.owner[j] == r {
+                    continue;
+                }
+                if !wall[j] || st.dim.solid[j] == 0 || tile(st.dim.ground[j]).liquid || st.river[j] != 0 {
+                    return false;
+                }
+                cliff = true;
+            }
+        }
+        cliff
+    };
+    let mut opened = 0;
+    let mut todo: Vec<usize> = (0..n).filter(|&i| redundant(st, i)).collect();
+    // open from the region's open ground outward, as far as rims keep qualifying
+    loop {
+        let before = opened;
+        todo.retain(|&i| {
+            let reached = neighbors(i, w, n).any(|j| {
+                st.owner[j] == st.owner[i] && st.dim.solid[j] == 0 && st.dim.elev[j] == st.dim.elev[i] && !st.barriers.contains_key(&j) && !tile(st.dim.ground[j]).liquid
+            });
+            if !reached {
+                return true;
+            }
+            st.border[i] = 0;
+            st.dim.solid[i] = 0;
+            st.dim.deco[i] = D::NONE;
+            opened += 1;
+            false
+        });
+        if opened == before {
+            break;
+        }
+    }
+    opened
+}
