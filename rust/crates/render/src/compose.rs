@@ -145,12 +145,48 @@ pub fn shape_layout(dim: &Dimension, lay: &mut Layout, kind: U8a, walls: WallPat
     lay.stand_px = Some(stand);
 }
 
+/// The walkable threshold occupies the same cell as the wall face. Restore the wall
+/// section for meshing so the jambs meet straight masonry on both sides of the door.
+pub(crate) fn room_masonry(dim: &Dimension) -> std::borrow::Cow<'_, Dimension> {
+    let mut surface = std::borrow::Cow::Borrowed(dim);
+    if dim.is_dungeon_room() {
+        for o in &dim.objects {
+            let Some(dir) = dim.wall_door(o) else { continue };
+            let (x, y) = (o.x as usize, o.y as usize);
+            let behind = match dir {
+                Dir::N => y.checked_sub(1).map(|ny| (x, ny)),
+                Dir::S => Some((x, y + 1)),
+                Dir::W => x.checked_sub(1).map(|nx| (nx, y)),
+                Dir::E => Some((x + 1, y)),
+            };
+            let Some((bx, by)) = behind.filter(|&(bx, by)| bx < dim.w && by < dim.h) else { continue };
+            let (i, back) = (y * dim.w + x, by * dim.w + bx);
+            if !is_wall_g(dim.ground[back]) { continue; }
+            let wall = surface.to_mut();
+            wall.ground[i] = dim.ground[back];
+            wall.elev[i] = dim.elev[back];
+            wall.solid[i] = 1;
+        }
+    }
+    surface
+}
+
 pub fn layout(dim: &Dimension, ve: &[f32], void_elev: f64) -> Layout {
+    let gameplay = dim;
+    let surface = room_masonry(dim);
+    let dim = surface.as_ref();
     let n = dim.w * dim.h;
     let mut lift_px = I16a::new(n);
     let mut max_l = 0.0;
     for i in 0..n {
-        lift_px[i] = (if dim.ground[i] == T::VOID { lift_of(void_elev) } else { lift_of(f64::from(ve[i])) }) as i16;
+        let height = if dim.ground[i] == T::VOID {
+            void_elev
+        } else if gameplay.ground[i] != dim.ground[i] {
+            shape::shape::ve_at(dim, i)
+        } else {
+            f64::from(ve[i])
+        };
+        lift_px[i] = lift_of(height) as i16;
         if dim.ground[i] != T::VOID && f64::from(lift_px[i]) > max_l {
             max_l = f64::from(lift_px[i]);
         }
@@ -160,6 +196,14 @@ pub fn layout(dim: &Dimension, ve: &[f32], void_elev: f64) -> Layout {
     let mut lay = Layout { w: dim.w as f64 * P, h: top + dim.h as f64 * P + (max_l - void_lift_px) + 8.0, top, lift_px, void_lift_px, max_lift_px: max_l, kind: None, walls: None, fits: None, stand_px: None };
     let kind = U8a(tile_kinds(dim, &lay.lift_px));
     shape_layout(dim, &mut lay, kind, wall_patterns(dim));
+    if gameplay.is_dungeon_room() {
+        for o in &gameplay.objects {
+            if gameplay.wall_door(o).is_some() {
+                let i = o.y as usize * dim.w + o.x as usize;
+                lay.stand_px.as_mut().unwrap()[i] = lift_of(f64::from(ve[i])) as i16;
+            }
+        }
+    }
     lay
 }
 
@@ -175,6 +219,7 @@ pub fn torch_at(dim: &Dimension, x: usize, y: usize) -> bool {
     let i = y * w + x;
     let g = &dim.ground;
     dim.kind == DimKind::Interior && is_wall_g(g[i]) && y + 1 < h && !is_wall_g(g[i + w]) && g[i + w] != T::VOID && dim.solid[i + w] == 0 && (x * 7 + y * 3).is_multiple_of(5)
+        && !dim.objects.iter().any(|o| o.x == x as f64 && (o.y == y as f64 || o.y == (y + 1) as f64) && dim.wall_door(o).is_some())
 }
 
 /// Wall torches and lit house windows (world tiles; z = height): `{ torches, windows }`.
@@ -234,7 +279,7 @@ impl FrameSet for AssetSheet {
 
 
 /// a `Dir` as the TS spells it
-fn dir_str(d: Option<Dir>) -> &'static str {
+pub(crate) fn dir_str(d: Option<Dir>) -> &'static str {
     match d.unwrap_or(Dir::S) {
         Dir::N => "n",
         Dir::S => "s",
@@ -255,11 +300,15 @@ pub fn object_key(o: &MapObject, done: bool, sheet: &dyn FrameSet, dim: Option<&
     let has = |k: &str| sheet.has(k);
     let side = o.dir == Some(Dir::E) || o.dir == Some(Dir::W);
     let style = o.style.as_deref().unwrap_or("");
-    // A portal keeps its traversal destination while using the ordinary directional gate art.
-    let room_gate = o.kind == ObjKind::Entrance && (style == "room-door" ||
-        ((o.id.starts_with("door.") || o.id.starts_with("v.")) && o.gate.is_some_and(|g| g != GateKind::Open) && !done));
-    let kind = if room_gate { ObjKind::Gate } else { o.kind };
-    let mut k: String = match kind {
+    if let Some(dir) = dim.and_then(|d| d.wall_door(o)) {
+        // The recess, jambs and steps belong to the masonry. Only the closed
+        // shutter changes with progression and goes in the dynamic object pass.
+        return o.gate.filter(|&gate| gate != GateKind::Open && !done).and_then(|gate| {
+            let key = format!("shutter:{}:{}", dir_str(Some(dir)), gate_str(gate));
+            has(&key).then_some(key)
+        });
+    }
+    let mut k: String = match o.kind {
         ObjKind::Chest => "o:chest".into(),
         ObjKind::Npc => "o:npc".into(),
         ObjKind::Boss => "o:boss".into(),

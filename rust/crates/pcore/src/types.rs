@@ -499,6 +499,16 @@ pub struct Dimension {
 }
 
 impl Dimension {
+    /// Direction from the room through an entrance set in its perimeter wall.
+    pub fn wall_door(&self, object: &MapObject) -> Option<Dir> {
+        if self.is_dungeon_room() && object.kind == ObjKind::Entrance && object.to.is_some()
+            && matches!(object.style.as_deref(), Some("room-door" | "exit" | "stairs-up" | "stairs-down")) {
+            object.dir
+        } else {
+            None
+        }
+    }
+
     pub fn is_dungeon_room(&self) -> bool {
         self.kind == DimKind::Interior && self.regions.len() == 1 && self.regions[0].biome == PlaceStyle::Dungeon.name()
     }

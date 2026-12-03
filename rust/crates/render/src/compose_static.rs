@@ -63,6 +63,24 @@ pub fn build_static_with_frames(
 pub fn build_static_masked(
     dim: &Dimension, lay: &Layout, atlas: &IndexMap<String, Vec<Frame>>, seed: f64, rect: Option<TileRect>, out: Option<InstBuf>, drawn: &ArtMask,
 ) -> StaticOut {
+    let gameplay = dim;
+    let surface = crate::compose::room_masonry(dim);
+    let dim = surface.as_ref();
+    let mut doors = std::collections::HashMap::new();
+    if gameplay.is_dungeon_room() {
+        for o in &gameplay.objects {
+            let Some(dir) = gameplay.wall_door(o) else { continue };
+            let inside = match o.style.as_deref() {
+                Some("stairs-up") => "up",
+                Some("stairs-down") => "down",
+                _ => "open",
+            };
+            let frame = format!("doorway:{}:{inside}", crate::compose::dir_str(Some(dir)));
+            if let Some(f) = atlas.get(&frame).and_then(|frames| frames.first()) {
+                doors.insert(o.y as usize * dim.w + o.x as usize, *f);
+            }
+        }
+    }
     let (w, h) = (dim.w as f64, dim.h as f64);
     let (ground, deco) = (&dim.ground, &dim.deco);
     let rx0 = rect.map_or(0.0, |r| r.x0).max(0.0) as i64;
@@ -384,6 +402,10 @@ pub fn build_static_masked(
                 if let Some(&(start,end)) = ranges.get(&i) {
                     inst.append(&faces.f[start*FLOATS..end*FLOATS]);
                 }
+            }
+            if let Some(f) = doors.get(&i) {
+                let floor = shape::shape::lift_at(gameplay, i);
+                inst.push(px, py, P, P, f.x, f.y, -1., -1., floor / P, xf, yf, 0., 1., 1., 1., 1.);
             }
             // (no upright faces below a tile: in a flat grid a wall is the tiles it stands on)
         }

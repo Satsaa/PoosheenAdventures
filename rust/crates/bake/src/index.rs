@@ -128,6 +128,12 @@ pub fn atlas_pieces(scale: f64) -> Vec<Piece> {
             s
         }));
     }
+    for (name, dir) in crate::doorway::FACINGS {
+        use crate::doorway::Inside;
+        for (key, inside) in [("open", Inside::Passage), ("up", Inside::Up), ("down", Inside::Down)] {
+            put(format!("doorway:{name}:{key}"), Box::new(move || crate::doorway::bake(dir, inside, scale)));
+        }
+    }
     // Waterfalls still use foam sprites. Same-level outlines derive from the connected material field.
     for dir in 0..4 {
         for v in 0..3 {
@@ -266,6 +272,14 @@ fn prop_makers() -> IndexMap<String, Vec<Maker>> {
 /// Every standing sprite the sprite sheet can bake, by key, in the TS's order.
 pub fn makers() -> IndexMap<String, Vec<Maker>> {
     let mut m = prop_makers();
+    for (name, dir) in crate::doorway::FACINGS {
+        for &(gate, _) in content::GATE_KINDS {
+            if gate == pcore::types::GateKind::Open { continue; }
+            let canon::CV::Str(g) = canon::Canon::to_cv(&gate) else { unreachable!() };
+            m.insert(format!("shutter:{name}:{g}"), vec![Box::new(move |scale|
+                crate::doorway::bake(dir, crate::doorway::Inside::Shutter(gate), scale))]);
+        }
+    }
     for o in object_models() {
         if !static_key(&o.key) {
             let (model, seed) = (o.model, o.key.encode_utf16().count() as f64);

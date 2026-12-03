@@ -72,6 +72,17 @@ pub struct OverviewShape<'a> {
 pub fn build_overview(dim: &Dimension, lift: &[f32], top_t: f64, extra_t: f64, opx: f64, col: &mut dyn OverviewColors, lit: bool, shape: Option<&OverviewShape>) -> Overview {
     let t0 = pcore::env::perf_now();
     let (w, h) = (dim.w, dim.h);
+    let mut doors = HashMap::new();
+    if dim.is_dungeon_room() {
+        for o in &dim.objects {
+            if let Some(dir) = dim.wall_door(o) {
+                let frame = bake::doorway::section(dir, o.style.as_deref(), opx / 16.);
+                doors.insert(o.y as usize * w + o.x as usize, frame);
+            }
+        }
+    }
+    let surface = crate::compose::room_masonry(dim);
+    let dim = surface.as_ref();
     let (ground, deco) = (&dim.ground, &dim.deco);
     let ow = dim.w as f64 * opx;
     let oh = ((top_t + dim.h as f64 + extra_t) * opx).ceil();
@@ -157,6 +168,15 @@ pub fn build_overview(dim: &Dimension, lift: &[f32], top_t: f64, extra_t: f64, o
                 for px in 0..opx as usize {
                     let ox = xf * opx + px as f64;
                     let oy = oy0 + py as f64;
+                    if let Some(door) = doors.get(&i) {
+                        let j = (py * on + px) * 4;
+                        if door.alb[j + 3] != 0 {
+                            let rgb = [door.alb[j], door.alb[j + 1], door.alb[j + 2]].map(f64::from);
+                            let height = shape::shape::lift_of(dim.regions[0].elev) / 16. + f64::from(door.nrm[j + 3]) / 40. - 1.;
+                            put(ox, oy, rgb, height, None, 0., x, y, None);
+                            continue;
+                        }
+                    }
                     if let Some((field, lows, crest, sx, sy)) = &surface {
                         let f = over_info(*crest, lows, (px as f64 + 0.5)*16./opx, (py as f64 + 0.5)*16./opx, *sx, *sy);
                         if let Some(index) = f.source {

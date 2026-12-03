@@ -195,7 +195,7 @@ impl Inner {
                 }
             }
             // Native foam and spray reflect the scene lighting, including moonlight.
-            if !render::water::fall_in_art(d, o) {
+            if d.wall_door(o).is_none() && !render::water::fall_in_art(d, o) {
                 lz.push(ObjLightIn { o, done, z, alpha: Some(fa), at: act });
             }
             let fog = st.obj_fogged(o);
