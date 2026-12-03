@@ -194,8 +194,8 @@ impl Inner {
                     objs.push(ObjDraw { o, done: pd, attach, alpha: fa * (1.0 - mix) });
                 }
             }
-            // (a step inside a longer fall lands nowhere: the light is the lowest step's)
-            if !render::water::fall_runs_on(d, o) {
+            // Native foam and spray reflect the scene lighting, including moonlight.
+            if !render::water::fall_in_art(d, o) {
                 lz.push(ObjLightIn { o, done, z, alpha: Some(fa), at: act });
             }
             let fog = st.obj_fogged(o);

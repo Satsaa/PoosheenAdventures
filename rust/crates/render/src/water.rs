@@ -87,7 +87,7 @@ pub fn fall_in_art(dim: &Dimension, o: &MapObject) -> bool {
 
 /// Whether the fall `o` is a step inside a longer one the art draws: within a face's depth
 /// downstream its water drops again, so it lands nowhere. A fall of several storeys has an object
-/// per storey; only the lowest is where the water lands, and only it has spray and a light.
+/// per storey; only the lowest is where the water lands, and only it has spray.
 pub fn fall_runs_on(dim: &Dimension, o: &MapObject) -> bool {
     let (Some(flow), Some(mut i), true) = (dim.flow.as_ref(), fall_tile(dim, o), fall_in_art(dim, o)) else { return false };
     let level = dim.elev[i];
