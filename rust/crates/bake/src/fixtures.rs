@@ -155,6 +155,26 @@ pub(crate) fn fixtures(add: &mut dyn FnMut(&str, Model)) {
         ];
         add(&format!("o:ent:dock:{dir}"), model(vec![mat(r::WOOD), hull_m, mat(r::EMBER).emit([255.0, 170.0, 70.0]), sail_m], parts, o(1.0, 0.2).fh(2.0)));
     }
+    // Two merlons and a continuous sill per tile. The same wall walk can turn a corner,
+    // with the short end posts of the two perpendicular sills meeting on the crest.
+    for (key, vertical, edge) in [
+        ("castle:parapet:n", false, 0.10), ("castle:parapet:e", true, 0.90),
+        ("castle:parapet:s", false, 0.90), ("castle:parapet:w", true, 0.10),
+    ] {
+        let coords = move |x, y| if vertical { (y, x) } else { (x, y) };
+        let sill = p(move |x, y, z| {
+            let (along, across) = coords(x, y);
+            box0(along, across, z, 0.5, edge, 0.055, 0.5, 0.08, 0.055)
+        }, 0.0);
+        let blocks = p(move |x, y, z| {
+            let (along, across) = coords(x, y);
+            let center = if along < 0.5 { 0.24 } else { 0.74 };
+            box_(along, across, z, center, edge, 0.17, 0.14, 0.085, 0.16, 0.015)
+        }, 1.0);
+        add(key, model(vec![mat(&["#373342", "#565063", "#746c7c"]),
+                            mat(&["#50485d", "#797185", "#b1a6ac"])],
+                       vec![sill, blocks], o(0.36, 0.02)));
+    }
     // open archways in a wall line: a lintel with jambs where the wall ends (mask 1 = west end, 2 = east end)
     let lintel_m: Mat = mat(&["#2c2838", "#3f394d", "#554e67", "#6d6582"]).bias(0.4);
     for mask in 0..4u32 {
