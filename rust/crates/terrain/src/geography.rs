@@ -40,7 +40,7 @@ pub struct Geography {
 
 /// `makeWatershed(scene, tiles, seed, opt)` then `assignRegions(map, seed, opt)`.
 pub fn generate(seed: u32, scene: &Scene, sectors: &[[Sector; 4]], opt: &Options) -> Geography {
-    let map = watershed::make_watershed(scene, sectors, seed, opt.river_weight, opt.sea_weight);
+    let map = watershed::make_watershed_with(scene, sectors, seed, opt.river_weight, opt.sea_weight, opt.coast.as_ref());
     let regions = regions::assign_regions(&map, seed, opt.regions, opt.beach_weight, opt.marsh_weight);
     Geography {
         flat: map.flat.iter().map(|&f| f != 0).collect(),

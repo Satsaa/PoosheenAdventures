@@ -1,5 +1,6 @@
 //! Tile-scale landforms shared by world generation and the terrain texture baker.
 pub mod art;
+pub mod coast;
 pub mod contour;
 pub mod geography;
 pub mod geometry;
@@ -39,6 +40,8 @@ pub struct Options {
     pub regions: usize,
     pub beach_weight: f64,
     pub marsh_weight: f64,
+    /// A world shape set by hand; `None` is the playground's own.
+    pub coast: Option<coast::Coast>,
 }
 impl Default for Options {
     fn default() -> Self {
@@ -59,6 +62,7 @@ impl Default for Options {
             regions: 18,
             beach_weight: 2.,
             marsh_weight: 0.5,
+            coast: None,
         }
     }
 }
@@ -99,6 +103,7 @@ impl Options {
             regions: s.regions as usize,
             beach_weight: s.beach_frequency,
             marsh_weight: s.marsh_frequency,
+            coast: coast::Coast::from_settings(s),
         }
     }
 }
