@@ -19,14 +19,14 @@ function checksum(bytes){
   return h;
 }
 
-function bake(i,size,mode){
+function bake(i,size,mode,view='Terrain'){
   const tile=tiles[i],pixels=bakeTile(tile,size,false);
   let overlay;
   if(borders[i] && mode!=='off'){
     overlay=bakeBorder(tile,borders[i],size,mode);
     for(let p=0;p<pixels.length;p+=4) if(overlay[p+3]) pixels.set(overlay.subarray(p,p+3),p);
   }
-  paintLandscape(pixels,size,tile,art[i],'Terrain',overlay);
+  paintLandscape(pixels,size,tile,art[i],view,overlay);
   return checksum(pixels);
 }
 
@@ -50,6 +50,7 @@ for(let kind=0;kind<8;kind++) {
 }
 const samples=Array.from(probes,([name,i])=>({
   name,x:i%scene.w,y:Math.floor(i/scene.w),
+  inspection:Object.fromEntries(['Regions','Rivers'].map(view=>[view,bake(i,16,'off',view)])),
   pixels:[16,32,64,128].map(size=>['off','bottom','top','both'].map(mode=>bake(i,size,mode)))
 }));
 const fixture={seed,width:scene.w,height:scene.h,water:checksum(map.water),

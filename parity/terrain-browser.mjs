@@ -23,12 +23,27 @@ try {
   page.on('pageerror', error => errors.push(error.message));
   // Capture before lighting so time of day, screen resolution and shadows cannot
   // hide a replacement ground texture in the composed map.
-  await page.addInitScript(({size, mode, tile}) => {
+  await page.addInitScript(({size, mode, tile, mapWidth, mapHeight}) => {
     localStorage.setItem('poosheen-worldgen-graphics', JSON.stringify({
       spriteResolution: size, terrainBlend: mode, animation: false, particles: 0,
       labels: false, pins: false, detailDistance: 4, detailFade: 1
     }));
-    const probe = window.terrainProbe = {albedo: [], camera: {}};
+    const probe = window.terrainProbe = {albedo: [], camera: {}, inspection: {}};
+    // Inspect the tile in the very overview canvas that the map draws for each view.
+    const draw = CanvasRenderingContext2D.prototype.drawImage;
+    CanvasRenderingContext2D.prototype.drawImage = function(source, ...args) {
+      const result = draw.call(this, source, ...args);
+      const view = probe.currentView;
+      if (view && probe.inspection[view] === undefined && args.length === 4
+        && args[2] === mapWidth && args[3] === mapHeight
+        && source.width === mapWidth * 16 && source.height === mapHeight * 16) {
+        const bytes = source.getContext('2d').getImageData(tile.x*16, tile.y*16, 16, 16).data;
+        let hash = 2166136261;
+        for (const byte of bytes) hash = Math.imul(hash ^ byte, 16777619) >>> 0;
+        probe.inspection[view] = hash;
+      }
+      return result;
+    };
     const p = WebGL2RenderingContext.prototype;
     const uniforms = new WeakMap(), programs = new WeakMap();
     let active, instances, at;
@@ -96,7 +111,7 @@ try {
       }
       return call(target, fb);
     });
-  }, {size, mode, tile});
+  }, {size, mode, tile, mapWidth: fixture.width, mapHeight: fixture.height});
   await page.goto(pathToFileURL(resolve(file)).href + '#' + fixture.seed);
   await page.waitForFunction(() => window.poosheenRust?.probe()[0] === 1, null, {timeout: 120000});
   await page.getByRole('button', {name: 'Overworld', exact: true}).or(page.getByRole('tab', {name:'Overworld'})).first().click();
@@ -125,9 +140,17 @@ try {
   assert.ok(hashes.includes(expected), `composited (${tile.x},${tile.y}) at ${size}px blend ${mode} produced ${hashes}, expected ${expected}`);
   const regions = page.locator('#btnRegions'), rivers = page.locator('#btnRivers');
   assert.ok(await regions.isEnabled() && await rivers.isEnabled(), 'overworld inspection');
-  await regions.click();
+  async function checkView(button, name) {
+    await button.click();
+    await page.evaluate(name => { window.terrainProbe.currentView = name; }, name);
+    await page.waitForFunction(name => window.terrainProbe.inspection[name] !== undefined, name);
+    const hash = await page.evaluate(name => window.terrainProbe.inspection[name], name);
+    assert.equal(hash, tile.inspection[name], `${name} map pixels at (${tile.x},${tile.y})`);
+    await page.evaluate(() => { window.terrainProbe.currentView = null; });
+  }
+  await checkView(regions, 'Regions');
   assert.equal(await regions.getAttribute('aria-pressed'), 'true');
-  await rivers.click();
+  await checkView(rivers, 'Rivers');
   assert.equal(await rivers.getAttribute('aria-pressed'), 'true');
   assert.equal(await regions.getAttribute('aria-pressed'), 'false');
   await rivers.click();
