@@ -8,17 +8,7 @@ use pcore::types::BiomeId;
 use pterrain::geography::Geography;
 use pterrain::geometry::Tile;
 
-/// The geography's water classes (`waterNames` in the playground).
-pub mod water {
-    pub const DRY: u8 = 0;
-    pub const OCEAN: u8 = 1;
-    pub const POND: u8 = 2;
-    pub const HOLE: u8 = 3;
-    pub const RIVER: u8 = 4;
-    pub const FALLS: u8 = 5;
-    pub const ROCKS: u8 = 6;
-    pub const RAPIDS: u8 = 7;
-}
+pub use pterrain::geography::water;
 
 pub struct Native {
     pub w: usize,

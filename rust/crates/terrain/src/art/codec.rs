@@ -277,7 +277,7 @@ pub fn decode(bytes: &[u8]) -> Result<Layer, String> {
         if expected != r.left() {
             return Err("terrain layer: wrong overview size".into());
         }
-        let preview = bytes[r.at..].chunks_exact(3).map(|p| [p[0], p[1], p[2]]).collect();
+        let preview = bytes[r.at..].as_chunks::<3>().0.to_vec();
         r.at += expected;
         preview
     } else {

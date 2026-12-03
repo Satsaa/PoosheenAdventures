@@ -1,25 +1,16 @@
 //! `landscape-art.js`: water, shores and biome ground baked into the terrain
 //! tile, Terrain view.
 use super::texel::Surface;
+use crate::geography::{water, WATER_NAMES};
 use crate::geometry::{Ground, Tile};
 use crate::js::{bit, clamp8, hypot};
 use content::biomes::BIOMES;
 use std::collections::HashMap;
 use std::f64::consts::PI;
 
-/// `WATER` in `watershed.js`.
-pub mod water {
-    pub const POND: u8 = 2;
-    pub const HOLE: u8 = 3;
-    pub const FALLS: u8 = 5;
-    pub const ROCKS: u8 = 6;
-    pub const RAPIDS: u8 = 7;
-}
 const WATER_COLORS: [&str; 8] = ["", "#316f9d", "#4c98a9", "#253a54", "#4294b9", "#589fb6", "#647e88", "#376e95"];
 /// `landStart`: materials from here on are biomes, in `BIOMES` order.
 pub const LAND_START: u8 = WATER_COLORS.len() as u8;
-/// `waterNames`, by `WATER` value.
-const WATER_NAMES: [&str; 8] = ["Land", "Ocean", "Pond", "River hole", "River", "Waterfall", "Rocky shallows", "Dangerous rapids"];
 /// `biomeLabel`, in `BIOMES` order.
 const BIOME_LABELS: [&str; 8] = ["Plains", "Forest", "Mountain", "Marsh", "Desert", "Snow", "Badlands", "Beach"];
 

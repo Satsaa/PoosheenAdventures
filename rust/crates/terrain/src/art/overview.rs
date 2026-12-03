@@ -41,14 +41,14 @@ impl Layer {
         }
         let mut result = Vec::with_capacity(self.recipes() * side * side);
         if cached {
-            for tile in self.overview.chunks_exact(FAR * FAR) {
+            for tile in self.overview.as_chunks::<{ FAR * FAR }>().0 {
                 downsample(tile, FAR, side, &mut result);
             }
         } else {
             let mut rgb = [[0; 3]; TILE * TILE];
             for id in 0..self.recipes() {
                 let pixels = self.bake_tile(id, TILE, blend);
-                for (dest, rgba) in rgb.iter_mut().zip(pixels.chunks_exact(4)) {
+                for (dest, rgba) in rgb.iter_mut().zip(pixels.as_chunks::<4>().0) {
                     dest.copy_from_slice(&rgba[..3]);
                 }
                 downsample(&rgb, TILE, side, &mut result);
