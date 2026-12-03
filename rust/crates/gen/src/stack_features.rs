@@ -247,6 +247,7 @@ pub fn place_features(ctx: &mut Ctx, sts: &mut [ST], drop: &mut dyn FnMut(&mut C
         stamp_lava(ctx, st);
         paths(ctx, st);
         scenery(ctx, st);
+        crate::stack_scenery::dress_castle_gates(st);
     }
     doors
 }

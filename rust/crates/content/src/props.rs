@@ -156,7 +156,7 @@ const fn tree(id: u8, name: &'static str) -> PropDef {
 }
 
 /// `DEFS`, in the TS's order (`PROPS` lists them by id).
-static DEFS: [PropDef; 14] = [
+static DEFS: [PropDef; 16] = [
     PropDef { model: Some("tree"), variants: Some(5.0), pokes: Some(0.4), forest: true, ..tree(D::TREE, "Tree") },
     PropDef {
         model: Some("pine"),
@@ -189,6 +189,8 @@ static DEFS: [PropDef; 14] = [
         light: Some(PropLight { at: [0.5, 0.55, 0.45], r: 3.4, c: None, colors: Some(CRYSTAL_LIGHT), k: Some(1.5), pulse: 1.1, under: false }),
         ..def(D::CRYSTAL, "Crystal", true, &[Underworld, Interior], LEVEL)
     },
+    PropDef { overview_color: Some([109.0, 100.0, 108.0]), ..def(D::GATEHOUSE, "Raised portcullis", false, &[Overworld], &[]) },
+    PropDef { overview_color: Some([109.0, 97.0, 116.0]), ..def(D::TURRET, "Watchtower", false, &[Overworld], &[]) },
     PropDef { model: Some("stalag"), variants: Some(2.0), pokes: Some(0.4), ..def(D::STALAG, "Stalagmite", true, &[Underworld, Interior], LEVEL) },
     PropDef { tall: true, model: Some("pillar"), variants: Some(1.0), pokes: Some(0.6), ..def(D::PILLAR, "Pillar", true, &[Overworld, Sky, Interior], LEVEL) },
     PropDef {

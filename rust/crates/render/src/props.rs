@@ -11,7 +11,7 @@ use crate::compose::FrameSet;
 use bake::parity::frame_cv;
 use bake::sheet::Frame;
 use canon::{Canon, U32a, CV};
-use content::{is_building, is_standing, prop_key, T};
+use content::{is_building, is_standing, prop_key, D, T};
 use indexmap::IndexMap;
 use pcore::types::{DimKind, Dimension};
 
@@ -167,7 +167,13 @@ pub fn prop_look(dim: &Dimension, g: &PropGrid, i: usize, sheet: &dyn FrameSet, 
         return Some(PropLook { frame: f, r: c[0], g: c[1], b: c[2], windows: true });
     }
     let under = dim.kind == DimKind::Underworld || dim.kind == DimKind::Interior;
-    let key = prop_key(d, dim.ground[i], under);
+    let key = if d == D::GATEHOUSE {
+        let start = x == 0 || dim.deco[i - 1] != D::GATEHOUSE;
+        let end = x + 1 == w || dim.deco[i + 1] != D::GATEHOUSE;
+        format!("castle:gate:{}", u8::from(start) | (u8::from(end) << 1))
+    } else {
+        prop_key(d, dim.ground[i], under)
+    };
     let list = sheet.get(&key)?;
     let n = list.len() as f64;
     let v = (n - 1.0).min((hash2(x as f64, y as f64, seed + f64::from(d) * 7.0) * n).floor());

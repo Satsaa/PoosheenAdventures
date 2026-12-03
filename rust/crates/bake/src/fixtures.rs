@@ -155,6 +155,7 @@ pub(crate) fn fixtures(add: &mut dyn FnMut(&str, Model)) {
         ];
         add(&format!("o:ent:dock:{dir}"), model(vec![mat(r::WOOD), hull_m, mat(r::EMBER).emit([255.0, 170.0, 70.0]), sail_m], parts, o(1.0, 0.2).fh(2.0)));
     }
+    castle_gatehouse(add);
     // open archways in a wall line: a lintel with jambs where the wall ends (mask 1 = west end, 2 = east end)
     let lintel_m: Mat = mat(&["#2c2838", "#3f394d", "#554e67", "#6d6582"]).bias(0.4);
     for mask in 0..4u32 {
@@ -179,6 +180,87 @@ pub(crate) fn fixtures(add: &mut dyn FnMut(&str, Model)) {
             ),
         );
     }
+}
+
+/// A modular overhead gate. Only the end sections have piers, leaving the full road open
+/// beneath the lifted iron teeth. Each slice bakes at the chosen sprite resolution.
+fn castle_gatehouse(add: &mut dyn FnMut(&str, Model)) {
+    let stone = mat(&["#302e41", "#574e64", "#807788", "#afa6a8"]);
+    let cap = mat(&["#575365", "#827b87", "#bcb0ad"]).bias(0.35);
+    let iron = mat(&["#242a3b", "#384659", "#606774"]);
+    let red = mat(&["#582c43", "#963c53", "#bd5561"]);
+    for mask in 0..4 {
+        let masonry = p(move |x,y,z| {
+            let beam = box0(x,y,z,0.5,0.48,1.08,0.5,0.19,0.15);
+            let pier = |at| box_(x,y,z,at,0.48,0.52,0.13,0.23,0.52,0.02);
+            let left = if mask & 1 != 0 { beam.min(pier(0.13)) } else { beam };
+            if mask & 2 != 0 { left.min(pier(0.87)) } else { left }
+        }, 0.0);
+        let coping = p(|x,y,z| {
+            let u = (x*2.0).floor()*0.5+0.25;
+            box0(x,y,z,0.5,0.48,1.24,0.5,0.22,0.045)
+                .min(box_(x,y,z,u,0.60,1.35,0.14,0.08,0.10,0.012))
+        }, 1.0);
+        let teeth = p(|x,y,z| {
+            let column = ((x*4.0).floor()+0.5)/4.0;
+            let half = ((z-0.64)*0.20).clamp(0.0,0.031);
+            ((x-column).abs()-half).max((y-0.62).abs()-0.025).max(0.64-z).max(z-0.97)
+        }, 2.0);
+        let mut parts = vec![masonry,coping,teeth];
+        if mask == 1 || mask == 2 {
+            let at = if mask == 1 { 0.14 } else { 0.86 };
+            parts.push(p(move |x,y,z| {
+                let half = ((z-0.44)*0.7).clamp(0.0,0.088);
+                ((x-at).abs()-half).max((y-0.725).abs()-0.012).max(0.44-z).max(z-0.91)
+            }, 3.0));
+        }
+        add(&format!("castle:gate:{mask}"), model(vec![stone.clone(),cap.clone(),iron.clone(),red.clone()], parts, o(1.48,0.02)));
+    }
+    // A dressed-stone drum on the corner bastion. Cut the embrasures out of the rim so that
+    // the gaps, arrow slits and crown all cast the same shadows as the rest of the model.
+    let radius = |x: f64, y: f64| {
+        let (u,v) = ((x-0.8).abs(), (y-1.0).abs());
+        u.max(v).max((u+v)*std::f64::consts::FRAC_1_SQRT_2)
+    };
+    let drum = p(move |x,y,z| {
+        let side = radius(x,y)-1.48;
+        let wall = side.max(-z).max(z-1.34);
+        let slit = box0(x,y,z,0.8,2.46,0.80,0.085,0.075,0.23);
+        let cross = box0(x,y,z,0.8,2.46,0.83,0.19,0.075,0.045);
+        wall.max(-slit.min(cross))
+    },0.0);
+    let rim = p(move |x,y,z| {
+        let r = radius(x,y);
+        let belt = (r-1.53).max((z-0.34).abs()-0.055);
+        let ledge = (r-1.57).max((z-1.31).abs()-0.105);
+        let edge = (r-1.53).max(1.23-r);
+        let (ax,ay) = ((x-0.8).abs(),(y-1.0).abs());
+        let run = if ax>ay {y-1.0} else {x-0.8};
+        let slots = (run/0.75+0.5).rem_euclid(1.0)-0.5;
+        let block = edge.max((slots.abs()-0.30)*0.75).max(z-1.84).max(1.40-z);
+        belt.min(ledge).min(block)
+    },1.0);
+    let staff = p(|x,y,z| cyl_z(x,y,z,0.57,1.05,1.34,2.73,0.046),2.0);
+    let finial = p(|x,y,z| sph(x,y,z,0.57,1.05,2.77,0.082),3.0);
+    let pennon = p(|x,y,z| {
+        let u = ((x-0.57)/1.07).clamp(0.0,1.0);
+        let fold = 1.05+0.074*libm::sin(u*6.4);
+        (0.57-x).max(x-1.64).max((y-fold).abs()-0.023)
+            .max(2.07+0.31*u-z).max(z-(2.68-0.24*u))
+    },4.0);
+    let mortar = mat(&["#433e4d","#59515e","#776c76"]);
+    let mut tower = model(vec![stone,cap,iron,mat(&["#81694c","#d1af65","#e6cc89"]),red,mortar],
+        vec![drum,rim,staff,finial,pennon],o(3.0,1.22).fh(2.65));
+    let material = tower.mat.clone();
+    tower.mat = Rc::new(move |x,y,z| {
+        let base = material(x,y,z);
+        if base != 0.0 { return base; }
+        let course = z*3.2;
+        let along = if (x-0.8).abs()>(y-1.0).abs() {y} else {x};
+        let joint = along*1.35+0.5*(course.floor() as i32 & 1) as f64;
+        if course.fract()<0.075 || joint.rem_euclid(1.0)<0.035 {5.0} else {0.0}
+    });
+    add(&format!("d:{}", content::D::TURRET),tower);
 }
 
 #[cfg(test)]

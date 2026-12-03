@@ -84,6 +84,8 @@ const DEFS: Record<number, Def> = {
     emit: { crystal: true }, light: { at: [0.5, 0.55, 0.45], r: 3.4, colors: CRYSTAL_LIGHT, k: 1.5, pulse: 1.1 },
   },
   [D.STALAG]: { name: 'Stalagmite', solid: true, on: ['underworld', 'interior'], needs: ['level'], model: 'stalag', variants: 2, pokes: 0.4 },
+  [D.GATEHOUSE]: { name: 'Raised portcullis', solid: false, on: ['overworld'], needs: [], overviewColor: [109,100,108] },
+  [D.TURRET]: { name: 'Watchtower', solid: false, on: ['overworld'], needs: [], overviewColor: [109,97,116] },
   [D.PILLAR]: { name: 'Pillar', solid: true, tall: true, on: ['overworld', 'sky', 'interior'], needs: ['level'], model: 'pillar', variants: 1, pokes: 0.6 },
   [D.HOUSE]: {
     name: 'Building', solid: true, tall: true, on: ['overworld'], needs: ['level'], building: true, pokes: 0.6,

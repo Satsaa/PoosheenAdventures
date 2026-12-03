@@ -140,6 +140,13 @@ impl Castle {
             (rise > 0).then_some(((self.y0 + y) * w + self.x0 + x, rise))
         })
     }
+    /// Anchors of the four tower sprites on their solid foundations.
+    pub fn tower_anchors(&self) -> [(usize, usize); 4] {
+        let (w,h) = self.tower();
+        let (left,right) = (w/2-1, self.side-w+w/2-1);
+        let (back,front) = (h/2-1, self.side-h+h/2-1);
+        [(left,back), (right,back), (left,front), (right,front)]
+    }
     /// The tile index of `(x, y)` of the site on a map `w` wide.
     pub fn at(&self, w: usize, x: usize, y: usize) -> usize {
         (self.y0 + y) * w + self.x0 + x

@@ -4,7 +4,7 @@
 use pcore::types::BiomeId;
 use std::collections::HashMap;
 
-use content::{is_building, is_land, D};
+use content::{is_building, is_land, D, T};
 use pcore::types::{DimKind, Dir, Structure, Xy};
 use shape::shape::level_when_solid;
 
@@ -143,8 +143,21 @@ pub(crate) fn place_building(
             }
         }
     }
+    // A compact fort can use the north curtain as its keep. Put the existing entrance at
+    // the foot of that wall, with a clear approach from the yard and its original gate condition.
+    let court_door = if at.is_none() && is_keep(r, f) {
+        st.castle_of(r.idx).and_then(|castle| {
+            let (left, north, right, _) = castle.court();
+            (left..right).filter_map(|x| {
+                let tile = castle.at(st.w, x, north);
+                let (mx,my) = ((tile % st.w) as i64,(tile / st.w) as i64);
+                (st.dim.ground[tile-st.w] == T::WALL && free_block(st,r.idx,mx,my,mx,my+1))
+                    .then_some((x.abs_diff(castle.axis()),mx,my))
+            }).min().map(|(_,x,y)| (x,y,Dir::N))
+        })
+    } else { None };
     let in_court = at.is_some();
-    for s in all.iter().filter(|_| !in_court) {
+    for s in all.iter().filter(|_| !in_court && court_door.is_none()) {
         let (x0, y0, x1) = bounds(s);
         let supported = |x: i64, y: i64| st.terrain.is_none() || s.iter().all(|&(dx,dy)| level_when_solid(&st.dim, ((y+dy)*w+x+dx) as usize));
         // a town is laid out: houses stand in rows along streets, on the lot nearest the square that is still free
@@ -164,7 +177,7 @@ pub(crate) fn place_building(
             break;
         }
     }
-    if at.is_none() && built {
+    if at.is_none() && built && court_door.is_none() {
         // no open lot left: a building can as well stand with its back in the region's own closed
         // rim (level ground of its own height: the trees and rocks along the edge), as long as
         // the ground in front of its door is open
@@ -228,7 +241,12 @@ pub(crate) fn place_building(
         }
         // A required interior can open in the hillside or through a cellar
         // stair on a narrow terrace. Both keep the original progression lock.
-        let mut m = if !built || st.terrain.is_some() { rim_mouth(st, r.idx) } else { None };
+        let mut m = court_door.or_else(|| {
+            if !built || st.terrain.is_some() { rim_mouth(st, r.idx) } else { None }
+        });
+        if let Some((x,y,_)) = court_door {
+            reserve(st,x,y,x,y);
+        }
         if m.is_none() && st.terrain.is_some() {
             if let Some((x, y)) = find_block(st, r.idx, &mut Vec::new(), 0, 0, 0, 0, None) {
                 reserve(st, x, y, x, y);
