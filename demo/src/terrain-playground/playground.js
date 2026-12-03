@@ -1,4 +1,5 @@
 import {generateTerrain} from './generator.js';
+import {terraceWrap} from './cliff-shapes.js';
 import {shelfRoutes} from './shelves.js';
 import {checkWalls} from './wall-rules.js';
 import {scenes,compile,heightColor} from './geometry.js';
@@ -7,7 +8,7 @@ import {assignTiles,bakeTile,surfaceOf} from './tileset.js';
 
 const el=id=>document.getElementById(id);
 const canvas=el('map'), ctx=canvas.getContext('2d',{alpha:false});
-const layouts=['rise','cliff','two-depth','generated'];
+const layouts=['rise','cliff','two-depth','terrace-wrap','generated'];
 const generatedIndex=layouts.indexOf('generated');
 const catalog=new Map();
 const borderCatalog=new Map();
@@ -17,7 +18,7 @@ function prepare(scene,catalog,borderCatalog){
   const maxLevel=tiles.reduce((max,tile)=>Math.max(max,...tile.sectors.map(s=>s.level)),0);
   return {scene,tiles,maxLevel,borders:assignBorders(geometry,tiles,borderCatalog),overrides:new Map()};
 }
-const maps=scenes.map(scene=>prepare(scene,catalog,borderCatalog));
+const maps=[...scenes,terraceWrap].map(scene=>prepare(scene,catalog,borderCatalog));
 let generatedSettings;
 let model, camera, selected=null;
 let width=0,height=0, frame=0;
@@ -193,7 +194,7 @@ function showTile(){
   if(shelfView && model.shelves.mask[i]) regions.add(model.shelves.mask[i]===2?'Open landing':'Shelf route');
   el('tile').textContent='Tile ('+x+', '+y+') · Texture #'+tile.id+' · '+[...regions].join(' / ');
 }
-const terrainOptions=['shelves','relief','north','levels','ridges','ridgeWidth','variation','detail','size'];
+const terrainOptions=['shelves','relief','north','levels','ridges','ridgeWidth','variation','detail','cliffRuns','terraces','placement','size'];
 function generate(){
   const seed=el('seed').value;
   const settings={seed};
@@ -277,6 +278,11 @@ const [layout,query]=location.hash.slice(1).split('?');
 const params=new URLSearchParams(query);
 const legacyGrid=layout==='generated' && params.has('seed') && (!params.has('shelves') || params.get('legacyGrid')==='true');
 if(legacyGrid) el('shelves').value='off';
+if(layout==='generated' && params.has('seed')){
+  for(const [id,value] of Object.entries({cliffRuns:'long',terraces:'flanks',placement:'scattered'})){
+    if(!params.has(id)) el(id).value=value;
+  }
+}
 if(layout==='generated' && params.has('seed') && !params.has('detail')) el('detail').value='broad';
 el('seed').value=params.get('seed')||'poosheen';
 // Links exported by the first generator retain their original height field.

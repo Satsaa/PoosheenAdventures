@@ -45,10 +45,17 @@ function localContacts(model,x,y){
   return result;
 }
 
+export function tileSectors(model,x,y){
+  if(!model.cells[y*model.scene.w+x].length){
+    return Array(4).fill(floorAt(model.rowLayers[y],x+.5,y+.5));
+  }
+  return centers.map(([u,v])=>sectorAt(model,x,y,u,v));
+}
+
 export function assignTiles(model,catalog){
   const grid=[];
   for(let y=0;y<model.scene.h;y++) for(let x=0;x<model.scene.w;x++){
-    const sectors=centers.map(([u,v])=>sectorAt(model,x,y,u,v));
+    const sectors=tileSectors(model,x,y);
     const low=sectors.some(s=>s.kind==='lower') ? model.scene.low : 'sand';
     let variant=0;
     if(sectors.every(s=>s.kind!=='wall')){

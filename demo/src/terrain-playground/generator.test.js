@@ -138,7 +138,7 @@ test('enabling ranges increases the typical length of a crest with two lower fla
 test('variable contours produce more distinct cliff-run lengths at the same map size',()=>{
   const totals={regular:0,natural:0,broken:0};
   for(let i=0;i<16;i++) for(const variation of Object.keys(totals)){
-    const scene=generateTerrain('variation-'+i,{variation,ridges:'off',detail:'broad'});
+    const scene=generateTerrain('variation-'+i,{variation,ridges:'off',detail:'broad',cliffRuns:'long',terraces:'flanks'});
     const lengths=new Set();
     for(const {toe} of scene.contours) for(let j=0;j<toe.length;j++){
       const [x,y]=toe[j],[a,b]=toe[(j+1)%toe.length];
@@ -186,7 +186,7 @@ test('shelves must lead somewhere or save a significant detour',()=>{
 });
 
 test('feature scale mixes small rises, hollows and medium landforms into the same broad terrain',()=>{
-  const opts={shelves:'off'},broad=generateTerrain('poosheen',{...opts,detail:'broad'});
+  const opts={shelves:'off',placement:'scattered'},broad=generateTerrain('poosheen',{...opts,detail:'broad'});
   const mixed=generateTerrain('poosheen',opts),dense=generateTerrain('poosheen',{...opts,detail:'dense'});
   assert.deepEqual(mixed.contours.slice(0,broad.contours.length),broad.contours);
   assert.deepEqual(dense.contours.slice(0,mixed.contours.length),mixed.contours);
@@ -201,7 +201,7 @@ test('feature scale mixes small rises, hollows and medium landforms into the sam
 });
 
 test('closing a three-tile crossing on poosheen forces a detour or disconnects its landings',()=>{
-  const scene=generateTerrain('poosheen'),{w}=scene,tiles=assignTiles(compile(scene),new Map());
+  const scene=generateTerrain('poosheen',{cliffRuns:'long',terraces:'flanks',placement:'scattered'}),{w}=scene,tiles=assignTiles(compile(scene),new Map());
   // Independently walk the final tiles, with and without a single cross-section.
   // This also catches a diagonal corridor whose full tiles only touch at corners.
   function steps([sx,sy],[ex,ey],blocked){

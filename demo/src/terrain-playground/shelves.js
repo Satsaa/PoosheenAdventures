@@ -1,14 +1,19 @@
-// Find passages between separate areas large enough to walk around in.
-export function shelfRoutes({w,h},tiles){
-  const floor=Int16Array.from(tiles,tile=>tile.sectors.every(s=>
-    s.kind!=='wall' && s.level===tile.sectors[0].level)?tile.sectors[0].level:-1);
-  const heights=Float64Array.from(tiles,tile=>{
-    const s=tile.sectors[0];
-    return s.kind==='wall'?s.level-1+(s.offset+.5*s.nx+.5*s.ny)/s.depth:s.level;
-  });
+import {compile} from './geometry.js';
+import {tileSectors} from './tileset.js';
+
+// The generator can inspect the same sectors before texture IDs are assigned.
+export function shelfRoutes(scene,tiles){
+  const {w,h,terraces}=scene,model=tiles?null:compile(scene);
+  const floor=new Int16Array(w*h),heights=new Float64Array(w*h);
+  for(let i=0;i<floor.length;i++){
+    const sectors=tiles?tiles[i].sectors:tileSectors(model,i%w,Math.floor(i/w));
+    const s=sectors[0];
+    floor[i]=sectors.every(p=>p.kind!=='wall' && p.level===s.level)?s.level:-1;
+    heights[i]=s.kind==='wall'?s.level-1+(s.offset+.5*s.nx+.5*s.ny)/s.depth:s.level;
+  }
   const marked=new Uint8Array(w*h);
   const directions=[[1,0],[0,1],[1,1],[1,-1]];
-  for(let i=0;i<tiles.length;i++){
+  for(let i=0;i<floor.length;i++){
     const z=floor[i];
     if(z<=0) continue;
     const x=i%w,y=Math.floor(i/w);
@@ -99,7 +104,7 @@ export function shelfRoutes({w,h},tiles){
       // If the same two places can be reached just as cheaply around the
       // ledge, it contributes no useful route. A disconnected pair also passes.
       const steps=path.length-1;
-      const limit=Math.max(steps+8,Math.ceil(steps*1.5))-1;
+      const limit=Math.max(steps+8,Math.ceil(steps*(terraces==='local'?3:1.5)))-1;
       const end=path.at(-1);
       if(walk(path[0],i=>floor[i]===z && component[i]!==id,limit,i=>i===end)) continue;
       routes.push({level:z,path});
