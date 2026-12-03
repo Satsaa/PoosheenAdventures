@@ -77,7 +77,9 @@ pub struct Sector {
 impl Options {
     pub fn from_settings(s: &pcore::settings::GenSettings) -> Self {
         Self {
-            levels: s.levels as i32,
+            // The legacy High relief switch also controls peak height. Relief itself
+            // only scales the noise and still allows the full configured range.
+            levels: if s.cliffs { s.levels } else { (s.levels * 2).div_ceil(3) } as i32,
             relief: s.relief * if s.cliffs { 1. } else { 0.6 },
             north: s.north,
             shelves: s.shelves,
