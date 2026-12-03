@@ -170,7 +170,7 @@ function run({shaders, SOUTH_FACE}) {
   const sh = [0, 1].map(() => texture(GW, GH, null, gl.LINEAR)), shFbo = sh.map(t => framebuffer(t));
   const pBlit = program('QUAD_VS', 'CASTBLIT_FS'), pSun = program('FULL_VS', 'SUNSHADOW_FS'), pLight = program('FULL_VS', 'LIGHT_FS');
   const lit = texture(GW, GH), litFbo = framebuffer(lit);
-  function casters(posts, stacks) {
+  function casters(posts, stacks, sun) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, castFbo);
     gl.viewport(0, 0, GW, GH);
     gl.clearColor(0, 0, 0, 0);
@@ -180,6 +180,7 @@ function run({shaders, SOUTH_FACE}) {
     ['uA', 'uN', 'uT', 'uLift'].forEach((n, i) => gl.uniform1i(pBlit.u(n), i));
     bind(4, stacks ?? maskTex);
     gl.uniform1i(pBlit.u('uStacks'), 4);
+    gl.uniform2f(pBlit.u('uSunXY'), sun[0], sun[1]);
     gl.uniform1i(pBlit.u('uStackOn'), stacks ? 1 : 0);
     gl.uniform2f(pBlit.u('uCastO'), 0, 0);
     gl.uniform1f(pBlit.u('uCastR'), R);
@@ -227,7 +228,7 @@ function run({shaders, SOUTH_FACE}) {
   }
   // light the G-buffer; returns the brightness (0..255) of the pixel at a world point (tiles)
   function light(sun, posts, wispShadow, stacks) {
-    casters(posts, stacks);
+    casters(posts, stacks, sun);
     const map = sunShadows(sun);
     gl.bindFramebuffer(gl.FRAMEBUFFER, litFbo);
     gl.useProgram(pLight.p);
@@ -294,6 +295,10 @@ function run({shaders, SOUTH_FACE}) {
   const posts = [[2.5, 5.5, LOW], [5.5, 5.5, TALL], [10.5, 5.5, LOW], [13.5, 5.5, TALL]];
   const south = light(norm([0, 1, 1]), posts);           // the sun due south, 45 degrees up
   const side = light(norm([1, 1, Math.SQRT2]), posts);    // south-east, 45 degrees up
+  // An isolated standing caster on level ground gives the direction reference
+  // used by the pond junction check. Morning light comes from the northeast.
+  const morning = light(norm([1, -1, 1]), [[12.5, 8.5, TALL]]);
+  report.postShadow = {southwest: morning(12.125, 8.875), northeast: morning(12.875, 8.125)};
   const north = light(norm([0, -1, 2]), []);             // behind the face, 63 degrees up
   for (const kind of [0, 1]) {
     const x0 = kind * 8;
@@ -484,6 +489,7 @@ const show = col => col.map(([z, v]) => `${z.toFixed(2)}:${v}`).join(' ');
 // ART_FS: both face bits, the way out (south: 0) and no drop of the crest; how far up the run in halves
 assert.deepEqual(result.artFace.filter((_, i) => i % 4 >= 2), [192, 0, 192, 0, 192, 0], 'ART_FS marks the baked face');
 assert.equal(result.artMat >> 4, 2, 'a texel at the crest of a one tile run is two halves up it');
+assert.ok(result.postShadow.southwest < DARK && result.postShadow.northeast > LIT, 'a standing caster casts southwest in morning light');
 assert.ok(result.plateau.some(([z, v]) => z < 0.25 && v < ROCK_SHADE), 'the second plateau casts onto the opposite cliff foot');
 assert.ok(result.plateau.filter(([z]) => z > 0.8).every(([, v]) => v > LIT), 'the cliff crest rises above the plateau shadow');
 assert.ok(result.besidePlateau.every(([, v]) => v > LIT), 'the neighbouring section of cliff stays in sunlight');

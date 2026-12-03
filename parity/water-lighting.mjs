@@ -1,4 +1,4 @@
-// Final, lit pixels on the six-cell waterfall and the eastward rapids on the default seed.
+// Final, lit pixels on the waterfall, rapids, river mouth and cliff junctions beside the pond on seed 1pk9tes.
 // The albedo checks in terrain-browser.mjs run before light, gate effects and bloom.
 import assert from 'node:assert/strict';
 import {resolve} from 'node:path';
@@ -7,9 +7,10 @@ import {LAUNCH, playwright} from './ts/views.mjs';
 
 const args = process.argv.slice(2);
 const cascade = args.includes('--cascade');
+const junctions = args.includes('--junctions');
 const continuity = args.includes('--continuity');
 const [file = 'demo/dist/rust.html', screenshot] = args.filter(a => !a.startsWith('--'));
-const target = continuity ? {x: 59.5, y: 98.5, scale: 28} : cascade ? {x: 72.5, y: 95, scale: 62} : {x: 46, y: 92, scale: 40};
+const target = junctions ? {x: 64, y: 42, scale: 46} : continuity ? {x: 59.5, y: 98.5, scale: 28} : cascade ? {x: 72.5, y: 95, scale: 62} : {x: 46, y: 92, scale: 40};
 const browser = await playwright().chromium.launch({...LAUNCH, args: [...LAUNCH.args, '--disable-accelerated-2d-canvas']});
 try {
   const page = await browser.newPage({viewport: {width: 1056, height: 768}, reducedMotion: cascade ? 'no-preference' : 'reduce'});
@@ -80,6 +81,7 @@ try {
       const original = gl[method];
       gl[method] = function (loc, ...args) {
         const slot = slots.get(loc);
+        if (slot?.[0] === window.lightingCamera && slot?.[1] === 'uTerrainSh' && window.disableTerrainShadow) args = [0];
         if (slot) slot[0][slot[1]] = args;
         return original.call(this, loc, ...args);
       };
@@ -156,6 +158,46 @@ try {
   await page.waitForFunction(() => window.poosheenRust.probe()[3] === 0, null, {timeout: 120000});
   await page.waitForTimeout(1200);
   await page.addStyleTag({content: '#map{opacity:0!important}'});
+  if (junctions) {
+    // At 10:00 the sun is northeast. These two triangles of dry floor
+    // are east of the cliff where a lower storey peels away from the stack.
+    // In the afternoon the same terrain casts across them from the west.
+    for (const hours of [10, 16]) {
+      await page.locator('#hours').evaluate((el, h) => {
+        el.value = h; el.dispatchEvent(new Event('input', {bubbles:true}));
+      }, hours);
+      const frames = [];
+      for (const disable of [false, true]) {
+        await page.evaluate(value => { window.disableTerrainShadow = value; }, disable);
+        await page.waitForTimeout(600);
+        const frame = await page.locator('.viewport').screenshot({path: !disable && hours === 10 ? screenshot : undefined});
+        frames.push(frame.toString('base64'));
+      }
+      const darkening = await page.evaluate(async ({frames, c}) => {
+        const [lit, control] = await Promise.all(frames.map(async png => {
+          const image = await createImageBitmap(await (await fetch('data:image/png;base64,' + png)).blob());
+          const ctx = new OffscreenCanvas(image.width, image.height).getContext('2d');
+          ctx.drawImage(image, 0, 0);
+          return ctx.getImageData(0, 0, image.width, image.height).data;
+        }));
+        return [[64,43], [63,48]].map(([x,y]) => {
+          const samples = [];
+          for (let dx = 0.08; dx <= 0.25; dx += 0.04) for (let dy = 0.59; dy <= 0.9; dy += 0.05) {
+            const px = Math.floor(c.w/2 + (x+dx-c.x)*c.scale);
+            const py = Math.floor(c.h/2 + (y+dy-c.y)*c.scale);
+            const i = 4*(py*c.w + px);
+            samples.push(control[i] - lit[i]);
+          }
+          return samples.sort((a,b) => a-b)[samples.length >> 1];
+        });
+      }, {frames, c});
+      console.log(hours, 'terrain shadow at the two cliff junctions', darkening);
+      for (const difference of darkening) {
+        if (hours === 10) assert.ok(Math.abs(difference) < 5, 'sun-facing ground has a phantom cliff shadow');
+        else assert.ok(difference > 15, 'the same ground receives the west cliff shadow after the sun turns');
+      }
+    }
+  }
   if (continuity) {
     // All four reaches are visible together, at their real generated coordinates.
     // Sample the final framebuffer as seen by the player, with the production light,
@@ -232,7 +274,7 @@ try {
   }
   // In the live cascade scene, a waterfall gate used to spray an additive particle
   // cluster on the face even with bloom off. Sample several frames with particles on.
-  for (let frame = 0; frame < (continuity ? 0 : cascade ? 4 : 1); frame++) {
+  for (let frame = 0; frame < (continuity || junctions ? 0 : cascade ? 4 : 1); frame++) {
     await page.waitForTimeout(cascade ? 350 : 0);
     const bytes = await page.locator('.viewport').screenshot({path: frame === 0 ? screenshot : undefined});
     const metrics = await page.evaluate(

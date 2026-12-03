@@ -545,6 +545,7 @@ export const CASTBLIT_FS = HDR + `
 uniform sampler2D uA, uN, uT, uLift;
 uniform sampler2D uStacks;  // upper and lower adjoining storeys of each native sector
 uniform bool uStackOn;
+uniform vec2 uSunXY;
 uniform vec2 uOff;
 uniform float uK;
 uniform vec2 uTex;
@@ -571,6 +572,7 @@ void main() {
   // too, on its toe: the ground under the drawing is solid up to the face's crest, which is that many
   // px below its tile's lift (a tile can hold the faces of more than one storey).
   float g = cliff ? (L - float(tb.w & 31) / 16.0) * uDepth : (tb.z & 128) != 0 ? L * uDepth : h + (uDepth - 1.0) * min(L, h);
+  float sunHeight = g;
   if (cliff && uStackOn) {
     vec2 uvStack = fract(uCastO + gl_FragCoord.xy / uCastR);
     int sector = uvStack.x >= uvStack.y ? (uvStack.x + uvStack.y >= 1.0 ? 1 : 0) : (uvStack.x + uvStack.y >= 1.0 ? 2 : 3);
@@ -578,8 +580,16 @@ void main() {
     // Successive touching faces are the drawing of one upright cliff. Carry its
     // full crest out to the bottom toe; a walkable shelf ends the column.
     g += float(stack >> 4) * 0.4 * uDepth;
+
+    // A cliff band occupies map cells to show its vertical face. At a junction its
+    // drawn toe can step sideways even though the upper crest continues straight.
+    // Only the silhouette facing away from the sun can cast from that extended toe.
+    const vec2 outward[8] = vec2[8](vec2(0,1), vec2(0,-1), vec2(-1,0), vec2(1,0),
+                                     vec2(1,-1), vec2(1,1), vec2(-1,1), vec2(-1,-1));
+    float incidence = dot(normalize(outward[tb.w >> 5]), uSunXY / max(length(uSunXY), 0.001));
+    sunHeight = mix(g, h * uDepth, smoothstep(-0.08, 0.08, incidence));
   }
-  o = vec4(0.0, clamp(max(g, 0.0) * ${CU}.0 / 255.0, 0.0, 1.0), 0.0, 0.0);
+  o = clamp(vec4(0.0, g, 0.0, sunHeight) * (20.0 / 255.0), 0.0, 1.0);
 }`;
 
 // Sun shadows over the caster map, without marching a ray from every pixel on screen. For one sun
@@ -603,7 +613,8 @@ void main() {
     vec4 c = texelFetch(uSrc, ivec2(q), 0);
     // the ground read smoothly between texels: read texel by texel, a ray skimming a slope is over
     // it on one texel and under it on the next, and the shadow comes out hatched
-    float g = texture(uSrc, q / vec2(textureSize(uSrc, 0))).g;
+    vec4 ground = texture(uSrc, q / vec2(textureSize(uSrc, 0)));
+    float g = uFirst != 0 ? ground.a : ground.g;
     float top = c.r - uDrop;
     s = vec4(max(top, 0.0), max(g - uDrop, 0.0), top > 0.0 ? min(c.b + uDrop, 1.0) : 0.0, 0.0);
   }

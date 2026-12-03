@@ -15,7 +15,8 @@ void main() {
     vec4 c = texelFetch(uSrc, ivec2(q), 0);
     // the ground read smoothly between texels: read texel by texel, a ray skimming a slope is over
     // it on one texel and under it on the next, and the shadow comes out hatched
-    float g = texture(uSrc, q / vec2(textureSize(uSrc, 0))).g;
+    vec4 ground = texture(uSrc, q / vec2(textureSize(uSrc, 0)));
+    float g = uFirst != 0 ? ground.a : ground.g;
     float top = c.r - uDrop;
     s = vec4(max(top, 0.0), max(g - uDrop, 0.0), top > 0.0 ? min(c.b + uDrop, 1.0) : 0.0, 0.0);
   }

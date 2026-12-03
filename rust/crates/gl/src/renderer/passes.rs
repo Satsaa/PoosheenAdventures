@@ -48,6 +48,7 @@ impl<S: FrameSources> LitRenderer<S> {
             gl.uniform1i(pt.u("uT"), 2);
             gl.uniform1i(pt.u("uLift"), 3);
             gl.uniform1i(pt.u("uStacks"), 4);
+            gl.uniform2f(pt.u("uSunXY"), sdir[0] as f32, sdir[1] as f32);
             gl.uniform1i(pt.u("uStackOn"), i32::from(d.art.is_some()));
             gl.active_texture(Gl::TEXTURE4);
             gl.bind_texture(Gl::TEXTURE_2D, Some(d.art.as_ref().map_or(&d.lift_tex, |a| &a.stacks)));
