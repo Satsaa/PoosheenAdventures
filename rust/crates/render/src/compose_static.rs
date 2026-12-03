@@ -205,30 +205,31 @@ pub fn build_static_masked(
             let mut top_mask_f: Option<Frame> = None;
             let mut clip = 0;
             let mut rims: Vec<Frame> = Vec::new();
+            // A rampart's walk has a parapet along every edge its face falls away from. A rampart is
+            // one surface, walk and faces alike, so the walk is read from the surface itself: a tile
+            // level at its middle, beside one whose middle is lower.
+            if art && sloped && outdoors && tile(g).walls.is_some_and(|w| w.overworld == Some(content::WallStyleName::Rampart)) {
+                if let (Some(kind), Some(fits)) = (lay_kind, &lay.fits) {
+                    let mid = |tx: i64, ty: i64| crate::terrain::surface_px(dim, lift_px, kind, fits, pats, tx as i32, ty as i32, 8.0, 8.0);
+                    if mid(x, y) >= l - 0.5 {
+                        for (dir, (dx, dy)) in [(0, -1), (1, 0), (0, 1), (-1, 0)].into_iter().enumerate() {
+                            let (nx, ny) = (x + dx, y + dy);
+                            if g_at(nx, ny) == T::VOID || mid(nx, ny) >= l - 0.5 {
+                                continue;
+                            }
+                            if let Some(f) = atlas.get(&format!("pp:{g}:{dir}")).and_then(|l| l.first().copied()) {
+                                rims.push(f);
+                            }
+                        }
+                    }
+                }
+            }
             if art && !p.liquid && !sloped && !plain {
                 let cut = (if l_n < l && l_w < l && l_nw < l { 1 } else { 0 }) | (if l_n < l && l_e < l && l_ne < l { 2 } else { 0 }) | (if l_s < l && l_e < l && l_se < l { 4 } else { 0 }) | (if l_s < l && l_w < l && l_sw < l { 8 } else { 0 });
                 top_mask_f = if cut != 0 { atlas.get(&format!("wm:{}:{cut}", shape_str(tile(g).shape))).and_then(|l| l.first().copied()) } else { None };
                 if top_mask_f.is_some() {
                     let shape = match tile(g).shape { content::CornerShape::Round => 0, content::CornerShape::Chamfer => 1, content::CornerShape::Rock => 2 };
                     clip = cut | (shape << 4);
-                }
-                // A rampart's walk has a parapet wherever the wall's own face falls away from it: the
-                // tile beside it is that face (closed, sloped, at the walk's height) or lower ground.
-                if outdoors && tile(g).walls.is_some_and(|w| w.overworld == Some(content::WallStyleName::Rampart)) {
-                    for (dir, (dx, dy)) in [(0, -1), (1, 0), (0, 1), (-1, 0)].into_iter().enumerate() {
-                        let (nx, ny) = (x + dx, y + dy);
-                        if nx < 0 || ny < 0 || nx >= wi || ny >= hi {
-                            continue;
-                        }
-                        let n = idx(nx, ny);
-                        let ln = f64::from(lift_px[n]);
-                        let face = ground[n] == g && ln == l && lay_kind.is_some_and(|k| k[n] & KIND::SLOPED != 0);
-                        if face || (ground[n] != T::VOID && ln < l) {
-                            if let Some(f) = atlas.get(&format!("pp:{g}:{dir}")).and_then(|l| l.first().copied()) {
-                                rims.push(f);
-                            }
-                        }
-                    }
                 }
                 let mut r = |k: &str| {
                     if let Some(f) = atlas.get(&format!("w:{g}:{k}")).and_then(|l| l.first().copied()) {

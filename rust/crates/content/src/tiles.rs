@@ -276,7 +276,7 @@ const BOTH: &[WallMode] = &[WallMode::Room, WallMode::Outdoor];
 const COPING: &[&str] = &["#4a4458", "#6a6280", "#8a83a2", "#a8a2c0"];
 
 /// Every ground by id (ascending: the order grounds are baked and listed in); `TILES[g].id == g`.
-pub static TILES: [TileDef; 21] = [
+pub static TILES: [TileDef; 22] = [
     def(T::VOID, "Nothing", TileIs::None, ANY, BOTH, -1.0),
     TileDef {
         natural: true,
@@ -483,6 +483,13 @@ pub static TILES: [TileDef; 21] = [
         ramp: Some(&["#3e3546", "#554955", "#75616c", "#9c8184"]),
         bake: Some(BakeRecipe::Slabs { cells: 2.0, seed: 31.0, shared: None }),
         ..def(T::FLOATSTONE, "Floating rock", TileIs::Floor, &[Underworld, Interior], IN, -1.0)
+    },
+    TileDef {
+        built: true,
+        flip: false,
+        ramp: Some(&["#554c49", "#70655c", "#8c8070", "#aa9a81"]),
+        bake: Some(BakeRecipe::Flagstones { size: 8.0 }),
+        ..def(T::PAVING, "Courtyard flagstones", TileIs::Floor, &[Overworld], OUT, -1.0)
     },
 ];
 

@@ -189,6 +189,10 @@ const DEFS: Record<number, Def> = {
     name: 'Cloud', is: 'floor', on: ['sky'], faces: OUT, prio: 2, rims: true, lip: true, mat: 'CLOUD', face: 'cloud', shape: 'rock',
     ramp: ['#8d9dd0', '#b5c2ea', '#d9e2fb', '#f3f6ff'], bake: { kind: 'puffs' }, particles: { kind: 'wisps' },
   },
+  [T.PAVING]: {
+    name: 'Courtyard flagstones', is: 'floor', on: ['overworld'], faces: OUT, prio: -1, built: true, flip: false,
+    ramp: ['#554c49', '#70655c', '#8c8070', '#aa9a81'], bake: { kind: 'flagstones', size: 8 },
+  },
   [T.PATH]: {
     name: 'Path', is: 'floor', on: ['overworld', 'interior'], faces: BOTH, prio: 2, rims: true, lip: true, faceGround: T.GRASS,
     ramp: ['#57402f', '#77593c', '#97744e', '#b08c60'], bake: { kind: 'pebbles', cells: 4, seed: 4 },

@@ -717,7 +717,12 @@ vec2 flowVector(int code) {
   if (code == 1) return vec2(0,-1);
   if (code == 2) return vec2(1,0);
   if (code == 3) return vec2(0,1);
-  return code == 4 ? vec2(-1,0) : vec2(0);
+  if (code == 4) return vec2(-1,0);
+  const float d = 0.70710678;
+  if (code == 5) return vec2(d,-d);
+  if (code == 6) return vec2(d,d);
+  if (code == 7) return vec2(-d,d);
+  return code == 8 ? vec2(-d,-d) : vec2(0);
 }
 vec2 flowSample(ivec2 cell) {
   ivec2 hi = textureSize(uMask, 0) - 1;

@@ -65,7 +65,7 @@ pub(crate) fn paths(ctx: &Ctx, st: &mut ST) {
             let pave = |st: &mut ST, x: usize, y: usize| {
                 let i = c.at(st.w, x, y);
                 if st.owner[i] == ri && st.dim.solid[i] == 0 && st.border[i] == 0 && st.dim.ground[i] == base && st.river[i] == 0 {
-                    st.dim.ground[i] = T::PATH;
+                    st.dim.ground[i] = T::PAVING;
                 }
             };
             for y in cy0..cy1 {
