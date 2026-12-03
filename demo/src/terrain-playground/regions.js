@@ -3,7 +3,7 @@ import {hashStr,Rng,valueNoise} from '../core/rng.ts';
 import {neighbours,spread,WATER,waterNames} from './watershed.js';
 
 export const biomeColors=Object.fromEntries(BIOMES.map(b=>[b.id,b.color]));
-export const waterColors=['','#316f9d','#4c98a9','#253a54','#4294b9','#99d4df','#647e88','#376e95'];
+export const waterColors=['','#316f9d','#4c98a9','#253a54','#4294b9','#589fb6','#647e88','#376e95'];
 export const biomeLabel=id=>id==='lake'?'Marsh':id[0].toUpperCase()+id.slice(1);
 
 function distances(w,n,sources){

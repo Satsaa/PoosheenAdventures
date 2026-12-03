@@ -1,6 +1,6 @@
 import {biomeColors,waterColors} from './regions.js';
 import {surfaceOf} from './tileset.js';
-import {WATER} from './watershed.js';
+import {neighbours,WATER} from './watershed.js';
 
 const biomes=Object.keys(biomeColors),landStart=waterColors.length;
 const palette=[...waterColors,...Object.values(biomeColors)].map(hex=>
@@ -20,8 +20,16 @@ export function landscapeArt(map,regions){
       return x+dx>=0 && x+dx<w && y+dy>=0 && y+dy<h && regions.id[i]!==regions.id[j]?mask|1<<d:mask;
     },0);
     const delta=map.flow[i]-i,dir=map.flow[i]<0?0:delta===1?1:delta===w?2:delta===-1?3:4;
-    const key=edges.join('.')+'/'+boundary+'/'+(wet(center)?dir:0);
-    if(!catalog.has(key)) catalog.set(key,{id:catalog.size,edges,center,boundary,dir,
+    const adj=neighbours(i,w,water.length);
+    // Flat sectors of a diagonal toe belong to the lake at that elevation.
+    // The other sectors keep their exposed rock face.
+    const basinLevels=adj.reduce((bits,j)=>j>=0 && map.basinFloor[j]?bits|1<<map.bed[j]:bits,
+      map.basinFloor[i]?1<<map.bed[i]:0);
+    const pool=map.basinFloor[i] || !map.flat[i]?basinLevels:0;
+    const splash=adj.reduce((bits,j,k)=>j>=0 && water[j]===WATER.falls && map.flow[j]===i?bits|1<<k:bits,0);
+    const impact=center===WATER.falls?0:splash;
+    const key=edges.join('.')+'/'+boundary+'/'+(wet(center)?dir:0)+'/'+pool+'/'+impact;
+    if(!catalog.has(key)) catalog.set(key,{id:catalog.size,edges,center,boundary,dir,pool,impact,
       bank:edges.find(c=>!wet(c))??landStart,hasWater:edges.some(wet)});
     recipes.push(catalog.get(key));
   }
@@ -55,13 +63,24 @@ export function paintLandscape(pixels,size,tile,art,mode,overlay){
     const noise=.52*Math.sin(tau*(2*u+.18*Math.sin(tau*v)))+.48*Math.cos(tau*(3*v+u));
     const shore=art.hasWater?blend(blend(+wet(center),+wet(horiz),dx),blend(+wet(vert),+wet(corner),dx),dy):0;
     const line=.495+.045*noise;
-    if(shore>=line && (!wall || center===WATER.falls)){
-      const water=wet(center)?center:[horiz,vert,corner].find(wet);
+    const pooled=wall
+      ?floorOnWall && s.band<8 && (art.pool & 1<<(s.level-1))
+      :art.pool & 1<<s.level;
+    if(pooled || shore>=line && (!wall || center===WATER.falls)){
+      const water=pooled?WATER.pond:wet(center)?center:[horiz,vert,corner].find(wet);
       const across=dir===2 || dir===4?u:v,along=dir===2 || dir===4?v:u;
       const wave=Math.sin(tau*(along*2+.13*Math.cos(tau*across)));
       let tone=wave> .84?10:wave<-.88?-5:0;
-      if(shore<line+.075) tone+=31;
-      if(water===WATER.falls) tone+=Math.cos(tau*3*across)>.55?36:-10;
+      if(!pooled && shore<line+.075) tone+=31;
+      if(water===WATER.falls){
+        const strand=Math.cos(tau*(3*across+.15*Math.sin(tau*(along+across))));
+        tone=strand>.80?39:strand<-.45?-23:0;
+      }
+      if(art.impact){
+        const reach=.17+.08*Math.sin(tau*(u+v))+.03*noise;
+        if((art.impact&1 && v<reach) || (art.impact&2 && 1-u<reach) ||
+          (art.impact&4 && 1-v<reach) || (art.impact&8 && u<reach)) tone+=62;
+      }
       if(water===WATER.rapids && wave>.62) tone+=45;
       if(water===WATER.rocks && (u-.48)**2/.052+(v-.57)**2/.027<1) tone=v<.53?43:-39;
       if(water===WATER.hole) tone-=24*Math.max(0,1-2*Math.hypot(u-.5,v-.5));

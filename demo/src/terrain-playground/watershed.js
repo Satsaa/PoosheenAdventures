@@ -71,15 +71,20 @@ export function makeWatershed(scene,tiles,seed,{riverWeight=1,seaWeight=1}={}){
       }
     }
   }
+  // Route the seeded springs to their initial pools and subsurface outlets.
+  // Once their inflows are known, pond water occupies the enclosed floor.
+  const basins=[];
   const seen=new Uint8Array(n);
   for(let i=0;i<n;i++){
     if(!flat[i] || protectedFloor[i] || seen[i]) continue;
     const plateau=[i];seen[i]=1;
-    let drains=false;
+    let drains=false,enclosed=true;
     for(let a=0;a<plateau.length;a++){
       const j=plateau[a];if(water[j]) drains=true;
       for(const [k,to] of neighbours(j,w,n).entries()){
-        if(to<0 || !allowed(j,to,k)) continue;
+        if(to<0){enclosed=false;continue;}
+        if(protectedFloor[to] && bed[to]<=bed[i]) enclosed=false;
+        if(!allowed(j,to,k)) continue;
         if(!flat[to] || bed[to]<bed[i]){drains=true;continue;}
         if(!seen[to]){seen[to]=1;plateau.push(to);}
       }
@@ -87,6 +92,7 @@ export function makeWatershed(scene,tiles,seed,{riverWeight=1,seaWeight=1}={}){
     if(drains) continue;
     const sink=plateau[rng.int(plateau.length)],pond=plateau.length>=25 && rng.chance(.8);
     water[sink]=pond?WATER.pond:WATER.hole;terminals.push(sink);
+    if(enclosed) basins.push({sink,plateau});
     if(!pond) continue;
     const radius=2+rng.next()*Math.pow(plateau.length,.27),queue=[sink];
     for(let a=0;a<queue.length;a++) for(const j of neighbours(queue[a],w,n)){
@@ -130,12 +136,18 @@ export function makeWatershed(scene,tiles,seed,{riverWeight=1,seaWeight=1}={}){
   const outlets=new Set();
   for(const j of flow) if(j>=0 && water[j]===WATER.hole) outlets.add(j);
   for(const i of terminals) if(water[i]===WATER.hole && !outlets.has(i)) water[i]=WATER.dry;
+  const basinFloor=new Uint8Array(n);
+  for(const {sink,plateau} of basins){
+    if(water[sink]!==WATER.pond && !(outlets.has(sink) && plateau.length>=16)) continue;
+    for(const i of plateau){water[i]=WATER.pond;flow[i]=-1;basinFloor[i]=1;}
+  }
   // Grow real channel cells from the trunk. Every added bank cell points to
   // an already connected wet tile at its own elevation. Discharge at a
   // confluence can keep growing without a prescribed maximum river width.
+  const channelRadius=i=>Math.floor(.87*Math.sqrt(load[i])+valueNoise(hash^51,i%w/9,Math.floor(i/w)/9)*.7);
   const queue=[];
   for(let i=0;i<n;i++) if(water[i]===WATER.river){
-    const radius=Math.floor(.87*Math.sqrt(load[i])+valueNoise(hash^51,i%w/9,Math.floor(i/w)/9)*.7);
+    const radius=channelRadius(i);
     queue.push([i,radius]);
     const patch=valueNoise(hash^0x718,i%w/9,Math.floor(i/w)/9);
     if(patch>.81) water[i]=WATER.rocks;
@@ -148,7 +160,42 @@ export function makeWatershed(scene,tiles,seed,{riverWeight=1,seaWeight=1}={}){
       flow[j]=i;water[j]=water[i];queue.push([j,left-1]);
     }
   }
-  return {w,h,bed,flat,water,flow,sources,shelves};
+  // Project the same discharge width over the cliff. Work uphill from wet
+  // receiving tiles to find outlets, then open lanes from the wetted lip.
+  // This keeps the sheet continuous across stacked faces and lets a narrow
+  // opening or a bend in the actual rock constrain it.
+  const face=new Set();
+  for(let i=0;i<n;i++) if(water[i]===WATER.falls){
+    const r=channelRadius(i),x=i%w,y=Math.floor(i/w);
+    for(let v=Math.max(0,y-r);v<=Math.min(h-1,y+r);v++){
+      for(let u=Math.max(0,x-r);u<=Math.min(w-1,x+r);u++){
+        const j=v*w+u;
+        if(!flat[j]) face.add(j);
+      }
+    }
+  }
+  const exit=new Int32Array(n).fill(-1);
+  // A wall crossing strictly loses height, so every possible receiver has
+  // already been considered when we reach the upstream cell.
+  const ascending=[...face].sort((a,b)=>bed[a]-bed[b]);
+  for(const i of ascending){
+    if(water[i]===WATER.falls){exit[i]=flow[i];continue;}
+    for(const [k,j] of neighbours(i,w,n).entries()){
+      if(j<0 || !allowed(i,j,k) || !(flat[j] && water[j] || exit[j]>=0)) continue;
+      if(exit[i]<0 || bed[j]<bed[exit[i]]) exit[i]=j;
+    }
+  }
+  for(const i of ascending){
+    if(exit[i]<0 || water[i]===WATER.falls) continue;
+    for(const [k,lip] of neighbours(i,w,n).entries()){
+      if(lip<0 || !flat[lip] || water[lip]<WATER.river || !allowed(lip,i,(k+2)%4)) continue;
+      // Preserve the main channel and give each bank tile one outlet.
+      if(load[lip] || bed[flow[lip]]<bed[lip]) continue;
+      flow[lip]=i;
+      for(let j=i;!water[j];j=exit[j]){water[j]=WATER.falls;flow[j]=exit[j];}
+    }
+  }
+  return {w,h,bed,flat,water,flow,basinFloor,sources:sources.filter(i=>flow[i]>=0),shelves};
 }
 
 export function rideCurrent(map,entry,flippers=true){

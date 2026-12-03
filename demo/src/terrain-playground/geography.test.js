@@ -29,6 +29,9 @@ function verify({tiles,water:m,regions}){
     const j=flow[i];
     assert.equal(j>=0,water[i]>=WATER.river);
     if(j<0) continue;
+    if(water[i]===WATER.falls){
+      assert.ok(neighbours(i,w,n).some(p=>p>=0 && flow[p]===i),'a waterfall must have a wet upstream feed');
+    }
     const k=neighbours(i,w,n).indexOf(j);
     assert.ok(k>=0 && water[j]);
     assert.ok(bed[i]>=edge(i,k) && edge(i,k)===edge(j,(k+2)%4) && edge(j,(k+2)%4)>=bed[j]);
@@ -138,5 +141,53 @@ test('water and biome colors are baked into the inspected square at every resolu
         assert.equal(image.length,4*size*size);assert.notDeepEqual(image,base);
       }
     }
+  }
+});
+
+test('the 1pk9tes receiving basin floods its full floor and retains its enclosing cliffs',()=>{
+  const {water:m,tiles,regions}=setup(defaults.seed),floor=[97*m.w+52],seen=new Set(floor);
+  for(const i of floor) for(const j of neighbours(i,m.w,m.water.length)){
+    if(j>=0 && m.flat[j] && m.bed[j]===2 && !seen.has(j)){seen.add(j);floor.push(j);}
+  }
+  assert.equal(floor.length,36);
+  for(const i of floor){
+    assert.equal(m.water[i],WATER.pond);
+    assert.equal(m.flow[i],-1);
+  }
+  const art=landscapeArt(m,regions);
+  for(const i of floor) for(const j of neighbours(i,m.w,m.water.length)){
+    if(j<0 || seen.has(j)) continue;
+    assert.notEqual(m.water[j],WATER.pond);
+    if(!m.flat[j] && tiles[j].sectors.some(s=>s.kind!=='wall' && s.level===2)){
+      assert.ok(art[j].pool & 1<<2,'the diagonal toe meets the water at level two');
+    }
+  }
+  const open=setup('open plain',{levels:1,relief:0,north:0,ridges:0,detail:0,shelves:0,seaWeight:0});
+  assert.ok(open.water.basinFloor.every(v=>!v),'the map edge is not a basin wall');
+});
+
+test('both lanes of the south waterfall cross all six face tiles and reach the lower river',()=>{
+  const {water:m,tiles,regions}=setup(defaults.seed),art=landscapeArt(m,regions);
+  for(const x of [42,43]){
+    for(let y=87;y<94;y++){
+      const i=y*m.w+x;
+      if(y>87) assert.equal(m.water[i],WATER.falls);
+      assert.equal(m.flow[i],i+m.w);
+    }
+    const foot=94*m.w+x;
+    assert.ok(art[foot].impact & 1,'foam is baked on the receiving bank');
+    for(const size of [16,32,64]){
+      const bake=a=>{
+        const pixels=bakeTile(tiles[foot],size,false);
+        paintLandscape(pixels,size,tiles[foot],a,'Terrain');return pixels;
+      };
+      assert.notDeepEqual(bake(art[foot]),bake({...art[foot],impact:0}));
+    }
+  }
+  for(const y of [97,98]){
+    const i=y*m.w+51;
+    assert.equal(m.water[i],WATER.falls);
+    assert.equal(m.flow[i],i+1);
+    assert.equal(m.water[i+1],WATER.pond);
   }
 });
