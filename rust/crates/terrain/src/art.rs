@@ -1,0 +1,130 @@
+//! The terrain texture baker: one opaque RGBA square per distinct tile, as the
+//! playground composes it in its Terrain view (`tileset.js` `bakeTile`, then
+//! `borders.js` `bakeBorder` over it, then `landscape-art.js` `paintLandscape`).
+//!
+//! A [`Layer`] holds a map's deduplicated tile recipes and which one each cell
+//! uses. It is plain data: [`Layer::encode`] it on the thread that generated
+//! the map and [`Layer::decode`] it in a worker that bakes.
+mod border;
+mod codec;
+mod landscape;
+mod texel;
+
+use crate::geometry::Tile;
+pub use landscape::{Art, LAND_START};
+use std::collections::HashMap;
+
+/// Blend modes of [`Layer::bake_tile`]: the wall's ground lips drawn over it.
+pub const BLEND_OFF: u8 = 0;
+pub const BLEND_BOTTOM: u8 = 1;
+pub const BLEND_TOP: u8 = 2;
+pub const BLEND_BOTH: u8 = 3;
+
+/// One distinct tile texture: the tile's geometry and its landscape.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Recipe {
+    pub tile: Tile,
+    pub art: Art,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Layer {
+    w: usize,
+    h: usize,
+    ids: Vec<u32>,
+    recipes: Vec<Recipe>,
+}
+
+/// The base tile with its wall lips (`bakeTile` and `bakeBorder` composed), no
+/// landscape: what the playground draws for its hand-drawn layouts.
+pub fn bake_ground(tile: &Tile, size: usize, blend: u8) -> Vec<u8> {
+    bake(tile, None, size, blend)
+}
+
+fn bake(tile: &Tile, art: Option<&Art>, size: usize, blend: u8) -> Vec<u8> {
+    let mut pixels = texel::bake_base(tile, size);
+    let (bottom, top) = (blend & BLEND_BOTTOM != 0, blend & BLEND_TOP != 0);
+    let overlay = if !tile.borders.is_empty() && (bottom || top) {
+        let overlay = border::bake_border(tile, size, bottom, top);
+        for p in (0..pixels.len()).step_by(4) {
+            if overlay[p + 3] != 0 {
+                pixels[p..p + 3].copy_from_slice(&overlay[p..p + 3]);
+            }
+        }
+        Some(overlay)
+    } else {
+        None
+    };
+    if let Some(art) = art {
+        landscape::paint_landscape(&mut pixels, size, tile, art, overlay.as_deref());
+    }
+    pixels
+}
+
+impl Layer {
+    /// `tiles` from [`crate::geometry::compile`]; per tile, row by row: `water`
+    /// (`WATER`: 0 dry, 1 ocean, ... 7 rapids), `flow` (the tile the water runs
+    /// to, or -1), `basin_floor` (0/1), `biome` (index into `BIOMES`: plains,
+    /// forest, mountain, lake, desert, snow, badlands, beach; any value on a wet
+    /// tile) and `regions` (region id).
+    pub fn new(w: usize, h: usize, tiles: Vec<Tile>, water: &[u8], flow: &[i32], basin_floor: &[u8], biome: &[u8], regions: &[usize]) -> Layer {
+        let n = w * h;
+        for (name, len) in [
+            ("tiles", tiles.len()),
+            ("water", water.len()),
+            ("flow", flow.len()),
+            ("basin_floor", basin_floor.len()),
+            ("biome", biome.len()),
+            ("regions", regions.len()),
+        ] {
+            assert_eq!(len, n, "Layer::new: {name} has {len} entries for a {w}x{h} map");
+        }
+        let arts = landscape::landscape_art(&landscape::Map { w, h, tiles: &tiles, water, flow, basin_floor, biome, regions });
+        let mut index: HashMap<Vec<u8>, u32> = HashMap::new();
+        let mut recipes = Vec::new();
+        let mut ids = Vec::with_capacity(n);
+        for (tile, art) in tiles.into_iter().zip(arts) {
+            let recipe = Recipe { tile, art };
+            let mut key = Vec::new();
+            codec::write_recipe(&mut key, &recipe);
+            let id = *index.entry(key).or_insert_with(|| {
+                recipes.push(recipe);
+                recipes.len() as u32 - 1
+            });
+            ids.push(id);
+        }
+        Layer { w, h, ids, recipes }
+    }
+
+    pub fn w(&self) -> usize {
+        self.w
+    }
+    pub fn h(&self) -> usize {
+        self.h
+    }
+    /// The number of distinct textures; ids are `0..recipes()`.
+    pub fn recipes(&self) -> usize {
+        self.recipes.len()
+    }
+    pub fn recipe(&self, id: usize) -> &Recipe {
+        &self.recipes[id]
+    }
+    /// The texture of the cell at `index` (`y * w + x`).
+    pub fn tile_id(&self, index: usize) -> usize {
+        self.ids[index] as usize
+    }
+
+    /// An opaque `size`x`size` RGBA texture. `blend`: 0 off, 1 bottom, 2 top, 3 both.
+    pub fn bake_tile(&self, id: usize, size: usize, blend: u8) -> Vec<u8> {
+        let recipe = &self.recipes[id];
+        bake(&recipe.tile, Some(&recipe.art), size, blend)
+    }
+
+    pub fn encode(&self) -> Vec<u8> {
+        codec::encode(self)
+    }
+
+    pub fn decode(bytes: &[u8]) -> Result<Self, String> {
+        codec::decode(bytes)
+    }
+}

@@ -3,6 +3,7 @@ pub mod art;
 pub mod contour;
 pub mod geography;
 pub mod geometry;
+mod js;
 
 pub type Point = [i32; 2];
 #[derive(Clone, Debug)]
