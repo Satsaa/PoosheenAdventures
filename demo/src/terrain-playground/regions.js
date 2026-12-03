@@ -1,6 +1,8 @@
 import {BIOMES} from '../content/biomes.ts';
 import {hashStr,Rng,valueNoise} from '../core/rng.ts';
-import {neighbours,spread,WATER,waterNames} from './watershed.js';
+import {neighbours,WATER,waterNames} from './watershed.js';
+
+import {landRegionLabels} from './land-regions.js';
 
 export const biomeColors=Object.fromEntries(BIOMES.map(b=>[b.id,b.color]));
 export const waterColors=['','#316f9d','#4c98a9','#253a54','#4294b9','#589fb6','#647e88','#376e95'];
@@ -35,7 +37,8 @@ export function assignRegions(map,seed,{regions=18,beachWeight=2,marshWeight=.5}
   }
   // An island always gets a region. Each distinct standing-water body and
   // connected river network also has a footprint of its own.
-  const id=new Int32Array(n).fill(-1),list=[],seen=new Uint8Array(n),sites=[];
+  const id=new Int32Array(n).fill(-1),list=[],seen=new Uint8Array(n);
+  let islands=0;
   const waterClass=i=>water[i]>=WATER.river?WATER.river:water[i];
   for(let i=0;i<n;i++){
     if(seen[i]) continue;
@@ -43,45 +46,20 @@ export function assignRegions(map,seed,{regions=18,beachWeight=2,marshWeight=.5}
     for(let k=0;k<cells.length;k++) for(const j of neighbours(cells[k],w,n)){
       if(j>=0 && !seen[j] && waterClass(j)===type){seen[j]=1;cells.push(j);}
     }
-    if(!type){sites.push(cells[rng.int(cells.length)]);continue;}
+    if(!type){islands++;continue;}
     const r=list.length;
     list.push({name:waterNames[type],color:waterColors[type],size:cells.length,water:type});
     for(const j of cells) id[j]=r;
   }
-  // Distribute additional sites over large landmasses, including the thin
-  // coastal and riparian habitats that uniform spacing tends to miss.
-  const shore=land.filter(i=>coast[i]<=5 && rough[i]<=1);
-  const wet=land.filter(i=>stream[i]<=5 && rough[i]<=1);
-  const siteSet=new Set(sites);
-  const target=Math.min(land.length,Math.max(sites.length,regions));
-  while(sites.length<target){
-    const pool=sites.length%5===1 && shore.length?shore:sites.length%5===2 && wet.length?wet:land;
-    let best=-1,score=-1;
-    for(let k=0;k<48;k++){
-      const i=pool[rng.int(pool.length)];
-      if(siteSet.has(i)) continue;
-      let nearest=Infinity;
-      for(const j of sites){
-        const dx=i%w-j%w,dy=Math.floor(i/w)-Math.floor(j/w);
-        nearest=Math.min(nearest,dx*dx+dy*dy+8*Math.abs(bed[i]-bed[j]));
-      }
-      if(nearest>score){best=i;score=nearest;}
-    }
-    if(best<0) best=land.find(i=>!siteSet.has(i));
-    sites.push(best);siteSet.add(best);
-  }
-  const coastBand=i=>Math.min(coast[i],10),wetBand=i=>Math.min(stream[i],8);
-  const terrainCost=new Uint8Array(n);
-  for(const i of land) terrainCost[i]=3+Math.floor(10*valueNoise(hash^153,i%w/10,Math.floor(i/w)/10));
-  const {root}=spread(w,n,sites,(i,j)=>water[j]?0:terrainCost[j]+Math.round(20*Math.abs(bed[i]-bed[j])+
-    4*Math.abs(coastBand(i)-coastBand(j))+3*Math.abs(wetBand(i)-wetBand(j))+2*Math.abs(rough[i]-rough[j])));
+  const target=Math.min(land.length,Math.max(islands,regions));
+  const root=landRegionLabels(map,land,target,hash,coast);
   const groups=new Map();
   for(const i of land){
     const key=root[i];
     if(!groups.has(key)) groups.set(key,[]);
     groups.get(key).push(i);
   }
-  for(const [site,cells] of groups){
+  for(const cells of groups.values()){
     let z=0,grade=0,saline=0,humid=0,north=0;
     for(const i of cells){
       z+=bed[i];grade+=rough[i];saline+=Math.exp(-coast[i]/7);humid+=Math.exp(-stream[i]/8);
@@ -89,7 +67,7 @@ export function assignRegions(map,seed,{regions=18,beachWeight=2,marshWeight=.5}
     }
     const size=cells.length;
     z/=size;grade/=size;saline/=size;humid/=size;north/=size;
-    const climate=valueNoise(hash^238,site%w/30,Math.floor(site/w)/30);
+    const climate=valueNoise(hash^238,cells[0]%w/30,Math.floor(cells[0]/w)/30);
     const fit={
       plains:1.75/(1+.85*grade),forest:.65+1.6*humid+climate,
       desert:(.55+1.65*(1-climate))*(1-humid)*(1-.55*north)/(1+grade*.4),

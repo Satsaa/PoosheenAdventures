@@ -28,8 +28,11 @@ export function landscapeArt(map,regions){
     const pool=map.basinFloor[i] || !map.flat[i]?basinLevels:0;
     const splash=adj.reduce((bits,j,k)=>j>=0 && water[j]===WATER.falls && map.flow[j]===i?bits|1<<k:bits,0);
     const impact=center===WATER.falls?0:splash;
-    const key=edges.join('.')+'/'+boundary+'/'+(wet(center)?dir:0)+'/'+pool+'/'+impact;
-    if(!catalog.has(key)) catalog.set(key,{id:catalog.size,edges,center,boundary,dir,pool,impact,
+    // Neighboring named regions can share a biome. A small tint difference
+    // keeps them visible on the whole-map Regions view at low zoom.
+    const tint=wet(center)?0:((regions.id[i]*7)%11-5)*.014;
+    const key=edges.join('.')+'/'+boundary+'/'+(wet(center)?dir:0)+'/'+pool+'/'+impact+'/'+tint;
+    if(!catalog.has(key)) catalog.set(key,{id:catalog.size,edges,center,boundary,dir,pool,impact,tint,
       bank:edges.find(c=>!wet(c))??landStart,hasWater:edges.some(wet)});
     recipes.push(catalog.get(key));
   }
@@ -54,7 +57,7 @@ export function paintLandscape(pixels,size,tile,art,mode,overlay){
       const onEdge=(art.boundary&1 && y===0)||(art.boundary&2 && x===size-1)||
         (art.boundary&4 && y===size-1)||(art.boundary&8 && x===0);
       const base=palette[center];
-      const shade=onEdge?.67:wall?.85+s.band*.008:1;
+      const shade=(onEdge?.67:wall?.85+s.band*.008:1)+art.tint;
       for(let c=0;c<3;c++) pixels[p+c]=base[c]*shade;
       continue;
     }
