@@ -111,7 +111,7 @@ pub fn run(seeds: Range<usize>, log: &mut Log) {
             if !ok {
                 bad += 1;
             }
-            for k in 0..35 {
+            for k in 0..N {
                 sum[k] += m[k] / n;
             }
         }
