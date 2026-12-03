@@ -161,6 +161,9 @@ impl ArtMask {
                     Drawn::All
                 } else if g == T::VOID {
                     Drawn::Top
+                } else if g == T::SAND && art.layer.material(i) == pterrain::geography::water::OCEAN {
+                    // Sandbars and cays are placed in open sea after the watershed is baked.
+                    Drawn::Top
                 } else if t.natural && !t.liquid {
                     Drawn::Art
                 } else if t.liquid && !t.molten && art.wet(i) {
@@ -378,12 +381,13 @@ mod tests {
         assert!(!ArtMask::of(&d).active());
         assert_eq!(ArtMask::of(&d).at(0), Drawn::All);
         // (the art's water: a pond in the middle of cell 8, none under cell 1)
-        d.terrain_tiles = Some(canon::U8a(sample_layer_with(w, h, &[(8, 2)])));
+        d.terrain_tiles = Some(canon::U8a(sample_layer_with(w, h, &[(8, 2), (12, pterrain::geography::water::OCEAN)])));
         d.ground[1] = T::WATER;
         d.ground[2] = T::PATH;
         d.ground[3] = T::VOID;
         d.ground[4] = T::STONE;
         d.ground[8] = T::WATER;
+        d.ground[12] = T::SAND;
         d.ground[9] = T::STAIRS;
         d.ground[10] = T::WALL;
         d.ground[11] = T::LAVA;
@@ -396,6 +400,7 @@ mod tests {
         // water the art paints is the art's (its falls and shores with it); stairs are a top on the
         // face the art draws; built walls stay whole; lava is composed
         assert_eq!([8, 9, 10, 11].map(|i| m.at(i)), [Drawn::Art, Drawn::Top, Drawn::All, Drawn::Top]);
+        assert_eq!(m.at(12), Drawn::Top, "the landed sandbar covers the baked ocean");
         // A damaged layer falls back to the full tile atlas.
         d.terrain_tiles = Some(canon::U8a(b"nope".to_vec()));
         assert!(!ArtMask::of(&d).active());

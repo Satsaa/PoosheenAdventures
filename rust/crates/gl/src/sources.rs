@@ -22,6 +22,8 @@ pub trait DimView {
     fn w(&self) -> f64;
     fn h(&self) -> f64;
     fn ground(&self) -> &[u8];
+    /// Exact downstream step for falling water, before smoothing across bends.
+    fn flow(&self) -> &[u8] { &[] }
     /// the tiles buildings stand on (their walls and floors are composed whole over baked terrain)
     fn structure_tiles(&self) -> Vec<usize> {
         vec![]
@@ -43,6 +45,9 @@ impl DimView for Dimension {
     }
     fn ground(&self) -> &[u8] {
         &self.ground
+    }
+    fn flow(&self) -> &[u8] {
+        self.flow.as_ref().map_or(&[], |v| v.0.as_slice())
     }
     fn structure_tiles(&self) -> Vec<usize> {
         self.structures.iter().flatten().flat_map(|s| s.tiles.iter().copied()).collect()

@@ -430,8 +430,12 @@ export class LitRenderer {
     const maskData = new Uint8Array(n * 4);
     // B = river flow direction, A = water kind (static; setMask only rewrites R/G)
     const wi = computeWater(dim, meta.ve);
-    // B: river flow code 1..4, or 16 + distance to land for rough (deep) water
-    for (let i = 0; i < n; i++) { maskData[i * 4 + 2] = wi.kind[i] === 2 ? 16 + wi.dist[i] : wi.flow[i]; maskData[i * 4 + 3] = wi.kind[i]; }
+    // B packs the current and raw downstream step for rivers, or distance to shore for open sea.
+    for (let i = 0; i < n; i++) {
+      const raw = dim.flow?.[i] ?? 0;
+      maskData[i * 4 + 2] = wi.kind[i] === 2 ? 16 + wi.dist[i] : wi.flow[i] | ((raw >= 1 && raw <= 4 ? raw : 0) << 4);
+      maskData[i * 4 + 3] = wi.kind[i];
+    }
     // a shore tile cut at 45 degrees shows water on its cut half: that water is of the kind beside it
     for (let y = 1; y < dim.h - 1; y++) for (let x = 1; x < dim.w - 1; x++) {
       const i = y * dim.w + x;

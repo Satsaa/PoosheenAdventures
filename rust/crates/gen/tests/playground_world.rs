@@ -36,6 +36,10 @@ fn shipped_world_matches_the_playground_tile_bakes() {
         let x = probe["x"].as_u64().unwrap() as usize;
         let y = probe["y"].as_u64().unwrap() as usize;
         let id = layer.tile_id(y * over.w + x);
+        for (name, view) in [("Regions", pterrain::art::View::Regions), ("Rivers", pterrain::art::View::Rivers)] {
+            let rgba = layer.bake_view(id, 16, 0, view);
+            assert_eq!(u64::from(checksum(&rgba)), probe["inspection"][name].as_u64().unwrap(), "{name} at ({x},{y})");
+        }
         for (r, size) in [16, 32, 64, 128].into_iter().enumerate() {
             for mode in 0..=3 {
                 let pixels = layer.bake_tile(id, size, mode);

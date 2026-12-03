@@ -726,7 +726,9 @@ vec2 flowVector(int code) {
 }
 vec2 flowSample(ivec2 cell) {
   ivec2 hi = textureSize(uMask, 0) - 1;
-  return flowVector(int(texelFetch(uMask, clamp(cell, ivec2(0), hi), 0).b * 255.0 + 0.5));
+  vec4 mask = texelFetch(uMask, clamp(cell, ivec2(0), hi), 0);
+  if (int(mask.a * 255.0 + 0.5) != 3) return vec2(0);
+  return flowVector(int(mask.b * 255.0 + 0.5) & 15);
 }
 vec2 waterVelocity(vec2 q) {
   ivec2 cell = ivec2(floor(q - 0.5));
@@ -984,7 +986,7 @@ void main() {
     }
   } else if (mat == 7) {
     vec2 q = floor(P.xy*16.0*uTexS)/(16.0*uTexS);
-    vec2 dir = flowVector(flowC);
+    vec2 dir = flowVector(flowC >= 16 && wk != 2 ? flowC >> 4 : flowC);
     if (dot(dir,dir) < 0.5) dir = vec2(0,1);
     float along = dot(q,dir), across = dot(q,vec2(-dir.y,dir.x)), motion=floor(t*8.0)/8.0;
     float strand = across*5.7 + 0.13*sin(along*2.7-motion*1.6+across);

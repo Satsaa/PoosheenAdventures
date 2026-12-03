@@ -67,7 +67,7 @@ try {
     .viewport{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;
       max-height:none!important;margin:0!important;z-index:50000!important;border-radius:0!important}
     .viewport>*:not(canvas){display:none!important}.viewport canvas{border:none!important}
-    body{overflow:hidden!important} #map{opacity:0!important}
+    body{overflow:hidden!important}
   `,
   });
   await page.waitForFunction(() => window.lightingCamera?.uIS);
@@ -85,26 +85,37 @@ try {
       };
     });
   }
-  for (let i = 0; i < 36; i++) {
-    const c = await camera(),
-      dx = (c.x - 46) * c.scale,
-      dy = (c.y - 92) * c.scale;
-    await page.mouse.move(c.w / 2, c.h / 2);
-    if (Math.hypot(dx, dy) > 1.5) {
+  // At fit zoom, rounding to a device pixel can leave a fraction of a tile between the
+  // requested centre and the camera. Zoom before trying to correct that last fraction.
+  async function center() {
+    for (let i = 0; i < 20; i++) {
+      const c = await camera();
+      const dx = (c.x - 46) * c.scale, dy = (c.y - 92) * c.scale;
+      if (Math.hypot(dx, dy) < 2) return;
       const f = Math.min(1, 330 / Math.max(1, Math.abs(dx)), 260 / Math.max(1, Math.abs(dy)));
+      await page.mouse.move(c.w / 2, c.h / 2);
       await page.mouse.down();
       await page.mouse.move(c.w / 2 + dx * f, c.h / 2 + dy * f, {steps: 2});
       await page.mouse.up();
-    } else if (Math.abs(Math.log(40 / c.scale)) > 0.005) {
-      await page.mouse.wheel(0, Math.max(-300, Math.min(300, -Math.log(40 / c.scale) / 0.0016)));
-    } else break;
-    await page.waitForTimeout(300);
+      await page.waitForTimeout(600);
+    }
   }
+  await center();
+  for (let i = 0; i < 16; i++) {
+    const c = await camera();
+    const delta = Math.max(-300, Math.min(300, -Math.log(40 / c.scale) / 0.0016));
+    if (Math.abs(delta) < 3) break;
+    await page.mouse.move(c.w / 2, c.h / 2);
+    await page.mouse.wheel(0, delta);
+    await page.waitForTimeout(600);
+  }
+  await center();
   const c = await camera();
-  assert.ok(Math.hypot(c.x - 46, c.y - 92) < 0.1 && Math.abs(40 - c.scale) < 0.5, 'reference camera');
+  assert.ok(Math.hypot(c.x - 46, c.y - 92) < 0.1 && Math.abs(40 - c.scale) < 0.5, 'reference camera ' + JSON.stringify(c));
   await page.mouse.move(0, 0);
   await page.waitForFunction(() => window.poosheenRust.probe()[3] === 0, null, {timeout: 120000});
   await page.waitForTimeout(1200);
+  await page.addStyleTag({content: '#map{opacity:0!important}'});
   const bytes = await page.locator('.viewport').screenshot({path: screenshot});
   const metrics = await page.evaluate(
     async ({c, png}) => {
