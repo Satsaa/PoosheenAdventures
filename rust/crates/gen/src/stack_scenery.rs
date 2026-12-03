@@ -174,7 +174,9 @@ pub(crate) fn scenery(ctx: &Ctx, st: &mut ST) {
 
 /// Lava pools in the underworld, grown tile by tile like the outcrops at sea. A pool never has a
 /// hole and always keeps a full ring of open floor around it, so whoever could walk through that
-/// spot can walk round it: lava changes the way, never whether there is one.
+/// spot can walk round it: lava changes the way, never whether there is one. Each biome's share is
+/// of its region's floor; a cave split into small regions pools their shares rather than rounding
+/// each one away below the smallest pool.
 pub(crate) fn stamp_lava(ctx: &Ctx, st: &mut ST) {
     let bp = &ctx.stacks[st.si];
     if bp.kind != DimKind::Underworld || st.lava <= 0.0 {
@@ -183,13 +185,19 @@ pub(crate) fn stamp_lava(ctx: &Ctx, st: &mut ST) {
     let w = st.w as i64;
     let mut mine = vec![0u8; st.dim.ground.len()];
     let ring: [i64; 8] = [-w - 1, -w, -w + 1, 1, w + 1, w, w - 1, -1]; // the eight neighbours, in a circle
+    // what a region's share was too small to pool on its own: the next region with lava takes it
+    let mut carry = 0.0;
     for r in &bp.regions {
         let tiles = st.interior[r.idx].clone();
-        let mut budget = (tiles.len() as f64 * biome(r.biome).and_then(|b| b.lava_share).unwrap_or(0.0) * st.lava + 0.5).floor();
+        let share = biome(r.biome).and_then(|b| b.lava_share).unwrap_or(0.0);
+        if share <= 0.0 {
+            continue;
+        }
+        let mut budget = carry + tiles.len() as f64 * share * st.lava;
         let ri = r.idx as i16;
         let open = |st: &ST, i: i64| get(&st.owner, i) == Some(ri) && !truthy(&st.border, i) && !truthy(&st.dim.solid, i) && !(i >= 0 && st.barriers.contains_key(&(i as usize)));
         let mut tries = 0;
-        while budget > 2.0 && tries < 60 {
+        while budget >= 2.5 && tries < 60 {
             tries += 1;
             let c = tiles.get(st.rng.int(tiles.len())).map(|&c| c as i64);
             let fits = |st: &ST, mine: &[u8], i: i64| open(st, i) && !truthy(&st.reserved, i) && ring.iter().all(|&d| truthy(mine, i + d) || open(st, i + d));
@@ -237,6 +245,8 @@ pub(crate) fn stamp_lava(ctx: &Ctx, st: &mut ST) {
             }
             budget -= blob.len() as f64;
         }
+        // only a remainder too small for a pool moves on; a region with no room keeps its loss
+        carry = if budget < 2.5 { budget.max(0.0) } else { 0.0 };
     }
 }
 
