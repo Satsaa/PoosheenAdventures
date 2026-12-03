@@ -204,25 +204,32 @@ pub(crate) fn shape_routes(st: &mut ST) {
     let (w, h) = (dim.w, dim.h);
     let n = w * h;
 
-    let passable = dim.solid.clone();
-    dim.solid.fill(1);
-    let mut cut = canon::U8a::new(n);
-    for i in 0..n {
-        if fits_cut(dim, i) {
-            cut[i] = 1;
-        }
-    }
-    dim.cut = Some(cut);
-    let field = shape::shape::frozen_field(dim);
-    let near = shape::shape::step_mask(dim, field.max_reach().max(1));
     let mut face = vec![false; n];
-    for i in 0..n {
-        if passable[i] == 0 && near[i] != 0 && !tile(dim.ground[i]).liquid {
-            let lows = shape::shape::lows_of(&field, (i % w) as i32, (i / w) as i32);
-            face[i] = !crate::pre_region::whole_top(&lows);
+    if let Some(wall) = &st.wall {
+        // Native terrain: its own wall tiles are the faces, diagonal runs included.
+        for i in 0..n {
+            face[i] = wall[i] && dim.solid[i] == 0 && !tile(dim.ground[i]).liquid;
         }
+    } else {
+        let passable = dim.solid.clone();
+        dim.solid.fill(1);
+        let mut cut = canon::U8a::new(n);
+        for i in 0..n {
+            if fits_cut(dim, i) {
+                cut[i] = 1;
+            }
+        }
+        dim.cut = Some(cut);
+        let field = shape::shape::frozen_field(dim);
+        let near = shape::shape::step_mask(dim, field.max_reach().max(1));
+        for i in 0..n {
+            if passable[i] == 0 && near[i] != 0 && !tile(dim.ground[i]).liquid {
+                let lows = shape::shape::lows_of(&field, (i % w) as i32, (i / w) as i32);
+                face[i] = !crate::pre_region::whole_top(&lows);
+            }
+        }
+        dim.solid = passable;
     }
-    dim.solid = passable;
 
     // Treat gate mouths as terminals, so a staircase can meet a gate but never
     // open a way around it. Water and bridge surfaces have their own traversal.
@@ -312,13 +319,15 @@ pub(crate) fn shape_routes(st: &mut ST) {
             st.border[i] = 1;
         }
     }
-    let mut cut = canon::U8a::new(n);
-    for i in 0..n {
-        if dim.solid[i] != 0 && fits_cut(dim, i) {
-            cut[i] = 1
+    if st.wall.is_none() {
+        let mut cut = canon::U8a::new(n);
+        for i in 0..n {
+            if dim.solid[i] != 0 && fits_cut(dim, i) {
+                cut[i] = 1
+            }
         }
+        dim.cut = Some(cut);
     }
-    dim.cut = Some(cut);
 }
 
 // Features such as piers create their approaches after zone placement.

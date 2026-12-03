@@ -271,13 +271,16 @@ pub(crate) fn build_dock(ctx: &Ctx, st: &mut ST, r: usize, filler: usize, ferry:
                 });
                 if !supported { continue; }
             }
-            st.reserved[((y + 2 * dy) * w + x + 2 * dx) as usize] = 1;
+            let beyond = ((y + 2 * dy) * w + x + 2 * dx) as usize;
+            st.reserved[beyond] = 1;
+            // (a jetty stands one level over its own water: a terrain's sea need not lie at the usual level)
+            let deck = st.terrain.as_ref().map_or(SEA_LEVEL, |bed| f64::from(bed[beyond]) + SEA_LEVEL);
             for &i in rim.iter().chain(pier.iter()) {
                 st.dim.solid[i] = 0;
                 st.dim.deco[i] = 0;
-                let coast_steps = rim.contains(&i) && st.terrain.as_ref().is_some_and(|bed| f64::from(bed[i]) > SEA_LEVEL);
+                let coast_steps = rim.contains(&i) && st.terrain.as_ref().is_some_and(|bed| f64::from(bed[i]) > deck);
                 st.dim.ground[i] = if coast_steps { T::STAIRS } else { T::PLANK };
-                st.dim.elev[i] = if rim.contains(&i) { st.terrain.as_ref().map_or(region_elev as i8, |bed| bed[i]) } else { SEA_LEVEL as i8 };
+                st.dim.elev[i] = if rim.contains(&i) { st.terrain.as_ref().map_or(region_elev as i8, |bed| bed[i]) } else { deck as i8 };
                 st.reserved[i] = 1;
             }
             for yy in gy - 1..=gy + 1 {

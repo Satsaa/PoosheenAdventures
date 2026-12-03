@@ -178,6 +178,7 @@ pub fn check_tiles(dim: &Dimension) -> Vec<TileIssue> {
         DimKind::Underworld => "the underworld",
         DimKind::Sky => "the sky",
     };
+    let native = dim.terrain_tiles.is_some();
     let cut_at = |i: usize| dim.cut.as_ref().and_then(|a| a.get(i)).is_some_and(|&v| v != 0);
     for i in 0..w * h {
         let Some(g) = TILES.get(usize::from(ground[i])) else {
@@ -236,7 +237,9 @@ pub fn check_tiles(dim: &Dimension) -> Vec<TileIssue> {
                 let (y0, y1) = ((i / w).min(f / w), (i / w).max(f / w));
                 (y0..=y1).any(|y| (x0..=x1).any(|x| joins_at(y * w + x)))
             };
-            if f >= 0 && !held_at(f as usize) && !toward(f as usize) {
+            // (the baked terrain draws its own cliffs, slopes and ledges with the landform: how far a
+            // face reaches over lower ground is the landform's, not a step rule's)
+            if f >= 0 && !native && !held_at(f as usize) && !toward(f as usize) {
                 say(i, g.name.into(), "room for the walls around it: lower ground nearby is closer than the face of its step reaches, so the face would run on under it".into());
             }
         }
