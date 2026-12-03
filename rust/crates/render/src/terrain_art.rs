@@ -66,32 +66,12 @@ impl TerrainArt {
         px
     }
 
-    /// Every recipe box-filtered to `opx * opx` RGB (for the overview), from a bake at `size`.
-    pub fn small(&self, opx: usize, blend: u8) -> Vec<[u8; 3]> {
-        let opx = opx.max(1);
-        let size = opx.max(4).next_multiple_of(opx);
-        let k = size / opx;
-        let mut out = Vec::with_capacity(self.recipes * opx * opx);
-        for id in 0..self.recipes {
-            let px = self.bake(id, size, blend);
-            for oy in 0..opx {
-                for ox in 0..opx {
-                    let mut sum = [0u32; 3];
-                    for y in oy * k..(oy + 1) * k {
-                        for x in ox * k..(ox + 1) * k {
-                            let o = 4 * (y * size + x);
-                            for c in 0..3 {
-                                sum[c] += u32::from(px[o + c]);
-                            }
-                        }
-                    }
-                    let n = (k * k) as u32;
-                    out.push(sum.map(|s| ((s + n / 2) / n) as u8));
-                }
-            }
-        }
-        out
+    /// One RGB swatch per recipe. The default overview borrows the swatches
+    /// already filtered from full tile bakes in the generation worker.
+    pub fn small(&self, opx: usize, blend: u8) -> std::borrow::Cow<'_, [[u8; 3]]> {
+        self.layer.overview_tiles(opx, blend)
     }
+
 }
 
 /// Material id (G-buffer `oE.a`) of the art drawn on ground `g`: its ground's own, except under
@@ -170,14 +150,14 @@ impl ArtGrid {
     /// the G-buffer), as many slots as there are recipes where they fit, and halved only where not even
     /// `min_slots` (the tiles one chunk draws) would fit (the shader scales the art up).
     pub fn new(recipes: usize, native: usize, max_side: usize, min_slots: usize) -> Self {
-        let recipes = recipes.max(1);
-        let mut size = native.clamp(4, 128).min(max_side.max(4));
-        while size > 4 && (max_side / size).pow(2) < recipes.min(min_slots) {
-            size /= 2;
-        }
+        let size = native.clamp(4, 128);
         let side = (max_side / size).max(1);
-        let cols = ((recipes as f64).sqrt().ceil() as usize).clamp(1, side);
-        let rows = recipes.div_ceil(cols).clamp(1, side);
+        // Detail chunks keep their composited pixels on the GPU. Only the recipes
+        // for the active chunk have to coexist in this staging texture.
+        let budget_slots = (8 * 1024 * 1024) / (4 * size * size);
+        let slots = recipes.max(1).min(budget_slots.max(min_slots)).min(side * side);
+        let cols = ((slots as f64).sqrt().ceil() as usize).min(side);
+        let rows = slots.div_ceil(cols);
         Self { size, cols, rows }
     }
     pub fn w(&self) -> usize {
@@ -267,25 +247,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_atlas_keeps_the_native_size_and_holds_every_recipe_where_it_can() {
-        let g = ArtGrid::new(900, 32, 4096, 1100);
-        assert_eq!((g.size, g.cols, g.rows), (32, 30, 30));
-        // 4,502 recipes at 128 texels: no room for all of them, but for a chunk's (72 at 8 texels per px)
-        let g = ArtGrid::new(4502, 128, 4096, 72);
-        assert_eq!((g.size, g.cols, g.rows), (128, 32, 32));
-        let g = ArtGrid::new(4502, 128, 4096, 1100);
-        assert_eq!(g.size, 64);
-        let g = ArtGrid::new(4502, 64, 4096, 1100);
-        assert_eq!((g.size, g.slots()), (64, 64 * 64));
-        let g = ArtGrid::new(4502, 32, 4096, 1100);
-        assert!(g.slots() >= 4502 && g.size == 32 && g.w() <= 4096 && g.h() <= 4096, "{g:?}");
-        // a small texture limit halves the size until a chunk's tiles fit
-        let g = ArtGrid::new(4502, 64, 2048, 1100);
-        assert_eq!(g.size, 32);
-        let g = ArtGrid::new(1, 16, 4096, 1100);
-        assert_eq!((g.size, g.cols, g.rows), (16, 1, 1));
-        let g = ArtGrid::new(10, 16, 4096, 1100);
-        assert_eq!(g.at(5), (16, 16));
+    fn atlas_keeps_the_selected_resolution_with_a_bounded_working_set() {
+        for (size, chunk_tiles) in [(16, 1056), (32, 1056), (64, 272), (128, 72)] {
+            let g = ArtGrid::new(4502, size, 2048, chunk_tiles);
+            assert_eq!(g.size, size);
+            assert!(g.slots() >= chunk_tiles);
+            assert!(g.w() <= 2048 && g.h() <= 2048);
+            assert!(g.w() * g.h() * 4 <= 9 * 1024 * 1024);
+        }
+        let g = ArtGrid::new(10, 16, 4096, 1056);
+        assert_eq!((g.cols, g.rows, g.at(5)), (4, 3, (16, 16)));
     }
 
     #[test]
