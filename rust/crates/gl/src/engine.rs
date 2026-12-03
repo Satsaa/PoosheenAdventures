@@ -13,7 +13,7 @@ use pcore::types::{Dimension, MapObject, World};
 use render::compose::{self, FrameSet};
 use render::lights::{self, LightGrid};
 use render::props::{self, PropGrid};
-use render::terrain_art::TerrainArt;
+use render::terrain_art::{ArtMask, TerrainArt};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -57,12 +57,15 @@ pub struct EngineSources {
     next_id: f64,
     pub chunks: Option<Box<dyn ChunkSource>>,
     pub worker_sprites: bool,
-    /// decoded terrain tile layers, most recent last: (dimension id, its bytes' address and length, layer)
-    arts: Vec<(String, usize, usize, Option<DecodedArt>)>,
+    /// decoded terrain tile layers, most recent last: (dimension id, its bytes' address and length,
+    /// layer, and what is composed over it)
+    arts: Vec<ArtEntry>,
 }
 
 /// a dimension's terrain tiles, decoded: the layer that bakes them and what the renderer places
 type DecodedArt = (Rc<TerrainArt>, Rc<s::ArtInfo>);
+/// (dimension id, its terrain bytes' address and length, the layer if it decodes, the dimension's mask)
+type ArtEntry = (String, usize, usize, Option<DecodedArt>, Rc<ArtMask>);
 
 /// dimensions whose decoded terrain tiles are kept (the renderer keeps six dimensions' data)
 const ARTS_KEPT: usize = 6;
@@ -82,13 +85,21 @@ impl EngineSources {
     /// The dimension's decoded terrain tiles, decoded once per dimension value. A layer that does
     /// not decode is reported once, and the dimension is drawn without it.
     fn art(&mut self, dim: &Dimension) -> Option<DecodedArt> {
+        self.decoded(dim).and_then(|a| a.3.clone())
+    }
+    /// What the composed terrain still draws of each tile of `dim` ([`ArtMask`]), made once per
+    /// dimension value beside its decoded layer (every chunk composed asks for it).
+    fn mask(&mut self, dim: &Dimension) -> Rc<ArtMask> {
+        self.decoded(dim).map_or_else(|| Rc::new(ArtMask::none()), |a| a.4.clone())
+    }
+    /// the cache entry of `dim`'s terrain tiles (None: it has none)
+    fn decoded(&mut self, dim: &Dimension) -> Option<&ArtEntry> {
         let bytes = dim.terrain_tiles.as_ref()?;
         let key = (bytes.as_ptr() as usize, bytes.len());
         if let Some(k) = self.arts.iter().position(|a| a.0 == dim.id && (a.1, a.2) == key) {
             let a = self.arts.remove(k);
-            let out = a.3.clone();
             self.arts.push(a);
-            return out;
+            return self.arts.last();
         }
         let made = match TerrainArt::decode(bytes, dim.w * dim.h) {
             Ok(art) => Some((Rc::new(s::ArtInfo::of(&art)), Rc::new(art))),
@@ -101,13 +112,14 @@ impl EngineSources {
                 None
             }
         };
-        let made = made.map(|(info, art)| (art, info));
+        let made: Option<DecodedArt> = made.map(|(info, art)| (art, info));
+        let mask = Rc::new(ArtMask::with(dim, made.as_ref().map(|a| &*a.0)));
         self.arts.retain(|a| a.0 != dim.id);
         if self.arts.len() >= ARTS_KEPT {
             self.arts.remove(0);
         }
-        self.arts.push((dim.id.clone(), key.0, key.1, made.clone()));
-        made
+        self.arts.push((dim.id.clone(), key.0, key.1, made, mask));
+        self.arts.last()
     }
     fn id(&mut self) -> f64 {
         self.next_id += 1.0;
@@ -284,8 +296,9 @@ impl FrameSources for EngineSources {
     fn build_static(&mut self, dim: &Dimension, lay: &s::Layout, seed: f64, rect: &s::TileRect, out: &mut s::InstBuf) {
         let r = compose::TileRect { x0: rect.x0, y0: rect.y0, x1: rect.x1, y1: rect.y1 };
         let cur = self.cur;
-        let sheet = &mut self.sheets.iter_mut().find(|x| x.0 == cur).expect("baked").2;
-        let st = compose::build_static(dim, lay, sheet, seed, Some(r), None);
+        let mask = self.mask(dim);
+        let sheet = &self.sheets.iter().find(|x| x.0 == cur).expect("baked").2;
+        let st = compose::build_static_masked(dim, lay, &sheet.frames, seed, Some(r), None, &mask);
         let used = &st.inst.f[..st.inst.n * s::FLOATS];
         if out.f.len() < used.len() {
             out.f.resize(used.len(), 0.0);

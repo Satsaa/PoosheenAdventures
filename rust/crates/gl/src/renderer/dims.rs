@@ -75,7 +75,17 @@ impl<S: FrameSources> LitRenderer<S> {
             gl.pixel_storei(Gl::UNPACK_ALIGNMENT, 1);
             let rg = TexOpts { min: Some(Gl::NEAREST), mag: Some(Gl::NEAREST), internal: Some(Gl::RG8), format: Some(Gl::RG), ..Default::default() };
             let info_tex = texture(&gl, grid.w() as f64, grid.h() as f64, rg);
-            ArtGL { slots: ArtSlots::new(grid, info.recipes), info, tex, info_tex }
+            let ground = dim.ground();
+            let mut structure = vec![false; ground.len()];
+            for i in dim.structure_tiles() {
+                if let Some(b) = structure.get_mut(i) {
+                    *b = true;
+                }
+            }
+            let relift = (0..ground.len().min(info.ids.len()))
+                .map(|i| info.walled[info.ids[i] as usize] && !render::terrain_art::composed_whole(ground[i], structure[i]))
+                .collect();
+            ArtGL { slots: ArtSlots::new(grid, info.recipes), info, tex, info_tex, relift }
         });
         let tex = |data: &[u8], mip: bool, nearest: bool| {
             let t = texture(
@@ -347,12 +357,6 @@ impl<S: FrameSources> LitRenderer<S> {
         let d = self.dims.get(id).expect("prepared");
         let Some(a) = &d.art else { return };
         let (lay, w, ground) = (&d.lay, dim.w() as usize, dim.ground());
-        let mut structure = vec![false; ground.len()];
-        for i in dim.structure_tiles() {
-            if let Some(b) = structure.get_mut(i) {
-                *b = true;
-            }
-        }
         for &(x0, x1, y) in rows {
             for x in x0..x1 {
                 let i = y * w + x;
@@ -371,7 +375,7 @@ impl<S: FrameSources> LitRenderer<S> {
                     )
                 };
                 push(&mut self.art_inst);
-                if a.info.walled[r] && !render::terrain_art::composed_whole(g, structure[i]) {
+                if a.relift.get(i).copied().unwrap_or(false) {
                     push(&mut self.art_lift_inst);
                 }
             }

@@ -128,7 +128,8 @@ pub fn build_overview(dim: &Dimension, lift: &[f32], top_t: f64, extra_t: f64, o
     let mix = |a: Rgb, b: Rgb, t: f64| -> Rgb { [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t] };
     let mixed = |a: Rgb, b: Rgb| mix(a, b, 0.75);
     let art = shape.and_then(|s| s.art);
-    let drawn = if art.is_some() { ArtMask::of(dim) } else { ArtMask::none() };
+    // (from the layer the caller already decoded: `ArtMask::of` would decode it again)
+    let drawn = art.map_or_else(ArtMask::none, |(a, _)| ArtMask::with(dim, Some(a)));
     let on = opx as usize;
     for y in 0..h {
         for x in 0..w {

@@ -61,6 +61,9 @@ struct ArtGL {
     tex: WebGlTexture,
     /// per texel of `tex`: its height and class (RG, `pterrain::art::info`)
     info_tex: WebGlTexture,
+    /// per tile: a top composed flat over it where a cliff face runs through its art, so the art's
+    /// heights are drawn again over that top (made once per dimension, not per chunk)
+    relift: Vec<bool>,
 }
 
 struct DimGL<S: FrameSources> {

@@ -130,7 +130,7 @@ pub(crate) fn hover_text(region: &[i16], regions: &[RegionInfo], layer: &Layer, 
     })
 }
 
-fn decode(d: &Dimension) -> Result<Layer, String> {
+fn decode_layer(d: &Dimension) -> Result<Layer, String> {
     let bytes = d.terrain_tiles.as_ref().ok_or_else(|| NO_NATIVE.to_string())?;
     let layer = Layer::decode(bytes)?;
     if (layer.w(), layer.h()) != (d.w, d.h) {
@@ -146,8 +146,8 @@ type Key = (&'static str, [u8; 3]);
 pub(crate) struct Native {
     /// (the world, the dimension's index)
     key: (usize, usize),
-    /// the terrain, or why there is none
-    layer: Result<Rc<Layer>, String>,
+    /// the terrain, or why there is none (None: not decoded yet, as nothing has shown it)
+    layer: Option<Result<Rc<Layer>, String>>,
     images: Vec<(View, HtmlCanvasElement, Vec<Key>)>,
 }
 
@@ -222,21 +222,28 @@ fn enable_inspect(why_not: Option<&str>) {
 }
 
 impl St {
-    /// The current dimension's native terrain, decoded when the dimension changes.
-    fn native_layer(&mut self) -> Option<Rc<Layer>> {
+    /// The current dimension's native terrain. The inspection buttons follow the dimension every
+    /// frame, but the layer is decoded (once per dimension) only when `decode`: when Depth or an
+    /// inspection view shows it, not on every world and dimension the page passes through.
+    fn native_layer(&mut self, decode: bool) -> Option<Rc<Layer>> {
         let (world, di) = (self.world.clone()?, self.dim?);
         let key = (Rc::as_ptr(&world) as usize, di);
         if self.native.as_ref().map(|n| n.key) != Some(key) {
-            let layer = decode(&world.dims[di]).map(Rc::new);
-            enable_inspect(layer.as_ref().err().map(String::as_str));
+            enable_inspect(if world.dims[di].terrain_tiles.is_some() { None } else { Some(NO_NATIVE) });
+            self.native = Some(Native { key, layer: None, images: Vec::new() });
+        }
+        let native = self.native.as_mut()?;
+        if decode && native.layer.is_none() {
+            let layer = decode_layer(&world.dims[di]).map(Rc::new);
             if let Err(e) = &layer {
                 if world.dims[di].terrain_tiles.is_some() {
+                    enable_inspect(Some(e));
                     web_sys::console::warn_1(&e.into());
                 }
             }
-            self.native = Some(Native { key, layer, images: Vec::new() });
+            native.layer = Some(layer);
         }
-        self.native.as_ref()?.layer.as_ref().ok().cloned()
+        native.layer.as_ref()?.as_ref().ok().cloned()
     }
 }
 
@@ -261,7 +268,7 @@ fn build(d: &Dimension, native: Option<&Layer>, key: (usize, usize)) -> Option<D
 
 impl Inner {
     pub(crate) fn draw_depth(&self, st: &mut St) {
-        let native = st.native_layer();
+        let native = st.native_layer(st.depth_on || st.inspect.is_some());
         self.draw_inspect(st, native.as_deref());
         if !st.depth_on {
             return;
