@@ -58,6 +58,12 @@ fn draw(rng: &mut Rng) -> GenSettings {
     s
 }
 
+/// Drawn settings for another suite's world `k`: a generator of its own per world, so the settings
+/// of one world do not depend on which others are run.
+pub fn draw_for(k: u32) -> Value {
+    draw(&mut Rng::new(12345 ^ k.wrapping_mul(0x9e37_79b9))).to_json()
+}
+
 enum Out {
     Fuzz { attempts: f64, ms: f64, ok: bool, why: Vec<String> },
     Thrown(String),

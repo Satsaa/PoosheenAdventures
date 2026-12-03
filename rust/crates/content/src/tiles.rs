@@ -7,6 +7,7 @@
 //! never compares a ground against a list of ids.
 
 use crate::ids::T;
+use crate::transitions::{pieces, rule, Edges, Piece, Rule, Treatment};
 use canon::Canon;
 use pcore::types::DimKind;
 
@@ -227,12 +228,18 @@ pub struct TileDef {
     /** props that have a snowy look use it here */
     #[canon(flag)]
     pub snowy: bool,
+    /** open sky: nothing is drawn on it, the sky's backdrop shows through (the ground beside it ends
+     * over it as over the void) */
+    #[canon(flag)]
+    pub open: bool,
+    /** how each of its boundaries is drawn from its side (content/transitions.rs) */
+    pub edges: Edges,
 }
 
-/// An entry with what every ground must say (id, name, is, on, faces, prio); the rest is left out
+/// An entry with what every ground must say (id, name, is, on, faces, prio, edges); the rest is left out
 /// (`None`) or takes the default the TS fills in when it builds `TILES`
 /// (`liquid`/`wall` from `is`, mat DIFFUSE, face earth, no lip, no rims, round corners of 3 px, flippable).
-const fn def(id: u8, name: &'static str, is: TileIs, on: &'static [DimKind], faces: &'static [WallMode], prio: f64) -> TileDef {
+const fn def(id: u8, name: &'static str, is: TileIs, on: &'static [DimKind], faces: &'static [WallMode], prio: f64, edges: Edges) -> TileDef {
     TileDef {
         id,
         name,
@@ -265,6 +272,8 @@ const fn def(id: u8, name: &'static str, is: TileIs, on: &'static [DimKind], fac
         natural: false,
         soft: false,
         snowy: false,
+        open: false,
+        edges,
     }
 }
 
@@ -275,9 +284,30 @@ const IN: &[WallMode] = &[WallMode::Room];
 const BOTH: &[WallMode] = &[WallMode::Room, WallMode::Outdoor];
 const COPING: &[&str] = &["#4a4458", "#6a6280", "#8a83a2", "#a8a2c0"];
 
+// ---------------------------------------------------------------- how boundaries are drawn
+const NO_VOID_OUTDOORS: Treatment = Treatment::Never { why: "an outdoor map is ground to its edge: there is no void on it" };
+const TILE_GRID: Treatment = Treatment::Nothing { why: "it is laid in courses that end square on the tile grid" };
+/// natural ground that blends into its neighbours, with a face of its own under it
+const NATURAL: Edges = Edges { blend: rule(Rule::Blend), step: pieces(Piece::WallFace), shore: rule(Rule::Shore), void: NO_VOID_OUTDOORS };
+/// natural floor indoors or underground: its face falls into a chasm beside it, fading into the dark
+const CAVERN: Edges = Edges { void: pieces(Piece::Beyond), ..NATURAL };
+/// ground laid by hand in courses: no blend
+const LAID: Edges = Edges { blend: TILE_GRID, ..CAVERN };
+/// a wall's top: the mass it is falls into a chasm as any floor does
+const MASS: Edges = LAID;
+const NOTHING_THERE: Treatment = Treatment::Nothing { why: "nothing is there: the ground beside it draws the boundary" };
+const NOTHING_EDGES: Edges = Edges { blend: NOTHING_THERE, step: NOTHING_THERE, shore: NOTHING_THERE, void: NOTHING_THERE };
+const LIQUID_EDGES: Edges = Edges {
+    blend: Treatment::Nothing { why: "liquids meet as their own surfaces: the water model shades across them and never blends one into another" },
+    step: pieces(Piece::WallFace),
+    shore: Treatment::Nothing { why: "the land beside it draws the shore" },
+    // a fall: its face pours over the edge into the drop and fades away
+    void: pieces(Piece::Beyond),
+};
+
 /// Every ground by id (ascending: the order grounds are baked and listed in); `TILES[g].id == g`.
 pub static TILES: [TileDef; 24] = [
-    def(T::VOID, "Nothing", TileIs::None, ANY, BOTH, -1.0),
+    def(T::VOID, "Nothing", TileIs::None, ANY, BOTH, -1.0, NOTHING_EDGES),
     TileDef {
         natural: true,
         soft: true,
@@ -287,7 +317,7 @@ pub static TILES: [TileDef; 24] = [
         ramp: Some(&["#1c3a2c", "#265238", "#336c40", "#478a44", "#69a84c"]),
         bake: Some(BakeRecipe::Grass),
         particles: Some(Emitter::Meadow { firefly: "rgb(255,230,120)" }),
-        ..def(T::GRASS, "Grass", TileIs::Floor, &[Overworld], OUT, 6.0)
+        ..def(T::GRASS, "Grass", TileIs::Floor, &[Overworld], OUT, 6.0, NATURAL)
     },
     TileDef {
         natural: true,
@@ -298,7 +328,7 @@ pub static TILES: [TileDef; 24] = [
         ramp: Some(&["#6a4c36", "#937046", "#ba955a", "#d8b975"]),
         bake: Some(BakeRecipe::Ripples),
         particles: Some(Emitter::SandPollen),
-        ..def(T::SAND, "Sand", TileIs::Floor, &[Overworld], OUT, 3.0)
+        ..def(T::SAND, "Sand", TileIs::Floor, &[Overworld], OUT, 3.0, NATURAL)
     },
     TileDef {
         natural: true,
@@ -308,7 +338,7 @@ pub static TILES: [TileDef; 24] = [
         face_ground: Some(T::GRASS),
         ramp: Some(&["#38241a", "#52341f", "#6c4729", "#875c36"]),
         bake: Some(BakeRecipe::Pebbles { cells: 4.0, seed: 4.0 }),
-        ..def(T::DIRT, "Dirt", TileIs::Floor, &[Overworld], OUT, 4.0)
+        ..def(T::DIRT, "Dirt", TileIs::Floor, &[Overworld], OUT, 4.0, NATURAL)
     },
     TileDef {
         natural: true,
@@ -316,7 +346,7 @@ pub static TILES: [TileDef; 24] = [
         face: FaceKind::Rock,
         ramp: Some(&["#2a2a36", "#3b3c4b", "#525465", "#6d7083"]),
         bake: Some(BakeRecipe::Slabs { cells: 2.0, seed: 5.0, shared: None }),
-        ..def(T::STONE, "Stone", TileIs::Floor, &[Overworld, Underworld, Interior], BOTH, 3.5)
+        ..def(T::STONE, "Stone", TileIs::Floor, &[Overworld, Underworld, Interior], BOTH, 3.5, CAVERN)
     },
     TileDef {
         natural: true,
@@ -327,7 +357,7 @@ pub static TILES: [TileDef; 24] = [
         ramp: Some(&["#6a80a6", "#94abc9", "#c2d3e7", "#e8f1fb"]),
         bake: Some(BakeRecipe::Snow),
         particles: Some(Emitter::Snowfall),
-        ..def(T::SNOW, "Snow", TileIs::Floor, &[Overworld], OUT, 7.0)
+        ..def(T::SNOW, "Snow", TileIs::Floor, &[Overworld], OUT, 7.0, NATURAL)
     },
     TileDef {
         water: Some(WaterKind::Shallow),
@@ -337,7 +367,7 @@ pub static TILES: [TileDef; 24] = [
         ramp: Some(&["#17507a", "#1f6a96", "#2a85ae", "#3fa3c6"]),
         bake: Some(BakeRecipe::Calm),
         particles: Some(Emitter::Glints),
-        ..def(T::WATER, "Water", TileIs::Liquid, ANY, BOTH, 1.0)
+        ..def(T::WATER, "Water", TileIs::Liquid, ANY, BOTH, 1.0, LIQUID_EDGES)
     },
     TileDef {
         water: Some(WaterKind::Deep),
@@ -345,7 +375,7 @@ pub static TILES: [TileDef; 24] = [
         face: FaceKind::Sea,
         ramp: Some(&["#050f26", "#081a3a", "#0c2550", "#123166"]),
         bake: Some(BakeRecipe::Chop),
-        ..def(T::DEEP, "Deep water", TileIs::Liquid, &[Overworld, Interior], BOTH, 0.0)
+        ..def(T::DEEP, "Deep water", TileIs::Liquid, &[Overworld, Interior], BOTH, 0.0, LIQUID_EDGES)
     },
     TileDef {
         rims: true,
@@ -359,7 +389,7 @@ pub static TILES: [TileDef; 24] = [
         particles: Some(Emitter::Dust),
         // a raised floor in a built room (a ledge) is built: its corners stay square
         walls: Some(WallsByKind { overworld: None, underworld: None, sky: None, interior: Some(WallStyleName::Built) }),
-        ..def(T::FLOOR, "Dungeon floor", TileIs::Floor, &[Interior], IN, -1.0)
+        ..def(T::FLOOR, "Dungeon floor", TileIs::Floor, &[Interior], IN, -1.0, LAID)
     },
     TileDef {
         rims: true,
@@ -378,7 +408,7 @@ pub static TILES: [TileDef; 24] = [
             interior: Some(WallStyleName::Built),
         }),
         built: true,
-        ..def(T::WALL, "Built wall", TileIs::Wall, &[Interior, Overworld], BOTH, -1.0)
+        ..def(T::WALL, "Built wall", TileIs::Wall, &[Interior, Overworld], BOTH, -1.0, MASS)
     },
     TileDef {
         rims: true,
@@ -387,7 +417,7 @@ pub static TILES: [TileDef; 24] = [
         ramp: Some(&["#16131d", "#1f1a28", "#2a2434", "#362e42"]),
         bake: Some(BakeRecipe::Cells { cells: 3.0, seed: 8.0 }),
         particles: Some(Emitter::Dust),
-        ..def(T::CAVE, "Cave floor", TileIs::Floor, &[Underworld, Interior], IN, 3.0)
+        ..def(T::CAVE, "Cave floor", TileIs::Floor, &[Underworld, Interior], IN, 3.0, CAVERN)
     },
     TileDef {
         rims: true,
@@ -399,7 +429,7 @@ pub static TILES: [TileDef; 24] = [
         ramp: Some(&["#272035", "#372e4c", "#4a3f63", "#5e5279"]),
         bake: Some(BakeRecipe::Slabs { cells: 2.0, seed: 5.0, shared: Some(11.0) }),
         particles: Some(Emitter::Dust),
-        ..def(T::CAVEWALL, "Cave wall", TileIs::Wall, &[Underworld, Interior], IN, -1.0)
+        ..def(T::CAVEWALL, "Cave wall", TileIs::Wall, &[Underworld, Interior], IN, -1.0, MASS)
     },
     TileDef {
         rims: true,
@@ -410,7 +440,7 @@ pub static TILES: [TileDef; 24] = [
         ramp: Some(&["#8d9dd0", "#b5c2ea", "#d9e2fb", "#f3f6ff"]),
         bake: Some(BakeRecipe::Puffs),
         particles: Some(Emitter::Wisps),
-        ..def(T::CLOUD, "Cloud", TileIs::Floor, &[Sky], OUT, 2.0)
+        ..def(T::CLOUD, "Cloud", TileIs::Floor, &[Sky], OUT, 2.0, Edges { void: pieces(Piece::CloudEdge), ..NATURAL })
     },
     TileDef {
         rims: true,
@@ -418,7 +448,7 @@ pub static TILES: [TileDef; 24] = [
         face_ground: Some(T::GRASS),
         ramp: Some(&["#57402f", "#77593c", "#97744e", "#b08c60"]),
         bake: Some(BakeRecipe::Pebbles { cells: 4.0, seed: 4.0 }),
-        ..def(T::PATH, "Path", TileIs::Floor, &[Overworld, Interior], BOTH, 2.0)
+        ..def(T::PATH, "Path", TileIs::Floor, &[Overworld, Interior], BOTH, 2.0, CAVERN)
     },
     TileDef {
         mat: GroundMat::Lava,
@@ -429,7 +459,7 @@ pub static TILES: [TileDef; 24] = [
         ramp: Some(&["#3a0e06", "#771c08", "#c03a0b", "#ff7618"]),
         bake: Some(BakeRecipe::Magma { cells: 3.0, seed: 6.0 }),
         particles: Some(Emitter::Embers),
-        ..def(T::LAVA, "Lava", TileIs::Liquid, &[Underworld, Interior], IN, 0.0)
+        ..def(T::LAVA, "Lava", TileIs::Liquid, &[Underworld, Interior], IN, 0.0, LIQUID_EDGES)
     },
     TileDef {
         rims: true,
@@ -440,7 +470,7 @@ pub static TILES: [TileDef; 24] = [
         bridge: true,
         ramp: Some(&["#382011", "#58351b", "#784b27", "#916033"]),
         bake: Some(BakeRecipe::Planks),
-        ..def(T::PLANK, "Planks", TileIs::Floor, ANY, BOTH, -1.0)
+        ..def(T::PLANK, "Planks", TileIs::Floor, ANY, BOTH, -1.0, LAID)
     },
     TileDef {
         rims: true,
@@ -449,7 +479,7 @@ pub static TILES: [TileDef; 24] = [
         ramp: Some(&["#18281d", "#233628", "#304731", "#425c3a"]),
         bake: Some(BakeRecipe::Pools),
         particles: Some(Emitter::Meadow { firefly: "rgb(170,255,120)" }),
-        ..def(T::SWAMP, "Marsh", TileIs::Floor, &[Overworld], OUT, 5.0)
+        ..def(T::SWAMP, "Marsh", TileIs::Floor, &[Overworld], OUT, 5.0, NATURAL)
     },
     TileDef {
         // A flight of stairs: walkable ground laid over the whole face of a step, as deep as that face.
@@ -462,19 +492,20 @@ pub static TILES: [TileDef; 24] = [
         flip: false,
         ramp: Some(&["#3b3644", "#58526a", "#7a7390", "#9d97b2"]),
         bake: Some(BakeRecipe::Flagstones { size: 8.0 }),
-        ..def(T::STAIRS, "Stairs", TileIs::Floor, ANY, BOTH, -1.0)
+        ..def(T::STAIRS, "Stairs", TileIs::Floor, ANY, BOTH, -1.0, Edges { step: pieces(Piece::StairFace), ..LAID })
     },
     TileDef {
         liquid: true,
         face: FaceKind::Cloud,
         ramp: Some(&["#39495f", "#536682", "#6f829b", "#8698ad"]),
-        ..def(T::MIST, "Cloud sea", TileIs::Liquid, &[Sky], OUT, 0.0)
+        open: true,
+        ..def(T::MIST, "Cloud sea", TileIs::Liquid, &[Sky], OUT, 0.0, NOTHING_EDGES)
     },
     TileDef {
         face: FaceKind::Cave,
         ramp: Some(&["#15131f", "#181622", "#1c1828", "#211c2c"]),
         bake: Some(BakeRecipe::Chasm),
-        ..def(T::CHASM, "Cavern chasm", TileIs::Gap, &[Underworld, Interior], IN, -1.0)
+        ..def(T::CHASM, "Cavern chasm", TileIs::Gap, &[Underworld, Interior], IN, -1.0, NOTHING_EDGES)
     },
     TileDef {
         face: FaceKind::Cave,
@@ -482,28 +513,28 @@ pub static TILES: [TileDef; 24] = [
         shape: CornerShape::Rock,
         ramp: Some(&["#3e3546", "#554955", "#75616c", "#9c8184"]),
         bake: Some(BakeRecipe::Slabs { cells: 2.0, seed: 31.0, shared: None }),
-        ..def(T::FLOATSTONE, "Floating rock", TileIs::Floor, &[Underworld, Interior], IN, -1.0)
+        ..def(T::FLOATSTONE, "Floating rock", TileIs::Floor, &[Underworld, Interior], IN, -1.0, Edges { step: pieces(Piece::FloatingRock), void: pieces(Piece::FloatingRock), ..LAID })
     },
     TileDef {
         built: true,
         flip: false,
         ramp: Some(&["#554c49", "#70655c", "#8c8070", "#aa9a81"]),
         bake: Some(BakeRecipe::Flagstones { size: 8.0 }),
-        ..def(T::PAVING, "Courtyard flagstones", TileIs::Floor, &[Overworld], OUT, -1.0)
+        ..def(T::PAVING, "Courtyard flagstones", TileIs::Floor, &[Overworld], OUT, -1.0, LAID)
     },
     TileDef {
         natural: true,
         soft: true,
         ramp: Some(&["#786345", "#a18a62", "#baa57d"]),
         bake: Some(BakeRecipe::Ripples),
-        ..def(T::RAMP, "Cliff opening", TileIs::Floor, &[Overworld], OUT, 4.0)
+        ..def(T::RAMP, "Cliff opening", TileIs::Floor, &[Overworld], OUT, 4.0, NATURAL)
     },
     TileDef {
         natural: true,
         soft: true,
         ramp: Some(&["#57402f", "#77593c", "#97744e", "#b08c60"]),
         bake: Some(BakeRecipe::Pebbles { cells: 4.0, seed: 4.0 }),
-        ..def(T::RAMP_PATH, "Cliff path", TileIs::Floor, &[Overworld], OUT, 4.0)
+        ..def(T::RAMP_PATH, "Cliff path", TileIs::Floor, &[Overworld], OUT, 4.0, NATURAL)
     },
 ];
 
@@ -518,6 +549,12 @@ pub static GROUND_IDS: std::sync::LazyLock<Vec<u8>> = std::sync::LazyLock::new(|
 /// the void beside and between maps: nothing there
 pub fn is_void(g: u8) -> bool {
     g == T::VOID
+}
+
+/// Nothing to stand on beyond it, as the transition table reads a map (`Relation::Void`): the void,
+/// open sky, a chasm. The ground beside it ends over a drop.
+pub fn is_drop(g: u8) -> bool {
+    is_void(g) || tile(g).open || tile(g).is == TileIs::Gap
 }
 
 /// a flight of stairs: walkable, but shaped as the face of the step it climbs

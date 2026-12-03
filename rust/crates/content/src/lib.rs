@@ -12,6 +12,7 @@ pub mod names;
 pub mod places;
 pub mod props;
 pub mod tiles;
+pub mod transitions;
 pub mod stairs;
 
 pub use biomes::*;
@@ -23,6 +24,7 @@ pub use names::*;
 pub use places::*;
 pub use props::*;
 pub use tiles::*;
+pub use transitions::*;
 
 #[cfg(test)]
 mod tests {

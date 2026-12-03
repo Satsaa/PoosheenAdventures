@@ -12,6 +12,7 @@ dependencies = [
  "libm",
  "model",
  "pcore",
+ "shape",
 ]
 
 [[package]]
@@ -390,6 +391,7 @@ dependencies = [
  "canon",
  "content",
  "indexmap",
+ "libm",
  "pcore",
  "pterrain",
 ]
