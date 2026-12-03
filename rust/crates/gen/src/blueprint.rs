@@ -122,6 +122,8 @@ pub struct RegionBP {
     pub barren: bool,
     /** built, not grown: its border follows the screen grid in straight lines (a castle) */
     pub blocky: Option<bool>,
+    /** how many screens it spans (what it has room for) */
+    pub screens: usize,
 }
 
 #[derive(Canon, Clone, Debug, PartialEq)]

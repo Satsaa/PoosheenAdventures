@@ -16,9 +16,9 @@ use pcore::rng::Rng;
 use pcore::types::{CheckKind, ItemKey, Npc, ObjKind, Phase, Quest, QuestStep};
 
 use crate::blueprint::{Ctx, Feature, ObjTpl, RegionId};
-use crate::places::stage_at;
+use crate::places::{place_item, stage_at};
 use crate::plan::Plan;
-use crate::quests::{bind_free, quest_on, record_quests};
+use crate::quests::{bind_free, crowding, orphaned_gifts, quest_on, record_quests, CROWDED};
 
 pub fn add_npcs(ctx: &mut Ctx, rng: &mut Rng, plan: &Plan, regions: &[RegionId], start: RegionId, town: Option<RegionId>) -> Result<(), String> {
     let region_of = |ctx: &Ctx, loc: &str| {
@@ -100,6 +100,13 @@ pub fn add_npcs(ctx: &mut Ctx, rng: &mut Rng, plan: &Plan, regions: &[RegionId],
         if !t.progression && quest_on(&s, t) {
             bind_free(ctx, rng, t, &roomy, town, time_ok)?;
         }
+    }
+    // what a quest left out would have given is hidden in a chest instead
+    for it in orphaned_gifts(ctx) {
+        let open: Vec<RegionId> = roomy.iter().copied().filter(|&r| crowding(ctx, r) < CROWDED).collect();
+        let r = *rng.pick(if open.is_empty() { &roomy } else { &open });
+        let tools: Vec<ItemKey> = rng.shuffle(&plan.tools).into_iter().take(2).collect();
+        place_item(ctx, rng, r, it, &tools, false, false);
     }
     record_quests(ctx)?;
 

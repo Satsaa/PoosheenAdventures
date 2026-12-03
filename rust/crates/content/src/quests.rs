@@ -199,6 +199,69 @@ pub static QUESTS: &[QuestTemplate] = &[
         ],
         outcome: Outcome::Reward,
     },
+    QuestTemplate {
+        id: "catnip",
+        name: "Catnip for the Big Nap",
+        setting: SettingKey::CatnipQuest,
+        progression: false,
+        color: "#9be37a",
+        npc: NpcLook { role: "Collector", icon: "☺" },
+        items: &[QuestItem { id: "quest:catnip", kind: ItemKind::Quest, names: &[("Catnip Sprig", "♣")] }],
+        steps: &[
+            QuestStepDef { role: Role::Scatter(3), gives: Thing::Made(0), text: "Find a {gives} in {where}", ..STEP },
+            QuestStepDef {
+                site: Site::Town,
+                needs: &[(Thing::Made(0), 3)],
+                gives: Thing::Item(ItemId::Heart),
+                before: "The big nap is coming and I have no catnip. Bring me {n} sprigs of {needs}; they grow wild all over.",
+                after: "Mmm, catnip. The big nap can begin. Zzz...",
+                label: "{who}'s nap reward",
+                text: "Bring {n} of the {needs} to {who} in {where}",
+                ..STEP
+            },
+        ],
+        outcome: Outcome::Reward,
+    },
+    QuestTemplate {
+        id: "lullaby",
+        name: "A Lullaby for the Watchcat",
+        setting: SettingKey::LullabyQuest,
+        progression: false,
+        color: "#a8b8ff",
+        npc: NpcLook { role: "Watch", icon: "☾" },
+        items: &[
+            QuestItem { id: "quest:lullaby", kind: ItemKind::Quest, names: &[("Moonlit Lullaby", "♪")] },
+            QuestItem { id: "quest:pillow", kind: ItemKind::Quest, names: &[("Downy Pillow", "▭")] },
+            QuestItem { id: "flag:lullaby", kind: ItemKind::Flag, names: &[("Watchcat's Nap", "☾")] },
+        ],
+        steps: &[
+            QuestStepDef {
+                gives: Thing::Made(0),
+                hours: Hours::Only(Phase::Night),
+                before: "A watchcat that never sleeps? Hum this to it. Works on my kittens every time.",
+                after: "Hum it softly, and only once.",
+                label: "{who}'s lullaby",
+                text: "Learn the {gives} from {who} in {where}",
+                ..STEP
+            },
+            QuestStepDef { role: Role::Hidden, gives: Thing::Made(1), text: "Find a {gives}", ..STEP },
+            QuestStepDef {
+                needs: &[(Thing::Made(0), 1), (Thing::Made(1), 1)],
+                gives: Thing::Made(2),
+                before: "Nobody gets past me. I have not napped in nine lives.",
+                after: "Zzz... (the watchcat is fast asleep; its alcove is open)",
+                label: "{who}'s nap",
+                text: "Sing {who} in {where} to sleep with the {needs}",
+                ..STEP
+            },
+        ],
+        outcome: Outcome::Opens {
+            gate: GateKind::Guard,
+            label: "Watchcat's post",
+            text: "Open the alcove the watchcat guarded",
+            holds: Some((Thing::Item(ItemId::Heart), Site::With(2))),
+        },
+    },
 ];
 
 impl QuestTemplate {
@@ -328,6 +391,7 @@ mod tests {
     #[test]
     fn flags_open_their_gate() {
         assert_eq!(quest_gate("flag:favor").map(|g| g.gate), Some(GateKind::Guard));
+        assert_eq!(quest_gate("flag:lullaby").map(|g| g.label), Some("Watchcat's post".into()));
         assert!(quest_gate("flag:favo").is_none() && quest_gate("quest:favor").is_none());
     }
 }

@@ -1,6 +1,6 @@
 //! Quests over many worlds (small defaults): every quest's steps are collected in the solution, in
 //! step order; quest NPCs pass the `npc` lint; a quest is there when its setting is on and gone,
-//! with everything it made, when it is off.
+//! with everything it made, when it is off or when a cramped world has no room for it.
 use canon::serde_json::{json, Value};
 use content::{Thing, QUESTS};
 use pcore::req::{eval_req, Caps};
@@ -66,25 +66,46 @@ fn quest_steps_are_collected_in_order_and_quest_npcs_never_strand_the_player() {
     }
 }
 
+/// Nothing of `t` is left in `w`, but a registry item only it gives is still there.
+fn gone(w: &World, t: &content::QuestTemplate) {
+    assert!(w.quests.iter().all(|q| q.id != format!("q.{}", t.id)), "{}: {} is still there", w.seed, t.id);
+    assert!(w.npcs.iter().all(|n| n.id != t.id && !n.id.strip_prefix(t.id).is_some_and(|r| r.parse::<usize>().is_ok())), "{}: an NPC of {} is still there", w.seed, t.id);
+    for it in t.items {
+        assert!(w.items.get(it.id).is_none(), "{}: {} is still made", w.seed, it.id);
+        assert!(w.graph.checks.iter().all(|c| c.item != it.id), "{}: {} is still placed", w.seed, it.id);
+    }
+    for st in t.steps {
+        if let Thing::Item(id) = st.gives {
+            if id.def().kind != pcore::types::ItemKind::Collectible {
+                assert!(w.graph.checks.iter().any(|c| c.item == id.key()), "{}: the {} is gone with {}", w.seed, id.def().name, t.id);
+            }
+        }
+    }
+}
+
+#[test]
+fn a_quest_with_no_room_is_left_out_cleanly() {
+    // cramped worlds: a few small regions, so an optional quest may find too few uncrowded ones
+    let s = json!({ "worldW": 4, "worldH": 3, "regions": 4, "underworld": false, "sky": false, "dungeons": 1 });
+    let mut left_out = 0;
+    for w in worlds(24, &s) {
+        steps_in_order(&w);
+        for t in QUESTS.iter().filter(|t| !t.progression) {
+            if !w.quests.iter().any(|q| q.id == format!("q.{}", t.id)) {
+                left_out += 1;
+                gone(&w, t);
+            }
+        }
+    }
+    assert!(left_out > 0, "no cramped world left a quest out, so this test proves nothing");
+}
+
 #[test]
 fn a_quest_is_there_when_its_setting_is_on_and_gone_when_it_is_off() {
     for t in QUESTS {
         let off = json!({ t.setting.name(): false });
         for w in worlds(8, &off) {
-            assert!(w.quests.iter().all(|q| q.id != format!("q.{}", t.id)), "{}: {} is still there", w.seed, t.id);
-            assert!(w.npcs.iter().all(|n| n.id != t.id && !n.id.strip_prefix(t.id).is_some_and(|r| r.parse::<usize>().is_ok())), "{}: an NPC of {} is still there", w.seed, t.id);
-            for it in t.items {
-                assert!(w.items.get(it.id).is_none(), "{}: {} is still made", w.seed, it.id);
-                assert!(w.graph.checks.iter().all(|c| c.item != it.id), "{}: {} is still placed", w.seed, it.id);
-            }
-            // a registry item only this quest gives is still in the world
-            for st in t.steps {
-                if let Thing::Item(id) = st.gives {
-                    if id.def().kind != pcore::types::ItemKind::Collectible {
-                        assert!(w.graph.checks.iter().any(|c| c.item == id.key()), "{}: the {} is gone with {}", w.seed, id.def().name, t.id);
-                    }
-                }
-            }
+            gone(&w, t);
             steps_in_order(&w);
         }
         for w in worlds(4, &json!({})) {

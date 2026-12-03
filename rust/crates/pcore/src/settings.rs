@@ -230,7 +230,7 @@ gen_settings! {
     DungeonRooms dungeon_rooms: u32 = "dungeonRooms", SmallKeys small_keys: u32 = "smallKeys",
     DungeonLoops dungeon_loops: f64 = "dungeonLoops",
     Shortcuts shortcuts: f64 = "shortcuts", Ledges ledges: bool = "ledges", ExtraStairs extra_stairs: f64 = "extraStairs",
-    FavorQuest favor_quest: bool = "favorQuest", TradeQuest trade_quest: bool = "tradeQuest", Merchant merchant: bool = "merchant",
+    FavorQuest favor_quest: bool = "favorQuest", TradeQuest trade_quest: bool = "tradeQuest", CatnipQuest catnip_quest: bool = "catnipQuest", LullabyQuest lullaby_quest: bool = "lullabyQuest", Merchant merchant: bool = "merchant",
     TimeFlows time_flows: bool = "timeFlows", TimeDoors time_doors: bool = "timeDoors", TimeChests time_chests: f64 = "timeChests",
     TimeCreatures time_creatures: f64 = "timeCreatures", TimeNpcs time_npcs: f64 = "timeNpcs", TimeShop time_shop: bool = "timeShop",
     Enemies enemies: f64 = "enemies", Village village: u32 = "village",

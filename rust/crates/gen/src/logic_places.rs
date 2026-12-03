@@ -18,7 +18,6 @@ use crate::lockgraph::LockGraphOutput;
 use crate::logic::{bank_themes, connected, mean_level, roomy_banks, Layout};
 use crate::npcs::add_npcs;
 use crate::places::place_item;
-use crate::quests::orphaned_gifts;
 use crate::plan::Plan;
 use crate::regions::{build_stack, local_source, StackSpec, Theme};
 use crate::spatial::{grow_regions, neighbours, split_by_rivers, trace_rivers, GrowOpts, River, FILL};
@@ -486,12 +485,6 @@ pub(crate) fn after_over(lay: &Layout, ctx: &mut Ctx, plan: &Plan, over: usize, 
     // home should look like a village
     for _ in 0..s.village {
         ctx.region_mut(start).feats.push(Feature::House);
-    }
-    // without the quest that gives it (the trade chain's Big Wallet) an item would not exist; hide it in a chest instead
-    for it in orphaned_gifts(&s) {
-        let r = *drng.pick(&roomy);
-        let tools: Vec<ItemKey> = drng.shuffle(&plan.tools).into_iter().take(2).collect();
-        place_item(ctx, &mut drng, r, it, &tools, false, false);
     }
     add_npcs(ctx, &mut Rng::new(child_seed(seed, "npc")), plan, &regions, start, built.town)?;
 

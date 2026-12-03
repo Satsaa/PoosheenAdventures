@@ -92,7 +92,7 @@ fn tiny() -> Out {
     items["hookshot"] = json!({ "enabled": false });
     items["sword"] = json!({ "enabled": true, "order": "start", "home": "any" });
     items["lantern"] = json!({ "enabled": true, "order": "start", "home": "any" });
-    let s = json!({ "worldW": 5, "worldH": 4, "regions": 3, "rivers": 0, "underworld": false, "sky": false, "dungeons": 1, "favorQuest": false, "tradeQuest": false, "merchant": false, "town": false, "items": items });
+    let s = json!({ "worldW": 5, "worldH": 4, "regions": 3, "rivers": 0, "underworld": false, "sky": false, "dungeons": 1, "favorQuest": false, "tradeQuest": false, "catnipQuest": false, "lullabyQuest": false, "merchant": false, "town": false, "items": items });
     let t = generate("tiny", &s).expect("tiny generates");
     let got0: Vec<&str> = t.solution.spheres[0].collected.iter().map(|c| c.item.as_str()).collect();
     let d0 = &t.dims[0];

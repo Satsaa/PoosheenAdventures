@@ -178,8 +178,22 @@ pub fn realise_step(ctx: &mut Ctx, rng: &mut Rng, region: RegionId, p: PId) -> R
     Ok(())
 }
 
+/// A region holding this many things per screen (×1000, counting one for what is added) has no room
+/// for an optional quest's NPC or alcove: the tile pass would not fit it.
+pub const CROWDED: usize = 4000;
+
+/// How crowded a region is: its features and NPCs, plus the one about to be added, per screen (×1000).
+pub fn crowding(ctx: &Ctx, r: RegionId) -> usize {
+    let reg = ctx.region(r);
+    let things = reg.feats.len() + ctx.npcs.iter().filter(|n| n.stages.iter().any(|s| s.loc == reg.id)).count();
+    (things + 1) * 1000 / reg.screens.max(1)
+}
+
 /// An optional quest, bound once the world exists: `roomy` are the regions that can hold things.
-pub fn bind_free(ctx: &mut Ctx, rng: &mut Rng, t: &'static QuestTemplate, roomy: &[RegionId], town: Option<RegionId>, time_ok: bool) -> Result<(), String> {
+/// It is left out (`Ok(false)`) when the world has too few uncrowded regions for the distinct
+/// sites it asks for; the registry item it would give is then hidden in a chest (see
+/// [`orphaned_gifts`]).
+pub fn bind_free(ctx: &mut Ctx, rng: &mut Rng, t: &'static QuestTemplate, roomy: &[RegionId], town: Option<RegionId>, time_ok: bool) -> Result<bool, String> {
     validate_quest(t)?;
     // a tool a step asks for must be one this world holds
     for (si, st) in t.steps.iter().enumerate() {
@@ -207,39 +221,38 @@ pub fn bind_free(ctx: &mut Ctx, rng: &mut Rng, t: &'static QuestTemplate, roomy:
         .collect();
     let names: Vec<&str> = if t.npcs() > 0 { rng.shuffle(&free_names(ctx)).into_iter().take(t.npcs()).collect() } else { vec![] };
 
-    // sites: distinct regions while there are any left, in the order of one shuffle
+    // sites: distinct regions in the order of one shuffle, leaving out crowded ones (they hold
+    // nothing more) and the town where the quest has a step there (it holds its own NPCs)
     let shuffled = rng.shuffle(roomy);
     let town = town.filter(|r| roomy.contains(r));
-    let mut used: Vec<RegionId> = Vec::new();
     let wants_town = t.steps.iter().any(|st| st.site == Site::Town) || matches!(t.outcome, Outcome::Opens { holds: Some((_, Site::Town)), .. });
-    if let (true, Some(r)) = (wants_town, town) {
-        used.push(r);
+    let open: Vec<RegionId> = shuffled.into_iter().filter(|&r| !(wants_town && town == Some(r)) && crowding(ctx, r) < CROWDED).collect();
+    let own = |site: Site| site == Site::Region || (site == Site::Town && town.is_none());
+    let mut wanted: usize = t.steps.iter().filter(|st| own(st.site)).map(|st| if let Role::Scatter(n) = st.role { n as usize } else { 1 }).sum();
+    if let Outcome::Opens { holds: Some((_, site)), .. } = t.outcome {
+        wanted += usize::from(own(site));
     }
-    let mut picks = 0;
-    let mut take = |used: &mut Vec<RegionId>| {
-        let r = shuffled.iter().copied().find(|r| !used.contains(r)).unwrap_or(shuffled[picks % shuffled.len()]);
-        picks += 1;
-        used.push(r);
-        r
-    };
-    let mut sites: Vec<Vec<RegionId>> = Vec::new();
-    let mut site_of = |site: Site, n: u32, sites: &[Vec<RegionId>], used: &mut Vec<RegionId>| -> Vec<RegionId> {
+    if open.len() < wanted {
+        return Ok(false);
+    }
+    let mut next = open.into_iter();
+    let mut site_of = |site: Site, n: u32, sites: &[Vec<RegionId>]| -> Vec<RegionId> {
         match (site, town) {
             (Site::With(k), _) => sites[k].clone(),
             (Site::Town, Some(r)) => vec![r],
-            _ => (0..n).map(|_| take(used)).collect(),
+            _ => (0..n).map(|_| next.next().expect("counted above")).collect(),
         }
     };
+    let mut sites: Vec<Vec<RegionId>> = Vec::new();
     for st in t.steps {
         let n = if let Role::Scatter(n) = st.role { n } else { 1 };
-        let s = site_of(st.site, n, &sites, &mut used);
+        let s = site_of(st.site, n, &sites);
         sites.push(s);
     }
     let holds = match t.outcome {
-        Outcome::Opens { holds: Some((th, site)), label, .. } => Some((th, site_of(site, 1, &sites, &mut used)[0], label)),
+        Outcome::Opens { holds: Some((th, site)), label, .. } => Some((th, site_of(site, 1, &sites)[0], label)),
         _ => None,
     };
-
     let items = define_items(ctx, rng, t);
     let mut bq = BoundQuest::new(t, items.clone());
     let mut k = 0;
@@ -270,19 +283,20 @@ pub fn bind_free(ctx: &mut Ctx, rng: &mut Rng, t: &'static QuestTemplate, roomy:
         bq.alcove = Some(alcove(ctx, r, &it, &g, None, &format!("{label} ({what})")).id);
     }
     ctx.bound.push(bq);
-    Ok(())
+    Ok(true)
 }
 
-/// Registry items that only a quest that is off would give, and nothing else gives: the world
-/// still needs them (the Big Wallet buys the shop's heart piece), so they are hidden in a chest.
-pub fn orphaned_gifts(s: &GenSettings) -> Vec<ItemId> {
-    let given_on = |id: ItemId| QUESTS.iter().filter(|t| quest_on(s, t)).flat_map(|t| t.steps).any(|st| st.gives == Thing::Item(id));
+/// Registry items that only a quest left unbound (off, or with no room in this world) would give,
+/// and no bound quest gives: the world still needs them (the Big Wallet buys the shop's heart
+/// piece), so they are hidden in a chest.
+pub fn orphaned_gifts(ctx: &Ctx) -> Vec<ItemId> {
+    let given = |id: ItemId| ctx.bound.iter().flat_map(|b| b.t.steps).any(|st| st.gives == Thing::Item(id));
     QUESTS
         .iter()
-        .filter(|t| !quest_on(s, t))
+        .filter(|t| !ctx.bound.iter().any(|b| b.t.id == t.id))
         .flat_map(|t| t.steps)
         .filter_map(|st| match st.gives {
-            Thing::Item(id) if id.def().kind != ItemKind::Collectible && !given_on(id) => Some(id),
+            Thing::Item(id) if id.def().kind != ItemKind::Collectible && !given(id) => Some(id),
             _ => None,
         })
         .collect()
@@ -355,7 +369,7 @@ mod tests {
     /// it needs a tool, which a world can be made without
     static NEEDS_LANTERN: QuestTemplate = QuestTemplate { steps: &[QuestStepDef { needs: &[(Thing::Item(ItemId::Lantern), 1)], ..STEP }], ..TEMPLATE };
 
-    fn bind(t: &'static QuestTemplate, settings: Value) -> Result<(), String> {
+    fn bind(t: &'static QuestTemplate, settings: Value) -> Result<bool, String> {
         let mut bp = crate::logic::build_blueprint(7, &normalize_settings(Some(&settings))).unwrap();
         let roomy: Vec<RegionId> = bp.ctx.stacks.iter().enumerate().flat_map(|(stack, st)| (0..st.regions.len()).map(move |idx| RegionId { stack, idx })).collect();
         let checks = bp.ctx.checks.len();
@@ -371,7 +385,7 @@ mod tests {
         assert!(bind(&NOTHING_GIVES, json!({})).unwrap_err().contains("needs"));
         assert!(bind(&NEEDS_LANTERN, json!({ "items": { "lantern": { "enabled": false } } })).unwrap_err().contains("Lantern"));
         // the same template binds in a world that has the tool
-        bind(&NEEDS_LANTERN, json!({})).unwrap();
-        bind(&FINE, json!({})).unwrap();
+        assert!(bind(&NEEDS_LANTERN, json!({})).unwrap());
+        assert!(bind(&FINE, json!({})).unwrap());
     }
 }
