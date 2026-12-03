@@ -22,7 +22,7 @@ uniform vec2 uCastSize;
 uniform vec3 uSeaAvg;     // average colour of the deep-water tile texture
 uniform vec3 uSun;        // direction toward the sun (x east, y south, z up), normalized
 uniform float uDepth;      // the layer's depth: how many tiles of height a tile of ground lift counts as, for sun shadows
-uniform float uShadowMode, uShadowStr, uShadowSoft, uTerrainSh, uContact, uAmbK, uSunK, uPointK, uSea;
+uniform float uShadowMode, uShadowStr, uShadowSoft, uTerrainSh, uContact, uAmbK, uSunK, uPointK;
 uniform float uFogDark, uFogDesat, uWaterK, uFoamK, uGlintK, uGlintPL;
 uniform float uTexS;   // texels per px of the tile grid (texture resolution / 16): lighting, shadows and water keep to that grid
 uniform vec4 uGlintP; // water speculars: density, cells per tile, crest focus, low-sun boost
@@ -227,6 +227,7 @@ float lightOcc(vec3 P, vec3 Lp) {
   return occ;
 }
 float toon(float x) { return smoothstep(0.02, 0.07, x) * 0.36 + smoothstep(0.28, 0.34, x) * 0.34 + smoothstep(0.6, 0.66, x) * 0.30; }
+// #include BEYOND
 // How strong a point light is at distance `dist` (tiles) for one whose light reaches `reach`: the light
 // of a small source falls off with the square of the distance, faded out to nothing at its reach
 // (by (1 - t^4)^2, t = dist / reach, which leaves the near part as it is). A light's data give its
@@ -249,7 +250,8 @@ void main() {
   float X = sp.x / 16.0, Ys = (sp.y - uTop) / 16.0;
   if (A.a < 0.5) {
     vec3 bg = mix(uBg0, uBg1, gl_FragCoord.y / uIS.y);
-    if (uSea > 0.0) {
+    if (uBeyond == 2.0) bg = skyBelow(bg, dp);
+    if (uBeyond == 1.0) {
       // open sea continuing past the map edge: the same model as the deep-water tiles, no seam
       float tt = uTime * uMotion * uWaterK;
       vec2 wq = vec2(sp.x, sp.y - uTop) / 16.0;
@@ -289,12 +291,16 @@ void main() {
       float n = hash(floor(dp / 5.0)) * 0.45 + hash(floor(dp / 23.0)) * 0.55;
       bg *= 0.55 + n * 0.9;
     }
+    if (uBeyond == 3.0) bg = massBeyond(bg, sp);
     if (uGhost0.x > 0.0) {
       vec2 guv = vec2(dp.x, dp.y - uTop + uGhost0.y) * uGhost0.z / uGhostSize;
       if (guv.x > 0.0 && guv.y > 0.0 && guv.x < 1.0 && guv.y < 1.0) {
         vec4 g = textureLod(uGhost, guv, uGhost0.w) * 0.5 + textureLod(uGhost, guv, uGhost0.w + 1.0) * 0.5;
         float gl2 = dot(g.rgb, vec3(0.3, 0.59, 0.11));
-        bg = mix(bg, mix(vec3(gl2), g.rgb, 0.5) * uGhostTint, clamp(g.a * 1.2, 0.0, 1.0) * 0.4);
+        // feathered toward the storey's own edge, so its rectangle never shows as a line
+        vec2 ge = min(guv, 1.0 - guv) * uGhostSize;
+        float feather = smoothstep(0.0, 24.0, min(ge.x, ge.y));
+        bg = mix(bg, mix(vec3(gl2), g.rgb, 0.5) * uGhostTint, clamp(g.a * 1.2, 0.0, 1.0) * 0.4 * feather);
       }
     }
     o = vec4(bg * uHdr, 1.0);

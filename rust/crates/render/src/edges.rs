@@ -84,3 +84,15 @@ impl<'a> Drops<'a> {
         }
     }
 }
+
+/// What the lighting pass shows where nothing is drawn on a map of this kind (its `uBeyond`), from
+/// what the transition table says continues past its edge: 1 the surroundings, 2 open sky, 3 the
+/// mass at the edge running on into the dark.
+pub fn beyond_mode(kind: pcore::types::DimKind) -> f64 {
+    match content::map_edge(kind) {
+        content::Treatment::Rule { rule: content::Rule::Surroundings } => 1.0,
+        content::Treatment::Rule { rule: content::Rule::Sky } => 2.0,
+        content::Treatment::Rule { rule: content::Rule::Mass } => 3.0,
+        _ => 0.0,
+    }
+}
