@@ -293,6 +293,9 @@ impl FrameSources for EngineSources {
         out.f[..used.len()].copy_from_slice(used);
         out.n = st.inst.n;
     }
+    fn world_changed(&mut self) {
+        self.arts.clear();
+    }
     fn terrain_art(&mut self, dim: &Dimension) -> Option<Rc<s::ArtInfo>> {
         self.art(dim).map(|a| a.1)
     }
@@ -316,9 +319,22 @@ impl FrameSources for EngineSources {
                 return step;
             }
         }
-        // (no workers: composed and baked here)
+        // A browser without workers can still pan while this chunk bakes. The
+        // renderer uploads partial results and asks for the remaining IDs next frame.
+        let start = pcore::env::perf_now();
+        let mut tiles = Vec::new();
+        if !art.ids.is_empty() {
+            if let Some((layer, _)) = self.art(dim) {
+                for &id in &art.ids {
+                    tiles.push(s::ArtTile { id, rgba: layer.bake(id, art.size, art.blend) });
+                    if pcore::env::perf_now() - start >= 3.0 && tiles.len() < art.ids.len() {
+                        return s::ChunkStep { ready: false, art: tiles };
+                    }
+                }
+            }
+        }
         self.build_static(dim, lay, seed, rect, out);
-        s::ChunkStep { ready: true, art: self.bake_art(dim, art) }
+        s::ChunkStep { ready: true, art: tiles }
     }
     fn for_props(&mut self, g: &PropGrid, dim: &Dimension, x0: f64, y0: f64, x1: f64, y1: f64) -> Vec<f64> {
         let mut out = vec![];

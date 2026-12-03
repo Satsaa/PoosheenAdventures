@@ -406,6 +406,7 @@ impl<S: FrameSources> LitRenderer<S> {
 
     pub fn set_world(&mut self, world: S::World, seed: f64) {
         self.poll();
+        self.src.world_changed();
         self.world = Some(world);
         self.seed = seed;
         self.free_dims(None);

@@ -247,6 +247,9 @@ pub struct ArtTile {
 /// Everything the renderer asks of the rest of the engine; see the module docs. Each method names
 /// the TS call it stands for.
 pub trait FrameSources {
+    /// World-owned buffers from the previous world can now be released.
+    fn world_changed(&mut self) {}
+
     type Dim: DimView;
     type Obj: ObjView;
     type World;
