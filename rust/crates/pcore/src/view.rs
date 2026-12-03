@@ -3,7 +3,7 @@
 
 use crate::record::Record;
 use crate::req::{eval_req, Caps};
-use crate::types::{GateKind, ItemKey, LocId, Phase, World};
+use crate::types::{GateKind, ItemKey, LocId, Phase, Req, World};
 use canon::{Canon, CV};
 use indexmap::IndexSet;
 use std::collections::HashSet;
@@ -14,6 +14,16 @@ pub fn phase_at(hours: f64) -> Phase {
         Phase::Day
     } else {
         Phase::Night
+    }
+}
+
+/// Like evalReq, but a time requirement only holds in its own phase (when `phase` is known).
+pub fn eval_now(req: &Req, caps: &Caps, world: &World, phase: Option<Phase>) -> bool {
+    match req {
+        Req::Time { phase: p } => eval_req(req, caps, &world.items) && (phase.is_none() || phase == Some(*p)),
+        Req::All { of } => of.iter().all(|r| eval_now(r, caps, world, phase)),
+        Req::Any { of } => of.iter().any(|r| eval_now(r, caps, world, phase)),
+        _ => eval_req(req, caps, &world.items),
     }
 }
 
@@ -131,8 +141,9 @@ pub fn state_at(world: &World, k: f64, hours: f64) -> WorldState {
     // night creatures, moonlit chests, day-time stalls
     for d in &world.dims {
         for o in &d.objects {
-            if d.is_dungeon_room() && o.kind == crate::types::ObjKind::Entrance &&
-                o.edge_id.as_ref().is_some_and(|id| done.contains(&format!("g.{id}"))) {
+            if d.wall_door(o).is_some()
+                && o.edge_id.as_ref().is_some_and(|id| done.contains(&format!("g.{id}")))
+                && o.req.as_ref().is_none_or(|req| eval_now(req, &caps, world, Some(phase))) {
                 done.insert(o.id.clone());
             }
             if o.phase.is_some_and(|p| p != phase) {

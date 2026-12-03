@@ -16,6 +16,10 @@ impl FrameSet for Sprites {
 #[test]
 fn thresholds_draw_wall_sections_at_the_walkable_portal_in_all_four_facings() {
     let world = gen::index::generate_world("poosheen", None).unwrap();
+    let last = world.solution.spheres.len() as f64 - 1.;
+    let noon = pcore::view::state_at(&world, last, 12.);
+    let midnight = pcore::view::state_at(&world, last, 0.);
+    let mut moon_doors = 0;
     let atlas = bake::bake_atlas(1.);
     let sprites = Sprites(bake::SpriteSheet::new(32., 4096.));
     let mut facings = BTreeSet::new();
@@ -56,6 +60,11 @@ fn thresholds_draw_wall_sections_at_the_walkable_portal_in_all_four_facings() {
                 1
             );
             assert!(object_key(o, true, &sprites, Some(d)).is_none());
+            if o.gate == Some(GateKind::Moon) {
+                assert!(!noon.done.contains(&o.id));
+                assert!(midnight.done.contains(&o.id));
+                moon_doors += 1;
+            }
             let shutter = object_key(o, false, &sprites, Some(d));
             if o.gate.is_some_and(|gate| gate != GateKind::Open) {
                 assert!(shutter.unwrap().starts_with(&format!("shutter:{name}:")));
@@ -67,5 +76,5 @@ fn thresholds_draw_wall_sections_at_the_walkable_portal_in_all_four_facings() {
     }
     assert_eq!(facings.len(), 4);
     assert_eq!(styles.len(), 3);
-    assert!(shutters > 0);
+    assert!(shutters > 0 && moon_doors > 0);
 }

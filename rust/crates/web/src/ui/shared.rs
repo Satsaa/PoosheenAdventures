@@ -254,15 +254,7 @@ pub fn req_phases(req: &Req) -> Vec<Phase> {
     out
 }
 
-/// Like evalReq, but a time requirement only holds in its own phase (when `phase` is known).
-pub fn eval_now(req: &Req, caps: &Caps, world: &World, phase: Option<Phase>) -> bool {
-    match req {
-        Req::Time { phase: p } => eval_req(req, caps, &world.items) && (phase.is_none() || phase == Some(*p)),
-        Req::All { of } => of.iter().all(|r| eval_now(r, caps, world, phase)),
-        Req::Any { of } => of.iter().any(|r| eval_now(r, caps, world, phase)),
-        _ => eval_req(req, caps, &world.items),
-    }
-}
+pub use pcore::view::eval_now;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Status {
