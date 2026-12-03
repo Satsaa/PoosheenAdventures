@@ -85,36 +85,6 @@ pub fn fall_in_art(dim: &Dimension, o: &MapObject) -> bool {
     dim.terrain_tiles.is_some() && fall_tile(dim, o).is_some_and(|i| tile(dim.ground[i]).liquid)
 }
 
-/// Whether the fall `o` is a step inside a longer one the art draws: within a face's depth
-/// downstream its water drops again, so it lands nowhere. A fall of several storeys has an object
-/// per storey; only the lowest is where the water lands, and only it has spray.
-pub fn fall_runs_on(dim: &Dimension, o: &MapObject) -> bool {
-    let (Some(flow), Some(mut i), true) = (dim.flow.as_ref(), fall_tile(dim, o), fall_in_art(dim, o)) else { return false };
-    let level = dim.elev[i];
-    for _ in 0..2 {
-        let (x, y) = ((i % dim.w) as i64, (i / dim.w) as i64);
-        let (dx, dy) = match flow.get(i) {
-            Some(1) => (0, -1),
-            Some(2) => (1, 0),
-            Some(3) => (0, 1),
-            Some(4) => (-1, 0),
-            _ => return false,
-        };
-        let (x, y) = (x + dx, y + dy);
-        if x < 0 || y < 0 || x >= dim.w as i64 || y >= dim.h as i64 {
-            return false;
-        }
-        i = y as usize * dim.w + x as usize;
-        if !tile(dim.ground[i]).liquid {
-            return false;
-        }
-        if dim.elev[i] < level {
-            return true;
-        }
-    }
-    false
-}
-
 /// the tile a waterfall object stands on, if it is one on the map
 fn fall_tile(dim: &Dimension, o: &MapObject) -> Option<usize> {
     (is_waterfall(o) && o.x >= 0.0 && o.y >= 0.0 && o.x < dim.w as f64 && o.y < dim.h as f64).then(|| o.y as usize * dim.w + o.x as usize)
@@ -368,19 +338,27 @@ mod tests {
     }
 
     #[test]
-    fn only_the_lowest_step_of_a_fall_the_art_draws_lands() {
-        let mut d = river(&["s", "s", "s", "s", "s", "s"]);
-        d.elev = canon::I8a(vec![3, 2, 2, 1, 1, 1]);
-        let fall = |y: usize| {
-            let mut o = gen::tile_util::map_obj(format!("wf{y}"), pcore::types::ObjKind::Gate, 0, y, "Waterfall");
-            o.gate = Some(GateKind::Waterfall);
-            o
-        };
-        // (without baked terrain the falls are the objects' own, each with its foam)
-        assert!(!fall_in_art(&d, &fall(1)) && !fall_runs_on(&d, &fall(1)));
-        d.terrain_tiles = Some(U8a(crate::terrain_art::sample_layer(1, 6)));
-        assert!(fall_in_art(&d, &fall(1)) && fall_in_art(&d, &fall(3)));
-        assert!(fall_runs_on(&d, &fall(1)), "the water drops again two tiles on");
-        assert!(!fall_runs_on(&d, &fall(3)), "the lowest step is where it lands");
+    fn native_waterfall_gates_only_draw_the_climbable_vine() {
+        use crate::compose::FrameSet;
+        use bake::sheet::Frame;
+        struct Sheet;
+        impl FrameSet for Sheet {
+            fn get(&self, _: &str) -> Option<Vec<Frame>> { None }
+            fn has(&self, key: &str) -> bool { key.starts_with("o:") && !key.ends_with(":done") && !key.ends_with(":side") }
+        }
+        let mut d = river(&["ss", "ss", "ss"]);
+        let mut fall = gen::tile_util::map_obj("wf", ObjKind::Gate, 0, 1, "Waterfall");
+        fall.gate = Some(GateKind::Waterfall);
+        fall.dir = Some(Dir::S);
+        let key = |d: &Dimension, o: &MapObject| crate::compose::object_key(o, false, &Sheet, Some(d));
+        assert_eq!(key(&d, &fall).as_deref(), Some("o:wf:s"));
+        d.terrain_tiles = Some(U8a(crate::terrain_art::sample_layer(2, 3)));
+        assert!(fall_in_art(&d, &fall));
+        assert_eq!(key(&d, &fall), None);
+        fall.style = Some("ladder".into());
+        for (dir, suffix) in [(Dir::N, "n"), (Dir::E, "e"), (Dir::S, "s"), (Dir::W, "w")] {
+            fall.dir = Some(dir);
+            assert_eq!(key(&d, &fall), Some(format!("o:vine:{suffix}")));
+        }
     }
 }

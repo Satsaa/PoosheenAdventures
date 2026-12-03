@@ -35,6 +35,12 @@ pub(crate) fn fixtures(add: &mut dyn FnMut(&str, Model)) {
         })
     };
     let part = |f: F, m: f64| -> Part { (f, m) };
+    // Where the water itself is baked into the terrain the gate supplies only its vine.
+    for (dir, lx, ly, along_x) in [('s', 0.86, 0.03, true), ('n', 0.86, 0.97, true),
+                                    ('e', 0.04, 0.9, false), ('w', 0.96, 0.9, false)] {
+        let inset = if along_x { 0.1 } else { 0.15 };
+        add(&format!("o:vine:{dir}"), model(vec![vine.clone()], vec![part(ladder(lx, ly, along_x), 0.0)], o(0.65, inset)));
+    }
     for ld in [false, true] {
         let sfx = if ld { ":ladder" } else { "" };
         let mut s_parts = vec![part(foam_row(0.06), 0.0)];

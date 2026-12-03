@@ -190,7 +190,7 @@ impl Inner {
                     let a = random() * TAU;
                     let col = if o.gate == Some(GateKind::Seal) { "rgb(255,110,240)" } else { "rgb(190,120,255)" };
                     p.add(PKind::Mote, wx + libm::cos(a) * 0.45, wy + libm::sin(a) * 0.45, POpts { vx: Some(-libm::cos(a) * 0.3), vy: Some(-libm::sin(a) * 0.3 - 0.2), max: Some(1.2), size: Some(4.0), col: Some(col) });
-                } else if is_waterfall(o) && !render::water::fall_runs_on(d, o) && random() < dt * 7.0 {
+                } else if is_waterfall(o) && !render::water::fall_in_art(d, o) && random() < dt * 7.0 {
                     let x = wx + (random() - 0.5) * 0.9;
                     let y = wy - 0.1 - random() * 0.3;
                     let vx = (random() - 0.5) * 0.3;
