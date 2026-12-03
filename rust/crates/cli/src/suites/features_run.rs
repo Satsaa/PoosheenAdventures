@@ -74,9 +74,15 @@ pub fn measure(w: &World) -> [f64; N] {
     let g = &w.graph;
     let reqs: Vec<&Req> = g.edges.iter().map(|e| &e.req).chain(g.checks.iter().map(|c| &c.req)).chain(g.sources.iter().map(|s| &s.req)).collect();
     let structures = d.structures.as_deref().unwrap_or(&[]);
+    let native = d.terrain_tiles.as_ref().map(|bytes| pterrain::art::Layer::decode(bytes).expect("native terrain"));
     let (mut sea, mut peaks) = (0.0, 0.0);
     for t in 0..d.ground.len() {
-        if d.region[t] < 0 {
+        if let Some(layer) = &native {
+            // A pond or an inland river can have no playable region owner too.
+            if layer.material(t) == gen::landscape::native::water::OCEAN {
+                sea += 1.0;
+            }
+        } else if d.region[t] < 0 {
             if tile(d.ground[t]).water.is_some() {
                 sea += 1.0;
             } else {
