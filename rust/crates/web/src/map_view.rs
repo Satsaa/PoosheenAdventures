@@ -28,7 +28,6 @@ pub struct Inner {
     pub(crate) ctx: CanvasRenderingContext2d,
     pub(crate) st: RefCell<St>,
     pub(crate) lit: RefCell<Option<LitRenderer<EngineSources>>>,
-    pub(crate) inspect_room: Rc<dyn Fn(&str)>,
     pub(crate) on_pick: Option<PickFn>,
     rm: Option<MediaQueryList>,
 }
@@ -38,7 +37,7 @@ pub struct Inner {
 pub struct MapView(pub(crate) Rc<Inner>);
 
 /// `createMapView(canvas, opts)`
-pub fn create_map_view(canvas: HtmlCanvasElement, on_pick: Option<PickFn>, inspect_room: Rc<dyn Fn(&str)>) -> MapView {
+pub fn create_map_view(canvas: HtmlCanvasElement, on_pick: Option<PickFn>) -> MapView {
     let ctx: CanvasRenderingContext2d = canvas.get_context("2d").ok().flatten().expect("2d context unavailable").unchecked_into();
     dom::set_style(&canvas, "touch-action", "none");
     dom::set_style(&canvas, "user-select", "none");
@@ -53,7 +52,7 @@ pub fn create_map_view(canvas: HtmlCanvasElement, on_pick: Option<PickFn>, inspe
         aim: None,
         metas: HashMap::new(),
         outlines: HashMap::new(),
-        floor_plan: Default::default(),
+        active_room: None,
         cam_mem: HashMap::new(),
         lay: None,
         ghost_on: false,
@@ -97,7 +96,7 @@ pub fn create_map_view(canvas: HtmlCanvasElement, on_pick: Option<PickFn>, inspe
         pinch: None,
         last_tap: (0.0, 0.0, 0.0),
     };
-    let inner = Rc::new_cyclic(|me| Inner { me: me.clone(), canvas, ctx, st: RefCell::new(st), lit: RefCell::new(None), on_pick, inspect_room, rm });
+    let inner = Rc::new_cyclic(|me| Inner { me: me.clone(), canvas, ctx, st: RefCell::new(st), lit: RefCell::new(None), on_pick, rm });
     let mv = MapView(inner);
     if let Some(m) = mv.0.rm.clone() {
         let me = mv.0.me.clone();
@@ -245,6 +244,13 @@ impl Inner {
         }
     }
 
+    pub(crate) fn label_room(&self, st: &St) {
+        if let Some(d) = st.dim() {
+            let name = st.active_room.map_or(d.name.as_str(), |i| d.regions[i].name.as_str());
+            let _ = self.canvas.set_attribute("aria-label", &format!("Map of {name}"));
+        }
+    }
+
     /// `showDim(d, how)`
     pub(crate) fn show_dim(&self, di: usize, how: &str) {
         let mut st = self.st.borrow_mut();
@@ -252,11 +258,16 @@ impl Inner {
         if let Some(cur) = st.dim() {
             let id = cur.id.clone();
             let c = st.target.unwrap_or(st.cam);
-            st.cam_mem.insert(id, c);
+            let room = st.active_room;
+            st.cam_mem.insert(id, (c, room));
         }
         let d = &world.dims[di];
-        st.floor_plan = crate::map_floor::FloorPlan::for_room(&world, d);
         st.dim = Some(di);
+        st.active_room = st.cam_mem.get(&d.id).and_then(|(_, room)| *room)
+            .filter(|&i| d.rooms.as_ref().is_some_and(|r| i < r.len()))
+            .or_else(|| d.objects.iter().find(|o| o.to.is_some() && o.to == d.parent).and_then(|o| d.room_at(o.x, o.y)))
+            .or_else(|| d.rooms.as_ref().and_then(|r| (!r.is_empty()).then_some(0)));
+        self.label_room(&st);
         st.flight = None;
         st.aim = None;
         st.mouse = None;
@@ -294,7 +305,7 @@ impl Inner {
                 st.clamp_own_cam();
             }
             "restore" => {
-                st.cam = st.cam_mem[&d.id];
+                st.cam = st.cam_mem[&d.id].0;
                 st.target = None;
                 st.clamp_own_cam();
             }

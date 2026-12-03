@@ -34,7 +34,16 @@ fn set_cut(dim: &mut Dimension, i: usize, v: u8) {
 pub fn settle_shape(dim: &mut Dimension, keep_tile: &dyn Fn(usize) -> bool, gate: &dyn Fn(usize) -> bool, since: Option<&Terrain>) {
     let (w, h) = (dim.w, dim.h);
     let n = w * h;
-    let held: HashSet<usize> = dim.objects.iter().map(|o| (o.y * dim.w as f64 + o.x) as usize).collect(); // (only asked)
+    let mut held: HashSet<usize> = dim.objects.iter().map(|o| (o.y * dim.w as f64 + o.x) as usize).collect(); // (only asked)
+    // A portal's threshold is walkable, but the masonry immediately behind it
+    // supports the door frame. Preserve that backing and the interior landing.
+    for o in &dim.objects {
+        let Some(dir) = dim.wall_door(o) else { continue };
+        let at = o.y as usize * w + o.x as usize;
+        use pcore::types::Dir;
+        let outward = match dir { Dir::W => -1, Dir::E => 1, Dir::N => -(w as isize), Dir::S => w as isize };
+        held.extend([at.checked_add_signed(outward), at.checked_add_signed(-outward)].into_iter().flatten());
+    }
     let keep = |dim: &Dimension, i: usize| held.contains(&i) || keep_tile(i) || is_building(dim.deco[i]) || is_stairs(dim.ground[i]);
     let liquid = |dim: &Dimension, j: usize| tile(dim.ground[j]).liquid;
     // open sea (not a river or a lake, which the logic knows tile by tile) may give a tile to a wall

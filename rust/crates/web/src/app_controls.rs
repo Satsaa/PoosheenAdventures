@@ -145,9 +145,15 @@ pub(crate) fn wire(app: &Rc<App>) {
 
     // ------------------------------------------------------------------ controls
     on("btnBack", "click", |a, _| {
-        let w = a.world();
-        let id = a.dim_id.borrow().clone();
-        if let Some(p) = w.dims.iter().find(|d| d.id == id).and_then(|d| d.parent.clone()) {
+        let back = {
+            let st = a.map.0.st.borrow();
+            st.dim().and_then(|d| {
+                let local_exit = st.room_bounds().and_then(|r| d.objects.iter()
+                    .find(|o| o.style.as_deref() == Some("exit") && r.contains(o.x, o.y)));
+                local_exit.and_then(|o| o.to.clone()).or_else(|| d.parent.clone())
+            })
+        };
+        if let Some(p) = back {
             a.show_dim(&p.dim, Some((p.x, p.y, None)));
         }
     });

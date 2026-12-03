@@ -280,7 +280,6 @@ impl Inner {
             web_sys::console::error_1(&JsValue::from_str(&e));
         }
         drop(frame);
-        crate::map_floor::draw(ctx, st, &world, &mut lit.src);
         drop(lit_b);
         // coastline of the layer above (underworld) as a faint dashed overlay
         let outline = if st.ghost_on { st.outline_for(di) } else { None };
@@ -309,6 +308,25 @@ impl Inner {
         }
         self.draw_overlay_objects(st, d, &vis, dt);
         self.draw_labels(st);
+        if let Some(room) = st.room_bounds() {
+            let opacity = 1. - st.floor_reveal(st.cam.s);
+            if opacity > 0. {
+                let x0 = st.sx(room.x as f64).clamp(0., st.w);
+                let x1 = st.sx((room.x + room.w) as f64).clamp(0., st.w);
+                let y0 = st.sy(room.y as f64).clamp(0., st.hh);
+                let y1 = st.sy((room.y + room.h) as f64).clamp(0., st.hh);
+                ctx.save();
+                ctx.set_fill_style_str("#090910");
+                ctx.set_global_alpha(opacity);
+                ctx.begin_path();
+                ctx.rect(0., 0., st.w, y0);
+                ctx.rect(0., y1, st.w, st.hh - y1);
+                ctx.rect(0., y0, x0, y1 - y0);
+                ctx.rect(x1, y0, st.w - x1, y1 - y0);
+                ctx.fill();
+                ctx.restore();
+            }
+        }
         let hover_now = st.mouse.is_some() && !st.drag.as_ref().is_some_and(|d| d.moved) && st.target.is_none();
         drop(stb);
         if hover_now {

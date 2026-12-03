@@ -182,6 +182,11 @@ impl MapView {
         if st.dim.is_none() {
             return;
         }
+        if let Some(room) = st.dim().and_then(|d| d.room_at(x, y)) {
+            st.active_room = Some(room);
+            st.min_s = st.minimum_scale();
+            i.label_room(&st);
+        }
         let minimum = if st.in_room() { st.fit_scale() } else { 32. };
         let mut tt = Cam { x: x + 0.5, y: y + 0.5 - st.tile_elev_y(x, y), s: zoom.unwrap_or_else(|| st.cam.s.max(minimum)) };
         st.clamp_cam(&mut tt);
@@ -291,7 +296,7 @@ impl MapView {
         use crate::map_state::{PlayerFlight, Travel};
         use pcore::types::Dir;
         let mut st = self.0.st.borrow_mut();
-        let Some(d) = st.dim().filter(|d| d.is_portal_room()) else { return };
+        let Some(d) = st.dim().filter(|d| d.is_room_floor()) else { return };
         let Some(dir) = d.objects.iter().find(|o| o.x == x && o.y == y && o.to.is_some()).and_then(|o| o.dir) else { return };
         let (dx, dy) = match dir { Dir::W => (1., 0.), Dir::E => (-1., 0.), Dir::N => (0., 1.), Dir::S => (0., -1.) };
         let to = (x + dx, y + dy);

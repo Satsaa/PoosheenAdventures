@@ -25,7 +25,7 @@ fn thresholds_draw_wall_sections_at_the_walkable_portal_in_all_four_facings() {
     let mut facings = BTreeSet::new();
     let mut styles = BTreeSet::new();
     let mut shutters = 0;
-    for d in world.dims.iter().filter(|d| d.is_portal_room()) {
+    for d in world.dims.iter().filter(|d| d.is_room_floor()) {
         let ve = compute_ve(d);
         let lay = layout(d, &ve.ve, ve.void_elev);
         let chunk = build_static(d, &lay, &atlas, 0., None, None);
@@ -49,7 +49,7 @@ fn thresholds_draw_wall_sections_at_the_walkable_portal_in_all_four_facings() {
             assert_eq!(d.solid[i], 0);
             assert_eq!(lay.lift_px[i], lay.lift_px[back], "{} {}", d.id, o.id);
             assert!(stand_of(&lay, i) < f64::from(lay.lift_px[i]));
-            let prefix = if d.is_dungeon_room() { "doorway" } else { "cave-doorway" };
+            let prefix = if d.is_dungeon_floor() { "doorway" } else { "cave-doorway" };
             let f = atlas.frames[&format!("{prefix}:{name}:{style}")][0];
             let faces = chunk.inst.f[..chunk.inst.n * FLOATS].chunks_exact(FLOATS);
             assert_eq!(

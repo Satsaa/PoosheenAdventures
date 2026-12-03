@@ -164,9 +164,9 @@ pub(crate) struct St {
     pub dim: Option<usize>,
     pub metas: HashMap<String, Meta>,
     pub outlines: HashMap<String, Option<Path2d>>,
-    pub floor_plan: crate::map_floor::FloorPlan,
+    pub active_room: Option<usize>,
     /// last camera of each dimension (restored when coming back from an interior)
-    pub cam_mem: HashMap<String, Cam>,
+    pub cam_mem: HashMap<String, (Cam, Option<usize>)>,
     pub lay: Option<Layout>,
     pub ghost_on: bool,
     /// the depth view is shown (the Depth button), and its image of the current dimension
@@ -237,7 +237,9 @@ impl St {
     /// `{ x0, x1, y0, y1 }`
     pub fn world_bounds(&self) -> (f64, f64, f64, f64) {
         let (Some(d), Some(lay)) = (self.dim(), self.lay.as_ref()) else { return (0.0, 1.0, 0.0, 1.0) };
-        if d.is_portal_room() { return (0.0, d.w as f64, 0.0, d.h as f64); }
+        if let Some(r) = self.room_bounds() {
+            return (r.x as f64, (r.x + r.w) as f64, r.y as f64, (r.y + r.h) as f64);
+        }
         (0.0, d.w as f64, -lay.top / 16.0 + 0.4, d.h as f64 + (self.max_lift_t() - self.void_lift_t()) * 0.6 + 0.2)
     }
     pub fn fit_scale(&self) -> f64 {
@@ -246,13 +248,19 @@ impl St {
         ((self.w - pad * 2.0) / (x1 - x0)).min((self.hh - pad * 2.0) / (y1 - y0)).max(1.0)
     }
     pub fn in_room(&self) -> bool {
-        self.dim().is_some_and(Dimension::is_portal_room)
+        self.active_room.is_some()
+    }
+    pub fn room_bounds(&self) -> Option<&pcore::types::RoomBounds> {
+        self.dim()?.rooms.as_ref()?.get(self.active_room?)
+    }
+    fn hidden_by_room(&self, x: f64, y: f64) -> bool {
+        self.room_bounds().is_some_and(|r| !r.contains(x, y) && self.floor_reveal(self.cam.s) == 0.)
     }
     pub fn minimum_scale(&self) -> f64 {
         let room_min = self.fit_scale() * 0.3;
         if !self.in_room() { return room_min; }
-        let (x0, x1, y0, y1) = self.floor_plan.bounds;
-        room_min.min(0.9 * (self.w / (x1 - x0)).min(self.hh / (y1 - y0)))
+        let floor = self.dim().unwrap();
+        room_min.min(0.9 * (self.w / floor.w as f64).min(self.hh / floor.h as f64))
     }
     /// Ease from the chamber bounds to free floor inspection over the first part of a pullback.
     pub fn floor_reveal(&self, scale: f64) -> f64 {
@@ -278,9 +286,9 @@ impl St {
         let (hw, hh) = (self.w / 2.0 / c.s, self.hh / 2.0 / c.s);
         if self.in_room() {
             let reveal = self.floor_reveal(c.s);
-            let (left, right, top, bottom) = self.floor_plan.bounds;
-            c.x = room_axis(c.x, x0, x1, hw, left, right, reveal);
-            c.y = room_axis(c.y, y0, y1, hh, top, bottom, reveal);
+            let floor = self.dim().unwrap();
+            c.x = room_axis(c.x, x0, x1, hw, 0., floor.w as f64, reveal);
+            c.y = room_axis(c.y, y0, y1, hh, 0., floor.h as f64, reveal);
             return;
         }
         c.x = clamp(c.x, x0 - hw * 0.8, x1 + hw * 0.8);
@@ -302,7 +310,7 @@ impl St {
         self.lay.as_ref()?;
         let (wx, wy) = self.to_world(px, py);
         let (x, y) = (wx.floor(), wy.floor());
-        if x < 0.0 || y < 0.0 || x >= d.w as f64 || y >= d.h as f64 {
+        if self.hidden_by_room(x, y) || x < 0.0 || y < 0.0 || x >= d.w as f64 || y >= d.h as f64 {
             return None;
         }
         (d.ground[y as usize * d.w + x as usize] != content::T::VOID).then_some((x, y))
@@ -311,7 +319,12 @@ impl St {
     pub fn pick_obj(&self, px: f64, py: f64) -> Option<usize> {
         let mut best: Option<&Hit> = None;
         let mut bd = f64::INFINITY;
+        let dim = self.dim()?;
+        let (wx, wy) = self.to_world(px, py);
+        if self.hidden_by_room(wx, wy) { return None; }
         for h in &self.hits {
+            let o = &dim.objects[h.o];
+            if self.hidden_by_room(o.x, o.y) { continue; }
             let d = libm::hypot(px - h.x, py - h.y);
             if d <= h.r && d < bd {
                 bd = d;

@@ -26,20 +26,20 @@ impl Inner {
     /// Inspect a chamber under the zoom anchor when the gesture reaches room scale.
     /// This is a camera action like selecting a room in the hierarchy.
     fn inspect_at(&self, px: f64, py: f64, scale: Option<f64>) -> bool {
-        let st = self.st.borrow();
+        let mut st = self.st.borrow_mut();
         if !st.in_room() || st.cam.s >= st.fit_scale() { return false; }
-        let world = st.world.as_ref().unwrap();
-        let (wx, wy) = st.to_world(px, py);
-        let Some((di, x, y)) = st.floor_plan.room_at(world, wx, wy) else { return false };
-        let room = &world.dims[di];
+        let (x, y) = st.to_world(px, py);
+        let floor = st.dim().unwrap();
+        let Some(ri) = floor.room_at(x, y) else { return false };
+        if st.active_room == Some(ri) { return false; }
+        let room = floor.rooms.as_ref().unwrap()[ri];
         let fit = (st.w / room.w as f64).min(st.hh / room.h as f64).max(1.);
         if scale.is_some_and(|s| s <= st.cam.s || s < fit.min(st.fit_scale()) - 1e-6) { return false; }
-        let id = room.id.clone();
         let s = scale.unwrap_or(fit).max(fit);
         let mut cam = Cam { x: x - (px - st.w / 2.) / s, y: y - (py - st.hh / 2.) / s, s };
-        drop(st);
-        (self.inspect_room)(&id);
-        let mut st = self.st.borrow_mut();
+        st.active_room = Some(ri);
+        st.min_s = st.minimum_scale();
+        self.label_room(&st);
         st.clamp_cam(&mut cam);
         st.cam = cam;
         st.target = None;

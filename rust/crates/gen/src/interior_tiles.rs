@@ -1,6 +1,5 @@
 //! Port of `demo/src/gen/interiorTiles.ts`.
-//! Dungeon rooms share a floor plan. Their aligned thresholds become paired portals before
-//! each room is cropped into its own map. Other interiors retain their walkable passages.
+//! Dungeon rooms and their paired wall doors share one map per storey.
 
 use pcore::types::PlaceStyle;
 use indexmap::IndexMap;
@@ -17,7 +16,6 @@ use crate::tile_util::{flight_depth, lay_flight};
 
 pub struct InteriorTiles {
     pub dim: Dimension,
-    pub(crate) rects: Vec<Rect>,
     /** tile of the way out, inside the entry room (floors without a way out to the world: -1, -1) */
     pub exit: Xy,
     /** further ways out (a tunnel's other mouth): edge id -> tile inside the room it is in */
@@ -37,7 +35,7 @@ pub(crate) struct Rect {
 }
 
 impl Rect {
-    fn tiles(self, width: usize) -> impl Iterator<Item = usize> {
+    pub(crate) fn tiles(self, width: usize) -> impl Iterator<Item = usize> {
         (self.y0..=self.y1).flat_map(move |y| {
             let row = y as usize * width;
             row + self.x0 as usize..=row + self.x1 as usize
@@ -145,16 +143,21 @@ pub fn realise_interior(bp: &InteriorBP, seed: u32) -> InteriorTiles {
     //    from the floor, and a wall needs the depth for a face on either side of it.
     #[allow(non_snake_case)]
     let WT = wall_thickness(bp);
+    // Two opposed thresholds each occupy one tile of the dividing wall.
+    // Leave the full masonry depth between their walkable cells.
+    let divider = WT + if bp.room_portals() { 2 } else { 0 };
     let (mut col_x, mut row_y) = (Vec::new(), Vec::new());
     let (mut w, mut h) = (WT, WT);
     for &c in &col_w {
         col_x.push(w);
-        w += c + WT;
+        w += c + divider;
     }
     for &r in &row_h {
         row_y.push(h);
-        h += r + WT;
+        h += r + divider;
     }
+    w -= divider - WT;
+    h -= divider - WT;
     let mut b = Build { st, dim: new_dim(&bp.id, &bp.name, DimKind::Interior, w as usize, h as usize, 12, 10, None), w, taken: HashSet::new(), bp };
     b.dim.ground.fill(st.wall);
     b.dim.elev.fill(1);
@@ -470,7 +473,7 @@ pub fn realise_interior(bp: &InteriorBP, seed: u32) -> InteriorTiles {
             drop(&mut b, &room.objs, r.y0 + m, r.y1 - m);
         }
     }
-    let dungeon_floor = bp.room_portals().then(|| {
+    if bp.room_portals() {
         for (ri, rect) in rects.iter().enumerate() {
             let base = b.elev_of(ri) as i8;
             if rect.tiles(b.dim.w).any(|i| b.dim.ground[i] != st.wall && b.dim.elev[i] > base) {
@@ -499,10 +502,11 @@ pub fn realise_interior(bp: &InteriorBP, seed: u32) -> InteriorTiles {
                 o.style = Some(format!("stairs-{direction}"));
             }
         }
-        elev_range(bp).0 as i8 + 1
-    });
-    rest_walls(&mut b.dim, st.wall, dungeon_floor);
-    InteriorTiles { dim: b.dim, exit, exits, barriers, anchors, rects }
+        crate::dungeon_rooms::prepare_floor(&mut b.dim, &rects, st.wall);
+    } else {
+        rest_walls(&mut b.dim, st.wall);
+    }
+    InteriorTiles { dim: b.dim, exit, exits, barriers, anchors }
 }
 
 /// Sets the height of every wall tile: one level above the floors it faces. A floor's wall reaches
@@ -510,16 +514,13 @@ pub fn realise_interior(bp: &InteriorBP, seed: u32) -> InteriorTiles {
 /// tiles as the wall table gives rooms for a level, so many a level); where it reaches from floors
 /// at two heights, the higher wins. Rock no floor's wall reaches stands one level above the lowest
 /// floor, so a raised room raises only the walls round it. (`wall_thickness` leaves room for both.)
-fn rest_walls(dim: &mut Dimension, wall: u8, dungeon_floor: Option<i8>) {
+fn rest_walls(dim: &mut Dimension, wall: u8) {
     let (w, h) = (dim.w as i64, dim.h as i64);
     let per = (shape::shape::DEFAULT_WALLS.room / 16.0) as i64;
     let floor = |i: usize| dim.ground[i] != wall;
     let lo = (0..dim.ground.len()).filter(|&i| floor(i)).map(|i| dim.elev[i]).min().unwrap_or(0);
-    // The masonry extends all the way to the map boundary. A recessed room changes
-    // the floor inside its walls. Its depth must not create a second outline in the masonry.
-    let base = dungeon_floor.unwrap_or(lo);
-    let mut top = vec![base + 1; dim.ground.len()];
-    for i in (0..dim.ground.len()).filter(|&i| floor(i) && dim.elev[i] > base) {
+    let mut top = vec![lo + 1; dim.ground.len()];
+    for i in (0..dim.ground.len()).filter(|&i| floor(i) && dim.elev[i] > lo) {
         let (x, y) = (i as i64 % w, i as i64 / w);
         let reach = per + 1 + per * i64::from(dim.elev[i] - lo);
         for ny in (y - reach).max(0)..=(y + reach).min(h - 1) {

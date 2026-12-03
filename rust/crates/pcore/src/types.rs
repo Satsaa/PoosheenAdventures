@@ -453,6 +453,22 @@ pub enum DimKind {
     Interior,
 }
 
+/// A chamber and its enclosing wall, in storey tile coordinates.
+#[derive(Canon, Bin, Clone, Copy, Debug, PartialEq)]
+pub struct RoomBounds {
+    pub x: usize,
+    pub y: usize,
+    pub w: usize,
+    pub h: usize,
+}
+
+impl RoomBounds {
+    pub fn contains(&self, x: f64, y: f64) -> bool {
+        x >= self.x as f64 && y >= self.y as f64
+            && x < (self.x + self.w) as f64 && y < (self.y + self.h) as f64
+    }
+}
+
 #[derive(Canon, Bin, Clone, Debug, PartialEq)]
 pub struct Dimension {
     pub id: DimId,
@@ -496,14 +512,14 @@ pub struct Dimension {
     /** floors of one building: the id of its entrance floor, and this floor's short name ("1F", "B2") */
     pub group: Option<DimId>,
     pub floor: Option<String>,
-    /// Top-left tile of this chamber in the generated floor plan.
-    pub room_origin: Option<Xy>,
+    /// Camera bounds for chambers on this floor, in region order.
+    pub rooms: Option<Vec<RoomBounds>>,
 }
 
 impl Dimension {
     /// Direction from the room through an entrance set in its perimeter wall.
     pub fn wall_door(&self, object: &MapObject) -> Option<Dir> {
-        if self.is_portal_room() && object.kind == ObjKind::Entrance && object.to.is_some()
+        if self.is_room_floor() && object.kind == ObjKind::Entrance && object.to.is_some()
             && matches!(object.style.as_deref(), Some("room-door" | "exit" | "stairs-up" | "stairs-down")) {
             object.dir
         } else {
@@ -511,13 +527,16 @@ impl Dimension {
         }
     }
 
-    pub fn is_portal_room(&self) -> bool {
-        self.is_dungeon_room() || (self.kind == DimKind::Interior && self.group.is_some()
-            && self.regions.len() == 1 && self.regions[0].biome == PlaceStyle::Cave.name())
+    pub fn is_room_floor(&self) -> bool {
+        self.rooms.is_some()
     }
 
-    pub fn is_dungeon_room(&self) -> bool {
-        self.kind == DimKind::Interior && self.regions.len() == 1 && self.regions[0].biome == PlaceStyle::Dungeon.name()
+    pub fn room_at(&self, x: f64, y: f64) -> Option<usize> {
+        self.rooms.as_ref()?.iter().position(|r| r.contains(x, y))
+    }
+
+    pub fn is_dungeon_floor(&self) -> bool {
+        self.is_room_floor() && self.regions.first().is_some_and(|r| r.biome == PlaceStyle::Dungeon.name())
     }
 }
 

@@ -132,7 +132,6 @@ pub(crate) fn realise_placement(bp: &mut Blueprint, seed: u32, placement: u32, c
     let mut layers = Layers { sts, ins: vec![] };
 
     // interiors, linked both ways to the door that leads to them
-    let mut rooms = crate::dungeon_rooms::Rooms::default();
     for ii in 0..bp.ctx.interiors.len() {
         let ib = &bp.ctx.interiors[ii];
         let mut it = realise_interior(ib, seed);
@@ -165,13 +164,10 @@ pub(crate) fn realise_placement(bp: &mut Blueprint, seed: u32, placement: u32, c
             for room in &mut it.dim.regions {
                 if let Some(loc) = bp.ctx.locs.get(&room.id) { room.name.clone_from(&loc.name); }
             }
-            rooms.split(ib, it, &mut layers.ins);
-        } else {
-            layers.ins.push(Layer { dim: it.dim, barriers: it.barriers, anchors: it.anchors });
         }
+        layers.ins.push(Layer { dim: it.dim, barriers: it.barriers, anchors: it.anchors });
     }
-
-    rooms.connect(&mut layers);
+    crate::dungeon_rooms::connect_storeys(&mut layers.ins);
     trace("interiors", || layers_cv(&layers));
     for st in &mut layers.sts {
         if st.dim.kind == pcore::types::DimKind::Underworld { crate::flowers::seed_underworld(st); }

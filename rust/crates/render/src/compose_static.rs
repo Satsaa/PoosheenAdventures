@@ -67,7 +67,7 @@ pub fn build_static_masked(
     let surface = crate::compose::room_masonry(dim);
     let dim = surface.as_ref();
     let mut doors = std::collections::HashMap::new();
-    if gameplay.is_portal_room() {
+    if gameplay.is_room_floor() {
         for o in &gameplay.objects {
             let Some(dir) = gameplay.wall_door(o) else { continue };
             let inside = match o.style.as_deref() {

@@ -90,25 +90,33 @@ fn playable_doors_arrive_on_the_matching_room_and_return_to_the_same_threshold()
             "{seed}: {:?}",
             world.lints.iter().filter(|l| !l.ok).collect::<Vec<_>>()
         );
-        for d in world.dims.iter().filter(|d| d.is_dungeon_room()) {
-            assert_eq!(d.zone_loc.len(), 1);
-            let loc = world
-                .graph
-                .locs
-                .iter()
-                .find(|l| l.id == d.zone_loc[0])
-                .unwrap();
-            assert_eq!(d.id, loc.dim);
-            // The one-room map contains exactly one owner; its perimeter is closed.
-            assert!(d.zone_loc.iter().all(|loc| d.regions[0].id == *loc));
+        let mut floors = std::collections::BTreeSet::new();
+        for d in world.dims.iter().filter(|d| d.is_dungeon_floor()) {
+            assert!(
+                floors.insert((&d.group, &d.floor)),
+                "duplicated storey {}",
+                d.id
+            );
+            let rooms = d.rooms.as_ref().unwrap();
+            assert_eq!(rooms.len(), d.regions.len());
+            for (ri, r) in rooms.iter().enumerate() {
+                let loc = world
+                    .graph
+                    .locs
+                    .iter()
+                    .find(|l| l.id == d.regions[ri].id)
+                    .unwrap();
+                assert_eq!(loc.dim, d.id);
+                assert_eq!(d.room_at(loc.x, loc.y), Some(ri));
+                if d.ground[(r.y + 2) * d.w + r.x + 2] == T::WALL {
+                    irregular += 1;
+                }
+            }
             for x in 0..d.w {
                 assert_eq!((d.solid[x], d.solid[(d.h - 1) * d.w + x]), (1, 1));
             }
             for y in 0..d.h {
                 assert_eq!((d.solid[y * d.w], d.solid[y * d.w + d.w - 1]), (1, 1));
-            }
-            if d.ground[2 * d.w + 2] == T::WALL || d.ground[2 * d.w + d.w - 3] == T::WALL {
-                irregular += 1;
             }
             for o in d
                 .objects
@@ -117,7 +125,11 @@ fn playable_doors_arrive_on_the_matching_room_and_return_to_the_same_threshold()
             {
                 let to = o.to.as_ref().unwrap();
                 let next = world.dims.iter().find(|d| d.id == to.dim).unwrap();
-                assert_ne!(d.id, next.id);
+                assert_eq!(d.id != next.id, o.id.starts_with("v."));
+                let ri = d.room_at(o.x, o.y).unwrap();
+                if d.id == next.id {
+                    assert_ne!(next.room_at(to.x, to.y).unwrap(), ri);
+                }
                 let back = next
                     .objects
                     .iter()
@@ -127,7 +139,7 @@ fn playable_doors_arrive_on_the_matching_room_and_return_to_the_same_threshold()
                 assert_eq!((&dest.dim, dest.x, dest.y), (&d.id, o.x, o.y));
                 assert_eq!(o.req, back.req);
                 let at = o.y as usize * d.w + o.x as usize;
-                assert_eq!((d.solid[at], d.elev[at]), (0, d.regions[0].elev as i8));
+                assert_eq!((d.solid[at], d.elev[at]), (0, d.regions[ri].elev as i8));
                 let inward = match o.dir.unwrap() {
                     Dir::W => 1,
                     Dir::E => -1,
@@ -140,10 +152,8 @@ fn playable_doors_arrive_on_the_matching_room_and_return_to_the_same_threshold()
                     (0, d.elev[at], d.zone[at])
                 );
                 if d.floor == next.floor {
-                    let here = d.room_origin.as_ref().unwrap();
-                    let there = next.room_origin.as_ref().unwrap();
-                    let dx = there.x + back.x - here.x - o.x;
-                    let dy = there.y + back.y - here.y - o.y;
+                    let dx = back.x - o.x;
+                    let dy = back.y - o.y;
                     let aligned = match o.dir.unwrap() {
                         Dir::W => dx < 0. && dy == 0.,
                         Dir::E => dx > 0. && dy == 0.,
@@ -174,14 +184,14 @@ fn tunnel_mouths_and_gated_rooms_are_walkable_thresholds_cut_into_a_single_rock_
     let mut exits = std::collections::BTreeMap::new();
     let mut pool_and_stairs = false;
     for d in rooms {
-        assert!(d.is_portal_room(), "{}", d.name);
-        let mut rock = d
-            .ground
-            .iter()
-            .zip(&d.elev.0)
-            .filter(|(g, _)| **g == T::CAVEWALL);
-        let (_, ceiling) = rock.next().unwrap();
-        assert!(rock.all(|(_, e)| e == ceiling), "extra rim in {}", d.id);
+        assert!(d.is_room_floor(), "{}", d.name);
+        for r in d.rooms.as_ref().unwrap() {
+            let mut rock = (r.y..r.y + r.h)
+                .flat_map(|y| (r.x..r.x + r.w).map(move |x| y * d.w + x))
+                .filter(|&i| d.ground[i] == T::CAVEWALL);
+            let ceiling = d.elev[rock.next().unwrap()];
+            assert!(rock.all(|i| d.elev[i] == ceiling), "extra rim in {}", d.id);
+        }
         assert!(!d.ground.contains(&T::PATH), "exposed corridor in {}", d.id);
         for o in d.objects.iter().filter(|o| o.to.is_some()) {
             let at = o.y as usize * d.w + o.x as usize;
@@ -214,10 +224,11 @@ fn tunnel_mouths_and_gated_rooms_are_walkable_thresholds_cut_into_a_single_rock_
                 .unwrap();
             if o.style.as_deref() == Some("exit") {
                 assert_ne!(other.group, d.group);
-                assert_eq!(d.parent, o.to);
+                assert!(d.parent.is_some());
                 *exits.entry(d.group.as_ref().unwrap()).or_insert(0) += 1;
             } else {
-                assert_ne!(other.id, d.id);
+                assert_eq!(other.id, d.id);
+                assert_ne!(d.room_at(o.x, o.y), d.room_at(to.x, to.y));
                 assert_eq!(other.group, d.group);
                 assert_eq!((&mate.edge_id, &mate.req), (&o.edge_id, &o.req));
                 pool_and_stairs |=

@@ -73,12 +73,13 @@ pub fn build_overview(dim: &Dimension, lift: &[f32], top_t: f64, extra_t: f64, o
     let t0 = pcore::env::perf_now();
     let (w, h) = (dim.w, dim.h);
     let mut doors = HashMap::new();
-    if dim.is_portal_room() {
+    if dim.is_room_floor() {
         for o in &dim.objects {
             if let Some(dir) = dim.wall_door(o) {
-                let wall = if dim.is_dungeon_room() { T::WALL } else { T::CAVEWALL };
+                let wall = if dim.is_dungeon_floor() { T::WALL } else { T::CAVEWALL };
                 let frame = bake::doorway::section(dir, o.style.as_deref(), wall, opx / 16.);
-                doors.insert(o.y as usize * w + o.x as usize, frame);
+                let i = o.y as usize * w + o.x as usize;
+                doors.insert(i, (frame, shape::shape::lift_of(f64::from(dim.elev[i])) / 16.));
             }
         }
     }
@@ -169,11 +170,11 @@ pub fn build_overview(dim: &Dimension, lift: &[f32], top_t: f64, extra_t: f64, o
                 for px in 0..opx as usize {
                     let ox = xf * opx + px as f64;
                     let oy = oy0 + py as f64;
-                    if let Some(door) = doors.get(&i) {
+                    if let Some((door, threshold)) = doors.get(&i) {
                         let j = (py * on + px) * 4;
                         if door.alb[j + 3] != 0 {
                             let rgb = [door.alb[j], door.alb[j + 1], door.alb[j + 2]].map(f64::from);
-                            let height = shape::shape::lift_of(dim.regions[0].elev) / 16. + f64::from(door.nrm[j + 3]) / 40. - 1.;
+                            let height = threshold + f64::from(door.nrm[j + 3]) / 40. - 1.;
                             put(ox, oy, rgb, height, None, 0., x, y, None);
                             continue;
                         }
