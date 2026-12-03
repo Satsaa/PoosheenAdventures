@@ -101,7 +101,7 @@ impl EngineSources {
             self.arts.push(a);
             return self.arts.last();
         }
-        let made = match TerrainArt::decode(bytes, dim.w * dim.h) {
+        let made = match TerrainArt::decode(bytes, dim.w, dim.h) {
             Ok(art) => Some((Rc::new(s::ArtInfo::of(&art)), Rc::new(art))),
             Err(e) => {
                 let msg = format!("terrain tiles of {}: {e}", dim.id);

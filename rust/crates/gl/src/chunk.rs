@@ -35,7 +35,7 @@ impl Scene {
         let dim = Dimension::get(&mut r)?;
         let lay = Layout::get(&mut r)?;
         let frames = <IndexMap<String, Vec<Frame>> as Bin>::get(&mut r)?;
-        let art = TerrainArt::of(&dim).transpose()?;
+        let art = TerrainArt::of(&dim).and_then(Result::ok);
         let mask = ArtMask::with(&dim, art.as_ref());
         Ok(Self { dim, lay, frames, art, mask })
     }

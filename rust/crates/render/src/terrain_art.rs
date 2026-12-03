@@ -32,15 +32,15 @@ pub struct TerrainArt {
 impl TerrainArt {
     /// None: the dimension has no baked tiles (its terrain is composed from the atlas, as before).
     pub fn of(dim: &Dimension) -> Option<Result<Self, String>> {
-        dim.terrain_tiles.as_ref().map(|bytes| Self::decode(bytes, dim.w * dim.h))
+        dim.terrain_tiles.as_ref().map(|bytes| Self::decode(bytes, dim.w, dim.h))
     }
 
-    pub fn decode(bytes: &[u8], n: usize) -> Result<Self, String> {
+    pub fn decode(bytes: &[u8], w: usize, h: usize) -> Result<Self, String> {
         let layer = Layer::decode(bytes)?;
-        if layer.w() * layer.h() != n {
-            return Err(format!("terrain tiles for {}x{} tiles, not {n}", layer.w(), layer.h()));
+        if (layer.w(), layer.h()) != (w, h) {
+            return Err(format!("terrain tiles for {}x{} tiles, expected {w}x{h}", layer.w(), layer.h()));
         }
-        let ids: Vec<u32> = (0..n).map(|i| layer.tile_id(i) as u32).collect();
+        let ids: Vec<u32> = (0..w * h).map(|i| layer.tile_id(i) as u32).collect();
         let recipes = layer.recipes();
         if let Some(bad) = ids.iter().find(|&&id| id as usize >= recipes) {
             return Err(format!("terrain tile recipe {bad} of {recipes}"));
@@ -141,11 +141,9 @@ impl ArtMask {
         }
     }
     /// [`ArtMask::of`] with the dimension's layer already decoded (None: it would not decode, and
-    /// its water is composed).
+    /// the tile atlas supplies the whole scene).
     pub fn with(dim: &Dimension, art: Option<&TerrainArt>) -> Self {
-        if dim.terrain_tiles.is_none() {
-            return Self(None);
-        }
+        let Some(art) = art else { return Self::none() };
         let mut built = vec![false; dim.w * dim.h];
         for s in dim.structures.iter().flatten() {
             for &i in &s.tiles {
@@ -164,7 +162,7 @@ impl ArtMask {
                     Drawn::Top
                 } else if t.natural && !t.liquid {
                     Drawn::Art
-                } else if t.liquid && !t.molten && art.is_some_and(|a| a.wet(i)) {
+                } else if t.liquid && !t.molten && art.wet(i) {
                     // the art's water, with its falls, shores and banks, is the water
                     Drawn::Art
                 } else {
@@ -342,7 +340,7 @@ mod tests {
     fn a_layer_decodes_and_bakes_opaque_tiles() {
         let (w, h) = (16, 12);
         let bytes = sample_layer(w, h);
-        let art = TerrainArt::decode(&bytes, w * h).unwrap();
+        let art = TerrainArt::decode(&bytes, w, h).unwrap();
         assert_eq!(art.ids().len(), w * h);
         assert!(art.recipes() > 4, "{} recipes", art.recipes());
         assert!(art.ids().iter().all(|&id| (id as usize) < art.recipes()));
@@ -351,10 +349,10 @@ mod tests {
             assert_eq!(px.len(), 16 * 16 * 4);
             assert!(px.chunks(4).all(|p| p[3] == 255));
         }
-        assert!(TerrainArt::decode(&bytes[..bytes.len() / 2], w * h).is_err());
-        assert!(TerrainArt::decode(b"nope", w * h).is_err());
+        assert!(TerrainArt::decode(&bytes[..bytes.len() / 2], w, h).is_err());
+        assert!(TerrainArt::decode(b"nope", w, h).is_err());
         // a layer of another map size is refused
-        assert!(TerrainArt::decode(&bytes, w * h * 4).is_err());
+        assert!(TerrainArt::decode(&bytes, h, w).is_err());
         // the overview's colour of a recipe is the average of its pixels (at 16 texels)
         let small = art.small(1, BLEND_BOTH);
         assert_eq!(small.len(), art.recipes());
@@ -390,9 +388,9 @@ mod tests {
         // water the art paints is the art's (its falls and shores with it); stairs are a top on the
         // face the art draws; built walls stay whole; lava is composed
         assert_eq!([8, 9, 10, 11].map(|i| m.at(i)), [Drawn::Art, Drawn::Top, Drawn::All, Drawn::Top]);
-        // a layer that does not decode leaves the water composed
+        // A damaged layer falls back to the full tile atlas.
         d.terrain_tiles = Some(canon::U8a(b"nope".to_vec()));
-        assert_eq!(ArtMask::of(&d).at(8), Drawn::Top);
+        assert!(!ArtMask::of(&d).active());
     }
 
     /// What compose_static still draws once a dimension has art: no natural ground or cliff faces,
