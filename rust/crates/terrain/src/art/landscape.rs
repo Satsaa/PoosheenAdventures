@@ -311,21 +311,24 @@ pub fn paint_landscape(pixels: &mut [u8], mut out: Option<&mut [u8]>, size: usiz
                     1 => (info::OCEAN, height),
                     _ => (info::RIVER, height),
                 };
-                let (across, along) = if art.dir == 2 || art.dir == 4 { (u, v) } else { (v, u) };
-                let wave = libm::sin(tau * (along * 2.0 + 0.13 * libm::cos(tau * across)));
-                let mut tone: f64 = if wave > 0.84 {
-                    10.0
-                } else if wave < -0.88 {
-                    -5.0
-                } else {
-                    0.0
-                };
-                if !pooled && shore < line + 0.075 {
-                    tone += 31.0;
-                }
+                // Water bakes flat, in its colour: its swell, ripples and current are drawn where
+                // the scene is lit, in the world's own terms, so they run on from tile to tile
+                // whichever way each tile's water flows. A fall keeps its strands: it runs one way.
+                let mut tone: f64 = 0.0;
                 if water == water::FALLS {
+                    // downstream and across the fall
+                    let (along, across) = match art.dir {
+                        2 => (v, u),
+                        3 => (1.0 - u, v),
+                        4 => (1.0 - v, u),
+                        _ => (u, v),
+                    };
                     let strand = libm::cos(tau * (3.0 * across + 0.15 * libm::sin(tau * (along + across))));
-                    tone = if strand > 0.80 {
+                    // the lip the water pours over, where it leaves level water
+                    let above = edges[[4, 3, 1, 5, 7][art.dir as usize]];
+                    tone = if wet(above) && above != water::FALLS && along < 0.1 + 0.03 * noise {
+                        39.0
+                    } else if strand > 0.80 {
                         39.0
                     } else if strand < -0.45 {
                         -23.0
@@ -333,19 +336,32 @@ pub fn paint_landscape(pixels: &mut [u8], mut out: Option<&mut [u8]>, size: usiz
                         0.0
                     };
                 }
+                if !pooled && water != water::FALLS && shore < line + 0.075 {
+                    tone += 31.0;
+                }
                 if art.impact != 0 {
+                    // foam where a fall lands: a band along the edge it lands at, breaking up outwards
                     let reach = 0.17 + 0.08 * libm::sin(tau * (u + v)) + 0.03 * noise;
-                    if (art.impact & 1 != 0 && v < reach)
-                        || (art.impact & 2 != 0 && 1.0 - u < reach)
-                        || (art.impact & 4 != 0 && 1.0 - v < reach)
-                        || (art.impact & 8 != 0 && u < reach)
-                    {
+                    let mut from = f64::INFINITY;
+                    for (bit, d) in [(1, v), (2, 1.0 - u), (4, 1.0 - v), (8, u)] {
+                        if art.impact & bit != 0 {
+                            from = crate::js::min(from, d);
+                        }
+                    }
+                    let (xi, yi) = (libm::floor(u * 16.0) as i64, libm::floor(v * 16.0) as i64);
+                    if from < reach {
                         texel.0 = info::IMPACT;
-                        tone += 62.0;
+                        tone += 58.0;
+                    } else if from < reach + 0.14 && (xi * 5 + yi * 3) % 7 == 0 {
+                        tone += 30.0;
                     }
                 }
-                if water == water::RAPIDS && wave > 0.62 {
-                    tone += 45.0;
+                // white water flecks mark rapids, whichever way they run
+                if water == water::RAPIDS {
+                    let fleck = (libm::floor(u * 16.0) as i64 * 7 + libm::floor(v * 16.0) as i64 * 5) % 41;
+                    if fleck < 2 {
+                        tone += 45.0;
+                    }
                 }
                 if water == water::ROCKS && (u - 0.48) * (u - 0.48) / 0.052 + (v - 0.57) * (v - 0.57) / 0.027 < 1.0 {
                     tone = if v < 0.53 { 43.0 } else { -39.0 };
@@ -353,7 +369,17 @@ pub fn paint_landscape(pixels: &mut [u8], mut out: Option<&mut [u8]>, size: usiz
                 if water == water::HOLE {
                     tone -= 24.0 * crate::js::max(0.0, 1.0 - 2.0 * hypot(u - 0.5, v - 0.5));
                 }
-                let color = palette(water);
+                // Waters of different kinds run into one another over the tile's half beside each,
+                // in steps, so a pond, its outflow and a fall are one body, not squares of colour.
+                let color = if pooled || (horiz == center && vert == center && corner == center) {
+                    palette(water)
+                } else {
+                    let of = |c: u8| palette(if wet(c) { c } else { water });
+                    let step = |t: f64| crate::js::min(4.0, crate::js::max(0.0, libm::floor((t + 0.03 * noise) * 8.0 + 0.5))) / 8.0;
+                    let (mx, my) = (step(dx), step(dy));
+                    let (c0, c1, c2, c3) = (of(center), of(horiz), of(vert), of(corner));
+                    [0, 1, 2].map(|k| blend(blend(c0[k], c1[k], mx), blend(c2[k], c3[k], mx), my))
+                };
                 for c in 0..3 {
                     pixels[p + c] = clamp8(color[c] + tone);
                 }
@@ -390,6 +416,71 @@ pub fn paint_landscape(pixels: &mut [u8], mut out: Option<&mut [u8]>, size: usiz
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The pixels of a flat tile of `art`.
+    fn painted(art: &Art) -> Vec<u8> {
+        let scene = crate::Scene { w: 1, h: 1, contours: vec![], local_terraces: false };
+        let tile = &crate::geometry::compile(&scene)[0];
+        let mut pixels = super::super::texel::bake_base(tile, 16);
+        paint_landscape(&mut pixels, None, 16, tile, art, View::Terrain, None);
+        pixels
+    }
+
+    fn art(edges: [u8; 9], dir: u8) -> Art {
+        Art { edges, dir, pool: 0, impact: 0, bank: LAND_START, has_water: true, boundary: 0, tint: 0 }
+    }
+
+    /// The way a tile's water runs is drawn where the scene is lit, across tiles. Baked into the
+    /// tile it turned the pattern a right angle from one tile to the next.
+    #[test]
+    fn level_water_bakes_the_same_whichever_way_it_runs() {
+        for water in [water::RIVER, water::RAPIDS, water::ROCKS, water::POND] {
+            let east = painted(&art([water; 9], 1));
+            for dir in [0, 2, 3, 4] {
+                assert_eq!(painted(&art([water; 9], dir)), east, "water {water} running {dir}");
+            }
+        }
+        let river = painted(&art([water::RIVER; 9], 1));
+        let flat: Vec<u8> = (0..256).flat_map(|_| [0x42, 0x94, 0xb9, 255]).collect();
+        assert_eq!(river, flat, "open river is its colour, no pattern");
+    }
+
+    /// A pond and the river leaving it meet half way at the tiles' shared edge, in steps.
+    #[test]
+    fn neighbouring_waters_run_into_one_another() {
+        let mut edges = [water::RIVER; 9];
+        edges[3] = water::POND;
+        let px = painted(&art(edges, 1));
+        let (river, pond) = (palette(water::RIVER), palette(water::POND));
+        let at = |x: usize, y: usize| [0, 1, 2].map(|c| px[4 * (y * 16 + x) + c] as f64);
+        assert_eq!(at(15, 8), river, "its own colour away from the pond");
+        assert_eq!(at(0, 8), [0, 1, 2].map(|c| clamp8((river[c] + pond[c]) / 2.0) as f64), "half way at the shared edge");
+        let steps: std::collections::BTreeSet<[u8; 3]> = (0..16).map(|x| at(x, 8).map(|c| c as u8)).collect();
+        assert!(steps.len() >= 3 && steps.len() <= 5, "stepped, not a ramp: {steps:?}");
+    }
+
+    /// A fall has a bright lip only where it leaves level water, and its foam only where it lands:
+    /// the storeys between are one sheet.
+    #[test]
+    fn a_fall_is_lit_at_its_lip_and_foams_where_it_lands() {
+        let (falls, pond) = (palette(water::FALLS), palette(water::POND));
+        let row = |px: &[u8], y: usize| -> Vec<u8> { (0..16).map(|x| px[4 * (y * 16 + x)]).collect() };
+        // falling south, with the pond above it / with more of the fall above it
+        let mut lip = [water::FALLS; 9];
+        lip[..3].fill(water::POND);
+        let (lip, inside) = (painted(&art(lip, 2)), painted(&art([water::FALLS; 9], 2)));
+        assert_eq!(row(&lip, 0), vec![clamp8((falls[0] + pond[0]) / 2.0 + 39.0); 16], "a lip under the pond, the pond's colour running into it");
+        assert!(row(&inside, 0).iter().filter(|&&r| r as f64 > falls[0]).count() < 8, "only strands inside the fall");
+        assert_eq!(row(&lip, 15), row(&inside, 15), "and below the lip");
+        // the river the fall lands in from the north
+        let mut land = art([water::RIVER; 9], 2);
+        land.edges[1] = water::FALLS;
+        land.impact = 1;
+        let px = painted(&land);
+        let river = palette(water::RIVER);
+        assert!(px[4 * 8] as f64 > river[0] + 40.0, "foam along the edge it lands at");
+        assert_eq!(px[4 * (15 * 16 + 8)] as f64, river[0], "and none across the tile");
+    }
 
     #[test]
     fn labels_follow_the_biome_order() {

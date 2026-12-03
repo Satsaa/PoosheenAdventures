@@ -303,6 +303,9 @@ pub fn object_key(o: &MapObject, done: bool, sheet: &dyn FrameSet, dim: Option<&
                 return has(&k).then_some(k);
             }
             match g {
+                // a fall the terrain art draws has the art's foam, over its whole width (the vine
+                // beside one that can be climbed is still the object's)
+                GateKind::Waterfall if style != "ladder" && dim.is_some_and(|d| crate::water::fall_in_art(d, o)) => return None,
                 GateKind::Waterfall => format!("o:wf:{}{}", dir_str(o.dir), if style == "ladder" { ":ladder" } else { "" }),
                 GateKind::Ledge => format!("o:ledge:{}", dir_str(o.dir)),
                 GateKind::Guard => "o:guard".into(),

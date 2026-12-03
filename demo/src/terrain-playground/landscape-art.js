@@ -71,23 +71,43 @@ export function paintLandscape(pixels,size,tile,art,mode,overlay){
       :art.pool & 1<<s.level;
     if(pooled || shore>=line && (!wall || center===WATER.falls)){
       const water=pooled?WATER.pond:wet(center)?center:[horiz,vert,corner].find(wet);
-      const across=dir===2 || dir===4?u:v,along=dir===2 || dir===4?v:u;
-      const wave=Math.sin(tau*(along*2+.13*Math.cos(tau*across)));
-      let tone=wave> .84?10:wave<-.88?-5:0;
-      if(!pooled && shore<line+.075) tone+=31;
+      // Water bakes flat, in its colour: the game draws its swell, ripples and
+      // current where it lights the scene, so they run on from tile to tile
+      // whichever way each tile's water flows. A fall keeps its strands.
+      let tone=0;
       if(water===WATER.falls){
+        const along=dir===2?v:dir===3?1-u:dir===4?1-v:u,across=dir===2 || dir===4?u:v;
         const strand=Math.cos(tau*(3*across+.15*Math.sin(tau*(along+across))));
-        tone=strand>.80?39:strand<-.45?-23:0;
+        // The lip the water pours over, where it leaves level water.
+        const above=edges[[4,3,1,5,7][dir]];
+        tone=wet(above) && above!==WATER.falls && along<.1+.03*noise?39:strand>.80?39:strand<-.45?-23:0;
       }
+      if(!pooled && water!==WATER.falls && shore<line+.075) tone+=31;
       if(art.impact){
+        // Foam where a fall lands: a band along the edge it lands at, breaking up outwards.
         const reach=.17+.08*Math.sin(tau*(u+v))+.03*noise;
-        if((art.impact&1 && v<reach) || (art.impact&2 && 1-u<reach) ||
-          (art.impact&4 && 1-v<reach) || (art.impact&8 && u<reach)) tone+=62;
+        let from=Infinity;
+        if(art.impact&1) from=Math.min(from,v);
+        if(art.impact&2) from=Math.min(from,1-u);
+        if(art.impact&4) from=Math.min(from,1-v);
+        if(art.impact&8) from=Math.min(from,u);
+        if(from<reach) tone+=58;
+        else if(from<reach+.14 && (Math.floor(u*16)*5+Math.floor(v*16)*3)%7===0) tone+=30;
       }
-      if(water===WATER.rapids && wave>.62) tone+=45;
+      // White water flecks mark rapids, whichever way they run.
+      if(water===WATER.rapids && (Math.floor(u*16)*7+Math.floor(v*16)*5)%41<2) tone+=45;
       if(water===WATER.rocks && (u-.48)**2/.052+(v-.57)**2/.027<1) tone=v<.53?43:-39;
       if(water===WATER.hole) tone-=24*Math.max(0,1-2*Math.hypot(u-.5,v-.5));
-      for(let c=0;c<3;c++) pixels[p+c]=palette[water][c]+tone;
+      // Waters of different kinds run into one another over the tile's half beside
+      // each, in steps, so a pond, its outflow and a fall are one body.
+      if(pooled || (horiz===center && vert===center && corner===center)){
+        for(let c=0;c<3;c++) pixels[p+c]=palette[water][c]+tone;
+      }else{
+        const of=m=>palette[wet(m)?m:water];
+        const step=t=>Math.min(4,Math.max(0,Math.floor((t+.03*noise)*8+.5)))/8;
+        const mx=step(dx),my=step(dy),c0=of(center),c1=of(horiz),c2=of(vert),c3=of(corner);
+        for(let c=0;c<3;c++) pixels[p+c]=blend(blend(c0[c],c1[c],mx),blend(c2[c],c3[c],mx),my)+tone;
+      }
     }else if(terrain && ((!wall && !contact) || floorOnWall)){
       let material=wet(center)?art.bank:center;
       const fringe=.09+.055*noise;
