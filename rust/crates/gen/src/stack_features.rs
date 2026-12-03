@@ -18,8 +18,25 @@ use crate::tile_util::set_region;
 use crate::stack_mouths::{build_dock, rim_alcove};
 use crate::stack_scenery::{paths, scenery, stamp_lava, stamp_outcrops};
 
-/// the level of the open sea, and of the lowest land (plains, beaches, marshes, sandbars): coasts are flush with the water
+/// the level of the open sea, and of the lowest land (plains, beaches, marshes, sandbars), on a map
+/// without its own terrain: coasts are flush with the water. A map with terrain has its own sea
+/// level (`sea_level`).
 pub const SEA_LEVEL: f64 = 1.0;
+
+/// The level of the open water of the sea `filler`: on a map with terrain, the commonest ground
+/// level under that sea (the lower one on a tie). The native terrain's sea lies on its lowest
+/// storey, 0, and a map whose edge never reaches that storey can have its sea higher, so a pier
+/// deck or a sandbar flush with the water asks the water rather than assuming `SEA_LEVEL`.
+pub(crate) fn sea_level(st: &ST, filler: i16) -> i8 {
+    let Some(bed) = st.terrain.as_ref() else { return SEA_LEVEL as i8 };
+    let mut count = std::collections::BTreeMap::<i8, usize>::new();
+    for (i, &f) in st.fill_at.iter().enumerate() {
+        if f == filler {
+            *count.entry(bed[i]).or_default() += 1;
+        }
+    }
+    count.into_iter().max_by_key(|&(level, n)| (n, std::cmp::Reverse(level))).map_or(SEA_LEVEL as i8, |(level, _)| level)
+}
 
 /// A door on a map: where it is, and the object standing there (`sts[st].dim.objects[obj]`).
 #[derive(Clone, Debug)]
