@@ -173,6 +173,7 @@ fn sketch(rows: &[String], kind: DimKind) -> Dimension {
         solid: U8a(vec![0; n]),
         lip: None,
         cut: None,
+        terrain_tiles: None,
         flow: None,
         region: I16a(vec![-1; n]),
         zone: I32a(vec![-1; n]),

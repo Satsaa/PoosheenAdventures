@@ -29,7 +29,7 @@ fn clean_seed(s: &str) -> String {
     }
     let t: String = out.trim_matches('-').chars().take(32).collect();
     if t.is_empty() {
-        "poosheen".into()
+        "1pk9tes".into()
     } else {
         t
     }

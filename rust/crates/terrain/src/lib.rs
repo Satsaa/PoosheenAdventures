@@ -1,8 +1,8 @@
 //! Tile-scale landforms shared by world generation and the terrain texture baker.
-pub mod contour;
-pub mod geometry;
-pub mod geography;
 pub mod art;
+pub mod contour;
+pub mod geography;
+pub mod geometry;
 
 pub type Point = [i32; 2];
 #[derive(Clone, Debug)]
@@ -15,22 +15,87 @@ pub struct Contour {
 }
 #[derive(Clone, Debug)]
 pub struct Scene {
-    pub w: usize, pub h: usize, pub contours: Vec<Contour>,
+    pub w: usize,
+    pub h: usize,
+    pub contours: Vec<Contour>,
     pub local_terraces: bool,
 }
-#[derive(Clone,Debug)]
+#[derive(Clone, Debug)]
 pub struct Options {
-    pub levels: i32, pub relief:f64, pub north:f64, pub shelves:f64,
-    pub ridges:usize, pub ridge_width:f64, pub variation:f64, pub detail:f64,
-    pub jogged:bool, pub local_terraces:bool, pub attached:bool,
-    pub river_weight:f64, pub sea_weight:f64, pub regions:usize,
-    pub beach_weight:f64, pub marsh_weight:f64,
+    pub levels: i32,
+    pub relief: f64,
+    pub north: f64,
+    pub shelves: f64,
+    pub ridges: usize,
+    pub ridge_width: f64,
+    pub variation: f64,
+    pub detail: f64,
+    pub jogged: bool,
+    pub local_terraces: bool,
+    pub attached: bool,
+    pub river_weight: f64,
+    pub sea_weight: f64,
+    pub regions: usize,
+    pub beach_weight: f64,
+    pub marsh_weight: f64,
 }
 impl Default for Options {
-    fn default()->Self {Self{levels:6,relief:1.,north:2.4,shelves:2.,ridges:0,ridge_width:15.,variation:0.1,detail:2.,jogged:true,local_terraces:true,attached:true,river_weight:1.,sea_weight:1.,regions:18,beach_weight:2.,marsh_weight:0.5}}
+    fn default() -> Self {
+        Self {
+            levels: 6,
+            relief: 1.,
+            north: 2.4,
+            shelves: 2.,
+            ridges: 0,
+            ridge_width: 15.,
+            variation: 0.1,
+            detail: 2.,
+            jogged: true,
+            local_terraces: true,
+            attached: true,
+            river_weight: 1.,
+            sea_weight: 1.,
+            regions: 18,
+            beach_weight: 2.,
+            marsh_weight: 0.5,
+        }
+    }
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Sector {
-    pub wall:bool, pub level:i32, pub nx:i32, pub ny:i32, pub offset:i32, pub depth:i32,
-    pub joined_top:bool, pub joined_bottom:bool,
+    pub wall: bool,
+    pub level: i32,
+    pub nx: i32,
+    pub ny: i32,
+    pub offset: i32,
+    pub depth: i32,
+    pub joined_top: bool,
+    pub joined_bottom: bool,
+}
+
+impl Options {
+    pub fn from_settings(s: &pcore::settings::GenSettings) -> Self {
+        Self {
+            levels: s.levels as i32,
+            relief: s.relief * if s.cliffs { 1. } else { 0.6 },
+            north: s.north,
+            shelves: s.shelves,
+            ridges: s.ridges as usize,
+            ridge_width: s.ridge_width,
+            variation: s.variation,
+            detail: s.detail,
+            jogged: s.cliff_jogs,
+            local_terraces: s.local_terraces,
+            attached: s.cliff_clusters,
+            river_weight: s.river_weight * f64::from(s.rivers) / 2.,
+            sea_weight: if !s.coast_from_seed && s.landlocked >= 1. {
+                0.
+            } else {
+                s.sea_weight * f64::from(s.ocean_size) / 4. * (1. + (0.8 - s.land_coverage) * 5.)
+            },
+            regions: s.regions as usize,
+            beach_weight: s.beach_frequency,
+            marsh_weight: s.marsh_frequency,
+        }
+    }
 }

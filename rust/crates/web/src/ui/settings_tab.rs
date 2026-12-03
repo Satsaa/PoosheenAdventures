@@ -7,7 +7,7 @@ use super::setting_rows::{graphics_row, graphics_text, item_row, item_text, matc
 use super::settings_model::SettingsModel;
 use super::tab::TabCtx;
 use crate::json::settings_json;
-use pcore::settings::{default_settings, item_setting_defs, setting_defs};
+use pcore::settings::{default_settings, item_setting_defs, setting_defs, SettingKey};
 use render::graphics::{default_graphics, GRAPHICS_DEFS};
 use std::rc::Rc;
 
@@ -16,6 +16,12 @@ pub type JumpTo = Rc<dyn Fn(&str)>;
 struct SettingsSpec {
     model: Rc<SettingsModel>,
     jump: JumpTo,
+}
+
+// Screen counts remain readable in settings from older versions. The editor
+// uses exact tile dimensions, including the partial screens at map edges.
+fn editable(key: SettingKey) -> bool {
+    !matches!(key, SettingKey::WorldW | SettingKey::WorldH)
 }
 
 impl ConfigSpec for SettingsSpec {
@@ -41,7 +47,7 @@ impl ConfigSpec for SettingsSpec {
         }
         let mut out = Vec::new();
         for name in names {
-            let rows = defs.iter().filter(|x| x.group == name).map(|d| setting_row(&self.model, d, "s")).collect();
+            let rows = defs.iter().filter(|x| x.group == name && editable(x.key)).map(|d| setting_row(&self.model, d, "s")).collect();
             out.push((name.to_string(), false, rows));
         }
         let ctx = ctx.expect("settings tab builds with a world");
@@ -169,7 +175,7 @@ impl ConfigSpec for GraphicsSpec {
     }
     fn other_count(&self, words: &[String], ctx: Option<&TabCtx>) -> f64 {
         let w = ctx.map(|c| &*c.world);
-        (setting_defs().iter().filter(|d| matches(&setting_text(d), words)).count() + item_setting_defs().iter().filter(|d| matches(&item_text(d, w), words)).count()) as f64
+        (setting_defs().iter().filter(|d| editable(d.key) && matches(&setting_text(d), words)).count() + item_setting_defs().iter().filter(|d| matches(&item_text(d, w), words)).count()) as f64
     }
     fn other_jump(&self, query: &str) {
         (self.jump)(query)

@@ -473,6 +473,8 @@ pub struct Dimension {
      * wall face (low walls, parapets, kerbs). Its south face is drawn as usual.
      */
     pub lip: Option<U8a>,
+    /// Native square terrain recipes for this dimension, shared with the texture workers.
+    pub terrain_tiles: Option<U8a>,
     /** per tile: 1 = a corner of raised ground cut at 45 degrees (the wall runs diagonally across the tile) */
     pub cut: Option<U8a>,
     /** which way river water flows on each tile: 0 = still, 1 = north, 2 = east, 3 = south, 4 = west */

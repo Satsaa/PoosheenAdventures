@@ -333,6 +333,9 @@ impl SettingsModel {
                 o.insert(d.key.name().into(), v.clone());
             }
         }
+        for (old,tiles) in [("worldW","tileWidth"),("worldH","tileHeight")] {
+            if r.contains_key(old) && !r.contains_key(tiles) { o.remove(tiles); }
+        }
         if let Some(Value::Object(items)) = r.get("items") {
             let ni = o.get_mut("items").and_then(Value::as_object_mut).unwrap();
             for (id, v) in items {

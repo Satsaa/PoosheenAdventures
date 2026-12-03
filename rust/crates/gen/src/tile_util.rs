@@ -92,6 +92,7 @@ pub fn new_dim(id: &str, name: &str, kind: DimKind, w: usize, h: usize, sw: usiz
         solid: U8a(vec![1; n]),
         lip: None,
         cut: None,
+        terrain_tiles: None,
         flow: None,
         region: I16a(vec![-1; n]),
         zone: I32a(vec![-1; n]),

@@ -175,6 +175,13 @@ macro_rules! gen_settings {
 
 gen_settings! {
     WorldW world_w: u32 = "worldW", WorldH world_h: u32 = "worldH", Regions regions: u32 = "regions",
+    TileWidth tile_width: u32 = "tileWidth", TileHeight tile_height: u32 = "tileHeight",
+    Levels levels: u32 = "levels", Relief relief: f64 = "relief", North north: f64 = "north",
+    Shelves shelves: f64 = "shelves", Ridges ridges: u32 = "ridges", RidgeWidth ridge_width: f64 = "ridgeWidth",
+    Variation variation: f64 = "variation", Detail detail: f64 = "detail",
+    CliffJogs cliff_jogs: bool = "cliffJogs", LocalTerraces local_terraces: bool = "localTerraces",
+    CliffClusters cliff_clusters: bool = "cliffClusters", RiverWeight river_weight: f64 = "riverWeight",
+    SeaWeight sea_weight: f64 = "seaWeight",
     BeachFrequency beach_frequency: f64 = "beachFrequency", MarshFrequency marsh_frequency: f64 = "marshFrequency",
     BorderWobble border_wobble: f64 = "borderWobble", Cliffs cliffs: bool = "cliffs", Scenery scenery: f64 = "scenery",
     LandCoverage land_coverage: f64 = "landCoverage", CoastFromSeed coast_from_seed: bool = "coastFromSeed",
@@ -206,6 +213,13 @@ gen_settings! {
 }
 
 impl GenSettings {
+    /// The last screen can be partial. A native caller may also supply the
+    /// historical screen dimensions directly on an existing settings record.
+    pub fn tile_dimensions(&self) -> (usize,usize) {
+        let tiles = |length:u32, screens:u32, pitch:u32|
+            if length.div_ceil(pitch)==screens {length} else {screens*pitch} as usize;
+        (tiles(self.tile_width,self.world_w,12),tiles(self.tile_height,self.world_h,10))
+    }
     /// `items[id]`, which every normalised settings object has for each `ITEM_SETTING_DEFS` id.
     pub fn item(&self, id: impl AsRef<str>) -> &ItemSetting {
         let id = id.as_ref();
@@ -219,6 +233,9 @@ impl GenSettings {
         for &k in SettingKey::ALL {
             o.insert(k.name().into(), self.get(k).to_json());
         }
+        let (w,h) = self.tile_dimensions();
+        o.insert("tileWidth".into(), w.into());
+        o.insert("tileHeight".into(), h.into());
         Value::Object(o)
     }
 }
@@ -330,8 +347,8 @@ pub fn screens_per_region(s: &GenSettings) -> f64 {
  */
 pub fn use_small_defaults() {
     use SettingKey::*;
-    let small: [(SettingKey, f64); 12] = [
-        (WorldW, 8.0), (WorldH, 6.0), (Regions, 7.0), (UnderworldSize, 12.0), (UnderworldRegions, 3.0), (SkySize, 7.0),
+    let small: [(SettingKey, f64); 14] = [
+        (WorldW, 8.0), (WorldH, 6.0), (TileWidth,96.0), (TileHeight,60.0), (Regions, 7.0), (UnderworldSize, 12.0), (UnderworldRegions, 3.0), (SkySize, 7.0),
         (Dungeons, 3.0), (SealMedallions, 3.0), (DungeonRooms, 8.0), (SmallKeys, 2.0), (DungeonLoops, 0.3), (MaxAttempts, 12.0),
     ];
     SETTING_DEFS.with(|cell| {
@@ -422,11 +439,16 @@ pub fn normalize_settings(partial: Option<&Value>) -> GenSettings {
             }
         }
     }
-    // structural limits that depend on each other
-    // a region needs room for its places. Measured: three screens each is enough with straight
-    // borders, and wobblier borders eat into small regions, so they need more
-    // (and wide rivers take a strip off every region they touch)
-    s.regions = s.regions.min((f64::from(land_screens(&s)) / screens_per_region(&s)).floor() as u32).max(1);
+    // Legacy configurations described whole screens. Current controls use
+    // tile dimensions, so every preset can retain its original right/bottom edge.
+    if finite_num(prop(src,"tileWidth")).is_none() && finite_num(prop(src,"worldW")).is_some() {
+        s.tile_width=s.world_w*12;
+    }
+    if finite_num(prop(src,"tileHeight")).is_none() && finite_num(prop(src,"worldH")).is_some() {
+        s.tile_height=s.world_h*10;
+    }
+    s.world_w=s.tile_width.div_ceil(12);
+    s.world_h=s.tile_height.div_ceil(10);
     // the Big Wallet is an upgrade: it can never hold less than the base wallet
     let wallet = s.item(ItemId::Wallet).cap.unwrap_or(0).max(s.item(ItemId::Rupees).cap.unwrap_or(0));
     s.items.get_mut(ItemId::Wallet.name()).unwrap().cap = Some(wallet);
