@@ -335,9 +335,11 @@ pub fn init_stack(ctx: &Ctx, si: usize, gw: usize, gh: usize, seed: u32, terrain
                                 if r2 == reg[i] {
                                     false
                                 } else if r2 < 0 {
-                                    // Solid backing rock has a level-one top. A higher cavern wall
-                                    // needs its inner face, a crest and the drop on its far side.
-                                    d <= if e > 0.0 { toward_region(0.0) } else { CAVE_FACE }
+                                    // Solid backing rock stands a level over the cave floor beneath
+                                    // it (level one without a relief). A higher cavern wall needs its
+                                    // inner face, a crest and the drop down to that rock's own floor.
+                                    let rock = st.terrain.as_ref().map_or(0.0, |field| f64::from(field[j]));
+                                    d <= if e > rock { toward_region(rock) } else { CAVE_FACE }
                                 } else if elev_of(r2) == e {
                                     in_box(toward_region(e))
                                 } else {
@@ -446,22 +448,10 @@ pub fn init_stack(ctx: &Ctx, si: usize, gw: usize, gh: usize, seed: u32, terrain
     let mut masonry = vec![false; if physical.is_some() && any_blocky { n } else { 0 }];
     if let Some(t) = physical {
         for (r, _) in regions.iter().enumerate().filter(|(r, _)| blocky[*r]) {
-            if let Some((x0, y0, side)) = t.yards[r] {
-                // One storey needs two faces with a full top between them.
-                let side_wall = (side / 4).clamp(3, 4);
-                let end_wall = (side / 3).clamp(4, 6);
-                for y in 0..side {
-                    for x in 0..side {
-                        if x >= side_wall && x + side_wall < side && y >= end_wall && y + end_wall < side {
-                            continue;
-                        }
-                        if y + end_wall >= side && x.abs_diff(side / 2) < 2 {
-                            continue;
-                        }
-                        let i = (y0 + y) * w + x0 + x;
-                        masonry[i] = true;
-                        st.border[i] = 1;
-                    }
+            if let Some(yard) = t.yards[r] {
+                for i in crate::landscape::playable::castle_masonry(w, yard) {
+                    masonry[i] = true;
+                    st.border[i] = 1;
                 }
             }
         }
