@@ -10,10 +10,11 @@ mod border;
 mod codec;
 mod landscape;
 mod overview;
+mod opening;
 mod texel;
 
 use crate::geometry::Tile;
-pub use landscape::{info, is_water, material_color, material_name, Art, View, LAND_START};
+pub use landscape::{each_sheet, info, is_water, material_color, material_name, Art, View, LAND_START};
 use std::collections::HashMap;
 
 /// Blend modes of [`Layer::bake_tile`]: the wall's ground lips drawn over it.
@@ -27,6 +28,8 @@ pub const BLEND_BOTH: u8 = 3;
 pub struct Recipe {
     pub tile: Tile,
     pub art: Art,
+    /// Row-major 3×3 centres of walkable cliff openings, bit 4 for this cell.
+    pub opening: u16,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -36,6 +39,7 @@ pub struct Layer {
     ids: Vec<u32>,
     recipes: Vec<Recipe>,
     overview: Vec<[u8; 3]>,
+    surface_current: Vec<u8>,
     /// the geography's own regions, kept beside the recipes so they add no textures
     regions: Option<Regions>,
 }
@@ -80,6 +84,21 @@ fn bake_info(tile: &Tile, art: Option<&Art>, size: usize, blend: u8, view: View,
     pixels
 }
 
+fn bake_recipe(recipe: &Recipe, size: usize, blend: u8, view: View, info: Option<&mut [u8]>) -> Vec<u8> {
+    // At a wet bank an opening may end beside an actual water texel. Keep its
+    // colour and class both in a plain bake and in a bake requested with heights.
+    let mut scratch = Vec::new();
+    let mut samples = if info.is_none() && recipe.opening != 0 && recipe.art.has_water {
+        scratch.resize(2 * size * size, 0);
+        Some(scratch.as_mut_slice())
+    } else {
+        info
+    };
+    let mut pixels = bake_info(&recipe.tile, Some(&recipe.art), size, blend, view, samples.as_deref_mut());
+    if recipe.opening != 0 { opening::paint(recipe, size, view, &mut pixels, samples); }
+    pixels
+}
+
 impl Layer {
     /// `tiles` from [`crate::geometry::compile`]; per tile, row by row: `water`
     /// (`WATER`: 0 dry, 1 ocean, ... 7 rapids), `flow` (the tile the water runs
@@ -103,7 +122,7 @@ impl Layer {
         let mut recipes = Vec::new();
         let mut ids = Vec::with_capacity(n);
         for (tile, art) in tiles.into_iter().zip(arts) {
-            let recipe = Recipe { tile, art };
+            let recipe = Recipe { tile, art, opening: 0 };
             let mut key = Vec::new();
             codec::write_recipe(&mut key, &recipe);
             let id = *index.entry(key).or_insert_with(|| {
@@ -113,7 +132,19 @@ impl Layer {
             ids.push(id);
         }
         let regions = Some(Regions { id: regions.iter().map(|&r| r as u32).collect(), names: Vec::new() });
-        Layer { w, h, ids, recipes, overview: Vec::new(), regions }
+        Layer { w, h, ids, recipes, overview: Vec::new(), surface_current: Vec::new(), regions }
+    }
+
+    /// Currents for animated surface marks; independent of gameplay drainage and tile recipes.
+    /// Empty for maps saved before this field existed.
+    pub fn surface_current(&self) -> &[u8] {
+        &self.surface_current
+    }
+
+    pub fn set_surface_current(&mut self, current: Vec<u8>) {
+        assert_eq!(current.len(), self.ids.len());
+        assert!(current.iter().all(|&v| v <= 8));
+        self.surface_current = current;
     }
 
     /// Names the regions given to [`Layer::new`], by region id. Panics on a cell whose id has no name.
@@ -169,7 +200,7 @@ impl Layer {
     pub fn bake_tile_info(&self, id: usize, size: usize, blend: u8) -> (Vec<u8>, Vec<u8>) {
         let recipe = &self.recipes[id];
         let mut info = vec![0; size * size * 2];
-        let pixels = bake_info(&recipe.tile, Some(&recipe.art), size, blend, View::Terrain, Some(&mut info));
+        let pixels = bake_recipe(recipe, size, blend, View::Terrain, Some(&mut info));
         (pixels, info)
     }
 
@@ -177,7 +208,7 @@ impl Layer {
     /// ignore `blend` (the playground draws no wall lips there).
     pub fn bake_view(&self, id: usize, size: usize, blend: u8, view: View) -> Vec<u8> {
         let recipe = &self.recipes[id];
-        bake(&recipe.tile, Some(&recipe.art), size, blend, view)
+        bake_recipe(recipe, size, blend, view, None)
     }
 
     /// Downhill direction (N/E/S/W = 1..4) of the sheet at each cell. Old PTL2–4 records

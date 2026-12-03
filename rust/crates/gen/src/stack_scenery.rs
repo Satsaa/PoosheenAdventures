@@ -210,7 +210,7 @@ pub(crate) fn scenery(ctx: &Ctx, st: &mut ST) {
                         open = false;
                     }
                 }
-                if !open {
+                if !open || st.dim.ground[i] == T::RAMP {
                     continue;
                 }
                 st.dim.solid[i] = 1;

@@ -62,7 +62,7 @@ pub(crate) fn free_block(st: &ST, r: usize, x0: i64, y0: i64, x1: i64, y1: i64) 
         for x in x0..=x1 {
             let i = (y * w + x) as usize;
             if st.owner[i] != r as i16 || st.border[i] != 0 || st.reserved[i] != 0 || st.dim.solid[i] != 0
-                || st.terrain.is_some() && (st.dim.elev[i] != st.dim.elev[(y0*w+x0) as usize] || content::is_stairs(st.dim.ground[i])) {
+                || st.terrain.is_some() && (st.dim.elev[i] != st.dim.elev[(y0*w+x0) as usize] || content::joins_levels(st.dim.ground[i])) {
                 return false;
             }
         }

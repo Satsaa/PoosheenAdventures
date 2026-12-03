@@ -122,7 +122,8 @@ impl<S: FrameSources> LitRenderer<S> {
             } else {
                 let raw = downstream.get(i).copied().filter(|f| (1..=4).contains(f)).unwrap_or(0);
                 let sheet = art.as_ref().map_or(0, |a| a.info.fall_directions[i]);
-                wi.flow[i] | ((if sheet == 0 { raw } else { sheet }) << 4)
+                let visual = art.as_ref().and_then(|a| a.info.surface_current.get(i)).copied().filter(|&v| v != 0);
+                visual.unwrap_or(wi.flow[i]) | ((if sheet == 0 { raw } else { sheet }) << 4)
             };
             mask_data[i * 4 + 3] = wi.kind[i];
         }
@@ -376,11 +377,17 @@ impl<S: FrameSources> LitRenderer<S> {
                 let Some((sx, sy)) = a.slots.at(r) else { continue };
                 let (xf, yf) = (x as f64, y as f64);
                 // (its faces for light go in the instance's spare values: flags and the tint past the material)
-                let [fn_, fe, fs, fw] = a.info.faces[r].map(f64::from);
+                let face = a.info.faces[i];
+                let [fn_, fe, fs, fw] = face.sectors.map(f64::from);
+                let top = f64::from(a.info.tops[r]) + f64::from(face.toe_max) * 256.0;
+                let curtain = a.info.curtains[i];
+                let material = render::terrain_art::art_mat(g) + f64::from(face.toe_min) * 16.0 + f64::from(curtain.low) * 65536.0;
+                let tx = xf + f64::from(8 * u16::from(curtain.toe) + u16::from(curtain.dir)) * 4096.0;
+                let ty = yf + f64::from(curtain.high) * 4096.0;
                 let push = |b: &mut InstBuf| {
                     b.push(
-                        xf * TILE_PX, lay.top + yf * TILE_PX, TILE_PX, TILE_PX, sx as f64, sy as f64, a.slots.grid.size as f64, f64::from(a.info.tops[r]),
-                        f64::from(lay.lift_px[i]) / TILE_PX, xf, yf, fn_, render::terrain_art::art_mat(g), fe, fs, fw,
+                        xf * TILE_PX, lay.top + yf * TILE_PX, TILE_PX, TILE_PX, sx as f64, sy as f64, a.slots.grid.size as f64, top,
+                        f64::from(lay.lift_px[i]) / TILE_PX, tx, ty, fn_, material, fe, fs, fw,
                     )
                 };
                 push(&mut self.art_inst);

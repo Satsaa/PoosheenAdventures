@@ -194,6 +194,9 @@ test('both lanes of the south waterfall cross all six face tiles and reach the l
 
 test('the four-lane fall keeps its downhill axis where the western lane turns into its neighbour',()=>{
   const {water:m,regions}=setup(defaults.seed),art=landscapeArt(m,regions),at=(x,y)=>y*m.w+x;
+  assert.notEqual(m.flow[at(68,88)],at(68,89),'the outer bank drains sideways to the channel');
+  for(let y=88;y<=90;y++) for(let x=68;x<=74;x++)
+    assert.equal(m.surfaceCurrent[at(x,y)],3,'all seven lanes of surface water run south');
   assert.equal(m.flow[at(71,98)],at(72,98),'the routing step is sideways');
   for(let y=92;y<100;y++) for(let x=71;x<=74;x++){
     const i=at(x,y);

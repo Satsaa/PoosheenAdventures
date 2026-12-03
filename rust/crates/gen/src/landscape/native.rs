@@ -118,6 +118,7 @@ impl Native {
         );
         // the geography's own regions and names, for inspecting it: the game's regions merge them
         layer.name_regions(self.geo.names);
+        layer.set_surface_current(self.geo.surface_current);
         layer.encode()
     }
 }

@@ -8,18 +8,23 @@
 //!
 //! One word, [`face_code`] (ART_FS unpacks it):
 //! - bits 0-3: which way the face looks out along the ground (1..=8, [`OUT`]; 0: no face)
-//! - bits 4-7: its run, toe to crest, in the units of `offset` (1..=[`MAX_RUN`])
-//! - bits 8-12: `offset + 4`: where the tile's north-west corner is in that run
-//! - bits 13-17: how many px of lift its crest is below the top storey of its tile (0..=31)
+//! - bit 4: its run minus one, toe to crest, in the units of `offset` (1..=[`MAX_RUN`])
+//! - bits 5-9: `offset + 4`: where the tile's north-west corner is in that run
+//! - bits 10-14: how many px of lift its crest is below the top storey of its tile (0..=31)
+//! - bits 15-23: the adjoining face at each triangle vertex (two edge ends, then centre)
 //!
 //! A texel of a face goes into the G-buffer (ART_FS writes it, LIGHT_FS and CASTBLIT_FS read it) as
 //! - `oT.b` bits 128 and 64 both set (128 alone is a built wall's face, 64 alone a fixture)
 //! - `oT.a`: `(out - 1) << 5 | crest drop in px`
 //! - `oE.a` high four bits: how far up the run the texel is, in halves ([`texel_face`])
+//! - `oE.r`: signed distance along the toe tangent in 1/48 tile units, biased by 128;
+//!   a waterfall instead uses RGB for its receiver height, direction and distance to landing.
 //!
 //! A toe line passes through corners of the tile grid (its strips are cut between whole tiles), so
 //! `dot(out, point)` is a whole number on it, and half a unit of the run is enough to say which.
 //! The functions below are the shaders' arithmetic, kept here so it can be checked without a GPU.
+
+use std::collections::BTreeMap;
 
 use pterrain::Sector;
 use shape::shape::lift_of;
@@ -45,7 +50,178 @@ pub fn face_code(s: &Sector, top: i32) -> u32 {
     if !(1..=MAX_RUN).contains(&s.depth) || !(0..32).contains(&offset) || !(0.0..32.0).contains(&drop) {
         return 0;
     }
-    (out as u32 + 1) | (s.depth as u32) << 4 | (offset as u32) << 8 | (drop as u32) << 13
+    (out as u32 + 1) | ((s.depth - 1) as u32) << 4 | (offset as u32) << 5 | (drop as u32) << 10
+}
+
+// Sector vertices in half tiles, clockwise around the tile and then its centre.
+const CORNERS: [(i32, i32); 4] = [(0, 0), (2, 0), (2, 2), (0, 2)];
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct FaceTile {
+    /// Face and mitre at each sector, from north clockwise.
+    pub sectors: [u32; 4],
+    /// Three bits per sector: distance along the tangent from the tile origin to the
+    /// start/end of the finite toe. Zero means the bound is beyond the tile's reach.
+    pub toe_min: u16,
+    pub toe_max: u16,
+}
+
+// The toe of a straight wall or a 45-degree wall is on the half-tile grid. Store the
+// intervals along each line where an upright face actually stands. A short diagonal
+// can extend past its toe at the crest; a triangular face can stand on a single point.
+type ToeLines = BTreeMap<(i32, i32, i32, i32), Vec<(i32, i32)>>;
+
+fn toe_lines(art: &crate::terrain_art::TerrainArt) -> ToeLines {
+    let w = art.layer().w();
+    let mut lines = ToeLines::new();
+    for i in 0..art.ids().len() {
+        let (x, y) = ((i % w) as i32, (i / w) as i32);
+        for (k, s) in art.layer().recipe(art.id(i)).tile.sectors.iter().enumerate() {
+            if !s.wall {
+                continue;
+            }
+            let mut range = (i32::MAX, i32::MIN);
+            for (u, v) in [CORNERS[k], CORNERS[(k + 1) % 4], (1, 1)] {
+                if 2 * s.offset + s.nx * u + s.ny * v == 0 {
+                    let along = s.ny * (x * 2 + u) - s.nx * (y * 2 + v);
+                    range = (range.0.min(along), range.1.max(along));
+                }
+            }
+            if range.0 <= range.1 {
+                lines.entry((s.level, s.nx, s.ny, s.offset - s.nx * x - s.ny * y)).or_default().push(range);
+            }
+        }
+    }
+    for ranges in lines.values_mut() {
+        ranges.sort_unstable();
+        let mut merged: Vec<(i32, i32)> = Vec::new();
+        for &(lo, hi) in ranges.iter() {
+            if let Some(last) = merged.last_mut().filter(|last| lo <= last.1) {
+                last.1 = last.1.max(hi);
+            } else {
+                merged.push((lo, hi));
+            }
+        }
+        *ranges = merged;
+    }
+    lines
+}
+
+/// Attach the direction and depth of the adjoining plane at each 45-degree mitre. The two
+/// faces then project the seam to the same toe and light it with the same bisector normal.
+/// This uses nine spare bits of each instance float. Recipes can occur beside different walls.
+pub fn joined_codes(art: &crate::terrain_art::TerrainArt) -> Vec<FaceTile> {
+    let layer = art.layer();
+    let w = layer.w();
+    let lines = toe_lines(art);
+    let plain: Vec<_> = (0..art.recipes()).map(|r| art.face_codes(r)).collect();
+    (0..art.ids().len())
+        .map(|i| {
+            let id = art.id(i);
+            let mut result = FaceTile { sectors: plain[id], ..Default::default() };
+            for (k, word) in result.sectors.iter_mut().enumerate().filter(|(_, word)| **word != 0) {
+                let face = layer.recipe(id).tile.sectors[k];
+                let tx = (i % w) as i32;
+                let ty = (i / w) as i32;
+                let line = (face.level, face.nx, face.ny, face.offset - face.nx * tx - face.ny * ty);
+                if let Some(parts) = lines.get(&line) {
+                    let origin = 2 * (face.ny * tx - face.nx * ty);
+                    let centre = origin + face.ny - face.nx;
+                    let &(lo, hi) = parts.iter().min_by_key(|&&(a, b)| (a - centre).max(centre - b).max(0)).unwrap();
+                    // Only a toe end within reach of this tile needs a bound. Ends of a whole
+                    // contour segment are tile corners, i.e. even in the half-tile coordinate.
+                    let lo = (lo - origin).div_euclid(2);
+                    let hi = (hi - origin + 1).div_euclid(2);
+                    if lo > -3 {
+                        result.toe_min |= ((lo.clamp(-2, 4) as i16 + 3) as u16) << (3 * k);
+                    }
+                    if hi < 4 {
+                        result.toe_max |= ((4 - hi.clamp(-3, 3)) as u16) << (3 * k);
+                    }
+                }
+                for (slot, (vx, vy)) in [CORNERS[k], CORNERS[(k + 1) % 4], (1, 1)].into_iter().enumerate() {
+                    let x = 2 * tx + vx;
+                    let y = 2 * ty + vy;
+                    let up = 2 * face.offset + face.nx * vx + face.ny * vy;
+                    // At a tile corner exactly two sectors of each incident tile touch this vertex.
+                    // At the tile centre all four meet. Only faces of the same storey can form a mitre.
+                    'incident: for oy in ((y - 1).div_euclid(2)).max(0)..=(y / 2).min(layer.h() as i32 - 1) {
+                        for ox in ((x - 1).div_euclid(2)).max(0)..=(x / 2).min(w as i32 - 1) {
+                            let local = (x - 2 * ox, y - 2 * oy);
+                            let tile = &layer.recipe(art.id(oy as usize * w + ox as usize)).tile;
+                            for (j, other) in tile.sectors.iter().enumerate() {
+                                if !other.wall
+                                    || face.level != other.level
+                                    || !(1..=MAX_RUN).contains(&other.depth)
+                                    || (local != (1, 1) && CORNERS[j] != local && CORNERS[(j + 1) % 4] != local)
+                                {
+                                    continue;
+                                }
+                                let cross = face.nx * other.ny - face.ny * other.nx;
+                                let dot = face.nx * other.nx + face.ny * other.ny;
+                                let along = 2 * other.offset + other.nx * local.0 + other.ny * local.1;
+                                if dot == 1 && cross.abs() == 1 && up * other.depth == along * face.depth {
+                                    let joint = 1 + (cross > 0) as u32 + 2 * (other.depth - 1) as u32;
+                                    *word |= joint << (15 + 3 * slot);
+                                    break 'incident;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            result
+        })
+        .collect()
+}
+
+/// A falling sheet is upright even where its footprint covers a flat shelf or a diagonal cliff.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Curtain {
+    pub dir: u8,
+    pub toe: u8,
+    pub high: u8,
+    pub low: u8,
+}
+
+/// Each connected sheet projects to its landing line. Cross-sections share a height from lip
+/// to landing, so two lanes entering the same sheet can start or end at different map rows.
+pub fn curtains(art: &crate::terrain_art::TerrainArt, directions: &[u8]) -> Vec<Curtain> {
+    let layer = art.layer();
+    let w = layer.w();
+    let mut result = vec![Curtain::default(); directions.len()];
+    pterrain::art::each_sheet(
+        w,
+        directions.len(),
+        |i| directions[i] != 0,
+        |sheet| {
+            let dir = directions[sheet[0]];
+            let (dx, dy) = [(0, -1), (1, 0), (0, 1), (-1, 0)][usize::from(dir - 1)];
+            let axis = |i: usize| (i % w) as i32 * dx + (i / w) as i32 * dy;
+            let (start, end) = sheet.iter().map(|&i| axis(i)).fold((i32::MAX, i32::MIN), |(lo, hi), row| (lo.min(row), hi.max(row)));
+            let mut lip: f64 = 0.0;
+            let mut landing = f64::INFINITY;
+            for &i in sheet {
+                let h = |sign: f64| layer.height_at(i, 0.5 + sign * f64::from(dx) * 0.499, 0.5 + sign * f64::from(dy) * 0.499);
+                if axis(i) == start {
+                    lip = lip.max(h(-1.0));
+                }
+                if axis(i) == end {
+                    landing = landing.min(h(1.0));
+                }
+            }
+            let height = |row: i32| {
+                let t = f64::from(row - start) / f64::from(end + 1 - start);
+                ((lip + (landing - lip) * t) * 32.0).round().clamp(0.0, 255.0) as u8
+            };
+            for &i in sheet {
+                let row = axis(i);
+                result[i] =
+                    Curtain { dir, toe: (end - row + dx.max(0) + dy.max(0)).clamp(0, 255) as u8, high: height(row), low: height(row + 1) };
+            }
+        },
+    );
+    result
 }
 
 /// which sector of its tile the point (u, v) in 0..1 is in (`pterrain`'s `surface_of`)
@@ -67,15 +243,14 @@ pub fn texel_face(code: u32, u: f64, v: f64) -> Option<(u8, u8)> {
         return None;
     }
     let (ox, oy) = OUT[out as usize - 1];
-    let up = f64::from((code >> 8 & 31) as i32 - 4) - f64::from(ox) * u - f64::from(oy) * v;
-    if up < 0.0 || up > f64::from(code >> 4 & 15) {
+    let up = f64::from((code >> 5 & 31) as i32 - 4) - f64::from(ox) * u - f64::from(oy) * v;
+    if up < 0.0 || up > f64::from(1 + (code >> 4 & 1)) {
         return None;
     }
-    Some((((out - 1) << 5 | code >> 13) as u8, (up * 2.0 + 0.5).floor() as u8))
+    Some((((out - 1) << 5 | (code >> 10 & 31)) as u8, (up * 2.0 + 0.5).floor() as u8))
 }
 
-/// LIGHT_FS: where a face's pixel drawn at world point (x, y) (tiles) stands: the point of its toe
-/// line straight out from it, and the way the face looks.
+/// LIGHT_FS's perpendicular projection before the mitre correction and finite toe bounds.
 pub fn toe_point(t_a: u8, e_hi: u8, x: f64, y: f64) -> ([f64; 2], (i32, i32)) {
     let (ox, oy) = OUT[(t_a >> 5) as usize];
     let (sx, sy) = (f64::from(ox), f64::from(oy));
@@ -185,6 +360,62 @@ mod tests {
     }
 
     #[test]
+    fn wisp_basin_concave_northwest_toe_ends_at_the_south_wall() {
+        let world = gen::index::generate_world("1pk9tes", None).unwrap();
+        let dim = world.dims.iter().find(|d| d.kind == pcore::types::DimKind::Overworld).unwrap();
+        let art = TerrainArt::of(dim).unwrap().unwrap();
+        let faces = joined_codes(&art);
+        // Find every shared wall triangle edge in the octagon. Both sides of a
+        // physical bend must encode each other at both ends, including the two
+        // unequal runs where a south diagonal meets a one-tile side face.
+        let mut edges = BTreeMap::new();
+        let mut turns = std::collections::BTreeSet::new();
+        for y in 72..81 {
+            for x in 26..34 {
+                let i = y * dim.w + x;
+                for (k, sector) in art.layer().recipe(art.id(i)).tile.sectors.iter().enumerate() {
+                    if !sector.wall {
+                        continue;
+                    }
+                    let word = faces[i].sectors[k];
+                    let points = [CORNERS[k], CORNERS[(k + 1) % 4], (1, 1)];
+                    for j in 0..3 {
+                        let corner = |slot: usize| {
+                            let (u, v) = points[slot];
+                            ((2 * x as i32 + u, 2 * y as i32 + v), (word >> (15 + 3 * slot)) & 7)
+                        };
+                        let (mut a, mut b) = (corner(j), corner((j + 1) % 3));
+                        if a.0 > b.0 {
+                            std::mem::swap(&mut a, &mut b);
+                        }
+                        let normal = (sector.nx, sector.ny);
+                        if let Some((other, depth, ends)) = edges.insert((a.0, b.0), (normal, sector.depth, [a.1, b.1])) {
+                            let cross = normal.0 * other.1 - normal.1 * other.0;
+                            if sector.nx * other.0 + sector.ny * other.1 != 1 || cross.abs() != 1 {
+                                continue;
+                            }
+                            assert_eq!([a.1, b.1], [1 + (cross > 0) as u32 + 2 * (depth - 1) as u32; 2]);
+                            assert_eq!(ends, [1 + (cross < 0) as u32 + 2 * (sector.depth - 1) as u32; 2]);
+                            turns.insert((normal.min(other), normal.max(other)));
+                        }
+                    }
+                }
+            }
+        }
+        assert_eq!(turns.len(), 8);
+        let elbow = [
+            (288, 72, [0, 1179894, 131318, 0]),
+            (585, 2340, [98513, 209, 786641, 884945]),
+            (1755, 1170, [1048790, 1179862, 131286, 214]),
+            (585, 2340, [98481, 177, 786609, 884913]),
+        ];
+        for (i, (min, max, sectors)) in elbow.into_iter().enumerate() {
+            let face = faces[(73 + i / 2) * dim.w + 28 + i % 2];
+            assert_eq!((face.toe_min, face.toe_max, face.sectors), (min, max, sectors));
+        }
+    }
+
+    #[test]
     fn a_face_that_does_not_fit_its_word_stays_a_ramp() {
         let s = Sector { wall: true, level: 1, nx: 0, ny: -1, offset: 0, depth: 1, ..Sector::default() };
         assert_ne!(face_code(&s, 1), 0);
@@ -203,10 +434,10 @@ mod tests {
     #[test]
     fn the_word_of_the_lighting_check() {
         let s = Sector { wall: true, level: 1, nx: 0, ny: -1, offset: 1, depth: 1, ..Sector::default() };
-        assert_eq!(face_code(&s, 1), 1297);
+        assert_eq!(face_code(&s, 1), 161);
         // the crest (v = 0) is two halves of a tile up the run, the toe (v = 1) none; no drop, way out 1
-        assert_eq!(texel_face(1297, 0.5, 1.0 / 32.0), Some((0, 2)));
-        assert_eq!(texel_face(1297, 0.5, 31.0 / 32.0), Some((0, 0)));
+        assert_eq!(texel_face(161, 0.5, 1.0 / 32.0), Some((0, 2)));
+        assert_eq!(texel_face(161, 0.5, 31.0 / 32.0), Some((0, 0)));
     }
 
     #[test]

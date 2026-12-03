@@ -136,8 +136,14 @@ pub(crate) enum AimPick {
     Entered(MapObject),
 }
 
-pub(crate) struct FlowerFlight {
-    pub crossing: Crossing,
+#[derive(PartialEq)]
+pub(crate) enum Travel {
+    Aimed(Crossing),
+    Waterfall(Vec<(f64, f64)>),
+}
+
+pub(crate) struct PlayerFlight {
+    pub travel: Travel,
     pub from: (f64, f64),
     pub to: (f64, f64),
     pub start: f64,
@@ -151,7 +157,7 @@ pub(crate) struct Aim {
 
 pub(crate) struct St {
     pub aim: Option<Aim>,
-    pub flight: Option<FlowerFlight>,
+    pub flight: Option<PlayerFlight>,
     pub world: Option<Rc<World>>,
     /// index of the current dimension in `world.dims`
     pub dim: Option<usize>,

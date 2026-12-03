@@ -399,6 +399,8 @@ impl App {
         let flower = o.is_launch_flower();
         let go = if flower {
             "<button type=\"button\" class=\"btn small primary go\">Burrow into flower</button>"
+        } else if o.to.is_some() && render::water::is_waterfall(o) {
+            "<button type=\"button\" class=\"btn small primary go\">Descend waterfall</button>"
         } else if o.to.is_some() { "<button type=\"button\" class=\"btn small primary go\">Go through</button>" } else { "" };
         let origin = flower.then(|| self.map.player_hook_origin((o.x, o.y))).flatten();
         let hook = if origin.is_some() {
@@ -438,10 +440,12 @@ impl App {
         }
         if let (false, Ok(Some(b)), Some(to)) = (flower, self.info.query_selector(".go"), o.to.clone()) {
             let me = self.me.clone();
+            let fall = render::water::is_waterfall(o).then_some((o.x, o.y));
             dom::listen(&b, "click", move |_| {
                 let Some(a) = me.upgrade() else { return };
                 a.hide_info();
-                a.show_dim(&to.dim, Some((to.x, to.y, None)));
+                if let Some(from) = fall { a.map.descend_waterfall(from, (to.x, to.y)); }
+                else { a.show_dim(&to.dim, Some((to.x, to.y, None))); }
             });
         }
         let dim_id = self.dim_id.borrow().clone();

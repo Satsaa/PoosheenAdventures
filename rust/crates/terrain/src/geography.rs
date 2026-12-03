@@ -24,6 +24,8 @@ pub struct Geography {
     pub water: Vec<u8>,
     /// the tile the current leads to from a river or waterfall tile, or -1
     pub flow: Vec<i32>,
+    /// Eight-way centreline tangents inherited by widened surface water.
+    pub surface_current: Vec<u8>,
     /// 1 where an enclosed basin's whole floor holds a pond
     pub basin_floor: Vec<u8>,
     /// the region of every tile, an index into `biomes` and `names`
@@ -50,6 +52,7 @@ pub fn generate(seed: u32, scene: &Scene, sectors: &[[Sector; 4]], opt: &Options
         bed: map.bed,
         water: map.water,
         flow: map.flow,
+        surface_current: map.surface_current,
         basin_floor: map.basin_floor,
         shelves: map.shelves,
         sources: map.sources,

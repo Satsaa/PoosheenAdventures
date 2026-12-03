@@ -80,7 +80,7 @@ try {
       if (state?.art && instances) {
         for (let i = 0; i < args[3]; i++) {
           const j = i * 16;
-          if (instances[j+9] !== tile.x || instances[j+10] !== tile.y) continue;
+          if ((instances[j+9] & 4095) !== tile.x || (instances[j+10] & 4095) !== tile.y) continue;
           const x = Math.round(instances[j] * state.uK[0] + state.uOff[0]);
           const y = Math.round(instances[j+1] * state.uK[0] + state.uOff[1]);
           const x0 = Math.max(0, x), y0 = Math.max(0, y);

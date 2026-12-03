@@ -76,6 +76,8 @@ pub struct Art {
     /// Materials of the 3x3 neighbourhood, row by row (clamped at the map's edge).
     pub edges: [u8; 9],
     pub dir: u8,
+    /// Tile coordinates modulo 16 for seamless water features (zero on uniform ground).
+    pub pattern: u8,
     pub pool: u32,
     pub impact: u8,
     pub bank: u8,
@@ -112,7 +114,7 @@ pub struct Map<'a> {
 }
 
 /// Visit each edge-connected body of falling water once, with its rows and lanes together.
-pub(super) fn each_sheet(w: usize, n: usize, falls: impl Fn(usize) -> bool, mut visit: impl FnMut(&[usize])) {
+pub fn each_sheet(w: usize, n: usize, falls: impl Fn(usize) -> bool, mut visit: impl FnMut(&[usize])) {
     let mut seen = vec![false; n];
     let mut sheet = Vec::new();
     for start in 0..n {
@@ -188,7 +190,7 @@ fn waterfall_sheets(map: &Map, flat: &[bool], bed: &[f32]) -> (Vec<u8>, Vec<u8>)
 }
 
 /// The playground's recipe key: edges, boundary, direction (wet only), pool, impact, tint.
-type ArtKey = ([u8; 9], u8, u8, u32, u8, i64);
+type ArtKey = ([u8; 9], u8, u8, u32, u8, i64, u8);
 
 const OFFSETS: [[i64; 2]; 9] = [[-1, -1], [0, -1], [1, -1], [-1, 0], [0, 0], [1, 0], [-1, 1], [0, 1], [1, 1]];
 
@@ -217,7 +219,11 @@ pub fn landscape_art(map: &Map) -> Vec<Art> {
             }
         }
         let delta = map.flow[i] as i64 - i as i64;
-        let dir = if sheets[i] != 0 { sheets[i] } else if map.flow[i] < 0 { 0 }
+        let near_fall = || OFFSETS.iter().find_map(|&[dx, dy]| {
+            let index = ((y + dy).clamp(0, h as i64 - 1) * w as i64 + (x + dx).clamp(0, w as i64 - 1)) as usize;
+            (sheets[index] != 0).then_some(sheets[index])
+        }).unwrap_or(0);
+        let dir = if !wet(center) && edges.contains(&water::FALLS) { near_fall() } else if sheets[i] != 0 { sheets[i] } else if map.flow[i] < 0 { 0 }
             else if delta == w as i64 { 2 } else if delta == -(w as i64) { 4 } else if delta == 1 { 1 } else { 3 };
         let adj = neighbours(i, w, n);
         // Flat sectors of a diagonal toe belong to the lake at that elevation.
@@ -234,10 +240,13 @@ pub fn landscape_art(map: &Map) -> Vec<Art> {
         // keeps them visible on the whole-map Regions view at low zoom; it is
         // part of the playground's recipe key, so it is kept here.
         let tint = if wet(center) { 0 } else { ((map.regions[i] * 7) % 11) as i64 - 5 };
-        let key = (edges, boundary, if wet(center) { dir } else { 0 }, pool, impact, tint);
+        let varied = edges.contains(&water::ROCKS) || wet(center) && edges.iter().any(|&m| wet(m) && m != center && m != water::FALLS);
+        let pattern = if varied { ((x & 15) | ((y & 15) << 4)) as u8 } else { 0 };
+        let key = (edges, boundary, if wet(center) || edges.contains(&water::FALLS) { dir } else { 0 }, pool, impact, tint, pattern);
         let art = *catalog.entry(key).or_insert_with(|| Art {
             edges,
             dir,
+            pattern,
             pool,
             impact,
             bank: edges.iter().copied().find(|&c| !wet(c)).unwrap_or(LAND_START),
@@ -263,6 +272,8 @@ pub mod info {
     /// Fast surface current and the edge where a waterfall lands.
     pub const RAPIDS: u8 = 5;
     pub const IMPACT: u8 = 6;
+    /// Walkable ground over a height change; its texel keeps the physical slope.
+    pub const SLOPE: u8 = 7;
     /// steps of a storey in a texel's height
     pub const STEPS: i32 = 32;
     /// Two bytes per texel: the storey under it, then its class (top 3 bits) and how far above that
@@ -297,6 +308,140 @@ fn cached_shore_noise(size: usize) -> Option<&'static [f64]> {
     }).collect()))
 }
 
+/// At the centres of three successive rows, find where water meets rock on each bank.
+/// Interpolating bank positions between the rows cuts real diagonal tile pieces when a lane
+/// ends. The same edge can pass through the adjoining dry cliff tile. Open water at a lip
+/// or foot does not pull the banks apart.
+#[derive(Clone, Copy)]
+struct SheetBanks {
+    rows: [(f64, f64); 3],
+    vertical: bool,
+}
+
+impl SheetBanks {
+    fn new(edges: &[u8; 9], dir: u8) -> Option<Self> {
+        if dir == 0 || !edges.contains(&water::FALLS) {
+            return None;
+        }
+        let vertical = matches!(dir, 2 | 4);
+        let (along, across) = if vertical { (3, 1) } else { (1, 3) };
+        let row = |r: usize| {
+            let at = 4isize + (r as isize - 1) * along;
+            let cells = [-1, 0, 1].map(|d| edges[(at + d * across) as usize]);
+            let first = cells.iter().position(|&m| m == water::FALLS)?;
+            let last = cells.iter().rposition(|&m| m == water::FALLS)?;
+            if first == 0 && last == 2 && !wet(cells[1]) {
+                return None;
+            }
+            let left = if first == 0 || wet(cells[first - 1]) { -1.0 } else { first as f64 - 1.0 };
+            let right = if last == 2 || wet(cells[last + 1]) { 2.0 } else { last as f64 };
+            Some((left, right))
+        };
+        let mid = row(1)?;
+        Some(Self { rows: [row(0).unwrap_or(mid), mid, row(2).unwrap_or(mid)], vertical })
+    }
+
+    fn distance(self, u: f64, v: f64, along: f64, height: f64) -> f64 {
+        let (side, row) = if self.vertical { (u, v) } else { (v, u) };
+        let (a, b) = if row < 0.5 { (self.rows[0], self.rows[1]) } else { (self.rows[1], self.rows[2]) };
+        let f = if row < 0.5 { row + 0.5 } else { row - 0.5 };
+        let edge = (side - blend(a.0, b.0, f)).min(blend(a.1, b.1, f) - side);
+        if edge > 0.25 {
+            return edge;
+        }
+        let tau = PI * 2.0;
+        edge - (0.057 + 0.033 * libm::sin(tau * along + 4.3 * height) + 0.018 * libm::cos(2.0 * tau * along - 2.7 * height))
+    }
+}
+
+/// Stones are scattered from lattice cells in world space. A neighbouring cell samples
+/// the same stone at its own texels, even when a large boulder straddles the boundary.
+#[derive(Clone, Copy)]
+struct Rock {
+    x: f64,
+    y: f64,
+    rx: f64,
+    ry: f64,
+    slant: f64,
+}
+
+fn scatter_rocks(edges: &[u8; 9], pattern: u8) -> Vec<Rock> {
+    let mut rocks = Vec::new();
+    for (k, &[ox, oy]) in OFFSETS.iter().enumerate() {
+        if edges[k] != water::ROCKS {
+            continue;
+        }
+        let x = (i64::from(pattern & 15) + ox) & 15;
+        let y = (i64::from(pattern >> 4) + oy) & 15;
+        let mut state = ((x + 16 * y + 1) as u32).wrapping_mul(0x9e3779b9);
+        let mut unit = || {
+            state ^= state << 13;
+            state ^= state >> 17;
+            state ^= state << 5;
+            f64::from(state >> 8) / 16777216.0
+        };
+        let count = (unit() * 2.7) as usize;
+        for _ in 0..count {
+            let cx = ox as f64 + unit();
+            let cy = oy as f64 + unit();
+            let rx = 0.08 + 0.16 * unit();
+            let ry = rx * (0.48 + 0.38 * unit());
+            let slant = (unit() - 0.5) * 0.6;
+            if cx + 1.4 * rx >= 0.0 && cx - 1.4 * rx <= 1.0 && cy + ry >= 0.0 && cy - ry <= 1.0 {
+                rocks.push(Rock { x: cx, y: cy, rx, ry, slant });
+            }
+        }
+    }
+    rocks
+}
+
+fn rock_tone(rocks: &[Rock], u: f64, v: f64) -> Option<f64> {
+    for s in rocks {
+        let dy = (v - s.y) / s.ry;
+        let dx = (u - s.x) / s.rx + dy * s.slant;
+        if dx * dx + dy * dy + 0.16 * dx.abs() < 1.0 {
+            return Some(if dy + 0.24 * dx < -0.22 {
+                43.0
+            } else if dx - dy > 0.37 {
+                -21.0
+            } else {
+                -43.0
+            });
+        }
+    }
+    None
+}
+
+// Baked boundaries between flat water materials. Warp the sampling point in world space,
+// then combine weights for equal kinds. This rounds the corner of an inlet and the game
+// shades each side using the material of that texel.
+fn water_material(edges: &[u8; 9], pattern: u8, u: f64, v: f64, noise: f64) -> (u8, bool) {
+    let tau = 2.0 * PI;
+    let x = f64::from(pattern & 15) + u;
+    let y = f64::from(pattern >> 4) + v;
+    let a = u - 0.5 + 0.16 * libm::sin(tau * y / 4.0) + 0.045 * noise;
+    let b = v - 0.5 + 0.14 * libm::sin(tau * x / 4.0) - 0.036 * noise;
+    let (ix, iy) = (if a < 0.0 { -1 } else { 1 }, if b < 0.0 { -3 } else { 3 });
+    let (a, b) = (a.abs(), b.abs());
+    let mut weights = [0.0; 8];
+    let mut total = 0.0;
+    for (i, weight) in [(4, (1.0 - a) * (1.0 - b)), (4 + ix, a * (1.0 - b)), (4 + iy, (1.0 - a) * b), (4 + ix + iy, a * b)] {
+        let m = edges[i as usize];
+        if wet(m) && m != water::FALLS {
+            weights[m as usize] += weight;
+            total += weight;
+        }
+    }
+    let mut best = 0;
+    for m in 1..8 {
+        if weights[m] > weights[best] {
+            best = m;
+        }
+    }
+    let sea = weights[water::OCEAN as usize];
+    (best as u8, sea > 0.0 && (2.0 * sea - total).abs() < 0.085 * total)
+}
+
 /// `paintLandscape(pixels, size, tile, art, view, overlay)`. Bake the
 /// intersecting shore into the same square as its terrain. Corners use the four
 /// incident tile centers, so both sides agree on the waterline.
@@ -307,6 +452,9 @@ pub fn paint_landscape(pixels: &mut [u8], mut out: Option<&mut [u8]>, size: usiz
     let center = edges[4];
     let tau = PI * 2.0;
     let terrain = view == View::Terrain;
+    let banks = if !wet(center) || center == water::FALLS { SheetBanks::new(&edges, art.dir) } else { None };
+    let rocks = scatter_rocks(&edges, art.pattern);
+    let transitions = wet(center) && center != water::FALLS && edges.iter().any(|&m| wet(m) && m != center && m != water::FALLS);
     let offsets = if view == View::Regions { None } else { cached_shore_noise(size) };
     for y in 0..size {
         for x in 0..size {
@@ -356,19 +504,14 @@ pub fn paint_landscape(pixels: &mut [u8], mut out: Option<&mut [u8]>, size: usiz
             let line = 0.495 + 0.045 * noise;
             let pooled = if wall { floor_on_wall && band < 8 && art.pool & bit(s.level - 1) != 0 } else { art.pool & bit(s.level) != 0 };
             let along = match art.dir { 2 => v, 3 => 1.0 - u, 4 => 1.0 - v, _ => u };
-            let vertical = matches!(art.dir, 2 | 4);
-            let bank = if center == water::FALLS && !wet(if vertical { horiz } else { vert }) {
-                // Expose a sliver of the underlying cliff beside the sheet. The face height is
-                // continuous between storeys, so the irregular wet margin meets the next tile.
-                let inset = 0.057 + 0.033 * libm::sin(tau * along + 4.3 * height) + 0.018 * libm::cos(2.0 * tau * along - 2.7 * height);
-                0.5 - (if vertical { dx } else { dy }) - inset
-            } else { 1.0 };
-            let watered = pooled || (bank >= 0.0 && shore >= line && (!wall || center == water::FALLS));
+            let bank = banks.map_or(-1.0, |b| b.distance(u, v, along, height));
+            let sheet = banks.is_some() && bank >= 0.0 && (center == water::FALLS || wall);
+            let surface = center != water::FALLS && shore >= line && !wall;
+            let watered = pooled || sheet || surface;
             if watered {
-                let water = if pooled {
-                    water::POND
-                } else if wet(center) {
-                    center
+                let (material, surf) = if transitions { water_material(&edges, art.pattern, u, v, noise) } else { (center, false) };
+                let water = if pooled { water::POND } else if sheet { water::FALLS } else if wet(material) {
+                    material
                 } else {
                     [horiz, vert, corner].into_iter().find(|&c| wet(c)).expect("a shore has water")
                 };
@@ -384,7 +527,7 @@ pub fn paint_landscape(pixels: &mut [u8], mut out: Option<&mut [u8]>, size: usiz
                 // Water bakes flat, in its colour: its swell, ripples and current are drawn where
                 // the scene is lit, in the world's own terms, so they run on from tile to tile
                 // whichever way each tile's water flows. Only the lip and plunge are baked.
-                let mut tone: f64 = 0.0;
+                let mut tone: f64 = if surf { 21.0 } else { 0.0 };
                 if water == water::FALLS {
                     let above = edges[[4, 3, 1, 5, 7][art.dir as usize]];
                     if wet(above) && above != water::FALLS {
@@ -410,8 +553,8 @@ pub fn paint_landscape(pixels: &mut [u8], mut out: Option<&mut [u8]>, size: usiz
                         tone += if from < reach * 0.45 { 74.0 } else { 48.0 };
                     }
                 }
-                if water == water::ROCKS && (u - 0.48) * (u - 0.48) / 0.052 + (v - 0.57) * (v - 0.57) / 0.027 < 1.0 {
-                    tone = if v < 0.53 { 43.0 } else { -39.0 };
+                if !rocks.is_empty() && water != water::FALLS && !pooled {
+                    if let Some(t) = rock_tone(&rocks, u, v) { tone = t; }
                 }
                 if water == water::HOLE {
                     tone -= 24.0 * crate::js::max(0.0, 1.0 - 2.0 * hypot(u - 0.5, v - 0.5));
@@ -474,7 +617,7 @@ mod tests {
     }
 
     fn art(edges: [u8; 9], dir: u8) -> Art {
-        Art { edges, dir, pool: 0, impact: 0, bank: LAND_START, has_water: true, boundary: 0, tint: 0 }
+        Art { edges, dir, pattern: 0, pool: 0, impact: 0, bank: LAND_START, has_water: true, boundary: 0, tint: 0 }
     }
 
     /// The way a tile's water runs is drawn where the scene is lit, across tiles. Baked into the
@@ -517,7 +660,7 @@ mod tests {
         lip[..3].fill(water::POND);
         let (lip, inside) = (painted(&art(lip, 2)), painted(&art([water::FALLS; 9], 2)));
         assert_eq!(row(&lip, 0), vec![clamp8((falls[0] + pond[0]) / 2.0 + 36.0); 16], "a lip under the pond, the pond's colour running into it");
-        assert!(inside.chunks_exact(4).all(|p| p[..3] == falls.map(clamp8)), "interior bakes uniformly for the continuous shader");
+        assert!(inside.as_chunks::<4>().0.iter().all(|p| p[..3] == falls.map(clamp8)), "interior bakes uniformly for the continuous shader");
         assert_eq!(row(&lip, 15), row(&inside, 15), "and below the lip");
         // the river the fall lands in from the north
         let mut land = art([water::RIVER; 9], 2);
@@ -544,6 +687,73 @@ mod tests {
         assert_eq!(Layer::decode(&legacy).unwrap().fall_directions(), [3, 3, 3, 0]);
         layer.recipes[i].art.dir = 7;
         assert!(Layer::decode(&layer.encode()).is_err());
+    }
+
+    #[test]
+    fn rocky_water_varies_and_rocks_cross_tile_edges() {
+        let edges = [water::ROCKS; 9];
+        let mut shapes = std::collections::BTreeSet::new();
+        let mut cross_edge = 0;
+        for y in 1..8 {
+            for x in 1..8 {
+                let pattern = (y << 4) + x;
+                let here = scatter_rocks(&edges, pattern);
+                let next = scatter_rocks(&edges, pattern + 1);
+                let mut shape = vec![];
+                for row in 0..32 {
+                    let v = (row as f64 + 0.5) / 32.0;
+                    let a = rock_tone(&here, 1.0, v);
+                    let b = rock_tone(&next, 0.0, v);
+                    assert_eq!(a, b, "a boulder must continue across ({x},{y})");
+                    cross_edge += usize::from(a.is_some());
+                    for column in 0..32 {
+                        shape.push(rock_tone(&here, (column as f64 + 0.5) / 32.0, v).is_some());
+                    }
+                }
+                shapes.insert(shape);
+            }
+        }
+        assert!(shapes.len() > 25 && cross_edge > 30, "variety {} and edge pixels {cross_edge}", shapes.len());
+    }
+
+    #[test]
+    fn mouth_and_rapids_cross_the_grid_at_their_shared_material_contour() {
+        for other in [water::OCEAN, water::RAPIDS] {
+            let here = [water::RIVER,water::RIVER,other, water::RIVER,water::RIVER,other, water::RIVER,water::RIVER,other];
+            let next = [water::RIVER,other,other, water::RIVER,other,other, water::RIVER,other,other];
+            let mut inside = [false; 2];
+            for y in 0..4 {
+                for j in 0..32 {
+                    let v = (j as f64 + 0.5) / 32.0;
+                    let a = water_material(&here, y*16, 1.0, v, shore_noise(1.0,v));
+                    let b = water_material(&next, y*16+1, 0.0, v, shore_noise(0.0,v));
+                    assert_eq!(a, b, "both recipes must agree at the shore");
+                    inside[usize::from(a.0 == other)] = true;
+                }
+            }
+            assert_eq!(inside, [true; 2], "the transition warps onto both sides of the grid");
+        }
+    }
+
+    #[test]
+    fn current_round_trips_with_and_without_region_names() {
+        use super::super::Layer;
+        let scene = crate::Scene { w: 1, h: 4, contours: vec![], local_terraces: false };
+        let mut layer = Layer::new(1, 4, crate::geometry::compile(&scene),
+            &[water::RIVER; 4], &[1, 2, 3, -1], &[0; 4], &[0; 4], &[0; 4]);
+        assert!(Layer::decode(&layer.encode()).unwrap().surface_current().is_empty());
+        layer.set_surface_current(vec![3,3,6,2]);
+        layer.name_regions(vec!["Brook".to_owned()]);
+        let bytes = layer.encode();
+        assert_eq!(&bytes[..4], b"PTL5");
+        let decoded = Layer::decode(&bytes).unwrap();
+        assert_eq!(decoded.surface_current(), [3,3,6,2]);
+        assert_eq!(decoded.region(1), Some((0, Some("Brook"))));
+        layer.clear_regions();
+        let mut bytes = layer.encode();
+        assert_eq!(Layer::decode(&bytes).unwrap().surface_current(), [3,3,6,2]);
+        *bytes.last_mut().unwrap() = 9;
+        assert!(Layer::decode(&bytes).is_err());
     }
 
     #[test]

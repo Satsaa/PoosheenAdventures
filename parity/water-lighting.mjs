@@ -48,6 +48,33 @@ try {
       }
       return loc;
     };
+    if (cascade) {
+      // Read the actual sampler used by LIGHT_FS on this draw. The bank links in
+      // the gameplay graph point inward, but all seven visible currents run south.
+      const draw = gl.drawArrays;
+      gl.drawArrays = function (...args) {
+        const result = draw.apply(this, args);
+        if (!window.requestWaterCurrent) return result;
+        const program = this.getParameter(this.CURRENT_PROGRAM);
+        if (!program || programs.get(program) !== window.lightingCamera) return result;
+        const unit = this.getUniform(program, lookup.call(this, program, 'uMask'));
+        const previousUnit = this.getParameter(this.ACTIVE_TEXTURE);
+        this.activeTexture(this.TEXTURE0 + unit);
+        const mask = this.getParameter(this.TEXTURE_BINDING_2D);
+        this.activeTexture(previousUnit);
+        const previous = this.getParameter(this.READ_FRAMEBUFFER_BINDING);
+        const framebuffer = this.createFramebuffer();
+        this.bindFramebuffer(this.READ_FRAMEBUFFER, framebuffer);
+        this.framebufferTexture2D(this.READ_FRAMEBUFFER, this.COLOR_ATTACHMENT0, this.TEXTURE_2D, mask, 0);
+        const bytes = new Uint8Array(7 * 3 * 4);
+        this.readPixels(68, 88, 7, 3, this.RGBA, this.UNSIGNED_BYTE, bytes);
+        this.bindFramebuffer(this.READ_FRAMEBUFFER, previous);
+        this.deleteFramebuffer(framebuffer);
+        window.waterCurrent = Array.from({length: 21}, (_, i) => [bytes[4*i+2] & 15, bytes[4*i+3]]);
+        window.requestWaterCurrent = false;
+        return result;
+      };
+    }
     for (const method of ['uniform1f', 'uniform2f']) {
       const original = gl[method];
       gl[method] = function (loc, ...args) {
@@ -188,6 +215,28 @@ try {
       metrics.quarterTile < 8 || metrics.halfTile > metrics.quarterTile * 0.5,
       'periodic high-contrast arcs across rapids',
     );
+  }
+  if (cascade) {
+    await page.evaluate(() => { window.requestWaterCurrent = true; });
+    await page.waitForFunction(() => window.waterCurrent);
+    const current = await page.evaluate(() => window.waterCurrent);
+    assert.deepEqual(current, Array.from({length: 21}, () => [3, 3]), 'south-running water across the full width in the lighting sampler');
+    // Use the ordinary map interaction to descend all four storeys. The landing
+    // must be on the pool, even though its receiving edge is one tile narrower.
+    await page.addStyleTag({content: '#info:not([hidden]){display:block!important;position:fixed;top:8px;left:8px;z-index:50001;background:#141824}'});
+    const descend = page.getByRole('button', {name: 'Descend waterfall'});
+    for (let x = 71; x <= 74; x++) {
+      await page.mouse.click(c.w / 2 + (x + 0.5 - c.x) * c.scale,
+                            c.h / 2 + (91.5 - c.y) * c.scale);
+      if (await descend.isVisible()) break;
+    }
+    await descend.click({timeout: 3000});
+    await page.waitForFunction(() => {
+      const u = window.lightingCamera, k = 16 * u.uK[0];
+      const x = (u.uIS[0] / 2 - u.uOff[0]) / k;
+      const y = ((u.uIS[1] / 2 - u.uOff[1]) / u.uK[0] - u.uTop[0]) / 16;
+      return x >= 72.4 && x <= 74.6 && Math.abs(y - 100.5) < 0.1;
+    }, null, {timeout: 10000});
   }
   assert.deepEqual(errors, []);
 } finally {

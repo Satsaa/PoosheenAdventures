@@ -1,8 +1,8 @@
 //! The compact byte form of a [`Layer`]: a header, the distinct recipes, then
-//! one varint recipe id per cell. Two optional tails follow: the geography's
-//! regions (PTL4: names, then each cell's region id run-length coded) and the
-//! far-view overview (PTL3, or after the regions in PTL4). Neither is part of a
-//! recipe, so neither adds textures. PTL2 and PTL3 layers still decode. Small integers are LEB128 varints (zigzag
+//! one varint recipe id per cell. PTL5 optionally stores geography regions and
+//! carries the run-length coded surface currents before the regions and overview.
+//! PTL4 carries regions, PTL3 an overview, and PTL2 only tile recipes and IDs.
+//! None of the per-cell metadata adds textures. Small integers are LEB128 varints (zigzag
 //! when signed); a contact's numbers are integers in practice and are written
 //! as such, with an exact fallback for any other value.
 use super::{Art, Layer, Recipe, Regions};
@@ -47,7 +47,8 @@ pub fn write_recipe(out: &mut Vec<u8>, r: &Recipe) {
     for s in &t.sectors {
         sector(out, s);
     }
-    out.push((t.low == Ground::Sand) as u8 | (t.variant & 3) << 1 | (t.corners & 15) << 3);
+    out.push((t.low == Ground::Sand) as u8 | (t.variant & 3) << 1 | (t.corners & 15) << 3 | (u8::from(r.opening != 0) << 7));
+    if r.opening != 0 { uvar(out, u64::from(r.opening)); }
     uvar(out, t.contacts.len() as u64);
     for c in &t.contacts {
         out.push(c.axis);
@@ -67,15 +68,20 @@ pub fn write_recipe(out: &mut Vec<u8>, r: &Recipe) {
     out.extend_from_slice(&a.edges);
     out.push(a.dir | a.impact << 3 | (a.has_water as u8) << 7);
     uvar(out, a.pool as u64);
-    out.push(a.bank);
+    out.push(a.bank | if a.pattern != 0 { 128 } else { 0 });
+    if a.pattern != 0 { out.push(a.pattern); }
     out.push((a.boundary & 15) | ((a.tint + 5) as u8) << 4);
 }
 
 pub fn encode(layer: &Layer) -> Vec<u8> {
-    let magic = match (&layer.regions, layer.overview.is_empty()) {
-        (Some(_), _) => b"PTL4",
-        (None, true) => MAGIC,
-        (None, false) => b"PTL3",
+    let magic = if !layer.surface_current.is_empty() {
+        b"PTL5"
+    } else {
+        match (&layer.regions, layer.overview.is_empty()) {
+            (Some(_), _) => b"PTL4",
+            (None, true) => MAGIC,
+            (None, false) => b"PTL3",
+        }
     };
     let mut out = magic.to_vec();
     uvar(&mut out, layer.w as u64);
@@ -86,6 +92,15 @@ pub fn encode(layer: &Layer) -> Vec<u8> {
     }
     for &id in &layer.ids {
         uvar(&mut out, id as u64);
+    }
+    if !layer.surface_current.is_empty() {
+        out.push(layer.regions.is_some() as u8);
+        let mut cells = layer.surface_current.iter().peekable();
+        while let Some(&v) = cells.next() {
+            let mut run = 1u64;
+            while cells.next_if_eq(&&v).is_some() { run += 1; }
+            uvar(&mut out, ((run - 1) << 4) | u64::from(v));
+        }
     }
     if let Some(r) = &layer.regions {
         uvar(&mut out, r.names.len() as u64);
@@ -200,6 +215,7 @@ impl Reader<'_> {
     fn recipe(&mut self) -> Result<Recipe, String> {
         let sectors = [self.sector()?, self.sector()?, self.sector()?, self.sector()?];
         let packed = self.byte()?;
+        let opening = if packed & 128 != 0 { self.len(511)? as u16 } else { 0 };
         let mut tile = Tile {
             sectors,
             low: if packed & 1 != 0 { Ground::Sand } else { Ground::Grass },
@@ -235,7 +251,10 @@ impl Reader<'_> {
         }
         let packed = self.byte()?;
         let pool = u32::try_from(self.uvar()?).map_err(|_| "terrain layer: pool out of range".to_string())?;
-        let bank = self.byte()?;
+        let bank_byte = self.byte()?;
+        let bank = bank_byte & 127;
+        if !(super::LAND_START..super::LAND_START + 8).contains(&bank) { return Err("terrain layer: invalid bank material".into()); }
+        let pattern = if bank_byte & 128 != 0 { self.byte()? } else { 0 };
         let regions = self.byte()?;
         let tint = (regions >> 4) as i8 - 5;
         if tint > 5 {
@@ -244,15 +263,16 @@ impl Reader<'_> {
         if packed & 7 > 4 {
             return Err("terrain layer: water direction out of range".into());
         }
-        let art = Art { edges, dir: packed & 7, impact: packed >> 3 & 15, has_water: packed & 128 != 0, pool, bank, boundary: regions & 15, tint };
-        Ok(Recipe { tile, art })
+        let art = Art { edges, pattern, dir: packed & 7, impact: packed >> 3 & 15, has_water: packed & 128 != 0, pool, bank, boundary: regions & 15, tint };
+        Ok(Recipe { tile, art, opening })
     }
 }
 
 pub fn decode(bytes: &[u8]) -> Result<Layer, String> {
-    let with_regions = bytes.starts_with(b"PTL4");
+    let with_current = bytes.starts_with(b"PTL5");
+    let mut with_regions = bytes.starts_with(b"PTL4");
     let has_preview = bytes.starts_with(b"PTL3");
-    if !has_preview && !with_regions && !bytes.starts_with(MAGIC) {
+    if !with_current && !has_preview && !with_regions && !bytes.starts_with(MAGIC) {
         return Err("terrain layer: not a terrain layer".into());
     }
     let mut r = Reader { bytes, at: 4 };
@@ -272,9 +292,23 @@ pub fn decode(bytes: &[u8]) -> Result<Layer, String> {
         }
         ids.push(id as u32);
     }
+    let mut surface_current = Vec::new();
+    if with_current {
+        with_regions = match r.byte()? { 0 => false, 1 => true, _ => return Err("terrain layer: invalid region flag".into()) };
+        surface_current.reserve_exact(cells);
+        while surface_current.len() < cells {
+            let packed = r.uvar()?;
+            let dir = (packed & 15) as u8;
+            let run = 1 + (packed >> 4);
+            if dir > 8 || run > (cells - surface_current.len()) as u64 {
+                return Err("terrain layer: invalid surface current".into());
+            }
+            surface_current.resize(surface_current.len() + run as usize, dir);
+        }
+    }
     let regions = if with_regions { Some(r.regions(cells)?) } else { None };
-    // PTL4's overview is there when anything is left
-    let has_preview = has_preview || (with_regions && r.left() != 0);
+    // A region or current layer has an overview when bytes remain.
+    let has_preview = has_preview || ((with_regions || with_current) && r.left() != 0);
     let overview = if has_preview {
         let expected = count.checked_mul(4 * 4 * 3).ok_or("terrain layer: overview too large")?;
         if expected != r.left() {
@@ -289,5 +323,5 @@ pub fn decode(bytes: &[u8]) -> Result<Layer, String> {
     if r.left() != 0 {
         return Err(format!("terrain layer: {} trailing bytes", r.left()));
     }
-    Ok(Layer { w, h, ids, recipes, overview, regions })
+    Ok(Layer { w, h, ids, recipes, overview, surface_current, regions })
 }

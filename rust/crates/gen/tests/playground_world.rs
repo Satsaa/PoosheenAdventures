@@ -33,16 +33,33 @@ fn shipped_world_matches_the_playground_tile_bakes() {
         .expect("overworld owns native terrain recipes");
     let layer = pterrain::art::Layer::decode(payload).expect("valid encoded tile layer");
     let at = |x, y| layer.tile_id(y * over.w + x);
+    for y in 88..=90 {
+        for x in 68..=74 {
+            assert_eq!(layer.surface_current()[y * over.w + x], 3, "the current runs south on both banks at {x},{y}");
+        }
+    }
     let directions = layer.fall_directions();
     assert_eq!(directions[98 * over.w + 71], 3, "the side step on the west bank belongs to the south-facing sheet");
     use pterrain::art::info;
     for size in [16, 32, 64, 128] {
-        let classes = |x, y| layer.bake_tile_info(at(x, y), size, 3).1.chunks_exact(2).map(|p| p[1] >> 5).collect::<Vec<_>>();
+        let classes = |x, y| layer.bake_tile_info(at(x, y), size, 3).1.as_chunks::<2>().0.iter().map(|p| p[1] >> 5).collect::<Vec<_>>();
         let outer = classes(71, 95);
         let edge: Vec<_> = outer.chunks_exact(size).map(|row| row.iter().position(|&c| c == info::FALLS).unwrap()).collect();
         assert!(edge.iter().max() > edge.iter().min(), "irregular exposed bank at {size}px");
         assert!(edge.into_iter().all(|x| x < size / 4));
         assert!(classes(72, 95).iter().all(|&c| c == info::FALLS), "the fringe stops at the rock");
+        // A four-lane face tapers to three as it meets the diagonal west bank.
+        // Measure the baked material, including the adjoining dry tile.
+        let mut west = Vec::new();
+        for y in 98..=99 {
+            let lanes = [classes(71, y), classes(72, y), classes(73, y)];
+            for row in 0..size {
+                west.push(lanes.iter().flat_map(|lane| &lane[row*size..(row+1)*size])
+                    .position(|&m| m == info::FALLS).expect("a connected sheet"));
+            }
+        }
+        assert!(west[0] < size / 4 && *west.last().unwrap() >= size, "one lane narrows at {size}px");
+        assert!(west.windows(2).all(|p| p[0].abs_diff(p[1]) <= 3), "west bank has a square notch at {size}px: {west:?}");
         for x in 72..=74 {
             let foot = classes(x, 100);
             let center = size / 2;
@@ -50,17 +67,32 @@ fn shipped_world_matches_the_playground_tile_bakes() {
             assert_ne!(foot[size * size / 2 + center], info::IMPACT);
         }
     }
+    // Natural routes are cut after the playground's terrain has been generated.
+    // Verify their footprint independently against collision, and compare the
+    // raw pixels at those sites before gameplay puts an opening through them.
+    let native = gen::landscape::native::Native::generate(
+        pcore::rng::hash_str(seed), &pcore::settings::default_settings(),
+    );
+    let natural = pterrain::art::Layer::decode(&native.into_art()).unwrap();
+    let mut expected = natural.clone();
+    let open: Vec<_> = over.ground.iter().zip(over.solid.iter())
+        .map(|(&g, &s)| g == content::T::RAMP && s == 0).collect();
+    expected.apply_openings(&open);
     for probe in reference["samples"].as_array().unwrap() {
         let x = probe["x"].as_u64().unwrap() as usize;
         let y = probe["y"].as_u64().unwrap() as usize;
-        let id = layer.tile_id(y * over.w + x);
+        let i = y * over.w + x;
+        let shipped = layer.recipe(layer.tile_id(i));
+        assert_eq!(shipped, expected.recipe(expected.tile_id(i)), "unexpected change to shipped terrain at ({x},{y})");
+        let sampled = if shipped.opening == 0 { &layer } else { &natural };
+        let id = sampled.tile_id(i);
         for (name, view) in [("Regions", pterrain::art::View::Regions), ("Rivers", pterrain::art::View::Rivers)] {
-            let rgba = layer.bake_view(id, 16, 0, view);
+            let rgba = sampled.bake_view(id, 16, 0, view);
             assert_eq!(u64::from(checksum(&rgba)), probe["inspection"][name].as_u64().unwrap(), "{name} at ({x},{y})");
         }
         for (r, size) in [16, 32, 64, 128].into_iter().enumerate() {
             for mode in 0..=3 {
-                let pixels = layer.bake_tile(id, size, mode);
+                let pixels = sampled.bake_tile(id, size, mode);
                 assert_eq!(pixels.len(), size * size * 4);
                 assert_eq!(
                     u64::from(checksum(&pixels)),

@@ -199,11 +199,11 @@ impl MapView {
     }
 
     pub(crate) fn player_hook_origin(&self, flower: (f64, f64)) -> Option<(f64, f64)> {
-        use crate::map_state::Crossing;
+        use crate::map_state::{Crossing, Travel};
         let st = self.0.st.borrow();
         let d = st.dim()?;
         let from = match st.flight.as_ref() {
-            Some(flight) if flight.crossing == Crossing::Flower => flight.to,
+            Some(flight) if flight.travel != Travel::Aimed(Crossing::Hookshot) => flight.to,
             Some(_) => return None,
             None => d.objects.iter().find(|o| o.kind == pcore::types::ObjKind::Start).map(|o| (o.x, o.y))?,
         };
@@ -217,7 +217,7 @@ impl MapView {
         let Some(d) = st.dim() else { return };
         let targets = crossing_targets(d, from, crossing);
         if crossing == crate::map_state::Crossing::Flower && !st.flight.as_ref()
-            .is_some_and(|f| f.crossing == crate::map_state::Crossing::Hookshot && f.to == from) {
+            .is_some_and(|f| f.travel == crate::map_state::Travel::Aimed(crate::map_state::Crossing::Hookshot) && f.to == from) {
             st.flight = None;
         }
         st.aim = Some(Aim { from, crossing, targets });
@@ -235,14 +235,14 @@ impl MapView {
     }
 
     pub(crate) fn land_at(&self, tile: Option<(f64, f64)>) -> Option<crate::map_state::AimPick> {
-        use crate::map_state::{AimPick, Crossing, FlowerFlight};
+        use crate::map_state::{AimPick, Crossing, PlayerFlight, Travel};
         let mut st = self.0.st.borrow_mut();
         let aim = st.aim.as_ref()?;
         let d = st.dim()?;
         let Some(to) = tile else { return Some(AimPick::Miss) };
         if !aim.targets.contains(&(to.1 as usize * d.w + to.0 as usize)) { return Some(AimPick::Miss); }
         if aim.crossing == Crossing::Flower && !st.reduced && st.g.animation && st.flight.as_ref()
-            .is_some_and(|f| f.crossing == Crossing::Hookshot && f.to == aim.from && st.t - f.start < 0.35) {
+            .is_some_and(|f| f.travel == Travel::Aimed(Crossing::Hookshot) && f.to == aim.from && st.t - f.start < 0.35) {
             return Some(AimPick::Miss);
         }
         let picked = match aim.crossing {
@@ -252,11 +252,38 @@ impl MapView {
                 AimPick::Entered(flower.clone())
             }
         };
-        st.flight = Some(FlowerFlight { from: aim.from, to, crossing: aim.crossing, start: st.t });
+        st.flight = Some(PlayerFlight { from: aim.from, to, travel: Travel::Aimed(aim.crossing), start: st.t });
         st.aim = None;
         drop(st);
         self.focus(to.0, to.1, None);
         Some(picked)
+    }
+
+    pub(crate) fn descend_waterfall(&self, from: (f64, f64), to: (f64, f64)) {
+        use crate::map_state::{PlayerFlight, Travel};
+        let mut st = self.0.st.borrow_mut();
+        let Some(d) = st.dim() else { return };
+        let mut path = vec![from];
+        let mut at = from;
+        let flow = d.flow.as_ref();
+        // Follow the same drainage links as the gate generator, including sideways steps.
+        // Old or incomplete flow data can still use the recorded landing.
+        while at != to && path.len() < d.w * d.h {
+            let i = at.1 as usize * d.w + at.0 as usize;
+            at = match flow.and_then(|f| f.get(i)) {
+                Some(1) if at.1 >= 1.0 => (at.0, at.1 - 1.0),
+                Some(2) if at.0 + 1.0 < d.w as f64 => (at.0 + 1.0, at.1),
+                Some(3) if at.1 + 1.0 < d.h as f64 => (at.0, at.1 + 1.0),
+                Some(4) if at.0 >= 1.0 => (at.0 - 1.0, at.1),
+                _ => break,
+            };
+            path.push(at);
+        }
+        if path.last() != Some(&to) { path = vec![from, to]; }
+        st.aim = None;
+        st.flight = Some(PlayerFlight { from, to, travel: Travel::Waterfall(path), start: st.t });
+        drop(st);
+        self.focus(to.0, to.1, None);
     }
 
     pub fn fit_all(&self) {

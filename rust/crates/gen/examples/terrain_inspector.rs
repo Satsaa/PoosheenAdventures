@@ -76,6 +76,7 @@ pub extern "C" fn place(seed: u32, count: usize, beach: f64, marsh: f64) {
             flat: map.flat.iter().map(|&f| f != 0).collect(),
             water: map.water.clone(),
             flow: map.flow.clone(),
+            surface_current: map.surface_current.clone(),
             basin_floor: map.basin_floor.clone(),
             region: regions.id,
             biomes: regions.list.iter().map(|r| r.biome).collect(),

@@ -8,7 +8,7 @@ use std::collections::{HashMap, HashSet};
 use content::FERRY_NAMES;
 
 use pcore::req::{any, has, use_, NONE};
-use pcore::types::{CheckKind, Dir, Edge, GateKind, HEdge, HKind, HMeta, Loc, LocId, Npc, NpcStage, ObjKind, RegionInfo};
+use pcore::types::{CheckKind, DimPos, Dir, Edge, GateKind, HEdge, HKind, HMeta, Loc, LocId, Npc, NpcStage, ObjKind, RegionInfo};
 
 use crate::blueprint::{hnode, EdgeExtra, HId};
 use crate::logic::Blueprint;
@@ -60,14 +60,14 @@ pub(crate) fn add_rivers(bp: &mut Blueprint, st: &mut ST, problems: &mut Vec<Str
         let x = i % w;
         let ii = i as i64;
         let around = [(ii - wi, Dir::N), (if x < w - 1 { ii + 1 } else { -1 }, Dir::E), (ii + wi, Dir::S), (if x > 0 { ii - 1 } else { -1 }, Dir::W)];
-        for (direction, (j, dir)) in around.into_iter().enumerate() {
+        for (j, dir) in around {
             if j < 0 || j >= n as i64 {
                 continue;
             }
             let j = j as usize;
             if st.river[j] != 0 {
                 let rj = st.river[j] as usize;
-                if (!physical || bp.ctx.landscape.as_ref().unwrap().downstream[i] == direction as u8 + 1)
+                if !physical
                     && rj != g
                     && segs[rj - 1].level < level
                     && !falls.contains_key(&(g - 1, rj - 1))
@@ -125,12 +125,23 @@ pub(crate) fn add_rivers(bp: &mut Blueprint, st: &mut ST, problems: &mut Vec<Str
     let labels: HashSet<_> = by_size.into_iter().take((n / 20_000).clamp(2, 10)).collect();
     let mut incoming = vec![Vec::new(); segs.len()];
     for (&(u, v), &f) in &falls {
-        if physical || (v == u + 1 && segs[u].river == segs[v].river) {
+        if v == u + 1 && segs[u].river == segs[v].river {
             incoming[v].push((u, f));
         }
     }
     for edges in &mut incoming {
         edges.sort_by_key(|e| e.0);
+    }
+    // A receiving pool can be reached from upstream even where it has no level bank.
+    let mut feeders = vec![Vec::new(); segs.len()];
+    if physical {
+        for fall in &bp.ctx.landscape.as_ref().unwrap().cascades {
+            let from = st.river[fall.lip];
+            let to = st.river[fall.landing];
+            if from > 0 && to > 0 {
+                feeders[to as usize - 1].push(from as usize - 1);
+            }
+        }
     }
     for k in order {
         let sg = &segs[k];
@@ -141,7 +152,7 @@ pub(crate) fn add_rivers(bp: &mut Blueprint, st: &mut ST, problems: &mut Vec<Str
             o.dir = Some(dir);
             o
         };
-        if !swim || sg.lava || all.is_empty() || (shores[k].is_empty() && !incoming[k].iter().any(|&(u, _)| kept[u].is_some())) {
+        if !swim || sg.lava || all.is_empty() || (shores[k].is_empty() && !incoming[k].iter().any(|&(u, _)| kept[u].is_some()) && !feeders[k].iter().any(|&u| kept[u].is_some())) {
             for &(u, f) in &incoming[k] {
                 if !sg.lava {
                     st.dim.objects.push(fall_obj(format!("wf.{u}.{k}"), f));
@@ -210,6 +221,41 @@ pub(crate) fn add_rivers(bp: &mut Blueprint, st: &mut ST, problems: &mut Vec<Str
             st.dim.objects.push(o);
         }
         kept[k] = Some(id);
+    }
+    made
+}
+
+/// Native falls join whole water reaches. Create their edges after the sea and river zones
+/// exist so a fall into the ocean lands in the same water the map displays.
+pub(crate) fn add_native_waterfalls(bp: &mut Blueprint, st: &mut ST) -> IndexSet<String> {
+    let mut made = IndexSet::new();
+    let Some(terrain) = bp.ctx.landscape.clone() else { return made };
+    let dim = &mut st.dim;
+    let world = world_of(bp, &dim.id);
+    for fall in &terrain.cascades {
+        let mut o = map_obj(format!("wf.{}", fall.lip), ObjKind::Gate, fall.lip % st.w, fall.lip / st.w, "Waterfall");
+        o.gate = Some(GateKind::Waterfall);
+        o.dir = Some(fall.dir);
+        o.to = Some(DimPos { dim: dim.id.clone(), x: (fall.landing % st.w) as f64, y: (fall.landing / st.w) as f64 });
+        let zone = |tile: usize| usize::try_from(dim.zone[tile]).ok().and_then(|z| dim.zone_loc.get(z));
+        if let (Some(a), Some(b)) = (zone(fall.lip), zone(fall.landing)) {
+            if a != b {
+                // Reaching the sea's shore by water does not pay a ferry or provide a boat.
+                let req = if terrain.water[fall.landing] != crate::landscape::OCEAN {
+                    NONE
+                } else if bp.ctx.has_boat {
+                    has(ItemId::Boat, None)
+                } else {
+                    use_(ItemId::Rupees, Some(bp.ctx.settings.ferry_fare))
+                };
+                let edge = bp.ctx.edge(a, b, req, GateKind::Waterfall, EdgeExtra { one_way: Some(true), ..Default::default() });
+                bp.ctx.node_mut(world).edges.push(HEdge { a: a.clone(), b: b.clone(), req: edge.req.clone(), gate: GateKind::Waterfall, one_way: Some(true) });
+                o.id = format!("g.{}", edge.id);
+                o.edge_id = Some(edge.id.clone());
+                made.insert(edge.id);
+            }
+        }
+        dim.objects.push(o);
     }
     made
 }

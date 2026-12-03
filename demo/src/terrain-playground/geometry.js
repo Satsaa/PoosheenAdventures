@@ -198,7 +198,10 @@ export function texel(tile,point,x,y,rx,ry,relief) {
     const height=(point.offset+point.nx*x+point.ny*y)/point.depth;
     const top=jointWeight(tile,x,y,point.level),bottom=jointWeight(tile,x,y,point.level-1);
     const upperHalf=bottom>top || (bottom===top && height<.5);
-    const shade=jointShade(upperHalf,height,wave*.75+edgeVariation(tile,x,y)*.72,Math.max(top,bottom));
+    // Pin the bedding to its toe and crest as it turns. A dislocated first or last
+    // stratum otherwise leaves isolated dark pixels on the adjoining straight tile.
+    const inset=Math.min(1,Math.max(0,4*Math.min(height,1-height)));
+    const shade=jointShade(upperHalf,height,(wave*.75+edgeVariation(tile,x,y)*.72)*inset,Math.max(top,bottom));
     const light=(grain-.5)*8 + broad*1.6;
     return bands[shade].map(c=>c+light);
   }

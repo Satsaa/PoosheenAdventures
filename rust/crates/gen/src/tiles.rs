@@ -20,7 +20,7 @@ use crate::logic_loops::finish_tree;
 use crate::settle::{settle_shape, settle_tiles, Terrain};
 use crate::stack_base::{carve_openings, init_stack, map_obj, ST};
 use crate::stack_features::{place_features, SeaOpts};
-use crate::tiles_water::{add_rivers, add_seas, settle_one_ways};
+use crate::tiles_water::{add_native_waterfalls, add_rivers, add_seas, settle_one_ways};
 
 pub struct TileResult {
     pub dims: Vec<Dimension>,
@@ -180,9 +180,8 @@ pub(crate) fn realise_placement(bp: &mut Blueprint, seed: u32, placement: u32, c
         }
     }
     if let Some(o) = over {
-        for id in add_seas(bp, &mut layers.sts[o]).iter() {
-            wet.insert(id.clone());
-        }
+        wet.extend(add_seas(bp, &mut layers.sts[o]));
+        wet.extend(add_native_waterfalls(bp, &mut layers.sts[o]));
     }
     if !wet.is_empty() || dropped > 0 {
         settle_one_ways(bp, &mut layers);

@@ -854,9 +854,6 @@ float lightOcc(vec3 P, vec3 Lp) {
   return occ;
 }
 float toon(float x) { return smoothstep(0.02, 0.07, x) * 0.36 + smoothstep(0.28, 0.34, x) * 0.34 + smoothstep(0.6, 0.66, x) * 0.30; }
-// Point lights: the same bands near the light, but the first one fades in over the whole outer part of
-// the light's reach instead of switching on at once. (With the sun's curve, a torch half a tile
-// above the floor ended in a hard line three tiles out, stepped along the floor's blocks.)
 // How strong a point light is at distance \`dist\` (tiles) for one whose light reaches \`reach\`: the light
 // of a small source falls off with the square of the distance, faded out to nothing at its reach
 // (by (1 - t^4)^2, t = dist / reach, which leaves the near part as it is). A light's data give its
@@ -871,7 +868,6 @@ float pointFalloff(float dist, float reach) {
   float win = 1.0 - t2 * t2;
   return win * win * HALF / t2;
 }
-float toonPoint(float x) { return smoothstep(0.0, 0.07, x) * 0.36 + smoothstep(0.28, 0.34, x) * 0.34 + smoothstep(0.6, 0.66, x) * 0.30; }
 void main() {
   ivec2 fc = ivec2(gl_FragCoord.xy);
   vec4 A = texelFetch(gA, fc, 0);
@@ -952,13 +948,17 @@ void main() {
   float hp = face ? 0.0 : Tt.a * 255.0 / 40.0;
   vec3 P = vec3(X, Ys + hp, h);
   float t = uTime * uMotion * uWaterK;
-  vec3 emi = E.rgb * 1.8;
+  int curtainDir = mat == 7 ? int(E.g * 255.0 + 0.5) : 0;
+  bool curtain = curtainDir >= 1 && curtainDir <= 4;
+  vec3 emi = (cliff || curtain) ? vec3(0.0) : E.rgb * 1.8;
   int flowC = int(M.b * 255.0 + 0.5), wk = int(M.a * 255.0 + 0.5);
   // CTM overlays can cross the logical shore. Open sea and still marsh pools retain
   // their optical material even when the map cell underneath is land or flowing water.
-  if (mat == 9) { mat = 1; wk = 2; }
+  if (mat == 9) { mat = 1; if (wk != 2) flowC = 16; wk = 2; }
+  if (mat == 13) { mat = 1; wk = 3; }
   if (mat == 10) { mat = 1; wk = 0; flowC = 0; }
   bool rapid = mat == 11, impact = mat == 12;
+  if (rapid) wk = 3;
   if (rapid || impact) mat = 1;
   float waterGlint = 0.0;
   if (mat == 1) {
@@ -1021,7 +1021,7 @@ void main() {
     float highlight = step(ribbon,0.07 + 0.055 * id) * smoothstep(0.48,0.80,phase) * (1.0 - smoothstep(0.89,1.0,phase));
     A.rgb *= 1.0 - 0.13 * detail * (1.0 - body);
     A.rgb = mix(A.rgb, vec3(0.59,0.83,0.87), (0.22 * body + 0.42 * highlight) * detail);
-    N = normalize(vec3(0.0, 0.7, 0.7));
+    if (!cliff) N = normalize(vec3(0.0, 0.7, 0.7));
   } else if (mat == 8) {
     // surf: a thin foam line hugging the coast, breathing in and out (kept below the bloom threshold)
     A.rgb *= 0.78 + 0.2 * sin(t * 1.3 + floor(P.x * 4.0) * 0.9 + floor(P.y * 4.0) * 0.7);
@@ -1038,7 +1038,16 @@ void main() {
   vec3 W, Ng, Np;
   int fcode = int(Tt.a * 255.0 + 0.5);
   bool upright = false;   // W is on a face that stands upright (the sun's shadows fall on it there)
-  if (cliff) {
+  if (curtain) {
+    vec2 s = flowVector(curtainDir);
+    vec2 pixel = vec2(X, Ys);
+    float distance = floor(E.b * 255.0 + 0.5) - dot(s, pixel - vec2(tile));
+    W = vec3(pixel + s * distance, (E.r * 255.0 / 40.0 - 1.0) * uDepth);
+    Ng = vec3(s, 0.0);
+    Np = Ng;
+    N = Ng;
+    upright = true;
+  } else if (cliff) {
     // A cliff face of the baked terrain. It is drawn as a ramp, toe to crest, over the ground behind
     // its toe, and is upright on its toe line as a built wall's face is on its foot: the pixel is on
     // the face straight out from where it is drawn, at its own height. The toe line passes through
@@ -1049,7 +1058,8 @@ void main() {
     float foot = floor(dot(s, S0) + float((matRaw >> 4) & 15) * 0.5 + 0.5);
     W = vec3(S0 + s * (foot - dot(s, S0)) / dot(s, s), h * uDepth);
     Ng = vec3(normalize(s), 0.0);
-    Np = Ng;
+    W.xy += vec2(-s.y, s.x) * ((floor(E.r * 255.0 + 0.5) - 128.0) / 48.0);
+    Np = normalize(vec3(N.xy, 0.0));   // continuous across a straight-to-diagonal mitre
     upright = true;
   } else if (face && (fcode & 31) != 0) {
     upright = true;
@@ -1114,7 +1124,7 @@ void main() {
     Np = N;
   }
   // key light with height-field shadow march toward the light
-  float nl = dot(N, uKeyDir);
+  float nl = dot((cliff || curtain) ? Np : N, uKeyDir);
   if (mat == 5 || mat == 3) nl = (nl + 0.4) / 1.4;
   float sh = 1.0;
   if (uShadowMode > 0.5 && uSun.z > 0.02) {
@@ -1131,9 +1141,10 @@ void main() {
       // how high the shadow reaches over each point of the ground, so a shadow climbs a face as far as
       // its caster is tall, and a low caster shades only the foot. A face turned from the sun is in
       // the shadow of the ground it holds up, whatever the sun's height.
-      vec2 so = Ng.xy / max(abs(Ng.x), abs(Ng.y));
+      vec2 outwards = cliff ? Np.xy : Ng.xy;
+      vec2 so = outwards / max(abs(outwards.x), abs(outwards.y));
       vec3 Pf = vec3(W.xy + so / uCastR, W.z + 0.02);
-      if (dot(Ng.xy, uSun.xy) <= 0.0 && uTerrainSh > 0.5) occ0 = 1.0;
+      if (dot(outwards, uSun.xy) <= 0.0 && uTerrainSh > 0.5) occ0 = 1.0;
       else {
         occ0 = sunOccBox(uSh0, Pf);
         if (uShadowSoft > 0.0) occ0 = (occ0 * 2.0 + sunOccBox(uSh1, Pf) + sunOccBox(uSh2, Pf)) * 0.25;
@@ -1154,7 +1165,7 @@ void main() {
   occ += clamp(dh(texelFetch(gN, clamp(fc + ivec2(0, -int(r1 * 2.0)), ivec2(0), ivec2(uIS) - 1), 0)) - h, 0.0, 0.6);
   if (N.z < 0.5) occ *= 0.25; // walls facing the camera: only contact shadow from what is in front
   float ao = 1.0 - min(occ * 0.55, 0.6) * uContact / 0.6;
-  vec3 amb = mix(uAmbBot, uAmbTop, N.z * 0.5 + 0.5) * ao * uAmbK;
+  vec3 amb = mix(uAmbBot, uAmbTop, (cliff || curtain) ? 0.85 : N.z * 0.5 + 0.5) * ao * uAmbK;
   // dynamic objects (chests, doors, NPCs, gates) get a lift + rim so they stay easy to spot
   float isObj = !face && matRaw >= 128 ? 1.0 : 0.0;   // (a wall face keeps its distance from its foot in the high bits)
   amb += vec3(0.3, 0.28, 0.34) * isObj;
@@ -1172,7 +1183,7 @@ void main() {
   }
   vec3 pl = vec3(0.0);
   // where shadow rays start: a caster texel off the surface along its normal (see lightOcc)
-  vec3 W0 = W + vec3(Ng.xy / uCastR, 0.03);
+  vec3 W0 = W + vec3((cliff ? Np.xy : Ng.xy) / uCastR, 0.03);
   for (int i = 0; i < ${MAX_LIGHTS}; i++) {
     if (i >= uNL) break;
     vec4 L = uLP[i];   // (in the world's terms, as W)
@@ -1186,7 +1197,7 @@ void main() {
     if (nd <= 0.0) continue;
     float lo = (i < uLSN && uCastOn > 0.5) ? lightOcc(W0, L.xyz) * uLSK : 0.0;
     float pul = uLC[i].w > 0.0 ? 0.72 + 0.28 * sin(uTime * uMotion * uLC[i].w + L.x * 3.1 + L.y) : 1.0;
-    pl += uLC[i].rgb * uPointK * toonPoint(nd * att * 1.6) * pul * (1.0 - lo);
+    pl += uLC[i].rgb * uPointK * smoothstep(0.0, 0.9, nd * att * 1.6) * pul * (1.0 - lo);
     if (shiny && mat != 1) {
       vec3 hv = normalize(l + V);
       spec += uLC[i].rgb * step(0.93, dot(Np, hv)) * att * 0.8 * pul * (1.0 - lo);
@@ -1198,7 +1209,7 @@ void main() {
   c += isObj * vec3(1.0, 0.85, 0.6) * pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 3.0) * 0.35;
   if (fog > 0.5) {
     // unreachable: read the map from a flat, desaturated, cool version (independent of the mood's darkness)
-    float l = dot(A.rgb * (0.55 + 0.45 * max(N.z, 0.0)) + E.rgb * 0.25, vec3(0.3, 0.59, 0.11));
+    float l = dot(A.rgb * (0.55 + 0.45 * max(N.z, 0.0)) + ((cliff || curtain) ? vec3(0.0) : E.rgb * 0.25), vec3(0.3, 0.59, 0.11));
     vec3 grey = vec3(l) * uFogTint * (1.0 - uFogDark) * 1.6;
     c = mix(c * (1.0 - uFogDark), grey, uFogDesat);
   }

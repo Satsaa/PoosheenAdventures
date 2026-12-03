@@ -145,8 +145,13 @@ export function makeWatershed(scene,tiles,seed,{riverWeight=1,seaWeight=1}={}){
   // an already connected wet tile at its own elevation. Discharge at a
   // confluence can keep growing without a prescribed maximum river width.
   const channelRadius=i=>Math.floor(.87*Math.sqrt(load[i])+valueNoise(hash^51,i%w/9,Math.floor(i/w)/9)*.7);
-  const queue=[];
+  const queue=[],surfaceCurrent=new Uint8Array(n);
   for(let i=0;i<n;i++) if(water[i]===WATER.river){
+    const j=flow[i];
+    if(j>=0){
+      const k=flow[j]>=0?flow[j]:j,dx=Math.sign(k%w-i%w),dy=Math.sign(Math.floor(k/w)-Math.floor(i/w));
+      surfaceCurrent[i]=[8,1,5,4,0,2,7,3,6][(dy+1)*3+dx+1];
+    }
     const radius=channelRadius(i);
     queue.push([i,radius]);
     const patch=valueNoise(hash^0x718,i%w/9,Math.floor(i/w)/9);
@@ -157,7 +162,7 @@ export function makeWatershed(scene,tiles,seed,{riverWeight=1,seaWeight=1}={}){
     const [i,left]=queue[a];if(!left) continue;
     for(const j of neighbours(i,w,n)){
       if(j<0 || water[j] || protectedFloor[j] || !flat[j] || bed[i]!==bed[j]) continue;
-      flow[j]=i;water[j]=water[i];queue.push([j,left-1]);
+      flow[j]=i;water[j]=water[i];surfaceCurrent[j]=surfaceCurrent[i];queue.push([j,left-1]);
     }
   }
   // Project the same discharge width over the cliff. Work uphill from wet
@@ -195,7 +200,7 @@ export function makeWatershed(scene,tiles,seed,{riverWeight=1,seaWeight=1}={}){
       for(let j=i;!water[j];j=exit[j]){water[j]=WATER.falls;flow[j]=exit[j];}
     }
   }
-  return {w,h,bed,flat,water,flow,basinFloor,sources:sources.filter(i=>flow[i]>=0),shelves};
+  return {w,h,bed,flat,water,flow,surfaceCurrent,basinFloor,sources:sources.filter(i=>flow[i]>=0),shelves};
 }
 
 export function rideCurrent(map,entry,flippers=true){

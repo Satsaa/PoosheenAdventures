@@ -206,18 +206,29 @@ impl Inner {
             actors.push(Actor { kind: CreatureId::Hero.name().into(), x, y, tile: y * d.w as f64 + x,
                 dir: Dir::S, clip: Clip::Idle, at: st.t, tint: [1.0; 3], e: 1.0, alpha: 1.0 });
         } else if let Some(flight) = &st.flight {
-            let (x, y) = flight.from;
-            let (dx, dy) = (flight.to.0 - x, flight.to.1 - y);
-            let (duration, height) = match flight.crossing {
-                crate::map_state::Crossing::Flower => (0.75, 1.0),
-                crate::map_state::Crossing::Hookshot => (0.35, 0.0),
+            use crate::map_state::{Crossing, Travel};
+            let (duration, height) = match &flight.travel {
+                Travel::Aimed(Crossing::Flower) => (0.75, 1.0),
+                Travel::Aimed(Crossing::Hookshot) => (0.35, 0.0),
+                Travel::Waterfall(path) => ((path.len() as f64 * 0.10).clamp(0.35, 1.8), 0.0),
             };
             let u = if st.reduced || !st.g.animation { 1.0 } else { ((st.t - flight.start) / duration).clamp(0.0, 1.0) };
+            let (a, b, step) = match &flight.travel {
+                Travel::Waterfall(path) if path.len() >= 2 => {
+                    let along = u * (path.len() - 1) as f64;
+                    let i = (along as usize).min(path.len() - 2);
+                    (path[i], path[i + 1], along - i as f64)
+                }
+                _ => (flight.from, flight.to, u),
+            };
+            let (dx, dy) = (b.0 - a.0, b.1 - a.1);
             let dir = if dx > 0.0 { Dir::E } else if dx < 0.0 { Dir::W } else if dy > 0.0 { Dir::S } else { Dir::N };
+            let (x, y) = (a.0 + dx * step, a.1 + dy * step);
+            let tile = if matches!(flight.travel, Travel::Waterfall(_)) { y.round() * d.w as f64 + x.round() } else { flight.to.1 * d.w as f64 + flight.to.0 };
             actors.push(Actor {
-                kind: CreatureId::Hero.name().into(), x: x + u * dx, y: y + u * dy - height * 4.0 * u * (1.0 - u),
-                tile: flight.to.1 * d.w as f64 + flight.to.0, dir, clip: Clip::Idle, at: st.t,
-                tint: [1.0; 3], e: 1.0, alpha: if flight.crossing == crate::map_state::Crossing::Hookshot { 1.0 - u.powi(6) } else { 1.0 },
+                kind: CreatureId::Hero.name().into(), x, y: y - height * 4.0 * u * (1.0 - u),
+                tile, dir, clip: Clip::Idle, at: st.t,
+                tint: [1.0; 3], e: 1.0, alpha: if flight.travel == Travel::Aimed(Crossing::Hookshot) { 1.0 - u.powi(6) } else { 1.0 },
             });
         }
         let mut fresh = 0.0;

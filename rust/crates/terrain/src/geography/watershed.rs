@@ -90,6 +90,7 @@ pub struct Watershed {
     pub flat: Vec<u8>,
     pub water: Vec<u8>,
     pub flow: Vec<i32>,
+    pub surface_current: Vec<u8>,
     pub basin_floor: Vec<u8>,
     pub sources: Vec<usize>,
     pub shelves: Shelves,
@@ -373,10 +374,19 @@ pub fn make_watershed_with(scene: &Scene, tiles: &[[Sector; 4]], seed: u32, rive
     let channel_radius = |load: &[f32], i: usize| {
         (0.87 * f64::from(load[i]).sqrt() + value_noise(hash ^ 51, (i % w) as f64 / 9.0, (i / w) as f64 / 9.0) * 0.7).floor() as i64
     };
+    // Take the centreline tangent before widening: bank links point sideways for drainage.
+    // Includes one downstream step through a bend so nearby streaks turn together.
+    let mut surface_current = vec![0u8; n];
     let mut queue: Vec<(usize, i64)> = Vec::new();
     for i in 0..n {
         if water[i] != water::RIVER {
             continue;
+        }
+        if let Ok(j) = usize::try_from(flow[i]) {
+            let k = usize::try_from(flow[j]).unwrap_or(j);
+            let dx = ((k % w) as i64 - (i % w) as i64).signum();
+            let dy = ((k / w) as i64 - (i / w) as i64).signum();
+            surface_current[i] = [[8, 1, 5], [4, 0, 2], [7, 3, 6]][(dy + 1) as usize][(dx + 1) as usize];
         }
         let radius = channel_radius(&load, i);
         queue.push((i, radius));
@@ -404,6 +414,7 @@ pub fn make_watershed_with(scene: &Scene, tiles: &[[Sector; 4]], seed: u32, rive
             }
             flow[j] = i as i32;
             water[j] = water[i];
+            surface_current[j] = surface_current[i];
             queue.push((j, left - 1));
         }
     }
@@ -477,5 +488,5 @@ pub fn make_watershed_with(scene: &Scene, tiles: &[[Sector; 4]], seed: u32, rive
         }
     }
     let sources = sources.into_iter().filter(|&i| flow[i] >= 0).collect();
-    Watershed { w, h, bed, flat, water, flow, basin_floor, sources, shelves }
+    Watershed { w, h, bed, flat, water, flow, surface_current, basin_floor, sources, shelves }
 }

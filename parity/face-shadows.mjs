@@ -27,7 +27,7 @@ const shaders = Object.fromEntries(names.map(n => [n, readFileSync(`${dir}/${n}.
 
 // render::art_faces::face_code of a one-storey face that looks south with one tile of run, in a tile
 // whose north edge is its crest (pinned in art_faces' tests: `the_word_of_the_lighting_check`)
-const SOUTH_FACE = 1297;
+const SOUTH_FACE = 161;
 
 const browser = await playwright().chromium.launch(LAUNCH);
 let result;
@@ -94,20 +94,7 @@ function run({shaders, SOUTH_FACE}) {
   gl.clearColor(0, 0, 0, 0);
   gl.clear(gl.COLOR_BUFFER_BIT);
 
-  // west half: baked terrain through ART_FS. Three recipes in a row of the atlas: the plateau
-  // (storey 1), the face (storey 0 at its toe, the south edge, to storey 1 at its crest), the ground.
-  {
-    const art = new Uint8Array(3 * PX * PX * 4).fill(128), info = new Uint8Array(3 * PX * PX * 2);
-    for (let y = 0; y < PX; y++) for (let x = 0; x < 3 * PX; x++) {
-      const steps = x < PX ? 32 : x < 2 * PX ? Math.round((1 - (y + 0.5) / PX) * 32) : 0;   // pterrain::art::info
-      info.set([steps >> 5, steps & 31], (y * 3 * PX + x) * 2);
-    }
-    const artTex = texture(3 * PX, PX, art), infoTex = texture(3 * PX, PX, info, gl.NEAREST, gl.RG, gl.RG8);
-    const inst = [];
-    for (let y = 0; y < H; y++) for (let x = 0; x < W / 2; x++) {
-      const [slot, top, l, f] = (y < 4 || (x === 0 && y === 6)) ? [0, 1, LIFT, 0] : y === 4 ? [1, 1, LIFT, SOUTH_FACE] : [2, 0, 0, 0];
-      inst.push(x * PX, y * PX, PX, PX, slot * PX, 0, PX, top, l / PX, x, y, f, 0, f, f, f);
-    }
+  function drawArt(inst, artTex, infoTex) {
     const p = program('SPRITE_VS', 'ART_FS');
     gl.useProgram(p.p);
     const vao = gl.createVertexArray();
@@ -133,6 +120,22 @@ function run({shaders, SOUTH_FACE}) {
     gl.uniform2f(p.u('uTarget'), GW, GH);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, inst.length / 16);
     gl.bindVertexArray(null);
+  }
+  // west half: baked terrain through ART_FS. Three recipes in a row of the atlas: the plateau
+  // (storey 1), the face (storey 0 at its toe, the south edge, to storey 1 at its crest), the ground.
+  {
+    const art = new Uint8Array(3 * PX * PX * 4).fill(128), info = new Uint8Array(3 * PX * PX * 2);
+    for (let y = 0; y < PX; y++) for (let x = 0; x < 3 * PX; x++) {
+      const steps = x < PX ? 32 : x < 2 * PX ? Math.round((1 - (y + 0.5) / PX) * 32) : 0;   // pterrain::art::info
+      info.set([steps >> 5, steps & 31], (y * 3 * PX + x) * 2);
+    }
+    const artTex = texture(3 * PX, PX, art), infoTex = texture(3 * PX, PX, info, gl.NEAREST, gl.RG, gl.RG8);
+    const inst = [];
+    for (let y = 0; y < H; y++) for (let x = 0; x < W / 2; x++) {
+      const [slot, top, l, f] = (y < 4 || (x === 0 && y === 6)) ? [0, 1, LIFT, 0] : y === 4 ? [1, 1, LIFT, SOUTH_FACE] : [2, 0, 0, 0];
+      inst.push(x * PX, y * PX, PX, PX, slot * PX, 0, PX, top, l / PX, x, y, f, 0, f, f, f);
+    }
+    drawArt(inst, artTex, infoTex);
   }
   // what ART_FS wrote for the face, for the report: the tile + face target at three heights
   const artFace = new Uint8Array(4 * 3);
@@ -220,7 +223,7 @@ function run({shaders, SOUTH_FACE}) {
     return src;
   }
   // light the G-buffer; returns the brightness (0..255) of the pixel at a world point (tiles)
-  function light(sun, posts) {
+  function light(sun, posts, wispShadow) {
     casters(posts);
     const map = sunShadows(sun);
     gl.bindFramebuffer(gl.FRAMEBUFFER, litFbo);
@@ -249,6 +252,15 @@ function run({shaders, SOUTH_FACE}) {
     gl.uniform2f(u('uCastO'), 0, 0);
     gl.uniform1f(u('uCastR'), R);
     gl.uniform2f(u('uCastSize'), GW, GH);
+    if (wispShadow !== undefined) {
+      gl.uniform1f(u('uSunK'), 0);
+      gl.uniform1i(u('uNL'), 1);
+      gl.uniform1i(u('uLSN'), 1);
+      gl.uniform1f(u('uLSK'), wispShadow);
+      gl.uniform1f(u('uPointK'), 1);
+      gl.uniform4f(u('uLP[0]'), 5.4, 6.1, 0.65, 5);
+      gl.uniform4f(u('uLC[0]'), 1, 1, 1, 0);
+    }
     gl.bindVertexArray(empty);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     const px = new Uint8Array(GW * GH * 4);
@@ -294,6 +306,74 @@ function run({shaders, SOUTH_FACE}) {
   }
   report.plateau = column(south, 0, 0.5);
   report.besidePlateau = column(south, 0, 1.5);
+  // The northwest shoulder of the Wisp basin in 1pk9tes: scene tiles (28,73)
+  // through (29,74), moved to (4,3) and lowered three storeys to fit the lab.
+  // art_faces::wisp_basin_concave_northwest_toe_ends_at_the_south_wall pins
+  // these very instance words against the playable world.
+  const elbow = [
+    [288,72,[0,1179894,131318,0]], [585,2340,[98513,209,786641,884945]],
+    [1755,1170,[1048790,1179862,131286,214]], [585,2340,[98481,177,786609,884913]]
+  ];
+  gl.bindFramebuffer(gl.FRAMEBUFFER, gFbo);
+  gl.clearColor(0,0,0,0);
+  gl.clear(gl.COLOR_BUFFER_BIT);
+  const info = new Uint8Array(4*PX*PX*2);
+  const instances = [];
+  lift.fill(0);
+  elbow.forEach(([min,max,words], i) => {
+    const x = 4+(i&1), y = 3+(i>>1);
+    lift[(y*W+x)*4] = LIFT;
+    instances.push(x*PX,y*PX,PX,PX,i*PX,0,PX,1+max*256,LIFT/PX,x,y,words[0],min*16,...words.slice(1));
+    for (let py=0;py<PX;py++) for (let px=0;px<PX;px++) {
+      const u=(px+0.5)/PX, v=(py+0.5)/PX;
+      const up = i%2===0 ? 3-(i>>1)-u-v : 2-(i>>1)-v;
+      const h = Math.round(Math.min(1,up/2)*32);
+      info.set([h>>5,h&31], (py*4*PX+i*PX+px)*2);
+    }
+  });
+  const a = texture(4*PX,PX,new Uint8Array(4*PX*PX*4).fill(128));
+  const b = texture(4*PX,PX,info,gl.NEAREST,gl.RG,gl.RG8);
+  bind(0,liftTex);
+  gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,W,H,gl.RGBA,gl.UNSIGNED_BYTE,lift);
+  drawArt(instances,a,b);
+  const exposed = light(norm([0,1,1]),[],0), shadowed = light(norm([0,1,1]),[],1);
+  let worst = 0, litPixels = 0;
+  for (let py=1;py<PX-1;py++) for (let px=1;px<PX-1;px++) {
+    if (px+py < PX) continue;  // the lower-right triangle is the illuminated cliff
+    const x=4+(px+0.5)/PX, y=3+(py+0.5)/PX;
+    worst = Math.max(worst, exposed(x,y)-shadowed(x,y));
+    if (exposed(x,y)>55) litPixels++;
+  }
+  report.elbow = {worst, litPixels};
+  // Cover the same elbow with a two-row waterfall. Its left half crosses the
+  // diagonal shelf and its right half the straight cliff. Lighting at a sheet
+  // texel must match across both rock layouts, while the rock still casts.
+  for (let i=1;i<info.length;i+=2) info[i] |= 3 << 5;
+  const fallsInfo = texture(4*PX,PX,info,gl.NEAREST,gl.RG,gl.RG8);
+  const wrapped = [...instances];
+  for (let i=0;i<4;i++) {
+    const j = i*16, row = i>>1;
+    wrapped[j+9] += (8*(2-row)+3)*4096;   // due south, one landing at y=5
+    wrapped[j+10] += (32-16*row)*4096;
+    wrapped[j+12] += (16-16*row)*65536;
+  }
+  const fallsLight = (inst) => {
+    gl.bindFramebuffer(gl.FRAMEBUFFER,gFbo);
+    drawArt(inst,a,fallsInfo);
+    return light(norm([-1,1,1]),[]);
+  };
+  gl.useProgram(pLight.p);
+  gl.uniform1i(pLight.u('uNL'),0);
+  const sheet = fallsLight(wrapped);
+  const overShelf = [...wrapped];
+  for (let i=0;i<4;i++) for (const word of [11,13,14,15]) overShelf[i*16+word] = 0;
+  const shelf = fallsLight(overShelf);
+  let split = 0;
+  for (let py=2;py<PX-2;py++) for (let px=2;px<PX-2;px++) {
+    const x=4+(px+0.5)/PX, y=3+(py+0.5)/PX;
+    split = Math.max(split,Math.abs(sheet(x,y)-shelf(x,y)));
+  }
+  report.curtain = split;
   return report;
 }
 
@@ -332,4 +412,6 @@ const tops = [];
   assert.ok(r.top > LIT && r.past > LIT && r.foot < DARK, `${name}: its ground is lit, and shades the ground at its foot`);
 });
 assert.ok(Math.abs(tops[0] - tops[1]) <= 0.2, `the baked and the built face agree where the low post's shadow ends (${tops})`);
-console.log('face shadows ok');
+assert.ok(result.elbow.litPixels > 60 && result.elbow.worst <= 3, `the exposed Wisp cliff stays lit through its concave join with point shadows on: ${JSON.stringify(result.elbow)}`);
+assert.ok(result.curtain <= 3, `a continuous water sheet receives uniform light across a cliff-to-shelf join: ${result.curtain}`);
+console.log('face shadows ok', result.elbow, {curtain:result.curtain});

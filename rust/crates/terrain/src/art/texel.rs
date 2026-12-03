@@ -114,7 +114,9 @@ pub fn texel(tile: &Tile, s: &Sector, x: f64, y: f64, rx: i32, ry: i32) -> [f64;
         let top = joint_weight(tile, x, y, s.level);
         let bottom = joint_weight(tile, x, y, s.level - 1);
         let upper_half = bottom > top || (bottom == top && height < 0.5);
-        let shade = joint_shade(upper_half, height, wave * 0.75 + edge_variation(tile, x, y) * 0.72, jmax(top, bottom));
+        // The beds meet at the toe and crest, even where one face turns into another.
+        let inset = (4.0 * height.min(1.0 - height)).clamp(0.0, 1.0);
+        let shade = joint_shade(upper_half, height, (wave * 0.75 + edge_variation(tile, x, y) * 0.72) * inset, jmax(top, bottom));
         let light = (grain - 0.5) * 8.0 + broad * 1.6;
         return ROCK[shade].map(|c| c + light);
     }

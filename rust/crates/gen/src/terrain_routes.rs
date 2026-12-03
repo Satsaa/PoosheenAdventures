@@ -223,6 +223,64 @@ pub(crate) fn fit_coast(st: &mut ST) {
     dim.solid = walk;
 }
 
+/// Widen a chosen crossing with complete parallel lanes between the same two
+/// flood-filled landings. A translated lane can follow a diagonal contour one
+/// cell along its run. A gate, structure or wet bank cuts the opening short.
+fn widen_crossing(st: &ST, face: &[bool], terminal: &[bool], label: &[usize], chain: &[usize], ramp: &mut [bool]) {
+    if chain.len() < 3 || chain.iter().any(|&i| terminal[i]) {
+        return;
+    }
+    let w = st.w;
+    let (a, b) = (chain[0], chain[chain.len() - 1]);
+    if face[a] || face[b] || st.dim.elev[a] == st.dim.elev[b] {
+        return;
+    }
+    let across_x = (a / w).abs_diff(b / w) > (a % w).abs_diff(b % w);
+    // Site-dependent width of 2..6 tiles, limited by available land.
+    let site = (a as u32) ^ (b as u32).rotate_left(5);
+    let width = 2 + ((site.wrapping_mul(2654435761) >> 12) % 5) as usize;
+    for (side, count) in [(-1isize, width / 2), (1, (width - 1) / 2)] {
+        let mut shift = 0isize;
+        for lane in 1..=count {
+            let across = side * lane as isize;
+            let fit = [shift, shift - 1, shift + 1].into_iter().find_map(|along| {
+                let (dx, dy) = if across_x { (across, along) } else { (along, across) };
+                let translated: Option<Vec<_>> = chain
+                    .iter()
+                    .enumerate()
+                    .map(|(k, &i)| {
+                        let x = (i % w).checked_add_signed(dx)?;
+                        let y = (i / w).checked_add_signed(dy)?;
+                        if x >= w || y >= st.h {
+                            return None;
+                        }
+                        let j = y * w + x;
+                        let end = k == 0 || k + 1 == chain.len();
+                        (face[j] != end
+                            && (!end || label[i] == label[j])
+                            && st.owner[j] == st.owner[i]
+                            && st.dim.solid[j] == 0
+                            && st.dim.elev[j] == st.dim.elev[i]
+                            && !terminal[j]
+                            && st.reserved[j] == 0
+                            && st.bridge[j] == 0
+                            && st.river[j] == 0
+                            && !tile(st.dim.ground[j]).built
+                            && !tile(st.dim.ground[j]).liquid)
+                            .then_some(j)
+                    })
+                    .collect();
+                translated.map(|t| (along, t))
+            });
+            let Some((along, lane)) = fit else { break };
+            for &j in &lane[1..lane.len() - 1] {
+                ramp[j] = true;
+            }
+            shift = along;
+        }
+    }
+}
+
 pub(crate) fn shape_routes(st: &mut ST) {
     let dim = &mut st.dim;
     let (w, h) = (dim.w, dim.h);
@@ -317,6 +375,7 @@ pub(crate) fn shape_routes(st: &mut ST) {
     }
     crossings.sort_unstable();
     let mut stairs = vec![false; n];
+    let mut chains = Vec::new();
     for (_, i, j) in crossings {
         let a = root(&mut groups, label[i]);
         let b = root(&mut groups, label[j]);
@@ -324,19 +383,29 @@ pub(crate) fn shape_routes(st: &mut ST) {
             continue;
         }
         groups[b] = a;
-        for mut t in [i, j] {
-            while t != usize::MAX && face[t] && !stairs[t] {
+        let mut chain = Vec::new();
+        for (k, mut t) in [i, j].into_iter().enumerate() {
+            if k == 1 { chain.reverse(); }
+            loop {
+                chain.push(t);
+                if !face[t] { break; }
                 stairs[t] = true;
+                if prev[t] == usize::MAX { break; }
                 t = prev[t];
             }
         }
+        if st.wall.is_some() { chains.push(chain); }
     }
+    for chain in &chains {
+        widen_crossing(st, &face, &terminal, &label, chain, &mut stairs);
+    }
+    let dim = &mut st.dim;
     for i in 0..n {
         if !face[i] || dim.solid[i] != 0 || tile(dim.ground[i]).liquid || st.bridge[i] != 0 {
             continue;
         }
         if stairs[i] || terminal[i] {
-            dim.ground[i] = T::STAIRS;
+            dim.ground[i] = if st.wall.is_some() && !tile(dim.ground[i]).built { T::RAMP } else { T::STAIRS };
             dim.deco[i] = D::NONE;
         } else {
             dim.solid[i] = 1;
@@ -359,6 +428,7 @@ pub(crate) fn finish(dim: &mut pcore::types::Dimension) {
     use pcore::types::ObjKind;
     let (w, h) = (dim.w, dim.h);
     let n = w * h;
+    let mut layer = dim.terrain_tiles.as_deref().map(|bytes| pterrain::art::Layer::decode(bytes).expect("generated native terrain"));
     let mut joins = vec![false; n];
     for obj in &dim.objects {
         if matches!(obj.kind, ObjKind::Stairs | ObjKind::Ledge | ObjKind::Gate) {
@@ -366,10 +436,10 @@ pub(crate) fn finish(dim: &mut pcore::types::Dimension) {
         }
     }
     for i in 0..n {
-        if dim.solid[i] != 0 || joins[i] || content::is_stairs(dim.ground[i]) {
+        if dim.solid[i] != 0 || joins[i] || content::joins_levels(dim.ground[i]) {
             continue;
         }
-        if neighbors(i, w, n).any(|j| dim.solid[j] == 0 && dim.elev[j] < dim.elev[i] && !joins[j] && !content::is_stairs(dim.ground[j])) {
+        if neighbors(i, w, n).any(|j| dim.solid[j] == 0 && dim.elev[j] < dim.elev[i] && !joins[j] && !content::joins_levels(dim.ground[j])) {
             if tile(dim.ground[i]).bridge || tile(dim.ground[i]).liquid {
                 dim.objects.push(crate::tile_util::map_obj(
                     format!("stair.{i}"),
@@ -379,11 +449,24 @@ pub(crate) fn finish(dim: &mut pcore::types::Dimension) {
                     "Stairs",
                 ));
             } else {
-                dim.ground[i] = T::STAIRS;
+                let native_face = layer.as_ref().is_some_and(|l| l.recipe(l.tile_id(i)).tile.sectors.iter().any(|s| s.wall));
+                dim.ground[i] = if native_face && !tile(dim.ground[i]).built { T::RAMP } else { T::STAIRS };
                 dim.deco[i] = D::NONE;
             }
             joins[i] = true;
         }
+    }
+    if let Some(l) = &mut layer {
+        // Zone ownership can close an isolated pocket after the routes are laid.
+        // Leave the original rock face there, in both collision and the baked art.
+        for i in 0..n {
+            if dim.ground[i] == T::RAMP && dim.solid[i] != 0 {
+                dim.ground[i] = T::STONE;
+            }
+        }
+        let open: Vec<_> = (0..n).map(|i| dim.ground[i] == T::RAMP && dim.solid[i] == 0).collect();
+        l.apply_openings(&open);
+        dim.terrain_tiles = Some(canon::U8a(l.encode()));
     }
     if let Some(mut cuts) = dim.cut.take() {
         for (i, c) in cuts.iter_mut().enumerate() {

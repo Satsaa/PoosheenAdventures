@@ -68,7 +68,9 @@ export function landscapeArt(map,regions){
       const [dx,dy]=offsets[k],j=i+dy*w+dx;
       return x+dx>=0 && x+dx<w && y+dy>=0 && y+dy<h && regions.id[i]!==regions.id[j]?mask|1<<d:mask;
     },0);
-    const delta=map.flow[i]-i,dir=sheets.dirs[i] || (map.flow[i]<0?0:delta===w?2:delta===-w?4:delta===1?1:3);
+    const nearby=!wet(center) && edges.includes(WATER.falls) && offsets.map(([dx,dy])=>
+      sheets.dirs[Math.max(0,Math.min(h-1,y+dy))*w+Math.max(0,Math.min(w-1,x+dx))]).find(Boolean);
+    const delta=map.flow[i]-i,dir=nearby || sheets.dirs[i] || (map.flow[i]<0?0:delta===w?2:delta===-w?4:delta===1?1:3);
     const adj=neighbours(i,w,water.length);
     // Flat sectors of a diagonal toe belong to the lake at that elevation.
     // The other sectors keep their exposed rock face.
@@ -79,18 +81,81 @@ export function landscapeArt(map,regions){
     // Neighboring named regions can share a biome. A small tint difference
     // keeps them visible on the whole-map Regions view at low zoom.
     const tint=wet(center)?0:((regions.id[i]*7)%11-5)*.014;
-    const key=edges.join('.')+'/'+boundary+'/'+(wet(center)?dir:0)+'/'+pool+'/'+impact+'/'+tint;
-    if(!catalog.has(key)) catalog.set(key,{id:catalog.size,edges,center,boundary,dir,pool,impact,tint,
+    const varied=edges.includes(WATER.rocks) || (wet(center) && edges.some(m=>wet(m) && m!==center && m!==WATER.falls));
+    const pattern=varied?(x&15)|((y&15)<<4):0;
+    const key=edges.join('.')+'/'+boundary+'/'+(wet(center)||edges.includes(WATER.falls)?dir:0)+'/'+pool+'/'+impact+'/'+tint+'/'+pattern;
+    if(!catalog.has(key)) catalog.set(key,{id:catalog.size,edges,center,boundary,dir,pool,impact,tint,pattern,
       bank:edges.find(c=>!wet(c))??landStart,hasWater:edges.some(wet)});
     recipes.push(catalog.get(key));
   }
   return recipes;
 }
 
+function sheetBanks(edges,dir){
+  if(!dir || !edges.includes(WATER.falls)) return null;
+  const vertical=dir===2 || dir===4, along=vertical?3:1, across=vertical?1:3;
+  const row=r=>{
+    const at=4+(r-1)*along, cells=[-1,0,1].map(d=>edges[at+d*across]);
+    const first=cells.indexOf(WATER.falls),last=cells.lastIndexOf(WATER.falls);
+    if(first<0 || (first===0 && last===2 && !wet(cells[1]))) return null;
+    return [first===0 || wet(cells[first-1])?-1:first-1,last===2 || wet(cells[last+1])?2:last];
+  };
+  const mid=row(1);
+  if(!mid) return null;
+  const rows=[row(0)??mid,mid,row(2)??mid];
+  return (u,v,travel,height)=>{
+    const side=vertical?u:v,at=vertical?v:u,lo=at<.5?0:1,frac=at<.5?at+.5:at-.5;
+    const a=rows[lo],b=rows[lo+1];
+    const edge=Math.min(side-blend(a[0],b[0],frac),blend(a[1],b[1],frac)-side);
+    if(edge>.25) return edge;
+    const tau=2*Math.PI;
+    return edge-(.057+.033*Math.sin(tau*travel+4.3*height)+.018*Math.cos(2*tau*travel-2.7*height));
+  };
+}
+
+function scatterRocks(edges,pattern){
+  const rocks=[];
+  for(const [k,[ox,oy]] of offsets.entries()){
+    if(edges[k]!==WATER.rocks) continue;
+    const x=((pattern&15)+ox)&15,y=((pattern>>4)+oy)&15;
+    let state=Math.imul(x+16*y+1,0x9e3779b9);
+    const unit=()=>{state^=state<<13;state^=state>>>17;state^=state<<5;return (state>>>8)/16777216;};
+    const count=Math.floor(unit()*2.7);
+    for(let i=0;i<count;i++){
+      const cx=ox+unit(),cy=oy+unit(),rx=.08+.16*unit(),ry=rx*(.48+.38*unit()),slant=(unit()-.5)*.6;
+      if(cx+1.4*rx>=0 && cx-1.4*rx<=1 && cy+ry>=0 && cy-ry<=1) rocks.push({cx,cy,rx,ry,slant});
+    }
+  }
+  return rocks;
+}
+
+function rockTone(rocks,u,v){
+  for(const s of rocks){
+    const dy=(v-s.cy)/s.ry,dx=(u-s.cx)/s.rx+dy*s.slant;
+    if(dx*dx+dy*dy+.16*Math.abs(dx)<1) return dy+.24*dx<-.22?43:dx-dy>.37?-21:-43;
+  }
+}
+
+function waterMaterial(edges,pattern,u,v,noise){
+  const tau=Math.PI*2,x=(pattern&15)+u,y=(pattern>>4)+v;
+  const a=u-.5+.16*Math.sin(tau*y/4)+.045*noise,b=v-.5+.14*Math.sin(tau*x/4)-.036*noise;
+  const ix=a<0?-1:1,iy=b<0?-3:3,dx=Math.abs(a),dy=Math.abs(b),weights=[0,0,0,0,0,0,0,0];
+  let total=0,best=0;
+  for(const [i,t] of [[4,(1-dx)*(1-dy)],[4+ix,dx*(1-dy)],[4+iy,(1-dx)*dy],[4+ix+iy,dx*dy]]){
+    const m=edges[i];
+    if(wet(m) && m!==WATER.falls){weights[m]+=t;total+=t;}
+  }
+  for(let m=1;m<8;m++) if(weights[m]>weights[best]) best=m;
+  return [best,weights[WATER.ocean]>0 && Math.abs(2*weights[WATER.ocean]-total)<.085*total];
+}
+
 // Bake the intersecting shore into the same square as its terrain. Corners
 // use the four incident tile centers, so both sides agree on the waterline.
 export function paintLandscape(pixels,size,tile,art,mode,overlay){
   const {center,edges,dir}=art;
+  const banks=!wet(center)||center===WATER.falls?sheetBanks(edges,dir):null;
+  const rocks=scatterRocks(edges,art.pattern??0);
+  const transitions=wet(center) && center!==WATER.falls && edges.some(m=>wet(m) && m!==center && m!==WATER.falls);
   const terrain=mode==='Terrain',regions=mode==='Regions',tau=Math.PI*2;
   for(let y=0;y<size;y++) for(let x=0;x<size;x++){
     const u=(x+.5)/size,v=(y+.5)/size,p=4*(y*size+x);
@@ -118,21 +183,17 @@ export function paintLandscape(pixels,size,tile,art,mode,overlay){
       ?floorOnWall && s.band<8 && (art.pool & 1<<(s.level-1))
       :art.pool & 1<<s.level;
     const along=dir===2?v:dir===3?1-u:dir===4?1-v:u;
-    let bank=1;
-    if(center===WATER.falls){
-      const vertical=dir===2 || dir===4;
-      if(!wet(vertical?horiz:vert)){
-        const height=wall?s.level-1+Math.max(0,Math.min(1,(s.offset+s.nx*u+s.ny*v)/s.depth)):s.level;
-        const inset=.057+.033*Math.sin(tau*along+4.3*height)+.018*Math.cos(2*tau*along-2.7*height);
-        bank=.5-(vertical?dx:dy)-inset;
-      }
-    }
-    if(pooled || bank>=0 && shore>=line && (!wall || center===WATER.falls)){
-      const water=pooled?WATER.pond:wet(center)?center:[horiz,vert,corner].find(wet);
+    const height=wall?s.level-1+Math.max(0,Math.min(1,(s.offset+s.nx*u+s.ny*v)/s.depth)):s.level;
+    const bank=banks?banks(u,v,along,height):-1;
+    const sheet=banks && bank>=0 && (center===WATER.falls || wall);
+    const surface=center!==WATER.falls && shore>=line && !wall;
+    if(pooled || sheet || surface){
+      const [m,surf]=transitions?waterMaterial(edges,art.pattern??0,u,v,noise):[center,false];
+      const water=pooled?WATER.pond:sheet?WATER.falls:wet(m)?m:[horiz,vert,corner].find(wet);
       // Water bakes flat, in its colour: the game draws its swell, ripples and
       // current where it lights the scene, so they run on from tile to tile
       // whichever way each tile's water flows. Only the lip and plunge are baked.
-      let tone=0;
+      let tone=surf?21:0;
       if(water===WATER.falls){
         // The lip the water pours over, where it leaves level water.
         const above=edges[[4,3,1,5,7][dir]];
@@ -153,7 +214,7 @@ export function paintLandscape(pixels,size,tile,art,mode,overlay){
         if(art.impact&8) from=Math.min(from,u);
         if(from<reach) tone+=from<reach*.45?74:48;
       }
-      if(water===WATER.rocks && (u-.48)**2/.052+(v-.57)**2/.027<1) tone=v<.53?43:-39;
+      if(rocks.length && water!==WATER.falls && !pooled) tone=rockTone(rocks,u,v)??tone;
       if(water===WATER.hole) tone-=24*Math.max(0,1-2*Math.hypot(u-.5,v-.5));
       // Waters of different kinds run into one another over the tile's half beside
       // each, in steps, so a pond, its outflow and a fall are one body.

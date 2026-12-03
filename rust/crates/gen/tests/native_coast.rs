@@ -5,11 +5,11 @@
 //! came. `review-a` (default settings) had a pier step at (113,75)-(113,76).
 //! A sea can also lie a storey above the shore's ground (`tidal-4` at 170x125
 //! tiles, whose map edge never reaches storey 0): the rim flush with the water
-//! must still be stairs down to the land.
-use content::tiles::{is_stairs, tile};
+//! must still connect to the land through stairs or a natural opening.
+use content::tiles::{joins_levels, tile};
 use pcore::types::{DimKind, Dimension};
 
-/// Neighbouring walkable floor tiles at different storeys with no stairs between them.
+/// Neighbouring walkable floor tiles at different storeys with no passable slope or stairs between them.
 fn unstaired_steps(d: &Dimension) -> Vec<((usize, usize), (usize, usize))> {
     let (w, n) = (d.w, d.w * d.h);
     let floor = |i: usize| d.solid[i] == 0 && !tile(d.ground[i]).liquid;
@@ -19,7 +19,7 @@ fn unstaired_steps(d: &Dimension) -> Vec<((usize, usize), (usize, usize))> {
             if j >= n || (j == i + 1 && j % w == 0) || !floor(i) || !floor(j) {
                 continue;
             }
-            if d.elev[i] != d.elev[j] && !is_stairs(d.ground[i]) && !is_stairs(d.ground[j]) {
+            if d.elev[i] != d.elev[j] && !joins_levels(d.ground[i]) && !joins_levels(d.ground[j]) {
                 steps.push(((i % w, i / w), (j % w, j / w)));
             }
         }

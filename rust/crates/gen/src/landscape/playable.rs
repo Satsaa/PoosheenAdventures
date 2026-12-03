@@ -25,6 +25,8 @@ pub struct PlayableTerrain {
     pub cave_levels: Vec<i8>,
     pub water: Vec<u8>,
     pub downstream: Vec<u8>,
+    pub fall_face: Vec<bool>,
+    pub cascades: Vec<super::cascades::Cascade>,
     pub bodies: Vec<i16>,
     pub fill: Fill,
     pub part: Partition,
@@ -125,6 +127,8 @@ impl PlayableTerrain {
         let types = native.region_biomes().to_vec();
         let water = native.game_water();
         let downstream = native.downstream();
+        let fall_face = native.geo.water.iter().map(|&water| water == pterrain::geography::water::FALLS).collect();
+        let cascades = super::cascades::trace(w, &native.geo);
         let biome: Vec<_> = ids.iter().map(|&id| types[id as usize].unwrap_or(BiomeId::Lake)).collect();
         let elev = native.elev();
         let wall = native.wall();
@@ -382,6 +386,8 @@ impl PlayableTerrain {
             elev,
             water,
             downstream,
+            fall_face,
+            cascades,
             bodies,
             fill,
             part,
@@ -543,7 +549,7 @@ pub(crate) fn water_reaches(t: &PlayableTerrain, st: &mut crate::stack_base::ST)
     let n = t.water.len();
     let mut seen = vec![false; n];
     for start in 0..n {
-        if seen[start] || !matches!(t.water[start], super::RIVER | super::LAKE) {
+        if seen[start] || t.fall_face[start] || !matches!(t.water[start], super::RIVER | super::LAKE) {
             continue;
         }
         let mut tiles = vec![start];
@@ -553,7 +559,7 @@ pub(crate) fn water_reaches(t: &PlayableTerrain, st: &mut crate::stack_base::ST)
             let i = tiles[cursor];
             cursor += 1;
             for j in adjacent(i, st.w, n) {
-                if !seen[j] && matches!(t.water[j], super::RIVER | super::LAKE) && t.elev[j] == t.elev[start] {
+                if !seen[j] && !t.fall_face[j] && matches!(t.water[j], super::RIVER | super::LAKE) && t.elev[j] == t.elev[start] {
                     seen[j] = true;
                     tiles.push(j);
                 }

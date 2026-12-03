@@ -87,6 +87,13 @@ impl Art {
         let c = self.recipe(i).art.edges[(4 + dx + 3 * dy) as usize];
         c > 0 && c < pterrain::art::LAND_START
     }
+    fn wet_corner(&self, tile: usize, dir: usize) -> bool {
+        use pterrain::art::info;
+        let (_, texels) = self.layer.bake_tile_info(self.layer.tile_id(tile), 16, 0);
+        let class = |pixel: usize| info::decode([texels[2 * pixel], texels[2 * pixel + 1]]).0;
+        let corner = [15, 255, 240, 0][dir]; // NE, SE, SW, NW
+        (info::STILL..=info::IMPACT).contains(&class(corner)) && class(8 * 16 + 8) == info::GROUND
+    }
 }
 
 fn liquid(g: u8) -> bool {
@@ -266,7 +273,16 @@ fn measure_dim(dim: &Dimension, sheet: &AssetSheet, out: &mut WorldTot) {
                         let art_shore = art.as_ref().is_some_and(|t| {
                             t.mask.at(iu) == Drawn::Art
                                 && !t.wet(i, 0, 0)
-                                && [a, b, c, d].iter().all(|&j| t.wet(i, j % w - x, j / w - y) == liquid(g[j as usize]))
+                                && [a, b, c, d].iter().all(|&j| {
+                                    let native_water = t.wet(i, j % w - x, j / w - y);
+                                    if native_water && g[j as usize] == T::PLANK && t.mask.at(j as usize) == Drawn::Top {
+                                        // A pier covers the water beside the beach. Check the actual beach
+                                        // texels where the two exposed wet sides meet and at its dry centre.
+                                        t.wet_corner(iu, dir)
+                                    } else {
+                                        native_water == liquid(g[j as usize])
+                                    }
+                                })
                         });
                         if (bases[iu] == g[a as usize] && dry_wedges[iu] == land) || art_shore { tot.shore_diag += 1.0; }
                     }

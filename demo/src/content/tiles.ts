@@ -214,6 +214,10 @@ const DEFS: Record<number, Def> = {
     name: 'Marsh', is: 'floor', on: ['overworld'], faces: OUT, prio: 5, rims: true, lip: true, faceGround: T.GRASS,
     ramp: ['#18281d', '#233628', '#304731', '#425c3a'], bake: { kind: 'pools' }, particles: { kind: 'meadow', firefly: 'rgb(170,255,120)' },
   },
+  [T.RAMP]: {
+    name: 'Cliff opening', is: 'floor', on: ['overworld'], faces: OUT, prio: 4, natural: true, soft: true,
+    ramp: ['#786345', '#a18a62', '#baa57d'], bake: { kind: 'ripples' },
+  },
 };
 
 /** Every ground by id (ascending: the order grounds are baked and listed in). */
