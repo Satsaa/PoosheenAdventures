@@ -1,0 +1,22 @@
+[
+ {"seed":"1pk9tes","w":176,"h":132,"options":{"levels":6,"relief":1,"north":2.4,"shelves":2,"ridges":0,"ridge_width":15,"variation":0.1,"detail":2,"jogged":true,"local_terraces":true,"attached":true}},
+ {"seed":"1pk9tes","w":104,"h":80,"options":{"levels":6,"relief":1,"north":2.4,"shelves":2,"ridges":0,"ridge_width":15,"variation":0.1,"detail":2,"jogged":true,"local_terraces":true,"attached":true}},
+ {"seed":"1pk9tes","w":224,"h":168,"options":{"levels":6,"relief":1,"north":2.4,"shelves":2,"ridges":0,"ridge_width":15,"variation":0.1,"detail":2,"jogged":true,"local_terraces":true,"attached":true}},
+ {"seed":"1pk9tes","w":176,"h":132,"options":{"levels":6,"relief":1,"north":2.4,"shelves":1,"ridges":0,"ridge_width":15,"variation":0,"detail":1,"jogged":true,"local_terraces":true,"attached":true}},
+ {"seed":"1pk9tes","w":176,"h":132,"options":{"levels":3,"relief":1,"north":1.35,"shelves":1,"ridges":0,"ridge_width":15,"variation":0.1,"detail":0,"jogged":false,"local_terraces":false,"attached":false}},
+ {"seed":"poosheen","w":176,"h":132,"options":{"levels":6,"relief":1.55,"north":2.4,"shelves":2,"ridges":2,"ridge_width":23,"variation":0.1,"detail":2,"jogged":true,"local_terraces":true,"attached":true}},
+ {"seed":"poosheen","w":104,"h":80,"options":{"levels":6,"relief":0.58,"north":0,"shelves":0,"ridges":0,"ridge_width":15,"variation":0.21,"detail":2,"jogged":true,"local_terraces":true,"attached":true}},
+ {"seed":"basin","w":224,"h":168,"options":{"levels":6,"relief":1,"north":2.4,"shelves":2,"ridges":1,"ridge_width":10,"variation":0.1,"detail":2,"jogged":true,"local_terraces":false,"attached":false}},
+ {"seed":"terrain-3","w":176,"h":132,"options":{"levels":1,"relief":1,"north":2.4,"shelves":2,"ridges":0,"ridge_width":15,"variation":0.1,"detail":2,"jogged":true,"local_terraces":true,"attached":true}},
+ {"seed":"terrain-4","w":176,"h":132,"options":{"levels":2,"relief":1,"north":2.4,"shelves":2,"ridges":0,"ridge_width":15,"variation":0,"detail":2,"jogged":true,"local_terraces":true,"attached":true}},
+ {"seed":"terrain-5","w":176,"h":132,"options":{"levels":4,"relief":1,"north":2.4,"shelves":2,"ridges":0,"ridge_width":15,"variation":0.1,"detail":0,"jogged":true,"local_terraces":true,"attached":true}},
+ {"seed":"terrain-6","w":150,"h":97,"options":{"levels":6,"relief":1,"north":2.4,"shelves":2,"ridges":0,"ridge_width":15,"variation":0.1,"detail":2,"jogged":true,"local_terraces":true,"attached":false}},
+ {"seed":"terrain-7","w":64,"h":48,"options":{"levels":6,"relief":1.55,"north":2.4,"shelves":2,"ridges":0,"ridge_width":15,"variation":0.1,"detail":2,"jogged":true,"local_terraces":true,"attached":true}},
+ {"seed":"terrain-8","w":300,"h":120,"options":{"levels":6,"relief":1,"north":2.4,"shelves":2,"ridges":0,"ridge_width":15,"variation":0,"detail":2,"jogged":true,"local_terraces":false,"attached":true}},
+ {"seed":"limit-2","w":176,"h":132,"options":{"levels":5,"relief":1.55,"north":0,"shelves":2,"ridges":0,"ridge_width":15,"variation":0.1,"detail":1,"jogged":true,"local_terraces":true,"attached":true}},
+ {"seed":"cliff","w":224,"h":168,"options":{"levels":6,"relief":1,"north":2.4,"shelves":1,"ridges":3,"ridge_width":15,"variation":0.21,"detail":2,"jogged":true,"local_terraces":true,"attached":true}},
+ {"seed":"tiny-12","w":12,"h":9,"options":{"levels":6,"relief":1,"north":2.4,"shelves":2,"ridges":0,"ridge_width":15,"variation":0.1,"detail":2,"jogged":true,"local_terraces":true,"attached":true}},
+ {"seed":"tiny-40","w":40,"h":30,"options":{"levels":6,"relief":1,"north":2.4,"shelves":2,"ridges":0,"ridge_width":15,"variation":0,"detail":2,"jogged":true,"local_terraces":true,"attached":true}},
+ {"seed":"tiny-400","w":400,"h":300,"options":{"levels":6,"relief":1,"north":2.4,"shelves":2,"ridges":2,"ridge_width":15,"variation":0.1,"detail":2,"jogged":true,"local_terraces":false,"attached":false}},
+ {"seed":"tiny-500","w":500,"h":40,"options":{"levels":6,"relief":1,"north":2.4,"shelves":2,"ridges":0,"ridge_width":15,"variation":0.1,"detail":2,"jogged":true,"local_terraces":true,"attached":true}}
+]
