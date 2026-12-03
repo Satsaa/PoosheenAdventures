@@ -739,19 +739,20 @@ vec2 waterVelocity(vec2 q) {
 // Short quadratic strokes, tapered at both ends. The anchors live in world
 // coordinates so a line may cross a tile (or a chunk) without starting over.
 float surfaceStrokes(vec2 q, vec2 dir, float strength, float t, bool rapids) {
-  vec2 p = q * (rapids ? 2.45 : 1.65), cell = floor(p);
+  vec2 p = q * (rapids ? 1.25 : 0.95), cell = floor(p);
   vec2 normal = vec2(-dir.y,dir.x);
   float mark = 0.0;
   for (int j=0; j<2; ++j) for (int i=0; i<2; ++i) {
     vec2 id = cell + vec2(i,j);
     float seed = hash(id+3.1), bend = hash(id+11.7)-0.5;
+    if (seed < 0.38) continue;
     vec2 delta = p-id-vec2(seed-0.5,bend)*0.43;
     float phase = fract(seed*31.7+t*(0.25+strength*0.35));
     float along = dot(delta,dir) - (phase-0.5)*0.44;
-    float len = (0.15+0.27*seed) * (0.8+0.2*strength);
+    float len = (0.19+0.22*seed) * (0.8+0.2*strength);
     float a = along/len;
     float across = dot(delta,normal) - (1.0-a*a)*bend*0.13;
-    float width = (0.04+0.07*seed) * max(0.0,1.0-a*a);
+    float width = (0.022+0.025*seed) * max(0.0,1.0-a*a);
     float fade = smoothstep(0.0,0.2,phase)*(1.0-smoothstep(0.75,1.0,phase));
     if (abs(a)<1.0 && abs(across)<width) mark = max(mark, fade * (a>0.3 ? 1.0 : 0.7));
   }
@@ -944,7 +945,7 @@ void main() {
   if (mat == 1) {
     vec2 q = floor(P.xy * 16.0 * uTexS) / (16.0 * uTexS);
     float zf = smoothstep(0.35, 0.9, uK);   // fine detail fades out when zoomed out (no moire)
-    if (wk == 2) {
+    if (wk == 2 && !impact && !rapid) {
       // deep sea: dark readable blue, broad slow swells, rare foam streaks; darker far from land
       float dist = flowC >= 16 ? float(flowC - 16) : 0.0;
       vec3 sn;
@@ -961,20 +962,21 @@ void main() {
       A.rgb *= 1.0 + floor(sw * 1.2 + 0.5) / 1.2 * 0.05;
       N = normalize(vec3(-swellGrad(q * 1.3, t * 0.7) * 0.06, 1.0));
       if (zf > 0.0) {
-        vec2 velocity = wk == 0 ? vec2(0) : waterVelocity(q);
-        float speed = length(velocity);
-        vec2 dir = speed > 0.08 ? velocity/speed : vec2(1,0);
-        float motion = floor(t*8.0)/8.0;
-        float stroke = surfaceStrokes(q, dir, speed, motion, rapid);
-        // Current crests reflect ambient light, so they darken with the river at night.
-        float gain = rapid ? 0.48 : mix(0.07,0.22,smoothstep(0.08,0.7,speed));
-        A.rgb = mix(A.rgb,vec3(0.70,0.86,0.87),stroke*gain*zf*uFoamK);
+        float motion = floor(t * 8.0) / 8.0;
+        if (wk == 3) {
+          vec2 velocity = waterVelocity(q);
+          float speed = length(velocity);
+          if (speed > 0.04) {
+            float stroke = surfaceStrokes(q, velocity / speed, speed, motion, rapid);
+            float gain = (rapid ? 0.26 : 0.15) * smoothstep(0.04, 0.85, speed);
+            A.rgb = mix(A.rgb, vec3(0.63,0.82,0.86), stroke * gain * zf * uFoamK);
+          }
+        }
         if (impact) {
-          vec2 foam = q * 2.8;
-          float d = length(fract(foam) - 0.5);
-          float phase = fract(motion * 0.58 + hash(floor(foam)));
-          float ring = step(abs(d - 0.46 * phase), 0.11) * (1.0 - phase);
-          A.rgb = mix(A.rgb, vec3(0.82,0.92,0.91), (0.13+0.30*ring+0.12*stroke)*zf*uFoamK);
+          // A connected aerated edge. Swirls move within the baked footprint of the landing.
+          float churn = sin(q.x * 7.3 + q.y * 5.1 - motion * 2.5)
+                      + 0.65 * sin(q.y * 12.7 - q.x * 3.2 + motion * 1.8);
+          A.rgb = mix(A.rgb, vec3(0.82,0.92,0.92), (0.24 + 0.21 * smoothstep(-0.2,0.8,churn)) * zf * uFoamK);
         }
       }
       waterGlint = step(0.85 * uGlintP.z, sw) * step(1.0 - 0.008 * uGlintP.x, hash(floor(P.xy * uGlintP.y))) * zf;
@@ -988,14 +990,18 @@ void main() {
     vec2 q = floor(P.xy*16.0*uTexS)/(16.0*uTexS);
     vec2 dir = flowVector(flowC >= 16 && wk != 2 ? flowC >> 4 : flowC);
     if (dot(dir,dir) < 0.5) dir = vec2(0,1);
-    float along = dot(q,dir), across = dot(q,vec2(-dir.y,dir.x)), motion=floor(t*8.0)/8.0;
-    float strand = across*5.7 + 0.13*sin(along*2.7-motion*1.6+across);
+    float along = dot(q,dir), across = dot(q,vec2(-dir.y,dir.x)), motion = floor(t * 8.0) / 8.0;
+    // Ribbons share a world-space axis across all lanes and storeys. Slow lateral
+    // undulation keeps each strand continuous, while highlights travel down its length.
+    float strand = across * 2.5 + 0.16 * sin(across * 5.1) + 0.11 * sin(along * 2.1 + across * 3.2 - motion * 0.8);
     float lane = floor(strand), id = hash(vec2(lane,3.8));
-    float head = fract(along*(0.54+id*0.3)-motion*(0.63+id*0.27)+id*7.0);
-    float ribbon = step(abs(fract(strand)-0.5), 0.10+0.06*id);
+    float phase = fract(along * (0.34 + 0.17 * id) - motion * (0.56 + 0.18 * id) + id * 7.0);
+    float ribbon = abs(fract(strand) - 0.48);
     float detail = smoothstep(0.35,0.9,uK);
-    A.rgb *= 1.0 - 0.11*detail*step(fract(strand),0.22);
-    A.rgb = mix(A.rgb, vec3(0.64,0.85,0.87), ribbon*(0.23+0.25*step(0.65,head))*detail);
+    float body = 1.0 - smoothstep(0.16,0.28,ribbon);
+    float highlight = step(ribbon,0.07 + 0.055 * id) * smoothstep(0.48,0.80,phase) * (1.0 - smoothstep(0.89,1.0,phase));
+    A.rgb *= 1.0 - 0.13 * detail * (1.0 - body);
+    A.rgb = mix(A.rgb, vec3(0.59,0.83,0.87), (0.22 * body + 0.42 * highlight) * detail);
     N = normalize(vec3(0.0, 0.7, 0.7));
   } else if (mat == 8) {
     // surf: a thin foam line hugging the coast, breathing in and out (kept below the bloom threshold)

@@ -114,14 +114,15 @@ impl<S: FrameSources> LitRenderer<S> {
         let mut mask_data = vec![0u8; n * 4];
         // B = river flow direction, A = water kind (static; setMask only rewrites R/G)
         let wi = self.src.compute_water(dim, meta.ve);
-        // Rivers pack the smoothed current in the low nibble and the actual drop direction in the high nibble.
+        // The low nibble steers the surface current. The high nibble orients the whole falling sheet.
         let downstream = dim.flow();
         for i in 0..n {
             mask_data[i * 4 + 2] = if wi.kind[i] == 2 {
                 wi.dist[i].saturating_add(16)
             } else {
                 let raw = downstream.get(i).copied().filter(|f| (1..=4).contains(f)).unwrap_or(0);
-                wi.flow[i] | (raw << 4)
+                let sheet = art.as_ref().map_or(0, |a| a.info.fall_directions[i]);
+                wi.flow[i] | ((if sheet == 0 { raw } else { sheet }) << 4)
             };
             mask_data[i * 4 + 3] = wi.kind[i];
         }

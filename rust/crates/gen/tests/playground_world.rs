@@ -32,6 +32,24 @@ fn shipped_world_matches_the_playground_tile_bakes() {
         .as_ref()
         .expect("overworld owns native terrain recipes");
     let layer = pterrain::art::Layer::decode(payload).expect("valid encoded tile layer");
+    let at = |x, y| layer.tile_id(y * over.w + x);
+    let directions = layer.fall_directions();
+    assert_eq!(directions[98 * over.w + 71], 3, "the side step on the west bank belongs to the south-facing sheet");
+    use pterrain::art::info;
+    for size in [16, 32, 64, 128] {
+        let classes = |x, y| layer.bake_tile_info(at(x, y), size, 3).1.chunks_exact(2).map(|p| p[1] >> 5).collect::<Vec<_>>();
+        let outer = classes(71, 95);
+        let edge: Vec<_> = outer.chunks_exact(size).map(|row| row.iter().position(|&c| c == info::FALLS).unwrap()).collect();
+        assert!(edge.iter().max() > edge.iter().min(), "irregular exposed bank at {size}px");
+        assert!(edge.into_iter().all(|x| x < size / 4));
+        assert!(classes(72, 95).iter().all(|&c| c == info::FALLS), "the fringe stops at the rock");
+        for x in 72..=74 {
+            let foot = classes(x, 100);
+            let center = size / 2;
+            assert_eq!(foot[center], info::IMPACT, "each lane meets foam at its foot");
+            assert_ne!(foot[size * size / 2 + center], info::IMPACT);
+        }
+    }
     for probe in reference["samples"].as_array().unwrap() {
         let x = probe["x"].as_u64().unwrap() as usize;
         let y = probe["y"].as_u64().unwrap() as usize;

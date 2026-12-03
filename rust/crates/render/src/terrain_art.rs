@@ -77,6 +77,10 @@ impl TerrainArt {
         self.layer.recipe(id).tile.sectors.iter().map(|s| s.level).max().unwrap_or(0)
     }
 
+    pub fn fall_directions(&self) -> Vec<u8> {
+        self.layer.fall_directions()
+    }
+
     /// whether a cliff face runs through recipe `id` (its ground is not all at one height)
     pub fn walled(&self, id: usize) -> bool {
         self.layer.recipe(id).tile.sectors.iter().any(|s| s.wall)

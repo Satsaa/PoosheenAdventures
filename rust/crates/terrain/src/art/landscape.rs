@@ -111,6 +111,82 @@ pub struct Map<'a> {
     pub regions: &'a [usize],
 }
 
+/// Visit each edge-connected body of falling water once, with its rows and lanes together.
+pub(super) fn each_sheet(w: usize, n: usize, falls: impl Fn(usize) -> bool, mut visit: impl FnMut(&[usize])) {
+    let mut seen = vec![false; n];
+    let mut sheet = Vec::new();
+    for start in 0..n {
+        if seen[start] || !falls(start) { continue; }
+        seen[start] = true;
+        sheet.clear();
+        sheet.push(start);
+        let mut at = 0;
+        while at < sheet.len() {
+            for j in neighbours(sheet[at], w, n).into_iter().filter_map(|j| usize::try_from(j).ok()) {
+                if !seen[j] && falls(j) {
+                    seen[j] = true;
+                    sheet.push(j);
+                }
+            }
+            at += 1;
+        }
+        visit(&sheet);
+    }
+}
+
+/// Orient a connected sheet by its descent, including lanes that take a sideways step at
+/// a bank. Extend each actual outlet along the wet front at the lowest receiving level.
+fn waterfall_sheets(map: &Map, flat: &[bool], bed: &[f32]) -> (Vec<u8>, Vec<u8>) {
+    let (w, n) = (map.w, map.water.len());
+    let mut dirs = vec![0; n];
+    let mut impact = vec![0; n];
+    let mut checked = vec![0; n];
+    each_sheet(w, n, |i| map.water[i] == water::FALLS, |sheet| {
+        let mut exits = Vec::new();
+        let (mut dx, mut dy, mut foot) = (0.0, 0.0, f32::INFINITY);
+        let mut crest = bed[sheet[0]];
+        for &i in sheet {
+            for near in neighbours(i, w, n).into_iter().filter_map(|near| usize::try_from(near).ok()) {
+                if map.flow[near] == i as i32 { crest = crest.max(bed[near]); }
+            }
+            let Ok(j) = usize::try_from(map.flow[i]) else { continue };
+            let drop = f64::from((bed[i] - bed[j]).max(0.0));
+            dx += ((j % w) as f64 - (i % w) as f64) * drop;
+            dy += ((j / w) as f64 - (i / w) as f64) * drop;
+            if map.water[j] != 0 && flat[j] {
+                foot = foot.min(bed[j]);
+                exits.push((i, j));
+            }
+        }
+        let dir = if dx.abs() > dy.abs() { if dx > 0.0 { 1 } else { 3 } } else if dy < 0.0 { 4 } else { 2 };
+        for &i in sheet { dirs[i] = dir; }
+        if crest - foot < 1.0 { return; }
+        for (i, j) in exits {
+            if bed[j] != foot { continue; }
+            let Some(side) = neighbours(j, w, n).iter().position(|&k| k == i as i64) else { continue };
+            for turn in [3, 1] {
+                let mut landing = j;
+                loop {
+                    let adj = neighbours(landing, w, n);
+                    let upstream = adj[side];
+                    if upstream < 0 || dirs[upstream as usize] != dir || !flat[landing] || map.water[landing] == 0 || bed[landing] != foot { break; }
+                    if landing != j && checked[landing] & (1 << side) != 0 { break; }
+                    checked[landing] |= 1 << side;
+                    // A short shelf feeding another drop is still part of the cascade.
+                    let next = usize::try_from(map.flow[landing]).ok();
+                    let after = next.and_then(|k| usize::try_from(map.flow[k]).ok());
+                    if ![next, after].into_iter().flatten().any(|k| map.water[k] == water::FALLS) {
+                        impact[landing] |= 1 << side;
+                    }
+                    let Ok(k) = usize::try_from(adj[(side + turn) % 4]) else { break };
+                    landing = k;
+                }
+            }
+        }
+    });
+    (dirs, impact)
+}
+
 /// The playground's recipe key: edges, boundary, direction (wet only), pool, impact, tint.
 type ArtKey = ([u8; 9], u8, u8, u32, u8, i64);
 
@@ -123,6 +199,7 @@ pub fn landscape_art(map: &Map) -> Vec<Art> {
     let n = map.water.len();
     let materials: Vec<u8> = (0..n).map(|i| if map.water[i] != 0 { map.water[i] } else { LAND_START + map.biome[i] }).collect();
     let (bed, flat): (Vec<f32>, Vec<bool>) = map.tiles.iter().map(bed_flat).unzip();
+    let (sheets, impacts) = waterfall_sheets(map, &flat, &bed);
     let mut catalog: HashMap<ArtKey, Art> = HashMap::new();
     let mut recipes = Vec::with_capacity(n);
     for i in 0..n {
@@ -140,17 +217,8 @@ pub fn landscape_art(map: &Map) -> Vec<Art> {
             }
         }
         let delta = map.flow[i] as i64 - i as i64;
-        let dir = if map.flow[i] < 0 {
-            0
-        } else if delta == 1 {
-            1
-        } else if delta == w as i64 {
-            2
-        } else if delta == -1 {
-            3
-        } else {
-            4
-        };
+        let dir = if sheets[i] != 0 { sheets[i] } else if map.flow[i] < 0 { 0 }
+            else if delta == w as i64 { 2 } else if delta == -(w as i64) { 4 } else if delta == 1 { 1 } else { 3 };
         let adj = neighbours(i, w, n);
         // Flat sectors of a diagonal toe belong to the lake at that elevation.
         // The other sectors keep their exposed rock face.
@@ -161,13 +229,7 @@ pub fn landscape_art(map: &Map) -> Vec<Art> {
             }
         }
         let pool = if map.basin_floor[i] != 0 || !flat[i] { basin_levels } else { 0 };
-        let mut splash = 0u8;
-        for (k, &j) in adj.iter().enumerate() {
-            if j >= 0 && map.water[j as usize] == water::FALLS && map.flow[j as usize] == i as i32 {
-                splash |= 1 << k;
-            }
-        }
-        let impact = if center == water::FALLS { 0 } else { splash };
+        let impact = impacts[i];
         // Neighboring named regions can share a biome. A small tint difference
         // keeps them visible on the whole-map Regions view at low zoom; it is
         // part of the playground's recipe key, so it is kept here.
@@ -293,7 +355,15 @@ pub fn paint_landscape(pixels: &mut [u8], mut out: Option<&mut [u8]>, size: usiz
             let shore = if art.has_water { blend(blend(wf(center), wf(horiz), dx), blend(wf(vert), wf(corner), dx), dy) } else { 0.0 };
             let line = 0.495 + 0.045 * noise;
             let pooled = if wall { floor_on_wall && band < 8 && art.pool & bit(s.level - 1) != 0 } else { art.pool & bit(s.level) != 0 };
-            let watered = pooled || (shore >= line && (!wall || center == water::FALLS));
+            let along = match art.dir { 2 => v, 3 => 1.0 - u, 4 => 1.0 - v, _ => u };
+            let vertical = matches!(art.dir, 2 | 4);
+            let bank = if center == water::FALLS && !wet(if vertical { horiz } else { vert }) {
+                // Expose a sliver of the underlying cliff beside the sheet. The face height is
+                // continuous between storeys, so the irregular wet margin meets the next tile.
+                let inset = 0.057 + 0.033 * libm::sin(tau * along + 4.3 * height) + 0.018 * libm::cos(2.0 * tau * along - 2.7 * height);
+                0.5 - (if vertical { dx } else { dy }) - inset
+            } else { 1.0 };
+            let watered = pooled || (bank >= 0.0 && shore >= line && (!wall || center == water::FALLS));
             if watered {
                 let water = if pooled {
                     water::POND
@@ -316,38 +386,28 @@ pub fn paint_landscape(pixels: &mut [u8], mut out: Option<&mut [u8]>, size: usiz
                 // whichever way each tile's water flows. Only the lip and plunge are baked.
                 let mut tone: f64 = 0.0;
                 if water == water::FALLS {
-                    let along = match art.dir {
-                        2 => v,
-                        3 => 1.0 - u,
-                        4 => 1.0 - v,
-                        _ => u,
-                    };
-                    // the lip the water pours over, where it leaves level water
                     let above = edges[[4, 3, 1, 5, 7][art.dir as usize]];
-                    tone = if wet(above) && above != water::FALLS && along < 0.1 + 0.03 * noise {
-                        39.0
-                    } else {
-                        0.0
-                    };
+                    if wet(above) && above != water::FALLS {
+                        let from_lip = along - 0.026 * noise;
+                        tone = if from_lip < 0.085 { 36.0 } else if from_lip < 0.17 { -18.0 } else if from_lip < 0.23 { -8.0 } else { 0.0 };
+                    }
+                    if bank < 0.11 { tone -= if bank < 0.045 { 28.0 } else { 12.0 }; }
                 }
                 if !pooled && water != water::FALLS && shore < line + 0.075 {
                     tone += 31.0;
                 }
                 if art.impact != 0 {
                     // foam where a fall lands: a band along the edge it lands at, breaking up outwards
-                    let reach = 0.17 + 0.08 * libm::sin(tau * (u + v)) + 0.03 * noise;
+                    let reach = 0.28 + 0.035 * libm::sin(tau * (u + v)) + 0.025 * noise;
                     let mut from = f64::INFINITY;
                     for (bit, d) in [(1, v), (2, 1.0 - u), (4, 1.0 - v), (8, u)] {
                         if art.impact & bit != 0 {
                             from = crate::js::min(from, d);
                         }
                     }
-                    let (xi, yi) = (libm::floor(u * 16.0) as i64, libm::floor(v * 16.0) as i64);
                     if from < reach {
                         texel.0 = info::IMPACT;
-                        tone += 58.0;
-                    } else if from < reach + 0.14 && (xi * 5 + yi * 3) % 7 == 0 {
-                        tone += 30.0;
+                        tone += if from < reach * 0.45 { 74.0 } else { 48.0 };
                     }
                 }
                 if water == water::ROCKS && (u - 0.48) * (u - 0.48) / 0.052 + (v - 0.57) * (v - 0.57) / 0.027 < 1.0 {
@@ -456,7 +516,7 @@ mod tests {
         let mut lip = [water::FALLS; 9];
         lip[..3].fill(water::POND);
         let (lip, inside) = (painted(&art(lip, 2)), painted(&art([water::FALLS; 9], 2)));
-        assert_eq!(row(&lip, 0), vec![clamp8((falls[0] + pond[0]) / 2.0 + 39.0); 16], "a lip under the pond, the pond's colour running into it");
+        assert_eq!(row(&lip, 0), vec![clamp8((falls[0] + pond[0]) / 2.0 + 36.0); 16], "a lip under the pond, the pond's colour running into it");
         assert!(inside.chunks_exact(4).all(|p| p[..3] == falls.map(clamp8)), "interior bakes uniformly for the continuous shader");
         assert_eq!(row(&lip, 15), row(&inside, 15), "and below the lip");
         // the river the fall lands in from the north
@@ -467,6 +527,23 @@ mod tests {
         let river = palette(water::RIVER);
         assert!(px[4 * 8] as f64 > river[0] + 40.0, "foam along the edge it lands at");
         assert_eq!(px[4 * (15 * 16 + 8)] as f64, river[0], "and none across the tile");
+    }
+
+    #[test]
+    fn old_layers_keep_one_shader_direction_across_sideways_steps() {
+        use super::super::Layer;
+        let scene = crate::Scene { w: 1, h: 4, contours: vec![], local_terraces: false };
+        let mut layer = Layer::new(1, 4, crate::geometry::compile(&scene),
+            &[water::FALLS, water::FALLS, water::FALLS, water::POND], &[1, 2, 3, -1], &[0; 4], &[0; 4], &[0; 4]);
+        // In the old format this row's recipe kept the lane's own downstream step.
+        let i = layer.tile_id(1);
+        layer.recipes[i].art.dir = 1;
+        layer.clear_regions();
+        let legacy = layer.encode();
+        assert_eq!(&legacy[..4], b"PTL2");
+        assert_eq!(Layer::decode(&legacy).unwrap().fall_directions(), [3, 3, 3, 0]);
+        layer.recipes[i].art.dir = 7;
+        assert!(Layer::decode(&layer.encode()).is_err());
     }
 
     #[test]

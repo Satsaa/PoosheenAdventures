@@ -241,6 +241,9 @@ impl Reader<'_> {
         if tint > 5 {
             return Err("terrain layer: tint out of range".into());
         }
+        if packed & 7 > 4 {
+            return Err("terrain layer: water direction out of range".into());
+        }
         let art = Art { edges, dir: packed & 7, impact: packed >> 3 & 15, has_water: packed & 128 != 0, pool, bank, boundary: regions & 15, tint };
         Ok(Recipe { tile, art })
     }

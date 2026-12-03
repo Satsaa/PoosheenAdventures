@@ -191,3 +191,34 @@ test('both lanes of the south waterfall cross all six face tiles and reach the l
     assert.equal(m.water[i+1],WATER.pond);
   }
 });
+
+test('the four-lane fall keeps its downhill axis where the western lane turns into its neighbour',()=>{
+  const {water:m,regions}=setup(defaults.seed),art=landscapeArt(m,regions),at=(x,y)=>y*m.w+x;
+  assert.equal(m.flow[at(71,98)],at(72,98),'the routing step is sideways');
+  for(let y=92;y<100;y++) for(let x=71;x<=74;x++){
+    const i=at(x,y);
+    if(m.water[i]===WATER.falls){
+      assert.equal(art[i].dir,2,'the sheet pours south');
+      assert.equal(art[i].impact,0);
+    }
+  }
+  for(const x of [72,73,74]) assert.equal(art[at(x,100)].impact,1);
+  assert.equal(art[at(71,99)].impact,0,'no foam on the exposed ledge');
+});
+
+test('foam spans the lowest receiving edge and skips short shelves and shallow steps',()=>{
+  const {river:r,falls:f,pond:p}=WATER;
+  function sheet(w,water,bed,flow){
+    const map={w,h:water.length/w,water,bed,flow,flat:water.map(k=>k!==f),basinFloor:water.map(()=>0)};
+    const regions={list:[{biome:'plains'}],id:water.map(()=>0)};
+    return landscapeArt(map,regions);
+  }
+  // The middle lane drains sideways but touches the same receiving pool as its two neighbours.
+  const wide=sheet(3,[r,r,r,f,f,f,p,p,p],[3,3,3,2.4,2.5,2.4,2,2,2],[3,4,5,6,3,8,-1,-1,-1]);
+  assert.deepEqual(wide.slice(6).map(a=>a.impact),[1,1,1]);
+  const terraced=sheet(1,[r,f,r,f,p],[3,2.5,2,1.5,1],[1,2,3,4,-1]);
+  assert.equal(terraced[2].impact,0);
+  assert.equal(terraced[4].impact,1);
+  const shallow=sheet(1,[r,f,p],[2,1.875,1.75],[1,2,-1]);
+  assert.equal(shallow[2].impact,0);
+});

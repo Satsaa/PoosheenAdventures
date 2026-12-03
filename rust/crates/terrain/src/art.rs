@@ -180,6 +180,24 @@ impl Layer {
         bake(&recipe.tile, Some(&recipe.art), size, blend, view)
     }
 
+    /// Downhill direction (N/E/S/W = 1..4) of the sheet at each cell. Old PTL2–4 records
+    /// stored each lane's next step, so use the entire sheet to orient those records too.
+    pub fn fall_directions(&self) -> Vec<u8> {
+        let n = self.ids.len();
+        let mut out = vec![0; n];
+        landscape::each_sheet(self.w, n, |i| self.material(i) == crate::geography::water::FALLS, |sheet| {
+            let (mut dx, mut dy) = (0i32, 0i32);
+            for &i in sheet {
+                match self.recipe(self.tile_id(i)).art.dir {
+                    1 => dx += 1, 2 => dy += 1, 3 => dx -= 1, 4 => dy -= 1, _ => {}
+                }
+            }
+            let dir = if dx.abs() > dy.abs() { if dx > 0 { 2 } else { 4 } } else if dy < 0 { 1 } else { 3 };
+            for &i in sheet { out[i] = dir; }
+        });
+        out
+    }
+
     /// The material at the cell's centre: its water (`WATER`, 1..=7), or
     /// [`LAND_START`] plus its biome's index. See [`material_name`].
     pub fn material(&self, index: usize) -> u8 {

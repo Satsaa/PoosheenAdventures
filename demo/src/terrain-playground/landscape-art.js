@@ -9,9 +9,58 @@ const offsets=[[-1,-1],[0,-1],[1,-1],[-1,0],[0,0],[1,0],[-1,1],[0,1],[1,1]];
 const wet=c=>c>0 && c<landStart;
 const blend=(a,b,t)=>a+(b-a)*t;
 
+// A wide sheet can lose a lane where a bank juts out. Follow the elevation lost by the
+// connected sheet to orient all its ribbons, including the lane whose last step is sideways.
+function waterfallSheets({w,water,flow,flat,bed}){
+  const n=water.length,dirs=new Uint8Array(n),impact=new Uint8Array(n),checked=new Uint8Array(n);
+  for(let start=0;start<n;start++){
+    if(water[start]!==WATER.falls || dirs[start]) continue;
+    const sheet=[start],exits=[];
+    dirs[start]=255;
+    let dx=0,dy=0,crest=bed[start],foot=Infinity;
+    for(const i of sheet){
+      for(const j of neighbours(i,w,n)){
+        if(j<0) continue;
+        if(flow[j]===i) crest=Math.max(crest,bed[j]);
+        if(water[j]===WATER.falls && !dirs[j]){dirs[j]=255;sheet.push(j);}
+      }
+      const j=flow[i];
+      if(j<0) continue;
+      const drop=Math.max(0,bed[i]-bed[j]);
+      dx+=(j%w-i%w)*drop;dy+=(Math.floor(j/w)-Math.floor(i/w))*drop;
+      if(water[j] && flat[j]){
+        foot=Math.min(foot,bed[j]);exits.push([i,j]);
+      }
+    }
+    const dir=Math.abs(dx)>Math.abs(dy)?(dx>0?1:3):(dy<0?4:2);
+    for(const i of sheet) dirs[i]=dir;
+    if(crest-foot<1) continue;
+    for(const [i,j] of exits){
+      if(bed[j]!==foot) continue;
+      const side=neighbours(j,w,n).indexOf(i);
+      if(side<0) continue;
+      // Extend the receiving edge across adjacent wetted lanes, even if they drain into
+      // their neighbour. A brief shelf between two drops is still part of the cascade.
+      for(const turn of [-1,1]){
+        for(let landing=j;landing>=0;landing=neighbours(landing,w,n)[(side+turn+4)%4]){
+          const upstream=neighbours(landing,w,n)[side];
+          if(upstream<0 || dirs[upstream]!==dir || !flat[landing] || !water[landing] || bed[landing]!==foot) break;
+          if(landing!==j && checked[landing] & 1<<side) break;
+          checked[landing]|=1<<side;
+          const next=flow[landing],after=next>=0?flow[next]:-1;
+          if((next<0 || water[next]!==WATER.falls) && (after<0 || water[after]!==WATER.falls))
+            impact[landing]|=1<<side;
+        }
+      }
+    }
+  }
+  return {dirs,impact};
+}
+
 export function landscapeArt(map,regions){
   const {w,h,water}=map,recipes=[],catalog=new Map();
   const materials=Uint8Array.from(water,(v,i)=>v || landStart+biomes.indexOf(regions.list[regions.id[i]].biome));
+  const sheets=waterfallSheets(map);
   for(let i=0;i<water.length;i++){
     const x=i%w,y=Math.floor(i/w),edges=offsets.map(([dx,dy])=>
       materials[Math.max(0,Math.min(h-1,y+dy))*w+Math.max(0,Math.min(w-1,x+dx))]);
@@ -19,15 +68,14 @@ export function landscapeArt(map,regions){
       const [dx,dy]=offsets[k],j=i+dy*w+dx;
       return x+dx>=0 && x+dx<w && y+dy>=0 && y+dy<h && regions.id[i]!==regions.id[j]?mask|1<<d:mask;
     },0);
-    const delta=map.flow[i]-i,dir=map.flow[i]<0?0:delta===1?1:delta===w?2:delta===-1?3:4;
+    const delta=map.flow[i]-i,dir=sheets.dirs[i] || (map.flow[i]<0?0:delta===w?2:delta===-w?4:delta===1?1:3);
     const adj=neighbours(i,w,water.length);
     // Flat sectors of a diagonal toe belong to the lake at that elevation.
     // The other sectors keep their exposed rock face.
     const basinLevels=adj.reduce((bits,j)=>j>=0 && map.basinFloor[j]?bits|1<<map.bed[j]:bits,
       map.basinFloor[i]?1<<map.bed[i]:0);
     const pool=map.basinFloor[i] || !map.flat[i]?basinLevels:0;
-    const splash=adj.reduce((bits,j,k)=>j>=0 && water[j]===WATER.falls && map.flow[j]===i?bits|1<<k:bits,0);
-    const impact=center===WATER.falls?0:splash;
+    const impact=sheets.impact[i];
     // Neighboring named regions can share a biome. A small tint difference
     // keeps them visible on the whole-map Regions view at low zoom.
     const tint=wet(center)?0:((regions.id[i]*7)%11-5)*.014;
@@ -69,29 +117,41 @@ export function paintLandscape(pixels,size,tile,art,mode,overlay){
     const pooled=wall
       ?floorOnWall && s.band<8 && (art.pool & 1<<(s.level-1))
       :art.pool & 1<<s.level;
-    if(pooled || shore>=line && (!wall || center===WATER.falls)){
+    const along=dir===2?v:dir===3?1-u:dir===4?1-v:u;
+    let bank=1;
+    if(center===WATER.falls){
+      const vertical=dir===2 || dir===4;
+      if(!wet(vertical?horiz:vert)){
+        const height=wall?s.level-1+Math.max(0,Math.min(1,(s.offset+s.nx*u+s.ny*v)/s.depth)):s.level;
+        const inset=.057+.033*Math.sin(tau*along+4.3*height)+.018*Math.cos(2*tau*along-2.7*height);
+        bank=.5-(vertical?dx:dy)-inset;
+      }
+    }
+    if(pooled || bank>=0 && shore>=line && (!wall || center===WATER.falls)){
       const water=pooled?WATER.pond:wet(center)?center:[horiz,vert,corner].find(wet);
       // Water bakes flat, in its colour: the game draws its swell, ripples and
       // current where it lights the scene, so they run on from tile to tile
       // whichever way each tile's water flows. Only the lip and plunge are baked.
       let tone=0;
       if(water===WATER.falls){
-        const along=dir===2?v:dir===3?1-u:dir===4?1-v:u;
         // The lip the water pours over, where it leaves level water.
         const above=edges[[4,3,1,5,7][dir]];
-        tone=wet(above) && above!==WATER.falls && along<.1+.03*noise?39:0;
+        if(wet(above) && above!==WATER.falls){
+          const fromLip=along-.026*noise;
+          tone=fromLip<.085?36:fromLip<.17?-18:fromLip<.23?-8:0;
+        }
+        if(bank<.11) tone-=bank<.045?28:12;
       }
       if(!pooled && water!==WATER.falls && shore<line+.075) tone+=31;
       if(art.impact){
         // Foam where a fall lands: a band along the edge it lands at, breaking up outwards.
-        const reach=.17+.08*Math.sin(tau*(u+v))+.03*noise;
+        const reach=.28+.035*Math.sin(tau*(u+v))+.025*noise;
         let from=Infinity;
         if(art.impact&1) from=Math.min(from,v);
         if(art.impact&2) from=Math.min(from,1-u);
         if(art.impact&4) from=Math.min(from,1-v);
         if(art.impact&8) from=Math.min(from,u);
-        if(from<reach) tone+=58;
-        else if(from<reach+.14 && (Math.floor(u*16)*5+Math.floor(v*16)*3)%7===0) tone+=30;
+        if(from<reach) tone+=from<reach*.45?74:48;
       }
       if(water===WATER.rocks && (u-.48)**2/.052+(v-.57)**2/.027<1) tone=v<.53?43:-39;
       if(water===WATER.hole) tone-=24*Math.max(0,1-2*Math.hypot(u-.5,v-.5));

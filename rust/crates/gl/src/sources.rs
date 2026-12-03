@@ -243,6 +243,8 @@ pub struct ArtInfo {
     /// through it (its ground is not at one height)
     pub tops: Vec<i8>,
     pub walled: Vec<bool>,
+    /// Per cell: the shared direction of its waterfall sheet, or zero.
+    pub fall_directions: Vec<u8>,
 }
 
 impl ArtInfo {
@@ -253,6 +255,7 @@ impl ArtInfo {
             recipes: n,
             tops: (0..n).map(|id| art.top(id).clamp(0, 127) as i8).collect(),
             walled: (0..n).map(|id| art.walled(id)).collect(),
+            fall_directions: art.fall_directions(),
         }
     }
 }
