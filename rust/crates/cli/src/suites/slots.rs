@@ -4,7 +4,8 @@
 
 use super::{fixed_num, generate, json_obj, per_seed, Log, Why};
 use indexmap::IndexSet;
-use pcore::types::{HKind, HNode};
+use gen::cul_de_sacs;
+use pcore::types::{DimKind, HKind, HNode};
 use std::ops::Range;
 
 #[derive(Default)]
@@ -21,6 +22,9 @@ struct Seed {
     checks: f64,
     /// water surfaces (ponds, seas) with one shore: not counted as dead ends
     water_dead: f64,
+    /// one-tile-wide passages that lead nowhere, at least `NOTABLE` long, on the outdoor maps
+    sacs: f64,
+    empty_sacs: f64,
 }
 
 /// the zones of every dungeon (one entry per dungeon) and of every region
@@ -52,6 +56,7 @@ fn one(i: usize, settings: &serde_json::Value) -> Seed {
         let n: IndexSet<&str> = w.graph.edges.iter().filter_map(|e| if &e.a == *z { Some(e.b.as_str()) } else if &e.b == *z { Some(e.a.as_str()) } else { None }).collect();
         n.len() == 1
     });
+    let outdoors = w.dims.iter().filter(|d| d.kind != DimKind::Interior);
     let in_dungeon = |z: &String| dungeons.iter().any(|d| d.contains(z));
     let name = |z: &String| w.graph.locs.iter().find(|l| &l.id == z).map_or_else(String::new, |l| l.name.clone());
     Seed {
@@ -66,6 +71,8 @@ fn one(i: usize, settings: &serde_json::Value) -> Seed {
         empty_other: empty.iter().filter(|z| !in_dungeon(z)).map(|z| super::hash_ids(&name(z))).collect(),
         checks: w.graph.checks.len() as f64,
         water_dead: wet_dead.count() as f64,
+        sacs: outdoors.clone().map(|d| cul_de_sacs::of_dim(d).iter().filter(|c| c.len >= cul_de_sacs::NOTABLE).count()).sum::<usize>() as f64,
+        empty_sacs: outdoors.map(|d| cul_de_sacs::empty_notable(d).len()).sum::<usize>() as f64,
     }
 }
 
@@ -89,6 +96,8 @@ pub fn run(seeds: Range<usize>, log: &mut Log) {
             t.empty_regions += s.empty_regions;
             t.checks += s.checks;
             t.water_dead += s.water_dead;
+            t.sacs += s.sacs;
+            t.empty_sacs += s.empty_sacs;
             for o in s.empty_other {
                 other.add(o);
             }
@@ -114,6 +123,8 @@ pub fn run(seeds: Range<usize>, log: &mut Log) {
                 ("emptyDeadEnds", empty.to_string()),
                 ("checksPerWorld", fixed_num(t.checks / n, 1)),
                 ("oneShoreWatersPerWorld", fixed_num(t.water_dead / n, 2)),
+                ("culDeSacsPerWorld", fixed_num(t.sacs / n, 2)),
+                ("emptyCulDeSacsPerWorld", fixed_num(t.empty_sacs / n, 2)),
             ])
         ));
         // every dead end holds something, in every world (the `slots` lint, counted here too)

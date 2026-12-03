@@ -34,6 +34,22 @@ fn small_worlds_leave_no_dead_end_empty() {
 }
 
 #[test]
+fn rewards_go_to_the_end_of_cul_de_sacs() {
+    // (most long passages that lead nowhere end in a chest or a source: about a third are left
+    // empty, in regions with no reward to give)
+    let (mut all, mut empty) = (0, 0);
+    for i in 0..16 {
+        pcore::settings::use_small_defaults();
+        let w = gen::index::generate_world(&format!("slot{i}"), Some(&json!({}))).unwrap();
+        for d in w.dims.iter().filter(|d| d.kind != pcore::types::DimKind::Interior) {
+            all += gen::cul_de_sacs::of_dim(d).iter().filter(|c| c.len >= gen::cul_de_sacs::NOTABLE).count();
+            empty += gen::cul_de_sacs::empty_notable(d).len();
+        }
+    }
+    assert!(all > 0 && empty * 2 < all, "{empty} of {all} notable cul-de-sacs empty");
+}
+
+#[test]
 fn big_dungeons_leave_no_dead_end_empty() {
     let s = json!({ "worldW": 12, "worldH": 9, "regions": 12, "dungeons": 4, "dungeonRooms": 20, "smallKeys": 4 });
     for i in 0..4 {
