@@ -34,7 +34,11 @@ impl Depth {
     }
 }
 
-pub fn depth_of(d: &Dimension, ppt: usize) -> Depth {
+pub fn depth_of(dim: &Dimension, ppt: usize) -> Depth {
+    // Door traversal uses the threshold under the lintel. Sample the enclosing
+    // wall surface used by the terrain mesh, including its sloped face.
+    let masonry = crate::compose::room_masonry(dim);
+    let d = masonry.as_ref();
     let f = field_of(d);
     let (tw, th) = (d.w, d.h);
     let (w, h) = (tw * ppt, th * ppt);

@@ -107,7 +107,30 @@ try {
   await door(12, 11, 1, 4, 'Go through', 'over6.d1');
   await labelChanges(entryLabel);
   await door(16, 9, 14, 4, 'Go through', 'over6.d1');
-  await visit('Catacomb of Crumbs', 'over10.d4.r12', 'over10.d4');
+  await visit('Catacomb of Crumbs', 'over10.d4.r13', 'over10.d4');
+  await page.locator('#btnFit').evaluate(b => b.click());
+  await page.locator('#btnDepth').evaluate(b => b.click());
+  await map.scrollIntoViewIfNeeded();
+  await page.mouse.move(0, 0);
+  // Chamber 5 has a rectangular perimeter with a west, east and south door.
+  // Across each face, samples at the door must match the next masonry tile.
+  await page.waitForFunction(() => {
+    const canvas = document.querySelector('#map');
+    const ctx = canvas.getContext('2d');
+    const {width, height} = canvas;
+    const scale = Math.min(width / 13, height / 9);
+    const pixel = (x, y) => Array.from(ctx.getImageData(
+      width / 2 + (x - 6.5) * scale, height / 2 + (y - 4.5) * scale, 1, 1).data).join(',');
+    const profile = (x, y, horizontal) => [0.19, 0.44, 0.69, 0.94].map(t =>
+      pixel(x + (horizontal ? t : 0.55), y + (horizontal ? 0.55 : t)));
+    return [[1, 4, 1, 3, true], [11, 4, 11, 5, true], [6, 7, 7, 7, false]].every(([x,y,a,b,h]) => {
+      const door = profile(x,y,h), wall = profile(a,b,h);
+      return new Set(wall).size > 1 && door.every((colour, i) => colour === wall[i]);
+    });
+  });
+  if (process.env.DOOR_DEPTH_SCREENSHOT) await page.locator('.viewport').screenshot({path: process.env.DOOR_DEPTH_SCREENSHOT});
+  await page.locator('#btnDepth').evaluate(b => b.click());
+  await page.locator('.pa-trow[data-node="over10.d4.r12"] .pa-tname').first().evaluate(b => b.click());
   await door(12, 12, 1, 6, 'Go downstairs', 'over10.d4.f1');
   assert.equal(await current.textContent(), 'B1');
   await door(12, 12, 1, 6, 'Go upstairs', 'over10.d4');

@@ -79,3 +79,37 @@ fn thresholds_draw_wall_sections_at_the_walkable_portal_in_all_four_facings() {
     assert_eq!(styles.len(), 3);
     assert!(shutters > 0 && moon_doors > 0);
 }
+
+#[test]
+fn depth_traces_the_same_wall_with_or_without_doorways() {
+    use render::depth::{depth_of, depth_rgba};
+
+    let world = gen::index::generate_world("poosheen", None).unwrap();
+    let mut facings = BTreeSet::new();
+    for floor in world.dims.iter().filter(|d| d.is_room_floor()) {
+        // Reference surface: replace every portal with the solid masonry behind it.
+        // Compare the entire storey so that an inset in an adjacent tile also fails.
+        let mut closed = floor.clone();
+        for door in &floor.objects {
+            let Some(dir) = floor.wall_door(door) else { continue };
+            let (dx, dy) = match dir {
+                Dir::N => (0, -1), Dir::S => (0, 1),
+                Dir::E => (1, 0), Dir::W => (-1, 0),
+            };
+            facings.insert((dx, dy));
+            let x = door.x as isize;
+            let y = door.y as isize;
+            let i = y as usize * floor.w + x as usize;
+            let back = (y + dy) as usize * floor.w + (x + dx) as usize;
+            closed.solid[i] = 1;
+            closed.elev[i] = floor.elev[back];
+            closed.ground[i] = floor.ground[back];
+        }
+        closed.objects.clear();
+        let actual = depth_of(floor, 8);
+        let reference = depth_of(&closed, 8);
+        assert!(actual.lift == reference.lift, "door altered the height contour in {}", floor.name);
+        assert!(depth_rgba(&actual) == depth_rgba(&reference), "door altered the depth colours in {}", floor.name);
+    }
+    assert_eq!(facings.len(), 4);
+}
