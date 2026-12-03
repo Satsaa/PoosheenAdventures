@@ -4,13 +4,14 @@
 //! anything the parent has to react to.
 
 use indexmap::IndexSet;
-use content::{ItemId, PROGRESSION_TOOLS, QUEST_ITEMS};
+use content::{validate_quest, ItemId, PROGRESSION_TOOLS, QUESTS};
 use pcore::req::has;
 use pcore::rng::Rng;
 use pcore::settings::{ItemHome, ItemOrder};
-use pcore::types::{ItemDef, ItemKey, ItemKind};
+use pcore::types::ItemKey;
 
 use crate::blueprint::{Ctx, PId, Payload, PayloadData, PayloadKind, SubWorld};
+use crate::quests::{define_items, quest_on, step_payload, BoundQuest};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Plan {
@@ -33,7 +34,7 @@ fn order_bias(o: ItemOrder) -> f64 {
     }
 }
 
-pub fn make_plan(rng: &mut Rng, ctx: &mut Ctx) -> Plan {
+pub fn make_plan(rng: &mut Rng, ctx: &mut Ctx) -> Result<Plan, String> {
     let s = ctx.settings.clone();
     let mut pid = 0;
     let mut next_id = || {
@@ -97,15 +98,14 @@ pub fn make_plan(rng: &mut Rng, ctx: &mut Ctx) -> Plan {
         let d = dungeon(ctx, next_id(), None);
         seq.insert(at, d);
     }
-    if s.favor_quest {
-        let &(name, icon) = rng.pick(QUEST_ITEMS);
-        let q = ctx.item(ItemDef { id: "quest:favor".into(), name: name.into(), kind: ItemKind::Quest, icon: icon.into(), color: "#f0c674".into(), container: None, base_cap: None, upgrades: None });
-        let flag = ctx.item(ItemDef { id: "flag:favor".into(), name: "Guard's Trust".into(), kind: ItemKind::Flag, icon: "⚑".into(), color: "#f0c674".into(), container: None, base_cap: None, upgrades: None });
+    // progression quests: their steps go into the sequence together, in step order
+    for (ti, t) in QUESTS.iter().enumerate().filter(|(_, t)| t.progression && quest_on(&s, t)) {
+        validate_quest(t)?;
+        let items = define_items(ctx, rng, t);
         let at = rng.range(0, seq.len() as i32) as usize;
-        let fixed = || Some(PayloadData { fixed: Some(true), ..Default::default() });
-        let a = item(ctx, next_id(), &q, fixed());
-        let b = add(ctx, Payload { needs: Some(has(&q, None)), data: fixed(), ..Payload::new(next_id(), PayloadKind::Favor, vec![flag]) });
-        seq.splice(at..at, [a, b]);
+        let steps: Vec<PId> = (0..t.steps.len()).map(|si| add(ctx, step_payload(next_id(), &items, ti, si))).collect();
+        seq.splice(at..at, steps);
+        ctx.bound.push(BoundQuest::new(t, items));
     }
 
     // 4. hand a stretch of the sequence to each stacked world. To the overworld a sub-world is an
@@ -169,5 +169,5 @@ pub fn make_plan(rng: &mut Rng, ctx: &mut Ctx) -> Plan {
     over.push(add(ctx, Payload { needs, terminal: Some(true), ..Payload::new(next_id(), PayloadKind::Sanctum, vec![ItemId::Victory.key()]) }));
     let mut tools: Vec<ItemKey> = gifts.iter().filter(|g| *g != ItemId::Heart).cloned().collect();
     tools.extend(rest);
-    Plan { tools, medallions, dungeons: s.dungeons, gifts: gifts.len(), over }
+    Ok(Plan { tools, medallions, dungeons: s.dungeons, gifts: gifts.len(), over })
 }

@@ -17,6 +17,7 @@ pub mod flowers;
 pub mod places;
 pub mod plan;
 pub mod pre_region;
+pub mod quests;
 pub mod regions;
 pub mod settle;
 mod settle_shape;

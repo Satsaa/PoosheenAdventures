@@ -4,19 +4,23 @@
 //! `when` only reads the player's inventory/flags, which never shrink, so NPCs only ever move
 //! forward. Anything an NPC offers is carried into later stages, so nothing becomes missable.
 //! The validator checks one extra rule: when a stage activates, its zone is already reachable.
+//!
+//! The Elder and the peddler follow the player's progress (the medallions, the tools), so they are
+//! code here. Side quests are templates in `content/src/quests.rs`, bound by `quests.rs`.
 
 use content::ItemId;
 use indexmap::IndexSet;
-use content::{gate_for, NPC_NAMES};
+use content::{gate_for, QUESTS};
 use pcore::req::{all, at, has, use_, NONE};
 use pcore::rng::Rng;
-use pcore::types::{CheckKind, ItemDef, ItemKey, ItemKind, Npc, ObjKind, Phase, Quest, QuestStep, Req};
+use pcore::types::{CheckKind, ItemKey, Npc, ObjKind, Phase, Quest, QuestStep};
 
 use crate::blueprint::{Ctx, Feature, ObjTpl, RegionId};
 use crate::places::stage_at;
 use crate::plan::Plan;
+use crate::quests::{bind_free, quest_on, record_quests};
 
-pub fn add_npcs(ctx: &mut Ctx, rng: &mut Rng, plan: &Plan, regions: &[RegionId], start: RegionId) {
+pub fn add_npcs(ctx: &mut Ctx, rng: &mut Rng, plan: &Plan, regions: &[RegionId], start: RegionId, town: Option<RegionId>) -> Result<(), String> {
     let region_of = |ctx: &Ctx, loc: &str| {
         regions
             .iter()
@@ -66,15 +70,6 @@ pub fn add_npcs(ctx: &mut Ctx, rng: &mut Rng, plan: &Plan, regions: &[RegionId],
     let time_ok = s.time_flows || plan.tools.iter().any(|x| x == ItemId::Sundial);
     // the peddler packs up at dusk; traders may be early birds or night owls
     let day_only = time_ok && rng.chance(s.time_npcs);
-    let hours: Vec<Option<Phase>> = (0..3)
-        .map(|_| {
-            if time_ok && rng.chance(s.time_npcs * 0.6) {
-                Some(if rng.chance(0.5) { Phase::Night } else { Phase::Day })
-            } else {
-                None
-            }
-        })
-        .collect();
     let by_day = || if day_only { at(Phase::Day) } else { NONE };
     if !stops.is_empty() {
         let mut merchant = Npc { id: "merchant".into(), name: "Pawdrick the Peddler".into(), role: "Travelling shop".into(), icon: "$".into(), color: "#ff9f6b".into(), stages: vec![] };
@@ -99,44 +94,14 @@ pub fn add_npcs(ctx: &mut Ctx, rng: &mut Rng, plan: &Plan, regions: &[RegionId],
         ctx.npcs.push(merchant);
     }
 
-    // --- Trade chain: three static NPCs, an optional quest whose reward unlocks the pricey shop shelf.
-    if s.trade_quest {
-        let free_names: Vec<&str> = NPC_NAMES.iter().copied().filter(|n| !ctx.npcs.iter().any(|p| p.name == *n)).collect();
-        let names: Vec<&str> = rng.shuffle(&free_names).into_iter().take(3).collect();
-        let roomy: Vec<RegionId> = regions.iter().copied().filter(|&r| !ctx.region(r).barren).collect();
-        let spots: Vec<RegionId> = rng.shuffle(&roomy).into_iter().take(3).collect();
-        let quest_item = |id: &str, name: &str, icon: &str| ItemDef { id: id.into(), name: name.into(), kind: ItemKind::Quest, icon: icon.into(), color: "#ff9fd0".into(), container: None, base_cap: None, upgrades: None };
-        let t1 = ctx.item(quest_item("quest:trade1", "Yarn Ball", "◍"));
-        let t2 = ctx.item(quest_item("quest:trade2", "Knitted Hat", "◓"));
-        let gives: [(ItemKey, Req, &str, &str); 3] = [
-            (t1.clone(), NONE, "Take this yarn. Someone out there knits.", "I hope the yarn found its knitter."),
-            (t2.clone(), has(&t1, None), "I would trade for a Yarn Ball.", "Yarn! I finally finished the hat. It is yours now."),
-            (ItemId::Wallet.key(), has(&t2, None), "I would trade for a Knitted Hat.", "What a hat. Keep my big wallet, I never filled it anyway."),
-        ];
-        let mut steps = Vec::new();
-        for (i, (item, req, before, after)) in gives.into_iter().enumerate() {
-            let r = spots[i % spots.len()];
-            let rid = ctx.region(r).id.clone();
-            let keeps = hours[i];
-            let who = names.get(i).copied().unwrap_or("undefined");
-            let creq = match keeps {
-                Some(ph) => all(vec![req.clone(), at(ph)]),
-                None => req.clone(),
-            };
-            let c = ctx.check(&rid, &item, CheckKind::Npc, &format!("{who}'s trade"), creq);
-            let stages = [stage_at(ctx, r, NONE, before, vec![c.id.clone()]), stage_at(ctx, r, has(&item, None), after, vec![])]
-                .into_iter()
-                .map(|mut st| {
-                    st.phase = keeps;
-                    st
-                })
-                .collect();
-            ctx.npcs.push(Npc { id: format!("trade{i}"), name: who.into(), role: "Trade chain".into(), icon: "☻".into(), color: "#ff9fd0".into(), stages });
-            let text = format!("{who} in {} gives the {}", ctx.region(r).name, ctx.items.get(&item).unwrap().name);
-            steps.push(QuestStep { text, req, check: Some(c.id) });
+    // --- Side quests: the optional templates, bound in registry order; then every bound quest's record.
+    let roomy: Vec<RegionId> = regions.iter().copied().filter(|&r| !ctx.region(r).barren).collect();
+    for t in QUESTS {
+        if !t.progression && quest_on(&s, t) {
+            bind_free(ctx, rng, t, &roomy, town, time_ok)?;
         }
-        ctx.quests.push(Quest { id: "q.trade".into(), name: "Yarn for a Wallet".into(), main: false, reward: ItemId::Wallet.key(), steps });
     }
+    record_quests(ctx)?;
 
     // one map object per stage; the UI shows whichever stage is active
     let mut objs: Vec<(RegionId, ObjTpl)> = Vec::new();
@@ -150,4 +115,5 @@ pub fn add_npcs(ctx: &mut Ctx, rng: &mut Rng, plan: &Plan, regions: &[RegionId],
     for (r, obj) in objs {
         ctx.region_mut(r).feats.push(Feature::Spot { obj });
     }
+    Ok(())
 }
