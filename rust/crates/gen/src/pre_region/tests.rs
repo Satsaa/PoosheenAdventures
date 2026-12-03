@@ -460,7 +460,7 @@ fn assigned_region_heights_describe_their_actual_screen_footprints() {
     };
     use pcore::{rng::hash_str, settings::normalize_settings};
     let settings = normalize_settings(Some(&canon::serde_json::json!({
-        "worldW": 14, "worldH": 10, "regions": 16, "landCoverage": 0.9,
+        "tileWidth": 163, "tileHeight": 97, "regions": 16, "landCoverage": 0.9,
         "underworld": true, "underworldSize": 45, "underworldRegions": 8, "sky": false
     })));
     let (mut uplands, mut lowlands) = (0, 0);
@@ -469,20 +469,23 @@ fn assigned_region_heights_describe_their_actual_screen_footprints() {
         let Ok(bp) = build_blueprint(seed, &settings) else { continue };
         let terrain = bp.ctx.landscape.as_ref().unwrap();
         let gw = settings.world_w as usize;
-        let width = gw * SW;
+        let (width, _) = settings.tile_dimensions();
         for stack in &bp.ctx.stacks {
             let below = stack.kind == DimKind::Underworld;
             if !below && stack.kind != DimKind::Overworld {
                 continue;
             }
             let mut height_sums = vec![0; gw * settings.world_h as usize];
+            let mut areas = vec![0usize; height_sums.len()];
             let field = if below { &terrain.cave_elev } else { &terrain.elev };
             for (i, &z) in field.iter().enumerate() {
-                height_sums[(i / width / SH) * gw + i % width / SW] += i32::from(z);
+                let screen = (i / width / SH) * gw + i % width / SW;
+                height_sums[screen] += i32::from(z);
+                areas[screen] += 1;
             }
-            let heights: Vec<_> = height_sums.iter().map(|&sum| (sum as f64 / (SW*SH) as f64).round() as i32).collect();
+            let heights: Vec<_> = height_sums.iter().zip(areas).map(|(&sum, area)| (sum as f64 / area as f64).round() as i32).collect();
             for (region, screens) in stack.regions.iter().zip(&stack.part.regions) {
-                let sum: i32 = screens.iter().map(|&sc| i32::from(heights[sc])).sum();
+                let sum: i32 = screens.iter().map(|&sc| heights[sc]).sum();
                 let expected = (f64::from(sum) / screens.len() as f64).round();
                 assert_eq!(region.elev, expected, "seed {seed}, {}", region.name);
                 if below && region.elev >= 2.0 {
