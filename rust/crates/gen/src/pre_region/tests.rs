@@ -394,26 +394,29 @@ fn finished_playable_regions_retain_the_pre_region_tile_heights() {
         let world = generate_world(seed, None).unwrap();
         assert!(world.ok && world.solution.ok, "{seed}");
         let over = world.dims.iter().find(|d| d.kind == DimKind::Overworld).unwrap();
-        let raw = landscape::generate(hash_str(seed), over.w, over.h);
+        // The same native terrain the browser bakes: contours, sectors, geography.
+        let raw = landscape::native::Native::generate(hash_str(seed), &pcore::settings::normalize_settings(None));
+        assert_eq!((raw.w, raw.h), (over.w, over.h), "{seed} overworld size");
+        let raw_water = raw.game_water();
         for dim in world
             .dims
             .iter()
             .filter(|d| matches!(d.kind, DimKind::Overworld | DimKind::Underworld))
         {
             let field: Vec<_> = if dim.kind == DimKind::Underworld {
-                landscape::playable::cave_floor(&raw)
+                landscape::playable::cave_floor_under(&raw.bed_levels(), raw.w, raw.h)
             } else {
-                raw.surface.iter().map(|&z| landscape::level(z).max(0)).collect()
+                raw.elev()
             };
             if dim.kind == DimKind::Overworld {
                 let water_gates: HashSet<_> =
                     dim.objects.iter().filter(|o| o.gate == Some(pcore::types::GateKind::Water)).map(|o| o.y as usize * dim.w + o.x as usize).collect();
                 for (i, &ground) in dim.ground.iter().enumerate() {
                     if ground == T::DEEP {
-                        assert_eq!(raw.water[i], landscape::OCEAN);
+                        assert_eq!(raw_water[i], landscape::OCEAN, "{seed} at {i}");
                     }
                     if ground == T::WATER && !water_gates.contains(&i) {
-                        assert_ne!(raw.water[i], landscape::DRY, "{seed} at {i}");
+                        assert_ne!(raw_water[i], landscape::DRY, "{seed} at {i}");
                     }
                 }
             }
