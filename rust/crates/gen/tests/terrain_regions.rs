@@ -83,7 +83,8 @@ fn surface_biomes_favor_suitable_elevations_across_playable_regions() {
 fn gentle_surface_relief_and_cave_heights_are_independent() {
     // Surface relief controls hill height. Cave heights independently controls
     // whether underground regions inherit elevation from the rock bed.
-    let mut surface_mean = [0.; 2];
+    // (gentle relief means fewer and lower cliff steps across the surface, not lower ground)
+    let mut surface_steps = [0i64; 2];
     for (mode, (cliffs, cave_heights)) in [(false, true), (true, false)].into_iter().enumerate() {
         let settings = normalize_settings(Some(&json!({
             "cliffs": cliffs, "caveHeights": cave_heights, "underworld": true,
@@ -95,6 +96,11 @@ fn gentle_surface_relief_and_cave_heights_are_independent() {
             let Ok(bp) = build_blueprint(seed, &settings) else {
                 continue;
             };
+            let t = gen::landscape::native::Native::generate(seed, &settings);
+            let elev = t.elev();
+            for i in (0..t.w * t.h).filter(|i| i % t.w + 1 < t.w) {
+                surface_steps[mode] += i64::from((elev[i] - elev[i + 1]).abs());
+            }
             for stack in &bp.ctx.stacks {
                 match stack.kind {
                     DimKind::Overworld => surface.extend(stack.regions.iter().map(|r| r.elev)),
@@ -110,7 +116,6 @@ fn gentle_surface_relief_and_cave_heights_are_independent() {
         } else {
             assert!(caves.iter().all(|&z| z == 0.));
         }
-        surface_mean[mode] = surface.iter().sum::<f64>() / surface.len() as f64;
     }
-    assert!(surface_mean[0] < surface_mean[1], "gentle vs full relief {surface_mean:?}");
+    assert!(surface_steps[0] < surface_steps[1], "gentle vs full relief {surface_steps:?}");
 }

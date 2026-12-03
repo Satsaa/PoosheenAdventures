@@ -215,6 +215,7 @@ pub(crate) fn build_blueprint_on(seed: u32, terrain_seed: u32, s: &GenSettings, 
     ctx.has_boat = plan.tools.iter().any(|t| t == ItemId::Boat);
 
     let mut used_names = HashSet::new();
+    let geo_names: HashSet<&str> = t.names.iter().map(String::as_str).collect();
     let themes = t
         .region_types
         .iter()
@@ -222,9 +223,13 @@ pub(crate) fn build_blueprint_on(seed: u32, terrain_seed: u32, s: &GenSettings, 
         .map(|(r, &id)| {
             let biome = BIOMES.iter().find(|b| b.id == id).unwrap();
             let names = rng.shuffle(biome.name);
-            // The geography names its regions; a repeated name falls back to another of the biome's.
+            // The geography names its regions; a repeated name falls back to another of the biome's,
+            // never to one the geography gives a region of its own.
             let name = t.names.get(r).filter(|n| !n.is_empty() && !used_names.contains(n.as_str())).cloned().unwrap_or_else(|| {
-                names.iter().find(|n| !used_names.contains(**n)).map_or_else(|| format!("{} {}", names[0], r + 1), |n| n.to_string())
+                names
+                    .iter()
+                    .find(|n| !used_names.contains(**n) && !geo_names.contains(**n))
+                    .map_or_else(|| format!("{} {}", names[0], r + 1), |n| n.to_string())
             });
             used_names.insert(name.clone());
             Theme { biome: id, elev: mean_level(&t.levels, &t.part.regions[r]), name, color: biome.color.into() }

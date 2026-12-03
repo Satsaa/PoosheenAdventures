@@ -65,6 +65,10 @@ fn check(seed: &str, w: u32, h: u32) {
     assert_eq!(level, 0, "{seed} {w}x{h}: no flattening of level ground");
     assert_eq!((dry, wet), (0, 0), "{seed} {w}x{h}: coast, rivers and ponds as the geography has them");
     assert!(world.ok && world.solution.ok, "{seed} {w}x{h}: playable");
+    for d in &world.dims {
+        let issues = shape::tileset::check_tiles(d);
+        assert!(issues.is_empty(), "{seed} {w}x{h} {}: {:?}", d.id, shape::tileset::summarise_issues(&issues, 4));
+    }
 }
 
 #[test]
