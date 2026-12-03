@@ -11,7 +11,7 @@ use serde_json::{json, Value};
 use std::ops::Range;
 
 /// the settings of fuzz seed after seed, drawn from `rng`
-fn draw(rng: &mut Rng) -> GenSettings {
+pub(super) fn draw(rng: &mut Rng) -> GenSettings {
     let mut s = default_settings();
     for d in setting_defs().iter() {
         if !rng.chance(0.6) {
