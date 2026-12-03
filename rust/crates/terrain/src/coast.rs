@@ -39,7 +39,7 @@ impl Coast {
         }
         // A screen is 12 by 10 tiles; the sea is narrower where more land is wanted.
         let scale = 0.6 * (1.0 + (0.8 - s.land_coverage) * 2.0).clamp(0.0, 2.0);
-        let size = f64::from(s.ocean_size);
+        let size = f64::from(s.ocean_size) * s.sea_weight;
         Some(Self {
             landlocked: s.landlocked,
             margin: [size * 12.0 * scale, size * 10.0 * scale],
@@ -296,6 +296,20 @@ mod tests {
             let sea = g.water.iter().filter(|&&k| k == OCEAN).count();
             assert!(sea * 3 > w * h, "{seed}: only {sea} ocean tiles");
         }
+    }
+
+    #[test]
+    fn sea_weight_controls_manual_coast_reach() {
+        let count = |weight| {
+            let options = canon::serde_json::json!({
+                "coastFromSeed": false, "landlocked": 0, "islands": 0, "seaWeight": weight
+            });
+            let (_, _, g) = world("tide", options);
+            g.water.iter().filter(|&&kind| kind == OCEAN).count()
+        };
+        let narrow = count(0.5);
+        assert!(narrow > 0 && narrow < count(1.0));
+        assert_eq!(count(0.0), 0);
     }
 
     #[test]
