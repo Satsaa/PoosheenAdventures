@@ -447,8 +447,9 @@ pub fn init_stack(ctx: &Ctx, si: usize, gw: usize, gh: usize, seed: u32, terrain
     if let Some(t) = physical {
         for (r, _) in regions.iter().enumerate().filter(|(r, _)| blocky[*r]) {
             if let Some((x0, y0, side)) = t.yards[r] {
-                let side_wall = (side / 4).min(4);
-                let end_wall = (side / 3).min(6);
+                // One storey needs two faces with a full top between them.
+                let side_wall = (side / 4).clamp(3, 4);
+                let end_wall = (side / 3).clamp(4, 6);
                 for y in 0..side {
                     for x in 0..side {
                         if x >= side_wall && x + side_wall < side && y >= end_wall && y + end_wall < side {

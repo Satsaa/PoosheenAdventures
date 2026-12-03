@@ -87,3 +87,15 @@ fn default_settings_are_the_playground_default_map() {
     assert_eq!(s.tile_dimensions(), (176, 132));
     assert_eq!((s.world_w, s.world_h), (15, 14));
 }
+
+#[test]
+fn small_castles_have_room_for_both_faces_and_the_top_of_each_wall() {
+    let settings = canon::serde_json::json!({"tileWidth":104,"tileHeight":80});
+    for seed in ["native-check-44", "native-check-54"] {
+        let w = gen::index::generate_world(seed, Some(&settings)).unwrap();
+        let over = w.dims.iter().find(|d| d.kind == pcore::types::DimKind::Overworld).unwrap();
+        assert!(over.ground.contains(&content::T::WALL), "{seed}: no castle masonry");
+        assert!(shape::tileset::check_tiles(over).is_empty(), "{seed}: illegal castle wall");
+        assert!(w.ok && w.solution.ok, "{seed}: castle or gate blocked the route");
+    }
+}
