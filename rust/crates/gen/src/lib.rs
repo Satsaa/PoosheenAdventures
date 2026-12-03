@@ -19,6 +19,7 @@ pub mod plan;
 pub mod pre_region;
 pub mod regions;
 pub mod settle;
+pub mod slots;
 mod settle_shape;
 pub mod spatial;
 pub mod stack_base;

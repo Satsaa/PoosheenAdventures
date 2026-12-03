@@ -14,6 +14,7 @@ mod render_world;
 mod rivers;
 mod scale;
 mod settings;
+mod slots;
 mod stats;
 mod tiles;
 mod tiles_plant;
@@ -74,6 +75,7 @@ pub const SUITES: &[Suite] = &[
     Suite { name: "tiles", seeds: 120, run: tiles::run },
     Suite { name: "render", seeds: 30, run: render::run },
     Suite { name: "stats", seeds: 150, run: stats::run },
+    Suite { name: "slots", seeds: 300, run: slots::run },
 ];
 
 pub fn suite(name: &str) -> Option<&'static Suite> {
@@ -221,7 +223,7 @@ pub fn hash_ids(s: &str) -> String {
 
 /// A tally of failure reasons in the order first seen (the TS `why` map).
 #[derive(Default)]
-pub struct Why(IndexMap<String, f64>);
+pub struct Why(pub IndexMap<String, f64>);
 
 impl Why {
     pub fn add(&mut self, k: String) {

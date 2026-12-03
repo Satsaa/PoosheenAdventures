@@ -493,6 +493,8 @@ pub(crate) fn after_over(lay: &Layout, ctx: &mut Ctx, plan: &Plan, over: usize, 
         place_item(ctx, &mut drng, r, ItemId::Wallet, &tools, false, false);
     }
     add_npcs(ctx, &mut Rng::new(child_seed(seed, "npc")), plan, &regions, start);
+    // the region graph's dead ends hold something worth the walk (see `slots`)
+    crate::slots::fill_region_slots(ctx);
 
     let locs = ctx.locs.iter().map(|(id, l)| Loc { id: id.clone(), name: l.name.clone(), hnode: l.hnode.clone(), dim: l.dim.clone(), x: 0.0, y: 0.0 }).collect();
     Ok((start, locs))

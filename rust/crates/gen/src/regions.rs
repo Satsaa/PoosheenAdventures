@@ -136,6 +136,9 @@ pub fn build_stack(ctx: &mut Ctx, spec: StackSpec) -> Result<usize, String> {
         inp.sea_needs = s.needs.clone();
     }
     let lg = build_lock_graph(&mut rng, &inp, &mut ctx.payloads);
+    // the dead ends of the region graph: filled once everything else is placed (`fill_region_slots`)
+    let slots = crate::slots::census(&sid, &lg, &|n: &str| lg.assign.get(n).is_some_and(|a| !a.is_empty()));
+    ctx.slots.extend(slots);
     if let Some(f) = after_graph {
         f(ctx, si, &lg);
     }

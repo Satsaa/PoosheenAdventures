@@ -132,6 +132,10 @@ pub fn run_lints(g: &LogicGraph, items: &Items, sol: &Solution, npcs: &[Npc], tr
     );
     add("zones", "Every zone is reachable", g.locs.iter().filter(|l| sphere(&l.id).is_none()).map(|l| l.name.clone()).collect(), format!("{} zones", g.locs.len()));
 
+    // slots: a zone with one way in and nothing in it is a dead end that only annoys
+    let leaves = crate::slots::final_leaves(g, tree).len();
+    add("slots", "Every dead end holds something", crate::slots::final_dead_ends(g, npcs, tree).iter().map(|z| name_of(z)).collect(), format!("{leaves} dead ends"));
+
     let one_way: Vec<&Edge> = g.edges.iter().filter(|e| e.one_way == Some(true)).collect();
     let table = if one_way.is_empty() { IndexMap::new() } else { required_table(g, items) };
     add(

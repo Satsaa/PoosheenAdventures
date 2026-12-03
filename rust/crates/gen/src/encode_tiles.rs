@@ -47,7 +47,6 @@ fn outcrop_cv(o: &Outcrop) -> CV {
     let holds = match o.holds {
         Holds::Chest => "chest",
         Holds::Pots => "pots",
-        Holds::Nothing => "nothing",
     };
     obj(vec![("filler", o.filler.to_cv()), ("tile", o.tile.to_cv()), ("loc", o.loc.to_cv()), ("holds", CV::Str(holds.into()))])
 }

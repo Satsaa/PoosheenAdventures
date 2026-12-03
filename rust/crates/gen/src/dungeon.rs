@@ -12,6 +12,7 @@ use std::collections::{HashMap, HashSet};
 
 use crate::blueprint::{hnode, meta_dim, Ctx, DoorBP, EdgeExtra, HId, IId, InteriorBP, ObjTpl, PId, Payload, PayloadKind, RoomBP, StairBP};
 use crate::lockgraph::{build_lock_graph, LockGraphInput};
+use crate::slots::{rank_rooms, RoomRules, SlotFill};
 use crate::spatial::{grow_blob, neighbours};
 
 pub struct PlaceResult {
@@ -105,19 +106,6 @@ pub fn build_dungeon(ctx: &mut Ctx, id: &str, name: &str, seed: u32, payload: PI
         }
     }
     let nodes: Vec<String> = where_.keys().cloned().collect();
-    let floor_name = |f: usize| {
-        if nf == 1 {
-            String::new()
-        } else if digs {
-            if f == 0 {
-                "1F".to_owned()
-            } else {
-                format!("B{f}")
-            }
-        } else {
-            format!("{}F", f + 1)
-        }
-    };
 
     // The brief for the rooms: order of what must be found. Keys come before the doors they open.
     let p = |ctx: &mut Ctx, it: &str| {
@@ -161,6 +149,36 @@ pub fn build_dungeon(ctx: &mut Ctx, id: &str, name: &str, seed: u32, payload: PI
         le.label = "Sealed until the room is cleared".into();
         sealed.insert(le.a.clone()); // the fight is on the near side of the door
     }
+    // dead ends: a room that holds nothing and leads nowhere is filled, or pruned (never built).
+    // Only rooms behind open doors are pruned, so every lock and seal keeps the room it guards.
+    // (`dungeon_rooms` is the size of the grown grid blob; what is built is what is left.)
+    let rules = RoomRules { keep: ((lg.order.len() as f64 * s.dungeon_keep).ceil() as usize).max(1), rupee_share: s.dungeon_rupee_rooms };
+    let ranked = {
+        let held = |n: &str| lg.assign.get(n).is_some_and(|a| !a.is_empty());
+        rank_rooms(&mut Rng::new(child_seed(seed, "slots")), id, &lg, &held, &rules)
+    };
+    let pruned: HashSet<String> = ranked.iter().filter(|x| x.fill == SlotFill::Pruned).map(|x| x.node.clone()).collect();
+    let fill_of: HashMap<String, SlotFill> = ranked.iter().map(|x| (x.node.clone(), x.fill)).collect();
+    ctx.slots.extend(ranked);
+    lg.order.retain(|r| !pruned.contains(r));
+    lg.edges.retain(|e| !pruned.contains(&e.b));
+    lg.unused.retain(|(a, b)| !pruned.contains(a) && !pruned.contains(b));
+    // a floor all of whose rooms were pruned is not built (they are the deepest: a floor is only
+    // reached through the one before it)
+    let nf = lg.order.iter().map(|r| where_[r].f + 1).max().unwrap_or(1);
+    let floor_name = |f: usize| {
+        if nf == 1 {
+            String::new()
+        } else if digs {
+            if f == 0 {
+                "1F".to_owned()
+            } else {
+                format!("B{f}")
+            }
+        } else {
+            format!("{}F", f + 1)
+        }
+    };
     let foes: Vec<_> = ENEMIES.iter().filter(|e| e.haunts(PlaceStyle::Dungeon)).collect();
 
     let node = hnode(ctx, id, HKind::Place, name, seed, meta_place("dungeon", id));
@@ -210,9 +228,21 @@ pub fn build_dungeon(ctx: &mut Ctx, id: &str, name: &str, seed: u32, payload: PI
                 k += 1;
             }
         }
-        if got.is_empty() && i > 0 && rng.chance(0.5) {
-            let c = ctx.check(&loc, ItemId::Heart, CheckKind::Chest, &format!("{name} side chest"), NONE);
-            room.objs.push(ObjTpl::chest(&c));
+        // a dead end holds something worth the walk (see `slots`)
+        match fill_of.get(r) {
+            Some(SlotFill::Heart) => {
+                let c = ctx.check(&loc, ItemId::Heart, CheckKind::Chest, &format!("{name} side chest"), NONE);
+                room.objs.push(ObjTpl::chest(&c));
+            }
+            Some(SlotFill::RupeeChest) => {
+                let c = ctx.check(&loc, ItemId::Rupees, CheckKind::Chest, &format!("{name} rupee chest"), NONE);
+                room.objs.push(ObjTpl::chest(&c));
+            }
+            Some(SlotFill::Rupees) => {
+                let src = ctx.source(&loc, ItemId::Rupees, &format!("{name} pots (rupees)"), NONE);
+                room.objs.push(ObjTpl::source(&src, "pot", "◆"));
+            }
+            _ => {}
         }
         let hname = if nf > 1 { format!("{}: {rname}", floor_name(f)) } else { rname };
         let meta = HMeta { dim: Some(dim_of(f)), tier: lg.tier.get(r).copied(), ..Default::default() };

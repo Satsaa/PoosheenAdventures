@@ -381,6 +381,8 @@ pub struct Ctx {
     pub start: LocId,
     /** what the player is guaranteed to own when the sanctum is placed */
     pub sanctum_caps: Vec<ItemKey>,
+    /** every dead end of every lock graph (dungeon rooms, regions), and what it was given */
+    pub slots: Vec<crate::slots::Slot>,
     seq: u64,
     /** arenas (not fields of the TS class): hierarchy nodes and payloads */
     pub nodes: Vec<GNode>,
@@ -422,6 +424,7 @@ impl Ctx {
             has_boat: false,
             start: String::new(),
             sanctum_caps: vec![],
+            slots: vec![],
             seq: 0,
             nodes: vec![],
             payloads: vec![],
