@@ -1,0 +1,36 @@
+//! Tile-scale landforms shared by world generation and the terrain texture baker.
+pub mod contour;
+pub mod geometry;
+pub mod geography;
+pub mod art;
+
+pub type Point = [i32; 2];
+#[derive(Clone, Debug)]
+pub struct Contour {
+    pub level: i32,
+    pub hole: bool,
+    pub closed: bool,
+    pub toe: Vec<Point>,
+    pub crest: Vec<Point>,
+}
+#[derive(Clone, Debug)]
+pub struct Scene {
+    pub w: usize, pub h: usize, pub contours: Vec<Contour>,
+    pub local_terraces: bool,
+}
+#[derive(Clone,Debug)]
+pub struct Options {
+    pub levels: i32, pub relief:f64, pub north:f64, pub shelves:f64,
+    pub ridges:usize, pub ridge_width:f64, pub variation:f64, pub detail:f64,
+    pub jogged:bool, pub local_terraces:bool, pub attached:bool,
+    pub river_weight:f64, pub sea_weight:f64, pub regions:usize,
+    pub beach_weight:f64, pub marsh_weight:f64,
+}
+impl Default for Options {
+    fn default()->Self {Self{levels:6,relief:1.,north:2.4,shelves:2.,ridges:0,ridge_width:15.,variation:0.1,detail:2.,jogged:true,local_terraces:true,attached:true,river_weight:1.,sea_weight:1.,regions:18,beach_weight:2.,marsh_weight:0.5}}
+}
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct Sector {
+    pub wall:bool, pub level:i32, pub nx:i32, pub ny:i32, pub offset:i32, pub depth:i32,
+    pub joined_top:bool, pub joined_bottom:bool,
+}

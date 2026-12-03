@@ -1,0 +1,12 @@
+[package]
+name = "pterrain"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+[lints]
+workspace = true
+[dependencies]
+pcore = { path = "../pcore" }
+canon = { path = "../canon" }
+content = { path = "../content" }
+indexmap = "2"
