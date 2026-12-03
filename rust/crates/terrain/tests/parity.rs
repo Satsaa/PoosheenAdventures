@@ -1,14 +1,15 @@
 //! Pixel parity with the playground's JS baker. The fixtures hold FNV-1a hashes
-//! of every texture the JS draws (per cell, bake size and blend mode); remake
+//! of every texture the JS draws (per cell, bake size and blend mode, and on
+//! generated maps the Regions and Rivers views); remake
 //! them with `node rust/crates/terrain/tests/fixtures/make.mjs`, which also
 //! prints one texture's bytes (`dump <case> <x> <y> <size> <mode>`).
-use pterrain::art::{bake_ground, Layer};
+use pterrain::art::{bake_ground, Layer, View};
 use pterrain::geometry::{compile_with, Ground, Tile};
 use pterrain::{Contour, Scene};
 use serde_json::Value;
 use std::collections::HashMap;
 
-const MODES: [&str; 4] = ["off", "bottom", "top", "both"];
+const MODES: [&str; 6] = ["off", "bottom", "top", "both", "Regions", "Rivers"];
 
 fn fixture(name: &str) -> Value {
     let path = format!("{}/tests/fixtures/{name}.json", env!("CARGO_MANIFEST_DIR"));
@@ -56,7 +57,8 @@ fn fnv(bytes: &[u8]) -> u64 {
 }
 
 /// Compares every cell's textures; `bake(cell, size, blend)` with a cache key.
-fn check(name: &str, f: &Value, w: usize, mut key: impl FnMut(usize) -> usize, mut bake: impl FnMut(usize, usize, u8) -> Vec<u8>) {
+/// `modes`: 4 (the blends) or 6 (also the Regions and Rivers views, as 4 and 5).
+fn check(name: &str, f: &Value, w: usize, modes: u8, mut key: impl FnMut(usize) -> usize, mut bake: impl FnMut(usize, usize, u8) -> Vec<u8>) {
     let sizes: Vec<usize> = ints(&f["sizes"]).into_iter().map(|s| s as usize).collect();
     let mut cache: HashMap<(usize, usize, u8), u64> = HashMap::new();
     let mut bad = Vec::new();
@@ -64,7 +66,7 @@ fn check(name: &str, f: &Value, w: usize, mut key: impl FnMut(usize) -> usize, m
         let expected = ints(row);
         let mut k = 0;
         for &size in &sizes {
-            for blend in 0..4u8 {
+            for blend in 0..modes {
                 let id = key(i);
                 let got = *cache.entry((id, size, blend)).or_insert_with(|| {
                     let pixels = bake(i, size, blend);
@@ -117,7 +119,7 @@ fn hand(name: &str) {
         let got = structure(t);
         assert!(same_numbers(&got, expected), "{name} tile {},{}:\n rust {got}\n   js {expected}", i % scene.w, i / scene.w);
     }
-    check(name, &f, scene.w, |i| i, |i, size, blend| bake_ground(&tiles[i], size, blend));
+    check(name, &f, scene.w, 4, |i| i, |i, size, blend| bake_ground(&tiles[i], size, blend));
 }
 
 fn generated(name: &str) -> Layer {
@@ -135,7 +137,11 @@ fn generated(name: &str) -> Layer {
     let layer = Layer::decode(&bytes).unwrap();
     assert_eq!(layer, built);
     eprintln!("{name}: {}x{h}, {} recipes, {} bytes", w, layer.recipes(), bytes.len());
-    check(name, &f, w, |i| layer.tile_id(i), |i, size, blend| layer.bake_tile(layer.tile_id(i), size, blend));
+    check(name, &f, w, 6, |i| layer.tile_id(i), |i, size, mode| match mode {
+        4 => layer.bake_view(layer.tile_id(i), size, 3, View::Regions),
+        5 => layer.bake_view(layer.tile_id(i), size, 3, View::Rivers),
+        blend => layer.bake_tile(layer.tile_id(i), size, blend),
+    });
     layer
 }
 

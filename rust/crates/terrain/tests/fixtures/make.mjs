@@ -1,7 +1,8 @@
 // Writes the JS reference for the terrain baker parity tests:
 //   node rust/crates/terrain/tests/fixtures/make.mjs
 // Every texture is hashed (FNV-1a over the RGBA bytes) per tile, blend mode and
-// bake size, exactly as the playground composes it in the Terrain view.
+// bake size, exactly as the playground composes it in the Terrain view, and
+// on generated maps also in its Regions and Rivers views (no wall blend there).
 // `node make.mjs dump <case> <x> <y> <size> <mode>` prints one texture's bytes.
 import {writeFileSync} from 'node:fs';
 import {dirname,join} from 'node:path';
@@ -28,6 +29,10 @@ function fnv(bytes){
 // playground.js texture(), Terrain view.
 function texture(tile,border,art,size,mode){
   const pixels=bakeTile(tile,size,0);
+  if(mode==='Regions' || mode==='Rivers'){
+    paintLandscape(pixels,size,tile,art,mode,undefined);
+    return pixels;
+  }
   let overlay;
   if(border && mode!=='off'){
     overlay=bakeBorder(tile,border,size,mode);
@@ -75,7 +80,7 @@ function record(name,sizes){
   const cache=new Map();
   for(let i=0;i<tiles.length;i++){
     const row=[];
-    for(const size of sizes) for(const mode of MODES){
+    for(const size of sizes) for(const mode of art?[...MODES,'Regions','Rivers']:MODES){
       const key=tiles[i].id+'/'+(borders[i]?.id??'-')+'/'+(art?art[i].id:'-')+'/'+size+'/'+mode;
       if(!cache.has(key)) cache.set(key,fnv(texture(tiles[i],borders[i],art?.[i],size,mode)));
       row.push(cache.get(key));
