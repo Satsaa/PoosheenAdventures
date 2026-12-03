@@ -12,3 +12,4 @@ canon = { path = "../canon" }
 pcore = { path = "../pcore" }
 content = { path = "../content" }
 indexmap = "2"
+pterrain = { path = "../terrain" }

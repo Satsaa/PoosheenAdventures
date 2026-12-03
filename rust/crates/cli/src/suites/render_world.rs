@@ -7,6 +7,7 @@ use content::{tile, T};
 use pcore::types::{DimKind, Dimension, World};
 use render::compose::{build_static, layout, FLOATS};
 use render::terrain::compute_ve;
+use render::terrain_art::{ArtMask, Drawn};
 use shape::shape::{wall_cut_at, field_of, kind_at, lift_at, lows_of, over_info, surface, thin_at, Field, KIND};
 use std::collections::{HashMap, HashSet};
 
@@ -24,6 +25,7 @@ macro_rules! tot {
 tot!(
     wall_tiles, wall_baked, wall_live, face_fog_own, face_fog_lower, cut_tiles, cut_with_half, corners, corners_cut, shore_corners, shore_diag, rigid_shores, rigid_square, jambs, jambs_cut, narrow, narrow_cut, specks,
     specks_void, shore_pairs, shore_flush, shore_wall, bodies, bodies_flush, bodies_enclosed, water_steps, waterfall_steps, river_seams, crossings, trenches,
+    art_steps, art_steps_walled,
 );
 
 /// One world's counts: `tot`, the corners by kind of map (`all`, `uncut`, in first-seen order) and
@@ -51,6 +53,42 @@ fn frames_of(sheet: &AssetSheet, prefix: &str) -> HashSet<u64> {
     sheet.frames.iter().filter(|(k, _)| k.starts_with(prefix)).flat_map(|(_, fs)| fs.iter().map(|f| key(f.y * 65536.0 + f.x))).collect()
 }
 
+/// The baked terrain tiles of a dimension that has them, as the renderer reads them: who draws each
+/// tile (`ArtMask`) and the native landform under it (`pterrain::art::Layer`).
+struct Art {
+    layer: pterrain::art::Layer,
+    mask: ArtMask,
+}
+
+impl Art {
+    fn of(dim: &Dimension) -> Option<Self> {
+        let bytes = dim.terrain_tiles.as_ref()?;
+        let layer = pterrain::art::Layer::decode(bytes).unwrap_or_else(|e| panic!("{}: baked terrain tiles: {e}", dim.name));
+        assert_eq!((layer.w(), layer.h()), (dim.w, dim.h), "{}: baked terrain tiles cover the map", dim.name);
+        Some(Self { layer, mask: ArtMask::of(dim) })
+    }
+    fn recipe(&self, i: i64) -> &pterrain::art::Recipe {
+        self.layer.recipe(self.layer.tile_id(i as usize))
+    }
+    /// the art, not the composer, draws this tile's faces and corners
+    fn draws(&self, i: i64) -> bool {
+        self.mask.at(i as usize) != Drawn::All
+    }
+    /// a tile with any part of a native cliff face
+    fn wall(&self, i: i64) -> bool {
+        self.recipe(i).tile.sectors.iter().any(|s| s.wall)
+    }
+    /// a cliff face of the tile turned 45 degrees (its facing is diagonal: `'NE'`, `'SW'`, ...)
+    fn diagonal(&self, i: i64) -> bool {
+        self.recipe(i).tile.sectors.iter().any(|s| s.wall && s.nx != 0 && s.ny != 0)
+    }
+    /// the art paints water on the neighbour `(dx, dy)` of tile i (its 3x3 materials: water first)
+    fn wet(&self, i: i64, dx: i64, dy: i64) -> bool {
+        let c = self.recipe(i).art.edges[(4 + dx + 3 * dy) as usize];
+        c > 0 && c < pterrain::art::LAND_START
+    }
+}
+
 fn liquid(g: u8) -> bool {
     tile(g).liquid
 }
@@ -73,6 +111,8 @@ fn measure_dim(dim: &Dimension, sheet: &AssetSheet, out: &mut WorldTot) {
     let ve = compute_ve(dim);
     let lay = layout(dim, &ve.ve, ve.void_elev);
     let st = build_static(dim, &lay, sheet, 1.0, None, None);
+    let art = Art::of(dim);
+    let art_draws = |i: i64| art.as_ref().is_some_and(|a| a.draws(i));
 
     let dg = frames_of(sheet, "dg:");
     let lkind = lay.kind.as_ref().expect("the layout's kinds");
@@ -146,7 +186,8 @@ fn measure_dim(dim: &Dimension, sheet: &AssetSheet, out: &mut WorldTot) {
         let l = lift(i);
         let k = lkind[i as usize];
         // Each visible slope requires an authored wall frame. The flat low half of a cut belongs to its ground.
-        if k & KIND::SLOPED != 0 && k & 3 == 0 {
+        // (Where the baked terrain art draws the tile, its faces are the landform's, checked below.)
+        if k & KIND::SLOPED != 0 && k & 3 == 0 && !art_draws(i) {
             if !wall_at.contains_key(&i) {
                 let j = i as usize;
                 let lows = lows_of(&field, x as i32, y as i32);
@@ -193,7 +234,9 @@ fn measure_dim(dim: &Dimension, sheet: &AssetSheet, out: &mut WorldTot) {
                 tot.corners += 1.0;
                 let kn = kind_name(dim.kind);
                 bump(&mut out.all, &kn, 1.0);
-                if cut(i) {
+                // (a corner the art draws is cut where the landform's own cliff turns 45 degrees there)
+                let art_cut = art.as_ref().is_some_and(|a| a.draws(i) && a.diagonal(i));
+                if cut(i) || art_cut {
                     tot.corners_cut += 1.0;
                 } else {
                     bump(&mut out.uncut, &kn, 1.0);
@@ -218,18 +261,54 @@ fn measure_dim(dim: &Dimension, sheet: &AssetSheet, out: &mut WorldTot) {
                     } else {
                         tot.shore_corners += 1.0;
                         let land = 15 ^ ((1<<dir) | (1<<((dir+1)%4)));
-                        if bases[iu] == g[a as usize] && dry_wedges[iu] == land { tot.shore_diag += 1.0; }
+                        // (on a tile the art draws, its shore is the art's: a waterline across the tile
+                        // between the two wet sides, where the art's water is the game's on every side)
+                        let art_shore = art.as_ref().is_some_and(|t| {
+                            t.mask.at(iu) == Drawn::Art
+                                && !t.wet(i, 0, 0)
+                                && [a, b, c, d].iter().all(|&j| t.wet(i, j % w - x, j / w - y) == liquid(g[j as usize]))
+                        });
+                        if (bases[iu] == g[a as usize] && dry_wedges[iu] == land) || art_shore { tot.shore_diag += 1.0; }
                     }
                     break;
                 }
             }
         }
     }
+    if let Some(a) = &art {
+        art_steps(dim, a, tot);
+    }
     specks(dim, lkind, tot);
     water(dim, tot);
     for i in 0..n as usize {
         if lkind[i] & KIND::SLOPED != 0 && lkind[i] & 3 == 0 && dim.solid[i] != 0 {
             tot.wall_tiles += 1.0;
+        }
+    }
+}
+
+/// Steps on ground the art draws: the native landform separates two storeys by at least one tile of
+/// cliff face, so every step between two tiles whose upper side the art draws has a cliff tile on
+/// one side or the other (`Native::wall`). One without is a height step drawn with no face at all.
+/// (Water steps are the water's business, and a deck has no wall under it.)
+fn art_steps(dim: &Dimension, art: &Art, tot: &mut Tot) {
+    let (w, n) = (dim.w as i64, (dim.w * dim.h) as i64);
+    let g = |i: i64| dim.ground[i as usize];
+    for i in 0..n {
+        for j in [if (i + 1) % w != 0 { i + 1 } else { n }, i + w] {
+            if j >= n || g(i) == T::VOID || g(j) == T::VOID || dim.elev[i as usize] == dim.elev[j as usize] {
+                continue;
+            }
+            let (hi, lo) = if dim.elev[i as usize] > dim.elev[j as usize] { (i, j) } else { (j, i) };
+            if !art.draws(hi) || liquid(g(hi)) || tile(g(hi)).bridge {
+                continue;
+            }
+            tot.art_steps += 1.0;
+            if art.wall(hi) || art.wall(lo) {
+                tot.art_steps_walled += 1.0;
+            } else {
+                tot.wall_live += 1.0;
+            }
         }
     }
 }

@@ -34,11 +34,12 @@ pub fn run(seeds: Range<usize>, log: &mut Log) {
     };
     let t = &tot;
     log.line(format!("composed the terrain of {} worlds", n));
-    log.line(format!("  tiles drawn with baked wall frames: {}; missing or unrecognized faces: {}",t.wall_baked,t.wall_live));
+    log.line(format!("  tiles drawn with baked wall frames: {}; missing or unrecognized faces: {}", t.wall_baked, t.wall_live));
+    log.line(format!("  steps on the baked terrain art with a tile of the landform's cliff face: {} (a step without one is a missing face)", pct(t.art_steps_walled, t.art_steps)));
     log.line(format!("  wall pieces that take the fog of lower ground they face: {}", pct(t.face_fog_lower, t.face_fog_lower + t.face_fog_own)));
     log.line(format!("  outward corners of raised ground cut at 45 degrees: {}", pct(t.corners_cut, t.corners)));
     let kinds: Vec<String> = all.iter().map(|(k, v)| format!("{k} {} of {}", (v - uncut.iter().find(|e| e.0 == *k).map_or(0.0, |e| e.1)), (*v))).collect();
-    log.line(format!("    by kind of map (cut of all): {} (a corner stays square only where an object, a gate or a building stands on or beside it)", kinds.join(", ")));
+    log.line(format!("    by kind of map (cut of all): {} (a corner stays square only where an object, a gate or a building stands on or beside it; where the baked terrain art draws it, the landform's cliff turns 45 degrees there)", kinds.join(", ")));
     log.line(format!("  doorway and gateway jambs (kept upright): {} | cut by mistake: {}", t.jambs, t.jambs_cut));
     if t.corners_cut / f64::max(1.0, t.corners) < 0.95 {
         fail(log, "outward corners are not cut at 45 degrees");
