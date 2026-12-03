@@ -164,12 +164,12 @@ pub fn graph_of(ctx: &Ctx, locs: &[Loc]) -> LogicGraph {
 }
 
 pub fn build_blueprint(seed: u32, s: &GenSettings) -> Result<Blueprint, String> {
-    build_blueprint_on(seed, seed, s, prepare_terrain(seed, seed, s))
+    build_blueprint_on(seed, seed, s, prepare_terrain(seed, s))
 }
 
 pub(crate) type PreparedTerrain = std::sync::Arc<crate::landscape::playable::PlayableTerrain>;
-pub(crate) fn prepare_terrain(terrain_seed: u32, region_seed: u32, s: &GenSettings) -> PreparedTerrain {
-    std::sync::Arc::new(crate::landscape::playable::PlayableTerrain::new(terrain_seed, region_seed, s.world_w as usize, s.world_h as usize, s))
+pub(crate) fn prepare_terrain(terrain_seed: u32, s: &GenSettings) -> PreparedTerrain {
+    std::sync::Arc::new(crate::landscape::playable::PlayableTerrain::new(terrain_seed, s))
 }
 pub(crate) fn build_blueprint_on(seed: u32, terrain_seed: u32, s: &GenSettings, landscape: PreparedTerrain) -> Result<Blueprint, String> {
     let mut ctx = Ctx::new(s.clone());
@@ -222,7 +222,10 @@ pub(crate) fn build_blueprint_on(seed: u32, terrain_seed: u32, s: &GenSettings, 
         .map(|(r, &id)| {
             let biome = BIOMES.iter().find(|b| b.id == id).unwrap();
             let names = rng.shuffle(biome.name);
-            let name = names.iter().find(|n| !used_names.contains(**n)).map_or_else(|| format!("{} {}", names[0], r + 1), |n| n.to_string());
+            // The geography names its regions; a repeated name falls back to another of the biome's.
+            let name = t.names.get(r).filter(|n| !n.is_empty() && !used_names.contains(n.as_str())).cloned().unwrap_or_else(|| {
+                names.iter().find(|n| !used_names.contains(**n)).map_or_else(|| format!("{} {}", names[0], r + 1), |n| n.to_string())
+            });
             used_names.insert(name.clone());
             Theme { biome: id, elev: mean_level(&t.levels, &t.part.regions[r]), name, color: biome.color.into() }
         })

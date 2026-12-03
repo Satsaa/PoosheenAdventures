@@ -317,7 +317,7 @@ pub(crate) fn add_seas(bp: &mut Blueprint, st: &mut ST) -> IndexSet<String> {
                 best = Some(sc);
             }
         }
-        let (x, y) = best.map_or((f64::NAN, f64::NAN), |b| (((b % gw) * 12 + 6) as f64, ((b / gw) * 10 + 5) as f64));
+        let (x, y) = best.map_or((f64::NAN, f64::NAN), |b| (((b % gw) * 12 + 6).min(st.w - 1) as f64, ((b / gw) * 10 + 5).min(st.h - 1) as f64));
         let id = format!("{dim_id}.fill{fi}");
         st.dim.regions.push(RegionInfo { id: id.clone(), name: name.clone(), biome: filler_biome(f.kind).name().into(), elev: 0.0, x, y, color: filler_color(f.kind).into() });
         if let Some(planned) = bp.graph_locs.iter_mut().find(|l| l.id == id) {
