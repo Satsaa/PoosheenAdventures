@@ -409,9 +409,17 @@ fn island_routes(
                 mainland[r] = true;
             }
         } else if let Some(&r) = regions.first() {
-            islands.push((area.abs_diff(s.island_size as usize * SW * SH), r));
+            islands.push((area.abs_diff(s.island_size as usize * SW * SH), r, area));
         }
     }
+    // Sea on every side of a small world can leave the mainland a single
+    // region; with no other mainland, the largest landmass is it.
+    if !mainland.contains(&true) {
+        if let Some(k) = (0..islands.len()).max_by_key(|&k| (islands[k].2, std::cmp::Reverse(k))) {
+            mainland[islands.remove(k).1] = true;
+        }
+    }
+    let mut islands: Vec<_> = islands.into_iter().map(|(gap, r, _)| (gap, r)).collect();
     islands.sort_unstable();
     let mut routes = Vec::new();
     for (_, island) in islands {

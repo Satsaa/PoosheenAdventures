@@ -108,6 +108,12 @@ fn by_difference(d: f64) -> Ordering {
 
 /// `makeWatershed(scene, tiles, seed, {riverWeight, seaWeight})`, `seed` already hashed.
 pub fn make_watershed(scene: &Scene, tiles: &[[Sector; 4]], seed: u32, river_weight: f64, sea_weight: f64) -> Watershed {
+    make_watershed_with(scene, tiles, seed, river_weight, sea_weight, None)
+}
+
+/// [`make_watershed`] with a world shape set by hand: the ocean comes in from
+/// its sea sides only, and leaves its islands dry.
+pub fn make_watershed_with(scene: &Scene, tiles: &[[Sector; 4]], seed: u32, river_weight: f64, sea_weight: f64, shape: Option<&crate::coast::Coast>) -> Watershed {
     let (w, h) = (scene.w, scene.h);
     let n = w * h;
     let hash = seed;
@@ -159,7 +165,12 @@ pub fn make_watershed(scene: &Scene, tiles: &[[Sector; 4]], seed: u32, river_wei
     let mut terminals: Vec<usize> = Vec::new();
     let sum = |i: usize| f64::from(bed[i]) + f64::from(coast[i]);
     let low = boundary.iter().fold(-1isize, |p, &i| if p < 0 || sum(i) < sum(p as usize) { i as isize } else { p });
-    if low >= 0 && sea_weight > 0.0 {
+    if let Some(shape) = shape {
+        if sea_weight > 0.0 {
+            let floor = |i: usize| flat[i] != 0 && protected_floor[i] == 0 && bed[i] == 0.0;
+            terminals = shape.flood(hash, w, h, floor, &mut water, water::OCEAN);
+        }
+    } else if low >= 0 && sea_weight > 0.0 {
         let low = low as usize;
         let limit = f64::from(coast[low]) + 0.25 * sea_weight;
         let mut queue: Vec<usize> = boundary.iter().copied().filter(|&i| bed[i] == bed[low] && f64::from(coast[i]) <= limit).collect();

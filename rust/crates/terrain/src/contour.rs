@@ -475,6 +475,8 @@ pub fn generate(seed: u32, w: usize, h: usize, options: &crate::Options) -> crat
         }
     };
     let mut field = vec![0i32; cols * rows];
+    let mut sunk = Vec::new();
+    let sea = options.coast.as_ref().map(|coast| (coast, coast.sides(hashed)));
     for y in 0..rows {
         for x in 0..cols {
             let [px, py] = center(x as i64, y as i64);
@@ -501,6 +503,22 @@ pub fn generate(seed: u32, w: usize, h: usize, options: &crate::Options) -> crat
                     z += if raw - f64::from(z) < 0.5 { -1 } else { 1 };
                 }
             }
+            // A sea side set by hand: its band of the map is the lowest floor, for
+            // the sea to cover, and so is a cell reaching far out into the band.
+            if let Some((coast, sides)) = sea {
+                let ([x0, x1], [y0, y1]) = if regular {
+                    let (x, y) = (x as f64, y as f64);
+                    ([ox + x * pitch, ox + (x + 1.0) * pitch], [oy + y * pitch, oy + (y + 1.0) * pitch])
+                } else {
+                    ([x_axis.coords[x], x_axis.coords[x + 1]], [y_axis.coords[y], y_axis.coords[y + 1]])
+                };
+                let reach = coast.depth(sides, wf, hf, x0.clamp(0.0, wf), py).min(coast.depth(sides, wf, hf, x1.clamp(0.0, wf), py));
+                let reach = reach.min(coast.depth(sides, wf, hf, px, y0.clamp(0.0, hf))).min(coast.depth(sides, wf, hf, px, y1.clamp(0.0, hf)));
+                if coast.depth(sides, wf, hf, px, py) < 1.0 + 4.0 / coast.margin[0].max(coast.margin[1]).max(1.0) || reach < 0.5 {
+                    z = 0;
+                    sunk.push(y * cols + x);
+                }
+            }
             field[y * cols + x] = z;
         }
     }
@@ -509,6 +527,10 @@ pub fn generate(seed: u32, w: usize, h: usize, options: &crate::Options) -> crat
     } else {
         None
     };
+    // The shelf plan raises cells of its own; the sea's stay on the floor.
+    for &i in &sunk {
+        field[i] = 0;
+    }
     let mut loops = Vec::new();
     for level in 1..=levels {
         for (boundary, hole) in trace(&field, cols, rows, level) {
@@ -554,6 +576,11 @@ pub fn generate(seed: u32, w: usize, h: usize, options: &crate::Options) -> crat
         landforms::local_landforms(&mut scene, &mut relief, levels, detail, shelves, options.attached, &mut recesses);
     } else {
         verify_terraces(&mut scene, &mut recesses, &mut Vec::new());
+    }
+    // Local relief raised within a sea band would stand out at sea as stray
+    // islets: the sea keeps its floor level, and islands are raised on purpose.
+    if let Some((coast, sides)) = sea {
+        scene.contours.retain(|c| !c.toe.iter().all(|p| coast.depth(sides, wf, hf, p[0], p[1]) < 1.0));
     }
     let corner = |p: &P| -> crate::Point {
         debug_assert!(p[0].fract() == 0.0 && p[1].fract() == 0.0, "contour corner off the tile grid: {p:?}");
