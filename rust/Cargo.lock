@@ -291,7 +291,9 @@ dependencies = [
  "canon",
  "content",
  "indexmap",
+ "libm",
  "pcore",
+ "serde_json",
 ]
 
 [[package]]
