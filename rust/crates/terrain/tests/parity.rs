@@ -3,7 +3,7 @@
 //! generated maps the Regions and Rivers views); remake
 //! them with `node rust/crates/terrain/tests/fixtures/make.mjs`, which also
 //! prints one texture's bytes (`dump <case> <x> <y> <size> <mode>`).
-use pterrain::art::{bake_ground, Layer, View};
+use pterrain::art::{bake_ground, is_water, Layer, View, LAND_START};
 use pterrain::geometry::{compile_with, Ground, Tile};
 use pterrain::{Contour, Scene};
 use serde_json::Value;
@@ -137,11 +137,33 @@ fn generated(name: &str) -> Layer {
     let layer = Layer::decode(&bytes).unwrap();
     assert_eq!(layer, built);
     eprintln!("{name}: {}x{h}, {} recipes, {} bytes", w, layer.recipes(), bytes.len());
-    check(name, &f, w, 6, |i| layer.tile_id(i), |i, size, mode| match mode {
-        4 => layer.bake_view(layer.tile_id(i), size, 3, View::Regions),
-        5 => layer.bake_view(layer.tile_id(i), size, 3, View::Rivers),
-        blend => layer.bake_tile(layer.tile_id(i), size, blend),
-    });
+    check(
+        name,
+        &f,
+        w,
+        6,
+        |i| layer.tile_id(i),
+        |i, size, mode| match mode {
+            4 => layer.bake_view(layer.tile_id(i), size, 3, View::Regions),
+            5 => layer.bake_view(layer.tile_id(i), size, 3, View::Rivers),
+            blend => layer.bake_tile(layer.tile_id(i), size, blend),
+        },
+    );
+    // what the inspection overlays read: the material at a cell's centre and the ground's height
+    let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
+    for i in 0..w * h {
+        let m = layer.material(i);
+        assert_eq!(is_water(m), water[i] != 0, "{name}: tile {i} material {m}");
+        assert_eq!(m, if water[i] != 0 { water[i] } else { LAND_START + biome[i] }, "{name}: tile {i}");
+        let levels = layer.recipe(layer.tile_id(i)).tile.sectors.map(|s| s.level);
+        let (min, max) = (*levels.iter().min().unwrap() as f64, *levels.iter().max().unwrap() as f64);
+        for (u, v) in [(0.5, 0.5), (0.01, 0.01), (0.99, 0.5), (0.5, 0.99)] {
+            let z = layer.height_at(i, u, v);
+            assert!(z >= min - 1.0 && z <= max, "{name}: tile {i} height {z} at ({u}, {v}) outside {min}-1..{max}");
+            (lo, hi) = (lo.min(z), hi.max(z));
+        }
+    }
+    assert!(hi - lo >= 2.0, "{name}: heights {lo}..{hi}");
     layer
 }
 

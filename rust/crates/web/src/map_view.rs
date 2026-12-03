@@ -57,6 +57,8 @@ pub fn create_map_view(canvas: HtmlCanvasElement, on_pick: Option<PickFn>) -> Ma
         ghost_on: false,
         depth_on: false,
         depth: None,
+        inspect: None,
+        native: None,
         state: MapState::default(),
         fog_dirty: true,
         zone_fog: None,

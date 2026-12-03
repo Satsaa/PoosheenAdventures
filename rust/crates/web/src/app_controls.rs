@@ -229,6 +229,16 @@ pub(crate) fn wire(app: &Rc<App>) {
         let _ = b.set_attribute("aria-pressed", if on { "true" } else { "false" });
         a.map.set_depth(on);
     });
+    // Regions and Rivers inspect native terrain; page.html is shared with the JS app, so they are added here
+    crate::map_depth::add_inspect_buttons();
+    on("btnRegions", "click", |a, _| {
+        let v = pterrain::art::View::Regions;
+        a.map.set_inspect((a.map.inspect() != Some(v)).then_some(v));
+    });
+    on("btnRivers", "click", |a, _| {
+        let v = pterrain::art::View::Rivers;
+        a.map.set_inspect((a.map.inspect() != Some(v)).then_some(v));
+    });
     on("btnFog", "click", |a, e| {
         let b: Element = e.current_target().expect("currentTarget").unchecked_into();
         let fog = b.get_attribute("aria-pressed").as_deref() != Some("true");

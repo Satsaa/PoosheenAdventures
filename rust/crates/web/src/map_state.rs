@@ -164,6 +164,10 @@ pub(crate) struct St {
     /// the depth view is shown (the Depth button), and its image of the current dimension
     pub depth_on: bool,
     pub depth: Option<crate::map_depth::DepthView>,
+    /// the inspection view shown over native terrain (the Regions and Rivers buttons), if any
+    pub inspect: Option<pterrain::art::View>,
+    /// the current dimension's native terrain and its inspection images
+    pub native: Option<crate::map_depth::Native>,
     pub state: MapState,
     pub fog_dirty: bool,
     pub zone_fog: Option<Vec<u8>>,
