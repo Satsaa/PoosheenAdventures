@@ -106,6 +106,29 @@ fn fit_stream(
     true
 }
 
+/// Water was levelled on the wall crests before the wall at `i` ended at its
+/// footing. Where that footing is now the water's lower bank, the water the crest
+/// held up comes down to the footing, so a stream never stands above the rock
+/// beside it. Only water whose own bed lies that low moves; the rest stands at
+/// the lip of a fall. The lowered tiles go to `changed`, so the banks they expose
+/// are settled in turn.
+fn lower_held_water(dim: &mut pcore::types::Dimension, bed: &[i8], i: usize, changed: &mut Vec<usize>) {
+    let n = dim.w * dim.h;
+    let low = dim.elev[i];
+    let mut todo: Vec<usize> = neighbors(i, dim.w, n)
+        .filter(|&j| tile(dim.ground[j]).liquid && dim.elev[j] > low && bed[j] <= low)
+        .collect();
+    while let Some(j) = todo.pop() {
+        let level = dim.elev[j];
+        if level <= low {
+            continue;
+        }
+        dim.elev[j] = low;
+        changed.push(j);
+        todo.extend(neighbors(j, dim.w, n).filter(|&k| tile(dim.ground[k]).liquid && dim.elev[k] == level && bed[k] <= low));
+    }
+}
+
 /// Fit the coastline and the masonry footprint around the fixed landforms.
 pub(crate) fn fit_coast(st: &mut ST) {
     use shape::shape::{frozen_field, is_wall_g, step_mask, thin_pairs};
@@ -173,6 +196,7 @@ pub(crate) fn fit_coast(st: &mut ST) {
                     };
                     foundation[i] = true;
                     next.push(i);
+                    lower_held_water(dim, bed, i, &mut next);
                 }
             }
         }

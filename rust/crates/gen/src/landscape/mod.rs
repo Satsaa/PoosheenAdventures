@@ -6,7 +6,7 @@ pub(crate) mod playable;
 mod regions;
 mod shelves;
 mod terraces;
-pub use playable::playable_bed;
+pub use playable::{cave_floor_under, playable_bed};
 pub use shelves::walkable_shelves;
 
 use pcore::rng::{child_seed, value_noise, Rng};

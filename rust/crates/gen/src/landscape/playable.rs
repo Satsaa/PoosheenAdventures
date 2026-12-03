@@ -86,7 +86,7 @@ pub fn playable_bed(seed: u32, w: usize, h: usize, settings: &GenSettings) -> su
 ///
 /// The cave floor one storey under the given rock levels, lowered wherever a
 /// level piece would be too thin to stand as a place of its own.
-pub(crate) fn cave_floor_under(beds: &[i8], w: usize, h: usize) -> Vec<i8> {
+pub fn cave_floor_under(beds: &[i8], w: usize, h: usize) -> Vec<i8> {
     let mut dim = crate::tile_util::new_dim("relief", "Relief", pcore::types::DimKind::Underworld, w, h, w, h, None);
     dim.ground.fill(content::T::CAVE);
     dim.solid.fill(1);
