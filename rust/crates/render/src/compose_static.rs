@@ -354,19 +354,6 @@ pub fn build_static_masked(
                     inst.append(&faces.f[start*FLOATS..end*FLOATS]);
                 }
             }
-            // The crest test used by the coping gives the actual edge of the walk, including
-            // the inner court and raised tower tops. Each merlon stands on that top in world space.
-            if cap != 0 && g == T::WALL && dim.kind == DimKind::Overworld
-                && dim.region.get(i).and_then(|&r| dim.regions.get(r as usize)).is_some_and(|r| r.biome == "castle")
-            {
-                for (dir, key) in ["castle:parapet:n", "castle:parapet:e", "castle:parapet:s", "castle:parapet:w"].iter().enumerate() {
-                    if cap & (1 << dir) != 0 {
-                        if let Some(frame) = atlas.get(*key).and_then(|frames| frames.first()) {
-                            inst.sprite(frame, xf, yf, xf, yf, l, top, f64::from(auto::FIXTURE), [1.0; 3], 1.0, l);
-                        }
-                    }
-                }
-            }
             // (no upright faces below a tile: in a flat grid a wall is the tiles it stands on)
         }
         // props of this row
