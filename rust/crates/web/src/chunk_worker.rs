@@ -40,7 +40,12 @@ impl Reply {
         floats.copy_to(&mut out.f);
         out.n=instances as usize;
         // the terrain tiles baked with it (a reply that cannot be read only loses those: they are baked here)
-        let art = gl::chunk::read_art(&data.to_vec(), 4 + count as usize * 4).unwrap_or_default();
+        let art = gl::chunk::read_art_from(
+            data.length() as usize,
+            4 + count as usize * 4,
+            |i| words.get_uint32_endian(i, true),
+            |r| data.subarray(r.start as u32, r.end as u32).to_vec(),
+        ).unwrap_or_default();
         ChunkStep { ready: true, art }
     }
 }

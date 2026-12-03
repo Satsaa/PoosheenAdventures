@@ -62,21 +62,43 @@ impl Scene {
     }
 }
 
-/// The baked tiles at `at` in a reply (after its instances).
-pub fn read_art(bytes: &[u8], at: usize) -> Result<Vec<ArtTile>, String> {
-    let mut r = Reader::new(bytes.get(at..).ok_or("short chunk reply")?);
-    let (n, size) = (u32::get(&mut r)? as usize, u32::get(&mut r)? as usize);
-    let (len, info) = (size * size * 4, size * size * 2);
-    let mut out = Vec::with_capacity(n);
-    let mut o = at + 8;
-    for _ in 0..n {
-        let id = u32::from_le_bytes(bytes.get(o..o + 4).ok_or("short chunk reply")?.try_into().unwrap()) as usize;
-        let rgba = bytes.get(o + 4..o + 4 + len).ok_or("short chunk reply")?.to_vec();
-        let info = bytes.get(o + 4 + len..o + 4 + len + info).ok_or("short chunk reply")?.to_vec();
-        out.push(ArtTile { id, rgba, info });
-        o += 4 + len + size * size * 2;
+/// Decode the texture section directly from the worker's transferred buffer.
+pub fn read_art_from(
+    length: usize,
+    at: usize,
+    word: impl Fn(usize) -> u32,
+    copy: impl Fn(std::ops::Range<usize>) -> Vec<u8>,
+) -> Result<Vec<ArtTile>, String> {
+    let end = at.checked_add(8).filter(|&offset| offset <= length).ok_or("short chunk header")?;
+    let count = word(at) as usize;
+    if count == 0 {
+        return Ok(Vec::new());
     }
-    Ok(out)
+    let size = word(at + 4) as usize;
+    let stride = size.checked_mul(size)
+        .and_then(|pixels| pixels.checked_mul(6))
+        .and_then(|bytes| bytes.checked_add(4))
+        .ok_or("invalid chunk texture size")?;
+    let color_bytes = 4 * size * size;
+    if count > (length - end) / stride {
+        return Err("short chunk textures".into());
+    }
+    let mut tiles = Vec::with_capacity(count);
+    for n in 0..count {
+        let start = end + n * stride;
+        let material = start + 4 + color_bytes;
+        tiles.push(ArtTile {
+            id: word(start) as usize,
+            rgba: copy(start + 4..material),
+            info: copy(material..start + stride),
+        });
+    }
+    Ok(tiles)
+}
+
+#[cfg(test)]
+fn read_art(bytes: &[u8], at: usize) -> Result<Vec<ArtTile>, String> {
+    read_art_from(bytes.len(), at, |i| u32::from_le_bytes(bytes[i..i + 4].try_into().unwrap()), |r| bytes[r].to_vec())
 }
 
 #[cfg(test)]
