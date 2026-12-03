@@ -117,7 +117,6 @@ impl Coast {
     fn raise_islands(&self, seed: u32, w: usize, h: usize, heights: &mut [f32]) {
         let n = w * h;
         let mut rng = Rng::new(hash_str_from("islands", seed));
-        let mut raised = vec![false; n];
         // Which island each raised tile belongs to, and how far out at sea each was raised.
         let mut owner = vec![usize::MAX; n];
         let mut offshore = Vec::new();
@@ -128,7 +127,7 @@ impl Coast {
             // Sea distance to the nearest land, islands already raised included,
             // and to the nearest of those islands alone.
             let (far, _) = spread(w, h, |i| heights[i] >= 0.0, |_| 0);
-            let (isle, nearest) = spread(w, h, |i| raised[i], |i| owner[i]);
+            let (isle, nearest) = spread(w, h, |i| owner[i] != usize::MAX, |i| owner[i]);
             let offing = |i: usize| (i % w).min(w - 1 - i % w).min(i / w).min(h - 1 - i / w);
             let room = |i: usize| heights[i] < 0.0 && far[i] > STRAIT && offing(i) >= OFFING;
             // An island lies nearer the mainland than any other island, and so
@@ -149,15 +148,14 @@ impl Coast {
             };
             let centre = sites[rng.int(sites.len())];
             let island = offshore.len();
-            offshore.push(far[centre]);
             let area = (self.island_area as f64 * scale * scale).max(LEAST * 1.25) * (0.75 + 0.5 * rng.next());
             let area = area.round() as usize;
             let (cx, cy) = ((centre % w) as f64, (centre / w) as f64);
             let mut frontier = vec![centre];
             let mut taken = vec![false; n];
             taken[centre] = true;
-            let mut grown = 0;
-            while grown < area && !frontier.is_empty() {
+            let mut footprint = Vec::with_capacity(area.min(n));
+            while footprint.len() < area && !frontier.is_empty() {
                 // The tile nearest the centre, give or take, keeps the island whole and rounded.
                 let pick = (0..frontier.len())
                     .map(|k| {
@@ -169,9 +167,7 @@ impl Coast {
                     .unwrap()
                     .1;
                 let i = frontier.swap_remove(pick);
-                raised[i] = true;
-                owner[i] = island;
-                grown += 1;
+                footprint.push(i);
                 for j in around(i, w, n) {
                     if !taken[j] && room(j) {
                         taken[j] = true;
@@ -179,22 +175,15 @@ impl Coast {
                     }
                 }
             }
-            if (grown as f64) < LEAST {
-                // Too cramped to be a region: let the sea have it back.
-                for i in 0..n {
-                    if owner[i] == island {
-                        raised[i] = false;
-                        owner[i] = usize::MAX;
-                    }
-                }
-                offshore.pop();
+            if footprint.len() < LEAST as usize {
                 continue;
             }
-            for (i, &up) in raised.iter().enumerate() {
-                if up && owner[i] == island {
-                    let distance = ((i % w) as f64 - cx).hypot((i / w) as f64 - cy);
-                    heights[i] = (0.03 + 0.32 * (1.0 - distance / (radius * scale).max(1.0)).max(0.0)) as f32;
-                }
+            offshore.push(far[centre]);
+            let reach = (radius * scale).max(1.0);
+            for i in footprint {
+                owner[i] = island;
+                let distance = ((i % w) as f64 - cx).hypot((i / w) as f64 - cy);
+                heights[i] = (0.03 + 0.32 * (1.0 - distance / reach).max(0.0)) as f32;
             }
         }
     }
