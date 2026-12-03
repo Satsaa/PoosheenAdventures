@@ -77,6 +77,14 @@ pub fn add_loops(ctx: &mut Ctx, rng: &mut Rng, locs: &mut Vec<Loc>, over: usize)
             continue;
         }
         let entry = ctx.stacks[si].entry;
+        // An island is reached over the sea: stairs may only climb back to the landmass the stacked
+        // world is entered from, or its caves would be a dry way between the island and the mainland.
+        let landmass = |ctx: &Ctx, r: RegionId| (ctx.node(ctx.region(r).hnode).meta.island == Some(true)).then_some(r.idx);
+        let entry_id = ctx.region(rid(entry)).id.clone();
+        let source = ctx.edges.iter().find(|e| e.gate == GateKind::Portal && e.b == entry_id).and_then(|e| {
+            ctx.stacks[over].regions.iter().position(|r| r.id == e.a).map(|idx| RegionId { stack: over, idx })
+        });
+        let home = source.map(|r| landmass(ctx, r));
         for idx in 0..ctx.stacks[si].regions.len() {
             if idx == entry {
                 continue;
@@ -91,6 +99,9 @@ pub fn add_loops(ctx: &mut Ctx, rng: &mut Rng, locs: &mut Vec<Loc>, over: usize)
                 continue; // nothing above but the sea
             }
             let top = RegionId { stack: over, idx: c as usize };
+            if home.is_some_and(|h| h != landmass(ctx, top)) {
+                continue; // another landmass, across the sea
+            }
             let (tid, rid_) = (ctx.region(top).id.clone(), ctx.region(r).id.clone());
             let e = ctx.edge(&tid, &rid_, NONE, GateKind::Portal, EdgeExtra::default());
             let down = ctx.stacks[si].stack < 0;
