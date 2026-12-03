@@ -267,7 +267,7 @@ struct Draw<'a> {
 }
 impl Draw<'_> {
     fn native_grid(&self, ground: u8) -> bool {
-        self.atlas[usize::from(ground)].len() >= bake::wall_tiles::WALL_FRAME_COUNT && bake::wall_tiles::has_cliff_strata(ground)
+        self.atlas[usize::from(ground)].len() >= bake::wall_tiles::WALL_FRAME_COUNT && bake::wall_tiles::uses_grid_tiles(ground)
     }
 
     fn polygon(
@@ -290,7 +290,7 @@ impl Draw<'_> {
         let Some(owner) = stamp.map(|v| v.chart.material).or_else(|| owner_at(orient, 0)) else {
             return;
         };
-        let strata = self.native_grid(owner);
+        let grid = self.native_grid(owner);
         let center = poly
             .iter()
             .fold([0., 0.], |s, p| [s[0] + p[0], s[1] + p[1]])
@@ -299,9 +299,9 @@ impl Draw<'_> {
         // cardinal arm. Repeating square corners there would add false cross-grain.
         let levels = levels_in(s.low.d_l);
         let same_storey = |p: Plane| ((p.at(center) - s.low.lq) * levels / s.low.d_l).floor();
-        let arm = strata && shape >= 2 && levels > 1. && same_storey(axes[0].unwrap()) != same_storey(axes[1].unwrap());
+        let arm = grid && shape >= 2 && levels > 1. && same_storey(axes[0].unwrap()) != same_storey(axes[1].unwrap());
         let (shape, orient) = if arm { (0, dir) } else { (shape, orient) };
-        let grid_corner = strata && shape >= 2;
+        let grid_corner = grid && shape >= 2;
         let frames = self.atlas[usize::from(owner)];
         if stamp.is_none() && frames.len() < 4 {
             return;
@@ -313,7 +313,13 @@ impl Draw<'_> {
             shape == 0 && dir == 1 && s.low.ry * self.fit[1] > P * levels_in(rise) && frames.len() > 4,
             |v| v.chart.depth == 32.,
         );
-        let tall_corner = grid_corner && matches!(orient, 6 | 7) && s.low.ry * self.fit[1] > P * levels;
+        // At an outside turn each plane can come from a different low tile. A side-only
+        // low carries a north run even when the adjoining front faces south.
+        let corner_run = |axis: usize| {
+            let plane = axes[axis].unwrap();
+            rise / (plane.x.abs() + plane.y.abs())
+        };
+        let tall_corner = grid_corner && matches!(orient, 6 | 7) && corner_run(1) > P * levels + EPS;
         let base_variant = shape + if tall_south { 4 } else { 0 };
         let joined = stamp.map_or(levels_in(rise) > 1. && frames.len() > 6 + base_variant, |v| v.chart.levels > 1);
         let ends = stamp.map_or(0, |v| v.chart.ends);
@@ -357,8 +363,8 @@ impl Draw<'_> {
         // Measure the UV against its physical toe in pixels, including short banks.
         let corner_uv = |p: Point| {
             let at = |axis: usize, run: f64, depth| 1. - (axes[axis].unwrap().at(p) - low) / rise * run / depth;
-            let u = at(0, s.low.rx * self.fit[0], P);
-            let v = at(1, s.low.ry * self.fit[1], if tall_corner { 2. * P } else { P });
+            let u = at(0, corner_run(0), P);
+            let v = at(1, corner_run(1), if tall_corner { 2. * P } else { P });
             if rot % 2 == 0 {
                 [u, v]
             } else {
@@ -375,7 +381,7 @@ impl Draw<'_> {
                         3 => p[1] / P,
                         _ => 1. - p[1] / P,
                     },
-                    if strata {
+                    if grid {
                         let run = if dir <= 2 { s.low.ry * self.fit[1] } else { s.low.rx * self.fit[0] };
                         let panel = if tall_south { 32. } else { 16. };
                         1. - f * (run / (levels_in(rise) * panel)).min(1.)
@@ -430,7 +436,7 @@ impl Draw<'_> {
                 pos[1],
                 f64::from(fx) + f64::from((lx & 1023) * 8192),
                 f64::from(fy) + f64::from((ly & 1023) * 8192),
-                if (strata && shape != 1) || stamp.is_some_and(|s| s.body) {
+                if (grid && shape != 1) || stamp.is_some_and(|s| s.body) {
                     -1. - pos[2]
                 } else {
                     pos[2]
@@ -698,6 +704,70 @@ mod tests {
     use crate::terrain_art::{ArtMask, Drawn};
     use pcore::types::{DimKind, Dimension};
     use shape::shape::{cuts_of, frozen_field, thin_at, wall_cut_at};
+
+    #[test]
+    fn masonry_turns_sample_one_design_pixel_per_map_pixel_on_every_storey() {
+        use shape::shape::{game_walls, KIND};
+        let n = 20;
+        let ground = vec![content::T::WALL; n * n];
+        let kinds = vec![KIND::GROUND; n * n];
+        // A square tower and the same footprint sunk into a courtyard exercise
+        // convex and concave turns on both south facings and different rises.
+        for (inset, rise) in [(false, 6), (true, 6), (false, 13), (true, 19)] {
+            let lift = (0..n * n)
+                .map(|i| {
+                    let inside = (4..16).contains(&(i % n)) && (4..16).contains(&(i / n));
+                    if inside != inset {
+                        rise
+                    } else {
+                        0
+                    }
+                })
+                .collect::<Vec<i16>>();
+            let field = Field::of_arrays(n as i32, n as i32, &lift, &kinds, game_walls(DimKind::Overworld, 0.));
+            let frames: Vec<_> = (0..bake::wall_tiles::WALL_FRAME_COUNT)
+                .map(|i| Frame { x: i as f64, y: 0., w: 16., h: 16., ox: 0., oy: 0., s: 1., ty: 0. })
+                .collect();
+            let atlas = vec![frames.as_slice(); 256];
+            let mut inst = InstBuf::new();
+            let mut contacts = crate::wall_contacts::WallContacts::new(n as i32, n as i32, None, None, None);
+            for i in 0..n * n {
+                if lift[i] > 0 {
+                    let (x, y) = ((i % n) as i32, (i / n) as i32);
+                    draw(&mut inst, &atlas, &ground, &field, x, y, f64::from(y) * P, [1.; 2], &mut contacts);
+                }
+            }
+            let unpack = |v: f32| {
+                let n = v as u32;
+                [f64::from(n & 4095) / 4095., f64::from(n >> 12) / 4095.]
+            };
+            let mut facing = [[false; 2]; 2];
+            for tri in inst.f[..inst.n * crate::compose::FLOATS].chunks_exact(crate::compose::FLOATS) {
+                let meta = tri[15].abs() as u32;
+                if meta >> 22 < 2 {
+                    continue;
+                }
+                let rot = (meta >> 20) & 3;
+                let dir = (meta >> 16) & 15;
+                if rot >= 2 {
+                    continue;
+                }
+                assert!(tri[15] < 0. && tri[6] < 0., "native south corner with two rows");
+                assert_eq!(tri[4] as u32 & 8191, 24 + (meta >> 22) - 2 + 2 * rot);
+                facing[rot as usize][usize::from(dir == 1)] = true;
+                let pos = [unpack(tri[2]), unpack(tri[3]), unpack(-1. - tri[6])];
+                let uv = [unpack(tri[12]), unpack(tri[13]), unpack(tri[14])];
+                for j in [1, 2] {
+                    let d = [pos[j][0] - pos[0][0], pos[j][1] - pos[0][1]];
+                    let expected = if rot == 0 { [d[0], d[1] / 2.] } else { [d[1] / 2., -d[0]] };
+                    for k in 0..2 {
+                        assert!((uv[j][k] - uv[0][k] - expected[k]).abs() < 0.001, "rise {rise}, inset {inset}, dir {dir}");
+                    }
+                }
+            }
+            assert_eq!(facing, [[true; 2]; 2], "rise {rise}, inset {inset}");
+        }
+    }
 
     /// The overworld of the default world: native terrain, its cliffs baked into its tiles.
     fn native_overworld() -> Dimension {

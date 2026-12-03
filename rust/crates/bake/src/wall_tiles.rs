@@ -15,15 +15,18 @@ fn face_relief(face: FaceKind, along: f64, down: f64, height: f64, seed: f64, cu
     let (x, y) = (pmod(along, 16.), pmod(down, height));
     let broad = pnoise(x, y * 16. / height, 4., seed, 16.);
     let grain = pnoise(x, y, 1., seed + 7., 16.);
-    let course = (y / 4.).floor();
     // In the projected diagonal's 23-pixel span three masonry blocks keep the
     // ordinary brick scale. The terminal stones bond into the adjoining straight wall.
     let length = if cut { 24. } else { 16. };
     let run = x * length / 16.;
     let relief = match face {
         Brick => {
+            // The south projection is twice as deep as a side. Bed joints turn at the
+            // same elevation, while head joints and surface grit retain their map scale.
+            let bed = y * 16. / height;
+            let course = (bed / 4.).floor();
             let offset = run + (course % 2.) * 4.;
-            let mortar = distance_to_joint(offset, 8.).min(distance_to_joint(y, 4.));
+            let mortar = distance_to_joint(offset, 8.).min(distance_to_joint(bed, 4.));
             let block = model::hash_n((offset / 8.).floor() % (length / 8.), course, seed);
             0.13 + ((mortar - 0.1) / 0.85).clamp(0., 1.) * (0.32 + 0.21 * block) + 0.13 * broad
         }
@@ -79,16 +82,48 @@ pub fn has_cliff_strata(ground: u8) -> bool {
     matches!(tile(source).face, FaceKind::Earth | FaceKind::Rock | FaceKind::Sandstone | FaceKind::Cave)
 }
 
+pub fn uses_grid_tiles(ground: u8) -> bool {
+    let source = tile(ground).face_ground.unwrap_or(ground);
+    has_cliff_strata(ground) || tile(source).face == FaceKind::Brick
+}
+
 fn material_height(face: FaceKind, along: f64, depth: f64, panel: f64, seed: f64, body: bool, cut: bool) -> f64 {
     if matches!(face, FaceKind::Earth | FaceKind::Rock | FaceKind::Sandstone | FaceKind::Cave) {
         return strata::straight(along, depth, panel, body);
     }
-    let edge = if body {
+    // Continuous brick courses span storeys. The ground contact provides the coping and foot.
+    let edge = if body || face == FaceKind::Brick {
         0.
     } else {
         0.22 * (1. - depth / 1.3).clamp(0., 1.) - 0.30 * (1. - (panel - depth) / 1.8).clamp(0., 1.)
     };
     (face_relief(face, along, depth + if body { panel / 2. } else { 0. }, panel, seed, cut) + edge).clamp(0., 1.)
+}
+
+/// A square or rectangular turn contains the two cardinal wall fields. The corner
+/// stone wraps the miter, where both faces share one height and one course of mortar.
+fn panel_height(face: FaceKind, x: f64, y: f64, width: f64, height: f64, shape: usize, seed: f64, body: bool) -> f64 {
+    let across = x * height / width;
+    let side = (shape == 2 && y > across) || (shape == 3 && across > y);
+    let (u, v, depth) = if side { (16. - y, x, width) } else { (x, y, height) };
+    let regular = material_height(face, u, v, depth, seed, body, false);
+    if face != FaceKind::Brick || !matches!(shape, 2 | 3) {
+        return regular;
+    }
+    let fraction = v / depth;
+    let tangent_span = if side { height } else { width };
+    let seam = fraction * tangent_span;
+    let along = if side { seam - y } else { x - seam };
+    // End the quoin before the adjoining straight tile. Near the crown or foot
+    // the whole wedge can be narrower than the usual three-pixel return.
+    let reach = (if shape == 3 { seam } else { tangent_span - seam }).min(3.);
+    if along.abs() >= reach {
+        return regular;
+    }
+    let mix = 1. - along.abs() / reach;
+    let weight = mix * mix * (3. - 2. * mix);
+    let quoin = material_height(face, 2. + along, fraction * 16., 16., seed, body, false);
+    regular + (quoin - regular) * weight
 }
 
 struct CutTile {
@@ -173,10 +208,7 @@ pub fn wall_tile(ground: u8, variant: usize, scale: usize) -> Sprite {
             let (z, inside) = if diagonal {
                 cut.surface(x - 16., y - ph, seed, face, body, 0.75 / s)
             } else {
-                let across = x * ph / width as f64;
-                let side = (shape == 2 && y > across) || (shape == 3 && across > y);
-                let (u, v, depth) = if side { (16. - y, x, width as f64) } else { (x, y, ph) };
-                (material_height(face, u, v, depth, seed, body, false), true)
+                (panel_height(face, x, y, width as f64, ph, shape, seed, body), true)
             };
             relief[ty * w + tx] = z;
             coverage[ty * w + tx] = inside;
@@ -188,7 +220,13 @@ pub fn wall_tile(ground: u8, variant: usize, scale: usize) -> Sprite {
         let start = if ty >= panel_h { panel_h } else { 0 };
         let corner = matches!(shape, 2 | 3);
         let sample = |x: i32, y: i32| {
-            if diagonal && (!(0..w as i32).contains(&x) || !(0..panel_h as i32).contains(&y)) {
+            let outside = !(0..w as i32).contains(&x) || !(0..panel_h as i32).contains(&y);
+            if face == Brick && !diagonal && outside {
+                // Continue the neighboring brick surface across the atlas edge so its
+                // normal and relief stencil agrees with the next tile at every scale.
+                return panel_height(face, (f64::from(x) + 0.5) / s, (f64::from(y) + 0.5) / s, width as f64, ph, shape, seed, start > 0);
+            }
+            if diagonal && outside {
                 return cut
                     .surface((f64::from(x) + 0.5) / s - 16., (f64::from(y) + 0.5) / s - ph, seed, face, start > 0, 0.)
                     .0;
@@ -277,6 +315,70 @@ mod tests {
         }
         assert_eq!(wall_tile(T::PATH, 0, 1).alb, wall_tile(T::GRASS, 0, 1).alb);
     }
+    #[test]
+    fn masonry_turns_share_bed_joints_and_a_corner_stone_at_each_elevation() {
+        let seed = f64::from(T::WALL) * 73. + 5.;
+        for (w, h) in [(16., 16.), (16., 32.), (32., 16.)] {
+            for shape in [2, 3] {
+                let miter = |fraction: f64, dx: f64| {
+                    panel_height(FaceKind::Brick, fraction * w + dx, fraction * h, w, h, shape, seed, false)
+                };
+                for i in 1..128 {
+                    let f = (f64::from(i) + 0.25) / 128.;
+                    assert!((miter(f, -1e-8) - miter(f, 1e-8)).abs() < 1e-5);
+                }
+                for course in 0..4 {
+                    let mid = (f64::from(course) + 0.5) / 4.;
+                    let seam = f64::from(course) / 4.;
+                    assert!(miter(mid, 0.) > miter(seam, 0.) + 0.18);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn masonry_corner_arms_and_repeated_storeys_preserve_grain_and_normals() {
+        for scale in [1, 2, 4, 8] {
+            let short = wall_tile(T::WALL, 6, scale);
+            let tall = wall_tile(T::WALL, 10, scale);
+            for panel in [&short, &tall] {
+                let h = panel.h / 2;
+                for y in 0..h {
+                    let cap = ((y + h / 2) % h) * panel.w * 4;
+                    let body = (h + y) * panel.w * 4;
+                    for pixels in [&panel.alb, &panel.nrm] {
+                        assert_eq!(&pixels[cap..cap + 4 * panel.w], &pixels[body..body + 4 * panel.w]);
+                    }
+                }
+            }
+            for variant in [2, 3, 24, 25, 26, 27] {
+                let corner = wall_tile(T::WALL, variant, scale);
+                let mut coverage = [0; 2];
+                for y in 0..corner.h {
+                    for x in 0..corner.w {
+                        let (u, v) = ((x as f64 + 0.5) / corner.w as f64, (y as f64 + 0.5) / corner.h as f64);
+                        if (u - v).abs() < 0.38 {
+                            continue;
+                        } // outside the return and its normal stencil
+                        let side = (variant % 2 == 0) == (v > u);
+                        let (along, down, depth) =
+                            if side { (16 * scale - 1 - y % (16 * scale), x, corner.w) } else { (x % (16 * scale), y, corner.h) };
+                        let straight = if depth == 32 * scale { &tall } else { &short };
+                        let i = (y * corner.w + x) * 4;
+                        let j = (down * straight.w + along) * 4;
+                        assert_eq!(&corner.alb[i..i + 4], &straight.alb[j..j + 4]);
+                        let normal = &straight.nrm[j..j + 3];
+                        let expected =
+                            if side { [normal[1], 255 - normal[0], normal[2]] } else { [normal[0], normal[1], normal[2]] };
+                        assert!(corner.nrm[i..i + 3].iter().zip(expected).all(|(&a, b)| a.abs_diff(b) <= 1));
+                        coverage[usize::from(side)] += 1;
+                    }
+                }
+                assert!(coverage.iter().all(|n| *n > 20 * scale * scale));
+            }
+        }
+    }
+
     #[test]
     fn preprojected_terminal_tiles_bond_to_straight_and_diagonal_neighbors() {
         let scale = 4;

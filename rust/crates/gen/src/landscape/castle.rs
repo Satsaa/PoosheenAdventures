@@ -3,7 +3,7 @@
 //! `(x0, y0, side)`; the tile pass raises the masonry, places the keep and paves the court from it.
 //!
 //! A site of [`TOWERED`] tiles or more gets architecture: a thin curtain wall set back from the
-//! edge of the site, with a tower at each corner standing a storey above it and out in front of it,
+//! edge of the site, with a tower drum on a projecting foundation at each corner,
 //! and a gate in the south wall between the two front towers (on the largest sites with a pair of
 //! gate towers of its own). A smaller site keeps a plain ring of wall, which is all it has room for.
 use std::collections::HashSet;
@@ -22,7 +22,7 @@ pub enum Part {
     Open,
     /// the curtain wall, one storey
     Curtain,
-    /// a tower, two storeys
+    /// a tower foundation, level with the adjoining curtain walk
     Tower,
 }
 
@@ -31,8 +31,7 @@ impl Part {
     pub fn rise(self) -> i8 {
         match self {
             Part::Open => 0,
-            Part::Curtain => 1,
-            Part::Tower => 2,
+            Part::Curtain | Part::Tower => 1,
         }
     }
 }
@@ -53,15 +52,10 @@ impl Castle {
     pub fn towered(&self) -> bool {
         self.side >= TOWERED
     }
-    /// A tower's width and depth. A tower is two storeys over the ground: faces of two tiles at the
-    /// sides and the back and of four at the front, round a top of two tiles by one (three by three
-    /// on a large site).
+    /// One storey needs one tile per side, one at the back and two at the front.
+    /// The remaining 3×3 (or 4×4) walk supports the drum and joins the curtain.
     fn tower(&self) -> (usize, usize) {
-        if self.side < 28 {
-            (6, 7)
-        } else {
-            (7, 9)
-        }
+        if self.side < 28 { (5, 6) } else { (6, 7) }
     }
     /// How far the curtain wall stands back from the edge of the site at the sides and at the ends:
     /// a tower stands out in front of it by this much and one tile into the yard behind it.
@@ -163,7 +157,7 @@ mod tests {
     use super::*;
 
     fn picture(c: &Castle) -> Vec<String> {
-        (0..c.side).map(|y| (0..c.side).map(|x| ['.', '#', 'T'][c.part(x, y).rise() as usize]).collect()).collect()
+        (0..c.side).map(|y| (0..c.side).map(|x| match c.part(x, y) { Part::Open => '.', Part::Curtain => '#', Part::Tower => 'T' }).collect()).collect()
     }
 
     #[test]

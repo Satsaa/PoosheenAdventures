@@ -454,15 +454,12 @@ pub fn init_stack(ctx: &Ctx, si: usize, gw: usize, gh: usize, seed: u32, terrain
     }
 
     let mut masonry = vec![false; if physical.is_some() && any_blocky { n } else { 0 }];
-    // (a tower stands a storey over the curtain wall it joins)
-    let mut storeys = vec![1i8; masonry.len()];
     if let Some(t) = physical {
         for (r, _) in regions.iter().enumerate().filter(|(r, _)| blocky[*r]) {
             if let Some(yard) = t.yards[r] {
                 st.castles.push((r, Castle::new(yard)));
-                for (i, rise) in Castle::new(yard).masonry(w) {
+                for (i, _) in Castle::new(yard).masonry(w) {
                     masonry[i] = true;
-                    storeys[i] = rise;
                     st.border[i] = 1;
                 }
             }
@@ -621,7 +618,7 @@ pub fn init_stack(ctx: &Ctx, si: usize, gw: usize, gh: usize, seed: u32, terrain
             // (corner towers are part of the wall, at its height: a tower a level higher would be a raised
             // place of its own, too small to carry walls)
             if let Some(rise) = sty.rim_rise.filter(|&x| x != 0.0) {
-                st.dim.elev[i] = floor + rise as i8 * storeys.get(i).copied().unwrap_or(1);
+                st.dim.elev[i] = floor + rise as i8;
             }
             if rg == T::MIST {
                 st.dim.elev[i] = 0;

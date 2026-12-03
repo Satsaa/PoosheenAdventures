@@ -21,11 +21,11 @@ pub(crate) fn dress_castle_gates(st: &mut ST) {
         let (left, right) = castle.gate();
         let (_, _, _, court_end) = castle.court();
         let gateway = (court_end..castle.side).rev().find(|&y| {
-            castle.part(left - 1, y) != Part::Open
-                && (left..right).all(|x| {
+            [left - 1, right].into_iter().all(|x| castle.part(x, y) != Part::Open)
+                && (left - 1..=right).all(|x| {
                     let i = castle.at(st.w, x, y);
                     st.owner[i] == region as i16
-                        && st.dim.solid[i] == 0
+                        && (if x < left || x == right { st.dim.ground[i] == T::WALL } else { st.dim.solid[i] == 0 })
                         && st.dim.deco[i] == D::NONE
                         && st.river[i] == 0
                         && !st.barriers.contains_key(&i)
@@ -33,7 +33,7 @@ pub(crate) fn dress_castle_gates(st: &mut ST) {
                 })
         });
         if let Some(y) = gateway {
-            for x in left..right {
+            for x in left - 1..=right {
                 st.dim.deco[castle.at(st.w, x, y)] = D::GATEHOUSE;
             }
         }
@@ -62,7 +62,7 @@ pub(crate) fn paths(ctx: &Ctx, st: &mut ST) {
         let castle = st.castle_of(r.idx).filter(|c| c.towered());
         if let Some(c) = castle {
             // A castle's court is paved from wall to wall, and so is its gateway out to the front
-            // of the site; a post stands either side of the gate, before the wall.
+            // of the site. The gatehouse's piers stand on the jambs.
             let (cx0, cy0, cx1, cy1) = c.court();
             let (g0, g1) = c.gate();
             let pave = |st: &mut ST, x: usize, y: usize| {
@@ -79,17 +79,6 @@ pub(crate) fn paths(ctx: &Ctx, st: &mut ST) {
             for y in cy1..c.side {
                 for x in g0..g1 {
                     pave(st, x, y);
-                }
-            }
-            let front = (cy1..c.side).find(|&y| c.part(g0 - 1, y) == Part::Open);
-            for x in [g0 - 1, g1] {
-                let Some(y) = front else { break };
-                let i = c.at(st.w, x, y);
-                let clear = st.owner[i] == ri && st.dim.solid[i] == 0 && st.border[i] == 0 && st.reserved[i] == 0 && st.river[i] == 0 && st.dim.deco[i] == D::NONE;
-                if clear && st.dim.ground[i] == base && !st.barriers.contains_key(&i) && shape::shape::level_when_solid(&st.dim, i) {
-                    st.dim.solid[i] = 1;
-                    st.dim.deco[i] = D::PILLAR;
-                    st.reserved[i] = 1;
                 }
             }
         } else if matches!(r.biome, BiomeId::Town | BiomeId::Castle) {

@@ -6,8 +6,13 @@ use gen::landscape::castle::{Castle, Part};
 use pcore::types::DimKind;
 
 #[test]
-fn clawstone_keep_stands_towered_with_its_keep_in_the_court_behind_the_gate() {
-    let w = gen::index::generate_world("1pk9tes", None).unwrap();
+fn towered_castles_have_connected_jambs_and_an_open_gate_to_the_keep() {
+    check_castle("1pk9tes", 4);
+    check_castle("castle-21", 3);
+}
+
+fn check_castle(seed: &str, gate_width: usize) {
+    let w = gen::index::generate_world(seed, None).unwrap();
     assert!(w.ok && w.solution.ok);
     let d = w.dims.iter().find(|d| d.kind == DimKind::Overworld).unwrap();
     assert!(shape::tileset::check_tiles(d).is_empty());
@@ -18,6 +23,7 @@ fn clawstone_keep_stands_towered_with_its_keep_in_the_court_behind_the_gate() {
     let side = walls.iter().map(|i| i % d.w).max().unwrap() - x0 + 1;
     let c = Castle::new((x0, y0, side));
     assert!(c.towered(), "site of {side}");
+    assert_eq!(c.gate().1 - c.gate().0, gate_width);
     let (cx0, cy0, cx1, cy1) = c.court();
     let floor = d.elev[c.at(d.w, c.axis(), cy1 - 1)];
     for y in 0..side {
@@ -62,13 +68,59 @@ fn clawstone_keep_stands_towered_with_its_keep_in_the_court_behind_the_gate() {
     }
     let gates = (cy1..side)
         .filter(|&y| {
-            (g0..g1).all(|x| {
+            [g0 - 1, g1].into_iter().all(|x| {
+                let i = c.at(d.w, x, y);
+                d.ground[i] == T::WALL && d.deco[i] == content::D::GATEHOUSE
+            }) && (g0..g1).all(|x| {
                 let i = c.at(d.w, x, y);
                 d.deco[i] == content::D::GATEHOUSE && d.solid[i] == 0
             })
         })
         .count();
     assert_eq!(gates, 1, "one raised portcullis spans the open gate");
-    let posts = (0..side).filter(|&y| [g0 - 1, g1].iter().all(|&x| d.deco[c.at(d.w, x, y)] == content::D::PILLAR)).count();
-    assert_eq!(posts, 1);
+}
+
+/// Read the same projected surface that supplies the renderer's wall polygons. A walk tile
+/// must connect to the rest of the wall even at a narrow gate or a re-entrant tower joint.
+#[test]
+fn the_square_wall_walk_is_continuous_across_towers_and_jambs() {
+    use shape::shape::{frozen_field, levels_in, lows_of, surface};
+    use std::collections::HashSet;
+
+    for side in 10..=36 {
+        let w = side + 6;
+        let c = Castle::new((3, 3, side));
+        let mut d = gen::tile_util::new_dim("castle", "castle", DimKind::Overworld, w, w, 1, 1, None);
+        d.ground.fill(T::PAVING);
+        for (i, rise) in c.masonry(w) {
+            d.ground[i] = T::WALL;
+            d.elev[i] = rise;
+            d.solid[i] = 1;
+        }
+        let field = frozen_field(&d);
+        let mut walk = HashSet::new();
+        for (i, _) in c.masonry(w) {
+            let (x, y) = ((i % w) as i32, (i / w) as i32);
+            let crest = field.lift(i);
+            let lows = lows_of(&field, x, y);
+            assert!(lows.iter().all(|q| levels_in(q.d_l) == 1.0 && q.cx.is_none() && q.cy.is_none()),
+                "side {side}, mixed rise or cut at {x},{y}");
+            // Compare each face against the exposed edge that can physically reach this cell.
+            // One storey reaches one tile on the sides/back and two from the south.
+            let expected_flat = (-1..=2).all(|dy| (-1..=1).all(|dx|
+                d.ground[(y + dy) as usize * w + (x + dx) as usize] == T::WALL));
+            let flat = surface(&field, x, y, 8.0, 8.0) == crest;
+            assert_eq!(flat, expected_flat, "side {side}, face at {x},{y}");
+            if flat { walk.insert(i); }
+        }
+        let start = *walk.iter().next().expect("a wall has a walk");
+        let mut queue = vec![start];
+        walk.remove(&start);
+        while let Some(i) = queue.pop() {
+            for j in [i - 1, i + 1, i - w, i + w] {
+                if walk.remove(&j) { queue.push(j); }
+            }
+        }
+        assert!(walk.is_empty(), "side {side}, disconnected wall walk at {walk:?}");
+    }
 }
