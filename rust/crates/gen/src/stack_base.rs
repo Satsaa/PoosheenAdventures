@@ -9,7 +9,7 @@
 
 use indexmap::IndexMap;
 use canon::{I16a, I8a, U8a};
-use content::{D, T};
+use content::{tile, D, T};
 use pcore::rng::{child_seed, value_noise, Rng};
 use pcore::types::{Dimension, Dir, DimKind, LocId};
 
@@ -634,6 +634,11 @@ pub fn init_stack(ctx: &Ctx, si: usize, gw: usize, gh: usize, seed: u32, terrain
                 && regions[st.owner[i] as usize].biome != pcore::types::BiomeId::Town
             {
                 st.dim.ground[i] = style_of(t.biome[i]).ground;
+            }
+            // On these boundaries the painted cliff face itself explains the
+            // collision. Keep the drawn barrier on level land and built masonry.
+            if t.wall[i] && st.border[i] != 0 && !masonry[i] && !tile(st.dim.ground[i]).built {
+                st.dim.deco[i] = D::NONE;
             }
         }
         crate::landscape::playable::water_reaches(t, &mut st);

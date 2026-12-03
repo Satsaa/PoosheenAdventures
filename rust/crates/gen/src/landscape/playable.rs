@@ -329,7 +329,7 @@ impl PlayableTerrain {
             w,
             h,
             wall: native.wall(),
-            terrain_tiles: native.art(),
+            terrain_tiles: native.into_art(),
             names,
             island_routes,
             cave_elev,

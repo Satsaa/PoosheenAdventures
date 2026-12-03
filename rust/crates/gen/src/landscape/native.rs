@@ -108,7 +108,7 @@ impl Native {
     }
 
     /// The baked landscape recipe per tile, as the texture workers read it.
-    pub fn art(&self) -> Vec<u8> {
+    pub fn into_art(self) -> Vec<u8> {
         let biome: Vec<u8> = self
             .geo
             .region
@@ -118,7 +118,7 @@ impl Native {
         pterrain::art::Layer::new(
             self.w,
             self.h,
-            self.tiles.clone(),
+            self.tiles,
             &self.geo.water,
             &self.geo.flow,
             &self.geo.basin_floor,
