@@ -7,6 +7,7 @@ use crate::js::{bit, clamp8, hypot};
 use content::biomes::BIOMES;
 use std::collections::HashMap;
 use std::f64::consts::PI;
+use std::sync::{LazyLock, OnceLock};
 
 const WATER_COLORS: [&str; 8] = ["", "#316f9d", "#4c98a9", "#253a54", "#4294b9", "#589fb6", "#647e88", "#376e95"];
 /// `landStart`: materials from here on are biomes, in `BIOMES` order.
@@ -43,12 +44,10 @@ fn rgb(hex: &str) -> [f64; 3] {
 }
 
 fn palette(material: u8) -> [f64; 3] {
-    let m = material as usize;
-    if m < WATER_COLORS.len() {
-        rgb(WATER_COLORS[m])
-    } else {
-        rgb(BIOMES[m - WATER_COLORS.len()].color)
-    }
+    static COLORS: LazyLock<Vec<[f64; 3]>> = LazyLock::new(|| {
+        WATER_COLORS.iter().copied().chain(BIOMES.iter().map(|b| b.color)).map(rgb).collect()
+    });
+    COLORS[material as usize]
 }
 
 fn wet(c: u8) -> bool {
@@ -214,6 +213,25 @@ pub mod info {
     }
 }
 
+/// The shoreline offset depends only on the sample position within a tile.
+fn shore_noise(u: f64, v: f64) -> f64 {
+    let tau = PI * 2.0;
+    0.52 * libm::sin(tau * (2.0 * u + 0.18 * libm::sin(tau * v))) + 0.48 * libm::cos(tau * (3.0 * v + u))
+}
+
+fn cached_shore_noise(size: usize) -> Option<&'static [f64]> {
+    static TABLES: [OnceLock<Vec<f64>>; 5] = [const { OnceLock::new() }; 5];
+    if !size.is_power_of_two() || !(8..=128).contains(&size) {
+        return None;
+    }
+    let table = &TABLES[size.ilog2() as usize - 3];
+    Some(table.get_or_init(|| (0..size * size).map(|p| {
+        let u = ((p % size) as f64 + 0.5) / size as f64;
+        let v = ((p / size) as f64 + 0.5) / size as f64;
+        shore_noise(u, v)
+    }).collect()))
+}
+
 /// `paintLandscape(pixels, size, tile, art, view, overlay)`. Bake the
 /// intersecting shore into the same square as its terrain. Corners use the four
 /// incident tile centers, so both sides agree on the waterline.
@@ -224,6 +242,7 @@ pub fn paint_landscape(pixels: &mut [u8], mut out: Option<&mut [u8]>, size: usiz
     let center = edges[4];
     let tau = PI * 2.0;
     let terrain = view == View::Terrain;
+    let offsets = if view == View::Regions { None } else { cached_shore_noise(size) };
     for y in 0..size {
         for x in 0..size {
             let u = (x as f64 + 0.5) / size as f64;
@@ -266,7 +285,7 @@ pub fn paint_landscape(pixels: &mut [u8], mut out: Option<&mut [u8]>, size: usiz
             let horiz = edges[(4 + ix) as usize];
             let vert = edges[(4 + iy) as usize];
             let corner = edges[(4 + ix + iy) as usize];
-            let noise = 0.52 * libm::sin(tau * (2.0 * u + 0.18 * libm::sin(tau * v))) + 0.48 * libm::cos(tau * (3.0 * v + u));
+            let noise = offsets.map_or_else(|| shore_noise(u, v), |table| table[y * size + x]);
             let wf = |c: u8| if wet(c) { 1.0 } else { 0.0 };
             let shore = if art.has_water { blend(blend(wf(center), wf(horiz), dx), blend(wf(vert), wf(corner), dx), dy) } else { 0.0 };
             let line = 0.495 + 0.045 * noise;
