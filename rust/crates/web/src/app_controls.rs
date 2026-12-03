@@ -13,6 +13,8 @@ fn phase_str(h: f64) -> String {
     canon::to_string(&phase_at(h)).trim_matches('"').to_string()
 }
 
+const DEFAULT_SEED: &str = "1pk9tes";
+
 /// `cleanSeed`
 fn clean_seed(s: &str) -> String {
     let lower = s.to_lowercase();
@@ -29,7 +31,7 @@ fn clean_seed(s: &str) -> String {
     }
     let t: String = out.trim_matches('-').chars().take(32).collect();
     if t.is_empty() {
-        "1pk9tes".into()
+        DEFAULT_SEED.into()
     } else {
         t
     }
@@ -290,9 +292,7 @@ pub(crate) fn wire(app: &Rc<App>) {
         clock_tick(a.me.clone(), pcore::env::perf_now());
     });
     let seed: HtmlInputElement = el("seed").unchecked_into();
-    if let Some(s) = hash_seed() {
-        seed.set_value(&s);
-    }
+    seed.set_value(&start_seed());
     app.generate(&seed.value(), false);
 }
 
@@ -307,9 +307,9 @@ fn hash_seed() -> Option<String> {
     Some(clean_seed(&String::from(dec)))
 }
 
-/// the seed `wire` starts with (the address's `#seed`, or else the seed box's), without touching the page
+/// The seed used by both the generation worker prefetch and the Rust seed bar.
 pub(crate) fn start_seed() -> String {
-    hash_seed().unwrap_or_else(|| el("seed").unchecked_into::<HtmlInputElement>().value())
+    hash_seed().unwrap_or_else(|| DEFAULT_SEED.into())
 }
 
 /// the `tick` of the clock button: requests a frame that advances the hours by the time since `last`
