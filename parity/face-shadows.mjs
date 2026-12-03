@@ -82,6 +82,9 @@ function run({shaders, SOUTH_FACE}) {
   // ---- the map: lift (px) of each tile, and nothing in its mask
   const lift = new Uint8Array(W * H * 4);
   for (let y = 0; y <= 4; y++) for (let x = 0; x < W; x++) lift[(y * W + x) * 4] = LIFT;
+  // A second native plateau, one tile of low ground in front of the receiver. Its shadow
+  // reaches half a tile up the opposite cliff when the sun is 45 degrees above the horizon.
+  lift[(6 * W) * 4] = LIFT;
   const liftTex = texture(W, H, lift), maskTex = texture(W, H, new Uint8Array(W * H * 4));
 
   // ---- the G-buffer (albedo, normal + height, emission + material, tile + face)
@@ -102,7 +105,7 @@ function run({shaders, SOUTH_FACE}) {
     const artTex = texture(3 * PX, PX, art), infoTex = texture(3 * PX, PX, info, gl.NEAREST, gl.RG, gl.RG8);
     const inst = [];
     for (let y = 0; y < H; y++) for (let x = 0; x < W / 2; x++) {
-      const [slot, top, l, f] = y < 4 ? [0, 1, LIFT, 0] : y === 4 ? [1, 1, LIFT, SOUTH_FACE] : [2, 0, 0, 0];
+      const [slot, top, l, f] = (y < 4 || (x === 0 && y === 6)) ? [0, 1, LIFT, 0] : y === 4 ? [1, 1, LIFT, SOUTH_FACE] : [2, 0, 0, 0];
       inst.push(x * PX, y * PX, PX, PX, slot * PX, 0, PX, top, l / PX, x, y, f, 0, f, f, f);
     }
     const p = program('SPRITE_VS', 'ART_FS');
@@ -289,6 +292,8 @@ function run({shaders, SOUTH_FACE}) {
       away: column(north, kind, x0 + 4.1), top: north(x0 + 4.1, 2), foot: north(x0 + 4.1, 5.2), past: north(x0 + 4.1, 6.5),
     });
   }
+  report.plateau = column(south, 0, 0.5);
+  report.besidePlateau = column(south, 0, 1.5);
   return report;
 }
 
@@ -298,6 +303,9 @@ const show = col => col.map(([z, v]) => `${z.toFixed(2)}:${v}`).join(' ');
 // ART_FS: both face bits, the way out (south: 0) and no drop of the crest; how far up the run in halves
 assert.deepEqual(result.artFace.filter((_, i) => i % 4 >= 2), [192, 0, 192, 0, 192, 0], 'ART_FS marks the baked face');
 assert.equal(result.artMat >> 4, 2, 'a texel at the crest of a one tile run is two halves up it');
+assert.ok(result.plateau.some(([z, v]) => z < 0.25 && v < DARK), 'the second plateau casts onto the opposite cliff foot');
+assert.ok(result.plateau.filter(([z]) => z > 0.8).every(([, v]) => v > LIT), 'the cliff crest rises above the plateau shadow');
+assert.ok(result.besidePlateau.every(([, v]) => v > LIT), 'the neighbouring section of cliff stays in sunlight');
 const tops = [];
 ['baked cliff', 'built wall'].forEach((name, k) => {
   const r = result.kinds[k];
