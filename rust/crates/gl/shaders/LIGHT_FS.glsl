@@ -70,6 +70,20 @@ float sunOcc(sampler2D m, vec3 P) {
   float top = c.r * 255.0 / 20.0, bot = (1.0 - c.b) * 255.0 / 20.0;
   return (g * uTerrainSh > P.z + 0.03 || (top > P.z + 0.03 && bot <= P.z + 0.03)) ? 1.0 : 0.0;
 }
+// sunOcc for a point just in front of an upright face: the map texel by texel, as castBox reads the
+// caster map (read smoothly, the face's own box would reach out over the point and shadow its face).
+float sunOccBox(sampler2D m, vec3 P) {
+  vec2 uv = (P.xy - uCastO) * uCastR;
+  if (uv.x < 0.0 || uv.y < 0.0 || uv.x >= uCastSize.x || uv.y >= uCastSize.y) return 0.0;
+  vec4 c = texelFetch(m, ivec2(uv), 0);
+  float g = c.g * 255.0 / 20.0, top = c.r * 255.0 / 20.0, bot = (1.0 - c.b) * 255.0 / 20.0;
+  return (g * uTerrainSh > P.z + 0.03 || (top > P.z + 0.03 && bot <= P.z + 0.03)) ? 1.0 : 0.0;
+}
+// the way a face looks out along the ground, by its code (1..8): the four sides, then the diagonals
+vec2 faceOut(int fdir) {
+  return fdir == 1 ? vec2(0.0, 1.0) : fdir == 2 ? vec2(0.0, -1.0) : fdir == 3 ? vec2(-1.0, 0.0) : fdir == 4 ? vec2(1.0, 0.0)
+       : fdir == 5 ? vec2(1.0, -1.0) : fdir == 6 ? vec2(1.0, 1.0) : fdir == 7 ? vec2(-1.0, 1.0) : vec2(-1.0, -1.0);
+}
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 
 // Interpolate directions at tile centres. Keeping their magnitude lets a current die
@@ -284,6 +298,7 @@ void main() {
   vec4 Tt = texelFetch(gT, fc, 0);
   ivec3 tb = ivec3(Tt.rgb * 255.0 + 0.5);
   bool face = (tb.z & 128) != 0;
+  bool cliff = (tb.z & 192) == 192;   // a face of the baked terrain (ART_FS): both bits
   tb.z &= 63;   // (the two high bits mark wall faces and fixtures, for the caster map)
   ivec2 tile = ivec2(tb.x + (tb.z & 15) * 256, tb.y + (tb.z >> 4) * 256);
   vec4 M = texelFetch(uMask, tile, 0);
@@ -379,7 +394,22 @@ void main() {
   // on the ground by its own height above it.
   vec3 W, Ng, Np;
   int fcode = int(Tt.a * 255.0 + 0.5);
-  if (face && (fcode & 31) != 0) {
+  bool upright = false;   // W is on a face that stands upright (the sun's shadows fall on it there)
+  if (cliff) {
+    // A cliff face of the baked terrain. It is drawn as a ramp, toe to crest, over the ground behind
+    // its toe, and is upright on its toe line as a built wall's face is on its foot: the pixel is on
+    // the face straight out from where it is drawn, at its own height. The toe line passes through
+    // corners of the tile grid, and the g-buffer has how far up the run the pixel is to half a unit,
+    // which puts it on that line exactly. (A baked face has no relief of its own: its normal is up.)
+    vec2 s = faceOut((fcode >> 5) + 1);
+    vec2 S0 = vec2(X, Ys);
+    float foot = floor(dot(s, S0) + float((matRaw >> 4) & 15) * 0.5 + 0.5);
+    W = vec3(S0 + s * (foot - dot(s, S0)) / dot(s, s), h * uDepth);
+    Ng = vec3(normalize(s), 0.0);
+    Np = Ng;
+    upright = true;
+  } else if (face && (fcode & 31) != 0) {
+    upright = true;
     // A wall face is upright, along the foot of the raised ground (a tile edge, or a tile diagonal for
     // a corner cut at 45 degrees), and looks out along the ground (s). It is drawn as a ramp inside
     // the raised tile, rising back from its foot: the pixel is on the face straight back from where
@@ -387,8 +417,7 @@ void main() {
     // the foot is a line of whole tiles, which puts the pixel on it exactly.)
     int fdir = (fcode >> 5) + 1;
     float lean = float((fcode & 31) - 1) / 30.0 * 1.5707963;
-    vec2 s = fdir == 1 ? vec2(0.0, 1.0) : fdir == 2 ? vec2(0.0, -1.0) : fdir == 3 ? vec2(-1.0, 0.0) : fdir == 4 ? vec2(1.0, 0.0)
-           : fdir == 5 ? vec2(1.0, -1.0) : fdir == 6 ? vec2(1.0, 1.0) : fdir == 7 ? vec2(-1.0, 1.0) : vec2(-1.0, -1.0);
+    vec2 s = faceOut(fdir);
     vec2 nH = normalize(s);
     vec2 S0 = vec2(X, Ys);
     float foot = floor(dot(s, S0) + length(s) * float((matRaw >> 4) & 15) * 0.5 + 0.5);
@@ -448,13 +477,29 @@ void main() {
   if (uShadowMode > 0.5 && uSun.z > 0.02) {
     float gS = 16.0 * uTexS;
     // the height of this pixel in the shadow maps' terms: the ground there as the caster map has it
-    // (its level scaled by the layer's depth; a wall face as high as the top it falls from), and
-    // what stands on the ground at its own height above it
+    // (its level scaled by the layer's depth), and what stands on the ground at its own height above it
     float zs = castAt(P.xy).x + hp;
     vec3 Pg = vec3((floor(P.x * gS) + 0.5) / gS, (floor(P.y * gS) + 0.5) / gS, zs + 0.02);
-    float occ0 = sunOcc(uSh0, Pg);
-    // soft edges: the sun a little to either side
-    if (uShadowSoft > 0.0) occ0 = (occ0 * 2.0 + sunOcc(uSh1, Pg) + sunOcc(uSh2, Pg)) * 0.25;
+    float occ0;
+    if (upright) {
+      // An upright face (a built wall's, a cliff's) receives the sun's shadows where it stands, not
+      // where it is drawn: at the point of its foot straight below the pixel, at the pixel's own
+      // height, a caster texel out from the face (so off the box the face is a side of). The map says
+      // how high the shadow reaches over each point of the ground, so a shadow climbs a face as far as
+      // its caster is tall, and a low caster shades only the foot. A face turned from the sun is in
+      // the shadow of the ground it holds up, whatever the sun's height.
+      vec2 so = Ng.xy / max(abs(Ng.x), abs(Ng.y));
+      vec3 Pf = vec3(W.xy + so / uCastR, W.z + 0.02);
+      if (dot(Ng.xy, uSun.xy) <= 0.0 && uTerrainSh > 0.5) occ0 = 1.0;
+      else {
+        occ0 = sunOccBox(uSh0, Pf);
+        if (uShadowSoft > 0.0) occ0 = (occ0 * 2.0 + sunOccBox(uSh1, Pf) + sunOccBox(uSh2, Pf)) * 0.25;
+      }
+    } else {
+      occ0 = sunOcc(uSh0, Pg);
+      // soft edges: the sun a little to either side
+      if (uShadowSoft > 0.0) occ0 = (occ0 * 2.0 + sunOcc(uSh1, Pg) + sunOcc(uSh2, Pg)) * 0.25;
+    }
     sh = 1.0 - occ0 * uShadowStr;
   }
   // contact occlusion from nearby higher pixels

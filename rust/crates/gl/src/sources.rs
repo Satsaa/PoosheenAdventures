@@ -245,6 +245,9 @@ pub struct ArtInfo {
     pub walled: Vec<bool>,
     /// Per cell: the shared direction of its waterfall sheet, or zero.
     pub fall_directions: Vec<u8>,
+    /// per recipe: its cliff faces for light, a word for each of its four sectors
+    /// (`render::art_faces::face_code`; ART_FS takes them as spare values of the tile's instance)
+    pub faces: Vec<[u32; 4]>,
 }
 
 impl ArtInfo {
@@ -256,6 +259,7 @@ impl ArtInfo {
             tops: (0..n).map(|id| art.top(id).clamp(0, 127) as i8).collect(),
             walled: (0..n).map(|id| art.walled(id)).collect(),
             fall_directions: art.fall_directions(),
+            faces: (0..n).map(|id| art.face_codes(id)).collect(),
         }
     }
 }

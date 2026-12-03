@@ -12,8 +12,8 @@ uniform sampler2D uArt, uArtInfo;
 uniform float uLiftPx;   // px of lift a storey (shape's LIFT_PX)
 in vec2 vLocal;          // px within the tile, 0..16
 flat in vec4 vSrc;       // atlas texel origin of the tile's recipe, texels per side of a recipe, its top storey
-flat in vec4 vInst;      // the tile's lift (tiles), tile x, tile y
-flat in vec4 vTint;      // material id of its land
+flat in vec4 vInst;      // the tile's lift (tiles), tile x, tile y, its north sector's face
+flat in vec4 vTint;      // material id of its land, its east, south and west sectors' faces
 layout(location=0) out vec4 oA;
 layout(location=1) out vec4 oN;
 layout(location=2) out vec4 oE;
@@ -39,4 +39,26 @@ void main() {
   oE = vec4(0.0, 0.0, 0.0, mat / 255.0);
   int tx = int(vInst.y + 0.5), ty = int(vInst.z + 0.5);
   oT = vec4(float(tx & 255), float(ty & 255), float((tx >> 8) + (ty >> 8) * 16), 0.0) / 255.0;
+  // A cliff face is drawn as a ramp, toe to crest, but for light it is upright on its toe line with
+  // the raised ground solid behind it, as a built wall's face is. Each of the tile's four triangular
+  // sectors is flat ground or one face (render::art_faces::face_code): which way it looks out, its
+  // run, where the tile's corner is in that run, and how far its crest is below the tile's lift. A
+  // texel of it says so in the bits a built face uses: both high bits of B (a baked face), in A the
+  // way out and the crest's drop (px), and above the material how far up the run it is, in halves.
+  // The toe line passes through corners of the tile grid, so that is enough to find it exactly.
+  // (Only land is a face: water on a cliff's sector, pooled or falling, keeps its own material and
+  // light. A texel of the sector in front of the toe or behind the crest is drawn flat too.)
+  vec2 uv = (vec2(p) + 0.5) / float(size);
+  int code = int((uv.x >= uv.y ? (uv.x + uv.y >= 1.0 ? vTint.y : vInst.w) : (uv.x + uv.y >= 1.0 ? vTint.z : vTint.w)) + 0.5);
+  int fdir = code & 15;
+  if (fdir != 0 && cls == 0 && mat < 15.5) {
+    vec2 s = fdir == 1 ? vec2(0.0, 1.0) : fdir == 2 ? vec2(0.0, -1.0) : fdir == 3 ? vec2(-1.0, 0.0) : fdir == 4 ? vec2(1.0, 0.0)
+           : fdir == 5 ? vec2(1.0, -1.0) : fdir == 6 ? vec2(1.0, 1.0) : fdir == 7 ? vec2(-1.0, 1.0) : vec2(-1.0, -1.0);
+    float up = float(((code >> 8) & 31) - 4) - dot(s, uv);
+    if (up >= 0.0 && up <= float((code >> 4) & 15)) {
+      oT.b += 192.0 / 255.0;
+      oT.a = float(((fdir - 1) << 5) | (code >> 13)) / 255.0;
+      oE.a = (mat + 16.0 * floor(up * 2.0 + 0.5)) / 255.0;
+    }
+  }
 }
