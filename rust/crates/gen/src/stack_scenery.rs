@@ -279,6 +279,9 @@ pub(crate) fn stamp_outcrops(ctx: &Ctx, st: &mut ST, count: u32) {
         // ground to stand on is flush with this sea's own water
         let water = sea_level(st, f);
         let (mut k, mut tries) = (0.0, 0.0);
+        // on a sea that can be sailed, at most a third are bare reefs: the rest are ground to land on
+        let sail = sailable.contains(&(f as usize));
+        let (mut reefs, most_reefs) = (0.0, (want / 3.0).floor());
         while k < want && tries < want * 30.0 {
             tries += 1.0;
             let c = tiles[st.rng.int(tiles.len())] as i64;
@@ -289,7 +292,7 @@ pub(crate) fn stamp_outcrops(ctx: &Ctx, st: &mut ST, count: u32) {
                 Bar,
                 Cay,
             }
-            let kind = if !sailable.contains(&(f as usize)) || roll < 0.45 {
+            let kind = if !sail || (roll < 0.45 && reefs < most_reefs) {
                 Kind::Reef
             } else if roll < 0.75 {
                 Kind::Bar
@@ -368,6 +371,7 @@ pub(crate) fn stamp_outcrops(ctx: &Ctx, st: &mut ST, count: u32) {
                     mine[i as usize] = 0;
                 }
                 k += 1.0;
+                reefs += 1.0;
                 continue;
             }
             for &i in &blob {
