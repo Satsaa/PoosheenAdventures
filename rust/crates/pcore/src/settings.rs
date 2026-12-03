@@ -146,16 +146,43 @@ macro_rules! gen_settings {
             }
         }
 
-        #[derive(Canon, Bin, Clone, Debug, PartialEq)]
+        #[derive(Bin, Clone, Debug, PartialEq)]
         pub struct GenSettings {
             $(pub $field: $ty,)*
             pub items: Record<ItemSetting>,
+            // Archived worlds must round-trip with the settings schema they used.
+            legacy_terrain_settings: bool,
+        }
+
+        impl Canon for GenSettings {
+            fn to_cv(&self) -> canon::CV {
+                let mut fields = Vec::new();
+                $(if !self.legacy_terrain_settings || !SettingKey::$key.is_terrain_extension() {
+                    fields.push(($name.to_owned(), self.$field.to_cv()));
+                })*
+                fields.push(("items".to_owned(), self.items.to_cv()));
+                canon::CV::Obj(fields)
+            }
+
+            fn from_cv(value: &Value) -> canon::Result<Self> {
+                let obj = canon::as_obj(value, "GenSettings")?;
+                let legacy = !obj.contains_key("tileWidth");
+                let defaults = if legacy { Some(normalize_settings(Some(value))) } else { None };
+                Ok(Self {
+                    $($field: if let Some(old) = &defaults {
+                        if SettingKey::$key.is_terrain_extension() { old.$field }
+                        else { canon::req(obj, $name, "GenSettings")? }
+                    } else { canon::req(obj, $name, "GenSettings")? },)*
+                    items: canon::req(obj, "items", "GenSettings")?,
+                    legacy_terrain_settings: legacy,
+                })
+            }
         }
 
         impl GenSettings {
             /// every number 0, every flag false (filled in by `default_settings`)
             fn zero(items: Record<ItemSetting>) -> Self {
-                Self { $($field: Default::default(),)* items }
+                Self { $($field: Default::default(),)* items, legacy_terrain_settings: false }
             }
             /// `s[key]` for a flat setting.
             pub fn get(&self, key: SettingKey) -> SettingValue {
@@ -210,6 +237,15 @@ gen_settings! {
     PriceBombs price_bombs: u32 = "priceBombs", PriceArrows price_arrows: u32 = "priceArrows", PriceHeart price_heart: u32 = "priceHeart",
     PricePeddlerHeart price_peddler_heart: u32 = "pricePeddlerHeart",
     MaxAttempts max_attempts: u32 = "maxAttempts",
+}
+
+impl SettingKey {
+    fn is_terrain_extension(self) -> bool {
+        use SettingKey::*;
+        matches!(self, TileWidth | TileHeight | Levels | Relief | North | Shelves | Ridges |
+            RidgeWidth | Variation | Detail | CliffJogs | LocalTerraces | CliffClusters |
+            RiverWeight | SeaWeight)
+    }
 }
 
 impl GenSettings {
@@ -522,4 +558,43 @@ pub fn count_changes(s: &GenSettings) -> usize {
         }
     }
     n
+}
+
+#[cfg(test)]
+mod terrain_settings_tests {
+    use super::*;
+    use canon::serde_json::json;
+
+    #[test]
+    fn exact_tile_dimensions_and_fractional_weights_survive_export() {
+        let s = normalize_settings(Some(&json!({
+            "tileWidth": 175, "tileHeight": 131, "riverWeight": 1.65,
+            "shelves": 0.75, "beachFrequency": 3.25, "marshFrequency": 0.
+        })));
+        assert_eq!(s.tile_dimensions(), (175, 131));
+        assert_eq!((s.world_w, s.world_h), (15, 14));
+        assert_eq!((s.river_weight, s.shelves, s.beach_frequency, s.marsh_frequency),
+            (1.65, 0.75, 3.25, 0.));
+        assert_eq!(normalize_settings(Some(&s.to_json())), s);
+        let defaults = normalize_settings(None);
+        assert_eq!(defaults.tile_dimensions(), (176, 132));
+        assert_eq!((defaults.levels, defaults.regions), (6, 18));
+    }
+
+    #[test]
+    fn archived_world_settings_keep_their_screen_dimensions_and_saved_shape() {
+        let mut saved = default_settings().to_json();
+        let fields = saved.as_object_mut().unwrap();
+        fields.retain(|name, _| !SettingKey::from_name(name).is_some_and(SettingKey::is_terrain_extension));
+        fields.insert("worldW".into(), 12.into());
+        fields.insert("worldH".into(), 7.into());
+        let migrated = GenSettings::from_cv(&saved).unwrap();
+        assert_eq!(migrated.tile_dimensions(), (144, 70));
+        let encoded: Value = canon::serde_json::from_str(&canon::to_string(&migrated)).unwrap();
+        assert!(encoded.get("tileWidth").is_none());
+        assert_eq!(encoded["worldW"], 12);
+        assert_eq!(encoded["worldH"], 7);
+        let imported = normalize_settings(Some(&saved));
+        assert_eq!(imported.tile_dimensions(), migrated.tile_dimensions());
+    }
 }
