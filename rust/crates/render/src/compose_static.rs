@@ -118,7 +118,10 @@ pub fn build_static_with_frames(
             let Some(gl) = atlas.get(&format!("g:{}", if g == T::FLOATSTONE { T::CHASM } else { base })) else { continue };
             let f0 = gl[phase(x,y,seed,gl.len())];
             let p = pal(g);
-            let wall_frames = if lay_kind.is_some_and(|k| k[i] & KIND::SLOPED != 0) {
+            // Over the art a top is drawn flat in its square: the art already draws the landform's
+            // edges, cut halves, feet and faces, which the composed ones would draw again.
+            let plain = drawn.at(i) == Drawn::Top;
+            let wall_frames = if !plain && lay_kind.is_some_and(|k| k[i] & KIND::SLOPED != 0) {
                 atlas.get(&format!("wall:{}",face_ground(g)))
             } else {None};
             let sloped = wall_frames.is_some_and(|frames|frames.len()>=4);
@@ -126,7 +129,7 @@ pub fn build_static_with_frames(
             // (the void beside a map is not lower ground: no rim, no corner cut and no wall foot toward it)
             let lv = |xx: i64, yy: i64| if g_at(xx, yy) == T::VOID { l } else { l_at(xx, yy) };
             let (l_n, l_w, l_e, l_nw, l_ne) = (lv(x, y - 1), lv(x - 1, y), lv(x + 1, y), lv(x - 1, y - 1), lv(x + 1, y - 1));
-            if !p.liquid && !sloped {
+            if !p.liquid && !sloped && !plain {
                 // raised edges: rims, outer corner cuts and inner corners from the 8-neighbourhood
                 if l_n < l {
                     flags |= flag::BEV_N;
@@ -171,7 +174,7 @@ pub fn build_static_with_frames(
             let mut top_mask_f: Option<Frame> = None;
             let mut clip = 0;
             let mut rims: Vec<Frame> = Vec::new();
-            if art && !p.liquid && !sloped {
+            if art && !p.liquid && !sloped && !plain {
                 let cut = (if l_n < l && l_w < l && l_nw < l { 1 } else { 0 }) | (if l_n < l && l_e < l && l_ne < l { 2 } else { 0 }) | (if l_s < l && l_e < l && l_se < l { 4 } else { 0 }) | (if l_s < l && l_w < l && l_sw < l { 8 } else { 0 });
                 top_mask_f = if cut != 0 { atlas.get(&format!("wm:{}:{cut}", shape_str(tile(g).shape))).and_then(|l| l.first().copied()) } else { None };
                 if top_mask_f.is_some() {
@@ -205,7 +208,7 @@ pub fn build_static_with_frames(
             let mut foot = 0;
             let mut cliff_foot = 0;
             let mut cap = 0;
-            if art && crate::compose::stand_of(lay, i) == l {
+            if art && !plain && crate::compose::stand_of(lay, i) == l {
                 for (dir, (dx, dy)) in [(0,-1), (1,0), (0,1), (-1,0)].into_iter().enumerate() {
                     let (nx, ny) = (x+dx,y+dy);
                     if g_at(nx,ny) == T::VOID { continue; }
@@ -239,8 +242,11 @@ pub fn build_static_with_frames(
                 }
             }
             inst.push(px, py, P, P, f0.x, f0.y, mx, my, l / P, xf, yf, f64::from(flags), tint[0], tint[1], tint[2], tint[3]);
-            contacts.ground(&mut inst,i,l);
-            for layer in flat.layers(x, y, base, |nx,ny| g_at(nx,ny) != T::VOID && l_at(nx,ny) == l) {
+            if !plain {
+                contacts.ground(&mut inst,i,l);
+            }
+            // (a top over the art blends only with the tops beside it: the art's ground is not the sheet's)
+            for layer in flat.layers(x, y, base, |nx,ny| g_at(nx,ny) != T::VOID && l_at(nx,ny) == l && !(plain && drawn.at(idx(nx,ny)) == Drawn::Art)) {
                 let Some(frames) = atlas.get(&format!("g:{}", layer.ground)) else { continue };
                 let f = frames[phase(x,y,seed,frames.len())];
                 let (mx,my) = layer.mask();
@@ -257,7 +263,9 @@ pub fn build_static_with_frames(
                                   tint[2]*1024.0 + f64::from(uy & 1023), tint[3]*8.0 + f64::from(uy >> 10)];
                     let mask = mx - f64::from((clip << 14) | (wedges << 20));
                     inst.push(px,py,P,P,f.x,f.y,mask,my,l/P,xf,yf,f64::from(flags),packed[0],packed[1],packed[2],packed[3]);
-                    contacts.ground(&mut inst,i,l);
+                    if !plain {
+                        contacts.ground(&mut inst,i,l);
+                    }
                 }
             }
             for rf in &rims {

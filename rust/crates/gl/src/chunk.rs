@@ -2,7 +2,7 @@
 //! dimension's terrain tile layer to bake the tiles a chunk asks for.
 //!
 //! Reply: `u32` instances, their floats, then `u32` tiles, `u32` texels a side, and per tile its
-//! `u32` recipe and `size * size` RGBA texels.
+//! `u32` recipe, `size * size` RGBA texels and `size * size` two-byte texel infos.
 use bake::sheet::{AssetSheet, Frame};
 use canon::bin::{Bin, Reader};
 use indexmap::IndexMap;
@@ -49,8 +49,10 @@ impl Scene {
         (want.size as u32).put(&mut bytes);
         if let Some(art) = &self.art {
             for &id in ids {
+                let tile = ArtTile::bake(art, id, want.size, want.blend);
                 (id as u32).put(&mut bytes);
-                bytes.extend_from_slice(&art.bake(id, want.size, want.blend));
+                bytes.extend_from_slice(&tile.rgba);
+                bytes.extend_from_slice(&tile.info);
             }
         }
         bytes
@@ -61,14 +63,15 @@ impl Scene {
 pub fn read_art(bytes: &[u8], at: usize) -> Result<Vec<ArtTile>, String> {
     let mut r = Reader::new(bytes.get(at..).ok_or("short chunk reply")?);
     let (n, size) = (u32::get(&mut r)? as usize, u32::get(&mut r)? as usize);
-    let len = size * size * 4;
+    let (len, info) = (size * size * 4, size * size * 2);
     let mut out = Vec::with_capacity(n);
     let mut o = at + 8;
     for _ in 0..n {
         let id = u32::from_le_bytes(bytes.get(o..o + 4).ok_or("short chunk reply")?.try_into().unwrap()) as usize;
         let rgba = bytes.get(o + 4..o + 4 + len).ok_or("short chunk reply")?.to_vec();
-        out.push(ArtTile { id, rgba });
-        o += 4 + len;
+        let info = bytes.get(o + 4 + len..o + 4 + len + info).ok_or("short chunk reply")?.to_vec();
+        out.push(ArtTile { id, rgba, info });
+        o += 4 + len + size * size * 2;
     }
     Ok(out)
 }
@@ -147,6 +150,7 @@ mod tests {
         assert_eq!(tiles.iter().map(|t| t.id).collect::<Vec<_>>(), want.ids);
         for t in &tiles {
             assert_eq!(t.rgba, page.bake(t.id, 32, 2));
+            assert_eq!((t.rgba.clone(), t.info.clone()), page.bake_info(t.id, 32, 2));
         }
         assert!(read_art(&wire[..wire.len() - 1], 4 + n * FLOATS * 4).is_err(), "a short reply is refused");
         let none = worker.build(5.0, rect, &ArtWant { ids: vec![], size: 32, blend: 2 });

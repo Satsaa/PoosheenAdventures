@@ -59,6 +59,8 @@ struct ArtGL {
     info: Rc<crate::sources::ArtInfo>,
     slots: render::terrain_art::ArtSlots,
     tex: WebGlTexture,
+    /// per texel of `tex`: its height and class (RG, `pterrain::art::info`)
+    info_tex: WebGlTexture,
 }
 
 struct DimGL<S: FrameSources> {
@@ -133,6 +135,8 @@ pub struct LitRenderer<S: FrameSources> {
     /// how baked terrain tiles blend their cliff edges (`terrain_art::blend_of`); a change bakes them again
     art_blend: u8,
     art_inst: InstBuf,
+    /// the art's heights again, over the tops composed on it where a cliff face runs under them
+    art_lift_inst: InstBuf,
     /// average sprite texels when zoomed out (graphics setting)
     mip_sprites: bool,
     /// px per tile that sprites are drawn with (the sprite resolution setting)
@@ -248,6 +252,7 @@ impl<S: FrameSources> LitRenderer<S> {
             p_art: None,
             art_blend: render::terrain_art::BLEND_BOTH,
             art_inst: InstBuf::new(),
+            art_lift_inst: InstBuf::new(),
             mip_sprites: true,
             sprite_res: 16.0,
             p_light: None,

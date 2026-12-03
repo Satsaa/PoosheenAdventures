@@ -170,8 +170,12 @@ impl<S: FrameSources> LitRenderer<S> {
         u1f("uSunK", g.sun_strength);
         u1f("uPointK", g.point_lights * (0.5 + 0.7 * v.night));
         u1f("uSea", if f.dim.kind() == DimKind::Overworld { 1.0 } else { 0.0 });
-        let sea = self.sea_avg_cached();
+        let mut sea = self.sea_avg_cached();
         let d = self.dims.get(&v.d_id).expect("prepared");
+        if d.art.is_some() {
+            // the sea is the art's: its texture's detail over the sea's shading, as the atlas's deep water
+            sea = render::terrain_art::ocean_rgb();
+        }
         let gd = v.gd_id.as_ref().map(|id| self.dims.get(id).expect("prepared"));
         let pl = prog(&self.p_light);
         let u1i = |n: &str, x: i32| gl.uniform1i(pl.u(n), x);

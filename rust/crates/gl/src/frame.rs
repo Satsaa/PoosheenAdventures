@@ -172,3 +172,17 @@ pub struct LitFrame<'a, D, O> {
     /// fixed internal resolution scale (integer zoom: device pixels / an integer)
     pub rs_fix: Option<f64>,
 }
+
+#[cfg(test)]
+mod tests {
+    use render::graphics::{default_graphics, gfx, GVal};
+
+    /// The `terrainBlend` setting reaches the renderer with every frame's graphics.
+    #[test]
+    fn the_terrain_blend_setting_reaches_the_frame() {
+        let mut g = default_graphics();
+        assert_eq!(super::Gfx::from(&gfx(&g)).terrain_blend, Some(3.0));
+        g.set("terrainBlend", GVal::Num(1.0));
+        assert_eq!(super::Gfx::from(&gfx(&g)).terrain_blend, Some(1.0));
+    }
+}

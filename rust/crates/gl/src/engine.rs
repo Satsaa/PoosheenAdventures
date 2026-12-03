@@ -91,7 +91,7 @@ impl EngineSources {
             return out;
         }
         let made = match TerrainArt::decode(bytes, dim.w * dim.h) {
-            Ok(art) => Some((Rc::new(s::ArtInfo { ids: art.ids().to_vec(), recipes: art.recipes() }), Rc::new(art))),
+            Ok(art) => Some((Rc::new(s::ArtInfo::of(&art)), Rc::new(art))),
             Err(e) => {
                 let msg = format!("terrain tiles of {}: {e}", dim.id);
                 #[cfg(target_arch = "wasm32")]
@@ -304,7 +304,7 @@ impl FrameSources for EngineSources {
             return vec![];
         }
         let Some((art, _)) = self.art(dim) else { return vec![] };
-        want.ids.iter().map(|&id| s::ArtTile { id, rgba: art.bake(id, want.size, want.blend) }).collect()
+        want.ids.iter().map(|&id| s::ArtTile::bake(&art, id, want.size, want.blend)).collect()
     }
     fn streaming_chunks(&self) -> bool {
         self.chunks.is_some()
@@ -326,7 +326,7 @@ impl FrameSources for EngineSources {
         if !art.ids.is_empty() {
             if let Some((layer, _)) = self.art(dim) {
                 for &id in &art.ids {
-                    tiles.push(s::ArtTile { id, rgba: layer.bake(id, art.size, art.blend) });
+                    tiles.push(s::ArtTile::bake(&layer, id, art.size, art.blend));
                     if pcore::env::perf_now() - start >= 3.0 && tiles.len() < art.ids.len() {
                         return s::ChunkStep { ready: false, art: tiles };
                     }

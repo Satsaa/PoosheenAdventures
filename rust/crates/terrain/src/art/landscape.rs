@@ -198,10 +198,37 @@ pub fn landscape_art(map: &Map) -> Vec<Art> {
     recipes
 }
 
+/// What each texel of a baked tile is, for lighting: its class and height.
+pub mod info {
+    /// land, a cliff face included
+    pub const GROUND: u8 = 0;
+    /// a pond, a river hole, water pooled on a ledge
+    pub const STILL: u8 = 1;
+    /// a river, its rocky shallows and rapids
+    pub const RIVER: u8 = 2;
+    pub const FALLS: u8 = 3;
+    pub const OCEAN: u8 = 4;
+    /// steps of a storey in a texel's height
+    pub const STEPS: i32 = 32;
+    /// Two bytes per texel: the storey under it, then its class (top 3 bits) and how far above that
+    /// storey it is in 1/32 storeys (low 5 bits). Floors are at their level; a cliff face rises from
+    /// the level below it at its toe to its own level at its crest, as the art draws it.
+    pub fn encode(class: u8, height: f64) -> [u8; 2] {
+        let q = (height.max(0.0) * STEPS as f64).round() as i32;
+        [(q / STEPS).min(255) as u8, (class << 5) | (q % STEPS) as u8]
+    }
+    /// (class, height in storeys)
+    pub fn decode(b: [u8; 2]) -> (u8, f64) {
+        (b[1] >> 5, b[0] as f64 + (b[1] & 31) as f64 / STEPS as f64)
+    }
+}
+
 /// `paintLandscape(pixels, size, tile, art, view, overlay)`. Bake the
 /// intersecting shore into the same square as its terrain. Corners use the four
 /// incident tile centers, so both sides agree on the waterline.
-pub fn paint_landscape(pixels: &mut [u8], size: usize, tile: &Tile, art: &Art, view: View, overlay: Option<&[u8]>) {
+/// Each texel's [`info`] (two bytes per texel) is written to `out` where given; the pixels are the
+/// same either way.
+pub fn paint_landscape(pixels: &mut [u8], mut out: Option<&mut [u8]>, size: usize, tile: &Tile, art: &Art, view: View, overlay: Option<&[u8]>) {
     let edges = art.edges;
     let center = edges[4];
     let tau = PI * 2.0;
@@ -220,7 +247,12 @@ pub fn paint_landscape(pixels: &mut [u8], size: usize, tile: &Tile, art: &Art, v
             let floor_on_wall = wall && contact;
             let grassy = if floor_on_wall { pixels[p + 1] as f64 > original } else { s.lower() && tile.low == Ground::Grass };
             let grain = original - if grassy { 91.0 } else { 185.0 };
+            let height = if wall { s.level as f64 - 1.0 + ((s.offset as f64 + s.nx as f64 * u + s.ny as f64 * v) / s.depth as f64).clamp(0.0, 1.0) } else { s.level as f64 };
+            let mut texel = (info::GROUND, height);
             if view == View::Regions {
+                if let Some(out) = out.as_deref_mut() {
+                    out[2 * (y * size + x)..][..2].copy_from_slice(&info::encode(texel.0, texel.1));
+                }
                 let b = art.boundary;
                 let on_edge = (b & 1 != 0 && y == 0) || (b & 2 != 0 && x == size - 1) || (b & 4 != 0 && y == size - 1) || (b & 8 != 0 && x == 0);
                 let base = palette(center);
@@ -248,13 +280,22 @@ pub fn paint_landscape(pixels: &mut [u8], size: usize, tile: &Tile, art: &Art, v
             let shore = if art.has_water { blend(blend(wf(center), wf(horiz), dx), blend(wf(vert), wf(corner), dx), dy) } else { 0.0 };
             let line = 0.495 + 0.045 * noise;
             let pooled = if wall { floor_on_wall && band < 8 && art.pool & bit(s.level - 1) != 0 } else { art.pool & bit(s.level) != 0 };
-            if pooled || (shore >= line && (!wall || center == water::FALLS)) {
+            let watered = pooled || (shore >= line && (!wall || center == water::FALLS));
+            if watered {
                 let water = if pooled {
                     water::POND
                 } else if wet(center) {
                     center
                 } else {
                     [horiz, vert, corner].into_iter().find(|&c| wet(c)).expect("a shore has water")
+                };
+                texel = match water {
+                    // water pooled on a ledge lies flat at the foot of the face it is on
+                    _ if pooled => (info::STILL, if wall { s.level as f64 - 1.0 } else { height }),
+                    water::POND | water::HOLE => (info::STILL, height),
+                    water::FALLS => (info::FALLS, height),
+                    1 => (info::OCEAN, height),
+                    _ => (info::RIVER, height),
                 };
                 let (across, along) = if art.dir == 2 || art.dir == 4 { (u, v) } else { (v, u) };
                 let wave = libm::sin(tau * (along * 2.0 + 0.13 * libm::cos(tau * across)));
@@ -301,6 +342,12 @@ pub fn paint_landscape(pixels: &mut [u8], size: usize, tile: &Tile, art: &Art, v
                 for c in 0..3 {
                     pixels[p + c] = clamp8(color[c] + tone);
                 }
+            }
+            if let Some(out) = out.as_deref_mut() {
+                out[2 * (y * size + x)..][..2].copy_from_slice(&info::encode(texel.0, texel.1));
+            }
+            if watered {
+                // (painted above)
             } else if terrain && ((!wall && !contact) || floor_on_wall) {
                 let mut material = if wet(center) { art.bank } else { center };
                 let fringe = 0.09 + 0.055 * noise;

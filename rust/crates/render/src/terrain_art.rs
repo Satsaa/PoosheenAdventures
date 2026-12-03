@@ -66,6 +66,27 @@ impl TerrainArt {
         px
     }
 
+    /// [`TerrainArt::bake`] and what each texel is (`size * size * 2` bytes, `pterrain::art::info`):
+    /// its class (ground or which water) and its height in storeys, as the art draws the landform.
+    pub fn bake_info(&self, id: usize, size: usize, blend: u8) -> (Vec<u8>, Vec<u8>) {
+        self.layer.bake_tile_info(id, size, blend)
+    }
+
+    /// the highest storey in recipe `id` (a face's crest): the storey its tile's lift stands for
+    pub fn top(&self, id: usize) -> i32 {
+        self.layer.recipe(id).tile.sectors.iter().map(|s| s.level).max().unwrap_or(0)
+    }
+
+    /// whether a cliff face runs through recipe `id` (its ground is not all at one height)
+    pub fn walled(&self, id: usize) -> bool {
+        self.layer.recipe(id).tile.sectors.iter().any(|s| s.wall)
+    }
+
+    /// whether the art paints water at the middle of tile i (a river, pond, falls or the sea)
+    pub fn wet(&self, i: usize) -> bool {
+        pterrain::art::is_water(self.layer.material(i))
+    }
+
     /// One RGB swatch per recipe. The default overview borrows the swatches
     /// already filtered from full tile bakes in the generation worker.
     pub fn small(&self, opx: usize, blend: u8) -> std::borrow::Cow<'_, [[u8; 3]]> {
@@ -74,8 +95,13 @@ impl TerrainArt {
 
 }
 
-/// Material id (G-buffer `oE.a`) of the art drawn on ground `g`: its ground's own, except under
-/// liquids, which are composed over the art with theirs.
+/// The art's open sea colour (0..1): what its sea texels are lit against, as `uSeaAvg`.
+pub fn ocean_rgb() -> [f64; 3] {
+    pterrain::art::material_color(1).map(|c| f64::from(c) / 255.0)
+}
+
+/// Material id (G-buffer `oE.a`) of the art's land drawn on ground `g`: its ground's own, or earth
+/// under a liquid (its water texels say which water they are, see ART_FS).
 pub fn art_mat(g: u8) -> f64 {
     if tile(g).liquid { bake::ground::ground_mat(T::DIRT) } else { bake::ground::ground_mat(g) }
 }
@@ -83,13 +109,21 @@ pub fn art_mat(g: u8) -> f64 {
 /// What the composed terrain still draws of each tile once the art is its ground.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Drawn {
-    /// nothing: natural ground, its rims, cut halves and cliff faces are all in the art
+    /// nothing: natural ground and water, their shores, rims, cut halves, cliff faces and falls are
+    /// all in the art
     Art,
-    /// the tile's own top (water, roads, marsh, decks, stairs, floors), but no wall faces below it:
-    /// in the art the landform's faces are already painted where they fall
+    /// only the tile's own top (roads, decks, stairs, lava), flat over the art: no rims, corner cuts,
+    /// wall feet or faces (the art already draws the landform those would draw again)
     Top,
     /// everything, faces included: built walls and the tiles buildings stand on
     All,
+}
+
+/// Whether a tile of ground `g` is composed whole over the art, faces included (and so keeps its
+/// own heights and shadows): the tiles buildings stand on (`in_structure`) and built walls and
+/// floors. Stairs are only a top: the art draws the face they climb.
+pub fn composed_whole(g: u8, in_structure: bool) -> bool {
+    in_structure || (tile(g).built && g != T::STAIRS)
 }
 
 /// Per tile, [`Drawn`]. Without art every tile is `All`.
@@ -101,6 +135,14 @@ impl ArtMask {
         Self(None)
     }
     pub fn of(dim: &Dimension) -> Self {
+        match TerrainArt::of(dim) {
+            None => Self(None),
+            Some(art) => Self::with(dim, art.ok().as_ref()),
+        }
+    }
+    /// [`ArtMask::of`] with the dimension's layer already decoded (None: it would not decode, and
+    /// its water is composed).
+    pub fn with(dim: &Dimension, art: Option<&TerrainArt>) -> Self {
         if dim.terrain_tiles.is_none() {
             return Self(None);
         }
@@ -116,9 +158,14 @@ impl ArtMask {
             .map(|i| {
                 let g = dim.ground[i];
                 let t = tile(g);
-                if built[i] || t.built {
+                if composed_whole(g, built[i]) {
                     Drawn::All
-                } else if t.natural && g != T::VOID {
+                } else if g == T::VOID {
+                    Drawn::Top
+                } else if t.natural && !t.liquid {
+                    Drawn::Art
+                } else if t.liquid && !t.molten && art.is_some_and(|a| a.wet(i)) {
+                    // the art's water, with its falls, shores and banks, is the water
                     Drawn::Art
                 } else {
                     Drawn::Top
@@ -235,13 +282,23 @@ impl ArtSlots {
 /// east (`Layer::encode` bytes, as `Dimension::terrain_tiles` holds them).
 #[doc(hidden)]
 pub fn sample_layer(w: usize, h: usize) -> Vec<u8> {
+    sample_layer_with(w, h, &[])
+}
+
+/// [`sample_layer`] with water (`WATER` kinds: 1 ocean, 2 pond, 4 river, ...) in the cells given.
+#[doc(hidden)]
+pub fn sample_layer_with(w: usize, h: usize, wet: &[(usize, u8)]) -> Vec<u8> {
     use pterrain::{Contour, Scene};
     let (x0, y0, x1, y1) = (w as i32 / 4, h as i32 / 4, 3 * w as i32 / 4, 3 * h as i32 / 4);
     let ring = |d: i32| vec![[x0 - d, y0 - d], [x1 + d, y0 - d], [x1 + d, y1 + d], [x0 - d, y1 + d]];
     let scene = Scene { w, h, contours: vec![Contour { level: 1, hole: false, closed: true, toe: ring(1), crest: ring(0) }], local_terraces: false };
     let n = w * h;
     let biome: Vec<u8> = (0..n).map(|i| (i % w * 3 / w) as u8).collect();
-    Layer::new(w, h, pterrain::geometry::compile(&scene), &vec![0; n], &vec![-1; n], &vec![0; n], &biome, &vec![0; n]).encode()
+    let mut water = vec![0; n];
+    for &(i, k) in wet {
+        water[i] = k;
+    }
+    Layer::new(w, h, pterrain::geometry::compile(&scene), &water, &vec![-1; n], &vec![0; n], &biome, &vec![0; n]).encode()
 }
 
 #[cfg(test)]
@@ -314,17 +371,28 @@ mod tests {
         d.ground.fill(T::GRASS);
         assert!(!ArtMask::of(&d).active());
         assert_eq!(ArtMask::of(&d).at(0), Drawn::All);
-        d.terrain_tiles = Some(canon::U8a(sample_layer(w, h)));
+        // (the art's water: a pond in the middle of cell 8, none under cell 1)
+        d.terrain_tiles = Some(canon::U8a(sample_layer_with(w, h, &[(8, 2)])));
         d.ground[1] = T::WATER;
         d.ground[2] = T::PATH;
         d.ground[3] = T::VOID;
         d.ground[4] = T::STONE;
+        d.ground[8] = T::WATER;
+        d.ground[9] = T::STAIRS;
+        d.ground[10] = T::WALL;
+        d.ground[11] = T::LAVA;
         d.structures = Some(vec![pcore::types::Structure {
             id: "h".into(), kind: "house".into(), style: "timber-red".into(), tiles: vec![4, 5], door: pcore::types::Xy { x: 4.0, y: 2.0 }, floors: 1,
         }]);
         let m = ArtMask::of(&d);
         assert!(m.active());
         assert_eq!([0, 1, 2, 3, 4, 5, 6].map(|i| m.at(i)), [Drawn::Art, Drawn::Top, Drawn::Top, Drawn::Top, Drawn::All, Drawn::All, Drawn::Art]);
+        // water the art paints is the art's (its falls and shores with it); stairs are a top on the
+        // face the art draws; built walls stay whole; lava is composed
+        assert_eq!([8, 9, 10, 11].map(|i| m.at(i)), [Drawn::Art, Drawn::Top, Drawn::All, Drawn::Top]);
+        // a layer that does not decode leaves the water composed
+        d.terrain_tiles = Some(canon::U8a(b"nope".to_vec()));
+        assert_eq!(ArtMask::of(&d).at(8), Drawn::Top);
     }
 
     /// What compose_static still draws once a dimension has art: no natural ground or cliff faces,
@@ -341,6 +409,11 @@ mod tests {
         }
         d.ground[w + 1] = T::WATER;
         d.ground[w + 2] = T::PATH;
+        // roads at the block's west and south feet, stairs down its south face, a rampart on its east edge
+        d.ground[8 * w + 3] = T::PATH;
+        d.ground[12 * w + 6] = T::PATH;
+        d.ground[11 * w + 8] = T::STAIRS;
+        d.ground[8 * w + 11] = T::WALL;
         let sheet = bake::bake_atlas(1.0);
         let build = |d: &Dimension| {
             let ve = crate::terrain::compute_ve(d);
@@ -355,11 +428,25 @@ mod tests {
         assert!(faces(&plain) > 0 && at(&plain, 8, 1) > 0);
         d.terrain_tiles = Some(canon::U8a(sample_layer(w, w)));
         let art = build(&d);
-        assert_eq!(faces(&art), 0, "the cliff faces are in the art");
+        // (the rampart's faces fall on the tile east of it)
+        let natural: Vec<_> = art.iter().filter(|p| p[10] != 8.0 || !(11.0..=12.0).contains(&p[9])).cloned().collect();
+        assert_eq!(faces(&natural), 0, "the cliff faces are in the art");
+        assert!(faces(&art) > 0, "the rampart's are not");
         assert!(at(&art, 8, 1) < at(&plain, 8, 1), "grass is in the art");
         assert!(at(&art, 8, 8) < at(&plain, 8, 8), "so is the top of the block");
         assert!(at(&art, 1, 1) > 0 && at(&art, 2, 1) > 0, "water and roads are still composed");
         assert!(art.len() < plain.len());
+        // a top over the art is its square alone: no rims, cut corners, contact feet or faces
+        let only = |inst: &[Vec<f32>], x: usize, y: usize| inst.iter().filter(|p| (p[9], p[10]) == (x as f32, y as f32)).cloned().collect::<Vec<_>>();
+        for (x, y) in [(3, 8), (6, 12), (8, 11)] {
+            let (alone, top) = (only(&plain, x, y), only(&art, x, y));
+            assert!(y == 11 || alone.iter().any(|p| p[11] != 0.0), "{x},{y} has edges when composed alone: {alone:?}");
+            assert_eq!((top[0][2], top[0][3], top[0][6], top[0][11]), (16.0, 16.0, -1.0, 0.0), "{x},{y}: a plain square");
+            // (beside it only its own road layer, flat on it too)
+            assert!(top.len() <= alone.len() && top.iter().all(|p| p[11] == 0.0 && p[2] == 16.0 && p[3] == 16.0), "{x},{y}: {top:?}");
+        }
+        // a built wall keeps its edges
+        assert_eq!(only(&art, 11, 8), only(&plain, 11, 8), "the rampart is composed whole");
     }
 
     #[test]
