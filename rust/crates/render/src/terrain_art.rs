@@ -154,8 +154,10 @@ impl ArtGrid {
         let side = (max_side / size).max(1);
         // Detail chunks keep their composited pixels on the GPU. Only the recipes
         // for the active chunk have to coexist in this staging texture.
+        // Room for two chunks at least: a chunk baked over several frames (no workers) keeps its
+        // tiles while the view moves on to the next one and back.
         let budget_slots = (8 * 1024 * 1024) / (4 * size * size);
-        let slots = recipes.max(1).min(budget_slots.max(min_slots)).min(side * side);
+        let slots = recipes.max(1).min(budget_slots.max(2 * min_slots)).min(side * side);
         let cols = ((slots as f64).sqrt().ceil() as usize).min(side);
         let rows = slots.div_ceil(cols);
         Self { size, cols, rows }
@@ -251,9 +253,9 @@ mod tests {
         for (size, chunk_tiles) in [(16, 1056), (32, 1056), (64, 272), (128, 72)] {
             let g = ArtGrid::new(4502, size, 2048, chunk_tiles);
             assert_eq!(g.size, size);
-            assert!(g.slots() >= chunk_tiles);
+            assert!(g.slots() >= 2 * chunk_tiles);
             assert!(g.w() <= 2048 && g.h() <= 2048);
-            assert!(g.w() * g.h() * 4 <= 9 * 1024 * 1024);
+            assert!(g.w() * g.h() * 4 <= 10 * 1024 * 1024);
         }
         let g = ArtGrid::new(10, 16, 4096, 1056);
         assert_eq!((g.cols, g.rows, g.at(5)), (4, 3, (16, 16)));
@@ -296,11 +298,11 @@ mod tests {
         assert!(TerrainArt::decode(b"nope", w * h).is_err());
         // a layer of another map size is refused
         assert!(TerrainArt::decode(&bytes, w * h * 4).is_err());
-        // the overview's colour of a recipe is the average of its pixels
+        // the overview's colour of a recipe is the average of its pixels (at 16 texels)
         let small = art.small(1, BLEND_BOTH);
         assert_eq!(small.len(), art.recipes());
-        let px = art.bake(3, 4, BLEND_BOTH);
-        let avg = |c: usize| ((px.chunks(4).map(|p| u32::from(p[c])).sum::<u32>() + 8) / 16) as u8;
+        let px = art.bake(3, 16, BLEND_BOTH);
+        let avg = |c: usize| ((px.chunks(4).map(|p| u32::from(p[c])).sum::<u32>() + 128) / 256) as u8;
         assert_eq!(small[3], [avg(0), avg(1), avg(2)]);
         assert_eq!(art.small(2, BLEND_BOTH).len(), art.recipes() * 4);
     }
