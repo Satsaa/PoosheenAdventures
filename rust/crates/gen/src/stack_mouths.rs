@@ -7,7 +7,7 @@ use shape::shape::{field_of, level_at, lift_at};
 
 use crate::blueprint::{Ctx, Feature};
 use crate::stack_base::{get, map_obj, place, truthy, Dock, ST};
-use crate::stack_features::{far_from, Pt, SEA_LEVEL};
+use crate::stack_features::{far_from, sea_level, Pt, SEA_LEVEL};
 
 /// A cave mouth in the rim: open ground with this region's own solid rim straight to the north.
 /// Nothing is carved, so nothing can be cut off; the door simply stands in the rock face.
@@ -272,12 +272,16 @@ pub(crate) fn build_dock(ctx: &Ctx, st: &mut ST, r: usize, filler: usize, ferry:
                 if !supported { continue; }
             }
             st.reserved[((y + 2 * dy) * w + x + 2 * dx) as usize] = 1;
+            // The deck lies on the water, so a boat comes alongside. A rim tile is planks only where
+            // it is flush with both the deck and the ground the walk starts from; anywhere else it
+            // is stairs (a sea can lie a storey above the shore's own ground).
+            let (water, ground) = (sea_level(st, filler16), st.dim.elev[g]);
             for &i in rim.iter().chain(pier.iter()) {
                 st.dim.solid[i] = 0;
                 st.dim.deco[i] = 0;
-                let coast_steps = rim.contains(&i) && st.terrain.as_ref().is_some_and(|bed| f64::from(bed[i]) > SEA_LEVEL);
+                let coast_steps = rim.contains(&i) && st.terrain.as_ref().is_some_and(|bed| bed[i] > water || bed[i] != ground);
                 st.dim.ground[i] = if coast_steps { T::STAIRS } else { T::PLANK };
-                st.dim.elev[i] = if rim.contains(&i) { st.terrain.as_ref().map_or(region_elev as i8, |bed| bed[i]) } else { SEA_LEVEL as i8 };
+                st.dim.elev[i] = if rim.contains(&i) { st.terrain.as_ref().map_or(region_elev as i8, |bed| bed[i]) } else { water };
                 st.reserved[i] = 1;
             }
             for yy in gy - 1..=gy + 1 {

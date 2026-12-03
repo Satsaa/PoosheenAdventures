@@ -11,7 +11,7 @@ use pcore::types::DimKind;
 use crate::blueprint::Ctx;
 use crate::spatial::FILL;
 use crate::stack_base::{get, style_of, truthy, Holds, Outcrop, ST};
-use crate::stack_features::SEA_LEVEL;
+use crate::stack_features::{sea_level, SEA_LEVEL};
 
 /// Footpaths from each region's centre to its openings and doors (overworld only).
 pub(crate) fn paths(ctx: &Ctx, st: &mut ST) {
@@ -266,6 +266,8 @@ pub(crate) fn stamp_outcrops(ctx: &Ctx, st: &mut ST, count: u32) {
     let mut mine = vec![0u8; (w * h) as usize]; // tiles of the outcrop being grown
     for (&f, tiles) in tiles_of.iter() {
         let want = ((f64::from(count) * tiles.len() as f64) / (50.0 * 120.0) + 0.5).floor();
+        // ground to stand on is flush with this sea's own water
+        let water = sea_level(st, f);
         let (mut k, mut tries) = (0.0, 0.0);
         while k < want && tries < want * 30.0 {
             tries += 1.0;
@@ -295,7 +297,7 @@ pub(crate) fn stamp_outcrops(ctx: &Ctx, st: &mut ST, count: u32) {
                 if x < 3 || y < 3 || x >= w - 3 || y >= h - 3 {
                     return false;
                 }
-                if kind != Kind::Reef && st.terrain.as_ref().is_some_and(|bed| bed[i as usize] != SEA_LEVEL as i8) {
+                if kind != Kind::Reef && st.terrain.as_ref().is_some_and(|bed| bed[i as usize] != water) {
                     return false;
                 }
                 for yy in y - 2..=y + 2 {
