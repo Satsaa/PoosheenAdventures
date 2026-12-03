@@ -637,7 +637,7 @@ pub fn init_stack(ctx: &Ctx, si: usize, gw: usize, gh: usize, seed: u32, terrain
             }
             // On these boundaries the painted cliff face itself explains the
             // collision. Keep the drawn barrier on level land and built masonry.
-            if t.wall[i] && st.border[i] != 0 && !masonry[i] && !tile(st.dim.ground[i]).built {
+            if t.wall[i] && st.border[i] != 0 && !masonry.get(i).copied().unwrap_or(false) && !tile(st.dim.ground[i]).built {
                 st.dim.deco[i] = D::NONE;
             }
         }
