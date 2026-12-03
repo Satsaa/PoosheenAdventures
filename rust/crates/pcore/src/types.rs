@@ -498,6 +498,12 @@ pub struct Dimension {
     pub floor: Option<String>,
 }
 
+impl Dimension {
+    pub fn is_dungeon_room(&self) -> bool {
+        self.kind == DimKind::Interior && self.regions.len() == 1 && self.regions[0].biome == PlaceStyle::Dungeon.name()
+    }
+}
+
 // ---------------------------------------------------------------- npcs & quests
 /// NPCs are monotone stage machines: the active stage is the last one whose `when` holds.
 #[derive(Canon, Bin, Clone, Debug, PartialEq)]

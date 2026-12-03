@@ -121,8 +121,8 @@ pub fn measure(w: &World) -> [f64; N] {
         if isles.is_empty() { 0.0 } else { isles.iter().map(|c| region_tiles(d, &c.id)).sum::<f64>() / isles.len() as f64 / 120.0 },
         count(&isles, |c| !dry.as_ref().unwrap().loc_sphere.has(&c.id)),
         count(&g.checks, |c| isles.iter().any(|n| c.loc == n.id || c.loc.starts_with(&format!("{}.", n.id)))),
-        count(&w.dims, |x| some(&x.group) && some(&x.floor) && x.floor.as_deref() != Some("1F")),
-        sum_dims(w, |x| if some(&x.group) { count(&x.objects, |o| o.kind == ObjKind::Entrance && o.style.as_deref().unwrap_or("").starts_with("stairs")) } else { 0.0 }),
+        w.dims.iter().filter(|x| some(&x.group) && some(&x.floor) && x.floor.as_deref() != Some("1F")).map(|d| (&d.group,&d.floor)).collect::<HashSet<_>>().len() as f64,
+        sum_dims(w, |x| if some(&x.group) { count(&x.objects, |o| o.kind == ObjKind::Entrance && o.id.starts_with("v.") && o.style.as_deref().unwrap_or("").starts_with("stairs")) } else { 0.0 }),
         tunnels.len() as f64,
         {
             let needed = if tunnels.is_empty() { HashSet::new() } else { gen::landscape::needed_tunnels(&w.seed, &w.settings) };

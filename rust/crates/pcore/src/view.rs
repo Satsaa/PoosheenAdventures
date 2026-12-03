@@ -131,6 +131,10 @@ pub fn state_at(world: &World, k: f64, hours: f64) -> WorldState {
     // night creatures, moonlit chests, day-time stalls
     for d in &world.dims {
         for o in &d.objects {
+            if d.is_dungeon_room() && o.kind == crate::types::ObjKind::Entrance &&
+                o.edge_id.as_ref().is_some_and(|id| done.contains(&format!("g.{id}"))) {
+                done.insert(o.id.clone());
+            }
             if o.phase.is_some_and(|p| p != phase) {
                 hidden.insert(o.id.clone());
             }

@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use canon::CV;
 
 use pcore::trace::trace;
-use pcore::types::{DimKind, DimPos, Dimension, Dir, LocId, LogicGraph, ObjKind, Xy};
+use pcore::types::{DimKind, DimPos, Dimension, Dir, LocId, LogicGraph, ObjKind, PlaceStyle};
 
 use crate::blueprint::{Ctx, HId};
 use crate::encode_tiles::{features_cv, layers_cv, st_cv};
@@ -132,6 +132,7 @@ pub(crate) fn realise_placement(bp: &mut Blueprint, seed: u32, placement: u32, c
     let mut layers = Layers { sts, ins: vec![] };
 
     // interiors, linked both ways to the door that leads to them
+    let mut rooms = crate::dungeon_rooms::Rooms::default();
     for ii in 0..bp.ctx.interiors.len() {
         let ib = &bp.ctx.interiors[ii];
         let mut it = realise_interior(ib, seed);
@@ -160,9 +161,17 @@ pub(crate) fn realise_placement(bp: &mut Blueprint, seed: u32, placement: u32, c
                 it.dim.objects.push(o);
             }
         }
-        layers.ins.push(Layer { dim: it.dim, barriers: it.barriers, anchors: it.anchors });
+        if ib.style == PlaceStyle::Dungeon {
+            for room in &mut it.dim.regions {
+                if let Some(loc) = bp.ctx.locs.get(&room.id) { room.name.clone_from(&loc.name); }
+            }
+            rooms.split(ib, it, &mut layers.ins);
+        } else {
+            layers.ins.push(Layer { dim: it.dim, barriers: it.barriers, anchors: it.anchors });
+        }
     }
 
+    rooms.connect(&mut layers);
     trace("interiors", || layers_cv(&layers));
     for st in &mut layers.sts {
         if st.dim.kind == pcore::types::DimKind::Underworld { crate::flowers::seed_underworld(st); }
@@ -206,18 +215,27 @@ pub(crate) fn realise_placement(bp: &mut Blueprint, seed: u32, placement: u32, c
     verify(&layers, &bp.graph(), &mut problems, &mut wet);
 
     // coordinates the rest of the app wants
-    let mut loc_at: HashMap<LocId, Xy> = HashMap::new();
+    let mut loc_at: HashMap<LocId, DimPos> = HashMap::new();
     for k in 0..layers.len() {
         let (dim, _, anchors) = layers.get(k);
         let w = dim.w;
         for (&i, loc) in anchors.iter() {
-            loc_at.insert(loc.clone(), Xy { x: (i % w) as f64, y: (i / w) as f64 });
+            loc_at.insert(loc.clone(), DimPos { dim: dim.id.clone(), x: (i % w) as f64, y: (i / w) as f64 });
         }
     }
     for loc in bp.graph_locs.iter_mut() {
         if let Some(p) = loc_at.get(&loc.id) {
+            loc.dim.clone_from(&p.dim);
+            if let Some(info) = bp.ctx.locs.get_mut(&loc.id) { info.dim.clone_from(&p.dim); }
             loc.x = p.x;
             loc.y = p.y;
+        }
+    }
+    for node in &mut bp.ctx.nodes {
+        if node.kind == pcore::types::HKind::Room {
+            if let Some(at) = node.locs.first().and_then(|loc| loc_at.get(loc)) {
+                node.meta.dim = Some(at.dim.clone());
+            }
         }
     }
     for k in 0..layers.len() {
@@ -226,6 +244,7 @@ pub(crate) fn realise_placement(bp: &mut Blueprint, seed: u32, placement: u32, c
             let Some(npc_id) = &o.npc_id else { continue };
             let stage = bp.ctx.npcs.iter_mut().find(|n| &n.id == npc_id).and_then(|n| n.stages.get_mut(o.stage.unwrap_or(0)));
             if let Some(stage) = stage {
+                stage.dim.clone_from(&dim.id);
                 stage.x = o.x;
                 stage.y = o.y;
             }

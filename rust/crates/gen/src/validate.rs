@@ -110,7 +110,17 @@ pub fn run_lints(g: &LogicGraph, items: &Items, sol: &Solution, npcs: &[Npc], tr
     let loc_name: HashMap<LocId, String> = g.locs.iter().map(|l| (l.id.clone(), l.name.clone())).collect();
     let name_of = |id: &str| loc_name.get(id).cloned().unwrap_or_else(|| "undefined".into());
     // (floors of one building count as one place: its entrance hall refills whatever it makes you spend)
-    let loc_dim: HashMap<LocId, String> = g.locs.iter().map(|l| (l.id.clone(), strip_floor(&l.dim).to_owned())).collect();
+    let mut loc_dim: HashMap<LocId, String> = g.locs.iter().map(|l| (l.id.clone(), strip_floor(&l.dim).to_owned())).collect();
+    fn dungeon_locations(node: &HNode, groups: &mut HashMap<LocId, String>) {
+        if node.meta.place_kind.as_deref() == Some("dungeon") {
+            for room in &node.children {
+                for loc in &room.locs { groups.insert(loc.clone(), node.id.clone()); }
+            }
+        } else {
+            for child in &node.children { dungeon_locations(child, groups); }
+        }
+    }
+    dungeon_locations(tree, &mut loc_dim);
     let sphere = |id: &str| sol.loc_sphere.get(id).map(|&s| s as f64);
 
     add("solvable", "Goal reachable from the start", if sol.ok { vec![] } else { vec!["goal item never collected".into()] }, format!("{} spheres", sol.spheres.len()));

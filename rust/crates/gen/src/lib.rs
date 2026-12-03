@@ -2,6 +2,7 @@
 
 pub mod blueprint;
 pub mod dungeon;
+mod dungeon_rooms;
 pub mod encode;
 pub mod encode_tiles;
 pub mod index;

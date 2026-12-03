@@ -184,7 +184,7 @@ impl MapView {
         }
         let mut tt = Cam { x: x + 0.5, y: y + 0.5 - st.tile_elev_y(x, y), s: zoom.unwrap_or_else(|| st.cam.s.max(32.0)) };
         st.clamp_cam(&mut tt);
-        if st.reduced {
+        if st.reduced || st.in_room() {
             st.cam = tt;
             st.target = None;
         } else {
@@ -286,6 +286,19 @@ impl MapView {
         self.focus(to.0, to.1, None);
     }
 
+    pub(crate) fn arrive_at_door(&self, x: f64, y: f64) {
+        use crate::map_state::{PlayerFlight, Travel};
+        use pcore::types::Dir;
+        let mut st = self.0.st.borrow_mut();
+        let Some(d) = st.dim().filter(|d| d.is_dungeon_room()) else { return };
+        let Some(dir) = d.objects.iter().find(|o| o.x == x && o.y == y && o.to.is_some()).and_then(|o| o.dir) else { return };
+        let (dx, dy) = match dir { Dir::W => (1., 0.), Dir::E => (-1., 0.), Dir::N => (0., 1.), Dir::S => (0., -1.) };
+        let to = (x + dx, y + dy);
+        st.flight = Some(PlayerFlight { from: (x, y), to, travel: Travel::Door, start: st.t });
+        drop(st);
+        self.focus(to.0, to.1, None);
+    }
+
     pub fn fit_all(&self) {
         let i = &self.0;
         let mut st = i.st.borrow_mut();
@@ -320,7 +333,7 @@ impl MapView {
             i.sync_gl_canvas();
             let mut st = i.st.borrow_mut();
             if st.dim.is_some() {
-                st.min_s = st.fit_scale() * 0.3;
+                st.min_s = st.minimum_scale();
                 if was_fit {
                     let (x0, x1, y0, y1) = st.world_bounds();
                     st.cam.x = (x0 + x1) / 2.0;

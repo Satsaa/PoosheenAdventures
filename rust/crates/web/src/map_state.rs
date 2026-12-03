@@ -138,6 +138,7 @@ pub(crate) enum AimPick {
 
 #[derive(PartialEq)]
 pub(crate) enum Travel {
+    Door,
     Aimed(Crossing),
     Waterfall(Vec<(f64, f64)>),
 }
@@ -234,12 +235,19 @@ impl St {
     /// `{ x0, x1, y0, y1 }`
     pub fn world_bounds(&self) -> (f64, f64, f64, f64) {
         let (Some(d), Some(lay)) = (self.dim(), self.lay.as_ref()) else { return (0.0, 1.0, 0.0, 1.0) };
+        if d.is_dungeon_room() { return (0.0, d.w as f64, 0.0, d.h as f64); }
         (0.0, d.w as f64, -lay.top / 16.0 + 0.4, d.h as f64 + (self.max_lift_t() - self.void_lift_t()) * 0.6 + 0.2)
     }
     pub fn fit_scale(&self) -> f64 {
         let (x0, x1, y0, y1) = self.world_bounds();
-        let pad = 24.0;
+        let pad = if self.in_room() { 0.0 } else { 24.0 };
         ((self.w - pad * 2.0) / (x1 - x0)).min((self.hh - pad * 2.0) / (y1 - y0)).max(1.0)
+    }
+    pub fn in_room(&self) -> bool {
+        self.dim().is_some_and(Dimension::is_dungeon_room)
+    }
+    pub fn minimum_scale(&self) -> f64 {
+        self.fit_scale() * if self.in_room() { 1.0 } else { 0.3 }
     }
     pub fn max_s(&self) -> f64 {
         MAX_ZOOM.max(self.min_s * 1.5)
@@ -258,6 +266,11 @@ impl St {
         c.s = clamp(c.s, self.min_s, self.max_s());
         // the world may cover as little as ~10% of the view: the centre can go 80% of a half-view past each edge
         let (hw, hh) = (self.w / 2.0 / c.s, self.hh / 2.0 / c.s);
+        if self.in_room() {
+            c.x = room_axis(c.x, x0, x1, hw);
+            c.y = room_axis(c.y, y0, y1, hh);
+            return;
+        }
         c.x = clamp(c.x, x0 - hw * 0.8, x1 + hw * 0.8);
         c.y = clamp(c.y, y0 - hh * 0.8, y1 + hh * 0.8);
     }
@@ -372,5 +385,26 @@ impl St {
         let m = self.int_div();
         let n2 = m.max((n / m + 0.5).floor() * m);
         clamp((n2 * 16.0) / self.dpr, self.min_s, self.max_s().max((m * 16.0) / self.dpr))
+    }
+}
+
+/// Show the player as centrally as the room edges allow. Letterbox the shorter axis.
+fn room_axis(player: f64, start: f64, end: f64, half_view: f64) -> f64 {
+    if half_view * 2.0 >= end - start {
+        (start + end) / 2.0
+    } else {
+        player.clamp(start + half_view, end - half_view)
+    }
+}
+
+#[cfg(test)]
+mod room_camera {
+    use super::*;
+    #[test]
+    fn stays_inside_room_or_centres_spare_space() {
+        assert_eq!(room_axis(0., 0., 12., 3.), 3.);
+        assert_eq!(room_axis(11., 0., 12., 3.), 9.);
+        assert_eq!(room_axis(7., 0., 12., 3.), 7.);
+        assert_eq!(room_axis(1., 0., 12., 9.), 6.);
     }
 }

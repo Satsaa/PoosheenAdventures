@@ -266,6 +266,17 @@ impl App {
             tab(&d.id, &d.name, "");
         }
         let Some(group) = group.filter(|g| !g.is_empty()) else { return };
+        if let Some(room) = world.dims.iter().find(|d| d.id == *self.dim_id.borrow() && d.is_dungeon_room()) {
+            let b = doc().create_element("button").expect("floor tab");
+            let _ = b.set_attribute("type", "button");
+            let _ = b.set_attribute("role", "tab");
+            let _ = b.set_attribute("data-room", "");
+            let _ = b.set_attribute("data-dim", &room.id);
+            dom::set_text(&b, room.floor.as_deref().unwrap_or("Dungeon"));
+            let _ = b.set_attribute("title", &room.name);
+            let _ = tabs.append_with_node_1(&b);
+            return;
+        }
         // upper floors first, like the stacked worlds: 3F, 2F, 1F, B1, B2
         let num = |s: &str| js_sys::Number::from(JsValue::from_str(s)).value_of();
         let level = |f: &str| if let Some(r) = f.strip_prefix('B') { -num(r) } else { num(&f.replacen('F', "", 1)) };
@@ -283,8 +294,13 @@ impl App {
         self.hide_info();
         *self.dim_id.borrow_mut() = id.to_string();
         let tabs = el("dimTabs");
-        if tabs.dataset().get("group").unwrap_or_default() != dim.group.clone().unwrap_or_default() {
+        let room_tab = tabs.query_selector("[data-room]").ok().flatten();
+        if tabs.dataset().get("group").unwrap_or_default() != dim.group.clone().unwrap_or_default() || dim.is_dungeon_room() != room_tab.is_some() {
             self.build_dim_tabs(dim.group.as_deref());
+        } else if let Some(b) = room_tab {
+            let _ = b.set_attribute("data-dim", &dim.id);
+            let _ = b.set_attribute("title", &dim.name);
+            dom::set_text(&b, dim.floor.as_deref().unwrap_or("Dungeon"));
         }
         self.map.set_dimension(id);
         if let Some((x, y, s)) = at {
@@ -328,6 +344,7 @@ impl App {
         el("gained").set_inner_html(&if names.is_empty() { "Nothing new to pick up".into() } else { format!("Found: {}", names.join(", ")) });
         self.push_state();
         self.update_hookshot();
+        self.update_room_door();
         self.panels().set_state(state);
         self.summarise();
     }
@@ -354,6 +371,18 @@ impl App {
                 }
             }
         }
+    }
+
+    fn update_room_door(&self) {
+        use crate::ui::shared::{req_status, Status};
+        let Ok(Some(button)) = self.info.query_selector(".go[data-room-edge]") else { return };
+        let id = button.get_attribute("data-room-edge").unwrap_or_default();
+        let world = self.world();
+        let Some(edge) = world.graph.edges.iter().find(|e| e.id == id) else { return };
+        let state = self.state();
+        let locked = edge.lock.is_some() && !state.done.contains(&format!("g.{id}"));
+        let enabled = !locked && req_status(&world, &state, &edge.req) == Status::Open;
+        button.unchecked_ref::<web_sys::HtmlButtonElement>().set_disabled(!enabled);
     }
 
     pub(crate) fn show_info(&self, o: &MapObject) {
@@ -401,6 +430,10 @@ impl App {
             "<button type=\"button\" class=\"btn small primary go\">Burrow into flower</button>"
         } else if o.to.is_some() && render::water::is_waterfall(o) {
             "<button type=\"button\" class=\"btn small primary go\">Descend waterfall</button>"
+        } else if o.to.is_some() && o.style.as_deref() == Some("stairs-up") {
+            "<button type=\"button\" class=\"btn small primary go\">Go upstairs</button>"
+        } else if o.to.is_some() && o.style.as_deref() == Some("stairs-down") {
+            "<button type=\"button\" class=\"btn small primary go\">Go downstairs</button>"
         } else if o.to.is_some() { "<button type=\"button\" class=\"btn small primary go\">Go through</button>" } else { "" };
         let origin = flower.then(|| self.map.player_hook_origin((o.x, o.y))).flatten();
         let hook = if origin.is_some() {
@@ -440,12 +473,21 @@ impl App {
         }
         if let (false, Ok(Some(b)), Some(to)) = (flower, self.info.query_selector(".go"), o.to.clone()) {
             let me = self.me.clone();
+            if (o.id.starts_with("door.") || o.id.starts_with("v.")) && world.dims.iter().any(|d| d.id == *self.dim_id.borrow() && d.is_dungeon_room()) {
+                if let Some(id) = &o.edge_id {
+                    let _ = b.set_attribute("data-room-edge", id);
+                    self.update_room_door();
+                }
+            }
             let fall = render::water::is_waterfall(o).then_some((o.x, o.y));
             dom::listen(&b, "click", move |_| {
                 let Some(a) = me.upgrade() else { return };
                 a.hide_info();
                 if let Some(from) = fall { a.map.descend_waterfall(from, (to.x, to.y)); }
-                else { a.show_dim(&to.dim, Some((to.x, to.y, None))); }
+                else {
+                    a.show_dim(&to.dim, Some((to.x, to.y, None)));
+                    a.map.arrive_at_door(to.x, to.y);
+                }
             });
         }
         let dim_id = self.dim_id.borrow().clone();

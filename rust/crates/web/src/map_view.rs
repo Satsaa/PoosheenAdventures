@@ -165,6 +165,7 @@ impl Inner {
                     }
                 }
             }
+            if st.in_room() { st.clamp_own_cam(); }
             drop(st);
             self.render(dt);
         }
@@ -253,6 +254,9 @@ impl Inner {
         let d = &world.dims[di];
         st.dim = Some(di);
         st.flight = None;
+        st.aim = None;
+        st.mouse = None;
+        st.hover_tile = None;
         st.ensure_meta(d);
         let m = &st.metas[&d.id];
         st.lay = Some(layout(d, &m.ve, m.void_elev));
@@ -276,7 +280,7 @@ impl Inner {
         st.hits.clear();
         st.fog_dirty = true;
         st.mask_dirty = true;
-        st.min_s = st.fit_scale() * 0.3;
+        st.min_s = st.minimum_scale();
         match how {
             "keep" => {
                 if let Some(t) = st.target {

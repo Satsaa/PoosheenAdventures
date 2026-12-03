@@ -68,6 +68,9 @@ impl Inner {
         let done = st.state.done.contains(&o.id);
         let sub = match o.kind {
             ObjKind::Gate => format!("{}{}", gate_str(o.gate), if done { " · cleared" } else { "" }),
+            ObjKind::Entrance if o.style.as_deref() == Some("room-door") => "Door".into(),
+            ObjKind::Entrance if o.style.as_deref() == Some("stairs-up") => "Upstairs".into(),
+            ObjKind::Entrance if o.style.as_deref() == Some("stairs-down") => "Downstairs".into(),
             ObjKind::Entrance => o.style.clone().filter(|s| !s.is_empty()).unwrap_or_else(|| "entrance".into()),
             ObjKind::Chest if done => "opened".into(),
             k => kind_str(k).into(),

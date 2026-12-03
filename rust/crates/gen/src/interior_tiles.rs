@@ -1,8 +1,6 @@
 //! Port of `demo/src/gen/interiorTiles.ts`.
-//! Interiors. Rooms sit on a grid of cells, but the grid is uneven (every column and row has its
-//! own size), neighbouring rooms share one wall, a room may be inset so its walls are thicker,
-//! doors become short tunnels, open doorways become wide arches, and rooms get features. The
-//! logic graph is unchanged: one zone per room, one gate per edge, all verified afterwards.
+//! Dungeon rooms share a floor plan. Their aligned thresholds become paired portals before
+//! each room is cropped into its own map. Other interiors retain their walkable passages.
 
 use pcore::types::PlaceStyle;
 use indexmap::IndexMap;
@@ -19,6 +17,7 @@ use crate::tile_util::{flight_depth, lay_flight};
 
 pub struct InteriorTiles {
     pub dim: Dimension,
+    pub(crate) rects: Vec<Rect>,
     /** tile of the way out, inside the entry room (floors without a way out to the world: -1, -1) */
     pub exit: Xy,
     /** further ways out (a tunnel's other mouth): edge id -> tile inside the room it is in */
@@ -30,11 +29,11 @@ pub struct InteriorTiles {
 }
 
 #[derive(Clone, Copy)]
-struct Rect {
-    x0: i64,
-    y0: i64,
-    x1: i64,
-    y1: i64,
+pub(crate) struct Rect {
+    pub(crate) x0: i64,
+    pub(crate) y0: i64,
+    pub(crate) x1: i64,
+    pub(crate) y1: i64,
 }
 
 impl Rect {
@@ -46,16 +45,7 @@ impl Rect {
     }
 }
 
-/// One walkable lane through a shared wall, from the left or upper room toward its neighbour.
-struct Passage {
-    rooms: [usize; 2],
-    mouths: [usize; 2],
-    forward: (i64, i64),
-}
-
-/// A level dungeon corridor needs a face on each side, a tile of top, and room for door jambs.
-/// Its sunken chambers use the same grid on every storey. A climbing tunnel needs extra space
-/// for the step between room walls.
+/// The shared grid keeps opposite doors aligned across rooms and across storeys.
 fn wall_thickness(bp: &InteriorBP) -> i64 {
     let (lo, hi) = elev_range(bp);
     let span = (hi - lo) as i64 + i64::from(bp.style != PlaceStyle::Dungeon && bp.heights == Some(true));
@@ -109,7 +99,30 @@ impl Build<'_> {
         self.dim.deco[i] = D::NONE;
     }
     fn elev_of(&self, ri: usize) -> f64 {
-        self.bp.rooms[ri].elev.unwrap_or(0.0)
+        // Reserve level zero for the floor of a chamber with a raised ledge.
+        self.bp.rooms[ri].elev.unwrap_or(0.0) + f64::from(self.bp.style == PlaceStyle::Dungeon)
+    }
+    fn threshold(&mut self, ri: usize, x: i64, y: i64, dir: Dir) {
+        let i = self.at(x, y);
+        self.floor(i, self.elev_of(ri));
+        self.dim.region[i] = ri as i16;
+        let inward = match dir { Dir::E => -1, Dir::W => 1, Dir::N => self.w, Dir::S => -self.w };
+        for step in 0..=2 { self.taken.insert(i as i64 + step * inward); }
+    }
+
+    fn free_threshold(&mut self, ri: usize, rect: Rect, dir: Dir) -> (i64, i64) {
+        let horizontal_wall = matches!(dir, Dir::S | Dir::N);
+        let (lo, hi) = if horizontal_wall { (rect.x0, rect.x1) } else { (rect.y0, rect.y1) };
+        let point = |k| match dir {
+            Dir::E => (rect.x1+1, k), Dir::W => (rect.x0-1, k),
+            Dir::N => (k, rect.y0-1), Dir::S => (k, rect.y1+1),
+        };
+        let (x, y) = (lo..=hi).filter(|&k| {
+            let (x,y) = point(k);
+            !self.taken.contains(&(y*self.w + x))
+        }).min_by_key(|&k| (2*k-lo-hi).abs()).map(point).expect("free room threshold");
+        self.threshold(ri, x, y, dir);
+        (x,y)
     }
     fn free(&self, i: usize) -> bool {
         self.dim.solid[i] == 0 && !self.taken.contains(&(i as i64))
@@ -197,9 +210,8 @@ pub fn realise_interior(bp: &InteriorBP, seed: u32) -> InteriorTiles {
         rects.push(rect);
     }
 
-    // 3. doors: a tunnel from room to room through whatever wall lies between. Open doorways are
-    //    wide arches; anything gated is one tile wide so the gate fills it.
-    let mut passages = Vec::new();
+    // 3. Align thresholds on the shared wall. Cave passages still run between the mouths.
+
     for d in &bp.doors {
         let (a_, b_) = (rects[d.a], rects[d.b]);
         let (ca, cb) = (bp.rooms[d.a].cell, bp.rooms[d.b].cell);
@@ -208,6 +220,28 @@ pub fn realise_interior(bp: &InteriorBP, seed: u32) -> InteriorTiles {
         let (p, q) = if a_first { (a_, b_) } else { (b_, a_) }; // P is left / above
         let lo = if horizontal { p.y0.max(q.y0) } else { p.x0.max(q.x0) };
         let hi = if horizontal { p.y1.min(q.y1) } else { p.x1.min(q.x1) };
+        if bp.style == PlaceStyle::Dungeon {
+            let c = (lo + hi) / 2;
+            let (left, right) = if a_first { (d.a, d.b) } else { (d.b, d.a) };
+            let (first, last) = if horizontal {
+                ((p.x1 + 1, c, Dir::E), (q.x0 - 1, c, Dir::W))
+            } else {
+                ((c, p.y1 + 1, Dir::S), (c, q.y0 - 1, Dir::N))
+            };
+            for (ri, (x, y, dir), (tx, ty, _)) in [(left, first, last), (right, last, first)] {
+                b.threshold(ri, x, y, dir);
+                let label = if d.gate == GateKind::Open { "Doorway" } else { &d.label };
+                let mut o = map_obj(format!("door.{}.{ri}", d.edge_id), ObjKind::Entrance, x as usize, y as usize, label);
+                o.dir = Some(dir);
+                o.gate = Some(d.gate);
+                o.req = Some(d.req.clone());
+                o.edge_id = Some(d.edge_id.clone());
+                o.style = Some("room-door".into());
+                o.to = Some(DimPos { dim: bp.id.clone(), x: tx as f64, y: ty as f64 });
+                b.dim.objects.push(o);
+            }
+            continue;
+        }
         // (a passage that changes height is one flight of stairs wide)
         let level = b.elev_of(d.a) == b.elev_of(d.b);
         let width = if d.gate == GateKind::Open && level { i64::from(rng.range(2, 3)).min(hi - lo + 1) } else { 1 };
@@ -225,9 +259,7 @@ pub fn realise_interior(bp: &InteriorBP, seed: u32) -> InteriorTiles {
             d.a
         }]
         .cell;
-        let flat_dungeon = bp.style == PlaceStyle::Dungeon && level;
-        let gate_offset = if flat_dungeon { WT / 2 } else { 1 };
-        let line = if horizontal { col_x[qc % gw] - gate_offset } else { row_y[qc / gw] - gate_offset };
+        let line = if horizontal { col_x[qc % gw] - 1 } else { row_y[qc / gw] - 1 };
         // rooms at different heights: a flight of stairs in the wall right before the gate, as deep as
         // the face of that step, with wall on both sides of it all the way
         let e_p = b.elev_of(if a_first { d.a } else { d.b });
@@ -242,9 +274,6 @@ pub fn realise_interior(bp: &InteriorBP, seed: u32) -> InteriorTiles {
             let c = first + k;
             let from = if horizontal { p.x1 + 1 } else { p.y1 + 1 };
             let to = if horizontal { q.x0 - 1 } else { q.y0 - 1 };
-            let mouth = |s| if horizontal { b.at(s, c) } else { b.at(c, s) };
-            let (left, right) = if a_first { (d.a, d.b) } else { (d.b, d.a) };
-            passages.push(Passage { rooms: [left, right], mouths: [mouth(from), mouth(to)], forward: fwd });
             for s in from..=to {
                 let i = if horizontal { b.at(s, c) } else { b.at(c, s) };
                 b.floor(i, if s < split { e_p } else { e_q });
@@ -281,6 +310,10 @@ pub fn realise_interior(bp: &InteriorBP, seed: u32) -> InteriorTiles {
     let way_out = |b: &mut Build, ri: usize| -> Xy {
         let r = rects[ri];
         let (x, y) = ((r.x0 + r.x1) >> 1, r.y1);
+        if bp.style == PlaceStyle::Dungeon {
+            let (x, y) = b.free_threshold(ri, r, Dir::S);
+            return Xy { x: x as f64, y: y as f64 };
+        }
         b.taken.insert(y * w + x);
         b.taken.insert((y - 1) * w + x);
         // the doorway: a gap through the whole south wall, at floor level (not walkable: the door object leads out)
@@ -292,24 +325,27 @@ pub fn realise_interior(bp: &InteriorBP, seed: u32) -> InteriorTiles {
         }
         Xy { x: x as f64, y: y as f64 }
     };
-    let mut exit = if truthy(bp.floor) { Xy { x: -1.0, y: -1.0 } } else { way_out(&mut b, bp.entry_room) };
+    let exit = if truthy(bp.floor) { Xy { x: -1.0, y: -1.0 } } else { way_out(&mut b, bp.entry_room) };
     let mut exits: IndexMap<String, Xy> = IndexMap::new();
     for x in bp.exits.as_deref().unwrap_or(&[]) {
         let at = way_out(&mut b, x.room);
         exits.insert(x.edge_id.clone(), at);
     }
 
-    // 4b. stairs to the floor above or below: at the middle of the cell, which every floor shares
+    // 4b. Floor-changing doors use an available threshold in the same planned cell on both storeys.
     for sb in stairs {
         let cell = bp.rooms[sb.room].cell;
         let (cx, cy) = (cell % gw, cell / gw);
         let side = if sb.slot != 0.0 { 1 } else { -1 };
         let x = col_x[cx] + (col_w[cx] >> 1) + side;
         let y = row_y[cy] + (row_h[cy] >> 1);
+        let dir = if side > 0 { Dir::E } else { Dir::W };
+        let (x, y) = if bp.style == PlaceStyle::Dungeon { b.free_threshold(sb.room, rects[sb.room], dir) } else { (x, y) };
         for (xx, yy) in [(x, y), (x, y - 1), (x, y + 1), (x + side, y)] {
             b.taken.insert(yy * w + xx);
         }
         let mut o = map_obj(format!("v.{}", sb.edge_id), ObjKind::Entrance, x as usize, y as usize, sb.label.clone());
+        if bp.style == PlaceStyle::Dungeon { o.dir = Some(dir); }
         o.style = Some(if sb.up { "stairs-up" } else { "stairs-down" }.into());
         o.edge_id = Some(sb.edge_id.clone());
         o.gate = if sb.gate == GateKind::Open { None } else { Some(sb.gate) };
@@ -430,77 +466,38 @@ pub fn realise_interior(bp: &InteriorBP, seed: u32) -> InteriorTiles {
         }
     }
     let dungeon_floor = (bp.style == PlaceStyle::Dungeon).then(|| {
-        let lift = sink_chambers(&mut b, &rects, &passages, &mut exit, &mut exits);
-        elev_range(bp).0 as i8 + lift
+        for (ri, rect) in rects.iter().enumerate() {
+            let base = b.elev_of(ri) as i8;
+            if rect.tiles(b.dim.w).any(|i| b.dim.ground[i] != st.wall && b.dim.elev[i] > base) {
+                b.dim.regions[ri].elev -= 1.0;
+                for i in rect.tiles(b.dim.w) { b.dim.elev[i] -= 1; }
+            }
+        }
+        // Every threshold is part of its own chamber, including the exterior way out.
+        for i in 0..b.dim.ground.len() {
+            let ri = b.dim.region[i];
+            if ri < 0 || b.dim.ground[i] == st.wall { continue; }
+            let r = rects[ri as usize];
+            let (x, y) = ((i % b.dim.w) as i64, (i / b.dim.w) as i64);
+            if x < r.x0 || x > r.x1 || y < r.y0 || y > r.y1 {
+                b.dim.elev[i] = b.dim.regions[ri as usize].elev as i8;
+            }
+        }
+        for o in &mut b.dim.objects {
+            if o.style.as_deref() != Some("room-door") { continue; }
+            let to = o.to.as_ref().unwrap();
+            let rise = b.dim.elev[to.y as usize * w as usize + to.x as usize] -
+                b.dim.elev[o.y as usize * w as usize + o.x as usize];
+            if rise != 0 {
+                let direction = if rise > 0 { "up" } else { "down" };
+                o.label = format!("{} · stairs {direction}", o.label);
+                o.style = Some(format!("stairs-{direction}"));
+            }
+        }
+        elev_range(bp).0 as i8 + 1
     });
     rest_walls(&mut b.dim, st.wall, dungeon_floor);
-    InteriorTiles { dim: b.dim, exit, exits, barriers, anchors }
-}
-
-/// A chamber with an upper shelf needs extra headroom. Drop its floor by the rise of
-/// the shelf, keeping the shelf level with the corridor and a staircase at each entrance.
-fn sink_chambers(b: &mut Build, rects: &[Rect], passages: &[Passage], exit: &mut Xy, exits: &mut IndexMap<String, Xy>) -> i8 {
-    let depths: Vec<i8> = rects.iter().enumerate().map(|(ri, r)| {
-        let base = b.elev_of(ri) as i8;
-        r.tiles(b.dim.w).filter(|&i| b.dim.ground[i] != b.st.wall)
-            .map(|i| b.dim.elev[i] - base).max().unwrap_or(0).max(0)
-    }).collect();
-    let lift = depths.iter().copied().max().unwrap_or(0);
-    if lift == 0 {
-        return 0;
-    }
-    // Heights are relative to the lowest floor. Lift the corridors to leave room below them.
-    for e in b.dim.elev.iter_mut() {
-        *e += lift;
-    }
-    for (ri, &depth) in depths.iter().enumerate() {
-        b.dim.regions[ri].elev += f64::from(lift - depth);
-        if depth == 0 {
-            continue;
-        }
-        for i in rects[ri].tiles(b.dim.w) {
-            b.dim.elev[i] -= depth;
-        }
-    }
-    // A passage joining two sunken rooms descends with both. Keeping a raised strip of
-    // corridor between equal floors would create two unnecessary flights and thin jambs.
-    for p in passages {
-        let [a, c] = p.rooms;
-        let shared = depths[a].min(depths[c]);
-        let (dx, dy) = p.forward;
-        if shared > 0 {
-            let stride = (dx + dy * b.w) as usize;
-            for i in (p.mouths[0]..=p.mouths[1]).step_by(stride) {
-                b.dim.elev[i] -= shared;
-            }
-        }
-        for (room, foot, up) in [(a, p.mouths[0], (dx, dy)), (c, p.mouths[1], (-dx, -dy))] {
-            let descent = depths[room] - shared;
-            if descent > 0 {
-                let top = b.elev_of(room) + f64::from(lift - shared);
-                lay_flight(&mut b.dim, foot, up, f64::from(descent), top);
-            }
-        }
-    }
-    // Outside entrances spawn on a level landing at the head of the same descent.
-    let bp = b.bp;
-    let mut landing = |door: &mut Xy, room: usize| {
-        if depths[room] > 0 {
-            let top = b.elev_of(room) + f64::from(lift);
-            let foot = b.at(door.x as i64, door.y as i64 + 1);
-            let tiles = lay_flight(&mut b.dim, foot, (0, 1), f64::from(depths[room]), top);
-            door.y += (tiles.len() + 1) as f64;
-            let head = b.at(door.x as i64, door.y as i64);
-            b.floor(head, top);
-        }
-    };
-    if !truthy(bp.floor) {
-        landing(exit, bp.entry_room);
-    }
-    for other in bp.exits.as_deref().unwrap_or(&[]) {
-        landing(exits.get_mut(&other.edge_id).unwrap(), other.room);
-    }
-    lift
+    InteriorTiles { dim: b.dim, exit, exits, barriers, anchors, rects }
 }
 
 /// Sets the height of every wall tile: one level above the floors it faces. A floor's wall reaches
@@ -583,8 +580,9 @@ fn room_feature(b: &mut Build, rng: &mut Rng, ri: usize, r: Rect, dungeon: bool,
             return;
         }
     }
-    const KINDS: [&str; 7] = ["plain", "pillars", "pool", "pit", "corners", "rows", "ledge"];
+    const KINDS: [&str; 8] = ["notch", "plain", "pillars", "pool", "pit", "corners", "rows", "ledge"];
     let kind = *rng.weighted(&KINDS, |&k| match k {
+        "notch" => if bp.style == PlaceStyle::Dungeon && rw >= 6 && rh >= 5 { 5.0 } else { 0.0 },
         "plain" => 2.0,
         "pillars" => 3.0,
         "rows" => {
@@ -703,6 +701,19 @@ fn room_feature(b: &mut Build, rng: &mut Rng, ri: usize, r: Rect, dungeon: bool,
                 lay_flight(&mut b.dim, foot_i, (0, -1), 1.0, e + 1.0);
                 b.taken.insert((edge - 1) * b.w + sx);
                 b.taken.insert((foot + 1) * b.w + sx);
+            }
+        }
+        "notch" => {
+            // One or two corner cutouts leave an L or a T, with straight walls at the recess.
+            let (cx, sx) = if rng.chance(0.5) { (r.x0, 1) } else { (r.x1, -1) };
+            let (cy, sy) = if rng.chance(0.5) { (r.y0, 1) } else { (r.y1, -1) };
+            let ends = if rng.chance(0.35) { 2 } else { 1 };
+            for end in 0..ends {
+                let (x, dx) = if end == 0 { (cx, sx) } else { (r.x0 + r.x1 - cx, -sx) };
+                let cells: Vec<_> = (0..rh/2).flat_map(|j| (0..rw/3).map(move |k| (x+dx*k, cy+sy*j))).map(|(x,y)| b.at(x,y)).collect();
+                if cells.iter().all(|&i| b.free(i)) {
+                    for i in cells { b.wall(i, b.elev_of(ri)); }
+                }
             }
         }
         "corners" => {

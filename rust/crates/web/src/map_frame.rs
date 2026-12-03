@@ -208,6 +208,7 @@ impl Inner {
         } else if let Some(flight) = &st.flight {
             use crate::map_state::{Crossing, Travel};
             let (duration, height) = match &flight.travel {
+                Travel::Door => (0.18, 0.0),
                 Travel::Aimed(Crossing::Flower) => (0.75, 1.0),
                 Travel::Aimed(Crossing::Hookshot) => (0.35, 0.0),
                 Travel::Waterfall(path) => ((path.len() as f64 * 0.10).clamp(0.35, 1.8), 0.0),
@@ -227,7 +228,7 @@ impl Inner {
             let tile = if matches!(flight.travel, Travel::Waterfall(_)) { y.round() * d.w as f64 + x.round() } else { flight.to.1 * d.w as f64 + flight.to.0 };
             actors.push(Actor {
                 kind: CreatureId::Hero.name().into(), x, y: y - height * 4.0 * u * (1.0 - u),
-                tile, dir, clip: Clip::Idle, at: st.t,
+                tile, dir, clip: if flight.travel == Travel::Door && u < 1.0 { Clip::Walk } else { Clip::Idle }, at: st.t,
                 tint: [1.0; 3], e: 1.0, alpha: if flight.travel == Travel::Aimed(Crossing::Hookshot) { 1.0 - u.powi(6) } else { 1.0 },
             });
         }

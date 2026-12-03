@@ -255,7 +255,11 @@ pub fn object_key(o: &MapObject, done: bool, sheet: &dyn FrameSet, dim: Option<&
     let has = |k: &str| sheet.has(k);
     let side = o.dir == Some(Dir::E) || o.dir == Some(Dir::W);
     let style = o.style.as_deref().unwrap_or("");
-    let mut k: String = match o.kind {
+    // A portal keeps its traversal destination while using the ordinary directional gate art.
+    let room_gate = o.kind == ObjKind::Entrance && (style == "room-door" ||
+        ((o.id.starts_with("door.") || o.id.starts_with("v.")) && o.gate.is_some_and(|g| g != GateKind::Open) && !done));
+    let kind = if room_gate { ObjKind::Gate } else { o.kind };
+    let mut k: String = match kind {
         ObjKind::Chest => "o:chest".into(),
         ObjKind::Npc => "o:npc".into(),
         ObjKind::Boss => "o:boss".into(),
