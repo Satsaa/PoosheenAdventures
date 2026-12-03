@@ -95,7 +95,12 @@ pub fn build_stack(ctx: &mut Ctx, spec: StackSpec) -> Result<usize, String> {
         let small_island = island && !screens.iter().any(|&sc| {
             sc % part.gw + 1 < part.gw && [sc + 1, sc + part.gw, sc + part.gw + 1].iter().all(|j| screens.contains(j))
         });
-        let barren = nreg > 1 && (part.regions[idx].len() <= 1 || small_island);
+        // A native region can span screens yet be a thin shore round its ponds or a strip between
+        // cliffs: what it can hold is the ground the tile pass leaves it, not its screens.
+        let thin = kind == DimKind::Overworld
+            && idx != entry_region
+            && ctx.landscape.as_ref().is_some_and(|t| t.room[idx] < crate::landscape::playable::PLACE_ROOM);
+        let barren = nreg > 1 && (part.regions[idx].len() <= 1 || small_island || thin);
         ctx.stacks[si].regions.push(RegionBP { id, idx, stack: si, biome: th.biome, elev: th.elev, name: th.name, color: th.color, hnode: node, feats: vec![], barren, blocky: None });
     }
     let rid = |i: usize| RegionId { stack: si, idx: i };

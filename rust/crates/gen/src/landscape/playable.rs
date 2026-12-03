@@ -31,6 +31,8 @@ pub struct PlayableTerrain {
     pub region_types: Vec<BiomeId>,
     pub levels: Vec<i8>,
     pub yards: Vec<Option<(usize, usize, usize)>>,
+    /// per region, the walkable ground the tile pass leaves it to place things on (see `room_in`)
+    pub room: Vec<usize>,
     pub tunnels: HashSet<(usize, usize)>,
     pub sea: Sea,
     pub island_routes: Vec<(usize, usize, usize)>,
@@ -166,38 +168,60 @@ impl PlayableTerrain {
             roots.push(sizes.iter().enumerate().max_by_key(|(_, n)| *n).unwrap().0 as u32);
         }
         roots.sort_unstable_by_key(|&id| std::cmp::Reverse(sizes[id as usize]));
-        let by_id: HashMap<_, _> = roots.iter().enumerate().map(|(i, &r)| (r, i as i16)).collect();
-        let region_types = roots.iter().map(|&r| types[r as usize].unwrap_or(BiomeId::Plains)).collect();
         // Fold each small region whole into the playable neighbour it shares the longest border
         // with, so every boundary stays one the geography drew. It keeps its local biome material.
-        let mut assign: HashMap<u32, i16> = by_id.clone();
-        loop {
-            let mut contact = BTreeMap::<(u32, i16), usize>::new();
-            for i in (0..w * h).filter(|&i| water[i] == DRY && !assign.contains_key(&ids[i])) {
-                for j in adjacent(i, w, w * h) {
-                    if let Some(&r) = assign.get(&ids[j]).filter(|_| water[j] == DRY) {
-                        *contact.entry((ids[i], r)).or_default() += 1;
+        let fold = |roots: &[u32]| {
+            let by_id: HashMap<_, _> = roots.iter().enumerate().map(|(i, &r)| (r, i as i16)).collect();
+            let mut assign: HashMap<u32, i16> = by_id.clone();
+            loop {
+                let mut contact = BTreeMap::<(u32, i16), usize>::new();
+                for i in (0..w * h).filter(|&i| water[i] == DRY && !assign.contains_key(&ids[i])) {
+                    for j in adjacent(i, w, w * h) {
+                        if let Some(&r) = assign.get(&ids[j]).filter(|_| water[j] == DRY) {
+                            *contact.entry((ids[i], r)).or_default() += 1;
+                        }
                     }
                 }
-            }
-            if contact.is_empty() {
-                break;
-            }
-            let mut pick = BTreeMap::<u32, (usize, i16)>::new();
-            for (&(id, r), &n) in &contact {
-                let best = pick.entry(id).or_insert((n, r));
-                if n > best.0 {
-                    *best = (n, r);
+                if contact.is_empty() {
+                    break;
                 }
+                let mut pick = BTreeMap::<u32, (usize, i16)>::new();
+                for (&(id, r), &n) in &contact {
+                    let best = pick.entry(id).or_insert((n, r));
+                    if n > best.0 {
+                        *best = (n, r);
+                    }
+                }
+                assign.extend(pick.into_iter().map(|(id, (_, r))| (id, r)));
             }
-            assign.extend(pick.into_iter().map(|(id, (_, r))| (id, r)));
-        }
-        let owner: Vec<i16> = (0..w * h)
-            .map(|i| match assign.get(&ids[i]) {
-                Some(&r) if by_id.contains_key(&ids[i]) || water[i] == DRY => r,
-                _ => -1,
-            })
-            .collect();
+            let owner: Vec<i16> = (0..w * h)
+                .map(|i| match assign.get(&ids[i]) {
+                    Some(&r) if by_id.contains_key(&ids[i]) || water[i] == DRY => r,
+                    _ => -1,
+                })
+                .collect();
+            (by_id, owner)
+        };
+        // A region can be large and still hold nothing: a thin shore round its ponds, a strip between
+        // cliffs. One that has land neighbours folds into them like a small region, the thinnest
+        // first; one alone on its land stays, and holds nothing (see `regions`).
+        let (by_id, owner) = loop {
+            let (by_id, owner) = fold(&roots);
+            let thin = (0..roots.len())
+                .map(|r| (room_in(w, &owner, &water, &wall, r as i16, &|_| false), r))
+                .filter(|&(room, r)| {
+                    room < PLACE_ROOM
+                        && (0..w * h).any(|i| owner[i] == r as i16 && adjacent(i, w, w * h).any(|j| owner[j] >= 0 && owner[j] != r as i16 && water[j] == DRY))
+                })
+                .min();
+            match thin {
+                Some((_, r)) if roots.len() > 1 => {
+                    roots.remove(r);
+                }
+                _ => break (by_id, owner),
+            }
+        };
+        let region_types = roots.iter().map(|&r| types[r as usize].unwrap_or(BiomeId::Plains)).collect();
         let mut queue = VecDeque::new();
         // A castle needs a level yard and enough rock to support its walls.
         let mut square = vec![0usize; w * h];
@@ -218,15 +242,21 @@ impl PlayableTerrain {
                 best[r as usize] = (size, i);
             }
         }
+        let room: Vec<usize> = (0..roots.len()).map(|r| room_in(w, &owner, &water, &wall, r as i16, &|_| false)).collect();
         let yards = best
             .into_iter()
-            .map(|(size, i)| {
+            .enumerate()
+            .map(|(r, (size, i))| {
                 // Leave an approach outside the walls and room for a courtyard.
                 if size < 12 {
                     return None;
                 }
                 let side = (size - 2).min(36);
-                Some((i % w + 1 - (size + side) / 2, i / w + 1 - (size + side) / 2, side))
+                let yard = (i % w + 1 - (size + side) / 2, i / w + 1 - (size + side) / 2, side);
+                // The walls must leave the castle a place to hold its own things: a yard that cuts a
+                // small region into pockets makes no castle there.
+                let walls = castle_masonry(w, yard);
+                (room_in(w, &owner, &water, &wall, r as i16, &|i| walls.contains(&i)) >= CASTLE_ROOM).then_some(yard)
             })
             .collect();
         let mut cell = I16a(vec![-1; gw * gh]);
@@ -337,6 +367,7 @@ impl PlayableTerrain {
             cave_elev,
             cave_levels,
             yards,
+            room,
             owner,
             biome,
             elev,
@@ -351,6 +382,74 @@ impl PlayableTerrain {
             sea,
         }
     }
+}
+
+/// The least ground a castle keeps inside and around its walls, so that its yard, gate and payloads
+/// all find a place.
+pub const CASTLE_ROOM: usize = 80;
+/// The least ground a region needs before anything is placed in it: the tile pass's own minimum
+/// for an overworld region, with room for a gate on each side.
+pub const PLACE_ROOM: usize = 90;
+
+/// The tiles of a castle's walls around the yard `(x0, y0, side)`: one storey needs two faces with
+/// a full top between them, and the gate leaves a gap in the south wall.
+pub fn castle_masonry(w: usize, (x0, y0, side): (usize, usize, usize)) -> HashSet<usize> {
+    let side_wall = (side / 4).clamp(3, 4);
+    let end_wall = (side / 3).clamp(4, 6);
+    let mut tiles = HashSet::new();
+    for y in 0..side {
+        for x in 0..side {
+            if x >= side_wall && x + side_wall < side && y >= end_wall && y + end_wall < side {
+                continue;
+            }
+            if y + end_wall >= side && x.abs_diff(side / 2) < 2 {
+                continue;
+            }
+            tiles.insert((y0 + y) * w + x0 + x);
+        }
+    }
+    tiles
+}
+
+/// The largest piece of region `r` that is dry, not a cliff, clear of `blocked`, and not on its
+/// rim (the tile pass closes every tile beside another region, the sea or the map edge; standing
+/// water inside the land bounds the region without a rim): what can hold doors, people and items.
+pub fn room_in(w: usize, owner: &[i16], water: &[u8], wall: &[bool], r: i16, blocked: &dyn Fn(usize) -> bool) -> usize {
+    let n = owner.len();
+    let h = n / w;
+    let open = |i: usize| {
+        if owner[i] != r || water[i] != DRY || wall[i] || blocked(i) {
+            return false;
+        }
+        let (x, y) = (i % w, i / w);
+        if x == 0 || y == 0 || x + 1 == w || y + 1 == h {
+            return false;
+        }
+        [i - w - 1, i - w, i - w + 1, i - 1, i + 1, i + w - 1, i + w, i + w + 1]
+            .into_iter()
+            .all(|j| owner[j] == r || matches!(water[j], super::LAKE | super::RIVER))
+    };
+    let mut seen = vec![false; n];
+    let mut best = 0;
+    for start in 0..n {
+        if seen[start] || !open(start) {
+            continue;
+        }
+        seen[start] = true;
+        let mut stack = vec![start];
+        let mut size = 0;
+        while let Some(i) = stack.pop() {
+            size += 1;
+            for j in adjacent(i, w, n) {
+                if !seen[j] && open(j) {
+                    seen[j] = true;
+                    stack.push(j);
+                }
+            }
+        }
+        best = best.max(size);
+    }
+    best
 }
 
 /// A ferry can replace a tunnel when the destination is a genuine offshore
@@ -481,6 +580,34 @@ pub(crate) fn water_reaches(t: &PlayableTerrain, st: &mut crate::stack_base::ST)
 mod tests {
     use super::*;
     use pcore::settings::normalize_settings;
+
+    #[test]
+    fn every_region_and_castle_keeps_room_to_hold_its_places() {
+        pcore::settings::use_small_defaults();
+        let cases = [
+            canon::serde_json::json!({"coastFromSeed": false, "landlocked": 0}),
+            canon::serde_json::json!({"coastFromSeed": false, "landlocked": 0, "oceanSize": 8, "islands": 8, "islandSize": 5, "outcrops": 12}),
+        ];
+        for settings in &cases {
+            let settings = normalize_settings(Some(settings));
+            for k in 0..24 {
+                let t = PlayableTerrain::new(pcore::rng::hash_str(&format!("feat{k}")), &settings);
+                let n = t.w * t.h;
+                for (r, &room) in t.room.iter().enumerate() {
+                    assert_eq!(room, room_in(t.w, &t.owner, &t.water, &t.wall, r as i16, &|_| false));
+                    // (a thin region alone on its land stays, and holds nothing)
+                    let neighbours = (0..n).any(|i| {
+                        t.owner[i] == r as i16 && adjacent(i, t.w, n).any(|j| t.owner[j] >= 0 && t.owner[j] != r as i16 && t.water[j] == DRY)
+                    });
+                    assert!(room >= PLACE_ROOM || !neighbours || t.room.len() == 1, "feat{k} region {r}: room {room}");
+                    if let Some(yard) = t.yards[r] {
+                        let walls = castle_masonry(t.w, yard);
+                        assert!(room_in(t.w, &t.owner, &t.water, &t.wall, r as i16, &|i| walls.contains(&i)) >= CASTLE_ROOM, "feat{k} region {r}");
+                    }
+                }
+            }
+        }
+    }
 
     #[test]
     fn the_overworld_is_exactly_the_settings_size_with_partial_last_screens() {

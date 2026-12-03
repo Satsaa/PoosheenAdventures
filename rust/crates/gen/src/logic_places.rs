@@ -245,7 +245,10 @@ pub(crate) fn built_places(lay: &Layout, built: &RefCell<Built>, ctx: &mut Ctx, 
         if let Some(nearest) = cands.iter().map(|&r| tier(ctx, r)).min() {
             cands.retain(|&r| tier(ctx, r) <= nearest + 1);
         }
-        cands.sort_by(|a, b| part.regions[b.idx].len().cmp(&part.regions[a.idx].len()));
+        // (on the native terrain a region's screens say little of its room: a shore round ponds can
+        // span as many as a meadow, so the walkable ground that the houses and townsfolk need decides)
+        let room = |r: RegionId| ctx.landscape.as_ref().map_or(part.regions[r.idx].len(), |t| t.room[r.idx]);
+        cands.sort_by_key(|&r| std::cmp::Reverse(room(r)));
         town = cands.first().copied();
         if let Some(t) = town {
             let name = *brng.pick(TOWN_NAMES);
