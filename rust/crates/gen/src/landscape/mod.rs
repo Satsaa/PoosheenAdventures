@@ -1,5 +1,6 @@
 //! Tile-scale topography and surface drainage. Region assignment is a separate
 //! read-only operation. Heights use 256 units per terrain level, with sea at zero.
+pub mod castle;
 mod drainage;
 pub mod native;
 pub(crate) mod playable;

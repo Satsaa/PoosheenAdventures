@@ -64,6 +64,13 @@ fn looks(kind: &str) -> &'static [&'static str] {
     }
 }
 
+/// Whether `f` is the keep of the castle `r`: the sanctum where the castle holds it, or the hall
+/// with the royal treasury (`logic_places`).
+pub(crate) fn is_keep(r: &RegionBP, f: &Feature) -> bool {
+    r.biome == BiomeId::Castle
+        && matches!(f, Feature::Entrance { style, label, .. } if style.name() == "sanctum" || label.starts_with("Keep of "))
+}
+
 /// `[x0, y0, x1]`: the block a footprint needs, one tile of room round it (its bottom is the door's row + 1).
 fn bounds(s: &Shape) -> (i64, i64, i64) {
     let x0 = s.iter().map(|o| o.0).min().unwrap() - 1;
@@ -113,7 +120,31 @@ pub(crate) fn place_building(
         }
     }
     let all: Vec<Shape> = tries.iter().cloned().chain(std::iter::once(plain.clone())).collect();
-    for s in &all {
+    // A castle's keep stands in its court, on the gate's axis with its back to the north wall: the
+    // largest hall that leaves a way round it and room before its door.
+    if built && is_keep(r, f) {
+        if let Some(c) = st.castle_of(r.idx).filter(|c| c.towered()) {
+            let (cx0, cy0, cx1, cy1) = c.court();
+            let (cx0, cy0, cx1, cy1) = ((c.x0 + cx0) as i64, (c.y0 + cy0) as i64, (c.x0 + cx1) as i64, (c.y0 + cy1) as i64);
+            let x = (c.x0 + c.axis()) as i64;
+            for s in &tries {
+                let (x0, y0, x1) = bounds(s);
+                let y = cy0 - y0;
+                let fits = x + x0 > cx0 && x + x1 < cx1 - 1 && y + 3 <= cy1;
+                let supported = st.terrain.is_none() || s.iter().all(|&(dx, dy)| level_when_solid(&st.dim, ((y + dy) * w + x + dx) as usize));
+                // (the court's own centre, a tile before the door, is already kept clear)
+                if fits && supported && free_block(st, r.idx, x + x0, y + y0, x + x1, y) {
+                    shape = s.clone();
+                    at = Some((x, y));
+                    p_.push((x, y));
+                    reserve(st, x + x0, y + y0, x + x1, y + 1);
+                    break;
+                }
+            }
+        }
+    }
+    let in_court = at.is_some();
+    for s in all.iter().filter(|_| !in_court) {
         let (x0, y0, x1) = bounds(s);
         let supported = |x: i64, y: i64| st.terrain.is_none() || s.iter().all(|&(dx,dy)| level_when_solid(&st.dim, ((y+dy)*w+x+dx) as usize));
         // a town is laid out: houses stand in rows along streets, on the lot nearest the square that is still free

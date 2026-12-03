@@ -24,7 +24,7 @@
 //!   torch          wall torch for interiors
 
 use crate::ground::{ground_tile, GROUND_VARIANTS};
-use crate::ground_pieces::{cliff_contact, wall_overlay, edge_grounds, edge_mask, rim_piece, shape_name, top_mask, RimKind, Shape};
+use crate::ground_pieces::{cliff_contact, wall_overlay, edge_grounds, edge_mask, parapet_grounds, parapet_piece, rim_piece, shape_name, top_mask, RimKind, Shape};
 use crate::wall_tiles::{wall_frames, wall_tile, WALL_PACKED_VARIANTS, TALL_CORNERS};
 use crate::floating_rock::floating_rock;
 use crate::models::{deco_model, deco_variants, house_piece, WALL_KINDS};
@@ -132,6 +132,11 @@ pub fn atlas_pieces(scale: f64) -> Vec<Piece> {
             put(format!("w:{g}:e{i}"), Box::new(move || rim_piece(g, RimKind::E, i, scale)));
             put(format!("w:{g}:oc{i}"), Box::new(move || rim_piece(g, RimKind::Oc, i, scale)));
             put(format!("w:{g}:ic{i}"), Box::new(move || rim_piece(g, RimKind::Ic, i, scale)));
+        }
+    }
+    for g in parapet_grounds() {
+        for dir in 0..4 {
+            put(format!("pp:{g}:{dir}"), Box::new(move || parapet_piece(g, dir, scale)));
         }
     }
     for bits in 0..16 {

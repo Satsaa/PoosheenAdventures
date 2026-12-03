@@ -1,6 +1,6 @@
 //! Tile ownership for the playable world. Screens summarize physical regions
 //! for placing buildings and vertical connections. They never paint the coast.
-use super::{adjacent, generate_configured, level, native::Native, DRY, OCEAN};
+use super::{adjacent, castle::castle_masonry, generate_configured, level, native::Native, DRY, OCEAN};
 use crate::spatial::{self, Adj, Fill, Filler, Partition, FILL, SH, SW};
 use canon::{I16a, I8a};
 use pcore::settings::GenSettings;
@@ -401,26 +401,6 @@ pub const HOLD_ROOM: usize = 60;
 /// The least ground a region needs before anything is placed in it: the tile pass's own minimum
 /// for an overworld region, with room for a gate on each side.
 pub const PLACE_ROOM: usize = 90;
-
-/// The tiles of a castle's walls around the yard `(x0, y0, side)`: one storey needs two faces with
-/// a full top between them, and the gate leaves a gap in the south wall.
-pub fn castle_masonry(w: usize, (x0, y0, side): (usize, usize, usize)) -> HashSet<usize> {
-    let side_wall = (side / 4).clamp(3, 4);
-    let end_wall = (side / 3).clamp(4, 6);
-    let mut tiles = HashSet::new();
-    for y in 0..side {
-        for x in 0..side {
-            if x >= side_wall && x + side_wall < side && y >= end_wall && y + end_wall < side {
-                continue;
-            }
-            if y + end_wall >= side && x.abs_diff(side / 2) < 2 {
-                continue;
-            }
-            tiles.insert((y0 + y) * w + x0 + x);
-        }
-    }
-    tiles
-}
 
 /// The largest piece of region `r` that is dry, not a cliff, clear of `blocked`, and not on its
 /// rim (the tile pass closes every tile beside another region, the sea or the map edge; standing

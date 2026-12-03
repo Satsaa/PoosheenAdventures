@@ -9,6 +9,7 @@ use content::{biome, tile, D, T};
 use pcore::types::DimKind;
 
 use crate::blueprint::Ctx;
+use crate::landscape::castle::Part;
 use crate::spatial::FILL;
 use crate::stack_base::{get, style_of, truthy, Holds, Outcrop, ST};
 use crate::stack_features::{sea_level, SEA_LEVEL};
@@ -24,8 +25,41 @@ pub(crate) fn paths(ctx: &Ctx, st: &mut ST) {
         let Some(start) = st.anchors.iter().find(|(_, loc)| **loc == r.id).map(|(&i, _)| i) else { continue };
         let ri = r.idx as i16;
         let base = style_of(r.biome).ground;
-        if matches!(r.biome, BiomeId::Town | BiomeId::Castle) {
-            // the square (or the castle yard's paved middle)
+        let castle = st.castle_of(r.idx).filter(|c| c.towered());
+        if let Some(c) = castle {
+            // A castle's court is paved from wall to wall, and so is its gateway out to the front
+            // of the site; a post stands either side of the gate, before the wall.
+            let (cx0, cy0, cx1, cy1) = c.court();
+            let (g0, g1) = c.gate();
+            let pave = |st: &mut ST, x: usize, y: usize| {
+                let i = c.at(st.w, x, y);
+                if st.owner[i] == ri && st.dim.solid[i] == 0 && st.border[i] == 0 && st.dim.ground[i] == base && st.river[i] == 0 {
+                    st.dim.ground[i] = T::PATH;
+                }
+            };
+            for y in cy0..cy1 {
+                for x in cx0..cx1 {
+                    pave(st, x, y);
+                }
+            }
+            for y in cy1..c.side {
+                for x in g0..g1 {
+                    pave(st, x, y);
+                }
+            }
+            let front = (cy1..c.side).find(|&y| c.part(g0 - 1, y) == Part::Open);
+            for x in [g0 - 1, g1] {
+                let Some(y) = front else { break };
+                let i = c.at(st.w, x, y);
+                let clear = st.owner[i] == ri && st.dim.solid[i] == 0 && st.border[i] == 0 && st.reserved[i] == 0 && st.river[i] == 0 && st.dim.deco[i] == D::NONE;
+                if clear && st.dim.ground[i] == base && !st.barriers.contains_key(&i) && shape::shape::level_when_solid(&st.dim, i) {
+                    st.dim.solid[i] = 1;
+                    st.dim.deco[i] = D::PILLAR;
+                    st.reserved[i] = 1;
+                }
+            }
+        } else if matches!(r.biome, BiomeId::Town | BiomeId::Castle) {
+            // the square (or a small castle yard's paved middle)
             let (sx, sy) = (start as i64 % w, start as i64 / w);
             for y in sy - 2..=sy + 2 {
                 for x in sx - 2..=sx + 2 {

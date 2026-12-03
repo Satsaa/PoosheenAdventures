@@ -85,6 +85,7 @@ pub fn build_static_masked(
     // corner textures in the sheet win; a sheet without them falls back to shader-drawn rims
     let art = atlas.contains_key("wm:round:0");
     let lay_kind = lay.kind.as_ref();
+    let outdoors = matches!(dim.kind, DimKind::Overworld | DimKind::Sky);
     let wall_field = lay.kind.as_ref().map(|kind| Field::of_arrays(dim.w as i32,dim.h as i32,lift_px,kind,pats));
     let contact_frame = |key| if art { atlas.get(key).and_then(|frames| frames.first()).copied() } else { None };
     let mut contacts = crate::wall_contacts::WallContacts::new(wi as i32,hi as i32,contact_frame("wb:1"),contact_frame("wc:1"),contact_frame("cliff-contact:1"));
@@ -204,6 +205,25 @@ pub fn build_static_masked(
             let mut top_mask_f: Option<Frame> = None;
             let mut clip = 0;
             let mut rims: Vec<Frame> = Vec::new();
+            // A rampart's walk has a parapet along every edge its face falls away from. A rampart is
+            // one surface, walk and faces alike, so the walk is read from the surface itself: a tile
+            // level at its middle, beside one whose middle is lower.
+            if art && sloped && outdoors && tile(g).walls.is_some_and(|w| w.overworld == Some(content::WallStyleName::Rampart)) {
+                if let (Some(kind), Some(fits)) = (lay_kind, &lay.fits) {
+                    let mid = |tx: i64, ty: i64| crate::terrain::surface_px(dim, lift_px, kind, fits, pats, tx as i32, ty as i32, 8.0, 8.0);
+                    if mid(x, y) >= l - 0.5 {
+                        for (dir, (dx, dy)) in [(0, -1), (1, 0), (0, 1), (-1, 0)].into_iter().enumerate() {
+                            let (nx, ny) = (x + dx, y + dy);
+                            if g_at(nx, ny) == T::VOID || mid(nx, ny) >= l - 0.5 {
+                                continue;
+                            }
+                            if let Some(f) = atlas.get(&format!("pp:{g}:{dir}")).and_then(|l| l.first().copied()) {
+                                rims.push(f);
+                            }
+                        }
+                    }
+                }
+            }
             if art && !p.liquid && !sloped && !plain {
                 let cut = (if l_n < l && l_w < l && l_nw < l { 1 } else { 0 }) | (if l_n < l && l_e < l && l_ne < l { 2 } else { 0 }) | (if l_s < l && l_e < l && l_se < l { 4 } else { 0 }) | (if l_s < l && l_w < l && l_sw < l { 8 } else { 0 });
                 top_mask_f = if cut != 0 { atlas.get(&format!("wm:{}:{cut}", shape_str(tile(g).shape))).and_then(|l| l.first().copied()) } else { None };

@@ -17,6 +17,7 @@ pub use crate::stack_openings::carve_openings;
 pub use crate::tile_util::{get, map_obj, new_dim, place, style_of, truthy};
 
 use crate::blueprint::{Ctx, RegionBP, StackBP};
+use crate::landscape::castle::Castle;
 use crate::spatial::{SH, SW, FILL};
 use crate::stack_rivers::mark_rivers;
 
@@ -102,9 +103,15 @@ pub struct ST {
     /** tiles where paths should lead (openings, doors), per region */
     pub mouths: Vec<Vec<usize>>,
     pub problems: Vec<String>,
+    /** the castles standing on this map: the region each is in, and its plan */
+    pub castles: Vec<(usize, Castle)>,
 }
 
 impl ST {
+    /// the plan of the castle in region `r`, where one stands
+    pub fn castle_of(&self, r: usize) -> Option<Castle> {
+        self.castles.iter().find(|(k, _)| *k == r).map(|(_, c)| *c)
+    }
     /// `st.bp`
     pub fn bp<'a>(&self, ctx: &'a Ctx) -> &'a StackBP {
         &ctx.stacks[self.si]
@@ -170,6 +177,7 @@ pub fn init_stack(ctx: &Ctx, si: usize, gw: usize, gh: usize, seed: u32, terrain
         anchors: IndexMap::new(),
         mouths: bp.regions.iter().map(|_| vec![]).collect(),
         problems: vec![],
+        castles: vec![],
     };
     let cell = |s: usize| bp.part.cell[s];
     let regions: &[RegionBP] = &bp.regions;
@@ -446,11 +454,15 @@ pub fn init_stack(ctx: &Ctx, si: usize, gw: usize, gh: usize, seed: u32, terrain
     }
 
     let mut masonry = vec![false; if physical.is_some() && any_blocky { n } else { 0 }];
+    // (a tower stands a storey over the curtain wall it joins)
+    let mut storeys = vec![1i8; masonry.len()];
     if let Some(t) = physical {
         for (r, _) in regions.iter().enumerate().filter(|(r, _)| blocky[*r]) {
             if let Some(yard) = t.yards[r] {
-                for i in crate::landscape::playable::castle_masonry(w, yard) {
+                st.castles.push((r, Castle::new(yard)));
+                for (i, rise) in Castle::new(yard).masonry(w) {
                     masonry[i] = true;
+                    storeys[i] = rise;
                     st.border[i] = 1;
                 }
             }
@@ -609,7 +621,7 @@ pub fn init_stack(ctx: &Ctx, si: usize, gw: usize, gh: usize, seed: u32, terrain
             // (corner towers are part of the wall, at its height: a tower a level higher would be a raised
             // place of its own, too small to carry walls)
             if let Some(rise) = sty.rim_rise.filter(|&x| x != 0.0) {
-                st.dim.elev[i] = floor + rise as i8;
+                st.dim.elev[i] = floor + rise as i8 * storeys.get(i).copied().unwrap_or(1);
             }
             if rg == T::MIST {
                 st.dim.elev[i] = 0;
