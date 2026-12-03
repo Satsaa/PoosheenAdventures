@@ -10,3 +10,6 @@ pcore = { path = "../pcore" }
 canon = { path = "../canon" }
 content = { path = "../content" }
 indexmap = "2"
+libm = "0.2.16"
+[dev-dependencies]
+serde_json = "1"

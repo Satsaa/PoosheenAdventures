@@ -1,0 +1,262 @@
+//! `landscape-art.js`: water, shores and biome ground baked into the terrain
+//! tile, Terrain view.
+use super::texel::Surface;
+use crate::geometry::{Ground, Tile};
+use crate::js::{bit, clamp8, hypot};
+use content::biomes::BIOMES;
+use std::collections::HashMap;
+use std::f64::consts::PI;
+
+/// `WATER` in `watershed.js`.
+pub mod water {
+    pub const POND: u8 = 2;
+    pub const HOLE: u8 = 3;
+    pub const FALLS: u8 = 5;
+    pub const ROCKS: u8 = 6;
+    pub const RAPIDS: u8 = 7;
+}
+const WATER_COLORS: [&str; 8] = ["", "#316f9d", "#4c98a9", "#253a54", "#4294b9", "#589fb6", "#647e88", "#376e95"];
+/// `landStart`: materials from here on are biomes, in `BIOMES` order.
+pub const LAND_START: u8 = WATER_COLORS.len() as u8;
+
+fn rgb(hex: &str) -> [f64; 3] {
+    if hex.is_empty() {
+        return [0.0; 3];
+    }
+    let c = |k: usize| u8::from_str_radix(&hex[k..k + 2], 16).unwrap() as f64;
+    [c(1), c(3), c(5)]
+}
+
+fn palette(material: u8) -> [f64; 3] {
+    let m = material as usize;
+    if m < WATER_COLORS.len() {
+        rgb(WATER_COLORS[m])
+    } else {
+        rgb(BIOMES[m - WATER_COLORS.len()].color)
+    }
+}
+
+fn wet(c: u8) -> bool {
+    c > 0 && c < LAND_START
+}
+
+fn blend(a: f64, b: f64, t: f64) -> f64 {
+    a + (b - a) * t
+}
+
+/// What the Terrain view reads of a landscape recipe.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Art {
+    /// Materials of the 3x3 neighbourhood, row by row (clamped at the map's edge).
+    pub edges: [u8; 9],
+    pub dir: u8,
+    pub pool: u32,
+    pub impact: u8,
+    pub bank: u8,
+    pub has_water: bool,
+}
+
+/// `neighbours(i, w, n)`: north, east, south, west, -1 off the map.
+fn neighbours(i: usize, w: usize, n: usize) -> [i64; 4] {
+    let i = i as i64;
+    let (w, n) = (w as i64, n as i64);
+    [if i >= w { i - w } else { -1 }, if i % w + 1 < w { i + 1 } else { -1 }, if i + w < n { i + w } else { -1 }, if i % w != 0 { i - 1 } else { -1 }]
+}
+
+/// The watershed's `bed` and `flat` of one tile.
+fn bed_flat(tile: &Tile) -> (f32, bool) {
+    let s = tile.sectors[0];
+    let bed = if s.wall { s.level as f64 - 1.0 + (s.offset as f64 + s.nx as f64 * 0.5 + s.ny as f64 * 0.5) / s.depth as f64 } else { s.level as f64 } as f32;
+    (bed, tile.sectors.iter().all(|p| !p.wall && p.level as f64 == bed as f64))
+}
+
+pub struct Map<'a> {
+    pub w: usize,
+    pub h: usize,
+    pub tiles: &'a [Tile],
+    pub water: &'a [u8],
+    pub flow: &'a [i32],
+    pub basin_floor: &'a [u8],
+    pub biome: &'a [u8],
+    pub regions: &'a [usize],
+}
+
+/// The playground's recipe key: edges, boundary, direction (wet only), pool, impact, tint.
+type ArtKey = ([u8; 9], u8, u8, u32, u8, i64);
+
+const OFFSETS: [[i64; 2]; 9] = [[-1, -1], [0, -1], [1, -1], [-1, 0], [0, 0], [1, 0], [-1, 1], [0, 1], [1, 1]];
+
+/// `landscapeArt(map, regions)`, one recipe per tile. As in the playground, tiles
+/// whose keys agree share the first such tile's recipe (its flow direction too).
+pub fn landscape_art(map: &Map) -> Vec<Art> {
+    let (w, h) = (map.w, map.h);
+    let n = map.water.len();
+    let materials: Vec<u8> = (0..n).map(|i| if map.water[i] != 0 { map.water[i] } else { LAND_START + map.biome[i] }).collect();
+    let (bed, flat): (Vec<f32>, Vec<bool>) = map.tiles.iter().map(bed_flat).unzip();
+    let mut catalog: HashMap<ArtKey, Art> = HashMap::new();
+    let mut recipes = Vec::with_capacity(n);
+    for i in 0..n {
+        let (x, y) = ((i % w) as i64, (i / w) as i64);
+        let edges = OFFSETS.map(|[dx, dy]| materials[((y + dy).clamp(0, h as i64 - 1) * w as i64 + (x + dx).clamp(0, w as i64 - 1)) as usize]);
+        let center = edges[4];
+        let mut boundary = 0u8;
+        for (d, k) in [1, 5, 7, 3].into_iter().enumerate() {
+            let [dx, dy] = OFFSETS[k];
+            if x + dx >= 0 && x + dx < w as i64 && y + dy >= 0 && y + dy < h as i64 {
+                let j = (i as i64 + dy * w as i64 + dx) as usize;
+                if map.regions[i] != map.regions[j] {
+                    boundary |= 1 << d;
+                }
+            }
+        }
+        let delta = map.flow[i] as i64 - i as i64;
+        let dir = if map.flow[i] < 0 {
+            0
+        } else if delta == 1 {
+            1
+        } else if delta == w as i64 {
+            2
+        } else if delta == -1 {
+            3
+        } else {
+            4
+        };
+        let adj = neighbours(i, w, n);
+        // Flat sectors of a diagonal toe belong to the lake at that elevation.
+        // The other sectors keep their exposed rock face.
+        let mut basin_levels = if map.basin_floor[i] != 0 { bit(bed[i] as i32) } else { 0 };
+        for &j in &adj {
+            if j >= 0 && map.basin_floor[j as usize] != 0 {
+                basin_levels |= bit(bed[j as usize] as i32);
+            }
+        }
+        let pool = if map.basin_floor[i] != 0 || !flat[i] { basin_levels } else { 0 };
+        let mut splash = 0u8;
+        for (k, &j) in adj.iter().enumerate() {
+            if j >= 0 && map.water[j as usize] == water::FALLS && map.flow[j as usize] == i as i32 {
+                splash |= 1 << k;
+            }
+        }
+        let impact = if center == water::FALLS { 0 } else { splash };
+        // Neighboring named regions can share a biome. A small tint difference
+        // keeps them visible on the whole-map Regions view at low zoom; it is
+        // part of the playground's recipe key, so it is kept here.
+        let tint = if wet(center) { 0 } else { ((map.regions[i] * 7) % 11) as i64 - 5 };
+        let key = (edges, boundary, if wet(center) { dir } else { 0 }, pool, impact, tint);
+        let art = *catalog.entry(key).or_insert_with(|| Art {
+            edges,
+            dir,
+            pool,
+            impact,
+            bank: edges.iter().copied().find(|&c| !wet(c)).unwrap_or(LAND_START),
+            has_water: edges.iter().any(|&c| wet(c)),
+        });
+        recipes.push(art);
+    }
+    recipes
+}
+
+/// `paintLandscape(pixels, size, tile, art, 'Terrain', overlay)`. Bake the
+/// intersecting shore into the same square as its terrain. Corners use the four
+/// incident tile centers, so both sides agree on the waterline.
+pub fn paint_landscape(pixels: &mut [u8], size: usize, tile: &Tile, art: &Art, overlay: Option<&[u8]>) {
+    let edges = art.edges;
+    let center = edges[4];
+    let tau = PI * 2.0;
+    for y in 0..size {
+        for x in 0..size {
+            let u = (x as f64 + 0.5) / size as f64;
+            let v = (y as f64 + 0.5) / size as f64;
+            let p = 4 * (y * size + x);
+            let Surface { s, band } = super::texel::surface_of(tile, u, v);
+            let wall = s.wall;
+            let original = pixels[p] as f64;
+            let contact = overlay.is_some_and(|o| o[p + 3] != 0);
+            // The existing border bake carries either rock onto the landing or
+            // adjoining floor onto the cliff. Recolor only the floor material.
+            let floor_on_wall = wall && contact;
+            let grassy = if floor_on_wall { pixels[p + 1] as f64 > original } else { s.lower() && tile.low == Ground::Grass };
+            let grain = original - if grassy { 91.0 } else { 185.0 };
+            let ix: i64 = if u < 0.5 { -1 } else { 1 };
+            let iy: i64 = if v < 0.5 { -3 } else { 3 };
+            let dx = (u - 0.5).abs();
+            let dy = (v - 0.5).abs();
+            let horiz = edges[(4 + ix) as usize];
+            let vert = edges[(4 + iy) as usize];
+            let corner = edges[(4 + ix + iy) as usize];
+            let noise = 0.52 * libm::sin(tau * (2.0 * u + 0.18 * libm::sin(tau * v))) + 0.48 * libm::cos(tau * (3.0 * v + u));
+            let wf = |c: u8| if wet(c) { 1.0 } else { 0.0 };
+            let shore = if art.has_water { blend(blend(wf(center), wf(horiz), dx), blend(wf(vert), wf(corner), dx), dy) } else { 0.0 };
+            let line = 0.495 + 0.045 * noise;
+            let pooled = if wall { floor_on_wall && band < 8 && art.pool & bit(s.level - 1) != 0 } else { art.pool & bit(s.level) != 0 };
+            if pooled || (shore >= line && (!wall || center == water::FALLS)) {
+                let water = if pooled {
+                    water::POND
+                } else if wet(center) {
+                    center
+                } else {
+                    [horiz, vert, corner].into_iter().find(|&c| wet(c)).expect("a shore has water")
+                };
+                let (across, along) = if art.dir == 2 || art.dir == 4 { (u, v) } else { (v, u) };
+                let wave = libm::sin(tau * (along * 2.0 + 0.13 * libm::cos(tau * across)));
+                let mut tone: f64 = if wave > 0.84 {
+                    10.0
+                } else if wave < -0.88 {
+                    -5.0
+                } else {
+                    0.0
+                };
+                if !pooled && shore < line + 0.075 {
+                    tone += 31.0;
+                }
+                if water == water::FALLS {
+                    let strand = libm::cos(tau * (3.0 * across + 0.15 * libm::sin(tau * (along + across))));
+                    tone = if strand > 0.80 {
+                        39.0
+                    } else if strand < -0.45 {
+                        -23.0
+                    } else {
+                        0.0
+                    };
+                }
+                if art.impact != 0 {
+                    let reach = 0.17 + 0.08 * libm::sin(tau * (u + v)) + 0.03 * noise;
+                    if (art.impact & 1 != 0 && v < reach)
+                        || (art.impact & 2 != 0 && 1.0 - u < reach)
+                        || (art.impact & 4 != 0 && 1.0 - v < reach)
+                        || (art.impact & 8 != 0 && u < reach)
+                    {
+                        tone += 62.0;
+                    }
+                }
+                if water == water::RAPIDS && wave > 0.62 {
+                    tone += 45.0;
+                }
+                if water == water::ROCKS && (u - 0.48) * (u - 0.48) / 0.052 + (v - 0.57) * (v - 0.57) / 0.027 < 1.0 {
+                    tone = if v < 0.53 { 43.0 } else { -39.0 };
+                }
+                if water == water::HOLE {
+                    tone -= 24.0 * crate::js::max(0.0, 1.0 - 2.0 * hypot(u - 0.5, v - 0.5));
+                }
+                let color = palette(water);
+                for c in 0..3 {
+                    pixels[p + c] = clamp8(color[c] + tone);
+                }
+            } else if (!wall && !contact) || floor_on_wall {
+                let mut material = if wet(center) { art.bank } else { center };
+                let fringe = 0.09 + 0.055 * noise;
+                if !wet(horiz) && horiz > material && 0.5 - dx < fringe {
+                    material = horiz;
+                }
+                if !wet(vert) && vert > material && 0.5 - dy < fringe {
+                    material = vert;
+                }
+                let color = palette(material);
+                let edge = if shore > line - 0.04 { -9.0 } else { 0.0 };
+                for c in 0..3 {
+                    pixels[p + c] = clamp8(color[c] + grain * 0.8 + edge);
+                }
+            }
+        }
+    }
+}

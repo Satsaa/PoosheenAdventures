@@ -1,0 +1,187 @@
+//! Pixel parity with the playground's JS baker. The fixtures hold FNV-1a hashes
+//! of every texture the JS draws (per cell, bake size and blend mode); remake
+//! them with `node rust/crates/terrain/tests/fixtures/make.mjs`, which also
+//! prints one texture's bytes (`dump <case> <x> <y> <size> <mode>`).
+use pterrain::art::{bake_ground, Layer};
+use pterrain::geometry::{compile_with, Ground, Tile};
+use pterrain::{Contour, Scene};
+use serde_json::Value;
+use std::collections::HashMap;
+
+const MODES: [&str; 4] = ["off", "bottom", "top", "both"];
+
+fn fixture(name: &str) -> Value {
+    let path = format!("{}/tests/fixtures/{name}.json", env!("CARGO_MANIFEST_DIR"));
+    serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+}
+
+fn ints(v: &Value) -> Vec<i64> {
+    v.as_array().unwrap().iter().map(|x| x.as_i64().unwrap()).collect()
+}
+
+fn points(v: &Value) -> Vec<[i32; 2]> {
+    v.as_array()
+        .unwrap()
+        .iter()
+        .map(|p| {
+            let p = ints(p);
+            [p[0] as i32, p[1] as i32]
+        })
+        .collect()
+}
+
+fn scene(f: &Value) -> (Scene, Ground) {
+    let contours = f["contours"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| Contour {
+            level: c["level"].as_i64().unwrap() as i32,
+            hole: c["hole"].as_bool().unwrap(),
+            closed: c["closed"].as_bool().unwrap(),
+            toe: points(&c["toe"]),
+            crest: points(&c["crest"]),
+        })
+        .collect();
+    let low = if f["low"] == "sand" { Ground::Sand } else { Ground::Grass };
+    (Scene { w: f["w"].as_u64().unwrap() as usize, h: f["h"].as_u64().unwrap() as usize, contours, local_terraces: false }, low)
+}
+
+fn fnv(bytes: &[u8]) -> u64 {
+    let mut h: u32 = 0x811c9dc5;
+    for &b in bytes {
+        h = (h ^ b as u32).wrapping_mul(16777619);
+    }
+    h as u64
+}
+
+/// Compares every cell's textures; `bake(cell, size, blend)` with a cache key.
+fn check(name: &str, f: &Value, w: usize, mut key: impl FnMut(usize) -> usize, mut bake: impl FnMut(usize, usize, u8) -> Vec<u8>) {
+    let sizes: Vec<usize> = ints(&f["sizes"]).into_iter().map(|s| s as usize).collect();
+    let mut cache: HashMap<(usize, usize, u8), u64> = HashMap::new();
+    let mut bad = Vec::new();
+    for (i, row) in f["hashes"].as_array().unwrap().iter().enumerate() {
+        let expected = ints(row);
+        let mut k = 0;
+        for &size in &sizes {
+            for blend in 0..4u8 {
+                let id = key(i);
+                let got = *cache.entry((id, size, blend)).or_insert_with(|| {
+                    let pixels = bake(i, size, blend);
+                    assert_eq!(pixels.len(), size * size * 4);
+                    fnv(&pixels)
+                });
+                if got != expected[k] as u64 {
+                    bad.push(format!("{name} {} {} {size} {}", i % w, i / w, MODES[blend as usize]));
+                }
+                k += 1;
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{} textures differ, first: {:?}", bad.len(), &bad[..bad.len().min(12)]);
+}
+
+fn structure(t: &Tile) -> Value {
+    let sectors: Vec<Value> = t
+        .sectors
+        .iter()
+        .map(|s| {
+            if s.wall {
+                serde_json::json!([1, s.level, s.nx, s.ny, s.offset, s.depth, s.joined_top as i32, s.joined_bottom as i32])
+            } else {
+                serde_json::json!([0, s.level, 0, 0, 0, 0, 0, 0])
+            }
+        })
+        .collect();
+    let contacts: Vec<Value> = t.contacts.iter().map(|c| serde_json::json!([c.axis, c.line, c.slope, c.level, c.lo, c.hi])).collect();
+    let borders: Vec<Value> =
+        t.borders.iter().map(|e| serde_json::json!([e.ax, e.ay, e.dx, e.dy, e.top as i32, e.level, (e.material == Ground::Grass) as i32])).collect();
+    serde_json::json!({"sectors": sectors, "low": if t.low == Ground::Grass {"grass"} else {"sand"}, "variant": t.variant, "corners": t.corners, "contacts": contacts, "borders": borders})
+}
+
+fn same_numbers(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::Number(x), Value::Number(y)) => x.as_f64() == y.as_f64(),
+        (Value::Array(x), Value::Array(y)) => x.len() == y.len() && x.iter().zip(y).all(|(p, q)| same_numbers(p, q)),
+        (Value::Object(x), Value::Object(y)) => x.len() == y.len() && x.iter().all(|(k, v)| y.get(k).is_some_and(|w| same_numbers(v, w))),
+        _ => a == b,
+    }
+}
+
+fn hand(name: &str) {
+    let f = fixture(name);
+    let (scene, low) = scene(&f);
+    let tiles = compile_with(&scene, low);
+    assert_eq!(tiles.len(), scene.w * scene.h);
+    for (i, (t, expected)) in tiles.iter().zip(f["tiles"].as_array().unwrap()).enumerate() {
+        let got = structure(t);
+        assert!(same_numbers(&got, expected), "{name} tile {},{}:\n rust {got}\n   js {expected}", i % scene.w, i / scene.w);
+    }
+    check(name, &f, scene.w, |i| i, |i, size, blend| bake_ground(&tiles[i], size, blend));
+}
+
+fn generated(name: &str) -> Layer {
+    let f = fixture(name);
+    let (scene, _) = scene(&f);
+    let (w, h) = (scene.w, scene.h);
+    let col = |k: &str| ints(&f[k]);
+    let water: Vec<u8> = col("water").into_iter().map(|v| v as u8).collect();
+    let flow: Vec<i32> = col("flow").into_iter().map(|v| v as i32).collect();
+    let basin: Vec<u8> = col("basinFloor").into_iter().map(|v| v as u8).collect();
+    let biome: Vec<u8> = col("biome").into_iter().map(|v| v as u8).collect();
+    let regions: Vec<usize> = col("regions").into_iter().map(|v| v as usize).collect();
+    let built = Layer::new(w, h, pterrain::geometry::compile(&scene), &water, &flow, &basin, &biome, &regions);
+    let bytes = built.encode();
+    let layer = Layer::decode(&bytes).unwrap();
+    assert_eq!(layer, built);
+    eprintln!("{name}: {}x{h}, {} recipes, {} bytes", w, layer.recipes(), bytes.len());
+    check(name, &f, w, |i| layer.tile_id(i), |i, size, blend| layer.bake_tile(layer.tile_id(i), size, blend));
+    layer
+}
+
+/// Every id is used, and what is not a layer is refused.
+#[test]
+fn layer_ids_are_dense_and_bad_bytes_are_refused() {
+    let layer = generated("seed-flanks");
+    let mut used = vec![false; layer.recipes()];
+    for i in 0..layer.w() * layer.h() {
+        used[layer.tile_id(i)] = true;
+    }
+    assert!(used.iter().all(|&u| u));
+    let bytes = layer.encode();
+    assert!(Layer::decode(&bytes[..bytes.len() - 1]).is_err());
+    assert!(Layer::decode(&[bytes.as_slice(), &[0]].concat()).is_err());
+    assert!(Layer::decode(b"PNG\0").is_err());
+    assert!(Layer::decode(&bytes[..bytes.len() / 2]).is_err());
+    let start = std::time::Instant::now();
+    let n = layer.recipes().min(500);
+    for id in 0..n {
+        assert!(layer.bake_tile(id, 32, 3).chunks(4).all(|p| p[3] == 255));
+    }
+    eprintln!("32 px, both lips: {:.3} ms a tile", start.elapsed().as_secs_f64() * 1e3 / n as f64);
+}
+
+#[test]
+fn isolated_rise() {
+    hand("rise");
+}
+#[test]
+fn winding_cliff_on_sand() {
+    hand("cliff");
+}
+#[test]
+fn two_depth_mountain() {
+    hand("mountain");
+}
+#[test]
+fn terrace_wrap() {
+    hand("terrace");
+}
+#[test]
+fn generated_default_seed() {
+    generated("seed-default");
+}
+#[test]
+fn generated_flanks() {
+    generated("seed-flanks");
+}
