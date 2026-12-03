@@ -4,7 +4,7 @@ import {createHash} from 'node:crypto';
 import {generateTerrain} from './generator.js';
 import {compile,contains} from './geometry.js';
 import {assignTiles} from './tileset.js';
-import {walkableShelves} from './shelves.js';
+import {shelfRoutes} from './shelves.js';
 import {checkWalls} from './wall-rules.js';
 
 test('seed and relief settings reproduce the same terrain',()=>{
@@ -138,7 +138,7 @@ test('enabling ranges increases the typical length of a crest with two lower fla
 test('variable contours produce more distinct cliff-run lengths at the same map size',()=>{
   const totals={regular:0,natural:0,broken:0};
   for(let i=0;i<16;i++) for(const variation of Object.keys(totals)){
-    const scene=generateTerrain('variation-'+i,{variation,ridges:'off'});
+    const scene=generateTerrain('variation-'+i,{variation,ridges:'off',detail:'broad'});
     const lengths=new Set();
     for(const {toe} of scene.contours) for(let j=0;j<toe.length;j++){
       const [x,y]=toe[j],[a,b]=toe[(j+1)%toe.length];
@@ -150,28 +150,90 @@ test('variable contours produce more distinct cliff-run lengths at the same map 
   assert.ok(totals.natural>totals.regular*1.25 && totals.broken>totals.regular*1.25);
 });
 
-test('shelf preferences increase connected, fully walkable ledges between two heights',()=>{
+test('shelf controls produce routes with reachable open ground at both ends',()=>{
   const counts={off:0,varied:0,frequent:0};
-  for(let i=0;i<32;i++) for(const shelves of Object.keys(counts)){
+  for(let i=0;i<24;i++) for(const shelves of Object.keys(counts)){
     const scene=generateTerrain(i===0?'poosheen':'bench-'+i,{shelves});
-    const tiles=assignTiles(compile(scene),new Map()),mask=walkableShelves(scene,tiles);
-    counts[shelves]+=mask.reduce((sum,n)=>sum+n,0);
-    for(let j=0;j<mask.length;j++) if(mask[j]){
-      assert.ok(tiles[j].sectors.every(s=>s.kind!=='wall' && s.level===tiles[j].sectors[0].level));
+    const tiles=assignTiles(compile(scene),new Map()),{routes}=shelfRoutes(scene,tiles);
+    counts[shelves]+=routes.length;
+    for(const {path,level} of routes){
+      for(const end of [path[0],path.at(-1)]) for(let y=-2;y<=2;y++) for(let x=-2;x<=2;x++){
+        assert.ok(tiles[end+y*scene.w+x].sectors.every(s=>s.kind!=='wall' && s.level===level));
+      }
+      for(const [j,tile] of path.entries()){
+        assert.ok(tiles[tile].sectors.every(s=>s.kind!=='wall' && s.level===level));
+        if(j) assert.equal(Math.abs(tile%scene.w-path[j-1]%scene.w)+
+          Math.abs(Math.floor(tile/scene.w)-Math.floor(path[j-1]/scene.w)),1);
+      }
     }
   }
-  assert.ok(counts.varied>counts.off*1.15 && counts.frequent>counts.varied,JSON.stringify(counts));
+  assert.ok(counts.varied>counts.off && counts.frequent>counts.varied,JSON.stringify(counts));
 });
 
-test('shelf inspection distinguishes a walkable ledge from a ridge or a short pocket',()=>{
-  const w=17,h=16;
-  const make=levels=>Array.from({length:w*h},(_,i)=>{
-    const z=levels(i%w,Math.floor(i/w));
-    return {sectors:Array(4).fill({kind:z?'upper':'lower',level:z})};
+test('shelves must lead somewhere or save a significant detour',()=>{
+  const w=43,h=29;
+  const inspect=height=>shelfRoutes({w,h},Array.from({length:w*h},(_,i)=>
+    ({sectors:Array(4).fill({kind:'flat',level:height(i%w,Math.floor(i/w))})})));
+  const ledge=y=>y<13?0:y<16?1:2;
+  assert.equal(inspect((x,y)=>ledge(y)).routes.length,0,'strip without landings');
+  assert.equal(inspect((x,y)=>x<10?1:ledge(y)).routes.length,0,'dead end');
+  const bridge=inspect((x,y)=>x<10 || x>32?1:ledge(y));
+  assert.equal(bridge.routes.length,1,'sole connection between two plains');
+  const shortcut=inspect((x,y)=>x<10 || x>32 || y<4 || y>24?1:ledge(y));
+  assert.equal(shortcut.routes.length,1,'saves the walk around the two cliffs');
+  const bypass=inspect((x,y)=>x<10 || x>32 || y<12 || y>16?1:ledge(y));
+  assert.equal(bypass.routes.length,0,'equally quick parallel route');
+});
+
+test('feature scale mixes small rises, hollows and medium landforms into the same broad terrain',()=>{
+  const opts={shelves:'off'},broad=generateTerrain('poosheen',{...opts,detail:'broad'});
+  const mixed=generateTerrain('poosheen',opts),dense=generateTerrain('poosheen',{...opts,detail:'dense'});
+  assert.deepEqual(mixed.contours.slice(0,broad.contours.length),broad.contours);
+  assert.deepEqual(dense.contours.slice(0,mixed.contours.length),mixed.contours);
+  assert.ok(dense.contours.length>mixed.contours.length);
+  const local=mixed.contours.slice(broad.contours.length);
+  const sizes=local.map(c=>{
+    const p=c.hole?c.crest:c.toe,x=p.map(v=>v[0]),y=p.map(v=>v[1]);
+    return Math.max(Math.max(...x)-Math.min(...x),Math.max(...y)-Math.min(...y));
   });
-  const marked=levels=>walkableShelves({w,h},make(levels));
-  const ledge=marked(x=>x<7?0:x<10?1:2);
-  assert.ok(ledge[8*w+8]);
-  assert.ok(!marked(x=>x<7 || x>=10?0:1).some(Boolean));
-  assert.ok(!marked((x,y)=>y>=6 && y<=8 && x>=6 && x<=10?(x<9?1:2):0).some(Boolean));
+  assert.ok(sizes.some(n=>n<=12) && sizes.some(n=>n>=15));
+  assert.ok(local.some(c=>c.hole) && local.some(c=>!c.hole));
+});
+
+test('closing a three-tile crossing on poosheen forces a detour or disconnects its landings',()=>{
+  const scene=generateTerrain('poosheen'),{w}=scene,tiles=assignTiles(compile(scene),new Map());
+  // Independently walk the final tiles, with and without a single cross-section.
+  // This also catches a diagonal corridor whose full tiles only touch at corners.
+  function steps([sx,sy],[ex,ey],blocked){
+    const start=sy*w+sx,goal=ey*w+ex,level=tiles[start].sectors[0].level;
+    const passable=tiles.map(t=>t.sectors.every(s=>s.kind!=='wall' && s.level===level));
+    for(const [x,y] of blocked) passable[y*w+x]=false;
+    const queue=[start],dist=new Int32Array(tiles.length).fill(-1);
+    dist[start]=0;
+    for(let j=0;j<queue.length;j++){
+      const i=queue[j];
+      if(i===goal) return dist[i];
+      for(const to of [i%w?i-1:-1,i%w<w-1?i+1:-1,i-w,i+w]) if(passable[to] && dist[to]===-1){
+        queue.push(to);dist[to]=dist[i]+1;
+      }
+    }
+    return Infinity;
+  }
+  assert.equal(steps([34,15],[28,46],[]),37);
+  assert.equal(steps([34,15],[28,46],[[30,30],[31,30],[32,30]]),71);
+  assert.equal(steps([32,83],[46,83],[]),14);
+  assert.equal(steps([32,83],[46,83],[[39,81],[39,82],[39,83]]),Infinity);
+});
+
+test('a short hollow beside a bent shelf retains space for its end bevel',()=>{
+  const scene=generateTerrain('contour-test-452',{levels:3,detail:'dense',shelves:'varied',
+    size:'large',variation:'regular',relief:'rugged'});
+  for(const {toe,crest} of scene.contours) for(const path of [toe,crest]){
+    for(const [i,[x,y]] of path.entries()){
+      const [a,b]=path[(i+1)%path.length];
+      assert.ok(Number.isInteger(x) && Number.isInteger(y));
+      assert.ok(a===x || b===y || Math.abs(a-x)===Math.abs(b-y));
+    }
+  }
+  assert.deepEqual(checkWalls(scene.w,scene.h,assignTiles(compile(scene),new Map())),[]);
 });

@@ -2,6 +2,7 @@
 // threshold is the union of cells reaching that elevation. Trace its boundary
 // with high ground on the right, including around holes and separate islands.
 import {hashStr,Rng,valueNoise} from '../core/rng.ts';
+import {floorAt} from './geometry.js';
 
 function trace(field,cols,rows,level){
   const stride=cols+1;
@@ -220,8 +221,166 @@ function shelfDirection(loops,paths,level,w,h,rng){
   return directions[weights.indexOf(Math.max(...weights))];
 }
 
+// Keep broad ground at both ends of a stacked cliff. The recessed upper
+// face then opens directly onto two intermediate-height patches.
+function planShelf(field,cols,rows,level,center,w,h,rng){
+  const sites=[];
+  for(let y=1;y<rows-1;y++) for(let x=1;x<cols-1;x++){
+    for(const [nx,ny] of [[0,1],[0,-1],[1,0],[-1,0]]){
+      const tx=ny,ty=-nx;
+      const at=(along,across)=> (y+ty*along+ny*across)*cols+x+tx*along+nx*across;
+      if(field[at(0,0)]>=level || field[at(0,1)]<=level) continue;
+      const ends=[-1,1].map(t=>[x+tx*t,y+ty*t]);
+      if(ends.some(([cx,cy])=>{
+        const [px,py]=center(cx,cy);
+        return px<3 || py<3 || px>=w-3 || py>=h-3;
+      })) continue;
+      const landings=[at(-1,0),at(1,0)];
+      if(landings.some(i=>field[i]>level)) continue;
+      const existing=landings.filter(i=>field[i]===level).length;
+      sites.push({landings,normal:[nx,ny],score:existing+rng.next()});
+    }
+  }
+  if(!sites.length) return;
+  const best=sites.reduce((a,b)=>a.score>b.score?a:b);
+  for(const i of best.landings) field[i]=level;
+  return best.normal;
+}
+
+function octagon(x,y,w,h,cuts){
+  const [nw,ne,se,sw]=cuts;
+  return [[x+nw,y],[x+w-ne,y],[x+w,y+ne],[x+w,y+h-se],
+    [x+w-se,y+h],[x+sw,y+h],[x,y+h-sw],[x,y+nw]];
+}
+
+// All wall edges are cardinal or diagonal. Those four axes suffice to test
+// whether a segment crosses the padded footprint of a proposed landform.
+function crossesBox(path,x,y,w,h,skip=-1){
+  return path.some(([ax,ay],i)=>{
+    if(i===skip) return false;
+    const [bx,by]=path[(i+1)%path.length];
+    if(Math.max(ax,bx)<x || Math.min(ax,bx)>x+w || Math.max(ay,by)<y || Math.min(ay,by)>y+h) return false;
+    if(ax===bx || ay===by) return true;
+    const slope=Math.sign((by-ay)*(bx-ax)),intercept=ay-slope*ax;
+    const a=intercept+slope*x,b=intercept+slope*(x+w);
+    return Math.max(a,b)>=y && Math.min(a,b)<=y+h;
+  });
+}
+
+// Offset the far half of an outline with two 45° turns. Both long flanks
+// bend at the same stations, so a gap between a rise and a hollow bends too.
+function bend(path,start,delta){
+  const end=start+Math.abs(delta),result=[];
+  for(let i=0;i<path.length;i++){
+    const [x,y]=path[i],[nx,ny]=path[(i+1)%path.length];
+    result.push([x,y+(x>=end?delta:0)]);
+    if(y!==ny || Math.min(x,nx)>=start || Math.max(x,nx)<=end) continue;
+    const turn=[[start,y],[end,y+delta]];
+    result.push(...(nx>x?turn:turn.reverse()));
+  }
+  return result;
+}
+
+function localLandforms(scene,rng,levels,detail,shelves){
+  const {w,h,contours}=scene;
+  function site(width,height,accept){
+    for(let n=0;n<75;n++){
+      const x=rng.range(4,w-width-4),y=rng.range(4,h-height-4);
+      if(contours.some(c=>[c.crest,c.toe].some(path=>crossesBox(path,x-3,y-3,width+6,height+6)))) continue;
+      const z=floorAt(contours,x,y).level;
+      if(accept(z)) return {x,y,z};
+    }
+  }
+  function cuts(width,height){
+    const limit=Math.min(8,Math.floor((Math.min(width,height)-3)/2));
+    return Array.from({length:4},()=>rng.range(2,limit));
+  }
+  // Try a ledge already present in the large terrain. Share its crest with
+  // a rise, or its toe with a hollow, leaving the rest of the cliff exposed.
+  const faces=[];
+  for(const layer of contours) for(const hole of [false,true]){
+    if(hole?layer.level<=1:layer.level>=levels) continue;
+    const path=hole?layer.toe:layer.crest;
+    for(let i=0;i<path.length;i++){
+      const [x,y]=path[i],[a,b]=path[(i+1)%path.length];
+      if(x!==a && y!==b) continue;
+      const sign=hole?-1:1;
+      faces.push({layer,i,hole,x,y,a,b,nx:-Math.sign(b-y)*sign,ny:Math.sign(a-x)*sign});
+    }
+  }
+  function cliffSite(width,height){
+    for(const {layer,i,hole,x,y,a,b,nx,ny} of rng.shuffle(faces)){
+      const vertical=x===a,span=vertical?height:width;
+      const lo=Math.max(3,Math.min(vertical?y:x,vertical?b:a)+3);
+      const hi=Math.min((vertical?h:w)-span-3,Math.max(vertical?y:x,vertical?b:a)-span-3);
+      if(hi<lo) continue;
+      const start=rng.range(lo,hi),px=vertical?x-(nx<0?width:0):start,py=vertical?start:y-(ny<0?height:0);
+      if(px<3 || py<3 || px+width>w-3 || py+height>h-3) continue;
+      if(contours.some(c=>[c.crest,c.toe].some(p=>crossesBox(p,px-2,py-2,width+4,height+4,c===layer?i:-1)))) continue;
+      const z=hole?layer.level-1:layer.level;
+      if(floorAt(contours,px+width/2,py+height/2).level===z) return {x:px,y:py,z,hole};
+    }
+  }
+  // Leave the original plain running between a hollow and a rise. It opens
+  // back onto the surrounding terrain at both ends and cuts across the flank.
+  const area=w*h;
+  const pairs=shelves==='off' || levels<2?0:shelves==='frequent'?Math.ceil(area/6800):Math.ceil(area/16000);
+  for(let k=0;k<pairs;k++){
+    const length=rng.range(25,36),near=rng.range(9,14),far=rng.range(9,15);
+    const gap=rng.range(3,4),width=near+far+gap,offset=rng.range(0,3);
+    const alongX=rng.chance(.5),holeFirst=rng.chance(.5);
+    const delta=rng.range(3,6)*(rng.chance(.5)?1:-1),height=width+Math.abs(delta);
+    const shorten=rng.range(0,3);
+    const pos=site(alongX?length+offset:height,alongX?height:length+offset,z=>z>0 && z<levels);
+    if(!pos) continue;
+    const {x,y,z}=pos;
+    const shapes=[octagon(0,-Math.min(0,delta),length,near,cuts(length,near)),
+      octagon(offset,near+gap-Math.min(0,delta),length-shorten,far,cuts(length-shorten,far))];
+    // Both flanks of both shapes must finish their bevel before the bend
+    // starts, and retain a straight run before the next bevel begins.
+    const first=Math.max(...shapes.flatMap(p=>[p[0][0],p[5][0]]))+3;
+    const last=Math.min(...shapes.flatMap(p=>[p[1][0],p[4][0]]))-3;
+    const turn=Math.sign(delta)*Math.min(Math.abs(delta),last-first);
+    if(Math.abs(turn)<2 || first>=last) continue;
+    const station=Math.max(first,Math.min(last-Math.abs(turn),Math.floor(length*.42)));
+    for(const [index,shape] of shapes.entries()){
+      const hole=index===0?holeFirst:!holeFirst;
+      const path=bend(shape,station,turn).map(([u,v])=>alongX?[x+u,y+v]:[x+v,y+u]);
+      if(!alongX) path.reverse();
+      if(hole) path.reverse();
+      const inner=shiftInward(path,hole?-1:1);
+      contours.push({level:hole?z:z+1,hole,closed:true,toe:hole?inner:path,crest:hole?path:inner});
+    }
+  }
+  const count=Math.round(area/(detail==='dense'?950:1650));
+  for(let k=0;k<count;k++){
+    const small=k%3!==0;
+    let width=rng.range(small?8:15,small?12:25),height=rng.range(small?8:10,small?12:17);
+    if(rng.chance(.5)) [width,height]=[height,width];
+    const pos=(k%3!==1 && cliffSite(width,height)) || site(width,height,()=>true);
+    if(!pos) continue;
+    const {x,y,z}=pos,hole=pos.hole??(z===levels || (z>0 && rng.chance(.48)));
+    const path=octagon(x,y,width,height,cuts(width,height));
+    // Give longer outcrops and hollows an offset shoulder along one flank.
+    const [a,b]=path;
+    if(b[0]-a[0]>=9 && path[2][0]-b[0]>=5){
+      const inset=rng.range(2,3),start=rng.range(a[0]+2,b[0]-inset-2);
+      path[1]=[b[0]+inset,y+inset];
+      path.splice(1,0,[start,y],[start+inset,y+inset]);
+    }
+    if(hole) path.reverse();
+    const inner=shiftInward(path,hole?-1:1);
+    // A very short run near a tight cut can disappear at the offset edge.
+    if(inner.some(([x,y],i)=>{
+      const [a,b]=inner[(i+1)%inner.length],[px,py]=path[i],[qx,qy]=path[(i+1)%path.length];
+      return (a-x)*(qx-px)+(b-y)*(qy-py)<=0;
+    })) continue;
+    contours.push({level:hole?z:z+1,hole,closed:true,toe:hole?inner:path,crest:hole?path:inner});
+  }
+}
+
 export function generateTerrain(seed,{relief='varied',north='usual',levels=3,ridges='off',shelves='varied',
-  ridgeWidth='medium',variation='natural',size='standard',legacyGrid=false}={}){
+  ridgeWidth='medium',variation='natural',size='standard',legacyGrid=false,detail=legacyGrid?'broad':'mixed'}={}){
   const amplitude=({gentle:.58,varied:1,rugged:1.55})[relief]??1;
   const northwardRise=({off:0,usual:1.35,strong:2.4})[north]??1.35;
   const [w,h]=({compact:[104,80],standard:[176,132],large:[224,168]})[size]??[176,132];
@@ -272,17 +431,22 @@ export function generateTerrain(seed,{relief='varied',north='usual',levels=3,rid
     }
     field[y*cols+x]=z;
   }
+  const center=(x,y)=>regular?[ox+(x+.5)*pitch,oy+(y+.5)*pitch]:
+    [(xAxis.coords[x]+xAxis.coords[x+1])/2,(yAxis.coords[y]+yAxis.coords[y+1])/2];
+  const normal=detail!=='broad' && shelfWidth && planShelf(field,cols,rows,shelfLevel,center,w,h,shelfRng);
   const loops=[];
   for(let level=1;level<=levels;level++){
     for(const loop of trace(field,cols,rows,level)) loops.push({...loop,level});
   }
   const paths=regular?loops.map(loop=>outline(loop.boundary,cols,pitch,ox,oy,cut)):
     roundedContours(loops,cols,xAxis,yAxis,clearance);
-  const [dx,dy]=shelfWidth?shelfDirection(loops,paths,shelfLevel,w,h,shelfRng):[0,0];
+  const [dx,dy]=normal || (shelfWidth?shelfDirection(loops,paths,shelfLevel,w,h,shelfRng):[0,0]);
   const contours=loops.map(({level,hole},i)=>{
     const setback=level>shelfLevel?Math.ceil(shelfWidth/2):-Math.floor(shelfWidth/2);
     return {level,hole,closed:true,toe:shiftInward(paths[i],level-anchor-1,setback,dx,dy),
       crest:shiftInward(paths[i],level-anchor,setback,dx,dy)};
   });
-  return {name:'Generated terrain',w,h,low:'grass',contours};
+  const scene={name:'Generated terrain',w,h,low:'grass',contours};
+  if(detail!=='broad') localLandforms(scene,new Rng(hashStr('local relief',hashed)),levels,detail,shelves);
+  return scene;
 }

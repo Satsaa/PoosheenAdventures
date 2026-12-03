@@ -41,6 +41,14 @@ export function compile(scene) {
     ...contour, level:index===0?1:2,
     high:contour.closed ? contour.crest : [...contour.crest,[scene.w+2,25],[scene.w+2,-3]]
   }));
+  // Index polygons by row once. Local rises and hollows cover only a small
+  // fraction of the map, while tile assignment samples every cell four times.
+  const rowLayers=Array.from({length:scene.h},()=>[]);
+  for(const layer of layers){
+    const path=layer.high??layer.crest,xs=path.map(p=>p[0]),ys=path.map(p=>p[1]);
+    const entry={...layer,minX:Math.min(...xs),maxX:Math.max(...xs)};
+    for(let y=Math.max(0,Math.min(...ys));y<Math.min(scene.h,Math.max(...ys));y++) rowLayers[y].push(entry);
+  }
   const edges=[], contacts=[];
   for(const layer of layers) addContour(layer);
   // A shared straight edge has no exposed toe or crest at the middle storey.
@@ -62,7 +70,7 @@ export function compile(scene) {
       base.seams.push(seam);peak.seams.push(seam);contacts.push(seam);
     }
   }
-  return {scene,layers,cells,contacts};
+  return {scene,layers,rowLayers,cells,contacts};
 
   function addContour({toe,crest,closed,level}) {
     const n=toe.length;
@@ -92,6 +100,7 @@ export function compile(scene) {
 export function floorAt(layers,x,y){
   let level=0;
   for(const layer of layers){
+    if(x<layer.minX || x>=layer.maxX) continue;
     if(contains(layer.high??layer.crest,x,y)) level+=layer.hole?-1:1;
   }
   return {kind:level?'upper':'lower',level};

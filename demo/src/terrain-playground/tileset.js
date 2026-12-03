@@ -23,7 +23,7 @@ function sectorAt(model,tx,ty,u,v){
     const joined=joinedTop||joinedBottom;
     return {kind:'wall',level:strip.level,facing:strip.facing,joined,joinedTop,joinedBottom,nx,ny,depth,offset};
   }
-  return floorAt(model.layers,x,y);
+  return floorAt(model.rowLayers[ty],x,y);
 }
 
 function cornerBit(x,y){
