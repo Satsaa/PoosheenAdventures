@@ -751,7 +751,7 @@ float surfaceStrokes(vec2 q, vec2 dir, float strength, float t, bool rapids) {
     float across = dot(delta,normal) - (1.0-a*a)*bend*0.13;
     float width = (0.04+0.07*seed) * max(0.0,1.0-a*a);
     float fade = smoothstep(0.0,0.2,phase)*(1.0-smoothstep(0.75,1.0,phase));
-    if (abs(a)<1.0 && abs(across)<width) mark = max(mark, (0.45+0.55*fade) * (a>0.3 ? 1.0 : 0.7));
+    if (abs(a)<1.0 && abs(across)<width) mark = max(mark, fade * (a>0.3 ? 1.0 : 0.7));
   }
   return floor(mark*3.0+0.5)/3.0;
 }
@@ -967,7 +967,13 @@ void main() {
         // Current crests reflect ambient light, so they darken with the river at night.
         float gain = rapid ? 0.48 : mix(0.07,0.22,smoothstep(0.08,0.7,speed));
         A.rgb = mix(A.rgb,vec3(0.70,0.86,0.87),stroke*gain*zf*uFoamK);
-        if (impact) A.rgb = mix(A.rgb,vec3(0.82,0.92,0.91),(0.16+0.28*stroke)*zf*uFoamK);
+        if (impact) {
+          vec2 foam = q * 2.8;
+          float d = length(fract(foam) - 0.5);
+          float phase = fract(motion * 0.58 + hash(floor(foam)));
+          float ring = step(abs(d - 0.46 * phase), 0.11) * (1.0 - phase);
+          A.rgb = mix(A.rgb, vec3(0.82,0.92,0.91), (0.13+0.30*ring+0.12*stroke)*zf*uFoamK);
+        }
       }
       waterGlint = step(0.85 * uGlintP.z, sw) * step(1.0 - 0.008 * uGlintP.x, hash(floor(P.xy * uGlintP.y))) * zf;
     }

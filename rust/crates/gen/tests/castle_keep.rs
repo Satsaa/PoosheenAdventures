@@ -60,10 +60,14 @@ fn clawstone_keep_stands_towered_with_its_keep_in_the_court_behind_the_gate() {
         assert_eq!(d.deco[i], content::D::TURRET);
         assert_eq!(d.ground[i], T::WALL);
     }
-    let gates = (cy1..side).filter(|&y| (g0..g1).all(|x| {
-        let i = c.at(d.w, x, y);
-        d.deco[i] == content::D::GATEHOUSE && d.solid[i] == 0
-    })).count();
+    let gates = (cy1..side)
+        .filter(|&y| {
+            (g0..g1).all(|x| {
+                let i = c.at(d.w, x, y);
+                d.deco[i] == content::D::GATEHOUSE && d.solid[i] == 0
+            })
+        })
+        .count();
     assert_eq!(gates, 1, "one raised portcullis spans the open gate");
     let posts = (0..side).filter(|&y| [g0 - 1, g1].iter().all(|&x| d.deco[c.at(d.w, x, y)] == content::D::PILLAR)).count();
     assert_eq!(posts, 1);

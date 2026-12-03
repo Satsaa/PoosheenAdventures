@@ -17,17 +17,20 @@ use crate::stack_features::{sea_level, SEA_LEVEL};
 /// Mark the overhead gate and corner towers after gameplay placement. The open passage keeps its
 /// ground, connections and collision. A tile already occupied by a gameplay object stays clear.
 pub(crate) fn dress_castle_gates(st: &mut ST) {
-    use crate::landscape::castle::Part;
     for &(region, castle) in &st.castles {
         let (left, right) = castle.gate();
         let (_, _, _, court_end) = castle.court();
         let gateway = (court_end..castle.side).rev().find(|&y| {
-            castle.part(left-1, y) != Part::Open && (left..right).all(|x| {
-                let i = castle.at(st.w, x, y);
-                st.owner[i] == region as i16 && st.dim.solid[i] == 0 && st.dim.deco[i] == D::NONE
-                    && st.river[i] == 0 && !st.barriers.contains_key(&i)
-                    && !st.dim.objects.iter().any(|o| o.x as usize == i%st.w && o.y as usize == i/st.w)
-            })
+            castle.part(left - 1, y) != Part::Open
+                && (left..right).all(|x| {
+                    let i = castle.at(st.w, x, y);
+                    st.owner[i] == region as i16
+                        && st.dim.solid[i] == 0
+                        && st.dim.deco[i] == D::NONE
+                        && st.river[i] == 0
+                        && !st.barriers.contains_key(&i)
+                        && !st.dim.objects.iter().any(|o| o.x as usize == i % st.w && o.y as usize == i / st.w)
+                })
         });
         if let Some(y) = gateway {
             for x in left..right {
@@ -35,8 +38,8 @@ pub(crate) fn dress_castle_gates(st: &mut ST) {
             }
         }
         if castle.towered() {
-            for (x,y) in castle.tower_anchors() {
-                let i = castle.at(st.w,x,y);
+            for (x, y) in castle.tower_anchors() {
+                let i = castle.at(st.w, x, y);
                 if st.dim.ground[i] == T::WALL && st.dim.deco[i] == D::NONE {
                     st.dim.deco[i] = D::TURRET;
                 }

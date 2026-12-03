@@ -313,25 +313,19 @@ pub fn paint_landscape(pixels: &mut [u8], mut out: Option<&mut [u8]>, size: usiz
                 };
                 // Water bakes flat, in its colour: its swell, ripples and current are drawn where
                 // the scene is lit, in the world's own terms, so they run on from tile to tile
-                // whichever way each tile's water flows. A fall keeps its strands: it runs one way.
+                // whichever way each tile's water flows. Only the lip and plunge are baked.
                 let mut tone: f64 = 0.0;
                 if water == water::FALLS {
-                    // downstream and across the fall
-                    let (along, across) = match art.dir {
-                        2 => (v, u),
-                        3 => (1.0 - u, v),
-                        4 => (1.0 - v, u),
-                        _ => (u, v),
+                    let along = match art.dir {
+                        2 => v,
+                        3 => 1.0 - u,
+                        4 => 1.0 - v,
+                        _ => u,
                     };
-                    let strand = libm::cos(tau * (3.0 * across + 0.15 * libm::sin(tau * (along + across))));
                     // the lip the water pours over, where it leaves level water
                     let above = edges[[4, 3, 1, 5, 7][art.dir as usize]];
                     tone = if wet(above) && above != water::FALLS && along < 0.1 + 0.03 * noise {
                         39.0
-                    } else if strand > 0.80 {
-                        39.0
-                    } else if strand < -0.45 {
-                        -23.0
                     } else {
                         0.0
                     };
@@ -354,13 +348,6 @@ pub fn paint_landscape(pixels: &mut [u8], mut out: Option<&mut [u8]>, size: usiz
                         tone += 58.0;
                     } else if from < reach + 0.14 && (xi * 5 + yi * 3) % 7 == 0 {
                         tone += 30.0;
-                    }
-                }
-                // white water flecks mark rapids, whichever way they run
-                if water == water::RAPIDS {
-                    let fleck = (libm::floor(u * 16.0) as i64 * 7 + libm::floor(v * 16.0) as i64 * 5) % 41;
-                    if fleck < 2 {
-                        tone += 45.0;
                     }
                 }
                 if water == water::ROCKS && (u - 0.48) * (u - 0.48) / 0.052 + (v - 0.57) * (v - 0.57) / 0.027 < 1.0 {
@@ -470,7 +457,7 @@ mod tests {
         lip[..3].fill(water::POND);
         let (lip, inside) = (painted(&art(lip, 2)), painted(&art([water::FALLS; 9], 2)));
         assert_eq!(row(&lip, 0), vec![clamp8((falls[0] + pond[0]) / 2.0 + 39.0); 16], "a lip under the pond, the pond's colour running into it");
-        assert!(row(&inside, 0).iter().filter(|&&r| r as f64 > falls[0]).count() < 8, "only strands inside the fall");
+        assert!(inside.chunks_exact(4).all(|p| p[..3] == falls.map(clamp8)), "interior bakes uniformly for the continuous shader");
         assert_eq!(row(&lip, 15), row(&inside, 15), "and below the lip");
         // the river the fall lands in from the north
         let mut land = art([water::RIVER; 9], 2);

@@ -73,14 +73,13 @@ export function paintLandscape(pixels,size,tile,art,mode,overlay){
       const water=pooled?WATER.pond:wet(center)?center:[horiz,vert,corner].find(wet);
       // Water bakes flat, in its colour: the game draws its swell, ripples and
       // current where it lights the scene, so they run on from tile to tile
-      // whichever way each tile's water flows. A fall keeps its strands.
+      // whichever way each tile's water flows. Only the lip and plunge are baked.
       let tone=0;
       if(water===WATER.falls){
-        const along=dir===2?v:dir===3?1-u:dir===4?1-v:u,across=dir===2 || dir===4?u:v;
-        const strand=Math.cos(tau*(3*across+.15*Math.sin(tau*(along+across))));
+        const along=dir===2?v:dir===3?1-u:dir===4?1-v:u;
         // The lip the water pours over, where it leaves level water.
         const above=edges[[4,3,1,5,7][dir]];
-        tone=wet(above) && above!==WATER.falls && along<.1+.03*noise?39:strand>.80?39:strand<-.45?-23:0;
+        tone=wet(above) && above!==WATER.falls && along<.1+.03*noise?39:0;
       }
       if(!pooled && water!==WATER.falls && shore<line+.075) tone+=31;
       if(art.impact){
@@ -94,8 +93,6 @@ export function paintLandscape(pixels,size,tile,art,mode,overlay){
         if(from<reach) tone+=58;
         else if(from<reach+.14 && (Math.floor(u*16)*5+Math.floor(v*16)*3)%7===0) tone+=30;
       }
-      // White water flecks mark rapids, whichever way they run.
-      if(water===WATER.rapids && (Math.floor(u*16)*7+Math.floor(v*16)*5)%41<2) tone+=45;
       if(water===WATER.rocks && (u-.48)**2/.052+(v-.57)**2/.027<1) tone=v<.53?43:-39;
       if(water===WATER.hole) tone-=24*Math.max(0,1-2*Math.hypot(u-.5,v-.5));
       // Waters of different kinds run into one another over the tile's half beside
