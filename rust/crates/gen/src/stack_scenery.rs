@@ -462,10 +462,9 @@ pub(crate) fn stamp_outcrops(ctx: &Ctx, st: &mut ST, count: u32) {
                 } else {
                     Holds::Pots
                 }
-            } else if st.rng.chance(0.3) {
-                Holds::Pots
             } else {
-                Holds::Nothing
+                // (a sandbar is a dead end out at sea: it always has something on it)
+                Holds::Pots
             };
             st.outcrops.push(Outcrop { filler: f as usize, tile: heart as usize, loc, holds });
             k += 1.0;

@@ -1,6 +1,7 @@
 //! Port of `demo/src/gen`. See rust/PLAN.md and rust/PORTING.md.
 
 pub mod blueprint;
+pub mod cul_de_sacs;
 pub mod dungeon;
 mod dungeon_rooms;
 pub mod encode;
@@ -23,6 +24,7 @@ pub mod pre_region;
 pub mod quests;
 pub mod regions;
 pub mod settle;
+pub mod slots;
 mod settle_shape;
 pub mod spatial;
 pub mod stack_base;

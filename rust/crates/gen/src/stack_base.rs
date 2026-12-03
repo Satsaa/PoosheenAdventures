@@ -38,7 +38,6 @@ pub struct Dock {
 pub enum Holds {
     Chest,
     Pots,
-    Nothing,
 }
 
 /// A sandbar or cay out at sea that can be walked on: a tile to stand on, the zone id, and what was left there.

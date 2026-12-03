@@ -12,6 +12,7 @@ use pcore::types::{DimId, DimKind, DimPos, Dir, ObjKind, RegionInfo};
 use shape::tileset::can_hold;
 
 use crate::blueprint::{Ctx, Feature, RegionBP, RegionId};
+use crate::cul_de_sacs;
 use crate::stack_base::{map_obj, place, style_of, ST};
 use crate::stack_buildings::{is_keep, place_building};
 use crate::tile_util::set_region;
@@ -113,6 +114,34 @@ pub(crate) fn find_block(st: &ST, r: usize, pts: &mut Vec<Pt>, dx0: i64, dy0: i6
         pts.push(b);
     }
     best
+}
+
+/// The far end of region r's longest notable cul-de-sac whose tip can take an object of this kind:
+/// a reward is worth the walk to the end of a passage that leads nowhere else.
+fn sac_tip(st: &ST, r: usize, kind: ObjKind) -> Option<Pt> {
+    let (w, n) = (st.w, st.w * st.h);
+    let mut keep = vec![false; n];
+    for o in st.dim.objects.iter().filter(|o| cul_de_sacs::leads_on(o)) {
+        let i = cul_de_sacs::tile(&st.dim, o);
+        if i < n {
+            keep[i] = true;
+        }
+    }
+    // (a way up to a gate, a door or a loc's anchor leads on)
+    for &i in st.barriers.keys().chain(st.anchors.keys()).chain(st.mouths.iter().flatten()) {
+        for j in [Some(i), i.checked_sub(1), Some(i + 1), i.checked_sub(w), Some(i + w)].into_iter().flatten().filter(|&j| j < n) {
+            keep[j] = true;
+        }
+    }
+    let open = |i: usize| st.dim.solid[i] == 0 && !st.barriers.contains_key(&i);
+    cul_de_sacs::find(w, n, &open, &|i| keep[i])
+        .into_iter()
+        .filter(|c| {
+            let (x, y) = ((c.tip % w) as i64, (c.tip / w) as i64);
+            c.len >= cul_de_sacs::NOTABLE && free_block(st, r, x, y, x, y) && can_hold(&st.dim, c.tip, kind)
+        })
+        .max_by_key(|c| (c.len, std::cmp::Reverse(c.mouth)))
+        .map(|c| ((c.tip % w) as i64, (c.tip / w) as i64))
 }
 
 /// A pocket can sit against a terrace edge if its open perimeter still joins
@@ -415,7 +444,12 @@ fn place_feature(
                     let dim = &st.dim;
                     let holds = |x: i64, y: i64| can_hold(dim, (y * w + x) as usize, obj.kind);
                     let p = pts.entry(rid).or_default();
-                    find_block(st, r.idx, p, -1, -1, 1, 1, Some(&holds)).or_else(|| find_block(st, r.idx, p, 0, 0, 0, 0, Some(&holds)))
+                    // a reward goes to the end of a cul-de-sac first, where there is one
+                    let tip = matches!(obj.kind, ObjKind::Chest | ObjKind::Source).then(|| sac_tip(st, r.idx, obj.kind)).flatten();
+                    if let Some(t) = tip {
+                        p.push(t);
+                    }
+                    tip.or_else(|| find_block(st, r.idx, p, -1, -1, 1, 1, Some(&holds))).or_else(|| find_block(st, r.idx, p, 0, 0, 0, 0, Some(&holds)))
                 };
                 let Some(at) = at else {
                     fail(st, &obj.label);
