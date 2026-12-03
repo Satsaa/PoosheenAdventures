@@ -43,6 +43,24 @@ fn check(seed: &str, w: u32, h: u32) {
         }
     }
     assert_eq!(split, 0, "{seed} {w}x{h}: region boundaries are the geography's");
+    // the layer keeps the geography's own regions and names for inspection, through the
+    // generation worker's overview, while game regions own several of them under one name
+    let mut layer = pterrain::art::Layer::decode(o.terrain_tiles.as_ref().unwrap()).unwrap();
+    layer.prepare_overview();
+    let layer = pterrain::art::Layer::decode(&layer.encode()).unwrap();
+    for i in 0..o.w * o.h {
+        let k = native.geo.region[i];
+        assert_eq!(layer.region(i), Some((k, Some(native.geo.names[k].as_str()))), "{seed} {w}x{h}: tile {i}");
+    }
+    let mut named: std::collections::HashMap<i16, std::collections::HashSet<&str>> = std::collections::HashMap::new();
+    for (k, &game) in &owner {
+        if native.geo.biomes[*k].is_some() {
+            named.entry(game).or_default().insert(native.geo.names[*k].as_str());
+        }
+    }
+    let shared = named.values().filter(|n| n.len() > 1).count();
+    let renamed = owner.iter().filter(|&(k, &g)| native.geo.biomes[*k].is_some() && o.regions[g as usize].name != native.geo.names[*k]).count();
+    println!("{seed} {w}x{h}: {} geography regions, {renamed} land ones named otherwise in game, {shared} game regions own differently named ones", native.geo.names.len());
     println!("{seed} {w}x{h}: land={land} level-changed={level} land-flooded={dry} water-dried={wet} ok={} solved={}", world.ok, world.solution.ok);
     assert_eq!(level, 0, "{seed} {w}x{h}: no flattening of level ground");
     assert_eq!((dry, wet), (0, 0), "{seed} {w}x{h}: coast, rivers and ponds as the geography has them");

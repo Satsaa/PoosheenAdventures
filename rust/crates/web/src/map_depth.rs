@@ -98,9 +98,13 @@ pub(crate) fn legend(layer: &Layer, view: View) -> Vec<Key> {
     }
 }
 
-/// What is at map point (x, y) in `view`: the region and biome, or the water's kind (Regions); the
-/// material and its height in levels (Rivers).
-/// `region` and `regions` are the dimension's: each tile's game region (-1 none) and their names.
+/// What is at map point (x, y) in `view`: the geography's region and the biome, or the water
+/// (Regions); the material and its height in levels (Rivers).
+///
+/// Regions names the region as the terrain was made, from the layer: the game merges small regions
+/// into one playable zone and renames some (a city), so its owners would hide the boundaries this
+/// view shows. Only a layer without the geography's names falls back to the dimension's `region`
+/// (each tile's game region, -1 none) and `regions`.
 pub(crate) fn hover_text(region: &[i16], regions: &[RegionInfo], layer: &Layer, view: View, x: f64, y: f64) -> Option<String> {
     if x < 0.0 || y < 0.0 || x >= layer.w() as f64 || y >= layer.h() as f64 {
         return None;
@@ -108,13 +112,21 @@ pub(crate) fn hover_text(region: &[i16], regions: &[RegionInfo], layer: &Layer, 
     let (tx, ty) = (x.floor(), y.floor());
     let i = ty as usize * layer.w() + tx as usize;
     let m = layer.material(i);
-    Some(match view {
-        View::Rivers => format!("{} · level {:.2}", material_name(m), layer.height_at(i, x - tx, y - ty)),
-        _ if is_water(m) => material_name(m).to_string(),
-        _ => match region.get(i).and_then(|&r| usize::try_from(r).ok()).and_then(|r| regions.get(r)) {
-            Some(r) => format!("{} · {}", r.name, material_name(m)),
-            None => format!("{} · no region", material_name(m)),
-        },
+    if view == View::Rivers {
+        return Some(format!("{} · level {:.2}", material_name(m), layer.height_at(i, x - tx, y - ty)));
+    }
+    let what = material_name(m);
+    let name = match layer.region(i) {
+        Some((_, Some(name))) => Some(name.to_string()),
+        Some((id, None)) if region.is_empty() => Some(format!("region #{id}")),
+        _ => region.get(i).and_then(|&r| usize::try_from(r).ok()).and_then(|r| regions.get(r)).map(|r| r.name.clone()),
+    };
+    Some(match name {
+        // a water body is named by its kind; say what this tile of it is when that differs
+        Some(name) if name == what => name,
+        Some(name) => format!("{name} · {what}"),
+        None if is_water(m) => what.to_string(),
+        None => format!("{what} · no region"),
     })
 }
 
@@ -181,8 +193,13 @@ pub(crate) fn add_inspect_buttons() {
     }
 }
 
-/// Shows which inspection view is on.
+/// Shows which inspection view is on; one being on turns the Depth button off.
 pub(crate) fn press_inspect(view: Option<View>) {
+    if view.is_some() {
+        if let Some(b) = crate::dom::doc().get_element_by_id("btnDepth") {
+            let _ = b.set_attribute("aria-pressed", "false");
+        }
+    }
     for (v, b) in buttons() {
         let _ = b.set_attribute("aria-pressed", if Some(v) == view { "true" } else { "false" });
     }
@@ -328,7 +345,7 @@ impl Inner {
         ctx.set_image_smoothing_enabled(false);
         let _ = ctx.draw_image_with_html_canvas_element_and_dw_and_dh(&canvas, 0.0, 0.0, d.w as f64, d.h as f64);
         ctx.restore();
-        // the legend, above the depth scale when that is shown too
+        // the legend, where the depth scale goes (the two are never shown together)
         let here = st.mouse.and_then(|(mx, my)| {
             let (x, y) = st.to_world(mx, my);
             hover_text(&d.region, &d.regions, layer, view, x, y)
@@ -352,7 +369,7 @@ impl Inner {
             x += tw;
         }
         let (bx, row_h) = (12.0, 16.0);
-        let bottom = if st.depth_on { hh - 76.0 } else { hh - 14.0 };
+        let bottom = hh - 14.0;
         let top = bottom - 20.0 - rows.len() as f64 * row_h;
         ctx.set_fill_style_str("rgba(10,10,18,0.78)");
         ctx.fill_rect(bx - 8.0, top - 6.0, width + 16.0, bottom - top + 10.0);
@@ -383,7 +400,8 @@ mod tests {
         let tiles = pterrain::geometry::compile(&s);
         let water: Vec<u8> = (0..w * h).map(|i| if i % w == 0 { 1 } else { 0 }).collect();
         let biome: Vec<u8> = (0..w * h).map(|i| if i % w > 3 { 1 } else { 0 }).collect();
-        let regions: Vec<usize> = (0..w * h).map(|i| usize::from(i % w > 3)).collect();
+        // geography regions: 0 the plains, 1 the forest, 2 the sea
+        let regions: Vec<usize> = (0..w * h).map(|i| if i % w == 0 { 2 } else { usize::from(i % w > 3) }).collect();
         Layer::new(w, h, tiles, &water, &vec![-1; w * h], &vec![0; w * h], &biome, &regions)
     }
 
@@ -422,15 +440,41 @@ mod tests {
         }
     }
 
+    fn town(name: &str) -> RegionInfo {
+        RegionInfo { id: "r0".into(), name: name.into(), biome: "plains".into(), elev: 0.0, x: 0.0, y: 0.0, color: String::new() }
+    }
+
+    /// Two named physical regions with one playable owner (a town that took its own name): the
+    /// hover names each as the geography made it, after the layer went through the worker.
     #[test]
-    fn hover_names_the_region_or_the_water() {
-        let l = layer();
-        let info = RegionInfo { id: "r0".into(), name: "Mossy Vale".into(), biome: "plains".into(), elev: 0.0, x: 0.0, y: 0.0, color: String::new() };
-        let (region, regions) = (vec![0i16; 30], vec![info]);
-        assert_eq!(hover_text(&region, &regions, &l, View::Regions, 2.5, 1.5).as_deref(), Some("Mossy Vale · Plains"));
-        assert_eq!(hover_text(&region, &regions, &l, View::Regions, 0.5, 1.5).as_deref(), Some("Ocean"));
+    fn hover_names_the_geography_not_the_playable_owner() {
+        let mut l = layer();
+        l.name_regions(vec!["Mossy Vale".into(), "Old Pines".into(), "Ocean".into()]);
+        let recipes = l.recipes();
+        l.prepare_overview();
+        let l = Layer::decode(&l.encode()).unwrap();
+        assert_eq!(l.recipes(), recipes);
+        let (region, regions) = (vec![0i16; 30], vec![town("Kettle Town")]);
+        let at = |x, y| hover_text(&region, &regions, &l, View::Regions, x, y);
+        assert_eq!(at(2.5, 1.5).as_deref(), Some("Mossy Vale · Plains"));
+        assert_eq!(at(4.5, 1.5).as_deref(), Some("Old Pines · Forest"));
+        assert_eq!(at(0.5, 1.5).as_deref(), Some("Ocean"));
         assert_eq!(hover_text(&region, &regions, &l, View::Rivers, 2.5, 1.5).as_deref(), Some("Plains · level 0.00"));
         assert_eq!(hover_text(&region, &regions, &l, View::Rivers, 6.5, 1.5), None);
+    }
+
+    /// A layer without the geography's names falls back to the dimension's regions.
+    #[test]
+    fn hover_falls_back_to_the_game_regions_on_older_layers() {
+        let mut l = layer();
+        l.clear_regions();
+        let l = Layer::decode(&l.encode()).unwrap();
+        let (region, regions) = (vec![0i16; 30], vec![town("Kettle Town")]);
+        assert_eq!(hover_text(&region, &regions, &l, View::Regions, 2.5, 1.5).as_deref(), Some("Kettle Town · Plains"));
+        assert_eq!(hover_text(&region, &regions, &l, View::Regions, 0.5, 1.5).as_deref(), Some("Kettle Town · Ocean"));
         assert_eq!(hover_text(&[-1; 30], &regions, &l, View::Regions, 4.5, 1.5).as_deref(), Some("Forest · no region"));
+        assert_eq!(hover_text(&[-1; 30], &regions, &l, View::Regions, 0.5, 1.5).as_deref(), Some("Ocean"));
+        // ids without names, and no game regions: the geography's number
+        assert_eq!(hover_text(&[], &[], &layer(), View::Regions, 4.5, 1.5).as_deref(), Some("region #1 · Forest"));
     }
 }
