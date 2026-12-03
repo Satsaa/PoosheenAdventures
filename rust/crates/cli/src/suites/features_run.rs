@@ -12,14 +12,10 @@ pub const KEYS: [&str; N] = [
 /// how many measures there are
 pub const N: usize = 36;
 
-/// The overworld regions that border along fewer tile edges than this are separated: the
-/// landscape joins them by a tunnel whatever the setting (`PlayableTerrain::new`'s `tunnels`).
-const SEPARATED_CONTACT: usize = 18;
-
-/// A tunnel the settings asked for (`tunnels`), not one the landscape needs: one that does not join two
-/// overworld regions sharing fewer than [`SEPARATED_CONTACT`] tile edges of border (or none: separate
-/// landmasses). It is named `Tunnel, <region> to <region>`.
-fn optional_tunnel(over: &Dimension, tunnel: &Dimension) -> bool {
+/// A tunnel the settings asked for (`tunnels`), not one the landscape needs (`needed`, the
+/// landscape's own pairs of regions it joins by a tunnel whatever the setting). It is named
+/// `Tunnel, <region> to <region>`.
+fn optional_tunnel(over: &Dimension, tunnel: &Dimension, needed: &HashSet<(usize, usize)>) -> bool {
     let named = |k: usize| over.regions[k].name.as_str();
     let Some((a, b)) = (0..over.regions.len())
         .flat_map(|a| (0..over.regions.len()).map(move |b| (a, b)))
@@ -27,16 +23,7 @@ fn optional_tunnel(over: &Dimension, tunnel: &Dimension) -> bool {
     else {
         return true;
     };
-    let (a, b, w, n) = (a as i16, b as i16, over.w, over.region.len());
-    let mut contact = 0;
-    for i in 0..n {
-        for j in [if (i + 1) % w != 0 { i + 1 } else { n }, i + w] {
-            if j < n && ((over.region[i] == a && over.region[j] == b) || (over.region[i] == b && over.region[j] == a)) {
-                contact += 1;
-            }
-        }
-    }
-    contact >= SEPARATED_CONTACT
+    !needed.contains(&(a.min(b), a.max(b)))
 }
 
 /// `JSON.stringify(r).includes('"time"')`: a time-of-day requirement anywhere in it
@@ -137,7 +124,10 @@ pub fn measure(w: &World) -> [f64; N] {
         count(&w.dims, |x| some(&x.group) && some(&x.floor) && x.floor.as_deref() != Some("1F")),
         sum_dims(w, |x| if some(&x.group) { count(&x.objects, |o| o.kind == ObjKind::Entrance && o.style.as_deref().unwrap_or("").starts_with("stairs")) } else { 0.0 }),
         tunnels.len() as f64,
-        count(&tunnels, |t| optional_tunnel(d, t)),
+        {
+            let needed = if tunnels.is_empty() { HashSet::new() } else { gen::landscape::needed_tunnels(&w.seed, &w.settings) };
+            count(&tunnels, |t| optional_tunnel(d, t, &needed))
+        },
         tunnels.iter().map(|x| count(&x.objects, |o| o.style.as_deref() == Some("exit"))).sum(),
         sum_dims(w, |x| if x.kind == DimKind::Interior { x.ground.iter().filter(|&&g| content::is_stairs(g)).count() as f64 } else { 0.0 }),
         under.map_or(0.0, |u| {

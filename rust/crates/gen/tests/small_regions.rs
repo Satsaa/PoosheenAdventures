@@ -37,3 +37,13 @@ fn a_crowded_world_finds_room_for_its_gates_and_peddler() {
         check(seed, &json!({ "enemies": 4, "village": 12, "rivers": 4, "timeChests": 1, "timeNpcs": 1, "timeCreatures": 3, "timeShop": true }));
     }
 }
+
+#[test]
+fn a_tiny_world_keeps_the_regions_it_asks_for() {
+    // (the settings suite's tiny world: its third region is a 61-tile leaf, kept and joined by a tunnel)
+    let s = json!({ "worldW": 5, "worldH": 4, "regions": 3, "rivers": 0, "underworld": false, "sky": false, "dungeons": 1, "favorQuest": false, "tradeQuest": false, "merchant": false, "town": false });
+    check("tiny", &s);
+    let w = gen::index::generate_world("tiny", Some(&s)).unwrap();
+    let land = w.dims[0].regions.iter().filter(|r| !["ocean", "range", "thicket", "wastes", "river"].contains(&r.biome.as_str())).count();
+    assert_eq!(land, 3);
+}
