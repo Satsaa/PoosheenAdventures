@@ -92,6 +92,9 @@ impl<S: FrameSources> LitRenderer<S> {
         // one pixel per texel is already `up` canvas pixels a pixel): the glow keeps its size on screen
         let bd = (4.0 / up + 0.5).floor().clamp(1.0, 4.0);
         self.ensure_targets(iw, ih, bd)?;
+        if let Some(b) = g.terrain_blend {
+            self.set_terrain_blend(render::terrain_art::blend_of(b));
+        }
         let d_id = self.prepare(f.dim, f.meta);
         let gd_id = f.ghost.map(|(gdim, gmeta)| self.prepare(gdim, gmeta));
         let now = perf_now();

@@ -1,6 +1,8 @@
 //! The shaders of the TS renderer, from the shared files `parity/ts/shaders.ts` writes (one source
 //! for both engines), and its numeric constants (checked against consts.txt below).
 
+/// (Rust only: the baked terrain tiles, which the TS renderer never had)
+pub const ART_FS: &str = include_str!("../shaders/ART_FS.glsl");
 pub const BLIT_FS: &str = include_str!("../shaders/BLIT_FS.glsl");
 pub const BLUR_FS: &str = include_str!("../shaders/BLUR_FS.glsl");
 pub const BRIGHT_FS: &str = include_str!("../shaders/BRIGHT_FS.glsl");

@@ -211,6 +211,37 @@ impl InstBuf {
 /// A wall rectangle in the transferred worker reply, with the five GL layer views.
 pub struct ChunkStep {
     pub ready: bool,
+    /// baked terrain tiles for the renderer's art atlas (what the request's [`ArtWant`] asked for)
+    pub art: Vec<ArtTile>,
+}
+
+impl ChunkStep {
+    pub fn ready(ready: bool) -> Self {
+        Self { ready, art: vec![] }
+    }
+}
+
+/// A dimension's baked terrain tiles (`Dimension::terrain_tiles`, see `render::terrain_art`), as
+/// the renderer places them: the recipe of each tile, and how many recipes there are.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ArtInfo {
+    pub ids: Vec<u32>,
+    pub recipes: usize,
+}
+
+/// Recipes the renderer's art atlas still lacks for a chunk: bake each `size` texels a side with `blend`.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ArtWant {
+    pub ids: Vec<usize>,
+    pub size: usize,
+    pub blend: u8,
+}
+
+/// One baked recipe: `size * size` RGBA texels.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ArtTile {
+    pub id: usize,
+    pub rgba: Vec<u8>,
 }
 
 /// Everything the renderer asks of the rest of the engine; see the module docs. Each method names
@@ -261,8 +292,18 @@ pub trait FrameSources {
     fn overview_px(&mut self, w: f64, h: f64, max_tex: f64) -> f64;
     /// `buildOverview(dim, lift, top, bottom, opx, colors, true, shape)`, with the colours the
     /// renderer's `atlasColors(under, seed)` takes from the terrain's sheet
+    /// `art_blend`: how the dimension's baked terrain tiles (if it has any) are painted into it
     #[allow(clippy::too_many_arguments)]
-    fn build_overview(&mut self, dim: &Self::Dim, lift: &[f32], top: f64, bottom: f64, opx: f64, under: bool, seed: f64, lay: &Layout) -> Overview;
+    fn build_overview(&mut self, dim: &Self::Dim, lift: &[f32], top: f64, bottom: f64, opx: f64, under: bool, seed: f64, lay: &Layout, art_blend: u8) -> Overview;
+    /// The dimension's baked terrain tiles, drawn as the ground of every tile (None: the terrain is
+    /// composed from the atlas alone).
+    fn terrain_art(&mut self, _dim: &Self::Dim) -> Option<std::rc::Rc<ArtInfo>> {
+        None
+    }
+    /// Bake recipes of the dimension's terrain tiles here, now.
+    fn bake_art(&mut self, _dim: &Self::Dim, _want: &ArtWant) -> Vec<ArtTile> {
+        vec![]
+    }
     /// `staticLights(dim, lay, staticFeatures(dim, lay), sheet, seed)`
     fn static_lights(&mut self, dim: &Self::Dim, lay: &Layout, seed: f64) -> Vec<Light>;
     /// `computeWater(dim, meta.ve)`
@@ -275,10 +316,12 @@ pub trait FrameSources {
     fn mood_for(&mut self, world: Option<&Self::World>, dim: &Self::Dim) -> Mood;
     /// `buildStatic(dim, lay, sheet, seed, rect, out)`
     fn build_static(&mut self, dim: &Self::Dim, lay: &Layout, seed: f64, rect: &TileRect, out: &mut InstBuf);
-    /// Advance the currently requested chunk. A pending chunk continues showing its overview.
-    fn chunk_step(&mut self, _key: (i64, i64), dim: &Self::Dim, lay: &std::rc::Rc<Layout>, seed: f64, rect: &TileRect, out: &mut InstBuf) -> ChunkStep {
+    /// Advance the currently requested chunk. A pending chunk continues showing its overview. The
+    /// step that makes it ready also brings the terrain tiles `art` asked for.
+    #[allow(clippy::too_many_arguments)]
+    fn chunk_step(&mut self, _key: (i64, i64), dim: &Self::Dim, lay: &std::rc::Rc<Layout>, seed: f64, rect: &TileRect, out: &mut InstBuf, art: &ArtWant) -> ChunkStep {
         self.build_static(dim, lay, seed, rect, out);
-        ChunkStep { ready: true }
+        ChunkStep { ready: true, art: self.bake_art(dim, art) }
     }
     fn active_chunk(&self, _lay: &std::rc::Rc<Layout>) -> Option<(i64, i64)> {
         None

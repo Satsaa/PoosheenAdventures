@@ -3,7 +3,7 @@
 use crate::bake_ahead::{pool, then};
 use gl::chunk::Scene;
 use gl::engine::ChunkSource;
-use gl::sources::{ChunkStep, InstBuf, Layout, TileRect, FLOATS};
+use gl::sources::{ArtWant, ChunkStep, InstBuf, Layout, TileRect, FLOATS};
 use js_sys::{Array, DataView, Float32Array, Uint8Array};
 use pcore::types::Dimension;
 use std::cell::RefCell;
@@ -15,14 +15,16 @@ thread_local! {
 }
 
 #[wasm_bindgen::prelude::wasm_bindgen]
-pub fn worker_chunk(scene: &[u8], seed: f64, x0: f64, y0: f64, x1: f64, y1: f64) -> Result<Vec<u8>, JsValue> {
+#[allow(clippy::too_many_arguments)]
+pub fn worker_chunk(scene: &[u8], seed: f64, x0: f64, y0: f64, x1: f64, y1: f64, art_ids: &[u32], art_size: u32, art_blend: u8) -> Result<Vec<u8>, JsValue> {
     SCENE.with(|slot| {
         let mut slot = slot.borrow_mut();
         if !scene.is_empty() {
             *slot = Some(Scene::decode(scene).map_err(|e| JsValue::from_str(&e))?);
         }
         let scene = slot.as_mut().ok_or("missing chunk scene")?;
-        Ok(scene.build(seed, render::compose::TileRect { x0, y0, x1, y1 }))
+        let want = ArtWant { ids: art_ids.iter().map(|&id| id as usize).collect(), size: art_size as usize, blend: art_blend };
+        Ok(scene.build(seed, render::compose::TileRect { x0, y0, x1, y1 }, &want))
     })
 }
 
@@ -37,7 +39,9 @@ impl Reply {
         out.f.resize(count as usize,0.0);
         floats.copy_to(&mut out.f);
         out.n=instances as usize;
-        ChunkStep {ready:true}
+        // the terrain tiles baked with it (a reply that cannot be read only loses those: they are baked here)
+        let art = gl::chunk::read_art(&data.to_vec(), 4 + count as usize * 4).unwrap_or_default();
+        ChunkStep { ready: true, art }
     }
 }
 enum Work {
@@ -52,11 +56,13 @@ pub struct Chunks {
     // The renderer makes a fresh layout when its world, wall shape, resolution or GL context changes.
     layout: Weak<Layout>,
     key: Option<(i64, i64)>,
+    // the size and blend the request baked its terrain tiles at (another blend: the reply is stale)
+    art: (usize, u8),
 }
 
 impl Default for Chunks {
     fn default() -> Self {
-        Self { work: Rc::new(RefCell::new(Work::Idle)), layout: Weak::new(), key: None }
+        Self { work: Rc::new(RefCell::new(Work::Idle)), layout: Weak::new(), key: None, art: (0, 0) }
     }
 }
 
@@ -65,8 +71,8 @@ impl ChunkSource for Chunks {
         if self.layout.ptr_eq(&Rc::downgrade(lay)) { self.key } else { None }
     }
 
-    fn step(&mut self, key: (i64, i64), dim: &Dimension, lay: &Rc<Layout>, sheet: &bake::AssetSheet, seed: f64, rect: &TileRect, out: &mut InstBuf) -> Option<ChunkStep> {
-        let pending = || Some(ChunkStep { ready: false });
+    fn step(&mut self, key: (i64, i64), dim: &Dimension, lay: &Rc<Layout>, sheet: &bake::AssetSheet, seed: f64, rect: &TileRect, out: &mut InstBuf, art: &ArtWant) -> Option<ChunkStep> {
+        let pending = || Some(ChunkStep::ready(false));
         let (call, size) = pool()?;
         let same_scene = self.layout.ptr_eq(&Rc::downgrade(lay));
         {
@@ -74,7 +80,7 @@ impl ChunkSource for Chunks {
             match &mut *work {
                 Work::Failed => return None,
                 Work::Waiting => return pending(),
-                Work::Ready(reply) if same_scene && self.key == Some(key) => {
+                Work::Ready(reply) if same_scene && self.key == Some(key) && self.art == (art.size, art.blend) => {
                     let step = reply.upload(out);
                     if step.ready { *work = Work::Idle; self.key = None; }
                     return Some(step);
@@ -87,6 +93,10 @@ impl ChunkSource for Chunks {
         let data = if same_scene { vec![] } else { Scene::encode(dim, lay, sheet) };
         args.push(&Uint8Array::from(data.as_slice()));
         for value in [seed, rect.x0, rect.y0, rect.x1, rect.y1] { args.push(&value.into()); }
+        let ids: Vec<u32> = art.ids.iter().map(|&id| id as u32).collect();
+        args.push(&js_sys::Uint32Array::from(ids.as_slice()));
+        args.push(&(art.size as u32).into());
+        args.push(&art.blend.into());
         let sent = call.call3(&JsValue::NULL, &((size - 1) as u32).into(), &"worker_chunk".into(), &args)
             .ok().and_then(|v| v.dyn_into::<js_sys::Promise>().ok());
         let Some(p) = sent else {
@@ -95,6 +105,7 @@ impl ChunkSource for Chunks {
         };
         self.layout = Rc::downgrade(lay);
         self.key = Some(key);
+        self.art = (art.size, art.blend);
         *self.work.borrow_mut() = Work::Waiting;
         let ok = self.work.clone();
         let err = self.work.clone();

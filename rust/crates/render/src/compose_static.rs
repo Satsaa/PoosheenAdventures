@@ -4,6 +4,7 @@
 use crate::compose::{auto, flag, torch_at, variant, InstBuf, Layout, StaticFeatures, FLOATS, P};
 use crate::palette::pal;
 use crate::terrain::KIND;
+use crate::terrain_art::{ArtMask, Drawn};
 use crate::flat_material::{phase, FlatField};
 use indexmap::IndexMap;
 use bake::sheet::{AssetSheet, Frame};
@@ -83,6 +84,8 @@ pub fn build_static_with_frames(
             wall_atlas[g as usize] = frames.as_slice();
         }
     }
+    // With baked terrain tiles the art is the ground: what is left to compose is said per tile.
+    let drawn = ArtMask::of(dim);
     let mut faces = InstBuf::new();
     let mut ranges = std::collections::HashMap::new();
     // An edge just outside a chunk can paint its first row of flat ground.
@@ -90,7 +93,7 @@ pub fn build_static_with_frames(
         for y in (ry0-1).max(0)..(ry1+1).min(hi) {
             for x in (rx0-1).max(0)..(rx1+1).min(wi) {
                 let i = idx(x,y);
-                if kind[i] & KIND::SLOPED == 0 { continue; }
+                if kind[i] & KIND::SLOPED == 0 || drawn.at(i) != Drawn::All { continue; }
                 let Some(frames) = atlas.get(&format!("wall:{}",face_ground(ground[i]))) else { continue };
                 if frames.len() < 4 { continue; }
                 let fit = lay.fits.as_ref().map_or([1.0; 2], |f| [f64::from(f[2*i])/255.0, f64::from(f[2*i+1])/255.0]);
@@ -104,7 +107,7 @@ pub fn build_static_with_frames(
         for x in rx0..rx1 {
             let i = idx(x, y);
             let g = ground[i];
-            if g == T::VOID {
+            if g == T::VOID || drawn.at(i) == Drawn::Art {
                 continue;
             }
             let (xf, yf) = (x as f64, y as f64);
