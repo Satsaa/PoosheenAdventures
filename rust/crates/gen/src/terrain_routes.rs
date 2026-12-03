@@ -226,7 +226,14 @@ pub(crate) fn fit_coast(st: &mut ST) {
 /// Widen a chosen crossing with complete parallel lanes between the same two
 /// flood-filled landings. A translated lane can follow a diagonal contour one
 /// cell along its run. A gate, structure or wet bank cuts the opening short.
-fn widen_crossing(st: &ST, face: &[bool], terminal: &[bool], label: &[usize], chain: &[usize], ramp: &mut [bool]) {
+fn widen_crossing(
+    st: &ST,
+    face: &[bool],
+    terminal: &[bool],
+    label: &[usize],
+    chain: &[usize],
+    ramp: &mut [bool],
+) {
     if chain.len() < 3 || chain.iter().any(|&i| terminal[i]) {
         return;
     }
@@ -239,44 +246,79 @@ fn widen_crossing(st: &ST, face: &[bool], terminal: &[bool], label: &[usize], ch
     // Site-dependent width of 2..6 tiles, limited by available land.
     let site = (a as u32) ^ (b as u32).rotate_left(5);
     let width = 2 + ((site.wrapping_mul(2654435761) >> 12) % 5) as usize;
-    for (side, count) in [(-1isize, width / 2), (1, (width - 1) / 2)] {
-        let mut shift = 0isize;
-        for lane in 1..=count {
-            let across = side * lane as isize;
-            let fit = [shift, shift - 1, shift + 1].into_iter().find_map(|along| {
-                let (dx, dy) = if across_x { (across, along) } else { (along, across) };
-                let translated: Option<Vec<_>> = chain
-                    .iter()
-                    .enumerate()
-                    .map(|(k, &i)| {
-                        let x = (i % w).checked_add_signed(dx)?;
-                        let y = (i / w).checked_add_signed(dy)?;
-                        if x >= w || y >= st.h {
-                            return None;
-                        }
-                        let j = y * w + x;
-                        let end = k == 0 || k + 1 == chain.len();
-                        (face[j] != end
-                            && (!end || label[i] == label[j])
-                            && st.owner[j] == st.owner[i]
+    let mut extended = 1;
+    let mut shoulders = [Some((0isize, 0usize)); 2];
+    while extended < width && shoulders.iter().any(Option::is_some) {
+        for (k, side) in [-1isize, 1].into_iter().enumerate() {
+            if extended >= width {
+                break;
+            }
+            let Some((shift, previous)) = shoulders[k].take() else {
+                continue;
+            };
+            let across = side * (previous + 1) as isize;
+            let fit = [shift, shift - 1, shift + 1]
+                .into_iter()
+                .filter_map(|along| {
+                    let (dx, dy) = if across_x {
+                        (across, along)
+                    } else {
+                        (along, across)
+                    };
+                    let translated: Option<Vec<_>> = chain
+                        .iter()
+                        .map(|&i| {
+                            let x = (i % w).checked_add_signed(dx)?;
+                            let y = (i / w).checked_add_signed(dy)?;
+                            (x < w && y < st.h).then_some(y * w + x)
+                        })
+                        .collect();
+                    let lane = translated?;
+                    let safe = |j: usize| {
+                        st.owner[j] == st.owner[a]
                             && st.dim.solid[j] == 0
-                            && st.dim.elev[j] == st.dim.elev[i]
                             && !terminal[j]
                             && st.reserved[j] == 0
                             && st.bridge[j] == 0
                             && st.river[j] == 0
                             && !tile(st.dim.ground[j]).built
-                            && !tile(st.dim.ground[j]).liquid)
-                            .then_some(j)
-                    })
-                    .collect();
-                translated.map(|t| (along, t))
-            });
-            let Some((along, lane)) = fit else { break };
+                            && !tile(st.dim.ground[j]).liquid
+                    };
+                    let last = lane.len() - 1;
+                    if !(1..last).all(|n| {
+                        safe(lane[n]) && face[lane[n]] && st.dim.elev[lane[n]] == st.dim.elev[chain[n]]
+                    }) {
+                        return None;
+                    }
+                    // A shelf can turn beside a neighbouring cliff at one end. Its lane
+                    // can still reach the same landing by stepping across the corridor.
+                    // Keep its end solid and only extend the accessible width of this face.
+                    let mut both = true;
+                    for (n, inner) in [(0, 1), (last, last - 1)] {
+                        let end = lane[n];
+                        if safe(end) && !face[end] && label[end] == label[chain[n]] {
+                            continue;
+                        }
+                        if !safe(end)
+                            || !face[end]
+                            || !neighbors(lane[inner], w, face.len()).any(|j| ramp[j])
+                            || !both
+                        {
+                            return None;
+                        }
+                        both = false;
+                    }
+                    Some((both, along, lane))
+                })
+                .max_by_key(|(both, along, _)| (*both, std::cmp::Reverse(along.abs_diff(shift))));
+            let Some((both, along, lane)) = fit else { continue };
             for &j in &lane[1..lane.len() - 1] {
                 ramp[j] = true;
             }
-            shift = along;
+            extended += 1;
+            if both {
+                shoulders[k] = Some((along, previous + 1));
+            }
         }
     }
 }
@@ -460,11 +502,11 @@ pub(crate) fn finish(dim: &mut pcore::types::Dimension) {
         // Zone ownership can close an isolated pocket after the routes are laid.
         // Leave the original rock face there, in both collision and the baked art.
         for i in 0..n {
-            if dim.ground[i] == T::RAMP && dim.solid[i] != 0 {
+            if content::is_opening(dim.ground[i]) && dim.solid[i] != 0 {
                 dim.ground[i] = T::STONE;
             }
         }
-        let open: Vec<_> = (0..n).map(|i| dim.ground[i] == T::RAMP && dim.solid[i] == 0).collect();
+        let open: Vec<_> = (0..n).map(|i| content::is_opening(dim.ground[i]) && dim.solid[i] == 0).collect();
         l.apply_openings(&open);
         dim.terrain_tiles = Some(canon::U8a(l.encode()));
     }

@@ -239,9 +239,15 @@ impl Layer {
     /// (`watershed.js` `at`): a floor's level, or along a wall from the level
     /// below it at the toe to its own at the crest.
     pub fn height_at(&self, index: usize, u: f64, v: f64) -> f64 {
-        let s = texel::surface_of(&self.recipes[self.ids[index] as usize].tile, u, v).s;
+        let recipe = self.recipe(self.tile_id(index));
+        let s = texel::surface_of(&recipe.tile, u, v).s;
         if s.wall {
-            s.level as f64 - 1.0 + (s.offset as f64 + s.nx as f64 * u + s.ny as f64 * v) / s.depth as f64
+            let t = (s.offset as f64 + s.nx as f64 * u + s.ny as f64 * v) / s.depth as f64;
+            if recipe.opening != 0 {
+                opening::height(recipe, u, v, s, t.clamp(0., 1.)).0
+            } else {
+                s.level as f64 - 1.0 + t
+            }
         } else {
             s.level as f64
         }

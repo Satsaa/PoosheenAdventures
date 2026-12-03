@@ -246,6 +246,8 @@ pub struct ArtInfo {
     /// Per cell: the shared direction of its waterfall sheet, or zero.
     pub fall_directions: Vec<u8>,
     pub surface_current: Vec<u8>,
+    /// Number of adjoining storeys above and below each cliff sector, packed into two nibbles.
+    pub cliff_stacks: Vec<u8>,
     /// per tile: its cliff faces and mitres for light, a word for each of its four sectors
     /// (`render::art_faces::face_code`; ART_FS takes them as spare values of the tile's instance)
     pub faces: Vec<render::art_faces::FaceTile>,
@@ -264,6 +266,7 @@ impl ArtInfo {
             walled: (0..n).map(|id| art.walled(id)).collect(),
             fall_directions, curtains,
             surface_current: art.layer().surface_current().to_vec(),
+            cliff_stacks: render::art_faces::cliff_stacks(art),
             faces: render::art_faces::joined_codes(art),
         }
     }

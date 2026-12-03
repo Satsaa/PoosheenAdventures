@@ -46,6 +46,8 @@ pub(super) struct View<'f> {
     pub sdir: Rgb,
     pub depth: f64,
     pub cr: TileRect,
+    pub receiver_pad: f64,
+    pub shadow_reach: f64,
     pub cast_r: f64,
     pub shadows_on: bool,
     pub night: f64,
@@ -164,26 +166,57 @@ impl<S: FrameSources> LitRenderer<S> {
         if n_vis > MAX_VISIBLE_CHUNKS {
             fade = 0.0;
         }
+        // Visible receivers and the off-screen chunks whose terrain can shade them.
+        let wx0 = (vx0 / TILE_PX).floor() - 1.0;
+        let wx1 = (vx1 / TILE_PX).ceil() + 1.0;
+        let wy0 = ((vy0 - lay.top) / TILE_PX).floor() - 1.0;
+        let wy1 = ((vy1 - lay.top + lay.max_lift_px) / TILE_PX).ceil() + 3.0;
+        // caster region (world tiles): the view plus the reach of shadows toward the sun
+        let sdir = sun.map_or(mood.key_dir, |sn| sn.dir);
+        let tan_e = (sdir[2] / libm::hypot(sdir[0], sdir[1]).max(1e-3)).max(0.12);
+        // how many tiles of height a tile of ground lift counts as for light, on this layer
+        let depth = depth_of(g, f.dim.kind());
+        // how far shadows reach: the tallest ground in view (scaled) with a tree on it
+        let shadow_reach = ((lay.max_lift_px / TILE_PX * depth + 3.4) / tan_e + 1.0).min(32.0);
+        let receiver_pad = d.art.as_ref().map_or(2.0, |a| a.receiver_pad);
+        let ux = sdir[0] / libm::hypot(sdir[0], sdir[1]).max(1e-3);
+        let uy = sdir[1] / libm::hypot(sdir[0], sdir[1]).max(1e-3);
+        let mut cr = TileRect {
+            x0: (wx0 + (ux * shadow_reach).min(0.0)).floor() - receiver_pad,
+            x1: (wx1 + (ux * shadow_reach).max(0.0)).ceil() + receiver_pad,
+            y0: (wy0 + (uy * shadow_reach).min(0.0)).floor() - receiver_pad,
+            y1: (wy1 + (uy * shadow_reach).max(0.0)).ceil() + receiver_pad,
+        };
         let mut visible: Vec<ChunkKey> = vec![];
         let mut missing: Vec<(f64, f64, f64)> = vec![];
         if fade > 0.0 {
             let d = self.dims.get_mut(&d_id).expect("prepared");
-            let mut cy = cy0;
-            while cy <= cy1 {
-                let mut cx = cx0;
-                while cx <= cx1 {
-                    let key = (cx as i64, cy as i64);
-                    if let Some(c) = d.chunks.get_mut(&key) {
-                        c.last_use = now;
-                        visible.push(key);
-                    } else {
-                        missing.push((cx, cy, libm::hypot((cx + 0.5) * cpx - (vx0 + vx1) / 2.0, (cy + 0.5) * cpx - (vy0 + vy1) / 2.0)));
-                    }
-                    cx += 1.0;
+            let cast_chunks = g.terrain_shadows || g.shadows != Shadows::Off;
+            let (draw_x0, draw_x1, draw_y0, draw_y1) = if cast_chunks {
+                ((cr.x0 * TILE_PX / cpx).floor().max(0.0), (cr.x1 * TILE_PX / cpx).floor().min(d_cols - 1.0),
+                 ((cr.y0 * TILE_PX + lay.top) / cpx).floor().max(0.0), ((cr.y1 * TILE_PX + lay.top) / cpx).floor().min(d_rows - 1.0))
+            } else {
+                (cx0, cx1, cy0, cy1)
+            };
+            let mut wanted = Vec::new();
+            for cy in draw_y0 as i64..=draw_y1 as i64 {
+                for cx in draw_x0 as i64..=draw_x1 as i64 {
+                    let (x, y) = (cx as f64, cy as f64);
+                    let outside = x < cx0 || x > cx1 || y < cy0 || y > cy1;
+                    let distance = libm::hypot((x + 0.5) * cpx - (vx0 + vx1) / 2.0, (y + 0.5) * cpx - (vy0 + vy1) / 2.0);
+                    wanted.push((outside, distance, (cx, cy)));
                 }
-                cy += 1.0;
             }
-            missing.sort_by(|a, b| a.2.total_cmp(&b.2));
+            wanted.sort_unstable_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.total_cmp(&b.1)));
+            // Keep every visible chunk, then spend the remaining cache on nearby off-screen casters.
+            for (_, distance, key) in wanted.into_iter().take(CHUNK_BUDGET.max(n_vis as usize)) {
+                if let Some(c) = d.chunks.get_mut(&key) {
+                    c.last_use = now;
+                    visible.push(key);
+                } else {
+                    missing.push((key.0 as f64, key.1 as f64, distance));
+                }
+            }
             // A pan can move the centre before a reply arrives. Finish a requested chunk
             // while it is still visible, then give the worker the new nearest missing chunk.
             if let Some((x, y)) = self.src.active_chunk(&lay) {
@@ -238,6 +271,7 @@ impl<S: FrameSources> LitRenderer<S> {
         }
         if fade > 0.0 {
             for key in &visible {
+                if (key.0 as f64) < cx0 || key.0 as f64 > cx1 || (key.1 as f64) < cy0 || key.1 as f64 > cy1 { continue; }
                 let c = d.chunks.get(key).expect("visible");
                 // mipmapped only while minified and wanted; otherwise exactly the pixels that were composed
                 let min_f = if g.mipmaps && k < tex_s { Gl::LINEAR_MIPMAP_LINEAR } else { Gl::LINEAR };
@@ -260,26 +294,6 @@ impl<S: FrameSources> LitRenderer<S> {
         self.sync_atlas();
         self.sync_chars();
 
-        // standing sprites: props from the grid, objects, characters (depth = row order, occluded by terrain)
-        let wx0 = (vx0 / TILE_PX).floor() - 1.0;
-        let wx1 = (vx1 / TILE_PX).ceil() + 1.0;
-        let wy0 = ((vy0 - lay.top) / TILE_PX).floor() - 1.0;
-        let wy1 = ((vy1 - lay.top + lay.max_lift_px) / TILE_PX).ceil() + 3.0;
-        // caster region (world tiles): the view plus the reach of shadows toward the sun
-        let sdir = sun.map_or(mood.key_dir, |sn| sn.dir);
-        let tan_e = (sdir[2] / libm::hypot(sdir[0], sdir[1]).max(1e-3)).max(0.12);
-        // how many tiles of height a tile of ground lift counts as for light, on this layer
-        let depth = depth_of(g, f.dim.kind());
-        // how far shadows reach: the tallest ground in view (scaled) with a tree on it
-        let reach = ((lay.max_lift_px / TILE_PX * depth + 3.4) / tan_e + 1.0).min(9.0);
-        let ux = sdir[0] / libm::hypot(sdir[0], sdir[1]).max(1e-3);
-        let uy = sdir[1] / libm::hypot(sdir[0], sdir[1]).max(1e-3);
-        let mut cr = TileRect {
-            x0: (wx0 + (ux * reach).min(0.0)).floor() - 2.0,
-            x1: (wx1 + (ux * reach).max(0.0)).ceil() + 2.0,
-            y0: (wy0 + (uy * reach).min(0.0)).floor() - 2.0,
-            y1: (wy1 + (uy * reach).max(0.0)).ceil() + 2.0,
-        };
         // caster texels per tile: 16 (a texel per source pixel), but never finer than the screen shows a
         // tile (zoomed out, a finer map only costs: shadows are built over every texel of it)
         let mut cast_r = libm::pow(2.0, libm::log2((s * rs).max(1.0)).ceil()).min(16.0);
@@ -296,7 +310,7 @@ impl<S: FrameSources> LitRenderer<S> {
         };
         let mut v = View {
             d_id, gd_id, lay, mood, rs, ow, oh, tex_s, up, iw, ih, bd, s, k, off_x_out, off_y_out, off_x, off_y, sun, vx0, vx1, vy0, vy1, visible, wx0, wx1, wy0, wy1,
-            sdir, depth, cr, cast_r, shadows_on, night,
+            sdir, depth, cr, receiver_pad, shadow_reach, cast_r, shadows_on, night,
         };
         self.standing(f, &mut v, fade);
         self.passes(f, &v)

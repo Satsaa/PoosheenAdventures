@@ -3,6 +3,8 @@ precision highp float;
 precision highp int;
 
 uniform sampler2D gA, gN, gE, gT, uMask, uGhost;
+uniform sampler2D uStacks;  // upper and lower adjoining storeys of each native sector
+uniform bool uStackOn;
 uniform vec2 uOff;
 uniform float uK;
 uniform float uTop;
@@ -102,7 +104,7 @@ vec2 flowVector(int code) {
 vec2 flowSample(ivec2 cell) {
   ivec2 hi = textureSize(uMask, 0) - 1;
   vec4 mask = texelFetch(uMask, clamp(cell, ivec2(0), hi), 0);
-  if (int(mask.a * 255.0 + 0.5) != 3) return vec2(0);
+  if ((int(mask.a * 255.0 + 0.5) & 15) != 3) return vec2(0);
   return flowVector(int(mask.b * 255.0 + 0.5) & 15);
 }
 vec2 waterVelocity(vec2 q) {
@@ -154,16 +156,30 @@ float foamStreak(vec2 w, float t) {
   float row = abs(floor(f.y * cs.y * 16.0) - floor(y0 * cs.y * 16.0));
   return step(row, 0.5) * step(x0, f.x) * step(f.x, x0 + len) * (life - 0.35) / 0.65;
 }
-// deep-sea albedo and normal at world point w (shared by sea tiles and the sea past the map edge)
-vec3 seaAlbedo(vec2 w, float dist, float t, out vec3 n) {
-  vec2 q = floor(w * 16.0 * uTexS) / (16.0 * uTexS);   // stay on the pixel grid
-  float sw = swell(q, t);
-  float band = floor(sw * 1.4 + 0.5) / 1.4;
-  float far = smoothstep(2.0, 8.0, dist);
-  vec3 base = vec3(0.07, 0.2, 0.38) * (1.0 + band * 0.1) * mix(1.0, 0.8, far);
-  vec2 gr = swellGrad(q, t) * 0.18 * (1.0 - far * 0.5);
-  n = normalize(vec3(-gr, 1.0));
-  return base;
+// Water type controls current and traversal. The distance from land controls its optics,
+// continuously across the map grid, river mouths and the edge of the playable map.
+float shoreDepthAt(ivec2 cell) {
+  return float(int(texelFetch(uMask, cell, 0).a * 255.0 + 0.5) >> 4);
+}
+float shoreDepth(vec2 w) {
+  ivec2 hi = textureSize(uMask, 0) - 1;
+  vec2 centres = clamp(w - 0.5, vec2(0), vec2(hi));
+  ivec2 c = ivec2(floor(centres)), d = min(c + 1, hi);
+  vec2 f = fract(centres);
+  float near = mix(mix(shoreDepthAt(c), shoreDepthAt(ivec2(d.x,c.y)), f.x),
+                   mix(shoreDepthAt(ivec2(c.x,d.y)), shoreDepthAt(d), f.x), f.y);
+  return near + length(w - 0.5 - centres);
+}
+vec3 waterSurface(vec2 w, float t, out vec3 n, out float glint) {
+  vec2 q = floor(w * 16.0 * uTexS) / (16.0 * uTexS);
+  float sw = swell(q,t), band = floor(sw * 1.4 + 0.5) / 1.4;
+  float far = smoothstep(2.0, 8.0, shoreDepth(w));
+  vec3 base = vec3(0.07,0.2,0.38) * (1.0 + band * 0.1) * mix(1.0,0.8,far);
+  n = normalize(vec3(-swellGrad(q,t) * 0.18 * (1.0 - far * 0.5), 1.0));
+  float detail = smoothstep(0.35,0.9,uK);
+  glint = step(0.78*uGlintP.z, sw) * step(1.0 - 0.015*uGlintP.x, hash(floor(w*uGlintP.y))) * detail;
+  float foam = foamStreak(w,t) * uFoamK * detail * (1.0 - far * 0.6);
+  return mix(base,vec3(0.62,0.7,0.75),foam);
 }
 
 // Is the segment from world point P to point light Lp blocked? Both are in the world's own terms
@@ -242,16 +258,15 @@ void main() {
       ivec2 msz = textureSize(uMask, 0);
       vec2 cl = clamp(floor(wq), vec2(0.0), vec2(msz) - 1.0);
       vec4 em = texelFetch(uMask, ivec2(cl), 0);
-      int ec = int(em.b * 255.0 + 0.5);
-      float edist = (int(em.a * 255.0 + 0.5) == 2 && ec >= 16) ? float(ec - 16) : 15.0;
       float outD = length(wq - cl - 0.5);
-      if (int(em.a * 255.0 + 0.5) == 2) {
-        // beyond a sea edge: open sea
-        vec3 sa = seaAlbedo(wq, edist + outD, tt, sn);
-        float fo = foamStreak(wq, tt) * uFoamK * 0.4 * smoothstep(0.35, 0.9, uK);
-        sa = mix(sa, vec3(0.62, 0.7, 0.75), fo);
+      if ((int(em.a * 255.0 + 0.5) & 15) != 0) {
+        // Continue water wherever a wet reach meets the visible boundary.
+        float glint;
+        vec3 sa = waterSurface(wq,tt,sn,glint);
         float nlk = max(dot(sn, uKeyDir), 0.0);
         bg = sa * (mix(uAmbBot, uAmbTop, sn.z * 0.5 + 0.5) * uAmbK + uKeyCol * uSunK * toon(nlk));
+        float lowK = 1.0 - smoothstep(0.25, 0.75, uKeyDir.z);
+        bg += uKeyCol * glint * uGlintK * (0.12 + 0.3 * lowK * uGlintP.w);
       } else {
         // beyond a land edge (mountain range, thicket, wastes): continue the edge's terrain as chunky
         // pixel noise in its own colours, dimmed with distance
@@ -308,7 +323,7 @@ void main() {
   int curtainDir = mat == 7 ? int(E.g * 255.0 + 0.5) : 0;
   bool curtain = curtainDir >= 1 && curtainDir <= 4;
   vec3 emi = (cliff || curtain) ? vec3(0.0) : E.rgb * 1.8;
-  int flowC = int(M.b * 255.0 + 0.5), wk = int(M.a * 255.0 + 0.5);
+  int flowC = int(M.b * 255.0 + 0.5), wk = int(M.a * 255.0 + 0.5) & 15;
   // CTM overlays can cross the logical shore. Open sea and still marsh pools retain
   // their optical material even when the map cell underneath is land or flowing water.
   if (mat == 9) { mat = 1; if (wk != 2) flowC = 16; wk = 2; }
@@ -318,44 +333,37 @@ void main() {
   if (rapid) wk = 3;
   if (rapid || impact) mat = 1;
   float waterGlint = 0.0;
+  float waterRelief = dot(A.rgb - uSeaAvg,vec3(0.299,0.587,0.114));
+  if (mat == 1 || mat == 7) {
+    vec3 surfaceNormal;
+    vec3 surface = waterSurface(P.xy,t,surfaceNormal,waterGlint);
+    // Native water bakes shore, stone and foam detail around one common albedo.
+    // Generic sheet water gets its small-scale detail from the same world-space surface.
+    float relief = (curtain || (matRaw & 15) >= 9) ? waterRelief : 0.0;
+    A.rgb = surface + relief * vec3(0.62,0.76,0.84);
+    if (mat == 1) N = surfaceNormal;
+  }
   if (mat == 1) {
     vec2 q = floor(P.xy * 16.0 * uTexS) / (16.0 * uTexS);
-    float zf = smoothstep(0.35, 0.9, uK);   // fine detail fades out when zoomed out (no moire)
-    if (wk == 2 && !impact && !rapid) {
-      // deep sea: dark readable blue, broad slow swells, rare foam streaks; darker far from land
-      float dist = flowC >= 16 ? float(flowC - 16) : 0.0;
-      vec3 sn;
-      // the tile's own texture carries the detail; the swell model sets tone and shading, the same
-      // as for the open sea past the map's edge (whose flat colour is this texture's average)
-      A.rgb = A.rgb / max(uSeaAvg, vec3(0.004)) * seaAlbedo(P.xy, dist, t, sn);
-      N = sn;
-      float fo = foamStreak(P.xy, t) * uFoamK * zf * (1.0 - smoothstep(2.0, 10.0, dist) * 0.6);
-      A.rgb = mix(A.rgb, vec3(0.62, 0.7, 0.75), fo);
-      waterGlint = step(0.78 * uGlintP.z, swell(q, t)) * step(1.0 - 0.015 * uGlintP.x, hash(floor(P.xy * uGlintP.y))) * zf;
-    } else {
-      // swimmable water: lighter, clearer and calmer
-      float sw = swell(q * 1.3, t * 0.7);
-      A.rgb *= 1.0 + floor(sw * 1.2 + 0.5) / 1.2 * 0.05;
-      N = normalize(vec3(-swellGrad(q * 1.3, t * 0.7) * 0.06, 1.0));
-      if (zf > 0.0) {
-        float motion = floor(t * 8.0) / 8.0;
-        if (wk == 3) {
-          vec2 velocity = waterVelocity(q);
-          float speed = length(velocity);
-          if (speed > 0.04) {
-            float stroke = surfaceStrokes(q, velocity / speed, speed, motion, rapid);
-            float gain = (rapid ? 0.26 : 0.15) * smoothstep(0.04, 0.85, speed);
-            A.rgb = mix(A.rgb, vec3(0.63,0.82,0.86), stroke * gain * zf * uFoamK);
-          }
-        }
-        if (impact) {
-          // A connected aerated edge. Swirls move within the baked footprint of the landing.
-          float churn = sin(q.x * 7.3 + q.y * 5.1 - motion * 2.5)
-                      + 0.65 * sin(q.y * 12.7 - q.x * 3.2 + motion * 1.8);
-          A.rgb = mix(A.rgb, vec3(0.82,0.92,0.92), (0.24 + 0.21 * smoothstep(-0.2,0.8,churn)) * zf * uFoamK);
+    float zf = smoothstep(0.35, 0.9, uK);
+    if (zf > 0.0) {
+      float motion = floor(t * 8.0) / 8.0;
+      if (wk == 3) {
+        vec2 velocity = waterVelocity(q);
+        float speed = length(velocity);
+        if (speed > 0.04) {
+          float stroke = surfaceStrokes(q, velocity / speed, speed, motion, rapid);
+          float gain = (rapid ? 0.26 : 0.15) * smoothstep(0.04, 0.85, speed);
+          A.rgb = mix(A.rgb, vec3(0.63,0.82,0.86), stroke * gain * zf * uFoamK);
         }
       }
-      waterGlint = step(0.85 * uGlintP.z, sw) * step(1.0 - 0.008 * uGlintP.x, hash(floor(P.xy * uGlintP.y))) * zf;
+      if (impact) {
+        // The receiving edge has a foamy core which fades into the actual water surface.
+        float churn = sin(q.x * 7.3 + q.y * 5.1 - motion * 2.5)
+                    + 0.65 * sin(q.y * 12.7 - q.x * 3.2 + motion * 1.8);
+        float edge = smoothstep(0.005,0.10,waterRelief);
+        A.rgb = mix(A.rgb, vec3(0.82,0.92,0.92), edge * (0.14+0.18*smoothstep(-0.2,0.8,churn))*zf*uFoamK);
+      }
     }
     if (uRock > 0.0) {
       // underground water: a soft, banded caustic glow
@@ -376,8 +384,8 @@ void main() {
     float detail = smoothstep(0.35,0.9,uK);
     float body = 1.0 - smoothstep(0.16,0.28,ribbon);
     float highlight = step(ribbon,0.07 + 0.055 * id) * smoothstep(0.48,0.80,phase) * (1.0 - smoothstep(0.89,1.0,phase));
-    A.rgb *= 1.0 - 0.13 * detail * (1.0 - body);
-    A.rgb = mix(A.rgb, vec3(0.59,0.83,0.87), (0.22 * body + 0.42 * highlight) * detail);
+    // Narrow descending strands catch the light; water between them keeps the common blue.
+    A.rgb = mix(A.rgb, vec3(0.50,0.76,0.83), (0.075 * body + 0.26 * highlight) * detail * uFoamK);
     if (!cliff) N = normalize(vec3(0.0, 0.7, 0.7));
   } else if (mat == 8) {
     // surf: a thin foam line hugging the coast, breathing in and out (kept below the bloom threshold)
@@ -394,6 +402,7 @@ void main() {
   // on the ground by its own height above it.
   vec3 W, Ng, Np;
   int fcode = int(Tt.a * 255.0 + 0.5);
+  float wallHeight = 0.5;
   bool upright = false;   // W is on a face that stands upright (the sun's shadows fall on it there)
   if (curtain) {
     vec2 s = flowVector(curtainDir);
@@ -414,6 +423,16 @@ void main() {
     vec2 S0 = vec2(X, Ys);
     float foot = floor(dot(s, S0) + float((matRaw >> 4) & 15) * 0.5 + 0.5);
     W = vec3(S0 + s * (foot - dot(s, S0)) / dot(s, s), h * uDepth);
+    if (uStackOn) {
+      vec2 uvStack = fract(S0);
+      int sector = uvStack.x >= uvStack.y ? (uvStack.x + uvStack.y >= 1.0 ? 1 : 0) : (uvStack.x + uvStack.y >= 1.0 ? 2 : 3);
+      int stack = int(texelFetch(uStacks, tile, 0)[sector] * 255.0 + 0.5);
+      float below = float(stack & 15), above = float(stack >> 4);
+      float depth = max(1.0, floor(E.g * 255.0 + 0.5));
+      W.xy += s * (below * depth / dot(s, s));
+      float crest = liftAt(tile, textureSize(uLift, 0)) * 255.0 / 16.0 - float(fcode & 31) / 16.0;
+      wallHeight = clamp((below + 1.0 + (h - crest) / 0.4) / (1.0 + below + above), 0.0, 1.0);
+    }
     Ng = vec3(normalize(s), 0.0);
     W.xy += vec2(-s.y, s.x) * ((floor(E.r * 255.0 + 0.5) - 128.0) / 48.0);
     Np = normalize(vec3(N.xy, 0.0));   // continuous across a straight-to-diagonal mitre
@@ -526,7 +545,20 @@ void main() {
   // dynamic objects (chests, doors, NPCs, gates) get a lift + rim so they stay easy to spot
   float isObj = !face && matRaw >= 128 ? 1.0 : 0.0;   // (a wall face keeps its distance from its foot in the high bits)
   amb += vec3(0.3, 0.28, 0.34) * isObj;
-  vec3 key = uKeyCol * uSunK * toon(max(nl, 0.0)) * sh;
+  float direct = toon(max(nl, 0.0)) * sh;
+  // At a flat landing match the ground exactly. An incline changes irradiance
+  // continuously, so the walkable pass does not acquire a stripe at each toon threshold.
+  if (!face && mat == 15) {
+    float flatLight = toon(max(uKeyDir.z, 0.0));
+    direct = clamp(flatLight + 0.55 * (max(nl, 0.0) - max(uKeyDir.z, 0.0)), 0.0, 1.0) * sh;
+  }
+  if (cliff || curtain || mat == 14) {
+    // The stone bands already describe the rock. Diffuse sky and ground bounce
+    // keep them visible in daylight, even on a face turned away from the sun.
+    float fill = curtain ? 0.78 : mix(0.41, 0.52, wallHeight);
+    direct = fill + (1.0 - fill) * max(nl, 0.0) * sh;
+  }
+  vec3 key = uKeyCol * uSunK * direct;
   vec3 V = vec3(0.0, 0.7071, 0.7071);
   bool shiny = mat == 1 || mat == 4;
   vec3 spec = vec3(0.0);

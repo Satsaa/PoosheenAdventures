@@ -46,6 +46,7 @@ impl FlatField {
         let mut paths = Vec::with_capacity(w * h);
         let substrate = |x, y| {
             let g = ground(x, y);
+            if g == T::RAMP_PATH { return T::RAMP; }
             if g == T::PATH {
                 for (dx, dy) in DIR.into_iter().chain([(-1, -1), (1, -1), (1, 1), (-1, 1)]) {
                     let a = ground(x + dx, y + dy);
@@ -66,7 +67,7 @@ impl FlatField {
                     && DIR
                         .iter()
                         .any(|&(dx, dy)| ground(px + dx, py + dy) == T::PATH && lift(px + dx, py + dy) == lift(px, py));
-                routes[(y + 2) as usize * pitch + (x + 2) as usize] = g == T::PATH || entry;
+                routes[(y + 2) as usize * pitch + (x + 2) as usize] = matches!(g, T::PATH | T::RAMP_PATH) || entry;
             }
         }
         for y in y0..y0 + h as i64 {
@@ -78,7 +79,26 @@ impl FlatField {
                     let level = lift(x, y);
                     for dy in -2..=2 {
                         for dx in -2..=2 {
-                            if routes[(center + dy * pitch as i64 + dx) as usize] && lift(x + dx, y + dy) == level {
+                            if !routes[(center + dy * pitch as i64 + dx) as usize] {
+                                continue;
+                            }
+                            let at_grade = lift(x + dx, y + dy) == level;
+                            let across_opening = if at_grade {
+                                false
+                            } else if dx.abs().max(dy.abs()) <= 1 {
+                                content::is_opening(ground(x, y)) || ground(x + dx, y + dy) == T::RAMP_PATH
+                            } else {
+                                // A distant bit may cross a height boundary only
+                                // via a real road in this two-step neighbourhood.
+                                let (mx, my) = (dx / 2, dy / 2);
+                                let mid = ground(x + mx, y + my);
+                                matches!(mid, T::PATH | T::RAMP_PATH)
+                                    && (lift(x + mx, y + my) == level || content::is_opening(ground(x, y)) || mid == T::RAMP_PATH)
+                                    && (lift(x + mx, y + my) == lift(x + dx, y + dy)
+                                        || mid == T::RAMP_PATH
+                                        || ground(x + dx, y + dy) == T::RAMP_PATH)
+                            };
+                            if at_grade || across_opening {
                                 path |= 1 << ((dy + 2) * 5 + dx + 2);
                             }
                         }
@@ -289,6 +309,40 @@ mod tests {
             assert_eq!((layers[1].rows[1] >> 4) & 15, 12); // south and west
             assert_eq!((layers[2].rows[2] >> 4) & 15, 15); // unbroken marsh south
             assert_eq!(layers[1].mask().1 as u32 & 4095, layers[1].rows[1]);
+        }
+    }
+
+    #[test]
+    fn traversed_ramp_keeps_the_road_stroke_across_each_change_in_level() {
+        let ground = |x, y| match (x, y) {
+            (0, 0) | (3, 0) => T::PATH,
+            (1, 0) | (2, 0) => T::RAMP_PATH,
+            (_, 1) => T::RAMP,
+            _ => T::SAND,
+        };
+        let field = FlatField::new(-1, -1, 5, 3, ground, |x, _| {
+            if x <= 1 {
+                24.
+            } else if x == 2 {
+                16.
+            } else {
+                8.
+            }
+        });
+        for x in 0..=3 {
+            let path = field.path_layer(x, 0).unwrap().path;
+            assert_ne!(path & (1 << 12), 0, "the gravel covers ramp tile {x}");
+            if x > 0 {
+                assert_ne!(path & (1 << 11), 0, "missing west link {x}");
+            }
+            if x < 3 {
+                assert_ne!(path & (1 << 13), 0, "missing east link {x}");
+            }
+            assert_eq!(
+                field.path_layer(x, 1).unwrap().path & (1 << 12),
+                0,
+                "entire width of ramp was paved"
+            );
         }
     }
 

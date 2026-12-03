@@ -3,6 +3,8 @@ precision highp float;
 precision highp int;
 
 uniform sampler2D uA, uN, uT, uLift;
+uniform sampler2D uStacks;  // upper and lower adjoining storeys of each native sector
+uniform bool uStackOn;
 uniform vec2 uOff;
 uniform float uK;
 uniform vec2 uTex;
@@ -29,5 +31,13 @@ void main() {
   // too, on its toe: the ground under the drawing is solid up to the face's crest, which is that many
   // px below its tile's lift (a tile can hold the faces of more than one storey).
   float g = cliff ? (L - float(tb.w & 31) / 16.0) * uDepth : (tb.z & 128) != 0 ? L * uDepth : h + (uDepth - 1.0) * min(L, h);
+  if (cliff && uStackOn) {
+    vec2 uvStack = fract(uCastO + gl_FragCoord.xy / uCastR);
+    int sector = uvStack.x >= uvStack.y ? (uvStack.x + uvStack.y >= 1.0 ? 1 : 0) : (uvStack.x + uvStack.y >= 1.0 ? 2 : 3);
+    int stack = int(texelFetch(uStacks, t, 0)[sector] * 255.0 + 0.5);
+    // Successive touching faces are the drawing of one upright cliff. Carry its
+    // full crest out to the bottom toe; a walkable shelf ends the column.
+    g += float(stack >> 4) * 0.4 * uDepth;
+  }
   o = vec4(0.0, clamp(max(g, 0.0) * 20.0 / 255.0, 0.0, 1.0), 0.0, 0.0);
 }

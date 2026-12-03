@@ -103,6 +103,15 @@ fn joint_shade(upper_half: bool, height: f64, wave: f64, weight: f64) -> usize {
 
 /// `texel(tile, point, x, y, rx, ry, false)`.
 pub fn texel(tile: &Tile, s: &Sector, x: f64, y: f64, rx: i32, ry: i32) -> [f64; 3] {
+    let height = if s.wall {
+        (s.offset as f64 + s.nx as f64 * x + s.ny as f64 * y) / s.depth as f64
+    } else {
+        0.0
+    };
+    texel_at_height(tile, s, x, y, rx, ry, height)
+}
+
+pub(super) fn texel_at_height(tile: &Tile, s: &Sector, x: f64, y: f64, rx: i32, ry: i32, height: f64) -> [f64; 3] {
     let variant = tile.variant as i32;
     let grain = noise(rx + 37 * variant, ry + 67 * variant);
     // Periodic edge profiles carry the bedding across cardinal and diagonal tiles.
@@ -110,7 +119,6 @@ pub fn texel(tile: &Tile, s: &Sector, x: f64, y: f64, rx: i32, ry: i32) -> [f64;
     let broad = libm::sin(turn * x + libm::sin(turn * y)) + libm::cos(turn * (x + y));
     if s.wall {
         let wave = libm::sin(turn * (x + y) + 0.65 * libm::sin(turn * (x - y)));
-        let height = (s.offset as f64 + s.nx as f64 * x + s.ny as f64 * y) / s.depth as f64;
         let top = joint_weight(tile, x, y, s.level);
         let bottom = joint_weight(tile, x, y, s.level - 1);
         let upper_half = bottom > top || (bottom == top && height < 0.5);

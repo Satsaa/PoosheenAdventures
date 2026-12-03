@@ -7,8 +7,9 @@ import {LAUNCH, playwright} from './ts/views.mjs';
 
 const args = process.argv.slice(2);
 const cascade = args.includes('--cascade');
-const [file = 'demo/dist/rust.html', screenshot] = args.filter(a => a !== '--cascade');
-const target = cascade ? {x: 72.5, y: 95, scale: 62} : {x: 46, y: 92, scale: 40};
+const continuity = args.includes('--continuity');
+const [file = 'demo/dist/rust.html', screenshot] = args.filter(a => !a.startsWith('--'));
+const target = continuity ? {x: 59.5, y: 98.5, scale: 28} : cascade ? {x: 72.5, y: 95, scale: 62} : {x: 46, y: 92, scale: 40};
 const browser = await playwright().chromium.launch({...LAUNCH, args: [...LAUNCH.args, '--disable-accelerated-2d-canvas']});
 try {
   const page = await browser.newPage({viewport: {width: 1056, height: 768}, reducedMotion: cascade ? 'no-preference' : 'reduce'});
@@ -70,7 +71,7 @@ try {
         this.readPixels(68, 88, 7, 3, this.RGBA, this.UNSIGNED_BYTE, bytes);
         this.bindFramebuffer(this.READ_FRAMEBUFFER, previous);
         this.deleteFramebuffer(framebuffer);
-        window.waterCurrent = Array.from({length: 21}, (_, i) => [bytes[4*i+2] & 15, bytes[4*i+3]]);
+        window.waterCurrent = Array.from({length: 21}, (_, i) => [bytes[4*i+2] & 15, bytes[4*i+3] & 15]);
         window.requestWaterCurrent = false;
         return result;
       };
@@ -84,7 +85,8 @@ try {
       };
     }
   }, cascade);
-  await page.goto(pathToFileURL(resolve(file)).href + '#1pk9tes');
+  const url = /^https?:/.test(file) ? file : pathToFileURL(resolve(file)).href;
+  await page.goto(url + '#1pk9tes');
   await page.waitForFunction(() => window.poosheenRust?.probe()[0] === 1, null, {timeout: 120000});
   await page.locator('#dimTabs button').filter({hasText: 'Overworld'}).click();
   await page.locator('#btnFit').click();
@@ -154,9 +156,83 @@ try {
   await page.waitForFunction(() => window.poosheenRust.probe()[3] === 0, null, {timeout: 120000});
   await page.waitForTimeout(1200);
   await page.addStyleTag({content: '#map{opacity:0!important}'});
+  if (continuity) {
+    // All four reaches are visible together, at their real generated coordinates.
+    // Sample the final framebuffer as seen by the player, with the production light,
+    // compositing and current effects. Repeat under different sun positions.
+    for (const hours of [12, 15 + 34/60]) {
+      await page.locator('#hours').evaluate((el, h) => {
+        el.value = h; el.dispatchEvent(new Event('input', {bubbles:true}));
+      }, hours);
+      await page.waitForTimeout(600);
+      const bytes = await page.locator('.viewport').screenshot({path: hours > 15 ? screenshot : undefined});
+      const result = await page.evaluate(async ({png,c}) => {
+        const bitmap = await createImageBitmap(await (await fetch('data:image/png;base64,'+png)).blob());
+        const ctx = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d');
+        ctx.drawImage(bitmap,0,0);
+        const {data} = ctx.getImageData(0,0,bitmap.width,bitmap.height);
+        const sample = (x,y) => {
+          const X = Math.floor(c.w/2+(x-c.x)*c.scale), Y = Math.floor(c.h/2+(y-c.y)*c.scale);
+          return Array.from(data.slice((Y*bitmap.width+X)*4,(Y*bitmap.width+X)*4+3));
+        };
+        const median = values => values.sort((a,b)=>a-b)[values.length>>1];
+        const patch = (x,y) => {
+          const channels = [[],[],[]];
+          for(let j=0;j<9;j++) for(let i=0;i<9;i++)
+            sample(x+(i-4)/18,y+(j-4)/18).forEach((v,k)=>channels[k].push(v));
+          return channels.map(median);
+        };
+        const reaches = {
+          sea:patch(73.5,106.4), mouth:patch(73.5,104.45),
+          river:patch(42.4,86.8), pond:patch(54.25,99.5),
+          southFall:patch(43.1,90.5), eastFall:patch(51.5,97.6),
+        };
+        // At this reach an old sharp sea/river optical seam cut straight across
+        // y=105. Compare adjacent rows over a full tile around the physical boundary.
+        const rowChange=[];
+        for(let x=72.6;x<=74.6;x+=1/12) {
+          let peak=0;
+          for(let y=104.5;y<105.5;y+=1/c.scale) {
+            const a=sample(x,y), b=sample(x,y+1/c.scale);
+            peak=Math.max(peak,...a.map((v,k)=>Math.abs(v-b[k])));
+          }
+          rowChange.push(peak);
+        }
+        return {reaches, mouthSeam:median(rowChange)};
+      }, {png:bytes.toString('base64'),c});
+      console.log(hours, result);
+      assert.ok(result.mouthSeam < 28, 'visible rectangular seam at the river mouth');
+      const {sea, mouth, river, pond, southFall, eastFall} = result.reaches;
+      const difference = (a,b) => Math.max(...a.map((v,k)=>Math.abs(v-b[k])));
+      assert.ok(difference(sea,mouth)<25 && difference(sea,river)<42 && difference(sea,pond)<42, 'open pond, river and sea share a water palette');
+      assert.ok(difference(southFall,river)<28 && difference(eastFall,pond)<30,
+        'the two falling sheets retain the colour of the upstream river and receiving basin');
+    }
+    target.x = 112; target.y = 132;
+    await center();
+    const edgeCamera = await camera();
+    assert.ok(Math.abs(edgeCamera.y-target.y)<0.15, 'southern ocean edge is visible');
+    await page.waitForTimeout(500);
+    const edgePng = await page.locator('.viewport').screenshot();
+    const edgeDifference = await page.evaluate(async ({png,c}) => {
+      const bitmap = await createImageBitmap(await (await fetch('data:image/png;base64,'+png)).blob());
+      const ctx = new OffscreenCanvas(bitmap.width,bitmap.height).getContext('2d');
+      ctx.drawImage(bitmap,0,0);
+      const {data} = ctx.getImageData(0,0,bitmap.width,bitmap.height);
+      const y=Math.round(c.h/2+(132-c.y)*c.scale);
+      const across = [];
+      for(let x=Math.round(c.w/2-2*c.scale);x<c.w/2+2*c.scale;x++) {
+        const a=((y-2)*bitmap.width+x)*4,b=((y+2)*bitmap.width+x)*4;
+        across.push(Math.max(...[0,1,2].map(k=>Math.abs(data[a+k]-data[b+k]))));
+      }
+      return across.sort((a,b)=>a-b)[across.length>>1];
+    },{png:edgePng.toString('base64'),c:edgeCamera});
+    console.log({edgeDifference});
+    assert.ok(edgeDifference<14, 'water inside the map continues into off-map ocean');
+  }
   // In the live cascade scene, a waterfall gate used to spray an additive particle
   // cluster on the face even with bloom off. Sample several frames with particles on.
-  for (let frame = 0; frame < (cascade ? 4 : 1); frame++) {
+  for (let frame = 0; frame < (continuity ? 0 : cascade ? 4 : 1); frame++) {
     await page.waitForTimeout(cascade ? 350 : 0);
     const bytes = await page.locator('.viewport').screenshot({path: frame === 0 ? screenshot : undefined});
     const metrics = await page.evaluate(

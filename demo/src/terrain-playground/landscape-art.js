@@ -190,16 +190,16 @@ export function paintLandscape(pixels,size,tile,art,mode,overlay){
     if(pooled || sheet || surface){
       const [m,surf]=transitions?waterMaterial(edges,art.pattern??0,u,v,noise):[center,false];
       const water=pooled?WATER.pond:sheet?WATER.falls:wet(m)?m:[horiz,vert,corner].find(wet);
-      // Water bakes flat, in its colour: the game draws its swell, ripples and
-      // current where it lights the scene, so they run on from tile to tile
-      // whichever way each tile's water flows. Only the lip and plunge are baked.
-      let tone=surf?21:0;
+      // Terrain has one blue albedo. The current, swell and lighting run across it in world space.
+      // Inspection views retain separate colours for the hydrological classes.
+      let tone=surf && !terrain?21:0;
       if(water===WATER.falls){
         // The lip the water pours over, where it leaves level water.
         const above=edges[[4,3,1,5,7][dir]];
         if(wet(above) && above!==WATER.falls){
           const fromLip=along-.026*noise;
-          tone=fromLip<.085?36:fromLip<.17?-18:fromLip<.23?-8:0;
+          if(terrain) tone=14*Math.max(0,1-Math.max(0,fromLip)/.16);
+          else tone=fromLip<.085?36:fromLip<.17?-18:fromLip<.23?-8:0;
         }
         if(bank<.11) tone-=bank<.045?28:12;
       }
@@ -212,14 +212,14 @@ export function paintLandscape(pixels,size,tile,art,mode,overlay){
         if(art.impact&2) from=Math.min(from,1-u);
         if(art.impact&4) from=Math.min(from,1-v);
         if(art.impact&8) from=Math.min(from,u);
-        if(from<reach) tone+=from<reach*.45?74:48;
+        if(from<reach) tone+=terrain?26*(1-from/reach):from<reach*.45?74:48;
       }
       if(rocks.length && water!==WATER.falls && !pooled) tone=rockTone(rocks,u,v)??tone;
       if(water===WATER.hole) tone-=24*Math.max(0,1-2*Math.hypot(u-.5,v-.5));
-      // Waters of different kinds run into one another over the tile's half beside
-      // each, in steps, so a pond, its outflow and a fall are one body.
-      if(pooled || (horiz===center && vert===center && corner===center)){
-        for(let c=0;c<3;c++) pixels[p+c]=palette[water][c]+tone;
+      // Rivers inspection colours blend near a change of water kind.
+      if(terrain || pooled || (horiz===center && vert===center && corner===center)){
+        const base=palette[terrain?WATER.ocean:water];
+        for(let c=0;c<3;c++) pixels[p+c]=base[c]+tone;
       }else{
         const of=m=>palette[wet(m)?m:water];
         const step=t=>Math.min(4,Math.max(0,Math.floor((t+.03*noise)*8+.5)))/8;

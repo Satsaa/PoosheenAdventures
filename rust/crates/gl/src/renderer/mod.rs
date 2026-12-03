@@ -61,6 +61,9 @@ struct ArtGL {
     tex: WebGlTexture,
     /// per texel of `tex`: its height and class (RG, `pterrain::art::info`)
     info_tex: WebGlTexture,
+    /// Per tile, one packed upper/lower storey count per terrain sector.
+    stacks: WebGlTexture,
+    receiver_pad: f64,
     /// per tile: a top composed flat over it where a cliff face runs through its art, so the art's
     /// heights are drawn again over that top (made once per dimension, not per chunk)
     relift: Vec<bool>,
@@ -140,6 +143,7 @@ pub struct LitRenderer<S: FrameSources> {
     art_inst: InstBuf,
     /// the art's heights again, over the tops composed on it where a cliff face runs under them
     art_lift_inst: InstBuf,
+    art_opening_inst: InstBuf,
     /// average sprite texels when zoomed out (graphics setting)
     mip_sprites: bool,
     /// px per tile that sprites are drawn with (the sprite resolution setting)
@@ -256,6 +260,7 @@ impl<S: FrameSources> LitRenderer<S> {
             art_blend: render::terrain_art::BLEND_BOTH,
             art_inst: InstBuf::new(),
             art_lift_inst: InstBuf::new(),
+            art_opening_inst: InstBuf::new(),
             mip_sprites: true,
             sprite_res: 16.0,
             p_light: None,

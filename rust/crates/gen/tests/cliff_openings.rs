@@ -1,6 +1,5 @@
 use std::collections::{BTreeSet, VecDeque};
 
-use content::T;
 use pcore::types::{DimKind, Dimension};
 use pterrain::art::{info, Layer, BLEND_BOTH};
 
@@ -16,7 +15,7 @@ fn straight_width(d: &Dimension, cells: &[usize]) -> Option<usize> {
         d.region[a] == d.region[b]
             && d.region[a] == d.region[cells[0]]
             && [a, b].iter().all(|&i| {
-                d.solid[i] == 0 && !content::tile(d.ground[i]).liquid && d.ground[i] != T::RAMP
+                d.solid[i] == 0 && !content::tile(d.ground[i]).liquid && !content::is_opening(d.ground[i])
             })
             && d.elev[a] != d.elev[b]
     };
@@ -49,11 +48,7 @@ fn openings_link_the_native_landings_at_their_existing_heights() {
             "{seed}: {:?}",
             world.lints.iter().filter(|l| !l.ok).collect::<Vec<_>>()
         );
-        let d = world
-            .dims
-            .iter()
-            .find(|d| d.kind == DimKind::Overworld)
-            .unwrap();
+        let d = world.dims.iter().find(|d| d.kind == DimKind::Overworld).unwrap();
         let layer = Layer::decode(d.terrain_tiles.as_deref().unwrap()).unwrap();
         let mut seen = vec![false; d.w * d.h];
         let n = seen.len();
@@ -67,7 +62,7 @@ fn openings_link_the_native_landings_at_their_existing_heights() {
         };
         let mut count = 0;
         for i in 0..n {
-            if seen[i] || d.ground[i] != T::RAMP {
+            if seen[i] || !content::is_opening(d.ground[i]) {
                 continue;
             }
             let mut cells = Vec::new();
@@ -86,10 +81,10 @@ fn openings_link_the_native_landings_at_their_existing_heights() {
                     if d.solid[j] != 0 || d.region[j] != d.region[i] {
                         continue;
                     }
-                    if d.ground[j] == T::RAMP && !seen[j] {
+                    if content::is_opening(d.ground[j]) && !seen[j] {
                         seen[j] = true;
                         q.push_back(j);
-                    } else if d.ground[j] != T::RAMP && !content::tile(d.ground[j]).liquid {
+                    } else if !content::is_opening(d.ground[j]) && !content::tile(d.ground[j]).liquid {
                         banks.insert(d.elev[j]);
                     }
                 }
@@ -103,8 +98,47 @@ fn openings_link_the_native_landings_at_their_existing_heights() {
         }
         assert!(count > 0);
         if seed == "1pk9tes" {
+            // A shelf turns right above this pass and left below it. A rectangle
+            // requiring complete flat landings on either side used to squeeze
+            // the entire two-tile south face down to one tile.
+            for x in 50..=52 {
+                for y in 92..=93 {
+                    let i = y * d.w + x;
+                    assert!(
+                        content::is_opening(d.ground[i]) && d.solid[i] == 0,
+                        "shelf shoulder {x},{y}"
+                    );
+                }
+            }
+            // The western road to the falls descends two levels here. Gravel must
+            // run through both cliff cells and out to the road on the lower shelf.
+            for (x, y) in [(61, 76), (61, 77), (62, 77)] {
+                assert_eq!(d.ground[y * d.w + x], content::T::RAMP_PATH);
+            }
+            assert_eq!(d.ground[76 * d.w + 60], content::T::PATH);
+            assert_eq!(d.ground[77 * d.w + 63], content::T::PATH);
+            // The two consecutive eastward drops share one smooth grade. The
+            // centre of the passage meets the two landings horizontally.
+            let (upper, lower) = (76 * d.w + 61, 76 * d.w + 62);
+            let eps = 0.001;
+            let height = |i, x| layer.height_at(i, x, 0.5);
+            let left_slope = (height(upper, 1.) - height(upper, 1. - eps)) / eps;
+            let right_slope = (height(lower, eps) - height(lower, 0.)) / eps;
+            assert_eq!(height(upper, 1.), height(lower, 0.));
+            assert!(
+                (left_slope + 1.).abs() < 0.01 && (right_slope + 1.).abs() < 0.01,
+                "middle of the continuous grade: {left_slope} {right_slope}"
+            );
+            assert!((height(upper, eps) - height(upper, 0.)).abs() / eps < 0.01);
+            assert!((height(lower, 1.) - height(lower, 1. - eps)).abs() / eps < 0.01);
+            for (i, bottom, top) in [(upper, true, false), (lower, false, true)] {
+                let (_, meta) = layer.bake_tile_info(layer.tile_id(i), 32, BLEND_BOTH);
+                let centre = 2 * (16 * 32 + 16);
+                assert_eq!(meta[centre + 1] >> 5, info::SLOPE);
+                assert_eq!(meta[centre] >> 4, (u8::from(top) << 1) | u8::from(bottom));
+            }
             let at = 76 * d.w + 27;
-            assert_eq!(d.ground[at], T::RAMP);
+            assert!(content::is_opening(d.ground[at]));
             let native = gen::landscape::native::Native::generate(
                 pcore::rng::hash_str(seed),
                 &pcore::settings::normalize_settings(None),
@@ -123,11 +157,14 @@ fn openings_link_the_native_landings_at_their_existing_heights() {
                 let mut h = BTreeSet::new();
                 for (i, b) in meta.as_chunks::<2>().0.iter().enumerate() {
                     let (surface, z) = info::decode([b[0], b[1]]);
-                    if surface == info::SLOPE {
+                    if surface == info::SLOPE && info::cap_direction(*b).is_none() {
                         let u = ((i % size) as f64 + 0.5) / size as f64;
                         let v = ((i / size) as f64 + 0.5) / size as f64;
-                        let (_, expected) =
-                            info::decode(info::encode(info::SLOPE, natural.height_at(at, u, v)));
+                        let (_, expected) = info::decode(info::encode(info::SLOPE, layer.height_at(at, u, v)));
+                        assert!(
+                            (z - natural.height_at(at, u, v)).abs() < 0.22,
+                            "slope outside its two original landings"
+                        );
                         assert_eq!(z, expected, "Wisp slope height at {i}");
                         h.insert((z * 32.) as i32);
                     }

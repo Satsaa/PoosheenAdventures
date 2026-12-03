@@ -12,6 +12,15 @@ use std::collections::HashSet;
 use std::rc::Rc;
 use web_sys::{WebGl2RenderingContext as Gl, WebGlTexture};
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ArtPass {
+    Ground,
+    Height,
+    SlopeNormal,
+    OpeningRock,
+}
+
+
 impl<S: FrameSources> LitRenderer<S> {
     fn free_chunk(gl: &Gl, lost: bool, c: &Chunk) {
         if !lost {
@@ -39,6 +48,7 @@ impl<S: FrameSources> LitRenderer<S> {
                 if let Some(a) = &d.art {
                     del_texture(gl, Some(&a.tex));
                     del_texture(gl, Some(&a.info_tex));
+                    del_texture(gl, Some(&a.stacks));
                 }
             }
             false
@@ -85,7 +95,9 @@ impl<S: FrameSources> LitRenderer<S> {
             let relift = (0..ground.len().min(info.ids.len()))
                 .map(|i| info.walled[info.ids[i] as usize] && !render::terrain_art::composed_whole(ground[i], structure[i]))
                 .collect();
-            ArtGL { slots: ArtSlots::new(grid, info.recipes), info, tex, info_tex, relift }
+            let stacks = texture(&gl, w, h, TexOpts { data: Some(&info.cliff_stacks), ..Default::default() });
+            let receiver_pad = info.cliff_stacks.iter().map(|b| 2 * (1 + (b & 15))).max().unwrap_or(2) as f64;
+            ArtGL { stacks, receiver_pad, slots: ArtSlots::new(grid, info.recipes), info, tex, info_tex, relift }
         });
         let tex = |data: &[u8], mip: bool, nearest: bool| {
             let t = texture(
@@ -112,7 +124,7 @@ impl<S: FrameSources> LitRenderer<S> {
         ov.tid = None;
         let lights = self.src.static_lights(dim, &lay, self.seed);
         let mut mask_data = vec![0u8; n * 4];
-        // B = river flow direction, A = water kind (static; setMask only rewrites R/G)
+        // B stores flow, A stores kind and distance to shore (static; setMask only rewrites R/G).
         let wi = self.src.compute_water(dim, meta.ve);
         // The low nibble steers the surface current. The high nibble orients the whole falling sheet.
         let downstream = dim.flow();
@@ -125,7 +137,7 @@ impl<S: FrameSources> LitRenderer<S> {
                 let visual = art.as_ref().and_then(|a| a.info.surface_current.get(i)).copied().filter(|&v| v != 0);
                 visual.unwrap_or(wi.flow[i]) | ((if sheet == 0 { raw } else { sheet }) << 4)
             };
-            mask_data[i * 4 + 3] = wi.kind[i];
+            mask_data[i * 4 + 3] = wi.kind[i] | (wi.dist[i].min(15) << 4);
         }
         // a shore tile cut at 45 degrees shows water on its cut half: that water is of the kind beside it
         let (wu, hu) = (w as usize, h as usize);
@@ -318,10 +330,14 @@ impl<S: FrameSources> LitRenderer<S> {
         gl.clear_color(0.0, 0.0, 0.0, 0.0);
         gl.clear(Gl::COLOR_BUFFER_BIT);
         // the baked terrain tiles first: everything composed stands on them
-        self.draw_art(id, &self.art_inst, false, s, -cx * t, -cy * t, t, t);
+        self.draw_art(id, &self.art_inst, ArtPass::Ground, s, -cx * t, -cy * t, t, t);
         self.draw_sprites(&self.chunk_inst, s, -cx * t, -cy * t, t, t, &self.atlas, false, 1.0, s);
         // a top composed flat over a cliff face (stairs, a road, planks) is as high as the face under it
-        self.draw_art(id, &self.art_lift_inst, true, s, -cx * t, -cy * t, t, t);
+        self.draw_art(id, &self.art_lift_inst, ArtPass::Height, s, -cx * t, -cy * t, t, t);
+        // The road keeps its own gravel on the incline. Restore the sampled normal
+        // there, and let the rocks beside the path occlude its stroke at the cap.
+        self.draw_art(id, &self.art_opening_inst, ArtPass::SlopeNormal, s, -cx * t, -cy * t, t, t);
+        self.draw_art(id, &self.art_opening_inst, ArtPass::OpeningRock, s, -cx * t, -cy * t, t, t);
         gl.bind_framebuffer(Gl::FRAMEBUFFER, None);
         // mipmaps of albedo, normal + height and emission, for zoomed-out views (the tile ids are never filtered)
         for tx in tex.iter().take(3) {
@@ -362,6 +378,7 @@ impl<S: FrameSources> LitRenderer<S> {
     fn art_instances(&mut self, id: &str, dim: &S::Dim, rows: &[(usize, usize, usize)]) {
         self.art_inst.n = 0;
         self.art_lift_inst.n = 0;
+        self.art_opening_inst.n = 0;
         let d = self.dims.get(id).expect("prepared");
         let Some(a) = &d.art else { return };
         let (lay, w, ground) = (&d.lay, dim.w() as usize, dim.ground());
@@ -392,16 +409,20 @@ impl<S: FrameSources> LitRenderer<S> {
                 };
                 push(&mut self.art_inst);
                 if a.relift.get(i).copied().unwrap_or(false) {
-                    push(&mut self.art_lift_inst);
+                    if matches!(g, T::RAMP | T::RAMP_PATH) {
+                        push(&mut self.art_opening_inst);
+                    } else {
+                        push(&mut self.art_lift_inst);
+                    }
                 }
             }
         }
     }
 
-    /// Draw art instances into the bound chunk target (as `draw_sprites` places sprites). `lift_only`:
-    /// only their heights (the normal target's alpha), under what is already drawn there.
+    /// Draw the art, restore its physical surface under composed sprites, or clip
+    /// a natural path's gravel to its walkable surface.
     #[allow(clippy::too_many_arguments)]
-    fn draw_art(&self, id: &str, inst: &InstBuf, lift_only: bool, k: f64, ox: f64, oy: f64, tw: f64, th: f64) {
+    fn draw_art(&self, id: &str, inst: &InstBuf, pass: ArtPass, k: f64, ox: f64, oy: f64, tw: f64, th: f64) {
         let Some(a) = self.dims.get(id).and_then(|d| d.art.as_ref()) else { return };
         if inst.n == 0 {
             return;
@@ -422,9 +443,11 @@ impl<S: FrameSources> LitRenderer<S> {
             }
             gl.draw_buffers(&bufs);
         };
-        if lift_only {
-            targets([false, true, false, false]);
-            gl.color_mask(false, false, false, true);
+        gl.uniform1i(p.u("uOpeningRockOnly"), i32::from(pass == ArtPass::OpeningRock));
+        if matches!(pass, ArtPass::Height | ArtPass::SlopeNormal) {
+            targets([false, true, pass == ArtPass::SlopeNormal, false]);
+            let normal = pass == ArtPass::SlopeNormal;
+            gl.color_mask(normal, normal, normal, true);
         }
         gl.uniform2f(p.u("uOff"), ox as f32, oy as f32);
         gl.uniform1f(p.u("uK"), k as f32);
@@ -434,7 +457,7 @@ impl<S: FrameSources> LitRenderer<S> {
         gl.buffer_data_with_array_buffer_view(Gl::ARRAY_BUFFER, &js_sys::Float32Array::from(inst.used()), Gl::DYNAMIC_DRAW);
         gl.draw_arrays_instanced(Gl::TRIANGLE_STRIP, 0, 4, inst.n as i32);
         gl.bind_vertex_array(None);
-        if lift_only {
+        if matches!(pass, ArtPass::Height | ArtPass::SlopeNormal) {
             gl.color_mask(true, true, true, true);
             targets([true; 4]);
         }

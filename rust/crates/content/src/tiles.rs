@@ -276,7 +276,7 @@ const BOTH: &[WallMode] = &[WallMode::Room, WallMode::Outdoor];
 const COPING: &[&str] = &["#4a4458", "#6a6280", "#8a83a2", "#a8a2c0"];
 
 /// Every ground by id (ascending: the order grounds are baked and listed in); `TILES[g].id == g`.
-pub static TILES: [TileDef; 23] = [
+pub static TILES: [TileDef; 24] = [
     def(T::VOID, "Nothing", TileIs::None, ANY, BOTH, -1.0),
     TileDef {
         natural: true,
@@ -498,6 +498,13 @@ pub static TILES: [TileDef; 23] = [
         bake: Some(BakeRecipe::Ripples),
         ..def(T::RAMP, "Cliff opening", TileIs::Floor, &[Overworld], OUT, 4.0)
     },
+    TileDef {
+        natural: true,
+        soft: true,
+        ramp: Some(&["#57402f", "#77593c", "#97744e", "#b08c60"]),
+        bake: Some(BakeRecipe::Pebbles { cells: 4.0, seed: 4.0 }),
+        ..def(T::RAMP_PATH, "Cliff path", TileIs::Floor, &[Overworld], OUT, 4.0)
+    },
 ];
 
 /// The registry entry of ground g (an id outside the table reads as stone).
@@ -519,8 +526,12 @@ pub fn is_stairs(g: u8) -> bool {
 }
 
 /// Ground that can be walked across a change of storey in either direction.
+pub fn is_opening(g: u8) -> bool {
+    matches!(g, T::RAMP | T::RAMP_PATH)
+}
+
 pub fn joins_levels(g: u8) -> bool {
-    is_stairs(g) || g == T::RAMP
+    is_stairs(g) || is_opening(g)
 }
 
 /// land: neither nothing nor liquid

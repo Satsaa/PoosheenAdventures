@@ -47,6 +47,10 @@ impl<S: FrameSources> LitRenderer<S> {
             gl.uniform1i(pt.u("uN"), 1);
             gl.uniform1i(pt.u("uT"), 2);
             gl.uniform1i(pt.u("uLift"), 3);
+            gl.uniform1i(pt.u("uStacks"), 4);
+            gl.uniform1i(pt.u("uStackOn"), i32::from(d.art.is_some()));
+            gl.active_texture(Gl::TEXTURE4);
+            gl.bind_texture(Gl::TEXTURE_2D, Some(d.art.as_ref().map_or(&d.lift_tex, |a| &a.stacks)));
             gl.active_texture(Gl::TEXTURE3);
             gl.bind_texture(Gl::TEXTURE_2D, Some(&d.lift_tex));
             gl.uniform2f(pt.u("uCastO"), cr.x0 as f32, cr.y0 as f32);
@@ -134,6 +138,10 @@ impl<S: FrameSources> LitRenderer<S> {
         u1i("gE", 2);
         u1i("gT", 3);
         u1i("uMask", 4);
+        u1i("uStacks", 12);
+        u1i("uStackOn", i32::from(d.art.is_some()));
+        gl.active_texture(Gl::TEXTURE12);
+        gl.bind_texture(Gl::TEXTURE_2D, Some(d.art.as_ref().map_or(&d.lift_tex, |a| &a.stacks)));
         u1i("uGhost", 5);
         u2f("uOff", v.off_x, v.off_y);
         u1f("uK", v.k);
@@ -258,8 +266,8 @@ impl<S: FrameSources> LitRenderer<S> {
         gl.active_texture(Gl::TEXTURE0);
         let (px, py) = (-sdir[1], sdir[0]);
         // what can receive a shadow: the view (in caster texels), and below it what stands up into it
-        let (rx0, rx1) = ((v.wx0 - 1.0 - cr.x0) * cast_r, (v.wx1 + 1.0 - cr.x0) * cast_r);
-        let (ry0, ry1) = ((v.wy0 - 1.0 - cr.y0) * cast_r, (v.wy1 + 6.0 - cr.y0) * cast_r);
+        let (rx0, rx1) = ((v.wx0 - v.receiver_pad - cr.x0) * cast_r, (v.wx1 + v.receiver_pad - cr.x0) * cast_r);
+        let (ry0, ry1) = ((v.wy0 - v.receiver_pad - cr.y0) * cast_r, (v.wy1 + v.receiver_pad.max(6.0) - cr.y0) * cast_r);
         gl.enable(Gl::SCISSOR_TEST);
         let dirs: &[f64] = if shadow_soft > 0.0 { &[0.0, 0.08, -0.08] } else { &[0.0] };
         for (m, &a) in dirs.iter().enumerate() {
@@ -275,7 +283,7 @@ impl<S: FrameSources> LitRenderer<S> {
                 continue;
             }
             let (tan_e, dx, dy) = (z / lxy, x / lxy, y / lxy);
-            let max_t = (7.0 / tan_e.max(0.05)).min(9.0); // tiles, as far as the ray was ever followed
+            let max_t = v.shadow_reach;
             // offsets in tiles: one texel, then doubling the reach, then whatever is left of maxT
             let mut offs = vec![1.0 / cast_r];
             let mut reach = 1.0 / cast_r;

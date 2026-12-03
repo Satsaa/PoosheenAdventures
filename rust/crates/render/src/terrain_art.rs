@@ -190,7 +190,10 @@ impl ArtMask {
                 }
             })
             .collect();
-        let open = (0..dim.w * dim.h).map(|i| drawn[i] == Drawn::Art && !tile(dim.ground[i]).liquid && !art.wet(i) && !art.walled(art.id(i))).collect();
+        let open = (0..dim.w * dim.h).map(|i| {
+            drawn[i] == Drawn::Art && !tile(dim.ground[i]).liquid && !art.wet(i)
+                && (!art.walled(art.id(i)) || content::is_opening(dim.ground[i]))
+        }).collect();
         Self(Some((drawn, open)))
     }
     pub fn active(&self) -> bool {
@@ -199,7 +202,7 @@ impl ArtMask {
     pub fn at(&self, i: usize) -> Drawn {
         self.0.as_ref().map_or(Drawn::All, |d| d.0[i])
     }
-    /// Whether tile i is art of flat dry ground (no cliff face, no water), on which the stroke of a
+    /// Whether tile i has dry ground or a traversable opening on which the stroke of a
     /// path on a tile beside it is drawn where it reaches: a path that runs diagonally, from corner to
     /// corner, crosses the corners of the tiles beside it as one band, not a row of squares.
     pub fn carries_path(&self, i: usize) -> bool {
@@ -528,6 +531,37 @@ mod tests {
         // art beside a straight road, off the end of the diagonal, or away from any road: untouched
         for (x, y) in [(9, 20), (9, 22), (12, 21), (3, 3), (2, 4), (3, 2), (20, 2)] {
             assert!(only(&art, x, y).is_empty(), "{x},{y}: {:?}", only(&art, x, y));
+        }
+    }
+
+    #[test]
+    fn road_over_the_waterfall_shelf_has_gravel_on_its_opening() {
+        let world = gen::index::generate_world("1pk9tes", None).unwrap();
+        let dim = world
+            .dims
+            .iter()
+            .find(|d| d.kind == pcore::types::DimKind::Overworld)
+            .unwrap();
+        let ve = crate::terrain::compute_ve(dim);
+        let layout = crate::compose::layout(dim, &ve.ve, ve.void_elev);
+        let area = crate::compose::TileRect {
+            x0: 58.,
+            y0: 74.,
+            x1: 65.,
+            y1: 80.,
+        };
+        let sheet = bake::bake_atlas(1.0);
+        let batch = crate::compose::build_static(dim, &layout, &sheet, 7., Some(area), None);
+        let instances = &batch.inst.f[..batch.inst.n * crate::compose::FLOATS];
+        for (x, y) in [(60, 76), (61, 76), (61, 77), (62, 77), (63, 77)] {
+            let at = instances.chunks_exact(crate::compose::FLOATS).any(|sprite| {
+                sprite[9] == x as f32 && sprite[10] == y as f32 && sprite[7] < 0. && sprite[11] == 0.
+            });
+            assert!(
+                at,
+                "missing gravel on level {} at {x},{y}",
+                dim.elev[y * dim.w + x]
+            );
         }
     }
 

@@ -76,7 +76,7 @@ fn shipped_world_matches_the_playground_tile_bakes() {
     let natural = pterrain::art::Layer::decode(&native.into_art()).unwrap();
     let mut expected = natural.clone();
     let open: Vec<_> = over.ground.iter().zip(over.solid.iter())
-        .map(|(&g, &s)| g == content::T::RAMP && s == 0).collect();
+        .map(|(&g, &s)| content::is_opening(g) && s == 0).collect();
     expected.apply_openings(&open);
     for probe in reference["samples"].as_array().unwrap() {
         let x = probe["x"].as_u64().unwrap() as usize;

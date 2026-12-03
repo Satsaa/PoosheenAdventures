@@ -170,7 +170,7 @@ function run({shaders, SOUTH_FACE}) {
   const sh = [0, 1].map(() => texture(GW, GH, null, gl.LINEAR)), shFbo = sh.map(t => framebuffer(t));
   const pBlit = program('QUAD_VS', 'CASTBLIT_FS'), pSun = program('FULL_VS', 'SUNSHADOW_FS'), pLight = program('FULL_VS', 'LIGHT_FS');
   const lit = texture(GW, GH), litFbo = framebuffer(lit);
-  function casters(posts) {
+  function casters(posts, stacks) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, castFbo);
     gl.viewport(0, 0, GW, GH);
     gl.clearColor(0, 0, 0, 0);
@@ -178,6 +178,9 @@ function run({shaders, SOUTH_FACE}) {
     gl.useProgram(pBlit.p);
     [g[0], g[1], g[3], liftTex].forEach((t, i) => bind(i, t));
     ['uA', 'uN', 'uT', 'uLift'].forEach((n, i) => gl.uniform1i(pBlit.u(n), i));
+    bind(4, stacks ?? maskTex);
+    gl.uniform1i(pBlit.u('uStacks'), 4);
+    gl.uniform1i(pBlit.u('uStackOn'), stacks ? 1 : 0);
     gl.uniform2f(pBlit.u('uCastO'), 0, 0);
     gl.uniform1f(pBlit.u('uCastR'), R);
     gl.uniform1f(pBlit.u('uDepth'), DEPTH);
@@ -223,8 +226,8 @@ function run({shaders, SOUTH_FACE}) {
     return src;
   }
   // light the G-buffer; returns the brightness (0..255) of the pixel at a world point (tiles)
-  function light(sun, posts, wispShadow) {
-    casters(posts);
+  function light(sun, posts, wispShadow, stacks) {
+    casters(posts, stacks);
     const map = sunShadows(sun);
     gl.bindFramebuffer(gl.FRAMEBUFFER, litFbo);
     gl.useProgram(pLight.p);
@@ -237,6 +240,9 @@ function run({shaders, SOUTH_FACE}) {
     gl.uniform1i(u('uCast'), 6);
     ['uSh0', 'uSh1', 'uSh2'].forEach((n, i) => gl.uniform1i(u(n), 7 + i));
     gl.uniform1i(u('uLift'), 11);
+    bind(12, stacks ?? maskTex);
+    gl.uniform1i(u('uStacks'), 12);
+    gl.uniform1i(u('uStackOn'), stacks ? 1 : 0);
     gl.uniform2f(u('uOff'), 0, 0);
     gl.uniform1f(u('uK'), 1);
     gl.uniform1f(u('uTexS'), 1);
@@ -374,21 +380,117 @@ function run({shaders, SOUTH_FACE}) {
     split = Math.max(split,Math.abs(sheet(x,y)-shelf(x,y)));
   }
   report.curtain = split;
+
+  // Two south-facing rock cliffs end on the same row of level ground, one
+  // storey on the left and three contiguous storeys on the right. Generate
+  // a separate tile per row, as the real baker does for two-tile south faces.
+  // Read the shadow beyond the common toe, excluding the drawn rock itself.
+  const toe = 7;
+  const atlasWidth = H * 2 * PX;
+  const stackInfo = new Uint8Array(atlasWidth * PX * 2);
+  const stackWords = new Uint8Array(W * H * 4);
+  const stackInstances = [];
+  lift.fill(0);
+  for (let half = 0; half < 2; half++) {
+    const total = half === 0 ? 1 : 3;
+    const crest = toe - 2 * total;
+    for (let y = 0; y < H; y++) {
+      const wall = y >= crest && y < toe;
+      const level = y < crest ? total : Math.max(0, Math.ceil((toe - y) / 2));
+      const offset = (toe - y) % 2 === 0 ? 2 : 1;
+      const face = wall ? 1 | (1 << 4) | ((offset + 4) << 5) : 0;
+      const l = Math.round(level * 6.4);
+      const slot = y + H * half;
+      for (let py = 0; py < PX; py++) {
+        const height = wall ? level - 1 + (offset - (py + 0.5) / PX) / 2 : level;
+        const steps = Math.round(height * 32);
+        for (let px = 0; px < PX; px++) {
+          stackInfo.set([steps >> 5, steps & 31], 2 * (py * atlasWidth + slot * PX + px));
+        }
+      }
+      for (let x = half * W / 2; x < (half + 1) * W / 2; x++) {
+        const i = 4 * (y * W + x);
+        lift[i] = l;
+        if (wall) stackWords.fill(((total - level) << 4) | (level - 1), i, i + 4);
+        stackInstances.push(x*PX, y*PX, PX, PX, slot*PX, 0, PX, level, l/PX, x, y, face, 0, face, face, face);
+      }
+    }
+  }
+  bind(0, liftTex);
+  gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, lift);
+  const stacks = texture(W, H, stackWords);
+  const rock = texture(atlasWidth, PX, new Uint8Array(atlasWidth * PX * 4).fill(128));
+  const heights = texture(atlasWidth, PX, stackInfo, gl.NEAREST, gl.RG, gl.RG8);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, gFbo);
+  drawArt(stackInstances, rock, heights);
+  const afternoon = norm([-0.63, -0.49, 0.61]);  // the screenshot's sun, 15:34
+  const scene = light(afternoon, [], undefined, stacks);
+  function measure(x, levels) {
+    const groundLight = scene(x, H - 0.5);
+    const groundShadow = scene(x, toe + 0.5 / PX);
+    const threshold = (groundLight + groundShadow) / 2;
+    let length = 0;
+    while (toe + (length + 0.5) / PX < H && scene(x, toe + (length + 0.5) / PX) < threshold) length++;
+    const face = [];
+    for (let i = 0; i < 2 * levels * PX; i++) face.push(scene(x, toe - (i + 0.5) / PX));
+    return {length: length / PX, groundLight, groundShadow, toe: face[0], crest: face.at(-1), face};
+  }
+  report.stacks = [measure(4.5, 1), measure(14.5, 3)];
+  // Walk east through a two-storey opening. The adjoining storeys share
+  // a tangent at x=6; each outer end meets a flat landing. Encode the
+  // centreline height and endpoint flags as opening::height and encode_grade do.
+  const path = [], gradeInfo = new Uint8Array(4 * PX * PX * 2);
+  const westFace = 3 | (4 << 5);  // slope rises to the east
+  for (let slot = 0; slot < 4; slot++) {
+    const ramp = slot === 1 || slot === 2;
+    const top = Math.min(slot, 2);
+    const joinedBottom = slot === 2 ? 1 : 0, joinedTop = slot === 1 ? 1 : 0;
+    for (let px = 0; px < PX; px++) {
+      const t = (px + 0.5) / PX;
+      const grade = t + (joinedBottom - 1) * t * (1-t)**2 + (1 - joinedTop) * t*t * (1-t);
+      const q = Math.round(32 * (ramp ? top - 1 + grade : top));
+      for (let py = 0; py < PX; py++) gradeInfo.set([
+        (q >> 5) | (joinedBottom << 4) | (joinedTop << 5),
+        (q & 31) | (ramp ? 7 << 5 : 0),
+      ], 2 * (py * 4 * PX + slot * PX + px));
+    }
+  }
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const slot = Math.min(3, Math.max(0, x - 4)), top = Math.min(slot, 2);
+    const l = Math.round(top * 6.4), face = slot === 1 || slot === 2 ? westFace : 0;
+    lift[4 * (y*W+x)] = l;
+    path.push(x*PX, y*PX, PX, PX, slot*PX, 0, PX, top, l/PX, x, y, face, 0, face, face, face);
+  }
+  bind(0, liftTex);
+  gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, lift);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, gFbo);
+  const gradeTex = texture(4*PX, PX, gradeInfo, gl.NEAREST, gl.RG, gl.RG8);
+  drawArt(path, a, gradeTex);  // neutral 128-grey art
+  const materials = new Uint8Array((2 * PX + 2) * 4);
+  gl.readBuffer(gl.COLOR_ATTACHMENT2);
+  gl.readPixels(5 * PX - 1, 6 * PX, 2 * PX + 2, 1, gl.RGBA, gl.UNSIGNED_BYTE, materials);
+  gl.readBuffer(gl.COLOR_ATTACHMENT0);
+  // From the downhill side, the gradient crosses the 0.60–0.66 toon band.
+  // Leave ground shadowing enabled, with no external casters.
+  const along = light(norm([-1, 0, 0.54]), []);
+  const samples = Array.from({length: 2 * PX + 2}, (_, i) => along(5 + (i - 0.5) / PX, 6.5));
+  report.opening = {samples, materials: [...materials].filter((_, i) => i % 4 === 3)};
   return report;
 }
 
 // ---- what the picture must show
-const DARK = 45, LIT = 100;   // ambient alone is 26, ambient and sun 153
+const DARK = 45, ROCK_SHADE = 96, LIT = 100;   // ambient alone is 26, ambient and sun 153
 const show = col => col.map(([z, v]) => `${z.toFixed(2)}:${v}`).join(' ');
 // ART_FS: both face bits, the way out (south: 0) and no drop of the crest; how far up the run in halves
 assert.deepEqual(result.artFace.filter((_, i) => i % 4 >= 2), [192, 0, 192, 0, 192, 0], 'ART_FS marks the baked face');
 assert.equal(result.artMat >> 4, 2, 'a texel at the crest of a one tile run is two halves up it');
-assert.ok(result.plateau.some(([z, v]) => z < 0.25 && v < DARK), 'the second plateau casts onto the opposite cliff foot');
+assert.ok(result.plateau.some(([z, v]) => z < 0.25 && v < ROCK_SHADE), 'the second plateau casts onto the opposite cliff foot');
 assert.ok(result.plateau.filter(([z]) => z > 0.8).every(([, v]) => v > LIT), 'the cliff crest rises above the plateau shadow');
 assert.ok(result.besidePlateau.every(([, v]) => v > LIT), 'the neighbouring section of cliff stays in sunlight');
 const tops = [];
 ['baked cliff', 'built wall'].forEach((name, k) => {
   const r = result.kinds[k];
+  const faceShade = k === 0 ? ROCK_SHADE : DARK;
   console.log(`${name}\n  open  ${show(r.open)}\n  low   ${show(r.low)}\n  tall  ${show(r.tall)}\n  away  ${show(r.away)}`);
   console.log(`  side  low ${r.sideLow} high ${r.sideHigh}; gap ${r.gap} ground ${r.ground}; behind: top ${r.top} foot ${r.foot} past ${r.past}`);
   assert.ok(r.ground > LIT && r.open.every(([, v]) => v > LIT), `${name}: an open face toward the sun is lit all the way up`);
@@ -396,22 +498,47 @@ const tops = [];
   // a low post: only the foot. The sun climbs 1 a tile; the face is 0.31 from the post (a caster texel off its foot)
   const expected = 0.8 - 0.3125;
   for (const [z, v] of r.low) {
-    if (z < expected - 0.2) assert.ok(v < DARK, `${name}: low post, shaded at ${z.toFixed(2)} (${v})`);
+    if (z < expected - 0.2) assert.ok(v < faceShade, `${name}: low post, shaded at ${z.toFixed(2)} (${v})`);
     if (z > expected + 0.2) assert.ok(v > LIT, `${name}: low post, lit at ${z.toFixed(2)} (${v})`);
   }
-  assert.ok(r.low.some(([, v]) => v < DARK) && r.low.some(([, v]) => v > LIT), `${name}: the low post shades part of the face`);
-  tops.push(Math.max(...r.low.filter(([, v]) => v < DARK).map(([z]) => z)));
-  assert.ok(r.tall.every(([, v]) => v < DARK), `${name}: the tall post shades the face to its crest`);
+  assert.ok(r.low.some(([, v]) => v < faceShade) && r.low.some(([, v]) => v > LIT), `${name}: the low post shades part of the face`);
+  tops.push(Math.max(...r.low.filter(([, v]) => v < faceShade).map(([z]) => z)));
+  assert.ok(r.tall.every(([, v]) => v < faceShade), `${name}: the tall post shades the face to its crest`);
   // the sun to the side: an upright band 0.44 west of the post, low and high alike
   for (const [where, s] of [['low', r.sideLow], ['high', r.sideHigh]]) {
-    assert.ok(s[1] < DARK, `${name}: side sun, the band ${where} on the face (${s})`);
+    assert.ok(s[1] < faceShade, `${name}: side sun, the band ${where} on the face (${s})`);
     assert.ok(s[0] > LIT && s[2] > LIT && s[3] > LIT, `${name}: side sun, lit beside the band ${where} on the face (${s})`);
   }
   // turned from the sun
-  assert.ok(r.away.every(([, v]) => v < DARK), `${name}: a face turned from the sun is in shadow`);
+  assert.ok(r.away.every(([, v]) => v < faceShade), `${name}: a face turned from the sun is in shadow`);
   assert.ok(r.top > LIT && r.past > LIT && r.foot < DARK, `${name}: its ground is lit, and shades the ground at its foot`);
 });
 assert.ok(Math.abs(tops[0] - tops[1]) <= 0.2, `the baked and the built face agree where the low post's shadow ends (${tops})`);
 assert.ok(result.elbow.litPixels > 60 && result.elbow.worst <= 3, `the exposed Wisp cliff stays lit through its concave join with point shadows on: ${JSON.stringify(result.elbow)}`);
 assert.ok(result.curtain <= 3, `a continuous water sheet receives uniform light across a cliff-to-shelf join: ${result.curtain}`);
+
+const [single, triple] = result.stacks;
+console.log('south shadow at 15:34', result.stacks.map(({face, ...metrics}) => metrics));
+for (const [i, section] of result.stacks.entries()) {
+  const count = 2 * i + 1;
+  const expected = Math.round(count * 6.4) / 16 * 4 * 0.49 / 0.61;
+  assert.ok(section.groundShadow < DARK && section.groundLight > LIT, 'the measurement crosses from shaded floor to lit floor');
+  assert.ok(Math.abs(section.length - expected) < 0.35, `${count}-storey clearance: measured ${section.length}, expected ${expected}`);
+  const min = Math.min(...section.face), max = Math.max(...section.face);
+  assert.ok(min >= 0.45 * section.groundLight && max < 0.85 * section.groundLight,
+    `backlit rock retains daylight texture contrast: ${min}..${max}, lit ground ${section.groundLight}`);
+  assert.ok(section.crest > section.toe + 8, 'sky fill grows continuously from toe to crest');
+  assert.ok(section.face.every((v, j, a) => j === 0 || v >= a[j-1] - 2), 'sky fill does not restart at a tile or storey boundary');
+}
+assert.ok(triple.length >= 2 * single.length, 'three touching storeys cast at least twice as far as one');
+const {samples, materials} = result.opening;
+assert.deepEqual(materials, [0, ...Array(32).fill(15), 0], 'only the opening grade receives the ramp material');
+const jump = Math.max(...samples.slice(1).map((v, i) => Math.abs(v - samples[i])));
+const join = (samples.length - 2) / 2;
+assert.ok(samples[0] === samples.at(-1), 'the two open landings have equal light');
+assert.ok(samples[join] - samples[0] >= 12 && samples[join + 1] - samples[0] >= 12,
+  'the shared edge carries the continuous slope between storeys');
+assert.ok(jump <= 7 && Math.abs(samples[join] - samples[join+1]) <= 4,
+  `the illuminated ramp changes gradually through the landings and shared storey (max ${jump}): ${samples}`);
+console.log('opening lighting', {landings: samples[0], shared: samples.slice(join, join+2), maxStep: jump});
 console.log('face shadows ok', result.elbow, {curtain:result.curtain});

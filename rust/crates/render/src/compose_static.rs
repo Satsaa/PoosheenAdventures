@@ -123,7 +123,7 @@ pub fn build_static_masked(
             if drawn.at(i) == Drawn::Art {
                 // Only the stroke of a path beside it, where it crosses this tile's corner: flat dry art
                 // carries it, so a diagonal path is one band from corner to corner over the art.
-                if let Some(layer) = (drawn.carries_path(i) && flat.crosses_corner(x, y)).then(|| flat.path_layer(x, y)).flatten() {
+                if let Some(layer) = (drawn.carries_path(i) && (g == T::RAMP_PATH || flat.crosses_corner(x, y))).then(|| flat.path_layer(x, y)).flatten() {
                     let Some(frames) = atlas.get(&format!("g:{}", T::PATH)) else { continue };
                     let f = frames[phase(x, y, seed, frames.len())];
                     let (mx, my) = layer.mask();

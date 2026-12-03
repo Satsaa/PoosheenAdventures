@@ -143,7 +143,9 @@ pub(crate) fn paths(ctx: &Ctx, st: &mut ST) {
         }
         let lay = |st: &mut ST, i: i64| {
             let i = i as usize;
-            if st.dim.ground[i] == base {
+            if st.dim.ground[i] == T::RAMP {
+                st.dim.ground[i] = T::RAMP_PATH;
+            } else if st.dim.ground[i] == base {
                 st.dim.ground[i] = T::PATH;
             }
             st.reserved[i] = 1;
@@ -210,7 +212,7 @@ pub(crate) fn scenery(ctx: &Ctx, st: &mut ST) {
                         open = false;
                     }
                 }
-                if !open || st.dim.ground[i] == T::RAMP {
+                if !open || content::is_opening(st.dim.ground[i]) {
                     continue;
                 }
                 st.dim.solid[i] = 1;

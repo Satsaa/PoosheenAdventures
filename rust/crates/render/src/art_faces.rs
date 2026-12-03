@@ -4,7 +4,7 @@
 //! is what a built wall's face is: upright, standing on its toe line, with the raised ground solid
 //! behind it up to its crest. A tile's recipe has four triangular sectors (north, east, south, west),
 //! each flat ground or one face, so everything the shaders need is four small words a tile, sent as
-//! spare values of the tile's own instance: no texture, nothing per texel.
+//! spare values of the tile's own instance. A per-cell RGBA texture carries stack counts for those sectors.
 //!
 //! One word, [`face_code`] (ART_FS unpacks it):
 //! - bits 0-3: which way the face looks out along the ground (1..=8, [`OUT`]; 0: no face)
@@ -105,6 +105,62 @@ fn toe_lines(art: &crate::terrain_art::TerrainArt) -> ToeLines {
         *ranges = merged;
     }
     lines
+}
+
+/// Sample across the actual crest/toe into the next storey. A flat shelf, ramp
+/// mouth or change of facing ends the vertical stack. The drawn width of a
+/// south wall is two tiles per storey, but its physical foot is one line.
+pub fn cliff_stacks(art: &crate::terrain_art::TerrainArt) -> Vec<u8> {
+    let layer = art.layer();
+    let w = layer.w();
+    let centers = [(0.5, 0.2), (0.8, 0.5), (0.5, 0.8), (0.2, 0.5)];
+    let mut result = vec![0; layer.w() * layer.h() * 4];
+    for i in 0..art.ids().len() {
+        let r = layer.recipe(art.id(i));
+        if r.opening & 16 != 0 {
+            continue;
+        }
+        for (k, &face) in r.tile.sectors.iter().enumerate() {
+            if !face.wall {
+                continue;
+            }
+            let trace = |toward_crest: bool| {
+                let (nx, ny) = (f64::from(face.nx), f64::from(face.ny));
+                let norm = nx * nx + ny * ny;
+                let (mut x, mut y) = ((i % w) as f64 + centers[k].0, (i / w) as f64 + centers[k].1);
+                let mut s = face;
+                let mut count = 0u8;
+                loop {
+                    let up = f64::from(s.offset) + x.fract() * nx + y.fract() * ny;
+                    let step = (if toward_crest { f64::from(s.depth) + 0.01 } else { -0.01 }) - up;
+                    x += nx * step / norm;
+                    y += ny * step / norm;
+                    if x < 0.0 || y < 0.0 || x >= w as f64 || y >= layer.h() as f64 {
+                        break;
+                    }
+                    let next = layer.recipe(art.id(y as usize * w + x as usize));
+                    let side = next.tile.sectors[sector_of(x.fract(), y.fract())];
+                    if next.opening & 16 != 0
+                        || !side.wall
+                        || side.nx != face.nx
+                        || side.ny != face.ny
+                        || side.depth != face.depth
+                        || side.level != s.level + if toward_crest { 1 } else { -1 }
+                    {
+                        break;
+                    }
+                    count += 1;
+                    if count == 15 {
+                        break;
+                    }
+                    s = side;
+                }
+                count
+            };
+            result[4 * i + k] = trace(true) << 4 | trace(false);
+        }
+    }
+    result
 }
 
 /// Attach the direction and depth of the adjoining plane at each 45-degree mitre. The two
@@ -335,6 +391,35 @@ mod tests {
             }
         }
         assert!(outs.len() >= 4, "{outs:?}");
+    }
+
+    #[test]
+    fn adjoining_storeys_share_a_toe_only_until_the_next_shelf() {
+        use pterrain::{art::Layer, geometry, Contour, Scene};
+        let (w, h) = (28, 28);
+        let ring = |r: i32| vec![[14 - r, 14 - r], [14 + r, 14 - r], [14 + r, 14 + r], [14 - r, 14 + r]];
+        for shelf in [0, 1] {
+            let contours = [(1, 10, 9), (2, 9 - shelf, 8 - shelf), (3, 8 - shelf, 7 - shelf)].map(|(level, toe, crest)| Contour {
+                level,
+                hole: false,
+                closed: true,
+                toe: ring(toe),
+                crest: ring(crest),
+            });
+            let scene = Scene { w, h, contours: contours.to_vec(), local_terraces: false };
+            let zero = vec![0; w * h];
+            let encoded = Layer::new(w, h, geometry::compile(&scene), &zero, &vec![-1; w * h], &zero, &zero, &vec![0; w * h]).encode();
+            let art = TerrainArt::decode(&encoded, w, h).unwrap();
+            let stacks = cliff_stacks(&art);
+            for (row, want) in [
+                (23, if shelf == 0 { 0x20 } else { 0 }),
+                (22 - shelf, if shelf == 0 { 0x11 } else { 0x10 }),
+                (21 - shelf, if shelf == 0 { 0x02 } else { 0x01 }),
+            ] {
+                let start = 4 * (row as usize * w + 14);
+                assert_eq!(&stacks[start..start + 4], &[want; 4], "row {row} with a {shelf}-tile shelf");
+            }
+        }
     }
 
     #[test]
