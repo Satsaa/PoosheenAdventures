@@ -7,7 +7,9 @@ use crate::reach::Reach;
 use crate::tiles::Layers;
 use content::{MoveId, MOVES};
 use indexmap::IndexMap;
-use pcore::types::{Dimension, LogicGraph, Req};
+use pcore::record::Record;
+use pcore::solver::{solve, SolveOpts};
+use pcore::types::{Dimension, ItemDef, LocId, LogicGraph, Req};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 const NO_AREA: usize = usize::MAX;
@@ -34,6 +36,37 @@ pub fn hops(d: &Dimension, blocked: impl Fn(usize) -> bool) -> Vec<Hop> {
         }
     }
     out
+}
+
+/// Where the logic is sure the player carries what a move needs: for each move that needs an item,
+/// the locations no player reaches without that item (one solve without it answers for all). There
+/// the move is as good as free.
+#[derive(Clone, Debug, Default)]
+pub struct Sure(Vec<(MoveId, HashSet<LocId>)>);
+
+impl Sure {
+    pub fn of(g: &LogicGraph, items: &Record<ItemDef>) -> Sure {
+        let mut all = None;
+        let sure = MOVES.iter().filter_map(|mv| {
+            let item = mv.needs?.key();
+            let locs = if items.get(&item).is_none() {
+                HashSet::new()
+            } else {
+                // reached with everything, but not without the item
+                let all = all.get_or_insert_with(|| solve(g, items, &SolveOpts::default()).loc_sphere);
+                let without = HashSet::from([item]);
+                let reached = solve(g, items, &SolveOpts { without: Some(&without), ..Default::default() }).loc_sphere;
+                g.locs.iter().filter(|l| all.get(&l.id).is_some() && reached.get(&l.id).is_none()).map(|l| l.id.clone()).collect()
+            };
+            Some((mv.id, locs))
+        });
+        Sure(sure.collect())
+    }
+
+    /// `mv` can be used in `loc`: it is free, or the player is sure to carry its item there.
+    pub fn usable(&self, mv: MoveId, loc: &str) -> bool {
+        mv.def().needs.is_none() || self.0.iter().any(|(m, locs)| *m == mv && locs.contains(loc))
+    }
 }
 
 /// A hop between two different logic locations.

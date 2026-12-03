@@ -5,12 +5,13 @@ use pcore::types::PlaceStyle;
 use indexmap::IndexMap;
 use std::collections::HashSet;
 
-use content::{interior, InteriorDef, D, T};
+use content::{interior, InteriorDef, MotifId, D, T};
 use pcore::rng::{child_seed, Rng};
 use pcore::types::{DimKind, DimPos, Dimension, Dir, GateKind, LocId, ObjKind, RegionInfo, Xy};
 use shape::tileset::can_hold;
 
 use crate::blueprint::{InteriorBP, ObjTpl};
+use crate::motifs::{choose, RoomLogic, Site};
 use crate::stack_base::{map_obj, new_dim, place};
 use crate::tile_util::{flight_depth, lay_flight};
 
@@ -24,6 +25,8 @@ pub struct InteriorTiles {
     pub barriers: IndexMap<usize, String>,
     /** anchor tile index -> zone, for the tile/graph consistency check */
     pub anchors: IndexMap<usize, LocId>,
+    /** the motif of every room (by room index), where it was given one */
+    pub motifs: Vec<Option<MotifId>>,
 }
 
 #[derive(Clone, Copy)]
@@ -72,16 +75,18 @@ fn truthy(x: Option<f64>) -> bool {
     x.is_some_and(|v| v != 0.0 && !v.is_nan())
 }
 
-struct Build<'a> {
+/// A map being built: its tiles, and the tiles that must stay clear (door approaches, stairs and
+/// what stands on the floor).
+pub(crate) struct Build<'a> {
     st: &'static InteriorDef,
-    dim: Dimension,
-    w: i64,
-    taken: HashSet<i64>, // (only asked, never iterated)
+    pub(crate) dim: Dimension,
+    pub(crate) w: i64,
+    pub(crate) taken: HashSet<i64>, // (only asked, never iterated)
     bp: &'a InteriorBP,
 }
 
 impl Build<'_> {
-    fn at(&self, x: i64, y: i64) -> usize {
+    pub(crate) fn at(&self, x: i64, y: i64) -> usize {
         (y * self.w + x) as usize
     }
     fn floor(&mut self, i: usize, e: f64) {
@@ -90,13 +95,13 @@ impl Build<'_> {
         self.dim.solid[i] = 0;
         self.dim.deco[i] = D::NONE;
     }
-    fn wall(&mut self, i: usize, e: f64) {
+    pub(crate) fn wall(&mut self, i: usize, e: f64) {
         self.dim.ground[i] = self.st.wall;
         self.dim.elev[i] = (e + 1.0) as i8;
         self.dim.solid[i] = 1;
         self.dim.deco[i] = D::NONE;
     }
-    fn elev_of(&self, ri: usize) -> f64 {
+    pub(crate) fn elev_of(&self, ri: usize) -> f64 {
         // Reserve level zero for the floor of a chamber with a raised ledge.
         self.bp.rooms[ri].elev.unwrap_or(0.0) + f64::from(self.bp.room_portals())
     }
@@ -122,12 +127,19 @@ impl Build<'_> {
         self.threshold(ri, x, y, dir);
         (x,y)
     }
-    fn free(&self, i: usize) -> bool {
+    pub(crate) fn free(&self, i: usize) -> bool {
         self.dim.solid[i] == 0 && !self.taken.contains(&(i as i64))
     }
 }
 
+/// The tiles of an interior, knowing nothing of the logic (no room holds a treasure for a motif,
+/// and only free moves are sure).
 pub fn realise_interior(bp: &InteriorBP, seed: u32) -> InteriorTiles {
+    realise_interior_with(bp, seed, &RoomLogic::default())
+}
+
+/// The tiles of an interior; its rooms' motifs build on what `logic` says about them.
+pub fn realise_interior_with(bp: &InteriorBP, seed: u32, logic: &RoomLogic) -> InteriorTiles {
     let mut rng = Rng::new(child_seed(seed, &bp.id));
     let st = style_of(bp.style);
     let dungeon = bp.rooms.len() > 1;
@@ -366,6 +378,7 @@ pub fn realise_interior(bp: &InteriorBP, seed: u32) -> InteriorTiles {
     }
 
     // 5. what is inside each room
+    let mut motifs: Vec<Option<MotifId>> = vec![None; bp.rooms.len()];
     for (ri, room) in bp.rooms.iter().enumerate() {
         let r = rects[ri];
         let (rw, rh) = (r.x1 - r.x0 + 1, r.y1 - r.y0 + 1);
@@ -379,12 +392,8 @@ pub fn realise_interior(bp: &InteriorBP, seed: u32) -> InteriorTiles {
         } else {
             ps.first().copied().unwrap_or(0)
         };
-        let block = |b: &mut Build, i: usize| {
-            b.dim.solid[i] = 1;
-            b.dim.deco[i] = prop;
-            b.taken.insert(i as i64);
-        };
         let mut river_row = -1;
+        let mut payload = None;
 
         if let Some(far) = &room.far {
             // an underground river crosses the room wall to wall; the whole band is the gate
@@ -404,7 +413,23 @@ pub fn realise_interior(bp: &InteriorBP, seed: u32) -> InteriorTiles {
             o.edge_id = Some(far.edge_id.clone());
             b.dim.objects.push(o);
         } else if !matches!(bp.style, PlaceStyle::Shop | PlaceStyle::House) {
-            room_feature(&mut b, &mut rng, ri, r, dungeon, stair_rooms.contains(&ri), &block);
+            let moves = logic.moves(&room.loc);
+            let site = Site {
+                ri,
+                rect: r,
+                style: bp.style,
+                lone: !dungeon,
+                heights: bp.heights == Some(true),
+                stairs: stair_rooms.contains(&ri),
+                molten: bp.lava == Some(true),
+                treasure: logic.treasure.contains(&room.loc),
+                moves: &moves,
+                objs: room.objs.len(),
+                pillar: prop,
+            };
+            let (id, painted) = choose(&site, &mut b, &mut rng);
+            motifs[ri] = Some(id);
+            payload = painted.payload;
         }
 
         // anchors name the zones: one on each bank if a river splits the room
@@ -469,8 +494,15 @@ pub fn realise_interior(bp: &InteriorBP, seed: u32) -> InteriorTiles {
             drop(&mut b, &room.objs, river_row + 2, r.y1 - 1);
             drop(&mut b, &far.objs, r.y0, river_row - 1);
         } else {
+            // the motif may have decided where the treasure stands
+            let mut objs: Vec<ObjTpl> = room.objs.clone();
+            if let Some(at) = payload {
+                let k = objs.iter().position(|o| o.kind == ObjKind::Chest).expect("a treasure for the motif");
+                b.taken.insert(at as i64);
+                b.dim.objects.push(place(&objs.remove(k), at % b.dim.w, at / b.dim.w));
+            }
             let m = if rh > 3 { 1 } else { 0 };
-            drop(&mut b, &room.objs, r.y0 + m, r.y1 - m);
+            drop(&mut b, &objs, r.y0 + m, r.y1 - m);
         }
     }
     if bp.room_portals() {
@@ -506,7 +538,7 @@ pub fn realise_interior(bp: &InteriorBP, seed: u32) -> InteriorTiles {
     } else {
         rest_walls(&mut b.dim, st.wall);
     }
-    InteriorTiles { dim: b.dim, exit, exits, barriers, anchors }
+    InteriorTiles { dim: b.dim, exit, exits, barriers, anchors, motifs }
 }
 
 /// Sets the height of every wall tile: one level above the floors it faces. A floor's wall reaches
@@ -534,206 +566,5 @@ fn rest_walls(dim: &mut Dimension, wall: u8) {
         if dim.ground[i] == wall {
             dim.elev[i] = t;
         }
-    }
-}
-
-/// Carve an archipelago between the room's existing door approaches.
-fn flower_platforms(b: &mut Build, rng: &mut Rng, ri: usize, r: Rect, horizontal: bool) -> bool {
-    let (width, height) = ((r.x1 - r.x0 + 1) as usize, (r.y1 - r.y0 + 1) as usize);
-    let (w, h) = if horizontal { (width, height) } else { (height, width) };
-    let tiles: Vec<_> = (0..h * w)
-        .map(|i| {
-            let (u, v) = ((i % w) as i64, (i / w) as i64);
-            if horizontal {
-                b.at(r.x0 + u, r.y0 + v)
-            } else {
-                b.at(r.x0 + v, r.y0 + u)
-            }
-        })
-        .collect();
-    let free: Vec<_> = tiles.iter().map(|&i| b.free(i)).collect();
-    let Some(plan) = crate::flowers::chasm_layout(w, h, false, &free, rng) else {
-        return false;
-    };
-    let capacity = (0..tiles.len())
-        .filter(|&k| {
-            let y = tiles[k] as i64 / b.w;
-            free[k] && plan.cells[k] >= 0 && !plan.flowers.contains(&k) && y > r.y0 && y < r.y1
-        })
-        .count();
-    if capacity < b.bp.rooms[ri].objs.len() + 1 {
-        return false;
-    }
-    crate::flowers::paint_chasm(&mut b.dim, &tiles, &plan);
-    for site in plan.flowers {
-        b.taken.insert(tiles[site] as i64);
-    }
-    true
-}
-
-/// The feature of a room with no river through it: pillars, rows of them, a pool or a pit, a
-/// raised ledge at its back, or cut corners.
-#[allow(clippy::too_many_arguments)]
-fn room_feature(b: &mut Build, rng: &mut Rng, ri: usize, r: Rect, dungeon: bool, stair_room: bool, block: &dyn Fn(&mut Build, usize)) {
-    let bp = b.bp;
-    let (rw, rh) = (r.x1 - r.x0 + 1, r.y1 - r.y0 + 1);
-    let cave = bp.style == PlaceStyle::Cave;
-    let roomy = rw >= 7 && rh >= 6 && !stair_room;
-    let heights = bp.heights == Some(true);
-    if roomy && (cave || bp.style == PlaceStyle::Dungeon) && rng.chance(0.40) {
-        let horizontal = rng.chance(0.5);
-        if flower_platforms(b, rng, ri, r, horizontal) || flower_platforms(b, rng, ri, r, !horizontal) {
-            return;
-        }
-    }
-    const KINDS: [&str; 8] = ["notch", "plain", "pillars", "pool", "pit", "corners", "rows", "ledge"];
-    let kind = *rng.weighted(&KINDS, |&k| match k {
-        "notch" => if bp.style == PlaceStyle::Dungeon && rw >= 6 && rh >= 5 { 5.0 } else { 0.0 },
-        "plain" => 2.0,
-        "pillars" => 3.0,
-        "rows" => {
-            if rw >= 8 {
-                2.0
-            } else {
-                0.0
-            }
-        }
-        "corners" => 2.0,
-        "ledge" => {
-            if heights && roomy {
-                if cave {
-                    3.0
-                } else {
-                    1.5
-                }
-            } else {
-                0.0
-            }
-        }
-        "pool" => {
-            if roomy && (dungeon || cave) {
-                if cave {
-                    2.5
-                } else {
-                    1.5
-                }
-            } else {
-                0.0
-            }
-        }
-        _ => {
-            if roomy && dungeon && !cave {
-                1.5
-            } else {
-                0.0
-            }
-        }
-    });
-    match kind {
-        "pillars" => {
-            for (px, py) in [(r.x0 + 2, r.y0 + 1), (r.x1 - 2, r.y0 + 1), (r.x0 + 2, r.y1 - 1), (r.x1 - 2, r.y1 - 1)] {
-                let i = b.at(px, py);
-                if b.free(i) {
-                    block(b, i);
-                }
-            }
-        }
-        "rows" => {
-            let mut x = r.x0 + 2;
-            while x <= r.x1 - 2 {
-                for y in [r.y0 + 1, r.y1 - 1] {
-                    let i = b.at(x, y);
-                    if b.free(i) && rh >= 5 {
-                        block(b, i);
-                    }
-                }
-                x += 2;
-            }
-        }
-        "pool" | "pit" => {
-            // a pool or pit in the middle, with at least two tiles of floor all the way round
-            for y in r.y0 + 2..=r.y1 - 2 {
-                for x in r.x0 + 2..=r.x1 - 2 {
-                    let i = b.at(x, y);
-                    b.dim.solid[i] = 1;
-                    b.taken.insert(i as i64);
-                    b.dim.ground[i] = if bp.lava == Some(true) {
-                        T::LAVA
-                    } else if kind == "pit" {
-                        T::DEEP
-                    } else {
-                        T::WATER
-                    };
-                }
-            }
-        }
-        "ledge" => {
-            // the back of the room is a ledge one step up. Its edge is a row that cannot be walked
-            // (a height step never lies between two walkable tiles) with a gap for the stairs. Only
-            // where no door or stair comes in at that height, so every passage still meets level floor.
-            // (the edge is as deep as the face the ledge shows into the room, which looks south: the wall table's depth for one level)
-            let deep = flight_depth(&b.dim, (0, -1), 1.0);
-            let mut clear = true;
-            for y in r.y0..=r.y0 + 1 + deep {
-                for x in r.x0..=r.x1 {
-                    if b.taken.contains(&(y * b.w + x)) {
-                        clear = false;
-                    }
-                }
-            }
-            if clear {
-                let e = b.elev_of(ri);
-                let sx = i64::from(rng.range((r.x0 + 1) as i32, (r.x1 - 1) as i32));
-                // (two rows of top, then the edge)
-                let edge = r.y0 + 2;
-                let foot = edge + deep - 1;
-                for y in r.y0..=foot {
-                    for x in r.x0..=r.x1 {
-                        let i = b.at(x, y);
-                        b.dim.elev[i] = (e + 1.0) as i8;
-                    }
-                }
-                for ey in edge..=foot {
-                    for x in r.x0..=r.x1 {
-                        let i = b.at(x, ey);
-                        b.dim.solid[i] = 1;
-                        b.taken.insert(i as i64);
-                    }
-                }
-                // the stairs: a flight down through the edge, laid over the face it would have (all its rows),
-                // at the ledge's own height, so the ledge's top stays whole behind them and the edge beside
-                // them has no face into them; they come down to the floor at their foot.
-                let foot_i = b.at(sx, foot);
-                lay_flight(&mut b.dim, foot_i, (0, -1), 1.0, e + 1.0);
-                b.taken.insert((edge - 1) * b.w + sx);
-                b.taken.insert((foot + 1) * b.w + sx);
-            }
-        }
-        "notch" => {
-            // One or two corner cutouts leave an L or a T, with straight walls at the recess.
-            let (cx, sx) = if rng.chance(0.5) { (r.x0, 1) } else { (r.x1, -1) };
-            let (cy, sy) = if rng.chance(0.5) { (r.y0, 1) } else { (r.y1, -1) };
-            let ends = if rng.chance(0.35) { 2 } else { 1 };
-            for end in 0..ends {
-                let (x, dx) = if end == 0 { (cx, sx) } else { (r.x0 + r.x1 - cx, -sx) };
-                let cells: Vec<_> = (0..rh/2).flat_map(|j| (0..rw/3).map(move |k| (x+dx*k, cy+sy*j))).map(|(x,y)| b.at(x,y)).collect();
-                if cells.iter().all(|&i| b.free(i)) {
-                    for i in cells { b.wall(i, b.elev_of(ri)); }
-                }
-            }
-        }
-        "corners" => {
-            // cut corners make an eight-sided room
-            for (cx, cy, sx, sy) in [(r.x0, r.y0, 1, 1), (r.x1, r.y0, -1, 1), (r.x0, r.y1, 1, -1), (r.x1, r.y1, -1, -1)] {
-                for (ox, oy) in [(0, 0), (1, 0), (0, 1)] {
-                    let i = b.at(cx + ox * sx, cy + oy * sy);
-                    if b.free(i) {
-                        let e = b.elev_of(ri);
-                        b.wall(i, e);
-                    }
-                }
-            }
-        }
-        _ => {}
     }
 }

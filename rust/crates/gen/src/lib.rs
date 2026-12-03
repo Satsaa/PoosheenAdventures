@@ -13,6 +13,7 @@ pub mod landscape;
 pub mod logic;
 pub mod logic_loops;
 pub mod move_logic;
+pub mod motifs;
 mod logic_places;
 pub mod npcs;
 pub mod flowers;
