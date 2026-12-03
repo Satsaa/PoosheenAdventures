@@ -9,6 +9,7 @@
 mod border;
 mod codec;
 mod landscape;
+mod overview;
 mod texel;
 
 use crate::geometry::Tile;
@@ -34,6 +35,7 @@ pub struct Layer {
     h: usize,
     ids: Vec<u32>,
     recipes: Vec<Recipe>,
+    overview: Vec<[u8; 3]>,
 }
 
 /// The base tile with its wall lips (`bakeTile` and `bakeBorder` composed), no
@@ -96,7 +98,7 @@ impl Layer {
             });
             ids.push(id);
         }
-        Layer { w, h, ids, recipes }
+        Layer { w, h, ids, recipes, overview: Vec::new() }
     }
 
     pub fn w(&self) -> usize {

@@ -213,3 +213,29 @@ fn generated_default_seed() {
 fn generated_flanks() {
     generated("seed-flanks");
 }
+
+#[test]
+fn generation_worker_hands_over_filtered_full_resolution_preview_pixels() {
+    let mut layer = generated("seed-default");
+    let id = layer.tile_id(91 * layer.w() + 42);
+    let tile = layer.bake_tile(id, 16, 3);
+    layer.prepare_overview();
+    let data = layer.encode();
+    assert!(Layer::decode(&data[..data.len() - 3]).is_err());
+    let back = Layer::decode(&data).unwrap();
+    let preview = back.overview_tiles(4, 3);
+    assert!(matches!(preview, std::borrow::Cow::Borrowed(_)));
+    for y in 0..4 {
+        for x in 0..4 {
+            for c in 0..3 {
+                let mut sum = 0u32;
+                for v in 0..4 {
+                    for u in 0..4 {
+                        sum += u32::from(tile[((4 * y + v) * 16 + 4 * x + u) * 4 + c]);
+                    }
+                }
+                assert_eq!(preview[id * 16 + y * 4 + x][c], ((sum + 8) / 16) as u8);
+            }
+        }
+    }
+}
