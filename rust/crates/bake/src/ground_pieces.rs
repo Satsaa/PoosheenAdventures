@@ -1,7 +1,7 @@
 //! Port of `demo/src/render/bake/ground.ts`, continued: the blend masks and the autotile pieces for
 //! raised edges.
 
-use crate::ground::{dp, ground_mat, ground_ramp, pnoise, N};
+use crate::ground::{dp, ground_mat, ground_ramp, pmod, pnoise, N};
 use crate::sdf::rgb;
 use crate::sheet::{to_alpha, Sprite};
 use model::{hash_n, MAT};
@@ -233,6 +233,57 @@ pub fn rim_piece(g: u8, kind: RimKind, i: u32, scale: f64) -> Sprite {
                         put(&mut s, tx, ty, if i <= 1 { top + j } else { top - 2.0 }, if i == 0 || i == 3 { -0.5 } else { 0.5 }, if i <= 1 { -0.5 } else { 0.5 }, 0.03);
                     }
                 }
+            }
+        }
+    }
+    s
+}
+
+/// Grounds whose raised tops carry a parapet under the open sky: built walls that stand as ramparts.
+pub fn parapet_grounds() -> Vec<u8> {
+    GROUND_IDS.iter().copied().filter(|&g| tile(g).walls.is_some_and(|w| w.overworld == Some(content::WallStyleName::Rampart))).collect()
+}
+
+/// Parapet piece of a rampart's walk, `pp:<g>:<0-3>`: the battlement along the walk's N E S W edge,
+/// where the wall's face begins. Merlons six px long stand two px apart, in step from tile to tile
+/// and whole at every corner; each is a block over the walk (its height is in the sprite, so the
+/// lighting shades it), with the shadow it casts on the walk behind it along the north and west.
+pub fn parapet_piece(g: u8, dir: u32, scale: f64) -> Sprite {
+    let ns = (N * scale) as usize;
+    let mut s = Sprite::new(ns, ns, 0.0, 0.0);
+    s.scale = scale;
+    let ramp = tile(g).coping.unwrap_or_else(|| ground_ramp(g));
+    let top = ramp.len() - 1;
+    for ty in 0..ns {
+        for tx in 0..ns {
+            let (px, py) = (dp(tx as f64, scale) + 0.5, dp(ty as f64, scale) + 0.5);
+            // across: px in from the walk's edge; along: px along it
+            let (across, along) = match dir {
+                0 => (py, px),
+                1 => (N - px, py),
+                2 => (N - py, px),
+                _ => (px, py),
+            };
+            let merlon = pmod(along + 3.0, 8.0) < 6.0;
+            // (lit from the north-west: an outward normal on the lit sides, the far sides in shade)
+            let (nx, ny) = match dir {
+                0 => (0.0, -0.5),
+                1 => (0.5, 0.0),
+                2 => (0.0, 0.5),
+                _ => (-0.5, 0.0),
+            };
+            let grain = if hash_n(tx as f64, ty as f64, f64::from(g) * 11.0 + f64::from(dir)) < 0.18 { 1 } else { 0 };
+            if across < 3.0 {
+                if merlon {
+                    // the block's top, its inner edge a step darker so it reads as standing
+                    let tone = if across >= 2.0 && dir != 0 && dir != 3 { top } else if across >= 2.0 { top - 1 } else { top - grain };
+                    s.set(tx, ty, rgb(ramp[tone]), nx * 0.4, ny * 0.4, 1.0, 0.16, None, MAT::DIFFUSE);
+                } else {
+                    // the embrasure: the low wall between two merlons
+                    s.set(tx, ty, rgb(ramp[1]), nx, ny, 1.0, 0.05, None, MAT::DIFFUSE);
+                }
+            } else if across < 4.0 && dir % 3 == 0 && merlon {
+                s.set(tx, ty, rgb(ramp[0]), 0.0, 0.0, 1.0, 0.0, None, MAT::DIFFUSE);
             }
         }
     }

@@ -13,7 +13,7 @@ use shape::tileset::can_hold;
 
 use crate::blueprint::{Ctx, Feature, RegionBP, RegionId};
 use crate::stack_base::{map_obj, place, style_of, ST};
-use crate::stack_buildings::place_building;
+use crate::stack_buildings::{is_keep, place_building};
 use crate::tile_util::set_region;
 use crate::stack_mouths::{build_dock, rim_alcove};
 use crate::stack_scenery::{paths, scenery, stamp_lava, stamp_outcrops};
@@ -187,6 +187,14 @@ pub fn place_features(ctx: &mut Ctx, sts: &mut [ST], drop: &mut dyn FnMut(&mut C
             let cy = tiles.iter().fold(0.0, |a, &i| a + (i / w) as f64) / len;
             let mut best: i64 = -1;
             let mut best_d = 1e9;
+            // a castle is looked at from its court: the tile inside the gate, before the keep's door
+            if let Some(c) = st.castle_of(r.idx).filter(|c| c.towered()) {
+                let i = c.at(w, c.axis(), c.court().3 - 2);
+                if tiles.contains(&i) && st.reserved[i] == 0 {
+                    best = i as i64;
+                    best_d = -1.0;
+                }
+            }
             for &i in tiles {
                 let d = ((i % w) as f64 - cx).abs() + ((i / w) as f64 - cy).abs();
                 if d < best_d && st.reserved[i] == 0 {
@@ -225,7 +233,8 @@ pub fn place_features(ctx: &mut Ctx, sts: &mut [ST], drop: &mut dyn FnMut(&mut C
             let r: RegionBP = ctx.stacks[si].regions[ri].clone();
             let rid = RegionId { stack: si, idx: ri };
             // a pier that carries the way to an island goes first: it has the fewest places it can be
-            let rank = |f: &Feature| if matches!(f, Feature::Dock { edge_id: Some(_), .. }) { 0.5 } else { order(f) };
+            // (so does a castle's keep, which has one place: its court)
+            let rank = |f: &Feature| if matches!(f, Feature::Dock { edge_id: Some(_), .. }) { 0.5 } else if is_keep(&r, f) { -1.0 } else { order(f) };
             let mut feats = r.feats.clone();
             feats.sort_by(|a, b| rank(a).total_cmp(&rank(b)));
             for f in &feats {

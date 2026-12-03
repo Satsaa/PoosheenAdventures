@@ -85,6 +85,7 @@ pub fn build_static_masked(
     // corner textures in the sheet win; a sheet without them falls back to shader-drawn rims
     let art = atlas.contains_key("wm:round:0");
     let lay_kind = lay.kind.as_ref();
+    let outdoors = matches!(dim.kind, DimKind::Overworld | DimKind::Sky);
     let wall_field = lay.kind.as_ref().map(|kind| Field::of_arrays(dim.w as i32,dim.h as i32,lift_px,kind,pats));
     let contact_frame = |key| if art { atlas.get(key).and_then(|frames| frames.first()).copied() } else { None };
     let mut contacts = crate::wall_contacts::WallContacts::new(wi as i32,hi as i32,contact_frame("wb:1"),contact_frame("wc:1"),contact_frame("cliff-contact:1"));
@@ -210,6 +211,24 @@ pub fn build_static_masked(
                 if top_mask_f.is_some() {
                     let shape = match tile(g).shape { content::CornerShape::Round => 0, content::CornerShape::Chamfer => 1, content::CornerShape::Rock => 2 };
                     clip = cut | (shape << 4);
+                }
+                // A rampart's walk has a parapet wherever the wall's own face falls away from it: the
+                // tile beside it is that face (closed, sloped, at the walk's height) or lower ground.
+                if outdoors && tile(g).walls.is_some_and(|w| w.overworld == Some(content::WallStyleName::Rampart)) {
+                    for (dir, (dx, dy)) in [(0, -1), (1, 0), (0, 1), (-1, 0)].into_iter().enumerate() {
+                        let (nx, ny) = (x + dx, y + dy);
+                        if nx < 0 || ny < 0 || nx >= wi || ny >= hi {
+                            continue;
+                        }
+                        let n = idx(nx, ny);
+                        let ln = f64::from(lift_px[n]);
+                        let face = ground[n] == g && ln == l && lay_kind.is_some_and(|k| k[n] & KIND::SLOPED != 0);
+                        if face || (ground[n] != T::VOID && ln < l) {
+                            if let Some(f) = atlas.get(&format!("pp:{g}:{dir}")).and_then(|l| l.first().copied()) {
+                                rims.push(f);
+                            }
+                        }
+                    }
                 }
                 let mut r = |k: &str| {
                     if let Some(f) = atlas.get(&format!("w:{g}:{k}")).and_then(|l| l.first().copied()) {
