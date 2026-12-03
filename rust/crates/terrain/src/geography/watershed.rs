@@ -152,6 +152,15 @@ pub fn make_watershed_with(scene: &Scene, tiles: &[[Sector; 4]], seed: u32, rive
             boundary.push(i);
         }
     }
+    if let Some(shape) = shape.filter(|_| sea_weight > 0.0) {
+        let relief = shape.shore_heights(hash, w, h, |i| flat[i] != 0 && protected_floor[i] == 0 && bed[i] == 0.0);
+        for i in 0..n {
+            bed[i] += relief[i];
+            for (k, j) in neighbours(i, w, n).into_iter().enumerate() {
+                if j >= 0 { edges[4 * i + k] += 0.5 * (relief[i] + relief[j as usize]); }
+            }
+        }
+    }
     let (bed, flat, edges, cost, coast) = (bed, flat, edges, cost, coast);
     // Descend both halves of a tile crossing, including a waterfall's face.
     let allowed = |i: usize, j: usize, k: usize| {
@@ -167,8 +176,7 @@ pub fn make_watershed_with(scene: &Scene, tiles: &[[Sector; 4]], seed: u32, rive
     let low = boundary.iter().fold(-1isize, |p, &i| if p < 0 || sum(i) < sum(p as usize) { i as isize } else { p });
     if let Some(shape) = shape {
         if sea_weight > 0.0 {
-            let floor = |i: usize| flat[i] != 0 && protected_floor[i] == 0 && bed[i] == 0.0;
-            terminals = shape.flood(hash, w, h, floor, &mut water, water::OCEAN);
+            terminals = shape.flood(hash, w, h, &bed, &mut water, water::OCEAN);
         }
     } else if low >= 0 && sea_weight > 0.0 {
         let low = low as usize;

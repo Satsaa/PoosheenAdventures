@@ -72,49 +72,49 @@ impl Coast {
             .fold(f64::INFINITY, f64::min)
     }
 
-    /// Flood the lowest floor from the sea sides to a ragged shoreline, then
-    /// leave islands standing out at sea. `floor(i)` is a level, open tile of
-    /// the lowest storey. Returns the ocean in flood order, islands excluded.
-    pub fn flood(&self, seed: u32, w: usize, h: usize, floor: impl Fn(usize) -> bool, water: &mut [u8], ocean: u8) -> Vec<usize> {
-        let n = w * h;
+    /// Sub-storey coastal relief. Below zero is submerged; small positive
+    /// elevations are beach or island without an entire cliff storey.
+    pub fn shore_heights(&self, seed: u32, w: usize, h: usize, floor: impl Fn(usize) -> bool) -> Vec<f32> {
         let sides = self.sides(seed);
-        let shore = |i: usize| {
+        let mut heights: Vec<_> = (0..w * h).map(|i| {
+            if !floor(i) { return 0.0; }
             let (x, y) = ((i % w) as f64, (i / w) as f64);
             let swing = 0.3 * (value_noise(seed ^ 0x2c1f, x / 9.0, y / 9.0) - 0.5);
-            self.depth(sides, w as f64, h as f64, x + 0.5, y + 0.5) < 1.0 + swing
-        };
-        let open = |i: usize| floor(i) && shore(i);
-        let mut queue: Vec<usize> = (0..n)
-            .filter(|&i| {
-                let (x, y) = (i % w, i / w);
-                let edge = [y == 0, x == w - 1, y == h - 1, x == 0];
-                (0..4).any(|k| sides[k] && edge[k]) && open(i)
-            })
-            .collect();
-        for &i in &queue {
-            water[i] = ocean;
+            let shore = self.depth(sides, w as f64, h as f64, x + 0.5, y + 0.5);
+            ((shore - (1.0 + swing)) * 0.375).clamp(-0.45, 0.0) as f32
+        }).collect();
+        if self.islands > 0 && heights.iter().any(|&z| z < 0.0) {
+            self.raise_islands(seed, w, h, &mut heights);
         }
-        let mut a = 0;
-        while a < queue.len() {
-            let i = queue[a];
-            a += 1;
-            for j in around(i, w, n) {
-                if water[j] == 0 && open(j) {
+        heights
+    }
+
+    /// The sea reaches only submerged tiles connected to an open edge.
+    pub fn flood(&self, seed: u32, w: usize, h: usize, bed: &[f32], water: &mut [u8], ocean: u8) -> Vec<usize> {
+        let sides = self.sides(seed);
+        let n = w * h;
+        let mut queue: Vec<usize> = (0..n).filter(|&i| {
+            let (x, y) = (i % w, i / w);
+            bed[i] < 0.0 && ((sides[0] && y == 0) || (sides[1] && x + 1 == w)
+                || (sides[2] && y + 1 == h) || (sides[3] && x == 0))
+        }).collect();
+        for &i in &queue { water[i] = ocean; }
+        let mut cursor = 0;
+        while cursor < queue.len() {
+            for j in around(queue[cursor], w, n) {
+                if water[j] == 0 && bed[j] < 0.0 {
                     water[j] = ocean;
                     queue.push(j);
                 }
             }
-        }
-        if self.islands > 0 && !queue.is_empty() {
-            let raised = self.raise_islands(seed, w, h, water, ocean);
-            queue.retain(|&i| !raised[i]);
+            cursor += 1;
         }
         queue
     }
 
     /// Grow each island tile by tile from a point far enough from all other
-    /// land, so that only a boat or ferry reaches it. Returns the island tiles.
-    fn raise_islands(&self, seed: u32, w: usize, h: usize, water: &mut [u8], ocean: u8) -> Vec<bool> {
+    /// land, then raise its ground before the watershed runs.
+    fn raise_islands(&self, seed: u32, w: usize, h: usize, heights: &mut [f32]) {
         let n = w * h;
         let mut rng = Rng::new(hash_str_from("islands", seed));
         let mut raised = vec![false; n];
@@ -127,10 +127,10 @@ impl Coast {
             tries += 1;
             // Sea distance to the nearest land, islands already raised included,
             // and to the nearest of those islands alone.
-            let (far, _) = spread(w, h, |i| water[i] != ocean, |_| 0);
+            let (far, _) = spread(w, h, |i| heights[i] >= 0.0, |_| 0);
             let (isle, nearest) = spread(w, h, |i| raised[i], |i| owner[i]);
             let offing = |i: usize| (i % w).min(w - 1 - i % w).min(i / w).min(h - 1 - i / w);
-            let room = |i: usize| water[i] == ocean && far[i] > STRAIT && offing(i) >= OFFING;
+            let room = |i: usize| heights[i] < 0.0 && far[i] > STRAIT && offing(i) >= OFFING;
             // An island lies nearer the mainland than any other island, and so
             // does its nearest neighbour: each crossing is to the mainland, never
             // island to island.
@@ -191,12 +191,12 @@ impl Coast {
                 continue;
             }
             for (i, &up) in raised.iter().enumerate() {
-                if up {
-                    water[i] = 0;
+                if up && owner[i] == island {
+                    let distance = ((i % w) as f64 - cx).hypot((i / w) as f64 - cy);
+                    heights[i] = (0.03 + 0.32 * (1.0 - distance / (radius * scale).max(1.0)).max(0.0)) as f32;
                 }
             }
         }
-        raised
     }
 }
 
@@ -314,7 +314,10 @@ mod tests {
         let coast = Coast { landlocked: 0.0, margin: [30.0, 30.0], islands: 4, island_area: 200 };
         let (w, h) = (120, 90);
         let mut water = vec![0u8; w * h];
-        let ocean = coast.flood(7, w, h, |_| true, &mut water, OCEAN);
+        let bed = coast.shore_heights(7, w, h, |_| true);
+        let ocean = coast.flood(7, w, h, &bed, &mut water, OCEAN);
+        assert!(bed.iter().any(|&z| z > 0.25));
+        assert!(ocean.iter().all(|&i| bed[i] < 0.0));
         let lands = landmasses(w, h, &water, 1);
         // the mainland in the middle and every island apart from it and from each other
         assert!(lands.len() >= 3, "{lands:?}");
