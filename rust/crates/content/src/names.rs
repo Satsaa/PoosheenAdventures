@@ -4,7 +4,7 @@
 
 pub const DUNGEON_NAMES: &[&str] = &["Temple of Naps", "Baddie Keep", "Hollow Bellows", "Catacomb of Crumbs", "Yarnspire"];
 // (Toud is the Elder, so the name is not in the pool)
-pub const NPC_NAMES: &[&str] = &["Bober", "Nibbles", "Tutel", "Monke", "Hanko", "Mimsy", "Old Purrl", "Biscuit"];
+pub const NPC_NAMES: &[&str] = &["Bober", "Nibbles", "Tutel", "Monke", "Hanko", "Mimsy", "Old Purrl", "Biscuit", "Mochi", "Pudding", "Tofu", "Noodle", "Pickles", "Dumpling"];
 pub const QUEST_ITEMS: &[(&str, &str)] =
     &[("Lost Mitten", "🧤"), ("Honey Jar", "🍯"), ("Polished Shell", "🐚"), ("Lucky Acorn", "🌰"), ("Warm Scarf", "🧣"), ("Brass Bell", "🔔")];
 

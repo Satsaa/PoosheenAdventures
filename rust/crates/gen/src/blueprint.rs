@@ -122,6 +122,8 @@ pub struct RegionBP {
     pub barren: bool,
     /** built, not grown: its border follows the screen grid in straight lines (a castle) */
     pub blocky: Option<bool>,
+    /** how many screens it spans (what it has room for) */
+    pub screens: usize,
 }
 
 #[derive(Canon, Clone, Debug, PartialEq)]
@@ -276,7 +278,7 @@ pub enum PayloadKind {
     Dungeon,
     Portal,
     Sanctum,
-    Favor,
+    Quest,
     Boss,
 }
 
@@ -300,6 +302,8 @@ pub struct PayloadData {
     /** portals: which world, and the payloads inside it */
     pub world: Option<SubWorld>,
     pub inner: Option<Vec<PId>>,
+    /** quest steps: the template (index into `content::QUESTS`) and the step */
+    pub quest: Option<(usize, usize)>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -381,6 +385,8 @@ pub struct Ctx {
     pub start: LocId,
     /** what the player is guaranteed to own when the sanctum is placed */
     pub sanctum_caps: Vec<ItemKey>,
+    /** the quest templates bound so far, and where their steps went */
+    pub bound: Vec<crate::quests::BoundQuest>,
     seq: u64,
     /** arenas (not fields of the TS class): hierarchy nodes and payloads */
     pub nodes: Vec<GNode>,
@@ -422,6 +428,7 @@ impl Ctx {
             has_boat: false,
             start: String::new(),
             sanctum_caps: vec![],
+            bound: vec![],
             seq: 0,
             nodes: vec![],
             payloads: vec![],

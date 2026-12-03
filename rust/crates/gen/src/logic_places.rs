@@ -486,13 +486,7 @@ pub(crate) fn after_over(lay: &Layout, ctx: &mut Ctx, plan: &Plan, over: usize, 
     for _ in 0..s.village {
         ctx.region_mut(start).feats.push(Feature::House);
     }
-    // without the trade chain the wallet would not exist; hide it in a chest instead
-    if !s.trade_quest {
-        let r = *drng.pick(&roomy);
-        let tools: Vec<ItemKey> = drng.shuffle(&plan.tools).into_iter().take(2).collect();
-        place_item(ctx, &mut drng, r, ItemId::Wallet, &tools, false, false);
-    }
-    add_npcs(ctx, &mut Rng::new(child_seed(seed, "npc")), plan, &regions, start);
+    add_npcs(ctx, &mut Rng::new(child_seed(seed, "npc")), plan, &regions, start, built.town)?;
 
     let locs = ctx.locs.iter().map(|(id, l)| Loc { id: id.clone(), name: l.name.clone(), hnode: l.hnode.clone(), dim: l.dim.clone(), x: 0.0, y: 0.0 }).collect();
     Ok((start, locs))

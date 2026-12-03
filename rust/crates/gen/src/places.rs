@@ -3,10 +3,10 @@
 
 use content::ItemId;
 use pcore::types::PlaceStyle;
-use content::{gate, DUNGEON_NAMES, NPC_NAMES};
+use content::{gate, GateSpec, DUNGEON_NAMES};
 use pcore::req::{has, NONE};
 use pcore::rng::{child_seed, Rng};
-use pcore::types::{CheckKind, GateKind, HEdge, HKind, ItemKey, Npc, NpcStage, ObjKind, Quest, QuestStep, Req};
+use pcore::types::{Check, CheckKind, GateKind, HEdge, HKind, ItemKey, Npc, NpcStage, ObjKind, Req};
 
 use crate::blueprint::{hnode, meta_dim, Ctx, EdgeExtra, FarBank, Feature, ObjTpl, PId, PayloadKind, RegionId};
 use crate::dungeon::{build_dungeon, single_room};
@@ -52,32 +52,7 @@ pub fn realise(ctx: &mut Ctx, rng: &mut Rng, region: RegionId, p: PId, on_portal
             ctx.rnode(region).children.push(d.node);
         }
         PayloadKind::Portal => return on_portal(ctx, region, p),
-        PayloadKind::Favor => {
-            let who = NPC_NAMES[rng.int(NPC_NAMES.len())];
-            let quest = ctx.items.values().into_iter().find(|i| i.id == "quest:favor").unwrap().clone();
-            let needs = pl.needs.clone().unwrap_or(NONE);
-            let c = ctx.check(&rid, &pl.provides[0], CheckKind::Npc, &format!("{who}'s thanks"), needs.clone());
-            let node = place(ctx, region, "npc", &format!("{who}'s camp"), &pl.provides, needs.clone());
-            ctx.node_mut(node).entry_caps = caps;
-            let stages = vec![
-                stage_at(ctx, region, NONE, &format!("I dropped my {} somewhere out there. Bring it back and I'll talk to the guard for you.", quest.name), vec![c.id.clone()]),
-                stage_at(ctx, region, has(&pl.provides[0], None), "You found it! The guard owes me one. The pass is open to you now.", vec![]),
-            ];
-            ctx.npcs.push(Npc { id: "favor".into(), name: who.into(), role: "Favor".into(), icon: "☺".into(), color: "#f0c674".into(), stages });
-            let found = ctx.checks.iter().find(|k| k.item == quest.id).map(|k| k.id.clone());
-            let rname = ctx.region(region).name.clone();
-            ctx.quests.push(Quest {
-                id: "q.favor".into(),
-                name: format!("A favor for {who}"),
-                main: false,
-                reward: pl.provides[0].clone(),
-                steps: vec![
-                    QuestStep { text: format!("Find the {}", quest.name), req: NONE, check: found },
-                    QuestStep { text: format!("Return it to {who} in {rname}"), req: needs, check: Some(c.id) },
-                    QuestStep { text: "The guard lets you through".into(), req: has(&pl.provides[0], None), check: None },
-                ],
-            });
-        }
+        PayloadKind::Quest => return crate::quests::realise_step(ctx, rng, region, p),
         PayloadKind::Sanctum => {
             let s = single_room(ctx, &format!("{rid}.sanctum"), "Sealed Sanctum", PlaceStyle::Sanctum, child_seed(rseed, "sanctum"));
             let needs = pl.needs.clone().unwrap_or(NONE);
@@ -129,7 +104,7 @@ pub fn place_item(ctx: &mut Ctx, rng: &mut Rng, region: RegionId, item: impl AsR
     let roll = if force_alcove { 0.5 } else { rng.next() };
     let what = ctx.items.get(item).unwrap().name.clone();
     let r = ctx.region(region);
-    let (rid, rh, rname) = (r.id.clone(), r.hnode, r.name.clone());
+    let (rid, rh) = (r.id.clone(), r.hnode);
     let rseed = ctx.node(rh).seed;
     if roll < 0.34 {
         let dark = caps.iter().any(|c| c == ItemId::Lantern) && rng.chance(0.4);
@@ -173,24 +148,32 @@ pub fn place_item(ctx: &mut Ctx, rng: &mut Rng, region: RegionId, item: impl AsR
     } else if roll < 0.8 && !gateable.is_empty() {
         let index_of = |c: &ItemKey| gateable.iter().position(|x| x == c).unwrap() as f64;
         let g = gate(rng.weighted(&gateable, |c| 1.0 + index_of(c))).unwrap();
-        let node = place(ctx, region, "alcove", &format!("{} alcove", g.label), &[item.to_owned()], g.req.clone());
-        if main {
-            ctx.node_mut(node).entry_caps = caps.to_vec();
-        }
-        let nid = ctx.node(node).id.clone();
-        let dim = ctx.stacks[region.stack].id.clone();
-        let loc = ctx.loc(&nid, &format!("{} alcove, {rname}", g.label), &nid, &dim);
-        ctx.node_mut(node).locs.push(loc.clone());
-        let e = ctx.edge(&rid, &loc, g.req.clone(), g.gate, EdgeExtra::default());
-        let c = ctx.check(&loc, item, CheckKind::Chest, &format!("Alcove chest ({what})"), NONE);
-        ctx.region_mut(region).feats.push(Feature::Pocket { edge_id: e.id, gate: g.gate, req: g.req.clone(), label: g.label.clone(), loc, obj: ObjTpl::chest(&c) });
-        if let Some(sp) = &g.spends {
-            local_source(ctx, region, sp);
-        }
+        alcove(ctx, region, item, g, main.then_some(caps), &format!("Alcove chest ({what})"));
     } else {
         let c = ctx.check(&rid, item, CheckKind::Chest, &format!("Chest in the open ({what})"), NONE);
         let n = place(ctx, region, "grove", if main { "Clearing" } else { "Hidden nook" }, &[item.to_owned()], NONE);
         ctx.node_mut(n).entry_caps = if main { caps.to_vec() } else { vec![] };
         ctx.region_mut(region).feats.push(Feature::Spot { obj: ObjTpl::chest(&c) });
     }
+}
+
+/// A one-tile alcove shut by the gate `g`, holding a chest with `item`; whatever the gate spends
+/// grows nearby. `caps`: the brief of the alcove's node, for an item on the main path.
+pub fn alcove(ctx: &mut Ctx, region: RegionId, item: &str, g: &GateSpec, caps: Option<&[ItemKey]>, label: &str) -> Check {
+    let (rid, rname) = (ctx.region(region).id.clone(), ctx.region(region).name.clone());
+    let node = place(ctx, region, "alcove", &format!("{} alcove", g.label), &[item.to_owned()], g.req.clone());
+    if let Some(caps) = caps {
+        ctx.node_mut(node).entry_caps = caps.to_vec();
+    }
+    let nid = ctx.node(node).id.clone();
+    let dim = ctx.stacks[region.stack].id.clone();
+    let loc = ctx.loc(&nid, &format!("{} alcove, {rname}", g.label), &nid, &dim);
+    ctx.node_mut(node).locs.push(loc.clone());
+    let e = ctx.edge(&rid, &loc, g.req.clone(), g.gate, EdgeExtra::default());
+    let c = ctx.check(&loc, item, CheckKind::Chest, label, NONE);
+    ctx.region_mut(region).feats.push(Feature::Pocket { edge_id: e.id, gate: g.gate, req: g.req.clone(), label: g.label.clone(), loc, obj: ObjTpl::chest(&c) });
+    if let Some(sp) = &g.spends {
+        local_source(ctx, region, sp);
+    }
+    c
 }

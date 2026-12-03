@@ -20,6 +20,7 @@ pub mod plan;
 pub mod reach;
 pub mod routes;
 pub mod pre_region;
+pub mod quests;
 pub mod regions;
 pub mod settle;
 mod settle_shape;

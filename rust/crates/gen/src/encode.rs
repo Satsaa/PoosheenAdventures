@@ -184,6 +184,9 @@ pub fn payload_cv(ctx: &Ctx, p: PId) -> CV {
         if let Some(x) = &d.inner {
             df.push(("inner", CV::Arr(x.iter().map(|&q| payload_cv(ctx, q)).collect())));
         }
+        if let Some((t, s)) = d.quest {
+            df.push(("quest", CV::Arr(vec![content::QUESTS[t].id.to_cv(), s.to_cv()])));
+        }
         fields.push(("data", obj(df)));
     }
     obj(fields)

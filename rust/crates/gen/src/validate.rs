@@ -199,8 +199,8 @@ pub fn run_lints(g: &LogicGraph, items: &Items, sol: &Solution, npcs: &[Npc], tr
     for n in npcs {
         for (i, st) in n.stages.iter().enumerate() {
             stages += 1;
-            if i == 0 {
-                continue; // where an NPC starts is free; only MOVES can strand the player
+            if i == 0 || st.loc == n.stages[i - 1].loc {
+                continue; // where an NPC starts is free; only MOVES can strand the player (staying put is no move)
             }
             let k = sphere_caps.iter().position(|c| eval_req(&st.when, c, items)).map_or(-1.0, |k| k as f64);
             let none = matches!(st.when, Req::None);

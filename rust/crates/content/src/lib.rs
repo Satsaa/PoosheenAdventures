@@ -12,6 +12,7 @@ pub mod moves;
 pub mod names;
 pub mod places;
 pub mod props;
+pub mod quests;
 pub mod tiles;
 pub mod stairs;
 
@@ -24,6 +25,7 @@ pub use moves::*;
 pub use names::*;
 pub use places::*;
 pub use props::*;
+pub use quests::*;
 pub use tiles::*;
 
 #[cfg(test)]

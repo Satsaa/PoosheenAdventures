@@ -101,7 +101,7 @@ pub fn build_stack(ctx: &mut Ctx, spec: StackSpec) -> Result<usize, String> {
             && idx != entry_region
             && ctx.landscape.as_ref().is_some_and(|t| t.room[idx] < crate::landscape::playable::PLACE_ROOM);
         let barren = nreg > 1 && (part.regions[idx].len() <= 1 || small_island || thin);
-        ctx.stacks[si].regions.push(RegionBP { id, idx, stack: si, biome: th.biome, elev: th.elev, name: th.name, color: th.color, hnode: node, feats: vec![], barren, blocky: None });
+        ctx.stacks[si].regions.push(RegionBP { id, idx, stack: si, biome: th.biome, elev: th.elev, name: th.name, color: th.color, hnode: node, feats: vec![], barren, blocky: None, screens: part.regions[idx].len() });
     }
     let rid = |i: usize| RegionId { stack: si, idx: i };
     let by_id: HashMap<String, usize> = ctx.stacks[si].regions.iter().map(|r| (r.id.clone(), r.idx)).collect();

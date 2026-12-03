@@ -337,17 +337,15 @@ pub fn gate(item: &str) -> Option<&'static GateSpec> {
     GATES.iter().find(|(k, _)| *item == *k).map(|(_, g)| g)
 }
 
-/// The gate an item opens, the registry's or (for the keys and flags a world makes) its own.
-pub fn gate_for(item: &str) -> Option<GateSpec> {
+/// The gate an item opens, the registry's or (for the big keys a world makes) its own. Quest flags
+/// open what their quest says: `content::gate_for` adds those.
+pub fn base_gate_for(item: &str) -> Option<GateSpec> {
     if let Some(g) = gate(item) {
         return Some(g.clone());
     }
     let own = |gate: GateKind, label: &str| Some(GateSpec { gate, req: has(item, None), spends: None, label: label.into() });
     if item.starts_with("bigkey:") {
         return own(GateKind::Bossdoor, "Boss door");
-    }
-    if item.starts_with("flag:favor") {
-        return own(GateKind::Guard, "Guard post");
     }
     None
 }
