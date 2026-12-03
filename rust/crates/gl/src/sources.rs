@@ -22,6 +22,10 @@ pub trait DimView {
     fn w(&self) -> f64;
     fn h(&self) -> f64;
     fn ground(&self) -> &[u8];
+    /// the tiles buildings stand on (their walls and floors are composed whole over baked terrain)
+    fn structure_tiles(&self) -> Vec<usize> {
+        vec![]
+    }
 }
 
 impl DimView for Dimension {
@@ -39,6 +43,9 @@ impl DimView for Dimension {
     }
     fn ground(&self) -> &[u8] {
         &self.ground
+    }
+    fn structure_tiles(&self) -> Vec<usize> {
+        self.structures.iter().flatten().flat_map(|s| s.tiles.iter().copied()).collect()
     }
 }
 
@@ -227,6 +234,22 @@ impl ChunkStep {
 pub struct ArtInfo {
     pub ids: Vec<u32>,
     pub recipes: usize,
+    /// per recipe: its top storey (what its tile's lift stands for), and whether a cliff face runs
+    /// through it (its ground is not at one height)
+    pub tops: Vec<i8>,
+    pub walled: Vec<bool>,
+}
+
+impl ArtInfo {
+    pub fn of(art: &render::terrain_art::TerrainArt) -> Self {
+        let n = art.recipes();
+        Self {
+            ids: art.ids().to_vec(),
+            recipes: n,
+            tops: (0..n).map(|id| art.top(id).clamp(0, 127) as i8).collect(),
+            walled: (0..n).map(|id| art.walled(id)).collect(),
+        }
+    }
 }
 
 /// Recipes the renderer's art atlas still lacks for a chunk: bake each `size` texels a side with `blend`.
@@ -237,11 +260,20 @@ pub struct ArtWant {
     pub blend: u8,
 }
 
-/// One baked recipe: `size * size` RGBA texels.
+/// One baked recipe: `size * size` RGBA texels, and `size * size` two-byte texel infos (height and
+/// class, `pterrain::art::info`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct ArtTile {
     pub id: usize,
     pub rgba: Vec<u8>,
+    pub info: Vec<u8>,
+}
+
+impl ArtTile {
+    pub fn bake(art: &render::terrain_art::TerrainArt, id: usize, size: usize, blend: u8) -> Self {
+        let (rgba, info) = art.bake_info(id, size, blend);
+        Self { id, rgba, info }
+    }
 }
 
 /// Everything the renderer asks of the rest of the engine; see the module docs. Each method names

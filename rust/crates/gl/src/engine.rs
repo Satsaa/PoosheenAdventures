@@ -91,7 +91,7 @@ impl EngineSources {
             return out;
         }
         let made = match TerrainArt::decode(bytes, dim.w * dim.h) {
-            Ok(art) => Some((Rc::new(s::ArtInfo { ids: art.ids().to_vec(), recipes: art.recipes() }), Rc::new(art))),
+            Ok(art) => Some((Rc::new(s::ArtInfo::of(&art)), Rc::new(art))),
             Err(e) => {
                 let msg = format!("terrain tiles of {}: {e}", dim.id);
                 #[cfg(target_arch = "wasm32")]
@@ -301,7 +301,7 @@ impl FrameSources for EngineSources {
             return vec![];
         }
         let Some((art, _)) = self.art(dim) else { return vec![] };
-        want.ids.iter().map(|&id| s::ArtTile { id, rgba: art.bake(id, want.size, want.blend) }).collect()
+        want.ids.iter().map(|&id| s::ArtTile::bake(&art, id, want.size, want.blend)).collect()
     }
     fn streaming_chunks(&self) -> bool {
         self.chunks.is_some()

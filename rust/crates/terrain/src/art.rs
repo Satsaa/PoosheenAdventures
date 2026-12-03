@@ -12,7 +12,7 @@ mod landscape;
 mod texel;
 
 use crate::geometry::Tile;
-pub use landscape::{is_water, material_color, material_name, Art, View, LAND_START};
+pub use landscape::{info, is_water, material_color, material_name, Art, View, LAND_START};
 use std::collections::HashMap;
 
 /// Blend modes of [`Layer::bake_tile`]: the wall's ground lips drawn over it.
@@ -43,6 +43,10 @@ pub fn bake_ground(tile: &Tile, size: usize, blend: u8) -> Vec<u8> {
 }
 
 fn bake(tile: &Tile, art: Option<&Art>, size: usize, blend: u8, view: View) -> Vec<u8> {
+    bake_info(tile, art, size, blend, view, None)
+}
+
+fn bake_info(tile: &Tile, art: Option<&Art>, size: usize, blend: u8, view: View, info: Option<&mut [u8]>) -> Vec<u8> {
     let mut pixels = texel::bake_base(tile, size);
     // The playground blends the wall lips in its Terrain view only.
     let blend = if view == View::Terrain { blend } else { BLEND_OFF };
@@ -59,7 +63,7 @@ fn bake(tile: &Tile, art: Option<&Art>, size: usize, blend: u8, view: View) -> V
         None
     };
     if let Some(art) = art {
-        landscape::paint_landscape(&mut pixels, size, tile, art, view, overlay.as_deref());
+        landscape::paint_landscape(&mut pixels, info, size, tile, art, view, overlay.as_deref());
     }
     pixels
 }
@@ -120,6 +124,16 @@ impl Layer {
     /// An opaque `size`x`size` RGBA texture. `blend`: 0 off, 1 bottom, 2 top, 3 both.
     pub fn bake_tile(&self, id: usize, size: usize, blend: u8) -> Vec<u8> {
         self.bake_view(id, size, blend, View::Terrain)
+    }
+
+    /// [`Layer::bake_tile`] (the same pixels) and what each texel is: two bytes per texel, see
+    /// [`info`] (its class: ground, still water, river, falls or ocean; and its height in storeys, a
+    /// cliff face rising from its toe to its crest as drawn).
+    pub fn bake_tile_info(&self, id: usize, size: usize, blend: u8) -> (Vec<u8>, Vec<u8>) {
+        let recipe = &self.recipes[id];
+        let mut info = vec![0; size * size * 2];
+        let pixels = bake_info(&recipe.tile, Some(&recipe.art), size, blend, View::Terrain, Some(&mut info));
+        (pixels, info)
     }
 
     /// [`Layer::bake_tile`] in one of the playground's views. Regions and Rivers

@@ -191,3 +191,52 @@ fn generated_default_seed() {
 fn generated_flanks() {
     generated("seed-flanks");
 }
+
+/// What each texel is, for lighting, beside the same pixels: a floor at its level, a cliff face rising
+/// from its toe to its crest across the texels as drawn (never a whole tile at one height), and water
+/// where the art paints it.
+#[test]
+fn texel_info_follows_the_drawn_landform() {
+    use pterrain::art::info;
+    let layer = generated("seed-default");
+    let (size, mut faces, mut rising, mut wet, mut falls) = (32, 0, 0, 0, 0);
+    for id in 0..layer.recipes() {
+        let (px, bytes) = layer.bake_tile_info(id, size, 3);
+        assert_eq!(px, layer.bake_tile(id, size, 3), "recipe {id}: the pixels are the plain bake's");
+        assert_eq!(bytes.len(), size * size * 2);
+        let tile = &layer.recipe(id).tile;
+        let at = |x: usize, y: usize| info::decode([bytes[2 * (y * size + x)], bytes[2 * (y * size + x) + 1]]);
+        let (lo, hi) = (tile.sectors.iter().map(|s| s.level - i32::from(s.wall)).min().unwrap(), tile.sectors.iter().map(|s| s.level).max().unwrap());
+        let mut seen = std::collections::BTreeSet::new();
+        for y in 0..size {
+            for x in 0..size {
+                let (class, height) = at(x, y);
+                assert!(class <= info::OCEAN);
+                assert!(height >= lo as f64 - 1e-9 && height <= hi as f64 + 1e-9, "recipe {id} texel {x},{y}: {height} outside {lo}..{hi}");
+                seen.insert((height * 32.0) as i32);
+                wet += usize::from(class != info::GROUND);
+                falls += usize::from(class == info::FALLS);
+                // the height is the drawn surface's, sector by sector
+                let h = layer_height(tile, (x as f64 + 0.5) / size as f64, (y as f64 + 0.5) / size as f64);
+                if class == info::GROUND {
+                    assert!((height - h).abs() <= 0.5 / 32.0 + 1e-9, "recipe {id} texel {x},{y}: {height} vs {h}");
+                }
+            }
+        }
+        if tile.sectors.iter().any(|s| s.wall) {
+            faces += 1;
+            rising += usize::from(seen.len() > 8);
+        }
+    }
+    assert!(faces > 0 && rising * 2 > faces, "most faces rise across many heights ({rising} of {faces})");
+    assert!(wet > 0 && falls > 0, "water ({wet} texels) and falls ({falls}) are in the info");
+}
+
+fn layer_height(tile: &pterrain::geometry::Tile, u: f64, v: f64) -> f64 {
+    let s = tile.sectors[if u >= v { if u + v >= 1.0 { 1 } else { 0 } } else if u + v >= 1.0 { 2 } else { 3 }];
+    if s.wall {
+        s.level as f64 - 1.0 + ((s.offset as f64 + s.nx as f64 * u + s.ny as f64 * v) / s.depth as f64).clamp(0.0, 1.0)
+    } else {
+        s.level as f64
+    }
+}

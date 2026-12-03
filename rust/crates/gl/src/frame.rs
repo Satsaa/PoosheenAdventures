@@ -140,8 +140,7 @@ impl From<&render::graphics::Gfx> for Gfx {
             water_glint_low_sun: g.water_glint_low_sun, water_glint_lights: g.water_glint_lights, saturation: g.saturation, contrast: g.contrast, vignette: g.vignette, fog_darkness: g.fog_darkness,
             fog_desaturation: g.fog_desaturation, pixel_snap: g.pixel_snap, animation_fps: g.animation_fps, outline_creatures: g.outline_creatures, outline_objects: g.outline_objects, outline_props: g.outline_props,
             light_shadows: g.light_shadows, light_shadows_zoom: g.light_shadows_zoom, light_shadows_softness: g.light_shadows_softness,
-            // (the graphics setting `terrainBlend` sets it where the page has one)
-            terrain_blend: None,
+            terrain_blend: Some(g.terrain_blend),
         }
     }
 }
@@ -172,4 +171,18 @@ pub struct LitFrame<'a, D, O> {
     pub sun: Option<&'a Sun>,
     /// fixed internal resolution scale (integer zoom: device pixels / an integer)
     pub rs_fix: Option<f64>,
+}
+
+#[cfg(test)]
+mod tests {
+    use render::graphics::{default_graphics, gfx, GVal};
+
+    /// The `terrainBlend` setting reaches the renderer with every frame's graphics.
+    #[test]
+    fn the_terrain_blend_setting_reaches_the_frame() {
+        let mut g = default_graphics();
+        assert_eq!(super::Gfx::from(&gfx(&g)).terrain_blend, Some(3.0));
+        g.set("terrainBlend", GVal::Num(1.0));
+        assert_eq!(super::Gfx::from(&gfx(&g)).terrain_blend, Some(1.0));
+    }
 }

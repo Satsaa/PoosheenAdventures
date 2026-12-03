@@ -38,6 +38,7 @@ impl<S: FrameSources> LitRenderer<S> {
                 del_texture(gl, Some(&d.lift_tex));
                 if let Some(a) = &d.art {
                     del_texture(gl, Some(&a.tex));
+                    del_texture(gl, Some(&a.info_tex));
                 }
             }
             false
@@ -71,7 +72,10 @@ impl<S: FrameSources> LitRenderer<S> {
             let side = self.cpx / TILE_PX;
             let grid = ArtGrid::new(info.recipes, (TILE_PX * self.tex_s) as usize, self.max_tex.min(4096.0) as usize, (side * (side + 1.0)) as usize);
             let tex = texture(&gl, grid.w() as f64, grid.h() as f64, TexOpts { min: Some(Gl::NEAREST), mag: Some(Gl::NEAREST), ..Default::default() });
-            ArtGL { slots: ArtSlots::new(grid, info.recipes), info, tex }
+            gl.pixel_storei(Gl::UNPACK_ALIGNMENT, 1);
+            let rg = TexOpts { min: Some(Gl::NEAREST), mag: Some(Gl::NEAREST), internal: Some(Gl::RG8), format: Some(Gl::RG), ..Default::default() };
+            let info_tex = texture(&gl, grid.w() as f64, grid.h() as f64, rg);
+            ArtGL { slots: ArtSlots::new(grid, info.recipes), info, tex, info_tex }
         });
         let tex = |data: &[u8], mip: bool, nearest: bool| {
             let t = texture(
@@ -296,8 +300,10 @@ impl<S: FrameSources> LitRenderer<S> {
         gl.clear_color(0.0, 0.0, 0.0, 0.0);
         gl.clear(Gl::COLOR_BUFFER_BIT);
         // the baked terrain tiles first: everything composed stands on them
-        self.draw_art(id, s, -cx * t, -cy * t, t, t);
+        self.draw_art(id, &self.art_inst, false, s, -cx * t, -cy * t, t, t);
         self.draw_sprites(&self.chunk_inst, s, -cx * t, -cy * t, t, t, &self.atlas, false, 1.0, s);
+        // a top composed flat over a cliff face (stairs, a road, planks) is as high as the face under it
+        self.draw_art(id, &self.art_lift_inst, true, s, -cx * t, -cy * t, t, t);
         gl.bind_framebuffer(Gl::FRAMEBUFFER, None);
         // mipmaps of albedo, normal + height and emission, for zoomed-out views (the tile ids are never filtered)
         for tx in tex.iter().take(3) {
@@ -317,25 +323,36 @@ impl<S: FrameSources> LitRenderer<S> {
             return;
         }
         let gl = &self.gl;
-        gl.bind_texture(Gl::TEXTURE_2D, Some(&a.tex));
         gl.pixel_storei(Gl::UNPACK_ALIGNMENT, 1);
         for t in tiles {
-            if t.rgba.len() != size * size * 4 {
+            if t.rgba.len() != size * size * 4 || t.info.len() != size * size * 2 {
                 continue;
             }
             let Some((x, y)) = a.slots.place(t.id) else { continue };
-            let _ = gl.tex_sub_image_2d_with_i32_and_i32_and_u32_and_type_and_opt_u8_array(
-                Gl::TEXTURE_2D, 0, x as i32, y as i32, size as i32, size as i32, Gl::RGBA, Gl::UNSIGNED_BYTE, Some(&t.rgba),
-            );
+            for (tex, format, data) in [(&a.tex, Gl::RGBA, &t.rgba), (&a.info_tex, Gl::RG, &t.info)] {
+                gl.bind_texture(Gl::TEXTURE_2D, Some(tex));
+                let _ = gl.tex_sub_image_2d_with_i32_and_i32_and_u32_and_type_and_opt_u8_array(
+                    Gl::TEXTURE_2D, 0, x as i32, y as i32, size as i32, size as i32, format, Gl::UNSIGNED_BYTE, Some(data),
+                );
+            }
         }
     }
 
-    /// One instance per tile of `rows`: its unit square, its recipe in the atlas, its height and material.
+    /// One instance per tile of `rows`: its unit square, its recipe in the atlas (and the storey its
+    /// lift stands for), its lift and material. And again, in `art_lift_inst`, the tiles composed
+    /// over the art as a flat top where a cliff face runs through the art under them.
     fn art_instances(&mut self, id: &str, dim: &S::Dim, rows: &[(usize, usize, usize)]) {
         self.art_inst.n = 0;
+        self.art_lift_inst.n = 0;
         let d = self.dims.get(id).expect("prepared");
         let Some(a) = &d.art else { return };
         let (lay, w, ground) = (&d.lay, dim.w() as usize, dim.ground());
+        let mut structure = vec![false; ground.len()];
+        for i in dim.structure_tiles() {
+            if let Some(b) = structure.get_mut(i) {
+                *b = true;
+            }
+        }
         for &(x0, x1, y) in rows {
             for x in x0..x1 {
                 let i = y * w + x;
@@ -343,36 +360,64 @@ impl<S: FrameSources> LitRenderer<S> {
                 if g == T::VOID {
                     continue;
                 }
+                let r = a.info.ids[i] as usize;
                 // (always there: compose_chunk baked every recipe of these rows)
-                let Some((sx, sy)) = a.slots.at(a.info.ids[i] as usize) else { continue };
+                let Some((sx, sy)) = a.slots.at(r) else { continue };
                 let (xf, yf) = (x as f64, y as f64);
-                self.art_inst.push(
-                    xf * TILE_PX, lay.top + yf * TILE_PX, TILE_PX, TILE_PX, sx as f64, sy as f64, a.slots.grid.size as f64, 0.0,
-                    f64::from(lay.lift_px[i]) / TILE_PX, xf, yf, 0.0, render::terrain_art::art_mat(g), 0.0, 0.0, 0.0,
-                );
+                let push = |b: &mut InstBuf| {
+                    b.push(
+                        xf * TILE_PX, lay.top + yf * TILE_PX, TILE_PX, TILE_PX, sx as f64, sy as f64, a.slots.grid.size as f64, f64::from(a.info.tops[r]),
+                        f64::from(lay.lift_px[i]) / TILE_PX, xf, yf, 0.0, render::terrain_art::art_mat(g), 0.0, 0.0, 0.0,
+                    )
+                };
+                push(&mut self.art_inst);
+                if a.info.walled[r] && !render::terrain_art::composed_whole(g, structure[i]) {
+                    push(&mut self.art_lift_inst);
+                }
             }
         }
     }
 
-    /// Draw `art_inst` into the bound chunk target (as `draw_sprites` places sprites).
-    fn draw_art(&self, id: &str, k: f64, ox: f64, oy: f64, tw: f64, th: f64) {
+    /// Draw art instances into the bound chunk target (as `draw_sprites` places sprites). `lift_only`:
+    /// only their heights (the normal target's alpha), under what is already drawn there.
+    #[allow(clippy::too_many_arguments)]
+    fn draw_art(&self, id: &str, inst: &InstBuf, lift_only: bool, k: f64, ox: f64, oy: f64, tw: f64, th: f64) {
         let Some(a) = self.dims.get(id).and_then(|d| d.art.as_ref()) else { return };
-        if self.art_inst.n == 0 {
+        if inst.n == 0 {
             return;
         }
         let (gl, p) = (&self.gl, prog(&self.p_art));
         gl.use_program(Some(&p.p));
+        gl.active_texture(Gl::TEXTURE1);
+        gl.bind_texture(Gl::TEXTURE_2D, Some(&a.info_tex));
+        gl.uniform1i(p.u("uArtInfo"), 1);
         gl.active_texture(Gl::TEXTURE0);
         gl.bind_texture(Gl::TEXTURE_2D, Some(&a.tex));
         gl.uniform1i(p.u("uArt"), 0);
+        gl.uniform1f(p.u("uLiftPx"), render::depth::LIFT_PX as f32);
+        let targets = |on: [bool; 4]| {
+            let bufs = js_sys::Array::new();
+            for (i, on) in on.into_iter().enumerate() {
+                bufs.push(&(if on { Gl::COLOR_ATTACHMENT0 + i as u32 } else { Gl::NONE }).into());
+            }
+            gl.draw_buffers(&bufs);
+        };
+        if lift_only {
+            targets([false, true, false, false]);
+            gl.color_mask(false, false, false, true);
+        }
         gl.uniform2f(p.u("uOff"), ox as f32, oy as f32);
         gl.uniform1f(p.u("uK"), k as f32);
         gl.uniform2f(p.u("uTarget"), tw as f32, th as f32);
         gl.bind_vertex_array(self.vao_sprite.as_ref());
         gl.bind_buffer(Gl::ARRAY_BUFFER, self.inst_buf.as_ref());
-        gl.buffer_data_with_array_buffer_view(Gl::ARRAY_BUFFER, &js_sys::Float32Array::from(self.art_inst.used()), Gl::DYNAMIC_DRAW);
-        gl.draw_arrays_instanced(Gl::TRIANGLE_STRIP, 0, 4, self.art_inst.n as i32);
+        gl.buffer_data_with_array_buffer_view(Gl::ARRAY_BUFFER, &js_sys::Float32Array::from(inst.used()), Gl::DYNAMIC_DRAW);
+        gl.draw_arrays_instanced(Gl::TRIANGLE_STRIP, 0, 4, inst.n as i32);
         gl.bind_vertex_array(None);
+        if lift_only {
+            gl.color_mask(true, true, true, true);
+            targets([true; 4]);
+        }
     }
 
     /// Evict least-recently-used chunks beyond the budget; chunks of `pinned` (dimension `pin_dim`) are never evicted.
