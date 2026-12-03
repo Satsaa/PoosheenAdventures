@@ -18,7 +18,16 @@ thread_local! {
 /// Its `stats.ms` is the worker's (the main thread puts its own in, see [`generate`]).
 pub fn generate_bytes(seed: &str, settings: &str) -> Result<Vec<u8>, String> {
     let settings: canon::serde_json::Value = canon::serde_json::from_str(settings).map_err(|e| e.to_string())?;
-    let w = gen::index::generate_world(seed, Some(&settings))?;
+    let mut w = gen::index::generate_world(seed, Some(&settings))?;
+    // Build the first far-view swatches beside the world. The UI can upload
+    // its initial map without baking thousands of textures on the event loop.
+    for dim in &mut w.dims {
+        if let Some(bytes) = &mut dim.terrain_tiles {
+            let mut layer = pterrain::art::Layer::decode(bytes)?;
+            layer.prepare_overview();
+            *bytes = canon::U8a(layer.encode());
+        }
+    }
     Ok(canon::bin::to_bytes(&w))
 }
 

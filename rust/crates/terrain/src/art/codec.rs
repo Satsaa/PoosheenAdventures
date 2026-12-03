@@ -69,7 +69,7 @@ pub fn write_recipe(out: &mut Vec<u8>, r: &Recipe) {
 }
 
 pub fn encode(layer: &Layer) -> Vec<u8> {
-    let mut out = MAGIC.to_vec();
+    let mut out = if layer.overview.is_empty() { MAGIC } else { b"PTL3" }.to_vec();
     uvar(&mut out, layer.w as u64);
     uvar(&mut out, layer.h as u64);
     uvar(&mut out, layer.recipes.len() as u64);
@@ -79,6 +79,7 @@ pub fn encode(layer: &Layer) -> Vec<u8> {
     for &id in &layer.ids {
         uvar(&mut out, id as u64);
     }
+    out.extend_from_slice(layer.overview.as_flattened());
     out
 }
 
@@ -197,7 +198,8 @@ impl Reader<'_> {
 }
 
 pub fn decode(bytes: &[u8]) -> Result<Layer, String> {
-    if bytes.get(..4) != Some(MAGIC) {
+    let has_preview = bytes.starts_with(b"PTL3");
+    if !has_preview && !bytes.starts_with(MAGIC) {
         return Err("terrain layer: not a terrain layer".into());
     }
     let mut r = Reader { bytes, at: 4 };
@@ -217,8 +219,15 @@ pub fn decode(bytes: &[u8]) -> Result<Layer, String> {
         }
         ids.push(id as u32);
     }
+    let overview = if has_preview {
+        let expected = count.checked_mul(4 * 4 * 3).ok_or("terrain layer: overview too large")?;
+        if expected != r.left() { return Err("terrain layer: wrong overview size".into()); }
+        let preview = bytes[r.at..].chunks_exact(3).map(|p| [p[0], p[1], p[2]]).collect();
+        r.at += expected;
+        preview
+    } else { Vec::new() };
     if r.left() != 0 {
         return Err(format!("terrain layer: {} trailing bytes", r.left()));
     }
-    Ok(Layer { w, h, ids, recipes })
+    Ok(Layer { w, h, ids, recipes, overview })
 }
