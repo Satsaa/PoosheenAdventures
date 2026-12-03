@@ -1,0 +1,327 @@
+// The sun's shadows on upright faces, through the renderer's own shaders (no page, no wasm build):
+//   node parity/face-shadows.mjs [shader dir]      (default rust/crates/gl/shaders)
+// Requires Playwright/Chromium as for parity/gl.mjs.
+//
+// A small scene is drawn into a G-buffer: a plateau one storey up (rows 0..3 of a 16 x 12 map), its
+// south face in row 4, low ground south of it. The west half is baked terrain, drawn by ART_FS from
+// tile instances that carry their faces as render::art_faces::face_code packs them (the word used
+// here is pinned by that module's tests); the east half is a built wall's face, written as SPRITE_FS's
+// faceGeo writes one. Then the renderer's passes run as passes.rs runs them: CASTBLIT_FS (the caster
+// map), a few posts standing in front of the face (columns of the caster map, as CASTER_FS leaves
+// them), SUNSHADOW_FS (the sun's shadow map, by doubling) and LIGHT_FS. The lit pixels are read back.
+//
+// What is checked, on both kinds of face:
+// - a post lower than the face shades only the foot of the face, a taller one all of it, and the
+//   shadow reaches as high as the post is tall less the sun's climb over the gap
+// - with the sun to one side, the shadow on the face is an upright band: beside the post, at the
+//   same place whatever the height (a face lit where it is drawn has it slanting away with height)
+// - a face turned from the sun is dark at any sun height, with the shadow of its ground at its foot
+// - the baked face and the built face agree on where the shadow ends
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {LAUNCH, playwright} from './ts/views.mjs';
+
+const dir = process.argv[2] ?? new URL('../rust/crates/gl/shaders', import.meta.url).pathname;
+const names = ['FULL_VS', 'QUAD_VS', 'SPRITE_VS', 'ART_FS', 'CASTBLIT_FS', 'SUNSHADOW_FS', 'LIGHT_FS'];
+const shaders = Object.fromEntries(names.map(n => [n, readFileSync(`${dir}/${n}.glsl`, 'utf8')]));
+
+// render::art_faces::face_code of a one-storey face that looks south with one tile of run, in a tile
+// whose north edge is its crest (pinned in art_faces' tests: `the_word_of_the_lighting_check`)
+const SOUTH_FACE = 1297;
+
+const browser = await playwright().chromium.launch(LAUNCH);
+let result;
+try {
+  const page = await browser.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  result = await page.evaluate(run, {shaders, SOUTH_FACE});
+  assert.deepEqual(errors, []);
+} finally {
+  await browser.close();
+}
+
+function run({shaders, SOUTH_FACE}) {
+  const W = 16, H = 12, PX = 16, GW = W * PX, GH = H * PX, DEPTH = 4, CU = 20, LIFT = 6, R = 16;
+  const gl = document.createElement('canvas').getContext('webgl2', {antialias: false});
+  const compile = (type, src, name) => {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(name + ': ' + gl.getShaderInfoLog(s));
+    return s;
+  };
+  const program = (vs, fs) => {
+    const p = gl.createProgram();
+    gl.attachShader(p, compile(gl.VERTEX_SHADER, shaders[vs], vs));
+    gl.attachShader(p, compile(gl.FRAGMENT_SHADER, shaders[fs], fs));
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(fs + ': ' + gl.getProgramInfoLog(p));
+    const u = name => gl.getUniformLocation(p, name);
+    return {p, u};
+  };
+  const texture = (w, h, data, filter = gl.NEAREST, format = gl.RGBA, internal = gl.RGBA8) => {
+    const t = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texImage2D(gl.TEXTURE_2D, 0, internal, w, h, 0, format, gl.UNSIGNED_BYTE, data ?? null);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, filter], [gl.TEXTURE_MAG_FILTER, filter], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    return t;
+  };
+  const framebuffer = (...tex) => {
+    const f = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+    tex.forEach((t, i) => gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, t, 0));
+    gl.drawBuffers(tex.map((_, i) => gl.COLOR_ATTACHMENT0 + i));
+    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('framebuffer');
+    return f;
+  };
+  const bind = (unit, t) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); };
+  const empty = gl.createVertexArray();
+
+  // ---- the map: lift (px) of each tile, and nothing in its mask
+  const lift = new Uint8Array(W * H * 4);
+  for (let y = 0; y <= 4; y++) for (let x = 0; x < W; x++) lift[(y * W + x) * 4] = LIFT;
+  const liftTex = texture(W, H, lift), maskTex = texture(W, H, new Uint8Array(W * H * 4));
+
+  // ---- the G-buffer (albedo, normal + height, emission + material, tile + face)
+  const g = [0, 1, 2, 3].map(() => texture(GW, GH));
+  const gFbo = framebuffer(...g);
+  gl.viewport(0, 0, GW, GH);
+  gl.clearColor(0, 0, 0, 0);
+  gl.clear(gl.COLOR_BUFFER_BIT);
+
+  // west half: baked terrain through ART_FS. Three recipes in a row of the atlas: the plateau
+  // (storey 1), the face (storey 0 at its toe, the south edge, to storey 1 at its crest), the ground.
+  {
+    const art = new Uint8Array(3 * PX * PX * 4).fill(128), info = new Uint8Array(3 * PX * PX * 2);
+    for (let y = 0; y < PX; y++) for (let x = 0; x < 3 * PX; x++) {
+      const steps = x < PX ? 32 : x < 2 * PX ? Math.round((1 - (y + 0.5) / PX) * 32) : 0;   // pterrain::art::info
+      info.set([steps >> 5, steps & 31], (y * 3 * PX + x) * 2);
+    }
+    const artTex = texture(3 * PX, PX, art), infoTex = texture(3 * PX, PX, info, gl.NEAREST, gl.RG, gl.RG8);
+    const inst = [];
+    for (let y = 0; y < H; y++) for (let x = 0; x < W / 2; x++) {
+      const [slot, top, l, f] = y < 4 ? [0, 1, LIFT, 0] : y === 4 ? [1, 1, LIFT, SOUTH_FACE] : [2, 0, 0, 0];
+      inst.push(x * PX, y * PX, PX, PX, slot * PX, 0, PX, top, l / PX, x, y, f, 0, f, f, f);
+    }
+    const p = program('SPRITE_VS', 'ART_FS');
+    gl.useProgram(p.p);
+    const vao = gl.createVertexArray();
+    gl.bindVertexArray(vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(inst), gl.STATIC_DRAW);
+    for (let i = 0; i < 4; i++) {
+      gl.enableVertexAttribArray(1 + i);
+      gl.vertexAttribPointer(1 + i, 4, gl.FLOAT, false, 64, i * 16);
+      gl.vertexAttribDivisor(1 + i, 1);
+    }
+    bind(0, artTex);
+    bind(1, infoTex);
+    gl.uniform1i(p.u('uArt'), 0);
+    gl.uniform1i(p.u('uArtInfo'), 1);
+    gl.uniform1f(p.u('uLiftPx'), 6.4);
+    gl.uniform2f(p.u('uOff'), 0, 0);
+    gl.uniform1f(p.u('uK'), 1);
+    gl.uniform2f(p.u('uTarget'), GW, GH);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, inst.length / 16);
+    gl.bindVertexArray(null);
+  }
+  // what ART_FS wrote for the face, for the report: the tile + face target at three heights
+  const artFace = new Uint8Array(4 * 3);
+  gl.readBuffer(gl.COLOR_ATTACHMENT3);
+  [1, 8, 14].forEach((row, i) => gl.readPixels(40, 4 * PX + row, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, artFace, i * 4));
+  const artMat = new Uint8Array(4);
+  gl.readBuffer(gl.COLOR_ATTACHMENT2);
+  gl.readPixels(40, 4 * PX + 1, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, artMat);
+  gl.readBuffer(gl.COLOR_ATTACHMENT0);
+
+  // east half: composed terrain, the raised tiles of rows 0..4 with a built wall's face drawn inside
+  // row 4, rising back from its foot on the tile's south edge over RUN px (SPRITE_FS, faceGeo)
+  const RUN = 6;
+  {
+    const w = GW / 2, buf = [0, 1, 2, 3].map(() => new Uint8Array(w * GH * 4));
+    for (let py = 0; py < GH; py++) for (let x = 0; x < w; x++) {
+      const px = w + x, tx = px >> 4, ty = py >> 4, i = (py * w + x) * 4;
+      const out = 5 * PX - (py + 0.5);   // px from the foot
+      const face = ty === 4 && out <= RUN;
+      const h = ty > 4 ? 0 : face ? (out / RUN) * LIFT / PX : LIFT / PX;
+      buf[0].set([128, 128, 128, 255], i);
+      buf[1].set(face ? [128, 218, 218] : [128, 128, 255], i);   // a face's normal leans back by 45 degrees
+      buf[1][i + 3] = Math.round((h + 1) * 40);
+      buf[2][i + 3] = face ? Math.min(15, Math.floor(out / PX * 2 + 0.5)) * 16 : 0;
+      buf[3].set([tx, ty, face ? 128 : 0, face ? 0 * 32 + 16 : 0], i);
+    }
+    buf.forEach((b, k) => { gl.bindTexture(gl.TEXTURE_2D, g[k]); gl.texSubImage2D(gl.TEXTURE_2D, 0, w, 0, w, GH, gl.RGBA, gl.UNSIGNED_BYTE, b); });
+  }
+
+  // ---- the caster map: the ground from the G-buffer, then the posts (top in R, 1 - underside in B)
+  const cast = texture(GW, GH, null, gl.LINEAR), castFbo = framebuffer(cast);
+  const sh = [0, 1].map(() => texture(GW, GH, null, gl.LINEAR)), shFbo = sh.map(t => framebuffer(t));
+  const pBlit = program('QUAD_VS', 'CASTBLIT_FS'), pSun = program('FULL_VS', 'SUNSHADOW_FS'), pLight = program('FULL_VS', 'LIGHT_FS');
+  const lit = texture(GW, GH), litFbo = framebuffer(lit);
+  function casters(posts) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, castFbo);
+    gl.viewport(0, 0, GW, GH);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.useProgram(pBlit.p);
+    [g[0], g[1], g[3], liftTex].forEach((t, i) => bind(i, t));
+    ['uA', 'uN', 'uT', 'uLift'].forEach((n, i) => gl.uniform1i(pBlit.u(n), i));
+    gl.uniform2f(pBlit.u('uCastO'), 0, 0);
+    gl.uniform1f(pBlit.u('uCastR'), R);
+    gl.uniform1f(pBlit.u('uDepth'), DEPTH);
+    gl.uniform1f(pBlit.u('uK'), 1);
+    gl.uniform2f(pBlit.u('uTex'), GW, GH);
+    gl.uniform2f(pBlit.u('uTarget'), GW, GH);
+    gl.uniform2f(pBlit.u('uOff'), 0, 0);
+    gl.bindVertexArray(empty);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.enable(gl.SCISSOR_TEST);
+    gl.colorMask(true, false, true, false);
+    for (const [x, y, height] of posts) {   // a quarter of a tile square, standing on the low ground
+      gl.scissor(Math.round((x - 0.125) * R), Math.round((y - 0.125) * R), R / 4, R / 4);
+      gl.clearColor(height * CU / 255, 0, 1, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+    }
+    gl.colorMask(true, true, true, true);
+    gl.disable(gl.SCISSOR_TEST);
+  }
+  // the sun's shadow map (passes.rs, sun_shadows); returns the texture it ends in
+  function sunShadows(sun) {
+    const lxy = Math.hypot(sun[0], sun[1]), tanE = sun[2] / lxy, dx = sun[0] / lxy, dy = sun[1] / lxy;
+    const maxT = Math.min(7 / Math.max(tanE, 0.05), 9);
+    const offs = [1 / R];
+    let reach = 1 / R;
+    while (reach * 2 <= maxT) { offs.push(reach); reach *= 2; }
+    if (maxT - reach > 1e-4) offs.push(maxT - reach);
+    gl.useProgram(pSun.p);
+    gl.uniform1i(pSun.u('uSrc'), 0);
+    gl.uniform2f(pSun.u('uSize'), GW, GH);
+    gl.bindVertexArray(empty);
+    let dst = offs.length % 2 === 1 ? 0 : 1, src = cast;
+    offs.forEach((o, j) => {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, shFbo[dst]);
+      bind(0, src);
+      gl.uniform1i(pSun.u('uFirst'), j === 0 ? 1 : 0);
+      gl.uniform2f(pSun.u('uStep'), dx * o * R, dy * o * R);
+      gl.uniform1f(pSun.u('uDrop'), o * tanE * CU / 255);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      src = sh[dst];
+      dst = 1 - dst;
+    });
+    return src;
+  }
+  // light the G-buffer; returns the brightness (0..255) of the pixel at a world point (tiles)
+  function light(sun, posts) {
+    casters(posts);
+    const map = sunShadows(sun);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, litFbo);
+    gl.useProgram(pLight.p);
+    const u = pLight.u;
+    [...g, maskTex].forEach((t, i) => bind(i, t));
+    ['gA', 'gN', 'gE', 'gT', 'uMask'].forEach((n, i) => gl.uniform1i(u(n), i));
+    bind(6, cast);
+    [map, map, map].forEach((t, i) => bind(7 + i, t));
+    bind(11, liftTex);
+    gl.uniform1i(u('uCast'), 6);
+    ['uSh0', 'uSh1', 'uSh2'].forEach((n, i) => gl.uniform1i(u(n), 7 + i));
+    gl.uniform1i(u('uLift'), 11);
+    gl.uniform2f(u('uOff'), 0, 0);
+    gl.uniform1f(u('uK'), 1);
+    gl.uniform1f(u('uTexS'), 1);
+    gl.uniform1f(u('uTop'), 0);
+    gl.uniform2f(u('uIS'), GW, GH);
+    gl.uniform3fv(u('uKeyDir'), sun);
+    gl.uniform3fv(u('uSun'), sun);
+    gl.uniform3f(u('uKeyCol'), 1, 1, 1);
+    gl.uniform3f(u('uAmbTop'), 0.2, 0.2, 0.2);
+    gl.uniform3f(u('uAmbBot'), 0.2, 0.2, 0.2);
+    for (const n of ['uAmbK', 'uSunK', 'uHdr', 'uShadowMode', 'uShadowStr', 'uTerrainSh', 'uCastOn']) gl.uniform1f(u(n), 1);
+    gl.uniform1f(u('uDepth'), DEPTH);
+    gl.uniform2f(u('uCastO'), 0, 0);
+    gl.uniform1f(u('uCastR'), R);
+    gl.uniform2f(u('uCastSize'), GW, GH);
+    gl.bindVertexArray(empty);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    const px = new Uint8Array(GW * GH * 4);
+    gl.readPixels(0, 0, GW, GH, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    return (x, y) => px[(Math.floor(y * PX) * GW + Math.floor(x * PX)) * 4 + 1];
+  }
+
+  // Where a point of a face at height z (tiles, of FACE in all) is drawn: the baked face fills its
+  // tile, toe on y = 5 to crest on y = 4; the built one rises RUN px back from its foot on y = 5.
+  const FACE = LIFT / PX * DEPTH;
+  const drawn = [z => 5 - z / FACE, z => 5 - (z / FACE) * RUN / PX];
+  // the brightness up a face at x, by height: one sample per row of its drawing
+  const column = (at, kind, x) => {
+    const rows = kind === 0 ? PX : RUN, out = [];
+    for (let r = 0; r < rows; r++) {
+      const z = (r + 0.5) / rows * FACE;
+      out.push([z, at(x, drawn[kind](z))]);
+    }
+    return out;
+  };
+  const norm = v => { const l = Math.hypot(...v); return v.map(c => c / l); };
+  const report = {artFace: [...artFace], artMat: artMat[3], face: FACE, kinds: []};
+  // posts half a tile south of the foot: a low one (0.8 tile) and a tall one (3 tiles), on each half
+  const LOW = 0.8, TALL = 3;
+  const posts = [[2.5, 5.5, LOW], [5.5, 5.5, TALL], [10.5, 5.5, LOW], [13.5, 5.5, TALL]];
+  const south = light(norm([0, 1, 1]), posts);           // the sun due south, 45 degrees up
+  const side = light(norm([1, 1, Math.SQRT2]), posts);    // south-east, 45 degrees up
+  const north = light(norm([0, -1, 2]), []);             // behind the face, 63 degrees up
+  for (const kind of [0, 1]) {
+    const x0 = kind * 8;
+    report.kinds.push({
+      open: column(south, kind, x0 + 4.1),
+      low: column(south, kind, x0 + 2.5),
+      tall: column(south, kind, x0 + 5.5),
+      // the ground between the post and the foot, and open ground
+      gap: south(x0 + 2.5, 5.2), ground: south(x0 + 4.1, 9),
+      // sun to the side: across the face at a low and a high point, from west of the tall post to it
+      sideLow: [-1.1, -0.44, 0, 0.5].map(d => side(x0 + 5.5 + d, drawn[kind](0.2))),
+      sideHigh: [-1.1, -0.44, 0, 0.5].map(d => side(x0 + 5.5 + d, drawn[kind](FACE - 0.2))),
+      // sun behind: the face, the plateau, the ground at the foot and past the shadow
+      away: column(north, kind, x0 + 4.1), top: north(x0 + 4.1, 2), foot: north(x0 + 4.1, 5.2), past: north(x0 + 4.1, 6.5),
+    });
+  }
+  return report;
+}
+
+// ---- what the picture must show
+const DARK = 45, LIT = 100;   // ambient alone is 26, ambient and sun 153
+const show = col => col.map(([z, v]) => `${z.toFixed(2)}:${v}`).join(' ');
+// ART_FS: both face bits, the way out (south: 0) and no drop of the crest; how far up the run in halves
+assert.deepEqual(result.artFace.filter((_, i) => i % 4 >= 2), [192, 0, 192, 0, 192, 0], 'ART_FS marks the baked face');
+assert.equal(result.artMat >> 4, 2, 'a texel at the crest of a one tile run is two halves up it');
+const tops = [];
+['baked cliff', 'built wall'].forEach((name, k) => {
+  const r = result.kinds[k];
+  console.log(`${name}\n  open  ${show(r.open)}\n  low   ${show(r.low)}\n  tall  ${show(r.tall)}\n  away  ${show(r.away)}`);
+  console.log(`  side  low ${r.sideLow} high ${r.sideHigh}; gap ${r.gap} ground ${r.ground}; behind: top ${r.top} foot ${r.foot} past ${r.past}`);
+  assert.ok(r.ground > LIT && r.open.every(([, v]) => v > LIT), `${name}: an open face toward the sun is lit all the way up`);
+  assert.ok(r.gap < DARK, `${name}: the post's shadow crosses the ground to the foot`);
+  // a low post: only the foot. The sun climbs 1 a tile; the face is 0.31 from the post (a caster texel off its foot)
+  const expected = 0.8 - 0.3125;
+  for (const [z, v] of r.low) {
+    if (z < expected - 0.2) assert.ok(v < DARK, `${name}: low post, shaded at ${z.toFixed(2)} (${v})`);
+    if (z > expected + 0.2) assert.ok(v > LIT, `${name}: low post, lit at ${z.toFixed(2)} (${v})`);
+  }
+  assert.ok(r.low.some(([, v]) => v < DARK) && r.low.some(([, v]) => v > LIT), `${name}: the low post shades part of the face`);
+  tops.push(Math.max(...r.low.filter(([, v]) => v < DARK).map(([z]) => z)));
+  assert.ok(r.tall.every(([, v]) => v < DARK), `${name}: the tall post shades the face to its crest`);
+  // the sun to the side: an upright band 0.44 west of the post, low and high alike
+  for (const [where, s] of [['low', r.sideLow], ['high', r.sideHigh]]) {
+    assert.ok(s[1] < DARK, `${name}: side sun, the band ${where} on the face (${s})`);
+    assert.ok(s[0] > LIT && s[2] > LIT && s[3] > LIT, `${name}: side sun, lit beside the band ${where} on the face (${s})`);
+  }
+  // turned from the sun
+  assert.ok(r.away.every(([, v]) => v < DARK), `${name}: a face turned from the sun is in shadow`);
+  assert.ok(r.top > LIT && r.past > LIT && r.foot < DARK, `${name}: its ground is lit, and shades the ground at its foot`);
+});
+assert.ok(Math.abs(tops[0] - tops[1]) <= 0.2, `the baked and the built face agree where the low post's shadow ends (${tops})`);
+console.log('face shadows ok');

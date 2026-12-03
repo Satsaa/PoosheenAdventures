@@ -375,10 +375,12 @@ impl<S: FrameSources> LitRenderer<S> {
                 // (always there: compose_chunk baked every recipe of these rows)
                 let Some((sx, sy)) = a.slots.at(r) else { continue };
                 let (xf, yf) = (x as f64, y as f64);
+                // (its faces for light go in the instance's spare values: flags and the tint past the material)
+                let [fn_, fe, fs, fw] = a.info.faces[r].map(f64::from);
                 let push = |b: &mut InstBuf| {
                     b.push(
                         xf * TILE_PX, lay.top + yf * TILE_PX, TILE_PX, TILE_PX, sx as f64, sy as f64, a.slots.grid.size as f64, f64::from(a.info.tops[r]),
-                        f64::from(lay.lift_px[i]) / TILE_PX, xf, yf, 0.0, render::terrain_art::art_mat(g), 0.0, 0.0, 0.0,
+                        f64::from(lay.lift_px[i]) / TILE_PX, xf, yf, fn_, render::terrain_art::art_mat(g), fe, fs, fw,
                     )
                 };
                 push(&mut self.art_inst);

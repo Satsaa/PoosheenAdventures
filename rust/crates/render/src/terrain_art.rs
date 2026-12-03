@@ -81,6 +81,18 @@ impl TerrainArt {
         self.layer.fall_directions()
     }
 
+    /// the layer itself (its recipes' tiles and heights)
+    pub fn layer(&self) -> &Layer {
+        &self.layer
+    }
+
+    /// recipe `id`'s cliff faces for light, a word for each of its four sectors
+    /// ([`crate::art_faces::face_code`]; 0: none there)
+    pub fn face_codes(&self, id: usize) -> [u32; 4] {
+        let top = self.top(id);
+        self.layer.recipe(id).tile.sectors.map(|s| crate::art_faces::face_code(&s, top))
+    }
+
     /// whether a cliff face runs through recipe `id` (its ground is not all at one height)
     pub fn walled(&self, id: usize) -> bool {
         self.layer.recipe(id).tile.sectors.iter().any(|s| s.wall)
