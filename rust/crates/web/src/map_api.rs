@@ -151,6 +151,18 @@ impl MapView {
         self.0.start();
     }
 
+    /// show a native terrain inspection view (Regions or Rivers) over the map, or none
+    pub fn set_inspect(&self, view: Option<pterrain::art::View>) {
+        self.0.st.borrow_mut().inspect = view;
+        crate::map_depth::press_inspect(view);
+        self.0.start();
+    }
+
+    /// the inspection view shown, if any
+    pub fn inspect(&self) -> Option<pterrain::art::View> {
+        self.0.st.borrow().inspect
+    }
+
     pub fn focus(&self, x: f64, y: f64, zoom: Option<f64>) {
         let i = &self.0;
         let mut st = i.st.borrow_mut();

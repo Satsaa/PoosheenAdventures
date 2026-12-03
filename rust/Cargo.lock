@@ -493,6 +493,7 @@ dependencies = [
  "js-sys",
  "libm",
  "pcore",
+ "pterrain",
  "render",
  "wasm-bindgen",
  "web-sys",
