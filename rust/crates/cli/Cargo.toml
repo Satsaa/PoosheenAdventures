@@ -17,4 +17,5 @@ gen = { path = "../gen" }
 bake = { path = "../bake" }
 determinism = { path = "../determinism" }
 render = { path = "../render" }
+pterrain = { path = "../terrain" }
 serde_json = "1"

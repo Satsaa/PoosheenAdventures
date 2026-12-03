@@ -1,13 +1,13 @@
 //! test-features.ts: time of day, enemies, tile-built houses and irregular land: present, and worlds
 //! stay valid, under 15 settings each with its own expectation.
 
-use super::features_run::{measure, KEYS};
+use super::features_run::{measure, KEYS, N};
 use super::{generate, pad_end, per_seed, Log};
 use serde_json::{json, Value};
 use std::ops::Range;
 
 /// the averages, by key
-struct S([f64; 35]);
+struct S([f64; N]);
 
 impl S {
     fn v(&self, k: &str) -> f64 {
@@ -80,7 +80,8 @@ fn cases() -> Vec<(&'static str, Value, Expect)> {
             first(&[
                 (s.v("lava") > 0.0, "lava although switched off"),
                 (s.v("floors") > 0.0, "floors"),
-                (s.v("tunnels") > 0.0, "tunnels"),
+                // (only those the landscape needs: regions that barely touch, or not at all, are joined under the border)
+                (s.v("optionalTunnels") > 0.0, "tunnels"),
                 (s.v("caveSteps") > 0.0, "steps in caves"),
                 (s.v("underLevels") > 1.001, "underworld heights"),
                 (s.v("caveRivers") > 0.0, "cave rivers"),
@@ -105,7 +106,7 @@ pub fn run(seeds: Range<usize>, log: &mut Log) {
     });
     for (c, (name, _, expect)) in cases.iter().enumerate() {
         let mut bad = 0;
-        let mut sum = [0.0; 35];
+        let mut sum = [0.0; N];
         for (ok, m) in &all[c * per..(c + 1) * per] {
             if !ok {
                 bad += 1;

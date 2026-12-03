@@ -72,6 +72,7 @@ dependencies = [
  "gen",
  "indexmap",
  "pcore",
+ "pterrain",
  "render",
  "serde_json",
  "shape",
@@ -388,6 +389,7 @@ dependencies = [
  "content",
  "indexmap",
  "pcore",
+ "pterrain",
 ]
 
 [[package]]

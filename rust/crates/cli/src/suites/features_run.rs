@@ -5,9 +5,39 @@ use std::collections::HashSet;
 use pcore::solver::{required_for, solve, SolveOpts};
 use pcore::types::{DimKind, Dimension, GateKind, ObjKind, Phase, Req, World};
 
-pub const KEYS: [&str; 35] = [
-    "timeReqs", "moonDoors", "foesDoors", "enemies", "nightThings", "houses", "oddHouses", "seaShare", "peakShare", "seaZones", "docks", "ferrymen", "outcrops", "islands", "isleScreens", "isleNeedsSea", "isleChecks", "floors", "floorStairs", "tunnels", "tunnelMouths", "caveSteps", "underLevels", "caveRivers", "caveWater", "lava", "castle", "town", "townHouses", "castleWall", "boat", "seaSides", "fillers", "edgeLand", "dialRequired",
+pub const KEYS: [&str; N] = [
+    "timeReqs", "moonDoors", "foesDoors", "enemies", "nightThings", "houses", "oddHouses", "seaShare", "peakShare", "seaZones", "docks", "ferrymen", "outcrops", "islands", "isleScreens", "isleNeedsSea", "isleChecks", "floors", "floorStairs", "tunnels", "optionalTunnels", "tunnelMouths", "caveSteps", "underLevels", "caveRivers", "caveWater", "lava", "castle", "town", "townHouses", "castleWall", "boat", "seaSides", "fillers", "edgeLand", "dialRequired",
 ];
+
+/// how many measures there are
+pub const N: usize = 36;
+
+/// The overworld regions that border along fewer tile edges than this are separated: the
+/// landscape joins them by a tunnel whatever the setting (`PlayableTerrain::new`'s `tunnels`).
+const SEPARATED_CONTACT: usize = 18;
+
+/// A tunnel the settings asked for (`tunnels`), not one the landscape needs: one that does not join two
+/// overworld regions sharing fewer than [`SEPARATED_CONTACT`] tile edges of border (or none: separate
+/// landmasses). It is named `Tunnel, <region> to <region>`.
+fn optional_tunnel(over: &Dimension, tunnel: &Dimension) -> bool {
+    let named = |k: usize| over.regions[k].name.as_str();
+    let Some((a, b)) = (0..over.regions.len())
+        .flat_map(|a| (0..over.regions.len()).map(move |b| (a, b)))
+        .find(|&(a, b)| tunnel.name == format!("Tunnel, {} to {}", named(a), named(b)))
+    else {
+        return true;
+    };
+    let (a, b, w, n) = (a as i16, b as i16, over.w, over.region.len());
+    let mut contact = 0;
+    for i in 0..n {
+        for j in [if (i + 1) % w != 0 { i + 1 } else { n }, i + w] {
+            if j < n && ((over.region[i] == a && over.region[j] == b) || (over.region[i] == b && over.region[j] == a)) {
+                contact += 1;
+            }
+        }
+    }
+    contact >= SEPARATED_CONTACT
+}
 
 /// `JSON.stringify(r).includes('"time"')`: a time-of-day requirement anywhere in it
 fn has_time(r: &Req) -> bool {
@@ -39,7 +69,7 @@ fn odd_house(d: &Dimension, tiles: &[usize]) -> bool {
     tiles.len() as f64 != span(&xs) * span(&ys)
 }
 
-pub fn measure(w: &World) -> [f64; 35] {
+pub fn measure(w: &World) -> [f64; N] {
     let d = &w.dims[0];
     let g = &w.graph;
     let reqs: Vec<&Req> = g.edges.iter().map(|e| &e.req).chain(g.checks.iter().map(|c| &c.req)).chain(g.sources.iter().map(|s| &s.req)).collect();
@@ -101,6 +131,7 @@ pub fn measure(w: &World) -> [f64; 35] {
         count(&w.dims, |x| some(&x.group) && some(&x.floor) && x.floor.as_deref() != Some("1F")),
         sum_dims(w, |x| if some(&x.group) { count(&x.objects, |o| o.kind == ObjKind::Entrance && o.style.as_deref().unwrap_or("").starts_with("stairs")) } else { 0.0 }),
         tunnels.len() as f64,
+        count(&tunnels, |t| optional_tunnel(d, t)),
         tunnels.iter().map(|x| count(&x.objects, |o| o.style.as_deref() == Some("exit"))).sum(),
         sum_dims(w, |x| if x.kind == DimKind::Interior { x.ground.iter().filter(|&&g| content::is_stairs(g)).count() as f64 } else { 0.0 }),
         under.map_or(0.0, |u| {

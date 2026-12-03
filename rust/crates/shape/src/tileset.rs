@@ -154,6 +154,35 @@ fn mode_name(m: WallMode) -> &'static str {
     }
 }
 
+/// Per tile, whether the dimension's baked terrain art draws the faces of its step: ground at no
+/// more than the height of the landform under it (`pterrain::art::Layer`, the storey of its
+/// crest), that nothing was built on. Ground raised above the landform, built ground and the tiles
+/// of structures draw their own faces (`render::terrain_art::ArtMask`), so they answer to the step
+/// rules as on any other map. Without baked tiles, or with tiles that do not decode, none is.
+fn art_faced(dim: &Dimension) -> Vec<bool> {
+    let n = dim.w * dim.h;
+    let Some(layer) = dim.terrain_tiles.as_ref().and_then(|bytes| pterrain::art::Layer::decode(bytes).ok()) else {
+        return vec![false; n];
+    };
+    if layer.w() != dim.w || layer.h() != dim.h {
+        return vec![false; n];
+    }
+    let mut out: Vec<bool> = (0..n)
+        .map(|i| {
+            let top = layer.recipe(layer.tile_id(i)).tile.sectors.iter().map(|s| s.level).max().unwrap_or(0);
+            !TILES.get(usize::from(dim.ground[i])).is_none_or(|t| t.built) && i32::from(dim.elev[i]) <= top
+        })
+        .collect();
+    for s in dim.structures.iter().flatten() {
+        for &i in &s.tiles {
+            if let Some(a) = out.get_mut(i) {
+                *a = false;
+            }
+        }
+    }
+    out
+}
+
 /// Every unmet need on one map.
 pub fn check_tiles(dim: &Dimension) -> Vec<TileIssue> {
     let c = tile_ctx(dim);
@@ -178,6 +207,10 @@ pub fn check_tiles(dim: &Dimension) -> Vec<TileIssue> {
         DimKind::Underworld => "the underworld",
         DimKind::Sky => "the sky",
     };
+    // On a map with baked terrain the art paints the landform's own cliffs, and the step rules leave
+    // the ground lying on it to the art; ground raised above it (a floor heaped up by hand) or built
+    // still answers to them, as the art does not draw its faces.
+    let art_faces = art_faced(dim);
     let cut_at = |i: usize| dim.cut.as_ref().and_then(|a| a.get(i)).is_some_and(|&v| v != 0);
     for i in 0..w * h {
         let Some(g) = TILES.get(usize::from(ground[i])) else {
@@ -193,7 +226,9 @@ pub fn check_tiles(dim: &Dimension) -> Vec<TileIssue> {
         if !g.on.contains(&dim.kind) {
             say(i, g.name.into(), format!("to be on a map it belongs on (not {at_where})"));
         }
-        let walls = near[i] == 1; // (flat ground among flat ground has no wall to answer for)
+        // (flat ground among flat ground has no wall to answer for; nor does ground whose faces the
+        // baked terrain draws: its cliffs come with the landform, not from these step rules)
+        let walls = near[i] == 1 && !art_faces[i];
         if walls && g.is != TileIs::Liquid && c.edge(i) {
             // it shows faces: it must have this kind of map's pattern. (That it has room for its walls and a
             // top is the next rule's business: a raised place is at least its walls plus a tile of top.)

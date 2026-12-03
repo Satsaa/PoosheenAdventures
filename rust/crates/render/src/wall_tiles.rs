@@ -695,28 +695,134 @@ pub fn draw(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use pcore::types::DimKind;
-    use shape::shape::{cuts_of, frozen_field};
+    use crate::terrain_art::{ArtMask, Drawn};
+    use pcore::types::{DimKind, Dimension};
+    use shape::shape::{cuts_of, frozen_field, thin_at, wall_cut_at};
 
+    /// The overworld of the default world: native terrain, its cliffs baked into its tiles.
+    fn native_overworld() -> Dimension {
+        let world = gen::index::generate_world("poosheen", None).unwrap();
+        world.dims.into_iter().find(|d| d.kind == DimKind::Overworld).unwrap()
+    }
+
+    /// The wall facings (normals, uphill) of each tile's native cliff sectors, with their crest level.
+    fn native_faces(d: &Dimension) -> Vec<Vec<(i32, i32, i32)>> {
+        let layer = pterrain::art::Layer::decode(d.terrain_tiles.as_ref().expect("the overworld has native terrain")).unwrap();
+        assert_eq!((layer.w(), layer.h()), (d.w, d.h));
+        (0..d.w * d.h)
+            .map(|i| {
+                let mut f: Vec<_> = layer.recipe(layer.tile_id(i)).tile.sectors.iter().filter(|s| s.wall).map(|s| (s.nx, s.ny, s.level)).collect();
+                f.dedup();
+                f
+            })
+            .collect()
+    }
+
+    /// The native landform's southern cliffs turn their corners at 45 degrees: at a plateau's south-west
+    /// corner its west side (facing east, uphill) runs into a diagonal (facing north-east) and that into
+    /// the south face (facing north), and mirrored at the south-east corner. Every diagonal run of a
+    /// southern cliff links both its terminal tiles to the straight faces on either side of it, at its
+    /// own level, so no face ends in the open. The art draws them: the composer adds no wall face there.
     #[test]
     fn generated_southern_cliffs_link_both_terminal_tiles_to_the_native_diagonal() {
-        let world = gen::index::generate_world("poosheen", None).unwrap();
-        let d = world
-            .dims
-            .iter()
-            .find(|d| d.kind == DimKind::Overworld)
-            .unwrap();
-        let field = frozen_field(d);
+        let d = native_overworld();
+        assert!(d.cut.is_none(), "native terrain cuts its own corners");
+        let (w, h) = (d.w, d.h);
+        let faces = native_faces(&d);
+        let has = |i: usize, f: (i32, i32), level: i32| faces[i].iter().any(|&(nx, ny, l)| (nx, ny) == f && l == level);
+        let around = |i: usize| {
+            let (x, y) = (i % w, i / w);
+            [(x > 0).then(|| i - 1), (x + 1 < w).then_some(i + 1), (y > 0).then(|| i - w), (y + 1 < h).then_some(i + w)].into_iter().flatten()
+        };
+        let mask = ArtMask::of(&d);
+        let mut diagonal = vec![false; w * h];
+        let mut linked = [0usize; 2];
+        let mut runs = 0;
+        for sx in [1, -1] {
+            let facing = usize::from(sx < 0);
+            let mut seen = vec![false; w * h];
+            for s in 0..w * h {
+                let Some(&(_, _, level)) = faces[s].iter().find(|&&(nx, ny, _)| (nx, ny) == (sx, -1)) else { continue };
+                if seen[s] {
+                    continue;
+                }
+                // one diagonal run: the tiles of this facing and level that touch
+                let (mut run, mut k) = (vec![s], 0);
+                seen[s] = true;
+                while k < run.len() {
+                    for j in around(run[k]) {
+                        if !seen[j] && has(j, (sx, -1), level) {
+                            seen[j] = true;
+                            run.push(j);
+                        }
+                    }
+                    k += 1;
+                }
+                runs += 1;
+                for &i in &run {
+                    // (a staircase cut through the face is built: the composer draws it, faces and all)
+                    diagonal[i] = !content::is_stairs(d.ground[i]);
+                }
+                // its two terminal tiles: the first and the last along the cliff line, across its facing
+                let along = |i: usize| (i % w) as i64 + i64::from(sx) * (i / w) as i64;
+                let ends = [run.iter().map(|&i| along(i)).min().unwrap(), run.iter().map(|&i| along(i)).max().unwrap()];
+                for end in ends {
+                    // (another face of the same cliff in the terminal tile itself or beside it, or the map's edge)
+                    let joined = run.iter().filter(|&&i| along(i) == end).any(|&i| {
+                        let (x, y) = (i % w, i / w);
+                        x == 0 || y == 0 || x + 1 == w || y + 1 == h
+                            || std::iter::once(i).chain(around(i)).any(|j| faces[j].iter().any(|&(nx, ny, l)| l == level && (nx, ny) != (sx, -1)))
+                    });
+                    assert!(joined, "the southern diagonal facing ({sx}, -1) at level {level} from {},{} ({} tiles) ends in the open", s % w, s / w, run.len());
+                }
+                let side = run.iter().any(|&i| around(i).any(|j| has(j, (sx, 0), level)));
+                let south = run.iter().any(|&i| around(i).any(|j| has(j, (0, -1), level)));
+                if side && south {
+                    linked[facing] += 1;
+                }
+                for &i in run.iter().filter(|&&i| diagonal[i]) {
+                    assert_ne!(mask.at(i), Drawn::All, "the art draws the native diagonal at {},{}", i % w, i / w);
+                }
+            }
+        }
+        assert!(linked.iter().all(|&n| n > 0), "expected both mirrored side-to-south joins on native cliffs: {linked:?} of {runs} runs");
+        // the composer leaves the art's cliffs to it: no wall face instance on a native diagonal (stairs aside)
+        let ve = crate::terrain::compute_ve(&d);
+        let lay = crate::compose::layout(&d, &ve.ve, ve.void_elev);
+        let sheet = bake::bake_atlas(1.0);
+        let st = crate::compose::build_static(&d, &lay, &sheet, 1.0, None, None);
+        let f = &st.inst.f;
+        for k in 0..st.inst.n {
+            let v = |q: usize| f64::from(f[k * crate::compose::FLOATS + q]);
+            let flags = v(11) - f64::from(auto::WALLFACE);
+            let (x, y) = ((v(0) / P + 0.5).floor(), ((v(1) - lay.top) / P + 0.5).floor());
+            if (0.0..f64::from(4 << 15)).contains(&flags) && x >= 0.0 && y >= 0.0 && x < w as f64 && y < h as f64 {
+                assert!(!diagonal[y as usize * w + x as usize], "a composed wall face over the native diagonal at {x},{y}");
+            }
+        }
+    }
+
+    /// The composer's own southern cut, on the same generated topology composed without its baked art
+    /// (as a map without baked tiles is drawn): a two-tile-deep south face that turns 45 degrees links
+    /// both its terminal tiles to the diagonal, a side join at one end and a south join at the other,
+    /// for both mirrored corners.
+    #[test]
+    fn composed_southern_cliffs_link_both_terminal_tiles_to_the_diagonal() {
+        let mut d = native_overworld();
+        d.terrain_tiles = None;
+        let solid = d.solid.clone();
+        d.solid.fill(1);
+        let mut cut = canon::U8a::new(d.w * d.h);
+        for i in 0..d.w * d.h {
+            cut[i] = u8::from(wall_cut_at(&d, i) && !thin_at(&d, i, 1.0));
+        }
+        d.solid = solid;
+        d.cut = Some(cut);
+        let field = frozen_field(&d);
         let cut = |x: i32, y: i32, sx: i32, level: f64| {
             lows_of(&field, x, y)
                 .into_iter()
-                .filter(|q| {
-                    q.ox == 0.
-                        && q.oy == 0.
-                        && q.cy == Some(P)
-                        && q.cx == Some(if sx > 0 { P } else { 0. })
-                        && q.lq == level
-                })
+                .filter(|q| q.ox == 0. && q.oy == 0. && q.cy == Some(P) && q.cx == Some(if sx > 0 { P } else { 0. }) && q.lq == level)
                 .find_map(|q| cut_chart(&field, &d.ground, x, y, q, [1., 1.]))
         };
         let mut verified = [false; 2];
@@ -768,9 +874,6 @@ mod tests {
                 }
             }
         }
-        assert_eq!(
-            verified, [true; 2],
-            "expected both mirrored side-to-south joins"
-        );
+        assert_eq!(verified, [true; 2], "expected both mirrored side-to-south joins");
     }
 }
