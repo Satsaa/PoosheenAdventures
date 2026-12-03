@@ -279,9 +279,10 @@ pub(crate) fn stamp_outcrops(ctx: &Ctx, st: &mut ST, count: u32) {
         // ground to stand on is flush with this sea's own water
         let water = sea_level(st, f);
         let (mut k, mut tries) = (0.0, 0.0);
-        // on a sea that can be sailed, at most a third are bare reefs: the rest are ground to land on
+        // Keep landings common in clusters. A solitary outcrop or pair may still be a reef.
         let sail = sailable.contains(&(f as usize));
-        let (mut reefs, most_reefs) = (0.0, (want / 3.0).floor());
+        let mut reefs = 0.0;
+        let most_reefs = if want < 3.0 { want } else { (want / 3.0).floor() };
         while k < want && tries < want * 30.0 {
             tries += 1.0;
             let c = tiles[st.rng.int(tiles.len())] as i64;
