@@ -36,6 +36,16 @@ pub struct Layer {
     ids: Vec<u32>,
     recipes: Vec<Recipe>,
     overview: Vec<[u8; 3]>,
+    /// the geography's own regions, kept beside the recipes so they add no textures
+    regions: Option<Regions>,
+}
+
+/// The geography's regions of a [`Layer`]: each cell's region id (`Geography::region`) and, when
+/// known, every region's name (`Geography::names`; water bodies are named by their kind).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Regions {
+    pub id: Vec<u32>,
+    pub names: Vec<String>,
 }
 
 /// The base tile with its wall lips (`bakeTile` and `bakeBorder` composed), no
@@ -98,7 +108,32 @@ impl Layer {
             });
             ids.push(id);
         }
-        Layer { w, h, ids, recipes, overview: Vec::new() }
+        let regions = Some(Regions { id: regions.iter().map(|&r| r as u32).collect(), names: Vec::new() });
+        Layer { w, h, ids, recipes, overview: Vec::new(), regions }
+    }
+
+    /// Names the regions given to [`Layer::new`], by region id. Panics on a cell whose id has no name.
+    pub fn name_regions(&mut self, names: Vec<String>) {
+        let r = self.regions.as_mut().expect("Layer::name_regions: a layer without regions");
+        assert!(r.id.iter().all(|&i| (i as usize) < names.len()), "Layer::name_regions: {} names for region ids up to {:?}", names.len(), r.id.iter().max());
+        r.names = names;
+    }
+
+    /// Drops the geography's regions, leaving the layer as one made before they were kept.
+    pub fn clear_regions(&mut self) {
+        self.regions = None;
+    }
+
+    /// The geography's regions, if the layer carries them (layers before PTL4 do not).
+    pub fn regions(&self) -> Option<&Regions> {
+        self.regions.as_ref()
+    }
+
+    /// The geography region of the cell at `index`, and its name when the layer has names.
+    pub fn region(&self, index: usize) -> Option<(usize, Option<&str>)> {
+        let r = self.regions.as_ref()?;
+        let id = *r.id.get(index)? as usize;
+        Some((id, r.names.get(id).map(String::as_str)))
     }
 
     pub fn w(&self) -> usize {

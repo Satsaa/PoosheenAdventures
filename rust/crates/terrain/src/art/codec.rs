@@ -1,8 +1,11 @@
 //! The compact byte form of a [`Layer`]: a header, the distinct recipes, then
-//! one varint recipe id per cell. Small integers are LEB128 varints (zigzag
+//! one varint recipe id per cell. Two optional tails follow: the geography's
+//! regions (PTL4: names, then each cell's region id run-length coded) and the
+//! far-view overview (PTL3, or after the regions in PTL4). Neither is part of a
+//! recipe, so neither adds textures. PTL2 and PTL3 layers still decode. Small integers are LEB128 varints (zigzag
 //! when signed); a contact's numbers are integers in practice and are written
 //! as such, with an exact fallback for any other value.
-use super::{Art, Layer, Recipe};
+use super::{Art, Layer, Recipe, Regions};
 use crate::geometry::{Contact, Edge, Ground, Tile};
 use crate::Sector;
 
@@ -69,7 +72,12 @@ pub fn write_recipe(out: &mut Vec<u8>, r: &Recipe) {
 }
 
 pub fn encode(layer: &Layer) -> Vec<u8> {
-    let mut out = if layer.overview.is_empty() { MAGIC } else { b"PTL3" }.to_vec();
+    let magic = match (&layer.regions, layer.overview.is_empty()) {
+        (Some(_), _) => b"PTL4",
+        (None, true) => MAGIC,
+        (None, false) => b"PTL3",
+    };
+    let mut out = magic.to_vec();
     uvar(&mut out, layer.w as u64);
     uvar(&mut out, layer.h as u64);
     uvar(&mut out, layer.recipes.len() as u64);
@@ -78,6 +86,23 @@ pub fn encode(layer: &Layer) -> Vec<u8> {
     }
     for &id in &layer.ids {
         uvar(&mut out, id as u64);
+    }
+    if let Some(r) = &layer.regions {
+        uvar(&mut out, r.names.len() as u64);
+        for name in &r.names {
+            uvar(&mut out, name.len() as u64);
+            out.extend_from_slice(name.as_bytes());
+        }
+        // runs of one region along the rows
+        let mut cells = r.id.iter().peekable();
+        while let Some(&id) = cells.next() {
+            let mut run = 1u64;
+            while cells.next_if_eq(&&id).is_some() {
+                run += 1;
+            }
+            uvar(&mut out, u64::from(id));
+            uvar(&mut out, run);
+        }
     }
     out.extend_from_slice(layer.overview.as_flattened());
     out
@@ -132,6 +157,30 @@ impl Reader<'_> {
     }
     fn left(&self) -> usize {
         self.bytes.len() - self.at
+    }
+    fn regions(&mut self, cells: usize) -> Result<Regions, String> {
+        let n = self.len(self.left())?;
+        let mut names = Vec::with_capacity(n);
+        for _ in 0..n {
+            let len = self.len(self.left())?;
+            let name =
+                std::str::from_utf8(&self.bytes[self.at..self.at + len]).map_err(|_| format!("terrain layer: region name at byte {} is not UTF-8", self.at))?;
+            names.push(name.to_string());
+            self.at += len;
+        }
+        let mut id = Vec::with_capacity(cells);
+        while id.len() < cells {
+            let region = u32::try_from(self.uvar()?).map_err(|_| "terrain layer: region id out of range".to_string())?;
+            if !names.is_empty() && region as usize >= names.len() {
+                return Err(format!("terrain layer: region {region} of {}", names.len()));
+            }
+            let run = self.len(cells - id.len())?;
+            if run == 0 {
+                return Err(format!("terrain layer: empty region run at byte {}", self.at));
+            }
+            id.resize(id.len() + run, region);
+        }
+        Ok(Regions { id, names })
     }
     fn sector(&mut self) -> Result<Sector, String> {
         let flags = self.byte()?;
@@ -198,8 +247,9 @@ impl Reader<'_> {
 }
 
 pub fn decode(bytes: &[u8]) -> Result<Layer, String> {
+    let with_regions = bytes.starts_with(b"PTL4");
     let has_preview = bytes.starts_with(b"PTL3");
-    if !has_preview && !bytes.starts_with(MAGIC) {
+    if !has_preview && !with_regions && !bytes.starts_with(MAGIC) {
         return Err("terrain layer: not a terrain layer".into());
     }
     let mut r = Reader { bytes, at: 4 };
@@ -219,15 +269,22 @@ pub fn decode(bytes: &[u8]) -> Result<Layer, String> {
         }
         ids.push(id as u32);
     }
+    let regions = if with_regions { Some(r.regions(cells)?) } else { None };
+    // PTL4's overview is there when anything is left
+    let has_preview = has_preview || (with_regions && r.left() != 0);
     let overview = if has_preview {
         let expected = count.checked_mul(4 * 4 * 3).ok_or("terrain layer: overview too large")?;
-        if expected != r.left() { return Err("terrain layer: wrong overview size".into()); }
+        if expected != r.left() {
+            return Err("terrain layer: wrong overview size".into());
+        }
         let preview = bytes[r.at..].chunks_exact(3).map(|p| [p[0], p[1], p[2]]).collect();
         r.at += expected;
         preview
-    } else { Vec::new() };
+    } else {
+        Vec::new()
+    };
     if r.left() != 0 {
         return Err(format!("terrain layer: {} trailing bytes", r.left()));
     }
-    Ok(Layer { w, h, ids, recipes, overview })
+    Ok(Layer { w, h, ids, recipes, overview, regions })
 }

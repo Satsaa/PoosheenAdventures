@@ -214,6 +214,46 @@ fn generated_flanks() {
     generated("seed-flanks");
 }
 
+/// The geography's regions travel beside the recipes: named, through the worker's overview, and
+/// without a texture more; layers without them (PTL2, PTL3) still decode.
+#[test]
+fn geography_regions_survive_the_overview_and_add_no_textures() {
+    let f = fixture("seed-flanks");
+    let ids: Vec<usize> = ints(&f["regions"]).into_iter().map(|v| v as usize).collect();
+    let built = generated("seed-flanks");
+    let names: Vec<String> = (0..=*ids.iter().max().unwrap()).map(|k| format!("Region {k}")).collect();
+    let mut layer = built.clone();
+    layer.name_regions(names.clone());
+    assert_eq!(layer.recipes(), built.recipes());
+    let plain = layer.encode();
+    assert!(plain.starts_with(b"PTL4"));
+    assert_eq!(Layer::decode(&plain).unwrap(), layer);
+    layer.prepare_overview();
+    let data = layer.encode();
+    let back = Layer::decode(&data).unwrap();
+    assert_eq!(back, layer);
+    assert!(matches!(back.overview_tiles(4, 3), std::borrow::Cow::Borrowed(_)));
+    assert_eq!(back.recipes(), built.recipes());
+    for (i, &k) in ids.iter().enumerate() {
+        assert_eq!(back.region(i), Some((k, Some(names[k].as_str()))));
+    }
+    // corrupt region tails are refused
+    assert!(Layer::decode(&plain[..plain.len() - 1]).is_err());
+    assert!(Layer::decode(&[plain.as_slice(), &[7]].concat()).is_err());
+    // the older forms
+    let mut legacy = back.clone();
+    legacy.clear_regions();
+    let ptl3 = legacy.encode();
+    assert!(ptl3.starts_with(b"PTL3"));
+    let old = Layer::decode(&ptl3).unwrap();
+    assert_eq!((old.region(0), old.recipes()), (None, built.recipes()));
+    let mut bare = built.clone();
+    bare.clear_regions();
+    assert!(bare.encode().starts_with(b"PTL2"));
+    eprintln!("seed-flanks: {} regions in {} bytes", names.len(), plain.len() - bare.encode().len());
+    assert_eq!(Layer::decode(&bare.encode()).unwrap(), bare);
+}
+
 #[test]
 fn generation_worker_hands_over_filtered_full_resolution_preview_pixels() {
     let mut layer = generated("seed-default");

@@ -107,7 +107,8 @@ impl Native {
         &self.geo.biomes
     }
 
-    /// The baked landscape recipe per tile, as the texture workers read it.
+    /// The baked landscape recipe per tile, as the texture workers read it, with the geography's
+    /// regions and their names.
     pub fn into_art(self) -> Vec<u8> {
         let biome: Vec<u8> = self
             .geo
@@ -115,7 +116,7 @@ impl Native {
             .iter()
             .map(|&r| self.geo.biomes.get(r).copied().flatten().map_or(0, art_biome))
             .collect();
-        pterrain::art::Layer::new(
+        let mut layer = pterrain::art::Layer::new(
             self.w,
             self.h,
             self.tiles,
@@ -124,8 +125,10 @@ impl Native {
             &self.geo.basin_floor,
             &biome,
             &self.geo.region,
-        )
-        .encode()
+        );
+        // the geography's own regions and names, for inspecting it: the game's regions merge them
+        layer.name_regions(self.geo.names);
+        layer.encode()
     }
 }
 

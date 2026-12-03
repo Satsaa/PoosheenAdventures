@@ -146,14 +146,27 @@ impl MapView {
     }
 
     /// show the depth view over the map, or not
+    /// (both are opaque images of the map: showing one hides an inspection view)
     pub fn set_depth(&self, on: bool) {
-        self.0.st.borrow_mut().depth_on = on;
+        let mut st = self.0.st.borrow_mut();
+        st.depth_on = on;
+        if on && st.inspect.is_some() {
+            st.inspect = None;
+            crate::map_depth::press_inspect(None);
+        }
+        drop(st);
         self.0.start();
     }
 
     /// show a native terrain inspection view (Regions or Rivers) over the map, or none
+    /// (it replaces the depth view, as both are opaque images of the map)
     pub fn set_inspect(&self, view: Option<pterrain::art::View>) {
-        self.0.st.borrow_mut().inspect = view;
+        let mut st = self.0.st.borrow_mut();
+        st.inspect = view;
+        if view.is_some() {
+            st.depth_on = false;
+        }
+        drop(st);
         crate::map_depth::press_inspect(view);
         self.0.start();
     }
