@@ -116,7 +116,28 @@ pub fn build_static_masked(
         for x in rx0..rx1 {
             let i = idx(x, y);
             let g = ground[i];
-            if g == T::VOID || drawn.at(i) == Drawn::Art {
+            if g == T::VOID {
+                continue;
+            }
+            if drawn.at(i) == Drawn::Art {
+                // Only the stroke of a path beside it, where it crosses this tile's corner: flat dry art
+                // carries it, so a diagonal path is one band from corner to corner over the art.
+                if let Some(layer) = (drawn.carries_path(i) && flat.crosses_corner(x, y)).then(|| flat.path_layer(x, y)).flatten() {
+                    let Some(frames) = atlas.get(&format!("g:{}", T::PATH)) else { continue };
+                    let f = frames[phase(x, y, seed, frames.len())];
+                    let (mx, my) = layer.mask();
+                    let l = f64::from(lift_px[i]);
+                    for (under, wedges) in flat.substrates(x, y) {
+                        if tile(under).is != content::TileIs::Floor {
+                            continue;
+                        }
+                        let Some(frames) = atlas.get(&format!("g:{under}")) else { continue };
+                        let u = frames[phase(x, y, seed, frames.len())];
+                        let (ux, uy) = (u.x as u32, u.y as u32);
+                        let packed = [1024.0 + f64::from(ux & 1023), 32.0 + f64::from(ux >> 10), 1024.0 + f64::from(uy & 1023), 8.0 + f64::from(uy >> 10)];
+                        inst.push(x as f64 * P, top + y as f64 * P, P, P, f.x, f.y, mx - f64::from(wedges << 20), my, l / P, x as f64, y as f64, 0.0, packed[0], packed[1], packed[2], packed[3]);
+                    }
+                }
                 continue;
             }
             let (xf, yf) = (x as f64, y as f64);
@@ -250,7 +271,11 @@ pub fn build_static_masked(
                     tint = [b[0].x,b[0].y,c[0].x,c[0].y];
                 }
             }
-            inst.push(px, py, P, P, f0.x, f0.y, mx, my, l / P, xf, yf, f64::from(flags), tint[0], tint[1], tint[2], tint[3]);
+            // A road over the art is its stroke alone (the layers below), on the art's own ground: the
+            // sheet's ground under it would show as a square around every tile of a diagonal road.
+            if !(plain && g == T::PATH) {
+                inst.push(px, py, P, P, f0.x, f0.y, mx, my, l / P, xf, yf, f64::from(flags), tint[0], tint[1], tint[2], tint[3]);
+            }
             if !plain {
                 contacts.ground(&mut inst,i,l);
             }

@@ -126,8 +126,9 @@ pub fn composed_whole(g: u8, in_structure: bool) -> bool {
     in_structure || (tile(g).built && g != T::STAIRS)
 }
 
-/// Per tile, [`Drawn`]. Without art every tile is `All`.
-pub struct ArtMask(Option<Vec<Drawn>>);
+/// Per tile, [`Drawn`]. Without art every tile is `All`. And per tile, whether its art is flat dry
+/// ground a path beside it may cross (see [`ArtMask::carries_path`]).
+pub struct ArtMask(Option<(Vec<Drawn>, Vec<bool>)>);
 
 impl ArtMask {
     /// every tile composed
@@ -152,7 +153,7 @@ impl ArtMask {
                 }
             }
         }
-        let drawn = (0..dim.w * dim.h)
+        let drawn: Vec<Drawn> = (0..dim.w * dim.h)
             .map(|i| {
                 let g = dim.ground[i];
                 let t = tile(g);
@@ -170,13 +171,20 @@ impl ArtMask {
                 }
             })
             .collect();
-        Self(Some(drawn))
+        let open = (0..dim.w * dim.h).map(|i| drawn[i] == Drawn::Art && !tile(dim.ground[i]).liquid && !art.wet(i) && !art.walled(art.id(i))).collect();
+        Self(Some((drawn, open)))
     }
     pub fn active(&self) -> bool {
         self.0.is_some()
     }
     pub fn at(&self, i: usize) -> Drawn {
-        self.0.as_ref().map_or(Drawn::All, |d| d[i])
+        self.0.as_ref().map_or(Drawn::All, |d| d.0[i])
+    }
+    /// Whether tile i is art of flat dry ground (no cliff face, no water), on which the stroke of a
+    /// path on a tile beside it is drawn where it reaches: a path that runs diagonally, from corner to
+    /// corner, crosses the corners of the tiles beside it as one band, not a row of squares.
+    pub fn carries_path(&self, i: usize) -> bool {
+        self.0.as_ref().is_some_and(|d| d.1[i])
     }
 }
 
@@ -434,17 +442,72 @@ mod tests {
         assert!(at(&art, 8, 8) < at(&plain, 8, 8), "so is the top of the block");
         assert!(at(&art, 1, 1) > 0 && at(&art, 2, 1) > 0, "water and roads are still composed");
         assert!(art.len() < plain.len());
-        // a top over the art is its square alone: no rims, cut corners, contact feet or faces
+        // a top over the art is its square alone: no rims, cut corners, contact feet or faces; a road
+        // not even that: only its stroke (on the art's ground)
         let only = |inst: &[Vec<f32>], x: usize, y: usize| inst.iter().filter(|p| (p[9], p[10]) == (x as f32, y as f32)).cloned().collect::<Vec<_>>();
         for (x, y) in [(3, 8), (6, 12), (8, 11)] {
             let (alone, top) = (only(&plain, x, y), only(&art, x, y));
             assert!(y == 11 || alone.iter().any(|p| p[11] != 0.0), "{x},{y} has edges when composed alone: {alone:?}");
-            assert_eq!((top[0][2], top[0][3], top[0][6], top[0][11]), (16.0, 16.0, -1.0, 0.0), "{x},{y}: a plain square");
-            // (beside it only its own road layer, flat on it too)
+            if y == 11 {
+                assert_eq!((top[0][2], top[0][3], top[0][6], top[0][11]), (16.0, 16.0, -1.0, 0.0), "{x},{y}: a plain square");
+            } else {
+                assert!(!top.is_empty() && top.iter().all(|p| p[7] < 0.0), "{x},{y}: a road's stroke alone: {top:?}");
+            }
             assert!(top.len() <= alone.len() && top.iter().all(|p| p[11] == 0.0 && p[2] == 16.0 && p[3] == 16.0), "{x},{y}: {top:?}");
         }
         // a built wall keeps its edges
         assert_eq!(only(&art, 11, 8), only(&plain, 11, 8), "the rampart is composed whole");
+    }
+
+    /// A road over the art is a band of gravel on the art's own ground: no square of the sheet's ground
+    /// around each of its tiles, and where it runs diagonally its stroke goes on over the corners of
+    /// the flat art beside it, so the band is unbroken. Nothing else of the art is drawn over.
+    #[test]
+    fn diagonal_roads_over_the_art_are_one_band_on_its_ground() {
+        let w = 24;
+        let mut d = gen::tile_util::new_dim("t", "t", pcore::types::DimKind::Overworld, w, w, 1, 1, None);
+        d.ground.fill(T::GRASS);
+        for y in 6..18 {
+            for x in 6..18 {
+                d.elev[y * w + x] = 2;
+            }
+        }
+        let diagonal = [(0, 1), (1, 2), (2, 3)];
+        let straight = [(8, 21), (9, 21), (10, 21), (11, 21)];
+        for &(x, y) in diagonal.iter().chain(&straight) {
+            d.ground[y * w + x] = T::PATH;
+        }
+        let sheet = bake::bake_atlas(1.0);
+        let build = |d: &Dimension| {
+            let ve = crate::terrain::compute_ve(d);
+            let lay = crate::compose::layout(d, &ve.ve, ve.void_elev);
+            let out = crate::compose::build_static(d, &lay, &sheet, 7.0, None, None);
+            out.inst.f[..out.inst.n * crate::compose::FLOATS].chunks_exact(crate::compose::FLOATS).map(|p| p.to_vec()).collect::<Vec<_>>()
+        };
+        let only = |inst: &[Vec<f32>], x: usize, y: usize| inst.iter().filter(|p| (p[9], p[10]) == (x as f32, y as f32)).cloned().collect::<Vec<_>>();
+        let stroke = |p: &Vec<f32>| p[7] < 0.0 && p[11] == 0.0 && (p[2], p[3]) == (16.0, 16.0);
+        // without art (a dungeon, a world without baked tiles) every road tile keeps its ground square
+        let plain = build(&d);
+        for &(x, y) in &diagonal {
+            assert!(only(&plain, x, y).iter().any(|p| p[7] >= 0.0), "{x},{y}: composed alone, a road stands on its square");
+        }
+        d.terrain_tiles = Some(canon::U8a(sample_layer(w, w)));
+        let mask = ArtMask::of(&d);
+        assert!(mask.carries_path(w + 1) && !mask.carries_path(5 * w + 10), "flat art carries a road's stroke, a cliff face not");
+        let art = build(&d);
+        for &(x, y) in diagonal.iter().chain(&straight) {
+            let top = only(&art, x, y);
+            assert!(!top.is_empty() && top.iter().all(stroke), "{x},{y}: the road's stroke alone: {top:?}");
+        }
+        // the art either side of the diagonal carries the band over its corner, once
+        for (x, y) in [(1, 1), (0, 2), (2, 2), (1, 3)] {
+            let band = only(&art, x, y);
+            assert!(band.len() == 1 && stroke(&band[0]), "{x},{y}: the band over its corner: {band:?}");
+        }
+        // art beside a straight road, off the end of the diagonal, or away from any road: untouched
+        for (x, y) in [(9, 20), (9, 22), (12, 21), (3, 3), (2, 4), (3, 2), (20, 2)] {
+            assert!(only(&art, x, y).is_empty(), "{x},{y}: {:?}", only(&art, x, y));
+        }
     }
 
     #[test]

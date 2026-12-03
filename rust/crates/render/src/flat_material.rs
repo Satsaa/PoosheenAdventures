@@ -133,6 +133,22 @@ impl FlatField {
         })
     }
 
+    /// Only the stroke of the paths on this tile and the tiles around it at its level (the last of
+    /// [`FlatField::layers`]), if one reaches it.
+    pub fn path_layer(&self, x: i64, y: i64) -> Option<Layer> {
+        let path = self.paths[((y - self.y0) as usize) * self.w + (x - self.x0) as usize];
+        (path & NEAR_PATH != 0).then_some(Layer { ground: T::PATH, shore: false, rows: [0; 3], path })
+    }
+
+    /// Whether a path's diagonal link crosses a corner of this tile, which is not on the path: two
+    /// path tiles beside it, at its level, meet only at a corner of theirs it shares (the tile across
+    /// that corner from it not on the path either), so their stroke runs over that corner.
+    pub fn crosses_corner(&self, x: i64, y: i64) -> bool {
+        let path = self.paths[((y - self.y0) as usize) * self.w + (x - self.x0) as usize];
+        let on = |dx: i64, dy: i64| path & (1 << ((dy + 2) * 5 + dx + 2)) != 0;
+        !on(0, 0) && [(-1, -1), (1, -1), (1, 1), (-1, 1)].into_iter().any(|(dx, dy)| on(dx, 0) && on(0, dy) && !on(dx, dy))
+    }
+
     pub fn layers(&self, x: i64, y: i64, base: u8, on_level: impl Fn(i64, i64) -> bool) -> Vec<Layer> {
         let p = tile(base);
         let mut layers: Vec<Layer> = Vec::new();
@@ -190,15 +206,7 @@ impl FlatField {
         if shore.rows != [0; 3] {
             layers.insert(0, shore);
         }
-        let path = self.paths[((y - self.y0) as usize) * self.w + (x - self.x0) as usize];
-        if path & NEAR_PATH != 0 {
-            layers.push(Layer {
-                ground: T::PATH,
-                shore: false,
-                rows: [0; 3],
-                path,
-            });
-        }
+        layers.extend(self.path_layer(x, y));
         layers
     }
 }
