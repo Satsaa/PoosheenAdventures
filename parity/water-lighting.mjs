@@ -6,7 +6,7 @@ import {pathToFileURL} from 'node:url';
 import {LAUNCH, playwright} from './ts/views.mjs';
 
 const [file = 'demo/dist/rust.html', screenshot] = process.argv.slice(2);
-const browser = await playwright().chromium.launch(LAUNCH);
+const browser = await playwright().chromium.launch({...LAUNCH, args: [...LAUNCH.args, '--disable-accelerated-2d-canvas']});
 try {
   const page = await browser.newPage({viewport: {width: 1056, height: 768}, reducedMotion: 'reduce'});
   const errors = [];
@@ -124,6 +124,7 @@ try {
         ctx = canvas.getContext('2d');
       ctx.drawImage(bitmap, 0, 0);
       const {data} = ctx.getImageData(0, 0, bitmap.width, bitmap.height);
+      if (!data[3]) throw new Error('Empty screenshot readback');
       const ix = (x) => Math.round(c.w / 2 + (x - c.x) * c.scale),
         iy = (y) => Math.round(c.h / 2 + (y - c.y) * c.scale);
       // Drop the lip and impact rows. White water here used to mark each invisible gate.
@@ -153,6 +154,7 @@ try {
     {c, png: bytes.toString('base64')},
   );
   console.log(metrics);
+  assert.ok(metrics.quarterTile > 0.1, 'visible current on the rapids');
   assert.ok(metrics.whiteFraction < 0.01, 'white glare in the middle of the falls');
   assert.ok(
     metrics.quarterTile < 8 || metrics.halfTile > metrics.quarterTile * 0.5,

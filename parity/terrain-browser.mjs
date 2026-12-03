@@ -13,7 +13,7 @@ const tile = fixture.samples.find(sample => sample.name === sampleName);
 assert.ok(tile, `missing playground reference for ${sampleName}`);
 const size = Number(pixels), mode = Number(blend);
 const expected = tile.pixels[[16, 32, 64, 128].indexOf(size)][mode];
-const browser = await playwright().chromium.launch(LAUNCH);
+const browser = await playwright().chromium.launch({...LAUNCH, args: [...LAUNCH.args, '--disable-accelerated-2d-canvas']});
 try {
   const page = await browser.newPage({viewport: {width: 860, height: 620}});
   if (process.env.NO_WORKERS === '1') {
