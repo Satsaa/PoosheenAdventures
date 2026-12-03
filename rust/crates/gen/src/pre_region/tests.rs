@@ -394,8 +394,9 @@ fn finished_playable_regions_retain_the_pre_region_tile_heights() {
         let world = generate_world(seed, None).unwrap();
         assert!(world.ok && world.solution.ok, "{seed}");
         let over = world.dims.iter().find(|d| d.kind == DimKind::Overworld).unwrap();
+        // The same native terrain the browser bakes: contours, sectors, geography.
         let raw = landscape::native::Native::generate(hash_str(seed), &pcore::settings::normalize_settings(None));
-        assert_eq!((raw.w, raw.h), (over.w, over.h));
+        assert_eq!((raw.w, raw.h), (over.w, over.h), "{seed} overworld size");
         let raw_water = raw.game_water();
         for dim in world
             .dims
@@ -412,7 +413,7 @@ fn finished_playable_regions_retain_the_pre_region_tile_heights() {
                     dim.objects.iter().filter(|o| o.gate == Some(pcore::types::GateKind::Water)).map(|o| o.y as usize * dim.w + o.x as usize).collect();
                 for (i, &ground) in dim.ground.iter().enumerate() {
                     if ground == T::DEEP {
-                        assert_eq!(raw_water[i], landscape::OCEAN);
+                        assert_eq!(raw_water[i], landscape::OCEAN, "{seed} at {i}");
                     }
                     if ground == T::WATER && !water_gates.contains(&i) {
                         assert_ne!(raw_water[i], landscape::DRY, "{seed} at {i}");

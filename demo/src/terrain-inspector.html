@@ -125,7 +125,7 @@ for(const [id,initial] of [['beach',2],['marsh',0.5]]) {
   };
 }
 function assign(){
-  engine.place(seedHash(seed+'|'+placement),Number(el('count').value),Number(el('beach').value),Number(el('marsh').value));
+  engine.place(placement?seedHash(seed+'|'+placement):seedHash(seed),Number(el('count').value),Number(el('beach').value),Number(el('marsh').value));
   read();draw();
   const bedBytes=new Uint8Array(tiles.bed.buffer,tiles.bed.byteOffset,tiles.bed.byteLength);
   el('fingerprint').textContent=W+' × '+H+' tiles · Bed '+checksum(bedBytes)+' · Water '+checksum(tiles.water)+' · Region pass '+(placement+1);
