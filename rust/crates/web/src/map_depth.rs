@@ -149,6 +149,92 @@ pub(crate) struct Native {
     /// the terrain, or why there is none (None: not decoded yet, as nothing has shown it)
     layer: Option<Result<Rc<Layer>, String>>,
     images: Vec<(View, HtmlCanvasElement, Vec<Key>)>,
+    /// tiles of the current view baked at the texture resolution, for close zoom
+    detail: Detail,
+}
+
+/// Inspection tiles at the selected texture resolution, by recipe, least recently drawn dropped
+/// first beyond [`DETAIL_BYTES`]. Only tiles in view are baked, a few each frame.
+#[derive(Default)]
+struct Detail {
+    /// (the view, px a tile) the tiles are baked for
+    key: Option<(View, usize)>,
+    tiles: std::collections::HashMap<usize, (HtmlCanvasElement, u64)>,
+    frame: u64,
+}
+
+/// the detail tiles' memory bound, in RGBA bytes
+const DETAIL_BYTES: usize = 64 << 20;
+/// time each frame may spend baking detail tiles, in ms
+const DETAIL_MS: f64 = 4.0;
+/// beyond this many tiles in view, the overview image is all that is drawn
+const DETAIL_CELLS: usize = 6000;
+
+impl Detail {
+    /// Draws the cells in `area` whose tiles are baked, baking missing ones for a few ms first.
+    fn draw(&mut self, ctx: &CanvasRenderingContext2d, layer: &Layer, view: View, px: usize, area: (usize, usize, usize, usize)) {
+        if self.key != Some((view, px)) {
+            *self = Detail { key: Some((view, px)), ..Detail::default() };
+        }
+        self.frame += 1;
+        let (x0, y0, x1, y1) = area;
+        let t0 = pcore::env::perf_now();
+        for y in y0..y1 {
+            for x in x0..x1 {
+                let id = layer.tile_id(y * layer.w() + x);
+                if !self.tiles.contains_key(&id) {
+                    if pcore::env::perf_now() - t0 > DETAIL_MS {
+                        continue;
+                    }
+                    let Some(c) = canvas_of(&layer.bake_view(id, px, BLEND_OFF, view), px, px) else { continue };
+                    self.tiles.insert(id, (c, self.frame));
+                }
+                let Some((c, stamp)) = self.tiles.get_mut(&id) else { continue };
+                *stamp = self.frame;
+                let _ = ctx.draw_image_with_html_canvas_element_and_dw_and_dh(c, x as f64, y as f64, 1.0, 1.0);
+            }
+        }
+        let stamps: Vec<(usize, u64)> = self.tiles.iter().map(|(&id, (_, s))| (id, *s)).collect();
+        for id in evict(&stamps, px * px * 4, self.frame) {
+            self.tiles.remove(&id);
+        }
+    }
+}
+
+/// The whole-map inspection image's px a tile: sixteen on the usual maps, eight on the biggest.
+fn overview_px(layer: &Layer) -> usize {
+    if layer.w() * layer.h() <= 30_000 {
+        16
+    } else {
+        8
+    }
+}
+
+/// The px a tile to bake visible inspection tiles at: the texture resolution (16, 32, 64 or 128),
+/// once the view is zoomed in so far that the overview image's texels are magnified and at least
+/// half the resolution reaches the screen. None: the overview image is enough.
+pub(crate) fn detail_px(resolution: f64, overview: usize, device_px_per_tile: f64) -> Option<usize> {
+    let res = [16, 32, 64, 128].into_iter().rev().find(|&r| resolution >= r as f64).unwrap_or(16);
+    (res > overview && device_px_per_tile > (overview as f64).max(res as f64 / 2.0)).then_some(res)
+}
+
+/// The tiles in view, clamped to the map: (x0, y0, x1, y1), end exclusive.
+pub(crate) fn visible_tiles(view: (f64, f64, f64, f64), w: usize, h: usize) -> (usize, usize, usize, usize) {
+    let (l, t, r, b) = view;
+    let clamp = |v: f64, n: usize| v.clamp(0.0, n as f64) as usize;
+    (clamp(l.floor(), w), clamp(t.floor(), h), clamp(r.ceil(), w), clamp(b.ceil(), h))
+}
+
+/// The recipes to drop so that `count` tiles of `bytes` each fit in [`DETAIL_BYTES`]: those drawn
+/// longest ago, never one drawn in frame `now`.
+pub(crate) fn evict(stamps: &[(usize, u64)], bytes: usize, now: u64) -> Vec<usize> {
+    let keep = DETAIL_BYTES / bytes.max(1);
+    if stamps.len() <= keep {
+        return Vec::new();
+    }
+    let mut old: Vec<_> = stamps.iter().filter(|s| s.1 != now).copied().collect();
+    old.sort_by_key(|s| s.1);
+    old.into_iter().take(stamps.len() - keep).map(|s| s.0).collect()
 }
 
 fn canvas_of(rgba: &[u8], w: usize, h: usize) -> Option<HtmlCanvasElement> {
@@ -230,7 +316,7 @@ impl St {
         let key = (Rc::as_ptr(&world) as usize, di);
         if self.native.as_ref().map(|n| n.key) != Some(key) {
             enable_inspect(if world.dims[di].terrain_tiles.is_some() { None } else { Some(NO_NATIVE) });
-            self.native = Some(Native { key, layer: None, images: Vec::new() });
+            self.native = Some(Native { key, layer: None, images: Vec::new(), detail: Detail::default() });
         }
         let native = self.native.as_mut()?;
         if decode && native.layer.is_none() {
@@ -338,8 +424,7 @@ impl Inner {
         let (Some(view), Some(layer), Some(world), Some(di)) = (st.inspect, layer, st.world.clone(), st.dim) else { return };
         let Some(native) = st.native.as_mut() else { return };
         if !native.images.iter().any(|(v, ..)| *v == view) {
-            // sixteen px a tile on the usual maps, eight on the biggest
-            let size = if layer.w() * layer.h() <= 30_000 { 16 } else { 8 };
+            let size = overview_px(layer);
             let Some(canvas) = canvas_of(&inspect_rgba(layer, view, size), layer.w() * size, layer.h() * size) else { return };
             native.images.push((view, canvas, legend(layer, view)));
         }
@@ -351,6 +436,17 @@ impl Inner {
         let _ = ctx.set_transform(dpr * s, 0.0, 0.0, dpr * s, dpr * (w / 2.0 - cam.x * s), dpr * (hh / 2.0 - cam.y * s));
         ctx.set_image_smoothing_enabled(false);
         let _ = ctx.draw_image_with_html_canvas_element_and_dw_and_dh(&canvas, 0.0, 0.0, d.w as f64, d.h as f64);
+        // zoomed in: the tiles in view at the texture resolution, over the overview until baked
+        if let Some(px) = detail_px(st.g.sprite_resolution, overview_px(layer), s * dpr) {
+            let (l, t) = st.to_world(0.0, 0.0);
+            let (r, b) = st.to_world(w, hh);
+            let (x0, y0, x1, y1) = visible_tiles((l, t, r, b), layer.w(), layer.h());
+            if (x1 - x0) * (y1 - y0) <= DETAIL_CELLS {
+                if let Some(native) = st.native.as_mut() {
+                    native.detail.draw(ctx, layer, view, px, (x0, y0, x1, y1));
+                }
+            }
+        }
         ctx.restore();
         // the legend, where the depth scale goes (the two are never shown together)
         let here = st.mouse.and_then(|(mx, my)| {
@@ -410,6 +506,33 @@ mod tests {
         // geography regions: 0 the plains, 1 the forest, 2 the sea
         let regions: Vec<usize> = (0..w * h).map(|i| if i % w == 0 { 2 } else { usize::from(i % w > 3) }).collect();
         Layer::new(w, h, tiles, &water, &vec![-1; w * h], &vec![0; w * h], &biome, &regions)
+    }
+
+    #[test]
+    fn detail_follows_the_texture_resolution_when_zoomed_in() {
+        // the overview image suffices until its texels are magnified
+        assert_eq!(detail_px(64.0, 16, 12.0), None);
+        assert_eq!(detail_px(64.0, 16, 30.0), None);
+        assert_eq!(detail_px(64.0, 16, 40.0), Some(64));
+        assert_eq!(detail_px(128.0, 8, 65.0), Some(128));
+        assert_eq!(detail_px(32.0, 16, 17.0), Some(32));
+        // at 16 px the overview image is the texture resolution already; at 8 (big maps) it is not
+        assert_eq!(detail_px(16.0, 16, 200.0), None);
+        assert_eq!(detail_px(16.0, 8, 9.0), Some(16));
+        assert_eq!(visible_tiles((-2.5, 3.2, 10.1, 99.0), 6, 40), (0, 3, 6, 40));
+    }
+
+    #[test]
+    fn detail_cache_drops_the_least_recently_drawn() {
+        let tile = 128 * 128 * 4;
+        let keep = DETAIL_BYTES / tile;
+        let stamps: Vec<(usize, u64)> = (0..keep + 3).map(|id| (id, id as u64 % 7)).collect();
+        let gone = evict(&stamps, tile, 6);
+        assert_eq!(gone.len(), 3);
+        assert!(gone.iter().all(|&id| (id as u64).is_multiple_of(7)));
+        assert!(evict(&stamps[..keep], tile, 6).is_empty());
+        // tiles drawn this frame stay, even past the bound
+        assert!(evict(&(0..keep + 3).map(|id| (id, 9)).collect::<Vec<_>>(), tile, 9).is_empty());
     }
 
     #[test]
