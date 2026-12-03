@@ -447,12 +447,14 @@ pub fn init_stack(ctx: &Ctx, si: usize, gw: usize, gh: usize, seed: u32, terrain
     if let Some(t) = physical {
         for (r, _) in regions.iter().enumerate().filter(|(r, _)| blocky[*r]) {
             if let Some((x0, y0, side)) = t.yards[r] {
+                let side_wall = (side / 4).min(4);
+                let end_wall = (side / 3).min(6);
                 for y in 0..side {
                     for x in 0..side {
-                        if x >= 4 && x + 4 < side && y >= 6 && y + 6 < side {
+                        if x >= side_wall && x + side_wall < side && y >= end_wall && y + end_wall < side {
                             continue;
                         }
-                        if y + 6 >= side && x.abs_diff(side / 2) < 2 {
+                        if y + end_wall >= side && x.abs_diff(side / 2) < 2 {
                             continue;
                         }
                         let i = (y0 + y) * w + x0 + x;

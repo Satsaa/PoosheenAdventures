@@ -125,6 +125,7 @@ impl PlayableTerrain {
         let downstream = native.downstream();
         let biome: Vec<_> = ids.iter().map(|&id| types[id as usize].unwrap_or(BiomeId::Lake)).collect();
         let elev = native.elev();
+        let wall = native.wall();
         let cave_elev = cave_floor_under(&native.bed_levels(), w, h);
         // (the last column and row of screens can be cut short by the map edge)
         let mut area = vec![0i32; gw * gh];
@@ -202,7 +203,7 @@ impl PlayableTerrain {
         let mut square = vec![0usize; w * h];
         let mut best = vec![(0usize, 0usize); roots.len()];
         for (i, &r) in owner.iter().enumerate() {
-            if r < 0 {
+            if r < 0 || water[i] != DRY || wall[i] {
                 continue;
             }
             let mut size = 1;
@@ -220,10 +221,11 @@ impl PlayableTerrain {
         let yards = best
             .into_iter()
             .map(|(size, i)| {
-                if size < 23 {
+                // Leave an approach outside the walls and room for a courtyard.
+                if size < 12 {
                     return None;
                 }
-                let side = (size - 4).min(36);
+                let side = (size - 2).min(36);
                 Some((i % w + 1 - (size + side) / 2, i / w + 1 - (size + side) / 2, side))
             })
             .collect();
@@ -328,7 +330,7 @@ impl PlayableTerrain {
         Self {
             w,
             h,
-            wall: native.wall(),
+            wall,
             terrain_tiles: native.into_art(),
             names,
             island_routes,

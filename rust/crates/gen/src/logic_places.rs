@@ -209,9 +209,12 @@ pub(crate) fn built_places(lay: &Layout, built: &RefCell<Built>, ctx: &mut Ctx, 
         };
         // (best a region that is such a block all over; else one that has such a block somewhere, whose
         // yard is there and whose narrower parts are mostly wall)
-        let mut cands: Vec<RegionId> = regions.iter().copied().filter(|&r| fits(ctx, r, 4) && fat(r).0).collect();
+        // Native regions own individual tiles. The measured level yard already
+        // covers the footprint, even if it straddles several partial screens.
+        let min_screens = if ctx.landscape.is_some() { 1 } else { 4 };
+        let mut cands: Vec<RegionId> = regions.iter().copied().filter(|&r| fits(ctx, r, min_screens) && fat(r).0).collect();
         if cands.is_empty() {
-            cands = regions.iter().copied().filter(|&r| fits(ctx, r, 4) && fat(r).1).collect();
+            cands = regions.iter().copied().filter(|&r| fits(ctx, r, min_screens) && fat(r).1).collect();
         }
         castle = cands.iter().copied().find(|&r| lg.assign.get(&ctx.region(r).id).unwrap().iter().any(|&p| ctx.payloads[p].kind == PayloadKind::Sanctum));
         if castle.is_none() {
@@ -227,7 +230,18 @@ pub(crate) fn built_places(lay: &Layout, built: &RefCell<Built>, ctx: &mut Ctx, 
     let mut town: Option<RegionId> = None;
     if s.town {
         // near the start, and of the regions that are, the roomiest
-        let mut cands: Vec<RegionId> = regions.iter().copied().filter(|&r| fits(ctx, r, 4) && Some(r) != castle && ctx.region(r).elev <= 2.0 && ctx.region(r).biome != BiomeId::Lake).collect();
+        let mut cands: Vec<RegionId> = regions.iter().copied().filter(|&r| {
+            if Some(r) == castle || ctx.region(r).biome == BiomeId::Lake {
+                return false;
+            }
+            if ctx.landscape.is_some() {
+                // Houses occupy small local pads. An upland village can fit on
+                // a terrace even when the region spans several storeys.
+                fits(ctx, r, 2)
+            } else {
+                fits(ctx, r, 4) && ctx.region(r).elev <= 2.0
+            }
+        }).collect();
         if let Some(nearest) = cands.iter().map(|&r| tier(ctx, r)).min() {
             cands.retain(|&r| tier(ctx, r) <= nearest + 1);
         }
