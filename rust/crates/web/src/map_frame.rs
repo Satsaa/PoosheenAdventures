@@ -15,6 +15,12 @@ use render::util::{clamp, hex_rgb};
 use std::f64::consts::{PI, TAU};
 use wasm_bindgen::JsValue;
 
+/// A room in focus: how dark what lies outside it is laid over (0 none, 1 all of `ROOM_DIM_COL`), and
+/// how far (tiles) past the room's edge that dimming is centred and how softly it comes on.
+const ROOM_DIM: f64 = 0.55;
+const ROOM_DIM_COL: &str = "#090910";
+const ROOM_GROW: f64 = 1.0;
+const ROOM_SOFT: f64 = 0.6;
 
 /// `{ o, x, y, fog, done, a, act }` (o: index into the dimension's objects; act: (x, y) of its actor)
 pub(crate) struct Vis {
@@ -311,18 +317,26 @@ impl Inner {
         if let Some(room) = st.room_bounds() {
             let opacity = 1. - st.floor_reveal(st.cam.s);
             if opacity > 0. {
-                let x0 = st.sx(room.x as f64).clamp(0., st.w);
-                let x1 = st.sx((room.x + room.w) as f64).clamp(0., st.w);
-                let y0 = st.sy(room.y as f64).clamp(0., st.hh);
-                let y1 = st.sy((room.y + room.h) as f64).clamp(0., st.hh);
+                // focus on the room: what lies outside it (the walls and mass around it, the rest of the
+                // floor) stays drawn and lit, only dimmed, the dimming coming on softly past the room's
+                // edge so no line or rectangle shows where it starts
+                let soft = ROOM_SOFT * s;
+                let grow = ROOM_GROW * s;
+                let (x0, x1) = (st.sx(room.x as f64) - grow, st.sx((room.x + room.w) as f64) + grow);
+                let (y0, y1) = (st.sy(room.y as f64) - grow, st.sy((room.y + room.h) as f64) + grow);
+                let m = soft * 3.0;
                 ctx.save();
-                ctx.set_fill_style_str("#090910");
-                ctx.set_global_alpha(opacity);
+                ctx.set_filter(&format!("blur({}px)", soft * st.dpr));
+                ctx.set_fill_style_str(ROOM_DIM_COL);
+                ctx.set_global_alpha(opacity * ROOM_DIM);
                 ctx.begin_path();
-                ctx.rect(0., 0., st.w, y0);
-                ctx.rect(0., y1, st.w, st.hh - y1);
-                ctx.rect(0., y0, x0, y1 - y0);
-                ctx.rect(x1, y0, st.w - x1, y1 - y0);
+                ctx.rect(-m, -m, st.w + 2. * m, st.hh + 2. * m);
+                // the room's hole, wound the other way round
+                ctx.move_to(x0, y0);
+                ctx.line_to(x0, y1);
+                ctx.line_to(x1, y1);
+                ctx.line_to(x1, y0);
+                ctx.close_path();
                 ctx.fill();
                 ctx.restore();
             }
