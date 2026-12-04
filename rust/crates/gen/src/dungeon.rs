@@ -31,7 +31,7 @@ fn meta_place(kind: &str, dim: &str) -> HMeta {
 pub fn single_room(ctx: &mut Ctx, id: &str, name: &str, style: PlaceStyle, seed: u32) -> PlaceResult {
     let node = hnode(ctx, id, HKind::Place, name, seed, meta_place(style.name(), id));
     let loc = ctx.loc(&format!("{id}.r0"), name, id, id);
-    let room = RoomBP { cell: 0, loc: loc.clone(), objs: vec![], far: None, elev: None, dark: None };
+    let room = RoomBP { cell: 0, loc: loc.clone(), objs: vec![], far: None, elev: None, dark: None, name: String::new() };
     // (the one room is the place: it has no name of its own)
     let rn = hnode(ctx, &loc, HKind::Room, "", child_seed(seed, "r0"), meta_dim(id));
     ctx.node_mut(rn).locs.push(loc.clone());
@@ -240,7 +240,7 @@ pub fn build_dungeon(ctx: &mut Ctx, id: &str, name: &str, seed: u32, payload: PI
         let floor_part = if nf > 1 { format!(" {}", floor_name(f)) } else { String::new() };
         let lname = if rname.is_empty() { format!("{name}{floor_part}") } else { format!("{name}{floor_part}: {rname}") };
         let loc = ctx.loc(r, &lname, r, &dim_of(f));
-        let mut room = RoomBP { cell, loc: loc.clone(), objs: vec![], far: None, elev: None, dark: dark.get(r).cloned() };
+        let mut room = RoomBP { cell, loc: loc.clone(), objs: vec![], far: None, elev: None, dark: dark.get(r).cloned(), name: rname.into() };
         for &g in &got {
             let (it, gkind) = (ctx.payloads[g].provides[0].clone(), ctx.payloads[g].kind);
             let boss = gkind == PayloadKind::Boss;

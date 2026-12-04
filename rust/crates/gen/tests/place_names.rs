@@ -48,6 +48,12 @@ fn check(w: &World) -> (usize, usize) {
         let room = n.rsplit(": ").next().unwrap();
         assert!(["Entrance hall", "Boss lair", "Treasure vault", "Dark passage"].contains(&room), "{}: a dungeon room is named {n}", w.seed);
     }
+    // the map labels a dungeon room by its own name, and an ordinary room not at all
+    for d in w.dims.iter().filter(|d| d.is_dungeon_floor()) {
+        for r in &d.regions {
+            assert!(["", "Entrance hall", "Boss lair", "Treasure vault", "Dark passage"].contains(&r.name.as_str()), "{}: a room of {} is labelled {}", w.seed, d.name, r.name);
+        }
+    }
     (all.len(), named.len())
 }
 

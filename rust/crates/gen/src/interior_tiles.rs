@@ -256,7 +256,7 @@ fn realise_rooms(bp: &InteriorBP, seed: u32, logic: &RoomLogic, banned: &[Vec<Mo
         if let Some(lit_by) = &room.dark {
             b.dim.dark.get_or_insert_with(Vec::new).push(DarkRoom { room: ri, lit_by: lit_by.clone() });
         }
-        b.dim.regions.push(RegionInfo { id: room.loc.clone(), name: String::new(), biome: bp.style.name().into(), elev: e, x: ((rect.x0 + rect.x1) >> 1) as f64, y: ((rect.y0 + rect.y1) >> 1) as f64, color: "#888".into() });
+        b.dim.regions.push(RegionInfo { id: room.loc.clone(), name: room.name.clone(), biome: bp.style.name().into(), elev: e, x: ((rect.x0 + rect.x1) >> 1) as f64, y: ((rect.y0 + rect.y1) >> 1) as f64, color: "#888".into() });
         rects.push(rect);
     }
 

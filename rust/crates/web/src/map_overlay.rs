@@ -123,6 +123,10 @@ impl Inner {
         let mut placed: Vec<[f64; 4]> = Vec::new();
         for (ri, size) in order {
             let r = &d.regions[ri];
+            // (an ordinary room of an interior has no name of its own)
+            if r.name.is_empty() {
+                continue;
+            }
             let (x, y) = (st.sx(r.x + 0.5), st.sy(r.y + 0.5 - st.tile_elev_y(r.x, r.y)));
             if x < -200.0 || x > st.w + 200.0 || y < -50.0 || y > st.hh + 50.0 {
                 continue;

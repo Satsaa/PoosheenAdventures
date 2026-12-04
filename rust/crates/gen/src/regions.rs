@@ -242,7 +242,7 @@ pub fn tunnel(ctx: &mut Ctx, rng: &mut Rng, a: RegionId, b: RegionId, gate: &Gat
         ctx.node_mut(node).children.push(rn);
         let elev = if heights { (ea + ((eb - ea) * k as f64) / (n - 1) as f64 + 0.5).floor() + if k == 1 { hump } else { 0.0 } } else { 0.0 };
         let dark = (passage && k == 1).then(|| gate.req.clone());
-        rooms.push(RoomBP { cell: k, loc, objs: vec![], far: None, elev: Some(elev), dark });
+        rooms.push(RoomBP { cell: k, loc, objs: vec![], far: None, elev: Some(elev), dark, name: part });
     }
     let lava = molten(ctx, a) || molten(ctx, b);
     let mut interior = InteriorBP { heights: Some(heights), lava: Some(lava), ..InteriorBP::new(&id, &name, PlaceStyle::Cave, n, 1, rooms) };
