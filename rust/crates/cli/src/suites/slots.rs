@@ -3,7 +3,7 @@
 //! empty dead ends, dead-end regions, checks per world and the generator's attempts.
 
 use super::{fixed_num, generate, json_obj, per_seed, Log, Why};
-use indexmap::IndexSet;
+use indexmap::{IndexMap, IndexSet};
 use gen::cul_de_sacs;
 use pcore::types::{DimKind, HKind, HNode, ObjKind, PlaceStyle};
 use std::ops::Range;
@@ -27,6 +27,8 @@ struct Seed {
     empty_sacs: f64,
     /// holes on the outdoor maps that drop into an interior (`gen::grottos`)
     grottos: f64,
+    /// dead ends on the painted maps (`gen::dead_ends`), by area, shape and length
+    dead_ends: IndexMap<String, f64>,
 }
 
 /// the zones of every dungeon (one entry per dungeon) and of every region
@@ -45,7 +47,14 @@ fn zones(n: &HNode, dungeons: &mut Vec<IndexSet<String>>, regions: &mut IndexSet
 
 /// The two kinds of world measured: the suites' small defaults, and a larger world with bigger
 /// dungeons (fewer seeds), where pruning has more room to work.
-const KINDS: [(&str, &str, usize); 2] = [("small", "{}", 1), ("big", r#"{"worldW":12,"worldH":9,"regions":12,"dungeons":4,"dungeonRooms":20,"smallKeys":4}"#, 3)];
+const KINDS: [(&str, &str, usize); 3] = [
+    ("small", "{}", 1),
+    ("big", r#"{"worldW":12,"worldH":9,"regions":12,"dungeons":4,"dungeonRooms":20,"smallKeys":4}"#, 3),
+    ("full", FULL, 3),
+];
+
+/// The page's own defaults, where the suites' small defaults differ
+const FULL: &str = r#"{"worldW":15,"worldH":14,"tileWidth":176,"tileHeight":132,"regions":18,"underworldSize":53,"underworldRegions":10,"skySize":88,"dungeons":10,"sealMedallions":10,"dungeonRooms":26,"smallKeys":5,"dungeonLoops":0.5,"maxAttempts":47}"#;
 
 fn one(i: usize, settings: &serde_json::Value) -> Seed {
     let w = generate(&format!("slot{i}"), settings).unwrap_or_else(|e| panic!("slot{i}: {e}"));
@@ -80,6 +89,21 @@ fn one(i: usize, settings: &serde_json::Value) -> Seed {
             let inside = o.to.as_ref().is_some_and(|to| w.dims.iter().any(|d| d.id == to.dim && d.kind == DimKind::Interior));
             o.kind == ObjKind::Entrance && free && inside
         }).count() as f64,
+        dead_ends: {
+            let mut m = IndexMap::new();
+            for (k, e) in gen::dead_ends::of_world(&w.dims) {
+                let d = &w.dims[k];
+                let len = if e.len >= 6 { "long" } else { "short" };
+                // (the ground a natural cliff keeps open is counted apart: the lint lets it be)
+                if e.cliff {
+                    *m.entry(format!("{}/cliff", gen::dead_ends::area(d))).or_default() += 1.0;
+                    continue;
+                }
+                *m.entry(format!("{}/{:?}/{len}{}", gen::dead_ends::area(d), e.shape, if e.raised { "/raised" } else { "" })).or_default() += 1.0;
+                *m.entry(gen::dead_ends::area(d).to_owned()).or_default() += 1.0;
+            }
+            m
+        },
     }
 }
 
@@ -90,6 +114,8 @@ pub fn run(seeds: Range<usize>, log: &mut Log) {
         let n = picked.len() as f64;
         let mut t = Seed::default();
         let (mut bad, mut first) = (0, 0);
+        // dead ends left in worlds that passed (the `deadends` lint should have failed them)
+        let mut passed_ends = 0.0;
         let mut other = Why::default();
         for s in per_seed(0..picked.len(), |k| one(picked[k], &settings)) {
             t.attempts += s.attempts;
@@ -106,6 +132,12 @@ pub fn run(seeds: Range<usize>, log: &mut Log) {
             t.sacs += s.sacs;
             t.empty_sacs += s.empty_sacs;
             t.grottos += s.grottos;
+            if s.ok {
+                passed_ends += s.dead_ends.iter().filter(|(k, _)| !k.contains('/')).map(|(_, v)| v).sum::<f64>();
+            }
+            for (k, v) in s.dead_ends {
+                *t.dead_ends.entry(k).or_default() += v;
+            }
             for o in s.empty_other {
                 other.add(o);
             }
@@ -136,8 +168,12 @@ pub fn run(seeds: Range<usize>, log: &mut Log) {
                 ("grottosPerWorld", fixed_num(t.grottos / n, 2)),
             ])
         ));
-        // every dead end holds something, in every world (the `slots` lint, counted here too)
-        if empty > 0.0 || bad as f64 > n * 0.02 {
+        t.dead_ends.sort_keys();
+        let per_world: Vec<(&str, String)> = t.dead_ends.iter().map(|(k, v)| (k.as_str(), fixed_num(v / n, 2))).collect();
+        log.line(format!("DEADENDS {kind} {}", json_obj(&per_world)));
+        // every dead end holds something, in every world (the `slots` lint, counted here too), and
+        // no world that passed has a dead end on its maps (the `deadends` lint)
+        if empty > 0.0 || passed_ends > 0.0 || bad as f64 > n * 0.02 {
             log.fail();
         }
     }

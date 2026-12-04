@@ -151,6 +151,10 @@ fn main() {
         }
         return;
     }
+    if args.first().map(String::as_str) == Some("deadends") {
+        deadends(&args[1..]);
+        return;
+    }
     if args.first().map(String::as_str) == Some("depth") {
         depth(&args[1..]);
         return;
@@ -347,4 +351,29 @@ fn depth(args: &[String]) {
     }
     fs::write(out, img).expect("write the image");
     println!("{id}: lift {:.1}..{:.1} px ({:.2}..{:.2} levels)", dp.lo, dp.hi, dp.lo / shape::shape::LIFT_PX, dp.hi / shape::shape::LIFT_PX);
+}
+
+/// `cli deadends <seed> [<settings json> | small]`: how many attempts a world took, where each
+/// zone's camera stands, and every dead end its painted maps keep ([`gen::dead_ends::census`])
+fn deadends(args: &[String]) {
+    let seed = args.first().expect("a seed");
+    let small = args.get(1).is_some_and(|s| s == "small");
+    if small {
+        pcore::settings::use_small_defaults();
+    }
+    let settings: Value = args.get(1).filter(|s| !s.is_empty() && !small).map_or_else(|| Value::Object(Default::default()), |s| serde_json::from_str(s).expect("settings json"));
+    let w = gen::index::generate_world(seed, Some(&settings)).unwrap_or_else(|e| panic!("{seed}: {e}"));
+    println!("attempts {}", w.stats.attempts);
+    for l in &w.graph.locs {
+        println!("{} loc {} {}", l.id, l.x, l.y);
+    }
+    for d in &w.dims {
+        let found = gen::dead_ends::census(d, &|_| false);
+        for e in &found {
+            let z = d.zone[e.tip];
+            let loc = if z >= 0 { d.zone_loc[z as usize].clone() } else { String::new() };
+            let at = w.graph.locs.iter().find(|l| l.id == loc).map_or((0.0, 0.0), |l| (l.x, l.y));
+            println!("{} {:?} tip {} {} mouth {} {} len {} tiles {} {:?} raised {} loc {} anchor {} {} cliff {}", d.id, d.kind, e.tip % d.w, e.tip / d.w, e.mouth % d.w, e.mouth / d.w, e.len, e.tiles.len(), e.shape, e.raised, loc, at.0, at.1, e.cliff);
+        }
+    }
 }

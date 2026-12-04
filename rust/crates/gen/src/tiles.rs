@@ -57,6 +57,17 @@ impl Layers {
             (&l.dim, &l.barriers, &l.anchors)
         }
     }
+    /// [`Self::get_mut`], with the anchors to change too.
+    pub fn parts_mut(&mut self, k: usize) -> (&mut Dimension, &IndexMap<usize, String>, &mut IndexMap<usize, LocId>) {
+        if k < self.sts.len() {
+            let s = &mut self.sts[k];
+            (&mut s.dim, &s.barriers, &mut s.anchors)
+        } else {
+            let n = self.sts.len();
+            let l = &mut self.ins[k - n];
+            (&mut l.dim, &l.barriers, &mut l.anchors)
+        }
+    }
     pub fn get_mut(&mut self, k: usize) -> (&mut Dimension, &IndexMap<usize, String>, &IndexMap<usize, LocId>) {
         if k < self.sts.len() {
             let s = &mut self.sts[k];
@@ -202,17 +213,23 @@ pub(crate) fn realise_placement(bp: &mut Blueprint, seed: u32, placement: u32, c
         finish_tree(tree, &mut bp.ctx);
     }
     trace("water", || CV::Obj(vec![("layers".into(), layers_cv(&layers)), ("wet".into(), CV::Arr(wet.iter().map(|s| CV::Str(s.clone())).collect()))]));
-    // props and walls get what the tile table says they need (the checker then confirms it)
+    // no walkable ground leads off to nothing: dead ends close, before the walls settle around
+    // them; props and walls then get what the tile table says they need (the checker confirms it)
     for k in 0..layers.len() {
         let terrain = layers.sts.get(k).is_some_and(|st| st.terrain.is_some());
-        let (dim, barriers, anchors) = layers.get_mut(k);
-        let keep = |i: usize| barriers.contains_key(&i) || anchors.contains_key(&i);
+        let since = settled.get(k).and_then(Option::as_ref);
+        let (dim, barriers, anchors) = layers.parts_mut(k);
         let gate = |i: usize| barriers.contains_key(&i);
+        crate::dead_ends::close(dim, &gate, anchors, !terrain);
         if terrain {
             crate::terrain_routes::finish(dim);
             crate::settle::settle_props(dim);
         } else {
-            settle_tiles(dim, &keep, &gate, settled.get(k).and_then(Option::as_ref));
+            settle_tiles(dim, &|i| gate(i) || anchors.contains_key(&i), &gate, since);
+            // (walls settled round what closed can leave a corner of floor that leads nowhere)
+            if crate::dead_ends::close(dim, &gate, anchors, true) > 0 {
+                settle_tiles(dim, &|i| gate(i) || anchors.contains_key(&i), &gate, since);
+            }
         }
     }
     // the logic gets what the moves on the finished maps allow

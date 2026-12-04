@@ -539,6 +539,30 @@ pub(crate) fn finish(dim: &mut pcore::types::Dimension) {
     }
 }
 
+/// Whether tile `i` of a `w` x `h` map stands beside another region (`other`) and every tile of it
+/// around `i` is solid cliff face (`cliff`): that cliff alone parts the two. (Never at the map edge.)
+pub(crate) fn faces_only_cliff(w: usize, h: usize, i: usize, other: impl Fn(usize) -> bool, cliff: impl Fn(usize) -> bool) -> bool {
+    let (x, y) = ((i % w) as i64, (i / w) as i64);
+    let mut any = false;
+    for dy in -1..=1i64 {
+        for dx in -1..=1i64 {
+            let (nx, ny) = (x + dx, y + dy);
+            if nx < 0 || ny < 0 || nx >= w as i64 || ny >= h as i64 {
+                return false;
+            }
+            let j = (ny * w as i64 + nx) as usize;
+            if !other(j) {
+                continue;
+            }
+            if !cliff(j) {
+                return false;
+            }
+            any = true;
+        }
+    }
+    any
+}
+
 /// A rim tile that only separates its region from another region's natural cliff (the next tiles of
 /// that region all around it are solid cliff face) is a second barrier beside one that already
 /// stops walkers: open it as plain ground of its region. Only where the open ground of its own region
@@ -567,25 +591,7 @@ pub(crate) fn open_cliff_rims(st: &mut ST) -> usize {
         {
             return false;
         }
-        let (x, y) = ((i % w) as i64, (i / w) as i64);
-        let mut cliff = false;
-        for dy in -1..=1i64 {
-            for dx in -1..=1i64 {
-                let (nx, ny) = (x + dx, y + dy);
-                if nx < 0 || ny < 0 || nx >= w as i64 || ny >= h as i64 {
-                    return false;
-                }
-                let j = (ny * w as i64 + nx) as usize;
-                if st.owner[j] == r {
-                    continue;
-                }
-                if !wall[j] || st.dim.solid[j] == 0 || tile(st.dim.ground[j]).liquid || st.river[j] != 0 {
-                    return false;
-                }
-                cliff = true;
-            }
-        }
-        cliff
+        faces_only_cliff(w, h, i, |j| st.owner[j] != r, |j| wall[j] && st.dim.solid[j] != 0 && !tile(st.dim.ground[j]).liquid && st.river[j] == 0)
     };
     let mut opened = 0;
     let mut todo: Vec<usize> = (0..n).filter(|&i| redundant(st, i)).collect();
