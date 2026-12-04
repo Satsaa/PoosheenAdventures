@@ -192,9 +192,9 @@ impl<S: FrameSources> LitRenderer<S> {
         dim.id().to_owned()
     }
 
-    /// Upload the per-tile fog / fresh mask (R = fogged, or half for a dark chamber whose light is
-    /// not owned, drawn pitch black; G = fresh).
-    pub fn set_mask(&mut self, dim: &S::Dim, meta: DimMetaIn, fogged: &dyn Fn(usize) -> bool, fresh: &dyn Fn(usize) -> bool, dark: &dyn Fn(usize) -> bool) {
+    /// Upload the per-tile fog / fresh mask (R = fogged; or, on the floor of a dark chamber whose
+    /// light is not owned, how dark it is (0..1) as 16..128; G = fresh).
+    pub fn set_mask(&mut self, dim: &S::Dim, meta: DimMetaIn, fogged: &dyn Fn(usize) -> bool, fresh: &dyn Fn(usize) -> bool, dark: &dyn Fn(usize) -> f32) {
         self.poll();
         if self.lost() {
             return;
@@ -204,8 +204,9 @@ impl<S: FrameSources> LitRenderer<S> {
         let m = &mut d.mask_data;
         let n = (dim.w() * dim.h()) as usize;
         for i in 0..n {
-            m[i * 4] = if dark(i) { 128 } else if fogged(i) { 255 } else { 0 };
-            m[i * 4 + 1] = if fresh(i) && !dark(i) { 255 } else { 0 };
+            let k = dark(i).clamp(0.0, 1.0);
+            m[i * 4] = if k > 0.0 { 16 + (k * 112.0).round() as u8 } else if fogged(i) { 255 } else { 0 };
+            m[i * 4 + 1] = if fresh(i) && k == 0.0 { 255 } else { 0 };
         }
         let gl = &self.gl;
         gl.bind_texture(Gl::TEXTURE_2D, Some(&d.mask));

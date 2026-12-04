@@ -218,7 +218,8 @@ pub fn torch_at(dim: &Dimension, x: usize, y: usize) -> bool {
     let (w, h) = (dim.w, dim.h);
     let i = y * w + x;
     let g = &dim.ground;
-    dim.kind == DimKind::Interior && is_wall_g(g[i]) && y + 1 < h && !is_wall_g(g[i + w]) && g[i + w] != T::VOID && dim.solid[i + w] == 0 && (x * 7 + y * 3).is_multiple_of(5)
+    // (a dark passage has no torches: it is lit only by the light the player brings)
+    dim.kind == DimKind::Interior && is_wall_g(g[i]) && y + 1 < h && !is_wall_g(g[i + w]) && g[i + w] != T::VOID && dim.solid[i + w] == 0 && dim.dark_at(i + w).is_none() && (x * 7 + y * 3).is_multiple_of(5)
         && !dim.objects.iter().any(|o| o.x == x as f64 && (o.y == y as f64 || o.y == (y + 1) as f64) && dim.wall_door(o).is_some())
 }
 

@@ -107,6 +107,24 @@ vec2 flowSample(ivec2 cell) {
   if ((int(mask.a * 255.0 + 0.5) & 15) != 3) return vec2(0);
   return flowVector(int(mask.b * 255.0 + 0.5) & 15);
 }
+// How dark a tile of an unlit chamber's floor is (mask R 16..128 as 0..1); -1 off such a floor.
+float darkOf(ivec2 cell) {
+  ivec2 hi = textureSize(uMask, 0) - 1;
+  float r = texelFetch(uMask, clamp(cell, ivec2(0), hi), 0).r * 255.0;
+  return (r > 8.0 && r < 160.0) ? clamp((r - 16.0) / 112.0, 0.0, 1.0) : -1.0;
+}
+// The dark at the point q of the floor of tile `own`, blended across the floor in world space (a
+// neighbouring tile that is not dark floor, a wall or another chamber, counts as this one), so
+// the light falling in at a doorway fades along the floor without tile edges, and stops at walls.
+float darkAt(ivec2 own, vec2 q) {
+  float self = darkOf(own);
+  if (self < 0.0) return 0.0;
+  ivec2 cell = ivec2(floor(q - 0.5));
+  vec2 f = smoothstep(vec2(0), vec2(1), fract(q - 0.5));
+  vec4 k = vec4(darkOf(cell), darkOf(cell + ivec2(1, 0)), darkOf(cell + ivec2(0, 1)), darkOf(cell + ivec2(1, 1)));
+  k = mix(k, vec4(self), step(k, vec4(-0.5)));
+  return mix(mix(k.x, k.y, f.x), mix(k.z, k.w, f.x), f.y);
+}
 vec2 waterVelocity(vec2 q) {
   ivec2 cell = ivec2(floor(q - 0.5));
   vec2 f = smoothstep(vec2(0), vec2(1), fract(q - 0.5));
@@ -282,7 +300,7 @@ void main() {
         float dim2 = mix(1.0, 0.45, 1.0 - exp(-outD / 14.0));
         bg = la * dim2 * (mix(uAmbBot, uAmbTop, ln.z * 0.5 + 0.5) * uAmbK + uKeyCol * uSunK * toon(max(dot(ln, uKeyDir), 0.0)));
       }
-      if (em.r > 0.75) {   // (fogged; 0.5 marks a dark chamber)
+      if (em.r > 0.75) {   // (fogged; less marks a dark chamber's floor)
         float l = dot(bg, vec3(0.3, 0.59, 0.11));
         bg = mix(bg * (1.0 - uFogDark), vec3(l) * uFogTint * (1.0 - uFogDark) * 1.6, uFogDesat);
       }
@@ -321,13 +339,15 @@ void main() {
   tb.z &= 63;   // (the two high bits mark wall faces and fixtures, for the caster map)
   ivec2 tile = ivec2(tb.x + (tb.z & 15) * 256, tb.y + (tb.z >> 4) * 256);
   vec4 M = texelFetch(uMask, tile, 0);
-  // R: 1 = fogged (unreachable), 0.5 = a dark chamber whose light is not owned (pitch black)
-  float fog = step(0.75, M.r), dark = step(0.25, M.r) - fog, fresh = M.g;
+  // R: 1 = fogged (unreachable); 16..128 of 255 = the floor of a chamber whose light is not owned
+  // (see darkAt)
+  float fog = step(0.75, M.r), fresh = M.g;
   if (face) mat = matRaw & 15;   // (a wall face keeps how far it is from its foot in the bits above)
   // The map is a flat grid: a pixel of ground is where it is drawn. What stands on the ground is
   // drawn higher up the screen by its height above that ground (hp); h is its height in the world.
   float hp = face ? 0.0 : Tt.a * 255.0 / 40.0;
   vec3 P = vec3(X, Ys + hp, h);
+  float dark = face ? 0.0 : darkAt(tile, P.xy);
   float t = uTime * uMotion * uWaterK;
   int curtainDir = mat == 7 ? int(E.g * 255.0 + 0.5) : 0;
   bool curtain = curtainDir >= 1 && curtainDir <= 4;

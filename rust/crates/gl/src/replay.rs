@@ -211,7 +211,7 @@ impl<S: ReplaySources> Replay<S> {
                 let m = MaskArgs::from_cv(&args)?;
                 let dim = self.dims.get(&m.dim).ok_or("unknown dim")?;
                 let meta = self.metas.get(&m.meta).ok_or("unknown meta")?;
-                r.set_mask(dim, DimMetaIn { ve: &meta.ve, void_elev: meta.void_elev }, &|i| m.fog[i] != 0, &|i| m.fresh[i] != 0, &|_| false);
+                r.set_mask(dim, DimMetaIn { ve: &meta.ve, void_elev: meta.void_elev }, &|i| m.fog[i] != 0, &|i| m.fresh[i] != 0, &|_| 0.0);
                 Ok(())
             }
             "render" => {
