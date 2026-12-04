@@ -98,9 +98,15 @@ pub fn bake_atlas(scale: f64) -> AssetSheet {
     sheet
 }
 
-/// One frame of `stairs:{biome}` (see [`atlas_pieces`]).
-fn stair_frame(biome: content::BiomeId, frame: usize, scale: f64) -> Sprite {
-    let material = content::stairs::finish(biome);
+/// The finish of steps cut into ground `g`'s face: its own colour ramp.
+fn stair_finish(g: u8) -> content::stairs::Finish {
+    let ramp: Vec<[u8; 3]> = crate::ground::ground_ramp(g).iter().map(|&c| crate::sdf::rgb(c).map(|v| v.round().clamp(0., 255.) as u8)).collect();
+    content::stairs::of_ramp(&ramp)
+}
+
+/// One frame of `stairs:{g}` (see [`atlas_pieces`]), for steps cut into ground `g`'s face.
+fn stair_frame(g: u8, frame: usize, scale: f64) -> Sprite {
+    let material = stair_finish(g);
     let (east_west, rails) = (frame >= 4, frame % 4);
     let side = (16. * scale) as usize;
     let mut s = Sprite::new(side, side, 0., 0.);
@@ -122,6 +128,39 @@ fn stair_frame(biome: content::BiomeId, frame: usize, scale: f64) -> Sprite {
     s
 }
 
+/// `stairs-end:{g}:{dir}:{end}`: the mark of a flight's end along its edge `dir` (0 N, 1 E,
+/// 2 S, 3 W), laid over the step: `end` 0 the lip of its top step (the landing's edge), 1 the
+/// foot of its bottom step. Clear elsewhere.
+fn stair_end(g: u8, dir: usize, end: usize, scale: f64) -> Sprite {
+    let material = stair_finish(g);
+    let side = (16. * scale) as usize;
+    let mut s = Sprite::new(side, side, 0., 0.);
+    for y in 0..side {
+        for x in 0..side {
+            let (u, v) = ((x as f64 + 0.5) / scale, (y as f64 + 0.5) / scale);
+            // (in from the edge, and along it, in design pixels)
+            let (inward, along) = match dir {
+                0 => (v, u),
+                1 => (16. - u, v),
+                2 => (16. - v, u),
+                _ => (u, v),
+            };
+            if inward >= 3. {
+                continue;
+            }
+            let grain = (model::hash_n(x as f64, y as f64, 29.) - 0.5) * 5.;
+            let rgb = if end == 0 { material.nosing(inward / 3., along, grain) } else { material.footing(inward / 3., along, grain) };
+            s.set(x, y, rgb.map(f64::from), 0., 0., 1., 0., None, model::MAT::DIFFUSE);
+        }
+    }
+    s
+}
+
+/// Grounds whose face a flight of steps can be cut into: those with a face of their own.
+pub fn stair_grounds() -> Vec<u8> {
+    GROUND_IDS.iter().copied().filter(|&g| tile(g).face_ground.is_none()).collect()
+}
+
 /// one sprite of the terrain's sheet: its key, and what bakes it
 pub type Piece = (String, Box<dyn FnOnce() -> Sprite>);
 
@@ -140,12 +179,18 @@ pub fn atlas_pieces(scale: f64) -> Vec<Piece> {
             }
         }
     }
-    // A biome's steps, eight frames: climbing north-south (0..4) or east-west (4..8), each
-    // with a parapet on neither, the first, the second or both long sides (west/east for
-    // north-south, north/south for east-west). Frame 0 also dresses the steps' faces.
-    for &biome in content::BiomeId::ALL {
+    // Steps cut into a ground's face, eight frames: climbing north-south (0..4) or east-west
+    // (4..8), each with a parapet on neither, the first, the second or both long sides
+    // (west/east for north-south, north/south for east-west). Frame 0 also dresses the steps'
+    // faces. And the marks of a flight's top and bottom ends along each edge.
+    for g in stair_grounds() {
         for frame in 0..8 {
-            put(format!("stairs:{}", biome.name()), Box::new(move || stair_frame(biome, frame, scale)));
+            put(format!("stairs:{g}"), Box::new(move || stair_frame(g, frame, scale)));
+        }
+        for dir in 0..4 {
+            for end in 0..2 {
+                put(format!("stairs-end:{g}:{dir}:{end}"), Box::new(move || stair_end(g, dir, end, scale)));
+            }
         }
     }
     for (name, dir) in crate::doorway::FACINGS {

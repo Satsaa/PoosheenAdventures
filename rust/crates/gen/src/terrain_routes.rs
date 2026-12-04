@@ -485,6 +485,7 @@ pub(crate) fn shape_routes(st: &mut ST) {
         let (ax, ay) = ((a % w) as isize, (a / w) as isize);
         for (dx, dy) in [(1isize, 0isize), (0, 1), (-1, 0), (0, -1)] {
             let mut run = Vec::new();
+            let mut along = false;
             let mut k = 1;
             let end = loop {
                 let (x, y) = (ax + dx * k, ay + dy * k);
@@ -498,10 +499,9 @@ pub(crate) fn shape_routes(st: &mut ST) {
                 if label[t] != usize::MAX {
                     break Some(t);
                 }
-                // (never along a straight face: a flight climbs its wall, it is not laid along it)
-                if axes[t] & if dx != 0 { 2 } else { 1 } != 0 {
-                    break None;
-                }
+                // (along a straight face only where nothing else joins the two: a flight climbs
+                // its wall, it is not laid along it, unless a turning way is all there is)
+                along |= axes[t] & if dx != 0 { 2 } else { 1 } != 0;
                 run.push(t);
                 k += 1;
             };
@@ -510,15 +510,17 @@ pub(crate) fn shape_routes(st: &mut ST) {
                 // (a run up a straight face turned its way first; through a corner or a diagonal
                 // face only where no such run joins the two)
                 let square = run.iter().all(|&t| facing[t].is_some_and(|(fx, fy)| (fx as isize).abs() == dx.abs() && (fy as isize).abs() == dy.abs()));
-                crossings.push((!square, run.len(), a, b, (dx, dy), run));
+                crossings.push((along, !square, run.len(), a, b, (dx, dy), run));
             }
         }
     }
     crossings.sort_unstable();
     // (per face tile cut into steps: the way its flight climbs)
     let mut stairs: Vec<Option<(i32, i32)>> = vec![None; n];
+    // (per step: a landing where a way turns from one flight into the next)
+    let mut landings = vec![false; n];
     let mut chains = Vec::new();
-    for (_, _, i, j, (dx, dy), run) in crossings {
+    for (_, _, _, i, j, (dx, dy), run) in crossings {
         let a = root(&mut groups, label[i]);
         let b = root(&mut groups, label[j]);
         if a == b {
@@ -551,37 +553,57 @@ pub(crate) fn shape_routes(st: &mut ST) {
     // Two landings of one region that no straight run joins are still joined, along the
     // shortest way across the faces between them (each step climbing the way its own face
     // slopes), so no ground the region owns is cut off by the faces closing around it.
+    // (the way with the fewest turns first: each turn is a corner where two flights meet, so a
+    // turn costs as much as a few more steps straight on)
+    const TURN: usize = 4;
     let mut reach = label.clone();
     let mut prev = vec![usize::MAX; n];
-    let mut dist = vec![0usize; n];
-    let mut queue: Vec<usize> = (0..n).filter(|&i| label[i] != usize::MAX).collect();
+    let mut dist = vec![usize::MAX; n];
+    let mut heading = vec![usize::MAX; n];
+    let mut heap = std::collections::BinaryHeap::new();
+    for i in (0..n).filter(|&i| label[i] != usize::MAX) {
+        dist[i] = 0;
+        heap.push(std::cmp::Reverse((0usize, i)));
+    }
+    let way = |i: usize, j: usize| if j == i + 1 { 1 } else if j + 1 == i { 3 } else if j > i { 2 } else { 0 };
+    let mut done = vec![false; n];
     let mut bends = Vec::new();
-    let mut cursor = 0;
-    while cursor < queue.len() {
-        let i = queue[cursor];
-        cursor += 1;
+    while let Some(std::cmp::Reverse((d, i))) = heap.pop() {
+        if done[i] {
+            continue;
+        }
+        done[i] = true;
         for j in neighbors(i, w, n) {
             if !passable(j) || st.owner[j] != st.owner[i] {
                 continue;
             }
-            if reach[j] == usize::MAX {
+            let dir = way(i, j);
+            let cost = d + 1 + if heading[i] != usize::MAX && heading[i] != dir { TURN } else { 0 };
+            if done[j] {
+                if reach[j] != reach[i] {
+                    // (on into j's way back: straight on where j was entered heading this way)
+                    let meet = if heading[j] != usize::MAX && (heading[j] + 2) % 4 != dir { TURN } else { 0 };
+                    bends.push((cost + dist[j] + meet, i.min(j), i.max(j)));
+                }
+                continue;
+            }
+            if cost < dist[j] {
+                dist[j] = cost;
                 reach[j] = reach[i];
                 prev[j] = i;
-                dist[j] = dist[i] + 1;
-                queue.push(j);
-            } else if reach[j] != reach[i] && i < j {
-                bends.push((dist[i] + dist[j], i, j));
+                heading[j] = dir;
+                heap.push(std::cmp::Reverse((cost, j)));
             }
         }
     }
     bends.sort_unstable();
+    bends.dedup();
     for (_, i, j) in bends {
         let a = root(&mut groups, reach[i]);
         let b = root(&mut groups, reach[j]);
         if a == b {
             continue;
         }
-        groups[b] = a;
         let mut chain = Vec::new();
         for (k, mut t) in [i, j].into_iter().enumerate() {
             if k == 1 {
@@ -600,6 +622,8 @@ pub(crate) fn shape_routes(st: &mut ST) {
         let (lo, hi) = (chain[0], chain[chain.len() - 1]);
         let step = |a: usize, b: usize| ((b % w) as i32 - (a % w) as i32, (b / w) as i32 - (a / w) as i32);
         let leg_of = |k: usize| if k > 0 { step(chain[k - 1], chain[k]) } else { step(chain[0], chain[1]) };
+        let mut legs = Vec::new();
+        let mut corners = Vec::new();
         let mut k = 0;
         while k < chain.len() {
             let d = leg_of(k);
@@ -607,16 +631,39 @@ pub(crate) fn shape_routes(st: &mut ST) {
             while end < chain.len() && leg_of(end) == d {
                 end += 1;
             }
-            let leg = &chain[k..end];
-            let along: i32 = leg.iter().map(|&t| slope[t].0 * d.0 + slope[t].1 * d.1).sum();
+            // (where the way turns on, its corner is a landing between the two flights)
+            let turns = end < chain.len() && face[chain[end - 1]] && stairs[chain[end - 1]].is_none();
+            let flight_end = if turns { end - 1 } else { end };
+            let leg: Vec<usize> = chain[k..flight_end].iter().copied().filter(|&t| face[t] && stairs[t].is_none()).collect();
+            let along: i32 = leg.iter().chain(&chain[flight_end..end]).map(|&t| slope[t].0 * d.0 + slope[t].1 * d.1).sum();
             let up = if along > 0 || (along == 0 && dim.elev[hi] >= dim.elev[lo]) { d } else { (-d.0, -d.1) };
-            for &t in leg {
-                if face[t] && stairs[t].is_none() {
-                    stairs[t] = Some(up);
-                }
+            if !leg.is_empty() {
+                legs.push((leg, d, up));
+            }
+            if turns {
+                corners.push((chain[end - 1], up));
             }
             k = end;
         }
+        // (and like any flight keeps every flight a rectangle: where a leg would not, the next
+        // way between the two is tried)
+        let mut laid = stairs.clone();
+        let mut fits = true;
+        for (leg, d, up) in &legs {
+            fits &= beside_fits(&laid, w, h, leg, (d.0 as isize, d.1 as isize), *up);
+            for &t in leg {
+                laid[t] = Some(*up);
+            }
+        }
+        if !fits {
+            continue;
+        }
+        for (t, up) in corners {
+            laid[t] = Some(up);
+            landings[t] = true;
+        }
+        groups[b] = a;
+        stairs = laid;
     }
     for chain in &chains {
         widen_crossing(st, &face, &facing, &terminal, &label, chain, &mut stairs);
@@ -637,7 +684,7 @@ pub(crate) fn shape_routes(st: &mut ST) {
     // (the native art learns the way each flight climbs; `finish` keeps it)
     if let (Some(_), Some(bytes)) = (&st.wall, dim.terrain_tiles.as_deref()) {
         let mut layer = pterrain::art::Layer::decode(bytes).expect("generated native terrain");
-        layer.set_flights(&stairs);
+        layer.set_flights(&stairs, &landings);
         dim.terrain_tiles = Some(canon::U8a(layer.encode()));
     }
     if st.wall.is_none() {
@@ -747,7 +794,8 @@ pub(crate) fn finish(dim: &mut pcore::types::Dimension) {
                 flights[k] = Some(side);
             }
         }
-        l.set_flights(&flights);
+        let landings: Vec<bool> = (0..n).map(|i| laid[i].is_some() && l.is_landing(i)).collect();
+        l.set_flights(&flights, &landings);
         dim.terrain_tiles = Some(canon::U8a(l.encode()));
     }
     if let Some(mut cuts) = dim.cut.take() {

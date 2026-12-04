@@ -1,6 +1,4 @@
 //! Materials for steps cut into terrain and for freestanding stair flights.
-use crate::BiomeId;
-
 pub struct Finish {
     top: [u8; 3],
     riser: [u8; 3],
@@ -21,129 +19,16 @@ pub fn cut_rock(rock: [u8; 3]) -> Finish {
     }
 }
 
-pub fn finish(biome: BiomeId) -> Finish {
-    use BiomeId::*;
-    match biome {
-        Plains => Finish {
-            top: [165, 151, 110],
-            riser: [102, 91, 67],
-            timber: false,
-            block: 8.,
-        },
-        Forest => Finish {
-            top: [155, 123, 80],
-            riser: [89, 68, 46],
-            timber: true,
-            block: 16.,
-        },
-        Mountain => Finish {
-            top: [151, 152, 151],
-            riser: [86, 88, 94],
-            timber: false,
-            block: 8.,
-        },
-        Lake => Finish {
-            top: [143, 142, 106],
-            riser: [83, 87, 67],
-            timber: true,
-            block: 16.,
-        },
-        Desert => Finish {
-            top: [215, 177, 115],
-            riser: [146, 104, 68],
-            timber: false,
-            block: 16.,
-        },
-        Snow => Finish {
-            top: [212, 224, 225],
-            riser: [116, 140, 153],
-            timber: false,
-            block: 8.,
-        },
-        Badlands => Finish {
-            top: [191, 131, 98],
-            riser: [122, 76, 63],
-            timber: false,
-            block: 8.,
-        },
-        Beach => Finish {
-            top: [209, 195, 155],
-            riser: [148, 129, 97],
-            timber: false,
-            block: 16.,
-        },
-        Cavern => Finish {
-            top: [146, 132, 142],
-            riser: [79, 70, 83],
-            timber: false,
-            block: 8.,
-        },
-        Flooded => Finish {
-            top: [126, 149, 139],
-            riser: [69, 89, 87],
-            timber: true,
-            block: 16.,
-        },
-        Crystal => Finish {
-            top: [171, 157, 196],
-            riser: [97, 83, 125],
-            timber: false,
-            block: 8.,
-        },
-        Magma => Finish {
-            top: [135, 105, 98],
-            riser: [74, 62, 69],
-            timber: false,
-            block: 8.,
-        },
-        Castle => Finish {
-            top: [165, 157, 174],
-            riser: [92, 84, 106],
-            timber: false,
-            block: 8.,
-        },
-        Town => Finish {
-            top: [178, 149, 119],
-            riser: [110, 89, 72],
-            timber: false,
-            block: 8.,
-        },
-        Sky => Finish {
-            top: [213, 221, 238],
-            riser: [132, 149, 178],
-            timber: false,
-            block: 16.,
-        },
-        River => Finish {
-            top: [161, 145, 111],
-            riser: [94, 82, 62],
-            timber: true,
-            block: 16.,
-        },
-        Ocean => Finish {
-            top: [164, 154, 131],
-            riser: [96, 91, 79],
-            timber: true,
-            block: 16.,
-        },
-        Range => Finish {
-            top: [159, 148, 140],
-            riser: [85, 79, 80],
-            timber: false,
-            block: 8.,
-        },
-        Thicket => Finish {
-            top: [128, 107, 73],
-            riser: [73, 61, 44],
-            timber: true,
-            block: 16.,
-        },
-        Wastes => Finish {
-            top: [169, 136, 104],
-            riser: [99, 79, 65],
-            timber: false,
-            block: 8.,
-        },
+/// Steps cut into a ground's own face (a dungeon's walls, a cave's ledges, a built wall), in
+/// that ground's colour ramp (`TileDef::ramp`, dark to light): the treads its lit end, the
+/// risers and the parapets' edges its dark end, so a flight is of the wall set it climbs.
+pub fn of_ramp(ramp: &[[u8; 3]]) -> Finish {
+    let last = ramp.len().saturating_sub(1);
+    Finish {
+        top: ramp[last.saturating_sub(1).max(last.min(1))],
+        riser: ramp[last.min(1)],
+        timber: false,
+        block: 8.,
     }
 }
 
@@ -178,6 +63,14 @@ impl Finish {
     /// The foot of a flight's first step: `t` from the ground's edge (0) inward (1).
     pub fn footing(&self, t: f64, _across: f64, grain: f64) -> [u8; 3] {
         shade(self.riser, if t < 0.5 { -36. } else { -14. } + grain)
+    }
+
+    /// A landing's paving, `x` and `y` in design pixels: the treads' stone laid level, in
+    /// blocks.
+    pub fn paving(&self, x: f64, y: f64, grain: f64) -> [u8; 3] {
+        let course = (y / (self.block * 0.5)).floor();
+        let joint = (x + course * self.block * 0.5).rem_euclid(self.block) < 0.62 || y.rem_euclid(self.block * 0.5) < 0.62;
+        shade(self.top, if joint { -20. } else { 4. } + grain)
     }
 
     /// Across and up in design pixels, so a wide flight has continuous treads.

@@ -20,7 +20,7 @@ pub fn piece_keys(piece: Piece, g: u8) -> Vec<String> {
     let face = format!("wall:{}", tile(g).face_ground.unwrap_or(g));
     match piece {
         Piece::WallFace => vec![face],
-        Piece::StairFace => content::BiomeId::ALL.iter().map(|b| format!("stairs:{}", b.name())).collect(),
+        Piece::StairFace => bake::index::stair_grounds().into_iter().flat_map(|f| std::iter::once(format!("stairs:{f}")).chain((0..8).map(move |k| format!("stairs-end:{f}:{}:{}", k / 2, k % 2)))).collect(),
         Piece::Rims => (0..4).flat_map(|c| [format!("w:{g}:oc{c}"), format!("w:{g}:ic{c}")]).collect(),
         Piece::CloudEdge => vec![CLOUD_EDGE.into(), CLOUD_RIM.into()],
         Piece::PitFace => vec![pit_key(g), pit_side_key(g)],

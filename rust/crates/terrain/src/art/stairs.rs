@@ -25,6 +25,9 @@ pub const RAIL_RIGHT: u8 = 2;
 pub const TOP: u8 = 4;
 /// The flight's first step is on this tile.
 pub const BOTTOM: u8 = 8;
+/// A landing, where a way turns from one flight into the next: paved level, with a parapet
+/// along each side (the four bits above, then north, east, south and west) that no step meets.
+pub const LANDING: u8 = 16;
 
 /// The parapet's width and the end steps' lip, in design pixels of a 16 px tile.
 const RAIL: f64 = 2.5;
@@ -35,7 +38,12 @@ impl Layer {
     /// through (old saves only marked the footprint), and lay it with [`Layer::set_flights`].
     pub fn apply_stairs(&mut self, stairs: &[bool]) {
         let flights = self.fit_flights(stairs);
-        self.set_flights(&flights);
+        self.set_flights(&flights, &vec![false; flights.len()]);
+    }
+
+    /// Whether tile `i` is a landing between two flights ([`LANDING`]).
+    pub fn is_landing(&self, i: usize) -> bool {
+        self.recipe(self.tile_id(i)).flight_edges & LANDING != 0
     }
 
     /// [`Layer::apply_stairs`]'s ways up, without laying them.
@@ -105,15 +113,39 @@ impl Layer {
     /// Lay flights of steps: per tile, the way its flight climbs (north, east, south or
     /// west), or `None`. Tiles of one flight are the 4-connected tiles climbing the same way;
     /// each learns which of its sides are the flight's edges, for its parapets and end steps.
-    pub fn set_flights(&mut self, flights: &[Option<(i32, i32)>]) {
+    /// `landings`: the tiles of `flights` that are landings where a way turns (their way up is
+    /// the flight's they are reached from). Two flights never meet in an L or head-on: a step
+    /// with a step climbing another way beside or before it is a landing too.
+    pub fn set_flights(&mut self, flights: &[Option<(i32, i32)>], landings: &[bool]) {
         assert_eq!(flights.len(), self.ids.len());
+        assert_eq!(landings.len(), self.ids.len());
         let (w, h) = (self.w as i64, self.h as i64);
+        let inside = |x: i64, y: i64| x >= 0 && y >= 0 && x < w && y < h;
+        let mut landings = landings.to_vec();
+        for i in 0..flights.len() {
+            let Some((ux, uy)) = flights[i].filter(|_| !landings[i]) else { continue };
+            let (x, y) = (i as i64 % w, i as i64 / w);
+            landings[i] = [(0, -1), (1, 0), (0, 1), (-1, 0)].into_iter().any(|(dx, dy)| {
+                let j = ((y + dy) * w + x + dx) as usize;
+                inside(x + dx, y + dy) && !landings[j] && flights[j].is_some_and(|v| v != (ux, uy))
+            });
+        }
+        let landings = &landings[..];
         let same = |x: i64, y: i64, up: (i32, i32)| {
-            x >= 0 && y >= 0 && x < w && y < h && flights[(y * w + x) as usize] == Some(up)
+            inside(x, y) && flights[(y * w + x) as usize] == Some(up) && !landings[(y * w + x) as usize]
         };
         let mut changed = HashMap::new();
         for (i, &flight) in flights.iter().enumerate() {
-            let edges = flight.map_or(0, |(ux, uy)| {
+            let landing = flight.is_some() && landings[i];
+            let edges = if landing {
+                // (a parapet along each side no step or landing meets)
+                let (x, y) = (i as i64 % w, i as i64 / w);
+                [(0, -1), (1, 0), (0, 1), (-1, 0)].into_iter().enumerate().fold(LANDING, |e, (k, (dx, dy))| {
+                    let open = inside(x + dx, y + dy) && flights[((y + dy) * w + x + dx) as usize].is_some();
+                    if open { e } else { e | 1 << k }
+                })
+            } else {
+                flight.map_or(0, |(ux, uy)| {
                 assert!((ux == 0) != (uy == 0), "a flight climbs north, east, south or west");
                 let (x, y) = (i as i64 % w, i as i64 / w);
                 let (ux, uy) = (i64::from(ux), i64::from(uy));
@@ -134,7 +166,8 @@ impl Layer {
                     e |= BOTTOM;
                 }
                 e
-            });
+            })
+            };
             let id = self.ids[i];
             let recipe = &self.recipes[id as usize];
             if recipe.stairs == flight && recipe.flight_edges == edges {
@@ -170,6 +203,7 @@ pub(super) fn paint(recipe: &Recipe, size: usize, pixels: &mut [u8], samples: Op
     let (nx, ny) = recipe.stairs.expect("a baked flight has an uphill direction");
     let (nx, ny) = (f64::from(nx), f64::from(ny));
     let edges = recipe.flight_edges;
+    let landing = edges & LANDING != 0;
     for y in 0..size {
         for x in 0..size {
             let i = y * size + x;
@@ -199,7 +233,15 @@ pub(super) fn paint(recipe: &Recipe, size: usize, pixels: &mut [u8], samples: Op
                 .into_iter()
                 .find(|&(bit, d)| edges & bit != 0 && d < RAIL)
                 .map(|(_, d)| d);
-            let rgb = if let Some(d) = rail {
+            // (a landing: paved level, a parapet along each side no step meets)
+            let (to_n, to_e, to_s, to_w) = (v * 16., (1. - u) * 16., (1. - v) * 16., u * 16.);
+            let landing_rail = [(1, to_n), (2, to_e), (4, to_s), (8, to_w)].into_iter().filter(|&(bit, d)| edges & bit != 0 && d < RAIL).map(|(_, d)| d).reduce(f64::min);
+            let rgb = if landing {
+                match landing_rail {
+                    Some(d) => material.parapet(d / RAIL, (u + v) * 16., grain),
+                    None => material.paving(u * 16., v * 16., grain),
+                }
+            } else if let Some(d) = rail {
                 material.parapet(d / RAIL, up, grain)
             } else if edges & TOP != 0 && to_top < LIP {
                 material.nosing(to_top / LIP, across, grain)
