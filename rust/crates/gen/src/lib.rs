@@ -14,6 +14,8 @@ pub mod logic;
 pub mod logic_loops;
 pub mod move_logic;
 pub mod motifs;
+pub mod motif_audit;
+mod motif_puzzles;
 mod logic_places;
 pub mod npcs;
 pub mod flowers;

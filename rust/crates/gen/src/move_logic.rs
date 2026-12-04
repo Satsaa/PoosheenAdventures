@@ -155,10 +155,10 @@ fn unsafe_drops(g: &LogicGraph, items: &Record<ItemDef>) -> Vec<String> {
 /// Take an anchor that allows `c` off the map if nothing else depends on it: the route check
 /// finds no more problems without it. A move with a requirement loses the anchor it lands on
 /// first; a free move the one it starts from.
-fn remove_anchor(g: &LogicGraph, layers: &mut Layers, k: usize, c: &Crossing) -> bool {
+fn remove_anchor(g: &LogicGraph, items: &Record<ItemDef>, layers: &mut Layers, k: usize, c: &Crossing) -> bool {
     let mv = c.mv.def();
     let mut before = Vec::new();
-    check_routes(layers, g, &mut before);
+    check_routes(layers, g, items, &mut before);
     let mut spots = [(mv.from, c.tiles.0), (mv.lands, c.tiles.1)];
     if mv.needs.is_some() {
         spots.reverse();
@@ -169,7 +169,7 @@ fn remove_anchor(g: &LogicGraph, layers: &mut Layers, k: usize, c: &Crossing) ->
         let Some(at) = d.objects.iter().position(|o| holds(o, spot) && o.y as usize * w + o.x as usize == tile) else { continue };
         let o = d.objects.remove(at);
         let mut after = Vec::new();
-        check_routes(layers, g, &mut after);
+        check_routes(layers, g, items, &mut after);
         if after.len() <= before.len() {
             return true;
         }
@@ -201,7 +201,7 @@ fn settle(g: &mut LogicGraph, items: &Record<ItemDef>, layers: &mut Layers, prob
             }
             g.edges.pop();
         }
-        if !remove_anchor(g, layers, k, &c) {
+        if !remove_anchor(g, items, layers, k, &c) {
             problems.push(format!("{} from {} into {} in {} is not in the logic", c.mv.def().name, c.from, c.to, c.dim));
             break;
         }
@@ -330,7 +330,7 @@ mod tests {
         // here that flower is the only way back from the far flower's islet
         let mut layers = strip("aaaaaa~~bbBb~B");
         let mut problems = Vec::new();
-        check_routes(&layers, &graph(vec![]), &mut problems);
+        check_routes(&layers, &graph(vec![]), &Record::new(), &mut problems);
         assert!(problems.is_empty(), "{problems:?}");
         let (added, problems) = run(&mut layers, &mut graph(vec![edge("gate", "a", "b", bow(), false)]));
         assert!(added.is_empty());

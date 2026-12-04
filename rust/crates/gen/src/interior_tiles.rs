@@ -11,6 +11,7 @@ use pcore::types::{DimKind, DimPos, Dimension, Dir, GateKind, LocId, ObjKind, Re
 use shape::tileset::can_hold;
 
 use crate::blueprint::{InteriorBP, ObjTpl};
+use crate::motif_audit;
 use crate::motifs::{choose, RoomLogic, Site};
 use crate::stack_base::{map_obj, new_dim, place};
 use crate::tile_util::{flight_depth, lay_flight};
@@ -27,6 +28,8 @@ pub struct InteriorTiles {
     pub anchors: IndexMap<usize, LocId>,
     /** the motif of every room (by room index), where it was given one */
     pub motifs: Vec<Option<MotifId>>,
+    /** the motifs rooms were built with first and failed their check with (room index, motif) */
+    pub failed: Vec<(usize, MotifId)>,
 }
 
 #[derive(Clone, Copy)]
@@ -138,8 +141,29 @@ pub fn realise_interior(bp: &InteriorBP, seed: u32) -> InteriorTiles {
     realise_interior_with(bp, seed, &RoomLogic::default())
 }
 
-/// The tiles of an interior; its rooms' motifs build on what `logic` says about them.
+/// The tiles of an interior; its rooms' motifs build on what `logic` says about them. A motif never
+/// costs the world an attempt: a room whose motif fails its local check
+/// ([`motif_audit::room_faults`]) is built again without it, the next motif that fits taking its
+/// place, down to plain. Only a fault plain cannot fix is left for the attempt to report.
 pub fn realise_interior_with(bp: &InteriorBP, seed: u32, logic: &RoomLogic) -> InteriorTiles {
+    let mut banned: Vec<Vec<MotifId>> = vec![Vec::new(); bp.rooms.len()];
+    loop {
+        let mut it = realise_rooms(bp, seed, logic, &banned);
+        let mut again = false;
+        for (ri, _) in motif_audit::room_faults(bp, &it, logic) {
+            if let Some(m) = it.motifs[ri].filter(|&m| m != MotifId::Plain && !banned[ri].contains(&m)) {
+                banned[ri].push(m);
+                again = true;
+            }
+        }
+        if !again {
+            it.failed = banned.iter().enumerate().flat_map(|(ri, ms)| ms.iter().map(move |&m| (ri, m))).collect();
+            return it;
+        }
+    }
+}
+
+fn realise_rooms(bp: &InteriorBP, seed: u32, logic: &RoomLogic, banned: &[Vec<MotifId>]) -> InteriorTiles {
     let mut rng = Rng::new(child_seed(seed, &bp.id));
     let st = style_of(bp.style);
     let dungeon = bp.rooms.len() > 1;
@@ -414,6 +438,7 @@ pub fn realise_interior_with(bp: &InteriorBP, seed: u32, logic: &RoomLogic) -> I
             b.dim.objects.push(o);
         } else if !matches!(bp.style, PlaceStyle::Shop | PlaceStyle::House) {
             let moves = logic.moves(&room.loc);
+            let near: Vec<MotifId> = bp.doors.iter().filter_map(|d| if d.a == ri { Some(d.b) } else if d.b == ri { Some(d.a) } else { None }).filter_map(|n| motifs[n]).collect();
             let site = Site {
                 ri,
                 rect: r,
@@ -426,6 +451,8 @@ pub fn realise_interior_with(bp: &InteriorBP, seed: u32, logic: &RoomLogic) -> I
                 moves: &moves,
                 objs: room.objs.len(),
                 pillar: prop,
+                near: &near,
+                banned: &banned[ri],
             };
             let (id, painted) = choose(&site, &mut b, &mut rng);
             motifs[ri] = Some(id);
@@ -496,8 +523,7 @@ pub fn realise_interior_with(bp: &InteriorBP, seed: u32, logic: &RoomLogic) -> I
         } else {
             // the motif may have decided where the treasure stands
             let mut objs: Vec<ObjTpl> = room.objs.clone();
-            if let Some(at) = payload {
-                let k = objs.iter().position(|o| o.kind == ObjKind::Chest).expect("a treasure for the motif");
+            if let Some((at, k)) = payload.zip(objs.iter().position(|o| o.kind == ObjKind::Chest)) {
                 b.taken.insert(at as i64);
                 b.dim.objects.push(place(&objs.remove(k), at % b.dim.w, at / b.dim.w));
             }
@@ -538,7 +564,7 @@ pub fn realise_interior_with(bp: &InteriorBP, seed: u32, logic: &RoomLogic) -> I
     } else {
         rest_walls(&mut b.dim, st.wall);
     }
-    InteriorTiles { dim: b.dim, exit, exits, barriers, anchors, motifs }
+    InteriorTiles { dim: b.dim, exit, exits, barriers, anchors, motifs, failed: Vec::new() }
 }
 
 /// Sets the height of every wall tile: one level above the floors it faces. A floor's wall reaches

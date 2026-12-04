@@ -76,7 +76,8 @@ pub struct Fit {
     pub no_stairs: bool,
     /// the interior allows raised floors
     pub heights: bool,
-    /// the room is a dead end filled with treasure (`gen::slots`)
+    /// the room is a dead end costly enough to hold the best treasure: a heart piece, behind a key
+    /// or a tool (`gen::slots`); a puzzle guards nothing cheaper
     pub treasure: bool,
     /// it crosses by one of these moves, the first the player can use there (free, or sure to be
     /// carried there); empty: no move
@@ -134,12 +135,28 @@ const DUNGEON: Kind = Kind::style(PlaceStyle::Dungeon);
 const CAVE: Kind = Kind::style(PlaceStyle::Cave);
 /// one of several rooms on its map
 const SHARED: Kind = Kind { style: None, lone: Some(false) };
+/// a puzzle's crossing: the hookshot where the player is sure to carry it, else launch flowers
+const CROSSINGS: &[MoveId] = &[MoveId::Hookshot, MoveId::LaunchFlower];
 
 pcore::registry! {
     /// A motif of the registry, by its name.
     MotifId;
     /// Every motif. (The weighted ones are drawn in this order: keep it, or worlds change.)
     MOTIFS: [Motif] {
+        IslandChest = "island-chest" {
+            name: "Island chest",
+            intent: Intent::Reward,
+            fit: Fit { treasure: true, moves: CROSSINGS, ..Fit::ROOMY },
+            pick: Pick::Roll(&[(DUNGEON, 0.6)]),
+            fills: Fills { plain: &[CHASM, WATER], molten: Some(LAVA) },
+        },
+        SplitRoom = "split-room" {
+            name: "Split room",
+            intent: Intent::Barrier,
+            fit: Fit { moves: CROSSINGS, ..Fit::ROOMY },
+            pick: Pick::Roll(&[(DUNGEON, 0.25)]),
+            fills: Fills { plain: &[CHASM, WATER], molten: Some(LAVA) },
+        },
         FlowerChasm = "flower-chasm" {
             name: "Launch flower chasm",
             intent: Intent::Decor,
@@ -237,5 +254,7 @@ mod tests {
         assert_eq!(MotifId::Pit.def().pick.weight(PlaceStyle::Dungeon, false), 1.5);
         assert_eq!(MotifId::Pool.def().fill(true, |_| 0), Some(LAVA));
         assert_eq!(MotifId::FlowerChasm.def().fill(true, |_| 0), Some(CHASM));
+        assert_eq!(MotifId::IslandChest.def().fill(false, |n| n - 1), Some(WATER));
+        assert_eq!(MotifId::SplitRoom.def().fill(true, |_| 0), Some(LAVA));
     }
 }

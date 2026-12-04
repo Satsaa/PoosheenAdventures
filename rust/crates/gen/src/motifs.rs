@@ -10,16 +10,19 @@
 
 use content::{Fill, Motif, MotifId, MoveId, Pick, MOTIFS, MOVES};
 use pcore::rng::Rng;
-use pcore::types::{LocId, LogicGraph, PlaceStyle};
+use pcore::types::{Edge, GateKind, LocId, LogicGraph, PlaceStyle, Req};
 use std::collections::HashSet;
 
 use crate::blueprint::Ctx;
 use crate::interior_tiles::{Build, Rect};
+use crate::motif_puzzles::{bands, island_chest, isles, split_room};
 use crate::routes::Sure;
+use crate::slots::SlotFill;
 use crate::tile_util::{flight_depth, lay_flight};
 
 /// What the logic says about rooms that their motifs build on: the rooms that hold a dead end's
-/// treasure, and where the player is sure to carry what a move needs.
+/// heart piece (the treasure of the costliest slots), and where the player is sure to carry what a
+/// move needs.
 #[derive(Clone, Debug, Default)]
 pub struct RoomLogic {
     pub treasure: HashSet<LocId>,
@@ -27,10 +30,25 @@ pub struct RoomLogic {
 }
 
 impl RoomLogic {
-    /// From the blueprint as it stands before its tiles: its slots, and its logic graph.
+    /// From the blueprint as it stands before its tiles: its slots, and its logic graph. The tile
+    /// pass adds outdoor routes later (rivers, seas, docks, waterfalls) that can open new ways to an
+    /// interior, so only an interior's own gates make a move sure here: every outdoor place counts
+    /// as reached without the item.
     pub fn of(ctx: &Ctx, g: &LogicGraph) -> RoomLogic {
-        let treasure = ctx.slots.iter().filter(|s| s.fill.is_treasure()).map(|s| s.node.clone()).collect();
-        RoomLogic { treasure, sure: Sure::of(g, &ctx.items) }
+        let treasure = ctx.slots.iter().filter(|s| s.fill == SlotFill::Heart).map(|s| s.node.clone()).collect();
+        let indoor: HashSet<&str> = ctx.interiors.iter().map(|ib| ib.id.as_str()).collect();
+        let mut open = g.clone();
+        let outdoor = g.locs.iter().filter(|l| !indoor.contains(l.dim.as_str()));
+        open.edges.extend(outdoor.enumerate().map(|(i, l)| Edge {
+            id: format!("outdoor{i}"),
+            a: g.start.clone(),
+            b: l.id.clone(),
+            req: Req::None,
+            gate: GateKind::Open,
+            one_way: Some(true),
+            lock: None,
+        }));
+        RoomLogic { treasure, sure: Sure::of(&open, &ctx.items) }
     }
     /// The moves the player can use in `loc`, in registry order.
     pub fn moves(&self, loc: &str) -> Vec<MoveId> {
@@ -61,6 +79,10 @@ pub(crate) struct Site<'a> {
     pub objs: usize,
     /// the prop its pillars are made of
     pub pillar: u8,
+    /// the motifs of the rooms next door given theirs already
+    pub near: &'a [MotifId],
+    /// the motifs this room already failed with (`interior_tiles::realise_interior_with`)
+    pub banned: &'a [MotifId],
 }
 
 impl Site<'_> {
@@ -68,7 +90,7 @@ impl Site<'_> {
         (self.rect.x1 - self.rect.x0 + 1, self.rect.y1 - self.rect.y0 + 1)
     }
     /// The move a motif crosses by here: the first of its moves the player can use.
-    fn crossing(&self, m: &Motif) -> Option<MoveId> {
+    pub(crate) fn crossing(&self, m: &Motif) -> Option<MoveId> {
         m.fit.moves.iter().copied().find(|mv| self.moves.contains(mv))
     }
     /// The registry's `Fit` holds for `m` here.
@@ -88,17 +110,22 @@ pub(crate) struct Painted {
 /// A motif's code: its own fit test (geometry the registry cannot say) and its paint, which may
 /// still decline (`None`: the room is left as it was).
 struct Art {
-    fits: fn(&Site, &Build) -> bool,
-    paint: fn(&Site, &mut Build, &mut Rng, &Motif) -> Option<Painted>,
+    fits: Fits,
+    paint: Paint,
 }
 
-fn always(_: &Site, _: &Build) -> bool {
+type Fits = fn(&Site, &Build, &Motif) -> bool;
+type Paint = fn(&Site, &mut Build, &mut Rng, &Motif) -> Option<Painted>;
+
+fn always(_: &Site, _: &Build, _: &Motif) -> bool {
     true
 }
 
 /// The code of every motif of the registry.
 fn art(id: MotifId) -> Art {
-    let (fits, paint): (fn(&Site, &Build) -> bool, fn(&Site, &mut Build, &mut Rng, &Motif) -> Option<Painted>) = match id {
+    let (fits, paint): (Fits, Paint) = match id {
+        MotifId::IslandChest => (|site, b, m| !isles(site, b, m).is_empty(), island_chest),
+        MotifId::SplitRoom => (|site, b, m| !bands(site, b, m, true).is_empty() || !bands(site, b, m, false).is_empty(), split_room),
         MotifId::FlowerChasm => (always, flower_chasm),
         MotifId::Notch => (always, notch),
         MotifId::Plain => (always, |_, _, _, _| Some(Painted::default())),
@@ -106,29 +133,35 @@ fn art(id: MotifId) -> Art {
         MotifId::Pool | MotifId::Pit => (always, basin),
         MotifId::Corners => (always, corners),
         MotifId::Rows => (always, rows),
-        MotifId::Ledge => (always, ledge),
+        MotifId::Ledge => (ledge_fits, ledge),
     };
     Art { fits, paint }
 }
 
 fn fits(m: &Motif, site: &Site, b: &Build) -> bool {
-    site.holds(m) && (art(m.id).fits)(site, b)
+    !site.banned.contains(&m.id) && site.holds(m) && (art(m.id).fits)(site, b, m)
 }
 
 /// Give the room its motif: every roll that fits is tried in registry order, then one weighted
-/// motif that fits is drawn (only those with a weight there, in registry order). Returns the motif
-/// painted (plain when none was) and what it left.
+/// motif that fits is drawn (only those with a weight there, in registry order). A motif of a room
+/// next door is passed over (plain excepted) while another fits, and a motif the room has failed
+/// with ([`Site::banned`]) never comes back. Returns the motif painted (plain when none was) and
+/// what it left.
 pub(crate) fn choose(site: &Site, b: &mut Build, rng: &mut Rng) -> (MotifId, Painted) {
     let weight = |m: &Motif| m.pick.weight(site.style, site.lone);
+    let fresh = |m: &Motif| m.id == MotifId::Plain || !site.near.contains(&m.id);
     for m in MOTIFS.iter().filter(|m| matches!(m.pick, Pick::Roll(_))) {
         let p = weight(m);
-        if p > 0.0 && fits(m, site, b) && rng.chance(p) {
+        if p > 0.0 && fresh(m) && fits(m, site, b) && rng.chance(p) {
             if let Some(done) = (art(m.id).paint)(site, b, rng, m) {
                 return (m.id, done);
             }
         }
     }
-    let drawn: Vec<&Motif> = MOTIFS.iter().filter(|m| matches!(m.pick, Pick::Weight(_)) && weight(m) > 0.0 && fits(m, site, b)).collect();
+    let mut drawn: Vec<&Motif> = MOTIFS.iter().filter(|m| matches!(m.pick, Pick::Weight(_)) && weight(m) > 0.0 && fits(m, site, b)).collect();
+    if drawn.iter().any(|m| fresh(m)) {
+        drawn.retain(|m| fresh(m));
+    }
     if let Some(m) = rng.weighted_opt(&drawn, |m| weight(m)) {
         if let Some(done) = (art(m.id).paint)(site, b, rng, m) {
             return (m.id, done);
@@ -138,7 +171,7 @@ pub(crate) fn choose(site: &Site, b: &mut Build, rng: &mut Rng) -> (MotifId, Pai
 }
 
 /// The tile of `f` over `i`: solid, kept clear of anything else.
-fn flood(b: &mut Build, i: usize, f: Fill) {
+pub(crate) fn flood(b: &mut Build, i: usize, f: Fill) {
     b.dim.solid[i] = 1;
     b.taken.insert(i as i64);
     b.dim.ground[i] = f.tile;
@@ -190,16 +223,19 @@ fn basin(site: &Site, b: &mut Build, rng: &mut Rng, m: &Motif) -> Option<Painted
 }
 
 /// The back of the room is a ledge one step up. Its edge is a row that cannot be walked (a height
-/// step never lies between two walkable tiles) with a gap for the stairs. Only where no door or
-/// stair comes in at that height, so every passage still meets level floor.
+/// step never lies between two walkable tiles) with a gap for the stairs. It fits only where no
+/// door or stair comes in at that height, so every passage still meets level floor. (Where a door
+/// below leaves the wall beside the edge too thin, the room's check turns the ledge down.)
+fn ledge_fits(site: &Site, b: &Build, _: &Motif) -> bool {
+    let r = site.rect;
+    let deep = flight_depth(&b.dim, (0, -1), 1.0);
+    (r.y0..=r.y0 + 1 + deep).all(|y| (r.x0..=r.x1).all(|x| !b.taken.contains(&(y * b.w + x))))
+}
+
 fn ledge(site: &Site, b: &mut Build, rng: &mut Rng, _: &Motif) -> Option<Painted> {
     let r = site.rect;
     // (the edge is as deep as the face the ledge shows into the room, which looks south: the wall table's depth for one level)
     let deep = flight_depth(&b.dim, (0, -1), 1.0);
-    let clear = (r.y0..=r.y0 + 1 + deep).all(|y| (r.x0..=r.x1).all(|x| !b.taken.contains(&(y * b.w + x))));
-    if !clear {
-        return None;
-    }
     let e = b.elev_of(site.ri);
     let sx = i64::from(rng.range((r.x0 + 1) as i32, (r.x1 - 1) as i32));
     // (two rows of top, then the edge)

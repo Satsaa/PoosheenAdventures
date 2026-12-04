@@ -214,7 +214,7 @@ pub(crate) fn realise_placement(bp: &mut Blueprint, seed: u32, placement: u32, c
     }
     // the logic gets what the moves on the finished maps allow
     wet.extend(crate::move_logic::settle_moves(bp, &mut layers, &mut problems));
-    crate::routes::check_routes(&layers, &bp.graph(), &mut problems);
+    crate::routes::check_routes(&layers, &bp.graph(), &bp.ctx.items, &mut problems);
     trace("settled", || layers_cv(&layers));
     verify(&layers, &bp.graph(), &mut problems, &mut wet);
 
