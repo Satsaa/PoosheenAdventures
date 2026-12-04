@@ -136,11 +136,14 @@ fn check(case: &Case, g: &Geography) {
     assert_eq!(sources, ints(&e["sources"]), "{name}: sources");
     let region: Vec<u32> = g.region.iter().map(|&r| r as u32).collect();
     same(name, "region", &region, &unrle(e["region"].as_str().unwrap()), w);
-    let biomes: Vec<Option<String>> = g.biomes.iter().map(|b| b.map(|b| b.name().to_string())).collect();
-    let want_biomes: Vec<Option<String>> = e["biomes"].as_array().unwrap().iter().map(|b| b.as_str().map(str::to_string)).collect();
-    assert_eq!(biomes, want_biomes, "{name}: biomes");
-    let want_names: Vec<String> = e["names"].as_array().unwrap().iter().map(|s| s.as_str().unwrap().to_string()).collect();
-    assert_eq!(g.names, want_names, "{name}: names");
+    // Which biome each land region takes and its name no longer follow the playground: the draw is
+    // evened out across the world (`regions::balance`) and named from the biome's name sets. A
+    // biome on exactly the regions that had one there, and a name for every region.
+    let has_biome: Vec<bool> = g.biomes.iter().map(Option::is_some).collect();
+    let want_has_biome: Vec<bool> = e["biomes"].as_array().unwrap().iter().map(|b| b.is_string()).collect();
+    assert_eq!(has_biome, want_has_biome, "{name}: regions with a biome");
+    assert_eq!(g.names.len(), e["names"].as_array().unwrap().len(), "{name}: names");
+    assert!(g.names.iter().all(|n| !n.is_empty()), "{name}: a region without a name");
     let mut sizes = vec![0i64; g.names.len()];
     for &r in &g.region {
         sizes[r] += 1;

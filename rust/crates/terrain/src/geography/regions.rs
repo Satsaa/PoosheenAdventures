@@ -119,6 +119,9 @@ pub fn assign_regions(map: &Watershed, seed: u32, regions: usize, beach_weight: 
     for &i in &land {
         groups.entry(root[i]).or_default().push(i);
     }
+    // Each region's weight for every biome, and its draw (an exponential race: the least roll wins).
+    let mut weights: Vec<Vec<f64>> = Vec::with_capacity(groups.len());
+    let mut rolls: Vec<Vec<f64>> = Vec::with_capacity(groups.len());
     for cells in groups.values() {
         let (mut z, mut grade, mut saline, mut humid, mut north) = (0f64, 0f64, 0f64, 0f64, 0f64);
         for &i in cells {
@@ -128,8 +131,7 @@ pub fn assign_regions(map: &Watershed, seed: u32, regions: usize, beach_weight: 
             humid += libm::exp(-f64::from(stream[i]) / 8.0);
             north += 1.0 - (i / w) as f64 / (1.max(h as i64 - 1)) as f64;
         }
-        let size = cells.len();
-        let count = size as f64;
+        let count = cells.len() as f64;
         z /= count;
         grade /= count;
         saline /= count;
@@ -160,7 +162,7 @@ pub fn assign_regions(map: &Watershed, seed: u32, regions: usize, beach_weight: 
             // `fit[b.id]` is undefined: the TS's draw would fail on the NaN that follows
             other => panic!("no fit for the biome {other:?}"),
         };
-        let weights: Vec<f64> = BIOMES
+        let weight: Vec<f64> = BIOMES
             .iter()
             .map(|b| {
                 let gap = b.elev.iter().map(|e| (e - 1f64.max(z)).abs()).fold(f64::INFINITY, f64::min);
@@ -169,14 +171,117 @@ pub fn assign_regions(map: &Watershed, seed: u32, regions: usize, beach_weight: 
             .collect();
         // The same random draw per biome keeps an increase in its frequency
         // monotone when comparing settings on the same geography.
-        let rolls: Vec<f64> = weights.iter().map(|&weight| -libm::log(1e-12f64.max(rng.next())) / weight).collect();
-        let least = rolls.iter().copied().fold(f64::INFINITY, f64::min);
-        let b = &BIOMES[rolls.iter().position(|&r| r == least).expect("a biome draw is a number")];
+        rolls.push(weight.iter().map(|&weight| -libm::log(1e-12f64.max(rng.next())) / weight).collect());
+        weights.push(weight);
+    }
+    let mut touches: Vec<Vec<usize>> = vec![Vec::new(); groups.len()];
+    for &i in &land {
+        let a = groups.get_index_of(&root[i]).expect("a land tile's group");
+        for j in neighbours(i, w, n) {
+            if j >= 0 && water[j as usize] == 0 {
+                let b = groups.get_index_of(&root[j as usize]).expect("a land tile's group");
+                if a != b && !touches[a].contains(&b) {
+                    touches[a].push(b);
+                }
+            }
+        }
+    }
+    let chosen = balance(&weights, &rolls, &touches);
+    for (g, cells) in groups.values().enumerate() {
+        let b = &BIOMES[chosen[g]];
+        let names = b.names.all();
         let r = list.len() as i32;
-        list.push(Region { biome: Some(b.id), name: b.name[rng.int(b.name.len())].to_string(), size, water: 0 });
+        list.push(Region { biome: Some(b.id), name: names[rng.int(names.len())].1.clone(), size: cells.len(), water: 0 });
         for &i in cells {
             id[i] = r;
         }
     }
     Regions { id: id.into_iter().map(|r| usize::try_from(r).expect("every tile has a region")).collect(), list }
+}
+
+/// No biome takes more than a fifth of a world's land regions (two in a small world), so that after
+/// the regions it cannot give up (high and steep, where nothing else fits) it holds about a quarter.
+fn share_cap(regions: usize) -> usize {
+    2.max(regions.div_ceil(5))
+}
+
+/// A biome may take a region its draw gave another only where it fits at least this well there (as
+/// a share of the drawn biome's weight): a high steep region stays mountain, whatever the counts say.
+const PLAUSIBLE: f64 = 0.12;
+
+/// Each region's biome, as an index into `BIOMES`: its own draw (the least roll), then evened out
+/// across the world. While a biome holds more than [`share_cap`] regions, the region of it that
+/// another biome nearly won goes to that one (the move whose roll is the least worse, among biomes
+/// that fit there and still have room). Then a biome the terrain supports somewhere but the draw
+/// left out takes the region it fits best, from a biome that has others. A region beside one of
+/// its own biome counts for a little less when choosing which to give up, so a larger area of one
+/// biome holds together while a scattered patchwork evens out first.
+pub(crate) fn balance(weights: &[Vec<f64>], rolls: &[Vec<f64>], touches: &[Vec<usize>]) -> Vec<usize> {
+    let n = weights.len();
+    let kinds = BIOMES.len();
+    let least = |g: usize| (0..kinds).min_by(|&a, &b| rolls[g][a].total_cmp(&rolls[g][b])).expect("a biome to draw");
+    let mut chosen: Vec<usize> = (0..n).map(least).collect();
+    let cap = share_cap(n);
+    let count = |chosen: &[usize], b: usize| chosen.iter().filter(|&&c| c == b).count();
+    // the cost of moving region g from its biome to b: how much worse b's roll is (1 = as good)
+    let fits = |g: usize, from: usize, b: usize| b != from && weights[g][b] > 0.0 && weights[g][b] >= PLAUSIBLE * weights[g][from];
+    let cost = |chosen: &[usize], g: usize, b: usize| {
+        let from = chosen[g];
+        let together = touches[g].iter().filter(|&&o| chosen[o] == from).count();
+        rolls[g][b] / rolls[g][from] * (1.0 + 0.5 * together as f64)
+    };
+    for _ in 0..n * kinds {
+        let Some(over) = (0..kinds).filter(|&b| count(&chosen, b) > cap).max_by_key(|&b| count(&chosen, b)) else { break };
+        let mut best: Option<(f64, usize, usize)> = None;
+        for g in (0..n).filter(|&g| chosen[g] == over) {
+            for b in (0..kinds).filter(|&b| fits(g, over, b) && count(&chosen, b) < cap) {
+                let c = cost(&chosen, g, b);
+                if best.is_none_or(|(bc, _, _)| c < bc) {
+                    best = Some((c, g, b));
+                }
+            }
+        }
+        match best {
+            Some((_, g, b)) => chosen[g] = b,
+            None => break,
+        }
+    }
+    for b in 0..kinds {
+        if count(&chosen, b) > 0 {
+            continue;
+        }
+        // (only where it fits as well as a quarter of the best there: supported, not forced)
+        let best = (0..n)
+            .filter(|&g| {
+                let top = weights[g].iter().copied().fold(0.0, f64::max);
+                count(&chosen, chosen[g]) >= 2 && fits(g, chosen[g], b) && weights[g][b] >= 0.25 * top
+            })
+            .min_by(|&x, &y| cost(&chosen, x, b).total_cmp(&cost(&chosen, y, b)));
+        if let Some(g) = best {
+            chosen[g] = b;
+        }
+    }
+    chosen
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn no_biome_takes_much_more_than_a_quarter() {
+        // ten regions that all fit mountain best, and the others less but plausibly
+        let kinds = BIOMES.len();
+        let mountain = BIOMES.iter().position(|b| b.id == BiomeId::Mountain).unwrap();
+        let weights: Vec<Vec<f64>> = (0..10).map(|_| (0..kinds).map(|b| if b == mountain { 3.0 } else { 1.0 }).collect()).collect();
+        let rolls: Vec<Vec<f64>> = (0..10).map(|g| (0..kinds).map(|b| if b == mountain { 0.1 } else { 1.0 + (g * kinds + b) as f64 / 100.0 } ).collect()).collect();
+        let touches = vec![Vec::new(); 10];
+        let chosen = balance(&weights, &rolls, &touches);
+        for b in 0..kinds {
+            assert!(chosen.iter().filter(|&&c| c == b).count() <= share_cap(10), "{chosen:?}");
+        }
+        // a region where nothing else fits keeps its biome
+        let lone: Vec<Vec<f64>> = (0..10).map(|_| (0..kinds).map(|b| if b == mountain { 3.0 } else { 0.01 }).collect()).collect();
+        assert!(balance(&lone, &rolls, &touches).iter().all(|&c| c == mountain));
+    }
 }

@@ -397,6 +397,8 @@ pub struct Ctx {
     pub bound: Vec<crate::quests::BoundQuest>,
     /** every dead end of every lock graph (dungeon rooms, regions), and what it was given */
     pub slots: Vec<crate::slots::Slot>,
+    /** every name the world has given (no two places share one): see `content::naming` */
+    pub names: content::Namer,
     seq: u64,
     /** arenas (not fields of the TS class): hierarchy nodes and payloads */
     pub nodes: Vec<GNode>,
@@ -440,6 +442,7 @@ impl Ctx {
             sanctum_caps: vec![],
             bound: vec![],
             slots: vec![],
+            names: content::Namer::default(),
             seq: 0,
             nodes: vec![],
             payloads: vec![],

@@ -179,7 +179,17 @@ fn playable_doors_arrive_on_the_matching_room_and_return_to_the_same_threshold()
 
 #[test]
 fn tunnel_mouths_and_gated_rooms_are_walkable_thresholds_cut_into_a_single_rock_perimeter() {
-    let world = gen::index::generate_world("poosheen", None).unwrap();
+    // (over a few worlds: a pool beside stairs down in a tunnel is in some, not every one)
+    let mut pool_and_stairs = false;
+    for seed in ["poosheen", "1pk9tes", "castle-21", "tunnels", "stairs"] {
+        pool_and_stairs |= tunnel_thresholds(seed);
+    }
+    assert!(pool_and_stairs);
+}
+
+/// The checks above in the world of `seed`; whether one of its tunnels holds a pool and stairs down.
+fn tunnel_thresholds(seed: &str) -> bool {
+    let world = gen::index::generate_world(seed, None).unwrap();
     let rooms = world.dims.iter().filter(|d| d.name.starts_with("Tunnel, "));
     let mut exits = std::collections::BTreeMap::new();
     let mut pool_and_stairs = false;
@@ -236,6 +246,7 @@ fn tunnel_mouths_and_gated_rooms_are_walkable_thresholds_cut_into_a_single_rock_
             }
         }
     }
-    assert!(pool_and_stairs && !exits.is_empty());
-    assert!(exits.values().all(|n| *n == 2));
+    assert!(!exits.is_empty(), "{seed}: no tunnel exits");
+    assert!(exits.values().all(|n| *n == 2), "{seed}");
+    pool_and_stairs
 }

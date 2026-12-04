@@ -6,6 +6,7 @@
 
 use crate::ids::{D, T};
 use crate::items::ItemId;
+use crate::naming::NameSet;
 use canon::Canon;
 pub use pcore::types::BiomeId;
 use std::sync::LazyLock;
@@ -14,7 +15,7 @@ use std::sync::LazyLock;
 #[derive(Canon, Clone, Copy, Debug, PartialEq)]
 pub struct Biome {
     pub id: BiomeId,
-    pub name: &'static [&'static str],
+    pub names: NameSet,
     pub elev: &'static [f64],
     pub color: &'static str,
     /** gate kinds that feel at home here get a bonus when choosing how to lock an edge */
@@ -24,7 +25,6 @@ pub struct Biome {
 /// `Omit<Biome, 'id'>`
 #[derive(Canon, Clone, Copy, Debug, PartialEq)]
 pub struct BiomePick {
-    pub name: &'static [&'static str],
     pub elev: &'static [f64],
     pub color: &'static str,
     pub likes: &'static [ItemId],
@@ -34,7 +34,8 @@ pub struct BiomePick {
 #[derive(Canon, Clone, Copy, Debug, PartialEq)]
 pub struct UnderBiome {
     pub id: BiomeId,
-    pub name: &'static str,
+    /** named after what lies above: the caves below a forest are not the ones below a town */
+    pub names: NameSet,
     pub color: &'static str,
 }
 
@@ -52,6 +53,10 @@ pub struct BiomeDef {
     pub soft: &'static [u8],
     pub density: f64,
     pub pond: Option<u8>,
+    /** what a region of this biome is called (the underworld's are in `under`, after what lies above) */
+    pub names: Option<NameSet>,
+    /** the forms of a dungeon's name in a region of this biome; its stem is the tool inside, or the region's */
+    pub dungeons: &'static [&'static str],
     /** a world's regions are drawn from these (in this order) */
     pub pick: Option<BiomePick>,
     /** the underworld region below a region of this biome */
@@ -77,6 +82,8 @@ const BIOME: BiomeDef = BiomeDef {
     soft: &[],
     density: 0.0,
     pond: None,
+    names: None,
+    dungeons: &["{} Temple", "{} Catacomb", "{} Hollow", "{} Halls"],
     pick: None,
     under: None,
     lava_share: None,
@@ -91,45 +98,53 @@ pub static BIOME_DEFS: &[(BiomeId, BiomeDef)] = &[
     (
         BiomeId::Plains,
         BiomeDef {
+            names: Some(NameSet { stems: &["Pusheen", "Whisker", "Sunny", "Buttercup", "Clover", "Dandelion", "Tabby", "Purrwind", "Daisy", "Honeypaw", "Butterfly", "Snoozy", "Breezy", "Mewdow"], forms: &["{} Meadow", "{} Fields", "{} Commons", "{} Downs", "{} Green", "{} Pastures", "{} Lea"], whole: &["Pusheen Meadow"] }),
+            dungeons: &["{} Temple", "{} Barrow", "{} Old Mill", "{} Sun Shrine"],
             ground: T::GRASS,
             rim: &[D::TREE],
             solid: &[D::TREE, D::ROCK],
             soft: &[D::TUFT, D::FLOWER, D::FLOWER],
             density: 0.025,
-            pick: Some(BiomePick { name: &["Pusheen Meadow", "Whisker Fields", "Sunny Commons"], elev: &[1.0], color: "#7fc866", likes: &[Sword] }),
-            under: Some(UnderBiome { id: Cavern, name: "Burrow Network", color: "#6b5a48" }),
+            pick: Some(BiomePick { elev: &[1.0], color: "#7fc866", likes: &[Sword] }),
+            under: Some(UnderBiome { id: Cavern, names: NameSet { stems: &["Molehill", "Wormwhisker", "Dustmouse", "Snufflenose", "Earthpaw", "Pebblepaw", "Gopher"], forms: &["{} Network", "{} Tunnels", "{} Warren", "{} Burrows"], whole: &["Burrow Network"] }, color: "#6b5a48" }),
             ..BIOME
         },
     ),
     (
         BiomeId::Forest,
         BiomeDef {
+            names: Some(NameSet { stems: &["Mossback", "Gnawwood", "Tangle", "Acorn", "Owlhoot", "Pinecone", "Fernpaw", "Hushwhisker", "Bramble", "Snuffle", "Toadstool", "Nutmeg", "Shadowtail", "Barkscratch"], forms: &["{} Woods", "{} Thicket", "{} Grove", "{} Forest", "{} Wildwood", "{} Copse"], whole: &["Mossback Woods"] }),
+            dungeons: &["{} Temple", "{} Tree Hollow", "{} Root Shrine", "{} Treehouse"],
             ground: T::GRASS,
             rim: &[D::TREE, D::PINE],
             solid: &[D::TREE, D::PINE],
             soft: &[D::TUFT, D::MUSHROOM],
             density: 0.08,
-            pick: Some(BiomePick { name: &["Mossback Woods", "Gnawwood Thicket", "Tangle Grove"], elev: &[1.0, 2.0], color: "#3f8f52", likes: &[Sword, Lantern] }),
-            under: Some(UnderBiome { id: Cavern, name: "Root Cellars", color: "#6b5a48" }),
+            pick: Some(BiomePick { elev: &[1.0, 2.0], color: "#3f8f52", likes: &[Sword, Lantern] }),
+            under: Some(UnderBiome { id: Cavern, names: NameSet { stems: &["Taproot", "Toadstool", "Woodlouse", "Mossy", "Rootknot", "Mushroom", "Beetle"], forms: &["{} Cellars", "{} Hollows", "{} Tunnels", "{} Caves"], whole: &["Root Cellars"] }, color: "#6b5a48" }),
             ..BIOME
         },
     ),
     (
         BiomeId::Mountain,
         BiomeDef {
+            names: Some(NameSet { stems: &["Stonepaw", "Knoblin", "Grumble", "Hissback", "Boulder", "Clawtop", "Granite", "Craggy", "Highwhisker", "Scramble", "Thunderpaw", "Flint", "Pebbletoe", "Gruff"], forms: &["{} Crags", "{} Heights", "{} Peaks", "{} Tor", "{} Ridge", "{} Bluffs", "{} Fells"], whole: &["Knoblin Heights"] }),
+            dungeons: &["{} Spire", "{} Halls", "{} Peak Temple", "{} Mine"],
             ground: T::STONE,
             rim: &[D::ROCK],
             solid: &[D::ROCK],
             soft: &[D::TUFT],
             density: 0.05,
-            pick: Some(BiomePick { name: &["Stonepaw Crags", "Knoblin Heights", "Grumble Peaks"], elev: &[3.0, 4.0, 5.0, 6.0, 7.0], color: "#9a8f86", likes: &[Glove, BombBag, Hookshot] }),
-            under: Some(UnderBiome { id: Crystal, name: "Crystal Deeps", color: "#7a6fc0" }),
+            pick: Some(BiomePick { elev: &[3.0, 4.0, 5.0, 6.0, 7.0], color: "#9a8f86", likes: &[Glove, BombBag, Hookshot] }),
+            under: Some(UnderBiome { id: Crystal, names: NameSet { stems: &["Crystal", "Glitter", "Geode", "Amethyst", "Sparkle", "Prism", "Quartz", "Gemstone"], forms: &["{} Deeps", "{} Caverns", "{} Halls", "{} Vault"], whole: &[] }, color: "#7a6fc0" }),
             ..BIOME
         },
     ),
     (
         BiomeId::Lake,
         BiomeDef {
+            names: Some(NameSet { stems: &["Shellback", "Glimmer", "Reedy", "Froggy", "Lilypad", "Puddle", "Soggy", "Croak", "Dewpaw", "Mudpaw", "Cattail", "Drizzle", "Newt", "Squelch"], forms: &["{} Marsh", "{} Ponds", "{} Fen", "{} Bog", "{} Mire", "{} Wetlands"], whole: &["Reedwater"] }),
+            dungeons: &["{} Water Shrine", "{} Sunken Temple", "{} Stilt Hall", "{} Bog Temple"],
             ground: T::SWAMP,
             rim: &[],
             rim_ground: Some(T::DEEP),
@@ -137,80 +152,89 @@ pub static BIOME_DEFS: &[(BiomeId, BiomeDef)] = &[
             soft: &[D::REED, D::TUFT],
             density: 0.03,
             pond: Some(T::WATER),
-            pick: Some(BiomePick { name: &["Shellback Marsh", "Glimmer Ponds", "Reedwater"], elev: &[1.0], color: "#4a9fb8", likes: &[Flippers] }),
-            under: Some(UnderBiome { id: Flooded, name: "Drowned Hollows", color: "#3d6f8a" }),
+            pick: Some(BiomePick { elev: &[1.0], color: "#4a9fb8", likes: &[Flippers] }),
+            under: Some(UnderBiome { id: Flooded, names: NameSet { stems: &["Drowned", "Dripping", "Soggy", "Puddlepaw", "Sunken", "Wetwhisker", "Mossdrip"], forms: &["{} Hollows", "{} Grotto", "{} Pools", "{} Sumps"], whole: &[] }, color: "#3d6f8a" }),
             ..BIOME
         },
     ),
     (
         BiomeId::Desert,
         BiomeDef {
+            names: Some(NameSet { stems: &["Sunspill", "Crumb", "Sunbaked", "Sandybottom", "Dusty", "Scorchpaw", "Tumbleweed", "Mirage", "Cactus", "Sizzle", "Saffron", "Kibble", "Warmbelly", "Sandcastle"], forms: &["{} Dunes", "{} Flats", "{} Reach", "{} Sands", "{} Barrens", "{} Wastes"], whole: &["Dry Crumb Flats"] }),
+            dungeons: &["{} Tomb", "{} Sand Temple", "{} Pyramid", "{} Oasis Shrine"],
             ground: T::SAND,
             rim: &[D::ROCK, D::CACTUS],
             solid: &[D::CACTUS, D::ROCK],
             soft: &[],
             density: 0.035,
-            pick: Some(BiomePick { name: &["Sunspill Dunes", "Dry Crumb Flats", "Sunbaked Reach"], elev: &[1.0, 2.0], color: "#d9b96a", likes: &[BombBag, Glove] }),
-            under: Some(UnderBiome { id: Magma, name: "Ember Tunnels", color: "#b4543a" }),
+            pick: Some(BiomePick { elev: &[1.0, 2.0], color: "#d9b96a", likes: &[BombBag, Glove] }),
+            under: Some(UnderBiome { id: Magma, names: NameSet { stems: &["Ember", "Smoulder", "Hotpaw", "Ashen", "Glowcoal", "Toasty", "Kindle"], forms: &["{} Tunnels", "{} Warrens", "{} Vents", "{} Furnace"], whole: &[] }, color: "#b4543a" }),
             ..BIOME
         },
     ),
     (
         BiomeId::Snow,
         BiomeDef {
+            names: Some(NameSet { stems: &["Frostpaw", "Cold Nap", "Shiver", "Snowball", "Icicle", "Chilly", "Mittenfrost", "Sleet", "Whitewhisker", "Frosty", "Snowpounce", "Hailstone", "Brrrr", "Fluffcoat"], forms: &["{} Ridge", "{} Tundra", "{} Shelf", "{} Snowfields", "{} Drifts", "{} Glacier"], whole: &["Cold Nap Tundra"] }),
+            dungeons: &["{} Ice Palace", "{} Frost Halls", "{} Igloo", "{} Snow Temple"],
             ground: T::SNOW,
             rim: &[D::PINE],
             solid: &[D::PINE, D::ROCK],
             soft: &[],
             density: 0.045,
-            pick: Some(BiomePick { name: &["Frostpaw Ridge", "Cold Nap Tundra", "Shiver Shelf"], elev: &[2.0, 3.0, 4.0, 5.0, 6.0], color: "#cfe3ee", likes: &[Hookshot, Bow] }),
-            under: Some(UnderBiome { id: Crystal, name: "Glacier Vault", color: "#7a6fc0" }),
+            pick: Some(BiomePick { elev: &[2.0, 3.0, 4.0, 5.0, 6.0], color: "#cfe3ee", likes: &[Hookshot, Bow] }),
+            under: Some(UnderBiome { id: Crystal, names: NameSet { stems: &["Glacier", "Frostbite", "Rime", "Hoarfrost", "Shiverstone", "Snowglobe", "Icecap"], forms: &["{} Vault", "{} Caverns", "{} Halls", "{} Deeps"], whole: &[] }, color: "#7a6fc0" }),
             ..BIOME
         },
     ),
     (
         BiomeId::Badlands,
         BiomeDef {
+            names: Some(NameSet { stems: &["Echo", "Rustrock", "Cracked", "Hiss", "Dry Bone", "Rattle", "Redclaw", "Scratch", "Clatter", "Brittle", "Grit", "Sunscorch", "Coyote", "Tumblerock"], forms: &["{} Canyon", "{} Gulch", "{} Mesa", "{} Buttes", "{} Badlands", "{} Gorge"], whole: &["Echo Canyon"] }),
+            dungeons: &["{} Fort", "{} Bone Pit", "{} Cliff Temple", "{} Hideout"],
             ground: T::DIRT,
             rim: &[D::ROCK],
             solid: &[D::DEADTREE, D::ROCK],
             soft: &[D::TUFT],
             density: 0.045,
-            pick: Some(BiomePick { name: &["Echo Canyon", "Rustrock Gulch", "Cracked Mesa"], elev: &[2.0, 3.0, 4.0], color: "#b8694a", likes: &[Hookshot, BombBag, Bow] }),
-            under: Some(UnderBiome { id: Magma, name: "Cinder Warrens", color: "#b4543a" }),
+            pick: Some(BiomePick { elev: &[2.0, 3.0, 4.0], color: "#b8694a", likes: &[Hookshot, BombBag, Bow] }),
+            under: Some(UnderBiome { id: Magma, names: NameSet { stems: &["Cinder", "Brimstone", "Scorch", "Sulphur", "Charpaw", "Firetail", "Blaze"], forms: &["{} Warrens", "{} Pits", "{} Tunnels", "{} Vents"], whole: &[] }, color: "#b4543a" }),
             ..BIOME
         },
     ),
     (
         BiomeId::Beach,
         BiomeDef {
+            names: Some(NameSet { stems: &["Saltwhisker", "Seashell", "Driftwood", "Sandpaw", "Crabclaw", "Tidepool", "Pebble", "Seafoam", "Sunnyside", "Barnacle", "Gull", "Clamshell", "Sandflea", "Starfish"], forms: &["{} Shore", "{} Strand", "{} Cove", "{} Beach", "{} Bay", "{} Sands"], whole: &["Driftwood Cove"] }),
+            dungeons: &["{} Tide Temple", "{} Lighthouse", "{} Shell Shrine", "{} Wreck"],
             ground: T::SAND,
             rim: &[],
             rim_ground: Some(T::DEEP),
             solid: &[D::PALM, D::ROCK],
             soft: &[D::TUFT],
             density: 0.03,
-            pick: Some(BiomePick { name: &["Saltwhisker Shore", "Seashell Strand", "Driftwood Cove"], elev: &[1.0], color: "#e6d59a", likes: &[Flippers, Glove] }),
-            under: Some(UnderBiome { id: Flooded, name: "Tidal Grotto", color: "#3d6f8a" }),
+            pick: Some(BiomePick { elev: &[1.0], color: "#e6d59a", likes: &[Flippers, Glove] }),
+            under: Some(UnderBiome { id: Flooded, names: NameSet { stems: &["Tidal", "Brine", "Kelp", "Pearl", "Saltdrip", "Clam", "Urchin"], forms: &["{} Grotto", "{} Caves", "{} Pools", "{} Hollows"], whole: &[] }, color: "#3d6f8a" }),
             ..BIOME
         },
     ),
     // the underworld
     (
         BiomeId::Cavern,
-        BiomeDef { ground: T::CAVE, rim: &[], rim_ground: Some(T::CAVEWALL), solid: &[D::STALAG], soft: &[D::MUSHROOM], density: 0.04, lava_share: Some(0.012), ..BIOME },
+        BiomeDef { dungeons: &["{} Catacomb", "{} Burrow Temple", "{} Deep Halls", "{} Old Mine"], ground: T::CAVE, rim: &[], rim_ground: Some(T::CAVEWALL), solid: &[D::STALAG], soft: &[D::MUSHROOM], density: 0.04, lava_share: Some(0.012), ..BIOME },
     ),
     (
         BiomeId::Flooded,
-        BiomeDef { ground: T::CAVE, rim: &[], rim_ground: Some(T::CAVEWALL), solid: &[D::STALAG], soft: &[D::MUSHROOM], density: 0.02, pond: Some(T::WATER), ..BIOME },
+        BiomeDef { dungeons: &["{} Sunken Halls", "{} Drowned Temple", "{} Water Vault", "{} Echo Shrine"], ground: T::CAVE, rim: &[], rim_ground: Some(T::CAVEWALL), solid: &[D::STALAG], soft: &[D::MUSHROOM], density: 0.02, pond: Some(T::WATER), ..BIOME },
     ),
     (
         BiomeId::Crystal,
-        BiomeDef { ground: T::CAVE, rim: &[], rim_ground: Some(T::CAVEWALL), solid: &[D::CRYSTAL, D::STALAG], soft: &[], density: 0.05, lava_share: Some(0.006), ..BIOME },
+        BiomeDef { dungeons: &["{} Crystal Halls", "{} Geode Temple", "{} Glimmer Vault", "{} Prism Shrine"], ground: T::CAVE, rim: &[], rim_ground: Some(T::CAVEWALL), solid: &[D::CRYSTAL, D::STALAG], soft: &[], density: 0.05, lava_share: Some(0.006), ..BIOME },
     ),
     (
         BiomeId::Magma,
         BiomeDef {
+            dungeons: &["{} Forge", "{} Ember Temple", "{} Lava Halls", "{} Furnace"],
             ground: T::CAVE,
             rim: &[],
             rim_ground: Some(T::CAVEWALL),
@@ -227,6 +251,7 @@ pub static BIOME_DEFS: &[(BiomeId, BiomeDef)] = &[
     (
         BiomeId::Castle,
         BiomeDef {
+            names: Some(NameSet { stems: &["Grumblepaw", "Hiss", "Clawstone", "Fluffington", "Scratchmore", "Bristleback", "Snarlwick", "Pounceguard", "Velvetpaw", "Tallwhisker", "Hairball", "Growlmoor"], forms: &["Castle {}", "Fort {}", "{} Keep", "{} Castle", "{} Citadel"], whole: &["The Scratching Post", "Castle Grumblepaw"] }),
             ground: T::STONE,
             rim: &[],
             rim_ground: Some(T::WALL),
@@ -234,23 +259,37 @@ pub static BIOME_DEFS: &[(BiomeId, BiomeDef)] = &[
             solid: &[D::PILLAR],
             soft: &[D::TUFT],
             density: 0.01,
-            under: Some(UnderBiome { id: Cavern, name: "Castle Catacombs", color: "#6b5a48" }),
+            under: Some(UnderBiome { id: Cavern, names: NameSet { stems: &["Royal", "Old Crown", "Throne", "Knightly", "Banner", "Dungeon"], forms: &["{} Catacombs", "{} Cellars", "{} Vaults", "{} Crypts"], whole: &["Castle Catacombs"] }, color: "#6b5a48" }),
             ..BIOME
         },
     ),
     (
         BiomeId::Town,
         BiomeDef {
+            names: Some(NameSet { stems: &["Mew", "Purrl", "Whisker", "Kibble", "Mitten", "Tabby", "Tuna", "Yarn", "Catmint", "Paw", "Snooze", "Biscuit"], forms: &["{}ton", "{}ington", "{}by", "{} Cross", "{}ford", "{}wick", "{}bury"], whole: &["Nappington", "Purrlington", "Mewton"] }),
             ground: T::GRASS,
             rim: &[D::TREE],
             solid: &[D::TREE],
             soft: &[D::FLOWER, D::FLOWER, D::TUFT],
             density: 0.012,
-            under: Some(UnderBiome { id: Cavern, name: "Town Cellars", color: "#6b5a48" }),
+            under: Some(UnderBiome { id: Cavern, names: NameSet { stems: &["Cheese", "Jam", "Pantry", "Larder", "Pickle", "Teapot"], forms: &["{} Cellars", "{} Tunnels", "{} Vaults", "{} Storerooms"], whole: &["Town Cellars"] }, color: "#6b5a48" }),
             ..BIOME
         },
     ),
-    (BiomeId::Sky, BiomeDef { ground: T::CLOUD, rim: &[], rim_ground: Some(T::MIST), solid: &[D::PILLAR], soft: &[], density: 0.015, ..BIOME }),
+    (
+        BiomeId::Sky,
+        BiomeDef {
+            ground: T::CLOUD,
+            rim: &[],
+            rim_ground: Some(T::MIST),
+            solid: &[D::PILLAR],
+            soft: &[],
+            density: 0.015,
+            names: Some(NameSet { stems: &["Cloudnap", "Highpurr", "Fluffcloud", "Puffpaw", "Mistwhisker", "Dandelion", "Featherfall", "Snoozebeam", "Moonbeam", "Starnap", "Skypurr", "Downy", "Cottonball", "Drifting"], forms: &["{} Isle", "{} Terrace", "{} Heights", "{} Drift", "{} Shelf", "{} Gardens"], whole: &[] }),
+            dungeons: &["{} Cloud Palace", "{} Sky Temple", "{} Wind Tower", "{} Rainbow Halls"],
+            ..BIOME
+        },
+    ),
 ];
 
 /// The look of every biome, by id.
@@ -270,7 +309,7 @@ pub fn style(id: BiomeId) -> Option<&'static BiomeStyle> {
 pub static BIOMES: LazyLock<Vec<Biome>> = LazyLock::new(|| {
     BIOME_DEFS
         .iter()
-        .filter_map(|&(id, b)| b.pick.map(|p| Biome { id, name: p.name, elev: p.elev, color: p.color, likes: p.likes }))
+        .filter_map(|&(id, b)| b.pick.map(|p| Biome { id, names: b.names.expect("a biome regions are drawn from has names"), elev: p.elev, color: p.color, likes: p.likes }))
         .collect()
 });
 

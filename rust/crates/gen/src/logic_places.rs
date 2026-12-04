@@ -5,7 +5,7 @@
 use content::ItemId;
 use pcore::types::{BiomeId, PlaceStyle};
 use indexmap::{IndexMap, IndexSet};
-use content::{gate, under_biome, CASTLE_NAMES, ENEMIES, NPC_NAMES, TOWN_LINES, TOWN_NAMES, WEAPONS};
+use content::{biome, gate, under_biome, NameSet, ENEMIES, KEEP_FORMS, NPC_NAMES, TOWN_LINES, WEAPONS};
 use pcore::req::{all, at, req_items, use_, NONE};
 use pcore::rng::{child_seed, Rng};
 use pcore::types::{CheckKind, DimKind, GateKind, HEdge, ItemKey, Loc, Npc, NpcStage, ObjKind, Phase, Req};
@@ -15,7 +15,7 @@ use std::collections::HashSet;
 use crate::blueprint::{Ctx, EdgeExtra, Feature, ObjTpl, PId, PayloadKind, RegionId, SubWorld};
 use crate::dungeon::{lower_first, single_room};
 use crate::lockgraph::LockGraphOutput;
-use crate::logic::{bank_themes, connected, mean_level, roomy_banks, Layout};
+use crate::logic::{bank_themes, connected, kin_stem, mean_level, roomy_banks, Layout};
 use crate::npcs::add_npcs;
 use crate::places::place_item;
 use crate::plan::Plan;
@@ -54,7 +54,8 @@ pub(crate) fn on_portal(lay: &Layout, ctx: &mut Ctx, region: RegionId, p: PId) -
     let mainland = |sc: usize| lay.mainland(sc);
     let is_land: &dyn Fn(usize) -> bool = if lay.is_isle[seed_screen] != 0 { &anywhere } else { &mainland };
     let size = if kind == SubWorld::Under { s.underworld_size } else { s.sky_size };
-    let max_regions = (if kind == SubWorld::Under { s.underworld_regions } else { 2 }).min((size / 3).max(1)) as i32;
+    // (the sky: a cloud island for every sixteen screens or so, two at least)
+    let max_regions = (if kind == SubWorld::Under { s.underworld_regions } else { (size / 16).clamp(2, 6) }).min((size / 3).max(1)) as i32;
     let mut sub = grow_regions(&mut prng, gw, gh, 1, GrowOpts { budget: Some(size as usize), seeds: Some(vec![seed_screen]), allowed: Some(is_land), levels: cave_levels.as_deref() });
     let mut i = 0;
     while i < 6 && max_regions > 1 {
@@ -70,9 +71,14 @@ pub(crate) fn on_portal(lay: &Layout, ctx: &mut Ctx, region: RegionId, p: PId) -
         }
         i += 1;
     }
+    // (what lies above each region named so far: a cave system beside one below the same biome shares its stem)
+    let mut above_of: Vec<BiomeId> = Vec::new();
+    let mut names_so_far: Vec<String> = Vec::new();
     let mut theme = |idx: usize| -> Theme {
         if kind == SubWorld::Sky {
-            return Theme { biome: BiomeId::Sky, elev: 0.0, name: ["Cloudnap Isle", "Highpurr Terrace"][idx % 2].into(), color: "#dfe9ff".into() };
+            // every cloud island a name of its own
+            let names = biome(BiomeId::Sky).and_then(|b| b.names.as_ref()).expect("the sky has names");
+            return Theme { biome: BiomeId::Sky, elev: 0.0, name: ctx.names.name(&format!("sky.{idx}"), names, None), color: "#dfe9ff".into() };
         }
         // what lies above decides what the cave is like: lakes flood it, mountains fill it with crystal
         let mut count: IndexMap<BiomeId, usize> = IndexMap::new();
@@ -88,19 +94,17 @@ pub(crate) fn on_portal(lay: &Layout, ctx: &mut Ctx, region: RegionId, p: PId) -
                 above = Some((b, n));
             }
         }
-        let u = under_biome(above.unwrap().0).unwrap();
-        let mut name = u.name.to_owned();
-        let mut used = lay.used_names.borrow_mut();
-        let mut k = 2;
-        while used.contains(&name) {
-            name = if k == 2 { format!("Deep {}", u.name) } else { format!("{} {k}", u.name) };
-            k += 1;
-        }
-        used.insert(name.clone());
+        let above = above.unwrap().0;
+        let u = under_biome(above).unwrap();
+        above_of.push(above);
+        let kin = kin_stem(&ctx.names, &sub, idx, &names_so_far, |o| above_of[o] == above);
+        let name = ctx.names.name(&format!("under.{idx}"), &u.names, kin.as_deref());
+        names_so_far.push(name.clone());
         let elev = cave_levels.as_ref().map_or(0.0, |levels| mean_level(levels, &sub.regions[idx]));
         Theme { biome: u.id, elev, name, color: u.color.into() }
     };
     let whole: Vec<Theme> = (0..sub.regions.len()).map(&mut theme).collect();
+    drop(theme);
     // rivers run through the underworld too; a cave system cut in two by one becomes two banks
     let under = kind == SubWorld::Under && s.cave_rivers > 0;
     let sub_rivers: Vec<River> = if under {
@@ -112,7 +116,7 @@ pub(crate) fn on_portal(lay: &Layout, ctx: &mut Ctx, region: RegionId, p: PId) -
     };
     let sub_cut = split_by_rivers(&sub, &sub_rivers);
     let entry = sub_cut.part.cell[seed_screen] as usize;
-    let mut sub_themes = bank_themes(gw, &mut lay.taken.borrow_mut(), &sub, &sub_cut, &whole, entry);
+    let mut sub_themes = bank_themes(gw, &mut ctx.names, &sub, &sub_cut, &whole, entry);
     if let Some(levels) = &cave_levels {
         for (theme, screens) in sub_themes.iter_mut().zip(&sub_cut.part.regions) {
             theme.elev = mean_level(levels, screens);
@@ -156,13 +160,17 @@ pub(crate) fn on_portal(lay: &Layout, ctx: &mut Ctx, region: RegionId, p: PId) -
     Ok(())
 }
 
+/// The names of a region that is built (the castle, the town).
+fn built_names(id: BiomeId) -> &'static NameSet {
+    biome(id).and_then(|b| b.names.as_ref()).expect("a built region has names")
+}
+
 /// 2a. built places. Once the graph says what goes where, one region becomes the castle (the one
 ///     that holds the Sealed Sanctum if it can, else the deepest) and an early one becomes the town.
 pub(crate) fn built_places(lay: &Layout, built: &RefCell<Built>, ctx: &mut Ctx, si: usize, lg: &LockGraphOutput) {
     let s = ctx.settings.clone();
     let gw = lay.gw;
     let part = &lay.part;
-    let mut brng = Rng::new(child_seed(lay.seed, "built"));
     let fits = |ctx: &Ctx, r: RegionId, screens: usize| {
         let reg = ctx.region(r);
         !reg.barren && reg.idx != lay.entry_region && lay.is_isle[part.regions[reg.idx][0]] == 0 && part.regions[reg.idx].len() >= screens
@@ -222,8 +230,8 @@ pub(crate) fn built_places(lay: &Layout, built: &RefCell<Built>, ctx: &mut Ctx, 
             castle = cands.first().copied();
         }
         if let Some(c) = castle {
-            let name = *brng.pick(CASTLE_NAMES);
-            become_(ctx, c, BiomeId::Castle, name, "#b9b4c6");
+            let name = ctx.names.name("castle", built_names(BiomeId::Castle), None);
+            become_(ctx, c, BiomeId::Castle, &name, "#b9b4c6");
             ctx.region_mut(c).blocky = Some(true);
         }
     }
@@ -251,8 +259,8 @@ pub(crate) fn built_places(lay: &Layout, built: &RefCell<Built>, ctx: &mut Ctx, 
         cands.sort_by_key(|&r| std::cmp::Reverse(room(r)));
         town = cands.first().copied();
         if let Some(t) = town {
-            let name = *brng.pick(TOWN_NAMES);
-            become_(ctx, t, BiomeId::Town, name, "#e0b98a");
+            let name = ctx.names.name("town", built_names(BiomeId::Town), None);
+            become_(ctx, t, BiomeId::Town, &name, "#e0b98a");
         }
     }
     *built.borrow_mut() = Built { castle, town };
@@ -330,7 +338,9 @@ pub(crate) fn after_over(lay: &Layout, ctx: &mut Ctx, plan: &Plan, over: usize, 
         if !ctx.region(big).feats.iter().any(|f| matches!(f, Feature::Entrance { style: PlaceStyle::Sanctum, .. })) {
             // no sanctum to be its keep: the keep is a hall with the royal treasury in it
             let (bid, bname) = (ctx.region(big).id.clone(), ctx.region(big).name.clone());
-            let keep = single_room(ctx, &format!("{bid}.keep"), &format!("Keep of {bname}"), PlaceStyle::Dungeon, child_seed(seed, "keep"));
+            let stem = ctx.names.stem_of(&bname).unwrap_or(&bname).to_owned();
+            let name = ctx.names.name_with("keep", &[&stem], KEEP_FORMS, None);
+            let keep = single_room(ctx, &format!("{bid}.keep"), &name, PlaceStyle::Dungeon, child_seed(seed, "keep"));
             let e = ctx.edge(&bid, &keep.entry_loc, NONE, GateKind::Portal, EdgeExtra::default());
             ctx.interiors[keep.interior].entrance_edge = e.id.clone();
             let c = ctx.check(&keep.entry_loc, ItemId::Heart, CheckKind::Chest, "Royal treasury (heart piece)", NONE);

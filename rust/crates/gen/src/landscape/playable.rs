@@ -16,8 +16,6 @@ pub struct PlayableTerrain {
     pub wall: Vec<bool>,
     /// the native terrain's baked landscape recipe per tile
     pub terrain_tiles: Vec<u8>,
-    /// the geography's name of each playable region
-    pub names: Vec<String>,
     pub owner: Vec<i16>,
     pub biome: Vec<BiomeId>,
     pub elev: Vec<i8>,
@@ -369,13 +367,11 @@ impl PlayableTerrain {
             e: (0..h).any(|y| bodies[y * w + w - 1] >= 0),
         };
         let island_routes = island_routes(w, &bodies, &owner, &part, s);
-        let names = roots.iter().map(|&r| native.geo.names.get(r as usize).cloned().unwrap_or_default()).collect();
         Self {
             w,
             h,
             wall,
             terrain_tiles: native.into_art(),
-            names,
             island_routes,
             cave_elev,
             cave_levels,

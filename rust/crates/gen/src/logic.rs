@@ -4,8 +4,8 @@
 //! `logic_places.rs`; loops and the report up the tree in `logic_loops.rs`.
 
 use content::ItemId;
-use std::collections::{HashMap, HashSet};
-use content::{filler_names, BASE_ITEMS, BIOMES};
+use std::collections::HashSet;
+use content::{filler_names, Namer, BASE_ITEMS, BIOMES};
 use pcore::rng::{child_seed, Rng};
 use pcore::settings::GenSettings;
 use pcore::solver::{solve, SolveOpts};
@@ -78,9 +78,6 @@ pub(crate) struct Layout {
     pub entry_region: usize,
     pub min_bank: f64,
     pub themes: RefCell<Vec<Theme>>,
-    pub used_names: RefCell<HashSet<String>>,
-    /** bank names given so far */
-    pub taken: RefCell<HashSet<String>>,
     pub game: HId,
 }
 
@@ -104,8 +101,9 @@ fn centre(gw: usize, screens: &[usize]) -> (f64, f64) {
     (x, y)
 }
 
-/// A split region's parts are named after where they lie: "north bank", "east bank", ...
-pub(crate) fn bank_themes(gw: usize, taken: &mut HashSet<String>, whole: &Partition, split: &Split, of: &[Theme], keep: usize) -> Vec<Theme> {
+/// A split region's parts are named after where they lie: "north bank", "east bank", ... (a bank
+/// keeps the region's stem, so what is named after it later reads as of the same place).
+pub(crate) fn bank_themes(gw: usize, names: &mut Namer, whole: &Partition, split: &Split, of: &[Theme], keep: usize) -> Vec<Theme> {
     split
         .origin
         .iter()
@@ -114,7 +112,6 @@ pub(crate) fn bank_themes(gw: usize, taken: &mut HashSet<String>, whole: &Partit
             let t = &of[o];
             let parts = split.origin.iter().filter(|&&x| x == o).count();
             if parts == 1 || i == keep {
-                taken.insert(t.name.clone());
                 return t.clone();
             }
             let all = centre(gw, &whole.regions[o]);
@@ -131,22 +128,24 @@ pub(crate) fn bank_themes(gw: usize, taken: &mut HashSet<String>, whole: &Partit
             } else {
                 "north"
             };
-            let mut name = format!("{}, {side} bank", t.name);
-            let mut k = 2;
-            while taken.contains(&name) {
-                name = format!("{}, {side} bank {k}", t.name);
-                k += 1;
-            }
-            taken.insert(name.clone());
+            // (two parts on one side: the further one is the far bank, then the shore ...)
+            let ways = ["bank", "far bank", "shore", "far shore", "reach", "far reach"];
+            let name = ways.iter().map(|w| format!("{}, {side} {w}", t.name)).find(|n| !names.taken(n)).unwrap_or_else(|| format!("{}, {side} side", t.name));
+            let stem = names.stem_of(&t.name).unwrap_or(&t.name).to_owned();
+            names.give(&name, &stem);
             Theme { name, ..t.clone() }
         })
         .collect()
 }
 
-/// `names[k % n] + (k >= n ? ' ' + (1 + floor(k / n)) : '')`
-pub(crate) fn nth_name(names: &[&str], k: usize) -> String {
-    let n = names.len();
-    names[k % n].to_owned() + &if k >= n { format!(" {}", 1 + k / n) } else { String::new() }
+/// The stem region `r` shares: that of the first region named before it (`named`: their names, in
+/// order) that borders it and is `alike` (of the same biome), unless two regions have it already, so
+/// a stem names an area of two at most ("Mossback Woods", "Mossback Grove"), never a whole range.
+pub(crate) fn kin_stem(names: &Namer, part: &Partition, r: usize, named: &[String], alike: impl Fn(usize) -> bool) -> Option<String> {
+    let stem = |o: usize| names.stem_of(&named[o]);
+    let mut beside: Vec<usize> = part.adj.iter().filter_map(|e| if e.a == r { Some(e.b) } else if e.b == r { Some(e.a) } else { None }).filter(|&o| o < r && alike(o)).collect();
+    beside.sort_unstable();
+    beside.into_iter().filter_map(stem).find(|&s| (0..r).filter(|&o| stem(o) == Some(s)).count() < 2).map(str::to_owned)
 }
 
 /// The logic graph as the TS object `graph` reads at this moment: its `locs` were copied when it
@@ -184,7 +183,6 @@ pub(crate) fn build_blueprint_on(seed: u32, terrain_seed: u32, s: &GenSettings, 
     }
     let wallet = s.items.get(ItemId::Wallet.name()).and_then(|x| x.cap).unwrap_or(300);
     ctx.items.get_mut(ItemId::Rupees.name()).unwrap().upgrades.as_mut().unwrap()[0].cap = wallet;
-    let mut rng = Rng::new(child_seed(seed, "world"));
 
     let t = &landscape;
     if t.part.regions.iter().any(Vec::is_empty) {
@@ -199,42 +197,29 @@ pub(crate) fn build_blueprint_on(seed: u32, terrain_seed: u32, s: &GenSettings, 
     } else { s.landlocked };
     ctx.shape = WorldShape { landlocked, sea: t.sea.clone() };
     ctx.landscape = Some(landscape.clone());
-    let mut nth: HashMap<i8, usize> = HashMap::new();
+    ctx.names = Namer::new(child_seed(seed, "names"));
     fill.names = Some(
         fill.list
             .iter()
-            .map(|f| {
-                let k = nth.get(&f.kind).copied().unwrap_or(0);
-                nth.insert(f.kind, k + 1);
-                nth_name(filler_names(f.kind).expect("no filler names for this kind"), k)
-            })
+            .enumerate()
+            .map(|(k, f)| ctx.names.name(&format!("fill.{k}"), filler_names(f.kind).expect("no filler names for this kind"), None))
             .collect(),
     );
     ctx.has_ocean = fill.list.iter().any(|f| f.kind == FILL::OCEAN);
     let plan = make_plan(&mut Rng::new(child_seed(seed, "plan")), &mut ctx)?;
     ctx.has_boat = plan.tools.iter().any(|t| t == ItemId::Boat);
 
-    let mut used_names = HashSet::new();
-    let geo_names: HashSet<&str> = t.names.iter().map(String::as_str).collect();
-    let themes = t
-        .region_types
-        .iter()
-        .enumerate()
-        .map(|(r, &id)| {
-            let biome = BIOMES.iter().find(|b| b.id == id).unwrap();
-            let names = rng.shuffle(biome.name);
-            // The geography names its regions; a repeated name falls back to another of the biome's,
-            // never to one the geography gives a region of its own.
-            let name = t.names.get(r).filter(|n| !n.is_empty() && !used_names.contains(n.as_str())).cloned().unwrap_or_else(|| {
-                names
-                    .iter()
-                    .find(|n| !used_names.contains(**n) && !geo_names.contains(**n))
-                    .map_or_else(|| format!("{} {}", names[0], r + 1), |n| n.to_string())
-            });
-            used_names.insert(name.clone());
-            Theme { biome: id, elev: mean_level(&t.levels, &t.part.regions[r]), name, color: biome.color.into() }
-        })
-        .collect();
+    // A region beside one of its own biome named before it shares that one's stem ("Mossback Woods",
+    // "Mossback Grove"): the two read as one larger area. Every other region has a stem of its own.
+    let mut themes: Vec<Theme> = Vec::with_capacity(t.region_types.len());
+    let mut named: Vec<String> = Vec::with_capacity(t.region_types.len());
+    for (r, &id) in t.region_types.iter().enumerate() {
+        let biome = BIOMES.iter().find(|b| b.id == id).unwrap();
+        let kin = kin_stem(&ctx.names, &t.part, r, &named, |o| t.region_types[o] == id);
+        let name = ctx.names.name(&format!("over.{r}"), &biome.names, kin.as_deref());
+        named.push(name.clone());
+        themes.push(Theme { biome: id, elev: mean_level(&t.levels, &t.part.regions[r]), name, color: biome.color.into() });
+    }
     let sea_pairs = if ctx.has_boat || (s.ferries > 0.0 && s.ferry_fare <= ctx.items.get(ItemId::Rupees.name()).unwrap().base_cap.unwrap_or(0)) {
         t.island_routes.clone()
     } else {
@@ -269,8 +254,6 @@ pub(crate) fn build_blueprint_on(seed: u32, terrain_seed: u32, s: &GenSettings, 
         entry_region,
         min_bank: 1.0 + f64::from(s.river_width),
         themes: RefCell::new(themes),
-        used_names: RefCell::new(used_names),
-        taken: RefCell::new(HashSet::new()),
         game,
     };
 
