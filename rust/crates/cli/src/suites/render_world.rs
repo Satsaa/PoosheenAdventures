@@ -100,6 +100,13 @@ fn liquid(g: u8) -> bool {
     tile(g).liquid
 }
 
+/// The map's grounds as the composer draws them: an open ground (open sky) is drawn as nothing, its
+/// border the ground's beside it (`content::Edges::void`, checked by the edges suite), so here it is
+/// the void, never water with a shore.
+fn drawn_grounds(dim: &Dimension) -> Vec<u8> {
+    dim.ground.iter().map(|&g| if tile(g).open { T::VOID } else { g }).collect()
+}
+
 fn kind_name(k: DimKind) -> String {
     super::name_of(&k)
 }
@@ -123,7 +130,7 @@ fn measure_dim(dim: &Dimension, sheet: &AssetSheet, out: &mut WorldTot) {
 
     let dg = frames_of(sheet, "dg:");
     let lkind = lay.kind.as_ref().expect("the layout's kinds");
-    let g = &dim.ground;
+    let g = &drawn_grounds(dim);
     let lift = |i: i64| lift_at(dim, i as usize);
     let cut = |i: i64| dim.cut.as_ref().is_some_and(|c| c[i as usize] != 0);
     let mut wall_at: HashMap<i64, [f64; 2]> = HashMap::new();
@@ -412,7 +419,8 @@ fn specks(dim: &Dimension, lkind: &[u8], tot: &mut Tot) {
 /// water lies on the level of the land beside it; no trench from bank to bank
 fn water(dim: &Dimension, tot: &mut Tot) {
     let (w, n) = (dim.w as i64, (dim.w * dim.h) as i64);
-    let g = |i: i64| dim.ground[i as usize];
+    let grounds = drawn_grounds(dim);
+    let g = |i: i64| grounds[i as usize];
     let lift = |i: i64| lift_at(dim, i as usize);
     let flow = |i: i64| dim.flow.as_ref().map_or(0, |f| f[i as usize]);
     let mut seen = vec![false; n as usize];

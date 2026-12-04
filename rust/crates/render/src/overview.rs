@@ -148,11 +148,15 @@ pub fn build_overview(dim: &Dimension, lift: &[f32], top_t: f64, extra_t: f64, o
         for x in 0..w {
             let i = y * w + x;
             let g = ground[i];
-            if g == T::VOID {
+            if g == T::VOID || content::tile(g).open {
                 continue;
             }
             let (xf, yf) = (x as f64, y as f64);
             let l = f64::from(lift[i]);
+            // a border over open sky: the cloud's scalloped edge, and its underside hanging below it
+            let cloud = (content::tile(g).edges.void == content::pieces(content::Piece::CloudEdge))
+                .then(|| crate::edges::drop_mask(|xx, yy| (xx >= 0 && yy >= 0 && xx < w as i64 && yy < h as i64).then(|| ground[yy as usize * w + xx as usize]), x as i64, y as i64))
+                .filter(|&m| m != 0);
             let oy0 = ((top_t + yf) * opx + 0.5).floor();
             let base = col.ground(g);
             let d = deco[i];
@@ -179,6 +183,15 @@ pub fn build_overview(dim: &Dimension, lift: &[f32], top_t: f64, extra_t: f64, o
                             continue;
                         }
                     }
+                    if let Some(m) = cloud {
+                        let (u, v) = ((px as f64 + 0.5) * 16. / opx, (py as f64 + 0.5) * 16. / opx);
+                        if !shape::cloud_edge::inside(m, u, v) {
+                            if shape::cloud_edge::under(m, u, v).is_some() {
+                                put(ox, oy, col.ground(g).map(|c| c * 0.62), l - 0.3, None, col.mat(g), x, y, None);
+                            }
+                            continue;
+                        }
+                    }
                     if let Some((field, lows, crest, sx, sy)) = &surface {
                         let f = over_info(*crest, lows, (px as f64 + 0.5)*16./opx, (py as f64 + 0.5)*16./opx, *sx, *sy);
                         if let Some(index) = f.source {
@@ -196,6 +209,16 @@ pub fn build_overview(dim: &Dimension, lift: &[f32], top_t: f64, extra_t: f64, o
                     let base = painted.map_or(base, |p| p[py * on + px].map(f64::from));
                     let color = dc.filter(|_| opx == 1. || (px+py)%2 == 0 || (slope.is_none() && py==0)).map_or(base, |d| mixed(base,d));
                     put(ox, oy, color, l, e, mat, x, y, None);
+                }
+            }
+            if let Some(m) = cloud.filter(|&m| shape::cloud_edge::hangs(m) && y + 1 < h) {
+                for py in 0..opx as usize {
+                    for px in 0..opx as usize {
+                        let (u, v) = ((px as f64 + 0.5) * 16. / opx, 16. + (py as f64 + 0.5) * 16. / opx);
+                        if shape::cloud_edge::under(m, u, v).is_some() {
+                            put(xf * opx + px as f64, oy0 + opx + py as f64, col.ground(g).map(|c| c * 0.62), l - 0.3, None, col.mat(g), x, y, None);
+                        }
+                    }
                 }
             }
             // tall props poke above their tile

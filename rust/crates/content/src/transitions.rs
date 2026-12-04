@@ -1,0 +1,355 @@
+//! THE TRANSITION TABLE: how every boundary on a map is drawn.
+//!
+//! Wherever a tile meets something else, the boundary is one of a few [`Relation`]s: two grounds on
+//! one level (a blend), a step down (a face), liquid meeting land (a shore), the void beyond the
+//! playable area, or the edge of the map's rectangle. Around a tile the neighbours in one relation
+//! make a [`Shape`]: a straight edge, an outer or inner corner, a one-tile neck, a T, ...
+//!
+//! Every ground states, in its registry entry (`TileDef::edges`), how each relation is drawn from its
+//! side: a set of baked pieces ([`Piece`]), a renderer rule ([`Rule`]), nothing (with the reason), or
+//! never (the generator must not make it; the checker reports it as a generator defect). Each piece
+//! set and rule says which shapes it draws, so a corner a treatment cannot draw is found as surely as
+//! a missing treatment. Every kind of map states what continues past its rectangle ([`map_edge`]).
+//! `cli test edges` lists every boundary that occurs over many worlds, checks each against this
+//! table, and checks the treatment really draws it (the piece is in the sheet and not blank, the
+//! composed terrain covers the tile).
+
+use canon::Canon;
+use pcore::types::DimKind;
+
+/// The kinds of boundary a map has. (`ALL` order is the order boundaries are listed in.)
+#[derive(Canon, Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[canon(rename_all = "lowercase")]
+pub enum Relation {
+    /// two different grounds meet on one level
+    Blend = 0,
+    /// the tile stands above its neighbour: the face of the step (seen from the upper side)
+    Step = 1,
+    /// land meets liquid on one level (seen from the land)
+    Shore = 2,
+    /// the playable area meets the void: what continues beyond it
+    Void = 3,
+    /// the edge of the map's rectangle: what continues past it
+    #[canon(rename = "mapedge")]
+    MapEdge = 4,
+}
+
+impl Relation {
+    pub const ALL: [Relation; 5] = [Relation::Blend, Relation::Step, Relation::Shore, Relation::Void, Relation::MapEdge];
+    pub fn name(self) -> &'static str {
+        match self {
+            Relation::Blend => "blend",
+            Relation::Step => "step",
+            Relation::Shore => "shore",
+            Relation::Void => "void",
+            Relation::MapEdge => "map edge",
+        }
+    }
+}
+
+/// The shape the neighbours in one relation make around a tile (from its 8-neighbourhood: the four
+/// sides, and a diagonal only where both sides beside it are not in the relation).
+#[derive(Canon, Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[canon(rename_all = "lowercase")]
+pub enum Shape {
+    /// one diagonal neighbour only: an inner corner
+    Inner = 0,
+    /// two opposite diagonals only: a pinch between two inner corners
+    Pinch = 1,
+    /// two or more diagonals that are not opposite
+    Inners = 2,
+    /// one side: a straight edge
+    Straight = 3,
+    /// one side and an inner corner on the far side: a T junction
+    Tee = 4,
+    /// two sides that meet: an outer corner
+    Outer = 5,
+    /// an outer corner and the inner corner across from it
+    #[canon(rename = "outerinner")]
+    OuterInner = 6,
+    /// two opposite sides: a one-tile neck
+    Neck = 7,
+    /// three sides: the end of a one-tile spit
+    End = 8,
+    /// all four sides: a one-tile island
+    Island = 9,
+}
+
+impl Shape {
+    pub const ALL: [Shape; 10] =
+        [Shape::Inner, Shape::Pinch, Shape::Inners, Shape::Straight, Shape::Tee, Shape::Outer, Shape::OuterInner, Shape::Neck, Shape::End, Shape::Island];
+
+    /// The shape of an 8-neighbour mask: bits 0..3 the sides N E S W, bits 4..7 the diagonals NE SE SW NW.
+    pub fn of(mask: u8) -> Shape {
+        let c = mask & 15;
+        // a diagonal counts where neither side beside it is in the relation
+        let inner: Vec<usize> = (0..4).filter(|&k| mask & (16 << k) != 0 && c & (1 << k) == 0 && c & (1 << ((k + 1) % 4)) == 0).collect();
+        match c.count_ones() {
+            0 => match inner.len() {
+                0 | 1 => Shape::Inner,
+                2 if inner[1] - inner[0] == 2 => Shape::Pinch,
+                _ => Shape::Inners,
+            },
+            1 => {
+                if inner.is_empty() {
+                    Shape::Straight
+                } else {
+                    Shape::Tee
+                }
+            }
+            2 if c == 5 || c == 10 => Shape::Neck,
+            2 => {
+                if inner.is_empty() {
+                    Shape::Outer
+                } else {
+                    Shape::OuterInner
+                }
+            }
+            3 => Shape::End,
+            _ => Shape::Island,
+        }
+    }
+    pub fn name(self) -> &'static str {
+        match self {
+            Shape::Inner => "inner corner",
+            Shape::Pinch => "pinch",
+            Shape::Inners => "inner corners",
+            Shape::Straight => "straight",
+            Shape::Tee => "T",
+            Shape::Outer => "outer corner",
+            Shape::OuterInner => "outer + inner corner",
+            Shape::Neck => "neck",
+            Shape::End => "spit end",
+            Shape::Island => "island",
+        }
+    }
+}
+
+/// A set of shapes (bit k for `Shape` k).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Shapes(pub u16);
+
+impl Shapes {
+    pub const ALL: Shapes = Shapes((1 << Shape::ALL.len()) - 1);
+    /// what a piece set of edges and both kinds of corner draws (its pieces combine per corner)
+    pub const CORNERS: Shapes = Shapes(
+        1 << Shape::Inner as u16
+            | 1 << Shape::Pinch as u16
+            | 1 << Shape::Inners as u16
+            | 1 << Shape::Straight as u16
+            | 1 << Shape::Tee as u16
+            | 1 << Shape::Outer as u16
+            | 1 << Shape::OuterInner as u16,
+    );
+    pub fn has(self, s: Shape) -> bool {
+        self.0 & (1 << s as u16) != 0
+    }
+}
+
+/// Sets of pieces baked into the asset sheet. Each names the sheet keys it reads (`keys`, in
+/// `render`/`bake`), so the checker can see that they are there and not blank.
+#[derive(Canon, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[canon(rename_all = "kebab-case")]
+pub enum Piece {
+    /// the wall face texture of a ground (`wall:<face ground>`), shaped by the wall tile model: straight
+    /// runs, outer and inner turns and diagonals are triangles cut from it, so it draws every shape
+    WallFace,
+    /// a flight of stairs (`stairs:<biome>`) laid over the face of its step
+    StairFace,
+    /// rim and corner pieces of a raised top (`w:<g>:oc<c>`, `w:<g>:ic<c>`, corner masks `wm:<shape>:<cut>`)
+    Rims,
+    /// the soft scalloped border of cloud land over open sky, per blob of the 8-neighbourhood
+    /// (`shape::cloud_edge`): its alpha mask (`cloud-edge`), its rim (`cloud-rim`), and its underside
+    /// hanging into the sky below (`cloud-under`)
+    CloudEdge,
+    /// the face of the ground above continuing down into a drop and fading into darkness: the
+    /// ground's wall face (`wall:<g>`) through a dithered fade (`beyond`)
+    Beyond,
+    /// a floating rock's top and the rock hanging under it, one per 4-neighbourhood (`floating-rock`,
+    /// `floating-top`)
+    FloatingRock,
+}
+
+impl Piece {
+    /// the shapes the piece set draws
+    pub fn shapes(self) -> Shapes {
+        match self {
+            Piece::WallFace | Piece::CloudEdge | Piece::Beyond => Shapes::ALL,
+            Piece::StairFace | Piece::FloatingRock => Shapes::ALL,
+            Piece::Rims => Shapes::CORNERS,
+        }
+    }
+    pub fn name(self) -> &'static str {
+        match self {
+            Piece::WallFace => "wall face pieces",
+            Piece::StairFace => "stair pieces",
+            Piece::Rims => "rim pieces",
+            Piece::CloudEdge => "cloud edge pieces",
+            Piece::Beyond => "beyond pieces",
+            Piece::FloatingRock => "floating rock pieces",
+        }
+    }
+}
+
+/// Boundaries a renderer rule draws, with no piece set of their own.
+#[derive(Canon, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[canon(rename_all = "kebab-case")]
+pub enum Rule {
+    /// the higher-priority ground's texture bleeds over the lower one through a blend mask
+    /// (`flat_material`): any shape, as the mask is worked out per texel from the 3x3 grounds
+    Blend,
+    /// foam along the waterline and corners cut at 45 degrees (`flat_material`, the shape's cut tiles)
+    Shore,
+    /// the baked landform art of the map draws the boundary (overworld terrain tiles)
+    Landform,
+    /// the open sea continues past the map's edge, and land beyond a land edge as its own colours,
+    /// fading with distance (`LIGHT_FS`, its background)
+    Surroundings,
+    /// open sky: the sky's backdrop continues past the map, with cloud banks drifting far below
+    Sky,
+    /// the mass at the map's edge (rock, masonry) runs on past it, fading into the dark (`LIGHT_FS`)
+    Mass,
+}
+
+impl Rule {
+    pub fn shapes(self) -> Shapes {
+        Shapes::ALL
+    }
+    pub fn name(self) -> &'static str {
+        match self {
+            Rule::Blend => "blend masks",
+            Rule::Shore => "shore foam and cuts",
+            Rule::Landform => "landform art",
+            Rule::Surroundings => "surroundings past the edge",
+            Rule::Sky => "open sky",
+            Rule::Mass => "the mass running on past the edge",
+        }
+    }
+}
+
+/// How one relation is drawn from one ground's side.
+#[derive(Canon, Clone, Copy, Debug, PartialEq, Eq)]
+#[canon(tag = "kind", rename_all = "lowercase")]
+pub enum Treatment {
+    Pieces { piece: Piece },
+    Rule { rule: Rule },
+    /// nothing has to be drawn, for the reason given
+    Nothing { why: &'static str },
+    /// the generator never makes it (the reason says what stands between instead); if a map has it,
+    /// that is a generator defect
+    Never { why: &'static str },
+}
+
+impl Treatment {
+    /// the shapes it draws (nothing to draw covers every shape; never covers none)
+    pub fn shapes(self) -> Shapes {
+        match self {
+            Treatment::Pieces { piece } => piece.shapes(),
+            Treatment::Rule { rule } => rule.shapes(),
+            Treatment::Nothing { .. } => Shapes::ALL,
+            Treatment::Never { .. } => Shapes(0),
+        }
+    }
+    pub fn name(self) -> String {
+        match self {
+            Treatment::Pieces { piece } => piece.name().into(),
+            Treatment::Rule { rule } => rule.name().into(),
+            Treatment::Nothing { why } => format!("nothing ({why})"),
+            Treatment::Never { why } => format!("never ({why})"),
+        }
+    }
+}
+
+/// How a ground's boundaries are drawn from its side, per relation (the map's edge is the map's:
+/// [`map_edge`]).
+#[derive(Canon, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Edges {
+    /// where it meets another ground on its level
+    pub blend: Treatment,
+    /// where it stands above lower ground
+    pub step: Treatment,
+    /// where it meets liquid on its level (for a liquid: where land meets it, which the land draws)
+    pub shore: Treatment,
+    /// where it meets the void
+    pub void: Treatment,
+}
+
+impl Edges {
+    pub fn of(&self, r: Relation) -> Option<Treatment> {
+        match r {
+            Relation::Blend => Some(self.blend),
+            Relation::Step => Some(self.step),
+            Relation::Shore => Some(self.shore),
+            Relation::Void => Some(self.void),
+            Relation::MapEdge => None,
+        }
+    }
+}
+
+pub const fn pieces(piece: Piece) -> Treatment {
+    Treatment::Pieces { piece }
+}
+pub const fn rule(rule: Rule) -> Treatment {
+    Treatment::Rule { rule }
+}
+
+/// What continues past the edge of a map of this kind.
+pub fn map_edge(kind: DimKind) -> Treatment {
+    match kind {
+        DimKind::Overworld => rule(Rule::Surroundings),
+        DimKind::Underworld => rule(Rule::Mass),
+        DimKind::Sky => rule(Rule::Sky),
+        DimKind::Interior => rule(Rule::Mass),
+    }
+}
+
+/// Who draws the boundaries of a tile the map's baked landform art draws (`render::terrain_art`).
+/// Only the overworld has the art.
+pub fn art_draws(kind: DimKind) -> Option<Treatment> {
+    match kind {
+        DimKind::Overworld => Some(rule(Rule::Landform)),
+        DimKind::Underworld | DimKind::Sky | DimKind::Interior => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shapes_of_corner_configurations() {
+        let (n, e, s, w) = (1u8, 2u8, 4u8, 8u8);
+        let (ne, se, sw, nw) = (16u8, 32u8, 64u8, 128u8);
+        assert_eq!(Shape::of(ne), Shape::Inner);
+        assert_eq!(Shape::of(ne | sw), Shape::Pinch);
+        assert_eq!(Shape::of(ne | se), Shape::Inners);
+        assert_eq!(Shape::of(n), Shape::Straight);
+        // a diagonal beside an open side changes nothing
+        assert_eq!(Shape::of(n | ne | nw), Shape::Straight);
+        assert_eq!(Shape::of(n | se), Shape::Tee);
+        assert_eq!(Shape::of(n | e), Shape::Outer);
+        assert_eq!(Shape::of(n | e | sw), Shape::OuterInner);
+        assert_eq!(Shape::of(n | s), Shape::Neck);
+        assert_eq!(Shape::of(n | e | s), Shape::End);
+        assert_eq!(Shape::of(n | e | s | w), Shape::Island);
+    }
+
+    /// Every shape is some neighbourhood's, and every neighbourhood with something in the relation
+    /// has a shape a full piece set draws.
+    #[test]
+    fn every_shape_occurs() {
+        let mut seen = Shapes(0);
+        for m in 1..=255u8 {
+            seen.0 |= 1 << Shape::of(m) as u16;
+        }
+        assert_eq!(seen, Shapes::ALL);
+    }
+
+    /// Every kind of map says what runs on past its edge.
+    #[test]
+    fn every_map_edge_is_drawn() {
+        for k in [DimKind::Overworld, DimKind::Underworld, DimKind::Sky, DimKind::Interior] {
+            assert!(matches!(map_edge(k), Treatment::Rule { .. }), "{k:?}");
+        }
+    }
+}

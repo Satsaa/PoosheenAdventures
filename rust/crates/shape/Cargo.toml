@@ -12,4 +12,5 @@ canon = { path = "../canon" }
 pcore = { path = "../pcore" }
 content = { path = "../content" }
 indexmap = "2"
+libm = "0.2.16"
 pterrain = { path = "../terrain" }

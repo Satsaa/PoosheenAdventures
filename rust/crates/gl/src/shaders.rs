@@ -3,6 +3,8 @@
 
 /// (Rust only: the baked terrain tiles, which the TS renderer never had)
 pub const ART_FS: &str = include_str!("../shaders/ART_FS.glsl");
+/// what shows where nothing is drawn: spliced into LIGHT_FS at its `// #include BEYOND` line
+pub const BEYOND: &str = include_str!("../shaders/BEYOND.glsl");
 pub const BLIT_FS: &str = include_str!("../shaders/BLIT_FS.glsl");
 pub const BLUR_FS: &str = include_str!("../shaders/BLUR_FS.glsl");
 pub const BRIGHT_FS: &str = include_str!("../shaders/BRIGHT_FS.glsl");
@@ -35,6 +37,11 @@ pub fn source(file: &str, built_in: &'static str) -> std::borrow::Cow<'static, s
     }
     let _ = file;
     std::borrow::Cow::Borrowed(built_in)
+}
+
+/// The lighting pass's source: LIGHT_FS with BEYOND spliced in (each from `source`).
+pub fn light_fs() -> String {
+    source("LIGHT_FS", LIGHT_FS).replacen("// #include BEYOND", &source("BEYOND", BEYOND), 1)
 }
 
 /// lights the lighting pass takes
