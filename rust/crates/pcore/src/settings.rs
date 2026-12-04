@@ -375,6 +375,29 @@ pub fn setting_defs() -> Rc<Vec<SettingDef>> {
     SETTING_DEFS.with(|d| d.borrow().clone())
 }
 
+/// How many standard maps a map of `w × h` tiles holds, never less than one: the standard map is
+/// the shipped default size, the size the landscape's features and the region count are set for.
+/// A larger map is more of the same landscape, not the same landscape stretched.
+pub fn map_scale(w: usize, h: usize) -> f64 {
+    let defs = crate::settings_defs::setting_defs_shipped();
+    let default = |k: SettingKey| match defs.iter().find(|d| d.key == k).map(|d| d.default) {
+        Some(SettingValue::Num(v)) => v,
+        _ => panic!("no default for {k:?}"),
+    };
+    let standard = default(SettingKey::TileWidth) * default(SettingKey::TileHeight);
+    ((w * h) as f64 / standard).max(1.0)
+}
+
+/// The land regions a world is cut into: the Regions setting per standard map (see [`map_scale`]),
+/// on a larger map no more than its land has room for (see [`screens_per_region`]), and never
+/// fewer than the setting asks for.
+pub fn region_target(s: &GenSettings) -> usize {
+    let (w, h) = s.tile_dimensions();
+    let scaled = f64::from(s.regions) * map_scale(w, h);
+    let room = f64::from(land_screens(s)) / screens_per_region(s);
+    (scaled.min(room).round() as usize).max(s.regions as usize)
+}
+
 /// How many screens of the rectangle are land. Small maps are all land.
 pub fn land_screens(s: &GenSettings) -> u32 {
     let total = s.world_w * s.world_h;

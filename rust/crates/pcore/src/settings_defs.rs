@@ -33,7 +33,7 @@ pub(crate) fn setting_defs_shipped() -> Vec<SettingDef> {
         flag(CliffClusters, "Terrain", "Cliff clusters", true, "Attach small landforms to cliffs. Switch off to scatter them.", "chambers"),
         num(RiverWeight, "Rivers", "River density", Float, 0., 4., 0.05, 1., "Relative number of river sources. Zero disables channels.", "water flow"),
         num(SeaWeight, "Ocean", "Ocean extent", Float, 0., 3., 0.05, 1., "Extent of ocean across low ground connected to a map edge.", "coast water"),
-        num(Regions, "World", "Regions", Int, 1.0, 96.0, 1.0, 18.0, "Target number of land regions across connected floors, cliffs and coastlines. Each island has at least one region.", "biomes areas count"),
+        num(Regions, "World", "Regions", Int, 1.0, 96.0, 1.0, 18.0, "Target number of land regions on a standard map (176×132 tiles) across connected floors, cliffs and coastlines; a larger map gets proportionally more. Each island has at least one region.", "biomes areas count"),
         num(BeachFrequency, "World", "Beach frequency", Float, 0.0, 4.0, 0.25, 2.0, "Relative likelihood of beaches on suitable coastal terrain. Zero disables them.", "beach coast biome"),
         num(MarshFrequency, "World", "Marsh frequency", Float, 0.0, 4.0, 0.25, 0.5, "Relative likelihood of marshes on suitable freshwater lowlands. Zero disables them.", "marsh wetland biome"),
         num(BorderWobble, "World", "Border wobble", Float, 0.0, 8.0, 0.5, 4.5, "How far region borders stray from the screen grid, in tiles. 0 gives straight, blocky borders. A screen is 12×10 tiles, so more than 8 would tear small regions apart.", "warp noise organic shape"),

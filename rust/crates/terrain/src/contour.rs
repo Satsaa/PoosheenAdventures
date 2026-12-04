@@ -477,12 +477,16 @@ pub fn generate(seed: u32, w: usize, h: usize, options: &crate::Options) -> crat
     let mut field = vec![0i32; cols * rows];
     let mut sunk = Vec::new();
     let sea = options.coast.as_ref().map(|coast| (coast, coast.sides(hashed)));
+    // The hills and basins keep the size they have on a standard map: a larger map holds more of
+    // them (its coast, edges and northward rise still span the whole map).
+    let features = libm::sqrt(options.scale.max(1.0));
     for y in 0..rows {
         for x in 0..cols {
             let [px, py] = center(x as i64, y as i64);
             let (u, v) = (px / wf, py / hf);
-            let a = u + warp * (value_noise(hashed ^ 0x5821, 3.0 * u, 3.0 * v) - 0.5);
-            let b = v + warp * (value_noise(hashed ^ 0x9217, 3.0 * u, 3.0 * v) - 0.5);
+            let (fu, fv) = (u * features, v * features);
+            let a = fu + warp * (value_noise(hashed ^ 0x5821, 3.0 * fu, 3.0 * fv) - 0.5);
+            let b = fv + warp * (value_noise(hashed ^ 0x9217, 3.0 * fu, 3.0 * fv) - 0.5);
             let broad = value_noise(hashed, a * 3.1 + 0.3, b * 3.0 + 0.6);
             let local = if regular {
                 value_noise(hashed ^ 0x650a, 5.0 * a + 0.7, 5.0 * b + 0.4)
@@ -498,7 +502,7 @@ pub fn generate(seed: u32, w: usize, h: usize, options: &crate::Options) -> crat
             // Bring a pair of height transitions together in patches before laying
             // out their walls. Elsewhere the original broad intermediate floor stays.
             if shelf_width != 0 && z == shelf_level {
-                let patch = value_noise(hashed ^ 0x741d, 2.4 * u + 0.6, 2.4 * v + 0.3);
+                let patch = value_noise(hashed ^ 0x741d, 2.4 * fu + 0.6, 2.4 * fv + 0.3);
                 if patch > max(0.05, 0.58 - 0.2 * shelves) {
                     z += if raw - f64::from(z) < 0.5 { -1 } else { 1 };
                 }
@@ -573,7 +577,7 @@ pub fn generate(seed: u32, w: usize, h: usize, options: &crate::Options) -> crat
     }
     if detail > 0.0 {
         let mut relief = Rng::new(hash_str_from("local relief", hashed));
-        landforms::local_landforms(&mut scene, &mut relief, levels, detail, shelves, options.attached, &mut recesses);
+        landforms::local_landforms(&mut scene, &mut relief, hashed, options.scale, levels, detail, shelves, options.attached, &mut recesses);
     } else {
         verify_terraces(&mut scene, &mut recesses, &mut Vec::new());
     }

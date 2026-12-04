@@ -215,7 +215,7 @@ impl PlayableTerrain {
                 .map(|r| (room_in(w, &owner, &water, &wall, r as i16, &|_| false), r))
                 .filter(|&(room, r)| {
                     room < PLACE_ROOM
-                        && (roots.len() > s.regions as usize || room < HOLD_ROOM)
+                        && (roots.len() > pcore::settings::region_target(s) || room < HOLD_ROOM)
                         && (0..w * h).any(|i| owner[i] == r as i16 && adjacent(i, w, w * h).any(|j| owner[j] >= 0 && owner[j] != r as i16 && water[j] == DRY))
                 })
                 .min();
@@ -248,7 +248,8 @@ impl PlayableTerrain {
                 best[r as usize] = (size, i);
             }
         }
-        let room: Vec<usize> = (0..roots.len()).map(|r| room_in(w, &owner, &water, &wall, r as i16, &|_| false)).collect();
+        let bodies: Vec<Vec<usize>> = (0..roots.len()).map(|r| body_of(w, &owner, &water, &wall, r as i16, &|_| false)).collect();
+        let room: Vec<usize> = bodies.iter().map(Vec::len).collect();
         let yards = best
             .into_iter()
             .enumerate()
@@ -286,12 +287,16 @@ impl PlayableTerrain {
             }
         }
         part.adj = contacts.iter().map(|(&(a, b), &len)| Adj { a, b, len }).collect();
+        // A gate is cut straight through the rims from one region's room into the other's: only the
+        // stretch of border the rooms reach across can hold one.
+        let gateable = gate_contacts(w, &owner, &bodies);
         // (a thin region kept for the requested count has no room along its border for every kind
-        // of gate: it is joined by a cave under the border, with a mouth on either side)
+        // of gate, nor has a border its rooms do not reach: it is joined by a cave under the border,
+        // with a mouth on either side)
         let mut tunnels: HashSet<_> = contacts
-            .iter()
-            .filter(|(&(a, b), &n)| n < 18 || room[a] < PLACE_ROOM || room[b] < PLACE_ROOM)
-            .map(|(&k, _)| k)
+            .keys()
+            .filter(|&&(a, b)| gateable.get(&(a, b)).copied().unwrap_or(0) < GATE_CONTACT || room[a] < PLACE_ROOM || room[b] < PLACE_ROOM)
+            .copied()
             .collect();
         // Connect separated landmasses through the nearest pair of shores.
         // The mouths are independent placements carrying the original lock.
@@ -421,31 +426,78 @@ fn inland(w: usize, owner: &[i16], water: &[u8], wall: &[bool], r: i16, i: usize
         .all(|j| owner[j] == r || matches!(water[j], super::LAKE | super::RIVER))
 }
 
+/// The least border, in tile contacts the regions' rooms reach across, that holds a gate.
+pub const GATE_CONTACT: usize = 18;
+/// How far a gate's cut runs through one region's rim: half the longest cut `carve_openings` makes.
+const GATE_REACH: u32 = 5;
+
+/// Per pair of regions (lower index first), the tile contacts along their border where each side's
+/// room lies within a gate's reach: where a straight cut from room to room fits.
+fn gate_contacts(w: usize, owner: &[i16], bodies: &[Vec<usize>]) -> BTreeMap<(usize, usize), usize> {
+    let n = owner.len();
+    let mut reach = vec![u32::MAX; n];
+    let mut queue: std::collections::VecDeque<usize> = bodies.iter().flatten().copied().collect();
+    for &i in &queue {
+        reach[i] = 0;
+    }
+    while let Some(i) = queue.pop_front() {
+        if reach[i] >= GATE_REACH {
+            continue;
+        }
+        for j in adjacent(i, w, n) {
+            if owner[j] == owner[i] && reach[j] == u32::MAX {
+                reach[j] = reach[i] + 1;
+                queue.push_back(j);
+            }
+        }
+    }
+    let mut out = BTreeMap::new();
+    for (i, &a) in owner.iter().enumerate() {
+        if a < 0 || reach[i] == u32::MAX {
+            continue;
+        }
+        for j in adjacent(i, w, n) {
+            let b = owner[j];
+            if b > a && reach[j] != u32::MAX {
+                *out.entry((a as usize, b as usize)).or_default() += 1;
+            }
+        }
+    }
+    out
+}
+
 /// The largest piece of region `r` that is dry, not a cliff, clear of `blocked`, and not on its
 /// rim (the tile pass closes every tile beside another region, the sea or the map edge; standing
 /// water inside the land bounds the region without a rim): what can hold doors, people and items.
 pub fn room_in(w: usize, owner: &[i16], water: &[u8], wall: &[bool], r: i16, blocked: &dyn Fn(usize) -> bool) -> usize {
+    body_of(w, owner, water, wall, r, blocked).len()
+}
+
+/// The tiles of region `r`'s room (see `room_in`): the one piece of it the tile pass keeps.
+pub fn body_of(w: usize, owner: &[i16], water: &[u8], wall: &[bool], r: i16, blocked: &dyn Fn(usize) -> bool) -> Vec<usize> {
     let n = owner.len();
     let open = |i: usize| inland(w, owner, water, wall, r, i) && !blocked(i);
     let mut seen = vec![false; n];
-    let mut best = 0;
+    let mut best = Vec::new();
     for start in 0..n {
         if seen[start] || !open(start) {
             continue;
         }
         seen[start] = true;
-        let mut stack = vec![start];
-        let mut size = 0;
-        while let Some(i) = stack.pop() {
-            size += 1;
-            for j in adjacent(i, w, n) {
+        let mut piece = vec![start];
+        let mut a = 0;
+        while a < piece.len() {
+            for j in adjacent(piece[a], w, n) {
                 if !seen[j] && open(j) {
                     seen[j] = true;
-                    stack.push(j);
+                    piece.push(j);
                 }
             }
+            a += 1;
         }
-        best = best.max(size);
+        if piece.len() > best.len() {
+            best = piece;
+        }
     }
     best
 }
@@ -597,7 +649,7 @@ mod tests {
                     let neighbours = (0..n).any(|i| {
                         t.owner[i] == r as i16 && adjacent(i, t.w, n).any(|j| t.owner[j] >= 0 && t.owner[j] != r as i16 && t.water[j] == DRY)
                     });
-                    assert!(room >= PLACE_ROOM || !neighbours || t.room.len() == 1 || room >= HOLD_ROOM && t.room.len() <= settings.regions as usize, "feat{k} region {r}: room {room}");
+                    assert!(room >= PLACE_ROOM || !neighbours || t.room.len() == 1 || room >= HOLD_ROOM && t.room.len() <= pcore::settings::region_target(&settings), "feat{k} region {r}: room {room}");
                     if let Some(yard) = t.yards[r] {
                         let walls = castle_masonry(t.w, yard);
                         assert!(room_in(t.w, &t.owner, &t.water, &t.wall, r as i16, &|i| walls.contains(&i)) >= CASTLE_ROOM, "feat{k} region {r}");

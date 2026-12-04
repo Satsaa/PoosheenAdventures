@@ -40,6 +40,9 @@ pub struct Options {
     pub regions: usize,
     pub beach_weight: f64,
     pub marsh_weight: f64,
+    /// How many standard maps the map holds (see `pcore::settings::map_scale`): a larger map is more
+    /// of the same landscape, with more hills and stretches of open plain. 1 is the playground's own.
+    pub scale: f64,
     /// A world shape set by hand; `None` is the playground's own.
     pub coast: Option<coast::Coast>,
 }
@@ -62,6 +65,7 @@ impl Default for Options {
             regions: 18,
             beach_weight: 2.,
             marsh_weight: 0.5,
+            scale: 1.,
             coast: None,
         }
     }
@@ -100,9 +104,13 @@ impl Options {
             } else {
                 s.sea_weight * f64::from(s.ocean_size) / 4. * (1. + (0.8 - s.land_coverage) * 5.)
             },
-            regions: s.regions as usize,
+            regions: pcore::settings::region_target(s),
             beach_weight: s.beach_frequency,
             marsh_weight: s.marsh_frequency,
+            scale: {
+                let (w, h) = s.tile_dimensions();
+                pcore::settings::map_scale(w, h)
+            },
             coast: coast::Coast::from_settings(s),
         }
     }

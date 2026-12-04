@@ -10,6 +10,7 @@ mod edges;
 mod edges_out;
 mod features;
 mod features_run;
+mod landscape;
 mod logic;
 mod motifs;
 mod moves;
@@ -75,6 +76,7 @@ pub const SUITES: &[Suite] = &[
     Suite { name: "settings", seeds: 300, run: settings::run },
     Suite { name: "scale", seeds: 3, run: scale::run },
     Suite { name: "rivers", seeds: 200, run: rivers::run },
+    Suite { name: "landscape", seeds: 10, run: landscape::run },
     Suite { name: "features", seeds: 100, run: features::run },
     Suite { name: "dungeon", seeds: 200, run: dungeon::run },
     Suite { name: "tiles", seeds: 120, run: tiles::run },

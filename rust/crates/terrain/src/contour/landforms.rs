@@ -2,7 +2,7 @@
 //! traced terrain.
 use std::collections::HashMap;
 
-use pcore::rng::Rng;
+use pcore::rng::{hash_str_from, value_noise, Rng};
 
 use super::cliff_shapes::{crosses_box, shift, terrace_contours, valid_wall, verify_terraces, Recess, Terrace};
 use super::js::{max, max_of, min, min_of, round, sign};
@@ -83,9 +83,28 @@ struct Ctx<'a> {
     faces: Vec<Face>,
     /// `placements`, keyed by the face's toe corner (layer, index)
     placements: HashMap<(usize, usize), f64>,
+    /// where the landscape is open: see [`Ctx::open`]
+    openness: Openness,
 }
 
+/// A larger map than the standard one is more of the same landscape, and a landscape is not
+/// equally busy everywhere: stretches of open plain lie between busy ones. The open share grows
+/// from none on a standard map (which is one such stretch) with the number of standard maps.
+struct Openness {
+    seed: u32,
+    share: f64,
+}
+
+/// The width of an open stretch or a busy one, in tiles
+const STRETCH: f64 = 72.0;
+
 impl Ctx<'_> {
+    /// No landform stands on open plain.
+    fn open(&self, x: f64, y: f64, width: f64, height: f64) -> bool {
+        let Openness { seed, share } = self.openness;
+        share > 0.0 && value_noise(seed, (x + width / 2.0) / STRETCH, (y + height / 2.0) / STRETCH) < share
+    }
+
     fn blocks_route(&self, x: f64, y: f64, width: f64, height: f64) -> bool {
         let Some(reserved) = &self.reserved else { return false };
         let w = self.scene.w as i64;
@@ -111,7 +130,7 @@ impl Ctx<'_> {
         for _ in 0..75 {
             let x = f64::from(self.rng.range(4, (self.w - width - 4.0) as i32));
             let y = f64::from(self.rng.range(4, (self.h - height - 4.0) as i32));
-            if self.blocks_route(x, y, width, height) {
+            if self.blocks_route(x, y, width, height) || self.open(x, y, width, height) {
                 continue;
             }
             if self.crosses(x - 3.0, y - 3.0, width + 6.0, height + 6.0, None) {
@@ -165,7 +184,7 @@ impl Ctx<'_> {
             if px < 3.0 || py < 3.0 || px + width > w - 3.0 || py + height > h - 3.0 {
                 continue;
             }
-            if self.blocks_route(px, py, width, height) {
+            if self.blocks_route(px, py, width, height) || self.open(px, py, width, height) {
                 continue;
             }
             // A stacked face can continue immediately behind the attachment.
@@ -194,9 +213,12 @@ impl Ctx<'_> {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn local_landforms(
     scene: &mut Work,
     rng: &mut Rng,
+    seed: u32,
+    scale: f64,
     levels: i32,
     detail: f64,
     shelves: f64,
@@ -207,7 +229,9 @@ pub(super) fn local_landforms(
     let local = scene.local;
     let mut wraps: Vec<Vec<usize>> = Vec::new();
     let original_cliffs: Vec<usize> = scene.contours.iter().map(|c| c.id).collect();
-    let mut cx = Ctx { scene, rng, w, h, attached, reserved: None, faces: Vec::new(), placements: HashMap::new() };
+    // (about half the land is open on the largest maps)
+    let openness = Openness { seed: hash_str_from("open plains", seed), share: 0.55 * (1.0 - 1.0 / scale.max(1.0)) };
+    let mut cx = Ctx { scene, rng, w, h, attached, reserved: None, faces: Vec::new(), placements: HashMap::new(), openness };
     // Leave the original plain running between a hollow and a rise. It opens
     // back onto the surrounding terrain at both ends and cuts across the flank.
     let area = w * h;
