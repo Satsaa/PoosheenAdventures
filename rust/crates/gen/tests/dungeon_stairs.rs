@@ -207,6 +207,12 @@ fn tunnel_thresholds(seed: &str) -> bool {
         assert!(!d.ground.contains(&T::PATH), "exposed corridor in {}", d.id);
         for o in d.objects.iter().filter(|o| o.to.is_some()) {
             let at = o.y as usize * d.w + o.x as usize;
+            if o.style.as_deref() == Some(content::PlaceStyle::Pedestal.name()) {
+                // a mouth that is a hole in the ground above: the way out is a pedestal on the floor
+                assert_eq!(d.solid[at], 0, "a pedestal in rock in {}", d.id);
+                *exits.entry(d.group.as_ref().unwrap()).or_insert(0) += 1;
+                continue;
+            }
             let outward = match d.wall_door(o).unwrap() {
                 Dir::W => -1,
                 Dir::E => 1,

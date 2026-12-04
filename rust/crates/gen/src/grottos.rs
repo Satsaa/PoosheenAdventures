@@ -11,7 +11,7 @@ use content::{grottos_for, Grotto, ItemId, ENEMIES, GOSSIP_LINES, SEALED_GROTTO,
 use indexmap::IndexMap;
 use pcore::req::NONE;
 use pcore::rng::{child_seed, Rng};
-use pcore::types::{CheckKind, DimKind, Dir, GateKind, ItemKey, LocId, Npc, NpcStage, ObjKind, PlaceStyle, Req};
+use pcore::types::{CheckKind, Dir, GateKind, ItemKey, LocId, Npc, NpcStage, ObjKind, PlaceStyle, Req};
 
 use crate::blueprint::{Ctx, EdgeExtra, Feature, NicheBP, ObjTpl, RegionId};
 use crate::dungeon::single_room;
@@ -21,7 +21,7 @@ use crate::stack_base::{map_obj, place};
 /// The roll for a grotto at a spot of `region`: whether one may be dug there (an overworld
 /// region, with the setting's chance), and the draw for what it holds.
 pub fn roll(ctx: &mut Ctx, region: RegionId, why: &str) -> Option<Rng> {
-    if !matches!(ctx.stacks[region.stack].kind, DimKind::Overworld | DimKind::Underworld) || ctx.region(region).barren {
+    if !content::DUG_ON.contains(&ctx.stacks[region.stack].kind) || ctx.region(region).barren {
         return None;
     }
     let mut rng = Rng::new(child_seed(ctx.rnode(region).seed, &format!("grotto.{why}")));

@@ -256,6 +256,11 @@ pub struct InteriorBP {
     /** a sealed grotto's niches: gated alcoves that did not fit into the rim of its region above,
     cut into the hollow's walls instead (`gen::grottos::sink_pocket`) */
     pub niches: Vec<NicheBP>,
+    /** the ways in (the entrance edge, or an exit's) whose mouth outside is a hole, as no face of
+    higher ground took it (`content::SUNK_ENTRANCE`): each is left by a pedestal of light under it,
+    as a grotto is */
+    #[canon(skip)]
+    pub sunk: Vec<String>,
 }
 
 /// A chest in a notch of a grotto's back wall, behind a gate along `edge_id` from the hollow to `loc`.
@@ -296,6 +301,7 @@ impl InteriorBP {
             lava: None,
             rise: None,
             niches: Vec::new(),
+            sunk: Vec::new(),
         }
     }
 }

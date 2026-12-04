@@ -99,8 +99,8 @@ pub(crate) fn place_building(
         _ => ("", "", "", None),
     };
     let kind = if is_house { "house" } else { style };
-    // buildings are made of tiles and come in different shapes; caves, the underworld and the
-    // sky use the local material instead (rock, stalagmites, pillars)
+    // buildings are made of tiles and come in different shapes; a cave, and every way in below the
+    // land or above it, opens in the land itself instead (a face of higher ground, or a hole)
     let built = stack_kind == DimKind::Overworld && kind != "cave";
     let plain = houses()[0].clone();
     // a hall tries one of its largest shapes first, then one of each smaller size, then a plain house
@@ -121,8 +121,8 @@ pub(crate) fn place_building(
         doors.insert(edge_id.into(), Door { dim: st.dim.id.clone(), x: m.0 as usize, y: m.1 as usize, st: k, obj: st.dim.objects.len() - 1 });
         return;
     }
-    if !is_house && kind == "cave" {
-        // a cave opens in the face of a cliff that looks south, where there is one
+    if !is_house && !built {
+        // a way into the ground opens in the face of a cliff that looks south, where there is one
         if let Some(m) = cliff_mouth(st, r.idx, p_) {
             st.dim.objects.push(door_obj(m.0, m.1, Dir::N));
             st.mouths[r.idx].push((m.1 * w + m.0) as usize);
@@ -130,6 +130,17 @@ pub(crate) fn place_building(
             p_.push(m);
             return;
         }
+        // none in its region: it is a hole down, standing free like a grotto's (and left by a
+        // pedestal of light, `tiles`), never a door in a heap of rock, stalagmites or pillars
+        let Some(m) = spot_for(st, r.idx, ObjKind::Entrance, false, p_) else {
+            st.problems.push(format!("no room for {label} in {}", r.name));
+            return;
+        };
+        reserve(st, m.0 - 1, m.1 - 1, m.0 + 1, m.1 + 1);
+        st.dim.objects.push(entrance(format!("d.{edge_id}"), m.0, m.1, label, content::SUNK_ENTRANCE.name(), req.unwrap(), edge_id, None));
+        st.mouths[r.idx].push((m.1 * w + m.0) as usize);
+        doors.insert(edge_id.into(), Door { dim: st.dim.id.clone(), x: m.0 as usize, y: m.1 as usize, st: k, obj: st.dim.objects.len() - 1 });
+        return;
     }
     let all: Vec<Shape> = tries.iter().cloned().chain(std::iter::once(plain.clone())).collect();
     // A castle's keep stands in its court, on the gate's axis with its back to the north wall: the
@@ -275,12 +286,8 @@ pub(crate) fn place_building(
         p_.push((mx, my));
         return;
     };
-    let deco = match stack_kind {
-        DimKind::Underworld => D::STALAG,
-        DimKind::Sky => D::PILLAR,
-        _ if kind == "cave" => D::ROCK,
-        _ => D::HOUSE,
-    };
+    // (only a building comes here: every other way in opened in the land above)
+    let deco = D::HOUSE;
     let tiles: Vec<usize> = shape.iter().map(|&(dx, dy)| ((at.1 + dy) * w + at.0 + dx) as usize).collect();
     for &t in &tiles {
         st.dim.solid[t] = 1;
