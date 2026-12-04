@@ -50,8 +50,9 @@ impl Rect {
 }
 
 /// The shared grid keeps opposite doors aligned across rooms and across storeys.
+/// (Chambers joined by door travel are painted on one level: only a ledge's step is ever painted.)
 fn wall_thickness(bp: &InteriorBP) -> i64 {
-    let (lo, hi) = elev_range(bp);
+    let (lo, hi) = if bp.room_portals() { (0.0, 0.0) } else { elev_range(bp) };
     let span = (hi - lo) as i64 + i64::from(bp.style != PlaceStyle::Dungeon && bp.heights == Some(true));
     let per = (shape::shape::DEFAULT_WALLS.room / 16.0) as i64;
     if span == 0 {
@@ -104,9 +105,16 @@ impl Build<'_> {
         self.dim.solid[i] = 1;
         self.dim.deco[i] = D::NONE;
     }
+    /// The level a room's floor is painted at. Chambers joined by door travel (`room_portals`) all
+    /// stand on one base level, so the whole map has one wall height: their logical heights only
+    /// say whether a door between them is stairs. Level zero is kept for the floor of a chamber with
+    /// a raised ledge, which is sunk one level so its ledge stands at the base.
     pub(crate) fn elev_of(&self, ri: usize) -> f64 {
-        // Reserve level zero for the floor of a chamber with a raised ledge.
-        self.bp.rooms[ri].elev.unwrap_or(0.0) + f64::from(self.bp.room_portals())
+        if self.bp.room_portals() {
+            1.0
+        } else {
+            self.bp.rooms[ri].elev.unwrap_or(0.0)
+        }
     }
     fn threshold(&mut self, ri: usize, x: i64, y: i64, dir: Dir) {
         let i = self.at(x, y);
@@ -264,7 +272,7 @@ fn realise_rooms(bp: &InteriorBP, seed: u32, logic: &RoomLogic, banned: &[Vec<Mo
         let (first, width) = if bp.style == PlaceStyle::Dungeon {
             ((lo + hi) / 2, 1)
         } else {
-            let level = b.elev_of(d.a) == b.elev_of(d.b);
+            let level = bp.rooms[d.a].elev == bp.rooms[d.b].elev;
             let width = if d.gate == GateKind::Open && level { i64::from(rng.range(2, 3)).min(hi - lo + 1) } else { 1 };
             (i64::from(rng.range(lo as i32, (hi - width + 1) as i32)), width)
         };
@@ -549,11 +557,19 @@ fn realise_rooms(bp: &InteriorBP, seed: u32, logic: &RoomLogic, banned: &[Vec<Mo
                 b.dim.elev[i] = b.dim.regions[ri as usize].elev as i8;
             }
         }
-        for o in &mut b.dim.objects {
+        // A door between chambers is stairs where their logical heights differ (nothing of that is
+        // painted), else where it meets a sunk floor.
+        let logical = |i: usize| bp.rooms[b.dim.region[i] as usize].elev.unwrap_or(0.0) as i8;
+        let rises: Vec<i8> = b.dim.objects.iter().map(|o| {
+            let (Some("room-door"), Some(to)) = (o.style.as_deref(), o.to.as_ref()) else { return 0 };
+            let (from, to) = (o.y as usize * w as usize + o.x as usize, to.y as usize * w as usize + to.x as usize);
+            match logical(to) - logical(from) {
+                0 => b.dim.elev[to] - b.dim.elev[from],
+                rise => rise,
+            }
+        }).collect();
+        for (o, rise) in b.dim.objects.iter_mut().zip(rises) {
             if o.style.as_deref() != Some("room-door") { continue; }
-            let to = o.to.as_ref().unwrap();
-            let rise = b.dim.elev[to.y as usize * w as usize + to.x as usize] -
-                b.dim.elev[o.y as usize * w as usize + o.x as usize];
             if rise != 0 {
                 let direction = if rise > 0 { "up" } else { "down" };
                 o.label = format!("{} · stairs {direction}", o.label);
