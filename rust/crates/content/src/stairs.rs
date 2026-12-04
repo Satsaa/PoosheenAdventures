@@ -8,6 +8,19 @@ pub struct Finish {
     block: f64,
 }
 
+/// Steps cut into the native cliff rock, in the rock's own tones (`rock`: its mean
+/// colour where the flight is cut): its highlight for the treads, its recess for the
+/// risers and parapet edges, so a flight is of the wall it climbs.
+pub fn cut_rock(rock: [u8; 3]) -> Finish {
+    let mix = |by: f64, add: f64| rock.map(|c| (f64::from(c) * by + add).round().clamp(0., 255.) as u8);
+    Finish {
+        top: mix(1.12, 14.),
+        riser: mix(0.62, 0.),
+        timber: false,
+        block: 16.,
+    }
+}
+
 pub fn finish(biome: BiomeId) -> Finish {
     use BiomeId::*;
     match biome {
@@ -134,7 +147,39 @@ pub fn finish(biome: BiomeId) -> Finish {
     }
 }
 
+fn shade(c: [u8; 3], by: f64) -> [u8; 3] {
+    c.map(|c| (f64::from(c) + by).round().clamp(0., 255.) as u8)
+}
+
 impl Finish {
+    /// The parapet along a flight's side: `d` from its outer edge (0) to the steps (1), `up`
+    /// along the flight in design pixels. A dark outer edge, a lit coping laid in blocks,
+    /// and the coping's shadow on the steps.
+    pub fn parapet(&self, d: f64, up: f64, grain: f64) -> [u8; 3] {
+        if d < 0.28 {
+            return shade(self.riser, -40. + grain);
+        }
+        if d > 0.82 {
+            return shade(self.riser, -18. + grain);
+        }
+        let joint = up.rem_euclid(self.block * 0.5) < 0.7;
+        shade(self.top, if joint { -34. } else { 10. } + grain)
+    }
+
+    /// The lip of a flight's last step: `t` from the landing's edge (0) inward (1).
+    pub fn nosing(&self, t: f64, across: f64, grain: f64) -> [u8; 3] {
+        if t < 0.4 {
+            return shade(self.riser, -30. + grain);
+        }
+        let joint = across.rem_euclid(self.block) < 0.62;
+        shade(self.top, if joint { -20. } else { 22. } + grain)
+    }
+
+    /// The foot of a flight's first step: `t` from the ground's edge (0) inward (1).
+    pub fn footing(&self, t: f64, _across: f64, grain: f64) -> [u8; 3] {
+        shade(self.riser, if t < 0.5 { -36. } else { -14. } + grain)
+    }
+
     /// Across and up in design pixels, so a wide flight has continuous treads.
     pub fn texel(&self, across: f64, up: f64, grain: f64) -> [u8; 3] {
         let step = up / 4.;

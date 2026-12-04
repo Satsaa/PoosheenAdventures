@@ -133,6 +133,19 @@ pub fn carve_openings(ctx: &mut Ctx, st: &mut ST, drop: &mut dyn FnMut(&mut Ctx,
                 cands.retain(|_| keep.next().unwrap());
             }
         }
+        // (and a cut with ground off the native cliff faces for its gate: never a door in a face
+        // reached along the top of a wall)
+        if op.gate != GateKind::Water && op.one_way != Some(true) && st.wall.is_some() {
+            let off: Vec<bool> = cands.iter().map(|k| cut_way(st, k, op.a, op.b).iter().any(|&t| !on_face(st, t) && choke(st, k, t))).collect();
+            if off.contains(&true) {
+                let mut keep = off.into_iter();
+                cands.retain(|_| keep.next().unwrap());
+            } else if op.optional == Some(true) {
+                // (a shortcut that could only be gated on top of a wall is left out)
+                drop(ctx, &op.edge_id);
+                continue;
+            }
+        }
         let min = cands.iter().map(|c| c.path.len()).min().unwrap();
         cands.retain(|k| k.path.len() <= min + 1);
         let fewest = cands.iter().map(|k| k.walls.len()).min().unwrap();
@@ -243,6 +256,21 @@ pub fn carve_openings(ctx: &mut Ctx, st: &mut ST, drop: &mut dyn FnMut(&mut Ctx,
         if climb && !wide && op.gate != GateKind::Water && ra.elev > rb.elev {
             gate = path[last_a + 1];
         }
+        // A gate never stands in a native cliff face: the flight cut through that face would run
+        // on up the wall above the door. It stands on the nearest tile of the way that is off the
+        // face and walled on both sides, so nothing goes round it (the cut's own ends included, where
+        // the face is all the rim there is), the lower first where two are as near.
+        let on_face = |t: usize| on_face(st, t);
+        if on_face(gate) && op.gate != GateKind::Water && op.one_way != Some(true) {
+            let way = cut_way(st, c, op.a, op.b);
+            let at = way.iter().position(|&t| t == gate).unwrap_or(0);
+            if let Some(k) = (0..way.len()).filter(|&k| !on_face(way[k]) && choke(st, c, way[k])).min_by_key(|&k| (k.abs_diff(at), st.dim.elev[way[k]], k)) {
+                gate = way[k];
+                for &t in way.iter().filter(|&&t| t != gate) {
+                    st.gated_cut[t] = 1;
+                }
+            }
+        }
         st.barriers.insert(gate, op.edge_id.clone());
         let mut o = map_obj(format!("g.{}", op.edge_id), if op.one_way == Some(true) { ObjKind::Ledge } else { ObjKind::Gate }, gate % w, gate / w, op.label.clone());
         o.gate = Some(op.gate);
@@ -267,6 +295,44 @@ pub fn carve_openings(ctx: &mut Ctx, st: &mut ST, drop: &mut dyn FnMut(&mut Ctx,
         st.mouths[op.a].push(pa);
         st.mouths[op.b].push(pb);
     }
+}
+
+/// A native cliff face tile.
+fn on_face(st: &ST, t: usize) -> bool {
+    st.wall.as_ref().is_some_and(|wall| wall[t])
+}
+
+/// A tile of a cut's way that a gate can close: walled (or about to be) on both sides across it.
+fn choke(st: &ST, c: &Cand, t: usize) -> bool {
+    let across = if c.d == 0 || c.d == 2 { 1 } else { st.w };
+    [t.checked_sub(across), Some(t + across)].into_iter().all(|j| j.is_none_or(|j| j >= st.dim.solid.len() || st.dim.solid[j] != 0 || c.walls.contains(&j)))
+}
+
+/// A cut's way: its path between its two ends, carried on along its line through the
+/// regions' open ground for as long as that is still cliff face (up to six tiles), so the
+/// flight cut through a face reaches the ground at its far end.
+fn cut_way(st: &ST, c: &Cand, a: usize, b: usize) -> Vec<usize> {
+    let w = st.w;
+    let step = [-(w as isize), 1, w as isize, -1][c.d];
+    let ahead = |from: usize, by: isize| {
+        let mut out = Vec::new();
+        let mut t = from;
+        while out.len() < 6 && on_face(st, t) {
+            let Some(next) = t.checked_add_signed(by).filter(|&j| j < st.dim.solid.len() && (j % w).abs_diff(t % w) <= 1) else { break };
+            if st.dim.solid[next] != 0 || (st.owner[next] != a as i16 && st.owner[next] != b as i16) {
+                break;
+            }
+            out.push(next);
+            t = next;
+        }
+        out
+    };
+    let mut way: Vec<usize> = ahead(c.pa, -step).into_iter().rev().collect();
+    way.push(c.pa);
+    way.extend(c.path.iter().copied());
+    way.push(c.pb);
+    way.extend(ahead(c.pb, step));
+    way
 }
 
 /// The tile of a cut that holds a water gate on the native terrain. A cut there can

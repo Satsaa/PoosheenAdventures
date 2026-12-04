@@ -110,7 +110,9 @@ pub fn build_static_masked(
     };
     // the ground whose face texture a wall under ground g shows: earth under anything that grows or is trodden
     let face_ground = |g: u8| -> u8 { tile(g).face_ground.unwrap_or(g) };
-    let stair_frame = |i: usize| {
+    // A step's frames: its biome's (see bake's atlas_pieces), climbing the way its lower
+    // neighbours lie, with a parapet on each long side no step of the same flight continues.
+    let stair_frames = |i: usize| {
         if ground[i] != T::STAIRS { return None; }
         let name = dim.regions.get(dim.region[i] as usize).map(|r| r.biome.as_str()).unwrap_or("");
         let biome = content::BiomeId::from_name(name).unwrap_or_else(|| match (dim.kind, name) {
@@ -119,8 +121,56 @@ pub fn build_static_masked(
             (_, "house" | "shop") => content::BiomeId::Town,
             _ => content::BiomeId::Castle,
         });
-        atlas.get(&format!("stairs:{}", biome.name())).and_then(|f| f.first()).copied()
+        atlas.get(&format!("stairs:{}", biome.name()))
     };
+    // (each flight, a connected patch of steps, climbs along the axis most of its steps rise on)
+    let stair_axes: Vec<Option<bool>> = {
+        let n = ground.len();
+        let mut axes = vec![None; n];
+        let mut seen = vec![false; n];
+        let rises = |x: i64, y: i64, dx: i64, dy: i64| {
+            let e = dim.elev[idx(x, y)];
+            [(x + dx, y + dy), (x - dx, y - dy)].into_iter().filter(|&(xx, yy)| {
+                xx >= 0 && yy >= 0 && xx < wi && yy < hi && dim.solid[idx(xx, yy)] == 0 && ground[idx(xx, yy)] != T::STAIRS && dim.elev[idx(xx, yy)] != e
+            }).count()
+        };
+        for start in 0..n {
+            if seen[start] || ground[start] != T::STAIRS { continue; }
+            seen[start] = true;
+            let mut patch = vec![start];
+            let mut k = 0;
+            while k < patch.len() {
+                let (x, y) = ((patch[k] % dim.w) as i64, (patch[k] / dim.w) as i64);
+                k += 1;
+                for (xx, yy) in [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)] {
+                    if xx >= 0 && yy >= 0 && xx < wi && yy < hi && !seen[idx(xx, yy)] && ground[idx(xx, yy)] == T::STAIRS {
+                        seen[idx(xx, yy)] = true;
+                        patch.push(idx(xx, yy));
+                    }
+                }
+            }
+            let (mut ew, mut ns) = (0, 0);
+            for &t in &patch {
+                let (x, y) = ((t % dim.w) as i64, (t / dim.w) as i64);
+                ew += rises(x, y, 1, 0);
+                ns += rises(x, y, 0, 1);
+            }
+            for &t in &patch {
+                axes[t] = Some(ew > ns);
+            }
+        }
+        axes
+    };
+    let stair_axis = |x: i64, y: i64| stair_axes[idx(x, y)];
+    let stair_top = |x: i64, y: i64| -> Option<Frame> {
+        let frames = stair_frames(idx(x, y))?;
+        let east_west = stair_axis(x, y)?;
+        let same = |xx: i64, yy: i64| xx >= 0 && yy >= 0 && xx < wi && yy < hi && stair_axis(xx, yy) == Some(east_west);
+        let (first, second) = if east_west { (same(x, y - 1), same(x, y + 1)) } else { (same(x - 1, y), same(x + 1, y)) };
+        let frame = usize::from(east_west) * 4 + usize::from(!first) + 2 * usize::from(!second);
+        frames.get(frame).or(frames.first()).copied()
+    };
+    let stair_frame = |i: usize| stair_frames(i).and_then(|f| f.first()).copied();
     let flat = FlatField::new(rx0, ry0, rx1, ry1, g_at, l_at);
     // corner textures in the sheet win; a sheet without them falls back to shader-drawn rims
     let art = atlas.contains_key("wm:round:0");
@@ -143,7 +193,8 @@ pub fn build_static_masked(
         for y in (ry0-1).max(0)..(ry1+1).min(hi) {
             for x in (rx0-1).max(0)..(rx1+1).min(wi) {
                 let i = idx(x,y);
-                if kind[i] & KIND::SLOPED == 0 || drawn.at(i) != Drawn::All { continue; }
+                // (a flight is drawn flat, as its treads climbing their way, never as a face)
+                if kind[i] & KIND::SLOPED == 0 || drawn.at(i) != Drawn::All || ground[i] == T::STAIRS { continue; }
                 let Some(frames) = atlas.get(&format!("wall:{}",face_ground(ground[i]))) else { continue };
                 if frames.len() < 4 { continue; }
                 let fit = lay.fits.as_ref().map_or([1.0; 2], |f| [f64::from(f[2*i])/255.0, f64::from(f[2*i+1])/255.0]);
@@ -192,28 +243,32 @@ pub fn build_static_masked(
             let (px, py) = (xf * P, top + yf * P);
             let base = flat.base(x,y);
             let Some(gl) = atlas.get(&format!("g:{base}")) else { continue };
-            let f0 = stair_frame(i).unwrap_or_else(|| gl[phase(x,y,seed,gl.len())]);
+            let f0 = stair_top(x, y).unwrap_or_else(|| gl[phase(x,y,seed,gl.len())]);
             let p = pal(g);
             // Over the art a top is drawn flat in its square: the art already draws the landform's
             // edges, cut halves, feet and faces, which the composed ones would draw again.
             let plain = drawn.at(i) == Drawn::Top;
-            let wall_frames = if !plain && lay_kind.is_some_and(|k| k[i] & KIND::SLOPED != 0) {
+            let wall_frames = if !plain && g != T::STAIRS && lay_kind.is_some_and(|k| k[i] & KIND::SLOPED != 0) {
                 atlas.get(&format!("wall:{}",face_ground(g)))
             } else {None};
             let sloped = wall_frames.is_some_and(|frames|frames.len()>=4);
             let mut flags = 0u32;
-            // (the void beside a map is not lower ground: no rim, no corner cut and no wall foot toward it)
+            // (the void beside a map is not lower ground: no rim, no corner cut and no wall foot toward
+            // it; a pit on the map is, so a floor tile beside it has its rim there, where only its
+            // south face falls into the pit)
+            let pit = |xx: i64, yy: i64| on_map(xx, yy).is_some_and(|g| content::is_drop(g) && !tile(g).open);
             let lv = |xx: i64, yy: i64| if g_at(xx, yy) == T::VOID { l } else { l_at(xx, yy) };
             let (l_n, l_w, l_e, l_nw, l_ne) = (lv(x, y - 1), lv(x - 1, y), lv(x + 1, y), lv(x - 1, y - 1), lv(x + 1, y - 1));
             if !p.liquid && !sloped && !plain {
                 // raised edges: rims, outer corner cuts and inner corners from the 8-neighbourhood
-                if l_n < l {
+                // (the rim, not the corner cut: the top stays whole over the pit)
+                if l_n < l || pit(x, y - 1) {
                     flags |= flag::BEV_N;
                 }
-                if l_w < l {
+                if l_w < l || pit(x - 1, y) {
                     flags |= flag::BEV_W;
                 }
-                if l_e < l {
+                if l_e < l || pit(x + 1, y) {
                     flags |= flag::BEV_E;
                 }
                 if l_n < l && l_w < l && l_nw < l {

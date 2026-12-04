@@ -78,8 +78,6 @@ fn stairs_link_the_native_landings_at_their_existing_heights() {
             seen[i] = true;
             while let Some(t) = q.pop_front() {
                 cells.push(t);
-                assert_eq!(layer.recipe(layer.tile_id(t)).stairs, layer.recipe(layer.tile_id(i)).stairs,
-                    "{seed}: staircase turns between cells {i} and {t}");
                 assert_eq!(d.solid[t], 0);
                 assert_eq!(d.ground[t], content::T::STAIRS);
                 for j in adj(t).into_iter().flatten() {
@@ -105,24 +103,21 @@ fn stairs_link_the_native_landings_at_their_existing_heights() {
         }
         assert!(count > 0);
         if seed == "1pk9tes" {
-            // A shelf turns right above this pass and left below it. A rectangle
-            // requiring complete flat landings on either side used to squeeze
-            // the entire two-tile south face down to one tile.
-            for x in 50..=52 {
-                for y in 92..=93 {
-                    let i = y * d.w + x;
-                    assert!(
-                        content::is_stairs(d.ground[i]) && d.solid[i] == 0,
-                        "shelf shoulder {x},{y}"
-                    );
-                }
+            // A shelf turns right above this pass and left below it: the pass is still
+            // cut, as a straight flight up the face (never laid along the shelf's turn).
+            for y in 92..=93 {
+                let i = y * d.w + 51;
+                assert!(content::is_stairs(d.ground[i]) && d.solid[i] == 0, "pass under the shelf 51,{y}");
+                assert_eq!(layer.recipe(layer.tile_id(i)).stairs, Some((0, -1)), "pass under the shelf 51,{y}");
             }
-            // The road finishes at the stairs on each landing.
-            for (x, y) in [(61, 76), (61, 77), (62, 77)] {
+            // The road below the waterfall climbs a two-wide flight, landing open at both ends.
+            for (x, y) in [(61, 75), (62, 75), (61, 76), (62, 76)] {
                 assert_eq!(d.ground[y * d.w + x], content::T::STAIRS);
             }
-            assert_eq!(d.ground[76 * d.w + 60], content::T::PATH);
-            assert_eq!(d.ground[77 * d.w + 63], content::T::PATH);
+            for y in 75..=76 {
+                let (low, high) = (y * d.w + 63, y * d.w + 60);
+                assert!(d.solid[low] == 0 && d.solid[high] == 0 && d.elev[high] > d.elev[low]);
+            }
             let at = 76 * d.w + 27;
             assert!(content::is_stairs(d.ground[at]));
             let native = gen::landscape::native::Native::generate(

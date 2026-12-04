@@ -224,7 +224,7 @@ pub fn check_drawn(dim: &Dimension, lay: &Layout, sheet: &AssetSheet, st: &Stati
                     near(b).iter().any(|&j| c.by_tile[j].iter().any(|&(fam, mask, _, mx)| mx <= -4.0 || dg.contains(&mask) || dg.contains(&fam)))
                         || !c.by_tile[b.i].is_empty() && b.relation == Relation::Blend
                 }
-                Treatment::Pieces { piece } if !seen(piece, b.mask, open(b)) => true,
+                Treatment::Pieces { piece } if !seen(piece, b.ground, b.mask, open(b)) => true,
                 Treatment::Pieces { piece } => {
                     let keys = piece_keys(piece, b.ground);
                     let in_sheet = *keys_cache.entry((piece, b.ground)).or_insert_with(|| keys_ok(sheet, &keys));

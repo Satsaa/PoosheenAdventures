@@ -10,7 +10,7 @@ mod border;
 mod codec;
 mod landscape;
 mod overview;
-mod stairs;
+pub mod stairs;
 mod texel;
 
 use crate::geometry::Tile;
@@ -29,8 +29,12 @@ pub const BLEND_BOTH: u8 = 3;
 pub struct Recipe {
     pub tile: Tile,
     pub art: Art,
-    /// A walkable flight baked into the original cliff face.
+    /// A walkable flight baked into the original cliff face: the way it climbs (north, east,
+    /// south or west).
     pub stairs: Option<(i32, i32)>,
+    /// Where this tile is at the flight's edge: [`stairs::RAIL_LEFT`], [`stairs::RAIL_RIGHT`],
+    /// [`stairs::TOP`], [`stairs::BOTTOM`].
+    pub flight_edges: u8,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -123,7 +127,7 @@ impl Layer {
         let mut recipes = Vec::new();
         let mut ids = Vec::with_capacity(n);
         for (tile, art) in tiles.into_iter().zip(arts) {
-            let recipe = Recipe { tile, art, stairs: None };
+            let recipe = Recipe { tile, art, stairs: None, flight_edges: 0 };
             let mut key = Vec::new();
             codec::write_recipe(&mut key, &recipe);
             let id = *index.entry(key).or_insert_with(|| {

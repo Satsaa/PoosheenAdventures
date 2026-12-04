@@ -205,8 +205,9 @@ fn measure_dim(dim: &Dimension, sheet: &AssetSheet, out: &mut WorldTot) {
         let l = lift(i);
         let k = lkind[i as usize];
         // Each visible slope requires an authored wall frame. The flat low half of a cut belongs to its ground.
-        // (Where the baked terrain art draws the tile, its faces are the landform's, checked below.)
-        if k & KIND::SLOPED != 0 && k & 3 == 0 && !art_draws(i) {
+        // (Where the baked terrain art draws the tile, its faces are the landform's, checked below;
+        // a flight of steps is drawn flat, as its treads, never as a face.)
+        if k & KIND::SLOPED != 0 && k & 3 == 0 && !art_draws(i) && dim.ground[i as usize] != T::STAIRS {
             if !wall_at.contains_key(&i) {
                 let j = i as usize;
                 let lows = lows_of(&field, x as i32, y as i32);

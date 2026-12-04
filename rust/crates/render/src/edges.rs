@@ -28,13 +28,14 @@ pub fn piece_keys(piece: Piece, g: u8) -> Vec<String> {
     }
 }
 
-/// Is the piece set seen on a boundary whose drops are `mask` (8 neighbours, as `shape::boundary`),
-/// of which `open` are open (`content::TileDef::open`: nothing under them)? A face going down into a
-/// pit is seen where the pit is below it on the screen, or beside it where the pit has walls to run
-/// down; the one on its far side turns away from the viewer, and beside open sky there is nothing
-/// for a side to run down along (`Drops::pit`).
-pub fn seen(piece: Piece, mask: u8, open: u8) -> bool {
-    piece != Piece::PitFace || mask & 4 != 0 || mask & !open & (2 | 8) != 0
+/// Is the piece set seen on a boundary of ground `g` whose drops are `mask` (8 neighbours, as
+/// `shape::boundary`), of which `open` are open (`content::TileDef::open`: nothing under them)? A
+/// face going down into a pit is seen where the pit is below it on the screen; beside it only a
+/// wall's faces run down (a flat floor ends there in its rim), and only where the pit has walls to
+/// run down: the one on its far side turns away from the viewer, and beside open sky there is
+/// nothing for a side to run down along (`Drops::pit`).
+pub fn seen(piece: Piece, g: u8, mask: u8, open: u8) -> bool {
+    piece != Piece::PitFace || mask & 4 != 0 || tile(g).is == TileIs::Wall && mask & !open & (2 | 8) != 0
 }
 
 /// Which of the 8 neighbours of (x, y) are drops (`content::is_drop`); off the map is not.
@@ -129,8 +130,10 @@ impl<'a> Drops<'a> {
         if open {
             return;
         }
+        // (from the sides only a wall's faces show, falling into the pit: a flat floor beside the
+        // pit ends in its rim, and only its south face falls)
         for (dx, i) in [(-1, 0), (1, 1)] {
-            if let Some((g, l)) = rim_at(x + dx, y).filter(|&(g, _)| faces(g)) {
+            if let Some((g, l)) = rim_at(x + dx, y).filter(|&(g, _)| faces(g) && tile(g).is == TileIs::Wall) {
                 if let Some(f) = self.frame(&pit_side_key(g), i) {
                     inst.push(px, py, P, P, f.x, f.y, -1.0, 0.0, l / P - 1.0, xf, yf, 0.0, 1.0, 1.0, 1.0, 1.0);
                 }

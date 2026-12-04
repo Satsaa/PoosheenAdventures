@@ -98,6 +98,30 @@ pub fn bake_atlas(scale: f64) -> AssetSheet {
     sheet
 }
 
+/// One frame of `stairs:{biome}` (see [`atlas_pieces`]).
+fn stair_frame(biome: content::BiomeId, frame: usize, scale: f64) -> Sprite {
+    let material = content::stairs::finish(biome);
+    let (east_west, rails) = (frame >= 4, frame % 4);
+    let side = (16. * scale) as usize;
+    let mut s = Sprite::new(side, side, 0., 0.);
+    for y in 0..side {
+        for x in 0..side {
+            let grain = (model::hash_n(x as f64, y as f64, 13.) - 0.5) * 5.;
+            let (u, v) = ((x as f64 + 0.5) / scale, (y as f64 + 0.5) / scale);
+            // (across the flight and up it, in design pixels; and the sides' distances)
+            let (across, up) = if east_west { (v, u) } else { (u, 16. - v) };
+            let (first, second) = (across, 16. - across);
+            let rail = [(1, first), (2, second)].into_iter().find(|&(bit, d)| rails & bit != 0 && d < 2.5).map(|(_, d)| d);
+            let rgb = match rail {
+                Some(d) => material.parapet(d / 2.5, up, grain),
+                None => material.texel(across, up, grain),
+            };
+            s.set(x, y, rgb.map(f64::from), 0., 0., 1., 0., None, model::MAT::DIFFUSE);
+        }
+    }
+    s
+}
+
 /// one sprite of the terrain's sheet: its key, and what bakes it
 pub type Piece = (String, Box<dyn FnOnce() -> Sprite>);
 
@@ -116,20 +140,13 @@ pub fn atlas_pieces(scale: f64) -> Vec<Piece> {
             }
         }
     }
+    // A biome's steps, eight frames: climbing north-south (0..4) or east-west (4..8), each
+    // with a parapet on neither, the first, the second or both long sides (west/east for
+    // north-south, north/south for east-west). Frame 0 also dresses the steps' faces.
     for &biome in content::BiomeId::ALL {
-        put(format!("stairs:{}", biome.name()), Box::new(move || {
-            let material = content::stairs::finish(biome);
-            let side = (16. * scale) as usize;
-            let mut s = Sprite::new(side, side, 0., 0.);
-            for y in 0..side {
-                for x in 0..side {
-                    let grain = (model::hash_n(x as f64, y as f64, 13.) - 0.5) * 5.;
-                    let rgb = material.texel((x as f64 + 0.5)/scale, 16. - (y as f64 + 0.5)/scale, grain);
-                    s.set(x, y, rgb.map(f64::from), 0., 0., 1., 0., None, model::MAT::DIFFUSE);
-                }
-            }
-            s
-        }));
+        for frame in 0..8 {
+            put(format!("stairs:{}", biome.name()), Box::new(move || stair_frame(biome, frame, scale)));
+        }
     }
     for (name, dir) in crate::doorway::FACINGS {
         for (key, inside) in crate::doorway::INSIDES {

@@ -234,16 +234,33 @@ pub(crate) fn fit_coast(st: &mut ST) {
     dim.solid = walk;
 }
 
-/// Widen a chosen crossing with complete parallel lanes between the same two
-/// flood-filled landings. A translated lane can follow a diagonal contour one
-/// cell along its run. A gate, structure or wet bank cuts the opening short.
+/// The one way a native cliff tile climbs, when it is a straight face: every wall sector of
+/// the tile faces the same cardinal direction (no corner, no diagonal run). A staircase is
+/// only cut through such tiles, so it is a straight flight square to its wall.
+pub(crate) fn straight_facing(layer: &pterrain::art::Layer, i: usize) -> Option<(i32, i32)> {
+    let mut facing = None;
+    for s in layer.recipe(layer.tile_id(i)).tile.sectors.iter().filter(|s| s.wall) {
+        let f = s.facing();
+        if (f.0 != 0) == (f.1 != 0) || facing.is_some_and(|g| g != f) {
+            return None;
+        }
+        facing = Some(f);
+    }
+    facing
+}
+
+/// Widen a chosen crossing with complete parallel lanes between the same two flood-filled
+/// landings, each the crossing moved straight across its run: the flight stays a rectangle
+/// square to its wall. A lane stops at a gate, structure, wet bank, a turn of the face or
+/// another flight.
 fn widen_crossing(
     st: &ST,
     face: &[bool],
+    facing: &[Option<(i32, i32)>],
     terminal: &[bool],
     label: &[usize],
     chain: &[usize],
-    ramp: &mut [bool],
+    ramp: &mut [Option<(i32, i32)>],
 ) {
     if chain.len() < 3 || chain.iter().any(|&i| terminal[i]) {
         return;
@@ -257,81 +274,109 @@ fn widen_crossing(
     // Site-dependent width of 2..6 tiles, limited by available land.
     let site = (a as u32) ^ (b as u32).rotate_left(5);
     let width = 2 + ((site.wrapping_mul(2654435761) >> 12) % 5) as usize;
+    let up = ramp[chain[1]];
+    let shifted = |across: isize| -> Option<Vec<usize>> {
+        let (dx, dy) = if across_x { (across, 0) } else { (0, across) };
+        chain
+            .iter()
+            .map(|&i| {
+                let x = (i % w).checked_add_signed(dx)?;
+                let y = (i / w).checked_add_signed(dy)?;
+                (x < w && y < st.h).then_some(y * w + x)
+            })
+            .collect()
+    };
+    let lane_at = |ramp: &[Option<(i32, i32)>], across: isize, side: isize| -> Option<Vec<usize>> {
+        let lane = shifted(across)?;
+        // (nor does it touch another flight beyond it: flights never merge into one that is not a rectangle)
+        let beyond = shifted(across + side);
+        let safe = |j: usize| {
+            st.owner[j] == st.owner[a]
+                && st.dim.solid[j] == 0
+                && !terminal[j]
+                && st.reserved[j] == 0
+                && st.bridge[j] == 0
+                && st.river[j] == 0
+                && !tile(st.dim.ground[j]).built
+                && !tile(st.dim.ground[j]).liquid
+        };
+        let last = lane.len() - 1;
+        let steps = (1..last).all(|n| {
+            let j = lane[n];
+            safe(j)
+                && face[j]
+                && ramp[j].is_none()
+                && beyond.as_ref().is_none_or(|b| ramp[b[n]].is_none())
+                && (facing[j] == facing[chain[n]] || facing[chain[n]].is_none())
+                && st.dim.elev[j] == st.dim.elev[chain[n]]
+        });
+        let ends = [0, last].into_iter().all(|n| safe(lane[n]) && !face[lane[n]] && label[lane[n]] == label[chain[n]]);
+        (steps && ends).then_some(lane)
+    };
     let mut extended = 1;
-    let mut shoulders = [Some((0isize, 0usize)); 2];
-    while extended < width && shoulders.iter().any(Option::is_some) {
+    let mut reach = [0isize; 2];
+    let mut open = [true; 2];
+    while extended < width && open.iter().any(|&o| o) {
         for (k, side) in [-1isize, 1].into_iter().enumerate() {
-            if extended >= width {
-                break;
+            if extended >= width || !open[k] {
+                continue;
             }
-            let Some((shift, previous)) = shoulders[k].take() else {
+            let Some(lane) = lane_at(ramp, reach[k] + side, side) else {
+                open[k] = false;
                 continue;
             };
-            let across = side * (previous + 1) as isize;
-            let fit = [shift, shift - 1, shift + 1]
-                .into_iter()
-                .filter_map(|along| {
-                    let (dx, dy) = if across_x {
-                        (across, along)
-                    } else {
-                        (along, across)
-                    };
-                    let translated: Option<Vec<_>> = chain
-                        .iter()
-                        .map(|&i| {
-                            let x = (i % w).checked_add_signed(dx)?;
-                            let y = (i / w).checked_add_signed(dy)?;
-                            (x < w && y < st.h).then_some(y * w + x)
-                        })
-                        .collect();
-                    let lane = translated?;
-                    let safe = |j: usize| {
-                        st.owner[j] == st.owner[a]
-                            && st.dim.solid[j] == 0
-                            && !terminal[j]
-                            && st.reserved[j] == 0
-                            && st.bridge[j] == 0
-                            && st.river[j] == 0
-                            && !tile(st.dim.ground[j]).built
-                            && !tile(st.dim.ground[j]).liquid
-                    };
-                    let last = lane.len() - 1;
-                    if !(1..last).all(|n| {
-                        safe(lane[n]) && face[lane[n]] && st.dim.elev[lane[n]] == st.dim.elev[chain[n]]
-                    }) {
-                        return None;
-                    }
-                    // A shelf can turn beside a neighbouring cliff at one end. Its lane
-                    // can still reach the same landing by stepping across the corridor.
-                    // Keep its end solid and only extend the accessible width of this face.
-                    let mut both = true;
-                    for (n, inner) in [(0, 1), (last, last - 1)] {
-                        let end = lane[n];
-                        if safe(end) && !face[end] && label[end] == label[chain[n]] {
-                            continue;
-                        }
-                        if !safe(end)
-                            || !face[end]
-                            || !neighbors(lane[inner], w, face.len()).any(|j| ramp[j])
-                            || !both
-                        {
-                            return None;
-                        }
-                        both = false;
-                    }
-                    Some((both, along, lane))
-                })
-                .max_by_key(|(both, along, _)| (*both, std::cmp::Reverse(along.abs_diff(shift))));
-            let Some((both, along, lane)) = fit else { continue };
             for &j in &lane[1..lane.len() - 1] {
-                ramp[j] = true;
+                ramp[j] = up;
             }
+            reach[k] += side;
             extended += 1;
-            if both {
-                shoulders[k] = Some((along, previous + 1));
+        }
+    }
+}
+
+/// A new flight beside one already laid keeps every flight a rectangle: nothing laid beside it,
+/// or a whole flight of the same span climbing the same way (the two are then one wider flight).
+/// `run` goes from one landing to the other, a tile at a time along `(dx, dy)`.
+fn beside_fits(stairs: &[Option<(i32, i32)>], w: usize, h: usize, run: &[usize], (dx, dy): (isize, isize), up: (i32, i32)) -> bool {
+    let at = |i: usize, ox: isize, oy: isize| {
+        let (x, y) = ((i % w) as isize + ox, (i / w) as isize + oy);
+        if x >= 0 && y >= 0 && x < w as isize && y < h as isize {
+            stairs[y as usize * w + x as usize]
+        } else {
+            None
+        }
+    };
+    let (first, last) = (run[0], run[run.len() - 1]);
+    [(dy, -dx), (-dy, dx)].into_iter().all(|(sx, sy)| {
+        let beside: Vec<_> = run.iter().map(|&i| at(i, sx, sy)).collect();
+        beside.iter().all(Option::is_none)
+            || (beside.iter().all(|&b| b == Some(up)) && at(first, sx - dx, sy - dy).is_none() && at(last, sx + dx, sy + dy).is_none())
+    })
+}
+
+/// The tiles of the flight `i` is a step of: the 4-connected tiles climbing its way.
+fn same_flight(flights: &[Option<(i32, i32)>], w: usize, i: usize) -> Vec<usize> {
+    let n = flights.len();
+    let mut cells = vec![i];
+    let mut k = 0;
+    while k < cells.len() {
+        let t = cells[k];
+        k += 1;
+        for j in neighbors(t, w, n) {
+            if flights[j] == flights[i] && !cells.contains(&j) {
+                cells.push(j);
             }
         }
     }
+    cells
+}
+
+/// Whether the flight `i` is a step of is a rectangle.
+fn flight_is_rect(flights: &[Option<(i32, i32)>], w: usize, i: usize) -> bool {
+    let cells = same_flight(flights, w, i);
+    let (x0, x1) = (cells.iter().map(|c| c % w).min().unwrap(), cells.iter().map(|c| c % w).max().unwrap());
+    let (y0, y1) = (cells.iter().map(|c| c / w).min().unwrap(), cells.iter().map(|c| c / w).max().unwrap());
+    cells.len() == (x1 - x0 + 1) * (y1 - y0 + 1)
 }
 
 pub(crate) fn shape_routes(st: &mut ST) {
@@ -340,6 +385,30 @@ pub(crate) fn shape_routes(st: &mut ST) {
     let n = w * h;
 
     let mut face = vec![false; n];
+    // (native terrain: the way each straight face climbs; a corner or diagonal face has none)
+    let mut facing = vec![None; n];
+    // (and the axes its straight wall sectors climb along: bit 0 east-west, bit 1 north-south)
+    let mut axes = vec![0u8; n];
+    // (and the way up its wall sectors point to together: a sector's normal points uphill)
+    let mut slope = vec![(0i32, 0i32); n];
+    if let (Some(wall), Some(bytes)) = (&st.wall, dim.terrain_tiles.as_deref()) {
+        let layer = pterrain::art::Layer::decode(bytes).expect("generated native terrain");
+        for i in 0..n {
+            if wall[i] {
+                facing[i] = straight_facing(&layer, i);
+                for s in layer.recipe(layer.tile_id(i)).tile.sectors.iter().filter(|s| s.wall) {
+                    let (fx, fy) = s.facing();
+                    slope[i].0 += fx;
+                    slope[i].1 += fy;
+                    axes[i] |= match s.facing() {
+                        (_, 0) => 1,
+                        (0, _) => 2,
+                        _ => 0,
+                    };
+                }
+            }
+        }
+    }
     if let Some(wall) = &st.wall {
         // Native terrain: its own wall tiles are the faces, diagonal runs included.
         for i in 0..n {
@@ -405,65 +474,102 @@ pub(crate) fn shape_routes(st: &mut ST) {
             }
         }
     }
-    let mut prev = vec![usize::MAX; n];
-    let mut dist = vec![0usize; n];
+    // Every crossing is a straight run square to its wall: from a landing, straight across
+    // face tiles that all climb along the run (native: straight faces turned that way), to a
+    // landing of another group. Shortest first, as long as it joins two groups not yet joined.
     let mut crossings = Vec::new();
-    let mut cursor = 0;
-    while cursor < queue.len() {
-        let i = queue[cursor];
-        cursor += 1;
-        for j in neighbors(i, w, n) {
-            if !passable(j) || st.owner[j] != st.owner[i] {
-                continue;
-            }
-            if label[j] == usize::MAX {
-                label[j] = label[i];
-                prev[j] = i;
-                dist[j] = dist[i] + 1;
-                queue.push(j);
-            } else if label[j] != label[i] && i < j {
-                crossings.push((dist[i] + dist[j], i, j));
+    for a in 0..n {
+        if label[a] == usize::MAX {
+            continue;
+        }
+        let (ax, ay) = ((a % w) as isize, (a / w) as isize);
+        for (dx, dy) in [(1isize, 0isize), (0, 1), (-1, 0), (0, -1)] {
+            let mut run = Vec::new();
+            let mut k = 1;
+            let end = loop {
+                let (x, y) = (ax + dx * k, ay + dy * k);
+                if x < 0 || y < 0 || x >= w as isize || y >= h as isize {
+                    break None;
+                }
+                let t = y as usize * w + x as usize;
+                // (one region's own, or a gated cut whose flight climbs from one region to the next)
+                if !passable(t) || (st.owner[t] != st.owner[a] && (st.gated_cut[t] == 0 || st.gated_cut[a] == 0)) {
+                    break None;
+                }
+                if label[t] != usize::MAX {
+                    break Some(t);
+                }
+                // (never along a straight face: a flight climbs its wall, it is not laid along it)
+                if axes[t] & if dx != 0 { 2 } else { 1 } != 0 {
+                    break None;
+                }
+                run.push(t);
+                k += 1;
+            };
+            let Some(b) = end else { continue };
+            if label[b] != label[a] && a < b {
+                // (a run up a straight face turned its way first; through a corner or a diagonal
+                // face only where no such run joins the two)
+                let square = run.iter().all(|&t| facing[t].is_some_and(|(fx, fy)| (fx as isize).abs() == dx.abs() && (fy as isize).abs() == dy.abs()));
+                crossings.push((!square, run.len(), a, b, (dx, dy), run));
             }
         }
     }
     crossings.sort_unstable();
-    let mut stairs = vec![false; n];
+    // (per face tile cut into steps: the way its flight climbs)
+    let mut stairs: Vec<Option<(i32, i32)>> = vec![None; n];
     let mut chains = Vec::new();
-    for (_, i, j) in crossings {
+    for (_, _, i, j, (dx, dy), run) in crossings {
         let a = root(&mut groups, label[i]);
         let b = root(&mut groups, label[j]);
         if a == b {
             continue;
         }
+        // (up the way its faces climb; across faces that do not say, towards the higher end)
+        let along: i32 = std::iter::once(i).chain(run.iter().copied()).chain(std::iter::once(j)).map(|t| slope[t].0 * dx as i32 + slope[t].1 * dy as i32).sum();
+        let rise = st.dim.elev[j] - st.dim.elev[i];
+        let up = if along > 0 || (along == 0 && rise >= 0) { (dx as i32, dy as i32) } else { (-dx as i32, -dy as i32) };
+        if !run.is_empty() && !beside_fits(&stairs, w, h, &run, (dx, dy), up) {
+            continue;
+        }
         groups[b] = a;
-        let mut chain = Vec::new();
-        for (k, mut t) in [i, j].into_iter().enumerate() {
-            if k == 1 { chain.reverse(); }
-            loop {
-                chain.push(t);
-                if !face[t] { break; }
-                stairs[t] = true;
-                if prev[t] == usize::MAX { break; }
-                t = prev[t];
+        for &t in &run {
+            stairs[t] = Some(up);
+        }
+        // (a gate's or mouth's own face tiles at either end are the flight's first or last step)
+        for t in [i, j] {
+            if face[t] && terminal[t] && stairs[t].is_none() {
+                stairs[t] = Some(up);
             }
         }
-        if st.wall.is_some() { chains.push(chain); }
+        if st.wall.is_some() {
+            let mut chain = vec![i];
+            chain.extend(run);
+            chain.push(j);
+            chains.push(chain);
+        }
     }
     for chain in &chains {
-        widen_crossing(st, &face, &terminal, &label, chain, &mut stairs);
+        widen_crossing(st, &face, &facing, &terminal, &label, chain, &mut stairs);
     }
     let dim = &mut st.dim;
     for i in 0..n {
         if !face[i] || dim.solid[i] != 0 || tile(dim.ground[i]).liquid || st.bridge[i] != 0 {
             continue;
         }
-        if stairs[i] || terminal[i] {
+        if stairs[i].is_some() || terminal[i] {
             dim.ground[i] = T::STAIRS;
             dim.deco[i] = D::NONE;
         } else {
             dim.solid[i] = 1;
             st.border[i] = 1;
         }
+    }
+    // (the native art learns the way each flight climbs; `finish` keeps it)
+    if let (Some(_), Some(bytes)) = (&st.wall, dim.terrain_tiles.as_deref()) {
+        let mut layer = pterrain::art::Layer::decode(bytes).expect("generated native terrain");
+        layer.set_flights(&stairs);
+        dim.terrain_tiles = Some(canon::U8a(layer.encode()));
     }
     if st.wall.is_none() {
         let mut cut = canon::U8a::new(n);
@@ -486,6 +592,34 @@ pub(crate) fn finish(dim: &mut pcore::types::Dimension) {
     for obj in &dim.objects {
         if matches!(obj.kind, ObjKind::Stairs | ObjKind::Ledge | ObjKind::Gate) {
             joins[obj.y as usize * w + obj.x as usize] = true;
+        }
+    }
+    // Still water lies level off the native terrain: a pool or a swim through a cut steps
+    // nowhere, so no flight stands in it (the bank above it is the step down into it).
+    if layer.is_none() {
+        let still = |i: usize| dim.solid[i] == 0 && tile(dim.ground[i]).water.is_some() && dim.flow.as_ref().is_none_or(|f| f[i] == 0) && !joins[i];
+        let mut seen = vec![false; n];
+        for start in 0..n {
+            if seen[start] || !still(start) {
+                continue;
+            }
+            seen[start] = true;
+            let mut body = vec![start];
+            let mut k = 0;
+            while k < body.len() {
+                let t = body[k];
+                k += 1;
+                for j in neighbors(t, w, n) {
+                    if !seen[j] && still(j) {
+                        seen[j] = true;
+                        body.push(j);
+                    }
+                }
+            }
+            let low = body.iter().map(|&t| dim.elev[t]).min().unwrap();
+            for &t in &body {
+                dim.elev[t] = low;
+            }
         }
     }
     for i in 0..n {
@@ -516,8 +650,35 @@ pub(crate) fn finish(dim: &mut pcore::types::Dimension) {
                 dim.ground[i] = T::STONE;
             }
         }
+        // Each flight cut through a face keeps the way it was laid to climb. Steps on a face
+        // that no flight was laid through (a gate's or a mouth's own tile) climb the way their
+        // faces do, taken whole per connected patch.
         let open: Vec<_> = (0..n).map(|i| dim.ground[i] == T::STAIRS && dim.solid[i] == 0).collect();
-        l.apply_stairs(&open);
+        let laid: Vec<_> = (0..n).map(|i| l.recipe(l.tile_id(i)).stairs.filter(|_| open[i])).collect();
+        let loose: Vec<_> = (0..n).map(|i| open[i] && laid[i].is_none()).collect();
+        let fitted = l.fit_flights(&loose);
+        let mut flights: Vec<_> = (0..n).map(|i| laid[i].or(fitted[i])).collect();
+        // (such a patch never makes a laid flight it climbs beside or into anything but a
+        // rectangle: it is then a step of its own, climbing to the flight across its axis)
+        for i in 0..n {
+            let Some(up) = fitted[i].filter(|_| loose[i]) else { continue };
+            if flight_is_rect(&flights, w, i) {
+                continue;
+            }
+            let patch = same_flight(&flights, w, i);
+            if !patch.iter().any(|&t| laid[t].is_some()) {
+                continue;
+            }
+            // (across the way up: a tile beside the loose step, on the laid flight)
+            let along = if up.0 == 0 { w } else { 1 };
+            let into = patch.iter().filter(|&&t| loose[t]).find_map(|&t| neighbors(t, w, n).find(|&j| laid[j] == Some(up) && t.abs_diff(j) != along).map(|j| (t, j)));
+            let Some((t, j)) = into else { continue };
+            let side = if j == t + 1 { (1, 0) } else if j + 1 == t { (-1, 0) } else if j > t { (0, 1) } else { (0, -1) };
+            for &k in patch.iter().filter(|&&k| loose[k]) {
+                flights[k] = Some(side);
+            }
+        }
+        l.set_flights(&flights);
         dim.terrain_tiles = Some(canon::U8a(l.encode()));
     }
     if let Some(mut cuts) = dim.cut.take() {

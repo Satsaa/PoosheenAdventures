@@ -1,6 +1,8 @@
-//! Rasterize each connected staircase in one uphill/across frame. The cliff
-//! sectors determine its silhouette and shadow heights.
-use super::{info, is_water, texel, Layer, Recipe, LAND_START};
+//! Flights of steps cut into the cliff rock. A flight is a straight, axis-aligned
+//! rectangle of tiles that climbs one way (north, east, south or west); each of its
+//! tiles is stepped whole, in the cliff's own rock, with a parapet along both long
+//! sides and a marked first and last step.
+use super::{info, is_water, Layer, Recipe};
 use std::collections::HashMap;
 
 // The order doubles as the compact on-disk direction code.
@@ -15,8 +17,29 @@ pub(super) const DIRECTIONS: [(i32, i32); 8] = [
     (-1, -1),
 ];
 
+/// The flight's edge on the left of the way up runs along this tile: a parapet stands there.
+pub const RAIL_LEFT: u8 = 1;
+/// The flight's edge on the right of the way up runs along this tile.
+pub const RAIL_RIGHT: u8 = 2;
+/// The flight's last step up is on this tile.
+pub const TOP: u8 = 4;
+/// The flight's first step is on this tile.
+pub const BOTTOM: u8 = 8;
+
+/// The parapet's width and the end steps' lip, in design pixels of a 16 px tile.
+const RAIL: f64 = 2.5;
+const LIP: f64 = 1.5;
+
 impl Layer {
+    /// Fit one cardinal way up to each connected staircase from the faces it is cut
+    /// through (old saves only marked the footprint), and lay it with [`Layer::set_flights`].
     pub fn apply_stairs(&mut self, stairs: &[bool]) {
+        let flights = self.fit_flights(stairs);
+        self.set_flights(&flights);
+    }
+
+    /// [`Layer::apply_stairs`]'s ways up, without laying them.
+    pub fn fit_flights(&self, stairs: &[bool]) -> Vec<Option<(i32, i32)>> {
         assert_eq!(stairs.len(), self.ids.len());
         let mut flights = vec![None; stairs.len()];
         super::landscape::each_component(
@@ -24,39 +47,73 @@ impl Layer {
             stairs.len(),
             |i| stairs[i] && !is_water(self.material(i)),
             |cells| {
-                // Each sector covers a quarter of a tile. Vote once for the whole
-                // connected crossing, including the shoulders on either landing.
-                let mut votes = [0usize; 8];
+                // Sum the faces' ways up (a wall sector's normal points uphill) over the whole
+                // crossing; the larger axis wins.
+                let (mut sx, mut sy) = (0i64, 0i64);
                 for &i in cells {
-                    for face in &self.recipe(self.tile_id(i)).tile.sectors {
-                        if !face.wall { continue; }
-                        if let Some(k) = DIRECTIONS.iter().position(|&n| n == face.facing()) {
-                            votes[k] += 1;
-                        }
+                    for face in self.recipe(self.tile_id(i)).tile.sectors.iter().filter(|s| s.wall) {
+                        let (nx, ny) = face.facing();
+                        sx += i64::from(nx);
+                        sy += i64::from(ny);
                     }
                 }
-                let mut axis = 0;
-                for k in 1..8 {
-                    if votes[k] > votes[axis] {
-                        axis = k;
-                    }
-                }
-                if votes[axis] != 0 {
-                    for &i in cells {
-                        flights[i] = Some(DIRECTIONS[axis]);
-                    }
+                let up = if sx == 0 && sy == 0 {
+                    None
+                } else if sx.abs() > sy.abs() {
+                    Some((sx.signum() as i32, 0))
+                } else {
+                    Some((0, sy.signum() as i32))
+                };
+                for &i in cells {
+                    flights[i] = up;
                 }
             },
         );
+        flights
+    }
+
+    /// Lay flights of steps: per tile, the way its flight climbs (north, east, south or
+    /// west), or `None`. Tiles of one flight are the 4-connected tiles climbing the same way;
+    /// each learns which of its sides are the flight's edges, for its parapets and end steps.
+    pub fn set_flights(&mut self, flights: &[Option<(i32, i32)>]) {
+        assert_eq!(flights.len(), self.ids.len());
+        let (w, h) = (self.w as i64, self.h as i64);
+        let same = |x: i64, y: i64, up: (i32, i32)| {
+            x >= 0 && y >= 0 && x < w && y < h && flights[(y * w + x) as usize] == Some(up)
+        };
         let mut changed = HashMap::new();
-        for (id, flight) in self.ids.iter_mut().zip(flights) {
-            let recipe = &self.recipes[*id as usize];
-            if recipe.stairs == flight {
+        for (i, &flight) in flights.iter().enumerate() {
+            let edges = flight.map_or(0, |(ux, uy)| {
+                assert!((ux == 0) != (uy == 0), "a flight climbs north, east, south or west");
+                let (x, y) = (i as i64 % w, i as i64 / w);
+                let (ux, uy) = (i64::from(ux), i64::from(uy));
+                // (left of the way up: the way up turned a quarter anticlockwise on the map)
+                let (lx, ly) = (uy, -ux);
+                let up = flight.unwrap();
+                let mut e = 0;
+                if !same(x + lx, y + ly, up) {
+                    e |= RAIL_LEFT;
+                }
+                if !same(x - lx, y - ly, up) {
+                    e |= RAIL_RIGHT;
+                }
+                if !same(x + ux, y + uy, up) {
+                    e |= TOP;
+                }
+                if !same(x - ux, y - uy, up) {
+                    e |= BOTTOM;
+                }
+                e
+            });
+            let id = self.ids[i];
+            let recipe = &self.recipes[id as usize];
+            if recipe.stairs == flight && recipe.flight_edges == edges {
                 continue;
             }
-            *id = *changed.entry((*id, flight)).or_insert_with(|| {
-                let mut recipe = self.recipes[*id as usize].clone();
+            self.ids[i] = *changed.entry((id, flight, edges)).or_insert_with(|| {
+                let mut recipe = self.recipes[id as usize].clone();
                 recipe.stairs = flight;
+                recipe.flight_edges = edges;
                 self.recipes.push(recipe);
                 (self.recipes.len() - 1) as u32
             });
@@ -68,37 +125,60 @@ impl Layer {
 }
 
 pub(super) fn paint(recipe: &Recipe, size: usize, pixels: &mut [u8], samples: Option<&[u8]>) {
-    let Some(biome) = recipe.art.edges[4]
-        .checked_sub(LAND_START)
-        .and_then(|b| content::BIOMES.get(b as usize))
-    else {
-        return;
-    };
-    let material = content::stairs::finish(biome.id);
-    let (nx, ny) = recipe
-        .stairs
-        .expect("a baked flight has an uphill direction");
+    // (the rock the flight is cut into, for its tones)
+    let (mut sum, mut count) = ([0u64; 3], 0u64);
+    for i in 0..size * size {
+        if samples.is_none_or(|s| s[2 * i + 1] >> 5 == info::GROUND) {
+            for (k, total) in sum.iter_mut().enumerate() {
+                *total += u64::from(pixels[4 * i + k]);
+            }
+            count += 1;
+        }
+    }
+    let rock = sum.map(|t| (t / count.max(1)) as u8);
+    let material = &content::stairs::cut_rock(rock);
+    let (nx, ny) = recipe.stairs.expect("a baked flight has an uphill direction");
     let (nx, ny) = (f64::from(nx), f64::from(ny));
-    let cut = recipe.tile.sectors.iter().any(|s| s.wall);
+    let edges = recipe.flight_edges;
     for y in 0..size {
         for x in 0..size {
             let i = y * size + x;
             if samples.is_some_and(|s| s[2 * i + 1] >> 5 != info::GROUND) {
                 continue;
             }
-            let (u, v) = (
-                (x as f64 + 0.5) / size as f64,
-                (y as f64 + 0.5) / size as f64,
-            );
-            let face = texel::surface_of(&recipe.tile, u, v).s;
-            if cut && !face.wall {
-                continue;
-            }
-            // Whole tiles span four complete courses, so phase agrees at every seam.
+            let (u, v) = ((x as f64 + 0.5) / size as f64, (y as f64 + 0.5) / size as f64);
+            // The whole tile is stepped, so the flight is a rectangle whatever way the
+            // rock it is cut into runs. Whole tiles span four complete courses, so the
+            // phase agrees at every seam.
             let up = (nx * u + ny * v) * 16.;
             let across = (ny * u - nx * v) * 16.;
+            // Design pixels to the tile's left, right, upper and lower sides (seen climbing).
+            let along = |a: f64, s: f64| if s > 0. { (1. - a) * 16. } else { a * 16. };
+            let (to_left, to_right) = if nx == 0. {
+                (along(u, ny), along(u, -ny))
+            } else {
+                (along(v, -nx), along(v, nx))
+            };
+            let (to_top, to_bottom) = if nx == 0. {
+                (along(v, ny), along(v, -ny))
+            } else {
+                (along(u, nx), along(u, -nx))
+            };
             let grain = (f64::from(pixels[4 * i] % 9) - 4.) * 0.7;
-            pixels[4 * i..4 * i + 3].copy_from_slice(&material.texel(across, up, grain));
+            let rail = [(RAIL_LEFT, to_left), (RAIL_RIGHT, to_right)]
+                .into_iter()
+                .find(|&(bit, d)| edges & bit != 0 && d < RAIL)
+                .map(|(_, d)| d);
+            let rgb = if let Some(d) = rail {
+                material.parapet(d / RAIL, up, grain)
+            } else if edges & TOP != 0 && to_top < LIP {
+                material.nosing(to_top / LIP, across, grain)
+            } else if edges & BOTTOM != 0 && to_bottom < LIP {
+                material.footing(to_bottom / LIP, across, grain)
+            } else {
+                material.texel(across, up, grain)
+            };
+            pixels[4 * i..4 * i + 3].copy_from_slice(&rgb);
         }
     }
 }

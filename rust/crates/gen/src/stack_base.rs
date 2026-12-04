@@ -98,6 +98,9 @@ pub struct ST {
     pub interior: Vec<Vec<usize>>,
     /** tiles that separate two zones: tile -> edge id */
     pub barriers: IndexMap<usize, String>,
+    /** 1 = a cut through a native cliff whose gate stands off the face, at one end: its flight
+     * climbs the whole cut, from one region into the other */
+    pub gated_cut: U8a,
     pub anchors: IndexMap<usize, LocId>,
     /** tiles where paths should lead (openings, doors), per region */
     pub mouths: Vec<Vec<usize>>,
@@ -173,6 +176,7 @@ pub fn init_stack(ctx: &Ctx, si: usize, gw: usize, gh: usize, seed: u32, terrain
         reserved: U8a::new(n),
         interior: bp.regions.iter().map(|_| vec![]).collect(),
         barriers: IndexMap::new(),
+        gated_cut: U8a::new(n),
         anchors: IndexMap::new(),
         mouths: bp.regions.iter().map(|_| vec![]).collect(),
         problems: vec![],

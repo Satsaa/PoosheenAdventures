@@ -50,7 +50,7 @@ pub fn write_recipe(out: &mut Vec<u8>, r: &Recipe) {
     out.push((t.low == Ground::Sand) as u8 | (t.variant & 3) << 1 | (t.corners & 15) << 3 | (u8::from(r.stairs.is_some()) << 7));
     if let Some(axis) = r.stairs {
         let code = super::stairs::DIRECTIONS.iter().position(|&n| n == axis).expect("valid stair axis");
-        uvar(out, 513 + code as u64);
+        uvar(out, 513 + code as u64 + 8 * u64::from(r.flight_edges & 15));
     }
     uvar(out, t.contacts.len() as u64);
     for c in &t.contacts {
@@ -220,10 +220,11 @@ impl Reader<'_> {
         let sectors = [self.sector()?, self.sector()?, self.sector()?, self.sector()?];
         let packed = self.byte()?;
         // Former 3×3 passage masks used bit 4 for the crossing itself.
-        let mask = if packed & 128 != 0 { self.len(520)? } else { 0 };
+        let mask = if packed & 128 != 0 { self.len(513 + 8 * 16 - 1)? } else { 0 };
         *legacy |= (1..=512).contains(&mask);
+        let flight_edges = if mask > 512 { ((mask - 513) / 8) as u8 } else { 0 };
         let stairs = if mask > 512 {
-            Some(super::stairs::DIRECTIONS[mask - 513])
+            Some(super::stairs::DIRECTIONS[(mask - 513) % 8])
         } else {
             // Old saves only marked the footprint. Refit the entire flight after reading the map.
             ((mask == 512 || mask & 16 != 0) && sectors.iter().any(|s| s.wall)).then_some((0, -1))
@@ -281,7 +282,7 @@ impl Reader<'_> {
             return Err("terrain layer: water direction out of range".into());
         }
         let art = Art { edges, land_levels, pattern, dir: packed & 7, impact: packed >> 3 & 15, has_water: packed & 128 != 0, pool, bank, boundary: regions & 15, tint };
-        Ok(Recipe { tile, art, stairs })
+        Ok(Recipe { tile, art, stairs, flight_edges })
     }
 }
 
