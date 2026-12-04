@@ -86,6 +86,25 @@ pub static INTERIORS: &[(PlaceStyle, InteriorDef)] = &[
             },
         },
     ),
+    // a grotto is a natural hollow, darker than a cave: the light falling through the hole above
+    // onto its pedestal is what it is lit by
+    (
+        PlaceStyle::Grotto,
+        InteriorDef {
+            floor: T::CAVE,
+            wall: T::CAVEWALL,
+            pillars: &[D::STALAG],
+            mood: InteriorMood {
+                key_col: [0.12, 0.11, 0.18],
+                amb_top: [0.13, 0.11, 0.2],
+                amb_bot: [0.04, 0.035, 0.07],
+                bloom: 0.9,
+                bloom_thr: 0.7,
+                shadow_tint: [0.25, 0.1, 0.45],
+                high_tint: None,
+            },
+        },
+    ),
     (
         PlaceStyle::Shop,
         InteriorDef {
@@ -127,10 +146,12 @@ pub fn interior(style: PlaceStyle) -> Option<&'static InteriorDef> {
     INTERIORS.iter().find(|(k, _)| *k == style).map(|(_, d)| d)
 }
 
-/// An entrance style: the light at it, [radius, colour, pulse].
+/// An entrance style: the light at it, [radius, colour, pulse], and how high over the ground it
+/// hangs (in tiles).
 #[derive(Canon, Clone, Copy, Debug, PartialEq)]
 pub struct EntranceDef {
     pub light: (f64, Rgb, f64),
+    pub light_z: f64,
     /** stands free (stairs, a beanstalk, a way out), not in a house front or cliff face: the map does
     not draw it into the wall behind it */
     #[canon(flag)]
@@ -138,7 +159,7 @@ pub struct EntranceDef {
 }
 
 const fn ent(r: f64, c: Rgb, pulse: f64) -> EntranceDef {
-    EntranceDef { light: (r, c, pulse), free: false }
+    EntranceDef { light: (r, c, pulse), light_z: 0.6, free: false }
 }
 
 const fn free(d: EntranceDef) -> EntranceDef {
@@ -159,6 +180,11 @@ pub static ENTRANCES: &[(PlaceStyle, EntranceDef)] = &[
     (PlaceStyle::Beanstalk, free(ent(3.0, [0.5, 1.3, 0.5], 1.0))),
     (PlaceStyle::LaunchFlower, free(ent(1.7, [0.46, 0.17, 0.28], 0.55))),
     (PlaceStyle::Exit, free(ent(2.6, [0.45, 1.3, 0.85], 1.2))),
+    // a hole in the ground: only the faint glow of the grotto's shaft rises out of it
+    (PlaceStyle::Grotto, free(ent(1.2, [0.55, 0.5, 0.4], 0.0))),
+    // the shaft of daylight falling through the hole onto the pedestal: hung high, it pools on the
+    // floor round the pedestal and fades into the dark of the hollow
+    (PlaceStyle::Pedestal, free(EntranceDef { light_z: 2.4, ..ent(6.5, [1.1, 1.04, 0.82], 0.0) })),
 ];
 
 /// `ENTRANCES[style]`

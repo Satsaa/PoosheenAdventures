@@ -63,7 +63,7 @@ fn enemies_carry_their_kinds_light() {
 fn entrances_stand_in_walls_by_their_style() {
     let o = gen::tile_util::map_obj("v", ObjKind::Entrance, 1, 1, "Door");
     for &st in PlaceStyle::ALL {
-        let free = matches!(st, PlaceStyle::StairsDown | PlaceStyle::StairsUp | PlaceStyle::Beanstalk | PlaceStyle::Exit | PlaceStyle::LaunchFlower);
+        let free = matches!(st, PlaceStyle::StairsDown | PlaceStyle::StairsUp | PlaceStyle::Beanstalk | PlaceStyle::Exit | PlaceStyle::LaunchFlower | PlaceStyle::Grotto | PlaceStyle::Pedestal);
         let key = if st == PlaceStyle::Dock { format!("o:ent:{st}:s") } else { format!("o:ent:{st}") };
         assert_eq!(wall_style(&o, &key), !free, "{key}");
         assert!(!wall_style(&o, &format!("{key}:side")), "{key}:side");

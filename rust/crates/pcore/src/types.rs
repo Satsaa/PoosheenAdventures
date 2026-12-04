@@ -194,7 +194,9 @@ named! {
 
 named! {
     /// The style of a way in, and of the interior it leads to: how its door looks and is lit, what
-    /// the rooms behind it are built of.
+    /// the rooms behind it are built of. (`grotto`: a hole in the ground dropping into a grotto,
+    /// and the grotto; `pedestal`: the pedestal in a grotto's shaft of light that lifts the player
+    /// back up to the hole.)
     PlaceStyle {
         House = "house",
         Shop = "shop",
@@ -208,6 +210,8 @@ named! {
         Beanstalk = "beanstalk",
         Exit = "exit",
         LaunchFlower = "launch-flower",
+        Grotto = "grotto",
+        Pedestal = "pedestal",
     }
 }
 

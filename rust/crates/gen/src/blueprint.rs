@@ -246,6 +246,23 @@ pub struct InteriorBP {
     pub heights: Option<bool>,
     /** entered from a magma cave: its pools and pits hold lava */
     pub lava: Option<bool>,
+    /** a grotto's way back up: the edge its pedestal lifts the player along, out of the hole the
+    entrance edge only drops into (`gen::grottos`) */
+    pub rise: Option<String>,
+    /** a sealed grotto's niches: gated alcoves that did not fit into the rim of its region above,
+    cut into the hollow's walls instead (`gen::grottos::sink_pocket`) */
+    pub niches: Vec<NicheBP>,
+}
+
+/// A chest in a notch of a grotto's back wall, behind a gate along `edge_id` from the hollow to `loc`.
+#[derive(Canon, Clone, Debug, PartialEq)]
+pub struct NicheBP {
+    pub edge_id: String,
+    pub gate: GateKind,
+    pub req: Req,
+    pub label: String,
+    pub loc: LocId,
+    pub obj: ObjTpl,
 }
 
 impl InteriorBP {
@@ -273,6 +290,8 @@ impl InteriorBP {
             stairs: None,
             heights: None,
             lava: None,
+            rise: None,
+            niches: Vec::new(),
         }
     }
 }

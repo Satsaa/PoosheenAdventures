@@ -7,13 +7,12 @@
 use indexmap::IndexMap;
 use std::collections::HashMap;
 
-use content::D;
-use pcore::types::{DimId, DimKind, DimPos, Dir, ObjKind, RegionInfo};
+use pcore::types::{DimId, DimPos, Dir, ObjKind, RegionInfo};
 use shape::tileset::can_hold;
 
 use crate::blueprint::{Ctx, Feature, RegionBP, RegionId};
 use crate::cul_de_sacs;
-use crate::stack_base::{map_obj, place, style_of, ST};
+use crate::stack_base::{map_obj, place, ST};
 use crate::stack_buildings::{is_keep, place_building};
 use crate::tile_util::set_region;
 use crate::stack_mouths::{build_dock, rim_alcove};
@@ -155,22 +154,6 @@ pub(crate) fn spot_for(st: &ST, r: usize, kind: ObjKind, sac: bool, p: &mut Vec<
         p.push(t);
     }
     tip.or_else(|| find_block(st, r, p, -1, -1, 1, 1, Some(&holds))).or_else(|| find_block(st, r, p, 0, 0, 0, 0, Some(&holds)))
-}
-
-/// A pocket can sit against a terrace edge if its open perimeter still joins
-/// all approaches. The chest and its gate use the same footprint and rules.
-fn compact_pocket(st: &ST, r: usize) -> Option<Pt> {
-    let offsets = [(-2,-2),(-1,-2),(0,-2),(1,-2),(2,-2),(2,-1),(2,0),(2,1),
-                   (2,2),(1,2),(0,2),(-1,2),(-2,2),(-2,1),(-2,0),(-2,-1)];
-    for &i in &st.interior[r] {
-        let (x,y) = ((i%st.w) as i64,(i/st.w) as i64);
-        if x<2 || y<2 || x+2>=st.w as i64 || y+2>=st.h as i64 || !free_block(st,r,x-1,y-1,x+1,y+1) { continue; }
-        let ring = offsets.map(|(dx,dy)| ((y+dy)*st.w as i64+x+dx) as usize);
-        if ring.iter().any(|j| st.barriers.contains_key(j)) || st.dim.solid[ring[10]] != 0 { continue; }
-        let changes = (0..16).filter(|&k| st.dim.solid[ring[k]] != st.dim.solid[ring[(k+1)%16]]).count();
-        if changes <= 2 { return Some((x,y)); }
-    }
-    None
 }
 
 fn order(f: &Feature) -> f64 {
@@ -399,47 +382,15 @@ fn place_feature(
                 build_dock(ctx, st, r.idx, *filler, ferry, None);
             }
         }
-        Feature::Pocket { edge_id, gate, req, label, loc, obj } => {
-            let st = &mut sts[k];
-            let w = st.w as i64;
-            let at = find_block(st, r.idx, pts.entry(rid).or_default(), -2, -2, 2, 2, None);
-            let Some(at) = at.or_else(|| st.terrain.as_ref().and_then(|_| compact_pocket(st, r.idx))) else {
-                // no open ground left for a free-standing alcove: cut one into the region's own rim
-                if !rim_alcove(st, r.idx, f) {
-                    fail(st, label);
-                }
+        Feature::Pocket { .. } => {
+            // a notch in the region's own rim, cliff or hedge; where it has none, a grotto with the
+            // alcove in the back wall of its hollow (never a ring of rocks standing in the open)
+            if rim_alcove(&mut sts[k], r.idx, f, pts.entry(rid).or_default()) {
                 return;
-            };
-            reserve(st, at.0 - 2, at.1 - 2, at.0 + 2, at.1 + 2);
-            let wall = match stack_kind {
-                DimKind::Underworld => D::STALAG,
-                DimKind::Sky => D::PILLAR,
-                _ => style_of(r.biome).rim.first().copied().unwrap_or(D::ROCK),
-            };
-            for y in at.1 - 1..=at.1 + 1 {
-                for x in at.0 - 1..=at.0 + 1 {
-                    if (x == at.0 && y == at.1) || (x == at.0 && y == at.1 + 1) {
-                        continue;
-                    }
-                    let i = (y * w + x) as usize;
-                    st.dim.solid[i] = 1;
-                    st.dim.deco[i] = wall;
-                }
             }
-            let gt = ((at.1 + 1) * w + at.0) as usize;
-            st.barriers.insert(gt, edge_id.clone());
-            st.anchors.insert((at.1 * w + at.0) as usize, loc.clone());
-            if *gate == pcore::types::GateKind::Water {
-                st.dim.ground[gt] = content::T::WATER;
+            if let Some(hole) = crate::grottos::sink_pocket(ctx, rid, f) {
+                place_building(&mut sts[k], k, r, rid, &hole, pts, lot_cache, doors, stack_kind);
             }
-            let mut g = map_obj(format!("g.{edge_id}"), ObjKind::Gate, at.0 as usize, (at.1 + 1) as usize, label.clone());
-            g.gate = Some(*gate);
-            g.req = Some(req.clone());
-            g.edge_id = Some(edge_id.clone());
-            g.dir = Some(Dir::N);
-            st.dim.objects.push(g);
-            st.dim.objects.push(place(obj, at.0 as usize, at.1 as usize));
-            st.mouths[r.idx].push(((at.1 + 2) * w + at.0) as usize);
         }
         Feature::Spot { obj } => {
             let st = &mut sts[k];

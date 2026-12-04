@@ -405,6 +405,10 @@ impl App {
             "<button type=\"button\" class=\"btn small primary go\">Go upstairs</button>"
         } else if o.to.is_some() && o.style.as_deref() == Some("stairs-down") {
             "<button type=\"button\" class=\"btn small primary go\">Go downstairs</button>"
+        } else if o.to.is_some() && o.style.as_deref() == Some("grotto") {
+            "<button type=\"button\" class=\"btn small primary go\">Drop into the hole</button>"
+        } else if o.to.is_some() && o.style.as_deref() == Some("pedestal") {
+            "<button type=\"button\" class=\"btn small primary go\">Rise to the surface</button>"
         } else if o.to.is_some() { "<button type=\"button\" class=\"btn small primary go\">Go through</button>" } else { "" };
         self.info.set_inner_html(&format!("<button type=\"button\" class=\"btn small close\" aria-label=\"Close\">×</button><h3>{}</h3>{quote}<dl>{dl}</dl>{go}{}<span class=\"aim-hint\" role=\"status\">{}</span>", esc(&o.label), moves.hook, esc(&moves.hint)));
         self.info.set_hidden(false);

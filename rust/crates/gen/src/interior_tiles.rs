@@ -93,7 +93,7 @@ impl Build<'_> {
     pub(crate) fn at(&self, x: i64, y: i64) -> usize {
         (y * self.w + x) as usize
     }
-    fn floor(&mut self, i: usize, e: f64) {
+    pub(crate) fn floor(&mut self, i: usize, e: f64) {
         self.dim.ground[i] = self.st.floor;
         self.dim.elev[i] = e as i8;
         self.dim.solid[i] = 0;
@@ -181,8 +181,10 @@ fn realise_rooms(bp: &InteriorBP, seed: u32, logic: &RoomLogic, banned: &[Vec<Mo
     //    Floors of one building draw the same grid, so stairs come out at the same tile on both.
     let mut grid = Rng::new(child_seed(seed, &format!("grid{}", bp.group.as_deref().unwrap_or(&bp.id))));
     let shared_grid = dungeon || bp.group.is_some();
-    let col_w: Vec<i64> = (0..bp.gw).map(|_| if shared_grid { i64::from(grid.range(7, 12)) } else { 10 }).collect();
-    let row_h: Vec<i64> = (0..bp.gh).map(|_| if shared_grid { i64::from(grid.range(6, 9)) } else { 8 }).collect();
+    // (a lone room is 10 by 8; a grotto's hollow is smaller and square, round its pedestal)
+    let (lone_w, lone_h) = if bp.rise.is_some() { (7, 7) } else { (10, 8) };
+    let col_w: Vec<i64> = (0..bp.gw).map(|_| if shared_grid { i64::from(grid.range(7, 12)) } else { lone_w }).collect();
+    let row_h: Vec<i64> = (0..bp.gh).map(|_| if shared_grid { i64::from(grid.range(6, 9)) } else { lone_h }).collect();
     //    Walls are WT tiles thick: every side of a room shows its wall as a face that leans away
     //    from the floor, and a wall needs the depth for a face on either side of it.
     #[allow(non_snake_case)]
@@ -361,6 +363,15 @@ fn realise_rooms(bp: &InteriorBP, seed: u32, logic: &RoomLogic, banned: &[Vec<Mo
     // 4. the ways out: bottom middle of the entry room, and of every other room that has a mouth
     let way_out = |b: &mut Build, ri: usize| -> Xy {
         let r = rects[ri];
+        if bp.rise.is_some() {
+            // a grotto has no door: its way out is the pedestal in the middle of the hollow, under
+            // the hole, with clear floor all round it
+            let (x, y) = ((r.x0 + r.x1) >> 1, (r.y0 + r.y1 + 1) >> 1);
+            for (dx, dy) in (-1..=1).flat_map(|dy| (-1..=1).map(move |dx| (dx, dy))) {
+                b.taken.insert((y + dy) * w + x + dx);
+            }
+            return Xy { x: x as f64, y: y as f64 };
+        }
         let (x, y) = ((r.x0 + r.x1) >> 1, r.y1);
         if bp.room_portals() {
             let (x, y) = b.free_threshold(ri, r, Dir::S);
@@ -382,6 +393,12 @@ fn realise_rooms(bp: &InteriorBP, seed: u32, logic: &RoomLogic, banned: &[Vec<Mo
     for x in bp.exits.as_deref().unwrap_or(&[]) {
         let at = way_out(&mut b, x.room);
         exits.insert(x.edge_id.clone(), at);
+    }
+
+    // 4a. a sealed grotto's niches, in the walls of its hollow
+    for (k, n) in bp.niches.iter().enumerate() {
+        let e = b.elev_of(bp.entry_room);
+        crate::grottos::cut_niche(&mut b, &rects[bp.entry_room], k, n, e, &mut anchors, &mut barriers);
     }
 
     // 4b. Floor-changing doors use an available threshold in the same planned cell on both storeys.
@@ -472,7 +489,7 @@ fn realise_rooms(bp: &InteriorBP, seed: u32, logic: &RoomLogic, banned: &[Vec<Mo
             for y in y0..=y1 {
                 for x in r.x0..=r.x1 {
                     let i = b.at(x, y);
-                    if b.dim.solid[i] == 0 {
+                    if b.dim.solid[i] == 0 && !barriers.contains_key(&i) {
                         anchors.insert(i, loc.clone());
                         b.taken.insert(i as i64);
                         return;

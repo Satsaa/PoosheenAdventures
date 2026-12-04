@@ -16,9 +16,10 @@ const Y_STRETCH: f64 = 1.6; // panels are tall and narrow: spread the map vertic
 
 
 /// `Object.keys(PLACE_GLYPH)` order, with glyph and name
-pub(super) const PLACES: [(&str, &str, &str); 9] = [
+pub(super) const PLACES: [(&str, &str, &str); 10] = [
     ("dungeon", "♜", "dungeon"),
     ("cave", "◒", "cave"),
+    ("grotto", "◌", "grotto"),
     ("alcove", "◆", "alcove"),
     ("sanctum", "★", "sanctum"),
     ("shop", "$", "shop"),

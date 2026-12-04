@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use canon::CV;
 
 use pcore::trace::trace;
-use pcore::types::{DimKind, DimPos, Dimension, Dir, LocId, LogicGraph, ObjKind};
+use pcore::types::{DimKind, DimPos, Dimension, Dir, LocId, LogicGraph, ObjKind, PlaceStyle};
 
 use crate::blueprint::{Ctx, HId};
 use crate::encode_tiles::{features_cv, layers_cv, st_cv};
@@ -123,6 +123,12 @@ pub(crate) fn realise_placement(bp: &mut Blueprint, seed: u32, placement: u32, c
     let sea = SeaOpts { boat: bp.plan.tools.iter().any(|t| t == ItemId::Boat), ferries: s0.ferries, outcrops: s0.outcrops };
     let mut doors = place_features(&mut bp.ctx, &mut sts, &mut |ctx, e| drop_edge(ctx, tree, e, &mut dropped), &sea);
     trace("features", || features_cv(&bp.ctx, &sts, &doors));
+    // an alcove sunk into a grotto (`grottos::sink_pocket`) moved its zone underground and dug the
+    // grotto's own: the graph's zones follow
+    for l in &mut bp.graph_locs {
+        if let Some(info) = bp.ctx.locs.get(&l.id) { l.dim.clone_from(&info.dim); }
+    }
+    crate::logic_loops::add_new_locs(&bp.ctx, &mut bp.graph_locs);
     for st in &sts {
         problems.extend(st.problems.iter().cloned());
     }
@@ -157,11 +163,13 @@ pub(crate) fn realise_placement(bp: &mut Blueprint, seed: u32, placement: u32, c
                 if k == 0 {
                     it.dim.parent = Some(back.clone());
                 }
-                let mut o = map_obj(format!("x.{edge_id}"), ObjKind::Entrance, 0, 0, "Way out");
+                // a grotto is left by its pedestal, along an edge of its own: the hole only drops in
+                let rise = ib.rise.as_ref().filter(|_| k == 0);
+                let mut o = map_obj(format!("x.{edge_id}"), ObjKind::Entrance, 0, 0, if rise.is_some() { "Pedestal of light" } else { "Way out" });
                 (o.x, o.y) = (at.x, at.y);
-                o.style = Some("exit".into());
-                o.dir = Some(Dir::S);
-                o.edge_id = Some(edge_id);
+                o.style = Some(if rise.is_some() { PlaceStyle::Pedestal } else { PlaceStyle::Exit }.name().into());
+                o.dir = if rise.is_some() { None } else { Some(Dir::S) };
+                o.edge_id = Some(rise.cloned().unwrap_or(edge_id));
                 o.to = Some(back);
                 it.dim.objects.push(o);
             }
