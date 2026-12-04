@@ -106,6 +106,7 @@ pub fn new_dim(id: &str, name: &str, kind: DimKind, w: usize, h: usize, sw: usiz
         group: None,
         floor: None,
         rooms: None,
+        dark: None,
     }
 }
 

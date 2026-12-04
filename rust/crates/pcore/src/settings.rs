@@ -232,7 +232,7 @@ gen_settings! {
     EveryToolUsed every_tool_used: bool = "everyToolUsed",
     DungeonRooms dungeon_rooms: u32 = "dungeonRooms", SmallKeys small_keys: u32 = "smallKeys",
     DungeonLoops dungeon_loops: f64 = "dungeonLoops", DungeonKeep dungeon_keep: f64 = "dungeonKeep",
-    DungeonRupeeRooms dungeon_rupee_rooms: f64 = "dungeonRupeeRooms",
+    DungeonRupeeRooms dungeon_rupee_rooms: f64 = "dungeonRupeeRooms", DarkPassages dark_passages: f64 = "darkPassages",
     Shortcuts shortcuts: f64 = "shortcuts", Ledges ledges: bool = "ledges", ExtraStairs extra_stairs: f64 = "extraStairs",
     FavorQuest favor_quest: bool = "favorQuest", TradeQuest trade_quest: bool = "tradeQuest", CatnipQuest catnip_quest: bool = "catnipQuest", LullabyQuest lullaby_quest: bool = "lullabyQuest", Merchant merchant: bool = "merchant",
     TimeFlows time_flows: bool = "timeFlows", TimeDoors time_doors: bool = "timeDoors", TimeChests time_chests: f64 = "timeChests",
@@ -253,7 +253,7 @@ impl SettingKey {
     /// A setting added after worlds were archived without it: the value that rebuilds those worlds.
     fn archived_value(self) -> Option<SettingValue> {
         match self {
-            SettingKey::Grottos => Some(SettingValue::Num(0.0)),
+            SettingKey::Grottos | SettingKey::DarkPassages => Some(SettingValue::Num(0.0)),
             _ => None,
         }
     }

@@ -59,7 +59,16 @@ pub struct LockGraphInput<'a> {
     pub no_gate: Option<HashSet<ItemKey>>,
     /** nodes too small to hold anything: attached like any other, but never given a payload */
     pub barren: Option<HashSet<String>>,
+    /**
+     * Where a dark passage (`content::is_passage`) can be built between two nodes; with none it
+     * can be built anywhere. A passage gate is a stretch of passage, not a thing in a gap, so it is
+     * only put where one fits.
+     */
+    pub passage_ok: Option<Fits<'a>>,
 }
+
+/// `fits(a, b)`: whether something can be built between two nodes
+pub type Fits<'a> = &'a dyn Fn(&str, &str) -> bool;
 
 impl LockGraphInput<'_> {
     /// the fields every caller sets; the rest are left out
@@ -80,6 +89,7 @@ impl LockGraphInput<'_> {
             sea_req: None,
             no_gate: None,
             barren: None,
+            passage_ok: None,
         }
     }
 }
@@ -122,6 +132,8 @@ pub fn build_lock_graph(rng: &mut Rng, inp: &LockGraphInput, payloads: &mut [Pay
     let mut max_lock = 0;
     let no_gate = |it: &str| inp.no_gate.as_ref().is_some_and(|s| s.contains(it));
     let barren = |n: &str| inp.barren.as_ref().is_some_and(|s| s.contains(n));
+    let passage_item = |it: &str| gate_for(it).is_some_and(|g| content::is_passage(g.gate));
+    let passage_ok = |a: &str, b: &str| inp.passage_ok.is_none_or(|f| f(a, b));
 
     let mut give = |node: &str, n: usize, queue: &mut VecDeque<PId>, have: &mut Vec<ItemKey>, pending: &mut Vec<ItemKey>, sealed: &mut HashSet<String>| {
         for _ in 0..n {
@@ -203,6 +215,15 @@ pub fn build_lock_graph(rng: &mut Rng, inp: &LockGraphInput, payloads: &mut [Pay
                     opts = deep;
                     gate_item = Some(g);
                 }
+            } else if passage_item(&g) && inp.passage_ok.is_some() {
+                // a dark passage only goes where one fits; with nowhere for it yet, it waits its turn
+                let fit: Vec<Opt> = opts.iter().filter(|o| !o.sea && passage_ok(&o.p, &o.c)).cloned().collect();
+                if fit.is_empty() {
+                    pending.push(g);
+                } else {
+                    opts = fit;
+                    gate_item = Some(g);
+                }
             } else {
                 gate_item = Some(g);
             }
@@ -230,7 +251,7 @@ pub fn build_lock_graph(rng: &mut Rng, inp: &LockGraphInput, payloads: &mut [Pay
             edge = LockEdge { a: op.clone(), b: oc.clone(), req: NONE, gate: GateKind::Locked, lock: inp.lock_scope.clone(), spends: None, label: "Locked door".into(), sea: None };
         } else {
             if gate_item.is_none() && !rng.chance(inp.free_chance) {
-                let pool: Vec<ItemKey> = have.iter().filter(|it| **it != key_item && gate_for(it).is_some() && !no_gate(it)).cloned().collect();
+                let pool: Vec<ItemKey> = have.iter().filter(|it| **it != key_item && gate_for(it).is_some() && !no_gate(it) && (!passage_item(it) || passage_ok(&op, &oc))).cloned().collect();
                 if !pool.is_empty() {
                     let likes = inp.likes.map(|l| l(&op, &oc)).unwrap_or_default();
                     let index_of = |it: &ItemKey| pool.iter().position(|x| x == it).unwrap() as f64;

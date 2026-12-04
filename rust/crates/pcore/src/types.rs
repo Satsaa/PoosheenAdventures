@@ -520,6 +520,17 @@ pub struct Dimension {
     pub floor: Option<String>,
     /// Camera bounds for chambers on this floor, in region order.
     pub rooms: Option<Vec<RoomBounds>>,
+    /// The dark passages of this floor: chambers that are pitch black until their light is owned.
+    pub dark: Option<Vec<DarkRoom>>,
+}
+
+/// A dark passage: a chamber of a room floor (its floor, walls and doorways, every tile whose
+/// region is `room`) that is pitch black until `lit_by` holds. No door stands in the way: the logic
+/// edge into it asks for the light, and a player without it who steps in turns back.
+#[derive(Canon, Bin, Clone, Debug, PartialEq)]
+pub struct DarkRoom {
+    pub room: usize,
+    pub lit_by: Req,
 }
 
 impl Dimension {
@@ -539,6 +550,20 @@ impl Dimension {
 
     pub fn room_at(&self, x: f64, y: f64) -> Option<usize> {
         self.rooms.as_ref()?.iter().position(|r| r.contains(x, y))
+    }
+
+    /// What lights the dark chamber tile `i` is in, if it is in one.
+    pub fn dark_at(&self, i: usize) -> Option<&DarkRoom> {
+        let room = usize::try_from(*self.region.get(i)?).ok()?;
+        self.dark.as_ref()?.iter().find(|d| d.room == room)
+    }
+
+    /// What lights the dark chamber at tile (x, y), if it is in one.
+    pub fn dark_xy(&self, x: f64, y: f64) -> Option<&DarkRoom> {
+        if x < 0.0 || y < 0.0 || x >= self.w as f64 || y >= self.h as f64 {
+            return None;
+        }
+        self.dark_at(y as usize * self.w + x as usize)
     }
 
     pub fn is_dungeon_floor(&self) -> bool {

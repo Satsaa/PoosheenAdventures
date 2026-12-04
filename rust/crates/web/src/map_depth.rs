@@ -119,7 +119,7 @@ pub(crate) fn hover_text(region: &[i16], regions: &[RegionInfo], layer: &Layer, 
     let name = match layer.region(i) {
         Some((_, Some(name))) => Some(name.to_string()),
         Some((id, None)) if region.is_empty() => Some(format!("region #{id}")),
-        _ => region.get(i).and_then(|&r| usize::try_from(r).ok()).and_then(|r| regions.get(r)).map(|r| r.name.clone()),
+        _ => region.get(i).and_then(|&r| usize::try_from(r).ok()).and_then(|r| regions.get(r)).map(|r| r.name.clone()).filter(|n| !n.is_empty()),
     };
     Some(match name {
         // a water body is named by its kind; say what this tile of it is when that differs

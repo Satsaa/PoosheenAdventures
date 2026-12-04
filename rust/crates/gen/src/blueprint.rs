@@ -185,6 +185,10 @@ pub struct RoomBP {
     pub far: Option<FarBank>,
     /** height of the room's floor, relative to the lowest room of the interior */
     pub elev: Option<f64>,
+    /** the room is a dark passage: pitch black until this is owned (see `GateKindDef::passage`) */
+    pub dark: Option<Req>,
+    /** the room's own name, shown on its map ("Treasure vault"); empty for an ordinary room */
+    pub name: String,
 }
 
 /// Stairs to the room directly above or below, on another floor of the same building.

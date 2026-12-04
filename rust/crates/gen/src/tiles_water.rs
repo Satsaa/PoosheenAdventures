@@ -142,6 +142,7 @@ pub(crate) fn add_rivers(bp: &mut Blueprint, st: &mut ST, problems: &mut Vec<Str
             }
         }
     }
+    // (names already given to a stretch of water: a second one is told apart by a qualifier)
     for k in order {
         let sg = &segs[k];
         let all: Vec<usize> = tiles_of[k].iter().copied().filter(|&i| st.bridge[i] == 0).collect();

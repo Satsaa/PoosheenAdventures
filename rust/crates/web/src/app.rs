@@ -334,7 +334,7 @@ impl App {
 
     pub(crate) fn push_state(&self) {
         let s = self.state();
-        self.map.set_state(MapState { reachable: if self.fog.get() { Some(s.reachable.clone()) } else { None }, fresh: s.fresh.clone(), hidden: s.hidden.clone(), done: s.done.clone() });
+        self.map.set_state(MapState { reachable: if self.fog.get() { Some(s.reachable.clone()) } else { None }, fresh: s.fresh.clone(), hidden: s.hidden.clone(), done: s.done.clone(), unlit: s.unlit.clone() });
     }
 
     pub(crate) fn stop(&self) {
@@ -352,7 +352,9 @@ impl App {
         let Some(edge) = world.graph.edges.iter().find(|e| e.id == id) else { return };
         let state = self.state();
         let locked = edge.lock.is_some() && !state.done.contains(&format!("g.{id}"));
-        let enabled = !locked && req_status(&world, &state, &edge.req) == Status::Open;
+        // (into a dark chamber anyone may step: without its light they turn back, see `go_through`)
+        let into_dark = button.has_attribute("data-dark");
+        let enabled = !locked && (into_dark || req_status(&world, &state, &edge.req) == Status::Open);
         button.unchecked_ref::<web_sys::HtmlButtonElement>().set_disabled(!enabled);
     }
 
@@ -426,18 +428,19 @@ impl App {
             if (o.id.starts_with("door.") || o.id.starts_with("v.")) && world.dims.iter().any(|d| d.id == *self.dim_id.borrow() && d.is_room_floor()) {
                 if let Some(id) = &o.edge_id {
                     let _ = b.set_attribute("data-room-edge", id);
+                    if self.unlit_behind(&to).is_some() {
+                        let _ = b.set_attribute("data-dark", "");
+                    }
                     self.update_room_door();
                 }
             }
             let fall = render::water::is_waterfall(o).then_some((o.x, o.y));
+            let door = o.clone();
             dom::listen(&b, "click", move |_| {
                 let Some(a) = me.upgrade() else { return };
                 a.hide_info();
                 if let Some(from) = fall { a.map.descend_waterfall(from, (to.x, to.y)); }
-                else {
-                    a.show_dim(&to.dim, Some((to.x, to.y, None)));
-                    a.map.arrive_at_door(to.x, to.y);
-                }
+                else { a.go_through(&door, &to); }
             });
         }
         let dim_id = self.dim_id.borrow().clone();

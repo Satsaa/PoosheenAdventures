@@ -192,8 +192,9 @@ impl<S: FrameSources> LitRenderer<S> {
         dim.id().to_owned()
     }
 
-    /// Upload the per-tile fog / fresh mask (R = fogged, G = fresh).
-    pub fn set_mask(&mut self, dim: &S::Dim, meta: DimMetaIn, fogged: &dyn Fn(usize) -> bool, fresh: &dyn Fn(usize) -> bool) {
+    /// Upload the per-tile fog / fresh mask (R = fogged, or half for a dark chamber whose light is
+    /// not owned, drawn pitch black; G = fresh).
+    pub fn set_mask(&mut self, dim: &S::Dim, meta: DimMetaIn, fogged: &dyn Fn(usize) -> bool, fresh: &dyn Fn(usize) -> bool, dark: &dyn Fn(usize) -> bool) {
         self.poll();
         if self.lost() {
             return;
@@ -203,8 +204,8 @@ impl<S: FrameSources> LitRenderer<S> {
         let m = &mut d.mask_data;
         let n = (dim.w() * dim.h()) as usize;
         for i in 0..n {
-            m[i * 4] = if fogged(i) { 255 } else { 0 };
-            m[i * 4 + 1] = if fresh(i) { 255 } else { 0 };
+            m[i * 4] = if dark(i) { 128 } else if fogged(i) { 255 } else { 0 };
+            m[i * 4 + 1] = if fresh(i) && !dark(i) { 255 } else { 0 };
         }
         let gl = &self.gl;
         gl.bind_texture(Gl::TEXTURE_2D, Some(&d.mask));

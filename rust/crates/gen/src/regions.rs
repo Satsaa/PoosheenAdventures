@@ -4,7 +4,7 @@
 
 use content::ItemId;
 use pcore::types::{BiomeId, PlaceStyle};
-use content::{GateSpec, BIOMES};
+use content::{is_passage, GateSpec, BIOMES};
 use pcore::req::{any, has, use_, NONE};
 use pcore::rng::{child_seed, Rng};
 use pcore::types::{DimId, DimKind, Edge, GateKind, HEdge, HKind, HMeta, ItemKey, Req};
@@ -131,6 +131,12 @@ pub fn build_stack(ctx: &mut Ctx, spec: StackSpec) -> Result<usize, String> {
     inp.depth_bias = Some(ctx.settings.linearity);
     inp.likes = Some(&likes);
     inp.barren = Some(regions.iter().filter(|r| r.barren).map(|r| r.id.clone()).collect::<HashSet<String>>());
+    // a dark passage is a tunnel: it needs ground under the border, room for a mouth either side,
+    // and tunnels at all
+    let roomy: HashSet<String> = regions.iter().filter(|r| !r.barren).map(|r| r.id.clone()).collect();
+    let tunnels = ctx.settings.tunnels > 0.0;
+    let dug = |a: &str, b: &str| tunnels && kind != DimKind::Sky && roomy.contains(a) && roomy.contains(b);
+    inp.passage_ok = Some(&dug);
     if let Some(s) = &sea {
         inp.sea_candidates = Some(s.pairs.iter().map(|&(a, b, _)| (regions[a].id.clone(), regions[b].id.clone())).collect());
         inp.sea_needs = s.needs.clone();
@@ -148,7 +154,7 @@ pub fn build_stack(ctx: &mut Ctx, spec: StackSpec) -> Result<usize, String> {
         let gate = GateSpec { gate: le.gate, req: le.req.clone(), spends: le.spends.clone(), label: le.label.clone() };
         let sea_edge = le.sea == Some(true);
         let separated = kind == DimKind::Overworld && ctx.landscape.as_ref().is_some_and(|t| t.tunnels.contains(&(a.idx.min(b.idx), a.idx.max(b.idx))));
-        if !sea_edge && (separated || kind != DimKind::Sky && !ctx.region(a).barren && !ctx.region(b).barren && rng.chance(ctx.settings.tunnels)) {
+        if !sea_edge && (is_passage(le.gate) || separated || kind != DimKind::Sky && !ctx.region(a).barren && !ctx.region(b).barren && rng.chance(ctx.settings.tunnels)) {
             // not a gap in the border but a cave under it, with a mouth on either side and the gate inside
             tunnel(ctx, &mut rng, a, b, &gate);
             let he = HEdge { a: ctx.region(a).id.clone(), b: ctx.region(b).id.clone(), req: le.req.clone(), gate: le.gate, one_way: None };
@@ -198,12 +204,16 @@ pub fn build_stack(ctx: &mut Ctx, spec: StackSpec) -> Result<usize, String> {
 
 /// A cave with two mouths: in at `a`, out at `b`. Two or three chambers in a row; one passage
 /// between them carries the gate. Where the regions lie at different heights the tunnel climbs.
+/// A dark passage (`is_passage`) is the middle of three chambers: both ways into it ask for the
+/// light, and it is dark until the light is owned.
 pub fn tunnel(ctx: &mut Ctx, rng: &mut Rng, a: RegionId, b: RegionId, gate: &GateSpec) {
     let (ra, rb) = (ctx.region(a).clone(), ctx.region(b).clone());
     let aseed = ctx.node(ra.hnode).seed;
     let id = format!("{}.{}", ra.id, ctx.uid("tunnel"));
     let name = format!("Tunnel, {} to {}", ra.name, rb.name);
     let n = rng.range(2, 3) as usize;
+    let passage = is_passage(gate.gate);
+    let n = if passage { 3 } else { n };
     let node = hnode(ctx, &id, HKind::Place, &name, child_seed(aseed, &id), HMeta { place_kind: Some("tunnel".into()), dim: Some(id.clone()), ..Default::default() });
     ctx.node_mut(node).needs = gate.req.clone();
     // heights: from one mouth's level to the other's; a level tunnel may still hump in the middle.
@@ -220,23 +230,26 @@ pub fn tunnel(ctx: &mut Ctx, rng: &mut Rng, a: RegionId, b: RegionId, gate: &Gat
             format!("{} end", ra.name)
         } else if k == n - 1 {
             format!("{} end", rb.name)
+        } else if passage {
+            "Dark passage".to_owned()
         } else {
-            "middle".to_owned()
+            String::new() // (the way through has no name of its own)
         };
         let lid = format!("{id}.r{k}");
-        let loc = ctx.loc(&lid, &format!("{name}: {part}"), &lid, &id);
+        let loc = ctx.loc(&lid, &if part.is_empty() { name.clone() } else { format!("{name}: {part}") }, &lid, &id);
         let rn = hnode(ctx, &loc, HKind::Room, &part, child_seed(aseed, &loc), meta_dim(&id));
         ctx.node_mut(rn).locs.push(loc.clone());
         ctx.node_mut(node).children.push(rn);
         let elev = if heights { (ea + ((eb - ea) * k as f64) / (n - 1) as f64 + 0.5).floor() + if k == 1 { hump } else { 0.0 } } else { 0.0 };
-        rooms.push(RoomBP { cell: k, loc, objs: vec![], far: None, elev: Some(elev) });
+        let dark = (passage && k == 1).then(|| gate.req.clone());
+        rooms.push(RoomBP { cell: k, loc, objs: vec![], far: None, elev: Some(elev), dark, name: part });
     }
     let lava = molten(ctx, a) || molten(ctx, b);
     let mut interior = InteriorBP { heights: Some(heights), lava: Some(lava), ..InteriorBP::new(&id, &name, PlaceStyle::Cave, n, 1, rooms) };
     let gated = rng.int(n - 1);
     for k in 0..n - 1 {
         let open = GateSpec { gate: GateKind::Open, req: NONE, spends: None, label: "Open passage".into() };
-        let g = if k == gated { gate.clone() } else { open };
+        let g = if k == gated || passage { gate.clone() } else { open };
         let e = ctx.edge(&interior.rooms[k].loc.clone(), &interior.rooms[k + 1].loc.clone(), g.req.clone(), g.gate, EdgeExtra::default());
         interior.doors.push(DoorBP { edge_id: e.id.clone(), a: k, b: k + 1, gate: g.gate, req: g.req.clone(), label: g.label.clone() });
         ctx.node_mut(node).edges.push(HEdge { a: e.a.clone(), b: e.b.clone(), req: g.req.clone(), gate: g.gate, one_way: None });

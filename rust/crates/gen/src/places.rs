@@ -3,7 +3,7 @@
 
 use content::ItemId;
 use pcore::types::PlaceStyle;
-use content::{biome, gate, tool_stems, GateSpec, CAVE_FORMS, DARK_CAVE_FORMS, RIVER_CAVE_FORMS};
+use content::{biome, gate, is_passage, tool_stems, GateSpec, CAVE_FORMS, DARK_CAVE_FORMS, RIVER_CAVE_FORMS};
 use pcore::req::{has, NONE};
 use pcore::rng::{child_seed, Rng};
 use pcore::types::{Check, CheckKind, GateKind, HEdge, HKind, ItemKey, Npc, NpcStage, ObjKind, Req};
@@ -114,27 +114,36 @@ fn elder_gift(ctx: &mut Ctx, region: RegionId, p: PId) {
 }
 
 /// A loose item: cave, gated alcove, or chest in the open. `main` items never hide behind later tools.
+/// A light (a passage gate, see `GateKindDef::passage`) does not shut an alcove: the cave it
+/// guards is dark inside instead.
 pub fn place_item(ctx: &mut Ctx, rng: &mut Rng, region: RegionId, item: impl AsRef<str>, caps: &[ItemKey], main: bool, force_alcove: bool) {
     let item = item.as_ref();
-    let gateable: Vec<ItemKey> = caps.iter().filter(|c| gate(c).is_some() && (*c != ItemId::Sundial || ctx.settings.time_doors)).cloned().collect();
-    let roll = if force_alcove { 0.5 } else { rng.next() };
+    let passage = |c: &ItemKey| gate(c).is_some_and(|g| is_passage(g.gate));
+    let gateable: Vec<ItemKey> = caps.iter().filter(|c| gate(c).is_some() && !passage(c) && (*c != ItemId::Sundial || ctx.settings.time_doors)).cloned().collect();
+    let lights: Vec<&ItemKey> = caps.iter().filter(|c| passage(c)).collect();
+    // (a tool that must open something and can only light a cave lights one)
+    let forced_light = force_alcove && gateable.is_empty() && !lights.is_empty();
+    let roll = if forced_light { 0.0 } else if force_alcove { 0.5 } else { rng.next() };
     let what = ctx.items.get(item).unwrap().name.clone();
     let r = ctx.region(region);
     let (rid, rh) = (r.id.clone(), r.hnode);
     let rseed = ctx.node(rh).seed;
     if roll < 0.34 {
-        let dark = caps.iter().any(|c| c == ItemId::Lantern) && rng.chance(0.4);
+        let light = lights.first().filter(|_| forced_light || rng.chance(0.4)).and_then(|l| gate(l));
+        let dark = light.is_some();
         let id = format!("{rid}.{}", ctx.uid("cave"));
         // a river can run through a place too: the cave's treasure then sits on the far bank
         let wet = caps.iter().any(|c| c == ItemId::Flippers) && rng.chance(ctx.settings.river_caves);
         let name = name_after(ctx, region, Some(item), &format!("cave.{id}"), if wet { RIVER_CAVE_FORMS } else if dark { DARK_CAVE_FORMS } else { CAVE_FORMS });
         let s = single_room(ctx, &id, &name, PlaceStyle::Cave, child_seed(rseed, &id));
-        let req = if dark { has(ItemId::Lantern, None) } else { NONE };
+        let req = light.map_or(NONE, |g| g.req.clone());
         let lava = !wet && molten(ctx, region);
         ctx.interiors[s.interior].lava = Some(lava);
         ctx.interiors[s.interior].heights = Some(ctx.settings.cave_heights);
-        let e = ctx.edge(&rid, &s.entry_loc, req.clone(), if dark { GateKind::Dark } else { GateKind::Portal }, EdgeExtra::default());
+        let e = ctx.edge(&rid, &s.entry_loc, req.clone(), light.map_or(GateKind::Portal, |g| g.gate), EdgeExtra::default());
         ctx.interiors[s.interior].entrance_edge = e.id.clone();
+        // the cave itself is the dark passage: its mouth is a plain cave mouth
+        ctx.interiors[s.interior].rooms[0].dark = light.map(|g| g.req.clone());
         let mut chest_loc = s.entry_loc.clone();
         if wet {
             let swim = has(ItemId::Flippers, None);

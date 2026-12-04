@@ -246,7 +246,8 @@ impl Inner {
 
     pub(crate) fn label_room(&self, st: &St) {
         if let Some(d) = st.dim() {
-            let name = st.active_room.map_or(d.name.as_str(), |i| d.regions[i].name.as_str());
+            let room = st.active_room.map(|i| d.regions[i].name.as_str()).filter(|n| !n.is_empty());
+            let name = room.map_or_else(|| d.name.clone(), |r| format!("{}: {r}", d.name));
             let _ = self.canvas.set_attribute("aria-label", &format!("Map of {name}"));
         }
     }

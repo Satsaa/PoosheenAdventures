@@ -111,6 +111,24 @@ pub fn tool_stems(item: &str) -> Option<&'static [&'static str]> {
     TOOL_STEMS.iter().find(|(id, _)| id.name() == item).map(|(_, s)| *s)
 }
 
+/// Words that tell apart two places that would otherwise share a name ("Little Tangle Grove"), in
+/// the order they are tried. A name is never told apart by a number.
+pub const NAME_QUALIFIERS: &[&str] = &[
+    "Upper", "Lower", "Little", "Greater", "Old", "Far", "Hidden", "Quiet", "Misty", "Windy", "Sleepy", "Lost", "Inner", "Outer", "Mossy",
+    "Sunny", "Hollow", "Silent", "Golden", "Shady",
+];
+
+/// The `k`-th way to tell `base` apart from others of its name: a qualifier before it (after a
+/// leading "The"), two once every single one is taken.
+pub fn qualified(base: &str, k: usize) -> String {
+    let n = NAME_QUALIFIERS.len();
+    let q = if k < n { NAME_QUALIFIERS[k].to_owned() } else { format!("{} {}", NAME_QUALIFIERS[(k / n - 1) % n], NAME_QUALIFIERS[k % n]) };
+    match base.strip_prefix("The ") {
+        Some(rest) => format!("The {q} {rest}"),
+        None => format!("{q} {base}"),
+    }
+}
+
 pub const FERRY_NAMES: &[&str] = &["Salty", "Old Barnacle", "Captain Purr", "Driftwood", "Skipper Mew"];
 
 pub const TOWN_LINES: &[&str] = &[

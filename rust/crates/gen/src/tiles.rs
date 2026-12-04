@@ -174,11 +174,6 @@ pub(crate) fn realise_placement(bp: &mut Blueprint, seed: u32, placement: u32, c
                 it.dim.objects.push(o);
             }
         }
-        if ib.room_portals() {
-            for room in &mut it.dim.regions {
-                if let Some(loc) = bp.ctx.locs.get(&room.id) { room.name.clone_from(&loc.name); }
-            }
-        }
         layers.ins.push(Layer { dim: it.dim, barriers: it.barriers, anchors: it.anchors });
     }
     crate::dungeon_rooms::connect_storeys(&mut layers.ins);

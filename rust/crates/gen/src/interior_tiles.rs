@@ -5,9 +5,9 @@ use pcore::types::PlaceStyle;
 use indexmap::IndexMap;
 use std::collections::HashSet;
 
-use content::{interior, InteriorDef, MotifId, D, T};
+use content::{interior, is_passage, InteriorDef, MotifId, D, T};
 use pcore::rng::{child_seed, Rng};
-use pcore::types::{DimKind, DimPos, Dimension, Dir, GateKind, LocId, ObjKind, RegionInfo, Xy};
+use pcore::types::{DarkRoom, DimKind, DimPos, Dimension, Dir, GateKind, LocId, ObjKind, RegionInfo, Xy};
 use shape::tileset::can_hold;
 
 use crate::blueprint::{InteriorBP, ObjTpl};
@@ -255,7 +255,10 @@ fn realise_rooms(bp: &InteriorBP, seed: u32, logic: &RoomLogic, banned: &[Vec<Mo
                 b.floor(i, e);
             }
         }
-        b.dim.regions.push(RegionInfo { id: room.loc.clone(), name: String::new(), biome: bp.style.name().into(), elev: e, x: ((rect.x0 + rect.x1) >> 1) as f64, y: ((rect.y0 + rect.y1) >> 1) as f64, color: "#888".into() });
+        if let Some(lit_by) = &room.dark {
+            b.dim.dark.get_or_insert_with(Vec::new).push(DarkRoom { room: ri, lit_by: lit_by.clone() });
+        }
+        b.dim.regions.push(RegionInfo { id: room.loc.clone(), name: room.name.clone(), biome: bp.style.name().into(), elev: e, x: ((rect.x0 + rect.x1) >> 1) as f64, y: ((rect.y0 + rect.y1) >> 1) as f64, color: "#888".into() });
         rects.push(rect);
     }
 
@@ -275,7 +278,7 @@ fn realise_rooms(bp: &InteriorBP, seed: u32, logic: &RoomLogic, banned: &[Vec<Mo
             ((lo + hi) / 2, 1)
         } else {
             let level = bp.rooms[d.a].elev == bp.rooms[d.b].elev;
-            let width = if d.gate == GateKind::Open && level { i64::from(rng.range(2, 3)).min(hi - lo + 1) } else { 1 };
+            let width = if (d.gate == GateKind::Open || is_passage(d.gate)) && level { i64::from(rng.range(2, 3)).min(hi - lo + 1) } else { 1 };
             (i64::from(rng.range(lo as i32, (hi - width + 1) as i32)), width)
         };
         if bp.room_portals() {
@@ -288,10 +291,12 @@ fn realise_rooms(bp: &InteriorBP, seed: u32, logic: &RoomLogic, banned: &[Vec<Mo
             };
             for (ri, (x, y, dir), (tx, ty, _)) in [(left, first, last), (right, last, first)] {
                 b.threshold(ri, x, y, dir);
-                let label = if d.gate == GateKind::Open { "Doorway" } else { &d.label };
+                // a dark passage is a plain doorway: the dark is the room behind it
+                let passage = is_passage(d.gate);
+                let label = if d.gate == GateKind::Open { "Doorway" } else if passage { "Doorway into the dark" } else { &d.label };
                 let mut o = map_obj(format!("door.{}.{ri}", d.edge_id), ObjKind::Entrance, x as usize, y as usize, label);
                 o.dir = Some(dir);
-                o.gate = Some(d.gate);
+                o.gate = (!passage).then_some(d.gate);
                 o.req = Some(d.req.clone());
                 o.edge_id = Some(d.edge_id.clone());
                 o.style = Some("room-door".into());
@@ -417,7 +422,7 @@ fn realise_rooms(bp: &InteriorBP, seed: u32, logic: &RoomLogic, banned: &[Vec<Mo
         if bp.room_portals() { o.dir = Some(dir); }
         o.style = Some(if sb.up { "stairs-up" } else { "stairs-down" }.into());
         o.edge_id = Some(sb.edge_id.clone());
-        o.gate = if sb.gate == GateKind::Open { None } else { Some(sb.gate) };
+        o.gate = if sb.gate == GateKind::Open || is_passage(sb.gate) { None } else { Some(sb.gate) };
         o.req = Some(sb.req.clone());
         o.to = Some(DimPos { dim: sb.to.clone(), x: x as f64, y: y as f64 });
         b.dim.objects.push(o);
