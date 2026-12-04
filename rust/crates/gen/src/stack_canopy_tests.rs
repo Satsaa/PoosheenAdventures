@@ -58,6 +58,7 @@ fn map(seed: u32) -> ST {
         fill_at: I16a(vec![-1; n]),
         docks: vec![],
         outcrops: vec![],
+        islets: vec![],
         segs: vec![],
         reserved,
         interior: vec![interior],

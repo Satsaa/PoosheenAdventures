@@ -196,6 +196,10 @@ pub const DUG_ON: &[pcore::types::DimKind] = &[pcore::types::DimKind::Overworld,
 /// stalagmites, or of pillars) heaped round a door on flat ground.
 pub const SUNK_ENTRANCE: PlaceStyle = PlaceStyle::Grotto;
 
+/// The least solid ground (tiles joined to the face, the map's edge counting as enough) a landform
+/// has for a way into the ground to open in its face: a hill or a cliff, not a heap standing alone.
+pub const MOUTH_LANDFORM: usize = 40;
+
 /// `ENTRANCES[style]`
 pub fn entrance(style: PlaceStyle) -> Option<&'static EntranceDef> {
     ENTRANCES.iter().find(|(k, _)| *k == style).map(|(_, d)| d)

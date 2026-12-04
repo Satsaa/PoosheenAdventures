@@ -61,6 +61,28 @@ pub(crate) fn rim_mouth(st: &mut ST, r: usize) -> Option<(i64, i64, Dir)> {
 /// terrain (not a built wall), straight for a tile either side (a corner is cut at 45 degrees) and
 /// deep enough for its whole face with ground above. Of those, the one furthest from what is
 /// already placed.
+/// Whether the solid ground joined to tile `from` is a landform a mouth may open in
+/// (`content::MOUTH_LANDFORM` tiles, or ground that runs to the map's edge).
+pub(crate) fn landform(dim: &pcore::types::Dimension, from: usize) -> bool {
+    let (w, h, cap) = (dim.w as i64, dim.h as i64, content::MOUTH_LANDFORM);
+    let mut seen = vec![from];
+    let mut k = 0;
+    while k < seen.len() && seen.len() < cap {
+        let (x, y) = (seen[k] as i64 % w, seen[k] as i64 / w);
+        k += 1;
+        if x == 0 || y == 0 || x + 1 == w || y + 1 == h {
+            return true;
+        }
+        for (dx, dy) in [(-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1)] {
+            let j = ((y + dy) * w + x + dx) as usize;
+            if dim.solid[j] != 0 && !seen.contains(&j) {
+                seen.push(j);
+            }
+        }
+    }
+    seen.len() >= cap
+}
+
 pub(crate) fn cliff_mouth(st: &mut ST, r: usize, pts: &[Pt]) -> Option<Pt> {
     let (w, h) = (st.w as i64, st.h as i64);
     let mut best: Option<Pt> = None;
@@ -96,6 +118,9 @@ pub(crate) fn cliff_mouth(st: &mut ST, r: usize, pts: &[Pt]) -> Option<Pt> {
             if !cliff(m - w, l) || !cliff(m - w - 1, l) || !cliff(m - w + 1, l) {
                 continue;
             }
+            if !landform(dim, m as usize) {
+                continue;
+            }
             let d = far_from(pts, x, y - 1);
             if d > best_d {
                 best_d = d;
@@ -118,6 +143,9 @@ pub(crate) fn cliff_mouth(st: &mut ST, r: usize, pts: &[Pt]) -> Option<Pt> {
                     continue;
                 }
                 if !cliff(g - w, l) || !cliff(g - w - 1, l) || !cliff(g - w + 1, l) {
+                    continue;
+                }
+                if !landform(dim, (g - w) as usize) {
                     continue;
                 }
                 let d = far_from(pts, x, y);

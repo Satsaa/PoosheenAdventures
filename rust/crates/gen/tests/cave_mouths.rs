@@ -57,7 +57,7 @@ fn faults(w: &World) -> (Vec<String>, usize, usize) {
                         bad.push(format!("{} {}: {} at {x},{y} opens in no face of higher ground", w.seed, d.id, o.label));
                     }
                     // the land behind it is a hill or a cliff, not a heap standing alone
-                    if d.solid[b] != 0 && mass(d, b, 40) < 40 {
+                    if d.solid[b] != 0 && mass(d, b, content::MOUTH_LANDFORM) < content::MOUTH_LANDFORM {
                         bad.push(format!("{} {}: {} at {x},{y} is set in a clump of rock", w.seed, d.id, o.label));
                     }
                 }
