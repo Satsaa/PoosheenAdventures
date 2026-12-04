@@ -8,6 +8,8 @@ pub mod encode;
 pub mod encode_tiles;
 pub mod index;
 pub mod interior_tiles;
+pub mod interior_theme;
+mod furnishing;
 pub mod lockgraph;
 pub mod landscape;
 pub mod logic;

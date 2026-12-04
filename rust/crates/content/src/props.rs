@@ -93,6 +93,8 @@ pub struct PropDef {
     /** its model (render/bake/models.ts DECO_MODELS) and how many variants are baked */
     pub model: Option<&'static str>,
     pub variants: Option<f64>,
+    /// Multiplier for baked material emission; point lights remain independently authored above.
+    pub emission_scale: f64,
     /** extra looks: `d:<id>:snow` on snowy ground, `d:<id>:glow` underground (n variants, bake salt) */
     pub snow: Option<ExtraLook>,
     pub glow: Option<ExtraLook>,
@@ -136,6 +138,7 @@ const fn def(id: u8, name: &'static str, solid: bool, on: &'static [DimKind], ne
         instead: None,
         model: None,
         variants: None,
+        emission_scale: 1.0,
         snow: None,
         glow: None,
         decal: false,
@@ -160,7 +163,24 @@ const fn tree(id: u8, name: &'static str) -> PropDef {
 }
 
 /// `DEFS`, in the TS's order (`PROPS` lists them by id).
-static DEFS: [PropDef; 17] = [
+static DEFS: [PropDef; 29] = [
+    PropDef {
+        model: Some("crystal"), variants: Some(2.0), emission_scale: 0.1,
+        light: Some(PropLight { at: [0.5, 0.55, 0.45], r: 1.4, c: None, colors: Some(CRYSTAL_LIGHT), k: Some(0.25), pulse: 1.1, under: false }),
+        ..def(D::SHARD, "Crystal cluster", true, &[Interior], LEVEL)
+    },
+    PropDef { model: Some("pot"), variants: Some(1.0), ..def(D::POT, "Pot", true, &[Interior], LEVEL) },
+    PropDef { model: Some("crate"), variants: Some(1.0), ..def(D::CRATE, "Crate", true, &[Interior], LEVEL) },
+    PropDef { model: Some("bed"), variants: Some(1.0), ..def(D::BED, "Bed", true, &[Interior], LEVEL) },
+    PropDef { model: Some("table"), variants: Some(1.0), ..def(D::TABLE, "Table", true, &[Interior], LEVEL) },
+    PropDef { model: Some("shelf"), variants: Some(1.0), ..def(D::SHELF, "Shelves", true, &[Interior], LEVEL) },
+    PropDef { model: Some("rug"), variants: Some(1.0), decal: true, ..def(D::RUG, "Rug", false, &[Interior], LEVEL) },
+    PropDef { model: Some("counter"), variants: Some(1.0), ..def(D::COUNTER, "Counter", true, &[Interior], LEVEL) },
+    PropDef { model: Some("statue"), variants: Some(1.0), ..def(D::STATUE, "Cat statue", true, &[Interior], LEVEL) },
+    PropDef { model: Some("brazier"), variants: Some(1.0), emission_scale: 0.3, light: Some(PropLight { at: [0.5, 0.5, 0.7], r: 1.8, c: Some([0.65, 0.3, 0.1]), colors: None, k: None, pulse: 1.0, under: false }), ..def(D::BRAZIER, "Brazier", true, &[Interior], LEVEL) },
+    PropDef { model: Some("rubble"), variants: Some(1.0), decal: true, ..def(D::RUBBLE, "Rubble", false, &[Interior], LEVEL) },
+    PropDef { model: Some("bones"), variants: Some(1.0), decal: true, ..def(D::BONES, "Bones", false, &[Interior], LEVEL) },
+
     PropDef { model: Some("tree"), variants: Some(5.0), pokes: Some(0.4), forest: true, ..tree(D::TREE, "Tree") },
     PropDef {
         model: Some("pine"),
@@ -175,15 +195,15 @@ static DEFS: [PropDef; 17] = [
     PropDef { model: Some("cactus"), variants: Some(1.0), pokes: Some(0.4), ..tree(D::CACTUS, "Cactus") },
     PropDef { model: Some("rock"), variants: Some(3.0), ..def(D::ROCK, "Rock", true, ANY, LEVEL) },
     PropDef { model: Some("tuft"), variants: Some(3.0), decal: true, ..def(D::TUFT, "Grass tuft", false, &[Overworld, Underworld], LEVEL) },
-    PropDef { model: Some("flower"), variants: Some(5.0), decal: true, ..def(D::FLOWER, "Flower", false, &[Overworld], LEVEL) },
-    PropDef { model: Some("reed"), variants: Some(2.0), ..def(D::REED, "Reeds", false, &[Overworld], LEVEL) },
+    PropDef { model: Some("flower"), variants: Some(5.0), decal: true, ..def(D::FLOWER, "Flower", false, &[Overworld, Interior], LEVEL) },
+    PropDef { model: Some("reed"), variants: Some(2.0), ..def(D::REED, "Reeds", false, &[Overworld, Interior], LEVEL) },
     PropDef {
         model: Some("mushroom"),
         variants: Some(3.0),
         glow: Some(ExtraLook { n: 3.0, salt: 5.0 }),
         emit: Some(PropEmit { rgb: Some([20.0, 90.0, 180.0]), crystal: false, under: true }),
         light: Some(PropLight { at: [0.5, 0.6, 0.3], r: 2.2, c: Some([0.25, 0.6, 1.2]), colors: None, k: None, pulse: 0.8, under: true }),
-        ..def(D::MUSHROOM, "Mushroom", false, &[Overworld, Underworld], LEVEL)
+        ..def(D::MUSHROOM, "Mushroom", false, &[Overworld, Underworld, Interior], LEVEL)
     },
     PropDef {
         model: Some("crystal"),

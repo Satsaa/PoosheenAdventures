@@ -227,6 +227,9 @@ pub struct ExitBP {
 
 #[derive(Canon, Clone, Debug, PartialEq)]
 pub struct InteriorBP {
+    /// Biome of the region that owns this place, inherited by every storey.
+    pub theme: pcore::types::BiomeId,
+    pub furnishing: f64,
     pub id: DimId,
     pub name: String,
     pub style: PlaceStyle,
@@ -277,6 +280,8 @@ impl InteriorBP {
     /// `{ id, name, style, gw, gh, rooms, doors: [], entryRoom: 0, entranceEdge: '' }`
     pub fn new(id: &str, name: &str, style: PlaceStyle, gw: usize, gh: usize, rooms: Vec<RoomBP>) -> Self {
         Self {
+            theme: pcore::types::BiomeId::Plains,
+            furnishing: 1.0,
             id: id.into(),
             name: name.into(),
             style,

@@ -324,7 +324,7 @@ pub static TILES: [TileDef; 24] = [
         ramp: Some(&["#1c3a2c", "#265238", "#336c40", "#478a44", "#69a84c"]),
         bake: Some(BakeRecipe::Grass),
         particles: Some(Emitter::Meadow { firefly: "rgb(255,230,120)" }),
-        ..def(T::GRASS, "Grass", TileIs::Floor, &[Overworld], OUT, 6.0, NATURAL)
+        ..def(T::GRASS, "Grass", TileIs::Floor, &[Overworld, Interior], BOTH, 6.0, CAVERN)
     },
     TileDef {
         natural: true,
@@ -335,7 +335,7 @@ pub static TILES: [TileDef; 24] = [
         ramp: Some(&["#6a4c36", "#937046", "#ba955a", "#d8b975"]),
         bake: Some(BakeRecipe::Ripples),
         particles: Some(Emitter::SandPollen),
-        ..def(T::SAND, "Sand", TileIs::Floor, &[Overworld], OUT, 3.0, NATURAL)
+        ..def(T::SAND, "Sand", TileIs::Floor, &[Overworld, Interior], BOTH, 3.0, CAVERN)
     },
     TileDef {
         natural: true,
@@ -364,7 +364,7 @@ pub static TILES: [TileDef; 24] = [
         ramp: Some(&["#6a80a6", "#94abc9", "#c2d3e7", "#e8f1fb"]),
         bake: Some(BakeRecipe::Snow),
         particles: Some(Emitter::Snowfall),
-        ..def(T::SNOW, "Snow", TileIs::Floor, &[Overworld], OUT, 7.0, NATURAL)
+        ..def(T::SNOW, "Snow", TileIs::Floor, &[Overworld, Interior], BOTH, 7.0, CAVERN)
     },
     TileDef {
         water: Some(WaterKind::Shallow),
@@ -488,7 +488,7 @@ pub static TILES: [TileDef; 24] = [
         ramp: Some(&["#18281d", "#233628", "#304731", "#425c3a"]),
         bake: Some(BakeRecipe::Pools),
         particles: Some(Emitter::Meadow { firefly: "rgb(170,255,120)" }),
-        ..def(T::SWAMP, "Marsh", TileIs::Floor, &[Overworld], OUT, 5.0, NATURAL)
+        ..def(T::SWAMP, "Marsh", TileIs::Floor, &[Overworld, Interior], BOTH, 5.0, CAVERN)
     },
     TileDef {
         // A flight of stairs: walkable ground laid over the whole face of a step, as deep as that face.

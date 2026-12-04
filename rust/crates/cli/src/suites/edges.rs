@@ -298,11 +298,14 @@ mod tests {
         let lay = layout(dim, &ve.ve, ve.void_elev);
         let mut st = compose(dim, &lay, &sheet);
         assert!(undrawn_px(dim, &lay, &sheet, &st, &art).iter().all(|&n| n == 0));
-        // the first tile of ground's top, masked by the blank square
+        // A ground top, not a furnishing decal or an overlapping blend with the same flags.
         let k = (0..st.inst.n).find(|&k| {
             let f = &st.inst.f[k * FLOATS..];
             let i = f[10] as usize * dim.w + f[9] as usize;
             f[9] >= 0.0 && f[10] >= 0.0 && f[11] == 0.0 && f[6] < 0.0 && whole(dim, &lay, &art, i)
+                && sheet.frames.get(&format!("g:{}", dim.ground[i])).is_some_and(|frames| {
+                    frames.iter().any(|frame| frame.x as f32 == f[4] && frame.y as f32 == f[5])
+                })
         }).expect("a top");
         let o = k * FLOATS;
         let i = st.inst.f[o + 10] as usize * dim.w + st.inst.f[o + 9] as usize;

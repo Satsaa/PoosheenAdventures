@@ -58,6 +58,8 @@ pub struct Canopy {
 /// and (`BiomeDef`) where it is drawn from and what lies below it.
 #[derive(Canon, Clone, Copy, Debug, PartialEq)]
 pub struct BiomeDef {
+    /// Palettes, encounters, motifs and furnishings inherited by places in this region.
+    pub interior: crate::interior_themes::InteriorTheme,
     pub ground: u8,
     /** what the solid rim of the region is made of */
     pub rim: &'static [u8],
@@ -95,6 +97,7 @@ pub type BiomeStyle = BiomeDef;
 /// What an entry leaves out: no rim ground or rise, no pond, not drawn for the overworld, nothing
 /// below it, no lava. Every entry says its own ground, rim, solid, soft and density.
 const BIOME: BiomeDef = BiomeDef {
+    interior: crate::interior_themes::MEADOW,
     ground: T::GRASS,
     rim: &[],
     rim_ground: None,
@@ -121,6 +124,7 @@ pub static BIOME_DEFS: &[(BiomeId, BiomeDef)] = &[
     (
         BiomeId::Plains,
         BiomeDef {
+            interior: crate::interior_themes::MEADOW,
             names: Some(NameSet { stems: &["Pusheen", "Whisker", "Sunny", "Buttercup", "Clover", "Dandelion", "Tabby", "Purrwind", "Daisy", "Honeypaw", "Butterfly", "Snoozy", "Breezy", "Mewdow"], forms: &["{} Meadow", "{} Fields", "{} Commons", "{} Downs", "{} Green", "{} Pastures", "{} Lea"], whole: &["Pusheen Meadow"] }),
             dungeons: &["{} Temple", "{} Barrow", "{} Old Mill", "{} Sun Shrine"],
             ground: T::GRASS,
@@ -136,6 +140,7 @@ pub static BIOME_DEFS: &[(BiomeId, BiomeDef)] = &[
     (
         BiomeId::Forest,
         BiomeDef {
+            interior: crate::interior_themes::WOODLAND,
             names: Some(NameSet { stems: &["Mossback", "Gnawwood", "Tangle", "Acorn", "Owlhoot", "Pinecone", "Fernpaw", "Hushwhisker", "Bramble", "Snuffle", "Toadstool", "Nutmeg", "Shadowtail", "Barkscratch"], forms: &["{} Woods", "{} Thicket", "{} Grove", "{} Forest", "{} Wildwood", "{} Copse"], whole: &["Mossback Woods"] }),
             dungeons: &["{} Temple", "{} Tree Hollow", "{} Root Shrine", "{} Treehouse"],
             ground: T::GRASS,
@@ -153,6 +158,7 @@ pub static BIOME_DEFS: &[(BiomeId, BiomeDef)] = &[
     (
         BiomeId::Mountain,
         BiomeDef {
+            interior: crate::interior_themes::HIGHLAND,
             names: Some(NameSet { stems: &["Stonepaw", "Knoblin", "Grumble", "Hissback", "Boulder", "Clawtop", "Granite", "Craggy", "Highwhisker", "Scramble", "Thunderpaw", "Flint", "Pebbletoe", "Gruff"], forms: &["{} Crags", "{} Heights", "{} Peaks", "{} Tor", "{} Ridge", "{} Bluffs", "{} Fells"], whole: &["Knoblin Heights"] }),
             dungeons: &["{} Spire", "{} Halls", "{} Peak Temple", "{} Mine"],
             ground: T::STONE,
@@ -169,6 +175,7 @@ pub static BIOME_DEFS: &[(BiomeId, BiomeDef)] = &[
     (
         BiomeId::Lake,
         BiomeDef {
+            interior: crate::interior_themes::WETLAND,
             names: Some(NameSet { stems: &["Shellback", "Glimmer", "Reedy", "Froggy", "Lilypad", "Puddle", "Soggy", "Croak", "Dewpaw", "Mudpaw", "Cattail", "Drizzle", "Newt", "Squelch"], forms: &["{} Marsh", "{} Ponds", "{} Fen", "{} Bog", "{} Mire", "{} Wetlands"], whole: &["Reedwater"] }),
             dungeons: &["{} Water Shrine", "{} Sunken Temple", "{} Stilt Hall", "{} Bog Temple"],
             ground: T::SWAMP,
@@ -187,6 +194,7 @@ pub static BIOME_DEFS: &[(BiomeId, BiomeDef)] = &[
     (
         BiomeId::Desert,
         BiomeDef {
+            interior: crate::interior_themes::ARID,
             names: Some(NameSet { stems: &["Sunspill", "Crumb", "Sunbaked", "Sandybottom", "Dusty", "Scorchpaw", "Tumbleweed", "Mirage", "Cactus", "Sizzle", "Saffron", "Kibble", "Warmbelly", "Sandcastle"], forms: &["{} Dunes", "{} Flats", "{} Reach", "{} Sands", "{} Barrens", "{} Wastes"], whole: &["Dry Crumb Flats"] }),
             dungeons: &["{} Tomb", "{} Sand Temple", "{} Pyramid", "{} Oasis Shrine"],
             ground: T::SAND,
@@ -203,6 +211,7 @@ pub static BIOME_DEFS: &[(BiomeId, BiomeDef)] = &[
     (
         BiomeId::Snow,
         BiomeDef {
+            interior: crate::interior_themes::FROST,
             names: Some(NameSet { stems: &["Frostpaw", "Cold Nap", "Shiver", "Snowball", "Icicle", "Chilly", "Mittenfrost", "Sleet", "Whitewhisker", "Frosty", "Snowpounce", "Hailstone", "Brrrr", "Fluffcoat"], forms: &["{} Ridge", "{} Tundra", "{} Shelf", "{} Snowfields", "{} Drifts", "{} Glacier"], whole: &["Cold Nap Tundra"] }),
             dungeons: &["{} Ice Palace", "{} Frost Halls", "{} Igloo", "{} Snow Temple"],
             ground: T::SNOW,
@@ -220,6 +229,7 @@ pub static BIOME_DEFS: &[(BiomeId, BiomeDef)] = &[
     (
         BiomeId::Badlands,
         BiomeDef {
+            interior: crate::interior_themes::EMBER,
             names: Some(NameSet { stems: &["Echo", "Rustrock", "Cracked", "Hiss", "Dry Bone", "Rattle", "Redclaw", "Scratch", "Clatter", "Brittle", "Grit", "Sunscorch", "Coyote", "Tumblerock"], forms: &["{} Canyon", "{} Gulch", "{} Mesa", "{} Buttes", "{} Badlands", "{} Gorge"], whole: &["Echo Canyon"] }),
             dungeons: &["{} Fort", "{} Bone Pit", "{} Cliff Temple", "{} Hideout"],
             ground: T::DIRT,
@@ -236,6 +246,7 @@ pub static BIOME_DEFS: &[(BiomeId, BiomeDef)] = &[
     (
         BiomeId::Beach,
         BiomeDef {
+            interior: crate::interior_themes::COAST,
             names: Some(NameSet { stems: &["Saltwhisker", "Seashell", "Driftwood", "Sandpaw", "Crabclaw", "Tidepool", "Pebble", "Seafoam", "Sunnyside", "Barnacle", "Gull", "Clamshell", "Sandflea", "Starfish"], forms: &["{} Shore", "{} Strand", "{} Cove", "{} Beach", "{} Bay", "{} Sands"], whole: &["Driftwood Cove"] }),
             dungeons: &["{} Tide Temple", "{} Lighthouse", "{} Shell Shrine", "{} Wreck"],
             ground: T::SAND,
@@ -252,19 +263,23 @@ pub static BIOME_DEFS: &[(BiomeId, BiomeDef)] = &[
     // the underworld
     (
         BiomeId::Cavern,
-        BiomeDef { dungeons: &["{} Catacomb", "{} Burrow Temple", "{} Deep Halls", "{} Old Mine"], ground: T::CAVE, rim: &[], rim_ground: Some(T::CAVEWALL), solid: &[D::STALAG], soft: &[D::MUSHROOM], density: 0.04, lava_share: Some(0.012), gloom: 2.5, ..BIOME },
+        BiomeDef {
+            interior: crate::interior_themes::CAVERN, dungeons: &["{} Catacomb", "{} Burrow Temple", "{} Deep Halls", "{} Old Mine"], ground: T::CAVE, rim: &[], rim_ground: Some(T::CAVEWALL), solid: &[D::STALAG], soft: &[D::MUSHROOM], density: 0.04, lava_share: Some(0.012), gloom: 2.5, ..BIOME },
     ),
     (
         BiomeId::Flooded,
-        BiomeDef { dungeons: &["{} Sunken Halls", "{} Drowned Temple", "{} Water Vault", "{} Echo Shrine"], ground: T::CAVE, rim: &[], rim_ground: Some(T::CAVEWALL), solid: &[D::STALAG], soft: &[D::MUSHROOM], density: 0.02, pond: Some(T::WATER), gloom: 2.0, ..BIOME },
+        BiomeDef {
+            interior: crate::interior_themes::WETLAND, dungeons: &["{} Sunken Halls", "{} Drowned Temple", "{} Water Vault", "{} Echo Shrine"], ground: T::CAVE, rim: &[], rim_ground: Some(T::CAVEWALL), solid: &[D::STALAG], soft: &[D::MUSHROOM], density: 0.02, pond: Some(T::WATER), gloom: 2.0, ..BIOME },
     ),
     (
         BiomeId::Crystal,
-        BiomeDef { dungeons: &["{} Crystal Halls", "{} Geode Temple", "{} Glimmer Vault", "{} Prism Shrine"], ground: T::CAVE, rim: &[], rim_ground: Some(T::CAVEWALL), solid: &[D::CRYSTAL, D::STALAG], soft: &[], density: 0.05, lava_share: Some(0.006), gloom: 0.6, ..BIOME },
+        BiomeDef {
+            interior: crate::interior_themes::GEM, dungeons: &["{} Crystal Halls", "{} Geode Temple", "{} Glimmer Vault", "{} Prism Shrine"], ground: T::CAVE, rim: &[], rim_ground: Some(T::CAVEWALL), solid: &[D::CRYSTAL, D::STALAG], soft: &[], density: 0.05, lava_share: Some(0.006), gloom: 0.6, ..BIOME },
     ),
     (
         BiomeId::Magma,
         BiomeDef {
+            interior: crate::interior_themes::EMBER,
             dungeons: &["{} Forge", "{} Ember Temple", "{} Lava Halls", "{} Furnace"],
             ground: T::CAVE,
             rim: &[],
@@ -283,6 +298,7 @@ pub static BIOME_DEFS: &[(BiomeId, BiomeDef)] = &[
     (
         BiomeId::Castle,
         BiomeDef {
+            interior: crate::interior_themes::CIVIC,
             names: Some(NameSet { stems: &["Grumblepaw", "Hiss", "Clawstone", "Fluffington", "Scratchmore", "Bristleback", "Snarlwick", "Pounceguard", "Velvetpaw", "Tallwhisker", "Hairball", "Growlmoor"], forms: &["Castle {}", "Fort {}", "{} Keep", "{} Castle", "{} Citadel"], whole: &["The Scratching Post", "Castle Grumblepaw"] }),
             ground: T::STONE,
             rim: &[],
@@ -299,6 +315,7 @@ pub static BIOME_DEFS: &[(BiomeId, BiomeDef)] = &[
     (
         BiomeId::Town,
         BiomeDef {
+            interior: crate::interior_themes::CIVIC,
             names: Some(NameSet { stems: &["Mew", "Purrl", "Whisker", "Kibble", "Mitten", "Tabby", "Tuna", "Yarn", "Catmint", "Paw", "Snooze", "Biscuit"], forms: &["{}ton", "{}ington", "{}by", "{} Cross", "{}ford", "{}wick", "{}bury"], whole: &["Nappington", "Purrlington", "Mewton"] }),
             ground: T::GRASS,
             rim: &[D::TREE],
@@ -312,6 +329,7 @@ pub static BIOME_DEFS: &[(BiomeId, BiomeDef)] = &[
     (
         BiomeId::Sky,
         BiomeDef {
+            interior: crate::interior_themes::CLOUD,
             ground: T::CLOUD,
             rim: &[],
             rim_ground: Some(T::MIST),

@@ -295,6 +295,7 @@ pub(crate) fn build_blueprint_on(seed: u32, terrain_seed: u32, s: &GenSettings, 
         return Err("tree not solvable".into());
     }
     add_loops(&mut ctx, &mut Rng::new(child_seed(seed, "loops")), &mut locs, over);
+    crate::interior_theme::inherit(&mut ctx, seed);
     finish_tree(game, &mut ctx);
     Ok(Blueprint { terrain_seed, ctx, plan, tree: game, graph_locs: locs, start })
 }
