@@ -37,6 +37,8 @@ fn check(w: &World) -> usize {
         let lit_by = &d.dark.as_ref().unwrap().iter().find(|x| x.room == *room).unwrap().lit_by;
         // the chamber is real ground of its map
         assert!(d.region.iter().any(|&r| r as usize == *room), "{seed}: dark room {room} of {} has no tiles", d.name);
+        // it is no named place: the map gives it no label
+        assert!(d.regions[*room].name.is_empty(), "{seed}: dark room {room} of {} is labelled {}", d.name, d.regions[*room].name);
         // it is never reached before its light is owned ...
         let Some(&k) = w.solution.loc_sphere.get(loc) else { continue };
         let st = state_at(w, k as f64, 10.0);

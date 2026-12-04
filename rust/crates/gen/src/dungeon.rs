@@ -224,7 +224,7 @@ pub fn build_dungeon(ctx: &mut Ctx, id: &str, name: &str, seed: u32, payload: PI
         let got: Vec<PId> = lg.assign.get(r).unwrap().clone();
         let is_boss = got.iter().any(|&g| ctx.payloads[g].kind == PayloadKind::Boss);
         // only a room that is something has a name: the way in, the boss's lair, the room that holds
-        // the dungeon's treasure, a dark passage. The rest are rooms of the dungeon, on their floor.
+        // the dungeon's treasure. The rest (a dark passage too) are rooms of the dungeon, on their floor.
         let treasure = tool.as_ref().is_some_and(|t| got.iter().any(|&g| ctx.payloads[g].provides.contains(t)));
         let rname = if i == 0 {
             "Entrance hall"
@@ -232,8 +232,6 @@ pub fn build_dungeon(ctx: &mut Ctx, id: &str, name: &str, seed: u32, payload: PI
             "Boss lair"
         } else if treasure {
             "Treasure vault"
-        } else if dark.contains_key(r) {
-            "Dark passage"
         } else {
             ""
         };

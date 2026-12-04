@@ -230,10 +230,8 @@ pub fn tunnel(ctx: &mut Ctx, rng: &mut Rng, a: RegionId, b: RegionId, gate: &Gat
             format!("{} end", ra.name)
         } else if k == n - 1 {
             format!("{} end", rb.name)
-        } else if passage {
-            "Dark passage".to_owned()
         } else {
-            String::new() // (the way through has no name of its own)
+            String::new() // (the way through has no name of its own, dark or not)
         };
         let lid = format!("{id}.r{k}");
         let loc = ctx.loc(&lid, &if part.is_empty() { name.clone() } else { format!("{name}: {part}") }, &lid, &id);

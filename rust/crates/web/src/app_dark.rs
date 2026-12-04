@@ -3,11 +3,54 @@
 //! brought back out through the way they came in.
 use crate::app::{esc, App};
 use crate::dom;
+use content::{tile, T};
 use pcore::req::fmt_req;
-use pcore::types::{DimPos, MapObject, Req};
+use pcore::types::{DimPos, Dimension, MapObject, Req};
+use std::collections::VecDeque;
 
 /// How long the player stands in the dark before turning back, in ms.
 const TURN_BACK_MS: f64 = 900.0;
+
+/// How dark the floor of an unlit chamber is `steps` tiles along it from the nearest doorway: a
+/// little light falls in at the mouth, and a few tiles in it is black.
+fn shade(steps: u32) -> f32 {
+    (0.15 + 0.25 * steps as f32).min(1.0)
+}
+
+/// How dark each tile of `d` is drawn, 0 (lit as any other) to 1 (black): the floor of every
+/// chamber `unlit` says is still dark. Its walls are not: the dark is the absence of light on the
+/// floor, and the masonry round it is drawn as any room's. The dark follows the floor from each way
+/// in (doorways, stairs, a way out), so it fades in along the chamber's own shape.
+pub(crate) fn dark_shade(d: &Dimension, unlit: &dyn Fn(usize) -> bool) -> Vec<f32> {
+    let (w, n) = (d.w, d.w * d.h);
+    let mut out = vec![0.0; n];
+    for dr in d.dark.iter().flatten().filter(|dr| unlit(dr.room)) {
+        let floor = |i: usize| d.region[i] == dr.room as i16 && d.ground[i] != T::VOID && !tile(d.ground[i]).wall;
+        let mut steps = vec![u32::MAX; n];
+        let mut queue = VecDeque::new();
+        for o in d.objects.iter().filter(|o| o.to.is_some() && o.x >= 0.0 && o.y >= 0.0) {
+            let i = o.y as usize * w + o.x as usize;
+            if i < n && floor(i) && steps[i] != 0 {
+                steps[i] = 0;
+                queue.push_back(i);
+            }
+        }
+        while let Some(i) = queue.pop_front() {
+            let (x, y) = (i % w, i / w);
+            let next = [(x > 0).then(|| i - 1), (x + 1 < w).then(|| i + 1), (y > 0).then(|| i - w), (i + w < n).then(|| i + w)];
+            for j in next.into_iter().flatten() {
+                if floor(j) && steps[j] == u32::MAX {
+                    steps[j] = steps[i] + 1;
+                    queue.push_back(j);
+                }
+            }
+        }
+        for i in (0..n).filter(|&i| floor(i)) {
+            out[i] = if steps[i] == u32::MAX { 1.0 } else { shade(steps[i]) };
+        }
+    }
+    out
+}
 
 impl App {
     /// What lights the chamber `to` leads into, while it is still too dark to see.

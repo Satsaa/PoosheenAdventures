@@ -195,34 +195,53 @@ pub struct GateKindDef {
     /// builds it as a room of a dungeon or a cave (never a door, a border gap or an alcove).
     #[canon(flag)]
     pub passage: bool,
+    /// The gate is a thing standing in the way, not a door: in a doorway between two chambers it
+    /// is drawn as itself in the doorway's mouth (its object, `o:gate:<kind>` / `o:guard`, on the
+    /// first tile of floor inside), and the doorway stays open. Doors (locked, sealed, ...) have none.
+    pub thing: Option<GateThing>,
+}
+
+/// How a gate that is a thing stands in a chamber's doorway (see [`GateKindDef::thing`]).
+#[derive(Canon, Clone, Copy, Debug, PartialEq)]
+pub struct GateThing {
+    /// the ground it lays across the doorway's mouth (a stretch of water, a chasm)
+    pub ground: Option<u8>,
+    /// it is a section of the wall itself (cracked rock): its object stands in the doorway
+    #[canon(flag)]
+    pub in_wall: bool,
 }
 
 const fn pin(color: &'static str) -> GateKindDef {
-    GateKindDef { color, light: None, passage: false }
+    GateKindDef { color, light: None, passage: false, thing: None }
 }
 
 const fn lit(color: &'static str, light: GateLight) -> GateKindDef {
-    GateKindDef { color, light: Some(light), passage: false }
+    GateKindDef { color, light: Some(light), passage: false, thing: None }
 }
 
 /// A gate that is a stretch of dark passage.
 const fn dark(color: &'static str) -> GateKindDef {
-    GateKindDef { color, light: None, passage: true }
+    GateKindDef { color, light: None, passage: true, thing: None }
+}
+
+/// A gate that is a thing standing in the way.
+const fn thing(d: GateKindDef, ground: Option<u8>, in_wall: bool) -> GateKindDef {
+    GateKindDef { thing: Some(GateThing { ground, in_wall }), ..d }
 }
 
 /// Per gate kind, in the TS's key order (`shore` and `dock` have no entry).
 pub static GATE_KINDS: &[(GateKind, GateKindDef)] = &[
-    (GateKind::Bush, pin("#4fbf4a")),
-    (GateKind::Boulder, pin("#a4927c")),
-    (GateKind::Cracked, pin("#c7b8a0")),
-    (GateKind::Water, lit("#59c3ff", light(0.0, 0.2, 1.6, [0.3, 0.8, 1.1], 1.0))),
-    (GateKind::Chasm, pin("#6d5a8c")),
+    (GateKind::Bush, thing(pin("#4fbf4a"), None, false)),
+    (GateKind::Boulder, thing(pin("#a4927c"), None, false)),
+    (GateKind::Cracked, thing(pin("#c7b8a0"), None, true)),
+    (GateKind::Water, thing(lit("#59c3ff", light(0.0, 0.2, 1.6, [0.3, 0.8, 1.1], 1.0)), Some(T::WATER), false)),
+    (GateKind::Chasm, thing(pin("#6d5a8c"), Some(T::CHASM), false)),
     (GateKind::Dark, dark("#7c5cc4")),
     (GateKind::Eye, lit("#ffcf4a", light(0.4, 0.4, 2.2, [1.5, 0.6, 0.15], 1.5))),
     (GateKind::Locked, pin("#ffb84a")),
     (GateKind::Bossdoor, pin("#ff4a5e")),
     (GateKind::Seal, lit("#ff5cf0", light(0.2, 0.5, 3.6, [1.7, 0.35, 1.6], 2.5))),
-    (GateKind::Guard, pin("#ff8a4a")),
+    (GateKind::Guard, thing(pin("#ff8a4a"), None, false)),
     (GateKind::Stairs, pin("#d8d2c4")),
     (GateKind::Ledge, pin("#ffe08a")),
     (GateKind::Portal, lit("#b06cff", light(0.2, 0.5, 3.6, [0.9, 0.4, 2.0], 2.0))),
@@ -236,6 +255,11 @@ pub static GATE_KINDS: &[(GateKind, GateKindDef)] = &[
 /// `GATE_KINDS[kind]`
 pub fn gate_kind(kind: GateKind) -> Option<&'static GateKindDef> {
     GATE_KINDS.iter().find(|(k, _)| *k == kind).map(|(_, d)| d)
+}
+
+/// How a gate of this kind stands in a chamber's doorway, if it is a thing (see [`GateKindDef::thing`]).
+pub fn gate_thing(kind: GateKind) -> Option<GateThing> {
+    gate_kind(kind).and_then(|d| d.thing)
 }
 
 /// The gate of this kind is a dark passage (see [`GateKindDef::passage`]).

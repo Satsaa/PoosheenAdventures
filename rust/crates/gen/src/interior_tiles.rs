@@ -82,7 +82,7 @@ fn truthy(x: Option<f64>) -> bool {
 /// A map being built: its tiles, and the tiles that must stay clear (door approaches, stairs and
 /// what stands on the floor).
 pub(crate) struct Build<'a> {
-    st: &'static InteriorDef,
+    pub(crate) st: &'static InteriorDef,
     pub(crate) dim: Dimension,
     pub(crate) w: i64,
     pub(crate) taken: HashSet<i64>, // (only asked, never iterated)
@@ -289,17 +289,7 @@ fn realise_rooms(bp: &InteriorBP, seed: u32, logic: &RoomLogic, banned: &[Vec<Mo
             };
             for (ri, (x, y, dir), (tx, ty, _)) in [(left, first, last), (right, last, first)] {
                 b.threshold(ri, x, y, dir);
-                // a dark passage is a plain doorway: the dark is the room behind it
-                let passage = is_passage(d.gate);
-                let label = if d.gate == GateKind::Open { "Doorway" } else if passage { "Doorway into the dark" } else { &d.label };
-                let mut o = map_obj(format!("door.{}.{ri}", d.edge_id), ObjKind::Entrance, x as usize, y as usize, label);
-                o.dir = Some(dir);
-                o.gate = (!passage).then_some(d.gate);
-                o.req = Some(d.req.clone());
-                o.edge_id = Some(d.edge_id.clone());
-                o.style = Some("room-door".into());
-                o.to = Some(DimPos { dim: bp.id.clone(), x: tx as f64, y: ty as f64 });
-                b.dim.objects.push(o);
+                b.room_door(bp, d, ri, (x, y, dir), (tx, ty));
             }
             continue;
         }
@@ -401,14 +391,17 @@ fn realise_rooms(bp: &InteriorBP, seed: u32, logic: &RoomLogic, banned: &[Vec<Mo
         for (xx, yy) in [(x, y), (x, y - 1), (x, y + 1), (x + side, y)] {
             b.taken.insert(yy * w + xx);
         }
-        let mut o = map_obj(format!("v.{}", sb.edge_id), ObjKind::Entrance, x as usize, y as usize, sb.label.clone());
-        if bp.room_portals() { o.dir = Some(dir); }
-        o.style = Some(if sb.up { "stairs-up" } else { "stairs-down" }.into());
-        o.edge_id = Some(sb.edge_id.clone());
-        o.gate = if sb.gate == GateKind::Open || is_passage(sb.gate) { None } else { Some(sb.gate) };
-        o.req = Some(sb.req.clone());
-        o.to = Some(DimPos { dim: sb.to.clone(), x: x as f64, y: y as f64 });
-        b.dim.objects.push(o);
+        if bp.room_portals() {
+            b.room_stairs(sb, (x, y, dir));
+        } else {
+            let mut o = map_obj(format!("v.{}", sb.edge_id), ObjKind::Entrance, x as usize, y as usize, sb.label.clone());
+            o.style = Some(if sb.up { "stairs-up" } else { "stairs-down" }.into());
+            o.edge_id = Some(sb.edge_id.clone());
+            o.gate = (sb.gate != GateKind::Open && !is_passage(sb.gate)).then_some(sb.gate);
+            o.req = Some(sb.req.clone());
+            o.to = Some(DimPos { dim: sb.to.clone(), x: x as f64, y: y as f64 });
+            b.dim.objects.push(o);
+        }
         if sb.home {
             b.dim.parent = Some(DimPos { dim: sb.to.clone(), x: x as f64, y: y as f64 });
         }
@@ -562,25 +555,7 @@ fn realise_rooms(bp: &InteriorBP, seed: u32, logic: &RoomLogic, banned: &[Vec<Mo
                 b.dim.elev[i] = b.dim.regions[ri as usize].elev as i8;
             }
         }
-        // A door between chambers is stairs where their logical heights differ (nothing of that is
-        // painted), else where it meets a sunk floor.
-        let logical = |i: usize| bp.rooms[b.dim.region[i] as usize].elev.unwrap_or(0.0) as i8;
-        let rises: Vec<i8> = b.dim.objects.iter().map(|o| {
-            let (Some("room-door"), Some(to)) = (o.style.as_deref(), o.to.as_ref()) else { return 0 };
-            let (from, to) = (o.y as usize * w as usize + o.x as usize, to.y as usize * w as usize + to.x as usize);
-            match logical(to) - logical(from) {
-                0 => b.dim.elev[to] - b.dim.elev[from],
-                rise => rise,
-            }
-        }).collect();
-        for (o, rise) in b.dim.objects.iter_mut().zip(rises) {
-            if o.style.as_deref() != Some("room-door") { continue; }
-            if rise != 0 {
-                let direction = if rise > 0 { "up" } else { "down" };
-                o.label = format!("{} · stairs {direction}", o.label);
-                o.style = Some(format!("stairs-{direction}"));
-            }
-        }
+        b.mark_door_stairs(bp);
         crate::dungeon_rooms::prepare_floor(&mut b.dim, &rects, st.wall);
     } else {
         rest_walls(&mut b.dim, st.wall);

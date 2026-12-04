@@ -8,6 +8,7 @@ pub mod encode;
 pub mod encode_tiles;
 pub mod index;
 pub mod interior_tiles;
+mod interior_ways;
 pub mod lockgraph;
 pub mod landscape;
 pub mod logic;

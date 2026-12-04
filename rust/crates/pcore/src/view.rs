@@ -3,7 +3,7 @@
 
 use crate::record::Record;
 use crate::req::{eval_req, Caps};
-use crate::types::{DimId, GateKind, ItemKey, LocId, Phase, Req, World};
+use crate::types::{DimId, GateKind, ItemKey, LocId, ObjKind, Phase, Req, World};
 use canon::{Canon, CV};
 use indexmap::IndexSet;
 use std::collections::HashSet;
@@ -162,7 +162,8 @@ pub fn state_at(world: &World, k: f64, hours: f64) -> WorldState {
     // night creatures, moonlit chests, day-time stalls, whatever stands in the dark
     for d in &world.dims {
         for o in &d.objects {
-            if d.wall_door(o).is_some()
+            // (a chamber's doorway, and a thing standing in one: their edge's gate is open)
+            if (d.wall_door(o).is_some() || o.kind == ObjKind::Gate)
                 && o.edge_id.as_ref().is_some_and(|id| done.contains(&format!("g.{id}")))
                 && o.req.as_ref().is_none_or(|req| eval_now(req, &caps, world, Some(phase))) {
                 done.insert(o.id.clone());
