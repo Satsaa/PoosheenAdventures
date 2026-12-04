@@ -299,7 +299,7 @@ void main() {
         float dim2 = mix(1.0, 0.45, 1.0 - exp(-outD / 14.0));
         bg = la * dim2 * (mix(uAmbBot, uAmbTop, ln.z * 0.5 + 0.5) * uAmbK + uKeyCol * uSunK * toon(max(dot(ln, uKeyDir), 0.0)));
       }
-      if (em.r > 0.5) {
+      if (em.r > 0.75) {   // (fogged; 0.5 marks a dark chamber)
         float l = dot(bg, vec3(0.3, 0.59, 0.11));
         bg = mix(bg * (1.0 - uFogDark), vec3(l) * uFogTint * (1.0 - uFogDark) * 1.6, uFogDesat);
       }
@@ -339,7 +339,8 @@ void main() {
   tb.z &= 63;   // (the two high bits mark wall faces and fixtures, for the caster map)
   ivec2 tile = ivec2(tb.x + (tb.z & 15) * 256, tb.y + (tb.z >> 4) * 256);
   vec4 M = texelFetch(uMask, tile, 0);
-  float fog = M.r, fresh = M.g;
+  // R: 1 = fogged (unreachable), 0.5 = a dark chamber whose light is not owned (pitch black)
+  float fog = step(0.75, M.r), dark = step(0.25, M.r) - fog, fresh = M.g;
   if (face) mat = matRaw & 15;   // (a wall face keeps how far it is from its foot in the bits above)
   // The map is a flat grid: a pixel of ground is where it is drawn. What stands on the ground is
   // drawn higher up the screen by its height above that ground (hp); h is its height in the world.
@@ -618,5 +619,6 @@ void main() {
     c = mix(c * (1.0 - uFogDark), grey, uFogDesat);
   }
   c += fresh * uFresh * (A.rgb * vec3(1.3, 0.8, 0.35) + vec3(0.35, 0.17, 0.04));
+  c *= 1.0 - dark;
   o = vec4(c * massK * uHdr, 1.0);
 }

@@ -213,7 +213,11 @@ impl TabView for PlaythroughTab {
                     for eid in &sp.opened {
                         let e = ix.edge.get(eid);
                         let nm = match e {
-                            Some(e) => format!("{} → {}", short(ix.loc.get(&e.a).map(|l| l.name.as_str())), short(ix.loc.get(&e.b).map(|l| l.name.as_str()))),
+                            Some(e) => {
+                                let (a, b) = (short(ix.loc.get(&e.a).map(|l| l.name.as_str())), short(ix.loc.get(&e.b).map(|l| l.name.as_str())));
+                                // (two rooms of a dungeon without names of their own: a door of that dungeon)
+                                if a == b { format!("door, {a}") } else { format!("{a} → {b}") }
+                            }
                             None => eid.clone(),
                         };
                         let (cb, b) = (ctx.cb.clone(), e.map(|e| e.b.clone()));

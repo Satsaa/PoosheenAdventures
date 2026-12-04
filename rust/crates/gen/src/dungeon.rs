@@ -4,7 +4,7 @@
 
 use pcore::types::PlaceStyle;
 use indexmap::{IndexMap, IndexSet};
-use content::{fight, gate_for, ItemId, ENEMIES, WEAPONS};
+use content::{fight, gate_for, is_passage, ItemId, ENEMIES, GATES, WEAPONS};
 use pcore::req::NONE;
 use pcore::rng::{child_seed, Rng};
 use pcore::types::{CheckKind, GateKind, HKind, HMeta, ItemDef, ItemKey, ItemKind, LocId, ObjKind, Req};
@@ -31,8 +31,9 @@ fn meta_place(kind: &str, dim: &str) -> HMeta {
 pub fn single_room(ctx: &mut Ctx, id: &str, name: &str, style: PlaceStyle, seed: u32) -> PlaceResult {
     let node = hnode(ctx, id, HKind::Place, name, seed, meta_place(style.name(), id));
     let loc = ctx.loc(&format!("{id}.r0"), name, id, id);
-    let room = RoomBP { cell: 0, loc: loc.clone(), objs: vec![], far: None, elev: None };
-    let rn = hnode(ctx, &loc, HKind::Room, name, child_seed(seed, "r0"), meta_dim(id));
+    let room = RoomBP { cell: 0, loc: loc.clone(), objs: vec![], far: None, elev: None, dark: None };
+    // (the one room is the place: it has no name of its own)
+    let rn = hnode(ctx, &loc, HKind::Room, "", child_seed(seed, "r0"), meta_dim(id));
     ctx.node_mut(rn).locs.push(loc.clone());
     ctx.node_mut(node).children.push(rn);
     ctx.interiors.push(InteriorBP::new(id, name, style, 1, 1, vec![room]));
@@ -149,6 +150,24 @@ pub fn build_dungeon(ctx: &mut Ctx, id: &str, name: &str, seed: u32, payload: PI
         le.label = "Sealed until the room is cleared".into();
         sealed.insert(le.a.clone()); // the fight is on the near side of the door
     }
+    // dark passages: some open ways lead, once the light is owned, into a pitch-dark room. The
+    // room is the gate (it is dark, its doorways are plain doorways), so a dark room holds no boss
+    // and is never the way back to the entrance.
+    let mut dark_rng = Rng::new(child_seed(seed, "dark"));
+    for le in lg.edges.iter_mut() {
+        if le.gate != GateKind::Open || le.lock.is_some() || !dark_rng.chance(s.dark_passages) {
+            continue;
+        }
+        let boss = lg.assign.get(&le.b).is_some_and(|g| g.iter().any(|&g| ctx.payloads[g].kind == PayloadKind::Boss));
+        let owned = |it: &ItemId| caps.iter().chain(lg.caps_at.get(&le.b).into_iter().flatten()).any(|o| *o == *it);
+        let Some((_, spec)) = GATES.iter().find(|(it, g)| is_passage(g.gate) && owned(it)) else { continue };
+        if boss || sealed.contains(&le.b) {
+            continue;
+        }
+        le.gate = spec.gate;
+        le.req = spec.req.clone();
+        le.label = spec.label.clone();
+    }
     // dead ends: a room that holds nothing and leads nowhere is filled, or pruned (never built).
     // Only rooms behind open doors are pruned, so every lock and seal keeps the room it guards.
     // (`dungeon_rooms` is the size of the grown grid blob; what is built is what is left.)
@@ -158,6 +177,8 @@ pub fn build_dungeon(ctx: &mut Ctx, id: &str, name: &str, seed: u32, payload: PI
         rank_rooms(&mut Rng::new(child_seed(seed, "slots")), id, &lg, &held, &rules)
     };
     let pruned: HashSet<String> = ranked.iter().filter(|x| x.fill == SlotFill::Pruned).map(|x| x.node.clone()).collect();
+    // the room behind a passage gate is the dark passage, lit by what opens the gate
+    let dark: HashMap<String, Req> = lg.edges.iter().filter(|e| is_passage(e.gate)).map(|e| (e.b.clone(), e.req.clone())).collect();
     let fill_of: HashMap<String, SlotFill> = ranked.iter().map(|x| (x.node.clone(), x.fill)).collect();
     ctx.slots.extend(ranked);
     lg.order.retain(|r| !pruned.contains(r));
@@ -202,16 +223,24 @@ pub fn build_dungeon(ctx: &mut Ctx, id: &str, name: &str, seed: u32, payload: PI
         let Where { f, c: cell } = where_[r];
         let got: Vec<PId> = lg.assign.get(r).unwrap().clone();
         let is_boss = got.iter().any(|&g| ctx.payloads[g].kind == PayloadKind::Boss);
+        // only a room that is something has a name: the way in, the boss's lair, the room that holds
+        // the dungeon's treasure, a dark passage. The rest are rooms of the dungeon, on their floor.
+        let treasure = tool.as_ref().is_some_and(|t| got.iter().any(|&g| ctx.payloads[g].provides.contains(t)));
         let rname = if i == 0 {
-            "Entrance hall".to_owned()
+            "Entrance hall"
         } else if is_boss {
-            "Boss lair".to_owned()
+            "Boss lair"
+        } else if treasure {
+            "Treasure vault"
+        } else if dark.contains_key(r) {
+            "Dark passage"
         } else {
-            format!("Chamber {i}")
+            ""
         };
         let floor_part = if nf > 1 { format!(" {}", floor_name(f)) } else { String::new() };
-        let loc = ctx.loc(r, &format!("{name}{floor_part}: {rname}"), r, &dim_of(f));
-        let mut room = RoomBP { cell, loc: loc.clone(), objs: vec![], far: None, elev: None };
+        let lname = if rname.is_empty() { format!("{name}{floor_part}") } else { format!("{name}{floor_part}: {rname}") };
+        let loc = ctx.loc(r, &lname, r, &dim_of(f));
+        let mut room = RoomBP { cell, loc: loc.clone(), objs: vec![], far: None, elev: None, dark: dark.get(r).cloned() };
         for &g in &got {
             let (it, gkind) = (ctx.payloads[g].provides[0].clone(), ctx.payloads[g].kind);
             let boss = gkind == PayloadKind::Boss;
@@ -244,7 +273,7 @@ pub fn build_dungeon(ctx: &mut Ctx, id: &str, name: &str, seed: u32, payload: PI
             }
             _ => {}
         }
-        let hname = if nf > 1 { format!("{}: {rname}", floor_name(f)) } else { rname };
+        let hname = if nf > 1 && !rname.is_empty() { format!("{}: {rname}", floor_name(f)) } else { rname.to_owned() };
         let meta = HMeta { dim: Some(dim_of(f)), tier: lg.tier.get(r).copied(), ..Default::default() };
         let rn = hnode(ctx, r, HKind::Room, &hname, child_seed(seed, r), meta);
         ctx.node_mut(rn).locs.push(loc);
@@ -312,9 +341,22 @@ pub fn build_dungeon(ctx: &mut Ctx, id: &str, name: &str, seed: u32, payload: PI
     }
     // optional loops: unused room adjacencies on one floor become shortcut candidates, verified later
     // (only between rooms on the same side of every locked door, so key logic is untouched)
+    // (nor between rooms behind different dark rooms: a dark room and all behind it are only
+    // reached through the one way in that asks for its light)
+    let parent: HashMap<&str, &str> = lg.edges.iter().map(|e| (e.b.as_str(), e.a.as_str())).collect();
+    let dark_line = |r: &str| -> Vec<String> {
+        let (mut r, mut line) = (r, Vec::new());
+        loop {
+            if dark.contains_key(r) {
+                line.push(r.to_owned());
+            }
+            let Some(&p) = parent.get(r) else { return line };
+            r = p;
+        }
+    };
     for (a, b) in &lg.unused {
         let (wa, wb) = (where_[a], where_[b]);
-        if wa.f == wb.f && lg.lock_depth.get(a) == lg.lock_depth.get(b) {
+        if wa.f == wb.f && lg.lock_depth.get(a) == lg.lock_depth.get(b) && dark_line(a) == dark_line(b) {
             floors[wa.f].loops.get_or_insert_with(Vec::new).push((room_idx[a], room_idx[b]));
         }
     }

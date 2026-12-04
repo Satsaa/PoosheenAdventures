@@ -91,9 +91,9 @@ pub(crate) fn on_portal(lay: &Layout, ctx: &mut Ctx, region: RegionId, p: PId) -
         let u = under_biome(above.unwrap().0).unwrap();
         let mut name = u.name.to_owned();
         let mut used = lay.used_names.borrow_mut();
-        let mut k = 2;
+        let mut k = 0;
         while used.contains(&name) {
-            name = if k == 2 { format!("Deep {}", u.name) } else { format!("{} {k}", u.name) };
+            name = if k == 0 { format!("Deep {}", u.name) } else { content::qualified(u.name, k - 1) };
             k += 1;
         }
         used.insert(name.clone());

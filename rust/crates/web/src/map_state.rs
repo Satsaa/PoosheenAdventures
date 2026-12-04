@@ -34,6 +34,8 @@ pub struct MapState {
     pub hidden: IndexSet<String>,
     /// object ids drawn in their "done" look
     pub done: IndexSet<String>,
+    /// dark chambers (dimension, room) whose light is not owned: drawn pitch black
+    pub unlit: IndexSet<(String, usize)>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]

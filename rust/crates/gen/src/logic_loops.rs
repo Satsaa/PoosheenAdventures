@@ -5,7 +5,7 @@ use content::ItemId;
 use pcore::types::PlaceStyle;
 use indexmap::{IndexMap, IndexSet};
 use std::collections::{HashMap, HashSet};
-use content::gate;
+use content::{gate, is_passage};
 use pcore::req::{any, has, NONE};
 use pcore::rng::Rng;
 use pcore::solver::{solve, SolveOpts};
@@ -51,7 +51,13 @@ pub fn add_loops(ctx: &mut Ctx, rng: &mut Rng, locs: &mut Vec<Loc>, over: usize)
                 }
                 let g = gate(rng.pick(&pool)).unwrap();
                 let (aid, bid) = (ctx.region(a).id.clone(), ctx.region(b).id.clone());
-                if ctx.stacks[si].kind != DimKind::Sky && !ctx.region(a).barren && !ctx.region(b).barren && rng.chance(s.tunnels) {
+                let dug = s.tunnels > 0.0 && ctx.stacks[si].kind != DimKind::Sky && !ctx.region(a).barren && !ctx.region(b).barren;
+                // a dark passage is a tunnel or nothing (see `GateKindDef::passage`)
+                let passage = is_passage(g.gate);
+                if passage && !dug {
+                    continue;
+                }
+                if dug && (passage || rng.chance(s.tunnels)) {
                     // the shortcut is a cave under the border
                     tunnel(ctx, rng, a, b, g);
                     // its rooms are zones of the graph too, or nothing could be reached through them

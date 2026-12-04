@@ -132,9 +132,9 @@ pub(crate) fn bank_themes(gw: usize, taken: &mut HashSet<String>, whole: &Partit
                 "north"
             };
             let mut name = format!("{}, {side} bank", t.name);
-            let mut k = 2;
+            let mut k = 0;
             while taken.contains(&name) {
-                name = format!("{}, {side} bank {k}", t.name);
+                name = format!("{}, {}", t.name, content::qualified(&format!("{side} bank"), k).to_lowercase());
                 k += 1;
             }
             taken.insert(name.clone());
@@ -143,10 +143,14 @@ pub(crate) fn bank_themes(gw: usize, taken: &mut HashSet<String>, whole: &Partit
         .collect()
 }
 
-/// `names[k % n] + (k >= n ? ' ' + (1 + floor(k / n)) : '')`
+/// `names[k % n]`, told apart by a qualifier from the second round on (`content::qualified`)
 pub(crate) fn nth_name(names: &[&str], k: usize) -> String {
     let n = names.len();
-    names[k % n].to_owned() + &if k >= n { format!(" {}", 1 + k / n) } else { String::new() }
+    if k < n {
+        names[k].to_owned()
+    } else {
+        content::qualified(names[k % n], k / n - 1)
+    }
 }
 
 /// The logic graph as the TS object `graph` reads at this moment: its `locs` were copied when it
@@ -229,7 +233,7 @@ pub(crate) fn build_blueprint_on(seed: u32, terrain_seed: u32, s: &GenSettings, 
                 names
                     .iter()
                     .find(|n| !used_names.contains(**n) && !geo_names.contains(**n))
-                    .map_or_else(|| format!("{} {}", names[0], r + 1), |n| n.to_string())
+                    .map_or_else(|| (0..).map(|k| content::qualified(names[0], k)).find(|n| !used_names.contains(n)).unwrap(), |n| n.to_string())
             });
             used_names.insert(name.clone());
             Theme { biome: id, elev: mean_level(&t.levels, &t.part.regions[r]), name, color: biome.color.into() }

@@ -99,13 +99,14 @@ impl TreeTab {
                 .a("class", "pa-tname")
                 .a("type", "button")
                 .flag("disabled", target.is_none())
-                .ao("title", target.as_ref().map(|_| format!("Show {} on the map", n.name)))
+                .ao("title", target.as_ref().map(|_| if n.name.is_empty() { "Show on the map".to_owned() } else { format!("Show {} on the map", n.name) }))
                 .on("click", move |_| {
                     if let Some(t) = &t2 {
                         cb.focus_loc(t);
                     }
                 })
-                .k(if n.name.is_empty() { "(unnamed)" } else { n.name.as_str() })
+                // (an ordinary room has no name: its kind says what it is)
+                .k(n.name.as_str())
                 .ko((!sub2.is_empty()).then(|| h("span").a("class", "pa-tsub").k(&sub2))))
             .ko((fresh && n.kind != HKind::Game && n.kind != HKind::World).then(|| h("span").a("class", "pa-tag is-fresh").a("title", "Became reachable in this sphere").k("new")))
             .el();

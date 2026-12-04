@@ -14,6 +14,7 @@ fn doors_face_their_neighbour_across_solid_masonry_on_the_shared_plan() {
             objs: vec![],
             far: None,
             elev: None,
+            dark: None,
         })
         .collect();
     let mut bp = InteriorBP::new("hall", "Hall", PlaceStyle::Dungeon, 3, 3, rooms);

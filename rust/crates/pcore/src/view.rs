@@ -3,7 +3,7 @@
 
 use crate::record::Record;
 use crate::req::{eval_req, Caps};
-use crate::types::{GateKind, ItemKey, LocId, Phase, Req, World};
+use crate::types::{DimId, GateKind, ItemKey, LocId, Phase, Req, World};
 use canon::{Canon, CV};
 use indexmap::IndexSet;
 use std::collections::HashSet;
@@ -46,6 +46,18 @@ pub struct WorldState {
     pub npc_stage: Record<f64>,
     /** items picked up in exactly this sphere */
     pub gained: Vec<ItemKey>,
+    /**
+     * The dark chambers (dimension, room index) whose light is not owned yet: drawn pitch black,
+     * and nothing in them is shown. (Derived from the world, so dumps leave it out.)
+     */
+    pub unlit: IndexSet<(DimId, usize)>,
+}
+
+impl WorldState {
+    /// Tile (x, y) of `dim` is in a chamber still too dark to see.
+    pub fn unlit_at(&self, dim: &crate::types::Dimension, x: f64, y: f64) -> bool {
+        dim.dark_xy(x, y).is_some_and(|d| self.unlit.contains(&(dim.id.clone(), d.room)))
+    }
 }
 
 fn set_cv(s: &IndexSet<String>) -> CV {
@@ -138,7 +150,16 @@ pub fn state_at(world: &World, k: f64, hours: f64) -> WorldState {
             }
         }
     }
-    // night creatures, moonlit chests, day-time stalls
+    // dark chambers: until their light is owned, nothing in them can be seen
+    let mut unlit: IndexSet<(DimId, usize)> = IndexSet::new();
+    for d in &world.dims {
+        for dr in d.dark.iter().flatten() {
+            if !eval_req(&dr.lit_by, &caps, &world.items) {
+                unlit.insert((d.id.clone(), dr.room));
+            }
+        }
+    }
+    // night creatures, moonlit chests, day-time stalls, whatever stands in the dark
     for d in &world.dims {
         for o in &d.objects {
             if d.wall_door(o).is_some()
@@ -146,7 +167,8 @@ pub fn state_at(world: &World, k: f64, hours: f64) -> WorldState {
                 && o.req.as_ref().is_none_or(|req| eval_now(req, &caps, world, Some(phase))) {
                 done.insert(o.id.clone());
             }
-            if o.phase.is_some_and(|p| p != phase) {
+            let dark = || d.dark_xy(o.x, o.y).is_some_and(|dr| unlit.contains(&(d.id.clone(), dr.room)));
+            if o.phase.is_some_and(|p| p != phase) || dark() {
                 hidden.insert(o.id.clone());
             }
         }
@@ -163,5 +185,6 @@ pub fn state_at(world: &World, k: f64, hours: f64) -> WorldState {
         hidden,
         npc_stage,
         gained: sp.map(|s| s.collected.iter().map(|c| c.item.clone()).collect()).unwrap_or_default(),
+        unlit,
     }
 }

@@ -189,14 +189,25 @@ const fn light(dy: f64, dz: f64, r: f64, c: Rgb, pulse: f64) -> GateLight {
 pub struct GateKindDef {
     pub color: &'static str,
     pub light: Option<GateLight>,
+    /// The gate is the passage itself, not a thing standing in it: a whole chamber that is pitch
+    /// dark until the player owns what it asks for. Nothing is drawn in its doorways; the chamber
+    /// behind them is dark (`Dimension::dark`), and only a chamber can be one, so the generator
+    /// builds it as a room of a dungeon or a cave (never a door, a border gap or an alcove).
+    #[canon(flag)]
+    pub passage: bool,
 }
 
 const fn pin(color: &'static str) -> GateKindDef {
-    GateKindDef { color, light: None }
+    GateKindDef { color, light: None, passage: false }
 }
 
 const fn lit(color: &'static str, light: GateLight) -> GateKindDef {
-    GateKindDef { color, light: Some(light) }
+    GateKindDef { color, light: Some(light), passage: false }
+}
+
+/// A gate that is a stretch of dark passage.
+const fn dark(color: &'static str) -> GateKindDef {
+    GateKindDef { color, light: None, passage: true }
 }
 
 /// Per gate kind, in the TS's key order (`shore` and `dock` have no entry).
@@ -206,7 +217,7 @@ pub static GATE_KINDS: &[(GateKind, GateKindDef)] = &[
     (GateKind::Cracked, pin("#c7b8a0")),
     (GateKind::Water, lit("#59c3ff", light(0.0, 0.2, 1.6, [0.3, 0.8, 1.1], 1.0))),
     (GateKind::Chasm, pin("#6d5a8c")),
-    (GateKind::Dark, lit("#7c5cc4", light(0.3, 0.4, 1.8, [0.5, 0.2, 1.0], 1.0))),
+    (GateKind::Dark, dark("#7c5cc4")),
     (GateKind::Eye, lit("#ffcf4a", light(0.4, 0.4, 2.2, [1.5, 0.6, 0.15], 1.5))),
     (GateKind::Locked, pin("#ffb84a")),
     (GateKind::Bossdoor, pin("#ff4a5e")),
@@ -225,4 +236,9 @@ pub static GATE_KINDS: &[(GateKind, GateKindDef)] = &[
 /// `GATE_KINDS[kind]`
 pub fn gate_kind(kind: GateKind) -> Option<&'static GateKindDef> {
     GATE_KINDS.iter().find(|(k, _)| *k == kind).map(|(_, d)| d)
+}
+
+/// The gate of this kind is a dark passage (see [`GateKindDef::passage`]).
+pub fn is_passage(kind: GateKind) -> bool {
+    gate_kind(kind).is_some_and(|d| d.passage)
 }

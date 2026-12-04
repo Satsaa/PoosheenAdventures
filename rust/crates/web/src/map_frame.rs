@@ -158,7 +158,9 @@ impl Inner {
             let fresh = &st.state.fresh;
             let fogged = |i: usize| reach && owner[i] >= 0 && zf.is_some_and(|f| f.get(owner[i] as usize) == Some(&1));
             let fr = |i: usize| !fresh.is_empty() && owner[i] >= 0 && fresh.contains(&d.zone_loc[owner[i] as usize]);
-            lit.set_mask(d, DimMetaIn { ve: &m.ve, void_elev: m.void_elev }, &fogged, &fr);
+            let unlit = &st.state.unlit;
+            let dark = |i: usize| !unlit.is_empty() && d.dark_at(i).is_some_and(|dr| unlit.contains(&(d.id.clone(), dr.room)));
+            lit.set_mask(d, DimMetaIn { ve: &m.ve, void_elev: m.void_elev }, &fogged, &fr, &dark);
         }
         // objects near the view, with fades; characters become actors
         let s = st.cam.s;

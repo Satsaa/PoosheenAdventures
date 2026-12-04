@@ -4,6 +4,7 @@
 
 pub mod app;
 pub mod app_controls;
+pub mod app_dark;
 pub mod app_moves;
 pub mod bake_ahead;
 pub mod chunk_worker;

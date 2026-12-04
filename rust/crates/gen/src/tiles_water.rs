@@ -143,6 +143,8 @@ pub(crate) fn add_rivers(bp: &mut Blueprint, st: &mut ST, problems: &mut Vec<Str
             }
         }
     }
+    // (names already given to a stretch of water: a second one is told apart by a qualifier)
+    let mut water_names: HashSet<String> = HashSet::new();
     for k in order {
         let sg = &segs[k];
         let all: Vec<usize> = tiles_of[k].iter().copied().filter(|&i| st.bridge[i] == 0).collect();
@@ -164,19 +166,20 @@ pub(crate) fn add_rivers(bp: &mut Blueprint, st: &mut ST, problems: &mut Vec<Str
         let course = if stretches == 1.0 {
             String::new()
         } else {
-            format!(", {} course", if sg.seg == 0.0 { "upper" } else if sg.seg == stretches - 1.0 { "lower" } else { "middle" })
+            format!("{} course", if sg.seg == 0.0 { "upper" } else if sg.seg == stretches - 1.0 { "lower" } else { "middle" })
         };
         let lake = physical && bp.ctx.landscape.as_ref().is_some_and(|t| all.iter().filter(|&&i| t.water[i] == crate::landscape::LAKE).count() * 2 > all.len());
         let biome = if lake { BiomeId::Lake } else { BiomeId::River };
         let base = if lake { "Lake" } else { rivers[sg.river % rivers.len()] };
         let seg_s = sg.seg.to_string();
-        let name = if lake {
-            format!("Lake {}", k + 1)
-        } else if stretches > 3.0 && sg.seg > 0.0 && sg.seg < stretches - 1.0 {
-            format!("{base}{course} {seg_s}")
-        } else {
-            format!("{base}{course}")
+        let named = |q: Option<usize>| match (q, course.is_empty()) {
+            (None, true) => base.to_owned(),
+            (None, false) => format!("{base}, {course}"),
+            (Some(q), true) => content::qualified(base, q),
+            (Some(q), false) => format!("{base}, {}", content::qualified(&course, q).to_lowercase()),
         };
+        let name = std::iter::once(None).chain((0..).map(Some)).map(named).find(|n| !water_names.contains(n)).unwrap();
+        water_names.insert(name.clone());
         let id = format!("{dim_id}.rv{}.{seg_s}", sg.river);
         let mid = all[all.len() >> 1];
         let ctx = &mut bp.ctx;
