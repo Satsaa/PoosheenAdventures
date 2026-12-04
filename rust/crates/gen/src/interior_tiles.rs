@@ -93,7 +93,7 @@ impl Build<'_> {
     pub(crate) fn at(&self, x: i64, y: i64) -> usize {
         (y * self.w + x) as usize
     }
-    fn floor(&mut self, i: usize, e: f64) {
+    pub(crate) fn floor(&mut self, i: usize, e: f64) {
         self.dim.ground[i] = self.st.floor;
         self.dim.elev[i] = e as i8;
         self.dim.solid[i] = 0;
@@ -395,6 +395,12 @@ fn realise_rooms(bp: &InteriorBP, seed: u32, logic: &RoomLogic, banned: &[Vec<Mo
         exits.insert(x.edge_id.clone(), at);
     }
 
+    // 4a. a sealed grotto's niches, in the walls of its hollow
+    for (k, n) in bp.niches.iter().enumerate() {
+        let e = b.elev_of(bp.entry_room);
+        crate::grottos::cut_niche(&mut b, &rects[bp.entry_room], k, n, e, &mut anchors, &mut barriers);
+    }
+
     // 4b. Floor-changing doors use an available threshold in the same planned cell on both storeys.
     for sb in stairs {
         let cell = bp.rooms[sb.room].cell;
@@ -483,7 +489,7 @@ fn realise_rooms(bp: &InteriorBP, seed: u32, logic: &RoomLogic, banned: &[Vec<Mo
             for y in y0..=y1 {
                 for x in r.x0..=r.x1 {
                     let i = b.at(x, y);
-                    if b.dim.solid[i] == 0 {
+                    if b.dim.solid[i] == 0 && !barriers.contains_key(&i) {
                         anchors.insert(i, loc.clone());
                         b.taken.insert(i as i64);
                         return;

@@ -36,6 +36,10 @@ pub static GROTTOS: &[Grotto] = &[
     Grotto { id: "heart", name: "Hidden Grotto", chest: Some(ItemId::Heart), weight: 1.0, costly: true, ..G },
 ];
 
+/// The name of a grotto that holds a gated alcove, sealed in a notch of its back wall: one the rim
+/// of its region above had no room for (`gen::grottos::sink_pocket`).
+pub const SEALED_GROTTO: &str = "Sealed Grotto";
+
 /// What the grotto's hermit has heard.
 pub static GOSSIP_LINES: &[&str] = &[
     "Quiet up there? Down here you hear everything the roots hear.",

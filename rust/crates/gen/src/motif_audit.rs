@@ -117,8 +117,9 @@ pub fn audit(w: &World) -> Audit {
             let free = moves(&|mv| mv.def().needs.is_none());
             let walking: Vec<Reach> = Vec::new();
             let name = format!("{} in {} ({})", motif.name(), region.name, d.name);
+            // what a gate shuts off (a sealed grotto's niche) is the logic's to open, not the motif's
             for &s in &starts {
-                let got = flood(d, ri, &[s], &usable, &gates);
+                let got = flood(d, ri, &[s], &usable, &HashSet::new());
                 if !floor.is_subset(&got) {
                     out.problems.push(format!("{name}: floor out of reach from a way in"));
                     break;

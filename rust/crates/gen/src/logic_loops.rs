@@ -157,7 +157,7 @@ pub fn add_loops(ctx: &mut Ctx, rng: &mut Rng, locs: &mut Vec<Loc>, over: usize)
 }
 
 /// Append the zones made since `locs` was taken from `ctx.locs` (placed later, by the tile pass).
-fn add_new_locs(ctx: &Ctx, locs: &mut Vec<Loc>) {
+pub(crate) fn add_new_locs(ctx: &Ctx, locs: &mut Vec<Loc>) {
     let have: HashSet<&str> = locs.iter().map(|l| l.id.as_str()).collect();
     let new: Vec<Loc> = ctx.locs.iter().filter(|(id, _)| !have.contains(id.as_str())).map(|(id, l)| Loc { id: id.clone(), name: l.name.clone(), hnode: l.hnode.clone(), dim: l.dim.clone(), x: 0.0, y: 0.0 }).collect();
     locs.extend(new);

@@ -97,15 +97,18 @@ pub(crate) fn cliff_mouth(st: &mut ST, r: usize, pts: &[Pt]) -> Option<Pt> {
     Some(b)
 }
 
-/// An alcove set into the rim: the chest takes a rim tile whose other three sides stay solid,
-/// and the gate stands on the open ground in front of it. Used when a region is too full for a
-/// free-standing alcove.
-pub(crate) fn rim_alcove(st: &mut ST, r: usize, f: &Feature) -> bool {
+/// An alcove in the region's own walls: the chest stands at the tip of a dead end the ground
+/// already has, or takes a rim tile whose other three sides stay solid (a notch cut in the
+/// region's rock, cliff or hedge), and the gate stands on the open ground in front of it, shutting
+/// it. A dead end goes first, then the notch furthest from what is already placed. `false`: none fits.
+pub(crate) fn rim_alcove(st: &mut ST, r: usize, f: &Feature, pts: &mut Vec<Pt>) -> bool {
     let Feature::Pocket { edge_id, gate, req, label, loc, obj } = f else { unreachable!() };
     let (w, h) = (st.w as i64, st.h as i64);
     // how many tiles a face runs down a step of dL px
     let pat = field_of(&st.dim).pat;
     let run = |d_l: f64| (pat.deepest(d_l) / 16.0).ceil() as i64;
+    let mut best: Option<(i64, i64, i64)> = None;
+    let mut best_d = -1.0;
     for gi in 0..st.interior[r].len() {
         let g = st.interior[r][gi] as i64;
         if st.reserved[g as usize] != 0 || st.dim.solid[g as usize] != 0 {
@@ -117,14 +120,25 @@ pub(crate) fn rim_alcove(st: &mut ST, r: usize, f: &Feature) -> bool {
             let c = g + d;
             let wall = |st: &ST, i: i64| get(&st.dim.solid, i) == Some(1) && !truthy(&st.river, i);
             let open = |st: &ST, i: i64| !truthy(&st.dim.solid, i) && !(i >= 0 && st.barriers.contains_key(&(i as usize)));
-            // the chest tile: this region's rim, walled on its three other sides
-            if get(&st.owner, c) != Some(r as i16) || !truthy(&st.border, c) || !wall(st, c) || truthy(&st.reserved, c) {
+            // the chest tile: the open tip of a dead end of this region's ground, or this region's rim;
+            // walled on its three other sides either way
+            let tip = get(&st.owner, c) == Some(r as i16) && open(st, c) && !truthy(&st.reserved, c) && st.dim.elev[c as usize] == st.dim.elev[g as usize];
+            if !tip && (get(&st.owner, c) != Some(r as i16) || !truthy(&st.border, c) || !wall(st, c) || truthy(&st.reserved, c)) {
                 continue;
             }
             if !wall(st, c + d) || !wall(st, c + side) || !wall(st, c - side) {
                 continue;
             }
             let (cu, gu) = (c as usize, g as usize);
+            let dist = far_from(pts, c % w, c / w) + if tip { 1e6 } else { 0.0 };
+            if tip {
+                // (a dead end the ground already has: nothing is cut, so only its mouth is asked)
+                if level_at(&st.dim, cu) && open(st, g - d) && [side, -side].iter().all(|&s| wall(st, g + s)) && dist > best_d {
+                    best_d = dist;
+                    best = Some((g, dx, dy));
+                }
+                continue;
+            }
             // the chest stands on level ground: try the alcove's floor, and leave it if a face would run under the chest
             if st.terrain.as_ref().is_some_and(|bed| bed[cu] != st.dim.elev[gu]) {continue;}
             if st.terrain.as_ref().is_some_and(|field| field[cu] != field[gu]) { continue; }
@@ -164,38 +178,48 @@ pub(crate) fn rim_alcove(st: &mut ST, r: usize, f: &Feature) -> bool {
             }) {
                 continue;
             }
-            st.dim.solid[cu] = 0;
-            st.dim.deco[cu] = 0;
-            st.dim.ground[cu] = st.dim.ground[gu];
-            st.dim.elev[cu] = st.dim.elev[gu];
-            st.reserved[cu] = 1;
-            st.reserved[gu] = 1;
-            st.barriers.insert(gu, edge_id.clone());
-            st.anchors.insert(cu, loc.clone());
-            if *gate == GateKind::Water {
-                st.dim.ground[gu] = T::WATER;
+            if dist > best_d {
+                best_d = dist;
+                best = Some((g, dx, dy));
             }
-            let dir = if dy < 0 {
-                Dir::N
-            } else if dy > 0 {
-                Dir::S
-            } else if dx > 0 {
-                Dir::E
-            } else {
-                Dir::W
-            };
-            let mut o = map_obj(format!("g.{edge_id}"), ObjKind::Gate, (g % w) as usize, (g / w) as usize, label.clone());
-            o.gate = Some(*gate);
-            o.req = Some(req.clone());
-            o.edge_id = Some(edge_id.clone());
-            o.dir = Some(dir);
-            st.dim.objects.push(o);
-            st.dim.objects.push(place(obj, (c % w) as usize, (c / w) as usize));
-            st.mouths[r].push((g - d) as usize);
-            return true;
         }
     }
-    false
+    let Some((g, dx, dy)) = best else { return false };
+    let d = dy * w + dx;
+    let c = g + d;
+    let (cu, gu) = (c as usize, g as usize);
+    pts.push((c % w, c / w));
+    if st.dim.solid[cu] != 0 {
+        st.dim.solid[cu] = 0;
+        st.dim.deco[cu] = 0;
+        st.dim.ground[cu] = st.dim.ground[gu];
+        st.dim.elev[cu] = st.dim.elev[gu];
+    }
+    st.reserved[cu] = 1;
+    st.reserved[gu] = 1;
+    st.barriers.insert(gu, edge_id.clone());
+    st.anchors.insert(cu, loc.clone());
+    if *gate == GateKind::Water {
+        st.dim.ground[gu] = T::WATER;
+    }
+    let dir = if dy < 0 {
+        Dir::N
+    } else if dy > 0 {
+        Dir::S
+    } else if dx > 0 {
+        Dir::E
+    } else {
+        Dir::W
+    };
+    let mut o = map_obj(format!("g.{edge_id}"), ObjKind::Gate, (g % w) as usize, (g / w) as usize, label.clone());
+    o.gate = Some(*gate);
+    o.req = Some(req.clone());
+    o.edge_id = Some(edge_id.clone());
+    o.dir = Some(dir);
+    st.dim.objects.push(o);
+    st.dim.objects.push(place(obj, (c % w) as usize, (c / w) as usize));
+    st.mouths[r].push((g - d) as usize);
+    true
 }
 
 /// A pier: a plank walk from open ground through the coastal rim and two tiles out over the sea.

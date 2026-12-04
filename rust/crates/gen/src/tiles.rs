@@ -123,6 +123,12 @@ pub(crate) fn realise_placement(bp: &mut Blueprint, seed: u32, placement: u32, c
     let sea = SeaOpts { boat: bp.plan.tools.iter().any(|t| t == ItemId::Boat), ferries: s0.ferries, outcrops: s0.outcrops };
     let mut doors = place_features(&mut bp.ctx, &mut sts, &mut |ctx, e| drop_edge(ctx, tree, e, &mut dropped), &sea);
     trace("features", || features_cv(&bp.ctx, &sts, &doors));
+    // an alcove sunk into a grotto (`grottos::sink_pocket`) moved its zone underground and dug the
+    // grotto's own: the graph's zones follow
+    for l in &mut bp.graph_locs {
+        if let Some(info) = bp.ctx.locs.get(&l.id) { l.dim.clone_from(&info.dim); }
+    }
+    crate::logic_loops::add_new_locs(&bp.ctx, &mut bp.graph_locs);
     for st in &sts {
         problems.extend(st.problems.iter().cloned());
     }

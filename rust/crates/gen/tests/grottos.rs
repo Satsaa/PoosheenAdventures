@@ -1,7 +1,8 @@
 //! Grottos: a hole in the ground of the overworld or the underworld drops one way into a small
 //! natural hollow that holds something; the only way back out is a pedestal standing free in the
 //! middle of the floor, which rises one way to the hole (no door in any wall); the solver reaches
-//! what it holds; with the setting at 0 there are none.
+//! what it holds; with the setting at 0 there are none but the sealed ones a gated alcove sank
+//! into, where its region's walls had no room for it (tests/alcoves.rs).
 use canon::serde_json::{json, Value};
 use pcore::types::{DimKind, ObjKind, World};
 
@@ -60,11 +61,14 @@ fn every_grotto_holds_something_and_leads_back_out() {
             assert!(!inside.ground.contains(&content::T::PATH), "{seed}: {} has a doorway cut", inside.name);
             // a simple hollow: no chasm of launch flowers, no pool, no pit
             let wet = [content::T::CHASM, content::T::WATER, content::T::DEEP, content::T::LAVA];
-            assert!(!inside.ground.iter().any(|g| wet.contains(g)), "{seed}: {} is not a plain hollow", inside.name);
-            // it holds something, and the player gets it
-            let room = &e.b;
-            let checks: Vec<_> = w.graph.checks.iter().filter(|c| &c.loc == room).collect();
-            let held = !checks.is_empty() || w.graph.sources.iter().any(|s| &s.loc == room) || w.npcs.iter().any(|n| n.stages.iter().any(|s| &s.loc == room));
+            // (a sealed niche's water gate stands in water of its own)
+            let gates: Vec<usize> = inside.objects.iter().filter(|o| o.kind == ObjKind::Gate).map(|o| o.y as usize * inside.w + o.x as usize).collect();
+            let wet_at = |i: usize| wet.contains(&inside.ground[i]) && !gates.contains(&i);
+            assert!(!(0..inside.ground.len()).any(wet_at), "{seed}: {} is not a plain hollow", inside.name);
+            // it holds something (in the hollow, or in a sealed one's niche), and the player gets it
+            let here = |l: &str| w.graph.locs.iter().any(|x| x.id == l && x.dim == inside.id);
+            let checks: Vec<_> = w.graph.checks.iter().filter(|c| here(&c.loc)).collect();
+            let held = !checks.is_empty() || w.graph.sources.iter().any(|s| here(&s.loc)) || w.npcs.iter().any(|n| n.stages.iter().any(|s| here(&s.loc)));
             assert!(held, "{seed}: {} holds nothing", inside.name);
             for c in checks {
                 assert!(w.solution.check_sphere.get(&c.id).is_some(), "{seed}: {} out of reach", c.label);
@@ -78,6 +82,7 @@ fn every_grotto_holds_something_and_leads_back_out() {
 fn no_grottos_when_the_setting_is_off() {
     for i in 0..6 {
         let w = world(&format!("grotto{i}"), &json!({ "grottos": 0.0 }));
-        assert!(holes(&w).is_empty(), "grotto{i}");
+        let dug: Vec<_> = holes(&w).into_iter().map(|(_, _, ii)| w.dims[ii].name.clone()).filter(|n| n != content::SEALED_GROTTO).collect();
+        assert!(dug.is_empty(), "grotto{i}: {dug:?}");
     }
 }
