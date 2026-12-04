@@ -401,6 +401,37 @@ pub(crate) fn paint_chasm(d: &mut Dimension, tiles: &[usize], plan: &Chasm) {
     }
 }
 
+/// The plan counts everything around the abyss as one bank, but its box may hold rock, a cliff or
+/// another region, and the floor beyond it may lead nowhere. The open floor of the region the
+/// chamber stands in (`at`, the chamber's middle) must hold together without the abyss and the
+/// islands: a bank the abyss cuts off would be a pocket a flower lands in and nothing leads out of.
+fn banks_hold_together(d: &Dimension, tiles: &[usize], plan: &Chasm, at: usize) -> bool {
+    let n = d.w * d.h;
+    let mut carved = vec![false; n];
+    for (&i, &land) in tiles.iter().zip(&plan.cells) {
+        carved[i] = land < 0 || land >= plan.banks;
+    }
+    let flood = |from: usize, open: &dyn Fn(usize) -> bool| {
+        let mut seen = vec![false; n];
+        seen[from] = true;
+        let mut todo = vec![from];
+        while let Some(i) = todo.pop() {
+            for j in around(d.w, d.h, i) {
+                if !seen[j] && open(j) {
+                    seen[j] = true;
+                    todo.push(j);
+                }
+            }
+        }
+        seen
+    };
+    let floor = |i: usize| d.solid[i] == 0 && d.region[i] == d.region[at];
+    let before = flood(at, &floor);
+    let Some(start) = (0..n).find(|&i| before[i] && !carved[i]) else { return false };
+    let after = flood(start, &|i| floor(i) && !carved[i]);
+    (0..n).all(|i| !before[i] || carved[i] || after[i])
+}
+
 pub(crate) fn seed_underworld(st: &mut ST) {
     let d = &mut st.dim;
     let used: HashSet<_> = d.objects.iter().map(|o| o.y as usize * d.w + o.x as usize).collect();
@@ -457,10 +488,37 @@ pub(crate) fn seed_underworld(st: &mut ST) {
                     continue;
                 }
                 if let Some(plan) = chasm_layout(w, h, true, &free, &mut st.rng) {
+                    if !banks_hold_together(d, &tiles, &plan, c) {
+                        continue;
+                    }
                     paint_chasm(d, &tiles, &plan);
                     break 'sizes;
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tile_util::new_dim;
+    use pcore::types::DimKind;
+
+    #[test]
+    fn an_abyss_may_not_cut_the_floor_of_its_region_apart() {
+        // open floor 10 by 6; the plan covers all of it
+        let (w, h) = (10, 6);
+        let mut d = new_dim("u", "u", DimKind::Underworld, w, h, w, h, None);
+        d.solid.fill(0);
+        d.region.fill(0);
+        let tiles: Vec<usize> = (0..w * h).collect();
+        let plan = |gap: &dyn Fn(usize) -> bool| Chasm { cells: (0..w * h).map(|i| if gap(i) { -1 } else { 0 }).collect(), banks: 1, flowers: vec![] };
+        // an abyss across the whole height leaves two banks apart
+        assert!(!banks_hold_together(&d, &tiles, &plan(&|i| i % w == 5), 0));
+        // one that stops short of the top row leaves one bank
+        assert!(banks_hold_together(&d, &tiles, &plan(&|i| i % w == 5 && i / w > 0), 0));
+        // a floor pocket inside the abyss is cut off
+        assert!(!banks_hold_together(&d, &tiles, &plan(&|i| (3..=7).contains(&(i % w)) && (1..=4).contains(&(i / w)) && i != 2 * w + 5), 0));
     }
 }
