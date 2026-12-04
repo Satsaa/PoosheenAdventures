@@ -19,6 +19,7 @@ mod motif_puzzles;
 mod logic_places;
 pub mod npcs;
 pub mod flowers;
+pub mod grottos;
 pub mod places;
 pub mod plan;
 pub mod reach;

@@ -106,6 +106,14 @@ pub enum Feature {
     Vertical { edge_id: String, style: PlaceStyle, label: String, req: Req, other: RegionId, optional: Option<bool> },
 }
 
+impl Feature {
+    /// An entrance that stands free on the ground (a grotto's hole), not in a house front or a
+    /// cliff face: it takes a spot of its own, the way a chest does.
+    pub fn stands_free(&self) -> bool {
+        matches!(self, Feature::Entrance { style, .. } if content::entrance(*style).is_some_and(|e| e.free))
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct RegionBP {
     pub id: String,

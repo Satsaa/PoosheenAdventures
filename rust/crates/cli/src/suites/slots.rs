@@ -5,7 +5,7 @@
 use super::{fixed_num, generate, json_obj, per_seed, Log, Why};
 use indexmap::IndexSet;
 use gen::cul_de_sacs;
-use pcore::types::{DimKind, HKind, HNode};
+use pcore::types::{DimKind, HKind, HNode, ObjKind, PlaceStyle};
 use std::ops::Range;
 
 #[derive(Default)]
@@ -25,6 +25,8 @@ struct Seed {
     /// one-tile-wide passages that lead nowhere, at least `NOTABLE` long, on the outdoor maps
     sacs: f64,
     empty_sacs: f64,
+    /// holes on the outdoor maps that drop into an interior (`gen::grottos`)
+    grottos: f64,
 }
 
 /// the zones of every dungeon (one entry per dungeon) and of every region
@@ -72,7 +74,12 @@ fn one(i: usize, settings: &serde_json::Value) -> Seed {
         checks: w.graph.checks.len() as f64,
         water_dead: wet_dead.count() as f64,
         sacs: outdoors.clone().map(|d| cul_de_sacs::of_dim(d).iter().filter(|c| c.len >= cul_de_sacs::NOTABLE).count()).sum::<usize>() as f64,
-        empty_sacs: outdoors.map(|d| cul_de_sacs::empty_notable(d).len()).sum::<usize>() as f64,
+        empty_sacs: outdoors.clone().map(|d| cul_de_sacs::empty_notable(d).len()).sum::<usize>() as f64,
+        grottos: outdoors.flat_map(|d| d.objects.iter()).filter(|o| {
+            let free = o.style.as_deref().and_then(PlaceStyle::from_name).and_then(content::entrance).is_some_and(|e| e.free);
+            let inside = o.to.as_ref().is_some_and(|to| w.dims.iter().any(|d| d.id == to.dim && d.kind == DimKind::Interior));
+            o.kind == ObjKind::Entrance && free && inside
+        }).count() as f64,
     }
 }
 
@@ -98,6 +105,7 @@ pub fn run(seeds: Range<usize>, log: &mut Log) {
             t.water_dead += s.water_dead;
             t.sacs += s.sacs;
             t.empty_sacs += s.empty_sacs;
+            t.grottos += s.grottos;
             for o in s.empty_other {
                 other.add(o);
             }
@@ -125,6 +133,7 @@ pub fn run(seeds: Range<usize>, log: &mut Log) {
                 ("oneShoreWatersPerWorld", fixed_num(t.water_dead / n, 2)),
                 ("culDeSacsPerWorld", fixed_num(t.sacs / n, 2)),
                 ("emptyCulDeSacsPerWorld", fixed_num(t.empty_sacs / n, 2)),
+                ("grottosPerWorld", fixed_num(t.grottos / n, 2)),
             ])
         ));
         // every dead end holds something, in every world (the `slots` lint, counted here too)

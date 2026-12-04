@@ -231,12 +231,7 @@ pub fn fill_region_slots(ctx: &mut Ctx) {
         let Some(si) = ctx.stacks.iter().position(|st| st.id == scope) else { continue };
         let Some(idx) = ctx.stacks[si].regions.iter().position(|r| r.id == node) else { continue };
         let region = RegionId { stack: si, idx };
-        let mut zones: IndexSet<String> = IndexSet::new();
-        let mut stack = vec![ctx.region(region).hnode];
-        while let Some(h) = stack.pop() {
-            zones.extend(ctx.node(h).locs.iter().cloned());
-            stack.extend(ctx.node(h).children.iter().copied());
-        }
+        let zones = region_zones(ctx, region);
         let chest = ctx.checks.iter().any(|c| zones.contains(&c.loc));
         let parent = ctx.slots[k].parent.clone();
         // (a tunnel is a way through, not somewhere to go: the one that carries the slot's own edge
@@ -253,22 +248,39 @@ pub fn fill_region_slots(ctx: &mut Ctx) {
             _ => false,
         });
         let holds = chest || leads_on || ctx.sources.iter().any(|s| s.loc == node) || ctx.npcs.iter().any(|n| n.stages.iter().any(|s| s.loc == node));
+        // (a grotto holds what the spot has earned, in a place of its own)
+        let grotto = |ctx: &mut Ctx, earns: Option<ItemId>| crate::grottos::roll(ctx, region, "slot").is_some_and(|mut rng| crate::grottos::dig(ctx, &mut rng, region, earns).is_some());
         let fill = match cost.treasure() {
             Some(t) if !chest => {
                 let (item, what) = if t == SlotFill::Heart { (ItemId::Heart, "heart piece") } else { (ItemId::Rupees, "rupees") };
-                let c = ctx.check(&node, item, CheckKind::Chest, &format!("Chest at the end of the way ({what})"), NONE);
-                crate::regions::place(ctx, region, "grove", "Hidden nook", &[item.key()], NONE);
-                ctx.region_mut(region).feats.push(Feature::Spot { obj: ObjTpl::chest(&c) });
+                if !grotto(ctx, Some(item)) {
+                    let c = ctx.check(&node, item, CheckKind::Chest, &format!("Chest at the end of the way ({what})"), NONE);
+                    crate::regions::place(ctx, region, "grove", "Hidden nook", &[item.key()], NONE);
+                    ctx.region_mut(region).feats.push(Feature::Spot { obj: ObjTpl::chest(&c) });
+                }
                 t
             }
             _ if !holds => {
-                crate::regions::local_source(ctx, region, ItemId::Rupees);
+                if !grotto(ctx, None) {
+                    crate::regions::local_source(ctx, region, ItemId::Rupees);
+                }
                 SlotFill::Rupees
             }
             _ => SlotFill::Held,
         };
         ctx.slots[k].fill = fill;
     }
+}
+
+/// The zones a region holds: its own and those of every place in it.
+pub(crate) fn region_zones(ctx: &Ctx, region: RegionId) -> IndexSet<String> {
+    let mut zones: IndexSet<String> = IndexSet::new();
+    let mut stack = vec![ctx.region(region).hnode];
+    while let Some(h) = stack.pop() {
+        zones.extend(ctx.node(h).locs.iter().cloned());
+        stack.extend(ctx.node(h).children.iter().copied());
+    }
+    zones
 }
 
 /// The zones that are water, not places: sea, river and lake surfaces, entered only from their

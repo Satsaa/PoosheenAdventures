@@ -169,7 +169,9 @@ macro_rules! gen_settings {
                 let legacy = !obj.contains_key("tileWidth");
                 let defaults = if legacy { Some(normalize_settings(Some(value))) } else { None };
                 Ok(Self {
-                    $($field: if let Some(old) = &defaults {
+                    $($field: if let (None, Some(v)) = (obj.get($name), SettingKey::$key.archived_value()) {
+                        <$ty as FromSetting>::from_setting(v)
+                    } else if let Some(old) = &defaults {
                         if SettingKey::$key.is_terrain_extension() { old.$field }
                         else { canon::req(obj, $name, "GenSettings")? }
                     } else { canon::req(obj, $name, "GenSettings")? },)*
@@ -226,6 +228,7 @@ gen_settings! {
     Sky sky: bool = "sky", SkySize sky_size: u32 = "skySize",
     Dungeons dungeons: u32 = "dungeons", SealMedallions seal_medallions: u32 = "sealMedallions",
     LockDensity lock_density: f64 = "lockDensity", Linearity linearity: f64 = "linearity", Secrets secrets: f64 = "secrets",
+    Grottos grottos: f64 = "grottos",
     EveryToolUsed every_tool_used: bool = "everyToolUsed",
     DungeonRooms dungeon_rooms: u32 = "dungeonRooms", SmallKeys small_keys: u32 = "smallKeys",
     DungeonLoops dungeon_loops: f64 = "dungeonLoops", DungeonKeep dungeon_keep: f64 = "dungeonKeep",
@@ -246,6 +249,13 @@ impl SettingKey {
         matches!(self, TileWidth | TileHeight | Levels | Relief | North | Shelves | Ridges |
             RidgeWidth | Variation | Detail | CliffJogs | LocalTerraces | CliffClusters |
             RiverWeight | SeaWeight)
+    }
+    /// A setting added after worlds were archived without it: the value that rebuilds those worlds.
+    fn archived_value(self) -> Option<SettingValue> {
+        match self {
+            SettingKey::Grottos => Some(SettingValue::Num(0.0)),
+            _ => None,
+        }
     }
 }
 
@@ -597,5 +607,19 @@ mod terrain_settings_tests {
         assert_eq!(encoded["worldH"], 7);
         let imported = normalize_settings(Some(&saved));
         assert_eq!(imported.tile_dimensions(), migrated.tile_dimensions());
+    }
+
+    #[test]
+    fn worlds_archived_before_grottos_are_rebuilt_without_them() {
+        for legacy in [false, true] {
+            let mut saved = default_settings().to_json();
+            let fields = saved.as_object_mut().unwrap();
+            fields.remove("grottos");
+            if legacy {
+                fields.retain(|name, _| !SettingKey::from_name(name).is_some_and(SettingKey::is_terrain_extension));
+            }
+            assert_eq!(GenSettings::from_cv(&saved).unwrap().grottos, 0.0, "legacy {legacy}");
+        }
+        assert_eq!(default_settings().grottos, 0.5);
     }
 }

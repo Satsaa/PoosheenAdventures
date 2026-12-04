@@ -489,6 +489,8 @@ pub(crate) fn after_over(lay: &Layout, ctx: &mut Ctx, plan: &Plan, over: usize, 
     add_npcs(ctx, &mut Rng::new(child_seed(seed, "npc")), plan, &regions, start, built.town)?;
     // the region graph's dead ends hold something worth the walk (see `slots`)
     crate::slots::fill_region_slots(ctx);
+    // and a region with nothing to find may have a grotto
+    crate::grottos::fill_quiet_regions(ctx);
 
     let locs = ctx.locs.iter().map(|(id, l)| Loc { id: id.clone(), name: l.name.clone(), hnode: l.hnode.clone(), dim: l.dim.clone(), x: 0.0, y: 0.0 }).collect();
     Ok((start, locs))

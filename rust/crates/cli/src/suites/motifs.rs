@@ -95,7 +95,7 @@ pub fn run(seeds: Range<usize>, log: &mut Log) {
         log.line(format!("  puzzles {}", needs.iter().map(|(k, v)| format!("{k} {v}")).collect::<Vec<_>>().join(", ")));
         // the ladder on the first attempt: motifs a room failed its check with, so it took the next
         gave_way.sort_by(|_, a, _, b| b.total_cmp(a));
-        let failed: f64 = gave_way.values().sum();
+        let failed: f64 = gave_way.values().fold(0.0, |a, b| a + b);
         log.line(format!(
             "  gave way {failed} of {built} rooms ({}%): {}",
             fixed_num(100.0 * failed / built.max(1.0), 2),

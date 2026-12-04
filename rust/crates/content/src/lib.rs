@@ -6,6 +6,7 @@
 pub mod biomes;
 pub mod creatures;
 pub mod enemies;
+pub mod grottos;
 pub mod ids;
 pub mod items;
 pub mod motifs;
@@ -21,6 +22,7 @@ pub mod stairs;
 pub use biomes::*;
 pub use creatures::*;
 pub use enemies::*;
+pub use grottos::*;
 pub use ids::*;
 pub use items::*;
 pub use motifs::*;

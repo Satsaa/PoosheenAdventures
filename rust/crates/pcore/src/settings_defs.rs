@@ -97,6 +97,8 @@ pub(crate) fn setting_defs_shipped() -> Vec<SettingDef> {
         num(PriceHeart, "Economy", "Shop heart price", Int, 0.0, 999.0, 1.0, 200.0, "Above the base wallet (99) this needs the Big Wallet.", "shop cost rupees wallet"),
         num(PricePeddlerHeart, "Economy", "Peddler heart price", Int, 0.0, 999.0, 1.0, 80.0, "The travelling peddler sells one heart piece.", "shop cost rupees merchant"),
         num(MaxAttempts, "Advanced", "Generation attempts", Int, 1.0, 50.0, 1.0, 47.0, "If the tile pass cannot fit a feature, the world is regenerated from a derived seed, up to this many times.", "retry"),
+        // (last, so the random-settings suite draws every older setting as before)
+        num(Grottos, "Places", "Grottos", Float, 0.0, 1.0, 0.05, 0.5, "Chance that a quiet spot with nothing to find (a cheap dead end, a region without a check) gets a hole in the ground dropping into a one-room grotto with a small reward. 0 turns grottos off.", "holes caves filler rupees hidden"),
     ]
 }
 
