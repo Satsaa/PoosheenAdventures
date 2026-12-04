@@ -34,5 +34,6 @@ ids!(
     D {
         NONE: 0, TREE: 1, PINE: 2, ROCK: 3, TUFT: 4, FLOWER: 5, CACTUS: 6, CRYSTAL: 7,
         MUSHROOM: 8, PILLAR: 9, REED: 10, HOUSE: 11, STALAG: 12, PALM: 13, DEADTREE: 14, GATEHOUSE: 15, TURRET: 16,
+        BARTIZAN: 17,
     }
 );

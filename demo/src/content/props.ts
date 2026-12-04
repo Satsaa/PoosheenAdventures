@@ -48,6 +48,9 @@ export interface PropDef {
   building?: boolean;
   /** how far it pokes above its tile in the far-zoom overview (tiles) */
   pokes?: number;
+  /** how many tiles across it stands in the far-zoom overview, where it is wider than its tile (a
+  castle tower's drum): drawn there as an upright column of that width, `pokes` tall */
+  spans?: number;
   /** its colour in the overview where it is not taken from its sprite */
   overviewColor?: RGB;
   /** what it emits in the overview: a fixed colour, or (crystal) its light's colour */
@@ -85,7 +88,8 @@ const DEFS: Record<number, Def> = {
   },
   [D.STALAG]: { name: 'Stalagmite', solid: true, on: ['underworld', 'interior'], needs: ['level'], model: 'stalag', variants: 2, pokes: 0.4 },
   [D.GATEHOUSE]: { name: 'Raised portcullis', solid: false, on: ['overworld'], needs: [], overviewColor: [109,100,108] },
-  [D.TURRET]: { name: 'Watchtower', solid: false, on: ['overworld'], needs: [], overviewColor: [109,97,116] },
+  [D.TURRET]: { name: 'Watchtower', solid: false, on: ['overworld'], needs: [], pokes: 1.5, spans: 3, overviewColor: [150,140,146] },
+  [D.BARTIZAN]: { name: 'Bartizan', solid: false, on: ['overworld'], needs: [], pokes: 1, spans: 2, overviewColor: [150,140,146] },
   [D.PILLAR]: { name: 'Pillar', solid: true, tall: true, on: ['overworld', 'sky', 'interior'], needs: ['level'], model: 'pillar', variants: 1, pokes: 0.6 },
   [D.HOUSE]: {
     name: 'Building', solid: true, tall: true, on: ['overworld'], needs: ['level'], building: true, pokes: 0.6,

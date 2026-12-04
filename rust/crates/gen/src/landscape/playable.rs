@@ -1,6 +1,6 @@
 //! Tile ownership for the playable world. Screens summarize physical regions
 //! for placing buildings and vertical connections. They never paint the coast.
-use super::{adjacent, castle::{castle_masonry, TOWERED}, generate_configured, level, native::Native, DRY, OCEAN};
+use super::{adjacent, castle::{castle_masonry, SMALLEST}, generate_configured, level, native::Native, DRY, OCEAN};
 use crate::spatial::{self, Adj, Fill, Filler, Partition, FILL, SH, SW};
 use canon::{I16a, I8a};
 use pcore::settings::GenSettings;
@@ -254,7 +254,7 @@ impl PlayableTerrain {
             .enumerate()
             .map(|(r, (size, i))| {
                 // Leave an approach outside the walls and room for a courtyard.
-                if size < TOWERED + 2 {
+                if size < SMALLEST + 2 {
                     return None;
                 }
                 let side = (size - 2).min(36);

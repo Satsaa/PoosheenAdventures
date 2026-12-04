@@ -11,9 +11,10 @@ fn towered_castles_have_connected_jambs_and_an_open_gate_to_the_keep() {
     check_castle("s10", 4);
 }
 
-/// Every world's castle has its towers, a drum on each, and a court the road reaches: the site is
-/// never too small for towers and never so close to the region's rim that the walls cut its court
-/// off from the rest of the region (which the tile pass then closes as a pocket of rock).
+/// Every world's castle has its towers, the registry's drum on each (a watchtower on a tower out of
+/// the wall, a bartizan on a small ring's corner), and a court the road reaches: the site is never
+/// so close to the region's rim that the walls cut its court off from the rest of the region
+/// (which the tile pass then closes as a pocket of rock).
 #[test]
 fn every_castle_has_its_drums_and_an_open_court() {
     let seeds: Vec<String> = (0..24).map(|k| format!("s{k}")).collect();
@@ -27,9 +28,9 @@ fn every_castle_has_its_drums_and_an_open_court() {
         let (x0, y0) = (walls.iter().map(|i| i % d.w).min().unwrap(), walls.iter().map(|i| i / d.w).min().unwrap());
         let side = walls.iter().map(|i| i % d.w).max().unwrap() - x0 + 1;
         let c = Castle::new((x0, y0, side));
-        assert!(side >= gen::landscape::castle::TOWERED, "{seed}: a castle site of {side}");
-        for (x, y) in c.tower_anchors() {
-            assert_eq!(d.deco[c.at(d.w, x, y)], content::D::TURRET, "{seed}: no drum on the tower at {x},{y}");
+        assert!(side >= gen::landscape::castle::SMALLEST, "{seed}: a castle site of {side}");
+        for ((x, y), walk) in c.drums() {
+            assert_eq!(Some(d.deco[c.at(d.w, x, y)]), content::tower_drum(walk), "{seed}: no drum on the tower at {x},{y}");
         }
         // the gateway and the court behind it are open ground of a zone, not a closed pocket
         let (_, _, _, cy1) = c.court();
@@ -118,7 +119,7 @@ fn the_square_wall_walk_is_continuous_across_towers_and_jambs() {
     use shape::shape::{frozen_field, levels_in, lows_of, surface};
     use std::collections::HashSet;
 
-    for side in gen::landscape::castle::TOWERED..=36 {
+    for side in gen::landscape::castle::SMALLEST..=36 {
         let w = side + 6;
         let c = Castle::new((3, 3, side));
         let mut d = gen::tile_util::new_dim("castle", "castle", DimKind::Overworld, w, w, 1, 1, None);

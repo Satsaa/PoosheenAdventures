@@ -104,6 +104,9 @@ pub struct PropDef {
     pub building: bool,
     /** how far it pokes above its tile in the far-zoom overview (tiles) */
     pub pokes: Option<f64>,
+    /** how many tiles across it stands in the far-zoom overview, where it is wider than its tile (a
+    castle tower's drum): drawn there as an upright column of that width, `pokes` tall */
+    pub spans: Option<f64>,
     /** its colour in the overview where it is not taken from its sprite */
     pub overview_color: Option<Rgb>,
     /** what it emits in the overview: a fixed colour, or (crystal) its light's colour */
@@ -138,6 +141,7 @@ const fn def(id: u8, name: &'static str, solid: bool, on: &'static [DimKind], ne
         decal: false,
         building: false,
         pokes: None,
+        spans: None,
         overview_color: None,
         emit: None,
         light: None,
@@ -156,7 +160,7 @@ const fn tree(id: u8, name: &'static str) -> PropDef {
 }
 
 /// `DEFS`, in the TS's order (`PROPS` lists them by id).
-static DEFS: [PropDef; 16] = [
+static DEFS: [PropDef; 17] = [
     PropDef { model: Some("tree"), variants: Some(5.0), pokes: Some(0.4), forest: true, ..tree(D::TREE, "Tree") },
     PropDef {
         model: Some("pine"),
@@ -190,7 +194,8 @@ static DEFS: [PropDef; 16] = [
         ..def(D::CRYSTAL, "Crystal", true, &[Underworld, Interior], LEVEL)
     },
     PropDef { overview_color: Some([109.0, 100.0, 108.0]), ..def(D::GATEHOUSE, "Raised portcullis", false, &[Overworld], &[]) },
-    PropDef { overview_color: Some([109.0, 97.0, 116.0]), ..def(D::TURRET, "Watchtower", false, &[Overworld], &[]) },
+    PropDef { pokes: Some(1.5), spans: Some(3.0), overview_color: Some([150.0, 140.0, 146.0]), ..def(D::TURRET, "Watchtower", false, &[Overworld], &[]) },
+    PropDef { pokes: Some(1.0), spans: Some(2.0), overview_color: Some([150.0, 140.0, 146.0]), ..def(D::BARTIZAN, "Bartizan", false, &[Overworld], &[]) },
     PropDef { model: Some("stalag"), variants: Some(2.0), pokes: Some(0.4), ..def(D::STALAG, "Stalagmite", true, &[Underworld, Interior], LEVEL) },
     PropDef { tall: true, model: Some("pillar"), variants: Some(1.0), pokes: Some(0.6), ..def(D::PILLAR, "Pillar", true, &[Overworld, Sky, Interior], LEVEL) },
     PropDef {
@@ -223,6 +228,16 @@ static BY_ID: LazyLock<[Option<&'static PropDef>; 256]> = LazyLock::new(|| {
 /// The registry entry of prop d (None for nothing or an unknown id).
 pub fn prop(d: u8) -> Option<&'static PropDef> {
     BY_ID[usize::from(d)]
+}
+
+/// The drum a castle tower carries, by the narrowest walk it needs (the tiles across the tower's
+/// walk, widest first): a watchtower on a tower that stands out of the wall on a foundation of its
+/// own, a bartizan corbelled out over the corner of a plain curtain ring, whose walk is one tile.
+pub const TOWER_DRUMS: &[(usize, u8)] = &[(3, D::TURRET), (1, D::BARTIZAN)];
+
+/// The drum for a tower whose walk is `walk` tiles across (None if the walk is too narrow for any).
+pub fn tower_drum(walk: usize) -> Option<u8> {
+    TOWER_DRUMS.iter().find(|&&(need, _)| need <= walk).map(|&(_, d)| d)
 }
 
 /// every prop, in id order

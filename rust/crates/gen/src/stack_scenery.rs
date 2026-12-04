@@ -37,10 +37,10 @@ pub(crate) fn dress_castle_gates(st: &mut ST) {
                 st.dim.deco[castle.at(st.w, x, y)] = D::GATEHOUSE;
             }
         }
-        for (x, y) in castle.tower_anchors() {
+        for ((x, y), walk) in castle.drums() {
             let i = castle.at(st.w, x, y);
-            if st.dim.ground[i] == T::WALL && st.dim.deco[i] == D::NONE {
-                st.dim.deco[i] = D::TURRET;
+            if let Some(drum) = content::tower_drum(walk).filter(|_| st.dim.ground[i] == T::WALL && st.dim.deco[i] == D::NONE) {
+                st.dim.deco[i] = drum;
             }
         }
     }

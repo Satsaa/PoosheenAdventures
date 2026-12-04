@@ -196,9 +196,11 @@ pub(crate) fn built_places(lay: &Layout, built: &RefCell<Built>, ctx: &mut Ctx, 
         // of the yard: it needs to be two screens deep everywhere, so every screen of the region must lie
         // in a block of 2 x 2 of its screens. A world with no region that has such a block has no castle.
         let fat = |r: RegionId| {
+            // (on the landscape: best a yard wide enough for towers out of the wall, else any yard,
+            // which is a plain ring with its corners for towers)
             if let Some(t) = ctx.landscape.as_ref() {
-                let fits = t.yards[r.idx].is_some();
-                return (fits, fits);
+                let yard = t.yards[r.idx];
+                return (yard.is_some_and(|(_, _, side)| side >= crate::landscape::castle::TOWERED), yard.is_some());
             }
             let own: HashSet<usize> = part.regions[r.idx].iter().copied().collect();
             let block = |sc: usize| {

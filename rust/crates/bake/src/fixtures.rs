@@ -302,7 +302,27 @@ fn castle_gatehouse(add: &mut dyn FnMut(&str, Model)) {
         let joint = along * 1.35 + 0.5 * (course.floor() as i32 & 1) as f64;
         if course.fract() < 0.075 || joint.rem_euclid(1.0) < 0.035 { 5.0 } else { 0.0 }
     });
+    // The bartizan (content::TOWER_DRUMS): the same drum, smaller and lower, corbelled out over the
+    // corner of a plain curtain ring, centred on the one tile of walk where the ring's sides meet.
+    let (k, kz) = (0.6, 0.65);
+    let at = move |x: f64, y: f64, z: f64| (0.5 + (x - 0.5) / k, 0.5 + (y - 0.5) / k, z / kz);
+    let (sdf, material) = (tower.sdf.clone(), tower.mat.clone());
+    let bartizan = Model {
+        sdf: Rc::new(move |x, y, z| {
+            let (x, y, z) = at(x, y, z);
+            sdf(x, y, z) * k.min(kz)
+        }),
+        mat: Rc::new(move |x, y, z| {
+            let (x, y, z) = at(x, y, z);
+            material(x, y, z)
+        }),
+        z_max: tower.z_max * kz,
+        pad_x: Some(0.5),
+        fh: Some(1.5),
+        ..tower.clone()
+    };
     add(&format!("d:{}", content::D::TURRET), tower);
+    add(&format!("d:{}", content::D::BARTIZAN), bartizan);
 }
 
 #[cfg(test)]

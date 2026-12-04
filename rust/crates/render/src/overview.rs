@@ -165,6 +165,8 @@ pub fn build_overview(dim: &Dimension, lift: &[f32], top_t: f64, extra_t: f64, o
     // fringe lies over the open sky beside it, and a cloud tile is drawn whole
     let soft = shape::cloud_edge::Soft { ground: |xx: i64, yy: i64| ground_at(xx, yy).is_some_and(clouded) };
     let step = 1. / opx;
+    // the props wider than their tile, drawn over the terrain once it is all down
+    let mut columns: Vec<(usize, usize, &content::PropDef, Rgb, f64, Option<Rgb>)> = Vec::new();
     for y in 0..h {
         for x in 0..w {
             let i = y * w + x;
@@ -236,9 +238,11 @@ pub fn build_overview(dim: &Dimension, lift: &[f32], top_t: f64, extra_t: f64, o
                     put(ox, oy, color, l, e, mat, x, y, None);
                 }
             }
-            // tall props poke above their tile
+            // tall props poke above their tile (and the wider ones stand over the tiles round it)
             let up = prop(d).and_then(|p| p.pokes).unwrap_or(0.0);
-            if let (Some(dc), true) = (dc, up != 0.0 && !up.is_nan()) {
+            if let (Some(dc), Some(p)) = (dc, prop(d).filter(|p| p.spans.is_some_and(|s| s > 1.0))) {
+                columns.push((x, y, p, dc, l, e));
+            } else if let (Some(dc), true) = (dc, up != 0.0 && !up.is_nan()) {
                 let n2 = (up * opx + 0.5).floor().max(1.0);
                 let mut py = 1.0;
                 while py <= n2 {
@@ -251,6 +255,27 @@ pub fn build_overview(dim: &Dimension, lift: &[f32], top_t: f64, extra_t: f64, o
                     }
                     py += 1.0;
                 }
+            }
+        }
+    }
+    // A prop wider than its tile (a castle tower's drum) stands as an upright column `spans` tiles
+    // across over the middle of its tile, its top `pokes` above the ground: its top in its colour,
+    // its front side below in shade.
+    for (x, y, p, c, l, e) in columns {
+        let (r, up) = (p.spans.unwrap_or(1.0) * 0.5 * opx, p.pokes.unwrap_or(0.0) * opx);
+        let (cx, cy) = ((x as f64 + 0.5) * opx, (top_t + y as f64 + 0.5) * opx);
+        let side = c.map(|v| v * 0.6);
+        let (x0, x1) = ((cx - r).floor() as i64, (cx + r).ceil() as i64);
+        for px in x0..x1 {
+            let dx = px as f64 + 0.5 - cx;
+            if dx.abs() > r {
+                continue;
+            }
+            let half = (r * r - dx * dx).sqrt();
+            let (top, bottom) = ((cy - up - half).round() as i64, (cy + half).round() as i64);
+            for py in top..bottom {
+                let cap = (py as f64 + 0.5) <= cy - up + half;
+                put(px as f64, py as f64, if cap { c } else { side }, l + p.pokes.unwrap_or(0.0), e, 5.0, x, y, None);
             }
         }
     }
@@ -452,5 +477,41 @@ mod tests {
             }
         }
         assert_eq!(px(1,1,0,0),[T::WATER,0,0],"water keeps its own colour");
+    }
+
+    /// Far out, where a tile is a pixel or two, a castle tower's drum still shows: every prop the
+    /// registry says is wider than its tile stands over the tiles round it, its top above them.
+    #[test]
+    fn a_castles_drums_stand_out_of_the_far_overview() {
+        struct Drums;
+        impl OverviewColors for Drums {
+            fn ground(&mut self, _:u8)->Rgb { [10.,10.,10.] }
+            fn face(&mut self, _:u8)->Rgb { [10.,10.,10.] }
+            fn deco(&mut self,d:u8,_:u8)->Option<Rgb>{ (d!=0).then_some([200.,200.,200.]) }
+            fn emit(&mut self,_:u8,_:u8,_:f64,_:f64)->Option<Rgb>{None}
+            fn mat(&mut self,_:u8)->f64{0.}
+        }
+        let drums: Vec<_> = content::PROP_IDS.iter().copied().filter(|&d| prop(d).and_then(|p| p.spans).is_some_and(|s| s > 1.)).collect();
+        assert!(drums.contains(&content::D::TURRET) && drums.contains(&content::D::BARTIZAN), "{drums:?}");
+        for d in drums {
+            let (w, p) = (16, prop(d).unwrap());
+            let mut dim=new_dim("test","test",DimKind::Overworld,w,w,1,1,None);
+            dim.ground.fill(T::GRASS);
+            dim.deco.fill(0);
+            dim.deco[8*w+8]=d;
+            let lifts=vec![0f32;w*w];
+            for opx in [1usize, 2] {
+                let ov=build_overview(&dim,&lifts,0.,0.,opx as f64,&mut Drums,false,None);
+                let ow=w*opx;
+                let lit=|x:usize,y:usize| ov.alb[4*(y*ow+x)] > 100;
+                // the top: across the drum's width, above its tile by its height
+                let (mid, half) = (8*opx + opx/2, (p.spans.unwrap()*0.5*opx as f64) as usize);
+                let top = ((8.5 - p.pokes.unwrap()) * opx as f64) as usize;
+                for x in mid + 1 - half.max(1)..mid + half.max(1) {
+                    assert!(lit(x, top), "prop {d} at {opx} px a tile: no top at {x},{top}");
+                }
+                assert!(!lit(mid, top - half - 2) && !lit(mid - half - 2, top), "prop {d}: drawn wider or taller than it is");
+            }
+        }
     }
 }
