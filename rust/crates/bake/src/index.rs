@@ -245,8 +245,8 @@ pub fn atlas_pieces(scale: f64) -> Vec<Piece> {
         for row in 0..=PIT_LIP {
             put(pit_key(g), Box::new(move || crate::drops::pit_face(g, row, scale)));
         }
-        for east in [false, true] {
-            put(pit_side_key(g), Box::new(move || crate::drops::pit_side(g, east, scale)));
+        for side in crate::drops::PitSide::ALL {
+            put(pit_side_key(g), Box::new(move || crate::drops::pit_side(g, side, scale)));
         }
     }
     // flat decals and the terrain's own model pieces are drawn into it, so they share its resolution;

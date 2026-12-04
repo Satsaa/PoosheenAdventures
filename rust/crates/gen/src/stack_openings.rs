@@ -146,6 +146,26 @@ pub fn carve_openings(ctx: &mut Ctx, st: &mut ST, drop: &mut dyn FnMut(&mut Ctx,
                 continue;
             }
         }
+        // (and, for a door, a cut with a tile in a straight run of its wall once cut, off the native
+        // cliff faces: `content::GateKindDef::door`, `Dimension::in_straight_wall`)
+        if content::is_door(op.gate) {
+            let dir_of = |k: &Cand| [Dir::N, Dir::E, Dir::S, Dir::W][k.d];
+            let fits: Vec<bool> = cands
+                .iter()
+                .map(|k| {
+                    let was: Vec<(usize, u8)> = k.walls.iter().chain(&k.path).map(|&t| (t, st.dim.solid[t])).collect();
+                    k.walls.iter().for_each(|&t| st.dim.solid[t] = 1);
+                    k.path.iter().for_each(|&t| st.dim.solid[t] = 0);
+                    let fits = k.path.iter().any(|&t| !on_face(st, t) && st.dim.in_straight_wall(t % w, t / w, dir_of(k)));
+                    was.into_iter().rev().for_each(|(t, s)| st.dim.solid[t] = s);
+                    fits
+                })
+                .collect();
+            if fits.contains(&true) {
+                let mut keep = fits.into_iter();
+                cands.retain(|_| keep.next().unwrap());
+            }
+        }
         let min = cands.iter().map(|c| c.path.len()).min().unwrap();
         cands.retain(|k| k.path.len() <= min + 1);
         let fewest = cands.iter().map(|k| k.walls.len()).min().unwrap();
@@ -418,4 +438,53 @@ fn open_cliff(st: &mut ST, biome: BiomeId, rows: &[usize], b: usize, low_elev: f
         return true;
     }
     false
+}
+
+/// How far along its way a door is moved to stand in a straight run of its wall.
+const SEAT_REACH: i64 = 3;
+
+/// A door gate the walls were shaped round after it was cut (`shape_routes`, `settle_shape`) stands
+/// in a straight run of its wall again (`content::GateKindDef::door`, `Dimension::in_straight_wall`):
+/// moved along its way to the nearest tile where it does, the nearer side first, through open floor
+/// with nothing on it at its own level, or onto the end of the way's own flight beside it, walled
+/// on both sides (as a door in a cut that is face from end to end stands, `carve_openings`). The gate
+/// still shuts the way: a straight run walls it on both sides, and the zones are flooded from the
+/// gates later. A door with no such tile in reach stays, and the tile check names it.
+pub(crate) fn seat_doors(st: &mut ST) {
+    let (w, h) = (st.w as i64, st.h as i64);
+    for k in 0..st.dim.objects.len() {
+        let o = &st.dim.objects[k];
+        let (Some(gate), Some(dir), ObjKind::Gate) = (o.gate, o.dir, o.kind) else { continue };
+        let (x, y) = (o.x as i64, o.y as i64);
+        let at = (y * w + x) as usize;
+        if !content::is_door(gate) || !st.barriers.contains_key(&at) || st.dim.in_straight_wall(x as usize, y as usize, dir) {
+            continue;
+        }
+        let (dx, dy) = dir.delta();
+        let taken: Vec<usize> = st.dim.objects.iter().map(|o| (o.y as i64 * w + o.x as i64) as usize).collect();
+        let free = |st: &ST, t: usize, flight: bool| {
+            let step = content::is_stairs(st.dim.ground[t]);
+            let ground = if flight { step } else { !step && !on_face(st, t) && st.dim.elev[t] == st.dim.elev[at] };
+            ground && st.dim.solid[t] == 0 && !st.barriers.contains_key(&t) && !st.anchors.contains_key(&t) && !taken.contains(&t)
+        };
+        let seat = (1..=SEAT_REACH).find_map(|m| {
+            [false, true].into_iter().filter(|&flight| !flight || m == 1).find_map(|flight| {
+                [-1, 1].into_iter().find_map(|s| {
+                    // (every tile on the way there is free too)
+                    let tiles: Option<Vec<usize>> = (1..=m)
+                        .map(|q| {
+                            let (tx, ty) = (x + s * q * dx, y + s * q * dy);
+                            (tx >= 0 && ty >= 0 && tx < w && ty < h).then(|| (ty * w + tx) as usize).filter(|&t| free(st, t, flight))
+                        })
+                        .collect();
+                    tiles?.last().copied().filter(|&t| st.dim.in_straight_wall(t % st.w, t / st.w, dir))
+                })
+            })
+        });
+        let Some(t) = seat else { continue };
+        // (the gate keeps its place in the order of the gates)
+        st.barriers = std::mem::take(&mut st.barriers).into_iter().map(|(i, id)| (if i == at { t } else { i }, id)).collect();
+        let o = &mut st.dim.objects[k];
+        (o.x, o.y) = ((t % st.w) as f64, (t / st.w) as f64);
+    }
 }

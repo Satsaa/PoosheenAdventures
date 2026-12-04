@@ -37,12 +37,25 @@ pub fn settle_shape(dim: &mut Dimension, keep_tile: &dyn Fn(usize) -> bool, gate
     let mut held: HashSet<usize> = dim.objects.iter().map(|o| (o.y * dim.w as f64 + o.x) as usize).collect(); // (only asked)
     // A portal's threshold is walkable, but the masonry immediately behind it
     // supports the door frame. Preserve that backing and the interior landing.
+    let mut beside_doors: HashSet<usize> = HashSet::new(); // (only asked)
     for o in &dim.objects {
-        let Some(dir) = dim.wall_door(o) else { continue };
+        let Some(dir) = crate::tile_util::door_dir(dim, o) else { continue };
         let at = o.y as usize * w + o.x as usize;
         use pcore::types::Dir;
         let outward = match dir { Dir::W => -1, Dir::E => 1, Dir::N => -(w as isize), Dir::S => w as isize };
-        held.extend([at.checked_add_signed(outward), at.checked_add_signed(-outward)].into_iter().flatten());
+        if dim.wall_door(o).is_some() {
+            held.extend([at.checked_add_signed(outward), at.checked_add_signed(-outward)].into_iter().flatten());
+        }
+        // (a door stands in a straight run of its wall, `Dimension::in_straight_wall`: the floor
+        // on either side of the wall beside it is never filled as an inner corner, and where the
+        // wall table cuts that wall's corners, the wall beside it is kept as it is too)
+        let across = if matches!(dir, Dir::W | Dir::E) { w as isize } else { 1 };
+        for side in [-across, across] {
+            if at.checked_add_signed(side).is_some_and(|j| j < n && cuts(dim, dim.ground[j])) {
+                held.extend([0, outward, -outward].into_iter().filter_map(|k| at.checked_add_signed(side + k)).filter(|&j| j < n));
+            }
+            beside_doors.extend([side - outward, side + outward].into_iter().filter_map(|k| at.checked_add_signed(k)).filter(|&j| j < n));
+        }
     }
     let keep = |dim: &Dimension, i: usize| held.contains(&i) || keep_tile(i) || is_building(dim.deco[i]) || is_stairs(dim.ground[i]);
     let liquid = |dim: &Dimension, j: usize| tile(dim.ground[j]).liquid;
@@ -311,7 +324,7 @@ pub fn settle_shape(dim: &mut Dimension, keep_tile: &dyn Fn(usize) -> bool, gate
         }
     }
     if dim.kind == DimKind::Interior || dim.kind == DimKind::Underworld {
-        fill_corners(dim, &keep, &spare);
+        fill_corners(dim, &|dim: &Dimension, i: usize| keep(dim, i) || beside_doors.contains(&i), &spare);
     }
     let edge1 = step_mask(dim, 1); // (a corner has lower ground right beside it)
     for i in 0..n {

@@ -25,6 +25,30 @@ pub fn style_of(biome: BiomeId) -> &'static BiomeStyle {
     style(biome).unwrap_or_else(|| panic!("no style for biome {biome}"))
 }
 
+/// The way out through `o` where it is a door set in a wall, which stands in a straight run of
+/// that wall, never where it changes direction (`Dimension::in_straight_wall`): a room floor's
+/// doorway (`Dimension::wall_door`), an entrance drawn into the house front or cliff face behind it
+/// (`content::EntranceDef::free` not set, and wall behind it), and a gate that is a door
+/// (`content::GateKindDef::door`).
+pub fn door_dir(dim: &Dimension, o: &MapObject) -> Option<pcore::types::Dir> {
+    if let Some(dir) = dim.wall_door(o) {
+        return Some(dir);
+    }
+    let dir = o.dir?;
+    let (dx, dy) = dir.delta();
+    let (bx, by) = (o.x as i64 + dx, o.y as i64 + dy);
+    let walled = bx >= 0 && by >= 0 && (bx as usize) < dim.w && (by as usize) < dim.h && {
+        let j = by as usize * dim.w + bx as usize;
+        dim.solid[j] != 0 && !content::tile(dim.ground[j]).liquid
+    };
+    let door = match o.kind {
+        ObjKind::Entrance => walled && o.style.as_deref().and_then(pcore::types::PlaceStyle::from_name).and_then(content::entrance).is_some_and(|e| !e.free),
+        ObjKind::Gate => o.gate.is_some_and(content::is_door),
+        _ => false,
+    };
+    door.then_some(dir)
+}
+
 /// A map object with only its id, kind, place and label set.
 pub fn map_obj(id: impl Into<String>, kind: ObjKind, x: usize, y: usize, label: impl Into<String>) -> MapObject {
     MapObject {

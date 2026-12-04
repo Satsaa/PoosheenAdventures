@@ -368,6 +368,18 @@ pub enum Dir {
     W,
 }
 
+impl Dir {
+    /// One tile this way, as (dx, dy) on the map (y grows south).
+    pub fn delta(self) -> (i64, i64) {
+        match self {
+            Dir::N => (0, -1),
+            Dir::S => (0, 1),
+            Dir::E => (1, 0),
+            Dir::W => (-1, 0),
+        }
+    }
+}
+
 /// A tile in a dimension: `{ dim, x, y }`.
 #[derive(Canon, Bin, Clone, Debug, PartialEq)]
 pub struct DimPos {
@@ -542,6 +554,31 @@ impl Dimension {
         } else {
             None
         }
+    }
+
+    /// Does a door at tile (x, y), leading `out` from the floor in front of it, stand in a straight
+    /// run of its wall, never where the wall changes direction? Its wall tile (the door's own, cut
+    /// into the wall, or the one behind it where it stands on the floor against the wall) has wall
+    /// on each side of it, and those face the same floor it does: open in front of them, as it is
+    /// (a doorway is drawn in a straight wall only, `content::Piece::Doorway`). A door across a
+    /// passage through a wall stands between the passage's two walls, each running straight on past
+    /// it both ways. A door shutting a niche one tile deep stands in front of it, the niche's
+    /// mouth its wall tile. A door cut into its wall may face its straight run from either side.
+    pub fn in_straight_wall(&self, x: usize, y: usize, out: Dir) -> bool {
+        let (px, py) = out.delta();
+        let solid = |dx: i64, dy: i64| {
+            let (nx, ny) = (x as i64 + dx, y as i64 + dy);
+            nx < 0 || ny < 0 || nx >= self.w as i64 || ny >= self.h as i64 || self.solid[ny as usize * self.w + nx as usize] != 0
+        };
+        let niche = solid(2 * px, 2 * py) && solid(px + py, py + px) && solid(px - py, py - px);
+        let against = (solid(px, py) || niche) && !solid(py, px) && !solid(-py, -px);
+        let (wx, wy) = if against { (px, py) } else { (0, 0) };
+        let face_from = |px: i64, py: i64| !solid(wx - px, wy - py) && [1, -1].into_iter().all(|s| solid(wx + s * py, wy + s * px) && !solid(wx + s * py - px, wy + s * px - py));
+        // (a door cut into its wall is one run with it seen from either side; the run need face
+        // only one of them)
+        let face = face_from(px, py) || (!against && face_from(-px, -py));
+        let passage = !solid(px, py) && !solid(-px, -py) && [1, -1].into_iter().all(|s| [-1, 0, 1].into_iter().all(|k| solid(s * py + k * px, s * px + k * py)));
+        face || passage
     }
 
     pub fn is_room_floor(&self) -> bool {

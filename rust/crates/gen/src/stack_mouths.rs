@@ -30,6 +30,11 @@ pub(crate) fn rim_mouth(st: &mut ST, r: usize) -> Option<(i64, i64, Dir)> {
         if [g - side, g + side, g - d].iter().any(|&i| barrier(i) || truthy(&st.reserved, i)) {
             continue;
         }
+        // (in a straight run of the rim: wall on either side of the mouth, open ground in front of
+        // that, `Dimension::in_straight_wall`)
+        if [c - side, c + side].iter().any(|&i| !truthy(&st.dim.solid, i)) || [g - side, g + side].iter().any(|&i| truthy(&st.dim.solid, i)) {
+            continue;
+        }
         for i in [c, c - side, c + side] {
             if get(&st.owner, i) != Some(r16) || !truthy(&st.border, i) || !truthy(&st.dim.solid, i) || truthy(&st.river, i) {
                 continue;
@@ -74,6 +79,11 @@ pub(crate) fn cliff_mouth(st: &mut ST, r: usize, pts: &[Pt]) -> Option<Pt> {
             }
             let (m, l) = (g - w, dim.elev[g as usize]);
             if !open(g) || !open(g + w) || !rim(m, l) || !rim(m - 1, l) || !rim(m + 1, l) {
+                continue;
+            }
+            // (the rim runs straight past the mouth: open ground in front of it either side too,
+            // `Dimension::in_straight_wall`)
+            if truthy(&dim.solid, g - 1) || truthy(&dim.solid, g + 1) {
                 continue;
             }
             // (it is reached across level ground in front of it, never up a native cliff face)
@@ -135,9 +145,18 @@ pub(crate) fn rim_alcove(st: &mut ST, r: usize, f: &Feature, pts: &mut Vec<Pt>) 
             }
             let (cu, gu) = (c as usize, g as usize);
             let dist = far_from(pts, c % w, c / w) + if tip { 1e6 } else { 0.0 };
+            // the gate is a door in the alcove's mouth, which stands in a straight run of the wall
+            // (`Dimension::in_straight_wall`), the alcove cut as it would be
+            let dir = [Dir::N, Dir::E, Dir::W, Dir::S][[(0, -1), (1, 0), (-1, 0), (0, 1)].iter().position(|&v| v == (dx, dy)).unwrap()];
+            let straight = |st: &mut ST| !content::is_door(*gate) || {
+                let was = std::mem::replace(&mut st.dim.solid[cu], 0);
+                let ok = st.dim.in_straight_wall(gu % st.w, gu / st.w, dir);
+                st.dim.solid[cu] = was;
+                ok
+            };
             if tip {
                 // (a dead end the ground already has: nothing is cut, so only its mouth is asked)
-                if level_at(&st.dim, cu) && open(st, g - d) && [side, -side].iter().all(|&s| wall(st, g + s)) && dist > best_d {
+                if level_at(&st.dim, cu) && open(st, g - d) && [side, -side].iter().all(|&s| wall(st, g + s)) && straight(st) && dist > best_d {
                     best_d = dist;
                     best = Some((g, dx, dy));
                 }
@@ -179,7 +198,7 @@ pub(crate) fn rim_alcove(st: &mut ST, r: usize, f: &Feature, pts: &mut Vec<Pt>) 
             // side needs no bypass, so a natural terrace corner also fits.
             if !open(st, g - d) || [side, -side].iter().any(|&s| {
                 st.barriers.contains_key(&((g + s) as usize)) || (open(st, g + s) && !open(st, g - d + s))
-            }) {
+            }) || !straight(st) {
                 continue;
             }
             if dist > best_d {
