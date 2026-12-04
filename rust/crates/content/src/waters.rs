@@ -60,6 +60,11 @@ pub struct LakeIslands {
     pub channel: usize,
     /// the least tiles an island has (a smaller one is a rock in the water, and is left out)
     pub min_island: usize,
+    /// the chance that a tip of a walkable island's outline grows a clump of its region's rim growth
+    pub clump: f64,
+    /// the share of a closed island's ground (one nobody reaches: above the lake, or in a lake the
+    /// land has no way into) that grows its region's rim growth; the rest is bare
+    pub growth: f64,
 }
 
 /// Boulders standing in a river: in its rocky shallows, and as the odd blockage on a waterfall. They
@@ -83,4 +88,4 @@ pub struct Boulders {
 pub const BOULDERS: Boulders =
     Boulders { per_tile: 2.2, radius: [0.12, 0.28], squash: [0.55, 0.9], foam: 0.6, on_falls: 0.12, falls_radius: [0.22, 0.3] };
 
-pub const LAKE_ISLANDS: LakeIslands = LakeIslands { min_lake: 140, chance: 0.6, per_island: 500, radius: [2.5, 4.5], channel: 2, min_island: 9 };
+pub const LAKE_ISLANDS: LakeIslands = LakeIslands { min_lake: 140, chance: 0.6, per_island: 500, radius: [2.5, 4.5], channel: 2, min_island: 9, clump: 0.7, growth: 0.3 };

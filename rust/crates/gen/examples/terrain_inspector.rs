@@ -69,7 +69,7 @@ pub extern "C" fn place(seed: u32, count: usize, beach: f64, marsh: f64) {
         let mut v = v.borrow_mut();
         let view = v.as_mut().unwrap();
         let map = &view.watershed;
-        let regions = assign_regions(map, seed, count.clamp(1, 64) + 1, beach, marsh);
+        let regions = assign_regions(map, seed, count.clamp(1, 64) + 1, beach, marsh, pterrain::Options::from_settings(&settings()).waters);
         // Water and drainage are the terrain seed's; only the regions come from `seed`.
         let geo = Geography {
             bed: map.bed.clone(),

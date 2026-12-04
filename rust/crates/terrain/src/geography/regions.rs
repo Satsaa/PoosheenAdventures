@@ -46,8 +46,11 @@ fn distances(w: usize, n: usize, sources: &[usize]) -> Vec<u16> {
     dist
 }
 
-/// `assignRegions(map, seed, {regions, beachWeight, marshWeight})`, `seed` already hashed.
-pub fn assign_regions(map: &Watershed, seed: u32, regions: usize, beach_weight: f64, marsh_weight: f64) -> Regions {
+/// `assignRegions(map, seed, {regions, beachWeight, marshWeight})`, `seed` already hashed. With the
+/// world's own water rules (`waters`, see `Options::waters`) an island in a lake belongs to the land
+/// around the lake: it joins the region of the nearest shore across the water, and so takes that
+/// region's biome (the playground keeps every island a region of its own).
+pub fn assign_regions(map: &Watershed, seed: u32, regions: usize, beach_weight: f64, marsh_weight: f64, waters: bool) -> Regions {
     let (w, h, water, bed) = (map.w, map.h, &map.water, &map.bed);
     let n = w * h;
     let hash = seed;
@@ -113,8 +116,21 @@ pub fn assign_regions(map: &Watershed, seed: u32, regions: usize, beach_weight: 
             id[j] = r;
         }
     }
-    let target = land.len().min(islands.max(regions));
-    let root = land_region_labels(map, &land, target, hash, &coast);
+    let in_lakes = if waters { lake_islands(map) } else { Vec::new() };
+    let mut island = vec![false; n];
+    for &i in in_lakes.iter().flatten() {
+        island[i] = true;
+    }
+    let mainland: Vec<usize> = land.iter().copied().filter(|&i| !island[i]).collect();
+    let target = mainland.len().min((islands - in_lakes.len()).max(regions));
+    let mut root = land_region_labels(map, &mainland, target, hash, &coast);
+    let mut fresh = root.iter().copied().max().unwrap_or(-1);
+    for cells in &in_lakes {
+        let label = across(map, cells, &island).map_or_else(|| { fresh += 1; fresh }, |j| root[j]);
+        for &i in cells {
+            root[i] = label;
+        }
+    }
     let mut groups: IndexMap<i32, Vec<usize>> = IndexMap::new();
     for &i in &land {
         groups.entry(root[i]).or_default().push(i);
@@ -197,6 +213,69 @@ pub fn assign_regions(map: &Watershed, seed: u32, regions: usize, beach_weight: 
         }
     }
     Regions { id: id.into_iter().map(|r| usize::try_from(r).expect("every tile has a region")).collect(), list }
+}
+
+/// The islands in lakes: each piece of land that standing water encloses on every side (no river,
+/// no sea, no map edge), in tile order.
+fn lake_islands(map: &Watershed) -> Vec<Vec<usize>> {
+    let (w, n, water) = (map.w, map.w * map.h, &map.water);
+    let mut seen = vec![false; n];
+    let mut islands = Vec::new();
+    for s in 0..n {
+        if seen[s] || water[s] != water::DRY {
+            continue;
+        }
+        let (mut cells, mut shut) = (vec![s], true);
+        seen[s] = true;
+        let mut k = 0;
+        while k < cells.len() {
+            for j in neighbours(cells[k], w, n) {
+                if j < 0 {
+                    shut = false;
+                } else if water[j as usize] == water::DRY {
+                    if !seen[j as usize] {
+                        seen[j as usize] = true;
+                        cells.push(j as usize);
+                    }
+                } else if water[j as usize] != water::POND {
+                    shut = false;
+                }
+            }
+            k += 1;
+        }
+        if shut {
+            islands.push(cells);
+        }
+    }
+    islands
+}
+
+/// The nearest land across the water from an island that is not itself an island in a lake: out
+/// from its tiles, ring by ring.
+fn across(map: &Watershed, cells: &[usize], island: &[bool]) -> Option<usize> {
+    let (w, n, water) = (map.w, map.w * map.h, &map.water);
+    let mut walk = IndexMap::<usize, ()>::new();
+    for &i in cells {
+        walk.insert(i, ());
+    }
+    let mut k = 0;
+    while k < walk.len() {
+        let (&i, _) = walk.get_index(k).expect("a tile in the walk");
+        for j in neighbours(i, w, n) {
+            if j < 0 || walk.contains_key(&(j as usize)) {
+                continue;
+            }
+            let j = j as usize;
+            if water[j] == water::DRY && !island[j] {
+                return Some(j);
+            }
+            if water[j] != water::DRY {
+                walk.insert(j, ());
+            }
+        }
+        k += 1;
+    }
+    None
 }
 
 /// No biome takes more than a fifth of a world's land regions (two in a small world), so that after

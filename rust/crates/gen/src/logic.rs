@@ -208,6 +208,7 @@ pub(crate) fn build_blueprint_on(seed: u32, terrain_seed: u32, s: &GenSettings, 
     ctx.has_ocean = fill.list.iter().any(|f| f.kind == FILL::OCEAN);
     let plan = make_plan(&mut Rng::new(child_seed(seed, "plan")), &mut ctx)?;
     ctx.has_boat = plan.tools.iter().any(|t| t == ItemId::Boat);
+    ctx.swims = plan.tools.iter().any(|t| t == ItemId::Flippers);
 
     // A region beside one of its own biome named before it shares that one's stem ("Mossback Woods",
     // "Mossback Grove"): the two read as one larger area. Every other region has a stem of its own.

@@ -418,6 +418,8 @@ pub struct Ctx {
     pub has_ocean: bool,
     /** the Boat is one of this world's tools */
     pub has_boat: bool,
+    /** the Flippers are one of this world's tools: lakes are swum, and the islands in them reached */
+    pub swims: bool,
     /** the zone the player starts in */
     pub start: LocId,
     /** what the player is guaranteed to own when the sanctum is placed */
@@ -467,6 +469,7 @@ impl Ctx {
             landscape: None,
             has_ocean: false,
             has_boat: false,
+            swims: false,
             start: String::new(),
             sanctum_caps: vec![],
             bound: vec![],

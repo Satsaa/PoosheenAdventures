@@ -198,12 +198,20 @@ pub(crate) fn scenery(ctx: &Ctx, st: &mut ST) {
         if let Some(canopy) = &style.canopy {
             crate::stack_canopy::fill(st, r.idx, style.ground, canopy);
         }
+        // (a castle's way in, through its gate to the court before the keep's door, is kept clear)
+        let way_in = st.castle_of(r.idx).map(|c| {
+            let (g0, g1) = c.gate();
+            (c.x0 + g0..c.x0 + g1, c.y0 + c.court().3 - 2..c.y0 + c.side)
+        });
         for k in 0..st.interior[r.idx].len() {
             let i = st.interior[r.idx][k];
             if st.reserved[i] != 0 || st.dim.solid[i] != 0 {
                 continue;
             }
             let roll = st.rng.next();
+            if way_in.as_ref().is_some_and(|(xs, ys)| xs.contains(&(i % w)) && ys.contains(&(i / w))) {
+                continue;
+            }
             let density = if style.canopy.is_some() { 0.0 } else { style.density * st.scenery };
             if roll < density {
                 let mut open = true;

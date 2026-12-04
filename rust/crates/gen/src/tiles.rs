@@ -210,6 +210,7 @@ pub(crate) fn realise_placement(bp: &mut Blueprint, seed: u32, placement: u32, c
         }
     }
     if let Some(o) = over {
+        wet.extend(crate::tiles_water::add_islets(bp, &mut layers.sts[o]));
         wet.extend(add_seas(bp, &mut layers.sts[o]));
         wet.extend(add_native_waterfalls(bp, &mut layers.sts[o]));
     }

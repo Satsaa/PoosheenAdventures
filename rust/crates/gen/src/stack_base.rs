@@ -8,6 +8,7 @@
 //! (`undefined`), the reads go through [`get`], which says what the TS would read there.
 
 use indexmap::IndexMap;
+use std::collections::HashSet;
 use canon::{I16a, I8a, U8a};
 use content::{tile, D, T};
 use pcore::rng::{child_seed, value_noise, Rng};
@@ -47,6 +48,16 @@ pub struct Outcrop {
     pub tile: usize,
     pub loc: LocId,
     pub holds: Holds,
+}
+
+/// An island in a lake that can be walked on: the region that owns it, the tile to stand on (where
+/// its slot is filled), its zone, and its open ground.
+#[derive(Clone, Debug)]
+pub struct Islet {
+    pub region: usize,
+    pub tile: usize,
+    pub loc: LocId,
+    pub tiles: Vec<usize>,
 }
 
 /// A stretch of a river: a new stretch starts at each waterfall.
@@ -90,6 +101,8 @@ pub struct ST {
     pub docks: Vec<Dock>,
     /** sandbars and cays out at sea that can be walked on */
     pub outcrops: Vec<Outcrop>,
+    /** islands in lakes that can be walked on (reached by swimming) */
+    pub islets: Vec<Islet>,
     /** every stretch of every river: a new stretch starts at each waterfall */
     pub segs: Vec<Seg>,
     /** 1 = something was placed here or wants this tile kept clear */
@@ -169,6 +182,7 @@ pub fn init_stack(ctx: &Ctx, si: usize, gw: usize, gh: usize, seed: u32, terrain
         fill_at: I16a(vec![-1; n]),
         docks: vec![],
         outcrops: vec![],
+        islets: vec![],
         segs: vec![],
         reserved: U8a::new(n),
         interior: bp.regions.iter().map(|_| vec![]).collect(),
@@ -504,17 +518,33 @@ pub fn init_stack(ctx: &Ctx, si: usize, gw: usize, gh: usize, seed: u32, terrain
             }
         }
     }
+    // (an island in a lake is a piece of its own, reached by swimming: where the world has the
+    // Flippers its ground level with the lake stays open, a zone of its own, out of the interior)
+    let islet_ground = match physical {
+        Some(t) if ctx.swims => islet_ground(&t.islets, t, &comp, &best, &st.border, w),
+        _ => Vec::new(),
+    };
+    let on_islet: HashSet<usize> = islet_ground.iter().flatten().copied().collect();
     for i in 0..n {
         if reg[i] < 0 {
             continue;
         }
         let r = reg[i] as usize;
-        if st.border[i] == 0 && comp[i] != best[r] {
+        if st.border[i] == 0 && comp[i] != best[r] && !on_islet.contains(&i) {
             st.border[i] = 1;
         }
-        if st.border[i] == 0 {
+        if st.border[i] == 0 && !on_islet.contains(&i) {
             st.interior[r].push(i);
         }
+    }
+    for tiles in islet_ground {
+        // where to stand (and where its slot is filled): the tile deepest inside
+        let inside = |i: usize| N8.iter().filter(|(dx, dy)| on_islet.contains(&((i as i64 + dx + dy * wi) as usize))).count();
+        let heart = tiles.iter().copied().reduce(|a, b| if inside(b) > inside(a) { b } else { a }).expect("an islet's ground");
+        let loc = format!("{}.islet{}", st.dim.id, st.islets.len());
+        st.anchors.insert(heart, loc.clone());
+        st.reserved[heart] = 1;
+        st.islets.push(Islet { region: reg[heart] as usize, tile: heart, loc, tiles });
     }
     for (k, r) in regions.iter().enumerate() {
         let min = if r.barren {
@@ -642,6 +672,14 @@ pub fn init_stack(ctx: &Ctx, si: usize, gw: usize, gh: usize, seed: u32, terrain
                 st.dim.deco[i] = D::NONE;
             }
         }
+        // (an island nobody reaches stays closed: its own ground, with a share of its region's rim
+        // growth, a plateau or a thicket rather than a wall of rim)
+        for &i in t.islets.iter().flatten() {
+            if !on_islet.contains(&i) && st.border[i] != 0 && !t.wall[i] && !blocky[st.owner[i] as usize] {
+                let rim = style_of(regions[st.owner[i] as usize].biome).rim;
+                st.dim.deco[i] = if st.rng.chance(content::waters::LAKE_ISLANDS.growth) { st.rng.pick_opt(rim).copied().unwrap_or(0) } else { 0 };
+            }
+        }
         crate::landscape::playable::water_reaches(t, &mut st);
         for (i, direction) in st.flow.iter_mut().enumerate() {
             if t.water[i] == crate::landscape::RIVER {
@@ -653,4 +691,48 @@ pub fn init_stack(ctx: &Ctx, si: usize, gw: usize, gh: usize, seed: u32, terrain
         st.dim.flow = Some(st.flow.clone());
     }
     st
+}
+
+/// The open ground of each island in a lake: of the island's tiles cut off from their region's main
+/// piece, those level with the lake around it, their largest connected piece on its shore, when it is
+/// at least as large as the smallest island the lakes raise (`content::waters::LAKE_ISLANDS`).
+fn islet_ground(islets: &[Vec<usize>], t: &crate::landscape::playable::PlayableTerrain, comp: &[i32], best: &[i32], border: &U8a, w: usize) -> Vec<Vec<usize>> {
+    let n = t.elev.len();
+    let mut out = Vec::new();
+    for cells in islets {
+        let near = |i: usize| [i.checked_sub(1).filter(|_| !i.is_multiple_of(w)), (i % w + 1 < w).then_some(i + 1), i.checked_sub(w), (i + w < n).then_some(i + w)].into_iter().flatten();
+        let Some(level) = cells.iter().flat_map(|&i| near(i)).filter(|&j| t.water[j] == crate::landscape::LAKE).map(|j| t.elev[j]).min() else { continue };
+        let open: HashSet<usize> = cells
+            .iter()
+            .copied()
+            .filter(|&i| t.elev[i] == level && border[i] == 0 && comp[i] >= 0 && comp[i] != best[t.owner[i] as usize] && !t.wall[i])
+            .collect();
+        let mut seen: HashSet<usize> = HashSet::new();
+        let mut largest: Vec<usize> = Vec::new();
+        for &s in cells {
+            if !open.contains(&s) || !seen.insert(s) {
+                continue;
+            }
+            let mut piece = vec![s];
+            let mut k = 0;
+            while k < piece.len() {
+                for j in near(piece[k]) {
+                    if open.contains(&j) && seen.insert(j) {
+                        piece.push(j);
+                    }
+                }
+                k += 1;
+            }
+            // (its shore: some of it beside the lake, level with it)
+            let shore = piece.iter().any(|&i| near(i).any(|j| t.water[j] == crate::landscape::LAKE && t.elev[j] == level));
+            if shore && piece.len() > largest.len() {
+                largest = piece;
+            }
+        }
+        if largest.len() >= content::waters::LAKE_ISLANDS.min_island {
+            largest.sort_unstable();
+            out.push(largest);
+        }
+    }
+    out
 }

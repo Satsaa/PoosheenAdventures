@@ -36,6 +36,8 @@ pub struct PlayableTerrain {
     pub tunnels: HashSet<(usize, usize)>,
     pub sea: Sea,
     pub island_routes: Vec<(usize, usize, usize)>,
+    /// the islands in lakes, each its dry tiles: land a region owns that only lake water reaches
+    pub islets: Vec<Vec<usize>>,
 }
 /// At small map sizes a valid coastline can leave only slivers of land.
 /// Choose a seed variation with room for doors before assigning any regions.
@@ -227,13 +229,15 @@ impl PlayableTerrain {
             }
         };
         let region_types = roots.iter().map(|&r| types[r as usize].unwrap_or(BiomeId::Plains)).collect();
+        let islets = islets(w, &owner, &water);
+        let on_islet: HashSet<usize> = islets.iter().flatten().copied().collect();
         let mut queue = VecDeque::new();
         // A castle needs a level yard off the region's rim (its approach must stay open ground all
         // round, the gate's above all) and enough rock to support its walls.
         let mut square = vec![0usize; w * h];
         let mut best = vec![(0usize, 0usize); roots.len()];
         for (i, &r) in owner.iter().enumerate() {
-            if r < 0 || !inland(w, &owner, &water, &wall, r, i) {
+            if r < 0 || on_islet.contains(&i) || !inland(w, &owner, &water, &wall, r, i) {
                 continue;
             }
             let mut size = 1;
@@ -397,8 +401,47 @@ impl PlayableTerrain {
             levels,
             tunnels,
             sea,
+            islets,
         }
     }
+}
+
+/// The islands in lakes: each piece of dry owned land whose every wet neighbour is lake water, in
+/// tile order. Its region is the land's across the lake (the geography's `join_lake_islands`).
+fn islets(w: usize, owner: &[i16], water: &[u8]) -> Vec<Vec<usize>> {
+    let n = owner.len();
+    let mut seen = vec![false; n];
+    let mut out = Vec::new();
+    for s in 0..n {
+        if seen[s] || water[s] != DRY || owner[s] < 0 {
+            continue;
+        }
+        let (mut cells, mut shut) = (vec![s], true);
+        seen[s] = true;
+        let mut k = 0;
+        while k < cells.len() {
+            let i = cells[k];
+            let (x, y) = (i % w, i / w);
+            if x == 0 || y == 0 || x + 1 == w || y + 1 == n / w {
+                shut = false;
+            }
+            for j in adjacent(i, w, n) {
+                if water[j] == DRY {
+                    if !seen[j] {
+                        seen[j] = true;
+                        cells.push(j);
+                    }
+                } else if water[j] != super::LAKE {
+                    shut = false;
+                }
+            }
+            k += 1;
+        }
+        if shut && cells.iter().all(|&i| owner[i] == owner[s]) {
+            out.push(cells);
+        }
+    }
+    out
 }
 
 /// The least ground a castle keeps inside and around its walls, so that its yard, gate and payloads

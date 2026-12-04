@@ -28,6 +28,108 @@ fn zone_loc(id: &str, name: &str, dim: &str, x: f64, y: f64) -> Loc {
     Loc { id: id.into(), name: name.into(), hnode: id.into(), dim: dim.into(), x, y }
 }
 
+/// The zone of a stretch of river or lake.
+fn seg_loc(dim_id: &str, sg: &crate::stack_base::Seg) -> LocId {
+    format!("{dim_id}.rv{}.{}", sg.river, sg.seg)
+}
+
+/// The islands in lakes become places once the water has (`add_rivers` leaves them out of the
+/// lakes' shores): each is joined to every lake it has a level bank on by a swim, as any shore is. An
+/// island is a dead end of the world's lock graph like any other: a slot, its reward the one its cost
+/// earns (`slots::Cost::treasure`), and a clump of its region's rim growth on its tips. One with no
+/// level bank on a lake the logic has (a lake nobody gets into from the land) is closed again, as rim.
+pub(crate) fn add_islets(bp: &mut Blueprint, st: &mut ST) -> IndexSet<String> {
+    use crate::slots::{Cost, Slot, SlotFill};
+    use content::waters::LAKE_ISLANDS;
+    let mut made: IndexSet<String> = IndexSet::new();
+    let (w, n) = (st.w, st.dim.ground.len());
+    let dim_id = st.dim.id.clone();
+    let world = world_of(bp, &dim_id);
+    let near = |i: usize| [i.checked_sub(1).filter(|_| !i.is_multiple_of(w)), (i % w + 1 < w).then_some(i + 1), i.checked_sub(w), (i + w < n).then_some(i + w)].into_iter().flatten();
+    for it in st.islets.clone() {
+        let open = |st: &ST, i: usize| st.dim.solid[i] == 0 && !st.barriers.contains_key(&i) && st.dim.zone[i] >= 0 && st.dim.zone_loc[st.dim.zone[i] as usize] == it.loc;
+        // a bank level with a lake that is a zone of the logic, and that lake
+        let lake_at = |st: &ST, j: usize| {
+            let g = st.river[j];
+            (g > 0 && st.dim.zone[j] >= 0).then(|| seg_loc(&dim_id, &st.segs[g as usize - 1])).filter(|id| &st.dim.zone_loc[st.dim.zone[j] as usize] == id)
+        };
+        let bank = |st: &ST, i: usize| near(i).find_map(|j| lake_at(st, j).filter(|_| st.river[j] > 0 && f64::from(st.dim.elev[i]) == st.segs[st.river[j] as usize - 1].level));
+        let banks: Vec<(usize, LocId)> = it.tiles.iter().copied().filter(|&i| open(st, i)).filter_map(|i| bank(st, i).map(|lake| (i, lake))).collect();
+        let region = &bp.ctx.stacks[st.si].regions[it.region];
+        let (rim, region_name, parent) = (crate::stack_base::style_of(region.biome).rim, region.name.clone(), region.hnode);
+        let Some(lake) = banks.first().map(|(_, lake)| lake.clone()) else {
+            for &i in &it.tiles {
+                st.dim.solid[i] = 1;
+                st.dim.zone[i] = -1;
+                st.dim.deco[i] = if st.rng.chance(LAKE_ISLANDS.growth) { st.rng.pick_opt(rim).copied().unwrap_or(0) } else { 0 };
+            }
+            st.anchors.shift_remove(&it.tile);
+            continue;
+        };
+        // a clump of the region's growth on tips of the outline only, never its last bank: taking a
+        // tip away can never cut the rest in two
+        let tips: Vec<usize> = it.tiles.iter().copied().filter(|&i| i != it.tile && open(st, i) && near(i).filter(|&j| open(st, j)).count() == 1).collect();
+        let mut left = banks.len();
+        for i in st.rng.shuffle(&tips) {
+            let on_bank = banks.iter().any(|&(b, _)| b == i);
+            if (on_bank && left == 1) || !st.rng.chance(LAKE_ISLANDS.clump) {
+                continue;
+            }
+            let Some(&deco) = st.rng.pick_opt(rim) else { break };
+            left -= usize::from(on_bank);
+            st.dim.solid[i] = 1;
+            st.dim.zone[i] = -1;
+            st.dim.deco[i] = deco;
+        }
+        let ctx = &mut bp.ctx;
+        let name = format!("Islet off {region_name}");
+        let (x, y) = (it.tile % w, it.tile / w);
+        let node = hnode(ctx, &it.loc, HKind::Place, "Islet", 0, HMeta { place_kind: Some("islet".into()), dim: Some(dim_id.clone()), ..Default::default() });
+        let l = ctx.loc(&it.loc, &name, &it.loc, &dim_id);
+        ctx.node_mut(node).locs.push(l);
+        ctx.node_mut(parent).children.push(node);
+        bp.graph_locs.push(zone_loc(&it.loc, &name, &dim_id, x as f64, y as f64));
+        let lakes: IndexSet<&LocId> = banks.iter().map(|(_, lake)| lake).collect();
+        for &lake in &lakes {
+            let e = ctx.edge(&it.loc, lake, has(ItemId::Flippers, None), GateKind::Shore, EdgeExtra::default());
+            ctx.node_mut(world).edges.push(HEdge { a: it.loc.clone(), b: lake.clone(), req: e.req.clone(), gate: GateKind::Shore, one_way: None });
+            made.insert(e.id);
+        }
+        let cost = Cost::of(GateKind::Shore, 1);
+        let fill = match cost.treasure() {
+            Some(fill) => {
+                let (item, what) = if fill == SlotFill::Heart { (ItemId::Heart, "heart piece") } else { (ItemId::Rupees, "rupees") };
+                ctx.node_mut(node).provides = vec![item.key()];
+                let c = ctx.check(&it.loc, item, CheckKind::Chest, &format!("Islet chest ({what}), {region_name}"), NONE);
+                let mut o = map_obj(format!("o.{}", c.id), ObjKind::Chest, x, y, c.label.clone());
+                o.check_id = Some(c.id);
+                st.dim.objects.push(o);
+                fill
+            }
+            None => {
+                let sr = ctx.source(&it.loc, ItemId::Rupees, "Tall grass (rupees)", NONE);
+                let mut o = map_obj(format!("o.{}", sr.id), ObjKind::Source, x, y, sr.label.clone());
+                o.source_id = Some(sr.id);
+                st.dim.objects.push(o);
+                SlotFill::Rupees
+            }
+        };
+        ctx.slots.push(Slot {
+            scope: dim_id.clone(),
+            node: it.loc.clone(),
+            parent: lake,
+            gate: GateKind::Shore,
+            req: has(ItemId::Flippers, None),
+            tier: 0,
+            lock_depth: 0,
+            detour: 1,
+            cost,
+            fill,
+        });
+    }
+    made
+}
+
 /// Rivers become logic only after they are painted, because where a bank is level with the water
 /// is a fact of the finished map. Every stretch of river is a zone; a level bank is a two-way
 /// "shore" edge that needs the Swim Gear; a drop to the next stretch is a one-way waterfall.
@@ -48,6 +150,8 @@ pub(crate) fn add_rivers(bp: &mut Blueprint, st: &mut ST, problems: &mut Vec<Str
     let mut tiles_of: Vec<Vec<usize>> = segs.iter().map(|_| vec![]).collect();
     let mut shores: Vec<IndexSet<LocId>> = segs.iter().map(|_| IndexSet::new()).collect();
     let mut falls: HashMap<(usize, usize), (usize, Dir)> = HashMap::new();
+    // (an island in a lake is no way into it: `add_islets` joins it to the lakes the land enters)
+    let islets: HashSet<LocId> = st.islets.iter().map(|it| it.loc.clone()).collect();
     for i in 0..n {
         let g = st.river[i];
         if g == 0 {
@@ -73,7 +177,7 @@ pub(crate) fn add_rivers(bp: &mut Blueprint, st: &mut ST, problems: &mut Vec<Str
                 {
                     falls.insert((g - 1, rj - 1), (j, dir));
                 }
-            } else if st.dim.solid[j] == 0 && !st.barriers.contains_key(&j) && st.dim.zone[j] >= 0 && f64::from(st.dim.elev[j]) == level {
+            } else if st.dim.solid[j] == 0 && !st.barriers.contains_key(&j) && st.dim.zone[j] >= 0 && f64::from(st.dim.elev[j]) == level && !islets.contains(&st.dim.zone_loc[st.dim.zone[j] as usize]) {
                 shores[g - 1].insert(st.dim.zone_loc[st.dim.zone[j] as usize].clone()); // a level bank: wade in, wade out
             }
         }
@@ -172,7 +276,7 @@ pub(crate) fn add_rivers(bp: &mut Blueprint, st: &mut ST, problems: &mut Vec<Str
             river_stem.entry(sg.river).or_insert_with(|| names.stem_of(&name).unwrap_or(&name).to_owned());
             name
         };
-        let id = format!("{dim_id}.rv{}.{seg_s}", sg.river);
+        let id = seg_loc(&dim_id, sg);
         let mid = all[all.len() >> 1];
         let ctx = &mut bp.ctx;
         let node = hnode(ctx, &id, HKind::Region, &name, 0, HMeta { biome: Some(biome), elev: Some(sg.level), dim: Some(dim_id.clone()), ..Default::default() });

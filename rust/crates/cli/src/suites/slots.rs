@@ -27,6 +27,19 @@ struct Seed {
     empty_sacs: f64,
     /// holes on the outdoor maps that drop into an interior (`gen::grottos`)
     grottos: f64,
+    /// islands in lakes that are places of the logic, and those of them that are filled dead ends
+    islets: f64,
+    islet_slots: f64,
+}
+
+/// the zones of every island in a lake (`gen::tiles_water::add_islets`)
+fn islets(n: &HNode, out: &mut IndexSet<String>) {
+    if n.meta.place_kind.as_deref() == Some("islet") {
+        out.extend(n.locs.iter().cloned());
+    }
+    for c in &n.children {
+        islets(c, out);
+    }
 }
 
 /// the zones of every dungeon (one entry per dungeon) and of every region
@@ -43,9 +56,14 @@ fn zones(n: &HNode, dungeons: &mut Vec<IndexSet<String>>, regions: &mut IndexSet
     }
 }
 
-/// The two kinds of world measured: the suites' small defaults, and a larger world with bigger
-/// dungeons (fewer seeds), where pruning has more room to work.
-const KINDS: [(&str, &str, usize); 2] = [("small", "{}", 1), ("big", r#"{"worldW":12,"worldH":9,"regions":12,"dungeons":4,"dungeonRooms":20,"smallKeys":4}"#, 3)];
+/// The kinds of world measured: the suites' small defaults, a larger world with bigger dungeons
+/// (fewer seeds), where pruning has more room to work, and a map of twice the standard size, where
+/// lakes are large enough to hold islands (fewer still).
+const KINDS: [(&str, &str, usize); 3] = [
+    ("small", "{}", 1),
+    ("big", r#"{"worldW":12,"worldH":9,"regions":12,"dungeons":4,"dungeonRooms":20,"smallKeys":4}"#, 3),
+    ("lakes", r#"{"tileWidth":352,"tileHeight":264}"#, 15),
+];
 
 fn one(i: usize, settings: &serde_json::Value) -> Seed {
     let w = generate(&format!("slot{i}"), settings).unwrap_or_else(|e| panic!("slot{i}: {e}"));
@@ -61,7 +79,11 @@ fn one(i: usize, settings: &serde_json::Value) -> Seed {
     let outdoors = w.dims.iter().filter(|d| d.kind != DimKind::Interior);
     let in_dungeon = |z: &String| dungeons.iter().any(|d| d.contains(z));
     let name = |z: &String| w.graph.locs.iter().find(|l| &l.id == z).map_or_else(String::new, |l| l.name.clone());
+    let mut isles = IndexSet::new();
+    islets(&w.tree, &mut isles);
     Seed {
+        islets: isles.len() as f64,
+        islet_slots: isles.iter().filter(|z| dead.contains(*z) && !empty.contains(*z)).count() as f64,
         attempts: f64::from(w.stats.attempts),
         ok: w.ok,
         dungeons: dungeons.len() as f64,
@@ -106,6 +128,8 @@ pub fn run(seeds: Range<usize>, log: &mut Log) {
             t.sacs += s.sacs;
             t.empty_sacs += s.empty_sacs;
             t.grottos += s.grottos;
+            t.islets += s.islets;
+            t.islet_slots += s.islet_slots;
             for o in s.empty_other {
                 other.add(o);
             }
@@ -134,10 +158,13 @@ pub fn run(seeds: Range<usize>, log: &mut Log) {
                 ("culDeSacsPerWorld", fixed_num(t.sacs / n, 2)),
                 ("emptyCulDeSacsPerWorld", fixed_num(t.empty_sacs / n, 2)),
                 ("grottosPerWorld", fixed_num(t.grottos / n, 2)),
+                ("isletsPerWorld", fixed_num(t.islets / n, 2)),
+                ("isletSlotsPerWorld", fixed_num(t.islet_slots / n, 2)),
             ])
         ));
-        // every dead end holds something, in every world (the `slots` lint, counted here too)
-        if empty > 0.0 || bad as f64 > n * 0.02 {
+        // every dead end holds something, in every world (the `slots` lint, counted here too); every
+        // island in a lake is a slot, filled, and lakes large enough to hold islands have some
+        if empty > 0.0 || bad as f64 > n * 0.02 || t.islet_slots != t.islets || (kind == "lakes" && t.islets == 0.0) {
             log.fail();
         }
     }
