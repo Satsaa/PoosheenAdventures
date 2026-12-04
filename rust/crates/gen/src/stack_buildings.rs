@@ -5,12 +5,12 @@ use pcore::types::BiomeId;
 use std::collections::HashMap;
 
 use content::{is_building, is_land, D, T};
-use pcore::types::{DimKind, Dir, Structure, Xy};
+use pcore::types::{DimKind, Dir, ObjKind, Structure, Xy};
 use shape::shape::level_when_solid;
 
 use crate::blueprint::{Feature, RegionBP, RegionId};
 use crate::stack_base::ST;
-use crate::stack_features::{entrance, far_from, find_block, free_block, reserve, Door, DoorMap, Pt};
+use crate::stack_features::{entrance, far_from, find_block, free_block, reserve, spot_for, Door, DoorMap, Pt};
 use crate::stack_mouths::{cliff_mouth, rim_mouth};
 
 type Shape = Vec<(i64, i64)>;
@@ -109,6 +109,18 @@ pub(crate) fn place_building(
     let mut at: Option<Pt> = None;
     let p_ = pts.entry(rid).or_default();
     let door_obj = |x: i64, y: i64, dir: Dir| entrance(format!("d.{edge_id}"), x, y, label, style, req.unwrap(), edge_id, Some(dir));
+    if f.stands_free() {
+        // a way that stands free (a grotto's hole) is a reward of its own: it goes where a chest would
+        let Some(m) = spot_for(st, r.idx, ObjKind::Entrance, true, p_) else {
+            st.problems.push(format!("no room for {label} in {}", r.name));
+            return;
+        };
+        reserve(st, m.0 - 1, m.1 - 1, m.0 + 1, m.1 + 1);
+        st.dim.objects.push(entrance(format!("d.{edge_id}"), m.0, m.1, label, style, req.unwrap(), edge_id, None));
+        st.mouths[r.idx].push((m.1 * w + m.0) as usize);
+        doors.insert(edge_id.into(), Door { dim: st.dim.id.clone(), x: m.0 as usize, y: m.1 as usize, st: k, obj: st.dim.objects.len() - 1 });
+        return;
+    }
     if !is_house && kind == "cave" {
         // a cave opens in the face of a cliff that looks south, where there is one
         if let Some(m) = cliff_mouth(st, r.idx, p_) {

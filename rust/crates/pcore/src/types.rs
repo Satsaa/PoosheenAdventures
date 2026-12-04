@@ -311,6 +311,8 @@ pub struct HMeta {
     pub tier: Option<u32>,
     /** a region out at sea, reached by boat or ferry */
     pub island: Option<bool>,
+    /** a room's motif: the feature or puzzle it was built with (`content::MOTIFS`) */
+    pub motif: Option<String>,
 }
 
 /// One node of the World > Region > Place > Room tree. Same interface at every level.

@@ -144,6 +144,19 @@ fn sac_tip(st: &ST, r: usize, kind: ObjKind) -> Option<Pt> {
         .map(|c| ((c.tip % w) as i64, (c.tip / w) as i64))
 }
 
+/// Where an object of this kind stands in region r: a reward (`sac`) at the end of a cul-de-sac
+/// first, where there is one; else the free spot farthest from the region's other things, with
+/// room round it where there is some.
+pub(crate) fn spot_for(st: &ST, r: usize, kind: ObjKind, sac: bool, p: &mut Vec<Pt>) -> Option<Pt> {
+    let w = st.w as i64;
+    let holds = |x: i64, y: i64| can_hold(&st.dim, (y * w + x) as usize, kind);
+    let tip = if sac { sac_tip(st, r, kind) } else { None };
+    if let Some(t) = tip {
+        p.push(t);
+    }
+    tip.or_else(|| find_block(st, r, p, -1, -1, 1, 1, Some(&holds))).or_else(|| find_block(st, r, p, 0, 0, 0, 0, Some(&holds)))
+}
+
 /// A pocket can sit against a terrace edge if its open perimeter still joins
 /// all approaches. The chest and its gate use the same footprint and rules.
 fn compact_pocket(st: &ST, r: usize) -> Option<Pt> {
@@ -163,6 +176,8 @@ fn compact_pocket(st: &ST, r: usize) -> Option<Pt> {
 fn order(f: &Feature) -> f64 {
     match f {
         Feature::Vertical { .. } => 0.0,
+        // (a hole that stands free is a reward: it takes a cul-de-sac the chests leave)
+        f if f.stands_free() => 3.5,
         Feature::Entrance { .. } => 1.0,
         Feature::Dock { .. } => 1.2,
         Feature::House => 1.5,
@@ -440,17 +455,7 @@ fn place_feature(
                 st.reserved[(at.1 * w + at.0) as usize] = 1;
                 st.dim.objects.push(place(obj, at.0 as usize, at.1 as usize));
             } else {
-                let at = {
-                    let dim = &st.dim;
-                    let holds = |x: i64, y: i64| can_hold(dim, (y * w + x) as usize, obj.kind);
-                    let p = pts.entry(rid).or_default();
-                    // a reward goes to the end of a cul-de-sac first, where there is one
-                    let tip = matches!(obj.kind, ObjKind::Chest | ObjKind::Source).then(|| sac_tip(st, r.idx, obj.kind)).flatten();
-                    if let Some(t) = tip {
-                        p.push(t);
-                    }
-                    tip.or_else(|| find_block(st, r.idx, p, -1, -1, 1, 1, Some(&holds))).or_else(|| find_block(st, r.idx, p, 0, 0, 0, 0, Some(&holds)))
-                };
+                let at = spot_for(st, r.idx, obj.kind, matches!(obj.kind, ObjKind::Chest | ObjKind::Source), pts.entry(rid).or_default());
                 let Some(at) = at else {
                     fail(st, &obj.label);
                     return;

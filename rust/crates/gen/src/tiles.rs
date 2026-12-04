@@ -4,7 +4,7 @@
 //! (Split by size: rivers and seas becoming logic, and the one-way drops they make unsafe, are in
 //! `tiles_water.rs`; the dumps of the working state in `encode_tiles.rs`.)
 
-use content::ItemId;
+use content::{ItemId, MotifId};
 use indexmap::{IndexMap, IndexSet};
 use std::collections::HashMap;
 use canon::CV;
@@ -14,7 +14,8 @@ use pcore::types::{DimKind, DimPos, Dimension, Dir, LocId, LogicGraph, ObjKind};
 
 use crate::blueprint::{Ctx, HId};
 use crate::encode_tiles::{features_cv, layers_cv, st_cv};
-use crate::interior_tiles::realise_interior;
+use crate::interior_tiles::realise_interior_with;
+use crate::motifs::RoomLogic;
 use crate::logic::Blueprint;
 use crate::logic_loops::finish_tree;
 use crate::settle::{settle_shape, settle_tiles, Terrain};
@@ -132,9 +133,14 @@ pub(crate) fn realise_placement(bp: &mut Blueprint, seed: u32, placement: u32, c
     let mut layers = Layers { sts, ins: vec![] };
 
     // interiors, linked both ways to the door that leads to them
+    let logic = RoomLogic::of(&bp.ctx, &bp.graph());
+    let mut motifs: HashMap<LocId, MotifId> = HashMap::new();
     for ii in 0..bp.ctx.interiors.len() {
         let ib = &bp.ctx.interiors[ii];
-        let mut it = realise_interior(ib, seed);
+        let mut it = realise_interior_with(ib, seed, &logic);
+        for (room, m) in ib.rooms.iter().zip(&it.motifs) {
+            if let Some(m) = m { motifs.insert(room.loc.clone(), *m); }
+        }
         if !ib.floor.is_some_and(|f| f != 0.0 && !f.is_nan()) {
             // (an upper or lower floor is reached by stairs, which the interior placed itself)
             let mut ways = vec![(ib.entrance_edge.clone(), it.exit.clone())];
@@ -208,7 +214,7 @@ pub(crate) fn realise_placement(bp: &mut Blueprint, seed: u32, placement: u32, c
     }
     // the logic gets what the moves on the finished maps allow
     wet.extend(crate::move_logic::settle_moves(bp, &mut layers, &mut problems));
-    crate::routes::check_routes(&layers, &bp.graph(), &mut problems);
+    crate::routes::check_routes(&layers, &bp.graph(), &bp.ctx.items, &mut problems);
     trace("settled", || layers_cv(&layers));
     verify(&layers, &bp.graph(), &mut problems, &mut wet);
 
@@ -234,6 +240,7 @@ pub(crate) fn realise_placement(bp: &mut Blueprint, seed: u32, placement: u32, c
             if let Some(at) = node.locs.first().and_then(|loc| loc_at.get(loc)) {
                 node.meta.dim = Some(at.dim.clone());
             }
+            node.meta.motif = node.locs.first().and_then(|loc| motifs.get(loc)).map(|m| m.name().to_string());
         }
     }
     for k in 0..layers.len() {

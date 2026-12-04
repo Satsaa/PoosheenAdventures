@@ -7,7 +7,9 @@ use crate::reach::Reach;
 use crate::tiles::Layers;
 use content::{MoveId, MOVES};
 use indexmap::IndexMap;
-use pcore::types::{Dimension, LogicGraph, Req};
+use pcore::record::Record;
+use pcore::solver::{solve, SolveOpts};
+use pcore::types::{Dimension, ItemDef, LocId, LogicGraph, Req};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 const NO_AREA: usize = usize::MAX;
@@ -34,6 +36,37 @@ pub fn hops(d: &Dimension, blocked: impl Fn(usize) -> bool) -> Vec<Hop> {
         }
     }
     out
+}
+
+/// Where the logic is sure the player carries what a move needs: for each move that needs an item,
+/// the locations no player reaches without that item (one solve without it answers for all). There
+/// the move is as good as free.
+#[derive(Clone, Debug, Default)]
+pub struct Sure(Vec<(MoveId, HashSet<LocId>)>);
+
+impl Sure {
+    pub fn of(g: &LogicGraph, items: &Record<ItemDef>) -> Sure {
+        let mut all = None;
+        let sure = MOVES.iter().filter_map(|mv| {
+            let item = mv.needs?.key();
+            let locs = if items.get(&item).is_none() {
+                HashSet::new()
+            } else {
+                // reached with everything, but not without the item
+                let all = all.get_or_insert_with(|| solve(g, items, &SolveOpts::default()).loc_sphere);
+                let without = HashSet::from([item]);
+                let reached = solve(g, items, &SolveOpts { without: Some(&without), ..Default::default() }).loc_sphere;
+                g.locs.iter().filter(|l| all.get(&l.id).is_some() && reached.get(&l.id).is_none()).map(|l| l.id.clone()).collect()
+            };
+            Some((mv.id, locs))
+        });
+        Sure(sure.collect())
+    }
+
+    /// `mv` can be used in `loc`: it is free, or the player is sure to carry its item there.
+    pub fn usable(&self, mv: MoveId, loc: &str) -> bool {
+        mv.def().needs.is_none() || self.0.iter().any(|(m, locs)| *m == mv && locs.contains(loc))
+    }
 }
 
 /// A hop between two different logic locations.
@@ -81,8 +114,9 @@ fn reachable(start: usize, edges: &[HashSet<usize>]) -> HashSet<usize> {
 /// A logic location promises access to its checks, exits and resources, including after any
 /// legal landing. Its walking areas may connect by different routes in each direction.
 /// An exit into another map counts when the player can get back around without another item.
-/// Moves that need an item never count: a location must hold together without them.
-pub(crate) fn check_routes(layers: &Layers, graph: &LogicGraph, problems: &mut Vec<String>) {
+/// A move that needs an item counts only in a location no player reaches without that item
+/// ([`Sure`]); elsewhere a location must hold together without it.
+pub(crate) fn check_routes(layers: &Layers, graph: &LogicGraph, items: &Record<ItemDef>, problems: &mut Vec<String>) {
     let hops: Vec<Vec<Hop>> = (0..layers.len())
         .map(|k| {
             let (d, barriers, _) = layers.get(k);
@@ -121,6 +155,7 @@ pub(crate) fn check_routes(layers: &Layers, graph: &LogicGraph, problems: &mut V
         .collect();
     let dims: HashMap<_, _> = (0..layers.len()).map(|k| (layers.get(k).0.id.as_str(), k)).collect();
     let mut move_zones = Vec::new();
+    let sure = std::cell::OnceCell::new();
     for (k, area) in areas.iter().enumerate() {
         let (d, barriers, anchors) = layers.get(k);
         let mut zones = BTreeMap::<i32, HashSet<usize>>::new();
@@ -144,6 +179,13 @@ pub(crate) fn check_routes(layers: &Layers, graph: &LogicGraph, problems: &mut V
                     continue;
                 }
                 zones.entry(d.zone[i]).or_default();
+            }
+        }
+        // a move that needs an item joins them where the player is sure to carry it
+        for h in hops[k].iter().filter(|h| h.mv.def().needs.is_some() && !crosses(d, h) && d.zone[h.from] >= 0) {
+            let sure = sure.get_or_init(|| Sure::of(graph, items));
+            if sure.usable(h.mv, &d.zone_loc[d.zone[h.from] as usize]) {
+                join(area[h.from], area[h.to]);
             }
         }
         for f in &d.objects {
@@ -294,7 +336,7 @@ mod tests {
         };
         let check = |g: &LogicGraph| {
             let mut problems = Vec::new();
-            check_routes(&layers, g, &mut problems);
+            check_routes(&layers, g, &Record::new(), &mut problems);
             problems
         };
         assert!(check(&graph).is_empty());

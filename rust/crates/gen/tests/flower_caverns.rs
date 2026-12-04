@@ -49,6 +49,17 @@ fn flower_edges(d: &pcore::types::Dimension, zone: i32) -> Vec<std::collections:
     flights
 }
 
+/// The rooms (hierarchy ids and their locations) built with motif `name`.
+fn rooms_with_motif(n: &pcore::types::HNode, name: &str, out: &mut std::collections::HashSet<String>) {
+    if n.meta.motif.as_deref() == Some(name) {
+        out.insert(n.id.clone());
+        out.extend(n.locs.iter().cloned());
+    }
+    for c in &n.children {
+        rooms_with_motif(c, name, out);
+    }
+}
+
 /// Measure the generated silhouettes on the finished map, after settling and room dressing.
 fn floating_islands(d: &pcore::types::Dimension) -> std::collections::BTreeMap<i16, Vec<Vec<(usize, usize)>>> {
     use std::collections::{BTreeMap, HashSet};
@@ -111,10 +122,14 @@ fn generated_flowers_are_local_features_with_multiple_reachable_landings() {
             let tiles = w.lints.iter().find(|lint| lint.id == "tileset").unwrap();
             assert!(tiles.ok, "{}", tiles.detail);
         }
+        let mut island_chests = std::collections::HashSet::new();
+        rooms_with_motif(&w.tree, "island-chest", &mut island_chests);
         for d in &w.dims {
             assert!(!d.ground.contains(&T::VOID), "{seed}: {}", d.id);
             assert!(d.regions.iter().all(|r| r.biome != "flower-cavern"));
-            for (r, shapes) in floating_islands(d) {
+            // the island chest's lone island is that motif's own (tests/motifs.rs)
+            let lone = |r: i16| d.regions.get(r as usize).is_some_and(|reg| island_chests.contains(&reg.id));
+            for (r, shapes) in floating_islands(d).into_iter().filter(|(r, _)| !lone(*r)) {
                 assert!(shapes.len() >= 2, "{seed} {} region {r} has only one island", d.id);
                 assert!(shapes.iter().any(|a| a.len() != shapes[0].len()));
                 assert!(
