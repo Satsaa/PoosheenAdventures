@@ -177,6 +177,8 @@ pub struct LitRenderer<S: FrameSources> {
     err_check: Option<u32>,
     point_data: Vec<f32>,
     chunk_inst: InstBuf,
+    /// the mass past the edge of the map drawn this frame (`render::edges::mass_beyond`)
+    mass_inst: InstBuf,
     prop_inst: InstBuf,
     cast_inst: InstBuf,
     cast_char_inst: InstBuf,
@@ -287,6 +289,7 @@ impl<S: FrameSources> LitRenderer<S> {
             err_check: Some(0),
             point_data: vec![0.0; 7 * 320],
             chunk_inst: InstBuf::new(),
+            mass_inst: InstBuf::new(),
             prop_inst: InstBuf::new(),
             cast_inst: InstBuf::new(),
             cast_char_inst: InstBuf::new(),

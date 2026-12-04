@@ -306,6 +306,18 @@ impl FrameSources for EngineSources {
         out.f[..used.len()].copy_from_slice(used);
         out.n = st.inst.n;
     }
+    fn mass_beyond(&mut self, dim: &Dimension, lay: &s::Layout, seed: f64, rect: &s::TileRect, out: &mut s::InstBuf) {
+        let r = compose::TileRect { x0: rect.x0, y0: rect.y0, x1: rect.x1, y1: rect.y1 };
+        let sheet = &self.sheets.iter().find(|x| x.0 == self.cur).expect("baked").2;
+        let mut inst = compose::InstBuf::default();
+        render::edges::mass_beyond(dim, lay, &sheet.frames, seed, &r, &mut inst);
+        let used = &inst.f[..inst.n * s::FLOATS];
+        if out.f.len() < used.len() {
+            out.f.resize(used.len(), 0.0);
+        }
+        out.f[..used.len()].copy_from_slice(used);
+        out.n = inst.n;
+    }
     fn world_changed(&mut self) {
         self.arts.clear();
     }

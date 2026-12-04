@@ -8,8 +8,13 @@
 //! treatment is then checked on the composed terrain (`edges_out`): the pieces it names are in the
 //! sheet and not blank, and the tile it draws is covered. The table of occurrences is printed; any
 //! uncovered or undrawn boundary fails the suite.
+//!
+//! The same composed terrain is checked against `content::WHOLE_TILE`: every px of the top of each
+//! tile of ground is drawn by its own instances, so no edge treatment cuts into a tile that can be
+//! walked on (what a boundary shows lies in the open space beside it). A tile with a px left undrawn
+//! fails the suite.
 
-use super::edges_out::{check_drawn, Drawn};
+use super::edges_out::{check_drawn, compose, undrawn_px, whole, Drawn};
 use super::{generate, pad_end, per_seed, Log};
 use content::{art_draws, map_edge, tile, Relation, Shape, Treatment};
 use pcore::types::{DimKind, Dimension, World};
@@ -42,6 +47,14 @@ pub struct Tally {
     pub undrawn_example: Option<(String, String, usize, usize)>,
 }
 
+/// One world's tallies: its boundaries, and its tiles of ground by (kind of map, ground), `undrawn`
+/// counting the tiles whose top is not drawn whole.
+#[derive(Clone, Debug, Default)]
+pub struct Measured {
+    pub bounds: BTreeMap<Key, Tally>,
+    pub tiles: BTreeMap<(u8, u8), Tally>,
+}
+
 fn kind_index(k: DimKind) -> u8 {
     match k {
         DimKind::Overworld => 0,
@@ -64,8 +77,9 @@ pub fn treatment(dim: &Dimension, b: &Boundary, art: &ArtMask) -> Treatment {
 }
 
 /// One world's boundaries, tallied.
-pub fn measure(seed: &str, world: &World, sheet: &bake::AssetSheet) -> BTreeMap<Key, Tally> {
-    let mut out: BTreeMap<Key, Tally> = BTreeMap::new();
+pub fn measure(seed: &str, world: &World, sheet: &bake::AssetSheet) -> Measured {
+    let mut m = Measured::default();
+    let out = &mut m.bounds;
     for dim in &world.dims {
         let art = ArtMask::of(dim);
         let ve = compute_ve(dim);
@@ -73,7 +87,8 @@ pub fn measure(seed: &str, world: &World, sheet: &bake::AssetSheet) -> BTreeMap<
         // the levels the map is drawn at: a step is where the drawn lift drops
         let level: Vec<i32> = lay.lift_px.iter().map(|&l| i32::from(l)).collect();
         let bs = boundaries(dim, &level);
-        let drawn = check_drawn(dim, &lay, sheet, &bs, &art);
+        let st = compose(dim, &lay, sheet);
+        let drawn = check_drawn(dim, &lay, sheet, &st, &bs, &art);
         for (b, d) in bs.iter().zip(drawn) {
             let k = Key { kind: kind_index(dim.kind), relation: b.relation, ground: b.ground, other: b.other, shape: b.shape, art: art.at(b.i) != ArtDrawn::All };
             let t = out.entry(k).or_default();
@@ -89,8 +104,22 @@ pub fn measure(seed: &str, world: &World, sheet: &bake::AssetSheet) -> BTreeMap<
                 }
             }
         }
+        let cut = undrawn_px(dim, &lay, sheet, &st, &art);
+        for (i, &px) in cut.iter().enumerate() {
+            if !whole(dim, &lay, &art, i) {
+                continue;
+            }
+            let t = m.tiles.entry((kind_index(dim.kind), dim.ground[i])).or_default();
+            t.n += 1;
+            if px > 0 {
+                t.undrawn += 1;
+                if t.undrawn_example.is_none() {
+                    t.undrawn_example = Some((seed.to_string(), format!("{} ({px} px)", dim.name), i % dim.w, i / dim.w));
+                }
+            }
+        }
     }
-    out
+    m
 }
 
 /// The worlds the suite reads: default settings, then drawn settings.
@@ -101,20 +130,25 @@ fn world_of(s: usize) -> (String, World) {
     (seed, w)
 }
 
-pub fn fold(worlds: Vec<BTreeMap<Key, Tally>>) -> BTreeMap<Key, Tally> {
-    let mut all: BTreeMap<Key, Tally> = BTreeMap::new();
-    for w in worlds {
-        for (k, v) in w {
-            let t = all.entry(k).or_default();
-            t.n += v.n;
-            t.undrawn += v.undrawn;
-            if t.example.is_none() {
-                t.example = v.example;
-            }
-            if t.undrawn_example.is_none() {
-                t.undrawn_example = v.undrawn_example;
-            }
+fn fold_into<K: Ord>(all: &mut BTreeMap<K, Tally>, w: BTreeMap<K, Tally>) {
+    for (k, v) in w {
+        let t = all.entry(k).or_default();
+        t.n += v.n;
+        t.undrawn += v.undrawn;
+        if t.example.is_none() {
+            t.example = v.example;
         }
+        if t.undrawn_example.is_none() {
+            t.undrawn_example = v.undrawn_example;
+        }
+    }
+}
+
+pub fn fold(worlds: Vec<Measured>) -> Measured {
+    let mut all = Measured::default();
+    for w in worlds {
+        fold_into(&mut all.bounds, w.bounds);
+        fold_into(&mut all.tiles, w.tiles);
     }
     all
 }
@@ -153,7 +187,8 @@ pub fn run(seeds: Range<usize>, log: &mut Log) {
         let (seed, w) = world_of(s);
         measure(&seed, &w, &sheet)
     });
-    let all = fold(worlds);
+    let folded = fold(worlds);
+    let all = &folded.bounds;
     let total: u64 = all.values().map(|t| t.n).sum();
     log.line(format!("boundaries of {n} worlds: {total} in {} configurations (kind of map, relation, grounds, shape)", all.len()));
     // the table, grouped by kind of map and relation, with the treatment of each
@@ -161,7 +196,7 @@ pub fn run(seeds: Range<usize>, log: &mut Log) {
     let mut undrawn = 0u64;
     let mut lines: Vec<String> = Vec::new();
     let mut by_rel: BTreeMap<Row, RowTally> = BTreeMap::new();
-    for (k, t) in &all {
+    for (k, t) in all {
         let kind = kind_of(k.kind);
         let other = if matches!(k.relation, Relation::Void | Relation::MapEdge) { String::new() } else { format!(" / {}", tile(k.other).name) };
         let (treat, bad) = match covered(kind, k) {
@@ -199,7 +234,18 @@ pub fn run(seeds: Range<usize>, log: &mut Log) {
         log.line(l.clone());
     }
     log.line(format!("uncovered boundaries: {uncovered}; boundaries a treatment does not draw: {undrawn}"));
-    let failed = uncovered > 0 || undrawn > 0;
+    // the whole-tile rule
+    let tiles: u64 = folded.tiles.values().map(|t| t.n).sum();
+    let mut cut = 0u64;
+    for ((kind, g), t) in &folded.tiles {
+        if t.undrawn > 0 {
+            cut += t.undrawn;
+            let (s, m, x, y) = t.undrawn_example.clone().unwrap_or_default();
+            log.line(format!("CUT: {} {} ({} of {}, e.g. {s} {m} at {x},{y})", KIND_NAMES[*kind as usize], tile(*g).name, t.undrawn, t.n));
+        }
+    }
+    log.line(format!("tiles of ground drawn: {tiles}; tiles an edge cuts into ({}): {cut}", content::WHOLE_TILE));
+    let failed = uncovered > 0 || undrawn > 0 || cut > 0;
     log.line(if failed { "EDGES failed".to_string() } else { "EDGES ok".to_string() });
     if failed {
         log.fail();
@@ -216,8 +262,53 @@ mod tests {
             let (seed, w) = world_of(s);
             measure(&seed, &w, sheet)
         }).collect());
-        let uncovered = all.iter().filter(|(k, _)| covered(kind_of(k.kind), k).is_err()).map(|(_, t)| t.n).sum();
-        (uncovered, all.values().map(|t| t.undrawn).sum())
+        let uncovered = all.bounds.iter().filter(|(k, _)| covered(kind_of(k.kind), k).is_err()).map(|(_, t)| t.n).sum();
+        (uncovered, all.bounds.values().map(|t| t.undrawn).sum())
+    }
+
+    /// Tiles of ground cut into over the worlds of `seeds`
+    fn cut(seeds: Range<usize>, sheet: &bake::AssetSheet) -> u64 {
+        let all = fold(seeds.map(|s| {
+            let (seed, w) = world_of(s);
+            measure(&seed, &w, sheet)
+        }).collect());
+        all.tiles.values().map(|t| t.undrawn).sum()
+    }
+
+    #[test]
+    fn no_tile_of_ground_is_cut_into() {
+        let sheet = bake::bake_atlas(1.0);
+        assert_eq!(cut(0..3, &sheet), 0);
+    }
+
+    /// The check sees a cut: the top of a tile of ground drawn through a mask that is blank leaves
+    /// its px undrawn.
+    #[test]
+    fn a_masked_top_is_seen_cut() {
+        use render::compose::FLOATS;
+        let sheet = bake::bake_atlas(1.0);
+        // a blank 16 px square of the sheet
+        let blank = |x0: usize, y0: usize| (0..16).all(|y| (0..16).all(|x| sheet.albedo[((y0 + y) * sheet.w + x0 + x) * 4 + 3] == 0));
+        let h = sheet.albedo.len() / 4 / sheet.w;
+        let (bx, by) = (0..h / 16).flat_map(|y| (0..sheet.w / 16).map(move |x| (x * 16, y * 16))).find(|&(x, y)| blank(x, y)).expect("the sheet has blank space");
+        let (_, w) = world_of(0);
+        let dim = w.dims.iter().find(|d| d.kind == DimKind::Interior).expect("an interior");
+        let art = ArtMask::of(dim);
+        let ve = compute_ve(dim);
+        let lay = layout(dim, &ve.ve, ve.void_elev);
+        let mut st = compose(dim, &lay, &sheet);
+        assert!(undrawn_px(dim, &lay, &sheet, &st, &art).iter().all(|&n| n == 0));
+        // the first tile of ground's top, masked by the blank square
+        let k = (0..st.inst.n).find(|&k| {
+            let f = &st.inst.f[k * FLOATS..];
+            let i = f[10] as usize * dim.w + f[9] as usize;
+            f[9] >= 0.0 && f[10] >= 0.0 && f[11] == 0.0 && f[6] < 0.0 && whole(dim, &lay, &art, i)
+        }).expect("a top");
+        let o = k * FLOATS;
+        let i = st.inst.f[o + 10] as usize * dim.w + st.inst.f[o + 9] as usize;
+        st.inst.f[o + 6] = bx as f32;
+        st.inst.f[o + 7] = by as f32;
+        assert!(undrawn_px(dim, &lay, &sheet, &st, &art)[i] > 0, "the masked top is seen cut");
     }
 
     #[test]

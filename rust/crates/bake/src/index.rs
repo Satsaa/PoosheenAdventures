@@ -28,8 +28,7 @@
 use crate::ground::{ground_tile, GROUND_VARIANTS};
 use crate::ground_pieces::{cliff_contact, wall_overlay, edge_grounds, edge_mask, parapet_grounds, parapet_piece, rim_piece, shape_name, top_mask, RimKind, Shape};
 use crate::wall_tiles::{wall_frames, wall_tile, WALL_PACKED_VARIANTS, TALL_CORNERS};
-use crate::drops::{BEYOND, CLOUD_EDGE, CLOUD_RIM, CLOUD_UNDER};
-use crate::floating_rock::floating_rock;
+use crate::drops::{pit_key, pit_side_key, CLOUD_EDGE, CLOUD_RIM, PIT_LIP};
 use crate::models::{deco_model, deco_variants, house_piece, WALL_KINDS};
 use crate::objects::object_models;
 use crate::sdf::render_model;
@@ -167,18 +166,23 @@ pub fn atlas_pieces(scale: f64) -> Vec<Piece> {
         }
     }
     for bits in 0..16 {
-        put("floating-rock".into(), Box::new(move || floating_rock(bits, scale as usize, false)));
-        put("floating-top".into(), Box::new(move || floating_rock(bits, scale as usize, true)));
         put(format!("cliff-contact:{bits}"), Box::new(move || cliff_contact(bits, scale)));
         put(format!("wb:{bits}"), Box::new(move || wall_overlay(bits, false, scale)));
         put(format!("wc:{bits}"), Box::new(move || wall_overlay(bits, true, scale)));
     }
-    for b in 0..shape::cloud_edge::BLOBS.len() {
+    for b in 0..shape::cloud_edge::BLOBS {
         put(CLOUD_EDGE.into(), Box::new(move || crate::drops::cloud_edge_mask(b, scale)));
         put(CLOUD_RIM.into(), Box::new(move || crate::drops::cloud_rim(b, scale)));
-        put(CLOUD_UNDER.into(), Box::new(move || crate::drops::cloud_under(b, scale)));
     }
-    put(BEYOND.into(), Box::new(move || crate::drops::beyond_mask(scale)));
+    // (per face material, as the wall faces: grounds that show another's face read its pieces)
+    for &g in GROUND_IDS.iter().filter(|&&g| tile(g).face_ground.is_none()) {
+        for row in 0..=PIT_LIP {
+            put(pit_key(g), Box::new(move || crate::drops::pit_face(g, row, scale)));
+        }
+        for east in [false, true] {
+            put(pit_side_key(g), Box::new(move || crate::drops::pit_side(g, east, scale)));
+        }
+    }
     // flat decals and the terrain's own model pieces are drawn into it, so they share its resolution;
     // the standing props are only here for their colours
     // (flat decals, content/props.ts, are baked at the terrain's resolution)

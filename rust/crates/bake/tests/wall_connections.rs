@@ -26,48 +26,24 @@ fn flat_wall_overlays_cover_exactly_the_selected_edges_at_every_resolution() {
 }
 
 #[test]
-fn the_contact_profile_and_rock_face_resolve_inside_a_design_pixel() {
-    use bake::floating_rock::floating_rock;
+fn the_contact_profile_resolves_inside_a_design_pixel() {
     for scale in [2, 4, 8] {
         let n = 16 * scale;
         let contact = wall_overlay(1, false, scale as f64);
-        let rock = floating_rock(0, scale, false);
-        let top = floating_rock(0, scale, true);
         let mut contact_detail = 0;
-        let mut face_detail = 0;
-        let mut underside = false;
         for y in 0..n - 1 {
             for x in 0..n {
                 let at = 4 * (y * n + x);
                 let below = at + 4 * n;
-                assert!(rock.alb[at + 3] == 0 || top.alb[at + 3] == 0);
-                if rock.alb[at + 3] != 0 && rock.nrm[at + 3] < 40 {
-                    underside = true;
-                }
                 if y / scale != (y + 1) / scale {
                     continue;
                 }
                 if contact.alb[at + 3] != contact.alb[below + 3] {
                     contact_detail += 1;
                 }
-                if rock.alb[at + 3] == 255
-                    && rock.alb[below + 3] == 255
-                    && rock.nrm[at..at + 4] != rock.nrm[below..below + 4]
-                {
-                    face_detail += 1;
-                }
             }
         }
-        assert!(contact_detail >= n && face_detail >= scale && underside);
-        for (dir, (x, y)) in [(n / 2, 0), (n - 1, n / 2), (n / 2, n - 1), (0, n / 2)]
-            .into_iter()
-            .enumerate()
-        {
-            assert_eq!(
-                floating_rock(1 << dir, scale, true).alb[4 * (y * n + x) + 3],
-                255
-            );
-        }
+        assert!(contact_detail >= n);
     }
 }
 

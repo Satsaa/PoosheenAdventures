@@ -247,23 +247,6 @@ void main() {
   vec4 A = texelFetch(gA, fc, 0);
   vec2 dp = (gl_FragCoord.xy - uOff) / uK;
   vec2 sp = uK > uTexS ? (floor(dp * uTexS) + 0.5) / uTexS : dp;
-  // Past the edge of a room's mass, a pixel of the mass folded back into the map that is on screen
-  // is lit as that pixel is, so the continuation meets the wall with its own texture and brightness
-  // and only fades further out.
-  float massK = 1.0;
-  if (A.a < 0.5 && uBeyond == 3.0) {
-    vec2 src;
-    float d;
-    if (massSource(sp, src, d)) {
-      vec2 sfc = src * uK + uOff;
-      if (sfc.x >= 0.0 && sfc.y >= 0.0 && sfc.x < uIS.x && sfc.y < uIS.y && texelFetch(gA, ivec2(sfc), 0).a >= 0.5) {
-        fc = ivec2(sfc);
-        A = texelFetch(gA, fc, 0);
-        sp = src;
-        massK = massFade(d);
-      }
-    }
-  }
   float X = sp.x / 16.0, Ys = (sp.y - uTop) / 16.0;
   if (A.a < 0.5) {
     vec3 bg = mix(uBg0, uBg1, gl_FragCoord.y / uIS.y);
@@ -308,7 +291,6 @@ void main() {
       float n = hash(floor(dp / 5.0)) * 0.45 + hash(floor(dp / 23.0)) * 0.55;
       bg *= 0.55 + n * 0.9;
     }
-    if (uBeyond == 3.0) bg = massBeyond(bg, sp);
     // (the storey below shows through where nothing is drawn, but not through open sky, where the
     // cloud banks far below are what lies under it and run on past the map's edge as it does not)
     if (uGhost0.x > 0.0 && uBeyond != 2.0) {
@@ -618,5 +600,5 @@ void main() {
     c = mix(c * (1.0 - uFogDark), grey, uFogDesat);
   }
   c += fresh * uFresh * (A.rgb * vec3(1.3, 0.8, 0.35) + vec3(0.35, 0.17, 0.04));
-  o = vec4(c * massK * uHdr, 1.0);
+  o = vec4(c * uHdr, 1.0);
 }
