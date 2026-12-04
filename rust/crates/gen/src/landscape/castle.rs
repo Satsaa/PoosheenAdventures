@@ -12,6 +12,8 @@ use std::collections::HashSet;
 pub const TOWERED: usize = 19;
 /// The smallest site whose gate has towers of its own.
 const GATE_TOWERS: usize = 32;
+/// A gate tower's width.
+const GATE_TOWER: usize = 5;
 /// A curtain wall is one storey: a face each side with a tile of walk between (see the wall table).
 const CURTAIN: (usize, usize) = (3, 4);
 
@@ -53,9 +55,10 @@ impl Castle {
         self.side >= TOWERED
     }
     /// One storey needs one tile per side, one at the back and two at the front.
-    /// The remaining 3×3 (or 4×4) walk supports the drum and joins the curtain.
+    /// The remaining 3×3 (or 5×5) walk supports the drum and joins the curtain: always an odd
+    /// number of tiles each way, so the drum stands on the walk's middle tile.
     fn tower(&self) -> (usize, usize) {
-        if self.side < 28 { (5, 6) } else { (6, 7) }
+        if self.side < 28 { (5, 6) } else { (7, 8) }
     }
     /// How far the curtain wall stands back from the edge of the site at the sides and at the ends:
     /// a tower stands out in front of it by this much and one tile into the yard behind it.
@@ -96,7 +99,7 @@ impl Castle {
         if front && x >= g0 && x < g1 {
             return Part::Open;
         }
-        if s >= GATE_TOWERS && y >= s - th && (x + 5 >= g0 && x < g0 || x >= g1 && x < g1 + 5) {
+        if s >= GATE_TOWERS && y >= s - th && (x + GATE_TOWER >= g0 && x < g0 || x >= g1 && x < g1 + GATE_TOWER) {
             return Part::Tower;
         }
         if x < ox || x >= s - ox || y < oy || y >= s - oy {
@@ -134,12 +137,28 @@ impl Castle {
             (rise > 0).then_some(((self.y0 + y) * w + self.x0 + x, rise))
         })
     }
-    /// Anchors of the four tower sprites on their solid foundations.
-    pub fn tower_anchors(&self) -> [(usize, usize); 4] {
-        let (w,h) = self.tower();
-        let (left,right) = (w/2-1, self.side-w+w/2-1);
-        let (back,front) = (h/2-1, self.side-h+h/2-1);
-        [(left,back), (right,back), (left,front), (right,front)]
+    /// The towers' foundations as rectangles of the site (first column and row, past the last): the
+    /// four corners, then the two gate towers on the sites that have them.
+    pub fn towers(&self) -> Vec<(usize, usize, usize, usize)> {
+        if !self.towered() {
+            return Vec::new();
+        }
+        let s = self.side;
+        let (tw, th) = self.tower();
+        let mut out = vec![(0, 0, tw, th), (s - tw, 0, s, th), (0, s - th, tw, s), (s - tw, s - th, s, s)];
+        if s >= GATE_TOWERS {
+            let (g0, g1) = self.gate();
+            out.push((g0 - GATE_TOWER, s - th, g0, s));
+            out.push((g1, s - th, g1 + GATE_TOWER, s));
+        }
+        out
+    }
+    /// The tile each tower's drum stands on: the middle of its foundation's walk, which is the
+    /// foundation less a face tile at each side and the back and two at the front. The drum's model
+    /// is centred on its tile, so the drums stand square on their foundations and mirror each other
+    /// across the gate's axis.
+    pub fn tower_anchors(&self) -> Vec<(usize, usize)> {
+        self.towers().into_iter().map(|(x0, y0, x1, y1)| ((x0 + x1 - 1) / 2, (y0 + y1 - 2) / 2)).collect()
     }
     /// The tile index of `(x, y)` of the site on a map `w` wide.
     pub fn at(&self, w: usize, x: usize, y: usize) -> usize {
@@ -179,6 +198,35 @@ mod tests {
                 for x in 0..side {
                     assert_eq!(c.part(x, y), c.part(side - 1 - x, y), "side {side} at {x},{y}\n{}", p.join("\n"));
                 }
+            }
+        }
+    }
+
+    /// Every tower's drum stands on the middle tile of its foundation's walk (a face tile off each
+    /// side and the back, two off the front), the foundations are exactly the plan's tower tiles,
+    /// and the drums mirror each other across the gate's axis.
+    #[test]
+    fn each_drum_stands_on_the_middle_of_its_towers_walk() {
+        for side in TOWERED..=36 {
+            let c = Castle::new((0, 0, side));
+            let p = picture(&c).join("\n");
+            let towers = c.towers();
+            let anchors = c.tower_anchors();
+            assert_eq!(towers.len(), if side >= GATE_TOWERS { 6 } else { 4 }, "side {side}");
+            for y in 0..side {
+                for x in 0..side {
+                    let inside = towers.iter().filter(|t| x >= t.0 && x < t.2 && y >= t.1 && y < t.3).count();
+                    assert_eq!(inside, usize::from(c.part(x, y) == Part::Tower), "side {side} at {x},{y}\n{p}");
+                }
+            }
+            for (&(x0, y0, x1, y1), &(ax, ay)) in towers.iter().zip(&anchors) {
+                // the walk is odd both ways, so it has a middle tile
+                let (wx, wy) = (x1 - x0 - 2, y1 - y0 - 3);
+                assert!(wx % 2 == 1 && wy % 2 == 1 && wx >= 3 && wy >= 3, "side {side}: walk {wx}x{wy}");
+                assert_eq!((ax - (x0 + 1), x1 - 2 - ax), (wx / 2, wx / 2), "side {side}: drum off the walk's middle across\n{p}");
+                assert_eq!((ay - (y0 + 1), y1 - 3 - ay), (wy / 2, wy / 2), "side {side}: drum off the walk's middle along\n{p}");
+                assert_eq!(c.part(ax, ay), Part::Tower);
+                assert!(anchors.contains(&(side - 1 - ax, ay)), "side {side}: the drum at {ax},{ay} has no mirror\n{p}");
             }
         }
     }

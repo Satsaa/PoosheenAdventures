@@ -245,17 +245,18 @@ fn castle_gatehouse(add: &mut dyn FnMut(&str, Model)) {
         );
     }
     // A dressed-stone drum on the corner bastion. Cut the embrasures out of the rim so that
-    // the gaps, arrow slits and crown all cast the same shadows as the rest of the model.
+    // the gaps, arrow slits and crown all cast the same shadows as the rest of the model. The drum
+    // is centred on its tile (the middle tile of its tower's walk, `Castle::tower_anchors`).
     let radius = |x: f64, y: f64| {
-        let (u, v) = ((x - 0.8).abs(), (y - 1.0).abs());
+        let (u, v) = ((x - 0.5).abs(), (y - 0.5).abs());
         u.max(v).max((u + v) * std::f64::consts::FRAC_1_SQRT_2)
     };
     let drum = p(
         move |x, y, z| {
             let side = radius(x, y) - 1.48;
             let wall = side.max(-z).max(z - 1.34);
-            let slit = box0(x, y, z, 0.8, 2.46, 0.80, 0.085, 0.075, 0.23);
-            let cross = box0(x, y, z, 0.8, 2.46, 0.83, 0.19, 0.075, 0.045);
+            let slit = box0(x, y, z, 0.5, 1.96, 0.80, 0.085, 0.075, 0.23);
+            let cross = box0(x, y, z, 0.5, 1.96, 0.83, 0.19, 0.075, 0.045);
             wall.max(-slit.min(cross))
         },
         0.0,
@@ -266,21 +267,21 @@ fn castle_gatehouse(add: &mut dyn FnMut(&str, Model)) {
             let belt = (r - 1.53).max((z - 0.34).abs() - 0.055);
             let ledge = (r - 1.57).max((z - 1.31).abs() - 0.105);
             let edge = (r - 1.53).max(1.23 - r);
-            let (ax, ay) = ((x - 0.8).abs(), (y - 1.0).abs());
-            let run = if ax > ay { y - 1.0 } else { x - 0.8 };
+            let (ax, ay) = ((x - 0.5).abs(), (y - 0.5).abs());
+            let run = if ax > ay { y - 0.5 } else { x - 0.5 };
             let slots = (run / 0.75 + 0.5).rem_euclid(1.0) - 0.5;
             let block = edge.max((slots.abs() - 0.30) * 0.75).max(z - 1.84).max(1.40 - z);
             belt.min(ledge).min(block)
         },
         1.0,
     );
-    let staff = p(|x, y, z| cyl_z(x, y, z, 0.57, 1.05, 1.34, 2.73, 0.046), 2.0);
-    let finial = p(|x, y, z| sph(x, y, z, 0.57, 1.05, 2.77, 0.082), 3.0);
+    let staff = p(|x, y, z| cyl_z(x, y, z, 0.27, 0.55, 1.34, 2.73, 0.046), 2.0);
+    let finial = p(|x, y, z| sph(x, y, z, 0.27, 0.55, 2.77, 0.082), 3.0);
     let pennon = p(
         |x, y, z| {
-            let u = ((x - 0.57) / 1.07).clamp(0.0, 1.0);
-            let fold = 1.05 + 0.074 * libm::sin(u * 6.4);
-            (0.57 - x).max(x - 1.64).max((y - fold).abs() - 0.023).max(2.07 + 0.31 * u - z).max(z - (2.68 - 0.24 * u))
+            let u = ((x - 0.27) / 1.07).clamp(0.0, 1.0);
+            let fold = 0.55 + 0.074 * libm::sin(u * 6.4);
+            (0.27 - x).max(x - 1.34).max((y - fold).abs() - 0.023).max(2.07 + 0.31 * u - z).max(z - (2.68 - 0.24 * u))
         },
         4.0,
     );
@@ -297,7 +298,7 @@ fn castle_gatehouse(add: &mut dyn FnMut(&str, Model)) {
             return base;
         }
         let course = z * 3.2;
-        let along = if (x - 0.8).abs() > (y - 1.0).abs() { y } else { x };
+        let along = if (x - 0.5).abs() > (y - 0.5).abs() { y } else { x };
         let joint = along * 1.35 + 0.5 * (course.floor() as i32 & 1) as f64;
         if course.fract() < 0.075 || joint.rem_euclid(1.0) < 0.035 { 5.0 } else { 0.0 }
     });
