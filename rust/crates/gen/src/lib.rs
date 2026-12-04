@@ -39,6 +39,7 @@ pub mod stack_features;
 mod stack_mouths;
 mod stack_rivers;
 mod stack_scenery;
+mod stack_canopy;
 mod terrain_routes;
 pub mod tiles;
 mod tiles_water;

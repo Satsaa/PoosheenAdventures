@@ -120,19 +120,20 @@ pub fn of_dim(dim: &Dimension) -> Vec<CulDeSac> {
     find(dim.w, n, &|i| dim.solid[i] == 0 && dim.zone.get(i).is_some_and(|&z| z >= 0), &|i| keep[i])
 }
 
+/// A reward in this passage or beside its tip. Shared by the finished-map audit and scenery's
+/// cleanup, so they agree about which branches are worth keeping.
+pub fn has_reward(dim: &Dimension, c: &CulDeSac) -> bool {
+    let (i, w) = (c.tip, dim.w);
+    let near = [i, i.wrapping_sub(1), i + 1, i.wrapping_sub(w), i + w];
+    dim.objects.iter().filter(|o| rewards(o)).any(|o| {
+        let at = tile(dim, o);
+        at < dim.w * dim.h && (c.tiles.contains(&at) || near.contains(&at))
+    })
+}
+
 /// The notable cul-de-sacs of a finished dimension with nothing in them (or beside their tip).
 pub fn empty_notable(dim: &Dimension) -> Vec<CulDeSac> {
-    let n = dim.w * dim.h;
-    let mut held = vec![false; n];
-    for o in dim.objects.iter().filter(|o| rewards(o)) {
-        let i = tile(dim, o);
-        if i < n {
-            held[i] = true;
-        }
-    }
-    let w = dim.w;
-    let near = |i: usize| held[i] || [i.wrapping_sub(1), i + 1, i.wrapping_sub(w), i + w].iter().any(|&j| j < n && held[j]);
-    of_dim(dim).into_iter().filter(|c| c.len >= NOTABLE && !near(c.tip) && !c.tiles.iter().any(|&i| held[i])).collect()
+    of_dim(dim).into_iter().filter(|c| c.len >= NOTABLE && !has_reward(dim, c)).collect()
 }
 
 #[cfg(test)]
