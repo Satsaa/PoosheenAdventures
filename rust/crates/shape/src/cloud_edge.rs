@@ -2,22 +2,25 @@
 //!
 //! Along each open side the border is a row of puffs: two round lobes per tile side, a big one and a
 //! small one, bulging out toward the open side from a line [`DEPTH`] px in, so the rhythm reads as
-//! billows rather than teeth. Where two open sides meet (an outer corner) the tile is rounded off
-//! with a wide arc; where only the diagonal is open (an inner corner) the two sides' rows of lobes
-//! run on into the corner and meet in a cusp. The lobes repeat every tile along a side, so two tiles
-//! that share a side agree along it and the border runs on unbroken. Under the border hangs the
-//! cloud's underside: what is not cloud but has cloud less than [`UNDER`] px above it.
+//! billows rather than teeth. Where two open sides meet (an outer corner) the border swings round
+//! on a quarter circle about the far corner; where only the diagonal is open (an inner corner) it
+//! bends round the corner the other way, so a staircase of tiles is one wavy line. The lobes repeat
+//! every tile along a side and along each arc, so two tiles that share a side agree along it and
+//! the border runs on unbroken. Under the border hangs the cloud's underside: what is not cloud but
+//! has cloud less than [`UNDER`] px above it.
 //!
 //! The 256 neighbourhoods come down to [`BLOBS`] (a diagonal counts only where neither side beside
 //! it is open, as in `content::Shape`). The sheet bakes one mask, rim and underside per blob, and the
-//! composer and the overview read the same shapes from here.
+//! composer reads the same shapes from here. Where a tile is only a few px across (the overview of
+//! a whole map) puffs a px wide would only be noise and a coast a tile deep still a staircase, so
+//! the overview draws the border from the ground blurred over about a tile instead ([`Soft`]): a
+//! smooth coast that lies where the pieces' does along a straight run, and rounds what is a tile or
+//! two across, with the same rim and underside.
 
 /// how far in from an open side the puffs sit (px): deeper than this is always ground
 const DEPTH: f64 = 6.5;
 /// the puffs along a side: (centre along the side, radius) in px, repeating every tile
 const LOBES: [(f64, f64); 2] = [(4.5, 4.8), (12.0, 3.6)];
-/// the radius of an outer corner's rounding (px)
-const ROUND: f64 = 12.0;
 /// how far the underside hangs below the border (px)
 pub const UNDER: f64 = 6.0;
 
@@ -65,14 +68,45 @@ fn in_puffs(along: f64, depth: f64) -> bool {
         })
 }
 
+/// Point (x, y) turned about the tile's centre so that corner k (NE SE SW NW) is the NE corner.
+fn to_ne(k: usize, x: f64, y: f64) -> (f64, f64) {
+    (0..(4 - k) % 4).fold((x, y), |(x, y), _| (16.0 - y, x))
+}
+
+/// Point (x, y) as (along, in from) the border around a corner of the tile, for corner k turned to
+/// the NE: about the SW corner for an outer corner (the arc that carries the border round from the
+/// N side to the E side), about the NE corner itself for an inner one (the hollow between the two
+/// sides' borders). The arc is in from its ends as far as the sides it joins are, so it runs on
+/// into the tiles beside it unbroken, and along it runs one tile's worth of puffs, so their rhythm
+/// agrees there too.
+fn from_corner(k: usize, outer: bool, x: f64, y: f64) -> (f64, f64) {
+    let (x, y) = to_ne(k, x, y);
+    let (dx, dy) = if outer { (x, 16.0 - y) } else { (16.0 - x, y) };
+    let d = libm::sqrt(dx * dx + dy * dy);
+    let along = 16.0 * libm::atan2(dx, dy) / std::f64::consts::FRAC_PI_2;
+    (along, if outer { 16.0 - d } else { d })
+}
+
 /// Is point (x, y) (px, in the tile) part of the ground, for a tile with open neighbours `mask`?
 /// Points beyond the tile are ground unless their tile is open.
+///
+/// Along an open side the border is a row of puffs. Where two open sides meet (an outer corner)
+/// the border swings round between them on a quarter circle about the far corner, which leaves the
+/// sides where their straight runs in the tiles beside would; where only the diagonal is open (an
+/// inner corner) it bends round the corner on a quarter circle the other way. So a staircase of
+/// tiles comes out as one wavy line, never as steps, at any size the map is drawn.
 pub fn inside(mask: u8, x: f64, y: f64) -> bool {
     let (cx, cy) = (libm::floor(x / 16.0) as i32, libm::floor(y / 16.0) as i32);
     if (cx, cy) != (0, 0) {
         return !N8.iter().enumerate().any(|(k, &d)| d == (cx, cy) && mask & (1 << k) != 0);
     }
-    if (0..4).any(|k| mask & (1 << k) != 0 && !{
+    let open = |k: usize| mask & (1 << k) != 0;
+    // (a tile open all round keeps its straight rows: four arcs would leave nothing of it)
+    let island = (0..4).all(open);
+    let outer = |k: usize| !island && open(k) && open((k + 1) % 4);
+    // a side an outer corner's arc carries is drawn by the arc
+    let arced = |k: usize| outer(k) || outer((k + 3) % 4);
+    if (0..4).any(|k| open(k) && !arced(k) && !{
         let (a, d) = from_side(k, x, y);
         in_puffs(a, d)
     }) {
@@ -80,19 +114,10 @@ pub fn inside(mask: u8, x: f64, y: f64) -> bool {
     }
     // the corners, NE SE SW NW: k between sides k and k + 1
     for k in 0..4 {
-        let (a, b) = (k, (k + 1) % 4);
-        let (ia, ib) = (from_side(a, x, y).1, from_side(b, x, y).1);
-        let (open_a, open_b) = (mask & (1 << a) != 0, mask & (1 << b) != 0);
-        if open_a && open_b {
-            // an outer corner, rounded
-            let (u, v) = (ROUND - ia, ROUND - ib);
-            if ia < ROUND && ib < ROUND && libm::sqrt(u * u + v * v) > ROUND - 0.3 {
-                return false;
-            }
-        } else if mask & (16 << k) != 0 && !open_a && !open_b && ia < DEPTH && ib < DEPTH {
-            // an inner corner: both sides' puffs run on into it and meet in a cusp
-            let (sa, sb) = (from_side(a, x, y), from_side(b, x, y));
-            if !in_puffs(sa.0, sa.1) && !in_puffs(sb.0, sb.1) {
+        let inner = mask & (16 << k) != 0 && !open(k) && !open((k + 1) % 4);
+        if outer(k) || inner {
+            let (a, d) = from_corner(k, outer(k), x, y);
+            if !in_puffs(a, d) {
                 return false;
             }
         }
@@ -135,6 +160,76 @@ pub fn rim(mask: u8, x: f64, y: f64) -> Option<bool> {
         return Some(false);
     }
     (!inside(mask, x, y - 1.0) || !inside(mask, x - 1.0, y) || !inside(mask, x + 1.0, y)).then_some(true)
+}
+
+/// how far (tiles) the ground is blurred for [`Soft`]
+const SIGMA: f64 = 0.7;
+/// the blurred ground's level at the coast: where a straight run of the pieces' border lies, about
+/// 5 px in from the open side (the normal distribution's value at 5/16 / SIGMA)
+const LEVEL: f64 = 0.67;
+
+/// how far (tiles) about a tile's centre and its arms its ground holds in [`Soft::inside`]
+const CORE: f64 = 0.3;
+
+/// The border as the overview draws it: the ground (per tile, `ground(x, y)`, true for land) blurred
+/// over about a tile, ground where that is over [`LEVEL`]. Points are in tiles of the map.
+pub struct Soft<F: Fn(i64, i64) -> bool> {
+    pub ground: F,
+}
+
+impl<F: Fn(i64, i64) -> bool> Soft<F> {
+    /// How much ground there is about map point (x, y), 0..1.
+    pub fn field(&self, x: f64, y: f64) -> f64 {
+        let (tx, ty) = (libm::floor(x) as i64, libm::floor(y) as i64);
+        let wt = |d: f64| libm::exp(-d * d / (2.0 * SIGMA * SIGMA));
+        let (mut f, mut sum) = (0.0, 0.0);
+        for dy in -2..=2 {
+            let wy = wt(y - (ty + dy) as f64 - 0.5);
+            for dx in -2..=2 {
+                let w = wy * wt(x - (tx + dx) as f64 - 0.5);
+                sum += w;
+                if (self.ground)(tx + dx, ty + dy) {
+                    f += w;
+                }
+            }
+        }
+        f / sum
+    }
+    /// Is map point (x, y) ground? Where the blur leaves less than the level (a lone tile, a spit or
+    /// a neck a tile wide) the tile's ground still holds a core: a disc about its centre and arms
+    /// out to the centres of the ground beside it, [`CORE`] tiles about, so no ground is lost.
+    pub fn inside(&self, x: f64, y: f64) -> bool {
+        if self.field(x, y) >= LEVEL {
+            return true;
+        }
+        let (tx, ty) = (libm::floor(x) as i64, libm::floor(y) as i64);
+        if !(self.ground)(tx, ty) {
+            return false;
+        }
+        let (u, v) = (x - tx as f64 - 0.5, y - ty as f64 - 0.5);
+        // the arm toward a side runs out to the side: there it is only the across that counts
+        let arm = |along: f64, across: f64, k: (i64, i64)| along > 0.0 && (self.ground)(tx + k.0, ty + k.1) && across.abs() <= CORE;
+        u * u + v * v <= CORE * CORE || arm(-v, u, (0, -1)) || arm(u, v, (1, 0)) || arm(v, u, (0, 1)) || arm(-u, v, (-1, 0))
+    }
+    /// How far (px) point (x, y) is below the ground, if it is not ground and the ground is at most
+    /// [`UNDER`] px above it.
+    pub fn under(&self, x: f64, y: f64) -> Option<f64> {
+        if self.inside(x, y) {
+            return None;
+        }
+        (1..=UNDER as i32).map(f64::from).find(|&k| self.inside(x, y - k / 16.0))
+    }
+    /// Is point (x, y) on the rim (ground, with open sky `d` tiles beside it)? Some(true) where it
+    /// faces up the screen or to the side, Some(false) where it faces down, as [`rim`].
+    pub fn rim(&self, x: f64, y: f64, d: f64) -> Option<bool> {
+        if !self.inside(x, y) {
+            return None;
+        }
+        if !self.inside(x, y + d) {
+            return Some(false);
+        }
+        (!self.inside(x, y - d) || !self.inside(x - d, y) || !self.inside(x + d, y)).then_some(true)
+    }
 }
 
 #[cfg(test)]
@@ -208,5 +303,37 @@ mod tests {
             assert!(ground > 0 && open > 0, "mask {m}: ground {ground} open {open}");
             assert_eq!(hang > 0, hangs(m), "mask {m}: underside {hang}");
         }
+    }
+
+    /// An outer corner swings round on an arc rather than turning square, so a staircase of tiles
+    /// does not come out as steps: the square corner's tip is open sky, the far corner ground.
+    #[test]
+    fn outer_corners_are_round() {
+        for k in 0..4 {
+            let m = (1u8 << k) | (1 << ((k + 1) % 4));
+            let turn = |(x, y): (f64, f64)| (0..k).fold((x, y), |(x, y), _| (16.0 - y, x));
+            let (tx, ty) = turn((10.0, 6.0));
+            assert!(!inside(m, tx, ty), "corner {k}: the square corner's tip is open");
+            let (fx, fy) = turn((4.0, 12.0));
+            assert!(inside(m, fx, fy), "corner {k}: the far corner is ground");
+        }
+    }
+
+    /// The overview's soft border lies where the pieces' does along a straight run: 2 to 7 px in
+    /// from the open side, and is the same all along it.
+    #[test]
+    fn soft_border_lies_where_the_pieces_do() {
+        let soft = Soft { ground: |_x: i64, y: i64| y >= 0 };
+        for t in 0..32 {
+            let x = f64::from(t) / 8.0;
+            let coast = (0..64).map(|k| f64::from(k) / 64.0 - 0.5).find(|&y| soft.inside(x, y)).expect("ground below");
+            assert!((2.0 / 16.0..=7.0 / 16.0).contains(&coast), "at {x}: coast {coast}");
+        }
+        // a lone tile is a round blob, still there; a neck a tile wide runs on unbroken
+        let blob = Soft { ground: |x: i64, y: i64| x == 0 && y == 0 };
+        assert!(blob.inside(0.5, 0.5));
+        assert!(!blob.inside(0.05, 0.05));
+        let neck = Soft { ground: |_x: i64, y: i64| y == 0 };
+        assert!((0..40).all(|t| neck.inside(f64::from(t) / 10.0, 0.5)));
     }
 }

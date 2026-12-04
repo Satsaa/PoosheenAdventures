@@ -9,7 +9,7 @@
 //! coverage check (`cli test edges`) reads them against the table and the composed terrain.
 
 use content::{tile, Relation, Shape, T};
-use pcore::types::Dimension;
+use pcore::types::{Dimension, Dir};
 
 /// One tile's boundary in one relation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -57,8 +57,36 @@ pub fn relation(dim: &Dimension, level: &[i32], i: usize, x: i32, y: i32) -> Opt
     (n != g).then_some((Relation::Blend, n))
 }
 
+/// The doorways of a room map (`Dimension::wall_door`) as boundaries: each on its own tile, owned by
+/// the wall it is cut through (the tile behind it, whose masonry the renderer puts back around the
+/// opening), opening onto the floor in front of it.
+pub fn passages(dim: &Dimension) -> Vec<Boundary> {
+    dim.objects
+        .iter()
+        .filter_map(|o| {
+            let dir = dim.wall_door(o)?;
+            let (dx, dy) = match dir {
+                Dir::N => (0, -1),
+                Dir::E => (1, 0),
+                Dir::S => (0, 1),
+                Dir::W => (-1, 0),
+            };
+            let (x, y) = (o.x as i32, o.y as i32);
+            let at = |x: i32, y: i32| (x >= 0 && y >= 0 && x < dim.w as i32 && y < dim.h as i32).then(|| y as usize * dim.w + x as usize);
+            let (i, behind, front) = (at(x, y)?, at(x + dx, y + dy)?, at(x - dx, y - dy)?);
+            let wall = dim.ground[behind];
+            if !tile(wall).wall {
+                return None;
+            }
+            let mask = 1u8 << N8.iter().position(|&d| d == (-dx, -dy)).expect("a side");
+            Some(Boundary { i, relation: Relation::Passage, ground: wall, other: dim.ground[front], mask, shape: Shape::of(mask) })
+        })
+        .collect()
+}
+
 /// Every boundary of the map: per tile that is not void, one per relation it has with any of its
-/// 8 neighbours, in tile order and then in the order of [`Relation::ALL`].
+/// 8 neighbours, and the doorways ([`passages`]), in tile order and then in the order of
+/// [`Relation::ALL`].
 pub fn boundaries(dim: &Dimension, level: &[i32]) -> Vec<Boundary> {
     let mut out = Vec::new();
     for i in 0..dim.w * dim.h {
@@ -85,5 +113,8 @@ pub fn boundaries(dim: &Dimension, level: &[i32]) -> Vec<Boundary> {
             }
         }
     }
+    out.extend(passages(dim));
+    // (stable: the tile's own boundaries keep their order)
+    out.sort_by_key(|b| (b.i, b.relation));
     out
 }

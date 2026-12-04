@@ -247,6 +247,23 @@ void main() {
   vec4 A = texelFetch(gA, fc, 0);
   vec2 dp = (gl_FragCoord.xy - uOff) / uK;
   vec2 sp = uK > uTexS ? (floor(dp * uTexS) + 0.5) / uTexS : dp;
+  // Past the edge of a room's mass, a pixel of the mass folded back into the map that is on screen
+  // is lit as that pixel is, so the continuation meets the wall with its own texture and brightness
+  // and only fades further out.
+  float massK = 1.0;
+  if (A.a < 0.5 && uBeyond == 3.0) {
+    vec2 src;
+    float d;
+    if (massSource(sp, src, d)) {
+      vec2 sfc = src * uK + uOff;
+      if (sfc.x >= 0.0 && sfc.y >= 0.0 && sfc.x < uIS.x && sfc.y < uIS.y && texelFetch(gA, ivec2(sfc), 0).a >= 0.5) {
+        fc = ivec2(sfc);
+        A = texelFetch(gA, fc, 0);
+        sp = src;
+        massK = massFade(d);
+      }
+    }
+  }
   float X = sp.x / 16.0, Ys = (sp.y - uTop) / 16.0;
   if (A.a < 0.5) {
     vec3 bg = mix(uBg0, uBg1, gl_FragCoord.y / uIS.y);
@@ -292,14 +309,17 @@ void main() {
       bg *= 0.55 + n * 0.9;
     }
     if (uBeyond == 3.0) bg = massBeyond(bg, sp);
-    if (uGhost0.x > 0.0) {
+    // (the storey below shows through where nothing is drawn, but not through open sky, where the
+    // cloud banks far below are what lies under it and run on past the map's edge as it does not)
+    if (uGhost0.x > 0.0 && uBeyond != 2.0) {
       vec2 guv = vec2(dp.x, dp.y - uTop + uGhost0.y) * uGhost0.z / uGhostSize;
       if (guv.x > 0.0 && guv.y > 0.0 && guv.x < 1.0 && guv.y < 1.0) {
         vec4 g = textureLod(uGhost, guv, uGhost0.w) * 0.5 + textureLod(uGhost, guv, uGhost0.w + 1.0) * 0.5;
         float gl2 = dot(g.rgb, vec3(0.3, 0.59, 0.11));
-        // feathered toward the storey's own edge, so its rectangle never shows as a line
-        vec2 ge = min(guv, 1.0 - guv) * uGhostSize;
-        float feather = smoothstep(0.0, 24.0, min(ge.x, ge.y));
+        // feathered toward the storey's own edge over several tiles, round at the corners, so its
+        // rectangle never shows
+        vec2 ge = min(guv, 1.0 - guv) * uGhostSize / (uGhost0.z * 16.0);
+        float feather = 1.0 - smoothstep(0.0, 10.0, length(max(vec2(10.0) - ge, 0.0)));
         bg = mix(bg, mix(vec3(gl2), g.rgb, 0.5) * uGhostTint, clamp(g.a * 1.2, 0.0, 1.0) * 0.4 * feather);
       }
     }
@@ -598,5 +618,5 @@ void main() {
     c = mix(c * (1.0 - uFogDark), grey, uFogDesat);
   }
   c += fresh * uFresh * (A.rgb * vec3(1.3, 0.8, 0.35) + vec3(0.35, 0.17, 0.04));
-  o = vec4(c * uHdr, 1.0);
+  o = vec4(c * massK * uHdr, 1.0);
 }

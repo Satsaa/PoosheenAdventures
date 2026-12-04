@@ -17,8 +17,10 @@ float bayer(ivec2 p) {
 }
 void main() {
   if (uFade < 1.0 && bayer(ivec2(gl_FragCoord.xy)) >= uFade) discard;
-  vec2 dp = (gl_FragCoord.xy - uOff) / uK;
-  if (dp.x < 0.0 || dp.y < 0.0 || dp.x >= uTex.x || dp.y >= uTex.y) discard;
+  // (the quad is the texture's rectangle, so every fragment is on it: a pixel whose centre lies on
+  // the seam between two chunks is the right-hand or lower one's, and is read from its first texel
+  // even where rounding puts it a hair outside, or the seam would show as a line of nothing)
+  vec2 dp = clamp((gl_FragCoord.xy - uOff) / uK, vec2(0.0), uTex - 0.001);
   vec2 uv = dp / uTex;
   ivec2 ip = ivec2(dp);
   vec4 a = texture(uA, uv);

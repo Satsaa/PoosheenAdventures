@@ -6,7 +6,7 @@ use shape::shape::wall_cut_at;
 
 pub(crate) fn neighbors(i: usize, w: usize, n: usize) -> impl Iterator<Item = usize> {
     [
-        (i % w > 0).then(|| i - 1),
+        (!i.is_multiple_of(w)).then(|| i - 1),
         (i % w + 1 < w).then(|| i + 1),
         i.checked_sub(w),
         (i + w < n).then_some(i + w),
@@ -197,6 +197,17 @@ pub(crate) fn fit_coast(st: &mut ST) {
                     foundation[i] = true;
                     next.push(i);
                     lower_held_water(dim, bed, i, &mut next);
+                } else if !changed && (st.reserved[i] == 0 || (walk[i] != 0 && !st.barriers.contains_key(&i))) && !tile(dim.ground[i]).liquid {
+                    // Natural ground too narrow for its faces that nothing beside it can widen
+                    // (a stream that can neither rise to its bed nor close, ground at its own
+                    // level) comes down to the higher of the two lower sides, instead of being
+                    // left as a sliver of closed rock with no top. So does closed ground a way
+                    // was carved beside (a gate keeps its tile).
+                    let low = dim.elev[a].max(dim.elev[b]);
+                    if low < dim.elev[i] {
+                        dim.elev[i] = low;
+                        next.push(i);
+                    }
                 }
             }
         }
@@ -599,4 +610,55 @@ pub(crate) fn open_cliff_rims(st: &mut ST) -> usize {
         }
     }
     opened
+}
+
+#[cfg(test)]
+mod tests {
+    use pcore::rng::child_seed;
+    use pcore::settings::normalize_settings;
+    use pcore::types::DimKind;
+    use shape::shape::{step_mask, thin_at};
+
+    /// Fitting the coast and the routes leaves no underworld ground too narrow for its faces:
+    /// natural ground that nothing beside it can widen comes down to its lower side, so no
+    /// sliver of closed cave without a top is left beside a stream that can neither rise to its
+    /// bed nor close. Over every placement of the default worlds' first attempts.
+    #[test]
+    fn fitting_leaves_no_underworld_sliver() {
+        pcore::settings::use_small_defaults();
+        let s = normalize_settings(None);
+        let mut thin = Vec::new();
+        let mut seen = 0;
+        for i in 0..100 {
+            let seed_str = format!("sliver{i}");
+            let Ok((seed, bp)) = crate::index::attempt_blueprint(&seed_str, &s, 0) else { continue };
+            for placement in 0..3u32 {
+                let mut bp = bp.clone();
+                let layout = if placement == 0 { seed } else { child_seed(seed, &format!("placement{placement}")) };
+                for si in 0..bp.ctx.stacks.len() {
+                    let st_s = bp.ctx.settings.clone();
+                    let part = &bp.ctx.stacks[si].part;
+                    let mut st = crate::stack_base::init_stack(&bp.ctx, si, part.gw, part.gh, layout, bp.terrain_seed, st_s.border_wobble, st_s.scenery, st_s.river_width, st_s.lava);
+                    if st.dim.kind != DimKind::Underworld || st.terrain.is_none() {
+                        continue;
+                    }
+                    crate::stack_base::carve_openings(&mut bp.ctx, &mut st, &mut |_, _| {});
+                    crate::settle::sea_level(&mut st.dim, true);
+                    super::fit_coast(&mut st);
+                    super::shape_routes(&mut st);
+                    seen += 1;
+                    let dim = &st.dim;
+                    let near = step_mask(dim, 1);
+                    for t in 0..dim.w * dim.h {
+                        let g = content::tile(dim.ground[t]);
+                        if near[t] == 1 && !g.liquid && g.is != content::TileIs::None && thin_at(dim, t, 0.0) {
+                            thin.push(format!("{seed_str} placement {placement} at {},{}: {}", t % dim.w, t / dim.w, g.name));
+                        }
+                    }
+                }
+            }
+        }
+        assert!(seen > 0, "no underworld was fitted");
+        assert!(thin.is_empty(), "underworld slivers after fitting the coast:\n{}", thin.join("\n"));
+    }
 }

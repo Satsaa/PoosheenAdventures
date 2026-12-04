@@ -14,6 +14,14 @@ pub(crate) enum Inside {
     Shutter(GateKind),
 }
 
+/// What lies beyond a doorway, by the key its pieces are baked under.
+pub(crate) const INSIDES: [(&str, Inside); 3] = [("open", Inside::Passage), ("up", Inside::Up), ("down", Inside::Down)];
+
+/// The sheet keys of a wall's doorways, baked in its doorway family (`TileDef::doorway`).
+pub fn keys(family: &str) -> Vec<String> {
+    FACINGS.iter().flat_map(|(name, _)| INSIDES.iter().map(move |(key, _)| format!("{family}:{name}:{key}"))).collect()
+}
+
 /// Bake the visible room wall including the recess at overview or terrain resolution.
 pub fn section(dir: Dir, style: Option<&str>, wall: u8, scale: f64) -> Sprite {
     bake(
@@ -117,21 +125,52 @@ pub(crate) fn bake(dir: Dir, inside: Inside, wall: u8, scale: f64) -> Sprite {
                 // Flagstone sill flush to the room floor.
                 (stone[if v > 15.15 { 2 } else { 1 }], 0.)
             } else {
-                let step = (v - 5.0).rem_euclid(2.85);
-                let color = match inside {
-                    Inside::Up | Inside::Down if v > 5.5 => {
-                        let exposure = match inside {
-                            Inside::Up => 1.04 - v * 0.019,
-                            _ => 0.30 + v * 0.048,
-                        };
-                        stone[if step < 1.15 { 3 } else { 1 }].map(|c| c * exposure)
-                    }
-                    _ => [18., 16., 25.].map(|c| c + (v - 8.).max(0.) * 1.6),
-                };
-                (color, 0.)
+                (passage(inside, &stone, u, v, reveal), 0.)
             };
             tile.set(x, y, rgb, 0., 0., 1., height, None, model::MAT::DIFFUSE);
         }
     }
     tile
+}
+
+/// The inside of an opening, seen from the room: the wall's thickness as two jamb faces
+/// closing in toward the back, a floor strip between them running off into the dark, and
+/// the lintel's underside shading the top. `u` runs across the opening, `v` from the
+/// lintel (`reveal`) to the sill at 14.1.
+fn passage(inside: Inside, stone: &[[f64; 3]], u: f64, v: f64, reveal: f64) -> [f64; 3] {
+    let across = (u - 8.).abs();
+    // 0 at the sill, 1 at the far end of the opening.
+    let far = ((14.1 - v) / (14.1 - reveal)).clamp(0., 1.);
+    // How much of the room's light reaches this far in.
+    let lit = 1. - far;
+    // The jambs converge: the floor is 4.6 wide at the sill and 2.2 at the back.
+    let floor_half = 4.6 - far * 2.4;
+    let base = if across > floor_half {
+        // A jamb face, its courses tilting toward the vanishing point. The left
+        // face takes the light, the right one is in its own shadow.
+        let course = (v + (across - floor_half) * 0.9).rem_euclid(2.4) < 0.35;
+        let side = if u < 8. { 1.0 } else { 0.6 };
+        stone[if course { 0 } else { 2 }].map(|c| c * side * (0.3 + 0.7 * lit))
+    } else {
+        match inside {
+            Inside::Up | Inside::Down if v > reveal + 1.2 => {
+                let step = (v - 5.0).rem_euclid(2.85);
+                let exposure = match inside {
+                    Inside::Up => 1.04 - v * 0.019,
+                    _ => 0.30 + v * 0.048,
+                };
+                stone[if step < 1.15 { 3 } else { 1 }].map(|c| c * exposure)
+            }
+            _ => {
+                // Flagstones running back, their joints closing up with distance.
+                let joint = (v - 14.1).rem_euclid(1.2 + (1. - far) * 1.4) < 0.3 || (across - floor_half * 0.5).abs() < 0.22;
+                stone[if joint { 0 } else { 1 }].map(|c| c * (0.1 + 0.9 * lit))
+            }
+        }
+    };
+    // The lintel's underside throws its shadow over the first span inside.
+    let soffit = ((v - reveal) / 2.6).clamp(0., 1.);
+    let shade = 0.3 + 0.7 * soffit;
+    let dark = [14., 12., 19.];
+    std::array::from_fn(|i| dark[i] + (base[i] - dark[i]).max(0.) * shade)
 }

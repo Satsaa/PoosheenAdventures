@@ -234,6 +234,9 @@ pub struct TileDef {
     pub open: bool,
     /** how each of its boundaries is drawn from its side (content/transitions.rs) */
     pub edges: Edges,
+    /** a wall's doorways: the sheet family their pieces are baked in (`<family>:<facing>:<inside>`,
+     * `bake::doorway`), with its own stone */
+    pub doorway: Option<&'static str>,
 }
 
 /// An entry with what every ground must say (id, name, is, on, faces, prio, edges); the rest is left out
@@ -274,6 +277,7 @@ const fn def(id: u8, name: &'static str, is: TileIs, on: &'static [DimKind], fac
         snowy: false,
         open: false,
         edges,
+        doorway: None,
     }
 }
 
@@ -285,24 +289,27 @@ const BOTH: &[WallMode] = &[WallMode::Room, WallMode::Outdoor];
 const COPING: &[&str] = &["#4a4458", "#6a6280", "#8a83a2", "#a8a2c0"];
 
 // ---------------------------------------------------------------- how boundaries are drawn
+const NO_PASSAGE: Treatment = Treatment::Never { why: "a doorway is cut only through a wall" };
 const NO_VOID_OUTDOORS: Treatment = Treatment::Never { why: "an outdoor map is ground to its edge: there is no void on it" };
 const TILE_GRID: Treatment = Treatment::Nothing { why: "it is laid in courses that end square on the tile grid" };
 /// natural ground that blends into its neighbours, with a face of its own under it
-const NATURAL: Edges = Edges { blend: rule(Rule::Blend), step: pieces(Piece::WallFace), shore: rule(Rule::Shore), void: NO_VOID_OUTDOORS };
+const NATURAL: Edges = Edges { blend: rule(Rule::Blend), step: pieces(Piece::WallFace), shore: rule(Rule::Shore), void: NO_VOID_OUTDOORS, passage: NO_PASSAGE };
 /// natural floor indoors or underground: its face falls into a chasm beside it, fading into the dark
 const CAVERN: Edges = Edges { void: pieces(Piece::Beyond), ..NATURAL };
 /// ground laid by hand in courses: no blend
 const LAID: Edges = Edges { blend: TILE_GRID, ..CAVERN };
-/// a wall's top: the mass it is falls into a chasm as any floor does
-const MASS: Edges = LAID;
+/// a wall's top: the mass it is falls into a chasm as any floor does; a doorway through it shows the
+/// wall's thickness, a passage running back into the dark
+const MASS: Edges = Edges { passage: pieces(Piece::Doorway), ..LAID };
 const NOTHING_THERE: Treatment = Treatment::Nothing { why: "nothing is there: the ground beside it draws the boundary" };
-const NOTHING_EDGES: Edges = Edges { blend: NOTHING_THERE, step: NOTHING_THERE, shore: NOTHING_THERE, void: NOTHING_THERE };
+const NOTHING_EDGES: Edges = Edges { blend: NOTHING_THERE, step: NOTHING_THERE, shore: NOTHING_THERE, void: NOTHING_THERE, passage: NO_PASSAGE };
 const LIQUID_EDGES: Edges = Edges {
     blend: Treatment::Nothing { why: "liquids meet as their own surfaces: the water model shades across them and never blends one into another" },
     step: pieces(Piece::WallFace),
     shore: Treatment::Nothing { why: "the land beside it draws the shore" },
     // a fall: its face pours over the edge into the drop and fades away
     void: pieces(Piece::Beyond),
+    passage: NO_PASSAGE,
 };
 
 /// Every ground by id (ascending: the order grounds are baked and listed in); `TILES[g].id == g`.
@@ -408,6 +415,7 @@ pub static TILES: [TileDef; 24] = [
             interior: Some(WallStyleName::Built),
         }),
         built: true,
+        doorway: Some("doorway"),
         ..def(T::WALL, "Built wall", TileIs::Wall, &[Interior, Overworld], BOTH, -1.0, MASS)
     },
     TileDef {
@@ -429,6 +437,7 @@ pub static TILES: [TileDef; 24] = [
         ramp: Some(&["#272035", "#372e4c", "#4a3f63", "#5e5279"]),
         bake: Some(BakeRecipe::Slabs { cells: 2.0, seed: 5.0, shared: Some(11.0) }),
         particles: Some(Emitter::Dust),
+        doorway: Some("cave-doorway"),
         ..def(T::CAVEWALL, "Cave wall", TileIs::Wall, &[Underworld, Interior], IN, -1.0, MASS)
     },
     TileDef {
