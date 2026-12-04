@@ -294,8 +294,8 @@ const NO_VOID_OUTDOORS: Treatment = Treatment::Never { why: "an outdoor map is g
 const TILE_GRID: Treatment = Treatment::Nothing { why: "it is laid in courses that end square on the tile grid" };
 /// natural ground that blends into its neighbours, with a face of its own under it
 const NATURAL: Edges = Edges { blend: rule(Rule::Blend), step: pieces(Piece::WallFace), shore: rule(Rule::Shore), void: NO_VOID_OUTDOORS, passage: NO_PASSAGE };
-/// natural floor indoors or underground: its face falls into a chasm beside it, fading into the dark
-const CAVERN: Edges = Edges { void: pieces(Piece::Beyond), ..NATURAL };
+/// natural floor indoors or underground: its face goes down into a chasm beside it, darker the deeper
+const CAVERN: Edges = Edges { void: pieces(Piece::PitFace), ..NATURAL };
 /// ground laid by hand in courses: no blend
 const LAID: Edges = Edges { blend: TILE_GRID, ..CAVERN };
 /// a wall's top: the mass it is falls into a chasm as any floor does; a doorway through it shows the
@@ -307,8 +307,8 @@ const LIQUID_EDGES: Edges = Edges {
     blend: Treatment::Nothing { why: "liquids meet as their own surfaces: the water model shades across them and never blends one into another" },
     step: pieces(Piece::WallFace),
     shore: Treatment::Nothing { why: "the land beside it draws the shore" },
-    // a fall: its face pours over the edge into the drop and fades away
-    void: pieces(Piece::Beyond),
+    // a fall: its face pours over the edge down into the drop (over open sky: its lip)
+    void: pieces(Piece::PitFace),
     passage: NO_PASSAGE,
 };
 
@@ -522,7 +522,7 @@ pub static TILES: [TileDef; 24] = [
         shape: CornerShape::Rock,
         ramp: Some(&["#3e3546", "#554955", "#75616c", "#9c8184"]),
         bake: Some(BakeRecipe::Slabs { cells: 2.0, seed: 31.0, shared: None }),
-        ..def(T::FLOATSTONE, "Floating rock", TileIs::Floor, &[Underworld, Interior], IN, -1.0, Edges { step: pieces(Piece::FloatingRock), void: pieces(Piece::FloatingRock), ..LAID })
+        ..def(T::FLOATSTONE, "Floating rock", TileIs::Floor, &[Underworld, Interior], IN, -1.0, LAID)
     },
     TileDef {
         built: true,

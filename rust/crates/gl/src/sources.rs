@@ -378,6 +378,12 @@ pub trait FrameSources {
         self.build_static(dim, lay, seed, rect, out);
         ChunkStep { ready: true, art: self.bake_art(dim, art) }
     }
+    /// `render::edges::mass_beyond`: the mass past the edge of a map whose edge is mass, over the
+    /// tiles of `rect` off the map (none by default: a source without it shows the lighting pass's
+    /// dark there)
+    fn mass_beyond(&mut self, _dim: &Self::Dim, _lay: &Layout, _seed: f64, _rect: &TileRect, out: &mut InstBuf) {
+        out.n = 0;
+    }
     fn active_chunk(&self, _lay: &std::rc::Rc<Layout>) -> Option<(i64, i64)> {
         None
     }

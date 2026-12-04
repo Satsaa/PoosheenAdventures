@@ -13,6 +13,16 @@
 //! `cli test edges` lists every boundary that occurs over many worlds, checks each against this
 //! table, and checks the treatment really draws it (the piece is in the sheet and not blank, the
 //! composed terrain covers the tile).
+//!
+//! One rule holds for every boundary where ground ends over something lower or beyond the map (a
+//! drop, open sky, a pit, the map's edge): [`WHOLE_TILE`]. The ground's own tile is drawn whole, and
+//! everything the boundary shows (a cloud's fringe and underside, a face going down, the mass past
+//! the map) is drawn outside it, over the drop or past the edge, as far out as it needs to reach.
+//! `cli test edges` measures it on the composed terrain of many worlds.
+
+/// The rule every treatment keeps: no piece of a boundary takes anything away from the top of the
+/// ground's own tile; what the boundary shows lies off it. (Checked by `cli test edges`.)
+pub const WHOLE_TILE: &str = "a tile of ground is drawn whole: what its boundary shows lies outside it";
 
 use canon::Canon;
 use pcore::types::DimKind;
@@ -162,16 +172,16 @@ pub enum Piece {
     StairFace,
     /// rim and corner pieces of a raised top (`w:<g>:oc<c>`, `w:<g>:ic<c>`, corner masks `wm:<shape>:<cut>`)
     Rims,
-    /// the soft scalloped border of cloud land over open sky, per blob of the 8-neighbourhood
-    /// (`shape::cloud_edge`): its alpha mask (`cloud-edge`), its rim (`cloud-rim`), and its underside
-    /// hanging into the sky below (`cloud-under`)
+    /// the soft border of cloud land over open sky, drawn on the open tiles beside it, per
+    /// neighbourhood of the open tile (`shape::cloud_edge`): the fringe bulging out of the cloud (a
+    /// mask over the cloud's ground, `cloud-edge`), and its rim and the underside hanging below it
+    /// (`cloud-rim`)
     CloudEdge,
-    /// the face of the ground above continuing down into a drop and fading into darkness: the
-    /// ground's wall face (`wall:<g>`) through a dithered fade (`beyond`)
-    Beyond,
-    /// a floating rock's top and the rock hanging under it, one per 4-neighbourhood (`floating-rock`,
-    /// `floating-top`)
-    FloatingRock,
+    /// the ground's face going down into a pit, drawn on the pit's tiles: below the ground on the
+    /// pit's north side its face runs down the screen, darker the deeper, until the pit's dark floor
+    /// shows (`pit:<g>`); the ground on its west and east sides shows its face running down beside
+    /// it (`pit-side:<g>`). Over open sky only the face's lip shows, as thick as the ground.
+    PitFace,
     /// a doorway through a wall, per facing and what lies beyond (a passage, stairs up or down), in
     /// the wall's doorway family (`TileDef::doorway`): jambs and lintel of the wall's stone, and in the
     /// opening the wall's thickness, its reveals and a floor running back into the dark
@@ -182,8 +192,8 @@ impl Piece {
     /// the shapes the piece set draws
     pub fn shapes(self) -> Shapes {
         match self {
-            Piece::WallFace | Piece::CloudEdge | Piece::Beyond => Shapes::ALL,
-            Piece::StairFace | Piece::FloatingRock => Shapes::ALL,
+            Piece::WallFace | Piece::CloudEdge | Piece::PitFace => Shapes::ALL,
+            Piece::StairFace => Shapes::ALL,
             // a doorway opens one way, onto the room in front of it
             Piece::Doorway => Shapes(1 << Shape::Straight as u16),
             Piece::Rims => Shapes::CORNERS,
@@ -195,8 +205,7 @@ impl Piece {
             Piece::StairFace => "stair pieces",
             Piece::Rims => "rim pieces",
             Piece::CloudEdge => "cloud edge pieces",
-            Piece::Beyond => "beyond pieces",
-            Piece::FloatingRock => "floating rock pieces",
+            Piece::PitFace => "pit face pieces",
             Piece::Doorway => "doorway pieces",
         }
     }
@@ -218,7 +227,9 @@ pub enum Rule {
     Surroundings,
     /// open sky: the sky's backdrop continues past the map, with cloud banks drifting far below
     Sky,
-    /// the mass at the map's edge (rock, masonry) runs on past it, fading into the dark (`LIGHT_FS`)
+    /// the mass at the map's edge (rock, masonry) runs on past it as more of the same: the top of
+    /// the wall nearest along the edge, tiled as it is on the map and lit as the rest of the scene
+    /// (`render::edges::mass_beyond`)
     Mass,
 }
 

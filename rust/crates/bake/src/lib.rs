@@ -11,7 +11,6 @@ pub mod drops;
 mod entrances;
 mod fixtures;
 pub mod ground;
-pub mod floating_rock;
 pub mod ground_pieces;
 pub mod index;
 pub mod models;

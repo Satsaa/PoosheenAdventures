@@ -49,10 +49,11 @@ pub struct Overview {
     pub ms: f64,
 }
 
-/// The cloud's soft border at map point (x, y) (tiles; `step` tiles an overview px) for cloud of
-/// colour `c`, where it is not plain ground: its rim (lit where it faces up or to the side, in shade
-/// where it faces down) or its underside (darker in bands further down, as its piece is in
-/// `bake::drops`), with how far below the ground's lift it is (tiles). None: plain ground, or sky.
+/// The cloud's soft border at map point (x, y) of open sky (tiles; `step` tiles an overview px) for
+/// cloud of colour `c`, where it is not the fringe's body: its rim (lit where it faces up or to the
+/// side, in shade where it faces down) or its underside (darker in bands further down, as its piece is
+/// in `bake::drops`), with how far below the ground's lift it is (tiles). None: the fringe's body, or
+/// sky.
 fn cloud_px<F: Fn(i64, i64) -> bool>(soft: &shape::cloud_edge::Soft<F>, x: f64, y: f64, step: f64, c: Rgb) -> Option<(Rgb, f64)> {
     let shade = |k: f64| c.map(|v| (v * k).min(255.));
     if let Some(k) = soft.under(x, y) {
@@ -158,9 +159,10 @@ pub fn build_overview(dim: &Dimension, lift: &[f32], top_t: f64, extra_t: f64, o
     let drawn = art.map_or_else(ArtMask::none, |(a, _)| ArtMask::with(dim, Some(a)));
     let on = opx as usize;
     let ground_at = |xx: i64, yy: i64| (xx >= 0 && yy >= 0 && xx < w as i64 && yy < h as i64).then(|| ground[yy as usize * w + xx as usize]);
-    let clouded = |g: u8| content::tile(g).edges.void == content::pieces(content::Piece::CloudEdge);
-    // the cloud's border drawn soft, as a tile is only a few px across here (`cloud_edge::Soft`)
-    let soft = shape::cloud_edge::Soft { ground: |xx: i64, yy: i64| ground_at(xx, yy).is_some_and(|g| !content::is_drop(g)) };
+    let clouded = crate::edges::clouded;
+    // the cloud's border drawn soft, as a tile is only a few px across here (`cloud_edge::Soft`): its
+    // fringe lies over the open sky beside it, and a cloud tile is drawn whole
+    let soft = shape::cloud_edge::Soft { ground: |xx: i64, yy: i64| ground_at(xx, yy).is_some_and(clouded) };
     let step = 1. / opx;
     for y in 0..h {
         for x in 0..w {
@@ -169,15 +171,16 @@ pub fn build_overview(dim: &Dimension, lift: &[f32], top_t: f64, extra_t: f64, o
             let (xf, yf) = (x as f64, y as f64);
             let oy0 = ((top_t + yf) * opx + 0.5).floor();
             if content::is_drop(g) {
-                // open sky beside cloud: the soft border reaches a little way out over it, and the
-                // cloud's underside hangs into it
+                // open sky beside cloud: the cloud's fringe bulges out over it, and the cloud's
+                // underside hangs into it
                 let by = shape::boundary::N8.iter().map(|&(dx, dy)| (x as i64 + i64::from(dx), y as i64 + i64::from(dy))).find(|&(xx, yy)| ground_at(xx, yy).is_some_and(clouded));
                 if let Some((xx, yy)) = by {
                     let (cg, cl) = (ground[yy as usize * w + xx as usize], f64::from(lift[yy as usize * w + xx as usize]));
                     for py in 0..on {
                         for px in 0..on {
                             let (mx, my) = (xf + (px as f64 + 0.5) * step, yf + (py as f64 + 0.5) * step);
-                            if let Some(c) = cloud_px(&soft, mx, my, step, col.ground(cg)) {
+                            let c = cloud_px(&soft, mx, my, step, col.ground(cg)).or_else(|| soft.inside(mx, my).then(|| (col.ground(cg), 0.0)));
+                            if let Some(c) = c {
                                 put(xf * opx + px as f64, oy0 + py as f64, c.0, cl + c.1, None, col.mat(cg), x, y, None);
                             }
                         }
@@ -186,8 +189,6 @@ pub fn build_overview(dim: &Dimension, lift: &[f32], top_t: f64, extra_t: f64, o
                 continue;
             }
             let l = f64::from(lift[i]);
-            // a border over open sky: the cloud's soft edge, its rim, and its underside
-            let cloud = clouded(g).then(|| crate::edges::drop_mask(ground_at, x as i64, y as i64)).filter(|&m| m != 0);
             let base = col.ground(g);
             let d = deco[i];
             let dc = if d != 0 { col.deco(d, g) } else { None };
@@ -210,16 +211,6 @@ pub fn build_overview(dim: &Dimension, lift: &[f32], top_t: f64, extra_t: f64, o
                             let rgb = [door.alb[j], door.alb[j + 1], door.alb[j + 2]].map(f64::from);
                             let height = threshold + f64::from(door.nrm[j + 3]) / 40. - 1.;
                             put(ox, oy, rgb, height, None, 0., x, y, None);
-                            continue;
-                        }
-                    }
-                    if cloud.is_some() {
-                        let (mx, my) = (xf + (px as f64 + 0.5) * step, yf + (py as f64 + 0.5) * step);
-                        let c = cloud_px(&soft, mx, my, step, col.ground(g));
-                        if !soft.inside(mx, my) || c.is_some() {
-                            if let Some((c, dl)) = c {
-                                put(ox, oy, c, l + dl, None, col.mat(g), x, y, None);
-                            }
                             continue;
                         }
                     }

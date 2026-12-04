@@ -257,6 +257,18 @@ impl<S: FrameSources> LitRenderer<S> {
         gl.clear(Gl::COLOR_BUFFER_BIT);
         self.mip_sprites = g.mipmaps;
         self.sprite_res = self.tex_s * 16.0;
+        // the mass past the map's edge, where its edge is mass: under everything the map draws, lit as
+        // the rest of the scene (`render::edges::mass_beyond`)
+        if render::edges::beyond_mode(f.dim.kind()) == 3.0 {
+            let rect = TileRect {
+                x0: (vx0 / TILE_PX).floor(),
+                x1: (vx1 / TILE_PX).ceil(),
+                y0: ((vy0 - lay.top) / TILE_PX).floor(),
+                y1: ((vy1 - lay.top) / TILE_PX).ceil(),
+            };
+            self.src.mass_beyond(f.dim, &lay, self.seed, &rect, &mut self.mass_inst);
+            self.draw_sprites(&self.mass_inst, k, off_x, off_y, iw, ih, &self.atlas, false, 1.0, tex_s);
+        }
         let pb = prog(&self.p_blit);
         gl.use_program(Some(&pb.p));
         gl.uniform1i(pb.u("uA"), 0);

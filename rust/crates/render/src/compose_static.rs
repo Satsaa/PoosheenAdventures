@@ -102,6 +102,12 @@ pub fn build_static_masked(
     let on_map = |x: i64, y: i64| (x >= 0 && y >= 0 && x < wi && y < hi).then(|| ground[idx(x, y)]);
     let drops = crate::edges::Drops::new(atlas);
     let l_at = |x: i64, y: i64| if x < 0 || y < 0 || x >= wi || y >= hi { void_lift_px } else { f64::from(lift_px[idx(x, y)]) };
+    // the ground a pit's faces come from: the map's, or past its edge the mass's (where that is mass)
+    let mass = crate::edges::Mass::of(dim, lay);
+    let rim_at = |x: i64, y: i64| match on_map(x, y) {
+        Some(g) => (!content::is_drop(g)).then(|| (g, l_at(x, y))),
+        None => mass.as_ref().and_then(|m| m.at(x, y)),
+    };
     // the ground whose face texture a wall under ground g shows: earth under anything that grows or is trodden
     let face_ground = |g: u8| -> u8 { tile(g).face_ground.unwrap_or(g) };
     let stair_frame = |i: usize| {
@@ -151,12 +157,11 @@ pub fn build_static_masked(
         for x in rx0..rx1 {
             let i = idx(x, y);
             let g = ground[i];
-            if content::is_drop(g) && y > 0 {
-                // the face of the ground above falling into this drop
-                let l = f64::from(lift_px[i]);
-                drops.face_into(&mut inst, ground[idx(x, y - 1)], x as f64 * P, top + y as f64 * P, l, x as f64, y as f64);
-            }
             if g == T::VOID || tile(g).open {
+                // nothing of its own: the faces going down into it, and the cloud's fringe over it
+                let (px, py) = (x as f64 * P, top + y as f64 * P);
+                drops.pit(&mut inst, rim_at, tile(g).open, x, y, px, py);
+                drops.cloud_fringe(&mut inst, on_map, l_at, seed, x, y, px, py);
                 continue;
             }
             if drawn.at(i) == Drawn::Art {
@@ -185,7 +190,7 @@ pub fn build_static_masked(
             // (a flat grid: every tile is drawn in its own place, whatever its height)
             let (px, py) = (xf * P, top + yf * P);
             let base = flat.base(x,y);
-            let Some(gl) = atlas.get(&format!("g:{}", if g == T::FLOATSTONE { T::CHASM } else { base })) else { continue };
+            let Some(gl) = atlas.get(&format!("g:{base}")) else { continue };
             let f0 = stair_frame(i).unwrap_or_else(|| gl[phase(x,y,seed,gl.len())]);
             let p = pal(g);
             // Over the art a top is drawn flat in its square: the art already draws the landform's
@@ -319,14 +324,6 @@ pub fn build_static_masked(
             }
             let bevel = flags & (flag::BEV_N | flag::BEV_W | flag::BEV_E | auto::IN_NW | auto::IN_NE) != 0;
             let (mx,my) = top_mask_f.as_ref().map_or((-1.0, if bevel { tile(g).corner_r } else { 0.0 }), |m| (m.x,m.y));
-            // ground ending over open sky in a cloud's scalloped border: its ground through the border's
-            // mask, the rim and the underside over it, and nothing that would square the border off
-            let drop_mask = crate::edges::drop_mask(on_map, x, y);
-            if let Some(m) = drops.cloud_mask(g, drop_mask) {
-                inst.push(px, py, P, P, f0.x, f0.y, m.x, m.y, l / P, xf, yf, 0.0, 1.0, 1.0, 1.0, 1.0);
-                drops.cloud_border(&mut inst, drop_mask, px, py, l, xf, yf);
-                continue;
-            }
             let mut tint = [1.0; 4];
             if foot != 0 || cap != 0 {
                 let contact = |bits, cliff, fallback| {
@@ -373,21 +370,9 @@ pub fn build_static_masked(
                 let (mx, my) = top_mask_f.as_ref().map_or((-1.0, 0.0), |m| (m.x, m.y));
                 inst.push(px, py, P, P, rf.x, rf.y, mx, my, l / P, xf, yf, 0.0, 1.0, 1.0, 1.0, 1.0);
             }
-            if g == T::FLOATSTONE {
-                let mut mask = 0;
-                for (dir, (dx, dy)) in [(0,-1), (1,0), (0,1), (-1,0)].into_iter().enumerate() {
-                    let neighbor = g_at(x+dx,y+dy);
-                    if content::is_land(neighbor) && l_at(x+dx,y+dy) == l {
-                        mask |= 1 << dir;
-                    }
-                }
-                if let (Some(mask_frame), Some(top_frames)) = (atlas.get("floating-top").and_then(|fs| fs.get(mask)),atlas.get(&format!("g:{g}"))) {
-                    let f = top_frames[phase(x, y, seed, top_frames.len())];
-                    inst.push(px, py, P, P, f.x, f.y, mask_frame.x, mask_frame.y, l/P, xf, yf, 0., 1., 1., 1., 1.);
-                }
-                if let Some(frame) = atlas.get("floating-rock").and_then(|frames| frames.get(mask)) {
-                    inst.push(px, py, P, P, frame.x, frame.y, -1.0, 0.0, l/P, xf, yf, 0.0, 1.0, 1.0, 1.0, 1.0);
-                }
+            if content::is_drop(g) {
+                // a pit with a floor of its own (a chasm): the faces going down into it, over its floor
+                drops.pit(&mut inst, rim_at, false, x, y, px, py);
             }
             // foam where a waterfall lands (the water tile north of this one is higher)
             if tile(g).fall_foam && g_at(x, y - 1) == g && l_at(x, y - 1) > l {
