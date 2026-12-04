@@ -16,7 +16,8 @@ float vnoise(vec2 p) {
 // the light on flat ground facing up: ambient and the key
 vec3 flatLight() { return mix(uAmbBot, uAmbTop, 1.0) * uAmbK + uKeyCol * uSunK * toon(max(uKeyDir.z, 0.0)); }
 
-// How much cloud a bank far below has at q (layer px): over 0.6 is cloud.
+// How much cloud a bank far below has at q (layer px): over BANK is cloud.
+const float BANK = 0.66;
 float bank(vec2 q) { return vnoise(q / 92.0) * 0.62 + vnoise(q / 31.0) * 0.38; }
 
 // Open sky: the sky's gradient lit as the air is, and banks of cloud drifting far below at two
@@ -28,15 +29,15 @@ vec3 skyBelow(vec3 bg, vec2 dp) {
   vec3 sky = bg * (0.45 + 1.1 * air);
   for (int layer = 0; layer < 2; layer++) {
     float depth = layer == 0 ? 0.32 : 0.55;            // how fast it moves with the ground
-    float haze = layer == 0 ? 0.62 : 0.4;              // how much sky lies over it
+    float haze = layer == 0 ? 0.74 : 0.58;             // how much sky lies over it
     vec2 q = floor(dp * depth) + vec2(uTime * uMotion * (layer == 0 ? 1.5 : 3.0), float(layer) * 517.0);
     float c = bank(q);
-    if (c <= 0.6) continue;
-    float tone = c > 0.66 ? 0.92 : 0.8;
-    if (bank(q - vec2(0.0, 3.0)) <= 0.6) tone = 1.05;        // lit top
-    else if (bank(q + vec2(0.0, 4.0)) <= 0.6) tone = 0.62;   // underside
+    if (c <= BANK) continue;
+    float tone = c > BANK + 0.06 ? 0.92 : 0.8;
+    if (bank(q - vec2(0.0, 3.0)) <= BANK) tone = 1.05;        // lit top
+    else if (bank(q + vec2(0.0, 4.0)) <= BANK) tone = 0.62;   // underside
     vec3 col = vec3(0.78, 0.84, 0.96) * tone * (0.35 + 0.85 * air);
-    sky = mix(sky, mix(col, sky, haze), 0.8);
+    sky = mix(sky, mix(col, sky, haze), 0.75);
   }
   return sky;
 }
