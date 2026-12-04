@@ -189,18 +189,22 @@ pub(crate) fn paths(ctx: &Ctx, st: &mut ST) {
     }
 }
 
-/// Scenery. A solid prop is only placed where all 8 neighbours are open, so it can never cut a zone.
+/// Scattered scenery keeps eight open neighbours. Biomes with a canopy instead grow connected
+/// stands around protected clearings, with a connectivity check for each tree.
 pub(crate) fn scenery(ctx: &Ctx, st: &mut ST) {
     let w = st.w;
     for r in &ctx.stacks[st.si].regions {
         let style = style_of(r.biome);
+        if let Some(canopy) = &style.canopy {
+            crate::stack_canopy::fill(st, r.idx, style.ground, canopy);
+        }
         for k in 0..st.interior[r.idx].len() {
             let i = st.interior[r.idx][k];
             if st.reserved[i] != 0 || st.dim.solid[i] != 0 {
                 continue;
             }
             let roll = st.rng.next();
-            let density = style.density * st.scenery;
+            let density = if style.canopy.is_some() { 0.0 } else { style.density * st.scenery };
             if roll < density {
                 let mut open = true;
                 for j in [i - 1, i + 1, i - w, i + w, i - w - 1, i - w + 1, i + w - 1, i + w + 1] {

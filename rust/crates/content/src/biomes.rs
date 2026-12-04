@@ -39,6 +39,21 @@ pub struct UnderBiome {
     pub color: &'static str,
 }
 
+/// Contiguous scenery with clearings and trails. Coverage is a threshold on smooth noise,
+/// not a chance per tree: the trees inside a stand occupy adjacent tiles.
+#[derive(Canon, Clone, Copy, Debug, PartialEq)]
+pub struct Canopy {
+    pub props: &'static [u8],
+    /// Fraction of the noise range covered at scenery = 1 (0 disables it).
+    pub coverage: f64,
+    /// Size in tiles of the masses and natural glades.
+    pub scale: f64,
+    /// Minimum open radius around objects and region anchors, in tiles.
+    pub clearing_radius: f64,
+    /// Minimum open radius beside reserved routes, in tiles.
+    pub trail_radius: f64,
+}
+
 /// A biome: how a region of it is built (`BiomeStyle`: gen/stackBase.ts, gen/stackFeatures.ts),
 /// and (`BiomeDef`) where it is drawn from and what lies below it.
 #[derive(Canon, Clone, Copy, Debug, PartialEq)]
@@ -52,6 +67,8 @@ pub struct BiomeDef {
     pub solid: &'static [u8],
     pub soft: &'static [u8],
     pub density: f64,
+    /// Replaces isolated solid scattering with stands; soft ground cover still uses `soft`.
+    pub canopy: Option<Canopy>,
     pub pond: Option<u8>,
     /** what a region of this biome is called (the underworld's are in `under`, after what lies above) */
     pub names: Option<NameSet>,
@@ -85,6 +102,7 @@ const BIOME: BiomeDef = BiomeDef {
     solid: &[],
     soft: &[],
     density: 0.0,
+    canopy: None,
     pond: None,
     names: None,
     dungeons: &["{} Temple", "{} Catacomb", "{} Hollow", "{} Halls"],
@@ -125,6 +143,7 @@ pub static BIOME_DEFS: &[(BiomeId, BiomeDef)] = &[
             solid: &[D::TREE, D::PINE],
             soft: &[D::TUFT, D::MUSHROOM],
             density: 0.08,
+            canopy: Some(Canopy { props: &[D::TREE, D::TREE, D::TREE, D::PINE], coverage: 0.96, scale: 9.0, clearing_radius: 1.5, trail_radius: 0.75 }),
             pick: Some(BiomePick { elev: &[1.0, 2.0], color: "#3f8f52", likes: &[Sword, Lantern] }),
             under: Some(UnderBiome { id: Cavern, names: NameSet { stems: &["Taproot", "Toadstool", "Woodlouse", "Mossy", "Rootknot", "Mushroom", "Beetle"], forms: &["{} Cellars", "{} Hollows", "{} Tunnels", "{} Caves"], whole: &["Root Cellars"] }, color: "#6b5a48" }),
             gloom: 0.8,
@@ -191,6 +210,7 @@ pub static BIOME_DEFS: &[(BiomeId, BiomeDef)] = &[
             solid: &[D::PINE, D::ROCK],
             soft: &[],
             density: 0.045,
+            canopy: Some(Canopy { props: &[D::PINE], coverage: 0.40, scale: 7.0, clearing_radius: 3.0, trail_radius: 1.0 }),
             pick: Some(BiomePick { elev: &[2.0, 3.0, 4.0, 5.0, 6.0], color: "#cfe3ee", likes: &[Hookshot, Bow] }),
             under: Some(UnderBiome { id: Crystal, names: NameSet { stems: &["Glacier", "Frostbite", "Rime", "Hoarfrost", "Shiverstone", "Snowglobe", "Icecap"], forms: &["{} Vault", "{} Caverns", "{} Halls", "{} Deeps"], whole: &[] }, color: "#7a6fc0" }),
             gloom: 0.5,
@@ -341,6 +361,21 @@ pub const ISLAND_BIOMES: &[BiomeId] = &[BiomeId::Beach, BiomeId::Beach, BiomeId:
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn canopies_are_valid_solid_art_and_spacing() {
+        let mut count = 0;
+        for (_, biome) in BIOME_DEFS {
+            if let Some(c) = biome.canopy {
+                count += 1;
+                assert!((0.0..=1.0).contains(&c.coverage));
+                assert!(c.scale > 0.0 && c.clearing_radius >= c.trail_radius && c.trail_radius > 0.0);
+                assert!(!c.props.is_empty());
+                assert!(c.props.iter().all(|&id| crate::prop(id).is_some_and(|p| p.solid && p.model.is_some())));
+            }
+        }
+        assert!(count >= 2, "canopy is shared biome data");
+    }
 
     #[test]
     fn biome_defs_follow_the_ids() {
