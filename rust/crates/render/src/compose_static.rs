@@ -110,30 +110,22 @@ pub fn build_static_masked(
     };
     // the ground whose face texture a wall under ground g shows: earth under anything that grows or is trodden
     let face_ground = |g: u8| -> u8 { tile(g).face_ground.unwrap_or(g) };
-    // A step's frames: its biome's (see bake's atlas_pieces), climbing the way its lower
-    // neighbours lie, with a parapet on each long side no step of the same flight continues.
-    let stair_frames = |i: usize| {
-        if ground[i] != T::STAIRS { return None; }
-        let name = dim.regions.get(dim.region[i] as usize).map(|r| r.biome.as_str()).unwrap_or("");
-        let biome = content::BiomeId::from_name(name).unwrap_or_else(|| match (dim.kind, name) {
-            (DimKind::Sky, _) => content::BiomeId::Sky,
-            (DimKind::Underworld, _) | (_, "cave") => content::BiomeId::Cavern,
-            (_, "house" | "shop") => content::BiomeId::Town,
-            _ => content::BiomeId::Castle,
-        });
-        atlas.get(&format!("stairs:{}", biome.name()))
-    };
-    // (each flight, a connected patch of steps, climbs along the axis most of its steps rise on)
-    let stair_axes: Vec<Option<bool>> = {
+    // Each flight, a connected patch of steps, is cut into the face of the ground it climbs to
+    // (`stairs:{g}`, see bake's atlas_pieces: the face its top landing's ground shows), climbs
+    // along the axis most of its steps rise on, the way its landings rise, and has a parapet on
+    // each long side no step of the same flight continues; its top and bottom steps are marked
+    // where the flight meets its landings (`stairs-end:{g}:{dir}:{end}`).
+    struct Flight {
+        east_west: bool,
+        /** the way up: 0 N, 1 E, 2 S, 3 W */
+        up: usize,
+        face: u8,
+    }
+    let flights: Vec<Option<Flight>> = {
         let n = ground.len();
-        let mut axes = vec![None; n];
+        let mut out: Vec<Option<Flight>> = (0..n).map(|_| None).collect();
         let mut seen = vec![false; n];
-        let rises = |x: i64, y: i64, dx: i64, dy: i64| {
-            let e = dim.elev[idx(x, y)];
-            [(x + dx, y + dy), (x - dx, y - dy)].into_iter().filter(|&(xx, yy)| {
-                xx >= 0 && yy >= 0 && xx < wi && yy < hi && dim.solid[idx(xx, yy)] == 0 && ground[idx(xx, yy)] != T::STAIRS && dim.elev[idx(xx, yy)] != e
-            }).count()
-        };
+        let landing = |x: i64, y: i64| (x >= 0 && y >= 0 && x < wi && y < hi && dim.solid[idx(x, y)] == 0 && ground[idx(x, y)] != T::STAIRS).then(|| idx(x, y));
         for start in 0..n {
             if seen[start] || ground[start] != T::STAIRS { continue; }
             seen[start] = true;
@@ -149,26 +141,58 @@ pub fn build_static_masked(
                     }
                 }
             }
-            let (mut ew, mut ns) = (0, 0);
+            // (per axis: how many landings differ in height from the step, and how much higher
+            // the landings on its positive side lie)
+            let (mut ew, mut ns, mut rise_e, mut rise_s) = (0, 0, 0i64, 0i64);
+            let mut top: Option<usize> = None;
             for &t in &patch {
                 let (x, y) = ((t % dim.w) as i64, (t / dim.w) as i64);
-                ew += rises(x, y, 1, 0);
-                ns += rises(x, y, 0, 1);
+                let e = i64::from(dim.elev[t]);
+                for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                    let Some(j) = landing(x + dx, y + dy) else { continue };
+                    let d = i64::from(dim.elev[j]) - e;
+                    if d != 0 {
+                        if dx != 0 { ew += 1; rise_e += d * dx; } else { ns += 1; rise_s += d * dy; }
+                    }
+                    if top.is_none_or(|h| dim.elev[j] > dim.elev[h]) {
+                        top = Some(j);
+                    }
+                }
             }
+            let east_west = ew > ns;
+            let up = if east_west { if rise_e >= 0 { 1 } else { 3 } } else if rise_s > 0 { 2 } else { 0 };
+            let face = top.map_or(T::STAIRS, |j| face_ground(ground[j]));
             for &t in &patch {
-                axes[t] = Some(ew > ns);
+                out[t] = Some(Flight { east_west, up, face });
             }
         }
-        axes
+        out
     };
-    let stair_axis = |x: i64, y: i64| stair_axes[idx(x, y)];
+    let flight = |x: i64, y: i64| (x >= 0 && y >= 0 && x < wi && y < hi).then(|| flights[idx(x, y)].as_ref()).flatten();
+    let stair_frames = |i: usize| flights[i].as_ref().and_then(|f| atlas.get(&format!("stairs:{}", f.face)));
     let stair_top = |x: i64, y: i64| -> Option<Frame> {
         let frames = stair_frames(idx(x, y))?;
-        let east_west = stair_axis(x, y)?;
-        let same = |xx: i64, yy: i64| xx >= 0 && yy >= 0 && xx < wi && yy < hi && stair_axis(xx, yy) == Some(east_west);
+        let east_west = flight(x, y)?.east_west;
+        let same = |xx: i64, yy: i64| flight(xx, yy).is_some_and(|f| f.east_west == east_west);
         let (first, second) = if east_west { (same(x, y - 1), same(x, y + 1)) } else { (same(x - 1, y), same(x + 1, y)) };
         let frame = usize::from(east_west) * 4 + usize::from(!first) + 2 * usize::from(!second);
         frames.get(frame).or(frames.first()).copied()
+    };
+    // (the marks of a flight's ends on a step: the lip where its top meets the landing above,
+    // the foot where its bottom meets the ground below)
+    let stair_ends = |x: i64, y: i64| -> Vec<Frame> {
+        let Some(f) = flight(x, y) else { return Vec::new() };
+        let step = [(0, -1), (1, 0), (0, 1), (-1, 0)];
+        let mut out = Vec::new();
+        for (end, dir) in [(0, f.up), (1, (f.up + 2) % 4)] {
+            let (dx, dy) = step[dir];
+            if flight(x + dx, y + dy).is_none() {
+                if let Some(fr) = atlas.get(&format!("stairs-end:{}:{dir}:{end}", f.face)).and_then(|l| l.first().copied()) {
+                    out.push(fr);
+                }
+            }
+        }
+        out
     };
     let stair_frame = |i: usize| stair_frames(i).and_then(|f| f.first()).copied();
     let flat = FlatField::new(rx0, ry0, rx1, ry1, g_at, l_at);
@@ -304,7 +328,7 @@ pub fn build_static_masked(
             let (l_s, l_sw, l_se) = (lv(x, y + 1), lv(x - 1, y + 1), lv(x + 1, y + 1));
             let mut top_mask_f: Option<Frame> = None;
             let mut clip = 0;
-            let mut rims: Vec<Frame> = Vec::new();
+            let mut rims: Vec<Frame> = stair_ends(x, y);
             // A rampart's walk has a parapet along every edge its face falls away from. A rampart is
             // one surface, walk and faces alike, so the walk is read from the surface itself: a tile
             // level at its middle, beside one whose middle is lower.

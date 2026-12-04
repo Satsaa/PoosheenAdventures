@@ -128,6 +128,13 @@ impl Build<'_> {
         self.dim.region[i] = ri as i16;
         let inward = match dir { Dir::E => -1, Dir::W => 1, Dir::N => self.w, Dir::S => -self.w };
         for step in 0..=2 { self.taken.insert(i as i64 + step * inward); }
+        // (the wall on either side, and the floor in front of it, stay as they are: the door stands
+        // in a straight run of wall, `Dimension::in_straight_wall`, never beside another)
+        let across = if matches!(dir, Dir::E | Dir::W) { self.w } else { 1 };
+        for side in [-across, across] {
+            self.taken.insert(i as i64 + side);
+            self.taken.insert(i as i64 + inward + side);
+        }
     }
 
     fn free_threshold(&mut self, ri: usize, rect: Rect, dir: Dir) -> (i64, i64) {
@@ -137,10 +144,10 @@ impl Build<'_> {
             Dir::E => (rect.x1+1, k), Dir::W => (rect.x0-1, k),
             Dir::N => (k, rect.y0-1), Dir::S => (k, rect.y1+1),
         };
-        let (x, y) = (lo..=hi).filter(|&k| {
-            let (x,y) = point(k);
-            !self.taken.contains(&(y*self.w + x))
-        }).min_by_key(|&k| (2*k-lo-hi).abs()).map(point).expect("free room threshold");
+        // (a door stands in a straight run of the wall, off its corners, where there is room)
+        let free = |k: i64| { let (x, y) = point(k); !self.taken.contains(&(y * self.w + x)) };
+        let inner = (lo + 1..hi).filter(|&k| free(k)).min_by_key(|&k| (2 * k - lo - hi).abs());
+        let (x, y) = inner.or_else(|| (lo..=hi).filter(|&k| free(k)).min_by_key(|&k| (2 * k - lo - hi).abs())).map(point).expect("free room threshold");
         self.threshold(ri, x, y, dir);
         (x,y)
     }
@@ -306,7 +313,10 @@ fn realise_rooms(bp: &InteriorBP, seed: u32, logic: &RoomLogic, banned: &[Vec<Mo
             (i64::from(rng.range(lo as i32, (hi - width + 1) as i32)), width)
         };
         if bp.room_portals() {
+            // (off the corners of both rooms where they share more than a corner: a door stands in a
+            // straight run of the wall)
             let c = first + (width - 1) / 2;
+            let c = if hi - lo >= 2 { c.clamp(lo + 1, hi - 1) } else { c };
             let (left, right) = if a_first { (d.a, d.b) } else { (d.b, d.a) };
             let (first, last) = if horizontal {
                 ((p.x1 + 1, c, Dir::E), (q.x0 - 1, c, Dir::W))
@@ -629,6 +639,7 @@ fn realise_rooms(bp: &InteriorBP, seed: u32, logic: &RoomLogic, banned: &[Vec<Mo
             }
         }
         crate::dungeon_rooms::prepare_floor(&mut b.dim, &rects, st.wall);
+        straighten_door_walls(&mut b);
     } else {
         rest_walls(&mut b.dim, st.wall);
     }
@@ -663,6 +674,42 @@ fn sunk_doors_inward(b: &mut Build, rects: &[Rect], sunk: &[usize]) {
         for o in b.dim.objects.iter_mut().filter(|o| o.style.as_deref() == Some("room-door")) {
             if let Some(to) = o.to.as_mut().filter(|t| t.dim == id && (t.x as i64, t.y as i64) == (x, y)) {
                 (to.x, to.y) = (nx as f64, ny as f64);
+            }
+        }
+    }
+}
+
+/// A door stands in a straight run of its wall, never where the wall turns
+/// (`Dimension::in_straight_wall`). Where a door on the edge of a floor has wall beside it on one
+/// side (the floor's corner, or a step in its edge), the floor there is carried on along the wall
+/// behind the door, so that wall runs straight past it.
+fn straighten_door_walls(b: &mut Build) {
+    let (w, h) = (b.dim.w as i64, b.dim.h as i64);
+    for k in 0..b.dim.objects.len() {
+        let o = &b.dim.objects[k];
+        let Some(dir) = b.dim.wall_door(o) else { continue };
+        let (x, y) = (o.x as i64, o.y as i64);
+        if b.dim.in_straight_wall(x as usize, y as usize, dir) {
+            continue;
+        }
+        let (px, py) = dir.delta();
+        let inside = |x: i64, y: i64| x >= 0 && y >= 0 && x < w && y < h;
+        if !inside(x + px, y + py) || b.dim.solid[b.at(x + px, y + py)] == 0 {
+            continue;
+        }
+        let i = b.at(x, y);
+        let (e, ri) = (f64::from(b.dim.elev[i]), b.dim.region[i]);
+        for s in [1, -1] {
+            let (sx, sy) = (x + s * py, y + s * px);
+            // (only rock the floor's own wall is cut from, with wall behind it too)
+            if !inside(sx + px, sy + py) {
+                continue;
+            }
+            let (j, back) = (b.at(sx, sy), b.at(sx + px, sy + py));
+            if b.dim.solid[j] != 0 && b.dim.ground[j] == b.st.wall && b.dim.solid[back] != 0 {
+                b.floor(j, e);
+                b.dim.region[j] = ri;
+                b.taken.insert(j as i64);
             }
         }
     }

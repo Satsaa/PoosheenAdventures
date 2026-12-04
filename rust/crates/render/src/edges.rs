@@ -7,7 +7,7 @@
 
 use crate::compose::{InstBuf, Layout, TileRect, P};
 use crate::flat_material::phase;
-use bake::drops::{pit_key, pit_side_key, CLOUD_BILLOW, CLOUD_EDGE, CLOUD_RIM, PIT_LIP, PIT_ROWS};
+use bake::drops::{pit_key, pit_side_key, PitSide, CLOUD_BILLOW, CLOUD_EDGE, CLOUD_RIM, PIT_LIP, PIT_ROWS};
 use shape::cloud_body::TONES;
 use bake::Frame;
 use content::{is_drop, pieces, rule, tile, Piece, Rule, TileIs};
@@ -20,7 +20,7 @@ pub fn piece_keys(piece: Piece, g: u8) -> Vec<String> {
     let face = format!("wall:{}", tile(g).face_ground.unwrap_or(g));
     match piece {
         Piece::WallFace => vec![face],
-        Piece::StairFace => content::BiomeId::ALL.iter().map(|b| format!("stairs:{}", b.name())).collect(),
+        Piece::StairFace => bake::index::stair_grounds().into_iter().flat_map(|f| std::iter::once(format!("stairs:{f}")).chain((0..8).map(move |k| format!("stairs-end:{f}:{}:{}", k / 2, k % 2)))).collect(),
         Piece::Rims => (0..4).flat_map(|c| [format!("w:{g}:oc{c}"), format!("w:{g}:ic{c}")]).collect(),
         Piece::CloudEdge => vec![CLOUD_EDGE.into(), CLOUD_RIM.into()],
         Piece::PitFace => vec![pit_key(g), pit_side_key(g)],
@@ -30,12 +30,12 @@ pub fn piece_keys(piece: Piece, g: u8) -> Vec<String> {
 
 /// Is the piece set seen on a boundary of ground `g` whose drops are `mask` (8 neighbours, as
 /// `shape::boundary`), of which `open` are open (`content::TileDef::open`: nothing under them)? A
-/// face going down into a pit is seen where the pit is below it on the screen; beside it only a
-/// wall's faces run down (a flat floor ends there in its rim), and only where the pit has walls to
-/// run down: the one on its far side turns away from the viewer, and beside open sky there is
-/// nothing for a side to run down along (`Drops::pit`).
+/// face going down into a pit is seen where the pit is below it on the screen; a wall's face fades
+/// into the pit on every side of it (a flat floor ends beside and above a pit in its rim, and only
+/// its south face falls), except over open sky, where there is nothing for a face to run down along
+/// (`Drops::pit`).
 pub fn seen(piece: Piece, g: u8, mask: u8, open: u8) -> bool {
-    piece != Piece::PitFace || mask & 4 != 0 || tile(g).is == TileIs::Wall && mask & !open & (2 | 8) != 0
+    piece != Piece::PitFace || mask & 4 != 0 || tile(g).is == TileIs::Wall && mask & !open & (1 | 2 | 8) != 0
 }
 
 /// Which of the 8 neighbours of (x, y) are drops (`content::is_drop`); off the map is not.
@@ -111,8 +111,8 @@ impl<'a> Drops<'a> {
 
     /// The faces going down into pit tile (x, y) at screen (px, py): the face of the ground on the
     /// pit's north side running down the screen through the first [`PIT_ROWS`] tiles of the pit,
-    /// darker the deeper, and the faces of the ground on its west and east sides running down beside
-    /// it. Over open sky (`open`) only the north face's lip, as thick as the ground. `rim_at` is the
+    /// darker the deeper, and the faces of the walls on its west, east and south sides fading into
+    /// it ([`PitSide`]). Over open sky (`open`) only the north face's lip, as thick as the ground. `rim_at` is the
     /// ground and lift (px) of a tile, on the map or past its edge (None: a drop, or nothing there).
     pub fn pit(&self, inst: &mut InstBuf, rim_at: impl Fn(i64, i64) -> Option<(u8, f64)>, open: bool, x: i64, y: i64, px: f64, py: f64) {
         let (xf, yf) = (x as f64, y as f64);
@@ -130,11 +130,12 @@ impl<'a> Drops<'a> {
         if open {
             return;
         }
-        // (from the sides only a wall's faces show, falling into the pit: a flat floor beside the
-        // pit ends in its rim, and only its south face falls)
-        for (dx, i) in [(-1, 0), (1, 1)] {
-            if let Some((g, l)) = rim_at(x + dx, y).filter(|&(g, _)| faces(g) && tile(g).is == TileIs::Wall) {
-                if let Some(f) = self.frame(&pit_side_key(g), i) {
+        // (from the other sides only a wall's faces show, fading into the pit: a flat floor beside
+        // or below the pit ends in its rim, and only its south face falls)
+        for side in PitSide::ALL {
+            let (dx, dy) = side.offset();
+            if let Some((g, l)) = rim_at(x + dx, y + dy).filter(|&(g, _)| faces(g) && tile(g).is == TileIs::Wall) {
+                if let Some(f) = self.frame(&pit_side_key(g), side as usize) {
                     inst.push(px, py, P, P, f.x, f.y, -1.0, 0.0, l / P - 1.0, xf, yf, 0.0, 1.0, 1.0, 1.0, 1.0);
                 }
             }
@@ -275,7 +276,13 @@ mod tests {
         // a wall beside it runs on down the pit
         let (dw, lw) = map(DimKind::Interior, &["#####", "#...#", "## ##", "## ##", "#...#", "#####"]);
         let side = owned(&dw, &lw, 2, 2);
-        assert!(side.iter().any(|&(x, y, _)| atlas.iter().any(|(k, l)| k.starts_with("pit-side:") && l.iter().any(|f| (f.x as f32, f.y as f32) == (x, y)))), "a wall's side");
+        let wall_side = |tiles: &[(f32, f32, f32)]| tiles.iter().any(|&(x, y, _)| atlas.iter().any(|(k, l)| k.starts_with("pit-side:") && l.iter().any(|f| (f.x as f32, f.y as f32) == (x, y))));
+        assert!(wall_side(&side), "a wall's side");
+        // a wall south of the pit fades into it too, and the floor's south face above it still shows
+        let (ds, ls) = map(DimKind::Interior, &["#####", "#...#", "#. .#", "#.#.#", "#####"]);
+        let both = owned(&ds, &ls, 2, 2);
+        assert!(wall_side(&both), "a wall's face south of the pit");
+        assert!(both.iter().any(|&(x, y, _)| has(&atlas, &pit_key(T::CAVE), (x, y))), "the floor's face above it");
         // further down, the face's next row, darker
         let f0 = atlas[&pit_key(T::CAVE)][0];
         let f1 = atlas[&pit_key(T::CAVE)][1];

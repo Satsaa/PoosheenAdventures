@@ -26,11 +26,12 @@ fn rect(x0: i64, x1: i64, y0: i64, y1: i64) -> Shape {
 fn cat(parts: &[Shape]) -> Shape {
     parts.concat()
 }
-/// Footprints as offsets from the tile in front of the door. Every one covers (0, -1), where the door is.
+/// Footprints as offsets from the tile in front of the door. Every one covers (0, -1), where the
+/// door is, and the front wall either side of it, (-1, -1) and (1, -1): a door stands in a straight
+/// run of its wall (`Dimension::in_straight_wall`).
 fn houses() -> Vec<Shape> {
     vec![
         rect(-1, 1, -2, -1),
-        rect(0, 1, -2, -1),
         rect(-1, 2, -2, -1),
         rect(-1, 1, -3, -1),
         cat(&[rect(-1, 2, -2, -1), rect(-1, 0, -3, -3)]), // L
@@ -336,4 +337,21 @@ fn lots(st: &ST, r: &RegionBP) -> Vec<Pt> {
         out.sort_by(|p, q| key(p).total_cmp(&key(q)));
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every footprint has its front wall either side of the door, so the door stands in a
+    /// straight run of it.
+    #[test]
+    fn every_door_has_front_wall_on_both_sides() {
+        let halls = ["dungeon", "sanctum", "shop"].into_iter().flat_map(|k| halls(k).unwrap().into_iter().flatten());
+        for s in houses().into_iter().chain(halls) {
+            for x in -1..=1 {
+                assert!(s.contains(&(x, -1)), "{s:?} lacks ({x}, -1)");
+            }
+        }
+    }
 }

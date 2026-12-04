@@ -10,8 +10,8 @@
 //!   pit:<g>        the face of ground g (its wall face's ground) going down into a pit, a tile of
 //!                  depth a frame: frames 0..PIT_ROWS from the rim down, darker the deeper; then the
 //!                  lip alone, a deck's thickness, for ground that ends over open sky
-//!   pit-side:<g>   the face of ground g on the west and on the east side of a pit, seen running down
-//!                  it as a narrow band (frames 0 west, 1 east)
+//!   pit-side:<g>   the face of ground g on the west, east and south side of a pit, seen running down
+//!                  it as a narrow band (frames 0 west, 1 east, 2 south: [`PitSide`])
 
 use crate::ground::ground_ramp;
 use crate::sdf::rgb;
@@ -161,21 +161,45 @@ pub fn pit_face(g: u8, row: usize, scale: f64) -> Sprite {
     s
 }
 
-/// The face of ground `g` on the west (`east` false) or east side of a pit: a band along that side,
-/// lit at its outer edge where it leaves the ground and darker toward the pit, as the face runs down.
-pub fn pit_side(g: u8, east: bool, scale: f64) -> Sprite {
+/// Which side of a pit a wall's face runs down on (the frame of `pit-side:<g>`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PitSide {
+    West = 0,
+    East = 1,
+    /// the pit's south side: the wall south of it, its far face falling away north into the pit
+    South = 2,
+}
+
+impl PitSide {
+    pub const ALL: [PitSide; 3] = [PitSide::West, PitSide::East, PitSide::South];
+    /// where the wall is, from the pit's tile
+    pub fn offset(self) -> (i64, i64) {
+        match self {
+            PitSide::West => (-1, 0),
+            PitSide::East => (1, 0),
+            PitSide::South => (0, 1),
+        }
+    }
+}
+
+/// The face of ground `g` on side `side` of a pit: a band along that side, lit at its outer edge
+/// where it leaves the ground and fading into the pit's dark, as the face runs down.
+pub fn pit_side(g: u8, side: PitSide, scale: f64) -> Sprite {
     let src = wall_tile(g, 6, scale as usize);
     let n = (16.0 * scale) as usize;
     let mut s = Sprite::new(n, n, 0.0, 0.0);
     s.scale = scale;
-    for tx in 0..n {
-        let x = px(tx, scale);
-        let across = if east { 16.0 - x } else { x };
-        if across > SIDE {
-            continue;
-        }
-        for ty in 0..n {
-            let lean = if east { (-0.9, 0.2) } else { (0.9, 0.2) };
+    for ty in 0..n {
+        for tx in 0..n {
+            let (x, y) = (px(tx, scale), px(ty, scale));
+            let (across, lean) = match side {
+                PitSide::West => (x, (0.9, 0.2)),
+                PitSide::East => (16.0 - x, (-0.9, 0.2)),
+                PitSide::South => (16.0 - y, (0.0, -0.9)),
+            };
+            if across > SIDE {
+                continue;
+            }
             face_texel(&mut s, tx, ty, &src, tx, n + ty, across * SIDE_DEPTH, lean, 1.0 - across * SIDE_DEPTH / 16.0);
         }
     }
@@ -197,7 +221,8 @@ mod tests {
         assert!(lum(&rows[0], 1) > lum(&rows[1], 1) && lum(&rows[1], 1) > lum(&rows[2], 1));
         let lip = pit_face(T::WALL, PIT_LIP, 1.0);
         assert!(lip.alb[(15 * 16) * 4 + 3] == 0 && lip.alb[3] == 255, "the lip ends at its thickness");
-        let (w, e) = (pit_side(T::WALL, false, 1.0), pit_side(T::WALL, true, 1.0));
+        let (w, e, s) = (pit_side(T::WALL, PitSide::West, 1.0), pit_side(T::WALL, PitSide::East, 1.0), pit_side(T::WALL, PitSide::South, 1.0));
         assert!(w.alb[3] == 255 && w.alb[15 * 4 + 3] == 0 && e.alb[3] == 0 && e.alb[15 * 4 + 3] == 255);
+        assert!(s.alb[3] == 0 && s.alb[(15 * 16) * 4 + 3] == 255, "the south side runs along the pit's south edge");
     }
 }

@@ -116,6 +116,7 @@ pub(crate) fn realise_placement(bp: &mut Blueprint, seed: u32, placement: u32, c
         settled.push(st.terrain.is_none().then(|| Terrain { elev: st.dim.elev.clone(), solid: st.dim.solid.clone(), ground: st.dim.ground.clone() }));
         close_cut_off(&mut st);
         crate::terrain_routes::open_cliff_rims(&mut st);
+        crate::stack_openings::seat_doors(&mut st);
         trace(&format!("stack.shape.{id}"), || st_cv(&bp.ctx, &st, 0));
         sts.push(st);
     }
@@ -477,6 +478,14 @@ fn verify(layers: &Layers, g: &LogicGraph, problems: &mut Vec<String>, realised:
                 }
             }
             realised.insert(id.to_owned());
+        }
+        // a door stands in a straight run of its wall, never where the wall changes direction
+        for o in &dim.objects {
+            if let Some(dir) = crate::tile_util::door_dir(dim, o) {
+                if !dim.in_straight_wall(o.x as usize, o.y as usize, dir) {
+                    problems.push(format!("{} in {} stands where its wall turns", o.label, dim.name));
+                }
+            }
         }
         // every object stands in the zone the logic says it is in
         for o in &dim.objects {

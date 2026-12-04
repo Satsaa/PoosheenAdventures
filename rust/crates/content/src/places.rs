@@ -230,19 +230,29 @@ pub struct GateKindDef {
     /// builds it as a room of a dungeon or a cave (never a door, a border gap or an alcove).
     #[canon(flag)]
     pub passage: bool,
+    /// The gate is a door set in a wall (not a thing lying in the way, as a boulder or a bush): it
+    /// stands in a straight run of its wall, never where the wall changes direction
+    /// (`Dimension::in_straight_wall`).
+    #[canon(flag)]
+    pub door: bool,
 }
 
 const fn pin(color: &'static str) -> GateKindDef {
-    GateKindDef { color, light: None, passage: false }
+    GateKindDef { color, light: None, passage: false, door: false }
 }
 
 const fn lit(color: &'static str, light: GateLight) -> GateKindDef {
-    GateKindDef { color, light: Some(light), passage: false }
+    GateKindDef { color, light: Some(light), passage: false, door: false }
+}
+
+/// A gate that is a door in a wall.
+const fn door(d: GateKindDef) -> GateKindDef {
+    GateKindDef { door: true, ..d }
 }
 
 /// A gate that is a stretch of dark passage.
 const fn dark(color: &'static str) -> GateKindDef {
-    GateKindDef { color, light: None, passage: true }
+    GateKindDef { color, light: None, passage: true, door: false }
 }
 
 /// Per gate kind, in the TS's key order (`shore` and `dock` have no entry).
@@ -253,24 +263,29 @@ pub static GATE_KINDS: &[(GateKind, GateKindDef)] = &[
     (GateKind::Water, lit("#59c3ff", light(0.0, 0.2, 1.6, [0.3, 0.8, 1.1], 1.0))),
     (GateKind::Chasm, pin("#6d5a8c")),
     (GateKind::Dark, dark("#7c5cc4")),
-    (GateKind::Eye, lit("#ffcf4a", light(0.4, 0.4, 2.2, [1.5, 0.6, 0.15], 1.5))),
-    (GateKind::Locked, pin("#ffb84a")),
-    (GateKind::Bossdoor, pin("#ff4a5e")),
-    (GateKind::Seal, lit("#ff5cf0", light(0.2, 0.5, 3.6, [1.7, 0.35, 1.6], 2.5))),
+    (GateKind::Eye, door(lit("#ffcf4a", light(0.4, 0.4, 2.2, [1.5, 0.6, 0.15], 1.5)))),
+    (GateKind::Locked, door(pin("#ffb84a"))),
+    (GateKind::Bossdoor, door(pin("#ff4a5e"))),
+    (GateKind::Seal, door(lit("#ff5cf0", light(0.2, 0.5, 3.6, [1.7, 0.35, 1.6], 2.5)))),
     (GateKind::Guard, pin("#ff8a4a")),
     (GateKind::Stairs, pin("#d8d2c4")),
     (GateKind::Ledge, pin("#ffe08a")),
     (GateKind::Portal, lit("#b06cff", light(0.2, 0.5, 3.6, [0.9, 0.4, 2.0], 2.0))),
     (GateKind::Open, pin("#ffffff")),
     (GateKind::Waterfall, lit("#8fd3f7", GateLight { always: true, ..light(-0.3, 0.6, 3.0, [0.22, 0.4, 0.6], 0.7) })),
-    (GateKind::Moon, lit("#9fb4ff", GateLight { by: Some(Phase::Night), ..light(0.2, 0.6, 2.4, [0.5, 0.6, 1.3], 0.8) })),
-    (GateKind::Sun, lit("#ffd45a", GateLight { by: Some(Phase::Day), ..light(0.2, 0.6, 2.4, [1.5, 1.15, 0.4], 0.8) })),
-    (GateKind::Foes, pin("#ff6a6a")),
+    (GateKind::Moon, door(lit("#9fb4ff", GateLight { by: Some(Phase::Night), ..light(0.2, 0.6, 2.4, [0.5, 0.6, 1.3], 0.8) }))),
+    (GateKind::Sun, door(lit("#ffd45a", GateLight { by: Some(Phase::Day), ..light(0.2, 0.6, 2.4, [1.5, 1.15, 0.4], 0.8) }))),
+    (GateKind::Foes, door(pin("#ff6a6a"))),
 ];
 
 /// `GATE_KINDS[kind]`
 pub fn gate_kind(kind: GateKind) -> Option<&'static GateKindDef> {
     GATE_KINDS.iter().find(|(k, _)| *k == kind).map(|(_, d)| d)
+}
+
+/// The gate of this kind is a door in a wall (see [`GateKindDef::door`]).
+pub fn is_door(kind: GateKind) -> bool {
+    gate_kind(kind).is_some_and(|d| d.door)
 }
 
 /// The gate of this kind is a dark passage (see [`GateKindDef::passage`]).

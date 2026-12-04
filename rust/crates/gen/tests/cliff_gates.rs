@@ -1,6 +1,7 @@
 //! On the native overworld a door never stands in a cliff face, where the way to it
 //! would run along the top of a wall, and every flight of steps is a straight,
-//! axis-aligned rectangle that climbs one way.
+//! axis-aligned rectangle that climbs one way; where a way turns, its flights meet at a
+//! landing, never side by side in an L.
 use pcore::types::{DimKind, GateKind, ObjKind};
 use pterrain::art::Layer;
 
@@ -43,9 +44,15 @@ fn gates_stand_off_the_cliff_faces_and_flights_are_straight_rectangles() {
                 );
             }
         }
+        // (a landing, where a way turns, is a flight's end, not a step of it)
+        let step = |i: usize| layer.recipe(layer.tile_id(i)).stairs.filter(|_| !layer.is_landing(i));
         let mut seen = vec![false; n];
         for i in 0..n {
-            let Some(up) = layer.recipe(layer.tile_id(i)).stairs else { continue };
+            let Some(up) = step(i) else { continue };
+            // no two flights meet in an L: a step beside a step of another flight is never
+            for j in [(i % d.w + 1 < d.w).then(|| i + 1), (i + d.w < n).then(|| i + d.w)].into_iter().flatten() {
+                assert!(step(j).is_none_or(|v| v == up), "{seed}: flights meet at {},{} and {},{}", i % d.w, i / d.w, j % d.w, j / d.w);
+            }
             if seen[i] {
                 continue;
             }
@@ -64,7 +71,7 @@ fn gates_stand_off_the_cliff_faces_and_flights_are_straight_rectangles() {
                     (y + 1 < d.h).then(|| t + d.w),
                 ];
                 for j in near.into_iter().flatten() {
-                    if !seen[j] && layer.recipe(layer.tile_id(j)).stairs == Some(up) {
+                    if !seen[j] && step(j) == Some(up) {
                         seen[j] = true;
                         cells.push(j);
                     }
