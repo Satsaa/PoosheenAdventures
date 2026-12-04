@@ -6,6 +6,8 @@
 
 mod determinism;
 mod dungeon;
+mod edges;
+mod edges_out;
 mod features;
 mod features_run;
 mod logic;
@@ -76,6 +78,7 @@ pub const SUITES: &[Suite] = &[
     Suite { name: "dungeon", seeds: 200, run: dungeon::run },
     Suite { name: "tiles", seeds: 120, run: tiles::run },
     Suite { name: "render", seeds: 30, run: render::run },
+    Suite { name: "edges", seeds: 24, run: edges::run },
     Suite { name: "stats", seeds: 150, run: stats::run },
     Suite { name: "moves", seeds: 100, run: moves::run },
     Suite { name: "slots", seeds: 300, run: slots::run },

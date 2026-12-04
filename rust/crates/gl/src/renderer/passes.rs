@@ -7,7 +7,6 @@ use super::{prog, LitRenderer, TILE_PX};
 use crate::frame::LitFrame;
 use crate::shaders::{CU, MAX_LIGHTS};
 use crate::sources::{stand_of, DimView, FrameSources, InstBuf, Light};
-use pcore::types::DimKind;
 use render::graphics::{LightShadows, ToneMap};
 use render::particles::PKind;
 use std::collections::HashSet;
@@ -178,7 +177,7 @@ impl<S: FrameSources> LitRenderer<S> {
         u1f("uAmbK", g.ambient);
         u1f("uSunK", g.sun_strength);
         u1f("uPointK", g.point_lights * (0.5 + 0.7 * v.night));
-        u1f("uSea", if f.dim.kind() == DimKind::Overworld { 1.0 } else { 0.0 });
+        u1f("uBeyond", render::edges::beyond_mode(f.dim.kind()));
         let mut sea = self.sea_avg_cached();
         let d = self.dims.get(&v.d_id).expect("prepared");
         if d.art.is_some() {

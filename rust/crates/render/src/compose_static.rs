@@ -96,7 +96,10 @@ pub fn build_static_masked(
     let windows: Vec<[f64; 3]> = Vec::new();
     let (wi, hi) = (w as i64, h as i64);
     let idx = |x: i64, y: i64| (y * wi + x) as usize;
-    let g_at = |x: i64, y: i64| if x < 0 || y < 0 || x >= wi || y >= hi { T::VOID } else { ground[idx(x, y)] };
+    // (open sky is drawn as nothing: the ground beside it ends over it as over the void)
+    let g_at = |x: i64, y: i64| if x < 0 || y < 0 || x >= wi || y >= hi || tile(ground[idx(x, y)]).open { T::VOID } else { ground[idx(x, y)] };
+    let on_map = |x: i64, y: i64| (x >= 0 && y >= 0 && x < wi && y < hi).then(|| ground[idx(x, y)]);
+    let drops = crate::edges::Drops::new(atlas);
     let l_at = |x: i64, y: i64| if x < 0 || y < 0 || x >= wi || y >= hi { void_lift_px } else { f64::from(lift_px[idx(x, y)]) };
     // the ground whose face texture a wall under ground g shows: earth under anything that grows or is trodden
     let face_ground = |g: u8| -> u8 { tile(g).face_ground.unwrap_or(g) };
@@ -147,7 +150,12 @@ pub fn build_static_masked(
         for x in rx0..rx1 {
             let i = idx(x, y);
             let g = ground[i];
-            if g == T::VOID {
+            if content::is_drop(g) && y > 0 {
+                // the face of the ground above falling into this drop
+                let l = f64::from(lift_px[i]);
+                drops.face_into(&mut inst, ground[idx(x, y - 1)], x as f64 * P, top + y as f64 * P, l, x as f64, y as f64);
+            }
+            if g == T::VOID || tile(g).open {
                 continue;
             }
             if drawn.at(i) == Drawn::Art {
@@ -310,6 +318,14 @@ pub fn build_static_masked(
             }
             let bevel = flags & (flag::BEV_N | flag::BEV_W | flag::BEV_E | auto::IN_NW | auto::IN_NE) != 0;
             let (mx,my) = top_mask_f.as_ref().map_or((-1.0, if bevel { tile(g).corner_r } else { 0.0 }), |m| (m.x,m.y));
+            // ground ending over open sky in a cloud's scalloped border: its ground through the border's
+            // mask, the rim and the underside over it, and nothing that would square the border off
+            let drop_mask = crate::edges::drop_mask(on_map, x, y);
+            if let Some(m) = drops.cloud_mask(g, drop_mask) {
+                inst.push(px, py, P, P, f0.x, f0.y, m.x, m.y, l / P, xf, yf, 0.0, 1.0, 1.0, 1.0, 1.0);
+                drops.cloud_border(&mut inst, drop_mask, px, py, l, xf, yf);
+                continue;
+            }
             let mut tint = [1.0; 4];
             if foot != 0 || cap != 0 {
                 let contact = |bits, cliff, fallback| {

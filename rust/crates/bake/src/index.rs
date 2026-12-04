@@ -13,6 +13,8 @@
 //!   w:<T>:ic<0-3>      inner-corner rim (the edge turning a concave corner)
 //!   cliff-contact:<bits>  one-pixel geological cliff contact on the adjoining flat tile.
 //!   wb:<bits>, wc:<bits>  alpha masks on flat ground for the wall foot and upper lip.
+//!   cloud-edge, cloud-rim, cloud-under  ground ending over open sky, one per border shape (drops.rs)
+//!   beyond         mask of a face falling into a chasm (drops.rs)
 //!   The four bits are N=1, E=2, S=4 and W=8. Zero is transparent.
 //!   A sheet without wm: keys falls back to shader-drawn rims.
 //!   The 45° tiles include the adjoining straight faces in their footprints. Tall and stacked cuts have their own frames.
@@ -26,6 +28,7 @@
 use crate::ground::{ground_tile, GROUND_VARIANTS};
 use crate::ground_pieces::{cliff_contact, wall_overlay, edge_grounds, edge_mask, parapet_grounds, parapet_piece, rim_piece, shape_name, top_mask, RimKind, Shape};
 use crate::wall_tiles::{wall_frames, wall_tile, WALL_PACKED_VARIANTS, TALL_CORNERS};
+use crate::drops::{BEYOND, CLOUD_EDGE, CLOUD_RIM, CLOUD_UNDER};
 use crate::floating_rock::floating_rock;
 use crate::models::{deco_model, deco_variants, house_piece, WALL_KINDS};
 use crate::objects::object_models;
@@ -169,6 +172,12 @@ pub fn atlas_pieces(scale: f64) -> Vec<Piece> {
         put(format!("wb:{bits}"), Box::new(move || wall_overlay(bits, false, scale)));
         put(format!("wc:{bits}"), Box::new(move || wall_overlay(bits, true, scale)));
     }
+    for b in 0..shape::cloud_edge::BLOBS.len() {
+        put(CLOUD_EDGE.into(), Box::new(move || crate::drops::cloud_edge_mask(b, scale)));
+        put(CLOUD_RIM.into(), Box::new(move || crate::drops::cloud_rim(b, scale)));
+        put(CLOUD_UNDER.into(), Box::new(move || crate::drops::cloud_under(b, scale)));
+    }
+    put(BEYOND.into(), Box::new(move || crate::drops::beyond_mask(scale)));
     // flat decals and the terrain's own model pieces are drawn into it, so they share its resolution;
     // the standing props are only here for their colours
     // (flat decals, content/props.ts, are baked at the terrain's resolution)

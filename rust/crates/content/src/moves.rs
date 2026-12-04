@@ -22,7 +22,7 @@ pub enum Spot {
 
 /// The tiles a move reaches from its origin, on a clear line.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Shape {
+pub enum MoveShape {
     /// every tile within this distance (Euclidean, centre to centre): free aim
     Disc(i32),
     /// straight lines out from the origin, four (`cardinal`) or eight of them. A ray that must
@@ -30,11 +30,11 @@ pub enum Shape {
     Rays { range: i32, cardinal: bool },
 }
 
-impl Shape {
+impl MoveShape {
     /// No tile further than this along either axis is ever reached.
     pub const fn range(self) -> i32 {
         match self {
-            Shape::Disc(range) | Shape::Rays { range, .. } => range,
+            MoveShape::Disc(range) | MoveShape::Rays { range, .. } => range,
         }
     }
 }
@@ -54,7 +54,7 @@ pub struct Move {
     pub id: MoveId,
     pub name: &'static str,
     pub from: Spot,
-    pub shape: Shape,
+    pub shape: MoveShape,
     /// grounds a move passes over (no higher than its origin) besides floor within `step` levels
     pub over: &'static [TileIs],
     /// how far floor it passes over or lands on may lie above or below its origin, in levels
@@ -94,7 +94,7 @@ pcore::registry! {
         LaunchFlower = "launch-flower" {
             name: "Launch flower",
             from: Spot::Anchor(PlaceStyle::LaunchFlower),
-            shape: Shape::Disc(4),
+            shape: MoveShape::Disc(4),
             over: GAPS,
             step: 1,
             lands: Spot::Floor,
@@ -106,7 +106,7 @@ pcore::registry! {
         Hookshot = "hookshot" {
             name: "Hookshot",
             from: Spot::Floor,
-            shape: Shape::Rays { range: 5, cardinal: true },
+            shape: MoveShape::Rays { range: 5, cardinal: true },
             over: GAPS,
             step: 1,
             lands: Spot::Anchor(PlaceStyle::LaunchFlower),

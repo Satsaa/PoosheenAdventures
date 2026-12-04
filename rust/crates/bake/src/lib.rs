@@ -7,6 +7,7 @@
 pub mod char_atlas;
 pub mod creatures;
 pub mod doorway;
+pub mod drops;
 mod entrances;
 mod fixtures;
 pub mod ground;

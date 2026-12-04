@@ -3,6 +3,7 @@
 pub mod art_faces;
 pub mod compose;
 pub mod depth;
+pub mod edges;
 mod compose_static;
 mod flat_material;
 mod wall_tiles;

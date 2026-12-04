@@ -363,7 +363,7 @@ impl<S: FrameSources> LitRenderer<S> {
         self.p_sprite = Some(program(&gl, &source("SPRITE_VS", SPRITE_VS), &source("SPRITE_FS", SPRITE_FS), "sprite")?);
         self.p_blit = Some(program(&gl, &source("QUAD_VS", QUAD_VS), &source("BLIT_FS", BLIT_FS), "blit")?);
         self.p_art = Some(program(&gl, &source("SPRITE_VS", SPRITE_VS), &source("ART_FS", ART_FS), "art")?);
-        self.p_light = Some(program(&gl, &source("FULL_VS", FULL_VS), &source("LIGHT_FS", LIGHT_FS), "light")?);
+        self.p_light = Some(program(&gl, &source("FULL_VS", FULL_VS), &light_fs(), "light")?);
         self.p_point = Some(program(&gl, &source("POINT_VS", POINT_VS), &source("POINT_FS", POINT_FS), "point")?);
         self.p_bright = Some(program(&gl, &source("FULL_VS", FULL_VS), &source("BRIGHT_FS", BRIGHT_FS), "bright")?);
         self.p_blur = Some(program(&gl, &source("FULL_VS", FULL_VS), &source("BLUR_FS", BLUR_FS), "blur")?);

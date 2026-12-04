@@ -1,6 +1,6 @@
 //! Where a move of the registry (`content::moves`) can take the player from a tile. Play, zone
 //! building and the route check all ask this one function, so the map and the logic agree.
-use content::{tile, Move, Shape, Spot, TileIs};
+use content::{tile, Move, MoveShape, Spot, TileIs};
 use pcore::types::{Dimension, MapObject, ObjKind};
 use std::collections::HashSet;
 
@@ -108,7 +108,7 @@ impl<'a> Reach<'a> {
         };
         let inside = |nx: i32, ny: i32| nx >= 0 && ny >= 0 && nx < dim.w as i32 && ny < dim.h as i32;
         match mv.shape {
-            Shape::Disc(range) => {
+            MoveShape::Disc(range) => {
                 for ny in (y - range).max(0)..=(y + range).min(dim.h as i32 - 1) {
                     for nx in (x - range).max(0)..=(x + range).min(dim.w as i32 - 1) {
                         let (dx, dy) = (nx - x, ny - y);
@@ -119,7 +119,7 @@ impl<'a> Reach<'a> {
                     }
                 }
             }
-            Shape::Rays { range, cardinal } => {
+            MoveShape::Rays { range, cardinal } => {
                 const DIRS: [(i32, i32); 8] = [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)];
                 let anchored = self.ends.is_some();
                 for &(sx, sy) in &DIRS[..if cardinal { 4 } else { 8 }] {
@@ -258,7 +258,7 @@ mod tests {
     fn diagonal_rays_follow_the_corner_rule() {
         let mut d = open(6, 6);
         flower(&mut d, 3, 3);
-        let mv: &'static Move = Box::leak(Box::new(Move { shape: Shape::Rays { range: 4, cardinal: false }, ..*MoveId::Hookshot.def() }));
+        let mv: &'static Move = Box::leak(Box::new(Move { shape: MoveShape::Rays { range: 4, cardinal: false }, ..*MoveId::Hookshot.def() }));
         assert_eq!(reach(&d, mv, 0, |_| false), [21]);
         d.solid[1] = 1;
         d.ground[1] = T::WALL;
