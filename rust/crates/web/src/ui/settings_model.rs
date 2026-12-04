@@ -32,6 +32,8 @@ pub struct SettingsModel {
     pub eff: RefCell<Value>,
     raf: Cell<i32>,
     pending: Cell<bool>,
+    /// a change was asked for and the world made with it has not arrived yet
+    waiting: Cell<bool>,
     listeners: RefCell<Vec<Rc<dyn Fn()>>>,
     // graphics: same asked/effective split, but applying them never regenerates the world
     pub g_defaults: GraphicsSettings,
@@ -57,6 +59,7 @@ impl SettingsModel {
             eff: RefCell::new(d),
             raf: Cell::new(0),
             pending: Cell::new(false),
+            waiting: Cell::new(false),
             listeners: RefCell::new(Vec::new()),
             g_defaults: default_graphics(),
             g_cur: RefCell::new(default_graphics()),
@@ -144,6 +147,7 @@ impl SettingsModel {
     /// called with every new world; keeps the user's asked-for values unless the settings changed elsewhere
     pub fn set_world(&self, world: &World) {
         let eff = settings_json(&world.settings);
+        self.waiting.set(self.pending.get());
         *self.eff.borrow_mut() = eff.clone();
         let norm = settings_json(&normalize_settings(Some(&self.cur.borrow())));
         if !self.pending.get() && !same(&norm, &eff) {
@@ -174,6 +178,10 @@ impl SettingsModel {
 
     pub fn get(&self, key: SettingKey) -> Option<Value> {
         prop(&self.cur.borrow(), key.name()).cloned()
+    }
+    /// Whether the world on screen is older than the settings asked for (a new one is on its way).
+    pub fn waiting(&self) -> bool {
+        self.waiting.get()
     }
     pub fn eff_val(&self, key: SettingKey) -> Option<Value> {
         prop(&self.eff.borrow(), key.name()).cloned()
@@ -357,6 +365,7 @@ impl SettingsModel {
 
     fn schedule(self: &Rc<Self>, now: bool) {
         self.pending.set(true);
+        self.waiting.set(true);
         self.emit();
         let me = Rc::downgrade(self);
         let fire = move || {

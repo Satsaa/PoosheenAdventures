@@ -423,7 +423,10 @@ pub fn setting_row(model: &Rc<SettingsModel>, d: &SettingDef, prefix: &str) -> R
             let asked = m1.get(d1.key);
             let inert = deps.is_some_and(|ds| !ds.iter().any(|k| m1.eff_val(*k) == Some(Value::Bool(true))));
             toggle_class(&el2, "is-inert", inert);
-            if !crate::json::same_prim(eff.as_ref(), asked.as_ref()) {
+            if !crate::json::same_prim(eff.as_ref(), asked.as_ref()) && m1.waiting() {
+                set_text(&note, &format!("Generating a world with {}…", fmt_setting(&d1, asked.as_ref())));
+                note.set_class_name("pa-set-note");
+            } else if !crate::json::same_prim(eff.as_ref(), asked.as_ref()) {
                 set_text(&note, &format!("Using {} in this world (you asked for {}): limited by other settings.", fmt_setting(&d1, eff.as_ref()), fmt_setting(&d1, asked.as_ref())));
                 note.set_class_name("pa-set-note is-warn");
             } else if inert {
