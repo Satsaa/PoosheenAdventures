@@ -64,7 +64,9 @@ pub const LAKE_NAMES: NameSet = NameSet {
 pub const RIVER_NAMES: NameSet = NameSet {
     stems: &[
         "Purrling", "Whisker", "Catnap", "Yarnwind", "Biscuit", "Tumble", "Silvertail", "Babble", "Trickle", "Ribbon", "Lazy Paw", "Sardine", "Dozy",
-        "Mew", "Swish", "Pounce", "Fishbone", "Lapping",
+        "Mew", "Swish", "Pounce", "Fishbone", "Lapping", "Minnow", "Paddle", "Splashpaw", "Gurgle", "Wiggletail", "Ripple", "Pebblepurr",
+        "Dewdrop", "Kipper", "Glimmer", "Saucerspill", "Tadpole", "Drowsy", "Wander", "Fernwash", "Moonlap", "Tickle", "Puddlejump",
+        "Otter", "Cream", "Bubble", "Sniffle",
     ],
     forms: &["{} River", "{} Brook", "{} Creek", "{} Run", "{} Stream", "{} Falls", "{} Rapids", "{} Shallows", "{} Bend", "{} Pools", "{} Reach"],
     whole: &["Whiskerwater", "The Long Lap"],

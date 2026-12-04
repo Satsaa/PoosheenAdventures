@@ -83,7 +83,11 @@ impl Namer {
 
     fn from(&mut self, key: &str, all: &[(String, String)], kin: Option<&str>) -> String {
         assert!(!all.is_empty(), "nothing to name {key} from");
-        let cands = Rng::new(child_seed(self.seed, key)).shuffle(all);
+        let mut cands = Rng::new(child_seed(self.seed, key)).shuffle(all);
+        // (a form that says the stem again, "Snowball Snowfields", only when nothing else is left)
+        if cands.iter().any(|(s, n)| !echoes(s, n)) {
+            cands.retain(|(s, n)| !echoes(s, n));
+        }
         let free = |n: &String| !self.taken(n);
         let pick = kin
             .and_then(|k| cands.iter().find(|(s, n)| s == k && free(n)))
@@ -96,6 +100,12 @@ impl Namer {
         self.given.push((name.clone(), stem));
         name
     }
+}
+
+/// Whether a word the form adds to the stem begins as the stem does ("Snowball Snowfields").
+fn echoes(stem: &str, name: &str) -> bool {
+    let head: String = stem.chars().take(4).flat_map(char::to_lowercase).collect();
+    head.chars().count() == 4 && name.replacen(stem, "", 1).split_whitespace().any(|w| w.to_lowercase().starts_with(&head))
 }
 
 #[cfg(test)]
@@ -119,6 +129,13 @@ mod tests {
         }
         let mut seen = std::collections::HashSet::new();
         assert!(all.iter().all(|x| seen.insert(x.clone()) && !x.chars().any(|c| c.is_ascii_digit())), "{all:?}");
+    }
+
+    #[test]
+    fn a_form_does_not_say_its_stem_again() {
+        let set = NameSet { stems: &["Snowball"], forms: &["{} Snowfields", "{} Drifts"], whole: &[] };
+        assert_eq!(Namer::new(1).name("a", &set, None), "Snowball Drifts");
+        assert!(echoes("Snowball", "Snowball Snowfields") && !echoes("Mudpaw", "Mudpaw Mire"));
     }
 
     #[test]

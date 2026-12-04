@@ -138,10 +138,14 @@ pub(crate) fn bank_themes(gw: usize, names: &mut Namer, whole: &Partition, split
         .collect()
 }
 
-/// The first region before `r` that borders it and is `alike` (of the same biome): whose stem `r`
-/// shares.
-pub(crate) fn kin_of(part: &Partition, r: usize, alike: impl Fn(usize) -> bool) -> Option<usize> {
-    part.adj.iter().filter_map(|e| if e.a == r { Some(e.b) } else if e.b == r { Some(e.a) } else { None }).filter(|&o| o < r && alike(o)).min()
+/// The stem region `r` shares: that of the first region named before it (`named`: their names, in
+/// order) that borders it and is `alike` (of the same biome), unless two regions have it already, so
+/// a stem names an area of two at most ("Mossback Woods", "Mossback Grove"), never a whole range.
+pub(crate) fn kin_stem(names: &Namer, part: &Partition, r: usize, named: &[String], alike: impl Fn(usize) -> bool) -> Option<String> {
+    let stem = |o: usize| names.stem_of(&named[o]);
+    let mut beside: Vec<usize> = part.adj.iter().filter_map(|e| if e.a == r { Some(e.b) } else if e.b == r { Some(e.a) } else { None }).filter(|&o| o < r && alike(o)).collect();
+    beside.sort_unstable();
+    beside.into_iter().filter_map(stem).find(|&s| (0..r).filter(|&o| stem(o) == Some(s)).count() < 2).map(str::to_owned)
 }
 
 /// The logic graph as the TS object `graph` reads at this moment: its `locs` were copied when it
@@ -208,10 +212,12 @@ pub(crate) fn build_blueprint_on(seed: u32, terrain_seed: u32, s: &GenSettings, 
     // A region beside one of its own biome named before it shares that one's stem ("Mossback Woods",
     // "Mossback Grove"): the two read as one larger area. Every other region has a stem of its own.
     let mut themes: Vec<Theme> = Vec::with_capacity(t.region_types.len());
+    let mut named: Vec<String> = Vec::with_capacity(t.region_types.len());
     for (r, &id) in t.region_types.iter().enumerate() {
         let biome = BIOMES.iter().find(|b| b.id == id).unwrap();
-        let kin = kin_of(&t.part, r, |o| t.region_types[o] == id).and_then(|o| ctx.names.stem_of(&themes[o].name)).map(str::to_owned);
+        let kin = kin_stem(&ctx.names, &t.part, r, &named, |o| t.region_types[o] == id);
         let name = ctx.names.name(&format!("over.{r}"), &biome.names, kin.as_deref());
+        named.push(name.clone());
         themes.push(Theme { biome: id, elev: mean_level(&t.levels, &t.part.regions[r]), name, color: biome.color.into() });
     }
     let sea_pairs = if ctx.has_boat || (s.ferries > 0.0 && s.ferry_fare <= ctx.items.get(ItemId::Rupees.name()).unwrap().base_cap.unwrap_or(0)) {

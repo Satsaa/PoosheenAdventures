@@ -15,7 +15,7 @@ use std::collections::HashSet;
 use crate::blueprint::{Ctx, EdgeExtra, Feature, ObjTpl, PId, PayloadKind, RegionId, SubWorld};
 use crate::dungeon::{lower_first, single_room};
 use crate::lockgraph::LockGraphOutput;
-use crate::logic::{bank_themes, connected, kin_of, mean_level, roomy_banks, Layout};
+use crate::logic::{bank_themes, connected, kin_stem, mean_level, roomy_banks, Layout};
 use crate::npcs::add_npcs;
 use crate::places::place_item;
 use crate::plan::Plan;
@@ -97,7 +97,7 @@ pub(crate) fn on_portal(lay: &Layout, ctx: &mut Ctx, region: RegionId, p: PId) -
         let above = above.unwrap().0;
         let u = under_biome(above).unwrap();
         above_of.push(above);
-        let kin = kin_of(&sub, idx, |o| above_of[o] == above).and_then(|o| ctx.names.stem_of(&names_so_far[o])).map(str::to_owned);
+        let kin = kin_stem(&ctx.names, &sub, idx, &names_so_far, |o| above_of[o] == above);
         let name = ctx.names.name(&format!("under.{idx}"), &u.names, kin.as_deref());
         names_so_far.push(name.clone());
         let elev = cave_levels.as_ref().map_or(0.0, |levels| mean_level(levels, &sub.regions[idx]));
