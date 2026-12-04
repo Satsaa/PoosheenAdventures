@@ -4,7 +4,9 @@
 //! and the face of ground falling away into a pit (`Piece::PitFace`).
 //!
 //!   cloud-edge     alpha mask of the cloud's fringe on an open tile (one per `BLOBS` entry)
-//!   cloud-rim      the fringe's lit rim and the underside hanging below it (one per blob)
+//!   cloud-rim      the fringe's lit rim (one per blob)
+//!   cloud-billow   a billow of the cloud's body hanging below it, one per radius and tone
+//!                  (`shape::cloud_body`: frame `r * TONES + tone`), its square centred on the billow
 //!   pit:<g>        the face of ground g (its wall face's ground) going down into a pit, a tile of
 //!                  depth a frame: frames 0..PIT_ROWS from the rim down, darker the deeper; then the
 //!                  lip alone, a deck's thickness, for ground that ends over open sky
@@ -17,10 +19,12 @@ use crate::wall_tiles::wall_tile;
 use crate::Sprite;
 use content::{tile, T};
 use model::MAT;
-use shape::cloud_edge::{mask_of, rim, solid, under, UNDER};
+use shape::cloud_body::{texel, RADII, TONES};
+use shape::cloud_edge::{mask_of, rim, solid};
 
 pub const CLOUD_EDGE: &str = "cloud-edge";
 pub const CLOUD_RIM: &str = "cloud-rim";
+pub const CLOUD_BILLOW: &str = "cloud-billow";
 /// how many tiles deep the pit's face is drawn before the pit's own dark floor shows
 pub const PIT_ROWS: usize = 3;
 /// the frame of `pit:<g>` with only the lip: how deep (px) a deck's face is over open sky
@@ -69,8 +73,7 @@ pub fn cloud_edge_mask(blob: usize, scale: f64) -> Sprite {
     s
 }
 
-/// The fringe's rim, lit where it faces up or to the side and in shade where it faces down, and the
-/// cloud's underside hanging below it, banded darker further down.
+/// The fringe's rim, lit where it faces up or to the side and in shade where it faces down.
 pub fn cloud_rim(blob: usize, scale: f64) -> Sprite {
     let m = mask_of(blob);
     let ramp = cloud_ramp();
@@ -87,11 +90,30 @@ pub fn cloud_rim(blob: usize, scale: f64) -> Sprite {
                 let (nx, ny) = (out(d, 0.0) - out(-d, 0.0), out(0.0, d) - out(0.0, -d));
                 let col = if up { ramp[3] } else { shade(ramp[1], 0.92) };
                 s.set(tx, ty, col, nx * 0.8, ny * 0.8, 1.0, -0.05, None, MAT::CLOUD);
-            } else if let Some(k) = under(m, x, y) {
-                let t = k / UNDER;
-                let col = if t <= 0.34 { shade(ramp[1], 0.8) } else if t <= 0.67 { shade(ramp[0], 0.78) } else { shade(ramp[0], 0.6) };
-                s.set(tx, ty, col, 0.0, 0.75, 0.35, -k / 16.0, None, MAT::CLOUD);
             }
+        }
+    }
+    s
+}
+
+/// Billow `b` of the cloud's body (frame `r * TONES + tone` of `cloud-billow`): a ball of cloud,
+/// its colour running from the cloud's lit tones at the top to its dusky ones at the bottom, darker
+/// for the deeper tones, round in its normals, a little below the cloud.
+pub fn cloud_billow(b: usize, scale: f64) -> Sprite {
+    let (r, tone) = (RADII[b / TONES], b % TONES);
+    let ramp = cloud_ramp();
+    let side = 2.0 * r + 2.0;
+    let n = (side * scale) as usize;
+    let mut s = Sprite::new(n, n, 0.0, 0.0);
+    s.scale = scale;
+    for ty in 0..n {
+        for tx in 0..n {
+            let (dx, dy) = (px(tx, scale) - side / 2.0, px(ty, scale) - side / 2.0);
+            let Some((k, nrm)) = texel(r, tone, dx, dy) else { continue };
+            // banded, as the rest of the art: four steps from the dusk of the ramp's foot to its light
+            let lit = libm::floor((0.5 - dy / r * 0.5) * 4.0).clamp(0.0, 3.0) / 3.0;
+            let base: [f64; 3] = std::array::from_fn(|c| ramp[0][c] + (ramp[2][c] - ramp[0][c]) * lit);
+            s.set(tx, ty, shade(base, k), nrm[0], nrm[1], nrm[2], -0.2 - 0.3 * tone as f64, None, MAT::CLOUD);
         }
     }
     s

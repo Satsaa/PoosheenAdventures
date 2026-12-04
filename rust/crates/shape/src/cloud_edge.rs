@@ -6,8 +6,8 @@
 //! per tile, a big one and a small one ([`LOBES`]), centred on the tile's side, so the rhythm reads as
 //! billows rather than teeth. A corner of the cloud that sticks out into the sky is wrapped in a round
 //! puff ([`CORNER`]), and a corner where the sky reaches in is filled with a round fillet
-//! ([`HOLLOW`]), so a staircase of tiles is one wavy line. Below the fringe hangs the cloud's underside: what is not cloud but has
-//! cloud less than [`UNDER`] px above it.
+//! ([`HOLLOW`]), so a staircase of tiles is one wavy line. Below the fringe hangs the cloud's body
+//! (`cloud_body`).
 //!
 //! The border is one function of the map (which tiles are cloud), and every puff reaches less than a
 //! tile, so an open tile's part of it depends only on which of its 8 neighbours are cloud: the sheet
@@ -26,13 +26,9 @@ const BAND: f64 = 3.0;
 const CORNER: f64 = 6.0;
 /// the radius (px) of the fillet in a corner where the sky reaches into the cloud
 const HOLLOW: f64 = 8.0;
-/// how far the underside hangs below the border (px)
-pub const UNDER: f64 = 6.0;
 
 /// Bits of an 8-neighbourhood, as `shape::boundary::N8`: N E S W, then NE SE SW NW.
 const N8: [(i32, i32); 8] = [(0, -1), (1, 0), (0, 1), (-1, 0), (1, -1), (1, 1), (-1, 1), (-1, -1)];
-/// the bits of the neighbours below an open tile (S, SE, SW)
-const BELOW: u8 = 4 | 32 | 64;
 
 /// The number of border shapes: one per neighbourhood with some cloud in it.
 pub const BLOBS: usize = 255;
@@ -120,20 +116,6 @@ fn fringe(mask: u8, x: f64, y: f64) -> bool {
     false
 }
 
-/// Does the border on an open tile have an underside to show (is there cloud but below it)?
-pub fn hangs(mask: u8) -> bool {
-    mask & !BELOW != 0
-}
-
-/// How far (px) point (x, y) of the open tile is below the cloud, if it is not cloud and the cloud
-/// is at most [`UNDER`] px above it.
-pub fn under(mask: u8, x: f64, y: f64) -> Option<f64> {
-    if solid(mask, x, y) {
-        return None;
-    }
-    (1..=UNDER as i32).map(f64::from).find(|&k| solid(mask, x, y - k))
-}
-
 /// Is point (x, y) of the open tile on the fringe's rim (fringe, with open sky within a px beside it)?
 /// Some(true) where it faces up the screen or to the side, Some(false) where it faces down.
 pub fn rim(mask: u8, x: f64, y: f64) -> Option<bool> {
@@ -196,14 +178,6 @@ impl<F: Fn(i64, i64) -> bool> Soft<F> {
             })
         });
         near || self.field(x, y) >= LEVEL
-    }
-    /// How far (px) point (x, y) is below the cloud, if it is not cloud and the cloud is at most
-    /// [`UNDER`] px above it.
-    pub fn under(&self, x: f64, y: f64) -> Option<f64> {
-        if self.inside(x, y) {
-            return None;
-        }
-        (1..=UNDER as i32).map(f64::from).find(|&k| self.inside(x, y - k / 16.0))
     }
     /// Is point (x, y) on the fringe's rim (fringe off the cloud tiles, with open sky `d` tiles beside
     /// it)? Some(true) where it faces up the screen or to the side, Some(false) where it faces down, as
@@ -322,19 +296,6 @@ mod tests {
                 let f = f64::from(t) / 10.0 + 0.05;
                 assert_eq!(solid(a, 15.99, f), solid(e, -0.01, f), "east, window {w:x} at {f}");
                 assert_eq!(solid(a, f, 15.99), solid(s, f, -0.01), "south, window {w:x} at {f}");
-            }
-        }
-    }
-
-    #[test]
-    fn undersides_hang_below_the_cloud_only() {
-        for m in 1..=255u8 {
-            let hang = (0..16).flat_map(|y| (0..16).map(move |x| at(x, y))).filter(|&(x, y)| under(m, x, y).is_some()).count();
-            if !hangs(m) {
-                assert_eq!(hang, 0, "mask {m}: nothing above, but an underside");
-            }
-            if m & 1 != 0 {
-                assert!(hang > 0, "mask {m}: cloud above, no underside");
             }
         }
     }

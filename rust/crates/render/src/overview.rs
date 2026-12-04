@@ -49,18 +49,19 @@ pub struct Overview {
     pub ms: f64,
 }
 
-/// The cloud's soft border at map point (x, y) of open sky (tiles; `step` tiles an overview px) for
-/// cloud of colour `c`, where it is not the fringe's body: its rim (lit where it faces up or to the
-/// side, in shade where it faces down) or its underside (darker in bands further down, as its piece is
-/// in `bake::drops`), with how far below the ground's lift it is (tiles). None: the fringe's body, or
-/// sky.
+/// The cloud at map point (x, y) of open sky (tiles; `step` tiles an overview px) for cloud of colour
+/// `c`: its soft fringe (the cloud's own colour, its rim lit where it faces up or to the side and in
+/// shade where it faces down) over the billows of its body hanging below it (`shape::cloud_body`,
+/// as the composer draws them), with how far below the ground's lift it is (tiles). None: sky.
 fn cloud_px<F: Fn(i64, i64) -> bool>(soft: &shape::cloud_edge::Soft<F>, x: f64, y: f64, step: f64, c: Rgb) -> Option<(Rgb, f64)> {
     let shade = |k: f64| c.map(|v| (v * k).min(255.));
-    if let Some(k) = soft.under(x, y) {
-        let t = k / shape::cloud_edge::UNDER;
-        return Some((shade(if t <= 0.34 { 0.74 } else if t <= 0.67 { 0.62 } else { 0.5 }), -0.3));
+    if let Some(up) = soft.rim(x, y, step) {
+        return Some((shade(if up { 1.14 } else { 0.82 }), 0.));
     }
-    soft.rim(x, y, step).map(|up| (shade(if up { 1.14 } else { 0.82 }), 0.))
+    if soft.inside(x, y) {
+        return Some((c, 0.));
+    }
+    shape::cloud_body::at(&soft.ground, x * 16., y * 16.).map(|(k, _)| (shade(k * 0.86), -0.3))
 }
 
 pub fn overview_px(w: f64, h: f64, max_tex: f64) -> f64 {
@@ -171,16 +172,18 @@ pub fn build_overview(dim: &Dimension, lift: &[f32], top_t: f64, extra_t: f64, o
             let (xf, yf) = (x as f64, y as f64);
             let oy0 = ((top_t + yf) * opx + 0.5).floor();
             if content::is_drop(g) {
-                // open sky beside cloud: the cloud's fringe bulges out over it, and the cloud's
-                // underside hangs into it
-                let by = shape::boundary::N8.iter().map(|&(dx, dy)| (x as i64 + i64::from(dx), y as i64 + i64::from(dy))).find(|&(xx, yy)| ground_at(xx, yy).is_some_and(clouded));
+                // open sky beside cloud or below it: the cloud's fringe bulges out over it, and the
+                // cloud's body hangs into it
+                let (xi, yi) = (x as i64, y as i64);
+                let near = shape::boundary::N8.iter().map(|&(dx, dy)| (xi + i64::from(dx), yi + i64::from(dy)));
+                let above = (-1..=1).map(|dx| (xi + dx, yi - 2));
+                let by = near.chain(above).find(|&(xx, yy)| ground_at(xx, yy).is_some_and(clouded));
                 if let Some((xx, yy)) = by {
                     let (cg, cl) = (ground[yy as usize * w + xx as usize], f64::from(lift[yy as usize * w + xx as usize]));
                     for py in 0..on {
                         for px in 0..on {
                             let (mx, my) = (xf + (px as f64 + 0.5) * step, yf + (py as f64 + 0.5) * step);
-                            let c = cloud_px(&soft, mx, my, step, col.ground(cg)).or_else(|| soft.inside(mx, my).then(|| (col.ground(cg), 0.0)));
-                            if let Some(c) = c {
+                            if let Some(c) = cloud_px(&soft, mx, my, step, col.ground(cg)) {
                                 put(xf * opx + px as f64, oy0 + py as f64, c.0, cl + c.1, None, col.mat(cg), x, y, None);
                             }
                         }

@@ -197,10 +197,14 @@ fn recipe(t: &mut Texel, rc: BakeRecipe) {
             t.st = distant_rock * t.top + (t.n1 - 0.5) * 0.4;
         }
         BakeRecipe::Puffs => {
-            let (x, y, n1, top) = (t.x, t.y, t.n1, t.top);
-            let p = (1.0 - libm::hypot(pmod(x, 8.0) - 4.0, pmod(y, 8.0) - 4.0) / 5.2).max(0.0);
-            t.h = p * 0.06 + n1 * 0.03;
-            t.st = top * 0.55 + p * 1.6 + (n1 - 0.5) * 0.8;
+            // puffs of many sizes about scattered centres (no grid), over a few broad soft swells
+            let (x, y, n1, top, seed) = (t.x, t.y, t.n1, t.top, t.seed);
+            let (d1, _, id) = voro(x, y, 2.0, seed + 17.0);
+            let r = 3.2 + hash_n(id, 3.0, seed) * 3.4;
+            let p = (1.0 - d1 / r).max(0.0);
+            let swell = pnoise(x, y, 16.0, seed + 40.0, PERIOD_PX);
+            t.h = p * 0.045 + swell * 0.05 + n1 * 0.02;
+            t.st = top * 0.5 + p * 1.2 + (swell - 0.5) * 1.6 + (n1 - 0.5) * 0.6;
         }
         BakeRecipe::Magma { cells, seed: rs } => {
             let (x, y, n1, n2, top, seed) = (t.x, t.y, t.n1, t.n2, t.top, t.seed);

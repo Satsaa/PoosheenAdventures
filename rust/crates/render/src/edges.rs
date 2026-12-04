@@ -7,7 +7,8 @@
 
 use crate::compose::{InstBuf, Layout, TileRect, P};
 use crate::flat_material::phase;
-use bake::drops::{pit_key, pit_side_key, CLOUD_EDGE, CLOUD_RIM, PIT_LIP, PIT_ROWS};
+use bake::drops::{pit_key, pit_side_key, CLOUD_BILLOW, CLOUD_EDGE, CLOUD_RIM, PIT_LIP, PIT_ROWS};
+use shape::cloud_body::TONES;
 use bake::Frame;
 use content::{is_drop, pieces, rule, tile, Piece, Rule, TileIs};
 use indexmap::IndexMap;
@@ -85,6 +86,25 @@ impl<'a> Drops<'a> {
         }
         if let Some(f) = self.frame(CLOUD_RIM, b) {
             inst.push(px, py, P, P, f.x, f.y, -1.0, 0.0, l / P, xf, yf, 0.0, 1.0, 1.0, 1.0, 1.0);
+        }
+    }
+
+    /// The cloud's body hanging over open tile (x, y) at screen (px, py): this tile's part of every
+    /// billow that reaches it (`shape::cloud_body::over`), each at the lift of the cloud it hangs from.
+    /// Drawn before the tile's fringe, which bulges out over the top of it.
+    pub fn cloud_body(&self, inst: &mut InstBuf, ground_at: impl Fn(i64, i64) -> Option<u8>, lift_at: impl Fn(i64, i64) -> f64, x: i64, y: i64, px: f64, py: f64) {
+        let cloud = |cx: i64, cy: i64| ground_at(cx, cy).is_some_and(clouded);
+        let (x0, y0) = (x as f64 * P, y as f64 * P);
+        for b in shape::cloud_body::over(&cloud, x, y) {
+            let Some(f) = self.frame(CLOUD_BILLOW, b.r * TONES + b.tone) else { continue };
+            // the billow's square, and the part of it on this tile
+            let (s, h) = (b.size(), b.size() / 2.0);
+            let (bx, by) = (b.x - h, b.y - h);
+            let (ax0, ay0) = (bx.max(x0), by.max(y0));
+            let (ax1, ay1) = ((bx + s).min(x0 + P), (by + s).min(y0 + P));
+            let k = f.w / s;
+            let l = lift_at(b.from.0, b.from.1);
+            inst.push(px + ax0 - x0, py + ay0 - y0, ax1 - ax0, ay1 - ay0, f.x + (ax0 - bx) * k, f.y + (ay0 - by) * k, -1.0, 0.0, l / P, x as f64, y as f64, 0.0, 1.0, 1.0, 1.0, 1.0);
         }
     }
 

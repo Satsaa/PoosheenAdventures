@@ -5,6 +5,7 @@
 //! `usize`; a TS function that returns a tile index or -1 returns an `isize`. Heights, positions in
 //! px and everything else the TS keeps in a `number` are `f64`.
 pub mod boundary;
+pub mod cloud_body;
 pub mod cloud_edge;
 pub mod shape;
 pub mod tileset;

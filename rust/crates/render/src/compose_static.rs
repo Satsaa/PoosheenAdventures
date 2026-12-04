@@ -161,6 +161,7 @@ pub fn build_static_masked(
                 // nothing of its own: the faces going down into it, and the cloud's fringe over it
                 let (px, py) = (x as f64 * P, top + y as f64 * P);
                 drops.pit(&mut inst, rim_at, tile(g).open, x, y, px, py);
+                drops.cloud_body(&mut inst, on_map, l_at, x, y, px, py);
                 drops.cloud_fringe(&mut inst, on_map, l_at, seed, x, y, px, py);
                 continue;
             }
