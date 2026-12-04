@@ -42,10 +42,28 @@ vec3 skyBelow(vec3 bg, vec2 dp) {
   return sky;
 }
 
-// The mass at the map's edge continuing past it: the ground of the tiles along the edge, folded
-// outward a tile at a time (so it runs on as it was), lit as flat ground and dithered away into the
-// background over six tiles. It reads the edge from the screen where it is on screen, else from
-// the overview.
+// Where the mass at the map's edge, continued past it, comes from: the ground of the tiles along the
+// edge folded outward a tile at a time (so it runs on as it was). Gives the point folded back into
+// the map (ground px) and how far out sp is (tiles), or false where nothing is drawn there: inside
+// the map, past six tiles, or dithered away (from one tile out, so the first tile out is all mass).
+bool massSource(vec2 sp, out vec2 src, out float d) {
+  vec2 msz = vec2(textureSize(uMask, 0));
+  vec2 wq = vec2(sp.x, sp.y - uTop) / 16.0;
+  vec2 c = clamp(wq, vec2(0.0), msz);
+  vec2 off = wq - c;
+  d = length(off);
+  if (d <= 0.0 || d >= 6.0 || bayer(sp) < smoothstep(1.0, 6.0, d)) return false;
+  vec2 t = mod(abs(off), 2.0);
+  vec2 back = clamp(c - sign(off) * mix(t, 2.0 - t, step(1.0, t)), vec2(0.002), msz - 0.002);
+  src = vec2(back.x * 16.0, back.y * 16.0 + uTop);
+  return true;
+}
+// How much of its own light the folded mass keeps d tiles out: all of it over the first tile, so it
+// meets the edge with the wall's own texture and brightness, then less and less.
+float massFade(float d) { return 1.0 - 0.55 * smoothstep(1.0, 6.0, d); }
+
+// The folded mass where the point it folds back to is not on screen: read from the overview and
+// lit as flat ground (on screen, the light pass lights the point itself, see main).
 vec3 massBeyond(vec3 bg, vec2 sp) {
   vec2 msz = vec2(textureSize(uMask, 0));
   vec2 wq = vec2(sp.x, sp.y - uTop) / 16.0;
@@ -67,6 +85,5 @@ vec3 massBeyond(vec3 bg, vec2 sp) {
   } else {
     alb = textureLod(uOvA, (vec2(src.x, src.y + uOvTop) * uOvP) / uOvSize, 0.0).rgb;
   }
-  float fade = 1.0 - 0.55 * smoothstep(0.0, 6.0, d);
-  return alb * fade * max(flatLight(), vec3(0.32));
+  return alb * massFade(d) * max(flatLight(), vec3(0.32));
 }
