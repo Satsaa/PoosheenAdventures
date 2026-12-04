@@ -3,7 +3,7 @@
 
 use content::ItemId;
 use pcore::types::PlaceStyle;
-use content::{gate, GateSpec, DUNGEON_NAMES};
+use content::{biome, gate, tool_stems, GateSpec, CAVE_FORMS, DARK_CAVE_FORMS, RIVER_CAVE_FORMS};
 use pcore::req::{has, NONE};
 use pcore::rng::{child_seed, Rng};
 use pcore::types::{Check, CheckKind, GateKind, HEdge, HKind, ItemKey, Npc, NpcStage, ObjKind, Req};
@@ -32,10 +32,10 @@ pub fn realise(ctx: &mut Ctx, rng: &mut Rng, region: RegionId, p: PId, on_portal
         }
         PayloadKind::Dungeon => {
             let scope = pl.data.as_ref().unwrap().scope.clone().unwrap();
-            let nth = scope[1..].parse::<f64>().expect("a dungeon scope is `d<n>`") - 1.0;
-            let round = (nth / DUNGEON_NAMES.len() as f64).floor();
-            let suffix = if round != 0.0 { format!(" {}", ["II", "III", "IV", "V", "VI"].get((round - 1.0) as usize).copied().unwrap_or("undefined")) } else { String::new() };
-            let name = format!("{}{suffix}", DUNGEON_NAMES[(nth as usize) % DUNGEON_NAMES.len()]);
+            // named after the tool inside (or, holding none, its region), in a form of its region's biome
+            let tool = pl.data.as_ref().and_then(|d| d.tool.clone()).flatten();
+            let forms = biome(ctx.region(region).biome).expect("a region of a biome").dungeons;
+            let name = name_after(ctx, region, tool.as_deref(), &format!("dungeon.{rid}.{scope}"), forms);
             let d = build_dungeon(ctx, &format!("{rid}.{scope}"), &name, child_seed(rseed, &pl.id), p);
             ctx.node_mut(d.node).entry_caps = caps;
             if molten(ctx, region) {
@@ -70,6 +70,22 @@ pub fn realise(ctx: &mut Ctx, rng: &mut Rng, region: RegionId, p: PId, on_portal
         PayloadKind::Boss => {}
     }
     Ok(())
+}
+
+/// A grotto's name: its kind ("Lair Grotto") after its region's stem ("Mossback Lair Grotto"), so no
+/// two in a world share one (`grottos.rs` digs them).
+pub(crate) fn grotto_name(ctx: &mut Ctx, region: RegionId, key: &str, kind: &str) -> String {
+    let form = format!("{{}} {kind}");
+    name_after(ctx, region, None, &format!("grotto.{key}"), &[&form])
+}
+
+/// A place's name in one of `forms`: after the tool it holds, or else after its region (its stem).
+
+fn name_after(ctx: &mut Ctx, region: RegionId, holds: Option<&str>, key: &str, forms: &[&str]) -> String {
+    let rname = ctx.region(region).name.clone();
+    let own = ctx.names.stem_of(&rname).unwrap_or(&rname).to_owned();
+    let stems: Vec<&str> = holds.and_then(tool_stems).map_or_else(|| vec![own.as_str()], <[&str]>::to_vec);
+    ctx.names.name_with(key, &stems, forms, None)
 }
 
 fn elder_gift(ctx: &mut Ctx, region: RegionId, p: PId) {
@@ -111,7 +127,8 @@ pub fn place_item(ctx: &mut Ctx, rng: &mut Rng, region: RegionId, item: impl AsR
         let id = format!("{rid}.{}", ctx.uid("cave"));
         // a river can run through a place too: the cave's treasure then sits on the far bank
         let wet = caps.iter().any(|c| c == ItemId::Flippers) && rng.chance(ctx.settings.river_caves);
-        let s = single_room(ctx, &id, if wet { "River Cave" } else if dark { "Lightless Cave" } else { "Cave" }, PlaceStyle::Cave, child_seed(rseed, &id));
+        let name = name_after(ctx, region, Some(item), &format!("cave.{id}"), if wet { RIVER_CAVE_FORMS } else if dark { DARK_CAVE_FORMS } else { CAVE_FORMS });
+        let s = single_room(ctx, &id, &name, PlaceStyle::Cave, child_seed(rseed, &id));
         let req = if dark { has(ItemId::Lantern, None) } else { NONE };
         let lava = !wet && molten(ctx, region);
         ctx.interiors[s.interior].lava = Some(lava);

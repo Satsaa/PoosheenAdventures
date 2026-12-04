@@ -1,6 +1,9 @@
 //! Exercise the real world entry point, including binary transport of its
 //! tile recipes. Fixture pixels come from the approved JS playground and
-//! can be regenerated with `node parity/playground-terrain.mjs`.
+//! can be regenerated with `node parity/playground-terrain.mjs`. Since a world's biomes are evened
+//! out (`geography::regions::balance`, which the playground does not do), the 24 samples on tiles
+//! whose biome, or a neighbour's, the balance changed hold the Rust bake's checksums; regenerating
+//! from the playground brings its own biomes back for those.
 use canon::serde_json::Value;
 use pcore::types::DimKind;
 

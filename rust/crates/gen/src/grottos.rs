@@ -32,7 +32,8 @@ pub fn dig(ctx: &mut Ctx, rng: &mut Rng, region: RegionId, earns: Option<ItemId>
     let g = *rng.weighted(&kinds, |g| g.weight);
     let (rid, rh, biome) = (ctx.region(region).id.clone(), ctx.region(region).hnode, ctx.region(region).biome);
     let id = format!("{rid}.{}", ctx.uid("grotto"));
-    let s = single_room(ctx, &id, g.name, PlaceStyle::Cave, child_seed(ctx.node(rh).seed, &id));
+    let name = crate::places::grotto_name(ctx, region, &id, g.name);
+    let s = single_room(ctx, &id, &name, PlaceStyle::Cave, child_seed(ctx.node(rh).seed, &id));
     ctx.interiors[s.interior].lava = Some(false);
     ctx.interiors[s.interior].heights = Some(false);
     let e = ctx.edge(&rid, &s.entry_loc, NONE, GateKind::Portal, EdgeExtra::default());
@@ -63,7 +64,7 @@ pub fn dig(ctx: &mut Ctx, rng: &mut Rng, region: RegionId, earns: Option<ItemId>
         objs.push(ObjTpl { npc_id: Some(npc.clone()), stage: Some(0), icon: Some("☺".into()), ..ObjTpl::new(format!("o.{npc}.0"), ObjKind::Npc, "Hermit (Grotto)") });
     }
     ctx.interiors[s.interior].rooms[0].objs.extend(objs);
-    ctx.region_mut(region).feats.push(Feature::Entrance { edge_id: e.id, style: PlaceStyle::StairsDown, label: g.name.into(), req: NONE, interior: s.interior });
+    ctx.region_mut(region).feats.push(Feature::Entrance { edge_id: e.id, style: PlaceStyle::StairsDown, label: name, req: NONE, interior: s.interior });
     ctx.node_mut(rh).children.push(s.node);
     Some(g)
 }

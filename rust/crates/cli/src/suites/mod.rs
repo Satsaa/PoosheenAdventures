@@ -13,6 +13,7 @@ mod features_run;
 mod logic;
 mod motifs;
 mod moves;
+mod names;
 mod render;
 mod render_world;
 mod rivers;
@@ -83,6 +84,7 @@ pub const SUITES: &[Suite] = &[
     Suite { name: "moves", seeds: 100, run: moves::run },
     Suite { name: "slots", seeds: 300, run: slots::run },
     Suite { name: "motifs", seeds: 300, run: motifs::run },
+    Suite { name: "names", seeds: 300, run: names::run },
 ];
 
 pub fn suite(name: &str) -> Option<&'static Suite> {

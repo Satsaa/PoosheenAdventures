@@ -5,7 +5,7 @@ use content::ItemId;
 use pcore::types::BiomeId;
 use indexmap::IndexSet;
 use std::collections::{HashMap, HashSet};
-use content::FERRY_NAMES;
+use content::{CAVE_RIVER_NAMES, FERRY_NAMES, LAKE_NAMES, RIVER_NAMES};
 
 use pcore::req::{any, has, use_, NONE};
 use pcore::types::{CheckKind, DimPos, Dir, Edge, GateKind, HEdge, HKind, HMeta, Loc, LocId, Npc, NpcStage, ObjKind, RegionInfo};
@@ -16,9 +16,6 @@ use crate::spatial::FILL;
 use crate::stack_base::{map_obj, Holds, ST};
 use crate::tiles::Layers;
 use crate::validate::{one_way_safe, required_table};
-
-const RIVER_NAMES: &[&str] = &["Purrling River", "Whiskerwater", "The Long Lap", "Catnap Creek", "Yarnwind River", "Biscuit Brook"];
-const CAVE_RIVER_NAMES: &[&str] = &["The Drip", "Blindfish Run", "Echo Stream", "Coldwater Seep", "The Sunless Lap", "Gloomwater"];
 
 /// `bp.tree.children.find((c) => c.id === id)!`
 fn world_of(bp: &Blueprint, id: &str) -> HId {
@@ -42,7 +39,9 @@ pub(crate) fn add_rivers(bp: &mut Blueprint, st: &mut ST, problems: &mut Vec<Str
     }
     let w = st.w;
     let wi = w as i64;
-    let rivers = if st.dim.kind == pcore::types::DimKind::Underworld { CAVE_RIVER_NAMES } else { RIVER_NAMES };
+    let rivers = if st.dim.kind == pcore::types::DimKind::Underworld { &CAVE_RIVER_NAMES } else { &RIVER_NAMES };
+    // the stem of each river named so far: its every stretch shares it ("Whisker River", "Whisker Falls")
+    let mut river_stem: HashMap<usize, String> = HashMap::new();
     let n = st.dim.ground.len();
     let physical = st.dim.kind == pcore::types::DimKind::Overworld && bp.ctx.landscape.is_some();
     let segs = st.segs.clone();
@@ -106,7 +105,7 @@ pub(crate) fn add_rivers(bp: &mut Blueprint, st: &mut ST, problems: &mut Vec<Str
             }
         }
         if count != all.len() {
-            problems.push(format!("a stretch of {} is broken into separate pools", rivers[sg.river % rivers.len()]));
+            problems.push(format!("a stretch of river {} is broken into separate pools", sg.river));
         }
     }
 
@@ -160,22 +159,17 @@ pub(crate) fn add_rivers(bp: &mut Blueprint, st: &mut ST, problems: &mut Vec<Str
             }
             continue;
         }
-        let stretches = if physical { 1.0 } else { segs.iter().filter(|o| o.river == sg.river).count() as f64 };
-        let course = if stretches == 1.0 {
-            String::new()
-        } else {
-            format!(", {} course", if sg.seg == 0.0 { "upper" } else if sg.seg == stretches - 1.0 { "lower" } else { "middle" })
-        };
         let lake = physical && bp.ctx.landscape.as_ref().is_some_and(|t| all.iter().filter(|&&i| t.water[i] == crate::landscape::LAKE).count() * 2 > all.len());
         let biome = if lake { BiomeId::Lake } else { BiomeId::River };
-        let base = if lake { "Lake" } else { rivers[sg.river % rivers.len()] };
         let seg_s = sg.seg.to_string();
+        let names = &mut bp.ctx.names;
         let name = if lake {
-            format!("Lake {}", k + 1)
-        } else if stretches > 3.0 && sg.seg > 0.0 && sg.seg < stretches - 1.0 {
-            format!("{base}{course} {seg_s}")
+            names.name(&format!("lake.{dim_id}.{k}"), &LAKE_NAMES, None)
         } else {
-            format!("{base}{course}")
+            let kin = river_stem.get(&sg.river).cloned();
+            let name = names.name(&format!("river.{dim_id}.{}.{seg_s}", sg.river), rivers, kin.as_deref());
+            river_stem.entry(sg.river).or_insert_with(|| names.stem_of(&name).unwrap_or(&name).to_owned());
+            name
         };
         let id = format!("{dim_id}.rv{}.{seg_s}", sg.river);
         let mid = all[all.len() >> 1];

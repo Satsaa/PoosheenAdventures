@@ -68,7 +68,7 @@ fn looks(kind: &str) -> &'static [&'static str] {
 /// with the royal treasury (`logic_places`).
 pub(crate) fn is_keep(r: &RegionBP, f: &Feature) -> bool {
     r.biome == BiomeId::Castle
-        && matches!(f, Feature::Entrance { style, label, .. } if style.name() == "sanctum" || label.starts_with("Keep of "))
+        && matches!(f, Feature::Entrance { style, label, .. } if style.name() == "sanctum" || content::is_keep_name(label))
 }
 
 /// `[x0, y0, x1]`: the block a footprint needs, one tile of room round it (its bottom is the door's row + 1).
