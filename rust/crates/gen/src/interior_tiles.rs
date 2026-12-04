@@ -69,6 +69,12 @@ fn elev_range(bp: &InteriorBP) -> (f64, f64) {
     (bp.rooms.iter().map(elev).fold(hi, f64::min), hi)
 }
 
+/// How thick the wall between two neighbouring chambers of a door-travel map is. A door cuts its
+/// threshold into the wall on either side, and what is left between the two thresholds is the
+/// thinnest wall the tile set draws: a face on either side and one tile of top
+/// (`shape::tileset::check_tiles`, "a place of its own").
+pub const DOOR_WALL: i64 = 2 + 3;
+
 /// what each style of interior is built of (content/places.ts)
 fn style_of(s: PlaceStyle) -> &'static InteriorDef {
     interior(s).or_else(|| interior(PlaceStyle::Dungeon)).unwrap()
@@ -189,9 +195,9 @@ fn realise_rooms(bp: &InteriorBP, seed: u32, logic: &RoomLogic, banned: &[Vec<Mo
     //    from the floor, and a wall needs the depth for a face on either side of it.
     #[allow(non_snake_case)]
     let WT = wall_thickness(bp);
-    // Two opposed thresholds each occupy one tile of the dividing wall.
-    // Leave the full masonry depth between their walkable cells.
-    let divider = WT + if bp.room_portals() { 2 } else { 0 };
+    // Chambers joined by door travel share one wall, a door's thresholds cut into it from either
+    // side (see `DOOR_WALL`).
+    let divider = if bp.room_portals() { DOOR_WALL } else { WT };
     let (mut col_x, mut row_y) = (Vec::new(), Vec::new());
     let (mut w, mut h) = (WT, WT);
     for &c in &col_w {
@@ -222,21 +228,39 @@ fn realise_rooms(bp: &InteriorBP, seed: u32, logic: &RoomLogic, banned: &[Vec<Mo
 
     // 2. every room: its cell becomes wall, then the room is cut out of it, sometimes inset so the
     //    walls on that side are two or three thick
+    //    (on a door-travel map a side a door passes through is never inset: the door goes through
+    //    the one shared wall, so the chambers it joins stay close)
+    let doored = |ri: usize, dir: Dir| {
+        bp.room_portals()
+            && bp.doors.iter().any(|d| {
+                let (me, other) = if d.a == ri { (d.a, d.b) } else if d.b == ri { (d.b, d.a) } else { return false };
+                let (a, o) = (bp.rooms[me].cell, bp.rooms[other].cell);
+                match dir {
+                    Dir::W => o + 1 == a,
+                    Dir::E => a + 1 == o,
+                    Dir::N => o + gw == a,
+                    Dir::S => a + gw == o,
+                }
+            })
+    };
     let mut rects: Vec<Rect> = Vec::new();
     for (ri, room) in bp.rooms.iter().enumerate() {
         let (cx, cy) = (room.cell % gw, room.cell / gw);
         let (x_, y_, cw, ch) = (col_x[cx], row_y[cy], col_w[cx], row_h[cy]);
         let e = b.elev_of(ri);
-        // (how high each wall stands is settled once every floor is laid: `rest_walls`)
+        // (how high each wall stands is settled once every floor is laid: `rest_walls`; the floor
+        // of a chamber laid before is never walled over)
         for y in y_ - WT..y_ + ch + WT {
             for x in x_ - WT..x_ + cw + WT {
                 let i = b.at(x, y);
-                b.wall(i, e);
-                b.dim.region[i] = ri as i16;
+                if b.dim.ground[i] == st.wall {
+                    b.wall(i, e);
+                    b.dim.region[i] = ri as i16;
+                }
             }
         }
-        let mut inset = || if dungeon && room.far.is_none() && !stair_rooms.contains(&ri) && rng.chance(0.35) { i64::from(rng.range(1, 2)) } else { 0 };
-        let (mut l, mut r, mut t, mut bt) = (inset(), inset(), inset(), inset());
+        let mut inset = |dir: Dir| if dungeon && room.far.is_none() && !stair_rooms.contains(&ri) && rng.chance(0.35) && !doored(ri, dir) { i64::from(rng.range(1, 2)) } else { 0 };
+        let (mut l, mut r, mut t, mut bt) = (inset(Dir::W), inset(Dir::E), inset(Dir::N), inset(Dir::S));
         if cw - l - r < 5 {
             l = 0;
             r = 0;
@@ -562,13 +586,16 @@ fn realise_rooms(bp: &InteriorBP, seed: u32, logic: &RoomLogic, banned: &[Vec<Mo
         }
     }
     if bp.room_portals() {
+        let mut sunk = Vec::new();
         for (ri, rect) in rects.iter().enumerate() {
             let base = b.elev_of(ri) as i8;
             if rect.tiles(b.dim.w).any(|i| b.dim.ground[i] != st.wall && b.dim.elev[i] > base) {
                 b.dim.regions[ri].elev -= 1.0;
                 for i in rect.tiles(b.dim.w) { b.dim.elev[i] -= 1; }
+                sunk.push(ri);
             }
         }
+        sunk_doors_inward(&mut b, &rects, &sunk);
         // Every threshold is part of its own chamber, including the exterior way out.
         for i in 0..b.dim.ground.len() {
             let ri = b.dim.region[i];
@@ -603,6 +630,39 @@ fn realise_rooms(bp: &InteriorBP, seed: u32, logic: &RoomLogic, banned: &[Vec<Mo
         rest_walls(&mut b.dim, st.wall);
     }
     InteriorTiles { dim: b.dim, exit, exits, barriers, anchors, motifs, failed: Vec::new() }
+}
+
+/// A sunk chamber's walls stand two levels above its floor: their face is too deep for a threshold
+/// cut into the one wall it shares with a neighbour (`DOOR_WALL`). Its doors to other chambers
+/// stand on the edge of its floor instead, the notch walled up again, and the door on the far
+/// side leads to the new spot.
+fn sunk_doors_inward(b: &mut Build, rects: &[Rect], sunk: &[usize]) {
+    let w = b.dim.w;
+    for k in 0..b.dim.objects.len() {
+        let o = &b.dim.objects[k];
+        let (x, y) = (o.x as i64, o.y as i64);
+        let i = y as usize * w + x as usize;
+        let ri = b.dim.region[i];
+        if o.style.as_deref() != Some("room-door") || ri < 0 || !sunk.contains(&(ri as usize)) {
+            continue;
+        }
+        let r = rects[ri as usize];
+        let (nx, ny) = (x.clamp(r.x0, r.x1), y.clamp(r.y0, r.y1));
+        let n = b.at(nx, ny);
+        if (nx, ny) == (x, y) || b.dim.solid[n] != 0 || f64::from(b.dim.elev[n]) != b.dim.regions[ri as usize].elev {
+            continue;
+        }
+        let e = f64::from(b.dim.elev[n]);
+        b.wall(i, e);
+        let id = b.dim.id.clone();
+        let o = &mut b.dim.objects[k];
+        (o.x, o.y) = (nx as f64, ny as f64);
+        for o in b.dim.objects.iter_mut().filter(|o| o.style.as_deref() == Some("room-door")) {
+            if let Some(to) = o.to.as_mut().filter(|t| t.dim == id && (t.x as i64, t.y as i64) == (x, y)) {
+                (to.x, to.y) = (nx as f64, ny as f64);
+            }
+        }
+    }
 }
 
 /// Sets the height of every wall tile: one level above the floors it faces. A floor's wall reaches
