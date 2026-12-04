@@ -95,6 +95,19 @@ fn attempt(seed_str: &str, s: &GenSettings, n: u32, t0: f64, can_retry: bool, te
         summarise_issues(&issues, 4).join("; ")
     };
     lints.push(lint("tileset", "Every tile has what it needs where it stands (tile table)", issues.is_empty(), detail, Some(true)));
+    // what a player sees as a dead end on the painted maps: every one was closed or holds something
+    let ends: Vec<_> = crate::dead_ends::of_world(&tiles.dims).into_iter().filter(|(_, e)| !e.cliff).collect();
+    let detail = if ends.is_empty() {
+        format!("{} maps walked", tiles.dims.len())
+    } else {
+        let at = |(k, e): &(usize, crate::dead_ends::DeadEnd)| {
+            let d = &tiles.dims[*k];
+            format!("{} at {},{} ({} steps)", d.name, e.tip % d.w, e.tip / d.w, e.len)
+        };
+        let more = if ends.len() > 4 { format!(" (+{})", ends.len() - 4) } else { String::new() };
+        ends.iter().take(4).map(at).collect::<Vec<_>>().join("; ") + &more
+    };
+    lints.push(lint("deadends", "No walkable branch on a map leads to nothing", ends.is_empty(), detail, None));
     let sh = bp.ctx.shape.clone();
     let sides = [("north", sh.sea.n), ("east", sh.sea.e), ("south", sh.sea.s), ("west", sh.sea.w)];
     let sea_sides: Vec<&str> = sides.iter().filter(|x| x.1).map(|x| x.0).collect();

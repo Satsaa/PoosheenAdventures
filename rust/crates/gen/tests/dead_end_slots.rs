@@ -9,6 +9,9 @@ fn check(seed: &str, settings: &Value) {
     let lint = w.lints.iter().find(|l| l.id == "slots").expect("the slots lint runs");
     assert!(lint.ok, "{seed}: empty dead ends {}", lint.detail);
     assert!(gen::slots::final_dead_ends(&w.graph, &w.npcs, &w.tree).is_empty(), "{seed}");
+    // nor is one left on the painted maps: every branch that leads nowhere was closed
+    let painted: Vec<_> = gen::dead_ends::of_world(&w.dims).into_iter().filter(|(_, e)| !e.cliff).collect();
+    assert!(painted.is_empty(), "{seed}: {} painted dead ends, first in {}", painted.len(), w.dims[painted[0].0].name);
     let locs: Vec<&str> = w.graph.locs.iter().map(|l| l.id.as_str()).collect();
     for e in &w.graph.edges {
         assert!(locs.contains(&e.a.as_str()) && locs.contains(&e.b.as_str()), "{seed}: edge {} to a zone that was not built", e.id);
