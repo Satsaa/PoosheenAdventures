@@ -687,6 +687,7 @@ pub fn init_stack(ctx: &Ctx, si: usize, gw: usize, gh: usize, seed: u32, terrain
             }
         }
     }
+    crate::settle::banks(&mut st.dim, Some(&st.flow));
     if !st.segs.is_empty() {
         st.dim.flow = Some(st.flow.clone());
     }

@@ -217,9 +217,11 @@ pub(crate) fn rim_alcove(st: &mut ST, r: usize, f: &Feature, pts: &mut Vec<Pt>) 
                 st.dim.solid[cu] = was;
                 ok
             };
+            // (water at a gate lies on the level of the ground it is reached from: its bank)
+            let banked = *gate != GateKind::Water || get(&st.dim.elev, g - d) == Some(st.dim.elev[gu]);
             if tip {
                 // (a dead end the ground already has: nothing is cut, so only its mouth is asked)
-                if level_at(&st.dim, cu) && open(st, g - d) && [side, -side].iter().all(|&s| wall(st, g + s)) && straight(st) && dist > best_d {
+                if level_at(&st.dim, cu) && open(st, g - d) && banked && [side, -side].iter().all(|&s| wall(st, g + s)) && straight(st) && dist > best_d {
                     best_d = dist;
                     best = Some((g, dx, dy));
                 }
@@ -259,7 +261,7 @@ pub(crate) fn rim_alcove(st: &mut ST, r: usize, f: &Feature, pts: &mut Vec<Pt>) 
             }
             // Each open side still reaches the approach around the gate. A solid
             // side needs no bypass, so a natural terrace corner also fits.
-            if !open(st, g - d) || [side, -side].iter().any(|&s| {
+            if !open(st, g - d) || !banked || [side, -side].iter().any(|&s| {
                 st.barriers.contains_key(&((g + s) as usize)) || (open(st, g + s) && !open(st, g - d + s))
             }) || !straight(st) {
                 continue;

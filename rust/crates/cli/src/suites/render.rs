@@ -84,7 +84,7 @@ pub fn run(seeds: Range<usize>, log: &mut Log) {
     if (t.bodies_flush + t.bodies_enclosed) / f64::max(1.0, t.bodies) < 0.97 {
         fail(log, "water body lacks a flush shore or a continuous enclosing cliff");
     }
-    if (t.shore_pairs - t.shore_flush - t.shore_wall) / f64::max(1.0, t.shore_pairs) > 0.001 {
+    if t.shore_pairs - t.shore_flush - t.shore_wall > 0.0 {
         fail(log, "land lies below the water beside it");
     }
     log.line(if failed > 0 { format!("RENDER {failed} failed") } else { "RENDER ok".to_string() });

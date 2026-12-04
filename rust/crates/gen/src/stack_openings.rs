@@ -131,6 +131,11 @@ pub fn carve_openings(ctx: &mut Ctx, st: &mut ST, drop: &mut dyn FnMut(&mut Ctx,
             if seated.contains(&true) {
                 let mut keep = seated.into_iter();
                 cands.retain(|_| keep.next().unwrap());
+            } else if op.optional == Some(true) && !cands.iter().any(|k| water_gate_tile(&st.dim, &st.owner, op.a, k, true).is_some()) {
+                // (water held by nothing would stand over the ground beside it: a way that may be
+                // left out is, as one with no room is)
+                drop(ctx, &op.edge_id);
+                continue;
             }
         }
         // (and a cut with ground off the native cliff faces for its gate: never a door in a face
@@ -333,8 +338,9 @@ fn choke(st: &ST, c: &Cand, t: usize) -> bool {
 /// cross a cliff, and the tile at the region boundary may be on the cliff's crest. Use
 /// the cut tile nearest that boundary that lies no higher than the ground around it and
 /// stays closed on both sides. Water never stands as a pool above the path below.
-/// With `ledge`, a tile above nothing but solid rock (a cut along a narrow terrace) also
-/// does, where no tile of the cut lies at the foot of its ground.
+/// With `ledge`, a tile above nothing lower but walls (a cut along a narrow terrace) also
+/// does, where no tile of the cut lies at the foot of its ground: a wall is a bank, and rises
+/// to hold the water (`settle::banks`); lower ground that is not a wall would not hold it.
 fn water_gate_tile(dim: &pcore::types::Dimension, owner: &[i16], a: usize, c: &Cand, ledge: bool) -> Option<usize> {
     let (w, n) = (dim.w, dim.w * dim.h);
     let across = if c.d == 0 || c.d == 2 { 1 } else { w };
@@ -345,7 +351,7 @@ fn water_gate_tile(dim: &pcore::types::Dimension, owner: &[i16], a: usize, c: &C
             content::tile(dim.ground[j]).liquid
                 || dim.ground[j] == T::VOID
                 || dim.elev[j] >= dim.elev[t]
-                || (rock && solid(j) && !c.path.contains(&j))
+                || (rock && solid(j) && content::tile(dim.ground[j]).wall && !c.path.contains(&j))
         })
     };
     let closed = |t: usize| t >= across && t + across < n && solid(t - across) && solid(t + across);

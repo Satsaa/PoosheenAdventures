@@ -106,6 +106,9 @@ pub(crate) fn realise_placement(bp: &mut Blueprint, seed: u32, placement: u32, c
             if st.dim.kind != DimKind::Overworld || bp.ctx.landscape.is_none() {
                 crate::settle::sea_level(&mut st.dim, true);
                 crate::terrain_routes::fit_coast(&mut st);
+                // (a wall the coast brought down to its footing no longer holds the water beside it at
+                // its bed: the water comes down to the bank it has now)
+                crate::settle::sea_level(&mut st.dim, true);
             }
             crate::terrain_routes::shape_routes(&mut st);
         } else {
@@ -234,6 +237,8 @@ pub(crate) fn realise_placement(bp: &mut Blueprint, seed: u32, placement: u32, c
         } else {
             settle_tiles(dim, &keep, &gate, settled.get(k).and_then(Option::as_ref));
         }
+        let flow = dim.flow.clone();
+        crate::settle::banks(dim, flow.as_ref().map(|f| &f[..]));
     }
     // the logic gets what the moves on the finished maps allow
     wet.extend(crate::move_logic::settle_moves(bp, &mut layers, &mut problems));

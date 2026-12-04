@@ -75,6 +75,39 @@ fn shore_level(dim: &Dimension, j: usize, local_shores: bool) -> f64 {
     }
 }
 
+/// Water never stands over the land beside it. Where flowing water runs beside ground lower than
+/// itself (open or closed, a rim being ground too) the ground has dropped under the river, and so
+/// does the river: it falls to that ground's level there (a waterfall, across its flow). A wall
+/// (`tile().wall`: masonry, a cave wall) beside water is its bank, and stands at least at the level
+/// of the water it holds.
+pub(crate) fn banks(dim: &mut Dimension, flow: Option<&[u8]>) {
+    let (w, n) = (dim.w, dim.w * dim.h);
+    let wet = |dim: &Dimension, i: usize| tile(dim.ground[i]).liquid;
+    let beside = |i: usize| {
+        let x = i % w;
+        [(x > 0).then(|| i - 1), (x + 1 < w).then_some(i + 1), i.checked_sub(w), Some(i + w).filter(|&j| j < n)].into_iter().flatten()
+    };
+    for i in 0..n {
+        if !wet(dim, i) || flow.and_then(|f| f.get(i)).copied().unwrap_or(0) == 0 {
+            continue;
+        }
+        let low = beside(i).filter(|&j| !wet(dim, j) && !tile(dim.ground[j]).wall && !tile(dim.ground[j]).open).map(|j| dim.elev[j]).min();
+        if let Some(low) = low.filter(|&low| low < dim.elev[i]) {
+            dim.elev[i] = low;
+        }
+    }
+    for i in 0..n {
+        if !wet(dim, i) {
+            continue;
+        }
+        for j in beside(i) {
+            if tile(dim.ground[j]).wall && dim.elev[j] < dim.elev[i] {
+                dim.elev[j] = dim.elev[i];
+            }
+        }
+    }
+}
+
 fn deep(g: u8) -> bool {
     tile(g).water == Some(WaterKind::Deep)
 }
