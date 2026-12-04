@@ -88,6 +88,8 @@ pub struct Art {
     pub boundary: u8,
     /// The region's tint step, -5..=5 (the Regions view adds `tint * .014` to its shade).
     pub tint: i8,
+    /// A waterfall tile blocked by a boulder on its face (`content::waters::BOULDERS`).
+    pub boulder: bool,
 }
 
 /// `neighbours(i, w, n)`: north, east, south, west, -1 off the map.
@@ -192,7 +194,7 @@ fn waterfall_sheets(map: &Map, flat: &[bool], bed: &[f32]) -> (Vec<u8>, Vec<u8>)
 }
 
 /// The playground's recipe key: edges, boundary, direction (wet only), pool, impact, tint.
-type ArtKey = ([u8; 9], Option<[i32; 9]>, u8, u8, u32, u8, i64, u8);
+type ArtKey = ([u8; 9], Option<[i32; 9]>, u8, u8, u32, u8, i64, u8, bool);
 
 const OFFSETS: [[i64; 2]; 9] = [[-1, -1], [0, -1], [1, -1], [-1, 0], [0, 0], [1, 0], [-1, 1], [0, 1], [1, 1]];
 
@@ -283,9 +285,11 @@ pub fn landscape_art(map: &Map) -> Vec<Art> {
         // keeps them visible on the whole-map Regions view at low zoom; it is
         // part of the playground's recipe key, so it is kept here.
         let tint = if wet(center) { 0 } else { ((map.regions[i] * 7) % 11) as i64 - 5 };
-        let varied = edges.contains(&water::ROCKS) || wet(center) && edges.iter().any(|&m| wet(m) && m != center && m != water::FALLS);
+        // (the odd tile of a fall is blocked by a boulder: picked by the tile and the region it is in)
+        let boulder = center == water::FALLS && unit_hash(x, y, map.regions[i] as i64) < content::waters::BOULDERS.on_falls;
+        let varied = boulder || edges.contains(&water::ROCKS) || wet(center) && edges.iter().any(|&m| wet(m) && m != center && m != water::FALLS);
         let pattern = if varied { ((x & 15) | ((y & 15) << 4)) as u8 } else { 0 };
-        let key = (edges, land_levels, boundary, if wet(center) || edges.contains(&water::FALLS) { dir } else { 0 }, pool, impact, tint, pattern);
+        let key = (edges, land_levels, boundary, if wet(center) || edges.contains(&water::FALLS) { dir } else { 0 }, pool, impact, tint, pattern, boulder);
         let art = *catalog.entry(key).or_insert_with(|| Art {
             edges,
             land_levels,
@@ -297,6 +301,7 @@ pub fn landscape_art(map: &Map) -> Vec<Art> {
             has_water: edges.iter().any(|&c| wet(c)),
             boundary,
             tint: tint as i8,
+            boulder,
         });
         recipes.push(art);
     }
@@ -407,7 +412,17 @@ struct Rock {
     slant: f64,
 }
 
+/// A number in 0..1 from three integers, the same wherever it is asked for.
+fn unit_hash(x: i64, y: i64, z: i64) -> f64 {
+    let mut state = ((x & 0xffff) as u32 | ((y & 0xffff) as u32) << 16).wrapping_mul(0x9e37_79b9) ^ (z as u32).wrapping_mul(0x85eb_ca6b);
+    state ^= state >> 15;
+    state = state.wrapping_mul(0x2c1b_3c6d);
+    state ^= state >> 12;
+    f64::from(state >> 8) / 16_777_216.0
+}
+
 fn scatter_rocks(edges: &[u8; 9], pattern: u8) -> Vec<Rock> {
+    let b = content::waters::BOULDERS;
     let mut rocks = Vec::new();
     for (k, &[ox, oy]) in OFFSETS.iter().enumerate() {
         if edges[k] != water::ROCKS {
@@ -422,14 +437,15 @@ fn scatter_rocks(edges: &[u8; 9], pattern: u8) -> Vec<Rock> {
             state ^= state << 5;
             f64::from(state >> 8) / 16777216.0
         };
-        let count = (unit() * 2.7) as usize;
+        let count = (unit() * b.per_tile) as usize;
         for _ in 0..count {
             let cx = ox as f64 + unit();
             let cy = oy as f64 + unit();
-            let rx = 0.08 + 0.16 * unit();
-            let ry = rx * (0.48 + 0.38 * unit());
+            let rx = b.radius[0] + (b.radius[1] - b.radius[0]) * unit();
+            let ry = rx * (b.squash[0] + (b.squash[1] - b.squash[0]) * unit());
             let slant = (unit() - 0.5) * 0.6;
-            if cx + 1.4 * rx >= 0.0 && cx - 1.4 * rx <= 1.0 && cy + ry >= 0.0 && cy - ry <= 1.0 {
+            let reach = 1.4 * (1.0 + 1.3 * b.foam);
+            if cx + reach * rx >= 0.0 && cx - reach * rx <= 1.0 && cy + reach * rx >= 0.0 && cy - reach * rx <= 1.0 {
                 rocks.push(Rock { x: cx, y: cy, rx, ry, slant });
             }
         }
@@ -437,21 +453,46 @@ fn scatter_rocks(edges: &[u8; 9], pattern: u8) -> Vec<Rock> {
     rocks
 }
 
-fn rock_tone(rocks: &[Rock], u: f64, v: f64) -> Option<f64> {
+/// The boulder blocking a waterfall tile: one, on the middle of its face.
+fn blockage(pattern: u8) -> Rock {
+    let b = content::waters::BOULDERS;
+    let (x, y) = (i64::from(pattern & 15), i64::from(pattern >> 4));
+    let unit = |k: i64| unit_hash(x, y, 7 + k);
+    let rx = b.falls_radius[0] + (b.falls_radius[1] - b.falls_radius[0]) * unit(0);
+    Rock { x: 0.42 + 0.16 * unit(1), y: 0.4 + 0.2 * unit(2), rx, ry: rx * (b.squash[0] + (b.squash[1] - b.squash[0]) * unit(3)), slant: (unit(4) - 0.5) * 0.4 }
+}
+
+/// What stands in the water at a texel: a boulder's rock, or the foam around its foot.
+enum Stone {
+    /// the rock's colour
+    Rock([f64; 3]),
+    /// the foam's strength, 0..1
+    Foam(f64),
+}
+
+/// The boulders' rock and foam at (`u`, `v`). (Level water bakes the same whichever way it runs:
+/// the current over it is the shader's.)
+fn stone_at(rocks: &[Rock], u: f64, v: f64) -> Option<Stone> {
+    let b = content::waters::BOULDERS;
+    let mut foam: f64 = 0.0;
     for s in rocks {
         let dy = (v - s.y) / s.ry;
         let dx = (u - s.x) / s.rx + dy * s.slant;
-        if dx * dx + dy * dy + 0.16 * dx.abs() < 1.0 {
-            return Some(if dy + 0.24 * dx < -0.22 {
-                43.0
-            } else if dx - dy > 0.37 {
-                -21.0
-            } else {
-                -43.0
-            });
+        let r2 = dx * dx + dy * dy + 0.16 * dx.abs();
+        if r2 < 1.0 {
+            // a dome lit from the upper left, in the cliffs' stone
+            let lit = -(0.62 * dx + 0.78 * dy) / r2.sqrt().max(0.2);
+            let shade = if r2 < 0.35 && lit > 0.3 { 5 } else if lit > 0.25 { 3 } else if lit > -0.3 { 2 } else if r2 < 0.8 { 1 } else { 0 };
+            return Some(Stone::Rock(super::texel::ROCK[shade]));
+        }
+        // a ragged ring of foam round its foot
+        let r = (dx * dx + dy * dy).sqrt();
+        let ring = 1.0 + b.foam * (1.0 + 0.3 * libm::sin(7.0 * libm::atan2(dy, dx) + 40.0 * s.rx));
+        if r < ring {
+            foam = foam.max(1.0 - (r - 1.0) / (ring - 1.0));
         }
     }
-    None
+    (foam > 0.0).then_some(Stone::Foam(foam))
 }
 
 // Baked boundaries between flat water materials. Warp the sampling point in world space,
@@ -495,7 +536,7 @@ pub fn paint_landscape(pixels: &mut [u8], mut out: Option<&mut [u8]>, size: usiz
     let tau = PI * 2.0;
     let terrain = view == View::Terrain;
     let banks = if !wet(center) || center == water::FALLS { SheetBanks::new(&edges, art.dir) } else { None };
-    let rocks = scatter_rocks(&edges, art.pattern);
+    let rocks = if art.boulder { vec![blockage(art.pattern)] } else { scatter_rocks(&edges, art.pattern) };
     let transitions = wet(center) && center != water::FALLS && edges.iter().any(|&m| wet(m) && m != center && m != water::FALLS);
     let offsets = if view == View::Regions { None } else { cached_shore_noise(size) };
     for y in 0..size {
@@ -604,8 +645,20 @@ pub fn paint_landscape(pixels: &mut [u8], mut out: Option<&mut [u8]>, size: usiz
                         tone += if terrain { 26.0 * (1.0 - from / reach) } else if from < reach * 0.45 { 74.0 } else { 48.0 };
                     }
                 }
-                if !rocks.is_empty() && water != water::FALLS && !pooled {
-                    if let Some(t) = rock_tone(&rocks, u, v) { tone = t; }
+                // boulders: real rock rising out of the water, foam at their foot
+                let mut rock = None;
+                if !rocks.is_empty() && (water != water::FALLS || art.boulder) && !pooled {
+                    match stone_at(&rocks, u, v) {
+                        Some(Stone::Rock(color)) => rock = Some(color),
+                        Some(Stone::Foam(f)) => {
+                            // (on a fall the foam is the falling sheet's own white water)
+                            if water != water::FALLS {
+                                texel.0 = info::IMPACT;
+                            }
+                            tone += if terrain { 60.0 * f } else { 48.0 * f };
+                        }
+                        None => {}
+                    }
                 }
                 if water == water::HOLE {
                     tone -= 24.0 * crate::js::max(0.0, 1.0 - 2.0 * hypot(u - 0.5, v - 0.5));
@@ -624,6 +677,14 @@ pub fn paint_landscape(pixels: &mut [u8], mut out: Option<&mut [u8]>, size: usiz
                 };
                 for c in 0..3 {
                     pixels[p + c] = clamp8(color[c] + tone);
+                }
+                if let Some(stone) = rock {
+                    // (lit as ground at the water's surface: the tile's own levels bound its height)
+                    texel.0 = info::GROUND;
+                    let grain = (original - 185.0) * 0.5;
+                    for c in 0..3 {
+                        pixels[p + c] = clamp8(stone[c] + grain);
+                    }
                 }
             }
             if let Some(out) = out.as_deref_mut() {
@@ -683,7 +744,7 @@ mod tests {
     }
 
     fn art(edges: [u8; 9], dir: u8) -> Art {
-        Art { edges, land_levels: None, dir, pattern: 0, pool: 0, impact: 0, bank: LAND_START, has_water: true, boundary: 0, tint: 0 }
+        Art { edges, land_levels: None, dir, pattern: 0, pool: 0, impact: 0, bank: LAND_START, has_water: true, boundary: 0, tint: 0, boulder: false }
     }
 
     /// The way a tile's water runs is drawn where the scene is lit, across tiles. Baked into the
@@ -757,6 +818,15 @@ mod tests {
         let edges = [water::ROCKS; 9];
         let mut shapes = std::collections::BTreeSet::new();
         let mut cross_edge = 0;
+        // 0 open water, 1 rock, 2 foam
+        let kind = |rocks: &[Rock], u: f64, v: f64| match stone_at(rocks, u, v) {
+            None => 0,
+            Some(Stone::Rock(color)) => {
+                assert!(color[0] > color[2], "a boulder is rock, not tinted water");
+                1
+            }
+            Some(Stone::Foam(_)) => 2,
+        };
         for y in 1..8 {
             for x in 1..8 {
                 let pattern = (y << 4) + x;
@@ -765,12 +835,12 @@ mod tests {
                 let mut shape = vec![];
                 for row in 0..32 {
                     let v = (row as f64 + 0.5) / 32.0;
-                    let a = rock_tone(&here, 1.0, v);
-                    let b = rock_tone(&next, 0.0, v);
+                    let a = kind(&here, 1.0, v);
+                    let b = kind(&next, 0.0, v);
                     assert_eq!(a, b, "a boulder must continue across ({x},{y})");
-                    cross_edge += usize::from(a.is_some());
+                    cross_edge += usize::from(a == 1);
                     for column in 0..32 {
-                        shape.push(rock_tone(&here, (column as f64 + 0.5) / 32.0, v).is_some());
+                        shape.push(kind(&here, (column as f64 + 0.5) / 32.0, v));
                     }
                 }
                 shapes.insert(shape);

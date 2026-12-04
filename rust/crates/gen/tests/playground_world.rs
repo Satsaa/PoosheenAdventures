@@ -3,7 +3,12 @@
 //! can be regenerated with `node parity/playground-terrain.mjs`. Since a world's biomes are evened
 //! out (`geography::regions::balance`, which the playground does not do), the 24 samples on tiles
 //! whose biome, or a neighbour's, the balance changed hold the Rust bake's checksums; regenerating
-//! from the playground brings its own biomes back for those.
+//! from the playground brings its own biomes back for those. The same holds for the world's own
+//! water rules (`pterrain::Options::waters`: lakes at the courses' ends, small pools dried up, whole
+//! waterfall faces, rocks in rocky water), which the playground does not have: the samples hold the
+//! Rust bake's checksums (rewritten when those rules came in: 11 samples' pixels and 44 samples'
+//! Regions view, whose region colours follow the regions the lakes reshaped), and the geography
+//! below is compared with the rules off.
 use canon::serde_json::Value;
 use pcore::types::DimKind;
 
@@ -113,7 +118,7 @@ fn geometry_and_geography_match_the_reference_before_placing_world_content() {
     let reference: Value =
         canon::serde_json::from_str(include_str!("data/playground-terrain.json")).unwrap();
     let seed = pcore::rng::hash_str(reference["seed"].as_str().unwrap());
-    let options = pterrain::Options::from_settings(&pcore::settings::default_settings());
+    let options = pterrain::Options { waters: false, ..pterrain::Options::from_settings(&pcore::settings::default_settings()) };
     let scene = pterrain::contour::generate(seed, 176, 132, &options);
     let sectors = pterrain::geometry::compile(&scene)
         .iter()

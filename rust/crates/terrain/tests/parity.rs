@@ -58,11 +58,24 @@ fn fnv(bytes: &[u8]) -> u64 {
 
 /// Compares every cell's textures; `bake(cell, size, blend)` with a cache key.
 /// `modes`: 4 (the blends) or 6 (also the Regions and Rivers views, as 4 and 5).
-fn check(name: &str, f: &Value, w: usize, modes: u8, mut key: impl FnMut(usize) -> usize, mut bake: impl FnMut(usize, usize, u8) -> Vec<u8>) {
+/// `own(cell)`: the cell is drawn by the world's own art, which the playground does not have.
+#[allow(clippy::too_many_arguments)]
+fn check(
+    name: &str,
+    f: &Value,
+    w: usize,
+    modes: u8,
+    own: impl Fn(usize) -> bool,
+    mut key: impl FnMut(usize) -> usize,
+    mut bake: impl FnMut(usize, usize, u8) -> Vec<u8>,
+) {
     let sizes: Vec<usize> = ints(&f["sizes"]).into_iter().map(|s| s as usize).collect();
     let mut cache: HashMap<(usize, usize, u8), u64> = HashMap::new();
     let mut bad = Vec::new();
     for (i, row) in f["hashes"].as_array().unwrap().iter().enumerate() {
+        if own(i) {
+            continue;
+        }
         let expected = ints(row);
         let mut k = 0;
         for &size in &sizes {
@@ -119,7 +132,7 @@ fn hand(name: &str) {
         let got = structure(t);
         assert!(same_numbers(&got, expected), "{name} tile {},{}:\n rust {got}\n   js {expected}", i % scene.w, i / scene.w);
     }
-    check(name, &f, scene.w, 4, |i| i, |i, size, blend| bake_ground(&tiles[i], size, blend));
+    check(name, &f, scene.w, 4, |_| false, |i| i, |i, size, blend| bake_ground(&tiles[i], size, blend));
 }
 
 fn generated(name: &str) -> Layer {
@@ -137,11 +150,25 @@ fn generated(name: &str) -> Layer {
     let layer = Layer::decode(&bytes).unwrap();
     assert_eq!(layer, built);
     eprintln!("{name}: {}x{h}, {} recipes, {} bytes", w, layer.recipes(), bytes.len());
+    // The world draws rocky water with real rocks, foam at their foot and rocks reaching over the
+    // tile's edge, and blocks the odd waterfall tile with a boulder (`content::waters::BOULDERS`);
+    // the playground draws neither. Those cells are checked by the art's own tests.
+    let rocky = |i: usize| {
+        let (x, y) = ((i % w) as i64, (i / w) as i64);
+        (-2..=2).any(|dy| {
+            (-2..=2).any(|dx| {
+                let (u, v) = (x + dx, y + dy);
+                u >= 0 && v >= 0 && (u as usize) < w && (v as usize) < h && water[v as usize * w + u as usize] == pterrain::geography::water::ROCKS
+            })
+        })
+    };
+    let own = |i: usize| rocky(i) || layer.recipe(layer.tile_id(i)).art.boulder;
     check(
         name,
         &f,
         w,
         6,
+        own,
         |i| layer.tile_id(i),
         |i, size, mode| match mode {
             4 => layer.bake_view(layer.tile_id(i), size, 3, View::Regions),
@@ -297,12 +324,15 @@ fn texel_info_follows_the_drawn_landform() {
         let at = |x: usize, y: usize| info::decode([bytes[2 * (y * size + x)], bytes[2 * (y * size + x) + 1]]);
         let (lo, hi) = (tile.sectors.iter().map(|s| s.level - i32::from(s.wall)).min().unwrap(), tile.sectors.iter().map(|s| s.level).max().unwrap());
         let mut seen = std::collections::BTreeSet::new();
+        // boulders stand in rocky water and on the odd waterfall tile, reaching over the tile's edge
+        let art = layer.recipe(id).art;
+        let stones = art.boulder || art.edges.contains(&pterrain::geography::water::ROCKS);
         for y in 0..size {
             for x in 0..size {
                 let (class, height) = at(x, y);
                 assert!(class <= info::IMPACT);
                 if class == info::IMPACT {
-                    assert_ne!(layer.recipe(id).art.impact, 0, "foam needs an incoming drop");
+                    assert!(art.impact != 0 || stones, "recipe {id}: foam needs an incoming drop or a boulder");
                     plunges += 1;
                 }
                 rapids += usize::from(class == info::RAPIDS);

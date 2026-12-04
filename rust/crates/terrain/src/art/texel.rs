@@ -36,7 +36,7 @@ pub fn surface_of(tile: &Tile, u: f64, v: f64) -> Surface {
     Surface { s, band: band.clamp(0.0, 15.0) as i32 }
 }
 
-const ROCK: [[f64; 3]; 8] = [
+pub(super) const ROCK: [[f64; 3]; 8] = [
     [0x3c as f64, 0x30 as f64, 0x28 as f64],
     [0x58 as f64, 0x41 as f64, 0x2e as f64],
     [0x72 as f64, 0x52 as f64, 0x39 as f64],

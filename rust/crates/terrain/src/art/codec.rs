@@ -71,7 +71,7 @@ pub fn write_recipe(out: &mut Vec<u8>, r: &Recipe) {
     out.extend_from_slice(&a.edges);
     out.push(a.dir | a.impact << 3 | (a.has_water as u8) << 7);
     uvar(out, a.pool as u64);
-    out.push(a.bank | (u8::from(a.land_levels.is_some()) << 6) | if a.pattern != 0 { 128 } else { 0 });
+    out.push(a.bank | u8::from(a.boulder) << 5 | (u8::from(a.land_levels.is_some()) << 6) | if a.pattern != 0 { 128 } else { 0 });
     if a.pattern != 0 { out.push(a.pattern); }
     if let Some(levels) = a.land_levels { for level in levels { ivar(out, i64::from(level)); } }
     out.push((a.boundary & 15) | ((a.tint + 5) as u8) << 4);
@@ -265,7 +265,8 @@ impl Reader<'_> {
         let packed = self.byte()?;
         let pool = u32::try_from(self.uvar()?).map_err(|_| "terrain layer: pool out of range".to_string())?;
         let bank_byte = self.byte()?;
-        let bank = bank_byte & 63;
+        let bank = bank_byte & 31;
+        let boulder = bank_byte & 32 != 0;
         if !(super::LAND_START..super::LAND_START + 8).contains(&bank) { return Err("terrain layer: invalid bank material".into()); }
         let pattern = if bank_byte & 128 != 0 { self.byte()? } else { 0 };
         let land_levels = if bank_byte & 64 != 0 {
@@ -281,7 +282,7 @@ impl Reader<'_> {
         if packed & 7 > 4 {
             return Err("terrain layer: water direction out of range".into());
         }
-        let art = Art { edges, land_levels, pattern, dir: packed & 7, impact: packed >> 3 & 15, has_water: packed & 128 != 0, pool, bank, boundary: regions & 15, tint };
+        let art = Art { edges, land_levels, pattern, dir: packed & 7, impact: packed >> 3 & 15, has_water: packed & 128 != 0, pool, bank, boundary: regions & 15, tint, boulder };
         Ok(Recipe { tile, art, stairs, flight_edges })
     }
 }

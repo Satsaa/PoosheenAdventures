@@ -43,6 +43,10 @@ pub struct Options {
     /// How many standard maps the map holds (see `pcore::settings::map_scale`): a larger map is more
     /// of the same landscape, with more hills and stretches of open plain. 1 is the playground's own.
     pub scale: f64,
+    /// The world's own water rules (`content::waters`): no stub courses, lakes where courses begin
+    /// and end, islands in the larger ones, standing water too small to be a lake dried up, and a
+    /// waterfall's whole face falling. Off, the watershed is the playground's own.
+    pub waters: bool,
     /// A world shape set by hand; `None` is the playground's own.
     pub coast: Option<coast::Coast>,
 }
@@ -66,6 +70,7 @@ impl Default for Options {
             beach_weight: 2.,
             marsh_weight: 0.5,
             scale: 1.,
+            waters: false,
             coast: None,
         }
     }
@@ -111,6 +116,7 @@ impl Options {
                 let (w, h) = s.tile_dimensions();
                 pcore::settings::map_scale(w, h)
             },
+            waters: true,
             coast: coast::Coast::from_settings(s),
         }
     }

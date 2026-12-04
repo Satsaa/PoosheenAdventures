@@ -1,7 +1,7 @@
 //! Offline inspector for the overworld's terrain: the same native contours,
 //! watershed and regions the game and the browser's playground build on.
 use gen::landscape::native::Native;
-use pterrain::geography::{regions::assign_regions, watershed::{make_watershed, Watershed}, Geography};
+use pterrain::geography::{regions::assign_regions, watershed::{make_watershed_with, Watershed}, Geography};
 use std::cell::RefCell;
 struct View {
     tiles: Vec<pterrain::geometry::Tile>,
@@ -42,7 +42,7 @@ pub extern "C" fn terrain(seed: u32, w: usize, h: usize) {
     let scene = pterrain::contour::generate(seed, w, h, &options);
     let tiles = pterrain::geometry::compile(&scene);
     let sectors: Vec<_> = tiles.iter().map(|t| t.sectors).collect();
-    let watershed = make_watershed(&scene, &sectors, seed, options.river_weight, options.sea_weight);
+    let watershed = make_watershed_with(&scene, &sectors, seed, options.river_weight, options.sea_weight, options.coast.as_ref(), options.waters);
     let bed = watershed.bed.iter().map(|&z| (f64::from(z) * 256.0).round() as i16).collect();
     let shelves = watershed.shelves.mask.iter().map(|&m| u8::from(m != 0)).collect();
     VIEW.with(|v| {

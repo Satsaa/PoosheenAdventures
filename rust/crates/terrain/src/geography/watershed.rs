@@ -109,12 +109,13 @@ fn by_difference(d: f64) -> Ordering {
 
 /// `makeWatershed(scene, tiles, seed, {riverWeight, seaWeight})`, `seed` already hashed.
 pub fn make_watershed(scene: &Scene, tiles: &[[Sector; 4]], seed: u32, river_weight: f64, sea_weight: f64) -> Watershed {
-    make_watershed_with(scene, tiles, seed, river_weight, sea_weight, None)
+    make_watershed_with(scene, tiles, seed, river_weight, sea_weight, None, false)
 }
 
 /// [`make_watershed`] with a world shape set by hand: the ocean comes in from
-/// its sea sides only, and leaves its islands dry.
-pub fn make_watershed_with(scene: &Scene, tiles: &[[Sector; 4]], seed: u32, river_weight: f64, sea_weight: f64, shape: Option<&crate::coast::Coast>) -> Watershed {
+/// its sea sides only, and leaves its islands dry. With `waters` the world's own water rules apply
+/// (see [`crate::Options::waters`]).
+pub fn make_watershed_with(scene: &Scene, tiles: &[[Sector; 4]], seed: u32, river_weight: f64, sea_weight: f64, shape: Option<&crate::coast::Coast>, waters: bool) -> Watershed {
     let (w, h) = (scene.w, scene.h);
     let n = w * h;
     let hash = seed;
@@ -327,7 +328,8 @@ pub fn make_watershed_with(scene: &Scene, tiles: &[[Sector; 4]], seed: u32, rive
                 branch.push(j);
                 j = forest.next[j] as usize;
             }
-            if branch.len() < 7 {
+            // (the playground draws a course from 7 tiles on)
+            if branch.len() < if waters { content::waters::COURSE_MIN_LENGTH } else { 7 } {
                 continue;
             }
             sources.push(i);
@@ -367,6 +369,13 @@ pub fn make_watershed_with(scene: &Scene, tiles: &[[Sector; 4]], seed: u32, rive
             flow[i] = -1;
             basin_floor[i] = 1;
         }
+    }
+    // Lakes at the courses' ends, standing water too small to be a lake, islands in lakes.
+    if waters {
+        let mut wt = super::lakes::Water { w, hash, bed: &bed, flat: &flat, protected: &protected_floor, water: &mut water, flow: &mut flow, basin_floor: &mut basin_floor };
+        super::lakes::course_lakes(&mut wt, &mut rng, &mut sources);
+        super::lakes::dry_pools(&mut wt);
+        super::lakes::lake_islands(&mut wt, &mut rng);
     }
     // Grow real channel cells from the trunk. Every added bank cell points to
     // an already connected wet tile at its own elevation. Discharge at a
@@ -485,6 +494,48 @@ pub fn make_watershed_with(scene: &Scene, tiles: &[[Sector; 4]], seed: u32, rive
                 flow[j] = exit[j];
                 j = exit[j] as usize;
             }
+        }
+    }
+    // Within the fall's width the whole face is fall, a diagonal or zigzag stretch of it included:
+    // no bare rock stands between two lanes, or beside a lane under open water. A tile joins the fall
+    // only falling the way a lane beside it falls, straight down its own face to the water below:
+    // where its face runs another way (the bank of a fall that shifts sideways) it stays rock.
+    let mut changed = waters;
+    while changed {
+        changed = false;
+        // the dry face beside the falls, wherever the fall has spread to
+        let beside_falls: Vec<usize> = (0..n)
+            .filter(|&i| water[i] == water::DRY && flat[i] == 0 && neighbours(i, w, n).into_iter().any(|j| usize::try_from(j).is_ok_and(|j| water[j] == water::FALLS)))
+            .collect();
+        for i in beside_falls {
+            if water[i] != water::DRY {
+                continue;
+            }
+            let adj = neighbours(i, w, n).map(|j| usize::try_from(j).ok());
+            let beside = adj.iter().flatten().filter(|&&j| water[j] == water::FALLS).count();
+            let under_water = adj.iter().flatten().any(|&j| flat[j] != 0 && water[j] != water::DRY && water[j] != water::OCEAN && bed[j] > bed[i]);
+            let joins = beside >= 2 || beside == 1 && under_water;
+            // the ways the lanes beside it fall (a step of the index)
+            let ways: Vec<isize> = adj.iter().flatten().filter(|&&j| water[j] == water::FALLS && flow[j] >= 0).map(|&j| flow[j] as isize - j as isize).collect();
+            // straight down its face that way, onto the water at its foot or onto the fall below
+            // it that falls the same way (a taller gap fills from its foot up)
+            let lands = |t: usize, way: isize| {
+                water[t] == water::FALLS && flow[t] as isize - t as isize == way || flat[t] != 0 && water[t] != water::DRY && water[t] != water::FALLS
+            };
+            let Some(next) = neighbours(i, w, n).into_iter().enumerate().find_map(|(k, t)| {
+                let t = usize::try_from(t).ok()?;
+                let way = t as isize - i as isize;
+                // between a lane and water on its other side, across the way it falls (the foot
+                // of a gap between two lanes, where the lower lane has already spread into a pool)
+                let across = |side: usize| adj[side].is_some_and(|j| water[j] != water::DRY && water[j] != water::OCEAN);
+                let flanked = across((k + 1) % 4) && across((k + 3) % 4);
+                (allowed(i, t, k) && bed[t] < bed[i] && ways.contains(&way) && lands(t, way) && (joins || flanked)).then_some(t)
+            }) else {
+                continue;
+            };
+            water[i] = water::FALLS;
+            flow[i] = next as i32;
+            changed = true;
         }
     }
     let sources = sources.into_iter().filter(|&i| flow[i] >= 0).collect();

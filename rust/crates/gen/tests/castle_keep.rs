@@ -8,7 +8,7 @@ use pcore::types::DimKind;
 #[test]
 fn towered_castles_have_connected_jambs_and_an_open_gate_to_the_keep() {
     check_castle("1pk9tes", 3);
-    check_castle("s10", 4);
+    check_castle("s14", 4);
 }
 
 /// Every world's castle has its towers, the registry's drum on each (a watchtower on a tower out of

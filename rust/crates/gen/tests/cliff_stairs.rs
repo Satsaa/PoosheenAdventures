@@ -110,11 +110,12 @@ fn stairs_link_the_native_landings_at_their_existing_heights() {
                 assert!(content::is_stairs(d.ground[i]) && d.solid[i] == 0, "pass under the shelf 51,{y}");
                 assert_eq!(layer.recipe(layer.tile_id(i)).stairs, Some((0, -1)), "pass under the shelf 51,{y}");
             }
-            // The road below the waterfall climbs a two-wide flight, landing open at both ends.
-            for (x, y) in [(61, 75), (62, 75), (61, 76), (62, 76)] {
+            // The road below the waterfall climbs a flight beside the lake the river ends in (its
+            // northern lane is lake now), landing open at both ends.
+            for (x, y) in [(61, 76), (62, 76)] {
                 assert_eq!(d.ground[y * d.w + x], content::T::STAIRS);
             }
-            for y in 75..=76 {
+            for y in 76..=76 {
                 let (low, high) = (y * d.w + 63, y * d.w + 60);
                 assert!(d.solid[low] == 0 && d.solid[high] == 0 && d.elev[high] > d.elev[low]);
             }

@@ -19,6 +19,7 @@ pub mod quests;
 pub mod tiles;
 pub mod transitions;
 pub mod stairs;
+pub mod waters;
 
 pub use biomes::*;
 pub use creatures::*;
