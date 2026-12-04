@@ -181,8 +181,10 @@ fn realise_rooms(bp: &InteriorBP, seed: u32, logic: &RoomLogic, banned: &[Vec<Mo
     //    Floors of one building draw the same grid, so stairs come out at the same tile on both.
     let mut grid = Rng::new(child_seed(seed, &format!("grid{}", bp.group.as_deref().unwrap_or(&bp.id))));
     let shared_grid = dungeon || bp.group.is_some();
-    let col_w: Vec<i64> = (0..bp.gw).map(|_| if shared_grid { i64::from(grid.range(7, 12)) } else { 10 }).collect();
-    let row_h: Vec<i64> = (0..bp.gh).map(|_| if shared_grid { i64::from(grid.range(6, 9)) } else { 8 }).collect();
+    // (a lone room is 10 by 8; a grotto's hollow is smaller and square, round its pedestal)
+    let (lone_w, lone_h) = if bp.rise.is_some() { (7, 7) } else { (10, 8) };
+    let col_w: Vec<i64> = (0..bp.gw).map(|_| if shared_grid { i64::from(grid.range(7, 12)) } else { lone_w }).collect();
+    let row_h: Vec<i64> = (0..bp.gh).map(|_| if shared_grid { i64::from(grid.range(6, 9)) } else { lone_h }).collect();
     //    Walls are WT tiles thick: every side of a room shows its wall as a face that leans away
     //    from the floor, and a wall needs the depth for a face on either side of it.
     #[allow(non_snake_case)]

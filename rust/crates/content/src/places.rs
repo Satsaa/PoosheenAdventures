@@ -98,8 +98,8 @@ pub static INTERIORS: &[(PlaceStyle, InteriorDef)] = &[
                 key_col: [0.12, 0.11, 0.18],
                 amb_top: [0.13, 0.11, 0.2],
                 amb_bot: [0.04, 0.035, 0.07],
-                bloom: 1.3,
-                bloom_thr: 0.5,
+                bloom: 0.9,
+                bloom_thr: 0.7,
                 shadow_tint: [0.25, 0.1, 0.45],
                 high_tint: None,
             },
@@ -184,7 +184,7 @@ pub static ENTRANCES: &[(PlaceStyle, EntranceDef)] = &[
     (PlaceStyle::Grotto, free(ent(1.2, [0.55, 0.5, 0.4], 0.0))),
     // the shaft of daylight falling through the hole onto the pedestal: hung high, it pools on the
     // floor round the pedestal and fades into the dark of the hollow
-    (PlaceStyle::Pedestal, free(EntranceDef { light_z: 4.5, ..ent(5.2, [1.7, 1.6, 1.25], 0.0) })),
+    (PlaceStyle::Pedestal, free(EntranceDef { light_z: 2.4, ..ent(6.5, [1.1, 1.04, 0.82], 0.0) })),
 ];
 
 /// `ENTRANCES[style]`
