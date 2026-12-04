@@ -75,7 +75,8 @@ pub fn build_static_masked(
                 Some("stairs-down") => "down",
                 _ => "open",
             };
-            let prefix = if dim.ground[o.y as usize * dim.w + o.x as usize] == T::CAVEWALL { "cave-doorway" } else { "doorway" };
+            // (in the doorway family of the wall it is cut through, which the masonry puts back here)
+            let Some(prefix) = tile(dim.ground[o.y as usize * dim.w + o.x as usize]).doorway else { continue };
             let frame = format!("{prefix}:{}:{inside}", crate::compose::dir_str(Some(dir)));
             if let Some(f) = atlas.get(&frame).and_then(|frames| frames.first()) {
                 doors.insert(o.y as usize * dim.w + o.x as usize, *f);

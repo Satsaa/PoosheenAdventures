@@ -237,4 +237,14 @@ mod tests {
         assert_eq!(uncovered, 0);
         assert!(undrawn > 0, "the cloud borders are seen undrawn");
     }
+
+    #[test]
+    fn a_missing_doorway_family_is_undrawn() {
+        let mut sheet = bake::bake_atlas(1.0);
+        let family = content::tile(content::T::CAVEWALL).doorway.expect("a cave wall has doorways");
+        sheet.frames.retain(|k, _| !k.starts_with(&format!("{family}:")));
+        let (uncovered, undrawn) = faults(0..1, &sheet);
+        assert_eq!(uncovered, 0);
+        assert!(undrawn > 0, "the cave doorways are seen undrawn");
+    }
 }

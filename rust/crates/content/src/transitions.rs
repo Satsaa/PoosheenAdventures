@@ -2,7 +2,7 @@
 //!
 //! Wherever a tile meets something else, the boundary is one of a few [`Relation`]s: two grounds on
 //! one level (a blend), a step down (a face), liquid meeting land (a shore), the void beyond the
-//! playable area, or the edge of the map's rectangle. Around a tile the neighbours in one relation
+//! playable area, the edge of the map's rectangle, or a doorway through a wall. Around a tile the neighbours in one relation
 //! make a [`Shape`]: a straight edge, an outer or inner corner, a one-tile neck, a T, ...
 //!
 //! Every ground states, in its registry entry (`TileDef::edges`), how each relation is drawn from its
@@ -32,10 +32,13 @@ pub enum Relation {
     /// the edge of the map's rectangle: what continues past it
     #[canon(rename = "mapedge")]
     MapEdge = 4,
+    /// a doorway: the room's floor meets a passage through the wall (seen from the wall it is cut
+    /// through, on the doorway's tile)
+    Passage = 5,
 }
 
 impl Relation {
-    pub const ALL: [Relation; 5] = [Relation::Blend, Relation::Step, Relation::Shore, Relation::Void, Relation::MapEdge];
+    pub const ALL: [Relation; 6] = [Relation::Blend, Relation::Step, Relation::Shore, Relation::Void, Relation::MapEdge, Relation::Passage];
     pub fn name(self) -> &'static str {
         match self {
             Relation::Blend => "blend",
@@ -43,6 +46,7 @@ impl Relation {
             Relation::Shore => "shore",
             Relation::Void => "void",
             Relation::MapEdge => "map edge",
+            Relation::Passage => "passage",
         }
     }
 }
@@ -168,6 +172,10 @@ pub enum Piece {
     /// a floating rock's top and the rock hanging under it, one per 4-neighbourhood (`floating-rock`,
     /// `floating-top`)
     FloatingRock,
+    /// a doorway through a wall, per facing and what lies beyond (a passage, stairs up or down), in
+    /// the wall's doorway family (`TileDef::doorway`): jambs and lintel of the wall's stone, and in the
+    /// opening the wall's thickness, its reveals and a floor running back into the dark
+    Doorway,
 }
 
 impl Piece {
@@ -176,6 +184,8 @@ impl Piece {
         match self {
             Piece::WallFace | Piece::CloudEdge | Piece::Beyond => Shapes::ALL,
             Piece::StairFace | Piece::FloatingRock => Shapes::ALL,
+            // a doorway opens one way, onto the room in front of it
+            Piece::Doorway => Shapes(1 << Shape::Straight as u16),
             Piece::Rims => Shapes::CORNERS,
         }
     }
@@ -187,6 +197,7 @@ impl Piece {
             Piece::CloudEdge => "cloud edge pieces",
             Piece::Beyond => "beyond pieces",
             Piece::FloatingRock => "floating rock pieces",
+            Piece::Doorway => "doorway pieces",
         }
     }
 }
@@ -272,6 +283,8 @@ pub struct Edges {
     pub shore: Treatment,
     /// where it meets the void
     pub void: Treatment,
+    /// where a doorway is cut through it
+    pub passage: Treatment,
 }
 
 impl Edges {
@@ -281,6 +294,7 @@ impl Edges {
             Relation::Step => Some(self.step),
             Relation::Shore => Some(self.shore),
             Relation::Void => Some(self.void),
+            Relation::Passage => Some(self.passage),
             Relation::MapEdge => None,
         }
     }

@@ -132,10 +132,11 @@ pub fn atlas_pieces(scale: f64) -> Vec<Piece> {
         }));
     }
     for (name, dir) in crate::doorway::FACINGS {
-        use crate::doorway::Inside;
-        for (key, inside) in [("open", Inside::Passage), ("up", Inside::Up), ("down", Inside::Down)] {
-            for (prefix, wall) in [("doorway", content::T::WALL), ("cave-doorway", content::T::CAVEWALL)] {
-                put(format!("{prefix}:{name}:{key}"), Box::new(move || crate::doorway::bake(dir, inside, wall, scale)));
+        for (key, inside) in crate::doorway::INSIDES {
+            for &wall in GROUND_IDS.iter() {
+                if let Some(family) = tile(wall).doorway {
+                    put(format!("{family}:{name}:{key}"), Box::new(move || crate::doorway::bake(dir, inside, wall, scale)));
+                }
             }
         }
     }

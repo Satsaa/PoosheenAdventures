@@ -20,6 +20,7 @@ pub fn piece_keys(piece: Piece, g: u8) -> Vec<String> {
         Piece::FloatingRock => vec!["floating-rock".into(), "floating-top".into()],
         Piece::CloudEdge => vec![CLOUD_EDGE.into(), CLOUD_RIM.into(), CLOUD_UNDER.into()],
         Piece::Beyond => vec![BEYOND.into(), face],
+        Piece::Doorway => tile(g).doorway.map_or_else(Vec::new, bake::doorway::keys),
     }
 }
 
