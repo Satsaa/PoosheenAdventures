@@ -492,8 +492,7 @@ pub(crate) fn shape_routes(st: &mut ST) {
                     break None;
                 }
                 let t = y as usize * w + x as usize;
-                // (one region's own, or a gated cut whose flight climbs from one region to the next)
-                if !passable(t) || (st.owner[t] != st.owner[a] && (st.gated_cut[t] == 0 || st.gated_cut[a] == 0)) {
+                if !passable(t) || st.owner[t] != st.owner[a] {
                     break None;
                 }
                 if label[t] != usize::MAX {
@@ -527,7 +526,7 @@ pub(crate) fn shape_routes(st: &mut ST) {
         }
         // (up the way its faces climb; across faces that do not say, towards the higher end)
         let along: i32 = std::iter::once(i).chain(run.iter().copied()).chain(std::iter::once(j)).map(|t| slope[t].0 * dx as i32 + slope[t].1 * dy as i32).sum();
-        let rise = st.dim.elev[j] - st.dim.elev[i];
+        let rise = dim.elev[j] - dim.elev[i];
         let up = if along > 0 || (along == 0 && rise >= 0) { (dx as i32, dy as i32) } else { (-dx as i32, -dy as i32) };
         if !run.is_empty() && !beside_fits(&stairs, w, h, &run, (dx, dy), up) {
             continue;
@@ -547,6 +546,76 @@ pub(crate) fn shape_routes(st: &mut ST) {
             chain.extend(run);
             chain.push(j);
             chains.push(chain);
+        }
+    }
+    // Two landings of one region that no straight run joins are still joined, along the
+    // shortest way across the faces between them (each step climbing the way its own face
+    // slopes), so no ground the region owns is cut off by the faces closing around it.
+    let mut reach = label.clone();
+    let mut prev = vec![usize::MAX; n];
+    let mut dist = vec![0usize; n];
+    let mut queue: Vec<usize> = (0..n).filter(|&i| label[i] != usize::MAX).collect();
+    let mut bends = Vec::new();
+    let mut cursor = 0;
+    while cursor < queue.len() {
+        let i = queue[cursor];
+        cursor += 1;
+        for j in neighbors(i, w, n) {
+            if !passable(j) || st.owner[j] != st.owner[i] {
+                continue;
+            }
+            if reach[j] == usize::MAX {
+                reach[j] = reach[i];
+                prev[j] = i;
+                dist[j] = dist[i] + 1;
+                queue.push(j);
+            } else if reach[j] != reach[i] && i < j {
+                bends.push((dist[i] + dist[j], i, j));
+            }
+        }
+    }
+    bends.sort_unstable();
+    for (_, i, j) in bends {
+        let a = root(&mut groups, reach[i]);
+        let b = root(&mut groups, reach[j]);
+        if a == b {
+            continue;
+        }
+        groups[b] = a;
+        let mut chain = Vec::new();
+        for (k, mut t) in [i, j].into_iter().enumerate() {
+            if k == 1 {
+                chain.reverse();
+            }
+            loop {
+                chain.push(t);
+                if !face[t] || prev[t] == usize::MAX {
+                    break;
+                }
+                t = prev[t];
+            }
+        }
+        // (the way is laid as straight flights, one per straight leg of it: each climbs along
+        // its leg, up the way its faces slope, else towards the way's higher end)
+        let (lo, hi) = (chain[0], chain[chain.len() - 1]);
+        let step = |a: usize, b: usize| ((b % w) as i32 - (a % w) as i32, (b / w) as i32 - (a / w) as i32);
+        let leg_of = |k: usize| if k > 0 { step(chain[k - 1], chain[k]) } else { step(chain[0], chain[1]) };
+        let mut k = 0;
+        while k < chain.len() {
+            let d = leg_of(k);
+            let mut end = k + 1;
+            while end < chain.len() && leg_of(end) == d {
+                end += 1;
+            }
+            let leg = &chain[k..end];
+            let along: i32 = leg.iter().map(|&t| slope[t].0 * d.0 + slope[t].1 * d.1).sum();
+            let up = if along > 0 || (along == 0 && dim.elev[hi] >= dim.elev[lo]) { d } else { (-d.0, -d.1) };
+            for &t in leg {
+                if face[t] && stairs[t].is_none() {
+                    stairs[t] = Some(up);
+                }
+            }
+            k = end;
         }
     }
     for chain in &chains {

@@ -76,6 +76,10 @@ pub(crate) fn cliff_mouth(st: &mut ST, r: usize, pts: &[Pt]) -> Option<Pt> {
             if !open(g) || !open(g + w) || !rim(m, l) || !rim(m - 1, l) || !rim(m + 1, l) {
                 continue;
             }
+            // (it is reached across level ground in front of it, never up a native cliff face)
+            if st.wall.as_ref().is_some_and(|face| face[g as usize] || face[(g + w) as usize]) {
+                continue;
+            }
             if !cliff(m - w, l) || !cliff(m - w - 1, l) || !cliff(m - w + 1, l) {
                 continue;
             }

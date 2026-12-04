@@ -48,24 +48,54 @@ impl Layer {
             |i| stairs[i] && !is_water(self.material(i)),
             |cells| {
                 // Sum the faces' ways up (a wall sector's normal points uphill) over the whole
-                // crossing; the larger axis wins.
-                let (mut sx, mut sy) = (0i64, 0i64);
-                for &i in cells {
-                    for face in self.recipe(self.tile_id(i)).tile.sectors.iter().filter(|s| s.wall) {
-                        let (nx, ny) = face.facing();
-                        sx += i64::from(nx);
-                        sy += i64::from(ny);
+                // crossing; the larger axis wins. A crossing that goes up one face and down the
+                // next (over a ridge, through a dip) is a flight per face instead: each tile
+                // climbs its own face's way, and a tile with no face of its own the way of the
+                // nearest tile that has one.
+                let sum = |cells: &mut dyn Iterator<Item = usize>| {
+                    let (mut sx, mut sy) = (0i64, 0i64);
+                    for i in cells {
+                        for face in self.recipe(self.tile_id(i)).tile.sectors.iter().filter(|s| s.wall) {
+                            let (nx, ny) = face.facing();
+                            sx += i64::from(nx);
+                            sy += i64::from(ny);
+                        }
+                    }
+                    if sx == 0 && sy == 0 {
+                        None
+                    } else if sx.abs() > sy.abs() {
+                        Some((sx.signum() as i32, 0))
+                    } else {
+                        Some((0, sy.signum() as i32))
+                    }
+                };
+                let own: Vec<Option<(i32, i32)>> = cells.iter().map(|&i| sum(&mut std::iter::once(i))).collect();
+                let turns = own.iter().flatten().any(|&(x, y)| own.contains(&Some((-x, -y))));
+                if !turns {
+                    let up = sum(&mut cells.iter().copied());
+                    for &i in cells {
+                        flights[i] = up;
+                    }
+                    return;
+                }
+                let at: std::collections::HashMap<usize, usize> = cells.iter().enumerate().map(|(k, &i)| (i, k)).collect(); // (only asked)
+                let mut up = own.clone();
+                let mut queue: std::collections::VecDeque<usize> = (0..cells.len()).filter(|&k| up[k].is_some()).collect();
+                while let Some(k) = queue.pop_front() {
+                    let i = cells[k];
+                    let (x, w) = (i % self.w, self.w);
+                    let near = [(x > 0).then(|| i - 1), (x + 1 < w).then_some(i + 1), i.checked_sub(w), Some(i + w)];
+                    for j in near.into_iter().flatten() {
+                        if let Some(&m) = at.get(&j) {
+                            if up[m].is_none() {
+                                up[m] = up[k];
+                                queue.push_back(m);
+                            }
+                        }
                     }
                 }
-                let up = if sx == 0 && sy == 0 {
-                    None
-                } else if sx.abs() > sy.abs() {
-                    Some((sx.signum() as i32, 0))
-                } else {
-                    Some((0, sy.signum() as i32))
-                };
-                for &i in cells {
-                    flights[i] = up;
+                for (k, &i) in cells.iter().enumerate() {
+                    flights[i] = up[k];
                 }
             },
         );

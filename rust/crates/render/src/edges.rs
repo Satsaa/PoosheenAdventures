@@ -269,8 +269,13 @@ mod tests {
         // under the floor's north edge: its face, the near row of it
         let top = owned(&d, &lay, 2, 2);
         assert!(top.iter().any(|&(x, y, _)| has(&atlas, &pit_key(T::CAVE), (x, y))), "the north face");
-        // the sides run on down the pit
-        assert!(top.iter().any(|&(x, y, _)| has(&atlas, &pit_side_key(T::CAVE), (x, y))), "the sides");
+        // a floor beside it shows no face into it (only its border): a floating flat tile
+        // falls away to the south alone
+        assert!(!top.iter().any(|&(x, y, _)| has(&atlas, &pit_side_key(T::CAVE), (x, y))), "a floor's side");
+        // a wall beside it runs on down the pit
+        let (dw, lw) = map(DimKind::Interior, &["#####", "#...#", "## ##", "## ##", "#...#", "#####"]);
+        let side = owned(&dw, &lw, 2, 2);
+        assert!(side.iter().any(|&(x, y, _)| atlas.iter().any(|(k, l)| k.starts_with("pit-side:") && l.iter().any(|f| (f.x as f32, f.y as f32) == (x, y)))), "a wall's side");
         // further down, the face's next row, darker
         let f0 = atlas[&pit_key(T::CAVE)][0];
         let f1 = atlas[&pit_key(T::CAVE)][1];

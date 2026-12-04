@@ -21,9 +21,20 @@ fn gates_stand_off_the_cliff_faces_and_flights_are_straight_rectangles() {
                 ObjKind::Entrance => true,
                 _ => false,
             };
+            // (a door in a cut through a face too deep to have a walled tile off it stands in
+            // the cut's own straight flight, walled on both sides: it is reached up the flight,
+            // never along the top of the wall)
+            let in_flight = || {
+                let Some((ux, uy)) = layer.recipe(layer.tile_id(i)).stairs else { return false };
+                let across = if ux != 0 { d.w } else { 1 };
+                [i - across, i + across].iter().all(|&j| d.solid[j] != 0)
+                    && [i as isize - (ux as isize + uy as isize * d.w as isize), i as isize + ux as isize + uy as isize * d.w as isize]
+                        .iter()
+                        .all(|&j| d.solid[j as usize] == 0)
+            };
             if door {
                 assert!(
-                    !wall(i) && !content::is_stairs(d.ground[i]),
+                    (!wall(i) && !content::is_stairs(d.ground[i])) || in_flight(),
                     "{seed}: {:?} {} at {},{} stands in a cliff face",
                     o.kind,
                     o.label,
