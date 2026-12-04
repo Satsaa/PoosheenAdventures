@@ -48,8 +48,13 @@ pub fn required_table(g: &LogicGraph, items: &Items) -> IndexMap<ItemKey, Record
 }
 
 /// A one-way edge is safe if a player holding only what is unavoidable at its top can still get
-/// back to the start (or finish the game) from its bottom. More inventory never hurts.
+/// back to the start (or finish the game) from its bottom. More inventory never hurts. One with a
+/// free one-way edge straight back (a grotto's hole and its pedestal) is a round trip that always
+/// brings the player back where they were, so it is safe.
 pub fn one_way_safe(g: &LogicGraph, items: &Items, e: &Edge, table: &IndexMap<ItemKey, Record<usize>>) -> bool {
+    if g.edges.iter().any(|y| y.one_way == Some(true) && y.a == e.b && y.b == e.a && matches!(y.req, Req::None) && y.lock.is_none()) {
+        return true;
+    }
     let mut must: IndexSet<ItemKey> = IndexSet::new();
     for (it, reach) in table.iter() {
         if reach.get(&e.a).is_none() {

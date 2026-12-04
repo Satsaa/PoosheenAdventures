@@ -133,6 +133,8 @@ const CHASM: Fill = Fill { tile: T::CHASM, island: Some(T::FLOATSTONE) };
 const WATER: Fill = Fill { tile: T::WATER, island: None };
 const DUNGEON: Kind = Kind::style(PlaceStyle::Dungeon);
 const CAVE: Kind = Kind::style(PlaceStyle::Cave);
+/// a grotto is a simple natural hollow: rounded, with stalagmites at most (its middle is the pedestal)
+const GROTTO: Kind = Kind::style(PlaceStyle::Grotto);
 /// one of several rooms on its map
 const SHARED: Kind = Kind { style: None, lone: Some(false) };
 /// a puzzle's crossing: the hookshot where the player is sure to carry it, else launch flowers
@@ -175,7 +177,7 @@ pcore::registry! {
             name: "Plain",
             intent: Intent::Decor,
             fit: Fit::SOME,
-            pick: Pick::Weight(&[(Kind::ANY, 2.0)]),
+            pick: Pick::Weight(&[(GROTTO, 1.0), (Kind::ANY, 2.0)]),
             fills: NONE,
         },
         Pillars = "pillars" {
@@ -189,35 +191,35 @@ pcore::registry! {
             name: "Pool",
             intent: Intent::Decor,
             fit: Fit::ROOMY,
-            pick: Pick::Weight(&[(CAVE, 2.5), (SHARED, 1.5)]),
+            pick: Pick::Weight(&[(CAVE, 2.5), (GROTTO, 0.0), (SHARED, 1.5)]),
             fills: Fills { plain: &[WATER], molten: Some(LAVA) },
         },
         Pit = "pit" {
             name: "Pit",
             intent: Intent::Decor,
             fit: Fit::ROOMY,
-            pick: Pick::Weight(&[(CAVE, 0.0), (SHARED, 1.5)]),
+            pick: Pick::Weight(&[(CAVE, 0.0), (GROTTO, 0.0), (SHARED, 1.5)]),
             fills: Fills { plain: &[Fill { tile: T::DEEP, island: None }], molten: Some(LAVA) },
         },
         Corners = "corners" {
             name: "Cut corners",
             intent: Intent::Decor,
             fit: Fit::SOME,
-            pick: Pick::Weight(&[(Kind::ANY, 2.0)]),
+            pick: Pick::Weight(&[(GROTTO, 3.0), (Kind::ANY, 2.0)]),
             fills: NONE,
         },
         Rows = "rows" {
             name: "Rows of pillars",
             intent: Intent::Decor,
             fit: Fit { w: 8, ..Fit::SOME },
-            pick: Pick::Weight(&[(Kind::ANY, 2.0)]),
+            pick: Pick::Weight(&[(GROTTO, 0.0), (Kind::ANY, 2.0)]),
             fills: NONE,
         },
         Ledge = "ledge" {
             name: "Raised ledge",
             intent: Intent::Decor,
             fit: Fit { heights: true, ..Fit::ROOMY },
-            pick: Pick::Weight(&[(CAVE, 3.0), (Kind::ANY, 1.5)]),
+            pick: Pick::Weight(&[(CAVE, 3.0), (GROTTO, 0.0), (Kind::ANY, 1.5)]),
             fills: NONE,
         },
     }
@@ -252,6 +254,10 @@ mod tests {
         assert_eq!(MotifId::Pool.def().pick.weight(PlaceStyle::Cave, true), 2.5);
         assert_eq!(MotifId::Pit.def().pick.weight(PlaceStyle::Cave, false), 0.0);
         assert_eq!(MotifId::Pit.def().pick.weight(PlaceStyle::Dungeon, false), 1.5);
+        // a grotto is a simple hollow: no chasm of launch flowers, no rows of columns, no pit or pool under the pedestal
+        for m in MOTIFS.iter().filter(|m| m.pick.weight(PlaceStyle::Grotto, true) > 0.0 || m.pick.weight(PlaceStyle::Grotto, false) > 0.0) {
+            assert!(matches!(m.id, MotifId::Plain | MotifId::Pillars | MotifId::Corners), "a grotto may get {}", m.name);
+        }
         assert_eq!(MotifId::Pool.def().fill(true, |_| 0), Some(LAVA));
         assert_eq!(MotifId::FlowerChasm.def().fill(true, |_| 0), Some(CHASM));
         assert_eq!(MotifId::IslandChest.def().fill(false, |n| n - 1), Some(WATER));

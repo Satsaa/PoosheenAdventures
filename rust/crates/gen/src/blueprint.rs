@@ -246,6 +246,9 @@ pub struct InteriorBP {
     pub heights: Option<bool>,
     /** entered from a magma cave: its pools and pits hold lava */
     pub lava: Option<bool>,
+    /** a grotto's way back up: the edge its pedestal lifts the player along, out of the hole the
+    entrance edge only drops into (`gen::grottos`) */
+    pub rise: Option<String>,
 }
 
 impl InteriorBP {
@@ -273,6 +276,7 @@ impl InteriorBP {
             stairs: None,
             heights: None,
             lava: None,
+            rise: None,
         }
     }
 }

@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use canon::CV;
 
 use pcore::trace::trace;
-use pcore::types::{DimKind, DimPos, Dimension, Dir, LocId, LogicGraph, ObjKind};
+use pcore::types::{DimKind, DimPos, Dimension, Dir, LocId, LogicGraph, ObjKind, PlaceStyle};
 
 use crate::blueprint::{Ctx, HId};
 use crate::encode_tiles::{features_cv, layers_cv, st_cv};
@@ -157,11 +157,13 @@ pub(crate) fn realise_placement(bp: &mut Blueprint, seed: u32, placement: u32, c
                 if k == 0 {
                     it.dim.parent = Some(back.clone());
                 }
-                let mut o = map_obj(format!("x.{edge_id}"), ObjKind::Entrance, 0, 0, "Way out");
+                // a grotto is left by its pedestal, along an edge of its own: the hole only drops in
+                let rise = ib.rise.as_ref().filter(|_| k == 0);
+                let mut o = map_obj(format!("x.{edge_id}"), ObjKind::Entrance, 0, 0, if rise.is_some() { "Pedestal of light" } else { "Way out" });
                 (o.x, o.y) = (at.x, at.y);
-                o.style = Some("exit".into());
-                o.dir = Some(Dir::S);
-                o.edge_id = Some(edge_id);
+                o.style = Some(if rise.is_some() { PlaceStyle::Pedestal } else { PlaceStyle::Exit }.name().into());
+                o.dir = if rise.is_some() { None } else { Some(Dir::S) };
+                o.edge_id = Some(rise.cloned().unwrap_or(edge_id));
                 o.to = Some(back);
                 it.dim.objects.push(o);
             }

@@ -361,6 +361,15 @@ fn realise_rooms(bp: &InteriorBP, seed: u32, logic: &RoomLogic, banned: &[Vec<Mo
     // 4. the ways out: bottom middle of the entry room, and of every other room that has a mouth
     let way_out = |b: &mut Build, ri: usize| -> Xy {
         let r = rects[ri];
+        if bp.rise.is_some() {
+            // a grotto has no door: its way out is the pedestal in the middle of the hollow, under
+            // the hole, with clear floor all round it
+            let (x, y) = ((r.x0 + r.x1) >> 1, (r.y0 + r.y1 + 1) >> 1);
+            for (dx, dy) in (-1..=1).flat_map(|dy| (-1..=1).map(move |dx| (dx, dy))) {
+                b.taken.insert((y + dy) * w + x + dx);
+            }
+            return Xy { x: x as f64, y: y as f64 };
+        }
         let (x, y) = ((r.x0 + r.x1) >> 1, r.y1);
         if bp.room_portals() {
             let (x, y) = b.free_threshold(ri, r, Dir::S);

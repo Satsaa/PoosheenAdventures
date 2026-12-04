@@ -138,6 +138,44 @@ pub(crate) fn entrances(add: &mut dyn FnMut(&str, Model)) {
             o(0.06, 0.05),
         ),
     );
+    // A grotto's hole: a round shaft dropping straight into the dark, ringed by a lip of trodden
+    // earth and a few stones; no steps, no door.
+    add(
+        "o:ent:grotto",
+        model(
+            vec![mat(r::ROCK_WARM), mat(r::STALAG), dark.clone(), mat(r::ROCK)],
+            vec![
+                p(|x, y, z| torus_z(x, y, z, 0.5, 0.52, 0.0, 0.36, 0.075) + (n3(x * 11.0, y * 11.0, z * 11.0, 5.0) - 0.5) * 0.05, 0.0),
+                p(|x, y, z| cyl_z(x, y, z, 0.5, 0.52, -0.55, 0.0, 0.36).max(-cyl_z(x, y, z, 0.5, 0.52, -0.6, 0.1, 0.31)), 1.0),
+                p(|x, y, z| cyl_z(x, y, z, 0.5, 0.52, -0.58, -0.5, 0.33), 2.0),
+                p(
+                    |x, y, z| {
+                        let mut dd: f64 = 1e9;
+                        for (k, a) in [0.6, 2.3, 3.9, 5.2].into_iter().enumerate() {
+                            let r = 0.43 + hash_n(k as f64, 3.0, 7.0) * 0.04;
+                            dd = dd.min(ellip(x, y, z, 0.5 + libm::cos(a) * r, 0.52 + libm::sin(a) * r, 0.02, 0.06, 0.05, 0.04));
+                        }
+                        dd
+                    },
+                    3.0,
+                ),
+            ],
+            o(0.1, 0.1).z_min(-0.58),
+        ),
+    );
+    // The pedestal a grotto is left by: a low round dais of two worn tiers, its top pale where the
+    // shaft of light from the hole above falls on it.
+    add(
+        "o:ent:pedestal",
+        model(
+            vec![mat(r::STONE), mat(r::BONE).emit([70.0, 64.0, 46.0])],
+            vec![
+                p(|x, y, z| smin(cyl_z(x, y, z, 0.5, 0.55, 0.0, 0.1, 0.42), cyl_z(x, y, z, 0.5, 0.55, 0.0, 0.2, 0.33), 0.03) + (n3(x * 9.0, y * 9.0, z * 9.0, 2.0) - 0.5) * 0.02, 0.0),
+                p(|x, y, z| cyl_z(x, y, z, 0.5, 0.55, 0.19, 0.215, 0.29), 1.0),
+            ],
+            o(0.24, 0.05),
+        ),
+    );
 }
 
 pub(crate) fn figures_and_things(add: &mut dyn FnMut(&str, Model)) {

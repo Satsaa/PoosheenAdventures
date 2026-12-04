@@ -144,8 +144,9 @@ pub fn object_lights(objs: &[ObjLightIn], night: f64) -> Vec<Light> {
         match o.kind {
             ObjKind::Entrance | ObjKind::Stairs => {
                 let style = o.style.as_deref().filter(|s| !s.is_empty()).unwrap_or(if o.kind == ObjKind::Stairs { "stairs-down" } else { "house" });
-                let e = PlaceStyle::from_name(style).and_then(entrance).unwrap_or_else(|| entrance(PlaceStyle::House).unwrap()).light;
-                out.push(l(x, y + 0.2, z + 0.6, e.0, e.1, e.2));
+                let def = PlaceStyle::from_name(style).and_then(entrance).unwrap_or_else(|| entrance(PlaceStyle::House).unwrap());
+                let e = def.light;
+                out.push(l(x, y + 0.2, z + def.light_z, e.0, e.1, e.2));
             }
             ObjKind::Chest => {
                 if !done {
