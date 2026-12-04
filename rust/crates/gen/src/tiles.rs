@@ -139,6 +139,8 @@ pub(crate) fn realise_placement(bp: &mut Blueprint, seed: u32, placement: u32, c
     }
     let mut layers = Layers { sts, ins: vec![] };
 
+    // Late grotto conversions also inherit the region that owns their entrance.
+    crate::interior_theme::inherit(&mut bp.ctx, seed);
     // interiors, linked both ways to the door that leads to them
     let logic = RoomLogic::of(&bp.ctx, &bp.graph());
     let mut motifs: HashMap<LocId, MotifId> = HashMap::new();

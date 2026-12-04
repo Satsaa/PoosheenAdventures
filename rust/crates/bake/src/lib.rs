@@ -10,6 +10,7 @@ pub mod doorway;
 pub mod drops;
 mod entrances;
 mod fixtures;
+mod furniture;
 pub mod ground;
 pub mod ground_pieces;
 pub mod index;

@@ -62,6 +62,7 @@ pub(crate) struct Site<'a> {
     pub ri: usize,
     pub rect: Rect,
     pub style: PlaceStyle,
+    pub theme: &'a content::interior_themes::InteriorTheme,
     /// the only room on its map
     pub lone: bool,
     /// the interior allows raised floors
@@ -148,7 +149,7 @@ fn fits(m: &Motif, site: &Site, b: &Build) -> bool {
 /// with ([`Site::banned`]) never comes back. Returns the motif painted (plain when none was) and
 /// what it left.
 pub(crate) fn choose(site: &Site, b: &mut Build, rng: &mut Rng) -> (MotifId, Painted) {
-    let weight = |m: &Motif| m.pick.weight(site.style, site.lone);
+    let weight = |m: &Motif| m.pick.weight(site.style, site.lone) * site.theme.motif_weight(m.id);
     let fresh = |m: &Motif| m.id == MotifId::Plain || !site.near.contains(&m.id);
     for m in MOTIFS.iter().filter(|m| matches!(m.pick, Pick::Roll(_))) {
         let p = weight(m);

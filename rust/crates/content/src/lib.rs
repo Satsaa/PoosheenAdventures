@@ -6,8 +6,10 @@
 pub mod biomes;
 pub mod creatures;
 pub mod enemies;
+pub mod furnishings;
 pub mod grottos;
 pub mod ids;
+pub mod interior_themes;
 pub mod items;
 pub mod motifs;
 pub mod moves;

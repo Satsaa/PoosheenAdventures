@@ -26,6 +26,8 @@ pub struct InteriorMood {
 /// An interior style: what its rooms are built of, what stands in them, its light.
 #[derive(Canon, Clone, Copy, Debug, PartialEq)]
 pub struct InteriorDef {
+    pub palette: crate::interior_themes::PaletteKind,
+    pub furnishing: crate::furnishings::RoomUse,
     pub floor: u8,
     pub wall: u8,
     pub pillars: &'static [u8],
@@ -38,6 +40,8 @@ pub static INTERIORS: &[(PlaceStyle, InteriorDef)] = &[
     (
         PlaceStyle::Dungeon,
         InteriorDef {
+            palette: crate::interior_themes::PaletteKind::Built,
+            furnishing: crate::furnishings::RoomUse::Chamber,
             floor: T::FLOOR,
             wall: T::WALL,
             pillars: &[D::PILLAR],
@@ -55,6 +59,8 @@ pub static INTERIORS: &[(PlaceStyle, InteriorDef)] = &[
     (
         PlaceStyle::Sanctum,
         InteriorDef {
+            palette: crate::interior_themes::PaletteKind::Built,
+            furnishing: crate::furnishings::RoomUse::Boss,
             floor: T::STONE,
             wall: T::WALL,
             pillars: &[D::PILLAR],
@@ -72,6 +78,8 @@ pub static INTERIORS: &[(PlaceStyle, InteriorDef)] = &[
     (
         PlaceStyle::Cave,
         InteriorDef {
+            palette: crate::interior_themes::PaletteKind::Natural,
+            furnishing: crate::furnishings::RoomUse::Natural,
             floor: T::CAVE,
             wall: T::CAVEWALL,
             pillars: &[D::STALAG, D::CRYSTAL],
@@ -91,6 +99,8 @@ pub static INTERIORS: &[(PlaceStyle, InteriorDef)] = &[
     (
         PlaceStyle::Grotto,
         InteriorDef {
+            palette: crate::interior_themes::PaletteKind::Natural,
+            furnishing: crate::furnishings::RoomUse::Natural,
             floor: T::CAVE,
             wall: T::CAVEWALL,
             pillars: &[D::STALAG],
@@ -108,6 +118,8 @@ pub static INTERIORS: &[(PlaceStyle, InteriorDef)] = &[
     (
         PlaceStyle::Shop,
         InteriorDef {
+            palette: crate::interior_themes::PaletteKind::Domestic,
+            furnishing: crate::furnishings::RoomUse::Shop,
             floor: T::PLANK,
             wall: T::WALL,
             pillars: &[D::PILLAR],
@@ -125,6 +137,8 @@ pub static INTERIORS: &[(PlaceStyle, InteriorDef)] = &[
     (
         PlaceStyle::House,
         InteriorDef {
+            palette: crate::interior_themes::PaletteKind::Domestic,
+            furnishing: crate::furnishings::RoomUse::Home,
             floor: T::PLANK,
             wall: T::WALL,
             pillars: &[D::PILLAR],

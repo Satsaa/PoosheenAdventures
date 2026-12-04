@@ -187,22 +187,7 @@ pub(crate) fn figures_and_things(add: &mut dyn FnMut(&str, Model)) {
         add(key, crate::creatures::creature_model(kind, model::Dir::S, crate::creatures::ClipName::Idle, 0.0, 2.0));
     }
     // sources
-    add(
-        "o:src:pot",
-        model(
-            vec![mat(r::CLAY), dark.clone()],
-            vec![
-                p(
-                    |x, y, z| {
-                        smin(ellip(x, y, z, 0.5, 0.56, 0.2, 0.22, 0.22, 0.2), cyl_z(x, y, z, 0.5, 0.56, 0.3, 0.46, 0.1), 0.05).max(-cyl_z(x, y, z, 0.5, 0.56, 0.35, 0.6, 0.07))
-                    },
-                    0.0,
-                ),
-                p(|x, y, z| cyl_z(x, y, z, 0.5, 0.56, 0.3, 0.4, 0.07), 1.0),
-            ],
-            o(0.5, 0.1),
-        ),
-    );
+    add("o:src:pot", pot());
     add(
         "o:src:grass",
         model(
@@ -264,3 +249,19 @@ pub(crate) fn figures_and_things(add: &mut dyn FnMut(&str, Model)) {
     );
 }
 
+/// The same pottery art furnishes rooms and marks renewable sources.
+pub(crate) fn pot() -> Model {
+    model(
+        vec![mat(r::CLAY), mat(r::DARK)],
+        vec![
+            p(
+                |x, y, z| {
+                    smin(ellip(x, y, z, 0.5, 0.56, 0.2, 0.22, 0.22, 0.2), cyl_z(x, y, z, 0.5, 0.56, 0.3, 0.46, 0.1), 0.05).max(-cyl_z(x, y, z, 0.5, 0.56, 0.35, 0.6, 0.07))
+                },
+                0.0,
+            ),
+            p(|x, y, z| cyl_z(x, y, z, 0.5, 0.56, 0.3, 0.4, 0.07), 1.0),
+        ],
+        o(0.5, 0.1),
+    )
+}

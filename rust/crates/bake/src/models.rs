@@ -144,6 +144,17 @@ type DecoModel = fn(&DecoArgs) -> Model;
 
 /// The prop models by name (content/props.ts names a prop's model).
 const DECO_MODELS: &[(&str, DecoModel)] = &[
+    ("bed", crate::furniture::bed),
+    ("table", crate::furniture::table),
+    ("shelf", crate::furniture::shelf),
+    ("rug", crate::furniture::rug),
+    ("counter", crate::furniture::counter),
+    ("crate", crate::furniture::crate_),
+    ("statue", crate::furniture::statue),
+    ("brazier", crate::furniture::brazier),
+    ("rubble", crate::furniture::rubble),
+    ("bones", crate::furniture::bones),
+    ("pot", |_| crate::entrances::pot()),
     ("tree", tree),
     ("pine", pine),
     ("palm", palm),
@@ -443,9 +454,14 @@ fn stalag(a: &DecoArgs) -> Model {
 pub fn deco_model(d: u8, v: f64, snow: bool, glow: bool) -> Option<Model> {
     let df = f64::from(d);
     let s = v * 13.0 + df * 7.0;
-    let name = prop(d).and_then(|p| p.model)?;
+    let definition = prop(d)?;
+    let name = definition.model?;
     let make = DECO_MODELS.iter().find(|(n, _)| *n == name).map(|(_, f)| *f)?;
-    Some(make(&DecoArgs { d: df, v, snow, glow, s }))
+    let mut model = make(&DecoArgs { d: df, v, snow, glow, s });
+    for material in &mut model.mats {
+        material.emit = material.emit.map(|rgb| rgb.map(|c| c * definition.emission_scale));
+    }
+    Some(model)
 }
 
 /// Modular building pieces: one per footprint tile, chosen by which of its 4 neighbours are also part

@@ -88,7 +88,7 @@ fn truthy(x: Option<f64>) -> bool {
 /// A map being built: its tiles, and the tiles that must stay clear (door approaches, stairs and
 /// what stands on the floor).
 pub(crate) struct Build<'a> {
-    st: &'static InteriorDef,
+    st: content::interior_themes::InteriorPalette,
     pub(crate) dim: Dimension,
     pub(crate) w: i64,
     pub(crate) taken: HashSet<i64>, // (only asked, never iterated)
@@ -186,7 +186,7 @@ pub fn realise_interior_with(bp: &InteriorBP, seed: u32, logic: &RoomLogic) -> I
 
 fn realise_rooms(bp: &InteriorBP, seed: u32, logic: &RoomLogic, banned: &[Vec<MotifId>]) -> InteriorTiles {
     let mut rng = Rng::new(child_seed(seed, &bp.id));
-    let st = style_of(bp.style);
+    let st = content::biome(bp.theme).expect("interior biome").interior.palette(style_of(bp.style).palette);
     let dungeon = bp.rooms.len() > 1;
     let gw = bp.gw;
 
@@ -473,7 +473,7 @@ fn realise_rooms(bp: &InteriorBP, seed: u32, logic: &RoomLogic, banned: &[Vec<Mo
     for (ri, room) in bp.rooms.iter().enumerate() {
         let r = rects[ri];
         let (rw, rh) = (r.x1 - r.x0 + 1, r.y1 - r.y0 + 1);
-        let ps = style_of(bp.style).pillars;
+        let ps = st.pillars;
         let prop = if ps.len() > 1 {
             if rng.chance(0.5) {
                 ps[0]
@@ -510,6 +510,7 @@ fn realise_rooms(bp: &InteriorBP, seed: u32, logic: &RoomLogic, banned: &[Vec<Mo
                 ri,
                 rect: r,
                 style: bp.style,
+                theme: &content::biome(bp.theme).expect("interior biome").interior,
                 lone: !dungeon,
                 heights: bp.heights == Some(true),
                 stairs: stair_rooms.contains(&ri),
@@ -643,6 +644,7 @@ fn realise_rooms(bp: &InteriorBP, seed: u32, logic: &RoomLogic, banned: &[Vec<Mo
     } else {
         rest_walls(&mut b.dim, st.wall);
     }
+    crate::furnishing::furnish(&mut b, bp, &rects, seed);
     InteriorTiles { dim: b.dim, exit, exits, barriers, anchors, motifs, failed: Vec::new() }
 }
 
