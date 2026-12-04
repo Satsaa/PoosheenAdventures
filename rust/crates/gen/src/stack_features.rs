@@ -215,7 +215,7 @@ pub fn place_features(ctx: &mut Ctx, sts: &mut [ST], drop: &mut dyn FnMut(&mut C
             let mut best: i64 = -1;
             let mut best_d = 1e9;
             // a castle is looked at from its court: the tile inside the gate, before the keep's door
-            if let Some(c) = st.castle_of(r.idx).filter(|c| c.towered()) {
+            if let Some(c) = st.castle_of(r.idx) {
                 let i = c.at(w, c.axis(), c.court().3 - 2);
                 if tiles.contains(&i) && st.reserved[i] == 0 {
                     best = i as i64;

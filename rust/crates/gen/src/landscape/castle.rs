@@ -2,14 +2,14 @@
 //! and what the yard inside them is kept for. Everything here is in tiles of the site's own square
 //! `(x0, y0, side)`; the tile pass raises the masonry, places the keep and paves the court from it.
 //!
-//! A site of [`TOWERED`] tiles or more gets architecture: a thin curtain wall set back from the
-//! edge of the site, with a tower drum on a projecting foundation at each corner,
-//! and a gate in the south wall between the two front towers (on the largest sites with a pair of
-//! gate towers of its own). A smaller site keeps a plain ring of wall, which is all it has room for.
+//! Every castle stands on a site of at least [`TOWERED`] tiles (the landscape picks no smaller
+//! one): a thin curtain wall set back from the edge of the site, with a tower drum on a projecting
+//! foundation at each corner, and a gate in the south wall between the two front towers (on the
+//! largest sites with a pair of gate towers of its own).
 use std::collections::HashSet;
 
-/// The smallest site with corner towers: two towers, the gate and a stub of curtain each side.
-pub const TOWERED: usize = 19;
+/// The smallest castle site: two corner towers, the gate and a stub of curtain each side.
+pub const TOWERED: usize = 14;
 /// The smallest site whose gate has towers of its own.
 const GATE_TOWERS: usize = 32;
 /// A gate tower's width.
@@ -50,10 +50,6 @@ impl Castle {
     pub fn new((x0, y0, side): (usize, usize, usize)) -> Self {
         Self { x0, y0, side }
     }
-    /// whether the site has room for towers (see the module's text)
-    pub fn towered(&self) -> bool {
-        self.side >= TOWERED
-    }
     /// One storey needs one tile per side, one at the back and two at the front.
     /// The remaining 3×3 (or 5×5) walk supports the drum and joins the curtain: always an odd
     /// number of tiles each way, so the drum stands on the walk's middle tile.
@@ -70,10 +66,7 @@ impl Castle {
     /// tiles, an odd one of three: the gate stands in the middle of the front either way.
     pub fn gate(&self) -> (usize, usize) {
         let s = self.side;
-        if !self.towered() {
-            return (s / 2 - 1, s / 2 + 2);
-        }
-        let g = if s % 2 == 0 { 4 } else { 3 };
+        let g = if s.is_multiple_of(2) { 4 } else { 3 };
         ((s - g) / 2, (s - g) / 2 + g)
     }
     /// What stands at `(x, y)` of the site.
@@ -83,13 +76,6 @@ impl Castle {
             return Part::Open;
         }
         let (g0, g1) = self.gate();
-        if !self.towered() {
-            // a plain ring, the gate a gap in its south wall
-            let (cs, ce) = ((s / 4).clamp(3, 4), (s / 3).clamp(4, 6));
-            let yard = x >= cs && x + cs < s && y >= ce && y + ce < s;
-            let gate = y + ce >= s && x >= g0 && x < g1;
-            return if yard || gate { Part::Open } else { Part::Curtain };
-        }
         let (tw, th) = self.tower();
         if (x < tw || x >= s - tw) && (y < th || y >= s - th) {
             return Part::Tower;
@@ -116,10 +102,6 @@ impl Castle {
     /// A tower's inner corner stands one tile into each corner of it.
     pub fn court(&self) -> (usize, usize, usize, usize) {
         let s = self.side;
-        if !self.towered() {
-            let (cs, ce) = ((s / 4).clamp(3, 4), (s / 3).clamp(4, 6));
-            return (cs, ce, s - cs, s - ce);
-        }
         let (ox, oy) = self.inset();
         (ox + CURTAIN.0, oy + CURTAIN.1, s - ox - CURTAIN.0, s - oy - CURTAIN.1)
     }
@@ -140,9 +122,6 @@ impl Castle {
     /// The towers' foundations as rectangles of the site (first column and row, past the last): the
     /// four corners, then the two gate towers on the sites that have them.
     pub fn towers(&self) -> Vec<(usize, usize, usize, usize)> {
-        if !self.towered() {
-            return Vec::new();
-        }
         let s = self.side;
         let (tw, th) = self.tower();
         let mut out = vec![(0, 0, tw, th), (s - tw, 0, s, th), (0, s - th, tw, s), (s - tw, s - th, s, s)];
@@ -233,7 +212,7 @@ mod tests {
 
     #[test]
     fn the_gate_leads_from_the_front_of_the_site_into_the_court() {
-        for side in 10..=36 {
+        for side in TOWERED..=36 {
             let c = Castle::new((0, 0, side));
             let (g0, g1) = c.gate();
             let (cx0, cy0, cx1, cy1) = c.court();
@@ -252,27 +231,5 @@ mod tests {
                 }
             }
         }
-    }
-
-    #[test]
-    fn a_small_site_keeps_its_plain_ring() {
-        let c = Castle::new((0, 0, 12));
-        assert_eq!(
-            picture(&c),
-            [
-                "############",
-                "############",
-                "############",
-                "############",
-                "###......###",
-                "###......###",
-                "###......###",
-                "###......###",
-                "#####...####",
-                "#####...####",
-                "#####...####",
-                "#####...####",
-            ]
-        );
     }
 }

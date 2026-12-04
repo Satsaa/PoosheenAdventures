@@ -7,8 +7,39 @@ use pcore::types::DimKind;
 
 #[test]
 fn towered_castles_have_connected_jambs_and_an_open_gate_to_the_keep() {
-    check_castle("1pk9tes", 4);
-    check_castle("castle-21", 3);
+    check_castle("1pk9tes", 3);
+    check_castle("s10", 4);
+}
+
+/// Every world's castle has its towers, a drum on each, and a court the road reaches: the site is
+/// never too small for towers and never so close to the region's rim that the walls cut its court
+/// off from the rest of the region (which the tile pass then closes as a pocket of rock).
+#[test]
+fn every_castle_has_its_drums_and_an_open_court() {
+    let seeds: Vec<String> = (0..24).map(|k| format!("s{k}")).collect();
+    let found = pcore::par::map_init(seeds.len(), || (), |_, k| {
+        let seed = &seeds[k];
+        let w = gen::index::generate_world(seed, None).unwrap();
+        let d = w.dims.iter().find(|d| d.kind == DimKind::Overworld).unwrap();
+        let Some(r) = d.regions.iter().position(|r| r.biome == "castle") else { return false };
+        let r = r as i16;
+        let walls: Vec<usize> = (0..d.w * d.h).filter(|&i| d.region[i] == r && d.ground[i] == T::WALL).collect();
+        let (x0, y0) = (walls.iter().map(|i| i % d.w).min().unwrap(), walls.iter().map(|i| i / d.w).min().unwrap());
+        let side = walls.iter().map(|i| i % d.w).max().unwrap() - x0 + 1;
+        let c = Castle::new((x0, y0, side));
+        assert!(side >= gen::landscape::castle::TOWERED, "{seed}: a castle site of {side}");
+        for (x, y) in c.tower_anchors() {
+            assert_eq!(d.deco[c.at(d.w, x, y)], content::D::TURRET, "{seed}: no drum on the tower at {x},{y}");
+        }
+        // the gateway and the court behind it are open ground of a zone, not a closed pocket
+        let (_, _, _, cy1) = c.court();
+        for y in cy1 - 2..side {
+            let i = c.at(d.w, c.axis(), y);
+            assert!(d.solid[i] == 0 && d.zone[i] >= 0, "{seed}: the way in is closed at {},{}", i % d.w, i / d.w);
+        }
+        true
+    });
+    assert!(found.iter().filter(|&&f| f).count() >= 20, "castles in {found:?}");
 }
 
 fn check_castle(seed: &str, gate_width: usize) {
@@ -22,7 +53,7 @@ fn check_castle(seed: &str, gate_width: usize) {
     let (x0, y0) = (walls.iter().map(|i| i % d.w).min().unwrap(), walls.iter().map(|i| i / d.w).min().unwrap());
     let side = walls.iter().map(|i| i % d.w).max().unwrap() - x0 + 1;
     let c = Castle::new((x0, y0, side));
-    assert!(c.towered(), "site of {side}");
+    assert!(side >= gen::landscape::castle::TOWERED, "site of {side}");
     assert_eq!(c.gate().1 - c.gate().0, gate_width);
     let (cx0, cy0, cx1, cy1) = c.court();
     let floor = d.elev[c.at(d.w, c.axis(), cy1 - 1)];
@@ -87,7 +118,7 @@ fn the_square_wall_walk_is_continuous_across_towers_and_jambs() {
     use shape::shape::{frozen_field, levels_in, lows_of, surface};
     use std::collections::HashSet;
 
-    for side in 10..=36 {
+    for side in gen::landscape::castle::TOWERED..=36 {
         let w = side + 6;
         let c = Castle::new((3, 3, side));
         let mut d = gen::tile_util::new_dim("castle", "castle", DimKind::Overworld, w, w, 1, 1, None);

@@ -37,12 +37,10 @@ pub(crate) fn dress_castle_gates(st: &mut ST) {
                 st.dim.deco[castle.at(st.w, x, y)] = D::GATEHOUSE;
             }
         }
-        if castle.towered() {
-            for (x, y) in castle.tower_anchors() {
-                let i = castle.at(st.w, x, y);
-                if st.dim.ground[i] == T::WALL && st.dim.deco[i] == D::NONE {
-                    st.dim.deco[i] = D::TURRET;
-                }
+        for (x, y) in castle.tower_anchors() {
+            let i = castle.at(st.w, x, y);
+            if st.dim.ground[i] == T::WALL && st.dim.deco[i] == D::NONE {
+                st.dim.deco[i] = D::TURRET;
             }
         }
     }
@@ -59,7 +57,7 @@ pub(crate) fn paths(ctx: &Ctx, st: &mut ST) {
         let Some(start) = st.anchors.iter().find(|(_, loc)| **loc == r.id).map(|(&i, _)| i) else { continue };
         let ri = r.idx as i16;
         let base = style_of(r.biome).ground;
-        let castle = st.castle_of(r.idx).filter(|c| c.towered());
+        let castle = st.castle_of(r.idx);
         if let Some(c) = castle {
             // A castle's court is paved from wall to wall, and so is its gateway out to the front
             // of the site. The gatehouse's piers stand on the jambs.

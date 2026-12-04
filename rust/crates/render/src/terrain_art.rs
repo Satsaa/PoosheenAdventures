@@ -546,14 +546,14 @@ mod tests {
         let layout = crate::compose::layout(dim, &ve.ve, ve.void_elev);
         let area = crate::compose::TileRect {
             x0: 58.,
-            y0: 74.,
+            y0: 53.,
             x1: 65.,
-            y1: 80.,
+            y1: 58.,
         };
         let sheet = bake::bake_atlas(1.0);
         let batch = crate::compose::build_static(dim, &layout, &sheet, 7., Some(area), None);
         let instances = &batch.inst.f[..batch.inst.n * crate::compose::FLOATS];
-        for (x, y) in [(60, 76), (61, 76), (61, 77), (62, 77), (63, 77)] {
+        for (x, y) in [(60, 55), (61, 55), (62, 55), (63, 55)] {
             let at = instances.chunks_exact(crate::compose::FLOATS).any(|sprite| {
                 sprite[9] == x as f32 && sprite[10] == y as f32 && sprite[7] < 0. && sprite[11] == 0.
             });

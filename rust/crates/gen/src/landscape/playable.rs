@@ -1,6 +1,6 @@
 //! Tile ownership for the playable world. Screens summarize physical regions
 //! for placing buildings and vertical connections. They never paint the coast.
-use super::{adjacent, castle::castle_masonry, generate_configured, level, native::Native, DRY, OCEAN};
+use super::{adjacent, castle::{castle_masonry, TOWERED}, generate_configured, level, native::Native, DRY, OCEAN};
 use crate::spatial::{self, Adj, Fill, Filler, Partition, FILL, SH, SW};
 use canon::{I16a, I8a};
 use pcore::settings::GenSettings;
@@ -228,11 +228,12 @@ impl PlayableTerrain {
         };
         let region_types = roots.iter().map(|&r| types[r as usize].unwrap_or(BiomeId::Plains)).collect();
         let mut queue = VecDeque::new();
-        // A castle needs a level yard and enough rock to support its walls.
+        // A castle needs a level yard off the region's rim (its approach must stay open ground all
+        // round, the gate's above all) and enough rock to support its walls.
         let mut square = vec![0usize; w * h];
         let mut best = vec![(0usize, 0usize); roots.len()];
         for (i, &r) in owner.iter().enumerate() {
-            if r < 0 || water[i] != DRY || wall[i] {
+            if r < 0 || !inland(w, &owner, &water, &wall, r, i) {
                 continue;
             }
             let mut size = 1;
@@ -253,7 +254,7 @@ impl PlayableTerrain {
             .enumerate()
             .map(|(r, (size, i))| {
                 // Leave an approach outside the walls and room for a courtyard.
-                if size < 12 {
+                if size < TOWERED + 2 {
                     return None;
                 }
                 let side = (size - 2).min(36);
@@ -404,24 +405,28 @@ pub const HOLD_ROOM: usize = 60;
 /// for an overworld region, with room for a gate on each side.
 pub const PLACE_ROOM: usize = 90;
 
+/// Whether tile `i` is dry level ground of region `r` off its rim (the tile pass closes every tile
+/// beside another region, the sea or the map edge; standing water inside the land bounds the region
+/// without a rim).
+fn inland(w: usize, owner: &[i16], water: &[u8], wall: &[bool], r: i16, i: usize) -> bool {
+    if owner[i] != r || water[i] != DRY || wall[i] {
+        return false;
+    }
+    let (x, y, h) = (i % w, i / w, owner.len() / w);
+    if x == 0 || y == 0 || x + 1 == w || y + 1 == h {
+        return false;
+    }
+    [i - w - 1, i - w, i - w + 1, i - 1, i + 1, i + w - 1, i + w, i + w + 1]
+        .into_iter()
+        .all(|j| owner[j] == r || matches!(water[j], super::LAKE | super::RIVER))
+}
+
 /// The largest piece of region `r` that is dry, not a cliff, clear of `blocked`, and not on its
 /// rim (the tile pass closes every tile beside another region, the sea or the map edge; standing
 /// water inside the land bounds the region without a rim): what can hold doors, people and items.
 pub fn room_in(w: usize, owner: &[i16], water: &[u8], wall: &[bool], r: i16, blocked: &dyn Fn(usize) -> bool) -> usize {
     let n = owner.len();
-    let h = n / w;
-    let open = |i: usize| {
-        if owner[i] != r || water[i] != DRY || wall[i] || blocked(i) {
-            return false;
-        }
-        let (x, y) = (i % w, i / w);
-        if x == 0 || y == 0 || x + 1 == w || y + 1 == h {
-            return false;
-        }
-        [i - w - 1, i - w, i - w + 1, i - 1, i + 1, i + w - 1, i + w, i + w + 1]
-            .into_iter()
-            .all(|j| owner[j] == r || matches!(water[j], super::LAKE | super::RIVER))
-    };
+    let open = |i: usize| inland(w, owner, water, wall, r, i) && !blocked(i);
     let mut seen = vec![false; n];
     let mut best = 0;
     for start in 0..n {

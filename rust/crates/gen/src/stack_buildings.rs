@@ -135,7 +135,7 @@ pub(crate) fn place_building(
     // A castle's keep stands in its court, on the gate's axis with its back to the north wall: the
     // largest hall that leaves a way round it and room before its door.
     if built && is_keep(r, f) {
-        if let Some(c) = st.castle_of(r.idx).filter(|c| c.towered()) {
+        if let Some(c) = st.castle_of(r.idx) {
             let (cx0, cy0, cx1, cy1) = c.court();
             let (cx0, cy0, cx1, cy1) = ((c.x0 + cx0) as i64, (c.y0 + cy0) as i64, (c.x0 + cx1) as i64, (c.y0 + cy1) as i64);
             let x = (c.x0 + c.axis()) as i64;
