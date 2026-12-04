@@ -6,14 +6,17 @@
 use canon::serde_json::{json, Value};
 use pcore::types::{DimKind, ObjKind, World};
 
-/// The holes of a world that drop into an interior: (outdoor map, hole, interior map).
+/// The holes of a world that drop into an interior: (outdoor map, hole, interior map). (A cave whose
+/// region had no face for its mouth is dug as a hole too, but it is a way both down and up, not a
+/// drop: tests/cave_mouths.rs.)
 fn holes(w: &World) -> Vec<(usize, usize, usize)> {
     let mut out = Vec::new();
     for (di, d) in w.dims.iter().enumerate().filter(|(_, d)| d.kind != DimKind::Interior) {
         for (oi, o) in d.objects.iter().enumerate() {
             let free = o.style.as_deref().and_then(pcore::types::PlaceStyle::from_name).and_then(content::entrance).is_some_and(|e| e.free);
             let inside = o.to.as_ref().and_then(|to| w.dims.iter().position(|x| x.id == to.dim && x.kind == DimKind::Interior));
-            if let (ObjKind::Entrance, true, Some(ii)) = (o.kind, free, inside) {
+            let drop = o.edge_id.as_ref().and_then(|id| w.graph.edges.iter().find(|e| &e.id == id)).is_some_and(|e| e.one_way == Some(true));
+            if let (ObjKind::Entrance, true, Some(ii), true) = (o.kind, free, inside, drop) {
                 out.push((di, oi, ii));
             }
         }

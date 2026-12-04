@@ -390,12 +390,15 @@ fn realise_rooms(bp: &InteriorBP, seed: u32, logic: &RoomLogic, banned: &[Vec<Mo
     }
 
     // 4. the ways out: bottom middle of the entry room, and of every other room that has a mouth
-    let way_out = |b: &mut Build, ri: usize| -> Xy {
+    let way_out = |b: &mut Build, ri: usize, pedestal: bool| -> Xy {
         let r = rects[ri];
-        if bp.rise.is_some() {
-            // a grotto has no door: its way out is the pedestal in the middle of the hollow, under
-            // the hole, with clear floor all round it
-            let (x, y) = ((r.x0 + r.x1) >> 1, (r.y0 + r.y1 + 1) >> 1);
+        if pedestal {
+            // a grotto (or any place entered by a hole) has no door: its way out is the pedestal in
+            // the middle of the hollow, under the hole, with clear floor all round it. A room that is
+            // more than a grotto's hollow (a cave, a tunnel: its middle may hold a river or a motif)
+            // has it where its door would be, a tile in from the south wall, on the near bank.
+            let y = if bp.rise.is_some() { (r.y0 + r.y1 + 1) >> 1 } else { r.y1 - 1 };
+            let x = (r.x0 + r.x1) >> 1;
             for (dx, dy) in (-1..=1).flat_map(|dy| (-1..=1).map(move |dx| (dx, dy))) {
                 b.taken.insert((y + dy) * w + x + dx);
             }
@@ -417,10 +420,10 @@ fn realise_rooms(bp: &InteriorBP, seed: u32, logic: &RoomLogic, banned: &[Vec<Mo
         }
         Xy { x: x as f64, y: y as f64 }
     };
-    let exit = if truthy(bp.floor) { Xy { x: -1.0, y: -1.0 } } else { way_out(&mut b, bp.entry_room) };
+    let exit = if truthy(bp.floor) { Xy { x: -1.0, y: -1.0 } } else { way_out(&mut b, bp.entry_room, bp.rise.is_some() || bp.sunk.contains(&bp.entrance_edge)) };
     let mut exits: IndexMap<String, Xy> = IndexMap::new();
     for x in bp.exits.as_deref().unwrap_or(&[]) {
-        let at = way_out(&mut b, x.room);
+        let at = way_out(&mut b, x.room, bp.sunk.contains(&x.edge_id));
         exits.insert(x.edge_id.clone(), at);
     }
 

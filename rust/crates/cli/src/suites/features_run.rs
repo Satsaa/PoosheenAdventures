@@ -129,7 +129,8 @@ pub fn measure(w: &World) -> [f64; N] {
             let needed = if tunnels.is_empty() { HashSet::new() } else { gen::landscape::needed_tunnels(&w.seed, &w.settings) };
             count(&tunnels, |t| optional_tunnel(d, t, &needed))
         },
-        tunnels.iter().map(|x| count(&x.objects, |o| o.style.as_deref() == Some("exit"))).sum(),
+        // a tunnel's ways out: a door under a face of the land, or a pedestal under a hole
+        tunnels.iter().map(|x| count(&x.objects, |o| matches!(o.style.as_deref(), Some("exit" | "pedestal")))).sum(),
         sum_dims(w, |x| if x.kind == DimKind::Interior { x.ground.iter().filter(|&&g| content::is_stairs(g)).count() as f64
             + count(&x.objects, |o| x.is_room_floor() && !x.is_dungeon_floor() && o.style.as_deref() == Some("stairs-up")) } else { 0.0 }),
         under.map_or(0.0, |u| {

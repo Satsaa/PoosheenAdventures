@@ -71,7 +71,7 @@ impl Inner {
             ObjKind::Entrance if o.style.as_deref() == Some("room-door") => "Door".into(),
             ObjKind::Entrance if o.style.as_deref() == Some("stairs-up") => "Upstairs".into(),
             ObjKind::Entrance if o.style.as_deref() == Some("stairs-down") => "Downstairs".into(),
-            ObjKind::Entrance if o.style.as_deref() == Some("grotto") => "A hole: a drop, one way".into(),
+            ObjKind::Entrance if o.style.as_deref() == Some("grotto") => "A hole down into the ground".into(),
             ObjKind::Entrance if o.style.as_deref() == Some("pedestal") => "Rises back to the hole".into(),
             ObjKind::Entrance => o.style.clone().filter(|s| !s.is_empty()).unwrap_or_else(|| "entrance".into()),
             ObjKind::Chest if done => "opened".into(),

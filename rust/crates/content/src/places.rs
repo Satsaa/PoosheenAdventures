@@ -187,6 +187,15 @@ pub static ENTRANCES: &[(PlaceStyle, EntranceDef)] = &[
     (PlaceStyle::Pedestal, free(EntranceDef { light_z: 2.4, ..ent(6.5, [1.1, 1.04, 0.82], 0.0) })),
 ];
 
+/// The maps whose ground a grotto is dug into.
+pub const DUG_ON: &[pcore::types::DimKind] = &[pcore::types::DimKind::Overworld, pcore::types::DimKind::Underworld];
+
+/// A way into the ground (a cave mouth; any way in that is not a building, below or above the land)
+/// opens in a face of higher ground of its region. Where its region has none it is this instead: a
+/// hole down, left by a pedestal of light back up, as a grotto is. Never a clump of rock (or of
+/// stalagmites, or of pillars) heaped round a door on flat ground.
+pub const SUNK_ENTRANCE: PlaceStyle = PlaceStyle::Grotto;
+
 /// `ENTRANCES[style]`
 pub fn entrance(style: PlaceStyle) -> Option<&'static EntranceDef> {
     ENTRANCES.iter().find(|(k, _)| *k == style).map(|(_, d)| d)

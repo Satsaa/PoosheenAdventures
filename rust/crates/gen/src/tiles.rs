@@ -12,7 +12,7 @@ use canon::CV;
 use pcore::trace::trace;
 use pcore::types::{DimKind, DimPos, Dimension, Dir, LocId, LogicGraph, ObjKind, PlaceStyle};
 
-use crate::blueprint::{Ctx, HId};
+use crate::blueprint::{Ctx, HId, InteriorBP};
 use crate::encode_tiles::{features_cv, layers_cv, st_cv};
 use crate::interior_tiles::realise_interior_with;
 use crate::motifs::RoomLogic;
@@ -143,6 +143,21 @@ pub(crate) fn realise_placement(bp: &mut Blueprint, seed: u32, placement: u32, c
     let mut motifs: HashMap<LocId, MotifId> = HashMap::new();
     for ii in 0..bp.ctx.interiors.len() {
         let ib = &bp.ctx.interiors[ii];
+        // a place whose way in is a hole (no face of higher ground took its mouth) is left as a
+        // grotto is: by a pedestal of light under the hole, along the same way
+        let sunk: Vec<String> = std::iter::once(&ib.entrance_edge)
+            .chain(ib.exits.iter().flatten().map(|x| &x.edge_id))
+            .filter(|e| doors.get(*e).is_some_and(|door| layers.sts[door.st].dim.objects[door.obj].style.as_deref() == Some(content::SUNK_ENTRANCE.name())))
+            .filter(|_| ib.rise.is_none())
+            .cloned()
+            .collect();
+        let dug;
+        let ib = if sunk.is_empty() {
+            ib
+        } else {
+            dug = InteriorBP { sunk, ..ib.clone() };
+            &dug
+        };
         let mut it = realise_interior_with(ib, seed, &logic);
         for (room, m) in ib.rooms.iter().zip(&it.motifs) {
             if let Some(m) = m { motifs.insert(room.loc.clone(), *m); }
@@ -165,10 +180,11 @@ pub(crate) fn realise_placement(bp: &mut Blueprint, seed: u32, placement: u32, c
                 }
                 // a grotto is left by its pedestal, along an edge of its own: the hole only drops in
                 let rise = ib.rise.as_ref().filter(|_| k == 0);
-                let mut o = map_obj(format!("x.{edge_id}"), ObjKind::Entrance, 0, 0, if rise.is_some() { "Pedestal of light" } else { "Way out" });
+                let pedestal = rise.is_some() || ib.sunk.contains(&edge_id);
+                let mut o = map_obj(format!("x.{edge_id}"), ObjKind::Entrance, 0, 0, if pedestal { "Pedestal of light" } else { "Way out" });
                 (o.x, o.y) = (at.x, at.y);
-                o.style = Some(if rise.is_some() { PlaceStyle::Pedestal } else { PlaceStyle::Exit }.name().into());
-                o.dir = if rise.is_some() { None } else { Some(Dir::S) };
+                o.style = Some(if pedestal { PlaceStyle::Pedestal } else { PlaceStyle::Exit }.name().into());
+                o.dir = if pedestal { None } else { Some(Dir::S) };
                 o.edge_id = Some(rise.cloned().unwrap_or(edge_id));
                 o.to = Some(back);
                 it.dim.objects.push(o);

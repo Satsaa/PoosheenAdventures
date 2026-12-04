@@ -50,9 +50,12 @@ pub(crate) fn rim_mouth(st: &mut ST, r: usize) -> Option<(i64, i64, Dir)> {
 
 /// A cave mouth in a cliff that faces south. Region r's open ground at g has its own rim right behind
 /// it (g - w, at its own level), and behind that the face of higher ground: the rim tile becomes the
-/// mouth, a notch in the rim with the cave in the cliff at its back. The cliff must be terrain (not a
-/// built wall), straight for a tile either side (a corner is cut at 45 degrees) and deep enough for
-/// its whole face with ground above. Of those, the one furthest from what is already placed.
+/// mouth, a notch in the rim with the cave in the cliff at its back. Where no rim stands before a
+/// cliff, the mouth is open ground at the foot of a face of higher ground that rises straight behind
+/// it (a hill or a step of the land inside the region, or a higher region's cliff). The cliff must be
+/// terrain (not a built wall), straight for a tile either side (a corner is cut at 45 degrees) and
+/// deep enough for its whole face with ground above. Of those, the one furthest from what is
+/// already placed.
 pub(crate) fn cliff_mouth(st: &mut ST, r: usize, pts: &[Pt]) -> Option<Pt> {
     let (w, h) = (st.w as i64, st.h as i64);
     let mut best: Option<Pt> = None;
@@ -88,6 +91,38 @@ pub(crate) fn cliff_mouth(st: &mut ST, r: usize, pts: &[Pt]) -> Option<Pt> {
                 best_d = d;
                 best = Some((x, y - 1));
             }
+        }
+        // no rim before a cliff: the foot of a face, with the open ground before it to come by
+        if best.is_none() {
+            for &g in &st.interior[r] {
+                let g = g as i64;
+                let (x, y) = (g % w, g / w);
+                if y < 5 || y >= h - 2 || x < 2 || x >= w - 2 {
+                    continue;
+                }
+                let l = dim.elev[g as usize];
+                if !open(g) || !open(g + w) || !open(g - 1) || !open(g + 1) {
+                    continue;
+                }
+                if st.wall.as_ref().is_some_and(|face| face[g as usize] || face[(g + w) as usize]) {
+                    continue;
+                }
+                if !cliff(g - w, l) || !cliff(g - w - 1, l) || !cliff(g - w + 1, l) {
+                    continue;
+                }
+                let d = far_from(pts, x, y);
+                if d > best_d {
+                    best_d = d;
+                    best = Some((x, y));
+                }
+            }
+            let b = best?;
+            let m = (b.1 * w + b.0) as usize;
+            let wu = st.w;
+            for i in [m, m - 1, m + 1, m + wu] {
+                st.reserved[i] = 1;
+            }
+            return Some(b);
         }
     }
     let b = best?;
