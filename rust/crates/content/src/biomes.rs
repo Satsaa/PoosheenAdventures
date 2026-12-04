@@ -66,6 +66,10 @@ pub struct BiomeDef {
     /** its caves run with molten rock (where the world has lava) */
     #[canon(flag)]
     pub molten: bool,
+    /** how gloomy its dungeons and caves are: how likely one of them is dark inside, and how much
+     * of a dark dungeon is dark (0: never, a bright place; 1: as the "Dark passages" setting
+     * says; more: darker) */
+    pub gloom: f64,
 }
 
 /// TS `BiomeStyle`: the look part of a `BiomeDef` (the same entries: `STYLES` is `BIOME_DEFS`).
@@ -88,6 +92,7 @@ const BIOME: BiomeDef = BiomeDef {
     under: None,
     lava_share: None,
     molten: false,
+    gloom: 0.0,
 };
 
 use crate::items::ItemId::{BombBag, Bow, Flippers, Glove, Hookshot, Lantern, Sword};
@@ -122,6 +127,7 @@ pub static BIOME_DEFS: &[(BiomeId, BiomeDef)] = &[
             density: 0.08,
             pick: Some(BiomePick { elev: &[1.0, 2.0], color: "#3f8f52", likes: &[Sword, Lantern] }),
             under: Some(UnderBiome { id: Cavern, names: NameSet { stems: &["Taproot", "Toadstool", "Woodlouse", "Mossy", "Rootknot", "Mushroom", "Beetle"], forms: &["{} Cellars", "{} Hollows", "{} Tunnels", "{} Caves"], whole: &["Root Cellars"] }, color: "#6b5a48" }),
+            gloom: 0.8,
             ..BIOME
         },
     ),
@@ -137,6 +143,7 @@ pub static BIOME_DEFS: &[(BiomeId, BiomeDef)] = &[
             density: 0.05,
             pick: Some(BiomePick { elev: &[3.0, 4.0, 5.0, 6.0, 7.0], color: "#9a8f86", likes: &[Glove, BombBag, Hookshot] }),
             under: Some(UnderBiome { id: Crystal, names: NameSet { stems: &["Crystal", "Glitter", "Geode", "Amethyst", "Sparkle", "Prism", "Quartz", "Gemstone"], forms: &["{} Deeps", "{} Caverns", "{} Halls", "{} Vault"], whole: &[] }, color: "#7a6fc0" }),
+            gloom: 1.2,
             ..BIOME
         },
     ),
@@ -154,6 +161,7 @@ pub static BIOME_DEFS: &[(BiomeId, BiomeDef)] = &[
             pond: Some(T::WATER),
             pick: Some(BiomePick { elev: &[1.0], color: "#4a9fb8", likes: &[Flippers] }),
             under: Some(UnderBiome { id: Flooded, names: NameSet { stems: &["Drowned", "Dripping", "Soggy", "Puddlepaw", "Sunken", "Wetwhisker", "Mossdrip"], forms: &["{} Hollows", "{} Grotto", "{} Pools", "{} Sumps"], whole: &[] }, color: "#3d6f8a" }),
+            gloom: 0.8,
             ..BIOME
         },
     ),
@@ -169,6 +177,7 @@ pub static BIOME_DEFS: &[(BiomeId, BiomeDef)] = &[
             density: 0.035,
             pick: Some(BiomePick { elev: &[1.0, 2.0], color: "#d9b96a", likes: &[BombBag, Glove] }),
             under: Some(UnderBiome { id: Magma, names: NameSet { stems: &["Ember", "Smoulder", "Hotpaw", "Ashen", "Glowcoal", "Toasty", "Kindle"], forms: &["{} Tunnels", "{} Warrens", "{} Vents", "{} Furnace"], whole: &[] }, color: "#b4543a" }),
+            gloom: 1.2,
             ..BIOME
         },
     ),
@@ -184,6 +193,7 @@ pub static BIOME_DEFS: &[(BiomeId, BiomeDef)] = &[
             density: 0.045,
             pick: Some(BiomePick { elev: &[2.0, 3.0, 4.0, 5.0, 6.0], color: "#cfe3ee", likes: &[Hookshot, Bow] }),
             under: Some(UnderBiome { id: Crystal, names: NameSet { stems: &["Glacier", "Frostbite", "Rime", "Hoarfrost", "Shiverstone", "Snowglobe", "Icecap"], forms: &["{} Vault", "{} Caverns", "{} Halls", "{} Deeps"], whole: &[] }, color: "#7a6fc0" }),
+            gloom: 0.5,
             ..BIOME
         },
     ),
@@ -199,6 +209,7 @@ pub static BIOME_DEFS: &[(BiomeId, BiomeDef)] = &[
             density: 0.045,
             pick: Some(BiomePick { elev: &[2.0, 3.0, 4.0], color: "#b8694a", likes: &[Hookshot, BombBag, Bow] }),
             under: Some(UnderBiome { id: Magma, names: NameSet { stems: &["Cinder", "Brimstone", "Scorch", "Sulphur", "Charpaw", "Firetail", "Blaze"], forms: &["{} Warrens", "{} Pits", "{} Tunnels", "{} Vents"], whole: &[] }, color: "#b4543a" }),
+            gloom: 1.0,
             ..BIOME
         },
     ),
@@ -221,15 +232,15 @@ pub static BIOME_DEFS: &[(BiomeId, BiomeDef)] = &[
     // the underworld
     (
         BiomeId::Cavern,
-        BiomeDef { dungeons: &["{} Catacomb", "{} Burrow Temple", "{} Deep Halls", "{} Old Mine"], ground: T::CAVE, rim: &[], rim_ground: Some(T::CAVEWALL), solid: &[D::STALAG], soft: &[D::MUSHROOM], density: 0.04, lava_share: Some(0.012), ..BIOME },
+        BiomeDef { dungeons: &["{} Catacomb", "{} Burrow Temple", "{} Deep Halls", "{} Old Mine"], ground: T::CAVE, rim: &[], rim_ground: Some(T::CAVEWALL), solid: &[D::STALAG], soft: &[D::MUSHROOM], density: 0.04, lava_share: Some(0.012), gloom: 2.5, ..BIOME },
     ),
     (
         BiomeId::Flooded,
-        BiomeDef { dungeons: &["{} Sunken Halls", "{} Drowned Temple", "{} Water Vault", "{} Echo Shrine"], ground: T::CAVE, rim: &[], rim_ground: Some(T::CAVEWALL), solid: &[D::STALAG], soft: &[D::MUSHROOM], density: 0.02, pond: Some(T::WATER), ..BIOME },
+        BiomeDef { dungeons: &["{} Sunken Halls", "{} Drowned Temple", "{} Water Vault", "{} Echo Shrine"], ground: T::CAVE, rim: &[], rim_ground: Some(T::CAVEWALL), solid: &[D::STALAG], soft: &[D::MUSHROOM], density: 0.02, pond: Some(T::WATER), gloom: 2.0, ..BIOME },
     ),
     (
         BiomeId::Crystal,
-        BiomeDef { dungeons: &["{} Crystal Halls", "{} Geode Temple", "{} Glimmer Vault", "{} Prism Shrine"], ground: T::CAVE, rim: &[], rim_ground: Some(T::CAVEWALL), solid: &[D::CRYSTAL, D::STALAG], soft: &[], density: 0.05, lava_share: Some(0.006), ..BIOME },
+        BiomeDef { dungeons: &["{} Crystal Halls", "{} Geode Temple", "{} Glimmer Vault", "{} Prism Shrine"], ground: T::CAVE, rim: &[], rim_ground: Some(T::CAVEWALL), solid: &[D::CRYSTAL, D::STALAG], soft: &[], density: 0.05, lava_share: Some(0.006), gloom: 0.6, ..BIOME },
     ),
     (
         BiomeId::Magma,
@@ -244,6 +255,7 @@ pub static BIOME_DEFS: &[(BiomeId, BiomeDef)] = &[
             pond: Some(T::LAVA),
             lava_share: Some(0.07),
             molten: true,
+            gloom: 0.3,
             ..BIOME
         },
     ),
@@ -260,6 +272,7 @@ pub static BIOME_DEFS: &[(BiomeId, BiomeDef)] = &[
             soft: &[D::TUFT],
             density: 0.01,
             under: Some(UnderBiome { id: Cavern, names: NameSet { stems: &["Royal", "Old Crown", "Throne", "Knightly", "Banner", "Dungeon"], forms: &["{} Catacombs", "{} Cellars", "{} Vaults", "{} Crypts"], whole: &["Castle Catacombs"] }, color: "#6b5a48" }),
+            gloom: 1.5,
             ..BIOME
         },
     ),

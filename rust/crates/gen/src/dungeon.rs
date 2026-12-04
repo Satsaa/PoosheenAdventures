@@ -4,14 +4,14 @@
 
 use pcore::types::PlaceStyle;
 use indexmap::{IndexMap, IndexSet};
-use content::{fight, gate_for, is_passage, ItemId, ENEMIES, GATES, WEAPONS};
+use content::{fight, gate_for, is_passage, GateSpec, ItemId, ENEMIES, GATES, WEAPONS};
 use pcore::req::NONE;
 use pcore::rng::{child_seed, Rng};
 use pcore::types::{CheckKind, GateKind, HKind, HMeta, ItemDef, ItemKey, ItemKind, LocId, ObjKind, Req};
 use std::collections::{HashMap, HashSet};
 
 use crate::blueprint::{hnode, meta_dim, Ctx, DoorBP, EdgeExtra, HId, IId, InteriorBP, ObjTpl, PId, Payload, PayloadKind, RoomBP, StairBP};
-use crate::lockgraph::{build_lock_graph, LockGraphInput};
+use crate::lockgraph::{build_lock_graph, LockGraphInput, LockGraphOutput};
 use crate::slots::{rank_rooms, RoomRules, SlotFill};
 use crate::spatial::{grow_blob, neighbours};
 
@@ -47,7 +47,8 @@ struct Where {
     c: usize,
 }
 
-pub fn build_dungeon(ctx: &mut Ctx, id: &str, name: &str, seed: u32, payload: PId) -> PlaceResult {
+/// `gloom`: how gloomy the dungeon's biome is (`content::BiomeDef::gloom`).
+pub fn build_dungeon(ctx: &mut Ctx, id: &str, name: &str, seed: u32, payload: PId, gloom: f64) -> PlaceResult {
     let mut rng = Rng::new(seed);
     let pdata = ctx.payloads[payload].data.clone().unwrap();
     let scope = pdata.scope.clone().unwrap();
@@ -132,7 +133,9 @@ pub fn build_dungeon(ctx: &mut Ctx, id: &str, name: &str, seed: u32, payload: PI
     let mut inp = LockGraphInput::new(nodes, rid(0, entry_cell), candidates, caps.clone(), payloads, 0, 0.65);
     inp.lock_scope = Some(scope.clone());
     inp.depth_bias = Some(1.6);
-    inp.no_gate = if s.time_doors { None } else { Some([ItemId::Sundial.key()].into_iter().collect()) };
+    // (a light locks no way of a dungeon: a dungeon is dark by its theme, as one wing, see `dark_wing`)
+    let lights = GATES.iter().filter(|(_, g)| is_passage(g.gate)).map(|(it, _)| it.key());
+    inp.no_gate = Some(lights.chain((!s.time_doors).then(|| ItemId::Sundial.key())).collect());
     let mut lg = build_lock_graph(&mut rng, &inp, &mut ctx.payloads);
 
     // some open doorways are sealed until the room behind them is cleared: a lock made of enemies
@@ -150,24 +153,6 @@ pub fn build_dungeon(ctx: &mut Ctx, id: &str, name: &str, seed: u32, payload: PI
         le.label = "Sealed until the room is cleared".into();
         sealed.insert(le.a.clone()); // the fight is on the near side of the door
     }
-    // dark passages: some open ways lead, once the light is owned, into a pitch-dark room. The
-    // room is the gate (it is dark, its doorways are plain doorways), so a dark room holds no boss
-    // and is never the way back to the entrance.
-    let mut dark_rng = Rng::new(child_seed(seed, "dark"));
-    for le in lg.edges.iter_mut() {
-        if le.gate != GateKind::Open || le.lock.is_some() || !dark_rng.chance(s.dark_passages) {
-            continue;
-        }
-        let boss = lg.assign.get(&le.b).is_some_and(|g| g.iter().any(|&g| ctx.payloads[g].kind == PayloadKind::Boss));
-        let owned = |it: &ItemId| caps.iter().chain(lg.caps_at.get(&le.b).into_iter().flatten()).any(|o| *o == *it);
-        let Some((_, spec)) = GATES.iter().find(|(it, g)| is_passage(g.gate) && owned(it)) else { continue };
-        if boss || sealed.contains(&le.b) {
-            continue;
-        }
-        le.gate = spec.gate;
-        le.req = spec.req.clone();
-        le.label = spec.label.clone();
-    }
     // dead ends: a room that holds nothing and leads nowhere is filled, or pruned (never built).
     // Only rooms behind open doors are pruned, so every lock and seal keeps the room it guards.
     // (`dungeon_rooms` is the size of the grown grid blob; what is built is what is left.)
@@ -177,13 +162,21 @@ pub fn build_dungeon(ctx: &mut Ctx, id: &str, name: &str, seed: u32, payload: PI
         rank_rooms(&mut Rng::new(child_seed(seed, "slots")), id, &lg, &held, &rules)
     };
     let pruned: HashSet<String> = ranked.iter().filter(|x| x.fill == SlotFill::Pruned).map(|x| x.node.clone()).collect();
-    // the room behind a passage gate is the dark passage, lit by what opens the gate
-    let dark: HashMap<String, Req> = lg.edges.iter().filter(|e| is_passage(e.gate)).map(|e| (e.b.clone(), e.req.clone())).collect();
     let fill_of: HashMap<String, SlotFill> = ranked.iter().map(|x| (x.node.clone(), x.fill)).collect();
     ctx.slots.extend(ranked);
     lg.order.retain(|r| !pruned.contains(r));
     lg.edges.retain(|e| !pruned.contains(&e.b));
     lg.unused.retain(|(a, b)| !pruned.contains(a) && !pruned.contains(b));
+    // dark passages: a gloomy dungeon has a dark wing of the rooms that are built (see `dark_wing`).
+    // Its mouth is the passage gate; every room of it is dark, lit by what opens that gate.
+    let mut dark: HashMap<String, Req> = HashMap::new();
+    if let Some(wing) = dark_wing(ctx, &mut Rng::new(child_seed(seed, "dark")), &lg, &caps, &sealed, s.dark_passages, gloom) {
+        let le = &mut lg.edges[wing.mouth];
+        le.gate = wing.light.gate;
+        le.req = wing.light.req.clone();
+        le.label = wing.light.label.clone();
+        dark = wing.rooms.into_iter().map(|r| (r, wing.light.req.clone())).collect();
+    }
     // a floor all of whose rooms were pruned is not built (they are the deepest: a floor is only
     // reached through the one before it)
     let nf = lg.order.iter().map(|r| where_[r].f + 1).max().unwrap_or(1);
@@ -224,7 +217,7 @@ pub fn build_dungeon(ctx: &mut Ctx, id: &str, name: &str, seed: u32, payload: PI
         let got: Vec<PId> = lg.assign.get(r).unwrap().clone();
         let is_boss = got.iter().any(|&g| ctx.payloads[g].kind == PayloadKind::Boss);
         // only a room that is something has a name: the way in, the boss's lair, the room that holds
-        // the dungeon's treasure, a dark passage. The rest are rooms of the dungeon, on their floor.
+        // the dungeon's treasure. The rest (a dark room too) are rooms of the dungeon, on their floor.
         let treasure = tool.as_ref().is_some_and(|t| got.iter().any(|&g| ctx.payloads[g].provides.contains(t)));
         let rname = if i == 0 {
             "Entrance hall"
@@ -232,8 +225,6 @@ pub fn build_dungeon(ctx: &mut Ctx, id: &str, name: &str, seed: u32, payload: PI
             "Boss lair"
         } else if treasure {
             "Treasure vault"
-        } else if dark.contains_key(r) {
-            "Dark passage"
         } else {
             ""
         };
@@ -364,6 +355,55 @@ pub fn build_dungeon(ctx: &mut Ctx, id: &str, name: &str, seed: u32, payload: PI
     let first = ctx.interiors.len();
     ctx.interiors.extend(floors);
     PlaceResult { interior: first, node, entry_loc }
+}
+
+/// A dungeon's dark wing: the way in that is its mouth (a passage gate, by index into the lock
+/// graph's edges), the light that opens it, and the rooms of the wing, all of them dark.
+struct DarkWing {
+    mouth: usize,
+    light: &'static GateSpec,
+    rooms: Vec<String>,
+}
+
+/// The dark wing of a dungeon, if it has one. Darkness is the dungeon's theme before it is a
+/// room's: the setting times the gloom of its biome is the chance that the dungeon has a wing at
+/// all, and a gloomier dungeon has a bigger wing. The wing is one connected stretch of rooms: its
+/// mouth is an open way into a room where the light is owned, and it grows on from the rooms in
+/// it through the ways deeper in (whatever their own gates), so every dark room but the first is
+/// entered from another dark room, and none is reached before the light. A dark room is the gate
+/// (it is dark, its doorways are plain doorways), so it holds no boss and is never the way back to
+/// the entrance.
+fn dark_wing(ctx: &Ctx, rng: &mut Rng, lg: &LockGraphOutput, caps: &[ItemKey], sealed: &HashSet<String>, setting: f64, gloom: f64) -> Option<DarkWing> {
+    let chance = setting * gloom;
+    if chance <= 0.0 || !rng.chance(chance.min(1.0)) {
+        return None;
+    }
+    let boss = |r: &str| lg.assign.get(r).is_some_and(|g| g.iter().any(|&g| ctx.payloads[g].kind == PayloadKind::Boss));
+    let light_at = |r: &str| {
+        let owned = |it: &ItemId| caps.iter().chain(lg.caps_at.get(r).into_iter().flatten()).any(|o| *o == *it);
+        GATES.iter().find(|(it, g)| is_passage(g.gate) && owned(it)).map(|(_, g)| g)
+    };
+    // (the ways on from a room of the wing)
+    let on_from = |r: &str| -> Vec<usize> { (0..lg.edges.len()).filter(|&k| lg.edges[k].a == r && !boss(&lg.edges[k].b)).collect() };
+    let mouths: Vec<usize> = (0..lg.edges.len())
+        .filter(|&k| {
+            let le = &lg.edges[k];
+            le.gate == GateKind::Open && le.lock.is_none() && !boss(&le.b) && !sealed.contains(&le.b) && light_at(&le.b).is_some()
+        })
+        .collect();
+    // (a mouth the wing can grow from, where there is one)
+    let roomy: Vec<usize> = mouths.iter().copied().filter(|&k| !on_from(&lg.edges[k].b).is_empty()).collect();
+    let &mouth = rng.pick_opt(if roomy.is_empty() { &mouths } else { &roomy })?;
+    let share = (0.12 + 0.12 * gloom.min(3.0)) * (0.75 + 0.5 * rng.next());
+    let size = ((lg.order.len() as f64 * share).round() as usize).max(2);
+    let mut rooms = vec![lg.edges[mouth].b.clone()];
+    let mut front = on_from(&rooms[0]);
+    while rooms.len() < size && !front.is_empty() {
+        let k = front.swap_remove(rng.range(0, front.len() as i32 - 1) as usize);
+        rooms.push(lg.edges[k].b.clone());
+        front.extend(on_from(&lg.edges[k].b));
+    }
+    Some(DarkWing { mouth, light: light_at(&rooms[0]).unwrap(), rooms })
 }
 
 /// `s.charAt(0).toLowerCase() + s.slice(1)`

@@ -34,9 +34,9 @@ pub fn realise(ctx: &mut Ctx, rng: &mut Rng, region: RegionId, p: PId, on_portal
             let scope = pl.data.as_ref().unwrap().scope.clone().unwrap();
             // named after the tool inside (or, holding none, its region), in a form of its region's biome
             let tool = pl.data.as_ref().and_then(|d| d.tool.clone()).flatten();
-            let forms = biome(ctx.region(region).biome).expect("a region of a biome").dungeons;
-            let name = name_after(ctx, region, tool.as_deref(), &format!("dungeon.{rid}.{scope}"), forms);
-            let d = build_dungeon(ctx, &format!("{rid}.{scope}"), &name, child_seed(rseed, &pl.id), p);
+            let theme = biome(ctx.region(region).biome).expect("a region of a biome");
+            let name = name_after(ctx, region, tool.as_deref(), &format!("dungeon.{rid}.{scope}"), theme.dungeons);
+            let d = build_dungeon(ctx, &format!("{rid}.{scope}"), &name, child_seed(rseed, &pl.id), p, theme.gloom);
             ctx.node_mut(d.node).entry_caps = caps;
             if molten(ctx, region) {
                 let group = ctx.interiors[d.interior].id.clone();
@@ -129,7 +129,9 @@ pub fn place_item(ctx: &mut Ctx, rng: &mut Rng, region: RegionId, item: impl AsR
     let (rid, rh) = (r.id.clone(), r.hnode);
     let rseed = ctx.node(rh).seed;
     if roll < 0.34 {
-        let light = lights.first().filter(|_| forced_light || rng.chance(0.4)).and_then(|l| gate(l));
+        // (a cave is dark as its biome is gloomy, unless only its light can open it)
+        let gloom = biome(r.biome).map_or(0.0, |b| b.gloom);
+        let light = lights.first().filter(|_| forced_light || rng.chance((0.4 * gloom).min(0.9))).and_then(|l| gate(l));
         let dark = light.is_some();
         let id = format!("{rid}.{}", ctx.uid("cave"));
         // a river can run through a place too: the cave's treasure then sits on the far bank
