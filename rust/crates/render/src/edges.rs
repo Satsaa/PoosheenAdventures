@@ -7,10 +7,9 @@
 
 use crate::compose::{InstBuf, Layout, TileRect, P};
 use crate::flat_material::phase;
-use bake::drops::{pit_key, pit_side_key, PitSide, CLOUD_BILLOW, CLOUD_EDGE, CLOUD_RIM, PIT_LIP, PIT_ROWS};
-use shape::cloud_body::TONES;
+use bake::drops::{cloud_billow_key, cloud_rim_key, pit_key, pit_side_key, PitSide, CLOUD_EDGE, PIT_LIP, PIT_ROWS};
 use bake::Frame;
-use content::{is_drop, pieces, rule, tile, Piece, Rule, TileIs};
+use content::{is_drop, pieces, rule, tile, Piece, Rule, TileIs, Underside};
 use indexmap::IndexMap;
 use pcore::types::Dimension;
 use shape::cloud_edge::blob;
@@ -22,7 +21,7 @@ pub fn piece_keys(piece: Piece, g: u8) -> Vec<String> {
         Piece::WallFace => vec![face],
         Piece::StairFace => bake::index::stair_grounds().into_iter().flat_map(|f| std::iter::once(format!("stairs:{f}")).chain((0..8).map(move |k| format!("stairs-end:{f}:{}:{}", k / 2, k % 2)))).collect(),
         Piece::Rims => (0..4).flat_map(|c| [format!("w:{g}:oc{c}"), format!("w:{g}:ic{c}")]).collect(),
-        Piece::CloudEdge => vec![CLOUD_EDGE.into(), CLOUD_RIM.into()],
+        Piece::CloudEdge => [CLOUD_EDGE.into(), cloud_rim_key(g)].into_iter().chain(tile(g).underside.map(|_| cloud_billow_key(g))).collect(),
         Piece::PitFace => vec![pit_key(g), pit_side_key(g)],
         Piece::Doorway => tile(g).doorway.map_or_else(Vec::new, bake::doorway::keys),
     }
@@ -46,6 +45,11 @@ pub fn drop_mask(ground_at: impl Fn(i64, i64) -> Option<u8>, x: i64, y: i64) -> 
 /// Does ground `g` end over open sky in the cloud's fringe?
 pub fn clouded(g: u8) -> bool {
     tile(g).edges.void == pieces(Piece::CloudEdge)
+}
+
+/// The grounds that hang a body below them where they end over open sky, each with its body.
+pub fn bodies() -> impl Iterator<Item = (u8, &'static Underside)> {
+    content::GROUND_IDS.iter().filter(|&&g| clouded(g)).filter_map(|&g| tile(g).underside.as_ref().map(|u| (g, u)))
 }
 
 /// Draws what lies over a drop, beside the ground that ends there.
@@ -85,21 +89,30 @@ impl<'a> Drops<'a> {
             let f = frames[phase(x, y, seed, frames.len())];
             inst.push(px, py, P, P, f.x, f.y, m.x, m.y, l / P, xf, yf, 0.0, 1.0, 1.0, 1.0, 1.0);
         }
-        if let Some(f) = self.frame(CLOUD_RIM, b) {
+        if let Some(f) = self.frame(&cloud_rim_key(g), b) {
             inst.push(px, py, P, P, f.x, f.y, -1.0, 0.0, l / P, xf, yf, 0.0, 1.0, 1.0, 1.0, 1.0);
         }
     }
 
-    /// The cloud's body hanging over open tile (x, y) at screen (px, py): this tile's part of every
-    /// billow that reaches it (`shape::cloud_body::over`), each at the lift of the cloud it hangs from.
-    /// Drawn before the tile's fringe, which bulges out over the top of it.
+    /// The body hanging over open tile (x, y) at screen (px, py) from the ground that ends over the
+    /// sky above it (`content::Underside`, each ground's own): this tile's part of every billow that
+    /// reaches it (`shape::cloud_body::over`), each at the lift of the tile it hangs from. Drawn
+    /// before the tile's fringe, which bulges out over the top of it.
     pub fn cloud_body(&self, inst: &mut InstBuf, ground_at: impl Fn(i64, i64) -> Option<u8>, lift_at: impl Fn(i64, i64) -> f64, x: i64, y: i64, px: f64, py: f64) {
-        let cloud = |cx: i64, cy: i64| ground_at(cx, cy).is_some_and(clouded);
+        for (g, body) in bodies() {
+            self.body_of(inst, g, body, &ground_at, &lift_at, x, y, px, py);
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn body_of(&self, inst: &mut InstBuf, g: u8, body: &Underside, ground_at: &impl Fn(i64, i64) -> Option<u8>, lift_at: &impl Fn(i64, i64) -> f64, x: i64, y: i64, px: f64, py: f64) {
+        let cloud = |cx: i64, cy: i64| ground_at(cx, cy) == Some(g);
         let (x0, y0) = (x as f64 * P, y as f64 * P);
-        for b in shape::cloud_body::over(&cloud, x, y) {
-            let Some(f) = self.frame(CLOUD_BILLOW, b.r * TONES + b.tone) else { continue };
+        let key = cloud_billow_key(g);
+        for b in shape::cloud_body::over(body, &cloud, x, y) {
+            let Some(f) = self.frame(&key, b.frame(body)) else { continue };
             // the billow's square, and the part of it on this tile
-            let (s, h) = (b.size(), b.size() / 2.0);
+            let (s, h) = (b.size(body), b.size(body) / 2.0);
             let (bx, by) = (b.x - h, b.y - h);
             let (ax0, ay0) = (bx.max(x0), by.max(y0));
             let (ax1, ay1) = ((bx + s).min(x0 + P), (by + s).min(y0 + P));
@@ -315,6 +328,27 @@ mod tests {
         // the sky beside it: the fringe, through the cloud edge masks
         for (x, y) in [(0, 1), (2, 0), (4, 2), (2, 3), (0, 0)] {
             assert!(owned(&d, &lay, x, y).iter().any(|&(_, _, mx)| mx >= 0.0 && atlas[CLOUD_EDGE].iter().any(|f| f.x as f32 == mx)), "fringe at ({x}, {y})");
+        }
+    }
+
+    #[test]
+    fn a_cloud_hangs_its_body_below_it_and_never_on_itself() {
+        let atlas = bake::bake_atlas(1.0).frames;
+        let (d, lay) = map(DimKind::Sky, &["~~~~~", "~ccc~", "~ccc~", "~~~~~", "~~~~~", "~~~~~", "~~~~~"]);
+        let billows = &atlas[&cloud_billow_key(T::CLOUD)];
+        // (a billow's instance reads a part of its frame)
+        let body = |x: usize, y: usize| owned(&d, &lay, x, y).iter().filter(|&&(sx, sy, _)| billows.iter().any(|f| f64::from(sx) >= f.x && f64::from(sy) >= f.y && f64::from(sx) < f.x + f.w && f64::from(sy) < f.y + f.h)).count();
+        // as deep as its entry's body reaches, on the open tiles below it, and no deeper
+        let (_, u) = bodies().find(|&(g, _)| g == T::CLOUD).expect("the cloud has a body");
+        let reach = shape::cloud_body::reach(u) as usize;
+        assert!(reach >= 2, "the body is more than a tile deep");
+        for dy in 1..=reach {
+            assert!(body(2, 2 + dy) > 0, "body {dy} below the cloud");
+        }
+        assert_eq!(body(2, 3 + reach), 0);
+        // nothing of it on the cloud, nor above it
+        for (x, y) in [(1, 1), (2, 1), (3, 1), (1, 2), (2, 2), (3, 2), (2, 0)] {
+            assert_eq!(body(x, y), 0, "no body at ({x}, {y})");
         }
     }
 

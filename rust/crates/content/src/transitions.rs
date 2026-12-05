@@ -24,6 +24,12 @@
 /// ground's own tile; what the boundary shows lies off it. (Checked by `cli test edges`.)
 pub const WHOLE_TILE: &str = "a tile of ground is drawn whole: what its boundary shows lies outside it";
 
+/// The rule every drop below ground keeps: where ground ends over a drop that lies below it on the
+/// screen, what the ground falls away in (its face going down, the body hanging under it) is drawn on
+/// the drop along the whole of that edge, so the ground is seen to have depth under it. (Checked by
+/// `cli test edges`.)
+pub const FACE_BELOW: &str = "ground over a drop below it shows what it falls away in along that whole edge";
+
 use canon::Canon;
 use pcore::types::DimKind;
 
@@ -281,6 +287,44 @@ impl Treatment {
         }
     }
 }
+
+/// A tier of the body under ground that ends over open sky ([`Underside`]): a row of round billows
+/// hanging along every side of the ground that faces down the screen.
+#[derive(Canon, Clone, Copy, Debug, PartialEq)]
+pub struct Tier {
+    /// how far below the side the centres of its billows hang (px)
+    pub drop: f64,
+    /// how much a billow's drop varies, either way (px)
+    pub vary: f64,
+    /// the radii (px) a billow of it can have (at most 12: a billow reaches less than a tile sideways)
+    pub radii: &'static [f64],
+    /// its colours: the crown of a billow, its body and its foot
+    pub tones: [&'static str; 3],
+    /// how much of a billow is there at its foot: 1 all of it; less and it thins out toward the foot
+    /// (to that share of its texels), into the sky below it
+    pub foot: f64,
+}
+
+/// The body hanging under ground that ends over open sky (`Piece::CloudEdge`), seen below every side
+/// of it that faces down the screen: tiers of billows from just under the ground (the first) down to
+/// where it is lost in the sky (the last). All of it is drawn on the open tiles below the ground,
+/// never on the ground's own ([`WHOLE_TILE`]). The geometry is `shape::cloud_body`'s; the sheet bakes
+/// a billow per tier and radius (`cloud-billow:<g>`).
+#[derive(Canon, Clone, Copy, Debug, PartialEq)]
+pub struct Underside {
+    pub tiers: &'static [Tier],
+}
+
+/// The body of cloud land: thick billows under the edge, in the shade of the land over them, bluer,
+/// darker and smaller the deeper, the last of them thinning out into the sky.
+pub(crate) const CLOUD_BODY: Underside = Underside {
+    tiers: &[
+        Tier { drop: 3.0, vary: 1.5, radii: &[9.0, 10.0, 11.0], tones: ["#dfe6fa", "#c4cfee", "#a5b3df"], foot: 1.0 },
+        Tier { drop: 12.0, vary: 2.5, radii: &[8.0, 9.0, 11.0], tones: ["#bcc8ec", "#9fafde", "#8395cf"], foot: 1.0 },
+        Tier { drop: 22.0, vary: 3.0, radii: &[7.0, 8.0, 10.0], tones: ["#98a9dc", "#7f93cf", "#6a80c3"], foot: 0.7 },
+        Tier { drop: 32.0, vary: 4.0, radii: &[5.0, 6.0, 8.0], tones: ["#7a90d0", "#6880c6", "#5b75c0"], foot: 0.25 },
+    ],
+};
 
 /// How a ground's boundaries are drawn from its side, per relation (the map's edge is the map's:
 /// [`map_edge`]).

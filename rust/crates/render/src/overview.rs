@@ -51,9 +51,10 @@ pub struct Overview {
 
 /// The cloud at map point (x, y) of open sky (tiles; `step` tiles an overview px) for cloud of colour
 /// `c`: its soft fringe (the cloud's own colour, its rim lit where it faces up or to the side and in
-/// shade where it faces down) over the billows of its body hanging below it (`shape::cloud_body`,
-/// as the composer draws them), with how far below the ground's lift it is (tiles). None: sky.
-fn cloud_px<F: Fn(i64, i64) -> bool>(soft: &shape::cloud_edge::Soft<F>, x: f64, y: f64, step: f64, c: Rgb) -> Option<(Rgb, f64)> {
+/// shade where it faces down) over the billows of the body its ground hangs below it (`body`:
+/// `shape::cloud_body`, as the composer draws them, in their tiers' own colours), with how far below
+/// the ground's lift it is (tiles). None: sky.
+fn cloud_px<F: Fn(i64, i64) -> bool>(soft: &shape::cloud_edge::Soft<F>, x: f64, y: f64, step: f64, c: Rgb, body: Option<&content::Underside>) -> Option<(Rgb, f64)> {
     let shade = |k: f64| c.map(|v| (v * k).min(255.));
     if let Some(up) = soft.rim(x, y, step) {
         return Some((shade(if up { 1.14 } else { 0.82 }), 0.));
@@ -61,7 +62,8 @@ fn cloud_px<F: Fn(i64, i64) -> bool>(soft: &shape::cloud_edge::Soft<F>, x: f64, 
     if soft.inside(x, y) {
         return Some((c, 0.));
     }
-    shape::cloud_body::at(&soft.ground, x * 16., y * 16.).map(|(k, _)| (shade(k * 0.86), -0.3))
+    let body = body?;
+    shape::cloud_body::at(body, &soft.ground, x * 16., y * 16.).map(|(t, px)| (bake::sheet::hex_to_rgb(body.tiers[t].tones[px.tone]), -0.2 - 0.25 * t as f64))
 }
 
 pub fn overview_px(w: f64, h: f64, max_tex: f64) -> f64 {
@@ -165,6 +167,8 @@ pub fn build_overview(dim: &Dimension, lift: &[f32], top_t: f64, extra_t: f64, o
     // fringe lies over the open sky beside it, and a cloud tile is drawn whole
     let soft = shape::cloud_edge::Soft { ground: |xx: i64, yy: i64| ground_at(xx, yy).is_some_and(clouded) };
     let step = 1. / opx;
+    // how far below a cloud (tiles) the deepest body hangs
+    let body_reach = crate::edges::bodies().map(|(_, u)| shape::cloud_body::reach(u)).max().unwrap_or(1);
     // the props wider than their tile, drawn over the terrain once it is all down
     let mut columns: Vec<(usize, usize, &content::PropDef, Rgb, f64, Option<Rgb>)> = Vec::new();
     for y in 0..h {
@@ -178,14 +182,14 @@ pub fn build_overview(dim: &Dimension, lift: &[f32], top_t: f64, extra_t: f64, o
                 // cloud's body hangs into it
                 let (xi, yi) = (x as i64, y as i64);
                 let near = shape::boundary::N8.iter().map(|&(dx, dy)| (xi + i64::from(dx), yi + i64::from(dy)));
-                let above = (-1..=1).map(|dx| (xi + dx, yi - 2));
+                let above = (2..=body_reach).flat_map(|dy| (-1..=1).map(move |dx| (xi + dx, yi - dy)));
                 let by = near.chain(above).find(|&(xx, yy)| ground_at(xx, yy).is_some_and(clouded));
                 if let Some((xx, yy)) = by {
                     let (cg, cl) = (ground[yy as usize * w + xx as usize], f64::from(lift[yy as usize * w + xx as usize]));
                     for py in 0..on {
                         for px in 0..on {
                             let (mx, my) = (xf + (px as f64 + 0.5) * step, yf + (py as f64 + 0.5) * step);
-                            if let Some(c) = cloud_px(&soft, mx, my, step, col.ground(cg)) {
+                            if let Some(c) = cloud_px(&soft, mx, my, step, col.ground(cg), tile(cg).underside.as_ref()) {
                                 put(xf * opx + px as f64, oy0 + py as f64, c.0, cl + c.1, None, col.mat(cg), x, y, None);
                             }
                         }

@@ -129,6 +129,65 @@ pub fn undrawn_px(dim: &Dimension, lay: &Layout, sheet: &AssetSheet, st: &Static
     (0..n).map(|i| if check[i] { cover[i * 16..][..16].iter().map(|r| 16 - r.count_ones()).sum() } else { 0 }).collect()
 }
 
+/// `content::FACE_BELOW`: for each drop tile with ground on its north side that ends over a drop in a
+/// piece set (its entry's `edges.void`; not a tile the landform art draws), that ground and how many
+/// px of the drop tile's top row, the edge the ground ends in, are left undrawn by the pieces of that
+/// set the drop tile owns (a texel that is not cut out, through its mask if it has one, as SPRITE_FS
+/// keeps it). None for any other tile.
+pub fn unfaced_px(dim: &Dimension, lay: &Layout, sheet: &AssetSheet, st: &StaticOut, art: &ArtMask) -> Vec<Option<(u8, u32)>> {
+    let n = dim.w * dim.h;
+    let above: Vec<Option<(u8, Piece)>> = (0..n)
+        .map(|i| {
+            if i < dim.w || !content::is_drop(dim.ground[i]) || art.at(i - dim.w) != ArtDrawn::All {
+                return None;
+            }
+            let g = dim.ground[i - dim.w];
+            match content::tile(g).edges.void {
+                Treatment::Pieces { piece } if !content::is_drop(g) => Some((g, piece)),
+                _ => None,
+            }
+        })
+        .collect();
+    // the frames of each ground's piece set
+    let mut frames: HashMap<(u8, Piece), Vec<Frame>> = HashMap::new();
+    for &(g, piece) in above.iter().flatten() {
+        frames.entry((g, piece)).or_insert_with(|| piece_keys(piece, g).iter().filter_map(|k| sheet.frames.get(k)).flatten().copied().collect());
+    }
+    let within = |fs: &[Frame], x: f64, y: f64| fs.iter().any(|f| x >= f.x && y >= f.y && x < f.x + f.w && y < f.y + f.h);
+    let alpha = |x: f64, y: f64| -> bool {
+        let (x, y) = (x as usize, y as usize);
+        x < sheet.w && y * sheet.w + x < sheet.albedo.len() / 4 && sheet.albedo[(y * sheet.w + x) * 4 + 3] >= 128
+    };
+    let mut cover = vec![0u16; n];
+    let f = &st.inst.f;
+    for k in 0..st.inst.n {
+        let o = k * FLOATS;
+        let v = |j: usize| f64::from(f[o + j]);
+        let (tx, ty, flags) = (v(9), v(10), v(11));
+        if flags != 0.0 || tx < 0.0 || ty < 0.0 || tx >= dim.w as f64 || ty >= dim.h as f64 {
+            continue;
+        }
+        let i = ty as usize * dim.w + tx as usize;
+        let Some(key) = above[i] else { continue };
+        let (dx, dy, w, h, sx, sy, mx, my) = (v(0), v(1), v(2), v(3), v(4), v(5), v(6), v(7));
+        let fs = &frames[&key];
+        if !(within(fs, sx, sy) || mx >= 0.0 && within(fs, mx, my)) {
+            continue;
+        }
+        let ly = lay.top + ty * 16.0 - dy;
+        if ly < 0.0 || ly >= h {
+            continue;
+        }
+        for xx in 0..16u8 {
+            let lx = tx * 16.0 + f64::from(xx) - dx;
+            if lx >= 0.0 && lx < w && alpha(sx + lx, sy + ly) && (mx < 0.0 || alpha(mx + lx, my + ly)) {
+                cover[i] |= 1 << xx;
+            }
+        }
+    }
+    (0..n).map(|i| above[i].map(|(g, _)| (g, 16 - cover[i].count_ones()))).collect()
+}
+
 pub fn check_drawn(dim: &Dimension, lay: &Layout, sheet: &AssetSheet, st: &StaticOut, bs: &[Boundary], art: &ArtMask) -> Vec<Drawn> {
     // every frame of the sheet by its place: the family it belongs to (the key before its first ':'
     // for most; whole keys for the families the table names)

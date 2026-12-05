@@ -13,8 +13,9 @@
 //!   w:<T>:ic<0-3>      inner-corner rim (the edge turning a concave corner)
 //!   cliff-contact:<bits>  one-pixel geological cliff contact on the adjoining flat tile.
 //!   wb:<bits>, wc:<bits>  alpha masks on flat ground for the wall foot and upper lip.
-//!   cloud-edge, cloud-rim  ground ending over open sky, one per border shape (drops.rs)
-//!   cloud-billow           the body of cloud hanging below it, per radius and tone (drops.rs)
+//!   cloud-edge, cloud-rim:<g>  ground ending over open sky, one per border shape (drops.rs)
+//!   cloud-billow:<g>       the body hanging below such ground, per tier and radius of the body its
+//!                          entry gives it (drops.rs)
 //!   beyond         mask of a face falling into a chasm (drops.rs)
 //!   The four bits are N=1, E=2, S=4 and W=8. Zero is transparent.
 //!   A sheet without wm: keys falls back to shader-drawn rims.
@@ -29,7 +30,7 @@
 use crate::ground::{ground_tile, GROUND_VARIANTS};
 use crate::ground_pieces::{cliff_contact, wall_overlay, edge_grounds, edge_mask, parapet_grounds, parapet_piece, rim_piece, shape_name, top_mask, RimKind, Shape};
 use crate::wall_tiles::{wall_frames, wall_tile, WALL_PACKED_VARIANTS, TALL_CORNERS};
-use crate::drops::{pit_key, pit_side_key, CLOUD_BILLOW, CLOUD_EDGE, CLOUD_RIM, PIT_LIP};
+use crate::drops::{cloud_billow_key, cloud_rim_key, pit_key, pit_side_key, CLOUD_EDGE, PIT_LIP};
 use crate::models::{deco_model, deco_variants, house_piece, WALL_KINDS};
 use crate::objects::object_models;
 use crate::sdf::render_model;
@@ -235,10 +236,15 @@ pub fn atlas_pieces(scale: f64) -> Vec<Piece> {
     }
     for b in 0..shape::cloud_edge::BLOBS {
         put(CLOUD_EDGE.into(), Box::new(move || crate::drops::cloud_edge_mask(b, scale)));
-        put(CLOUD_RIM.into(), Box::new(move || crate::drops::cloud_rim(b, scale)));
     }
-    for b in 0..shape::cloud_body::RADII.len() * shape::cloud_body::TONES {
-        put(CLOUD_BILLOW.into(), Box::new(move || crate::drops::cloud_billow(b, scale)));
+    // (per ground that ends over open sky in a fringe: its rim, and the body its entry hangs under it)
+    for &g in GROUND_IDS.iter().filter(|&&g| tile(g).edges.void == content::pieces(content::Piece::CloudEdge)) {
+        for b in 0..shape::cloud_edge::BLOBS {
+            put(cloud_rim_key(g), Box::new(move || crate::drops::cloud_rim(g, b, scale)));
+        }
+        for f in 0..tile(g).underside.map_or(0, |u| shape::cloud_body::frames(&u)) {
+            put(cloud_billow_key(g), Box::new(move || crate::drops::cloud_billow(g, f, scale)));
+        }
     }
     // (per face material, as the wall faces: grounds that show another's face read its pieces)
     for &g in GROUND_IDS.iter().filter(|&&g| tile(g).face_ground.is_none()) {
