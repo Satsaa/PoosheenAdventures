@@ -7,7 +7,7 @@
 //! never compares a ground against a list of ids.
 
 use crate::ids::T;
-use crate::transitions::{pieces, rule, Edges, Piece, Rule, Treatment};
+use crate::transitions::{pieces, rule, Edges, Piece, Rule, Treatment, Underside, CLOUD_BODY};
 use canon::Canon;
 use pcore::types::DimKind;
 
@@ -237,6 +237,8 @@ pub struct TileDef {
     /** a wall's doorways: the sheet family their pieces are baked in (`<family>:<facing>:<inside>`,
      * `bake::doorway`), with its own stone */
     pub doorway: Option<&'static str>,
+    /** what hangs below it where it ends over open sky (`Piece::CloudEdge`): the body under its edge */
+    pub underside: Option<Underside>,
 }
 
 /// An entry with what every ground must say (id, name, is, on, faces, prio, edges); the rest is left out
@@ -278,6 +280,7 @@ const fn def(id: u8, name: &'static str, is: TileIs, on: &'static [DimKind], fac
         open: false,
         edges,
         doorway: None,
+        underside: None,
     }
 }
 
@@ -449,6 +452,7 @@ pub static TILES: [TileDef; 24] = [
         ramp: Some(&["#8d9dd0", "#b5c2ea", "#d9e2fb", "#f3f6ff"]),
         bake: Some(BakeRecipe::Puffs),
         particles: Some(Emitter::Wisps),
+        underside: Some(CLOUD_BODY),
         ..def(T::CLOUD, "Cloud", TileIs::Floor, &[Sky], OUT, 2.0, Edges { void: pieces(Piece::CloudEdge), ..NATURAL })
     },
     TileDef {

@@ -13,8 +13,12 @@
 //! tile of ground is drawn by its own instances, so no edge treatment cuts into a tile that can be
 //! walked on (what a boundary shows lies in the open space beside it). A tile with a px left undrawn
 //! fails the suite.
+//!
+//! And against `content::FACE_BELOW`: where ground ends over a drop below it on the screen, the pieces
+//! it falls away in (a face going down, the body hanging under a cloud) cover the whole of that edge
+//! on the drop. An edge with a px of it left bare fails the suite.
 
-use super::edges_out::{check_drawn, compose, undrawn_px, whole, Drawn};
+use super::edges_out::{check_drawn, compose, undrawn_px, unfaced_px, whole, Drawn};
 use super::{generate, pad_end, per_seed, Log};
 use content::{art_draws, map_edge, tile, Relation, Shape, Treatment};
 use pcore::types::{DimKind, Dimension, World};
@@ -47,12 +51,14 @@ pub struct Tally {
     pub undrawn_example: Option<(String, String, usize, usize)>,
 }
 
-/// One world's tallies: its boundaries, and its tiles of ground by (kind of map, ground), `undrawn`
-/// counting the tiles whose top is not drawn whole.
+/// One world's tallies: its boundaries; its tiles of ground by (kind of map, ground), `undrawn`
+/// counting the tiles whose top is not drawn whole; and its edges of ground over a drop below it by
+/// (kind of map, ground), `undrawn` counting those not faced along their whole length.
 #[derive(Clone, Debug, Default)]
 pub struct Measured {
     pub bounds: BTreeMap<Key, Tally>,
     pub tiles: BTreeMap<(u8, u8), Tally>,
+    pub faces: BTreeMap<(u8, u8), Tally>,
 }
 
 fn kind_index(k: DimKind) -> u8 {
@@ -118,6 +124,17 @@ pub fn measure(seed: &str, world: &World, sheet: &bake::AssetSheet) -> Measured 
                 }
             }
         }
+        for (i, f) in unfaced_px(dim, &lay, sheet, &st, &art).into_iter().enumerate() {
+            let Some((g, px)) = f else { continue };
+            let t = m.faces.entry((kind_index(dim.kind), g)).or_default();
+            t.n += 1;
+            if px > 0 {
+                t.undrawn += 1;
+                if t.undrawn_example.is_none() {
+                    t.undrawn_example = Some((seed.to_string(), format!("{} ({px} px)", dim.name), i % dim.w, i / dim.w));
+                }
+            }
+        }
     }
     m
 }
@@ -149,6 +166,7 @@ pub fn fold(worlds: Vec<Measured>) -> Measured {
     for w in worlds {
         fold_into(&mut all.bounds, w.bounds);
         fold_into(&mut all.tiles, w.tiles);
+        fold_into(&mut all.faces, w.faces);
     }
     all
 }
@@ -245,7 +263,18 @@ pub fn run(seeds: Range<usize>, log: &mut Log) {
         }
     }
     log.line(format!("tiles of ground drawn: {tiles}; tiles an edge cuts into ({}): {cut}", content::WHOLE_TILE));
-    let failed = uncovered > 0 || undrawn > 0 || cut > 0;
+    // the face below a drop edge
+    let edges: u64 = folded.faces.values().map(|t| t.n).sum();
+    let mut bare = 0u64;
+    for ((kind, g), t) in &folded.faces {
+        if t.undrawn > 0 {
+            bare += t.undrawn;
+            let (s, m, x, y) = t.undrawn_example.clone().unwrap_or_default();
+            log.line(format!("BARE: {} {} ({} of {}, e.g. {s} {m} below it at {x},{y})", KIND_NAMES[*kind as usize], tile(*g).name, t.undrawn, t.n));
+        }
+    }
+    log.line(format!("edges of ground over a drop below it: {edges}; edges left bare ({}): {bare}", content::FACE_BELOW));
+    let failed = uncovered > 0 || undrawn > 0 || cut > 0 || bare > 0;
     log.line(if failed { "EDGES failed".to_string() } else { "EDGES ok".to_string() });
     if failed {
         log.fail();
@@ -273,6 +302,57 @@ mod tests {
             measure(&seed, &w, sheet)
         }).collect());
         all.tiles.values().map(|t| t.undrawn).sum()
+    }
+
+    /// A flat map of `rows` ('c' cloud, '~' open sky, '.' cave floor, '#' cave wall, ' ' a chasm) and
+    /// its (edges of ground over a drop below it, those left bare) with this sheet.
+    fn bare(kind: DimKind, rows: &[&str], sheet: &bake::AssetSheet) -> (usize, usize) {
+        use content::T;
+        let (w, h) = (rows[0].len(), rows.len());
+        let mut dim = gen::tile_util::new_dim("t", "t", kind, w, h, 1, 1, None);
+        for (i, c) in rows.concat().bytes().enumerate() {
+            dim.ground[i] = match c {
+                b'c' => T::CLOUD,
+                b'~' => T::MIST,
+                b'.' => T::CAVE,
+                b'#' => T::CAVEWALL,
+                _ => T::CHASM,
+            };
+        }
+        let lay = layout(&dim, &vec![0.0; w * h], 0.0);
+        let st = compose(&dim, &lay, sheet);
+        let faces: Vec<u32> = unfaced_px(&dim, &lay, sheet, &st, &ArtMask::of(&dim)).into_iter().flatten().map(|(_, px)| px).collect();
+        (faces.len(), faces.iter().filter(|&&px| px > 0).count())
+    }
+
+    const ISLAND: [&str; 5] = ["~~~~~~", "~cccc~", "~cc~~~", "~~~~~~", "~~~~~~"];
+    const PIT: [&str; 6] = ["######", "#....#", "#.  .#", "#.  ##", "#....#", "######"];
+
+    #[test]
+    fn every_edge_over_a_drop_below_it_is_faced() {
+        let sheet = bake::bake_atlas(1.0);
+        // a cloud's south sides, its outer corners among them; a floor's and a wall's over a chasm
+        assert_eq!(bare(DimKind::Sky, &ISLAND, &sheet), (4, 0));
+        assert_eq!(bare(DimKind::Interior, &PIT, &sheet), (2, 0));
+        let all = fold((0..3).map(|s| {
+            let (seed, w) = world_of(s);
+            measure(&seed, &w, &sheet)
+        }).collect());
+        assert!(all.faces.values().map(|t| t.n).sum::<u64>() > 0);
+        assert_eq!(all.faces.values().map(|t| t.undrawn).sum::<u64>(), 0);
+    }
+
+    /// The check sees a bare edge: without the body under a cloud, or the face of a floor, the px of
+    /// the edge they covered are left bare.
+    #[test]
+    fn a_missing_face_is_seen_bare() {
+        let mut sheet = bake::bake_atlas(1.0);
+        sheet.frames.shift_remove(&bake::drops::pit_key(content::T::CAVE));
+        assert_eq!(bare(DimKind::Interior, &PIT, &sheet), (2, 2));
+        sheet.frames.shift_remove(bake::drops::CLOUD_EDGE);
+        sheet.frames.shift_remove(&bake::drops::cloud_billow_key(content::T::CLOUD));
+        assert_eq!(bare(DimKind::Sky, &ISLAND, &sheet).0, 4);
+        assert!(bare(DimKind::Sky, &ISLAND, &sheet).1 > 0);
     }
 
     #[test]
