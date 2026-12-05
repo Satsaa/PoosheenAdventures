@@ -65,15 +65,7 @@ In v1 correctness was found by looking at pictures, so every round showed new ho
 
 **Open.**
 
-### 5. Sprite baking
-
-Baking sprites is a good idea. The v1 implementation had holes in almost every round and no real
-tests.
-
-**Open.** Proposed: a tile's look depends only on its small neighbourhood, the set of possible
-neighbourhoods is finite, and the build fails if any of them has no baked sprite.
-
-### 6. How is the system proven before it grows?
+### 5. How is the system proven before it grows?
 
 In v1 the whole generator was built before the core idea was shown to work.
 
