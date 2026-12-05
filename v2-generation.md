@@ -9,6 +9,11 @@ copied from it. An answer is one of:
 
 Rust comes after the system is proven to work on something small.
 
+## Scope
+
+Decided. The only thing v2 works on and verifies is the generation framework. Drawing, sprites,
+the page and the game itself are out of scope.
+
 ## Ground rules
 
 Decided.
