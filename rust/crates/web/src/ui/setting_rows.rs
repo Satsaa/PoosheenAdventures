@@ -424,7 +424,8 @@ pub fn setting_row(model: &Rc<SettingsModel>, d: &SettingDef, prefix: &str) -> R
             let inert = deps.is_some_and(|ds| !ds.iter().any(|k| m1.eff_val(*k) == Some(Value::Bool(true))));
             toggle_class(&el2, "is-inert", inert);
             if !crate::json::same_prim(eff.as_ref(), asked.as_ref()) && m1.waiting() {
-                set_text(&note, &format!("Generating a world with {}…", fmt_setting(&d1, asked.as_ref())));
+                // (the world asked for is on its way: the progress line says how far it is)
+                set_text(&note, "");
                 note.set_class_name("pa-set-note");
             } else if !crate::json::same_prim(eff.as_ref(), asked.as_ref()) && m1.unmade() {
                 set_text(&note, &format!("This world was made with {}. You asked for {}, but that world was not generated.", fmt_setting(&d1, eff.as_ref()), fmt_setting(&d1, asked.as_ref())));

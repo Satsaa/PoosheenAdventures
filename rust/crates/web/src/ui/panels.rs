@@ -202,7 +202,7 @@ pub fn create_panels(root: &Element, cb: Rc<dyn PanelCallbacks>) -> Panels {
             (if to == "graphics" { &p.graphics_tab } else { &p.settings_tab }).focus_search(None);
         });
 
-        let empty = h("div").a("class", "pa-empty").k("Generating world…").html();
+        let empty = h("div").a("class", "pa-empty").k("No world yet.").html();
         // more-tabs hint for narrow panels: a fade + chevron at the edge that still has tabs behind it
         let more = |cls: &str, sign: f64, glyph: &str| {
             let b2 = bar.clone();
