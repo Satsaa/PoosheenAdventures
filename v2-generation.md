@@ -6,6 +6,19 @@
   supports. When some part of anything is not supported, we add the support, not the world feature.
 - Absolutely no hardcoding, and no targeted code or fixes.
 
+## Order of generation
+
+- The first generation step makes the terrain features: ocean, shelves, regions, rivers and
+  mountains. Routing a feature such as a shelf or a river from a to b is not possible once regions
+  and objects are placed, and changing generated terrain while placing objects is near impossible.
+- Left to later steps:
+  - blockages
+  - forests
+  - river blockages
+  - smaller edits such as carving
+  - islands
+  - and the like
+
 ## Terrain
 
 Terrain comes in two kinds.
