@@ -120,7 +120,13 @@ impl PlayableTerrain {
     /// game only decides which regions are large enough to hold places, and
     /// joins the rest by stairs, gates and crossings.
     pub fn new(seed: u32, s: &GenSettings) -> Self {
-        let native = Native::generate(seed, s);
+        Self::new_reporting(seed, s, &crate::progress::Progress::default())
+    }
+
+    /// [`new`](Self::new), saying which stage it is at
+    pub fn new_reporting(seed: u32, s: &GenSettings, progress: &crate::progress::Progress) -> Self {
+        let native = Native::generate_reporting(seed, s, progress);
+        progress.stage(crate::progress::StageId::Regions);
         let (w, h) = (native.w, native.h);
         let (gw, gh) = (w.div_ceil(SW), h.div_ceil(SH));
         let ids: Vec<u32> = native.geo.region.iter().map(|&r| r as u32).collect();

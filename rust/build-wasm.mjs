@@ -7,9 +7,19 @@
 //                                       `?glreplay`: the GL gate drives the page itself)
 // The loader also makes globalThis.__poosheenPool: up to min(4, cores - 1) workers, started lazily
 // from a Blob URL of the same bindings (as a classic script) and the module compiled once, so the
-// page stays one file. Worker 0 generates worlds (`worker_generate`), the others bake ahead
-// (`worker_bake`) and prepare terrain chunks (`worker_chunk`); results come back as canon::bin bytes. Without Worker or Blob URLs, or after a
-// worker dies, the pool is gone (logged once) and everything runs on the page, with the same output.
+// page stays one file. One worker generates worlds (`worker_generate`: worker 0, or a second one
+// where the pool has a single worker, so that stopping a generation never takes the bake and chunk
+// worker's state with it), the others bake ahead (`worker_bake`) and prepare terrain chunks
+// (`worker_chunk`); results come back as canon::bin bytes. Without Worker or Blob URLs, or after a
+// worker dies, the pool is gone (logged once, the reason kept in globalThis.__poosheenNoWorkers) and
+// everything runs on the page, with the same output.
+// The protocol, page to worker: { module } once, then { id, fn, args, progress }. Worker to page:
+// any number of { id, progress } (a text the call reported while it ran, when asked to with
+// `progress: true`: the call is then given a function to report with as its last argument), then
+// one of { id, ok } (its bytes), { id, err } (the error text it returned) or { id, fail } (the
+// worker is unusable). A wasm call cannot be interrupted, so stopping one is ending its worker:
+// pool.stop() terminates the generator's worker when it is busy, rejects what it was doing with an
+// error whose `stopped` is true, and starts a fresh one.
 //   node rust/build-wasm.mjs [--no-opt] [--fast]
 // --fast: profile dev-wasm (no LTO, incremental) and no wasm-opt, for the dev page.
 // Needs: rustup target wasm32-unknown-unknown; wasm-bindgen-cli of the same version as the crate
@@ -71,7 +81,7 @@ self.onmessage = async (e) => {
   }
   let out;
   try {
-    out = fns[d.fn](...d.args);
+    out = d.progress ? fns[d.fn](...d.args, (text) => self.postMessage({ id: d.id, progress: text })) : fns[d.fn](...d.args);
   } catch (err) {
     // an Err of the call (a string) is its answer; anything else (a trap) leaves this worker unusable
     if (typeof err === 'string') self.postMessage({ id: d.id, err });
@@ -92,9 +102,11 @@ const page = `${glue}
   // Workers running the same module (built from a Blob URL: no extra file, no fetch). The page uses
   // them through globalThis.__poosheenPool and does the work itself where there are none.
   globalThis.__poosheenPool = null;
+  globalThis.__poosheenNoWorkers = '';
   let said = false;
   const noWorkers = (why) => {
     globalThis.__poosheenPool = null;
+    globalThis.__poosheenNoWorkers = why;
     if (!said) console.info('poosheen: no workers (' + why + '); everything runs on the page');
     said = true;
   };
@@ -102,44 +114,69 @@ const page = `${glue}
     if (typeof Worker !== 'function' || typeof Blob !== 'function' || typeof URL.createObjectURL !== 'function') throw new Error('Worker or Blob URLs unavailable');
     const url = URL.createObjectURL(new Blob([${JSON.stringify(workerSrc)}], { type: 'text/javascript' }));
     const max = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1));
+    // the generator's worker: one nothing else uses
+    const gen = max > 1 ? 0 : 1;
     const workers = [];
     const pending = new Map();
     let next = 1, dead = false;
     const die = (why) => {
       if (dead) return;
       dead = true;
-      for (const w of workers) w.terminate();
+      for (const w of workers) if (w) w.terminate();
       for (const p of pending.values()) p.reject(new Error(why));
       pending.clear();
       noWorkers(why);
     };
-    const spawn = () => {
-      const w = new Worker(url, { name: 'poosheen-' + workers.length });
+    const spawn = (i) => {
+      const w = new Worker(url, { name: 'poosheen-' + i });
       w.onmessage = (e) => {
         const d = e.data, p = pending.get(d.id);
         if (!p) return;
+        if (d.progress !== undefined) { if (p.progress) p.progress(d.progress); return; }
         pending.delete(d.id);
         if (d.fail !== undefined) { p.reject(new Error(d.fail)); die(d.fail); }
         else p.resolve(d.ok !== undefined ? d.ok : String(d.err));
       };
-      w.onerror = (e) => { e.preventDefault?.(); die('worker error' + (e.message ? ': ' + e.message : '')); };
+      w.onerror = (e) => { e.preventDefault?.(); die(e.message ? 'worker error: ' + e.message : 'a worker could not be started: the browser or the security policy of this page refused it'); };
       w.onmessageerror = () => die('message error');
       w.postMessage({ module });
-      workers.push(w);
+      workers[i] = w;
       return w;
     };
-    spawn();
-    // call(i, fn, args): worker i (made on first use, i < size) runs fn(...args); resolves with its
-    // bytes, or with the error text the call returned; rejects when the workers are gone
-    const call = (i, fn, args) => new Promise((resolve, reject) => {
+    spawn(gen);
+    // call(i, fn, args, progress): worker i (made on first use) runs fn(...args); resolves with its
+    // bytes, or with the error text the call returned; rejects when the workers are gone or the
+    // call was stopped. progress, when given, is called with every text the call reports meanwhile.
+    const call = (i, fn, args, progress) => new Promise((resolve, reject) => {
       if (dead) return reject(new Error('no workers'));
-      while (workers.length <= i) spawn();
+      if (!workers[i]) spawn(i);
       const id = next++;
-      pending.set(id, { resolve, reject });
+      pending.set(id, { resolve, reject, w: i, progress });
       // The chunk's scene snapshot is owned by this request and can move to the worker.
-      workers[i].postMessage({ id, fn, args }, fn === 'worker_chunk' ? [args[0].buffer] : []);
+      workers[i].postMessage({ id, fn, args, progress: !!progress }, fn === 'worker_chunk' ? [args[0].buffer] : []);
     });
-    globalThis.__poosheenPool = { size: max, call, generate: (seed, settings) => call(0, 'worker_generate', [seed, settings]) };
+    // ends what worker i is doing (and waiting to do), with a fresh worker in its place; false when it was idle
+    const restart = (i) => {
+      if (dead || !workers[i]) return false;
+      const mine = [...pending].filter(([, p]) => p.w === i);
+      if (!mine.length) return false;
+      const old = workers[i];
+      old.onmessage = old.onerror = old.onmessageerror = null;
+      old.terminate();
+      for (const [id, p] of mine) {
+        pending.delete(id);
+        p.reject(Object.assign(new Error('stopped'), { stopped: true }));
+      }
+      try { spawn(i); } catch (e) { die(e && e.message ? e.message : String(e)); }
+      return true;
+    };
+    globalThis.__poosheenPool = {
+      size: max,
+      call,
+      generate: (seed, settings, progress) => call(gen, 'worker_generate', [seed, settings], progress),
+      check: (seed, settings) => call(gen, 'worker_check', [seed, settings]),
+      stop: () => restart(gen),
+    };
   } catch (e) {
     noWorkers(e && e.message ? e.message : String(e));
   }

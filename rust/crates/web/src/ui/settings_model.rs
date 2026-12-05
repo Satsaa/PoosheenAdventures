@@ -34,6 +34,9 @@ pub struct SettingsModel {
     pending: Cell<bool>,
     /// a change was asked for and the world made with it has not arrived yet
     waiting: Cell<bool>,
+    /// the world asked for last was never made (its generation was stopped, or gave up): the world
+    /// on screen is an older one
+    unmade: Cell<bool>,
     listeners: RefCell<Vec<Rc<dyn Fn()>>>,
     // graphics: same asked/effective split, but applying them never regenerates the world
     pub g_defaults: GraphicsSettings,
@@ -60,6 +63,7 @@ impl SettingsModel {
             raf: Cell::new(0),
             pending: Cell::new(false),
             waiting: Cell::new(false),
+            unmade: Cell::new(false),
             listeners: RefCell::new(Vec::new()),
             g_defaults: default_graphics(),
             g_cur: RefCell::new(default_graphics()),
@@ -134,8 +138,7 @@ impl SettingsModel {
             if self.g_raf.get() != 0 {
                 cancel_raf(self.g_raf.get());
             }
-            // the caller goes on with the new graphics in place (reset, undo, import)
-            crate::gen_worker::inline(fire);
+            fire();
             return;
         }
         if self.g_raf.get() != 0 {
@@ -148,6 +151,7 @@ impl SettingsModel {
     pub fn set_world(&self, world: &World) {
         let eff = settings_json(&world.settings);
         self.waiting.set(self.pending.get());
+        self.unmade.set(false);
         *self.eff.borrow_mut() = eff.clone();
         let norm = settings_json(&normalize_settings(Some(&self.cur.borrow())));
         if !self.pending.get() && !same(&norm, &eff) {
@@ -182,6 +186,24 @@ impl SettingsModel {
     /// Whether the world on screen is older than the settings asked for (a new one is on its way).
     pub fn waiting(&self) -> bool {
         self.waiting.get()
+    }
+    /// Whether the world asked for last was never made (stopped, or the generator gave up), so the
+    /// world on screen is still the one from before.
+    pub fn unmade(&self) -> bool {
+        self.unmade.get()
+    }
+    /// A generation has started: the world on screen is older than what was asked for, if they differ.
+    pub fn generation_started(&self) {
+        self.unmade.set(false);
+        let differs = !same(&settings_json(&normalize_settings(Some(&self.cur.borrow()))), &self.eff.borrow());
+        self.waiting.set(self.waiting.get() || differs);
+        self.emit();
+    }
+    /// The generation ended without a world (stopped, or gave up): nothing is on its way any more.
+    pub fn generation_ended(&self) {
+        self.waiting.set(false);
+        self.unmade.set(true);
+        self.emit();
     }
     pub fn eff_val(&self, key: SettingKey) -> Option<Value> {
         prop(&self.eff.borrow(), key.name()).cloned()
@@ -366,6 +388,7 @@ impl SettingsModel {
     fn schedule(self: &Rc<Self>, now: bool) {
         self.pending.set(true);
         self.waiting.set(true);
+        self.unmade.set(false);
         self.emit();
         let me = Rc::downgrade(self);
         let fire = move || {
@@ -380,8 +403,8 @@ impl SettingsModel {
             if self.raf.get() != 0 {
                 cancel_raf(self.raf.get());
             }
-            // the caller goes on with the new world in place (reset, undo, import)
-            crate::gen_worker::inline(fire);
+            // (the world made with them arrives later, like after any other change)
+            fire();
             return;
         }
         if self.raf.get() != 0 {

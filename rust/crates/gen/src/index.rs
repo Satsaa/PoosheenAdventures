@@ -11,7 +11,11 @@ use shape::tileset::{check_tiles, summarise_issues};
 use std::collections::HashMap;
 
 use crate::encode::blueprint_cv;
-use crate::logic::{build_blueprint_on, prepare_terrain, Blueprint, PreparedTerrain};
+use crate::logic::{build_blueprint_on, prepare_terrain, prepare_terrain_reporting, Blueprint, PreparedTerrain};
+use crate::progress::{Event, Progress, StageId};
+
+/// how many times one attempt lays its things out on the map before it is given up
+const LAYOUTS: u32 = 3;
 use crate::tiles::realise_placement;
 use crate::validate::run_lints;
 
@@ -23,12 +27,12 @@ pub fn attempt_seed(seed_str: &str, n: u32) -> u32 {
 /// The start of `attempt(seedStr, S, n)`: the attempt's seed and its blueprint, traced as the TS
 /// traces them (`attempt`, then `blueprint`). An `Err` is what `buildBlueprint` throws.
 pub fn attempt_blueprint(seed_str: &str, s: &GenSettings, n: u32) -> Result<(u32, Blueprint), String> {
-    blueprint_with_terrain(seed_str, s, n, prepare_terrain(hash_str(seed_str), s))
+    blueprint_with_terrain(seed_str, s, n, prepare_terrain(hash_str(seed_str), s), &Progress::default())
 }
-fn blueprint_with_terrain(seed_str: &str, s: &GenSettings, n: u32, terrain: PreparedTerrain) -> Result<(u32, Blueprint), String> {
+fn blueprint_with_terrain(seed_str: &str, s: &GenSettings, n: u32, terrain: PreparedTerrain, progress: &Progress) -> Result<(u32, Blueprint), String> {
     let seed = attempt_seed(seed_str, n);
     trace("attempt", || CV::Obj(vec![("n".into(), n.to_cv()), ("seed".into(), seed.to_cv())]));
-    let bp = build_blueprint_on(seed, hash_str(seed_str), s, terrain)?;
+    let bp = build_blueprint_on(seed, hash_str(seed_str), s, terrain, progress)?;
     trace("blueprint", || blueprint_cv(&bp));
     Ok((seed, bp))
 }
@@ -39,19 +43,33 @@ fn lint(id: &str, label: &str, ok: bool, detail: String, warn: Option<bool>) -> 
 
 /// One attempt. An `Err` is what the TS throws (the blueprint could not be built, or the tile pass
 /// found it cramped and another attempt will follow).
-fn attempt(seed_str: &str, s: &GenSettings, n: u32, t0: f64, can_retry: bool, terrain: PreparedTerrain) -> Result<World, String> {
-    let (seed, blueprint) = blueprint_with_terrain(seed_str, s, n, terrain)?;
+fn attempt(seed_str: &str, s: &GenSettings, n: u32, t0: f64, can_retry: bool, terrain: PreparedTerrain, progress: &Progress) -> Result<World, String> {
+    let (seed, blueprint) = blueprint_with_terrain(seed_str, s, n, terrain, progress)?;
     // A cramped gate or dock can fit elsewhere on the same relief and region graph.
     let mut placement = 0;
     let mut best = None;
     let mut fewest_issues = usize::MAX;
+    // why the layout before this one is not the one (for the progress report only)
+    let mut why: Option<String> = None;
     let (bp, tiles, issues) = loop {
         let mut bp = blueprint.clone();
         let layout = if placement == 0 { seed } else { child_seed(seed, &format!("placement{placement}")) };
-        let last = placement == 2;
-        match realise_placement(&mut bp, seed, layout, can_retry || !last) {
+        let last = placement == LAYOUTS - 1;
+        if placement > 0 {
+            progress.report(&Event::Layout { n: placement + 1, of: LAYOUTS, reason: why.as_deref() });
+        }
+        let placed = realise_placement(&mut bp, seed, layout, can_retry || !last);
+        why = match &placed {
+            Ok(tiles) => tiles.problems.first().cloned(),
+            Err(error) => Some(error.clone()),
+        };
+        match placed {
             Ok(tiles) if tiles.problems.is_empty() || last => {
+                progress.stage(StageId::Check);
                 let issues: Vec<_> = tiles.dims.iter().flat_map(check_tiles).collect();
+                if !issues.is_empty() {
+                    why = summarise_issues(&issues, 1).into_iter().next();
+                }
                 if tiles.problems.is_empty() && issues.len() < fewest_issues {
                     if issues.is_empty() { break (bp, tiles, issues); }
                     fewest_issues = issues.len();
@@ -70,6 +88,7 @@ fn attempt(seed_str: &str, s: &GenSettings, n: u32, t0: f64, can_retry: bool, te
         let t = CV::Obj(vec![("dims".into(), CV::Arr(tiles.dims.iter().map(Canon::to_cv).collect())), ("problems".into(), tiles.problems.to_cv())]);
         CV::Obj(vec![("tiles".into(), t), ("bp".into(), blueprint_cv(&bp))])
     });
+    progress.stage(StageId::Check);
     let graph = bp.graph();
     let solution = solve(&graph, &bp.ctx.items, &SolveOpts::default());
     trace("solution", || solution.to_cv());
@@ -136,18 +155,32 @@ fn kind_str(k: DimKind) -> String {
 /// fit something (a region came out too cramped), the next attempt reshuffles from a derived seed.
 /// Still fully deterministic per seed string and settings. An `Err` is what the TS throws.
 pub fn generate_world(seed_str: &str, settings: Option<&canon::serde_json::Value>) -> Result<World, String> {
+    generate_world_reporting(seed_str, settings, &Progress::default())
+}
+
+/// What a world that came out is thrown away for, in plain words: its first failed check.
+fn failed_check(w: &World) -> String {
+    w.lints.iter().find(|l| !l.ok).map_or_else(|| "a check failed".to_string(), |l| format!("failed the check \"{}\"", l.label))
+}
+
+/// [`generate_world`], telling `progress` which stage it is at and why an attempt is repeated (see
+/// `progress.rs`). The world is the same one, whoever listens.
+pub fn generate_world_reporting(seed_str: &str, settings: Option<&canon::serde_json::Value>, progress: &Progress) -> Result<World, String> {
     let s = normalize_settings(settings);
     let max_attempts = s.max_attempts;
     let t0 = pcore::env::date_now();
     let mut best: Option<World> = None;
-    let terrain = prepare_terrain(hash_str(seed_str), &s);
+    let terrain = prepare_terrain_reporting(hash_str(seed_str), &s, progress);
+    let mut reason: Option<String> = None;
     for n in 0..max_attempts {
         let last = n + 1 == max_attempts;
-        match attempt(seed_str, &s, n, t0, !last, terrain.clone()) {
+        progress.report(&Event::Attempt { n: n + 1, of: max_attempts, reason: reason.as_deref() });
+        match attempt(seed_str, &s, n, t0, !last, terrain.clone(), progress) {
             Ok(w) => {
                 if w.ok && w.lints.iter().all(|l| l.id != "tileset" || l.ok) {
                     return Ok(w);
                 }
+                reason = Some(failed_check(&w));
                 if best.as_ref().is_none_or(|previous| !previous.ok && w.ok) {
                     best = Some(w);
                 }
@@ -156,6 +189,7 @@ pub fn generate_world(seed_str: &str, settings: Option<&canon::serde_json::Value
                 if last && best.is_none() {
                     return Err(e);
                 }
+                reason = Some(e);
             }
         }
     }

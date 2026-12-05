@@ -439,6 +439,8 @@ pub struct Ctx {
     /** arenas (not fields of the TS class): hierarchy nodes and payloads */
     pub nodes: Vec<GNode>,
     pub payloads: Vec<Payload>,
+    /** who is told which stage the generator is at (nobody, by default): see `progress.rs` */
+    pub progress: crate::progress::Progress,
 }
 
 /// `n.toString(36)` for a non-negative integer.
@@ -483,6 +485,7 @@ impl Ctx {
             seq: 0,
             nodes: vec![],
             payloads: vec![],
+            progress: crate::progress::Progress::default(),
         }
     }
     /// the `seq` counter (a private field of the TS class, written in its canonical encoding)

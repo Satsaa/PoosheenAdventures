@@ -1,7 +1,9 @@
 //! Port of `demo/src/main.ts`, the page wiring: seed bar, map stage, sphere scrubber, info card,
-//! side panels. The controls and the time of day are in `app_controls.rs`.
+//! side panels. The controls and the time of day are in `app_controls.rs`, asking for a world and
+//! putting it up in `app_generate.rs`.
 
-use crate::dom::{self, by_id, doc, win};
+use crate::dom::{self, by_id, doc};
+use crate::gen_status::GenStatus;
 use crate::json::{settings_json, stringify};
 use crate::map_state::MapState;
 use crate::map_view::{create_map_view, MapView};
@@ -55,8 +57,14 @@ pub struct App {
     pub(crate) dim_id: RefCell<String>,
     pub(crate) fog: Cell<bool>,
     pub(crate) timer: Cell<i32>,
-    regen_timer: Cell<i32>,
-    settings: RefCell<GenSettings>,
+    pub(crate) regen_timer: Cell<i32>,
+    /// the seed of the latest world asked for (the world on screen may still be an older one)
+    pub(crate) asked_seed: RefCell<String>,
+    /// the latest generation asked for: an older one's world is not put up
+    pub(crate) asked: Cell<u64>,
+    /// the progress bar over the map and the status chip
+    pub(crate) status: Rc<GenStatus>,
+    pub(crate) settings: RefCell<GenSettings>,
     pub(crate) graphics: RefCell<GraphicsSettings>,
     pub(crate) hours: Cell<f64>,
     pub(crate) clock: Cell<i32>,
@@ -72,27 +80,27 @@ struct Cb(Weak<App>);
 
 impl PanelCallbacks for Cb {
     fn focus_loc(&self, loc: &str) {
-        if let Some(a) = self.0.upgrade() {
+        if let Some(a) = self.0.upgrade().filter(|a| a.has_world()) {
             a.focus_loc(loc);
         }
     }
     fn set_sphere(&self, k: f64) {
-        if let Some(a) = self.0.upgrade() {
+        if let Some(a) = self.0.upgrade().filter(|a| a.has_world()) {
             a.set_sphere(k);
         }
     }
     fn run_batch(&self, n: f64, on_progress: Progress, done: Box<dyn FnOnce(Option<String>)>) {
-        let Some(a) = self.0.upgrade() else { return };
+        let Some(a) = self.0.upgrade().filter(|a| a.has_world()) else { return done(Some("There is no world yet.".into())) };
         let seed = a.world().seed.clone();
         let settings = settings_json(&a.settings.borrow());
-        batch_step(Rc::new(BatchRun { seed, settings, n, on_progress }), 0.0, 0.0, 0.0, done);
+        crate::app_generate::run_batch(seed, settings, n, on_progress, done);
     }
     fn change_graphics(&self, next: GraphicsSettings) {
         let Some(a) = self.0.upgrade() else { return };
         let g = normalize_graphics(Some(&graphics_json(&next)));
         dom::store_set(GFX, &stringify(&graphics_json(&g), 0));
         *a.graphics.borrow_mut() = g.clone();
-        let ahead = if crate::gen_worker::inlined() { None } else { crate::bake_ahead::atlas(&[crate::bake_ahead::atlas_scale(render::graphics::gfx(&g).sprite_resolution)]) };
+        let ahead = crate::bake_ahead::atlas(&[crate::bake_ahead::atlas_scale(render::graphics::gfx(&g).sprite_resolution)]);
         let apply = move || {
             a.map.set_graphics(&g);
             a.panels().set_graphics(&g);
@@ -121,15 +129,20 @@ impl PanelCallbacks for Cb {
         *a.settings.borrow_mut() = s;
         // small worlds regenerate on every tick; when the last one was slow, wait for the slider to settle
         dom::clear_timeout(a.regen_timer.get());
-        let w = a.world();
-        if w.stats.ms < 120.0 {
-            a.generate(&w.seed, true);
+        let seed = a.asked_seed.borrow().clone();
+        if a.world.borrow().as_ref().is_some_and(|w| w.stats.ms < 120.0) {
+            a.generate(&seed, true);
         } else {
-            dom::set_text(&el("status"), "generating…");
+            // what is being generated is for settings that are no longer asked for: it ends now
+            a.asked.set(a.asked.get() + 1);
+            crate::gen_worker::stop();
+            crate::gen_worker::wait();
+            a.status.begin();
+            a.panels().generation_started();
             let me = a.me.clone();
-            let seed = w.seed.clone();
             a.regen_timer.set(dom::set_timeout(220.0, move || {
                 if let Some(a) = me.upgrade() {
+                    a.regen_timer.set(0);
                     a.generate(&seed, true);
                 }
             }));
@@ -137,40 +150,13 @@ impl PanelCallbacks for Cb {
     }
 }
 
-struct BatchRun {
-    seed: String,
-    settings: Value,
-    n: f64,
-    on_progress: Progress,
-}
-
-/// `runBatch`: the loop of the async function, resumed after each `await new Promise(setTimeout)`
-fn batch_step(r: Rc<BatchRun>, mut i: f64, mut bad: f64, mut first: f64, done: Box<dyn FnOnce(Option<String>)>) {
-    while i < r.n {
-        match gen::index::generate_world(&format!("batch-{}-{}", r.seed, i), Some(&r.settings)) {
-            Ok(w) => {
-                if !w.ok {
-                    bad += 1.0;
-                } else if w.stats.attempts == 1 {
-                    first += 1.0;
-                }
-            }
-            Err(e) => return done(Some(e)),
-        }
-        if i % 4.0 == 3.0 || i == r.n - 1.0 {
-            (r.on_progress)(i + 1.0, bad, first);
-            let r = r.clone();
-            dom::set_timeout(0.0, move || batch_step(r, i + 1.0, bad, first, done));
-            return;
-        }
-        i += 1.0;
-    }
-    done(None);
-}
-
 impl App {
     pub(crate) fn world(&self) -> Rc<World> {
         self.world.borrow().clone().expect("world")
+    }
+    /// a world is up (not so while the page's first one is still being generated)
+    pub(crate) fn has_world(&self) -> bool {
+        self.world.borrow().is_some()
     }
     pub(crate) fn state(&self) -> Rc<WorldState> {
         self.state.borrow().clone().expect("state")
@@ -180,60 +166,6 @@ impl App {
     }
 
     // ------------------------------------------------------------------ world & dimension
-    /// keepView: a settings tweak, so stay on the same layer, sphere and camera where possible
-    pub(crate) fn generate(&self, seed: &str, keep_view: bool) {
-        self.stop();
-        let (me, seed2) = (self.me.clone(), seed.to_string());
-        let settings = settings_json(&self.settings.borrow());
-        crate::gen_worker::generate(seed, &settings, move |r| {
-            if let Some(a) = me.upgrade() {
-                a.take_world(&seed2, keep_view, r);
-            }
-        });
-    }
-
-    /// the rest of `generate`, once the world is made
-    fn take_world(&self, seed: &str, keep_view: bool, r: Result<World, String>) {
-        let prev_sphere = match (keep_view, self.state.borrow().as_ref()) {
-            (true, Some(s)) => s.sphere,
-            _ => -1.0,
-        };
-        let w = match r {
-            Ok(w) => Rc::new(w),
-            Err(e) => {
-                web_sys::console::error_1(&JsValue::from_str(&e));
-                return;
-            }
-        };
-        *self.world.borrow_mut() = Some(w.clone());
-        *self.settings.borrow_mut() = w.settings.clone();
-        if !keep_view || !w.dims.iter().any(|d| d.id == *self.dim_id.borrow()) {
-            *self.dim_id.borrow_mut() = "over".into();
-        }
-        el("btnFlowers").set_hidden(!w.dims.iter().any(|d| d.objects.iter().any(MapObject::is_launch_flower)));
-        self.map.set_world(w.clone());
-        self.panels().set_world(w.clone());
-        let n = w.solution.spheres.len() as f64;
-        self.sphere.set_max(&(n - 1.0).to_string());
-        let bad = w.lints.iter().filter(|l| !l.ok).count();
-        let status = el("status");
-        let text = if bad > 0 {
-            format!("{bad} check{} failed", if bad > 1 { "s" } else { "" })
-        } else {
-            format!("valid · {} ms · attempt {}", w.stats.ms, f64::from(w.stats.attempts))
-        };
-        dom::set_text(&status, &text);
-        status.set_class_name(&format!("pill {}", if bad > 0 { "bad" } else { "ok" }));
-        self.build_dim_tabs(None);
-        let id = self.dim_id.borrow().clone();
-        self.show_dim(&id, None);
-        self.set_sphere((if prev_sphere >= 0.0 { prev_sphere } else { 2.0 }).min(n - 1.0));
-        self.hide_info();
-        if let Ok(h) = win().history() {
-            let _ = h.replace_state_with_url(&JsValue::NULL, "", Some(&format!("#{seed}")));
-        }
-    }
-
     /// Tabs for the stacked worlds; inside a building with several floors, one more tab per floor.
     pub(crate) fn build_dim_tabs(&self, group: Option<&str>) {
         let tabs = el("dimTabs");
@@ -473,7 +405,7 @@ pub fn probe() -> Vec<f64> {
     PAGE.with(|p| match p.borrow().upgrade() {
         None => vec![0.0, -1.0, -1.0, -1.0, -1.0],
         Some(a) => {
-            let w = if a.world.borrow().is_some() && !crate::hold::busy() { 1.0 } else { 0.0 };
+            let w = if a.world.borrow().is_some() && !crate::hold::busy() && !crate::gen_worker::running() { 1.0 } else { 0.0 };
             let (s, c, pending, live) = a.map.bake_pending().map_or((-1.0, -1.0, -1.0, -1.0), |(s, c, p, l)| (s as f64, c as f64, p as f64, l as f64));
             vec![w, s, c, pending, live]
         }
@@ -491,7 +423,7 @@ pub fn start_page() {
         let map = create_map_view(
             canvas.clone(),
             Some(Rc::new(move |obj: Option<MapObject>, tile| {
-                if let Some(a) = pick.upgrade() {
+                if let Some(a) = pick.upgrade().filter(|a| a.has_world()) {
                     use crate::map_state::AimPick;
                     match a.map.land_at(tile) {
                         Some(AimPick::Landed) => a.hide_info(),
@@ -520,6 +452,16 @@ pub fn start_page() {
             fog: Cell::new(true),
             timer: Cell::new(0),
             regen_timer: Cell::new(0),
+            asked_seed: RefCell::new(crate::app_controls::start_seed()),
+            asked: Cell::new(0),
+            status: {
+                let me = me.clone();
+                GenStatus::new(move || {
+                    if let Some(a) = me.upgrade() {
+                        a.stop_generation();
+                    }
+                })
+            },
             settings: RefCell::new(load_settings()),
             graphics: RefCell::new(load_graphics()),
             hours: Cell::new(10.0),
@@ -533,6 +475,12 @@ pub fn start_page() {
     });
     let panels = create_panels(&el("panels"), Rc::new(Cb(app.me.clone())));
     let _ = app.panels.set(panels);
+    let me = app.me.clone();
+    crate::gen_worker::on_change(move || {
+        if let Some(a) = me.upgrade() {
+            a.status.paint();
+        }
+    });
     crate::app_controls::wire(&app);
     PAGE.with(|p| *p.borrow_mut() = app.me.clone());
     // the page lives as long as the window

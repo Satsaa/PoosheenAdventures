@@ -16,6 +16,7 @@ use crate::blueprint::{Ctx, HId, InteriorBP};
 use crate::encode_tiles::{features_cv, layers_cv, st_cv};
 use crate::interior_tiles::realise_interior_with;
 use crate::motifs::RoomLogic;
+use crate::progress::StageId;
 use crate::logic::Blueprint;
 use crate::logic_loops::finish_tree;
 use crate::settle::{settle_shape, settle_tiles, Terrain};
@@ -92,7 +93,9 @@ pub(crate) fn realise_placement(bp: &mut Blueprint, seed: u32, placement: u32, c
     let mut sts: Vec<ST> = Vec::new();
     // each stack's terrain as the first wall pass left it: the last pass only looks where it changed since
     let mut settled: Vec<Option<Terrain>> = Vec::new();
+    let progress = bp.ctx.progress.clone();
     for si in 0..bp.ctx.stacks.len() {
+        progress.part(StageId::Walls, si, bp.ctx.stacks.len());
         let s = bp.ctx.settings.clone();
         let part = &bp.ctx.stacks[si].part;
         let mut st = init_stack(&bp.ctx, si, part.gw, part.gh, placement, bp.terrain_seed, s.border_wobble, s.scenery, s.river_width, s.lava);
@@ -122,6 +125,7 @@ pub(crate) fn realise_placement(bp: &mut Blueprint, seed: u32, placement: u32, c
     }
     let s0 = bp.ctx.settings.clone();
     let sea = SeaOpts { boat: bp.plan.tools.iter().any(|t| t == ItemId::Boat), ferries: s0.ferries, outcrops: s0.outcrops };
+    progress.stage(StageId::Features);
     let mut doors = place_features(&mut bp.ctx, &mut sts, &mut |ctx, e| drop_edge(ctx, tree, e, &mut dropped), &sea);
     trace("features", || features_cv(&bp.ctx, &sts, &doors));
     // an alcove sunk into a grotto (`grottos::sink_pocket`) moved its zone underground and dug the
@@ -144,7 +148,9 @@ pub(crate) fn realise_placement(bp: &mut Blueprint, seed: u32, placement: u32, c
     // interiors, linked both ways to the door that leads to them
     let logic = RoomLogic::of(&bp.ctx, &bp.graph());
     let mut motifs: HashMap<LocId, MotifId> = HashMap::new();
+    progress.stage(StageId::Interiors);
     for ii in 0..bp.ctx.interiors.len() {
+        progress.part(StageId::Interiors, ii, bp.ctx.interiors.len());
         let ib = &bp.ctx.interiors[ii];
         // a place whose way in is a hole (no face of higher ground took its mouth) is left as a
         // grotto is: by a pedestal of light under the hole, along the same way
@@ -200,11 +206,13 @@ pub(crate) fn realise_placement(bp: &mut Blueprint, seed: u32, placement: u32, c
     for st in &mut layers.sts {
         if st.dim.kind == pcore::types::DimKind::Underworld { crate::flowers::seed_underworld(st); }
     }
+    progress.stage(StageId::Zones);
     let graph = bp.graph();
     for k in 0..layers.len() {
         zones(&mut layers, k, &graph, &mut problems);
     }
     trace("zones", || layers_cv(&layers));
+    progress.stage(StageId::Rivers);
     let over = layers.sts.iter().position(|st| st.dim.id == "over");
     let mut wet: IndexSet<String> = IndexSet::new();
     for k in 0..layers.sts.len() {
@@ -224,6 +232,7 @@ pub(crate) fn realise_placement(bp: &mut Blueprint, seed: u32, placement: u32, c
     trace("water", || CV::Obj(vec![("layers".into(), layers_cv(&layers)), ("wet".into(), CV::Arr(wet.iter().map(|s| CV::Str(s.clone())).collect()))]));
     // props and walls get what the tile table says they need (the checker then confirms it)
     for k in 0..layers.len() {
+        progress.part(StageId::Settle, k, layers.len());
         let terrain = layers.sts.get(k).is_some_and(|st| st.terrain.is_some());
         let (dim, barriers, anchors) = layers.get_mut(k);
         let keep = |i: usize| barriers.contains_key(&i) || anchors.contains_key(&i);
@@ -236,6 +245,7 @@ pub(crate) fn realise_placement(bp: &mut Blueprint, seed: u32, placement: u32, c
         }
     }
     // the logic gets what the moves on the finished maps allow
+    progress.stage(StageId::Routes);
     wet.extend(crate::move_logic::settle_moves(bp, &mut layers, &mut problems));
     crate::routes::check_routes(&layers, &bp.graph(), &bp.ctx.items, &mut problems);
     trace("settled", || layers_cv(&layers));

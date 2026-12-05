@@ -166,6 +166,8 @@ pub fn item_row(model: &Rc<SettingsModel>, d: &ItemSettingDef, prefix: &str, wor
             let cap_eff = m1.eff_item(d1.id.name(), ItemField::Cap);
             if cap_asked.is_some() && !crate::json::same_prim(cap_asked.as_ref(), cap_eff.as_ref()) && m1.waiting() {
                 set_text(&note, &format!("Generating a world with {}…", str_of(cap_asked.as_ref())));
+            } else if cap_asked.is_some() && !crate::json::same_prim(cap_asked.as_ref(), cap_eff.as_ref()) && m1.unmade() {
+                set_text(&note, &format!("This world was made with {}. You asked for {}, but that world was not generated.", str_of(cap_eff.as_ref()), str_of(cap_asked.as_ref())));
             } else if cap_asked.is_some() && !crate::json::same_prim(cap_asked.as_ref(), cap_eff.as_ref()) {
                 set_text(&note, &format!("Using {} in this world: limited by other settings.", str_of(cap_eff.as_ref())));
             } else if cont_off {

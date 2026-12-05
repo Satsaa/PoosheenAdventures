@@ -111,10 +111,14 @@ fn call(o: &JsValue, m: &str) -> Result<JsValue, JsValue> {
 
 /// the listeners and the first `generate` of `main.ts`
 pub(crate) fn wire(app: &Rc<App>) {
+    // (while the page's first world is still being generated there is none to act on: only the
+    // seed bar, which asks for another, and what needs no world work then)
+    const WORLDLESS: [&str; 5] = ["seedForm", "btnRandom", "btnFull", "hours", "btnClock"];
     let on = |id: &str, ev: &str, f: fn(&App, web_sys::Event)| {
         let me = app.me.clone();
+        let worldless = WORLDLESS.contains(&id);
         dom::listen(&el(id), ev, move |e| {
-            if let Some(a) = me.upgrade() {
+            if let Some(a) = me.upgrade().filter(|a| worldless || a.has_world()) {
                 f(&a, e);
             }
         });
