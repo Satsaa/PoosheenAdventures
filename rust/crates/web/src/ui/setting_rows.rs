@@ -426,6 +426,9 @@ pub fn setting_row(model: &Rc<SettingsModel>, d: &SettingDef, prefix: &str) -> R
             if !crate::json::same_prim(eff.as_ref(), asked.as_ref()) && m1.waiting() {
                 set_text(&note, &format!("Generating a world with {}…", fmt_setting(&d1, asked.as_ref())));
                 note.set_class_name("pa-set-note");
+            } else if !crate::json::same_prim(eff.as_ref(), asked.as_ref()) && m1.unmade() {
+                set_text(&note, &format!("This world was made with {}. You asked for {}, but that world was not generated.", fmt_setting(&d1, eff.as_ref()), fmt_setting(&d1, asked.as_ref())));
+                note.set_class_name("pa-set-note is-warn");
             } else if !crate::json::same_prim(eff.as_ref(), asked.as_ref()) {
                 set_text(&note, &format!("Using {} in this world (you asked for {}): limited by other settings.", fmt_setting(&d1, eff.as_ref()), fmt_setting(&d1, asked.as_ref())));
                 note.set_class_name("pa-set-note is-warn");

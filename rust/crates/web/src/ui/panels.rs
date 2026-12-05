@@ -506,6 +506,15 @@ impl Panels {
     }
 
     /// the effective graphics settings (called once at start and after every change)
+    /// a world is being generated (see `SettingsModel::generation_started`)
+    pub fn generation_started(&self) {
+        self.0.model.generation_started();
+    }
+    /// the generation ended without a world: stopped, or the generator gave up
+    pub fn generation_ended(&self) {
+        self.0.model.generation_ended();
+    }
+
     pub fn set_graphics(&self, g: &GraphicsSettings) {
         self.0.model.set_graphics(g);
     }

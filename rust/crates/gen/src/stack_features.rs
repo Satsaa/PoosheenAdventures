@@ -12,6 +12,7 @@ use shape::tileset::can_hold;
 
 use crate::blueprint::{Ctx, Feature, RegionBP, RegionId};
 use crate::cul_de_sacs;
+use crate::progress::StageId;
 use crate::stack_base::{map_obj, place, ST};
 use crate::stack_buildings::{is_keep, place_building};
 use crate::tile_util::set_region;
@@ -254,9 +255,14 @@ pub fn place_features(ctx: &mut Ctx, sts: &mut [ST], drop: &mut dyn FnMut(&mut C
         }
     }
 
+    let progress = ctx.progress.clone();
+    let regions: usize = sts.iter().map(|st| ctx.stacks[st.si].regions.len()).sum();
+    let mut region = 0;
     for k in 0..sts.len() {
         let si = sts[k].si;
         for ri in 0..ctx.stacks[si].regions.len() {
+            progress.part(StageId::Features, region, regions);
+            region += 1;
             let r: RegionBP = ctx.stacks[si].regions[ri].clone();
             let rid = RegionId { stack: si, idx: ri };
             // a pier that carries the way to an island goes first: it has the fewest places it can be
@@ -269,10 +275,15 @@ pub fn place_features(ctx: &mut Ctx, sts: &mut [ST], drop: &mut dyn FnMut(&mut C
             }
         }
     }
-    for st in sts.iter_mut() {
+    let n = sts.len();
+    for (k, st) in sts.iter_mut().enumerate() {
+        progress.part(StageId::Paths, k, n);
         stamp_outcrops(ctx, st, sea.outcrops);
         stamp_lava(ctx, st);
         paths(ctx, st);
+    }
+    for (k, st) in sts.iter_mut().enumerate() {
+        progress.part(StageId::Scenery, k, n);
         scenery(ctx, st);
         crate::stack_scenery::dress_castle_gates(st);
     }

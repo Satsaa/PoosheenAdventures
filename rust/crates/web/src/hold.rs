@@ -1,8 +1,8 @@
-//! While a world is generated (or a resolution's terrain baked) off the main thread, the page holds
-//! still as the TS page does while its synchronous call runs: every callback the browser makes into
-//! the page (events, timers, animation frames, observers, promise reactions; see `dom.rs`) waits, in
-//! order, until the result is in, and then runs as it would have run after the synchronous call.
-//! Only the waiting moved to a worker.
+//! While a resolution's terrain is baked off the main thread, the page holds still as the TS page
+//! does while its synchronous call runs: every callback the browser makes into the page (events,
+//! timers, animation frames, observers, promise reactions; see `dom.rs`) waits, in order, until the
+//! result is in, and then runs as it would have run after the synchronous call. Only the waiting
+//! moved to a worker. (A world being generated holds nothing: see `gen_worker.rs`.)
 //!
 //! [`begin`] marks work in flight; [`end`] applies nothing itself: the caller applies the result
 //! first, then calls it, and the held callbacks run until one of them starts more work.
@@ -43,11 +43,16 @@ pub fn end() {
         f();
     }
     if !busy() {
-        // a hook for the UI gate: it reads the WebGL canvas in the task that drew it
-        if let Ok(f) = js_sys::Reflect::get(&js_sys::global(), &"__poosheenIdle".into()) {
-            if let Some(f) = wasm_bindgen::JsCast::dyn_ref::<js_sys::Function>(&f) {
-                let _ = f.call0(&wasm_bindgen::JsValue::NULL);
-            }
+        idle_hook();
+    }
+}
+
+/// a hook for the UI gate: it reads the WebGL canvas in the task that drew it (after a bake the
+/// page held still for, and after a new world is up)
+pub fn idle_hook() {
+    if let Ok(f) = js_sys::Reflect::get(&js_sys::global(), &"__poosheenIdle".into()) {
+        if let Some(f) = wasm_bindgen::JsCast::dyn_ref::<js_sys::Function>(&f) {
+            let _ = f.call0(&wasm_bindgen::JsValue::NULL);
         }
     }
 }

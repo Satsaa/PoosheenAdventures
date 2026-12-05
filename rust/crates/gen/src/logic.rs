@@ -16,6 +16,7 @@ use crate::blueprint::{hnode, Ctx, HId, RegionId};
 use crate::logic_loops::{add_loops, finish_tree};
 use crate::logic_places::{after_over, built_places, on_portal, Built};
 use crate::plan::{make_plan, Plan};
+use crate::progress::{Progress, StageId};
 use crate::regions::{build_stack, SeaSpec, StackSpec, Theme};
 use crate::spatial::{split_by_rivers, Fill, Partition, Rect, River, Split, FILL};
 
@@ -163,15 +164,21 @@ pub fn graph_of(ctx: &Ctx, locs: &[Loc]) -> LogicGraph {
 }
 
 pub fn build_blueprint(seed: u32, s: &GenSettings) -> Result<Blueprint, String> {
-    build_blueprint_on(seed, seed, s, prepare_terrain(seed, s))
+    build_blueprint_on(seed, seed, s, prepare_terrain(seed, s), &Progress::default())
 }
 
 pub(crate) type PreparedTerrain = std::sync::Arc<crate::landscape::playable::PlayableTerrain>;
 pub(crate) fn prepare_terrain(terrain_seed: u32, s: &GenSettings) -> PreparedTerrain {
-    std::sync::Arc::new(crate::landscape::playable::PlayableTerrain::new(terrain_seed, s))
+    prepare_terrain_reporting(terrain_seed, s, &Progress::default())
 }
-pub(crate) fn build_blueprint_on(seed: u32, terrain_seed: u32, s: &GenSettings, landscape: PreparedTerrain) -> Result<Blueprint, String> {
+pub(crate) fn prepare_terrain_reporting(terrain_seed: u32, s: &GenSettings, progress: &Progress) -> PreparedTerrain {
+    std::sync::Arc::new(crate::landscape::playable::PlayableTerrain::new_reporting(terrain_seed, s, progress))
+}
+/// `progress` goes into the blueprint's context: the tile pass reports through it too.
+pub(crate) fn build_blueprint_on(seed: u32, terrain_seed: u32, s: &GenSettings, landscape: PreparedTerrain, progress: &Progress) -> Result<Blueprint, String> {
     let mut ctx = Ctx::new(s.clone());
+    ctx.progress = progress.clone();
+    progress.stage(StageId::Plan);
     for d in BASE_ITEMS.iter().cloned() {
         ctx.item(d);
     }
@@ -265,6 +272,7 @@ pub(crate) fn build_blueprint_on(seed: u32, terrain_seed: u32, s: &GenSettings, 
     let mut after = |ctx: &mut Ctx, si: usize, lg: &crate::lockgraph::LockGraphOutput| built_places(&lay, &built, ctx, si, lg);
     let theme = |i: usize| lay.themes.borrow()[i].clone();
     let boat: Option<String> = if ctx.has_boat { Some(ItemId::Boat.key()) } else { None };
+    progress.stage(StageId::Places);
     let over = build_stack(
         &mut ctx,
         StackSpec {

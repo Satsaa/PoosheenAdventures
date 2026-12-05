@@ -21,11 +21,20 @@ impl Native {
     /// The terrain of a world: `seed` is the hash of the seed string, as the
     /// playground hashes its own, so one seed names one landscape in both.
     pub fn generate(seed: u32, s: &GenSettings) -> Self {
+        Self::generate_reporting(seed, s, &crate::progress::Progress::default())
+    }
+
+    /// [`generate`](Self::generate), saying which stage it is at
+    pub fn generate_reporting(seed: u32, s: &GenSettings, progress: &crate::progress::Progress) -> Self {
+        use crate::progress::StageId;
         let (w, h) = s.tile_dimensions();
         let options = pterrain::Options::from_settings(s);
+        progress.stage(StageId::Land);
         let scene = pterrain::contour::generate(seed, w, h, &options);
+        progress.stage(StageId::Cliffs);
         let tiles = pterrain::geometry::compile(&scene);
         let sectors: Vec<_> = tiles.iter().map(|t| t.sectors).collect();
+        progress.stage(StageId::Water);
         let geo = pterrain::geography::generate(seed, &scene, &sectors, &options);
         assert_eq!(geo.bed.len(), w * h, "geography covers the scene");
         Self { w, h, tiles, geo }
