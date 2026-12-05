@@ -1,4 +1,4 @@
-# Poosheen Adventures v2
+# v2 generation
 
 A list of the problems v2 must solve and the answer to each. v1 is what we learn from: nothing is
 copied from it. An answer is one of:
