@@ -178,6 +178,7 @@ pub fn check_tiles(dim: &Dimension) -> Vec<TileIssue> {
         DimKind::Underworld => "the underworld",
         DimKind::Sky => "the sky",
     };
+    let native = dim.terrain_tiles.is_some();
     let cut_at = |i: usize| dim.cut.as_ref().and_then(|a| a.get(i)).is_some_and(|&v| v != 0);
     for i in 0..w * h {
         let Some(g) = TILES.get(usize::from(ground[i])) else {
@@ -193,7 +194,9 @@ pub fn check_tiles(dim: &Dimension) -> Vec<TileIssue> {
         if !g.on.contains(&dim.kind) {
             say(i, g.name.into(), format!("to be on a map it belongs on (not {at_where})"));
         }
-        let walls = near[i] == 1; // (flat ground among flat ground has no wall to answer for)
+        // (flat ground among flat ground has no wall to answer for; nor does ground whose faces the
+        // baked terrain draws: its cliffs come with the landform, not from these step rules)
+        let walls = near[i] == 1 && !native;
         if walls && g.is != TileIs::Liquid && c.edge(i) {
             // it shows faces: it must have this kind of map's pattern. (That it has room for its walls and a
             // top is the next rule's business: a raised place is at least its walls plus a tile of top.)

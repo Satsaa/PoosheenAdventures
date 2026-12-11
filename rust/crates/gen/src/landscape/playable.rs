@@ -1,6 +1,6 @@
 //! Tile ownership for the playable world. Screens summarize physical regions
 //! for placing buildings and vertical connections. They never paint the coast.
-use super::{adjacent, generate_configured, level, place_regions_with_frequency, BiomeFrequency, DRY, OCEAN};
+use super::{adjacent, generate_configured, level, native::Native, DRY, OCEAN};
 use crate::spatial::{self, Adj, Fill, Filler, Partition, FILL, SH, SW};
 use canon::{I16a, I8a};
 use pcore::settings::GenSettings;
@@ -9,6 +9,15 @@ use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 
 #[derive(Debug)]
 pub struct PlayableTerrain {
+    /// the overworld in tiles, exactly: the last screen of a row or column can be partial
+    pub w: usize,
+    pub h: usize,
+    /// tiles that hold part of a cliff face (the native terrain's walls)
+    pub wall: Vec<bool>,
+    /// the native terrain's baked landscape recipe per tile
+    pub terrain_tiles: Vec<u8>,
+    /// the geography's name of each playable region
+    pub names: Vec<String>,
     pub owner: Vec<i16>,
     pub biome: Vec<BiomeId>,
     pub elev: Vec<i8>,
@@ -75,12 +84,18 @@ pub fn playable_bed(seed: u32, w: usize, h: usize, settings: &GenSettings) -> su
 /// The cave floor follows the rock bed under lakes and streams. A narrow
 /// water surface can fit between banks where a solid rock ridge cannot.
 pub(crate) fn cave_floor(map: &super::Landscape) -> Vec<i8> {
-    let mut dim = super::shelves::tile_geometry(map);
-    dim.kind = pcore::types::DimKind::Underworld;
+    let beds: Vec<i8> = map.bed.iter().map(|&bed| level(bed)).collect();
+    cave_floor_under(&beds, map.width, map.height)
+}
+
+/// The cave floor one storey under the given rock levels, lowered wherever a
+/// level piece would be too thin to stand as a place of its own.
+pub(crate) fn cave_floor_under(beds: &[i8], w: usize, h: usize) -> Vec<i8> {
+    let mut dim = crate::tile_util::new_dim("relief", "Relief", pcore::types::DimKind::Underworld, w, h, w, h, None);
     dim.ground.fill(content::T::CAVE);
     dim.solid.fill(1);
-    for (z, &bed) in dim.elev.iter_mut().zip(&map.bed) {
-        *z = (level(bed) - 1).max(0);
+    for (z, &bed) in dim.elev.iter_mut().zip(beds) {
+        *z = (bed - 1).max(0);
     }
     loop {
         let mut changed = false;
@@ -100,18 +115,26 @@ pub(crate) fn cave_floor(map: &super::Landscape) -> Vec<i8> {
 }
 
 impl PlayableTerrain {
-    pub fn new(seed: u32, placement: u32, gw: usize, gh: usize, s: &GenSettings) -> Self {
-        let (w, h) = (gw * SW, gh * SH);
-        let map = playable_bed(seed, w, h, s);
-        let (ids, types) = place_regions_with_frequency(
-            &map,
-            placement,
-            s.regions.saturating_sub(1) as usize,
-            BiomeFrequency { beach: s.beach_frequency, marsh: s.marsh_frequency },
-        );
+    /// The playable overworld on the native terrain of `seed` (the hash of the
+    /// seed string). Regions, levels and water are the geography's own: the
+    /// game only decides which regions are large enough to hold places, and
+    /// joins the rest by stairs, gates and crossings.
+    pub fn new(seed: u32, s: &GenSettings) -> Self {
+        let native = Native::generate(seed, s);
+        let (w, h) = (native.w, native.h);
+        let (gw, gh) = (w.div_ceil(SW), h.div_ceil(SH));
+        let ids: Vec<u32> = native.geo.region.iter().map(|&r| r as u32).collect();
+        let types = native.region_biomes().to_vec();
+        let water = native.game_water();
+        let downstream = native.downstream();
         let biome: Vec<_> = ids.iter().map(|&id| types[id as usize].unwrap_or(BiomeId::Lake)).collect();
-        let elev: Vec<_> = map.surface.iter().map(|&z| level(z).max(0)).collect();
-        let cave_elev = cave_floor(&map);
+        let elev = native.elev();
+        let cave_elev = cave_floor_under(&native.bed_levels(), w, h);
+        // (the last column and row of screens can be cut short by the map edge)
+        let mut area = vec![0i32; gw * gh];
+        for i in 0..w * h {
+            area[(i / w / SH) * gw + (i % w / SW)] += 1;
+        }
         let mut cave_levels = vec![0i32; gw * gh];
         let mut votes = vec![BTreeMap::<u32, usize>::new(); gw * gh];
         let mut wet_votes = votes.clone();
@@ -121,15 +144,15 @@ impl PlayableTerrain {
             let sc = (i / w / SH) * gw + (i % w / SW);
             levels[sc] += i32::from(elev[i]);
             cave_levels[sc] += i32::from(cave_elev[i]);
-            if map.water[i] == DRY {
+            if water[i] == DRY {
                 *votes[sc].entry(id).or_default() += 1;
                 sizes[id as usize] += 1;
-            } else if map.water[i] == OCEAN {
+            } else if water[i] == OCEAN {
                 *wet_votes[sc].entry(id).or_default() += 1;
             }
         }
         let screen_means = |sums: Vec<i32>| {
-            sums.into_iter().map(|v| ((v + (SW * SH / 2) as i32) / (SW * SH) as i32) as i8).collect()
+            sums.into_iter().zip(&area).map(|(v, &n)| ((v + n / 2) / n.max(1)) as i8).collect()
         };
         let levels = screen_means(levels);
         let cave_levels = screen_means(cave_levels);
@@ -137,8 +160,8 @@ impl PlayableTerrain {
         let winner: Vec<_> = votes.iter().map(strongest).collect();
         // Keep enough interior for doors, buildings and progression items.
         let mut roots = Vec::new();
-        for &(id, n) in winner.iter().flatten() {
-            if n >= SW * SH / 2 && sizes[id as usize] >= 150 && !roots.contains(&id) {
+        for (sc, &(id, n)) in winner.iter().enumerate().filter_map(|(sc, v)| v.as_ref().map(|v| (sc, v))) {
+            if n as i32 >= area[sc] / 2 && sizes[id as usize] >= 150 && !roots.contains(&id) {
                 roots.push(id);
             }
         }
@@ -146,7 +169,6 @@ impl PlayableTerrain {
             roots.push(sizes.iter().enumerate().max_by_key(|(_, n)| *n).unwrap().0 as u32);
         }
         roots.sort_unstable_by_key(|&id| std::cmp::Reverse(sizes[id as usize]));
-        roots.truncate(s.regions.max(1) as usize);
         let by_id: HashMap<_, _> = roots.iter().enumerate().map(|(i, &r)| (r, i as i16)).collect();
         let region_types = roots.iter().map(|&r| types[r as usize].unwrap_or(BiomeId::Plains)).collect();
         let mut owner = vec![-1; w * h];
@@ -161,7 +183,7 @@ impl PlayableTerrain {
         // their local biome material. Offshore rocks retain their actual bed.
         while let Some(i) = queue.pop_front() {
             for j in adjacent(i, w, w * h) {
-                if owner[j] < 0 && map.water[j] == DRY {
+                if owner[j] < 0 && water[j] == DRY {
                     owner[j] = owner[i];
                     queue.push_back(j);
                 }
@@ -267,7 +289,7 @@ impl PlayableTerrain {
         let mut seas = HashMap::new();
         let mut bodies = vec![-1; w * h];
         for (i, &id) in ids.iter().enumerate() {
-            if map.water[i] != OCEAN {
+            if water[i] != OCEAN {
                 continue;
             }
             let n = seas.len();
@@ -292,26 +314,14 @@ impl PlayableTerrain {
             w: (0..h).any(|y| bodies[y * w] >= 0),
             e: (0..h).any(|y| bodies[y * w + w - 1] >= 0),
         };
-        let downstream = map
-            .downstream
-            .iter()
-            .enumerate()
-            .map(|(i, j)| {
-                if map.water[i] == DRY {
-                    0
-                } else {
-                    match *j {
-                        Some(j) if j + w == i => 1,
-                        Some(j) if j == i + 1 => 2,
-                        Some(j) if j == i + w => 3,
-                        Some(_) => 4,
-                        None => 0,
-                    }
-                }
-            })
-            .collect();
         let island_routes = island_routes(w, &bodies, &owner, &part, s);
+        let names = roots.iter().map(|&r| native.geo.names.get(r as usize).cloned().unwrap_or_default()).collect();
         Self {
+            w,
+            h,
+            wall: native.wall(),
+            terrain_tiles: native.art(),
+            names,
             island_routes,
             cave_elev,
             cave_levels,
@@ -319,7 +329,7 @@ impl PlayableTerrain {
             owner,
             biome,
             elev,
-            water: map.water,
+            water,
             downstream,
             bodies,
             fill,
@@ -460,8 +470,8 @@ mod tests {
         off.beach_frequency = 0.0;
         off.marsh_frequency = 0.0;
         for seed in 0..5 {
-            let a = PlayableTerrain::new(seed, seed, 16, 11, &baseline);
-            let b = PlayableTerrain::new(seed, seed, 16, 11, &off);
+            let a = PlayableTerrain::new(seed, &baseline);
+            let b = PlayableTerrain::new(seed, &off);
             assert_eq!(a.elev, b.elev);
             assert_eq!(a.water, b.water);
             assert_eq!(a.owner, b.owner);
@@ -502,7 +512,7 @@ mod tests {
     fn gentle_relief_keeps_real_height_differences_in_the_game() {
         let mut settings = normalize_settings(None);
         settings.cliffs = false;
-        let terrain = crate::logic::prepare_terrain(7, 7, &settings);
+        let terrain = crate::logic::prepare_terrain(7, &settings);
         let levels: HashSet<_> =
             (0..terrain.elev.len()).filter(|&i| terrain.owner[i] >= 0).map(|i| terrain.elev[i]).collect();
         assert!(levels.len() >= 3);

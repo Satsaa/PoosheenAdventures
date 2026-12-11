@@ -23,7 +23,7 @@ pub fn attempt_seed(seed_str: &str, n: u32) -> u32 {
 /// The start of `attempt(seedStr, S, n)`: the attempt's seed and its blueprint, traced as the TS
 /// traces them (`attempt`, then `blueprint`). An `Err` is what `buildBlueprint` throws.
 pub fn attempt_blueprint(seed_str: &str, s: &GenSettings, n: u32) -> Result<(u32, Blueprint), String> {
-    blueprint_with_terrain(seed_str, s, n, prepare_terrain(hash_str(seed_str), hash_str(&format!("{seed_str}|0")), s))
+    blueprint_with_terrain(seed_str, s, n, prepare_terrain(hash_str(seed_str), s))
 }
 fn blueprint_with_terrain(seed_str: &str, s: &GenSettings, n: u32, terrain: PreparedTerrain) -> Result<(u32, Blueprint), String> {
     let seed = attempt_seed(seed_str, n);
@@ -140,7 +140,7 @@ pub fn generate_world(seed_str: &str, settings: Option<&canon::serde_json::Value
     let max_attempts = s.max_attempts;
     let t0 = pcore::env::date_now();
     let mut best: Option<World> = None;
-    let terrain = prepare_terrain(hash_str(seed_str), hash_str(&format!("{seed_str}|0")), &s);
+    let terrain = prepare_terrain(hash_str(seed_str), &s);
     for n in 0..max_attempts {
         let last = n + 1 == max_attempts;
         match attempt(seed_str, &s, n, t0, !last, terrain.clone()) {
