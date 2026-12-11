@@ -1,9 +1,11 @@
 //! Slots: dead ends across many worlds. Every dead end of the logic graph must hold something
 //! (the `slots` lint); this reports how the dungeons and regions came out: rooms per dungeon,
-//! empty dead ends, dead-end regions, checks per world and the generator's attempts.
+//! empty dead ends, dead-end regions, checks per world and the generator's attempts. No walkable
+//! ground of a tile map may lead nowhere and hold nothing either (`gen::dead_ends`): those are
+//! counted by kind, and any one fails the suite.
 
 use super::{fixed_num, generate, json_obj, per_seed, Log, Why};
-use indexmap::IndexSet;
+use indexmap::{IndexMap, IndexSet};
 use gen::cul_de_sacs;
 use pcore::types::{DimKind, HKind, HNode, ObjKind, PlaceStyle};
 use std::ops::Range;
@@ -30,6 +32,8 @@ struct Seed {
     /// islands in lakes that are places of the logic, and those of them that are filled dead ends
     islets: f64,
     islet_slots: f64,
+    /// the kinds of the dead ends left on the tile maps, holding nothing (`gen::dead_ends::kind`)
+    left: Vec<String>,
 }
 
 /// the zones of every island in a lake (`gen::tiles_water::add_islets`)
@@ -82,6 +86,7 @@ fn one(i: usize, settings: &serde_json::Value) -> Seed {
     let mut isles = IndexSet::new();
     islets(&w.tree, &mut isles);
     Seed {
+        left: gen::dead_ends::of_world(&w.dims).iter().map(|(k, e)| gen::dead_ends::kind(&w.dims[*k], e)).collect(),
         islets: isles.len() as f64,
         islet_slots: isles.iter().filter(|z| dead.contains(*z) && !empty.contains(*z)).count() as f64,
         attempts: f64::from(w.stats.attempts),
@@ -113,6 +118,7 @@ pub fn run(seeds: Range<usize>, log: &mut Log) {
         let mut t = Seed::default();
         let (mut bad, mut first) = (0, 0);
         let mut other = Why::default();
+        let mut left: IndexMap<String, usize> = IndexMap::new();
         for s in per_seed(0..picked.len(), |k| one(picked[k], &settings)) {
             t.attempts += s.attempts;
             bad += usize::from(!s.ok);
@@ -130,6 +136,9 @@ pub fn run(seeds: Range<usize>, log: &mut Log) {
             t.grottos += s.grottos;
             t.islets += s.islets;
             t.islet_slots += s.islet_slots;
+            for k in s.left {
+                *left.entry(k).or_default() += 1;
+            }
             for o in s.empty_other {
                 other.add(o);
             }
@@ -162,9 +171,14 @@ pub fn run(seeds: Range<usize>, log: &mut Log) {
                 ("isletSlotsPerWorld", fixed_num(t.islet_slots / n, 2)),
             ])
         ));
-        // every dead end holds something, in every world (the `slots` lint, counted here too); every
+        left.sort_keys();
+        let total: usize = left.values().sum();
+        let by_kind: Vec<(&str, String)> = left.iter().map(|(k, n)| (k.as_str(), n.to_string())).collect();
+        log.line(format!("DEADENDS {kind} {}", json_obj(&[&[("N", n.to_string()), ("left", total.to_string())][..], &by_kind[..]].concat())));
+        // every dead end holds something, in every world (the `slots` lint, counted here too), on the
+        // tile maps as in the logic; every
         // island in a lake is a slot, filled, and lakes large enough to hold islands have some
-        if empty > 0.0 || bad as f64 > n * 0.02 || t.islet_slots != t.islets || (kind == "lakes" && t.islets == 0.0) {
+        if empty > 0.0 || total > 0 || bad as f64 > n * 0.02 || t.islet_slots != t.islets || (kind == "lakes" && t.islets == 0.0) {
             log.fail();
         }
     }

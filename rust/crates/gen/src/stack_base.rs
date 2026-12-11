@@ -633,29 +633,7 @@ pub fn init_stack(ctx: &Ctx, si: usize, gw: usize, gh: usize, seed: u32, terrain
         if st.border[i] == BANK {
             continue; // (a ledge over water: the floor itself, closed)
         }
-        if physical.is_some() && blocky[r as usize] && !masonry[i] {
-            st.dim.deco[i] = D::ROCK;
-        } else if physical.is_some() && sty.rim_ground == Some(T::DEEP) {
-            st.dim.deco[i] = D::REED;
-        } else if let Some(rg) = sty.rim_ground {
-            st.dim.ground[i] = rg;
-            // (a cave region's wall stands one level above its own floor: a lower region beside it has
-            // its own lower wall, and the step between the two is a face as deep as the levels it falls)
-            if rg == T::CAVEWALL {
-                st.dim.elev[i] = floor + 1;
-            }
-            // (corner towers are part of the wall, at its height: a tower a level higher would be a raised
-            // place of its own, too small to carry walls)
-            if let Some(rise) = sty.rim_rise.filter(|&x| x != 0.0) {
-                st.dim.elev[i] = floor + rise as i8;
-            }
-            if rg == T::MIST {
-                st.dim.elev[i] = 0;
-                st.dim.region[i] = -1; // sky islands simply end
-            }
-        } else {
-            st.dim.deco[i] = st.rng.pick_opt(sty.rim).copied().unwrap_or(0);
-        }
+        paint_rim(&mut st, sty, i, floor, physical.is_some(), physical.is_some() && blocky[r as usize] && !masonry[i]);
     }
     if let Some(t) = physical {
         for i in 0..n {
@@ -691,6 +669,39 @@ pub fn init_stack(ctx: &Ctx, si: usize, gw: usize, gh: usize, seed: u32, terrain
         st.dim.flow = Some(st.flow.clone());
     }
     st
+}
+
+/// How many levels a region's rim stands above its floor. A cave region's wall stands one level
+/// above its own floor: a lower region beside it has its own lower wall, and the step between the
+/// two is a face as deep as the levels it falls. Corner towers are part of the wall, at its height:
+/// a tower a level higher would be a raised place of its own, too small to carry walls.
+pub(crate) fn rim_height(sty: &content::BiomeStyle) -> i8 {
+    match sty.rim_rise.filter(|&x| x != 0.0) {
+        Some(rise) => rise as i8,
+        None => i8::from(sty.rim_ground == Some(T::CAVEWALL)),
+    }
+}
+
+/// Paint tile `i` as rim of its region, whose ground there stands at `floor`: what closes the
+/// region's edge, and ground closed inside it (`dead_ends::stack::close_as_rim`). `native`: the map's look is its
+/// landscape's own; `rock`: bare rock stands there (the grounds of a built place, outside its walls).
+pub(crate) fn paint_rim(st: &mut ST, sty: &content::BiomeStyle, i: usize, floor: i8, native: bool, rock: bool) {
+    if rock {
+        st.dim.deco[i] = D::ROCK;
+    } else if native && sty.rim_ground == Some(T::DEEP) {
+        st.dim.deco[i] = D::REED;
+    } else if let Some(rg) = sty.rim_ground {
+        st.dim.ground[i] = rg;
+        if rim_height(sty) != 0 {
+            st.dim.elev[i] = floor + rim_height(sty);
+        }
+        if rg == T::MIST {
+            st.dim.elev[i] = 0;
+            st.dim.region[i] = -1; // sky islands simply end
+        }
+    } else {
+        st.dim.deco[i] = st.rng.pick_opt(sty.rim).copied().unwrap_or(0);
+    }
 }
 
 /// The open ground of each island in a lake: of the island's tiles cut off from their region's main

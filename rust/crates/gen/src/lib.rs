@@ -2,6 +2,7 @@
 
 pub mod blueprint;
 pub mod cul_de_sacs;
+pub mod dead_ends;
 pub mod dungeon;
 mod dungeon_rooms;
 pub mod encode;

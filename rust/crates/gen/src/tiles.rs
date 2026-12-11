@@ -101,22 +101,20 @@ pub(crate) fn realise_placement(bp: &mut Blueprint, seed: u32, placement: u32, c
         carve_openings(&mut bp.ctx, &mut st, &mut |ctx, e| drop_edge(ctx, tree, e, &mut dropped));
         trace(&format!("stack.carve.{id}"), || st_cv(&bp.ctx, &st, 0));
         // the walls are settled now, on the bare terrain, before anything is placed: every building,
-        // object and prop then goes onto ground that already has its final shape
-        if st.terrain.is_some() {
-            if st.dim.kind != DimKind::Overworld || bp.ctx.landscape.is_none() {
-                crate::settle::sea_level(&mut st.dim, true);
-                crate::terrain_routes::fit_coast(&mut st);
+        // object and prop then goes onto ground that already has its final shape. Ground that would
+        // only lead off to nothing is not there: the land is shaped again with it closed as rim, so
+        // no stairs are cut up to a ledge nobody has a reason to climb
+        let native = bp.ctx.landscape.is_some();
+        let mut round = 0;
+        let (st, snapshot) = loop {
+            let mut shaped = st.clone();
+            let snapshot = shape_stack(&mut shaped, native);
+            round += 1;
+            if round > content::DEAD_ENDS.rounds || crate::dead_ends::stack::close_as_rim(&bp.ctx, &mut st, &crate::dead_ends::stack::closable(&shaped), false) == 0 {
+                break (shaped, snapshot);
             }
-            crate::terrain_routes::shape_routes(&mut st);
-        } else {
-            let barriers = &st.barriers;
-            let gate = |i: usize| barriers.contains_key(&i);
-            settle_shape(&mut st.dim, &gate, &gate, None);
-        }
-        settled.push(st.terrain.is_none().then(|| Terrain { elev: st.dim.elev.clone(), solid: st.dim.solid.clone(), ground: st.dim.ground.clone() }));
-        close_cut_off(&mut st);
-        crate::terrain_routes::open_cliff_rims(&mut st);
-        crate::stack_openings::seat_doors(&mut st);
+        };
+        settled.push(snapshot);
         trace(&format!("stack.shape.{id}"), || st_cv(&bp.ctx, &st, 0));
         sts.push(st);
     }
@@ -222,18 +220,30 @@ pub(crate) fn realise_placement(bp: &mut Blueprint, seed: u32, placement: u32, c
         finish_tree(tree, &mut bp.ctx);
     }
     trace("water", || CV::Obj(vec![("layers".into(), layers_cv(&layers)), ("wet".into(), CV::Arr(wet.iter().map(|s| CV::Str(s.clone())).collect()))]));
+    // the water is in: what it left of the land as a dead end is seen to as the features' were
+    for st in &mut layers.sts {
+        crate::dead_ends::stack::settle(&mut bp.ctx, st);
+    }
+    // a stub of an interior's floor that leads nowhere is walled up before its walls settle
+    for l in layers.ins.iter_mut().filter(|l| l.dim.kind == DimKind::Interior) {
+        crate::dead_ends::rooms::wall_up(&mut l.dim, &l.barriers, &mut l.anchors);
+    }
     // props and walls get what the tile table says they need (the checker then confirms it)
     for k in 0..layers.len() {
-        let terrain = layers.sts.get(k).is_some_and(|st| st.terrain.is_some());
+        if let Some(st) = layers.sts.get_mut(k).filter(|st| st.terrain.is_some()) {
+            crate::terrain_routes::finish(&mut st.dim);
+            crate::settle::settle_props(&mut st.dim);
+            // (the props that just grew in may have shut ground in: that is seen to as well)
+            if crate::dead_ends::stack::settle(&mut bp.ctx, st) {
+                crate::terrain_routes::finish(&mut st.dim);
+                crate::settle::settle_props(&mut st.dim);
+            }
+            continue;
+        }
         let (dim, barriers, anchors) = layers.get_mut(k);
         let keep = |i: usize| barriers.contains_key(&i) || anchors.contains_key(&i);
         let gate = |i: usize| barriers.contains_key(&i);
-        if terrain {
-            crate::terrain_routes::finish(dim);
-            crate::settle::settle_props(dim);
-        } else {
-            settle_tiles(dim, &keep, &gate, settled.get(k).and_then(Option::as_ref));
-        }
+        settle_tiles(dim, &keep, &gate, settled.get(k).and_then(Option::as_ref));
     }
     // the logic gets what the moves on the finished maps allow
     wet.extend(crate::move_logic::settle_moves(bp, &mut layers, &mut problems));
@@ -287,6 +297,28 @@ pub(crate) fn realise_placement(bp: &mut Blueprint, seed: u32, placement: u32, c
     }
     let Layers { sts, ins } = layers;
     Ok(TileResult { dims: sts.into_iter().map(|s| s.dim).chain(ins.into_iter().map(|l| l.dim)).collect(), problems })
+}
+
+/// Shape a stack's land on its bare terrain: its walls, the ways between its levels, what is cut
+/// off closed, the seats of its doors. Returns the terrain as the wall pass left it (where the map
+/// has no terrain of its own).
+fn shape_stack(st: &mut ST, native: bool) -> Option<Terrain> {
+    if st.terrain.is_some() {
+        if st.dim.kind != DimKind::Overworld || !native {
+            crate::settle::sea_level(&mut st.dim, true);
+            crate::terrain_routes::fit_coast(st);
+        }
+        crate::terrain_routes::shape_routes(st);
+    } else {
+        let barriers = &st.barriers;
+        let gate = |i: usize| barriers.contains_key(&i);
+        settle_shape(&mut st.dim, &gate, &gate, None);
+    }
+    let snapshot = st.terrain.is_none().then(|| Terrain { elev: st.dim.elev.clone(), solid: st.dim.solid.clone(), ground: st.dim.ground.clone() });
+    close_cut_off(st);
+    crate::terrain_routes::open_cliff_rims(st);
+    crate::stack_openings::seat_doors(st);
+    snapshot
 }
 
 /// The wall pass closes ground: each region keeps the piece of open ground its openings lead to

@@ -324,14 +324,21 @@ pub fn molten(ctx: &Ctx, region: RegionId) -> bool {
 /// Whatever a gate makes the player spend, the near side of the gate gives back.
 pub fn local_source(ctx: &mut Ctx, region: RegionId, item: impl AsRef<str>) {
     let item = item.as_ref();
-    let label = ItemId::from_name(item).and_then(|i| i.def().grows_as).unwrap_or("Tall grass");
     let rid = ctx.region(region).id.clone();
     if ctx.sources.iter().any(|s| s.loc == rid && s.gives == item && s.req == NONE) {
         return;
     }
-    let s = ctx.source(&rid, item, label, NONE);
+    let obj = growth(ctx, &rid, item);
+    ctx.region_mut(region).feats.push(Feature::Spot { obj });
+}
+
+/// A patch of what grows `item` at `loc`, free to pick: its source in the logic, and the object
+/// that stands for it on the map.
+pub(crate) fn growth(ctx: &mut Ctx, loc: &str, item: &str) -> ObjTpl {
+    let label = ItemId::from_name(item).and_then(|i| i.def().grows_as).unwrap_or("Tall grass");
+    let s = ctx.source(loc, item, label, NONE);
     let icon = ctx.items.get(item).unwrap().icon.clone();
-    ctx.region_mut(region).feats.push(Feature::Spot { obj: ObjTpl::source(&s, "flower", &icon) });
+    ObjTpl::source(&s, "flower", &icon)
 }
 
 pub fn place(ctx: &mut Ctx, region: RegionId, kind: &str, name: &str, provides: &[ItemKey], needs: Req) -> HId {

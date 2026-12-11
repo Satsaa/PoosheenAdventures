@@ -24,6 +24,27 @@ fn check(seed: &str, settings: &Value) {
         assert!(beyond > 0 || held(&e.b), "{seed}: locked door {} onto an empty room", e.id);
     }
     assert!(w.ok, "{seed}");
+    no_dead_end(seed, &w);
+}
+
+/// No walkable ground of any map leads nowhere and holds nothing (`gen::dead_ends`).
+fn no_dead_end(seed: &str, w: &pcore::types::World) {
+    let left: Vec<String> = gen::dead_ends::of_world(&w.dims).iter().map(|(k, e)| {
+        let d = &w.dims[*k];
+        format!("{} in {} at {},{}", gen::dead_ends::kind(d, e), d.name, e.tip % d.w, e.tip / d.w)
+    }).collect();
+    assert!(left.is_empty(), "{seed}: dead ends left empty: {left:?}");
+    assert!(w.lints.iter().any(|l| l.id == "deadends" && l.ok), "{seed}: the deadends lint");
+}
+
+#[test]
+fn worlds_of_the_shipped_size_leave_no_dead_end() {
+    // (the shipped defaults: the large world of the page, where every kind of map is at its fullest)
+    for i in 0..3 {
+        let seed = format!("slot{i}");
+        let w = gen::index::generate_world(&seed, Some(&json!({}))).unwrap_or_else(|e| panic!("{seed}: {e}"));
+        no_dead_end(&seed, &w);
+    }
 }
 
 #[test]

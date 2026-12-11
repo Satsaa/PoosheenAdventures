@@ -73,6 +73,8 @@ pub(crate) struct Site<'a> {
     pub molten: bool,
     /// it holds a dead end's treasure (`slots`)
     pub treasure: bool,
+    /// a chest is among what will be dropped in it
+    pub reward: bool,
     /// the moves the player can use in it: the free ones, and those whose item the logic is sure
     /// they carry there
     pub moves: &'a [MoveId],
@@ -98,7 +100,7 @@ impl Site<'_> {
     fn holds(&self, m: &Motif) -> bool {
         let f = &m.fit;
         let (w, h) = self.size();
-        w >= f.w && h >= f.h && !(f.no_stairs && self.stairs) && (!f.heights || self.heights) && (!f.treasure || self.treasure) && (f.moves.is_empty() || self.crossing(m).is_some())
+        w >= f.w && h >= f.h && !(f.no_stairs && self.stairs) && (!f.heights || self.heights) && (!f.treasure || self.treasure) && (!f.reward || self.reward) && (f.moves.is_empty() || self.crossing(m).is_some())
     }
 }
 
@@ -262,7 +264,8 @@ fn ledge(site: &Site, b: &mut Build, rng: &mut Rng, _: &Motif) -> Option<Painted
     lay_flight(&mut b.dim, foot_i, (0, -1), 1.0, e + 1.0);
     b.taken.insert((edge - 1) * b.w + sx);
     b.taken.insert((foot + 1) * b.w + sx);
-    Some(Painted::default())
+    // the room's chest stands on the ledge, in the middle of its back row: the reason to climb it
+    Some(Painted { payload: Some(b.at((r.x0 + r.x1) / 2, r.y0)) })
 }
 
 /// One or two corner cutouts leave an L or a T, with straight walls at the recess.

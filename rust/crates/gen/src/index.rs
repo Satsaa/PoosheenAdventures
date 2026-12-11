@@ -95,6 +95,18 @@ fn attempt(seed_str: &str, s: &GenSettings, n: u32, t0: f64, can_retry: bool, te
         summarise_issues(&issues, 4).join("; ")
     };
     lints.push(lint("tileset", "Every tile has what it needs where it stands (tile table)", issues.is_empty(), detail, Some(true)));
+    // no walkable ground leads nowhere and holds nothing (`dead_ends`)
+    let dead = crate::dead_ends::of_world(&tiles.dims);
+    let detail = if dead.is_empty() {
+        format!("{} tile maps, none left", tiles.dims.len())
+    } else {
+        let named = |(k, e): &(usize, crate::dead_ends::DeadEnd)| {
+            let d = &tiles.dims[*k];
+            format!("{} in {} at {},{}", crate::dead_ends::kind(d, e), d.name, e.tip % d.w, e.tip / d.w)
+        };
+        format!("{}: {}", dead.len(), dead.iter().take(4).map(named).collect::<Vec<_>>().join("; "))
+    };
+    lints.push(lint("deadends", "Every dead end of the tile maps holds something or is closed", dead.is_empty(), detail, Some(true)));
     let sh = bp.ctx.shape.clone();
     let sides = [("north", sh.sea.n), ("east", sh.sea.e), ("south", sh.sea.s), ("west", sh.sea.w)];
     let sea_sides: Vec<&str> = sides.iter().filter(|x| x.1).map(|x| x.0).collect();

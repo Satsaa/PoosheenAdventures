@@ -79,13 +79,16 @@ pub struct Fit {
     /// the room is a dead end costly enough to hold the best treasure: a heart piece, behind a key
     /// or a tool (`gen::slots`); a puzzle guards nothing cheaper
     pub treasure: bool,
+    /// the room holds a chest, and the motif says where it stands: ground the motif sets apart (a
+    /// ledge) is somewhere to go only with something on it
+    pub reward: bool,
     /// it crosses by one of these moves, the first the player can use there (free, or sure to be
     /// carried there); empty: no move
     pub moves: &'static [MoveId],
 }
 
 impl Fit {
-    const SOME: Fit = Fit { w: 0, h: 0, no_stairs: false, heights: false, treasure: false, moves: &[] };
+    const SOME: Fit = Fit { w: 0, h: 0, no_stairs: false, heights: false, treasure: false, reward: false, moves: &[] };
     /// a roomy room: space for a feature in its middle, and no stairs in its way
     const ROOMY: Fit = Fit { w: 7, h: 6, no_stairs: true, ..Fit::SOME };
 }
@@ -218,7 +221,7 @@ pcore::registry! {
         Ledge = "ledge" {
             name: "Raised ledge",
             intent: Intent::Decor,
-            fit: Fit { heights: true, ..Fit::ROOMY },
+            fit: Fit { heights: true, reward: true, ..Fit::ROOMY },
             pick: Pick::Weight(&[(CAVE, 3.0), (GROTTO, 0.0), (Kind::ANY, 1.5)]),
             fills: NONE,
         },

@@ -144,12 +144,12 @@ fn sac_tip(st: &ST, r: usize, kind: ObjKind) -> Option<Pt> {
 }
 
 /// Where an object of this kind stands in region r: a reward (`sac`) at the end of a cul-de-sac
-/// first, where there is one; else the free spot farthest from the region's other things, with
-/// room round it where there is some.
+/// first, where there is one, or in a nook that is a dead end without it (`dead_ends`); else the
+/// free spot farthest from the region's other things, with room round it where there is some.
 pub(crate) fn spot_for(st: &ST, r: usize, kind: ObjKind, sac: bool, p: &mut Vec<Pt>) -> Option<Pt> {
     let w = st.w as i64;
     let holds = |x: i64, y: i64| can_hold(&st.dim, (y * w + x) as usize, kind);
-    let tip = if sac { sac_tip(st, r, kind) } else { None };
+    let tip = if sac { sac_tip(st, r, kind).or_else(|| crate::dead_ends::stack::nook_spot(st, r, kind)) } else { None };
     if let Some(t) = tip {
         p.push(t);
     }
@@ -275,6 +275,7 @@ pub fn place_features(ctx: &mut Ctx, sts: &mut [ST], drop: &mut dyn FnMut(&mut C
         paths(ctx, st);
         scenery(ctx, st);
         crate::stack_scenery::dress_castle_gates(st);
+        crate::dead_ends::stack::settle(ctx, st);
     }
     doors
 }

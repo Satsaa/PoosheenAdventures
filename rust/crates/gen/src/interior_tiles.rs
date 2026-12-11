@@ -516,6 +516,7 @@ fn realise_rooms(bp: &InteriorBP, seed: u32, logic: &RoomLogic, banned: &[Vec<Mo
                 stairs: stair_rooms.contains(&ri),
                 molten: bp.lava == Some(true),
                 treasure: logic.treasure.contains(&room.loc),
+                reward: room.objs.iter().any(|o| o.kind == ObjKind::Chest),
                 moves: &moves,
                 objs: room.objs.len(),
                 pillar: prop,
