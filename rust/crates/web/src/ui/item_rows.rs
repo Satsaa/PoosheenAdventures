@@ -165,7 +165,9 @@ pub fn item_row(model: &Rc<SettingsModel>, d: &ItemSettingDef, prefix: &str, wor
             let cap_asked = m1.get_item(d1.id.name(), ItemField::Cap);
             let cap_eff = m1.eff_item(d1.id.name(), ItemField::Cap);
             if cap_asked.is_some() && !crate::json::same_prim(cap_asked.as_ref(), cap_eff.as_ref()) {
-                set_text(&note, &format!("Using {} in this world: limited by other settings.", str_of(cap_eff.as_ref())));
+                // (the only limit on a capacity: an upgrade holds no less than what it upgrades)
+                let base = pcore::items::ITEMS.iter().find(|i| i.upgrade.is_some_and(|u| u.item == d1.id)).map_or("base", |i| i.name);
+                set_text(&note, &format!("Using {} in this world: an upgrade never holds less than the {base} capacity it adds to.", str_of(cap_eff.as_ref())));
             } else if cont_off {
                 let c = container.clone().unwrap();
                 let cn = w.and_then(|w| w.items.get(&c)).map_or(c, |x| x.name.clone());

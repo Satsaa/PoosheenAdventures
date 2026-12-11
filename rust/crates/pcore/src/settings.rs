@@ -2,7 +2,8 @@
 //! Generation settings. One flat record plus per-item settings, described by metadata so a UI
 //! (or a config file in the Rust port) can be generated from it. Same seed + same settings = same world.
 //!
-//! The tables themselves (`SETTING_DEFS`, ...) are in `settings_defs.rs`. Partial settings (what
+//! The tables themselves (`SETTING_DEFS`, ...) are in `settings_defs.rs`, and what a density
+//! setting comes to on a map in `density.rs`. Partial settings (what
 //! `normalizeSettings` accepts: any JS value, from the UI, a saved file or a test) are a
 //! `serde_json::Value`; a JSON `null` stands for `undefined`, and any non-number (a string such as
 //! `"NaN"` included) for a number that is not finite: `normalizeSettings` treats them alike.
@@ -15,6 +16,7 @@ use canon::Canon;
 use std::cell::RefCell;
 use std::rc::Rc;
 
+pub use crate::density::{count, density_for, expected, land_screens, layer_scale, layer_screens, map_area, map_scale, nearest, outcome, region_target, screens_per_region, Basis, Density, Outcome};
 pub use crate::items::item_setting_defs;
 pub use crate::settings_defs::{OptionDef, HOME_OPTIONS, ORDER_OPTIONS};
 
@@ -167,12 +169,14 @@ macro_rules! gen_settings {
             fn from_cv(value: &Value) -> canon::Result<Self> {
                 let obj = canon::as_obj(value, "GenSettings")?;
                 let legacy = !obj.contains_key("tileWidth");
-                let defaults = if legacy { Some(normalize_settings(Some(value))) } else { None };
+                // (a world archived with counts: its densities are what those counts meant)
+                let counted = SettingKey::ALL.iter().any(|k| k.counted_in(obj));
+                let defaults = if legacy || counted { Some(normalize_settings(Some(value))) } else { None };
                 Ok(Self {
                     $($field: if let (None, Some(v)) = (obj.get($name), SettingKey::$key.archived_value()) {
                         <$ty as FromSetting>::from_setting(v)
                     } else if let Some(old) = &defaults {
-                        if SettingKey::$key.is_terrain_extension() { old.$field }
+                        if legacy && SettingKey::$key.is_terrain_extension() || SettingKey::$key.counted_in(obj) { old.$field }
                         else { canon::req(obj, $name, "GenSettings")? }
                     } else { canon::req(obj, $name, "GenSettings")? },)*
                     items: canon::req(obj, "items", "GenSettings")?,
@@ -203,10 +207,10 @@ macro_rules! gen_settings {
 }
 
 gen_settings! {
-    WorldW world_w: u32 = "worldW", WorldH world_h: u32 = "worldH", Regions regions: u32 = "regions",
+    WorldW world_w: u32 = "worldW", WorldH world_h: u32 = "worldH", RegionDensity region_density: f64 = "regionDensity",
     TileWidth tile_width: u32 = "tileWidth", TileHeight tile_height: u32 = "tileHeight",
     Levels levels: u32 = "levels", Relief relief: f64 = "relief", North north: f64 = "north",
-    Shelves shelves: f64 = "shelves", Ridges ridges: u32 = "ridges", RidgeWidth ridge_width: f64 = "ridgeWidth",
+    Shelves shelves: f64 = "shelves", RidgeDensity ridge_density: f64 = "ridgeDensity", RidgeWidth ridge_width: f64 = "ridgeWidth",
     Variation variation: f64 = "variation", Detail detail: f64 = "detail",
     CliffJogs cliff_jogs: bool = "cliffJogs", LocalTerraces local_terraces: bool = "localTerraces",
     CliffClusters cliff_clusters: bool = "cliffClusters", RiverWeight river_weight: f64 = "riverWeight",
@@ -215,18 +219,18 @@ gen_settings! {
     BorderWobble border_wobble: f64 = "borderWobble", Cliffs cliffs: bool = "cliffs", Scenery scenery: f64 = "scenery",
     LandCoverage land_coverage: f64 = "landCoverage", CoastFromSeed coast_from_seed: bool = "coastFromSeed",
     Landlocked landlocked: f64 = "landlocked",
-    OceanSize ocean_size: u32 = "oceanSize", Islands islands: u32 = "islands", IslandSize island_size: u32 = "islandSize",
+    OceanSize ocean_size: u32 = "oceanSize", IslandDensity island_density: f64 = "islandDensity", IslandSize island_size: u32 = "islandSize",
     Docks docks: f64 = "docks", Ferries ferries: f64 = "ferries", FerryFare ferry_fare: u32 = "ferryFare",
     Outcrops outcrops: u32 = "outcrops",
-    Rivers rivers: u32 = "rivers", RiverWidth river_width: u32 = "riverWidth", RiverCaves river_caves: f64 = "riverCaves",
-    CaveRivers cave_rivers: u32 = "caveRivers", CaveHeights cave_heights: bool = "caveHeights", Tunnels tunnels: f64 = "tunnels",
+    RiverWidth river_width: u32 = "riverWidth", RiverCaves river_caves: f64 = "riverCaves",
+    CaveRiverDensity cave_river_density: f64 = "caveRiverDensity", CaveHeights cave_heights: bool = "caveHeights", Tunnels tunnels: f64 = "tunnels",
     Lava lava: f64 = "lava",
-    Castle castle: bool = "castle", Town town: bool = "town", TownHouses town_houses: u32 = "townHouses",
+    CastleDensity castle_density: f64 = "castleDensity", TownDensity town_density: f64 = "townDensity", TownHouses town_houses: u32 = "townHouses",
     DungeonFloors dungeon_floors: u32 = "dungeonFloors",
-    Underworld underworld: bool = "underworld", UnderworldSize underworld_size: u32 = "underworldSize",
-    UnderworldRegions underworld_regions: u32 = "underworldRegions",
-    Sky sky: bool = "sky", SkySize sky_size: u32 = "skySize",
-    Dungeons dungeons: u32 = "dungeons", SealMedallions seal_medallions: u32 = "sealMedallions",
+    Underworld underworld: bool = "underworld", UnderworldCoverage underworld_coverage: f64 = "underworldCoverage",
+    CaveSystemDensity cave_system_density: f64 = "caveSystemDensity",
+    Sky sky: bool = "sky", SkyCoverage sky_coverage: f64 = "skyCoverage",
+    DungeonDensity dungeon_density: f64 = "dungeonDensity", SealShare seal_share: f64 = "sealShare",
     LockDensity lock_density: f64 = "lockDensity", Linearity linearity: f64 = "linearity", Secrets secrets: f64 = "secrets",
     Grottos grottos: f64 = "grottos",
     EveryToolUsed every_tool_used: bool = "everyToolUsed",
@@ -246,9 +250,14 @@ gen_settings! {
 impl SettingKey {
     fn is_terrain_extension(self) -> bool {
         use SettingKey::*;
-        matches!(self, TileWidth | TileHeight | Levels | Relief | North | Shelves | Ridges |
+        matches!(self, TileWidth | TileHeight | Levels | Relief | North | Shelves | RidgeDensity |
             RidgeWidth | Variation | Detail | CliffJogs | LocalTerraces | CliffClusters |
             RiverWeight | SeaWeight)
+    }
+    /// Does the saved record `obj` give this setting as the count, switch or weight it once was
+    /// (`settings_defs::LEGACY`)?
+    fn counted_in(self, obj: &Map<String, Value>) -> bool {
+        crate::settings_defs::LEGACY.iter().any(|l| l.key == self && obj.contains_key(l.old) && l.applies(obj.contains_key(self.name())))
     }
     /// A setting added after worlds were archived without it: the value that rebuilds those worlds.
     fn archived_value(self) -> Option<SettingValue> {
@@ -344,6 +353,11 @@ pub struct SettingDef {
     pub help: &'static str,
     /** extra words the search should match */
     pub keywords: &'static str,
+    /// What the value is an amount per, when the setting is a density (see [`expected`]).
+    pub density: Option<Density>,
+    /// The largest value a saved or imported record may hold, where that is more than `max`, the
+    /// end of the slider: a count from an older record on a small map is a high density.
+    pub limit: Option<f64>,
 }
 
 /// `'enabled' | 'order' | 'home' | 'cap'`: which fields of ItemSetting apply
@@ -375,39 +389,8 @@ pub fn setting_defs() -> Rc<Vec<SettingDef>> {
     SETTING_DEFS.with(|d| d.borrow().clone())
 }
 
-/// How many standard maps a map of `w × h` tiles holds, never less than one: the standard map is
-/// the shipped default size, the size the landscape's features and the region count are set for.
-/// A larger map is more of the same landscape, not the same landscape stretched.
-pub fn map_scale(w: usize, h: usize) -> f64 {
-    let defs = crate::settings_defs::setting_defs_shipped();
-    let default = |k: SettingKey| match defs.iter().find(|d| d.key == k).map(|d| d.default) {
-        Some(SettingValue::Num(v)) => v,
-        _ => panic!("no default for {k:?}"),
-    };
-    let standard = default(SettingKey::TileWidth) * default(SettingKey::TileHeight);
-    ((w * h) as f64 / standard).max(1.0)
-}
-
-/// The land regions a world is cut into: the Regions setting per standard map (see [`map_scale`]),
-/// on a larger map no more than its land has room for (see [`screens_per_region`]), and never
-/// fewer than the setting asks for.
-pub fn region_target(s: &GenSettings) -> usize {
-    let (w, h) = s.tile_dimensions();
-    let scaled = f64::from(s.regions) * map_scale(w, h);
-    let room = f64::from(land_screens(s)) / screens_per_region(s);
-    (scaled.min(room).round() as usize).max(s.regions as usize)
-}
-
-/// How many screens of the rectangle are land. Small maps are all land.
-pub fn land_screens(s: &GenSettings) -> u32 {
-    let total = s.world_w * s.world_h;
-    // (a share of a whole number of screens, rounded: a whole number again)
-    total.min((f64::from(total) * s.land_coverage + 0.5).floor().max(8.0) as u32)
-}
-
-/// Screens a region needs so its places fit: more with wobbly borders and wide rivers.
-pub fn screens_per_region(s: &GenSettings) -> f64 {
-    3.0 + s.border_wobble / 2.0 + (if s.rivers > 0 { f64::from(s.river_width - 1) * 1.5 } else { 0.0 })
+pub(crate) fn def_of(key: SettingKey) -> SettingDef {
+    setting_defs().iter().find(|d| d.key == key).unwrap_or_else(|| panic!("no setting {key}")).clone()
 }
 
 /**
@@ -417,28 +400,53 @@ pub fn screens_per_region(s: &GenSettings) -> f64 {
  */
 pub fn use_small_defaults() {
     use SettingKey::*;
-    let small: [(SettingKey, f64); 14] = [
-        (WorldW, 8.0), (WorldH, 6.0), (TileWidth,96.0), (TileHeight,60.0), (Regions, 7.0), (UnderworldSize, 12.0), (UnderworldRegions, 3.0), (SkySize, 7.0),
-        (Dungeons, 3.0), (SealMedallions, 3.0), (DungeonRooms, 8.0), (SmallKeys, 2.0), (DungeonLoops, 0.3), (MaxAttempts, 12.0),
+    let small: [(SettingKey, f64); 8] = [
+        (WorldW, 8.0), (WorldH, 6.0), (TileWidth, 96.0), (TileHeight, 60.0),
+        (DungeonRooms, 8.0), (SmallKeys, 2.0), (DungeonLoops, 0.3), (MaxAttempts, 12.0),
     ];
-    SETTING_DEFS.with(|cell| {
-        let mut defs: Vec<SettingDef> = (**cell.borrow()).clone();
-        for d in &mut defs {
-            if let Some((_, v)) = small.iter().find(|(k, _)| *k == d.key) {
-                d.default = SettingValue::Num(*v);
+    let set = |values: &[(SettingKey, f64)]| {
+        SETTING_DEFS.with(|cell| {
+            let mut defs: Vec<SettingDef> = (**cell.borrow()).clone();
+            for d in &mut defs {
+                if let Some((_, v)) = values.iter().find(|(k, _)| *k == d.key) {
+                    d.default = SettingValue::Num(*v);
+                }
             }
-        }
-        *cell.borrow_mut() = Rc::new(defs);
+            *cell.borrow_mut() = Rc::new(defs);
+        });
+    };
+    use_shipped_defaults();
+    set(&small);
+    // The suites' small world was written as counts: seven regions, three dungeons with a seal that
+    // asks for all three, twelve screens of cave in three systems at most, seven screens of cloud,
+    // and one of each thing the standard world has one or two of. Its densities are what those
+    // counts are on the small map.
+    let counts = canon::serde_json::json!({
+        "regions": 7, "dungeons": 3, "sealMedallions": 3, "underworldSize": 12, "underworldRegions": 3, "skySize": 7,
+        "town": true, "castle": true, "caveRivers": 1, "islands": 2,
     });
+    let s = normalize_settings(Some(&counts));
+    let dense: Vec<(SettingKey, f64)> = crate::settings_defs::LEGACY.iter().filter(|l| counts.get(l.old).is_some()).map(|l| (l.key, s.get(l.key).num())).collect();
+    set(&dense);
+}
+
+/// The shipped defaults again on this thread (after [`use_small_defaults`]).
+pub fn use_shipped_defaults() {
+    SETTING_DEFS.with(|cell| *cell.borrow_mut() = Rc::new(crate::settings_defs::setting_defs_shipped()));
 }
 
 pub fn default_settings() -> GenSettings {
+    settings_of(&setting_defs())
+}
+
+/// the settings record of these definitions' defaults
+pub(crate) fn settings_of(defs: &[SettingDef]) -> GenSettings {
     let mut items = Record::new();
     for d in item_setting_defs() {
         items.set(d.id.name(), d.default.clone());
     }
     let mut s = GenSettings::zero(items);
-    for d in setting_defs().iter() {
+    for d in defs {
         s.set(d.key, d.default);
     }
     s
@@ -456,12 +464,12 @@ fn truthy(v: Option<&Value>) -> bool {
 }
 
 /// `obj[k]` on any JS value (only objects have the keys looked up here).
-fn prop<'a>(v: Option<&'a Value>, k: &str) -> Option<&'a Value> {
+pub(crate) fn prop<'a>(v: Option<&'a Value>, k: &str) -> Option<&'a Value> {
     v.and_then(Value::as_object).and_then(|o| o.get(k))
 }
 
 /// `typeof v === 'number' && Number.isFinite(v)`
-fn finite_num(v: Option<&Value>) -> Option<f64> {
+pub(crate) fn finite_num(v: Option<&Value>) -> Option<f64> {
     v.and_then(Value::as_f64).filter(|x| x.is_finite())
 }
 
@@ -478,7 +486,7 @@ pub fn normalize_settings(partial: Option<&Value>) -> GenSettings {
             continue;
         }
         let Some(v) = finite_num(v) else { continue };
-        let c = d.min.unwrap().max(d.max.unwrap().min(v));
+        let c = d.min.unwrap().max(d.limit.or(d.max).unwrap().min(v));
         s.set(d.key, SettingValue::Num(if d.ty == SettingType::Int { (c + 0.5).floor() } else { c }));
     }
     for d in item_setting_defs() {
@@ -522,9 +530,7 @@ pub fn normalize_settings(partial: Option<&Value>) -> GenSettings {
     // the Big Wallet is an upgrade: it can never hold less than the base wallet
     let wallet = s.item(ItemId::Wallet).cap.unwrap_or(0).max(s.item(ItemId::Rupees).cap.unwrap_or(0));
     s.items.get_mut(ItemId::Wallet.name()).unwrap().cap = Some(wallet);
-    s.seal_medallions = s.seal_medallions.min(s.dungeons);
-    s.underworld_size = s.underworld_size.min(land_screens(&s));
-    s.sky_size = s.sky_size.min(land_screens(&s));
+    crate::density::migrate_counts(&mut s, src);
     s
 }
 
@@ -612,7 +618,7 @@ mod terrain_settings_tests {
         assert_eq!(normalize_settings(Some(&s.to_json())), s);
         let defaults = normalize_settings(None);
         assert_eq!(defaults.tile_dimensions(), (176, 132));
-        assert_eq!((defaults.levels, defaults.regions), (6, 18));
+        assert_eq!((defaults.levels, region_target(&defaults)), (6, 18));
     }
 
     #[test]

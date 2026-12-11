@@ -329,7 +329,7 @@ pub(crate) fn generate_configured(
     round_high_crests(&mut bed, width, height);
     terraces::shape(&mut bed, seed, width, height);
     supported_crests(&mut bed, width, height);
-    let drain = |bed| drainage::with_streams(bed, width, height, settings.map_or(2, |s| s.rivers), settings.map_or(1, |s| s.river_width));
+    let drain = |bed| drainage::with_streams(bed, width, height, settings.map_or(2, |s| (2.0 * s.river_weight).round() as u32), settings.map_or(1, |s| s.river_width));
     let mut map = drain(bed);
     // Inspect the tile geometry on the actual water surface. Tall cliffs
     // need a deeper face, so a fixed minimum summit width alone is insufficient.

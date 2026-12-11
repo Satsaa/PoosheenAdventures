@@ -96,14 +96,14 @@ impl Options {
             relief: s.relief * if s.cliffs { 1. } else { 0.6 },
             north: s.north,
             shelves: s.shelves,
-            ridges: s.ridges as usize,
+            ridges: pcore::settings::nearest(s, pcore::settings::SettingKey::RidgeDensity) as usize,
             ridge_width: s.ridge_width,
             variation: s.variation,
             detail: s.detail,
             jogged: s.cliff_jogs,
             local_terraces: s.local_terraces,
             attached: s.cliff_clusters,
-            river_weight: s.river_weight * f64::from(s.rivers) / 2.,
+            river_weight: s.river_weight,
             sea_weight: if !s.coast_from_seed && s.landlocked >= 1. {
                 0.
             } else {

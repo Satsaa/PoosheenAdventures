@@ -34,8 +34,17 @@ fn order_bias(o: ItemOrder) -> f64 {
     }
 }
 
-pub fn make_plan(rng: &mut Rng, ctx: &mut Ctx) -> Result<Plan, String> {
+/// `world_seed`: the world's own seed, the same on every attempt, which settles how many dungeons
+/// the dungeon density gives this world (`pcore::settings::count`).
+///
+/// What a dungeon holds: its medallion (the boss), its keys, the treasure the slot census puts in
+/// its dead ends, and a tool. Tools are few and each exists once, so they go to the dungeons the
+/// item settings name first and then to others for as long as tools are left; a dungeon beyond the
+/// last tool has its medallion and treasure only. The seal asks for a share of the medallions that
+/// exist, so it can always be opened however many dungeons the map's size gives.
+pub fn make_plan(rng: &mut Rng, ctx: &mut Ctx, world_seed: u32) -> Result<Plan, String> {
     let s = ctx.settings.clone();
+    let dungeons = pcore::settings::count(&s, pcore::settings::SettingKey::DungeonDensity, world_seed);
     let mut pid = 0;
     let mut next_id = || {
         let id = format!("p{pid}");
@@ -85,7 +94,7 @@ pub fn make_plan(rng: &mut Rng, ctx: &mut Ctx) -> Result<Plan, String> {
     let wants: Vec<ItemKey> = rest.iter().filter(|t| home(t) == Some(ItemHome::Dungeon)).cloned().collect();
     let free_tools: Vec<ItemKey> = rest.iter().filter(|t| home(t).unwrap_or(ItemHome::Any) == ItemHome::Any).cloned().collect();
     let free = rng.shuffle(&free_tools);
-    let treasure: IndexSet<ItemKey> = wants.into_iter().chain(free).take(s.dungeons as usize).collect();
+    let treasure: IndexSet<ItemKey> = wants.into_iter().chain(free).take(dungeons as usize).collect();
 
     // 3. the sequence, in tool order
     let mut seq: Vec<PId> = Vec::new();
@@ -93,7 +102,7 @@ pub fn make_plan(rng: &mut Rng, ctx: &mut Ctx) -> Result<Plan, String> {
         let p = if treasure.contains(t) { dungeon(ctx, next_id(), Some(t.clone())) } else { item(ctx, next_id(), t, None) };
         seq.push(p);
     }
-    for _ in treasure.len()..s.dungeons as usize {
+    for _ in treasure.len()..dungeons as usize {
         let at = rng.range(seq.len().min(1) as i32, seq.len() as i32) as usize;
         let d = dungeon(ctx, next_id(), None);
         seq.insert(at, d);
@@ -131,12 +140,13 @@ pub fn make_plan(rng: &mut Rng, ctx: &mut Ctx) -> Result<Plan, String> {
         let p = add(ctx, Payload { data: Some(data), ..Payload::new(next_id(), PayloadKind::Portal, provides) });
         seq.insert(at, p);
     };
+    // (a layer larger than the standard map's holds proportionally more of the sequence)
     if s.underworld {
-        let want = f64::from(rng.range(2, 3));
+        let want = (f64::from(rng.range(2, 3)) * pcore::settings::layer_scale(&s, pcore::settings::SettingKey::UnderworldCoverage)).round();
         wrap(ctx, rng, &mut seq, SubWorld::Under, want, 0.15, 0.6);
     }
     if s.sky {
-        let want = f64::from(rng.range(1, 2));
+        let want = (f64::from(rng.range(1, 2)) * pcore::settings::layer_scale(&s, pcore::settings::SettingKey::SkyCoverage)).round();
         wrap(ctx, rng, &mut seq, SubWorld::Sky, want, 0.6, 1.0);
     }
 
@@ -159,7 +169,8 @@ pub fn make_plan(rng: &mut Rng, ctx: &mut Ctx) -> Result<Plan, String> {
     let mut dn = 0;
     number(ctx, &seq, &mut dn);
 
-    let medallions = s.seal_medallions.min(s.dungeons);
+    // (a share of whole medallions: the nearest whole number of them)
+    let medallions = ((s.seal_share * f64::from(dungeons)).round() as u32).min(dungeons);
     let mut over: Vec<PId> = Vec::new();
     for g in &gifts {
         over.push(item(ctx, next_id(), g, Some(PayloadData { gift: Some(true), fixed: Some(true), ..Default::default() })));
@@ -169,5 +180,5 @@ pub fn make_plan(rng: &mut Rng, ctx: &mut Ctx) -> Result<Plan, String> {
     over.push(add(ctx, Payload { needs, terminal: Some(true), ..Payload::new(next_id(), PayloadKind::Sanctum, vec![ItemId::Victory.key()]) }));
     let mut tools: Vec<ItemKey> = gifts.iter().filter(|g| *g != ItemId::Heart).cloned().collect();
     tools.extend(rest);
-    Ok(Plan { tools, medallions, dungeons: s.dungeons, gifts: gifts.len(), over })
+    Ok(Plan { tools, medallions, dungeons, gifts: gifts.len(), over })
 }

@@ -100,6 +100,11 @@ pub(crate) fn realise_placement(bp: &mut Blueprint, seed: u32, placement: u32, c
         trace(&format!("stack.init.{id}"), || st_cv(&bp.ctx, &st, 0));
         carve_openings(&mut bp.ctx, &mut st, &mut |ctx, e| drop_edge(ctx, tree, e, &mut dropped));
         trace(&format!("stack.carve.{id}"), || st_cv(&bp.ctx, &st, 0));
+        // a region too small or a gate with no room is known by now, and another attempt is to
+        // come: stop here, before the other stacks and everything placed on them are worked out
+        if can_retry && !st.problems.is_empty() {
+            return Err(st.problems.swap_remove(0));
+        }
         // the walls are settled now, on the bare terrain, before anything is placed: every building,
         // object and prop then goes onto ground that already has its final shape
         if st.terrain.is_some() {

@@ -4,6 +4,7 @@
 //! Seeds run in parallel (`pcore::par`); every per-seed result is folded in seed order, so the report
 //! is the one the TS prints, line for line (wall-clock times aside).
 
+pub mod density;
 mod determinism;
 mod dungeon;
 mod edges;

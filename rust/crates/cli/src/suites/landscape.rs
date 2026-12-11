@@ -69,8 +69,13 @@ fn pieces(w: usize, n: usize, in_piece: impl Fn(usize) -> bool, meets: impl Fn(u
     out
 }
 
+/// the shipped region density on a map of `w × h` tiles (the suites' small world has its own)
+fn settings(w: u32, h: u32) -> pcore::settings::GenSettings {
+    normalize_settings(Some(&serde_json::json!({ "tileWidth": w, "tileHeight": h, "regionDensity": 1 })))
+}
+
 fn one(seed: usize, w: u32, h: u32) -> Seed {
-    let s = normalize_settings(Some(&serde_json::json!({ "tileWidth": w, "tileHeight": h, "regions": 18 })));
+    let s = settings(w, h);
     let native = Native::generate(pcore::rng::hash_str(&format!("land{seed}")), &s);
     let g = &native.geo;
     let mut size = vec![0usize; g.biomes.len()];
@@ -136,7 +141,7 @@ fn one(seed: usize, w: u32, h: u32) -> Seed {
 
 pub fn run(seeds: Range<usize>, log: &mut Log) {
     let n = seeds.len() as f64;
-    let mut standard = 0.0;
+    let (mut standard, mut standard_target) = (0.0, 1.0);
     for (name, w, h) in SIZES {
         let all = per_seed(seeds.clone(), |i| one(i, w, h));
         let mut bad = Vec::new();
@@ -167,7 +172,8 @@ pub fn run(seeds: Range<usize>, log: &mut Log) {
         }
         if name == "standard" {
             standard = regions;
-        } else if regions < 0.8 * standard * map_scale(w as usize, h as usize).min(mean(&|s| s.target as f64) / 18.0) {
+            standard_target = region_target(&settings(w, h)) as f64;
+        } else if regions < 0.8 * standard * map_scale(w as usize, h as usize).min(mean(&|s| s.target as f64) / standard_target) {
             bad.push(format!("{regions} regions on average do not scale from {standard}"));
         }
         for b in bad.iter().take(4) {

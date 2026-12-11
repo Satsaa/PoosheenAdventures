@@ -554,7 +554,8 @@ fn island_routes(
     part: &Partition,
     s: &GenSettings,
 ) -> Vec<(usize, usize, usize)> {
-    if s.islands == 0 {
+    let wanted = pcore::settings::nearest(s, pcore::settings::SettingKey::IslandDensity) as usize;
+    if wanted == 0 {
         return vec![];
     }
     let h = sea.len() / w;
@@ -630,7 +631,7 @@ fn island_routes(
             .max_by_key(|(_, sites)| **sites)
         {
             routes.push((island, other, body as usize));
-            if routes.len() == s.islands as usize {
+            if routes.len() == wanted {
                 break;
             }
         }
@@ -767,7 +768,7 @@ mod tests {
         part.adj = vec![Adj { a: 0, b: 1, len: 1 }];
         let mut settings = normalize_settings(None);
         assert_eq!(island_routes(w, &sea, &owner, &part, &settings), vec![(1, 0, 0)]);
-        settings.islands = 0;
+        settings.island_density = 0.0;
         assert!(island_routes(w, &sea, &owner, &part, &settings).is_empty());
     }
 }

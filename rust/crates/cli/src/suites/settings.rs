@@ -6,7 +6,7 @@
 
 use super::{failed_lints, fixed_num, generate, hash_ids, json_obj, setup, slice16, Log, Why};
 use pcore::rng::Rng;
-use pcore::settings::{default_settings, item_setting_defs, normalize_settings, setting_defs, GenSettings, ItemField, ItemHome, ItemOrder, SettingType, SettingValue};
+use pcore::settings::{default_settings, density_for, expected, item_setting_defs, normalize_settings, setting_defs, GenSettings, ItemField, ItemHome, ItemOrder, SettingKey, SettingType, SettingValue};
 use serde_json::{json, Value};
 use std::ops::Range;
 
@@ -44,9 +44,11 @@ pub(super) fn draw(rng: &mut Rng) -> GenSettings {
     // the fuzz run stays at moderate sizes so it finishes quickly; test-scale covers the huge ones
     s.world_w = s.world_w.min(16);
     s.world_h = s.world_h.min(12);
-    s.underworld_size = s.underworld_size.min(60);
-    s.sky_size = s.sky_size.min(40);
-    s.dungeons = s.dungeons.min(8);
+    for (key, most) in [(SettingKey::UnderworldCoverage, 60.0), (SettingKey::SkyCoverage, 40.0), (SettingKey::DungeonDensity, 8.0)] {
+        if expected(&s, key) > most {
+            s.set(key, SettingValue::Num(density_for(&s, key, most)));
+        }
+    }
     s.dungeon_rooms = s.dungeon_rooms.min(20);
     // keep the economy consistent; inconsistent prices are a legitimate lint failure, tested separately
     let base = s.item("rupees").cap.unwrap();

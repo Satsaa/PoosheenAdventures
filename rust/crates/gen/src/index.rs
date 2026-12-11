@@ -136,6 +136,12 @@ fn kind_str(k: DimKind) -> String {
 /// fit something (a region came out too cramped), the next attempt reshuffles from a derived seed.
 /// Still fully deterministic per seed string and settings. An `Err` is what the TS throws.
 pub fn generate_world(seed_str: &str, settings: Option<&canon::serde_json::Value>) -> Result<World, String> {
+    generate_world_telling(seed_str, settings, &mut |_| {})
+}
+
+/// [`generate_world`], telling `why` each attempt that was not kept failed (what could not be
+/// built, or the checks the world it built did not pass).
+pub fn generate_world_telling(seed_str: &str, settings: Option<&canon::serde_json::Value>, why: &mut dyn FnMut(&str)) -> Result<World, String> {
     let s = normalize_settings(settings);
     let max_attempts = s.max_attempts;
     let t0 = pcore::env::date_now();
@@ -148,11 +154,15 @@ pub fn generate_world(seed_str: &str, settings: Option<&canon::serde_json::Value
                 if w.ok && w.lints.iter().all(|l| l.id != "tileset" || l.ok) {
                     return Ok(w);
                 }
+                for l in w.lints.iter().filter(|l| !l.ok) {
+                    why(&format!("{}: {}", l.id, l.detail));
+                }
                 if best.as_ref().is_none_or(|previous| !previous.ok && w.ok) {
                     best = Some(w);
                 }
             }
             Err(e) => {
+                why(&e);
                 if last && best.is_none() {
                     return Err(e);
                 }

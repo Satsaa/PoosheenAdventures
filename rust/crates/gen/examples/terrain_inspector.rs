@@ -32,7 +32,7 @@ pub extern "C" fn default_height() -> usize {
 /// Land regions beyond the first, so `place` with this count is the world's own.
 #[no_mangle]
 pub extern "C" fn default_extra_regions() -> usize {
-    settings().regions.saturating_sub(1) as usize
+    pcore::settings::region_target(&settings()).saturating_sub(1)
 }
 /// The contours, tile geometry and watershed of `seed` (the hash of the seed string).
 #[no_mangle]

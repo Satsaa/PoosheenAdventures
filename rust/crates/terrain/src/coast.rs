@@ -43,7 +43,7 @@ impl Coast {
         Some(Self {
             landlocked: s.landlocked,
             margin: [size * 12.0 * scale, size * 10.0 * scale],
-            islands: s.islands as usize,
+            islands: pcore::settings::nearest(s, pcore::settings::SettingKey::IslandDensity) as usize,
             island_area: s.island_size as usize * 120,
         })
     }

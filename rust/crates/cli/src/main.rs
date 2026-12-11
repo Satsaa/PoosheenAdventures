@@ -137,6 +137,9 @@ fn main() {
     if args.first().map(String::as_str) == Some("test") {
         std::process::exit(cli::suites::main(&args[1..]));
     }
+    if args.first().map(String::as_str) == Some("density") {
+        std::process::exit(cli::suites::density::main(&args[1..]));
+    }
     if args.first().map(String::as_str) == Some("hashes") {
         let Some(f) = args.get(1) else {
             eprintln!("usage: cli hashes <cases.json>");
@@ -156,7 +159,7 @@ fn main() {
         return;
     }
     if args.first().map(String::as_str) != Some("dump") {
-        eprintln!("usage: cli test <suite|all> [--seeds a..b]\n       cli hashes <cases.json>   (parity/determinism.mjs)\n       cli depth <seed> [<dim> <out.ppm> [x0 y0 x1 y1]]   (the depth view; no dim: list the dimensions)\n       cli dump <tier> [--only gen|bake|core|content|shape|render] [--case <prefix>] [--keep] [--deep] [--times]");
+        eprintln!("usage: cli test <suite|all> [--seeds a..b]\n       cli density [--seeds a..b] [--sizes WxH,WxH] [--settings <json>]   (what a world holds per screen, by map size)\n       cli hashes <cases.json>   (parity/determinism.mjs)\n       cli depth <seed> [<dim> <out.ppm> [x0 y0 x1 y1]]   (the depth view; no dim: list the dimensions)\n       cli dump <tier> [--only gen|bake|core|content|shape|render] [--case <prefix>] [--keep] [--deep] [--times]");
         std::process::exit(2);
     }
     let flag = |k: &str| args.iter().position(|a| a == k).map(|i| args.get(i + 1).cloned().unwrap_or_default());

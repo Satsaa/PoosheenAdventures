@@ -94,7 +94,7 @@ pub(crate) fn roomy_banks(whole: &Partition, min_bank: f64, extra: f64, rs: &[Ri
     cut.part.regions.iter().enumerate().all(|(i, screens)| screens.len() as f64 >= (min_bank + extra).min(whole.regions[cut.origin[i]].len() as f64))
 }
 
-fn centre(gw: usize, screens: &[usize]) -> (f64, f64) {
+pub(crate) fn centre(gw: usize, screens: &[usize]) -> (f64, f64) {
     let n = screens.len() as f64;
     let x = screens.iter().fold(0.0, |a, &c| a + (c % gw) as f64) / n;
     let y = screens.iter().fold(0.0, |a, &c| a + (c / gw) as f64) / n;
@@ -206,7 +206,7 @@ pub(crate) fn build_blueprint_on(seed: u32, terrain_seed: u32, s: &GenSettings, 
             .collect(),
     );
     ctx.has_ocean = fill.list.iter().any(|f| f.kind == FILL::OCEAN);
-    let plan = make_plan(&mut Rng::new(child_seed(seed, "plan")), &mut ctx)?;
+    let plan = make_plan(&mut Rng::new(child_seed(seed, "plan")), &mut ctx, terrain_seed)?;
     ctx.has_boat = plan.tools.iter().any(|t| t == ItemId::Boat);
     ctx.swims = plan.tools.iter().any(|t| t == ItemId::Flippers);
 

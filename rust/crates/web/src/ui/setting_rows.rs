@@ -33,8 +33,8 @@ pub struct Row {
 pub fn depends(k: SettingKey) -> Option<&'static [SettingKey]> {
     use SettingKey::*;
     Some(match k {
-        UnderworldSize | UnderworldRegions => &[Underworld],
-        SkySize => &[Sky],
+        UnderworldCoverage | CaveSystemDensity | CaveRiverDensity => &[Underworld],
+        SkyCoverage => &[Sky],
         ExtraStairs => &[Underworld, Sky],
         Ledges => &[Cliffs],
         PricePeddlerHeart => &[Merchant],
@@ -423,9 +423,15 @@ pub fn setting_row(model: &Rc<SettingsModel>, d: &SettingDef, prefix: &str) -> R
             let asked = m1.get(d1.key);
             let inert = deps.is_some_and(|ds| !ds.iter().any(|k| m1.eff_val(*k) == Some(Value::Bool(true))));
             toggle_class(&el2, "is-inert", inert);
+            // what a density comes to on this map, and what limits it where something does
+            let outcome = if inert { None } else { pcore::settings::outcome(&m1.cur_settings(), d1.key) };
             if !crate::json::same_prim(eff.as_ref(), asked.as_ref()) {
-                set_text(&note, &format!("Using {} in this world (you asked for {}): limited by other settings.", fmt_setting(&d1, eff.as_ref()), fmt_setting(&d1, asked.as_ref())));
+                // (the world was made with another value: a record's limit, the range of the setting)
+                set_text(&note, &format!("Using {} in this world (you asked for {}): the range of {} ends there.", fmt_setting(&d1, eff.as_ref()), fmt_setting(&d1, asked.as_ref()), d1.label));
                 note.set_class_name("pa-set-note is-warn");
+            } else if let Some(o) = outcome {
+                set_text(&note, &o.text);
+                note.set_class_name(if o.limited { "pa-set-note is-warn" } else { "pa-set-note" });
             } else if inert {
                 set_text(&note, &format!("No effect right now: needs {} on.", dep_label.clone().unwrap_or_default()));
                 note.set_class_name("pa-set-note");

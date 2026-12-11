@@ -63,7 +63,7 @@ fn tiles() {
 
 #[test]
 fn scale() {
-    assert_eq!(run("scale", 0..1).lines.len(), 9);
+    assert_eq!(run("scale", 0..1).lines.len(), 10);
 }
 
 #[test]

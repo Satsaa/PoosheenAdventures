@@ -8,6 +8,7 @@ use indexmap::{IndexMap, IndexSet};
 use content::{biome, gate, under_biome, NameSet, ENEMIES, KEEP_FORMS, NPC_NAMES, TOWN_LINES, WEAPONS};
 use pcore::req::{all, at, req_items, use_, NONE};
 use pcore::rng::{child_seed, Rng};
+use pcore::settings::{count, layer_screens, nearest, SettingKey};
 use pcore::types::{CheckKind, DimKind, GateKind, HEdge, ItemKey, Loc, Npc, NpcStage, ObjKind, Phase, Req};
 use std::cell::RefCell;
 use std::collections::HashSet;
@@ -15,18 +16,20 @@ use std::collections::HashSet;
 use crate::blueprint::{Ctx, EdgeExtra, Feature, ObjTpl, PId, PayloadKind, RegionId, SubWorld};
 use crate::dungeon::{lower_first, single_room};
 use crate::lockgraph::LockGraphOutput;
-use crate::logic::{bank_themes, connected, kin_stem, mean_level, roomy_banks, Layout};
+use crate::logic::{bank_themes, centre, connected, kin_stem, mean_level, roomy_banks, Layout};
 use crate::npcs::add_npcs;
 use crate::places::place_item;
 use crate::plan::Plan;
 use crate::regions::{build_stack, local_source, StackSpec, Theme};
 use crate::spatial::{grow_regions, neighbours, split_by_rivers, trace_rivers, GrowOpts, River, FILL};
 
-/// The castle and the town, once `builtPlaces` chose them.
+/// The castles and the towns, once `builtPlaces` chose them: as many as their densities give this
+/// map and the land has sites for, none included. The first town is the one near the start, where
+/// the quests that ask for a town go.
 #[derive(Default)]
 pub(crate) struct Built {
-    pub castle: Option<RegionId>,
-    pub town: Option<RegionId>,
+    pub castles: Vec<RegionId>,
+    pub towns: Vec<RegionId>,
 }
 
 /// 2. a portal payload spawns a stacked world that lines up with the region it starts from
@@ -53,13 +56,15 @@ pub(crate) fn on_portal(lay: &Layout, ctx: &mut Ctx, region: RegionId, p: PId) -
     let anywhere = |_: usize| true;
     let mainland = |sc: usize| lay.mainland(sc);
     let is_land: &dyn Fn(usize) -> bool = if lay.is_isle[seed_screen] != 0 { &anywhere } else { &mainland };
-    let size = if kind == SubWorld::Under { s.underworld_size } else { s.sky_size };
+    let size = layer_screens(&s, if kind == SubWorld::Under { SettingKey::UnderworldCoverage } else { SettingKey::SkyCoverage });
     // (the sky: a cloud island for every sixteen screens or so, two at least)
-    let max_regions = (if kind == SubWorld::Under { s.underworld_regions } else { (size / 16).clamp(2, 6) }).min((size / 3).max(1)) as i32;
+    let max_regions = (if kind == SubWorld::Under { nearest(&s, SettingKey::CaveSystemDensity).max(1) } else { (size / 16).max(2) }).min((size / 3).max(1)) as i32;
     let mut sub = grow_regions(&mut prng, gw, gh, 1, GrowOpts { budget: Some(size as usize), seeds: Some(vec![seed_screen]), allowed: Some(is_land), levels: cave_levels.as_deref() });
     let mut i = 0;
     while i < 6 && max_regions > 1 {
-        let n = prng.range(max_regions.min(2), max_regions) as usize;
+        // (from a fifth of the most there may be, two at least: the standard layer's two to ten.
+        // A larger layer is cut as finely, not into anything from two pieces up)
+        let n = prng.range(max_regions.min(2).max((f64::from(max_regions) / 5.0).round() as i32), max_regions) as usize;
         let budget = prng.range(size as i32 - 1, size as i32 + 1).max(2) as usize;
         let try_p = grow_regions(&mut prng, gw, gh, n, GrowOpts { budget: Some(budget), seeds: Some(vec![seed_screen]), allowed: Some(is_land), levels: cave_levels.as_deref() });
         // A cave screen also contains its rim and entrances. When splitting
@@ -106,11 +111,12 @@ pub(crate) fn on_portal(lay: &Layout, ctx: &mut Ctx, region: RegionId, p: PId) -
     let whole: Vec<Theme> = (0..sub.regions.len()).map(&mut theme).collect();
     drop(theme);
     // rivers run through the underworld too; a cave system cut in two by one becomes two banks
-    let under = kind == SubWorld::Under && s.cave_rivers > 0;
+    let cave_rivers = count(&s, SettingKey::CaveRiverDensity, lay.terrain_seed) as usize;
+    let under = kind == SubWorld::Under && cave_rivers > 0;
     let sub_rivers: Vec<River> = if under {
         let elev = |r: usize| whole[r].elev;
         let accept = |rs: &[River]| roomy_banks(&sub, lay.min_bank, 1.0, rs);
-        trace_rivers(&mut Rng::new(child_seed(seed, "caverivers")), &sub, &elev, s.cave_rivers as usize, Some(&accept), None)
+        trace_rivers(&mut Rng::new(child_seed(seed, "caverivers")), &sub, &elev, cave_rivers, Some(&accept), None)
     } else {
         vec![]
     };
@@ -190,8 +196,26 @@ pub(crate) fn built_places(lay: &Layout, built: &RefCell<Built>, ctx: &mut Ctx, 
     };
     let tier = |ctx: &Ctx, r: RegionId| lg.tier.get(&ctx.region(r).id).copied().unwrap_or(0);
     let regions: Vec<RegionId> = (0..ctx.stacks[si].regions.len()).map(|idx| RegionId { stack: si, idx }).collect();
-    let mut castle: Option<RegionId> = None;
-    if s.castle {
+    // A further castle or town stands as far as the land allows from those already chosen (in
+    // screens, between the regions' middles), so a large map's are spread over it.
+    let apart = |ctx: &Ctx, r: RegionId, chosen: &[RegionId]| {
+        let (x, y) = centre(gw, &part.regions[ctx.region(r).idx]);
+        chosen.iter().map(|&c| centre(gw, &part.regions[ctx.region(c).idx])).map(|(cx, cy)| (x - cx).hypot(y - cy)).fold(f64::INFINITY, f64::min)
+    };
+    // (the first of the farthest: of two as far, `better` decides)
+    let farthest = |ctx: &Ctx, cands: &[RegionId], chosen: &[RegionId], better: &dyn Fn(&Ctx, RegionId) -> usize| {
+        let mut best: Option<(f64, usize, RegionId)> = None;
+        for &r in cands.iter().filter(|r| !chosen.contains(r)) {
+            let key = (apart(ctx, r, chosen), better(ctx, r));
+            if best.is_none_or(|(d, b, _)| key.0 > d || key.0 == d && key.1 > b) {
+                best = Some((key.0, key.1, r));
+            }
+        }
+        best.map(|(_, _, r)| r)
+    };
+    let mut castles: Vec<RegionId> = Vec::new();
+    let wanted = count(&s, SettingKey::CastleDensity, lay.terrain_seed) as usize;
+    if wanted > 0 {
         // a castle's walls are three tiles thick at the sides and four above and below, on both sides
         // of the yard: it needs to be two screens deep everywhere, so every screen of the region must lie
         // in a block of 2 x 2 of its screens. A world with no region that has such a block has no castle.
@@ -222,26 +246,35 @@ pub(crate) fn built_places(lay: &Layout, built: &RefCell<Built>, ctx: &mut Ctx, 
         // Native regions own individual tiles. The measured level yard already
         // covers the footprint, even if it straddles several partial screens.
         let min_screens = if ctx.landscape.is_some() { 1 } else { 4 };
-        let mut cands: Vec<RegionId> = regions.iter().copied().filter(|&r| fits(ctx, r, min_screens) && fat(r).0).collect();
-        if cands.is_empty() {
-            cands = regions.iter().copied().filter(|&r| fits(ctx, r, min_screens) && fat(r).1).collect();
-        }
-        castle = cands.iter().copied().find(|&r| lg.assign.get(&ctx.region(r).id).unwrap().iter().any(|&p| ctx.payloads[p].kind == PayloadKind::Sanctum));
-        if castle.is_none() {
+        let sites: Vec<RegionId> = regions.iter().copied().filter(|&r| fits(ctx, r, min_screens)).collect();
+        let best: Vec<RegionId> = sites.iter().copied().filter(|&r| fat(r).0).collect();
+        let fair: Vec<RegionId> = sites.iter().copied().filter(|&r| fat(r).1).collect();
+        // the first: the one that holds the Sealed Sanctum if it can, else the deepest
+        let mut cands = if best.is_empty() { fair.clone() } else { best.clone() };
+        let mut first = cands.iter().copied().find(|&r| lg.assign.get(&ctx.region(r).id).unwrap().iter().any(|&p| ctx.payloads[p].kind == PayloadKind::Sanctum));
+        if first.is_none() {
             cands.sort_by_key(|&r| std::cmp::Reverse(tier(ctx, r)));
-            castle = cands.first().copied();
+            first = cands.first().copied();
         }
-        if let Some(c) = castle {
-            let name = ctx.names.name("castle", built_names(BiomeId::Castle), None);
+        castles.extend(first);
+        // the others: the best sites before the fair ones, each as far from the rest as it can be
+        let deeper = |ctx: &Ctx, r: RegionId| tier(ctx, r) as usize;
+        while !castles.is_empty() && castles.len() < wanted {
+            let Some(next) = farthest(ctx, &best, &castles, &deeper).or_else(|| farthest(ctx, &fair, &castles, &deeper)) else { break };
+            castles.push(next);
+        }
+        for (k, &c) in castles.iter().enumerate() {
+            let key = if k == 0 { "castle".to_owned() } else { format!("castle{k}") };
+            let name = ctx.names.name(&key, built_names(BiomeId::Castle), None);
             become_(ctx, c, BiomeId::Castle, &name, "#b9b4c6");
             ctx.region_mut(c).blocky = Some(true);
         }
     }
-    let mut town: Option<RegionId> = None;
-    if s.town {
-        // near the start, and of the regions that are, the roomiest
-        let mut cands: Vec<RegionId> = regions.iter().copied().filter(|&r| {
-            if Some(r) == castle || ctx.region(r).biome == BiomeId::Lake {
+    let mut towns: Vec<RegionId> = Vec::new();
+    let wanted = count(&s, SettingKey::TownDensity, lay.terrain_seed) as usize;
+    if wanted > 0 {
+        let sites: Vec<RegionId> = regions.iter().copied().filter(|&r| {
+            if castles.contains(&r) || ctx.region(r).biome == BiomeId::Lake {
                 return false;
             }
             if ctx.landscape.is_some() {
@@ -252,20 +285,29 @@ pub(crate) fn built_places(lay: &Layout, built: &RefCell<Built>, ctx: &mut Ctx, 
                 fits(ctx, r, 4) && ctx.region(r).elev <= 2.0
             }
         }).collect();
+        // the first: near the start, and of the regions that are, the roomiest
+        let mut cands = sites.clone();
         if let Some(nearest) = cands.iter().map(|&r| tier(ctx, r)).min() {
             cands.retain(|&r| tier(ctx, r) <= nearest + 1);
         }
         // (on the native terrain a region's screens say little of its room: a shore round ponds can
         // span as many as a meadow, so the walkable ground that the houses and townsfolk need decides)
-        let room = |r: RegionId| ctx.landscape.as_ref().map_or(part.regions[r.idx].len(), |t| t.room[r.idx]);
-        cands.sort_by_key(|&r| std::cmp::Reverse(room(r)));
-        town = cands.first().copied();
-        if let Some(t) = town {
-            let name = ctx.names.name("town", built_names(BiomeId::Town), None);
+        let room = |ctx: &Ctx, r: RegionId| ctx.landscape.as_ref().map_or(part.regions[r.idx].len(), |t| t.room[r.idx]);
+        cands.sort_by_key(|&r| std::cmp::Reverse(room(ctx, r)));
+        towns.extend(cands.first().copied());
+        // the others: each as far from the towns and castles there are as it can be
+        while !towns.is_empty() && towns.len() < wanted {
+            let taken: Vec<RegionId> = towns.iter().chain(&castles).copied().collect();
+            let Some(next) = farthest(ctx, &sites, &taken, &room) else { break };
+            towns.push(next);
+        }
+        for (k, &t) in towns.iter().enumerate() {
+            let key = if k == 0 { "town".to_owned() } else { format!("town{k}") };
+            let name = ctx.names.name(&key, built_names(BiomeId::Town), None);
             become_(ctx, t, BiomeId::Town, &name, "#e0b98a");
         }
     }
-    *built.borrow_mut() = Built { castle, town };
+    *built.borrow_mut() = Built { castles, towns };
 }
 
 fn spot(obj: ObjTpl) -> Feature {
@@ -334,15 +376,17 @@ pub(crate) fn after_over(lay: &Layout, ctx: &mut Ctx, plan: &Plan, over: usize, 
     ctx.region_mut(start).feats.push(Feature::Entrance { edge_id: se.id, style: PlaceStyle::Shop, label: "Village Shop".into(), req: NONE, interior: shop.interior });
     ctx.rnode(start).children.push(shop.node);
 
-    // 3b. the castle keep and the town's houses
+    // 3b. the castles' keeps and the towns' houses
     let mut lived = Rng::new(child_seed(seed, "lived"));
-    if let Some(big) = built.castle {
+    for (ci, &big) in built.castles.iter().enumerate() {
         if !ctx.region(big).feats.iter().any(|f| matches!(f, Feature::Entrance { style: PlaceStyle::Sanctum, .. })) {
             // no sanctum to be its keep: the keep is a hall with the royal treasury in it
             let (bid, bname) = (ctx.region(big).id.clone(), ctx.region(big).name.clone());
             let stem = ctx.names.stem_of(&bname).unwrap_or(&bname).to_owned();
-            let name = ctx.names.name_with("keep", &[&stem], KEEP_FORMS, None);
-            let keep = single_room(ctx, &format!("{bid}.keep"), &name, PlaceStyle::Dungeon, child_seed(seed, "keep"));
+            // (the first castle's keys are the only castle's of old; each further one has its own)
+            let key = if ci == 0 { "keep".to_owned() } else { format!("keep{ci}") };
+            let name = ctx.names.name_with(&key, &[&stem], KEEP_FORMS, None);
+            let keep = single_room(ctx, &format!("{bid}.keep"), &name, PlaceStyle::Dungeon, child_seed(seed, &key));
             let e = ctx.edge(&bid, &keep.entry_loc, NONE, GateKind::Portal, EdgeExtra::default());
             ctx.interiors[keep.interior].entrance_edge = e.id.clone();
             let c = ctx.check(&keep.entry_loc, ItemId::Heart, CheckKind::Chest, "Royal treasury (heart piece)", NONE);
@@ -353,25 +397,29 @@ pub(crate) fn after_over(lay: &Layout, ctx: &mut Ctx, plan: &Plan, over: usize, 
             ctx.rnode(big).children.push(keep.node);
         }
     }
-    if let Some(burg) = built.town {
-        let free: Vec<&str> = NPC_NAMES.iter().copied().filter(|n| !ctx.npcs.iter().any(|p| p.name == *n)).collect();
-        let names = lived.shuffle(&free);
-        let lines = lived.shuffle(TOWN_LINES);
-        let homes = (s.town_houses as usize).min(3).min(names.len()).min(part.regions[burg.idx].len() / 2);
+    // Somebody lives in a few houses of every town, for as long as there are names nobody has yet:
+    // the first has a chest, the others pots. The rest of a town's houses are closed.
+    let free: Vec<&str> = NPC_NAMES.iter().copied().filter(|n| !ctx.npcs.iter().any(|p| p.name == *n)).collect();
+    let names = lived.shuffle(&free);
+    let lines = lived.shuffle(TOWN_LINES);
+    // (townsfolk and their homes are numbered through all the towns)
+    let mut lived_in = 0usize;
+    for &burg in &built.towns {
+        let homes = (s.town_houses as usize).min(3).min(names.len() - lived_in).min(part.regions[burg.idx].len() / 2);
         let (bid, bdim) = (ctx.region(burg).id.clone(), ctx.stacks[burg.stack].id.clone());
-        let mut k = 0usize;
-        while k < s.town_houses as usize {
-            if k >= homes {
+        for house in 0..s.town_houses as usize {
+            if house >= homes {
                 ctx.region_mut(burg).feats.push(Feature::House);
-                k += 1;
                 continue;
             }
             // a few houses can be entered: somebody lives there, and keeps pots or a little treasure
+            let k = lived_in;
+            lived_in += 1;
             let who = names[k];
             let home = single_room(ctx, &format!("{bid}.home{k}"), &format!("{who}'s house"), PlaceStyle::House, child_seed(seed, &format!("home{k}")));
             let e = ctx.edge(&bid, &home.entry_loc, NONE, GateKind::Portal, EdgeExtra::default());
             ctx.interiors[home.interior].entrance_edge = e.id.clone();
-            if k == 0 {
+            if house == 0 {
                 let c = ctx.check(&home.entry_loc, ItemId::Heart, CheckKind::Chest, &format!("Chest in {who}'s house (heart piece)"), NONE);
                 ctx.interiors[home.interior].rooms[0].objs.push(ObjTpl::chest(&c));
                 ctx.node_mut(home.node).provides = vec![ItemId::Heart.key()];
@@ -384,7 +432,6 @@ pub(crate) fn after_over(lay: &Layout, ctx: &mut Ctx, plan: &Plan, over: usize, 
             ctx.rnode(burg).children.push(home.node);
             let stage = NpcStage { when: NONE, loc: bid.clone(), dim: bdim.clone(), x: 0.0, y: 0.0, line: lines[k % lines.len()].into(), offers: vec![], phase: None };
             ctx.npcs.push(Npc { id: format!("town{k}"), name: who.into(), role: "Townsfolk".into(), icon: "☺".into(), color: "#e0b98a".into(), stages: vec![stage] });
-            k += 1;
         }
     }
 
@@ -498,7 +545,7 @@ pub(crate) fn after_over(lay: &Layout, ctx: &mut Ctx, plan: &Plan, over: usize, 
     for _ in 0..s.village {
         ctx.region_mut(start).feats.push(Feature::House);
     }
-    add_npcs(ctx, &mut Rng::new(child_seed(seed, "npc")), plan, &regions, start, built.town)?;
+    add_npcs(ctx, &mut Rng::new(child_seed(seed, "npc")), plan, &regions, start, built.towns.first().copied())?;
     // the region graph's dead ends hold something worth the walk (see `slots`)
     crate::slots::fill_region_slots(ctx);
     // and a region with nothing to find may have a grotto
