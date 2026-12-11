@@ -316,6 +316,7 @@ dependencies = [
  "indexmap",
  "libm",
  "pcore",
+ "pterrain",
  "shape",
 ]
 
