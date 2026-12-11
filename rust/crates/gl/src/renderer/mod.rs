@@ -29,7 +29,7 @@ use crate::sources::{FrameSources, InstBuf, Layout, Mood, Overview, SheetInfo, F
 use indexmap::IndexMap;
 use pcore::types::DimKind;
 use render::util::{hex_rgb, Rgb};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use wasm_bindgen::JsCast;
 use web_sys::{
@@ -54,8 +54,17 @@ struct Chunk {
     last_use: f64,
 }
 
+/// A dimension's baked terrain tiles on the GPU: an atlas of its recipes, baked as chunks need them.
+struct ArtGL {
+    info: Rc<crate::sources::ArtInfo>,
+    slots: render::terrain_art::ArtSlots,
+    tex: WebGlTexture,
+}
+
 struct DimGL<S: FrameSources> {
     id: String,
+    /// its baked terrain tiles (None: composed from the atlas alone)
+    art: Option<ArtGL>,
     /// the dimension this was prepared for (compared, never read through)
     dim: *const S::Dim,
     lay: Rc<Layout>,
@@ -119,6 +128,11 @@ pub struct LitRenderer<S: FrameSources> {
     atlas: Vec<WebGlTexture>,
     p_sprite: Option<Prog>,
     p_blit: Option<Prog>,
+    /// the baked terrain tiles' pass (ART_FS)
+    p_art: Option<Prog>,
+    /// how baked terrain tiles blend their cliff edges (`terrain_art::blend_of`); a change bakes them again
+    art_blend: u8,
+    art_inst: InstBuf,
     /// average sprite texels when zoomed out (graphics setting)
     mip_sprites: bool,
     /// px per tile that sprites are drawn with (the sprite resolution setting)
@@ -231,6 +245,9 @@ impl<S: FrameSources> LitRenderer<S> {
             atlas: vec![],
             p_sprite: None,
             p_blit: None,
+            p_art: None,
+            art_blend: render::terrain_art::BLEND_BOTH,
+            art_inst: InstBuf::new(),
             mip_sprites: true,
             sprite_res: 16.0,
             p_light: None,
@@ -334,6 +351,7 @@ impl<S: FrameSources> LitRenderer<S> {
         // (atlasColors(false / true): the overview's colours are the overview source's to take from the sheet)
         self.p_sprite = Some(program(&gl, &source("SPRITE_VS", SPRITE_VS), &source("SPRITE_FS", SPRITE_FS), "sprite")?);
         self.p_blit = Some(program(&gl, &source("QUAD_VS", QUAD_VS), &source("BLIT_FS", BLIT_FS), "blit")?);
+        self.p_art = Some(program(&gl, &source("SPRITE_VS", SPRITE_VS), &source("ART_FS", ART_FS), "art")?);
         self.p_light = Some(program(&gl, &source("FULL_VS", FULL_VS), &source("LIGHT_FS", LIGHT_FS), "light")?);
         self.p_point = Some(program(&gl, &source("POINT_VS", POINT_VS), &source("POINT_FS", POINT_FS), "point")?);
         self.p_bright = Some(program(&gl, &source("FULL_VS", FULL_VS), &source("BRIGHT_FS", BRIGHT_FS), "bright")?);
@@ -398,6 +416,19 @@ impl<S: FrameSources> LitRenderer<S> {
     pub fn set_resolution(&mut self, px_per_tile: f64) -> Result<(), String> {
         self.poll();
         self.use_resolution(if px_per_tile == 0.0 || px_per_tile.is_nan() { 16.0 } else { px_per_tile })
+    }
+
+    /// How baked terrain tiles blend their cliff edges: 0 off, 1 bottom, 2 top, 3 both (the
+    /// graphics setting `terrainBlend`, also read from each frame's `Gfx`). A change bakes them again.
+    pub fn set_terrain_blend(&mut self, blend: u8) {
+        self.poll();
+        let blend = blend.min(3);
+        if blend != self.art_blend {
+            self.art_blend = blend;
+            // (only dimensions with baked tiles are drawn differently)
+            let keep: HashSet<String> = self.dims.values().filter(|d| d.art.is_none()).map(|d| d.id.clone()).collect();
+            self.free_dims(Some(&keep));
+        }
     }
 
     /// The shape of the terrain changed (wall face sizes): every composed chunk is stale.

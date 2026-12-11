@@ -15,6 +15,7 @@ bake = { path = "../bake" }
 canon = { path = "../canon" }
 indexmap = "2"
 shape = { path = "../shape" }
+pterrain = { path = "../terrain" }
 
 [dev-dependencies]
 gen = { path = "../gen" }

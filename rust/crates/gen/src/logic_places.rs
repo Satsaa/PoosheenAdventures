@@ -61,7 +61,7 @@ pub(crate) fn on_portal(lay: &Layout, ctx: &mut Ctx, region: RegionId, p: PId) -
         let n = prng.range(max_regions.min(2), max_regions) as usize;
         let budget = prng.range(size as i32 - 1, size as i32 + 1).max(2) as usize;
         let try_p = grow_regions(&mut prng, gw, gh, n, GrowOpts { budget: Some(budget), seeds: Some(vec![seed_screen]), allowed: Some(is_land), levels: cave_levels.as_deref() });
-        if connected(&try_p) {
+        if connected(&try_p) && try_p.regions.iter().all(|cells| cells.len() >= 2) {
             sub = try_p;
             break;
         }

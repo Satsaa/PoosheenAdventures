@@ -9,6 +9,7 @@
 //! (pre-shaded RGBA) paths.
 
 use crate::terrain::{WallPatterns, KIND};
+use crate::terrain_art::{ArtMask, Drawn, TerrainArt};
 use shape::shape::{lows_of, over_info, Field, OverInfo};
 use crate::compose::variant;
 use bake::ground::ground_mat;
@@ -60,6 +61,9 @@ pub struct OverviewShape<'a> {
     pub kind: &'a [u8],
     pub fits: &'a [u8],
     pub walls: &'a WallPatterns,
+    /// the dimension's baked terrain tiles, each recipe at the overview's `opx * opx`
+    /// (`TerrainArt::small`): those tiles show their art, as the full-detail terrain does
+    pub art: Option<(&'a TerrainArt, &'a [[u8; 3]])>,
 }
 
 /// - `lift`: per-tile lift in tiles (same as the full-res renderer uses)
@@ -123,6 +127,9 @@ pub fn build_overview(dim: &Dimension, lift: &[f32], top_t: f64, extra_t: f64, o
     };
     let mix = |a: Rgb, b: Rgb, t: f64| -> Rgb { [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t] };
     let mixed = |a: Rgb, b: Rgb| mix(a, b, 0.75);
+    let art = shape.and_then(|s| s.art);
+    let drawn = if art.is_some() { ArtMask::of(dim) } else { ArtMask::none() };
+    let on = opx as usize;
     for y in 0..h {
         for x in 0..w {
             let i = y * w + x;
@@ -138,7 +145,9 @@ pub fn build_overview(dim: &Dimension, lift: &[f32], top_t: f64, extra_t: f64, o
             let dc = if d != 0 { col.deco(d, g) } else { None };
             let e = col.emit(g, d, xf, yf);
             let mat = col.mat(g);
-            let slope = shape.filter(|s| s.kind[i] & KIND::SLOPED != 0);
+            // (the art paints the landform's faces where they fall: only built walls keep theirs)
+            let slope = shape.filter(|s| s.kind[i] & KIND::SLOPED != 0 && drawn.at(i) == Drawn::All);
+            let painted = art.filter(|_| drawn.at(i) == Drawn::Art).map(|(a, small)| &small[a.id(i) * on * on..][..on * on]);
             let surface = slope.zip(field.as_ref()).map(|(s, field)| {
                 let lows = lows_of(field, x as i32, y as i32);
                 (field, lows, f64::from(s.lift_px[i]), f64::from(s.fits[i*2])/255., f64::from(s.fits[i*2+1])/255.)
@@ -161,6 +170,7 @@ pub fn build_overview(dim: &Dimension, lift: &[f32], top_t: f64, extra_t: f64, o
                             continue;
                         }
                     }
+                    let base = painted.map_or(base, |p| p[py * on + px].map(f64::from));
                     let color = dc.filter(|_| opx == 1. || (px+py)%2 == 0 || (slope.is_none() && py==0)).map_or(base, |d| mixed(base,d));
                     put(ox, oy, color, l, e, mat, x, y, None);
                 }
@@ -337,7 +347,7 @@ mod tests {
         let lay=layout(&d,&ve.ve,ve.void_elev);
         let lifts:Vec<_>=lay.lift_px.iter().map(|&v| f32::from(v)/16.).collect();
         let walls=lay.walls.unwrap();
-        let s=OverviewShape{lift_px:&lay.lift_px,kind:lay.kind.as_ref().unwrap(),fits:lay.fits.as_ref().unwrap(),walls:&walls};
+        let s=OverviewShape{lift_px:&lay.lift_px,kind:lay.kind.as_ref().unwrap(),fits:lay.fits.as_ref().unwrap(),walls:&walls,art:None};
         let ov=build_overview(&d,&lifts,0.,0.,4.,&mut Colors,true,Some(&s));
         for (x,y,px,py,dir,nx,ny) in [(13,4,3,0,5,1,-1),(13,13,3,3,6,1,1),(4,13,0,3,7,-1,1),(4,4,0,0,8,-1,-1)] {
             let lo=4*((y*4+py)*w*4+x*4+px);

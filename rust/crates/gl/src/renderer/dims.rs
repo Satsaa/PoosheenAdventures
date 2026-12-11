@@ -1,9 +1,10 @@
 //! Per-dimension data (layout, overview, lights, masks) and the terrain chunks: renderer.ts from
 //! `freeChunk` to `blitLayer`.
 
-use super::{prog, Chunk, ChunkKey, DimGL, LitRenderer, TILE_PX};
+use super::{prog, ArtGL, Chunk, ChunkKey, DimGL, LitRenderer, TILE_PX};
+use render::terrain_art::{ArtGrid, ArtSlots};
 use crate::gl::{chunk_framebuffer, define_texture, del_framebuffer, del_texture, framebuffer, texture, TexOpts};
-use crate::sources::{DimMetaIn, DimView, FrameSources, InstBuf, TileRect};
+use crate::sources::{ArtTile, ArtWant, DimMetaIn, DimView, FrameSources, InstBuf, TileRect};
 use indexmap::IndexMap;
 use pcore::env::perf_now;
 use pcore::types::{DimKind, T};
@@ -35,6 +36,9 @@ impl<S: FrameSources> LitRenderer<S> {
                 d.ov_tex.iter().for_each(|t| del_texture(gl, Some(t)));
                 del_texture(gl, Some(&d.mask));
                 del_texture(gl, Some(&d.lift_tex));
+                if let Some(a) = &d.art {
+                    del_texture(gl, Some(&a.tex));
+                }
             }
             false
         });
@@ -60,7 +64,15 @@ impl<S: FrameSources> LitRenderer<S> {
         let lift: Vec<f32> = (0..n).map(|i| (lay.lift_px[i] as f64 / TILE_PX) as f32).collect();
         let under = matches!(dim.kind(), DimKind::Underworld | DimKind::Interior);
         let opx = self.src.overview_px(w, (lay.h / TILE_PX).ceil(), self.max_tex);
-        let mut ov = self.src.build_overview(dim, &lift, lay.top / TILE_PX, (lay.h - lay.top) / TILE_PX - h, opx, under, self.seed, &lay);
+        let mut ov = self.src.build_overview(dim, &lift, lay.top / TILE_PX, (lay.h - lay.top) / TILE_PX - h, opx, under, self.seed, &lay, self.art_blend);
+        // Baked terrain tiles: an empty atlas at the chunks' texels per tile, filled as chunks need
+        // them; room for every recipe where that fits a texture, else for at least one chunk's tiles
+        let art = self.src.terrain_art(dim).map(|info| {
+            let side = self.cpx / TILE_PX;
+            let grid = ArtGrid::new(info.recipes, (TILE_PX * self.tex_s) as usize, self.max_tex.min(4096.0) as usize, (side * (side + 1.0)) as usize);
+            let tex = texture(&gl, grid.w() as f64, grid.h() as f64, TexOpts { min: Some(Gl::NEAREST), mag: Some(Gl::NEAREST), ..Default::default() });
+            ArtGL { slots: ArtSlots::new(grid, info.recipes), info, tex }
+        });
         let tex = |data: &[u8], mip: bool, nearest: bool| {
             let t = texture(
                 &gl,
@@ -127,6 +139,7 @@ impl<S: FrameSources> LitRenderer<S> {
         let light_grid = self.src.light_grid(&lights);
         let mood = self.src.mood_for(self.world.as_ref(), dim);
         let d = DimGL {
+            art,
             lift_tex,
             props,
             id: dim.id().to_owned(),
@@ -238,8 +251,37 @@ impl<S: FrameSources> LitRenderer<S> {
             y0: ((y0px - lay.top - TILE_PX - (lay.max_lift_px - lay.void_lift_px)) / TILE_PX).floor() - 1.0,
             y1: ((y1px - lay.top + lay.max_lift_px + 80.0) / TILE_PX).ceil() + 1.0,
         };
-        let step = self.src.chunk_step((cx as i64, cy as i64), dim, &lay, self.seed, &rect, &mut self.chunk_inst);
+        // the baked terrain tiles under this chunk, and which of their recipes the atlas lacks
+        let art_rows = Self::art_rows(&lay, d.art.is_some(), cx, cy, cpx, dim.w(), dim.h());
+        let need: Vec<usize> = match &d.art {
+            Some(a) => {
+                let mut ids: Vec<usize> = art_rows.iter().flat_map(|&(x0, x1, y)| (x0..x1).map(move |x| (x, y)))
+                    .map(|(x, y)| a.info.ids[y * dim.w() as usize + x] as usize)
+                    .collect();
+                ids.sort_unstable();
+                ids.dedup();
+                ids
+            }
+            None => vec![],
+        };
+        let want = match self.dims.get_mut(id).expect("prepared").art.as_mut() {
+            Some(a) => ArtWant { ids: a.slots.make_room(&need), size: a.slots.grid.size, blend: self.art_blend },
+            None => ArtWant::default(),
+        };
+        let step = self.src.chunk_step((cx as i64, cy as i64), dim, &lay, self.seed, &rect, &mut self.chunk_inst, &want);
+        self.upload_art(id, &step.art, want.size);
         if !step.ready { return Ok(None); }
+        // what is still missing (a reply for an earlier request, a source that bakes nothing, or tiles
+        // that did not fit beside a stale reply's): bake it here
+        let rest = match self.dims.get_mut(id).expect("prepared").art.as_mut() {
+            Some(a) => a.slots.make_room(&need),
+            None => vec![],
+        };
+        if !rest.is_empty() {
+            let tiles = self.src.bake_art(dim, &ArtWant { ids: rest, ..want.clone() });
+            self.upload_art(id, &tiles, want.size);
+        }
+        self.art_instances(id, dim, &art_rows);
         let (tex, fbo) = if let Some(c) = self.spare_chunk.take() {
             (c.tex, c.fbo)
         } else {
@@ -253,6 +295,8 @@ impl<S: FrameSources> LitRenderer<S> {
         gl.disable(Gl::BLEND);
         gl.clear_color(0.0, 0.0, 0.0, 0.0);
         gl.clear(Gl::COLOR_BUFFER_BIT);
+        // the baked terrain tiles first: everything composed stands on them
+        self.draw_art(id, s, -cx * t, -cy * t, t, t);
         self.draw_sprites(&self.chunk_inst, s, -cx * t, -cy * t, t, t, &self.atlas, false, 1.0, s);
         gl.bind_framebuffer(Gl::FRAMEBUFFER, None);
         // mipmaps of albedo, normal + height and emission, for zoomed-out views (the tile ids are never filtered)
@@ -264,6 +308,87 @@ impl<S: FrameSources> LitRenderer<S> {
         let c = Chunk { cx, cy, tex, fbo, last_use: perf_now() };
         self.dims.get_mut(id).expect("prepared").chunks.insert(key, c);
         Ok(Some(key))
+    }
+
+    /// The tiles whose unit squares fall in chunk (cx, cy), as `(x0, x1, y)` runs (none without art).
+    fn art_rows(lay: &crate::sources::Layout, art: bool, cx: f64, cy: f64, cpx: f64, w: f64, h: f64) -> Vec<(usize, usize, usize)> {
+        if !art {
+            return vec![];
+        }
+        let ct = cpx / TILE_PX;
+        let (x0, x1) = ((cx * ct).max(0.0), ((cx + 1.0) * ct).min(w));
+        // (row y covers px top + 16 y .. top + 16 (y + 1) of the G-buffer)
+        let y0 = ((cy * cpx - lay.top) / TILE_PX).floor().max(0.0);
+        let y1 = (((cy + 1.0) * cpx - lay.top) / TILE_PX).ceil().min(h);
+        if x1 <= x0 || y1 <= y0 {
+            return vec![];
+        }
+        (y0 as usize..y1 as usize).map(|y| (x0 as usize, x1 as usize, y)).collect()
+    }
+
+    /// Put baked recipes in the dimension's art atlas (tiles of another size are stale: dropped).
+    fn upload_art(&mut self, id: &str, tiles: &[ArtTile], size: usize) {
+        let Some(a) = self.dims.get_mut(id).and_then(|d| d.art.as_mut()) else { return };
+        if tiles.is_empty() || size != a.slots.grid.size {
+            return;
+        }
+        let gl = &self.gl;
+        gl.bind_texture(Gl::TEXTURE_2D, Some(&a.tex));
+        gl.pixel_storei(Gl::UNPACK_ALIGNMENT, 1);
+        for t in tiles {
+            if t.rgba.len() != size * size * 4 {
+                continue;
+            }
+            let Some((x, y)) = a.slots.place(t.id) else { continue };
+            let _ = gl.tex_sub_image_2d_with_i32_and_i32_and_u32_and_type_and_opt_u8_array(
+                Gl::TEXTURE_2D, 0, x as i32, y as i32, size as i32, size as i32, Gl::RGBA, Gl::UNSIGNED_BYTE, Some(&t.rgba),
+            );
+        }
+    }
+
+    /// One instance per tile of `rows`: its unit square, its recipe in the atlas, its height and material.
+    fn art_instances(&mut self, id: &str, dim: &S::Dim, rows: &[(usize, usize, usize)]) {
+        self.art_inst.n = 0;
+        let d = self.dims.get(id).expect("prepared");
+        let Some(a) = &d.art else { return };
+        let (lay, w, ground) = (&d.lay, dim.w() as usize, dim.ground());
+        for &(x0, x1, y) in rows {
+            for x in x0..x1 {
+                let i = y * w + x;
+                let g = ground[i];
+                if g == T::VOID {
+                    continue;
+                }
+                // (always there: compose_chunk baked every recipe of these rows)
+                let Some((sx, sy)) = a.slots.at(a.info.ids[i] as usize) else { continue };
+                let (xf, yf) = (x as f64, y as f64);
+                self.art_inst.push(
+                    xf * TILE_PX, lay.top + yf * TILE_PX, TILE_PX, TILE_PX, sx as f64, sy as f64, a.slots.grid.size as f64, 0.0,
+                    f64::from(lay.lift_px[i]) / TILE_PX, xf, yf, 0.0, render::terrain_art::art_mat(g), 0.0, 0.0, 0.0,
+                );
+            }
+        }
+    }
+
+    /// Draw `art_inst` into the bound chunk target (as `draw_sprites` places sprites).
+    fn draw_art(&self, id: &str, k: f64, ox: f64, oy: f64, tw: f64, th: f64) {
+        let Some(a) = self.dims.get(id).and_then(|d| d.art.as_ref()) else { return };
+        if self.art_inst.n == 0 {
+            return;
+        }
+        let (gl, p) = (&self.gl, prog(&self.p_art));
+        gl.use_program(Some(&p.p));
+        gl.active_texture(Gl::TEXTURE0);
+        gl.bind_texture(Gl::TEXTURE_2D, Some(&a.tex));
+        gl.uniform1i(p.u("uArt"), 0);
+        gl.uniform2f(p.u("uOff"), ox as f32, oy as f32);
+        gl.uniform1f(p.u("uK"), k as f32);
+        gl.uniform2f(p.u("uTarget"), tw as f32, th as f32);
+        gl.bind_vertex_array(self.vao_sprite.as_ref());
+        gl.bind_buffer(Gl::ARRAY_BUFFER, self.inst_buf.as_ref());
+        gl.buffer_data_with_array_buffer_view(Gl::ARRAY_BUFFER, &js_sys::Float32Array::from(self.art_inst.used()), Gl::DYNAMIC_DRAW);
+        gl.draw_arrays_instanced(Gl::TRIANGLE_STRIP, 0, 4, self.art_inst.n as i32);
+        gl.bind_vertex_array(None);
     }
 
     /// Evict least-recently-used chunks beyond the budget; chunks of `pinned` (dimension `pin_dim`) are never evicted.
