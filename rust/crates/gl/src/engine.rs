@@ -13,6 +13,7 @@ use pcore::types::{Dimension, MapObject, World};
 use render::compose::{self, FrameSet};
 use render::lights::{self, LightGrid};
 use render::props::{self, PropGrid};
+use render::terrain_art::TerrainArt;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -56,17 +57,54 @@ pub struct EngineSources {
     next_id: f64,
     pub chunks: Option<Box<dyn ChunkSource>>,
     pub worker_sprites: bool,
+    /// decoded terrain tile layers, most recent last: (dimension id, its bytes' address and length, layer)
+    arts: Vec<(String, usize, usize, Option<(Rc<TerrainArt>, Rc<s::ArtInfo>)>)>,
 }
+
+/// dimensions whose decoded terrain tiles are kept (the renderer keeps six dimensions' data)
+const ARTS_KEPT: usize = 6;
 
 /// The shipped viewer provides the worker transport. Offline rendering and replay use build_static.
 pub trait ChunkSource {
     fn active(&self, lay: &Rc<s::Layout>) -> Option<(i64, i64)>;
-    fn step(&mut self, key: (i64, i64), dim: &Dimension, lay: &Rc<s::Layout>, sheet: &AssetSheet, seed: f64, rect: &s::TileRect, out: &mut s::InstBuf) -> Option<s::ChunkStep>;
+    /// `art`: terrain tiles to bake with the chunk (the step that makes it ready brings them)
+    #[allow(clippy::too_many_arguments)]
+    fn step(&mut self, key: (i64, i64), dim: &Dimension, lay: &Rc<s::Layout>, sheet: &AssetSheet, seed: f64, rect: &s::TileRect, out: &mut s::InstBuf, art: &s::ArtWant) -> Option<s::ChunkStep>;
 }
 
 impl EngineSources {
     pub fn new() -> Self {
         Self::default()
+    }
+    /// The dimension's decoded terrain tiles, decoded once per dimension value. A layer that does
+    /// not decode is reported once, and the dimension is drawn without it.
+    fn art(&mut self, dim: &Dimension) -> Option<(Rc<TerrainArt>, Rc<s::ArtInfo>)> {
+        let bytes = dim.terrain_tiles.as_ref()?;
+        let key = (bytes.as_ptr() as usize, bytes.len());
+        if let Some(k) = self.arts.iter().position(|a| a.0 == dim.id && (a.1, a.2) == key) {
+            let a = self.arts.remove(k);
+            let out = a.3.clone();
+            self.arts.push(a);
+            return out;
+        }
+        let made = match TerrainArt::decode(bytes, dim.w * dim.h) {
+            Ok(art) => Some((Rc::new(s::ArtInfo { ids: art.ids().to_vec(), recipes: art.recipes() }), Rc::new(art))),
+            Err(e) => {
+                let msg = format!("terrain tiles of {}: {e}", dim.id);
+                #[cfg(target_arch = "wasm32")]
+                web_sys::console::warn_1(&msg.into());
+                #[cfg(not(target_arch = "wasm32"))]
+                eprintln!("{msg}");
+                None
+            }
+        };
+        let made = made.map(|(info, art)| (art, info));
+        self.arts.retain(|a| a.0 != dim.id);
+        if self.arts.len() >= ARTS_KEPT {
+            self.arts.remove(0);
+        }
+        self.arts.push((dim.id.clone(), key.0, key.1, made.clone()));
+        made
     }
     fn id(&mut self) -> f64 {
         self.next_id += 1.0;
@@ -209,13 +247,16 @@ impl FrameSources for EngineSources {
     fn overview_px(&mut self, w: f64, h: f64, max_tex: f64) -> f64 {
         render::overview::overview_px(w, h, max_tex)
     }
-    fn build_overview(&mut self, dim: &Dimension, lift: &[f32], top: f64, bottom: f64, opx: f64, under: bool, seed: f64, lay: &s::Layout) -> s::Overview {
+    fn build_overview(&mut self, dim: &Dimension, lift: &[f32], top: f64, bottom: f64, opx: f64, under: bool, seed: f64, lay: &s::Layout, art_blend: u8) -> s::Overview {
         let walls = lay.walls.as_ref().expect("layout walls");
+        let art = self.art(dim);
+        let small = art.as_ref().map(|(a, _)| a.small(opx as usize, art_blend));
         let shape = render::overview::OverviewShape {
             lift_px: &lay.lift_px,
             kind: lay.kind.as_ref().expect("layout kinds"),
             fits: lay.fits.as_ref().expect("layout fits"),
             walls,
+            art: art.as_ref().zip(small.as_deref()).map(|((a, _), small)| (&**a, small)),
         };
         // (atlasColors: the renderer takes them from the sheet it baked first)
         let mut col = render::overview::atlas_colors(self.sheet(self.first.expect("baked")), under, seed);
@@ -249,21 +290,32 @@ impl FrameSources for EngineSources {
         out.f[..used.len()].copy_from_slice(used);
         out.n = st.inst.n;
     }
+    fn terrain_art(&mut self, dim: &Dimension) -> Option<Rc<s::ArtInfo>> {
+        self.art(dim).map(|a| a.1)
+    }
+    fn bake_art(&mut self, dim: &Dimension, want: &s::ArtWant) -> Vec<s::ArtTile> {
+        if want.ids.is_empty() {
+            return vec![];
+        }
+        let Some((art, _)) = self.art(dim) else { return vec![] };
+        want.ids.iter().map(|&id| s::ArtTile { id, rgba: art.bake(id, want.size, want.blend) }).collect()
+    }
     fn streaming_chunks(&self) -> bool {
         self.chunks.is_some()
     }
     fn active_chunk(&self, lay: &Rc<s::Layout>) -> Option<(i64, i64)> {
         self.chunks.as_ref()?.active(lay)
     }
-    fn chunk_step(&mut self, key: (i64, i64), dim: &Dimension, lay: &Rc<s::Layout>, seed: f64, rect: &s::TileRect, out: &mut s::InstBuf) -> s::ChunkStep {
+    fn chunk_step(&mut self, key: (i64, i64), dim: &Dimension, lay: &Rc<s::Layout>, seed: f64, rect: &s::TileRect, out: &mut s::InstBuf, art: &s::ArtWant) -> s::ChunkStep {
         if let Some(worker) = &mut self.chunks {
             let sheet = &self.sheets.iter().find(|x| x.0 == self.cur).expect("baked").2;
-            if let Some(step) = worker.step(key, dim, lay, sheet, seed, rect, out) {
+            if let Some(step) = worker.step(key, dim, lay, sheet, seed, rect, out, art) {
                 return step;
             }
         }
+        // (no workers: composed and baked here)
         self.build_static(dim, lay, seed, rect, out);
-        s::ChunkStep { ready: true }
+        s::ChunkStep { ready: true, art: self.bake_art(dim, art) }
     }
     fn for_props(&mut self, g: &PropGrid, dim: &Dimension, x0: f64, y0: f64, x1: f64, y1: f64) -> Vec<f64> {
         let mut out = vec![];

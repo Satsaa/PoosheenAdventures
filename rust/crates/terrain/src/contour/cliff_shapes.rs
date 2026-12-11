@@ -245,6 +245,7 @@ pub(crate) fn shape_cliff_runs(scene: &mut Work, rng: &mut Rng) {
         }
         let crest = shift(&toe, 1.0);
         if retains_edges(&toe, &crest) {
+eprintln!("COV jog_try");
             let layer = &mut scene.contours[li];
             layer.toe = toe;
             layer.crest = crest;
@@ -379,6 +380,7 @@ pub(crate) fn open_terraces(scene: &mut Work, rng: &mut Rng, frequency: f64) -> 
                 }
                 groups.last_mut().expect("a group is open").push(j);
             }
+eprintln!("COV recess");
             proposals.push(Recess { layer: id, toe, offsets, groups });
         }
     }
@@ -424,12 +426,14 @@ pub(crate) fn verify_terraces(scene: &mut Work, recesses: &mut [Recess], wraps: 
                 })
                 .collect();
             if keep.iter().all(|&k| k) {
+eprintln!("COV recess_check");
                 continue;
             }
             for (group, &kept) in entry.groups.iter().zip(&keep) {
                 if !kept {
                     for &i in group {
                         entry.offsets[i] = 0.0;
+eprintln!("COV recess_drop");
                     }
                 }
             }
@@ -447,6 +451,7 @@ pub(crate) fn verify_terraces(scene: &mut Work, recesses: &mut [Recess], wraps: 
                 layer.toe = entry.toe.clone();
                 layer.crest = shift(&entry.toe, 1.0);
                 entry.groups = Vec::new();
+eprintln!("COV recess_restore");
             }
             changed = true;
         }
@@ -464,6 +469,7 @@ pub(crate) fn verify_terraces(scene: &mut Work, recesses: &mut [Recess], wraps: 
                 scene.contours.remove(at);
             }
             wraps.remove(i);
+eprintln!("COV wrap_removed");
             changed = true;
         }
         if !changed {

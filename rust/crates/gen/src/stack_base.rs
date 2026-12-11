@@ -68,6 +68,8 @@ pub struct ST {
     pub rng: Rng,
     pub w: usize,
     pub h: usize,
+    /** the native terrain's cliff faces (overworld only): stairs are cut through these */
+    pub wall: Option<Vec<bool>>,
     /** region that owns each tile (rims included), -1 = nothing */
     pub owner: I16a,
     /** scenery density multiplier */
@@ -134,12 +136,17 @@ pub(crate) const N8: [(i64, i64); 8] = [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1)
 #[allow(clippy::too_many_arguments)]
 pub fn init_stack(ctx: &Ctx, si: usize, gw: usize, gh: usize, seed: u32, terrain_seed: u32, wobble: f64, scenery: f64, river_width: u32, lava: f64) -> ST {
     let bp = &ctx.stacks[si];
-    let (w, h) = (gw * SW, gh * SH);
+    // Stacked worlds share the overworld's exact tile grid; its last screens may be partial.
+    let (w, h) = ctx.landscape.as_deref().map_or((gw * SW, gh * SH), |t| (t.w, t.h));
     let n = w * h;
-    let dim = new_dim(&bp.id, &bp.name, bp.kind, w, h, SW, SH, Some(bp.stack));
+    let mut dim = new_dim(&bp.id, &bp.name, bp.kind, w, h, SW, SH, Some(bp.stack));
     let physical = ctx.landscape.as_deref().filter(|_| bp.kind == DimKind::Overworld);
+    if let Some(t) = physical {
+        dim.terrain_tiles = Some(U8a(t.terrain_tiles.clone()));
+    }
     let mut st = ST {
         si,
+        wall: physical.map(|t| t.wall.clone()),
         terrain: (bp.kind == DimKind::Overworld || bp.kind == DimKind::Underworld && ctx.settings.cave_heights)
             .then(|| crate::pre_region::tile_levels(terrain_seed, w, h, ctx, bp.kind == DimKind::Underworld)),
         dim,
@@ -424,8 +431,8 @@ pub fn init_stack(ctx: &Ctx, si: usize, gw: usize, gh: usize, seed: u32, terrain
                     }
                     let x0 = (s % gw) * SW + if cx < 0 { 0 } else { SW - 4 };
                     let y0 = (s / gw) * SH + if cy < 0 { 0 } else { SH - 4 };
-                    for y in y0..y0 + 4 {
-                        for x in x0..x0 + 4 {
+                    for y in y0..(y0 + 4).min(h) {
+                        for x in x0..(x0 + 4).min(w) {
                             if reg[y * w + x] == k as i16 {
                                 st.border[y * w + x] = 1;
                             }

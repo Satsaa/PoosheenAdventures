@@ -156,7 +156,7 @@ impl Ctx<'_> {
             }
             let key = (layer, i);
             let near = match self.placements.get(&key) {
-                Some(&end) => end + f64::from(self.rng.range(2, 3)),
+                Some(&end) => { eprintln!("COV near"); end + f64::from(self.rng.range(2, 3)) }
                 None => f64::INFINITY,
             };
             let start = if gate && near >= lo && near <= hi { near } else { f64::from(self.rng.range(lo as i32, hi as i32)) };
@@ -252,6 +252,7 @@ pub(super) fn local_landforms(
                 ids.push(cx.scene.contours[cx.scene.contours.len() - 1].id);
             }
             wraps.push(ids);
+eprintln!("COV wrap");
         }
     }
     let mut k = 0.0;
@@ -297,6 +298,7 @@ pub(super) fn local_landforms(
             }
             let inner = shift(&path, if hole { -1.0 } else { 1.0 });
             cx.push(if hole { z } else { z + 1 }, hole, path, inner);
+eprintln!("COV flank");
         }
     }
     if local {
@@ -327,13 +329,13 @@ pub(super) fn local_landforms(
     while (k as f64) < count {
         let kk = k;
         k += 1;
-        let small = !kk.is_multiple_of(3);
+        let small = kk % 3 != 0;
         let mut width = f64::from(cx.rng.range(if small { 8 } else { 15 }, if small { 12 } else { 25 }));
         let mut height = f64::from(cx.rng.range(if small { 8 } else { 10 }, if small { 12 } else { 17 }));
         if cx.rng.chance(0.5) {
             std::mem::swap(&mut width, &mut height);
         }
-        if attached && kk.is_multiple_of(4) && chamber(&mut cx) {
+        if attached && kk % 4 == 0 && chamber(&mut cx) {
             continue;
         }
         let mut mesa = false;
@@ -344,12 +346,13 @@ pub(super) fn local_landforms(
                 std::mem::swap(&mut width, &mut height);
             }
             let mut pos = cx.cliff_site(width, height, true, false);
-            if pos.is_none() && kk.is_multiple_of(5) {
+            if pos.is_none() && kk % 5 == 0 {
                 // A compact free-standing landmark, with a walkable cap and stacked
                 // south face where the local elevation has two storeys available.
                 width = f64::from(cx.rng.range(10, 12));
                 height = f64::from(cx.rng.range(11, 13));
                 mesa = true;
+eprintln!("COV mesa");
                 pos = cx.site(width, height, |_| true);
             }
             pos
@@ -373,6 +376,7 @@ pub(super) fn local_landforms(
             let start = f64::from(cx.rng.range((a[0] + 2.0) as i32, (b[0] - inset - 2.0) as i32));
             path[1] = [b[0] + inset, y + inset];
             path.splice(1..1, [[start, y], [start + inset, y + inset]]);
+eprintln!("COV shoulder");
         }
         if hole {
             path.reverse();
@@ -387,15 +391,18 @@ pub(super) fn local_landforms(
             (a - x) * (qx - px) + (b - y) * (qy - py) <= 0.0
         });
         if collapsed {
+eprintln!("COV collapse_check");
             continue;
         }
         cx.push(if hole { z } else { z + 1 }, hole, path, inner.clone());
+eprintln!("COV outcrop");
         if mesa && (if hole { z >= 2 } else { z + 2 <= levels }) {
             let cap = shift(&inner, if hole { -1.0 } else { 1.0 });
             let (toe, crest) = if hole { (cap, inner) } else { (inner, cap) };
             let wall = Layer::new(if hole { z - 1 } else { z + 2 }, hole, toe, crest);
             if valid_wall(&wall) {
                 cx.scene.push(wall);
+eprintln!("COV mesa_wall");
             }
         }
     }
@@ -454,6 +461,7 @@ fn chamber(cx: &mut Ctx) -> bool {
         cx.scene.push(wall);
     }
     // Keep the chamber and its narrow entrance open for later placements.
+eprintln!("COV chamber");
     let w = cx.scene.w;
     let reserved = cx.reserved.get_or_insert_with(|| vec![0; w * cx.scene.h]);
     let (pier, room, depth) = (pier as i64, room as i64, depth as i64);

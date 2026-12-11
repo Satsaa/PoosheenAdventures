@@ -64,7 +64,7 @@ struct Model<'a> {
 fn span(lo: f64, hi: f64, limit: usize) -> std::ops::Range<usize> {
     let start = max(0.0, lo);
     let end = min(limit as f64, hi);
-    if start.fract() != 0.0 || start.partial_cmp(&end) != Some(std::cmp::Ordering::Less) {
+    if start.fract() != 0.0 || !(start < end) {
         return 0..0;
     }
     start as usize..end.ceil() as usize
@@ -367,6 +367,7 @@ pub(crate) fn shelf_routes(scene: &Work) -> Vec<Route> {
                     continue;
                 }
                 routes.push(Route { level: z, path });
+eprintln!("COV route");
             }
         }
     }

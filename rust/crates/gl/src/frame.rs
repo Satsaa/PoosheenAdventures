@@ -124,6 +124,9 @@ pub struct Gfx {
     pub light_shadows: LightShadows,
     pub light_shadows_zoom: f64,
     pub light_shadows_softness: f64,
+    /// how baked terrain tiles blend their cliff edges, 0 off, 1 bottom, 2 top, 3 both
+    /// (`terrain_art::blend_of`; None: both)
+    pub terrain_blend: Option<f64>,
 }
 
 impl From<&render::graphics::Gfx> for Gfx {
@@ -137,6 +140,8 @@ impl From<&render::graphics::Gfx> for Gfx {
             water_glint_low_sun: g.water_glint_low_sun, water_glint_lights: g.water_glint_lights, saturation: g.saturation, contrast: g.contrast, vignette: g.vignette, fog_darkness: g.fog_darkness,
             fog_desaturation: g.fog_desaturation, pixel_snap: g.pixel_snap, animation_fps: g.animation_fps, outline_creatures: g.outline_creatures, outline_objects: g.outline_objects, outline_props: g.outline_props,
             light_shadows: g.light_shadows, light_shadows_zoom: g.light_shadows_zoom, light_shadows_softness: g.light_shadows_softness,
+            // (the graphics setting `terrainBlend` sets it where the page has one)
+            terrain_blend: None,
         }
     }
 }

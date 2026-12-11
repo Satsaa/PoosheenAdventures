@@ -1,7 +1,6 @@
 //! The terrain texture baker: one opaque RGBA square per distinct tile, as the
 //! playground composes it in its Terrain view (`tileset.js` `bakeTile`, then
-//! `borders.js` `bakeBorder` over it, then `landscape-art.js` `paintLandscape`),
-//! or in its Regions and Rivers inspection views.
+//! `borders.js` `bakeBorder` over it, then `landscape-art.js` `paintLandscape`).
 //!
 //! A [`Layer`] holds a map's deduplicated tile recipes and which one each cell
 //! uses. It is plain data: [`Layer::encode`] it on the thread that generated
@@ -12,7 +11,7 @@ mod landscape;
 mod texel;
 
 use crate::geometry::Tile;
-pub use landscape::{is_water, material_color, material_name, Art, View, LAND_START};
+pub use landscape::{Art, LAND_START};
 use std::collections::HashMap;
 
 /// Blend modes of [`Layer::bake_tile`]: the wall's ground lips drawn over it.
@@ -39,13 +38,11 @@ pub struct Layer {
 /// The base tile with its wall lips (`bakeTile` and `bakeBorder` composed), no
 /// landscape: what the playground draws for its hand-drawn layouts.
 pub fn bake_ground(tile: &Tile, size: usize, blend: u8) -> Vec<u8> {
-    bake(tile, None, size, blend, View::Terrain)
+    bake(tile, None, size, blend)
 }
 
-fn bake(tile: &Tile, art: Option<&Art>, size: usize, blend: u8, view: View) -> Vec<u8> {
+fn bake(tile: &Tile, art: Option<&Art>, size: usize, blend: u8) -> Vec<u8> {
     let mut pixels = texel::bake_base(tile, size);
-    // The playground blends the wall lips in its Terrain view only.
-    let blend = if view == View::Terrain { blend } else { BLEND_OFF };
     let (bottom, top) = (blend & BLEND_BOTTOM != 0, blend & BLEND_TOP != 0);
     let overlay = if !tile.borders.is_empty() && (bottom || top) {
         let overlay = border::bake_border(tile, size, bottom, top);
@@ -59,7 +56,7 @@ fn bake(tile: &Tile, art: Option<&Art>, size: usize, blend: u8, view: View) -> V
         None
     };
     if let Some(art) = art {
-        landscape::paint_landscape(&mut pixels, size, tile, art, view, overlay.as_deref());
+        landscape::paint_landscape(&mut pixels, size, tile, art, overlay.as_deref());
     }
     pixels
 }
@@ -119,32 +116,8 @@ impl Layer {
 
     /// An opaque `size`x`size` RGBA texture. `blend`: 0 off, 1 bottom, 2 top, 3 both.
     pub fn bake_tile(&self, id: usize, size: usize, blend: u8) -> Vec<u8> {
-        self.bake_view(id, size, blend, View::Terrain)
-    }
-
-    /// [`Layer::bake_tile`] in one of the playground's views. Regions and Rivers
-    /// ignore `blend` (the playground draws no wall lips there).
-    pub fn bake_view(&self, id: usize, size: usize, blend: u8, view: View) -> Vec<u8> {
         let recipe = &self.recipes[id];
-        bake(&recipe.tile, Some(&recipe.art), size, blend, view)
-    }
-
-    /// The material at the cell's centre: its water (`WATER`, 1..=7), or
-    /// [`LAND_START`] plus its biome's index. See [`material_name`].
-    pub fn material(&self, index: usize) -> u8 {
-        self.recipes[self.ids[index] as usize].art.edges[4]
-    }
-
-    /// The ground's height in storeys at (u, v) in 0..1 of the cell at `index`
-    /// (`watershed.js` `at`): a floor's level, or along a wall from the level
-    /// below it at the toe to its own at the crest.
-    pub fn height_at(&self, index: usize, u: f64, v: f64) -> f64 {
-        let s = texel::surface_of(&self.recipes[self.ids[index] as usize].tile, u, v).s;
-        if s.wall {
-            s.level as f64 - 1.0 + (s.offset as f64 + s.nx as f64 * u + s.ny as f64 * v) / s.depth as f64
-        } else {
-            s.level as f64
-        }
+        bake(&recipe.tile, Some(&recipe.art), size, blend)
     }
 
     pub fn encode(&self) -> Vec<u8> {

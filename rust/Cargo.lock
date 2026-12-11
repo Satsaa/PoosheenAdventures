@@ -173,6 +173,7 @@ dependencies = [
  "indexmap",
  "libm",
  "pcore",
+ "pterrain",
  "shape",
 ]
 
@@ -317,6 +318,7 @@ dependencies = [
  "indexmap",
  "libm",
  "pcore",
+ "pterrain",
  "shape",
 ]
 

@@ -228,7 +228,7 @@ fn split_floors(w: usize, floors: &[Vec<usize>], label: &mut [i32], target: usiz
         while k < rim.len() {
             for j in neighbours(rim[k], w, n) {
                 if j >= 0 && label[j as usize] == fi && clearance[j as usize] == 0 {
-                    clearance[j as usize] = clearance[rim[k]].wrapping_add(1); // (a Uint16Array wraps)
+                    clearance[j as usize] = clearance[rim[k]] + 1;
                     rim.push(j as usize);
                 }
             }

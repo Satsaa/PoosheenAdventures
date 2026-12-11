@@ -6,7 +6,7 @@ use super::{Art, Layer, Recipe};
 use crate::geometry::{Contact, Edge, Ground, Tile};
 use crate::Sector;
 
-const MAGIC: &[u8; 4] = b"PTL2";
+const MAGIC: &[u8; 4] = b"PTL1";
 
 fn uvar(out: &mut Vec<u8>, mut v: u64) {
     while v >= 0x80 {
@@ -65,7 +65,6 @@ pub fn write_recipe(out: &mut Vec<u8>, r: &Recipe) {
     out.push(a.dir | a.impact << 3 | (a.has_water as u8) << 7);
     uvar(out, a.pool as u64);
     out.push(a.bank);
-    out.push((a.boundary & 15) | ((a.tint + 5) as u8) << 4);
 }
 
 pub fn encode(layer: &Layer) -> Vec<u8> {
@@ -185,13 +184,7 @@ impl Reader<'_> {
         }
         let packed = self.byte()?;
         let pool = u32::try_from(self.uvar()?).map_err(|_| "terrain layer: pool out of range".to_string())?;
-        let bank = self.byte()?;
-        let regions = self.byte()?;
-        let tint = (regions >> 4) as i8 - 5;
-        if tint > 5 {
-            return Err("terrain layer: tint out of range".into());
-        }
-        let art = Art { edges, dir: packed & 7, impact: packed >> 3 & 15, has_water: packed & 128 != 0, pool, bank, boundary: regions & 15, tint };
+        let art = Art { edges, dir: packed & 7, impact: packed >> 3 & 15, has_water: packed & 128 != 0, pool, bank: self.byte()? };
         Ok(Recipe { tile, art })
     }
 }

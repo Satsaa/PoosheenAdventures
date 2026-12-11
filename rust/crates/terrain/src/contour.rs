@@ -124,6 +124,7 @@ fn trace(field: &[i32], cols: usize, rows: usize, level: i32) -> Vec<(Vec<(i64, 
                 }
             }
             loops.push((boundary, turns < 0));
+eprintln!("COV loop");
         }
     }
     loops
@@ -243,6 +244,7 @@ fn rounded_contours(loops: &[Loop], cols: usize, x_axis: &Axis, y_axis: &Axis, m
                 let from_b = min(corners[b].r - minimum, adjustment - from_a);
                 corners[a].r -= adjustment - from_b;
                 corners[b].r -= from_b;
+eprintln!("COV round_adjust");
                 changed = true;
             }
         }
@@ -425,6 +427,7 @@ fn plan_shelf(
         best = if best.score > site.score { best } else { site };
     }
     for &i in &best.landings {
+eprintln!("COV plan_shelf");
         field[i] = level;
     }
     Some([best.normal[0] as f64, best.normal[1] as f64])
@@ -526,6 +529,7 @@ pub fn generate(seed: u32, w: usize, h: usize, options: &crate::Options) -> crat
     } else if let Some(n) = normal {
         n
     } else if shelf_width != 0 {
+eprintln!("COV shelf_direction");
         shelf_direction(&loops, &paths, shelf_level, wf, hf, &mut shelf_rng)
     } else {
         [0.0, 0.0]

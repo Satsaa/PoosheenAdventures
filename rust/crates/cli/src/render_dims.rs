@@ -116,7 +116,7 @@ fn overview_dim(world: &World, dim: &Dimension, sheet: &AssetSheet) -> CV {
     let opx = overview_px(dim.w as f64, (lay.h / TILE_PX).ceil(), 4096.0);
     let mut col = atlas_colors(sheet, under, f64::from(hash_str(&world.seed)));
     let walls = lay.walls.unwrap();
-    let shape = OverviewShape { lift_px: &lay.lift_px, kind: lay.kind.as_ref().unwrap(), fits: lay.fits.as_ref().unwrap(), walls: &walls };
+    let shape = OverviewShape { lift_px: &lay.lift_px, kind: lay.kind.as_ref().unwrap(), fits: lay.fits.as_ref().unwrap(), walls: &walls, art: None };
     let ov = build_overview(dim, &lift, lay.top / TILE_PX, (lay.h - lay.top) / TILE_PX - dim.h as f64, opx, &mut col, true, Some(&shape));
     // (deco, ground) pairs, in the order first seen
     let pairs: IndexSet<(u8, u8)> = (0..n).filter(|&i| dim.deco[i] != 0).map(|i| (dim.deco[i], dim.ground[i])).collect();
