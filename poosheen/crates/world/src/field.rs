@@ -69,15 +69,18 @@ pub const DEEP: i32 = 3;
 /// Less than this on one side of a neck is not worth a gate.
 const WORTH: usize = 260;
 
-fn whole(area: &Area, p: Point) -> Option<Cell> {
-    area.tile(p).and_then(core_::Tile::whole)
+/// What a tile is, if it is that all over. Two grounds may meet on it, as long as one walks across.
+pub fn whole(t: &core_::Tile) -> Option<Cell> {
+    let c = t.cells[2];
+    t.cells.iter().all(|o| (o.form, o.level) == (c.form, c.level)).then_some(c)
 }
+
 
 impl Field {
     pub fn new(area: Area, sky: bool) -> Self {
         let n = area.tiles.len();
         let uses = (0..n)
-            .map(|i| match area.tiles[i].whole() {
+            .map(|i| match whole(&area.tiles[i]) {
                 Some(c) if c.form == Form::Floor => Use::Free,
                 _ => Use::Taken,
             })
@@ -127,7 +130,7 @@ impl Field {
     }
 
     fn floor(&self, p: Point) -> Option<i8> {
-        whole(&self.area, p)
+        self.area.tile(p).and_then(whole)
             .filter(|c| c.form == Form::Floor)
             .map(|c| c.level)
     }
@@ -383,7 +386,7 @@ pub fn gaps(f: &Field) -> BTreeMap<(u32, u32), Vec<Gap>> {
                 }
                 if let Some(j) = last.filter(|j| *j + 1 < i && i - *j - 1 <= WIDEST) {
                     let (a, b) = (at(j), at(i));
-                    let between: Vec<Cell> = (j + 1..i).map_while(|k| whole(&f.area, at(k))).collect();
+                    let between: Vec<Cell> = (j + 1..i).map_while(|k| f.area.tile(at(k)).and_then(whole)).collect();
                     if between.len() as i32 == i - j - 1
                         && let Some(g) = gap(f, a, b, dir, &between)
                     {
@@ -461,6 +464,9 @@ pub fn leaks(f: &Field, content: &Content) -> BTreeSet<(u32, u32, Ref<Ability>)>
                 let to = f.zone_at(l.at);
                 if to != NONE && to != z {
                     out.push((z, to, *a));
+                    if m.climbs > 0 {
+                        out.push((to, z, *a));
+                    }
                 }
             }
         }
@@ -489,7 +495,7 @@ pub fn leaks(f: &Field, content: &Content) -> BTreeSet<(u32, u32, Ref<Ability>)>
 pub fn waters(area: &Area, content: &Content) -> Vec<(Point, Vec<(Point, i8)>)> {
     let swim = Moving::new(&Area::new("", area.kind, 0, 0), content).swims();
     let wet = |p: Point| {
-        whole(area, p).filter(|c| matches!(c.form, Form::Liquid { .. }) && swim[usize::from(c.material)])
+        area.tile(p).and_then(whole).filter(|c| matches!(c.form, Form::Liquid { .. }) && swim[usize::from(c.material)])
     };
     let mut seen = vec![false; area.tiles.len()];
     let mut out = Vec::new();
@@ -505,7 +511,7 @@ pub fn waters(area: &Area, content: &Content) -> Vec<(Point, Vec<(Point, i8)>)> 
             for d in Dir8::ALL {
                 let near = q.step(d);
                 for s in [near, near.step(d)] {
-                    if whole(area, s).is_some_and(|c| c.form == Form::Floor) {
+                    if area.tile(s).and_then(whole).is_some_and(|c| c.form == Form::Floor) {
                         shores.push((s, c.level));
                         break;
                     }

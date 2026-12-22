@@ -76,6 +76,15 @@ fn main() {
                 println!("  area {}: {} ({}), door {:?} field {} stage {:?}", b.area, b.name, pa_world::deep::purpose(d), d.sites[0].front, d.sites[0].field, p.stage[d.sites[0].zone as usize]);
             }
         }
+        if number("ways", 0) != 0 {
+            println!("  leaps {:?}", p.ends);
+        }
+        for (z, zone) in p.zones.iter().enumerate().filter(|z| p.stage[z.0].is_some()) {
+            let share = made.proof.share(zone.field, made.world.areas[zone.field].w, &zone.tiles);
+            if share < 0.95 {
+                println!("  ! {share} of zone {z} of stage {:?} with {} tiles at {:?} in {} reached", p.stage[z], zone.tiles.len(), zone.heart, zone.field);
+            }
+        }
         if let Some(l) = args.get("look") {
             let n: Vec<i32> = l.split(',').filter_map(|n| n.parse().ok()).collect();
             look(&made.world, &content, n[0] as usize, Point::new(n[1], n[2]), n.get(3).copied().unwrap_or(16));
@@ -109,7 +118,7 @@ fn look(world: &World, content: &Content, area: usize, at: Point, r: i32) {
                 let n = names.len() as u8;
                 *names.entry(t.thing).or_insert((b'A' + n) as char)
             } else {
-                match a.tile(p).map(|t| (t.whole(), t.cells[2])) {
+                match a.tile(p).map(|t| (pa_world::field::whole(t), t.cells[2])) {
                     None => ' ',
                     Some((None, _)) => '/',
                     Some((Some(c), _)) => match c.form {

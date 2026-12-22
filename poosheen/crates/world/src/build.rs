@@ -6,7 +6,7 @@ use content::{
     Content, Crossing, Effect, Front, Lay, Place, Ref, Setting, Shell, Stands,
     Thing, Why, weigh,
 };
-use core_::{Building, Cell, Dir8, Form, Placed, Point, Rng, Tile, Tri};
+use core_::{Building, Cell, Dir8, Form, Placed, Point, Rng, Tri};
 use graph::moves::{Land as Moving, Stand, reach};
 use pact::Use;
 
@@ -459,7 +459,7 @@ impl Plan<'_> {
             let weight = (0.2 + f64::from(near.min(30)) / 30.0) * libm::exp(-f64::from(toward) / 25.0);
             if afloat && lead.is_some() {
                 let wet = |q: Point| {
-                    let c = f.area.tile(q).and_then(Tile::whole);
+                    let c = f.area.tile(q).and_then(crate::field::whole);
                     c.is_some_and(|c| matches!(c.form, Form::Liquid { .. }) && c.level == zone.level)
                 };
                 let open = |d: &Dir8| {
@@ -628,7 +628,7 @@ impl Plan<'_> {
         let zone = &self.zones[z as usize];
         let f = &self.fields[zone.field];
         let wall = |p: Point, r: u8| {
-            let c = f.area.tile(p).and_then(Tile::whole);
+            let c = f.area.tile(p).and_then(crate::field::whole);
             c.is_some_and(|c| c.form == Form::Wall { face: Dir8::S, row: r } && c.level == zone.level)
         };
         let good = |p: Point| f.zone_at(p) == z && wall(p.step(Dir8::N), 0) && wall(along(p, Dir8::N, 2), 1);

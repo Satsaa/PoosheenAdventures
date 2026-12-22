@@ -6,7 +6,7 @@ use crate::deep::{Built, Treasure};
 use content::{Ability, Content, Effect, Need, Reach, Ref, Stands};
 use core_::{Area, Dir8, Form, Placed, Point, Tri, World};
 use graph::moves::{Land as Moving, Stand, reach};
-use graph::solve::{Bits, Got, Lock, Place, Problem, Solution, Solver, Trouble};
+use graph::solve::{Bits, Got, Lock, Place, Problem, Solution, Solver};
 use std::collections::{BTreeMap, BTreeSet};
 
 const NONE: u32 = u32::MAX;
@@ -43,6 +43,17 @@ impl Proof {
             f.tile.get(&p).copied().or(floor)
         };
         own(p).or_else(|| Dir8::ALL.iter().rev().find_map(|d| own(p.step(*d))))
+    }
+
+    /// How much of some ground can be got to, of all that is left free there.
+    pub fn share(&self, area: usize, w: i32, tiles: &[Point]) -> f32 {
+        let f = &self.open[area];
+        let at = tiles.iter().filter_map(|p| {
+            let floor = f.floor[(p.y * w + p.x) as usize][2];
+            (floor != NONE).then_some(floor)
+        });
+        let (n, got) = at.fold((0, 0), |(n, got), c| (n + 1, got + i32::from(self.reached(c))));
+        if n == 0 { 1.0 } else { got as f32 / n as f32 }
     }
 
     pub fn reached(&self, p: Place) -> bool {
@@ -282,25 +293,28 @@ pub fn prove(
             proof.troubles.push(format!("nobody gets into {}", b.name));
         }
     }
-    let traps: BTreeSet<Place> = proof
-        .solver
-        .troubles(&proof.base)
-        .into_iter()
-        .filter_map(|t| match t {
-            Trouble::Trap(w) => Some(proof.solver.problem().ways[w as usize].to),
-            _ => None,
-        })
-        .collect();
-    for t in traps {
-        let door = doors.iter().find(|d| *d.1 == t).map(|d| (&built[d.0.0 as usize].name, d.0.1));
-        let at = match (door, proof.sample(world, t), proof.below.iter().position(|b| *b == t)) {
+    let named = |p: Place| {
+        let door = doors.iter().find(|d| *d.1 == p).map(|d| (&built[d.0.0 as usize].name, d.0.1));
+        match (door, proof.sample(world, p), proof.below.iter().position(|b| *b == p)) {
             (Some(d), ..) => format!("the door {} of {}", d.1, d.0),
             (_, Some((k, p)), _) => format!("{},{} in area {k}", p.x, p.y),
             (.., Some(b)) => format!("the inside of {}", built[b].name),
-            _ => format!("place {t}"),
-        };
-        proof.troubles.push(format!("one can get stuck at {at}"));
+            _ => format!("place {p}"),
+        }
+    };
+    let mut into: BTreeMap<Place, (Place, Vec<u32>)> = BTreeMap::new();
+    for (from, to, had) in crate::stuck::stuck(proof.solver.problem(), content.abilities.len() as u32) {
+        into.entry(to).or_insert((from, had));
     }
+    let stuck: Vec<String> = into
+        .iter()
+        .map(|(to, (from, had))| {
+            let can = had.iter().filter(|f| **f < content.abilities.len() as u32);
+            let had: Vec<&str> = can.map(|f| content.abilities.name(Ref::new(*f as u16))).collect();
+            format!("one can get stuck at {}, coming from {} with {}", named(*to), named(*from), had.join(", "))
+        })
+        .collect();
+    proof.troubles.extend(stuck);
     proof
 }
 
@@ -364,7 +378,7 @@ fn spans(
         }
         let open = thing.span.is_some_and(|s| content.spans[s].open);
         for p in covered(t) {
-            let form = area.tile(p).and_then(core_::Tile::whole).map(|c| c.form);
+            let form = area.tile(p).and_then(crate::field::whole).map(|c| c.form);
             let good = match thing.stands {
                 Stands::Up => matches!(form, Some(Form::Wall { .. })),
                 _ => matches!(form, Some(Form::Void | Form::Liquid { .. })),
@@ -408,6 +422,10 @@ fn moves(area: &Area, content: &Content, f: &Patches) -> Vec<(Place, Place, Opti
         for l in reach(&ground, m, Stand::on(p, level)) {
             if let Some(to) = place(l.at, l.tri).filter(|t| *t != me) {
                 out.push((me, to, a));
+                // The way up a wall is a way down as well.
+                if m.climbs > 0 {
+                    out.push((to, me, a));
+                }
             }
         }
     };

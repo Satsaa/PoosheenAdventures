@@ -177,7 +177,7 @@ fn waters<'a>(
                     continue;
                 }
                 let wet = |p: Point| {
-                    let c = f.area.tile(p).and_then(core_::Tile::whole);
+                    let c = f.area.tile(p).and_then(crate::field::whole);
                     c.filter(|c| matches!(c.form, Form::Liquid { .. }))
                 };
                 let Some(c) = wet(p).filter(|_| Dir8::ALL.iter().all(|d| wet(p.step(*d)).is_some())) else {

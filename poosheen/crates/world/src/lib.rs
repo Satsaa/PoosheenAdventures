@@ -19,6 +19,7 @@ pub mod living;
 pub mod plan;
 pub mod prove;
 mod seam;
+mod stuck;
 
 pub use deep::Treasure;
 pub use plan::{Plan, Purpose};
@@ -88,6 +89,7 @@ pub fn make<'c>(
     plan.shorten();
     let ledges = plan.ledges();
     secrets(&mut plan);
+    plan.mend();
     plan.settle_necks();
     bury(&mut plan);
     if !progress("Raising towns", 0.52) {
@@ -199,7 +201,7 @@ fn sky(rng: &Rng, settings: &Settings, content: &Content) -> Option<Field> {
         }
     }
     area.flow.clear();
-    let ground = |t: &Tile| t.whole().is_some_and(|c| c.form == Form::Floor);
+    let ground = |t: &Tile| crate::field::whole(t).is_some_and(|c| c.form == Form::Floor);
     area.tiles.iter().any(ground).then(|| Field::new(area, true))
 }
 
