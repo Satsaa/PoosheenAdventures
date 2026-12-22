@@ -4,12 +4,15 @@
 mod briefs;
 
 use content::{Content, Ref, Role, Uses, Why};
-use core_::{Form, Tile};
-use pa_inside::{Brief, Inside, build, build_with_plan};
+use core_::{Building, Form, Point, Tile};
+use pa_inside::{Brief, Inside, build, build_with_plan, plot_of};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::LazyLock;
 
 static CONTENT: LazyLock<Content> = LazyLock::new(|| Content::embedded().unwrap_or_else(|e| panic!("{}", e.join("\n"))));
+
+/// Idea, theme, rooms and sizes of a place.
+type Row = (String, String, Vec<String>, String);
 
 /// Every sort of brief with so many seeds, on a few threads.
 fn each(seeds: std::ops::Range<u64>, look: impl Fn(&str, u64, &Brief, &Inside) + Sync) {
@@ -99,6 +102,54 @@ fn homes_fill_their_plot() {
     });
 }
 
+/// What a building of the surface covers is what its inside fills, small, crooked or grand.
+#[test]
+fn homes_fit_their_building() {
+    // Rows of tiles, `.` outside and `/` half inside.
+    let plans: [&[&str]; 6] = [
+        &["####", "####", "####"],
+        &["######..", "########", "########", "..######"],
+        &["/####/", "######", "######", "/####/"],
+        &["###..###", "########", "########"],
+        &["##########", "##########", "##########", "###....###", "###....###"],
+        &["..####..", "..####..", "########", "########", "..####.."],
+    ];
+    for (i, rows) in plans.iter().enumerate() {
+        let (w, h) = (rows[0].len(), rows.len());
+        let b = Building {
+            shell: 0,
+            at: Point::new(0, 0),
+            w: w as u8,
+            h: h as u8,
+            cells: rows.iter().flat_map(|r| r.bytes()).map(|c| [15, 0, 6][usize::from(c == b'.') + 2 * usize::from(c == b'/')]).collect(),
+            floors: 1,
+            doors: Vec::new(),
+            level: 0,
+            family: 0,
+            seed: 0,
+            ruin: 0,
+        };
+        let plot = plot_of(&b, 3);
+        let covered: usize = rows.iter().flat_map(|r| r.bytes()).filter(|c| *c != b'.').count();
+        assert_eq!(plot.iter().map(|r| r.2 * r.3).sum::<i32>(), 9 * covered as i32, "plan {i}: {plot:?}");
+        for place in ["house", "shop", "workshop", "inn"] {
+            let mut brief = Brief::new(CONTENT.places.find(place).expect("known"), Why::Home);
+            brief.threat = 0.0;
+            brief.plot = plot.clone();
+            for seed in 0..10 {
+                let x = build(&brief, &CONTENT, seed);
+                assert!(x.verdict.troubles.is_empty(), "{place} on plan {i}, seed {seed}: {:?}", x.verdict);
+                let door = &x.areas[x.doors[0].area as usize];
+                let used: usize = x.rooms.iter().filter(|r| r.area == x.doors[0].area).map(|r| r.tiles.len()).sum();
+                let share = used as f64 / (9 * covered) as f64;
+                // A corner too narrow to stand in is made wider.
+                let most = if i == 0 { 1.0 } else { 1.25 };
+                assert!((0.5..=most).contains(&share), "{place} on plan {i}, seed {seed}: {share} of {}x{}", door.w, door.h);
+            }
+        }
+    }
+}
+
 /// One file of each kind, unlike anything there is, and each is used.
 #[test]
 fn a_new_file_is_all_it_takes() {
@@ -153,7 +204,7 @@ fn whoever_comes_by_another_door_is_not_stuck() {
 /// Places of one sort differ in what they are about, in their rooms, and in how they are laid out.
 #[test]
 fn places_are_unlike_each_other() {
-    let all = std::sync::Mutex::new(BTreeMap::<String, Vec<(String, String, Vec<String>, String)>>::new());
+    let all = std::sync::Mutex::new(BTreeMap::<String, Vec<Row>>::new());
     let count = std::sync::Mutex::new(BTreeMap::<&str, f64>::new());
     each(0..60, |name, _, _, x| {
         let rooms: Vec<String> = x.rooms.iter().map(|r| CONTENT.rooms.name(r.purpose).to_owned()).collect();
@@ -187,7 +238,7 @@ fn places_are_unlike_each_other() {
     });
     println!("a dungeon, temple, castle, tower, crypt or ruin has on average {:#.2?}", count.into_inner().expect("whole"));
     for (name, rows) in all.into_inner().expect("whole") {
-        let kinds = |f: &dyn Fn(&(String, String, Vec<String>, String)) -> String| rows.iter().map(f).collect::<BTreeSet<_>>().len();
+        let kinds = |f: &dyn Fn(&Row) -> String| rows.iter().map(f).collect::<BTreeSet<_>>().len();
         let (ideas, themes) = (kinds(&|r| r.0.clone()), kinds(&|r| r.1.clone()));
         let (rooms, shapes) = (kinds(&|r| r.2.join(",")), kinds(&|r| r.3.clone()));
         println!("{name}: of {} there are {ideas} ideas, {themes} themes, {rooms} lists of rooms, {shapes} sizes", rows.len());

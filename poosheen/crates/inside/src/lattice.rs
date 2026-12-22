@@ -78,6 +78,9 @@ pub struct Lattice {
     pub joins: BTreeMap<EdgeId, Join>,
 }
 
+/// Tiles of wall between two rooms.
+const WALL: i32 = 2;
+
 const AROUND: [Cell; 4] = [(0, -1), (1, 0), (0, 1), (-1, 0)];
 
 fn floor(place: &Place, plot: &[(i32, i32, i32, i32)], rng: Rng) -> Floor {
@@ -92,18 +95,21 @@ fn floor(place: &Place, plot: &[(i32, i32, i32, i32)], rng: Rng) -> Floor {
     if place.build == Built::Home && !plot.is_empty() {
         let w = plot.iter().map(|r| r.0 + r.2).max().unwrap_or(0);
         let h = plot.iter().map(|r| r.1 + r.3).max().unwrap_or(0);
-        // Cuts where the plan has corners, then again where a piece is too long.
+        // Cuts where the plan has corners, then again where a piece is too long. Of each piece its width,
+        // where it begins and ends on the plan, and the walls between them are part of the plan too.
         let cuts = |ends: Vec<i32>, size: (u8, u8)| {
             let mut ends = ends;
             ends.sort_unstable();
             ends.dedup();
+            let last = ends.last().copied().unwrap_or(0);
             let mut out = Vec::new();
             for e in ends.windows(2) {
-                let long = e[1] - e[0];
-                let hi = i32::from(size.1);
+                let long = e[1] - e[0] + if e[1] == last { WALL } else { 0 };
+                let (lo, hi) = (i32::from(size.0) + WALL, i32::from(size.1) + WALL);
                 let n = ((long + hi - 1) / hi).max(1);
-                let n = n.min((long / i32::from(size.0)).max(1));
-                out.extend((0..n).map(|k| (long * (k + 1) / n - long * k / n, e[0] + long * k / n)));
+                let n = n.min((long / lo).max(1));
+                let cut = |k: i32| e[0] + long * k / n;
+                out.extend((0..n).map(|k| (cut(k + 1) - cut(k) - WALL, cut(k), cut(k + 1).min(e[1]))));
             }
             out
         };
@@ -116,10 +122,10 @@ fn floor(place: &Place, plot: &[(i32, i32, i32, i32)], rng: Rng) -> Floor {
             place.cells.1,
         );
         let mut within = Vec::new();
-        for (j, (rh, y)) in rows.iter().enumerate() {
-            for (i, (cw, x)) in cols.iter().enumerate() {
+        for (j, (_, y, y1)) in rows.iter().enumerate() {
+            for (i, (_, x, x1)) in cols.iter().enumerate() {
                 let inside = |r: &(i32, i32, i32, i32)| {
-                    r.0 <= *x && r.1 <= *y && x + cw <= r.0 + r.2 && y + rh <= r.1 + r.3
+                    r.0 <= *x && r.1 <= *y && *x1 <= r.0 + r.2 && *y1 <= r.1 + r.3
                 };
                 if plot.iter().any(inside) {
                     within.push((i as i32, j as i32));
