@@ -817,7 +817,7 @@ impl Moment<'_> {
                 (before.place, before.stand) != (out.place, out.stand)
             })
             .fold(f64::MIN, f64::max);
-        if since > f64::MIN && since >= 1e-4 {
+        if since >= 1e-4 {
             let mut from = self.stands(p, since - 1e-4);
             // Called away before they had come far, they set out from where they had been before.
             if back > 0
