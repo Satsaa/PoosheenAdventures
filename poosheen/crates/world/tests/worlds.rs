@@ -191,3 +191,28 @@ fn it_stops_when_told() {
         assert!(made.is_none() && n == stop, "told to stop at {stop}, went on to {n}");
     }
 }
+
+#[test]
+fn people_meet_where_the_towns_have_room_for_it() {
+    use pact::{TaleAsk, TaleGive};
+    fn tell(ask: &TaleAsk) -> TaleGive {
+        let meet: BTreeSet<Point> = ask.spots.iter().filter(|s| s.1.what == "middle").map(|s| s.1.at).collect();
+        assert!(!meet.is_empty(), "no town has a place to meet");
+        let area = &ask.world.areas[0];
+        for p in &meet {
+            let taken = area.things.iter().any(|t| {
+                CONTENT.grown_of(t.thing).is_none() && t.at == *p && CONTENT.things[Ref::new(t.thing)].solid
+            });
+            assert!(!taken && matches!(whole(area, *p), Some((Form::Floor, _))), "nobody can stand at {p:?}");
+        }
+        let facts = tale::real::facts(ask);
+        let square = |p: &&tale::Place| p.sorts.iter().any(|s| CONTENT.sites[*s].tags.iter().any(|t| t.0 == "square"));
+        let there = facts.places.iter().filter(square).filter(|p| p.spots.iter().any(|s| meet.contains(&s.at)));
+        assert!(there.count() > 0, "tale has its squares somewhere else");
+        tale::real::tell(ask)
+    }
+    let settings = Settings { land: land::Settings::sized(300, 220), ..Settings::default() };
+    for seed in [3, 11, 41] {
+        make(seed, settings, &CONTENT, &Neighbours { tale: Some(tell), ..Neighbours::default() }, &mut |_, _| true);
+    }
+}
