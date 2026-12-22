@@ -997,4 +997,26 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn a_new_ability_and_its_item_find_their_way_into_plans() {
+        let content = Content::embedded_with(&[
+            ("abilities/whistle.ron", r#"(name: "Whistle", aim: 5)"#),
+            (
+                "things/tin_whistle.ron",
+                r#"(name: "Tin whistle", item: (grants: ["whistle"]))"#,
+            ),
+        ])
+        .unwrap();
+        let whistle = Bar::Can(content.abilities.find("whistle").unwrap());
+        let gates = (0..200)
+            .filter(|s| {
+                grown(&content, *s)
+                    .0
+                    .edges()
+                    .any(|(_, e)| e.data.bar == whistle)
+            })
+            .count();
+        assert!(gates > 3, "{gates}");
+    }
 }

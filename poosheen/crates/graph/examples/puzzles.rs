@@ -324,7 +324,78 @@ fn room(c: &mut Canvas, p: &Puzzle, content: &Content, ox: i32, oy: i32) {
     }
 }
 
-/// A PNG without compression: small enough here, and it needs nothing.
+/// Bits as deflate wants them.
+#[derive(Default)]
+struct Bits {
+    out: Vec<u8>,
+    hold: u32,
+    n: u32,
+}
+
+impl Bits {
+    fn put(&mut self, v: u32, n: u32) {
+        self.hold |= v << self.n;
+        self.n += n;
+        while self.n >= 8 {
+            self.out.push(self.hold as u8);
+            self.hold >>= 8;
+            self.n -= 8;
+        }
+    }
+    /// A symbol of the fixed code, most significant bit first.
+    fn symbol(&mut self, s: u32) {
+        let (code, n) = match s {
+            0..=143 => (0x30 + s, 8),
+            144..=255 => (0x190 + s - 144, 9),
+            256..=279 => (s - 256, 7),
+            _ => (0xc0 + s - 280, 8),
+        };
+        self.put(code.reverse_bits() >> (32 - n), n);
+    }
+}
+
+/// Flat pictures are mostly the row above again, so looking there and just before is all it does.
+fn deflate(raw: &[u8], row: usize) -> Vec<u8> {
+    let mut b = Bits::default();
+    b.put(0b011, 3);
+    let mut i = 0;
+    while i < raw.len() {
+        let run = |d: usize| {
+            if d > i || d > 32768 {
+                return 0;
+            }
+            (0..(raw.len() - i).min(258))
+                .take_while(|k| raw[i + k] == raw[i + k - d])
+                .count()
+        };
+        let (n, d) = [(run(3), 3), (run(row), row)]
+            .into_iter()
+            .max()
+            .unwrap_or((0, 1));
+        // Only the length with a code of its own, and lengths up to ten, which need no more bits.
+        let n = if n >= 258 { 258 } else { n.min(10) };
+        if n < 3 {
+            b.symbol(u32::from(raw[i]));
+            i += 1;
+            continue;
+        }
+        b.symbol(if n == 258 { 285 } else { 254 + n as u32 });
+        let d = d as u32 - 1;
+        let (code, extra) = if d < 4 {
+            (d, 0)
+        } else {
+            let top = d.ilog2();
+            (2 * top + (d >> (top - 1) & 1), top - 1)
+        };
+        b.put(code.reverse_bits() >> 27, 5);
+        b.put(d & ((1 << extra) - 1), extra);
+        i += n;
+    }
+    b.symbol(256);
+    b.put(0, 7);
+    b.out
+}
+
 fn png(c: &Canvas) -> Vec<u8> {
     let mut raw = Vec::new();
     for row in c.px.chunks(c.w as usize) {
@@ -332,13 +403,7 @@ fn png(c: &Canvas) -> Vec<u8> {
         row.iter().for_each(|p| raw.extend(p));
     }
     let mut z = vec![0x78, 1];
-    let mut parts = raw.chunks(65535).peekable();
-    while let Some(p) = parts.next() {
-        z.push(u8::from(parts.peek().is_none()));
-        z.extend((p.len() as u16).to_le_bytes());
-        z.extend((!(p.len() as u16)).to_le_bytes());
-        z.extend(p);
-    }
+    z.extend(deflate(&raw, c.w as usize * 3 + 1));
     let (mut a, mut b) = (1u32, 0u32);
     for x in &raw {
         a = (a + u32::from(*x)) % 65521;

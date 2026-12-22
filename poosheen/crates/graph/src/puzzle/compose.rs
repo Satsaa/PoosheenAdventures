@@ -40,6 +40,8 @@ pub enum Dropped {
     /// More parts than a state can hold.
     TooMuch,
     Flawed(prove::Flaw),
+    /// It would stand in the way to another exit.
+    Blocks,
     /// Some part, or an ability, turned out not to be needed, or fumbling about does it.
     Idle,
 }
@@ -168,6 +170,9 @@ impl<'c> Kit<'c> {
     pub fn sketch(&self, room: &Room, ask: &Ask, rng: Rng) -> Result<(Puzzle, f64), Dropped> {
         let mut s = Sketch::new(self, room, ask, rng);
         s.draw().ok_or(Dropped::NoRoom)?;
+        if !s.leaves_exits_open() {
+            return Err(Dropped::Blocks);
+        }
         // Not worth proving when it is plainly less than what was asked for.
         let ideas = f64::from(s.active.count_ones()) + s.abilities.len() as f64;
         if ideas < 0.6 + 2.0 * f64::from(ask.difficulty) {
@@ -704,7 +709,9 @@ impl<'k, 'c> Sketch<'k, 'c> {
             band = band.or(&scraps);
             let (n, f) = (f64::from(near.count()), f64::from(far.count()));
             let waste = f64::from(scraps.count());
-            let even = f.min(12.0) * n.min(40.0) / (1.0 + waste);
+            // Passages a tile wide that lead nowhere are left over where a cut runs along a wall.
+            let narrow = f64::from(slivers(&near) + slivers(&far));
+            let even = f.min(12.0) * n.min(40.0) / (1.0 + waste + 0.7 * narrow);
             // Pockets are asides, not halves.
             let aside = if goal.is_none() {
                 1.0 / (1.0 + f / 10.0)
@@ -1194,6 +1201,20 @@ impl<'k, 'c> Sketch<'k, 'c> {
         })
     }
 
+    /// Whether every other exit can be walked to from the entrance before anything is touched.
+    fn leaves_exits_open(&self) -> bool {
+        let solid: Mask = self
+            .parts
+            .iter()
+            .filter(|p| self.thing(p.thing).solid)
+            .map(|p| spot(p.at))
+            .collect();
+        let floor = self.room.all(Ground::Floor).less(&solid);
+        let entrance = Mask::one(spot(self.room.entrance));
+        let near = self.room.sides.flood(&floor, &entrance);
+        self.room.free.iter().all(|f| near.has(spot(*f)))
+    }
+
     fn whole_without(&self, zone: &Mask, s: Spot) -> bool {
         let rest = zone.less(&Mask::one(s));
         let solid: Mask = self
@@ -1292,7 +1313,13 @@ impl<'k, 'c> Sketch<'k, 'c> {
                 last = Some(d);
             }
         }
-        if at == on || self.taken.has(at) {
+        // One push straight on is nothing to think about.
+        if path.count() < 3 || self.taken.has(at) {
+            return None;
+        }
+        // The block itself must leave every way open, and so must it and what stands around together.
+        let floor = zone.and(&self.room.all(Ground::Floor));
+        if !self.whole_without(&floor, at) {
             return None;
         }
         self.taken = self.taken.or(&path);
@@ -1302,7 +1329,7 @@ impl<'k, 'c> Sketch<'k, 'c> {
             let Some(s) = self.pick(around.less(&self.taken)) else {
                 break;
             };
-            let floor = zone.and(&self.room.all(Ground::Floor));
+            let floor = zone.and(&self.room.all(Ground::Floor)).less(&Mask::one(at));
             if self.whole_without(&floor, s) {
                 self.taken.add(s);
                 let g = if self.room.walls {
@@ -1385,6 +1412,14 @@ impl<'k, 'c> Sketch<'k, 'c> {
         }
         None
     }
+}
+
+/// Tiles that are part of no square of two by two.
+fn slivers(m: &Mask) -> u32 {
+    let pairs = m.and(&m.shift(Dir8::W));
+    let squares = pairs.and(&pairs.shift(Dir8::N));
+    let wide = squares.or(&squares.shift(Dir8::E));
+    m.less(&wide.or(&wide.shift(Dir8::S))).count()
 }
 
 struct Swims {
