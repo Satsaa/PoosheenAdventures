@@ -1,0 +1,44 @@
+// A stone eye on a pillar that looks around until an arrow closes it.
+(
+    front: 0.7,
+    skins: [
+        (ramp: "stone", grain: Some(Rock(0.22))),
+        (ramp: "petal-white", shine: 0.6, polish: 0.7),
+        (ramp: "petal-red", glow: 0.5),
+        (ramp: "eye", shine: 0.5),
+        (ramp: "white", glow: 0.5),
+        (ramp: "gold", shine: 0.9, polish: 0.5),
+        (ramp: "moss"),
+    ],
+    bones: [
+        (name: "tuft", at: (0.27, 0, 0)),
+        (name: "eye", at: (0, 0.1, 0.56)),
+        (name: "look", parent: Some("eye"), at: (0, 0, 0)),
+        (name: "lid", parent: Some("eye"), at: (0, 0.02, 0), swell: (-1, -1, -1)),
+    ],
+    parts: [
+        (skin: 0, shape: Box((0.26, 0.18, 0.07), 0.03), at: (0, 0, 0.07)),
+        (skin: 0, shape: Box((0.13, 0.12, 0.14), 0.03), at: (0, 0, 0.22)),
+        (skin: 0, shape: Drum(r: 0.33, half: 0.11, round: 0.05), at: (0, 0, 0.56), turn: (90, 0, 0)),
+        (bone: "eye", skin: 5, shape: Ring(r: 0.235, tube: 0.04), turn: (90, 0, 0)),
+        (bone: "eye", skin: 1, shape: Egg((0.21, 0.13, 0.21))),
+        (bone: "lid", skin: 0, shape: Egg((0.215, 0.15, 0.215))),
+        (bone: "tuft", skin: 6, shape: Blade(half: 0.045, length: 0.24, thick: 0.03, bend: 0.03)),
+        (bone: "tuft", skin: 6, shape: Blade(half: 0.045, length: 0.2, thick: 0.03, bend: 0.03), at: (0.06, 0.02, 0), turn: (0, 28, 0)),
+        (bone: "tuft", skin: 6, shape: Blade(half: 0.045, length: 0.19, thick: 0.03, bend: 0.03), at: (-0.06, 0.02, 0), turn: (0, -28, 0)),
+    ],
+    marks: [
+        (bone: "look", on: Some("eye"), skin: 2, shape: Egg((0.115, 0.1, 0.115)), at: (0, 0.13, 0), keep: true),
+        (bone: "look", on: Some("eye"), skin: 3, shape: Egg((0.05, 0.1, 0.08)), at: (0, 0.13, 0), keep: true, glint: Some(4)),
+    ],
+    clips: {
+        "idle": (seconds: 3.2, frames: 16, tracks: [
+            (bone: "tuft", of: Turn, waves: [(amount: (0, 11, 0))]),
+            (bone: "look", of: Move, keys: [(0.1, (0, 0, 0)), (0.15, (0.065, 0, 0)), (0.35, (0.065, 0, 0)), (0.4, (-0.065, 0, 0)), (0.6, (-0.065, 0, 0)), (0.65, (0, 0, 0))]),
+            (bone: "lid", of: Swell, keys: [(0.78, (0, 0, 0)), (0.82, (1, 1, 1)), (0.86, (0, 0, 0))]),
+        ]),
+        "shut": (seconds: 0.3, frames: 4, once: true, tracks: [
+            (bone: "lid", of: Swell, keys: [(0, (0, 0, 0)), (0.3, (1, 1, 1))]),
+        ]),
+    },
+)

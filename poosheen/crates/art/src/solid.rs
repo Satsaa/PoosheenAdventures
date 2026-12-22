@@ -1,0 +1,415 @@
+//! The parts of a model gathered into solids: what flows together is one, and lines run between them.
+
+use crate::grain::{lift, stands_out};
+use crate::pose::{Camera, Joint, bone, rest};
+use crate::shape::{around, distance, thinnest};
+use crate::vec::{Mat, add, dot, each, len, mul};
+use content::Model;
+use content::model::{Join, Shape, V3};
+
+/// Which parts make which solid. The same for every drawing of a model.
+pub struct Plan {
+    pub pieces: Vec<Piece>,
+    pub solids: usize,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Piece {
+    pub part: usize,
+    pub bone: usize,
+    pub mirrored: bool,
+    /// None for what is taken out.
+    pub solid: Option<usize>,
+    /// How softly it flows into the pieces before it.
+    pub soft: f32,
+}
+
+/// A shape placed in the world.
+#[derive(Clone, Copy, Debug)]
+pub struct Placed {
+    pub shape: Shape,
+    /// World to shape.
+    into: Mat,
+    shift: V3,
+    /// Shape to world, scale included.
+    out: Mat,
+    pub at: V3,
+    /// Smallest scale, by which distances shrink.
+    pub scale: f32,
+    /// Added all around, so that thin things do not fall between pixels.
+    pub grown: f32,
+}
+
+impl Placed {
+    pub fn new(
+        shape: Shape,
+        at: V3,
+        turn: V3,
+        mirrored: bool,
+        joint: &Joint,
+        camera: Camera,
+    ) -> Option<Self> {
+        let scale = joint.scale[0].min(joint.scale[1]).min(joint.scale[2]);
+        if scale < 0.02 {
+            return None;
+        }
+        let own = Mat::turn(turn);
+        let mirror = Mat::scale([if mirrored { -1.0 } else { 1.0 }, 1.0, 1.0]);
+        let sized = joint.turn.then(&Mat::scale(joint.scale)).then(&mirror);
+        let into = own
+            .flipped()
+            .then(&mirror)
+            .then(&Mat::scale(joint.scale.map(|s| 1.0 / s)))
+            .then(&joint.turn.flipped());
+        let mut placed = Self {
+            shape,
+            into,
+            shift: [0.0; 3],
+            out: sized.then(&own),
+            at: add(joint.at, sized.times(at)),
+            scale,
+            grown: (0.5 / camera.px - thinnest(&shape) * scale).max(0.0),
+        };
+        placed.shift = mul(into.times(placed.at), -1.0);
+        Some(placed)
+    }
+
+    pub fn inside(&self, world: V3) -> V3 {
+        add(self.into.times(world), self.shift)
+    }
+
+    pub fn way_in(&self, world: V3) -> V3 {
+        self.into.times(world)
+    }
+
+    /// A surface's facing, from the shape's space to the world's.
+    pub fn way_out(&self, facing: V3) -> V3 {
+        self.into.flipped().times(facing)
+    }
+
+    pub fn distance(&self, inside: V3) -> f32 {
+        distance(&self.shape, inside) * self.scale - self.grown
+    }
+
+    pub fn put_at(&mut self, at: V3) {
+        self.at = at;
+        self.shift = mul(self.into.times(at), -1.0);
+    }
+
+    pub fn world(&self, inside: V3) -> V3 {
+        add(self.at, self.out.times(inside))
+    }
+
+    /// Left, top, right and bottom on the picture plane, in tiles.
+    pub fn reach(&self, camera: Camera) -> [f32; 4] {
+        let c = camera.flat(self.at);
+        let m = &self.out.0;
+        let rows = [
+            m[0],
+            std::array::from_fn(|i| m[1][i] * camera.depth - m[2][i]),
+        ];
+        let mut out = [0.0; 4];
+        for (axis, row) in rows.into_iter().enumerate() {
+            let disc = |r: f32| r * (row[0] * row[0] + row[1] * row[1]).sqrt();
+            let (lo, hi) = match self.shape {
+                Shape::Ball(r) => (-r * len(row), r * len(row)),
+                Shape::Egg(h) => (-len(each(row, h)), len(each(row, h))),
+                Shape::Limb { to, from_r, to_r } => {
+                    let (l, end) = (len(row), dot(row, to));
+                    (
+                        (-from_r * l).min(end - to_r * l),
+                        (from_r * l).max(end + to_r * l),
+                    )
+                }
+                Shape::Drum { r, half, .. } => {
+                    let e = disc(r) + half * row[2].abs();
+                    (-e, e)
+                }
+                Shape::Cone { base, tip, height } => {
+                    let end = height * row[2];
+                    (
+                        (-disc(base)).min(end - disc(tip)),
+                        disc(base).max(end + disc(tip)),
+                    )
+                }
+                Shape::Ring { r, tube } => {
+                    let e = disc(r) + tube * len(row);
+                    (-e, e)
+                }
+                Shape::Box(..) | Shape::Blade { .. } => {
+                    let (a, b) = around(&self.shape);
+                    let end = |far: bool| -> f32 {
+                        (0..3)
+                            .map(|i| {
+                                let (p, q) = (row[i] * a[i], row[i] * b[i]);
+                                if far { p.max(q) } else { p.min(q) }
+                            })
+                            .sum()
+                    };
+                    (end(false), end(true))
+                }
+            };
+            out[axis] = c[axis] + lo - self.grown;
+            out[axis + 2] = c[axis] + hi + self.grown;
+        }
+        out
+    }
+}
+
+impl Plan {
+    pub fn new(model: &Model) -> Self {
+        let joints = rest(model);
+        let camera = Camera {
+            px: 64.0,
+            depth: 1.0,
+        };
+        let mut pieces: Vec<Piece> = Vec::new();
+        let mut solids = 0;
+        for (i, part) in model.parts.iter().enumerate() {
+            let on = bone(model, &part.bone);
+            let earlier = pieces.len();
+            for mirrored in [false, true] {
+                if mirrored && !part.mirror {
+                    continue;
+                }
+                let mut piece = Piece {
+                    part: i,
+                    bone: on,
+                    mirrored,
+                    solid: None,
+                    soft: 0.0,
+                };
+                match part.join {
+                    Join::Cut => {}
+                    Join::Soft(k) => {
+                        piece.soft = k;
+                        // Into the nearest solid of the same skin, which need not be the last one.
+                        let whole = Joint {
+                            scale: [1.0; 3],
+                            ..joints[on]
+                        };
+                        let middle =
+                            Placed::new(part.shape, part.at, part.turn, mirrored, &whole, camera)
+                                .map_or(joints[on].at, |p| p.at);
+                        let known = if mirrored {
+                            &pieces[..]
+                        } else {
+                            &pieces[..earlier]
+                        };
+                        piece.solid = known
+                            .iter()
+                            .filter(|q| q.solid.is_some() && model.parts[q.part].skin == part.skin)
+                            .map(|q| {
+                                let p = &model.parts[q.part];
+                                let whole = Joint {
+                                    scale: [1.0; 3],
+                                    ..joints[q.bone]
+                                };
+                                let d =
+                                    Placed::new(p.shape, p.at, p.turn, q.mirrored, &whole, camera)
+                                        .map_or(f32::MAX, |p| p.distance(p.inside(middle)));
+                                (d, q.solid)
+                            })
+                            .min_by(|a, b| a.0.total_cmp(&b.0))
+                            .and_then(|(_, s)| s)
+                            .filter(|s| {
+                                pieces.iter().filter(|q| q.solid == Some(*s)).count() < Solid::MOST
+                            });
+                        if piece.solid.is_none() {
+                            piece.solid = Some(solids);
+                            solids += 1;
+                        }
+                    }
+                    Join::Hard => {
+                        piece.solid = Some(solids);
+                        solids += 1;
+                    }
+                }
+                pieces.push(piece);
+            }
+        }
+        Self { pieces, solids }
+    }
+}
+
+/// A solid ready to be looked at.
+pub struct Solid {
+    pub pieces: Vec<Member>,
+    pub softest: f32,
+}
+
+pub struct Member {
+    pub placed: Placed,
+    pub part: usize,
+    pub bone: usize,
+    pub soft: f32,
+    pub grain: Option<content::model::Grain>,
+    /// Skin and shape of what is taken out of it.
+    pub cuts: Vec<(usize, Placed)>,
+}
+
+/// What was met at a point of a solid.
+#[derive(Clone, Copy, Debug)]
+pub struct Touch {
+    pub member: usize,
+    /// The cut whose wall it is.
+    pub cut: Option<usize>,
+}
+
+impl Solid {
+    /// Members one solid can have: a bit each. What comes after starts another solid.
+    pub const MOST: usize = 64;
+
+    /// All solids of a drawing, by number. Hidden ones are empty.
+    pub fn all(model: &Model, plan: &Plan, joints: &[Joint], camera: Camera) -> Vec<Self> {
+        let place = |p: &Piece| {
+            let part = &model.parts[p.part];
+            Placed::new(
+                part.shape,
+                part.at,
+                part.turn,
+                p.mirrored,
+                &joints[p.bone],
+                camera,
+            )
+        };
+        let mut out: Vec<Self> = (0..plan.solids)
+            .map(|_| Self {
+                pieces: Vec::new(),
+                softest: 0.0,
+            })
+            .collect();
+        for (i, piece) in plan.pieces.iter().enumerate() {
+            let (Some(solid), Some(placed)) = (piece.solid, place(piece)) else {
+                continue;
+            };
+            let cuts = plan.pieces[i + 1..]
+                .iter()
+                .filter(|c| c.solid.is_none() && c.bone == piece.bone)
+                .filter_map(|c| Some((model.parts[c.part].skin, place(c)?)))
+                .collect();
+            let solid = &mut out[solid];
+            solid.softest = solid.softest.max(piece.soft);
+            solid.pieces.push(Member {
+                placed,
+                part: piece.part,
+                bone: piece.bone,
+                soft: piece.soft,
+                grain: model.skins[model.parts[piece.part].skin].grain,
+                cuts,
+            });
+        }
+        for solid in &mut out {
+            solid.settle(camera);
+        }
+        out
+    }
+
+    /// Small round things sit squarely on whole pixels, or they come out lopsided.
+    fn settle(&mut self, camera: Camera) {
+        let [only] = &mut self.pieces[..] else {
+            return;
+        };
+        let p = &mut only.placed;
+        if !matches!(p.shape, Shape::Ball(_) | Shape::Egg(_)) {
+            return;
+        }
+        let r = p.reach(camera);
+        if (r[2] - r[0]).max(r[3] - r[1]) * camera.px > 8.0 {
+            return;
+        }
+        let shift: [f32; 2] = std::array::from_fn(|a| {
+            let (lo, hi) = (r[a] * camera.px, r[a + 2] * camera.px);
+            let middle = (lo + hi) * 0.5;
+            if a == 0 && middle.abs() < 0.26 {
+                // Stays on the axis everything else is symmetric about.
+                return -middle / camera.px;
+            }
+            let size = (hi - lo).round().max(1.0);
+            ((middle - size * 0.5).round() + size * 0.5 - middle) / camera.px
+        });
+        p.put_at([p.at[0] + shift[0], p.at[1], p.at[2] - shift[1]]);
+    }
+
+    /// Left, top, right and bottom in tiles, with room for what bulges.
+    pub fn reach(&self, camera: Camera) -> Option<[f32; 4]> {
+        self.pieces
+            .iter()
+            .map(|m| {
+                let r = m.placed.reach(camera);
+                let more = self.softest * 0.25 + stands_out(m.grain);
+                [r[0] - more, r[1] - more, r[2] + more, r[3] + more]
+            })
+            .reduce(|a, b| {
+                [
+                    a[0].min(b[0]),
+                    a[1].min(b[1]),
+                    a[2].max(b[2]),
+                    a[3].max(b[3]),
+                ]
+            })
+    }
+
+    /// The members that have a say in the surface within `reach` of a point.
+    pub fn near(&self, world: V3, among: u64, reach: f32) -> u64 {
+        let one = self.pieces.len() == 1;
+        let mut out = 0;
+        for (i, m) in self.pieces.iter().enumerate() {
+            let most = self.softest + stands_out(m.grain) + reach * 2.0;
+            if one || m.placed.distance(m.placed.inside(world)) < most {
+                out |= 1 << i;
+            }
+        }
+        if out == 0 { among } else { out }
+    }
+
+    /// Distance to the members named by the bits of `among`, and which one it is.
+    pub fn distance(&self, world: V3, among: u64) -> (f32, Touch) {
+        let mut all = f32::MAX;
+        let mut touch = Touch {
+            member: 0,
+            cut: None,
+        };
+        let mut nearest = f32::MAX;
+        let mut left = among;
+        while left != 0 {
+            let i = left.trailing_zeros() as usize;
+            left &= left - 1;
+            let m = &self.pieces[i];
+            let inside = m.placed.inside(world);
+            let mut d = m.placed.distance(inside);
+            if m.grain.is_some() {
+                let most = stands_out(m.grain);
+                if most > 0.0 {
+                    // Working out the lift is dear: only where this one can be the nearest.
+                    let matters = d < most * 1.5 && d - most < all + self.softest;
+                    d -= if matters { lift(m.grain, inside) } else { most };
+                }
+            }
+            let mut cut = None;
+            for (n, (_, c)) in m.cuts.iter().enumerate() {
+                let into = -c.distance(c.inside(world));
+                if into > d {
+                    d = into;
+                    cut = Some(n);
+                }
+            }
+            if d < nearest {
+                nearest = d;
+                touch = Touch { member: i, cut };
+            }
+            all = if all == f32::MAX {
+                d
+            } else {
+                let h = (m.soft - (all - d).abs()).max(0.0);
+                let bulge = if m.soft > 0.0 {
+                    h * h / (4.0 * m.soft)
+                } else {
+                    0.0
+                };
+                all.min(d) - bulge
+            };
+        }
+        (all, touch)
+    }
+}

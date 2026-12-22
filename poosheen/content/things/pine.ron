@@ -1,0 +1,6 @@
+(
+    name: "Pine",
+    tags: ["plant", "tree"],
+    models: [("pine", 1)],
+    solid: true,
+)

@@ -1,0 +1,6 @@
+(
+    name: "Fence",
+    tags: ["fence"],
+    models: [("fence", 1)],
+    solid: true,
+)

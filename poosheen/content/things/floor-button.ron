@@ -1,0 +1,6 @@
+(
+    name: "Floor button",
+    about: "Sends its signal while something heavy enough is on it.",
+    models: [("floor-button", 1)],
+    mechanism: (set_by: [Weight(2)], does: [Signal]),
+)

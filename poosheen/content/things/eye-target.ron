@@ -1,0 +1,7 @@
+(
+    name: "Eye",
+    about: "Shuts when hit from afar.",
+    models: [("eye-target", 1)],
+    solid: true,
+    mechanism: (set_by: [Shot], does: [Signal]),
+)

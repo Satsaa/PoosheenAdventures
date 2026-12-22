@@ -1,0 +1,5 @@
+(
+    name: "Reeds",
+    tags: ["plant", "waterside"],
+    models: [("reeds", 1)],
+)

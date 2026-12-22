@@ -1,0 +1,48 @@
+// Two tiles of dark metal with a face that watches who comes.
+(
+    front: 0.8,
+    skins: [
+        (ramp: "slate", shine: 0.4, polish: 0.4, grain: Some(Rock(0.4))),
+        (ramp: "gold", shine: 0.9, polish: 0.5),
+        (ramp: "soot"),
+        (ramp: "petal-red", glow: 1),
+        (ramp: "eye", glow: 0.6),
+        (ramp: "stone", grain: Some(Rock(0.3))),
+    ],
+    bones: [
+        (name: "door", at: (0, 0, 0)),
+        (name: "face", parent: Some("door"), at: (0, 0.1, 0.95)),
+        (name: "eyes", parent: Some("face"), at: (0, 0.12, 0.02)),
+    ],
+    parts: [
+        (skin: 5, shape: Box((1.0, 0.12, 0.86), 0.04), at: (0, -0.06, 0.86)),
+        (skin: 2, shape: Box((0.8, 0.5, 0.86), 0.25), at: (0, 0, 0.68), join: Cut),
+        (skin: 2, shape: Box((0.82, 0.02, 0.77), 0), at: (0, -0.2, 0.77)),
+        (bone: "door", skin: 0, shape: Box((0.79, 0.06, 0.76), 0.03), at: (0, 0, 0.76)),
+        (bone: "door", skin: 1, shape: Box((0.05, 0.08, 0.77), 0.01), at: (0.72, 0, 0.77), mirror: true),
+        (bone: "door", skin: 1, shape: Box((0.79, 0.08, 0.045), 0.01), at: (0, 0, 0.12)),
+        (bone: "door", skin: 1, shape: Box((0.79, 0.08, 0.045), 0.01), at: (0, 0, 1.45)),
+        (bone: "face", skin: 1, shape: Egg((0.34, 0.1, 0.27)), at: (0, 0, 0)),
+        (bone: "face", skin: 1, shape: Box((0.2, 0.08, 0.14), 0.05), at: (0, 0.0, -0.26), join: Soft(0.06)),
+        (bone: "face", skin: 1, shape: Limb(to: (0.22, 0, 0.12), from_r: 0.09, to_r: 0.06), at: (0.26, 0, 0.14), mirror: true, join: Soft(0.03)),
+        (bone: "face", skin: 1, shape: Limb(to: (0.02, 0, 0.17), from_r: 0.06, to_r: 0.012), at: (0.48, 0, 0.27), mirror: true, join: Soft(0.03)),
+    ],
+    marks: [
+        (bone: "face", skin: 2, shape: Egg((0.105, 0.2, 0.075)), at: (0.15, 0.1, 0.02), turn: (0, 18, 0), mirror: true),
+        (bone: "eyes", on: Some("face"), skin: 3, shape: Egg((0.05, 0.05, 0.05)), at: (0.15, 0, 0), mirror: true, keep: true),
+        (bone: "face", skin: 2, shape: Box((0.03, 0.2, 0.09), 0), at: (0, 0.1, -0.3)),
+        (bone: "face", skin: 2, shape: Box((0.02, 0.2, 0.07), 0), at: (0.1, 0.1, -0.31), mirror: true),
+    ],
+    clips: {
+        "idle": (seconds: 3.2, frames: 16, tracks: [
+            (bone: "eyes", of: Move, keys: [(0.1, (0, 0, 0)), (0.2, (0.05, 0, 0)), (0.4, (0.05, 0, 0)), (0.5, (-0.05, 0, 0)), (0.7, (-0.05, 0, 0)), (0.8, (0, 0, 0))]),
+            (bone: "eyes", of: Swell, waves: [(amount: (0.3, 0, 0.3), turns: 2)]),
+        ]),
+        "open": (seconds: 1.4, frames: 12, once: true, above: Some(0), tracks: [
+            // It sinks into the ground.
+            (bone: "door", of: Move, keys: [(0.2, (0, 0, 0)), (1, (0, 0, -1.7))]),
+            (bone: "eyes", of: Swell, keys: [(0, (0.6, 0.6, 0.6)), (0.3, (-1, -1, -1))]),
+        ]),
+    },
+    views: 1,
+)
