@@ -2,5 +2,6 @@
     name: "Floor mosaic",
     about: "Signs laid in colored stone, from left to right.",
     tags: ["stone"],
+    models: [("floor-mosaic", 1)],
     mechanism: (does: [Tells]),
 )

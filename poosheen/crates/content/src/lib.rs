@@ -286,6 +286,7 @@ kinds! {
     abilities: Ability,
     moves: Move,
     ramps: Ramp,
+    signs: Sign,
     models: Model,
     materials: Material,
     spans: Span,

@@ -1,25 +1,53 @@
-// A round stone that comes up out of the depth and hovers.
+// A stone that comes up out of the depth, and sinks again.
 (
     skins: [
-        (ramp: "pale_stone", grain: Some(Rock(0.2))),
-        (ramp: "glass", glow: 0.9),
+        (ramp: "stone", grain: Some(Rock(0.26))),
+        (ramp: "slate", grain: Some(Rock(0.26))),
+        (ramp: "moss"),
+        (ramp: "glass", glow: 0.5, bare: true),
     ],
     bones: [
-        (name: "stone", at: (0, 0, 0)),
+        (name: "deep", at: (0, 0, -0.42)),
+        (name: "step", at: (0, 0, -0.02), swell: (-1, -1, -1)),
+        (name: "tuft", parent: Some("step"), at: (-0.26, 0.2, 0.04), swell: (-1, -1, -1)),
+        (name: "drop", at: (0.2, 0.44, -0.05), swell: (-1, -1, -1)),
+        (name: "drop-b", at: (-0.1, 0.46, -0.1), swell: (-1, -1, -1)),
     ],
     parts: [
-        (bone: "stone", skin: 0, shape: Drum(r: 0.45, half: 0.06, round: 0.03), at: (0, 0, 0.06)),
-    ],
-    marks: [
-        (bone: "stone", skin: 1, shape: Drum(r: 0.3, half: 0.2, round: 0), at: (0, 0, 0)),
-        (bone: "stone", skin: 0, shape: Drum(r: 0.24, half: 0.2, round: 0), at: (0, 0, 0)),
-        (bone: "stone", skin: 1, shape: Box((0.1, 0.1, 0.2), 0), at: (0, 0, 0), turn: (0, 0, 45)),
+        (bone: "deep", skin: 1, shape: Box((0.27, 0.25, 0.06), 0.05), at: (0, 0, 0)),
+        (bone: "step", skin: 0, shape: Box((0.44, 0.42, 0.13), 0.05), at: (0, 0, -0.1)),
+        (bone: "step", skin: 2, shape: Egg((0.12, 0.08, 0.03)), at: (0.22, -0.24, 0.03)),
+        (bone: "tuft", skin: 2, shape: Blade(half: 0.045, length: 0.24, thick: 0.03, bend: 0.04)),
+        (bone: "tuft", skin: 2, shape: Blade(half: 0.045, length: 0.2, thick: 0.03, bend: 0.04), at: (0.06, 0.02, 0), turn: (0, 28, 0)),
+        (bone: "tuft", skin: 2, shape: Blade(half: 0.045, length: 0.19, thick: 0.03, bend: 0.04), at: (-0.06, 0.02, 0), turn: (0, -28, 0)),
+        (bone: "drop", skin: 3, shape: Ball(0.03)),
+        (bone: "drop-b", skin: 3, shape: Ball(0.03)),
     ],
     clips: {
         "idle": (seconds: 2.4, frames: 8, tracks: [
-            (bone: "stone", of: Move, waves: [(amount: (0, 0, 0.05))]),
-            (bone: "stone", of: Swell, waves: [(amount: (0.03, 0.03, 0))]),
+            (bone: "deep", of: Move, waves: [(amount: (0, 0, 0.05))]),
+            (bone: "deep", of: Swell, waves: [(amount: (0.08, 0.08, 0))]),
         ]),
+        "rise": (seconds: 0.7, frames: 8, once: true, tracks: [
+            (bone: "deep", of: Move, keys: [(0, (0, 0, 0)), (0.35, (0, 0, 0.22))]),
+            (bone: "deep", of: Swell, keys: [(0, (0, 0, 0)), (0.3, (0.3, 0.3, 0)), (0.36, (-1, -1, -1))]),
+            (bone: "step", of: Swell, keys: [(0.25, (0.7, 0.7, 1)), (0.6, (1, 1, 1))]),
+            (bone: "step", of: Move, keys: [(0.25, (0, 0, -0.2)), (0.7, (0, 0, 0.08)), (1, (0, 0, 0))]),
+            (bone: "tuft", of: Swell, keys: [(0.6, (0, 0, 0)), (0.88, (1.15, 1.15, 1.15)), (1, (1, 1, 1))]),
+        ]),
+        "up": (seconds: 2, frames: 8, tracks: [
+            (bone: "deep", of: Swell, keys: [(0, (-1, -1, -1))]),
+            (bone: "step", of: Swell, keys: [(0, (1, 1, 1))]),
+            (bone: "tuft", of: Swell, keys: [(0, (1, 1, 1))]),
+            (bone: "tuft", of: Turn, waves: [(amount: (0, 11, 0))]),
+            (bone: "drop", of: Move, keys: [(0, (0, 0, -0.27)), (0.125, (0, 0, -0.0075)), (0.25, (0, 0, -0.045)), (0.375, (0, 0, -0.0825)), (0.5, (0, 0, -0.12)), (0.625, (0, 0, -0.1575)), (0.75, (0, 0, -0.195)), (0.875, (0, 0, -0.2325))]),
+            (bone: "drop", of: Swell, keys: [(0, (0.6, 0.6, 0.6)), (0.125, (0.58, 0.58, 0.58)), (0.25, (1, 1, 1)), (0.375, (1, 1, 1)), (0.5, (1, 1, 1)), (0.625, (1, 1, 1)), (0.75, (1, 1, 1)), (0.875, (1, 1, 1))]),
+            (bone: "drop-b", of: Move, keys: [(0, (0, 0, -0.112)), (0.125, (0, 0, -0.147)), (0.25, (0, 0, -0.182)), (0.375, (0, 0, -0.217)), (0.5, (0, 0, -0.252)), (0.625, (0, 0, -0.007)), (0.75, (0, 0, -0.042)), (0.875, (0, 0, -0.077))]),
+            (bone: "drop-b", of: Swell, keys: [(0, (1, 1, 1)), (0.125, (1, 1, 1)), (0.25, (1, 1, 1)), (0.375, (1, 1, 1)), (0.5, (0.6, 0.6, 0.6)), (0.625, (0.58, 0.58, 0.58)), (0.75, (1, 1, 1)), (0.875, (1, 1, 1))]),
+        ]),
+    },
+    states: {
+        "set": (enters: Some("rise"), stays: Some("up")),
     },
     views: 1,
 )

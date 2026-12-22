@@ -32,7 +32,20 @@ fn put_together() -> Vec<(String, Model)> {
         ]
         .map(|to| (format!("{n} toward {to:?}"), m.joined(to)))
     });
-    held.chain(linked).collect()
+    let signs = |n: usize| {
+        CONTENT
+            .signs
+            .iter()
+            .map(|(.., s)| s.ramp)
+            .take(n)
+            .collect::<Vec<_>>()
+    };
+    let told = all()
+        .filter(|(.., m)| m.signs.is_some())
+        .flat_map(|(_, n, m)| {
+            [1, 3, 5].map(|k| (format!("{n} with {k} signs"), m.telling(&signs(k))))
+        });
+    held.chain(linked).chain(told).collect()
 }
 
 /// Every model and every form of it.
@@ -89,6 +102,49 @@ fn links_go_on_into_the_neighbour() {
                 past.iter().all(|c| *c == Cover::None),
                 "{name} at {px} draws past its tile"
             );
+        }
+    }
+}
+
+/// A state can be told from the idle and moves by itself, and what leads there ends where it goes on.
+#[test]
+fn states_look_different() {
+    for (_, name, m) in CONTENT.models.iter().filter(|(.., m)| !m.states.is_empty()) {
+        let m = if m.joins() { m.joined(&[]) } else { m.clone() };
+        for px in SIZES {
+            let baker = Baker::new(&m, px);
+            let seen = |clip: &str, frame: u16| {
+                let b = baker.bake(clip, frame, Dir8::S);
+                let p = 2 * i32::from(px);
+                (-2 * p..p)
+                    .flat_map(|y| (-p..p).map(move |x| (x, y)))
+                    .map(|(x, y)| {
+                        b.get(b.pivot.x + x, b.pivot.y + y)
+                            .copied()
+                            .unwrap_or_default()
+                    })
+                    .map(|t| (t.ramp, t.cover != Cover::None))
+                    .collect::<Vec<_>>()
+            };
+            let apart = |a: &[_], b: &[_]| a.iter().zip(b).filter(|(a, b)| a != b).count();
+            let idle = seen("idle", 0);
+            for (state, s) in &m.states {
+                let last = |c: &String| seen(c, m.clips[c].frames - 1);
+                let there = s.stays.as_ref().map(|c| seen(c, 0));
+                let there = there.or_else(|| s.enters.as_ref().map(last)).unwrap();
+                let much = apart(&idle, &there);
+                assert!(
+                    much >= usize::from(px) * usize::from(px) / 40,
+                    "{name} at {px}: {state} differs from idle by {much} pixels only"
+                );
+                if let (Some(a), Some(_)) = (&s.enters, &s.stays) {
+                    let jump = apart(&last(a), &there);
+                    assert!(
+                        jump * 2 < much.max(24),
+                        "{name} at {px}: {state} is entered with a jump of {jump}"
+                    );
+                }
+            }
         }
     }
 }

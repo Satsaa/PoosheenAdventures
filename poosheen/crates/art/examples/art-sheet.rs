@@ -1,12 +1,13 @@
 //! Pictures of the models, to be looked at.
 //!
 //! `art-sheet [folder] [--px 32] [--times 3] [--only a,b] [--form fat] [--wear lantern@hand,...] [--dye mint=rose] [--clips]`
-//! and `--joins` for a field of what links to its neighbours
+//! and `--joins` for a field of what links to its neighbours (with `--only` of anything, `--wet` on water), `--states` for each state beside the idle, at both
+//! sizes, `--signs 2,0,1` for the signs shown
 //!
 //! Without `--clips`: everything at rest, by day on grass and by lamplight in the dark, at both sizes.
 //! With it: for each model a sheet of its eight views and of every clip drawing by drawing.
 
-use content::{Content, Model, Ref};
+use content::{Content, Model, Ref, Sign};
 use core_::geom::Dir8;
 use pa_art::preview::{Canvas, Lamp, Rgb, Sky};
 use pa_art::{Baker, Bitmap, Palette};
@@ -25,7 +26,10 @@ struct Args {
     form: Option<String>,
     wear: Vec<(String, String)>,
     dye: Option<(String, String)>,
+    signs: Vec<u16>,
+    states: bool,
     joins: bool,
+    wet: bool,
     clips: bool,
 }
 
@@ -38,7 +42,10 @@ fn args() -> Args {
         form: None,
         wear: Vec::new(),
         dye: None,
+        signs: vec![2, 0, 1],
+        states: false,
         joins: false,
+        wet: false,
         clips: false,
     };
     let mut words = std::env::args().skip(1);
@@ -57,6 +64,11 @@ fn args() -> Args {
                     .collect();
             }
             "--dye" => a.dye = next().split_once('=').map(|(x, y)| (x.into(), y.into())),
+            "--states" => a.states = true,
+            "--signs" => {
+                a.signs = next().split(',').filter_map(|n| n.parse().ok()).collect();
+            }
+            "--wet" => a.wet = true,
             "--joins" => a.joins = true,
             "--clips" => a.clips = true,
             _ => a.out = w.into(),
@@ -184,7 +196,7 @@ fn find<'a, T>(set: &'a content::Set<T>, name: &str) -> (Ref<T>, &'a T) {
 }
 
 /// Everything that links, standing in lines, corners, diagonals and ends.
-fn field(models: &[(&str, Model)], palette: &Palette, px: u16) -> Canvas {
+fn field(models: &[(&str, Model)], palette: &Palette, px: u16, wet: bool) -> Canvas {
     const PLAN: [&str; 8] = [
         "................",
         ".#####...#...#..",
@@ -195,9 +207,12 @@ fn field(models: &[(&str, Model)], palette: &Palette, px: u16) -> Canvas {
         ".#.##..####.....",
         "................",
     ];
-    let linked: Vec<_> = models.iter().filter(|(_, m)| m.joins()).collect();
+    let linked: Vec<_> = models.iter().collect();
     let (w, h, t) = (PLAN[0].len(), PLAN.len(), usize::from(px));
     let mut c = ground(w * t, h * t * linked.len().max(1), false);
+    if wet {
+        c.pixels.fill([0.25, 0.58, 0.85]);
+    }
     for (k, (_, m)) in linked.iter().enumerate() {
         let stands = |x: i32, y: i32| {
             y >= 0
@@ -241,7 +256,7 @@ fn main() {
     let content = Content::folder(&root).unwrap_or_else(|e| panic!("{}", e.join("\n")));
     let palette = Palette::new(&content.ramps);
     std::fs::create_dir_all(&a.out).expect("a folder to write to");
-    let models: Vec<(&str, Model)> = content
+    let mut models: Vec<(&str, Model)> = content
         .models
         .iter()
         .filter(|(_, n, _)| a.only.is_empty() || a.only.iter().any(|o| o == n))
@@ -254,14 +269,44 @@ fn main() {
             if let Some((from, to)) = &a.dye {
                 m = m.dyed(find(&content.ramps, from).0, find(&content.ramps, to).0);
             }
-            (n, m)
+            let signs = a.signs.iter().map(|s| Ref::<Sign>::new(*s));
+            let signs: Vec<_> = signs.map(|s| content.signs[s].ramp).collect();
+            m = m.telling(&signs);
+            // What links stands alone here.
+            (
+                n,
+                if m.joins() && !a.joins {
+                    m.joined(&[])
+                } else {
+                    m
+                },
+            )
         })
         .collect();
     let sizes = a.px.map_or(vec![16, 32], |p| vec![p]);
     for &px in &sizes {
+        if a.states {
+            let mut shelf = Shelf::new(i32::from(px) * 15);
+            for (_, m) in models.iter().filter(|(_, m)| !m.states.is_empty()) {
+                let baker = Baker::new(m, px);
+                shelf.add(baker.bake("idle", 0, Dir8::S));
+                for s in m.states.values() {
+                    let clip = s.stays.as_ref().or(s.enters.as_ref()).unwrap();
+                    let frame = if s.stays.is_some() { 0 } else { u16::MAX };
+                    shelf.add(baker.bake(clip, frame, Dir8::S));
+                }
+                shelf.x += i32::from(px);
+            }
+            let c = shelf.draw(&palette, false, px);
+            save(&c, a.times, &a.out.join(format!("states-{px}.png")));
+            continue;
+        }
         if a.joins {
+            if a.only.is_empty() {
+                models.retain(|(_, m)| m.joins());
+            }
             save(
-                &field(&models, &palette, px),
+                &field(&models, &palette, px, a.wet),
                 a.times,
                 &a.out.join(format!("joins-{px}.png")),
             );
