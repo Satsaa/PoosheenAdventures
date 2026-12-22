@@ -2,7 +2,7 @@
 //! out. Rock and water take their place where they are in the way.
 
 use crate::House;
-use crate::work::{BUILT, DOOR, PLOT, SQUARE, STREET, VEIL, PATH, WALLED, WAY, Work};
+use crate::work::{BUILT, DOOR, PATH, PLOT, SQUARE, STREET, VEIL, WALLED, WAY, Work};
 use content::{Ref, Shell};
 use core_::{Building, Form};
 
@@ -29,13 +29,11 @@ impl Work<'_> {
             return;
         };
         let (w, h) = (self.g.w, self.g.h);
-        let within = |x: i32, y: i32| {
-            x >= 0 && y >= 0 && x < w && y < h && inside[(y * w + x) as usize]
-        };
+        let within =
+            |x: i32, y: i32| x >= 0 && y >= 0 && x < w && y < h && inside[(y * w + x) as usize];
         // The wall is the outermost ring of what is inside.
         let ring = |x: i32, y: i32| {
-            within(x, y)
-                && (-1..=1).any(|dy| (-1..=1).any(|dx| !within(x + dx, y + dy)))
+            within(x, y) && (-1..=1).any(|dy| (-1..=1).any(|dx| !within(x + dx, y + dy)))
         };
         let corner = |x: i32, y: i32| {
             ring(x, y)
@@ -45,8 +43,7 @@ impl Work<'_> {
         };
         let can = |me: &Self, x: i32, y: i32| {
             me.tile(x, y).is_some_and(|i| {
-                me.g.free[i] == 15
-                    && me.marks[i] & (WAY | BUILT | PLOT | DOOR | WALLED) == 0
+                me.g.free[i] == 15 && me.marks[i] & (WAY | BUILT | PLOT | DOOR | WALLED) == 0
             })
         };
         let before = (self.houses.len(), self.marks.clone());
@@ -57,10 +54,10 @@ impl Work<'_> {
                 if !ring(x, y) {
                     continue;
                 }
-                let gate = |dx: i32, dy: i32| {
-                    ring(x + dx, y + dy) && self.has(x + dx, y + dy, STREET)
-                };
-                let beside = can(self, x, y) && (gate(1, 0) || gate(-1, 0) || gate(0, 1) || gate(0, -1));
+                let gate =
+                    |dx: i32, dy: i32| ring(x + dx, y + dy) && self.has(x + dx, y + dy, STREET);
+                let beside =
+                    can(self, x, y) && (gate(1, 0) || gate(-1, 0) || gate(0, 1) || gate(0, -1));
                 if corner(x, y) || beside {
                     towers.push((x, y));
                 }
@@ -83,7 +80,11 @@ impl Work<'_> {
                     level: me.tile(x, y).map_or(0, |i| me.g.level[i]),
                     family,
                     // All of one make, but a ruin falls as it likes.
-                    seed: if ruin > 0 { seed ^ (x * 977 + y) as u32 } else { seed },
+                    seed: if ruin > 0 {
+                        seed ^ (x * 977 + y) as u32
+                    } else {
+                        seed
+                    },
                     ruin,
                 },
                 purpose: None,
@@ -136,7 +137,9 @@ impl Work<'_> {
         loop {
             let holds = |x: i32, y: i32| {
                 self.tile(x, y).is_none_or(|i| {
-                    used[i] || self.g.free[i] != 15 || self.marks[i] & (BUILT | WALLED | STREET) != 0
+                    used[i]
+                        || self.g.free[i] != 15
+                        || self.marks[i] & (BUILT | WALLED | STREET) != 0
                 })
             };
             let own = |[x0, y0, x1, y1]: [i32; 4], x: i32, y: i32| {
@@ -144,9 +147,8 @@ impl Work<'_> {
             };
             let held = |r: &[i32; 4]| {
                 [(r[0], r[1]), (r[2] - 1, r[3] - 1)].iter().all(|(x, y)| {
-                    (-1..=1).any(|b| {
-                        (-1..=1).any(|a| !own(*r, x + a, y + b) && holds(x + a, y + b))
-                    })
+                    (-1..=1)
+                        .any(|b| (-1..=1).any(|a| !own(*r, x + a, y + b) && holds(x + a, y + b)))
                 })
             };
             let Some(k) = runs.iter().position(|r| !held(r)) else {
@@ -171,7 +173,15 @@ impl Work<'_> {
             // Pictures of buildings are made whole, so a long wall is several.
             for y in (y0..y1).step_by(24) {
                 for x in (x0..x1).step_by(24) {
-                    raise(self, walls.wall, x, y, (x1 - x).min(24), (y1 - y).min(24), 1);
+                    raise(
+                        self,
+                        walls.wall,
+                        x,
+                        y,
+                        (x1 - x).min(24),
+                        (y1 - y).min(24),
+                        1,
+                    );
                 }
             }
         }
@@ -187,20 +197,23 @@ impl Work<'_> {
         let (mut all, mut good) = (0.0, 0.0);
         for y in 0..h {
             for x in 0..w {
-                if !within(x, y)
-                    || (-1..=1).all(|dy| (-1..=1).all(|dx| within(x + dx, y + dy)))
-                {
+                if !within(x, y) || (-1..=1).all(|dy| (-1..=1).all(|dx| within(x + dx, y + dy))) {
                     continue;
                 }
                 let i = (y * w + x) as usize;
                 let level = self.g.level[i] == self.site.level;
                 let wet = self.g.area.tile(self.world(x, y)).is_some_and(|t| {
-                    t.cells.iter().all(|c| matches!(c.form, Form::Liquid { .. }))
+                    t.cells
+                        .iter()
+                        .all(|c| matches!(c.form, Form::Liquid { .. }))
                 });
                 all += 1.0;
                 good += if wet {
                     0.8
-                } else if self.g.free[i] == 15 && level && !self.has(x, y, BUILT | PLOT | PATH | DOOR) {
+                } else if self.g.free[i] == 15
+                    && level
+                    && !self.has(x, y, BUILT | PLOT | PATH | DOOR)
+                {
                     1.0
                 } else {
                     0.0

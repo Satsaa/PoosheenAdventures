@@ -2,10 +2,10 @@
 //! in line with its neighbours, where its use wants to be. The footprint is cut for the lot, so an L may
 //! reach around a corner or a pond.
 
+use crate::House;
 use crate::shapes::{self, Shape};
 use crate::sites::factor;
 use crate::work::{BUILT, DOOR, FAR, VEIL, WAY, Work};
-use crate::House;
 use content::settle::{Plan, Sense, Use};
 use content::{Ref, Shell};
 use core_::{Building, Rng};
@@ -96,7 +96,7 @@ impl Work<'_> {
             let t = (0.75 * r.unit() as f32 + 0.45 * (rich - 0.25)).clamp(0.0, 0.999);
             i32::from(a) + (t * (f32::from(b - a) + 1.0)) as i32
         };
-        let floors = size(r, what.floors) as u8;
+        let mut floors = size(r, what.floors) as u8;
         let mut shapes: Vec<(Shape, i32)> = Vec::new();
         for _ in 0..4 {
             let plan = r
@@ -108,6 +108,15 @@ impl Work<'_> {
             shapes.push((s, i32::from(veil)));
         }
         let mut best = self.places(r, what, &shapes);
+        if best.is_empty() {
+            // Where there is hardly room, as small as its kind can be.
+            let (w, h) = (i32::from(what.wide.0), i32::from(what.deep.0));
+            let s = shapes::cut(r, Plan::Rectangle, w, h);
+            let veil = shapes::hidden(look, s.w as u8, s.h as u8, what.floors.0);
+            floors = what.floors.0;
+            shapes = vec![(s, i32::from(veil))];
+            best = self.places(r, what, &shapes);
+        }
         best.sort_by(|a, b| b.worth.total_cmp(&a.worth));
         for p in best {
             let (s, veil) = &shapes[p.shape];
@@ -141,7 +150,8 @@ impl Work<'_> {
         if self.site.ruin > 0 {
             let v = f64::from(self.site.ruin) + 18.0 * r.normal();
             v.clamp(8.0, 92.0) as u8
-        } else if r.chance(0.05 * f64::from(1.0 - self.site.care) * f64::from(1.0 - self.site.wealth))
+        } else if r
+            .chance(0.05 * f64::from(1.0 - self.site.care) * f64::from(1.0 - self.site.wealth))
         {
             20 + r.below(50) as u8
         } else {
@@ -186,7 +196,11 @@ impl Work<'_> {
                 }
                 let away = self.out(x, y) / self.core;
                 // Best is a tile between house and street, for flowers and what one puts out for sale.
-                let back = if steps == 0 { 1.2 } else { f32::from(steps) - 1.0 };
+                let back = if steps == 0 {
+                    1.2
+                } else {
+                    f32::from(steps) - 1.0
+                };
                 let mut base = -(1.1 + 1.6 * close + street) * back / 3.0
                     - (1.6 + middle) * away * away
                     + 1.5 * water * self.water[i]
@@ -196,7 +210,8 @@ impl Work<'_> {
                     let dy = (y0 - y).max(y - y1 + 1).max(0);
                     base -= 0.12 * middle.max(0.0) * dx.max(dy) as f32;
                     // Fronts along the north side of a square are what makes it one.
-                    base += f32::from(dy <= 1 && dx == 0 && y <= y0) * (0.6 + 0.3 * middle.max(0.0));
+                    base +=
+                        f32::from(dy <= 1 && dx == 0 && y <= y0) * (0.6 + 0.3 * middle.max(0.0));
                 }
                 for (fx, fy) in &lines {
                     let (dx, dy) = ((fx - x).abs(), (fy - y).abs());
@@ -214,17 +229,17 @@ impl Work<'_> {
                         .iter()
                         .all(|[a, b, c, d]| self.sums.free([x0 + a, y0 + b, x0 + c, y0 + d]))
                         || !self.sums.bare([x0 - 1, y0 - veil, x1 + 1, y1 + 1])
-                        || !s
-                            .parts
-                            .iter()
-                            .all(|[a, b, c, _]| self.sums.dull([x0 + a, y0 + b - veil, x0 + c, y0 + b]))
+                        || !s.parts.iter().all(|[a, b, c, _]| {
+                            self.sums.dull([x0 + a, y0 + b - veil, x0 + c, y0 + b])
+                        })
                     {
                         continue;
                     }
                     // Another house a tile or two to the side is good company, as is a wall of rock.
                     let beside = |a: i32, b: i32| f32::from(!self.sums.bare([a, y0, b, y1]));
                     let near = beside(x0 - 3, x0 - 1) + beside(x1 + 1, x1 + 3);
-                    let mut worth = base + near * (0.9 * close + 0.4 * company)
+                    let mut worth = base
+                        + near * (0.9 * close + 0.4 * company)
                         + room * self.sums.room([x0 - 4, y0 - 4, x1 + 4, y1 + 4]);
                     if !self.sums.free([x0, y0, x1, y1]) {
                         worth += 0.3;

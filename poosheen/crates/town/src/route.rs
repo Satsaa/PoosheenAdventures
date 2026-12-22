@@ -198,11 +198,9 @@ impl Search {
             line.at.push(at);
             if let Some(j) = back.get(n + 1) {
                 let d = Dir8::ALL[self.way[*j] as usize];
-                if at.step(d) != g.point(*j)
-                    || !g.step(at, d, p.wide, self.level[*i])
-                {
+                if at.step(d) != g.point(*j) || !g.step(at, d, p.wide, self.level[*i]) {
                     line.leaps.extend(
-                        g.leap(at, d, p.wide, self.level[*i], p.longest)
+                        g.over(at, d, p.wide, self.level[*i], p.longest)
                             .map(|l| (n as u32, l)),
                     );
                 }

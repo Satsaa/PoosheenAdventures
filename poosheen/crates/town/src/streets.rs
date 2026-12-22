@@ -111,6 +111,9 @@ impl Work<'_> {
             };
             long += idea.line.at.len() as f32;
             let n = idea.line.at.len();
+            for (_, l) in &idea.line.leaps {
+                self.g.ask(&l.strip);
+            }
             self.streets.push(Street {
                 line: idea.line,
                 wide: vec![wide; n],
@@ -218,7 +221,8 @@ impl Work<'_> {
         let order = f64::from(self.kind.streets.order);
         // Two rows of houses fit between streets, or one and a garden.
         let gap = 10.0 - 2.0 * self.kind.streets.close;
-        let most = 7 + (r.unit() * f64::from(8.0 + self.core * if first { 2.0 } else { 0.8 })) as usize;
+        let most =
+            7 + (r.unit() * f64::from(8.0 + self.core * if first { 2.0 } else { 0.8 })) as usize;
         let mut level = g.fits(from, wide)?;
         let (mut p, mut now) = (from, d);
         let mut line = Line {
@@ -289,7 +293,11 @@ impl Work<'_> {
             let (x, y) = self.local(p);
             let room = self.sums.room([x - 6, y - 7, x + 6, y + 5]);
             let away = libm::expf(-self.out(x, y) / self.core);
-            let fronts = if matches!(now, Dir8::E | Dir8::W) { 1.35 } else { 1.0 };
+            let fronts = if matches!(now, Dir8::E | Dir8::W) {
+                1.35
+            } else {
+                1.0
+            };
             worth += (room - 0.25) * away * fronts;
         }
         // No bridge to nowhere.
@@ -300,7 +308,7 @@ impl Work<'_> {
             line.leaps.pop();
             line.at.truncate(k as usize + 1);
         }
-        (line.at.len() > 6 || joined && line.at.len() > 4).then_some(Idea {
+        (line.at.len() > if first { 3 } else { 6 } || joined && line.at.len() > 4).then_some(Idea {
             line,
             joined,
             worth,
@@ -312,23 +320,32 @@ impl Work<'_> {
         let Some(s) = choose(r, &self.kind.squares) else {
             return;
         };
-        let size = |r: &mut Rng, (a, b): (u8, u8)| i32::from(a) + r.below(usize::from(b - a) + 1) as i32;
+        let size =
+            |r: &mut Rng, (a, b): (u8, u8)| i32::from(a) + r.below(usize::from(b - a) + 1) as i32;
         let (mut w, mut h) = (size(r, s.wide), size(r, s.deep));
         let (cx, cy) = self.local(self.site.at);
         let ground = |x: i32, y: i32| {
             self.tile(x, y)
                 .is_some_and(|i| self.g.free[i] == 15 && self.g.level[i] == self.site.level)
         };
+        // Not so large that nothing is left for the houses about it.
+        let room = (-14..14)
+            .flat_map(|y| (-14..14).map(move |x| (cx + x, cy + y)))
+            .filter(|(x, y)| ground(*x, *y))
+            .count() as i32;
+        while w * h > room / 4 && w >= 5 && h >= 4 {
+            w = w * 4 / 5;
+            h = h * 4 / 5;
+        }
         let mut found = None;
         while found.is_none() && w >= 5 && h >= 4 {
             let mut best = f32::MIN;
             for oy in -h - 3..=3 {
                 for ox in -w - 3..=3 {
                     let (x, y) = (cx + ox, cy + oy);
-                    let inside = |x0: i32| (x0..x0 + w).all(|x| ground(x, y) && ground(x, y + h - 1));
-                    if !inside(x)
-                        || !(y..y + h).all(|y| (x..x + w).all(|x| ground(x, y)))
-                    {
+                    let inside =
+                        |x0: i32| (x0..x0 + w).all(|x| ground(x, y) && ground(x, y + h - 1));
+                    if !inside(x) || !(y..y + h).all(|y| (x..x + w).all(|x| ground(x, y))) {
                         continue;
                     }
                     let touches = |x: i32, y: i32| self.has(x, y, STREET);

@@ -128,6 +128,9 @@ pub struct Town {
     pub lots: Vec<Lot>,
     /// North-west tile and size of its square, free to walk on except for what stands there.
     pub square: Option<(Point, u8, u8)>,
+    /// Tiles of the square with nothing on them and no way over them, the middle ones first: for people to
+    /// meet and stalls to be put up.
+    pub meet: Vec<Point>,
     /// Where it can be entered: the last corner of its streets on each road that leads in.
     pub gates: Vec<Point>,
     pub docks: Vec<Placed>,
@@ -220,7 +223,7 @@ pub fn plan_in(
     if let Some(c) = country {
         ground.within(c);
     }
-    let net = roads::join(&rng.fork("roads"), &ground, settings, &sites, goals);
+    let net = roads::join(&rng.fork("roads"), &mut ground, settings, &sites, goals);
     grow::all(&rng, land, content, &ground, &net, goals, sites)
 }
 

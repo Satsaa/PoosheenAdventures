@@ -235,7 +235,13 @@ fn main() {
             let seen = canvas.create_view(&Default::default());
             v.draw(&mut off.renderer, &seen, None);
             let path = format!("{out}/{name}.png");
-            save(Path::new(&path), size.0, size.1, &off.read(&canvas).unwrap()).unwrap();
+            save(
+                Path::new(&path),
+                size.0,
+                size.1,
+                &off.read(&canvas).unwrap(),
+            )
+            .unwrap();
             println!("{path}");
         }
     }

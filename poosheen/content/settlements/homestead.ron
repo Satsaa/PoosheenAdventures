@@ -1,0 +1,12 @@
+(
+    name: "Homestead", tags: ["small", "rural", "lone"], weight: 1.6,
+    names: ["{} Farm", "{} Croft", "Old {} Farm"],
+    likes: [(Farmland, 1.5), (Water, 0.8), (Shelter, 0.8), (Trade, -0.8), (Room, 0.3)],
+    country: [("rocky", 0.2), ("bog", 0.2), ("dry", 0.2), ("cold", 0.6)],
+    homes: (1, 0.2), apart: 34,
+    builds: [("farm", 3), ("village", 1), ("timber", 0.6), ("dry", 0.05)],
+    streets: (main: [("footpath", 1), ("lane", 1)], side: [("footpath", 1)], order: 0.2, close: 0.2),
+    lives: [("farm", 1)],
+    has: [(what: "barn", likely: 0.6), (what: "mill", likely: 0.12)],
+    plots: [("wheat_field", 5), ("pasture", 5), ("orchard", 3), ("vegetable_field", 4)],
+)

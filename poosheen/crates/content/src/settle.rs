@@ -252,7 +252,10 @@ pub struct Plot {
 impl Kind for Plot {
     const FOLDER: &'static str = "plots";
     fn problems(&self, out: &mut Vec<String>) {
-        if self.wide.0 < 2 || self.deep.0 < 2 || self.wide.0 > self.wide.1 || self.deep.0 > self.deep.1
+        if self.wide.0 < 2
+            || self.deep.0 < 2
+            || self.wide.0 > self.wide.1
+            || self.deep.0 > self.deep.1
         {
             out.push("a plot is 2 tiles or more each way, from less to more".into());
         }

@@ -1,0 +1,2 @@
+(name: "Hermit's hut", tags: ["dwelling", "magic", "hermit"], built: "poor", wide: (4, 5), deep: (3, 4), plans: [(Rectangle, 2), (Cut, 1)],
+    front: [("woodpile", 0.8), ("pot", 0.7), ("bench", 0.5), ("campfire", 0.4)], home: (1, 1), work: [("hermit", 1, 1)])

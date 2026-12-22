@@ -1,0 +1,10 @@
+(
+    name: "Hermitage", tags: ["small", "lone", "woods"], weight: 1,
+    names: ["{} Hut", "{}'s Rest", "Lonely {}"],
+    likes: [(Trade, -1.5), (View, 1), (Shelter, 1), (Water, 0.8), (Farmland, -0.5)],
+    homes: (1, 0.1), apart: 34,
+    builds: [("poor", 3), ("timber", 2), ("dry", 0.1)],
+    streets: (main: [("footpath", 1)], side: [("footpath", 1)], order: 0.1, close: 0.2),
+    lives: [("hermit", 1)],
+    plots: [("wood_yard", 4), ("kitchen_garden", 6)],
+)

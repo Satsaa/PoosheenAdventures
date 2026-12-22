@@ -72,7 +72,9 @@ impl Work<'_> {
         let n = d.group.0 + r.below(usize::from(d.group.1 - d.group.0) + 1) as u8;
         let mut x = x;
         for _ in 0..n {
-            let Some(thing) = Self::pick(d, r) else { return };
+            let Some(thing) = Self::pick(d, r) else {
+                return;
+            };
             if !self.put(r, thing, x, y, but) {
                 return;
             }
@@ -184,7 +186,9 @@ impl Work<'_> {
         let much = share(d, self.site.wealth, self.site.care, &self.words);
         let n = r.poisson(f64::from(much * ((x1 - x0) * (y1 - y0)) as f32));
         for _ in 0..n {
-            let Some(thing) = Self::pick(d, r) else { return };
+            let Some(thing) = Self::pick(d, r) else {
+                return;
+            };
             let (w, h) = self.size(thing);
             let mut spots = Vec::new();
             for y in y0 + 1..y1 - h {
@@ -271,11 +275,14 @@ impl Work<'_> {
             .filter(|(a, b)| self.beside(x + a, y + b, STREET))
             .collect();
         spots.sort_by_key(|(a, b)| (a * a + b * b, *a, *b));
-        let Some(thing) = Self::pick(d, r) else { return };
+        let Some(thing) = Self::pick(d, r) else {
+            return;
+        };
         let mut first: Option<(i32, i32)> = None;
         for (a, b) in spots {
             // The second on the other side of the way.
-            let across = first.is_none_or(|(c, e)| (2 * a + 1) * (2 * c + 1) + (2 * b + 1) * (2 * e + 1) < 0);
+            let across = first
+                .is_none_or(|(c, e)| (2 * a + 1) * (2 * c + 1) + (2 * b + 1) * (2 * e + 1) < 0);
             if across && self.put(r, thing, x + a, y + b, 0) {
                 if first.is_some() || d.group.1 < 2 {
                     return;
