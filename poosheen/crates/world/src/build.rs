@@ -437,6 +437,11 @@ impl Plan<'_> {
                         continue;
                     }
                     let lands = reach(&ground, m, Stand::on(p, f.level(p)));
+                    // It throws wherever one aims, so nothing else may lie in its ring: nobody planned that way.
+                    let other = |z: u32| z != NONE && z != goal && z != f.zone_at(near);
+                    if lands.iter().any(|l| other(f.zone_at(l.at))) {
+                        continue;
+                    }
                     let share: f32 = lands
                         .iter()
                         .filter(|l| f.zone_at(l.at) == goal && f.use_at(l.at) != Use::Taken)

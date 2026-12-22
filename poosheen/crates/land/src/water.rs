@@ -618,6 +618,9 @@ pub(crate) struct Givens<'a> {
     pub relief: &'a Relief,
 }
 
+/// Corners of a pond with less than which it is a puddle.
+const PUDDLE: usize = 24;
+
 fn lakes(rng: &Rng, g: &Givens, open: &Open) -> (Bits, Vec<Lake>) {
     let s = g.settings;
     let (w, h) = (g.relief.land.w, g.relief.land.h);
@@ -693,7 +696,7 @@ fn lakes(rng: &Rng, g: &Givens, open: &Open) -> (Bits, Vec<Lake>) {
     // One entry for each piece of water.
     let mut left = filled.clone();
     let mut found = Vec::new();
-    for start in filled.points() {
+    for start in left.clone().points() {
         if !left.at(start) {
             continue;
         }
@@ -709,6 +712,11 @@ fn lakes(rng: &Rng, g: &Givens, open: &Open) -> (Bits, Vec<Lake>) {
                 }
             }
             i += 1;
+        }
+        // Puddles are for once in a while.
+        if all.len() < PUDDLE && !rng.at(start.x, start.y).chance(0.2) {
+            all.iter().for_each(|p| filled.unset(p.x, p.y));
+            continue;
         }
         let (sx, sy) = all.iter().fold((0i64, 0i64), |a, p| {
             (a.0 + i64::from(p.x), a.1 + i64::from(p.y))
@@ -761,7 +769,11 @@ fn plans(
     let room = (s.w.min(s.h) as f32 / 360.0).clamp(0.4, 1.0);
     let count = rng
         .nth(0)
-        .poisson(f64::from(s.w) * f64::from(s.h) * f64::from(s.rivers) / 220.0);
+        // Small lands have short ways down, and fewer of their springs come to anything.
+        .poisson(
+            f64::from(s.w) * f64::from(s.h) * f64::from(s.rivers)
+                / (220.0 * f64::from(room * room)),
+        );
     let give = |r: &mut Rng| 2.6 * libm::exp(0.55 * f64::from(s.river_variety) * r.normal()) as f32;
     for n in 0..count {
         let mut r = rng.nth(n as u64 + 1);

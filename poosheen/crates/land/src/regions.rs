@@ -5,6 +5,7 @@
 //! drawn again as lines with few turns that prefer to follow toes, crests and banks; since every line
 //! keeps to its own strip of land, nothing gets cut off by it.
 
+use crate::noise::Noise;
 use crate::{
     bits::Bits,
     climate::{Climate, Place},
@@ -820,8 +821,8 @@ fn beside(p: Point, d: Dir8) -> [(Point, Tri); 2] {
 }
 
 /// Draws every border again with few turns, along natural lines where they are near.
-fn redraw(g: &Givens, arcs: &[Arc], w: usize, h: usize) -> Vec<Vec<Point>> {
-    const REACH: usize = 5;
+fn redraw(rng: &Rng, g: &Givens, arcs: &[Arc], w: usize, h: usize) -> Vec<Vec<Point>> {
+    const REACH: usize = 8;
     /// How far along the coast a border may move its end, squared.
     const END: i32 = 13;
     const NODE: u32 = NONE - 1;
@@ -860,6 +861,11 @@ fn redraw(g: &Givens, arcs: &[Arc], w: usize, h: usize) -> Vec<Vec<Point>> {
     }
     let lines = natural(g, w, h);
     let land = &g.relief.land;
+    // Countries fray where nothing draws a line between them: some ground is dearer to cross than other, so that a
+    // border winds, the more the less straight the land is to be.
+    let straight = g.settings.straightness.clamp(0.0, 1.0);
+    let dear = Noise::new(rng.fork("dear"));
+    let turn = (2.0 + 30.0 * straight) as u32;
     let inside = |(p, t): (Point, Tri)| land.tile(p.x, p.y) >> t as u8 & 1 == 1;
     let coast = |p: Point| land.at(p) && Dir8::ALL.iter().any(|d| !inside(beside(p, *d)[0]));
     par::map(arcs.len(), |i| {
@@ -906,6 +912,8 @@ fn redraw(g: &Givens, arcs: &[Arc], w: usize, h: usize) -> Vec<Vec<Point>> {
             } else {
                 base
             };
+            let rough = dear.fbm(q.x as f32 / 9.0, q.y as f32 / 9.0, 2) - 0.36;
+            cost += (260.0 * (1.0 - straight) * rough.max(0.0)) as u32;
             let t = beside(p, d);
             if t.iter()
                 .all(|(p, t)| g.wet.tile(p.x, p.y) >> *t as u8 & 1 == 1)
@@ -930,17 +938,17 @@ fn redraw(g: &Givens, arcs: &[Arc], w: usize, h: usize) -> Vec<Vec<Point>> {
         };
         for rules in [
             Rules {
-                turn: 34,
+                turn,
                 run: 3,
                 most: 1,
             },
             Rules {
-                turn: 34,
+                turn,
                 run: 1,
                 most: 1,
             },
             Rules {
-                turn: 34,
+                turn,
                 run: 1,
                 most: 2,
             },
@@ -1323,7 +1331,13 @@ pub fn make(
         return None;
     }
     let arcs = arcs(&c, &label);
-    let lines = redraw(g, &arcs, area.w as usize + 1, area.h as usize + 1);
+    let lines = redraw(
+        &rng.fork("wander"),
+        g,
+        &arcs,
+        area.w as usize + 1,
+        area.h as usize + 1,
+    );
     if !say(0.8) {
         return None;
     }

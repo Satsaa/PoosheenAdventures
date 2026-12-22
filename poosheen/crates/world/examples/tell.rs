@@ -347,17 +347,14 @@ fn main() {
                     }
                     continue;
                 };
-                let of = made
-                    .proof
-                    .at(k, p.fields[k].area.w, p.zones[z as usize].heart);
-                let _ = of;
-                let y = (0..p.zones.len()).find(|y| {
-                    p.zones[*y].field == k
-                        && p.zones[*y]
-                            .tiles
-                            .iter()
-                            .any(|t| made.proof.at(k, p.fields[k].area.w, *t) == Some(x))
-                });
+                // Whose ground most of it is: towns change a few tiles here and there.
+                let share = |y: &usize| {
+                    let on = |t: &&Point| made.proof.at(k, p.fields[k].area.w, **t) == Some(x);
+                    p.zones[*y].tiles.iter().filter(on).count()
+                };
+                let y = (0..p.zones.len())
+                    .filter(|y| p.zones[*y].field == k && share(y) > 0)
+                    .max_by_key(share);
                 let says = format!("{k}:{},{} zone {y:?} {}", t.x, t.y, asked(x));
                 let planned = y.is_some_and(|y| sure[y].as_ref().is_some_and(|s| s.has(lack)));
                 first = Some(match first {
@@ -370,6 +367,16 @@ fn main() {
                 at = from[x as usize].filter(|a| *a != x);
             }
             println!("      by {}", first.unwrap_or_default());
+            let k = p.zones[z as usize].field;
+            let f = &p.fields[k];
+            let all = (0..f.zone.len() as i32).map(|i| Point::new(i % f.area.w, i / f.area.w));
+            let ours = all.filter(|t| made.proof.at(k, f.area.w, *t) == Some(place));
+            let strange: Vec<_> = ours
+                .map(|t| (t, f.zone_at(t)))
+                .filter(|t| t.1 != z)
+                .take(8)
+                .collect();
+            println!("      holds {strange:?}");
         }
         if number("ways", 0) != 0 {
             println!("  leaps {:?}", p.ends);
@@ -415,6 +422,14 @@ fn main() {
                         n.fill.len(),
                         pa_world::field::ends(n).map(|e| p.fields[n.field].zone_at(e))
                     );
+                }
+            }
+            for b in &made.world.areas[n[0] as usize].buildings {
+                let r = n.get(4).copied().unwrap_or(4);
+                if (b.at.x - r..b.at.x + i32::from(b.w) + r).contains(&n[1])
+                    && (b.at.y - r..b.at.y + i32::from(b.h) + r).contains(&n[2])
+                {
+                    println!("  building at {:?} {}x{} {:?}", b.at, b.w, b.h, b.cells);
                 }
             }
             look(

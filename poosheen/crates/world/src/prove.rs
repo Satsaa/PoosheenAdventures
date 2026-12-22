@@ -751,8 +751,8 @@ fn moves(area: &Area, content: &Content, f: &Patches) -> Vec<(Place, Place, Opti
         for l in reach(&ground, m, Stand::on(p, level)) {
             if let Some(to) = place(l.at, l.tri).filter(|t| *t != me) {
                 out.push((me, to, a));
-                // The way up a wall is a way down as well.
-                if m.climbs > 0 {
+                // The way up a wall is a way down as well, but nobody is thrown back by the ground they landed on.
+                if m.climbs > 0 && !m.flies {
                     out.push((to, me, a));
                 }
             }

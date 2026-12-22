@@ -668,31 +668,60 @@ fn wall_in(f: &mut Field, mut walls: Vec<core_::Building>) {
             }
         }
     }
-    // Holes in walls first, and a whole tower less only where that is not enough.
-    walls.sort_by_key(|b| b.w.min(b.h) > 1);
-    for b in &mut walls {
-        let all = cells(b);
-        let thin = b.w.min(b.h) == 1;
-        for part in all.chunks(if thin { 1 } else { all.len().max(1) }) {
-            let open = |p: &Point| f.area.has(*p) && !shut[f.area.index(*p)];
-            let mut about: Vec<u32> = Vec::new();
-            for q in part.iter().flat_map(|c| near(f, c.1)).filter(open) {
-                about.push(root(&mut of, f.area.index(q) as u32));
-            }
-            about.sort_unstable();
-            about.dedup();
-            if about.len() < 2 {
-                continue;
-            }
-            for (k, p) in part {
-                b.cells[*k] = 0;
-                shut[f.area.index(*p)] = false;
-                about.push(f.area.index(*p) as u32);
-            }
-            for a in &about[1..] {
-                let (a, to) = (root(&mut of, *a), root(&mut of, about[0]));
-                of[a as usize] = to;
-            }
+    // Holes in walls first, longer ones where a bend leaves no single tile that joins both sides, and a whole tower
+    // less only where that is not enough.
+    let mut parts: Vec<Vec<(usize, usize, Point)>> = Vec::new();
+    let (thin, thick): (Vec<usize>, Vec<usize>) =
+        (0..walls.len()).partition(|b| walls[*b].w.min(walls[*b].h) == 1);
+    let tiles = |b: &usize| {
+        let b = *b;
+        cells(&walls[b])
+            .into_iter()
+            .map(move |(k, p)| (b, k, p))
+            .collect::<Vec<_>>()
+    };
+    let mut runs: Vec<Vec<_>> = thin.iter().flat_map(tiles).map(|t| vec![t]).collect();
+    let at: std::collections::BTreeMap<Point, _> = runs.iter().map(|r| (r[0].2, r[0])).collect();
+    for _ in 0..3 {
+        parts.extend(runs.iter().cloned());
+        let longer = |r: &Vec<(usize, usize, Point)>| {
+            let end = r[r.len() - 1].2;
+            let on = Dir8::CARDINAL.map(|d| at.get(&end.step(d)).copied());
+            let r = r.clone();
+            on.into_iter()
+                .flatten()
+                .filter(move |t| !r.contains(t))
+                .collect::<Vec<_>>()
+        };
+        runs = runs
+            .iter()
+            .flat_map(|r| {
+                longer(r)
+                    .into_iter()
+                    .map(|t| r.iter().copied().chain([t]).collect())
+            })
+            .collect();
+    }
+    parts.extend(thick.iter().map(tiles));
+    for part in parts {
+        let open = |p: &Point| f.area.has(*p) && !shut[f.area.index(*p)];
+        let mut about: Vec<u32> = Vec::new();
+        for q in part.iter().flat_map(|c| near(f, c.2)).filter(open) {
+            about.push(root(&mut of, f.area.index(q) as u32));
+        }
+        about.sort_unstable();
+        about.dedup();
+        if about.len() < 2 {
+            continue;
+        }
+        for (b, k, p) in part {
+            walls[b].cells[k] = 0;
+            shut[f.area.index(p)] = false;
+            about.push(f.area.index(p) as u32);
+        }
+        for a in &about[1..] {
+            let (a, to) = (root(&mut of, *a), root(&mut of, about[0]));
+            of[a as usize] = to;
         }
     }
     for b in walls {
