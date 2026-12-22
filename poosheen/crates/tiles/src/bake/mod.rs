@@ -8,7 +8,7 @@ mod wall;
 pub use wall::up_wall;
 
 use crate::key::{Key, Mask, Phase, WHOLE};
-use crate::noise::{hash, unit};
+use crate::noise::{hash, noise, unit};
 use crate::paint::{Ink, main_ramp, reach, thing};
 use crate::shell::Plan;
 use art::{Bitmap, Texel, sheet::Cover};
@@ -17,7 +17,9 @@ use core_::{Dir8, Point, Tri};
 
 /// Frames in the loop of what flows, and of what sways.
 pub const FLOW_FRAMES: u8 = 8;
-pub const SWAY_FRAMES: u8 = 4;
+pub const SWAY_FRAMES: u8 = 8;
+/// How long what sways takes for that.
+const SWAY: f32 = 3.0;
 
 /// Everything baking needs of the content.
 pub struct Stock {
@@ -82,6 +84,19 @@ impl Stock {
         }
     }
 
+    /// How far a piece is ahead of the clock, in 64ths of a second. Wind comes from the west and crosses the
+    /// map, so what stands farther along bends later.
+    pub fn ahead(&self, key: &Key, at: Point) -> u16 {
+        if !matches!(key, Key::Strew { .. }) || self.frames(key) == 1 {
+            return 0;
+        }
+        // Seconds for each tile east and south. Uneven, so that no gust is a straight line for long.
+        let late = at.x as f32 * 0.17
+            + at.y as f32 * 0.07
+            + noise(at.x as f32, at.y as f32, 4.0, [8192.0; 2], 0x91d) * 0.9;
+        ((-late).rem_euclid(SWAY) * 64.0) as u16
+    }
+
     fn seconds(&self, key: &Key) -> f32 {
         use crate::key::Style;
         let liquid = match *key {
@@ -94,9 +109,9 @@ impl Stock {
                 | Style::Brink(m)
                 | Style::Spill(m)
                 | Style::Spray(m) => m,
-                _ => return 2.4,
+                _ => return SWAY,
             },
-            _ => return 2.4,
+            _ => return SWAY,
         };
         let speed = self.materials[liquid as usize]
             .liquid
@@ -179,7 +194,7 @@ impl Stock {
             Key::Band(b) => self.band(b, time),
             Key::Stair(s) => self.tile(s.mask, |x, y| self.stair_texel(s, x, y)),
             Key::Span(s) => crate::span::bake(self, s),
-            Key::Shell { plan, row } => crate::shell::bake(self, *plan, *row),
+            Key::Shell { plan, row, part } => crate::shell::bake(self, *plan, *row, *part),
         }
     }
 
@@ -338,7 +353,9 @@ pub fn texel(ink: &Ink, frame: &Frame, base: f32, material: &Material) -> Texel 
         height: (base + ink.rise).round().clamp(0.0, 255.0) as u8,
         shine: if own { byte(material.shine) } else { 0 },
         polish: if own { byte(material.shine) } else { 0 },
-        glow: if own && material.glow > 0.0 {
+        glow: if ink.glow > 0.0 {
+            byte(ink.glow)
+        } else if own && material.glow > 0.0 {
             // What glows does so from its bright parts.
             byte(material.glow * (ink.step / 5.0).clamp(0.0, 1.0))
         } else {
@@ -363,7 +380,7 @@ pub fn offset(phase: Phase, px: i32) -> (i32, i32) {
 }
 
 /// Cuts away the empty border all frames share.
-fn crop(frames: &mut [Bitmap]) {
+pub fn crop(frames: &mut [Bitmap]) {
     let Some(first) = frames.first() else { return };
     let (w, h, pivot) = (i32::from(first.w), i32::from(first.h), first.pivot);
     let (mut x0, mut y0, mut x1, mut y1) = (w, h, 0, 0);

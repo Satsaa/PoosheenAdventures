@@ -2,9 +2,13 @@
     name: "Old keep", tags: ["keep", "wild"],
     walls: [("mossy_rock", 1), ("castle", 1)],
     storey: 1.5,
-    roof: (forms: [(Flat(parapet: 0.3, crenels: true), 1)], materials: [("castle", 1)], overhang: 0),
+    roof: (forms: [(Flat(parapet: 0.3, crenels: true), 1)], materials: [("castle", 1)], overhang: 0, top: (
+        walk: ("plaza", 0.8), ways: [(Trapdoor, 1), (StairHead, 1)],
+        things: [(Crates, 3), (Jars, 1)], share: 0.12,
+        wood: "wood", clay: "clay", leaf: "leaf", cloths: [("crimson", 1), ("brick_blue", 1)],
+    )),
     trim: [("masonry", 1)],
-    windows: (size: (0.25, 0.6), head: Square, glass: "soot", share: 0.5),
+    windows: (size: (0.25, 0.6), head: Square, glass: "soot", share: 0.5, lit: (ramp: "gold", share: 0.25)),
     door: (ramp: "wood-dark", knob: "brass", head: Arched, size: (0.8, 1.1)),
     towers: (share: 0.7, wide: 2, over: 0.9, roof: Flat(parapet: 0.3, crenels: true)),
 )

@@ -319,6 +319,7 @@ fn shade(stock: &Stock, place: &Place, s: &Solid, hit: &Hit, edge: bool) -> art:
         step: MIDDLE,
         lean: [0.0; 2],
         rise: 0.0,
+        glow: 0.0,
     };
     let spot = |u: f32, v: f32| Spot {
         u: u / place.step,
@@ -356,6 +357,7 @@ fn shade(stock: &Stock, place: &Place, s: &Solid, hit: &Hit, edge: bool) -> art:
                         step: MIDDLE + 2.0,
                         lean: [0.0; 2],
                         rise: 0.0,
+                        glow: 0.0,
                     };
                 } else if d < 2.0 {
                     ink = Ink {
@@ -363,6 +365,7 @@ fn shade(stock: &Stock, place: &Place, s: &Solid, hit: &Hit, edge: bool) -> art:
                         step: MIDDLE + 1.0,
                         lean: [0.0; 2],
                         rise: 0.0,
+                        glow: 0.0,
                     };
                 }
             }
@@ -383,6 +386,7 @@ fn shade(stock: &Stock, place: &Place, s: &Solid, hit: &Hit, edge: bool) -> art:
                         },
                         lean: [0.0; 2],
                         rise: 0.0,
+                        glow: 0.0,
                     };
                 } else if d < ring + 1.0 {
                     ink.step = 0.0;

@@ -1,24 +1,26 @@
 //! What a building's surfaces show: courses, beams, windows, doors, shingles.
 
 use super::form::{E, N, S, SE, SIDES, SW, W};
-use super::{Hit, House, Kind, index, pick};
+use super::{Hit, House, Kind, WindowLight, index, pick};
 use crate::bake::{FLAT, Frame, Stock, facing};
 use crate::noise::{hash, noise, unit};
 use crate::paint::{Ink, MIDDLE, Spot, look};
 use content::{Head, RoofForm, Shell};
-use core_::{Building, Dir8};
+use core_::{Building, Dir8, Point};
 
 /// What a family and a building chose where their shell leaves a choice.
 pub struct Choice {
-    walls: u16,
+    pub walls: u16,
     upper: u16,
-    roof: u16,
+    pub roof: u16,
     tower: u16,
-    trim: u16,
+    pub trim: u16,
     shutters: Option<u16>,
     boxes: Option<u16>,
     cloth: u16,
     sign: bool,
+    /// Share of its windows that are lit.
+    lit: f32,
 }
 
 impl Choice {
@@ -43,7 +45,15 @@ impl Choice {
             let some: f32 = of.iter().map(|b| b.1).sum();
             (unit(own(n), 3) < some.min(1.0)).then(|| index(pick(of, own(n))))
         };
-        let roof = index(pick(&shell.roof.materials, mostly(3)));
+        // A town has a roof of its own and a second one, and once in a while somebody wants another.
+        let mut roofs = shell.roof.materials.clone();
+        let taste = |m: &_| rank(m, b.family);
+        roofs.sort_by(|m, n| taste(n).total_cmp(&taste(m)));
+        let roof = match unit(own(3), 2) {
+            u if u < 0.04 => index(pick(&roofs, own(3))),
+            u if u < 0.3 && roofs.len() > 1 => roofs[1].0.index,
+            _ => index(roofs.first().map(|r| r.0)),
+        };
         Self {
             walls,
             roof,
@@ -65,16 +75,31 @@ impl Choice {
                 .as_ref()
                 .map_or(0, |a| index(pick(&a.cloths, own(7)))),
             sign: unit(own(8), 0) < shell.sign && b.ruin < 30,
+            // Now and then nobody is at home. The others make up for it.
+            lit: shell
+                .windows
+                .as_ref()
+                .and_then(|w| w.lit)
+                .filter(|_| b.ruin == 0 && unit(own(10), 0) > 0.2)
+                .map_or(0.0, |l| (l.share * (0.5 + unit(own(10), 1))).min(0.75)),
         }
     }
 }
 
-const fn plain(ramp: u16, step: f32) -> Ink {
+/// Where a material stands in a family's taste. It depends on nothing but the two and the weight, so shells that
+/// share materials come to the same choice.
+fn rank((m, weight): &(content::Ref<content::Material>, f32), family: u32) -> f32 {
+    let u = unit(hash(family as i32, i32::from(m.index), 0x400f), 0).max(1e-6);
+    libm::powf(u, 1.0 / weight.max(0.01))
+}
+
+pub const fn plain(ramp: u16, step: f32) -> Ink {
     Ink {
         ramp,
         step,
         lean: [0.0; 2],
         rise: 0.0,
+        glow: 0.0,
     }
 }
 
@@ -84,9 +109,35 @@ const NORTH: Frame = Frame {
     down: [0.0, 0.6, -0.8],
 };
 
+/// A [`Hit`] in numbers to reckon with.
+pub struct At {
+    pub kind: Kind,
+    pub block: u8,
+    pub x: i32,
+    pub y: i32,
+    pub z: i32,
+    pub under: i32,
+    pub edge: bool,
+}
+
+impl From<&Hit> for At {
+    fn from(h: &Hit) -> Self {
+        Self {
+            kind: h.kind,
+            block: h.block,
+            x: i32::from(h.x),
+            y: i32::from(h.y),
+            z: i32::from(h.z),
+            under: i32::from(h.under),
+            edge: h.edge,
+        }
+    }
+}
+
 impl House<'_> {
     /// The ink at a hit, how the surface lies, and the material it counts as.
     pub fn look(&self, stock: &Stock, h: &Hit) -> (Ink, Frame, u16) {
+        let h = &At::from(h);
         match h.kind {
             Kind::Wall => self.wall(stock, h),
             Kind::Roof => self.shingles(stock, h),
@@ -133,6 +184,7 @@ impl House<'_> {
                 }
                 (ink, FLAT, self.rubble())
             }
+            Kind::Thing => self.thing(stock, h),
             Kind::Rafter => (
                 plain(self.beam(), MIDDLE - if h.under > 0 { 2.0 } else { 0.0 }),
                 FLAT,
@@ -164,7 +216,7 @@ impl House<'_> {
         }
     }
 
-    fn masonry(&self, stock: &Stock, material: u16, u: f32, z: f32) -> Ink {
+    pub fn masonry(&self, stock: &Stock, material: u16, u: f32, z: f32) -> Ink {
         look(
             stock.wall_look(material),
             stock.material(material),
@@ -173,7 +225,7 @@ impl House<'_> {
         )
     }
 
-    fn wall(&self, stock: &Stock, h: &Hit) -> (Ink, Frame, u16) {
+    fn wall(&self, stock: &Stock, h: &At) -> (Ink, Frame, u16) {
         let p = self.px;
         let k = &self.blocks[h.block as usize];
         let (fx, fy, z) = (h.x as f32 + 0.5, h.y as f32 + 0.5, h.z as f32 - 0.5);
@@ -256,7 +308,7 @@ impl House<'_> {
     /// Beams between the panels of a wall.
     fn frame(
         &self,
-        h: &Hit,
+        h: &At,
         floor: u8,
         up: f32,
         (from, to): (f32, f32),
@@ -349,7 +401,7 @@ impl House<'_> {
         (bay - first).min(last - bay)
     }
 
-    fn door_at(&self, h: &Hit, bay: i32, floor: u8) -> bool {
+    fn door_at(&self, h: &At, bay: i32, floor: u8) -> bool {
         floor == 0
             && self
                 .b
@@ -378,7 +430,7 @@ impl House<'_> {
     /// Doors and windows, with all that hangs about them.
     fn opening(
         &self,
-        h: &Hit,
+        h: &At,
         tower: bool,
         floor: u8,
         up: f32,
@@ -420,7 +472,57 @@ impl House<'_> {
         if !there {
             return None;
         }
+        // One window is one, though a tower's lies between two bays.
+        let bay = if tower { -1 - i32::from(h.block) } else { bay };
         self.window(x - bay_middle, high, bay, floor, tower)
+    }
+
+    /// A number for each window.
+    fn pane(&self, bay: i32, floor: u8) -> u32 {
+        hash(bay, i32::from(floor), self.b.seed ^ 0x3b)
+    }
+
+    fn is_lit(&self, pane: u32) -> bool {
+        unit(pane, 7) < self.choice.lit
+    }
+
+    /// Lit windows of the ground floor, where nothing of the building stands before them.
+    pub fn lights(&self) -> Vec<WindowLight> {
+        let mut out = Vec::new();
+        let Some(ramp) = self.shell.windows.as_ref().and_then(|w| w.lit) else {
+            return out;
+        };
+        let p = self.px;
+        for k in self.blocks.iter().filter(|k| !k.tower) {
+            for side in [S, SE, SW].into_iter().filter(|s| k.real[*s]) {
+                let run = k.run(side);
+                for bay in (run.0 / p).floor() as i32..(run.1 / p).ceil() as i32 {
+                    if !self.has_window(bay, 0, run) || !self.is_lit(self.pane(bay, 0)) {
+                        continue;
+                    }
+                    let x = (bay as f32 + 0.5) * p;
+                    // Where the side is at this column.
+                    let y = (k.sides[side] - x * SIDES[side].0) / SIDES[side].1;
+                    let door = self.b.doors.iter().any(|(dx, dy)| {
+                        i32::from(*dx) == bay && ((f32::from(*dy) + 1.0) * p - y).abs() < 1.0
+                    });
+                    let free = self.blocks.iter().all(|o| o.nearest(x, y + 1.5).1 <= 0.0);
+                    if door || !free {
+                        continue;
+                    }
+                    out.push(WindowLight {
+                        at: Point::new(x as i32, (y + 0.3 * p) as i32),
+                        up: (0.5 * p) as i32,
+                        reach: 2.2 * p,
+                        ramp: ramp.ramp.index,
+                    });
+                }
+            }
+        }
+        // Blocks that share a wall name its windows twice.
+        out.sort_by_key(|l| (l.at.y, l.at.x));
+        out.dedup();
+        out
     }
 
     fn window(&self, x: f32, up: f32, bay: i32, floor: u8, tower: bool) -> Option<Ink> {
@@ -447,7 +549,7 @@ impl House<'_> {
                 }
             }
         };
-        let id = hash(bay, i32::from(floor), self.b.seed ^ 0x3b);
+        let id = self.pane(bay, floor);
         if self.b.ruin > 0 && arch(x, y, 0.0) {
             // Panes go first.
             return Some(plain(self.beam(), 0.0));
@@ -459,6 +561,17 @@ impl House<'_> {
             };
             if bar(x + half, 2.0 * half, nx) || bar(y, tall, ny) {
                 return Some(plain(trim, MIDDLE));
+            }
+            if let Some(l) = w.lit.filter(|_| self.is_lit(id)) {
+                // Brighter toward the lamp in the room.
+                let step = if arch(x, y + 1.5, 0.0) { 0.0 } else { -1.0 };
+                return Some(Ink {
+                    glow: 1.0,
+                    ..plain(
+                        l.ramp.index,
+                        MIDDLE - 1.0 + step + if y < tall * 0.6 { 1.0 } else { 0.0 },
+                    )
+                });
             }
             // Dark under the lintel, and a gleam across the panes.
             let gleam = (x + half + y - (0.3 + 0.3 * unit(id, 2)) * (half * 2.0 + tall)).abs();
@@ -597,7 +710,7 @@ impl House<'_> {
     }
 
     /// A board that hangs beside the first door.
-    fn sign(&self, h: &Hit, x: f32, up: f32, (from, to): (f32, f32)) -> Option<Ink> {
+    fn sign(&self, h: &At, x: f32, up: f32, (from, to): (f32, f32)) -> Option<Ink> {
         let p = self.px;
         let (dx, dy) = *self.b.doors.first()?;
         if h.y / p as i32 != i32::from(dy) {
@@ -629,7 +742,7 @@ impl House<'_> {
         hook.then(|| plain(self.beam(), 0.0))
     }
 
-    fn shingles(&self, stock: &Stock, h: &Hit) -> (Ink, Frame, u16) {
+    fn shingles(&self, stock: &Stock, h: &At) -> (Ink, Frame, u16) {
         let p = self.px;
         let k = &self.blocks[h.block as usize];
         let (fx, fy) = (h.x as f32 + 0.5, h.y as f32 + 0.5);
@@ -640,6 +753,24 @@ impl House<'_> {
         };
         let m = stock.material(material);
         if matches!(k.roof, RoofForm::Flat { .. }) {
+            let walk = self.shell.roof.top.as_ref().and_then(|t| t.walk);
+            if let Some((m, _)) = walk.filter(|_| self.walk(k, fx, fy)) {
+                let end = [(0.0, 1.0), (0.0, -1.0), (1.0, 0.0), (-1.0, 0.0)]
+                    .iter()
+                    .any(|(x, y)| !self.walk(k, fx + x, fy + y));
+                let ink = if h.under > 0 {
+                    plain(stock.wall_ramp(m.index), MIDDLE - 1.0)
+                } else if end {
+                    plain(stock.wall_ramp(m.index), MIDDLE + 2.0)
+                } else {
+                    stock.ground_ink(m.index, &self.spot(fx, fy))
+                };
+                return (
+                    ink,
+                    if h.under > 0 { facing(Dir8::S) } else { FLAT },
+                    m.index,
+                );
+            }
             let mut ink = stock.ground_ink(material, &self.spot(fx, fy));
             if h.edge && h.under > 0 {
                 ink.step -= 2.0;
@@ -711,9 +842,9 @@ impl House<'_> {
             ink.step += 1.0;
         }
         if self.b.ruin > 0
-            && [(1.5, 0.0), (-1.5, 0.0), (0.0, 1.5)]
+            && [(1, 0), (-1, 0), (0, 1)]
                 .iter()
-                .any(|(x, y)| !self.roofed(fx + x, fy + y))
+                .any(|(x, y)| !self.roofed(k.tower, h.x + x, h.y + y))
         {
             ink.step = 0.0;
         }
@@ -733,7 +864,7 @@ impl House<'_> {
         })
     }
 
-    fn parapet(&self, stock: &Stock, h: &Hit) -> (Ink, Frame, u16) {
+    fn parapet(&self, stock: &Stock, h: &At) -> (Ink, Frame, u16) {
         let ramp = stock.wall_ramp(self.choice.walls);
         if h.under == 0 || !h.edge {
             return (plain(ramp, MIDDLE + 2.0), FLAT, self.choice.walls);
@@ -747,7 +878,7 @@ impl House<'_> {
         (ink, facing(Dir8::S), self.choice.walls)
     }
 
-    fn stack(&self, stock: &Stock, h: &Hit) -> (Ink, Frame, u16) {
+    fn stack(&self, stock: &Stock, h: &At) -> (Ink, Frame, u16) {
         let m = index(self.shell.chimney.map(|c| c.0));
         let [x0, y0, x1, y1] = self.chimney.unwrap_or_default();
         let ramp = stock.wall_ramp(m);

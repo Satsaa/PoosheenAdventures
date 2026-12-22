@@ -2,9 +2,13 @@
     name: "Mudbrick house", tags: ["home", "dry"],
     walls: [("mudbrick", 3), ("badlands", 1)],
     storey: 1.2,
-    roof: (forms: [(Flat(parapet: 0.25, crenels: false), 1)], materials: [("mudbrick", 1)], overhang: 0),
+    roof: (forms: [(Flat(parapet: 0.25, crenels: false), 1)], materials: [("mudbrick", 1)], overhang: 0, top: (
+        ways: [(StairHead, 2), (Trapdoor, 1)],
+        things: [(Canopy, 2), (Rug, 2), (Jars, 3), (Crates, 1), (Planter, 1)], share: 0.3,
+        wood: "wood", clay: "clay", leaf: "leaf", cloths: [("crimson", 1), ("gold", 1), ("mint", 1), ("brick_blue", 1)],
+    )),
     trim: [("wood", 2), ("brick_blue", 1)],
-    windows: (size: (0.36, 0.44), head: Arched, glass: "soot", share: 0.6),
+    windows: (size: (0.36, 0.44), head: Arched, glass: "soot", share: 0.6, lit: (ramp: "gold", share: 0.5)),
     door: (ramp: "brick_blue", knob: "brass", head: Arched),
     awning: (cloths: [("crimson", 1), ("gold", 1), ("mint", 1)], likely: 0.6, wide: 2),
 )

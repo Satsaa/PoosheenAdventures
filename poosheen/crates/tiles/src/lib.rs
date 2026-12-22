@@ -24,6 +24,7 @@ mod tests;
 
 pub use bake::Piece;
 pub use key::{Instance, Key, Layer};
+pub use shell::{Plan, WindowLight};
 pub use span::{Strip, height as span_height};
 
 use around::Around;
@@ -174,6 +175,7 @@ impl Tileset {
             order: l.order,
             level: l.level,
             frames: self.stock.frames(&l.key),
+            ahead: self.stock.ahead(&l.key, l.at),
         }
     }
 
@@ -196,6 +198,20 @@ impl Tileset {
     /// The pixels of any key, laid or not.
     pub fn picture(&self, key: &Key) -> Piece {
         self.stock.bake(key)
+    }
+
+    /// A row of a strip of a building that need not be laid, as [`Key::Shell`] names it. Nothing more is
+    /// made for it than that and what its strip is seen of.
+    pub fn building(&self, plan: &Plan, row: u8, part: u8) -> Option<art::Bitmap> {
+        plan.picture(&self.stock, row, part)
+    }
+
+    /// The lit windows of a building's ground floor that light the ground before them.
+    pub fn window_lights(&self, b: &Building) -> Vec<WindowLight> {
+        if usize::from(b.shell) >= self.stock.shells.len() {
+            return Vec::new();
+        }
+        shell::lights(&self.stock, b)
     }
 
     pub fn piece(&self, i: u32) -> Option<&Piece> {
