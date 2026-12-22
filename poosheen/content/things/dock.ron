@@ -1,5 +1,6 @@
 (
     name: "Dock",
+    about: "The planks give a little. They always have.",
     tags: ["dock"],
     stands: Across,
     span: "dock",

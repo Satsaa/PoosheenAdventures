@@ -1,5 +1,6 @@
 (
     name: "The smith",
+    about: "Sharpens, mends, and does not ask what for.",
     tags: ["writing", "trade"],
     models: [("sign-sword", 1)],
     solid: true,

@@ -1071,7 +1071,7 @@ impl Renderer {
             .map(|d| {
                 let (w, h, shape) = match d.shape {
                     DotShape::Row(n) => (n, 1, 0),
-                    DotShape::Puff(side) => (side, side.saturating_add(side / 3), 5),
+                    DotShape::Fleck(side) => (side, side, 5),
                     DotShape::Spark => (3, 3, 1),
                     DotShape::Beam(half, high) => (half * 2 + 1, high, 4),
                     DotShape::Streak(h, lean) => {

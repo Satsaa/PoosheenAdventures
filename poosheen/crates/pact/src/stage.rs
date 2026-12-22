@@ -20,8 +20,26 @@ pub trait Stage: Send + Sync {
     fn on(&self, area: u32, at: Point, t: Time) -> Vec<usize>;
     /// When and where an event next comes after a time: here if it does so soon, else wherever.
     fn next(&self, event: usize, area: u32, at: Point, t: Time) -> Option<(Time, u32, Point)>;
+    /// What is known of one of those an act named, if it is somebody with a life of their own.
+    fn person(&self, _actor: u64, _t: Time) -> Option<Person> {
+        None
+    }
     /// The day in words: "day 12 of spring, full moon".
     fn date(&self, t: Time) -> String;
+}
+
+/// Somebody as others would tell of them.
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub struct Person {
+    pub name: String,
+    /// "Baker".
+    pub calling: String,
+    pub about: String,
+    /// What they do just now, and where.
+    pub does: String,
+    pub at: String,
+    /// What they would say, first what matters most.
+    pub says: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

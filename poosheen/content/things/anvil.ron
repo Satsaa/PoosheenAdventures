@@ -1,5 +1,6 @@
 (
     name: "Anvil",
+    about: "It has been hit every day of its life and never once complained.",
     tags: ["furniture", "craft", "forge"],
     models: [("anvil", 1)],
     solid: true,

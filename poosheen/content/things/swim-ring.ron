@@ -1,5 +1,6 @@
 (
     name: "Swim ring",
+    about: "Not dignified. It floats.",
     tags: ["water"],
     models: [("swim-ring", 1)],
     item: (grants: ["float"], worn: "body"),

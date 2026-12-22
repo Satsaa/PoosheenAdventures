@@ -1,5 +1,6 @@
 (
     name: "Crystal cluster",
+    about: "It hums when it thinks it is alone.",
     tags: ["crystal", "cave"],
     models: [("crystal-cluster", 1)],
     solid: true,

@@ -1,5 +1,6 @@
 (
     name: "Log bridge",
+    about: "The tree fell the right way. That does not happen often.",
     tags: ["bridge"],
     stands: Across,
     span: "log_bridge",

@@ -1,5 +1,6 @@
 (
     name: "Cracked rock",
+    about: "There is a draft in the crack. A good bang would open it.",
     tags: ["stone"],
     models: [("rock", 1)],
     solid: true,

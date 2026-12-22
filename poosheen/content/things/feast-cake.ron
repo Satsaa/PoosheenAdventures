@@ -1,5 +1,6 @@
 (
     name: "Feast cake",
+    about: "Made for more guests than came.",
     tags: ["food"],
     models: [("feast-cake", 1)],
     item: (grants: ["heavy-body"], uses: Refills),

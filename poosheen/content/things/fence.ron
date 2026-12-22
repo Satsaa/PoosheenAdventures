@@ -1,5 +1,6 @@
 (
     name: "Fence",
+    about: "It keeps the field in.",
     tags: ["fence"],
     models: [("fence", 1)],
     solid: true,

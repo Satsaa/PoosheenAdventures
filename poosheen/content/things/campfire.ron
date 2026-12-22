@@ -1,5 +1,6 @@
 (
     name: "Campfire",
+    about: "Somebody was here a moment ago, or is about to be.",
     tags: ["lamp", "camp"],
     models: [("campfire", 1)],
     solid: true,

@@ -1,5 +1,6 @@
 (
     name: "Village tree",
+    about: "Older than the village, which grew up around it.",
     tags: ["plant", "tree", "town"],
     models: [("great-tree", 1)],
     size: (2, 2),

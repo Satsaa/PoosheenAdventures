@@ -1,5 +1,6 @@
 (
     name: "Bench",
+    about: "Two can sit here without having to talk.",
     tags: ["furniture"],
     models: [("bench", 1)],
     solid: true,

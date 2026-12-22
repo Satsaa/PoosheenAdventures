@@ -1,5 +1,6 @@
 (
     name: "Heart",
+    about: "Still warm. It mends what hurts.",
     tags: ["healing"],
     models: [("heart", 1)],
     item: (uses: Refills),

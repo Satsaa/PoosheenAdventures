@@ -1,5 +1,6 @@
 (
     name: "Street lamp",
+    about: "Lit every evening. Nobody has met the one who does it.",
     tags: ["lamp", "town"],
     models: [("street-lamp", 1)],
     solid: true,

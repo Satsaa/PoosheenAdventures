@@ -1,5 +1,6 @@
 (
     name: "Bed",
+    about: "Warm on one side.",
     tags: ["furniture"],
     models: [("bed", 1)],
     size: (1, 2),

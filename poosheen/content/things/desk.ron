@@ -1,5 +1,6 @@
 (
     name: "Desk",
+    about: "Letters begun, and none finished.",
     tags: ["furniture", "study"],
     models: [("desk", 1)],
     solid: true,

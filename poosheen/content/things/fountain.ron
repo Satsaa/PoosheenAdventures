@@ -1,5 +1,6 @@
 (
     name: "Fountain",
+    about: "The coins at the bottom are wishes. Leave them.",
     tags: ["town", "water"],
     models: [("fountain", 1)],
     size: (3, 3),

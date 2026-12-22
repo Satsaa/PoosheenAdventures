@@ -1,5 +1,6 @@
 (
     name: "Bramble",
+    about: "It lets you in. That is the trouble with it.",
     tags: ["plant"],
     models: [("bramble", 1)],
     solid: true,

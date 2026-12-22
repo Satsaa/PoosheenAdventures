@@ -1,5 +1,6 @@
 (
     name: "Cabbage",
+    about: "It has more layers than most people.",
     tags: ["crop", "plant", "cuttable"],
     models: [("cabbage", 1)],
 )

@@ -1,5 +1,6 @@
 (
     name: "Driftwood",
+    about: "It has been further than you.",
     tags: ["beach"],
     models: [("driftwood", 1)],
     solid: true,

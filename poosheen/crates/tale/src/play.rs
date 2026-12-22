@@ -10,7 +10,7 @@ use content::tale::{Change, Phase, SEASON, Season};
 use content::{Content, Mood, Ref, Role};
 use core_::wire::read;
 use core_::{Dir8, Placed, Point, Rng, Tile, World};
-use pact::stage::{Act, Actor, Event, Stage, Time, Walk};
+use pact::stage::{Act, Actor, Event, Person, Stage, Time, Walk};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -521,6 +521,37 @@ impl Stage for Play {
             .filter(|e| *e > t)
             .fold(f64::MAX, f64::min);
         out
+    }
+
+    fn person(&self, actor: u64, t: Time) -> Option<Person> {
+        let i = u32::try_from(actor ^ 1 << 32).ok()?;
+        let p = self.tale.people.get(i as usize)?;
+        let c = self.tale.content;
+        let all = self.days(t);
+        let w = self.tale.moment(&all, &self.story).whereabouts(i, t);
+        let about = match (p.trade, p.figure) {
+            (_, Some(f)) => &c.figures[f].about,
+            (Some(t), _) => &c.trades[t].about,
+            _ => "",
+        };
+        let calling = self.tale.calling(i);
+        let mut letters = calling.chars();
+        Some(Person {
+            name: p.full(),
+            calling: letters
+                .next()
+                .map_or_else(String::new, |l| l.to_uppercase().chain(letters).collect()),
+            about: about.into(),
+            does: if w.asleep { "sleeps".into() } else { w.does },
+            at: self.tale.facts.name(c, w.place).into(),
+            says: self
+                .tale
+                .says(i, t, &self.story)
+                .into_iter()
+                .take(2)
+                .map(|s| s.text)
+                .collect(),
+        })
     }
 
     fn moods(&self, area: u32, at: Point, t: Time) -> Vec<(Ref<Mood>, f32)> {

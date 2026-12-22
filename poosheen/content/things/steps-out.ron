@@ -1,5 +1,6 @@
 (
     name: "Steps",
+    about: "Fresh air, at last.",
     tags: ["steps-out", "stone"],
     models: [("steps-out", 1)],
 )

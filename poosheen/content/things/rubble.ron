@@ -1,5 +1,6 @@
 (
     name: "Rubble",
+    about: "It used to be the ceiling.",
     tags: ["ruin", "stone", "cave"],
     models: [("rubble", 1)],
     solid: true,

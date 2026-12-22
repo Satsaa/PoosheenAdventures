@@ -1,5 +1,6 @@
 (
     name: "Hook post",
+    about: "The ring at its top is worn by something that swung here often.",
     tags: ["hookable", "wood"],
     models: [("hook-post", 1)],
     solid: true,

@@ -1,2 +1,2 @@
-(name: "Smoke", from: Flames(0.15), many: 7, life: 3.4, starts: (1.2, 1.5), spread: 0.1, moves: (0.35, 0, 0.8), varies: 0.5, strays: (0.2, 0.5), shape: Lick(16, 40),
+(name: "Smoke", from: Flames(0.15), many: 46, life: 3.4, starts: (1.2, 1.5), spread: 0.22, moves: (0.35, 0, 0.8), varies: 0.5, strays: (0.2, 0.5), shape: Fleck(1, 2),
  colors: [0x583848, 0x382840, 0x281c34], glows: 0.3)

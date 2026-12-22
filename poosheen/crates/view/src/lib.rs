@@ -4,6 +4,7 @@
 //! - [`Scene`] turns an area into frames, with the looks of an [`Art`].
 //! - [`Viewer`] is camera, clock and choices; a window, a page or [`offscreen`] shows what it draws.
 
+pub mod about;
 pub mod app;
 mod atlas;
 mod away;

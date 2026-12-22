@@ -1,5 +1,6 @@
 (
     name: "Coin",
+    about: "Worn so smooth that nobody remembers whose face it was.",
     tags: ["money", "treasure"],
     models: [("coin", 1)],
     item: (uses: Refills),

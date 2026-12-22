@@ -1,5 +1,6 @@
 (
     name: "Stairs down",
+    about: "The steps are worn in the middle, mostly downward.",
     tags: ["stairs-down", "stone"],
     models: [("stairs-down", 1)],
     stands: Wall,

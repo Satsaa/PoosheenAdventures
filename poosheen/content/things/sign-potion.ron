@@ -1,5 +1,6 @@
 (
     name: "The healer",
+    about: "It tastes the way it smells. It works anyway.",
     tags: ["writing", "trade"],
     models: [("sign-potion", 1)],
     solid: true,

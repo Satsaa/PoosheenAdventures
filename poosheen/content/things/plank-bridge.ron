@@ -1,5 +1,6 @@
 (
     name: "Plank bridge",
+    about: "It creaks in the middle, where one would rather it did not.",
     tags: ["bridge"],
     stands: Across,
     span: "plank_bridge",

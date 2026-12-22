@@ -1,5 +1,6 @@
 (
     name: "Glow mushroom",
+    about: "It shines for somebody. Not for you.",
     tags: ["cave", "plant", "glow"],
     models: [("glow-mushroom", 1)],
     solid: true,

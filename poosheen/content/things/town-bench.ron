@@ -1,5 +1,6 @@
 (
     name: "Bench",
+    about: "The best seat for knowing everything.",
     tags: ["town"],
     models: [("town-bench", 1)],
     size: (2, 1),

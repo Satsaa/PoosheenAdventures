@@ -546,8 +546,14 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
                 step = max(step + 1.0, 0.0);
             }
             if shine > 0.1 && gleam > 0.86 + 0.11 * polish {
-                step += 1.0 + floor(shine * 2.0 + 0.5);
-                shines = in_ramp(6.0, ramp) * shine * 0.5;
+                if thing {
+                    step += 1.0 + floor(shine * 2.0 + 0.5);
+                    shines = in_ramp(6.0, ramp) * shine * 0.5;
+                } else if speck(world) < (gleam - 0.8) * 1.6 {
+                    // A polished floor glints in loose pixels, never as one bright patch.
+                    step += 1.0;
+                    shines = in_ramp(5.0, ramp) * shine * 0.15;
+                }
             }
             color = in_ramp(own + step, ramp);
             if shaded && !rim {

@@ -1,2 +1,2 @@
-(name: "Falling light", from: Air, many: 0.05, life: 7, starts: (4, 8), moves: (0.15, 0, -0.35), varies: 0.6, strays: (0.6, 0.12), shape: Streak(6),
+(name: "Falling light", from: Air, many: 0.09, life: 7, starts: (4, 8), moves: (0.15, 0, -0.35), varies: 0.6, strays: (0.6, 0.12), shape: Streak(4),
  colors: [0x50ffb0, 0x60d0ff, 0xb080ff], glows: 1, place: Sky, brought: true)

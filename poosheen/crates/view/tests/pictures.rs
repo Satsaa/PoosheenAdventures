@@ -705,3 +705,38 @@ fn a_click_on_a_door_leads_through_it_and_back() {
         assert_eq!(v.areas().1, 0, "back from {:?}", l.to);
     }
 }
+
+/// Whatever is seen can be pointed at, and everything has a name to be told.
+#[test]
+fn what_is_clicked_is_told_of() {
+    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut off = Offscreen::new().expect("something to draw with");
+    let size = (640, 480);
+    let mut v = viewer(12.0, Zoom::Near(1), size);
+    look(&mut off, &mut v);
+    let mut names = std::collections::BTreeSet::new();
+    for y in (8..size.1).step_by(48) {
+        for x in (8..size.0).step_by(48) {
+            let at = (f64::from(x), f64::from(y));
+            v.point(Some(at));
+            look(&mut off, &mut v);
+            let Some(card) = v.pointed().cloned() else {
+                continue;
+            };
+            assert!(!card.name.is_empty(), "nameless at {at:?}");
+            if names.insert(card.name.clone()) && card.kind != "Way" {
+                let area = v.areas().1;
+                v.click(at.0, at.1);
+                look(&mut off, &mut v);
+                if v.areas().1 == area {
+                    assert_eq!(v.picked().map(|c| &c.name), Some(&card.name), "at {at:?}");
+                    v.unpick();
+                } else {
+                    v.back();
+                    look(&mut off, &mut v);
+                }
+            }
+        }
+    }
+    assert!(names.len() > 4, "only {names:?} can be pointed at");
+}

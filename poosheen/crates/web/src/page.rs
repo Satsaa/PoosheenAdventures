@@ -3,6 +3,7 @@
 use crate::wire::{self, Job, Made};
 use content::Content;
 use js_sys::{Array, Uint8Array};
+use pa_view::about::Card;
 use pa_view::app::{self, Host};
 use pa_view::{
     Asked, Clip, Fetch, Found, Lettering, Maker, Oven, Settings, Side, Sort, Strip, StripId,
@@ -83,6 +84,9 @@ struct State<'a> {
     /// Marks on the map: which, where in the window, and on which side its name is, if there is room.
     signs: Vec<(usize, i32, i32, &'a str)>,
     here: Option<(i32, i32)>,
+    /// What is pointed at, and what was picked.
+    pointed: Option<(&'a str, &'a str)>,
+    picked: Option<&'a Card>,
 }
 
 /// A worker at work, and the ears that must live as long as it does.
@@ -416,6 +420,8 @@ fn grant(v: &mut Viewer, what: &str, value: &str) {
             }
         }
         "back" => v.back(),
+        "unpick" => v.unpick(),
+        "follow-picked" => v.follow_picked(),
         "map" => v.flip_map(),
         "land" => {
             if let Ok(i) = value.parse() {
@@ -553,6 +559,8 @@ impl Host for Page {
                 })
                 .collect(),
             here: v.was_here().map(|(x, y)| (x as i32, y as i32)),
+            pointed: v.pointed().map(|c| (c.name.as_str(), c.kind.as_str())),
+            picked: v.picked(),
         };
         let text = serde_json::to_string(&state).unwrap_or_default();
         SHARED.with_borrow_mut(|s| s.state = text);

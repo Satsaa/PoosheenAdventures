@@ -1,5 +1,6 @@
 (
     name: "Hedge",
+    about: "Clipped straight by somebody who worries.",
     tags: ["plant", "fence"],
     models: [("hedge", 1)],
     solid: true,

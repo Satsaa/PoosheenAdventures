@@ -1,5 +1,6 @@
 (
     name: "Snow pine",
+    about: "It bends under the snow, and waits.",
     tags: ["plant", "tree"],
     models: [("snow-pine", 2), ("gaunt-snow-pine", 4), ("bowed-snow-pine", 3)],
     solid: true,

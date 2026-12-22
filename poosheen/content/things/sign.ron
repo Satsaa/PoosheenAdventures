@@ -1,5 +1,6 @@
 (
     name: "Sign",
+    about: "Somebody had something to say here.",
     tags: ["writing"],
     models: [("sign", 1)],
     solid: true,

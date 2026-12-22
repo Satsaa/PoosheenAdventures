@@ -1,5 +1,6 @@
 (
     name: "Fire rod",
+    about: "One end is always warm. Hold the other one.",
     tags: ["fire"],
     models: [("fire-rod", 1)],
     item: (grants: ["burn"], worn: "hand"),

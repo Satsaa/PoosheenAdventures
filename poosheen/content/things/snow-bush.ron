@@ -1,5 +1,6 @@
 (
     name: "Snow bush",
+    about: "Shake it, and it has its revenge.",
     tags: ["plant", "cuttable"],
     models: [("snow-bush", 2), ("snow-thorn", 3)],
     solid: true,

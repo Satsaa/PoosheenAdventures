@@ -1,5 +1,6 @@
 (
     name: "Root",
+    about: "It goes down further than the tree goes up.",
     tags: ["cave", "plant", "wooded"],
     models: [("root", 1)],
     solid: true,

@@ -1,5 +1,6 @@
 (
     name: "Well",
+    about: "It answers, but a moment too late.",
     tags: ["town"],
     models: [("well", 1)],
     solid: true,

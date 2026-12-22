@@ -1,5 +1,6 @@
 (
     name: "The fishmonger",
+    about: "Caught this morning. Some morning.",
     tags: ["writing", "trade"],
     models: [("sign-fish", 1)],
     solid: true,

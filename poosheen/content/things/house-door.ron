@@ -1,5 +1,6 @@
 (
     name: "House door",
+    about: "A scratch at the height of a paw, and a mat.",
     tags: ["house", "door"],
     models: [("house-door", 1)],
     stands: Wall,

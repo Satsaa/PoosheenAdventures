@@ -1,5 +1,6 @@
 (
     name: "Barrel",
+    about: "Full, by the sound of it.",
     tags: ["container"],
     models: [("barrel", 1)],
     solid: true,

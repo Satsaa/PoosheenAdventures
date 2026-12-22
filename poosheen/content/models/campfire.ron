@@ -28,8 +28,8 @@
         (skin: 0, shape: Limb(to: (-0.325466, 0.153857, -0.08), from_r: 0.065, to_r: 0.065), at: (0.0904072, -0.042738, 0.18)),
         (skin: 0, shape: Limb(to: (-0.261336, -0.247596, -0.08), from_r: 0.065, to_r: 0.065), at: (0.0725932, 0.0687766, 0.18)),
         (skin: 0, shape: Limb(to: (0.228489, -0.278195, -0.08), from_r: 0.065, to_r: 0.065), at: (-0.0634693, 0.0772764, 0.18)),
-        (bone: "fire", skin: 2, shape: Egg((0.115, 0.1, 0.12)), at: (0, 0, 0.08)),
-        (bone: "lick", skin: 2, shape: Limb(to: (0, 0, 0.2), from_r: 0.085, to_r: 0.012), join: Soft(0.05)),
+        (bone: "fire", skin: 2, shape: Egg((0.21, 0.16, 0.12)), at: (0, 0, 0.08)),
+        (bone: "lick", skin: 2, shape: Limb(to: (0, 0, 0.2), from_r: 0.13, to_r: 0.012), join: Soft(0.05)),
         (bone: "side", skin: 2, shape: Limb(to: (0.02, 0, 0.13), from_r: 0.05, to_r: 0.01), join: Soft(0.04)),
     ],
     clips: {

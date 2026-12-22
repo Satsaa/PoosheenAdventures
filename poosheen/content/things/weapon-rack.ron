@@ -1,5 +1,6 @@
 (
     name: "Weapon rack",
+    about: "One place in it is empty.",
     tags: ["furniture", "arms"],
     models: [("weapon-rack", 1)],
     solid: true,

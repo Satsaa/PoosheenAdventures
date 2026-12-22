@@ -1,5 +1,6 @@
 (
     name: "Shelf",
+    about: "Dusty, but for one spot.",
     tags: ["furniture"],
     models: [("shelf", 1)],
     solid: true,

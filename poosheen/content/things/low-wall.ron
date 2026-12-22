@@ -1,5 +1,6 @@
 (
     name: "Low wall",
+    about: "High enough to lean on and low enough to regret.",
     tags: ["fence"],
     models: [("low-wall", 1)],
     solid: true,

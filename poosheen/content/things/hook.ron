@@ -1,5 +1,6 @@
 (
     name: "Hook",
+    about: "Finds hold on the far side and takes you along.",
     models: [("hook", 1)],
     item: (grants: ["grapple"], worn: "hand"),
 )

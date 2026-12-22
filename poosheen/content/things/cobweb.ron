@@ -1,5 +1,6 @@
 (
     name: "Cobweb",
+    about: "Old, dusty, and not quite empty.",
     tags: ["ruin", "cave"],
     models: [("cobweb", 1)],
 )

@@ -1,5 +1,6 @@
 (
     name: "Window",
+    about: "The curtain has just moved.",
     tags: ["house"],
     models: [("window", 1)],
     stands: Wall,

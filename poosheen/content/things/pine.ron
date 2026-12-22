@@ -1,5 +1,6 @@
 (
     name: "Pine",
+    about: "It drops its needles on everyone alike.",
     tags: ["plant", "tree"],
     models: [("pine", 2), ("gaunt-pine", 4), ("bowed-pine", 3)],
     solid: true,

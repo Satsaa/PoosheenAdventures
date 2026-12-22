@@ -1,5 +1,6 @@
 (
     name: "Shovel",
+    about: "Turns soft ground over. What lies in it did not ask for that.",
     models: [("shovel", 1)],
     item: (grants: ["dig"], worn: "hand"),
 )

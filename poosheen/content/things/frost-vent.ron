@@ -1,5 +1,6 @@
 (
     name: "Frost vent",
+    about: "What breathes out here has never been warm.",
     tags: ["cold", "frost"],
     models: [("frost-vent", 1)],
     solid: true,

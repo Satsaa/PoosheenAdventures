@@ -1,5 +1,6 @@
 (
     name: "Steam vent",
+    about: "It holds its breath, and then it does not.",
     tags: ["hot", "steam"],
     models: [("steam-vent", 1)],
     solid: true,

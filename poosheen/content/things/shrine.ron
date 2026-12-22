@@ -1,5 +1,6 @@
 (
     name: "Wayside shrine",
+    about: "Travelers leave a little light here and take a little luck.",
     tags: ["holy", "road", "lamp"],
     models: [("shrine", 1)],
     solid: true,

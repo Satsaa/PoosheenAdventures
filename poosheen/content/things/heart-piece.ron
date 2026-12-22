@@ -1,5 +1,6 @@
 (
     name: "Heart piece",
+    about: "Alone it does little. With others it beats.",
     tags: ["treasure", "heart"],
     models: [("heart", 1)],
     item: (),

@@ -1,5 +1,6 @@
 (
     name: "Sinkhole",
+    about: "A stone dropped into it makes no sound.",
     tags: ["way-down", "stone"],
     models: [("sinkhole", 1)],
 )

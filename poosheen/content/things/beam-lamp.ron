@@ -1,5 +1,6 @@
 (
     name: "Beam lamp",
+    about: "Throws one straight line of light. Mirrors can bend it.",
     tags: ["light"],
     models: [("beam-lamp", 1)],
     beam: Some("light-beam"),

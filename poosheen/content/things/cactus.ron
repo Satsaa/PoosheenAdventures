@@ -1,5 +1,6 @@
 (
     name: "Cactus",
+    about: "Keeps its water and its distance.",
     tags: ["plant"],
     models: [("cactus", 1)],
     solid: true,

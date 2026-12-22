@@ -1,5 +1,6 @@
 (
     name: "Stairs up",
+    about: "There is a little light at the top.",
     tags: ["stairs-up", "stone"],
     models: [("stairs-up", 1)],
     stands: Wall,

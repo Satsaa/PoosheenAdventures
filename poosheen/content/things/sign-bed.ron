@@ -1,5 +1,6 @@
 (
     name: "The inn",
+    about: "Beds, soup, and no questions.",
     tags: ["writing", "trade"],
     models: [("sign-bed", 1)],
     solid: true,

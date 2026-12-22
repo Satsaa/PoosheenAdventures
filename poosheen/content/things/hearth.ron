@@ -1,5 +1,6 @@
 (
     name: "Hearth",
+    about: "The whole house leans toward it.",
     tags: ["furniture", "warm"],
     models: [("hearth", 1)],
     solid: true,

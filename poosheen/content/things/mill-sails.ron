@@ -1,5 +1,6 @@
 (
     name: "Mill sails",
+    about: "They turn even when there is no wind, only slower.",
     tags: ["mill"],
     models: [("mill-sails", 1)],
     stands: Wall,

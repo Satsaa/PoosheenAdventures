@@ -1,5 +1,6 @@
 (
     name: "Flowers",
+    about: "They still turn toward the sun, out of habit.",
     tags: ["plant"],
     models: [("flowers", 1)],
     habitat: Some((never: ["cold", "sand", "dry"])),

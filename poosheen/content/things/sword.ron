@@ -1,5 +1,6 @@
 (
     name: "Sword",
+    about: "It is not a large sword. It does not have to be.",
     models: [("sword", 1)],
     item: (grants: ["cut"], worn: "hand"),
 )

@@ -1,5 +1,6 @@
 (
     name: "Hatch",
+    about: "It leads down. They always do.",
     tags: ["hatch", "wood"],
     models: [("hatch", 1)],
 )

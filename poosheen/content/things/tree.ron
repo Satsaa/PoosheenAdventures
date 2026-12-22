@@ -1,5 +1,6 @@
 (
     name: "Tree",
+    about: "The bark has grown around something.",
     tags: ["plant", "tree"],
     models: [("tree", 1)],
     solid: true,

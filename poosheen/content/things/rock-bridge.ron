@@ -1,5 +1,6 @@
 (
     name: "Rock bridge",
+    about: "Nobody built it. The rest of the rock simply left.",
     tags: ["bridge"],
     stands: Across,
     span: "rock_bridge",

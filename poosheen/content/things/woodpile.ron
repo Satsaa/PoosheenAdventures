@@ -1,5 +1,6 @@
 (
     name: "Woodpile",
+    about: "Enough for one winter, if it is a short one.",
     tags: ["wood"],
     models: [("woodpile", 1)],
     solid: true,

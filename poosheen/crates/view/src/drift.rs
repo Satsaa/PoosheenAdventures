@@ -86,7 +86,7 @@ pub fn drift(
             z: b.from.z,
             up: b.from.up,
             color: [r, g, blue],
-            cover: 0.85,
+            cover: 0.6,
             glow: 1.0,
             emits: 0.6,
             shape: DotShape::Beam(
@@ -130,7 +130,8 @@ pub fn drift(
                 };
                 // By what burns alone, as it may walk about.
                 let rng = root.nth(b.from.seed);
-                let share = (b.half * 4.0 / px).clamp(0.3, 3.0);
+                // By the room it fills, as its particles are small however great it is.
+                let share = (b.half * 2.0 / px).powi(2).clamp(0.05, 4.0);
                 let many = (kind.many * share).ceil() as u64;
                 let first = out.len();
                 let mut ages = Vec::new();
@@ -289,9 +290,9 @@ impl Particles<'_> {
             Shape::Spark => DotShape::Spark,
             Shape::Streak(n) => DotShape::Streak(n, (speed[0] / px.max(1.0) * px * 0.9) as i8),
             // Turned over about three times a second.
-            Shape::Flake | Shape::Leaf => {
+            Shape::Flake => {
                 let turn = libm::floor(self.now.seconds * 3.0 + f64::from(phase) * 7.0) as i64 & 3;
-                let by = if k.shape == Shape::Leaf { 3 } else { 2 };
+                let by = 2;
                 [
                     DotShape::Row(by),
                     DotShape::Streak(by, by as i8),
@@ -299,12 +300,10 @@ impl Particles<'_> {
                     DotShape::Streak(by, -(by as i8)),
                 ][turn as usize]
             }
-            Shape::Gust(n) => DotShape::Row(n),
-            Shape::Lick(from, to) => {
+            Shape::Fleck(from, to) => {
                 let (from, to) = (f32::from(from), f32::from(to));
-                let side = (from + (to - from) * age) * 0.01 * px;
-                let side = side.round().clamp(1.0, 32.0) as u8;
-                DotShape::Puff(side)
+                let side = from + (to - from) * age + phase - 0.5;
+                DotShape::Fleck(side.round().clamp(1.0, f32::from(Shape::MOST)) as u8)
             }
         };
         let mut rise = rise;
@@ -314,7 +313,7 @@ impl Particles<'_> {
             if !matches!(k.shape, Shape::Streak(_)) || since > 0.1 {
                 return;
             }
-            shape = DotShape::Row(if since > 0.05 { 3 } else { 1 });
+            shape = DotShape::Row(if since > 0.05 { 2 } else { 1 });
             rise = 0.0;
         }
         let up = rise as i32;
@@ -328,7 +327,19 @@ impl Particles<'_> {
         if k.blinks > 0.0 && round(f64::from(k.blinks), phase * 5.3) < 0.1 {
             return;
         }
-        let pick = |n: usize| ((age * n as f32) as usize).min(n - 1);
+        // What is made of many is not all of one color at one height, and a flame is cooler toward its sides.
+        let ahead = if matches!(k.shape, Shape::Fleck(..)) {
+            let side = off.0.abs() / (k.spread * px).max(1.0);
+            (phase - 0.5) * 0.3
+                + if self.colors.is_some() {
+                    side * 0.35 - 0.08
+                } else {
+                    0.0
+                }
+        } else {
+            0.0
+        };
+        let pick = |n: usize| (((age + ahead).max(0.0) * n as f32) as usize).min(n - 1);
         let l = self.now.light;
         let color = match self.colors {
             Some(ramp) => {
@@ -354,7 +365,6 @@ impl Particles<'_> {
             cover: cover
                 * match k.shape {
                     Shape::Streak(_) => 0.55,
-                    Shape::Gust(_) => 0.45,
                     _ => 0.95,
                 },
             glow: if k.shape == Shape::Spark { 0.8 } else { 0.0 },

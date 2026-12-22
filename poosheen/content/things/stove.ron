@@ -1,5 +1,6 @@
 (
     name: "Stove",
+    about: "Something has been simmering in there since yesterday.",
     tags: ["furniture"],
     models: [("stove", 1)],
     solid: true,

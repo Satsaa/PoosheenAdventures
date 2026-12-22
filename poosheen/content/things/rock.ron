@@ -1,5 +1,6 @@
 (
     name: "Rock",
+    about: "It was here first.",
     tags: ["rock"],
     models: [("rock", 1)],
     solid: true,

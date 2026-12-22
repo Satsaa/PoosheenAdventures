@@ -1,5 +1,6 @@
 (
     name: "Boss key",
+    about: "Heavier than a key should be.",
     tags: ["boss-key"],
     models: [("boss-key", 1)],
     item: (uses: Once),

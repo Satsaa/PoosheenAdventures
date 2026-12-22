@@ -5,7 +5,7 @@ const canvas = $("world");
 
 const wish = (what, value = "") => act(what, String(value));
 
-for (const id of ["lamps", "shadows", "particles", "playing", "follow", "density", "back", "stop", "map"]) {
+for (const id of ["lamps", "shadows", "particles", "playing", "follow", "density", "back", "stop", "map", "unpick", "follow-picked"]) {
   $(id).onclick = () => {
     if (id === "shadows") eased = true;
     wish(id);
@@ -189,6 +189,50 @@ function ease(now, shadows) {
   if (shadows) wish("shadows");
 }
 
+// The name of what is pointed at goes with the pointer, and what was picked has a card.
+const tip = $("tip");
+let pointer = [0, 0];
+const placeTip = () => {
+  const [x, y] = pointer;
+  const left = Math.min(x + 14, innerWidth - tip.offsetWidth - 8);
+  const top = y + 20 + tip.offsetHeight > innerHeight ? y - tip.offsetHeight - 10 : y + 20;
+  tip.style.translate = `${Math.max(left, 8)}px ${top}px`;
+};
+canvas.addEventListener("pointermove", (e) => {
+  pointer = [e.clientX, e.clientY];
+  if (!tip.hidden) placeTip();
+});
+function drawCard(s) {
+  tip.hidden = !s.pointed;
+  canvas.style.cursor = s.pointed ? "pointer" : "";
+  if (s.pointed) {
+    [tip.children[0].textContent, tip.children[1].textContent] = s.pointed;
+    placeTip();
+  }
+  const card = $("card");
+  const c = s.picked;
+  card.hidden = !c;
+  if (!c) return;
+  card.querySelector("h2").textContent = c.name;
+  card.querySelector("small").textContent = c.kind;
+  card.querySelector("p").textContent = c.about;
+  $("follow-picked").hidden = !c.roams;
+  press("follow-picked", s.following);
+  list(card.querySelector("dl"), c.facts, ([what, that]) => {
+    const row = document.createElement("div");
+    const [dt, dd] = ["dt", "dd"].map((n) => document.createElement(n));
+    dt.textContent = what;
+    dd.textContent = that;
+    row.append(dt, dd);
+    return row;
+  });
+  list(card.querySelector("ul"), c.says, (text) => {
+    const li = document.createElement("li");
+    li.textContent = `“${text}”`;
+    return li;
+  });
+}
+
 let last = "";
 function show(now) {
   requestAnimationFrame(show);
@@ -220,6 +264,7 @@ function show(now) {
   if (document.activeElement !== $("seed")) $("seed").value = s.seed;
   covering(s);
   drawMaking(s);
+  drawCard(s);
   if (s.made !== made) {
     made = s.made;
     known = JSON.parse(places() || "null") ?? known;

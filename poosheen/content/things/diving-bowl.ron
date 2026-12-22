@@ -1,5 +1,6 @@
 (
     name: "Diving bowl",
+    about: "Worn upside down on the head. The air in it lasts longer than one would think.",
     tags: ["water"],
     models: [("diving-bowl", 1)],
     item: (grants: ["dive"], worn: "head"),

@@ -1,5 +1,6 @@
 (
     name: "Treasure chest",
+    about: "Whoever locked it meant to come back.",
     tags: ["container", "chest"],
     models: [("chest", 1)],
     solid: true,

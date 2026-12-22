@@ -1,5 +1,6 @@
 (
     name: "Chair",
+    about: "Pulled back from the table, as if in a hurry.",
     tags: ["furniture"],
     models: [("chair", 1)],
     solid: true,

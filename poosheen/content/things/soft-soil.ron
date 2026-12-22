@@ -1,5 +1,6 @@
 (
     name: "Soft soil",
+    about: "A shovel would go right in.",
     tags: ["earth"],
     models: [("soft-soil", 1)],
     solid: true,

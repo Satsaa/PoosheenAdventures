@@ -1,5 +1,6 @@
 (
     name: "The baker",
+    about: "The first loaf comes out before the sun does.",
     tags: ["writing", "trade"],
     models: [("sign-bread", 1)],
     solid: true,

@@ -1,5 +1,6 @@
 (
     name: "Great maple leaf",
+    about: "Large enough to hang from when the wind is right.",
     tags: ["plant"],
     models: [("maple-leaf", 1)],
     item: (grants: ["glide"], worn: "hand"),

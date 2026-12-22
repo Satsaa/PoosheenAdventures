@@ -1,5 +1,6 @@
 (
     name: "Gravestone",
+    about: "The name has been scratched out, carefully.",
     tags: ["grave"],
     models: [("gravestone", 1)],
     solid: true,

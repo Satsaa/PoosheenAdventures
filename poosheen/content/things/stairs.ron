@@ -1,5 +1,6 @@
 (
     name: "Stairs",
+    about: "Cut by hand, by somebody with short legs.",
     tags: ["stairs"],
     stands: Up,
     span: "stairs",

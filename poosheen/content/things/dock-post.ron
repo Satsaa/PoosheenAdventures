@@ -1,5 +1,6 @@
 (
     name: "Dock post",
+    about: "Rope has worn a ring into it.",
     tags: ["dock"],
     models: [("dock-post", 1)],
     solid: true,

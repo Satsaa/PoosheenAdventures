@@ -1,5 +1,6 @@
 (
     name: "Shell flute",
+    about: "A few notes on it, and something far away listens.",
     models: [("ocarina", 1)],
     item: (grants: ["chime"], worn: "hand"),
 )

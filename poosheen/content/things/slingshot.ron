@@ -1,5 +1,6 @@
 (
     name: "Slingshot",
+    about: "Small stones, long reach.",
     models: [("slingshot", 1)],
     item: (grants: ["shoot"], worn: "hand"),
 )

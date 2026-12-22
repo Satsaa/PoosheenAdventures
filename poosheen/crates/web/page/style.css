@@ -86,6 +86,23 @@ header { position: fixed; top: env(safe-area-inset-top); left: env(safe-area-ins
 #numbers { margin: 0; padding: 6px 10px; color: var(--quiet); font-size: 12px; font-variant-numeric: tabular-nums; }
 #failed { position: fixed; inset: 0; margin: 0; padding: 20vh 10vw; background: #000; white-space: pre-wrap; }
 
+#tip { position: fixed; top: 0; left: 0; margin: 0; padding: 5px 9px; max-width: 260px; background: var(--back); border-radius: 8px; pointer-events: none; }
+#tip b { font-weight: 600; }
+#tip small:not(:empty) { margin-left: 8px; color: var(--quiet); }
+#card { position: fixed; top: calc(56px + env(safe-area-inset-top)); left: 8px; right: 8px; max-height: 42dvh; overflow-y: auto; overscroll-behavior: contain; padding: 4px 4px 12px 14px; background: var(--back); border-radius: 12px; overflow-wrap: anywhere; }
+#card > div { display: flex; align-items: center; gap: 8px; }
+#card h2 { margin: 0; font-size: 16px; font-weight: 600; }
+#card small { flex: 1; color: var(--on); }
+#card .icon { margin-left: -8px; }
+#card p { margin: 0; padding-right: 10px; }
+#card p:empty, #card dl:empty, #card ul:empty { display: none; }
+#card dl { margin: 10px 10px 0 0; display: grid; gap: 5px; }
+#card dl div { display: grid; grid-template-columns: 84px 1fr; gap: 8px; }
+#card dt { color: var(--quiet); }
+#card dd { margin: 0; }
+#card ul { list-style: none; margin: 10px 10px 0 0; padding: 0; display: grid; gap: 6px; font-style: italic; }
+
 @media (min-width: 800px) {
+  #card { left: auto; top: 12px; right: 12px; width: 320px; max-height: calc(100dvh - 24px); }
   #sheet { left: 12px; bottom: 12px; translate: none; width: 360px; border-radius: 14px; }
 }

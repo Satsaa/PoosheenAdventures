@@ -182,8 +182,8 @@ pub struct Dot {
 pub enum DotShape {
     /// So many pixels side by side.
     Row(u8),
-    /// A ragged wisp of loose pixels about this wide, never a square: torn by a pattern that rises through it.
-    Puff(u8),
+    /// A few pixels, up to three across, without corners and each in its own shade.
+    Fleck(u8),
     /// One pixel with four dim neighbours.
     Spark,
     /// Light that rises, widest and brightest at its foot: half its width, and its height.

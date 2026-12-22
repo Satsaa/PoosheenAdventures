@@ -1,5 +1,6 @@
 (
     name: "Wool cap",
+    about: "Itches a little. Warms a lot.",
     models: [("wool-cap", 1)],
     item: (grants: ["warmth"], worn: "head"),
 )

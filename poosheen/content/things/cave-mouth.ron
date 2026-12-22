@@ -1,5 +1,6 @@
 (
     name: "Cave mouth",
+    about: "Cold air comes out of it, a little like breath.",
     tags: ["cave-mouth", "stone"],
     models: [("cave-mouth", 1)],
     stands: Wall,

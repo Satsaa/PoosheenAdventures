@@ -1,5 +1,6 @@
 (
     name: "Honest glass",
+    about: "Looks at things as they are. Not everything likes that.",
     models: [("spyglass", 1)],
     item: (grants: ["reveal"], worn: "hand"),
 )

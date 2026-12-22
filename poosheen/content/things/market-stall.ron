@@ -1,5 +1,6 @@
 (
     name: "Market stall",
+    about: "Everything is fresh, they say, and some of it is.",
     tags: ["shop", "stall"],
     models: [("market-stall", 1), ("market-stall-cloth", 1), ("market-stall-pots", 1)],
     size: (2, 1),

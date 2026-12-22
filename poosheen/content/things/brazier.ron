@@ -1,5 +1,6 @@
 (
     name: "Brazier",
+    about: "Keeps the dark back by a few steps.",
     tags: ["fire"],
     models: [("brazier", 1)],
     solid: true,

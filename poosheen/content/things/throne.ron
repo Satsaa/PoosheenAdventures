@@ -1,5 +1,6 @@
 (
     name: "Throne",
+    about: "Too large for whoever sits in it. They always are.",
     tags: ["furniture", "court"],
     models: [("throne", 1)],
     solid: true,

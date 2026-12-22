@@ -218,14 +218,16 @@ pub enum Shape {
     Spark,
     /// A line along its way, this many pixels long.
     Streak(u8),
-    /// Two or three pixels that turn over as they go.
+    /// Two pixels that turn over as they go.
     Flake,
-    /// The same, twice as large.
-    Leaf,
-    /// A level line this many pixels long, as wind draws it.
-    Gust(u8),
-    /// A ragged wisp of loose pixels, from so many hundredths of the length unit across to so many.
-    Lick(u8, u8),
+    /// A few pixels, each its own shade: from this many across to that many, never more than `Shape::MOST`. What
+    /// should look bigger is made of more of them.
+    Fleck(u8, u8),
+}
+
+impl Shape {
+    /// Nothing in the air is wider than this many pixels, or it reads as a block.
+    pub const MOST: u8 = 3;
 }
 
 impl Kind for Particle {
@@ -240,6 +242,12 @@ impl Kind for Particle {
         }
         if self.tones.iter().any(|t| *t > 6) {
             out.push("a ramp has tones 0 to 6".into());
+        }
+        if matches!(self.shape, Shape::Fleck(a, b) if a.max(b) > Shape::MOST || a.min(b) == 0) {
+            out.push(format!(
+                "a fleck is 1 to {} pixels across; use more of them instead",
+                Shape::MOST
+            ));
         }
         if self.life <= 0.0 || self.many < 0.0 {
             out.push("it needs a life longer than 0 and no fewer than none".into());

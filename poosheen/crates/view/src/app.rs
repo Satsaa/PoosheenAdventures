@@ -447,7 +447,12 @@ impl<H: Host> ApplicationHandler<News> for App<H> {
                     self.key(key);
                 }
             }
-            WindowEvent::CursorMoved { position, .. } => self.moved(position),
+            WindowEvent::CursorMoved { position, .. } => {
+                self.moved(position);
+                let at = self.pressed.is_none().then_some((position.x, position.y));
+                self.viewer.point(at);
+            }
+            WindowEvent::CursorLeft { .. } => self.viewer.point(None),
             WindowEvent::MouseInput {
                 state,
                 button: MouseButton::Left,

@@ -1,5 +1,6 @@
 (
     name: "Wheat",
+    about: "It moves in waves, also where the wind is not.",
     tags: ["crop", "plant", "cuttable"],
     models: [("wheat", 1)],
 )

@@ -1,5 +1,6 @@
 (
     name: "Bush",
+    about: "Something rustles in it, then does not.",
     tags: ["plant", "cuttable"],
     models: [("bush", 1)],
     solid: true,

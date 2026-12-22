@@ -1,5 +1,6 @@
 (
     name: "Wall torch",
+    about: "Somebody keeps these burning down here.",
     tags: ["wall-lamp"],
     models: [("wall-torch", 1)],
     stands: Wall,

@@ -1,5 +1,6 @@
 (
     name: "Straw hat",
+    about: "Keeps the sun off, and most of the gossip.",
     models: [("straw-hat", 1)],
     item: (grants: ["cooling"], worn: "head"),
 )

@@ -1,5 +1,6 @@
 (
     name: "Statue",
+    about: "Its eyes were turned the other way last time.",
     tags: ["ruin"],
     models: [("statue", 1)],
     solid: true,

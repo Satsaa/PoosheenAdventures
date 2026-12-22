@@ -70,34 +70,25 @@ fn beam(q: vec2<i32>, size: vec2<i32>) -> f32 {
     let climbs = fract(up * (1.2 + own) - view.seconds * (0.25 + 0.35 * own) + own * 7.0);
     let streak = 0.62 + 0.38 * smoothstep(0.0, 0.25, climbs) * (1.0 - smoothstep(0.45, 1.0, climbs));
     let ends = (1.0 - up) * (1.0 - up * (0.4 + 0.6 * own));
-    let core = 1.0 - side * side;
+    let core = (1.0 - side * side) * (1.0 - 0.5 * abs(side));
+    // It gathers just above its foot instead of beginning at a hard edge.
+    let foot = smoothstep(0.0, 0.16, up + 0.05 * (own - 0.5) - 0.05 * side * side);
     let breath = 0.94 + 0.06 * sin(view.seconds * 1.7);
-    return floor(core * ends * streak * breath * 9.0 + 0.5) / 9.0;
+    // Loose pixels between one step and the next.
+    let loose = speck(q.x * 31 + (q.y + i32(view.seconds * 9.0)) * 7919);
+    return floor(core * ends * foot * streak * breath * 9.0 + loose) / 9.0;
 }
 
-// Smooth noise over the map, its marks as many pixels large as asked.
-fn cloud(p: vec2<f32>) -> f32 {
-    let i = vec2<i32>(floor(p));
-    let f = smoothstep(vec2<f32>(0.0), vec2<f32>(1.0), fract(p));
-    let row = vec2<i32>(i.y, i.y + 1) * 7919;
-    let a = mix(speck(i.x + row.x), speck(i.x + 1 + row.x), f.x);
-    let b = mix(speck(i.x + row.y), speck(i.x + 1 + row.y), f.x);
-    return mix(a, b, f.y);
-}
-
-// Whether a pixel of a wisp is there. Thick in its middle and low down, torn into tongues and then loose pixels
-// toward its edge. The pattern belongs to the map, so wisps that overlap tear alike and make one flame.
-fn wisp(q: vec2<i32>, size: vec2<i32>, at: vec2<i32>) -> bool {
-    if size.x <= 1 {
-        return q.y == 0;
+// The shade of a pixel of a fleck, 0 where there is none: no corners, and no two pixels quite alike.
+fn fleck(q: vec2<i32>, side: i32, at: vec2<i32>) -> f32 {
+    let own = speck(at.x * 31 + at.y * 7919 + i32(view.seconds * 12.0) * 131);
+    if side >= 3 && q.x != 1 && q.y != 1 {
+        return 0.0;
     }
-    let d = (vec2<f32>(q) + 0.5) / vec2<f32>(size) * 2.0 - 1.0;
-    let far = length(vec2<f32>(d.x * (1.25 - 0.35 * d.y), d.y));
-    let p = vec2<f32>(at) + vec2<f32>(0.0, view.seconds * 46.0);
-    let torn = cloud(p / vec2<f32>(2.6, 5.5)) * 0.7 + speck(at.x * 31 + (at.y + i32(view.seconds * 24.0)) * 7919) * 0.3;
-    // Small ones are nearly whole, or little would be left of a candle.
-    let least = mix(0.8, 0.3, clamp(f32(size.x - 3) / 12.0, 0.0, 1.0));
-    return far < least + (1.1 - least) * torn;
+    if side == 2 && q.x + q.y != 1 && own < 0.5 {
+        return 0.0;
+    }
+    return 0.7 + 0.3 * floor(own * 3.0) * 0.5;
 }
 
 @fragment
@@ -107,6 +98,7 @@ fn fs(in: Out) -> Seen {
     let q = vec2<i32>(floor(in.pos.xy)) - in.origin;
     let size = vec2<i32>(in.form.xy);
     var a = in.color.w;
+    var color = in.color.xyz;
     if shape == 1u {
         let d = abs(q - size / 2);
         if d.x + d.y > 1 {
@@ -121,9 +113,11 @@ fn fs(in: Out) -> Seen {
             discard;
         }
     } else if shape == 5u {
-        if !wisp(q, size, vec2<i32>(floor(in.pos.xy)) + view.corner) {
+        let shade = fleck(q, size.x, vec2<i32>(floor(in.pos.xy)) + view.corner);
+        if shade <= 0.0 {
             discard;
         }
+        color *= shade;
     } else if shape >= 2u {
         // A slanting line, one pixel wide in every row. 2 leans east on its way down, 3 west.
         var x = q.y * size.x / size.y;
@@ -133,10 +127,11 @@ fn fs(in: Out) -> Seen {
         if q.x != x {
             discard;
         }
-        a *= select(1.0, 0.5, q.y * 2 < size.y);
+        // Its tail fades out behind it.
+        a *= ceil((f32(q.y) + 1.0) / f32(size.y) * 4.0) / 4.0;
     }
     return Seen(
-        vec4<f32>(in.color.xyz * a, a * (1.0 - f32(in.form.w) / 255.0)),
-        vec4<f32>(in.color.xyz * a * emits, 0.0),
+        vec4<f32>(color * a, a * (1.0 - f32(in.form.w) / 255.0)),
+        vec4<f32>(color * a * emits, 0.0),
     );
 }

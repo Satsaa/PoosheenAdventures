@@ -1,5 +1,6 @@
 (
     name: "Signpost",
+    about: "One arm points at a place that is no longer there.",
     tags: ["writing", "road"],
     models: [("signpost", 1)],
     solid: true,

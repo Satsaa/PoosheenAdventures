@@ -1,5 +1,6 @@
 (
     name: "The scholar",
+    about: "Knows a great deal, and will tell you all of it.",
     tags: ["writing", "trade"],
     models: [("sign-book", 1)],
     solid: true,

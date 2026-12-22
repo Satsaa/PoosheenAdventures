@@ -1,5 +1,6 @@
 (
     name: "Torch",
+    about: "It burns lower when somebody walks past.",
     tags: ["lamp"],
     models: [("torch", 1)],
     solid: true,

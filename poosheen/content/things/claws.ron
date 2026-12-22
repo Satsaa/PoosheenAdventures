@@ -1,5 +1,6 @@
 (
     name: "Climbing claws",
+    about: "With these on, a rock face is only a steep path.",
     models: [("claws", 1)],
     item: (grants: ["climb"], worn: "hand"),
 )

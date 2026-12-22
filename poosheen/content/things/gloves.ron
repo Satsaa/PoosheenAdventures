@@ -1,5 +1,6 @@
 (
     name: "Strong gloves",
+    about: "What was too heavy yesterday is not, with these.",
     models: [("gloves", 1)],
     item: (grants: ["lift", "throw"], worn: "hand"),
 )

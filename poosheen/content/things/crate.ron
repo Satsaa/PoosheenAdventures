@@ -1,5 +1,6 @@
 (
     name: "Crate",
+    about: "Nailed shut, and marked the right way up on every side.",
     tags: ["container"],
     models: [("crate", 1)],
     solid: true,

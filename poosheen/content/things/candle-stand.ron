@@ -1,5 +1,6 @@
 (
     name: "Candle stand",
+    about: "Three flames, and as many shadows.",
     tags: ["lamp", "furniture"],
     models: [("candle-stand", 1)],
     solid: true,

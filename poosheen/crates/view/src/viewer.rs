@@ -1,5 +1,6 @@
 //! Looking at a world: camera, clock, choices. Knows neither window nor page; both only pass on what is wished.
 
+use crate::about::{Card, Hit, Telling};
 use crate::chart::{self, Lettering, Sign};
 use crate::coming::Eyes;
 use crate::drift::{Blaze, Moment, drift};
@@ -17,7 +18,7 @@ use content::{Content, Mood, Particle, Ref};
 use core_::{Point, World};
 use pact::stage::{Act, Stage, Time};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 use std::time::Duration;
 use web_time::Instant;
@@ -191,6 +192,14 @@ pub struct Viewer {
     pub still: bool,
     /// Pictures are made by someone else, who watches [`Viewer::studio`].
     away: bool,
+    /// Where in the window somebody points without pressing.
+    pointer: Option<(f64, f64)>,
+    pointed: Option<Hit>,
+    /// What there is to be told of.
+    picked: Option<Hit>,
+    /// Cards told so far, for a quarter of an hour of the world. Growing a creature takes a while.
+    told: HashMap<Hit, Card>,
+    told_at: (usize, i64),
 }
 
 /// How wet and how white the moods of a moment make the ground.
@@ -252,6 +261,11 @@ impl Viewer {
             patient: false,
             still: false,
             away: false,
+            pointer: None,
+            pointed: None,
+            picked: None,
+            told: HashMap::new(),
+            told_at: (0, 0),
         }
     }
 
@@ -399,6 +413,9 @@ impl Viewer {
         );
         self.overviews.clear();
         self.follow = None;
+        self.picked = None;
+        self.pointed = None;
+        self.told.clear();
         self.act = None;
         self.scene = Some(scene);
     }
@@ -732,6 +749,15 @@ impl Viewer {
             .min_by(|a, b| far(a.0.1).total_cmp(&far(b.0.1)));
         let px = f64::from(self.settings.density);
         let at = Point::new((here.0 * px) as i32, (here.1 * px) as i32);
+        let hit = self.hit(x, y);
+        if let Some(Hit::Who(who)) = hit
+            && scene
+                .known_as(who)
+                .is_some_and(|k| self.content.grown_of(k.0).is_some())
+        {
+            self.pick(hit);
+            return;
+        }
         let part = scene.part_near(at);
         let off = way.map_or(f64::MAX, |w| far(w.0.1).sqrt());
         if let Some((thing, _)) = part.filter(|p| p.1 < off) {
@@ -740,14 +766,131 @@ impl Viewer {
             if let Some(s) = &mut self.scene {
                 s.switch(thing, now);
             }
+            self.picked = Some(Hit::Who(Who::Thing(thing as usize)));
             return;
         }
         if let Some((_, (index, at))) = way {
             self.go(index as usize, Some(at));
             return;
         }
-        let hit = scene.thing_near(at, 1);
-        self.follow = if hit == self.follow { None } else { hit };
+        self.pick(hit);
+    }
+
+    /// The tile and the pixel of the world under a window pixel.
+    fn pixel_under(&self, x: f64, y: f64) -> Point {
+        let here = self.tile_under(x, y);
+        let px = f64::from(self.settings.density);
+        Point::new((here.0 * px).floor() as i32, (here.1 * px).floor() as i32)
+    }
+
+    /// What is seen at a window pixel.
+    fn hit(&self, x: f64, y: f64) -> Option<Hit> {
+        if self.on_map() {
+            return None;
+        }
+        let (world, scene) = (self.world.as_ref()?, self.scene.as_ref()?);
+        let at = self.pixel_under(x, y);
+        let area = scene.area();
+        let who = scene.under(at, self.seconds);
+        if let Some((who, thing, _)) = who
+            && (matches!(who, Who::Actor(_)) || self.content.grown_of(thing).is_some())
+        {
+            return Some(Hit::Who(who));
+        }
+        let px = self.settings.density;
+        let tile = Point::new(at.x.div_euclid(px), at.y.div_euclid(px));
+        let way = world
+            .links
+            .iter()
+            .flat_map(|l| [(l.from, l.to), (l.to, l.from)])
+            .find(|(from, _)| {
+                // Doors are drawn above their tile.
+                from.0 == scene.index as u32
+                    && (from.1.x - tile.x).abs() <= i32::from(who.is_some())
+                    && (0..=2).contains(&(from.1.y - tile.y))
+            });
+        if let Some((from, to)) = way {
+            return Some(Hit::Way(from.1, to));
+        }
+        if let Some((who, ..)) = who {
+            return Some(Hit::Who(who));
+        }
+        // Houses are drawn as much further up as they are high.
+        let house = area.buildings.iter().rposition(|b| {
+            (0..=i32::from(b.floors) * 2)
+                .any(|k| b.cell(tile.x - b.at.x, tile.y + k + i32::from(b.level) - b.at.y) != 0)
+        });
+        Some(house.map_or(Hit::Ground(tile), Hit::Building))
+    }
+
+    /// Tells of something, and no more when it is asked again. The plain ground only ends it.
+    fn pick(&mut self, hit: Option<Hit>) {
+        let ground = matches!(hit, Some(Hit::Ground(_)));
+        let same = hit == self.picked || ground && self.picked.is_some();
+        self.picked = hit.filter(|_| !same);
+    }
+
+    pub fn unpick(&mut self) {
+        self.picked = None;
+    }
+
+    /// Follows whoever is told of, or no longer.
+    pub fn follow_picked(&mut self) {
+        let who = match self.picked {
+            Some(Hit::Who(w)) => Some(w),
+            _ => None,
+        };
+        self.follow = who.filter(|_| self.follow != who);
+    }
+
+    /// Where in the window somebody points, while they do.
+    pub fn point(&mut self, at: Option<(f64, f64)>) {
+        self.pointer = at;
+    }
+
+    /// Of what is pointed at, and of what was picked.
+    pub fn pointed(&self) -> Option<&Card> {
+        self.told.get(&self.pointed?).filter(|c| !c.name.is_empty())
+    }
+
+    pub fn picked(&self) -> Option<&Card> {
+        self.told.get(&self.picked?).filter(|c| !c.name.is_empty())
+    }
+
+    /// Finds out what is pointed at now, as it may have walked on, and what there is to tell.
+    fn look_up(&mut self) {
+        // Nobody points out plain ground.
+        self.pointed = self
+            .pointer
+            .and_then(|(x, y)| self.hit(x, y))
+            .filter(|h| !matches!(h, Hit::Ground(_)));
+        let (Some(world), Some(scene)) = (&self.world, &self.scene) else {
+            return;
+        };
+        let now = (scene.index, (self.time() * 4.0) as i64);
+        if self.told_at != now || self.told.len() > 64 {
+            self.told.clear();
+            self.told_at = now;
+        }
+        for hit in [self.pointed, self.picked].into_iter().flatten() {
+            if self.told.contains_key(&hit) {
+                continue;
+            }
+            let telling = Telling {
+                content: &self.content,
+                world,
+                guide: &self.guide,
+                stage: self.stage.as_deref(),
+                area: scene.index,
+                time: self.time(),
+            };
+            let who = match hit {
+                Hit::Who(w) => scene.known_as(w),
+                _ => None,
+            };
+            let card = telling.card(hit, who);
+            self.told.insert(hit, card);
+        }
     }
 
     /// The same as [`Viewer::click`] on a tile, wherever one looks. Whether there was anything to switch.
@@ -1061,6 +1204,7 @@ impl Viewer {
         if let Some(s) = &mut self.scene {
             s.turn(self.seconds);
         }
+        self.look_up();
         let stage = self.asked + started.elapsed();
         let mut light = self.light();
         if self.on_map() {
@@ -1151,6 +1295,11 @@ impl Viewer {
                     end,
                     &mut self.dots,
                 );
+            }
+            for h in [self.pointed, self.picked] {
+                if let Some(Hit::Who(w)) = h {
+                    scene.outline(w, self.seconds, &mut self.dots);
+                }
             }
             scene
         };

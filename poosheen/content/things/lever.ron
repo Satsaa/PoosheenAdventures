@@ -1,5 +1,6 @@
 (
     name: "Lever",
+    about: "It wants to be pulled. One can feel it.",
     tags: ["metal"],
     models: [("lever", 1)],
     solid: true,

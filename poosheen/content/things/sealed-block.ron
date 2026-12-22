@@ -1,5 +1,6 @@
 (
     name: "Sealed block",
+    about: "No handle and no keyhole. Something else opens it.",
     tags: ["door", "stone"],
     models: [("sealed-block", 1)],
     solid: true,

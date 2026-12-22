@@ -1,5 +1,6 @@
 (
     name: "The store",
+    about: "Buys cheap, sells with regret.",
     tags: ["writing", "trade"],
     models: [("sign-coin", 1)],
     solid: true,

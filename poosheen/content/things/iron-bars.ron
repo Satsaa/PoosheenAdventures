@@ -1,5 +1,6 @@
 (
     name: "Iron bars",
+    about: "They open, but not by pulling.",
     tags: ["metal"],
     models: [("iron-bars", 1)],
     solid: true,

@@ -1,5 +1,6 @@
 (
     name: "Boat",
+    about: "It goes as far as the water does.",
     tags: ["dock"],
     models: [("boat", 1)],
     size: (1, 2),

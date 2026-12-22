@@ -1,6 +1,7 @@
 //! From an area of a world to what the renderer draws. The looks come from an [`Art`]; everything that follows
 //! from the map alone (lamps, particles, what is in view) is worked out here.
 
+use crate::about::{Mask, has_mask};
 use crate::away::{Asked, Away, turned};
 use crate::coming::{self, Eyes, Way};
 use crate::drift::{Around, Blaze, Ground, Source};
@@ -17,8 +18,8 @@ use content::{Content, Ref, Role};
 use core_::{Area, Cell, Dir8, Form, Placed, Point, Rng, Tile, Tri, World};
 use pact::stage::{Act, Actor, Time};
 use std::collections::{BTreeSet, HashMap};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 
 /// How a thing looks and shines.
 #[derive(Clone, Copy, Debug)]
@@ -134,7 +135,7 @@ pub trait Art: Send + Sync {
 }
 
 /// One of the things of an area, by its number there, or one of those that act on it.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Who {
     Thing(usize),
     Actor(u64),
@@ -227,6 +228,8 @@ pub struct Studio {
     pub realm: u64,
     kiln: Option<Arc<Kiln>>,
     pub away: Option<Arc<Away>>,
+    /// Of all pictures of things handed out so far.
+    masks: Arc<Mutex<HashMap<StripId, Arc<Mask>>>>,
 }
 
 impl Studio {
@@ -245,6 +248,7 @@ impl Studio {
             realm: next_id(),
             kiln: None,
             away: None,
+            masks: Arc::default(),
         }
     }
 
@@ -724,6 +728,50 @@ impl Scene {
         self.memory = memory;
     }
 
+    fn mask(&self, t: &Standing) -> Option<Arc<Mask>> {
+        let known = self.studio.masks.lock();
+        let known = known.unwrap_or_else(PoisonError::into_inner);
+        known
+            .get(&t.body.strip)
+            .or_else(|| known.get(&t.idle))
+            .cloned()
+    }
+
+    /// Who is seen at a pixel, in front of all others there, with what it is and its seed.
+    pub fn under(&self, p: Point, seconds: f64) -> Option<(Who, u16, u64)> {
+        let px = self.studio.art.px();
+        let (a, b) = (
+            Point::new(p.x - 8 * px, p.y - 4 * px),
+            Point::new(p.x + 8 * px, p.y + 14 * px),
+        );
+        self.near(a, b)
+            .filter(|t| {
+                let at = Point::new(p.x - t.at.x, p.y - t.at.y);
+                self.mask(t)
+                    .is_some_and(|m| m.covers(at, seconds + f64::from(t.ahead), t.hold))
+            })
+            .max_by_key(|t| {
+                (
+                    t.body.pose == Pose::Stands,
+                    t.at.y + t.z + i32::from(t.body.sort),
+                )
+            })
+            .map(|t| (t.who, t.thing, t.seed))
+    }
+
+    /// Draws a line round somebody.
+    pub fn outline(&self, who: Who, seconds: f64, out: &mut Vec<Dot>) {
+        let cast = self.cast.iter().map(|a| &a.now);
+        for t in self.things.iter().chain(cast) {
+            if t.who == who
+                && !t.gone
+                && let Some(m) = self.mask(t)
+            {
+                m.outline(t.at, seconds + f64::from(t.ahead), t.hold, out);
+            }
+        }
+    }
+
     /// Whoever's spot is nearest to a pixel, within about so many tiles.
     pub fn thing_near(&self, p: Point, tiles: i32) -> Option<Who> {
         let px = self.studio.art.px();
@@ -925,6 +973,18 @@ impl Scene {
             Who::Actor(_) => usize::MAX,
         };
         self.things.binary_search_by_key(&index, number).ok()
+    }
+
+    /// What it is, and its seed.
+    pub fn known_as(&self, who: Who) -> Option<(u16, u64)> {
+        let of = |t: &Standing| (t.thing, t.seed);
+        match who {
+            Who::Thing(i) => self.find(i).map(|k| of(&self.things[k])),
+            Who::Actor(id) => {
+                let a = self.cast.iter().find(|a| a.actor.id == id)?;
+                Some(of(&a.now))
+            }
+        }
     }
 
     /// Where it is now, in pixels.
@@ -1386,11 +1446,18 @@ impl Supply for Scene {
 
     fn strip(&self, id: StripId) -> Fetch {
         let s = &self.studio;
-        match (&s.away, &s.kiln) {
+        let got = match (&s.away, &s.kiln) {
             (Some(a), _) => a.ask(id),
             (_, Some(k)) => k.ask(id),
             _ => s.art.strip(id),
+        };
+        if let Fetch::Ready(strip) = &got
+            && has_mask(id)
+        {
+            let mut known = s.masks.lock().unwrap_or_else(PoisonError::into_inner);
+            known.entry(id).or_insert_with(|| Arc::new(Mask::of(strip)));
         }
+        got
     }
 
     fn pieces(&self, chunk: Point) -> Vec<Piece> {

@@ -1,5 +1,6 @@
 (
     name: "Palm",
+    about: "It leans the way the storms went.",
     tags: ["plant", "tree"],
     models: [("palm", 2), ("torn-palm", 3)],
     solid: true,

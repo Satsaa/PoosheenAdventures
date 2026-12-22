@@ -1,5 +1,6 @@
 (
     name: "Hammer",
+    about: "Most things give way if one asks with this.",
     models: [("hammer", 1)],
     item: (grants: ["strike"], worn: "hand"),
 )

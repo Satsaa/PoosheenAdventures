@@ -1,5 +1,6 @@
 (
     name: "Locked door",
+    about: "A small key would do.",
     tags: ["door"],
     models: [("locked-door", 1)],
     solid: true,

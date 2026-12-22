@@ -1,5 +1,6 @@
 (
     name: "Mine cart",
+    about: "The rails end further on. The cart does not know.",
     tags: ["mine"],
     models: [("mine-cart", 1)],
     solid: true,

@@ -1,5 +1,6 @@
 (
     name: "Soft earth",
+    about: "Dug up before, and filled again.",
     tags: ["earth"],
     models: [("soft-earth", 1)],
     solid: true,

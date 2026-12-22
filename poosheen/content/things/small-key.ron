@@ -1,5 +1,6 @@
 (
     name: "Small key",
+    about: "Opens one small door, once.",
     tags: ["small-key"],
     models: [("small-key", 1)],
     item: (uses: Once),

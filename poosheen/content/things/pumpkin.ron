@@ -1,5 +1,6 @@
 (
     name: "Pumpkin",
+    about: "It is only a pumpkin. It has always only been a pumpkin.",
     tags: ["crop", "plant"],
     models: [("pumpkin", 1)],
 )

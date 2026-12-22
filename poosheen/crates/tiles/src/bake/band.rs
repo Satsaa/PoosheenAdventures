@@ -447,7 +447,7 @@ impl Stock {
                 (0.1 + 0.09 * unit(id, 4)) * libm::sinf(PI * (0.25 + 0.75 * life)),
             )
         });
-        self.white(liquid, d.min(at.s - p * 0.07))
+        self.white(liquid, self.loose(at, d.min(at.s - p * 0.07)))
     }
 
     /// Puffs that stand before the foot of the fall, smaller the higher they get.
@@ -458,7 +458,20 @@ impl Stock {
                 (0.05 + 0.09 * unit(id, 4)) * (1.0 - life * life),
             )
         });
-        self.white(liquid, d.min(at.s - 0.05 * self.px as f32))
+        self.white(liquid, self.loose(at, d.min(at.s - 0.05 * self.px as f32)))
+    }
+
+    /// Spray is loose pixels, thinner toward its edge, never a white ball.
+    fn loose(&self, at: &At, inside: f32) -> f32 {
+        let round = i32::from(GROUND_PERIOD) * self.px;
+        let u = (at.u.floor() as i32).rem_euclid(round);
+        let step = (at.time * 8.0) as u32;
+        let there = (0.25 - inside * 0.12).clamp(0.0, 0.7);
+        if unit(hash(u, at.s.floor() as i32, 63 + step), 1) < there {
+            inside
+        } else {
+            f32::MAX
+        }
     }
 
     /// Pixels to the nearest of many balls along an edge, less than 0 inside. `go` says how far from the edge

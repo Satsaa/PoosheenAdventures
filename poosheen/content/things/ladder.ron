@@ -1,5 +1,6 @@
 (
     name: "Ladder",
+    about: "One rung is newer than the rest.",
     tags: ["stairs"],
     stands: Up,
     span: "ladder",

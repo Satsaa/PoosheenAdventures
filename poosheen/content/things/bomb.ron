@@ -1,5 +1,6 @@
 (
     name: "Bomb",
+    about: "Light it, put it down, and be somewhere else.",
     tags: ["fire"],
     models: [("bomb", 1)],
     item: (grants: ["break"], uses: Refills),

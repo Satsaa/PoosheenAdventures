@@ -1,5 +1,6 @@
 (
     name: "Washing line",
+    about: "Six socks, and no two alike.",
     tags: ["town"],
     models: [("washing-line", 1)],
     size: (3, 1),

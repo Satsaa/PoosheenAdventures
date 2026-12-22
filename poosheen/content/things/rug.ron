@@ -1,5 +1,6 @@
 (
     name: "Rug",
+    about: "It hides a stain, and the stain hides another.",
     tags: ["furniture"],
     models: [("rug", 1)],
     size: (2, 1),

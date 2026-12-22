@@ -1,5 +1,6 @@
 (
     name: "Table",
+    about: "Set for one more than live here.",
     tags: ["furniture"],
     models: [("table", 1)],
     solid: true,

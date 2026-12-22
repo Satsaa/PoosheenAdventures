@@ -1,5 +1,6 @@
 (
     name: "Trough",
+    about: "The water in it is fresh. The hoofprints are not.",
     tags: ["farm"],
     models: [("trough", 1)],
     size: (2, 1),

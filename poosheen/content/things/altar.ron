@@ -1,5 +1,6 @@
 (
     name: "Altar",
+    about: "Somebody still puts things on it. Nobody has seen who.",
     tags: ["furniture", "holy"],
     models: [("altar", 1)],
     solid: true,

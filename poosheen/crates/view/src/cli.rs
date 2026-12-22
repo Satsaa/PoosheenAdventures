@@ -25,6 +25,7 @@ view places [choices]         where towns, dungeons, bosses and puzzles are
   --map             the map of the area, as large as fits
   --names           names on the map, as the window has them; not in parts
   --event NAME      go to when it next happens, near the middle if it does there soon; may be repeated
+  --point X,Y       point at a pixel of the window, and say what is there
   --tap X,Y         switch what stands at a tile, or go through; may be repeated
   --tag NAME        of places: only things with this tag
   --still           nobody moves and nothing happens
@@ -58,6 +59,7 @@ struct Choices {
     frames: usize,
     events: Vec<String>,
     taps: Vec<Point>,
+    point: Option<(i32, i32)>,
     tag: Option<String>,
     /// Somebody asked for a zoom, or for a spot to be seen at the usual one.
     zoomed: bool,
@@ -96,6 +98,7 @@ fn read(args: &[String]) -> Result<Choices, String> {
         frames: 120,
         events: Vec::new(),
         taps: Vec::new(),
+        point: None,
         tag: None,
         zoomed: false,
         map: false,
@@ -136,6 +139,7 @@ fn read(args: &[String]) -> Result<Choices, String> {
                 let (x, y) = pair(a, next()?, ',')?;
                 c.taps.push(Point::new(x, y));
             }
+            "--point" => c.point = Some(pair(a, next()?, ',')?),
             "--tag" => c.tag = Some(next()?.clone()),
             "--names" => c.names = true,
             "--map" => c.map = true,
@@ -233,6 +237,13 @@ fn shot(c: &Choices) -> Result<(), String> {
     let side = PART.next_multiple_of(zoom);
     let over = c.names.then(|| names(&v, c.size));
     let mut whole = vec![0; w as usize * h as usize * 4];
+    if let Some((x, y)) = c.point {
+        // Only what has been drawn can be pointed at.
+        let canvas = off.canvas(w, h);
+        let view = canvas.create_view(&Default::default());
+        v.draw(&mut off.renderer, &view, None).ok_or("no world")?;
+        v.point(Some((f64::from(x), f64::from(y))));
+    }
     let mut s = Stats::default();
     for y in (0..h).step_by(side as usize) {
         for x in (0..w).step_by(side as usize) {
@@ -254,6 +265,9 @@ fn shot(c: &Choices) -> Result<(), String> {
                 whole[to..to + line].copy_from_slice(own);
             }
         }
+    }
+    if c.point.is_some() {
+        println!("{:#?}", v.pointed());
     }
     save(Path::new(out), w, h, &whole)?;
     if let Some(date) = v.date() {

@@ -1,5 +1,6 @@
 (
     name: "Rope bridge",
+    about: "It sways a little before anybody steps on it.",
     tags: ["bridge"],
     stands: Across,
     span: "rope_bridge",

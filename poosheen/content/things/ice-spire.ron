@@ -1,5 +1,6 @@
 (
     name: "Ice spire",
+    about: "Something is frozen into it, too deep to tell what.",
     tags: ["cave", "ice", "cold", "glow"],
     models: [("ice-spire", 1)],
     solid: true,
