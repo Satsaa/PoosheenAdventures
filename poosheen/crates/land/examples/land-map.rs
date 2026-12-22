@@ -200,6 +200,9 @@ fn stats(l: &land::Land, content: &Content) {
         land::End::River(..) => Some(format!("{},{}>{:?}", r.line[0].x, r.line[0].y, r.to)),
         _ => None,
     });
+    let raised = l.patches.all.iter().filter(|p| p.level > 0);
+    let small = raised.clone().filter(|p| p.size < 4 * 60).count();
+    println!("  raised {}, small {small}", raised.count());
     println!("  arms {}", arms.collect::<Vec<_>>().join(" "));
 }
 
