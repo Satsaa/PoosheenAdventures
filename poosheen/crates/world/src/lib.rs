@@ -73,14 +73,13 @@ pub fn stage(world: &Arc<World>, content: &Arc<Content>) -> Option<Arc<dyn pact:
     Some(Arc::new(tale::Play::of(world, content)?))
 }
 
-/// Makes the world of a seed, or nothing when `progress` said to stop.
-pub fn make<'c>(
+/// The land of a seed and what is to be done in it: what opens what, and where the way ends. Nothing lives there yet.
+pub fn lay_out<'c>(
     seed: u64,
-    settings: Settings,
+    settings: &Settings,
     content: &'c Content,
-    neighbours: &Neighbours,
     progress: Progress,
-) -> Option<Made<'c>> {
+) -> Option<(land::Land, Plan<'c>)> {
     let rng = Rng::new(seed).fork("world");
     let mut ground = land::make(seed, settings.land, content, &mut |w, t| {
         progress(w, t * 0.2)
@@ -94,12 +93,24 @@ pub fn make<'c>(
         false,
     )];
     fields[0].air = Some(ground.climate.clone());
-    fields.extend(sky::islands(&rng, &settings, content));
+    fields.extend(sky::islands(&rng, settings, content));
     if !progress("Looking for ways", 0.24) {
         return None;
     }
     let mut plan = survey(fields, content, rng);
     plan.grow(&mut |t| progress("Laying out the adventure", 0.28 + 0.2 * t))?;
+    Some((ground, plan))
+}
+
+/// Makes the world of a seed, or nothing when `progress` said to stop.
+pub fn make<'c>(
+    seed: u64,
+    settings: Settings,
+    content: &'c Content,
+    neighbours: &Neighbours,
+    progress: Progress,
+) -> Option<Made<'c>> {
+    let (mut ground, mut plan) = lay_out(seed, &settings, content, progress)?;
     if !progress("Hiding secrets", 0.48) {
         return None;
     }

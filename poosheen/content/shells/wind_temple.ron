@@ -1,10 +1,11 @@
 (
     name: "Wind temple", tags: ["holy", "aloft"],
-    walls: [("sunstone", 1)],
-    plinth: ("sun_slabs", 0.35),
-    storey: 1.7,
-    roof: (forms: [(Gable, 1)], materials: [("blue_tiles", 1)], pitch: 0.8, overhang: 0.3),
+    walls: [("plaza", 1)],
+    plinth: ("sun_slabs", 0.5),
+    storey: 2.2,
+    roof: (forms: [(Hip, 1)], materials: [("blue_tiles", 1)], pitch: 1.1, overhang: 0.35),
     trim: [("gold", 1)],
-    windows: (size: (0.36, 0.8), head: Arched, glass: "petal-blue", bars: (1, 1), share: 0.8, lit: (ramp: "gold", share: 0.7)),
+    windows: (size: (0.3, 1.2), head: Arched, glass: "petal-blue", share: 0.35, lit: (ramp: "gold", share: 0.7)),
     door: (ramp: "midnight", knob: "gold", head: Arched, size: (0.9, 1.3)),
+    towers: (share: 1, wide: 2, over: 1.6, roof: Hip, materials: [("sunstone", 1)]),
 )

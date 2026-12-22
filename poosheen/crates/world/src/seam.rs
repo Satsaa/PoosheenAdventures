@@ -454,7 +454,11 @@ fn build(plan: &mut Plan, made: town::Towns) -> Towns {
         for h in &t.houses {
             let b = &h.building;
             let (w, d) = (i32::from(b.w), i32::from(b.h));
-            let on = |p: Point| h.building.cell(p.x - b.at.x, p.y - b.at.y) != 0 && f.area.has(p) && kept[f.area.index(p)];
+            let on = |p: Point| {
+                h.building.cell(p.x - b.at.x, p.y - b.at.y) != 0
+                    && f.area.has(p)
+                    && kept[f.area.index(p)]
+            };
             let mut in_way = (0..d).any(|y| (0..w).any(|x| on(Point::new(b.at.x + x, b.at.y + y))));
             // Town walls are there to part the ground, and leave gates in it: only a hole is made for a way.
             let wall = h.purpose.is_none();
@@ -615,7 +619,8 @@ fn wall_in(f: &mut Field, mut walls: Vec<core_::Building>) {
     let cells = |b: &core_::Building| {
         let w = i32::from(b.w).max(1);
         let on = (0..b.cells.len()).filter(|k| b.cells[*k] != 0);
-        on.map(|k| (k, Point::new(b.at.x + k as i32 % w, b.at.y + k as i32 / w))).collect::<Vec<_>>()
+        on.map(|k| (k, Point::new(b.at.x + k as i32 % w, b.at.y + k as i32 / w)))
+            .collect::<Vec<_>>()
     };
     let mut shut = vec![false; f.uses.len()];
     for (_, p) in walls.iter().flat_map(cells).filter(|c| f.area.has(c.1)) {
@@ -626,10 +631,18 @@ fn wall_in(f: &mut Field, mut walls: Vec<core_::Building>) {
     let mut seen = shut.clone();
     let near = |f: &Field, p: Point| {
         let z = f.zone_at(p);
-        Dir8::CARDINAL.map(|d| p.step(d)).into_iter().filter(move |q| z != NONE && f.zone_at(*q) == z && f.use_at(*q) != Use::Taken).collect::<Vec<_>>()
+        Dir8::CARDINAL
+            .map(|d| p.step(d))
+            .into_iter()
+            .filter(move |q| z != NONE && f.zone_at(*q) == z && f.use_at(*q) != Use::Taken)
+            .collect::<Vec<_>>()
     };
     // Only what lies beside a wall can have been cut off by one.
-    let beside: Vec<Point> = walls.iter().flat_map(cells).flat_map(|c| near(f, c.1)).collect();
+    let beside: Vec<Point> = walls
+        .iter()
+        .flat_map(cells)
+        .flat_map(|c| near(f, c.1))
+        .collect();
     for p in beside {
         let me = f.area.index(p);
         if seen[me] {

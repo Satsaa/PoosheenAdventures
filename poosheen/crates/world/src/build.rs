@@ -705,6 +705,9 @@ impl Plan<'_> {
                     }
                 }
             }
+            if let Some(t) = front.over {
+                self.put(field, t, door, rng.next_u64());
+            }
             self.anchor(z, before);
             return Some(Site {
                 field,

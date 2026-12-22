@@ -1,0 +1,11 @@
+(
+    name: "Fire temple", tags: ["holy", "hot"],
+    walls: [("basalt", 2), ("fierce_tiles", 1)],
+    plinth: ("basalt", 0.5),
+    storey: 1.7,
+    roof: (forms: [(Flat(parapet: 0.35, crenels: true), 1)], materials: [("fierce_tiles", 1)], overhang: 0),
+    trim: [("ember", 1), ("gold", 1)],
+    windows: (size: (0.4, 0.9), head: Arched, glass: "flame", bars: (1, 0), share: 0.6, lit: (ramp: "flame", share: 1)),
+    door: (ramp: "soot", knob: "gold", head: Arched, size: (0.9, 1.3)),
+    towers: (share: 1, wide: 2, over: 1.2, roof: Hip, materials: [("red_tiles", 1)]),
+)

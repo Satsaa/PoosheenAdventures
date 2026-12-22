@@ -1,0 +1,13 @@
+(
+    name: "Tide temple",
+    about: "It was built on dry land. The sea has come to pray since.",
+    tags: ["dungeon", "tide-temple", "water", "holy", "halls"],
+    build: Halls,
+    cells: ((7, 9), (6, 8)),
+    symmetric: 0.9,
+    grows: 6,
+    rest: 4,
+    rules: [("hurdle", 0.8), ("loop", 1.6), ("secret", 1), ("reward", 1), ("view", 1), ("puzzle", 1.6), ("dungeon", 1)],
+    shortcuts: 0.4,
+    found: [("key", 0.02), ("end", 0.15), ("shore", 12), ("wet", 9), ("bog", 0.3), ("sky", 0)],
+)

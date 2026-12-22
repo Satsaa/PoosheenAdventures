@@ -12,7 +12,7 @@
         "l.......l",
     ],
     key: {
-        'f': Any([("floating-stone", 1)]),
+        'f': Any([("wind-streamer", 2), ("floating-stone", 1)]),
         'l': Any([("star-lily", 1)]),
     },
     ground: Some("sun_slabs"),

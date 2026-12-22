@@ -772,28 +772,34 @@ impl<'c> Plan<'c> {
             _ => "key",
         };
         let steps = self.steps();
+        let end = role == "end";
+        // What a door asks for is what makes a place late. The ground it stands on may have been open since the first
+        // day: one has gone by it many a time, and wondered.
+        let last = self
+            .keys
+            .last()
+            .map(|k| k.0)
+            .filter(|a| end && self.locks(*a));
         let mut zones: Vec<(u32, f64)> = (0..self.zones.len() as u32)
             .filter(|z| seen[*z as usize] && self.size(*z) >= 40)
             .map(|z| {
-                let fresh = if before[z as usize] { 0.02 } else { 1.0 };
+                let fresh = match before[z as usize] {
+                    true if last.is_none() => 0.02,
+                    _ => 1.0,
+                };
                 let far = 1.0 + f64::from(steps[z as usize].min(30));
                 let size = (self.size(z) as f64 / 600.0).min(1.5) + 0.2;
                 let empty = 1.0 / (1.0 + self.delves_in(z) as f64);
                 // All far from the start, islands would take most of it.
-                let sky = match role {
-                    _ if !self.fields[self.zones[z as usize].field].sky => 1.0,
-                    "end" => 0.5,
-                    _ => 0.25,
-                };
-                (z, fresh * far * size * empty * sky)
+                let sky = !end && self.fields[self.zones[z as usize].field].sky;
+                (z, fresh * far * size * empty * if sky { 0.25 } else { 1.0 })
             })
             .collect();
+        if end {
+            self.share_out(&mut zones);
+        }
         // Where the last of all fits nowhere as it should be, it makes do with what others have.
-        let mut again = if role == "end" {
-            zones.clone()
-        } else {
-            Vec::new()
-        };
+        let mut again = if end { zones.clone() } else { Vec::new() };
         let mut look = role;
         loop {
             let Some(i) = rng.weighted(zones.iter().map(|z| z.1)) else {
@@ -810,7 +816,8 @@ impl<'c> Plan<'c> {
                 return false;
             };
             if let Some(mut s) = self.site(z, place, look, rng) {
-                if let Some(a) = bar {
+                let late = last.filter(|_| before[z as usize]);
+                if let Some(a) = bar.or(late) {
                     self.bar_door(&mut s, a, rng);
                 }
                 let why = if what.is_some() {
@@ -832,6 +839,38 @@ impl<'c> Plan<'c> {
             }
         }
         false
+    }
+
+    /// Whether anything keeps a door shut that only this opens.
+    fn locks(&self, a: Can) -> bool {
+        let gates = self.gates();
+        let mut gates = gates.iter();
+        gates.any(|(t, _)| asks(self.content, &[], Some(*t)) == [a])
+    }
+
+    /// Every sort of country is a scene of its own: a wide one, or one in many pieces, counts for little more than
+    /// another, so that worlds of the same few countries still differ in where they end.
+    fn share_out(&self, zones: &mut [(u32, f64)]) {
+        let of = |z: u32| {
+            let zone = &self.zones[z as usize];
+            let a = &self.fields[zone.field].area;
+            // From below the whole sky is one place.
+            if self.fields[zone.field].sky {
+                return None;
+            }
+            let region = a.owner[a.index(zone.heart)][0];
+            a.regions.get(usize::from(region)).map(|r| r.biome)
+        };
+        let mut sums: BTreeMap<Option<u16>, f64> = BTreeMap::new();
+        for (z, w) in zones.iter() {
+            *sums.entry(of(*z)).or_default() += w;
+        }
+        for (z, w) in zones {
+            let sum = sums[&of(*z)];
+            if sum > 0.0 {
+                *w *= libm::pow(sum, 0.15) / sum;
+            }
+        }
     }
 
     pub fn delves_in(&self, z: u32) -> usize {

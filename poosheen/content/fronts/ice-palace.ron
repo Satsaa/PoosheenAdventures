@@ -1,0 +1,8 @@
+(
+    about: "It hums when the sun is on it.",
+    of: ["ice-palace"],
+    weight: 200,
+    build: House(shells: [("ice_palace", 1)], wide: (9, 15), deep: (6, 8), floors: (2, 3)),
+    beside: [("ice-spire", 1)],
+    court: [("ice-court", 1)],
+)

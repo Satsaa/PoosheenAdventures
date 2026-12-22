@@ -1,0 +1,8 @@
+(
+    about: "There are mussels on the door, above head height.",
+    of: ["tide-temple"],
+    weight: 200,
+    build: House(shells: [("tide_temple", 1)], wide: (9, 15), deep: (6, 8), floors: (2, 3)),
+    beside: [("statue", 1)],
+    court: [("pool-court", 1)],
+)

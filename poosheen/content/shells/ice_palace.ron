@@ -1,0 +1,11 @@
+(
+    name: "Ice palace", tags: ["grand", "cold"],
+    walls: [("ice", 1)],
+    plinth: ("snow", 0.4),
+    storey: 1.7,
+    roof: (forms: [(Hip, 1)], materials: [("snowy_roof", 1)], pitch: 1.2, overhang: 0.2),
+    trim: [("snow", 1)],
+    windows: (size: (0.36, 1.0), head: Arched, glass: "midnight", bars: (1, 2), share: 0.6, lit: (ramp: "ice_light", share: 0.6)),
+    door: (ramp: "midnight", knob: "pale_stone", head: Arched, size: (0.9, 1.3)),
+    towers: (share: 1, wide: 2, over: 2, roof: Hip, materials: [("blue_tiles", 1), ("snowy_roof", 1)]),
+)
