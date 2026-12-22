@@ -1,0 +1,5 @@
+(
+    name: "Bomb",
+    models: [("bomb", 1)],
+    item: (spent: true),
+)

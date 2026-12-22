@@ -1,7 +1,8 @@
-//! An area composed on the CPU with one plain sun, to look at pieces without a renderer. Not the game's light.
+//! An area composed on the CPU, to look at pieces without a renderer.
 
 use crate::key::Layer;
 use crate::{CHUNK, Tileset};
+use art::preview::{Sky, lit};
 use art::{Palette, Texel, sheet::Cover};
 use core_::{Area, Point};
 
@@ -55,24 +56,20 @@ pub fn compose(set: &mut Tileset, area: &Area, time: f32, last: Layer) -> Canvas
     c
 }
 
-/// Colors under an afternoon sun: whole steps along the ramp, by how squarely it is met.
-pub fn light(c: &Canvas, palette: &Palette) -> Vec<[u8; 4]> {
-    const SUN: [f32; 3] = [-0.5, 0.18, 0.85];
+/// Colors under the light of `art::preview`, which the renderer follows. No cast shadows.
+pub fn light(c: &Canvas, palette: &Palette, sky: &Sky) -> Vec<[u8; 4]> {
     c.texels
         .iter()
-        .map(|t| {
-            let row = &palette.rows[u16::from_le_bytes(t.ramp) as usize % palette.rows.len()];
-            match t.cover {
-                Cover::None => [13, 9, 24, 255],
-                Cover::Line => row[Palette::STEPS],
-                Cover::Full => {
-                    let n = t.normal.map(|v| (f32::from(v) - 128.0) / 127.0);
-                    let met = n[0] * SUN[0] + n[1] * SUN[1] + n[2] * SUN[2];
-                    let by = ((met - SUN[2]) / 0.3).round().clamp(-2.0, 1.0);
-                    let step = (f32::from(t.tone) / 255.0 * 6.0).round() + by;
-                    row[step.clamp(0.0, 6.0) as usize]
-                }
+        .enumerate()
+        .map(|(i, t)| {
+            if t.cover == Cover::None {
+                return [13, 9, 24, 255];
             }
+            let (x, y) = (i as i32 % c.w, i as i32 / c.w);
+            let at = [x as f32, y as f32, f32::from(t.height)];
+            let [r, g, b] =
+                lit(t, at, palette, sky, &[]).map(|v| (v * 255.0).round().clamp(0.0, 255.0) as u8);
+            [r, g, b, 255]
         })
         .collect()
 }

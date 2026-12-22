@@ -1,0 +1,6 @@
+(
+    name: "Bush",
+    tags: ["plant", "cuttable"],
+    models: [("bush", 1)],
+    solid: true,
+)

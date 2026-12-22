@@ -1,0 +1,26 @@
+// A clay pot with a painted band. It rocks now and then, as if something were in it.
+(
+    front: 0.4,
+    skins: [
+        (ramp: "clay", shine: 0.35, polish: 0.5),
+        (ramp: "soot"),
+        (ramp: "petal-blue", shine: 0.35, polish: 0.5),
+    ],
+    bones: [(name: "pot", at: (0, 0, 0))],
+    parts: [
+        (bone: "pot", skin: 0, shape: Egg((0.32, 0.32, 0.27)), at: (0, 0, 0.27)),
+        (bone: "pot", skin: 0, shape: Drum(r: 0.17, half: 0.07, round: 0.02), at: (0, 0, 0.5), join: Soft(0.08)),
+        (bone: "pot", skin: 0, shape: Ring(r: 0.19, tube: 0.05), at: (0, 0, 0.58)),
+        (bone: "pot", skin: 1, shape: Drum(r: 0.16, half: 0.2, round: 0), at: (0, 0, 0.72), join: Cut),
+    ],
+    marks: [
+        (bone: "pot", skin: 2, shape: Box((0.5, 0.5, 0.035), 0), at: (0, 0, 0.33)),
+        (bone: "pot", skin: 2, shape: Box((0.5, 0.5, 0.016), 0), at: (0, 0, 0.25)),
+    ],
+    clips: {
+        "idle": (seconds: 2.4, frames: 12, tracks: [
+            (bone: "pot", of: Turn, keys: [(0.5, (0, 0, 0)), (0.58, (0, 7, 0)), (0.66, (0, -6, 0)), (0.75, (0, 4, 0)), (0.84, (0, 0, 0))]),
+        ]),
+    },
+    views: 1,
+)

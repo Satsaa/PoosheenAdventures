@@ -1,0 +1,36 @@
+// A crystal on a stone foot. Struck, it flares.
+(
+    front: 0.5,
+    skins: [
+        (ramp: "stone", grain: Some(Rock(0.2))),
+        (ramp: "glass", shine: 1, polish: 0.4, glow: 0.35, grain: Some(Rock(0.22))),
+        (ramp: "light", glow: 1, bare: true),
+        (ramp: "gold", shine: 0.9, polish: 0.5),
+    ],
+    bones: [
+        (name: "crystal", at: (0, 0, 0.6)),
+        (name: "glint", parent: Some("crystal"), at: (-0.09, 0.24, 0.12), swell: (-1, -1, -1)),
+    ],
+    parts: [
+        (skin: 0, shape: Drum(r: 0.3, half: 0.07, round: 0.03), at: (0, 0, 0.07)),
+        (skin: 0, shape: Cone(base: 0.22, tip: 0.13, height: 0.14), at: (0, 0, 0.12)),
+        (skin: 3, shape: Ring(r: 0.13, tube: 0.04), at: (0, 0, 0.27)),
+        (bone: "crystal", skin: 1, shape: Cone(base: 0.2, tip: 0.0, height: 0.32), at: (0, 0, 0.0)),
+        (bone: "crystal", skin: 1, shape: Cone(base: 0.2, tip: 0.0, height: 0.24), turn: (180, 0, 0), join: Soft(0.01)),
+        // A star of light that comes and goes.
+        (bone: "glint", skin: 2, shape: Limb(to: (0, 0, 0.18), from_r: 0.012, to_r: 0.012), at: (0, 0, -0.09)),
+        (bone: "glint", skin: 2, shape: Limb(to: (0.18, 0, 0), from_r: 0.012, to_r: 0.012), at: (-0.09, 0, 0)),
+    ],
+    clips: {
+        "idle": (seconds: 2, frames: 8, tracks: [
+            (bone: "crystal", of: Move, waves: [(amount: (0, 0, 0.045))]),
+            (bone: "glint", of: Swell, keys: [(0.35, (0, 0, 0)), (0.45, (1, 1, 1)), (0.55, (0, 0, 0))]),
+        ]),
+        "struck": (seconds: 0.5, frames: 6, tracks: [
+            (bone: "crystal", of: Swell, waves: [(amount: (0.16, 0.16, 0.1), turns: 2)]),
+            (bone: "crystal", of: Turn, waves: [(amount: (0, 0, 40))]),
+            (bone: "glint", of: Swell, keys: [(0, (2, 2, 2)), (0.5, (1, 1, 1))]),
+        ]),
+    },
+    views: 1,
+)

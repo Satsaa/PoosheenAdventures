@@ -1,0 +1,37 @@
+// A leaning palm with nuts under its crown.
+(
+    front: 0.5,
+    skins: [
+        (ramp: "bark", grain: Some(Scales(0.16))),
+        (ramp: "frond", shine: 0.2, polish: 0.3, grain: Some(Wood(0.05))),
+        (ramp: "wood-dark", shine: 0.2),
+    ],
+    bones: [
+        (name: "stem", at: (0.06, 0, 0.55)),
+        (name: "crown", parent: Some("stem"), at: (0.2, 0, 0.95)),
+        (name: "back", parent: Some("crown"), at: (0, 0, 0)),
+        (name: "front", parent: Some("crown"), at: (0, 0.04, 0)),
+    ],
+    parts: [
+        (skin: 0, shape: Limb(to: (0.06, 0, 0.47), from_r: 0.16, to_r: 0.12), at: (0, 0, 0.1)),
+        (bone: "stem", skin: 0, shape: Limb(to: (0.07, 0, 0.5), from_r: 0.12, to_r: 0.1), join: Soft(0.04)),
+        (bone: "stem", skin: 0, shape: Limb(to: (0.13, 0, 0.45), from_r: 0.1, to_r: 0.09), at: (0.07, 0, 0.5), join: Soft(0.04)),
+        (bone: "crown", skin: 2, shape: Ball(0.09), at: (-0.09, 0.1, -0.1)),
+        (bone: "crown", skin: 2, shape: Ball(0.09), at: (0.08, 0.12, -0.12)),
+        (bone: "back", skin: 1, shape: Blade(half: 0.13, length: 0.8, thick: 0.03, bend: 0.3), turn: (-55, 0, 180)),
+        (bone: "back", skin: 1, shape: Blade(half: 0.14, length: 0.9, thick: 0.03, bend: 0.42), turn: (-60, 0, 125)),
+        (bone: "back", skin: 1, shape: Blade(half: 0.14, length: 0.9, thick: 0.03, bend: 0.42), turn: (-60, 0, -125)),
+        (bone: "front", skin: 1, shape: Blade(half: 0.15, length: 1.0, thick: 0.03, bend: 0.55), turn: (-68, 0, 78)),
+        (bone: "front", skin: 1, shape: Blade(half: 0.15, length: 1.0, thick: 0.03, bend: 0.55), turn: (-68, 0, -78)),
+        (bone: "front", skin: 1, shape: Blade(half: 0.15, length: 0.85, thick: 0.03, bend: 0.55), turn: (-78, 0, 30)),
+        (bone: "front", skin: 1, shape: Blade(half: 0.15, length: 0.85, thick: 0.03, bend: 0.55), turn: (-78, 0, -34)),
+    ],
+    clips: {
+        "idle": (seconds: 3, frames: 8, tracks: [
+            (bone: "crown", of: Move, waves: [(amount: (0.03, 0, 0))]),
+            (bone: "front", of: Turn, waves: [(amount: (0, 5, 0), phase: -0.1)]),
+            (bone: "back", of: Turn, waves: [(amount: (0, 6, 0), phase: -0.25)]),
+        ]),
+    },
+    views: 1,
+)

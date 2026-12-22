@@ -1,0 +1,443 @@
+//! One drawing of a model.
+
+use crate::face::stamps;
+use crate::grain::relief;
+use crate::line::{Drawn, Line, Scene};
+use crate::pose::{Camera, Joint, bone, pose, time};
+use crate::sheet::{Bitmap, Cover, Texel};
+use crate::solid::{Placed, Plan, Solid};
+use crate::trace::{Frame, Layer, NOTHING, start};
+use crate::vec::{add, dot, mul, unit};
+use content::Model;
+use content::model::{Clip, Grain, V3};
+use core_::geom::{Dir8, Point};
+
+/// A step of the ramp, as a share of a texel's tone.
+pub const STEP: f32 = 255.0 / 6.0;
+
+/// A model prepared for baking, at one size.
+pub struct Baker<'a> {
+    model: &'a Model,
+    plan: Plan,
+    camera: Camera,
+    px: u16,
+}
+
+/// The room a clip needs in one view, the same for all its drawings.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Room {
+    pub w: u16,
+    pub h: u16,
+    pub pivot: Point,
+}
+
+/// A bitmap and what its lines are, for looking into them.
+pub struct Drawing {
+    pub bitmap: Bitmap,
+    pub lines: Vec<Option<Line>>,
+}
+
+impl<'a> Baker<'a> {
+    pub fn new(model: &'a Model, px: u16) -> Self {
+        Self {
+            model,
+            plan: Plan::new(model),
+            camera: Camera::new(model, px),
+            px,
+        }
+    }
+
+    pub const fn px(&self) -> u16 {
+        self.px
+    }
+
+    /// A clip by name. A model without it stands idle instead, so any clip can be asked of any model.
+    fn clip(&self, name: &str) -> Option<&'a Clip> {
+        self.model
+            .clips
+            .get(name)
+            .or_else(|| self.model.clips.get("idle"))
+    }
+
+    fn view(&self, view: Dir8) -> Dir8 {
+        if self.model.views == 1 { Dir8::S } else { view }
+    }
+
+    fn solids(&self, clip: &Clip, frame: u16, view: Dir8) -> (Vec<Joint>, Vec<Solid>) {
+        let joints = pose(self.model, clip, time(clip, frame), view, self.camera);
+        let solids = Solid::all(self.model, &self.plan, &joints, self.camera);
+        (joints, solids)
+    }
+
+    fn frame(&self, clip: &Clip, view: Dir8) -> Frame {
+        let empty = Frame {
+            x0: 0,
+            y0: 0,
+            x1: 0,
+            y1: 0,
+        };
+        let all = (0..clip.frames)
+            .flat_map(|f| self.solids(clip, f, view).1)
+            .filter_map(|s| s.reach(self.camera))
+            .map(|r| Frame::of(r, self.camera.px))
+            .reduce(Frame::with)
+            .unwrap_or(empty);
+        // One pixel for the outline and one that stays empty.
+        Frame {
+            x0: all.x0 - 2,
+            y0: all.y0 - 2,
+            x1: all.x1 + 2,
+            y1: all.y1 + 2,
+        }
+    }
+
+    pub fn room(&self, clip: &str, view: Dir8) -> Room {
+        self.clip(clip).map_or(
+            Room {
+                w: 0,
+                h: 0,
+                pivot: Point::new(0, 0),
+            },
+            |c| room(&self.frame(c, self.view(view))),
+        )
+    }
+
+    pub fn bake(&self, clip: &str, frame: u16, view: Dir8) -> Bitmap {
+        self.draw(clip, frame, view).bitmap
+    }
+
+    pub fn draw(&self, clip: &str, frame: u16, view: Dir8) -> Drawing {
+        let view = self.view(view);
+        match self.clip(clip) {
+            Some(c) => self.drawing(c, frame, view, self.frame(c, view)),
+            None => Drawing {
+                bitmap: Bitmap::default(),
+                lines: Vec::new(),
+            },
+        }
+    }
+
+    /// All drawings of a clip in one view.
+    pub fn strip(&self, clip: &str, view: Dir8) -> Vec<Bitmap> {
+        let view = self.view(view);
+        let Some(c) = self.clip(clip) else {
+            return Vec::new();
+        };
+        let frame = self.frame(c, view);
+        (0..c.frames)
+            .map(|f| self.drawing(c, f, view, frame).bitmap)
+            .collect()
+    }
+
+    fn drawing(&self, clip: &Clip, number: u16, view: Dir8, frame: Frame) -> Drawing {
+        let (joints, solids) = self.solids(clip, number, view);
+        let layers: Vec<Layer> = solids
+            .iter()
+            .map(|s| Layer::new(s, self.camera, clip.above))
+            .collect();
+        let skin = |s: &Solid| {
+            s.pieces
+                .first()
+                .map(|m| &self.model.skins[self.model.parts[m.part].skin])
+        };
+        let bare: Vec<bool> = solids
+            .iter()
+            .map(|s| skin(s).is_some_and(|k| k.bare || k.sheer > 0.0))
+            .collect();
+        let tufted: Vec<bool> = solids
+            .iter()
+            .map(|s| skin(s).is_some_and(|k| matches!(k.grain, Some(Grain::Leaves(_)))))
+            .collect();
+        let top = nearest(&layers, frame, |s, x, y| {
+            skin(&solids[s]).is_none_or(|k| k.sheer <= sieve(x, y))
+        });
+        let lines = Scene {
+            frame,
+            layers: &layers,
+            top: &top,
+            bare: &bare,
+            tufted: &tufted,
+        }
+        .lines();
+
+        let paint = Paint {
+            baker: self,
+            solids: &solids,
+            layers: &layers,
+            marks: self.marks(&joints),
+        };
+        let room = room(&frame);
+        let mut bitmap = Bitmap::new(room.w, room.h, room.pivot);
+        let mut i = 0;
+        for y in frame.y0..frame.y1 {
+            for x in frame.x0..frame.x1 {
+                bitmap.texels[i] = match (lines[i], top[i]) {
+                    (Some(d), here) => paint.line(d, here.map(|h| (usize::from(h), x, y))),
+                    (None, Some(s)) => paint.surface(usize::from(s), x, y),
+                    (None, None) => Texel::default(),
+                };
+                i += 1;
+            }
+        }
+        let mut lines: Vec<_> = lines.into_iter().map(|d| d.map(|d| d.line)).collect();
+        self.stamp(
+            &joints,
+            &solids,
+            &layers,
+            &top,
+            frame,
+            &mut bitmap,
+            &mut lines,
+        );
+        Drawing { bitmap, lines }
+    }
+
+    /// Marks that are plain paint, by the bone they are on.
+    fn marks(&self, joints: &[Joint]) -> Vec<(usize, usize, Placed)> {
+        let mut out = Vec::new();
+        for m in &self.model.marks {
+            if m.keep || self.px < m.from {
+                continue;
+            }
+            let own = bone(self.model, &m.bone);
+            let on = m.on.as_ref().map_or(own, |b| bone(self.model, b));
+            for mirrored in [false, true] {
+                if !mirrored || m.mirror {
+                    let placed =
+                        Placed::new(m.shape, m.at, m.turn, mirrored, &joints[own], self.camera);
+                    out.extend(placed.map(|p| (on, m.skin, p)));
+                }
+            }
+        }
+        out
+    }
+
+    fn stamp(
+        &self,
+        joints: &[Joint],
+        solids: &[Solid],
+        layers: &[Layer],
+        top: &[Option<u16>],
+        frame: Frame,
+        bitmap: &mut Bitmap,
+        lines: &mut [Option<Line>],
+    ) {
+        for s in stamps(self.model, joints, self.camera, self.px) {
+            let solid = |x: i32, y: i32| {
+                let i = frame.index(x, y)?;
+                let t = usize::from(top[i]?);
+                let hidden = matches!(lines[i], Some(Line::Outline | Line::Overlap));
+                (!hidden && solids[t].pieces.iter().any(|m| m.bone == s.on)).then_some((i, t))
+            };
+            // Only on the side that is turned this way.
+            if dot(s.out, self.camera.away()) > -0.02 {
+                continue;
+            }
+            let from = start(s.at.0, s.at.1, self.camera);
+            let to_middle: V3 = std::array::from_fn(|i| s.middle[i] - from[i]);
+            let depth = dot(to_middle, self.camera.away());
+            // At the rim the middle itself may be just outside: then a pixel nearer the bone decides.
+            let mut found = None;
+            for shift in [0, -1, 1, -2, 2] {
+                let Some((_, t)) = solid(s.at.0 + shift, s.at.1) else {
+                    continue;
+                };
+                let surface = layers[t].at(s.at.0 + shift, s.at.1);
+                if (surface - depth).abs() < s.within + shift.abs() as f32 * 0.08 {
+                    found = Some(t);
+                    break;
+                }
+            }
+            let Some(t) = found else { continue };
+            // An eye that touches the outline is lost in it, so a pixel of face beside it counts too.
+            let fits = |shift: i32| {
+                let on = |x: i32, y: i32| solid(x, y).is_some_and(|(_, u)| u == t);
+                let whole = s.pixels.iter().filter(|p| on(p.0 + shift, p.1)).count();
+                let free = s
+                    .pixels
+                    .iter()
+                    .filter(|p| on(p.0 + shift - 1, p.1) && on(p.0 + shift + 1, p.1))
+                    .count();
+                whole * 2 + free
+            };
+            let Some(shift) = [0, -1, 1, -2, 2]
+                .into_iter()
+                .max_by_key(|&k: &i32| (fits(k), -k.abs()))
+            else {
+                continue;
+            };
+            let here: Vec<_> = s
+                .pixels
+                .iter()
+                .filter_map(|p| Some((*p, solid(p.0 + shift, p.1)?)))
+                .filter(|(_, (_, u))| *u == t)
+                .map(|(p, (i, _))| (p, i))
+                .collect();
+            for (p, i) in here {
+                let skin = match s.glint {
+                    Some((glint, at)) if at == p => glint,
+                    _ => s.skin,
+                };
+                let skin = &self.model.skins[skin];
+                lines[i] = None;
+                let texel = &mut bitmap.texels[i];
+                texel.ramp = skin.ramp.index.to_le_bytes();
+                texel.tone = 128;
+                texel.cover = Cover::Full;
+                texel.shine = byte(skin.shine);
+                texel.polish = byte(skin.polish);
+                texel.glow = byte(skin.glow);
+            }
+        }
+    }
+}
+
+fn room(frame: &Frame) -> Room {
+    Room {
+        w: frame.wide() as u16,
+        h: frame.high() as u16,
+        pivot: Point::new(-frame.x0, -frame.y0),
+    }
+}
+
+fn byte(v: f32) -> u8 {
+    (v.clamp(0.0, 1.0) * 255.0).round() as u8
+}
+
+/// Thresholds that leave out an even share of pixels.
+fn sieve(x: i32, y: i32) -> f32 {
+    const ORDER: [[u8; 4]; 4] = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
+    (f32::from(ORDER[y.rem_euclid(4) as usize][x.rem_euclid(4) as usize]) + 0.5) / 16.0
+}
+
+/// The nearest solid of each pixel of the frame. `shows` says whether a solid is there at all.
+fn nearest(
+    layers: &[Layer],
+    frame: Frame,
+    shows: impl Fn(usize, i32, i32) -> bool,
+) -> Vec<Option<u16>> {
+    let mut top = vec![None; frame.wide() * frame.high()];
+    let mut depth = vec![NOTHING; top.len()];
+    for (s, layer) in layers.iter().enumerate() {
+        let f = layer.frame;
+        let mut i = 0;
+        for y in f.y0..f.y1 {
+            for x in f.x0..f.x1 {
+                let d = layer.away[i];
+                i += 1;
+                if d == NOTHING || !shows(s, x, y) {
+                    continue;
+                }
+                if let Some(k) = frame.index(x, y)
+                    && d < depth[k]
+                {
+                    depth[k] = d;
+                    top[k] = Some(s as u16);
+                }
+            }
+        }
+    }
+    top
+}
+
+struct Paint<'a> {
+    baker: &'a Baker<'a>,
+    solids: &'a [Solid],
+    layers: &'a [Layer],
+    marks: Vec<(usize, usize, Placed)>,
+}
+
+impl Paint<'_> {
+    /// A line: the ink of what it is the rim of, or, where things merely touch or fold, the surface itself
+    /// some steps darker. So lines grow fainter toward where two things become one.
+    fn line(&self, d: Drawn, here: Option<(usize, i32, i32)>) -> Texel {
+        if let Line::Seam | Line::Fold = d.line {
+            // Nothing is behind a pinhole: it is closed with what is around it.
+            let (s, x, y) = here.unwrap_or((d.solid, d.x, d.y));
+            let mut t = self.surface(s, x, y);
+            let down = if d.line == Line::Seam { 2.0 } else { 1.5 };
+            t.tone = (f32::from(t.tone) - down * STEP).max(0.0) as u8;
+            t.shine = 0;
+            return t;
+        }
+        Texel {
+            cover: Cover::Line,
+            tone: 0,
+            shine: 0,
+            polish: 0,
+            glow: 0,
+            ..self.surface(d.solid, d.x, d.y)
+        }
+    }
+
+    fn surface(&self, s: usize, x: i32, y: i32) -> Texel {
+        let camera = self.baker.camera;
+        let solid = &self.solids[s];
+        let away = camera.away();
+        let world = add(start(x, y, camera), mul(away, self.layers[s].at(x, y)));
+        let all = if solid.pieces.len() >= Solid::MOST {
+            u64::MAX
+        } else {
+            (1 << solid.pieces.len()) - 1
+        };
+        let (_, touch) = solid.distance(world, all);
+        let near = solid.near(world, all, 0.5 / camera.px);
+        // The slope over most of a pixel, so that what is smaller than one does not flicker in the light.
+        let e = 0.35 / camera.px;
+        let mut normal = [0.0; 3];
+        for k in [
+            [1.0, -1.0, -1.0],
+            [-1.0, -1.0, 1.0],
+            [-1.0, 1.0, -1.0],
+            [1.0; 3],
+        ] {
+            let (d, _) = solid.distance(add(world, mul(k, e)), near);
+            normal = add(normal, mul(k, d));
+        }
+        let mut normal = unit(normal);
+        let toward = dot(normal, away);
+        if toward > 0.0 {
+            // Sampled at a filled notch or a skimmed rim: it cannot face away and be seen.
+            normal = unit(add(normal, mul(away, -toward * 1.01)));
+        }
+
+        let m = &solid.pieces[touch.member];
+        let mut skin = self.baker.model.parts[m.part].skin;
+        let mut placed = &m.placed;
+        if let Some(c) = touch.cut {
+            (skin, placed) = (m.cuts[c].0, &m.cuts[c].1);
+        } else {
+            for (on, painted, mark) in &self.marks {
+                if *on == m.bone && mark.distance(mark.inside(world)) <= 0.0 {
+                    skin = *painted;
+                }
+            }
+        }
+        let skin = &self.baker.model.skins[skin];
+        let mut tone = 128.0;
+        if let Some(grain) = skin.grain {
+            let r = relief(
+                grain,
+                &placed.shape,
+                placed.inside(world),
+                placed.way_in(normal),
+                1.0 / (camera.px * placed.scale),
+            );
+            tone += r.tone * STEP;
+            if r.lean != [0.0; 3] {
+                normal = unit(add(normal, placed.way_out(r.lean)));
+            }
+        }
+        Texel {
+            ramp: skin.ramp.index.to_le_bytes(),
+            tone: tone.clamp(0.0, 255.0) as u8,
+            cover: Cover::Full,
+            normal: normal.map(|v| (128.0 + v * 127.0).round() as u8),
+            height: (world[2] * camera.px).round().clamp(0.0, 255.0) as u8,
+            shine: byte(skin.shine),
+            polish: byte(skin.polish),
+            glow: byte(skin.glow),
+            spare: 0,
+        }
+    }
+}

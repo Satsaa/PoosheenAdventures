@@ -1,0 +1,7 @@
+(
+    name: "Crate",
+    tags: ["container"],
+    models: [("crate", 1)],
+    solid: true,
+    holds: true,
+)

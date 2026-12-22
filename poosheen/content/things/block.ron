@@ -1,0 +1,7 @@
+(
+    name: "Block",
+    about: "Slides when pushed.",
+    models: [("block", 1)],
+    solid: true,
+    mechanism: (does: [Slides]),
+)

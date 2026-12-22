@@ -1,0 +1,44 @@
+// A broad flower on a springy stem that throws who steps on it.
+(
+    front: 0.2,
+    skins: [
+        (ramp: "moss"),
+        (ramp: "petal-red", shine: 0.2),
+        (ramp: "petal-red", shine: 0.2),
+        (ramp: "petal-yellow", glow: 0.2),
+        (ramp: "light", glow: 1, bare: true),
+    ],
+    bones: [
+        (name: "stem", at: (0, 0, 0)),
+        (name: "cup", at: (0, 0, 0.26)),
+        (name: "glint", parent: Some("cup"), at: (0.1, 0.1, 0.2), swell: (-1, -1, -1)),
+    ],
+    parts: [
+        (bone: "stem", skin: 0, shape: Limb(to: (0, 0, 0.16), from_r: 0.12, to_r: 0.08), at: (0, 0, 0.05)),
+        (bone: "stem", skin: 0, shape: Egg((0.14, 0.26, 0.04)), at: (0.24, 0.24, 0.05), turn: (0, 0, -45), mirror: true),
+        (bone: "cup", skin: 1, shape: Egg((0.12, 0.2, 0.05)), at: (-0.000, 0.270, 0.03), turn: (18, 0, 0)),
+        (bone: "cup", skin: 2, shape: Egg((0.12, 0.2, 0.05)), at: (-0.234, 0.135, 0.03), turn: (18, 0, 60)),
+        (bone: "cup", skin: 1, shape: Egg((0.12, 0.2, 0.05)), at: (-0.234, -0.135, 0.03), turn: (18, 0, 120)),
+        (bone: "cup", skin: 2, shape: Egg((0.12, 0.2, 0.05)), at: (-0.000, -0.270, 0.03), turn: (18, 0, 180)),
+        (bone: "cup", skin: 1, shape: Egg((0.12, 0.2, 0.05)), at: (0.234, -0.135, 0.03), turn: (18, 0, 240)),
+        (bone: "cup", skin: 2, shape: Egg((0.12, 0.2, 0.05)), at: (0.234, 0.135, 0.03), turn: (18, 0, 300)),
+        (bone: "cup", skin: 3, shape: Egg((0.17, 0.17, 0.09)), at: (0, 0, 0.09)),
+        (bone: "cup", skin: 3, shape: Ring(r: 0.11, tube: 0.035), at: (0, 0, 0.15)),
+        // A star of light that comes and goes.
+        (bone: "glint", skin: 4, shape: Limb(to: (0, 0, 0.18), from_r: 0.012, to_r: 0.012), at: (0, 0, -0.09)),
+        (bone: "glint", skin: 4, shape: Limb(to: (0.18, 0, 0), from_r: 0.012, to_r: 0.012), at: (-0.09, 0, 0)),
+    ],
+    clips: {
+        "idle": (seconds: 1.6, frames: 8, tracks: [
+            (bone: "cup", of: Move, waves: [(amount: (0, 0, 0.035))]),
+            (bone: "cup", of: Swell, waves: [(amount: (0.06, 0.06, 0), phase: 0.25)]),
+            (bone: "glint", of: Swell, keys: [(0.4, (0, 0, 0)), (0.50, (1, 1, 1)), (0.60, (0, 0, 0))]),
+        ]),
+        "launch": (seconds: 0.6, frames: 8, once: true, tracks: [
+            (bone: "cup", of: Move, keys: [(0, (0, 0, 0)), (0.3, (0, 0, -0.18)), (0.5, (0, 0, 0.22)), (0.75, (0, 0, -0.05)), (1, (0, 0, 0))]),
+            (bone: "cup", of: Swell, keys: [(0, (0, 0, 0)), (0.3, (0.2, 0.2, -0.3)), (0.5, (-0.25, -0.25, 0.4)), (1, (0, 0, 0))]),
+            (bone: "stem", of: Swell, keys: [(0, (0, 0, 0)), (0.3, (0.1, 0.1, -0.6)), (0.5, (-0.1, -0.1, 0.7)), (1, (0, 0, 0))]),
+        ]),
+    },
+    views: 1,
+)

@@ -1,0 +1,24 @@
+// A block to push. The sign in its top glows and fades.
+(
+    front: 0.15,
+    skins: [
+        (ramp: "stone", grain: Some(Rock(0.3))),
+        (ramp: "slate"),
+        (ramp: "glass", glow: 0.9),
+    ],
+    bones: [(name: "sign", at: (0, 0, 0.52))],
+    parts: [
+        (skin: 0, shape: Box((0.46, 0.46, 0.26), 0.05), at: (0, 0, 0.26)),
+        (skin: 1, shape: Box((0.33, 0.33, 0.1), 0.02), at: (0, 0, 0.585), join: Cut),
+        (bone: "sign", skin: 0, shape: Drum(r: 0.2, half: 0.045, round: 0.02), at: (0, 0, 0)),
+    ],
+    marks: [
+        (bone: "sign", skin: 2, shape: Box((0.13, 0.13, 0.2), 0), at: (0, 0, 0), turn: (0, 0, 45)),
+    ],
+    clips: {
+        "idle": (seconds: 2.4, frames: 8, tracks: [
+            (bone: "sign", of: Move, waves: [(amount: (0, 0, 0.035))]),
+        ]),
+    },
+    views: 1,
+)

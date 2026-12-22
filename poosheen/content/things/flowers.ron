@@ -1,0 +1,5 @@
+(
+    name: "Flowers",
+    tags: ["plant"],
+    models: [("flowers", 1)],
+)

@@ -43,7 +43,7 @@ impl Studio {
 
     fn save(&mut self, name: &str, area: &Area) {
         let c = preview::compose(&mut self.set, area, 0.3, Layer::Front);
-        let colors = preview::light(&c, &self.palette);
+        let colors = preview::light(&c, &self.palette, &art::preview::Sky::DAY);
         write(&self.out.join(format!("{name}.png")), c.w, c.h, &colors);
     }
 }

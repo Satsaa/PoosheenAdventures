@@ -1,5 +1,5 @@
 (
-    name: "Forest floor", ramp: "moss", tags: ["soft", "wooded"], covers: 55, ragged: 0.2,
+    name: "Forest floor", ramp: "undergrowth", tags: ["soft", "wooded"], covers: 55, ragged: 0.2,
     ground: (layers: [
         (pattern: Flat),
         (pattern: Mottle(size: 0.9), cover: 0.4, shade: -1),
