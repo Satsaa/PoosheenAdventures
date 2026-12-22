@@ -169,6 +169,33 @@ fn stats(l: &land::Land, content: &Content) {
         .map(|(b, n)| format!("{} {:.1}", of(b as u16).1, 100.0 * *n as f32 / all as f32))
         .collect();
     println!("  biomes % {}", shares.join(", "));
+    // The rare ones, by size.
+    let mut tiles = vec![0u32; l.area.regions.len()];
+    for o in l.area.owner.iter().flatten().filter(|o| **o != u16::MAX) {
+        tiles[l.area.regions[*o as usize].parent.unwrap_or(*o) as usize] += 1;
+    }
+    let rare = (l.area.regions.iter().zip(&tiles))
+        .filter(|(r, _)| r.parent.is_none() && of(r.biome).2.weight < 0.1)
+        .map(|(r, n)| {
+            format!(
+                "{} ({} tiles at {},{})",
+                r.name,
+                n / 4,
+                r.label.x,
+                r.label.y
+            )
+        });
+    println!("  rare {}", rare.collect::<Vec<_>>().join("; "));
+    let some = l
+        .area
+        .regions
+        .iter()
+        .rev()
+        .step_by(l.area.regions.len() / 24 + 1);
+    println!(
+        "  names {}",
+        some.map(|r| r.name.as_str()).collect::<Vec<_>>().join(", ")
+    );
     let arms = l.rivers.iter().filter_map(|r| match r.from {
         land::End::River(..) => Some(format!("{},{}>{:?}", r.line[0].x, r.line[0].y, r.to)),
         _ => None,

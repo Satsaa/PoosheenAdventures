@@ -50,11 +50,17 @@ impl Leaning {
         }
     }
 
-    pub fn at(&self, biome: usize, x: f32, y: f32) -> f32 {
+    /// `rare` as [`rarity`] says: what is rare gathers in few places and is not strewn about.
+    pub fn at(&self, biome: usize, rare: f32, x: f32, y: f32) -> f32 {
         let small = 78.0;
-        7.0 * (self.broad[biome].fbm(x / self.size, y / self.size, 2) - 0.5)
-            + 5.0 * (self.small[biome].at(x / small, y / small) - 0.5)
+        7.0 * (1.0 + 0.5 * rare) * (self.broad[biome].fbm(x / self.size, y / self.size, 2) - 0.5)
+            + 5.0 / (1.0 + rare) * (self.small[biome].at(x / small, y / small) - 0.5)
     }
+}
+
+/// 0 for the usual biomes, and more the less a biome weighs.
+pub fn rarity(weight: f32) -> f32 {
+    libm::logf(0.3 / weight).clamp(0.0, 2.5)
 }
 
 /// Tiles a region covers on average at size 1.
@@ -116,7 +122,9 @@ pub fn make(rng: &Rng, s: &Settings, content: &Content, land: &Rough, air: &Clim
             .enumerate()
             .filter(|(_, (_, _, b))| b.weight > 0.0)
             .map(|(i, (_, _, b))| {
-                let score = libm::logf(b.weight) + place.liking(&b.likes) + leaning.at(i, x, y);
+                let score = libm::logf(b.weight)
+                    + place.liking(&b.likes)
+                    + leaning.at(i, rarity(b.weight), x, y);
                 (score, i)
             })
             .max_by(|a, b| a.0.total_cmp(&b.0))

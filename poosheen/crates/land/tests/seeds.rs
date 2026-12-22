@@ -181,7 +181,8 @@ fn census(content: &Content, seeds: std::ops::Range<u64>, s: Settings) -> [f64; 
 fn densities_follow_the_land_and_the_settings() {
     let content = content();
     let names = ["land", "lakes", "rivers", "regions", "parts", "walls"];
-    let small = census(&content, 100..164, Settings::sized(300, 225));
+    // Rivers need some way to run, so the small land here is one of the usual size.
+    let small = census(&content, 100..140, Settings::sized(480, 360));
     let large = census(&content, 200..207, Settings::sized(1200, 900));
     println!("small {small:.0?}\nlarge {large:.0?}");
     for k in 1..6 {

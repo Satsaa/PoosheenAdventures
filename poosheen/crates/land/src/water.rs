@@ -738,9 +738,12 @@ fn width_of(s: &Settings, strength: f32) -> i32 {
     libm::roundf(libm::sqrtf(strength * s.river_size)).clamp(1.0, WIDE) as i32
 }
 
-/// Tiles over dry land that make a river of its own, and one that joins another.
-const LONG: usize = 46;
-const JOINING: usize = 22;
+/// Tiles over dry land that make a river of its own, and one that joins another. Small lands have no
+/// room for long ones.
+fn least(s: &Settings, joins: bool) -> usize {
+    let land = (s.w.min(s.h) as f32 / 360.0).clamp(0.4, 1.0);
+    (land * if joins { 22.0 } else { 46.0 }) as usize
+}
 
 /// Plans rivers along the drains: longest first, others join them.
 fn plans(
@@ -755,6 +758,7 @@ fn plans(
     let s = g.settings;
     // Cost of the way down, the place, what is there, and the water it gives.
     let mut sources: Vec<(u32, usize, End, f32)> = Vec::new();
+    let room = (s.w.min(s.h) as f32 / 360.0).clamp(0.4, 1.0);
     let count = rng
         .nth(0)
         .poisson(f64::from(s.w) * f64::from(s.h) * f64::from(s.rivers) / 220.0);
@@ -782,10 +786,10 @@ fn plans(
         let p = d.at(k);
         let (x, y) = (p.x as f32, p.y as f32);
         let wet = g.air.wet.at(x, y).clamp(0.0, 1.0);
-        let short = 1.0 - libm::expf(-(d.paid[k] as f32) / 500.0);
+        let short = 1.0 - libm::expf(-(d.paid[k] as f32) / (500.0 * room));
         // Springs belong to the heights. Lowland has some where it is wet and the sea far away.
         let high = match open.level(p) {
-            i8::MIN..=0 => 0.5 * (g.rough.inland.at(x, y) / 45.0).min(1.0) * wet,
+            i8::MIN..=0 => 0.5 * (g.rough.inland.at(x, y) / (45.0 * room)).min(1.0) * wet,
             1 => 0.8,
             _ => 1.0,
         };
@@ -839,8 +843,7 @@ fn plans(
             .filter(|p| near.has(p.x / COARSE, p.y / COARSE))
             .count();
         // A brook that only runs along another river is no river of its own.
-        let least = if join.is_some() { JOINING } else { LONG };
-        if long < least || close > 14 + long / 4 {
+        if long < least(s, join.is_some()) || close > 14 + long / 4 {
             continue;
         }
         let me = plans.len() as u32;
@@ -1227,11 +1230,7 @@ impl Drawn<'_> {
             .iter()
             .filter(|p| !self.ponds.at(**p) && self.g.relief.land.at(**p))
             .count();
-        let least = if self.on.contains_key(&last) {
-            JOINING
-        } else {
-            LONG
-        };
+        let least = least(self.g.settings, self.on.contains_key(&last));
         if line.len() < 2 || dry < least - 6 {
             return None;
         }
@@ -1437,16 +1436,17 @@ impl Drawn<'_> {
 
 /// Plans by the round they are drawn in: later than all before them that come near.
 fn rounds(plans: &[Plan], gates: &[Gate], w: usize, h: usize) -> Vec<Vec<u32>> {
-    // A line keeps within 15 tiles of its plan and looks and marks no more than 13 further.
-    const CELL: i32 = 32;
-    let (w, h) = (w as i32 / CELL + 3, h as i32 / CELL + 3);
+    // A line keeps within 16 tiles of its plan and looks and marks no more than 14 further, so two
+    // need 60 between them: two cells of 16 on either side of each.
+    const CELL: i32 = 16;
+    let (w, h) = (w as i32 / CELL + 5, h as i32 / CELL + 5);
     let mut last = vec![0u32; (w * h) as usize];
     let mut rounds: Vec<Vec<u32>> = Vec::new();
     for (i, plan) in plans.iter().enumerate() {
         let mut cells = std::collections::BTreeSet::new();
         let mut pass = |p: Point| {
-            for k in 0..9 {
-                let (x, y) = (p.x / CELL + k % 3, p.y / CELL + k / 3);
+            for k in 0..25 {
+                let (x, y) = (p.x / CELL + k % 5, p.y / CELL + k / 5);
                 cells.insert((y * w + x) as usize);
             }
         };

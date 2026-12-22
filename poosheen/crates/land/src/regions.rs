@@ -8,7 +8,7 @@
 use crate::{
     bits::Bits,
     climate::{Climate, Place},
-    country::{Country, REGION},
+    country::{Country, REGION, rarity},
     measure::unlike,
     names, par,
     path::{self, Corridor, Rules},
@@ -573,11 +573,14 @@ fn group(
         let score = |b: usize, dice: &mut Rng| {
             let def = defs[b];
             let plan = meant.get(&(b as u16)).copied().unwrap_or(0.0);
+            let rare = rarity(def.weight);
             let mut v = libm::logf(def.weight) + p.liking(&def.likes);
+            // A scrap of something rare is a waste of it.
+            v -= 3.0 * rare * (1.0 - *size as f32 / 110.0).max(0.0);
             v = if odd {
                 0.6 * v + 1.2 * dice.normal() as f32
             } else {
-                v + g.country.leaning.at(b, x, y)
+                v + g.country.leaning.at(b, rare, x, y)
                     + libm::logf(1.0 + 14.0 * s.influence * plan * plan)
             };
             for (o, open) in &around {
@@ -1189,7 +1192,7 @@ fn rejoin(area: &Area, owner: &[[u16; 4]], of: &mut [u32], kinds: &mut [u16]) {
             .filter(|i| main[&(region(*i), on(*i))].1 != *i)
             .collect();
         if lost.is_empty() {
-            return;
+            break;
         }
         let mut beside: BTreeMap<u32, BTreeMap<u32, u32>> = BTreeMap::new();
         for (a, b, sides) in &spans.touch {
@@ -1221,6 +1224,26 @@ fn rejoin(area: &Area, owner: &[[u16; 4]], of: &mut [u32], kinds: &mut [u16]) {
             of[p as usize] = to;
             kinds[p as usize] = kind;
         }
+    }
+    // All this may have brought two regions of one biome together. Then they are one.
+    let mut root: BTreeMap<u32, u32> = BTreeMap::new();
+    let find = |root: &BTreeMap<u32, u32>, mut r: u32| {
+        while let Some(up) = root.get(&r) {
+            r = *up;
+        }
+        r
+    };
+    for (a, b, _) in &spans.touch {
+        let [a, b] = [a, b].map(|i| spans.all[*i as usize].owner as usize);
+        if of[a] != of[b] && kinds[a] == kinds[b] {
+            let (a, b) = (find(&root, of[a]), find(&root, of[b]));
+            if a != b {
+                root.insert(a.max(b), a.min(b));
+            }
+        }
+    }
+    for r in of.iter_mut() {
+        *r = find(&root, *r);
     }
 }
 
