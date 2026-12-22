@@ -103,7 +103,10 @@ addEventListener("error", () => failed("The picture stopped. Load the page again
 
 try {
   // Compiled once, for the page and its workers.
-  const program = await WebAssembly.compileStreaming(fetch(new URL("./view_bg.wasm", import.meta.url)));
+  // Not every server says that this is a program, which streaming insists on.
+  const file = await fetch(new URL("./view_bg.wasm", import.meta.url));
+  if (!file.ok) throw new Error(`the program did not load (${file.status})`);
+  const program = await WebAssembly.compile(await file.arrayBuffer());
   await init({ module_or_path: program });
   start(canvas, program);
   canvas.focus();
