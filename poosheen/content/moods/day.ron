@@ -1,0 +1,16 @@
+(
+    name: "Day and night",
+    about: "The sun crosses from east to west along the north, so shadows fall toward the viewer. The moon follows it.",
+    over: Sky,
+    keys: [
+        (at: 0,    sun: 0x8fb4ff, sun_power: 0.17, from: 325, up: 48, sky: 0x3f5cc8, sky_power: 0.21, rim: 0x9cd0ff, rim_power: 0.7,  shift: 0, lamps: 1.0,  haze: 0.5,  soak: 0.8),
+        (at: 4.5,  sun: 0x8fa8ff, sun_power: 0.14, from: 300, up: 24, sky: 0x4058c0, sky_power: 0.24, rim: 0x98c0ff, rim_power: 0.6,  shift: 0, lamps: 1.0,  haze: 0.5,  soak: 0.8),
+        (at: 6,    sun: 0xff9a78, sun_power: 0.45, from: 75,  up: 14, sky: 0x8878d8, sky_power: 0.48, rim: 0xffb0a0, rim_power: 0.7,  shift: 0, lamps: 0.7,  haze: 0.4,  soak: 0.6),
+        (at: 7.5,  sun: 0xffc890, sun_power: 0.85, from: 65,  up: 28, sky: 0xb0b0f0, sky_power: 0.56, rim: 0xffe0c0, rim_power: 0.5,  shift: 0, lamps: 0.2,  haze: 0.1,  soak: 0.42),
+        (at: 10,   sun: 0xfff2d0, sun_power: 0.80, from: 40,  up: 48, sky: 0xc4d8ff, sky_power: 0.54, rim: 0xe0f4ff, rim_power: 0.35, shift: 0, lamps: 0.0,  haze: 0.0,  soak: 0.3),
+        (at: 14,   sun: 0xfff4d4, sun_power: 0.80, from: 330, up: 52, sky: 0xc4d8ff, sky_power: 0.54, rim: 0xe0f4ff, rim_power: 0.35, shift: 0, lamps: 0.0,  haze: 0.0,  soak: 0.3),
+        (at: 17,   sun: 0xffd088, sun_power: 0.88, from: 300, up: 30, sky: 0xb8b0f0, sky_power: 0.52, rim: 0xffe8b0, rim_power: 0.5,  shift: 0, lamps: 0.1,  haze: 0.05, soak: 0.45),
+        (at: 19,   sun: 0xff7a48, sun_power: 0.62, from: 285, up: 14, sky: 0x8860c8, sky_power: 0.42, rim: 0xff9860, rim_power: 0.8,  shift: 0, lamps: 0.7,  haze: 0.35, soak: 0.68),
+        (at: 20.5, sun: 0x98a0ff, sun_power: 0.12, from: 60,  up: 20, sky: 0x5054c8, sky_power: 0.27, rim: 0xa0b8ff, rim_power: 0.7,  shift: 0, lamps: 1.0,  haze: 0.5,  soak: 0.8),
+    ],
+)

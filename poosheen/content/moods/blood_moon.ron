@@ -1,0 +1,9 @@
+(
+    name: "Blood moon",
+    about: "The moon hangs low and red, and everything throws a long shadow.",
+    over: Event,
+    keys: [
+        (at: 0, sun: 0xff3828, sun_power: 0.42, from: 318, up: 17, sky: 0x9c1838, sky_power: 0.26, rim: 0xff5040, rim_power: 1.0, lamps: 0.75, haze: 0.4, soak: 0.93),
+    ],
+    brings: [("ash", 1)],
+)
