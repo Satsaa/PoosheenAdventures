@@ -1,5 +1,5 @@
 (
-    name: "Pines around something",
+    name: "Ring of pines",
     about: "They grew around it, or were planted so.",
     often: 0.06,
     only: ["cold"],

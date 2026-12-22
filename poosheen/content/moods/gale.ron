@@ -9,5 +9,5 @@
         (at: 17, sun: 0xe0e0b8, sun_power: 0.55, sky: 0x8cacc0, sky_power: 0.46, rim: 0xf0fff0, rim_power: 0.8, lamps: 0.4, haze: 0,   soak: 0.25),
         (at: 21, sun: 0x88b0e0, sun_power: 0.3,  sky: 0x4878b8, sky_power: 0.42, rim: 0xa8d0f0, rim_power: 0.9, lamps: 0.8, haze: 0.2, soak: 0.4),
     ],
-    brings: [("blown-leaves", 3), ("wind-streaks", 1)],
+    brings: [("blown-leaves", 6), ("wind-streaks", 2)],
 )

@@ -8,4 +8,5 @@
         "I nearly married {other}, over in {other.town}. It rained. One thinks about these things.",
         "Over in {other.town} they think they are something. But {other} is all right.",
     ],
+    plain: ["{other} lives in {other.town}: {a other.trade}."],
 )

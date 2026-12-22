@@ -255,7 +255,7 @@ fn figures(
                 pronoun: f.pronoun,
                 age: Age::Grown,
                 looks: f.looks,
-                kit: None,
+                kit: f.kit,
                 seed: r.next_u64(),
                 trade: None,
                 figure: Some(figure),

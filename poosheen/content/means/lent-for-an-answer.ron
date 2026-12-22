@@ -6,6 +6,6 @@
     steps: [
         (act: Talk("sage"), says: ["{the it}? Certainly, I am lying on it. But first go and stand in my riddle. {answer.riddle} Look for it in {answer.region}."], log: "{sage} asks: {answer.riddle} It lies in {answer.region}."),
         (act: Go("answer"), log: "Stand where the riddle means."),
-        (act: Buy("it", "sage", 0), says: ["You have wet feet and a clever face. Here."], log: "Tell {sage} where you stood."),
+        (act: Buy("it", "sage", 0), says: ["Did you see it? No, do not describe it. I should only want to go.", "You have wet feet and a clever face. Here."], log: "Tell {sage} where you stood."),
     ],
 )

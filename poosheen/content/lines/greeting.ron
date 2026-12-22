@@ -1,0 +1,6 @@
+(
+    about: "When there is nothing else to say.",
+    who: (never: ["monke", "toud", "tutel", "ghostly-folk", "odd-knoblin", "bober"]),
+    weight: 0.25,
+    plain: ["Good day.", "Hello there.", "Safe travels.", "{me}. Pleased to meet you.", "Off somewhere?"],
+)

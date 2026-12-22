@@ -1,0 +1,29 @@
+(
+    name: "traveller",
+    about: "Somebody on the way from one place to another, who has stopped, and rather likes it here.",
+    tags: ["traveller", "outdoorsy", "calm"],
+    looks: Breed("rabbit"),
+    kit: Some("sailor"),
+    pronoun: They,
+    lives: (any: ["old-stones", "view", "shelter", "shoreline", "trees"], never: ["in-town", "foes-about"]),
+    many: 0.05,
+    round: [
+        (from: 6, at: Home, does: "packs everything up"),
+        (from: 9, at: Near(["view", "water", "old-stones"]), does: "admires the way ahead"),
+        (from: 16, at: Home, does: "unpacks everything again"),
+        (from: 21, at: Home, does: "sleeps on the map", asleep: true),
+    ],
+    wants: [
+        "a pair of dry socks, or two single ones",
+    ],
+    says: [
+        "I am only passing through. I have been passing through since April.",
+        "The trick is to carry little. I carry little, and eleven bags.",
+        "I know a shortcut. That is how I come to be here.",
+        "Home? It is where I keep the other shoe.",
+        "Whoever drew this map had never been anywhere, and was very sure about it.",
+        "I met myself coming back once. We did not stop to chat.",
+        "One should never go to bed with a mountain unclimbed. Or with one climbed. Go to bed, is what I am saying.",
+        "I send my mother a stone from everywhere. She has asked me to stop.",
+    ],
+)

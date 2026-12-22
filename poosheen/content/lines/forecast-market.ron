@@ -4,8 +4,9 @@
     weight: 1,
     find: [Event("fair", (any: ["trade", "feast"], never: ["remembrance"]))],
     says: [
-        "{fair} comes {fair.days}! I have saved up eleven coins. I had twelve, but I was hungry.",
-        "{fair.days} it is {fair}. I have ironed my tail.",
-        "Are you staying for {fair}? It is {fair.days}. You would have to wash, though.",
+        "{fair} come{fair.s} {fair.days}! I have saved up eleven coins. I had twelve, but I was hungry.",
+        "{fair.days}, think of it: {fair}! I have ironed my tail.",
+        "Are you staying for {fair}? {fair.they} come{fair.s} {fair.days}. You would have to wash, though.",
     ],
+    plain: ["{fair} come{fair.s} {fair.days}.", "{fair.days}: {fair}. You will hear it."],
 )

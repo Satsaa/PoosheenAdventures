@@ -1,5 +1,5 @@
 (
-    name: "Behind the trees",
+    name: "Clearing behind the trees",
     about: "A tight ring of trees, with one gap. Children know it.",
     often: 0.06,
     at: [("cold", 0)],

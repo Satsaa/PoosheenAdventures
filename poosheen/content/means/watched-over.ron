@@ -5,7 +5,7 @@
     find: [Person("owner", (any: ["outdoorsy", "sells"])), Place("post", (any: ["farmland", "water", "old-stones"], near: "owner"))],
     steps: [
         (act: Talk("owner"), says: ["You want {the it}? Then do something for me. Something walks about at {post} after dark, and I want to know what. I do not want to be there when I do."], log: "{owner} will give {the it} to whoever keeps watch at {post}."),
-        (act: Go("post"), hours: (22, 3), says: ["Two eyes. Four. ...A hedgehog, with a very large hedgehog."], log: "Keep watch at {post}, {post.way}, in the middle of the night."),
-        (act: Buy("it", "owner", 0), says: ["A hedgehog? All that noise? ...Tell nobody that I hid. Here."], log: "Tell {owner} what it was."),
+        (act: Go("post"), hours: (22, 3), says: ["It is a cow. It has been a cow the whole time. It is as surprised as you are.", "Somebody in a nightshirt, fast asleep, walking. You turn them round, and they walk home.", "Two eyes. Four. ...A hedgehog, with a very large hedgehog."], log: "Keep watch at {post}, {post.way}, in the middle of the night."),
+        (act: Buy("it", "owner", 0), says: ["THAT was all? ...Tell nobody that I hid. Here.", "And I had already written my will. You were in it. Take {the it} now, then."], log: "Tell {owner} what it was."),
     ],
 )
