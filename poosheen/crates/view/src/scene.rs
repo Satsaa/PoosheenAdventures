@@ -559,11 +559,9 @@ impl Scene {
             }
             let side = if great { 3 } else { 1 };
             out.push(Dot {
-                at: Point::new(
-                    t.at.x.div_euclid(per) - side / 2,
-                    t.at.y.div_euclid(per) - side / 2,
-                ),
-                z: 0,
+                at: Point::new(t.at.x.div_euclid(per), t.at.y.div_euclid(per)),
+                // Over any mountain.
+                z: 8000,
                 up: 0,
                 color,
                 cover: 1.0,

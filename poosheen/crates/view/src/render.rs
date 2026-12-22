@@ -51,7 +51,8 @@ struct ViewData {
     corner: [i32; 2],
     size: [i32; 2],
     seconds: f32,
-    pad: [f32; 3],
+    evening: f32,
+    pad: [f32; 2],
 }
 
 #[repr(C)]
@@ -124,6 +125,8 @@ struct Timer {
 
 /// What a frame may spend on pictures, unless frames are slow anyway.
 pub const PATIENCE: Duration = Duration::from_millis(4);
+/// How bright lamps are when people light theirs behind the windows.
+const EVENING: f32 = 0.2;
 /// What a frame may spend on pictures nobody sees yet.
 const AHEAD: Duration = Duration::from_millis(1);
 
@@ -970,6 +973,7 @@ impl Renderer {
     }
 
     fn uniforms(&self, frame: &Frame, size: (u32, u32)) {
+        let evening = frame.switches.lamps && frame.light.lamps > EVENING;
         let corner = [frame.corner.x, frame.corner.y];
         let size = [size.0 as i32, size.1 as i32];
         self.queue.write_buffer(
@@ -979,7 +983,8 @@ impl Renderer {
                 corner,
                 size,
                 seconds: frame.seconds.rem_euclid(CLOCK) as f32,
-                pad: [0.0; 3],
+                evening: f32::from(u8::from(evening)),
+                pad: [0.0; 2],
             }),
         );
         let l = &frame.light;

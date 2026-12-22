@@ -188,7 +188,23 @@ impl Looks {
             let lots = self.lots.lock().unwrap_or_else(PoisonError::into_inner);
             lots.get(&plan)?.clone()
         };
-        self.baker.building(&plan, row, part)
+        let mut out = self.baker.building(&plan, row, part)?;
+        // A pane somebody sits behind shines at night only. A pixel has one color, so the other goes beside it.
+        let shells = &self.content.shells;
+        let shell = usize::from(plan.building.shell);
+        let windows =
+            (shell < shells.len()).then(|| shells[Ref::new(plan.building.shell)].windows.as_ref());
+        if let Some((w, lit)) = windows.flatten().and_then(|w| Some((w, w.lit?)))
+            && let Some(glass) = u8::try_from(w.glass.index + 1).ok()
+        {
+            let lit = lit.ramp.index.to_le_bytes();
+            let panes = out
+                .texels
+                .iter_mut()
+                .filter(|t| t.glow > 0 && t.ramp == lit);
+            panes.for_each(|t| t.spare = glass);
+        }
+        Some(out)
     }
 
     /// Something of what fits, for one in two of the folk, always the same for the same one.

@@ -5,8 +5,8 @@ use content::Content;
 use js_sys::{Array, Uint8Array};
 use pa_view::app::{self, Host};
 use pa_view::{
-    Asked, Clip, Fetch, Found, Maker, Oven, Settings, Strip, StripId, Switch, Took, Viewer, Worlds,
-    ZOOMS,
+    Asked, Clip, Fetch, Found, Lettering, Maker, Oven, Settings, Side, Sort, Strip, StripId,
+    Switch, Took, Viewer, Worlds, ZOOMS,
 };
 use serde::Serialize;
 use std::cell::RefCell;
@@ -44,6 +44,7 @@ enum Word {
 struct Shared {
     wishes: Vec<(String, String)>,
     state: String,
+    places: String,
 }
 
 thread_local! {
@@ -76,6 +77,12 @@ struct State<'a> {
     things: usize,
     lights: usize,
     waiting: usize,
+    /// Grows with each world: then [`places`] says something else.
+    made: u32,
+    map: bool,
+    /// Marks on the map: which, where in the window, and on which side its name is, if there is room.
+    signs: Vec<(usize, i32, i32, &'a str)>,
+    here: Option<(i32, i32)>,
 }
 
 /// A worker at work, and the ears that must live as long as it does.
@@ -101,6 +108,7 @@ struct Page {
     world: Rc<Vec<u8>>,
     bakers: Bakers,
     maker: Arc<dyn Maker>,
+    made: u32,
     cpu: f64,
 }
 
@@ -150,6 +158,20 @@ impl Page {
         }
         self.alone = None;
         v.made(self.maker.make(seed, &|_, _| true));
+        self.tell(v);
+    }
+
+    /// Tells the page where one can go.
+    fn tell(&mut self, v: &Viewer) {
+        let marks: Vec<_> = v
+            .marks()
+            .iter()
+            .map(|m| (m.sort.name(), m.name.as_str(), m.about.as_str()))
+            .collect();
+        let sorts = Sort::ALL.map(Sort::name);
+        let text = serde_json::json!({ "marks": marks, "sorts": sorts, "lands": v.lands() });
+        SHARED.with_borrow_mut(|s| s.places = text.to_string());
+        self.made += 1;
     }
 
     fn end(&mut self) {
@@ -393,6 +415,17 @@ fn grant(v: &mut Viewer, what: &str, value: &str) {
             }
         }
         "back" => v.back(),
+        "map" => v.flip_map(),
+        "land" => {
+            if let Ok(i) = value.parse() {
+                v.show_map(i);
+            }
+        }
+        "visit" => {
+            if let Ok(i) = value.parse() {
+                v.visit(i);
+            }
+        }
         "follow" => {
             if v.following().is_some() {
                 v.follow(None);
@@ -436,6 +469,7 @@ impl Host for Page {
                         self.world = bytes;
                         *w
                     }));
+                    self.tell(v);
                 }
             }
         }
@@ -474,6 +508,12 @@ impl Host for Page {
         self.cpu += (t.cpu.as_secs_f64() * 1e3 - self.cpu) * 0.05;
         let (areas, area) = v.areas();
         let s = &v.settings;
+        // As large as the page draws them.
+        let dots = web_sys::window().map_or(1.0, |w| w.device_pixel_ratio());
+        let how = Lettering {
+            letter: (7.0 * dots, 18.0 * dots),
+            mark: 24.0 * dots,
+        };
         let state = State {
             areas,
             area,
@@ -497,6 +537,21 @@ impl Host for Page {
             things: t.stats.sprites,
             lights: t.stats.lamps,
             waiting: t.stats.waiting,
+            made: self.made,
+            map: v.on_map(),
+            signs: v
+                .signs(how)
+                .into_iter()
+                .map(|s| {
+                    let side = match s.name {
+                        Some(Side::East) => "east",
+                        Some(Side::West) => "west",
+                        None => "",
+                    };
+                    (s.mark, s.x as i32, s.y as i32, side)
+                })
+                .collect(),
+            here: v.was_here().map(|(x, y)| (x as i32, y as i32)),
         };
         let text = serde_json::to_string(&state).unwrap_or_default();
         SHARED.with_borrow_mut(|s| s.state = text);
@@ -538,6 +593,7 @@ pub fn start(
         alone: None,
         maker: maker(content.clone()),
         program,
+        made: 0,
         cpu: 0.0,
     };
     let mut viewer = Viewer::new(content.clone(), maker(content), saved);
@@ -555,6 +611,12 @@ pub fn act(what: String, value: String) {
 #[wasm_bindgen]
 pub fn state() -> String {
     SHARED.with_borrow(|s| s.state.clone())
+}
+
+/// Where one can go in the world that is shown, as JSON.
+#[wasm_bindgen]
+pub fn places() -> String {
+    SHARED.with_borrow(|s| s.places.clone())
 }
 
 /// Makes a world, in a worker. `say` hears what is being done.

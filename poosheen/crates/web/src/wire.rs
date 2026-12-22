@@ -80,7 +80,7 @@ pub struct Made {
 }
 
 /// Bytes of a pixel on the way.
-const TEXEL: usize = 11;
+const TEXEL: usize = 12;
 
 impl Made {
     pub fn write(&self) -> Vec<u8> {
@@ -111,6 +111,7 @@ impl Made {
                         t.shine,
                         t.polish,
                         t.glow,
+                        t.spare,
                     ]);
                 }
             }
@@ -148,7 +149,7 @@ impl Made {
                 shine: t[8],
                 polish: t[9],
                 glow: t[10],
-                spare: 0,
+                spare: t[11],
             });
             frames.push(Bitmap {
                 w,
@@ -200,7 +201,7 @@ mod tests {
             shine: 8,
             polish: 9,
             glow: 10,
-            spare: 0,
+            spare: 11,
         };
         for strip in [None, Some((2.5, vec![b.clone(), Bitmap::default(), b]))] {
             let made = Made {

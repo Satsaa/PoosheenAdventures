@@ -607,9 +607,32 @@ impl Viewer {
         let far = || (0..ZOOMS.len()).filter(|i| matches!(ZOOMS[*i], Zoom::Far(..)));
         let fits = |i: &usize| {
             let s = self.scale_of(ZOOMS[*i]);
-            w * s <= f64::from(self.window.0) && h * s <= f64::from(self.window.1)
+            // At the edges there is only sea, so a little of them may be cut off.
+            w * s <= f64::from(self.window.0) * 1.25 && h * s <= f64::from(self.window.1) * 1.25
         };
         self.near = far().rev().find(fits).or_else(|| far().next());
+        // Where it does not fit, what there is to go to is what should be seen of it.
+        let spots = || {
+            self.guide
+                .marks
+                .iter()
+                .filter_map(|m| chart::spot(m, index))
+        };
+        // Half of it lies on either side, so that a far island does not pull the rest out of sight.
+        let middle = |all: &mut dyn Iterator<Item = i32>| {
+            let mut all: Vec<i32> = all.collect();
+            all.sort_unstable();
+            all.get(all.len() / 2).map(|v| f64::from(*v))
+        };
+        let s = self.scale();
+        let mut to = self.centre;
+        if w * s > f64::from(self.window.0) {
+            to.0 = middle(&mut spots().map(|p| p.x)).unwrap_or(to.0);
+        }
+        if h * s > f64::from(self.window.1) {
+            to.1 = middle(&mut spots().map(|p| p.y)).unwrap_or(to.1);
+        }
+        self.centre = to;
     }
 
     /// The areas under the open sky, by number and name.
