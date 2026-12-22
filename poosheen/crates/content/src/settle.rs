@@ -154,6 +154,8 @@ pub enum Shape {
 pub struct Walls {
     pub wall: Ref<Shell>,
     pub tower: Ref<Shell>,
+    /// Shuts a tile of a stream that runs through below.
+    pub water: Ref<Thing>,
     #[serde(default = "one")]
     pub likely: f32,
 }
@@ -364,6 +366,8 @@ pub enum Spot {
     Heart,
     /// About a square, with room to walk around.
     Square,
+    /// In all corners of a square, or in none.
+    Corner,
     /// Where ways part.
     Fork,
     /// At water in a settlement.

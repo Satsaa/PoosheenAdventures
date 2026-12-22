@@ -1,5 +1,5 @@
 (
-    name: "Village", tags: ["village", "rural"], weight: 2,
+    name: "Village", tags: ["village", "rural"], weight: 1.05,
     names: ["{}ton", "{}ford", "{}wick", "{}bury", "{}ham", "{} Vale", "Upper {}"],
     likes: [(Farmland, 2), (Water, 1.2), (Crossing, 1.5), (Room, 1.6), (Trade, 0.6)],
     country: [("rocky", 0.2), ("bog", 0.3), ("dry", 0.08), ("cold", 0.3)],

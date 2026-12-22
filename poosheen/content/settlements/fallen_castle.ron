@@ -1,5 +1,5 @@
 (
-    name: "Fallen castle", tags: ["ruined", "castle"], weight: 1.1,
+    name: "Fallen castle", tags: ["ruined", "castle"], weight: 3,
     names: ["{} Ruin", "Fallen {}", "{} Keep"],
     likes: [(View, 2), (High, 0.8), (Trade, -1), (Room, 1.5)],
     homes: (3, 0.4), apart: 60, ruin: (40, 75),
@@ -9,5 +9,5 @@
     lives: [("town_house", 1), ("cottage", 1)],
     has: [(what: "ruined_keep"), (what: "temple", likely: 0.4)],
     plots: [("graveyard", 2)],
-    walls: (wall: "town_wall", tower: "wall_tower"),
+    walls: (wall: "town_wall", tower: "wall_tower", water: "water-gate"),
 )

@@ -1,0 +1,8 @@
+(
+    name: "Water gate",
+    about: "Lets the stream through a town wall, and nothing else.",
+    tags: ["town-wall"],
+    models: [("water-gate", 1)],
+    stands: Liquid,
+    solid: true,
+)

@@ -479,3 +479,55 @@ fn most_low_bridges_have_another_near_and_few_heights_are_for_nothing() {
         "{idle} empty heights in {worlds} worlds"
     );
 }
+
+/// Whole countries of the size worlds usually have: small ones hold too few bridges to show what is wrong.
+#[test]
+fn bridges_and_stairs_of_large_worlds_rest_on_ground() {
+    let seeds: Vec<u64> = (7..=14).collect();
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let look = |seed: u64| {
+        let made = world(seed, 480, 360);
+        let a = &made.world.areas[0];
+        let mut wrong = Vec::new();
+        let known = |t: &&core_::Placed| CONTENT.grown_of(t.thing).is_none();
+        let spans: Vec<_> = a
+            .things
+            .iter()
+            .filter(known)
+            .map(|t| (t, &CONTENT.things[Ref::new(t.thing)]))
+            .filter(|(_, k)| matches!(k.stands, Stands::Across | Stands::Up))
+            .collect();
+        let bits = |of: Vec<(i32, i32, u8)>| {
+            of.into_iter().flat_map(|(x, y, m)| (0..4u8).filter(move |t| m >> t & 1 == 1).map(move |t| (x, y, t)))
+        };
+        // Stairs up several walls stand on each other.
+        let covered: BTreeSet<(i32, i32, u8)> =
+            spans.iter().filter(|s| s.1.stands == Stands::Up).flat_map(|s| bits(town::Strip::of(s.0).tiles())).collect();
+        for (t, k) in &spans {
+            let rests = town::Strip::of(t).ends().map(|e| {
+                bits(e).all(|(x, y, t)| {
+                    let c = a.cell(Point::new(x, y), core_::Tri::ALL[usize::from(t)]);
+                    c.is_some_and(|c| c.form == Form::Floor) || covered.contains(&(x, y, t))
+                })
+            });
+            let dock = k.tags.iter().any(|t| t.0 == "dock");
+            if !(rests[0] && rests[1]) && !(dock && rests[0]) {
+                wrong.push(format!("seed {seed}: {} at {:?} has no ground at an end: {rests:?}", k.name, t.at));
+            }
+        }
+        wrong.extend(made.proof.troubles.iter().map(|t| format!("seed {seed}: {t}")));
+        wrong
+    };
+    let wrong: Vec<String> = std::thread::scope(|s| {
+        let work = || {
+            let mut wrong = Vec::new();
+            while let Some(seed) = seeds.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)) {
+                wrong.extend(look(*seed));
+            }
+            wrong
+        };
+        let hands: Vec<_> = (0..4).map(|_| s.spawn(work)).collect();
+        hands.into_iter().flat_map(|h| h.join().expect("a world came out")).collect()
+    });
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}

@@ -4,7 +4,8 @@
 use crate::pen::{self, toward};
 use crate::roads;
 use crate::route::Line;
-use crate::work::{SQUARE, STREET, Street, USED, WAY, Work};
+use crate::shapes;
+use crate::work::{FAR, ROAD, SQUARE, STREET, Street, USED, WAY, Work};
 use content::Ref;
 use content::settle::{Road, Shape};
 use core_::{Dir8, Point, Rng};
@@ -82,8 +83,8 @@ impl Work<'_> {
             // Never narrower than the road, whose edges would show beside it.
             let mut wide = road;
             if near {
-                let own = roads::widened(&self.g, &line, broad, laid);
-                wide.iter_mut().zip(own).for_each(|(w, o)| *w = o.max(*w));
+                // Only on own ground: neighbours do not know of it.
+                roads::widen(&self.g, &line, broad, &mut wide);
             }
             self.streets.push(Street {
                 line,
@@ -105,7 +106,7 @@ impl Work<'_> {
                 break;
             }
             // Without a road the first street is the main one.
-            let first = n == 0 && self.streets.is_empty();
+            let first = n == 0 && !self.streets.iter().any(|s| self.leads_here(s));
             let wide = if first { broad } else { narrow };
             let Some(idea) = self.think(&mut r, wide, first, kept) else {
                 break;
@@ -129,11 +130,20 @@ impl Work<'_> {
         }
     }
 
+    /// Not a road that only passes far from the middle, on its way to somebody else.
+    fn leads_here(&self, s: &Street) -> bool {
+        !s.road
+            || s.line.at.iter().any(|p| {
+                let (x, y) = self.local(*p);
+                self.out(x, y) < self.core
+            })
+    }
+
     /// The best of some streets one could think of.
     fn think(&self, r: &mut Rng, wide: i32, first: bool, kept: Option<[i32; 4]>) -> Option<Idea> {
         let near = self.near();
         let mut from: Vec<(Point, Option<Dir8>)> = Vec::new();
-        for s in &self.streets {
+        for s in self.streets.iter().filter(|s| self.leads_here(s)) {
             for (i, p) in s.line.at.iter().enumerate() {
                 let far = |k: &(u32, _)| (k.0 as i32 - i as i32).abs() > 3;
                 if s.line.leaps.iter().all(far) {
@@ -155,6 +165,10 @@ impl Work<'_> {
         }
         if from.is_empty() {
             from.push((self.site.at, None));
+            // The middle may be what is kept free, and then it is the ground before that.
+            if let Some([x0, _, x1, y1]) = kept {
+                from.extend((x0..=x1).map(|x| (self.world(x, y1 + (wide + 1) / 2), None)));
+            }
         }
         let order = self.kind.streets.order;
         let mut best: Option<Idea> = None;
@@ -187,24 +201,40 @@ impl Work<'_> {
         best
     }
 
-    /// Room for the largest building the place is never without, near its middle. Streets go around it.
-    fn keep(&self) -> Option<[i32; 4]> {
+    /// Room for the largest building the place is never without, near its middle, with the rows behind it that it
+    /// hides. Streets go around it.
+    pub fn keep(&mut self) -> Option<[i32; 4]> {
         let sure = self.kind.has.iter().filter(|h| h.likely >= 1.0);
-        let (w, h) = sure
+        let what = sure
             .map(|h| &self.content.uses[h.what])
-            .map(|u| (i32::from(u.wide.0) + 1, i32::from(u.deep.0) + 1))
-            .max_by_key(|(w, h)| w * h)?;
-        let mut best: Option<(f32, [i32; 4])> = None;
-        for y in 3..self.g.h - h {
+            .max_by_key(|u| u32::from(u.wide.0) * u32::from(u.deep.0))?;
+        let (w, h) = (i32::from(what.wide.0) + 1, i32::from(what.deep.0) + 1);
+        let veil = self
+            .habit(&what.built.0)
+            .iter()
+            .map(|s| &self.content.shells[s.0])
+            .map(|s| shapes::hidden(s, what.wide.0, what.deep.0, what.floors.0))
+            .max()
+            .map_or(0, i32::from);
+        self.walk();
+        // Without any way yet, one will be led there.
+        let ways = self.steps.contains(&0);
+        let mut best: Option<(bool, f32, [i32; 4])> = None;
+        for y in veil.max(3)..self.g.h - h {
             for x in 1..self.g.w - w {
-                let at = [x, y, x + w, y + h];
+                let front = self.tile(x + w / 2, y + h - 1).map(|i| self.steps[i]);
+                let cut = ways && front.is_none_or(|s| s == FAR);
                 let far = self.out(x + w / 2, y + h);
-                if best.is_none_or(|b| far < b.0) && self.sums.free(at) && self.sums.bare(at) {
-                    best = Some((far, at));
+                if best.is_none_or(|b| (cut, far) < (b.0, b.1))
+                    && self.sums.free([x, y, x + w, y + h])
+                    && self.sums.bare([x - 1, y - veil, x + w + 1, y + h])
+                    && self.sums.dull([x, y - veil, x + w, y])
+                {
+                    best = Some((cut, far, [x, y - veil, x + w, y + h]));
                 }
             }
         }
-        best.map(|b| b.1)
+        best.map(|b| b.2)
     }
 
     /// Whether a street would take some of a piece of ground.
@@ -475,7 +505,14 @@ impl Work<'_> {
                     if n <= 2 * end || (end..n - end).any(used) {
                         continue;
                     }
-                    0
+                    // Up to where the last street begins that hangs on this one alone.
+                    let hangs = |i: &usize| {
+                        let p = &s.line.at[*i];
+                        let mut others = self.streets.iter().enumerate().filter(|o| o.0 != k);
+                        others.clone().any(|(_, o)| o.line.at.first() == Some(p))
+                            && !others.any(|(_, o)| o.line.at.iter().skip(1).any(|q| q == p))
+                    };
+                    (0..n).rev().find(hangs).unwrap_or(0)
                 } else {
                     (0..n).rev().find(|i| used(*i)).unwrap_or(0)
                 };
@@ -493,7 +530,11 @@ impl Work<'_> {
             }
         }
         self.streets.retain(|s| s.line.at.len() > 1);
-        self.marks.iter_mut().for_each(|m| *m &= !STREET);
+        for m in &mut self.marks {
+            if *m & ROAD == 0 {
+                *m &= !STREET;
+            }
+        }
         for k in 0..self.streets.len() {
             self.mark_street(k);
         }

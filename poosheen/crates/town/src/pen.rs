@@ -78,6 +78,8 @@ struct Lists {
     /// The rows before the pen, by direction, and the same with one more at both sides.
     rows: Vec<Vec<Vec<Bit>>>,
     brim: Vec<Vec<Vec<Bit>>>,
+    /// The last row within the pen, over the whole width: the pen itself has its corners cut.
+    heel: Vec<Vec<Bit>>,
 }
 
 fn lists(wide: i32) -> &'static Lists {
@@ -96,25 +98,23 @@ fn make(wide: i32) -> Lists {
             })
         })
     };
-    let rows = |d: Dir8, more: i32| {
-        (0..ROWS as i32)
-            .map(|u| {
-                let (right, left) = (d.turn(2), d.turn(-2));
-                let from = reach(wide, d) + u;
-                gather(ROWS as i32 + 6, |mx, my| {
-                    let along = dot(mx, my, d);
-                    (6 * from..6 * (from + 1)).contains(&along)
-                        && dot(mx, my, right) < 6 * (reach(wide, right) + more)
-                        && dot(mx, my, left) < 6 * (reach(wide, left) + more)
-                })
-            })
-            .collect()
+    let row = |d: Dir8, more: i32, u: i32| {
+        let (right, left) = (d.turn(2), d.turn(-2));
+        let from = reach(wide, d) + u;
+        gather(ROWS as i32 + 6, |mx, my| {
+            let along = dot(mx, my, d);
+            (6 * from..6 * (from + 1)).contains(&along)
+                && dot(mx, my, right) < 6 * (reach(wide, right) + more)
+                && dot(mx, my, left) < 6 * (reach(wide, left) + more)
+        })
     };
+    let rows = |d: Dir8, more: i32| (0..ROWS as i32).map(|u| row(d, more, u)).collect();
     Lists {
         dot: hull((0, 0)),
         step: Dir8::ALL.iter().map(|d| hull(d.delta())).collect(),
         rows: Dir8::ALL.iter().map(|d| rows(*d, 0)).collect(),
         brim: Dir8::ALL.iter().map(|d| rows(*d, 1)).collect(),
+        heel: Dir8::ALL.iter().map(|d| row(*d, 0, -1)).collect(),
     }
 }
 
@@ -128,6 +128,10 @@ pub fn step(wide: i32, d: Dir8) -> &'static [Bit] {
 
 pub fn row(wide: i32, d: Dir8, u: usize) -> &'static [Bit] {
     &lists(wide).rows[d as usize][u]
+}
+
+pub fn heel(wide: i32, d: Dir8) -> &'static [Bit] {
+    &lists(wide).heel[d as usize]
 }
 
 pub fn brim(wide: i32, d: Dir8, u: usize) -> &'static [Bit] {

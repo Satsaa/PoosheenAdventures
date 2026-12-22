@@ -14,6 +14,9 @@ pub const WIDE: i32 = 2;
 /// Longest bridge a road asks for, in tiles.
 const LONGEST: i32 = 9;
 
+/// Roads that join no settlement are left out unless there is this much of them, in tiles.
+const SCRAP: f32 = 24.0;
+
 /// A stretch from one meeting of roads to the next.
 pub struct Stretch {
     pub line: Line,
@@ -38,6 +41,8 @@ struct Leg {
 
 struct Node {
     at: Point,
+    /// The corner over which a way of one tile covers the same tile.
+    thin: Point,
     wide: i32,
     draws: f64,
 }
@@ -60,6 +65,7 @@ pub fn join(rng: &Rng, g: &mut Ground, settings: &Settings, sites: &[Site], goal
         .iter()
         .map(|s| Node {
             at: s.at,
+            thin: s.at,
             wide: WIDE,
             draws: f64::from(if s.ruin > 0 { 2.0 } else { s.homes.max(2.0) }),
         })
@@ -81,6 +87,7 @@ pub fn join(rng: &Rng, g: &mut Ground, settings: &Settings, sites: &[Site], goal
         if let Some((at, wide)) = found {
             nodes.push(Node {
                 at,
+                thin: goal.at,
                 wide,
                 draws: f64::from(goal.draws.max(0.1)),
             });
@@ -130,14 +137,17 @@ pub fn join(rng: &Rng, g: &mut Ground, settings: &Settings, sites: &[Site], goal
                 continue;
             }
         }
-        let (Some(from), Some(to)) = (g.index(a.at), g.index(b.at)) else {
+        let wide = a.wide.min(b.wide);
+        let end = |n: &Node| if wide == 1 { n.thin } else { n.at };
+        let (start, goal) = (end(a), end(b));
+        let (Some(from), Some(to)) = (g.index(start), g.index(goal)) else {
             continue;
         };
         if island[from] != island[to] {
             continue;
         }
         let ask = Prices {
-            wide: a.wide.min(b.wide),
+            wide,
             turn: 0.5,
             tier: 13.0,
             bridge: (12.0, 1.6),
@@ -145,7 +155,7 @@ pub fn join(rng: &Rng, g: &mut Ground, settings: &Settings, sites: &[Site], goal
             known: 0.3,
             most: f32::MAX,
         };
-        let line = search.find(g, &ask, a.at, b.at, 0.6, |c| price[c]);
+        let line = search.find(g, &ask, start, goal, 0.6, |c| price[c]);
         let Some(line) = line else {
             islands += 1;
             for (c, k) in island.iter_mut().enumerate() {
@@ -177,6 +187,14 @@ pub fn join(rng: &Rng, g: &mut Ground, settings: &Settings, sites: &[Site], goal
             .filter(|k| **k == old)
             .for_each(|k| *k = new);
     }
+    // A scrap of road between two caves that leads to nobody is none.
+    let worth = |of: usize| {
+        let own = || legs.iter().filter(|l| group[l.ends[0]] == of);
+        group[..sites.len()].contains(&of) || own().map(|l| l.long).sum::<f32>() > SCRAP
+    };
+    let stays: Vec<bool> = legs.iter().map(|l| worth(group[l.ends[0]])).collect();
+    let mut stays = stays.into_iter();
+    legs.retain(|_| stays.next().unwrap_or(true));
     for (k, i) in number.iter().enumerate() {
         let me = sites.len() + k;
         if n > 1 && !legs.iter().any(|l| l.ends.contains(&me)) {
@@ -305,7 +323,8 @@ fn stretches(g: &Ground, legs: &[Leg]) -> Vec<Stretch> {
         *degree.entry(*b).or_default() += 1;
     }
     let mut order: Vec<&Leg> = legs.iter().collect();
-    order.sort_by(|a, b| b.travel.total_cmp(&a.travel));
+    // What a narrow and a wide one share is as wide as the wide one.
+    order.sort_by(|a, b| (b.laid.cmp(&a.laid)).then(b.travel.total_cmp(&a.travel)));
     let mut out = Vec::new();
     for l in order {
         let mut now = Line::default();
@@ -349,6 +368,14 @@ pub fn widened(g: &Ground, line: &Line, wide: i32, laid: i32) -> Vec<i32> {
     if wide <= laid {
         return vec![wide; n];
     }
+    let mut out = vec![laid; n];
+    widen(g, line, wide, &mut out);
+    out
+}
+
+/// Makes a way wider wherever there is room for it on the ground, in runs that are worth it.
+pub fn widen(g: &Ground, line: &Line, wide: i32, out: &mut [i32]) {
+    let n = line.at.len();
     let fits: Vec<bool> = (0..n)
         .map(|i| {
             let p = line.at[i];
@@ -360,16 +387,14 @@ pub fn widened(g: &Ground, line: &Line, wide: i32, laid: i32) -> Vec<i32> {
                 || g.step(p, toward(p, line.at[i + 1]), wide, level)
         })
         .collect();
-    let mut out = vec![laid; n];
     let mut i = 0;
     while i < n {
         let to = (i..n).find(|k| !fits[*k]).unwrap_or(n);
         if to - i > 7 {
-            out[i..to].fill(wide);
+            out[i..to].iter_mut().for_each(|w| *w = wide.max(*w));
         }
         i = to.max(i) + 1;
     }
-    out
 }
 
 /// A leap as a way of another width makes it, from the same line.

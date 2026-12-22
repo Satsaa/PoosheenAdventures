@@ -2,7 +2,7 @@
 //! `TOWN_SEEDS=200` asks for more of them.
 
 use content::{Content, Ref, Stands};
-use core_::{Area, Dir8, Form, Placed, Point, Rng, Tri};
+use core_::{Area, Form, Placed, Point, Rng, Tri};
 use land::Land;
 use pa_town::{self as town, Goal, Over, Settings, Strip, Towns, pen};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -141,13 +141,21 @@ impl Seen<'_> {
         for y in p.at.y..p.at.y + i32::from(thing.size.1) {
             for x in p.at.x..p.at.x + i32::from(thing.size.0) {
                 let wet = thing.stands == Stands::Liquid;
-                let good = self.whole(x, y).is_some_and(|c| {
-                    if wet {
-                        matches!(c.form, Form::Liquid { .. })
-                    } else {
-                        c.form == Form::Floor && c.level == p.level
-                    }
+                // Bars reach from bank to bank, also where one is slanted.
+                let bars = thing.tags.iter().any(|t| t.0 == "town-wall");
+                let mixed = self.before.tile(Point::new(x, y)).is_some_and(|t| {
+                    let wet = |c: &core_::Cell| matches!(c.form, Form::Liquid { .. });
+                    let fit = |c: &core_::Cell| c.form == Form::Floor || wet(c);
+                    t.cells.iter().all(fit) && t.cells.iter().any(wet)
                 });
+                let good = bars && mixed
+                    || self.whole(x, y).is_some_and(|c| {
+                        if wet {
+                            matches!(c.form, Form::Liquid { .. })
+                        } else {
+                            c.form == Form::Floor && c.level == p.level
+                        }
+                    });
                 if !good {
                     self.say(format!("{name} at {x},{y} stands on nothing fit for it"));
                 }
@@ -258,6 +266,20 @@ fn check(seed: u64, land: &Land, towns: &Towns, goals: &[Goal], content: &Conten
             s.say(format!(
                 "{name} at {:?} is no way over {:?}",
                 c.from, c.over
+            ));
+        }
+        // Whole rows of ground at both ends, of the level it leads to.
+        let [near, far] = Strip::of(&c.placed).ends().map(|e| {
+            let mut on = split(e).map(floor);
+            let first = on.next().flatten();
+            first.filter(|l| on.all(|o| o == Some(*l)))
+        });
+        if (near, far) != (Some(c.levels.0), Some(c.levels.1))
+            && (near, far) != (Some(c.levels.1), Some(c.levels.0))
+        {
+            s.say(format!(
+                "{name} at {:?} does not rest on ground at both ends",
+                c.from
             ));
         }
         let over = span.iter().filter_map(|(x, y, t)| {
@@ -429,8 +451,10 @@ fn check(seed: u64, land: &Land, towns: &Towns, goals: &[Goal], content: &Conten
             let look = &content.shells[Ref::new(b.shell)];
             let high = i32::from(town::hidden(look, b.w, b.h, b.floors));
             for o in t.houses.iter().flat_map(|h| &h.fronts) {
-                let over = (b.at.x..b.at.x + i32::from(b.w)).contains(&o.x)
-                    && (b.at.y - high..b.at.y).contains(&(o.y - 1));
+                // A wing that reaches less far north hides less.
+                let mut column = (0..i32::from(b.h)).map(|y| b.cell(o.x - b.at.x, y));
+                let top = column.position(|c| c != 0).map(|y| b.at.y + y as i32);
+                let over = top.is_some_and(|top| (top - high..top).contains(&(o.y - 1)));
                 if over {
                     s.say(format!(
                         "the door at {o:?} is hidden by a building at {:?}",
@@ -444,13 +468,13 @@ fn check(seed: u64, land: &Land, towns: &Towns, goals: &[Goal], content: &Conten
     for (i, g) in goals.iter().enumerate() {
         let cut = towns.cut_off.contains(&(i as u32));
         if shut.contains(&(g.at.x, g.at.y)) {
-            s.say(format!("something stands on the goal at {:?}", g.at));
+            let what = s.solid.get(&(g.at.x, g.at.y)).cloned();
+            s.say(format!("{what:?} stands on the goal at {:?}", g.at));
         }
-        let near = Dir8::ALL.iter().any(|d| {
-            let p = g.at.step(*d);
-            (0..4).any(|t| laid.contains(&(p.x, p.y, t)))
-        });
-        if !cut && first.is_some() && !near {
+        // Roads have slanted ends; the last steps to a door are laid by who puts it there.
+        let near = |p: Point| (p.x - g.at.x).abs().max((p.y - g.at.y).abs()) <= 3;
+        let ends = towns.paint.iter().any(|p| p.1 == 15 && near(p.0));
+        if !cut && first.is_some() && !ends {
             s.say(format!("no road ends at the goal at {:?}", g.at));
         }
     }
@@ -513,7 +537,7 @@ fn every_kind_can_grow_anywhere() {
     let mut faults = Vec::new();
     for (n, (kind, name, _)) in content.settlements.iter().enumerate() {
         let mut houses = 0;
-        for seed in [n as u64, 100 + n as u64] {
+        for seed in (0..2.max(seeds() / 12)).map(|k| n as u64 + 100 * k) {
             let land = country(seed, &content);
             let settings = Settings::default();
             let mut sites = town::sites(seed, &land, &content, &settings);

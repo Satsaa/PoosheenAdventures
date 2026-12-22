@@ -1,5 +1,5 @@
 (
-    name: "Homestead", tags: ["small", "rural", "lone"], weight: 1.6,
+    name: "Homestead", tags: ["small", "rural", "lone"], weight: 1.3,
     names: ["{} Farm", "{} Croft", "Old {} Farm"],
     likes: [(Farmland, 1.5), (Water, 0.8), (Shelter, 0.8), (Trade, -0.8), (Room, 0.3)],
     country: [("rocky", 0.2), ("bog", 0.2), ("dry", 0.2), ("cold", 0.6)],

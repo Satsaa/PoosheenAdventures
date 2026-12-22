@@ -60,7 +60,16 @@ impl Strip {
 
     /// Every tile it touches, with the triangles it covers.
     pub fn tiles(&self) -> Vec<Bit> {
-        let far = self.long + self.wide + 1;
+        self.rows(0, self.long)
+    }
+
+    /// The ground right before it and right behind it, over its whole width: what it rests on.
+    pub fn ends(&self) -> [Vec<Bit>; 2] {
+        [self.rows(-1, 0), self.rows(self.long, self.long + 1)]
+    }
+
+    fn rows(&self, from: i32, to: i32) -> Vec<Bit> {
+        let far = self.long + self.wide + 2;
         let mut out = Vec::new();
         for y in -far..=far {
             for x in -far..=far {
@@ -71,7 +80,7 @@ impl Strip {
                         pen::dot(mx, my, self.facing),
                         pen::dot(mx, my, self.facing.turn(2)),
                     );
-                    let on = (0..6 * self.long).contains(&a) && (0..6 * self.wide).contains(&c);
+                    let on = (6 * from..6 * to).contains(&a) && (0..6 * self.wide).contains(&c);
                     mask |= u8::from(on) << t as u8;
                 }
                 if mask != 0 {
@@ -331,6 +340,10 @@ impl<'a> Ground<'a> {
         if start > 1 {
             return None;
         }
+        // It rests on ground over its whole width, also where the corners of the pen are cut.
+        if start == 0 && self.row(p, pen::heel(wide, d), level, d) != Lies::Floor {
+            return None;
+        }
         let first = self.row(p, pen::row(wide, d, start), level, d);
         let (mut end, mut now) = (start, level);
         let over = match first {
@@ -388,6 +401,11 @@ impl<'a> Ground<'a> {
             return None;
         }
         let strip = self.strip(p, d, wide, start as i32, end as i32)?;
+        if strip.long > (end - start) as i32
+            && self.row(p, pen::row(wide, d, end + 1), now, d) != Lies::Floor
+        {
+            return None;
+        }
         let known = self.meets(&strip)?;
         if known.is_none() && !self.one_country(p, to) {
             return None;

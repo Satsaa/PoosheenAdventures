@@ -7,7 +7,7 @@ use crate::roads::{self, Net, Stretch};
 use crate::route::Line;
 use crate::sites::factor;
 use crate::streets::Part;
-use crate::work::{ALIEN, BUILT, DOOR, PATH, PLOT, SQUARE, STREET, THING, Work};
+use crate::work::{ALIEN, BUILT, DOOR, GOAL, PATH, PLOT, ROAD, SQUARE, STREET, THING, Work};
 use crate::{Crossing, Goal, Site, Town, Towns, Way, dress, folk, par, put, streets};
 use content::settle::{Road, Spot};
 use content::{Content, Ref, Tag};
@@ -53,7 +53,9 @@ fn made(r: &mut Rng, content: &Content, words: &[Tag], travel: f32) -> Option<Re
     let weights = of
         .iter()
         .map(|o| f64::from(o.1) * f64::from(u8::from(o.2 >= 0.75 * most)));
-    r.weighted(weights).map(|i| of[i].0)
+    let least = || of.iter().min_by(|a, b| a.2.total_cmp(&b.2)).map(|o| o.0);
+    // A road is there even where the country suits none.
+    r.weighted(weights).map(|i| of[i].0).or_else(least)
 }
 
 pub fn all(
@@ -99,7 +101,16 @@ pub fn all(
         widths.push(wide);
     }
     let grown = par::map(sites.len(), |i| {
-        grow(rng, land, content, g, (net, &widths), goals, &sites, i)
+        grow(
+            rng,
+            land,
+            content,
+            g,
+            (net, &widths, &taken),
+            goals,
+            &sites,
+            i,
+        )
     });
     for (i, t) in grown.into_iter().enumerate() {
         out.paint.extend(t.paint);
@@ -110,7 +121,15 @@ pub fn all(
             }));
         out.towns.push(t.town);
     }
-    beside(&rng.fork("beside"), land, content, g, &mut taken, &mut out);
+    beside(
+        &rng.fork("beside"),
+        land,
+        content,
+        g,
+        goals,
+        &mut taken,
+        &mut out,
+    );
     out
 }
 
@@ -152,7 +171,7 @@ fn grow(
     land: &Land,
     content: &Content,
     g: &Ground,
-    (net, widths): (&Net, &[Vec<i32>]),
+    (net, widths, taken): (&Net, &[Vec<i32>], &[bool]),
     goals: &[Goal],
     sites: &[Site],
     me: usize,
@@ -217,11 +236,13 @@ fn grow(
         {
             w.marks[i] |= ALIEN;
             w.g.free[i] = 0;
+        } else if g.index(p).is_some_and(|k| taken[k]) {
+            w.marks[i] |= STREET | ROAD;
         }
     }
     for goal in goals {
         let (x, y) = w.local(goal.at);
-        w.mark([x - 1, y - 1, x + 2, y + 3], DOOR);
+        w.mark([x - 1, y - 1, x + 2, y + 3], DOOR | GOAL);
     }
     w.water = water(&w.g);
     let through = net
@@ -411,6 +432,7 @@ fn beside(
     land: &Land,
     content: &Content,
     g: &Ground,
+    goals: &[Goal],
     taken: &mut [bool],
     out: &mut Towns,
 ) {
@@ -425,6 +447,10 @@ fn beside(
     };
     for (p, ..) in &out.paint {
         mark(taken, *p, 1, 1);
+    }
+    // Nothing before an entrance either, whether a road leads there or not.
+    for goal in goals {
+        mark(taken, Point::new(goal.at.x - 1, goal.at.y - 1), 3, 4);
     }
     for t in &out.towns {
         for h in &t.houses {

@@ -1,14 +1,14 @@
 (
-    name: "Castle town", tags: ["town", "urban", "castle"], weight: 1,
+    name: "Castle town", tags: ["town", "urban", "castle"], weight: 3,
     names: ["{} Castle", "{}hold", "{}guard", "Castle {}"],
     likes: [(View, 2), (Shelter, -0.5), (Room, 3), (Cliffs, 0.8), (Trade, 0.8)],
     country: [("bog", 0.05), ("dry", 0.2)],
-    homes: (20, 0.25), apart: 120,
+    homes: (20, 0.25), apart: 95,
     builds: [("town", 4), ("grand", 1), ("rich", 0.5)],
     streets: (main: [("paved_street", 2), ("high_street", 1)], side: [("cobbled_street", 1)], order: 0.85, close: 0.8),
     squares: [((shape: Rectangle, wide: (13, 18), deep: (9, 12), ground: "plaza"), 1)],
     lives: [("town_house", 6), ("cottage", 2), ("great_house", 0.8)],
     has: [(what: "castle"), (what: "store"), (what: "inn"), (what: "smith", per: 18), (what: "temple", likely: 0.8), (what: "bakery", likely: 0.8), (what: "healer", likely: 0.6), (what: "scholar", likely: 0.5)],
     plots: [("orchard", 0.4), ("wheat_field", 0.5)],
-    walls: (wall: "town_wall", tower: "wall_tower"),
+    walls: (wall: "town_wall", tower: "wall_tower", water: "water-gate"),
 )
