@@ -5,6 +5,7 @@ use crate::frame::{Dot, DotShape, Light};
 use content::mood::{Origin, Place, Shape};
 use content::{Particle, Ref, Set};
 use core_::{Point, Rng};
+use std::sync::Arc;
 
 /// Tiles per side of the squares that air is counted in.
 const CELL: i32 = 8;
@@ -26,10 +27,12 @@ pub struct Source {
     pub seed: u64,
 }
 
-/// Something that burns.
-#[derive(Clone, Copy, PartialEq, Debug)]
+/// A mark that particles come from, such as a fire.
+#[derive(Clone, PartialEq, Debug)]
 pub struct Blaze {
     pub from: Source,
+    /// The word its particles go by.
+    pub sheds: Option<Arc<str>>,
     /// Half its width in pixels.
     pub half: f32,
     /// Its height, for a beam of light rather than a fire.
@@ -111,13 +114,20 @@ pub fn drift(
         } else {
             1.0
         } * about(kind.hours, now.hour);
-        let burns = kind.from == Origin::Fire;
-        if !place || strength <= 0.0 || now.bare && !burns {
+        let burns = match &kind.from {
+            Origin::Mark(word) => Some(word.0.as_str()),
+            _ => None,
+        };
+        if !place || strength <= 0.0 || now.bare && burns.is_none() {
             continue;
         }
         let root = Rng::new(0).fork(name);
-        if burns {
-            for b in now.fires.iter().filter(|b| b.beam.is_none()) {
+        if let Some(word) = burns {
+            for b in now
+                .fires
+                .iter()
+                .filter(|b| b.sheds.as_deref() == Some(word))
+            {
                 let one = Particles {
                     kind,
                     around,
@@ -126,7 +136,7 @@ pub fn drift(
                     from,
                     to,
                     unit: b.half,
-                    colors: Some(&b.colors),
+                    colors: (!kind.tones.is_empty()).then_some(&b.colors),
                 };
                 // By what burns alone, as it may walk about.
                 let rng = root.nth(b.from.seed);
@@ -274,6 +284,14 @@ impl Particles<'_> {
         let px = self.unit;
         let left = 1.0 - k.gathers * age;
         let t = age * k.life;
+        let off = if k.turns == 0.0 {
+            off
+        } else {
+            // Round on the ground, which is seen at a slant.
+            let (sin, cos) = libm::sincosf(std::f32::consts::TAU * k.turns * t);
+            let (x, y) = (off.0, off.1 * 2.0);
+            (x * cos - y * sin, (x * sin + y * cos) * 0.5)
+        };
         let mut vary = || 1.0 + (rng.unit() as f32 * 2.0 - 1.0) * k.varies;
         let speed = [k.moves.0 * vary(), k.moves.1 * vary(), k.moves.2 * vary()];
         let high = k.starts.0 + (k.starts.1 - k.starts.0) * rng.unit() as f32;
@@ -331,7 +349,7 @@ impl Particles<'_> {
         let ahead = if matches!(k.shape, Shape::Fleck(..)) {
             let side = off.0.abs() / (k.spread * px).max(1.0);
             (phase - 0.5) * 0.3
-                + if self.colors.is_some() {
+                + if matches!(k.from, Origin::Mark(_)) {
                     side * 0.35 - 0.08
                 } else {
                     0.0

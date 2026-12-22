@@ -569,6 +569,7 @@ impl Scene {
                         up: BEFORE - f.foot.y,
                         seed: t.seed.wrapping_add(n as u64),
                     },
+                    sheds: f.sheds.as_ref().map(|s| s.0.as_str().into()),
                     half: f.half,
                     beam: f.beam.then_some(f.high),
                     colors: *colors,
@@ -1498,10 +1499,16 @@ impl Around for Scene {
         let inside = |p: Point| p.x >= from.x && p.y >= from.y && p.x <= to.x && p.y <= to.y;
         let px = self.studio.art.px() as f32;
         match of {
-            Origin::Air | Origin::Liquid | Origin::Fire => {}
+            Origin::Air | Origin::Liquid | Origin::Mark(_) => {}
             Origin::Falls => out.extend(self.falls.iter().filter(|s| inside(s.at))),
             Origin::Flames(least) => out.extend(self.near(from, to).filter_map(|t| {
                 let l = t.body.light.filter(|l| l.flicker >= *least)?;
+                let fires = self.studio.art.fires(t.body.strip)?;
+                fires
+                    .frames
+                    .iter()
+                    .flatten()
+                    .find(|f| f.sheds.as_ref().is_some_and(|s| s.0 == "fire"))?;
                 let at = Point::new(t.at.x + t.body.light_at.x, t.at.y + t.body.light_at.y);
                 inside(at).then_some(Source {
                     at,

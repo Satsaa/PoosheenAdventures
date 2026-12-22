@@ -3,7 +3,7 @@
     skins: [
         (ramp: "crust"),
         (ramp: "lava", glow: 1),
-        (ramp: "flame", glow: 1, bare: true, burns: true),
+        (ramp: "flame", glow: 1, bare: true, sheds: Some("fire")),
     ],
     bones: [
         (name: "hot", at: (0, 0, 0)),

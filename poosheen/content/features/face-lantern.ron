@@ -6,7 +6,7 @@
     names: ["Lantern-headed"],
     light: (color: 0xffd890, reach: 4.0, power: 0.9, flicker: 0.35),
     sketch: (
-        skins: [("bar", (ramp: "iron", shine: 0.6, polish: 0.5)), ("glow", (like: "glare", glow: 1.0, bare: true, burns: true)), ("pit", (like: "eye"))],
+        skins: [("bar", (ramp: "iron", shine: 0.6, polish: 0.5)), ("glow", (like: "glare", glow: 1.0, bare: true, sheds: Some("fire"))), ("pit", (like: "eye"))],
         bones: [(name: "wick", role: "flame", at: (0, "hy * 0.72", "-hz * 0.42"))],
         parts: [
             (bone: "@", skin: "pit", shape: Drum(r: "hx * 0.84", half: "hz * 0.66", round: 0.03), at: (0, "hy * 0.34", "hz * 0.02")),

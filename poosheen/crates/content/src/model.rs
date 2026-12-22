@@ -4,7 +4,7 @@
 //! Units are tiles. +x is east, +y south toward the viewer, +z up. A model faces south and stands on
 //! z = 0 with its footprint centred on the origin.
 
-use crate::{Kind, Ramp, Ref, Sign};
+use crate::{Kind, Ramp, Ref, Shed, Sign};
 use core_::geom::Dir8;
 use serde::Deserialize;
 use std::collections::BTreeMap;
@@ -174,8 +174,8 @@ pub struct Build {
 
 impl Skin {
     /// Whether what it covers is on no picture and only says where something else is.
-    pub const fn is_mark(&self) -> bool {
-        self.burns || self.beams
+    pub fn is_mark(&self) -> bool {
+        self.sheds.is_some() || self.beams
     }
 }
 
@@ -643,10 +643,11 @@ pub struct Skin {
     /// Has no line around it: flame, light, mist.
     #[serde(default)]
     pub bare: bool,
-    /// Fire. What is covered in it is never drawn: it says where a fire is, how wide it is and in which colors it
-    /// burns, and particles that come from [`crate::mood::Origin::Fire`] are all one sees of it.
+    /// What is covered in it is never drawn: it is a mark that says where something is made of particles, how wide
+    /// that is and in which colors, and the particles that come from [`crate::mood::Origin::Mark`] with the same
+    /// word are all one sees of it: `Some("fire")`.
     #[serde(default)]
-    pub burns: bool,
+    pub sheds: Option<Shed>,
     /// A beam of light that rises. It is not drawn either: what is covered in it says where a beam stands, how wide
     /// and how high, and the light itself is made by the card, soft and never still.
     #[serde(default)]

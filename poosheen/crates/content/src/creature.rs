@@ -8,7 +8,7 @@
 
 use crate::formula::{Name, Num, Word};
 use crate::model::{Grain, Join, Motion, Shape};
-use crate::{Ability, Kind, Light, Ramp, Ref, Role, Tag, Wanted};
+use crate::{Ability, Kind, Light, Ramp, Ref, Role, Shed, Tag, Wanted};
 use serde::Deserialize;
 
 pub type N3 = [Num; 3];
@@ -192,8 +192,8 @@ pub struct SkinSketch {
     pub glow: f32,
     pub grain: Option<Grain>,
     pub bare: bool,
-    /// See [`crate::model::Skin::burns`].
-    pub burns: bool,
+    /// See [`crate::model::Skin::sheds`].
+    pub sheds: Option<Shed>,
     pub sheer: f32,
     /// Moving colors: height of a band, and the ramps.
     pub flow: Option<(f32, Vec<Ref<Ramp>>)>,

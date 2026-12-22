@@ -9,7 +9,7 @@ use crate::solid::{Placed, Plan, Solid};
 use crate::trace::{Frame, Layer, NOTHING, start};
 use crate::vec::{add, dot, mul, unit};
 use content::model::{Clip, Grain, Skin, V3};
-use content::{Model, Ramp, Ref};
+use content::{Model, Ramp, Ref, Shed};
 use core_::geom::{Dir8, Point};
 
 /// A step of the ramp, as a share of a texel's tone.
@@ -32,7 +32,7 @@ pub struct Room {
 }
 
 /// Something that burns or sends up light, on a picture.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Fire {
     /// The middle of its foot, in pixels right and down from the pivot.
     pub foot: Point,
@@ -41,7 +41,8 @@ pub struct Fire {
     /// Its height in pixels.
     pub high: f32,
     pub ramp: Ref<Ramp>,
-    /// Light and no fire.
+    /// What it gives off. A beam of light gives off none.
+    pub sheds: Option<Shed>,
     pub beam: bool,
 }
 
@@ -147,6 +148,7 @@ impl<'a> Baker<'a> {
                         half,
                         high: (low - top) * px,
                         ramp: skin.ramp,
+                        sheds: skin.sheds.clone(),
                         beam: skin.beams,
                     })
                 };

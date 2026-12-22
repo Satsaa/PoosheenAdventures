@@ -1,0 +1,3 @@
+// What a cold lamp holds: slow motes that drift round each other and hardly rise.
+(name: "Cold light", from: Mark("cold-light"), many: 150, life: 4.5, starts: (0, 2.2), spread: 1.3, moves: (0, 0, 0.35), varies: 0.9, turns: 0.12, strays: (0.35, 0.22), shape: Fleck(1, 2),
+ tones: [2, 4, 5, 6, 5, 3], glows: 1)

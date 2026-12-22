@@ -5,7 +5,7 @@
         (ramp: "dry-bark", grain: Some(Wood(0.06))),
         (ramp: "soot"),
         (ramp: "ember", glow: 0.9, bare: true),
-        (ramp: "flame", glow: 1, bare: true, burns: true),
+        (ramp: "flame", glow: 1, bare: true, sheds: Some("fire")),
     ],
     bones: [
         (name: "left", at: (-0.1, 0, 0.42)),

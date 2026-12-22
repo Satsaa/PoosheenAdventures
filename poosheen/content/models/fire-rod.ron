@@ -6,7 +6,7 @@
         (ramp: "wood-dark", grain: Some(Wood(0.05))),
         (ramp: "gold", shine: 0.9, polish: 0.5),
         (ramp: "petal-red", shine: 0.6, polish: 0.5, glow: 0.8),
-        (ramp: "flame", glow: 1, bare: true, burns: true),
+        (ramp: "flame", glow: 1, bare: true, sheds: Some("fire")),
         (ramp: "petal-yellow", glow: 1, bare: true),
         (ramp: "light", glow: 1, bare: true),
     ],

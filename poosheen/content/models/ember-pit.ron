@@ -6,7 +6,7 @@
         (ramp: "soot", grain: Some(Wood(0.07))),
         (ramp: "slate"),
         (ramp: "ember", glow: 1, bare: true),
-        (ramp: "flame", glow: 1, bare: true, burns: true),
+        (ramp: "flame", glow: 1, bare: true, sheds: Some("fire")),
         (ramp: "cloud", bare: true),
     ],
     bones: [

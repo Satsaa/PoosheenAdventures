@@ -3,7 +3,7 @@
     skins: [
         (ramp: "slate", grain: Some(Rock(0.28))),
         (ramp: "petal-red", glow: 1, bare: true),
-        (ramp: "flame", glow: 1, bare: true, burns: true),
+        (ramp: "flame", glow: 1, bare: true, sheds: Some("fire")),
         (ramp: "white", glow: 0.8, bare: true),
         (ramp: "cloud", bare: true),
         (ramp: "soot"),

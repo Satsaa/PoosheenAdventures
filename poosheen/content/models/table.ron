@@ -5,7 +5,7 @@
         (ramp: "wood", grain: Some(Planks(0.22))),
         (ramp: "wood-dark"),
         (ramp: "petal-white"),
-        (ramp: "flame", glow: 1, bare: true, burns: true),
+        (ramp: "flame", glow: 1, bare: true, sheds: Some("fire")),
         (ramp: "petal-yellow", glow: 1, bare: true),
         (ramp: "petal-white"),
     ],

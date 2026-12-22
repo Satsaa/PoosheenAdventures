@@ -5,7 +5,7 @@
     names: ["Flamewreathed"],
     light: (color: 0xff8030, reach: 6.0, power: 1.0, flicker: 0.4),
     sketch: (
-        skins: [("outer", (ramp: "flame", glow: 0.9, bare: true, burns: true))],
+        skins: [("outer", (ramp: "flame", glow: 0.9, bare: true, sheds: Some("fire")))],
         bones: [(name: "fire{i}", role: "flame", times: 15, at: ("hx * 1.02 * cos(i * 24)", "hy * 1.05 * sin(i * 24)", 0))],
         parts: [
             (bone: "fire{i}", times: 15, skin: "outer", shape: Limb(to: ("0.05 * (1 - 2 * (i % 2))", -0.02, "hz * (0.38 - 0.16 * sin(i * 24) + 0.12 * (i % 3) * 0.5)"), from_r: 0.095, to_r: 0.006), at: (0, 0, 0.03)),

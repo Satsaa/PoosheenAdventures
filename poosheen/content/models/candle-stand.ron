@@ -4,7 +4,7 @@
     skins: [
         (ramp: "brass", shine: 0.8, polish: 0.5),
         (ramp: "white"),
-        (ramp: "flame", glow: 1, bare: true, burns: true),
+        (ramp: "flame", glow: 1, bare: true, sheds: Some("fire")),
     ],
     bones: [
         (name: "a", at: (-0.2, 0, 0.8)),

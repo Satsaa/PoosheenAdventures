@@ -5,7 +5,7 @@
         (ramp: "iron", shine: 0.6, polish: 0.4),
         (ramp: "stone", grain: Some(Rock(0.24))),
         (ramp: "soot"),
-        (ramp: "teal", glow: 0.8, bare: true, burns: true),
+        (ramp: "teal", glow: 0.8, bare: true, sheds: Some("cold-light")),
     ],
     bones: [
         (name: "head", at: (0.26, 0.02, 1.22)),

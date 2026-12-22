@@ -6,7 +6,7 @@
         (ramp: "soil"),
         (ramp: "soot"),
         (ramp: "petal-white"),
-        (ramp: "teal", glow: 0.8, bare: true, burns: true),
+        (ramp: "teal", glow: 0.8, bare: true, sheds: Some("cold-light")),
         (ramp: "moss"),
     ],
     bones: [

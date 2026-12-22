@@ -156,6 +156,36 @@ impl<'de> Deserialize<'de> for Wanted {
     }
 }
 
+/// What a mark gives off, by the word its particles go by. A word of its own sort, so that it is never taken for a
+/// tag of something else; one that no particle answers to is an error.
+#[derive(Clone, PartialEq, Eq, Debug, PartialOrd, Ord)]
+pub struct Shed(pub String);
+
+/// The same word on the side of the particles.
+#[derive(Clone, PartialEq, Eq, Debug, PartialOrd, Ord)]
+pub struct Sheds(pub String);
+
+impl<'de> Deserialize<'de> for Shed {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let word = String::deserialize(d)?;
+        READING.with_borrow_mut(|r| {
+            let file = r.file.clone();
+            r.wanted
+                .entry(format!("particles from {word}"))
+                .or_insert(file);
+        });
+        Ok(Self(word))
+    }
+}
+
+impl<'de> Deserialize<'de> for Sheds {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let word = String::deserialize(d)?;
+        READING.with_borrow_mut(|r| r.offered.insert(format!("particles from {word}")));
+        Ok(Self(word))
+    }
+}
+
 fn nearest<'a>(name: &str, of: &'a [String]) -> Option<&'a String> {
     let distance = |b: &str| {
         let b: Vec<char> = b.chars().collect();
@@ -290,7 +320,8 @@ macro_rules! kinds {
         pub struct Content { $(pub $field: Set<$kind>),* }
 
         impl Content {
-            fn from_files(files: &[(String, String)]) -> Result<Self, Vec<String>> {
+            /// From paths under the content folder and their text.
+            pub fn from_files(files: &[(String, String)]) -> Result<Self, Vec<String>> {
                 let mut reading = Reading::default();
                 let folders = [$(<$kind as Kind>::FOLDER),*];
                 let mut problems = Vec::new();

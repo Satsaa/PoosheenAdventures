@@ -1,6 +1,6 @@
 //! Light and weather: how the world is lit through a day, and the small things that drift in the air.
 
-use crate::{Kind, Ref, Wanted};
+use crate::{Kind, Ref, Sheds, Wanted};
 use serde::Deserialize;
 
 /// A mood of light. One that covers a place is a whole day of looks; an event is laid over it and says
@@ -156,6 +156,10 @@ pub struct Particle {
     /// The share of its way back to the middle of its origin that it goes during its life: flames come to a point.
     #[serde(default)]
     pub gathers: f32,
+    /// Goes round the middle of its origin so many times a second, at the distance it started from. Less than 0 is
+    /// the other way round.
+    #[serde(default)]
+    pub turns: f32,
     /// Strays this far to the sides, this many times a second.
     #[serde(default)]
     pub strays: (f32, f32),
@@ -164,7 +168,8 @@ pub struct Particle {
     /// One after the other over its life, each held.
     #[serde(default)]
     pub colors: Vec<u32>,
-    /// The same as steps, 0 to 6, of the ramp of what burns. Only for what comes from fire.
+    /// The same as steps, 0 to 6, of the ramp of the mark it comes from, so that it has its color. Only for
+    /// what comes from marks, which may have `colors` instead.
     #[serde(default)]
     pub tones: Vec<u8>,
     /// 0 is lit like the ground, 1 gives off its own light.
@@ -190,11 +195,11 @@ pub enum Origin {
     Air,
     /// Anywhere over liquid.
     Liquid,
-    /// Things whose light is at least this unsteady: fires.
+    /// Things that shed `fire` and whose light is at least this unsteady.
     Flames(f32),
-    /// Whatever burns, see [`crate::model::Skin::burns`]. All lengths are in halves of the width of the fire, and
-    /// `many` is for one half a quarter of a tile wide.
-    Fire,
+    /// Marks that shed this, see [`crate::model::Skin::sheds`]: `Mark("fire")`. All lengths are in halves of the
+    /// width of the mark, and `many` is for one that is a tile wide: smaller ones have fewer, by their area.
+    Mark(Sheds),
     /// Things that carry a tag.
     Things(Wanted),
     /// The foot of falls.
@@ -234,8 +239,8 @@ impl Kind for Particle {
     const FOLDER: &'static str = "particles";
 
     fn problems(&self, out: &mut Vec<String>) {
-        if (self.from == Origin::Fire) == self.tones.is_empty() {
-            out.push("tones are for what comes from fire, and that needs some".into());
+        if !matches!(self.from, Origin::Mark(_)) && !self.tones.is_empty() {
+            out.push("tones are for what comes from marks".into());
         }
         if self.tones.is_empty() && self.colors.is_empty() {
             out.push("it needs a color".into());

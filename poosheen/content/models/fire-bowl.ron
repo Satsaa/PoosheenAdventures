@@ -6,7 +6,7 @@
         (ramp: "soot"),
         (ramp: "crimson", glow: 0.5),
         (ramp: "cloud", bare: true),
-        (ramp: "flame", glow: 1, bare: true, burns: true),
+        (ramp: "flame", glow: 1, bare: true, sheds: Some("fire")),
     ],
     bones: [
         (name: "fire", at: (0, 0, 0.56)),

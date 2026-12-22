@@ -27,7 +27,7 @@ view places [choices]         where towns, dungeons, bosses and puzzles are
   --event NAME      go to when it next happens, near the middle if it does there soon; may be repeated
   --point X,Y       point at a pixel of the window, and say what is there
   --tap X,Y         switch what stands at a tile, or go through; may be repeated
-  --tag NAME        of places: only things with this tag
+  --tag NAME        of places: only things with this tag or of this name
   --still           nobody moves and nothing happens
   --size WxH        of the picture
   --px 16|32        pixels per tile
@@ -41,7 +41,9 @@ view places [choices]         where towns, dungeons, bosses and puzzles are
   --baked           bench: pictures are made within the frames, not beside them as in the window
   --things N        bench: things in view
   --lamps N         bench: lamps in view
-  --frames N        bench: frames to time";
+  --frames N        bench: frames to time
+
+  The folder CONTENT names is read instead of the entries built in, and the shaders in SHADERS likewise.";
 
 /// Side of the parts a large picture is drawn in.
 const PART: u32 = 1920;
@@ -168,8 +170,39 @@ fn read(args: &[String]) -> Result<Choices, String> {
     Ok(c)
 }
 
+/// Every entry under a folder, named as those built in are.
+fn walk(dir: &Path, name: &str, out: &mut Vec<(String, String)>) -> std::io::Result<()> {
+    for entry in std::fs::read_dir(dir)? {
+        let path = entry?.path();
+        let own = path
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned();
+        let whole = if name.is_empty() {
+            own
+        } else {
+            format!("{name}/{own}")
+        };
+        if path.is_dir() {
+            walk(&path, &whole, out)?;
+        } else if whole.ends_with(".ron") {
+            out.push((whole, std::fs::read_to_string(&path)?));
+        }
+    }
+    Ok(())
+}
+
 fn content() -> Result<Arc<Content>, String> {
-    Content::embedded().map(Arc::new).map_err(|p| p.join("\n"))
+    let Some(root) = std::env::var_os("CONTENT") else {
+        return Content::embedded().map(Arc::new).map_err(|p| p.join("\n"));
+    };
+    let mut files = Vec::new();
+    walk(Path::new(&root), "", &mut files).map_err(|e| format!("{}: {e}", root.display()))?;
+    files.sort();
+    Content::from_files(&files)
+        .map(Arc::new)
+        .map_err(|p| p.join("\n"))
 }
 
 fn viewer(
@@ -292,8 +325,9 @@ fn places(c: &Choices) -> Result<(), String> {
         for (i, a) in found.world.areas.iter().enumerate() {
             for t in &a.things {
                 let kind = content.things.iter().nth(usize::from(t.thing));
-                if kind.is_some_and(|k| k.2.tags.iter().any(|t| t.0 == *tag)) {
-                    println!("--area {i} --at {},{}", t.at.x, t.at.y);
+                if kind.is_some_and(|k| k.1 == tag || k.2.tags.iter().any(|t| t.0 == *tag)) {
+                    let name = kind.map_or("", |k| k.1);
+                    println!("--area {i} --at {},{}   {name}", t.at.x, t.at.y);
                 }
             }
         }
