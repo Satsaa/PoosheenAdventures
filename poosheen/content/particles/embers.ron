@@ -1,0 +1,2 @@
+(name: "Embers", from: Flames(0.15), many: 5, life: 1.8, starts: (0.8, 1.1), spread: 0.15, moves: (0.15, 0, 0.9), varies: 0.7, strays: (0.12, 0.9),
+ colors: [0xfff0a0, 0xffb040, 0xff6820, 0xa02820], glows: 1)

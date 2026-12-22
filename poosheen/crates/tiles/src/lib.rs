@@ -10,11 +10,13 @@
 
 mod around;
 mod bake;
+mod caps;
 pub mod key;
 mod lay;
 mod noise;
 mod paint;
 pub mod preview;
+mod shell;
 pub mod sketch;
 mod span;
 #[cfg(test)]
@@ -26,8 +28,8 @@ pub use span::{Strip, height as span_height};
 
 use around::Around;
 use bake::Stock;
-use content::{Content, Ref, Span};
-use core_::{Area, Point};
+use content::{Content, Material, Ref, Span};
+use core_::{Area, Building, Point};
 use std::collections::HashMap;
 
 /// Tiles along a chunk's side.
@@ -39,7 +41,8 @@ pub struct Tileset {
     traits: Vec<paint::Trait>,
     /// The span of each thing that is one.
     things: Vec<Option<u16>>,
-    numbers: HashMap<Key, u32>,
+    numbers: HashMap<Key, u32, noise::Quickly>,
+    buildings: HashMap<Building, u32, noise::Quickly>,
     keys: Vec<Key>,
     pieces: Vec<Option<Piece>>,
 }
@@ -47,15 +50,31 @@ pub struct Tileset {
 impl Tileset {
     /// `px` is 16 or 32 pixels to a tile.
     pub fn new(content: &Content, px: u16) -> Self {
+        let mut materials: Vec<Material> = content
+            .materials
+            .iter()
+            .map(|(_, _, m)| m.clone())
+            .collect();
+        // What lies about on dry ground is drawn by itself, across tile sides.
+        let strewn = materials
+            .iter_mut()
+            .map(|m| {
+                if m.liquid.is_some() {
+                    return Vec::new();
+                }
+                let (loose, own) = m.ground.layers.drain(..).partition(content::Layer::loose);
+                m.ground.layers = own;
+                loose
+            })
+            .collect();
         Self {
             stock: Stock {
                 px: i32::from(px),
-                materials: content
-                    .materials
-                    .iter()
-                    .map(|(_, _, m)| m.clone())
-                    .collect(),
+                materials,
+                strewn,
                 spans: content.spans.iter().map(|(_, _, s)| s.clone()).collect(),
+                shells: content.shells.iter().map(|(_, _, s)| s.clone()).collect(),
+                plans: Vec::new(),
             },
             traits: content
                 .materials
@@ -67,7 +86,8 @@ impl Tileset {
                 .iter()
                 .map(|(_, _, t)| t.span.map(|s| s.index))
                 .collect(),
-            numbers: HashMap::new(),
+            numbers: HashMap::default(),
+            buildings: HashMap::default(),
             keys: Vec::new(),
             pieces: Vec::new(),
         }
@@ -92,9 +112,15 @@ impl Tileset {
             area,
             materials: &self.stock.materials,
             traits: &self.traits,
+            strewn: &self.stock.strewn,
+            px: self.stock.px,
+            caps: caps::Caps::of(
+                area,
+                (chunk.x * CHUNK, chunk.y * CHUNK),
+                ((chunk.x + 1) * CHUNK, (chunk.y + 1) * CHUNK),
+            ),
         };
         lay::chunk(area, &around, chunk, CHUNK, &mut laid);
-        let mut spans = Vec::new();
         for thing in &area.things {
             let Some(Some(index)) = self.things.get(thing.thing as usize) else {
                 continue;
@@ -106,39 +132,44 @@ impl Tileset {
             } else {
                 let tile = |v: i32| v.div_euclid(CHUNK);
                 if Point::new(tile(thing.at.x), tile(thing.at.y)) == chunk {
-                    span::lay(span, *index, &strip, thing.level, self.stock.px, &mut spans);
+                    span::lay(span, *index, &strip, thing.level, self.stock.px, &mut laid);
                 }
             }
         }
-        let mut out: Vec<Instance> = laid
-            .iter()
-            .map(|l| self.number(l, Point::default()))
-            .chain([])
-            .collect::<Vec<_>>();
-        for (l, by) in &spans {
-            let i = self.number(l, *by);
-            out.push(i);
+        for b in &area.buildings {
+            let tile = |v: i32| v.div_euclid(CHUNK);
+            if Point::new(tile(b.at.x), tile(b.at.y)) != chunk
+                || usize::from(b.shell) >= self.stock.shells.len()
+            {
+                continue;
+            }
+            let like = shell::Plan::of(b);
+            let plan = if let Some(i) = self.buildings.get(&like) {
+                *i
+            } else {
+                let i = self.stock.plans.len() as u32;
+                self.stock.plans.push(shell::Plan::new(like.clone()));
+                self.buildings.insert(like, i);
+                i
+            };
+            shell::lay(b, plan, self.stock.px, &mut laid);
         }
+        let mut out: Vec<Instance> = laid.iter().map(|l| self.number(l)).collect();
         out.sort_by_key(|i| (i.layer, i.order));
         out
     }
 
-    fn number(&mut self, l: &lay::Laid, by: Point) -> Instance {
+    fn number(&mut self, l: &lay::Laid) -> Instance {
         let next = self.keys.len() as u32;
         let piece = *self.numbers.entry(l.key).or_insert(next);
         if piece == next {
             self.keys.push(l.key);
             self.pieces.push(None);
         }
-        // A part of a diagonal span begins half a tile on.
-        let by = match l.key {
-            Key::Span(s) if s.facing.diagonal() => Point::new(by.x / 2, by.y / 2),
-            _ => by,
-        };
         Instance {
             piece,
-            x: l.at.x * self.stock.px + by.x,
-            y: l.at.y * self.stock.px + by.y,
+            x: l.at.x * self.stock.px + l.by.x,
+            y: l.at.y * self.stock.px + l.by.y,
             layer: l.layer,
             order: l.order,
             level: l.level,

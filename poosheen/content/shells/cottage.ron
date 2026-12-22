@@ -1,0 +1,16 @@
+(
+    name: "Cottage", tags: ["home", "village"],
+    walls: [("plaster", 3), ("fieldstone", 1)],
+    plinth: ("fieldstone", 0.22),
+    frame: (material: "planks", braces: 0.5, ground_too: true),
+    roof: (forms: [(Gable, 3), (Hip, 1)], materials: [("thatch", 3), ("red_tiles", 2), ("shingles", 1)], pitch: 0.7, overhang: 0.25),
+    trim: [("wood", 3), ("wood-dark", 1)],
+    windows: (
+        size: (0.5, 0.5), head: Square, glass: "glass", bars: (1, 1), share: 0.8,
+        shutters: [("mint", 1), ("brick_blue", 1), ("crimson", 1)],
+        boxes: [("petal-red", 0.3), ("petal-yellow", 0.3)], leaf: "leaf",
+    ),
+    door: (ramp: "wood", knob: "brass", head: Arched),
+    chimney: ("fieldstone", 0.8),
+    sign: 0.1,
+)

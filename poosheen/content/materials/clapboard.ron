@@ -1,0 +1,4 @@
+(
+    name: "Clapboard", ramp: "wood", tags: ["built"], covers: 8,
+    ground: (layers: [(pattern: Planks(w: 0.2, length: 2), relief: 0.03)]),
+)

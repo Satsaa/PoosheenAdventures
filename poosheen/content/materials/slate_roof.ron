@@ -1,0 +1,4 @@
+(
+    name: "Slate", ramp: "slate", tags: ["built"], covers: 8,
+    ground: (layers: [(pattern: Scales(w: 0.33, h: 0.25), relief: 0.05)]),
+)

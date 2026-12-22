@@ -2,7 +2,7 @@
     name: "Ice", ramp: "ice", tags: ["cold", "slippery", "hard"], covers: 10, shine: 0.8, bank: 0.08,
     ground: (layers: [
         (pattern: Flat),
-        (pattern: Mottle(size: 1.1), cover: 0.4, shade: 1),
+        (pattern: Mottle(size: 1.1), ramp: "ice_light", cover: 0.4),
         (pattern: Cracks(size: 1), cover: 0.5),
     ]),
     wall: (layers: [

@@ -1,0 +1,13 @@
+(
+    name: "Rain",
+    about: "Gray and close. The sun is a guess, colors are cool.",
+    over: Event,
+    keys: [
+        (at: 0,  sun_power: 0.12, sky: 0x5070d8, sky_power: 0.52, lamps: 1,   haze: 0.8, soak: 0.3),
+        (at: 6,  sun_power: 0.2,  sky: 0x88a0d8, sky_power: 0.62, lamps: 0.9, haze: 0.7, soak: 0.25),
+        (at: 9,  sun_power: 0.25, sky: 0xa8bcdc, sky_power: 0.68, lamps: 0.5, haze: 0.5, soak: 0.25),
+        (at: 17, sun_power: 0.25, sky: 0xa0b4dc, sky_power: 0.66, lamps: 0.6, haze: 0.5, soak: 0.25),
+        (at: 20, sun_power: 0.12, sky: 0x5874d8, sky_power: 0.55, lamps: 1,   haze: 0.8, soak: 0.3),
+    ],
+    brings: [("rain", 1)],
+)

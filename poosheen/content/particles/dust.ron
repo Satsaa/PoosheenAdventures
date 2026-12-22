@@ -1,0 +1,2 @@
+(name: "Dust", from: Air, many: 0.03, life: 9, starts: (0.2, 2.5), moves: (0.03, 0, -0.05), varies: 1, strays: (0.2, 0.08),
+ colors: [0x6078a0, 0x90b0d0, 0x6078a0], glows: 0.4, place: Under)

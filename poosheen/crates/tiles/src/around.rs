@@ -1,19 +1,28 @@
 //! Reading the surroundings of a triangle: what grows over what, and where an edge ends.
 
-use crate::key::{Rim, Style};
+use crate::caps::Caps;
+use crate::key::{PLAIN, Rim, Style};
 use crate::paint::Trait;
-use content::Material;
+use content::{Layer, Material};
 use core_::{Area, Cell, Dir8, Form, Point, Tri};
 
 pub struct Around<'a> {
     pub area: &'a Area,
     pub materials: &'a [Material],
     pub traits: &'a [Trait],
+    /// What lies about on each material.
+    pub strewn: &'a [Vec<Layer>],
+    pub px: i32,
+    pub caps: Caps,
 }
 
 /// Set on an end when the band has the pixels right on the line where it ends. Of two that share a line,
 /// one does.
 pub const TIES: u8 = 16;
+/// Set on an end where the band does not go on along another edge.
+pub const STOPS: u8 = 32;
+/// The angle alone.
+pub const ANGLE: u8 = 15;
 
 /// The cells about a tile corner clockwise from north, as offsets of their tile and their triangle.
 const CORNER: [((i32, i32), Tri); 8] = [
@@ -104,8 +113,13 @@ impl<'a> Around<'a> {
         let below = upper.level + 1 == lower.level;
         match (upper.form, lower.form) {
             (Floor, Floor) if level && upper.material != lower.material => {
-                (self.rank(upper.material) > self.rank(lower.material))
-                    .then_some(Style::Grow(upper.material))
+                (self.rank(upper.material) > self.rank(lower.material)).then_some(Style::Grow {
+                    over: upper.material,
+                    under: self
+                        .material(lower.material)
+                        .and_then(|m| m.verge)
+                        .map_or(PLAIN, |_| lower.material),
+                })
             }
             (Floor, Liquid { .. }) if level => Some(Style::Shore {
                 land: upper.material,
@@ -125,8 +139,10 @@ impl<'a> Around<'a> {
             (Wall { .. }, Liquid { .. }) if level || below => Some(Style::Wash(lower.material)),
             (Floor, Wall { .. }) if above && ragged(upper) => Some(Style::Crest(upper.material)),
             (Fall { .. }, Liquid { .. }) if level => Some(Style::Froth(lower.material)),
+            (Liquid { .. }, Fall { .. }) if level => Some(Style::Mist(lower.material)),
+            (Fall { .. }, Wall { .. }) if level => Some(Style::Spill(upper.material)),
             (Liquid { .. }, Fall { .. }) if above => Some(Style::Brink(lower.material)),
-            (Floor | Wall { .. }, Fall { .. }) => Some(Style::Spray(lower.material)),
+            (Floor, Fall { .. }) => Some(Style::Spray(lower.material)),
             (Floor, Void) if !way.southward() => Some(Style::Border(upper.material)),
             (Floor, Void) if ragged(upper) => Some(Style::Crest(upper.material)),
             _ => None,
@@ -147,6 +163,7 @@ impl<'a> Around<'a> {
         // Pixels on a tile diagonal are the north and south triangles', so those bands reach onto it.
         let open = |at: usize, angle: u8| {
             angle
+                | STOPS
                 | if matches!(v.cell(at).1, Tri::N | Tri::S) {
                     TIES
                 } else {
@@ -166,7 +183,10 @@ impl<'a> Around<'a> {
                 v.onward(next).opposite()
             };
             let run_angle = (run * 16 / n) as u8;
-            if self.style(there, here, onward.opposite()) == Some(style) {
+            if self
+                .style(there, here, onward.opposite())
+                .is_some_and(|s| s.goes_on_as(style))
+            {
                 return (run_angle / 2) | if clockwise { TIES } else { 0 };
             }
             if self.kin(upper, here) != self.kin(upper, there) {

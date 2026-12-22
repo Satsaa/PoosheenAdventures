@@ -1,0 +1,4 @@
+(
+    name: "Brick", ramp: "brick_red", tags: ["built"], covers: 8,
+    ground: (layers: [(pattern: Slabs(w: 0.25, h: 0.125, gap: 0.02, stagger: 0.5), relief: 0.04)]),
+)

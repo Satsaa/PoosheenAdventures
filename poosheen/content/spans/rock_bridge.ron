@@ -1,4 +1,5 @@
 (
     name: "Rock bridge",
     deck: (material: "rock", build: Solid, thick: 0.55, uneven: 0.5),
+    ends: (bed: "rock"),
 )

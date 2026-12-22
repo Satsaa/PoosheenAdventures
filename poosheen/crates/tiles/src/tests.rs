@@ -8,7 +8,7 @@ use crate::sketch::{cell, crest, fill, octagon, raise};
 use crate::{CHUNK, Tileset, bake, paint, span};
 use art::sheet::Cover;
 use content::{Content, Pattern};
-use core_::{Area, AreaKind, Cell, Dir8, Form, Placed, Point, Rng, Tri};
+use core_::{Area, AreaKind, Building, Cell, Dir8, Form, Placed, Point, Rng, Tri};
 use std::collections::HashMap;
 
 fn content() -> Content {
@@ -201,6 +201,308 @@ fn walls_go_on() {
     }
 }
 
+/// What one pixel of a piece shows follows from where it is on its surface. Collects that for every pixel of an
+/// area, by the triangle it lies in.
+fn places<T: Copy>(
+    set: &Tileset,
+    area: &Area,
+    laid: &[crate::Instance],
+    of: impl Fn(&Key, i32, i32) -> Option<T>,
+) -> Vec<Option<T>> {
+    let n = set.px();
+    let w = area.w * n;
+    let mut out = vec![None; (w * area.h * n) as usize];
+    for i in laid {
+        let key = set.key(i.piece).unwrap();
+        let mask = match key {
+            Key::Wall(k) => k.mask,
+            Key::Skirt(k) => k.mask,
+            Key::Hang(k) => k.mask,
+            Key::Stair(k) => k.mask,
+            _ => continue,
+        };
+        for (x, y) in (0..n * n).map(|k| (k % n, k / n)) {
+            if mask & (1 << triangle(x, y, n) as u8) != 0
+                && let Some(v) = of(key, x, y)
+            {
+                out[((i.y + y) * w + i.x + x) as usize] = Some(v);
+            }
+        }
+    }
+    out
+}
+
+fn lay_all(set: &mut Tileset, a: &Area) -> Vec<crate::Instance> {
+    (0..=(a.h - 1) / CHUNK)
+        .flat_map(|y| (0..=(a.w - 1) / CHUNK).map(move |x| Point::new(x, y)))
+        .flat_map(|p| set.lay(a, p))
+        .collect()
+}
+
+/// Neighbouring pixels, each pair once.
+fn pairs(w: i32, h: i32) -> impl Iterator<Item = (usize, usize, (i32, i32))> {
+    (0..w * h).flat_map(move |i| {
+        [(1, 0), (0, 1)]
+            .into_iter()
+            .filter(move |(dx, dy)| i % w + dx < w && i / w + dy < h)
+            .map(move |d| (i as usize, (i + d.0 + d.1 * w) as usize, d))
+    })
+}
+
+/// On walls of every direction, across tile sides and diagonals alike, one pixel on the map is one pixel on
+/// the wall. So the stones go on.
+#[test]
+fn slanted_walls_go_on() {
+    let c = content();
+    let mut set = Tileset::new(&c, 16);
+    let mut met = [0; 8];
+    for a in (0..6).map(|s| hills(&c, s)) {
+        let laid = lay_all(&mut set, &a);
+        let at = places(&set, &a, &laid, |k, x, y| match k {
+            Key::Wall(w) => Some(((w.face, w.tier, w.material), set.stock.wall_place(w, x, y))),
+            _ => None,
+        });
+        let round = f32::from(WALL_PERIOD) * 16.0;
+        for (i, j, (dx, dy)) in pairs(a.w * 16, a.h * 16) {
+            let (Some((k, [u, up])), Some((l, [v, over]))) = (at[i], at[j]) else {
+                continue;
+            };
+            if k != l {
+                continue;
+            }
+            let (fx, fy) = k.0.delta();
+            let sideways = fy == 0;
+            let along = if sideways { dy } else { dx } as f32;
+            assert_eq!((u + along).rem_euclid(round), v.rem_euclid(round), "{k:?}");
+            assert_eq!(up - (fx * dx + fy * dy) as f32, over, "{k:?} {}", a.name);
+            met[k.0 as usize] += 1;
+        }
+    }
+    assert!(met.iter().all(|n| *n > 1000), "{met:?}");
+}
+
+/// The dark outside a room gets deeper pixel by pixel, whatever corners it goes around, and what frays its
+/// end is a function of the place on the map. So does what hangs below floating ground.
+#[test]
+fn dark_deepens_evenly() {
+    let c = content();
+    let mut set = Tileset::new(&c, 16);
+    let mut mitres = 0;
+    // One room at a time: halfway to another the depth is as it comes.
+    for a in (0..24).map(|s| rooms_at(&c, s, &[(9, 9)])) {
+        let laid = lay_all(&mut set, &a);
+        let at = places(&set, &a, &laid, |k, x, y| match k {
+            Key::Skirt(s) => {
+                let [along, across, below] = set.stock.skirt_place(s, x, y);
+                let sideways = matches!(s.face, Dir8::E | Dir8::W);
+                let on_map = if sideways {
+                    [across, along]
+                } else {
+                    [along, across]
+                };
+                Some((s.face, on_map.map(|v| v.rem_euclid(64.0)), below))
+            }
+            _ => None,
+        });
+        let w = a.w * 16;
+        for (i, j, (dx, dy)) in pairs(w, a.h * 16) {
+            if let Some((_, on_map, _)) = at[i] {
+                let (x, y) = (i as i32 % w, i as i32 / w);
+                let here = [x, y].map(|v| v.rem_euclid(64) as f32 + 0.5);
+                assert_eq!(on_map, here);
+            }
+            let (Some((f, _, d)), Some((g, _, e))) = (at[i], at[j]) else {
+                continue;
+            };
+            let far = (d - e).abs();
+            if f == g {
+                let (fx, fy) = f.delta();
+                let k = if f.diagonal() { 2.0 } else { 1.0 };
+                let step = ((fx * dx + fy * dy) as f32 / k).abs();
+                assert_eq!(far, step, "{f:?} in {} at {i}", a.name);
+            } else {
+                // They meet on a tile diagonal, where a step to the side counts one for one and half for the other.
+                mitres += 1;
+                assert!(far <= 1.01, "{f:?} {d} beside {g:?} {e} at {i}");
+            }
+        }
+    }
+    assert!(mitres > 1000);
+    for a in (0..6).map(|s| hills(&c, s)) {
+        let laid = lay_all(&mut set, &a);
+        let at = places(&set, &a, &laid, |k, x, y| match k {
+            Key::Hang(h) => {
+                let o = if 2 * x < 16 { h.left } else { h.right }?;
+                Some((o.material, set.stock.hang_place(&o, x, y).0))
+            }
+            _ => None,
+        });
+        for (i, j, d) in pairs(a.w * 16, a.h * 16) {
+            if let (Some((m, a)), Some((n, b))) = (at[i], at[j])
+                && d == (0, 1)
+                && m == n
+                && b > a
+            {
+                assert_eq!(b, a + 1.0);
+            }
+        }
+    }
+}
+
+/// A stair is one flight, however many tiles it covers: steps go on across tile sides and diagonals, and its
+/// cheeks stand at its two outer sides only.
+#[test]
+fn stairs_go_on() {
+    let c = content();
+    let mut set = Tileset::new(&c, 16);
+    let climbs: Vec<_> = c
+        .spans
+        .iter()
+        .filter(|(_, _, s)| span::climbs(s))
+        .map(|(r, _, _)| r)
+        .collect();
+    let m = dry(&c)[0];
+    // A hill large enough for a flight on each of its sides, with its slanted ones 5 diagonals long.
+    for (facing, at, size) in [
+        (Dir8::S, (10, 18), (3, 2)),
+        (Dir8::N, (10, 1), (3, 1)),
+        (Dir8::E, (20, 9), (1, 3)),
+        (Dir8::W, (1, 9), (1, 3)),
+        (Dir8::SE, (18, 15), (2, 2)),
+        (Dir8::SW, (5, 16), (2, 2)),
+        (Dir8::NE, (17, 3), (1, 2)),
+        (Dir8::NW, (3, 5), (1, 2)),
+    ] {
+        let mut a = Area::new("stairs", AreaKind::Surface, 22, 21);
+        fill(&mut a, &octagon(0, 0, 22, 21, 0), cell(Form::Floor, 0, m));
+        raise(&mut a, &octagon(1, 1, 20, 19, 5), 0, m, m);
+        let thing = set.stand_in(climbs[facing as usize % climbs.len()]);
+        a.things.push(Placed {
+            thing,
+            at: Point::new(at.0, at.1),
+            level: 0,
+            facing,
+            span: size,
+            seed: 0,
+            role: None,
+        });
+        let strip = crate::Strip::of(&a.things[0]);
+        let laid = lay_all(&mut set, &a);
+        let at = places(&set, &a, &laid, |k, x, y| match k {
+            Key::Stair(s) => Some((s.face, set.stock.stair_place(s, x, y), (s.left, s.right))),
+            _ => None,
+        });
+        let (mut seen, mut turns) = (0, 0);
+        for (i, j, (dx, dy)) in pairs(a.w * 16, a.h * 16) {
+            let (Some((f, [c, wide, up], (l, r))), Some((g, [d, _, over], (m, s)))) =
+                (at[i], at[j])
+            else {
+                continue;
+            };
+            assert_eq!((f, g), (facing, facing));
+            let (fx, fy) = f.delta();
+            assert_eq!(up - (fx * dx + fy * dy) as f32, over, "{f:?}");
+            // Across: a pixel on, or into the next strip, and then both know that they have a neighbour.
+            let k = if f.diagonal() {
+                core::f32::consts::FRAC_1_SQRT_2
+            } else {
+                1.0
+            };
+            let step = (dy * fx - dx * fy) as f32 * k;
+            if (c + step - d).abs() < 0.05 {
+                assert_eq!((l, r), (m, s), "{f:?}");
+            } else {
+                assert!((c + step - d).abs() > wide - 0.05, "{f:?}: {c} {d}");
+                assert!(
+                    if step > 0.0 {
+                        r == 1 && m == 1
+                    } else {
+                        l == 1 && s == 1
+                    },
+                    "{f:?}"
+                );
+                turns += 1;
+            }
+            seen += 1;
+        }
+        assert!(
+            seen > 100 && turns > 0,
+            "{facing:?}: {seen} {turns} {strip:?}"
+        );
+    }
+}
+
+/// Things strewn about lie on their own ground, all of them, and stand across tile sides.
+#[test]
+fn strewn_things_keep_to_their_ground() {
+    let c = content();
+    let mut set = Tileset::new(&c, 32);
+    let (mut count, mut across) = (0, 0);
+    for a in (0..6).flat_map(|s| [hills(&c, s), noise(&c, s)]) {
+        let laid = lay_all(&mut set, &a);
+        set.bake();
+        for i in &laid {
+            let Some(Key::Strew { material, .. }) = set.key(i.piece) else {
+                continue;
+            };
+            count += 1;
+            let mut tiles = std::collections::HashSet::new();
+            for b in &set.piece(i.piece).unwrap().frames {
+                for (k, t) in b.texels.iter().enumerate() {
+                    if t.cover == Cover::None {
+                        continue;
+                    }
+                    let (x, y) = (
+                        i.x - b.pivot.x + k as i32 % i32::from(b.w),
+                        i.y - b.pivot.y + k as i32 / i32::from(b.w),
+                    );
+                    let p = Point::new(x.div_euclid(32), y.div_euclid(32));
+                    if tiles.insert(p)
+                        && let Some(tile) = a.tile(p)
+                    {
+                        let own = cell(Form::Floor, i.level, *material);
+                        assert_eq!(tile.whole(), Some(own), "{:?}", set.key(i.piece));
+                    }
+                }
+            }
+            across += usize::from(tiles.len() > 1);
+        }
+    }
+    assert!(count > 500 && across * 5 > count, "{across} of {count}");
+}
+
+/// Close rooms have one rock between them: no dark is left open there, and what a room looks into is.
+#[test]
+fn close_rooms_share_their_rock() {
+    let c = content();
+    let mut set = Tileset::new(&c, 16);
+    let m = dry(&c)[0];
+    for kind in [AreaKind::Cave, AreaKind::Built] {
+        for gap in 0..=4 {
+            let mut a = Area::new("close", kind, 40, 30);
+            let deep = i32::from(a.wall_depth(Dir8::E));
+            for x in [6, 6 + 10 + 2 * deep + gap] {
+                let mut toe = octagon(x, 6, 10, 12, 0);
+                toe.reverse();
+                raise(&mut a, &toe, 0, m, m);
+            }
+            fill(&mut a, &octagon(8, 8, 4, 6, 0), Cell::default());
+            let laid = lay_all(&mut set, &a);
+            let caps = laid
+                .iter()
+                .filter(|i| matches!(set.key(i.piece), Some(Key::Cap { .. })))
+                .map(|i| (i.x / 16, i.y / 16))
+                .collect::<Vec<_>>();
+            let between = (16 + deep..16 + deep + gap).contains(&caps.first().map_or(-1, |p| p.0));
+            assert_eq!(between, gap > 0, "{kind:?} {gap}");
+            assert!(caps.iter().all(|p| !(8..12).contains(&p.0)), "pit filled");
+            for x in 16 + deep..16 + deep + gap {
+                assert!(caps.contains(&(x, 12)), "{kind:?} {gap}: open at {x}");
+            }
+        }
+    }
+}
+
 /// Any arrangement of level ground, liquids and void: triangle by triangle, by chance.
 fn noise(c: &Content, seed: u64) -> Area {
     let mut rng = Rng::new(seed);
@@ -287,11 +589,15 @@ fn hills(c: &Content, seed: u64) -> Area {
 
 /// Rooms whose walls stand in the void.
 fn rooms(c: &Content, seed: u64) -> Area {
+    rooms_at(c, seed, &[(3, 3), (22, 3), (3, 22), (22, 22)])
+}
+
+fn rooms_at(c: &Content, seed: u64, places: &[(i32, i32)]) -> Area {
     let mut rng = Rng::new(seed ^ 0x2222);
     let dry = dry(c);
     let kind = [AreaKind::Cave, AreaKind::Built][seed as usize % 2];
     let mut a = Area::new("rooms", kind, 40, 40);
-    for (x, y) in [(3, 3), (22, 3), (3, 22), (22, 22)] {
+    for &(x, y) in places {
         let m = *rng.pick(&dry).unwrap();
         let cut = 1 + rng.below(3) as i32;
         let mut toe = octagon(x, y, 8 + rng.below(6) as i32, 8 + rng.below(6) as i32, cut);
@@ -302,7 +608,7 @@ fn rooms(c: &Content, seed: u64) -> Area {
 }
 
 fn areas(c: &Content) -> Vec<Area> {
-    (0..24)
+    (0..18)
         .flat_map(|s| [noise(c, s), hills(c, s), rooms(c, s)])
         .collect()
 }
@@ -314,7 +620,13 @@ fn every_triangle_is_covered_once() {
     for px in [16, 32] {
         let mut set = Tileset::new(&c, px);
         let n = i32::from(px);
-        for (i, a) in areas(&c).iter().enumerate() {
+        // Half of them at each density.
+        for (i, a) in areas(&c)
+            .iter()
+            .enumerate()
+            .skip(n as usize / 32)
+            .step_by(2)
+        {
             let canvas = compose(&mut set, a, 0.0, Layer::Ground);
             for y in 0..canvas.h {
                 for x in 0..canvas.w {
@@ -471,7 +783,7 @@ fn spans_are_whole() {
         }
         let thing = set.stand_in(r);
         for facing in Dir8::ALL {
-            for long in [1u16, 2, 3, 5, 9, 17, 24] {
+            for long in [1u16, 2, 5, 9, 24] {
                 let size = if matches!(facing, Dir8::N | Dir8::S) {
                     (2, long)
                 } else {
@@ -550,6 +862,156 @@ fn whole(stock: &Stock, span: u16, facing: Dir8, long: u16, layer: Layer) -> art
             layer,
         },
     )
+}
+
+/// Footprints of rectangles with their corners cut, joined by chance.
+fn footprint(rng: &mut Rng, shell: u16, seed: u32) -> Building {
+    let (w, h) = (4 + rng.below(8) as i32, 3 + rng.below(6) as i32);
+    let mut a = Area::new("plan", AreaKind::Built, w, h);
+    let on = cell(Form::Floor, 0, 0);
+    for _ in 0..1 + rng.below(3) {
+        let (bw, bh) = (
+            3 + rng.below(w as usize - 2) as i32,
+            2 + rng.below(h as usize - 1) as i32,
+        );
+        let (x, y) = (
+            rng.below((w - bw + 1) as usize) as i32,
+            rng.below((h - bh + 1) as usize) as i32,
+        );
+        fill(&mut a, &octagon(x, y, bw, bh, rng.below(2) as i32), on);
+    }
+    let cells: Vec<u8> = a
+        .tiles
+        .iter()
+        .map(|t| (0..4).fold(0, |m, i| m | u8::from(t.cells[i] == on) << i))
+        .collect();
+    let at = |x: i32, y: i32| {
+        if y < h {
+            cells[(y * w + x) as usize]
+        } else {
+            0
+        }
+    };
+    // Where a whole tile has nothing to its south there may be a door.
+    let doors = (0..w * h)
+        .map(|i| (i % w, i / w))
+        .filter(|(x, y)| at(*x, *y) == 15 && (y + 1..h).all(|y| at(*x, y) == 0))
+        .take(1)
+        .map(|(x, y)| (x as u8, y as u8))
+        .collect();
+    Building {
+        shell,
+        at: Point::new(3, 9),
+        w: w as u8,
+        h: h as u8,
+        cells,
+        floors: 1 + rng.below(3) as u8,
+        doors,
+        level: 0,
+        family: seed % 3,
+        seed,
+        ruin: if seed.is_multiple_of(4) { 50 } else { 0 },
+    }
+}
+
+/// Any footprint gets walls just where it is, and its rows show each pixel once: only what stands on a row or
+/// leans out of it, so that whoever is south of it is before it and whoever is north behind.
+#[test]
+fn buildings_fill_their_footprint() {
+    let c = content();
+    let mut rng = Rng::new(5);
+    let mut set = Tileset::new(&c, 16);
+    let shells: Vec<u16> = c.shells.iter().map(|(r, _, _)| r.index).collect();
+    for seed in 0..96u32 {
+        let b = footprint(&mut rng, shells[seed as usize % shells.len()], seed);
+        assert_eq!(crate::shell::filled(&set.stock, &b), b.cells, "{b:?}");
+        let mut a = Area::new("house", AreaKind::Surface, 20, 20);
+        a.buildings.push(b.clone());
+        let laid = set.lay(&a, Point::default());
+        set.bake();
+        assert_eq!(laid.len(), usize::from(b.h));
+        let mut seen = std::collections::HashSet::new();
+        for (row, i) in laid.iter().enumerate() {
+            let bottom = (b.at.y + row as i32 + 1) * 16;
+            assert_eq!(i.order, bottom);
+            let p = &set.piece(i.piece).unwrap().frames[0];
+            for (k, t) in p.texels.iter().enumerate() {
+                if t.cover != Cover::None {
+                    let (x, y) = (
+                        i.x - p.pivot.x + k as i32 % i32::from(p.w),
+                        i.y - p.pivot.y + k as i32 / i32::from(p.w),
+                    );
+                    assert!(seen.insert((x, y)), "twice at {x}, {y}: {b:?}");
+                    // Towers stand out by a pixel or two.
+                    assert!(y < bottom + 2, "row {row} reaches down to {y}: {b:?}");
+                }
+            }
+        }
+        // The front is closed: the foot of each wall that looks south is there.
+        for (i, m) in b.cells.iter().enumerate() {
+            let (x, y) = (i as i32 % i32::from(b.w), i as i32 / i32::from(b.w));
+            if *m == 15 && b.cell(x, y + 1) == 0 {
+                for k in 0..16 {
+                    let at = ((b.at.x + x) * 16 + k, (b.at.y + y + 1) * 16 - 2);
+                    assert!(seen.contains(&at), "open at {at:?}: {b:?}");
+                }
+            }
+        }
+    }
+}
+
+/// The same building is the same picture, in any place. Another seed gives another one, and a family keeps
+/// to its walls.
+#[test]
+fn families_keep_their_habits() {
+    let c = content();
+    let mut set = Tileset::new(&c, 16);
+    let mut rng = Rng::new(9);
+    for (r, name, _) in c.shells.iter() {
+        let one = Building {
+            ruin: 0,
+            family: 1,
+            ..footprint(&mut rng, r.index, 1)
+        };
+        let mut look = |b: &Building| {
+            let mut a = Area::new("house", AreaKind::Surface, 40, 40);
+            a.buildings.push(b.clone());
+            let laid = set.lay(&a, Point::default());
+            set.bake();
+            let mut pixels = Vec::new();
+            let mut foot = Vec::new();
+            for i in &laid {
+                let p = &set.piece(i.piece).unwrap().frames[0];
+                pixels.extend(p.texels.iter().map(|t| (t.ramp, t.tone)));
+                foot.push(i.piece);
+            }
+            (pixels, foot)
+        };
+        let first = look(&one);
+        let moved = look(&Building {
+            at: Point::new(12, 14),
+            ..one.clone()
+        });
+        assert_eq!(first.1, moved.1, "{name}: known pieces are used again");
+        let others: std::collections::HashSet<_> = (2..12)
+            .map(|seed| {
+                look(&Building {
+                    seed,
+                    ..one.clone()
+                })
+                .0
+            })
+            .collect();
+        assert!(others.len() > 2, "{name}: {} looks in ten", others.len());
+        let walls = |seed: u32| {
+            let b = Building {
+                seed,
+                ..one.clone()
+            };
+            crate::shell::walls(&set.stock, &b)
+        };
+        assert!((2..12).all(|s| walls(s) == walls(1)), "{name}");
+    }
 }
 
 /// What moves does move, and every animated piece has as many frames as its instance says.

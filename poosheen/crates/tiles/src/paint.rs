@@ -44,21 +44,33 @@ impl Trait {
     pub fn of(m: &Material) -> Self {
         let layers = &m.ground.layers;
         let wet = m.liquid.is_some();
-        let loose = layers.iter().all(|l| match l.pattern {
-            Pattern::Flat | Pattern::Mottle { .. } | Pattern::Tufts { .. } => true,
-            Pattern::Pebbles { .. } => l.cover < 1.0,
-            _ => false,
-        });
+        // What is strewn about is not part of the surface.
+        let loose = layers
+            .iter()
+            .all(|l| l.loose() || matches!(l.pattern, Pattern::Flat | Pattern::Mottle { .. }));
         Self {
-            period: if loose && !wet { 2 } else { 4 },
+            period: if layers.len() == 1 && loose && !wet {
+                2
+            } else {
+                4
+            },
             patch: layers.iter().find_map(|l| match l.pattern {
                 Pattern::Mottle { size } if l.stirs == 0 && !wet => Some((size, l.cover)),
                 _ => None,
             }),
-            varies: !wet
-                || layers
+            varies: if wet {
+                layers
                     .iter()
-                    .any(|l| matches!(l.pattern, Pattern::Boulders { .. })),
+                    .any(|l| matches!(l.pattern, Pattern::Boulders { .. }))
+            } else {
+                // One layer of patches lies as the map says; everything after it can vary by itself.
+                !loose
+                    || layers
+                        .iter()
+                        .filter(|l| matches!(l.pattern, Pattern::Mottle { .. }))
+                        .count()
+                        > 1
+            },
         }
     }
 }
@@ -82,6 +94,8 @@ struct Mark {
     /// Hides what is below instead of shading it.
     solid: bool,
     foam: bool,
+    /// Has the ground's own color rather than the layer's.
+    stalk: bool,
 }
 
 pub const MIDDLE: f32 = 3.0;
@@ -300,7 +314,8 @@ fn mark(layer: &Layer, s: &Spot, liquid: bool, seed: u32) -> Option<Mark> {
             // The wobble alone never reaches the threshold, so a side between two bare corners is bare.
             let n = noise(s.u, s.v, 0.5, s.period, seed) * 0.65
                 + noise(s.u, s.v, (size * 0.2).max(0.14), s.period, seed ^ 5) * 0.35;
-            (top + (low - top) * y + (n - 0.5) * 0.98 > 0.5).then(|| plain(0.0))
+            let away = ((n - 0.5) * 1.9).clamp(-0.49, 0.49);
+            (top + (low - top) * y + away > 0.5).then(|| plain(0.0))
         }
         Pattern::Mottle { size } => {
             let turn = TAU * s.time * stirs.min(1.0);
@@ -317,7 +332,8 @@ fn mark(layer: &Layer, s: &Spot, liquid: bool, seed: u32) -> Option<Mark> {
                     * s.window();
             (n > 0.5 + (0.5 - layer.cover) * 0.85).then(|| plain(0.0))
         }
-        Pattern::Tufts { size, lean } => tufts(layer, s, size, lean, stirs, seed),
+        // These only ever lie on dry ground, strewn.
+        Pattern::Tufts { .. } | Pattern::Flowers { .. } => None,
         Pattern::Pebbles { size } => {
             if layer.cover >= 1.0 {
                 return Some(fitted(&stone(s, size, size, [0.5; 2], seed), 0.9, 0.35));
@@ -343,7 +359,7 @@ fn mark(layer: &Layer, s: &Spot, liquid: bool, seed: u32) -> Option<Mark> {
                 let r = size * (0.24 + 0.12 * unit(id, 6));
                 let at = s.keep(at, [r * 1.1 + foam; 2], [r * 1.1 + foam; 2]);
                 let d = [(s.u - at[0]) * s.px[0], (s.v - at[1]) * s.px[1]];
-                boulder(d, r * s.px[0], id, s, liquid)
+                boulder(d, r * s.px[0], id, s.px[0], s.time, liquid)
             })
         }
         Pattern::Slabs { w, h, gap, stagger } => Some(slab(s, w, h, gap, stagger, seed)),
@@ -370,7 +386,7 @@ fn mark(layer: &Layer, s: &Spot, liquid: bool, seed: u32) -> Option<Mark> {
                 lean: [0.0, lean],
                 rise: 0.5,
                 solid: true,
-                foam: false,
+                ..Mark::default()
             })
         }
         Pattern::Cracks { size } => {
@@ -432,9 +448,11 @@ fn mark(layer: &Layer, s: &Spot, liquid: bool, seed: u32) -> Option<Mark> {
                 lean: [tilt[0] * 0.6, tilt[1] * 0.6],
                 rise: 1.0,
                 solid: true,
-                foam: false,
+                ..Mark::default()
             })
         }
+        Pattern::Scales { w, h } => Some(scale(s, w, h, seed)),
+        Pattern::Thatch { h } => Some(thatch(s, h, seed)),
         Pattern::Crags { w, h } => {
             let t = stone(s, w, h, [0.6, 0.36], seed);
             Some(crag(&t))
@@ -461,7 +479,7 @@ fn fitted(t: &Stone, gap: f32, varied: f32) -> Mark {
         lean: [t.toward[0] * k, t.toward[1] * k],
         rise: if t.edge < gap { 0.0 } else { 1.0 },
         solid: true,
-        foam: false,
+        ..Mark::default()
     }
 }
 
@@ -490,7 +508,7 @@ fn crag(t: &Stone) -> Mark {
         lean: [0.0; 2],
         rise: if t.edge < 1.0 && below { 0.0 } else { 1.0 },
         solid: true,
-        foam: false,
+        ..Mark::default()
     }
 }
 
@@ -518,11 +536,11 @@ fn round(d: [f32; 2], r: f32) -> Option<Mark> {
         lean: [d[0] / r.max(1.0) * 0.6, d[1] / r.max(1.0) * 0.6],
         rise: 1.0,
         solid: true,
-        foam: false,
+        ..Mark::default()
     })
 }
 
-fn boulder(d: [f32; 2], r: f32, id: u32, s: &Spot, liquid: bool) -> Option<Mark> {
+fn boulder(d: [f32; 2], r: f32, id: u32, px: f32, time: f32, liquid: bool) -> Option<Mark> {
     // An angular outline: the farthest of a few flat sides.
     let far = (0..7)
         .map(|k| {
@@ -531,9 +549,9 @@ fn boulder(d: [f32; 2], r: f32, id: u32, s: &Spot, liquid: bool) -> Option<Mark>
         })
         .fold(f32::MIN, f32::max);
     if far > r {
-        let swell = libm::sinf(TAU * (s.time + unit(id, 8))) * 0.9;
+        let swell = libm::sinf(TAU * (time + unit(id, 8))) * 0.9;
         let ring = far - r;
-        return if liquid && ring < 1.0 + s.px[0] / 23.0 + swell {
+        return if liquid && ring < 1.0 + px / 23.0 + swell {
             Some(Mark {
                 shade: if ring < 1.2 { 1.0 } else { 0.0 },
                 foam: true,
@@ -563,7 +581,7 @@ fn boulder(d: [f32; 2], r: f32, id: u32, s: &Spot, liquid: bool) -> Option<Mark>
         lean: if top { [0.0, 0.0] } else { [x * 0.5, 0.7] },
         rise: if top { 1.0 } else { 0.5 },
         solid: true,
-        foam: false,
+        ..Mark::default()
     })
 }
 
@@ -616,7 +634,100 @@ fn slab(s: &Spot, w: f32, h: f32, gap: f32, stagger: f32, seed: u32) -> Mark {
         lean,
         rise: 1.0,
         solid: true,
-        foam: false,
+        ..Mark::default()
+    }
+}
+
+/// A tile among rows that hang over the next lower one, half a tile apart.
+fn scale(s: &Spot, w: f32, h: f32, seed: u32) -> Mark {
+    let mut n = [cells(s.period[0], w), cells(s.period[1], h)];
+    // Rows are set off by turns, so there must be an even number of them.
+    n[1] += n[1] % 2;
+    let c = [s.period[0] / n[0] as f32, s.period[1] / n[1] as f32];
+    let y = s.v / c[1];
+    let row = y.floor();
+    let down = (y - row) * c[1] * s.px[1];
+    let of = |row: f32| {
+        let x = s.u / c[0] + 0.5 * row.rem_euclid(2.0);
+        let col = x.floor();
+        let id = hash(
+            (col as i32).rem_euclid(n[0]),
+            (row as i32).rem_euclid(n[1]),
+            seed,
+        );
+        // Pixels from its left side, and how far its round edge hangs below its row there.
+        let t = x - col;
+        (
+            id,
+            t * c[0] * s.px[0],
+            c[1] * s.px[1] * 0.34 * (1.0 - (2.0 * t - 1.0).powi(2)),
+        )
+    };
+    let (above, left, hang) = of(row - 1.0);
+    let hanging = down < hang;
+    let (id, left, to_edge) = if hanging {
+        (above, left, hang - down)
+    } else {
+        let (id, left, own) = of(row);
+        (id, left, c[1] * s.px[1] - down + own)
+    };
+    let own = match (unit(id, 1) * 100.0) as u32 {
+        0..12 => -1.0,
+        12..20 => 1.0,
+        _ => 0.0,
+    };
+    let shade = if to_edge <= 1.0 {
+        -2.0
+    } else if !hanging && (down - hang < 1.0 || left < 1.0) {
+        -1.0
+    } else if to_edge <= 2.2 {
+        own + 1.0
+    } else {
+        own
+    };
+    Mark {
+        shade,
+        lean: [0.0, if to_edge <= 2.2 { -0.4 } else { 0.0 }],
+        rise: 1.0,
+        solid: true,
+        ..Mark::default()
+    }
+}
+
+/// Straw in courses with ragged edges, combed down the slope.
+fn thatch(s: &Spot, h: f32, seed: u32) -> Mark {
+    let rows = cells(s.period[1], h) as f32;
+    let every = s.period[1] / rows;
+    let ragged = noise(s.u, 0.5, 0.07, [s.period[0], 1.0], seed) * 0.16
+        + noise(s.u, 0.5, 0.6, [s.period[0], 1.0], seed ^ 1) * 0.12;
+    let y = s.v / every - ragged;
+    let row = (y.floor() as i32).rem_euclid(rows as i32);
+    let left = (y.ceil() - y) * every * s.px[1];
+    let straw = noise(
+        s.u,
+        s.v,
+        0.05,
+        [s.period[0], s.period[1] / 6.0],
+        hash(row, 2, seed),
+    );
+    let tuft = noise(s.u, s.v, 0.4, s.period, seed ^ 3);
+    let shade = if left < 1.0 {
+        -2.0
+    } else if left < 2.0 && straw < 0.6 {
+        -1.0
+    } else if straw > if left < 4.5 { 0.35 } else { 0.74 } {
+        1.0
+    } else if straw < 0.27 || tuft < 0.22 {
+        -1.0
+    } else {
+        0.0
+    };
+    Mark {
+        shade,
+        lean: [0.0, if left < 4.5 { -0.4 } else { 0.0 }],
+        rise: 1.0,
+        solid: true,
+        ..Mark::default()
     }
 }
 
@@ -654,64 +765,148 @@ fn plank(s: &Spot, w: f32, length: f32, seed: u32) -> Mark {
         lean: [0.0, if t < 1.0 { -0.4 } else { 0.0 }],
         rise: 1.0,
         solid: true,
-        foam: false,
+        ..Mark::default()
     }
 }
 
-fn tufts(layer: &Layer, s: &Spot, size: f32, lean: f32, stirs: f32, seed: u32) -> Option<Mark> {
-    // Those farther south stand in front.
-    {
-        for (id, at) in s.scatter(size * 1.35, seed) {
-            if unit(id, 3) >= layer.cover {
-                continue;
-            }
-            // As far as the outer blades bend.
-            let bend = size * 1.2;
-            let wide = (3.0 + s.px[0] * bend * (0.35 + lean.abs())) / s.px[0];
-            let at = s.keep(at, [wide, bend + 2.0 / s.px[1]], [wide, 1.0 / s.px[1]]);
-            let foot = [(at[0] * s.px[0]).round(), (at[1] * s.px[1]).round()];
-            let x = s.u * s.px[0] - foot[0] - 0.5;
-            let y = foot[1] - s.v * s.px[1] - 0.5;
-            let tall = (size * s.px[1] * (0.7 + 0.5 * unit(id, 4)))
-                .round()
-                .max(2.0);
-            if y < 0.0 || y > tall {
-                continue;
-            }
-            // Only some of them sway at any time, so the field is alive and not boiling.
-            let sway = if stirs > 0.0 && unit(id, 6) < 0.5 {
-                libm::sinf(TAU * (s.time * stirs + unit(id, 5))).round()
-            } else {
-                0.0
-            };
-            let up = y / tall;
-            for blade in -1..=1 {
-                let b = blade as f32;
-                let high = if blade == 0 { 1.0 } else { 0.72 };
-                if up > high {
-                    continue;
-                }
-                let bend =
-                    b * (1.0 + up * tall * 0.35) + lean * up * tall + sway * (up * 1.4).min(1.0);
-                if (x - bend.round()).abs() < 0.5 {
-                    let tip = up > high - 0.34;
-                    return Some(Mark {
-                        shade: if tip {
-                            1.0
-                        } else if up < 0.2 {
-                            -1.5
-                        } else {
-                            -0.5
-                        },
-                        rise: up,
-                        solid: true,
-                        ..Mark::default()
-                    });
-                }
-            }
+/// How far things of a loose layer reach from their foot, in pixels: to the sides, up and down.
+pub fn reach(layer: &Layer, px: f32) -> [f32; 3] {
+    match layer.pattern {
+        Pattern::Tufts { size, lean } => {
+            let tall = (size * px * 1.2).round().max(2.0);
+            [3.0 + tall * (0.35 + lean.abs()), tall + 1.0, 1.0]
+        }
+        Pattern::Flowers { size } => {
+            let r = (size * px).ceil();
+            [r + 1.0, 2.6 * r + 2.0, 1.0]
+        }
+        Pattern::Pebbles { size } => [size * 0.42 * px + 1.0; 3],
+        Pattern::Boulders { size } => [size * 0.42 * px + 2.0; 3],
+        _ => [0.0; 3],
+    }
+}
+
+/// Things of a loose layer to a tile.
+pub fn crowd(layer: &Layer) -> f32 {
+    let every = match layer.pattern {
+        Pattern::Tufts { size, .. } => size * 1.35,
+        Pattern::Pebbles { size } | Pattern::Boulders { size } | Pattern::Flowers { size } => size,
+        _ => return 0.0,
+    };
+    layer.cover / (every * every).max(0.01)
+}
+
+/// One thing of a loose layer, `x` pixels right and `y` below its foot.
+pub fn thing(
+    layer: &Layer,
+    material: &Material,
+    [x, y]: [f32; 2],
+    id: u32,
+    px: f32,
+    time: f32,
+) -> Option<Ink> {
+    // Only some of them sway at any time, so the field is alive and not boiling.
+    let sway = if layer.stirs > 0 && unit(id, 6) < 0.5 {
+        libm::sinf(TAU * (time * f32::from(layer.stirs) + unit(id, 5))).round()
+    } else {
+        0.0
+    };
+    let m = match layer.pattern {
+        Pattern::Tufts { size, lean } => {
+            let tall = (size * px * (0.7 + 0.5 * unit(id, 4))).round().max(2.0);
+            tuft(x, -y, tall, lean, sway)
+        }
+        Pattern::Flowers { size } => flower(x, -y, size * px, id, sway),
+        Pattern::Pebbles { size } => round([x, y], size * (0.26 + 0.16 * unit(id, 6)) * px),
+        Pattern::Boulders { size } => boulder(
+            [x, y],
+            size * (0.24 + 0.12 * unit(id, 6)) * px,
+            id,
+            px,
+            time,
+            false,
+        ),
+        _ => None,
+    }?;
+    let relief = (layer.relief * 8.0).min(1.5);
+    Some(Ink {
+        ramp: layer
+            .ramp
+            .filter(|_| !m.stalk)
+            .unwrap_or(material.ramp)
+            .index,
+        step: MIDDLE + layer.shade + m.shade,
+        lean: m.lean.map(|l| l * relief),
+        rise: m.rise * layer.relief * px,
+    })
+}
+
+/// Three blades from one foot, `y` up from it. High tufts have more.
+fn tuft(x: f32, y: f32, tall: f32, lean: f32, sway: f32) -> Option<Mark> {
+    if y < 0.0 || y > tall {
+        return None;
+    }
+    let up = y / tall;
+    let side = if tall > 11.0 { 2 } else { 1 };
+    for blade in -side..=side {
+        let b = blade as f32;
+        let high = match blade {
+            0 => 1.0,
+            -1 | 1 => 0.78,
+            _ => 0.5,
+        };
+        if up > high {
+            continue;
+        }
+        let bend = b * (1.0 + up * tall * 0.3) + lean * up * tall + sway * (up * 1.4).min(1.0);
+        if (x - bend.round()).abs() < 0.5 {
+            return Some(Mark {
+                shade: if up > high - 0.34 {
+                    1.0
+                } else if up < 0.2 {
+                    -1.5
+                } else {
+                    -0.5
+                },
+                rise: up,
+                solid: true,
+                ..Mark::default()
+            });
         }
     }
     None
+}
+
+/// A blossom of four petals about a bright middle, on a stalk with a leaf.
+fn flower(x: f32, y: f32, size: f32, id: u32, sway: f32) -> Option<Mark> {
+    let r = (size * 0.5).round().max(1.0);
+    let tall = r + 1.0 + (unit(id, 7) * size * 0.8).round();
+    let (dx, dy) = (x - sway, y - tall);
+    let far = dx.abs() + dy.abs();
+    let petal = |shade: f32| {
+        Some(Mark {
+            shade,
+            rise: 1.0,
+            solid: true,
+            ..Mark::default()
+        })
+    };
+    if far < 0.6 {
+        return petal(if r > 1.0 { -1.5 } else { 2.0 });
+    }
+    // Petals up, down and to the sides, with the gaps between them open.
+    if far <= r + 0.3 && (dx.abs() < 1.1 || dy.abs() < 1.1) {
+        return petal(if dy < -0.5 { -1.0 } else { 1.0 });
+    }
+    let stalk = x.abs() < 0.5 && y >= 0.0 && dy < 0.0;
+    let leaf =
+        (y - 1.0).abs() < 0.6 && (x - if unit(id, 8) < 0.5 { 1.0 } else { -1.0 }).abs() < 0.5;
+    (stalk || leaf).then(|| Mark {
+        shade: -1.0,
+        solid: true,
+        stalk: true,
+        ..Mark::default()
+    })
 }
 
 /// Short bright strokes that grow, drift with the stream and vanish. Each has its own time, so the loop
