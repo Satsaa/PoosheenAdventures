@@ -1,0 +1,2 @@
+(name: "Barn", tags: ["farm", "store"], built: "barn", wide: (5, 8), deep: (4, 6), plans: [(Rectangle, 1)],
+    likes: [(Middle, -0.8), (Company, 0.4)], front: [("haystack", 0.9), ("haystack", 0.5), ("cart", 0.5), ("trough", 0.3)])

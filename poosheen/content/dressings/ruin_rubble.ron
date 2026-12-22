@@ -1,0 +1,1 @@
+(name: "Rubble", things: [("rock", 3), ("pot", 1), ("crate", 1)], at: Street, every: 14, suits: [("ruined", 1)], else: 0)

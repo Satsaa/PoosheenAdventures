@@ -389,7 +389,7 @@ impl<'a> Ground<'a> {
         }
         let found = found.flatten();
         match found {
-            Some(k) if self.known[k as usize].facing.apart(s.facing) % 4 != 0 => None,
+            Some(k) if !self.known[k as usize].facing.apart(s.facing).is_multiple_of(4) => None,
             f => Some(f),
         }
     }

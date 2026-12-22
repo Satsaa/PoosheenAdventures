@@ -1,0 +1,2 @@
+(name: "Hut", tags: ["dwelling", "poor"], built: "poor", wide: (3, 5), deep: (3, 4), plans: [(Rectangle, 1)],
+    front: [("barrel", 0.3), ("woodpile", 0.3)], yard: [("wood_yard", 0.12)], home: (1, 3))

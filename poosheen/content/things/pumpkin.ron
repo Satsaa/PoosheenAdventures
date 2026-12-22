@@ -1,0 +1,5 @@
+(
+    name: "Pumpkin",
+    tags: ["crop", "plant"],
+    models: [("pumpkin", 1)],
+)

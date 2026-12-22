@@ -1,0 +1,3 @@
+(name: "Flower garden", tags: ["garden"], wide: (4, 6), deep: (4, 5),
+    border: [("hedge", 3), ("fence", 1), ("low-wall", 1)],
+    rows: [(things: [("flowers", 1)], share: 0.65), (things: [("bush", 1), ("beehive", 0.4)], every: (2, 2), share: 0.3)])

@@ -1,0 +1,6 @@
+(
+    name: "Beehive",
+    tags: ["farm"],
+    models: [("beehive", 1)],
+    solid: true,
+)

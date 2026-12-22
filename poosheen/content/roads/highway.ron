@@ -1,0 +1,5 @@
+// Laid stone, between places where many go.
+(
+    name: "Highway", tags: ["travelled", "laid"], ground: "cobble", wide: 3, travel: 45,
+    bridges: [("stone-bridge", 1)], stairs: [("stairs", 1)],
+)

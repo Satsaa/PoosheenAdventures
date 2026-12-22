@@ -1,0 +1,1 @@
+(name: "Signs by the road", things: [("signpost", 1)], at: Road, every: 95, suits: [("travelled", 1)], else: 0.3)

@@ -1,0 +1,7 @@
+(
+    name: "Anvil",
+    tags: ["forge"],
+    models: [("anvil", 1)],
+    solid: true,
+    light: (color: 0xff8a40, reach: 2, height: 0.5, power: 0.6, flicker: 0.3),
+)

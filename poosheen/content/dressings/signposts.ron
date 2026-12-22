@@ -1,0 +1,1 @@
+(name: "Signposts", things: [("signpost", 1)], at: Gate, every: 1.4, suits: [("ruined", 0.5)])

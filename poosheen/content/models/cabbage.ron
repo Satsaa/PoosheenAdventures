@@ -1,0 +1,28 @@
+// A head of cabbage.
+(
+    front: 0.4,
+    skins: [
+        (ramp: "leaf"),
+        (ramp: "mint"),
+        (ramp: "meadow_light"),
+    ],
+    bones: [
+        (name: "leaves", at: (0, 0, 0)),
+    ],
+    parts: [
+        (bone: "leaves", skin: 0, shape: Egg((0.2, 0.14, 0.045)), at: (0.17, 0.05, 0.09), mirror: true, turn: (0, -24, 0)),
+        (bone: "leaves", skin: 0, shape: Egg((0.14, 0.2, 0.045)), at: (0, 0.17, 0.08), turn: (20, 0, 0)),
+        (bone: "leaves", skin: 0, shape: Egg((0.14, 0.18, 0.045)), at: (0, -0.16, 0.1), turn: (-24, 0, 0)),
+        (skin: 1, shape: Ball(0.17), at: (0, 0, 0.17)),
+    ],
+    marks: [
+        (skin: 2, shape: Box((0.012, 0.2, 0.2), 0), at: (0.03, 0.08, 0.24), turn: (0, 20, 0)),
+        (skin: 2, shape: Box((0.012, 0.2, 0.2), 0), at: (-0.05, 0.08, 0.22), turn: (0, -25, 0)),
+    ],
+    clips: {
+        "idle": (seconds: 2, frames: 8, tracks: [
+            (bone: "leaves", of: Swell, waves: [(amount: (0.09, 0.06, 0.2))]),
+        ]),
+    },
+    views: 1,
+)

@@ -1,0 +1,1 @@
+(name: "Goods on the square", things: [("crate", 2), ("barrel", 2), ("cart", 1)], at: Square, every: 60, suits: [("monastery", 0), ("ruined", 0.4)])

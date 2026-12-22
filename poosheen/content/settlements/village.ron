@@ -1,0 +1,13 @@
+(
+    name: "Village", tags: ["village", "rural"], weight: 2,
+    names: ["{}ton", "{}ford", "{}wick", "{}bury", "{}ham", "{} Vale", "Upper {}"],
+    likes: [(Farmland, 2), (Water, 1.2), (Crossing, 1.5), (Room, 1.6), (Trade, 0.6)],
+    country: [("rocky", 0.2), ("bog", 0.3), ("dry", 0.08), ("cold", 0.3)],
+    homes: (13, 0.3), apart: 62,
+    builds: [("village", 4), ("farm", 0.6), ("town", 0.25)],
+    streets: (main: [("lane", 2), ("cobbled_street", 1)], side: [("footpath", 2), ("lane", 1)], order: 0.35, close: 0.4),
+    squares: [((shape: Octagon, wide: (8, 11), deep: (7, 9)), 2), ((shape: Rectangle, wide: (7, 11), deep: (6, 8)), 1)],
+    lives: [("cottage", 5), ("farm", 1), ("town_house", 0.7), ("hut", 0.5)],
+    has: [(what: "store", likely: 0.85), (what: "temple", likely: 0.6), (what: "inn", likely: 0.6), (what: "smith", likely: 0.6), (what: "mill", likely: 0.5), (what: "bakery", likely: 0.4), (what: "healer", likely: 0.3), (what: "barn", likely: 0.6, per: 8)],
+    plots: [("wheat_field", 1.1), ("orchard", 0.7), ("pasture", 0.7), ("vegetable_field", 0.7)],
+)

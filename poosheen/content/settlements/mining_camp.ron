@@ -1,0 +1,12 @@
+(
+    name: "Mining camp", tags: ["small", "mine"], weight: 1.1,
+    names: ["{} Diggings", "{} Shaft", "{} Lode", "{} Pit"],
+    likes: [(Cliffs, 3), (High, 1.5), (Room, 0.6), (Farmland, -1)],
+    country: [("rocky", 3), ("high", 2), ("hills", 1.5), ("bog", 0.1), ("shore", 0.1)],
+    homes: (6, 0.35), apart: 50,
+    builds: [("timber", 4), ("poor", 2)],
+    streets: (main: [("lane", 1)], side: [("footpath", 1)], order: 0.2, close: 0.5),
+    lives: [("miners_lodge", 2), ("hut", 3)],
+    has: [(what: "smith", likely: 0.9), (what: "store", likely: 0.45), (what: "inn", likely: 0.3)],
+    plots: [("stone_yard", 4), ("wood_yard", 1.5)],
+)

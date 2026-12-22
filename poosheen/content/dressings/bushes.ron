@@ -1,0 +1,1 @@
+(name: "Bushes", things: [("bush", 2), ("flowers", 3)], at: Green, every: 22, care: 0.4, suits: [("dry", 0), ("cold", 0.05), ("rocky", 0.3), ("ruined", 1.6)])

@@ -1,0 +1,4 @@
+(name: "Graveyard", tags: ["graves"], wide: (6, 11), deep: (6, 9),
+    border: [("low-wall", 2), ("hedge", 1)],
+    rows: [(things: [("gravestone", 1)], every: (2, 2), share: 0.8), (things: [("flowers", 1)], share: 0.12)],
+    likes: [(Middle, -0.3), (Company, 0.3)])

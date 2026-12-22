@@ -1,0 +1,32 @@
+// A hive of straw, and who lives in it.
+(
+    front: 0.5,
+    skins: [
+        (ramp: "straw", grain: Some(Scales(0.12))),
+        (ramp: "soot"),
+        (ramp: "wood"),
+        (ramp: "gold"),
+    ],
+    bones: [
+        (name: "bee", at: (0, 0, 0.5)),
+        (name: "bee2", at: (0, 0, 0.4)),
+    ],
+    parts: [
+        (skin: 2, shape: Box((0.3, 0.24, 0.05), 0.01), at: (0, 0, 0.12)),
+        (skin: 2, shape: Limb(to: (0, 0, 0.12), from_r: 0.035, to_r: 0.035), at: (0.22, 0.1, 0), mirror: true),
+        (skin: 0, shape: Egg((0.27, 0.25, 0.3)), at: (0, 0, 0.36)),
+        (skin: 0, shape: Ball(0.07), at: (0, 0, 0.66)),
+        (bone: "bee", skin: 3, shape: Ball(0.03), at: (0.34, 0.12, 0)),
+        (bone: "bee2", skin: 3, shape: Ball(0.03), at: (-0.3, 0.2, 0.1)),
+    ],
+    marks: [
+        (skin: 1, shape: Egg((0.06, 0.1, 0.05)), at: (0, 0.24, 0.25), keep: true),
+    ],
+    clips: {
+        "idle": (seconds: 2, frames: 8, tracks: [
+            (bone: "bee", of: Move, waves: [(amount: (0.12, 0, 0.08)), (amount: (0, 0, 0.05), turns: 3)]),
+            (bone: "bee2", of: Move, waves: [(amount: (-0.14, 0, 0.1), phase: 0.3), (amount: (0.04, 0, 0), turns: 3)]),
+        ]),
+    },
+    views: 1,
+)

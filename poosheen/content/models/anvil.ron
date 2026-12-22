@@ -1,0 +1,29 @@
+// An anvil with iron that still glows.
+(
+    front: 0.5,
+    skins: [
+        (ramp: "wood", grain: Some(Wood(0.05))),
+        (ramp: "iron", shine: 0.8, polish: 0.6),
+        (ramp: "ember", glow: 1, bare: true),
+        (ramp: "petal-yellow", glow: 1, bare: true),
+    ],
+    bones: [
+        (name: "hot", at: (0, 0, 0)),
+        (name: "spark", at: (0.05, 0.05, 0.55), swell: (-1, -1, -1)),
+    ],
+    parts: [
+        (skin: 0, shape: Drum(r: 0.24, half: 0.13, round: 0.02), at: (0, 0, 0.13)),
+        (skin: 1, shape: Box((0.12, 0.1, 0.08), 0.01), at: (0, 0, 0.32)),
+        (skin: 1, shape: Box((0.27, 0.13, 0.06), 0.02), at: (0.02, 0, 0.45)),
+        (skin: 1, shape: Limb(to: (-0.2, 0, 0.02), from_r: 0.07, to_r: 0.02), at: (-0.22, 0, 0.46)),
+        (bone: "hot", skin: 2, shape: Box((0.13, 0.035, 0.025), 0.01), at: (0.04, 0.03, 0.53)),
+        (bone: "spark", skin: 3, shape: Ball(0.025), at: (0, 0, 0)),
+    ],
+    clips: {
+        "idle": (seconds: 1.6, frames: 8, tracks: [
+            (bone: "spark", of: Move, keys: [(0.1, (0, 0, 0)), (0.35, (0.14, 0, 0.26)), (0.6, (0.24, 0, 0.05)), (0.65, (0, 0, 0))]),
+            (bone: "spark", of: Swell, keys: [(0.1, (0, 0, 0)), (0.15, (1, 1, 1)), (0.55, (1, 1, 1)), (0.62, (0, 0, 0))]),
+        ]),
+    },
+    views: 1,
+)
