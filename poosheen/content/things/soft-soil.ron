@@ -1,0 +1,7 @@
+(
+    name: "Soft soil",
+    tags: ["earth"],
+    models: [("soft-soil", 1)],
+    solid: true,
+    gate: (needs: Can("dig")),
+)

@@ -1,0 +1,6 @@
+(
+    name: "Throne",
+    tags: ["furniture", "court"],
+    models: [("throne", 1)],
+    solid: true,
+)

@@ -1,0 +1,24 @@
+// Fallen stones. A pebble has not settled yet.
+(
+    front: 0.3,
+    skins: [
+        (ramp: "stone", grain: Some(Rock(0.26))),
+        (ramp: "slate", grain: Some(Rock(0.2))),
+    ],
+    bones: [
+        (name: "pebble", at: (0.26, 0.28, 0.06)),
+    ],
+    parts: [
+        (skin: 0, shape: Box((0.2, 0.17, 0.13), 0.05), at: (-0.14, -0.08, 0.13), turn: (0, 0, 18)),
+        (skin: 1, shape: Box((0.14, 0.13, 0.1), 0.04), at: (0.2, 0.02, 0.1), turn: (0, 0, -24)),
+        (skin: 0, shape: Box((0.11, 0.1, 0.07), 0.03), at: (-0.02, 0.22, 0.07), turn: (0, 0, 40)),
+        (bone: "pebble", skin: 1, shape: Ball(0.055)),
+    ],
+    clips: {
+        "idle": (seconds: 1.6, frames: 8, tracks: [
+            (bone: "pebble", of: Move, waves: [(amount: (0.035, 0, 0))]),
+            (bone: "pebble", of: Turn, waves: [(amount: (0, 40, 0))]),
+        ]),
+    },
+    views: 1,
+)

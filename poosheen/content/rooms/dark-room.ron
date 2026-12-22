@@ -1,0 +1,20 @@
+(
+    name: "Dark room",
+    about: "Pitch black. One hears that one is not alone.",
+    serves: ["treasure", "key", "room", "passage"],
+    at: [(at: "crypt", weight: 2), (at: "temple", weight: 0.6)],
+    only: ["dungeon"],
+    weight: 0.5,
+    tension: 0.6,
+    cells: (2, 3),
+    outlines: [(Rect, 2), (Ell, 2), (Tee, 1)],
+    lay: [(Plain, 2), (Broken, 2)],
+    symmetric: 0.5,
+    dark: 1,
+    lit: 0,
+    guard: (0, 1.5, 0.8),
+    puts: [
+        (what: Clutter, at: Strewn, many: 0.03),
+    ],
+    foes: 1,
+)

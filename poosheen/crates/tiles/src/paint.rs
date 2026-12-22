@@ -84,6 +84,8 @@ pub struct Ink {
     pub lean: [f32; 2],
     /// Pixels it stands out.
     pub rise: f32,
+    /// How much it shines by itself, if more than its material.
+    pub glow: f32,
 }
 
 #[derive(Default)]
@@ -106,6 +108,7 @@ pub fn look(look: &Look, material: &Material, spot: &Spot, seed: u32) -> Ink {
         step: MIDDLE,
         lean: [0.0; 2],
         rise: 0.0,
+        glow: 0.0,
     };
     let mut patch = spot.patch;
     for (i, layer) in look.layers.iter().enumerate() {
@@ -805,18 +808,27 @@ pub fn thing(
     px: f32,
     time: f32,
 ) -> Option<Ink> {
-    // Only some of them sway at any time, so the field is alive and not boiling.
-    let sway = if layer.stirs > 0 && unit(id, 6) < 0.5 {
-        libm::sinf(TAU * (time * f32::from(layer.stirs) + unit(id, 5))).round()
+    // A gust bends them over and lets go, then they swing back once and rest. Each a little after its neighbour.
+    let gust = if layer.stirs > 0 {
+        let t = (time * f32::from(layer.stirs) + 0.12 * unit(id, 5)).fract();
+        if t < 0.5 {
+            libm::sinf(t * TAU)
+        } else if t < 0.75 {
+            -0.35 * libm::sinf((t - 0.5) * 2.0 * TAU)
+        } else {
+            0.0
+        }
     } else {
         0.0
     };
+    // As far as it is tall, in part, but a pixel at least or it would not show.
+    let bend = |tall: f32| (gust * (0.36 * tall).max(1.4)).round();
     let m = match layer.pattern {
         Pattern::Tufts { size, lean } => {
             let tall = (size * px * (0.7 + 0.5 * unit(id, 4))).round().max(2.0);
-            tuft(x, -y, tall, lean, sway)
+            tuft(x, -y, tall, lean, bend(tall))
         }
-        Pattern::Flowers { size } => flower(x, -y, size * px, id, sway),
+        Pattern::Flowers { size } => flower(x, -y, size * px, id, bend(0.55 * size * px)),
         Pattern::Pebbles { size } => round([x, y], size * (0.26 + 0.16 * unit(id, 6)) * px),
         Pattern::Boulders { size } => boulder(
             [x, y],
@@ -838,6 +850,7 @@ pub fn thing(
         step: MIDDLE + layer.shade + m.shade,
         lean: m.lean.map(|l| l * relief),
         rise: m.rise * layer.relief * px,
+        glow: 0.0,
     })
 }
 

@@ -54,6 +54,10 @@ pub trait Art: Send + Sync {
     fn lift(&self, _area: &Area, _at: Point) -> i32 {
         0
     }
+    /// Steady lamps that are no things, such as lit windows, placed in pixels of the area.
+    fn lamps(&self, _area: &Area) -> Vec<Lamp> {
+        Vec::new()
+    }
     /// Ramp and tone of ground on the overview. Without an answer, the material's own ramp.
     fn dab(&self, _cell: &Cell) -> Option<(u16, u8)> {
         None
@@ -180,7 +184,7 @@ pub struct Scene {
     grid: Vec<Vec<u32>>,
     across: i32,
     falls: Vec<Source>,
-    /// Light that glowing ground gives, sorted by row.
+    /// Light that glowing ground and lit windows give, sorted by row.
     embers: Vec<Lamp>,
     farthest: i32,
     /// The things that roam.
@@ -253,6 +257,11 @@ impl Scene {
                 }
             }
         }
+        for l in studio.art.lamps(area) {
+            farthest = farthest.max((l.reach * 1.5) as i32 + px);
+            embers.push(l);
+        }
+        embers.sort_by_key(|l| (l.at.y, l.at.x));
         Self {
             index,
             studio,

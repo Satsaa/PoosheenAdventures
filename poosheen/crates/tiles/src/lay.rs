@@ -605,14 +605,17 @@ fn nearest(
             let q = Point::new(p.x + x, p.y + y);
             let Some(tile) = a.area.tile(q) else { continue };
             // The rock between rooms has the same outside as their walls.
-            let (cap, rock_material) = if caps { a.caps.at(q) } else { (0, 0) };
+            // All of it is one rock, whatever the rooms in it are lined with: where slopes of two sorts met at a
+            // slant, scraps of each would be left between them.
+            let cap = if caps { a.caps.at(q).0 } else { 0 };
             for u in Tri::ALL {
                 let mut c = tile.cells[u as usize];
                 let rock = c.form == Form::Void && cap & (1 << u as u8) != 0;
-                if rock {
-                    c.material = rock_material;
-                } else if c.form == Form::Void {
+                if c.form == Form::Void && !rock {
                     continue;
+                }
+                if caps {
+                    c.material = a.caps.material;
                 }
                 let (d, face) = gap((cx - 6 * x, cy - 6 * y), u);
                 if !rock && !matches!(c.form, Form::Wall { .. }) {

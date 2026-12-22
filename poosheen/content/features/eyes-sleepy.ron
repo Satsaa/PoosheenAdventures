@@ -11,4 +11,5 @@
             (on: "@", skin: "eye", shape: Limb(to: ("0.13 * eyes", 0, 0), from_r: 0.016, to_r: 0.016), at: ("ex - 0.065 * eyes", "ey", "ez + 0.05 * eyes"), mirror: true, keep: true),
         ],
     ),
+    shut: (marks: [(on: "@", skin: "eye", shape: Limb(to: ("0.10 * eyes", 0, 0), from_r: 0.014, to_r: 0.014), at: ("ex - 0.05 * eyes", "ey", "ez - 0.02"), mirror: true, keep: true)]),
 )

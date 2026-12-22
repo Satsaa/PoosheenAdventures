@@ -111,16 +111,20 @@ fn joints(model: &Model, clip: Option<(&Clip, f32, Camera)>, view: Dir8) -> Vec<
         3 => -0.6,
         _ => 0.0,
     } * -eighths.signum() as f32;
+    let moved: Vec<(usize, &Track)> = clip.map_or_else(Vec::new, |(c, ..)| {
+        // What moves a bone that is not there, such as a link's when nothing is linked, moves nothing.
+        let tracks = c.tracks.iter().map(|k| (bone(model, &k.bone), k));
+        tracks.filter(|(i, k)| *i > 0 || k.bone == "root").collect()
+    });
     let mut out = Vec::with_capacity(model.bones.len() + 1);
     for i in 0..=model.bones.len() {
         let rest = i.checked_sub(1).map(|i| &model.bones[i]);
-        let name = rest.map_or("root", |b| b.name.as_str());
         let zero = [0.0; 3];
         let (mut at, mut turn, mut swell) =
             rest.map_or((zero, zero, zero), |b| (b.at, b.turn, b.swell));
         let mut tread = zero;
         if let Some((clip, t, _)) = clip {
-            for track in clip.tracks.iter().filter(|k| k.bone == name) {
+            for (_, track) in moved.iter().filter(|k| k.0 == i) {
                 let v = value(track, clip.once, t);
                 match track.of {
                     Motion::Move => at = add(at, v),

@@ -1,0 +1,13 @@
+(
+    name: "Court of thought",
+    about: "The middle can be seen from every side, and reached from one.",
+    serves: ["develop", "twist", "combine", "switch", "key"],
+    only: ["dungeon"],
+    weight: 0.6,
+    tension: 0.6,
+    cells: (4, 5),
+    outlines: [(Octagon, 2), (Cross, 1)],
+    symmetric: 0.9,
+    lit: 1.2,
+    guard: (3, 0.6, 0.1),
+)

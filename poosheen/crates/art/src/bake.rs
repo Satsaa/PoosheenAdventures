@@ -98,8 +98,10 @@ impl<'a> Baker<'a> {
         let clip = self.clip(clip)?;
         let view = self.view(view);
         let at = pose(self.model, clip, time(clip, frame), view, self.camera)[i].at;
-        let [x, y] = self.camera.flat(at).map(|v| (v * self.camera.px).round());
-        let high = (at[2] * self.camera.px).round() as i32;
+        // Halves go up, as in the pose: what rests on one must not jump about it.
+        let whole = |v: f32| (v * self.camera.px + 0.501).floor();
+        let [x, y] = self.camera.flat(at).map(whole);
+        let high = whole(at[2]) as i32;
         Some((Point::new(x as i32, y as i32), high))
     }
 
@@ -157,15 +159,14 @@ impl<'a> Baker<'a> {
 
     fn drawing(&self, clip: &Clip, number: u16, view: Dir8, frame: Frame) -> Drawing {
         let (joints, solids) = self.solids(clip, number, view);
-        let layers: Vec<Layer> = solids
-            .iter()
-            .map(|s| Layer::new(s, self.camera, clip.above))
-            .collect();
         let skin = |s: &Solid| {
             s.pieces
                 .first()
                 .map(|m| &self.model.skins[self.model.parts[m.part].skin])
         };
+        let layers = Layer::all(&solids, self.camera, clip.above, frame, |s| {
+            skin(&solids[s]).is_none_or(|k| k.sheer <= 0.0)
+        });
         let bare: Vec<bool> = solids
             .iter()
             .map(|s| skin(s).is_some_and(|k| k.bare || k.sheer > 0.0))

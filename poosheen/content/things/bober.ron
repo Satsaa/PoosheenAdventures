@@ -3,5 +3,5 @@
     about: "A beaver with opinions, in Polish.",
     models: [("bober", 1)],
     solid: true,
-    actor: (role: Folk, says: ["Kurczę! Who moved my stick?", "O kurka wodna, what a river."]),
+    actor: (role: Folk, says: ["Kurczę! Who moved my stick?", "O kurka wodna, what a river.", "Motyla noga! My tail is wet again.", "Do licha, I build and I build, and the water only laughs."]),
 )

@@ -1,0 +1,20 @@
+(
+    name: "Coast",
+    tags: ["shore", "open"],
+    ground: [("grass", 3), ("sand", 2)],
+    cliff: "rock",
+    likes: (shore: 0.95, high: -0.45, rough: -0.1),
+    shapes: (hilliness: 0.6, depth: 0.55),
+    weight: 0.5,
+    words: [
+        "Gull", "Salt", "Tide", "Shell", "Breaker", "Driftwood",
+        "Foam", "Anchor", "Pearl", "Long", "Kelp", "Wreck",
+    ],
+    parts: [
+        (names: ["Coastal Plain", "Seaboard", "Coastland"], weight: 1.6),
+        (names: ["Headland", "Cape", "Promontory"], likes: (rough: 0.4, shore: 0.4)),
+        (names: ["Salt Flats", "Salt Pan", "Salt Plain"], likes: (rough: -0.4, wet: -0.3)),
+        (names: ["Vale", "Hollow", "Dell", "Valley"], likes: (high: -0.5)),
+        (names: ["Shore", "Strand", "Waterfront"], likes: (shore: 0.7), shapes: (depth: 0.65)),
+    ],
+)

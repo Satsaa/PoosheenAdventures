@@ -1,0 +1,15 @@
+(
+    about: "It cools whenever it rests, and then nothing gets through. Keep it moving.",
+    titles: ["Slow as Stone", "the Banked Fire", "Who Sleeps in Lava"],
+    fit: (weight: 6, only: ["boss", "miniboss"], needs: ["fire"], never: ["glutton", "jelly", "plantlike", "cold"]),
+    words: ["fiery", "heavy"],
+    tall: (3.3, 4.6),
+    leans: [("bulk", 0.4)],
+    wears: [("shroud", ["shroud-embers"]), ("plating", ["plating-crust"]), ("weakspot", ["weak-ember", "weak-crystal"]), ("back", []), ("growth", [])],
+    phases: [
+        (name: "Circled", about: "Hot stones go round it. A hook pulls one out, and the others lose their way.", opens: ["grapple", "throw"], hearts: 0.3, attacks: ["cast", "spit", "erupt"]),
+        (name: "Crusted", about: "Its crust is hard, but brittle where it glows.", loses: ["shroud"], opens: ["strike", "break"], hearts: 0.35, speed: 0.8, attacks: ["slam", "charge"]),
+        (name: "Molten", about: "Now it is as soft as it is angry.", loses: ["plating"], bares: ["weakspot"], weak: ["weakspot"], hearts: 0.35, speed: 1.3, attacks: ["breath", "burst", "bite"]),
+    ],
+    arena: (size: (15, 13), pillars: 3, void_rim: true, holds: ["hookable"]),
+)

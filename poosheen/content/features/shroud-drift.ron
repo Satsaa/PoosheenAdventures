@@ -1,0 +1,14 @@
+// It stands in its own snowdrift, and pulls it along.
+(
+    slot: "shroud",
+    fit: (weight: 1, only: ["cold", "ice"], suits: [("open", 3), ("forest", 3)], never: ["fire", "airborne"]),
+    names: ["Snowed-in"],
+    sketch: (
+        skins: [("snow", (ramp: "snow", grain: Leaves(0.16)))],
+        parts: [
+            (skin: "snow", times: 9, shape: Ball("hz * (0.15 + 0.035 * (i % 3)) - hz * 0.02 * sin(i * 40)"), at: ("hx * 0.98 * cos(i * 40)", "hy * 1.0 * sin(i * 40)", "hz * 0.03"), join: Soft(0.12)),
+            (skin: "snow", shape: Limb(to: ("-hx * 0.15", 0.02, "hz * 0.32"), from_r: "hz * 0.14", to_r: "hz * 0.045"), at: ("hx * 1.0", "-hy * 0.2", "hz * 0.1"), join: Soft(0.08)),
+            (skin: "snow", shape: Limb(to: ("hx * 0.12", 0.02, "hz * 0.22"), from_r: "hz * 0.13", to_r: "hz * 0.045"), at: ("-hx * 1.0", "-hy * 0.3", "hz * 0.1"), join: Soft(0.08)),
+        ],
+    ),
+)

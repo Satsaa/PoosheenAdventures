@@ -105,6 +105,7 @@ impl Stock {
                     step: MIDDLE + if edge { 3.0 } else { 2.0 },
                     lean: [0.0, 0.0],
                     rise: 0.0,
+                    glow: 0.0,
                 };
                 return texel(&ink, &FLAT, base, m);
             }
@@ -329,6 +330,7 @@ impl Stock {
                     step,
                     lean: [0.0; 2],
                     rise: 0.0,
+                    glow: 0.0,
                 };
                 return Some(texel(&ink, &FLAT, 0.0, m));
             }
@@ -429,6 +431,7 @@ impl Stock {
                         step,
                         lean: [0.0; 2],
                         rise: rail.height * p,
+                        glow: 0.0,
                     },
                     &FLAT,
                     up / f32::from(s.depth),
@@ -457,6 +460,7 @@ impl Stock {
                         step,
                         lean: [0.0; 2],
                         rise: 2.0,
+                        glow: 0.0,
                     },
                     &FLAT,
                     up / f32::from(s.depth),
@@ -501,6 +505,7 @@ impl Stock {
                         step,
                         lean: [0.0; 2],
                         rise: 0.0,
+                        glow: 0.0,
                     },
                     &frame,
                     (i + 0.5) * every / f32::from(s.depth),

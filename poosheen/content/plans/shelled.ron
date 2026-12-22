@@ -20,7 +20,7 @@
         bones: [
             (name: "body", at: (0, -0.06, "legs + 0.10")),
             (name: "shell", parent: "body", at: (0, 0, 0.04)),
-            (name: "head", parent: "body", at: (0, "sd + hd * 0.45", "0.03 + hh * 0.45")),
+            (name: "head", parent: "body", at: (0, "sd + hd * 0.45", "0.03 + hh * 0.45"), cheat: 35),
             (name: "fore", role: "foot", both: true, at: ("sw * 0.82", "sd * 0.62", 0.055), phase: "0.5 * (side < 0)"),
             (name: "hind", role: "foot", both: true, at: ("sw * 0.80", "-sd * 0.86", 0.055), phase: "0.5 * (side > 0)"),
         ],
@@ -38,7 +38,7 @@
             (name: "muzzle", bone: "head", takes: ["muzzle"], dims: ("hw", "hd", "hh")),
             (name: "eyes", bone: "head", takes: ["eyes", "stalks"], dims: ("hw", "hd", "hh")),
             // For great ones.
-            (name: "weakspot", bone: "shell", at: (0, "sd * 0.10", "sh * 0.98"), turn: (-10, 0, 0), takes: ["weakspot"], dims: ("sw", "sd", "sh"), chance: 0),
+            (name: "weakspot", bone: "shell", at: (0, "sd * 0.10", "sh * 0.98"), turn: (-10, 0, 0), size: 1.25, takes: ["weakspot"], dims: ("sw", "sd", "sh"), chance: 0),
             (name: "plating", bone: "shell", takes: ["plating"], dims: ("sw", "sd", "sh"), chance: 0),
             (name: "shroud", bone: "shell", at: (0, 0, "-(legs + 0.14)"), takes: ["shroud"], dims: ("sw * 1.3 + 0.10", "sd * 1.25 + 0.10", "legs + sh"), chance: 0),
         ],

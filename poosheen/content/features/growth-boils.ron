@@ -1,0 +1,12 @@
+(
+    slot: "growth",
+    fit: (weight: 0),
+    sketch: (
+        skins: [("sac", (like: "accent", shine: 0.8, polish: 0.7, glow: 0.4))],
+        parts: [
+            (bone: "@", skin: "sac", shape: Ball("hz * 0.24"), at: ("hx * 0.52", "-hy * 0.05", "hz * 0.86")),
+            (bone: "@", skin: "sac", shape: Ball("hz * 0.17"), at: ("-hx * 0.66", "hy * 0.05", "hz * 0.66")),
+            (bone: "@", skin: "sac", shape: Ball("hz * 0.15"), at: ("hx * 0.90", "hy * 0.20", "hz * 0.30")),
+        ],
+    ),
+)

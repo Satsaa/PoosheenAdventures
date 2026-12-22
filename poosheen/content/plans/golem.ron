@@ -22,7 +22,7 @@
         bones: [
             (name: "foot", both: true, at: ("bw * 0.52", 0.06, 0.09), phase: "0.5 * (side < 0)"),
             (name: "body", at: (0, 0, "bz")),
-            (name: "head", parent: "body", at: (0, "bd * 0.62", "bh * 0.98")),
+            (name: "head", parent: "body", at: (0, "bd * 0.62", "bh * 0.98"), cheat: 35),
             (name: "arm", parent: "body", both: true, at: ("bw * 0.98", 0.06, "bh * 0.55")),
             (name: "hand", parent: "arm", at: ("0.05 + fr * 0.35", 0.10, "-bh * 0.55 - bz * 0.42")),
         ],

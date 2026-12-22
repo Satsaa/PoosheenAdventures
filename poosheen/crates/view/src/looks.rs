@@ -1,21 +1,15 @@
 //! The looks of a world as its content says: ground from [`tiles`], things from their models.
 
-use crate::frame::{Fetch, Piece, Strip, StripId};
+use crate::frame::{Fetch, Lamp, Piece, Strip, StripId};
 use crate::scene::{Art, Body};
 use crate::things::Things;
-use art::{Bitmap, Cover, Palette};
+use art::{Bitmap, Palette};
 use content::{Content, Model, Ref, Role, Stands};
 use core_::geom::Dir8;
 use core_::{Area, Building, Form, Placed, Point, Rng, Tri};
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex, OnceLock, PoisonError};
-use tiles::{CHUNK, Instance, Key, Layer, Tileset, span_height};
-
-/// A building whose picture may be wanted, and that picture by its rows.
-struct Lot {
-    building: Building,
-    rows: OnceLock<Vec<Bitmap>>,
-}
+use std::sync::{Arc, Mutex, PoisonError};
+use tiles::{CHUNK, Instance, Key, Layer, Plan, Tileset, span_height};
 
 pub struct Looks {
     content: Arc<Content>,
@@ -27,7 +21,7 @@ pub struct Looks {
     /// Bakes by name, and never learns one.
     baker: Tileset,
     /// By the number of its plan. Names of buildings mean something only to tiles that have laid them.
-    lots: Mutex<HashMap<u32, Arc<Lot>>>,
+    lots: Mutex<HashMap<u32, Arc<Plan>>>,
     /// What can be worn: the bone it goes on, and its model.
     clothes: Vec<(String, Ref<Model>)>,
 }
@@ -81,7 +75,7 @@ impl Looks {
             z: i32::from(i.level) * self.px,
             layer: i.layer as u8,
             stands: (i.layer == Layer::Front).then_some((i.order - i.y) as i16),
-            ahead: 0.0,
+            ahead: f32::from(i.ahead) / 64.0,
         }
     }
 
@@ -151,22 +145,13 @@ impl Looks {
         })
     }
 
-    fn building(&self, plan: u32, row: u8) -> Option<Bitmap> {
-        let lot = {
+    /// One strip of a building is made at a time, and all its rows with it.
+    fn building(&self, plan: u32, row: u8, part: u8) -> Option<Bitmap> {
+        let plan = {
             let lots = self.lots.lock().unwrap_or_else(PoisonError::into_inner);
             lots.get(&plan)?.clone()
         };
-        // All rows are drawn together, each as large as the whole. So they are drawn once and kept small.
-        let rows = lot.rows.get_or_init(|| {
-            let mut set = Tileset::new(&self.content, self.px as u16);
-            set.lay(&alone(&lot.building), Point::new(0, 0));
-            (0..lot.building.h)
-                // It is the only plan these tiles know.
-                .filter_map(|row| set.picture(&Key::Shell { plan: 0, row }).frames.pop())
-                .map(|b| trimmed(&b))
-                .collect()
-        });
-        rows.get(usize::from(row)).cloned()
+        self.baker.building(&plan, row, part)
     }
 
     /// Something of what fits, for one in two of the folk, always the same for the same one.
@@ -198,31 +183,6 @@ fn alone(b: &Building) -> Area {
     area
 }
 
-/// Without the empty rows and columns around what is drawn. Each row of a building comes as large as all of it.
-fn trimmed(b: &Bitmap) -> Bitmap {
-    let w = usize::from(b.w).max(1);
-    let (mut x0, mut y0, mut x1, mut y1) = (w, usize::from(b.h), 0, 0);
-    for (i, t) in b.texels.iter().enumerate() {
-        if t.cover != Cover::None {
-            let (x, y) = (i % w, i / w);
-            (x0, x1) = (x0.min(x), x1.max(x + 1));
-            (y0, y1) = (y0.min(y), y1.max(y + 1));
-        }
-    }
-    if x1 == 0 {
-        return Bitmap::new(1, 1, Point::new(0, 0));
-    }
-    Bitmap {
-        w: (x1 - x0) as u16,
-        h: (y1 - y0) as u16,
-        pivot: Point::new(b.pivot.x - x0 as i32, b.pivot.y - y0 as i32),
-        texels: (y0..y1)
-            .flat_map(|y| &b.texels[y * w + x0..y * w + x1])
-            .copied()
-            .collect(),
-    }
-}
-
 impl Art for Looks {
     fn px(&self) -> i32 {
         self.px
@@ -240,9 +200,9 @@ impl Art for Looks {
             let set = self.set.lock().unwrap_or_else(PoisonError::into_inner);
             set.key(piece).copied()
         };
-        if let Some(Key::Shell { plan, row }) = key {
+        if let Some(Key::Shell { plan, row, part }) = key {
             return self
-                .building(plan, row)
+                .building(plan, row, part)
                 .map_or(Fetch::Never, |b| Fetch::Ready(Strip::still(b)));
         }
         key.map_or(Fetch::Never, |k| {
@@ -275,16 +235,12 @@ impl Art for Looks {
                     parts = set.lay(&alone(b), Point::new(0, 0));
                 }
                 for i in &parts {
-                    if let Some(Key::Shell { plan, row: r }) = set.key(i.piece)
+                    if let Some(Key::Shell { plan, row: r, .. }) = set.key(i.piece)
                         && *r == row
                     {
                         let mut lots = self.lots.lock().unwrap_or_else(PoisonError::into_inner);
-                        lots.entry(*plan).or_insert_with(|| {
-                            Arc::new(Lot {
-                                building: b.clone(),
-                                rows: OnceLock::new(),
-                            })
-                        });
+                        lots.entry(*plan)
+                            .or_insert_with(|| Arc::new(Plan::new(Plan::of(b))));
                         all.push(Instance {
                             x: i.x + b.at.x * self.px,
                             y: i.y + b.at.y * self.px,
@@ -336,6 +292,24 @@ impl Art for Looks {
 
     fn lift(&self, area: &Area, at: Point) -> i32 {
         self.deck(area, at)
+    }
+
+    fn lamps(&self, area: &Area) -> Vec<Lamp> {
+        let mut out = Vec::new();
+        for b in &area.buildings {
+            out.extend(self.baker.window_lights(b).into_iter().filter_map(|l| {
+                let color = self.palette.rows.get(usize::from(l.ramp))?[4];
+                Some(Lamp {
+                    at: l.at,
+                    z: i32::from(b.level) * self.px,
+                    up: l.up,
+                    reach: l.reach,
+                    color: [0, 1, 2].map(|i| f32::from(color[i]) / 255.0),
+                    power: 0.45,
+                })
+            }));
+        }
+        out
     }
 
     fn dab_thing(&self, thing: &Placed) -> Option<(u16, u8)> {

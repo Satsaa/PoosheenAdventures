@@ -9,4 +9,5 @@
             (on: "@", skin: "eye", shape: Egg(("0.046 * eyes", 0.03, "0.066 * eyes")), at: ("ex", "on(ex, ez, hx, hy, hz) - 0.01", "ez"), mirror: true, keep: true, glint: "white"),
         ],
     ),
+    shut: (marks: [(on: "@", skin: "eye", shape: Limb(to: ("0.10 * eyes", 0, 0), from_r: 0.014, to_r: 0.014), at: ("ex - 0.05 * eyes", "on(ex, ez, hx, hy, hz) - 0.01", "ez - 0.02"), mirror: true, keep: true)]),
 )

@@ -1,0 +1,8 @@
+(
+    name: "Fire bowl",
+    about: "Never goes out.",
+    tags: ["lamp", "fire-bowl"],
+    models: [("brazier", 1)],
+    solid: true,
+    light: (color: 0xff9840, reach: 5, height: 0.8, flicker: 0.35),
+)

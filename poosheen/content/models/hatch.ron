@@ -1,0 +1,29 @@
+// A hatch with the ends of a ladder. A rope end swings from it.
+(
+    front: 0.1,
+    skins: [
+        (ramp: "timber", grain: Some(Planks(0.18))),
+        (ramp: "soot"),
+        (ramp: "wood"),
+        (ramp: "rope"),
+    ],
+    bones: [
+        (name: "rope", at: (0.26, -0.1, 0.14)),
+    ],
+    parts: [
+        (skin: 1, shape: Box((0.4, 0.4, 0.01), 0), at: (0, 0, 0.01)),
+        (skin: 0, shape: Box((0.055, 0.44, 0.05), 0.02), at: (0.39, 0, 0.05), mirror: true),
+        (skin: 0, shape: Box((0.44, 0.055, 0.05), 0.02), at: (0, 0.39, 0.05)),
+        (skin: 0, shape: Box((0.44, 0.055, 0.05), 0.02), at: (0, -0.39, 0.05)),
+        (skin: 2, shape: Box((0.03, 0.03, 0.14), 0.01), at: (0.17, -0.22, 0.14), mirror: true),
+        (skin: 2, shape: Box((0.17, 0.025, 0.02), 0.01), at: (0, -0.22, 0.1)),
+        (skin: 2, shape: Box((0.17, 0.025, 0.02), 0.01), at: (0, -0.22, 0.22)),
+        (bone: "rope", skin: 3, shape: Limb(to: (0, 0.26, -0.02), from_r: 0.025, to_r: 0.025)),
+    ],
+    clips: {
+        "idle": (seconds: 2, frames: 8, tracks: [
+            (bone: "rope", of: Turn, waves: [(amount: (0, 0, 14))]),
+        ]),
+    },
+    views: 1,
+)

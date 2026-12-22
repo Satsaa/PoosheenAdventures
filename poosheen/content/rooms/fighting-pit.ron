@@ -1,0 +1,16 @@
+(
+    name: "Fighting pit",
+    about: "Its guardian knows the room better than you.",
+    serves: ["miniboss"],
+    only: ["dungeon"],
+    tension: 0.8,
+    cells: (2, 4),
+    outlines: [(Octagon, 2), (Rect, 1)],
+    symmetric: 1,
+    lit: 1.2,
+    puts: [
+        (what: Pillar, at: Corners, many: 0.8),
+        (what: Things([("bones", 1)]), at: Strewn, many: 0.02),
+    ],
+    lord: Some(Miniboss),
+)
