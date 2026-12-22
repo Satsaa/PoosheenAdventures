@@ -411,11 +411,21 @@ impl<'c> Plan<'c> {
             }) else {
                 return;
             };
-            let options = self.options(have, Purpose::Back, |a, b| {
+            let pairs = |a: u32, b: u32| {
                 let ok = |z: u32, y: u32| z == stuck as u32 && home[y as usize];
                 ok(a, b) || ok(b, a)
-            });
-            if self.build_one(options, Purpose::Back, rng).is_none() {
+            };
+            // Best with what everybody has who gets there. Not all that is had by now has to be: something may lie
+            // where one finds it early.
+            let sure = self.judge().sure[stuck].as_ref().map(|s| self.known(s));
+            let mut built = None;
+            for hand in sure.iter().map(Vec::as_slice).chain([have]) {
+                if built.is_none() {
+                    let options = self.options(hand, Purpose::Back, pairs);
+                    built = self.build_one(options, Purpose::Back, rng);
+                }
+            }
+            if built.is_none() {
                 // Told to the solver of the finished map, which will not call it reachable for sure.
                 self.dead.insert((u16::MAX, stuck as u32, 0, 0));
             }
@@ -455,10 +465,58 @@ impl<'c> Plan<'c> {
                 let ok = |z: u32, y: u32| on[z as usize] && home[y as usize];
                 ok(a, b) || ok(b, a)
             });
-            if self.build_one(options, Purpose::Back, &mut rng).is_none() {
+            if self.build_one(options, Purpose::Back, &mut rng).is_none()
+                && !self.unbar(&had, |z, y| on[z as usize] && home[y as usize])
+            {
                 hopeless.insert(*z);
             }
         }
+    }
+
+    /// Where there is no room for another way back, the one there is asks for nothing any more. Whether that was done.
+    fn unbar(&mut self, had: &[Can], leads: impl Fn(u32, u32) -> bool) -> bool {
+        let content = self.content;
+        let found = self.ways.iter().position(|w| {
+            let own = |b: &Built| asks(content, &content.crossings[b.kind].lay, None);
+            let ours =
+                |b: &Built| b.purpose == Purpose::Back && own(b).iter().all(|a| had.contains(a));
+            w.built.as_ref().is_some_and(ours)
+                && w.needs.iter().any(|a| !had.contains(a))
+                && (leads(w.from, w.to) || w.back && leads(w.to, w.from))
+        });
+        let Some(i) = found else { return false };
+        let Some((field, at, kind)) = self.ways[i].built.as_ref().map(|b| (b.field, b.at, b.kind))
+        else {
+            return false;
+        };
+        let own = asks(content, &content.crossings[kind].lay, None);
+        let bar: Vec<Can> = (self.ways[i].needs.iter().copied())
+            .filter(|a| !own.contains(a))
+            .collect();
+        let f = &mut self.fields[field];
+        let mut free = Vec::new();
+        f.area.things.retain(|t| {
+            let ours = crate::build::apart(t.at, at) <= 2
+                && content.things[Ref::new(t.thing)].solid
+                && asks(content, &[], Some(Ref::new(t.thing))) == bar;
+            if ours {
+                free.push(t.at);
+            }
+            !ours
+        });
+        if free.is_empty() {
+            return false;
+        }
+        for p in free {
+            f.set(p, Use::Keep);
+        }
+        self.ways[i].needs = own;
+        for s in self.delves.iter_mut().flat_map(|d| &mut d.sites) {
+            if s.field == field && s.front == at {
+                s.needs.clear();
+            }
+        }
+        true
     }
 
     /// Everything that could be built between pairs of zones, with only these abilities asked for.

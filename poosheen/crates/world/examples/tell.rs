@@ -192,28 +192,7 @@ fn main() {
                     own.find(|z| *z != pa_world::field::NONE)
                 )
             };
-            let mut from: Vec<Option<u32>> = vec![None; q.gifts.len()];
-            from[q.start as usize] = Some(q.start);
-            let mut list = vec![q.start];
-            let mut i = 0;
-            while i < list.len() {
-                for w in &q.ways {
-                    for (a, b, ok) in [(w.from, w.to, true), (w.to, w.from, w.back)] {
-                        let open = |c: &graph::solve::Clause| {
-                            c.facts.iter().all(|f| *f >= known || hand.contains(f))
-                        };
-                        if ok
-                            && a == list[i]
-                            && from[b as usize].is_none()
-                            && w.lock.0.iter().any(open)
-                        {
-                            from[b as usize] = Some(a);
-                            list.push(b);
-                        }
-                    }
-                }
-                i += 1;
-            }
+            let from = walk(q, known, &hand);
             let mut at = goal;
             while let Some(p) = at {
                 println!("  by {}", name(p));
@@ -309,6 +288,89 @@ fn main() {
                 );
             }
         }
+        for (z, place, lacks) in made.unplanned() {
+            let names: Vec<_> = lacks.iter().map(|a| &content.abilities[*a].name).collect();
+            println!(
+                "  ? one may come to zone {z} at {:?} without {names:?}",
+                p.zones[z as usize].heart
+            );
+            // The first step on the way there that the plan does not know of.
+            let q = made.proof.solver.problem();
+            let known = content.abilities.len() as u32;
+            let lack = u32::from(lacks[0].index);
+            // What can be found without it.
+            let mut hand: Vec<u32> = Vec::new();
+            let from = loop {
+                let from = walk(q, known, &hand);
+                let had = hand.len();
+                for (g, _) in q.gifts.iter().zip(&from).filter(|g| g.1.is_some()) {
+                    for g in g {
+                        if let graph::solve::Got::Fact(f) = g.got
+                            && f != lack
+                            && !hand.contains(&f)
+                        {
+                            hand.push(f);
+                        }
+                    }
+                }
+                if hand.len() == had {
+                    break from;
+                }
+            };
+            let sure = p.judge().sure;
+            let mut at = Some(place);
+            let mut first = None;
+            let asked = |x: u32| {
+                let Some(y) = from[x as usize] else {
+                    return String::new();
+                };
+                let ways = q
+                    .ways
+                    .iter()
+                    .filter(|w| (w.from, w.to) == (y, x) || w.back && (w.to, w.from) == (y, x));
+                let name = |f: &u32| {
+                    let known = *f < known;
+                    known.then(|| content.abilities[Ref::new(*f as u16)].name.clone())
+                };
+                let ask = ways.map(|w| {
+                    let all = w.lock.0.iter().map(|c| c.facts.iter().map(name));
+                    all.map(Iterator::collect::<Vec<_>>).collect::<Vec<_>>()
+                });
+                format!("{:?}", ask.collect::<Vec<_>>())
+            };
+            while let Some(x) = at {
+                let Some((k, t)) = made.proof.sample(&made.world, x) else {
+                    at = from[x as usize].filter(|a| *a != x);
+                    if let Some(f) = first.as_mut() {
+                        let _: &mut String = f;
+                        f.push_str(&format!(" < #{x} {}", asked(x)));
+                    }
+                    continue;
+                };
+                let of = made
+                    .proof
+                    .at(k, p.fields[k].area.w, p.zones[z as usize].heart);
+                let _ = of;
+                let y = (0..p.zones.len()).find(|y| {
+                    p.zones[*y].field == k
+                        && p.zones[*y]
+                            .tiles
+                            .iter()
+                            .any(|t| made.proof.at(k, p.fields[k].area.w, *t) == Some(x))
+                });
+                let says = format!("{k}:{},{} zone {y:?} {}", t.x, t.y, asked(x));
+                let planned = y.is_some_and(|y| sure[y].as_ref().is_some_and(|s| s.has(lack)));
+                first = Some(match first {
+                    Some(f) => f + " < " + &says,
+                    None => says,
+                });
+                if y.is_some() && !planned {
+                    break;
+                }
+                at = from[x as usize].filter(|a| *a != x);
+            }
+            println!("      by {}", first.unwrap_or_default());
+        }
         if number("ways", 0) != 0 {
             println!("  leaps {:?}", p.ends);
         }
@@ -318,9 +380,15 @@ fn main() {
             .enumerate()
             .filter(|z| p.stage[z.0].is_some())
         {
+            // What became a pond is no ground any more.
+            let floor = |p: &&Point| {
+                let t = made.world.areas[zone.field].tile(**p);
+                t.is_some_and(|t| t.cells.iter().all(|c| c.form == Form::Floor))
+            };
+            let dry: Vec<Point> = zone.tiles.iter().filter(floor).copied().collect();
             let share = made
                 .proof
-                .share(zone.field, made.world.areas[zone.field].w, &zone.tiles);
+                .share(zone.field, made.world.areas[zone.field].w, &dry);
             // Hollows too small for anything hold trees at most.
             if share < 0.95
                 && (zone.tiles.len() >= pa_world::plan::LEDGE || !p.anchors[z].is_empty())
@@ -432,4 +500,27 @@ fn look(
     for (t, c) in names {
         println!("  {c} {}", content.things[Ref::new(t)].name);
     }
+}
+
+/// From where one comes to each place first, with these abilities in hand and everything there is to see.
+fn walk(q: &graph::solve::Problem, known: u32, hand: &[u32]) -> Vec<Option<u32>> {
+    let mut from: Vec<Option<u32>> = vec![None; q.gifts.len()];
+    from[q.start as usize] = Some(q.start);
+    let mut list = vec![q.start];
+    let mut i = 0;
+    while i < list.len() {
+        for w in &q.ways {
+            for (a, b, ok) in [(w.from, w.to, true), (w.to, w.from, w.back)] {
+                let open = |c: &graph::solve::Clause| {
+                    c.facts.iter().all(|f| *f >= known || hand.contains(f))
+                };
+                if ok && a == list[i] && from[b as usize].is_none() && w.lock.0.iter().any(open) {
+                    from[b as usize] = Some(a);
+                    list.push(b);
+                }
+            }
+        }
+        i += 1;
+    }
+    from
 }

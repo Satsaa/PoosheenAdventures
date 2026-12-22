@@ -2,8 +2,8 @@
 
 use content::{Content, Lay, Ref, Stands};
 use core_::{Area, Form, Point};
-use pa_world::{Made, Neighbours, Settings, make};
-use std::collections::BTreeSet;
+use pa_world::{Made, Neighbours, Settings, lay_out, make};
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::LazyLock;
 
 static CONTENT: LazyLock<Content> =
@@ -550,4 +550,49 @@ fn bridges_and_stairs_of_large_worlds_rest_on_ground() {
             .collect()
     });
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// Whoever gets somewhere on the finished map has what the plan thinks everybody there has. Where the two part, only
+/// luck keeps people from being stranded.
+#[test]
+fn nobody_comes_in_with_less_than_was_planned() {
+    all(|_, made, wrong| {
+        for (z, _, lacks) in made.unplanned() {
+            let lacks: Vec<_> = lacks.iter().map(|a| &CONTENT.abilities[*a].name).collect();
+            let at = made.plan.zones[z as usize].heart;
+            wrong.push(format!("one may come to {at:?} without {lacks:?}"));
+        }
+    });
+}
+
+#[test]
+fn worlds_end_in_many_ways() {
+    let settings = Settings {
+        land: land::Settings::sized(300, 220),
+        ..Settings::default()
+    };
+    let (mut places, mut sky, mut early) = (BTreeMap::<&str, usize>::new(), 0, Vec::new());
+    let many = 60;
+    for seed in 1..=many as u64 {
+        let (_, plan) =
+            lay_out(seed, &settings, &CONTENT, &mut |_, _| true).expect("nobody said to stop");
+        let Some(end) = plan.delves.iter().find(|d| d.end) else {
+            early.push(format!("seed {seed} has no end"));
+            continue;
+        };
+        *places.entry(&CONTENT.places[end.place].name).or_default() += 1;
+        let site = &end.sites[0];
+        sky += usize::from(plan.fields[site.field].sky);
+        // It is late by where it is, or by what its door asks for.
+        let last = plan.keys.last().map(|k| k.0);
+        if plan.stage[site.zone as usize].is_none_or(|s| s + 1 < plan.stages)
+            && last.is_some_and(|a| !site.needs.contains(&a))
+        {
+            early.push(format!("seed {seed} ends before its last find"));
+        }
+    }
+    assert!(early.len() * 10 < many, "{}", early.join("\n"));
+    assert!(sky * 5 < many * 2, "{sky} of {many} end in the sky");
+    assert!(places.len() >= 6, "{places:?}");
+    assert!(places.values().all(|n| n * 5 < many * 2), "{places:?}");
 }

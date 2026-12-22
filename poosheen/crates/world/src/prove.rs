@@ -109,6 +109,11 @@ fn landing(t: &Placed, far: bool) -> Vec<(Point, Tri)> {
         .collect()
 }
 
+/// Whether it keeps one off its tile. What one stands in to be carried off only asks whoever wants to be.
+fn bars(t: &content::Thing) -> bool {
+    t.gate.as_ref().is_some_and(|g| t.solid || g.stays)
+}
+
 fn patches(area: &Area, content: &Content, problem: &mut Problem) -> Patches {
     let mut shut = vec![false; area.tiles.len()];
     let mut tile = BTreeMap::new();
@@ -131,7 +136,7 @@ fn patches(area: &Area, content: &Content, problem: &mut Problem) -> Patches {
         if slanted(t, content) {
             continue;
         }
-        let gate = thing.gate.is_some() || bolted(thing);
+        let gate = bars(thing) || bolted(thing);
         let floor = matches!(thing.stands, Stands::Floor);
         for p in covered(t).filter(|p| area.has(*p)) {
             if gate && floor {
@@ -327,7 +332,9 @@ pub fn prove(
             let gate = a.things.iter().find(|t| {
                 content.grown_of(t.thing).is_none()
                     && covered(t).any(|q| q == p)
-                    && content.things[Ref::new(t.thing)].stands == Stands::Liquid
+                    // What is solid is asked by whoever walks into it. A boat is boarded, and a beam only wakes for some.
+                    && (content.things[Ref::new(t.thing)].stands == Stands::Liquid
+                        || !content.things[Ref::new(t.thing)].solid)
                     && content.things[Ref::new(t.thing)].gate.is_some()
             });
             let ask = gate
@@ -341,12 +348,31 @@ pub fn prove(
                 .iter()
                 .any(|b| b.cell(p.x - b.at.x, p.y - b.at.y) != 0);
             let mut around: Vec<Place> = Vec::new();
-            if matches!(form, Some(Form::Wall { .. })) || built {
+            let here = |of: &dyn Fn(&content::Thing) -> bool| {
+                a.things.iter().any(|t| {
+                    content.grown_of(t.thing).is_none()
+                        && content.things[Ref::new(t.thing)].stands == Stands::Floor
+                        && of(&content.things[Ref::new(t.thing)])
+                        && covered(t).any(|q| q == p)
+                })
+            };
+            // A door in something large is at its foot, as in a wall.
+            let body = here(&|t| t.solid && t.gate.is_none() && t.size.0 > 1);
+            if matches!(form, Some(Form::Wall { .. })) || built || body {
                 around.extend(on(k, p.step(Dir8::S), Dir8::N));
+            } else if here(&bars) {
+                // Whoever wants into this hole has to do with what lies on it.
+                around.extend(on(k, p, Dir8::S));
             } else {
+                // A boat is boarded from its dock, not from whatever bank is near as well.
+                let dock = |q: Point| all[k].tile.contains_key(&q);
+                let docked = gate.is_some() && Dir8::CARDINAL.iter().any(|d| dock(p.step(*d)));
                 around.extend(on(k, p, Dir8::S));
                 for d in Dir8::CARDINAL {
                     let q = p.step(d);
+                    if docked && !dock(q) {
+                        continue;
+                    }
                     around
                         .extend(on(k, q, d.opposite()).or_else(|| on(k, q.step(d), d.opposite())));
                 }
@@ -510,7 +536,7 @@ fn gates(
         }
         let bolted = thing.tags.iter().any(|t| t.0 == "one-way");
         for p in covered(t) {
-            let Some(me) = on(p, Dir8::S).filter(|_| thing.gate.is_some() || bolted) else {
+            let Some(me) = on(p, Dir8::S).filter(|_| bars(thing) || bolted) else {
                 continue;
             };
             for d in Dir8::CARDINAL {
