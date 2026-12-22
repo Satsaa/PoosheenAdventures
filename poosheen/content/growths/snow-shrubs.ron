@@ -1,0 +1,8 @@
+(
+    about: "Shrubs under snow.",
+    at: [],
+    only: ["cold"],
+    thick: 0.03,
+    stands: (0.5, 6),
+    of: [("snow-bush", 3), ("rock", 1)],
+)

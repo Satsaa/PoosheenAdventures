@@ -1,0 +1,18 @@
+(
+    name: "Great hall",
+    about: "From here all wings can be seen, and the way on.",
+    serves: ["hub"],
+    only: ["dungeon"],
+    tension: 0.2,
+    cells: (4, 6),
+    outlines: [(Rect, 3), (Octagon, 2), (Cross, 1)],
+    lay: [(Plain, 3), (Pools, 2), (Canals, 1)],
+    symmetric: 1,
+    lit: 1.5,
+    guard: (0, 0, 1),
+    puts: [
+        (what: Accent, at: Aisle, many: 0.7),
+        (what: Pillar, at: Rows(3, 3), many: 0.75),
+        (what: Things([("statue", 2), ("banner", 2)]), at: North, many: 0.2),
+    ],
+)

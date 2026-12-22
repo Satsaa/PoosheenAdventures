@@ -1,0 +1,15 @@
+(
+    name: "Mouth of the cave",
+    about: "The last daylight.",
+    serves: ["start"],
+    only: ["cave"],
+    cells: (1, 1),
+    outlines: [(Rect, 1)],
+    symmetric: 0,
+    lit: 0.3,
+    guard: (0, 0, 1),
+    puts: [
+        (what: Clutter, at: Strewn, many: 0.05),
+        (what: Things([("campfire", 1)]), at: Middle, many: 0.12),
+    ],
+)

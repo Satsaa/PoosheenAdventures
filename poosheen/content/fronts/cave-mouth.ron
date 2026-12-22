@@ -1,0 +1,6 @@
+(
+    about: "Rock with a hole in it.",
+    of: ["cave"],
+    weight: 5,
+    build: Wall("cave-mouth", 3),
+)

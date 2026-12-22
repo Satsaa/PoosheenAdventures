@@ -1,0 +1,453 @@
+//! What grows and lies about, and small scenes. Never on ways that must stay free.
+
+use crate::build::{apart, pool};
+use crate::field::{Field, NONE};
+use crate::plan::Plan;
+use content::{Bit, Content, Growth, Near, Ref, Scene, Thing, weigh};
+use core_::{Building, Cell, Dir8, Form, Placed, Point, Rng, Tile};
+use pact::Use;
+use std::collections::BTreeMap;
+
+/// Keeps a way free between everything that matters in a zone, winding a little as paths do.
+pub fn paths(plan: &mut Plan) {
+    let rng = plan.rng.fork("paths");
+    let ways: Vec<Vec<Point>> = land::par::map(plan.zones.len(), |z| {
+        let mut to = plan.anchors[z].clone();
+        to.sort_unstable();
+        to.dedup();
+        if to.len() < 2 {
+            return Vec::new();
+        }
+        path(&plan.fields[plan.zones[z].field], z as u32, &to, &rng.nth(z as u64))
+    });
+    for (z, way) in ways.into_iter().enumerate() {
+        let f = &mut plan.fields[plan.zones[z].field];
+        for p in way {
+            // Two wide, or whoever walks there would bump into things.
+            for q in [p, p.step(Dir8::E), p.step(Dir8::S)] {
+                if f.use_at(q) == Use::Free {
+                    f.set(q, Use::Keep);
+                }
+            }
+        }
+    }
+}
+
+/// Tiles of ways that join all of these, each to what is joined already.
+fn path(f: &Field, z: u32, to: &[Point], rng: &Rng) -> Vec<Point> {
+    use std::cmp::Reverse;
+    use std::collections::BinaryHeap;
+    let index = |p: Point| f.area.index(p);
+    let cost = |p: Point| -> u32 {
+        // The same for a few tiles around, so that a way bends rather than trembles.
+        let whim = rng.at(p.x.div_euclid(5), p.y.div_euclid(5)).below(8) as u32;
+        let tight = 6 * u32::from(3u8.saturating_sub(f.room_at(p)));
+        10 + whim + tight
+    };
+    let mut on: BTreeMap<Point, ()> = BTreeMap::from([(to[0], ())]);
+    let mut out = Vec::new();
+    let mut best = vec![u32::MAX; f.area.tiles.len()];
+    let mut from: BTreeMap<Point, Point> = BTreeMap::new();
+    for goal in &to[1..] {
+        let mut touched = Vec::new();
+        let mut open = BinaryHeap::new();
+        best[index(*goal)] = 0;
+        touched.push(*goal);
+        open.push(Reverse((0u32, *goal)));
+        from.clear();
+        while let Some(Reverse((n, p))) = open.pop() {
+            if on.contains_key(&p) {
+                let mut q = p;
+                out.push(q);
+                on.insert(q, ());
+                while let Some(b) = from.get(&q) {
+                    q = *b;
+                    out.push(q);
+                    on.insert(q, ());
+                }
+                break;
+            }
+            if n > best[index(p)] {
+                continue;
+            }
+            for d in Dir8::CARDINAL {
+                let q = p.step(d);
+                // A door or gate is the end of a way, never on it.
+                let free = f.zone_at(q) == z && (f.use_at(q) != Use::Taken || on.contains_key(&q));
+                if free && n + cost(q) < best[index(q)] {
+                    best[index(q)] = n + cost(q);
+                    touched.push(q);
+                    from.insert(q, p);
+                    open.push(Reverse((n + cost(q), q)));
+                }
+            }
+        }
+        for p in touched {
+            best[index(p)] = u32::MAX;
+        }
+    }
+    out
+}
+
+/// Smooth noise from 0 to 1, evenly spread, so that a share of the land is a threshold on it.
+fn stand(rng: &Rng, x: f32, y: f32) -> f32 {
+    let of = |rng: &Rng, x: f32, y: f32| {
+        let (i, j) = (libm::floorf(x), libm::floorf(y));
+        let (u, v) = (x - i, y - j);
+        let ease = |t: f32| t * t * (3.0 - 2.0 * t);
+        let at = |di: i32, dj: i32| rng.at(i as i32 + di, j as i32 + dj).unit() as f32;
+        let (u, v) = (ease(u), ease(v));
+        let top = at(0, 0) * (1.0 - u) + at(1, 0) * u;
+        let low = at(0, 1) * (1.0 - u) + at(1, 1) * u;
+        top * (1.0 - v) + low * v
+    };
+    let n = 0.7 * of(&rng.nth(0), x, y) + 0.3 * of(&rng.nth(1), x * 2.3, y * 2.3);
+    // Such sums gather around the middle with a spread of about 0.17.
+    let t = (n - 0.5) / 0.17;
+    1.0 / (1.0 + libm::expf(-1.7 * t))
+}
+
+/// Everything that grows, on all ground that is still free.
+pub fn grow(f: &mut Field, content: &Content, rng: &Rng) {
+    let growths: Vec<(&Growth, Rng)> = content
+        .growths
+        .iter()
+        .map(|(_, name, g)| (g, rng.fork(name)))
+        .collect();
+    let (w, h) = (f.area.w, f.area.h);
+    let near = Nearby::of(f);
+    let f_ = &*f;
+    // How well each goes with the ground there, by all that decides it.
+    let rows: Vec<Vec<(Point, u16)>> = land::par::map(h as usize, |y| {
+        let mut out: Vec<(Point, u16)> = Vec::new();
+        let mut known: BTreeMap<(u16, u16, bool), Vec<f64>> = BTreeMap::new();
+        for x in 0..w {
+            let p = Point::new(x, y as i32);
+            if f_.use_at(p) != Use::Free {
+                continue;
+            }
+            let i = f_.area.index(p);
+            let c = f_.area.tiles[i].cells[2];
+            let owner = f_.area.owner.get(i).map_or(u16::MAX, |o| o[2]);
+            let biome = f_.area.regions.get(usize::from(owner)).map_or(u16::MAX, |r| r.biome);
+            let fits = known.entry((biome, c.material, c.level >= 4)).or_insert_with(|| {
+                let words = f_.words(content, p);
+                let has = |w: &str| words.iter().any(|x| x == w);
+                let fit = |g: &Growth| {
+                    let out = g.never.iter().any(|w| has(w))
+                        || !(g.only.is_empty() || g.only.iter().any(|w| has(w)));
+                    if out { 0.0 } else { weigh(&g.at, has) * f64::from(g.thick) }
+                };
+                growths.iter().map(|(g, _)| fit(g)).collect()
+            });
+            for ((g, own), fit) in growths.iter().zip(fits.iter()) {
+                if *fit <= 0.0 {
+                    continue;
+                }
+                let mut much = *fit;
+                for (n, by) in &g.near {
+                    much *= near.factor(*n, i, f64::from(*by));
+                }
+                let (share, wide) = g.stands;
+                if wide > 0.0 {
+                    let n = stand(own, x as f32 / wide, y as f32 / wide);
+                    // Thickest in the middle, thin at the rim.
+                    let inside = (n - (1.0 - share)) / share.min(0.35);
+                    much *= f64::from(inside.clamp(0.0, 1.0));
+                }
+                let mut r = own.fork("tile").at(x, y as i32);
+                if r.chance(much.min(0.95))
+                    && let Some(k) = r.weighted(g.of.iter().map(|o| f64::from(o.1)))
+                {
+                    out.push((p, g.of[k].0.index));
+                    break;
+                }
+            }
+        }
+        out
+    });
+    for (p, t) in rows.into_iter().flatten() {
+        let thing = &content.things[Ref::new(t)];
+        let (tw, th) = (i32::from(thing.size.0), i32::from(thing.size.1));
+        let fits = (0..th).all(|y| (0..tw).all(|x| f.use_at(Point::new(p.x + x, p.y + y)) == Use::Free));
+        if fits {
+            place(f, content, Ref::new(t), p, rng.at(p.x, p.y).next_u64());
+        }
+    }
+}
+
+fn place(f: &mut Field, content: &Content, t: Ref<Thing>, p: Point, seed: u64) -> usize {
+    let thing = &content.things[t];
+    let level = f.level(p);
+    for y in 0..i32::from(thing.size.1) {
+        for x in 0..i32::from(thing.size.0) {
+            f.set(Point::new(p.x + x, p.y + y), Use::Taken);
+        }
+    }
+    f.area.things.push(Placed {
+        thing: t.index,
+        at: p,
+        level,
+        facing: Dir8::S,
+        span: (u16::from(thing.size.0), u16::from(thing.size.1)),
+        seed,
+        role: None,
+    });
+    f.area.things.len() - 1
+}
+
+struct Nearby {
+    /// Tiles to water, up to 4.
+    water: Vec<u8>,
+    foot: Vec<bool>,
+    edge: Vec<bool>,
+    way: Vec<bool>,
+}
+
+impl Nearby {
+    fn of(f: &Field) -> Self {
+        let n = f.area.tiles.len();
+        let (w, h) = (f.area.w, f.area.h);
+        let at = |i: usize| Point::new(i as i32 % w, i as i32 / w);
+        let wet = |t: &Tile| t.cells.iter().any(|c| matches!(c.form, Form::Liquid { .. }));
+        let mut water: Vec<u8> = f.area.tiles.iter().map(|t| if wet(t) { 0 } else { 4 }).collect();
+        for _ in 0..3 {
+            let old = water.clone();
+            for y in 0..h {
+                for x in 0..w {
+                    let p = Point::new(x, y);
+                    let i = f.area.index(p);
+                    for d in Dir8::CARDINAL {
+                        let q = p.step(d);
+                        if f.area.has(q) {
+                            water[i] = water[i].min(old[f.area.index(q)].saturating_add(1));
+                        }
+                    }
+                }
+            }
+        }
+        let wall = |p: Point| {
+            f.area.tile(p).is_some_and(|t| t.cells.iter().any(|c| matches!(c.form, Form::Wall { .. } | Form::Void)))
+        };
+        Self {
+            water,
+            foot: (0..n).map(|i| wall(at(i).step(Dir8::N))).collect(),
+            edge: (0..n).map(|i| Dir8::CARDINAL.iter().any(|d| wall(at(i).step(*d)))).collect(),
+            way: (0..n)
+                .map(|i| Dir8::ALL.iter().any(|d| f.use_at(at(i).step(*d)) == Use::Keep))
+                .collect(),
+        }
+    }
+
+    fn factor(&self, n: Near, i: usize, by: f64) -> f64 {
+        let holds = match n {
+            Near::Water => self.water[i] < 4,
+            Near::Foot => self.foot[i],
+            Near::Edge => self.edge[i],
+            Near::Way => self.way[i],
+        };
+        if holds { by } else { 1.0 }
+    }
+}
+
+/// A scene as it stands in the world.
+#[derive(Clone, Debug)]
+pub struct Staged {
+    pub scene: Ref<Scene>,
+    pub field: usize,
+    pub zone: u32,
+    /// Its middle, or a free tile of it.
+    pub at: Point,
+    /// Things with something in them, by number in the area.
+    pub prizes: Vec<u32>,
+    /// Foes to be put, and whether each is a champion. Animals.
+    pub foes: Vec<(Point, bool)>,
+    pub critters: Vec<Point>,
+}
+
+/// Puts scenes on the land, as densely as their files say, and one in every corner that has no other reason to be.
+pub fn scenes(plan: &mut Plan, reached: &[bool]) -> Vec<Staged> {
+    let mut out = Vec::new();
+    let steps = plan.steps();
+    let most = steps.iter().copied().filter(|s| *s != u32::MAX).max().unwrap_or(1).max(1);
+    for z in 0..plan.zones.len() as u32 {
+        if !reached[z as usize] {
+            continue;
+        }
+        let mut rng = plan.rng.fork("scenes").nth(u64::from(z));
+        let mut words = plan.words(z);
+        if z == plan.home {
+            words.push("start".into());
+        }
+        if steps[z as usize] != u32::MAX && steps[z as usize] * 3 > most * 2 {
+            words.push("far".into());
+        }
+        let small = plan.size(z) < crate::plan::LEDGE;
+        // What leads nowhere and holds nothing needs a reason.
+        let lonely = plan.anchors[z as usize].len() < 2 && plan.delves_in(z) == 0;
+        if small {
+            words.push("ledge".into());
+        }
+        let has = |w: &str| words.iter().any(|x| x == w);
+        let content = plan.content;
+        let weights: Vec<f64> = content
+            .scenes
+            .iter()
+            .map(|(_, _, s)| {
+                if s.only.iter().all(|w| has(w)) { f64::from(s.often) * weigh(&s.at, has) } else { 0.0 }
+            })
+            .collect();
+        let area = plan.size(z) as f64 / 1000.0;
+        let mut many = rng.poisson(area * weights.iter().sum::<f64>());
+        if lonely {
+            many = many.max(1);
+        }
+        for n in 0..many {
+            let mut left = weights.clone();
+            let need = lonely && n == 0;
+            if need {
+                for (w, (_, _, s)) in left.iter_mut().zip(content.scenes.iter()) {
+                    let prize = s.key.values().any(|b| matches!(b, Bit::Prize(_)));
+                    *w *= if prize { 1.0 } else { 0.0 };
+                }
+            }
+            while let Some(i) = rng.weighted(left.iter().copied()) {
+                left[i] = 0.0;
+                if let Some(s) = stage(plan, Ref::new(i as u16), z, &mut rng) {
+                    out.push(s);
+                    break;
+                }
+                if !need {
+                    break;
+                }
+            }
+        }
+    }
+    out
+}
+
+fn stage(plan: &mut Plan, r: Ref<Scene>, z: u32, rng: &mut Rng) -> Option<Staged> {
+    let content = plan.content;
+    let s = &content.scenes[r];
+    let rows: Vec<Vec<char>> = s.lay.iter().map(|l| l.chars().collect()).collect();
+    let (w, h) = (rows.iter().map(Vec::len).max()? as i32, rows.len() as i32);
+    let zone = &plan.zones[z as usize];
+    let field = zone.field;
+    let f = &plan.fields[field];
+    let mirrored = s.ruins.is_empty() && rng.chance(0.5);
+    let letter = |x: i32, y: i32| {
+        let row = &rows[y as usize];
+        let x = if mirrored { w - 1 - x } else { x };
+        row.get(x as usize).copied().unwrap_or(' ')
+    };
+    let mut spots = Vec::new();
+    for _ in 0..(if zone.tiles.len() < 200 { zone.tiles.len() } else { 40 }) {
+        let p = zone.tiles[rng.below(zone.tiles.len())];
+        let at = Point::new(p.x - w / 2, p.y - h / 2);
+        let fits = (0..h).all(|y| {
+            (0..w).all(|x| {
+                let q = Point::new(at.x + x, at.y + y);
+                letter(x, y) == ' ' || f.use_at(q) == Use::Free && f.zone_at(q) == z
+            })
+        });
+        let near = plan.anchors[z as usize].iter().map(|a| apart(*a, p)).min().unwrap_or(40);
+        let least = if s.landmark { 9 } else { 4 };
+        if fits && (near >= least || zone.tiles.len() < 200) {
+            spots.push((at, 0.2 + f64::from(near.min(30)) / 30.0));
+        }
+    }
+    let (at, _) = spots[rng.weighted(spots.iter().map(|s| s.1))?];
+    let mut out = Staged {
+        scene: r,
+        field,
+        zone: z,
+        at: Point::new(at.x + w / 2, at.y + h / 2),
+        prizes: Vec::new(),
+        foes: Vec::new(),
+        critters: Vec::new(),
+    };
+    let f = &mut plan.fields[field];
+    let water = {
+        let biome = f.area.owner.get(f.area.index(out.at)).and_then(|o| f.area.regions.get(usize::from(o[2])));
+        pool(content, biome.map(|r| r.biome))
+    };
+    let mut free = Vec::new();
+    for y in 0..h {
+        for x in 0..w {
+            let c = letter(x, y);
+            let p = Point::new(at.x + x, at.y + y);
+            if c == ' ' {
+                continue;
+            }
+            if let (Some(m), Some(t)) = (s.ground, f.area.tile_mut(p)) {
+                t.cells.iter_mut().for_each(|c| c.material = m.index);
+            }
+            match s.key.get(&c) {
+                None => {
+                    f.set(p, Use::Keep);
+                    free.push(p);
+                }
+                Some(Bit::Any(of, likely)) => {
+                    if rng.chance(f64::from(*likely))
+                        && let Some(i) = rng.weighted(of.iter().map(|o| f64::from(o.1)))
+                    {
+                        place(f, content, of[i].0, p, rng.next_u64());
+                    } else {
+                        f.set(p, Use::Keep);
+                    }
+                }
+                Some(Bit::Prize(of)) => {
+                    if let Some(i) = rng.weighted(of.iter().map(|o| f64::from(o.1))) {
+                        out.prizes.push(place(f, content, of[i].0, p, rng.next_u64()) as u32);
+                    }
+                }
+                Some(Bit::Foe | Bit::Champion) => {
+                    out.foes.push((p, matches!(s.key.get(&c), Some(Bit::Champion))));
+                    f.set(p, Use::Keep);
+                }
+                Some(Bit::Critter) => {
+                    out.critters.push(p);
+                    f.set(p, Use::Keep);
+                }
+                Some(Bit::Pool) => {
+                    let level = f.level(p);
+                    if let Some(t) = f.area.tile_mut(p) {
+                        *t = Tile::all(Cell { form: Form::Liquid { depth: 1 }, level, material: water });
+                    }
+                    let i = f.area.index(p);
+                    f.zone[i] = NONE;
+                    f.uses[i] = Use::Taken;
+                }
+            }
+        }
+    }
+    for r in &s.ruins {
+        let Some(i) = rng.weighted(r.shells.iter().map(|s| f64::from(s.1))) else { continue };
+        let b = Point::new(at.x + i32::from(r.at.0), at.y + i32::from(r.at.1));
+        f.area.buildings.push(Building {
+            shell: r.shells[i].0.index,
+            at: b,
+            w: r.size.0,
+            h: r.size.1,
+            cells: vec![15; usize::from(r.size.0) * usize::from(r.size.1)],
+            floors: 1,
+            doors: Vec::new(),
+            level: f.level(b),
+            family: rng.next_u64() as u32,
+            seed: rng.next_u64() as u32,
+            ruin: r.ruin.0 + rng.below(usize::from(r.ruin.1 - r.ruin.0) + 1) as u8,
+        });
+        for y in 0..i32::from(r.size.1) {
+            for x in 0..i32::from(r.size.0) {
+                f.set(Point::new(b.x + x, b.y + y), Use::Taken);
+            }
+        }
+    }
+    // One stands beside what matters.
+    let middle = out.at;
+    if let Some(p) = free.iter().min_by_key(|p| (apart(**p, middle), p.y, p.x)) {
+        out.at = *p;
+    }
+    plan.anchor(z, out.at);
+    Some(out)
+}

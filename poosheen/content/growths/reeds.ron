@@ -1,0 +1,10 @@
+(
+    about: "Reeds, wherever it is wet enough.",
+    at: [("wet", 2), ("bog", 3)],
+    only: ["grass", "wet", "wooded"],
+    never: ["cold"],
+    thick: 0.0045,
+    stands: (0.6, 6),
+    near: [(Water, 70)],
+    of: [("reeds", 1)],
+)

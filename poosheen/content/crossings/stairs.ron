@@ -1,0 +1,8 @@
+(
+    name: "Stairs",
+    about: "Cut into the rock by whoever had to come this way often.",
+    over: Wall(1, 2),
+    at: [("start", 1.4), ("settled", 1.4), ("rocky", 0.8)],
+    weight: 3,
+    lay: [Span("stairs", (1, 3))],
+)

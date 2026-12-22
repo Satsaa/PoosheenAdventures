@@ -4,8 +4,7 @@ use crate::wire::{self, Job, Made};
 use content::Content;
 use js_sys::Uint8Array;
 use pa_view::app::{self, Host};
-use pa_view::demo::Demo;
-use pa_view::{Asked, Fetch, Maker, Oven, Settings, Strip, StripId, Switch, Took, Viewer, ZOOMS};
+use pa_view::{Asked, Fetch, Maker, Oven, Settings, Strip, StripId, Switch, Took, Viewer, Worlds, ZOOMS};
 use serde::Serialize;
 use std::cell::RefCell;
 use std::collections::VecDeque;
@@ -21,7 +20,7 @@ const KEPT: &str = "poosheen.view";
 
 /// The one place that says whose worlds are shown.
 fn maker(content: Arc<Content>) -> Arc<dyn Maker> {
-    Arc::new(Demo { content })
+    Arc::new(Worlds::new(content))
 }
 
 fn content() -> Result<Arc<Content>, JsError> {

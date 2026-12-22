@@ -1,0 +1,19 @@
+(
+    name: "Camp of the wild",
+    about: "They sit around the fire, on what they took from others.",
+    often: 0.09,
+    at: [("start", 0), ("far", 1.6), ("ledge", 0), ("sky", 0.6)],
+    lay: [
+        "  F.  ",
+        ".b...F",
+        "..f.c.",
+        "F...b.",
+        "  .F  ",
+    ],
+    key: {
+        'F': Foe,
+        'f': Any([("campfire", 1)]),
+        'b': Any([("barrel", 1), ("crate", 1), ("bones", 1)]),
+        'c': Prize([("chest", 1)]),
+    },
+)

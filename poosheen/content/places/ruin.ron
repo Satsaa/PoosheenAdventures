@@ -1,0 +1,13 @@
+(
+    name: "Ruin",
+    about: "Whoever built this left in a hurry, long ago.",
+    tags: ["dungeon", "ruin", "halls"],
+    build: Halls,
+    cells: ((6, 9), (6, 8)),
+    symmetric: 0.4,
+    grows: 4,
+    rest: 4,
+    rules: [("hurdle", 0.7), ("loop", 1.6), ("secret", 1), ("reward", 1.5), ("view", 0.6), ("puzzle", 1.2)],
+    shortcuts: 0.3,
+    found: [("first", 0.7), ("key", 0.4), ("reward", 1.5), ("secret", 0.8), ("dry", 1.5)],
+)

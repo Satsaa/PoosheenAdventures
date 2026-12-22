@@ -1,0 +1,8 @@
+(
+    name: "Sleeping beam",
+    about: "It only wakes for a tune.",
+    over: Sky,
+    at: [("high", 3), ("start", 0.05), ("reward", 0)],
+    weight: 2,
+    lay: [Ends("listening-pedestal", None)],
+)

@@ -1,0 +1,7 @@
+(
+    name: "Rope bridge",
+    about: "It sways. Do not look down.",
+    over: Void(2, 14),
+    weight: 3,
+    lay: [Span("rope-bridge", (1, 1))],
+)

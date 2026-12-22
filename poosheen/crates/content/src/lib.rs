@@ -9,13 +9,17 @@
 pub mod creature;
 mod defs;
 pub mod formula;
+mod inside;
 pub mod model;
 pub mod mood;
+mod outdoors;
 pub mod tale;
 
 pub use defs::*;
+pub use inside::*;
 pub use model::Model;
 pub use mood::{Mood, Particle};
+pub use outdoors::*;
 
 use serde::{Deserialize, Deserializer, de::DeserializeOwned, de::Error as _};
 use std::cell::RefCell;
@@ -350,10 +354,33 @@ kinds! {
     quests: tale::Quest,
     means: tale::Means,
     rewards: tale::Reward,
+    places: Place,
+    themes: Theme,
+    rooms: Purpose,
+    ideas: Idea,
+    crossings: Crossing,
+    fronts: Front,
+    growths: Growth,
+    scenes: Scene,
     twists: Twist,
 }
 
 impl Content {
+    /// The number that stands for the span in `Placed::thing` where no thing is made of it.
+    pub const fn bare_span(&self, span: Ref<Span>) -> u16 {
+        self.things.len() as u16 + span.index
+    }
+
+    /// The number that stands for the `i`th of a world's grown creatures in `Placed::thing`.
+    pub const fn grown(&self, i: usize) -> u16 {
+        (self.things.len() + self.spans.len() + i) as u16
+    }
+
+    /// The other way: which grown creature a number stands for, if any.
+    pub const fn grown_of(&self, thing: u16) -> Option<usize> {
+        (thing as usize).checked_sub(self.things.len() + self.spans.len())
+    }
+
     /// The content built into the program.
     ///
     /// # Errors

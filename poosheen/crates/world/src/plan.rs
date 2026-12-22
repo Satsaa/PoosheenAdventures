@@ -1,0 +1,891 @@
+//! What leads where, and why: the way of the whole adventure over the land there is.
+//!
+//! From the start outward, in stages. A stage opens ground until there is enough of it to roam, then hides in the
+//! ground just opened what will open the next. Which ability that is follows from what waits beyond: the frontier is
+//! weighed for every ability not had yet, by what it lets one build there and by what it opens all by itself. When
+//! no ground is left that is worth reaching, the last stage leads to the end.
+//!
+//! Every way is put on the land the moment it is chosen, so that nothing is planned that has no room. What the
+//! player surely has at each place comes from the solver, never from the stage it was made in.
+
+use crate::field::{Between, Field, Gap, NONE, Neck, Zone, asks, ends};
+use content::{Ability, Content, Crossing, Front, Lay, Over, Place, Ref, Thing, Why, weigh};
+use core_::{Dir8, Placed, Point, Rng};
+use graph::solve::{Bits, Got, Lock, Problem, Solution, Solver};
+use pact::Use;
+use std::collections::{BTreeMap, BTreeSet};
+
+type Can = Ref<Ability>;
+
+/// Why a way is there.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Purpose {
+    Route,
+    /// The way back from where one could be stuck.
+    Back,
+    Shortcut,
+    Reward,
+}
+
+impl Purpose {
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Route => "route",
+            Self::Back => "back",
+            Self::Shortcut => "shortcut",
+            Self::Reward => "reward",
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct Way {
+    pub from: u32,
+    pub to: u32,
+    pub needs: Vec<Can>,
+    pub back: bool,
+    /// None for ground that lets one go by itself.
+    pub built: Option<Built>,
+}
+
+#[derive(Clone, Debug)]
+pub struct Built {
+    pub kind: Ref<Crossing>,
+    pub purpose: Purpose,
+    pub field: usize,
+    pub at: Point,
+}
+
+/// Where a place shows itself.
+#[derive(Clone, Debug)]
+pub struct Site {
+    pub field: usize,
+    pub zone: u32,
+    /// The tile one goes in by, and the one before it.
+    pub door: Point,
+    pub front: Point,
+    pub look: Ref<Front>,
+    pub hole: Option<bool>,
+    pub needs: Vec<Can>,
+}
+
+/// A place to be built below, with what the land wants of it.
+#[derive(Clone, Debug)]
+pub struct Delve {
+    pub place: Ref<Place>,
+    pub why: Why,
+    pub sites: Vec<Site>,
+    pub holds: Vec<Ref<Thing>>,
+    pub secret: bool,
+    /// Where all of it leads.
+    pub end: bool,
+    pub tags: Vec<String>,
+    pub plot: Vec<(i32, i32, i32, i32)>,
+}
+
+pub struct Plan<'c> {
+    pub content: &'c Content,
+    pub rng: Rng,
+    pub fields: Vec<Field>,
+    pub zones: Vec<Zone>,
+    pub necks: Vec<Neck>,
+    pub gaps: BTreeMap<(u32, u32), Vec<Gap>>,
+    pub ways: Vec<Way>,
+    pub delves: Vec<Delve>,
+    /// Ways that carry one from a tile to another far off, and what they ask for.
+    pub ends: Vec<Jump>,
+    /// Where one arrives in the sky: the largest island of each group.
+    pub landfall: Vec<u32>,
+    pub start: Point,
+    pub home: u32,
+    /// The stage each zone was opened in.
+    pub stage: Vec<Option<u16>>,
+    pub stages: u16,
+    /// What was found in each stage, in order.
+    pub keys: Vec<(Can, Ref<Thing>)>,
+    /// Tiles something important is at, by zone, for spreading and for paths.
+    pub anchors: Vec<Vec<Point>>,
+    /// Houses of towns: the number of the delve and that of the town.
+    pub homes: Vec<(usize, u32)>,
+    /// Words of each zone, as they hold at its heart.
+    pub said: Vec<Vec<String>>,
+    /// Necks that are shut.
+    pub shut: BTreeSet<u32>,
+    pub(crate) dead: BTreeSet<(u16, u32, u32, u16)>,
+}
+
+/// A field and a tile of it, twice, and what it takes.
+pub type Jump = ((usize, Point), (usize, Point), Vec<Can>);
+
+/// What the solver says of the plan as it is.
+pub struct Judged {
+    pub solver: Solver,
+    pub base: Solution,
+    pub sure: Vec<Option<Bits>>,
+}
+
+struct Option_ {
+    kind: Ref<Crossing>,
+    bar: Option<Ref<Thing>>,
+    from: u32,
+    to: u32,
+    weight: f64,
+}
+
+/// Tiles of new ground a stage opens, about.
+const STAGE: f64 = 5200.0;
+/// Ground smaller than this is a ledge: worth a treasure, not a journey.
+pub const LEDGE: usize = 90;
+
+impl<'c> Plan<'c> {
+    pub fn size(&self, z: u32) -> usize {
+        self.zones[z as usize].tiles.len()
+    }
+
+    pub fn zone_of(&self, field: usize, p: Point) -> u32 {
+        self.fields[field].zone_at(p)
+    }
+
+    pub fn put(&mut self, field: usize, thing: Ref<Thing>, at: Point, seed: u64) -> usize {
+        let kind = &self.content.things[thing];
+        let f = &mut self.fields[field];
+        let level = f.level(at);
+        f.area.things.push(Placed {
+            thing: thing.index,
+            at,
+            level,
+            facing: Dir8::S,
+            span: (u16::from(kind.size.0), u16::from(kind.size.1)),
+            seed,
+            role: None,
+        });
+        f.area.things.len() - 1
+    }
+
+    /// The plan as places, ways and facts. Facts are the numbers of abilities.
+    pub fn problem(&self) -> Problem {
+        let mut p = Problem {
+            start: self.home,
+            ..Problem::default()
+        };
+        for _ in 0..self.zones.len() + self.delves.len() {
+            p.place();
+        }
+        let lock = |needs: &[Can]| {
+            let each = needs.iter().map(|a| Lock::fact(u32::from(a.index)));
+            each.fold(Lock::open(), |l, n| l.and(&n))
+        };
+        for w in &self.ways {
+            // What goes through a place is said by the place itself.
+            let by_place = w.built.as_ref().is_some_and(|b| self.through(b.kind));
+            let l = if by_place { Lock::never() } else { lock(&w.needs) };
+            p.way(w.from, w.to, l, w.back);
+        }
+        for (i, d) in self.delves.iter().enumerate() {
+            let me = (self.zones.len() + i) as u32;
+            for s in &d.sites {
+                p.way(s.zone, me, lock(&s.needs), s.hole != Some(false));
+            }
+            for t in &d.holds {
+                for a in self.content.things[*t].item.iter().flat_map(|i| &i.grants) {
+                    p.give(me, Got::Fact(u32::from(a.index)), Lock::open());
+                }
+            }
+        }
+        p
+    }
+
+    pub fn judge(&self) -> Judged {
+        let solver = Solver::new(self.problem());
+        let base = solver.solve();
+        let sure = solver.certain(&base);
+        Judged { solver, base, sure }
+    }
+
+    /// Zones reached with these abilities, going from the start.
+    fn reach(&self, have: &[Can]) -> Vec<bool> {
+        self.spread(have, false)
+    }
+
+    /// Or, `back`, those one gets to the start from.
+    fn spread(&self, have: &[Can], back: bool) -> Vec<bool> {
+        let n = self.zones.len();
+        let mut out: Vec<Vec<u32>> = vec![Vec::new(); n + self.delves.len()];
+        let free = |needs: &[Can]| needs.iter().all(|a| have.contains(a));
+        let mut join = |a: u32, b: u32, both: bool| {
+            let (a, b) = if back { (b, a) } else { (a, b) };
+            out[a as usize].push(b);
+            if both {
+                out[b as usize].push(a);
+            }
+        };
+        for w in self.ways.iter().filter(|w| free(&w.needs)) {
+            join(w.from, w.to, w.back);
+        }
+        for (i, d) in self.delves.iter().enumerate() {
+            for s in d.sites.iter().filter(|s| free(&s.needs)) {
+                join(s.zone, (n + i) as u32, s.hole != Some(false));
+            }
+        }
+        let mut seen = vec![false; out.len()];
+        seen[self.home as usize] = true;
+        let mut open = vec![self.home];
+        while let Some(z) = open.pop() {
+            for y in &out[z as usize] {
+                if !seen[*y as usize] {
+                    seen[*y as usize] = true;
+                    open.push(*y);
+                }
+            }
+        }
+        seen.truncate(n);
+        seen
+    }
+
+    fn area_of(&self, seen: &[bool]) -> f64 {
+        let zones = self.zones.iter().zip(seen).filter(|(_, s)| **s);
+        zones.map(|(z, _)| z.tiles.len() as f64).sum()
+    }
+
+    /// Goes through all stages.
+    pub fn grow(&mut self, progress: &mut dyn FnMut(f32) -> bool) -> Option<()> {
+        let whole: f64 = self
+            .zones
+            .iter()
+            .map(|z| z.tiles.len())
+            .filter(|n| *n >= LEDGE)
+            .map(|n| n as f64)
+            .sum();
+        // Also in a small land there is something to look for.
+        let wished = (whole / STAGE).max(2.0) as u16;
+        let mut have: Vec<Can> = Vec::new();
+        let mut before = vec![false; self.zones.len()];
+        let mut stage = 0;
+        loop {
+            let mut rng = self.rng.fork("stage").nth(u64::from(stage));
+            let key = have.last().copied();
+            let budget = STAGE * rng.range(0.6, 1.4) * if stage == 0 { 0.6 } else { 1.0 };
+            let mut used = false;
+            loop {
+                let seen = self.reach(&have);
+                self.way_back(&have, &seen, &mut rng);
+                let fresh: Vec<bool> = seen.iter().zip(&before).map(|(s, b)| *s && !b).collect();
+                let left = budget - self.area_of(&fresh);
+                if left <= 0.0 && (used || key.is_none()) {
+                    break;
+                }
+                let Some(o) = self.widen(&have, key, &seen, left, !used, &mut rng) else {
+                    break;
+                };
+                used |= key.is_some_and(|k| self.ways[o].needs.contains(&k));
+            }
+            let seen = self.reach(&have);
+            for (z, s) in seen.iter().enumerate() {
+                if *s && self.stage[z].is_none() {
+                    self.stage[z] = Some(stage);
+                }
+            }
+            if !progress((f32::from(stage + 1) / f32::from(wished)).min(1.0)) {
+                return None;
+            }
+            let next = self.next_key(&have, &seen, stage + 1 < wished, &mut rng);
+            let holds = next.map(|a| self.item_for(a, &mut rng));
+            // The last find has to be used for something, if only to get at the next.
+            let bar = key.filter(|_| !used);
+            let hidden = self.hide(holds.flatten(), stage, bar, &before, &seen, &mut rng);
+            self.stages = stage + 1;
+            let (Some(a), Some(Some(t)), true) = (next, holds, hidden) else {
+                if next.is_some() {
+                    // Nowhere to hide it: the way ends here.
+                    self.hide(None, stage, None, &vec![false; seen.len()], &seen, &mut rng);
+                }
+                return Some(());
+            };
+            self.keys.push((a, t));
+            have.push(a);
+            before = seen;
+            stage += 1;
+        }
+    }
+
+    /// Ground entered by a leap one cannot take back gets a way back, with what is had by then.
+    fn way_back(&mut self, have: &[Can], seen: &[bool], rng: &mut Rng) {
+        for _ in 0..self.zones.len() {
+            let home = self.spread(have, true);
+            let Some(stuck) = (0..seen.len()).find(|z| {
+                seen[*z] && !home[*z] && !self.dead.contains(&(u16::MAX, *z as u32, 0, 0))
+            }) else {
+                return;
+            };
+            let options = self.options(have, Purpose::Back, |a, b| {
+                let ok = |z: u32, y: u32| z == stuck as u32 && home[y as usize];
+                ok(a, b) || ok(b, a)
+            });
+            if self.build_one(options, Purpose::Back, rng).is_none() {
+                // Told to the solver of the finished map, which will not call it reachable for sure.
+                self.dead.insert((u16::MAX, stuck as u32, 0, 0));
+            }
+        }
+    }
+
+    /// Everything that could be built between pairs of zones, with only these abilities asked for.
+    fn options(&self, have: &[Can], why: Purpose, pairs: impl Fn(u32, u32) -> bool) -> Vec<Option_> {
+        let mut out = Vec::new();
+        for (kind, _, c) in self.content.crossings.iter() {
+            let bars: Vec<(Option<Ref<Thing>>, f32)> = c
+                .lay
+                .iter()
+                .find_map(|l| match l {
+                    Lay::Bar(of) => Some(of.iter().map(|(t, w)| (Some(*t), *w)).collect()),
+                    _ => None,
+                })
+                .unwrap_or_else(|| vec![(None, 1.0)]);
+            for (bar, share) in bars {
+                let needs = asks(self.content, &c.lay, bar);
+                if !needs.iter().all(|a| have.contains(a)) {
+                    continue;
+                }
+                let mut add = |from: u32, to: u32, near: f64| {
+                    let dead = self.dead.contains(&(
+                        kind.index,
+                        from,
+                        to,
+                        bar.map_or(u16::MAX, |b| b.index),
+                    ));
+                    let near = near * if near > 0.0 && !dead { self.fit(c, from, to, why) } else { 0.0 };
+                    if near > 0.0 {
+                        out.push(Option_ {
+                            kind,
+                            bar,
+                            from,
+                            to,
+                            weight: f64::from(c.weight * share) * near,
+                        });
+                    }
+                };
+                match c.over {
+                    Over::Apart(least, most) => {
+                        for (a, b, far) in &self.far_pairs(&pairs) {
+                            if (least..=most).contains(far) {
+                                add(*a, *b, 0.35);
+                            }
+                        }
+                    }
+                    Over::Sky => {
+                        for a in 0..self.zones.len() as u32 {
+                            for b in &self.landfall {
+                                if !self.fields[self.zones[a as usize].field].sky && pairs(a, *b) {
+                                    // The higher, the nearer to the sky.
+                                    let high = f64::from(self.zones[a as usize].level.max(0));
+                                    add(a, *b, 0.05 * (1.0 + high));
+                                }
+                            }
+                        }
+                    }
+                    over => {
+                        for ((a, b), gaps) in &self.gaps {
+                            if a != b && pairs(*a, *b) {
+                                let n = gaps.iter().filter(|g| fits(over, g)).count();
+                                add(*a, *b, (n as f64 / 4.0).min(1.0));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// How well a crossing goes with the country. Not at all where a word it asks for does not hold.
+    pub(crate) fn fit(&self, c: &Crossing, from: u32, to: u32, why: Purpose) -> f64 {
+        let words = &self.said[from.min(to) as usize];
+        let pair = (from.min(to), from.max(to));
+        let has = |w: &str| {
+            words.iter().any(|x| x == w)
+                || w == why.word()
+                || w == "start" && self.keys.is_empty()
+                || w == "far" && self.keys.len() >= 5
+                || w == "wide"
+                    && self.gaps.get(&pair).is_some_and(|g| {
+                        g.iter().filter(|g| fits(c.over, g)).all(|g| g.len > 6)
+                    })
+        };
+        if c.only.iter().all(|w| has(w)) { weigh(&c.at, has) } else { 0.0 }
+    }
+
+    /// For each pair of zones wanted that nothing short joins: how far they are apart.
+    fn far_pairs(&self, pairs: &impl Fn(u32, u32) -> bool) -> Vec<(u32, u32, f32)> {
+        let mut out = Vec::new();
+        let large: Vec<u32> = (0..self.zones.len() as u32)
+            .filter(|z| self.size(*z) >= LEDGE)
+            .collect();
+        for (i, a) in large.iter().enumerate() {
+            for b in &large[i + 1..] {
+                let (y, z) = (&self.zones[*a as usize], &self.zones[*b as usize]);
+                if y.field != z.field || !pairs(*a, *b) {
+                    continue;
+                }
+                let d = |p: Point, q: Point| libm::hypotf((p.x - q.x) as f32, (p.y - q.y) as f32);
+                // From the hearts to the nearest tile of the other, sampled.
+                let near = |t: &Zone, p: Point| {
+                    let step = (t.tiles.len() / 60).max(1);
+                    let each = t.tiles.iter().step_by(step);
+                    each.min_by(|s, u| d(**s, p).total_cmp(&d(**u, p))).copied().unwrap_or(p)
+                };
+                let p = near(y, z.heart);
+                let q = near(z, p);
+                out.push((*a, *b, d(near(y, q), q)));
+            }
+        }
+        out
+    }
+
+    /// Opens one more zone. Gives the number of the way there.
+    fn widen(
+        &mut self,
+        have: &[Can],
+        key: Option<Can>,
+        seen: &[bool],
+        left: f64,
+        teach: bool,
+        rng: &mut Rng,
+    ) -> Option<usize> {
+        let sure = self.judge().sure;
+        let after = |z: u32| {
+            key.is_none_or(|k| sure[z as usize].as_ref().is_some_and(|s| s.has(u32::from(k.index))))
+        };
+        let budget = left.max(STAGE * 0.15);
+        let mut all = self.options(have, Purpose::Route, |a, b| {
+            let (sa, sb) = (seen[a as usize], seen[b as usize]);
+            sa != sb && self.size(if sa { b } else { a }) >= LEDGE
+        });
+        all.retain_mut(|o| {
+            if seen[o.to as usize] {
+                std::mem::swap(&mut o.from, &mut o.to);
+            }
+            let bar = o.bar;
+            let needs = asks(self.content, &self.content.crossings[o.kind].lay, bar);
+            let new = key.is_some_and(|k| needs.contains(&k));
+            // From ground that was open before, only the newest find opens anything, or it would have been
+            // open before as well.
+            if !new && !after(o.from) {
+                return false;
+            }
+            let much = self.size(o.to) as f64 / budget;
+            o.weight *= 1.0 / (0.4 + much * much);
+            o.weight *= match (new, needs.is_empty()) {
+                (true, _) => if teach { 6.0 } else { 1.2 },
+                (false, true) => 1.0,
+                (false, false) => 0.7,
+            };
+            o.weight > 0.0
+        });
+        self.build_one(all, Purpose::Route, rng)
+    }
+
+    /// Draws among options until one has room on the land.
+    fn build_one(&mut self, mut all: Vec<Option_>, why: Purpose, rng: &mut Rng) -> Option<usize> {
+        while let Some(i) = rng.weighted(all.iter().map(|o| o.weight)) {
+            let o = all.swap_remove(i);
+            if self.cross(o.kind, o.bar, o.from, o.to, why, rng) {
+                return Some(self.ways.len() - 1);
+            }
+            let (a, b) = (o.from.min(o.to), o.from.max(o.to));
+            self.dead
+                .insert((o.kind.index, a, b, o.bar.map_or(u16::MAX, |b| b.index)));
+        }
+        None
+    }
+
+    /// The ability to be found next: one that opens about as much as a stage wants, by what can be built with it at
+    /// the frontier and by what it opens by itself.
+    fn next_key(&self, have: &[Can], seen: &[bool], more: bool, rng: &mut Rng) -> Option<Can> {
+        let now = self.area_of(seen);
+        let left = self
+            .zones
+            .iter()
+            .zip(seen)
+            .any(|(z, s)| !s && z.tiles.len() >= LEDGE);
+        if !left && !more {
+            return None;
+        }
+        let mut weights = Vec::new();
+        for (a, _, _) in self.content.abilities.iter() {
+            let grants = |t: &Thing| t.item.as_ref().is_some_and(|i| i.grants.contains(&a));
+            if have.contains(&a) || !self.content.things.iter().any(|t| grants(t.2)) {
+                weights.push(0.0);
+                continue;
+            }
+            let mut with = have.to_vec();
+            with.push(a);
+            let leak = (self.area_of(&self.reach(&with)) - now) / STAGE;
+            // What only it can open.
+            let options = self.options(&with, Purpose::Route, |x, y| {
+                let (sx, sy) = (seen[x as usize], seen[y as usize]);
+                sx != sy && self.size(if sx { y } else { x }) >= LEDGE
+            });
+            let mut beyond: Vec<u32> = options
+                .iter()
+                .filter(|o| {
+                    asks(self.content, &self.content.crossings[o.kind].lay, o.bar).contains(&a)
+                })
+                .map(|o| if seen[o.to as usize] { o.from } else { o.to })
+                .collect();
+            beyond.sort_unstable();
+            beyond.dedup();
+            let gates = self.gates().iter().any(|(t, _)| asks(self.content, &[], Some(*t)).contains(&a));
+            let opens = beyond.len() as f64;
+            let useful = if left {
+                opens.min(3.0) / 3.0 + if leak > 0.02 { 0.6 } else { 0.0 }
+            } else {
+                f64::from(u8::from(gates))
+            };
+            // What opens half the world at once is better found late.
+            let flood = if leak > 1.6 { libm::pow(1.6 / leak, 2.0) } else { 1.0 };
+            weights.push(useful * flood);
+        }
+        rng.weighted(weights).map(|i| Ref::new(i as u16))
+    }
+
+    fn item_for(&self, a: Can, rng: &mut Rng) -> Option<Ref<Thing>> {
+        let all: Vec<Ref<Thing>> = self
+            .content
+            .things
+            .iter()
+            .filter(|(_, _, t)| t.item.as_ref().is_some_and(|i| i.grants.contains(&a)))
+            // What has a look of its own rather than none.
+            .filter(|(_, _, t)| !t.models.is_empty() || t.item.is_some())
+            .map(|t| t.0)
+            .collect();
+        rng.pick(&all).copied()
+    }
+
+    /// Everything crossings are barred with.
+    pub fn gates(&self) -> Vec<(Ref<Thing>, f32)> {
+        let mut out: BTreeMap<Ref<Thing>, f32> = BTreeMap::new();
+        for (_, _, c) in self.content.crossings.iter() {
+            for l in &c.lay {
+                if let Lay::Bar(of) = l {
+                    for (t, w) in of {
+                        *out.entry(*t).or_default() += w * c.weight;
+                    }
+                }
+            }
+        }
+        out.into_iter()
+            .filter(|(t, _)| self.content.things[*t].gate.is_some())
+            .collect()
+    }
+
+    /// Puts what opens the next stage, or the end of all, into a place far from where this stage began.
+    fn hide(
+        &mut self,
+        what: Option<Ref<Thing>>,
+        stage: u16,
+        bar: Option<Can>,
+        before: &[bool],
+        seen: &[bool],
+        rng: &mut Rng,
+    ) -> bool {
+        let role = match (what, stage) {
+            (None, _) => "end",
+            (_, 0) => "first",
+            _ => "key",
+        };
+        let steps = self.steps();
+        let mut zones: Vec<(u32, f64)> = (0..self.zones.len() as u32)
+            .filter(|z| seen[*z as usize] && self.size(*z) >= 40)
+            .map(|z| {
+                let fresh = if before[z as usize] { 0.02 } else { 1.0 };
+                let far = 1.0 + f64::from(steps[z as usize].min(30));
+                let size = (self.size(z) as f64 / 600.0).min(1.5) + 0.2;
+                let empty = 1.0 / (1.0 + self.delves_in(z) as f64);
+                (z, fresh * far * size * empty)
+            })
+            .collect();
+        while let Some(i) = rng.weighted(zones.iter().map(|z| z.1)) {
+            let (z, _) = zones.swap_remove(i);
+            let words = self.words(z);
+            let Some(place) = self.place_for(role, &words, rng) else {
+                return false;
+            };
+            if let Some(mut s) = self.site(z, place, false, rng) {
+                if let Some(a) = bar {
+                    self.bar_door(&mut s, a, rng);
+                }
+                let why = if what.is_some() { Why::Progress } else { Why::Lair };
+                self.delves.push(Delve {
+                    place,
+                    why,
+                    sites: vec![s],
+                    holds: what.into_iter().collect(),
+                    secret: false,
+                    end: what.is_none(),
+                    tags: words,
+                    plot: Vec::new(),
+                });
+                return true;
+            }
+        }
+        false
+    }
+
+    pub fn delves_in(&self, z: u32) -> usize {
+        let sites = self.delves.iter().flat_map(|d| &d.sites);
+        sites.filter(|s| s.zone == z).count()
+    }
+
+    pub fn words(&self, z: u32) -> Vec<String> {
+        self.said[z as usize].clone()
+    }
+
+    pub fn place_for(&self, role: &str, words: &[String], rng: &mut Rng) -> Option<Ref<Place>> {
+        let weights = self.content.places.iter().map(|(_, _, p)| {
+            let own = p.found.iter().find(|f| f.0 == role).map_or(0.0, |f| f.1);
+            f64::from(own) * weigh(&p.found, |w| words.iter().any(|x| x == w))
+        });
+        let weights: Vec<f64> = weights.collect();
+        rng.weighted(weights).map(|i| Ref::new(i as u16))
+    }
+
+    /// Something stands before a door that only this ability gets out of the way.
+    pub fn bar_door(&mut self, s: &mut Site, a: Can, rng: &mut Rng) {
+        let gates: Vec<_> = self
+            .gates()
+            .into_iter()
+            .filter(|(t, _)| asks(self.content, &[], Some(*t)) == [a])
+            .collect();
+        if s.hole.is_some() {
+            return;
+        }
+        if let Some(i) = rng.weighted(gates.iter().map(|g| f64::from(g.1))) {
+            self.put(s.field, gates[i].0, s.front, rng.next_u64());
+            self.fields[s.field].set(s.front, Use::Taken);
+            s.needs = vec![a];
+        }
+    }
+
+    /// Ways from the start to each zone, counted in zones.
+    pub fn steps(&self) -> Vec<u32> {
+        let mut out = vec![u32::MAX; self.zones.len()];
+        out[self.home as usize] = 0;
+        let mut front = vec![self.home];
+        let mut n = 0;
+        while !front.is_empty() {
+            n += 1;
+            let mut next = Vec::new();
+            for w in self.ways.iter().filter(|w| w.built.is_some()) {
+                for (a, b) in [(w.from, w.to), (w.to, w.from)] {
+                    if front.contains(&a) && out[b as usize] == u32::MAX {
+                        out[b as usize] = n;
+                        next.push(b);
+                    }
+                }
+            }
+            front = next;
+        }
+        out
+    }
+
+    /// Shortcuts: where two places near each other are far apart by foot, and saving that is worth something.
+    pub fn shorten(&mut self) {
+        let have: Vec<Can> = self.keys.iter().map(|k| k.0).collect();
+        let mut rng = self.rng.fork("shortcuts");
+        let seen = self.reach(&have);
+        let chances = rng.poisson(self.area_of(&seen) / 2600.0);
+        for _ in 0..chances {
+            let far = self.walk_from_start(&have);
+            let of = |f: usize, p: Point| far[f][self.fields[f].area.index(p)];
+            let judged = self.judge();
+            // What each pair would save.
+            let mut saves: BTreeMap<(u32, u32), f64> = BTreeMap::new();
+            for (pair, gaps) in &self.gaps {
+                if !seen[pair.0 as usize] || !seen[pair.1 as usize] || pair.0 == pair.1 {
+                    continue;
+                }
+                let f = self.zones[pair.0 as usize].field;
+                let most = gaps
+                    .iter()
+                    .filter(|g| !matches!(g.over, Between::Neck(_)))
+                    .map(|g| of(f, g.a).abs_diff(of(f, g.b)))
+                    .filter(|d| *d < u32::MAX / 2)
+                    .max()
+                    .unwrap_or(0);
+                if most >= 90 {
+                    saves.insert(*pair, f64::from(most.min(400)));
+                }
+            }
+            let mut all = self.options(&have, Purpose::Shortcut, |a, b| saves.contains_key(&(a, b)));
+            all.retain_mut(|o| {
+                let c = &self.content.crossings[o.kind];
+                if matches!(c.over, Over::Apart(..) | Over::Sky | Over::Neck) {
+                    return false;
+                }
+                // It must not let anyone in earlier: what one side is sure of and the other is not is asked for.
+                let (Some(a), Some(b)) =
+                    (&judged.sure[o.from as usize], &judged.sure[o.to as usize])
+                else {
+                    return false;
+                };
+                let lacks = |x: &Bits, y: &Bits| -> Vec<Can> {
+                    have.iter()
+                        .copied()
+                        .filter(|k| y.has(u32::from(k.index)) && !x.has(u32::from(k.index)))
+                        .collect()
+                };
+                let (la, lb) = (lacks(a, b), lacks(b, a));
+                if !la.is_empty() && !lb.is_empty() {
+                    return false;
+                }
+                // From the side with less, so that the bar stands there.
+                if la.is_empty() && !lb.is_empty() {
+                    std::mem::swap(&mut o.from, &mut o.to);
+                }
+                let missing = if la.is_empty() { lb } else { la };
+                let one_way = o.bar.is_some_and(|b| self.one_way(b));
+                let needs = asks(self.content, &c.lay, o.bar);
+                let last = missing.last();
+                let safe = one_way || last.is_none_or(|l| needs.contains(l));
+                let open = needs.is_empty() && !one_way;
+                o.weight *= saves[&(o.from.min(o.to), o.from.max(o.to))]
+                    * if one_way { 2.0 } else if open { 0.6 } else { 1.0 };
+                safe
+            });
+            if self.build_one(all, Purpose::Shortcut, &mut rng).is_none() {
+                break;
+            }
+        }
+    }
+
+    pub fn one_way(&self, t: Ref<Thing>) -> bool {
+        self.content.things[t].tags.iter().any(|t| t.0 == "one-way")
+    }
+
+    /// Ways to ledges that nothing leads to yet, for what may lie there. Gives those that can be got to.
+    pub fn ledges(&mut self) -> Vec<u32> {
+        let have: Vec<Can> = self.keys.iter().map(|k| k.0).collect();
+        let mut rng = self.rng.fork("ledges");
+        let mut out = Vec::new();
+        for z in 0..self.zones.len() as u32 {
+            if !(9..LEDGE).contains(&self.size(z)) {
+                continue;
+            }
+            let seen = self.reach(&have);
+            if !seen[z as usize] {
+                if !rng.chance(0.55) {
+                    continue;
+                }
+                let mut all = self.options(&have, Purpose::Reward, |a, b| {
+                    a == z && seen[b as usize] || b == z && seen[a as usize]
+                });
+                all.retain_mut(|o| {
+                    if o.from == z {
+                        std::mem::swap(&mut o.from, &mut o.to);
+                    }
+                    let c = &self.content.crossings[o.kind];
+                    let easy = asks(self.content, &c.lay, o.bar).is_empty();
+                    o.weight *= if easy { 0.3 } else { 1.0 };
+                    let near = !matches!(c.over, Over::Apart(..) | Over::Sky);
+                    near && !o.bar.is_some_and(|b| self.one_way(b))
+                });
+                if self.build_one(all, Purpose::Reward, &mut rng).is_none() {
+                    continue;
+                }
+            }
+            let seen = self.reach(&have);
+            self.way_back(&have, &seen, &mut rng);
+            if self.stage[z as usize].is_none() {
+                self.stage[z as usize] = Some(self.stages.saturating_sub(1));
+            }
+            out.push(z);
+        }
+        out
+    }
+
+    /// Steps from the start to every tile, by the ways built, with these abilities.
+    pub fn walk_from_start(&self, have: &[Can]) -> Vec<Vec<u32>> {
+        let mut far: Vec<Vec<u32>> = self
+            .fields
+            .iter()
+            .map(|f| vec![u32::MAX; f.area.tiles.len()])
+            .collect();
+        let mut jumps: BTreeMap<(usize, Point), Vec<(usize, Point)>> = BTreeMap::new();
+        for w in &self.ends {
+            if w.2.iter().all(|a| have.contains(a)) {
+                jumps.entry(w.0).or_default().push(w.1);
+                jumps.entry(w.1).or_default().push(w.0);
+            }
+        }
+        for d in &self.delves {
+            for (i, a) in d.sites.iter().enumerate() {
+                for b in &d.sites[i + 1..] {
+                    jumps.entry((a.field, a.front)).or_default().push((b.field, b.front));
+                    jumps.entry((b.field, b.front)).or_default().push((a.field, a.front));
+                }
+            }
+        }
+        let mut open = std::collections::VecDeque::from([(0usize, self.start)]);
+        far[0][self.fields[0].area.index(self.start)] = 0;
+        while let Some((f, p)) = open.pop_front() {
+            let field = &self.fields[f];
+            let n = far[f][field.area.index(p)] + 1;
+            let z = field.zone_at(p);
+            let mut go = |g: usize, q: Point| {
+                let i = self.fields[g].area.index(q);
+                if far[g][i] == u32::MAX {
+                    far[g][i] = n;
+                    open.push_back((g, q));
+                }
+            };
+            for d in Dir8::CARDINAL {
+                let q = p.step(d);
+                if z != NONE && field.zone_at(q) == z {
+                    go(f, q);
+                }
+            }
+            for (g, q) in jumps.get(&(f, p)).into_iter().flatten() {
+                go(*g, *q);
+            }
+        }
+        far
+    }
+}
+
+pub fn fits(over: Over, g: &Gap) -> bool {
+    match (over, g.over) {
+        (Over::Wall(a, b), Between::Wall(t)) => (a..=b).contains(&t),
+        (Over::Water(a, b), Between::Water) | (Over::Void(a, b), Between::Void) => {
+            (a..=b).contains(&g.len)
+        }
+        (Over::Neck, Between::Neck(_)) => true,
+        _ => false,
+    }
+}
+
+/// Adds the ways over necks to the gaps, and the ways the land leaves open there: a neck nobody shuts is open.
+pub fn neck_gaps(fields: &[Field], necks: &[Neck], gaps: &mut BTreeMap<(u32, u32), Vec<Gap>>) {
+    for (i, n) in necks.iter().enumerate() {
+        let [a, b] = ends(n);
+        let f = &fields[n.field];
+        let (y, z) = (f.zone_at(a), f.zone_at(b));
+        if y == NONE || z == NONE || y == z {
+            continue;
+        }
+        let dir = if a.x == b.x { Dir8::S } else { Dir8::E };
+        gaps.entry((y.min(z), y.max(z))).or_default().push(Gap {
+            a,
+            b,
+            dir,
+            over: Between::Neck(i as u32),
+            len: n.lane.len() as u8,
+        });
+    }
+}
+
+impl Plan<'_> {
+    /// Whether a crossing is a place one goes through.
+    pub fn through(&self, kind: Ref<Crossing>) -> bool {
+        let lay = &self.content.crossings[kind].lay;
+        lay.iter().any(|l| matches!(l, Lay::Through(_)))
+    }
+}

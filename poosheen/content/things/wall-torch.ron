@@ -1,0 +1,7 @@
+(
+    name: "Wall torch",
+    tags: ["wall-lamp"],
+    models: [("wall-torch", 1)],
+    stands: Wall,
+    light: (color: 0xffa850, reach: 4, height: 1.1, flicker: 0.35),
+)

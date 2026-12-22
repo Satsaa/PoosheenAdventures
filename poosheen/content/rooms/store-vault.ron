@@ -1,0 +1,17 @@
+(
+    name: "Store vault",
+    about: "What was needed every day was kept here.",
+    serves: ["treasure", "key", "room"],
+    at: [(at: "temple", weight: 0.4)],
+    only: ["dungeon"],
+    tension: 0.2,
+    cells: (1, 1),
+    outlines: [(Rect, 1)],
+    symmetric: 0.2,
+    guard: (0.5, 0.8, 1.4),
+    puts: [
+        (what: Things([("barrel", 3), ("crate", 3), ("pot", 3)]), at: North, many: 0.6),
+        (what: Things([("barrel", 1), ("crate", 1), ("pot", 2)]), at: Sides, many: 0.35),
+    ],
+    foes: 0.4,
+)

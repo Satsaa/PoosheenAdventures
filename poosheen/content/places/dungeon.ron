@@ -1,0 +1,13 @@
+(
+    name: "Dungeon",
+    about: "Dug for a purpose that was forgotten, and kept by what moved in.",
+    tags: ["dungeon", "deep", "halls"],
+    build: Halls,
+    cells: ((7, 9), (6, 8)),
+    symmetric: 0.6,
+    grows: 7,
+    rest: 4,
+    rules: [("hurdle", 0.7), ("loop", 1.6), ("secret", 1), ("reward", 1), ("view", 0.6), ("puzzle", 1.2), ("drop", 1), ("dungeon", 1)],
+    shortcuts: 0.5,
+    found: [("key", 1.6), ("end", 0.5), ("reward", 0.3)],
+)

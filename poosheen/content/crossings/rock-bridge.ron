@@ -1,0 +1,8 @@
+(
+    name: "Rock bridge",
+    about: "Nobody built it: the water found its way under.",
+    over: Water(1, 4),
+    at: [("rocky", 5), ("high", 3), ("dry", 2), ("settled", 0.2)],
+    weight: 0.6,
+    lay: [Span("rock-bridge", (1, 2))],
+)

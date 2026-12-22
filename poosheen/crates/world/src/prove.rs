@@ -1,0 +1,447 @@
+//! The proof, on the finished map. It is given the areas with everything in them, the links, and what the places
+//! below were proven to need. Of the plan it knows nothing: every patch of floor becomes a place, everything that
+//! joins two patches a way with what it asks for, and the solver says who gets where.
+
+use crate::deep::{Built, Treasure};
+use content::{Ability, Content, Effect, Need, Reach, Ref, Stands};
+use core_::{Area, Dir8, Form, Placed, Point, Tri, World};
+use graph::moves::{Land as Moving, Stand, reach};
+use graph::solve::{Bits, Got, Lock, Place, Problem, Solution, Solver, Trouble};
+use std::collections::{BTreeMap, BTreeSet};
+
+const NONE: u32 = u32::MAX;
+
+/// An area in the open, as patches of floor and what stands between.
+struct Patches {
+    /// By triangle.
+    floor: Vec<[u32; 4]>,
+    /// Places that are a single tile: gates, and tiles under a span.
+    tile: BTreeMap<Point, u32>,
+}
+
+pub struct Proof {
+    pub solver: Solver,
+    pub base: Solution,
+    pub sure: Vec<Option<Bits>>,
+    /// What is wrong. Empty is what it should be.
+    pub troubles: Vec<String>,
+    /// By the number of the place below.
+    pub below: Vec<Place>,
+    open: Vec<Patches>,
+}
+
+impl Proof {
+    /// The place of a tile in the open: its own, or the one next to it when something stands there.
+    pub fn at(&self, area: usize, w: i32, p: Point) -> Option<Place> {
+        let f = self.open.get(area)?;
+        let own = |p: Point| {
+            let k = usize::try_from(p.y * w + p.x).ok()?;
+            let k = (p.x >= 0 && p.x < w).then_some(k)?;
+            let floor = f.floor.get(k)?.iter().copied().find(|c| *c != NONE);
+            f.tile.get(&p).copied().or(floor)
+        };
+        own(p).or_else(|| Dir8::ALL.iter().rev().find_map(|d| own(p.step(*d))))
+    }
+
+    pub fn reached(&self, p: Place) -> bool {
+        self.base.reached(p)
+    }
+
+    pub fn round(&self, p: Place) -> u16 {
+        self.base.round(p).unwrap_or(u16::MAX)
+    }
+
+    pub fn have(&self, p: Place, content: &Content) -> Vec<Ref<Ability>> {
+        let sure = self.sure[p as usize].as_ref();
+        let all = content.abilities.iter().map(|a| a.0);
+        all.filter(|a| sure.is_some_and(|s| s.has(u32::from(a.index)))).collect()
+    }
+}
+
+fn lock(n: &Need) -> Lock {
+    match n {
+        Need::Can(a) => Lock::fact(u32::from(a.index)),
+        Need::During(h) => Lock::hour(*h),
+        Need::All(of) => of.iter().fold(Lock::open(), |l, n| l.and(&lock(n))),
+        Need::Any(of) => of.iter().fold(Lock::never(), |l, n| l.or(lock(n))),
+        // Nothing in the open waits for a key or a signal.
+        Need::Spend(_) | Need::Signal => Lock::never(),
+    }
+}
+
+fn covered(t: &Placed) -> impl Iterator<Item = Point> + use<> {
+    let (at, (w, h)) = (t.at, t.span);
+    (0..i32::from(h)).flat_map(move |y| (0..i32::from(w)).map(move |x| Point::new(at.x + x, at.y + y)))
+}
+
+fn patches(area: &Area, content: &Content, problem: &mut Problem) -> Patches {
+    let mut shut = vec![false; area.tiles.len()];
+    let mut tile = BTreeMap::new();
+    for b in &area.buildings {
+        for y in 0..i32::from(b.h) {
+            for x in 0..i32::from(b.w) {
+                let p = Point::new(b.at.x + x, b.at.y + y);
+                if b.cell(x, y) != 0 && area.has(p) {
+                    shut[area.index(p)] = true;
+                }
+            }
+        }
+    }
+    let bolted = |t: &content::Thing| t.tags.iter().any(|t| t.0 == "one-way");
+    for t in &area.things {
+        if content.grown_of(t.thing).is_some() {
+            continue;
+        }
+        let thing = &content.things[Ref::new(t.thing)];
+        let gate = thing.gate.is_some() || bolted(thing);
+        let floor = matches!(thing.stands, Stands::Floor);
+        for p in covered(t).filter(|p| area.has(*p)) {
+            if gate && floor {
+                tile.entry(p).or_insert_with(|| problem.place());
+                shut[area.index(p)] = true;
+            } else if thing.solid && floor {
+                shut[area.index(p)] = true;
+            } else if thing.span.is_some() {
+                tile.entry(p).or_insert_with(|| problem.place());
+            }
+        }
+    }
+    let mut floor = vec![[NONE; 4]; area.tiles.len()];
+    let mut stack = Vec::new();
+    for i in 0..area.tiles.len() {
+        let p = Point::new(i as i32 % area.w, i as i32 / area.w);
+        for t in Tri::ALL {
+            let c = area.tiles[i].cells[t as usize];
+            if c.form != Form::Floor || shut[i] || floor[i][t as usize] != NONE {
+                continue;
+            }
+            let me = problem.place();
+            floor[i][t as usize] = me;
+            stack.push((p, t));
+            while let Some((p, t)) = stack.pop() {
+                for (q, u) in t.neighbours(p) {
+                    let Some(d) = area.cell(q, u) else { continue };
+                    let j = area.index(q);
+                    if d.form == Form::Floor && d.level == c.level && !shut[j] && floor[j][u as usize] == NONE {
+                        floor[j][u as usize] = me;
+                        stack.push((q, u));
+                    }
+                }
+            }
+        }
+    }
+    Patches { floor, tile }
+}
+
+pub fn prove(
+    world: &World,
+    open: usize,
+    built: &[Built],
+    treasures: &[Treasure],
+    content: &Content,
+) -> Proof {
+    let mut problem = Problem::default();
+    let mut troubles = Vec::new();
+    let all: Vec<Patches> = world.areas[..open]
+        .iter()
+        .map(|a| patches(a, content, &mut problem))
+        .collect();
+    // The floor of a tile on the side one steps onto it from.
+    let on = |k: usize, p: Point, from: Dir8| -> Option<Place> {
+        let a = &world.areas[k];
+        if !a.has(p) {
+            return None;
+        }
+        let side = Tri::toward(from)[0];
+        let f = all[k].floor[a.index(p)][side as usize];
+        all[k].tile.get(&p).copied().or((f != NONE).then_some(f))
+    };
+    let mut known: BTreeSet<(Place, Place, u32)> = BTreeSet::new();
+    for k in 0..open {
+        gates(&world.areas[k], content, |p, d| on(k, p, d), &mut problem);
+        spans(&world.areas[k], content, |p, d| on(k, p, d), &mut problem, &mut troubles);
+        for (from, to, a) in moves(&world.areas[k], content, &all[k]) {
+            let fact = a.map_or(u32::MAX, |a| u32::from(a.index));
+            if known.insert((from, to, fact)) {
+                let l = a.map_or_else(Lock::open, |a| Lock::fact(u32::from(a.index)));
+                problem.way(from, to, l, false);
+            }
+        }
+    }
+    // Places below: each door a place, and one for all that is within, had with what it was proven for.
+    let mut below = Vec::new();
+    let mut doors: BTreeMap<(u32, usize), Place> = BTreeMap::new();
+    for (i, b) in built.iter().enumerate() {
+        let within = problem.place();
+        below.push(within);
+        let needs = b.have.iter().fold(Lock::open(), |l, a| l.and(&Lock::fact(u32::from(a.index))));
+        for (n, (.., first)) in b.doors.iter().enumerate() {
+            let d = problem.place();
+            doors.insert((i as u32, n), d);
+            problem.way(d, within, if *first { needs.clone() } else { Lock::never() }, false);
+            problem.way(within, d, Lock::open(), false);
+        }
+        for t in treasures {
+            if (b.area..b.area + b.areas).contains(&t.area) {
+                for a in content.things[t.item].item.iter().flat_map(|i| &i.grants) {
+                    problem.give(within, Got::Fact(u32::from(a.index)), Lock::open());
+                }
+            }
+        }
+        troubles.extend(b.troubles.iter().map(|t| format!("in {}: {t}", b.name)));
+    }
+    for l in &world.links {
+        let mut side = |(k, p): (u32, Point)| -> Vec<Place> {
+            let k = k as usize;
+            if k >= open {
+                // Of several doors to one floor, the one nearest to where the link comes out.
+                let near = built.iter().enumerate().flat_map(|(i, b)| {
+                    b.doors.iter().enumerate().map(move |(n, d)| ((i as u32, n), d))
+                });
+                let near = near.filter(|(_, d)| d.0 == k as u32);
+                let far = |q: Point| (q.x - p.x).abs() + (q.y - p.y).abs();
+                let best = near.min_by_key(|(_, d)| far(d.1));
+                return best.filter(|(_, d)| far(d.1) <= 3).map(|(n, _)| doors[&n]).into_iter().collect();
+            }
+            let a = &world.areas[k];
+            let gate = a.things.iter().find(|t| {
+                content.grown_of(t.thing).is_none()
+                    && covered(t).any(|q| q == p)
+                    && content.things[Ref::new(t.thing)].stands == Stands::Liquid
+                    && content.things[Ref::new(t.thing)].gate.is_some()
+            });
+            let ask = gate
+                .and_then(|t| content.things[Ref::new(t.thing)].gate.as_ref())
+                .map_or_else(Lock::open, |g| lock(&g.needs));
+            // One stands on it, before it, or a step through shallow water away.
+            let me = problem.place();
+            let form = a.tile(p).map(|t| t.cells[2].form);
+            let built = a.buildings.iter().any(|b| b.cell(p.x - b.at.x, p.y - b.at.y) != 0);
+            let mut around: Vec<Place> = Vec::new();
+            if matches!(form, Some(Form::Wall { .. })) || built {
+                around.extend(on(k, p.step(Dir8::S), Dir8::N));
+            } else {
+                around.extend(on(k, p, Dir8::S));
+                for d in Dir8::CARDINAL {
+                    let q = p.step(d);
+                    around.extend(on(k, q, d.opposite()).or_else(|| on(k, q.step(d), d.opposite())));
+                }
+            }
+            around.sort_unstable();
+            around.dedup();
+            for q in around {
+                problem.way(q, me, ask.clone(), true);
+            }
+            vec![me]
+        };
+        // Between floors below the surface: seen to by those who built them.
+        if l.from.0 as usize >= open && l.to.0 as usize >= open {
+            continue;
+        }
+        let (a, b) = (side(l.from), side(l.to));
+        match (a.first(), b.first()) {
+            (Some(a), Some(b)) => {
+                problem.way(*a, *b, Lock::open(), l.back);
+            }
+            _ => troubles.push(format!("the way from {:?} to {:?} leads nowhere", l.from, l.to)),
+        }
+    }
+    let mut proof = Proof {
+        base: Solver::new(Problem { gifts: vec![Vec::new()], ..Problem::default() }).solve(),
+        solver: Solver::new(Problem { gifts: vec![Vec::new()], ..Problem::default() }),
+        sure: Vec::new(),
+        troubles,
+        below,
+        open: all,
+    };
+    match proof.at(0, world.areas[0].w, world.start) {
+        Some(p) => problem.start = p,
+        None => proof.troubles.push("one cannot stand where it all begins".into()),
+    }
+    proof.solver = Solver::new(problem);
+    proof.base = proof.solver.solve();
+    proof.sure = proof.solver.certain(&proof.base);
+    for (b, p) in built.iter().zip(&proof.below) {
+        if !proof.base.reached(*p) {
+            proof.troubles.push(format!("nobody gets into {}", b.name));
+        }
+    }
+    let traps: BTreeSet<Place> = proof
+        .solver
+        .troubles(&proof.base)
+        .into_iter()
+        .filter_map(|t| match t {
+            Trouble::Trap(w) => Some(proof.solver.problem().ways[w as usize].to),
+            _ => None,
+        })
+        .collect();
+    for t in traps {
+        let at = proof.sample(world, t);
+        proof.troubles.push(format!("one can get stuck at {at:?}"));
+    }
+    proof
+}
+
+impl Proof {
+    /// A tile of a place, for people.
+    fn sample(&self, world: &World, p: Place) -> Option<(usize, Point)> {
+        self.open.iter().enumerate().find_map(|(k, f)| {
+            let w = world.areas[k].w;
+            let i = f.floor.iter().position(|t| t.contains(&p));
+            let at = i.map(|i| Point::new(i as i32 % w, i as i32 / w));
+            at.or_else(|| f.tile.iter().find(|t| *t.1 == p).map(|t| *t.0)).map(|p| (k, p))
+        })
+    }
+}
+
+/// What bars a tile, seen from the ground around it.
+fn gates(
+    area: &Area,
+    content: &Content,
+    on: impl Fn(Point, Dir8) -> Option<Place>,
+    problem: &mut Problem,
+) {
+    for t in area.things.iter().filter(|t| content.grown_of(t.thing).is_none()) {
+        let thing = &content.things[Ref::new(t.thing)];
+        if thing.stands != Stands::Floor {
+            continue;
+        }
+        let bolted = thing.tags.iter().any(|t| t.0 == "one-way");
+        for p in covered(t) {
+            let Some(me) = on(p, Dir8::S).filter(|_| thing.gate.is_some() || bolted) else {
+                continue;
+            };
+            for d in Dir8::CARDINAL {
+                let Some(q) = on(p.step(d), d.opposite()).filter(|q| *q != me) else {
+                    continue;
+                };
+                if let Some(g) = &thing.gate {
+                    problem.way(q, me, lock(&g.needs), true);
+                } else if d == t.facing {
+                    problem.way(q, me, Lock::open(), false);
+                } else {
+                    problem.way(me, q, Lock::open(), false);
+                }
+            }
+        }
+    }
+}
+
+/// Stairs and bridges: over their tiles, and on and off at their ends.
+fn spans(
+    area: &Area,
+    content: &Content,
+    on: impl Fn(Point, Dir8) -> Option<Place>,
+    problem: &mut Problem,
+    troubles: &mut Vec<String>,
+) {
+    for t in area.things.iter().filter(|t| content.grown_of(t.thing).is_none()) {
+        let thing = &content.things[Ref::new(t.thing)];
+        if thing.span.is_none() {
+            continue;
+        }
+        let open = thing.span.is_some_and(|s| content.spans[s].open);
+        for p in covered(t) {
+            let form = area.tile(p).and_then(core_::Tile::whole).map(|c| c.form);
+            let good = match thing.stands {
+                Stands::Up => matches!(form, Some(Form::Wall { .. })),
+                _ => matches!(form, Some(Form::Void | Form::Liquid { .. })),
+            };
+            if !good {
+                troubles.push(format!("{} at {p:?} lies on {form:?}", thing.name));
+            }
+            let Some(me) = on(p, Dir8::S) else { continue };
+            for d in [t.facing, t.facing.opposite()] {
+                match on(p.step(d), d.opposite()) {
+                    Some(q) if q != me => {
+                        problem.way(me, q, Lock::open(), true);
+                    }
+                    Some(_) => {}
+                    None if !open => troubles.push(format!("{} at {p:?} ends before a wall", thing.name)),
+                    None => {}
+                }
+            }
+        }
+    }
+}
+
+/// Where launches, hooks and abilities that need nothing lead, from every tile where they could make a difference.
+fn moves(area: &Area, content: &Content, f: &Patches) -> Vec<(Place, Place, Option<Ref<Ability>>)> {
+    let ground = Moving::new(area, content);
+    let index = |p: Point| area.index(p);
+    let place = |p: Point, t: Tri| {
+        let c = f.floor[index(p)][t as usize];
+        f.tile.get(&p).copied().or((c != NONE).then_some(c))
+    };
+    let free = crate::field::free_moves(content);
+    let holds: Vec<(Ref<Ability>, &content::Move)> = content
+        .abilities
+        .iter()
+        .flat_map(|(r, _, a)| a.moves.iter().map(move |m| (r, &content.moves[*m])))
+        .filter(|(_, m)| !m.to.is_empty())
+        .collect();
+    let from = |p: Point, a: Option<Ref<Ability>>, m: &content::Move, out: &mut Vec<_>| {
+        let Some(me) = place(p, Tri::S) else { return };
+        let level = area.tile(p).map_or(0, |t| t.cells[2].level);
+        for l in reach(&ground, m, Stand::on(p, level)) {
+            if let Some(to) = place(l.at, l.tri).filter(|t| *t != me) {
+                out.push((me, to, a));
+            }
+        }
+    };
+    let mut out = land::par::gather(area.tiles.len(), |i, out| {
+        let p = Point::new(i as i32 % area.w, i as i32 / area.w);
+        let me = f.floor[i][2];
+        let edge = me != NONE
+            && Dir8::ALL.iter().any(|d| {
+                let q = p.step(*d);
+                area.has(q) && f.floor[index(q)] != [me; 4]
+            });
+        if !edge {
+            return;
+        }
+        for (a, m) in free.iter().filter(|m| m.1.reach != Reach::Swim) {
+            from(p, Some(*a), m, out);
+        }
+    });
+    for t in area.things.iter().filter(|t| content.grown_of(t.thing).is_none()) {
+        let thing = &content.things[Ref::new(t.thing)];
+        for e in thing.mechanism.iter().flat_map(|m| &m.does) {
+            if let Effect::Launches(m) = e {
+                from(t.at, None, &content.moves[*m], &mut out);
+            }
+        }
+        for (a, m) in &holds {
+            let held = m.to.iter().any(|w| thing.tags.iter().any(|t| t.0 == w.0));
+            if let (true, Reach::Cross(r)) = (held, m.reach) {
+                for d in Dir8::CARDINAL {
+                    let mut p = t.at;
+                    for _ in 0..r as i32 {
+                        p = p.step(d);
+                        if area.has(p) {
+                            from(p, Some(*a), m, &mut out);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    for (a, _) in free.iter().filter(|m| m.1.reach == Reach::Swim) {
+        for (_, shores) in crate::field::waters(area, content) {
+            let banks: BTreeSet<(Place, i8, i8)> = shores
+                .iter()
+                .filter_map(|(p, l)| Some((place(*p, Tri::S)?, area.tile(*p)?.cells[2].level, *l)))
+                .collect();
+            for (x, lx, water) in &banks {
+                for (y, ly, _) in &banks {
+                    if x != y && lx == water && ly <= water {
+                        out.push((*x, *y, Some(*a)));
+                    }
+                }
+            }
+        }
+    }
+    out.sort_unstable();
+    out.dedup();
+    out
+}

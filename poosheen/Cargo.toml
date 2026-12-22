@@ -12,6 +12,8 @@ core_ = { path = "crates/core", package = "pa_core" }
 content = { path = "crates/content", package = "pa_content" }
 life = { path = "crates/life", package = "pa_life" }
 inside = { path = "crates/inside", package = "pa_inside" }
+pact = { path = "crates/pact", package = "pa_pact" }
+world = { path = "crates/world", package = "pa_world" }
 land = { path = "crates/land", package = "pa_land" }
 graph = { path = "crates/graph", package = "pa_graph" }
 tale = { path = "crates/tale", package = "pa_tale" }

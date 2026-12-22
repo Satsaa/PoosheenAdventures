@@ -1,0 +1,20 @@
+(
+    name: "Fallen house",
+    about: "The roof went first. Whoever lived here hid what they could not carry.",
+    often: 0.05,
+    at: [("settled", 2), ("sky", 0.3), ("ledge", 0)],
+    landmark: true,
+    lay: [
+        "       ",
+        "       ",
+        "       ",
+        "       ",
+        ".....c.",
+        "..p....",
+    ],
+    key: {
+        'c': Prize([("chest", 1)]),
+        'p': Any([("pot", 1), ("crate", 1)]),
+    },
+    ruins: [(shells: [("cottage", 1), ("farmhouse", 1)], at: (1, 0), size: (5, 4), ruin: (40, 80))],
+)

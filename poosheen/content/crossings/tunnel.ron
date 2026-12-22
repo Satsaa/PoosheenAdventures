@@ -1,0 +1,8 @@
+(
+    name: "Tunnel",
+    about: "In here, out there.",
+    over: Wall(1, 4),
+    at: [("rocky", 1.8), ("high", 1.5), ("start", 0.3), ("shortcut", 0.5), ("reward", 0)],
+    weight: 0.8,
+    lay: [Through([("cave", 4), ("great-cave", 1)])],
+)

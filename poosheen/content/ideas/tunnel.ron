@@ -1,0 +1,20 @@
+(
+    name: "The tunnel",
+    about: "It comes out somewhere else.",
+    tags: [],
+    of: ["cave"],
+    why: [Passage],
+    weight: 1,
+    turns_on: Nothing,
+    steps: [
+        Split(way: "way", place: "mid", words: ["chamber"]),
+        Mark("end", ["exit"]),
+    ],
+    beats: [
+        (word: "chamber", says: "half way: here one stops and looks around"),
+        (word: "exit", says: "daylight again, in another place"),
+    ],
+    parts: [],
+    grounds: [],
+    foes: [],
+)

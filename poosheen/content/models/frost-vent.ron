@@ -1,0 +1,30 @@
+// Biting frost from a ring of stone.
+(
+    front: 0.3,
+    skins: [
+        (ramp: "slate", grain: Some(Rock(0.2))),
+        (ramp: "soot"),
+        (ramp: "ice", glow: 0.3, bare: true, sheer: 0.35),
+    ],
+    bones: [
+        (name: "a", at: (0, 0, 0.26)),
+        (name: "b", at: (0.03, 0, 0.5)),
+        (name: "c", at: (-0.04, 0, 0.78)),
+    ],
+    parts: [
+        (skin: 0, shape: Drum(r: 0.42, half: 0.08, round: 0.04), at: (0, 0, 0.08)),
+        (skin: 1, shape: Drum(r: 0.24, half: 0.1, round: 0.02), at: (0, 0, 0.14), join: Cut),
+        (bone: "a", skin: 2, shape: Egg((0.22, 0.2, 0.16))),
+        (bone: "b", skin: 2, shape: Egg((0.27, 0.2, 0.18))),
+        (bone: "c", skin: 2, shape: Egg((0.2, 0.18, 0.14))),
+    ],
+    clips: {
+        "idle": (seconds: 1.6, frames: 8, tracks: [
+            (bone: "a", of: Move, waves: [(amount: (0.05, 0, 0.06))]),
+            (bone: "b", of: Move, waves: [(amount: (0.07, 0, 0.05), phase: 0.33)]),
+            (bone: "c", of: Move, waves: [(amount: (0.09, 0, 0.08), phase: 0.66)]),
+            (bone: "b", of: Swell, waves: [(amount: (0.15, 0.15, 0.15))]),
+        ]),
+    },
+    views: 1,
+)

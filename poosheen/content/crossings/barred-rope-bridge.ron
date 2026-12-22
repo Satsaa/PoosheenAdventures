@@ -1,0 +1,10 @@
+(
+    name: "Barred rope bridge",
+    about: "Somebody did not want what is over there to come here.",
+    over: Void(2, 14),
+    weight: 1.5,
+    lay: [
+        Span("rope-bridge", (1, 1)),
+        Bar([("wind-grille", 2), ("bramble", 1), ("ear-stone", 1), ("heavy-stone", 1), ("phantom-wall", 1)]),
+    ],
+)

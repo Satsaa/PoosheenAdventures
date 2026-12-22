@@ -1,0 +1,16 @@
+(
+    name: "Statue",
+    about: "It looks toward something. Whoever follows its eyes is on the way.",
+    often: 0.05,
+    at: [("trees", 1.4), ("ledge", 0)],
+    landmark: true,
+    lay: [
+        "f.f",
+        ".s.",
+        "f.f",
+    ],
+    key: {
+        'f': Any([("flowers", 2), ("bush", 1)], 0.8),
+        's': Any([("statue", 1)]),
+    },
+)

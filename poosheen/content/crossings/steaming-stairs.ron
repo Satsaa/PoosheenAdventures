@@ -1,0 +1,8 @@
+(
+    name: "Steaming stairs",
+    about: "The ground breathes hot before them.",
+    over: Wall(1, 2),
+    only: ["hot"],
+    weight: 3,
+    lay: [Span("stairs", (1, 2)), Bar([("steam-vent", 1)])],
+)

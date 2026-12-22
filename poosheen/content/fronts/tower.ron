@@ -1,0 +1,7 @@
+(
+    about: "A keep that outlived its castle.",
+    of: ["tower"],
+    weight: 5,
+    build: House(shells: [("keep", 1)], wide: (5, 7), deep: (5, 6), floors: (3, 4), ruin: (0, 25)),
+    beside: [("torch", 1), ("brazier", 1)],
+)

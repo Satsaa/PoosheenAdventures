@@ -1,0 +1,19 @@
+(
+    name: "The river below",
+    about: "A river runs through the hill, and one goes along with it.",
+    tags: ["water"],
+    of: ["cave"],
+    why: [Passage, Secret],
+    weight: 1,
+    turns_on: Nothing,
+    steps: [
+        Split(way: "way", place: "bank", words: ["river"]),
+        Split(way: "way", place: "fall", words: ["river"]),
+    ],
+    beats: [
+        (word: "river", says: "the river crosses here"),
+    ],
+    parts: [],
+    grounds: [(Stream, 6), (Pool, 2)],
+    foes: [],
+)

@@ -1,6 +1,7 @@
 (
     name: "Iron bars",
     tags: ["metal"],
+    models: [("iron-bars", 1)],
     solid: true,
     mechanism: (does: [Opens]),
 )

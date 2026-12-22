@@ -1,0 +1,23 @@
+// A wall that is only pretence. It wavers.
+(
+    front: 0.5,
+    skins: [
+        (ramp: "petal-violet", glow: 0.4, sheer: 0.3),
+        (ramp: "light", glow: 0.8, bare: true, sheer: 0.4),
+    ],
+    bones: [
+        (name: "wall", at: (0, 0, 0)),
+        (name: "line", at: (0, 0, 0.48)),
+    ],
+    parts: [
+        (bone: "wall", skin: 0, shape: Box((0.48, 0.3, 0.48), 0.04), at: (0, 0, 0.48)),
+        (bone: "line", skin: 1, shape: Box((0.44, 0.02, 0.03), 0), at: (0, 0.32, 0)),
+    ],
+    clips: {
+        "idle": (seconds: 2.4, frames: 8, tracks: [
+            (bone: "wall", of: Swell, waves: [(amount: (0, 0.12, 0.05))]),
+            (bone: "line", of: Move, waves: [(amount: (0, 0, 0.36))]),
+        ]),
+    },
+    views: 1,
+)

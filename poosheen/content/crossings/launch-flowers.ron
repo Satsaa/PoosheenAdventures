@@ -1,0 +1,8 @@
+(
+    name: "Launch flowers",
+    about: "They throw you over, and their sisters throw you back.",
+    over: Water(2, 4),
+    at: [("cold", 0.3), ("dry", 0.7), ("trees", 1.5), ("shortcut", 1.5), ("start", 0.4)],
+    weight: 0.7,
+    lay: [Bank("launch-flower", true)],
+)

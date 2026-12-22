@@ -1,0 +1,8 @@
+(
+    name: "Snowed-in pines",
+    about: "Pines shoulder to shoulder, and ice where the way was.",
+    over: Neck,
+    only: ["cold"],
+    weight: 5,
+    lay: [Fill([("snow-pine", 4), ("snow-bush", 1)]), Bar([("ice-block", 2), ("frost-vent", 1), ("heavy-stone", 0.5)])],
+)

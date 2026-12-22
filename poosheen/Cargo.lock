@@ -1359,8 +1359,13 @@ dependencies = [
 name = "pa_inside"
 version = "0.1.0"
 dependencies = [
+ "libm",
+ "pa_art",
  "pa_content",
  "pa_core",
+ "pa_graph",
+ "pa_tiles",
+ "png",
 ]
 
 [[package]]
@@ -1386,6 +1391,14 @@ dependencies = [
  "pa_core",
  "png",
  "rayon",
+]
+
+[[package]]
+name = "pa_pact"
+version = "0.1.0"
+dependencies = [
+ "pa_content",
+ "pa_core",
 ]
 
 [[package]]
@@ -1418,7 +1431,10 @@ dependencies = [
  "pa_art",
  "pa_content",
  "pa_core",
+ "pa_land",
+ "pa_life",
  "pa_tiles",
+ "pa_world",
  "png",
  "pollster",
  "ron",
@@ -1452,8 +1468,15 @@ dependencies = [
 name = "pa_world"
 version = "0.1.0"
 dependencies = [
+ "libm",
  "pa_content",
  "pa_core",
+ "pa_graph",
+ "pa_inside",
+ "pa_land",
+ "pa_life",
+ "pa_pact",
+ "png",
 ]
 
 [[package]]

@@ -1,0 +1,16 @@
+(
+    name: "Picnic stones",
+    about: "Flat stones, a view, and crumbs.",
+    often: 0.05,
+    at: [("settled", 3), ("start", 2), ("sky", 0.4), ("cold", 0.1), ("dry", 0.1), ("ledge", 0)],
+    only: ["grass"],
+    lay: [
+        ".f.",
+        "b.b",
+        ".f.",
+    ],
+    key: {
+        'f': Any([("flowers", 1)]),
+        'b': Any([("bench", 1)]),
+    },
+)

@@ -1,0 +1,8 @@
+(
+    name: "Ear stone",
+    about: "Rolls aside for a tune it likes.",
+    tags: ["stone", "music"],
+    models: [("ear-stone", 1)],
+    solid: true,
+    gate: (needs: Can("chime")),
+)

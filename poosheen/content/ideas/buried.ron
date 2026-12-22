@@ -1,0 +1,20 @@
+(
+    name: "What the hill swallowed",
+    about: "A wall that nobody made for a cave stands in the dark.",
+    tags: [],
+    of: ["cave"],
+    why: [Secret, Quest, Progress],
+    weight: 0.8,
+    turns_on: Nothing,
+    steps: [
+        Split(way: "way", place: "mid", words: ["chamber"]),
+        Mark("end", ["buried"]),
+    ],
+    beats: [
+        (word: "chamber", says: "the first laid stones stick out of the ground here"),
+        (word: "buried", says: "what is left of a hall from before the hill"),
+    ],
+    parts: [],
+    grounds: [],
+    foes: [],
+)

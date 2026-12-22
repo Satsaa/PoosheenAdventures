@@ -1,0 +1,22 @@
+(
+    name: "Graveyard",
+    about: "A village lies here that is on no map any more.",
+    often: 0.03,
+    at: [("bog", 3), ("forest", 1.6), ("cold", 1.4), ("beach", 0), ("sky", 0), ("start", 0)],
+    landmark: true,
+    lay: [
+        "f.f.f.f",
+        ".......",
+        "g.g.g.g",
+        ".......",
+        "g.g.x.g",
+        ".......",
+        "....F..",
+    ],
+    key: {
+        'f': Any([("hedge", 1)]),
+        'g': Any([("gravestone", 1)], 0.85),
+        'x': Any([("dead-tree", 1), ("statue", 1)]),
+        'F': Foe,
+    },
+)

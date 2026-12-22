@@ -1,0 +1,19 @@
+(
+    name: "What is left of a ship",
+    about: "It came here in a storm. The captain walked home.",
+    often: 0.12,
+    only: ["sand", "shore"],
+    landmark: true,
+    lay: [
+        " d.dd. ",
+        "d....d.",
+        ".b.c..d",
+        "..d.k..",
+    ],
+    key: {
+        'd': Any([("driftwood", 1)]),
+        'b': Any([("barrel", 1)]),
+        'k': Any([("crate", 1), ("barrel", 1)]),
+        'c': Prize([("chest", 1)]),
+    },
+)

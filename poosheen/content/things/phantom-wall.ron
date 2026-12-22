@@ -1,0 +1,8 @@
+(
+    name: "Phantom wall",
+    about: "It is not there, but only who sees that gets through.",
+    tags: ["magic"],
+    models: [("phantom-wall", 1)],
+    solid: true,
+    gate: (needs: Can("reveal")),
+)

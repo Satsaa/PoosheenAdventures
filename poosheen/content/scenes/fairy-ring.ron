@@ -1,0 +1,18 @@
+(
+    name: "Ring of mushrooms",
+    about: "Do not step inside. Or do.",
+    often: 0.06,
+    at: [("cold", 0.2)],
+    only: ["trees"],
+    lay: [
+        " mmm ",
+        "m...m",
+        "m.g.m",
+        "m...m",
+        " mmm ",
+    ],
+    key: {
+        'm': Any([("mushroom", 1)]),
+        'g': Any([("glow-mushroom", 2), ("heart", 1)]),
+    },
+)

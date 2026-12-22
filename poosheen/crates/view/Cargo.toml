@@ -11,6 +11,9 @@ path = "src/main.rs"
 [dependencies]
 core_.workspace = true
 content.workspace = true
+land.workspace = true
+life.workspace = true
+world.workspace = true
 art.workspace = true
 tiles.workspace = true
 bytemuck.workspace = true

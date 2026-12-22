@@ -1,0 +1,576 @@
+//! Open ground as the plan sees it: which tiles hang together, what lies between, and what is still free.
+
+use content::{Ability, Content, Lay, Move, Ref};
+use core_::{Area, Cell, Dir8, Form, Point};
+use graph::moves::{Ground, Land as Moving, Stand, reach};
+use pact::Use;
+use std::collections::{BTreeMap, BTreeSet};
+
+pub const NONE: u32 = u32::MAX;
+
+/// The surface, or the islands above it.
+pub struct Field {
+    pub area: Area,
+    pub uses: Vec<Use>,
+    /// The zone of each tile of whole level ground, or [`NONE`].
+    pub zone: Vec<u32>,
+    /// Tiles to the nearest one that is not of the zone, up to 255.
+    pub room: Vec<u8>,
+    /// Open to the sky from below: nothing lies between its islands.
+    pub sky: bool,
+}
+
+/// Ground one can walk all over: what the plan calls a place.
+#[derive(Clone, Debug)]
+pub struct Zone {
+    pub field: usize,
+    pub level: i8,
+    pub tiles: Vec<Point>,
+    /// The tile with the most room around it.
+    pub heart: Point,
+}
+
+/// Straight over from one tile of ground to the next, with nothing but one sort of thing between.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Gap {
+    /// The last tiles of ground. For walls `a` is the lower one.
+    pub a: Point,
+    pub b: Point,
+    /// From `a` to `b`.
+    pub dir: Dir8,
+    pub over: Between,
+    pub len: u8,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Between {
+    /// So many tiers.
+    Wall(u8),
+    Water,
+    Void,
+    /// Level ground that is narrow here. `len` is how deep it is to be filled, from a to b.
+    Neck(u32),
+}
+
+/// A narrow place: rows of ground from side to side.
+#[derive(Clone, Debug)]
+pub struct Neck {
+    pub field: usize,
+    /// All tiles between the two sides, and the lane left through them, in order.
+    pub fill: Vec<Point>,
+    pub lane: Vec<Point>,
+}
+
+/// Wider gaps are for boats.
+const WIDEST: i32 = 14;
+/// A neck is no wider than this, and so many rows of it are taken.
+const NARROW: i32 = 9;
+pub const DEEP: i32 = 3;
+/// Less than this on one side of a neck is not worth a gate.
+const WORTH: usize = 260;
+
+fn whole(area: &Area, p: Point) -> Option<Cell> {
+    area.tile(p).and_then(core_::Tile::whole)
+}
+
+impl Field {
+    pub fn new(area: Area, sky: bool) -> Self {
+        let n = area.tiles.len();
+        let uses = (0..n)
+            .map(|i| match area.tiles[i].whole() {
+                Some(c) if c.form == Form::Floor => Use::Free,
+                _ => Use::Taken,
+            })
+            .collect();
+        Self {
+            area,
+            uses,
+            zone: vec![NONE; n],
+            room: vec![0; n],
+            sky,
+        }
+    }
+
+    pub fn use_at(&self, p: Point) -> Use {
+        if self.area.has(p) {
+            self.uses[self.area.index(p)]
+        } else {
+            Use::Taken
+        }
+    }
+
+    pub fn set(&mut self, p: Point, u: Use) {
+        if self.area.has(p) {
+            let i = self.area.index(p);
+            self.uses[i] = u;
+        }
+    }
+
+    pub fn zone_at(&self, p: Point) -> u32 {
+        if self.area.has(p) {
+            self.zone[self.area.index(p)]
+        } else {
+            NONE
+        }
+    }
+
+    pub fn room_at(&self, p: Point) -> u8 {
+        if self.area.has(p) {
+            self.room[self.area.index(p)]
+        } else {
+            0
+        }
+    }
+
+    pub fn level(&self, p: Point) -> i8 {
+        self.area.tile(p).map_or(0, |t| t.cells[2].level)
+    }
+
+    fn floor(&self, p: Point) -> Option<i8> {
+        whole(&self.area, p)
+            .filter(|c| c.form == Form::Floor)
+            .map(|c| c.level)
+    }
+
+    /// Words of a tile: tags of its biome and ground, and how it lies.
+    pub fn words(&self, content: &Content, p: Point) -> Vec<String> {
+        let mut out = Vec::new();
+        let Some(t) = self.area.tile(p) else {
+            return out;
+        };
+        let i = self.area.index(p);
+        let mut tags = |t: &[content::Tag]| out.extend(t.iter().map(|t| t.0.clone()));
+        if let Some(r) = self.area.owner.get(i).and_then(|o| {
+            let r = o.iter().find(|r| **r != u16::MAX)?;
+            self.area.regions.get(usize::from(*r))
+        }) {
+            tags(&content.biomes[Ref::new(r.biome)].tags);
+        }
+        tags(&content.materials[Ref::new(t.cells[2].material)].tags);
+        if t.cells[2].level >= 4 {
+            out.push("high".into());
+        }
+        if self.sky {
+            out.push("sky".into());
+        }
+        out.sort_unstable();
+        out.dedup();
+        out
+    }
+
+    pub fn region(&self, p: Point) -> Option<u16> {
+        let i = self.area.has(p).then(|| self.area.index(p))?;
+        let part = *self.area.owner.get(i)?.iter().find(|o| **o != u16::MAX)?;
+        Some(self.area.regions[usize::from(part)].parent.unwrap_or(part))
+    }
+}
+
+fn flood(
+    from: Point,
+    seen: &mut [bool],
+    area: &Area,
+    open: impl Fn(Point) -> bool,
+    mut take: impl FnMut(Point),
+) -> usize {
+    let mut stack = vec![from];
+    seen[area.index(from)] = true;
+    let mut n = 0;
+    while let Some(p) = stack.pop() {
+        n += 1;
+        take(p);
+        for d in Dir8::CARDINAL {
+            let q = p.step(d);
+            if area.has(q) && !seen[area.index(q)] && open(q) {
+                seen[area.index(q)] = true;
+                stack.push(q);
+            }
+        }
+    }
+    n
+}
+
+/// Cuts the ground of a field into zones, at walls and at necks worth a gate.
+pub fn zones(f: &mut Field, field: usize, all: &mut Vec<Zone>, necks: &mut Vec<Neck>) {
+    let first = necks.len();
+    let mut taken = vec![false; f.area.tiles.len()];
+    for neck in find_necks(f, field) {
+        // It must part one large piece of ground from another, given the necks taken so far.
+        for p in &neck.fill {
+            taken[f.area.index(*p)] = true;
+        }
+        let level = f.level(neck.fill[0]);
+        let ends = ends(&neck);
+        let open = |p: Point| f.floor(p) == Some(level) && !taken[f.area.index(p)];
+        let mut seen = vec![false; taken.len()];
+        let good = ends.iter().all(|p| f.area.has(*p) && open(*p)) && {
+            let mut met = false;
+            let n = flood(ends[0], &mut seen, &f.area, open, |p| met |= p == ends[1]);
+            !met && n >= WORTH && flood(ends[1], &mut seen, &f.area, open, |_| ()) >= WORTH
+        };
+        if good {
+            necks.push(neck);
+        } else {
+            for p in &neck.fill {
+                taken[f.area.index(*p)] = false;
+            }
+        }
+    }
+    let mut seen = vec![false; taken.len()];
+    for i in 0..taken.len() {
+        let p = Point::new(i as i32 % f.area.w, i as i32 / f.area.w);
+        let Some(level) = f.floor(p).filter(|_| !seen[i] && !taken[i]) else {
+            continue;
+        };
+        let me = all.len() as u32;
+        let mut tiles = Vec::new();
+        let open = |q: Point| f.floor(q) == Some(level) && !taken[f.area.index(q)];
+        flood(p, &mut seen, &f.area, open, |q| tiles.push(q));
+        tiles.sort_unstable_by_key(|p| (p.y, p.x));
+        for q in &tiles {
+            f.zone[f.area.index(*q)] = me;
+        }
+        all.push(Zone {
+            field,
+            level,
+            tiles,
+            heart: p,
+        });
+    }
+    rooms(f);
+    for z in all.iter_mut().filter(|z| z.field == field) {
+        z.heart = z
+            .tiles
+            .iter()
+            .copied()
+            .max_by_key(|p| (f.room[f.area.index(*p)], -p.y, -p.x))
+            .unwrap_or(z.heart);
+    }
+    for n in &necks[first..] {
+        for p in &n.fill {
+            f.set(*p, Use::Taken);
+        }
+    }
+}
+
+/// The tiles just before and behind a neck's lane.
+pub fn ends(n: &Neck) -> [Point; 2] {
+    let (a, b) = (n.lane[0], n.lane[n.lane.len() - 1]);
+    let d = Point::new((b.x - a.x).signum(), (b.y - a.y).signum());
+    [
+        Point::new(a.x - d.x, a.y - d.y),
+        Point::new(b.x + d.x, b.y + d.y),
+    ]
+}
+
+fn rooms(f: &mut Field) {
+    let (w, h) = (f.area.w, f.area.h);
+    let same = |f: &Field, p: Point, q: Point| {
+        f.area.has(q) && f.zone[f.area.index(q)] == f.zone[f.area.index(p)]
+    };
+    let step = |f: &mut Field, p: Point, around: [(i32, i32); 4]| {
+        let i = f.area.index(p);
+        if f.zone[i] == NONE {
+            return;
+        }
+        let near = around
+            .iter()
+            .map(|(dx, dy)| Point::new(p.x + dx, p.y + dy))
+            .map(|q| if same(f, p, q) { f.room[f.area.index(q)] } else { 0 })
+            .min()
+            .unwrap_or(0)
+            .saturating_add(1);
+        f.room[i] = if f.room[i] == 0 { near } else { f.room[i].min(near) };
+    };
+    for y in 0..h {
+        for x in 0..w {
+            step(f, Point::new(x, y), [(-1, 0), (-1, -1), (0, -1), (1, -1)]);
+        }
+    }
+    for y in (0..h).rev() {
+        for x in (0..w).rev() {
+            step(f, Point::new(x, y), [(1, 0), (1, 1), (0, 1), (-1, 1)]);
+        }
+    }
+}
+
+/// Narrow places, the narrowest first. Whether they part anything is not looked at here.
+fn find_necks(f: &Field, field: usize) -> Vec<Neck> {
+    let a = &f.area;
+    let mut found: Vec<(i32, i32, i32, Neck)> = Vec::new();
+    for across in [Dir8::E, Dir8::S] {
+        let (lines, long) = if across == Dir8::E { (a.h, a.w) } else { (a.w, a.h) };
+        let at = |line: i32, i: i32| {
+            if across == Dir8::E { Point::new(i, line) } else { Point::new(line, i) }
+        };
+        // Runs of ground in each line: from, to, level.
+        let runs: Vec<Vec<(i32, i32, i8)>> = (0..lines)
+            .map(|line| {
+                let mut out: Vec<(i32, i32, i8)> = Vec::new();
+                for i in 0..long {
+                    if let Some(l) = f.floor(at(line, i)) {
+                        match out.last_mut() {
+                            Some(r) if r.1 == i - 1 && r.2 == l => r.1 = i,
+                            _ => out.push((i, i, l)),
+                        }
+                    }
+                }
+                out
+            })
+            .collect();
+        for line in 0..lines - DEEP {
+            'run: for r in &runs[line as usize] {
+                if r.1 - r.0 + 1 > NARROW || r.1 - r.0 < 2 {
+                    continue;
+                }
+                let mut rows = vec![*r];
+                let (mut lo, mut hi) = (r.0, r.1);
+                for k in 1..DEEP {
+                    // The one run that goes on from it. Where there are two the ground forks.
+                    let next: Vec<_> = runs[(line + k) as usize]
+                        .iter()
+                        .filter(|n| n.2 == r.2 && n.0 <= hi && n.1 >= lo)
+                        .collect();
+                    let [n] = next[..] else { continue 'run };
+                    if n.1 - n.0 + 1 > NARROW + 2 {
+                        continue 'run;
+                    }
+                    rows.push(*n);
+                    (lo, hi) = (lo.max(n.0), hi.min(n.1));
+                }
+                if hi - lo < 2 {
+                    continue;
+                }
+                let mid = i32::midpoint(lo, hi);
+                let cells = |(k, r): (usize, &(i32, i32, i8))| {
+                    let line = line + k as i32;
+                    (r.0..=r.1).map(move |i| at(line, i)).collect::<Vec<_>>()
+                };
+                let neck = Neck {
+                    field,
+                    fill: rows.iter().enumerate().flat_map(cells).collect(),
+                    lane: (0..DEEP).map(|k| at(line + k, mid)).collect(),
+                };
+                let wide: i32 = rows.iter().map(|r| r.1 - r.0 + 1).sum();
+                found.push((wide, line, mid, neck));
+            }
+        }
+    }
+    found.sort_by_key(|n| (n.0, n.1, n.2));
+    // One for each narrow place, or a long narrow strip would be tried tile by tile.
+    let mut out: Vec<Neck> = Vec::new();
+    for (.., n) in found {
+        let p = n.lane[1];
+        let near = |o: &Neck| (o.lane[1].x - p.x).abs().max((o.lane[1].y - p.y).abs()) < 14;
+        if !out.iter().any(near) {
+            out.push(n);
+        }
+    }
+    out
+}
+
+/// All straight ways over something, by the pair of zones they join. A pair may be one zone twice.
+pub fn gaps(f: &Field) -> BTreeMap<(u32, u32), Vec<Gap>> {
+    let a = &f.area;
+    let mut out: BTreeMap<(u32, u32), Vec<Gap>> = BTreeMap::new();
+    for dir in [Dir8::E, Dir8::S] {
+        let (lines, long) = if dir == Dir8::E { (a.h, a.w) } else { (a.w, a.h) };
+        for line in 0..lines {
+            let at = |i: i32| if dir == Dir8::E { Point::new(i, line) } else { Point::new(line, i) };
+            let mut last: Option<i32> = None;
+            for i in 0..long {
+                if f.zone[a.index(at(i))] == NONE {
+                    continue;
+                }
+                if let Some(j) = last.filter(|j| *j + 1 < i && i - *j - 1 <= WIDEST) {
+                    let (a, b) = (at(j), at(i));
+                    let between: Vec<Cell> = (j + 1..i).map_while(|k| whole(&f.area, at(k))).collect();
+                    if between.len() as i32 == i - j - 1
+                        && let Some(g) = gap(f, a, b, dir, &between)
+                    {
+                        let (z, y) = (f.zone_at(g.a), f.zone_at(g.b));
+                        out.entry((z.min(y), z.max(y))).or_default().push(g);
+                    }
+                }
+                last = Some(i);
+            }
+        }
+    }
+    out
+}
+
+fn gap(f: &Field, a: Point, b: Point, dir: Dir8, between: &[Cell]) -> Option<Gap> {
+    let (la, lb) = (f.level(a), f.level(b));
+    let len = between.len() as u8;
+    if la == lb {
+        let over = match between[0].form {
+            Form::Liquid { .. } => Between::Water,
+            Form::Void => Between::Void,
+            _ => return None,
+        };
+        let same = |c: &Cell| match c.form {
+            Form::Liquid { .. } => over == Between::Water && c.level == la,
+            Form::Void => over == Between::Void,
+            _ => false,
+        };
+        return between.iter().all(same).then_some(Gap { a, b, dir, over, len });
+    }
+    let (a, b, dir) = if la < lb { (a, b, dir) } else { (b, a, dir.opposite()) };
+    let tiers = la.abs_diff(lb);
+    let face = dir.opposite();
+    let deep = f.area.wall_depth(face) * tiers;
+    let walls = between
+        .iter()
+        .all(|c| matches!(c.form, Form::Wall { face: g, .. } if g == face));
+    (walls && len == deep).then_some(Gap {
+        a,
+        b,
+        dir,
+        over: Between::Wall(tiers),
+        len,
+    })
+}
+
+/// Abilities that move the player anywhere, without anything that has to stand there.
+pub fn free_moves(content: &Content) -> Vec<(Ref<Ability>, &Move)> {
+    content
+        .abilities
+        .iter()
+        .flat_map(|(r, _, a)| a.moves.iter().map(move |m| (r, &content.moves[*m])))
+        .filter(|(_, m)| m.from.is_empty() && m.to.is_empty())
+        .collect()
+}
+
+/// Where the land lets one go with nothing but an ability: from, to.
+pub fn leaks(f: &Field, content: &Content) -> BTreeSet<(u32, u32, Ref<Ability>)> {
+    let moves = free_moves(content);
+    let ground = Moving::new(&f.area, content);
+    let w = f.area.w;
+    let found = land::par::gather(f.area.tiles.len(), |i, out| {
+        let z = f.zone[i];
+        // Far from any edge every way leads to where one is.
+        if z == NONE || f.room[i] > 1 {
+            return;
+        }
+        let p = Point::new(i as i32 % w, i as i32 / w);
+        let from = Stand::on(p, f.level(p));
+        for (a, m) in &moves {
+            if m.reach == content::Reach::Swim {
+                continue;
+            }
+            for l in reach(&ground, m, from) {
+                let to = f.zone_at(l.at);
+                if to != NONE && to != z {
+                    out.push((z, to, *a));
+                }
+            }
+        }
+    });
+    let mut out: BTreeSet<_> = found.into_iter().collect();
+    for (a, _) in moves.iter().filter(|m| m.1.reach == content::Reach::Swim) {
+        for (_, shores) in waters(&f.area, content) {
+            let banks: BTreeSet<(u32, i8, i8)> = shores
+                .iter()
+                .map(|(p, l)| (f.zone_at(*p), f.level(*p), *l))
+                .filter(|z| z.0 != NONE)
+                .collect();
+            for (z, lz, water) in &banks {
+                for (y, ly, _) in &banks {
+                    if z != y && lz == water && ly <= water {
+                        out.insert((*z, *y, *a));
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Each water one can swim all over: a tile of it, and the ground around it with the water's level.
+pub fn waters(area: &Area, content: &Content) -> Vec<(Point, Vec<(Point, i8)>)> {
+    let swim = Moving::new(&Area::new("", area.kind, 0, 0), content).swims();
+    let wet = |p: Point| {
+        whole(area, p).filter(|c| matches!(c.form, Form::Liquid { .. }) && swim[usize::from(c.material)])
+    };
+    let mut seen = vec![false; area.tiles.len()];
+    let mut out = Vec::new();
+    for i in 0..area.tiles.len() {
+        let p = Point::new(i as i32 % area.w, i as i32 / area.w);
+        let Some(c) = wet(p).filter(|_| !seen[i]) else {
+            continue;
+        };
+        let mut shores = Vec::new();
+        let same = |q: Point| wet(q).is_some_and(|d| d.level == c.level);
+        flood(p, &mut seen, area, same, |q| {
+            // Two tiles on, as banks may be cut by diagonals.
+            for d in Dir8::ALL {
+                let near = q.step(d);
+                for s in [near, near.step(d)] {
+                    if whole(area, s).is_some_and(|c| c.form == Form::Floor) {
+                        shores.push((s, c.level));
+                        break;
+                    }
+                }
+            }
+        });
+        shores.sort_unstable_by_key(|s| (s.0.y, s.0.x));
+        shores.dedup();
+        out.push((p, shores));
+    }
+    out
+}
+
+trait Swims {
+    fn swims(&self) -> Vec<bool>;
+}
+impl Swims for Moving<'_> {
+    /// By material.
+    fn swims(&self) -> Vec<bool> {
+        let of = |m| {
+            self.swimmable(Cell {
+                form: Form::Liquid { depth: 1 },
+                level: 0,
+                material: m,
+            })
+        };
+        (0..self.content.materials.len() as u16).map(of).collect()
+    }
+}
+
+/// What a crossing asks of the player, if anything: from what it is made of.
+pub fn asks(content: &Content, lay: &[Lay], bar: Option<Ref<content::Thing>>) -> Vec<Ref<Ability>> {
+    let mut out = Vec::new();
+    let gate = |t: Ref<content::Thing>, out: &mut Vec<_>| {
+        if let Some(g) = &content.things[t].gate {
+            can(&g.needs, out);
+        }
+    };
+    if let Some(b) = bar {
+        gate(b, &mut out);
+    }
+    for l in lay {
+        match l {
+            Lay::Ends(t, _) => gate(*t, &mut out),
+            Lay::Bank(t, _) => {
+                let tags = &content.things[*t].tags;
+                let hold = |m: &Ref<Move>| {
+                    let to = &content.moves[*m].to;
+                    to.iter().any(|w| tags.iter().any(|t| t.0 == w.0))
+                };
+                let who = content.abilities.iter().find(|(_, _, a)| a.moves.iter().any(hold));
+                out.extend(who.map(|w| w.0));
+            }
+            _ => {}
+        }
+    }
+    out.sort_unstable();
+    out.dedup();
+    out
+}
+
+fn can(n: &content::Need, out: &mut Vec<Ref<Ability>>) {
+    match n {
+        content::Need::Can(a) => out.push(*a),
+        content::Need::All(of) => of.iter().for_each(|n| can(n, out)),
+        _ => {}
+    }
+}

@@ -1,0 +1,8 @@
+(
+    name: "Frozen stairs",
+    about: "Ice has grown over the way up.",
+    over: Wall(1, 2),
+    only: ["cold"],
+    weight: 3,
+    lay: [Span("stairs", (1, 2)), Bar([("ice-block", 1.5), ("frost-vent", 1)])],
+)

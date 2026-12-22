@@ -1,0 +1,7 @@
+(
+    name: "Stairs up",
+    tags: ["stairs-up", "stone"],
+    models: [("stairs-up", 1)],
+    stands: Wall,
+    light: (color: 0xffa850, reach: 3, height: 0.7, power: 0.7, flicker: 0.3),
+)

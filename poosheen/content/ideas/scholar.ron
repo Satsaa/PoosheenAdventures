@@ -1,0 +1,25 @@
+(
+    name: "A scholar",
+    about: "Books on the stairs.",
+    tags: [],
+    of: ["house"],
+    why: [Home, Quest],
+    weight: 0.6,
+    turns_on: Nothing,
+    steps: [
+        Cut("way"),
+        Mark("in", ["living"]),
+        Mark("end", ["study"]),
+        Join(from: "in", to: "end"),
+        Add("bed", ["sleep"]),
+        Join(from: "end", to: "bed"),
+    ],
+    beats: [
+        (word: "living", says: "for guests, who are rare"),
+        (word: "study", says: "where the work is"),
+        (word: "sleep", says: "an afterthought"),
+    ],
+    parts: [],
+    grounds: [],
+    foes: [],
+)

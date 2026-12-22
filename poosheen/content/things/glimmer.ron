@@ -1,0 +1,8 @@
+(
+    name: "Glimmering pond",
+    about: "Shallow, and full of light from another place.",
+    tags: ["water", "magic"],
+    models: [("glimmer", 1)],
+    stands: Liquid,
+    light: (color: 0x90e8e0, reach: 3.2, height: 0.3, power: 0.9),
+)

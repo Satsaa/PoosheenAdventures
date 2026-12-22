@@ -5,6 +5,6 @@ pub mod area;
 pub mod geom;
 pub mod rng;
 
-pub use area::{Area, AreaKind, Building, Cell, Form, Link, Placed, Tile, World};
+pub use area::{Area, AreaKind, Building, Cell, Form, Grown, Link, Placed, Tile, World};
 pub use geom::{Dir8, Point, Tri};
 pub use rng::Rng;

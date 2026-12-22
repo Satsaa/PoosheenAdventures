@@ -1,0 +1,13 @@
+(
+    name: "Blocked stairs",
+    about: "Stairs, and something at their foot that not everybody gets past.",
+    over: Wall(1, 2),
+    weight: 2,
+    lay: [
+        Span("stairs", (1, 2)),
+        Bar([
+            ("bramble", 1), ("cracked-rock", 1.2), ("heavy-stone", 1), ("peg", 0.8), ("soft-soil", 0.5),
+            ("ear-stone", 0.8), ("wind-grille", 0.4), ("phantom-wall", 0.4),
+        ]),
+    ],
+)

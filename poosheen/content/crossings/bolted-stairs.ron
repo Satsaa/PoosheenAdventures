@@ -1,0 +1,8 @@
+(
+    name: "Bolted stairs",
+    about: "Opened from above, and open ever after.",
+    over: Wall(1, 2),
+    only: ["shortcut"],
+    weight: 3,
+    lay: [Span("stairs", (1, 1)), Bar([("bolted-gate", 1)])],
+)

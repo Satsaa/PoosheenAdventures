@@ -1,0 +1,24 @@
+// A root that came through the roof. Its ends feel about.
+(
+    front: 0.55,
+    skins: [
+        (ramp: "bark", grain: Some(Wood(0.06))),
+        (ramp: "moss"),
+    ],
+    bones: [
+        (name: "tip", at: (0, 0, 0.7)),
+    ],
+    parts: [
+        (skin: 0, shape: Limb(to: (0.1, 0.05, -1.0), from_r: 0.1, to_r: 0.16), at: (-0.05, -0.1, 1.05)),
+        (skin: 0, shape: Limb(to: (0.3, 0.2, -0.32), from_r: 0.09, to_r: 0.04), at: (0.02, -0.04, 0.36), join: Soft(0.05)),
+        (skin: 0, shape: Limb(to: (-0.32, 0.2, -0.3), from_r: 0.09, to_r: 0.04), at: (0.02, -0.04, 0.34), join: Soft(0.05)),
+        (bone: "tip", skin: 0, shape: Limb(to: (0.2, 0.02, -0.12), from_r: 0.04, to_r: 0.015)),
+        (bone: "tip", skin: 1, shape: Egg((0.06, 0.04, 0.04)), at: (0.16, 0.03, -0.08)),
+    ],
+    clips: {
+        "idle": (seconds: 2.4, frames: 8, tracks: [
+            (bone: "tip", of: Turn, waves: [(amount: (0, 14, 0))]),
+        ]),
+    },
+    views: 1,
+)

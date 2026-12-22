@@ -1,10 +1,10 @@
 use content::Content;
 use core_::Point;
 use pa_view::app;
-use pa_view::demo::{self, Demo};
+use pa_view::demo;
 use pa_view::desktop::Desktop;
 use pa_view::offscreen::{Offscreen, save};
-use pa_view::{Maker, Settings, Viewer, ZOOMS, Zoom};
+use pa_view::{Maker, Settings, Viewer, Worlds, ZOOMS, Zoom};
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
@@ -15,6 +15,7 @@ view shot [choices] out.png   write a picture
 view bench [choices]          measure
 
   --seed N          world
+  --world WxH       tiles of the land
   --area N          0 is the surface
   --at X,Y          tile in the middle
   --zoom N          2 enlarges twice; 0 is the map at a pixel per tile, -1 at two tiles, -2 at four
@@ -36,6 +37,7 @@ struct Choices {
     at: Option<Point>,
     size: (u32, u32),
     seconds: f64,
+    world: Option<(i32, i32)>,
     out: Option<String>,
     things: usize,
     lamps: usize,
@@ -62,6 +64,7 @@ fn read(args: &[String]) -> Result<Choices, String> {
         at: None,
         size: (960, 540),
         seconds: 3.0,
+        world: None,
         out: None,
         things: 2000,
         lamps: 200,
@@ -92,6 +95,7 @@ fn read(args: &[String]) -> Result<Choices, String> {
             }
             "--hour" => s.hour = number(a, next()?)?,
             "--size" => c.size = pair(a, next()?, 'x')?,
+            "--world" => c.world = Some(pair(a, next()?, 'x')?),
             "--px" => s.density = number(a, next()?)?,
             "--seconds" => c.seconds = number(a, next()?)?,
             "--mood" => s.events.push(next()?.clone()),
@@ -139,10 +143,11 @@ fn viewer(c: &Choices, content: Arc<Content>, maker: Arc<dyn Maker>) -> Result<V
 fn shot(c: &Choices) -> Result<(), String> {
     let out = c.out.as_deref().ok_or("where to? Name a .png file")?;
     let content = content()?;
-    let maker = Arc::new(Demo {
-        content: content.clone(),
-    });
-    let mut v = viewer(c, content, maker)?;
+    let mut maker = Worlds::new(content.clone());
+    if let Some((w, h)) = c.world {
+        maker.settings.land = land::Settings::sized(w, h);
+    }
+    let mut v = viewer(c, content, Arc::new(maker))?;
     let mut off = Offscreen::new()?;
     let canvas = off.canvas(c.size.0, c.size.1);
     let took = v
@@ -260,9 +265,7 @@ fn bench(mut c: Choices) -> Result<(), String> {
 
 fn window() -> Result<(), String> {
     let content = content()?;
-    let maker = Arc::new(Demo {
-        content: content.clone(),
-    });
+    let maker = Arc::new(Worlds::new(content.clone()));
     let (host, settings) = Desktop::new(maker.clone());
     app::run(host, Viewer::new(content, maker, settings))
 }

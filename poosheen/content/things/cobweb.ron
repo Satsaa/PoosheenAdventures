@@ -1,0 +1,5 @@
+(
+    name: "Cobweb",
+    tags: ["ruin", "cave"],
+    models: [("cobweb", 1)],
+)

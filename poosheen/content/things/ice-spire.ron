@@ -1,0 +1,7 @@
+(
+    name: "Ice spire",
+    tags: ["cave", "ice", "cold", "glow"],
+    models: [("ice-spire", 1)],
+    solid: true,
+    light: (color: 0x9cdcf4, reach: 2.4, height: 0.5, power: 0.6),
+)

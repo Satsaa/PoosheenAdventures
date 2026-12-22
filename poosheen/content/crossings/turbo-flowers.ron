@@ -1,0 +1,8 @@
+(
+    name: "Turbo flowers",
+    about: "For water nobody would build over.",
+    over: Water(6, 9),
+    at: [("cold", 0.3), ("start", 0.2)],
+    weight: 1,
+    lay: [Bank("turbo-flower", true)],
+)

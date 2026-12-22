@@ -1,0 +1,8 @@
+(
+    name: "Wind grille",
+    about: "Blows away whoever is light.",
+    tags: ["wind"],
+    models: [("wind-grille", 1)],
+    solid: true,
+    gate: (needs: Can("heavy-body")),
+)

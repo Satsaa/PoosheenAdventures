@@ -1,0 +1,7 @@
+(
+    name: "Glow mushroom",
+    tags: ["cave", "plant", "glow"],
+    models: [("glow-mushroom", 1)],
+    solid: true,
+    light: (color: 0x7fe0b0, reach: 2.8, height: 0.4, power: 0.8),
+)

@@ -29,3 +29,8 @@ use content::{Content, Ref};
 pub fn grow(plan: Ref<Plan>, c: &Circumstances, seed: u64, content: &Content) -> Creature {
     Species::new(plan, c, seed, content).member(0, content)
 }
+
+/// The creature the map speaks of.
+pub fn creature(g: &core_::Grown, content: &Content) -> Option<Creature> {
+    Some(Species::of(g, content)?.member(g.member, content))
+}

@@ -1,0 +1,8 @@
+(
+    about: "What the sea brings.",
+    at: [("shore", 1.6), ("dry", 0.2)],
+    only: ["sand"],
+    thick: 0.004,
+    near: [(Water, 12)],
+    of: [("shell", 5), ("driftwood", 1.5), ("rock", 0.5)],
+)

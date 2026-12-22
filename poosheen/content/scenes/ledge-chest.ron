@@ -1,0 +1,14 @@
+(
+    name: "Left on a ledge",
+    about: "One sees it from below long before one gets here.",
+    often: 0.6,
+    at: [("start", 0.1)],
+    only: ["ledge"],
+    lay: [
+        ".c.",
+        "...",
+    ],
+    key: {
+        'c': Prize([("chest", 1)]),
+    },
+)

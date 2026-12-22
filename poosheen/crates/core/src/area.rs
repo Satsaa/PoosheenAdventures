@@ -64,7 +64,8 @@ pub enum AreaKind {
 /// A thing put in an area: a chest, a tree, an enemy, a door, a bridge, a person.
 #[derive(Clone, PartialEq, Debug)]
 pub struct Placed {
-    /// Index into the content's things.
+    /// Index into the content's things. Behind them come the content's spans, then the world's [`Grown`]: see
+    /// `Content::grown`.
     pub thing: u16,
     /// North-west tile of its footprint. For a span that runs diagonally: the tile whose north-west
     /// corner is where its left side begins, seen along `facing`.
@@ -140,6 +141,8 @@ pub struct Area {
     pub flow: Vec<Option<Dir8>>,
     /// Light where no lamp and no sky reaches, 0 to 1. `None` under open sky, where the hour decides.
     pub dim: Option<f32>,
+    /// By tile, a factor on `dim` for rooms darker than the rest. Empty when all are alike.
+    pub shade: Vec<f32>,
 }
 
 #[derive(Clone, Debug)]
@@ -166,6 +169,7 @@ impl Area {
             regions: Vec::new(),
             flow: Vec::new(),
             dim: None,
+            shade: Vec::new(),
         }
     }
 
@@ -222,6 +226,24 @@ impl Area {
     }
 }
 
+/// A creature as the design it is grown from: the builder of creatures makes the same one from this, anywhere and as
+/// often as wanted. Numbers are those of the content, as in the builder's own species.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Grown {
+    pub seed: u64,
+    /// Which one of its kind.
+    pub member: u64,
+    pub plan: u16,
+    pub way: u16,
+    pub breed: Option<u16>,
+    pub variant: Option<u16>,
+    pub showdown: Option<u16>,
+    pub rank: u8,
+    pub threat: f32,
+    /// The words its design has gathered, each as its key.
+    pub words: Vec<u64>,
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct World {
     pub seed: u64,
@@ -229,4 +251,5 @@ pub struct World {
     pub areas: Vec<Area>,
     pub links: Vec<Link>,
     pub start: Point,
+    pub grown: Vec<Grown>,
 }

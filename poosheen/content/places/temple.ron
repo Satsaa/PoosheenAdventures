@@ -1,0 +1,13 @@
+(
+    name: "Temple",
+    about: "Built to be walked through in awe, in the right order.",
+    tags: ["dungeon", "temple", "holy", "halls"],
+    build: Halls,
+    cells: ((7, 9), (6, 9)),
+    symmetric: 0.95,
+    grows: 6,
+    rest: 4,
+    rules: [("hurdle", 0.7), ("loop", 1.6), ("secret", 1), ("reward", 1), ("view", 0.6), ("puzzle", 1.8), ("dungeon", 0.7)],
+    shortcuts: 0.4,
+    found: [("key", 1.6), ("end", 0.6), ("forest", 1.5)],
+)

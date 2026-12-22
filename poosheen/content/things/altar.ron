@@ -1,0 +1,7 @@
+(
+    name: "Altar",
+    tags: ["furniture", "holy"],
+    models: [("altar", 1)],
+    solid: true,
+    light: (color: 0xc8a8f0, reach: 3.5, height: 0.9, flicker: 0.2),
+)

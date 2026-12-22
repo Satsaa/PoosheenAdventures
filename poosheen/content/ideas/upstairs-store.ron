@@ -1,0 +1,25 @@
+(
+    name: "A shop below, a home above",
+    about: "The bed is right over the counter.",
+    tags: [],
+    of: ["shop"],
+    why: [Trade, Home],
+    weight: 1,
+    turns_on: Nothing,
+    steps: [
+        Cut("way"),
+        Mark("in", ["shop"]),
+        Add("stock", ["store"]),
+        Join(from: "in", to: "stock"),
+        Mark("end", ["sleep", "above"]),
+        Join(from: "in", to: "end"),
+    ],
+    beats: [
+        (word: "shop", says: "what is for sale"),
+        (word: "sleep", says: "the keeper sleeps above the shop"),
+        (word: "store", says: "what will be for sale tomorrow"),
+    ],
+    parts: [],
+    grounds: [],
+    foes: [],
+)

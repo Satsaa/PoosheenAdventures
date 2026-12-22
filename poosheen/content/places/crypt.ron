@@ -1,0 +1,13 @@
+(
+    name: "Crypt",
+    about: "Where those lie who had a name once.",
+    tags: ["dungeon", "crypt", "grave", "deep", "halls"],
+    build: Halls,
+    cells: ((6, 8), (6, 7)),
+    symmetric: 0.8,
+    grows: 5,
+    rest: 3.5,
+    rules: [("hurdle", 0.7), ("loop", 1.6), ("secret", 1.8), ("reward", 1), ("view", 0.6), ("puzzle", 1.2), ("dungeon", 0.8)],
+    shortcuts: 0.4,
+    found: [("key", 0.9), ("secret", 0.5), ("bog", 2), ("end", 0.3)],
+)

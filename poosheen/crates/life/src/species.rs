@@ -148,6 +148,51 @@ impl Species {
         }
     }
 
+    /// As plain numbers, for the map. [`Species::of`] is the way back.
+    pub fn grown(&self, member: u64) -> core_::Grown {
+        core_::Grown {
+            seed: self.seed,
+            member,
+            plan: self.plan.index,
+            way: self.way.index,
+            breed: self.breed.map(|r| r.index),
+            variant: self.variant.map(|r| r.index),
+            showdown: self.showdown.map(|r| r.index),
+            rank: self.rank as u8,
+            threat: self.threat,
+            words: self.words.keys().to_vec(),
+        }
+    }
+
+    /// None for numbers that this content does not have.
+    pub fn of(g: &core_::Grown, content: &Content) -> Option<Self> {
+        fn known<T>(i: u16, of: &content::Set<T>) -> Option<Ref<T>> {
+            (usize::from(i) < of.len()).then(|| Ref::new(i))
+        }
+        fn maybe<T>(i: Option<u16>, of: &content::Set<T>) -> Option<Option<Ref<T>>> {
+            i.map_or(Some(None), |i| known(i, of).map(Some))
+        }
+        const RANKS: [Role; 6] = [
+            Role::Hero,
+            Role::Folk,
+            Role::Critter,
+            Role::Enemy,
+            Role::Miniboss,
+            Role::Boss,
+        ];
+        Some(Self {
+            seed: g.seed,
+            plan: known(g.plan, &content.plans)?,
+            way: known(g.way, &content.ways)?,
+            breed: maybe(g.breed, &content.breeds)?,
+            variant: maybe(g.variant, &content.variants)?,
+            showdown: maybe(g.showdown, &content.showdowns)?,
+            rank: *RANKS.get(usize::from(g.rank))?,
+            threat: g.threat,
+            words: Words::of(g.words.clone()),
+        })
+    }
+
     /// One of them. The same number is the same creature.
     pub fn member(&self, member: u64, content: &Content) -> Creature {
         grow::grow(self, member, content)

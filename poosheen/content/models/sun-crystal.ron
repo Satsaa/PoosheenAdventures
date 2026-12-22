@@ -1,0 +1,27 @@
+// A crystal in a stone cup that waits for light.
+(
+    front: 0.5,
+    skins: [
+        (ramp: "stone", grain: Some(Rock(0.2))),
+        (ramp: "crystal", glow: 0.5, shine: 0.9, polish: 0.7),
+        (ramp: "light", glow: 1, bare: true),
+    ],
+    bones: [
+        (name: "gem", at: (0, 0, 0.5)),
+        (name: "glint", at: (0.1, 0.18, 0.62), swell: (-1, -1, -1)),
+    ],
+    parts: [
+        (skin: 0, shape: Cone(base: 0.3, tip: 0.2, height: 0.22), at: (0, 0, 0)),
+        (bone: "gem", skin: 1, shape: Cone(base: 0.05, tip: 0.19, height: 0.2), at: (0, 0, -0.2)),
+        (bone: "gem", skin: 1, shape: Cone(base: 0.19, tip: 0.0, height: 0.32), at: (0, 0, 0)),
+        (bone: "glint", skin: 2, shape: Limb(to: (0, 0, 0.18), from_r: 0.012, to_r: 0.012), at: (0, 0, -0.09)),
+        (bone: "glint", skin: 2, shape: Limb(to: (0.18, 0, 0), from_r: 0.012, to_r: 0.012), at: (-0.09, 0, 0)),
+    ],
+    clips: {
+        "idle": (seconds: 2.4, frames: 8, tracks: [
+            (bone: "gem", of: Move, waves: [(amount: (0, 0, 0.05))]),
+            (bone: "glint", of: Swell, keys: [(0.4, (0, 0, 0)), (0.5, (1.2, 1.2, 1.2)), (0.65, (0.96, 0.96, 0.96)), (0.75, (0, 0, 0))]),
+        ]),
+    },
+    views: 1,
+)
