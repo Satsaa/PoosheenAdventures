@@ -2,4 +2,5 @@
     name: "Mushroom",
     tags: ["plant"],
     models: [("mushroom", 1)],
+    habitat: Some((never: ["cold", "sand", "dry", "stony"])),
 )

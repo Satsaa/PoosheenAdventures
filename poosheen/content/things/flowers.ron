@@ -2,4 +2,5 @@
     name: "Flowers",
     tags: ["plant"],
     models: [("flowers", 1)],
+    habitat: Some((never: ["cold", "sand", "dry"])),
 )

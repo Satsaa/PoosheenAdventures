@@ -4,4 +4,5 @@
     models: [("great-tree", 1)],
     size: (2, 2),
     solid: true,
+    habitat: Some((warm: (0.3, 0.95), never: ["cold", "sand", "dry"])),
 )

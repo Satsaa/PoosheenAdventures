@@ -110,6 +110,9 @@ pub struct Took {
     pub stats: Stats,
 }
 
+/// A box of tiles: its north-west one, and how wide and high it is.
+type Sight = (Point, (u16, u16));
+
 pub struct Viewer {
     pub settings: Settings,
     content: Arc<Content>,
@@ -123,6 +126,10 @@ pub struct Viewer {
     trail: Vec<(usize, (f64, f64))>,
     follow: Option<Who>,
     window: (u32, u32),
+    /// What a new world is looked at first, until somebody looks elsewhere.
+    opening: Option<Sight>,
+    /// A zoom that nobody chose, until somebody does.
+    near: Option<usize>,
     seconds: f64,
     events: Vec<(Ref<Mood>, f32)>,
     stage: Option<Arc<dyn Stage>>,
@@ -172,6 +179,8 @@ impl Viewer {
             trail: Vec::new(),
             follow: None,
             window: (1, 1),
+            opening: None,
+            near: None,
             seconds: 0.0,
             events,
             stage: None,
@@ -225,6 +234,7 @@ impl Viewer {
             f64::from(world.start.x) + 0.5,
             f64::from(world.start.y) + 0.5,
         );
+        let sight = world.sight;
         let world = Arc::new(world);
         let maker = &self.maker;
         self.stage = (!self.still).then(|| maker.stage(&world)).flatten();
@@ -235,8 +245,33 @@ impl Viewer {
         }
         self.world = Some(world);
         self.trail.clear();
+        self.near = None;
         self.paint_again();
         self.enter(0);
+        self.opening = sight;
+        if let Some(s) = sight {
+            self.show(s);
+        }
+    }
+
+    /// Looks at a box of tiles, from further away than chosen where the window is too small for all of it. The choice
+    /// itself stays as it is.
+    fn show(&mut self, sight: Sight) {
+        let (at, (w, h)) = sight;
+        self.centre = (f64::from(at.x) + f64::from(w) / 2.0, f64::from(at.y) + f64::from(h) / 2.0);
+        self.near = Some(self.zoom_for((w, h)));
+    }
+
+    /// The largest zoom, up to the chosen one, at which a box of tiles is seen whole. The world itself is never left
+    /// for the map.
+    pub fn zoom_for(&self, (w, h): (u16, u16)) -> usize {
+        let chosen = self.settings.zoom.min(ZOOMS.len() - 1);
+        let fits = |i: &usize| {
+            let s = self.scale_of(ZOOMS[*i]);
+            f64::from(w) * s <= f64::from(self.window.0) && f64::from(h) * s <= f64::from(self.window.1)
+        };
+        let near = (0..=chosen).filter(|i| matches!(ZOOMS[*i], Zoom::Near(_)));
+        near.clone().rev().find(fits).or_else(|| near.min()).unwrap_or(chosen)
     }
 
     pub fn rebuild(&mut self, seed: u64) {
@@ -303,8 +338,14 @@ impl Viewer {
         {
             self.trail.push((s.index, self.centre));
         }
+        self.look_around();
         self.enter(index);
         self.centre = to;
+    }
+
+    /// Whoever moves has seen what there was to see at first.
+    const fn look_around(&mut self) {
+        self.opening = None;
     }
 
     pub fn back(&mut self) {
@@ -318,8 +359,11 @@ impl Viewer {
         !self.trail.is_empty()
     }
 
-    pub const fn resize(&mut self, w: u32, h: u32) {
-        self.window = (if w == 0 { 1 } else { w }, if h == 0 { 1 } else { h });
+    pub fn resize(&mut self, w: u32, h: u32) {
+        let old = std::mem::replace(&mut self.window, (w.max(1), h.max(1)));
+        if let Some(s) = self.opening.filter(|_| old != self.window) {
+            self.show(s);
+        }
     }
 
     pub const fn window(&self) -> (u32, u32) {
@@ -327,12 +371,16 @@ impl Viewer {
     }
 
     pub fn zoom(&self) -> Zoom {
-        ZOOMS[self.settings.zoom.min(ZOOMS.len() - 1)]
+        ZOOMS[self.near.unwrap_or(self.settings.zoom).min(ZOOMS.len() - 1)]
     }
 
     /// Window pixels per tile.
     fn scale(&self) -> f64 {
-        match self.zoom() {
+        self.scale_of(self.zoom())
+    }
+
+    fn scale_of(&self, zoom: Zoom) -> f64 {
+        match zoom {
             Zoom::Far(tiles, by) => f64::from(by) / f64::from(tiles),
             Zoom::Near(n) => f64::from(n) * f64::from(self.settings.density),
         }
@@ -350,6 +398,7 @@ impl Viewer {
     pub fn drag(&mut self, dx: f64, dy: f64) {
         let s = self.scale();
         self.follow = None;
+        self.look_around();
         self.centre.0 -= dx / s;
         self.centre.1 -= dy / s;
         self.stay_inside();
@@ -365,7 +414,8 @@ impl Viewer {
     /// Whole steps in or out, keeping what is under a window pixel where it is.
     pub fn step_zoom(&mut self, steps: i32, x: f64, y: f64) {
         let before = self.tile_under(x, y);
-        let to = self.settings.zoom as i32 + steps;
+        let to = self.near.take().unwrap_or(self.settings.zoom) as i32 + steps;
+        self.look_around();
         self.settings.zoom = to.clamp(0, ZOOMS.len() as i32 - 1) as usize;
         if self.follow.is_none() {
             let after = self.tile_under(x, y);

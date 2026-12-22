@@ -748,6 +748,9 @@ pub struct Thing {
     /// Where it is found and how readily, by tags of biomes, parts, themes or events.
     #[serde(default)]
     pub lives: Vec<Lives>,
+    /// Where it can live at all, for what grows.
+    #[serde(default)]
+    pub habitat: Option<Habitat>,
     #[serde(default)]
     pub light: Option<Light>,
     #[serde(default)]
@@ -780,6 +783,40 @@ pub enum Stands {
     Across,
     /// Climbs a wall.
     Up,
+}
+
+/// What a plant needs. Warmth and wetness go from 0 to 1, as the land has them.
+#[derive(Deserialize, Debug, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Habitat {
+    #[serde(default = "any")]
+    pub warm: (f32, f32),
+    #[serde(default = "any")]
+    pub wet: (f32, f32),
+    /// Tags of the ground right under it: one of these, if there are any,
+    #[serde(default)]
+    pub on: Vec<Wanted>,
+    /// and none of these.
+    #[serde(default)]
+    pub never: Vec<Wanted>,
+}
+impl Habitat {
+    /// How well it does there, 0 to 1. It gets rarer over a while beyond what it likes, so that no wood ends at a line.
+    pub fn fit(&self, ground: &[Tag], air: Option<(f32, f32)>) -> f64 {
+        const FADES: f32 = 0.07;
+        let has = |w: &[Wanted]| w.iter().any(|w| ground.iter().any(|t| t.0 == w.0));
+        if !self.on.is_empty() && !has(&self.on) || has(&self.never) {
+            return 0.0;
+        }
+        let within = |v: f32, (a, b): (f32, f32)| {
+            let out = (a - v).max(v - b).max(0.0);
+            f64::from(1.0 - out / FADES).max(0.0)
+        };
+        air.map_or(1.0, |(warm, wet)| within(warm, self.warm) * within(wet, self.wet))
+    }
+}
+const fn any() -> (f32, f32) {
+    (0.0, 1.0)
 }
 
 #[derive(Deserialize, Debug, Clone)]
