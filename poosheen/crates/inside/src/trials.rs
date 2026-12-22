@@ -128,7 +128,7 @@ fn alone(w: &Work, c: &Chamber, door: Option<Point>, taken: &[Point]) -> (Area, 
 /// Keeps a gift, or the way on, behind a puzzle.
 fn riddle(w: &mut Work, kit: &Kit, n: NodeId, gifts: &[Gift], hard: f32, rng: &mut Rng) -> bool {
     let c = &w.rooms[&n];
-    if c.size.0 > 30 || c.size.1 > 30 || w.place.build == Built::Home {
+    if w.plain.contains(&n) || c.size.0 > 30 || c.size.1 > 30 || w.place.build == Built::Home {
         return false;
     }
     // The way on, leading further in. What bars it already stands behind the puzzle.

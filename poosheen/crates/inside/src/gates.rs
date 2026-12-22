@@ -369,7 +369,7 @@ fn moat(w: &mut Work, i: usize, far: bool, deep: i32, wide: i32) -> Option<Moat>
     };
     let k = h.plane;
     let c = &w.rooms[&n];
-    if c.worked {
+    if c.worked || w.plain.contains(&n) {
         return None;
     }
     let far_from = |p: Point| (p.x - front.x).abs().max((p.y - front.y).abs());
@@ -461,6 +461,7 @@ fn gap_for(w: &mut Work, i: usize, a: Ref<Ability>, m: &Move, rng: &mut Rng) -> 
             dig(w, i, side, &moat, cell);
             let near = moat.first.step(moat.out.opposite());
             let far = (0..wide).fold(moat.first, |p, _| p.step(moat.out));
+            let mut held = !hold;
             if hold {
                 // One post beside the door, one in line with it on the other side.
                 let posts: Vec<(Ref<Thing>, f32)> = w
@@ -483,9 +484,11 @@ fn gap_for(w: &mut Work, i: usize, a: Ref<Ability>, m: &Move, rng: &mut Rng) -> 
                     w.planes[k].put(w.content, t, p, Dir8::S, rng.next_u64(), None);
                     w.planes[k].put(w.content, t, beyond, Dir8::S, rng.next_u64(), None);
                     crate::make::aim(w, n);
+                    held = true;
                 }
             }
-            if there_and_back(w, k, n, &moat.pocket, wide, m) {
+            if let (true, Some(used)) = (held, there_and_back(w, k, n, &moat.pocket, wide, m)) {
+                used.into_iter().for_each(|(a, b)| between(a, b).for_each(|p| w.planes[k].keep(p)));
                 return true;
             }
             (w.planes[k].area, w.planes[k].solid, w.planes[k].kept) = before;
@@ -497,23 +500,31 @@ fn gap_for(w: &mut Work, i: usize, a: Ref<Ability>, m: &Move, rng: &mut Rng) -> 
     false
 }
 
-/// Whether a move leads out of a pocket and into it.
-fn there_and_back(w: &Work, k: usize, n: NodeId, pocket: &[Point], wide: i32, m: &Move) -> bool {
+/// Everything on the way from one tile to another.
+fn between(a: Point, b: Point) -> impl Iterator<Item = Point> {
+    let (dx, dy) = (b.x - a.x, b.y - a.y);
+    let n = dx.abs().max(dy.abs()).max(1);
+    (0..=n).map(move |i| Point::new(a.x + dx * i / n, a.y + dy * i / n))
+}
+
+/// Whether a move leads out of a pocket and into it: from where to where, both ways.
+fn there_and_back(w: &Work, k: usize, n: NodeId, pocket: &[Point], wide: i32, m: &Move) -> Option<[(Point, Point); 2]> {
     let plane = &w.planes[k];
     let land = Land::new(&plane.area, w.content);
     let lands = |from: Point, inside: bool| {
-        reach(&land, m, Stand::on(from, 0)).iter().any(|l| {
-            plane.walk(l.at) && pocket.contains(&l.at) == inside && plane.owner(l.at) == n.0
-        })
+        let all = reach(&land, m, Stand::on(from, 0));
+        let ok = |p: &Point| plane.walk(*p) && pocket.contains(p) == inside && plane.owner(*p) == n.0;
+        all.iter().map(|l| l.at).find(ok)
     };
-    let out = pocket.iter().any(|p| plane.walk(*p) && lands(*p, false));
+    let out = pocket.iter().filter(|p| plane.walk(**p)).find_map(|p| Some((*p, lands(*p, false)?)))?;
     let near = |p: &&Point| {
         pocket.iter().any(|q| (p.x - q.x).abs().max((p.y - q.y).abs()) <= wide + 2)
     };
-    let c = &w.rooms[&n];
-    out && c
+    let back = w.rooms[&n]
         .tiles
         .iter()
         .filter(near)
-        .any(|p| plane.walk(*p) && !pocket.contains(p) && lands(*p, true))
+        .filter(|p| plane.walk(**p) && !pocket.contains(p))
+        .find_map(|p| Some((*p, lands(*p, true)?)))?;
+    Some([out, back])
 }

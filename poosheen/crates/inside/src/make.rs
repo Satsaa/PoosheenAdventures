@@ -11,12 +11,13 @@ use content::{Built, Content, Hinge, Idea, Need, Outline, Place, Purpose, Ref, S
 use core_::{Area, AreaKind, Cell, Dir8, Form, Link, Placed, Point, Rng, Tile, Tri};
 use graph::grammar::{EdgeId, NodeId};
 use graph::plan::{flaws, Bar, Path, Plan, Story, Worked};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub const NOBODY: u32 = u32::MAX;
 const MARGIN: i32 = 5;
 
 /// A floor being made, with what is known of each tile.
+#[derive(Clone)]
 pub struct Plane {
     pub area: Area,
     /// The room a tile belongs to.
@@ -167,6 +168,7 @@ impl Plane {
 }
 
 /// A room being made.
+#[derive(Clone)]
 pub struct Chamber {
     pub plane: usize,
     pub purpose: Ref<Purpose>,
@@ -235,6 +237,8 @@ pub struct Work<'c> {
     pub foes: Vec<Slot>,
     /// What everybody has on getting to each room.
     pub surely: BTreeMap<NodeId, Vec<Ref<content::Ability>>>,
+    /// Rooms that are to have nothing special about their floor.
+    pub plain: BTreeSet<NodeId>,
     pub floor: u16,
     pub accent: u16,
     pub wall: u16,
@@ -415,6 +419,7 @@ pub fn build(brief: &Brief, content: &Content, seed: u64) -> (Inside, Plan) {
         treasures: Vec::new(),
         foes: Vec::new(),
         surely: BTreeMap::new(),
+        plain: BTreeSet::new(),
         floor,
         accent,
         wall,
@@ -425,12 +430,57 @@ pub fn build(brief: &Brief, content: &Content, seed: u64) -> (Inside, Plan) {
     let doors = carve(&mut w, &lattice, &mouths);
     gates::shortcuts(&mut w);
     w.settle(&mouths);
-    gates::bar_all(&mut w);
-    w.settle(&mouths);
-    trials::guard_all(&mut w);
-    furnish::furnish_all(&mut w);
-    let verdict = check::check(&w, &doors);
+    let bare = (w.planes.clone(), w.rooms.clone(), w.signals.clone());
+    let strip = |w: &mut Work| {
+        (w.planes, w.rooms, w.signals) = bare.clone();
+        w.riddles.clear();
+        w.treasures.clear();
+        w.foes.clear();
+    };
+    let verdict = loop {
+        gates::bar_all(&mut w);
+        let built = bars(&w.plan);
+        w.settle(&mouths);
+        // Where a bar found no room, others may lose their sense with it and go too. Then the ways are barred
+        // anew, with fewer bars.
+        if bars(&w.plan) != built {
+            strip(&mut w);
+            continue;
+        }
+        trials::guard_all(&mut w);
+        furnish::furnish_all(&mut w);
+        let (verdict, guilty) = check::check(&w, &doors);
+        // The plan holds, so what is wrong was done to the floors. The rooms it happened in become plainer,
+        // then lose their bars too: what is left in the end is open floor, which is always right.
+        let mut simpler = false;
+        for n in guilty {
+            if w.plain.insert(n) {
+                simpler = true;
+                continue;
+            }
+            let shut: Vec<EdgeId> = w
+                .plan
+                .at(n)
+                .filter(|(_, x)| !x.data.sight && (x.data.bar != Bar::Open || x.data.drop))
+                .map(|(e, _)| e)
+                .collect();
+            simpler |= !shut.is_empty();
+            for e in shut {
+                w.plan.change_edge(e, |p| (p.bar, p.drop) = (Bar::Open, false));
+            }
+        }
+        if !simpler {
+            break verdict;
+        }
+        strip(&mut w);
+        w.settle(&mouths);
+    };
     tell::finish(w, idea, theme_ref, doors, verdict)
+}
+
+/// What bars each way.
+fn bars(plan: &Plan) -> Vec<(EdgeId, Bar, bool)> {
+    plan.edges().map(|(e, x)| (e, x.data.bar.clone(), x.data.drop)).collect()
 }
 
 /// Column and row positions of a floor.
@@ -912,6 +962,7 @@ fn north_wall(w: &Work, n: NodeId) -> Option<Point> {
     let level = |p: Point| {
         let wall = plane.area.tile(p.step(Dir8::N)).and_then(Tile::whole);
         c.has(p)
+            && c.has(p.step(Dir8::S))
             && matches!(wall, Some(Cell { form: Form::Wall { face: Dir8::S, .. }, .. }))
     };
     c.tiles
@@ -1015,6 +1066,8 @@ fn stairs(w: &mut Work, l: &Lattice, lost: &[EdgeId]) {
                     w.planes[here].put(w.content, t, door, Dir8::S, seed, None);
                 }
                 w.planes[here].keep(p);
+                // What shuts the door stands there, and one comes to it from below.
+                w.planes[here].keep(p.step(Dir8::S));
                 (door, (p, Dir8::N))
             }
             None => {

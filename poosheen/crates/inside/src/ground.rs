@@ -19,7 +19,7 @@ pub fn shape(w: &mut Work, n: NodeId) {
             paint(w, n, p);
         }
     }
-    if w.rooms[&n].worked {
+    if w.rooms[&n].worked || w.plain.contains(&n) {
         return;
     }
     let mut left: Vec<(Feature, f64)> = purpose
@@ -188,7 +188,9 @@ fn walkway(from: Point, to: Point, out: Option<Dir8>, path: &mut Vec<Point>) {
 fn needs(w: &Work, n: NodeId) -> Vec<Point> {
     let c = &w.rooms[&n];
     let plane = &w.planes[c.plane];
-    let mut all: Vec<Point> = c.fronts.iter().map(|f| f.0).filter(|p| plane.walk(*p)).collect();
+    // What stands before a door may shut it: then one comes to it from below.
+    let doors = c.fronts.iter().map(|f| if plane.walk(f.0) { f.0 } else { f.0.step(Dir8::S) });
+    let mut all: Vec<Point> = doors.filter(|p| plane.walk(*p)).collect();
     // What stands there may be solid, so one must get beside it.
     if plane.walk(c.focus) {
         all.push(c.focus);
@@ -221,7 +223,9 @@ fn pour(w: &mut Work, n: NodeId, gap: &[(Point, u8)], cell: Cell, rng: &mut Rng)
         let there = over(w, n, k, lone, &decks);
         // The shortest straight way between them.
         let mut best: Option<((i32, i32), (Point, Dir8, i32))> = None;
-        for p in &main {
+        // Bridges begin and end on floor, never on each other.
+        let floor = |p: &Point| decks.iter().all(|x| x.0 != *p);
+        for p in main.iter().filter(|p| floor(p)) {
             for d in Dir8::CARDINAL {
                 let mut q = p.step(d);
                 let mut long = 0;
@@ -229,7 +233,7 @@ fn pour(w: &mut Work, n: NodeId, gap: &[(Point, u8)], cell: Cell, rng: &mut Rng)
                     q = q.step(d);
                     long += 1;
                 }
-                if long == 0 || !there.contains(&q) {
+                if long == 0 || !floor(&q) || !there.contains(&q) {
                     continue;
                 }
                 let axis = w.rooms[&n].axis();

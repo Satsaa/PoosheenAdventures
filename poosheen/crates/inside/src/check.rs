@@ -6,10 +6,11 @@ use crate::Threshold;
 use crate::make::Work;
 use content::{Ability, Effect, Need, Ref, Uses};
 use core_::{Dir8, Form, Point, Tile};
+use graph::grammar::NodeId;
 use graph::moves::{Land, Stand, reach};
 use graph::plan::Gift;
 use graph::solve::{Got, Lock, Place, Problem, Solver, Trouble};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// What came of looking at the tiles.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -80,9 +81,11 @@ impl Patches {
     }
 }
 
-pub fn check(w: &Work, doors: &[Threshold]) -> Verdict {
+/// Also names the rooms where something is wrong, and those next to them.
+pub fn check(w: &Work, doors: &[Threshold]) -> (Verdict, BTreeSet<NodeId>) {
     let content = w.content;
     let mut troubles = Vec::new();
+    let mut guilty: BTreeSet<NodeId> = BTreeSet::new();
     let mut problem = Problem::default();
     let mut facts = Facts {
         can: BTreeMap::new(),
@@ -342,6 +345,7 @@ pub fn check(w: &Work, doors: &[Threshold]) -> Verdict {
         let k = t.area as usize;
         let at = w.planes[k].area.things[t.inside as usize].at;
         let Some(p) = patches.near(w, k, at) else {
+            guilty.insert(NodeId(t.node));
             troubles.push(format!("nobody gets to what lies in room {}", t.node));
             continue;
         };
@@ -366,6 +370,7 @@ pub fn check(w: &Work, doors: &[Threshold]) -> Verdict {
             let Gift::Signal(s) = g else { continue };
             let source = w.signals.get(*s as usize).and_then(|x| x.sources.first());
             let Some((k, i)) = source else {
+                guilty.insert(n);
                 troubles.push(format!("nothing gives signal {s} in room {}", n.0));
                 continue;
             };
@@ -376,7 +381,10 @@ pub fn check(w: &Work, doors: &[Threshold]) -> Verdict {
                     let f = facts.signal(*s);
                     problem.give(p, Got::Fact(f), Lock::open());
                 }
-                None => troubles.push(format!("nobody gets to signal {s}")),
+                None => {
+                    guilty.insert(n);
+                    troubles.push(format!("nobody gets to signal {s}"));
+                }
             }
         }
     }
@@ -395,6 +403,12 @@ pub fn check(w: &Work, doors: &[Threshold]) -> Verdict {
         .filter_map(|(d, _)| patches.near(w, d.area as usize, d.at))
         .collect();
     let (places, ways) = (problem.gifts.len(), problem.ways.len());
+    let room = |p: Place| {
+        let (k, at) = patches.sample[p as usize];
+        let n = w.planes[k].owner(at);
+        (n != crate::make::NOBODY).then_some(NodeId(n))
+    };
+    let sides = |ways: &[graph::solve::Way], x: u32| [ways[x as usize].from, ways[x as usize].to].map(room);
     // Pieces of puzzles are not places one has to get to by oneself.
     let matters: Vec<Place> = needed.iter().map(|n| n.0).collect();
     for start in starts {
@@ -406,20 +420,29 @@ pub fn check(w: &Work, doors: &[Threshold]) -> Verdict {
                 Trouble::Unreachable(p) if matters.contains(&p) => {
                     let what: Vec<&str> = needed.iter().filter(|n| n.0 == p).map(|n| n.1.as_str()).collect();
                     let (k, at) = patches.sample[p as usize];
+                    if let Some(n) = room(p) {
+                        guilty.insert(n);
+                        guilty.extend(w.plan.at(n).flat_map(|(_, x)| [x.from, x.to]));
+                    }
                     troubles.push(format!("nobody gets to {} at {at:?} on floor {k}", what.join(", ")));
                 }
                 Trouble::Unreachable(_) => {}
                 Trouble::Trap(x) => {
+                    guilty.extend(sides(&problem.ways, x).into_iter().flatten());
                     let x = &problem.ways[x as usize];
                     let [a, b] = [x.from, x.to].map(|p| patches.sample[p as usize]);
                     troubles.push(format!("whoever goes from {a:?} to {b:?} may be stuck there"));
                 }
-                Trouble::Wasted(x) => troubles.push(format!("what opens way {x} can be wasted")),
+                Trouble::Wasted(x) => {
+                    guilty.extend(sides(&problem.ways, x).into_iter().flatten());
+                    troubles.push(format!("what opens way {x} can be wasted"));
+                }
             }
         }
         if start == problem.start && doors.first().is_some_and(|d| patches.near(w, d.area as usize, d.at) == Some(start)) {
             for (way, what) in &barred {
                 if solver.guards(&base, *way).is_empty() {
+                    guilty.extend(sides(&problem.ways, *way).into_iter().flatten());
                     troubles.push(format!("one can walk around the {what}"));
                 }
             }
@@ -427,7 +450,7 @@ pub fn check(w: &Work, doors: &[Threshold]) -> Verdict {
     }
     troubles.sort();
     troubles.dedup();
-    Verdict { troubles, places, ways }
+    (Verdict { troubles, places, ways }, guilty)
 }
 
 /// A thing before a door in a wall shuts the door, not the floor.
