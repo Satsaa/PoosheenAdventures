@@ -167,11 +167,11 @@ fn switches_switch_and_switch_back() {
         v.flip(what);
         assert!(look(&mut off, &mut v) == all, "{what:?} leaves something");
     }
-    // At noon no lamp burns, so there is nothing to switch off.
+    // Even noon is half dark, so lamps burn then too.
     v.set_hour(12.0);
     let noon = look(&mut off, &mut v);
     v.flip(Switch::Lamps);
-    assert!(look(&mut off, &mut v) == noon, "lamps burn at noon");
+    assert!(look(&mut off, &mut v) != noon, "no lamp burns at noon");
 }
 
 // The renderer alone, with a floor, a wall and real models.
@@ -303,6 +303,8 @@ impl<'a> Set<'a> {
                     haze: 0.0,
                     soak: 0.0,
                     own: 0.0,
+                    deep: 0.0,
+                    open: true,
                 },
                 sprites: &self.sprites,
                 lamps: &self.lamps,
@@ -442,6 +444,7 @@ fn light_stays_where_it_belongs() {
         color: [255, 0, 255],
         cover: 1.0,
         glow: 0.0,
+        emits: 0.0,
         shape: DotShape::Block(2, 2),
     }];
     let dots = changed(&plain, &set.draw(&mut off));

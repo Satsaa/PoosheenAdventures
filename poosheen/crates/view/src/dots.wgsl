@@ -38,12 +38,20 @@ fn vs(@builtin(vertex_index) v: u32, i: Dot) -> Out {
     return out;
 }
 
+struct Seen {
+    @location(0) color: vec4<f32>,
+    // What spills over. Adds to what is there.
+    @location(1) shines: vec4<f32>,
+};
+
 @fragment
-fn fs(in: Out) -> @location(0) vec4<f32> {
+fn fs(in: Out) -> Seen {
+    let shape = in.form.z & 7u;
+    let emits = f32(in.form.z >> 3u) / 31.0;
     let q = vec2<i32>(floor(in.pos.xy)) - in.origin;
     let size = vec2<i32>(in.form.xy);
     var a = in.color.w;
-    if in.form.z == 1u {
+    if shape == 1u {
         let d = abs(q - size / 2);
         if d.x + d.y > 1 {
             discard;
@@ -51,10 +59,10 @@ fn fs(in: Out) -> @location(0) vec4<f32> {
         if d.x + d.y == 1 {
             a *= 0.35;
         }
-    } else if in.form.z >= 2u {
+    } else if shape >= 2u {
         // A slanting line, one pixel wide in every row. 2 leans east on its way down, 3 west.
         var x = q.y * size.x / size.y;
-        if in.form.z == 3u {
+        if shape == 3u {
             x = size.x - 1 - x;
         }
         if q.x != x {
@@ -62,5 +70,8 @@ fn fs(in: Out) -> @location(0) vec4<f32> {
         }
         a *= select(1.0, 0.5, q.y * 2 < size.y);
     }
-    return vec4<f32>(in.color.xyz * a, a * (1.0 - f32(in.form.w) / 255.0));
+    return Seen(
+        vec4<f32>(in.color.xyz * a, a * (1.0 - f32(in.form.w) / 255.0)),
+        vec4<f32>(in.color.xyz * a * emits, 0.0),
+    );
 }

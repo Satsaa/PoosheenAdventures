@@ -19,7 +19,7 @@ use web_time::Instant;
 use winit::platform::web::WindowAttributesExtWebSys as _;
 use winit::window::{Window, WindowAttributes};
 
-const KEPT: &str = "poosheen.view";
+const KEPT: &str = "poosheen.view.2";
 
 /// The one place that says whose worlds are shown.
 fn maker(content: Arc<Content>) -> Arc<dyn Maker> {

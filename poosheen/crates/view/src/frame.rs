@@ -163,6 +163,8 @@ pub struct Dot {
     pub cover: f32,
     /// 0 covers what is behind, 1 adds to it.
     pub glow: f32,
+    /// How much of its light spills over into the air, 0 to 1.
+    pub emits: f32,
     pub shape: DotShape,
 }
 
@@ -192,6 +194,10 @@ pub struct Light {
     pub haze: f32,
     pub soak: f32,
     pub own: f32,
+    /// How far the land steps back into dusk behind those who stand on it.
+    pub deep: f32,
+    /// Whether there is a sky above, whose light comes in patches.
+    pub open: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

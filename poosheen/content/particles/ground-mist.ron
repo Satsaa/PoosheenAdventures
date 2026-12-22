@@ -1,0 +1,2 @@
+(name: "Ground mist", from: Air, many: 0.2, life: 12, starts: (0.05, 0.5), moves: (0.3, 0.02, 0.01), varies: 0.7, strays: (0.4, 0.05), shape: Gust(14),
+ colors: [0x2c4c64, 0x44788c, 0x2c4c64], glows: 0.3, hours: (18, 9), place: Sky)

@@ -1,0 +1,2 @@
+(name: "Mist below", from: Air, many: 0.2, life: 12, starts: (0.05, 0.4), moves: (0.18, 0.02, 0), varies: 0.9, strays: (0.4, 0.05), shape: Gust(12),
+ colors: [0x283858, 0x386080, 0x283858], glows: 0.4, place: Under)
