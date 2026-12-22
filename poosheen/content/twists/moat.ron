@@ -1,0 +1,11 @@
+(
+    name: "Moat",
+    about: "The goal lies beyond a gap, and the way over it comes and goes.",
+    weight: 2,
+    level: (0, 0.25),
+    then: [
+        Pocket(name: "far", by: [Chasm, Water], goal: true),
+        Gate(zone: "far", name: "door", what: [Bar]),
+        Put(name: "s", what: [Button, Switch, Plate], zone: "main", tells: Some("door")),
+    ],
+)

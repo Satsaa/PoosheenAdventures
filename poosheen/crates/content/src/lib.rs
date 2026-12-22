@@ -310,6 +310,7 @@ kinds! {
     uses: settle::Use,
     settlements: settle::Settlement,
     dressings: settle::Dressing,
+    twists: Twist,
 }
 
 impl Content {

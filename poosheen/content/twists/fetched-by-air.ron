@@ -1,0 +1,14 @@
+(
+    name: "Fetched by air",
+    about: "The floor holds once, so the pot goes back another way than its bearer.",
+    weight: 2,
+    level: (0.0, 0.7),
+    then: [
+        Gate(zone: "goal", name: "door", what: [Door]),
+        Pocket(name: "a", by: [Chasm]),
+        Gate(zone: "a", name: "ga", what: [Crumbler]),
+        Gate(zone: "a", name: "gb", what: [Crumbler]),
+        Put(name: "w", what: [Load], zone: "a"),
+        Put(name: "s", what: [Plate], zone: "main", tells: Some("door")),
+    ],
+)

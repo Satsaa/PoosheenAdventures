@@ -1,0 +1,8 @@
+(
+    name: "For a moment",
+    about: "It falls back soon.",
+    find: [("s", [Button, Switch, Plate])],
+    then: [
+        Swap("s", [Clock]),
+    ],
+)

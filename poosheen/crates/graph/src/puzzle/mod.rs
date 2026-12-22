@@ -1,24 +1,28 @@
 //! Rooms as machines.
 //!
-//! A puzzle is not picked from templates. [`compose`](Kit::compose) starts from what must be got to and works
-//! backward: something bars it, something undoes that, and whatever undoes it may itself be out of reach.
-//! Each part is any [`Mechanism`](content::Mechanism) of the content whose triggers and effects fit there
-//! and whose abilities the player has. The room is then searched state by state ([`prove`]): it must be
-//! solvable, nobody may ever be stuck in it, and its idea must be needed. How it plays is measured too, and
-//! the measure weighs which of several sketches is taken.
+//! A puzzle is not picked from templates. [`compose`](Kit::compose) begins with a room that is solved at a
+//! glance and grows it by [`Twist`](content::Twist)s, each of which breaks what one would do first. Twists
+//! name sorts of things, never things: any [`Mechanism`](content::Mechanism) of the content fills them whose
+//! triggers and effects fit and whose abilities the player has. After each twist the room is searched state
+//! by state ([`prove`]): it must be solvable, nobody may ever be stuck in it, and all in it must be needed.
+//! How it plays is measured, and leads the choice: whether the obvious plan fails, whether things are used
+//! twice, whether something open must be shut again, and how seldom luck gets one through.
 //!
 //! What holds in every room:
 //! - Leaving by the entrance and falling into the void put the room back as it was.
 //! - Who carries something cannot use anything else, nor swim.
-//! - Nobody pushes a block over an edge, onto floor that gives way, or into a doorway.
+//! - A block pushed off a ledge lies below. One pushed into a gap is gone until the room is entered again.
+//!   None goes onto floor that gives way or into a doorway.
+//! - What must be done in an order does nothing before one has been where the order is shown.
 //! - Timed things run while one walks, [`PACE`] tiles a second.
 
 mod compose;
+mod draft;
 pub mod machine;
 pub mod mask;
 pub mod prove;
 
-pub use compose::{Ask, Dropped, Kit, SKETCHES};
+pub use compose::{Ask, Kit};
 pub use prove::Proof;
 
 use content::{Ability, Content, Ref, Thing};
@@ -35,6 +39,16 @@ pub enum Ground {
     Floor,
     Void,
     Liquid,
+    /// Floor one tier above the rest.
+    Ledge,
+    /// The wall of a ledge, one tile deep: lower floor on one side, the ledge on the other.
+    Cliff,
+}
+
+impl Ground {
+    pub const fn walkable(self) -> bool {
+        matches!(self, Self::Floor | Self::Ledge)
+    }
 }
 
 /// The bare room a puzzle goes into.
@@ -57,7 +71,7 @@ pub struct Room {
 }
 
 impl Room {
-    /// From text: `#` wall, `.` floor, `~` water, space void, `I` entrance, `G` goal, `O` another way out.
+    /// From text: `#` wall, `.` floor, `~` water, space void, `^` ledge, `%` its wall, `I` entrance, `G` goal, `O` another way out.
     ///
     /// # Panics
     /// When it has no `I` or `G` or is larger than 32 by 32.
@@ -80,6 +94,8 @@ impl Room {
                     '#' => Ground::Wall,
                     '~' => Ground::Liquid,
                     ' ' => Ground::Void,
+                    '^' => Ground::Ledge,
+                    '%' => Ground::Cliff,
                     _ => Ground::Floor,
                 };
             }
@@ -97,8 +113,8 @@ impl Room {
         }
     }
 
-    /// The part of an area whose north-west tile is `corner`. Floor counts at the level of the entrance only;
-    /// any other level is as good as wall. `None` when it is larger than 32 by 32 tiles or the entrance or
+    /// The part of an area whose north-west tile is `corner`. Floor counts at the level of the entrance
+    /// and, as a ledge, one above; any other level is as good as wall. `None` when it is larger than 32 by 32 tiles or the entrance or
     /// goal is no floor. Give rooms larger than that in parts.
     pub fn from_area(
         area: &Area,
@@ -112,6 +128,15 @@ impl Room {
             return None;
         }
         let level = area.tile(entrance)?.whole()?.level;
+        let raised = |p: Point| {
+            let c = area.tile(p).and_then(Tile::whole);
+            c.is_some_and(|c| c.form == Form::Floor && c.level == level + 1)
+        };
+        let edge = |p: Point| {
+            let wall = area.tile(p).and_then(Tile::whole);
+            wall.is_some_and(|c| matches!(c.form, Form::Wall { .. }) && c.level == level)
+                && Dir8::CARDINAL.iter().any(|d| raised(p.step(*d)))
+        };
         let floor = |p: Point, t: Tri| {
             area.cell(p, t)
                 .is_some_and(|c| c.form == Form::Floor && c.level == level)
@@ -139,6 +164,8 @@ impl Room {
                     floor(p, Tri::N) && floor(p, Tri::S) || floor(p, Tri::E) && floor(p, Tri::W);
                 room.ground.push(match area.tile(p).map(Tile::whole) {
                     _ if dry > 0 && (dry > 2 || !opposite) => Ground::Floor,
+                    _ if raised(p) => Ground::Ledge,
+                    _ if edge(p) => Ground::Cliff,
                     Some(Some(c)) if c.form == Form::Void => Ground::Void,
                     Some(Some(c)) if matches!(c.form, Form::Liquid { .. }) && c.level <= level => {
                         Ground::Liquid
@@ -180,6 +207,11 @@ impl Room {
         self.ground[(p.y * self.w + p.x) as usize] = g;
     }
 
+    /// Everything one can stand on, of either tier.
+    pub(crate) fn floor(&self) -> Mask {
+        self.all(Ground::Floor).or(&self.all(Ground::Ledge))
+    }
+
     fn all(&self, g: Ground) -> Mask {
         (0..self.h)
             .flat_map(|y| (0..self.w).map(move |x| Point::new(x, y)))
@@ -203,6 +235,10 @@ pub struct Part {
     pub tells: Option<u8>,
     /// Its turn, among parts to be set in order.
     pub turn: u8,
+    /// The sign it carries, among parts to be set in order: what a player tells them apart by.
+    pub mark: u8,
+    /// Signs it shows, first to last. A plaque, a mosaic or the like.
+    pub shows: Vec<u8>,
     /// Looks like the floor around it that gives way, and does not.
     pub firm: bool,
     /// Whether it starts out set.
@@ -221,6 +257,10 @@ pub struct Puzzle {
     /// What the player was taken to have.
     pub have: Vec<Ref<Ability>>,
     pub proof: Proof,
+    /// How good the composer thinks it is, for comparing. See `worth` there.
+    pub worth: f32,
+    /// The twists it grew by.
+    pub twists: Vec<String>,
 }
 
 impl Puzzle {
@@ -233,9 +273,13 @@ impl Puzzle {
             .collect()
     }
 
-    /// Writes ground and parts into an area. `make` turns ground of the puzzle into a cell of the area.
+    /// Writes ground and parts into an area. `make` turns ground of the puzzle into a cell of the area. The
+    /// level of a ledge, and level and face of the walls around it, are set here.
     pub fn apply(&self, area: &mut Area, corner: Point, seed: u64, make: impl Fn(Ground) -> Cell) {
         let place = |p: Point| Point::new(p.x + corner.x, p.y + corner.y);
+        let area_level = area
+            .tile(place(self.room.entrance))
+            .map_or(0, |t| t.cells[0].level);
         for y in 0..self.room.h {
             for x in 0..self.room.w {
                 let p = Point::new(x, y);
@@ -244,19 +288,53 @@ impl Puzzle {
                     continue;
                 };
                 let old = match t.whole().map(|c| c.form) {
-                    Some(Form::Floor) => Ground::Floor,
+                    Some(Form::Floor) => {
+                        if t.cells[0].level > area_level {
+                            Ground::Ledge
+                        } else {
+                            Ground::Floor
+                        }
+                    }
                     Some(Form::Void) => Ground::Void,
                     Some(Form::Liquid { .. }) => Ground::Liquid,
                     _ => Ground::Wall,
                 };
+                // What rises beside a ledge rises from it.
+                let beside = |g| {
+                    Dir8::ALL
+                        .into_iter()
+                        .filter(move |d| self.room.at(p.step(*d)) == g)
+                };
+                let old = if new == Ground::Wall && beside(Ground::Ledge).next().is_some() {
+                    let low = |d| self.room.at(p.step(d)) == Ground::Floor;
+                    if !Dir8::CARDINAL.into_iter().any(low) {
+                        for c in &mut t.cells {
+                            c.level = area_level + 1;
+                        }
+                    }
+                    new
+                } else {
+                    old
+                };
                 if old != new && !self.room.cut.has(spot(p)) {
-                    *t = Tile::all(make(new));
+                    let mut cell = make(new);
+                    if new == Ground::Ledge {
+                        cell.level = area_level + 1;
+                    }
+                    if new == Ground::Cliff {
+                        // It looks away from the ledge, at corners from both of its sides.
+                        let up = Dir8::CARDINAL.into_iter().chain(Dir8::ALL);
+                        let up = up
+                            .into_iter()
+                            .find(|d| self.room.at(p.step(*d)) == Ground::Ledge);
+                        let face = up.unwrap_or(Dir8::N).opposite();
+                        cell.form = Form::Wall { face, row: 0 };
+                        cell.level = area_level;
+                    }
+                    *t = Tile::all(cell);
                 }
             }
         }
-        let level = area
-            .tile(place(self.room.entrance))
-            .map_or(0, |t| t.cells[0].level);
         for (i, part) in self.parts.iter().enumerate() {
             let (mut lo, mut hi) = (part.at, part.at);
             for t in &part.tiles {
@@ -266,7 +344,7 @@ impl Puzzle {
             area.things.push(Placed {
                 thing: part.thing.index,
                 at: place(lo),
-                level,
+                level: area_level + i8::from(self.room.at(part.at) == Ground::Ledge),
                 facing: part.facing,
                 span: ((hi.x - lo.x + 1) as u16, (hi.y - lo.y + 1) as u16),
                 seed: seed.wrapping_add(i as u64),

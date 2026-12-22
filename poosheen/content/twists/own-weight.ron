@@ -1,0 +1,13 @@
+(
+    name: "Nothing but oneself",
+    about: "There is no pot. Only somebody else in the same fur.",
+    level: (0.0, 0.4),
+    needs: [Heavy],
+    then: [
+        Gate(zone: "goal", name: "door", what: [Door]),
+        Pocket(name: "a", by: [Wall, Low, Chasm, Water]),
+        Gate(zone: "a", name: "ga", what: [Bar]),
+        Put(name: "p", what: [Catch], zone: "main", tells: Some("ga")),
+        Put(name: "k", what: [Button], zone: "a", tells: Some("door")),
+    ],
+)

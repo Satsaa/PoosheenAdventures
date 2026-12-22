@@ -2,11 +2,12 @@
 //!
 //! Nothing here knows any thing by name. A part does what its mechanism says.
 
-use super::mask::{Mask, Sides, Spot, beside, point, spot};
+use super::mask::{Mask, SIDE, Sides, Spot, beside, point, spot};
 use super::{Ground, PACE, Part, Room};
 use crate::moves::{self, Stand};
 use content::{Ability, Content, Effect, Holds, Move, Need, Reach, Ref, Trigger};
 use core_::{Cell, Dir8, Form, Point, Tri};
+use std::sync::OnceLock;
 
 pub const OBJECTS: usize = 6;
 pub const TIMERS: usize = 4;
@@ -45,6 +46,8 @@ pub enum Verb {
     Launch,
     Pull,
     Jump,
+    /// Down from a ledge.
+    Drop,
     Become(u8),
     Fight,
     Wait,
@@ -66,6 +69,17 @@ pub struct Act {
     pub at: Spot,
     /// Groups that had a hand in it.
     pub uses: u64,
+}
+
+/// What can be seen of a state, for each part.
+#[derive(Clone, Debug)]
+pub struct Look {
+    /// Whether it is set: a door open, steps there, a button down, crumbling floor gone.
+    pub set: Vec<bool>,
+    /// Where it is, if it still is.
+    pub at: Vec<Option<Point>>,
+    /// Tiles a beam crosses.
+    pub lit: Vec<Point>,
 }
 
 impl Act {
@@ -101,6 +115,7 @@ impl Act {
             Verb::Push(d) => format!("push {part} {d:?} from {},{}", at.x, at.y),
             Verb::Launch => format!("fly from {part} to {},{}", at.x, at.y),
             Verb::Pull => format!("pull over to {part}"),
+            Verb::Drop => format!("hop down to {},{}", at.x, at.y),
             Verb::Jump => format!("sail over to {},{}", at.x, at.y),
             Verb::Become(1) => "become small".into(),
             Verb::Become(PLAIN) => "become plain again".into(),
@@ -113,12 +128,14 @@ impl Act {
     }
 }
 
+#[derive(Clone)]
 struct Pull {
     range: f32,
     parts: u64,
 }
 
 /// A mechanism with everything looked up.
+#[derive(Clone)]
 struct Device {
     at: Spot,
     beside: Mask,
@@ -132,12 +149,22 @@ struct Device {
     holds: Holds,
     timer: Option<(usize, u8)>,
     ordered: bool,
+    /// Shows the order, once somebody has been near.
+    shows: bool,
     turn: u8,
     hears: Option<(u8, bool)>,
     opens: bool,
     spans: bool,
     level: i8,
     slides: Option<u8>,
+    /// Slides on until something stops it.
+    glides: bool,
+    /// Passes itself on, and what it catches from.
+    spreads: bool,
+    catches: Vec<Ref<Ability>>,
+    drifts: Option<Dir8>,
+    /// Shut, it still lets through what flies or shines.
+    clear: bool,
     carried: bool,
     crumbles: Option<(u8, bool)>,
     firm: bool,
@@ -150,18 +177,26 @@ struct Device {
     group: u64,
 }
 
+#[derive(Clone)]
 pub struct Machine {
     devices: Vec<Device>,
     pub start: State,
     sides: Sides,
     goal: Spot,
     entrance: Mask,
+    /// Other ways out, that nothing is pushed into.
+    doorways: Mask,
     /// Floor nothing ever changes.
     floor: Mask,
     void: Mask,
     liquid: Mask,
     /// Walls and what stands like one for good.
     solid: Mask,
+    /// Floor a tier higher, and the walls that only are that high.
+    high: Mask,
+    cliff: Mask,
+    /// How somebody takes the room who sees what to do and not what comes of it.
+    naive: bool,
     /// Tiles where stepping there does something, or can.
     special: Mask,
     /// Connected pieces of floor that never changes and does nothing.
@@ -181,26 +216,34 @@ pub struct Machine {
     throws: Option<f32>,
     aims: Option<(Ref<Ability>, f32)>,
     pulls: Vec<Pull>,
-    jumps: Vec<(Spot, Mask)>,
+    /// Where one can fly off by oneself, with which of the flights, and where to. The last is worked out
+    /// when somebody first gets there, for it takes longer than all else.
+    jumps: Vec<(Spot, usize, OnceLock<Mask>)>,
+    flights: Vec<(Move, Span)>,
+    sheet: Sheet,
 }
 
 /// The room's ground for moves over it, with every gap taken to be bridged; whether it is just then is
 /// asked at the time.
-struct Sheet<'a> {
+#[derive(Clone)]
+pub struct Sheet {
     w: i32,
     h: i32,
     wall: Mask,
     floor: Mask,
-    solid: &'a Mask,
+    high: Mask,
+    cliff: Mask,
+    solid: Mask,
+    cut: Mask,
 }
 
-impl moves::Ground for Sheet<'_> {
+impl moves::Ground for Sheet {
     fn cell(&self, p: Point, _: Tri) -> Option<Cell> {
         if p.x < 0 || p.y < 0 || p.x >= self.w || p.y >= self.h {
             return None;
         }
         let s = spot(p);
-        let form = if self.wall.has(s) {
+        let form = if self.wall.has(s) || self.cliff.has(s) {
             Form::Wall {
                 face: Dir8::S,
                 row: 0,
@@ -212,7 +255,14 @@ impl moves::Ground for Sheet<'_> {
         };
         Some(Cell {
             form,
-            level: 0,
+            // Real walls go up as far as anybody flies.
+            level: if self.high.has(s) {
+                1
+            } else if self.wall.has(s) {
+                3
+            } else {
+                0
+            },
             material: 0,
         })
     }
@@ -227,32 +277,77 @@ impl moves::Ground for Sheet<'_> {
     }
 }
 
+/// How far a move goes at least and at most, a little generously.
+#[derive(Clone, Copy)]
+pub struct Span(f32, f32);
+
+impl Span {
+    pub fn of(m: &Move) -> Self {
+        let (least, most) = match m.reach {
+            Reach::Ring(r) => (r * libm::powf(m.climb_range, f32::from(m.climbs)), r),
+            Reach::Disc(r) | Reach::Cross(r) => (0.0, r),
+            Reach::Swim => (0.0, 99.0),
+        };
+        Self((least - 0.8).max(0.0), most + 0.8)
+    }
+
+    /// Whether any of these tiles lies about that far from one.
+    pub fn near(self, from: Spot, tiles: &Mask) -> bool {
+        let (p, r) = (point(from), libm::ceilf(self.1) as i32);
+        let bits = |x: i32| {
+            if x > 31 {
+                u32::MAX
+            } else {
+                (1 << x.max(0)) - 1
+            }
+        };
+        let across = bits(p.x + r + 1) & !bits(p.x - r);
+        ((p.y - r).max(0)..(p.y + r + 1).min(SIDE)).any(|y| {
+            let mut row = tiles.row(y) & across;
+            while row != 0 {
+                let (dx, dy) = (row.trailing_zeros() as i32 - p.x, y - p.y);
+                let far = (dx * dx + dy * dy) as f32;
+                if (self.0 * self.0..=self.1 * self.1).contains(&far) {
+                    return true;
+                }
+                row &= row - 1;
+            }
+            false
+        })
+    }
+}
+
 /// A landing must be hit within this share of a full turn, about a degree and a half, to count.
 const AIM: f32 = 0.004;
 
-/// Tiles of a room where a move from a tile can land. What is solid also stops the flight.
-pub fn landings(room: &Room, solid: &Mask, sometimes: &Mask, m: &Move, from: Spot) -> Mask {
-    let sheet = Sheet {
-        w: room.w,
-        h: room.h,
-        wall: room.all(Ground::Wall).or(solid),
-        floor: room.all(Ground::Floor).or(sometimes),
-        solid,
-    };
-    // Rooms are level, so there is nothing to climb to.
-    let level = Move {
-        climbs: 0,
-        ..m.clone()
-    };
-    let mut share = std::collections::BTreeMap::<Spot, f32>::new();
-    for l in moves::reach(&sheet, &level, Stand::on(point(from), 0)) {
-        *share.entry(spot(l.at)).or_default() += l.share;
+impl Sheet {
+    /// What is solid also stops flights.
+    pub fn new(room: &Room, solid: &Mask, sometimes: &Mask) -> Self {
+        Self {
+            w: room.w,
+            h: room.h,
+            wall: room.all(Ground::Wall).or(solid),
+            floor: room.floor().or(sometimes),
+            high: room.all(Ground::Ledge),
+            cliff: room.all(Ground::Cliff),
+            solid: *solid,
+            cut: room.cut,
+        }
     }
-    share
-        .into_iter()
-        .filter(|(s, a)| *a >= AIM && !room.cut.has(*s))
-        .map(|(s, _)| s)
-        .collect()
+
+    /// Tiles where a move from a tile can land.
+    pub fn landings(&self, m: &Move, from: Spot) -> Mask {
+        let tier = i8::from(self.high.has(from));
+        let mut share = std::collections::BTreeMap::<Spot, f32>::new();
+        for l in moves::reach(self, m, Stand::on(point(from), tier)) {
+            *share.entry(spot(l.at)).or_default() += l.share;
+        }
+        share
+            .into_iter()
+            .filter(|(s, a)| *a >= AIM && !self.cut.has(*s))
+            .map(|(s, _)| s)
+            .collect()
+    }
 }
 
 pub fn steps(seconds: f32) -> u8 {
@@ -282,7 +377,11 @@ impl Machine {
             sides: room.sides,
             goal: spot(room.goal),
             entrance: Mask::one(spot(room.entrance)),
-            floor: room.all(Ground::Floor),
+            doorways: room.free.iter().map(|p| spot(*p)).collect(),
+            floor: room.floor(),
+            high: room.all(Ground::Ledge),
+            cliff: room.all(Ground::Cliff),
+            naive: false,
             void: room.all(Ground::Void),
             liquid: room.all(Ground::Liquid),
             solid: wall,
@@ -302,6 +401,8 @@ impl Machine {
             aims: None,
             pulls: Vec::new(),
             jumps: Vec::new(),
+            flights: Vec::new(),
+            sheet: Sheet::new(room, &Mask::NONE, &Mask::NONE),
         };
         for a in have {
             let ability = &content.abilities[*a];
@@ -338,12 +439,18 @@ impl Machine {
                 holds: Holds::Stays,
                 timer: None,
                 ordered: false,
+                shows: false,
                 turn: part.turn,
                 hears: part.hears,
                 opens: false,
                 spans: false,
                 level: 0,
                 slides: None,
+                glides: false,
+                spreads: false,
+                catches: Vec::new(),
+                drifts: None,
+                clear: !thing.solid,
                 carried: false,
                 crumbles: None,
                 firm: part.firm,
@@ -362,7 +469,16 @@ impl Machine {
                     d.can.push((*a, content.abilities[*a].aim));
                 }
             };
-            if let Some(g) = &thing.gate {
+            if let Some(g) = &thing.gate
+                && !thing.solid
+            {
+                // To have it is enough.
+                d.opens = !match &g.needs {
+                    Need::Can(a) => plain(a),
+                    Need::Any(of) => of.iter().any(|n| matches!(n, Need::Can(a) if plain(a))),
+                    _ => false,
+                };
+            } else if let Some(g) = &thing.gate {
                 match &g.needs {
                     Need::Any(of) => of.iter().for_each(&mut ways),
                     n => ways(n),
@@ -374,6 +490,9 @@ impl Machine {
                 d.ordered = k.ordered;
                 d.heavy = k.heavy;
                 for t in &k.on {
+                    if let Trigger::Can(a) = t {
+                        d.catches.push(*a);
+                    }
                     match t {
                         Trigger::Weight(w) => d.weight = Some(*w),
                         Trigger::Touch => d.touch = true,
@@ -386,11 +505,18 @@ impl Machine {
                 }
                 for e in &k.does {
                     match e {
-                        Effect::Signal | Effect::Tells => {}
-                        Effect::Opens => d.opens = true,
+                        Effect::Signal => {}
+                        Effect::Tells => d.shows = true,
+                        Effect::Opens => d.opens = thing.gate.is_none() || d.opens,
                         Effect::Spans => d.spans = true,
                         Effect::Level(n) => d.level = *n,
                         Effect::Slides(b) => d.slides = Some(*b),
+                        Effect::Glides(b) => {
+                            d.slides = Some(*b);
+                            d.glides = true;
+                        }
+                        Effect::Spreads => d.spreads = true,
+                        Effect::Drifts => d.drifts = Some(part.facing),
                         Effect::Carried(a) => d.carried = plain(a),
                         Effect::Crumbles { under, at_once } => {
                             d.crumbles = Some((*under, *at_once))
@@ -404,10 +530,12 @@ impl Machine {
                         Effect::Launches(_) => d.lands = Some(Vec::new()),
                     }
                 }
-                let movable = k
-                    .does
-                    .iter()
-                    .any(|e| matches!(e, Effect::Slides(_) | Effect::Carried(_)));
+                let movable = k.does.iter().any(|e| {
+                    matches!(
+                        e,
+                        Effect::Slides(_) | Effect::Glides(_) | Effect::Carried(_)
+                    )
+                });
                 if movable {
                     if m.objects.len() == OBJECTS {
                         return None;
@@ -425,7 +553,9 @@ impl Machine {
                     || d.lit
                     || d.cleared
                     || d.weight.is_some()
-                    || d.hears.is_some();
+                    || d.hears.is_some()
+                    || d.shows
+                    || !d.catches.is_empty();
                 if active || falls {
                     if bits == 64 {
                         return None;
@@ -452,12 +582,18 @@ impl Machine {
             if d.weight.is_some() || d.crumbles.is_some() || d.lands.is_some() {
                 m.special.add(at);
             }
+            if d.drifts.is_some() {
+                m.special = m.special.or(&d.tiles);
+            }
             if d.opens || d.spans || d.level != 0 || falls {
                 m.dynamic.push(m.devices.len());
             }
             if thing.solid && d.object.is_none() && !d.opens {
-                m.solid.add(at);
+                if !thing.low {
+                    m.solid.add(at);
+                }
                 m.floor.drop(at);
+                m.liquid.drop(at);
             }
             let n = m.devices.len();
             if d.touch || d.shot || d.cleared || !d.can.is_empty() || d.lands.is_some() {
@@ -482,18 +618,18 @@ impl Machine {
             *of = of.or(&d.tiles);
         }
         sometimes = sometimes.less(&room.all(Ground::Wall));
-        let shut = m.solid.or(&doors);
+        m.sheet = Sheet::new(room, &m.solid.or(&doors), &sometimes);
+        // Tiers only meet at walls.
+        for (d, sides) in [(Dir8::W, &mut m.sides.east), (Dir8::N, &mut m.sides.south)] {
+            let low = room.all(Ground::Floor);
+            let (high, below) = (m.high.shift(d), low.shift(d));
+            *sides = sides.less(&m.high.and(&below).or(&high.and(&low)));
+        }
         for (i, part) in parts.iter().enumerate() {
             let k = content.things[part.thing].mechanism.iter();
             for e in k.flat_map(|k| &k.does) {
                 if let Effect::Launches(mv) = e {
-                    let to = landings(
-                        room,
-                        &shut,
-                        &sometimes,
-                        &content.moves[*mv],
-                        m.devices[i].at,
-                    );
+                    let to = m.sheet.landings(&content.moves[*mv], m.devices[i].at);
                     m.devices[i].lands = Some(to.iter().collect());
                 }
             }
@@ -520,13 +656,15 @@ impl Machine {
                         // Whoever may leap less far as well leaps from the edge: from further back the same
                         // flight only passes over it.
                         let gaps = m.void.or(&m.liquid).or(&sometimes).swollen();
+                        let gaps = gaps.or(&m.cliff.swollen());
                         let from = match mv.reach {
                             Reach::Disc(_) => m.floor.and(&gaps),
                             _ => m.floor,
                         };
                         for s in from.iter() {
-                            m.jumps.push((s, landings(room, &shut, &sometimes, mv, s)));
+                            m.jumps.push((s, m.flights.len(), OnceLock::new()));
                         }
+                        m.flights.push((mv.clone(), Span::of(mv)));
                     }
                     _ => {}
                 }
@@ -541,6 +679,41 @@ impl Machine {
         let start = m.start;
         m.start = m.settled(&start, start)?;
         Some(m)
+    }
+
+    /// The same room for somebody who sees what each thing is for, and not what else it does: what has opened
+    /// stays open, no time runs, no floor gives way, ice stops where one would like, and bells ring in any
+    /// order.
+    pub fn naive(&self) -> Self {
+        let mut m = self.clone();
+        m.naive = true;
+        m
+    }
+
+    /// How the room looks in a state.
+    pub fn look(&self, s: &State) -> Look {
+        Look {
+            set: self.devices.iter().map(|d| self.set(s, d)).collect(),
+            at: self
+                .devices
+                .iter()
+                .map(|d| {
+                    Some(self.where_is(s, d))
+                        .filter(|at| *at != GONE)
+                        .map(point)
+                })
+                .collect(),
+            lit: self.lit(s).iter().map(point).collect(),
+        }
+    }
+
+    /// The parts that bar ways, and whether each does so now.
+    pub fn bars(&self, s: &State) -> impl Iterator<Item = (usize, bool)> {
+        self.dynamic
+            .iter()
+            .map(|i| (*i, &self.devices[*i]))
+            .filter(|(_, d)| d.crumbles.is_none())
+            .map(|(i, d)| (i, self.set(s, d)))
     }
 
     fn set(&self, s: &State, d: &Device) -> bool {
@@ -568,8 +741,14 @@ impl Machine {
                 .dynamic
                 .iter()
                 .map(|i| &self.devices[*i])
-                .filter(|d| d.level > 0 && self.set(s, d))
-                .fold(self.liquid, |m, d| m.or(&d.tiles));
+                .filter(|d| d.level != 0)
+                .fold(self.liquid, |m, d| {
+                    if d.level > 0 && self.set(s, d) {
+                        m.or(&d.tiles)
+                    } else {
+                        m
+                    }
+                });
             open = open.or(&flooded);
         }
         for (k, i) in self.objects.iter().enumerate() {
@@ -586,7 +765,7 @@ impl Machine {
         let mut m = self.solid;
         for i in &self.dynamic {
             let d = &self.devices[*i];
-            if d.opens && !self.set(s, d) {
+            if d.opens && !d.clear && !self.set(s, d) {
                 m = m.or(&d.tiles);
             }
         }
@@ -603,12 +782,17 @@ impl Machine {
         let mut m = Mask::NONE;
         for d in Dir8::CARDINAL {
             let mut p = at;
+            // Down from a ledge one hits everything, up there only what is as high.
+            let mut raised = self.high.has(at);
             for _ in 0..range as i32 {
                 match beside(p, d) {
                     Some(n) if !opaque.has(n) => p = n,
                     _ => break,
                 }
-                m.add(p);
+                raised |= self.cliff.has(p) || self.high.has(p);
+                if !raised || self.high.has(p) {
+                    m.add(p);
+                }
             }
         }
         m
@@ -620,7 +804,9 @@ impl Machine {
 
     fn weight_on(&self, s: &State, at: Spot) -> u8 {
         let mut w = 0;
-        if s.player == at {
+        // Everybody knows that they cannot stand there and walk on.
+        let own = !self.naive || self.objects.is_empty();
+        if s.player == at && own {
             w = s.body;
             if s.held != NOTHING {
                 w = w.max(self.devices[self.objects[s.held as usize]].heavy);
@@ -652,7 +838,7 @@ impl Machine {
                     .find(|d| d.reflects && self.where_is(s, d) == at);
                 if let Some(d) = mirror {
                     dir = bounce(dir, self.set(s, d));
-                } else if opaque.has(at) {
+                } else if opaque.has(at) || self.cliff.has(at) {
                     break;
                 }
             }
@@ -680,7 +866,15 @@ impl Machine {
         let Some(b) = d.bit else { return false };
         let set = s.bits >> b & 1 == 1;
         if d.ordered {
-            if set {
+            if self.naive {
+                // Several alike are all to be set, it seems.
+                s.bits |= 1 << b;
+                s.turn += u8::from(!set);
+                return !set;
+            }
+            let mut signs = self.devices.iter().filter(|o| o.shows).peekable();
+            let blind = signs.peek().is_some() && signs.all(|o| !self.set(s, o));
+            if set || blind {
                 return false;
             }
             if d.turn == s.turn {
@@ -719,7 +913,13 @@ impl Machine {
                 match d.holds {
                     Holds::While => {
                         let b = 1 << d.bit?;
-                        s.bits = if now { s.bits | b } else { s.bits & !b };
+                        s.bits = if now {
+                            s.bits | b
+                        } else if self.naive {
+                            s.bits
+                        } else {
+                            s.bits & !b
+                        };
                     }
                     _ if now && !before => {
                         self.trigger(&mut s, i);
@@ -749,7 +949,7 @@ impl Machine {
                     let b = 1 << d.bit?;
                     if lit.has(d.at) {
                         s.bits |= b;
-                    } else if d.holds == Holds::While {
+                    } else if d.holds == Holds::While && !self.naive {
                         s.bits &= !b;
                     }
                 }
@@ -758,8 +958,21 @@ impl Machine {
                 if let (Some((n, on)), Some(b)) = (d.hears, d.bit) {
                     if self.signal(&s, n) == on {
                         s.bits |= 1 << b;
-                    } else {
+                    } else if !self.naive {
                         s.bits &= !(1 << b);
+                    }
+                }
+            }
+            for d in self.devices.iter().filter(|d| d.spreads) {
+                if !self.set(&s, d) {
+                    continue;
+                }
+                for (i, o) in self.devices.iter().enumerate() {
+                    if d.beside.has(o.at)
+                        && !self.set(&s, o)
+                        && o.catches.iter().any(|a| d.catches.contains(a))
+                    {
+                        self.trigger(&mut s, i);
                     }
                 }
             }
@@ -795,6 +1008,11 @@ impl Machine {
                 .sides
                 .flood(&open.less(&self.special), &Mask::one(s.player));
             s.player = around.first()?;
+            for d in self.devices.iter().filter(|d| d.shows) {
+                if d.tiles.or(&d.beside).grown().meets(&around) {
+                    s.bits |= 1 << d.bit?;
+                }
+            }
         }
         Some(s)
     }
@@ -876,6 +1094,16 @@ impl Machine {
         {
             go.act(Verb::Step, self.at(q), None, Mask::one(q), *s, 1);
         }
+        // Down over the edge of a ledge.
+        let top = region.and(&self.high);
+        if !top.is_empty() && !self.cliff.is_empty() {
+            let mut to = Mask::NONE;
+            for d in Dir8::CARDINAL {
+                to = to.or(&top.shift(d).and(&self.cliff).shift(d));
+            }
+            let to = to.and(&open).less(&self.high).less(&region);
+            self.land(&mut go, to, &inert, Verb::Drop, None, &region);
+        }
         for i in self.handled.iter().copied() {
             let d = &self.devices[i];
             let near = d.beside.and(&region);
@@ -944,7 +1172,7 @@ impl Machine {
                         let mut from = to;
                         for _ in 1..p.range as i32 {
                             match beside(from, dir) {
-                                Some(n) if !opaque.has(n) => from = n,
+                                Some(n) if !opaque.has(n) && !self.cliff.has(n) => from = n,
                                 _ => break,
                             }
                             if region.has(from) {
@@ -960,8 +1188,12 @@ impl Machine {
         }
         if !self.jumps.is_empty() {
             let mut to = Mask::NONE;
-            for (_, l) in self.jumps.iter().filter(|j| region.has(j.0)) {
-                to = to.or(l);
+            let new = open.less(&region);
+            for (at, f, l) in self.jumps.iter().filter(|j| region.has(j.0)) {
+                // Flying is the longer look: only for what lies about as far.
+                if self.flights[*f].1.near(*at, &new.less(&to)) {
+                    to = to.or(l.get_or_init(|| self.sheet.landings(&self.flights[*f].0, *at)));
+                }
             }
             let to = to.and(&open).less(&region);
             self.land(&mut go, to, &inert, Verb::Jump, None, &region);
@@ -1068,39 +1300,90 @@ impl Machine {
         }
         if d.slides.is_some_and(|b| s.body >= b) {
             for dir in Dir8::CARDINAL {
-                let (Some(to), Some(from)) = (beside(at, dir), beside(at, dir.opposite())) else {
+                let Some(from) = beside(at, dir.opposite()) else {
                     continue;
                 };
-                let sound = |q: Spot| {
-                    self.sides.cross(at, dir)
-                        && open.has(q)
-                        && (self.floor.has(q) || self.devices.iter().any(|d| d.tiles.has(q)))
-                        && !self.liquid.has(q)
-                        && !self.devices.iter().any(|d| {
-                            d.object.is_none()
-                                && d.at == q
-                                && (d.crumbles.is_some() || d.lands.is_some())
-                        })
+                if !region.has(from) || !self.sides.cross(from, dir) {
+                    continue;
+                }
+                let Some(to) = self.shove(s, k, dir, open) else {
+                    continue;
                 };
-                if !region.has(from) || !self.sides.cross(from, dir) || !sound(to) {
-                    continue;
-                }
-                if to == self.goal || self.entrance.has(to) {
-                    continue;
-                }
                 let mut after = *s;
                 after.objects[k] = to;
+                let (verb, part) = (Verb::Push(dir), Some(i as u8));
                 go.with(
-                    Verb::Push(dir),
-                    Some(i as u8),
+                    verb,
+                    part,
                     None,
                     Mask::one(from),
                     after,
                     1,
-                    uses | self.plates(to),
+                    if to == GONE {
+                        uses
+                    } else {
+                        uses | self.plates(to)
+                    },
                 );
             }
         }
+    }
+
+    /// Where a pushed thing comes to lie, gone for good where it falls. `None` when it does not budge.
+    fn shove(&self, s: &State, k: usize, dir: Dir8, open: &Mask) -> Option<Spot> {
+        let glides = self.devices[self.objects[k]].glides && !self.naive;
+        let start = s.objects[k];
+        let mut at = start;
+        loop {
+            let mut to = beside(at, dir)?;
+            // Over the edge, and down.
+            let falls = self.high.has(at) && self.cliff.has(to);
+            if falls {
+                to = beside(to, dir)?;
+            }
+            let doorway = to == self.goal || self.entrance.has(to) || self.doorways.has(to);
+            let lies = |o: &Spot| *o == to;
+            let sound = (falls || self.sides.cross(at, dir))
+                && !doorway
+                && !s.objects.iter().any(lies)
+                && !self
+                    .crumbly
+                    .iter()
+                    .chain(&self.handled)
+                    .map(|i| &self.devices[*i])
+                    .any(|d| d.at == to && (d.crumbles.is_some() || d.lands.is_some()));
+            let dry = open.has(to) && !self.liquid.has(to) && !self.drifting(s, to);
+            let gap = !open.has(to) && (self.void.has(to) || self.liquid.has(to));
+            if sound && glides && gap {
+                return Some(GONE);
+            }
+            if !sound || !dry {
+                return (at != start).then_some(at);
+            }
+            at = to;
+            if !glides || falls {
+                return Some(at);
+            }
+        }
+    }
+
+    fn running(&self) -> u64 {
+        let of = self.devices.iter().filter(|d| d.drifts.is_some());
+        of.fold(0, |u, d| u | d.group)
+    }
+
+    fn drifting(&self, s: &State, at: Spot) -> bool {
+        self.drift(s, at).is_some()
+    }
+
+    /// Which way the water runs at a tile, where it does.
+    fn drift(&self, s: &State, at: Spot) -> Option<Dir8> {
+        let d = self
+            .devices
+            .iter()
+            .find(|d| d.drifts.is_some() && d.tiles.has(at))?;
+        d.drifts
+            .map(|f| if self.set(s, d) { f.opposite() } else { f })
     }
 
     fn plates(&self, at: Spot) -> u64 {
@@ -1156,11 +1439,18 @@ impl Machine {
                 down(q, Verb::PutDown, None, from);
             } else if let Some(r) = self.throws {
                 let mut m = Mask::NONE;
-                for dir in Dir8::CARDINAL {
-                    let mut fly = *region;
-                    for _ in 0..r as i32 {
-                        fly = fly.shift(dir).less(opaque);
-                        m = m.or(&fly);
+                let tier = self.cliff.or(&self.high);
+                let flights = [
+                    (region.and(&self.high), *opaque),
+                    (region.less(&self.high), opaque.or(&tier)),
+                ];
+                for (from, stops) in flights {
+                    for dir in Dir8::CARDINAL {
+                        let mut fly = from;
+                        for _ in 0..r as i32 {
+                            fly = fly.shift(dir).less(&stops);
+                            m = m.or(&fly);
+                        }
                     }
                 }
                 if let Some(q) = z.and(&m).first() {
@@ -1259,12 +1549,25 @@ impl Going<'_> {
         part: Option<u8>,
         onto: Option<u8>,
         from: Spot,
-        to: Spot,
+        mut to: Spot,
         mut after: State,
         extra: u8,
         mut uses: u64,
     ) {
         let m = self.machine;
+        // Water that runs takes one along to where it ends.
+        let mut far = 0;
+        while let Some(d) = m.drift(self.old, to) {
+            let open = m.open(self.old);
+            match beside(to, d).filter(|n| open.has(*n)) {
+                Some(n) if far < 64 => to = n,
+                _ => return,
+            }
+            far += 1;
+        }
+        if far > 0 {
+            uses |= m.running();
+        }
         for i in [part, onto].into_iter().flatten() {
             uses |= m.devices[i as usize].group;
         }
@@ -1279,7 +1582,7 @@ impl Going<'_> {
         let mut verb = verb;
         let mut falls = false;
         let floors = m.crumbly.iter().map(|i| &m.devices[*i]);
-        for d in floors.filter(|_| to != self.old.player) {
+        for d in floors.filter(|_| to != self.old.player && !m.naive) {
             let (under, at_once) = d.crumbles.unwrap_or((u8::MAX, true));
             if d.at == self.old.player && !at_once && weight(self.old) >= under {
                 after.bits |= 1 << d.bit.unwrap_or(63);
@@ -1291,7 +1594,7 @@ impl Going<'_> {
                 falls = true;
             }
         }
-        if self.running {
+        if self.running && !m.naive {
             let walked = self
                 .layers
                 .iter()

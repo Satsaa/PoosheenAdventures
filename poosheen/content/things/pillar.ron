@@ -1,0 +1,7 @@
+(
+    name: "Pillar",
+    about: "Something to stop at.",
+    tags: ["pillar", "stone"],
+    models: [("pillar", 1)],
+    solid: true,
+)

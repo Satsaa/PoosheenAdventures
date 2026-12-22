@@ -1,0 +1,10 @@
+(
+    name: "Great weight",
+    about: "Only something heavy gets it down.",
+    level: (0, 0.3),
+    then: [
+        Gate(zone: "goal", name: "door", what: [Door]),
+        Put(name: "s", what: [Catch], zone: "main", tells: Some("door")),
+        Put(name: "w", what: [Block, Ice], zone: "main"),
+    ],
+)

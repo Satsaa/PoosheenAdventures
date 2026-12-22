@@ -1,0 +1,11 @@
+(
+    name: "Out of reach",
+    about: "What holds the way open lies where only a throw gets.",
+    weight: 2.5,
+    needs: [Throws],
+    find: [("s", [Plate]), ("w", [Load])],
+    then: [
+        Pocket(name: "z", by: [Low, Chasm, Water, Ledge]),
+        Move("s", "z"),
+    ],
+)

@@ -1,0 +1,9 @@
+(
+    name: "Both at once",
+    about: "One more has to hold at the same time.",
+    weight: 0.4,
+    find: [("b", [Bar])],
+    then: [
+        Put(name: "p", what: [Plate, Switch, Target], zone: "main", tells: Some("b")),
+    ],
+)

@@ -180,6 +180,9 @@ const NEVER: u32 = u32::MAX;
 /// are not plainly safe count as shut, which can only call too little reachable, never too much.
 const SPENDINGS: usize = 4096;
 
+/// How many hands of facts and open doors are looked at to tell a trap from what only looks like one.
+const HANDS: usize = 4096;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Event {
     Reached { place: Place, by: Option<WayId> },
@@ -822,8 +825,9 @@ impl Solver {
     /// in between, and from everywhere there is a way back to the start.
     ///
     /// Coming back is enough because facts only add up: who can always come back can still do everything.
-    /// It is checked with the least anyone can have there, and without spending, so it may see a trap where
-    /// a key would in fact always be at hand, but never misses one.
+    /// It is checked with the least anyone can have there, and without spending. Where that looks like a trap,
+    /// what can really be in hand there is looked at, one by one, unless that is too much. So it may see a
+    /// trap where there is none, seldom, but never misses one.
     pub fn troubles(&self, base: &Solution) -> Vec<Trouble> {
         let mut out: Vec<Trouble> = (0..self.at.len() as u32)
             .filter(|p| !base.reached(*p))
@@ -851,7 +855,92 @@ impl Solver {
                 out.push(Trouble::Trap(i as u32));
             }
         }
+        let traps: Vec<WayId> = out
+            .iter()
+            .filter_map(|t| match t {
+                Trouble::Trap(w) => Some(*w),
+                _ => None,
+            })
+            .collect();
+        if !traps.is_empty()
+            && let Some(real) = self.traps(&traps)
+        {
+            out.retain(|t| !matches!(t, Trouble::Trap(w) if !real.contains(w)));
+        }
         out
+    }
+
+    /// Which of these ways can really be taken with too little to come back, going through all that can be
+    /// in hand anywhere. Whoever stands before a door for a key is taken to have one, and it stays open.
+    /// `None` when there is too much to go through.
+    fn traps(&self, of: &[WayId]) -> Option<Vec<WayId>> {
+        type Hand = (Bits, Bits);
+        let gather = |p: Place, facts: &mut Bits| {
+            loop {
+                let more = self.problem.gifts[p as usize]
+                    .iter()
+                    .find_map(|g| match g.got {
+                        Got::Fact(f) if !facts.has(f) && g.lock.free(facts) => Some(f),
+                        _ => None,
+                    });
+                match more {
+                    Some(f) => facts.add(f),
+                    None => return,
+                }
+            }
+        };
+        let mut facts = Bits::with(self.facts);
+        self.problem.have.iter().for_each(|f| facts.add(*f));
+        gather(self.problem.start, &mut facts);
+        let first = (
+            self.problem.start,
+            (facts, Bits::with(self.problem.ways.len())),
+        );
+        let mut seen = std::collections::BTreeSet::from([first.clone()]);
+        let mut open = vec![first];
+        let mut known: BTreeMap<(Place, Hand), bool> = BTreeMap::new();
+        let mut real = Vec::new();
+        while let Some((p, (facts, opened))) = open.pop() {
+            if seen.len() > HANDS {
+                return None;
+            }
+            for w in &self.at[p as usize] {
+                let way = &self.problem.ways[*w as usize];
+                let to = if way.from == p { way.to } else { way.from };
+                let mut hands: Vec<Hand> = Vec::new();
+                if opened.has(*w) || way.lock.free(&facts) {
+                    hands.push((facts.clone(), opened.clone()));
+                } else if way
+                    .lock
+                    .0
+                    .iter()
+                    .any(|c| !c.spends.is_empty() && c.facts.iter().all(|f| facts.has(*f)))
+                {
+                    let mut o = opened.clone();
+                    o.add(*w);
+                    hands.push((facts.clone(), o));
+                }
+                for mut hand in hands {
+                    gather(to, &mut hand.0);
+                    let next = (to, hand);
+                    if of.contains(w) && !real.contains(w) {
+                        let back = *known.entry(next.clone()).or_insert_with(|| {
+                            let mut s = self.begin(to, &next.1.0);
+                            s.opened = next.1.1.clone();
+                            self.sweep(&mut s, Twist::default());
+                            s.reached[self.problem.start as usize] != NEVER
+                        });
+                        if !back {
+                            real.push(*w);
+                        }
+                    }
+                    if seen.insert(next.clone()) {
+                        open.push(next);
+                    }
+                }
+            }
+        }
+        Some(real)
     }
 
     /// How to get to a place, step by step, taking only what is needed on the way. Really walked: every way
@@ -1226,6 +1315,43 @@ mod tests {
     }
 
     #[test]
+    fn either_way_in_has_its_way_out() {
+        // Two ways lead into the pit, each past one of two things that get one out of it.
+        let mut p = chain(4);
+        p.way(0, 1, Lock::open(), true);
+        p.way(0, 2, Lock::open(), true);
+        p.give(1, Got::Fact(0), Lock::open());
+        p.give(2, Got::Fact(1), Lock::open());
+        p.way(1, 3, Lock::open(), false);
+        p.way(2, 3, Lock::open(), false);
+        p.way(3, 0, Lock::fact(0).or(Lock::fact(1)), false);
+        let s = Solver::new(p.clone());
+        assert!(s.troubles(&s.solve()).is_empty());
+        // With one of them of no use, only the way past it is a trap.
+        p.ways[4].lock = Lock::fact(0);
+        let s = Solver::new(p);
+        assert_eq!(s.troubles(&s.solve()), [Trouble::Trap(3)]);
+    }
+
+    /// No plan that can never be ruined is taken for one that can, unless its way out costs a key.
+    #[test]
+    fn fine_plans_are_not_refused() {
+        let mut fine = [0, 0];
+        let mut refused = [0, 0];
+        for seed in 0..3000 {
+            let keys = seed % 3 != 0;
+            let p = random(seed, keys);
+            let s = Solver::new(p.clone());
+            if play(&p) == Some((true, true)) {
+                fine[usize::from(keys)] += 1;
+                refused[usize::from(keys)] += u32::from(!s.troubles(&s.solve()).is_empty());
+            }
+        }
+        assert!(fine[0] > 100 && refused[0] == 0, "{refused:?} of {fine:?}");
+        assert!(refused[1] * 4 < fine[1], "{refused:?} of {fine:?}");
+    }
+
+    #[test]
     fn hours_that_exclude_each_other_never_meet() {
         let both = Lock::hour(Hour::Day).and(&Lock::hour(Hour::Night));
         assert!(both.0.is_empty());
@@ -1300,7 +1426,7 @@ mod tests {
     }
 
     /// Every state a player can really get into: position, facts, tokens and doors opened.
-    fn play(p: &Problem) -> Option<(Vec<bool>, bool)> {
+    fn play(p: &Problem) -> Option<(bool, bool)> {
         type S = (u32, Vec<bool>, Vec<u32>, Vec<bool>, Vec<bool>);
         let s = Solver::new(p.clone());
         let first: S = (
@@ -1365,12 +1491,10 @@ mod tests {
             }
             i += 1;
         }
-        // Per place: can it still be reached from every state?
-        let mut always = vec![];
-        for q in 0..p.gifts.len() {
-            let mut ok = vec![false; all.len()];
-            let mut open: Vec<usize> = (0..all.len()).filter(|i| all[*i].4[q]).collect();
-            open.iter().for_each(|i| ok[*i] = true);
+        // Can everything still be seen from every state, and can one still come home?
+        let ever = |good: &dyn Fn(&S) -> bool| {
+            let mut ok: Vec<bool> = all.iter().map(good).collect();
+            let mut open: Vec<usize> = (0..all.len()).filter(|i| ok[*i]).collect();
             while let Some(i) = open.pop() {
                 for j in &back[i] {
                     if !std::mem::replace(&mut ok[*j], true) {
@@ -1378,10 +1502,10 @@ mod tests {
                     }
                 }
             }
-            always.push(ok.iter().all(|x| *x));
-        }
-        let every = always.iter().all(|x| *x);
-        Some((always, every))
+            ok.iter().all(|x| *x)
+        };
+        let every = (0..p.gifts.len()).all(|q| ever(&|x| x.4[q]));
+        Some((every, ever(&|x| x.0 == p.start)))
     }
 
     #[test]
@@ -1395,9 +1519,9 @@ mod tests {
                 continue;
             }
             sound += 1;
-            if let Some((_, every)) = play(&p) {
+            if let Some((every, home)) = play(&p) {
                 checked += 1;
-                assert!(every, "seed {seed}: {}", brief(&p));
+                assert!(every && home, "seed {seed}: {}", brief(&p));
             }
             for g in 0..p.gifts.len() as u32 {
                 let steps = s.walk(&base, g).unwrap_or_else(|| {

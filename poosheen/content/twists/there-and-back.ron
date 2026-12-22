@@ -1,0 +1,16 @@
+(
+    name: "There and back",
+    about: "What opens one room shuts the other, and something is needed from both.",
+    weight: 4,
+    level: (0.15, 0.8),
+    then: [
+        Gate(zone: "goal", name: "door", what: [Door]),
+        Pocket(name: "a", by: [Wall, Low, Chasm, Water]),
+        Pocket(name: "b", by: [Wall, Low, Chasm, Water]),
+        Put(name: "s", what: [Switch], zone: "main"),
+        Gate(zone: "a", name: "ga", what: [Bar], hears: Some(("s", true))),
+        Gate(zone: "b", name: "gb", what: [Bar], hears: Some(("s", false))),
+        Put(name: "k", what: [Button], zone: "a", tells: Some("door")),
+        Put(name: "l", what: [Button], zone: "b", tells: Some("door")),
+    ],
+)

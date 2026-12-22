@@ -1,0 +1,7 @@
+(
+    name: "Hot vent",
+    about: "Scalding air. Only who keeps cool walks through.",
+    tags: ["fire"],
+    gate: (needs: Can("cooling")),
+    mechanism: (does: [Opens]),
+)

@@ -1,0 +1,17 @@
+(
+    name: "One light for two",
+    about: "Turned to the one, it leaves the other in the dark.",
+    tags: ["light"],
+    weight: 2.5,
+    level: (0.25, 1.0),
+    then: [
+        Gate(zone: "goal", name: "door", what: [Door]),
+        Pocket(name: "a", by: [Wall, Low]),
+        Gate(zone: "a", name: "ga", what: [Door]),
+        Put(name: "e", what: [Eye], zone: "main", tells: Some("door")),
+        Beam(to: "e", mirrors: 4),
+        Branch(name: "f", what: [Eye]),
+        Wire("ga", "f", true),
+        Put(name: "k", what: [Button, Switch], zone: "a", tells: Some("door")),
+    ],
+)

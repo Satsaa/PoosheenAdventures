@@ -1,0 +1,7 @@
+(
+    name: "High wall",
+    about: "Parts a room. Nobody sees over it.",
+    tags: ["partition", "stone"],
+    models: [("high-wall", 1)],
+    solid: true,
+)
