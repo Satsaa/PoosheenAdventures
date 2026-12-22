@@ -2,6 +2,7 @@
     name: "Frost wind",
     about: "Blows out of the wall. Only who is dressed for it walks through.",
     tags: ["ice"],
+    models: [("frost-wind", 1)],
     gate: (needs: Can("warmth")),
     mechanism: (does: [Opens]),
 )

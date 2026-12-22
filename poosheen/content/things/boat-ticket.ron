@@ -1,5 +1,6 @@
 (
     name: "Boat ticket",
     tags: ["water"],
+    models: [("boat-ticket", 1)],
     item: (grants: ["ferry"]),
 )

@@ -42,6 +42,47 @@ pub struct Model {
     /// How it sits on who wears or holds it: see [`Model::wearing`].
     #[serde(default)]
     pub grip: Grip,
+    /// Other ways it can be than its `idle`, by what a mechanism says of it:
+    /// - `set`: it is set. A gate is open, steps are there, a flame burns, floor is gone.
+    /// - `unset`: it answers a signal and that is off. For what works unless it is wired to something, a lamp.
+    /// - `loaded`: something stands on it that it feels.
+    ///
+    /// Without the one asked for it goes on with its idle.
+    #[serde(default)]
+    pub states: BTreeMap<String, State>,
+    /// Shows signs, one or a row of them: see [`Model::telling`].
+    #[serde(default)]
+    pub signs: Option<Signs>,
+    /// Links along the sides of tiles only, not across their corners: floor, bars.
+    #[serde(default)]
+    pub square: bool,
+}
+
+/// How a model gets into a state, is in it, and leaves it again. All are names of clips.
+#[derive(Deserialize, Debug, Clone, Default)]
+#[serde(deny_unknown_fields, default)]
+pub struct State {
+    /// Plays once on the way there.
+    pub enters: Option<String>,
+    /// Goes round for as long as it lasts. Without one, the last drawing of `enters` stays.
+    pub stays: Option<String>,
+    /// Plays once on the way back. Without one, `enters` runs backward.
+    pub leaves: Option<String>,
+}
+
+/// Where a model shows signs. A part that carries one of its own shows that; a plaque shows them all.
+#[derive(Deserialize, Debug, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Signs {
+    /// The skins that take the color of a sign.
+    pub skins: Vec<usize>,
+    /// The bone that is one sign, with its parts and marks. There is one of it for each sign. Without it
+    /// there is only one sign, and all that has these skins is it.
+    #[serde(default)]
+    pub bone: Option<String>,
+    /// From the first to the last of a row, however many there are. Its middle is where the bone rests.
+    #[serde(default)]
+    pub row: V3,
 }
 
 /// How a thing is worn or held.
@@ -71,6 +112,9 @@ impl Default for Model {
             size: whole(),
             forms: BTreeMap::new(),
             grip: Grip::default(),
+            states: BTreeMap::new(),
+            signs: None,
+            square: false,
         }
     }
 }
@@ -237,6 +281,75 @@ impl Model {
         model
     }
 
+    /// This model showing these signs, first to last, each in its ramp. Those of a row that move do so one
+    /// after the other.
+    pub fn telling(&self, signs: &[Ref<Ramp>]) -> Self {
+        let Some(row) = &self.signs else {
+            return self.clone();
+        };
+        let mut model = self.clone();
+        let dyed = |ramp: Ref<Ramp>| {
+            self.skins.iter().enumerate().map(move |(i, s)| Skin {
+                ramp: if row.skins.contains(&i) { ramp } else { s.ramp },
+                ..s.clone()
+            })
+        };
+        if let Some(own) = signs.first() {
+            model.skins = dyed(*own).collect();
+        }
+        let sign = row.bone.as_deref();
+        let Some(bone) = model
+            .bones
+            .iter()
+            .position(|b| Some(b.name.as_str()) == sign)
+        else {
+            return model;
+        };
+        let bone = model.bones.remove(bone);
+        model.parts.retain(|p| p.bone != bone.name);
+        model.marks.retain(|m| m.bone != bone.name);
+        for clip in model.clips.values_mut() {
+            clip.tracks.retain(|t| t.bone != bone.name);
+        }
+        let all = signs.len() as f32;
+        let gaps = (all - 1.0).max(1.0);
+        for (i, ramp) in signs.iter().enumerate() {
+            let name = format!("{}-{i}", bone.name);
+            let first = model.skins.len();
+            model.skins.extend(dyed(*ramp));
+            let along = i as f32 / gaps - if signs.len() > 1 { 0.5 } else { 0.0 };
+            model.bones.push(Bone {
+                name: name.clone(),
+                at: std::array::from_fn(|k| bone.at[k] + row.row[k] * along),
+                ..bone.clone()
+            });
+            let own = self.parts.iter().filter(|p| p.bone == bone.name);
+            model.parts.extend(own.map(|p| Part {
+                bone: name.clone(),
+                skin: p.skin + first,
+                ..p.clone()
+            }));
+            let own = self.marks.iter().filter(|m| m.bone == bone.name);
+            model.marks.extend(own.map(|m| Mark {
+                bone: name.clone(),
+                skin: m.skin + first,
+                glint: m.glint.map(|g| g + first),
+                ..m.clone()
+            }));
+            for (clip, own) in &self.clips {
+                let late = if own.once { 0.0 } else { i as f32 / all };
+                let tracks = own.tracks.iter().filter(|t| t.bone == bone.name);
+                if let Some(clip) = model.clips.get_mut(clip) {
+                    clip.tracks.extend(tracks.map(|t| Track {
+                        bone: name.clone(),
+                        ..t.later(late)
+                    }));
+                }
+            }
+        }
+        model
+    }
+
     /// Whether it has parts that reach out to neighbours, so that it is drawn by [`Model::joined`].
     pub fn joins(&self) -> bool {
         self.parts.iter().any(|p| p.link)
@@ -247,22 +360,40 @@ impl Model {
     pub fn joined(&self, neighbours: &[Dir8]) -> Self {
         let mut model = self.clone();
         model.parts.retain(|p| !p.link);
+        for clip in model.clips.values_mut() {
+            clip.tracks.retain(|t| t.bone != LINK);
+        }
         for &way in neighbours {
-            let name = format!("link-{}", way as u8);
+            if self.square && way.diagonal() {
+                continue;
+            }
+            let still = format!("still-{}", way as u8);
+            let name = format!("{LINK}-{}", way as u8);
+            for (clip, own) in &self.clips {
+                let tracks = own.tracks.iter().filter(|t| t.bone == LINK);
+                if let Some(clip) = model.clips.get_mut(clip) {
+                    clip.tracks.extend(tracks.map(|t| Track {
+                        bone: name.clone(),
+                        ..t.clone()
+                    }));
+                }
+            }
             // To the edge of the tile, or to its corner, and some more that the neighbour covers.
             let (dx, dy) = way.delta();
             let far = if dx != 0 && dy != 0 { SQRT_2 } else { 1.0 };
-            model.bones.push(Bone {
-                name: name.clone(),
-                turn: [0.0, 0.0, (way as i32 - Dir8::E as i32) as f32 * 45.0],
-                swell: [far * 1.2 - 1.0, 0.0, 0.0],
-                ends: Some(far * 0.5),
-                ..Bone::default()
-            });
+            for name in [&still, &name] {
+                model.bones.push(Bone {
+                    name: name.clone(),
+                    turn: [0.0, 0.0, (way as i32 - Dir8::E as i32) as f32 * 45.0],
+                    swell: [far * 1.2 - 1.0, 0.0, 0.0],
+                    ends: Some(far * 0.5),
+                    ..Bone::default()
+                });
+            }
             model
                 .parts
                 .extend(self.parts.iter().filter(|p| p.link).map(|p| Part {
-                    bone: name.clone(),
+                    bone: if p.bone == LINK { &name } else { &still }.clone(),
                     mirror: false,
                     ..p.clone()
                 }));
@@ -275,7 +406,9 @@ impl Kind for Model {
     const FOLDER: &'static str = "models";
 
     fn problems(&self, out: &mut Vec<String>) {
-        let bone = |n: &str| n == "root" || self.bones.iter().any(|b| b.name == n);
+        let bone = |n: &str| {
+            n == "root" || n == LINK && self.joins() || self.bones.iter().any(|b| b.name == n)
+        };
         for (i, b) in self.bones.iter().enumerate() {
             if let Some(p) = &b.parent
                 && p != "root"
@@ -327,8 +460,12 @@ impl Kind for Model {
                 }
             }
         }
-        if self.parts.iter().any(|p| p.link && p.bone != "root") {
-            out.push("links go on the root".into());
+        if self
+            .parts
+            .iter()
+            .any(|p| p.link && p.bone != "root" && p.bone != LINK)
+        {
+            out.push("links go on the root or on `link`".into());
         }
         if self.joins() && (self.front != 0.0 || self.size != 1.0) {
             out.push("what links across tiles is drawn as the ground is: front 0, size 1".into());
@@ -364,6 +501,37 @@ impl Kind for Model {
                 {
                     out.push(format!("clip {name}: {} jumps where it loops", t.bone));
                 }
+            }
+        }
+        for (name, s) in &self.states {
+            if !matches!(name.as_str(), "set" | "unset" | "loaded") {
+                out.push(format!("no state is called {name}"));
+            }
+            let named = [(&s.enters, true), (&s.stays, false), (&s.leaves, true)];
+            for (clip, once) in named.iter().filter_map(|(c, o)| Some((c.as_ref()?, *o))) {
+                match self.clips.get(clip) {
+                    None => out.push(format!("state {name}: no clip {clip}")),
+                    Some(c) if c.once != once => out.push(format!(
+                        "state {name}: {clip} must {}",
+                        if once { "play once" } else { "go round" }
+                    )),
+                    Some(_) => {}
+                }
+            }
+            if s.enters.is_none() && s.stays.is_none() {
+                out.push(format!("state {name}: looks like no state at all"));
+            }
+        }
+        if let Some(s) = &self.signs {
+            if let Some(b) = s.bone.as_ref().filter(|n| !bone(n)) {
+                out.push(format!("signs: no bone {b}"));
+            }
+            if let Some(i) = s.skins.iter().find(|i| **i >= self.skins.len()) {
+                out.push(format!("signs: no skin {i}"));
+            }
+            let hangs = |b: &Bone| b.parent.is_some() && b.parent == s.bone;
+            if self.bones.iter().any(hangs) {
+                out.push("signs: nothing hangs on the bone that is a sign".into());
             }
         }
         if !matches!(self.views, 1 | 8) {
@@ -476,7 +644,8 @@ pub struct Part {
     #[serde(default)]
     pub toward: Option<String>,
     /// Reaches out to a neighbouring tile. Made going east, from the middle to the edge of the tile at 0.5,
-    /// on the root; [`Model::joined`] turns it to where neighbours are.
+    /// on the root; [`Model::joined`] turns it to where neighbours are. One on a bone called `link` is moved by
+    /// the tracks of that name: a rail that goes down with its bars.
     #[serde(default)]
     pub link: bool,
 }
@@ -632,6 +801,31 @@ pub struct Track {
     #[serde(default)]
     pub keys: Vec<(f32, V3)>,
 }
+
+impl Track {
+    /// The same in a loop, this share of it later.
+    fn later(&self, by: f32) -> Self {
+        let mut track = self.clone();
+        if by == 0.0 {
+            return track;
+        }
+        for w in &mut track.waves {
+            w.phase -= f32::from(w.turns) * by;
+        }
+        // The end of a loop is its beginning.
+        if track.keys.len() > 1 && track.keys.last().is_some_and(|k| k.0 >= 1.0) {
+            track.keys.pop();
+        }
+        for k in &mut track.keys {
+            k.0 = (k.0 + by).fract();
+        }
+        track.keys.sort_by(|a, b| a.0.total_cmp(&b.0));
+        track
+    }
+}
+
+/// What tracks call the parts that reach out to neighbours.
+const LINK: &str = "link";
 
 #[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Motion {
