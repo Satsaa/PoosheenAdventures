@@ -1,0 +1,26 @@
+// A pillar with a small flag of moss that stirs.
+(
+    front: 0.6,
+    skins: [
+        (ramp: "stone", grain: Some(Rock(0.3))),
+        (ramp: "moss"),
+    ],
+    bones: [
+        (name: "moss", at: (-0.2, 0.33, 1.06)),
+    ],
+    parts: [
+        (skin: 0, shape: Box((0.36, 0.34, 0.09), 0.03), at: (0, 0, 0.09)),
+        (skin: 0, shape: Drum(r: 0.26, half: 0.46, round: 0.02), at: (0, 0, 0.6)),
+        (skin: 0, shape: Drum(r: 0.31, half: 0.04, round: 0.03), at: (0, 0, 0.22)),
+        (skin: 0, shape: Drum(r: 0.31, half: 0.04, round: 0.03), at: (0, 0, 1.0)),
+        (skin: 0, shape: Box((0.36, 0.34, 0.08), 0.03), at: (0, 0, 1.12)),
+        (bone: "moss", skin: 1, shape: Limb(to: (0.01, 0, -0.22), from_r: 0.05, to_r: 0.02)),
+        (bone: "moss", skin: 1, shape: Limb(to: (0, 0, -0.14), from_r: 0.045, to_r: 0.02), at: (0.09, 0, 0)),
+    ],
+    clips: {
+        "idle": (seconds: 2, frames: 8, tracks: [
+            (bone: "moss", of: Turn, waves: [(amount: (0, 12, 0))]),
+        ]),
+    },
+    views: 1,
+)

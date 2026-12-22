@@ -1,1 +1,7 @@
-(name: "Bramble", tags: ["plant"], solid: true, gate: (needs: Can("cut")))
+(
+    name: "Bramble",
+    tags: ["plant"],
+    models: [("bramble", 1)],
+    solid: true,
+    gate: (needs: Can("cut")),
+)

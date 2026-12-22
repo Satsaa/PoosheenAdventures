@@ -1,0 +1,6 @@
+(
+    name: "Loose stones",
+    about: "Looks like wall, nearly.",
+    tags: ["hidden", "stone"],
+    models: [("loose-stones", 1)],
+)

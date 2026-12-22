@@ -2,6 +2,7 @@
     name: "Sun crystal",
     about: "Wakes while light falls on it.",
     tags: ["light", "crystal"],
+    models: [("sun-crystal", 1)],
     solid: true,
     mechanism: (on: [Lit], does: [Signal], holds: While),
 )

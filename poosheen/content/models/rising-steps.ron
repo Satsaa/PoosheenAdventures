@@ -1,0 +1,25 @@
+// A round stone that comes up out of the depth and hovers.
+(
+    skins: [
+        (ramp: "pale_stone", grain: Some(Rock(0.2))),
+        (ramp: "glass", glow: 0.9),
+    ],
+    bones: [
+        (name: "stone", at: (0, 0, 0)),
+    ],
+    parts: [
+        (bone: "stone", skin: 0, shape: Drum(r: 0.45, half: 0.06, round: 0.03), at: (0, 0, 0.06)),
+    ],
+    marks: [
+        (bone: "stone", skin: 1, shape: Drum(r: 0.3, half: 0.2, round: 0), at: (0, 0, 0)),
+        (bone: "stone", skin: 0, shape: Drum(r: 0.24, half: 0.2, round: 0), at: (0, 0, 0)),
+        (bone: "stone", skin: 1, shape: Box((0.1, 0.1, 0.2), 0), at: (0, 0, 0), turn: (0, 0, 45)),
+    ],
+    clips: {
+        "idle": (seconds: 2.4, frames: 8, tracks: [
+            (bone: "stone", of: Move, waves: [(amount: (0, 0, 0.05))]),
+            (bone: "stone", of: Swell, waves: [(amount: (0.03, 0.03, 0))]),
+        ]),
+    },
+    views: 1,
+)

@@ -1,0 +1,7 @@
+(
+    name: "Bolted gate",
+    about: "Its bolt is on the far side. Once drawn it stays so.",
+    tags: ["one-way", "wood"],
+    models: [("bolted-gate", 1)],
+    solid: true,
+)

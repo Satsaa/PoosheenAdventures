@@ -1,0 +1,6 @@
+(
+    name: "Rubble",
+    tags: ["ruin", "stone", "cave"],
+    models: [("rubble", 1)],
+    solid: true,
+)

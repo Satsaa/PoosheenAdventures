@@ -1,0 +1,24 @@
+// A shop counter with a bell that rings by itself.
+(
+    front: 0.3,
+    skins: [
+        (ramp: "wood", grain: Some(Planks(0.2))),
+        (ramp: "wood-dark"),
+        (ramp: "brass", shine: 0.9, polish: 0.5),
+    ],
+    bones: [
+        (name: "bell", at: (0.2, 0.05, 0.48)),
+    ],
+    parts: [
+        (skin: 0, shape: Box((0.49, 0.26, 0.2), 0.01), at: (0, 0, 0.2)),
+        (skin: 1, shape: Box((0.5, 0.33, 0.04), 0.015), at: (0, 0, 0.44)),
+        (bone: "bell", skin: 2, shape: Cone(base: 0.09, tip: 0.045, height: 0.1)),
+        (bone: "bell", skin: 2, shape: Ball(0.028), at: (0, 0, 0.12)),
+    ],
+    clips: {
+        "idle": (seconds: 1.6, frames: 8, tracks: [
+            (bone: "bell", of: Turn, waves: [(amount: (0, 12, 0), turns: 2)]),
+        ]),
+    },
+    views: 1,
+)

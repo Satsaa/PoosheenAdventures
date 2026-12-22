@@ -1,0 +1,24 @@
+// A long bench. Somebody forgot a hat of straw on it.
+(
+    front: 0.35,
+    skins: [
+        (ramp: "wood", grain: Some(Planks(0.16))),
+        (ramp: "wood-dark"),
+        (ramp: "straw", grain: Some(Weave(0.05))),
+    ],
+    bones: [
+        (name: "hat", at: (0.24, 0, 0.32)),
+    ],
+    parts: [
+        (skin: 1, shape: Box((0.05, 0.13, 0.11), 0.01), at: (0.36, 0, 0.11), mirror: true),
+        (skin: 0, shape: Box((0.48, 0.18, 0.04), 0.02), at: (0, 0, 0.26)),
+        (bone: "hat", skin: 2, shape: Drum(r: 0.15, half: 0.012, round: 0.01), at: (0, 0, 0)),
+        (bone: "hat", skin: 2, shape: Egg((0.09, 0.08, 0.08)), at: (0, 0, 0.03)),
+    ],
+    clips: {
+        "idle": (seconds: 2, frames: 8, tracks: [
+            (bone: "hat", of: Turn, waves: [(amount: (0, 6, 0))]),
+        ]),
+    },
+    views: 1,
+)
