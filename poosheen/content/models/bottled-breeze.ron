@@ -1,0 +1,23 @@
+(
+    front: 0.7,
+    skins: [
+        (ramp: "glass", shine: 0.9, polish: 0.5),
+        (ramp: "cloud", glow: 0.5),
+        (ramp: "timber"),
+        (ramp: "gold", shine: 0.8),
+    ],
+    bones: [(name: "item", at: (0, 0, 0))],
+    parts: [
+        (bone: "item", skin: 0, shape: Egg((0.19, 0.12, 0.19)), at: (0, 0, 0.24)),
+        (bone: "item", skin: 0, shape: Drum(r: 0.07, half: 0.07, round: 0.01), at: (0, 0, 0.45)),
+        (bone: "item", skin: 2, shape: Drum(r: 0.065, half: 0.05, round: 0.02), at: (0, 0, 0.55)),
+        (bone: "item", skin: 3, shape: Ring(r: 0.075, tube: 0.02), at: (0, 0, 0.47)),
+        (bone: "item", skin: 1, shape: Ring(r: 0.09, tube: 0.026), at: (0, 0.11, 0.25), turn: (90, 0, 0)),
+        (bone: "item", skin: 1, shape: Ball(0.035), at: (0.02, 0.13, 0.25)),
+    ],
+    clips: {"idle": (seconds: 1.8, frames: 8, tracks: [
+        (bone: "item", of: Move, waves: [(amount: (0, 0, 0.05))]),
+        (bone: "item", of: Turn, waves: [(amount: (0, 8, 0))]),
+    ])},
+    views: 1,
+)

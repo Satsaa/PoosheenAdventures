@@ -4,6 +4,7 @@
     about: "Pale and still.",
     tags: ["weather", "cold-weather"],
     at: Regions((any: ["cold"])),
+    when: [After(1)],
     chance: 0.2,
     starts: (0, 22),
     lasts: (4, 16),

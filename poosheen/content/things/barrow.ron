@@ -1,0 +1,9 @@
+(
+    name: "Barrow",
+    about: "The grass on it is greener than elsewhere.",
+    tags: ["grave", "stone", "knoll"],
+    models: [("barrow", 1)],
+    size: (3, 2),
+    solid: true,
+    habitat: Some((never: ["cold", "sand", "dry"])),
+)

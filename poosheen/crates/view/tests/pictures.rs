@@ -66,7 +66,7 @@ fn viewer(hour: f32, zoom: Zoom, size: (u32, u32)) -> Viewer {
     v.patient = true;
     v.resize(size.0, size.1);
     v.wanted();
-    v.made(maker.make(1, &|_| true));
+    v.made(maker.make(1, &|_, _| true));
     v.go(0, Some(Point::new(30, 38)));
     v.set_seconds(3.0);
     v
@@ -123,8 +123,8 @@ fn pictures_made_away_are_the_same() {
     let mut away = viewer(12.0, here, (640, 480));
     away.leave_pictures(true);
     let maker = Demo { content: content() };
-    let world = Arc::new(maker.make(1, &|_| true).expect("a world"));
-    let oven = Oven::new(world.clone(), maker.art(&world, 32));
+    let world = Arc::new(maker.make(1, &|_, _| true).expect("a world").world);
+    let oven = Oven::new(world.clone(), Arc::default(), maker.art(&world, 32));
     // Two areas, so that there is something to keep apart. The second visit asks nothing new.
     for (area, at) in [(0, (47, 34)), (2, (10, 8)), (0, (47, 34))] {
         for v in [&mut v, &mut away] {
@@ -286,6 +286,7 @@ impl<'a> Set<'a> {
         off.renderer.render(
             &Frame {
                 supply: self.yard,
+                soon: &[],
                 corner: Point::new(0, 0),
                 zoom: 1,
                 seconds: 0.0,
@@ -655,7 +656,7 @@ fn every_area_of_the_sketch_shows_all_it_has() {
 fn a_click_on_a_door_leads_through_it_and_back() {
     let mut v = viewer(12.0, Zoom::Near(2), (640, 480));
     let maker = Demo { content: content() };
-    let links = maker.make(1, &|_| true).expect("a world").links;
+    let links = maker.make(1, &|_, _| true).expect("a world").world.links;
     assert!(links.len() > 2);
     for l in links {
         v.go(0, Some(l.from.1));

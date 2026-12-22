@@ -1,0 +1,27 @@
+(
+    front: 0.7,
+    skins: [
+        (ramp: "gold", shine: 0.95, polish: 0.5),
+        (ramp: "sun", glow: 0.8),
+        (ramp: "teal", shine: 0.6),
+    ],
+    bones: [(name: "item", at: (0, 0, 0))],
+    parts: [
+        (bone: "item", skin: 0, shape: Drum(r: 0.16, half: 0.035, round: 0.015), at: (0, 0, 0.3), turn: (90, 0, 0)),
+        (bone: "item", skin: 1, shape: Drum(r: 0.1, half: 0.05, round: 0.02), at: (0, 0, 0.3), turn: (90, 0, 0)),
+        (bone: "item", skin: 2, shape: Ball(0.035), at: (0, 0.05, 0.3)),
+        (bone: "item", skin: 0, shape: Cone(base: 0.05, tip: 0, height: 0.27), at: (0, 0, 0.3), turn: (0, 0, 0)),
+        (bone: "item", skin: 0, shape: Cone(base: 0.05, tip: 0, height: 0.27), at: (0, 0, 0.3), turn: (0, 45, 0)),
+        (bone: "item", skin: 0, shape: Cone(base: 0.05, tip: 0, height: 0.27), at: (0, 0, 0.3), turn: (0, 90, 0)),
+        (bone: "item", skin: 0, shape: Cone(base: 0.05, tip: 0, height: 0.27), at: (0, 0, 0.3), turn: (0, 135, 0)),
+        (bone: "item", skin: 0, shape: Cone(base: 0.05, tip: 0, height: 0.27), at: (0, 0, 0.3), turn: (0, 180, 0)),
+        (bone: "item", skin: 0, shape: Cone(base: 0.05, tip: 0, height: 0.27), at: (0, 0, 0.3), turn: (0, 225, 0)),
+        (bone: "item", skin: 0, shape: Cone(base: 0.05, tip: 0, height: 0.27), at: (0, 0, 0.3), turn: (0, 270, 0)),
+        (bone: "item", skin: 0, shape: Cone(base: 0.05, tip: 0, height: 0.27), at: (0, 0, 0.3), turn: (0, 315, 0)),
+    ],
+    clips: {"idle": (seconds: 1.8, frames: 8, tracks: [
+        (bone: "item", of: Move, waves: [(amount: (0, 0, 0.05))]),
+        (bone: "item", of: Turn, waves: [(amount: (0, 8, 0))]),
+    ])},
+    views: 1,
+)

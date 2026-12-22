@@ -1,0 +1,34 @@
+// A knoll of bare rock with a hole in its side. It is larger inside.
+(
+    front: 0.5,
+    skins: [
+        (ramp: "stone", grain: Some(Rock(0.34))),
+        (ramp: "soot"),
+        (ramp: "moss"),
+    ],
+    bones: [
+        (name: "fern", at: (0.72, 0.86, 0.02)),
+        (name: "strand", at: (-0.18, 1.02, 0.98)),
+    ],
+    parts: [
+        (skin: 0, shape: Box((1.05, 0.66, 0.62), 0.34), at: (-0.1, -0.1, 0.5), turn: (0, 4, 4)),
+        (skin: 0, shape: Box((0.66, 0.5, 0.5), 0.3), at: (-0.3, -0.25, 1.2), turn: (0, -8, 12), join: Soft(0.1)),
+        (skin: 0, shape: Box((0.46, 0.5, 0.42), 0.24), at: (0.98, 0.05, 0.4), turn: (0, 10, -14)),
+        (skin: 0, shape: Box((0.34, 0.4, 0.3), 0.18), at: (-1.12, 0.3, 0.28), turn: (0, -10, 20)),
+        (skin: 0, shape: Egg((0.62, 0.34, 0.62)), at: (0, 0.62, 0.52), join: Soft(0.1)),
+        (skin: 0, shape: Egg((0.2, 0.2, 0.42)), at: (0.46, 0.82, 0.36), mirror: true),
+        (skin: 0, shape: Egg((0.5, 0.24, 0.17)), at: (0.02, 0.84, 1.02)),
+        (skin: 1, shape: Box((0.36, 0.1, 0.36), 0.02), at: (0, 0.92, 0.36)),
+        (skin: 1, shape: Egg((0.36, 0.1, 0.3)), at: (0, 0.92, 0.7)),
+        (bone: "fern", skin: 2, shape: Blade(half: 0.06, length: 0.34, thick: 0.03, bend: 0.06)),
+        (bone: "fern", skin: 2, shape: Blade(half: 0.06, length: 0.28, thick: 0.03, bend: 0.06), turn: (0, 38, 0)),
+        (bone: "fern", skin: 2, shape: Blade(half: 0.06, length: 0.28, thick: 0.03, bend: 0.06), turn: (0, -38, 0)),
+        (bone: "strand", skin: 2, shape: Limb(to: (0.03, 0, -0.3), from_r: 0.03, to_r: 0.012)),
+    ],
+    marks: [
+        (skin: 2, shape: Egg((0.42, 0.34, 0.16)), at: (-0.4, -0.2, 1.68)),
+        (skin: 2, shape: Egg((0.26, 0.3, 0.12)), at: (0.95, 0.05, 0.82)),
+    ],
+    clips: {"idle": (seconds: 2.4, frames: 8, tracks: [(bone: "fern", of: Turn, waves: [(amount: (0, 12, 0), phase: 0)]), (bone: "strand", of: Turn, waves: [(amount: (0, 14, 0), phase: 0.3)])])},
+    views: 1,
+)

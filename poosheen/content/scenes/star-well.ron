@@ -1,0 +1,21 @@
+(
+    name: "Star well",
+    about: "By day it is water. By night one can see straight through.",
+    often: 0.12,
+    at: [("ledge", 0), ("stars", 2)],
+    only: ["aloft"],
+    landmark: true,
+    lay: [
+        "p.....p",
+        "..www..",
+        ".wwwww.",
+        ".wwwww.",
+        "..www..",
+        "p.....p",
+    ],
+    key: {
+        'w': Pool,
+        'p': Any([("pillar", 1), ("star-lily", 2)]),
+    },
+    ground: Some("sun_slabs"),
+)

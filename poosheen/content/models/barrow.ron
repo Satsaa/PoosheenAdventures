@@ -1,0 +1,31 @@
+// A mound with grass on it and a door in it. Whoever lies there wanted to be visited.
+(
+    front: 0.5,
+    skins: [
+        (ramp: "moss", grain: Some(Leaves(0.12))),
+        (ramp: "soot"),
+        (ramp: "stone", grain: Some(Rock(0.24))),
+        (ramp: "petal-white"),
+        (ramp: "pale_stone"),
+    ],
+    bones: [(name: "fern", at: (-0.78, 0.86, 0.02))],
+    parts: [
+        (skin: 0, shape: Egg((1.45, 0.98, 1.1)), at: (0, -0.12, 0.1)),
+        (skin: 0, shape: Egg((0.8, 0.5, 0.5)), at: (0, 0.4, 0.42), join: Soft(0.14)),
+        (skin: 0, shape: Box((2, 2, 1), 0), at: (0, 0, -1), join: Cut),
+        (skin: 2, shape: Box((0.13, 0.16, 0.5), 0.03), at: (0.47, 0.84, 0.48), turn: (0, -4, 0), mirror: true),
+        (skin: 4, shape: Box((0.68, 0.18, 0.12), 0.03), at: (0, 0.84, 1.06)),
+        (skin: 2, shape: Box((0.16, 0.16, 0.24), 0.05), at: (0.84, 0.72, 0.22), turn: (0, 8, 0), mirror: true),
+        (skin: 1, shape: Box((0.35, 0.05, 0.48), 0.01), at: (0, 0.92, 0.48)),
+        (skin: 4, shape: Egg((0.12, 0.05, 0.1)), at: (0, 1.02, 1.07)),
+        (skin: 3, shape: Egg((0.05, 0.05, 0.05)), at: (0.7, 0.3, 0.86)),
+        (skin: 3, shape: Egg((0.05, 0.05, 0.05)), at: (-0.5, 0.2, 1.08)),
+        (skin: 3, shape: Egg((0.05, 0.05, 0.05)), at: (-0.96, 0.2, 0.74)),
+        (skin: 3, shape: Egg((0.05, 0.05, 0.05)), at: (0.3, -0.1, 1.2)),
+        (bone: "fern", skin: 0, shape: Blade(half: 0.06, length: 0.34, thick: 0.03, bend: 0.06)),
+        (bone: "fern", skin: 0, shape: Blade(half: 0.06, length: 0.28, thick: 0.03, bend: 0.06), turn: (0, 38, 0)),
+        (bone: "fern", skin: 0, shape: Blade(half: 0.06, length: 0.28, thick: 0.03, bend: 0.06), turn: (0, -38, 0)),
+    ],
+    clips: {"idle": (seconds: 2.4, frames: 8, tracks: [(bone: "fern", of: Turn, waves: [(amount: (0, 12, 0), phase: 0)])])},
+    views: 1,
+)

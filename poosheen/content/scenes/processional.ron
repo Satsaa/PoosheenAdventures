@@ -1,0 +1,20 @@
+(
+    name: "Avenue of statues",
+    about: "They all look at whoever comes, and none of them at each other.",
+    often: 0,
+    lay: [
+        "f.....f",
+        ".......",
+        "s.....s",
+        ".......",
+        "s.....s",
+        ".......",
+        "s.....s",
+        ".......",
+    ],
+    key: {
+        'f': Any([("fire-bowl", 1)]),
+        's': Any([("statue", 4), ("broken-pillar", 1)], 0.95),
+    },
+    ground: Some("plaza"),
+)

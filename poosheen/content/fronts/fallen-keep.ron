@@ -1,7 +1,9 @@
 (
     about: "Walls without a roof, and stairs that still go down.",
     of: ["ruin", "crypt"],
-    weight: 2.5,
+    at: [("end", 0.2)],
+    weight: 2,
     build: House(shells: [("keep", 1)], wide: (6, 9), deep: (5, 7), floors: (1, 2), ruin: (35, 75)),
     beside: [("broken-pillar", 2), ("statue", 1)],
+    court: [("grave-court", 1), ("braziers", 1)],
 )

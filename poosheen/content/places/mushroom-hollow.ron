@@ -1,0 +1,13 @@
+(
+    name: "Mushroom hollow",
+    about: "It glows, and it smells of soup.",
+    tags: ["cave", "natural", "mushrooms", "wooded"],
+    build: Cavern,
+    cells: ((5, 8), (5, 7)),
+    symmetric: 0,
+    grows: 0.8,
+    rest: 4,
+    rules: [("secret", 0.8), ("reward", 0.8)],
+    shortcuts: 0,
+    found: [("secret", 0.8), ("reward", 0.8), ("first", 0.3), ("forest", 3), ("bog", 3), ("dry", 0.02), ("cold", 0.2)],
+)

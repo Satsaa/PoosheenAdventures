@@ -1,10 +1,11 @@
 //! The looks of a world as its content says: ground from [`tiles`], things from their models.
 
 use crate::frame::{Fetch, Lamp, Piece, Strip, StripId};
-use crate::scene::{Art, Body, Clip};
+use crate::guide::Part;
+use crate::scene::{Acts, Art, Body, Clip};
 use crate::things::Things;
 use art::{Bitmap, Palette};
-use content::{Content, Model, Ref, Role, Stands};
+use content::{Content, Effect, Model, Ref, Role, Stands};
 use core_::geom::Dir8;
 use core_::{Area, Building, Form, Grown, Placed, Point, Rng, Tri};
 use std::collections::HashMap;
@@ -124,8 +125,24 @@ impl Looks {
         Some(Body { up, ..body })
     }
 
+    /// Bars by themselves run from east to west. In a gap that is open to the east and the west they have to run
+    /// the other way to shut it.
+    fn set_in(&self, area: &Area, thing: &Placed, beside: &[Dir8]) -> Option<Vec<Dir8>> {
+        let known = beside.is_empty() && usize::from(thing.thing) < self.content.things.len();
+        let kind = known.then(|| &self.content.things[Ref::new(thing.thing)])?;
+        if !self.content.models[kind.models.first()?.0].runs {
+            return None;
+        }
+        let open = |d: Dir8| {
+            let tile = area.tile(thing.at.step(d));
+            tile.is_some_and(|t| t.cells.iter().any(|c| c.form == Form::Floor))
+        };
+        let across = (open(Dir8::E) || open(Dir8::W)) && !open(Dir8::N) && !open(Dir8::S);
+        across.then(|| vec![Dir8::N, Dir8::S])
+    }
+
     /// A thing by itself, wherever it stands.
-    fn seen(&self, thing: &Placed, beside: &[Dir8], clip: &str) -> Option<Body> {
+    fn seen(&self, thing: &Placed, beside: &[Dir8], signs: &[u8], clip: &str) -> Option<Body> {
         if let Some(i) = self.content.grown_of(thing.thing) {
             return self.things.grown(i, thing.facing, clip);
         }
@@ -133,16 +150,14 @@ impl Looks {
             return None;
         }
         let kind = &self.content.things[Ref::new(thing.thing)];
-        let folk = kind
-            .actor
-            .as_ref()
-            .is_some_and(|a| matches!(a.role, Role::Hero | Role::Folk));
+        // The hero wears what he finds, and has found nothing yet.
+        let folk = kind.actor.as_ref().is_some_and(|a| a.role == Role::Folk);
         let wears = if folk {
             self.clothes_of(kind.models.first()?.0, thing.seed)
         } else {
             Vec::new()
         };
-        self.things.body_in(thing, beside, wears, clip)
+        self.things.body_in(thing, beside, wears, signs, clip)
     }
 
     /// Rows of a building that show in a chunk. A picture may reach over several, and is then laid with each.
@@ -173,7 +188,23 @@ impl Looks {
             let lots = self.lots.lock().unwrap_or_else(PoisonError::into_inner);
             lots.get(&plan)?.clone()
         };
-        self.baker.building(&plan, row, part)
+        let mut out = self.baker.building(&plan, row, part)?;
+        // A pane somebody sits behind shines at night only. A pixel has one color, so the other goes beside it.
+        let shells = &self.content.shells;
+        let shell = usize::from(plan.building.shell);
+        let windows =
+            (shell < shells.len()).then(|| shells[Ref::new(plan.building.shell)].windows.as_ref());
+        if let Some((w, lit)) = windows.flatten().and_then(|w| Some((w, w.lit?)))
+            && let Some(glass) = u8::try_from(w.glass.index + 1).ok()
+        {
+            let lit = lit.ramp.index.to_le_bytes();
+            let panes = out
+                .texels
+                .iter_mut()
+                .filter(|t| t.glow > 0 && t.ramp == lit);
+            panes.for_each(|t| t.spare = glass);
+        }
+        Some(out)
     }
 
     /// Something of what fits, for one in two of the folk, always the same for the same one.
@@ -295,12 +326,47 @@ impl Art for Looks {
         all.iter().map(|i| self.piece(i)).collect()
     }
 
-    fn body(&self, area: &Area, thing: &Placed, beside: &[Dir8]) -> Option<Body> {
-        self.raised(area, thing, self.seen(thing, beside, "idle")?)
+    fn body(&self, area: &Area, thing: &Placed, beside: &[Dir8], signs: &[u8]) -> Option<Body> {
+        let turned = self.set_in(area, thing, beside);
+        let beside = turned.as_ref().map_or(beside, |b| &b[..]);
+        self.raised(area, thing, self.seen(thing, beside, signs, "idle")?)
+    }
+
+    fn spread(&self, thing: &Placed, part: Option<&Part>) -> Vec<Point> {
+        let own = || vec![part.and_then(|p| p.at).unwrap_or(thing.at)];
+        let known = usize::from(thing.thing) < self.content.things.len();
+        let Some(kind) = known.then(|| &self.content.things[Ref::new(thing.thing)]) else {
+            return own();
+        };
+        let does = |e| kind.mechanism.iter().any(|m| m.does.contains(&e));
+        if kind.span.is_some() || !(does(Effect::Spans) || does(Effect::Opens)) {
+            return own();
+        }
+        let tiles = part.map(|p| &p.tiles).filter(|t| !t.is_empty());
+        if let Some(tiles) = tiles {
+            return tiles.clone();
+        }
+        let steps = |all: u16, one: u8| (0..i32::from(all)).step_by(usize::from(one.max(1)));
+        steps(thing.span.1.max(1), kind.size.1)
+            .flat_map(|y| {
+                steps(thing.span.0.max(1), kind.size.0)
+                    .map(move |x| Point::new(thing.at.x + x, thing.at.y + y))
+            })
+            .collect()
+    }
+
+    fn states(&self, strip: StripId, state: &str) -> Option<Acts> {
+        (strip.0 < Things::IDS)
+            .then(|| self.things.states(strip, state))
+            .flatten()
+    }
+
+    fn beam(&self, lamp: &Placed, ways: u8) -> Option<StripId> {
+        self.things.beam(lamp.thing, ways)
     }
 
     fn actor(&self, thing: &Placed, clip: Clip) -> Option<Body> {
-        self.seen(thing, &[], clip.name())
+        self.seen(thing, &[], &[], clip.name())
     }
 
     fn lift(&self, area: &Area, at: Point) -> i32 {

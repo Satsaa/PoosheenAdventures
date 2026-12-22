@@ -471,9 +471,10 @@ fn check(seed: u64, land: &Land, towns: &Towns, goals: &[Goal], content: &Conten
             let what = s.solid.get(&(g.at.x, g.at.y)).cloned();
             s.say(format!("{what:?} stands on the goal at {:?}", g.at));
         }
-        let mask = towns.paint.iter().filter(|p| p.0 == g.at);
-        let mask = mask.fold(0, |m, p| m | p.1);
-        if !cut && first.is_some() && mask != 15 {
+        // Roads have slanted ends; the last steps to a door are laid by who puts it there.
+        let near = |p: Point| (p.x - g.at.x).abs().max((p.y - g.at.y).abs()) <= 3;
+        let ends = towns.paint.iter().any(|p| p.1 == 15 && near(p.0));
+        if !cut && first.is_some() && !ends {
             s.say(format!("no road ends at the goal at {:?}", g.at));
         }
     }

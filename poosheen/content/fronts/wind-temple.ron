@@ -1,0 +1,8 @@
+(
+    about: "On still days one can hear it breathe.",
+    of: ["wind"],
+    weight: 40,
+    build: House(shells: [("wind_temple", 1)], wide: (9, 13), deep: (7, 9), floors: (2, 3)),
+    beside: [("floating-stone", 2), ("fire-bowl", 1)],
+    court: [("wind-court", 2), ("pool-court", 1)],
+)

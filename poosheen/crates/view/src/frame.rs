@@ -115,6 +115,8 @@ pub struct Sprite {
     pub hold: Option<u16>,
     /// Seconds it is ahead of the clock, so that a forest does not sway in step.
     pub ahead: f32,
+    /// Shown instead until its own picture is made.
+    pub before: Option<StripId>,
 }
 
 impl Sprite {
@@ -128,6 +130,7 @@ impl Sprite {
             swap: 0,
             hold: None,
             ahead: 0.0,
+            before: None,
         }
     }
 }
@@ -220,6 +223,8 @@ pub struct Frame<'a> {
     pub seconds: f64,
     pub light: Light,
     pub sprites: &'a [Sprite],
+    /// Pictures of sprites that will be needed before long, and may be made when there is time.
+    pub soon: &'a [StripId],
     pub lamps: &'a [Lamp],
     /// What stands in the light of the first of the lamps. Without it they shine through everything.
     pub shades: Option<&'a Shades>,

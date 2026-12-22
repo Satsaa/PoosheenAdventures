@@ -1,0 +1,7 @@
+(
+    name: "Heather",
+    about: "Bees think highly of it.",
+    tags: ["plant", "cuttable"],
+    models: [("heather", 1)],
+    habitat: Some((warm: (0, 0.6), never: ["cold", "sand", "dry"])),
+)

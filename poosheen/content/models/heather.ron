@@ -1,0 +1,42 @@
+// Heather, more flower than leaf.
+(
+    front: 0.5,
+    skins: [
+        (ramp: "moss", grain: Some(Leaves(0.13))),
+        (ramp: "petal-violet"),
+    ],
+    bones: [
+        (name: "mass", at: (0, 0, 0.04)),
+        (name: "top", parent: Some("mass"), at: (0, 0, 0.18)),
+    ],
+    parts: [
+        (bone: "mass", skin: 0, shape: Egg((0.36, 0.28, 0.14)), at: (0, 0, 0.11)),
+        (bone: "mass", skin: 0, shape: Egg((0.16, 0.15, 0.12)), at: (0.26, 0.08, 0.08), mirror: true, join: Soft(0.05)),
+        (bone: "top", skin: 0, shape: Egg((0.22, 0.18, 0.12)), join: Soft(0.06)),
+        (bone: "mass", skin: 1, shape: Egg((0.075, 0.06, 0.08)), at: (-0.3, 0.16, 0.14)),
+        (bone: "mass", skin: 1, shape: Egg((0.075, 0.06, 0.08)), at: (-0.2, 0.24, 0.08)),
+        (bone: "mass", skin: 1, shape: Egg((0.075, 0.06, 0.08)), at: (-0.1, 0.27, 0.16)),
+        (bone: "mass", skin: 1, shape: Egg((0.075, 0.06, 0.08)), at: (0.02, 0.28, 0.07)),
+        (bone: "mass", skin: 1, shape: Egg((0.075, 0.06, 0.08)), at: (0.14, 0.26, 0.16)),
+        (bone: "mass", skin: 1, shape: Egg((0.075, 0.06, 0.08)), at: (0.25, 0.2, 0.08)),
+        (bone: "mass", skin: 1, shape: Egg((0.075, 0.06, 0.08)), at: (0.33, 0.13, 0.15)),
+        (bone: "mass", skin: 1, shape: Egg((0.075, 0.06, 0.08)), at: (-0.24, 0.1, 0.25)),
+        (bone: "mass", skin: 1, shape: Egg((0.075, 0.06, 0.08)), at: (0.24, 0.1, 0.25)),
+        (bone: "top", skin: 1, shape: Egg((0.075, 0.06, 0.08)), at: (-0.14, 0.13, 0.05)),
+        (bone: "top", skin: 1, shape: Egg((0.075, 0.06, 0.08)), at: (0, 0.17, 0.03)),
+        (bone: "top", skin: 1, shape: Egg((0.075, 0.06, 0.08)), at: (0.14, 0.13, 0.06)),
+        (bone: "top", skin: 1, shape: Egg((0.075, 0.06, 0.08)), at: (-0.06, 0.1, 0.12)),
+        (bone: "top", skin: 1, shape: Egg((0.075, 0.06, 0.08)), at: (0.07, 0.1, 0.12)),
+    ],
+    clips: {
+        "idle": (seconds: 2.4, frames: 8, tracks: [
+            (bone: "mass", of: Turn, waves: [(amount: (0, 2, 0))]),
+            (bone: "top", of: Turn, waves: [(amount: (0, 6, 0), phase: -0.1)]),
+        ]),
+        "cut": (seconds: 0.4, frames: 5, once: true, tracks: [
+            (bone: "mass", of: Swell, keys: [(0, (0, 0, 0)), (0.3, (0.2, 0.2, -0.3)), (1, (-0.5, -0.5, -0.8))]),
+            (bone: "top", of: Swell, keys: [(0, (0, 0, 0)), (1, (-1, -1, -1))]),
+        ]),
+    },
+    views: 1,
+)

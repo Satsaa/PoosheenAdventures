@@ -1,0 +1,13 @@
+(
+    name: "Sunstone", ramp: "sunstone", tags: ["aloft", "hard"], covers: 31, ragged: 0.06,
+    ground: (layers: [
+        (pattern: Flat),
+        (pattern: Mottle(size: 1.4), cover: 0.35, shade: 1),
+        (pattern: Cracks(size: 1.1), cover: 0.3),
+        (pattern: Pebbles(size: 0.25), cover: 0.05, shade: 1),
+    ]),
+    wall: (layers: [
+        (pattern: Crags(w: 0.6, h: 0.7), ramp: "sunstone", relief: 0.1),
+        (pattern: Cracks(size: 0.8), cover: 0.12),
+    ]),
+)

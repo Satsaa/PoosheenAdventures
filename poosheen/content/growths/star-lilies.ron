@@ -1,0 +1,9 @@
+(
+    about: "They come up where a star has gone out.",
+    at: [("stars", 3), ("hard", 0.1)],
+    only: ["sky"],
+    thick: 0.1,
+    stands: (0.18, 5),
+    near: [(Water, 3)],
+    of: [("star-lily", 1)],
+)

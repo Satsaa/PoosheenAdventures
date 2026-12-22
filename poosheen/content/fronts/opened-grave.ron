@@ -1,7 +1,8 @@
 (
     about: "Somebody opened it, from one side or the other.",
     of: ["crypt"],
-    weight: 2,
+    at: [("end", 0), ("key", 0.3)],
+    weight: 0.7,
     build: Hole("opened-grave", true),
     beside: [("gravestone", 3), ("dead-tree", 1)],
 )

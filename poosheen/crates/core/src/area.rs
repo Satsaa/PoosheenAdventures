@@ -251,6 +251,8 @@ pub struct World {
     pub areas: Vec<Area>,
     pub links: Vec<Link>,
     pub start: Point,
+    /// What to look at first, around the start: the north-west tile of a box, and how wide and high it is.
+    pub sight: Option<(Point, (u16, u16))>,
     pub grown: Vec<Grown>,
     /// What those who tell of its people have to remember, in a form of their own.
     pub notes: Vec<u8>,

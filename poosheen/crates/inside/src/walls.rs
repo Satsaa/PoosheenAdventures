@@ -185,13 +185,22 @@ const fn up(face: Dir8) -> (i32, i32) {
 
 /// Lays `floor` out at level 0 and puts a wall around it, one tier high and as deep as the area has them.
 /// Neighbouring walls join along a line from the corner of the floor to the corner of the crest.
-pub fn enclose(area: &mut Area, shape: &Shape, floor: impl Fn(Point) -> u16, wall: impl Fn(Point) -> u16) {
+pub fn enclose(
+    area: &mut Area,
+    shape: &Shape,
+    floor: impl Fn(Point) -> u16,
+    wall: impl Fn(Point) -> u16,
+) {
     for (p, b) in shape.tiles() {
         let m = floor(p);
         if let Some(t) = area.tile_mut(p) {
             for k in Tri::ALL {
                 if b & 1 << k as u8 != 0 {
-                    t.cells[k as usize] = Cell { form: Form::Floor, level: 0, material: m };
+                    t.cells[k as usize] = Cell {
+                        form: Form::Floor,
+                        level: 0,
+                        material: m,
+                    };
                 }
             }
         }
@@ -227,7 +236,12 @@ fn raise(area: &mut Area, toe: &[(i32, i32)], shape: &Shape, wall: &impl Fn(Poin
     for i in 0..n {
         let (a, b, f) = (toe[i], toe[(i + 1) % n], face(i));
         let quad = [a, b, crest[(i + 1) % n], crest[i]];
-        let span = |v: [i32; 4]| (v.into_iter().min().unwrap_or(0), v.into_iter().max().unwrap_or(0));
+        let span = |v: [i32; 4]| {
+            (
+                v.into_iter().min().unwrap_or(0),
+                v.into_iter().max().unwrap_or(0),
+            )
+        };
         let ((x0, x1), (y0, y1)) = (span(quad.map(|q| q.0)), span(quad.map(|q| q.1)));
         let deep = i32::from(area.wall_depth(f));
         for y in y0..y1 {

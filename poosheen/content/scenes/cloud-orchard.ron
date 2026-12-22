@@ -1,0 +1,20 @@
+(
+    name: "Cloud orchard",
+    about: "Somebody planted these in rows, and somebody still rakes.",
+    often: 0.2,
+    at: [("ledge", 0), ("clouds", 3)],
+    only: ["aloft"],
+    lay: [
+        "t..t..t",
+        ".......",
+        ".......",
+        "t..c..t",
+        ".......",
+        ".......",
+        "t..t..t",
+    ],
+    key: {
+        't': Any([("cloud-tree", 1)]),
+        'c': Prize([("chest", 1)]),
+    },
+)

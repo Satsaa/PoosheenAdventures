@@ -1,9 +1,8 @@
 (
     about: "What likes to be near the sky.",
-    at: [],
+    at: [("clouds", 1.5), ("downy", 0), ("hard", 0.1)],
     only: ["sky"],
-    never: ["cold", "dry"],
-    thick: 0.13,
-    stands: (0.45, 5),
-    of: [("flowers", 5), ("bush", 1)],
+    thick: 0.1,
+    stands: (0.35, 4),
+    of: [("star-lily", 2), ("flowers", 3)],
 )

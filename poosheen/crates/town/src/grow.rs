@@ -11,9 +11,8 @@ use crate::work::{ALIEN, BUILT, DOOR, GOAL, PATH, PLOT, ROAD, SQUARE, STREET, TH
 use crate::{Crossing, Goal, Site, Town, Towns, Way, dress, folk, par, put, streets};
 use content::settle::{Road, Spot};
 use content::{Content, Ref, Tag};
-use core_::{Dir8, Form, Point, Rng};
+use core_::{Form, Point, Rng};
 use land::Land;
-use std::collections::{BTreeMap, VecDeque};
 
 /// Longest bridge of a road, in tiles, when it is fitted to its width.
 const LONGEST: i32 = 9;
@@ -122,7 +121,6 @@ pub fn all(
             }));
         out.towns.push(t.town);
     }
-    to_doors(g, goals, &mut out);
     beside(
         &rng.fork("beside"),
         land,
@@ -133,53 +131,6 @@ pub fn all(
         &mut out,
     );
     out
-}
-
-/// Roads have slanted ends, and a narrow one may run beside the middle of where a wide one would. Where one
-/// ends at a door it covers the tile before it whole.
-fn to_doors(g: &Ground, goals: &[Goal], out: &mut Towns) {
-    const NEAR: i32 = 3;
-    let joined = (0u32..).zip(goals).filter(|k| !out.cut_off.contains(&k.0));
-    let ends: Vec<Point> = joined.map(|k| k.1.at).collect();
-    let mut laid: BTreeMap<Point, Option<u16>> = BTreeMap::new();
-    for p in &ends {
-        for y in -NEAR..=NEAR {
-            for x in -NEAR..=NEAR {
-                laid.insert(Point::new(p.x + x, p.y + y), None);
-            }
-        }
-    }
-    for (p, _, m) in &out.paint {
-        if let Some(l) = laid.get_mut(p) {
-            *l = Some(*m);
-        }
-    }
-    for p in ends {
-        // The shortest way from the door to where the road is.
-        let mut from: BTreeMap<Point, Point> = BTreeMap::from([(p, p)]);
-        let mut line = VecDeque::from([p]);
-        while let Some(q) = line.pop_front() {
-            if let Some(Some(m)) = laid.get(&q).copied() {
-                let mut q = q;
-                loop {
-                    out.paint.push((q, 15, m));
-                    if q == p {
-                        break;
-                    }
-                    q = from[&q];
-                }
-                break;
-            }
-            let level = |q: Point| g.index(q).map(|i| (g.free[i], g.level[i]));
-            for d in Dir8::CARDINAL {
-                let n = q.step(d);
-                if laid.contains_key(&n) && level(n) == level(p) && !from.contains_key(&n) {
-                    from.insert(n, q);
-                    line.push_back(n);
-                }
-            }
-        }
-    }
 }
 
 /// The parts of a road's line that lie in a window, with how wide the road is there.

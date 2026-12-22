@@ -1,0 +1,12 @@
+(
+    name: "Cloud down", ramp: "cloud", tags: ["aloft", "soft", "downy"], covers: 66, ragged: 0.24,
+    ground: (layers: [
+        (pattern: Flat, shade: 1),
+        (pattern: Mottle(size: 1.2), cover: 0.45, shade: 1, stirs: 1),
+        (pattern: Mottle(size: 0.7), cover: 0.2, shade: -1, stirs: 1),
+    ]),
+    wall: (layers: [
+        (pattern: Crags(w: 0.6, h: 0.7), ramp: "cloud", relief: 0.1),
+        (pattern: Cracks(size: 0.8), cover: 0.12),
+    ]),
+)

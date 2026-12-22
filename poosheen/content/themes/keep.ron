@@ -17,7 +17,7 @@
     divider: "low-wall",
     bridge: "stone-bridge",
     stairs: "stairs",
-    dim: (0.42, 0.58),
+    dim: (0.59, 0.75),
     likes: [("metal", 1.6)],
     foes: ["guard"],
     words: ["Grey", "Fallen", "Proud", "Silent", "Broken"],

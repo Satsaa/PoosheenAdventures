@@ -1,0 +1,9 @@
+(
+    about: "The rim comes off a little at a time, and stays.",
+    at: [("sun", 2)],
+    only: ["aloft"],
+    thick: 0.02,
+    stands: (0.5, 6),
+    near: [(Edge, 4)],
+    of: [("floating-stone", 1)],
+)

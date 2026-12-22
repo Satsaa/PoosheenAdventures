@@ -1,0 +1,9 @@
+(
+    about: "In thickets, where nothing taller holds out against the wind.",
+    at: [("beach", 0)],
+    only: ["heath"],
+    thick: 0.12,
+    stands: (0.3, 6),
+    near: [(Edge, 1.6)],
+    of: [("gorse", 5), ("rock", 1), ("heather", 2)],
+)

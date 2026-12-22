@@ -76,9 +76,10 @@ mod native {
         };
         let body = plain.then(|| std::fs::read(out.join(name)).ok()).flatten();
         let (code, body) = body.map_or(("404 Not Found", Vec::new()), |b| ("200 OK", b));
+        // In a sandboxed frame the page counts as nobody's, and may only have files that are open to all.
         write!(
             to,
-            "HTTP/1.1 {code}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n",
+            "HTTP/1.1 {code}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n",
             body.len()
         )?;
         to.write_all(&body)

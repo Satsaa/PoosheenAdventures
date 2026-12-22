@@ -17,7 +17,7 @@
     divider: "low-wall",
     bridge: "stone-bridge",
     stairs: "stairs",
-    dim: (0.35, 0.48),
+    dim: (0.52, 0.65),
     likes: [("light", 2.5), ("magic", 2)],
     foes: ["magic"],
     words: ["Shining", "Singing", "Violet", "Starlit"],

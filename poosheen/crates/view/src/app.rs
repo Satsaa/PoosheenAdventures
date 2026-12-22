@@ -199,7 +199,8 @@ impl<H: Host> App<H> {
             KeyCode::KeyH => v.flip(Switch::Shadows),
             KeyCode::KeyP => v.flip(Switch::Particles),
             KeyCode::Space => v.flip(Switch::Playing),
-            KeyCode::KeyM => v.set_density(if v.settings.density == 32 { 16 } else { 32 }),
+            KeyCode::KeyM => v.flip_map(),
+            KeyCode::KeyX => v.set_density(if v.settings.density == 32 { 16 } else { 32 }),
             KeyCode::KeyB | KeyCode::Backspace => v.back(),
             KeyCode::KeyF => {
                 if v.following().is_some() {

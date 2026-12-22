@@ -1,1 +1,1 @@
-(name: "Star shard", about: "Still warm from the way down.", tags: ["star", "curio"], models: [("crystal-cluster", 1)], item: ())
+(name: "Star shard", about: "Still warm from the way down.", tags: ["star", "curio", "treasure"], lives: [(at: "sky", weight: 4)], models: [("star-shard", 1)], item: ())

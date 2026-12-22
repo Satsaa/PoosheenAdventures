@@ -1,0 +1,20 @@
+(
+    name: "The soup garden",
+    about: "Somebody plants these, and comes to pick them.",
+    tags: [],
+    of: ["mushrooms"],
+    why: [Secret, Quest, Progress],
+    weight: 4,
+    turns_on: Nothing,
+    steps: [
+        Split(way: "way", place: "bed", words: ["chamber"]),
+        Mark("end", ["mushrooms"]),
+    ],
+    beats: [
+        (word: "chamber", says: "where they grow by themselves"),
+        (word: "mushrooms", says: "where they are grown"),
+    ],
+    parts: [],
+    grounds: [],
+    foes: [],
+)

@@ -5,7 +5,7 @@
 mod places;
 
 use crate::looks::Looks;
-use crate::maker::{Maker, Say};
+use crate::maker::{Found, Maker, Say};
 use crate::scene::Art;
 use content::{Content, Stands};
 use core_::{Area, AreaKind, Dir8, Form, Link, Placed, Point, Rng, World};
@@ -17,22 +17,22 @@ pub struct Demo {
 }
 
 impl Maker for Demo {
-    fn make(&self, seed: u64, say: Say) -> Option<World> {
+    fn make(&self, seed: u64, say: Say) -> Option<Found> {
         let rng = Rng::new(seed);
         let sketch = |k| places::Sketch::new(&self.content, rng.nth(k));
-        if !say("Raising hills") {
+        if !say("Raising hills", 0.0) {
             return None;
         }
         let (valley, door, hole) = places::valley(sketch(0));
-        if !say("Hanging islands") {
+        if !say("Hanging islands", 0.2) {
             return None;
         }
         let (sky, landing) = places::sky(sketch(1));
-        if !say("Laying dungeon floors") {
+        if !say("Laying dungeon floors", 0.4) {
             return None;
         }
         let (dungeon, gate) = places::dungeon(sketch(2));
-        if !say("Digging caves") {
+        if !say("Digging caves", 0.6) {
             return None;
         }
         let (cave, way) = places::cave(sketch(3));
@@ -41,7 +41,7 @@ impl Maker for Demo {
             to,
             back,
         };
-        Some(World {
+        let world = World {
             seed,
             start: Point::new(30, 38),
             areas: vec![valley, sky, dungeon, cave],
@@ -51,7 +51,8 @@ impl Maker for Demo {
                 link(Point::new(35, 37), (1, landing), true),
             ],
             ..World::default()
-        })
+        };
+        Some(world.into())
     }
 
     fn art(&self, _: &Arc<World>, px: i32) -> Arc<dyn Art> {

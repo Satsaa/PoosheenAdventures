@@ -4,7 +4,7 @@ use crate::plan::{Delve, Plan};
 use content::{Ability, Content, Ref, Thing};
 use core_::{Dir8, Link, Rng, World};
 use graph::solve::Solver;
-use inside::{Brief, Entrance, Inside, Mouth, Signal, Slot};
+use inside::{Brief, Entrance, Inside, Mouth, Riddle, Signal, Slot};
 
 /// A place as it came to be in the world.
 #[derive(Clone, Debug)]
@@ -36,6 +36,9 @@ pub struct Deep {
     pub treasures: Vec<Treasure>,
     /// Counted over the whole world, as `role` of things is.
     pub signals: Vec<Signal>,
+    /// With areas and signals counted over the whole world. Tiles are those of their areas, and what a part hears
+    /// or tells still counts from its riddle's own signal.
+    pub riddles: Vec<Riddle>,
     /// Who should live where. The first number is that of the place.
     pub slots: Vec<(usize, Slot)>,
 }
@@ -75,17 +78,32 @@ fn brief(plan: &Plan, i: usize, sure: &[Vec<Ref<Ability>>]) -> Brief {
     have.sort_unstable();
     have.dedup();
     let all = plan.keys.iter().map(|k| k.0);
-    let stage = d.sites.iter().filter_map(|s| plan.stage[s.zone as usize]).max().unwrap_or(0);
+    let stage = d
+        .sites
+        .iter()
+        .filter_map(|s| plan.stage[s.zone as usize])
+        .max()
+        .unwrap_or(0);
     let along = f32::from(stage + 1) / f32::from(plan.stages.max(1));
     Brief {
         why: d.why,
         entrances,
         tags: d.tags.clone(),
-        threat: if d.end { 1.0 } else { (0.1 + 0.75 * along).min(0.9) },
+        threat: if d.end {
+            1.0
+        } else {
+            (0.1 + 0.75 * along).min(0.9)
+        },
         maybe: all.filter(|a| !have.contains(a)).collect(),
         have,
         holds: d.holds.clone(),
-        size: if d.end { 1.5 } else if stage == 0 { 0.6 } else { 0.8 + 0.4 * along },
+        size: if d.end {
+            1.5
+        } else if stage == 0 {
+            0.6
+        } else {
+            0.8 + 0.4 * along
+        },
         plot: d.plot.clone(),
         ..Brief::new(d.place, d.why)
     }
@@ -97,7 +115,9 @@ pub fn dig(plan: &Plan, content: &Content, rng: &Rng, world: &mut World) -> Deep
     let sure: Vec<Vec<Ref<Ability>>> = (0..plan.zones.len())
         .map(|z| {
             let has = |a: &Ref<Ability>| {
-                judged.sure[z].as_ref().is_some_and(|b| b.has(u32::from(a.index)))
+                judged.sure[z]
+                    .as_ref()
+                    .is_some_and(|b| b.has(u32::from(a.index)))
             };
             plan.keys.iter().map(|k| k.0).filter(has).collect()
         })
@@ -112,6 +132,7 @@ pub fn dig(plan: &Plan, content: &Content, rng: &Rng, world: &mut World) -> Deep
         built: Vec::new(),
         treasures: Vec::new(),
         signals: Vec::new(),
+        riddles: Vec::new(),
         slots: Vec::new(),
     };
     for (i, (brief, mut place)) in made.into_iter().enumerate() {
@@ -128,6 +149,11 @@ pub fn dig(plan: &Plan, content: &Content, rng: &Rng, world: &mut World) -> Deep
             }
         }
         deep.signals.append(&mut place.signals);
+        deep.riddles.extend(place.riddles.drain(..).map(|mut r| {
+            r.area += first;
+            r.signal += signal;
+            r
+        }));
         world.links.extend(place.links.iter().map(|l| Link {
             from: (l.from.0 + first, l.from.1),
             to: (l.to.0 + first, l.to.1),
@@ -140,11 +166,12 @@ pub fn dig(plan: &Plan, content: &Content, rng: &Rng, world: &mut World) -> Deep
                 back: d.out.is_some(),
             });
         }
-        deep.treasures.extend(place.treasures.iter().map(|t| Treasure {
-            area: t.area + first,
-            inside: t.inside,
-            item: t.item,
-        }));
+        deep.treasures
+            .extend(place.treasures.iter().map(|t| Treasure {
+                area: t.area + first,
+                inside: t.inside,
+                item: t.item,
+            }));
         deep.slots.extend(place.foes.drain(..).map(|mut s| {
             s.area += first;
             s.signal = s.signal.map(|n| n + signal);

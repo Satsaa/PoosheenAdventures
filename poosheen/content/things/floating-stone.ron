@@ -1,0 +1,7 @@
+(
+    name: "Floating stone",
+    about: "A piece of the island that has not decided yet.",
+    tags: ["stone", "sky"],
+    models: [("floating-stone", 1)],
+    solid: true,
+)

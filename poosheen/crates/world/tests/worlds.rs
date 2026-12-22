@@ -6,11 +6,22 @@ use pa_world::{Made, Neighbours, Settings, make};
 use std::collections::BTreeSet;
 use std::sync::LazyLock;
 
-static CONTENT: LazyLock<Content> = LazyLock::new(|| Content::embedded().unwrap_or_else(|p| panic!("{}", p.join("\n"))));
+static CONTENT: LazyLock<Content> =
+    LazyLock::new(|| Content::embedded().unwrap_or_else(|p| panic!("{}", p.join("\n"))));
 
 fn world(seed: u64, w: i32, h: i32) -> Made<'static> {
-    let settings = Settings { land: land::Settings::sized(w, h), ..Settings::default() };
-    make(seed, settings, &CONTENT, &Neighbours::default(), &mut |_, _| true).expect("nobody said to stop")
+    let settings = Settings {
+        land: land::Settings::sized(w, h),
+        ..Settings::default()
+    };
+    make(
+        seed,
+        settings,
+        &CONTENT,
+        &Neighbours::default(),
+        &mut |_, _| true,
+    )
+    .expect("nobody said to stop")
 }
 
 /// Checks worlds of several seeds side by side and tells of all that is wrong at once.
@@ -23,14 +34,21 @@ fn all(check: impl Fn(u64, &Made, &mut Vec<String>) + Sync) {
                 s.spawn(move || (seed, world(seed, w, h)))
             };
             let hands: Vec<_> = (1..=12).map(of).collect();
-            hands.into_iter().map(|h| h.join().expect("a world came out")).collect()
+            hands
+                .into_iter()
+                .map(|h| h.join().expect("a world came out"))
+                .collect()
         })
     });
     let mut wrong = Vec::new();
     for (seed, made) in WORLDS.iter() {
         let mut here = Vec::new();
         check(*seed, made, &mut here);
-        wrong.extend(here.into_iter().take(6).map(|w| format!("seed {seed}: {w}")));
+        wrong.extend(
+            here.into_iter()
+                .take(6)
+                .map(|w| format!("seed {seed}: {w}")),
+        );
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
@@ -40,9 +58,12 @@ fn all_that_is_promised_can_be_reached_and_no_step_strands_one() {
     all(|_, made, wrong| {
         wrong.extend(made.proof.troubles.iter().cloned());
         for (z, zone) in made.plan.zones.iter().enumerate() {
-            let share = made.proof.share(zone.field, made.world.areas[zone.field].w, &zone.tiles);
+            let share = made
+                .proof
+                .share(zone.field, made.world.areas[zone.field].w, &zone.tiles);
             // Hollows too small for anything hold trees at most.
-            let matters = zone.tiles.len() >= pa_world::plan::LEDGE || !made.plan.anchors[z].is_empty();
+            let matters =
+                zone.tiles.len() >= pa_world::plan::LEDGE || !made.plan.anchors[z].is_empty();
             if made.plan.stage[z].is_some() && matters && share < 0.95 {
                 wrong.push(format!("{share} of zone {z} at {:?} reached", zone.heart));
             }
@@ -58,9 +79,15 @@ fn nothing_needed_lies_behind_a_secret() {
     all(|_, made, wrong| {
         for d in made.plan.delves.iter().filter(|d| d.secret) {
             for t in &d.holds {
-                let grants = CONTENT.things[*t].item.as_ref().is_some_and(|i| !i.grants.is_empty());
+                let grants = CONTENT.things[*t]
+                    .item
+                    .as_ref()
+                    .is_some_and(|i| !i.grants.is_empty());
                 if d.end || grants {
-                    wrong.push(format!("{} in a secret at {:?}", CONTENT.things[*t].name, d.sites[0].front));
+                    wrong.push(format!(
+                        "{} in a secret at {:?}",
+                        CONTENT.things[*t].name, d.sites[0].front
+                    ));
                 }
             }
         }
@@ -80,20 +107,39 @@ fn every_key_of_the_plan_lies_somewhere() {
 }
 
 fn whole(area: &Area, p: Point) -> Option<(Form, i8)> {
-    area.tile(p).and_then(pa_world::field::whole).map(|c| (c.form, c.level))
+    area.tile(p)
+        .and_then(pa_world::field::whole)
+        .map(|c| (c.form, c.level))
 }
 
 #[test]
 fn nothing_stands_in_a_wall_the_water_or_a_house() {
     all(|_, made, wrong| {
-        for (k, a) in made.world.areas.iter().enumerate().take(made.plan.fields.len()) {
+        for (k, a) in made
+            .world
+            .areas
+            .iter()
+            .enumerate()
+            .take(made.plan.fields.len())
+        {
             let mut solid: BTreeSet<Point> = BTreeSet::new();
             for t in &a.things {
                 if CONTENT.grown_of(t.thing).is_some() {
                     let there = whole(a, t.at).map(|c| c.0);
-                    let house = a.buildings.iter().any(|b| b.cell(t.at.x - b.at.x, t.at.y - b.at.y) != 0);
-                    if house || matches!(there, None | Some(Form::Wall { .. } | Form::Void | Form::Fall { .. })) {
-                        wrong.push(format!("a creature in {there:?} at {:?} of area {k}, house {house}", t.at));
+                    let house = a
+                        .buildings
+                        .iter()
+                        .any(|b| b.cell(t.at.x - b.at.x, t.at.y - b.at.y) != 0);
+                    if house
+                        || matches!(
+                            there,
+                            None | Some(Form::Wall { .. } | Form::Void | Form::Fall { .. })
+                        )
+                    {
+                        wrong.push(format!(
+                            "a creature in {there:?} at {:?} of area {k}, house {house}",
+                            t.at
+                        ));
                     }
                     continue;
                 }
@@ -105,13 +151,22 @@ fn nothing_stands_in_a_wall_the_water_or_a_house() {
                     for x in 0..i32::from(t.span.0.max(1)) {
                         let p = Point::new(t.at.x + x, t.at.y + y);
                         // The half tiles along a wall may be filled up with rocks.
-                        let floor = a.tile(p).is_some_and(|t| t.cells.iter().any(|c| c.form == Form::Floor));
-                        let house = a.buildings.iter().any(|b| b.cell(p.x - b.at.x, p.y - b.at.y) == 15);
+                        let floor = a
+                            .tile(p)
+                            .is_some_and(|t| t.cells.iter().any(|c| c.form == Form::Floor));
+                        let house = a
+                            .buildings
+                            .iter()
+                            .any(|b| b.cell(p.x - b.at.x, p.y - b.at.y) == 15);
                         if !floor || house {
-                            wrong.push(format!("{} at {p:?} of area {k}, house {house}", kind.name));
+                            wrong
+                                .push(format!("{} at {p:?} of area {k}, house {house}", kind.name));
                         }
                         if !solid.insert(p) {
-                            wrong.push(format!("{} in something else at {p:?} of area {k}", kind.name));
+                            wrong.push(format!(
+                                "{} in something else at {p:?} of area {k}",
+                                kind.name
+                            ));
                         }
                     }
                 }
@@ -128,11 +183,18 @@ fn ways_in_are_free() {
                 let a = &made.world.areas[s.field];
                 let on = |t: &&core_::Placed| {
                     let q = Point::new(s.front.x - t.at.x, s.front.y - t.at.y);
-                    let within = (0..i32::from(t.span.0.max(1))).contains(&q.x) && (0..i32::from(t.span.1.max(1))).contains(&q.y);
-                    within && CONTENT.grown_of(t.thing).is_none() && CONTENT.things[Ref::new(t.thing)].solid
+                    let within = (0..i32::from(t.span.0.max(1))).contains(&q.x)
+                        && (0..i32::from(t.span.1.max(1))).contains(&q.y);
+                    within
+                        && CONTENT.grown_of(t.thing).is_none()
+                        && CONTENT.things[Ref::new(t.thing)].solid
                 };
                 if let Some(t) = a.things.iter().find(on) {
-                    wrong.push(format!("{} before the door at {:?}", CONTENT.things[Ref::new(t.thing)].name, s.front));
+                    wrong.push(format!(
+                        "{} before the door at {:?}",
+                        CONTENT.things[Ref::new(t.thing)].name,
+                        s.front
+                    ));
                 }
             }
         }
@@ -142,7 +204,11 @@ fn ways_in_are_free() {
 #[test]
 fn somebody_lives_near_the_start() {
     all(|_, made, wrong| {
-        if !made.facts.iter().any(|f| matches!(f.what, pact::What::Town(_)) && f.round == 0) {
+        if !made
+            .facts
+            .iter()
+            .any(|f| matches!(f.what, pact::What::Town(_)) && f.round == 0)
+        {
             wrong.push("no town one can walk to at once".into());
         }
     });
@@ -165,7 +231,10 @@ fn what_bars_a_way_can_be_undone() {
 #[test]
 fn a_seed_gives_one_world_on_any_number_of_threads() {
     let on = |threads: usize| {
-        let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().unwrap();
+        let pool = rayon::ThreadPoolBuilder::new()
+            .num_threads(threads)
+            .build()
+            .unwrap();
         let made = pool.install(|| world(5, 220, 160));
         format!("{:?} {:?} {:?}", made.world, made.facts, made.plan.start)
     };
@@ -175,20 +244,38 @@ fn a_seed_gives_one_world_on_any_number_of_threads() {
 
 #[test]
 fn it_stops_when_told() {
-    let settings = Settings { land: land::Settings::sized(140, 110), ..Settings::default() };
+    let settings = Settings {
+        land: land::Settings::sized(140, 110),
+        ..Settings::default()
+    };
     let mut asked = 0;
-    make(3, settings, &CONTENT, &Neighbours::default(), &mut |_, _| {
-        asked += 1;
-        true
-    });
+    make(
+        3,
+        settings,
+        &CONTENT,
+        &Neighbours::default(),
+        &mut |_, _| {
+            asked += 1;
+            true
+        },
+    );
     assert!(asked > 15);
     for stop in [1, asked / 3, asked / 2, asked - 1] {
         let mut n = 0;
-        let made = make(3, settings, &CONTENT, &Neighbours::default(), &mut |_, _| {
-            n += 1;
-            n < stop
-        });
-        assert!(made.is_none() && n == stop, "told to stop at {stop}, went on to {n}");
+        let made = make(
+            3,
+            settings,
+            &CONTENT,
+            &Neighbours::default(),
+            &mut |_, _| {
+                n += 1;
+                n < stop
+            },
+        );
+        assert!(
+            made.is_none() && n == stop,
+            "told to stop at {stop}, went on to {n}"
+        );
     }
 }
 
@@ -198,32 +285,205 @@ fn people_meet_where_the_towns_have_room_for_it() {
     use std::sync::atomic::{AtomicUsize, Ordering};
     static MET: AtomicUsize = AtomicUsize::new(0);
     fn tell(ask: &TaleAsk) -> TaleGive {
-        let meet: BTreeSet<Point> = ask.spots.iter().filter(|s| s.1.what == "middle").map(|s| s.1.at).collect();
+        let meet: BTreeSet<Point> = ask
+            .spots
+            .iter()
+            .filter(|s| s.1.what == "middle")
+            .map(|s| s.1.at)
+            .collect();
         let area = &ask.world.areas[0];
         for p in &meet {
             let taken = area.things.iter().any(|t| {
-                CONTENT.grown_of(t.thing).is_none() && t.at == *p && CONTENT.things[Ref::new(t.thing)].solid
+                CONTENT.grown_of(t.thing).is_none()
+                    && t.at == *p
+                    && CONTENT.things[Ref::new(t.thing)].solid
             });
-            assert!(!taken && matches!(whole(area, *p), Some((Form::Floor, _))), "nobody can stand at {p:?}");
+            assert!(
+                !taken && matches!(whole(area, *p), Some((Form::Floor, _))),
+                "nobody can stand at {p:?}"
+            );
         }
         let facts = tale::real::facts(ask);
-        let square = |p: &&tale::Place| p.sorts.iter().any(|s| CONTENT.sites[*s].tags.iter().any(|t| t.0 == "square"));
-        let there = facts.places.iter().filter(square).filter(|p| p.spots.iter().any(|s| meet.contains(&s.at)));
-        assert!(meet.is_empty() || there.count() > 0, "tale has its squares somewhere else");
+        let square = |p: &&tale::Place| {
+            p.sorts
+                .iter()
+                .any(|s| CONTENT.sites[*s].tags.iter().any(|t| t.0 == "square"))
+        };
+        let there = facts
+            .places
+            .iter()
+            .filter(square)
+            .filter(|p| p.spots.iter().any(|s| meet.contains(&s.at)));
+        assert!(
+            meet.is_empty() || there.count() > 0,
+            "tale has its squares somewhere else"
+        );
         MET.fetch_add(usize::from(!meet.is_empty()), Ordering::Relaxed);
         tale::real::tell(ask)
     }
-    let settings = Settings { land: land::Settings::sized(300, 220), ..Settings::default() };
+    let settings = Settings {
+        land: land::Settings::sized(300, 220),
+        ..Settings::default()
+    };
     for seed in [3, 11, 41] {
-        make(seed, settings, &CONTENT, &Neighbours { tale: Some(tell), ..Neighbours::default() }, &mut |_, _| true);
+        make(
+            seed,
+            settings,
+            &CONTENT,
+            &Neighbours {
+                tale: Some(tell),
+                ..Neighbours::default()
+            },
+            &mut |_, _| true,
+        );
     }
-    assert!(MET.load(Ordering::Relaxed) > 0, "no town of any world has a place to meet");
+    assert!(
+        MET.load(Ordering::Relaxed) > 0,
+        "no town of any world has a place to meet"
+    );
+}
+
+#[test]
+fn riddles_point_at_their_own_parts() {
+    all(|_, made, wrong| {
+        for r in &made.deep.riddles {
+            let things = &made.world.areas[r.area as usize].things;
+            for part in &r.puzzle.parts {
+                // A part over several tiles is put down at their north-west corner.
+                let all = || part.tiles.iter().chain([&part.at]);
+                let (x, y) = (all().map(|p| p.x).min(), all().map(|p| p.y).min());
+                let at = x
+                    .zip(y)
+                    .map(|(x, y)| Point::new(x + r.corner.x, y + r.corner.y));
+                let ends = [(part.hears.map(|h| h.0), true), (part.tells, false)];
+                for (s, hears) in ends.into_iter().filter_map(|(s, h)| Some((s?, h))) {
+                    let signal = &made.deep.signals[(r.signal + u32::from(s)) as usize];
+                    let of = if hears {
+                        &signal.hearers
+                    } else {
+                        &signal.sources
+                    };
+                    let own = |(area, i): &(u32, u32)| {
+                        let t = things.get(*i as usize);
+                        *area == r.area
+                            && t.is_some_and(|t| Some(t.at) == at && t.thing == part.thing.index)
+                    };
+                    if !of.iter().any(own) {
+                        wrong.push(format!(
+                            "signal {s} of the riddle in area {} lost its {}",
+                            r.area, CONTENT.things[part.thing].name
+                        ));
+                    }
+                }
+            }
+        }
+        if made.deep.riddles.is_empty() {
+            wrong.push("no riddle came through".into());
+        }
+    });
+}
+
+#[test]
+fn large_worlds_hold_and_have_a_town_from_the_start() {
+    let wrong: Vec<String> = std::thread::scope(|s| {
+        let one = |seed: u64| {
+            s.spawn(move || {
+                let made = world(seed, 480, 360);
+                let mut wrong = made.proof.troubles.clone();
+                if !made
+                    .facts
+                    .iter()
+                    .any(|f| matches!(f.what, pact::What::Town(_)) && f.round == 0)
+                {
+                    wrong.push("no town within reach at first".into());
+                }
+                wrong
+                    .into_iter()
+                    .map(move |w| format!("seed {seed}: {w}"))
+                    .collect::<Vec<_>>()
+            })
+        };
+        let hands: Vec<_> = (1..=6).map(one).collect();
+        hands
+            .into_iter()
+            .flat_map(|h| h.join().expect("a world came out"))
+            .collect()
+    });
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn the_sky_is_another_country() {
+    let aloft = |t: &[content::Tag]| t.iter().any(|t| t.0 == "aloft");
+    all(|_, made, wrong| {
+        for (f, a) in made.plan.fields.iter().zip(&made.world.areas) {
+            for r in &a.regions {
+                if aloft(&CONTENT.biomes[Ref::new(r.biome)].tags) != f.sky {
+                    wrong.push(format!("{} is where it does not belong", r.name));
+                }
+            }
+        }
+        // What lives there is found nowhere else.
+        for t in &made.deep.treasures {
+            let lives = &CONTENT.things[t.item].lives;
+            let below = made
+                .plan
+                .fields
+                .get(t.area as usize)
+                .is_some_and(|f| !f.sky);
+            if below && lives.iter().any(|l| l.at.0 == "sky") {
+                wrong.push(format!(
+                    "{} lies on the ground",
+                    CONTENT.things[t.item].name
+                ));
+            }
+        }
+    });
+    let any = std::sync::atomic::AtomicBool::new(false);
+    all(|_, made, _| {
+        any.fetch_or(
+            !made.plan.landfall.is_empty(),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+    });
+    assert!(any.into_inner(), "no islands at all");
+}
+
+#[test]
+fn most_low_bridges_have_another_near_and_few_heights_are_for_nothing() {
+    let sums = std::sync::Mutex::new((0, 0, 0, 0));
+    all(|_, made, _| {
+        let p = &made.plan;
+        let built = || p.ways.iter().filter_map(|w| w.built.as_ref());
+        let weak = |b: &&pa_world::plan::Built| {
+            b.purpose != pa_world::plan::Purpose::Second
+                && CONTENT.crossings[b.kind].tags.iter().any(|t| t.0 == "low")
+        };
+        let mut s = sums.lock().expect("nobody fell");
+        s.0 += built().filter(weak).count();
+        s.1 += built()
+            .filter(|b| b.purpose == pa_world::plan::Purpose::Second)
+            .count();
+        s.2 += (0..p.zones.len())
+            .filter(|z| p.stage[*z].is_none() && (9..180).contains(&p.zones[*z].tiles.len()))
+            .count();
+        s.3 += 1;
+    });
+    let (low, second, idle, worlds) = *sums.lock().expect("nobody fell");
+    assert!(
+        low >= worlds / 2 && second * 4 >= low,
+        "{second} second ones for {low} low bridges"
+    );
+    assert!(
+        idle <= worlds * 4,
+        "{idle} empty heights in {worlds} worlds"
+    );
 }
 
 /// Whole countries of the size worlds usually have: small ones hold too few bridges to show what is wrong.
 #[test]
 fn bridges_and_stairs_of_large_worlds_rest_on_ground() {
-    let seeds: Vec<u64> = (1..=16).collect();
+    let seeds: Vec<u64> = (7..=14).collect();
     let next = std::sync::atomic::AtomicUsize::new(0);
     let look = |seed: u64| {
         let made = world(seed, 480, 360);

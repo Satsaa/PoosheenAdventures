@@ -89,7 +89,8 @@ pub struct Front {
     pub about: String,
     /// Tags of places it is for. Any one is enough.
     pub of: Vec<Wanted>,
-    /// More words: tags of the place, and `"secret"`.
+    /// More words: tags of the place, and what it is there for: `"first"`, `"key"`, `"end"`, `"way"`, `"secret"` or
+    /// `"reward"`.
     #[serde(default)]
     pub at: Factors,
     #[serde(default)]
@@ -100,6 +101,10 @@ pub struct Front {
     /// On both sides of the way in, two tiles from it.
     #[serde(default)]
     pub beside: Vec<(Ref<Thing>, f32)>,
+    /// What one walks through toward it, where there is room: a scene, the middle of whose first row lies before the
+    /// door, and whose last row a road may come to.
+    #[serde(default)]
+    pub court: Vec<(Ref<Scene>, f32)>,
 }
 impl Kind for Front {
     const FOLDER: &'static str = "fronts";
@@ -120,6 +125,8 @@ pub enum Setting {
     },
     /// A hole one drops into. A beam lifts one back up, or not.
     Hole(Ref<Thing>, bool),
+    /// A large thing with the way in at the middle of its foot.
+    Body(Ref<Thing>),
 }
 
 /// Something that grows or lies about by itself.

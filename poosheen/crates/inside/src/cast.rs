@@ -98,13 +98,18 @@ fn words(content: &Content, scheme: &Scheme, n: NodeId, site: &Site) -> Vec<Stri
         }
     };
     // Whoever walks into a home stands in one of its rooms, not in an entrance to it.
-    let home = |w: &String| content.rooms.iter().any(|(_, _, p)| {
-        p.serves.iter().any(|s| s.0 == *w) && p.only.iter().any(|o| o.0 == "home")
-    });
+    let home = |w: &String| {
+        content.rooms.iter().any(|(_, _, p)| {
+            p.serves.iter().any(|s| s.0 == *w) && p.only.iter().any(|o| o.0 == "home")
+        })
+    };
     if site.start && !site.words.iter().any(home) {
         say("start");
     }
-    site.words.iter().filter(|w| *w != "room").for_each(|w| say(w));
+    site.words
+        .iter()
+        .filter(|w| *w != "room")
+        .for_each(|w| say(w));
     if site.goal {
         say("end");
     }
@@ -122,11 +127,7 @@ fn words(content: &Content, scheme: &Scheme, n: NodeId, site: &Site) -> Vec<Stri
             }
         }
     }
-    if scheme
-        .plan
-        .at(n)
-        .any(|(_, e)| e.data.sight && e.from == n)
-    {
+    if scheme.plan.at(n).any(|(_, e)| e.data.sight && e.from == n) {
         say("lookout");
     }
     let ways = scheme.plan.at(n).filter(|(_, e)| !e.data.sight).count();

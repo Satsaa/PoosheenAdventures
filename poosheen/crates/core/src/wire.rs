@@ -52,7 +52,7 @@ wire! {
     Area { name, kind, w, h, tiles, things, buildings, owner, regions, flow, dim, shade }
     Building { shell, at, w, h, cells, floors, doors, level, family, seed, ruin }
     Grown { seed, member, plan, way, breed, variant, showdown, rank, threat, words }
-    World { seed, areas, links, start, grown, notes }
+    World { seed, areas, links, start, sight, grown, notes }
 }
 
 impl Wire for bool {
@@ -285,6 +285,7 @@ mod tests {
                 back: true,
             }],
             start: Point::new(5, 6),
+            sight: Some((Point::new(1, 2), (12, 15))),
             grown: vec![Grown {
                 seed: 1,
                 member: 2,

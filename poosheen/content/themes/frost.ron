@@ -17,7 +17,7 @@
     divider: "low-wall",
     bridge: "stone-bridge",
     stairs: "stairs",
-    dim: (0.5, 0.62),
+    dim: (0.67, 0.79),
     likes: [("ice", 3), ("fire", 1.3)],
     foes: ["ice"],
     words: ["Frozen", "Pale", "Glass", "Hushed"],

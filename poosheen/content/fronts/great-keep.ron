@@ -1,0 +1,10 @@
+(
+    about: "What is left of a castle, and that is more than most castles.",
+    of: ["crypt", "ruin", "dungeon"],
+    only: ["end"],
+    weight: 6,
+    at: [("castle", 0), ("temple", 0)],
+    build: House(shells: [("castle", 2), ("keep", 1)], wide: (14, 18), deep: (7, 9), floors: (3, 3), ruin: (10, 40)),
+    beside: [("fire-bowl", 1), ("statue", 1)],
+    court: [("castle-court", 1), ("grave-court", 2)],
+)

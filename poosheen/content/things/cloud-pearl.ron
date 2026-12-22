@@ -1,0 +1,9 @@
+(
+    name: "Cloud pearl",
+    about: "What a cloud makes when it gets a bit of dust in it.",
+    tags: ["treasure", "curio"],
+    models: [("cloud-pearl", 1)],
+    // Found where these words hold, and nowhere else.
+    lives: [(at: "sky", weight: 4)],
+    item: (),
+)

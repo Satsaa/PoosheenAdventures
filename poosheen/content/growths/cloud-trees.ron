@@ -1,0 +1,8 @@
+(
+    about: "Their leaves are most of what falls as light rain.",
+    at: [("clouds", 2), ("sun", 0.5), ("stars", 0.1), ("hard", 0.2)],
+    only: ["aloft"],
+    thick: 0.09,
+    stands: (0.35, 8),
+    of: [("cloud-tree", 1)],
+)
