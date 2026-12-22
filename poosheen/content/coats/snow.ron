@@ -1,5 +1,5 @@
 (
-    names: ["Frost", "Rime", "Snow"],
-    fit: (weight: 1, only: ["cold", "ice"], suits: [("cold", 4)], never: ["fire"]),
-    ramps: [("main", ["snow", "wolf"]), ("pale", ["petal-white"]), ("dark", ["storm"]), ("accent", ["ice", "petal-blue"]), ("iris", ["petal-blue"])],
+    names: ["Snow", "Rime"],
+    fit: (weight: 0.6, only: ["cold", "ice"], suits: [("cold", 4)], never: ["fire"]),
+    ramps: [("main", ["snow"]), ("pale", ["cat-fur", "sky"]), ("dark", ["storm"]), ("accent", ["petal-blue", "coral"]), ("iris", ["petal-blue"])],
 )

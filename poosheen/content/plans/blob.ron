@@ -9,23 +9,23 @@
     weight: 1,
     sketch: (
         dials: [("bulk", (0, 1)), ("tall", (0, 1)), ("drip", (0, 1))],
-        lets: [("hw", "0.30 + 0.12 * bulk"), ("hd", "0.28 + 0.08 * bulk"), ("hh", "0.25 + 0.14 * tall")],
+        lets: [("hw", "0.30 + 0.12 * bulk"), ("hd", "0.28 + 0.08 * bulk"), ("hh", "0.27 + 0.12 * tall")],
         bones: [
             (name: "base", at: (0, 0, 0.08)),
             (name: "body", at: (0, 0, "hh * 0.86")),
-            (name: "tip", parent: "body", role: "ear", at: (0, -0.02, "hh * 0.72")),
+            (name: "tip", parent: "body", role: "ear", at: (-0.03, -0.02, "hh * 0.70")),
         ],
         parts: [
             (bone: "base", skin: "main", shape: Egg(("hw * 1.16", "hd * 1.12", 0.09))),
             (bone: "body", skin: "main", shape: Egg(("hw", "hd", "hh")), join: Soft(0.09)),
-            (bone: "tip", skin: "main", shape: Limb(to: (0.05, 0, "0.12 + 0.18 * drip"), from_r: "hw * 0.45", to_r: 0.035), join: Soft(0.09)),
+            (bone: "tip", skin: "main", shape: Limb(to: (0.09, 0, "0.07 + 0.13 * drip"), from_r: "hw * 0.42", to_r: 0.05), join: Soft(0.07)),
         ],
         marks: [(bone: "base", skin: "dark", shape: Box((1, 1, 0.045), 0), at: (0, 0, -0.06))],
         sockets: [
             (name: "inside", bone: "body", takes: ["swallowed"], dims: ("hw", "hd", "hh"), chance: 0.55),
             (name: "back", bone: "body", takes: ["growth"], dims: ("hw", "hd", "hh"), chance: 0.3),
             (name: "muzzle", bone: "body", takes: ["muzzle"], dims: ("hw", "hd", "hh"), chance: 0.7),
-            (name: "eyes", bone: "body", takes: ["eyes"], dims: ("hw", "hd", "hh")),
+            (name: "eyes", bone: "body", takes: ["eyes"], size: 1.25, dims: ("hw", "hd", "hh")),
         ],
     ),
 )

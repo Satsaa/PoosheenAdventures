@@ -1,0 +1,9 @@
+(
+    names: ["Armored", "Ironclad"],
+    fit: (weight: 1, never: ["jelly", "ghostly", "plantlike", "folk", "gentle", "finned"]),
+    words: ["armored"],
+    leans: [("bulk", 0.15)],
+    wears: [("back", ["armor-back"]), ("horns", ["armor-head"]), ("helmet", ["armor-head"]), ("feelers", ["armor-head"])],
+    speed: 0.85,
+    threat: 0.2,
+)

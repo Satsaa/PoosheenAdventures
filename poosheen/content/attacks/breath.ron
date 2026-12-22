@@ -1,0 +1,20 @@
+(
+    name: "Breath",
+    fit: (only: ["boss", "miniboss"], needs: ["jawed"], weight: 2, suits: [("fiery", 4), ("many-headed", 4)]),
+    strikes: Reach(far: 1.8, wide: 1.6),
+    seconds: (0.9, 0.7, 0.6),
+    frames: (8, 8, 6),
+    rests: 3,
+    adds: (
+        bones: [(name: "gust{i}", role: "gust", times: 5, at: (0, "wide * 0.30", "tall * 0.48"), swell: (-3, -3, -3))],
+        parts: [(bone: "gust{i}", times: 5, skin: "breath", shape: Ball("wide * 0.09"))],
+        skins: [("breath", (like: "flame", glow: 1.0, bare: true))],
+    ),
+    tracks: [
+        (role: "gust", of: Swell, keys: [(1, (0, 0, 0)), (1.2, (2.4, 2.4, 2.4)), (1.5, (3, 3, 3)), (2, (3.5, 3.5, 3.5)), (2.1, (0, 0, 0))], late: "0.05 * i"),
+        (role: "gust", of: Move, keys: [(1, (0, 0, 0)), (2, ("(i - 3) * wide * 0.12", "wide * 0.7", "-tall * 0.34"))], late: "0.05 * i"),
+        (role: "head", of: Turn, keys: [(0, (0, 0, 0)), (1, (24, 0, 0)), (1.25, (-18, 0, 0)), (2, (-14, 0, 0)), (3, (0, 0, 0))]),
+        (role: "head", of: Move, keys: [(0, (0, 0, 0)), (1, (0, -0.08, 0.04)), (1.25, (0, 0.10, -0.02)), (2, (0, 0.10, -0.02)), (3, (0, 0, 0))]),
+        (role: "body", of: Swell, keys: [(0, (0, 0, 0)), (1, (0.08, 0.05, 0.08)), (2, (-0.04, 0, -0.04)), (3, (0, 0, 0))]),
+    ],
+)

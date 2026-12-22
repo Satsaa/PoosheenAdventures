@@ -1,6 +1,6 @@
 (
     slot: "horns",
-    fit: (weight: 1, suits: [("charger", 4), ("brute", 2), ("gentle", 0.4)], never: ["folk", "jelly"]),
+    fit: (weight: 1, suits: [("charger", 4), ("brute", 2), ("gentle", 0.4)], never: ["folk", "jelly", "airborne", "tentacled", "ghostly", "finned"]),
     words: ["horned"],
     names: ["Horned"],
     breaks: true,

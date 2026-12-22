@@ -1,7 +1,7 @@
 // Two buds that would like to be more.
 (
     slot: "horns",
-    fit: (weight: 0.9, suits: [("fire", 2.5), ("magic", 1.5), ("swarmer", 1.6)], never: ["folk"]),
+    fit: (weight: 0.9, suits: [("fire", 2.5), ("magic", 1.5), ("swarmer", 1.6)], never: ["folk", "airborne", "tentacled", "ghostly", "finned"]),
     breaks: true,
     sketch: (
         dials: [("horns", (0.8, 1.3))],

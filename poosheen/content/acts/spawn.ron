@@ -1,0 +1,18 @@
+// A cloud, and out of it comes trouble.
+(
+    clips: ["spawn"],
+    seconds: 0.7,
+    frames: 9,
+    once: true,
+    adds: (
+        lets: [("r", "max(wide, tall * 0.8) * 0.26"), ("up", "tall * 0.40")],
+        bones: [(name: "fog{i}", role: "fog", times: 8, at: ("cos(i * 45) * r * 0.9 * (i > 1)", 0.14, "up + sin(i * 45) * r * 0.8 * (i > 1)"), swell: (-3, -3, -3))],
+        parts: [(bone: "fog{i}", times: 8, skin: "puff", shape: Ball("r * (0.7 + 0.35 * (i < 2))"), join: Soft(0.03))],
+    ),
+    tracks: [
+        (role: "*", of: Swell, keys: [(0, (-4, -4, -4)), (0.38, (-4, -4, -4)), (0.4, (0, 0, 0))]),
+        (role: "fog", of: Swell, keys: [(0, (2.4, 2.4, 2.4)), (0.3, (3.2, 3.2, 3.2)), (0.5, (3, 3, 3)), (0.85, (2, 2, 2))]),
+        (role: "fog", of: Move, keys: [(0.3, (0, 0, 0)), (0.9, ("cos(i * 45) * wide * 0.3", 0, "sin(i * 45) * wide * 0.2 + 0.1"))]),
+        (role: "body", of: Swell, keys: [(0.4, (-0.2, 0, 0.25)), (0.65, (0.14, 0.05, -0.16)), (0.82, (-0.04, 0, 0.06)), (1, (0, 0, 0))]),
+    ],
+)
