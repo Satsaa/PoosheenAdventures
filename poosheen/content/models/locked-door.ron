@@ -39,4 +39,5 @@
         ]),
     },
     views: 1,
+    states: {"set": (enters: Some("open"))},
 )

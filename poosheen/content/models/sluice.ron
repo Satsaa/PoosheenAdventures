@@ -10,6 +10,8 @@
     bones: [
         (name: "wheel", at: (0, 0.16, 0.56)),
         (name: "drop", at: (0, 0.24, 0.2)),
+        // The stream, once open.
+        (name: "pour", at: (0, 0.24, 0.17), swell: (-1, -1, -1)),
     ],
     parts: [
         (skin: 0, shape: Box((0.32, 0.14, 0.34), 0.06), at: (0, 0, 0.34)),
@@ -21,6 +23,8 @@
         (bone: "wheel", skin: 2, shape: Ball(0.06), at: (0, 0.03, 0)),
         (skin: 2, shape: Limb(to: (0, 0.08, 0), from_r: 0.075, to_r: 0.075), at: (0, 0.12, 0.18)),
         (bone: "drop", skin: 3, shape: Ball(0.04)),
+        (bone: "pour", skin: 3, shape: Limb(to: (0, 0.03, -0.15), from_r: 0.06, to_r: 0.07)),
+        (bone: "pour", skin: 3, shape: Egg((0.2, 0.12, 0.03)), at: (0, 0.06, -0.16)),
     ],
     clips: {
         "idle": (seconds: 1.8, frames: 8, tracks: [
@@ -28,8 +32,17 @@
             (bone: "drop", of: Move, keys: [(0.1, (0, 0, 0)), (0.6, (0, 0.02, -0.17)), (0.7, (0, 0, 0))]),
         ]),
         "turn": (seconds: 1, frames: 8, once: true, tracks: [
-            (bone: "wheel", of: Turn, keys: [(0, (0, 0, 0)), (1, (0, 240, 0))]),
+            (bone: "wheel", of: Turn, keys: [(0, (0, 0, 0)), (1, (0, 300, 0))]),
+            (bone: "drop", of: Swell, keys: [(0, (0, 0, 0)), (0.4, (-1, -1, -1))]),
+            (bone: "pour", of: Swell, keys: [(0.3, (0, 0, 0)), (1, (1, 1, 1))]),
+        ]),
+        "open": (seconds: 0.8, frames: 8, tracks: [
+            (bone: "wheel", of: Turn, keys: [(0, (0, 300, 0))]),
+            (bone: "drop", of: Swell, keys: [(0, (-1, -1, -1))]),
+            (bone: "pour", of: Swell, keys: [(0, (1, 1, 1))]),
+            (bone: "pour", of: Swell, waves: [(amount: (0.2, 0.1, 0))]),
         ]),
     },
     views: 1,
+    states: {"set": (enters: Some("turn"), stays: Some("open"))},
 )

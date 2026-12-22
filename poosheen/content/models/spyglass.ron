@@ -1,23 +1,25 @@
 // Shows things as they are.
 (
     front: 0.7,
-    size: 1.25,
+    size: 1.4,
     skins: [
         (ramp: "brass", shine: 0.9, polish: 0.5),
         (ramp: "wood-dark", shine: 0.3, polish: 0),
-        (ramp: "glass", shine: 0.9, polish: 0.6, glow: 0.3),
+        (ramp: "glass", shine: 0.9, polish: 0.6, glow: 0.4),
         (ramp: "light", glow: 1, bare: true),
     ],
     bones: [
         (name: "item", at: (0, 0, 0)),
-        (name: "glint", parent: Some("item"), at: (0.03, 0.08, 0.5), swell: (-1, -1, -1)),
+        (name: "glint", parent: Some("item"), at: (0.03, 0.1, 0.55), swell: (-1, -1, -1)),
     ],
     parts: [
-        (bone: "item", skin: 1, shape: Limb(to: (0, 0, 0.2), from_r: 0.06, to_r: 0.06), at: (0, 0, 0.1)),
-        (bone: "item", skin: 0, shape: Drum(r: 0.075, half: 0.03, round: 0.01), at: (0, 0, 0.1)),
-        (bone: "item", skin: 0, shape: Drum(r: 0.085, half: 0.04, round: 0.01), at: (0, 0, 0.32)),
-        (bone: "item", skin: 0, shape: Limb(to: (0, 0, 0.14), from_r: 0.07, to_r: 0.07), at: (0, 0, 0.36)),
-        (bone: "item", skin: 2, shape: Egg((0.07, 0.07, 0.03)), at: (0, 0, 0.52)),
+        (bone: "item", skin: 1, shape: Limb(to: (0, 0, 0.12), from_r: 0.05, to_r: 0.05), at: (0, 0, 0.09)),
+        (bone: "item", skin: 0, shape: Drum(r: 0.066, half: 0.025, round: 0.01), at: (0, 0, 0.06)),
+        (bone: "item", skin: 0, shape: Drum(r: 0.07, half: 0.025, round: 0.01), at: (0, 0, 0.23)),
+        (bone: "item", skin: 1, shape: Drum(r: 0.07, half: 0.07, round: 0.01), at: (0, 0, 0.32)),
+        (bone: "item", skin: 0, shape: Drum(r: 0.1, half: 0.03, round: 0.01), at: (0, 0, 0.4)),
+        (bone: "item", skin: 0, shape: Cone(base: 0.09, tip: 0.115, height: 0.13), at: (0, 0, 0.42)),
+        (bone: "item", skin: 2, shape: Egg((0.1, 0.1, 0.03)), at: (0, 0, 0.56)),
         (bone: "glint", skin: 3, shape: Limb(to: (0, 0, 0.18), from_r: 0.012, to_r: 0.012), at: (0, 0, -0.09)),
         (bone: "glint", skin: 3, shape: Limb(to: (0.18, 0, 0), from_r: 0.012, to_r: 0.012), at: (-0.09, 0, 0)),
     ],
@@ -28,5 +30,7 @@
         ]),
     },
     grip: (at: (0, 0, 0.18), turn: (-18, -24, 0), floats: Some("item")),
+    // It lies about larger than it is worn, to be known at a glance.
+    forms: {"worn": (size: 0.89)},
     views: 1,
 )

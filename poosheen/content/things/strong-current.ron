@@ -2,6 +2,7 @@
     name: "Strong current",
     about: "Takes a swimmer along, and turns when its signal comes.",
     tags: ["water"],
+    models: [("strong-current", 1)],
     stands: Liquid,
     mechanism: (does: [Drifts]),
 )

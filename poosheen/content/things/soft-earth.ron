@@ -1,6 +1,7 @@
 (
     name: "Soft earth",
     tags: ["earth"],
+    models: [("soft-earth", 1)],
     solid: true,
     gate: (needs: Can("dig")),
 )

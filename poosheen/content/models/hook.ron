@@ -1,25 +1,24 @@
 // A claw on a line. Shoots straight and pulls hard.
 (
     front: 0.7,
-    size: 1.25,
+    size: 1.5,
     skins: [
-        (ramp: "wood-dark", shine: 0.2, polish: 0),
-        (ramp: "iron", shine: 0.85, polish: 0.4),
-        (ramp: "cloth", grain: Some(Weave(0.03))),
+        (ramp: "crimson", shine: 0.2, polish: 0),
+        (ramp: "white", shine: 0.9, polish: 0.4),
+        (ramp: "straw", grain: Some(Weave(0.03))),
         (ramp: "light", glow: 1, bare: true),
     ],
     bones: [
         (name: "item", at: (0, 0, 0)),
-        (name: "glint", parent: Some("item"), at: (0.1, 0.08, 0.5), swell: (-1, -1, -1)),
+        (name: "glint", parent: Some("item"), at: (0.1, 0.08, 0.55), swell: (-1, -1, -1)),
     ],
     parts: [
-        (bone: "item", skin: 0, shape: Limb(to: (0, 0, 0.2), from_r: 0.05, to_r: 0.05), at: (0, 0, 0.06)),
-        (bone: "item", skin: 2, shape: Ring(r: 0.08, tube: 0.035), at: (0, 0.02, 0.12), turn: (90, 0, 0)),
-        (bone: "item", skin: 1, shape: Drum(r: 0.07, half: 0.05, round: 0.01), at: (0, 0, 0.3)),
-        (bone: "item", skin: 1, shape: Limb(to: (0, 0, 0.16), from_r: 0.03, to_r: 0.03), at: (0, 0, 0.32)),
-        (bone: "item", skin: 1, shape: Limb(to: (0.13, 0, -0.02), from_r: 0.03, to_r: 0.026), at: (0, 0, 0.5), mirror: true),
-        (bone: "item", skin: 1, shape: Limb(to: (0.02, 0, -0.14), from_r: 0.026, to_r: 0.008), at: (0.13, 0, 0.48), mirror: true, join: Soft(0.01)),
-        (bone: "item", skin: 1, shape: Limb(to: (0, 0.08, -0.1), from_r: 0.028, to_r: 0.008), at: (0, 0.02, 0.5)),
+        (bone: "item", skin: 0, shape: Limb(to: (0, 0, 0.12), from_r: 0.052, to_r: 0.052), at: (0, 0, 0.05)),
+        (bone: "item", skin: 2, shape: Ring(r: 0.085, tube: 0.036), at: (0, 0.03, 0.19), turn: (90, 0, 0)),
+        (bone: "item", skin: 1, shape: Limb(to: (0, 0, 0.22), from_r: 0.036, to_r: 0.036), at: (0, 0, 0.28)),
+        (bone: "item", skin: 1, shape: Ball(0.055), at: (0, 0, 0.52), join: Soft(0.01)),
+        (bone: "item", skin: 1, shape: Limb(to: (0.17, 0, -0.03), from_r: 0.036, to_r: 0.034), at: (0, 0, 0.52), mirror: true, join: Soft(0.02)),
+        (bone: "item", skin: 1, shape: Limb(to: (0.03, 0, -0.19), from_r: 0.034, to_r: 0.006), at: (0.17, 0, 0.49), mirror: true, join: Soft(0.02)),
         (bone: "glint", skin: 3, shape: Limb(to: (0, 0, 0.18), from_r: 0.012, to_r: 0.012), at: (0, 0, -0.09)),
         (bone: "glint", skin: 3, shape: Limb(to: (0.18, 0, 0), from_r: 0.012, to_r: 0.012), at: (-0.09, 0, 0)),
     ],
@@ -30,5 +29,7 @@
         ]),
     },
     grip: (at: (0, 0, 0.14), turn: (-18, -24, 0), floats: Some("item")),
+    // It lies about larger than it is worn, to be known at a glance.
+    forms: {"worn": (size: 0.8)},
     views: 1,
 )

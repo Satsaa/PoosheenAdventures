@@ -110,6 +110,17 @@ impl Kind for Ramp {
     }
 }
 
+/// One of the signs by which things that must be set in an order are told apart, the same on a flame, a bell and
+/// the plaque that shows them. Which is which number is their place by name; past the last it begins again.
+#[derive(Deserialize, Debug, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Sign {
+    pub ramp: Ref<Ramp>,
+}
+impl Kind for Sign {
+    const FOLDER: &'static str = "signs";
+}
+
 /// What ground, walls and liquids are made of. How it is drawn is [`Look`], built from general patterns.
 #[derive(Deserialize, Debug, Clone)]
 #[serde(deny_unknown_fields)]
@@ -711,6 +722,10 @@ pub struct Thing {
     /// How it looks, or several to pick from by weight. Creatures grown by the builder have none.
     #[serde(default)]
     pub models: Vec<(Ref<Model>, f32)>,
+    /// What it sends out, tile by tile: the model of a beam. On every tile it crosses it links to where it
+    /// comes from and where it goes on, so that a mirror bends it. Drawn after what stands on the tile.
+    #[serde(default)]
+    pub beam: Option<Ref<Model>>,
     /// Tiles it covers.
     #[serde(default = "single")]
     pub size: (u8, u8),

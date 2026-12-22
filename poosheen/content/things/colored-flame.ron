@@ -2,6 +2,7 @@
     name: "Colored flame",
     about: "A fire bowl whose flame burns in a color of its own. One of several, to be lit in the right order.",
     tags: ["fire"],
+    models: [("colored-flame", 1)],
     solid: true,
     mechanism: (on: [Can("burn")], does: [Signal], ordered: true),
 )

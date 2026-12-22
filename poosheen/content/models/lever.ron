@@ -29,4 +29,5 @@
         ]),
     },
     views: 1,
+    states: {"set": (enters: Some("pull"), stays: Some("pulled"))},
 )
