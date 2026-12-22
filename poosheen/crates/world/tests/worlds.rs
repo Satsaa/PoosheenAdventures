@@ -219,3 +219,33 @@ fn people_meet_where_the_towns_have_room_for_it() {
     }
     assert!(MET.load(Ordering::Relaxed) > 0, "no town of any world has a place to meet");
 }
+
+#[test]
+fn riddles_point_at_their_own_parts() {
+    all(|_, made, wrong| {
+        for r in &made.deep.riddles {
+            let things = &made.world.areas[r.area as usize].things;
+            for part in &r.puzzle.parts {
+                // A part over several tiles is put down at their north-west corner.
+                let all = || part.tiles.iter().chain([&part.at]);
+                let (x, y) = (all().map(|p| p.x).min(), all().map(|p| p.y).min());
+                let at = x.zip(y).map(|(x, y)| Point::new(x + r.corner.x, y + r.corner.y));
+                let ends = [(part.hears.map(|h| h.0), true), (part.tells, false)];
+                for (s, hears) in ends.into_iter().filter_map(|(s, h)| Some((s?, h))) {
+                    let signal = &made.deep.signals[(r.signal + u32::from(s)) as usize];
+                    let of = if hears { &signal.hearers } else { &signal.sources };
+                    let own = |(area, i): &(u32, u32)| {
+                        let t = things.get(*i as usize);
+                        *area == r.area && t.is_some_and(|t| Some(t.at) == at && t.thing == part.thing.index)
+                    };
+                    if !of.iter().any(own) {
+                        wrong.push(format!("signal {s} of the riddle in area {} lost its {}", r.area, CONTENT.things[part.thing].name));
+                    }
+                }
+            }
+        }
+        if made.deep.riddles.is_empty() {
+            wrong.push("no riddle came through".into());
+        }
+    });
+}
