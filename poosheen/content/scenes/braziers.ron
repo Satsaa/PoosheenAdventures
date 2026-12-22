@@ -1,0 +1,17 @@
+(
+    name: "Way of fires",
+    about: "Somebody keeps them burning. Nobody has ever seen who.",
+    often: 0,
+    lay: [
+        "f...f",
+        ".....",
+        ".....",
+        "f...f",
+        ".....",
+        ".....",
+    ],
+    key: {
+        'f': Any([("fire-bowl", 1)]),
+    },
+    ground: Some("cobble"),
+)

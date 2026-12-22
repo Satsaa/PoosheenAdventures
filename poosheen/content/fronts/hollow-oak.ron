@@ -1,0 +1,7 @@
+(
+    about: "An oak with a stair in it.",
+    of: ["cave", "ruin"],
+    at: [("end", 0), ("forest", 4), ("dry", 0), ("cold", 0), ("rocky", 0.2), ("shore", 0.4)],
+    weight: 0.9,
+    build: Body("hollow-oak"),
+)

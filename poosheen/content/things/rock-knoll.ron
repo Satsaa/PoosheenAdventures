@@ -1,0 +1,8 @@
+(
+    name: "Rocky knoll",
+    about: "Cold air comes out of it, and it is not the wind.",
+    tags: ["cave-mouth", "stone", "knoll"],
+    models: [("rock-knoll", 1)],
+    size: (3, 2),
+    solid: true,
+)

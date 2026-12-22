@@ -420,50 +420,78 @@ pub fn scenes(plan: &mut Plan, reached: &[bool]) -> Vec<Staged> {
     out
 }
 
+/// A scene's drawing, mirrored or not.
+pub struct Sketch {
+    rows: Vec<Vec<char>>,
+    pub w: i32,
+    pub h: i32,
+    mirrored: bool,
+}
+
+impl Sketch {
+    pub fn of(s: &Scene, mirrored: bool) -> Self {
+        let rows: Vec<Vec<char>> = s.lay.iter().map(|l| l.chars().collect()).collect();
+        let w = rows.iter().map(Vec::len).max().unwrap_or(0) as i32;
+        Self { h: rows.len() as i32, rows, w, mirrored }
+    }
+
+    fn letter(&self, x: i32, y: i32) -> char {
+        let row = &self.rows[y as usize];
+        let x = if self.mirrored { self.w - 1 - x } else { x };
+        row.get(x as usize).copied().unwrap_or(' ')
+    }
+
+    /// Whether there is room for it with its north-west tile here, and nobody is shut in by it.
+    pub fn fits(&self, f: &Field, content: &Content, s: &Scene, z: u32, at: Point) -> bool {
+        let solid = |t: Ref<Thing>| content.things[t].solid;
+        let shut = |c: char| match s.key.get(&c) {
+            Some(Bit::Any(of, _) | Bit::Prize(of)) => of.iter().any(|o| solid(o.0)),
+            Some(Bit::Pool) => true,
+            _ => false,
+        };
+        let ruin = |x: i32, y: i32| {
+            s.ruins.iter().any(|r| {
+                let (rx, ry) = (x - i32::from(r.at.0), y - i32::from(r.at.1));
+                (0..i32::from(r.size.0)).contains(&rx) && (0..i32::from(r.size.1)).contains(&ry)
+            })
+        };
+        let free = (0..self.h).all(|y| {
+            (0..self.w).all(|x| {
+                let q = Point::new(at.x + x, at.y + y);
+                self.letter(x, y) == ' ' && !ruin(x, y) || f.use_at(q) == Use::Free && f.zone_at(q) == z
+            })
+        });
+        free && stays_whole(f, at, self.w, self.h, |x, y| shut(self.letter(x, y)) || ruin(x, y))
+    }
+}
+
 fn stage(plan: &mut Plan, r: Ref<Scene>, z: u32, rng: &mut Rng) -> Option<Staged> {
     let content = plan.content;
     let s = &content.scenes[r];
-    let rows: Vec<Vec<char>> = s.lay.iter().map(|l| l.chars().collect()).collect();
-    let (w, h) = (rows.iter().map(Vec::len).max()? as i32, rows.len() as i32);
     let zone = &plan.zones[z as usize];
-    let field = zone.field;
-    let f = &plan.fields[field];
-    let mirrored = s.ruins.is_empty() && rng.chance(0.5);
-    let letter = |x: i32, y: i32| {
-        let row = &rows[y as usize];
-        let x = if mirrored { w - 1 - x } else { x };
-        row.get(x as usize).copied().unwrap_or(' ')
-    };
-    let solid = |t: Ref<Thing>| content.things[t].solid;
-    let shut = |c: char| match s.key.get(&c) {
-        Some(Bit::Any(of, _) | Bit::Prize(of)) => of.iter().any(|o| solid(o.0)),
-        Some(Bit::Pool) => true,
-        _ => false,
-    };
-    let ruin = |x: i32, y: i32| {
-        s.ruins.iter().any(|r| {
-            let (rx, ry) = (x - i32::from(r.at.0), y - i32::from(r.at.1));
-            (0..i32::from(r.size.0)).contains(&rx) && (0..i32::from(r.size.1)).contains(&ry)
-        })
-    };
+    let f = &plan.fields[zone.field];
+    let sketch = Sketch::of(s, s.ruins.is_empty() && rng.chance(0.5));
     let mut spots = Vec::new();
     for _ in 0..(if zone.tiles.len() < 200 { zone.tiles.len() } else { 40 }) {
         let p = zone.tiles[rng.below(zone.tiles.len())];
-        let at = Point::new(p.x - w / 2, p.y - h / 2);
-        let fits = (0..h).all(|y| {
-            (0..w).all(|x| {
-                let q = Point::new(at.x + x, at.y + y);
-                letter(x, y) == ' ' && !ruin(x, y) || f.use_at(q) == Use::Free && f.zone_at(q) == z
-            })
-        });
-        let fits = fits && stays_whole(f, at, w, h, |x, y| shut(letter(x, y)) || ruin(x, y));
+        let at = Point::new(p.x - sketch.w / 2, p.y - sketch.h / 2);
         let near = plan.anchors[z as usize].iter().map(|a| apart(*a, p)).min().unwrap_or(40);
         let least = if s.landmark { 9 } else { 4 };
-        if fits && (near >= least || zone.tiles.len() < 200) {
+        if (near >= least || zone.tiles.len() < 200) && sketch.fits(f, content, s, z, at) {
             spots.push((at, 0.2 + f64::from(near.min(30)) / 30.0));
         }
     }
     let (at, _) = spots[rng.weighted(spots.iter().map(|s| s.1))?];
+    Some(lay_out(plan, r, z, at, &sketch, rng))
+}
+
+/// Puts a scene down where it fits.
+pub fn lay_out(plan: &mut Plan, r: Ref<Scene>, z: u32, at: Point, sketch: &Sketch, rng: &mut Rng) -> Staged {
+    let content = plan.content;
+    let s = &content.scenes[r];
+    let field = plan.zones[z as usize].field;
+    let (w, h) = (sketch.w, sketch.h);
+    let letter = |x: i32, y: i32| sketch.letter(x, y);
     let mut out = Staged {
         scene: r,
         field,
@@ -571,5 +599,5 @@ fn stage(plan: &mut Plan, r: Ref<Scene>, z: u32, rng: &mut Rng) -> Option<Staged
         out.at = *p;
     }
     plan.anchor(z, out.at);
-    Some(out)
+    out
 }

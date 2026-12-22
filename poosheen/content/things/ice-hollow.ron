@@ -1,0 +1,9 @@
+(
+    name: "Ice hollow",
+    about: "It breathes out cold.",
+    tags: ["cave-mouth", "ice", "knoll"],
+    models: [("ice-hollow", 1)],
+    size: (3, 2),
+    solid: true,
+    habitat: Some((on: ["cold"])),
+)

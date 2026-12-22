@@ -1,0 +1,9 @@
+(
+    about: "It was there before the road, and the road bends toward it.",
+    of: ["castle"],
+    only: ["end"],
+    weight: 20,
+    build: House(shells: [("castle", 1)], wide: (17, 21), deep: (8, 10), floors: (3, 4)),
+    beside: [("banner", 2), ("fire-bowl", 1)],
+    court: [("castle-court", 3), ("processional", 1)],
+)

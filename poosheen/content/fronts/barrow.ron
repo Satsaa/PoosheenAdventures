@@ -1,0 +1,9 @@
+(
+    about: "Somebody important lies there, or lay.",
+    of: ["crypt", "ruin"],
+    at: [("end", 0), ("open", 2), ("hills", 2), ("dry", 0), ("cold", 0), ("bog", 0.6)],
+    weight: 3,
+    build: Body("barrow"),
+    beside: [("gravestone", 2), ("torch", 1)],
+    court: [("grave-court", 1)],
+)

@@ -1,0 +1,13 @@
+(
+    name: "Hermitage",
+    about: "Dry, warm, and a kettle on the fire.",
+    tags: ["cave", "natural", "refuge"],
+    build: Cavern,
+    cells: ((5, 8), (5, 7)),
+    symmetric: 0,
+    grows: 0.2,
+    rest: 4,
+    rules: [("secret", 0.3)],
+    shortcuts: 0,
+    found: [("secret", 0.9), ("reward", 0.4)],
+)

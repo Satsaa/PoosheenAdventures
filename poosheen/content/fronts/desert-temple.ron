@@ -1,0 +1,10 @@
+(
+    about: "The sand has not dared to go in.",
+    of: ["temple"],
+    only: ["dry"],
+    at: [("end", 5), ("secret", 0)],
+    weight: 6,
+    build: House(shells: [("desert_temple", 1)], wide: (11, 15), deep: (7, 9), floors: (2, 3)),
+    beside: [("fire-bowl", 2), ("statue", 1)],
+    court: [("processional", 2), ("braziers", 1)],
+)

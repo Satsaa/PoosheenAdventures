@@ -17,7 +17,7 @@
     divider: "rock",
     bridge: "rock-bridge",
     stairs: "stairs",
-    dim: (0.3, 0.42),
+    dim: (0.42, 0.54),
     likes: [("fire", 2)],
     foes: ["fire"],
     words: ["Smouldering", "Black", "Restless"],

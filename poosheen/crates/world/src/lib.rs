@@ -99,6 +99,7 @@ pub fn make<'c>(
     let ledges = plan.ledges();
     plan.mend();
     bury(&mut plan);
+    plan.fields.iter_mut().for_each(|f| field::keep_landings(f, content));
     secrets(&mut plan);
     plan.mend();
     plan.settle_necks();
@@ -113,7 +114,8 @@ pub fn make<'c>(
     dress::paths(&mut plan);
     let mut reached: Vec<bool> = plan.stage.iter().map(Option::is_some).collect();
     ledges.iter().for_each(|z| reached[*z as usize] = true);
-    let staged = dress::scenes(&mut plan, &reached);
+    let mut staged = std::mem::take(&mut plan.courts);
+    staged.extend(dress::scenes(&mut plan, &reached));
     let sight = start::open(&mut plan, &towns, &staged);
     let growth = plan.rng.fork("growth");
     for (i, f) in plan.fields.iter_mut().enumerate() {
@@ -319,6 +321,7 @@ fn survey<'c>(mut fields: Vec<Field>, content: &'c Content, rng: Rng) -> Plan<'c
         keys: Vec::new(),
         anchors: vec![Vec::new(); zones.len()],
         homes: Vec::new(),
+        courts: Vec::new(),
         said,
         shut: BTreeSet::new(),
         dead: BTreeSet::new(),
@@ -434,7 +437,7 @@ fn secrets(plan: &mut Plan) {
             let words = plan.words(z);
             let role = if secret { "secret" } else { "reward" };
             let Some(place) = plan.place_for(role, &words, &mut rng) else { continue };
-            let Some(mut s) = plan.site(z, place, secret, &mut rng) else { continue };
+            let Some(mut s) = plan.site(z, place, role, &mut rng) else { continue };
             let keys: Vec<_> = plan.keys.iter().map(|k| k.0).collect();
             if rng.chance(0.75)
                 && let Some(a) = rng.pick(&keys)

@@ -1,7 +1,7 @@
 (
     name: "Drip pool",
     about: "A drop falls every few breaths, and has done so forever.",
-    serves: ["room", "treasure", "passage", "chamber", "pit"],
+    serves: ["drip", "room", "treasure", "passage", "chamber", "pit"],
     only: ["cave"],
     tension: 0.1,
     cells: (1, 3),

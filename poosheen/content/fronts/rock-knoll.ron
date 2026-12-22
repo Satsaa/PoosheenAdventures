@@ -1,0 +1,7 @@
+(
+    about: "A knoll that sticks out of flat country, and is hollow.",
+    of: ["cave"],
+    at: [("rocky", 2), ("high", 1.5), ("forest", 0.7), ("secret", 0.4)],
+    weight: 1,
+    build: Body("rock-knoll"),
+)

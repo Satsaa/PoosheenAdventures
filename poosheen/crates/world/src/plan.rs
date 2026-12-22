@@ -64,6 +64,8 @@ pub struct Site {
     /// The tile one goes in by, and the one before it.
     pub door: Point,
     pub front: Point,
+    /// Where a road to it ends: the same, or where what lies before it begins.
+    pub gate: Point,
     pub look: Ref<Front>,
     pub hole: Option<bool>,
     pub needs: Vec<Can>,
@@ -107,6 +109,8 @@ pub struct Plan<'c> {
     pub anchors: Vec<Vec<Point>>,
     /// Houses of towns: the number of the delve and that of the town.
     pub homes: Vec<(usize, u32)>,
+    /// What was laid out before entrances.
+    pub courts: Vec<crate::dress::Staged>,
     /// Words of each zone, as they hold at its heart.
     pub said: Vec<Vec<String>>,
     /// Necks that are shut.
@@ -661,13 +665,24 @@ impl<'c> Plan<'c> {
                 (z, fresh * far * size * empty)
             })
             .collect();
-        while let Some(i) = rng.weighted(zones.iter().map(|z| z.1)) {
+        // Where the last of all fits nowhere as it should be, it makes do with what others have.
+        let mut again = if role == "end" { zones.clone() } else { Vec::new() };
+        let mut look = role;
+        loop {
+            let Some(i) = rng.weighted(zones.iter().map(|z| z.1)) else {
+                if again.is_empty() {
+                    break;
+                }
+                zones = std::mem::take(&mut again);
+                look = "key";
+                continue;
+            };
             let (z, _) = zones.swap_remove(i);
             let words = self.words(z);
             let Some(place) = self.place_for(role, &words, rng) else {
                 return false;
             };
-            if let Some(mut s) = self.site(z, place, false, rng) {
+            if let Some(mut s) = self.site(z, place, look, rng) {
                 if let Some(a) = bar {
                     self.bar_door(&mut s, a, rng);
                 }

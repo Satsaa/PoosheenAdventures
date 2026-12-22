@@ -97,7 +97,7 @@ pub fn towns(plan: &mut Plan, land: &mut Land, neighbours: &Neighbours) -> Towns
     for d in plan.delves.iter().filter(|d| !d.secret) {
         for s in d.sites.iter().filter(|s| s.field == field) {
             let weight = if d.end || !d.holds.is_empty() { 0.8 } else { 0.35 };
-            let at = if s.needs.is_empty() { s.front } else { s.front.step(Dir8::S) };
+            let at = if s.needs.is_empty() || s.gate != s.front { s.gate } else { s.front.step(Dir8::S) };
             stops.push(Stop { at, weight });
         }
     }
@@ -219,7 +219,7 @@ fn settle(plan: &mut Plan, land: &mut Land) -> Towns {
     for d in plan.delves.iter().filter(|d| !d.secret) {
         for s in d.sites.iter().filter(|s| s.field == 0) {
             let draws = if d.end || !d.holds.is_empty() { 7.0 } else { 3.0 };
-            let at = if s.needs.is_empty() { s.front } else { s.front.step(Dir8::S) };
+            let at = if s.needs.is_empty() || s.gate != s.front { s.gate } else { s.front.step(Dir8::S) };
             goals.push(town::Goal { at, draws });
         }
     }
@@ -240,7 +240,18 @@ fn build(plan: &mut Plan, made: town::Towns) -> Towns {
     let f = &mut plan.fields[0];
     // What the plan wants free stays so.
     let kept: Vec<bool> = f.uses.iter().map(|u| *u == Use::Keep).collect();
-    for (p, mask, m) in &made.paint {
+    // What is laid already is not laid again: a road ends where a forecourt begins.
+    let hard: Vec<bool> = content.materials.iter().map(|(_, _, m)| {
+        let has = |w: &str| m.tags.iter().any(|t| t.0 == w);
+        has("path") && has("hard")
+    }).collect();
+    let laid = |f: &Field, p: Point| f.area.tile(p).is_some_and(|t| t.cells.iter().any(|c| hard[usize::from(c.material)]));
+    let paint: Vec<_> = made.paint.iter().filter(|(p, ..)| !laid(f, *p)).collect();
+    let mut road: std::collections::BTreeMap<Point, u16> = std::collections::BTreeMap::new();
+    for (p, mask, m) in paint {
+        if *mask == 15 {
+            road.insert(*p, *m);
+        }
         if let Some(t) = f.area.tile_mut(*p) {
             for (k, c) in t.cells.iter_mut().enumerate() {
                 if mask >> k & 1 == 1 && c.form == core_::Form::Floor {
@@ -250,6 +261,12 @@ fn build(plan: &mut Plan, made: town::Towns) -> Towns {
         }
         if f.use_at(*p) == Use::Free {
             f.set(*p, Use::Keep);
+        }
+    }
+    for d in plan.delves.iter().filter(|d| !d.secret) {
+        for s in d.sites.iter().filter(|s| s.field == 0) {
+            let at = if s.needs.is_empty() || s.gate != s.front { s.gate } else { s.front.step(Dir8::S) };
+            doorstep(f, &road, at);
         }
     }
     // A narrow plank right beside the bridge of a road is of no use to anyone any more.
@@ -402,6 +419,7 @@ fn build(plan: &mut Plan, made: town::Towns) -> Towns {
                 zone,
                 door: front.step(Dir8::N),
                 front,
+                gate: front,
                 look: Ref::new(0),
                 hole: None,
                 needs: Vec::new(),
@@ -415,6 +433,41 @@ fn build(plan: &mut Plan, made: town::Towns) -> Towns {
         plan.homes.push((plan.delves.len() - 1, town));
     }
     out
+}
+
+/// Leads a road that ends beside a door on to it. Where none comes near, there is none.
+fn doorstep(f: &mut Field, road: &std::collections::BTreeMap<Point, u16>, at: Point) {
+    const NEAR: usize = 9;
+    let mut from: std::collections::BTreeMap<Point, Point> = std::collections::BTreeMap::from([(at, at)]);
+    let mut rim = vec![at];
+    for _ in 0..=NEAR {
+        if let Some(end) = rim.iter().find(|p| road.contains_key(p)) {
+            let (m, mut p) = (road[end], *end);
+            loop {
+                if let Some(t) = f.area.tile_mut(p) {
+                    t.cells.iter_mut().filter(|c| c.form == core_::Form::Floor).for_each(|c| c.material = m);
+                }
+                if f.use_at(p) == Use::Free {
+                    f.set(p, Use::Keep);
+                }
+                if p == at {
+                    return;
+                }
+                p = from[&p];
+            }
+        }
+        let mut next = Vec::new();
+        for p in rim {
+            // Straight down from a door first, as people walk.
+            for q in [Dir8::S, Dir8::E, Dir8::W, Dir8::N].map(|d| p.step(d)) {
+                if f.use_at(q) != Use::Taken && f.zone_at(q) == f.zone_at(at) && !from.contains_key(&q) {
+                    from.insert(q, p);
+                    next.push(q);
+                }
+            }
+        }
+        rim = next;
+    }
 }
 
 /// A thing of a town, unless something is there or it would shut somebody in.
@@ -496,6 +549,7 @@ fn take_in(plan: &mut Plan, field: usize, give: TownGive) -> Towns {
                 zone,
                 door: d.at,
                 front,
+                gate: front,
                 look: Ref::new(0),
                 hole: None,
                 needs: Vec::new(),

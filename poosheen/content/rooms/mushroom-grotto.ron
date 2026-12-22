@@ -1,7 +1,7 @@
 (
     name: "Mushroom grotto",
     about: "They glow for nobody in particular.",
-    serves: ["treasure", "room", "secret", "chamber"],
+    serves: ["mushrooms", "treasure", "room", "secret", "chamber"],
     at: [(at: "wooded", weight: 3), (at: "hot", weight: 0.1), (at: "cold", weight: 0.2), (at: "sand", weight: 0.2)],
     only: ["cave"],
     weight: 0.8,

@@ -507,6 +507,22 @@ pub fn leaks(f: &Field, content: &Content) -> BTreeSet<(u32, u32, Ref<Ability>)>
     out
 }
 
+/// Where only a few tiles of a zone lie by a water, nothing is put on them: they may be the one place to climb out.
+pub fn keep_landings(f: &mut Field, content: &Content) {
+    const FEW: usize = 14;
+    for (_, shores) in waters(&f.area, content) {
+        let mut of: BTreeMap<u32, Vec<Point>> = BTreeMap::new();
+        for (p, _) in shores {
+            of.entry(f.zone_at(p)).or_default().push(p);
+        }
+        for p in of.into_iter().filter(|(z, ps)| *z != NONE && ps.len() <= FEW).flat_map(|z| z.1) {
+            if f.use_at(p) == Use::Free {
+                f.set(p, Use::Keep);
+            }
+        }
+    }
+}
+
 /// Each water one can swim all over: a tile of it, and the ground around it with the water's level.
 pub fn waters(area: &Area, content: &Content) -> Vec<(Point, Vec<(Point, i8)>)> {
     let swim = Moving::new(&Area::new("", area.kind, 0, 0), content).swims();

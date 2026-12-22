@@ -1,0 +1,19 @@
+(
+    name: "Graves before the door",
+    about: "Those who did not get further, or did not want to.",
+    often: 0,
+    lay: [
+        "f.......f",
+        ".........",
+        "g.g...g.g",
+        ".........",
+        "g.g...g.g",
+        ".........",
+        "t.......t",
+    ],
+    key: {
+        'f': Any([("torch", 1)]),
+        'g': Any([("gravestone", 1)], 0.8),
+        't': Any([("dead-tree", 1)]),
+    },
+)

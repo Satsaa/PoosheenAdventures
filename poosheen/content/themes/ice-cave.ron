@@ -17,7 +17,7 @@
     divider: "rock",
     bridge: "plank-bridge",
     stairs: "stairs",
-    dim: (0.5, 0.62),
+    dim: (0.6, 0.72),
     likes: [("ice", 3)],
     foes: ["ice"],
     words: ["Frozen", "Blue", "Biting", "Glass"],

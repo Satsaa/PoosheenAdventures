@@ -1,9 +1,10 @@
 //! Puts ways and entrances on the land.
 
-use crate::field::{Between, Gap, asks};
+use crate::dress::Sketch;
+use crate::field::{Between, Gap, NONE, asks};
 use crate::plan::{Built, Delve, Plan, Purpose, Site, Way, fits};
 use content::{
-    Content, Crossing, Effect, Front, Lay, Place, Ref, Setting, Shell, Stands,
+    Content, Crossing, Effect, Front, Lay, Place, Ref, Scene, Setting, Shell, Stands,
     Thing, Why, weigh,
 };
 use core_::{Building, Cell, Dir8, Form, Placed, Point, Rng, Tri};
@@ -417,9 +418,9 @@ impl Plan<'_> {
         rng: &mut Rng,
     ) -> Option<Point> {
         let place = of[rng.weighted(of.iter().map(|o| f64::from(o.1)))?].0;
-        let mut a = self.site(from, place, false, rng)?;
+        let mut a = self.site(from, place, "way", rng)?;
         // Taken back should the other side have no room.
-        let Some(b) = self.site(to, place, false, rng) else {
+        let Some(b) = self.site(to, place, "way", rng) else {
             self.unsite(&a);
             return None;
         };
@@ -552,14 +553,12 @@ impl Plan<'_> {
     }
 
     /// An entrance for a place in a zone, put on the land.
-    pub fn site(&mut self, z: u32, place: Ref<Place>, secret: bool, rng: &mut Rng) -> Option<Site> {
+    pub fn site(&mut self, z: u32, place: Ref<Place>, role: &str, rng: &mut Rng) -> Option<Site> {
         let content = self.content;
         let field = self.zones[z as usize].field;
         let mut words = self.words(z);
         words.extend(content.places[place].tags.iter().map(|t| t.0.clone()));
-        if secret {
-            words.push("secret".into());
-        }
+        words.push(role.into());
         let has = |w: &str| words.iter().any(|x| x == w);
         let mut fronts: Vec<(Ref<Front>, f64)> = content
             .fronts
@@ -570,21 +569,30 @@ impl Plan<'_> {
         while let Some(i) = rng.weighted(fronts.iter().map(|f| f.1)) {
             let (look, _) = fronts.swap_remove(i);
             let front = &content.fronts[look];
-            let found = match &front.build {
-                Setting::Wall(t, straight) => self.wall_site(z, *t, i32::from(*straight), rng).map(|p| (p, None)),
-                Setting::House { shells, wide, deep, floors, ruin } => {
-                    let size = (
-                        i32::from(wide.0) + rng.below(usize::from(wide.1 - wide.0) + 1) as i32,
-                        i32::from(deep.0) + rng.below(usize::from(deep.1 - deep.0) + 1) as i32,
-                    );
-                    let floors = floors.0 + rng.below(usize::from(floors.1 - floors.0) + 1) as u8;
-                    let ruin = ruin.0 + rng.below(usize::from(ruin.1 - ruin.0) + 1) as u8;
-                    self.house_site(z, shells, size, floors, ruin, rng).map(|p| (p, None))
+            // With what leads up to it if there is room anywhere, else without.
+            // A way through may be taken back when its other end has no room, and then nothing must lie before it.
+            let court = rng.weighted(front.court.iter().map(|c| f64::from(c.1))).filter(|_| role != "way").map(|i| {
+                let r = front.court[i].0;
+                (r, Sketch::of(&content.scenes[r], rng.chance(0.5)))
+            });
+            let mut found = None;
+            let mut kept = None;
+            for c in [court.as_ref(), None].into_iter().skip(usize::from(court.is_none())) {
+                found = self.setting(z, front, c, rng);
+                if found.is_some() {
+                    kept = c;
+                    break;
                 }
-                Setting::Hole(t, lift) => self.hole_site(z, *t, rng).map(|p| (p, Some(*lift))),
-            };
+            }
             let Some((door, hole)) = found else { continue };
             let before = if hole.is_some() { door } else { door.step(Dir8::S) };
+            let mut gate = before;
+            if let Some((r, sketch)) = kept {
+                let at = Point::new(before.x - sketch.w / 2, before.y);
+                let staged = crate::dress::lay_out(self, *r, z, at, sketch, rng);
+                self.courts.push(staged);
+                gate = Point::new(before.x, before.y + sketch.h - 1);
+            }
             let f = &mut self.fields[field];
             for y in 0..=2 {
                 for x in -1..=1 {
@@ -605,9 +613,61 @@ impl Plan<'_> {
                 }
             }
             self.anchor(z, before);
-            return Some(Site { field, zone: z, door, front: before, look, hole, needs: Vec::new() });
+            return Some(Site { field, zone: z, door, front: before, gate, look, hole, needs: Vec::new() });
         }
         None
+    }
+
+    /// Looks for room for a front, and for what lies before it, and puts the front itself down. Gives the tile one goes
+    /// in by, and for holes whether something lifts one back up.
+    fn setting(
+        &mut self,
+        z: u32,
+        front: &Front,
+        court: Option<&(Ref<Scene>, Sketch)>,
+        rng: &mut Rng,
+    ) -> Option<(Point, Option<bool>)> {
+        match &front.build {
+            Setting::Wall(t, straight) => {
+                self.wall_site(z, *t, i32::from(*straight), court, rng).map(|p| (p, None))
+            }
+            Setting::House { shells, wide, deep, floors, ruin } => {
+                let size = (
+                    i32::from(wide.0) + rng.below(usize::from(wide.1 - wide.0) + 1) as i32,
+                    i32::from(deep.0) + rng.below(usize::from(deep.1 - deep.0) + 1) as i32,
+                );
+                let at = self.body_site(z, size, court, rng, |_| true)?;
+                let floors = floors.0 + rng.below(usize::from(floors.1 - floors.0) + 1) as u8;
+                let ruin = ruin.0 + rng.below(usize::from(ruin.1 - ruin.0) + 1) as u8;
+                self.raise(z, shells, (at, size), floors, ruin, rng).map(|p| (p, None))
+            }
+            Setting::Hole(t, lift) => self.hole_site(z, *t, rng).map(|p| (p, Some(*lift))),
+            Setting::Body(t) => {
+                let content = self.content;
+                let kind = &content.things[*t];
+                let (w, h) = (i32::from(kind.size.0), i32::from(kind.size.1));
+                let field = self.zones[z as usize].field;
+                let at = {
+                    let f = &self.fields[field];
+                    let suits = |p: Point| f.suits(content, kind, p) > 0.0;
+                    self.body_site(z, (w, h), court, rng, suits)?
+                };
+                self.put(field, *t, at, rng.next_u64());
+                for (x, y) in (0..h).flat_map(|y| (0..w).map(move |x| (x, y))) {
+                    self.fields[field].set(Point::new(at.x + x, at.y + y), Use::Taken);
+                }
+                Some((Point::new(at.x + w / 2, at.y + h - 1), None))
+            }
+        }
+    }
+
+    /// Whether what lies before a door fits there.
+    fn court_fits(&self, z: u32, court: Option<&(Ref<Scene>, Sketch)>, before: Point) -> bool {
+        court.is_none_or(|(r, sketch)| {
+            let f = &self.fields[self.zones[z as usize].field];
+            let at = Point::new(before.x - sketch.w / 2, before.y);
+            sketch.fits(f, self.content, &self.content.scenes[*r], z, at)
+        })
     }
 
     /// Takes back what [`Plan::site`] put down.
@@ -630,6 +690,7 @@ impl Plan<'_> {
             }
         }
         self.anchors[s.zone as usize].pop();
+        // What lay before it stays as it is, a place to come upon.
     }
 
     /// How good a tile is for something new: far from what is there.
@@ -638,7 +699,7 @@ impl Plan<'_> {
         if near < 7 { 0.0 } else { 0.1 + f64::from(near.min(36)) / 36.0 }
     }
 
-    fn wall_site(&mut self, z: u32, t: Ref<Thing>, straight: i32, rng: &mut Rng) -> Option<Point> {
+    fn wall_site(&mut self, z: u32, t: Ref<Thing>, straight: i32, court: Option<&(Ref<Scene>, Sketch)>, rng: &mut Rng) -> Option<Point> {
         let zone = &self.zones[z as usize];
         let f = &self.fields[zone.field];
         let wall = |p: Point, r: u8| {
@@ -654,7 +715,13 @@ impl Plan<'_> {
             .filter(|p| (-side..=side).all(|x| good(Point::new(p.x + x, p.y))))
             // Stairs beside a door would leave no wall between.
             .filter(|p| (-2..=2).all(|x| f.use_at(Point::new(p.x + x, p.y)) == Use::Free))
-            .map(|p| (*p, self.lonely(z, *p)))
+            .map(|p| {
+                // A small height that nothing else came of is worth more than a mountain full of doors.
+                let above = f.zone_at(along(*p, Dir8::N, 4));
+                let idle = above != NONE && above != z && self.size(above) < 220 && self.anchors[above as usize].is_empty();
+                (*p, self.lonely(z, *p) * if idle { 5.0 } else { 1.0 })
+            })
+            .filter(|(p, much)| *much > 0.0 && self.court_fits(z, court, *p))
             .collect();
         let (p, _) = spots[rng.weighted(spots.iter().map(|s| s.1))?];
         let door = p.step(Dir8::N);
@@ -663,36 +730,50 @@ impl Plan<'_> {
         Some(door)
     }
 
-    fn house_site(
-        &mut self,
+    /// Room for something large with its door to the south. Gives its north-west tile.
+    fn body_site(
+        &self,
         z: u32,
-        shells: &[(Ref<Shell>, f32)],
         (w, h): (i32, i32),
-        floors: u8,
-        ruin: u8,
+        court: Option<&(Ref<Scene>, Sketch)>,
         rng: &mut Rng,
+        suits: impl Fn(Point) -> bool,
     ) -> Option<Point> {
         let zone = &self.zones[z as usize];
-        let field = zone.field;
-        let f = &self.fields[field];
+        let f = &self.fields[zone.field];
         let mut spots = Vec::new();
         let look = |p: Point, spots: &mut Vec<(Point, f64)>| {
             let at = Point::new(p.x - w / 2, p.y - h);
-            let fits = (-1..=h + 2).all(|y| {
-                (-1..=w).all(|x| f.use_at(Point::new(at.x + x, at.y + y)) == Use::Free)
-            });
-            if fits {
-                spots.push((at, self.lonely(z, p)));
+            let much = self.lonely(z, p);
+            let fits = much > 0.0
+                && suits(p)
+                && (-1..=h + 2).all(|y| (-1..=w).all(|x| f.use_at(Point::new(at.x + x, at.y + y)) == Use::Free));
+            if fits && self.court_fits(z, court, Point::new(at.x + w / 2, at.y + h)) {
+                spots.push((at, much));
             }
         };
         for _ in 0..90 {
             look(zone.tiles[rng.below(zone.tiles.len())], &mut spots);
         }
         // Where room is scarce, everywhere.
-        if spots.iter().all(|s| s.1 <= 0.0) {
+        if spots.is_empty() {
             zone.tiles.iter().for_each(|p| look(*p, &mut spots));
         }
-        let (at, _) = spots[rng.weighted(spots.iter().map(|s| s.1))?];
+        rng.weighted(spots.iter().map(|s| s.1)).map(|i| spots[i].0)
+    }
+
+    /// Puts up a building. Gives the tile of its door.
+    fn raise(
+        &mut self,
+        z: u32,
+        shells: &[(Ref<Shell>, f32)],
+        (at, (w, h)): (Point, (i32, i32)),
+        floors: u8,
+        ruin: u8,
+        rng: &mut Rng,
+    ) -> Option<Point> {
+        let zone = &self.zones[z as usize];
+        let field = zone.field;
         let shell = shells[rng.weighted(shells.iter().map(|s| f64::from(s.1)))?].0;
         let level = zone.level;
         let b = Building {

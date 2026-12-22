@@ -2,6 +2,6 @@
     about: "A tree that was hollow long before it fell.",
     of: ["cave", "ruin"],
     at: [("secret", 1.5), ("dry", 0.02), ("cold", 0.5), ("forest", 3), ("bog", 2), ("high", 0.3)],
-    weight: 0.5,
+    weight: 0.12,
     build: Hole("hollow-stump", true),
 )

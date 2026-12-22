@@ -1,0 +1,13 @@
+(
+    name: "Old mine",
+    about: "They dug until they found something, and then they ran.",
+    tags: ["cave", "mine", "rough"],
+    build: Cavern,
+    cells: ((5, 8), (5, 7)),
+    symmetric: 0,
+    grows: 2.2,
+    rest: 4,
+    rules: [("loop", 1), ("hurdle", 0.5), ("secret", 1), ("reward", 1)],
+    shortcuts: 0,
+    found: [("secret", 0.4), ("reward", 0.7), ("first", 0.6), ("key", 0.3), ("rocky", 3), ("hills", 2), ("bog", 0)],
+)

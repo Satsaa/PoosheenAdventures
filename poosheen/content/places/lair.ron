@@ -1,0 +1,13 @@
+(
+    name: "Lair",
+    about: "The bones before the door are a kind of nameplate.",
+    tags: ["cave", "natural", "beasts"],
+    build: Cavern,
+    cells: ((5, 8), (5, 7)),
+    symmetric: 0,
+    grows: 0.5,
+    rest: 4,
+    rules: [("reward", 0.5)],
+    shortcuts: 0,
+    found: [("reward", 0.9), ("first", 0.5), ("start", 0.3)],
+)

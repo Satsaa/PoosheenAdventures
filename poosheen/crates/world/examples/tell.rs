@@ -79,7 +79,7 @@ fn main() {
         for b in &made.deep.built {
             let d = &p.delves[b.delve];
             if number("facts", 0) != 0 {
-                println!("  area {} in at {:?}: {} ({}), door {:?} field {} stage {:?}", b.area, b.doors[0].1, b.name, pa_world::deep::purpose(d), d.sites[0].front, d.sites[0].field, p.stage[d.sites[0].zone as usize]);
+                println!("  area {} in at {:?}: {} ({}), {} door {:?} field {} stage {:?}", b.area, b.doors[0].1, b.name, pa_world::deep::purpose(d), content.fronts.name(d.sites[0].look), d.sites[0].front, d.sites[0].field, p.stage[d.sites[0].zone as usize]);
             }
         }
         if let Some(name) = args.get("count") {
@@ -94,6 +94,12 @@ fn main() {
             let dark: Vec<_> = (0..a.shade.len() as i32).filter(|i| a.shade[*i as usize] < 0.5).map(|i| Point::new(i % a.w, i / a.w)).collect();
             if let Some(q) = dark.get(dark.len() / 2) {
                 println!("  area {n} is dark in {} tiles about {},{}", dark.len(), q.x, q.y);
+            }
+        }
+        if number("ways", 0) > 1 {
+            for w in p.ways.iter().filter(|w| w.built.is_none()) {
+                let needs: Vec<_> = w.needs.iter().map(|a| content.abilities[*a].name.as_str()).collect();
+                println!("  land lets one {}->{} with {needs:?}, back {}; {:?} -> {:?}", w.from, w.to, w.back, p.zones[w.from as usize].heart, p.zones[w.to as usize].heart);
             }
         }
         if number("ways", 0) != 0 {
