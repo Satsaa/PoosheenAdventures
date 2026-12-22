@@ -310,9 +310,9 @@ fn name(r: &mut Rng, k: &Settlement, words: &[String], used: &mut BTreeSet<Strin
         .iter()
         .flat_map(|n| {
             words.iter().filter_map(move |w| {
-                // An ending is only put to a plain word: no "Shepherd'sford".
+                // An ending is only put to a plain word: no "Shepherd'sford" nor "Driftingmouth".
                 let grown = !n.ends_with("{}") && !n.contains("{} ");
-                let plain = w.chars().all(char::is_alphabetic);
+                let plain = w.chars().all(char::is_alphabetic) && !w.ends_with("ing");
                 (plain || !grown).then(|| n.replace("{}", w))
             })
         })

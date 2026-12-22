@@ -405,9 +405,6 @@ impl Work<'_> {
                     }
                 }
                 let s = &self.streets[k];
-                if s.joined {
-                    continue;
-                }
                 let used = |n: usize| {
                     let p = s.line.at[n];
                     // The step that leads there touches tiles that no corner does.
@@ -424,12 +421,22 @@ impl Work<'_> {
                     })
                 };
                 let n = s.line.at.len();
-                let last = (0..n).rev().find(|i| used(*i)).unwrap_or(0);
+                let last = if s.joined {
+                    // Both its ends lie on other ways, so what counts is what is between.
+                    let end = s.wide[0] as usize + 2;
+                    if n <= 2 * end || (end..n - end).any(used) {
+                        continue;
+                    }
+                    0
+                } else {
+                    (0..n).rev().find(|i| used(*i)).unwrap_or(0)
+                };
                 if last + 1 < n {
                     let s = &mut self.streets[k];
                     s.line.at.truncate(last + 1);
                     s.wide.truncate(last + 1);
                     s.line.leaps.retain(|l| (l.0 as usize) < last);
+                    s.joined = false;
                     any = true;
                 }
             }

@@ -102,24 +102,66 @@ impl Work<'_> {
         }
         let fits = |me: &Self, x: i32, y: i32| ring(x, y) && can(me, x, y) && me.unseen(x, y, 1, 2);
         // Along rows, then what is left along columns.
-        for y in 0..h {
-            let mut x = 0;
-            while x < w {
-                let to = (x..w.min(x + 24)).find(|x| !fits(self, *x, y)).unwrap_or(w.min(x + 24));
-                if to - x > 2 {
-                    raise(self, walls.wall, x, y, to - x, 1, 1);
+        let mut used = vec![false; (w * h) as usize];
+        let mut runs: Vec<[i32; 4]> = Vec::new();
+        for (dx, dy) in [(1, 0), (0, 1)] {
+            let (over, along) = if dx == 1 { (h, w) } else { (w, h) };
+            for b in 0..over {
+                let mut a = 0;
+                while a < along {
+                    let tile = |a: i32| if dx == 1 { (a, b) } else { (b, a) };
+                    let free = |a: i32| {
+                        let (x, y) = tile(a);
+                        fits(self, x, y) && !used[(y * w + x) as usize]
+                    };
+                    let to = (a..along).find(|a| !free(*a)).unwrap_or(along);
+                    if to - a > 2 {
+                        let (x, y) = tile(a);
+                        let n = to - a;
+                        runs.push([x, y, x + (n - 1) * dx + 1, y + (n - 1) * dy + 1]);
+                        for a in a..to {
+                            let (x, y) = tile(a);
+                            used[(y * w + x) as usize] = true;
+                        }
+                    }
+                    a = to.max(a + 1);
                 }
-                x = to.max(x + 1);
             }
         }
-        for x in 0..w {
-            let mut y = 0;
-            while y < h {
-                let to = (y..h.min(y + 24)).find(|y| !fits(self, x, *y)).unwrap_or(h.min(y + 24));
-                if to > y + 2 {
-                    raise(self, walls.wall, x, y, 1, to - y, 1);
+        // A wall that ends in the open stops nobody: each end is at another wall, a tower, a gate, or
+        // where nobody could walk.
+        loop {
+            let holds = |x: i32, y: i32| {
+                self.tile(x, y).is_none_or(|i| {
+                    used[i] || self.g.free[i] != 15 || self.marks[i] & (BUILT | WALLED | STREET) != 0
+                })
+            };
+            let own = |[x0, y0, x1, y1]: [i32; 4], x: i32, y: i32| {
+                (x0..x1).contains(&x) && (y0..y1).contains(&y)
+            };
+            let held = |r: &[i32; 4]| {
+                [(r[0], r[1]), (r[2] - 1, r[3] - 1)].iter().all(|(x, y)| {
+                    (-1..=1).any(|b| {
+                        (-1..=1).any(|a| !own(*r, x + a, y + b) && holds(x + a, y + b))
+                    })
+                })
+            };
+            let Some(k) = runs.iter().position(|r| !held(r)) else {
+                break;
+            };
+            let [x0, y0, x1, y1] = runs.remove(k);
+            for y in y0..y1 {
+                for x in x0..x1 {
+                    used[(y * w + x) as usize] = false;
                 }
-                y = to.max(y + 1);
+            }
+        }
+        for [x0, y0, x1, y1] in runs {
+            // Pictures of buildings are made whole, so a long wall is several.
+            for y in (y0..y1).step_by(24) {
+                for x in (x0..x1).step_by(24) {
+                    raise(self, walls.wall, x, y, (x1 - x).min(24), (y1 - y).min(24), 1);
+                }
             }
         }
         self.sum();

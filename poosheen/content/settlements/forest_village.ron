@@ -1,5 +1,5 @@
 (
-    name: "Woodland village", tags: ["village", "woods"], weight: 1.4,
+    name: "Woodland village", tags: ["village", "woods"], weight: 2.4,
     names: ["{}holt", "{}wood", "{} Hearth", "{}hurst"],
     likes: [(Shelter, 1.2), (Water, 0.8), (Room, 1.4)],
     only: ["trees"], country: [("cold", 1.6)],
