@@ -1,0 +1,13 @@
+(
+    name: "Finder and weight",
+    about: "The pot that finds the path is the one the plate beyond it wants.",
+    weight: 1.5,
+    level: (0.1, 1.0),
+    then: [
+        Gate(zone: "goal", name: "door", what: [Door]),
+        Pocket(name: "a", by: [Chasm]),
+        Gate(zone: "a", name: "ga", what: [Grumbler]),
+        Put(name: "w", what: [Load], zone: "main"),
+        Put(name: "s", what: [Plate], zone: "a", tells: Some("door")),
+    ],
+)

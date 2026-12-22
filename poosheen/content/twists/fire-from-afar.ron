@@ -1,0 +1,13 @@
+(
+    name: "Fire runs along",
+    about: "Nobody gets to it, but fire does.",
+    tags: ["fire"],
+    level: (0.0, 0.5),
+    then: [
+        Gate(zone: "goal", name: "door", what: [Door]),
+        Pocket(name: "a", by: [Low]),
+        Gate(zone: "a", name: "ga", what: [Fuse]),
+        Put(name: "s", what: [Button], zone: "a", tells: Some("door")),
+        Beside("s", "ga"),
+    ],
+)

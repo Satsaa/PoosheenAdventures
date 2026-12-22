@@ -1,0 +1,13 @@
+(
+    name: "The flower is shut in",
+    about: "It is there to be seen.",
+    tags: ["plant"],
+    weight: 1.5,
+    find: [("f", [Flower])],
+    then: [
+        Pocket(name: "z", by: [Wall, Low]),
+        Move("f", "z"),
+        Gate(zone: "z", name: "g", what: [Door]),
+        Put(name: "s", what: [Plate, Switch, Button], zone: "main", tells: Some("g")),
+    ],
+)

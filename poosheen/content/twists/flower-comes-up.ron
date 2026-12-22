@@ -1,0 +1,16 @@
+(
+    name: "Where to stand",
+    about: "The flower only throws so far, so there is one right island for it.",
+    tags: ["plant"],
+    weight: 2,
+    level: (0.25, 1.0),
+    then: [
+        Pocket(name: "far", by: [Chasm, Water], goal: true),
+        Gate(zone: "far", name: "door", what: [Flower]),
+        Pocket(name: "a", by: [Chasm, Water, Ledge]),
+        Move("door", "a"),
+        Gate(zone: "a", name: "ga", what: [Bar]),
+        Put(name: "p", what: [Plate, Switch], zone: "main", tells: Some("ga")),
+        Put(name: "w", what: [Load, Block, Ice], zone: "main"),
+    ],
+)

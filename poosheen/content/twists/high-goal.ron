@@ -1,0 +1,10 @@
+(
+    name: "High goal",
+    about: "The goal lies on a ledge.",
+    level: (0, 0.25),
+    then: [
+        Pocket(name: "far", by: [Ledge], goal: true),
+        Gate(zone: "far", name: "door", what: [Steps]),
+        Put(name: "s", what: [Button, Switch, Plate], zone: "main", tells: Some("door")),
+    ],
+)

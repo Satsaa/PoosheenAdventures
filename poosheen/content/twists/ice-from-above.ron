@@ -1,0 +1,16 @@
+(
+    name: "Ice from above",
+    about: "It is up on the ledge, and there is one right edge to push it over.",
+    weight: 2,
+    level: (0.1, 0.8),
+    then: [
+        Gate(zone: "goal", name: "door", what: [Door]),
+        Pocket(name: "a", by: [Ledge]),
+        Gate(zone: "a", name: "ga", what: [Steps]),
+        Put(name: "t", what: [Switch, Button], zone: "main", tells: Some("ga")),
+        Put(name: "w", what: [Ice], zone: "a"),
+        Put(name: "s", what: [Plate, Catch], zone: "main", tells: Some("door")),
+        Stops("s", 1),
+        Stops("s", 1),
+    ],
+)

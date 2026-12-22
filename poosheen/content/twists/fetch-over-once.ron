@@ -1,0 +1,11 @@
+(
+    name: "A load over floor that holds once",
+    about: "Whoever fetches it comes back another way.",
+    weight: 1.5,
+    find: [("w", [Load])],
+    then: [
+        Pocket(name: "z", by: [Chasm]),
+        Gate(zone: "z", name: "g", what: [Crumbler]),
+        Move("w", "z"),
+    ],
+)

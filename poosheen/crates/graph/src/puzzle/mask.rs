@@ -55,6 +55,10 @@ impl Mask {
     pub fn less(&self, o: &Self) -> Self {
         self.zip(o, |a, b| a & !b)
     }
+    /// A row of tiles, west in the lowest bit.
+    pub const fn row(&self, y: i32) -> u32 {
+        self.0[y as usize]
+    }
     pub fn is_empty(&self) -> bool {
         self.0.iter().all(|r| *r == 0)
     }

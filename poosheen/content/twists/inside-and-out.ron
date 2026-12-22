@@ -1,0 +1,11 @@
+(
+    name: "Inside and out",
+    about: "Two switches for one signal, one of them behind what the other shuts.",
+    weight: 1,
+    find: [("s", [Switch]), ("b", [Bar])],
+    then: [
+        Pocket(name: "z", by: [Wall, Low, Chasm]),
+        Gate(zone: "z", name: "g", what: [Bar], hears: Some(("s", false))),
+        Put(name: "k", what: [Switch], zone: "z", tells: Some("b")),
+    ],
+)

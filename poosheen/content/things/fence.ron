@@ -3,4 +3,5 @@
     tags: ["fence"],
     models: [("fence", 1)],
     solid: true,
+    low: true,
 )

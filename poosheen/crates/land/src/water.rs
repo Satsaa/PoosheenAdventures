@@ -849,7 +849,7 @@ impl Drawn<'_> {
                 return Some(vec![a]);
             }
             return path::route(&c, &[start], &rules, step, |p, d| p == a && d == f)
-                .filter(|l| !curls(l, width));
+                .filter(|l| !curls(l, width) && !self.beside(l, l.len(), width));
         }
         let line = path::route(&c, &[start], &rules, step, |p, d| {
             if let Some((r, i)) = self.on.get(&p) {
@@ -864,7 +864,22 @@ impl Drawn<'_> {
                 level == 0 && self.in_sea(p, width)
             }
         });
-        line.filter(|l| !curls(l, width))
+        // Where it joins it comes near, of course.
+        line.filter(|l| {
+            !curls(l, width) && !self.beside(l, l.len().saturating_sub(12 + width as usize), width)
+        })
+    }
+
+    /// Whether the first corners of a line run along another river instead of only passing its end.
+    /// The strip between them would be washed away, and then one water flows two ways.
+    fn beside(&self, line: &[Point], first: usize, width: i32) -> bool {
+        let k = width / 2 + 2;
+        let near = |p: &&Point| {
+            [(0, 0), (k, 0), (-k, 0), (0, k), (0, -k)]
+                .iter()
+                .any(|(x, y)| self.near.has(p.x + x, p.y + y))
+        };
+        line[..first].iter().filter(near).count() > 8
     }
 
     /// Draws a planned river from its mouth up, each stretch as wide as wanted and possible and never
@@ -1300,16 +1315,29 @@ pub(crate) fn make(
             .collect::<Vec<_>>()
     })
     .concat();
+    // The pointed bays at its ends are rounded with it.
+    let mut wet = wet;
     while let Some(p) = reached.pop() {
-        if !neck(area, p) {
+        let bits = wet.tile(p.x, p.y);
+        let Some(t) = area.tile_mut(p) else { continue };
+        let mut washed = false;
+        for (k, c) in t.cells.iter_mut().enumerate() {
+            if bits >> k & 1 == 1 && c.form == Form::Floor {
+                c.form = Form::Liquid { depth: 1 };
+                washed = true;
+            }
+        }
+        if !washed {
             continue;
         }
-        let bits = sea.tile(p.x, p.y);
-        if let Some(t) = area.tile_mut(p) {
-            for (k, c) in t.cells.iter_mut().enumerate() {
-                if bits >> k & 1 == 1 && c.form == Form::Floor {
-                    c.form = Form::Liquid { depth: 1 };
-                }
+        let mut tips: Vec<Point> = (0..16)
+            .map(|i| Point::new(p.x - 1 + i % 4, p.y - 1 + i / 4))
+            .collect();
+        while let Some(q) = tips.pop() {
+            if coast.at(q) && open.free.at(q) && !wet.at(q) {
+                wet.set(q.x, q.y);
+                tips.extend(around(q));
+                reached.extend((0..4).map(|i| Point::new(q.x - i % 2, q.y - i / 2)));
             }
         }
         reached.extend(around(p));

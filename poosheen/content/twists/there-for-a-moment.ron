@@ -1,0 +1,13 @@
+(
+    name: "There for a moment",
+    about: "The steps fade while one is over there, and what opens the goal does not last either.",
+    tags: ["secret"],
+    weight: 1.5,
+    level: (0.0, 0.7),
+    then: [
+        Gate(zone: "goal", name: "door", what: [Door]),
+        Pocket(name: "a", by: [Chasm, Water]),
+        Gate(zone: "a", name: "ga", what: [Veil]),
+        Put(name: "k", what: [Clock, Button], zone: "a", tells: Some("door")),
+    ],
+)

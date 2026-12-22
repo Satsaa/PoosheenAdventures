@@ -350,6 +350,7 @@ kinds! {
     quests: tale::Quest,
     means: tale::Means,
     rewards: tale::Reward,
+    twists: Twist,
 }
 
 impl Content {

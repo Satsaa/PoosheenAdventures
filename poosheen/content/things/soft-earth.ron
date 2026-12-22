@@ -1,0 +1,6 @@
+(
+    name: "Soft earth",
+    tags: ["earth"],
+    solid: true,
+    gate: (needs: Can("dig")),
+)
