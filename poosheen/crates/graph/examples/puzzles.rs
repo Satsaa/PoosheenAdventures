@@ -115,8 +115,8 @@ fn text(p: &Puzzle, content: &Content) -> String {
     let mut keys = Vec::new();
     for part in &p.parts {
         let t = &content.things[part.thing];
-        let c = if t.low && part.group == 63 {
-            '='
+        let c = if t.solid && part.group == 63 && t.mechanism.is_none() {
+            if t.low { '=' } else { '#' }
         } else {
             let c = (b'a' + keys.len().min(25) as u8) as char;
             let what: Vec<String> = [

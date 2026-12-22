@@ -241,11 +241,12 @@ impl<'c> Draft<'c> {
         &mut self,
         edge: Edge,
         goal: bool,
-        low: Option<Ref<Thing>>,
+        fence: Option<Ref<Thing>>,
         rng: &mut Rng,
     ) -> bool {
-        if matches!(edge, Edge::Wall | Edge::Ledge) && !self.room.walls
-            || edge == Edge::Low && low.is_none()
+        // Walls, high or low, are things: ground knows walls only between one tier and the next.
+        if edge == Edge::Ledge && !self.room.walls
+            || matches!(edge, Edge::Low | Edge::Wall) && fence.is_none()
         {
             return false;
         }
@@ -413,15 +414,14 @@ impl<'c> Draft<'c> {
             return false;
         }
         let ground = match edge {
-            Edge::Wall => Ground::Wall,
-            Edge::Low => Ground::Floor,
+            Edge::Wall | Edge::Low => Ground::Floor,
             Edge::Chasm => Ground::Void,
             Edge::Water => Ground::Liquid,
             Edge::Ledge => Ground::Cliff,
         };
         for s in band.iter() {
             self.room.set(s, ground);
-            if let (Edge::Low, Some(t)) = (edge, low) {
+            if let (Edge::Low | Edge::Wall, Some(t)) = (edge, fence) {
                 let zone = self.zones.len();
                 self.part_of(t, s, Role { zone, gates: None }, PLAIN);
             }
@@ -487,9 +487,7 @@ impl<'c> Draft<'c> {
         }
         let made = match (sort, z.edge) {
             (Sort::Door | Sort::Rock | Sort::Hazard | Sort::Fuse, Edge::Wall | Edge::Low) => {
-                let at = gap[0];
-                self.room.set(at, Ground::Floor);
-                self.instead(t, at, role)
+                self.instead(t, gap[0], role)
             }
             (Sort::Steps | Sort::Veil, Edge::Chasm | Edge::Water | Edge::Ledge) => {
                 let i = self.part(t, gap[0], role);
@@ -514,22 +512,13 @@ impl<'c> Draft<'c> {
             }
             (Sort::Current, Edge::Water) => {
                 let i = self.part(t, gap[0], role);
-                self.parts[i].tiles = gap.iter().map(|s| point(*s)).collect();
+                // All of the water runs, or one would swim around it.
+                self.parts[i].tiles = z.band.iter().map(point).collect();
                 let (a, b) = (point(gap[0]), point(*gap.last()?));
                 let into = Dir8::CARDINAL.into_iter().find(|d| {
                     let (dx, dy) = d.delta();
                     (b.x - a.x).signum() == dx && (b.y - a.y).signum() == dy
                 })?;
-                // No swimming around it.
-                let shore = if self.room.walls {
-                    Ground::Wall
-                } else {
-                    Ground::Void
-                };
-                let stream: Mask = gap.iter().copied().collect();
-                for s in z.band.less(&stream).iter() {
-                    self.room.set(s, shore);
-                }
                 // Against one, or there would be nothing to it.
                 self.parts[i].facing = into.opposite();
                 i
@@ -801,7 +790,7 @@ impl<'c> Draft<'c> {
     }
 
     /// Up to `n` pillars in line with a part, where they could stop or hinder what moves.
-    pub fn pillars(&mut self, i: usize, n: usize, rng: &mut Rng) -> bool {
+    pub fn pillars(&mut self, i: usize, n: usize, thing: Ref<Thing>, rng: &mut Rng) -> bool {
         let zone = self.zone(self.roles[i].zone);
         let at = self.parts[i].at;
         // Right behind what something is to stop on, or about where it starts.
@@ -841,14 +830,8 @@ impl<'c> Draft<'c> {
             if self.cuts(&floor, s) {
                 continue;
             }
-            self.room.set(
-                s,
-                if self.room.walls {
-                    Ground::Wall
-                } else {
-                    Ground::Void
-                },
-            );
+            let zone = self.roles[i].zone;
+            self.part_of(thing, s, Role { zone, gates: None }, PLAIN);
             self.pillars.add(s);
             any = true;
         }
@@ -857,7 +840,12 @@ impl<'c> Draft<'c> {
 
     pub fn unpillar(&mut self, s: Spot) {
         self.pillars.drop(s);
-        self.room.set(s, Ground::Floor);
+        self.taken.drop(s);
+        let there = |p: &Part| p.group == PLAIN && spot(p.at) == s;
+        if let Some(i) = self.parts.iter().position(there) {
+            self.parts.remove(i);
+            self.roles.remove(i);
+        }
     }
 
     // ---- Light ----

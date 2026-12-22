@@ -44,6 +44,8 @@ pub struct Kit<'c> {
     tellers: Vec<Ref<Thing>>,
     lamps: Vec<Ref<Thing>>,
     lows: Vec<Ref<Thing>>,
+    highs: Vec<Ref<Thing>>,
+    pillars: Vec<Ref<Thing>>,
     begins: Vec<&'c Twist>,
     twists: Vec<&'c Twist>,
 }
@@ -144,8 +146,16 @@ impl<'c> Kit<'c> {
             .iter()
             .map(|(_, _, t)| t)
             .partition(|t| t.find.is_empty());
+        let plain = |t: &Thing, tag: &str| {
+            t.solid
+                && t.mechanism.is_none()
+                && t.size == (1, 1)
+                && t.tags.iter().any(|x| x.0 == tag)
+        };
         Self {
             content,
+            highs: which(&|t| plain(t, "partition") && !t.low),
+            pillars: which(&|t| plain(t, "pillar")),
             tellers: which(&|t| does(t, Effect::Tells)),
             lamps: which(&|t| does(t, Effect::Shines)),
             lows: which(&|t| t.low && t.solid && t.mechanism.is_none() && t.size == (1, 1)),
@@ -222,6 +232,17 @@ impl<'c> Kit<'c> {
             }
         }
         Some(all[rng.weighted(all.iter().map(|a| a.1))?].0)
+    }
+
+    /// Something that only stands there, the same all over a room.
+    fn plain(&self, d: &Draft, of: &[Ref<Thing>], ask: &Ask, rng: &mut Rng) -> Option<Ref<Thing>> {
+        if let Some(p) = d.parts.iter().find(|p| of.contains(&p.thing)) {
+            return Some(p.thing);
+        }
+        let themes = of
+            .iter()
+            .map(|t| Self::theme(ask, &self.content.things[*t].tags));
+        Some(of[rng.weighted(themes)?])
     }
 
     /// The signal a part gives, made up when it gives none yet.
@@ -312,8 +333,13 @@ impl<'c> Kit<'c> {
                     Edge::Ledge if flies => 0.5,
                     _ => 1.0,
                 }))?];
-                let low = rng.pick(&self.lows).copied();
-                if !d.pocket(edge, *goal, low, rng) {
+                let of = if edge == Edge::Low {
+                    &self.lows
+                } else {
+                    &self.highs
+                };
+                let fence = self.plain(d, of, ask, rng);
+                if !d.pocket(edge, *goal, fence, rng) {
                     return None;
                 }
                 let i = if *goal { GOAL } else { d.zones.len() - 1 };
@@ -440,7 +466,8 @@ impl<'c> Kit<'c> {
             Turn::Stops(name, most) => {
                 let i = named(&n.parts, name)?;
                 let k = 1 + rng.below(usize::from(*most).max(1));
-                if !d.pillars(i, k, rng) {
+                let thing = self.plain(d, &self.pillars, ask, rng)?;
+                if !d.pillars(i, k, thing, rng) {
                     return None;
                 }
             }
@@ -448,7 +475,8 @@ impl<'c> Kit<'c> {
                 let i = named(&n.parts, to)?;
                 let lamp = *rng.pick(&self.lamps)?;
                 let (mirror, _) = self.choose(d, &[Sort::Mirror], |_, _| true, ask, rng)?;
-                let k = 1 + rng.below(usize::from(*mirrors).max(1));
+                let most = usize::from(*mirrors).max(1);
+                let k = most - rng.below(most.div_ceil(2));
                 if !d.beam(i, lamp, mirror, k, rng) {
                     return None;
                 }
@@ -993,12 +1021,19 @@ mod tests {
                     break;
                 }
                 let ask = Ask {
-                    // Once with everything, once with what it asks for: whoever flies needs no steps.
+                    // With everything, with what it asks for, or without flying: who does that needs no steps.
                     have: content
                         .abilities
                         .iter()
                         .map(|a| a.0)
-                        .filter(|a| seed % 2 == 0 || m.on.contains(&Trigger::Can(*a)))
+                        .filter(|a| match seed % 3 {
+                            0 => true,
+                            1 => m.on.contains(&Trigger::Can(*a)),
+                            _ => content.abilities[*a]
+                                .moves
+                                .iter()
+                                .all(|m| !content.moves[*m].flies),
+                        })
                         .collect(),
                     difficulty: (seed % 10) as f32 / 9.0,
                     theme: t.tags.iter().map(|t| (t.0.clone(), 30.0)).collect(),
@@ -1045,7 +1080,7 @@ mod tests {
             ("abilities/whistle.ron", r#"(name: "Whistle", aim: 5)"#),
             (
                 "things/shy-snail.ron",
-                r#"(name: "Shy snail", tags: ["new"], solid: true, mechanism: (on: [Can("whistle")], does: [Signal], holds: For(4)))"#,
+                r#"(name: "Shy snail", tags: ["new"], solid: true, mechanism: (on: [Can("whistle")], does: [Signal], holds: Flips))"#,
             ),
         ])
         .unwrap();

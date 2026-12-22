@@ -9,7 +9,7 @@
         Pocket(name: "a", by: [Wall, Low]),
         Gate(zone: "a", name: "ga", what: [Door]),
         Put(name: "e", what: [Eye], zone: "main", tells: Some("door")),
-        Beam(to: "e", mirrors: 2),
+        Beam(to: "e", mirrors: 4),
         Branch(name: "f", what: [Eye]),
         Wire("ga", "f", true),
         Put(name: "k", what: [Button, Switch], zone: "a", tells: Some("door")),

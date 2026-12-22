@@ -1,0 +1,15 @@
+(
+    name: "First in the dark",
+    about: "What opens the goal wants light, and the way to the rest of it wants none.",
+    tags: ["light"],
+    weight: 2,
+    level: (0.1, 0.8),
+    then: [
+        Gate(zone: "goal", name: "door", what: [Door]),
+        Pocket(name: "a", by: [Wall, Low, Chasm, Water]),
+        Put(name: "e", what: [Eye], zone: "main", tells: Some("door")),
+        Beam(to: "e", mirrors: 4),
+        Gate(zone: "a", name: "ga", what: [Bar], hears: Some(("e", false))),
+        Put(name: "k", what: [Button, Switch], zone: "a", tells: Some("door")),
+    ],
+)
