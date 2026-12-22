@@ -1,1 +1,1 @@
-(name: "Stout rope", about: "Forty ells, and one knot nobody can undo.", tags: ["builder"], item: ())
+(name: "Stout rope", about: "Forty ells, and one knot nobody can undo.", tags: ["builder"], models: [("stout-rope", 1)], item: ())

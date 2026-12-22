@@ -1,1 +1,1 @@
-(name: "Stag beetle", about: "He is in a box. He likes the box.", tags: ["curio"], item: ())
+(name: "Stag beetle", about: "He is in a box. He likes the box.", tags: ["curio"], models: [("stag-beetle", 1)], item: ())

@@ -1,1 +1,1 @@
-(name: "Red draught", about: "Smells of iron and strawberries.", tags: ["remedy"], item: ())
+(name: "Red draught", about: "Smells of iron and strawberries.", tags: ["remedy"], models: [("red-draught", 1)], item: ())

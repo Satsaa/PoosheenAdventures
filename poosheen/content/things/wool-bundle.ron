@@ -1,1 +1,1 @@
-(name: "Bundle of wool", about: "The sheep wants to know when it comes back.", tags: ["ware", "cloth"], item: ())
+(name: "Bundle of wool", about: "The sheep wants to know when it comes back.", tags: ["ware", "cloth"], models: [("wool-bundle", 1)], item: ())
