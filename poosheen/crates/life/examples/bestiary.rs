@@ -4,7 +4,7 @@
 //!
 //! What: `plans` (a row for each body plan), `regions` (ten countries, each species with members and
 //! relatives), `ranks` (critter to boss at their own size), `views` (from all sides), `clips` (strips),
-//! `breeds`, `folk`, `bosses` (each phase), `shots`, `night`.
+//! `breeds`, `folk`, `bosses` and `minibosses` (each phase), `shots`, `night`.
 
 use art::preview::{Canvas, Lamp, Rgb, Sky};
 use art::{Baker, Bitmap, Palette};
@@ -329,11 +329,12 @@ fn main() {
                 sheet.row(row, LANDS[0].2);
             }
         }
-        "bosses" => {
+        "bosses" | "minibosses" => {
             for i in 0..a.many {
                 let mut rng = rng.fork("boss").nth(i);
                 let l = land(&mut rng);
-                let c = circumstances(l.0, Role::Boss, 0.6);
+                let rank = if a.what == "bosses" { Role::Boss } else { Role::Miniboss };
+                let c = circumstances(l.0, rank, 0.6);
                 let some: Vec<_> = plans()
                     .map(|(r, _, p)| (r, c.words().weigh(&p.fit)))
                     .collect();

@@ -1,0 +1,14 @@
+(
+    slot: "plating",
+    fit: (weight: 0.8, only: ["plantlike", "forest", "trees"], suits: [("plantlike", 8)], never: ["fire", "mineral"]),
+    names: ["Barkbound"],
+    sketch: (
+        skins: [("bark", (ramp: "bark", grain: Wood(0.07))), ("moss", (ramp: "moss", grain: Leaves(0.08)))],
+        parts: [
+            (skin: "bark", shape: Egg(("hx * 1.08", "hy * 1.04", "hz * 1.0")), at: (0, "-hy * 0.14", "hz * 0.12")),
+            (skin: "bark", shape: Limb(to: ("hx * 0.4", -0.05, "hz * 0.7"), from_r: 0.07, to_r: 0.02), at: ("hx * 0.55", "-hy * 0.1", "hz * 0.8"), join: Soft(0.04)),
+            (skin: "bark", shape: Limb(to: ("-hx * 0.5", 0, "hz * 0.5"), from_r: 0.06, to_r: 0.02), at: ("-hx * 0.5", "-hy * 0.15", "hz * 0.85"), join: Soft(0.04)),
+            (skin: "moss", shape: Egg(("hx * 0.55", "hy * 0.6", "hz * 0.22")), at: ("-hx * 0.15", "-hy * 0.1", "hz * 1.06"), turn: (0, -8, 0)),
+        ],
+    ),
+)

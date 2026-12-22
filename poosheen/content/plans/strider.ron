@@ -45,6 +45,10 @@
             (name: "muzzle", bone: "head", takes: ["beak", "muzzle"], dims: ("hw", "hd", "hh")),
             (name: "eyes", bone: "head", takes: ["eyes"], dims: ("hw", "hd", "hh")),
             (name: "horns", bone: "head", takes: ["horns", "comb"], dims: ("hw", "hd", "hh"), chance: 0.6),
+            // For great ones.
+            (name: "weakspot", bone: "body", at: (0, "-bl * 0.15", "bh * 0.94"), turn: (-6, 0, 0), takes: ["weakspot"], dims: ("bw", "bl", "bh"), chance: 0),
+            (name: "plating", bone: "body", takes: ["plating"], dims: ("bw", "bl", "bh"), chance: 0),
+            (name: "shroud", bone: "body", at: (0, 0, "-(bz)"), takes: ["shroud"], dims: ("bw * 1.3 + 0.10", "bl * 1.25 + 0.10", "bz + bh + hh"), chance: 0),
         ],
     ),
 )

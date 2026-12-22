@@ -46,7 +46,10 @@ pub fn grow(of: &Species, member: u64, content: &Content) -> Creature {
     body.scope.set("wide", wide);
     let between = |(a, b): (f32, f32), name: &str| a + (b - a) * species.fork(name).unit() as f32;
     let size = match showdown {
-        Some(s) => between(s.tall, "tall") / tall.max(wide * 0.62).max(0.1),
+        Some(s) => {
+            let ranked = if of.rank == Role::Boss { 1.0 } else { 0.55 };
+            between(s.tall, "tall") * ranked / tall.max(wide * 0.62).max(0.1)
+        }
         None => {
             let ranked = if of.rank == Role::Critter { 0.62 } else { 0.94 + 0.16 * of.threat };
             let bred = breed.map_or(1.0, |b| between(b.size, "bred"));
@@ -56,7 +59,7 @@ pub fn grow(of: &Species, member: u64, content: &Content) -> Creature {
     let size = size
         * variant.map_or(1.0, |v| v.size)
         * kit.map_or(1.0, |k| k.size)
-        * (1.0 + own.fork("size").normal().clamp(-2.0, 2.0) as f32 * 0.03);
+        * (1.0 + own.fork("size").normal().clamp(-2.0, 2.0) as f32 * 0.045);
     body.model.size = size;
     if size > 1.3 {
         // Hair and scales do not grow as much as who wears them.
@@ -346,7 +349,8 @@ fn stage(s: &Showdown, body: &mut Body<'_>) -> Stage {
         let mut on: Vec<bool> = Vec::with_capacity(body.joints.len());
         for (j, b) in body.joints.iter().zip(&body.model.bones) {
             let above = b.parent.as_ref().and_then(|p| body.model.bones.iter().position(|q| q.name == *p));
-            on.push(words.iter().any(|w| w.key == j.role) || above.is_some_and(|p| on[p]));
+            let named = |w: &Word| w.key == j.role || w.text == b.name;
+            on.push(words.iter().any(named) || above.is_some_and(|p| on[p]));
         }
         on
     };

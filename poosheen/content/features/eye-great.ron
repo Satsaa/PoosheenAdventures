@@ -1,0 +1,24 @@
+// One, as big as a cart wheel.
+(
+    slot: "eyes",
+    fit: (weight: 2.5, only: ["boss"], suits: [("jelly", 2.5), ("lurker", 2), ("tentacled", 1.5)], never: ["ghostly"]),
+    words: ["one-eyed"],
+    names: ["One-eyed"],
+    sketch: (
+        lets: [("r", "min(hx, hz) * 0.46"), ("ez", "hz * 0.20"), ("ey", "on(0, ez, hx, hy, hz) - r * 0.5")],
+        bones: [
+            (name: "eyes", role: "eyes", at: (0, "ey", "ez")),
+            (name: "brow", role: "brow", at: (0, "ey", "ez")),
+        ],
+        parts: [
+            (bone: "eyes", skin: "white", shape: Ball("r")),
+            (bone: "brow", skin: "main", shape: Egg(("r * 1.25", "r * 1.18", "r * 0.5")), at: (0, "r * 0.02", "r * 0.80"), turn: (-14, 0, 0)),
+            (bone: "brow", skin: "main", shape: Egg(("r * 1.2", "r * 1.12", "r * 0.4")), at: (0, 0, "-r * 0.86"), turn: (12, 0, 0)),
+        ],
+        marks: [
+            (bone: "eyes", skin: "iris", shape: Ball("r * 0.62"), at: (0, "r * 0.92", 0)),
+            (bone: "eyes", skin: "eye", shape: Egg(("r * 0.20", "r", "r * 0.44")), at: (0, "r * 0.9", 0)),
+            (bone: "eyes", skin: "white", shape: Ball("r * 0.17"), at: ("r * 0.3", "r * 0.86", "r * 0.28")),
+        ],
+    ),
+)

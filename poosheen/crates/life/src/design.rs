@@ -5,7 +5,7 @@ use crate::species::Species;
 use crate::words::Words;
 use content::creature::{Coat, Feature, Fit, Hide, Kit, SkinSketch, Socket};
 use content::formula::Word;
-use content::{Content, Kind, Ramp, Ref, Set};
+use content::{Content, Kind, Ramp, Ref, Role, Set};
 use core_::Rng;
 
 type Ramps = [(Word, Vec<Ref<Ramp>>)];
@@ -21,6 +21,8 @@ pub struct Design<'a> {
     /// Where dials like to be, and how strongly. Then what is added.
     toward: Vec<(u64, f32, f32)>,
     more: Vec<(u64, f32)>,
+    /// How likely all sockets are filled, as a factor: the great are adorned.
+    rich: f32,
     /// How likely slots are filled, as factors.
     wants: Vec<(u64, f32)>,
     /// Features that are settled, the most telling first.
@@ -61,6 +63,11 @@ impl<'a> Design<'a> {
             member: root.fork("member").nth(member),
             toward: Vec::new(),
             more: Vec::new(),
+            rich: match of.rank {
+                Role::Boss => 1.7,
+                Role::Miniboss => 1.35,
+                _ => 1.0,
+            },
             wants: Vec::new(),
             wears: Vec::new(),
             ramps: Vec::new(),
@@ -163,7 +170,7 @@ impl<'a> Design<'a> {
             q += (to - q) * hold;
         }
         q += self.more.iter().filter(|t| t.0 == key).map(|t| t.1).sum::<f32>();
-        q += self.member.fork(path).fork(name).normal() as f32 * 0.05;
+        q += self.member.fork(path).fork(name).normal() as f32 * 0.08;
         lo + (hi - lo) * q.clamp(-0.2, 1.4)
     }
 
@@ -172,7 +179,7 @@ impl<'a> Design<'a> {
         let content = self.content;
         let mut rng = self.species.fork(path).fork("feature");
         let wants = self.wants.iter().filter(|w| s.takes.iter().any(|t| t.key == w.0));
-        let chance = chance * wants.map(|w| w.1).product::<f32>();
+        let chance = chance * self.rich * wants.map(|w| w.1).product::<f32>();
         // Drawn whether or not it is needed, so that what comes after stays the same.
         let filled = rng.chance(f64::from(chance));
         let drawn = filled
@@ -187,7 +194,14 @@ impl<'a> Design<'a> {
             own.or_else(|| w.iter().find(|(slot, _)| s.takes.iter().any(|t| t.key == slot.key)))
         });
         let chosen = match settled {
-            Some((_, some)) => rng.fork("settled").pick(some).copied(),
+            Some((_, some)) => {
+                // Those that fit before those that do not.
+                let mut rng = rng.fork("settled");
+                let by_fit = choose(&content.features, &self.words, &mut rng.clone(), |r, f| {
+                    some.contains(&r).then_some((&f.fit, 1.0))
+                });
+                by_fit.or_else(|| rng.pick(some).copied())
+            }
             None => drawn,
         };
         for f in [drawn, chosen].into_iter().flatten() {

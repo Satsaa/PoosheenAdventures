@@ -1,0 +1,13 @@
+// Sealed in ice up to the belly, and proud of it.
+(
+    slot: "shroud",
+    fit: (weight: 1, only: ["cold", "ice"], suits: [("ice", 8), ("cold", 3)], never: ["fire"]),
+    words: ["ice"],
+    names: ["Frostbound"],
+    sketch: (
+        skins: [("rime", (ramp: "ice", shine: 0.9, polish: 0.8, glow: 0.25))],
+        parts: [
+            (skin: "rime", times: 11, shape: Cone(base: "0.13 + 0.03 * (i % 2)", tip: 0.012, height: "hz * (0.40 - 0.10 * sin(i * 32.7) + 0.16 * (i % 2))"), at: ("hx * 1.05 * cos(i * 32.7)", "hy * 1.1 * sin(i * 32.7)", 0), turn: ("-15 * sin(i * 32.7)", "17 * cos(i * 32.7)", 0)),
+        ],
+    ),
+)

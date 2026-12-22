@@ -1,0 +1,19 @@
+// Bramble that will not let anyone near. It burns well.
+(
+    slot: "shroud",
+    fit: (weight: 1, suits: [("forest", 4), ("ruin", 2), ("plantlike", 4), ("open", 1.5)], never: ["fire", "cold", "water"]),
+    names: ["Brambled"],
+    sketch: (
+        lets: [("r", "(hx + hy) * 0.52")],
+        skins: [("vine", (ramp: "needle", shine: 0.2)), ("thorn", (like: "horn")), ("bud", (ramp: "petal-red"))],
+        bones: [(name: "loop{i}", role: "coil", times: 3, at: (0, 0, "hz * (0.12 + 0.19 * (i - 1))"), turn: ("13 * (1 - (i % 2) * 2)", "11 * (i - 2)", "50 * i"))],
+        parts: [
+            (bone: "loop1", skin: "vine", shape: Ring(r: "r * 1.12", tube: 0.05)),
+            (bone: "loop2", skin: "vine", shape: Ring(r: "r * 1.02", tube: 0.042)),
+            (bone: "loop3", skin: "vine", shape: Ring(r: "r * 0.94", tube: 0.036)),
+            (bone: "loop1", skin: "thorn", times: 9, shape: Limb(to: ("0.10 * cos(i * 40)", "0.10 * sin(i * 40)", 0.05), from_r: 0.028, to_r: 0.005), at: ("r * 1.13 * cos(i * 40)", "r * 1.13 * sin(i * 40)", 0.02)),
+            (bone: "loop2", skin: "thorn", times: 7, shape: Limb(to: ("0.09 * cos(i * 51)", "0.09 * sin(i * 51)", 0.05), from_r: 0.026, to_r: 0.005), at: ("r * 1.03 * cos(i * 51)", "r * 1.03 * sin(i * 51)", 0.02)),
+            (bone: "loop1", skin: "bud", times: 4, shape: Ball(0.05), at: ("r * 1.14 * cos(i * 90 + 20)", "r * 1.14 * sin(i * 90 + 20)", 0.05)),
+        ],
+    ),
+)

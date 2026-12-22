@@ -28,6 +28,10 @@
             (name: "eyes", bone: "body", takes: ["eyes"], dims: ("hw", "hd", "hh")),
             (name: "ear", bone: "body", takes: ["ears"], dims: ("hw", "hd", "hh"), chance: 0.8),
             (name: "horns", bone: "body", takes: ["horns"], dims: ("hw", "hd", "hh"), chance: 0.25),
+            // For great ones.
+            (name: "weakspot", bone: "body", at: (0, "-hd * 0.05", "hh * 0.95"), turn: (-8, 0, 0), takes: ["weakspot"], dims: ("hw", "hd", "hh"), chance: 0),
+            (name: "plating", bone: "body", takes: ["plating"], dims: ("hw", "hd", "hh"), chance: 0),
+            (name: "shroud", bone: "body", at: (0, 0, "-(hh)"), takes: ["shroud"], dims: ("hw * 1.3 + 0.10", "hd * 1.25 + 0.10", "hh * 2"), chance: 0),
         ],
     ),
 )

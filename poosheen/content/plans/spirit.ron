@@ -31,6 +31,10 @@
             (name: "horns", bone: "body", takes: ["horns", "halo"], dims: ("hw", "hd", "hh"), chance: 0.5),
             (name: "hat", bone: "body", takes: ["helmet"], dims: ("hw", "hd", "hh"), chance: 0.15),
             (name: "weapon", bone: "hand", side: Right, takes: ["lantern", "weapon"], chance: 0.35),
+            // For great ones.
+            (name: "weakspot", bone: "body", at: (0, "hd * 0.8", "-hh * 0.75"), turn: (-90, 0, 0), takes: ["weakspot"], dims: ("hw", "hd", "hh"), chance: 0),
+            (name: "plating", bone: "body", takes: ["plating"], dims: ("hw", "hd", "hh"), chance: 0),
+            (name: "shroud", bone: "body", at: (0, 0, "-(hh * 1.1)"), takes: ["shroud"], dims: ("hw * 1.3 + 0.10", "hd * 1.25 + 0.10", "hh * 2"), chance: 0),
         ],
     ),
 )

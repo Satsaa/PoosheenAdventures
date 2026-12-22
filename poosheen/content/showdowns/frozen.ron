@@ -1,0 +1,15 @@
+(
+    about: "Ice holds it together, and holds everybody else out.",
+    titles: ["Lord of the Long Winter", "the Unthawed", "Breath of the Pass"],
+    fit: (weight: 5, only: ["boss", "miniboss"], needs: ["cold"], never: ["fire", "glutton"]),
+    words: ["ice"],
+    tall: (3.3, 4.6),
+    leans: [("bulk", 0.3)],
+    wears: [("shroud", ["shroud-ice"]), ("plating", ["plating-ice"]), ("weakspot", ["weak-crystal", "weak-eye"]), ("back", []), ("garb", ["loincloth"]), ("growth", [])],
+    phases: [
+        (name: "Icebound", about: "It hardly moves, but the cold does the work. Warmth loosens it.", opens: ["burn", "warmth", "break"], hearts: 0.35, speed: 0.6, attacks: ["breath", "cast", "burst"]),
+        (name: "Loose", about: "It slides, and does not stop where it means to.", loses: ["shroud"], opens: ["break", "strike"], hearts: 0.3, speed: 1.3, attacks: ["charge", "spin"]),
+        (name: "Thawed", about: "The last of the ice is off its heart.", loses: ["plating"], bares: ["weakspot"], weak: ["weakspot"], hearts: 0.35, speed: 1.1, attacks: ["slam", "bite"]),
+    ],
+    arena: (size: (15, 12), holds: ["torch", "slippery"]),
+)

@@ -37,6 +37,10 @@
             (name: "claws", both: true, bone: "body", at: ("sw * 0.7", "sd * 0.55", 0.02), takes: ["claws"], chance: 0.25),
             (name: "muzzle", bone: "head", takes: ["muzzle"], dims: ("hw", "hd", "hh")),
             (name: "eyes", bone: "head", takes: ["eyes", "stalks"], dims: ("hw", "hd", "hh")),
+            // For great ones.
+            (name: "weakspot", bone: "shell", at: (0, "sd * 0.10", "sh * 0.98"), turn: (-10, 0, 0), takes: ["weakspot"], dims: ("sw", "sd", "sh"), chance: 0),
+            (name: "plating", bone: "shell", takes: ["plating"], dims: ("sw", "sd", "sh"), chance: 0),
+            (name: "shroud", bone: "shell", at: (0, 0, "-(legs + 0.14)"), takes: ["shroud"], dims: ("sw * 1.3 + 0.10", "sd * 1.25 + 0.10", "legs + sh"), chance: 0),
         ],
     ),
 )

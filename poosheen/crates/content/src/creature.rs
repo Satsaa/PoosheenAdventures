@@ -669,7 +669,7 @@ pub struct Showdown {
     pub fit: Fit,
     #[serde(default)]
     pub words: Vec<Word>,
-    /// How tall it is drawn, in tiles.
+    /// How tall a boss is drawn, in tiles. A miniboss is a little more than half of that.
     pub tall: (f32, f32),
     #[serde(default)]
     pub leans: Vec<(Word, f32)>,
@@ -696,7 +696,8 @@ pub struct Phase {
     pub name: String,
     /// What must be understood to end it.
     pub about: String,
-    /// Bones with these roles are gone from now on: torn off, burnt away, broken.
+    /// Bones with these roles or names are gone from now on, and what hangs on them: torn off, burnt away,
+    /// broken.
     #[serde(default)]
     pub loses: Vec<Word>,
     /// Bones with these roles are to be seen only in this phase and later.
