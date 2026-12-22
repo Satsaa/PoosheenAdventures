@@ -3,5 +3,5 @@
     about: "A toad with wise words, seldom upright.",
     models: [("toud", 1)],
     solid: true,
-    actor: (role: Folk, says: ["A hill is only a hole that thinks well of itself.", "I have been lying here since Tuesday. It is going splendidly."]),
+    actor: (role: Folk, says: ["A hill is only a hole that thinks well of itself.", "I have been lying here since Tuesday. It is going splendidly.", "Whoever hurries past the pond has seen no frogs.", "The hat stays on. One is not an animal."]),
 )
