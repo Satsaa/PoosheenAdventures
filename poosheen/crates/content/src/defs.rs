@@ -660,6 +660,9 @@ pub struct Thing {
     /// Whether it blocks walking.
     #[serde(default)]
     pub solid: bool,
+    /// Knee-high: it stops feet, but nothing that flies or shines.
+    #[serde(default)]
+    pub low: bool,
     #[serde(default)]
     pub stands: Stands,
     /// Where it is found and how readily, by tags of biomes, parts, themes or events.
@@ -746,6 +749,8 @@ pub enum Uses {
     Once,
 }
 
+/// Bars a way until what it needs is used on it. On a thing that is not solid it is enough to have that:
+/// cold only stops who is not dressed for it.
 #[derive(Deserialize, Debug, Clone)]
 #[serde(deny_unknown_fields)]
 pub struct Gate {
@@ -822,6 +827,8 @@ pub enum Effect {
     Level(i8),
     /// Pushed a tile at a time by a body at least this heavy.
     Slides(u8),
+    /// Pushed by a body at least this heavy, and on it goes until something stops it.
+    Glides(u8),
     /// Picked up and put down by whoever has this.
     Carried(Ref<Ability>),
     /// Falls away under this weight or more: at once, or only when what stood on it has left.
@@ -834,6 +841,10 @@ pub enum Effect {
     Launches(Ref<Move>),
     /// Shows the right order of what is `ordered`.
     Tells,
+    /// Once set, sets everything beside it that the same abilities set: fire along a hedge.
+    Spreads,
+    /// Liquid that carries a swimmer along the way it faces, or the other way while set.
+    Drifts,
 }
 
 /// Something alive.
@@ -1067,4 +1078,218 @@ pub enum By {
     /// Whatever opens this other way opens this one too. Not for keys, which open only one.
     Like(String),
     Hour(Hour),
+}
+
+/// A step a puzzle room can take while it grows. Each breaks the way the room is solved so far, or asks for
+/// one more thought. The room is proven anew after every step, and only what makes it better is kept, so
+/// a twist only has to say what it wants, not when that works.
+#[derive(Deserialize, Debug, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Twist {
+    pub name: String,
+    #[serde(default)]
+    pub about: String,
+    #[serde(default)]
+    pub tags: Vec<Tag>,
+    #[serde(default = "one")]
+    pub weight: f32,
+    /// The difficulties it is for. Outside of them it is a last resort.
+    #[serde(default = "all_levels")]
+    pub level: (f32, f32),
+    /// What the player must be able to do for this to have a chance: all of these.
+    #[serde(default)]
+    pub needs: Vec<Skill>,
+    /// Parts already there, by names of the twist's own. Without any it begins a room.
+    #[serde(default)]
+    pub find: Vec<(String, Vec<Sort>)>,
+    pub then: Vec<Turn>,
+}
+impl Kind for Twist {
+    const FOLDER: &'static str = "twists";
+    fn problems(&self, out: &mut Vec<String>) {
+        let mut parts: Vec<&str> = self.find.iter().map(|f| f.0.as_str()).collect();
+        let mut zones = vec!["main", "goal"];
+        for t in &self.then {
+            match t {
+                Turn::Pocket { name, .. } => zones.push(name),
+                Turn::Put {
+                    name,
+                    zone,
+                    tells,
+                    hears,
+                    ..
+                } => {
+                    need(&zones, &[zone], out);
+                    parts.push(name);
+                    for of in tells.iter().chain(hears.iter().map(|h| &h.0)) {
+                        need(&parts, &[of], out);
+                    }
+                }
+                Turn::Gate {
+                    zone, name, hears, ..
+                } => {
+                    need(&zones, &[zone], out);
+                    parts.push(name);
+                    if let Some((of, _)) = hears {
+                        need(&parts, &[of], out);
+                    }
+                }
+                Turn::Swap(a, _) | Turn::Take(a) | Turn::Stops(a, _) => need(&parts, &[a], out),
+                Turn::Move(a, z) => {
+                    need(&parts, &[a], out);
+                    need(&zones, &[z], out);
+                }
+                Turn::Beside(a, b) | Turn::Wire(a, b, _) => need(&parts, &[a, b], out),
+                Turn::Beam { to, .. } => need(&parts, &[to], out),
+                Turn::Branch { name, zone, .. } => {
+                    need(&zones, &[zone], out);
+                    parts.push(name);
+                }
+            }
+        }
+    }
+}
+
+/// What abilities come down to in a room, whichever they are.
+#[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Skill {
+    /// Hits something from afar.
+    Aims,
+    Throws,
+    /// Gets over a gap without help.
+    Flies,
+    Swims,
+    /// Weighs more or less than usual.
+    Heavy,
+    Light,
+}
+
+/// What a thing is good for in a puzzle. Which things are of a sort is read off their mechanisms.
+#[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Sort {
+    /// Down only while weight is on it.
+    Plate,
+    /// Down for good under enough weight.
+    Catch,
+    /// Set by hand and for good.
+    Button,
+    /// Flips each time.
+    Switch,
+    /// Set by a shot alone.
+    Target,
+    /// Falls back after a while.
+    Clock,
+    /// Several, to be set in the order shown.
+    Chime,
+    /// Set by light.
+    Eye,
+    /// Any source of a signal.
+    Source,
+    /// Picked up and carried.
+    Load,
+    /// Pushed a tile at a time.
+    Block,
+    /// Pushed until something stops it.
+    Ice,
+    /// A mirror that is turned, or one that is pushed about.
+    Mirror,
+    /// Shuts an opening until its signal comes.
+    Door,
+    /// Floor over a gap while its signal lasts.
+    Steps,
+    /// Drains or floods.
+    Drain,
+    /// Any of the last three: what answers a signal.
+    Bar,
+    /// Stands in the way until an ability is used on it.
+    Rock,
+    /// Passes on what sets it to what stands beside it.
+    Fuse,
+    /// Holds once.
+    Crumbler,
+    /// Holds in places.
+    Grumbler,
+    Flower,
+    /// Carries swimmers along.
+    Current,
+    /// Shows an order. One has to have seen it.
+    Teller,
+    /// Hurts who has no ability against it, wherever it lies.
+    Hazard,
+    /// A gap an ability shows or makes the way over, for a while or for good.
+    Veil,
+}
+
+/// What parts a pocket from the rest of the room.
+#[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Edge {
+    /// Nothing passes.
+    Wall,
+    /// Nobody passes, but things do that fly or shine.
+    Low,
+    Chasm,
+    Water,
+    /// The pocket lies a tier higher: down at any place, up at none.
+    Ledge,
+}
+
+#[derive(Deserialize, Debug, Clone)]
+pub enum Turn {
+    /// Cuts off a corner, niche or island, or what lies around the goal when `goal` is set. `open` leaves an
+    /// opening for a gate.
+    Pocket {
+        name: String,
+        by: Vec<Edge>,
+        #[serde(default)]
+        goal: bool,
+    },
+    /// Closes a pocket, or the goal itself. Without `hears` it opens some other way.
+    Gate {
+        zone: String,
+        name: String,
+        what: Vec<Sort>,
+        /// The part whose signal it answers, and whether to that being on.
+        #[serde(default)]
+        hears: Option<(String, bool)>,
+    },
+    Put {
+        name: String,
+        what: Vec<Sort>,
+        zone: String,
+        /// The gate its signal goes to, together with all other sources of that.
+        #[serde(default)]
+        tells: Option<String>,
+        #[serde(default)]
+        hears: Option<(String, bool)>,
+    },
+    /// Something of another sort takes its place and its wires.
+    Swap(String, Vec<Sort>),
+    Take(String),
+    Move(String, String),
+    /// The first is set right beside the second, in the zone it is in.
+    Beside(String, String),
+    /// The first answers the signal the second gives, on or off.
+    Wire(String, String, bool),
+    /// Up to so many pillars where they could stop or hinder it.
+    Stops(String, u8),
+    /// A lamp, and mirrors at up to so many corners, for something to be lit.
+    Beam {
+        to: String,
+        mirrors: u8,
+    },
+    /// Something where a beam goes when one of its mirrors is turned the other way.
+    Branch {
+        name: String,
+        what: Vec<Sort>,
+        #[serde(default = "main_zone")]
+        zone: String,
+    },
+}
+
+const fn all_levels() -> (f32, f32) {
+    (0.0, 1.0)
+}
+
+fn main_zone() -> String {
+    "main".into()
 }

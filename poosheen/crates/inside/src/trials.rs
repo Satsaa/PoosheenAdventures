@@ -10,9 +10,15 @@ use graph::plan::{Bar, Gift};
 use graph::puzzle::machine::Machine;
 use graph::puzzle::{Ask, Ground, Kit, Puzzle, prove};
 
-/// Sketches made for a room. Each is proven, and one of those that hold is drawn by how well it plays.
-const SKETCHES: u64 = 10;
+/// Puzzles thought up for a room: the first out of which one can walk again is taken.
+const THOUGHTS: u64 = 2;
+/// How much less a thought is worth each time it was used in this place.
+const AGAIN: f32 = 0.25;
+/// Fights belong to rooms of their own, and rarely into puzzles.
+const FIGHTS: (&str, f32) = ("foes", 0.35);
 const STATES: usize = 2500;
+/// How long to think about each.
+const EFFORT: f32 = 0.35;
 
 pub fn guard_all(w: &mut Work) {
     let kit = Kit::new(w.content);
@@ -198,17 +204,11 @@ fn riddle(w: &mut Work, kit: &Kit, n: NodeId, gifts: &[Gift], hard: f32, rng: &m
     let mut have = w.surely.get(&n).cloned().unwrap_or_default();
     have.retain(|a| !new(a));
     let maybe = w.abilities().into_iter().filter(|a| !have.contains(a)).collect();
-    let theme = w.idea.parts.iter().chain(&w.theme.likes).cloned().collect();
-    let ask = Ask { have, maybe, difficulty: hard, theme };
-    let mut found: Vec<(Puzzle, f64)> = Vec::new();
-    for i in 0..SKETCHES {
-        let Ok((p, weight)) = kit.sketch(&room, &ask, rng.fork("sketch").nth(i)) else {
-            continue;
-        };
-        found.push((p, weight));
-    }
-    while let Some(i) = rng.weighted(found.iter().map(|f| f.1)) {
-        let (p, _) = found.swap_remove(i);
+    let used = w.riddles.iter().flat_map(|r| &r.puzzle.twists).map(|t| (t.clone(), AGAIN));
+    let theme = w.idea.parts.iter().chain(&w.theme.likes).cloned().chain(used).chain([(FIGHTS.0.to_owned(), FIGHTS.1)]).collect();
+    let ask = Ask { have, maybe, difficulty: hard, theme, effort: Some(EFFORT) };
+    for i in 0..THOUGHTS {
+        let Some(p) = kit.compose(&room, &ask, &rng.fork("riddle").nth(i)) else { return false };
         // Who got there must get out again.
         let machine = Machine::new(w.content, &p.room, &p.parts, &p.have);
         if machine.and_then(|m| prove::returns(&m, STATES)) == Some(true) {
@@ -245,7 +245,25 @@ fn write(w: &mut Work, n: NodeId, p: Puzzle, corner: Point, rng: &mut Rng) {
                 Ground::Wall if was => {
                     w.planes[k].put(w.content, w.theme.divider, q, Dir8::S, rng.next_u64(), None);
                 }
+                Ground::Ledge | Ground::Cliff => raise(w, k, q, |d| p.room.at(l.step(d)), p.room.at(l)),
                 _ => {}
+            }
+        }
+    }
+    // The wall of the room beside a ledge rises from it, not from the floor below.
+    for (y, x) in (0..p.room.h).flat_map(|y| (0..p.room.w).map(move |x| (y, x))) {
+        let l = Point::new(x, y);
+        let beside = |g| Dir8::ALL.into_iter().any(|d| p.room.at(l.step(d)) == g);
+        let low = || Dir8::CARDINAL.into_iter().any(|d| p.room.at(l.step(d)) == Ground::Floor);
+        if p.room.at(l) == Ground::Wall
+            && beside(Ground::Ledge)
+            && !low()
+            && let Some(t) = w.planes[k].area.tile_mut(own(l))
+        {
+            for c in &mut t.cells {
+                if matches!(c.form, Form::Wall { .. }) {
+                    c.level = 1;
+                }
             }
         }
     }
@@ -286,6 +304,20 @@ fn write(w: &mut Work, n: NodeId, p: Puzzle, corner: Point, rng: &mut Rng) {
     if let Some(c) = w.rooms.get_mut(&n) {
         c.worked = true;
     }
+}
+
+/// Makes a tile part of a ledge or of the wall up to it.
+fn raise(w: &mut Work, k: usize, at: Point, near: impl Fn(Dir8) -> Ground, to: Ground) {
+    let (wall, ground) = (w.wall, w.ground());
+    let Some(t) = w.planes[k].area.tile_mut(at) else { return };
+    if to == Ground::Ledge {
+        *t = Tile::all(Cell { level: 1, ..ground });
+        return;
+    }
+    // It looks away from the ledge, at corners from both of its sides.
+    let up = Dir8::CARDINAL.into_iter().chain(Dir8::ALL).find(|d| near(*d) == Ground::Ledge);
+    let face = up.unwrap_or(Dir8::N).opposite();
+    *t = Tile::all(Cell { form: Form::Wall { face, row: 0 }, level: 0, material: wall });
 }
 
 /// Bits of floor in cut corners take the ground of the gap beside them.

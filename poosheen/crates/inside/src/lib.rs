@@ -22,7 +22,7 @@ mod tell;
 mod trials;
 mod walls;
 
-pub use brief::{Brief, Entrance, Mouth};
+pub use brief::{Brief, Entrance, Mouth, plot_of};
 pub use check::Verdict;
 
 use content::{Content, Idea, Purpose, Ref, Role, Theme, Thing};

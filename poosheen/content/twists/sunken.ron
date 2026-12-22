@@ -1,0 +1,10 @@
+(
+    name: "Under water",
+    about: "It lies in the pool.",
+    tags: ["water"],
+    needs: [Swims],
+    find: [("b", [Drain])],
+    then: [
+        Put(name: "k", what: [Button], zone: "goal", tells: Some("b")),
+    ],
+)

@@ -1,0 +1,12 @@
+(
+    name: "Seen from afar",
+    about: "It has to be hit from the right place.",
+    weight: 1.5,
+    needs: [Aims],
+    find: [("s", [Button, Plate])],
+    then: [
+        Swap("s", [Target, Switch]),
+        Pocket(name: "z", by: [Low, Chasm, Water]),
+        Move("s", "z"),
+    ],
+)

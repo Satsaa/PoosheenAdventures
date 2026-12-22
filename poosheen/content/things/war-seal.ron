@@ -3,5 +3,5 @@
     about: "Its guardians rise when you come near. It breaks when they are gone.",
     tags: ["foes"],
     models: [("war-seal", 1)],
-    mechanism: (on: [Cleared], does: [Signal], likely: 0.5),
+    mechanism: (on: [Cleared], does: [Signal], likely: 0.25),
 )

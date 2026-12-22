@@ -1,0 +1,11 @@
+(
+    name: "A way of one's own",
+    about: "Only an ability gets one over.",
+    needs: [Flies],
+    weight: 0.4,
+    level: (0, 0.15),
+    then: [
+        Pocket(name: "far", by: [Chasm], goal: true),
+        Gate(zone: "far", name: "door", what: [Veil]),
+    ],
+)

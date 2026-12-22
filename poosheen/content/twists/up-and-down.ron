@@ -1,0 +1,12 @@
+(
+    name: "Up there",
+    about: "It can be brought down, but nobody gets back up so easily.",
+    weight: 2,
+    find: [("w", [Load, Block, Ice])],
+    then: [
+        Pocket(name: "z", by: [Ledge]),
+        Gate(zone: "z", name: "g", what: [Steps]),
+        Put(name: "k", what: [Button, Switch, Plate], zone: "main", tells: Some("g")),
+        Move("w", "z"),
+    ],
+)

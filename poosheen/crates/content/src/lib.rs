@@ -316,6 +316,7 @@ kinds! {
     fronts: Front,
     growths: Growth,
     scenes: Scene,
+    twists: Twist,
 }
 
 impl Content {

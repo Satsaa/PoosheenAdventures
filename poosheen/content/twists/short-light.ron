@@ -1,0 +1,13 @@
+(
+    name: "All at once",
+    about: "They go out again, so the last has to be near the first.",
+    tags: ["fire"],
+    weight: 1.5,
+    level: (0.1, 0.7),
+    then: [
+        Gate(zone: "goal", name: "door", what: [Door]),
+        Put(name: "a", what: [Clock], zone: "main", tells: Some("door")),
+        Put(name: "b", what: [Clock], zone: "main", tells: Some("door")),
+        Put(name: "c", what: [Clock], zone: "main", tells: Some("door")),
+    ],
+)

@@ -1,0 +1,11 @@
+(
+    name: "Only while",
+    about: "It no longer stays by itself.",
+    weight: 2,
+    find: [("s", [Button, Switch, Catch])],
+    then: [
+        Swap("s", [Plate]),
+        Put(name: "w", what: [Load, Block, Ice], zone: "main"),
+        Stops("w", 2),
+    ],
+)
