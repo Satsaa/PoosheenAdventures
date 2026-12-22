@@ -5,6 +5,7 @@
 //! them too, and from then on both mean the same by a number.
 
 use crate::frame::{Fetch, StripId};
+use crate::guide::Guide;
 use crate::scene::{Art, Clip, bodies};
 use core_::{Area, Placed, Point, Tile, World};
 use std::collections::HashMap;
@@ -100,15 +101,17 @@ impl Away {
 /// The other side.
 pub struct Oven {
     world: Arc<World>,
+    guide: Arc<Guide>,
     art: Arc<dyn Art>,
     /// Areas that are otherwise for now.
     turned: Mutex<HashMap<u32, Area>>,
 }
 
 impl Oven {
-    pub fn new(world: Arc<World>, art: Arc<dyn Art>) -> Self {
+    pub fn new(world: Arc<World>, guide: Arc<Guide>, art: Arc<dyn Art>) -> Self {
         Self {
             world,
+            guide,
             art,
             turned: Mutex::default(),
         }
@@ -122,7 +125,7 @@ impl Oven {
                 // It is entered anew, as it always was.
                 others.remove(&i);
                 if let Some(a) = area(i) {
-                    bodies(a, &*self.art).for_each(drop);
+                    bodies(a, &*self.art, self.guide.parts(i as usize)).for_each(drop);
                 }
             }
             Asked::Ground(i, chunk) => {

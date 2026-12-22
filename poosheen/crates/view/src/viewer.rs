@@ -1,11 +1,15 @@
 //! Looking at a world: camera, clock, choices. Knows neither window nor page; both only pass on what is wished.
 
+use crate::chart::{self, Lettering, Sign};
+use crate::coming::Eyes;
 use crate::drift::{Moment, drift};
 use crate::frame::{Dot, Frame, Lamp, Light, Overlay, Sprite, Supply, Switches};
-use crate::maker::Maker;
+use crate::guide::{Guide, Mark};
+use crate::maker::{Found, Maker};
 use crate::mood;
 use crate::overview::Overview;
 use crate::render::{Renderer, Stats};
+use crate::rig::Rig;
 use crate::scene::{Scene, Studio, Who};
 use crate::shade::Shades;
 use content::mood::Over;
@@ -13,6 +17,7 @@ use content::{Content, Mood, Particle, Ref};
 use core_::{Point, World};
 use pact::stage::{Act, Stage, Time};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
 use web_time::Instant;
@@ -59,7 +64,9 @@ impl Default for Settings {
 impl Settings {
     pub fn read(text: &str) -> Self {
         let mut s: Self = ron::from_str(text).unwrap_or_default();
-        s.zoom = s.zoom.min(ZOOMS.len() - 1);
+        if !matches!(ZOOMS.get(s.zoom), Some(Zoom::Near(_))) {
+            s.zoom = Self::default().zoom;
+        }
         if !matches!(s.density, 16 | 32) {
             s.density = 32;
         }
@@ -112,6 +119,13 @@ pub struct Took {
     pub stats: Stats,
 }
 
+struct Left {
+    area: usize,
+    centre: (f64, f64),
+    near: Option<usize>,
+    opening: Option<Sight>,
+}
+
 /// A box of tiles: its north-west one, and how wide and high it is.
 type Sight = (Point, (u16, u16));
 
@@ -120,6 +134,9 @@ pub struct Viewer {
     content: Arc<Content>,
     maker: Arc<dyn Maker>,
     world: Option<Arc<World>>,
+    guide: Arc<Guide>,
+    /// How the parts of areas were left.
+    rigs: BTreeMap<usize, Rig>,
     studio: Option<Studio>,
     scene: Option<Scene>,
     overviews: Vec<Overview>,
@@ -133,6 +150,13 @@ pub struct Viewer {
     /// A zoom that nobody chose, until somebody does.
     near: Option<usize>,
     seconds: f64,
+    /// The zoom at which the world itself was seen last, for coming back from the map.
+    close: Option<usize>,
+    /// Where one was when the map was opened.
+    left: Option<Left>,
+    /// The part of the window that is drawn, for pictures too large to be drawn at once: its corner in window pixels,
+    /// a whole number of world pixels from that of the window, and its size.
+    pub part: Option<((u32, u32), (u32, u32))>,
     /// Time spent since the last picture on what happens.
     asked: Duration,
     events: Vec<(Ref<Mood>, f32)>,
@@ -148,6 +172,8 @@ pub struct Viewer {
     pinch: f64,
     /// What the maker is doing, while it is.
     progress: Option<String>,
+    /// How much of it is done, 0 to 1.
+    share: f32,
     wish: Option<u64>,
     stop: bool,
     sprites: Vec<Sprite>,
@@ -176,6 +202,8 @@ impl Viewer {
             content,
             maker,
             world: None,
+            guide: Arc::default(),
+            rigs: BTreeMap::new(),
             studio: None,
             scene: None,
             overviews: Vec::new(),
@@ -185,6 +213,9 @@ impl Viewer {
             window: (1, 1),
             opening: None,
             near: None,
+            close: None,
+            left: None,
+            part: None,
             seconds: 0.0,
             asked: Duration::ZERO,
             events,
@@ -195,6 +226,7 @@ impl Viewer {
             page: 0,
             pinch: 0.0,
             progress: None,
+            share: 0.0,
             stop: false,
             sprites: Vec::new(),
             lamps: Vec::new(),
@@ -213,6 +245,7 @@ impl Viewer {
         let w = self.wish.take();
         if w.is_some() {
             self.progress = Some("Starting".into());
+            self.share = 0.0;
             self.stop = false;
         }
         w
@@ -222,18 +255,22 @@ impl Viewer {
         self.stop
     }
 
-    pub fn said(&mut self, word: &str) {
+    pub fn said(&mut self, word: &str, share: f32) {
         if self.progress.is_some() {
             self.progress = Some(word.into());
+            self.share = share;
         }
     }
 
     /// The world is made, or was given up.
-    pub fn made(&mut self, world: Option<World>) {
+    pub fn made(&mut self, found: Option<Found>) {
         self.progress = None;
-        let Some(world) = world.filter(|w| !w.areas.is_empty()) else {
+        let Some(Found { world, guide }) = found.filter(|f| !f.world.areas.is_empty()) else {
             return;
         };
+        self.guide = Arc::new(guide);
+        self.scene = None;
+        self.rigs.clear();
         self.settings.seed = world.seed;
         self.centre = (
             f64::from(world.start.x) + 0.5,
@@ -251,6 +288,7 @@ impl Viewer {
         self.world = Some(world);
         self.trail.clear();
         self.near = None;
+        self.left = None;
         self.paint_again();
         self.enter(0);
         self.opening = sight;
@@ -299,6 +337,16 @@ impl Viewer {
         self.progress.as_deref()
     }
 
+    /// How much of what the maker does is done, 0 to 1.
+    pub const fn share(&self) -> f32 {
+        self.share
+    }
+
+    /// Everything worth going to.
+    pub fn marks(&self) -> &[Mark] {
+        &self.guide.marks
+    }
+
     // Looking around.
 
     fn paint_again(&mut self) {
@@ -320,7 +368,18 @@ impl Viewer {
         if index >= world.areas.len() {
             return;
         }
-        let scene = Scene::new(world.clone(), index, studio.clone(), self.content.clone());
+        if let Some(s) = self.scene.take() {
+            let (index, rig) = s.leave();
+            self.rigs.insert(index, rig);
+        }
+        let scene = Scene::known(
+            world.clone(),
+            &self.guide,
+            index,
+            studio.clone(),
+            self.content.clone(),
+            self.rigs.remove(&index),
+        );
         self.overviews.clear();
         self.follow = None;
         self.act = None;
@@ -427,15 +486,30 @@ impl Viewer {
     /// Whole steps in or out, keeping what is under a window pixel where it is.
     pub fn step_zoom(&mut self, steps: i32, x: f64, y: f64) {
         let before = self.tile_under(x, y);
-        let to = self.near.take().unwrap_or(self.settings.zoom) as i32 + steps;
+        let from = self.near.take().unwrap_or(self.settings.zoom);
         self.look_around();
-        self.settings.zoom = to.clamp(0, ZOOMS.len() as i32 - 1) as usize;
+        let to = (from as i32 + steps).clamp(0, ZOOMS.len() as i32 - 1) as usize;
+        if matches!(ZOOMS[to], Zoom::Near(_)) {
+            self.settings.zoom = to;
+            self.left = None;
+        } else {
+            // The map is a visit: what is remembered is how the world itself was seen.
+            self.keep_close(from);
+            self.near = Some(to);
+        }
         if self.follow.is_none() {
             let after = self.tile_under(x, y);
             self.centre.0 += before.0 - after.0;
             self.centre.1 += before.1 - after.1;
             self.stay_inside();
         }
+    }
+
+    /// Chooses a zoom, by its number in [`ZOOMS`], whatever would suit the window.
+    pub fn zoom_to(&mut self, i: usize) {
+        self.near = None;
+        self.look_around();
+        self.settings.zoom = i.min(ZOOMS.len() - 1);
     }
 
     /// A gesture that enlarges by a factor. Steps once it has gone most of the way to the next one.
@@ -455,8 +529,172 @@ impl Viewer {
         self.pinch = 0.0;
     }
 
-    /// Goes through a door or hole, or follows a thing, or stops following.
+    // The map.
+
+    const fn keep_close(&mut self, from: usize) {
+        if matches!(ZOOMS[from], Zoom::Near(_)) {
+            self.close = Some(from);
+        }
+    }
+
+    /// Whether the map is seen rather than the world itself.
+    pub fn on_map(&self) -> bool {
+        matches!(self.zoom(), Zoom::Far(..))
+    }
+
+    /// Leaves the map for the world itself, where one looks.
+    fn look_close(&mut self) {
+        if !self.on_map() {
+            return;
+        }
+        let chosen =
+            matches!(ZOOMS[self.settings.zoom], Zoom::Near(_)).then_some(self.settings.zoom);
+        let usual = Settings::default().zoom;
+        self.near = Some(self.close.or(chosen).unwrap_or(usual));
+        self.left = None;
+    }
+
+    /// Opens the map of the land, or closes it and goes back to where one was.
+    pub fn flip_map(&mut self) {
+        let Some(here) = self.scene.as_ref().map(|s| s.index) else {
+            return;
+        };
+        if self.on_map() {
+            let left = self.left.take();
+            self.look_close();
+            if let Some(l) = left {
+                if l.area != here {
+                    self.enter(l.area);
+                }
+                self.centre = l.centre;
+                self.near = l.near;
+                self.opening = l.opening;
+            }
+            return;
+        }
+        self.keep_close(self.near.unwrap_or(self.settings.zoom));
+        self.left = Some(Left {
+            area: here,
+            centre: self.centre,
+            near: self.near,
+            opening: self.opening.take(),
+        });
+        // Below the ground one wants to know what is above.
+        let to = if self.lands().iter().any(|l| l.0 == here) {
+            here
+        } else {
+            0
+        };
+        self.show_map(to);
+    }
+
+    /// The map of an area, as large as fits the window.
+    pub fn show_map(&mut self, index: usize) {
+        let Some((w, h)) = self
+            .world
+            .as_ref()
+            .and_then(|w| w.areas.get(index))
+            .map(|a| (f64::from(a.w), f64::from(a.h)))
+        else {
+            return;
+        };
+        self.follow = None;
+        self.look_around();
+        if self.scene.as_ref().is_none_or(|s| s.index != index) {
+            self.enter(index);
+        }
+        self.centre = (w / 2.0, h / 2.0);
+        let far = || (0..ZOOMS.len()).filter(|i| matches!(ZOOMS[*i], Zoom::Far(..)));
+        let fits = |i: &usize| {
+            let s = self.scale_of(ZOOMS[*i]);
+            // At the edges there is only sea, so a little of them may be cut off.
+            w * s <= f64::from(self.window.0) * 1.25 && h * s <= f64::from(self.window.1) * 1.25
+        };
+        self.near = far().rev().find(fits).or_else(|| far().next());
+        // Where it does not fit, what there is to go to is what should be seen of it.
+        let spots = || {
+            self.guide
+                .marks
+                .iter()
+                .filter_map(|m| chart::spot(m, index))
+        };
+        // Half of it lies on either side, so that a far island does not pull the rest out of sight.
+        let middle = |all: &mut dyn Iterator<Item = i32>| {
+            let mut all: Vec<i32> = all.collect();
+            all.sort_unstable();
+            all.get(all.len() / 2).map(|v| f64::from(*v))
+        };
+        let s = self.scale();
+        let mut to = self.centre;
+        if w * s > f64::from(self.window.0) {
+            to.0 = middle(&mut spots().map(|p| p.x)).unwrap_or(to.0);
+        }
+        if h * s > f64::from(self.window.1) {
+            to.1 = middle(&mut spots().map(|p| p.y)).unwrap_or(to.1);
+        }
+        self.centre = to;
+    }
+
+    /// The areas under the open sky, by number and name.
+    pub fn lands(&self) -> Vec<(usize, &str)> {
+        let all = self.world.iter().flat_map(|w| &w.areas).enumerate();
+        all.filter(|(_, a)| a.dim.is_none())
+            .map(|(i, a)| (i, a.name.as_str()))
+            .collect()
+    }
+
+    fn in_window(&self, p: Point) -> (f64, f64) {
+        let s = self.scale();
+        (
+            (f64::from(p.x) + 0.5 - self.centre.0) * s + f64::from(self.window.0) / 2.0,
+            (f64::from(p.y) + 0.5 - self.centre.1) * s + f64::from(self.window.1) / 2.0,
+        )
+    }
+
+    /// The marks on the map, while it is open.
+    pub fn signs(&self, how: Lettering) -> Vec<Sign> {
+        let Some(scene) = self.scene.as_ref().filter(|_| self.on_map()) else {
+            return Vec::new();
+        };
+        let all = self.guide.marks.iter().enumerate();
+        let spots = all.filter_map(|(i, m)| {
+            let p = chart::spot(m, scene.index)?;
+            Some((i, m.name.chars().count(), self.in_window(p)))
+        });
+        chart::lay(spots, self.window, how)
+    }
+
+    /// Where in the window one was before the map was opened, if that is on it.
+    pub fn was_here(&self) -> Option<(f64, f64)> {
+        let l = self.left.as_ref().filter(|_| self.on_map())?;
+        let here = self.scene.as_ref()?.index == l.area;
+        here.then(|| self.in_window(Point::new(l.centre.0 as i32, l.centre.1 as i32)))
+    }
+
+    /// Goes to one of [`Viewer::marks`] and looks at it closely.
+    pub fn visit(&mut self, mark: usize) {
+        let Some(at) = self.guide.marks.get(mark).map(|m| m.at) else {
+            return;
+        };
+        // Coming back means to where one was before the map.
+        if let Some(l) = self.left.take() {
+            self.enter(l.area);
+            self.centre = l.centre;
+        }
+        self.look_close();
+        self.go(at.0 as usize, Some(at.1));
+    }
+
+    /// Goes through a door or hole, or follows a thing, or stops following. On the map, goes where it points.
     pub fn click(&mut self, x: f64, y: f64) {
+        if self.on_map() {
+            let to = self.tile_under(x, y);
+            self.look_close();
+            self.look_around();
+            self.centre = to;
+            self.stay_inside();
+            return;
+        }
         let (Some(world), Some(scene)) = (&self.world, &self.scene) else {
             return;
         };
@@ -475,15 +713,38 @@ impl Viewer {
             .flat_map(|l| [(l.from, l.to), (l.to, l.from)])
             .filter(|(from, _)| from.0 == area && far(from.1) < reach * reach)
             .min_by(|a, b| far(a.0.1).total_cmp(&far(b.0.1)));
+        let px = f64::from(self.settings.density);
+        let at = Point::new((here.0 * px) as i32, (here.1 * px) as i32);
+        let part = scene.part_near(at);
+        let off = way.map_or(f64::MAX, |w| far(w.0.1).sqrt());
+        if let Some((thing, _)) = part.filter(|p| p.1 < off) {
+            // In a picture everything has come to rest.
+            let now = if self.patient { f64::MIN } else { self.seconds };
+            if let Some(s) = &mut self.scene {
+                s.switch(thing, now);
+            }
+            return;
+        }
         if let Some((_, (index, at))) = way {
             self.go(index as usize, Some(at));
             return;
         }
-        let px = f64::from(self.settings.density);
-        let hit = matches!(self.zoom(), Zoom::Near(_))
-            .then(|| scene.thing_near(Point::new((here.0 * px) as i32, (here.1 * px) as i32), 1))
-            .flatten();
+        let hit = scene.thing_near(at, 1);
         self.follow = if hit == self.follow { None } else { hit };
+    }
+
+    /// The same as [`Viewer::click`] on a tile, wherever one looks. Whether there was anything to switch.
+    pub fn tap(&mut self, at: Point) -> bool {
+        let px = self.settings.density;
+        let now = if self.patient { f64::MIN } else { self.seconds };
+        let Some(s) = &mut self.scene else {
+            return false;
+        };
+        let part = s.part_near(Point::new(at.x * px + px / 2, at.y * px));
+        if let Some((thing, _)) = part {
+            s.switch(thing, now);
+        }
+        part.is_some()
     }
 
     /// Follows whatever is close to a window pixel.
@@ -696,17 +957,43 @@ impl Viewer {
             return;
         };
         let index = scene.index;
+        // On the map, and in a picture of a moment, there is nobody to be surprised.
+        let near = matches!(
+            ZOOMS[self.near.unwrap_or(self.settings.zoom)],
+            Zoom::Near(_)
+        );
+        let watched = (near && !self.patient).then(|| {
+            let s = match ZOOMS[self.near.unwrap_or(self.settings.zoom)] {
+                Zoom::Near(n) | Zoom::Far(_, n) => f64::from(n) * f64::from(self.settings.density),
+            };
+            let (w, h) = (
+                f64::from(self.window.0) / s / 2.0,
+                f64::from(self.window.1) / s / 2.0,
+            );
+            let (x, y) = self.centre;
+            // The great reach over the edge of the picture with their bodies.
+            let eyes = Eyes {
+                from: Point::new((x - w) as i32 - 2, (y - h) as i32 - 2),
+                to: Point::new((x + w) as i32 + 2, (y + h) as i32 + 3),
+            };
+            (eyes, self.seconds)
+        });
         let holds = |(area, a): &(usize, Act)| *area == index && t >= a.from && t < a.until;
         if !self.act.as_ref().is_some_and(holds) {
             let act = stage.act(index as u32, t);
             let land = scene.land();
-            scene.play(&act);
+            // Only what follows on what was seen a moment ago is a surprise.
+            let follows = self
+                .act
+                .as_ref()
+                .is_some_and(|(area, a)| *area == index && t >= a.until && t < a.until + 0.25);
+            scene.play(&act, watched.filter(|_| follows));
             if scene.land() != land {
                 self.overviews.clear();
             }
             self.act = Some((index, act));
         }
-        scene.walk(t, self.settings.playing || self.patient);
+        scene.walk(t, self.settings.playing || self.patient, watched);
     }
 
     /// Sets the clock that everything moves by.
@@ -743,8 +1030,17 @@ impl Viewer {
             self.settle(1.0);
         }
         self.perform();
+        if let Some(s) = &mut self.scene {
+            s.turn(self.seconds);
+        }
         let stage = self.asked + started.elapsed();
-        let light = self.light();
+        let mut light = self.light();
+        if self.on_map() {
+            // A map is there to be read, by night and below the ground too.
+            light.sky_power = light
+                .sky_power
+                .max(if light.sun_power > 0.5 { 0.0 } else { 0.85 });
+        }
         let scene = self.scene.as_ref()?;
         let px = scene.px();
         if let Some(p) = self.follow.and_then(|f| scene.spot(f)) {
@@ -760,13 +1056,14 @@ impl Viewer {
             Zoom::Near(n) => (n, f64::from(px), None),
             Zoom::Far(tiles, by) => (by, 1.0 / f64::from(tiles), Some(tiles)),
         };
-        let size = Point::new(
-            self.window.0.div_ceil(zoom) as i32,
-            self.window.1.div_ceil(zoom) as i32,
-        );
+        let in_world =
+            |(w, h): (u32, u32)| Point::new(w.div_ceil(zoom) as i32, h.div_ceil(zoom) as i32);
+        let whole = in_world(self.window);
+        let (from, window) = self.part.unwrap_or(((0, 0), self.window));
+        let size = in_world(window);
         let corner = Point::new(
-            (self.centre.0 * per_tile).round() as i32 - size.x / 2,
-            (self.centre.1 * per_tile).round() as i32 - size.y / 2,
+            (self.centre.0 * per_tile).round() as i32 - whole.x / 2 + (from.0 / zoom) as i32,
+            (self.centre.1 * per_tile).round() as i32 - whole.y / 2 + (from.1 / zoom) as i32,
         );
         let end = Point::new(corner.x + size.x, corner.y + size.y);
         let lit = self.settings.lamps && light.lamps > 0.0;
@@ -794,6 +1091,7 @@ impl Viewer {
                 scene.lamps(a, b, 0.0, &mut self.lamps);
                 map.lamps(px, &mut self.lamps);
             }
+            scene.living(&self.content, tiles, corner, end, &mut self.dots);
             map
         } else {
             scene.sprites(corner, end, &mut self.sprites);
@@ -831,6 +1129,11 @@ impl Viewer {
                 seconds: self.seconds,
                 light,
                 sprites: &self.sprites,
+                soon: if far.is_none() {
+                    self.scene.as_ref().map_or(&[], Scene::soon)
+                } else {
+                    &[]
+                },
                 lamps: &self.lamps,
                 shades: shaded.then_some(&self.shades),
                 dots: &self.dots,
@@ -842,7 +1145,7 @@ impl Viewer {
                 overlay,
             },
             view,
-            self.window,
+            window,
         );
         Some(Took {
             cpu: started.elapsed(),

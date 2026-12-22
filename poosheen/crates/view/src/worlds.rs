@@ -1,7 +1,8 @@
 //! Generated worlds for the viewer.
 
+use crate::guide::Guide;
 use crate::looks::Looks;
-use crate::maker::{Maker, Say};
+use crate::maker::{Found, Maker, Say};
 use crate::scene::Art;
 use content::Content;
 use core_::World;
@@ -24,15 +25,19 @@ impl Worlds {
 }
 
 impl Maker for Worlds {
-    fn make(&self, seed: u64, say: Say) -> Option<World> {
+    fn make(&self, seed: u64, say: Say) -> Option<Found> {
         let made = world::make(
             seed,
             self.settings,
             &self.content,
             &Neighbours::default(),
-            &mut |word, _| say(word),
+            &mut |word, share| say(word, share),
         )?;
-        Some(made.world)
+        let guide = Guide::of(&made, &self.content);
+        Some(Found {
+            world: made.world,
+            guide,
+        })
     }
 
     fn art(&self, world: &Arc<World>, px: i32) -> Arc<dyn Art> {

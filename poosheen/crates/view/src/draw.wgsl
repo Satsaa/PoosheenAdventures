@@ -5,7 +5,8 @@ struct View {
     corner: vec2<i32>,
     size: vec2<i32>,
     seconds: f32,
-    pad: f32,
+    // Whether windows are lit.
+    evening: f32,
 };
 @group(0) @binding(0) var<uniform> view: View;
 @group(0) @binding(1) var atlas: texture_2d_array<f32>;
@@ -76,7 +77,14 @@ fn fs(in: Flat) -> Layers {
         discard;
     }
     let b = textureLoad(atlas, t, in.info.x + 1, 0);
-    let c = textureLoad(atlas, t, in.info.x + 2, 0);
+    var c = textureLoad(atlas, t, in.info.x + 2, 0);
+    // By day a lit pane is glass like any other, of the ramp named here.
+    let glass = u32(c.w * 255.0 + 0.5);
+    if glass != 0u && view.evening == 0.0 {
+        a.x = f32(glass - 1u) / 255.0;
+        a.y = 0.0;
+        c.z = 0.0;
+    }
     let flags = in.info.w >> 8u;
     let stands = (flags & 1) != 0;
     if in.swap != 0u {

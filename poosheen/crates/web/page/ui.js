@@ -1,11 +1,11 @@
-import init, { start, act, state } from "./view.js";
+import init, { start, act, state, places } from "./view.js";
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("world");
 
 const wish = (what, value = "") => act(what, String(value));
 
-for (const id of ["lamps", "shadows", "particles", "playing", "follow", "density", "back", "stop"]) {
+for (const id of ["lamps", "shadows", "particles", "playing", "follow", "density", "back", "stop", "map"]) {
   $(id).onclick = () => wish(id);
 }
 for (const b of document.querySelectorAll("[data-act]")) {
@@ -41,6 +41,86 @@ $("more").onclick = () => {
   way = 0;
 };
 
+$("places").onclick = () => {
+  const there = sheet.classList.contains("open");
+  open(!there);
+  if (!there) $("sorts").scrollIntoView({ block: "start" });
+};
+
+// Marks on the map, and the list of places by their sort. The last sort is every area there is.
+const icon = (name) => {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+  use.setAttribute("href", `#s-${name}`);
+  svg.append(use);
+  return svg;
+};
+let known = { marks: [], sorts: [], lands: [] };
+let made = -1;
+let sort = "dungeon";
+const go = (what, value) => {
+  wish(what, value);
+  if (innerWidth < 800) open(false);
+};
+function drawSigns(s) {
+  $("signs").hidden = !s.map;
+  if (!s.map) return;
+  const all = [...s.signs];
+  if (s.here) all.push([-1, ...s.here, ""]);
+  const to = $("signs");
+  while (to.children.length > all.length) to.lastChild.remove();
+  while (to.children.length < all.length) {
+    const b = document.createElement("button");
+    b.append(document.createElement("span"));
+    to.append(b);
+  }
+  all.forEach(([mark, x, y, side], i) => {
+    const b = to.children[i];
+    if (b.dataset.mark !== `${made} ${mark}`) {
+      b.dataset.mark = `${made} ${mark}`;
+      const [kind, name] = known.marks[mark] ?? ["here", "You were here"];
+      b.className = kind;
+      b.setAttribute("aria-label", name);
+      b.title = name;
+      b.replaceChildren(...(mark < 0 ? [] : [icon(kind)]), document.createElement("span"));
+      b.lastChild.textContent = name;
+      b.onclick = () => (mark < 0 ? wish("map") : go("visit", mark));
+    }
+    b.dataset.side = side;
+    b.style.translate = `${x / devicePixelRatio}px ${y / devicePixelRatio}px`;
+  });
+}
+function drawPlaces(s) {
+  list($("sorts"), [...known.sorts, "area"].map((n) => [n, n === sort]), ([name, on]) => {
+    const b = document.createElement("button");
+    b.className = `icon ${name}`;
+    b.setAttribute("role", "tab");
+    b.setAttribute("aria-selected", on);
+    b.setAttribute("aria-label", name);
+    b.title = name;
+    b.append(icon(name));
+    b.onclick = () => { sort = name; drawPlaces(s); };
+    return b;
+  });
+  const items = sort === "area"
+    ? s.areas.map((name, i) => [name, "", "area", i, i === s.area])
+    : known.marks.flatMap(([kind, name, about], i) => (kind === sort ? [[name, about, "visit", i, false]] : []));
+  list($("list"), items, ([name, about, what, i, here]) => {
+    const li = document.createElement("li");
+    const b = document.createElement("button");
+    b.textContent = name;
+    if (about) {
+      const more = document.createElement("small");
+      more.textContent = about;
+      b.append(more);
+    }
+    if (here) b.setAttribute("aria-current", "true");
+    b.onclick = () => go(what, i);
+    li.append(b);
+    return li;
+  });
+}
+
 const list = (to, items, make) => {
   const key = JSON.stringify(items);
   if (to.dataset.key === key) return;
@@ -72,24 +152,34 @@ function show() {
   $("date").textContent = s.date ?? "";
   if (document.activeElement !== $("seed")) $("seed").value = s.seed;
   $("making").hidden = s.progress === null;
-  if (s.progress) $("word").textContent = s.progress;
-  list($("events"), s.events, ([name, title, on]) => {
+  if (s.progress) {
+    $("word").textContent = s.progress;
+    $("share").value = s.share;
+  }
+  if (s.made !== made) {
+    made = s.made;
+    known = JSON.parse(places() || "null") ?? known;
+  }
+  press("map", s.map);
+  drawSigns(s);
+  $("lands").hidden = !s.map || known.lands.length < 2;
+  list($("lands"), known.lands.map(([i, name]) => [i, name, i === s.area]), ([i, name, on]) => {
+    const b = document.createElement("button");
+    b.textContent = name;
+    b.setAttribute("aria-pressed", on);
+    b.onclick = () => wish("land", i);
+    return b;
+  });
+  // What goes on comes first, as the row shows only a few at a time.
+  list($("events"), [...s.events].sort((a, b) => b[2] - a[2]), ([name, title, on]) => {
     const b = document.createElement("button");
     b.textContent = title;
     b.setAttribute("aria-pressed", on);
     b.onclick = () => wish("event", name);
     return b;
   });
-  list($("areas"), s.areas.map((name, i) => [name, i === s.area]), ([name, here], i) => {
-    const li = document.createElement("li");
-    const b = document.createElement("button");
-    b.textContent = name;
-    if (here) b.setAttribute("aria-current", "true");
-    b.onclick = () => wish("area", i);
-    li.append(b);
-    return li;
-  });
   if (sheet.classList.contains("open")) {
+    drawPlaces(s);
     $("numbers").textContent = `${s.card} · ${s.cpu.toFixed(1)} · ${s.things} things · ${s.lights} lights`;
   }
 }
@@ -101,6 +191,38 @@ const failed = (why) => {
 // A lost graphics card ends the program; the page must not just stand still then.
 addEventListener("error", () => failed("The picture stopped. Load the page again to go on."));
 
+// How workers are to be had: from their own files, or, in a frame that counts as nobody's, from a copy of them. Where
+// neither works there is no answer, and the page does everything by itself.
+async function workers() {
+  const files = ["worker.js", "bake.js"];
+  const own = (name) => new Worker(new URL(name, import.meta.url), { type: "module" });
+  const text = async (name) => (await fetch(new URL(name, import.meta.url))).text();
+  const copies = async () => {
+    const program = await text("view.js");
+    const urls = {};
+    for (const f of files) {
+      const code = (await text(f)).replace(/^import .*$/m, "");
+      urls[f] = URL.createObjectURL(new Blob([program, "\n", code], { type: "text/javascript" }));
+    }
+    return (name) => new Worker(urls[name], { type: "module" });
+  };
+  const works = (hire) => new Promise((done) => {
+    const w = hire(files[0]);
+    const end = (yes) => { w.terminate(); done(yes); };
+    w.onmessage = () => end(true);
+    w.onerror = (e) => { e.preventDefault(); end(false); };
+    setTimeout(end, 5000, false);
+  });
+  for (const way of [async () => own, copies]) {
+    try {
+      const hire = await way();
+      if (await works(hire)) return hire;
+    } catch {
+      // Not this way.
+    }
+  }
+}
+
 try {
   // Compiled once, for the page and its workers.
   // Not every server says that this is a program, which streaming insists on.
@@ -108,7 +230,7 @@ try {
   if (!file.ok) throw new Error(`the program did not load (${file.status})`);
   const program = await WebAssembly.compile(await file.arrayBuffer());
   await init({ module_or_path: program });
-  start(canvas, program);
+  start(canvas, program, await workers());
   canvas.focus();
   show();
 } catch (e) {
