@@ -323,7 +323,8 @@ fn stretches(g: &Ground, legs: &[Leg]) -> Vec<Stretch> {
         *degree.entry(*b).or_default() += 1;
     }
     let mut order: Vec<&Leg> = legs.iter().collect();
-    order.sort_by(|a, b| b.travel.total_cmp(&a.travel));
+    // What a narrow and a wide one share is as wide as the wide one.
+    order.sort_by(|a, b| (b.laid.cmp(&a.laid)).then(b.travel.total_cmp(&a.travel)));
     let mut out = Vec::new();
     for l in order {
         let mut now = Line::default();

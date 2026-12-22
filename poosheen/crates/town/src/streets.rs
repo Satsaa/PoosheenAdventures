@@ -188,7 +188,7 @@ impl Work<'_> {
     }
 
     /// Room for the largest building the place is never without, near its middle. Streets go around it.
-    fn keep(&self) -> Option<[i32; 4]> {
+    pub fn keep(&self) -> Option<[i32; 4]> {
         let sure = self.kind.has.iter().filter(|h| h.likely >= 1.0);
         let (w, h) = sure
             .map(|h| &self.content.uses[h.what])

@@ -54,7 +54,9 @@ fn made(r: &mut Rng, content: &Content, words: &[Tag], travel: f32) -> Option<Re
     let weights = of
         .iter()
         .map(|o| f64::from(o.1) * f64::from(u8::from(o.2 >= 0.75 * most)));
-    r.weighted(weights).map(|i| of[i].0)
+    let least = || of.iter().min_by(|a, b| a.2.total_cmp(&b.2)).map(|o| o.0);
+    // A road is there even where the country suits none.
+    r.weighted(weights).map(|i| of[i].0).or_else(least)
 }
 
 pub fn all(
