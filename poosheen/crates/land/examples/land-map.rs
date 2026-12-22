@@ -247,6 +247,25 @@ fn main() {
             land.patches.all.len(),
             land.patches.touches.len(),
         );
+        if get("lines").is_some() {
+            // Rivers through the window, corner by corner.
+            for (n, r) in land.rivers.iter().enumerate() {
+                let inside =
+                    |p: &&Point| (x..x + size.0).contains(&p.x) && (y..y + size.1).contains(&p.y);
+                let seen: Vec<String> = (r.line.iter().filter(inside))
+                    .map(|p| format!("{},{}", p.x - x, p.y - y))
+                    .collect();
+                if !seen.is_empty() {
+                    let wide = r.width.last();
+                    println!(
+                        "  river {n} {:?} to {:?}, {wide:?} wide: {}",
+                        r.from,
+                        r.to,
+                        seen.join(" ")
+                    );
+                }
+            }
+        }
         if get("stats").is_some() {
             stats(&land, &content);
         }

@@ -757,7 +757,7 @@ fn plans(
     let mut sources: Vec<(u32, usize, End, f32)> = Vec::new();
     let count = rng
         .nth(0)
-        .poisson(f64::from(s.w) * f64::from(s.h) * f64::from(s.rivers) / 400.0);
+        .poisson(f64::from(s.w) * f64::from(s.h) * f64::from(s.rivers) / 220.0);
     let give = |r: &mut Rng| 2.6 * libm::exp(0.55 * f64::from(s.river_variety) * r.normal()) as f32;
     for n in 0..count {
         let mut r = rng.nth(n as u64 + 1);
@@ -1645,6 +1645,23 @@ pub(crate) fn make(
         }
         may_foot.or(&foot);
     }
+    // At its lip a fall is as wide as its river: no rounding there.
+    let mut lips = Bits::new(open.w, g.relief.land.h);
+    for r in &rivers {
+        for f in &r.falls {
+            let far = i32::from(r.width[f.from as usize]) / 2 + 4;
+            for p in &r.line[f.from as usize..=f.to as usize] {
+                for y in p.y - far..=p.y + far {
+                    for x in p.x - far..=p.x + far {
+                        let q = Point::new(x, y);
+                        if open.level(q) == f.top && open.room[open.k(q)] <= 1 {
+                            lips.set(x, y);
+                        }
+                    }
+                }
+            }
+        }
+    }
     let mut best = (usize::MAX, wet.clone());
     for round in 0..8 {
         // Waters on two sides of a wall have nothing to do with each other. Levels one apart are told
@@ -1659,6 +1676,7 @@ pub(crate) fn make(
         }
         more.and(&open.free);
         more.minus(&coast);
+        more.minus(&lips);
         wet.or(&more);
         let mut bad = wet.sharp();
         bad.and(&open.free);
@@ -1676,20 +1694,32 @@ pub(crate) fn make(
         patch.and(&roomy);
         patch = patch.plus(&pen_points(3 + 2 * round));
         patch.and(&open.free);
+        patch.minus(&lips);
         wet.or(&patch);
         bad.minus(&roomy);
         let mut patch = bad.plus(&[(0, -1), (-1, 0), (1, 0), (0, 1)]);
         patch.and(&may_foot);
+        patch.minus(&lips);
         wet.or(&patch);
     }
     let wet = best.1;
+    // The sea may touch the foot of a wall, but on top of it only rivers and lakes count.
+    let above = {
+        let mut only = sea.clone();
+        only.minus(&inland);
+        let mut above = wet.clone();
+        above.minus(&only);
+        above
+    };
 
     let w = area.w as usize;
     par::chunks(&mut area.tiles, w, |y, row| {
         for (x, tile) in row.iter_mut().enumerate() {
             // Where land is narrow both its edges belong to the sea's corners. It stays land.
             let bits = wet.tile(x as i32, y as i32) & !sea.tile(x as i32, y as i32);
+            let high = above.tile(x as i32, y as i32);
             for (k, c) in tile.cells.iter_mut().enumerate() {
+                let bits = if c.level > 0 { high } else { bits };
                 if bits >> k & 1 == 1 && c.form == Form::Floor {
                     c.form = Form::Liquid { depth: 1 };
                 }

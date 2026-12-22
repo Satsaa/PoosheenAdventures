@@ -324,4 +324,25 @@ fn streams(area: &mut Area, water: &Water, clear: u16) {
             }
         }
     }
+    // Two rivers can reach one bay from two sides. Where their currents meet, the water is still.
+    let mut still = Vec::new();
+    for r in &water.rivers {
+        let mouth = r.line.len().saturating_sub(40);
+        for p in &r.line[mouth..] {
+            let far = i32::from(r.width[r.line.len() - 1]) / 2 + 2;
+            for y in p.y - far..p.y + far {
+                for x in p.x - far..p.x + far {
+                    let q = Point::new(x, y);
+                    if let Some(f) = area.flow_at(q)
+                        && area.flow_at(q.step(f)) == Some(f.opposite())
+                    {
+                        still.extend([area.index(q), area.index(q.step(f))]);
+                    }
+                }
+            }
+        }
+    }
+    for k in still {
+        area.flow[k] = None;
+    }
 }
