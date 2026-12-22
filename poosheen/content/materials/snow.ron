@@ -1,5 +1,5 @@
 (
-    name: "Snow", ramp: "snow", tags: ["cold", "soft"], covers: 80, ragged: 0.2,
+    name: "Snow", ramp: "snowfield", tags: ["cold", "soft"], covers: 80, ragged: 0.2,
     ground: (layers: [
         (pattern: Flat, shade: 1),
         (pattern: Mottle(size: 1.5), cover: 0.35, shade: -1),
