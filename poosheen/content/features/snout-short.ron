@@ -1,6 +1,6 @@
 (
     slot: "muzzle",
-    fit: (weight: 1.4, suits: [("furry", 2), ("fanged", 0.6)], only: ["warmblood"]),
+    fit: (weight: 1.4, suits: [("furry", 2), ("fanged", 0.6)], only: ["warmblood"], never: ["foe"]),
     sketch: (
         dials: [("snout", (0.75, 1.15))],
         parts: [(skin: "main", bone: "@", shape: Egg(("hx * 0.46 * snout", 0.12, "hz * 0.36 * snout")), at: (0, "hy * 0.76", "-hz * 0.28"), join: Soft(0.05))],

@@ -1,0 +1,75 @@
+// Armor that goes on without anybody in it. The pieces do not touch.
+(
+    nouns: ["Revenant", "Empty Mail", "Husk-knight", "Vacant"],
+    fit: (weight: 1, only: ["foe"], suits: [("ruin", 5), ("dungeon", 5), ("night", 2), ("open", 0.4), ("forest", 0.4)], never: ["water", "beach"]),
+    words: ["handed", "mineral", "legged", "upright", "hollow", "small-mouth"],
+    ways: [("guard", 2), ("brute", 1), ("archer", 0.3)],
+    gaits: [("amble", 1), ("stomp", 0.6)],
+    size: (1.0, 1.12),
+    weight: 3,
+    sketch: (
+        dials: [("bulk", (0, 1)), ("tall", (0, 1)), ("head", (0, 1)), ("arms", (0, 1)), ("lop", (-1, 1)), ("crest", (0, 1))],
+        lets: [
+            ("legs", 0.30),
+            ("bw", "0.215 + 0.06 * bulk"),
+            ("bd", "0.165 + 0.04 * bulk"),
+            ("bh", "0.215 + 0.06 * tall"),
+            ("hw", "0.150 + 0.03 * head"),
+            ("hd", "0.155 + 0.02 * head"),
+            ("hh", "0.180 + 0.03 * head"),
+            ("bz", "legs + 0.06 + bh"),
+            ("al", "0.26 + 0.07 * arms"),
+        ],
+        skins: [
+            ("plate", (like: "metal", shine: 0.55, polish: 0.55, any: ["slate", "basalt", "masonry", "crow", "iron"])),
+            ("edge", (like: "trim", shine: 0.6, polish: 0.5, any: ["rust", "bark", "iron"])),
+            ("ghost", (like: "glare", glow: 1.0, bare: true)),
+        ],
+        bones: [
+            (name: "foot", both: true, at: ("bw * 0.56", 0.06, 0.05), phase: "0.5 * (side < 0)"),
+            (name: "body", at: (0, 0, "bz")),
+            (name: "core", role: "core", parent: "body", at: (0, 0, "-bh * 0.10")),
+            (name: "head", parent: "body", at: ("0.03 * lop", 0.05, "bh * 0.95 + hh * 0.95"), turn: (0, "-8 * lop", 0), cheat: 35),
+            (name: "arm", parent: "body", both: true, at: ("bw * 1.22", 0.02, "bh * 0.62")),
+            (name: "hand", parent: "arm", at: (0.05, 0.11, "-al")),
+        ],
+        parts: [
+            // Boots.
+            (bone: "foot", skin: "plate", shape: Limb(to: (0, -0.02, 0.17), from_r: 0.066, to_r: 0.088)),
+            (bone: "foot", skin: "plate", shape: Limb(to: (0.01, 0.12, -0.01), from_r: 0.062, to_r: 0.030), join: Soft(0.02)),
+            // What is in it.
+            (bone: "core", skin: "ghost", shape: Limb(to: (0, 0.02, "bh * 1.55"), from_r: "bw * 0.46", to_r: 0.05), at: (0, 0, "-bh * 0.72")),
+            (bone: "arm", skin: "ghost", shape: Limb(to: (0.03, 0.06, "-al * 0.62"), from_r: 0.030, to_r: 0.020), at: (0.01, 0.02, -0.04)),
+            // Skirt, cuirass, shoulders.
+            (bone: "body", skin: "plate", times: 5, shape: Limb(to: ("0.05 * (i - 3)", 0.03, -0.12), from_r: 0.062, to_r: 0.030), at: ("bw * 0.36 * (i - 3)", "bd * (0.62 - 0.10 * (i - 3) * (i - 3))", "-bh * 0.98")),
+            (bone: "body", skin: "plate", shape: Egg(("bw", "bd", "bh * 0.74")), at: (0, 0, "bh * 0.22")),
+            (bone: "body", skin: "edge", shape: Ring(r: "bw * 0.56", tube: 0.026), at: (0, 0.02, "bh * 0.86")),
+            (bone: "arm", skin: "plate", shape: Egg(("0.105 * (1 + 0.45 * lop * side)", 0.105, "0.095 * (1 + 0.45 * lop * side)"))),
+            (bone: "arm", skin: "edge", times: 2, shape: Limb(to: ("0.07 + 0.03 * i", -0.02, "0.12 - 0.05 * i"), from_r: 0.036, to_r: 0.005), at: ("0.03 * i", 0, "0.07 - 0.02 * i"), when: "lop * side > -0.2"),
+            (bone: "hand", skin: "plate", shape: Limb(to: (-0.01, -0.03, 0.10), from_r: 0.064, to_r: 0.080)),
+            (bone: "hand", skin: "plate", times: 3, shape: Limb(to: ("0.02 * (i - 2)", 0.04, -0.07), from_r: 0.026, to_r: 0.008), at: ("0.036 * (i - 2)", 0.02, -0.03)),
+            // The helmet, with something on top.
+            (bone: "head", skin: "plate", shape: Egg(("hw", "hd", "hh"))),
+            (bone: "head", skin: "plate", shape: Limb(to: (0, "hd * 0.42", "-hh * 0.62"), from_r: "hw * 0.62", to_r: "hw * 0.20"), at: (0, "hd * 0.52", "-hh * 0.12"), join: Soft(0.03)),
+            (bone: "head", when: "crest > 0.5", skin: "edge", times: 5, shape: Limb(to: (0, -0.08, 0.13), from_r: 0.040, to_r: 0.008), at: (0, "hd * (0.75 - 0.35 * i)", "hh * (1.06 - 0.09 * (i - 2) * (i - 2))"), join: Soft(0.02)),
+        ],
+        marks: [
+            (bone: "body", skin: "eye", shape: Limb(to: ("bw * 0.34", 0, "-bh * 0.52"), from_r: 0.020, to_r: 0.006), at: ("bw * 0.18", "bd", "bh * 0.62")),
+            (bone: "body", skin: "ghost", shape: Limb(to: ("bw * 0.20", 0, "-bh * 0.32"), from_r: 0.010, to_r: 0.004), at: ("bw * 0.22", "bd", "bh * 0.54")),
+            (bone: "body", skin: "edge", shape: Box((0.014, 0.3, "bh * 0.7"), 0), at: (0, "bd", "bh * 0.2")),
+        ],
+        sockets: [
+            (name: "garb", bone: "body", takes: ["sash", "bane"], dims: ("bw", "bd", "bh"), chance: 0.4),
+            (name: "eyes", bone: "head", takes: ["visor"], dims: ("hw", "hd", "hh")),
+            (name: "horns", bone: "head", takes: ["horns"], dims: ("hw", "hd", "hh"), chance: "0.7 * (crest < 0.5)"),
+            (name: "shield", bone: "hand", side: Left, takes: ["shield"], chance: 0.08),
+            (name: "weapon", bone: "hand", side: Right, takes: ["weapon"], size: 1.25),
+            (name: "bane", bone: "body", takes: ["bane"], dims: ("bw", "bd", "bh"), chance: "(rank > 0) * 0.45"),
+            // For great ones.
+            (name: "regalia", bone: "body", takes: ["regalia"], dims: ("bw", "bd", "bh"), chance: "rank > 1"),
+            (name: "weakspot", bone: "body", at: (0, "bd * 0.98", "bh * 0.12"), turn: (-82, 0, 0), takes: ["weakspot"], dims: ("bw", "bd", "bh"), chance: 0),
+            (name: "plating", bone: "body", takes: ["plating"], dims: ("bw", "bd", "bh"), chance: 0),
+            (name: "shroud", bone: "body", at: (0, 0, "-(bz)"), takes: ["shroud"], dims: ("bw * 1.4 + 0.12", "bd * 1.4 + 0.12", "bz + bh + hh * 1.8"), chance: 0),
+        ],
+    ),
+)

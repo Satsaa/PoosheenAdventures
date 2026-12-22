@@ -1,7 +1,7 @@
 (
     names: ["Shadow", "Midnight"],
     fit: (only: ["dark", "night", "dungeon"], never: ["folk", "water"]),
-    ramps: [("main", ["crow"]), ("dark", ["indigo-glow"]), ("pale", ["midnight"]), ("accent", ["indigo-glow"]), ("iris", ["petal-red"]), ("horn", ["slate"])],
+    ramps: [("main", ["crow"]), ("glare", ["petal-red"]), ("dark", ["indigo-glow"]), ("pale", ["midnight"]), ("accent", ["indigo-glow"]), ("iris", ["petal-red"]), ("horn", ["slate"])],
     skins: [("dark", (glow: 0.6)), ("accent", (glow: 0.6))],
     speed: 1.15,
     threat: 0.15,

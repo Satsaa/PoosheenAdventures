@@ -1,0 +1,6 @@
+// Bloodless, as if the light had never reached it.
+(
+    names: ["Pallid", "Gaunt", "Bloodless"],
+    fit: (weight: 0.8, needs: ["foe"], suits: [("cave", 2.5), ("dungeon", 2), ("cold", 1.5), ("jawed", 1.3)], never: ["mineral", "ghostly", "plantlike", "chitin", "jelly"]),
+    ramps: [("main", ["wilt-violet", "pale_stone"]), ("pale", ["ash-white"]), ("dark", ["midnight"]), ("accent", ["maw"]), ("horn", ["basalt"]), ("cloth", ["maw", "soot"]), ("cloth2", ["soot"]), ("iris", ["petal-red"]), ("glare", ["petal-red"])],
+)

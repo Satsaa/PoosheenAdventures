@@ -1,0 +1,14 @@
+// It wears what is left of somebody.
+(
+    slot: "bane",
+    fit: (weight: 1.1, suits: [("handed", 2.5), ("ghostly", 2.5), ("night", 1.6), ("quadruped", 0.7)], never: ["jelly", "water", "mineral", "chitin", "shelled", "fire"]),
+    words: ["ragged", "dressed"],
+    names: ["Ragged"],
+    sketch: (
+        bones: [(name: "rag{i}", role: "dangle", times: 6, at: ("hx * 1.02 * cos(i * 60 + 15)", "hy * 1.02 * sin(i * 60 + 15)", "hz * 0.42"))],
+        parts: [
+            (bone: "@", skin: "cloth", shape: Egg(("hx * 1.06", "hy * 1.06", "hz * 0.40")), at: ("hx * 0.05", 0, "hz * 0.50"), turn: (0, 9, 0)),
+            (bone: "rag{i}", times: 6, skin: "cloth", shape: Limb(to: ("0.05 * cos(i * 60 + 15)", "0.05 * sin(i * 60 + 15)", "-hz * (0.62 + 0.34 * (i % 3))"), from_r: "hx * 0.30", to_r: 0.010), join: Soft(0.03)),
+        ],
+    ),
+)

@@ -1,0 +1,16 @@
+// Long slow steps. The body sinks into each, and the arms are dragged after it.
+(
+    moves: Walks,
+    seconds: "0.78 + legs * 0.5",
+    frames: 10,
+    stride: "0.30 + legs * 1.1",
+    stands: 0.6,
+    lift: 0.12,
+    tracks: [
+        (role: "body", of: Move, waves: [(amount: (0.035, 0, 0), phase: -0.02), (amount: (0, 0, 0.045), turns: 2, phase: 0.1)]),
+        (role: "body", of: Turn, waves: [(amount: (4, 0, 0), turns: 2, phase: 0.2), (amount: (0, 5, 6))]),
+        (role: "head", of: Turn, waves: [(amount: (0, -6, 0), phase: -0.1)]),
+        (role: "arm", of: Turn, waves: [(amount: (20, 0, 0), phase: "0.5 * (side > 0) - 0.08")]),
+        (role: "elbow", of: Turn, waves: [(amount: (14, 0, 0), phase: "0.5 * (side > 0) - 0.2")]),
+    ],
+)

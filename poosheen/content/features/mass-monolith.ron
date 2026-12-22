@@ -1,0 +1,21 @@
+// A standing stone that would not stand any longer.
+(
+    slot: "mass",
+    fit: (weight: 1.2, suits: [("open", 2), ("ruin", 2), ("high", 1.6)], never: ["wooden"]),
+    words: ["cracked"],
+    names: ["Standing"],
+    sketch: (
+        skins: [("glow", (like: "glare", glow: 1.0))],
+        parts: [
+            (bone: "@", skin: "main", shape: Box(("hx * 0.80", "hy * 0.92", "hz * 1.05"), 0.035), at: (0, 0, "-hz * 0.02"), turn: (-4, 5, 0)),
+            (bone: "@", skin: "main", shape: Box(("hx * 0.50", "hy * 0.80", "hz * 0.55"), 0.030), at: ("-hx * 0.34", "-hy * 0.2", "hz * 1.05"), turn: (0, -11, 0)),
+            (bone: "@", skin: "main", shape: Box(("hx * 0.26", "hy * 0.7", "hz * 0.40"), 0.025), at: ("hx * 0.52", "-hy * 0.25", "hz * 0.92"), turn: (0, 16, 0)),
+        ],
+        marks: [
+            (bone: "@", skin: "glow", shape: Limb(to: ("-hx * 0.30", 0, "-hz * 0.50"), from_r: 0.010, to_r: 0.020), at: ("hx * 0.52", "hy", "hz * 0.86")),
+            (bone: "@", skin: "glow", shape: Limb(to: ("hx * 0.34", 0, "-hz * 0.46"), from_r: 0.020, to_r: 0.014), at: ("hx * 0.22", "hy", "hz * 0.36")),
+            (bone: "@", skin: "glow", shape: Limb(to: ("-hx * 0.62", 0, "-hz * 0.14"), from_r: 0.018, to_r: 0.006), at: ("hx * 0.22", "hy", "hz * 0.36")),
+            (bone: "@", skin: "glow", shape: Limb(to: ("-hx * 0.20", 0, "-hz * 0.56"), from_r: 0.014, to_r: 0.004), at: ("hx * 0.56", "hy", "-hz * 0.10")),
+        ],
+    ),
+)

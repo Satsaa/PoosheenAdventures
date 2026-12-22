@@ -1,0 +1,18 @@
+// They come out of its back, and look for something to hold.
+(
+    slot: "bane",
+    fit: (weight: 0.9, suits: [("night", 2), ("dungeon", 1.6), ("tentacled", 0.2), ("jelly", 1.6), ("lurker", 2.5), ("summoner", 2), ("boss", 1.8)], never: ["mineral", "fire", "plantlike"]),
+    words: ["grabber"],
+    names: ["Tendrilled"],
+    sketch: (
+        bones: [
+            (name: "limb{i}", role: "limb", times: 5, at: ("hx * 0.20 * (i - 3)", "-hy * 0.45", "hz * 0.62")),
+            (name: "curl{i}", role: "curl", times: 5, parent: "limb{i}", at: ("0.09 * (i - 3)", "-0.03", "0.20 + 0.05 * (i % 2)")),
+        ],
+        parts: [
+            (bone: "limb{i}", times: 5, skin: "dark", shape: Limb(to: ("0.09 * (i - 3)", "-0.03", "0.20 + 0.05 * (i % 2)"), from_r: 0.050, to_r: 0.034)),
+            (bone: "curl{i}", times: 5, skin: "dark", shape: Limb(to: ("0.13 * (i - 3) + 0.04 * (1 - 2 * (i % 2))", 0.03, "0.07 - 0.03 * abs(i - 3)"), from_r: 0.034, to_r: 0.014), join: Soft(0.01)),
+            (bone: "curl{i}", times: 5, skin: "glare", shape: Ball(0.022), at: ("0.13 * (i - 3) + 0.04 * (1 - 2 * (i % 2))", 0.03, "0.07 - 0.03 * abs(i - 3)")),
+        ],
+    ),
+)

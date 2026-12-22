@@ -1,0 +1,5 @@
+// It takes the light in, and gives none back.
+(
+    fit: (weight: 12, needs: ["foe", "ghostly"]),
+    skins: [("main", (glow: 0.10)), ("dark", (glow: 0.05)), ("pale", (glow: 0.30))],
+)

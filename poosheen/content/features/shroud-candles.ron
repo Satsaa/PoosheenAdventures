@@ -7,7 +7,7 @@
     sketch: (
         skins: [("wax", (ramp: "cream", glow: 0.25)), ("dish", (ramp: "brass", shine: 0.8, polish: 0.6))],
         bones: [
-            (name: "candle{i}", role: "orbit", times: 9, at: ("hx * 1.16 * cos(i * 40 + 10)", "hy * 1.16 * sin(i * 40 + 10)", "hz * (0.18 + 0.12 * (i % 3) * (1 - 0.7 * sin(i * 40 + 10)) - 0.10 * sin(i * 40 + 10))")),
+            (name: "candle{i}", role: "orbit", times: 9, at: ("hx * 1.16 * cos(i * 40 + 10)", "hy * 1.16 * sin(i * 40 + 10)", "hz * (0.14 + 0.10 * (i % 3) * (1 - 0.7 * sin(i * 40 + 10)) - 0.15 * sin(i * 40 + 10))")),
             (name: "wick{i}", role: "flame", times: 9, parent: "candle{i}", at: (0, 0, "0.15 + 0.04 * (i % 2)")),
         ],
         parts: [

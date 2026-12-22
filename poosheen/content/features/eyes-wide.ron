@@ -1,7 +1,7 @@
 // White all around the pupil: not quite right in the head.
 (
     slot: "eyes",
-    fit: (weight: 1, suits: [("swarmer", 3), ("fierce", 0.7), ("brute", 1.5), ("gentle", 0.8)], never: ["folk", "ghostly"]),
+    fit: (weight: 1, suits: [("swarmer", 3), ("fierce", 0.7), ("brute", 1.5), ("gentle", 0.8)], never: ["foe", "folk", "ghostly"]),
     words: ["goggling"],
     sketch: (
         dials: [("eyes", (0.9, 1.3))],

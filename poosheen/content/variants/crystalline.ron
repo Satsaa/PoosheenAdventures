@@ -2,7 +2,7 @@
     names: ["Crystalline", "Brittle"],
     fit: (needs: ["jelly"], only: ["cave", "rocky", "high"], never: ["fire"]),
     words: ["crystalline"],
-    ramps: [("main", ["petal-violet"]), ("dark", ["indigo-glow"]), ("pale", ["glass"]), ("accent", ["glass"]), ("crystal", ["glass"])],
+    ramps: [("main", ["violet"]), ("glare", ["glass"]), ("dark", ["indigo-glow"]), ("pale", ["glass"]), ("accent", ["glass"]), ("crystal", ["glass"])],
     skins: [("main", (glow: 0.25, shine: 1.0, polish: 0.9))],
     wears: [("growth", ["growth-crystal"])],
     speed: 0.85,

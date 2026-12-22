@@ -1,0 +1,7 @@
+// Black crust, and a fire that will not go out under it.
+(
+    names: ["Scorched", "Ember", "Smouldering"],
+    fit: (weight: 9, needs: ["foe"], only: ["fire"], never: ["cold", "water", "ghostly"]),
+    words: ["fiery"],
+    ramps: [("main", ["magma-rock", "crust", "basalt"]), ("pale", ["crust"]), ("dark", ["soot"]), ("accent", ["rust"]), ("horn", ["basalt"]), ("cloth", ["wilt-red"]), ("cloth2", ["soot"]), ("iris", ["lava"]), ("glare", ["lava"])],
+)

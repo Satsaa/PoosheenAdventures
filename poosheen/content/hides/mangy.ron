@@ -1,0 +1,6 @@
+// Fur that has not been looked after.
+(
+    fit: (weight: 5, needs: ["foe"], only: ["warmblood"], suits: [("cold", 1.6), ("forest", 1.5), ("quadruped", 2)]),
+    words: ["furry"],
+    skins: [("main", (grain: Fur(0.055))), ("dark", (grain: Fur(0.05)))],
+)

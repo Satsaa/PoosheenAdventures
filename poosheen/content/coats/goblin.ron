@@ -1,5 +1,5 @@
 (
     names: ["Green", "Mire", "Fen"],
-    fit: (weight: 1, suits: [("handed", 2.5), ("bog", 2), ("wet", 1.5), ("cold", 0.3)], never: ["ghostly"]),
+    fit: (weight: 1, suits: [("handed", 2.5), ("bog", 2), ("wet", 1.5), ("cold", 0.3)], never: ["foe", "ghostly"]),
     ramps: [("main", ["goblin", "swamp"]), ("pale", ["toad-pale"]), ("dark", ["needle"]), ("accent", ["petal-red", "petal-violet"])],
 )

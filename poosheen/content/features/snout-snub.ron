@@ -1,7 +1,7 @@
 // A pink disk with two holes.
 (
     slot: "muzzle",
-    fit: (weight: 0),
+    fit: (weight: 0, never: ["foe"]),
     sketch: (
         parts: [(bone: "@", skin: "main", shape: Drum(r: "hx * 0.34", half: 0.05, round: 0.03), at: (0, "hy * 0.96", "-hz * 0.18"), turn: (86, 0, 0))],
         marks: [

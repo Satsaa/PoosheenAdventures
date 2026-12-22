@@ -1,0 +1,15 @@
+// They come down past its eyes, and forward.
+(
+    slot: "horns",
+    fit: (weight: 1.2, needs: ["foe"], suits: [("charger", 3), ("quadruped", 2), ("coldblood", 1.4)], never: ["armored-head", "jelly", "airborne"]),
+    words: ["horned"],
+    names: ["Hook-horned"],
+    sketch: (
+        dials: [("horns", (0.8, 1.3))],
+        parts: [
+            (skin: "horn", shape: Limb(to: ("0.17 * horns", -0.03, "0.06 * horns"), from_r: "0.072 * horns", to_r: "0.060 * horns"), at: ("hx * 0.60", -0.03, "hz * 0.62"), mirror: true),
+            (skin: "horn", shape: Limb(to: ("0.05 * horns", "0.07 * horns", "-0.17 * horns"), from_r: "0.060 * horns", to_r: "0.036 * horns"), at: ("hx * 0.60 + 0.17 * horns", -0.06, "hz * 0.62 + 0.06 * horns"), mirror: true, join: Soft(0.03)),
+            (skin: "horn", shape: Limb(to: ("-0.06 * horns", "0.14 * horns", "-0.05 * horns"), from_r: "0.036 * horns", to_r: 0.006), at: ("hx * 0.60 + 0.22 * horns", "0.07 * horns - 0.06", "hz * 0.62 - 0.11 * horns"), mirror: true, join: Soft(0.02)),
+        ],
+    ),
+)

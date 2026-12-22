@@ -1,0 +1,17 @@
+// What hangs on it comes after it; what floats about it does as it likes.
+(
+    clips: ["idle", "walk", "alert", "stunned", "hurt", "sleep"],
+    layer: true,
+    tracks: [
+        (role: "dangle", of: Turn, waves: [(amount: (7, 9, 0), phase: "i * 0.17 + 0.1")]),
+        (role: "grasp", of: Turn, waves: [(amount: (0, 16, 14), turns: 2, phase: 0.2)]),
+        (role: "lump", of: Swell, waves: [(amount: (0.05, 0.04, 0.06), turns: 2, phase: 0.3)]),
+        (role: "loose", of: Move, waves: [(amount: (0, 0, 0.022), phase: "i * 0.23"), (amount: (0.012, 0, 0), phase: "i * 0.41")]),
+        (role: "loose", of: Turn, waves: [(amount: (0, 3, 0), phase: "i * 0.29")]),
+        (role: "core", of: Swell, waves: [(amount: (0.07, 0.07, 0.07), turns: 2)]),
+        (role: "halo", of: Turn, waves: [(amount: (0, 7, 0))]),
+        (role: "halo", of: Move, waves: [(amount: (0, 0, 0.025), phase: 0.25)]),
+        (role: "sail", of: Turn, waves: [(amount: (0, 15, 5))]),
+        (role: "crest", of: Turn, waves: [(amount: (4, 2, 0), phase: "i * 0.3 + 0.1")]),
+    ],
+)

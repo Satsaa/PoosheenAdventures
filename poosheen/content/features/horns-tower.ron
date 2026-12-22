@@ -1,0 +1,14 @@
+// Straight up, and higher than doors.
+(
+    slot: "horns",
+    fit: (weight: 1.2, needs: ["foe"], suits: [("boss", 2), ("miniboss", 2), ("handed", 1.5), ("ghostly", 1.6), ("night", 1.6)], never: ["armored-head", "jelly", "finned"]),
+    words: ["horned"],
+    names: ["High-horned"],
+    sketch: (
+        dials: [("horns", (0.8, 1.35))],
+        parts: [
+            (skin: "horn", shape: Limb(to: ("0.08 * horns", -0.03, "0.17 * horns"), from_r: "0.058 * horns", to_r: "0.044 * horns"), at: ("hx * 0.42", -0.02, "hz * 0.72"), mirror: true),
+            (skin: "horn", shape: Limb(to: ("-0.05 * horns", -0.02, "0.26 * horns"), from_r: "0.044 * horns", to_r: 0.006), at: ("hx * 0.42 + 0.08 * horns", -0.05, "hz * 0.72 + 0.17 * horns"), mirror: true, join: Soft(0.02)),
+        ],
+    ),
+)

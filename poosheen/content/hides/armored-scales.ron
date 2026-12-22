@@ -1,0 +1,6 @@
+// Each scale has an edge.
+(
+    fit: (weight: 3, needs: ["foe"], only: ["coldblood"]),
+    words: ["scaly"],
+    skins: [("main", (shine: 0.35, polish: 0.5, grain: Scales(0.12))), ("pale", (shine: 0.2, grain: Scales(0.09)))],
+)

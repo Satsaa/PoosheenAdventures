@@ -2,7 +2,7 @@
     names: ["Magma", "Burning"],
     fit: (only: ["hot", "fire", "rocky"], never: ["water", "wet", "cold", "folk", "jelly"]),
     words: ["fire"],
-    ramps: [("main", ["magma-rock"]), ("dark", ["ember"]), ("pale", ["ember"]), ("accent", ["flame"]), ("iris", ["flame"])],
+    ramps: [("main", ["magma-rock"]), ("glare", ["flame"]), ("dark", ["ember"]), ("pale", ["ember"]), ("accent", ["flame"]), ("iris", ["flame"])],
     skins: [("dark", (glow: 0.9)), ("pale", (glow: 0.75)), ("accent", (glow: 0.9))],
     wears: [("back", ["flames-back"])],
     threat: 0.2,

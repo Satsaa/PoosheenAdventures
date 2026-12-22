@@ -1,0 +1,6 @@
+// Hardly paler than the night it walks in.
+(
+    names: ["Restless", "Hollow", "Forgotten"],
+    fit: (weight: 14, needs: ["foe", "ghostly"]),
+    ramps: [("main", ["star_moss", "midnight", "deep_water", "wilt-violet", "brick_green", "basalt"]), ("pale", ["ash-white"]), ("dark", ["soot"]), ("accent", ["slate"]), ("horn", ["mushroom"]), ("cloth", ["midnight", "plum", "needle"]), ("cloth2", ["soot"]), ("iris", ["mint"]), ("glare", ["mint", "petal-violet", "ice", "petal-red", "toxic"])],
+)

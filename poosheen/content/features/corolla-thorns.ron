@@ -1,0 +1,15 @@
+// What were petals have dried into hooks.
+(
+    slot: "corolla",
+    fit: (weight: 3, needs: ["foe"]),
+    names: ["Hooked"],
+    sketch: (
+        dials: [("many", (6.6, 10.4)), ("spikes", (0.85, 1.25))],
+        lets: [("many", "round(many)")],
+        bones: [(name: "petal{i}", role: "petal", times: "many", at: (0, -0.03, 0), turn: (0, "i * 360 / many + 180 / many", 0))],
+        parts: [
+            (bone: "petal{i}", times: "many", skin: "accent", shape: Limb(to: (0.02, 0.02, "hz * (0.62 + 0.30 * (i % 2)) * spikes"), from_r: "hx * 0.30", to_r: 0.034), at: (0, 0, "hz * 0.70")),
+            (bone: "petal{i}", times: "many", skin: "accent", shape: Limb(to: (0.02, 0.10, "0.045"), from_r: 0.034, to_r: 0.005), at: (0.02, 0.02, "hz * 0.70 + hz * (0.62 + 0.30 * (i % 2)) * spikes"), join: Soft(0.01)),
+        ],
+    ),
+)

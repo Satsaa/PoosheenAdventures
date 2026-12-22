@@ -1,0 +1,19 @@
+// Everyone who came before you.
+(
+    slot: "regalia",
+    fit: (weight: 0.9, suits: [("fierce", 2), ("dry", 2), ("cave", 2), ("brute", 2.5), ("long-body", 1.5)], never: ["ghostly", "jelly", "small-legs", "airborne", "water"]),
+    words: ["trophied"],
+    names: ["Skull-hung"],
+    sketch: (
+        skins: [("skull", (ramp: "bone"))],
+        bones: [(name: "skull{i}", role: "dangle", times: 5, at: ("hx * 1.02 * cos(i * 36 - 18)", "hy * 1.02 * sin(i * 36 - 18)", "hz * (0.56 - 0.26 * sin(i * 36 - 18))"))],
+        parts: [
+            (bone: "@", skin: "wood", shape: Ring(r: "hx * 1.0", tube: 0.020), at: (0, 0, "hz * 0.48"), turn: (-12, 0, 0)),
+            (bone: "skull{i}", times: 5, skin: "skull", shape: Egg((0.066, 0.060, 0.062)), at: (0, 0.03, -0.05)),
+            (bone: "skull{i}", times: 5, skin: "skull", shape: Box((0.036, 0.040, 0.030), 0.012), at: (0, 0.045, -0.11), join: Soft(0.01)),
+        ],
+        marks: [
+            (bone: "skull{i}", times: 5, skin: "eye", shape: Ball(0.021), at: (0.027, 0.085, -0.055), mirror: true),
+        ],
+    ),
+)

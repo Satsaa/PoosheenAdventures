@@ -42,8 +42,10 @@
             (name: "muzzle", bone: "head", takes: ["mandibles"], dims: ("hw", "hd", "hh")),
             (name: "eyes", bone: "head", takes: ["eyes"], dims: ("hw", "hd", "hh")),
             (name: "horns", bone: "head", takes: ["horns", "feelers"], dims: ("hw", "hd", "hh"), chance: 0.7),
+            (name: "bane", bone: "abdomen", takes: ["bane"], dims: ("aw", "al", "ah"), chance: "(rank > 0) * 0.35"),
             // For great ones.
-            (name: "weakspot", bone: "abdomen", at: (0, "al * 0.05", "ah * 0.95"), turn: (-10, 0, 0), takes: ["weakspot"], dims: ("aw", "al", "ah"), chance: 0),
+            (name: "regalia", bone: "abdomen", takes: ["regalia"], dims: ("aw", "al", "ah"), chance: "rank > 1"),
+            (name: "weakspot", bone: "abdomen", at: (0, "al * 0.05", "ah * 0.95"), turn: (-10, 0, 0), size: 1.4, takes: ["weakspot"], dims: ("aw", "al", "ah"), chance: 0),
             (name: "plating", bone: "abdomen", takes: ["plating"], dims: ("aw", "al", "ah"), chance: 0),
             (name: "shroud", bone: "abdomen", at: (0, 0, "-(bz + ah * 0.4)"), takes: ["shroud"], dims: ("aw * 1.3 + 0.10", "al * 1.25 + 0.10", "bz + ah"), chance: 0),
         ],

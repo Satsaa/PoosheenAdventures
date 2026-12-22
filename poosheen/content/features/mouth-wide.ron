@@ -1,7 +1,7 @@
 // A line from one side to the other, and a pale chin. Something long lives behind it.
 (
     slot: "muzzle",
-    fit: (weight: 1, only: ["coldblood", "jelly"], suits: [("spitter", 3), ("gentle", 2.5), ("hider", 2.5), ("fanged", 0.4), ("tentacled", 0.3)]),
+    fit: (weight: 1, only: ["coldblood", "jelly"], suits: [("spitter", 3), ("gentle", 2.5), ("hider", 2.5), ("fanged", 0.4), ("tentacled", 0.3)], never: ["foe"]),
     sketch: (
         lets: [("z", "-hz * 0.28"), ("y", "on(0, z, hx, hy, hz) - 0.02")],
         marks: [

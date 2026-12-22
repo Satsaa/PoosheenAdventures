@@ -1,6 +1,6 @@
 (
     slot: "muzzle",
-    fit: (weight: 1.1, only: ["warmblood"], suits: [("charger", 3), ("burrower", 3), ("quadruped", 1.6), ("ambusher", 0.2)], never: ["folk", "airborne"]),
+    fit: (weight: 1.1, only: ["warmblood"], suits: [("charger", 3), ("burrower", 3), ("quadruped", 1.6), ("ambusher", 0.2)], never: ["foe", "folk", "airborne"]),
     names: ["Rooting"],
     sketch: (
         dials: [("snout", (0.8, 1.2))],

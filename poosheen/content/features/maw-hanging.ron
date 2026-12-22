@@ -1,0 +1,18 @@
+// The lower jaw has come loose, and hangs.
+(
+    slot: "muzzle",
+    fit: (weight: 1.6, needs: ["foe"], suits: [("brute", 2.5), ("dungeon", 2), ("handed", 1.6), ("boss", 1.6), ("jawed", 1.6)], never: ["ghostly", "mineral", "chitin", "jelly", "airborne"]),
+    words: ["fanged", "jawed", "biting"],
+    names: ["Slack-jawed"],
+    sketch: (
+        dials: [("jaw", (0.85, 1.15))],
+        lets: [("w", "hx * 0.66 * jaw"), ("z", "-hz * 0.36"), ("y", "hy * 0.60")],
+        bones: [(name: "jaw", role: "jaw", at: (0, "y", "z - hz * 0.20"), turn: (-12, 7, 0))],
+        parts: [
+            (bone: "@", skin: "mouth", shape: Egg(("w * 0.86", "hy * 0.40", "hz * 0.36")), at: (0, "y", "z - hz * 0.08")),
+            (bone: "jaw", skin: "main", shape: Egg(("w * 1.02", "hy * 0.46", "hz * 0.20")), at: (0, 0.03, "-hz * 0.26")),
+            (bone: "jaw", skin: "horn", times: 2, shape: Cone(base: "w * 0.12", tip: 0.005, height: "hz * (0.44 - 0.13 * i)"), at: ("w * (0.98 - 0.36 * i)", "hy * (0.22 + 0.09 * i)", "-hz * 0.16"), turn: (-6, 0, 0), mirror: true),
+            (bone: "@", skin: "horn", times: 2, shape: Cone(base: "w * 0.12", tip: 0.005, height: "hz * 0.24"), at: ("w * (0.42 * i - 0.12)", "y + hy * (0.38 - 0.05 * i)", "z + hz * 0.22"), turn: (180, 0, 0), mirror: true),
+        ],
+    ),
+)

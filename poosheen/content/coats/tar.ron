@@ -1,0 +1,6 @@
+// Black all over, but for what burns in it.
+(
+    names: ["Tar", "Soot", "Pitch"],
+    fit: (weight: 2, needs: ["foe"], suits: [("dark", 2), ("dungeon", 2), ("fire", 1.5)], never: ["mineral", "ghostly", "plantlike"]),
+    ramps: [("main", ["crow", "midnight"]), ("pale", ["slate"]), ("dark", ["soot"]), ("accent", ["wilt-red"]), ("horn", ["mushroom"]), ("cloth", ["wilt-red", "bark"]), ("cloth2", ["soot"]), ("iris", ["ember"]), ("glare", ["ember", "petal-red"])],
+)

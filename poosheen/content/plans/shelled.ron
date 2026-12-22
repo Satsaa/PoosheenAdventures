@@ -10,6 +10,7 @@
     sketch: (
         dials: [("bulk", (0, 1)), ("shell", (0, 1)), ("legs", (0.03, 0.10)), ("head", (0, 1))],
         lets: [
+            ("grim", "rank > 0"),
             ("sw", "0.32 + 0.08 * bulk"),
             ("sd", "0.32 + 0.06 * bulk"),
             ("sh", "0.24 + 0.14 * shell"),
@@ -30,6 +31,8 @@
             (bone: "body", skin: "skin", shape: Limb(to: (0, 0.1, 0), from_r: "hw * 0.6", to_r: "hw * 0.62"), at: (0, "sd * 0.4", 0), toward: "head", join: Soft(0.03)),
             (bone: "fore", skin: "skin", shape: Egg((0.12, 0.13, 0.075))),
             (bone: "head", skin: "skin", shape: Egg(("hw", "hd", "hh")), join: Soft(0.03)),
+            (bone: "fore", when: "grim", times: 3, skin: "horn", shape: Limb(to: ("0.02 * (i - 2)", 0.085, -0.02), from_r: 0.034, to_r: 0.006), at: ("0.06 * (i - 2)", 0.09, 0)),
+            (bone: "shell", when: "grim", times: 5, skin: "horn", shape: Limb(to: ("0.13 * cos(i * 36 - 18)", 0.03, "0.05 + 0.05 * sin(i * 36 - 18)"), from_r: 0.046, to_r: 0.006), at: ("sw * 0.92 * cos(i * 36 - 18)", 0.02, "sh * (0.10 + 0.72 * sin(i * 36 - 18))")),
         ],
         skins: [("skin", (like: "pale"))],
         sockets: [
@@ -37,7 +40,9 @@
             (name: "claws", both: true, bone: "body", at: ("sw * 0.7", "sd * 0.55", 0.02), takes: ["claws"], chance: 0.25),
             (name: "muzzle", bone: "head", takes: ["muzzle"], dims: ("hw", "hd", "hh")),
             (name: "eyes", bone: "head", takes: ["eyes", "stalks"], dims: ("hw", "hd", "hh")),
+            (name: "bane", bone: "shell", takes: ["bane"], dims: ("sw", "sd", "sh"), chance: "(rank > 0) * 0.55"),
             // For great ones.
+            (name: "regalia", bone: "shell", takes: ["regalia"], dims: ("sw", "sd", "sh"), chance: "rank > 1"),
             (name: "weakspot", bone: "shell", at: (0, "sd * 0.10", "sh * 0.98"), turn: (-10, 0, 0), size: 1.25, takes: ["weakspot"], dims: ("sw", "sd", "sh"), chance: 0),
             (name: "plating", bone: "shell", takes: ["plating"], dims: ("sw", "sd", "sh"), chance: 0),
             (name: "shroud", bone: "shell", at: (0, 0, "-(legs + 0.14)"), takes: ["shroud"], dims: ("sw * 1.3 + 0.10", "sd * 1.25 + 0.10", "legs + sh"), chance: 0),

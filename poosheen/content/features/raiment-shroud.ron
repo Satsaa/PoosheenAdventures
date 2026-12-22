@@ -1,0 +1,17 @@
+// Wound up tightly, by somebody who was afraid of it.
+(
+    slot: "raiment",
+    fit: (weight: 1, suits: [("dungeon", 2), ("dry", 2), ("lurker", 1.6)]),
+    words: ["wound"],
+    names: ["Bound", "Buried"],
+    sketch: (
+        skins: [("band", (like: "pale", grain: Weave(0.05)))],
+        bones: [(name: "end1", role: "dangle", at: ("hx * 0.62", "hy * 0.3", "-hz * 1.1")), (name: "end2", role: "dangle", at: ("-hx * 0.55", "hy * 0.4", "-hz * 1.9"))],
+        parts: [
+            (bone: "@", skin: "main", shape: Limb(to: (0.03, 0.02, "-trail - hz * 0.95"), from_r: "hx * 0.92", to_r: "hx * 0.34"), at: (0, 0, "-hz * 0.45"), join: Soft(0.06)),
+            (bone: "@", skin: "band", times: 4, shape: Ring(r: "hx * (0.92 - 0.12 * i)", tube: 0.030), at: ("0.006 * i", 0, "-hz * (0.42 + 0.46 * i)"), turn: ("-6", "16 * (1 - 2 * (i % 2))", 0)),
+            (bone: "end1", skin: "band", shape: Limb(to: (0.09, 0.02, -0.20), from_r: 0.034, to_r: 0.014)),
+            (bone: "end2", skin: "band", shape: Limb(to: (-0.08, 0.02, -0.15), from_r: 0.034, to_r: 0.012)),
+        ],
+    ),
+)

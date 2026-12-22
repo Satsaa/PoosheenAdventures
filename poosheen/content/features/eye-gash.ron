@@ -1,0 +1,17 @@
+// A single upright cut that has opened.
+(
+    slot: "eyes",
+    fit: (weight: 0.9, needs: ["foe"], suits: [("jelly", 3), ("lurker", 2), ("tentacled", 1.6), ("boss", 1.5), ("miniboss", 1.5), ("many-headed", 0.3)], never: ["visored"]),
+    words: ["one-eyed"],
+    names: ["One-eyed"],
+    sketch: (
+        dials: [("eyes", (0.9, 1.15))],
+        lets: [("ex", "hx * 0.2"), ("ez", "hz * 0.14"), ("ey", "on(0, ez, hx, hy, hz) - 0.01")],
+        marks: [
+            (on: "@", skin: "eye", shape: Egg(("hx * 0.40", 0.08, "hz * 0.52")), at: (0, "ey", "ez")),
+            (on: "@", skin: "glare", shape: Egg(("0.074 * eyes", 0.06, "hz * 0.38 * eyes")), at: (0, "ey", "ez"), keep: true, glint: "glare"),
+            (on: "@", skin: "eye", shape: Egg((0.016, 0.06, "hz * 0.28 * eyes")), at: (0, "ey", "ez"), keep: true),
+        ],
+    ),
+    shut: (marks: [(on: "@", skin: "eye", shape: Limb(to: (0, 0, "hz * 0.5"), from_r: 0.016, to_r: 0.012), at: (0, "ey", "ez - hz * 0.25"), keep: true)]),
+)

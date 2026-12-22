@@ -1,0 +1,19 @@
+// It has a hole where its heart was, and something has moved in.
+(
+    slot: "mass",
+    fit: (weight: 1, suits: [("ruin", 2.5), ("dungeon", 1.6), ("magic", 2), ("boss", 1.6)], never: ["wooden"]),
+    words: ["cored", "hollow"],
+    names: ["Hollow-chested"],
+    light: (color: 0xffd0a0, reach: 3.0, power: 0.8, flicker: 0.15),
+    sketch: (
+        skins: [("glow", (like: "glare", glow: 1.0, bare: true))],
+        bones: [(name: "core", role: "core", at: (0, "hy * 0.35", "hz * 0.04"))],
+        parts: [
+            (bone: "@", skin: "main", shape: Box(("hx * 0.28", "hy * 0.80", "hz * 0.92"), 0.035), at: ("hx * 0.72", 0, "hz * 0.02"), turn: (0, 6, 0), mirror: true),
+            (bone: "@", skin: "main", shape: Box(("hx * 1.05", "hy * 0.90", "hz * 0.26"), 0.035), at: (0, 0, "hz * 0.90"), turn: (0, -4, 0)),
+            (bone: "@", skin: "main", shape: Box(("hx * 0.80", "hy * 0.78", "hz * 0.20"), 0.035), at: (0, 0, "-hz * 0.86")),
+            (bone: "@", skin: "dark", shape: Box(("hx * 0.60", "hy * 0.2", "hz * 0.80"), 0.02), at: (0, "-hy * 0.5", 0)),
+            (bone: "core", skin: "glow", shape: Ball("hx * 0.27")),
+        ],
+    ),
+)

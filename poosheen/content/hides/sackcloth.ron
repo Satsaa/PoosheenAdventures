@@ -1,0 +1,5 @@
+// Sewn from what was left over.
+(
+    fit: (weight: 9, needs: ["stuffed"]),
+    skins: [("main", (grain: Weave(0.05))), ("dark", (grain: Weave(0.05)))],
+)

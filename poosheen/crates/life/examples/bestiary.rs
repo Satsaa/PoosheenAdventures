@@ -5,7 +5,8 @@
 //!
 //! What: `plans` (a row for each body plan), `regions` (ten countries, each species with members and
 //! relatives), `ranks` (critter to boss at their own size), `views` (from all sides), `clips` (strips),
-//! `attacks` (whole attacks), `sleep` (eyes open and shut), `breeds`, `folk`, `bosses` and `minibosses` (each phase), `speed`.
+//! `attacks` (whole attacks), `sleep` (eyes open and shut), `breeds`, `folk`, `bosses` and `minibosses` (each phase),
+//! `lineup` (many of them side by side), `speed`.
 
 use art::preview::{Canvas, Lamp, Rgb, Sky};
 use art::{Baker, Bitmap, Palette};
@@ -90,6 +91,9 @@ fn save(canvas: &Canvas, times: usize, path: &Path) {
     println!("{}", path.display());
 }
 
+/// Land as it lies in the world by day: it recedes, whatever stands on it does not.
+const DUSK: Rgb = [0.40, 0.42, 0.56];
+
 /// Rows of drawings, each row on its own ground.
 struct Sheet {
     rows: Vec<(Vec<Bitmap>, Rgb)>,
@@ -101,6 +105,7 @@ impl Sheet {
     }
 
     fn row(&mut self, of: Vec<Bitmap>, ground: Rgb) {
+        let ground = std::array::from_fn(|k| ground[k] * DUSK[k]);
         self.rows.push((of, ground));
     }
 
@@ -406,6 +411,30 @@ fn main() {
                     })
                     .collect();
                 sheet.row(row, LANDS[0].2);
+            }
+        }
+        // Many great ones side by side, as they are first met: no two may be taken for each other.
+        "lineup" => {
+            for (k, rank) in [Role::Boss, Role::Miniboss].into_iter().enumerate() {
+                for j in 0..3 {
+                    let mut row = Vec::new();
+                    for i in 0..a.many {
+                        let mut rng = rng.fork("lineup").nth(j * 100 + i);
+                        let l = land(&mut rng);
+                        let c = circumstances(l.0, rank, 0.6);
+                        let some: Vec<_> = plans()
+                            .map(|(r, _, p)| (r, c.words().weigh(&p.fit)))
+                            .collect();
+                        let Some(k) = rng.weighted(some.iter().map(|s| s.1)) else {
+                            continue;
+                        };
+                        let s = Species::new(some[k].0, &c, rng.next_u64(), &content);
+                        let m = s.member(0, &content);
+                        println!("{rank:?}: {} ({:.1} tall)", m.name, m.tall);
+                        row.push(front(&m.model, a.px));
+                    }
+                    sheet.row(row, LANDS[(j as usize * 2 + k * 7) % LANDS.len()].2);
+                }
             }
         }
         "bosses" | "minibosses" => {

@@ -1,5 +1,5 @@
 (
     names: ["Dusk", "Night", "Gloom"],
     fit: (weight: 0.8, suits: [("dark", 3), ("night", 3), ("dungeon", 2), ("settled", 0.4)]),
-    ramps: [("main", ["midnight", "plum"]), ("pale", ["slate"]), ("dark", ["crow"]), ("accent", ["magenta", "indigo-glow"]), ("iris", ["petal-red", "petal-yellow"])],
+    ramps: [("main", ["midnight", "plum"]), ("pale", ["slate"]), ("dark", ["crow"]), ("accent", ["magenta", "indigo-glow"]), ("iris", ["petal-red", "petal-yellow"]), ("glare", ["petal-red", "indigo-glow"])],
 )

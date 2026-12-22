@@ -1,6 +1,6 @@
 (
     slot: "ears",
-    fit: (weight: 0),
+    fit: (weight: 0, never: ["foe"]),
     sketch: (
         dials: [("ears", (0.9, 1.3))],
         bones: [(name: "ear", both: true, at: ("hx * 0.76", 0, "hz * 0.52"))],

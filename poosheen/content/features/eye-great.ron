@@ -1,23 +1,25 @@
-// One, as big as a cart wheel.
+// One, as big as a cart wheel, and it does not blink often.
 (
     slot: "eyes",
-    fit: (weight: 2.5, only: ["boss"], suits: [("jelly", 2.5), ("lurker", 2), ("tentacled", 1.5)], never: ["ghostly"]),
+    fit: (weight: 1.4, only: ["boss"], suits: [("jelly", 2.5), ("lurker", 2), ("tentacled", 2)], never: ["ghostly", "visored", "many-headed"]),
     words: ["one-eyed"],
     names: ["One-eyed"],
     sketch: (
         lets: [("r", "min(hx, hz) * 0.46"), ("ez", "hz * 0.20"), ("ey", "on(0, ez, hx, hy, hz) - r * 0.5")],
+        skins: [("ball", (like: "pale", shine: 0.7, polish: 0.7))],
         bones: [
             (name: "eyes", role: "eyes", at: (0, "ey", "ez")),
             (name: "brow", role: "brow", at: (0, "ey", "ez")),
         ],
         parts: [
-            (bone: "eyes", skin: "white", shape: Ball("r")),
-            (bone: "brow", skin: "main", shape: Egg(("r * 1.25", "r * 1.18", "r * 0.5")), at: (0, "r * 0.02", "r * 0.80"), turn: (-14, 0, 0)),
-            (bone: "brow", skin: "main", shape: Egg(("r * 1.2", "r * 1.12", "r * 0.4")), at: (0, 0, "-r * 0.86"), turn: (12, 0, 0)),
+            (bone: "eyes", skin: "ball", shape: Ball("r")),
+            (bone: "brow", skin: "main", shape: Egg(("r * 1.28", "r * 1.18", "r * 0.5")), at: ("r * 0.10", "r * 0.04", "r * 0.70"), turn: (-14, 13, 0)),
+            (bone: "brow", skin: "main", shape: Egg(("r * 1.2", "r * 1.12", "r * 0.4")), at: (0, 0, "-r * 0.86"), turn: (12, -6, 0)),
         ],
         marks: [
-            (bone: "eyes", skin: "iris", shape: Ball("r * 0.62"), at: (0, "r * 0.92", 0)),
-            (bone: "eyes", skin: "eye", shape: Egg(("r * 0.20", "r", "r * 0.44")), at: (0, "r * 0.9", 0), glint: "white"),
+            (bone: "eyes", skin: "eye", shape: Ball("r * 0.72"), at: (0, "r * 0.92", 0)),
+            (bone: "eyes", skin: "glare", shape: Ball("r * 0.60"), at: (0, "r * 0.92", 0)),
+            (bone: "eyes", skin: "eye", shape: Egg(("r * 0.12", "r", "r * 0.52")), at: (0, "r * 0.9", 0), glint: "glare"),
         ],
     ),
     // Heavy lids, and the line between them.

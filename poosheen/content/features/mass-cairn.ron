@@ -1,0 +1,27 @@
+// The stones do not touch. What holds them is what shines between them.
+(
+    slot: "mass",
+    fit: (weight: 1.2, suits: [("rocky", 1.6), ("cave", 1.8), ("magic", 2), ("fire", 2)], never: ["wooden"]),
+    words: ["cored"],
+    names: ["Sundered"],
+    light: (color: 0xffc890, reach: 2.6, power: 0.7, flicker: 0.15),
+    sketch: (
+        skins: [("glow", (like: "glare", glow: 1.0, bare: true))],
+        bones: [
+            (name: "core", role: "core", at: (0, 0, "hz * 0.12")),
+            (name: "loose1", role: "loose", at: ("-hx * 0.55", 0, "hz * 0.72")),
+            (name: "loose2", role: "loose", at: ("hx * 0.58", 0, "hz * 0.60")),
+            (name: "loose3", role: "loose", at: ("hx * 0.36", "hy * 0.1", "-hz * 0.36")),
+            (name: "loose4", role: "loose", at: ("-hx * 0.42", "hy * 0.1", "-hz * 0.28")),
+            (name: "loose5", role: "loose", at: ("hx * 0.02", 0, "-hz * 0.92")),
+        ],
+        parts: [
+            (bone: "core", skin: "glow", shape: Egg(("hx * 0.52", "hy * 0.5", "hz * 0.66"))),
+            (bone: "loose1", skin: "main", shape: Box(("hx * 0.48", "hy * 0.88", "hz * 0.40"), 0.035), turn: (0, -16, 6)),
+            (bone: "loose2", skin: "main", shape: Box(("hx * 0.42", "hy * 0.86", "hz * 0.46"), 0.035), turn: (0, 13, -5)),
+            (bone: "loose3", skin: "main", shape: Box(("hx * 0.44", "hy * 0.80", "hz * 0.34"), 0.030), turn: (0, -12, 0)),
+            (bone: "loose4", skin: "main", shape: Box(("hx * 0.32", "hy * 0.78", "hz * 0.38"), 0.030), turn: (0, 15, 0)),
+            (bone: "loose5", skin: "main", shape: Box(("hx * 0.44", "hy * 0.66", "hz * 0.20"), 0.030), turn: (0, 5, 0)),
+        ],
+    ),
+)

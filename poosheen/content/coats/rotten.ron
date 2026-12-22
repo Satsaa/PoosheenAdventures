@@ -1,0 +1,6 @@
+// Damp, and not altogether alive.
+(
+    names: ["Rotten", "Fetid", "Mould"],
+    fit: (weight: 1.4, needs: ["foe"], suits: [("bog", 5), ("wet", 2), ("forest", 2.5), ("cold", 0.3), ("dry", 0.2)], never: ["mineral", "ghostly", "plantlike", "fire"]),
+    ramps: [("main", ["bog", "swamp", "marsh"]), ("pale", ["wilt-yellow"]), ("dark", ["mud"]), ("accent", ["wilt-violet"]), ("horn", ["mushroom"]), ("cloth", ["mud", "plum"]), ("cloth2", ["bark"]), ("iris", ["toxic"]), ("glare", ["toxic", "petal-yellow"])],
+)

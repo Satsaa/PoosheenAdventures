@@ -1,0 +1,6 @@
+// Dark water that has learned to stand up.
+(
+    names: ["Stagnant", "Black", "Sour"],
+    fit: (weight: 9, needs: ["foe", "jelly"]),
+    ramps: [("main", ["deep_water", "needle", "plum", "maw", "undergrowth"]), ("pale", ["slate"]), ("dark", ["soot"]), ("accent", ["midnight"]), ("iris", ["toxic"]), ("glare", ["toxic", "mint", "magenta", "ember"])],
+)

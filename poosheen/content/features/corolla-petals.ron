@@ -1,6 +1,6 @@
 (
     slot: "corolla",
-    fit: (weight: 2),
+    fit: (weight: 2, suits: [("foe", 0.35)]),
     sketch: (
         dials: [("many", (5.6, 8.4)), ("spikes", (0.85, 1.2))],
         lets: [("many", "round(many)")],

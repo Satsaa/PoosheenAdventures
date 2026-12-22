@@ -1,0 +1,6 @@
+// Thick and black, and never quite still.
+(
+    fit: (weight: 8, needs: ["foe", "jelly"]),
+    words: ["wobbly"],
+    skins: [("main", (shine: 0.8, polish: 0.75, glow: 0.05)), ("dark", (shine: 0.6, polish: 0.6))],
+)

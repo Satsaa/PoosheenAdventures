@@ -1,7 +1,7 @@
 // A crack from ear to ear, full of teeth.
 (
     slot: "muzzle",
-    fit: (weight: 1.2, suits: [("fierce", 1.6), ("fanged", 2), ("gentle", 0.05), ("swarmer", 2), ("jelly", 1.5)], never: ["folk", "chitin", "feathered", "mineral"]),
+    fit: (weight: 1.2, suits: [("fierce", 1.6), ("fanged", 2), ("gentle", 0.05), ("swarmer", 2), ("jelly", 1.5)], never: ["foe", "folk", "chitin", "feathered", "mineral"]),
     words: ["grinning"],
     names: ["Grinning"],
     sketch: (

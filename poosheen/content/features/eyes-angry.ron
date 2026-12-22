@@ -1,7 +1,7 @@
 // Bright, under a heavy brow that slants down to the middle.
 (
     slot: "eyes",
-    fit: (weight: 2, suits: [("fierce", 3), ("gentle", 0.05), ("critter", 0.2)], never: ["folk"]),
+    fit: (weight: 2, suits: [("fierce", 3), ("gentle", 0.05), ("critter", 0.2)], never: ["foe", "folk"]),
     words: ["glaring"],
     sketch: (
         dials: [("eyes", (0.85, 1.3)), ("brow", (0.7, 1.2))],

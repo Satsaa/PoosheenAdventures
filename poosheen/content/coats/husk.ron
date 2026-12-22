@@ -1,0 +1,6 @@
+// Dried in the sun until only the bad parts were left.
+(
+    names: ["Husk", "Dust", "Parched"],
+    fit: (weight: 0.5, needs: ["foe"], suits: [("dry", 7), ("beach", 4), ("hot", 1.5), ("cold", 0), ("wet", 0.3)], never: ["mineral", "ghostly", "plantlike", "water"]),
+    ramps: [("main", ["badland", "rock", "bark"]), ("pale", ["rope"]), ("dark", ["soot"]), ("accent", ["rust"]), ("horn", ["bone"]), ("cloth", ["wilt-red", "slate"]), ("cloth2", ["rope"]), ("iris", ["mint"]), ("glare", ["mint", "sun"])],
+)

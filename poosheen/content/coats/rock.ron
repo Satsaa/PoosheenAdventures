@@ -1,5 +1,5 @@
 (
     names: ["Granite", "Basalt", "Sand", "Old"],
-    fit: (weight: 6, only: ["mineral"], suits: [("fire", 0.2), ("cold", 0.6)]),
+    fit: (weight: 6, only: ["mineral"], suits: [("fire", 0.2), ("cold", 0.6)], never: ["foe"]),
     ramps: [("main", ["stone", "stone-warm", "slate"]), ("pale", ["stone-warm"]), ("dark", ["soot"]), ("accent", ["mint", "sun", "petal-violet", "coral"]), ("iris", ["mint", "sun"])],
 )

@@ -1,0 +1,11 @@
+// Now and then something in it jerks, as if pulled by a string.
+(
+    clips: ["idle"],
+    layer: true,
+    fit: (weight: 0.75, needs: ["foe"], never: ["poosheen", "mineral", "rooted"]),
+    tracks: [
+        (role: "head", of: Turn, keys: [(0.52, (0, 0, 0)), (0.55, (0, 17, 8)), (0.60, (0, 15, 8)), (0.63, (0, -9, -4)), (0.67, (0, 12, 6)), (0.86, (0, 10, 6)), (0.92, (0, 0, 0))]),
+        (role: "arm", of: Turn, when: "side > 0", keys: [(0.52, (0, 0, 0)), (0.56, (12, -14, 0)), (0.64, (0, 0, 0))]),
+        (role: "fist", of: Turn, keys: [(0, (0, 0, 0)), (0.5, (0, 0, 20)), (1, (0, 0, 0))]),
+    ],
+)

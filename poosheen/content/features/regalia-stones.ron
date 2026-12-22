@@ -1,0 +1,16 @@
+// What it broke never quite came down again.
+(
+    slot: "regalia",
+    fit: (weight: 1, suits: [("mineral", 3), ("rocky", 2.5), ("magic", 1.6), ("cave", 2), ("chitin", 1.5), ("shelled", 2)], never: ["water"]),
+    names: ["Stone-ringed"],
+    light: (color: 0xc0d0ff, reach: 2.6, power: 0.5),
+    sketch: (
+        skins: [("slab", (like: "main", grain: Rock(0.14))), ("sign", (like: "glare", glow: 1))],
+        bones: [(name: "slab{i}", role: "orbit", times: 5, at: ("(hx + 0.20) * cos(i * 36 - 18)", "-hy * 0.6", "hz * 0.4 + (hz + 0.24) * sin(i * 36 - 18)"), turn: (0, "72 - i * 36 + 18 * (i % 2)", 0))],
+        parts: [(bone: "slab{i}", times: 5, skin: "slab", shape: Box(("0.060 + 0.016 * (i % 2)", 0.045, "0.10 + 0.03 * (i % 2)"), 0.014))],
+        marks: [
+            (bone: "slab{i}", times: 5, skin: "sign", shape: Box((0.013, 0.2, 0.055), 0)),
+            (bone: "slab{i}", times: 5, skin: "sign", shape: Box((0.032, 0.2, 0.013), 0), at: (0, 0, "0.03 * (1 - 2 * (i % 2))")),
+        ],
+    ),
+)

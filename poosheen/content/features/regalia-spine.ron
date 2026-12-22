@@ -1,0 +1,15 @@
+// A fan of spines higher than itself.
+(
+    slot: "regalia",
+    fit: (weight: 1, suits: [("coldblood", 2.5), ("quadruped", 2), ("water", 2), ("dry", 1.5)], never: ["ghostly"]),
+    words: ["crested"],
+    names: ["Spine-crowned"],
+    sketch: (
+        skins: [("web", (like: "accent"))],
+        bones: [(name: "fan", role: "crest", at: (0, "-hy * 0.45", "hz * 0.45"))],
+        parts: [
+            (bone: "fan", skin: "web", times: 6, shape: Blade(half: 0.07, length: "0.40 - 0.018 * (i - 3.5) * (i - 3.5)", thick: 0.016, bend: -0.04), turn: (10, "(i - 3.5) * 25", 0)),
+            (bone: "fan", skin: "horn", times: 7, shape: Limb(to: ("(0.60 - 0.022 * (i - 4) * (i - 4)) * sin((i - 4) * 25)", -0.10, "(0.60 - 0.022 * (i - 4) * (i - 4)) * cos((i - 4) * 25)"), from_r: 0.034, to_r: 0.006), at: (0, 0.01, 0)),
+        ],
+    ),
+)

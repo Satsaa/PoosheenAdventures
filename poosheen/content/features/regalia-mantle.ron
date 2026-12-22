@@ -1,0 +1,14 @@
+// A cloak of feathers, and none of them its own.
+(
+    slot: "regalia",
+    fit: (weight: 1, suits: [("warmblood", 2), ("airborne", 1.6), ("high", 2), ("cold", 2), ("forest", 1.6), ("handed", 1.5)], never: ["jelly", "water", "fire", "chitin", "shelled"]),
+    words: ["cloaked"],
+    names: ["Cloaked", "Carrion"],
+    sketch: (
+        skins: [("plume", (like: "dark"))],
+        parts: [
+            (bone: "@", skin: "plume", times: 9, shape: Limb(to: ("hx * 0.85 * cos(i * 22.5 + 157)", "-hy * 0.10 + hy * 0.4 * sin(i * 22.5 + 157)", "-hz * (0.85 + 0.25 * (i % 2))"), from_r: "hx * 0.24", to_r: 0.012), at: ("hx * 0.78 * cos(i * 22.5 + 157)", "hy * 0.65 * sin(i * 22.5 + 157)", "hz * 0.62")),
+            (bone: "@", skin: "plume", times: 7, shape: Limb(to: ("hx * 0.70 * cos(i * 30 + 150)", "hy * 0.35 * sin(i * 30 + 150)", "hz * (0.30 + 0.22 * (i % 2))"), from_r: "hx * 0.20", to_r: 0.010), at: ("hx * 0.68 * cos(i * 30 + 150)", "hy * 0.55 * sin(i * 30 + 150)", "hz * 0.66")),
+        ],
+    ),
+)

@@ -2,7 +2,7 @@
     slot: "core",
     fit: (weight: 1.6, suits: [("ruin", 2), ("dungeon", 2)]),
     sketch: (
-        skins: [("glow", (like: "accent", glow: 0.95))],
+        skins: [("glow", (like: "glare", glow: 0.95))],
         marks: [
             (bone: "@", skin: "glow", shape: Box((0.024, 0.2, "hz * 0.40"), 0), at: (0, 0, "hz * 0.05")),
             (bone: "@", skin: "glow", shape: Box(("hx * 0.20", 0.2, 0.024), 0), at: ("hx * 0.20", 0, "hz * 0.28"), turn: (0, -24, 0), mirror: true),

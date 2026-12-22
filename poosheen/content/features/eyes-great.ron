@@ -1,7 +1,7 @@
 // Big enough to be round, under lids like shutters.
 (
     slot: "eyes",
-    fit: (weight: 7, only: ["boss"], never: ["ghostly"]),
+    fit: (weight: 7, only: ["boss"], never: ["foe", "ghostly"]),
     words: ["glaring"],
     sketch: (
         dials: [("eyes", (0.85, 1.15)), ("brow", (0, 1))],

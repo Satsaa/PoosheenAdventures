@@ -1,0 +1,20 @@
+// It wears the head of something bigger.
+(
+    slot: "visage",
+    fit: (weight: 1.1, needs: ["foe"], suits: [("dry", 3), ("forest", 2), ("summoner", 3), ("brute", 1.5), ("cave", 1.5), ("miniboss", 1.6)], never: ["finned", "beaked", "chitin", "shelled"]),
+    words: ["masked", "visored", "armored-head"],
+    names: ["Skull-faced"],
+    sketch: (
+        skins: [("bone", (ramp: "bone")), ("hole", (like: "eye"))],
+        parts: [
+            (bone: "@", skin: "bone", shape: Egg(("hx * 1.06", "hy * 1.02", "hz * 0.66")), at: (0, "hy * 0.06", "hz * 0.46")),
+            (bone: "@", skin: "bone", shape: Limb(to: (0, "hy * 0.42", "-hz * 0.62"), from_r: "hx * 0.56", to_r: "hx * 0.34"), at: (0, "hy * 0.74", "hz * 0.30"), join: Soft(0.04)),
+        ],
+        marks: [
+            (bone: "@", skin: "hole", shape: Egg(("hx * 0.26", "hy * 0.7", "hz * 0.25")), at: ("hx * 0.56", "hy * 0.96", "hz * 0.26"), turn: (0, -16, 0), mirror: true),
+            (bone: "@", skin: "glare", shape: Ball(0.028), at: ("hx * 0.52", "hy * 0.94", "hz * 0.24"), mirror: true, keep: true, glint: "glare"),
+            (bone: "@", skin: "hole", shape: Limb(to: (0.012, 0, "-hz * 0.16"), from_r: 0.018, to_r: 0.012), at: (0.026, "hy * 1.40", "-hz * 0.26"), mirror: true),
+            (bone: "@", skin: "hole", shape: Limb(to: ("hx * 0.14", 0, "-hz * 0.40"), from_r: 0.012, to_r: 0.004), at: ("-hx * 0.30", "hy * 0.7", "hz * 1.02")),
+        ],
+    ),
+)

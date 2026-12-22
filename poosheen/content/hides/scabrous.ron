@@ -1,0 +1,5 @@
+// Thick, dry and cracked.
+(
+    fit: (weight: 4, needs: ["foe"], only: ["warmblood"], suits: [("dungeon", 1.6), ("hot", 1.6), ("dry", 1.6), ("handed", 2)]),
+    skins: [("main", (grain: Rock(0.075))), ("dark", (grain: Rock(0.06)))],
+)

@@ -1,0 +1,6 @@
+// The cold got in, and liked it there.
+(
+    names: ["Rime", "Bitter", "Black Ice"],
+    fit: (weight: 5, needs: ["foe"], only: ["cold", "ice"], never: ["fire", "mineral", "ghostly"]),
+    ramps: [("main", ["storm", "wolf", "snowfield_dusk"]), ("pale", ["snowfield"]), ("dark", ["navy"]), ("accent", ["slate"]), ("horn", ["ice_light"]), ("cloth", ["navy"]), ("cloth2", ["slate"]), ("iris", ["ice"]), ("glare", ["ice"])],
+)

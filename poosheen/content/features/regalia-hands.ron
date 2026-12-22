@@ -1,0 +1,20 @@
+// They used to pray to it. Now they are part of it.
+(
+    slot: "regalia",
+    fit: (weight: 0.9, suits: [("ghostly", 3), ("summoner", 3), ("dungeon", 2.5), ("night", 2), ("jelly", 2), ("many-armed", 0)], never: ["quadruped", "small-legs", "chitin"]),
+    words: ["many-handed"],
+    names: ["Many-handed"],
+    sketch: (
+        skins: [("palm", (like: "dark"))],
+        bones: [(name: "hand{i}", role: "limb", times: 6, at: ("hx * 0.16 * (i - 3.5)", "-hy * 0.65", "hz * 0.35"))],
+        lets: [("l", "0.42")],
+        parts: [
+            (bone: "hand{i}", times: 6, skin: "dark", shape: Limb(to: ("l * sin((i - 3.5) * 32)", -0.03, "l * cos((i - 3.5) * 32) * 0.95"), from_r: 0.055, to_r: 0.034)),
+            (bone: "hand{i}", times: 6, skin: "palm", shape: Egg((0.052, 0.026, 0.056)), at: ("(l + 0.05) * sin((i - 3.5) * 32)", -0.02, "(l + 0.05) * cos((i - 3.5) * 32) * 0.95"), turn: (0, "(i - 3.5) * 32", 0)),
+            (bone: "hand{i}", times: 6, skin: "palm", shape: Limb(to: ("0.15 * sin((i - 3.5) * 32 - 26)", 0, "0.15 * cos((i - 3.5) * 32 - 26)"), from_r: 0.024, to_r: 0.005), at: ("(l + 0.06) * sin((i - 3.5) * 32)", -0.02, "(l + 0.06) * cos((i - 3.5) * 32) * 0.95"), join: Soft(0.01)),
+            (bone: "hand{i}", times: 6, skin: "palm", shape: Limb(to: ("0.17 * sin((i - 3.5) * 32)", 0, "0.17 * cos((i - 3.5) * 32)"), from_r: 0.024, to_r: 0.005), at: ("(l + 0.06) * sin((i - 3.5) * 32)", -0.02, "(l + 0.06) * cos((i - 3.5) * 32) * 0.95"), join: Soft(0.01)),
+            (bone: "hand{i}", times: 6, skin: "palm", shape: Limb(to: ("0.15 * sin((i - 3.5) * 32 + 26)", 0, "0.15 * cos((i - 3.5) * 32 + 26)"), from_r: 0.024, to_r: 0.005), at: ("(l + 0.06) * sin((i - 3.5) * 32)", -0.02, "(l + 0.06) * cos((i - 3.5) * 32) * 0.95"), join: Soft(0.01)),
+        ],
+        marks: [(bone: "hand{i}", times: 6, skin: "glare", shape: Ball(0.024), at: ("(l + 0.05) * sin((i - 3.5) * 32)", 0.01, "(l + 0.05) * cos((i - 3.5) * 32) * 0.95"))],
+    ),
+)

@@ -1,0 +1,15 @@
+// Two cuts in the dark, slanting down to the middle.
+(
+    slot: "eyes",
+    fit: (weight: 3, needs: ["foe"], suits: [("fierce", 1.5), ("ghostly", 0.6)], never: ["visored"]),
+    words: ["glaring"],
+    sketch: (
+        dials: [("eyes", (0.85, 1.25)), ("brow", (0.5, 1.2))],
+        lets: [("ex", "hx * 0.42"), ("ez", "hz * 0.10"), ("ey", "on(ex, ez, hx, hy, hz) - 0.01")],
+        marks: [
+            (on: "@", skin: "eye", shape: Egg(("hx * 0.40", 0.03, "hz * 0.27")), at: ("ex * 0.98", "ey", "ez + 0.01"), turn: (0, -18, 0), mirror: true),
+            (on: "@", skin: "glare", shape: Limb(to: ("0.125 * eyes", 0, "0.055 * brow"), from_r: 0.030, to_r: 0.010), at: ("ex - 0.055 * eyes", "ey", "ez - 0.015"), mirror: true, keep: true, glint: "glare"),
+        ],
+    ),
+    shut: (marks: [(on: "@", skin: "eye", shape: Limb(to: (0.12, 0, 0.02), from_r: 0.014, to_r: 0.010), at: ("ex - 0.05", "ey", "ez - 0.02"), mirror: true, keep: true)]),
+)

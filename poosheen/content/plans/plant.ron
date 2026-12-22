@@ -34,7 +34,9 @@
             (name: "crown", bone: "body", takes: ["corolla"], dims: ("hw", "hd", "hh")),
             (name: "bloom", bone: "body", takes: ["bloom"], dims: ("hw", "hd", "hh")),
             (name: "vine", bone: "bulb", at: (0, 0, 0), takes: ["vines"], chance: 0.5),
+            (name: "bane", bone: "body", takes: ["bane"], dims: ("hw", "hd", "hh"), chance: "(rank > 0) * 0.3"),
             // For great ones.
+            (name: "regalia", bone: "body", takes: ["regalia"], dims: ("hw", "hd", "hh"), chance: "rank > 1"),
             (name: "weakspot", bone: "body", at: (0, "hd * 0.2", "hh * 0.92"), turn: (-20, 0, 0), takes: ["weakspot"], dims: ("hw", "hd", "hh"), chance: 0),
             (name: "plating", bone: "body", takes: ["plating"], dims: ("hw", "hd", "hh"), chance: 0),
             (name: "shroud", bone: "body", at: (0, 0, "-(hh)"), takes: ["shroud"], dims: ("hw * 1.3 + 0.10", "hd * 1.25 + 0.10", "hh * 2"), chance: 0),

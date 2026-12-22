@@ -1,7 +1,7 @@
 // Half shut. It has seen bigger ones than you.
 (
     slot: "eyes",
-    fit: (weight: 0.6, suits: [("brute", 4), ("hider", 3), ("gentle", 1.5), ("fierce", 0.4), ("folk", 1)], never: ["ghostly"]),
+    fit: (weight: 0.6, suits: [("brute", 4), ("hider", 3), ("gentle", 1.5), ("fierce", 0.4), ("folk", 1)], never: ["foe", "ghostly"]),
     sketch: (
         dials: [("eyes", (0.85, 1.25))],
         lets: [("ex", "hx * 0.42"), ("ez", "hz * 0.12"), ("ey", "on(ex, ez, hx, hy, hz) - 0.01")],

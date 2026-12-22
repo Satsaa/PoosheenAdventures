@@ -1,0 +1,6 @@
+// The colors of something that has been hit, and hit back.
+(
+    names: ["Bruised", "Livid", "Sullen"],
+    fit: (weight: 1.6, needs: ["foe"], suits: [("night", 2), ("settled", 1.5), ("open", 1.4)], never: ["mineral", "ghostly", "plantlike"]),
+    ramps: [("main", ["plum", "star_moss"]), ("pale", ["wilt-violet"]), ("dark", ["midnight"]), ("accent", ["wilt-red"]), ("horn", ["mushroom"]), ("cloth", ["slate"]), ("cloth2", ["soot"]), ("iris", ["magenta"]), ("glare", ["magenta", "toxic"])],
+)

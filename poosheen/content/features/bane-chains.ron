@@ -1,0 +1,19 @@
+// It broke loose, and took part of the wall along.
+(
+    slot: "bane",
+    fit: (weight: 1.1, suits: [("dungeon", 4), ("ruin", 2), ("brute", 2), ("ghostly", 1.6)], never: ["small-legs", "swarmer", "airborne-light"]),
+    words: ["shackled"],
+    names: ["Shackled", "Escaped"],
+    sketch: (
+        skins: [("link", (ramp: "iron", shine: 0.7, polish: 0.6))],
+        bones: [
+            (name: "chain1", role: "dangle", at: ("-hx * 0.72", "hy * 0.55", "hz * 0.30")),
+            (name: "chain2", role: "dangle", at: ("hx * 0.80", "hy * 0.35", "hz * 0.45")),
+        ],
+        parts: [
+            (bone: "@", skin: "link", shape: Ring(r: "hx * 0.98", tube: 0.034), at: (0, 0, "hz * 0.36"), turn: (-8, 14, 0)),
+            (bone: "chain1", times: 5, skin: "link", shape: Ring(r: 0.040, tube: 0.017), at: ("-0.03 * i", "0.06", "-0.066 * i + 0.04"), turn: ("90", "8", "90 * (i % 2)")),
+            (bone: "chain2", times: 3, skin: "link", shape: Ring(r: 0.040, tube: 0.017), at: ("0.02 * i", "0.06", "-0.066 * i + 0.04"), turn: ("90", "8", "90 * (i % 2)")),
+        ],
+    ),
+)
