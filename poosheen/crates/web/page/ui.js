@@ -127,12 +127,49 @@ const list = (to, items, make) => {
   to.dataset.key = key;
   to.replaceChildren(...items.map(make));
 };
+function drawMaking(s) {
+  canvas.classList.toggle("covered", cover !== null);
+  $("making").hidden = s.progress === null && !cover;
+  $("stop").hidden = s.progress === null;
+  if (s.progress) {
+    $("word").textContent = s.progress;
+    $("share").value = s.share;
+  } else if (cover) {
+    $("word").textContent = "Drawing";
+    $("share").value = cover.most ? 100 * (1 - s.waiting / cover.most) : 0;
+  }
+}
 const press = (id, on) => $(id).setAttribute("aria-pressed", on);
+
+// A place nobody has seen yet stays covered until all of it is drawn, as its ground would have holes meanwhile. Not
+// for ever: on a slow device most of it is better than nothing.
+const LONGEST = 30000;
+let scene = "";
+let cover = null;
+function covering(s) {
+  const now = `${s.made} ${s.area} ${s.density}`;
+  if (now !== scene && s.made > 0 && s.progress === null && !s.map) {
+    scene = now;
+    cover = { since: performance.now(), most: 0 };
+  }
+  if (!cover) return;
+  cover.most = Math.max(cover.most, s.waiting);
+  const took = performance.now() - cover.since;
+  // Nothing missing right at the beginning may only mean that nothing was asked for yet.
+  const done = s.waiting === 0 && (cover.most > 0 || took > 500);
+  if (done || s.map || s.progress !== null || took > LONGEST) cover = null;
+}
 
 let last = "";
 function show() {
   requestAnimationFrame(show);
   const text = state();
+  if (text && text === last && cover) {
+    // The viewer may rest while the cover still has to go.
+    const s = JSON.parse(text);
+    covering(s);
+    if (!cover) drawMaking(s);
+  }
   if (!text || text === last) return;
   last = text;
   const s = JSON.parse(text);
@@ -151,11 +188,8 @@ function show() {
   $("days").hidden = s.date === null;
   $("date").textContent = s.date ?? "";
   if (document.activeElement !== $("seed")) $("seed").value = s.seed;
-  $("making").hidden = s.progress === null;
-  if (s.progress) {
-    $("word").textContent = s.progress;
-    $("share").value = s.share;
-  }
+  covering(s);
+  drawMaking(s);
   if (s.made !== made) {
     made = s.made;
     known = JSON.parse(places() || "null") ?? known;
