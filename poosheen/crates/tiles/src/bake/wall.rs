@@ -133,22 +133,28 @@ impl Stock {
 
     pub fn wall_texel(&self, w: &Wall, x: i32, y: i32) -> Texel {
         let p = self.px as f32;
-        let frame = facing(w.face);
         let squeeze = f32::from(w.depth) / f32::from(w.units);
         let [along, up] = self.wall_place(w, x, y);
         let top = f32::from(w.depth) * p;
         let tall = up / squeeze;
-        let mut ink = self.masonry(
-            w.material,
-            w.face,
-            along,
-            self.across(w.face, w.drift, x, y),
-        );
+        let natural = !self.coursed(w.material);
+        // Rock steps down a slant pillar by pillar, so its lip and its foot do too.
+        let edge = (top - up).min(up);
+        let (mut ink, frame, up) = if natural {
+            self.rock(w, along, up)
+        } else {
+            let across = self.across(w.face, w.drift, x, y);
+            (
+                self.masonry(w.material, w.face, along, across),
+                facing(w.face),
+                up,
+            )
+        };
         let m = self.material(w.material);
         let base = tall / f32::from(w.units);
 
         let u = along / p;
-        let rough = if self.natural(w.material) {
+        let rough = if natural {
             wave(u, 0.2, f32::from(WALL_PERIOD), seed(w.material))
         } else {
             0.0
@@ -192,12 +198,149 @@ impl Stock {
         }
         match self.near_mitre(w.mitre, x, y) {
             // Rock is worn round at its corners, and light turns there. Laid stone has a clean edge.
-            Some(_) if self.natural(w.material) => {}
+            Some(_) if natural => {}
             Some(Mitre::Outside) => ink.step = ink.step.max(MIDDLE) + 1.0,
             Some(Mitre::Inside) => ink.step = ink.step.min(MIDDLE) - 2.0,
             None => {}
         }
+        if natural && edge < 1.0 {
+            ink.step = ink.step.min(1.0);
+        }
         texel(&ink, &frame, base, m)
+    }
+
+    /// A face of rock: blocks piled into pillars that stand side by side. Each block is a body of its own, drawn by
+    /// the sides of it that show: its top, and those of its flanks that the wall turns to the viewer, each lit as it
+    /// faces. Along a slant every pillar stands lower than the one before, whole and level. Tells how far up its own
+    /// pillar the pixel is, too.
+    fn rock(&self, w: &Wall, along: f32, up: f32) -> (Ink, Frame, f32) {
+        let p = self.px as f32;
+        let period = f32::from(WALL_PERIOD);
+        let own = seed(w.material);
+        let ramp = self.wall_ramp(w.material);
+        let (size, tall) = self
+            .wall_look(w.material)
+            .layers
+            .iter()
+            .find_map(|l| match l.pattern {
+                Pattern::Crags { w, h } => Some((w, h)),
+                _ => None,
+            })
+            .unwrap_or((0.9, 0.5));
+        let u = along / p;
+        let bend = (noise(u, up / p, 0.5, [period, 4.0], own ^ 21) - 0.5) * 0.22;
+        let (dx, dy) = w.face.delta();
+        // Seen from the side or from behind, a cliff shows broad backs and little of what is between them.
+        let front = dy > 0;
+        let size = size
+            * if front || w.face.diagonal() {
+                1.25
+            } else {
+                2.0
+            };
+        let (id, west, east) = pillar(u + bend, size, period, own ^ 23);
+        let wide = east - west;
+        let t = (u + bend - west) / wide;
+        let up = if dx != 0 && dy != 0 {
+            let middle = ((west + east) * 0.5 * p).round();
+            up + dx as f32 * (along - middle)
+        } else {
+            up
+        };
+        let r = |k: u32| unit(hash(id, 7, own), k);
+        // Some stand a little lower than the edge.
+        let up = if front {
+            up + (r(3) * r(3) * 0.3 * p).round()
+        } else {
+            up
+        };
+        // Down from the top of the pillar, in tiles, and which of its blocks that is. They broke at a slant.
+        let v = f32::from(w.depth) - up / p;
+        let every = tall * (1.5 + 1.3 * r(0));
+        let shifted = (v + (t - 0.5) * wide * (r(2) * 1.5 - 0.75)) / every + r(1);
+        let block = shifted.floor();
+        let q = (shifted - block) * every;
+        let b = |k: u32| unit(hash(id, block as i32, own ^ 77), k);
+
+        // The flanks from west to east, and where one turns into the next.
+        let (flanks, turns): ([Dir8; 3], [f32; 2]) = match (dx, dy) {
+            (0, 1) => (
+                [Dir8::SW, Dir8::S, Dir8::SE],
+                [0.12 + 0.2 * b(0), 0.62 + 0.2 * b(1)],
+            ),
+            (0, _) => (
+                [Dir8::NW, Dir8::N, Dir8::NE],
+                [0.12 + 0.2 * b(0), 0.62 + 0.2 * b(1)],
+            ),
+            // Blocks one behind the other, whose south ends look at the viewer.
+            (_, 0) => ([w.face, w.face, Dir8::S], [0.0, 0.7 + 0.15 * b(0)]),
+            (1, _) => {
+                let front = if dy > 0 { Dir8::S } else { Dir8::N };
+                ([front, front, Dir8::E], [0.0, 0.4 + 0.25 * b(0)])
+            }
+            _ => {
+                let front = if dy > 0 { Dir8::S } else { Dir8::N };
+                ([Dir8::W, front, front], [0.35 + 0.25 * b(0), 1.0])
+            }
+        };
+        // The edge between two flanks leans, so that they are wedges and no stripes.
+        let lean = (q / every - 0.5) * (b(4) - 0.5) * 0.8;
+        let turns = turns.map(|x| if x > 0.0 && x < 1.0 { x + lean } else { x });
+        let flank = usize::from(t > turns[0]) + usize::from(t > turns[1]);
+        let looks = flanks[flank];
+        // The top recedes from the edge between the flanks toward both sides.
+        let ridge = if turns[1] < 1.0 && dx >= 0 {
+            turns[1]
+        } else {
+            turns[0]
+        };
+        let deep = (0.1 + 0.14 * b(2)) * (1.0 - 0.7 * (t - ridge).abs());
+        let side = t.min(1.0 - t) * wide * p;
+        let tone = if front {
+            (b(3) * 2.0 - 1.0).round()
+        } else {
+            -(b(3) * 0.8).round()
+        };
+        let (step, frame) = if q < deep {
+            (MIDDLE + if front { 2.0 } else { 1.0 } + tone.min(0.0), FLAT)
+        } else {
+            let turned = match looks {
+                Dir8::S => 0.0,
+                Dir8::SW => 1.0,
+                _ if !front => 0.0,
+                _ => -1.0,
+            };
+            let mut step = MIDDLE + turned + tone;
+            // Chips and hollows, with edges as hard as the block's.
+            let worn = noise(u, v.rem_euclid(4.0), 0.16, [period, 4.0], own ^ 25);
+            if worn > 0.76 {
+                step -= 1.0;
+            }
+            if q > every - 0.12 {
+                step -= 1.0;
+            }
+            (step, facing(looks))
+        };
+        // The dark between blocks, and the light on their upper edges.
+        let step = if side < 1.0 {
+            if front { 0.0 } else { 1.0 }
+        } else if q * p < 1.0 {
+            1.0
+        } else if (q - deep).abs() * p < 0.5 {
+            MIDDLE + if front { 3.0 } else { 2.0 }
+        } else {
+            step.max(1.0)
+        };
+        // Moss and the like lies over the blocks.
+        let over = self.stones(w.material, along, v * p).ramp;
+        let ink = Ink {
+            ramp: if step > 0.0 { over } else { ramp },
+            step,
+            lean: [0.0; 2],
+            rise: 0.0,
+            glow: 0.0,
+        };
+        (ink, frame, up)
     }
 
     fn near_mitre(&self, bits: u16, x: i32, y: i32) -> Option<Mitre> {
