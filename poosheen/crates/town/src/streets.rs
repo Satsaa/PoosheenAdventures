@@ -105,7 +105,7 @@ impl Work<'_> {
                 break;
             }
             // Without a road the first street is the main one.
-            let first = n == 0 && self.streets.is_empty();
+            let first = n == 0 && !self.streets.iter().any(|s| self.leads_here(s));
             let wide = if first { broad } else { narrow };
             let Some(idea) = self.think(&mut r, wide, first, kept) else {
                 break;
@@ -129,11 +129,20 @@ impl Work<'_> {
         }
     }
 
+    /// Not a road that only passes far from the middle, on its way to somebody else.
+    fn leads_here(&self, s: &Street) -> bool {
+        !s.road
+            || s.line.at.iter().any(|p| {
+                let (x, y) = self.local(*p);
+                self.out(x, y) < self.core
+            })
+    }
+
     /// The best of some streets one could think of.
     fn think(&self, r: &mut Rng, wide: i32, first: bool, kept: Option<[i32; 4]>) -> Option<Idea> {
         let near = self.near();
         let mut from: Vec<(Point, Option<Dir8>)> = Vec::new();
-        for s in &self.streets {
+        for s in self.streets.iter().filter(|s| self.leads_here(s)) {
             for (i, p) in s.line.at.iter().enumerate() {
                 let far = |k: &(u32, _)| (k.0 as i32 - i as i32).abs() > 3;
                 if s.line.leaps.iter().all(far) {
@@ -155,6 +164,10 @@ impl Work<'_> {
         }
         if from.is_empty() {
             from.push((self.site.at, None));
+            // The middle may be what is kept free, and then it is the ground before that.
+            if let Some([x0, _, x1, y1]) = kept {
+                from.extend((x0..=x1).map(|x| (self.world(x, y1 + (wide + 1) / 2), None)));
+            }
         }
         let order = self.kind.streets.order;
         let mut best: Option<Idea> = None;
@@ -475,7 +488,14 @@ impl Work<'_> {
                     if n <= 2 * end || (end..n - end).any(used) {
                         continue;
                     }
-                    0
+                    // Up to where the last street begins that hangs on this one alone.
+                    let hangs = |i: &usize| {
+                        let p = &s.line.at[*i];
+                        let mut others = self.streets.iter().enumerate().filter(|o| o.0 != k);
+                        others.clone().any(|(_, o)| o.line.at.first() == Some(p))
+                            && !others.any(|(_, o)| o.line.at.iter().skip(1).any(|q| q == p))
+                    };
+                    (0..n).rev().find(hangs).unwrap_or(0)
                 } else {
                     (0..n).rev().find(|i| used(*i)).unwrap_or(0)
                 };

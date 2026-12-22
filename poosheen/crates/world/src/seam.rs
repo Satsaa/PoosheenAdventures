@@ -334,6 +334,7 @@ fn build(plan: &mut Plan, made: town::Towns, goals_met: &BTreeSet<Point>) -> Tow
         !new.iter().zip(&joins).any(same)
     });
     f.area.things.extend(new.iter().map(|c| c.placed.clone()));
+    let mut walls = Vec::new();
     for (n, t) in made.towns.iter().enumerate() {
         let mut doors = Vec::new();
         for h in &t.houses {
@@ -353,7 +354,14 @@ fn build(plan: &mut Plan, made: town::Towns, goals_met: &BTreeSet<Point>) -> Tow
                 }
                 in_way = b.cells.iter().all(|c| *c == 0);
             }
-            if in_way || !wall && !crate::dress::stays_whole(f, b.at, w, d, |x, y| b.cell(x, y) != 0) {
+            if in_way {
+                continue;
+            }
+            if wall {
+                walls.push(b);
+                continue;
+            }
+            if !crate::dress::stays_whole(f, b.at, w, d, |x, y| b.cell(x, y) != 0) {
                 continue;
             }
             for y in 0..d {
@@ -407,6 +415,7 @@ fn build(plan: &mut Plan, made: town::Towns, goals_met: &BTreeSet<Point>) -> Tow
         });
         out.doors.extend(doors.into_iter().map(|d| (n as u32, d)));
     }
+    wall_in(f, walls);
     for t in made.towns.iter().flat_map(|t| &t.things).chain(&made.things) {
         put(f, content, &kept, t);
     }
@@ -443,6 +452,99 @@ fn build(plan: &mut Plan, made: town::Towns, goals_met: &BTreeSet<Point>) -> Tow
         plan.homes.push((plan.delves.len() - 1, town));
     }
     out
+}
+
+/// Stands up the walls of towns, with holes wherever they would part ground that hangs together without them.
+/// The gates `town` left may have been lost to what the plan put there.
+fn wall_in(f: &mut Field, mut walls: Vec<core_::Building>) {
+    /// Smaller corners behind a wall are left shut, and nothing is put there.
+    const SCRAP: usize = 12;
+    fn root(of: &mut [u32], mut i: u32) -> u32 {
+        while of[i as usize] != i {
+            of[i as usize] = of[of[i as usize] as usize];
+            i = of[i as usize];
+        }
+        i
+    }
+    let cells = |b: &core_::Building| {
+        let w = i32::from(b.w).max(1);
+        let on = (0..b.cells.len()).filter(|k| b.cells[*k] != 0);
+        on.map(|k| (k, Point::new(b.at.x + k as i32 % w, b.at.y + k as i32 / w))).collect::<Vec<_>>()
+    };
+    let mut shut = vec![false; f.uses.len()];
+    for (_, p) in walls.iter().flat_map(cells).filter(|c| f.area.has(c.1)) {
+        shut[f.area.index(p)] = true;
+    }
+    // The pieces of ground there are with the walls, each by one of its tiles.
+    let mut of: Vec<u32> = (0..f.uses.len() as u32).collect();
+    let mut seen = shut.clone();
+    let near = |f: &Field, p: Point| {
+        let z = f.zone_at(p);
+        Dir8::CARDINAL.map(|d| p.step(d)).into_iter().filter(move |q| z != NONE && f.zone_at(*q) == z && f.use_at(*q) != Use::Taken).collect::<Vec<_>>()
+    };
+    // Only what lies beside a wall can have been cut off by one.
+    let beside: Vec<Point> = walls.iter().flat_map(cells).flat_map(|c| near(f, c.1)).collect();
+    for p in beside {
+        let me = f.area.index(p);
+        if seen[me] {
+            continue;
+        }
+        seen[me] = true;
+        let mut piece = vec![p];
+        let mut n = 0;
+        while n < piece.len() {
+            for q in near(f, piece[n]) {
+                let i = f.area.index(q);
+                if !seen[i] {
+                    seen[i] = true;
+                    of[i] = me as u32;
+                    piece.push(q);
+                }
+            }
+            n += 1;
+        }
+        if piece.len() < SCRAP && piece.iter().all(|p| f.use_at(*p) == Use::Free) {
+            for p in piece {
+                f.set(p, Use::Taken);
+            }
+        }
+    }
+    // Holes in walls first, and a whole tower less only where that is not enough.
+    walls.sort_by_key(|b| b.w.min(b.h) > 1);
+    for b in &mut walls {
+        let all = cells(b);
+        let thin = b.w.min(b.h) == 1;
+        for part in all.chunks(if thin { 1 } else { all.len().max(1) }) {
+            let open = |p: &Point| f.area.has(*p) && !shut[f.area.index(*p)];
+            let mut about: Vec<u32> = Vec::new();
+            for q in part.iter().flat_map(|c| near(f, c.1)).filter(open) {
+                about.push(root(&mut of, f.area.index(q) as u32));
+            }
+            about.sort_unstable();
+            about.dedup();
+            if about.len() < 2 {
+                continue;
+            }
+            for (k, p) in part {
+                b.cells[*k] = 0;
+                shut[f.area.index(*p)] = false;
+                about.push(f.area.index(*p) as u32);
+            }
+            for a in &about[1..] {
+                let (a, to) = (root(&mut of, *a), root(&mut of, about[0]));
+                of[a as usize] = to;
+            }
+        }
+    }
+    for b in walls {
+        let all = cells(&b);
+        for (_, p) in &all {
+            f.set(*p, Use::Taken);
+        }
+        if !all.is_empty() {
+            f.area.buildings.push(b);
+        }
+    }
 }
 
 /// A thing of a town, unless something is there or it would shut somebody in.
