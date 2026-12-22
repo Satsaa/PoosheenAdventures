@@ -1,0 +1,3 @@
+// A flame that has nearly nothing left: low, red, and gone every other moment.
+(name: "Dying fire", from: Mark("dying-fire"), many: 420, life: 0.8, starts: (0, 0.5), spread: 0.9, moves: (0, 0, 3), varies: 0.8, gathers: 0.8, strays: (0.4, 0.9), shape: Fleck(2, 1),
+ tones: [5, 4, 3, 3, 2, 1], glows: 1, blinks: 0.7)

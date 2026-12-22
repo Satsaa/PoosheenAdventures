@@ -8,6 +8,7 @@
         (ramp: "petal-yellow", shine: 0.9, polish: 0.5, glow: 1, grain: Some(Rock(0.2))),
         (ramp: "light", glow: 1, bare: true),
         (ramp: "petal-yellow", glow: 1, bare: true),
+        (ramp: "petal-yellow", glow: 1, bare: true, sheds: Some("sunburst")),
     ],
     bones: [
         (name: "sun", at: (0, 0, 0.62)),
@@ -39,6 +40,7 @@
         (bone: "beams", skin: 5, shape: Limb(to: (-0.0535757, 0, 0.129343), from_r: 0.025, to_r: 0.012), at: (-0.191342, 0, 0.46194)),
         (bone: "glint", skin: 4, shape: Limb(to: (0, 0, 0.18), from_r: 0.012, to_r: 0.012), at: (0, 0, -0.09)),
         (bone: "glint", skin: 4, shape: Limb(to: (0.18, 0, 0), from_r: 0.012, to_r: 0.012), at: (-0.09, 0, 0)),
+        (bone: "lit", skin: 6, shape: Ball(0.2), at: (0, 0, 0)),
     ],
     clips: {
         "idle": (seconds: 2.4, frames: 8, tracks: [

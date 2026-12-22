@@ -1,0 +1,3 @@
+// Drops of light out of a bell.
+(name: "Bell drops", from: Mark("bell-drops"), many: 90, life: 3.4, starts: (-0.4, 0.2), spread: 0.7, moves: (0, 0, -0.35), varies: 0.4, falls: 0.7, strays: (0.25, 0.3),
+ tones: [6, 6, 5, 3, 1], glows: 1)

@@ -1,0 +1,3 @@
+// A flame of another kind: long threads that sway and take their time.
+(name: "Soul fire", from: Mark("soul-fire"), many: 1000, life: 2.6, starts: (0, 0.5), spread: 0.8, moves: (0, 0, 3), varies: 0.35, gathers: 0.9, strays: (0.5, 0.45),
+ tones: [6, 6, 5, 4, 3, 2, 1], glows: 1)

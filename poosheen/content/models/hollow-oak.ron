@@ -7,6 +7,7 @@
         (ramp: "soot"),
         (ramp: "mushroom"),
         (ramp: "sun", glow: 1, bare: true),
+        (ramp: "sun", glow: 1, bare: true, sheds: Some("lamplight")),
     ],
     bones: [
         (name: "crown", at: (0, 0, 2.2)),
@@ -29,6 +30,7 @@
         (bone: "right", skin: 1, shape: Egg((0.64, 0.58, 0.48)), join: Soft(0.03)),
         (bone: "lamp", skin: 0, shape: Limb(to: (0, 0, -0.16), from_r: 0.02, to_r: 0.02)),
         (bone: "lamp", skin: 4, shape: Egg((0.09, 0.09, 0.11)), at: (0, 0, -0.24)),
+        (bone: "lamp", skin: 5, shape: Egg((0.05, 0.05, 0.07)), at: (0, 0.1, -0.24)),
     ],
     clips: {"idle": (seconds: 3.4, frames: 8, tracks: [
         (bone: "crown", of: Move, waves: [(amount: (0.04, 0, 0))]),

@@ -5,6 +5,7 @@
         (ramp: "teal"),
         (ramp: "indigo-glow", glow: 0.3),
         (ramp: "sun", glow: 1, bare: true),
+        (ramp: "sun", glow: 1, bare: true, sheds: Some("star-dust")),
     ],
     bones: [(name: "stem", at: (0, 0, 0)), (name: "heart", parent: Some("stem"), at: (0, 0.04, 0.44))],
     parts: [
@@ -16,6 +17,7 @@
         (bone: "stem", skin: 1, shape: Blade(half: 0.09, length: 0.32, thick: 0.04, bend: 0.03), at: (0, 0, 0.32), turn: (0, 22, 0)),
         (bone: "stem", skin: 1, shape: Blade(half: 0.09, length: 0.32, thick: 0.04, bend: 0.03), at: (0, 0, 0.32), turn: (0, -22, 0)),
         (bone: "heart", skin: 2, shape: Ball(0.075)),
+        (skin: 3, shape: Ball(0.2), at: (0, 0.04, 0.44)),
     ],
     clips: {"idle": (seconds: 2.6, frames: 8, tracks: [
         (bone: "stem", of: Turn, waves: [(amount: (0, 8, 0))]),

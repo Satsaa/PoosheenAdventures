@@ -1,0 +1,3 @@
+// Frost comes out low, turns over and creeps along the ground.
+(name: "Frost breath", from: Mark("frost-breath"), many: 560, life: 3, starts: (0, 0.3), spread: 0.8, moves: (0, 0, 2.3), varies: 0.4, falls: 1.6, gathers: -1.9, strays: (0.15, 0.25), shape: Fleck(1, 2),
+ tones: [6, 6, 5, 5, 4, 3], glows: 0.6)

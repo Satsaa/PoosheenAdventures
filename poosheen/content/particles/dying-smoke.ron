@@ -1,0 +1,3 @@
+// More smoke than fire.
+(name: "Smoke of a dying fire", from: Mark("dying-fire"), many: 260, life: 4, starts: (2, 4), spread: 0.5, moves: (1.1, 0, 3.6), varies: 0.4, gathers: -2, strays: (0.7, 0.4), shape: Fleck(1, 2),
+ colors: [0x6c5058, 0x584858, 0x443c4c, 0x302c3c], glows: 0.2)

@@ -1,0 +1,3 @@
+// A flame behind glass goes round in it and does not get out.
+(name: "Lamplight", from: Mark("lamplight"), many: 300, life: 1.6, starts: (0, 1.6), spread: 0.95, moves: (0, 0, 0.9), varies: 0.6, gathers: 0.6, turns: 0.5,
+ tones: [4, 5, 6, 6, 5, 4], glows: 1)

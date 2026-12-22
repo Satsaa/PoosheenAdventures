@@ -1,0 +1,3 @@
+// Specks that a crack breathes in.
+(name: "Drawn in", from: Mark("drawn-in"), many: 220, life: 3.6, starts: (-0.6, 2.6), spread: 3, gathers: 1, turns: 0.05,
+ tones: [1, 2, 3, 4, 5, 6], glows: 1)

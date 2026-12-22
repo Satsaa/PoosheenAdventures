@@ -7,7 +7,7 @@
         (ramp: "iron", shine: 0.6, polish: 0.4),
         (ramp: "cloth"),
         (ramp: "straw", grain: Some(Leaves(0.15))),
-        (ramp: "ember", glow: 1, bare: true, sheds: Some("fire")),
+        (ramp: "ember", glow: 1, bare: true, sheds: Some("lamplight")),
     ],
     bones: [
         (name: "bed", at: (-0.1, 0, 0.34), turn: (0, 15, 0)),

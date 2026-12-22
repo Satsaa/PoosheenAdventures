@@ -1,0 +1,3 @@
+// Puffed out by a cap that glows; they go up a little and settle.
+(name: "Glowing spores", from: Mark("glow-spores"), many: 90, life: 5.5, starts: (0.2, 1), spread: 0.8, moves: (0, 0, 0.95), varies: 0.35, falls: 0.4, gathers: -0.9, strays: (0.2, 0.2),
+ tones: [6, 5, 5, 4, 3, 2], glows: 1)

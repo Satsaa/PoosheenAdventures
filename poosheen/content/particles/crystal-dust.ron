@@ -1,0 +1,3 @@
+// Fine dust that hangs about them.
+(name: "Crystal dust", from: Mark("crystal"), many: 34, life: 7, starts: (0.2, 2.2), spread: 1.2, moves: (0, 0, 0.05), varies: 3, strays: (0.1, 0.15),
+ tones: [3, 4, 5, 4, 2], glows: 0.9)

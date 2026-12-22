@@ -9,6 +9,7 @@
         (ramp: "light", glow: 1, bare: true),
         (ramp: "petal-yellow", glow: 1),
         (ramp: "soot", bare: true),
+        (ramp: "petal-yellow", glow: 1, bare: true, sheds: Some("notes")),
     ],
     bones: [
         (name: "stone", at: (0, 0, 0)),
@@ -30,6 +31,7 @@
         (bone: "note", skin: 3, shape: Box((0.04, 0.02, 0.024), 0), at: (0.1093, 0.085, 0.255)),
         (bone: "note", skin: 2, shape: Box((0.024, 0.02, 0.1), 0), at: (-0.0943, -0.13, 0.185)),
         (bone: "note", skin: 2, shape: Box((0.04, 0.02, 0.024), 0), at: (-0.1093, -0.13, 0.255)),
+        (bone: "lit", skin: 7, shape: Box((0.36, 0.022, 0.028), 0), at: (0, 0, 0.1)),
     ],
     clips: {
         "idle": (seconds: 2, frames: 8, tracks: [

@@ -7,7 +7,7 @@
     skins: [
         (ramp: "wood-dark", shine: 0.9, polish: 0.5),
         (ramp: "petal-yellow", glow: 1),
-        (ramp: "flame", glow: 1, bare: true, sheds: Some("fire")),
+        (ramp: "flame", glow: 1, bare: true, sheds: Some("lamplight")),
     ],
     bones: [
         (name: "cage", at: (0, 0, 0.6)),

@@ -1,0 +1,3 @@
+// What it gives off winds upward.
+(name: "Fumes of a brew", from: Mark("brew"), many: 60, life: 4.5, starts: (0.1, 0.3), spread: 0.75, moves: (0.05, 0, 0.6), varies: 0.4, gathers: 0.4, strays: (0.25, 0.35),
+ tones: [5, 4, 3, 2, 1], glows: 0.9)
