@@ -52,6 +52,7 @@ check rules and invariants, never frozen output.
 | `view` | Draws a world: light, shadows, time of day, camera, windows, browser, pictures without a screen | how worlds are made |
 | `graph` | Rewriting grammar, what-is-reachable solver, moves, puzzles | tiles' looks |
 | `land` | Climate, height, walls, water, rivers, regions | objects |
+| `town` | Settlements, streets, houses and who lives there, roads between places | quests, drawing |
 | `inside` | Caves, dungeons, temples, houses | the surface |
 | `life` | Builds creatures, from critters to bosses, with their clips | maps |
 | `world` | Puts it together: settlements, crossings, people, quests, events | drawing |

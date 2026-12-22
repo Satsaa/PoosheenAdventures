@@ -1,6 +1,6 @@
 (
     name: "Anvil",
-    tags: ["furniture", "craft"],
+    tags: ["furniture", "craft", "forge"],
     models: [("anvil", 1)],
     solid: true,
     light: (color: 0xff9040, reach: 1.6, height: 0.5, power: 0.6),

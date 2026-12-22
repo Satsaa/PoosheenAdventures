@@ -1,0 +1,6 @@
+(
+    name: "Signpost",
+    tags: ["writing", "road"],
+    models: [("signpost", 1)],
+    solid: true,
+)

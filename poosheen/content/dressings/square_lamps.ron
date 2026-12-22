@@ -1,0 +1,1 @@
+(name: "Lamps of the square", things: [("street-lamp", 1)], at: Square, every: 45, suits: [("ruined", 0), ("desert", 0), ("woods", 0.3), ("swamp", 0)])

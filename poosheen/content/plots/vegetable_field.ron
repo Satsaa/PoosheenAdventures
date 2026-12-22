@@ -1,0 +1,4 @@
+(name: "Vegetable field", tags: ["field"], wide: (7, 12), deep: (6, 9), ground: "tilled",
+    border: [("fence", 2), ("hedge", 1), ("low-wall", 1)],
+    rows: [(things: [("scarecrow", 1)], every: (6, 5), share: 0.3), (things: [("cabbage", 1), ("pumpkin", 1)], every: (1, 2), share: 0.9, alike: true)],
+    likes: [(Middle, -0.6), (Room, 0.5)])

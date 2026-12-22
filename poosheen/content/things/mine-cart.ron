@@ -1,0 +1,6 @@
+(
+    name: "Mine cart",
+    tags: ["mine"],
+    models: [("mine-cart", 1)],
+    solid: true,
+)

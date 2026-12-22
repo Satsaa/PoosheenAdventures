@@ -1,0 +1,21 @@
+[package]
+name = "pa_town"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+core_.workspace = true
+content.workspace = true
+land.workspace = true
+libm.workspace = true
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+rayon = "1"
+
+[dev-dependencies]
+rayon = "1"
+view = { path = "../view", package = "pa_view" }
+
+[lints]
+workspace = true

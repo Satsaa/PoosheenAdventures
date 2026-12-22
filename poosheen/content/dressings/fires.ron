@@ -1,0 +1,1 @@
+(name: "Common fire", things: [("campfire", 1)], at: Heart, every: 1, suits: [("ruined", 0), ("swamp", 2), ("woods", 1.2), ("urban", 0)], else: 0.1)

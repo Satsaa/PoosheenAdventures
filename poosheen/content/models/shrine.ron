@@ -1,0 +1,31 @@
+// A little roof over a candle, for those on the road.
+(
+    front: 0.55,
+    skins: [
+        (ramp: "stone", grain: Some(Rock(0.2))),
+        (ramp: "crimson", grain: Some(Planks(0.16))),
+        (ramp: "flame", glow: 1, bare: true),
+        (ramp: "cream"),
+        (ramp: "soot"),
+        (ramp: "wood-dark"),
+    ],
+    bones: [
+        (name: "fire", at: (0, 0.08, 0.5)),
+    ],
+    parts: [
+        (skin: 0, shape: Box((0.3, 0.24, 0.14), 0.02), at: (0, 0, 0.14)),
+        (skin: 5, shape: Limb(to: (0, 0, 0.55), from_r: 0.035, to_r: 0.035), at: (0.22, 0.14, 0.26), mirror: true),
+        (skin: 4, shape: Box((0.22, 0.03, 0.24), 0.01), at: (0, -0.14, 0.5)),
+        (skin: 1, shape: Box((0.23, 0.3, 0.03), 0.01), at: (-0.17, 0, 0.88), turn: (0, -32, 0)),
+        (skin: 1, shape: Box((0.23, 0.3, 0.03), 0.01), at: (0.17, 0, 0.88), turn: (0, 32, 0)),
+        (skin: 3, shape: Limb(to: (0, 0, 0.12), from_r: 0.05, to_r: 0.05), at: (0, 0.08, 0.3)),
+        (bone: "fire", skin: 2, shape: Limb(to: (0, 0, 0.1), from_r: 0.05, to_r: 0.01)),
+    ],
+    clips: {
+        "idle": (seconds: 1, frames: 8, tracks: [
+            (bone: "fire", of: Swell, waves: [(amount: (0, 0, 0.4), turns: 2)]),
+            (bone: "fire", of: Turn, waves: [(amount: (0, 14, 0))]),
+        ]),
+    },
+    views: 1,
+)

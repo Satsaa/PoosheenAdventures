@@ -1,0 +1,13 @@
+(
+    name: "Woodland village", tags: ["village", "woods"], weight: 2.4,
+    names: ["{}holt", "{}wood", "{} Hearth", "{}hurst"],
+    likes: [(Shelter, 1.2), (Water, 0.8), (Room, 1.4)],
+    only: ["trees"], country: [("cold", 1.6)],
+    homes: (9, 0.35), apart: 55,
+    builds: [("timber", 5), ("village", 0.6)],
+    streets: (main: [("lane", 1)], side: [("footpath", 1)], order: 0.15, close: 0.25),
+    squares: [((shape: Octagon, wide: (7, 10), deep: (7, 9)), 1)],
+    lives: [("cottage", 4), ("hut", 2)],
+    has: [(what: "store", likely: 0.6), (what: "temple", likely: 0.5), (what: "inn", likely: 0.45), (what: "smith", likely: 0.35), (what: "healer", likely: 0.45)],
+    plots: [("wood_yard", 2), ("vegetable_field", 0.6), ("orchard", 0.4)],
+)

@@ -1,0 +1,5 @@
+(
+    name: "Boardwalk", tags: ["travelled"], ground: "planks", wide: 2, travel: 9,
+    country: [("open", 0.03), ("forest", 0.03), ("dry", 0), ("rocky", 0), ("cold", 0.1), ("bog", 200), ("shore", 0.3)],
+    bridges: [("plank-bridge", 1)], stairs: [("stairs", 1)],
+)

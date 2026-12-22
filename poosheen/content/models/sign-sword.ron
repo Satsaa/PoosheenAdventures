@@ -1,0 +1,29 @@
+// The sign of the smith: a board that swings from its post.
+(
+    front: 0.8,
+    skins: [
+        (ramp: "wood-dark"),
+        (ramp: "cloth"),
+        (ramp: "iron"),
+        (ramp: "iron", shine: 0.8, polish: 0.7),
+        (ramp: "gold"),
+    ],
+    bones: [
+        (name: "board", at: (0.06, 0, 1.12)),
+    ],
+    parts: [
+        (skin: 0, shape: Limb(to: (0, 0, 1.2), from_r: 0.05, to_r: 0.04), at: (-0.34, 0, 0)),
+        (skin: 2, shape: Limb(to: (0.66, 0, 0), from_r: 0.028, to_r: 0.028), at: (-0.34, 0, 1.14)),
+        (bone: "board", skin: 0, shape: Box((0.29, 0.03, 0.29), 0.05), at: (0, 0, -0.35)),
+        (bone: "board", skin: 1, shape: Box((0.24, 0.035, 0.24), 0.04), at: (0, 0.01, -0.35)),
+        (bone: "board", skin: 3, shape: Limb(to: (0, 0, -0.27), from_r: 0.045, to_r: 0.02), at: (0, 0.07, -0.27)),
+        (bone: "board", skin: 4, shape: Box((0.12, 0.03, 0.025), 0.01), at: (0, 0.08, -0.25)),
+        (bone: "board", skin: 4, shape: Limb(to: (0, 0, 0.07), from_r: 0.025, to_r: 0.025), at: (0, 0.08, -0.23)),
+    ],
+    clips: {
+        "idle": (seconds: 2, frames: 8, tracks: [
+            (bone: "board", of: Turn, waves: [(amount: (0, 6, 0))]),
+        ]),
+    },
+    views: 1,
+)

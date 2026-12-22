@@ -1,0 +1,7 @@
+(
+    name: "Fountain",
+    tags: ["town", "water"],
+    models: [("fountain", 1)],
+    size: (3, 3),
+    solid: true,
+)

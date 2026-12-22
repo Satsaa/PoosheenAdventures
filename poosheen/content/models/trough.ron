@@ -1,0 +1,25 @@
+// A trough. Something drips.
+(
+    front: 0.4,
+    skins: [
+        (ramp: "wood", grain: Some(Planks(0.16))),
+        (ramp: "petal-blue", shine: 0.9, polish: 0.6),
+        (ramp: "white"),
+    ],
+    bones: [
+        (name: "gleam", at: (-0.3, 0.02, 0.3)),
+    ],
+    parts: [
+        (skin: 0, shape: Box((0.78, 0.26, 0.19), 0.01), at: (0, 0, 0.19)),
+        (skin: 0, shape: Box((0.7, 0.18, 0.12), 0.01), at: (0, 0, 0.34), join: Cut),
+        (bone: "gleam", skin: 2, shape: Box((0.13, 0.02, 0.006), 0.0), at: (0, 0, 0.0)),
+        (bone: "gleam", skin: 2, shape: Box((0.07, 0.02, 0.006), 0.0), at: (0.4, 0.08, 0.0)),
+        (skin: 1, shape: Box((0.7, 0.18, 0.01), 0.01), at: (0, 0, 0.29)),
+    ],
+    clips: {
+        "idle": (seconds: 2, frames: 8, tracks: [
+            (bone: "gleam", of: Move, waves: [(amount: (0.25, 0, 0))]),
+        ]),
+    },
+    views: 1,
+)

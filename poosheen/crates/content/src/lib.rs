@@ -12,6 +12,7 @@ pub mod formula;
 mod inside;
 pub mod model;
 pub mod mood;
+pub mod settle;
 
 pub use defs::*;
 pub use inside::*;
@@ -307,6 +308,11 @@ kinds! {
     particles: Particle,
     moods: Mood,
     rules: Rule,
+    roads: settle::Road,
+    plots: settle::Plot,
+    uses: settle::Use,
+    settlements: settle::Settlement,
+    dressings: settle::Dressing,
     places: Place,
     themes: Theme,
     rooms: Purpose,

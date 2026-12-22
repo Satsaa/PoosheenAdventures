@@ -1,0 +1,6 @@
+(
+    name: "Scarecrow",
+    tags: ["farm"],
+    models: [("scarecrow", 1)],
+    solid: true,
+)

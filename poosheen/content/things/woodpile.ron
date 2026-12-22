@@ -1,0 +1,6 @@
+(
+    name: "Woodpile",
+    tags: ["wood"],
+    models: [("woodpile", 1)],
+    solid: true,
+)

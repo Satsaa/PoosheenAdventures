@@ -438,7 +438,7 @@ fn strewn_things_keep_to_their_ground() {
     let c = content();
     let mut set = Tileset::new(&c, 32);
     let (mut count, mut across) = (0, 0);
-    for a in (0..6).flat_map(|s| [hills(&c, s), noise(&c, s)]) {
+    for a in (0..8).flat_map(|s| [hills(&c, s), noise(&c, s)]) {
         let laid = lay_all(&mut set, &a);
         set.bake();
         for i in &laid {
@@ -969,7 +969,7 @@ fn families_keep_their_habits() {
     let c = content();
     let mut set = Tileset::new(&c, 16);
     let mut rng = Rng::new(9);
-    for (r, name, _) in c.shells.iter() {
+    for (r, name, shell) in c.shells.iter() {
         let one = Building {
             ruin: 0,
             family: 1,
@@ -1004,7 +1004,13 @@ fn families_keep_their_habits() {
                 .0
             })
             .collect();
-        assert!(others.len() > 2, "{name}: {} looks in ten", others.len());
+        // A bare wall has nothing on it that could differ.
+        let bare = shell.windows.is_none();
+        assert!(
+            bare || others.len() > 2,
+            "{name}: {} looks in ten",
+            others.len()
+        );
         let walls = |seed: u32| {
             let b = Building {
                 seed,

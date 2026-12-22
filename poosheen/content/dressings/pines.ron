@@ -1,0 +1,1 @@
+(name: "Pines between houses", things: [("pine", 2), ("snow-pine", 1)], at: Green, every: 38, suits: [("cold", 1), ("woods", 0.4), ("rocky", 0.3)], else: 0)

@@ -1,0 +1,11 @@
+(
+    name: "Desert temple", tags: ["holy", "dry"],
+    walls: [("plaza", 1), ("mudbrick", 1)],
+    plinth: ("badlands", 0.3),
+    storey: 1.7,
+    roof: (forms: [(Flat(parapet: 0.3, crenels: true), 1)], materials: [("plaza", 1)], overhang: 0),
+    trim: [("brick_blue", 1), ("gold", 1)],
+    windows: (size: (0.4, 0.9), head: Arched, glass: "petal-blue", bars: (1, 2), share: 0.8, lit: (ramp: "gold", share: 0.4)),
+    door: (ramp: "brick_blue", knob: "gold", head: Arched, size: (0.86, 1.3)),
+    towers: (share: 1, wide: 2, over: 0.8, roof: Hip, materials: [("blue_tiles", 2), ("green_tiles", 1)]),
+)

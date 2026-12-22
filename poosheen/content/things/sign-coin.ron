@@ -1,0 +1,6 @@
+(
+    name: "The store",
+    tags: ["writing", "trade"],
+    models: [("sign-coin", 1)],
+    solid: true,
+)

@@ -1,0 +1,2 @@
+(name: "Cloister", tags: ["dwelling", "holy"], built: "holy_home", wide: (8, 14), deep: (4, 6), floors: (1, 2), plans: [(Wings, 2), (Ell, 2), (Rectangle, 1)],
+    likes: [(Company, 0.8)], yard: [("cloister_garden", 0.8)], home: (3, 8), work: [("monk", 2, 6)])

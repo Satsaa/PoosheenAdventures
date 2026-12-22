@@ -1,0 +1,1 @@
+(name: "Banners where one comes in", things: [("banner", 1)], at: Gate, every: 1, group: (2, 2), suits: [("ruined", 0.1), ("castle", 1), ("urban", 0.5)], else: 0.05)

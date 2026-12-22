@@ -1,0 +1,13 @@
+(
+    name: "Shop", tags: ["shop", "town"],
+    walls: [("brick", 2), ("plaza", 2), ("plaster", 1)],
+    upper: [("plaster", 3), ("brick", 1)],
+    plinth: ("castle", 0.16),
+    frame: (material: "planks", braces: 0.6),
+    roof: (forms: [(Gable, 1), (Hip, 2)], materials: [("red_tiles", 2), ("blue_tiles", 2), ("green_tiles", 1), ("slate_roof", 1)], pitch: 0.7, overhang: 0.18),
+    trim: [("white", 2), ("wood", 1), ("wood-dark", 1)],
+    windows: (size: (0.74, 0.7), head: Square, glass: "glass", bars: (2, 1), share: 1, boxes: [("petal-red", 0.2)], leaf: "leaf", lit: (ramp: "gold", share: 0.5)),
+    door: (ramp: "brick_green", knob: "brass", head: Square, size: (0.7, 1.05)),
+    chimney: ("brick", 0.6),
+    awning: (cloths: [("crimson", 2), ("brick_blue", 1), ("mint", 1), ("gold", 1)], likely: 1, wide: 4),
+)

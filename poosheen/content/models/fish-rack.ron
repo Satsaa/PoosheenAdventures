@@ -1,0 +1,41 @@
+// Fish hung up to dry.
+(
+    front: 0.65,
+    skins: [
+        (ramp: "wood-dark"),
+        (ramp: "petal-blue", shine: 0.6, polish: 0.5),
+        (ramp: "rose"),
+        (ramp: "cloth"),
+    ],
+    bones: [
+        (name: "f0", at: (-0.6, 0.03, 0.88)),
+        (name: "f1", at: (-0.3, 0.03, 0.88)),
+        (name: "f2", at: (0, 0.03, 0.88)),
+        (name: "f3", at: (0.3, 0.03, 0.88)),
+        (name: "f4", at: (0.6, 0.03, 0.88)),
+    ],
+    parts: [
+        (skin: 0, shape: Limb(to: (0, 0, 0.92), from_r: 0.045, to_r: 0.045), at: (0.8, 0, 0), mirror: true),
+        (skin: 0, shape: Limb(to: (1.76, 0, 0), from_r: 0.035, to_r: 0.035), at: (-0.88, 0, 0.88)),
+        (bone: "f0", skin: 1, shape: Egg((0.075, 0.04, 0.17)), at: (0, 0, -0.24)),
+        (bone: "f0", skin: 1, shape: Cone(base: 0.02, tip: 0.09, height: 0.09), at: (0, 0, -0.5)),
+        (bone: "f1", skin: 2, shape: Egg((0.075, 0.04, 0.17)), at: (0, 0, -0.24)),
+        (bone: "f1", skin: 2, shape: Cone(base: 0.02, tip: 0.09, height: 0.09), at: (0, 0, -0.5)),
+        (bone: "f2", skin: 1, shape: Egg((0.075, 0.04, 0.17)), at: (0, 0, -0.24)),
+        (bone: "f2", skin: 1, shape: Cone(base: 0.02, tip: 0.09, height: 0.09), at: (0, 0, -0.5)),
+        (bone: "f3", skin: 2, shape: Egg((0.075, 0.04, 0.17)), at: (0, 0, -0.24)),
+        (bone: "f3", skin: 2, shape: Cone(base: 0.02, tip: 0.09, height: 0.09), at: (0, 0, -0.5)),
+        (bone: "f4", skin: 1, shape: Egg((0.075, 0.04, 0.17)), at: (0, 0, -0.24)),
+        (bone: "f4", skin: 1, shape: Cone(base: 0.02, tip: 0.09, height: 0.09), at: (0, 0, -0.5)),
+    ],
+    clips: {
+        "idle": (seconds: 2, frames: 8, tracks: [
+            (bone: "f0", of: Turn, waves: [(amount: (0, 8, 0), phase: 0.00)]),
+            (bone: "f1", of: Turn, waves: [(amount: (0, 8, 0), phase: 0.17)]),
+            (bone: "f2", of: Turn, waves: [(amount: (0, 8, 0), phase: 0.34)]),
+            (bone: "f3", of: Turn, waves: [(amount: (0, 8, 0), phase: 0.51)]),
+            (bone: "f4", of: Turn, waves: [(amount: (0, 8, 0), phase: 0.68)]),
+        ]),
+    },
+    views: 1,
+)

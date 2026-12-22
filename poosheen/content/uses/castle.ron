@@ -1,0 +1,2 @@
+(name: "Castle", tags: ["ruling", "castle"], built: "grand", wide: (14, 20), deep: (8, 11), floors: (2, 2), plans: [(Rectangle, 1), (Wings, 2), (Tee, 1)],
+    likes: [(Middle, 0.6), (View, 1.6), (Room, 1)], front: [("banner", 1), ("banner", 1), ("torch", 1), ("torch", 1)], home: (2, 6), work: [("lord", 1, 1), ("guard", 2, 5), ("servant", 1, 4)], open: true)

@@ -1,0 +1,1 @@
+(name: "Palms between houses", things: [("palm", 3), ("cactus", 1)], at: Green, every: 45, suits: [("dry", 1), ("beach", 1)], else: 0)

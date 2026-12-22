@@ -1,0 +1,2 @@
+(name: "Temple", tags: ["holy"], built: "holy", wide: (5, 9), deep: (6, 10), plans: [(Cross, 3), (Rectangle, 1)],
+    likes: [(Middle, 0.8), (View, 1), (Room, 0.6)], front: [("flower-bed", 0.7), ("flower-bed", 0.7), ("order-bell", 0.3)], yard: [("graveyard", 0.75)], home: (0, 2), work: [("priest", 1, 2)], open: true)

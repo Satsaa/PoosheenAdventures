@@ -1,0 +1,4 @@
+(
+    name: "Cobbled street", tags: ["street", "laid"], ground: "cobble", wide: 2,
+    bridges: [("stone-bridge", 3), ("plank-bridge", 1)], stairs: [("stairs", 1)],
+)

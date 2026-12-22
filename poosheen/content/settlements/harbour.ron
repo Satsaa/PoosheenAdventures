@@ -1,0 +1,14 @@
+(
+    name: "Harbour", tags: ["village", "harbour"], weight: 0.45,
+    names: ["Port {}", "{} Harbour", "{}mouth", "{} Quay", "{} Landing"],
+    likes: [(Coast, 7), (Room, 1.6), (Shelter, 0.6), (Crossing, 0.8)],
+    country: [("bog", 0.4)],
+    homes: (15, 0.35), apart: 70,
+    builds: [("village", 2), ("town", 2), ("dry", 0.02)],
+    streets: (main: [("cobbled_street", 1), ("planked_street", 2)], side: [("lane", 1), ("footpath", 1), ("planked_street", 1)], order: 0.45, close: 0.6),
+    squares: [((shape: Rectangle, wide: (9, 13), deep: (6, 9)), 1)],
+    lives: [("fisher_hut", 5), ("cottage", 1.5), ("town_house", 1.5)],
+    has: [(what: "harbour_store", per: 7), (what: "fishmonger", likely: 0.9), (what: "inn", likely: 0.85), (what: "store", likely: 0.7), (what: "temple", likely: 0.35), (what: "smith", likely: 0.3)],
+    plots: [("drying_ground", 1.2), ("vegetable_field", 0.4)],
+    docks: 2.2,
+)

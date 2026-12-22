@@ -1,0 +1,6 @@
+(
+    name: "The baker",
+    tags: ["writing", "trade"],
+    models: [("sign-bread", 1)],
+    solid: true,
+)

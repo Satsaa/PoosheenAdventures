@@ -1,0 +1,1 @@
+(name: "Fountain", things: [("fountain", 1)], at: Heart, every: 1, rich: 1, suits: [("ruined", 0.1), ("urban", 3), ("monastery", 1), ("desert", 1.5)], else: 0.1)

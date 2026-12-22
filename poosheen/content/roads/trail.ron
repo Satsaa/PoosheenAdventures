@@ -1,0 +1,6 @@
+// What feet alone have made.
+(
+    name: "Trail", tags: ["wild"], ground: "dirt", wide: 1, travel: 0.1,
+    country: [("wet", 0.4)],
+    bridges: [("log-bridge", 2), ("rope-bridge", 1)], stairs: [("ladder", 1), ("stairs", 2)],
+)

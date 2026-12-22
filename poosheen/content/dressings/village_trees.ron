@@ -1,0 +1,1 @@
+(name: "Village tree", things: [("great-tree", 1)], at: Heart, every: 1, suits: [("urban", 0.15), ("desert", 0), ("swamp", 0), ("cold", 0), ("village", 1)], else: 0.3)

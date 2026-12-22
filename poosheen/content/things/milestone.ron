@@ -1,0 +1,6 @@
+(
+    name: "Milestone",
+    tags: ["writing", "road", "stone"],
+    models: [("milestone", 1)],
+    solid: true,
+)

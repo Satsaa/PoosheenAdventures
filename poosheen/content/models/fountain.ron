@@ -1,0 +1,46 @@
+// A round fountain, three tiles across, with water falling from a bowl.
+(
+    front: 0.3,
+    skins: [
+        (ramp: "pale_stone", grain: Some(Rock(0.2))),
+        (ramp: "petal-blue", shine: 0.9, polish: 0.6),
+        (ramp: "pale_stone"),
+        (ramp: "masonry", grain: Some(Rock(0.2))),
+        (ramp: "foam"),
+    ],
+    bones: [
+        (name: "jet", at: (0, 0, 1.15)),
+        (name: "d0", at: (-0.28, 0.14, 1.05)),
+        (name: "d1", at: (-0.14, 0.28, 1.05)),
+        (name: "d2", at: (0.02, 0.32, 1.05)),
+        (name: "d3", at: (0.17, 0.26, 1.05)),
+        (name: "d4", at: (0.28, 0.10, 1.05)),
+    ],
+    parts: [
+        (skin: 3, shape: Drum(r: 1.36, half: 0.06, round: 0.02), at: (0, 0, 0.06)),
+        (skin: 0, shape: Drum(r: 1.22, half: 0.17, round: 0.03), at: (0, 0, 0.25)),
+        (skin: 0, shape: Drum(r: 1.02, half: 0.15, round: 0), at: (0, 0, 0.42), join: Cut),
+        (skin: 1, shape: Drum(r: 1.02, half: 0.01, round: 0), at: (0, 0, 0.33)),
+        (skin: 2, shape: Drum(r: 0.24, half: 0.1, round: 0.02), at: (0, 0, 0.4)),
+        (skin: 2, shape: Limb(to: (0, 0, 0.5), from_r: 0.14, to_r: 0.1), at: (0, 0, 0.4)),
+        (skin: 2, shape: Cone(base: 0.16, tip: 0.5, height: 0.16), at: (0, 0, 0.86)),
+        (skin: 1, shape: Drum(r: 0.42, half: 0.01, round: 0), at: (0, 0, 1.03)),
+        (bone: "jet", skin: 4, shape: Limb(to: (0, 0, 0.3), from_r: 0.09, to_r: 0.03), at: (0, 0, -0.12)),
+        (bone: "d0", skin: 4, shape: Egg((0.05, 0.05, 0.085))),
+        (bone: "d1", skin: 4, shape: Egg((0.05, 0.05, 0.085))),
+        (bone: "d2", skin: 4, shape: Egg((0.05, 0.05, 0.085))),
+        (bone: "d3", skin: 4, shape: Egg((0.05, 0.05, 0.085))),
+        (bone: "d4", skin: 4, shape: Egg((0.05, 0.05, 0.085))),
+    ],
+    clips: {
+        "idle": (seconds: 0.8, frames: 8, tracks: [
+            (bone: "jet", of: Swell, waves: [(amount: (0.1, 0.1, 0.35), turns: 2)]),
+            (bone: "d0", of: Move, keys: [(0, (0, 0, 0)), (0.5, (-0.22, 0.10, -0.2)), (0.95, (-0.34, 0.17, -0.7)), (1, (0, 0, 0))]),
+            (bone: "d1", of: Move, keys: [(0, (0, 0, 0)), (0.5, (-0.11, 0.22, -0.2)), (0.95, (-0.18, 0.34, -0.7)), (1, (0, 0, 0))]),
+            (bone: "d2", of: Move, keys: [(0, (0, 0, 0)), (0.5, (0.02, 0.25, -0.2)), (0.95, (0.03, 0.40, -0.7)), (1, (0, 0, 0))]),
+            (bone: "d3", of: Move, keys: [(0, (0, 0, 0)), (0.5, (0.13, 0.20, -0.2)), (0.95, (0.21, 0.32, -0.7)), (1, (0, 0, 0))]),
+            (bone: "d4", of: Move, keys: [(0, (0, 0, 0)), (0.5, (0.22, 0.08, -0.2)), (0.95, (0.34, 0.12, -0.7)), (1, (0, 0, 0))]),
+        ]),
+    },
+    views: 1,
+)

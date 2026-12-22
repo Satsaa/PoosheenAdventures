@@ -1,0 +1,35 @@
+// Straw in a coat. Crows are not impressed.
+(
+    front: 0.6,
+    skins: [
+        (ramp: "wood-dark"),
+        (ramp: "straw", grain: Some(Leaves(0.15))),
+        (ramp: "brick_blue"),
+        (ramp: "cloth"),
+        (ramp: "soot"),
+        (ramp: "crimson"),
+    ],
+    bones: [
+        (name: "body", at: (0, 0, 0)),
+    ],
+    parts: [
+        (skin: 0, shape: Limb(to: (0, 0, 1.0), from_r: 0.04, to_r: 0.04)),
+        (bone: "body", skin: 0, shape: Limb(to: (0.9, 0, 0), from_r: 0.03, to_r: 0.03), at: (-0.45, 0, 0.72)),
+        (bone: "body", skin: 2, shape: Box((0.18, 0.11, 0.21), 0.06), at: (0, 0.02, 0.58)),
+        (bone: "body", skin: 2, shape: Limb(to: (0.25, 0, 0.02), from_r: 0.075, to_r: 0.075), at: (0.14, 0.02, 0.71), mirror: true),
+        (bone: "body", skin: 1, shape: Egg((0.08, 0.06, 0.05)), at: (0.46, 0.02, 0.72), mirror: true),
+        (bone: "body", skin: 3, shape: Ball(0.15), at: (0, 0.03, 0.96)),
+        (bone: "body", skin: 1, shape: Drum(r: 0.24, half: 0.02, round: 0.02), at: (0, 0.02, 1.06)),
+        (bone: "body", skin: 1, shape: Cone(base: 0.15, tip: 0.05, height: 0.18), at: (0, 0, 1.07)),
+        (bone: "body", skin: 5, shape: Box((0.17, 0.1, 0.03), 0.02), at: (0, 0.05, 0.82)),
+    ],
+    marks: [
+        (bone: "body", skin: 4, shape: Ball(0.028), at: (0.055, 0.17, 0.97), mirror: true, keep: true),
+    ],
+    clips: {
+        "idle": (seconds: 2, frames: 8, tracks: [
+            (bone: "body", of: Turn, waves: [(amount: (0, 4, 0))]),
+        ]),
+    },
+    views: 1,
+)

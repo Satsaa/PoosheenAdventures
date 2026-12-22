@@ -1,0 +1,14 @@
+(
+    name: "Marsh village", tags: ["village", "swamp"], weight: 4,
+    names: ["{} Stilts", "{}fen", "{} Hythe"],
+    likes: [(Water, 2.5), (Room, 1.2)],
+    only: ["bog"],
+    homes: (8, 0.35), apart: 55,
+    builds: [("poor", 3), ("timber", 1.5)],
+    streets: (main: [("planked_street", 1)], side: [("planked_street", 1)], order: 0.2, close: 0.4),
+    squares: [((shape: Octagon, wide: (7, 9), deep: (6, 8), ground: "planks"), 1)],
+    lives: [("hut", 3), ("fisher_hut", 2), ("cottage", 1)],
+    has: [(what: "healer", likely: 0.8), (what: "store", likely: 0.5), (what: "inn", likely: 0.3)],
+    plots: [("drying_ground", 1)],
+    docks: 1.6,
+)

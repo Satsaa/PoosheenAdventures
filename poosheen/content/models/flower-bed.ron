@@ -1,0 +1,42 @@
+// A box of flowers.
+(
+    front: 0.45,
+    skins: [
+        (ramp: "wood", grain: Some(Planks(0.16))),
+        (ramp: "soil"),
+        (ramp: "leaf", grain: Some(Leaves(0.15))),
+        (ramp: "petal-red"),
+        (ramp: "petal-white"),
+        (ramp: "petal-yellow"),
+    ],
+    bones: [
+        (name: "a", at: (0, 0, 0)),
+        (name: "b", at: (0, 0, 0)),
+    ],
+    parts: [
+        (skin: 0, shape: Box((0.44, 0.26, 0.12), 0.01), at: (0, 0, 0.12)),
+        (skin: 1, shape: Box((0.38, 0.2, 0.02), 0.01), at: (0, 0, 0.23)),
+        (skin: 2, shape: Egg((0.38, 0.2, 0.1)), at: (0, 0.02, 0.26)),
+        (bone: "a", skin: 2, shape: Limb(to: (0, 0, 0.16), from_r: 0.02, to_r: 0.02), at: (-0.27, 0.1, 0.2)),
+        (bone: "a", skin: 3, shape: Egg((0.085, 0.075, 0.065)), at: (-0.27, 0.1, 0.4)),
+        (bone: "b", skin: 2, shape: Limb(to: (0, 0, 0.16), from_r: 0.02, to_r: 0.02), at: (-0.09, -0.04, 0.2)),
+        (bone: "b", skin: 4, shape: Egg((0.085, 0.075, 0.065)), at: (-0.09, -0.04, 0.4)),
+        (bone: "a", skin: 2, shape: Limb(to: (0, 0, 0.16), from_r: 0.02, to_r: 0.02), at: (0.09, 0.1, 0.2)),
+        (bone: "a", skin: 5, shape: Egg((0.085, 0.075, 0.065)), at: (0.09, 0.1, 0.4)),
+        (bone: "b", skin: 2, shape: Limb(to: (0, 0, 0.16), from_r: 0.02, to_r: 0.02), at: (0.27, -0.04, 0.2)),
+        (bone: "b", skin: 3, shape: Egg((0.085, 0.075, 0.065)), at: (0.27, -0.04, 0.4)),
+        (bone: "a", skin: 2, shape: Limb(to: (0, 0, 0.16), from_r: 0.02, to_r: 0.02), at: (0.0, 0.14, 0.2)),
+        (bone: "a", skin: 4, shape: Egg((0.085, 0.075, 0.065)), at: (0.0, 0.14, 0.4)),
+        (bone: "b", skin: 2, shape: Limb(to: (0, 0, 0.16), from_r: 0.02, to_r: 0.02), at: (-0.2, -0.08, 0.2)),
+        (bone: "b", skin: 5, shape: Egg((0.085, 0.075, 0.065)), at: (-0.2, -0.08, 0.4)),
+        (bone: "a", skin: 2, shape: Limb(to: (0, 0, 0.16), from_r: 0.02, to_r: 0.02), at: (0.2, 0.14, 0.2)),
+        (bone: "a", skin: 5, shape: Egg((0.085, 0.075, 0.065)), at: (0.2, 0.14, 0.4)),
+    ],
+    clips: {
+        "idle": (seconds: 2, frames: 8, tracks: [
+            (bone: "a", of: Turn, waves: [(amount: (0, 6, 0))]),
+            (bone: "b", of: Turn, waves: [(amount: (0, 6, 0), phase: 0.3)]),
+        ]),
+    },
+    views: 1,
+)
