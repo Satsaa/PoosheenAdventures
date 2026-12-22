@@ -1,0 +1,19 @@
+(
+    name: "Ossuary",
+    about: "Stacked with care, once.",
+    serves: ["treasure", "key", "secret", "room"],
+    only: ["crypt", "grave"],
+    weight: 1.2,
+    tension: 0.35,
+    cells: (1, 1),
+    outlines: [(Rect, 1), (Octagon, 1)],
+    symmetric: 0.6,
+    dark: 0.2,
+    lit: 0.7,
+    guard: (0.8, 1, 1),
+    puts: [
+        (what: Things([("bones", 4), ("cobweb", 1)]), at: North, many: 0.7),
+        (what: Things([("bones", 1)]), at: Strewn, many: 0.06),
+    ],
+    foes: 0.6,
+)

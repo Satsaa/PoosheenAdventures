@@ -1,0 +1,6 @@
+(
+    name: "Broken pillar",
+    tags: ["pillar", "ruin", "stone"],
+    models: [("broken-pillar", 1)],
+    solid: true,
+)

@@ -140,6 +140,8 @@ pub struct Area {
     pub flow: Vec<Option<Dir8>>,
     /// Light where no lamp and no sky reaches, 0 to 1. `None` under open sky, where the hour decides.
     pub dim: Option<f32>,
+    /// By tile, a factor on `dim` for rooms darker than the rest. Empty when all are alike.
+    pub shade: Vec<f32>,
 }
 
 #[derive(Clone, Debug)]
@@ -166,6 +168,7 @@ impl Area {
             regions: Vec::new(),
             flow: Vec::new(),
             dim: None,
+            shade: Vec::new(),
         }
     }
 

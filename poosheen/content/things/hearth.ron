@@ -1,0 +1,7 @@
+(
+    name: "Hearth",
+    tags: ["furniture", "warm"],
+    models: [("hearth", 1)],
+    solid: true,
+    light: (color: 0xffa050, reach: 5, height: 0.5, flicker: 0.3),
+)

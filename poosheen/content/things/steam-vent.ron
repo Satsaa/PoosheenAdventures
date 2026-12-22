@@ -1,0 +1,7 @@
+(
+    name: "Steam vent",
+    tags: ["hot", "steam"],
+    models: [("steam-vent", 1)],
+    solid: true,
+    gate: (needs: Can("cooling")),
+)

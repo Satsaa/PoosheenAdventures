@@ -1,0 +1,35 @@
+// A fireplace of field stones with a pot over the fire.
+(
+    front: 0.75,
+    skins: [
+        (ramp: "stone-warm", grain: Some(Rock(0.2))),
+        (ramp: "soot"),
+        (ramp: "flame", glow: 1, bare: true),
+        (ramp: "petal-yellow", glow: 1, bare: true),
+        (ramp: "iron", shine: 0.5),
+        (ramp: "wood"),
+    ],
+    bones: [
+        (name: "fire", at: (0, 0.12, 0.1)),
+        (name: "side", at: (0.13, 0.12, 0.09)),
+    ],
+    parts: [
+        (skin: 0, shape: Box((0.5, 0.2, 0.5), 0.04), at: (0, -0.04, 0.5)),
+        (skin: 1, shape: Box((0.32, 0.4, 0.32), 0.1), at: (0, 0.1, 0.28), join: Cut),
+        (skin: 1, shape: Box((0.36, 0.02, 0.34), 0), at: (0, -0.2, 0.34)),
+        (skin: 5, shape: Box((0.5, 0.24, 0.045), 0.02), at: (0, -0.02, 0.86)),
+        (skin: 5, shape: Limb(to: (0.36, 0, 0), from_r: 0.045, to_r: 0.045), at: (-0.18, 0.12, 0.05)),
+        (bone: "fire", skin: 2, shape: Limb(to: (0, 0, 0.26), from_r: 0.12, to_r: 0.015)),
+        (bone: "side", skin: 2, shape: Limb(to: (0, 0, 0.16), from_r: 0.07, to_r: 0.012)),
+        (bone: "fire", skin: 3, shape: Limb(to: (0, 0, 0.1), from_r: 0.06, to_r: 0.012), at: (0, 0.09, 0)),
+        (skin: 4, shape: Egg((0.12, 0.1, 0.085)), at: (0.02, 0.1, 0.5)),
+    ],
+    clips: {
+        "idle": (seconds: 0.9, frames: 8, tracks: [
+            (bone: "fire", of: Turn, waves: [(amount: (0, 16, 0))]),
+            (bone: "fire", of: Swell, waves: [(amount: (0, 0, 0.4), turns: 2, phase: 0.2)]),
+            (bone: "side", of: Turn, waves: [(amount: (0, 22, 0), phase: 0.4)]),
+        ]),
+    },
+    views: 1,
+)

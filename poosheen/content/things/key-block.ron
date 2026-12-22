@@ -1,0 +1,7 @@
+(
+    name: "Key block",
+    tags: ["door", "stone"],
+    models: [("key-block", 1)],
+    solid: true,
+    gate: (needs: Spend("small-key")),
+)

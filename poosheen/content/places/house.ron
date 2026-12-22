@@ -1,0 +1,12 @@
+(
+    name: "House",
+    about: "Somebody lives here.",
+    tags: ["home", "house"],
+    build: Home,
+    cells: ((5, 9), (5, 8)),
+    symmetric: 0.2,
+    grows: 0,
+    rest: 1,
+    rules: [],
+    shortcuts: 0,
+)

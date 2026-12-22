@@ -1,0 +1,26 @@
+// A crack in the ground with embers below.
+(
+    skins: [
+        (ramp: "crust"),
+        (ramp: "lava", glow: 1),
+        (ramp: "flame", glow: 1, bare: true),
+    ],
+    bones: [
+        (name: "hot", at: (0, 0, 0)),
+        (name: "spark", at: (0.02, 0.05, 0.06), swell: (-1, -1, -1)),
+    ],
+    parts: [
+        (skin: 0, shape: Egg((0.42, 0.3, 0.05)), at: (0, 0, 0)),
+        (bone: "hot", skin: 1, shape: Limb(to: (0.2, 0.12, 0), from_r: 0.06, to_r: 0.04), at: (-0.22, -0.06, 0.04)),
+        (bone: "hot", skin: 1, shape: Limb(to: (0.2, -0.1, 0), from_r: 0.05, to_r: 0.03), at: (0.0, 0.06, 0.04)),
+        (bone: "spark", skin: 2, shape: Ball(0.03)),
+    ],
+    clips: {
+        "idle": (seconds: 1.6, frames: 8, tracks: [
+            (bone: "hot", of: Swell, waves: [(amount: (0.1, 0.4, 0.3))]),
+            (bone: "spark", of: Move, keys: [(0.1, (0, 0, 0)), (0.6, (0.06, 0, 0.45)), (0.65, (0, 0, 0))]),
+            (bone: "spark", of: Swell, keys: [(0.1, (0, 0, 0)), (0.2, (1, 1, 1)), (0.55, (1, 1, 1)), (0.62, (0, 0, 0))]),
+        ]),
+    },
+    views: 1,
+)

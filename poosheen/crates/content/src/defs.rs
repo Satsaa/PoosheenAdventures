@@ -969,8 +969,11 @@ impl Kind for Rule {
                     ways.extend(way.as_deref());
                 }
                 Do::Cut(w) | Do::Hide(w) => need(&ways, &[w], out),
-                Do::Lock { way, key, .. } => {
+                Do::Lock { way, key, by } => {
                     need(&ways, &[way], out);
+                    if let By::Like(other) = by {
+                        need(&ways, &[other], out);
+                    }
                     if let Some(k) = key {
                         need(&places, &[k], out);
                     }
@@ -1072,6 +1075,8 @@ pub enum By {
     New,
     /// Something done elsewhere.
     Signal,
+    /// Whatever opens this other way opens this one too. Not for keys, which open only one.
+    Like(String),
     Hour(Hour),
 }
 

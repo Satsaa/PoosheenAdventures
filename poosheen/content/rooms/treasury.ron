@@ -1,0 +1,18 @@
+(
+    name: "Treasure room",
+    about: "Built around what stands in the middle of it.",
+    serves: ["treasure-room", "prize"],
+    only: ["dungeon"],
+    cells: (1, 2),
+    outlines: [(Rect, 2), (Octagon, 2)],
+    lay: [(Dais, 4), (Island, 1), (Plain, 1)],
+    symmetric: 1,
+    lit: 1.6,
+    accent: 0.2,
+    guard: (0, 0, 1),
+    puts: [
+        (what: Accent, at: Around),
+        (what: Pillar, at: Corners),
+        (what: Things([("statue", 1)]), at: North, many: 0.25),
+    ],
+)

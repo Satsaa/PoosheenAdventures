@@ -1,0 +1,29 @@
+// Living dark that fills a way. Eyes open in it.
+(
+    front: 0.4,
+    skins: [
+        (ramp: "soot", bare: true),
+        (ramp: "petal-violet", bare: true, sheer: 0.5),
+        (ramp: "light", glow: 1, bare: true),
+    ],
+    bones: [
+        (name: "a", at: (0, 0, 0.45)),
+        (name: "b", at: (0, 0, 0.42)),
+        (name: "eyes", at: (0.03, 0.42, 0.56)),
+    ],
+    parts: [
+        (bone: "a", skin: 1, shape: Egg((0.47, 0.42, 0.46))),
+        (bone: "a", skin: 0, shape: Egg((0.4, 0.38, 0.4))),
+        (bone: "b", skin: 0, shape: Egg((0.26, 0.26, 0.24)), at: (0.18, 0.1, 0.1)),
+        (bone: "b", skin: 0, shape: Egg((0.24, 0.26, 0.24)), at: (-0.2, 0.1, -0.05)),
+        (bone: "eyes", skin: 2, shape: Egg((0.035, 0.03, 0.05)), at: (0.09, 0, 0), mirror: true),
+    ],
+    clips: {
+        "idle": (seconds: 2.6, frames: 12, tracks: [
+            (bone: "a", of: Swell, waves: [(amount: (0.07, 0.07, 0.05))]),
+            (bone: "b", of: Move, waves: [(amount: (0.05, 0, 0.04))]),
+            (bone: "eyes", of: Swell, keys: [(0.45, (0, 0, 0)), (0.55, (0, 0, -0.95)), (0.65, (0, 0, 0))]),
+        ]),
+    },
+    views: 1,
+)

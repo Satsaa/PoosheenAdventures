@@ -1,0 +1,8 @@
+(
+    name: "Shaft of light",
+    about: "Somewhere above there is a hole, and a sky.",
+    tags: ["light-shaft"],
+    models: [("light-shaft", 1)],
+    size: (2, 2),
+    light: (color: 0xf4f0d0, reach: 3.5, height: 0.8, power: 0.9),
+)

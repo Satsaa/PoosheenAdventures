@@ -1,0 +1,8 @@
+(
+    name: "Mouse hole",
+    about: "A small Poosheen fits through.",
+    tags: ["stone"],
+    models: [("mouse-hole", 1)],
+    solid: true,
+    gate: (needs: Can("small-body")),
+)

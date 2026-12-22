@@ -1,0 +1,8 @@
+(
+    name: "Heavy stone",
+    about: "Strong hands could carry it off.",
+    tags: ["stone"],
+    models: [("heavy-stone", 1)],
+    solid: true,
+    gate: (needs: Can("lift")),
+)

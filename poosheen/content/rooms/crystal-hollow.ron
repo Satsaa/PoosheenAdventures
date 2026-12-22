@@ -1,0 +1,19 @@
+(
+    name: "Crystal hollow",
+    about: "Whoever carries a light sees it a hundred times.",
+    serves: ["crystals", "treasure", "secret", "hoard", "chamber"],
+    at: [(at: "crystal", weight: 3), (at: "hot", weight: 0.3)],
+    only: ["cave"],
+    weight: 0.7,
+    tension: 0.05,
+    cells: (1, 4),
+    outlines: [(Rect, 1), (Octagon, 2)],
+    lay: [(Plain, 1), (Pool, 2), (Island, 1)],
+    symmetric: 0,
+    lit: 0,
+    guard: (0, 0.2, 1),
+    puts: [
+        (what: Things([("crystal-cluster", 1)]), at: North, many: 0.35),
+        (what: Things([("crystal-cluster", 1)]), at: Strewn, many: 0.05),
+    ],
+)

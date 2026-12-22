@@ -1,0 +1,27 @@
+(
+    name: "A house of books",
+    about: "Quiet, please.",
+    tags: [],
+    of: ["library"],
+    why: [Home, Quest, Secret],
+    weight: 1,
+    turns_on: Nothing,
+    steps: [
+        Cut("way"),
+        Mark("in", ["books"]),
+        Add("west", ["books"]),
+        Join(from: "in", to: "west"),
+        Add("desk", ["study"]),
+        Join(from: "in", to: "desk"),
+        Mark("end", ["attic", "above"]),
+        Join(from: "desk", to: "end"),
+    ],
+    beats: [
+        (word: "books", says: "everything is somewhere here"),
+        (word: "study", says: "where questions are answered"),
+        (word: "attic", says: "the books nobody asks for, which are the best ones"),
+    ],
+    parts: [],
+    grounds: [],
+    foes: [],
+)

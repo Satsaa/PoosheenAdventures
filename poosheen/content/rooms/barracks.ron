@@ -1,0 +1,17 @@
+(
+    name: "Barracks",
+    about: "Bunks in rows. Some are still warm.",
+    serves: ["key", "treasure", "room", "switch"],
+    only: ["castle", "tower"],
+    weight: 0.7,
+    tension: 0.45,
+    cells: (1, 2),
+    outlines: [(Rect, 1), (Long, 1)],
+    symmetric: 0.8,
+    guard: (0.2, 2, 0.6),
+    puts: [
+        (what: Things([("bed", 1)]), at: Rows(2, 4), many: 0.8),
+        (what: Things([("crate", 1)]), at: North, many: 0.3),
+    ],
+    foes: 1.1,
+)

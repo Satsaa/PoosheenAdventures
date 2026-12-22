@@ -1,0 +1,15 @@
+(
+    name: "Store room",
+    about: "What will be for sale tomorrow.",
+    serves: ["store"],
+    only: ["home"],
+    cells: (1, 1),
+    outlines: [(Rect, 1)],
+    symmetric: 0,
+    lit: 0.5,
+    guard: (0, 0, 1),
+    puts: [
+        (what: Things([("crate", 3), ("barrel", 3), ("pot", 2), ("shelf", 1)]), at: North, many: 0.7),
+        (what: Things([("crate", 2), ("barrel", 2), ("haystack", 1)]), at: Sides, many: 0.35),
+    ],
+)

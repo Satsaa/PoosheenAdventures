@@ -1,0 +1,30 @@
+// A web across a corner, with its owner.
+(
+    front: 0.5,
+    skins: [
+        (ramp: "white", bare: true, sheer: 0.25),
+        (ramp: "soot"),
+    ],
+    bones: [
+        (name: "spider", at: (0.05, -0.26, 0.45)),
+    ],
+    parts: [
+        (skin: 0, shape: Limb(to: (0.42, 0, 0.3), from_r: 0.014, to_r: 0.01), at: (0, -0.3, 0.45)),
+        (skin: 0, shape: Limb(to: (-0.42, 0, 0.3), from_r: 0.014, to_r: 0.01), at: (0, -0.3, 0.45)),
+        (skin: 0, shape: Limb(to: (0.44, 0, -0.25), from_r: 0.014, to_r: 0.01), at: (0, -0.3, 0.45)),
+        (skin: 0, shape: Limb(to: (-0.44, 0, -0.25), from_r: 0.014, to_r: 0.01), at: (0, -0.3, 0.45)),
+        (skin: 0, shape: Limb(to: (0, 0, 0.45), from_r: 0.014, to_r: 0.01), at: (0, -0.3, 0.45)),
+        (skin: 0, shape: Limb(to: (0, 0, -0.4), from_r: 0.014, to_r: 0.01), at: (0, -0.3, 0.45)),
+        (skin: 0, shape: Ring(r: 0.17, tube: 0.012), at: (0, -0.3, 0.45), turn: (90, 0, 0)),
+        (skin: 0, shape: Ring(r: 0.32, tube: 0.012), at: (0, -0.3, 0.45), turn: (90, 0, 0)),
+        (bone: "spider", skin: 1, shape: Ball(0.06)),
+        (bone: "spider", skin: 1, shape: Limb(to: (0.12, 0, 0.05), from_r: 0.012, to_r: 0.01), mirror: true),
+        (bone: "spider", skin: 1, shape: Limb(to: (0.12, 0, -0.05), from_r: 0.012, to_r: 0.01), mirror: true),
+    ],
+    clips: {
+        "idle": (seconds: 3, frames: 8, tracks: [
+            (bone: "spider", of: Move, waves: [(amount: (0.08, 0, 0.12))]),
+        ]),
+    },
+    views: 1,
+)

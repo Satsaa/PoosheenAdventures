@@ -1,0 +1,14 @@
+(
+    name: "Hall",
+    about: "It joins what lies around it.",
+    serves: ["room", "passage", "start", "end", "exit", "treasure", "key", "prize", "state", "switch"],
+    weight: 0.05,
+    tension: 0.2,
+    cells: (1, 2),
+    outlines: [(Rect, 1)],
+    symmetric: 0.5,
+    puts: [
+        (what: Clutter, at: Corners, many: 0.4),
+    ],
+    foes: 0.5,
+)

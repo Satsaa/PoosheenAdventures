@@ -1,0 +1,18 @@
+(
+    name: "Hall of the guard",
+    about: "One guardian stands where a whole watch used to.",
+    serves: ["miniboss"],
+    at: [(at: "castle", weight: 2)],
+    only: ["dungeon"],
+    tension: 0.8,
+    cells: (2, 5),
+    outlines: [(Rect, 2), (Cross, 1)],
+    lay: [(Plain, 2), (Canals, 1)],
+    symmetric: 1,
+    lit: 1.2,
+    puts: [
+        (what: Things([("weapon-rack", 2), ("banner", 1)]), at: North, many: 0.35),
+        (what: Pillar, at: Rows(4, 3), many: 0.5),
+    ],
+    lord: Some(Miniboss),
+)

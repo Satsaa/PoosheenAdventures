@@ -1,0 +1,27 @@
+// A desk with an open book. A page lifts.
+(
+    front: 0.3,
+    skins: [
+        (ramp: "wood-dark", grain: Some(Planks(0.2))),
+        (ramp: "white"),
+        (ramp: "petal-blue"),
+        (ramp: "soot"),
+    ],
+    bones: [
+        (name: "page", at: (0, 0.04, 0.53), turn: (0, -30, 0)),
+    ],
+    parts: [
+        (skin: 0, shape: Box((0.07, 0.24, 0.2), 0.01), at: (0.34, 0, 0.2), mirror: true),
+        (skin: 0, shape: Box((0.47, 0.31, 0.04), 0.015), at: (0, 0, 0.43)),
+        (skin: 1, shape: Box((0.09, 0.13, 0.02), 0.01), at: (0.09, 0.04, 0.49), mirror: true),
+        (bone: "page", skin: 1, shape: Box((0.08, 0.12, 0.008), 0), at: (0.08, 0, 0)),
+        (skin: 2, shape: Drum(r: 0.05, half: 0.05, round: 0.01), at: (-0.32, -0.1, 0.52)),
+        (skin: 3, shape: Limb(to: (0.1, 0, 0.16), from_r: 0.014, to_r: 0.02), at: (-0.32, -0.1, 0.56)),
+    ],
+    clips: {
+        "idle": (seconds: 2.4, frames: 8, tracks: [
+            (bone: "page", of: Turn, waves: [(amount: (0, -28, 0))]),
+        ]),
+    },
+    views: 1,
+)
