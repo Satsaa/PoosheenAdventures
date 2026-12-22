@@ -1,0 +1,12 @@
+(
+    name: "Needed twice",
+    about: "One weight, and two things to hold.",
+    weight: 4,
+    find: [("w", [Load, Block, Ice]), ("b", [Bar])],
+    then: [
+        Pocket(name: "z", by: [Wall, Low, Chasm, Water]),
+        Gate(zone: "z", name: "g", what: [Bar]),
+        Put(name: "p", what: [Plate], zone: "main", tells: Some("g")),
+        Put(name: "k", what: [Button], zone: "z", tells: Some("b")),
+    ],
+)

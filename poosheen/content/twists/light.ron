@@ -1,0 +1,12 @@
+(
+    name: "Light",
+    about: "Something wakes when light falls on it.",
+    tags: ["light"],
+    weight: 2.5,
+    level: (0, 0.6),
+    then: [
+        Gate(zone: "goal", name: "door", what: [Door]),
+        Put(name: "s", what: [Eye], zone: "main", tells: Some("door")),
+        Beam(to: "s", mirrors: 4),
+    ],
+)

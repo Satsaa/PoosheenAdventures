@@ -310,6 +310,7 @@ kinds! {
     themes: Theme,
     rooms: Purpose,
     ideas: Idea,
+    twists: Twist,
 }
 
 impl Content {

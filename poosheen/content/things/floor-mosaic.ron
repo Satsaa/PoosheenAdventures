@@ -1,0 +1,6 @@
+(
+    name: "Floor mosaic",
+    about: "Signs laid in colored stone, from left to right.",
+    tags: ["stone"],
+    mechanism: (does: [Tells]),
+)

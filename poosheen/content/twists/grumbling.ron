@@ -1,0 +1,11 @@
+(
+    name: "Grumbling floor",
+    about: "Which of it holds has to be found out.",
+    weight: 0.7,
+    level: (0, 1.0),
+    then: [
+        Pocket(name: "far", by: [Chasm], goal: true),
+        Gate(zone: "far", name: "door", what: [Grumbler]),
+        Put(name: "w", what: [Load], zone: "main"),
+    ],
+)

@@ -1,0 +1,13 @@
+(
+    name: "The way back falls",
+    about: "What is on the island opens a way, and shuts another.",
+    weight: 2,
+    level: (0.05, 0.8),
+    then: [
+        Gate(zone: "goal", name: "door", what: [Door]),
+        Pocket(name: "a", by: [Chasm]),
+        Gate(zone: "a", name: "ga", what: [Crumbler]),
+        Put(name: "k", what: [Switch], zone: "a", tells: Some("door")),
+        Gate(zone: "a", name: "gb", what: [Steps], hears: Some(("k", true))),
+    ],
+)

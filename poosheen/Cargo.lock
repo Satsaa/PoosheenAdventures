@@ -1348,8 +1348,11 @@ name = "pa_graph"
 version = "0.1.0"
 dependencies = [
  "libm",
+ "pa_art",
  "pa_content",
  "pa_core",
+ "pa_tiles",
+ "png",
 ]
 
 [[package]]

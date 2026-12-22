@@ -1,0 +1,14 @@
+(
+    name: "Away to get there",
+    about: "The first flight leads away from where one wants to go.",
+    tags: ["plant"],
+    weight: 2.5,
+    level: (0.15, 1.0),
+    then: [
+        Pocket(name: "far", by: [Chasm, Water, Ledge], goal: true),
+        Pocket(name: "a", by: [Chasm, Water, Ledge]),
+        Put(name: "t", what: [Switch, Button], zone: "a"),
+        Gate(zone: "a", name: "ga", what: [Flower]),
+        Gate(zone: "far", name: "door", what: [Steps, Drain], hears: Some(("t", true))),
+    ],
+)
