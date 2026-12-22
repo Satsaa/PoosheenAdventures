@@ -214,7 +214,7 @@ impl Bakers {
         let cores = web_sys::window().map_or(2.0, |w| w.navigator().hardware_concurrency());
         let heard: Answers = Rc::default();
         let (mut workers, mut ears) = (Vec::new(), Vec::new());
-        for i in 0..(cores as usize).saturating_sub(2).clamp(1, 4) {
+        for i in 0..(cores as usize).saturating_sub(2).clamp(1, 2) {
             let Some(worker) = hire(how, "bake.js") else {
                 break;
             };
@@ -555,6 +555,10 @@ impl Host for Page {
         };
         let text = serde_json::to_string(&state).unwrap_or_default();
         SHARED.with_borrow_mut(|s| s.state = text);
+    }
+
+    fn wished(&self) -> bool {
+        SHARED.with_borrow(|s| !s.wishes.is_empty())
     }
 
     fn failed(&mut self, why: &str) {

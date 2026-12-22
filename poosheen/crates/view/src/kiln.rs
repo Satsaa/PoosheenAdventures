@@ -62,7 +62,7 @@ mod threads {
             let shared = Arc::new(Shared::default());
             let spare = std::thread::available_parallelism().map_or(1, |n| n.get() / 2);
             let mut any = false;
-            for _ in 0..spare.clamp(1, 6) {
+            for _ in 0..spare.clamp(1, 3) {
                 let (shared, art) = (shared.clone(), art.clone());
                 any |= std::thread::Builder::new()
                     .name("kiln".into())

@@ -6,7 +6,7 @@ use crate::render::{Renderer, features, limits};
 use crate::viewer::{Switch, Took, Viewer};
 use std::collections::BTreeMap;
 use std::sync::Arc;
-use web_time::Instant;
+use web_time::{Duration, Instant};
 use winit::application::ApplicationHandler;
 use winit::dpi::PhysicalPosition;
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, Touch, TouchPhase, WindowEvent};
@@ -30,6 +30,10 @@ pub trait Host: 'static {
         false
     }
     fn failed(&mut self, why: &str);
+    /// Whether somebody wants something, so that the next picture should not wait.
+    fn wished(&self) -> bool {
+        false
+    }
 }
 
 struct Card {
@@ -43,6 +47,11 @@ enum News {
     Card(Box<Result<Card, String>>),
 }
 
+/// After so long without anybody doing anything, pictures come more slowly.
+const REST: Duration = Duration::from_secs(1);
+/// Between two pictures then: of the world, where leaves and water move, and of the map, where nothing does.
+const SLOW: [Duration; 2] = [Duration::from_millis(50), Duration::from_secs(1)];
+
 struct App<H> {
     host: H,
     viewer: Viewer,
@@ -50,6 +59,8 @@ struct App<H> {
     card: Option<Card>,
     news: EventLoopProxy<News>,
     last: Instant,
+    /// When somebody last did something, or a picture was not yet whole.
+    stirred: Instant,
     held: Vec<KeyCode>,
     mouse: PhysicalPosition<f64>,
     /// Where the button went down, and whether it has moved enough since to be a drag.
@@ -74,6 +85,7 @@ pub fn run<H: Host>(host: H, viewer: Viewer) -> Result<(), String> {
         card: None,
         news: events.create_proxy(),
         last: Instant::now(),
+        stirred: Instant::now(),
         held: Vec::new(),
         mouse: PhysicalPosition::default(),
         pressed: None,
@@ -312,6 +324,18 @@ impl<H: Host> App<H> {
 
     fn draw(&mut self) {
         let now = Instant::now();
+        if !self.held.is_empty() || self.viewer.settings.playing || self.host.wished() {
+            self.stirred = now;
+        }
+        if now - self.stirred > REST {
+            let left = SLOW[usize::from(self.viewer.on_map())].saturating_sub(now - self.last);
+            if !left.is_zero() {
+                // A page is called again with the next picture of the screen; a window would be at once.
+                #[cfg(not(target_arch = "wasm32"))]
+                std::thread::sleep(left.min(Duration::from_millis(15)));
+                return;
+            }
+        }
         let seconds = (now - self.last).as_secs_f64();
         self.last = now;
         self.host.turn(&mut self.viewer);
@@ -338,6 +362,9 @@ impl<H: Host> App<H> {
         c.renderer.queue().present(target);
         if stale {
             c.surface.configure(c.renderer.device(), &c.config);
+        }
+        if took.is_some_and(|t| t.stats.waiting > 0) {
+            self.stirred = now;
         }
         self.host.drawn(&self.viewer, took, &c.name);
     }
@@ -387,6 +414,9 @@ impl<H: Host> ApplicationHandler<News> for App<H> {
     }
 
     fn window_event(&mut self, events: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
+        if !matches!(event, WindowEvent::RedrawRequested) {
+            self.stirred = Instant::now();
+        }
         match event {
             WindowEvent::CloseRequested => {
                 self.host.turn(&mut self.viewer);

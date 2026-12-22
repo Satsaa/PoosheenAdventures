@@ -123,6 +123,8 @@ struct Timer {
     read: wgpu::Buffer,
 }
 
+/// Pages of pictures a card has to hold at most, of twelve megabytes each. A page is a guest on somebody's device.
+const PAGES: usize = if cfg!(target_arch = "wasm32") { 16 } else { 24 };
 /// What a frame may spend on pictures, unless frames are slow anyway.
 pub const PATIENCE: Duration = Duration::from_millis(4);
 /// How bright lamps are when people light theirs behind the windows.
@@ -446,7 +448,7 @@ impl Renderer {
                 }
             });
         // 24 pages are 288 MB, which only a very varied stretch of world ever fills.
-        let atlas = Atlas::new(&device, 24);
+        let atlas = Atlas::new(&device, PAGES);
         Self {
             view_data: uniform("view", size_of::<ViewData>()),
             light_data: uniform("light", size_of::<LightData>()),
