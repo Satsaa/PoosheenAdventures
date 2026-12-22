@@ -1,0 +1,36 @@
+// A cart with a load of hay and sacks. The cover flaps.
+(
+    front: 0.4,
+    skins: [
+        (ramp: "wood", grain: Some(Planks(0.16))),
+        (ramp: "wood-dark"),
+        (ramp: "straw", grain: Some(Leaves(0.15))),
+        (ramp: "cloth"),
+        (ramp: "iron"),
+    ],
+    bones: [
+        (name: "wisp", at: (-0.4, 0.14, 0.72)),
+    ],
+    parts: [
+        (skin: 0, shape: Box((0.62, 0.3, 0.05), 0.01), at: (-0.12, 0, 0.36)),
+        (skin: 0, shape: Box((0.62, 0.03, 0.12), 0.01), at: (-0.12, 0.3, 0.48)),
+        (skin: 0, shape: Box((0.62, 0.03, 0.12), 0.01), at: (-0.12, -0.3, 0.48)),
+        (skin: 1, shape: Limb(to: (0.42, 0, -0.18), from_r: 0.03, to_r: 0.03), at: (0.5, 0.2, 0.36)),
+        (skin: 1, shape: Limb(to: (0.42, 0, -0.18), from_r: 0.03, to_r: 0.03), at: (0.5, -0.2, 0.36)),
+        (skin: 2, shape: Egg((0.34, 0.24, 0.24)), at: (-0.36, 0, 0.6)),
+        (skin: 3, shape: Egg((0.17, 0.17, 0.19)), at: (0.2, 0.05, 0.58)),
+        (skin: 3, shape: Egg((0.14, 0.14, 0.16)), at: (0.36, -0.08, 0.54)),
+        (skin: 1, shape: Ring(r: 0.21, tube: 0.035), at: (-0.2, 0.36, 0.24), turn: (90, 0, 0)),
+        (skin: 4, shape: Ball(0.06), at: (-0.2, 0.38, 0.24)),
+        (skin: 1, shape: Limb(to: (0.36, 0, 0), from_r: 0.022, to_r: 0.022), at: (-0.38, 0.36, 0.24)),
+        (skin: 1, shape: Limb(to: (0, 0, 0.36), from_r: 0.022, to_r: 0.022), at: (-0.2, 0.36, 0.06)),
+        (bone: "wisp", skin: 2, shape: Blade(half: 0.03, length: 0.26, thick: 0.03, bend: 0.06), turn: (0, -30, 0)),
+        (bone: "wisp", skin: 2, shape: Blade(half: 0.03, length: 0.24, thick: 0.03, bend: 0.06), at: (0.08, 0, 0), turn: (0, 15, 0)),
+    ],
+    clips: {
+        "idle": (seconds: 2, frames: 8, tracks: [
+            (bone: "wisp", of: Turn, waves: [(amount: (0, 14, 0))]),
+        ]),
+    },
+    views: 1,
+)

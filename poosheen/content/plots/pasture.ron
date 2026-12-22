@@ -1,0 +1,4 @@
+(name: "Pasture", tags: ["pen"], wide: (8, 13), deep: (6, 9),
+    border: [("fence", 3), ("low-wall", 1)],
+    rows: [(things: [("trough", 1)], every: (5, 4), share: 0.4), (things: [("haystack", 1)], every: (4, 3), share: 0.3)],
+    likes: [(Middle, -0.5), (Room, 0.5)])

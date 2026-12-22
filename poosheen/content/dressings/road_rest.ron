@@ -1,0 +1,1 @@
+(name: "Places to rest", things: [("town-bench", 2), ("cart", 1)], at: Road, every: 140, suits: [("travelled", 1)], else: 0.2)

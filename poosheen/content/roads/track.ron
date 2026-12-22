@@ -1,0 +1,5 @@
+// Wide enough for a cart.
+(
+    name: "Cart track", tags: ["travelled"], ground: "dirt", wide: 2, travel: 9,
+    bridges: [("plank-bridge", 1)], stairs: [("stairs", 1)],
+)

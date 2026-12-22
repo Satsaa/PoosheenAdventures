@@ -1,0 +1,32 @@
+// An old, broad tree that a village grew around: the tree, larger.
+(
+    size: 1.75,
+    front: 0.5,
+    skins: [
+        (ramp: "bark", grain: Some(Wood(0.07))),
+        (ramp: "leaf", grain: Some(Leaves(0.26))),
+    ],
+    bones: [
+        (name: "crown", at: (0, 0, 1.05)),
+        (name: "left", parent: Some("crown"), at: (-0.42, 0.08, 0.05)),
+        (name: "right", parent: Some("crown"), at: (0.44, 0.08, 0.08)),
+        (name: "top", parent: Some("crown"), at: (0, 0, 0.55)),
+    ],
+    parts: [
+        (skin: 0, shape: Limb(to: (0, 0, 0.9), from_r: 0.19, to_r: 0.14), at: (0, 0, 0.12)),
+        (skin: 0, shape: Limb(to: (0.18, 0.14, -0.06), from_r: 0.11, to_r: 0.05), at: (0.1, 0.06, 0.1), mirror: true, join: Soft(0.08)),
+        (bone: "crown", skin: 1, shape: Egg((0.62, 0.5, 0.44)), at: (0, -0.05, 0.22)),
+        (bone: "top", skin: 1, shape: Egg((0.46, 0.4, 0.34)), join: Soft(0.12)),
+        (bone: "left", skin: 1, shape: Egg((0.36, 0.34, 0.29)), join: Soft(0.03)),
+        (bone: "right", skin: 1, shape: Egg((0.34, 0.32, 0.28)), join: Soft(0.03)),
+    ],
+    clips: {
+        "idle": (seconds: 3.2, frames: 8, tracks: [
+            (bone: "crown", of: Move, waves: [(amount: (0.035, 0, 0))]),
+            (bone: "left", of: Move, waves: [(amount: (0.03, 0, 0.03), phase: -0.12)]),
+            (bone: "right", of: Move, waves: [(amount: (0.03, 0, -0.03), phase: -0.3)]),
+            (bone: "top", of: Move, waves: [(amount: (0.05, 0, 0), phase: -0.2)]),
+        ]),
+    },
+    views: 1,
+)

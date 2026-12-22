@@ -1,0 +1,2 @@
+(name: "Keep", tags: ["castle", "wild"], built: "keep", wide: (8, 14), deep: (6, 8), floors: (1, 2), plans: [(Rectangle, 2), (Cut, 1), (Ell, 1)],
+    likes: [(Middle, 0.5), (View, 1.5)], front: [("statue", 0.5), ("brazier", 0.3)])

@@ -1,0 +1,10 @@
+(
+    name: "Log house", tags: ["home", "timber", "farm"],
+    walls: [("logs", 1)],
+    plinth: ("fieldstone", 0.24),
+    roof: (forms: [(Gable, 1)], materials: [("snowy_roof", 2), ("shingles", 2), ("thatch", 1)], pitch: 0.85, overhang: 0.28),
+    trim: [("crimson", 1), ("wood", 1), ("brick_blue", 1)],
+    windows: (size: (0.42, 0.42), head: Square, glass: "petal-yellow", bars: (1, 1), share: 0.65, shutters: [("crimson", 1), ("brick_green", 1), ("brick_blue", 1)]),
+    door: (ramp: "crimson", knob: "iron", head: Square, size: (0.66, 0.95)),
+    chimney: ("fieldstone", 1),
+)

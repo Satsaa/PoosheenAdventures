@@ -1,0 +1,6 @@
+(
+    name: "The fishmonger",
+    tags: ["writing", "trade"],
+    models: [("sign-fish", 1)],
+    solid: true,
+)

@@ -1,0 +1,2 @@
+(name: "Bakery", tags: ["trade", "food"], built: "shop", wide: (5, 7), deep: (4, 5), floors: (1, 2), plans: [(Rectangle, 3), (Cut, 1)],
+    likes: [(Middle, 1.3), (Street, 1.5)], front: [("sign-bread", 1), ("shop-stand", 0.7), ("barrel", 0.4)], home: (1, 4), work: [("baker", 1, 2)], open: true)

@@ -1,0 +1,6 @@
+(
+    name: "Flower bed",
+    tags: ["town", "plant"],
+    models: [("flower-bed", 1)],
+    solid: true,
+)

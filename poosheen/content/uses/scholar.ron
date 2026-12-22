@@ -1,0 +1,2 @@
+(name: "Library", tags: ["trade", "learned"], built: "shop", wide: (6, 9), deep: (4, 6), floors: (2, 3), plans: [(Cut, 1), (Tee, 1), (Rectangle, 1)],
+    likes: [(Middle, 0.8), (Street, 0.6)], front: [("sign-book", 1), ("town-bench", 0.8)], home: (1, 2), work: [("scholar", 1, 2)], open: true)

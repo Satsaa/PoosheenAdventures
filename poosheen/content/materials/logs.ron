@@ -1,0 +1,4 @@
+(
+    name: "Logs", ramp: "timber", tags: ["built"], covers: 8,
+    ground: (layers: [(pattern: Planks(w: 0.26, length: 3), relief: 0.09)]),
+)

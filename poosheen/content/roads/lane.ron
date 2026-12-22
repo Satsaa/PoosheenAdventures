@@ -1,0 +1,4 @@
+(
+    name: "Lane", tags: ["street"], ground: "dirt", wide: 2, country: [("bog", 0.2)],
+    bridges: [("plank-bridge", 3), ("log-bridge", 1)], stairs: [("stairs", 1)],
+)

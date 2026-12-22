@@ -1,0 +1,1 @@
+(name: "Signs at forks", things: [("sign", 1)], at: Fork, every: 5, suits: [("ruined", 0.4)])

@@ -1,0 +1,7 @@
+(
+    name: "Washing line",
+    tags: ["town"],
+    models: [("washing-line", 1)],
+    size: (3, 1),
+    solid: true,
+)

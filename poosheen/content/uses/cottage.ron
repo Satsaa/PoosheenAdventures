@@ -1,0 +1,2 @@
+(name: "Cottage", tags: ["dwelling"], built: "home", wide: (4, 7), deep: (3, 5), plans: [(Rectangle, 3), (Ell, 3), (Tee, 0.6), (Cut, 0.3)],
+    yard: [("kitchen_garden", 0.3), ("flower_garden", 0.2)], home: (1, 4))

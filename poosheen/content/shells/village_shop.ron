@@ -1,0 +1,12 @@
+(
+    name: "Village shop", tags: ["shop", "village"],
+    walls: [("plaster", 3), ("fieldstone", 1)],
+    plinth: ("fieldstone", 0.22),
+    frame: (material: "planks", braces: 0.4, ground_too: true),
+    roof: (forms: [(Gable, 3), (Hip, 1)], materials: [("thatch", 3), ("red_tiles", 2), ("shingles", 1)], pitch: 0.7, overhang: 0.25),
+    trim: [("wood", 3), ("wood-dark", 1)],
+    windows: (size: (0.66, 0.6), head: Square, glass: "glass", bars: (2, 1), share: 1),
+    door: (ramp: "brick_blue", knob: "brass", head: Square, size: (0.7, 1)),
+    chimney: ("fieldstone", 0.6),
+    awning: (cloths: [("crimson", 1), ("mint", 1), ("gold", 1)], likely: 1, wide: 3),
+)

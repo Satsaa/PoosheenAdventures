@@ -1,0 +1,1 @@
+(name: "Washing", things: [("washing-line", 1)], at: Green, every: 700, suits: [("ruined", 0), ("monastery", 0.3), ("mine", 0.6)])

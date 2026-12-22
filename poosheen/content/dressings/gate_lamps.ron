@@ -1,0 +1,1 @@
+(name: "Lamps where one comes in", things: [("street-lamp", 2), ("torch", 1)], at: Gate, every: 1.3, group: (2, 2), suits: [("urban", 1), ("ruined", 0), ("desert", 0.5)], else: 0.6)

@@ -14,6 +14,7 @@ pub mod model;
 pub mod mood;
 mod outdoors;
 pub mod tale;
+pub mod settle;
 
 pub use defs::*;
 pub use inside::*;
@@ -362,6 +363,11 @@ kinds! {
     fronts: Front,
     growths: Growth,
     scenes: Scene,
+    roads: settle::Road,
+    plots: settle::Plot,
+    uses: settle::Use,
+    settlements: settle::Settlement,
+    dressings: settle::Dressing,
     twists: Twist,
 }
 

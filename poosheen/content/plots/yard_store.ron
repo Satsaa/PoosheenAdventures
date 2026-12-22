@@ -1,0 +1,3 @@
+(name: "Yard", tags: ["yard"], wide: (4, 6), deep: (4, 5),
+    border: [("fence", 2), ("low-wall", 1)],
+    rows: [(things: [("crate", 2), ("barrel", 2), ("woodpile", 1)], every: (2, 1), share: 0.5)])

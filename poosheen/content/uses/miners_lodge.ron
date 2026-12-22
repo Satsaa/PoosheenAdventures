@@ -1,0 +1,2 @@
+(name: "Miners' lodge", tags: ["dwelling", "mine"], built: "timber", wide: (6, 9), deep: (3, 5), plans: [(Rectangle, 2), (Ell, 1)],
+    likes: [(Middle, 0.3)], front: [("mine-cart", 0.6), ("barrel", 0.6), ("woodpile", 0.7)], home: (2, 6), work: [("miner", 2, 5)])

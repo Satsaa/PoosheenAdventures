@@ -1,0 +1,30 @@
+// A lamp on an iron post.
+(
+    front: 0.6,
+    skins: [
+        (ramp: "iron", shine: 0.6, polish: 0.5),
+        (ramp: "petal-yellow", glow: 1, bare: true),
+        (ramp: "stone", grain: Some(Rock(0.2))),
+        (ramp: "flame", glow: 1, bare: true),
+    ],
+    bones: [
+        (name: "fire", at: (0, 0.12, 1.26)),
+    ],
+    parts: [
+        (skin: 2, shape: Drum(r: 0.16, half: 0.05, round: 0.02), at: (0, 0, 0.05)),
+        (skin: 0, shape: Limb(to: (0, 0, 1.05), from_r: 0.045, to_r: 0.035), at: (0, 0, 0.08)),
+        (skin: 0, shape: Limb(to: (0.26, 0, 0), from_r: 0.028, to_r: 0.028), at: (-0.13, 0, 0.98)),
+        (skin: 1, shape: Box((0.11, 0.1, 0.13), 0.03), at: (0, 0, 1.28)),
+        (skin: 0, shape: Box((0.14, 0.13, 0.025), 0.01), at: (0, 0, 1.14)),
+        (skin: 0, shape: Cone(base: 0.2, tip: 0.03, height: 0.16), at: (0, 0, 1.41)),
+        (skin: 0, shape: Ball(0.035), at: (0, 0, 1.59)),
+        (bone: "fire", skin: 3, shape: Egg((0.05, 0.05, 0.07)), at: (0, 0, 0)),
+    ],
+    clips: {
+        "idle": (seconds: 1.2, frames: 8, tracks: [
+            (bone: "fire", of: Swell, waves: [(amount: (0.15, 0, 0.5)), (amount: (0, 0, 0.25), turns: 3, phase: 0.2)]),
+            (bone: "fire", of: Turn, waves: [(amount: (0, 16, 0), turns: 2)]),
+        ]),
+    },
+    views: 1,
+)

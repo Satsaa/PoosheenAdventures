@@ -1,0 +1,9 @@
+(
+    name: "Town wall", tags: ["wall"],
+    walls: [("castle", 2), ("fieldstone", 1), ("plaza", 1)],
+    plinth: ("castle", 0.2),
+    storey: 1.2,
+    roof: (forms: [(Flat(parapet: 0.25, crenels: true), 1)], materials: [("castle", 1)], overhang: 0),
+    trim: [("pale_stone", 1)],
+    door: (ramp: "wood-dark", knob: "iron", head: Arched),
+)

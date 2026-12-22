@@ -1,0 +1,5 @@
+(
+    name: "Boggy trail", tags: ["wild"], ground: "mud", wide: 1, travel: 0.1,
+    country: [("open", 0.02), ("forest", 0.1), ("dry", 0), ("rocky", 0), ("cold", 0), ("bog", 4), ("shore", 0.1)],
+    bridges: [("log-bridge", 1)], stairs: [("ladder", 1)],
+)

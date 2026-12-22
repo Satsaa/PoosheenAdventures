@@ -1,0 +1,12 @@
+(
+    name: "Abandoned village", tags: ["ruined", "abandoned"], weight: 0.6,
+    names: ["Lost {}", "{} Sorrow", "Old {}ton", "Empty {}"],
+    likes: [(Trade, -1.5), (Room, 1.2)],
+    homes: (9, 0.35), apart: 55, ruin: (35, 65),
+    builds: [("village", 3), ("timber", 1), ("dry", 0.02)],
+    streets: (main: [("lane", 1)], side: [("footpath", 1)], order: 0.3, close: 0.35),
+    squares: [((shape: Octagon, wide: (7, 10), deep: (7, 8)), 1)],
+    lives: [("cottage", 3), ("farm", 1)],
+    has: [(what: "temple", likely: 0.7), (what: "inn", likely: 0.4), (what: "barn", likely: 0.5)],
+    plots: [("graveyard", 1.2), ("wheat_field", 0.4)],
+)

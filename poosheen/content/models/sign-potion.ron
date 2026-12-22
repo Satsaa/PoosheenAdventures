@@ -1,0 +1,29 @@
+// The sign of the healer: a board that swings from its post.
+(
+    front: 0.8,
+    skins: [
+        (ramp: "wood-dark"),
+        (ramp: "cloth"),
+        (ramp: "iron"),
+        (ramp: "petal-red", shine: 0.7, polish: 0.6),
+        (ramp: "wood"),
+    ],
+    bones: [
+        (name: "board", at: (0.06, 0, 1.12)),
+    ],
+    parts: [
+        (skin: 0, shape: Limb(to: (0, 0, 1.2), from_r: 0.05, to_r: 0.04), at: (-0.34, 0, 0)),
+        (skin: 2, shape: Limb(to: (0.66, 0, 0), from_r: 0.028, to_r: 0.028), at: (-0.34, 0, 1.14)),
+        (bone: "board", skin: 0, shape: Box((0.29, 0.03, 0.29), 0.05), at: (0, 0, -0.35)),
+        (bone: "board", skin: 1, shape: Box((0.24, 0.035, 0.24), 0.04), at: (0, 0.01, -0.35)),
+        (bone: "board", skin: 3, shape: Ball(0.125), at: (0, 0.03, -0.41)),
+        (bone: "board", skin: 3, shape: Limb(to: (0, 0, 0.1), from_r: 0.045, to_r: 0.045), at: (0, 0.08, -0.3)),
+        (bone: "board", skin: 4, shape: Box((0.055, 0.03, 0.03), 0.01), at: (0, 0.1, -0.17)),
+    ],
+    clips: {
+        "idle": (seconds: 2, frames: 8, tracks: [
+            (bone: "board", of: Turn, waves: [(amount: (0, 6, 0))]),
+        ]),
+    },
+    views: 1,
+)
