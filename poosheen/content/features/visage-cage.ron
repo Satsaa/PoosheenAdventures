@@ -1,0 +1,17 @@
+// An iron cage is locked around its head. Nobody has the key.
+(
+    slot: "visage",
+    fit: (weight: 0.8, needs: ["foe"], suits: [("dungeon", 4), ("ruin", 2), ("handed", 2)], only: ["dungeon", "ruin", "boss", "miniboss"], never: ["finned", "beaked", "chitin", "coldblood", "horned"]),
+    words: ["armored-head", "caged"],
+    names: ["Caged"],
+    sketch: (
+        skins: [("bar", (ramp: "iron", shine: 0.7, polish: 0.6))],
+        parts: [
+            (bone: "@", skin: "bar", times: 10, shape: Limb(to: ("-hx * 0.55 * cos(i * 36)", "-hx * 0.55 * sin(i * 36)", "hz * 1.0"), from_r: 0.017, to_r: 0.017), at: ("hx * 1.18 * cos(i * 36)", "hx * 1.18 * sin(i * 36)", "hz * 0.25")),
+            (bone: "@", skin: "bar", times: 10, shape: Limb(to: (0, 0, "-hz * 1.0"), from_r: 0.017, to_r: 0.017), at: ("hx * 1.18 * cos(i * 36)", "hx * 1.18 * sin(i * 36)", "hz * 0.25"), join: Soft(0.01)),
+            (bone: "@", skin: "bar", shape: Ring(r: "hx * 1.18", tube: 0.026), at: (0, 0, "-hz * 0.72")),
+            (bone: "@", skin: "bar", shape: Ring(r: "hx * 1.18", tube: 0.022), at: (0, 0, "hz * 0.45")),
+            (bone: "@", skin: "bar", shape: Ring(r: 0.05, tube: 0.018), at: (0, 0, "hz * 1.34"), turn: (90, 0, 0)),
+        ],
+    ),
+)

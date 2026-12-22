@@ -1,0 +1,6 @@
+// Grown where nothing should.
+(
+    names: ["Nightshade", "Blackthorn", "Wormwood"],
+    fit: (weight: 14, needs: ["foe", "plantlike"]),
+    ramps: [("main", ["undergrowth", "needle", "plum"]), ("pale", ["wilt-yellow"]), ("dark", ["soot"]), ("accent", ["wilt-violet", "wilt-red", "maw"]), ("horn", ["bone"]), ("leaf", ["undergrowth", "needle", "bog"]), ("iris", ["petal-yellow"]), ("glare", ["petal-yellow", "magenta", "toxic", "ember"])],
+)

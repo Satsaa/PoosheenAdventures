@@ -9,7 +9,7 @@
             (bone: "@", skin: "horn", shape: Egg(("hx * 0.80", "hy * 0.5", "hz * 0.88")), at: (0, "hy * 0.62", "hz * 0.02")),
         ],
         marks: [
-            (bone: "@", skin: "accent", shape: Box((0.03, 0.4, "hz * 0.3"), 0), at: (0, "hy", "hz * 0.62")),
+            (bone: "@", skin: "dark", shape: Limb(to: ("hx * 0.22", 0, "-hz * 0.55"), from_r: 0.022, to_r: 0.006), at: ("-hx * 0.18", "hy", "hz * 0.86")),
             (bone: "@", skin: "accent", shape: Box(("hx * 0.16", 0.4, 0.022), 0), at: ("hx * 0.5", "hy", "-hz * 0.28"), turn: (0, 12, 0), mirror: true),
         ],
     ),

@@ -1,0 +1,19 @@
+// It burst out of its side. It still glows.
+(
+    slot: "bane",
+    fit: (weight: 1, suits: [("cave", 2.5), ("rocky", 2), ("magic", 2), ("fire", 1.6), ("cold", 1.6), ("mineral", 2.5), ("shelled", 2), ("chitin", 1.6)], never: ["ghostly"]),
+    words: ["cracked"],
+    names: ["Splintered"],
+    light: (color: 0xffb070, reach: 1.8, power: 0.5),
+    sketch: (
+        skins: [("shard", (like: "glare", glow: 0.75, shine: 0.8, polish: 0.8))],
+        parts: [
+            (bone: "@", skin: "shard", shape: Cone(base: 0.066, tip: 0.004, height: "0.26 + 0.03 * rank"), at: ("hx * 0.52", "-hy * 0.15", "hz * 0.60"), turn: (6, 34, 0)),
+            (bone: "@", skin: "shard", shape: Cone(base: 0.046, tip: 0.004, height: 0.20), at: ("hx * 0.74", "hy * 0.05", "hz * 0.36"), turn: (-4, 66, 0)),
+            (bone: "@", skin: "shard", shape: Cone(base: 0.040, tip: 0.004, height: 0.17), at: ("hx * 0.28", "-hy * 0.05", "hz * 0.80"), turn: (4, 8, 0)),
+        ],
+        marks: [
+            (bone: "@", skin: "eye", shape: Ball("hz * 0.42"), at: ("hx * 0.72", "hy * 0.18", "hz * 0.52")),
+        ],
+    ),
+)

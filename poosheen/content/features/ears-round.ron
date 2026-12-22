@@ -1,6 +1,6 @@
 (
     slot: "ears",
-    fit: (weight: 1, suits: [("gentle", 2), ("brute", 1.6)], only: ["warmblood"], never: ["armored-head"]),
+    fit: (weight: 1, suits: [("gentle", 2), ("brute", 1.6)], only: ["warmblood"], never: ["foe", "armored-head"]),
     sketch: (
         dials: [("ears", (0.8, 1.3))],
         bones: [(name: "ear", both: true, at: ("hx * 0.76", -0.02, "hz * 0.66"))],

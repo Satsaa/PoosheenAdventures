@@ -1,5 +1,5 @@
 (
     slot: "belly",
-    fit: (weight: 2),
+    fit: (weight: 2, never: ["foe"]),
     sketch: (marks: [(bone: "@", skin: "pale", shape: Egg(("hx * 0.64", "hy * 0.85", "hz * 0.72")), at: (0, "hy * 0.85", "-hz * 0.08"))]),
 )

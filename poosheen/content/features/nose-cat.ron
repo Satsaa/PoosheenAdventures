@@ -1,6 +1,6 @@
 (
     slot: "muzzle",
-    fit: (weight: 0.8, suits: [("gentle", 2)], only: ["furry", "folk"]),
+    fit: (weight: 0.8, suits: [("gentle", 2)], only: ["furry", "folk"], never: ["foe"]),
     words: ["small-mouth"],
     sketch: (
         lets: [("y", "on(0, 0, hx, hy, hz) - 0.01")],

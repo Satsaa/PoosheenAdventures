@@ -1,0 +1,6 @@
+// Stone that was something else, before.
+(
+    names: ["Ruined", "Black", "Toppled"],
+    fit: (weight: 14, needs: ["foe", "mineral"], suits: [("fire", 0.2)]),
+    ramps: [("main", ["basalt", "slate", "masonry", "brick_green", "pale_stone", "brick_blue"]), ("pale", ["slate"]), ("dark", ["soot"]), ("accent", ["rust"]), ("horn", ["basalt"]), ("cloth", ["wilt-red", "navy"]), ("cloth2", ["soot"]), ("iris", ["ember"]), ("glare", ["ember", "mint", "petal-violet", "petal-yellow"])],
+)

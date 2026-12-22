@@ -1,0 +1,15 @@
+// One stands up. Of the other, half is missing.
+(
+    slot: "ears",
+    fit: (weight: 2, needs: ["foe"], only: ["warmblood"], never: ["armored-head", "feathered"]),
+    words: ["torn"],
+    sketch: (
+        dials: [("ears", (0.8, 1.35))],
+        bones: [(name: "ear", both: true, at: ("hx * 0.60", 0, "hz * 0.60"))],
+        parts: [
+            (bone: "ear", when: "side > 0", skin: "main", shape: Limb(to: ("0.10 * ears", -0.02, "0.23 * ears"), from_r: 0.095, to_r: 0.008), join: Soft(0.04)),
+            (bone: "ear", when: "side < 0", skin: "main", shape: Limb(to: (0.05, -0.02, 0.07), from_r: 0.090, to_r: 0.052), join: Soft(0.04)),
+        ],
+        marks: [(bone: "ear", when: "side > 0", skin: "dark", shape: Limb(to: ("0.08 * ears", 0, "0.15 * ears"), from_r: 0.042, to_r: 0.006), at: (0.01, 0.08, 0.03))],
+    ),
+)

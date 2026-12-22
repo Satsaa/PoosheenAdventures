@@ -1,0 +1,16 @@
+// Breathes heavily, and never quite at rest: the shoulders heave, the weight goes from one side to the other.
+(
+    clips: ["idle"],
+    fit: (weight: 12, needs: ["foe"], never: ["poosheen", "airborne"]),
+    seconds: 2.6,
+    frames: 14,
+    tracks: [
+        (role: "body", of: Swell, keys: [(0, (0, 0, 0)), (0.38, (0.055, 0.045, 0.030)), (0.50, (0.050, 0.040, 0.025)), (0.72, (-0.010, 0, -0.045)), (1, (0, 0, 0))]),
+        (role: "body", of: Move, waves: [(amount: (0.028, 0, 0), phase: 0.1)], keys: [(0, (0, 0, 0)), (0.42, (0, -0.02, 0.018)), (0.72, (0, 0.015, -0.022)), (1, (0, 0, 0))]),
+        (role: "body", of: Turn, waves: [(amount: (0, 2.5, 0), phase: 0.1)]),
+        (role: "head", of: Move, keys: [(0, (0, 0, 0)), (0.46, (0, 0.01, 0.030)), (0.80, (0, 0.025, -0.040)), (1, (0, 0, 0))]),
+        (role: "arm", of: Move, keys: [(0, (0, 0, 0)), (0.48, (0.015, 0, 0.035)), (0.82, (0, 0, -0.020)), (1, (0, 0, 0))]),
+        (role: "arm", of: Turn, waves: [(amount: (4, 3, 0), phase: "0.18 + 0.12 * side")]),
+        (role: "hand", of: Move, waves: [(amount: (0, 0.012, 0.010), turns: 2, phase: "0.25 * side")]),
+    ],
+)

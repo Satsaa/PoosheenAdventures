@@ -1,0 +1,20 @@
+// Light runs through it where it has cracked.
+(
+    slot: "pattern",
+    fit: (weight: 2.2, needs: ["foe"], suits: [("fire", 4), ("mineral", 3), ("cave", 1.5), ("cold", 1.4), ("boss", 1.6)], never: ["ghostly"]),
+    words: ["cracked"],
+    names: ["Cracked"],
+    sketch: (
+        skins: [("vein", (like: "glare", glow: 1.0))],
+        marks: [
+            (bone: "@", skin: "vein", shape: Limb(to: ("-hx * 0.24", "hy * 0.1", "-hz * 0.34"), from_r: 0.008, to_r: 0.016), at: ("hx * 0.80", "hy * 0.42", "hz * 0.72")),
+            (bone: "@", skin: "vein", shape: Limb(to: ("hx * 0.22", 0, "-hz * 0.36"), from_r: 0.016, to_r: 0.012), at: ("hx * 0.56", "hy * 0.74", "hz * 0.38")),
+            (bone: "@", skin: "vein", shape: Limb(to: ("-hx * 0.16", 0, "-hz * 0.40"), from_r: 0.012, to_r: 0.005), at: ("hx * 0.78", "hy * 0.62", "hz * 0.02")),
+            (bone: "@", skin: "vein", shape: Limb(to: ("-hx * 0.36", 0, "-hz * 0.10"), from_r: 0.012, to_r: 0.004), at: ("hx * 0.56", "hy * 0.80", "hz * 0.38")),
+            (bone: "@", skin: "vein", shape: Limb(to: ("hx * 0.20", "hy * 0.2", "-hz * 0.42"), from_r: 0.005, to_r: 0.014), at: ("-hx * 0.92", "hy * 0.22", "hz * 0.36")),
+            (bone: "@", skin: "vein", shape: Limb(to: ("-hx * 0.12", 0, "-hz * 0.34"), from_r: 0.014, to_r: 0.004), at: ("-hx * 0.72", "hy * 0.56", "-hz * 0.06")),
+            (bone: "@", skin: "vein", shape: Limb(to: ("hx * 0.30", 0, "hz * 0.06"), from_r: 0.012, to_r: 0.004), at: ("-hx * 0.72", "hy * 0.60", "-hz * 0.06")),
+            (bone: "@", skin: "vein", shape: Limb(to: ("-hx * 0.3", "-hy * 0.5", "hz * 0.05"), from_r: 0.012, to_r: 0.005), at: ("hx * 0.3", "hy * 0.1", "hz * 0.96")),
+        ],
+    ),
+)

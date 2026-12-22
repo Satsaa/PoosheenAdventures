@@ -1,0 +1,20 @@
+// All that is seen under the ridge is a glint.
+(
+    slot: "eyes",
+    fit: (weight: 2, needs: ["foe"], suits: [("boss", 3), ("miniboss", 2), ("brute", 2), ("charger", 2), ("heavy", 1.5)], never: ["visored", "ghostly", "armored-head", "chitin"]),
+    words: ["glaring"],
+    names: ["Scowling"],
+    sketch: (
+        dials: [("eyes", (0.9, 1.15)), ("brow", (0, 1))],
+        lets: [("ex", "hx * 0.42"), ("ez", "hz * 0.06"), ("ey", "on(ex, ez, hx, hy, hz) - 0.01")],
+        bones: [(name: "brow", role: "brow", at: (0, "ey", "ez"))],
+        parts: [
+            (bone: "brow", skin: "main", shape: Limb(to: ("hx * 0.80", "-hy * 0.24", "hz * (0.30 + 0.16 * brow)"), from_r: "hz * 0.17", to_r: "hz * 0.13"), at: ("hx * 0.04", "hy * 0.02", "hz * 0.19"), mirror: true),
+        ],
+        marks: [
+            (on: "@", skin: "eye", shape: Egg(("hx * 0.36", 0.03, "hz * 0.26")), at: ("ex", "ey", "ez"), mirror: true),
+            (on: "@", skin: "glare", shape: Limb(to: ("0.10 * eyes", 0, 0.03), from_r: 0.028, to_r: 0.014), at: ("ex - 0.05 * eyes", "ey", "ez - 0.02"), mirror: true, keep: true, glint: "glare"),
+        ],
+    ),
+    shut: (marks: [(on: "@", skin: "eye", shape: Limb(to: (0.12, 0, 0.02), from_r: 0.014, to_r: 0.010), at: ("ex - 0.05", "ey", "ez - 0.02"), mirror: true, keep: true)]),
+)

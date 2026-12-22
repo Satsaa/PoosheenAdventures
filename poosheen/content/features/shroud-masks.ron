@@ -1,0 +1,20 @@
+// All the faces it has had. They sing, and not together.
+(
+    slot: "shroud",
+    fit: (weight: 0.8, only: ["ghostly", "magic", "hollow"], suits: [("ghostly", 4), ("ruin", 2)], never: ["water"]),
+    words: ["haunted"],
+    names: ["Many-faced"],
+    sketch: (
+        skins: [("mask", (like: "pale", shine: 0.3, polish: 0.5)), ("void", (like: "eye"))],
+        bones: [(name: "mask{i}", role: "orbit", times: 8, at: ("hx * 1.22 * cos(i * 45 + 22)", "hy * 1.18 * sin(i * 45 + 22)", "hz * (0.22 + 0.10 * (i % 3) * (1 - 0.8 * sin(i * 45 + 22)) - 0.17 * sin(i * 45 + 22))"), turn: (0, "14 * (1 - 2 * (i % 2))", 0))],
+        parts: [
+            (bone: "mask{i}", times: 8, skin: "mask", shape: Egg((0.088, 0.036, "0.110 + 0.02 * (i % 2)"))),
+            (bone: "mask{i}", times: 8, when: "i % 3 < 1", skin: "mask", shape: Limb(to: (0.03, -0.01, 0.10), from_r: 0.030, to_r: 0.005), at: (0.05, 0, 0.08), mirror: true, join: Soft(0.02)),
+        ],
+        marks: [
+            (bone: "mask{i}", times: 8, skin: "void", shape: Egg((0.022, 0.1, 0.018)), at: (0.036, 0.03, 0.026), turn: (0, "22 * (1 - 2 * (i % 2))", 0), mirror: true),
+            (bone: "mask{i}", times: 8, skin: "void", shape: Egg(("0.026 + 0.01 * (i % 2)", 0.1, "0.020 + 0.018 * (i % 3)")), at: (0, 0.03, -0.050)),
+            (bone: "mask{i}", times: 8, when: "i % 2", skin: "glare", shape: Ball(0.009), at: (0.034, 0.05, 0.026), mirror: true),
+        ],
+    ),
+)

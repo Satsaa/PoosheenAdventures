@@ -1,0 +1,15 @@
+// A cloak without anybody in it.
+(
+    slot: "raiment",
+    fit: (weight: 1.3, suits: [("ruin", 2), ("night", 1.5), ("summoner", 1.6)]),
+    words: ["ragged"],
+    names: ["Tattered"],
+    sketch: (
+        bones: [(name: "rag{i}", role: "dangle", times: 9, at: ("hx * 0.86 * cos(i * 40 + 10)", "hy * 0.80 * sin(i * 40 + 10)", "-hz * 0.95 - trail * 0.35"))],
+        parts: [
+            (bone: "@", skin: "main", shape: Egg(("hx * 1.42", "hy * 0.95", "hz * 0.42")), at: (0, "-hy * 0.1", "-hz * 0.62"), join: Soft(0.06)),
+            (bone: "@", skin: "main", shape: Limb(to: (0.02, -0.02, "-trail * 0.5 - hz * 0.35"), from_r: "hx * 0.98", to_r: "hx * 0.92"), at: (0, 0, "-hz * 0.55"), join: Soft(0.06)),
+            (bone: "rag{i}", times: 9, skin: "main", shape: Limb(to: ("0.05 * cos(i * 40 + 10)", "0.04 * sin(i * 40 + 10)", "-(trail * (0.55 + 0.30 * (i % 3)))"), from_r: "hx * 0.36", to_r: 0.008), join: Soft(0.03)),
+        ],
+    ),
+)

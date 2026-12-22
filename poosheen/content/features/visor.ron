@@ -7,7 +7,7 @@
         lets: [("ey", "hy - 0.02")],
         marks: [
             (bone: "@", skin: "eye", shape: Box(("hx * 0.80", 0.05, "hz * 0.24"), 0.01), at: (0, "ey", "hz * 0.10")),
-            (skin: "iris", on: "@", shape: Box((0.034, 0.03, 0.03), 0), at: ("hx * 0.42", "ey", "hz * 0.10"), mirror: true, keep: true, glint: "white"),
+            (skin: "glare", on: "@", shape: Box((0.034, 0.03, 0.03), 0), at: ("hx * 0.42", "ey", "hz * 0.10"), mirror: true, keep: true, glint: "glare"),
         ],
     ),
 )

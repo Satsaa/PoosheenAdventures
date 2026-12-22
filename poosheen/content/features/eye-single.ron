@@ -1,7 +1,7 @@
 // One, and it is all for you.
 (
     slot: "eyes",
-    fit: (weight: 0.35, suits: [("brute", 2.5), ("lurker", 2), ("jelly", 2.5), ("ghostly", 1.5), ("miniboss", 1.5)], never: ["folk", "gentle"]),
+    fit: (weight: 0.35, suits: [("brute", 2.5), ("lurker", 2), ("jelly", 2.5), ("ghostly", 1.5), ("miniboss", 1.5)], never: ["foe", "folk", "gentle"]),
     words: ["one-eyed"],
     names: ["One-eyed"],
     sketch: (

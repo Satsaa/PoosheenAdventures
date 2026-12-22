@@ -1,0 +1,20 @@
+// It broke long ago, and the pieces have not noticed.
+(
+    slot: "face",
+    fit: (weight: 1.2, needs: ["foe", "ghostly"], suits: [("ruin", 2.5), ("cold", 1.6), ("boss", 1.6)]),
+    words: ["visored", "masked"],
+    names: ["Shattered"],
+    sketch: (
+        skins: [("mask", (like: "pale", shine: 0.4, polish: 0.6))],
+        bones: [(name: "piece{i}", role: "loose", times: 4, at: ("hx * 0.52 * (1 - 2 * (i % 2))", "hy * 0.92", "hz * (0.46 - 0.86 * (i > 2)) + hz * 0.13 * (i % 2)"))],
+        parts: [
+            (bone: "piece{i}", times: 4, skin: "mask", shape: Box(("hx * (0.40 - 0.06 * (i > 2))", 0.022, "hz * (0.38 - 0.10 * (i > 2))"), 0.02), turn: ("-6", "9 * (1 - 2 * (i % 2)) + 7 * (i > 2)", "-16 * (1 - 2 * (i % 2))")),
+            (bone: "piece{i}", times: 4, when: "i < 3", skin: "mask", shape: Limb(to: ("0.07 * (1 - 2 * (i % 2))", -0.02, 0.13), from_r: 0.040, to_r: 0.006), at: ("hx * 0.22 * (1 - 2 * (i % 2))", 0, "hz * 0.32"), join: Soft(0.02)),
+        ],
+        marks: [
+            (bone: "piece{i}", times: 4, when: "i < 3", skin: "eye", shape: Egg(("hx * 0.22", 0.1, "hz * 0.14")), at: ("-hx * 0.05 * (1 - 2 * (i % 2))", 0, "-hz * 0.08"), turn: (0, "-16 * (1 - 2 * (i % 2))", 0)),
+            (bone: "piece{i}", times: 4, when: "i < 3", skin: "glare", shape: Egg((0.028, 0.1, 0.022)), at: ("-hx * 0.05 * (1 - 2 * (i % 2))", 0, "-hz * 0.08"), keep: true, glint: "glare"),
+            (bone: "piece{i}", times: 4, when: "i > 2", skin: "eye", shape: Box(("hx * 0.3", 0.1, 0.014), 0), at: (0, 0, "hz * 0.05")),
+        ],
+    ),
+)

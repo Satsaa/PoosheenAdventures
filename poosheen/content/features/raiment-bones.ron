@@ -1,0 +1,23 @@
+// There was more of it once.
+(
+    slot: "raiment",
+    fit: (weight: 1.1, suits: [("dungeon", 2), ("dry", 2.5), ("cave", 1.6)]),
+    words: ["boned"],
+    names: ["Fleshless"],
+    light: (color: 0xc0ffd8, reach: 2.2, power: 0.6),
+    sketch: (
+        skins: [("rib", (ramp: "bone")), ("glow", (like: "glare", glow: 1.0, bare: true))],
+        bones: [
+            (name: "core", role: "core", at: (0, "0.02", "-hz * 1.35")),
+            (name: "spine", role: "tail", at: (0, -0.02, "-hz * 1.9")),
+        ],
+        parts: [
+            (bone: "@", skin: "main", shape: Egg(("hx * 1.30", "hy * 0.80", "hz * 0.34")), at: (0, "-hy * 0.1", "-hz * 0.80"), join: Soft(0.05)),
+            (bone: "core", skin: "glow", shape: Egg(("hx * 0.34", "hy * 0.34", "hz * 0.38"))),
+            (bone: "@", skin: "rib", times: 3, shape: Limb(to: ("-hx * 0.10", "hy * 0.62", "-hz * 0.16"), from_r: 0.026, to_r: 0.026), at: ("hx * (0.92 - 0.16 * i)", "-hy * 0.05", "-hz * (0.82 + 0.34 * i)"), mirror: true),
+            (bone: "@", skin: "rib", times: 3, shape: Limb(to: ("-hx * 0.44", "hy * 0.16", "-hz * 0.10"), from_r: 0.026, to_r: 0.008), at: ("hx * (0.82 - 0.16 * i)", "hy * 0.57", "-hz * (0.98 + 0.34 * i)"), mirror: true, join: Soft(0.01)),
+            (bone: "@", skin: "rib", times: 5, shape: Ball(0.046), at: (0, "-hy * 0.25", "-hz * (0.75 + 0.27 * i)")),
+            (bone: "spine", skin: "rib", times: 5, shape: Ball("0.050 - 0.006 * i"), at: ("0.022 * i * (i > 2)", "-0.02 * i", "-0.062 * i")),
+        ],
+    ),
+)

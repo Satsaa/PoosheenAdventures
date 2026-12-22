@@ -1,6 +1,6 @@
 (
     slot: "eyes",
-    fit: (weight: 2.5, only: ["folk"], suits: [("skirted", 2)]),
+    fit: (weight: 2.5, only: ["folk"], suits: [("skirted", 2)], never: ["foe"]),
     sketch: (
         dials: [("eyes", (0.9, 1.25))],
         lets: [("ex", "hx * 0.42"), ("ez", "hz * 0.16")],

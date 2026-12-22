@@ -10,7 +10,7 @@
             (bone: "shot", skin: "goo", shape: Ball(0.13)),
             (bone: "trail", skin: "goo", shape: Limb(to: (0.02, -0.13, 0.03), from_r: 0.075, to_r: 0.02), join: Soft(0.04)),
         ],
-        skins: [("goo", (like: "accent", shine: 0.9, polish: 0.5, glow: 0.3))],
+        skins: [("goo", (like: "glare", shine: 0.9, polish: 0.5, glow: 0.3))],
     ),
     tracks: [
         (role: "head", of: Swell, keys: [(0, (0, 0, 0)), (0.6, (0.16, 0.10, 0.10)), (1, (0.24, 0.12, 0.14)), (1.2, (-0.08, 0.12, -0.06)), (2, (0, 0, 0))], waves: [(amount: (0.02, 0, 0.02), turns: 5)]),

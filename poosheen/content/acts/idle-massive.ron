@@ -1,0 +1,14 @@
+// So heavy that breathing is work. It sags, holds still, and lifts itself again.
+(
+    clips: ["idle"],
+    fit: (weight: 20, needs: ["foe"], only: ["mineral", "heavy", "boss"], never: ["poosheen", "airborne", "rooted"]),
+    seconds: 3.4,
+    frames: 16,
+    tracks: [
+        (role: "body", of: Move, keys: [(0, (0, 0, 0)), (0.36, (0.02, -0.02, 0.040)), (0.48, (0.02, -0.02, 0.038)), (0.60, (0, 0.03, -0.045)), (0.66, (0, 0.03, -0.030)), (1, (0, 0, 0))]),
+        (role: "body", of: Turn, keys: [(0, (0, 0, 0)), (0.42, (5, 2, 0)), (0.60, (-6, -1, 0)), (1, (0, 0, 0))]),
+        (role: "head", of: Move, keys: [(0, (0, 0, 0)), (0.44, (0, 0, 0.025)), (0.66, (0, 0.03, -0.045)), (0.74, (0, 0.02, -0.03)), (1, (0, 0, 0))]),
+        (role: "arm", of: Turn, keys: [(0, (0, 0, 0)), (0.44, (-7, 6, 0)), (0.64, (9, -3, 0)), (0.76, (6, -1, 0)), (1, (0, 0, 0))]),
+        (role: "arm", of: Move, keys: [(0, (0, 0, 0)), (0.44, (0, 0, 0.045)), (0.63, (0, 0, -0.020)), (1, (0, 0, 0))]),
+    ],
+)

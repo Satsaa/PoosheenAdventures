@@ -1,5 +1,5 @@
 (
     names: ["Clover", "Barley", "Honey"],
-    fit: (weight: 1, suits: [("settled", 3), ("open", 1.8), ("dark", 0.1), ("cold", 0.2), ("fierce", 0.6)], never: ["mineral", "fire"]),
+    fit: (weight: 1, suits: [("settled", 3), ("open", 1.8), ("dark", 0.1), ("cold", 0.2), ("fierce", 0.6)], never: ["foe", "mineral", "fire"]),
     ramps: [("main", ["ginger", "cream", "mushroom"]), ("pale", ["petal-white"]), ("dark", ["chocolate"]), ("accent", ["petal-blue", "mint"])],
 )

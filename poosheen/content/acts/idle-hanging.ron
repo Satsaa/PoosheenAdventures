@@ -1,0 +1,14 @@
+// Hangs in the air like something on a hook: sinks, and is pulled up again.
+(
+    clips: ["idle"],
+    fit: (weight: 12, needs: ["foe", "airborne"], never: ["winged"]),
+    seconds: 2.8,
+    frames: 14,
+    tracks: [
+        (role: "body", of: Move, keys: [(0, (0, 0, 0.03)), (0.55, (0.02, 0, -0.05)), (0.66, (0.01, 0, -0.04)), (0.80, (-0.02, 0, 0.05)), (1, (0, 0, 0.03))]),
+        (role: "body", of: Turn, waves: [(amount: (0, 5, 0), phase: 0.15)]),
+        (role: "head", of: Turn, waves: [(amount: (0, 7, 0), phase: 0.4)]),
+        (role: "arm", of: Turn, keys: [(0, (0, 0, 0)), (0.60, (0, -14, 0)), (0.82, (0, 12, 0)), (1, (0, 0, 0))]),
+        (role: "hand", of: Turn, waves: [(amount: (16, 0, 0), phase: "0.3 + 0.2 * side")]),
+    ],
+)

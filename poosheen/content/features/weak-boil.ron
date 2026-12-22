@@ -4,7 +4,7 @@
     fit: (weight: 1, suits: [("bog", 3), ("poison", 4), ("jelly", 2), ("water", 1.5)], never: ["mineral"]),
     light: (color: 0xffb060, reach: 3.0, power: 0.7),
     sketch: (
-        skins: [("sac", (any: ["ember", "toxic", "magenta"], shine: 0.7, polish: 0.7, glow: 0.55))],
+        skins: [("sac", (any: ["ember", "toxic"], shine: 0.7, polish: 0.7, glow: 0.55))],
         bones: [(name: "heart")],
         parts: [
             (skin: "dark", shape: Ring(r: 0.13, tube: 0.04)),

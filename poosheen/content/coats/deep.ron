@@ -1,5 +1,5 @@
 (
     names: ["Deep", "Brine", "Coral", "Tide"],
-    fit: (weight: 1, only: ["coldblood"], suits: [("water", 8), ("shore", 5), ("wet", 2), ("dry", 0)]),
+    fit: (weight: 1, only: ["coldblood"], suits: [("water", 8), ("shore", 5), ("wet", 2), ("dry", 0)], never: ["foe"]),
     ramps: [("main", ["petal-blue", "coral", "teal", "storm"]), ("pale", ["cream"]), ("dark", ["navy"]), ("accent", ["sun", "petal-red", "magenta"])],
 )

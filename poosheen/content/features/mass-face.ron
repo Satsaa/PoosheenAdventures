@@ -1,0 +1,23 @@
+// Someone carved a face into it. It was not the carver who opened its mouth.
+(
+    slot: "mass",
+    fit: (weight: 1.2, suits: [("ruin", 2.5), ("dungeon", 2.5), ("forest", 1.5)]),
+    words: ["carved"],
+    names: ["Graven", "Howling"],
+    sketch: (
+        skins: [("glow", (like: "glare", glow: 1.0))],
+        bones: [(name: "jaw", role: "jaw", at: (0, 0, "-hz * 0.45"))],
+        parts: [
+            (bone: "@", skin: "main", shape: Box(("hx * 0.92", "hy * 0.92", "hz * 0.86"), 0.05), at: (0, 0, "hz * 0.30")),
+            (bone: "@", skin: "main", shape: Box(("hx * 0.86", "hy * 0.26", "hz * 0.15"), 0.03), at: (0, "hy * 0.86", "hz * 0.76"), turn: (0, 4, 0)),
+            (bone: "@", skin: "main", shape: Box(("hx * 0.12", "hy * 0.24", "hz * 0.34"), 0.02), at: (0, "hy * 0.90", "hz * 0.36")),
+            (bone: "jaw", skin: "main", shape: Box(("hx * 0.70", "hy * 0.96", "hz * 0.22"), 0.04), at: (0, "hy * 0.06", "-hz * 0.28")),
+        ],
+        marks: [
+            (bone: "@", skin: "eye", shape: Box(("hx * 0.28", "hy * 0.5", "hz * 0.19"), 0.01), at: ("hx * 0.46", "hy", "hz * 0.44"), mirror: true),
+            (bone: "@", skin: "glow", shape: Box(("hx * 0.12", "hy * 0.5", "hz * 0.07"), 0), at: ("hx * 0.42", "hy", "hz * 0.42"), mirror: true),
+            (bone: "@", skin: "eye", shape: Box(("hx * 0.62", "hy * 0.5", "hz * 0.20"), 0), at: (0, "hy", "-hz * 0.32")),
+            (bone: "@", skin: "glow", times: 4, shape: Box(("hx * 0.055", "hy * 0.5", "hz * 0.13"), 0), at: ("hx * 0.28 * (i - 2.5)", "hy", "-hz * 0.32")),
+        ],
+    ),
+)

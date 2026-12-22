@@ -1,0 +1,20 @@
+// A mask that no longer covers it.
+(
+    slot: "visage",
+    fit: (weight: 1.1, needs: ["foe"], suits: [("handed", 2.5), ("ruin", 2), ("magic", 2.5), ("quadruped", 0.5)], never: ["finned", "beaked"]),
+    words: ["masked"],
+    names: ["Half-masked"],
+    sketch: (
+        skins: [("mask", (like: "horn", shine: 0.3, polish: 0.5))],
+        parts: [
+            (bone: "@", skin: "mask", shape: Egg(("hx * 0.62", "hy * 0.40", "hz * 0.86")), at: ("hx * 0.32", "hy * 0.70", "hz * 0.06"), turn: (0, 8, 0)),
+        ],
+        marks: [
+            (bone: "@", skin: "eye", shape: Egg(("hx * 0.20", 0.3, "hz * 0.20")), at: ("hx * 0.40", "hy * 1.06", "hz * 0.14"), turn: (0, -20, 0)),
+            (bone: "@", skin: "glare", shape: Egg((0.032, 0.3, 0.026)), at: ("hx * 0.38", "hy * 1.06", "hz * 0.12"), keep: true, glint: "glare"),
+            (bone: "@", skin: "eye", shape: Limb(to: ("hx * 0.16", 0, "-hz * 0.34"), from_r: 0.010, to_r: 0.004), at: ("hx * 0.24", "hy * 1.08", "hz * 0.90")),
+            (bone: "@", skin: "dark", shape: Box((0.010, 0.3, "hz * 0.10"), 0), at: ("hx * 0.20", "hy * 1.06", "-hz * 0.42")),
+            (bone: "@", skin: "dark", shape: Box((0.010, 0.3, "hz * 0.10"), 0), at: ("hx * 0.36", "hy * 1.04", "-hz * 0.42")),
+        ],
+    ),
+)

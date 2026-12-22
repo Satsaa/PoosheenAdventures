@@ -1,0 +1,12 @@
+// It has not eaten for a long time.
+(
+    slot: "pattern",
+    fit: (weight: 1.6, needs: ["foe"], suits: [("quadruped", 2), ("dry", 2), ("cave", 1.5), ("upright", 1.5)], never: ["ghostly", "mineral", "chitin", "jelly"]),
+    names: ["Starving"],
+    sketch: (
+        marks: [
+            (bone: "@", skin: "dark", times: 4, shape: Limb(to: ("hx * 0.80", "-hy * 0.5", "hz * 0.16"), from_r: 0.010, to_r: 0.018), at: ("hx * 0.16", "hy * 0.96", "hz * (0.62 - 0.30 * i)"), mirror: true),
+            (bone: "@", skin: "dark", shape: Box((0.012, 0.3, "hz * 0.62"), 0), at: (0, "hy * 0.95", "hz * -0.05")),
+        ],
+    ),
+)

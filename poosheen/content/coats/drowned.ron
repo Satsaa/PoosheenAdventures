@@ -1,0 +1,6 @@
+// It has been down there longer than the ships.
+(
+    names: ["Drowned", "Sunken", "Murk"],
+    fit: (weight: 1, needs: ["foe"], only: ["coldblood", "jelly"], suits: [("water", 9), ("shore", 5), ("wet", 3), ("dry", 0), ("fire", 0)]),
+    ramps: [("main", ["deep_water", "needle", "brick_blue"]), ("pale", ["wilt-yellow"]), ("dark", ["navy"]), ("accent", ["wilt-red"]), ("horn", ["mushroom"]), ("cloth", ["navy"]), ("cloth2", ["soot"]), ("iris", ["mint"]), ("glare", ["mint", "petal-yellow"])],
+)

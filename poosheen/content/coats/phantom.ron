@@ -1,5 +1,5 @@
 (
     names: ["Pale", "Hollow", "Sorrow"],
-    fit: (weight: 9, only: ["ghostly"]),
+    fit: (weight: 9, only: ["ghostly"], never: ["foe"]),
     ramps: [("main", ["ghost", "indigo-glow", "slate"]), ("pale", ["petal-white"]), ("dark", ["midnight"]), ("accent", ["petal-violet", "crimson"]), ("iris", ["petal-yellow", "petal-red", "mint"])],
 )

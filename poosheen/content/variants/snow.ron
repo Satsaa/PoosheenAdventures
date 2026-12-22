@@ -2,7 +2,7 @@
     names: ["Snowy", "Glacial"],
     fit: (needs: ["cold"], never: ["fire", "folk"]),
     words: ["ice"],
-    ramps: [("main", ["snow"]), ("dark", ["storm"]), ("pale", ["sky"]), ("accent", ["ice"]), ("shell", ["ice"]), ("iris", ["petal-blue"])],
+    ramps: [("main", ["snowfield_dusk"]), ("glare", ["ice"]), ("dark", ["storm"]), ("pale", ["sky"]), ("accent", ["ice"]), ("shell", ["ice"]), ("iris", ["petal-blue"])],
     wears: [("back", ["icicles"])],
     speed: 0.9,
     threat: 0.1,

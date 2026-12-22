@@ -1,0 +1,24 @@
+// It carries the colors of those it has beaten.
+(
+    slot: "regalia",
+    fit: (weight: 1, suits: [("handed", 3), ("ruin", 2), ("dungeon", 2), ("mineral", 1.5), ("charger", 1.6)], never: ["ghostly", "airborne", "water", "jelly"]),
+    names: ["Bannered"],
+    sketch: (
+        bones: [
+            (name: "pole1", role: "crest", at: ("hx * 0.42", "-hy * 0.7", "hz * 0.35")),
+            (name: "pole2", role: "crest", at: ("-hx * 0.46", "-hy * 0.7", "hz * 0.35")),
+            (name: "flag1", role: "dangle", parent: "pole1", at: (0.07, -0.05, 0.60)),
+            (name: "flag2", role: "dangle", parent: "pole2", at: (-0.13, -0.05, 0.42)),
+        ],
+        parts: [
+            (bone: "pole1", skin: "wood", shape: Limb(to: (0.08, -0.05, 0.68), from_r: 0.024, to_r: 0.020)),
+            (bone: "pole2", skin: "wood", shape: Limb(to: (-0.15, -0.05, 0.50), from_r: 0.024, to_r: 0.020)),
+            (bone: "pole1", skin: "horn", shape: Cone(base: 0.032, tip: 0.004, height: 0.11), at: (0.08, -0.05, 0.68)),
+            (bone: "pole2", skin: "horn", shape: Cone(base: 0.032, tip: 0.004, height: 0.11), at: (-0.15, -0.05, 0.50)),
+            (bone: "flag1", skin: "cloth", shape: Box((0.10, 0.012, 0.13), 0.01), at: (0.10, 0, -0.11)),
+            (bone: "flag1", skin: "cloth", times: 3, shape: Limb(to: ("0.012 * (i - 2)", 0, "-0.05 - 0.05 * (i % 2)"), from_r: 0.034, to_r: 0.006), at: ("0.034 + 0.066 * (i - 1)", 0, -0.23), join: Soft(0.02)),
+            (bone: "flag2", skin: "cloth", shape: Box((0.085, 0.012, 0.10), 0.01), at: (-0.09, 0, -0.08)),
+            (bone: "flag2", skin: "cloth", times: 2, shape: Limb(to: ("0.012 * (i - 2)", 0, "-0.12 + 0.05 * i"), from_r: 0.036, to_r: 0.006), at: ("-0.05 - 0.075 * (i - 1)", 0, -0.17), join: Soft(0.02)),
+        ],
+    ),
+)

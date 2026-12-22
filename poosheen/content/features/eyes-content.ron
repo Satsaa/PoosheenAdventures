@@ -1,7 +1,7 @@
 // Shut, and happy about it.
 (
     slot: "eyes",
-    fit: (weight: 0.8, only: ["folk"]),
+    fit: (weight: 0.8, only: ["folk"], never: ["foe"]),
     sketch: (
         lets: [("ex", "hx * 0.42"), ("ez", "hz * 0.14"), ("ey", "on(ex, ez, hx, hy, hz) - 0.01")],
         marks: [

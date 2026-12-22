@@ -1,0 +1,14 @@
+(
+    about: "It hangs in its bell, and the bell rings by itself. Under the bronze there is not much of it.",
+    titles: ["the Passing Bell", "Who Rings at Thirteen", "Bronze and Breath"],
+    fit: (weight: 5, needs: ["ghostly"], only: ["boss", "miniboss"], never: ["water"]),
+    words: ["heavy"],
+    tall: (3.4, 4.6),
+    leans: [("tall", 0.6), ("bulk", 0.4)],
+    wears: [("raiment", ["raiment-bell"]), ("face", ["face-moon", "face-mask", "face-lantern"]), ("weakspot", ["weak-ember", "weak-crystal", "weak-boil"])],
+    phases: [
+        (name: "Tolling", about: "Each stroke runs along the floor. The crack in the bronze is not there for nothing.", opens: ["break", "chime", "strike"], hearts: 0.5, speed: 0.75, attacks: ["slam", "cast"]),
+        (name: "Unhoused", about: "The bell lies in pieces, and what lived in it has nowhere to go.", loses: ["raiment"], bares: ["weakspot"], weak: ["weakspot"], hearts: 0.5, speed: 1.5, attacks: ["dive", "burst", "grab"]),
+    ],
+    arena: (size: (14, 12), pillars: 4),
+)

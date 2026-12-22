@@ -2,7 +2,7 @@
 (
     names: ["Honeyed", "Sticky"],
     fit: (needs: ["jelly"], only: ["open", "forest", "settled"], never: ["cold", "fire", "dry", "water"]),
-    ramps: [("main", ["petal-yellow"]), ("dark", ["clay"]), ("pale", ["cream"]), ("accent", ["petal-red"])],
+    ramps: [("main", ["olive"]), ("glare", ["sun"]), ("dark", ["clay"]), ("pale", ["cream"]), ("accent", ["petal-red"])],
     skins: [("main", (glow: 0.2, shine: 1.0, polish: 0.7))],
     wears: [("growth", ["growth-flowers"])],
     leans: [("drip", 0.4)],

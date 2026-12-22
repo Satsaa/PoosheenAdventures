@@ -1,0 +1,16 @@
+// One grew twice as long. The other broke off.
+(
+    slot: "horns",
+    fit: (weight: 1.6, needs: ["foe"], suits: [("charger", 2), ("brute", 2), ("mineral", 1.3)], never: ["armored-head", "jelly"]),
+    words: ["horned"],
+    names: ["Broken-horned"],
+    sketch: (
+        dials: [("horns", (0.8, 1.4))],
+        parts: [
+            (skin: "horn", shape: Limb(to: ("0.15 * horns", -0.02, "0.10 * horns"), from_r: "0.068 * horns", to_r: "0.056 * horns"), at: ("hx * 0.55", -0.02, "hz * 0.62")),
+            (skin: "horn", shape: Limb(to: ("0.05 * horns", -0.02, "0.18 * horns"), from_r: "0.056 * horns", to_r: "0.038 * horns"), at: ("hx * 0.55 + 0.15 * horns", -0.04, "hz * 0.62 + 0.10 * horns"), join: Soft(0.02)),
+            (skin: "horn", shape: Limb(to: ("-0.12 * horns", 0.02, "0.13 * horns"), from_r: "0.038 * horns", to_r: 0.006), at: ("hx * 0.55 + 0.20 * horns", -0.06, "hz * 0.62 + 0.28 * horns"), join: Soft(0.02)),
+            (skin: "horn", shape: Limb(to: ("-0.10 * horns", -0.01, "0.07 * horns"), from_r: "0.066 * horns", to_r: "0.048 * horns"), at: ("-hx * 0.58", -0.02, "hz * 0.60")),
+        ],
+    ),
+)

@@ -48,11 +48,19 @@ pub const fn rank_word(rank: Role) -> &'static str {
     }
 }
 
+/// Whether it is one of those the hero has to fear. They share the word `foe`.
+const fn hostile(rank: Role) -> bool {
+    matches!(rank, Role::Enemy | Role::Miniboss | Role::Boss)
+}
+
 impl Circumstances {
     pub fn words(&self) -> Words {
         let mut w = Words::default();
         self.tags.iter().for_each(|t| w.add(t));
         w.add(rank_word(self.rank));
+        if hostile(self.rank) {
+            w.add("foe");
+        }
         if self.threat > 0.6 {
             w.add("dire");
         }

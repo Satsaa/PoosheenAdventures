@@ -1,0 +1,16 @@
+// Deep in the skull, where a hand would not reach.
+(
+    slot: "eyes",
+    fit: (weight: 2.4, needs: ["foe"], suits: [("brute", 2), ("mineral", 2), ("cave", 1.6), ("dungeon", 1.5)], never: ["visored"]),
+    words: ["hollow-eyed"],
+    names: ["Sunken-eyed"],
+    sketch: (
+        dials: [("eyes", (0.9, 1.2))],
+        lets: [("ex", "hx * 0.42"), ("ez", "hz * 0.08"), ("ey", "on(ex, ez, hx, hy, hz) - 0.01")],
+        marks: [
+            (on: "@", skin: "eye", shape: Egg(("hx * 0.33", 0.03, "hz * 0.36")), at: ("ex", "ey", "ez"), turn: (0, 14, 0), mirror: true),
+            (on: "@", skin: "glare", shape: Egg(("0.036 * eyes", 0.03, "0.036 * eyes")), at: ("ex - 0.008", "ey", "ez - 0.012"), mirror: true, keep: true, glint: "glare"),
+        ],
+    ),
+    shut: (marks: [(on: "@", skin: "eye", shape: Limb(to: (0.12, 0, 0.02), from_r: 0.014, to_r: 0.010), at: ("ex - 0.05", "ey", "ez - 0.02"), mirror: true, keep: true)]),
+)

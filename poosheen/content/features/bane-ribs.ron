@@ -1,0 +1,15 @@
+// Its bones have grown out, and close around what glows inside.
+(
+    slot: "bane",
+    fit: (weight: 1, suits: [("dry", 2), ("cave", 2), ("ghostly", 1.5), ("coldblood", 1.5), ("quadruped", 1.6), ("boss", 1.5)], never: ["mineral", "chitin", "shelled", "jelly", "plantlike"]),
+    words: ["boned"],
+    names: ["Ribbed", "Starved"],
+    sketch: (
+        skins: [("rib", (like: "horn"))],
+        parts: [
+            (bone: "@", skin: "rib", times: 3, shape: Limb(to: ("hx * 0.30", "hy * 0.42", "-hz * 0.10"), from_r: 0.022, to_r: 0.026), at: ("hx * 0.62", "hy * (0.18 - 0.42 * (i - 1))", "hz * (0.74 - 0.05 * i)"), mirror: true),
+            (bone: "@", skin: "rib", times: 3, shape: Limb(to: ("-hx * 0.12", "hy * 0.26", "-hz * 0.62"), from_r: 0.026, to_r: 0.006), at: ("hx * 0.94", "hy * (0.60 - 0.42 * (i - 1))", "hz * (0.64 - 0.05 * i)"), mirror: true, join: Soft(0.01)),
+            (bone: "@", skin: "rib", times: 4, shape: Limb(to: (0, -0.05, "0.12 - 0.012 * i"), from_r: 0.034, to_r: 0.006), at: (0, "hy * (0.75 - 0.42 * i)", "hz * sqrt(max(0.05, 1 - (0.75 - 0.42 * i) * (0.75 - 0.42 * i))) - 0.02")),
+        ],
+    ),
+)

@@ -1,0 +1,19 @@
+// Something took root in it, on one side only.
+(
+    slot: "bane",
+    fit: (weight: 1, suits: [("forest", 4), ("bog", 2), ("trees", 2), ("cold", 1.2)], never: ["fire", "ghostly", "water"]),
+    words: ["rooted-in"],
+    names: ["Taken-root", "Briared"],
+    sketch: (
+        skins: [("twig", (ramp: "dry-bark"))],
+        bones: [(name: "twigs", role: "lump", at: ("-hx * 0.50", "-hy * 0.15", "hz * 0.74"))],
+        parts: [
+            (bone: "twigs", skin: "twig", shape: Limb(to: (-0.10, -0.02, 0.24), from_r: 0.046, to_r: 0.028)),
+            (bone: "twigs", skin: "twig", shape: Limb(to: (0.06, -0.02, 0.18), from_r: 0.028, to_r: 0.007), at: (-0.10, -0.02, 0.24), join: Soft(0.01)),
+            (bone: "twigs", skin: "twig", shape: Limb(to: (-0.17, 0, 0.07), from_r: 0.026, to_r: 0.007), at: (-0.10, -0.02, 0.22), join: Soft(0.01)),
+            (bone: "twigs", skin: "twig", shape: Limb(to: (-0.13, 0.03, -0.01), from_r: 0.024, to_r: 0.006), at: (-0.045, 0, 0.11), join: Soft(0.01)),
+            (bone: "twigs", skin: "twig", shape: Limb(to: (0.10, 0.02, 0.13), from_r: 0.028, to_r: 0.006), at: (-0.03, 0, 0.08), join: Soft(0.01)),
+            (bone: "@", skin: "twig", shape: Limb(to: ("-hx * 0.40", "hy * 0.35", "-hz * 0.75"), from_r: 0.030, to_r: 0.012), at: ("-hx * 0.52", "hy * 0.45", "hz * 0.62")),
+        ],
+    ),
+)

@@ -10,6 +10,8 @@
         ("eye", ["eye"]),
         ("white", ["white"]),
         ("iris", ["petal-yellow"]),
+        // The one thing on it that gives light.
+        ("glare", ["petal-yellow", "ember", "mint"]),
         ("mouth", ["maw"]),
         ("tongue", ["rose"]),
         ("cloth", ["petal-blue", "crimson", "moss", "plum", "clay", "teal"]),

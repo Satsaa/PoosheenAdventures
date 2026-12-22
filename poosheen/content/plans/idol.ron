@@ -42,7 +42,9 @@
             (name: "eyes", bone: "head", takes: ["eyes"], dims: ("hw", "hd", "hh")),
             (name: "horns", bone: "head", takes: ["crown", "horns"], dims: ("hw", "hd", "hh")),
             (name: "weapon{i}", times: "pairs", bone: "hand{i}", takes: ["weapon"]),
+            (name: "bane", bone: "body", takes: ["bane"], dims: ("bw", "bd", "bh"), chance: "(rank > 0) * 0.6"),
             // For great ones.
+            (name: "regalia", bone: "body", takes: ["regalia"], dims: ("bw", "bd", "bh"), chance: "rank > 1"),
             (name: "weakspot", bone: "body", at: (0, "bd * 0.98", "bh * 0.12"), turn: (-82, 0, 0), takes: ["weakspot"], dims: ("bw", "bd", "bh"), chance: 0),
             (name: "plating", bone: "body", takes: ["plating"], dims: ("bw", "bd", "bh"), chance: 0),
             (name: "shroud", bone: "body", at: (0, 0, "-(bz)"), takes: ["shroud"], dims: ("bw * 1.3 + 0.10", "bd * 1.25 + 0.10", "bz + bh + hh"), chance: 0),

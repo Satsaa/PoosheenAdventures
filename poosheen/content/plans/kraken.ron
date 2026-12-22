@@ -9,12 +9,13 @@
     sketch: (
         dials: [("bulk", (0, 1)), ("tall", (0, 1)), ("arms", (0, 1)), ("count", (5.6, 8.4))],
         lets: [
+            ("grim", "rank > 0"),
             ("count", "round(count)"),
             ("hw", "0.27 + 0.09 * bulk"),
             ("hd", "0.25 + 0.07 * bulk"),
-            ("hh", "0.26 + 0.12 * tall"),
+            ("hh", "0.26 + 0.12 * tall + 0.07 * grim"),
             ("bz", "0.16 + hh * 0.8"),
-            ("out", "0.26 + 0.12 * arms"),
+            ("out", "0.26 + 0.12 * arms + 0.06 * grim"),
         ],
         bones: [
             (name: "body", at: (0, -0.02, "bz"), cheat: 30),
@@ -26,6 +27,9 @@
             (bone: "curl{i}", times: "count", skin: "main", shape: Limb(to: ("out * 0.52", 0, "0.02 + 0.10 * (i % 2)"), from_r: 0.068, to_r: 0.03), join: Soft(0.02)),
             (bone: "body", skin: "main", shape: Egg(("hw * 0.82", "hd * 0.85", "hh * 0.5")), at: (0, 0, "-hh * 0.62")),
             (bone: "body", skin: "main", shape: Egg(("hw", "hd", "hh")), join: Soft(0.06)),
+            // The sack behind hangs over.
+            (bone: "body", when: "grim", skin: "main", shape: Limb(to: ("hw * 0.35", "-hd * 0.75", "hh * 0.62"), from_r: "hw * 0.80", to_r: "hw * 0.34"), at: (0, "-hd * 0.15", "hh * 0.35"), join: Soft(0.06)),
+            (bone: "curl{i}", when: "grim", times: "count", skin: "horn", shape: Limb(to: (0.02, 0, 0.085), from_r: 0.026, to_r: 0.005), at: ("out * 0.50", 0, "0.02 + 0.10 * (i % 2)")),
         ],
         marks: [(bone: "curl{i}", times: "count", skin: "pale", shape: Limb(to: ("out * 0.6", 0, "0.02 + 0.10 * (i % 2)"), from_r: 0.035, to_r: 0.02), at: (0, 0, -0.06))],
         sockets: [
@@ -33,7 +37,9 @@
             (name: "muzzle", bone: "body", takes: ["beak", "muzzle"], dims: ("hw", "hd", "hh * 0.9"), at: (0, 0, "-hh * 0.30"), chance: 0.6),
             (name: "eyes", bone: "body", takes: ["eyes"], at: (0, 0, "-hh * 0.18"), dims: ("hw", "hd", "hh")),
             (name: "horns", bone: "body", takes: ["horns", "growth"], dims: ("hw", "hd", "hh"), chance: 0.3),
+            (name: "bane", bone: "body", takes: ["bane"], dims: ("hw", "hd", "hh"), chance: "(rank > 0) * 0.45"),
             // For great ones.
+            (name: "regalia", bone: "body", takes: ["regalia"], dims: ("hw", "hd", "hh"), chance: "rank > 1"),
             (name: "weakspot", bone: "body", at: (0, "hd * 0.35", "hh * 0.88"), turn: (-30, 0, 0), takes: ["weakspot"], dims: ("hw", "hd", "hh"), chance: 0),
             (name: "plating", bone: "body", takes: ["plating"], dims: ("hw", "hd", "hh"), chance: 0),
             (name: "shroud", bone: "body", at: (0, 0, "-(bz)"), takes: ["shroud"], dims: ("hw * 1.3 + 0.10", "hd * 1.25 + 0.10", "bz + hh"), chance: 0),

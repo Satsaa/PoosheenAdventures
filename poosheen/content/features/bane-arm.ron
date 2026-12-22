@@ -1,0 +1,19 @@
+// Somebody else is still in there, reaching out.
+(
+    slot: "bane",
+    fit: (weight: 0.9, suits: [("dungeon", 2), ("ruin", 1.6), ("ghostly", 2.5), ("night", 2), ("jelly", 2.5), ("boss", 1.6)], never: ["mineral", "airborne", "small-legs"]),
+    words: ["grabber"],
+    names: ["Grasping"],
+    sketch: (
+        skins: [("limb", (like: "pale"))],
+        bones: [
+            (name: "reach", role: "dangle", at: ("-hx * 0.45", "-hy * 0.35", "hz * 0.66")),
+            (name: "fist", role: "grasp", parent: "reach", at: ("-0.20", 0.02, 0.26)),
+        ],
+        parts: [
+            (bone: "reach", skin: "limb", shape: Limb(to: (-0.05, 0, 0.17), from_r: 0.050, to_r: 0.036)),
+            (bone: "reach", skin: "limb", shape: Limb(to: (-0.15, 0.02, 0.09), from_r: 0.040, to_r: 0.028), at: (-0.05, 0, 0.17), join: Soft(0.01)),
+            (bone: "fist", skin: "limb", times: 4, shape: Limb(to: ("-0.09 + 0.035 * i", 0.02, "0.05 + 0.025 * (i % 3)"), from_r: 0.020, to_r: 0.008), at: ("0.012 * i - 0.03", 0.01, 0), join: Soft(0.01)),
+        ],
+    ),
+)

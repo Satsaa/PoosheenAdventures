@@ -1,0 +1,6 @@
+// Burnt out long ago, and still warm inside.
+(
+    names: ["Ashen", "Cinder", "Grave"],
+    fit: (weight: 1.6, needs: ["foe"], suits: [("ruin", 3), ("rocky", 2), ("high", 2), ("fire", 2)], never: ["mineral", "ghostly", "plantlike", "water"]),
+    ramps: [("main", ["wolf", "slate", "basalt"]), ("pale", ["mushroom"]), ("dark", ["soot"]), ("accent", ["rust"]), ("horn", ["basalt"]), ("cloth", ["wilt-red", "navy"]), ("cloth2", ["soot"]), ("iris", ["flame"]), ("glare", ["flame"])],
+)

@@ -1,6 +1,6 @@
 (
     slot: "eyes",
-    fit: (weight: 2.4, only: ["chitin"], suits: [("spidery", 0.1), ("gentle", 2)]),
+    fit: (weight: 2.4, only: ["chitin"], suits: [("spidery", 0.1), ("gentle", 2)], never: ["foe"]),
     sketch: (
         dials: [("eyes", (0.85, 1.3))],
         skins: [("facet", (like: "iris", shine: 0.9, polish: 0.5, glow: 0.35, grain: Scales(0.045)))],

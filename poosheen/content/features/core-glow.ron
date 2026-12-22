@@ -9,6 +9,6 @@
             (bone: "core", skin: "dark", shape: Drum(r: 0.135, half: 0.05, round: 0.02), turn: (90, 0, 0)),
             (bone: "core", skin: "glow", shape: Ball(0.09), at: (0, 0.03, 0)),
         ],
-        skins: [("glow", (like: "accent", glow: 0.95))],
+        skins: [("glow", (like: "glare", glow: 0.95))],
     ),
 )

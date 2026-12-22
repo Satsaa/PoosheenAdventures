@@ -4,6 +4,7 @@
     skins: [
         ("white", (glow: 0.4)),
         ("iris", (glow: 0.75)),
+        ("glare", (glow: 1.0)),
         ("horn", (shine: 0.25, polish: 0.3)),
         ("metal", (shine: 0.8, polish: 0.6)),
         ("trim", (shine: 0.9, polish: 0.6)),

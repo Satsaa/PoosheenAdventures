@@ -1,0 +1,18 @@
+// What others left in it. It did not help them.
+(
+    slot: "bane",
+    fit: (weight: 1.2, suits: [("ruin", 2), ("dungeon", 2), ("heavy", 1.6), ("boss", 2), ("miniboss", 1.6)], never: ["ghostly", "jelly", "small-legs"]),
+    words: ["stuck-with-blades"],
+    names: ["Unkillable", "Blade-stuck"],
+    sketch: (
+        lets: [("l", "0.16 + 0.05 * rank")],
+        parts: [
+            (bone: "@", skin: "metal", shape: Box((0.030, 0.014, "l"), 0.006), at: ("hx * 0.42", "-hy * 0.35", "hz * 0.86 + l * 0.6"), turn: (12, 26, 0)),
+            (bone: "@", skin: "wood", shape: Limb(to: (0.052, -0.022, 0.10), from_r: 0.026, to_r: 0.026), at: ("hx * 0.42 + l * 0.68", "-hy * 0.35 - l * 0.33", "hz * 0.86 + l * 1.42")),
+            (bone: "@", skin: "trim", shape: Limb(to: (0.12, 0, -0.055), from_r: 0.022, to_r: 0.022), at: ("hx * 0.42 + l * 0.68 - 0.06", "-hy * 0.35 - l * 0.33", "hz * 0.86 + l * 1.42 + 0.028")),
+            (bone: "@", skin: "wood", shape: Limb(to: ("-l * 0.75", -0.10, "l * 1.7"), from_r: 0.018, to_r: 0.016), at: ("-hx * 0.35", "-hy * 0.3", "hz * 0.75")),
+            (bone: "@", skin: "cloth", shape: Limb(to: (-0.03, -0.03, 0.09), from_r: 0.036, to_r: 0.012), at: ("-hx * 0.35 - l * 0.68", "-hy * 0.3 - 0.09", "hz * 0.75 + l * 1.5")),
+            (bone: "@", skin: "wood", shape: Limb(to: ("-l * 0.35", 0.0, "l * 1.2"), from_r: 0.018, to_r: 0.016), at: ("-hx * 0.05", "-hy * 0.55", "hz * 0.75")),
+        ],
+    ),
+)
