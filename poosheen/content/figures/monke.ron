@@ -6,7 +6,7 @@
     pronoun: He,
     lives: (any: ["trees", "ruin", "beachside"], likes: [("hot", 3)]),
     round: [
-        (from: 7, at: Home, does: "looks through his things"),
+        (from: 7, at: Home, does: "looks through a heap of things"),
         (from: 11, at: Near(["trees", "view"]), does: "looks through your things"),
         (from: 18, at: Home, does: "sorts them by taste"),
         (from: 22, at: Home, does: "sleeps in a pile of them", asleep: true),

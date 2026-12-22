@@ -1,0 +1,32 @@
+(
+    name: "Tracks that lead one way",
+    about: "Every time it snows there are footprints to one door, and none that lead away.",
+    weight: 1.8,
+    find: [
+        Person("asker", (any: ["old"])),
+        Person("friend", (any: ["grown", "young"], town: "asker", stranger: "asker")),
+        Event("snow", (all: ["cold-weather"])),
+        Place("woods", (any: ["trees", "quiet", "graves"], never: ["in-town"], near: "asker", under: "snow")),
+    ],
+    asks: ["Whenever {snow} come{snow.s}, there are tracks to my door in the morning, and wood on the step. To the door. None away from it! I live alone, and I have looked under the bed. I do not need the wood explained. I need the FEET explained."],
+    steps: [
+        (act: Go("woods"), during: "snow", says: ["Somebody comes out of the trees with an armful of wood, walking backward, very carefully, and humming so as not to laugh. It is {friend}."], log: "Wait at {woods}, {woods.way}, when {snow} come{snow.s}, and see who walks there."),
+        (act: Talk("friend"), says: ["You SAW? It has to be backward. If they led to my door, I would be thanked, and then there would be soup, and then it would be an arrangement. This way it is only a wonder. Everybody ought to have a wonder."], log: "Speak to {friend}."),
+    ],
+    ends: [
+        (
+            choice: "Tell {asker} that there was nobody to be seen.",
+            steps: [(act: Talk("asker"), says: ["Nobody. But the wood is dry, and cut to the length of my stove."])],
+            says: ["Then I know no more than before, and it warms me just the same. Twice, even. Here, warm yourself, too."],
+            pays: 1.2,
+            later: ["{asker} puts a pair of mittens out on the step when it snows. In the morning they are gone. Nobody can explain it."],
+        ),
+        (
+            choice: "Tell {asker} who it is.",
+            steps: [(act: Talk("asker"), says: ["{friend}? BACKWARD? With those knees? ...I have made far too much soup. I always do. What a coincidence."])],
+            says: ["We have an arrangement now. Wood on Mondays, soup on Thursdays. I do miss the feet a little."],
+            pays: 1.1,
+            later: ["{friend} goes to {asker} for soup. Forward, both ways."],
+        ),
+    ],
+)

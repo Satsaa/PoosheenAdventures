@@ -1,0 +1,31 @@
+(
+    name: "Somebody cannot sleep",
+    about: "It has walked up and down all night, sighing. It is a bear, so nobody has told it to stop.",
+    weight: 2,
+    find: [
+        Person("neighbor", (any: ["hermit", "woodcutter", "traveller", "miner", "farmer"])),
+        Place("den", (any: ["trees", "cave", "shelter"], never: ["in-town"], near: "neighbor")),
+        Foe("bear", (all: ["bear"])),
+        Thing("music", (any: ["tune"])),
+    ],
+    asks: ["Up and down. All night. And it SIGHS. Out at {den} there is a bear that cannot sleep, and so I cannot either. Yesterday it sighed, and I sighed, and it stopped and listened. That was the worst."],
+    steps: [],
+    ends: [
+        (
+            choice: "Play it something soft.",
+            steps: [
+                (act: Get("music")),
+                (act: Go("den"), hours: (21, 4), says: ["At the third verse it sits down. At the fourth it puts its chin on your foot. It is asleep before the end, and you have to stand there until dawn."], log: "Go to {den}, {den.way}, at night, with {the music}."),
+                (act: Give(what: "music", to: "neighbor"), says: ["In case it wakes up again? ...Show me how it goes. Slowly. I have large thumbs."]),
+            ],
+            says: ["I play every evening now. The bear snores in tune. I have not slept, for I do not want to miss it."],
+            pays: 1.3,
+            later: ["One hears music from {den} at night, and something very large that breathes. It is the best lullaby in the country."],
+        ),
+        (
+            choice: "Chase it off, for good.",
+            steps: [(act: Beat("bear", "den"), needs: ["cut", "shoot", "break", "strike"], says: ["It looks at you for a while, tired to the bone. Then it goes, and at the edge of the trees it sighs."], log: "Drive the bear away from {den}, {den.way}.")],
+            says: ["It is quiet. ...It is very quiet. Did it look well, when it left?"],
+        ),
+    ],
+)

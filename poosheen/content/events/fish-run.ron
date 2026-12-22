@@ -16,6 +16,6 @@
         Shops(at: (any: ["inn", "food-shop"]), how: With("food")),
         Creatures(many: 1.2, words: ["water"]),
     ],
-    says: ["You do not need a rod. You need a lid!", "One jumped into my boot. I have not told him it is not the river."],
+    says: ["You do not need a rod. You need a lid!", "One jumped into my boot. I have not dared to say that it is not the river."],
     after: ["Fish for breakfast. Fish for supper. Fish for thought."],
 )

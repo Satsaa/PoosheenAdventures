@@ -1,0 +1,32 @@
+(
+    name: "Not for sale, for sale",
+    about: "On every market day the same thing lies on the same table, at a price that nobody pays. That is what the price is for.",
+    weight: 1.4,
+    find: [
+        Person("seller", (any: ["old"])),
+        Event("market", (all: ["trade"])),
+        Place("square", (any: ["gathering"], town: "seller", under: "market")),
+        Thing("dear", (any: ["toy", "tune"])),
+        Person("young", (any: ["young"], stranger: "seller")),
+    ],
+    asks: ["On every market day I put {the dear} on my table, to sell it. It is only standing about at home. And every time I ask for so much that nobody buys it. I notice that. Come to {square} on the day of {market}, would you? And buy it, before I can think of a number."],
+    steps: [
+        (act: Go("square"), during: "market", says: ["Between the cheeses and the hats is a very small table with one thing on it. It has been dusted this morning. One can see that it is dusted every morning."], log: "Find the smallest table at {square}, when {market} is there."),
+        (act: Buy("dear", "seller", 15), says: ["Fifteen. ...Yes. No! Yes. It likes to stand where it can see out. I mean, one could put it there."], log: "Buy {the dear} from {seller}."),
+    ],
+    ends: [
+        (
+            choice: "Give it to {young}, who will wear it out.",
+            steps: [(act: Give(what: "dear", to: "young"), says: ["For ME? Is it allowed to get dirty? ...How dirty?"])],
+            says: ["I saw them go past, the two of them. It has got jam on it. In all these years with me it never once had jam on it."],
+            pays: 1.2,
+            later: ["{young} takes something everywhere now, and shows it everything. {seller} waves to both of them."],
+        ),
+        (
+            choice: "Bring it back in the evening, and say that it was homesick.",
+            steps: [(act: Give(what: "dear", to: "seller"), hours: (17, 22), says: ["Homesick. Already? ...Well. One cannot have that."])],
+            says: ["The table was no good anyway, it wobbled. I have made firewood of it. Here are your coins, and some more, and not a word."],
+            pays: 1.2,
+        ),
+    ],
+)

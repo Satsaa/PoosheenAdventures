@@ -1,0 +1,19 @@
+(
+    name: "A small burglar",
+    about: "A guard who has never caught anybody, and a child who has always wanted to be caught.",
+    weight: 1.8,
+    find: [
+        Person("guard", (all: ["guard"])),
+        Person("burglar", (any: ["young"], stranger: "guard")),
+        Place("post", (work: "guard")),
+        Thing("loot", (any: ["harvest", "savoury", "sweet"])),
+    ],
+    asks: ["Eleven years I have stood here, and nothing was ever stolen. Do you know what they say? 'What do we need a guard for?' One burglar. A small one. It would mean so much to me. You know people. Do you know people?"],
+    steps: [
+        (act: Talk("burglar"), says: ["Steal something? And be ARRESTED? With a rope and everything? I shall need a mask. I have a mask. I have been ready for years."], log: "Ask whether {burglar} has plans for the night."),
+        (act: Get("loot")),
+        (act: Give(what: "loot", to: "burglar"), says: ["This is the loot? It is perfect. I shall drop it when I am caught, and say 'Curses'."], log: "Bring {burglar} something that is worth stealing."),
+        (act: Go("post"), hours: (21, 3), says: ["A mask, a sack, a squeak. 'HALT!' It echoes through the whole street. 'Curses,' says the burglar, beaming."], log: "Be at {post} at night, as a witness."),
+    ],
+    ends: [(says: ["It was in broad moonlight, and I got the sack as well! They clapped. The burglar has been let off with a warning, and a biscuit. We are doing it again next month."], pays: 1.2, later: ["{guard} caught a burglar! We are all sleeping so much better. We slept well before. But now we know why."])],
+)

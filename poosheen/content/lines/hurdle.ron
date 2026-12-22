@@ -12,4 +12,5 @@
         "There are two sorts of people: those with {way.needs}, and those who have never seen {way.to}.",
         "They laughed when old Brandt packed {way.needs}. Then he walked straight on past {way.from}, and nobody laughed.",
     ],
+    plain: ["From {way.from} to {way.to} one needs {way.needs}."],
 )

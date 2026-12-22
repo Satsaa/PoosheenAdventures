@@ -1,0 +1,19 @@
+(
+    name: "Something that rhymes with Knoblin",
+    about: "The chief has a birthday. Whoever has nothing to bring is thrown into the pond. There is no money for a present, but there might be a poem.",
+    weight: 2.6,
+    find: [
+        Person("knoblin", (all: ["odd-knoblin"])),
+        Person("poet", (any: ["music", "learned", "hermit", "teacher", "priest"])),
+        Place("camp", (home: "knoblin")),
+        Thing("poem", (all: ["letter"])),
+    ],
+    asks: ["RAAA! Closer. The chief has a birthday. Everybody has stolen something nice. I have written a poem. It goes: 'Chief. Big. Very chief.' It is not finished. Is there somebody who finishes poems? With the END in it, where it sounds the same as before?"],
+    steps: [
+        (act: Talk("poet"), says: ["Let me see. 'Chief. Big. Very chief.' ...Do you know, I have been at this for twenty years, and I have never been so brief. I would only add a line."], log: "Show the poem to {poet} in {poet.town}."),
+        (act: Buy("poem", "poet", 0), says: ["I have added 'and yet'. Read it slowly. The whole thing hangs on 'and yet'."], log: "Take the finished poem from {poet}."),
+        (act: Give(what: "poem", to: "knoblin"), says: ["'Chief. Big. Very chief. And yet.' ...AND YET! I have goose bumps. Look. On all of my arm."]),
+        (act: Go("camp"), hours: (20, 2), says: ["Silence round the fire. Then, from very high up, a sniff. 'And yet,' says the chief, hoarsely. 'AND YET!' roars the whole camp."], log: "Listen from the bushes when it is read out, late in the evening."),
+    ],
+    ends: [(says: ["The chief wants one every year. I am the poet now! I do not have to rob anybody, I only have to look out over things. RAAA. That was a poem, too."], pays: 1.2, later: ["The Knoblins have stopped shouting at night. They recite. I had rather they shouted."])],
+)

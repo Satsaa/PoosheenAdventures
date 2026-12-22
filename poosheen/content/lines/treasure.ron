@@ -10,4 +10,5 @@
         "My uncle always spoke of {a it}, out at {spot}. We thought it was the fever. It was the fever. But it is there, too.",
         "If I were young, I would go {spot.way}, to {spot}, and come back with {a it}. If I were young I would also have hair.",
     ],
+    plain: ["There is {a it} at {spot}, {spot.way}.", "{a it}? At {spot}, people say."],
 )

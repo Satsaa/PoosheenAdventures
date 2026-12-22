@@ -330,7 +330,7 @@ fn quests(t: &Tale) {
         }
         println!(
             "  \"{}\"",
-            wrap(&t.fill(&shape.asks[0], f, g.home, 0.0, &mut Vec::new()), 4)
+            wrap(&t.fill(&q.ask, f, g.home, 0.0, &mut Vec::new()), 4)
         );
         let deed = |d: &tale::Deed, in_: usize| {
             println!("{}- {}", " ".repeat(in_), wrap(&t.note(q, d, 0.0), in_ + 2));

@@ -1,0 +1,18 @@
+(
+    name: "Shiny, but sad",
+    about: "A finder of things has found one that is no fun. For the first time ever, something is to be given back.",
+    weight: 2.4,
+    find: [
+        Person("monke", (all: ["finder"])),
+        Person("owner", (any: ["old", "grown"], never: ["monke"])),
+        Person("knower", (any: ["gossip", "elder", "innkeeper"], stranger: "owner", never: ["monke"])),
+        Thing("shiny", (all: ["locket"])),
+    ],
+    asks: ["Monke find this. Shiny! But open: small face inside. Face look at Monke. Every night face look at Monke. Monke not eat. You take. Find who face belong. Not say Monke. Say: bird."],
+    steps: [
+        (act: Buy("shiny", "monke", 0), says: ["Bye, face. ...Monke hungry again! It work already."], log: "Take {the shiny} from {monke}."),
+        (act: Talk("knower"), says: ["Let me see that. Those ears! That is one of {owner.town}. {owner} had somebody with such ears, once, and never says a word about it."], log: "Ask {knower} in {knower.town} whose face it is."),
+        (act: Give(what: "shiny", to: "owner"), says: ["I told everybody that I had stopped looking for it. I look every day. I look as though I were looking for something else."], log: "Bring {the shiny} to {owner}."),
+    ],
+    ends: [(says: ["Owner glad? Owner cry AND glad? Two at once? ...Monke find other thing now. This one not have face. You have."], pays: 1.3, later: ["{owner} has put three bananas on the windowsill. 'For the bird,' {owner.they} say{owner.s}."])],
+)

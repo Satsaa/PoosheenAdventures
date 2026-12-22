@@ -15,7 +15,7 @@
         (
             choice: "Lie down in the grass, and offer {the treat}.",
             steps: [
-                (act: Go("meadow"), during: "pinjata", says: ["It comes closer, one paw, and one more. It eats out of your hand. All the colors go slow, like a cat's breathing."], log: "Wait with {the treat} at {meadow}, {meadow.way}, when {pinjata} comes by."),
+                (act: Go("meadow"), during: "pinjata", says: ["It comes closer, one paw, and one more. It eats out of your hand. All the colors go slow, like a cat's breathing."], log: "Wait with {the treat} at {meadow}, {meadow.way}, when {pinjata} come{pinjata.s} by."),
                 (act: Give(what: "treat", to: "child"), says: ["It left some for ME? And it shook itself, and THIS fell out? It gave it to us. Nobody had to hit anybody."], log: "Tell {child}, and share what is left."),
             ],
             says: ["Its name is Confetti. It told me. You may have this, I have two pockets full."],

@@ -1,0 +1,6 @@
+(
+    name: "the hut",
+    about: "A house by itself, for somebody who wanted it so.",
+    tags: ["in-town", "home", "hermit-home"],
+    seen: ["dwelling hermit"],
+)

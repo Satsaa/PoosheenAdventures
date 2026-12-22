@@ -1,0 +1,26 @@
+(
+    name: "The other side of the hill",
+    about: "Somebody has looked at the same hill from the same side for years, and would like to know. Lying down.",
+    weight: 2.4,
+    find: [
+        Person("asker", (any: ["toud"])),
+        Place("top", (any: ["hilltop", "view", "high-place"], never: ["in-town"], near: "asker")),
+    ],
+    asks: ["I have lain on this side of the world for some years, and I begin to suspect that there is another. One would have to go up to {top}, and look down the back of it. I would come along, but then who would lie here?"],
+    steps: [(act: Go("top"), hours: (5, 11), says: ["On the other side there is a dip in the grass. In the dip, on their back, lies a toad, and looks at the hill with great interest."], log: "Look down the far side from {top}, {top.way}, in the clear light of the morning.")],
+    ends: [
+        (
+            choice: "Tell {asker} exactly what is there.",
+            steps: [(act: Talk("asker"), says: ["Lying down? On the back? ...And in good form?"])],
+            says: ["Then that side is taken care of. You cannot think what a relief that is. I had been doing both."],
+            pays: 1.2,
+            later: ["Two toads are lying on two sides of one hill. They are said to be very close."],
+        ),
+        (
+            choice: "Say that there is a sea, with ships on it.",
+            steps: [(act: Talk("asker"), says: ["Ships. Hm. Going where?"])],
+            says: ["A sea would explain the frogs. Thank you. I shall now be able to lie here and be glad not to be on it."],
+            pays: 0.9,
+        ),
+    ],
+)

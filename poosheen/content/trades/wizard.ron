@@ -6,7 +6,7 @@
     wears: [("hedge-wizard", [She, He, They])],
     round: [
         (from: 1.5, at: Home, does: "sleeps", asleep: true),
-        (from: 9, at: Home, does: "undoes what he did last night"),
+        (from: 9, at: Home, does: "undoes what was done last night"),
         (from: 13, at: Near(["old-stones", "quiet", "view"]), does: "waves a stick with great care"),
         (from: 17, at: Near(["garden", "outdoors"]), does: "apologizes to a hedge"),
         (from: 20, at: Home, does: "reads aloud, and something reads along"),

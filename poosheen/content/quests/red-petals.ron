@@ -19,7 +19,7 @@
     rumours: ["The {parent.family} child is still asleep. They hold a mirror to {child.their} nose, morning and evening.", "Poor {parent}. I brought soup. {parent.they} thanked the soup."],
     steps: [
         (act: Talk("healer"), says: ["Moon sleep. It is in my oldest book, beside a drawing of a flower: {the bloom}. It opens under {moon} and at no other time. People do not go out then. That is why there is a drawing and no flower."], log: "Ask {healer}, the {healer.trade} in {healer.town}, what ails {child}."),
-        (act: Take("bloom", "bed"), during: "moon", says: ["It turns toward you as it opens. It is warm."], log: "Pick {the bloom} at {bed}, {bed.way}, while {moon} is up."),
+        (act: Take("bloom", "bed"), during: "moon", says: ["It turns toward you as it opens. It is warm."], log: "Pick {the bloom} at {bed}, {bed.way}, while {moon} {moon.are} up."),
         (act: Give(what: "bloom", to: "healer", gets: "draught"), says: ["So the drawing was wrong. It is much more beautiful. ...Forgive me. The kettle!"], log: "Bring {the bloom} to {healer}."),
         (act: Give(what: "draught", to: "child"), says: ["...I dreamed I was a fish on the moon. Why is everybody looking at me? I am hungry."], log: "Give {the draught} to {child}."),
     ],
