@@ -72,7 +72,7 @@ impl Shape {
         for (p, b) in self.tiles() {
             let (x, y) = (p.x, p.y);
             let has = |t: Tri| b & 1 << t as u8 != 0;
-            let outside = |t: Tri| self.get(p.step(t.side())) & 1 << (t as u8 + 2) % 4 == 0;
+            let outside = |t: Tri| self.get(p.step(t.side())) & (1 << ((t as u8 + 2) % 4)) == 0;
             let mut edge = |a: (i32, i32), b: (i32, i32)| next.entry(a).or_default().push(b);
             let (nw, ne, se, sw) = ((x, y), (x + 1, y), (x + 1, y + 1), (x, y + 1));
             if has(Tri::S) && outside(Tri::S) {
@@ -103,8 +103,7 @@ impl Shape {
             let mut line = vec![first];
             let mut at = first;
             let mut came: Option<Dir8> = None;
-            loop {
-                let Some(ways) = next.get_mut(&at) else { break };
+            while let Some(ways) = next.get_mut(&at) {
                 // Where two corners touch, keep to the same floor: turn left as far as one can.
                 let best = (0..ways.len())
                     .min_by_key(|i| {

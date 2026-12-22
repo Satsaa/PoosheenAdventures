@@ -26,7 +26,7 @@ pub fn guard_all(w: &mut Work) {
             .idea
             .beats
             .iter()
-            .find(|b| part.words.iter().any(|x| *x == b.word));
+            .find(|b| part.words.contains(&b.word));
         let hard = beat.and_then(|b| b.hard);
         let quiet = part.words.iter().any(|x| x == "start") && gifts.is_empty();
         if let Some(rank) = purpose.lord {

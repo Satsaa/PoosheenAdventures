@@ -9,6 +9,9 @@ use content::{Built, Feature};
 use core_::{Cell, Dir8, Form, Point, Rng, Tile};
 use graph::grammar::NodeId;
 
+/// The first tile, where it goes, and how long it is.
+type Bridge = (Point, Dir8, i32);
+
 /// Gives a room its ground. Before anything is put into it.
 pub fn shape(w: &mut Work, n: NodeId) {
     let mut rng = w.rng.fork("ground").nth(u64::from(n.0));
@@ -215,14 +218,14 @@ fn pour(w: &mut Work, n: NodeId, gap: &[(Point, u8)], cell: Cell, rng: &mut Rng)
         false
     };
     // Pieces nobody needs go under too.
-    let mut bridges: Vec<(Point, Dir8, i32)> = Vec::new();
+    let mut bridges: Vec<Bridge> = Vec::new();
     loop {
         let decks: Vec<(Point, Dir8)> = bridges.iter().flat_map(|b| deck(*b)).collect();
         let main = over(w, n, k, first, &decks);
         let Some(lone) = must.iter().find(|p| !main.contains(p)).copied() else { break };
         let there = over(w, n, k, lone, &decks);
         // The shortest straight way between them.
-        let mut best: Option<((i32, i32), (Point, Dir8, i32))> = None;
+        let mut best: Option<((i32, i32), Bridge)> = None;
         // Bridges begin and end on floor, never on each other.
         let floor = |p: &Point| decks.iter().all(|x| x.0 != *p);
         for p in main.iter().filter(|p| floor(p)) {
@@ -278,7 +281,7 @@ fn pour(w: &mut Work, n: NodeId, gap: &[(Point, u8)], cell: Cell, rng: &mut Rng)
 }
 
 /// The tiles of a bridge, with the way it goes.
-fn deck((p, d, long): (Point, Dir8, i32)) -> Vec<(Point, Dir8)> {
+fn deck((p, d, long): Bridge) -> Vec<(Point, Dir8)> {
     let mut out = vec![(p, d)];
     for _ in 1..long {
         out.push((out[out.len() - 1].0.step(d), d));

@@ -207,7 +207,7 @@ impl Picture {
             let d = dots(ch);
             for b in 0..15 {
                 if d >> (14 - b) & 1 == 1 {
-                    let (i, j) = (i32::from(b % 3), i32::from(b / 3));
+                    let (i, j) = (b % 3, b / 3);
                     self.fill(x + k as i32 * 8 + i * 2, y + j * 2, 2, 2, c);
                 }
             }

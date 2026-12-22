@@ -14,7 +14,7 @@ pub fn reasons(w: &Work, n: NodeId) -> Vec<String> {
     let part = &w.cast.part[&n];
     let mut out = vec![w.content.rooms[c.purpose].about.clone()];
     let beats = w.idea.beats.iter();
-    out.extend(beats.filter(|b| part.words.iter().any(|x| *x == b.word)).map(|b| b.says.clone()));
+    out.extend(beats.filter(|b| part.words.contains(&b.word)).map(|b| b.says.clone()));
     for g in w.plan.get(n).iter().flat_map(|s| &s.gifts) {
         out.push(match g {
             Gift::Item(t) => format!("holds the {}", w.content.things[*t].name.to_lowercase()),
