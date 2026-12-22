@@ -596,3 +596,32 @@ fn worlds_end_in_many_ways() {
     assert!(places.len() >= 6, "{places:?}");
     assert!(places.values().all(|n| n * 5 < many * 2), "{places:?}");
 }
+
+#[test]
+fn no_cave_mouth_hides_the_front_of_a_house() {
+    all(|_, made, wrong| {
+        for area in made.world.areas.iter().take(made.plan.fields.len()) {
+            // What the world makes up itself comes after what is written.
+            let known = CONTENT.things.iter().count();
+            for t in area.things.iter().filter(|t| usize::from(t.thing) < known) {
+                let kind = &CONTENT.things[Ref::new(t.thing)];
+                let (w, d) = (i32::from(kind.size.0), i32::from(kind.size.1));
+                if !kind.solid || !kind.tags.iter().any(|t| t.0 == "cave-mouth") || w < 2 {
+                    continue;
+                }
+                let hidden = area.buildings.iter().find(|b| {
+                    let foot = b.at.y + i32::from(b.h);
+                    b.at.x < t.at.x + w
+                        && t.at.x < b.at.x + i32::from(b.w)
+                        && (t.at.y - d..=t.at.y).contains(&foot)
+                });
+                if let Some(b) = hidden {
+                    wrong.push(format!(
+                        "{} at {:?} before a house at {:?}",
+                        kind.name, t.at, b.at
+                    ));
+                }
+            }
+        }
+    });
+}
