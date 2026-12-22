@@ -61,11 +61,20 @@ pub struct Proof {
     /// How often somebody doing anything at random gets through in four times the needed steps.
     pub luck: f32,
     pub states: usize,
+    /// How often the solution comes back to a part it was already done with.
+    pub again: u32,
+    /// How often something that stood open is shut again on the way.
+    pub undone: u32,
+    /// The plan of somebody who sees what each thing is for but not what else it does, in steps, and how
+    /// often it fails when tried. See [`Machine::naive`].
+    pub obvious: u32,
+    pub fooled: f32,
 }
 
 const FELL: u32 = u32::MAX;
 
 struct Space {
+    states: Vec<State>,
     goals: Vec<bool>,
     leaves: Vec<bool>,
     /// Where the acts of each state begin in `acts`.
@@ -78,6 +87,7 @@ fn explore(m: &Machine, limit: usize) -> Result<Space, Flaw> {
     let mut states = vec![m.start];
     index.insert(m.start, 0);
     let mut space = Space {
+        states: Vec::new(),
         goals: Vec::new(),
         leaves: Vec::new(),
         first: vec![0],
@@ -109,6 +119,7 @@ fn explore(m: &Machine, limit: usize) -> Result<Space, Flaw> {
         space.first.push(space.acts.len() as u32);
         i += 1;
     }
+    space.states = states;
     Ok(space)
 }
 
@@ -119,6 +130,12 @@ impl Space {
 
     /// The shortest way to a goal without acts using `banned`.
     fn solve(&self, banned: u64) -> Option<Vec<Act>> {
+        self.path(banned)
+            .map(|p| p.into_iter().map(|(_, a)| a).collect())
+    }
+
+    /// The same with the state each act leads to.
+    fn path(&self, banned: u64) -> Option<Vec<(u32, Act)>> {
         let mut came: Vec<Option<(u32, Act)>> = vec![None; self.goals.len()];
         let mut order = vec![0u32];
         let mut seen = vec![false; self.goals.len()];
@@ -131,7 +148,7 @@ impl Space {
                 let mut path = Vec::new();
                 let mut at = i;
                 while let Some((from, act)) = came[at] {
-                    path.push(act);
+                    path.push((at as u32, act));
                     at = from as usize;
                 }
                 path.reverse();
@@ -146,6 +163,32 @@ impl Space {
             }
         }
         None
+    }
+
+    /// Acts from each state to the nearest goal.
+    fn distances(&self) -> Vec<u32> {
+        let n = self.goals.len();
+        let mut back: Vec<Vec<u32>> = vec![Vec::new(); n];
+        for i in 0..n {
+            for (to, _) in self.from(i).iter().filter(|a| a.0 != FELL) {
+                back[*to as usize].push(i as u32);
+            }
+        }
+        let mut far = vec![u32::MAX; n];
+        let mut line: Vec<u32> = (0..n as u32).filter(|i| self.goals[*i as usize]).collect();
+        line.iter().for_each(|i| far[*i as usize] = 0);
+        let mut k = 0;
+        while k < line.len() {
+            let i = line[k] as usize;
+            k += 1;
+            for j in &back[i] {
+                if far[*j as usize] == u32::MAX {
+                    far[*j as usize] = far[i] + 1;
+                    line.push(*j);
+                }
+            }
+        }
+        far
     }
 
     /// States that can still get to one of `ends`.
@@ -223,7 +266,8 @@ fn count(solution: &[Act]) -> u32 {
 /// What is wrong with the room, the first thing found.
 pub fn prove(m: &Machine, limit: usize) -> Result<Proof, Flaw> {
     let space = explore(m, limit)?;
-    let solution = space.solve(0).ok_or(Flaw::Unsolvable)?;
+    let path = space.path(0).ok_or(Flaw::Unsolvable)?;
+    let solution: Vec<Act> = path.iter().map(|p| p.1).collect();
     if solution.is_empty() {
         return Err(Flaw::Open);
     }
@@ -238,14 +282,118 @@ pub fn prove(m: &Machine, limit: usize) -> Result<Proof, Flaw> {
         .map(|g| 1u64 << g)
         .filter(|g| used & g != 0 && space.solve(*g).is_none())
         .sum();
+    // Shutting what one had to open, or what is opened again later. That a way shuts behind one that was
+    // open from the start is for the obvious plan to run into.
+    let bars: Vec<Vec<bool>> = std::iter::once(&m.start)
+        .chain(path.iter().map(|(i, _)| &space.states[*i as usize]))
+        .map(|s| m.bars(s).map(|b| b.1).collect())
+        .collect();
+    let mut undone = 0;
+    for b in 0..bars[0].len() {
+        for i in 1..bars.len() {
+            let shut = bars[i - 1][b] && !bars[i][b];
+            let before = bars[..i].iter().any(|s| !s[b]);
+            let after = bars[i..].iter().any(|s| s[b]);
+            undone += u32::from(shut && (before || after));
+        }
+    }
     Ok(Proof {
         needed,
+        again: again(&solution),
+        undone,
+        obvious: 0,
+        fooled: 0.0,
         steps: count(&solution),
         dead: winning.iter().filter(|w| !**w).count() as f32 / winning.len() as f32,
         luck: space.luck(solution.len()),
         states: winning.len(),
         solution,
     })
+}
+
+/// Runs of doing something to a part, beyond the first for each.
+fn again(solution: &[Act]) -> u32 {
+    let mut runs: Vec<u8> = Vec::new();
+    let mut last = None;
+    for a in solution {
+        let walks = matches!(a.verb, Verb::Step | Verb::Wait | Verb::Drop | Verb::Become(_));
+        if walks || a.part.is_none() {
+            continue;
+        }
+        if a.part != last {
+            runs.extend(a.part);
+        }
+        last = a.part;
+    }
+    let mut each = runs.clone();
+    each.sort_unstable();
+    each.dedup();
+    (runs.len() - each.len()) as u32
+}
+
+/// Lets the obvious plan be tried: fills in what a proof says of it. Where
+/// it can be done in several ways, some of them are.
+pub fn fool(proof: &mut Proof, m: &Machine, limit: usize) {
+    const TRIES: u64 = 6;
+    // Too much to look at is no reason to think well of it.
+    proof.fooled = 0.0;
+    proof.obvious = proof.steps;
+    let Ok(space) = explore(&m.naive(), limit) else {
+        return;
+    };
+    let far = space.distances();
+    if far[0] == u32::MAX {
+        // Not even seeing what things are for is enough.
+        proof.fooled = 1.0;
+        proof.obvious = proof.steps;
+        return;
+    }
+    let root = Rng::new(0);
+    let mut failed = 0;
+    let mut least = u32::MAX;
+    for t in 0..TRIES {
+        let mut rng = root.nth(t);
+        let mut plan = Vec::new();
+        let mut at = 0;
+        while !space.goals[at] {
+            let on: Vec<&(u32, Act)> = space
+                .from(at)
+                .iter()
+                .filter(|(to, _)| *to != FELL && far[*to as usize] < far[at])
+                .collect();
+            let Some((to, act)) = rng.pick(&on) else { return };
+            plan.push(*act);
+            at = *to as usize;
+        }
+        least = least.min(count(&plan));
+        failed += u32::from(!works(m, &plan));
+    }
+    proof.obvious = least;
+    proof.fooled = failed as f32 / TRIES as f32;
+}
+
+/// Whether doing one thing after another gets to the goal.
+fn works(m: &Machine, plan: &[Act]) -> bool {
+    let mut s = m.start;
+    let mut out = Vec::new();
+    for act in plan {
+        out.clear();
+        if m.next(&s, &mut out).goal {
+            return true;
+        }
+        let same = |o: &&(Option<State>, Act)| {
+            (o.1.verb, o.1.part, o.1.onto, o.1.lands) == (act.verb, act.part, act.onto, act.lands)
+        };
+        // Walking back onto open floor is nothing to fail at.
+        let walks = act.verb == Verb::Step && act.part.is_none();
+        match out.iter().find(same).and_then(|o| o.0) {
+            Some(next) => s = next,
+            None if walks => {}
+            None => return false,
+        }
+    }
+    out.clear();
+    m.next(&s, &mut out).goal
 }
 
 /// Whether the goal can be reached without acts of these groups. `None` when that was too much to find out.
@@ -269,6 +417,8 @@ mod tests {
             hears: None,
             tells: None,
             turn: 0,
+            mark: 0,
+            shows: vec![],
             firm: false,
             set: false,
             group,
