@@ -1,0 +1,9 @@
+(
+    name: "Rope with charms",
+    about: "Against something. It is not said whether it works.",
+    tags: ["road", "wrong"],
+    models: [("charm-rope", 1)],
+    size: (2, 1),
+    solid: true,
+    light: Some((color: 0xff8a40, reach: 1.6, height: 0.4, power: 0.4, flicker: 0.3)),
+)

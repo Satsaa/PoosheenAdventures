@@ -15,6 +15,7 @@
     guard: (0, 1.5, 0.8),
     puts: [
         (what: Clutter, at: Strewn, many: 0.03),
+        (what: Glow, at: Strewn, many: 0.012),
     ],
     foes: 1,
 )

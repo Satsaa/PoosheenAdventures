@@ -1,0 +1,8 @@
+(
+    name: "Totem of skulls",
+    about: "A border, as far as anybody can tell. It is not clear which side is which.",
+    tags: ["bone", "wrong", "foes"],
+    models: [("bone-totem", 1)],
+    solid: true,
+    light: Some((color: 0xff5040, reach: 1.7, height: 1, power: 0.5)),
+)

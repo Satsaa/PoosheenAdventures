@@ -1,0 +1,22 @@
+(
+    name: "Old battlefield",
+    about: "Nobody won. One can tell from the banners, which are from both sides.",
+    often: 0.05,
+    at: [("start", 0), ("settled", 0.3), ("sky", 0), ("beach", 0.2), ("ledge", 0.3), ("open", 1.6), ("dry", 1.4)],
+    landmark: true,
+    lay: [
+        "b.p..r ",
+        ".......",
+        "p.e.b..",
+        ".....p.",
+        "r .b...",
+        "..F..b ",
+    ],
+    key: {
+        'b': Any([("torn-banner", 4), ("bones", 1)], 0.85),
+        'p': Any([("grave-poppies", 3), ("bones", 1)], 0.9),
+        'e': Any([("ember-pit", 1)]),
+        'r': Any([("great-ribs", 1)]),
+        'F': Foe,
+    },
+)

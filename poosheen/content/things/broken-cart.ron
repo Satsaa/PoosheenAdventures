@@ -1,0 +1,9 @@
+(
+    name: "Broken cart",
+    about: "The horse got further.",
+    tags: ["road", "ruin", "wrong"],
+    models: [("broken-cart", 1)],
+    size: (2, 1),
+    solid: true,
+    light: Some((color: 0xff8a40, reach: 2.4, height: 0.4, power: 0.6, flicker: 0.3)),
+)

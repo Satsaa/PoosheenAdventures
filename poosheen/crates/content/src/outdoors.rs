@@ -151,7 +151,8 @@ pub struct Growth {
     /// Share of the ground it takes in stands, and how many tiles those are across.
     #[serde(default = "everywhere")]
     pub stands: (f32, f32),
-    /// Factors for what is within three tiles. Those for a road and a wall's foot hold beside it only.
+    /// Factors for what is within three tiles. Those for a road and a wall's foot hold beside it only, that for a home
+    /// further.
     #[serde(default)]
     pub near: Vec<(Near, f32)>,
     pub of: Vec<(Ref<Thing>, f32)>,
@@ -169,6 +170,8 @@ pub enum Near {
     Edge,
     /// Where people walk.
     Way,
+    /// Around a house that still stands, twelve tiles far.
+    Home,
 }
 
 /// Some things that belong together and tell something.

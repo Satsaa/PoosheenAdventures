@@ -1,0 +1,8 @@
+(
+    name: "Candles",
+    about: "Nobody lights them. Nobody has seen them out.",
+    tags: ["holy", "grave", "wrong", "glow"],
+    models: [("wax-candles", 1)],
+    solid: true,
+    light: Some((color: 0xffb050, reach: 3, height: 0.4, power: 0.75, flicker: 0.3)),
+)

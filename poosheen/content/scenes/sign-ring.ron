@@ -1,0 +1,21 @@
+(
+    name: "Ring that somebody drew",
+    about: "The candles are never the same height twice.",
+    often: 0.045,
+    at: [("start", 0), ("settled", 0.3), ("sky", 0), ("beach", 0.2), ("ledge", 0.3), ("trees", 1.5), ("bog", 2), ("high", 1.5)],
+    landmark: true,
+    lay: [
+        "..c.c..",
+        ".s...s.",
+        "c..r..c",
+        ".s...s.",
+        "..c.c..",
+        "...g...",
+    ],
+    key: {
+        'c': Any([("wax-candles", 1)], 0.75),
+        's': Any([("cracked-stone", 1)], 0.8),
+        'r': Any([("rune-ring", 1)]),
+        'g': Prize([("chest", 1), ("pot", 1)]),
+    },
+)

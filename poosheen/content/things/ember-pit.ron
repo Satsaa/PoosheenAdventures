@@ -1,0 +1,8 @@
+(
+    name: "Embers",
+    about: "Somebody was here an hour ago, for some years now.",
+    tags: ["fire", "camp", "wrong", "glow"],
+    models: [("ember-pit", 1)],
+    solid: true,
+    light: Some((color: 0xff6a28, reach: 2.8, height: 0.2, power: 0.75, flicker: 0.35)),
+)

@@ -1,0 +1,1 @@
+(name: "Between empty houses", things: [("crooked-grave", 3), ("open-grave", 1), ("ember-pit", 1), ("rune-ring", 0.6), ("watching-hollow", 1)], at: Green, every: 46, suits: [("ruined", 1)], else: 0)

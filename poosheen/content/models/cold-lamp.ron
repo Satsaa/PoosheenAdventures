@@ -1,0 +1,35 @@
+// A street lamp far from any street. It burns, and gives no warmth.
+(
+    front: 0.7,
+    skins: [
+        (ramp: "iron", shine: 0.6, polish: 0.4),
+        (ramp: "stone", grain: Some(Rock(0.24))),
+        (ramp: "soot"),
+        (ramp: "teal", glow: 0.8, bare: true),
+    ],
+    bones: [
+        (name: "head", at: (0.26, 0.02, 1.22)),
+        (name: "flame", parent: Some("head"), at: (0, 0, 0)),
+        (name: "moth", at: (0.26, 0.1, 1)),
+    ],
+    parts: [
+        (skin: 1, shape: Drum(r: 0.17, half: 0.06, round: 0.03), at: (0, 0, 0.06)),
+        (skin: 0, shape: Limb(to: (-0.08, 0, 0.42), from_r: 0.07, to_r: 0.05), at: (0, 0, 0.08)),
+        (skin: 0, shape: Limb(to: (0.03, 0, 0.48), from_r: 0.05, to_r: 0.045), at: (-0.08, 0, 0.5), join: Soft(0.03)),
+        (skin: 0, shape: Limb(to: (0.13, 0, 0.28), from_r: 0.045, to_r: 0.042), at: (-0.05, 0, 0.98), join: Soft(0.03)),
+        (skin: 0, shape: Limb(to: (0.18, 0, -0.02), from_r: 0.042, to_r: 0.036), at: (0.08, 0, 1.26), join: Soft(0.03)),
+        (bone: "head", skin: 0, shape: Cone(base: 0.13, tip: 0.03, height: 0.09), at: (0, 0, -0.09)),
+        (bone: "head", skin: 0, shape: Drum(r: 0.075, half: 0.09, round: 0.01), at: (0, -0.05, -0.18)),
+        (bone: "head", skin: 0, shape: Drum(r: 0.105, half: 0.02, round: 0.01), at: (0, 0, -0.28)),
+        (bone: "head", skin: 0, shape: Limb(to: (0, 0, -0.18), from_r: 0.02, to_r: 0.02), at: (0.09, 0.02, -0.09), mirror: true),
+        (bone: "flame", skin: 3, shape: Limb(to: (0, 0, 0.14), from_r: 0.06, to_r: 0.014), at: (0, 0, -0.24)),
+    ],
+    clips: {
+        "idle": (seconds: 2.4, frames: 12, tracks: [
+            (bone: "head", of: Turn, waves: [(amount: (0, 7, 0))]),
+            (bone: "flame", of: Swell, waves: [(amount: (0.12, 0, 0.35), turns: 3, phase: 0.2)]),
+            (bone: "moth", of: Move, keys: [(0, (0.22, 0, 0)), (0.0833333, (0.190526, 0.06, 0.0606218)), (0.166667, (0.11, 0.103923, 0.0606218)), (0.25, (1.34711e-17, 0.12, 8.57253e-18)), (0.333333, (-0.11, 0.103923, -0.0606218)), (0.416667, (-0.190526, 0.06, -0.0606218)), (0.5, (-0.22, 1.46958e-17, -1.71451e-17)), (0.583333, (-0.190526, -0.06, 0.0606218)), (0.666667, (-0.11, -0.103923, 0.0606218)), (0.75, (-4.04133e-17, -0.12, 2.57176e-17)), (0.833333, (0.11, -0.103923, -0.0606218)), (0.916667, (0.190526, -0.06, -0.0606218))]),
+        ]),
+    },
+    views: 1,
+)

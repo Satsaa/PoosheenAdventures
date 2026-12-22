@@ -1,0 +1,8 @@
+(
+    name: "Chained statue",
+    about: "The chains are newer than the statue.",
+    tags: ["ruin", "stone", "wrong"],
+    models: [("chained-statue", 1)],
+    solid: true,
+    light: Some((color: 0xff5a50, reach: 1.8, height: 0.9, power: 0.5)),
+)

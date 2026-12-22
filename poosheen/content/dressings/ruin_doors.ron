@@ -1,0 +1,1 @@
+(name: "At doors that nobody opens", things: [("wax-candles", 2), ("bone-totem", 1), ("spilled-cauldron", 0.6)], at: Front, every: 9, suits: [("ruined", 1)], else: 0)

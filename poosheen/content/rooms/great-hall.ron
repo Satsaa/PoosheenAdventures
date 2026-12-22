@@ -13,6 +13,7 @@
     puts: [
         (what: Accent, at: Aisle, many: 0.7),
         (what: Pillar, at: Rows(3, 3), many: 0.75),
-        (what: Things([("statue", 2), ("banner", 2)]), at: North, many: 0.2),
+        (what: Things([("statue", 1), ("chained-statue", 1), ("banner", 2)]), at: North, many: 0.2),
+        (what: Glow, at: Strewn, many: 0.012),
     ],
 )

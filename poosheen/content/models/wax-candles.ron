@@ -1,0 +1,46 @@
+// Candles that have run into each other on something round. Look at it long enough and it is a skull.
+(
+    front: 0.5,
+    skins: [
+        (ramp: "petal-white"),
+        (ramp: "flame", glow: 1, bare: true),
+        (ramp: "bone"),
+        (ramp: "soot"),
+    ],
+    bones: [
+        (name: "f-a", at: (-0.18, 0.04, 0.38)),
+        (name: "f-b", at: (0.02, -0.04, 0.56)),
+        (name: "f-c", at: (0.2, 0.08, 0.28)),
+        (name: "f-d", at: (-0.02, 0.22, 0.2)),
+    ],
+    parts: [
+        (skin: 2, shape: Egg((0.17, 0.15, 0.14)), at: (0.3, -0.1, 0.12)),
+        (skin: 2, shape: Box((0.09, 0.06, 0.05), 0.02), at: (0.31, 0.02, 0.04)),
+        (skin: 0, shape: Egg((0.36, 0.28, 0.055)), at: (0, 0.05, 0)),
+        (skin: 0, shape: Cone(base: 0.108, tip: 0.08, height: 0.34), at: (-0.18, 0.04, 0), join: Soft(0.05)),
+        (bone: "f-a", skin: 1, shape: Limb(to: (0, 0, 0.13), from_r: 0.045, to_r: 0.012), at: (0, 0, 0)),
+        (skin: 0, shape: Cone(base: 0.1215, tip: 0.09, height: 0.52), at: (0.02, -0.04, 0), join: Soft(0.05)),
+        (bone: "f-b", skin: 1, shape: Limb(to: (0, 0, 0.13), from_r: 0.045, to_r: 0.012), at: (0, 0, 0)),
+        (skin: 0, shape: Cone(base: 0.10125, tip: 0.075, height: 0.24), at: (0.2, 0.08, 0), join: Soft(0.05)),
+        (bone: "f-c", skin: 1, shape: Limb(to: (0, 0, 0.13), from_r: 0.045, to_r: 0.012), at: (0, 0, 0)),
+        (skin: 0, shape: Cone(base: 0.0945, tip: 0.07, height: 0.16), at: (-0.02, 0.22, 0), join: Soft(0.05)),
+        (bone: "f-d", skin: 1, shape: Limb(to: (0, 0, 0.13), from_r: 0.045, to_r: 0.012), at: (0, 0, 0)),
+    ],
+    marks: [
+        (skin: 3, shape: Egg((0.04, 0.07, 0.045)), at: (0.245, 0.03, 0.14), keep: true),
+        (skin: 3, shape: Egg((0.04, 0.07, 0.045)), at: (0.355, 0.03, 0.14), keep: true),
+    ],
+    clips: {
+        "idle": (seconds: 1.4, frames: 8, tracks: [
+            (bone: "f-a", of: Turn, waves: [(amount: (0, 15, 0))]),
+            (bone: "f-a", of: Swell, waves: [(amount: (0.1, 0, 0.4), turns: 2)]),
+            (bone: "f-b", of: Turn, waves: [(amount: (0, 15, 0), phase: 0.27)]),
+            (bone: "f-b", of: Swell, waves: [(amount: (0.1, 0, 0.4), turns: 2, phase: 0.2)]),
+            (bone: "f-c", of: Turn, waves: [(amount: (0, 15, 0), phase: 0.54)]),
+            (bone: "f-c", of: Swell, waves: [(amount: (0.1, 0, 0.4), turns: 2, phase: 0.4)]),
+            (bone: "f-d", of: Turn, waves: [(amount: (0, 15, 0), phase: 0.81)]),
+            (bone: "f-d", of: Swell, waves: [(amount: (0.1, 0, 0.4), turns: 2, phase: 0.6)]),
+        ]),
+    },
+    views: 1,
+)

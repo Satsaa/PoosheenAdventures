@@ -1,0 +1,7 @@
+(
+    name: "Hollow",
+    about: "It is only a hollow. They are only looking.",
+    tags: ["wrong", "burrow"],
+    models: [("watching-hollow", 1)],
+    solid: true,
+)

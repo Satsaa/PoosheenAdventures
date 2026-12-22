@@ -9,7 +9,7 @@
     symmetric: 1,
     guard: (1.5, 0.5, 0.6),
     puts: [
-        (what: Things([("statue", 1)]), at: Rows(3, 4), many: 0.9),
+        (what: Things([("statue", 3), ("chained-statue", 1), ("fallen-statue", 0.4)]), at: Rows(3, 4), many: 0.9),
         (what: Things([("banner", 1)]), at: North, many: 0.3),
         (what: Accent, at: Aisle, many: 0.5),
     ],

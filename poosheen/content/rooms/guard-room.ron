@@ -12,6 +12,7 @@
     puts: [
         (what: Things([("table", 1)]), at: Rows(5, 4), many: 0.6, with: [("chair", (-1, 0)), ("chair", (1, 0))]),
         (what: Things([("weapon-rack", 1)]), at: North, many: 0.25),
+        (what: Glow, at: Corners, many: 0.15),
     ],
     foes: 1.2,
 )

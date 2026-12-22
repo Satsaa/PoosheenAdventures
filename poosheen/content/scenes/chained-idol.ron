@@ -1,0 +1,20 @@
+(
+    name: "The one in chains",
+    about: "Four lamps burn around it, so that it is never out of sight.",
+    often: 0.04,
+    at: [("start", 0), ("settled", 0.3), ("sky", 0), ("beach", 0.2), ("ledge", 0.3), ("trees", 1.3), ("bog", 1.4)],
+    landmark: true,
+    lay: [
+        "l...l",
+        ".....",
+        "..i..",
+        ".....",
+        "l...l",
+        "..F..",
+    ],
+    key: {
+        'l': Any([("cold-lamp", 4), ("dead-lamp", 1)]),
+        'i': Any([("chained-statue", 1)]),
+        'F': Foe,
+    },
+)

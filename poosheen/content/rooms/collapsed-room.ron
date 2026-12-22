@@ -15,6 +15,7 @@
     puts: [
         (what: Things([("rubble", 3), ("broken-pillar", 1)]), at: Strewn, many: 0.07),
         (what: Things([("broken-pillar", 1)]), at: Rows(3, 3), many: 0.4),
+        (what: Glow, at: Strewn, many: 0.02),
     ],
     foes: 0.7,
 )

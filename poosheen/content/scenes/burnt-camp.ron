@@ -1,0 +1,21 @@
+(
+    name: "Camp nobody came back to",
+    about: "The pot is still warm. That is the worst of it.",
+    often: 0.05,
+    at: [("start", 0), ("settled", 0.3), ("sky", 0), ("beach", 0.2), ("ledge", 0.3), ("trees", 1.4)],
+    lay: [
+        "  .t.  ",
+        ".w...l.",
+        "...e...",
+        ".s...c.",
+        "  ...  ",
+    ],
+    key: {
+        't': Any([("bone-totem", 1), ("torn-banner", 1)]),
+        'w': Any([("broken-cart", 1)]),
+        'l': Any([("dead-lamp", 1), ("hanging-cage", 1)]),
+        'e': Any([("ember-pit", 1)]),
+        's': Any([("spilled-cauldron", 2), ("bones", 1)]),
+        'c': Prize([("chest", 1), ("crate", 1)]),
+    },
+)

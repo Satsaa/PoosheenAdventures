@@ -1,0 +1,1 @@
+(name: "What stands in empty streets", things: [("broken-cart", 2), ("hanging-cage", 1), ("straw-watcher", 1)], at: Street, every: 34, suits: [("ruined", 1)], else: 0)

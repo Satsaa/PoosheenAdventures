@@ -14,7 +14,7 @@
     ],
     key: {
         'f': Any([("fire-bowl", 1)]),
-        's': Any([("statue", 4), ("broken-pillar", 1)], 0.95),
+        's': Any([("statue", 4), ("chained-statue", 1.5), ("broken-pillar", 1), ("fallen-statue", 0.7)], 0.95),
     },
     ground: Some("plaza"),
 )

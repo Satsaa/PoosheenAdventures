@@ -1,0 +1,7 @@
+(
+    name: "Dead lamp",
+    about: "Out of oil, or out of reasons.",
+    tags: ["road", "wrong"],
+    models: [("dead-lamp", 1)],
+    solid: true,
+)

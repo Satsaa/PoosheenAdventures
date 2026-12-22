@@ -12,6 +12,7 @@
     puts: [
         (what: Pillar, at: Rows(3, 3), many: 0.95),
         (what: Accent, at: Aisle, many: 0.6),
+        (what: Glow, at: Strewn, many: 0.02),
     ],
     foes: 0.6,
 )

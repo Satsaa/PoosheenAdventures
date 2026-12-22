@@ -4,5 +4,5 @@
     at: [("natural", 0.15), ("castle", 0.05), ("temple", 0.3), ("secret", 0.6), ("key", 0.6), ("end", 0)],
     weight: 3,
     build: Wall("archway", 5),
-    beside: [("torch", 3), ("statue", 1.5), ("broken-pillar", 1)],
+    beside: [("torch", 3), ("statue", 1), ("chained-statue", 0.8), ("cold-lamp", 1), ("broken-pillar", 1)],
 )
