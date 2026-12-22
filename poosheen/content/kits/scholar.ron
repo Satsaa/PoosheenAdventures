@@ -1,0 +1,7 @@
+(
+    name: "Scholar",
+    fit: (weight: 0.7, only: ["folk"]),
+    words: [],
+    wears: [("clothes", ["gown", "waistcoat"]), ("hat", ["hat-scholar"]), ("glasses", ["glasses"]), ("carried", ["book"]), ("tool", [])],
+    says: ["Strictly speaking, that is not a pond.", "I have read about people like you."],
+)

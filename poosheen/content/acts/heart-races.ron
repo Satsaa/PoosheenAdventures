@@ -1,0 +1,9 @@
+// Dazed, it cannot hide where it hurts.
+(
+    clips: ["stunned"],
+    layer: true,
+    tracks: [
+        (role: "heart", of: Swell, waves: [(amount: (0.18, 0.18, 0.16), turns: 4)]),
+        (role: "heart", of: Move, keys: [(0, (0, 0, 0.03))]),
+    ],
+)

@@ -1,0 +1,10 @@
+(
+    slot: "beak",
+    fit: (weight: 1, suits: [("feathered", 5), ("beaked", 2), ("wet", 2), ("shore", 2), ("tentacled", 0)], never: ["furry"]),
+    words: ["pecks"],
+    names: ["Long-billed"],
+    sketch: (
+        dials: [("snout", (0.8, 1.4))],
+        parts: [(bone: "@", skin: "horn", shape: Limb(to: (0, "0.30 * snout", "-0.12"), from_r: "hx * 0.30", to_r: 0.016), at: (0, "hy * 0.72", "-hz * 0.12"))],
+    ),
+)

@@ -1,0 +1,14 @@
+// Tied on before the meal, and never taken off.
+(
+    slot: "clothes",
+    fit: (weight: 0),
+    words: ["bibbed"],
+    sketch: (
+        skins: [("apron", (ramp: "petal-white", grain: Weave(0.05))), ("sauce", (ramp: "petal-red"))],
+        marks: [
+            (bone: "@", skin: "apron", shape: Egg(("hx * 0.52", "hy", "hz * 0.56")), at: (0, "hy", "hz * 0.36")),
+            (bone: "@", skin: "sauce", shape: Ball("hx * 0.09"), at: ("hx * 0.14", "hy * 0.98", "hz * 0.22")),
+            (bone: "@", skin: "sauce", shape: Ball("hx * 0.06"), at: ("-hx * 0.12", "hy * 0.98", "hz * 0.05")),
+        ],
+    ),
+)

@@ -1,0 +1,11 @@
+(
+    about: "Lives here.",
+    fit: (only: ["folk"]),
+    words: ["gentle", "townsfolk"],
+    leans: [("eyes", 0.7)],
+    temper: Calm,
+    senses: (sight: 5, angle: 180, hearing: 3),
+    weakness: (about: "Everybody needs somebody."),
+    group: (1, 3),
+    attacks: (0, 0),
+)

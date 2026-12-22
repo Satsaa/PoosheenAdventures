@@ -1,0 +1,14 @@
+(
+    slot: "shield",
+    fit: (weight: 1, only: ["handed"], never: ["folk"]),
+    words: ["shielded"],
+    sketch: (
+        bones: [(name: "shield", role: "shield", at: (-0.02, 0.08, 0.10))],
+        parts: [
+            (bone: "shield", skin: "wood", shape: Drum(r: 0.25, half: 0.035, round: 0.02), turn: (90, 0, 0)),
+            (bone: "shield", skin: "metal", shape: Ring(r: 0.245, tube: 0.034), turn: (90, 0, 0)),
+            (bone: "shield", skin: "metal", shape: Ball(0.085), at: (0, 0.03, 0)),
+        ],
+        skins: [("wood", (like: "accent", grain: Planks(0.11)))],
+    ),
+)

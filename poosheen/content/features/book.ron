@@ -1,0 +1,12 @@
+(
+    slot: "carried",
+    fit: (weight: 0.6),
+    sketch: (
+        skins: [("cover", (any: ["petal-red", "navy", "moss", "plum"])), ("page", (ramp: "cream"))],
+        parts: [
+            (skin: "cover", shape: Box((0.115, 0.045, 0.14), 0.01), at: (-0.02, 0.09, 0.04), turn: (-10, 0, -10)),
+            (skin: "page", shape: Box((0.10, 0.032, 0.146), 0), at: (-0.035, 0.09, 0.045), turn: (-10, 0, -10)),
+        ],
+        marks: [(skin: "trim", shape: Box((0.05, 0.02, 0.045), 0), at: (-0.01, 0.14, 0.05))],
+    ),
+)

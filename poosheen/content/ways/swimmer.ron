@@ -1,0 +1,12 @@
+(
+    about: "Circles under the surface, with only its fin to be seen.",
+    fit: (weight: 2, only: ["finned"]),
+    words: ["swimmer", "melee"],
+    leans: [("long", 0.7), ("fins", 0.8)],
+    temper: Fierce,
+    senses: (sight: 5, angle: 200, hearing: 6),
+    speed: 1.2,
+    weakness: (about: "Out of the water it can only flap.", during: ["recover"], to: ["throw", "grapple"]),
+    group: (1, 3),
+    drops: ["healing"],
+)

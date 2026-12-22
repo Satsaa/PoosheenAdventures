@@ -1,0 +1,13 @@
+(
+    slot: "plating",
+    fit: (weight: 1, suits: [("dungeon", 3), ("handed", 3), ("ruin", 2)], never: ["plantlike", "upright"]),
+    names: ["Ironclad"],
+    sketch: (
+        parts: [
+            (skin: "metal", shape: Egg(("hx * 1.10", "hy * 1.07", "hz * 1.02")), at: (0, "-hy * 0.13", "hz * 0.12")),
+            (skin: "metal", shape: Egg(("hx * 0.96", "hy * 0.7", "hz * 0.5")), at: (0, "-hy * 0.2", "hz * 0.78"), join: Soft(0.01)),
+            (skin: "trim", times: 3, shape: Ball(0.035), at: ("hx * (0.45 + 0.27 * (i - 1))", "hy * (0.72 - 0.27 * (i - 1))", "hz * (0.66 - 0.18 * i)"), mirror: true),
+            (skin: "trim", times: 3, shape: Cone(base: 0.05, tip: 0.008, height: 0.17), at: (0, "hy * (0.35 - 0.45 * (i - 1))", "hz * (1.18 - 0.09 * (i - 1))"), turn: ("14 * (i - 1)", 0, 0)),
+        ],
+    ),
+)

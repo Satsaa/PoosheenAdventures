@@ -1,0 +1,15 @@
+(
+    about: "It lets go of the ground only when there is no water around it.",
+    titles: ["Who Pulls Ships Under", "of the Lower Tide", "the Undertow"],
+    fit: (weight: 7, only: ["boss", "miniboss"], needs: ["water"], never: ["glutton"]),
+    words: ["grabbing"],
+    tall: (3.3, 4.6),
+    leans: [("bulk", 0.3), ("arms", 0.3)],
+    wears: [("plating", ["plating-shell"]), ("weakspot", ["weak-eye", "weak-boil"]), ("back", []), ("growth", [])],
+    phases: [
+        (name: "Under", about: "Only its back shows. Drain the pool with the wheels, and it lies on dry ground.", opens: ["dive", "strike"], hearts: 0.3, attacks: ["grab", "spit"]),
+        (name: "Stranded", about: "On land its shell is heavy. A hook gets under the rim.", opens: ["grapple", "break"], hearts: 0.3, speed: 0.7, attacks: ["slam", "bite"]),
+        (name: "Shelled", about: "Out of its shell it is quick, and slippery.", loses: ["plating"], bares: ["weakspot"], weak: ["weakspot"], hearts: 0.4, speed: 1.5, attacks: ["whirl", "grab", "bite"]),
+    ],
+    arena: (size: (17, 13), water: 0.5, holds: ["valve"]),
+)

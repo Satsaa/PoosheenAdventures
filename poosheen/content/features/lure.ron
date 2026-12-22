@@ -1,0 +1,17 @@
+// A light where no light should be.
+(
+    slot: "lure",
+    fit: (weight: 1.4, suits: [("dark", 4), ("night", 3), ("fierce", 1.5)]),
+    words: ["lure"],
+    names: ["Lantern"],
+    light: (color: 0xfff0a0, reach: 3.0, power: 0.8, flicker: 0.2),
+    sketch: (
+        bones: [(name: "ear", at: (0, "hy * 0.4", "hz * 0.8")), (name: "lamp", role: "ear", parent: "ear", at: (0, 0.20, 0.20))],
+        parts: [
+            (bone: "ear", skin: "dark", shape: Limb(to: (0, 0.03, 0.18), from_r: 0.03, to_r: 0.024)),
+            (bone: "ear", skin: "dark", shape: Limb(to: (0, 0.17, 0.02), from_r: 0.024, to_r: 0.018), at: (0, 0.03, 0.18), join: Soft(0.01)),
+            (bone: "lamp", skin: "glow", shape: Ball(0.07)),
+        ],
+        skins: [("glow", (like: "iris", glow: 1.0))],
+    ),
+)

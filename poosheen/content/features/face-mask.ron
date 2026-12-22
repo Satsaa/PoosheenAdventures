@@ -1,0 +1,16 @@
+// Carved, and older than what wears it.
+(
+    slot: "face",
+    fit: (weight: 1.4, suits: [("ruin", 3), ("magic", 3), ("forest", 1.6)]),
+    words: ["masked"],
+    names: ["Masked"],
+    sketch: (
+        parts: [
+            (bone: "@", skin: "horn", shape: Egg(("hx * 0.80", "hy * 0.5", "hz * 0.88")), at: (0, "hy * 0.62", "hz * 0.02")),
+        ],
+        marks: [
+            (bone: "@", skin: "accent", shape: Box((0.03, 0.4, "hz * 0.3"), 0), at: (0, "hy", "hz * 0.62")),
+            (bone: "@", skin: "accent", shape: Box(("hx * 0.16", 0.4, 0.022), 0), at: ("hx * 0.5", "hy", "-hz * 0.28"), turn: (0, 12, 0), mirror: true),
+        ],
+    ),
+)

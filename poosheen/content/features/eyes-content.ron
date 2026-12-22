@@ -1,0 +1,12 @@
+// Shut, and happy about it.
+(
+    slot: "eyes",
+    fit: (weight: 0.8, only: ["folk"]),
+    sketch: (
+        lets: [("ex", "hx * 0.42"), ("ez", "hz * 0.14"), ("ey", "on(ex, ez, hx, hy, hz) - 0.01")],
+        marks: [
+            (on: "@", skin: "eye", shape: Limb(to: (0.05, 0, -0.035), from_r: 0.012, to_r: 0.012), at: ("ex", "ey", "ez + 0.02"), mirror: true, keep: true),
+            (on: "@", skin: "eye", shape: Limb(to: (-0.05, 0, -0.035), from_r: 0.012, to_r: 0.012), at: ("ex", "ey", "ez + 0.02"), mirror: true, keep: true, glint: "eye"),
+        ],
+    ),
+)

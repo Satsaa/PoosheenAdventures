@@ -1,0 +1,16 @@
+// Small, close to each other, and fixed on your lunch.
+(
+    slot: "eyes",
+    fit: (weight: 0),
+    sketch: (
+        lets: [("r", "hx * 0.17"), ("ex", "hx * 0.34"), ("ez", "hz * 0.18"), ("ey", "on(ex, ez, hx, hy, hz) - r * 0.45")],
+        bones: [(name: "eyes", role: "eyes", at: (0, "ey", "ez")), (name: "brow", role: "brow", at: (0, "ey", "ez"))],
+        parts: [
+            (bone: "eyes", skin: "iris", shape: Ball("r"), at: ("ex", 0, 0), mirror: true),
+            (bone: "brow", skin: "main", shape: Egg(("r * 1.5", "r * 1.25", "r * 0.62")), at: ("ex", "r * 0.05", "r * 0.66"), turn: (-14, -24, 0), mirror: true),
+        ],
+        marks: [
+            (bone: "eyes", skin: "eye", shape: Ball("r * 0.52"), at: ("ex - r * 0.2", "r * 0.9", "-r * 0.1"), mirror: true, glint: "white"),
+        ],
+    ),
+)

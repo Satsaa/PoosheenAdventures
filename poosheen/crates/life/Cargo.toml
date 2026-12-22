@@ -7,6 +7,12 @@ license.workspace = true
 [dependencies]
 core_.workspace = true
 content.workspace = true
+art.workspace = true
+libm.workspace = true
+
+[dev-dependencies]
+png = "0.18"
+rayon = "1.12"
 
 [lints]
 workspace = true

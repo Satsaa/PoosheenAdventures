@@ -1,0 +1,15 @@
+(
+    slot: "back",
+    fit: (weight: 0.4, suits: [("cave", 6), ("ice", 5), ("rocky", 2)]),
+    words: ["crystalline"],
+    names: ["Shardback"],
+    light: (color: 0x90d8ff, reach: 2.0, power: 0.6),
+    sketch: (
+        dials: [("spikes", (0.8, 1.4))],
+        parts: [
+            (bone: "@", skin: "crystal", shape: Cone(base: 0.10, tip: 0.006, height: "0.32 * spikes"), at: (0, "-hy * 0.1", "hz * 0.8"), turn: (10, 4, 0)),
+            (bone: "@", skin: "crystal", shape: Cone(base: 0.075, tip: 0.006, height: "0.24 * spikes"), at: ("hx * 0.42", "-hy * 0.02", "hz * 0.72"), turn: (6, 34, 0)),
+            (bone: "@", skin: "crystal", shape: Cone(base: 0.07, tip: 0.006, height: "0.20 * spikes"), at: ("-hx * 0.45", "-hy * 0.15", "hz * 0.72"), turn: (8, -36, 0)),
+        ],
+    ),
+)

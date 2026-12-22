@@ -1,0 +1,17 @@
+// A crack from ear to ear, full of teeth.
+(
+    slot: "muzzle",
+    fit: (weight: 1.2, suits: [("fierce", 1.6), ("fanged", 2), ("gentle", 0.05), ("swarmer", 2), ("jelly", 1.5)], never: ["folk", "chitin", "feathered", "mineral"]),
+    words: ["grinning"],
+    names: ["Grinning"],
+    sketch: (
+        dials: [("jaw", (0.8, 1.15))],
+        lets: [("w", "hx * 0.66 * jaw"), ("z", "-hz * 0.40"), ("y", "on(0, z, hx, hy, hz) - 0.02")],
+        bones: [(name: "jaw", role: "jaw")],
+        marks: [
+            (bone: "jaw", on: "@", skin: "mouth", shape: Egg(("w", 0.2, "hz * 0.24 * jaw")), at: (0, "y", "z")),
+            (bone: "jaw", on: "@", skin: "white", times: 4, shape: Box((0.022, 0.03, 0.022), 0), at: ("(i - 2.5) * w * 0.42", "y - abs(i - 2.5) * 0.02", "z + hz * (0.17 - 0.03 * abs(i - 2.5))"), keep: true),
+            (bone: "jaw", on: "@", skin: "white", times: 3, shape: Box((0.018, 0.03, 0.018), 0), at: ("(i - 2) * w * 0.42", "y - 0.01", "z - hz * 0.17"), keep: true, from: 24),
+        ],
+    ),
+)

@@ -1,0 +1,18 @@
+(
+    name: "Pinjata Poosheen",
+    about: "A poosheen of paper, stuffed with coins. It would rather not be hit.",
+    tags: ["rare"],
+    fit: (weight: 1),
+    ranks: [Critter, Enemy],
+    plan: "person",
+    way: Some("pinata"),
+    coats: ["tabby"],
+    hides: ["paper"],
+    words: ["poosheen", "paper"],
+    leans: [("bulk", 0.6), ("head", 0.6), ("tall", 0.3), ("legs", 0.6), ("arms", 0.1), ("eyes", 0.8)],
+    wears: [("ears", ["ears-cat"]), ("muzzle", ["nose-cat"]), ("mask", []), ("belly", []), ("pattern", ["frills"]), ("eyes", ["eyes-round"]), ("tail", ["tail-tassel"]), ("clothes", []), ("neckwear", []), ("hat", ["string-loop"]), ("glasses", []), ("beard", []), ("carried", []), ("pack", [])],
+    ramps: [("main", ["magenta"]), ("dark", ["petal-violet"]), ("pale", ["petal-yellow"]), ("accent", ["mint"]), ("cloth", ["petal-yellow"]), ("cloth2", ["petal-blue"])],
+    gait: Some("hop"),
+    size: (0.95, 1.05),
+    drops: ["money"],
+)

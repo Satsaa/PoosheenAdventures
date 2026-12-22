@@ -1,0 +1,14 @@
+(
+    slot: "head",
+    fit: (weight: 1),
+    sketch: (
+        dials: [("head", (0.9, 1.15))],
+        lets: [("hw", "0.23 * head"), ("hd", "0.24 * head"), ("hh", "0.20 * head")],
+        parts: [(bone: "@", skin: "main", shape: Egg(("hw", "hd", "hh")), join: Soft(0.03))],
+        sockets: [
+            (name: "muzzle", bone: "@", takes: ["muzzle"], dims: ("hw", "hd", "hh")),
+            (name: "eyes", bone: "@", takes: ["eyes"], dims: ("hw", "hd", "hh")),
+            (name: "horns", bone: "@", takes: ["horns", "mane"], dims: ("hw", "hd", "hh"), chance: 0.8),
+        ],
+    ),
+)

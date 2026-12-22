@@ -1,0 +1,18 @@
+// A jaw like a drawbridge, with real teeth.
+(
+    slot: "muzzle",
+    fit: (weight: 6, only: ["boss"], suits: [("jawed", 2), ("jelly", 1.5)], never: ["folk", "beaked", "ghostly", "gentle"]),
+    words: ["fanged", "jawed"],
+    names: ["Great-jawed"],
+    sketch: (
+        dials: [("jaw", (0.85, 1.15))],
+        lets: [("w", "hx * 0.72 * jaw"), ("z", "-hz * 0.44"), ("y", "hy * 0.60")],
+        bones: [(name: "jaw", role: "jaw", at: (0, "y", "z - hz * 0.16"), turn: (-10, 0, 0))],
+        parts: [
+            (skin: "mouth", bone: "@", shape: Egg(("w * 0.90", "hy * 0.42", "hz * 0.24")), at: (0, "y + 0.01", "z")),
+            (skin: "main", bone: "jaw", shape: Egg(("w * 1.06", "hy * 0.46", "hz * 0.24")), at: (0, 0.03, "-hz * 0.10")),
+            (skin: "horn", bone: "jaw", times: 3, shape: Cone(base: "w * 0.13", tip: 0.006, height: "hz * (0.20 + 0.14 * (i < 2))"), at: ("w * (1.02 - 0.32 * i)", "hy * (0.24 + 0.055 * i)", "hz * 0.04"), turn: (-8, 0, 0), mirror: true),
+            (skin: "horn", bone: "@", times: 3, shape: Cone(base: "w * 0.12", tip: 0.006, height: "hz * 0.20"), at: ("w * (0.30 * i - 0.14)", "y + hy * (0.44 - 0.05 * i)", "z + hz * 0.20"), turn: (180, 0, 0), mirror: true),
+        ],
+    ),
+)

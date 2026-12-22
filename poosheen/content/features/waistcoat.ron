@@ -1,0 +1,12 @@
+(
+    slot: "clothes",
+    fit: (weight: 1),
+    words: ["shirted", "dressed"],
+    sketch: (marks: [
+        (bone: "@", skin: "cloth2", shape: Box((1, 1, "hz * 1.2"), 0), at: (0, 0, "hz * 0.5")),
+        (bone: "@", skin: "cloth", shape: Box((1, 1, "hz * 0.8"), 0), at: (0, 0, "hz * 0.36")),
+        (bone: "@", skin: "cloth2", shape: Limb(to: (0, 0, "hz * 0.7"), from_r: 0.01, to_r: "hx * 0.34"), at: (0, "hy", "hz * 0.05")),
+        (bone: "@", skin: "trim", times: 2, shape: Box((0.02, 0.1, 0.02), 0), at: (0, "hy", "-hz * (0.24 * i - 0.16)"), keep: true),
+        (bone: "@", skin: "trim", shape: Limb(to: ("hx * 0.42", 0, "hz * 0.06"), from_r: 0.014, to_r: 0.014), at: (0.02, "hy * 0.96", "-hz * 0.10")),
+    ]),
+)

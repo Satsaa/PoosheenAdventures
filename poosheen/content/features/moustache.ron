@@ -1,0 +1,8 @@
+(
+    slot: "beard",
+    fit: (weight: 1),
+    sketch: (
+        skins: [("beard", (any: ["white", "chocolate", "rust", "crow"], grain: Fur(0.04)))],
+        parts: [(skin: "beard", shape: Limb(to: ("hx * 0.42", -0.03, "-0.01"), from_r: 0.055, to_r: 0.02), at: (0.035, "hy * 1.0", "-hz * 0.30"), mirror: true)],
+    ),
+)

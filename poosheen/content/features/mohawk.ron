@@ -1,0 +1,9 @@
+(
+    slot: "horns",
+    fit: (weight: 0.7, suits: [("furry", 1.4), ("armed", 1.5)], only: ["warmblood"], never: ["folk"]),
+    names: ["Crested"],
+    sketch: (
+        dials: [("horns", (0.8, 1.3))],
+        parts: [(skin: "accent", times: 5, shape: Limb(to: (0, "-0.05 - 0.02 * i", "0.15 * horns"), from_r: 0.055, to_r: 0.012), at: (0, "hy * (0.62 - 0.30 * i)", "hz * sqrt(1 - (0.62 - 0.30 * i) * (0.62 - 0.30 * i) * 0.9) - 0.02"), join: Soft(0.03))],
+    ),
+)

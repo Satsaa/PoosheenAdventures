@@ -1,0 +1,16 @@
+// Takes a deep breath, and then it does not keep it.
+(
+    slot: "bloom",
+    fit: (weight: 1.4, suits: [("spitter", 6), ("lurker", 0.3)]),
+    names: ["Trumpet"],
+    sketch: (
+        bones: [(name: "jaw", role: "jaw", at: (0, "hy * 0.75", "-hz * 0.22"))],
+        parts: [
+            (bone: "@", skin: "main", shape: Egg(("hx", "hy", "hz"))),
+            (bone: "jaw", skin: "main", shape: Limb(to: (0, 0.10, -0.01), from_r: "hx * 0.44", to_r: "hx * 0.42"), join: Soft(0.04)),
+            (bone: "jaw", skin: "accent", shape: Ring(r: "hx * 0.36", tube: 0.04), at: (0, "0.10 + hx * 0.34", -0.01), turn: (90, 0, 0)),
+        ],
+        marks: [(bone: "jaw", skin: "mouth", shape: Ball("hx * 0.33"), at: (0, "0.10 + hx * 0.42", -0.01))],
+        sockets: [(name: "eyes", bone: "@", at: (0, 0, "hz * 0.30"), takes: ["eyes"], dims: ("hx", "hy", "hz * 0.85"))],
+    ),
+)

@@ -1,0 +1,11 @@
+(
+    slot: "pattern",
+    fit: (weight: 1, suits: [("bog", 2), ("slick", 2)]),
+    sketch: (marks: [
+        (bone: "@", skin: "dark", shape: Ball("hz * 0.24"), at: ("hx * 0.72", "hy * 0.45", "hz * 0.45")),
+        (bone: "@", skin: "dark", shape: Ball("hz * 0.17"), at: ("-hx * 0.62", "hy * 0.35", "hz * 0.62")),
+        (bone: "@", skin: "dark", shape: Ball("hz * 0.20"), at: ("-hx * 0.88", "hy * 0.2", "-hz * 0.05")),
+        (bone: "@", skin: "dark", shape: Ball("hz * 0.14"), at: ("hx * 0.93", "hy * 0.15", "-hz * 0.18")),
+        (bone: "@", skin: "dark", shape: Ball("hz * 0.26"), at: ("hx * 0.1", "-hy * 0.75", "hz * 0.45")),
+    ]),
+)

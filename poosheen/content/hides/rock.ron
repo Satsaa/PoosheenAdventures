@@ -1,0 +1,5 @@
+(
+    fit: (weight: 2, suits: [("rocky", 2)], only: ["mineral"]),
+    words: ["stony"],
+    skins: [("main", (grain: Rock(0.17))), ("dark", (grain: Rock(0.2)))],
+)

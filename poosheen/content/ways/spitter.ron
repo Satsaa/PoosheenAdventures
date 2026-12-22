@@ -1,0 +1,13 @@
+(
+    about: "Swells up and spits. It cannot turn while it does.",
+    fit: (suits: [("bog", 2), ("hot", 1.4), ("critter", 0)]),
+    words: ["spitter", "ranged"],
+    leans: [("head", 0.95), ("bulk", 0.6), ("neck", 0.7), ("jaw", 0.7), ("legs", 0.3), ("eyes", 0.7), ("cheeks", 1.0)],
+    wants: [("horns", 0.5)],
+    temper: Watchful,
+    senses: (sight: 7, angle: 100, hearing: 2),
+    speed: 0.7,
+    weakness: (about: "Its cheeks are full while it winds up.", during: ["windup"], at: ["head"], to: ["shoot", "cut"]),
+    group: (1, 2),
+    drops: ["healing"],
+)

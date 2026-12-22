@@ -1,0 +1,17 @@
+(
+    name: "Baddie",
+    about: "A big, fat, massive poosheen. He has eaten all the food, and is looking at yours.",
+    tags: ["boss"],
+    fit: (weight: 1),
+    ranks: [Boss],
+    plan: "person",
+    coats: ["tabby"],
+    hides: ["fur"],
+    words: ["poosheen", "glutton", "heavy", "fierce"],
+    leans: [("bulk", 1.0), ("tall", 0.35), ("head", 0.3), ("legs", 0.0), ("arms", 0.5), ("eyes", 0.2)],
+    wears: [("ears", ["ears-cat"]), ("muzzle", ["jowls"]), ("mask", ["tabby"]), ("pattern", ["stripes"]), ("eyes", ["eyes-baddie"]), ("tail", ["tail-thin"]), ("belly", ["belly-pale"]), ("clothes", ["bib"]), ("tool", ["drumstick"]), ("carried", ["ham"])],
+    ramps: [("main", ["plum"]), ("dark", ["midnight"]), ("pale", ["rose"]), ("iris", ["petal-yellow"])],
+    attacks: ["bellyflop", "inhale", "food-toss"],
+    showdowns: ["glutton"],
+    drops: ["healing"],
+)

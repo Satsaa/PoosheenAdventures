@@ -1,0 +1,18 @@
+// The dark itself, wrapped around it like a coat. It cannot bear a lamp.
+(
+    slot: "shroud",
+    fit: (weight: 1, suits: [("dark", 4), ("ghostly", 4), ("night", 3), ("dungeon", 3), ("open", 0.4)]),
+    names: ["Gloomwrapped"],
+    sketch: (
+        skins: [("gloom", (ramp: "midnight")), ("spark", (ramp: "indigo-glow", glow: 1))],
+        bones: [(name: "gloom{i}", role: "gloom", times: 13, at: ("hx * 1.0 * cos(i * 27.7 + 10)", "hy * 1.05 * sin(i * 27.7 + 10)", "hz * (0.09 + 0.10 * (i % 3) * (1 - 0.7 * sin(i * 27.7 + 10)))"))],
+        parts: [
+            (bone: "gloom{i}", times: 13, skin: "gloom", shape: Ball("hz * (0.13 + 0.03 * (i % 2))"), join: Soft(0.03)),
+            (bone: "gloom{i}", times: 13, skin: "gloom", shape: Ball("hz * 0.08"), at: ("hz * 0.12 * (1 - 2 * (i % 2))", 0, "hz * 0.10"), join: Soft(0.03)),
+        ],
+        marks: [
+            (bone: "gloom{i}", times: 13, when: "i % 2", skin: "spark", shape: Box((0.016, 0.1, 0.03), 0), at: (-0.035, "hz * 0.13", 0.03)),
+            (bone: "gloom{i}", times: 13, when: "i % 2", skin: "spark", shape: Box((0.016, 0.1, 0.03), 0), at: (0.035, "hz * 0.13", 0.03)),
+        ],
+    ),
+)

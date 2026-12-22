@@ -1,0 +1,11 @@
+(
+    slot: "crown",
+    fit: (weight: 3, suits: [("boss", 3), ("miniboss", 2)]),
+    words: ["armored-head"],
+    names: ["Crowned"],
+    sketch: (parts: [
+        (skin: "trim", shape: Drum(r: "hx * 0.74", half: 0.045, round: 0.015), at: (0, 0, "hz * 0.80")),
+        (skin: "trim", times: 6, shape: Cone(base: 0.055, tip: 0.012, height: 0.15), at: ("hx * 0.66 * cos(i * 60)", "hx * 0.66 * sin(i * 60)", "hz * 0.80 + 0.03")),
+        (skin: "accent", shape: Ball(0.05), at: (0, "hx * 0.76", "hz * 0.82")),
+    ]),
+)

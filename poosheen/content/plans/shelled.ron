@@ -1,0 +1,46 @@
+// A house on its back and little to be seen of who lives in it.
+(
+    nouns: ["Shellback", "Dome", "Hermit", "Plod"],
+    fit: (weight: 1.1, suits: [("shore", 3), ("wet", 1.8), ("beach", 1.6), ("rocky", 1.5), ("forest", 0.8), ("cold", 0.6), ("critter", 1.3)]),
+    words: ["shelled", "coldblood", "legged"],
+    ways: [("hider", 2), ("charger", 0.4), ("spitter", 0.4), ("grazer", 0.6)],
+    gaits: [("trot", 1), ("scuttle", 0.4)],
+    size: (0.95, 1.1),
+    weight: 3,
+    sketch: (
+        dials: [("bulk", (0, 1)), ("shell", (0, 1)), ("legs", (0.03, 0.10)), ("head", (0, 1))],
+        lets: [
+            ("sw", "0.32 + 0.08 * bulk"),
+            ("sd", "0.32 + 0.06 * bulk"),
+            ("sh", "0.24 + 0.14 * shell"),
+            ("hw", "0.18 + 0.07 * head"),
+            ("hd", "0.17 + 0.05 * head"),
+            ("hh", "0.16 + 0.05 * head"),
+        ],
+        bones: [
+            (name: "body", at: (0, -0.06, "legs + 0.10")),
+            (name: "shell", parent: "body", at: (0, 0, 0.04)),
+            (name: "head", parent: "body", at: (0, "sd + hd * 0.45", "0.03 + hh * 0.45")),
+            (name: "fore", role: "foot", both: true, at: ("sw * 0.82", "sd * 0.62", 0.055), phase: "0.5 * (side < 0)"),
+            (name: "hind", role: "foot", both: true, at: ("sw * 0.80", "-sd * 0.86", 0.055), phase: "0.5 * (side > 0)"),
+        ],
+        parts: [
+            (bone: "hind", skin: "skin", shape: Egg((0.11, 0.12, 0.07))),
+            (bone: "body", skin: "skin", shape: Egg(("sw * 0.9", "sd * 0.95", 0.11))),
+            (bone: "body", skin: "skin", shape: Limb(to: (0, 0.1, 0), from_r: "hw * 0.6", to_r: "hw * 0.62"), at: (0, "sd * 0.4", 0), toward: "head", join: Soft(0.03)),
+            (bone: "fore", skin: "skin", shape: Egg((0.12, 0.13, 0.075))),
+            (bone: "head", skin: "skin", shape: Egg(("hw", "hd", "hh")), join: Soft(0.03)),
+        ],
+        skins: [("skin", (like: "pale"))],
+        sockets: [
+            (name: "shell", bone: "shell", takes: ["shell"], dims: ("sw", "sd", "sh")),
+            (name: "claws", both: true, bone: "body", at: ("sw * 0.7", "sd * 0.55", 0.02), takes: ["claws"], chance: 0.25),
+            (name: "muzzle", bone: "head", takes: ["muzzle"], dims: ("hw", "hd", "hh")),
+            (name: "eyes", bone: "head", takes: ["eyes", "stalks"], dims: ("hw", "hd", "hh")),
+            // For great ones.
+            (name: "weakspot", bone: "shell", at: (0, "sd * 0.10", "sh * 0.98"), turn: (-10, 0, 0), takes: ["weakspot"], dims: ("sw", "sd", "sh"), chance: 0),
+            (name: "plating", bone: "shell", takes: ["plating"], dims: ("sw", "sd", "sh"), chance: 0),
+            (name: "shroud", bone: "shell", at: (0, 0, "-(legs + 0.14)"), takes: ["shroud"], dims: ("sw * 1.3 + 0.10", "sd * 1.25 + 0.10", "legs + sh"), chance: 0),
+        ],
+    ),
+)

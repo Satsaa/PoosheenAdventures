@@ -1,0 +1,10 @@
+(
+    slot: "hat",
+    fit: (weight: 0),
+    words: ["hatted"],
+    sketch: (parts: [
+        (skin: "trim", shape: Drum(r: "hx * 0.56", half: 0.045, round: 0.015), at: (0, 0, "hz * 0.92")),
+        (skin: "trim", times: 6, shape: Cone(base: 0.052, tip: 0.012, height: 0.13), at: ("hx * 0.50 * cos(i * 60 + 30)", "hx * 0.50 * sin(i * 60 + 30)", "hz * 0.92 + 0.03")),
+        (skin: "accent", shape: Ball(0.04), at: (0, "hx * 0.56", "hz * 0.94")),
+    ]),
+)

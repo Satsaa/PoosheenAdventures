@@ -1,0 +1,12 @@
+(
+    slot: "carried",
+    fit: (weight: 0.1),
+    sketch: (
+        parts: [
+            (skin: "wood", shape: Egg((0.15, 0.06, 0.18)), at: (-0.16, 0.12, 0.0), turn: (0, -40, 0)),
+            (skin: "wood", shape: Limb(to: (0.24, 0, 0.26), from_r: 0.03, to_r: 0.026), at: (-0.06, 0.13, 0.12)),
+            (skin: "trim", shape: Box((0.045, 0.025, 0.05), 0.01), at: (0.20, 0.13, 0.40), turn: (0, 40, 0)),
+        ],
+        marks: [(skin: "dark", shape: Ball(0.05), at: (-0.14, 0.18, 0.03))],
+    ),
+)

@@ -1,0 +1,16 @@
+(
+    slot: "claws",
+    fit: (weight: 2, suits: [("shore", 3), ("spidery", 0.1)]),
+    words: ["pinching"],
+    names: ["Pinching"],
+    sketch: (
+        dials: [("arms", (0.8, 1.35))],
+        bones: [(name: "arm"), (name: "hand", parent: "arm", at: ("0.20 * arms", 0.14, 0.05))],
+        parts: [
+            (bone: "arm", skin: "dark", shape: Limb(to: ("0.20 * arms", 0.14, 0.05), from_r: 0.05, to_r: 0.05)),
+            (bone: "hand", skin: "main", shape: Egg(("0.115 * arms", "0.10 * arms", "0.105 * arms")), at: (0.02, 0.04, 0.03)),
+            (bone: "hand", skin: "main", shape: Limb(to: (-0.03, 0.03, "0.15 * arms"), from_r: "0.06 * arms", to_r: 0.012), at: (0.07, 0.05, 0.07), join: Soft(0.02)),
+            (bone: "hand", skin: "main", shape: Limb(to: (0.03, 0.03, "0.13 * arms"), from_r: "0.05 * arms", to_r: 0.012), at: (-0.05, 0.05, 0.07), join: Soft(0.02)),
+        ],
+    ),
+)

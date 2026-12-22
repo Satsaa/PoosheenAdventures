@@ -1,0 +1,13 @@
+(
+    about: "Digs under your feet. The ground bulges where it comes up.",
+    fit: (suits: [("dry", 2), ("open", 1.3), ("high", 0.6), ("critter", 0.5)], never: ["flyer", "finned", "ghostly"]),
+    words: ["burrower", "melee", "clawed"],
+    leans: [("bulk", 0.6), ("legs", 0.1), ("eyes", 0.05), ("snout", 0.9), ("tail", 0.2), ("ears", 0.1), ("horns", 0.4)],
+    wants: [("horns", 0.7), ("ears", 0.4)],
+    temper: Lurking,
+    senses: (sight: 2, angle: 360, hearing: 8),
+    speed: 0.9,
+    weakness: (about: "Hunts by steps: whatever is thrown draws it out.", during: ["recover"], to: ["throw", "strike", "dig"]),
+    group: (1, 3),
+    drops: ["money"],
+)

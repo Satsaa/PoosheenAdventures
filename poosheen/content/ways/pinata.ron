@@ -1,0 +1,11 @@
+(
+    about: "Runs, and rattles while it does.",
+    fit: (only: ["paper"]),
+    words: ["gentle", "leaper"],
+    temper: Timid,
+    senses: (sight: 6, angle: 300, hearing: 4),
+    speed: 1.4,
+    weakness: (about: "Every hit shakes something out of it.", to: ["strike"]),
+    attacks: (0, 0),
+    drops: ["money"],
+)

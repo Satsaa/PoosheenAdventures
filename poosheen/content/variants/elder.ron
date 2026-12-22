@@ -1,0 +1,10 @@
+(
+    names: ["Elder", "Ancient"],
+    fit: (weight: 0.7, never: ["folk", "jelly"]),
+    leans: [("horns", 0.5), ("tail", 0.3), ("bulk", 0.25), ("spikes", 0.4), ("snout", 0.2), ("legs", -0.2)],
+    ramps: [("horn", ["stone-warm"]), ("dark", ["cat-pale"]), ("accent", ["cream"])],
+    wears: [("back", ["hump-moss"]), ("growth", ["growth-moss"])],
+    size: 1.22,
+    speed: 0.75,
+    threat: 0.25,
+)

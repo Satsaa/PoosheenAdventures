@@ -1,0 +1,8 @@
+(
+    slot: "sleeves",
+    fit: (weight: 30, needs: ["mailed"]),
+    sketch: (
+        parts: [(bone: "@", skin: "metal", shape: Ball("hx * 1.5"), at: (0, 0, 0.01))],
+        marks: [(bone: "@", skin: "metal", shape: Box((1, 1, "hz * 0.74"), 0))],
+    ),
+)

@@ -1,0 +1,13 @@
+(
+    slot: "hat",
+    fit: (weight: 0.5, suits: [("cold", 0), ("forest", 2)]),
+    words: ["hatted"],
+    sketch: (
+        skins: [("one", (any: ["petal-red", "petal-violet", "magenta"])), ("two", (any: ["petal-yellow", "petal-white"])), ("sprig", (like: "leaf"))],
+        parts: [
+            (skin: "sprig", times: 9, shape: Ball(0.045), at: ("hx * 0.74 * cos(i * 40 + 20)", "hy * 0.80 * sin(i * 40 + 20)", "hz * 0.66")),
+            (skin: "one", times: 5, shape: Ball(0.056), at: ("hx * 0.76 * cos(i * 72 + 18)", "hy * 0.82 * sin(i * 72 + 18)", "hz * 0.72")),
+            (skin: "two", times: 4, shape: Ball(0.050), at: ("hx * 0.76 * cos(i * 90 + 40)", "hy * 0.82 * sin(i * 90 + 40)", "hz * 0.72")),
+        ],
+    ),
+)

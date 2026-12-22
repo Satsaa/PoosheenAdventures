@@ -1,0 +1,8 @@
+(
+    name: "Noble",
+    fit: (weight: 0.4, only: ["folk"]),
+    words: [],
+    wears: [("clothes", ["gown", "coat-long"]), ("hat", ["hat-crown", "hat-top"]), ("neckwear", ["bowtie"]), ("glasses", ["glasses"]), ("carried", []), ("tool", ["cane"])],
+    ramps: [("cloth", ["petal-violet", "crimson", "indigo-glow"]), ("cloth2", ["petal-white"])],
+    says: ["Do you know who I am? I do."],
+)

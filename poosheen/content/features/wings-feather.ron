@@ -1,0 +1,16 @@
+(
+    slot: "wings",
+    fit: (weight: 2, suits: [("high", 3), ("shore", 4), ("open", 2), ("cave", 0.1), ("night", 0.6)]),
+    words: ["winged", "feathered"],
+    sketch: (
+        dials: [("wings", (0.85, 1.3))],
+        lets: [("w", "0.34 * wings")],
+        bones: [(name: "wing", at: ("hx * 0.76", 0, 0)), (name: "wingtip", parent: "wing", at: ("w * 0.55", 0, "w * 0.22"))],
+        parts: [
+            (bone: "wingtip", skin: "dark", times: 4, shape: Limb(to: ("w * (0.92 - 0.14 * i)", -0.01, "w * (0.34 - 0.24 * i)"), from_r: "0.045 * wings", to_r: "0.032 * wings"), join: Soft(0.012)),
+            (bone: "wing", skin: "dark", times: 3, shape: Limb(to: ("w * (0.66 - 0.18 * i)", -0.01, "-w * 0.52"), from_r: "0.05 * wings", to_r: "0.036 * wings"), at: ("w * (0.5 - 0.12 * i)", 0, "w * 0.10"), join: Soft(0.012)),
+            (bone: "wing", skin: "main", shape: Limb(to: ("w * 0.55", 0, "w * 0.22"), from_r: "0.10 * wings", to_r: "0.085 * wings"), at: (0, 0.025, 0)),
+            (bone: "wingtip", skin: "main", shape: Limb(to: ("w * 0.34", 0, "w * 0.02"), from_r: "0.085 * wings", to_r: "0.05 * wings"), at: (0, 0.025, 0), join: Soft(0.03)),
+        ],
+    ),
+)

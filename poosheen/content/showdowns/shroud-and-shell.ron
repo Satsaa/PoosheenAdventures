@@ -1,0 +1,21 @@
+// Three locks on one door.
+(
+    about: "Light burns off its shroud, then a hook tears the plates away, and what beats beneath is soft.",
+    titles: ["Thrice Sealed", "Heart in Hiding", "Warden of the Deep Hall"],
+    fit: (weight: 1.4, needs: ["boss"], never: ["glutton", "many-headed", "many-armed"]),
+    words: ["fierce", "cored"],
+    tall: (3.3, 4.6),
+    leans: [("bulk", 0.4), ("head", -0.1)],
+    wears: [
+        ("shroud", ["shroud-thorns", "shroud-gloom", "shroud-flames", "shroud-ice"]),
+        ("plating", ["plating-iron", "plating-breast", "plating-shell", "plating-rock", "plating-bark", "plating-ice"]),
+        ("weakspot", ["weak-crystal", "weak-eye", "weak-boil", "weak-key"]),
+        ("garb", ["loincloth"]), ("back", []), ("growth", []), ("core", []),
+    ],
+    phases: [
+        (name: "Shrouded", about: "Nothing gets through what is wrapped around it. It keeps away from the lights of the hall.", opens: ["light", "burn"], hearts: 0.2, attacks: ["cast", "summon"]),
+        (name: "Plated", about: "Its plates have an edge that a hook can hold, when it is stuck after a slam.", loses: ["shroud"], opens: ["grapple", "strike", "break"], hearts: 0.3, attacks: ["slam", "charge"]),
+        (name: "Bared", about: "Its heart lies open, and it knows. It is faster now, and rests less.", loses: ["plating"], bares: ["weakspot"], weak: ["weakspot"], hearts: 0.5, speed: 1.35, attacks: ["burst", "slam", "pounce"]),
+    ],
+    arena: (size: (17, 13), pillars: 4, dark: true, holds: ["lamp", "hook-post"]),
+)

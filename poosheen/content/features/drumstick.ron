@@ -1,0 +1,15 @@
+(
+    slot: "tool",
+    fit: (weight: 0),
+    words: ["swings"],
+    sketch: (
+        skins: [("meat", (ramp: "rust", shine: 0.6, polish: 0.5))],
+        bones: [(name: "tool", role: "held", turn: (-6, 12, 0))],
+        parts: [
+            (bone: "tool", skin: "horn", shape: Limb(to: (0, 0, 0.18), from_r: 0.032, to_r: 0.032), at: (0, 0.05, -0.02)),
+            (bone: "tool", skin: "horn", shape: Ball(0.042), at: (0.03, 0.05, -0.05), mirror: true),
+            (bone: "tool", skin: "meat", shape: Limb(to: (0, 0, 0.13), from_r: 0.06, to_r: 0.13), at: (0, 0.05, 0.18), join: Soft(0.02)),
+        ],
+        marks: [(bone: "tool", skin: "pale", shape: Ball(0.07), at: (0.05, 0.16, 0.38))],
+    ),
+)

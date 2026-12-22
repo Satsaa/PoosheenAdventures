@@ -1,0 +1,6 @@
+// A dark band across the eyes, as raccoons wear it.
+(
+    slot: "mask",
+    fit: (weight: 1, only: ["warmblood"]),
+    sketch: (marks: [(bone: "@", skin: "dark", shape: Egg(("hx * 0.42", 0.14, "hz * 0.36")), at: ("hx * 0.46", "hy * 0.9", "hz * 0.14"), mirror: true)]),
+)

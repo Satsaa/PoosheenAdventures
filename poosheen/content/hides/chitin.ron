@@ -1,0 +1,5 @@
+(
+    fit: (weight: 2, only: ["armored-body"]),
+    words: ["chitin"],
+    skins: [("main", (shine: 0.6, polish: 0.55)), ("dark", (shine: 0.4, polish: 0.5)), ("pale", (shine: 0.3, polish: 0.4))],
+)

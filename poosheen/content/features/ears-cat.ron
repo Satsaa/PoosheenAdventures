@@ -1,0 +1,10 @@
+(
+    slot: "ears",
+    fit: (weight: 0.4, only: ["folk", "poosheen"]),
+    sketch: (
+        dials: [("ears", (0.9, 1.15))],
+        bones: [(name: "ear", both: true, at: ("hx * 0.60", 0, "hz * 0.66"))],
+        parts: [(bone: "ear", skin: "main", shape: Limb(to: ("0.06 * ears", 0, "0.17 * ears"), from_r: 0.12, to_r: 0.012), join: Soft(0.05))],
+        marks: [(bone: "ear", skin: "tongue", shape: Limb(to: ("0.045 * ears", 0, "0.09 * ears"), from_r: 0.045, to_r: 0.008), at: (0.01, 0.10, 0.03))],
+    ),
+)

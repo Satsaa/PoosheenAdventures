@@ -1,0 +1,8 @@
+(
+    name: "Merchant",
+    fit: (weight: 1, only: ["folk"]),
+    words: [],
+    wears: [("clothes", ["waistcoat", "coat-long"]), ("hat", ["hat-cap", "hat-top"]), ("pack", ["backpack"]), ("beard", ["moustache"]), ("carried", ["basket"])],
+    leans: [("bulk", 0.2)],
+    says: ["Everything has a price. This has two."],
+)

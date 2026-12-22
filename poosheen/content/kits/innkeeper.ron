@@ -1,0 +1,8 @@
+(
+    name: "Innkeeper",
+    fit: (weight: 0.7, only: ["folk"]),
+    words: [],
+    wears: [("clothes", ["apron", "waistcoat"]), ("carried", ["mug"]), ("beard", ["moustache"]), ("hat", []), ("tool", [])],
+    leans: [("bulk", 0.4)],
+    says: ["Soup is on. It is always on."],
+)

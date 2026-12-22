@@ -1,0 +1,7 @@
+(
+    name: "Sniper",
+    fit: (weight: 1.6, only: ["knoblin"]),
+    words: ["archer", "bow", "ranged"],
+    wears: [("weapon", ["bow"]), ("shield", []), ("garb", ["vest"]), ("helmet", [])],
+    says: [],
+)

@@ -1,0 +1,14 @@
+(
+    about: "Lowers its head, scrapes the ground and runs you down. A wall stuns it.",
+    fit: (weight: 1.2, suits: [("open", 1.6), ("critter", 0.1)]),
+    words: ["charger", "fierce", "melee"],
+    leans: [("bulk", 0.85), ("chest", 0.95), ("horns", 0.9), ("legs", 0.35), ("neck", 0.2), ("tail", 0.2), ("head", 0.8), ("eyes", 0.3)],
+    wants: [("horns", 2.5), ("back", 0.8)],
+    size: (1.05, 1.2),
+    temper: Fierce,
+    senses: (sight: 7, angle: 100, hearing: 2),
+    speed: 0.85,
+    weakness: (about: "Runs into walls and sits there dizzy. Its backside is soft.", during: ["stunned"], at: ["tail"], to: ["strike"]),
+    attacks: (1, 2),
+    drops: ["healing"],
+)
