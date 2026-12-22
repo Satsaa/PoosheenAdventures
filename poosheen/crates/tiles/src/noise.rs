@@ -49,3 +49,37 @@ pub fn noise(u: f32, v: f32, size: f32, period: [f32; 2], seed: u32) -> f32 {
 pub fn wave(u: f32, size: f32, period: f32, seed: u32) -> f32 {
     noise(u, 0.5, size, [period, 1.0], seed) * 2.0 - 1.0
 }
+
+/// Hashes keys fast and the same everywhere. Nobody chooses keys to do harm.
+#[derive(Default, Clone, Copy)]
+pub struct Quick(u64);
+
+impl core::hash::Hasher for Quick {
+    fn finish(&self) -> u64 {
+        self.0 ^ self.0 >> 29
+    }
+    fn write(&mut self, bytes: &[u8]) {
+        for chunk in bytes.chunks(8) {
+            let mut b = [0; 8];
+            b[..chunk.len()].copy_from_slice(chunk);
+            self.write_u64(u64::from_le_bytes(b));
+        }
+    }
+    fn write_u8(&mut self, v: u8) {
+        self.write_u64(v.into());
+    }
+    fn write_u16(&mut self, v: u16) {
+        self.write_u64(v.into());
+    }
+    fn write_u32(&mut self, v: u32) {
+        self.write_u64(v.into());
+    }
+    fn write_usize(&mut self, v: usize) {
+        self.write_u64(v as u64);
+    }
+    fn write_u64(&mut self, v: u64) {
+        self.0 = (self.0.rotate_left(5) ^ v).wrapping_mul(0x517c_c1b7_2722_0a95);
+    }
+}
+
+pub type Quickly = core::hash::BuildHasherDefault<Quick>;

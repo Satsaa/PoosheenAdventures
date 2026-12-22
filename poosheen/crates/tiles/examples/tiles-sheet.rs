@@ -1,4 +1,4 @@
-//! Pictures of test areas, composed on the CPU: `cargo run --release -p pa_tiles --example tiles-sheet -- [folder] [px]`.
+//! Pictures of test areas, composed on the CPU: `cargo run --release -p pa_tiles --example tiles-sheet -- [folder] [px] [sheet ...]`.
 
 use content::Content;
 use core_::{Area, AreaKind, Cell, Dir8, Form, Placed, Point, Tri};
@@ -107,6 +107,27 @@ fn slant(a: &mut Area, rising: bool, lo: i32, hi: i32, c: Cell) {
     fill(a, &p, c);
 }
 
+type Sheet = (&'static str, fn(&mut Studio));
+
+const SHEETS: &[Sheet] = &[
+    ("grounds", grounds),
+    ("meadows", meadows),
+    ("meetings", meetings),
+    ("cliffs", cliffs),
+    ("double", double),
+    ("walls", walls),
+    ("river", river),
+    ("paths", paths),
+    ("coast", coast),
+    ("dungeon", dungeon),
+    ("cave", cave),
+    ("rooms", rooms),
+    ("sky", sky),
+    ("bridges", bridges),
+    ("slanted", slanted),
+    ("timings", timings),
+];
+
 fn main() {
     let mut args = std::env::args().skip(1);
     let out = PathBuf::from(args.next().unwrap_or_else(|| "out/tiles".into()));
@@ -120,19 +141,12 @@ fn main() {
         out,
     };
     let start = Instant::now();
-    grounds(&mut s);
-    meetings(&mut s);
-    cliffs(&mut s);
-    double(&mut s);
-    walls(&mut s);
-    river(&mut s);
-    coast(&mut s);
-    dungeon(&mut s);
-    cave(&mut s);
-    sky(&mut s);
-    bridges(&mut s);
-    slanted(&mut s);
-    timings(&mut s);
+    let only: Vec<String> = args.collect();
+    for (name, draw) in SHEETS {
+        if only.is_empty() || only.iter().any(|o| o == name) {
+            draw(&mut s);
+        }
+    }
     println!(
         "{} pieces, everything in {:?}",
         s.set.len(),
@@ -158,6 +172,13 @@ fn grounds(s: &mut Studio) {
         fill(&mut a, &octagon(x, y, 5, 5, 0), cell(form, 0, *m));
     }
     s.save("grounds", &a);
+}
+
+/// Much of the same ground, to see whether it shows a grid.
+fn meadows(s: &mut Studio) {
+    let mut a = blank("meadows", AreaKind::Surface, 60, 40, s.floor("grass", 0));
+    fill(&mut a, &octagon(36, 22, 18, 14, 5), s.floor("meadow", 0));
+    s.save("meadows", &a);
 }
 
 fn meetings(s: &mut Studio) {
@@ -463,6 +484,114 @@ fn cave(s: &mut Studio) {
         s.m("crystal"),
     );
     s.save("cave", &a);
+}
+
+/// Five rooms and corridors with little between them.
+fn rooms(s: &mut Studio) {
+    for (name, kind, walls) in [
+        (
+            "rooms",
+            AreaKind::Built,
+            [
+                "calm_tiles",
+                "fierce_tiles",
+                "castle",
+                "old_tiles",
+                "castle",
+            ],
+        ),
+        ("caves", AreaKind::Cave, ["cave_floor"; 5]),
+    ] {
+        let mut a = Area::new(name, kind, 46, 38);
+        let toes: [Vec<(i32, i32)>; 5] = [
+            octagon(5, 5, 10, 7, 0),
+            octagon(18, 4, 9, 9, 2),
+            octagon(30, 5, 10, 8, 1),
+            octagon(6, 21, 11, 9, 3),
+            vec![(21, 21), (39, 21), (39, 27), (31, 27), (31, 32), (21, 32)],
+        ];
+        for (toe, w) in toes.iter().zip(walls) {
+            room(&mut a, toe, s.m(w), s.m(w));
+        }
+        // A cross passage below the upper rooms, one tier deep like them.
+        room(
+            &mut a,
+            &octagon(9, 15, 26, 3, 0),
+            s.m(walls[2]),
+            s.m(walls[2]),
+        );
+        // Doors through the shared walls: floor from room to passage.
+        for (x, y0, y1, k) in [
+            (9, 11, 16, 0),
+            (22, 12, 16, 1),
+            (33, 12, 16, 2),
+            (11, 17, 22, 3),
+            (28, 17, 22, 4),
+        ] {
+            fill(&mut a, &octagon(x, y0, 2, y1 - y0, 0), s.floor(walls[k], 0));
+        }
+        // A pit in one room that must stay open.
+        fill(&mut a, &octagon(24, 24, 4, 5, 1), Cell::default());
+        s.save(name, &a);
+    }
+}
+
+fn paths(s: &mut Studio) {
+    let mut a = blank("paths", AreaKind::Surface, 60, 45, s.floor("grass", 0));
+    for (i, name) in ["dirt", "cobble", "planks"].into_iter().enumerate() {
+        let c = s.floor(name, 0);
+        let y = i as i32 * 15;
+        // Straight ways, one to three wide, with their ends.
+        fill(&mut a, &octagon(1, y + 1, 12, 1, 0), c);
+        fill(&mut a, &octagon(1, y + 4, 12, 2, 0), c);
+        fill(&mut a, &octagon(1, y + 8, 12, 3, 0), c);
+        fill(&mut a, &octagon(4, y + 1, 1, 12, 0), c);
+        fill(&mut a, &octagon(9, y + 2, 2, 11, 0), c);
+        // A ring with all eight directions, a cross in it and one way out.
+        let (x, y) = (16, y + 1);
+        fill(&mut a, &octagon(x, y, 13, 13, 4), c);
+        fill(&mut a, &octagon(x + 2, y + 2, 9, 9, 3), s.floor("grass", 0));
+        fill(&mut a, &octagon(x + 6, y + 2, 1, 9, 0), c);
+        fill(&mut a, &octagon(x + 2, y + 6, 15, 1, 0), c);
+        // Diagonals of three widths, crossing.
+        let mut slope = |x: i32, y: i32, long: i32, wide: i32, up: bool| {
+            let k = if up { -1 } else { 1 };
+            fill(
+                &mut a,
+                &[
+                    (x, y),
+                    (x + long, y + k * long),
+                    (x + long + wide, y + k * long),
+                    (x + wide, y),
+                ],
+                c,
+            );
+        };
+        slope(34, y, 12, 1, false);
+        slope(34, y + 12, 12, 2, true);
+        slope(44, y + 1, 11, 3, false);
+        // Steps of one tile: a way that winds.
+        for (px, py) in [
+            (50, 0),
+            (51, 0),
+            (52, 0),
+            (52, 1),
+            (52, 2),
+            (53, 2),
+            (54, 2),
+            (54, 3),
+            (54, 4),
+            (55, 4),
+            (56, 4),
+            (57, 4),
+            (57, 5),
+            (57, 6),
+            (57, 7),
+        ] {
+            fill(&mut a, &octagon(px, y + py, 1, 1, 0), c);
+        }
+    }
+    s.save("paths", &a);
 }
 
 fn sky(s: &mut Studio) {

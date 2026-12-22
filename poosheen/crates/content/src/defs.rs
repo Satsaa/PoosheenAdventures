@@ -126,9 +126,40 @@ pub struct Material {
     /// How high, in tiles, its bank stands over liquid beside it. 0 for a beach that runs out into it.
     #[serde(default = "bank")]
     pub bank: f32,
+    /// What it has along its edge where another ground grows over it. Makes a path of a patch.
+    #[serde(default)]
+    pub verge: Option<Verge>,
+}
+impl Layer {
+    /// Single things that lie or grow about, rather than the surface itself.
+    pub fn loose(&self) -> bool {
+        match self.pattern {
+            Pattern::Tufts { .. } | Pattern::Boulders { .. } | Pattern::Flowers { .. } => true,
+            Pattern::Pebbles { .. } => self.cover < 1.0,
+            _ => false,
+        }
+    }
 }
 impl Kind for Material {
     const FOLDER: &'static str = "materials";
+}
+
+#[derive(Deserialize, Debug, Clone, Copy, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Verge {
+    pub build: Edging,
+    /// In tiles.
+    pub wide: f32,
+}
+
+#[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Edging {
+    /// Loose and dark, where few step.
+    Trodden,
+    /// Stones set on edge.
+    Kerb,
+    /// A beam laid along it.
+    Beam,
 }
 
 #[derive(Deserialize, Debug, Clone, Copy)]
@@ -217,6 +248,10 @@ pub enum Pattern {
         w: f32,
         h: f32,
     },
+    /// Blossoms on short stalks, which take the color of the ground.
+    Flowers {
+        size: f32,
+    },
     /// Single rocks. In a liquid they stand out of it, with foam around them.
     Boulders {
         size: f32,
@@ -300,6 +335,9 @@ pub struct Rails {
     /// Posts to a tile, and how much taller than the rail they are.
     #[serde(default)]
     pub posts: (u8, f32),
+    /// Share of the height the rail in front has. It stands between us and the deck, so it is kept low.
+    #[serde(default = "half")]
+    pub near: f32,
 }
 
 #[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
@@ -333,14 +371,20 @@ impl Support {
     }
 }
 
-/// A block or a post at each corner, standing on the bank.
+/// What is at the banks: a block or a post at each corner, a bed for the deck to lie in, or both.
 #[derive(Deserialize, Debug, Clone, Copy)]
 #[serde(deny_unknown_fields)]
 pub struct Ends {
     #[serde(default)]
     pub material: Option<Ref<Material>>,
+    /// 0 for no blocks.
+    #[serde(default)]
     pub size: f32,
+    #[serde(default)]
     pub height: f32,
+    /// Loose ground heaped where the deck comes to rest.
+    #[serde(default)]
+    pub bed: Option<Ref<Material>>,
     /// A sill across the whole width, joining the two.
     #[serde(default)]
     pub sill: bool,

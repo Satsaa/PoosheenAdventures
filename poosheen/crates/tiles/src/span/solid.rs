@@ -28,9 +28,20 @@ pub enum Shape {
         c: [f32; 2],
         z: [f32; 2],
     },
-    /// Lies along the span, its top at `z`.
-    Trunk { a: [f32; 2], c: f32, z: f32, r: f32 },
+    /// Lies along the span, its top at `z`. The sides on which it was cut are rounded by `cut` pixels, and
+    /// show their pale wood.
+    Trunk {
+        a: [f32; 2],
+        c: f32,
+        z: f32,
+        r: f32,
+        cut: [f32; 2],
+    },
 }
+
+/// Groups with a look of their own: what is one body, and what is heaped on the bank.
+pub const BODY: u32 = 1;
+pub const HEAP: u32 = 5;
 
 pub struct Solid {
     pub shape: Shape,
@@ -50,6 +61,8 @@ enum Side {
     Along,
     Across,
     Round(f32),
+    /// Sawn wood seen slantwise, by the distance from its middle: 0 to 1.
+    Sawn(f32),
 }
 
 #[derive(Clone, Copy)]
@@ -95,8 +108,7 @@ impl Shape {
                 };
                 Some((high, side))
             }
-            Self::Trunk { a, c, z, r } => {
-                let (al, ah) = within(a0, ka, a)?;
+            Self::Trunk { a, c, z, r, cut } => {
                 let mid = z - r;
                 // (c0 + z kc - c)^2 + (z - mid)^2 = r^2
                 let d = c0 - c;
@@ -109,11 +121,25 @@ impl Shape {
                 }
                 let root = under.sqrt();
                 let (low, high) = ((-qb - root) / (2.0 * qa), (-qb + root) / (2.0 * qa));
+                // Ends are bowed: 1 along the trunk's middle on screen, 0 at its sides.
+                let bow = (under / (4.0 * qa * r * r)).clamp(0.0, 1.0).sqrt();
+                let ends = [a[0] - cut[0] * (bow - 1.0), a[1] + cut[1] * (bow - 1.0)];
+                let (al, ah) = within(a0, ka, ends)?;
                 if ah < low || al > high {
                     return None;
                 }
                 if high > ah {
                     return Some((ah, Side::Along));
+                }
+                // The oval of the cut, half of which lies beyond the trunk's length.
+                let at = a0 + high * ka;
+                for (end, cut) in [(a[0] + cut[0], cut[0]), (a[1] - cut[1], cut[1])] {
+                    if cut > 0.0 {
+                        let far = (((at - end) / cut).powi(2) + 1.0 - bow * bow).sqrt();
+                        if far < 1.0 {
+                            return Some((high, Side::Sawn(far)));
+                        }
+                    }
                 }
                 Some((high, Side::Round(((d + high * kc) / r).clamp(-1.0, 1.0))))
             }
@@ -123,7 +149,7 @@ impl Shape {
     const fn reach(&self) -> ([f32; 2], [f32; 2], [f32; 2]) {
         match *self {
             Self::Block { a, c, z } => (a, c, z),
-            Self::Trunk { a, c, z, r } => (a, [c - r, c + r], [z - 2.0 * r, z]),
+            Self::Trunk { a, c, z, r, .. } => (a, [c - r, c + r], [z - 2.0 * r, z]),
         }
     }
 }
@@ -195,7 +221,7 @@ pub fn draw(
             for x in b[0].max(x0)..b[2].min(x0 + w) {
                 // A hair off the middle: along a diagonal the very middles of pixels lie on the lines of
                 // solids and textures, and rounding would decide which side they are on.
-                let (a, c) = place.ground(x as f32 + 0.5113, y as f32 + 0.5071);
+                let (a, c) = place.ground(x as f32 + 0.5137, y as f32 + 0.5059);
                 let Some((z, side)) = s.shape.hit(a, c, place) else {
                     continue;
                 };
@@ -274,6 +300,7 @@ fn shade(stock: &Stock, place: &Place, s: &Solid, hit: &Hit, edge: bool) -> art:
         Side::Top => FLAT,
         Side::Along => upright(toward(place.along), place.right),
         Side::Across => upright(toward(place.right), place.along),
+        Side::Sawn(_) => FLAT,
         Side::Round(c) => {
             let up = (1.0 - c * c).max(0.0).sqrt();
             Frame {
@@ -311,7 +338,12 @@ fn shade(stock: &Stock, place: &Place, s: &Solid, hit: &Hit, edge: bool) -> art:
     };
     if m.wall.is_some() {
         // Laid or grown stone: its own ground above, its own wall at the sides.
-        if top && s.group != 1 {
+        if top && s.group == HEAP {
+            ink = look(&m.ground, m, &spot(hit.a, hit.c), 3);
+            if hit.z < 1.5 {
+                ink.step -= 1.0;
+            }
+        } else if top && s.group != BODY {
             ink.step = MIDDLE + 1.0;
         } else if top {
             ink = look(&m.ground, m, &spot(hit.a, hit.c), 3);
@@ -394,6 +426,15 @@ fn shade(stock: &Stock, place: &Place, s: &Solid, hit: &Hit, edge: bool) -> art:
             id,
         );
         ink.step += if n > 0.68 { -1.0 } else { 0.0 };
+        if let Side::Sawn(far) = hit.side {
+            // The bark around it, then a ring or two.
+            ink.step = match far {
+                x if x > 0.8 => MIDDLE - 1.0,
+                x if x > 0.5 => MIDDLE + 3.0,
+                x if x > 0.25 => MIDDLE + 1.0,
+                _ => MIDDLE + 2.0,
+            };
+        }
         if hit.side == Side::Along && matches!(s.shape, Shape::Trunk { .. }) {
             // Sawn end with its rings.
             if let Shape::Trunk { c, z, r, .. } = s.shape {

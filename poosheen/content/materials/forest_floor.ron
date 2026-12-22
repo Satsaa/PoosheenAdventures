@@ -2,9 +2,11 @@
     name: "Forest floor", ramp: "undergrowth", tags: ["soft", "wooded"], covers: 55, ragged: 0.2,
     ground: (layers: [
         (pattern: Flat),
-        (pattern: Mottle(size: 0.9), cover: 0.4, shade: -1),
+        (pattern: Mottle(size: 0.9), ramp: "undergrowth_dusk", cover: 0.4),
         (pattern: Pebbles(size: 0.22), ramp: "leaf_litter", cover: 0.2),
         (pattern: Tufts(size: 0.18, lean: 0), cover: 0.16, stirs: 1),
+        (pattern: Tufts(size: 0.42, lean: 0.12), cover: 0.06, stirs: 1),
+        (pattern: Boulders(size: 0.6), ramp: "rock", cover: 0.012),
     ]),
     wall: (layers: [
         (pattern: Crags(w: 0.5, h: 0.62), ramp: "rock", relief: 0.1),
