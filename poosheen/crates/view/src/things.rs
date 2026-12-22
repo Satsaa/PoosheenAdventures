@@ -3,6 +3,7 @@
 
 use crate::frame::{Fetch, Pose, Strip, StripId};
 use crate::scene::Body;
+use crate::shade::footing;
 use art::Baker;
 use content::{Content, Model, Ref, Stands, Thing};
 use core_::geom::Dir8;
@@ -32,6 +33,8 @@ struct Wardrobe {
 pub struct Things {
     content: Arc<Content>,
     px: i32,
+    /// How wide each model of the content is on the ground and how high, in tiles.
+    footings: Vec<(f32, f32)>,
     /// Models put together on the way. They are numbered after those of the content.
     made: Mutex<Wardrobe>,
 }
@@ -42,6 +45,7 @@ impl Things {
 
     pub fn new(content: Arc<Content>, px: i32) -> Self {
         Self {
+            footings: content.models.iter().map(|m| footing(m.2)).collect(),
             content,
             px,
             made: Mutex::default(),
@@ -155,6 +159,12 @@ impl Things {
             swap: 0,
             light: thing.light,
             light_at: Point::new(0, 0),
+            casts: {
+                let (r, high) = self.footings[usize::from(model.index)];
+                let low = !(thing.solid || thing.actor.is_some());
+                let none = low || thing.light.is_some() || thing.stands == Stands::Wall;
+                (!none).then_some((r * px as f32, high * px as f32))
+            },
         })
     }
 

@@ -34,7 +34,9 @@ header { position: fixed; top: env(safe-area-inset-top); left: env(safe-area-ins
 @keyframes beat { 50% { opacity: .25; } }
 
 #sheet { position: fixed; left: 50%; bottom: 0; translate: -50% 0; width: min(420px, 100vw); max-height: 75dvh; display: flex; flex-direction: column; padding: 0 8px calc(6px + env(safe-area-inset-bottom)); background: var(--back); border-radius: 14px 14px 0 0; }
-#more { height: 22px; display: grid; place-items: center; touch-action: none; }
+#more { position: relative; flex: none; height: 24px; display: grid; place-items: center; touch-action: none; }
+/* A thumb needs more than what is seen. */
+#more::before { content: ""; position: absolute; inset: -16px 0 0; }
 #more i { width: 40px; height: 4px; border-radius: 2px; background: #ffffff50; }
 #rest { display: none; overflow-y: auto; overscroll-behavior: contain; }
 #sheet.open #rest { display: block; }
@@ -45,11 +47,11 @@ header { position: fixed; top: env(safe-area-inset-top); left: env(safe-area-ins
 .text { font-weight: 600; font-variant-numeric: tabular-nums; }
 #density { margin-left: auto; }
 #events { flex-wrap: wrap; }
-#events button { height: 34px; padding: 0 10px; }
-#seed { flex: 1; min-width: 0; height: 34px; padding: 0 10px; background: #ffffff10; }
+#events button { height: 40px; padding: 0 10px; }
+#seed { flex: 1; min-width: 0; height: 40px; padding: 0 10px; background: #ffffff10; }
 #seed:invalid { color: #ff8070; }
 #areas { list-style: none; margin: 0; padding: 4px 0; border-top: 1px solid var(--line); }
-#areas button { width: 100%; padding: 9px 10px; text-align: left; }
+#areas button { width: 100%; min-height: 40px; padding: 9px 10px; text-align: left; }
 #areas [aria-current] { color: var(--on); }
 #numbers { margin: 0; padding: 6px 10px; color: var(--quiet); font-size: 12px; font-variant-numeric: tabular-nums; }
 #failed { position: fixed; inset: 0; margin: 0; padding: 20vh 10vw; background: #000; white-space: pre-wrap; }
