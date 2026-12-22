@@ -1,0 +1,9 @@
+(
+    name: "Far switch",
+    about: "Something done in one place opens a way in another.",
+    tags: ["hurdle", "puzzle"],
+    find: [Way(way: "gate", from: "a", to: "b", open: true)],
+    weight: 2,
+    minds: [(Hurdles, -3)],
+    then: [Lock(way: "gate", by: Signal)],
+)

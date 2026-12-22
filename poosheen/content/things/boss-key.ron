@@ -2,5 +2,5 @@
     name: "Boss key",
     tags: ["boss-key"],
     models: [("boss-key", 1)],
-    item: (spent: true),
+    item: (uses: Once),
 )

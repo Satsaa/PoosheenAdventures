@@ -1,0 +1,6 @@
+(
+    name: "Iron bars",
+    tags: ["metal"],
+    solid: true,
+    mechanism: (does: [Opens]),
+)

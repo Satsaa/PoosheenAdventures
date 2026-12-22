@@ -1,0 +1,1 @@
+(name: "Grapple", about: "Pulls you in a straight line to what the hook bites into.", moves: ["hook"], aim: 7)

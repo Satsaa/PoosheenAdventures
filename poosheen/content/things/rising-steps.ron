@@ -1,0 +1,7 @@
+(
+    name: "Rising steps",
+    about: "Stones that come up out of the depth, and sink again.",
+    tags: ["stone"],
+    stands: Across,
+    mechanism: (does: [Spans]),
+)

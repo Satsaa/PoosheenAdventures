@@ -1,0 +1,8 @@
+(
+    name: "Stretch",
+    about: "There is something in between.",
+    tags: ["grows"],
+    find: [Way(way: "way", from: "a", to: "b")],
+    weight: 1.5,
+    then: [Split(way: "way", place: "between", words: ["room"])],
+)

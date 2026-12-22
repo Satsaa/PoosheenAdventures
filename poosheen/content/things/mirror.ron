@@ -1,0 +1,8 @@
+(
+    name: "Mirror",
+    about: "Turns a quarter at a push, and the light with it.",
+    tags: ["light"],
+    models: [("mirror", 1)],
+    solid: true,
+    mechanism: (on: [Touch], does: [Reflects], holds: Flips),
+)

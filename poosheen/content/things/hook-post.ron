@@ -1,0 +1,6 @@
+(
+    name: "Hook post",
+    tags: ["hookable", "wood"],
+    models: [("hook-post", 1)],
+    solid: true,
+)

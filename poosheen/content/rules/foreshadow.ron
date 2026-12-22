@@ -1,0 +1,9 @@
+(
+    name: "Foreshadow",
+    about: "The goal is seen long before it is reached.",
+    tags: ["view"],
+    find: [Goal("end"), Place("a", []), Apart("a", "end", 3)],
+    weight: 0.5,
+    minds: [(Near("a", "lookout"), -4), (Depth("a"), -2)],
+    then: [Show("a", "end"), Mark("a", ["lookout"])],
+)

@@ -1,0 +1,8 @@
+(
+    name: "Carved plaque",
+    about: "Shows bells in a row.",
+    tags: ["stone"],
+    stands: Wall,
+    solid: true,
+    mechanism: (does: [Tells]),
+)

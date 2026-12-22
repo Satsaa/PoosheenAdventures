@@ -1,0 +1,9 @@
+(
+    name: "Night gate",
+    about: "Opens only in the dark of night.",
+    tags: ["hurdle", "outside"],
+    find: [Way(way: "gate", from: "a", to: "b", open: true)],
+    weight: 0.3,
+    minds: [(Hurdles, -3)],
+    then: [Lock(way: "gate", by: Hour(Night))],
+)

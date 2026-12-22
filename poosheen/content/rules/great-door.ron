@@ -1,0 +1,8 @@
+(
+    name: "Great door",
+    about: "The last way of all has a lock of its own.",
+    tags: ["hurdle", "dungeon"],
+    find: [Goal("end"), Way(way: "door", from: "hall", to: "end", open: true)],
+    weight: 1.5,
+    then: [Lock(way: "door", by: Key("boss-key"))],
+)

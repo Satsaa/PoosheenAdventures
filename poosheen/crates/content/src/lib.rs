@@ -288,6 +288,7 @@ kinds! {
     things: Thing,
     particles: Particle,
     moods: Mood,
+    rules: Rule,
 }
 
 impl Content {
@@ -299,6 +300,21 @@ impl Content {
         let files: Vec<_> = FILES
             .iter()
             .map(|(p, t)| ((*p).to_owned(), (*t).to_owned()))
+            .collect();
+        Self::from_files(&files)
+    }
+
+    /// The built-in content with some files added or replaced, as (`things/gong.ron`, text): for trying an
+    /// entry out without putting it in the folder.
+    ///
+    /// # Errors
+    /// Every problem found, each with its file.
+    pub fn embedded_with(extra: &[(&str, &str)]) -> Result<Self, Vec<String>> {
+        let mut files: BTreeMap<&str, &str> = FILES.iter().copied().collect();
+        files.extend(extra.iter().copied());
+        let files: Vec<_> = files
+            .into_iter()
+            .map(|(p, t)| (p.to_owned(), t.to_owned()))
             .collect();
         Self::from_files(&files)
     }

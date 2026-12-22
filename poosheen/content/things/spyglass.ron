@@ -1,0 +1,5 @@
+(
+    name: "Honest glass",
+    models: [("spyglass", 1)],
+    item: (grants: ["reveal"], worn: "hand"),
+)

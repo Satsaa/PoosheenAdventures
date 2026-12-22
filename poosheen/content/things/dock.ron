@@ -1,0 +1,6 @@
+(
+    name: "Dock",
+    tags: ["dock"],
+    stands: Across,
+    span: "dock",
+)

@@ -1,9 +1,9 @@
 (
     name: "Pot",
     about: "Can be lifted, thrown, or set down where weight is wanted.",
-    tags: ["container", "liftable"],
+    tags: ["container", "liftable", "clay"],
     models: [("pot", 1)],
     solid: true,
     holds: true,
-    mechanism: (does: [Carried]),
+    mechanism: (does: [Carried("lift")], heavy: 2),
 )

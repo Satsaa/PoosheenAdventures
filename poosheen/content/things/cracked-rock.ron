@@ -1,0 +1,7 @@
+(
+    name: "Cracked rock",
+    tags: ["stone"],
+    models: [("rock", 1)],
+    solid: true,
+    gate: (needs: Can("break")),
+)

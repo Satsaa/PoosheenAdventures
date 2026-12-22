@@ -1,0 +1,6 @@
+(
+    name: "Great maple leaf",
+    tags: ["plant"],
+    models: [("maple-leaf", 1)],
+    item: (grants: ["glide"], worn: "hand"),
+)

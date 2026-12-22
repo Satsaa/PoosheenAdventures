@@ -153,6 +153,8 @@ pub struct Renderer {
     /// When the last frame began, and the time this one may really spend.
     began: Option<Instant>,
     spend: Option<Duration>,
+    /// Pictures of what is in view are still missing, so others have to wait.
+    pressed: bool,
 }
 
 struct Groups {
@@ -449,9 +451,15 @@ impl Renderer {
             targets: None,
             groups: None,
             timer,
-            patience: Some(Duration::from_millis(4)),
+            // A page makes its pictures between two frames, a window on other threads.
+            patience: Some(Duration::from_millis(if cfg!(target_arch = "wasm32") {
+                10
+            } else {
+                4
+            })),
             began: None,
             spend: None,
+            pressed: false,
             device,
             queue,
         }
@@ -624,6 +632,7 @@ impl Renderer {
         let from = |v: i32| (v - more).div_euclid(side);
         let to = |v: i32, n: u32| (v + n as i32 + more).div_euclid(side);
         let mut seen = Vec::new();
+        let mut pressed = false;
         for y in from(frame.corner.y)..=to(frame.corner.y, size.1) {
             for x in from(frame.corner.x)..=to(frame.corner.x, size.0) {
                 let key = (supply.land(), Point::new(x, y));
@@ -641,13 +650,28 @@ impl Renderer {
                 });
                 chunk.used_at = self.now;
                 let mut waiting = 0;
+                let edge = supply.px();
+                let inside = |p: &crate::Piece| {
+                    let (x, y) = (p.at.x - frame.corner.x, p.at.y - frame.corner.y);
+                    x > -edge && y > -edge && x < size.0 as i32 + edge && y < size.1 as i32 + edge
+                };
                 // Asking for each also keeps its page from being dropped while it is in view.
                 let mut spots = Vec::with_capacity(chunk.pieces.len());
                 let mut last: Option<(crate::StripId, Option<Place>)> = None;
                 for p in &chunk.pieces {
                     let place = match last {
                         Some((id, place)) if id == p.strip => place,
-                        _ => self.get(supply, p.strip, started, &mut waiting),
+                        _ if self.pressed && self.patience.is_some() && !inside(p) => {
+                            let known = self.atlas.find((supply.realm(), p.strip), self.now);
+                            waiting += usize::from(known.is_none());
+                            known
+                        }
+                        _ => {
+                            let before = waiting;
+                            let place = self.get(supply, p.strip, started, &mut waiting);
+                            pressed |= waiting > before && inside(p);
+                            place
+                        }
                     };
                     last = Some((p.strip, place));
                     spots.push(place);
@@ -692,6 +716,7 @@ impl Renderer {
                 seen.push(key);
             }
         }
+        self.pressed = pressed;
         // Buffers are small, but a long walk leaves many behind.
         if self.chunks.len() > seen.len() + 256 {
             let old = self.now.saturating_sub(600);

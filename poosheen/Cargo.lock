@@ -1346,6 +1346,7 @@ dependencies = [
 name = "pa_graph"
 version = "0.1.0"
 dependencies = [
+ "libm",
  "pa_content",
  "pa_core",
 ]
