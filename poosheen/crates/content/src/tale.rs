@@ -142,6 +142,7 @@ pub struct Event {
     /// comes when another calls it.
     pub chance: f32,
     /// Hour of the day it begins, from and to. Up to 48, for the small hours of the next day.
+    /// One that only comes when another calls it waits for them.
     pub starts: (f32, f32),
     /// Hours.
     pub lasts: (f32, f32),
