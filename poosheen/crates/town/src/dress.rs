@@ -2,7 +2,7 @@
 //! that one could not walk around it.
 
 use crate::lots::suits;
-use crate::work::{ALIEN, BUILT, DOOR, PATH, SQUARE, STREET, THING, VEIL, WAY, Work};
+use crate::work::{ALIEN, BUILT, DOOR, PATH, SQUARE, STREET, THING, USED, VEIL, WAY, Work};
 use content::settle::{Dressing, Spot};
 use content::{Ref, Stands, Tag, Thing};
 use core_::{Dir8, Form, Placed, Point, Rng};
@@ -83,9 +83,10 @@ impl Work<'_> {
     }
 
     pub fn dress(&mut self, gates: &[Point]) {
-        const ORDER: [Spot; 10] = [
+        const ORDER: [Spot; 11] = [
             Spot::Gate,
             Spot::Fork,
+            Spot::Corner,
             Spot::Square,
             Spot::Front,
             Spot::Side,
@@ -105,6 +106,7 @@ impl Work<'_> {
                 match spot {
                     Spot::Front | Spot::Side | Spot::Back => self.at_houses(&mut r, d),
                     Spot::Square => self.about(&mut r, d),
+                    Spot::Corner => self.corners(&mut r, d),
                     Spot::Gate => {
                         for g in gates {
                             self.at_gate(&mut r, d, *g);
@@ -175,6 +177,46 @@ impl Work<'_> {
         // Two tiles to walk by on every side.
         if x - x0 >= 2 && y - y0 >= 2 && x1 - x - w >= 2 && y1 - y - h >= 1 {
             self.put(r, thing, x, y, WAY | DOOR);
+        }
+    }
+
+    /// The corners of the square, all alike, as far as no way comes in there.
+    fn corners(&mut self, r: &mut Rng, d: &Dressing) {
+        let Some([x0, y0, x1, y1]) = self.square else {
+            return;
+        };
+        let much = share(d, self.site.wealth, self.site.care, &self.words);
+        if !r.chance(f64::from(much)) {
+            return;
+        }
+        let Some(thing) = Self::pick(d, r) else {
+            return;
+        };
+        let (w, h) = self.size(thing);
+        for (x, y, dx, dy) in [
+            (x0, y0, 1, 1),
+            (x1 - w, y0, -1, 1),
+            (x0, y1 - h, 1, -1),
+            (x1 - w, y1 - h, -1, -1),
+        ] {
+            // Further in where the corner is cut.
+            let whole = |k: &i32| {
+                let p = self.world(x + k * dx, y + k * dy);
+                self.square_cells.contains(&(p, 15))
+            };
+            let Some(k) = (0..4).find(whole) else {
+                continue;
+            };
+            let (x, y) = (x + k * dx, y + k * dy);
+            // Where a path ends, its last tile belongs to the square.
+            let came = self.has(x, y, USED)
+                || Dir8::CARDINAL.iter().any(|d| {
+                    let (dx, dy) = d.delta();
+                    self.has(x + dx, y + dy, STREET | PATH | DOOR)
+                });
+            if !came {
+                self.put(r, thing, x, y, SQUARE);
+            }
         }
     }
 

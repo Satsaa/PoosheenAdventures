@@ -366,6 +366,8 @@ pub enum Spot {
     Heart,
     /// About a square, with room to walk around.
     Square,
+    /// In all corners of a square, or in none.
+    Corner,
     /// Where ways part.
     Fork,
     /// At water in a settlement.
