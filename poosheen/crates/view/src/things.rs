@@ -217,7 +217,8 @@ impl Things {
             strip: self.dressed(&outfit, "idle", placed.facing),
             at: Point::new(w * px / 2, south),
             up: 0,
-            sort: 0,
+            // What is set into a wall shows before it, though both stand on the same line.
+            sort: i16::from(thing.stands == Stands::Wall),
             pose: if lies { Pose::Lies } else { Pose::Stands },
             swap: 0,
             light: thing.light,

@@ -55,7 +55,7 @@ fn sway(rng: &Rng, x: f32, y: f32) -> f32 {
     n + (m - n) * v
 }
 
-pub fn join(rng: &Rng, g: &Ground, settings: &Settings, sites: &[Site], goals: &[Goal]) -> Net {
+pub fn join(rng: &Rng, g: &mut Ground, settings: &Settings, sites: &[Site], goals: &[Goal]) -> Net {
     let mut nodes: Vec<Node> = sites
         .iter()
         .map(|s| Node {
@@ -160,6 +160,9 @@ pub fn join(rng: &Rng, g: &Ground, settings: &Settings, sites: &[Site], goals: &
         if long > 0.65 * now {
             continue;
         }
+        for (_, l) in &line.leaps {
+            g.ask(&l.strip);
+        }
         tread(g, &line, &base, &mut price);
         legs.push(Leg {
             ends: [i, j],
@@ -169,7 +172,10 @@ pub fn join(rng: &Rng, g: &Ground, settings: &Settings, sites: &[Site], goals: &
             travel: 0.0,
         });
         let (old, new) = (group[j], group[i]);
-        group.iter_mut().filter(|k| **k == old).for_each(|k| *k = new);
+        group
+            .iter_mut()
+            .filter(|k| **k == old)
+            .for_each(|k| *k = new);
     }
     for (k, i) in number.iter().enumerate() {
         let me = sites.len() + k;
@@ -260,8 +266,8 @@ fn travel(nodes: &[Node], legs: &mut [Leg]) {
             if d[j].0 == f32::MAX {
                 continue;
             }
-            let trips = libm::sqrt(nodes[i].draws * nodes[j].draws)
-                / (1.0 + f64::from(d[j].0) / 120.0);
+            let trips =
+                libm::sqrt(nodes[i].draws * nodes[j].draws) / (1.0 + f64::from(d[j].0) / 120.0);
             let mut at = j;
             while at != i {
                 let k = d[at].1;
@@ -374,7 +380,7 @@ pub fn refit(g: &Ground, leap: &Leap, wide: i32, longest: i32) -> Leap {
         if g.fits(p, wide) != Some(leap.levels.0) {
             break;
         }
-        if let Some(l) = g.leap(p, d, wide, leap.levels.0, longest) {
+        if let Some(l) = g.over(p, d, wide, leap.levels.0, longest) {
             return l;
         }
         p = p.step(d);

@@ -19,7 +19,7 @@ impl Work<'_> {
             t.cells
                 .iter()
                 .all(|c| matches!(c.form, Form::Liquid { .. }) && c.level == level)
-        })
+        }) && !self.has(x, y, THING | WAY)
     }
 
     pub fn build_docks(&mut self) {

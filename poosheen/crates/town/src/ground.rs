@@ -118,6 +118,8 @@ pub struct Ground<'a> {
     /// Bridges and stairs that are there.
     pub known: Vec<Strip>,
     known_at: Vec<(u32, u32)>,
+    /// What bridges and stairs asked for so far cover.
+    asked: Vec<Vec<Bit>>,
     /// By tile of the area, which country it belongs to. New bridges and stairs only join ground of one.
     country: Option<&'a [u32]>,
 }
@@ -136,6 +138,7 @@ impl<'a> Ground<'a> {
             free: vec![0; (w * h) as usize],
             known: Vec::new(),
             known_at: Vec::new(),
+            asked: Vec::new(),
             country: None,
         };
         for y in 0..h {
@@ -198,6 +201,33 @@ impl<'a> Ground<'a> {
         self.known_at.sort_unstable();
     }
 
+    /// Keeps others from being built onto one that is asked for now. The same one may be used again.
+    pub fn ask(&mut self, s: &Strip) {
+        let tiles = s.tiles();
+        if !self.asked.contains(&tiles) {
+            self.asked.push(tiles);
+        }
+    }
+
+    /// Whether one lies on another that is asked for, or so near that a wider way would make them touch.
+    fn crossed(&self, s: &Strip) -> bool {
+        const NEAR: i32 = 2;
+        let far = 2 * ROWS as i32;
+        let mut own: Option<Vec<Bit>> = None;
+        self.asked.iter().any(|a| {
+            let (x, y, _) = a[0];
+            if (x - s.from.x).abs().max((y - s.from.y).abs()) > far {
+                return false;
+            }
+            let own = own.get_or_insert_with(|| s.tiles());
+            own != a
+                && own.iter().any(|p| {
+                    a.iter()
+                        .any(|q| (p.0 - q.0).abs() <= NEAR && (p.1 - q.1).abs() <= NEAR)
+                })
+        })
+    }
+
     fn known_on(&self, i: usize) -> Option<u32> {
         let k = self.known_at.partition_point(|e| e.0 < i as u32);
         self.known_at
@@ -216,10 +246,7 @@ impl<'a> Ground<'a> {
     }
 
     pub const fn point(&self, i: usize) -> Point {
-        Point::new(
-            self.at.x + i as i32 % self.w,
-            self.at.y + i as i32 / self.w,
-        )
+        Point::new(self.at.x + i as i32 % self.w, self.at.y + i as i32 / self.w)
     }
 
     fn all(&self, p: Point, bits: &[Bit], level: i8) -> bool {
@@ -290,6 +317,12 @@ impl<'a> Ground<'a> {
     /// Straight over the wall or water right before a way at this corner, to where it can go on.
     /// Water at most `longest` tiles.
     pub fn leap(&self, p: Point, d: Dir8, wide: i32, level: i8, longest: i32) -> Option<Leap> {
+        self.over(p, d, wide, level, longest)
+            .filter(|l| !self.crossed(&l.strip))
+    }
+
+    /// The same, whatever else is asked for.
+    pub fn over(&self, p: Point, d: Dir8, wide: i32, level: i8, longest: i32) -> Option<Leap> {
         // Rows of floor before it: none, or one where the rest would not come out even.
         let mut start = 0;
         while start < ROWS && self.row(p, pen::row(wide, d, start), level, d) == Lies::Floor {
@@ -344,10 +377,7 @@ impl<'a> Ground<'a> {
             return None;
         }
         // The corner beyond, where the whole pen is over: steps along a diagonal count double.
-        let (each, back) = (
-            if d.diagonal() { 2 } else { 1 },
-            reach(wide, d.opposite()),
-        );
+        let (each, back) = (if d.diagonal() { 2 } else { 1 }, reach(wide, d.opposite()));
         let mut far = reach(wide, d) + end as i32 + back;
         if far % each != 0 {
             far += 1;
@@ -389,7 +419,10 @@ impl<'a> Ground<'a> {
             });
         }
         for more in 0..2 {
-            for (facing, a, s) in [(d, near + start, l), (d.opposite(), -(near + end + more), r)] {
+            for (facing, a, s) in [
+                (d, near + start, l),
+                (d.opposite(), -(near + end + more), r),
+            ] {
                 // Along `facing` it begins at `a`, and to the left of that it reaches `s`.
                 if (a + s) % 2 != 0 {
                     continue;
@@ -414,9 +447,7 @@ impl<'a> Ground<'a> {
         }
         let mut found: Option<Option<u32>> = None;
         for (x, y, _) in s.tiles() {
-            let on = self
-                .index(Point::new(x, y))
-                .and_then(|i| self.known_on(i));
+            let on = self.index(Point::new(x, y)).and_then(|i| self.known_on(i));
             match found {
                 None => found = Some(on),
                 Some(f) if f == on => {}
@@ -425,7 +456,14 @@ impl<'a> Ground<'a> {
         }
         let found = found.flatten();
         match found {
-            Some(k) if !self.known[k as usize].facing.apart(s.facing).is_multiple_of(4) => None,
+            Some(k)
+                if !self.known[k as usize]
+                    .facing
+                    .apart(s.facing)
+                    .is_multiple_of(4) =>
+            {
+                None
+            }
             f => Some(f),
         }
     }
@@ -443,6 +481,7 @@ impl<'a> Ground<'a> {
             free: vec![0; (w * h) as usize],
             known: Vec::new(),
             known_at: Vec::new(),
+            asked: self.asked.clone(),
             country: self.country,
         };
         for i in 0..out.free.len() {

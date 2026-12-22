@@ -4,7 +4,7 @@
     plinth: ("fieldstone", 0.24),
     roof: (forms: [(Gable, 1)], materials: [("snowy_roof", 2), ("shingles", 2), ("thatch", 1)], pitch: 0.8, overhang: 0.28),
     trim: [("crimson", 1), ("wood", 1), ("brick_blue", 1)],
-    windows: (size: (0.7, 0.55), head: Square, glass: "petal-yellow", bars: (2, 0), share: 1),
+    windows: (size: (0.7, 0.55), head: Square, glass: "petal-yellow", bars: (2, 0), share: 1, lit: (ramp: "gold", share: 0.5)),
     door: (ramp: "brick_green", knob: "iron", head: Square, size: (0.7, 1)),
     chimney: ("fieldstone", 1),
     awning: (cloths: [("crimson", 1), ("brick_blue", 1)], likely: 1, wide: 3),

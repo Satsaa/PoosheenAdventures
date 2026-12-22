@@ -6,8 +6,8 @@ use crate::pen::{self, toward};
 use crate::roads::{self, Net, Stretch};
 use crate::route::Line;
 use crate::sites::factor;
-use crate::work::{ALIEN, BUILT, DOOR, PLOT, SQUARE, Work};
 use crate::streets::Part;
+use crate::work::{ALIEN, BUILT, DOOR, PATH, PLOT, SQUARE, STREET, THING, Work};
 use crate::{Crossing, Goal, Site, Town, Towns, Way, dress, folk, par, put, streets};
 use content::settle::{Road, Spot};
 use content::{Content, Ref, Tag};
@@ -167,9 +167,9 @@ fn grow(
     let window = g.window(at, 2 * half, 2 * half);
     let r = Rng::new(site.seed);
     // About half of all towns do as the others in their region do.
-    let home = site.region.map_or(0, |o| {
-        land.area.regions[usize::from(o)].parent.unwrap_or(o)
-    });
+    let home = site
+        .region
+        .map_or(0, |o| land.area.regions[usize::from(o)].parent.unwrap_or(o));
     let family = if r.fork("kin").chance(0.45) {
         rng.fork("kin").nth(u64::from(home)).next_u64()
     } else {
@@ -209,10 +209,11 @@ fn grow(
         // Along the rim it is not known where roads run.
         let (x, y) = w.local(p);
         let rim = x.min(y).min(w.g.w - 1 - x).min(w.g.h - 1 - y) < 2 * pen::WIDEST as i32;
-        if rim || sites
-            .iter()
-            .enumerate()
-            .any(|(k, s)| k != me && far(s) <= mine)
+        if rim
+            || sites
+                .iter()
+                .enumerate()
+                .any(|(k, s)| k != me && far(s) <= mine)
         {
             w.marks[i] |= ALIEN;
             w.g.free[i] = 0;
@@ -249,9 +250,21 @@ fn grow(
     } else {
         folk::settle(&w.rng.fork("folk"), content, &w.houses)
     };
-    let square = w.square.map(|[x0, y0, x1, y1]| {
-        (w.world(x0, y0), (x1 - x0) as u8, (y1 - y0) as u8)
-    });
+    let square = w
+        .square
+        .map(|[x0, y0, x1, y1]| (w.world(x0, y0), (x1 - x0) as u8, (y1 - y0) as u8));
+    let mut meet: Vec<(i32, Point)> = Vec::new();
+    if let Some([x0, y0, x1, y1]) = w.square {
+        for y in y0..y1 {
+            for x in x0..x1 {
+                if w.has(x, y, SQUARE) && !w.has(x, y, STREET | PATH | DOOR | THING) {
+                    let (dx, dy) = (2 * x + 1 - x0 - x1, 2 * y + 1 - y0 - y1);
+                    meet.push((dx * dx + dy * dy, w.world(x, y)));
+                }
+            }
+        }
+        meet.sort_by_key(|m| (m.0, m.1.y, m.1.x));
+    }
     Grown {
         town: Town {
             site: site.clone(),
@@ -259,6 +272,7 @@ fn grow(
             folk,
             lots: w.lots,
             square,
+            meet: meet.into_iter().map(|m| m.1).collect(),
             gates,
             docks: w.docks,
             things: w.things,
@@ -328,9 +342,8 @@ fn finish(w: &Work) -> Finished {
     let reach = 5;
     let lived = |p: &Point| {
         let (x, y) = w.local(*p);
-        (y - reach..=y + reach).any(|y| {
-            (x - reach..=x + reach).any(|x| w.has(x, y, BUILT | SQUARE | PLOT))
-        })
+        (y - reach..=y + reach)
+            .any(|y| (x - reach..=x + reach).any(|x| w.has(x, y, BUILT | SQUARE | PLOT)))
     };
     let mut order: Vec<_> = w.streets.iter().collect();
     // The main ones lie on top.
@@ -416,7 +429,12 @@ fn beside(
     for t in &out.towns {
         for h in &t.houses {
             let b = &h.building;
-            mark(taken, Point::new(b.at.x - 1, b.at.y - 4), i32::from(b.w) + 2, i32::from(b.h) + 6);
+            mark(
+                taken,
+                Point::new(b.at.x - 1, b.at.y - 4),
+                i32::from(b.w) + 2,
+                i32::from(b.h) + 6,
+            );
         }
         for l in &t.lots {
             mark(taken, l.at, l.w.into(), l.h.into());
@@ -458,7 +476,8 @@ fn beside(
                     if free {
                         mark(taken, at, w, h);
                         let level = g.index(at).map_or(0, |i| g.level[i]);
-                        out.things.push(dress::placed(thing, at, level, r.next_u64()));
+                        out.things
+                            .push(dress::placed(thing, at, level, r.next_u64()));
                         break;
                     }
                 }

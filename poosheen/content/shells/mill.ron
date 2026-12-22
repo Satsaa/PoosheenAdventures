@@ -5,6 +5,6 @@
     storey: 1.5,
     roof: (forms: [(Hip, 1)], materials: [("shingles", 2), ("thatch", 1), ("red_tiles", 1)], pitch: 0.9, overhang: 0.2),
     trim: [("wood", 1), ("wood-dark", 1)],
-    windows: (size: (0.36, 0.42), head: Square, glass: "soot", bars: (1, 1), share: 0.4),
+    windows: (size: (0.36, 0.42), head: Square, glass: "soot", bars: (1, 1), share: 0.4, lit: (ramp: "gold", share: 0.4)),
     door: (ramp: "wood", knob: "iron", head: Square, size: (0.76, 1.05)),
 )

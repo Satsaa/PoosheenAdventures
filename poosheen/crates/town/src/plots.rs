@@ -44,10 +44,21 @@ impl Work<'_> {
 
     fn plant(&mut self, r: &mut Rng, plot: Ref<Plot>, house: Option<usize>) {
         let p = &self.content.plots[plot];
-        let size = |r: &mut Rng, (a, b): (u8, u8)| i32::from(a) + r.below(usize::from(b - a) + 1) as i32;
+        let size =
+            |r: &mut Rng, (a, b): (u8, u8)| i32::from(a) + r.below(usize::from(b - a) + 1) as i32;
         let sizes: Vec<(i32, i32)> = (0..3).map(|_| (size(r, p.wide), size(r, p.deep))).collect();
-        let like = |s: Sense| p.likes.iter().filter(|l| l.0 == s).map(|l| l.1).sum::<f32>();
-        let (middle, water, company) = (like(Sense::Middle), like(Sense::Water), like(Sense::Company));
+        let like = |s: Sense| {
+            p.likes
+                .iter()
+                .filter(|l| l.0 == s)
+                .map(|l| l.1)
+                .sum::<f32>()
+        };
+        let (middle, water, company) = (
+            like(Sense::Middle),
+            like(Sense::Water),
+            like(Sense::Company),
+        );
         let mut best: Vec<Place> = Vec::new();
         for (w, h) in sizes {
             let (xs, ys) = match house {
@@ -178,7 +189,8 @@ impl Work<'_> {
                 }
             }
             if border.is_some() {
-                self.soil.push((self.world(gate.0, gate.1), 15, ground.index));
+                self.soil
+                    .push((self.world(gate.0, gate.1), 15, ground.index));
             }
         }
         let mut used: Vec<(i32, i32)> = vec![gate];

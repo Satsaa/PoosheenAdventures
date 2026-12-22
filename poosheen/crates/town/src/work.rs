@@ -84,7 +84,8 @@ impl Sums {
     /// Share of a rectangle that is free.
     pub fn room(&self, r: [i32; 4]) -> f32 {
         let all = ((r[2] - r[0]) * (r[3] - r[1])) as f32;
-        let inside = (r[2].min(self.w) - r[0].max(0)).max(0) * (r[3].min(self.h) - r[1].max(0)).max(0);
+        let inside =
+            (r[2].min(self.w) - r[0].max(0)).max(0) * (r[3].min(self.h) - r[1].max(0)).max(0);
         (inside as f32 - self.of(&self.taken, r) as f32) / all
     }
 }

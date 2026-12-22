@@ -55,14 +55,7 @@ pub struct Laid {
     pub leaps: Vec<Leap>,
 }
 
-pub fn lay(
-    g: &Ground,
-    line: &Line,
-    wide: &[i32],
-    laid: i32,
-    longest: i32,
-    material: u16,
-) -> Laid {
+pub fn lay(g: &Ground, line: &Line, wide: &[i32], laid: i32, longest: i32, material: u16) -> Laid {
     let mut out = Laid {
         paint: Vec::new(),
         leaps: Vec::new(),
