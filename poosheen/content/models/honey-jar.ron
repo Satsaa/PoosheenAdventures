@@ -1,0 +1,46 @@
+// A jar of honey, with one bee, asleep.
+(
+    front: 0.6,
+    size: 1.1,
+    skins: [
+        (ramp: "petal-yellow", shine: 0.9, polish: 0.3, glow: 0.25),
+        (ramp: "flame", shine: 0.7, polish: 0.4, glow: 0.15),
+        (ramp: "cloth", grain: Some(Weave(0.05))),
+        (ramp: "crimson"),
+        (ramp: "soot"),
+        (ramp: "petal-white"),
+        (ramp: "petal-yellow"),
+        (ramp: "petal-blue", shine: 0.6, polish: 0.4),
+    ],
+    bones: [
+        (name: "item", at: (0, 0, 0)),
+        (name: "bee", parent: Some("item"), at: (0.02, 0.05, 0.55)),
+        (name: "z", parent: Some("item"), at: (0.14, 0.08, 0.62), swell: (-1, -1, -1)),
+    ],
+    parts: [
+        (bone: "item", skin: 1, shape: Drum(r: 0.23, half: 0.18, round: 0.08), at: (0, 0, 0.2)),
+        (bone: "item", skin: 0, shape: Drum(r: 0.235, half: 0.05, round: 0.03), at: (0, 0, 0.33)),
+        (bone: "item", skin: 2, shape: Drum(r: 0.21, half: 0.035, round: 0.02), at: (0, 0, 0.44)),
+        (bone: "item", skin: 3, shape: Ring(r: 0.2, tube: 0.025), at: (0, 0, 0.4)),
+        (bone: "item", skin: 5, shape: Box((0.1, 0.03, 0.075), 0.01), at: (0, 0.225, 0.2)),
+        (bone: "item", skin: 6, shape: Egg((0.045, 0.03, 0.035)), at: (0, 0.25, 0.2)),
+        (bone: "bee", skin: 6, shape: Egg((0.12, 0.09, 0.085)), at: (0, 0, 0)),
+        (bone: "bee", skin: 4, shape: Drum(r: 0.088, half: 0.02, round: 0), at: (-0.02, 0, 0), turn: (0, 90, 0)),
+        (bone: "bee", skin: 4, shape: Drum(r: 0.07, half: 0.018, round: 0), at: (-0.075, 0, 0), turn: (0, 90, 0)),
+        (bone: "bee", skin: 4, shape: Ball(0.06), at: (0.1, 0.02, -0.01)),
+        (bone: "bee", skin: 5, shape: Egg((0.055, 0.02, 0.075)), at: (-0.02, -0.05, 0.1), turn: (0, -30, 0)),
+        (bone: "z", skin: 5, shape: Box((0.045, 0.02, 0.013), 0), at: (0, 0, 0.04)),
+        (bone: "z", skin: 5, shape: Box((0.045, 0.02, 0.013), 0), at: (0, 0, -0.04)),
+        (bone: "z", skin: 5, shape: Limb(to: (0.07, 0, 0.07), from_r: 0.014, to_r: 0.014), at: (-0.035, 0, -0.035)),
+    ],
+    clips: {
+        "idle": (seconds: 2.4, frames: 12, tracks: [
+            (bone: "item", of: Move, waves: [(amount: (0, 0, 0.03))]),
+            (bone: "bee", of: Swell, waves: [(amount: (0.08, 0.08, 0.12))]),
+            (bone: "z", of: Move, keys: [(0, (0, 0, 0)), (0.0833333, (0.00833333, 0, 0.0208333)), (0.166667, (0.0166667, 0, 0.0416667)), (0.25, (0.025, 0, 0.0625)), (0.333333, (0.0333333, 0, 0.0833333)), (0.416667, (0.0416667, 0, 0.104167)), (0.5, (0.05, 0, 0.125)), (0.583333, (0.0583333, 0, 0.145833)), (0.666667, (0.0666667, 0, 0.166667)), (0.75, (0.075, 0, 0.1875)), (0.833333, (0.0833333, 0, 0.208333)), (0.916667, (0.0916667, 0, 0.229167))]),
+            (bone: "z", of: Swell, keys: [(0, (0, 0, 0)), (0.0833333, (0.258819, 0.258819, 0.258819)), (0.166667, (0.5, 0.5, 0.5)), (0.25, (0.707107, 0.707107, 0.707107)), (0.333333, (0.866025, 0.866025, 0.866025)), (0.416667, (0.965926, 0.965926, 0.965926)), (0.5, (1, 1, 1)), (0.583333, (0.965926, 0.965926, 0.965926)), (0.666667, (0.866025, 0.866025, 0.866025)), (0.75, (0.707107, 0.707107, 0.707107)), (0.833333, (0.5, 0.5, 0.5)), (0.916667, (0.258819, 0.258819, 0.258819))]),
+        ]),
+    },
+    grip: (at: (0, 0, 0.12), turn: (-8, -14, 0), floats: Some("item")),
+    views: 1,
+)

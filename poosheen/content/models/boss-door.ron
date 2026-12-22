@@ -13,6 +13,8 @@
         (name: "door", at: (0, 0, 0)),
         (name: "face", parent: Some("door"), at: (0, 0.1, 0.95)),
         (name: "eyes", parent: Some("face"), at: (0, 0.12, 0.02)),
+        // Something in the dark beyond that looks back.
+        (name: "beyond", at: (0, -0.12, 0.62), swell: (-1, -1, -1)),
     ],
     parts: [
         (skin: 5, shape: Box((1.0, 0.12, 0.86), 0.04), at: (0, -0.06, 0.86)),
@@ -22,6 +24,7 @@
         (bone: "door", skin: 1, shape: Box((0.05, 0.08, 0.77), 0.01), at: (0.72, 0, 0.77), mirror: true),
         (bone: "door", skin: 1, shape: Box((0.79, 0.08, 0.045), 0.01), at: (0, 0, 0.12)),
         (bone: "door", skin: 1, shape: Box((0.79, 0.08, 0.045), 0.01), at: (0, 0, 1.45)),
+        (bone: "beyond", skin: 3, shape: Egg((0.07, 0.03, 0.05)), at: (0.13, 0, 0), turn: (0, 20, 0), mirror: true),
         (bone: "face", skin: 1, shape: Egg((0.34, 0.1, 0.27)), at: (0, 0, 0)),
         (bone: "face", skin: 1, shape: Box((0.2, 0.08, 0.14), 0.05), at: (0, 0.0, -0.26), join: Soft(0.06)),
         (bone: "face", skin: 1, shape: Limb(to: (0.22, 0, 0.12), from_r: 0.09, to_r: 0.06), at: (0.26, 0, 0.14), mirror: true, join: Soft(0.03)),
@@ -43,7 +46,13 @@
             (bone: "door", of: Move, keys: [(0.2, (0, 0, 0)), (1, (0, 0, -1.7))]),
             (bone: "eyes", of: Swell, keys: [(0, (0.6, 0.6, 0.6)), (0.3, (-1, -1, -1))]),
         ]),
+        "opened": (seconds: 4, frames: 20, tracks: [
+            (bone: "door", of: Swell, keys: [(0, (-1, -1, -1))]),
+            (bone: "eyes", of: Swell, keys: [(0, (-1, -1, -1))]),
+            (bone: "beyond", of: Swell, keys: [(0.3, (0, 0, 0)), (0.35, (1, 1, 1)), (0.55, (1, 1, 1)), (0.6, (1, 1, 0.1)), (0.65, (1, 1, 1)), (0.85, (1, 1, 1)), (0.9, (0, 0, 0))]),
+            (bone: "beyond", of: Move, keys: [(0.4, (0, 0, 0)), (0.5, (0.12, 0, 0)), (0.7, (0.12, 0, 0)), (0.8, (-0.05, 0, 0))]),
+        ]),
     },
     views: 1,
-    states: {"set": (enters: Some("open"))},
+    states: {"set": (enters: Some("open"), stays: Some("opened"))},
 )

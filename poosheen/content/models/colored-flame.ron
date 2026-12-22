@@ -7,6 +7,8 @@
         (ramp: "soot"),
         (ramp: "cloud", bare: true),
         (ramp: "petal-yellow", glow: 1, bare: true),
+        (ramp: "slate"),
+        (ramp: "petal-yellow", glow: 1, bare: true),
         (ramp: "white", glow: 1, bare: true),
     ],
     bones: [
@@ -28,13 +30,15 @@
         (bone: "coal", skin: 1, shape: Ball(0.05), at: (0, 0, 0)),
         (bone: "coal", skin: 1, shape: Ball(0.04), at: (-0.1, -0.03, 0)),
         (bone: "coal", skin: 1, shape: Ball(0.04), at: (0.1, -0.04, 0)),
+        (skin: 2, shape: Box((0.18, 0.03, 0.18), 0.02), at: (0, 0.27, 0.2)),
+        (skin: 5, shape: Ball(0.05), at: (0, 0.29, 0.2)),
         (bone: "smoke", skin: 3, shape: Ball(0.04)),
         (bone: "smoke-b", skin: 3, shape: Ball(0.032)),
-        (bone: "fire", skin: 4, shape: Egg((0.115, 0.1, 0.12)), at: (0, 0, 0.08)),
-        (bone: "lick", skin: 4, shape: Limb(to: (0, 0, 0.2), from_r: 0.085, to_r: 0.012), join: Soft(0.05)),
-        (bone: "side", skin: 4, shape: Limb(to: (0.02, 0, 0.13), from_r: 0.05, to_r: 0.01), join: Soft(0.04)),
-        (bone: "fire", skin: 5, shape: Egg((0.06, 0.05, 0.085)), at: (0, 0.1, 0.06)),
-        (bone: "spark", skin: 5, shape: Ball(0.02)),
+        (bone: "fire", skin: 6, shape: Egg((0.115, 0.1, 0.12)), at: (0, 0, 0.08)),
+        (bone: "lick", skin: 6, shape: Limb(to: (0, 0, 0.2), from_r: 0.085, to_r: 0.012), join: Soft(0.05)),
+        (bone: "side", skin: 6, shape: Limb(to: (0.02, 0, 0.13), from_r: 0.05, to_r: 0.01), join: Soft(0.04)),
+        (bone: "fire", skin: 7, shape: Egg((0.06, 0.05, 0.085)), at: (0, 0.1, 0.06)),
+        (bone: "spark", skin: 7, shape: Ball(0.02)),
     ],
     clips: {
         "idle": (seconds: 2.4, frames: 8, tracks: [
@@ -64,7 +68,11 @@
             (bone: "smoke", of: Move, keys: [(0.4, (0, 0, 0)), (1, (0, 0, 0.3))]),
         ]),
     },
-    signs: Some((skins: [1, 4], row: (0, 0, 0))),
+    signs: Some((
+        skins: [1, 4, 6],
+        faces: [(skin: 4, at: (0, 0.31, 0.2), size: 0.15)],
+        blank: Some(5),
+    )),
     states: {
         "set": (enters: Some("kindle"), stays: Some("burn"), leaves: Some("snuff")),
     },

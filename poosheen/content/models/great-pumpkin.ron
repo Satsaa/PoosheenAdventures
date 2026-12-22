@@ -1,0 +1,41 @@
+// A great pumpkin. Somebody has been talking to it, and it has begun to listen.
+(
+    front: 0.45,
+    size: 1.15,
+    skins: [
+        (ramp: "flame", shine: 0.3, polish: 0.3),
+        (ramp: "moss"),
+        (ramp: "leaf"),
+        (ramp: "light", glow: 1, bare: true),
+    ],
+    bones: [
+        (name: "item", at: (0, 0, 0)),
+        (name: "leaf", parent: Some("item"), at: (0.1, 0.02, 0.6)),
+        (name: "curl", parent: Some("item"), at: (-0.05, 0.02, 0.62)),
+    ],
+    parts: [
+        (bone: "item", skin: 0, shape: Egg((0.3, 0.3, 0.26)), at: (0, 0, 0.3)),
+        (bone: "item", skin: 0, shape: Egg((0.21, 0.21, 0.27)), at: (1.33731e-17, -0.2184, 0.3)),
+        (bone: "item", skin: 0, shape: Egg((0.21, 0.21, 0.27)), at: (-0.167304, -0.140385, 0.3)),
+        (bone: "item", skin: 0, shape: Egg((0.21, 0.21, 0.27)), at: (0.167304, -0.140385, 0.3)),
+        (bone: "item", skin: 0, shape: Egg((0.21, 0.21, 0.27)), at: (-0.215082, 0.0379248, 0.3)),
+        (bone: "item", skin: 0, shape: Egg((0.21, 0.21, 0.27)), at: (0.215082, 0.0379248, 0.3)),
+        (bone: "item", skin: 0, shape: Egg((0.21, 0.21, 0.27)), at: (-0.140385, 0.167304, 0.3)),
+        (bone: "item", skin: 0, shape: Egg((0.21, 0.21, 0.27)), at: (0.140385, 0.167304, 0.3)),
+        (bone: "item", skin: 0, shape: Egg((0.21, 0.21, 0.27)), at: (1.33731e-17, 0.2184, 0.3)),
+        (bone: "item", skin: 1, shape: Limb(to: (0.05, 0, 0.14), from_r: 0.05, to_r: 0.035), at: (0, 0, 0.52)),
+        (bone: "leaf", skin: 2, shape: Egg((0.15, 0.03, 0.08)), at: (0.13, 0.02, 0.02), turn: (20, 15, 0)),
+        (bone: "curl", skin: 2, shape: Ring(r: 0.05, tube: 0.018), at: (-0.1, 0.04, 0.02), turn: (70, 0, 0)),
+        (bone: "curl", skin: 2, shape: Limb(to: (-0.06, 0.03, 0), from_r: 0.018, to_r: 0.018), at: (0, 0, 0)),
+    ],
+    clips: {
+        "idle": (seconds: 2.4, frames: 12, tracks: [
+            (bone: "item", of: Move, waves: [(amount: (0, 0, 0.03))]),
+            (bone: "item", of: Turn, keys: [(0.5, (0, 0, 0)), (0.57, (0, 5, 0)), (0.65, (0, -5, 0)), (0.73, (0, 0, 0))]),
+            (bone: "leaf", of: Turn, waves: [(amount: (0, 12, 0))]),
+            (bone: "curl", of: Swell, waves: [(amount: (0.2, 0, 0.2))]),
+        ]),
+    },
+    grip: (at: (0, 0, 0.2), turn: (-8, -14, 0), floats: Some("item")),
+    views: 1,
+)

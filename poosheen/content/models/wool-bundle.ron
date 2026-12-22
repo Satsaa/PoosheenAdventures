@@ -1,0 +1,38 @@
+// A bundle of wool. The sheep wants to know when it comes back.
+(
+    front: 0.5,
+    size: 1.1,
+    skins: [
+        (ramp: "snow"),
+        (ramp: "crimson"),
+        (ramp: "petal-white"),
+    ],
+    bones: [
+        (name: "item", at: (0, 0, 0)),
+        (name: "wool", parent: Some("item"), at: (0, 0, 0)),
+        (name: "bow", parent: Some("item"), at: (0, 0.2, 0.3)),
+    ],
+    parts: [
+        (bone: "wool", skin: 0, shape: Ball(0.15), at: (-0.17, 0, 0.18)),
+        (bone: "wool", skin: 0, shape: Ball(0.15), at: (0.17, 0, 0.18), join: Soft(0.012)),
+        (bone: "wool", skin: 0, shape: Ball(0.17), at: (0, 0.05, 0.17), join: Soft(0.012)),
+        (bone: "wool", skin: 0, shape: Ball(0.14), at: (-0.09, 0.02, 0.33), join: Soft(0.012)),
+        (bone: "wool", skin: 0, shape: Ball(0.14), at: (0.1, 0, 0.33), join: Soft(0.012)),
+        (bone: "wool", skin: 0, shape: Ball(0.15), at: (0, -0.08, 0.3), join: Soft(0.012)),
+        (bone: "wool", skin: 0, shape: Ball(0.1), at: (0, 0.08, 0.3), join: Soft(0.012)),
+        (bone: "wool", skin: 1, shape: Egg((0.33, 0.265, 0.032)), at: (0, 0, 0.24)),
+        (bone: "wool", skin: 1, shape: Egg((0.034, 0.265, 0.245)), at: (0, 0, 0.25)),
+        (bone: "bow", skin: 1, shape: Egg((0.08, 0.03, 0.05)), at: (0.08, 0.02, -0.03), turn: (0, -20, 0), mirror: true),
+        (bone: "bow", skin: 1, shape: Ball(0.035), at: (0, 0.04, -0.05)),
+    ],
+    clips: {
+        "idle": (seconds: 2.4, frames: 12, tracks: [
+            (bone: "item", of: Move, waves: [(amount: (0, 0, 0.03))]),
+            (bone: "wool", of: Swell, waves: [(amount: (0.05, 0.05, -0.05))]),
+            (bone: "bow", of: Turn, waves: [(amount: (0, 8, 0))]),
+            (bone: "bow", of: Move, waves: [(amount: (0, 0, 0.015))]),
+        ]),
+    },
+    grip: (at: (0, 0, 0.12), turn: (-8, -14, 0), floats: Some("item")),
+    views: 1,
+)
