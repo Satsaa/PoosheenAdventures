@@ -120,11 +120,7 @@ impl Looks {
             thing.at.x * self.px + body.at.x,
             thing.at.y * self.px + body.at.y,
         );
-        let up = if on_floor {
-            self.deck(area, foot)
-        } else {
-            0
-        };
+        let up = if on_floor { self.deck(area, foot) } else { 0 };
         Some(Body { up, ..body })
     }
 

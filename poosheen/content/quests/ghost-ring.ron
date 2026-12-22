@@ -18,7 +18,7 @@
     ends: [
         (
             choice: "Give {heir} the ring, and tell all of it.",
-            steps: [(act: Give(what: "ring", to: "heir"), says: ["He did not run off, then. All her life she said so, and none of us believed her. ...Thank you. I must go and sit down, and then I must tell everybody."])],
+            steps: [(act: Give(what: "ring", to: "heir"), says: ["Nobody ran off, then. All her life she said so, and none of us believed her. ...Thank you. I must go and sit down, and then I must tell everybody."])],
             says: ["She set a plate? ...Every night? Then I was not late. I was only slow."],
             pays: 1.2,
             leaves: ["ghost-told"],
@@ -26,7 +26,7 @@
         ),
         (
             choice: "Lay the ring where the ghost can wear it, and leave the living in peace.",
-            steps: [(act: Give(what: "ring", to: "ghost"), during: "moon", says: ["It fits. It would not have, once. I have lost weight."], log: "Bring {the ring} back while {moon} is up.")],
+            steps: [(act: Give(what: "ring", to: "ghost"), during: "moon", says: ["It fits. It would not have, once. I have lost weight."], log: "Bring {the ring} back while {moon} {moon.are} up.")],
             says: ["Let them think I ran. It is a better story, and she always liked a scoundrel. Take this. It rattles, and I need my sleep."],
             pays: 1.5,
         ),

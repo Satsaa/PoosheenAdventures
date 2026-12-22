@@ -964,7 +964,10 @@ impl Renderer {
         );
         let l = &frame.light;
         // Pixels per tile of it, or none.
-        let gloom = frame.supply.gloom().map_or(0.0, |_| frame.supply.px() as f32);
+        let gloom = frame
+            .supply
+            .gloom()
+            .map_or(0.0, |_| frame.supply.px() as f32);
         let and = |c: [f32; 3], w: f32| [c[0], c[1], c[2], w];
         self.queue.write_buffer(
             &self.light_data,

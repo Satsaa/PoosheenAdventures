@@ -1,0 +1,28 @@
+(
+    name: "Too quiet",
+    about: "Somebody went away to have peace, and got it. All of it.",
+    weight: 2.4,
+    find: [
+        Person("alone", (any: ["hermit", "traveller", "bober", "tutel"], likes: [("hermit", 4)])),
+        Person("talker", (any: ["gossip", "young", "music"], stranger: "alone")),
+        Thing("bell", (all: ["bell"])),
+    ],
+    asks: ["I came out here for the silence. It is very good silence. It is so good that last night I heard my own ears. I do not say that I am lonely! I say that something out here could make a NOISE."],
+    rumours: ["Somebody out there says good morning to the trees. By name."],
+    steps: [],
+    ends: [
+        (
+            choice: "Bring {a bell}, to hang where the wind can get at it.",
+            steps: [(act: Get("bell")), (act: Give(what: "bell", to: "alone"), says: ["Ding. ...Ding. Oh, that is company. It says one thing, and it is right."])],
+            says: ["When the wind comes round to the west it nearly plays a tune. I have started humming the rest."],
+            pays: 1.1,
+            later: ["You can hear a bell from out there, when the wind is right. We always answer with a spoon on a pot."],
+        ),
+        (
+            choice: "Send {talker} over, who has never been listened to for a whole sentence.",
+            steps: [(act: Talk("talker"), says: ["Somebody who wants to hear me TALK? For how long? Have they any idea? Let me get my coat. I shall begin on the way."], log: "Ask {talker} in {talker.town} to pay a visit.")],
+            says: ["{talker} came, and spoke for six hours. I know everything about everybody. It was awful. {talker.they} {talker.are} coming again on Friday, and I have baked."],
+            later: ["{talker} has somebody to visit now, out there. The town is so peaceful on Fridays."],
+        ),
+    ],
+)

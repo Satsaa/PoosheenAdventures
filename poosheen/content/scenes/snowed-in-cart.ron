@@ -1,5 +1,5 @@
 (
-    name: "Snowed in",
+    name: "Snowed-in place",
     about: "They unloaded what they could and went on by foot.",
     often: 0.07,
     only: ["cold"],

@@ -1,0 +1,28 @@
+(
+    name: "The bench question",
+    about: "There is one good bench. There is one old person, and there is one duck.",
+    weight: 1.8,
+    find: [
+        Person("sitter", (any: ["elder", "old"])),
+        Place("bench", (any: ["water", "square"], near: "sitter")),
+        Person("maker", (any: ["crafts"], stranger: "sitter", never: ["bober"])),
+        Thing("bribe", (any: ["harvest", "savoury", "sweet"])),
+    ],
+    asks: ["I have sat on that bench at {bench} for thirty years. Now a duck sits on it. I sit down, it sits down. I say 'Shoo', and it says the same. I am not a small person, and I have been stared off my own bench. By a DUCK. Settle it. I do not want to know how."],
+    steps: [(act: Go("bench"), hours: (8, 18), says: ["The duck sits on the left. It has left exactly enough room on the right, and looks at that room, and at you, and sighs."], log: "Take a look at the matter at {bench}, by day.")],
+    ends: [
+        (
+            choice: "Bring {sitter} {a bribe}, to share with the duck.",
+            steps: [(act: Get("bribe")), (act: Give(what: "bribe", to: "sitter"), says: ["SHARE? With the enemy? ...Half and half? It would have to be cut quite exactly."])],
+            says: ["It takes the left half. It always wanted the left half. We do not talk. It is the best company I have had in years."],
+            pays: 1.1,
+            later: ["{sitter} and a duck have lunch at {bench} every day. If you are late, they both look at you."],
+        ),
+        (
+            choice: "Ask {maker} for a second bench.",
+            steps: [(act: Talk("maker"), says: ["A bench for a duck. Shall it have a back? ...No, I ask because ducks lean."])],
+            says: ["There are two benches now. The duck sits on mine. I sit on the duck's. It is a matter of principle, and I believe that I am winning."],
+            later: ["We have a second bench now! It has a small brass plate on it. It says 'Quack'."],
+        ),
+    ],
+)

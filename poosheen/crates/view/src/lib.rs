@@ -36,5 +36,5 @@ pub use render::{MAX_LAMPS, Renderer, Stats, features, limits};
 pub use scene::{Art, Body, Clip, Scene, Studio, Who};
 pub use shade::Shades;
 pub use things::{Outfit, Things};
-pub use worlds::Worlds;
 pub use viewer::{Settings, Switch, Took, Viewer, ZOOMS, Zoom};
+pub use worlds::Worlds;

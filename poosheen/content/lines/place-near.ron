@@ -11,4 +11,5 @@
         "I had a dream about {spot}. In it there was a door. There is no door. I have been to look, more than once.",
         "The wind comes from {spot} today. One can smell it. Do not ask me of what.",
     ],
+    plain: ["{spot} lies {spot.way}."],
 )

@@ -19,15 +19,13 @@ const ASKING: f64 = 1.5;
 /// How many people make a world big enough for half of that.
 const FEW: f64 = 60.0;
 
-/// Chance that a sort comes up once more, each time. The same story told twice is dull, however big the world,
-/// so more quests come from more files rather than from more tiles.
-const AGAIN: f64 = 0.18;
-
 #[derive(Clone, Debug)]
 pub struct Quest {
     pub shape: Ref<content::tale::Quest>,
     /// The person who asks.
     pub giver: PersonId,
+    /// How they ask for it.
+    pub ask: Text,
     /// Only asked for while this goes on.
     pub during: Option<Ref<Event>>,
     /// Names for the texts. The first is that of the quest, the others are those of means.
@@ -106,6 +104,14 @@ struct Draft {
 /// know nothing but trades.
 const DEEPEST: u32 = 6;
 
+/// Words that nobody has said yet. Where all were said, the deed goes without.
+fn fresh(says: &[Text], said: &mut Vec<Text>, r: &mut Rng) -> Option<Text> {
+    let left: Vec<&Text> = says.iter().filter(|x| !said.contains(x)).collect();
+    let x = (*r.pick(&left)?).clone();
+    said.push(x.clone());
+    Some(x)
+}
+
 impl Tale<'_> {
     pub(crate) fn ask_around(&mut self) {
         let root = Rng::new(self.facts.seed).fork("quests");
@@ -116,12 +122,12 @@ impl Tale<'_> {
         let people = self.people.len() as f64;
         let many = ASKING * people / (people + FEW);
         let mut told: Vec<(u64, Ref<content::tale::Quest>)> = Vec::new();
+        // The same story told twice is dull, however big the world, so a world has each once at most, and
+        // more quests come from more files rather than from more tiles.
         for (q, name, x) in self.content.quests.iter() {
             let mut r = root.fork("many").fork(name);
-            let mut chance = 1.0 - libm::exp(-many * f64::from(x.weight));
-            while r.chance(chance) {
+            if r.chance(1.0 - libm::exp(-many * f64::from(x.weight))) {
                 told.push((r.next_u64(), q));
-                chance *= AGAIN;
             }
         }
         // In any order, for those that come first have the free choice of people.
@@ -196,6 +202,7 @@ impl Tale<'_> {
         let mut quest = Quest {
             shape,
             giver,
+            ask: rng.fork("ask").pick(&s.asks)?.clone(),
             during,
             frames: Vec::new(),
             held,
@@ -338,7 +345,7 @@ impl Tale<'_> {
                 hours: s.hours,
                 within: s.within,
                 needs: s.needs.clone(),
-                says: r.pick(&s.says).cloned(),
+                says: fresh(&s.says, &mut d.used.said, &mut r),
                 log: s.log.clone(),
             });
         }

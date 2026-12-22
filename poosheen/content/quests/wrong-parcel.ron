@@ -1,0 +1,19 @@
+(
+    name: "The right people",
+    about: "A letter and a parcel, handed over in the wrong order a long time ago.",
+    weight: 1.8,
+    find: [
+        Person("carrier", (any: ["traveller", "post", "tutel", "sailor"], likes: [("traveller", 3)])),
+        Person("first", (any: ["grown", "old"], stranger: "carrier")),
+        Person("second", (any: ["grown", "old"], elsewhere: "first")),
+        Thing("letter", (all: ["letter"])),
+        Thing("parcel", (any: ["keepsake"])),
+    ],
+    asks: ["I had one letter and one parcel, for two people, and it was raining. You see where this is going. So did not I. {first} has got the parcel that was for {second}. I still have the letter that was for {first}. It has been two years. I walk round both towns in a wide circle."],
+    steps: [
+        (act: Buy("letter", "carrier", 0), says: ["Here. Say that it was the weather. It was, in a way."], log: "Take the letter from {carrier}."),
+        (act: Give(what: "letter", to: "first", gets: "parcel"), says: ["For me? 'I am sending nothing this year, so do not wonder.' ...But I did get something! I have said good night to it for two years. ...Oh. Oh no. Whose is it?"], log: "Bring the letter to {first} in {first.town}."),
+        (act: Give(what: "parcel", to: "second"), says: ["From my aunt! She has asked me about it in every letter, and I thought that she was getting confused. I have been answering as one does to somebody confused."], log: "Bring {the parcel} to {second} in {second.town}."),
+    ],
+    ends: [(says: ["Both of them? And nobody shouted? Then I can use the road again! You have no idea how muddy a wide circle is."], pays: 1.2, later: ["{first} and {second} write to each other now, over a parcel. It is all somebody's fault, and nobody minds."])],
+)

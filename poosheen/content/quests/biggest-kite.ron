@@ -1,0 +1,22 @@
+(
+    name: "The biggest kite",
+    about: "A child, a great deal of cloth, and the worst weather of the year.",
+    weight: 1.5,
+    find: [
+        Person("child", (any: ["young"])),
+        Event("gale", (all: ["gale"])),
+        Place("hill", (any: ["view", "farmland", "high-place"], never: ["in-town"], under: "gale", near: "child")),
+        Thing("cloth", (all: ["cloth"])),
+        Thing("rope", (all: ["rope"])),
+    ],
+    asks: ["I have made a kite. It is as big as our house. It WAS our curtains. All it needs is {a cloth} for the tail, and {a rope}, for the string always breaks, and then somebody heavy for the other end. How heavy are you?"],
+    rumours: ["Somebody small has been going round asking people what they weigh."],
+    steps: [
+        (act: Get("cloth")),
+        (act: Get("rope")),
+        (act: Give(what: "cloth", to: "child"), says: ["That is the best tail in the world. It is longer than the cat's. I have measured the cat."]),
+        (act: Give(what: "rope", to: "child"), says: ["And I tie it to YOU. That is safest. Now we only need some weather."]),
+        (act: Go("hill"), during: "gale", says: ["It goes up like a door kicked open. For three whole breaths, so do you."], log: "Be at {hill}, {hill.way}, in {gale}, and hold on."),
+    ],
+    ends: [(says: ["We were HIGHER THAN THE BIRDS. One of the birds was cross. Next time I make one with seats."], pays: 1.1, later: ["Did you see that thing in the sky during the gale? It had our curtains on it."])],
+)

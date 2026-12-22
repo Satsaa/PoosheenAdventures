@@ -17,6 +17,7 @@ pub mod quests;
 pub mod real;
 mod say;
 pub mod sketch;
+mod voices;
 mod wet;
 
 pub use bind::{Bound, Claim, Frame};
@@ -35,6 +36,7 @@ use content::{Content, Mood, Ref, Role, Thing};
 use core_::Rng;
 use facts::{Asked, Harmless, Known, carries};
 use people::Moment;
+use std::collections::BTreeMap;
 
 pub struct Tale<'c> {
     pub content: &'c Content,
@@ -43,6 +45,9 @@ pub struct Tale<'c> {
     pub calendar: Calendar,
     pub people: Vec<Person>,
     pub quests: Vec<Quest>,
+    voices: voices::Voices<'c>,
+    /// Who lives where.
+    towns: BTreeMap<PlaceId, Vec<PersonId>>,
 }
 
 /// What goes on at a moment.
@@ -100,8 +105,12 @@ impl<'c> Tale<'c> {
             calendar,
             people,
             quests: Vec::new(),
+            voices: voices::Voices::default(),
+            towns: BTreeMap::new(),
         };
+        tale.towns = voices::towns(&tale);
         tale.ask_around();
+        tale.voices = tale.deal();
         tale
     }
 
