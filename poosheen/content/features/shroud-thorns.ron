@@ -6,7 +6,7 @@
     sketch: (
         lets: [("r", "(hx + hy) * 0.52")],
         skins: [("vine", (ramp: "needle", shine: 0.2)), ("thorn", (like: "horn")), ("bud", (ramp: "petal-red"))],
-        bones: [(name: "loop{i}", role: "coil", times: 3, at: (0, 0, "hz * (0.12 + 0.19 * (i - 1))"), turn: ("13 * (1 - (i % 2) * 2)", "11 * (i - 2)", "50 * i"))],
+        bones: [(name: "loop{i}", role: "coil", times: 3, at: (0, 0, "hz * (0.08 + 0.12 * (i - 1))"), turn: ("13 * (1 - (i % 2) * 2)", "11 * (i - 2)", "50 * i"))],
         parts: [
             (bone: "loop1", skin: "vine", shape: Ring(r: "r * 1.12", tube: 0.05)),
             (bone: "loop2", skin: "vine", shape: Ring(r: "r * 1.02", tube: 0.042)),

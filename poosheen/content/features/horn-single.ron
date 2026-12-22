@@ -1,6 +1,6 @@
 (
     slot: "horns",
-    fit: (weight: 0.6, suits: [("charger", 2.5), ("chitin", 3)], never: ["folk", "jelly", "airborne", "tentacled", "ghostly", "finned"]),
+    fit: (weight: 0.6, suits: [("charger", 2.5), ("chitin", 3)], never: ["mineral", "folk", "jelly", "airborne", "tentacled", "ghostly", "finned"]),
     names: ["Spear-nosed"],
     sketch: (
         dials: [("horns", (0.8, 1.6))],
