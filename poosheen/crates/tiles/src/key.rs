@@ -1,0 +1,218 @@
+//! Names of pieces. A key holds everything a piece's pixels depend on, and nothing else, so equal
+//! surroundings share a piece and a piece can be baked anywhere, at any time, in any order.
+
+use core_::{Dir8, Tri};
+
+/// Tiles after which ground repeats. Variants hide it.
+pub const GROUND_PERIOD: u8 = 4;
+/// Tiles after which a wall repeats along its length.
+pub const WALL_PERIOD: u8 = 8;
+pub const VARIANTS: u8 = 4;
+/// Tiles of dark a skirt or an underside reaches down.
+pub const REACH: i32 = 3;
+
+/// A set of a tile's triangles, a bit each.
+pub type Mask = u8;
+pub const WHOLE: Mask = 15;
+
+pub type Phase = (u8, u8);
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum Key {
+    Ground {
+        material: u16,
+        phase: Phase,
+        variant: u8,
+        mask: Mask,
+    },
+    Liquid {
+        material: u16,
+        depth: u8,
+        phase: Phase,
+        flow: Option<Dir8>,
+        /// Sides beyond which the liquid runs another way: strokes keep clear of them.
+        calm: u8,
+        mask: Mask,
+    },
+    Fall {
+        material: u16,
+        flow: Dir8,
+        phase: Phase,
+        mask: Mask,
+    },
+    Wall(Wall),
+    Skirt(Skirt),
+    Hang(Hang),
+    Band(Band),
+    Stair(Stair),
+    Span(SpanPart),
+}
+
+/// How a wall ends at its top or bottom.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum Rim {
+    /// At ground: a lip above, a dark foot below.
+    Ends,
+    /// Into the wall of the next tier.
+    Goes,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub struct Wall {
+    pub material: u16,
+    pub face: Dir8,
+    pub row: u8,
+    pub depth: u8,
+    /// Tiles of texture to a tier.
+    pub units: u8,
+    pub tier: u8,
+    pub phase: u8,
+    pub top: Rim,
+    pub foot: Rim,
+    /// Two bits for each of the eight edges of the tile's triangles, see [`Mitre`].
+    pub mitre: u16,
+    pub mask: Mask,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[repr(u16)]
+pub enum Mitre {
+    Outside = 1,
+    Inside = 2,
+}
+
+/// The outside of a room, going down into the dark.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub struct Skirt {
+    pub material: u16,
+    pub face: Dir8,
+    /// Tiles from the edge; tile diagonals for a face that looks diagonally.
+    pub row: u8,
+    pub phase: u8,
+    pub mask: Mask,
+}
+
+/// What hangs below a floating edge, for the left and the right half of a tile.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub struct Hang {
+    pub left: Option<Over>,
+    pub right: Option<Over>,
+    pub phase: u8,
+    pub mask: Mask,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub struct Over {
+    pub material: u16,
+    pub edge: Edge,
+    /// Tiles down from the tile that has the edge.
+    pub down: u8,
+    /// Liquid pours over it.
+    pub pours: bool,
+    /// Laid walls end level, natural ones ragged.
+    pub laid: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum Edge {
+    Side,
+    /// From the tile's north-west to its south-east corner.
+    Falling,
+    Rising,
+}
+
+/// A strip along one edge of a triangle, over the lower of the two surfaces that meet there.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub struct Band {
+    pub style: Style,
+    /// The triangle it lies on.
+    pub tri: Tri,
+    /// 0 its tile side, 1 the cut toward the next triangle, 2 the cut toward the one before.
+    pub edge: u8,
+    /// Angles at which it ends, in sixteenths of a turn from the edge.
+    pub ends: (u8, u8),
+    pub phase: Phase,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum Style {
+    /// A material growing over a lower one.
+    Grow(u16),
+    /// Land above liquid: growth, bank, foam.
+    Shore { land: u16, liquid: u16 },
+    /// Liquid against a wall.
+    Wash(u16),
+    /// Shallower liquid over deeper, by the depth of the shallower.
+    Shoal { liquid: u16, depth: u8 },
+    /// Ground hanging over the top of a wall or into the void.
+    Crest(u16),
+    /// Border of floating ground where its underside is not seen.
+    Border(u16),
+    /// Foot of a fall.
+    Froth(u16),
+    /// Where liquid tips over.
+    Brink(u16),
+    /// Sides of a fall.
+    Spray(u16),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub struct Stair {
+    pub span: u16,
+    /// Of the wall it climbs.
+    pub material: u16,
+    pub face: Dir8,
+    pub row: u8,
+    pub depth: u8,
+    /// Tiles (or tile diagonals) from its left and right side, at most 1.
+    pub left: u8,
+    pub right: u8,
+    /// Whether this is its lowest and highest part.
+    pub foot: bool,
+    pub top: bool,
+    pub phase: u8,
+    pub mask: Mask,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub struct SpanPart {
+    pub span: u16,
+    pub facing: Dir8,
+    pub long: u16,
+    pub wide: u8,
+    pub part: u16,
+    pub layer: Layer,
+}
+
+/// Drawn in this order over the whole view: all of one layer in every chunk before the next.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, PartialOrd, Ord)]
+#[repr(u8)]
+pub enum Layer {
+    /// Covers every triangle that is not void exactly once.
+    Ground,
+    /// Bands where surfaces meet. Hardly ever overlap; `order` says which wins.
+    Edge,
+    Stair,
+    /// What carries a bridge. Over liquids, under whoever swims there.
+    Support,
+    Deck,
+    /// Far rail, behind whoever walks.
+    Back,
+    /// Near rail, before whoever walks. Sort it with the sprites by `order`, a pixel row.
+    Front,
+}
+
+/// One blit.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Instance {
+    pub piece: u32,
+    /// Where the piece's pivot goes, in pixels from the area's north-west corner.
+    pub x: i32,
+    pub y: i32,
+    pub layer: Layer,
+    pub order: i32,
+    /// Height in tiers of what the piece stands on, for shadows.
+    pub level: i8,
+    /// 1 stands still. The frame shown is that of the piece's loop at the world's time.
+    pub frames: u8,
+}

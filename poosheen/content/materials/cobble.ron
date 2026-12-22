@@ -1,0 +1,5 @@
+(
+    name: "Cobble", ramp: "stone", tags: ["path", "hard"], covers: 15,
+    ground: (layers: [(pattern: Pebbles(size: 0.27), relief: 0.05)]),
+    wall: (layers: [(pattern: Slabs(w: 0.5, h: 0.3, gap: 0.03, stagger: 0.5), ramp: "stone", relief: 0.08)]),
+)

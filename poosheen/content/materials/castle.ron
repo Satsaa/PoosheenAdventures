@@ -1,0 +1,5 @@
+(
+    name: "Castle stone", ramp: "stone", tags: ["hard", "laid", "indoors"], covers: 11,
+    ground: (layers: [(pattern: Slabs(w: 0.5, h: 0.5, gap: 0.03, stagger: 0), relief: 0.03)]),
+    wall: (layers: [(pattern: Slabs(w: 0.5, h: 0.33, gap: 0.03, stagger: 0.5), ramp: "stone", relief: 0.08)]),
+)

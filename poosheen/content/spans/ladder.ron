@@ -1,0 +1,5 @@
+(
+    name: "Ladder",
+    deck: (material: "planks", build: Rungs(per_tier: 7)),
+    rails: (material: "planks", build: Beams(1), height: 0.1, thick: 0.11),
+)

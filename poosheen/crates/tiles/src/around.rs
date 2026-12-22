@@ -1,0 +1,201 @@
+//! Reading the surroundings of a triangle: what grows over what, and where an edge ends.
+
+use crate::key::{Rim, Style};
+use content::Material;
+use core_::{Area, Cell, Dir8, Form, Point, Tri};
+
+pub struct Around<'a> {
+    pub area: &'a Area,
+    pub materials: &'a [Material],
+}
+
+/// The cells about a tile corner clockwise from north, as offsets of their tile and their triangle.
+const CORNER: [((i32, i32), Tri); 8] = [
+    ((0, -1), Tri::W),
+    ((0, -1), Tri::S),
+    ((0, 0), Tri::N),
+    ((0, 0), Tri::W),
+    ((-1, 0), Tri::E),
+    ((-1, 0), Tri::N),
+    ((-1, -1), Tri::S),
+    ((-1, -1), Tri::E),
+];
+
+#[derive(Clone, Copy)]
+pub enum Vertex {
+    /// North-west corner of a tile.
+    Corner(Point),
+    Middle(Point),
+}
+
+impl Vertex {
+    const fn cells(self) -> usize {
+        match self {
+            Self::Corner(_) => 8,
+            Self::Middle(_) => 4,
+        }
+    }
+
+    fn cell(self, i: usize) -> (Point, Tri) {
+        match self {
+            Self::Corner(p) => {
+                let ((x, y), t) = CORNER[i];
+                (Point::new(p.x + x, p.y + y), t)
+            }
+            Self::Middle(p) => (p, Tri::ALL[i]),
+        }
+    }
+
+    /// Way one goes when stepping clockwise out of cell `i`.
+    const fn onward(self, i: usize) -> Dir8 {
+        match self {
+            Self::Corner(_) => Dir8::N.turn(i as i32 + 3),
+            Self::Middle(_) => Dir8::SE.turn(2 * i as i32),
+        }
+    }
+}
+
+/// Up a wall that looks this way, as steps between tiles.
+pub const fn up(face: Dir8) -> (i32, i32) {
+    match face {
+        Dir8::E => (-1, 0),
+        Dir8::W => (1, 0),
+        Dir8::S | Dir8::SE | Dir8::SW => (0, -1),
+        Dir8::N | Dir8::NE | Dir8::NW => (0, 1),
+    }
+}
+
+/// The triangle of a tile that touches the line between it and what lies `d` of it. For a diagonal both do.
+fn touching(face: Dir8, t: Tri) -> Tri {
+    if face.diagonal() { t } else { Tri::toward(face)[0] }
+}
+
+impl<'a> Around<'a> {
+    /// Beyond the map everything goes on as it was at the edge, so nothing ends there.
+    pub fn cell(&self, p: Point, t: Tri) -> Cell {
+        let q = Point::new(
+            p.x.clamp(0, self.area.w - 1),
+            p.y.clamp(0, self.area.h - 1),
+        );
+        self.area.tiles[self.area.index(q)].cells[t as usize]
+    }
+
+    pub fn material(&self, i: u16) -> Option<&'a Material> {
+        self.materials.get(i as usize)
+    }
+
+    fn rank(&self, i: u16) -> (i16, u16) {
+        (self.material(i).map_or(0, |m| m.covers), i)
+    }
+
+    /// What `upper` draws onto `lower`, which lies `way` of it.
+    pub fn style(&self, upper: Cell, lower: Cell, way: Dir8) -> Option<Style> {
+        use Form::{Fall, Floor, Liquid, Void, Wall};
+        let ragged = |c: Cell| self.material(c.material).is_some_and(|m| m.ragged > 0.0);
+        let level = upper.level == lower.level;
+        let above = upper.level == lower.level + 1;
+        let below = upper.level + 1 == lower.level;
+        match (upper.form, lower.form) {
+            (Floor, Floor) if level && upper.material != lower.material => (self
+                .rank(upper.material)
+                > self.rank(lower.material))
+            .then_some(Style::Grow(upper.material)),
+            (Floor, Liquid { .. }) if level => Some(Style::Shore {
+                land: upper.material,
+                liquid: lower.material,
+            }),
+            (Liquid { depth: a }, Liquid { depth: b }) if level => {
+                let over = if upper.material == lower.material {
+                    a < b
+                } else {
+                    self.rank(upper.material) > self.rank(lower.material)
+                };
+                over.then_some(Style::Shoal {
+                    liquid: upper.material,
+                    depth: a,
+                })
+            }
+            (Wall { .. }, Liquid { .. }) if level || below => Some(Style::Wash(lower.material)),
+            (Floor, Wall { .. }) if above && ragged(upper) => Some(Style::Crest(upper.material)),
+            (Fall { .. }, Liquid { .. }) if level => Some(Style::Froth(lower.material)),
+            (Liquid { .. }, Fall { .. }) if above => Some(Style::Brink(lower.material)),
+            (Floor | Wall { .. }, Fall { .. }) => Some(Style::Spray(lower.material)),
+            (Floor, Void) if !way.southward() => Some(Style::Border(upper.material)),
+            (Floor, Void) if ragged(upper) => Some(Style::Crest(upper.material)),
+            _ => None,
+        }
+    }
+
+    /// Where the band `style` of `upper` ends at a vertex, going around it from `upper` over the lower
+    /// cells, clockwise or not. In sixteenths of a turn from the edge.
+    ///
+    /// Where the band goes on along another edge the two share the angle between them, so they meet in
+    /// a mitre. Where it does not, it stops square, or at whatever ends the lower ground.
+    pub fn end(&self, v: Vertex, lower: (Point, Tri), style: Style, clockwise: bool) -> u8 {
+        let n = v.cells();
+        let turn = if clockwise { 1 } else { n - 1 };
+        let Some(start) = (0..n).find(|i| v.cell(*i) == lower) else {
+            return 4;
+        };
+        let first = v.cell((start + n - turn) % n);
+        let upper = self.cell(first.0, first.1);
+        let mut at = start;
+        for run in 1..n {
+            let next = (at + turn) % n;
+            let (here, there) = (v.cell(at), v.cell(next));
+            let (here, there) = (self.cell(here.0, here.1), self.cell(there.0, there.1));
+            let onward = if clockwise {
+                v.onward(at)
+            } else {
+                v.onward(next).opposite()
+            };
+            let run_angle = (run * 16 / n) as u8;
+            if self.style(there, here, onward.opposite()) == Some(style) {
+                return run_angle / 2;
+            }
+            if self.kin(upper, here) != self.kin(upper, there) {
+                return run_angle.min(4);
+            }
+            at = next;
+        }
+        4
+    }
+
+    /// Whether `upper` could draw on `lower` along some edge, and as what sort of ground.
+    fn kin(&self, upper: Cell, lower: Cell) -> Option<core::mem::Discriminant<Style>> {
+        self.style(upper, lower, Dir8::N)
+            .map(|s| core::mem::discriminant(&s))
+    }
+
+    /// Follows a wall up or down to where its tier ends, across mitres, and says what is there.
+    pub fn beyond(&self, mut p: Point, mut t: Tri, upward: bool) -> Rim {
+        let mut c = self.cell(p, t);
+        let level = c.level;
+        for _ in 0..4 {
+            let Form::Wall { face, row } = c.form else {
+                break;
+            };
+            if c.level != level {
+                break;
+            }
+            let deep = self.area.wall_depth(face);
+            let (dx, dy) = up(face);
+            let n = if upward {
+                i32::from(deep.saturating_sub(row).max(1))
+            } else {
+                -(i32::from(row) + 1)
+            };
+            let q = Point::new(p.x + dx * n, p.y + dy * n);
+            if !self.area.has(q) {
+                break;
+            }
+            t = touching(if upward { face } else { face.opposite() }, t);
+            p = q;
+            c = self.cell(p, t);
+        }
+        match c.form {
+            Form::Wall { .. } if c.level == level + if upward { 1 } else { -1 } => Rim::Goes,
+            _ => Rim::Ends,
+        }
+    }
+}

@@ -1,0 +1,8 @@
+(
+    name: "Plaza slabs", ramp: "pale_stone", tags: ["path", "hard", "laid"], covers: 14,
+    ground: (layers: [
+        (pattern: Slabs(w: 1, h: 0.5, gap: 0.03, stagger: 0.5), relief: 0.03),
+        (pattern: Cracks(size: 1), cover: 0.25),
+    ]),
+    wall: (layers: [(pattern: Slabs(w: 0.67, h: 0.33, gap: 0.03, stagger: 0.5), ramp: "pale_stone", relief: 0.08)]),
+)

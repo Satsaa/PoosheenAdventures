@@ -1,0 +1,283 @@
+//! From a piece's name to its pixels.
+
+mod band;
+mod surface;
+mod wall;
+
+use crate::key::{Key, Mask, Phase, WHOLE};
+use crate::paint::{Ink, main_ramp};
+use art::{Bitmap, Texel, sheet::Cover};
+use content::{Look, Material, Span};
+use core_::{Dir8, Point, Tri};
+
+/// Frames in the loop of what flows, and of what sways.
+pub const FLOW_FRAMES: u8 = 8;
+pub const SWAY_FRAMES: u8 = 4;
+
+/// Everything baking needs of the content.
+pub struct Stock {
+    /// Pixels to a tile.
+    pub px: i32,
+    pub materials: Vec<Material>,
+    pub spans: Vec<Span>,
+}
+
+/// A baked piece: a picture for each frame, all of one size and pivot.
+#[derive(Clone, Debug)]
+pub struct Piece {
+    pub frames: Vec<Bitmap>,
+    /// How long the loop takes.
+    pub seconds: f32,
+}
+
+impl Stock {
+    pub fn frames(&self, key: &Key) -> u8 {
+        match *key {
+            Key::Ground { material, .. } => {
+                if self.materials[material as usize]
+                    .ground
+                    .layers
+                    .iter()
+                    .any(|l| l.stirs > 0)
+                {
+                    SWAY_FRAMES
+                } else {
+                    1
+                }
+            }
+            Key::Liquid { .. } | Key::Fall { .. } => FLOW_FRAMES,
+            Key::Hang(h) => {
+                if h.left.or(h.right).is_some_and(|o| o.pours) {
+                    FLOW_FRAMES
+                } else {
+                    1
+                }
+            }
+            Key::Band(b) => band::frames(b.style),
+            Key::Wall(_) | Key::Skirt(_) | Key::Stair(_) | Key::Span(_) => 1,
+        }
+    }
+
+    fn seconds(&self, key: &Key) -> f32 {
+        use crate::key::Style;
+        let liquid = match *key {
+            Key::Liquid { material, .. } | Key::Fall { material, .. } => material,
+            Key::Band(b) => match b.style {
+                Style::Shore { liquid, .. } | Style::Shoal { liquid, .. } => liquid,
+                Style::Wash(m) | Style::Froth(m) | Style::Brink(m) | Style::Spray(m) => m,
+                _ => return 2.4,
+            },
+            _ => return 2.4,
+        };
+        let speed = self.materials[liquid as usize]
+            .liquid
+            .as_ref()
+            .map_or(0.5, |l| l.speed);
+        let slow = if matches!(key, Key::Fall { .. }) { 0.4 } else { 1.0 };
+        (slow / speed.max(0.1)).clamp(0.4, 4.0)
+    }
+
+    pub fn bake(&self, key: &Key) -> Piece {
+        let n = self.frames(key);
+        let mut frames: Vec<Bitmap> = (0..n)
+            .map(|f| self.picture(key, f32::from(f) / f32::from(n)))
+            .collect();
+        crop(&mut frames);
+        Piece {
+            frames,
+            seconds: self.seconds(key),
+        }
+    }
+
+    fn picture(&self, key: &Key, time: f32) -> Bitmap {
+        match key {
+            Key::Ground {
+                material,
+                phase,
+                variant,
+                mask,
+            } => self.tile(*mask, |x, y| {
+                self.ground_texel(*material, *phase, x, y, u32::from(*variant), time)
+            }),
+            Key::Liquid {
+                material,
+                depth,
+                phase,
+                flow,
+                calm,
+                mask,
+            } => self.tile(*mask, |x, y| {
+                self.liquid_texel(*material, *depth, *phase, *flow, *calm, x, y, time)
+            }),
+            Key::Fall {
+                material,
+                flow,
+                phase,
+                mask,
+            } => self.tile(*mask, |x, y| self.fall_texel(*material, *flow, *phase, x, y, time)),
+            Key::Wall(w) => self.tile(w.mask, |x, y| self.wall_texel(w, x, y)),
+            Key::Skirt(s) => self.tile(s.mask, |x, y| self.skirt_texel(s, x, y)),
+            Key::Hang(h) => self.tile(h.mask, |x, y| self.hang_texel(h, x, y, time)),
+            Key::Band(b) => self.band(b, time),
+            Key::Stair(s) => self.tile(s.mask, |x, y| self.stair_texel(s, x, y)),
+            Key::Span(s) => crate::span::bake(self, s),
+        }
+    }
+
+    /// The pixels of some of a tile's triangles, from what each place has.
+    fn tile(&self, mask: Mask, at: impl Fn(i32, i32) -> Texel) -> Bitmap {
+        let mut b = Bitmap::new(self.px as u16, self.px as u16, Point::new(0, 0));
+        for y in 0..self.px {
+            for x in 0..self.px {
+                if mask == WHOLE || mask & (1 << triangle(x, y, self.px) as u8) != 0 {
+                    b.texels[(y * self.px + x) as usize] = at(x, y);
+                }
+            }
+        }
+        b
+    }
+
+    pub fn material(&self, i: u16) -> &Material {
+        &self.materials[i as usize]
+    }
+
+    /// A material's wall, or its ground when it has none.
+    pub fn wall_look(&self, i: u16) -> &Look {
+        let m = self.material(i);
+        m.wall.as_ref().unwrap_or(&m.ground)
+    }
+
+    pub fn wall_ramp(&self, i: u16) -> u16 {
+        main_ramp(self.wall_look(i), self.material(i))
+    }
+
+    pub fn foam(&self, i: u16) -> Option<u16> {
+        self.material(i)
+            .liquid
+            .as_ref()
+            .and_then(|l| l.foam)
+            .map(|f| f.index)
+    }
+}
+
+/// The triangle a pixel belongs to. Every pixel has exactly one.
+pub fn triangle(x: i32, y: i32, px: i32) -> Tri {
+    let (a, b) = (2 * x + 1 - px, 2 * y + 1 - px);
+    if b.abs() >= a.abs() {
+        if b < 0 { Tri::N } else { Tri::S }
+    } else if a > 0 {
+        Tri::E
+    } else {
+        Tri::W
+    }
+}
+
+/// How a surface lies: the way it faces, and what `u` and `v` are on it.
+#[derive(Clone, Copy)]
+pub struct Frame {
+    pub out: [f32; 3],
+    pub along: [f32; 3],
+    pub down: [f32; 3],
+}
+
+pub const FLAT: Frame = Frame {
+    out: [0.0, 0.0, 1.0],
+    along: [1.0, 0.0, 0.0],
+    down: [0.0, 1.0, 0.0],
+};
+
+pub fn heading(d: Dir8) -> [f32; 2] {
+    let (x, y) = d.delta();
+    let k = if d.diagonal() {
+        core::f32::consts::FRAC_1_SQRT_2
+    } else {
+        1.0
+    };
+    [x as f32 * k, y as f32 * k]
+}
+
+pub fn facing(d: Dir8) -> Frame {
+    let [x, y] = heading(d);
+    // Along runs east, or south on a wall that looks east or west: the way `u` grows.
+    let along = if y.abs() < 0.1 { [0.0, 1.0] } else { [y.abs(), -x * y.signum()] };
+    Frame {
+        out: [0.8 * x, 0.8 * y, 0.6],
+        along: [along[0], along[1], 0.0],
+        down: [0.6 * x, 0.6 * y, -0.8],
+    }
+}
+
+pub fn texel(ink: &Ink, frame: &Frame, base: f32, material: &Material) -> Texel {
+    let n: [f32; 3] = core::array::from_fn(|i| {
+        frame.out[i] + 0.7 * (frame.along[i] * ink.lean[0] + frame.down[i] * ink.lean[1])
+    });
+    let len = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt().max(1e-3);
+    let byte = |v: f32| (v * 255.0).round().clamp(0.0, 255.0) as u8;
+    let own = ink.ramp == material.ramp.index;
+    Texel {
+        ramp: ink.ramp.to_le_bytes(),
+        // Whole steps: patches of one color with clean edges.
+        tone: byte(ink.step.round().clamp(0.0, 6.0) / 6.0),
+        cover: Cover::Full,
+        normal: n.map(|v| (128.0 + 127.0 * v / len).round() as u8),
+        height: (base + ink.rise).round().clamp(0.0, 255.0) as u8,
+        shine: if own { byte(material.shine) } else { 0 },
+        polish: if own { byte(material.shine) } else { 0 },
+        glow: if own && material.glow > 0.0 {
+            // What glows does so from its bright parts.
+            byte(material.glow * (ink.step / 5.0).clamp(0.0, 1.0))
+        } else {
+            0
+        },
+        spare: 0,
+    }
+}
+
+pub fn line(ramp: u16, frame: &Frame) -> Texel {
+    Texel {
+        ramp: ramp.to_le_bytes(),
+        cover: Cover::Line,
+        normal: frame.out.map(|v| (128.0 + 127.0 * v).round() as u8),
+        ..Texel::default()
+    }
+}
+
+/// Offset of a phase, in pixels.
+pub fn offset(phase: Phase, px: i32) -> (i32, i32) {
+    (i32::from(phase.0) * px, i32::from(phase.1) * px)
+}
+
+/// Cuts away the empty border all frames share.
+fn crop(frames: &mut [Bitmap]) {
+    let Some(first) = frames.first() else { return };
+    let (w, h, pivot) = (i32::from(first.w), i32::from(first.h), first.pivot);
+    let (mut x0, mut y0, mut x1, mut y1) = (w, h, 0, 0);
+    for f in frames.iter() {
+        for (i, t) in f.texels.iter().enumerate() {
+            if t.cover != Cover::None {
+                let (x, y) = (i as i32 % w, i as i32 / w);
+                (x0, y0) = (x0.min(x), y0.min(y));
+                (x1, y1) = (x1.max(x + 1), y1.max(y + 1));
+            }
+        }
+    }
+    if (x0, y0, x1, y1) == (0, 0, w, h) {
+        return;
+    }
+    if x1 <= x0 {
+        (x0, y0, x1, y1) = (0, 0, 1, 1);
+    }
+    for f in frames.iter_mut() {
+        let mut b = Bitmap::new(
+            (x1 - x0) as u16,
+            (y1 - y0) as u16,
+            Point::new(pivot.x - x0, pivot.y - y0),
+        );
+        for y in y0..y1 {
+            for x in x0..x1 {
+                b.texels[((y - y0) * (x1 - x0) + x - x0) as usize] = f.texels[(y * w + x) as usize];
+            }
+        }
+        *f = b;
+    }
+}

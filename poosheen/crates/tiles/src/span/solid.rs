@@ -1,0 +1,340 @@
+//! Draws blocks and trunks as the camera sees the world: ground is square, a tile of height is a tile up
+//! the screen. So a pixel looks along the points (x, y + z, z), and the highest one that is solid is seen.
+
+use crate::bake::{FLAT, Frame, Stock, line, texel};
+use crate::noise::{hash, noise};
+use crate::paint::{Ink, MIDDLE, Spot, look};
+use art::Bitmap;
+use core_::Point;
+
+/// Where a span lies: its directions on the ground, and in pixels where the picture's pivot is on it.
+pub struct Place {
+    /// Tiles after which the look along it repeats.
+    pub repeat: f32,
+    pub along: [f32; 2],
+    pub right: [f32; 2],
+    pub from: f32,
+    pub long: f32,
+    pub open: bool,
+}
+
+/// Extents along the span, across it and up, in pixels.
+#[derive(Clone, Copy)]
+pub enum Shape {
+    Block {
+        a: [f32; 2],
+        c: [f32; 2],
+        z: [f32; 2],
+    },
+    /// Lies along the span, its top at `z`.
+    Trunk { a: [f32; 2], c: f32, z: f32, r: f32 },
+}
+
+pub struct Solid {
+    pub shape: Shape,
+    pub material: u16,
+    /// Solids of one group are one thing: no line between them.
+    pub group: u32,
+    pub shade: f32,
+    /// The part of the span it belongs to.
+    pub owner: i32,
+    /// Underside of the arch it is cut from.
+    pub arch: Option<f32>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Side {
+    Top,
+    Along,
+    Across,
+    Round(f32),
+}
+
+struct Hit {
+    z: f32,
+    a: f32,
+    c: f32,
+    side: Side,
+    solid: usize,
+}
+
+impl Shape {
+    /// Highest point on the ray whose ground point is (`a0`, `c0`).
+    fn hit(&self, a0: f32, c0: f32, place: &Place) -> Option<(f32, Side)> {
+        let (ka, kc) = (place.along[1], place.right[1]);
+        // Where a coordinate is within its extent, as heights.
+        let within = |v: f32, k: f32, [lo, hi]: [f32; 2]| {
+            if k.abs() < 1e-4 {
+                if v >= lo && v < hi { Some((f32::MIN, f32::MAX)) } else { None }
+            } else {
+                let (x, y) = ((lo - v) / k, (hi - v) / k);
+                Some((x.min(y), x.max(y)))
+            }
+        };
+        match *self {
+            Self::Block { a, c, z } => {
+                let (al, ah) = within(a0, ka, a)?;
+                let (cl, ch) = within(c0, kc, c)?;
+                let (low, high) = (al.max(cl).max(z[0]), ah.min(ch).min(z[1]));
+                if high <= low + 1e-3 {
+                    return None;
+                }
+                let side = if high >= z[1] - 1e-3 {
+                    Side::Top
+                } else if ah < ch {
+                    Side::Along
+                } else {
+                    Side::Across
+                };
+                Some((high, side))
+            }
+            Self::Trunk { a, c, z, r } => {
+                let (al, ah) = within(a0, ka, a)?;
+                let mid = z - r;
+                // (c0 + z kc - c)^2 + (z - mid)^2 = r^2
+                let d = c0 - c;
+                let qa = kc * kc + 1.0;
+                let qb = 2.0 * (d * kc - mid);
+                let qc = d * d + mid * mid - r * r;
+                let under = qb * qb - 4.0 * qa * qc;
+                if under < 0.0 {
+                    return None;
+                }
+                let root = under.sqrt();
+                let (low, high) = ((-qb - root) / (2.0 * qa), (-qb + root) / (2.0 * qa));
+                if ah < low || al > high {
+                    return None;
+                }
+                if high > ah {
+                    return Some((ah, Side::Along));
+                }
+                Some((high, Side::Round(((d + high * kc) / r).clamp(-1.0, 1.0))))
+            }
+        }
+    }
+
+    const fn reach(&self) -> ([f32; 2], [f32; 2], [f32; 2]) {
+        match *self {
+            Self::Block { a, c, z } => (a, c, z),
+            Self::Trunk { a, c, z, r } => (a, [c - r, c + r], [z - 2.0 * r, z]),
+        }
+    }
+}
+
+impl Place {
+    fn screen(&self, a: f32, c: f32, z: f32) -> (f32, f32) {
+        let a = a - self.from;
+        (
+            a * self.along[0] + c * self.right[0],
+            a * self.along[1] + c * self.right[1] - z,
+        )
+    }
+
+    fn ground(&self, x: f32, y: f32) -> (f32, f32) {
+        (
+            x * self.along[0] + y * self.along[1] + self.from,
+            x * self.right[0] + y * self.right[1],
+        )
+    }
+}
+
+/// The pixels of a span that belong to one of its parts.
+pub fn draw(stock: &Stock, place: &Place, solids: &[Solid], part: i32, lines: bool) -> Bitmap {
+    let empty = || Bitmap::new(1, 1, Point::new(0, 0));
+    let bounds = |s: &Solid| {
+        let (a, c, z) = s.shape.reach();
+        let (mut lo, mut hi) = ([f32::MAX; 2], [f32::MIN; 2]);
+        for i in 0..8 {
+            let (x, y) = place.screen(a[i & 1], c[i >> 1 & 1], z[i >> 2]);
+            (lo[0], lo[1]) = (lo[0].min(x), lo[1].min(y));
+            (hi[0], hi[1]) = (hi[0].max(x), hi[1].max(y));
+        }
+        [
+            lo[0].floor() as i32,
+            lo[1].floor() as i32,
+            hi[0].ceil() as i32,
+            hi[1].ceil() as i32,
+        ]
+    };
+    let Some(all) = solids
+        .iter()
+        .filter(|s| s.owner == part)
+        .map(bounds)
+        .reduce(|a, b| {
+            [
+                a[0].min(b[0]),
+                a[1].min(b[1]),
+                a[2].max(b[2]),
+                a[3].max(b[3]),
+            ]
+        })
+    else {
+        return empty();
+    };
+    // A pixel more on each side, to see what is next to the outermost ones.
+    let (x0, y0) = (all[0] - 1, all[1] - 1);
+    let (w, h) = (all[2] + 1 - x0, all[3] + 1 - y0);
+    let mut hits: Vec<Option<Hit>> = Vec::new();
+    hits.resize_with((w * h) as usize, || None);
+    for (i, s) in solids.iter().enumerate() {
+        let b = bounds(s);
+        for y in b[1].max(y0)..b[3].min(y0 + h) {
+            for x in b[0].max(x0)..b[2].min(x0 + w) {
+                let (a, c) = place.ground(x as f32 + 0.5, y as f32 + 0.5);
+                let Some((z, side)) = s.shape.hit(a, c, place) else {
+                    continue;
+                };
+                // The banks hide what is below them.
+                if z < 0.0 && (a < 0.0 || (a > place.long && !place.open)) {
+                    continue;
+                }
+                let slot = &mut hits[((y - y0) * w + x - x0) as usize];
+                if slot.as_ref().is_none_or(|h| z > h.z) {
+                    *slot = Some(Hit {
+                        z,
+                        a: a + z * place.along[1],
+                        c: c + z * place.right[1],
+                        side,
+                        solid: i,
+                    });
+                }
+            }
+        }
+    }
+    let mut out = Bitmap::new(w as u16, h as u16, Point::new(-x0, -y0));
+    for y in 0..h {
+        for x in 0..w {
+            let i = (y * w + x) as usize;
+            let Some(hit) = &hits[i] else { continue };
+            let s = &solids[hit.solid];
+            if s.owner != part {
+                continue;
+            }
+            // A line where it ends against something clearly farther away.
+            let ends = |dx: i32, dy: i32| {
+                let (qx, qy) = (x + dx, y + dy);
+                if qx < 0 || qy < 0 || qx >= w || qy >= h {
+                    return true;
+                }
+                hits[(qy * w + qx) as usize].as_ref().is_none_or(|o| {
+                    let other = &solids[o.solid];
+                    (other.group, other.material) != (s.group, s.material) && o.z < hit.z - 2.5
+                })
+            };
+            let edge = ends(0, 1) || (lines && s.group >= 200 && (ends(1, 0) || ends(-1, 0)));
+            out.texels[i] = shade(stock, place, s, hit, edge);
+        }
+    }
+    out
+}
+
+fn shade(stock: &Stock, place: &Place, s: &Solid, hit: &Hit, edge: bool) -> art::Texel {
+    let p = stock.px as f32;
+    let m = stock.material(s.material);
+    let toward = |v: [f32; 2]| {
+        // Of the two ways a side can look, the one we see looks south.
+        let k = if v[1] < 0.0 { -1.0 } else { 1.0 };
+        [v[0] * k, v[1] * k]
+    };
+    let upright = |v: [f32; 2], u: [f32; 2]| Frame {
+        out: [v[0] * 0.8, v[1] * 0.8, 0.6],
+        along: [u[0], u[1], 0.0],
+        down: [v[0] * 0.6, v[1] * 0.6, -0.8],
+    };
+    let frame = match hit.side {
+        Side::Top => FLAT,
+        Side::Along => upright(toward(place.along), place.right),
+        Side::Across => upright(toward(place.right), place.along),
+        Side::Round(c) => {
+            let up = (1.0 - c * c).max(0.0).sqrt();
+            Frame {
+                out: [place.right[0] * c, place.right[1] * c, up.max(0.2)],
+                ..FLAT
+            }
+        }
+    };
+    let ramp = stock.wall_ramp(s.material);
+    if edge {
+        return line(ramp, &frame);
+    }
+    let top = matches!(hit.side, Side::Top);
+    let mut ink = Ink {
+        ramp,
+        step: MIDDLE,
+        lean: [0.0; 2],
+        rise: 0.0,
+    };
+    let spot = |u: f32, v: f32| Spot {
+        u: u / p,
+        v: v / p + 16.0,
+        px: [p, p],
+        period: [place.repeat, 4.0],
+        time: 0.0,
+        flow: None,
+        variant: 0,
+        lively: 1.0,
+    };
+    let around = if hit.side == Side::Along { hit.c } else { hit.a };
+    if m.wall.is_some() {
+        // Laid or grown stone: its own ground above, its own wall at the sides.
+        if top && s.group != 1 {
+            ink.step = MIDDLE + 1.0;
+        } else if top {
+            ink = look(&m.ground, m, &spot(hit.a, hit.c), 3);
+            // Rounded off where it falls away.
+            if let Shape::Block { c, .. } = s.shape {
+                let d = (hit.c - c[0]).min(c[1] - hit.c);
+                if d < 1.0 {
+                    ink = Ink { ramp, step: MIDDLE + 2.0, lean: [0.0; 2], rise: 0.0 };
+                } else if d < 2.0 {
+                    ink = Ink { ramp, step: MIDDLE + 1.0, lean: [0.0; 2], rise: 0.0 };
+                }
+            }
+        } else {
+            ink = look(stock.wall_look(s.material), m, &spot(around, -hit.z), 3);
+            if let Some(low) = s.arch {
+                // The stones of the arch stand on edge around it.
+                let d = hit.z - low;
+                let ring = (p * 0.17).round();
+                if d < ring {
+                    let joint = (around / (p * 0.16)).fract() < 0.2;
+                    ink = Ink {
+                        ramp,
+                        step: if d < 1.0 || joint { MIDDLE - 2.0 } else { MIDDLE + 1.0 },
+                        lean: [0.0; 2],
+                        rise: 0.0,
+                    };
+                } else if d < ring + 1.0 {
+                    ink.step = 0.0;
+                }
+            }
+        }
+    } else {
+        // Wood and rope: grain along the longest way.
+        let (long, short) = match s.shape {
+            Shape::Trunk { .. } => (hit.a, hit.c * 1.2 + hit.z),
+            Shape::Block { a, c, z } => {
+                let size = [a[1] - a[0], c[1] - c[0], z[1] - z[0]];
+                if size[2] > size[1] && size[2] > size[0] && !top {
+                    (hit.z, around)
+                } else if size[1] > size[0] {
+                    (hit.c, hit.a + if top { 0.0 } else { hit.z })
+                } else {
+                    (hit.a, hit.c + if top { 0.0 } else { hit.z })
+                }
+            }
+        };
+        let id = hash(s.group as i32, i32::from(s.material), 21);
+        let n = noise(long / p, (short + 512.0) * 0.6, 0.4, [place.repeat, 1024.0], id);
+        ink.step += if n > 0.68 { -1.0 } else { 0.0 };
+        if hit.side == Side::Along && matches!(s.shape, Shape::Trunk { .. }) {
+            // Sawn end with its rings.
+            if let Shape::Trunk { c, z, r, .. } = s.shape {
+                let d = ((hit.c - c).powi(2) + (hit.z - z + r).powi(2)).sqrt();
+                ink.step = if d > r - 1.5 { 1.0 } else if (d / 2.0) as i32 % 2 == 0 { MIDDLE + 2.0 } else { MIDDLE + 1.0 };
+            }
+        }
+    }
+    ink.step += s.shade;
+    texel(&ink, &frame, hit.z.max(0.0), m)
+}

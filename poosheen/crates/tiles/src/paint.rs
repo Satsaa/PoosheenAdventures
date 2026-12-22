@@ -1,0 +1,635 @@
+//! Looks to ink: what a surface has at one point. Every pattern is a function of the place in the world
+//! that wraps after a few tiles, so two pieces that show neighbouring places agree at their edge.
+
+use crate::noise::{cells, hash, noise, unit, wave};
+use content::{Layer, Look, Material, Pattern};
+use core_::Dir8;
+use core::f32::consts::TAU;
+
+/// A place on a surface, and how it is seen.
+#[derive(Clone, Copy)]
+pub struct Spot {
+    /// In tiles. `v` grows down the screen or down the wall.
+    pub u: f32,
+    pub v: f32,
+    /// Pixels to a tile along `u` and `v`. A wall seen from above has fewer along `v`; lines keep their width.
+    pub px: [f32; 2],
+    /// Tiles after which it repeats.
+    pub period: [f32; 2],
+    /// Time in the loop, 0 to 1.
+    pub time: f32,
+    pub flow: Option<Dir8>,
+    /// Another arrangement of whatever lies wholly inside the tile. What crosses its sides stays.
+    pub variant: u32,
+    /// How visible what moves is here, 0 to 1.
+    pub lively: f32,
+}
+
+/// What is at a point: the ramp, the step on it, and which way the surface leans there.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Ink {
+    pub ramp: u16,
+    pub step: f32,
+    /// Lean along `u` and `v`, about -1 to 1.
+    pub lean: [f32; 2],
+    /// Pixels it stands out.
+    pub rise: f32,
+}
+
+#[derive(Default)]
+struct Mark {
+    shade: f32,
+    lean: [f32; 2],
+    rise: f32,
+    /// Hides what is below instead of shading it.
+    solid: bool,
+    foam: bool,
+}
+
+pub const MIDDLE: f32 = 3.0;
+
+pub fn look(look: &Look, material: &Material, spot: &Spot, seed: u32) -> Ink {
+    let mut ink = Ink {
+        ramp: material.ramp.index,
+        step: MIDDLE,
+        lean: [0.0; 2],
+        rise: 0.0,
+    };
+    for (i, layer) in look.layers.iter().enumerate() {
+        let Some(m) = mark(layer, spot, material.liquid.is_some(), hash(i as i32, 7, seed)) else {
+            continue;
+        };
+        if let Some(foam) = material
+            .liquid
+            .as_ref()
+            .and_then(|l| l.foam)
+            .filter(|_| m.foam)
+        {
+            ink.ramp = foam.index;
+            ink.step = MIDDLE + 1.0 + m.shade;
+        } else if m.solid || layer.ramp.is_some() || i == 0 {
+            ink.ramp = layer.ramp.unwrap_or(material.ramp).index;
+            ink.step = MIDDLE + layer.shade + m.shade;
+        } else {
+            ink.step += layer.shade + m.shade;
+        }
+        if m.solid {
+            ink.lean = [0.0; 2];
+        }
+        let relief = (layer.relief * 8.0).min(1.5);
+        ink.lean[0] += m.lean[0] * relief;
+        ink.lean[1] += m.lean[1] * relief;
+        ink.rise = ink.rise.max(m.rise * layer.relief * spot.px[0]);
+    }
+    ink
+}
+
+/// The first ramp of a look, for things that need a plain tone of it.
+pub fn main_ramp(look: &Look, material: &Material) -> u16 {
+    look.layers
+        .first()
+        .and_then(|l| l.ramp)
+        .unwrap_or(material.ramp)
+        .index
+}
+
+impl Spot {
+    fn inside(&self, u: f32, v: f32, ru: f32, rv: f32) -> bool {
+        (u - ru).floor() == (u + ru).floor() && (v - rv).floor() == (v + rv).floor()
+    }
+
+    /// Hash of a feature: the variant counts only when the feature cannot reach another tile.
+    fn pick(&self, id: u32, u: f32, v: f32, ru: f32, rv: f32) -> u32 {
+        if self.variant > 0 && self.inside(u, v, ru, rv) {
+            hash(id as i32, self.variant as i32, 0x77)
+        } else {
+            id
+        }
+    }
+
+    /// Fades to nothing at the sides of the tile.
+    fn window(&self) -> f32 {
+        let f = |x: f32| {
+            let d = (x - x.floor()).min(x.ceil() - x);
+            (d * 5.0).min(1.0)
+        };
+        if self.variant == 0 { 0.0 } else { f(self.u) * f(self.v) }
+    }
+
+    fn up(&self, pixels: f32) -> Self {
+        Self {
+            v: self.v - pixels / self.px[1],
+            ..*self
+        }
+    }
+}
+
+struct Stone {
+    id: u32,
+    /// From its middle, in pixels.
+    d: [f32; 2],
+    middle: [f32; 2],
+    /// Pixels to the nearest neighbour's border, and the way there.
+    edge: f32,
+    toward: [f32; 2],
+    size: [f32; 2],
+}
+
+/// The stone of an irregular fitted grid that covers a point.
+fn stone(s: &Spot, su: f32, sv: f32, jitter: f32, seed: u32) -> Stone {
+    let n = [cells(s.period[0], su), cells(s.period[1], sv)];
+    let c = [s.period[0] / n[0] as f32, s.period[1] / n[1] as f32];
+    let g = [s.u / c[0], s.v / c[1]];
+    let base = [g[0].floor() as i32, g[1].floor() as i32];
+    let stagger = if n[1] % 2 == 0 { 0.5 } else { 0.0 };
+    let mut sites = [([0.0f32; 2], 0u32); 25];
+    let (mut best, mut near) = (0, f32::MAX);
+    for k in 0..25 {
+        let (i, j) = (base[0] + k as i32 % 5 - 2, base[1] + k as i32 / 5 - 2);
+        let id = hash(i.rem_euclid(n[0]), j.rem_euclid(n[1]), seed);
+        let shift = if j.rem_euclid(2) == 1 { stagger } else { 0.0 };
+        let p = [
+            i as f32 + 0.5 + shift + (unit(id, 1) - 0.5) * jitter,
+            j as f32 + 0.5 + (unit(id, 2) - 0.5) * jitter,
+        ];
+        sites[k] = (p, id);
+        let d = (p[0] - g[0]).powi(2) + (p[1] - g[1]).powi(2);
+        if d < near {
+            (best, near) = (k, d);
+        }
+    }
+    let (a, id) = sites[best];
+    let scale = [c[0] * s.px[0], c[1] * s.px[1]];
+    let (mut edge, mut toward) = (f32::MAX, [0.0, 0.0]);
+    for (k, (b, _)) in sites.iter().enumerate() {
+        if k == best {
+            continue;
+        }
+        // Distance to the line halfway between the two, measured in pixels rather than cells.
+        let w = [b[0] - a[0], b[1] - a[1]];
+        let past = (g[0] - (a[0] + b[0]) / 2.0) * w[0] + (g[1] - (a[1] + b[1]) / 2.0) * w[1];
+        let slope = [w[0] / scale[0], w[1] / scale[1]];
+        let len = (slope[0] * slope[0] + slope[1] * slope[1]).sqrt();
+        let d = -past / len;
+        if d < edge {
+            edge = d;
+            toward = [slope[0] / len, slope[1] / len];
+        }
+    }
+    Stone {
+        id,
+        d: [(g[0] - a[0]) * scale[0], (g[1] - a[1]) * scale[1]],
+        middle: [a[0] * c[0], a[1] * c[1]],
+        edge,
+        toward,
+        size: scale,
+    }
+}
+
+fn mark(layer: &Layer, s: &Spot, liquid: bool, seed: u32) -> Option<Mark> {
+    let stirs = f32::from(layer.stirs);
+    let plain = |shade: f32| Mark {
+        shade,
+        ..Mark::default()
+    };
+    match layer.pattern {
+        Pattern::Flat => Some(Mark {
+            solid: true,
+            ..Mark::default()
+        }),
+        Pattern::Mottle { size } => {
+            let turn = TAU * s.time * stirs.min(1.0);
+            let (du, dv) = if stirs > 0.0 {
+                (size * 0.3 * libm::cosf(turn), size * 0.3 * libm::sinf(turn))
+            } else {
+                (0.0, 0.0)
+            };
+            let (u, v) = (s.u + du, s.v + dv);
+            let n = noise(u, v, size, s.period, seed) * 0.66
+                + noise(u, v, size * 0.45, s.period, seed ^ 5) * 0.34
+                + (noise(u, v, size * 0.6, s.period, hash(s.variant as i32, 3, seed)) - 0.5)
+                    * 0.7
+                    * s.window();
+            (n > 0.5 + (0.5 - layer.cover) * 0.85).then(|| plain(0.0))
+        }
+        Pattern::Tufts { size, lean } => tufts(layer, s, size, lean, stirs, seed),
+        Pattern::Pebbles { size } => {
+            let t = stone(s, size, size, 0.55, seed);
+            if layer.cover >= 1.0 {
+                return Some(fitted(&t, 0.9, 0.35));
+            }
+            let r = size * 0.5;
+            let id = s.pick(t.id, t.middle[0], t.middle[1], r, r);
+            (unit(id, 5) < layer.cover)
+                .then(|| round(t.d, t.size[0] * (0.26 + 0.16 * unit(id, 6))))
+                .flatten()
+        }
+        Pattern::Boulders { size } => {
+            let t = stone(s, size, size, 0.3, seed);
+            let r = size * 0.5;
+            let id = s.pick(t.id, t.middle[0], t.middle[1], r, r);
+            if unit(id, 5) >= layer.cover {
+                return None;
+            }
+            boulder(&t, id, s, liquid)
+        }
+        Pattern::Slabs { w, h, gap, stagger } => Some(slab(s, w, h, gap, stagger, seed)),
+        Pattern::Planks { w, length } => Some(plank(s, w, length, seed)),
+        Pattern::Strata { size, wobble } => {
+            let v = s.v + wave(s.u, 0.55, s.period[0], seed) * wobble * size
+                + wave(s.u, 0.17, s.period[0], seed ^ 9) * wobble * size * 0.3;
+            let n = cells(s.period[1], size) as f32;
+            let g = v * n / s.period[1];
+            let id = hash((g.floor() as i32).rem_euclid(n as i32), 0, seed);
+            let down = (g - g.floor()) * s.period[1] / n * s.px[1];
+            let left = (g.ceil() - g) * s.period[1] / n * s.px[1];
+            let shade = [0.0, -1.0, 0.0, 0.0, 1.0][(unit(id, 1) * 5.0) as usize % 5];
+            let (shade, lean) = if left < 1.0 {
+                (-2.0, 0.6)
+            } else if down < 1.5 {
+                (shade + 1.0, -0.6)
+            } else {
+                (shade, 0.0)
+            };
+            Some(Mark {
+                shade,
+                lean: [0.0, lean],
+                rise: 0.5,
+                solid: true,
+                foam: false,
+            })
+        }
+        Pattern::Cracks { size } => {
+            let there = |s: &Spot| {
+                let t = stone(s, size, size, 0.9, seed);
+                let broken = noise(s.u, s.v, size * 0.8, s.period, seed ^ 3);
+                t.edge < 0.75 && broken < layer.cover
+            };
+            if there(s) {
+                Some(plain(-1.5))
+            } else if there(&s.up(1.0)) {
+                Some(plain(1.0))
+            } else {
+                None
+            }
+        }
+        Pattern::Ripples { size } if layer.stirs > 0 => glint(layer, s, size, stirs, seed),
+        Pattern::Ripples { size } => {
+            let n = cells(s.period[1], size) as f32;
+            let line = |s: &Spot| {
+                let v = s.v + wave(s.u, size * 1.6, s.period[0], seed) * size * 0.45;
+                let g = v * n / s.period[1];
+                let row = (g.floor() as i32).rem_euclid(n as i32);
+                let at = (g - g.floor()) * s.period[1] / n * s.px[1];
+                at < 1.0 && noise(s.u, row as f32 + 0.5, size * 1.8, [s.period[0], n], seed ^ 2) < layer.cover
+            };
+            if line(s) {
+                Some(plain(-1.0))
+            } else if line(&s.up(1.0)) {
+                Some(plain(1.0))
+            } else {
+                None
+            }
+        }
+        Pattern::Crystals { size } => {
+            let t = stone(s, size, size * 1.3, 0.8, seed);
+            let tilt = [unit(t.id, 1) * 2.0 - 1.0, unit(t.id, 2) * 2.0 - 1.0];
+            let ridge = t.d[0] * tilt[1] - t.d[1] * tilt[0].abs().max(0.3);
+            let lit = t.toward[0] + t.toward[1] < -0.2;
+            let shade = if t.edge < 0.8 {
+                if lit { 2.0 } else { -2.0 }
+            } else if t.edge < 2.0 && lit {
+                1.0
+            } else if ridge > 0.0 {
+                0.0
+            } else {
+                -1.0
+            };
+            (unit(t.id, 5) < layer.cover).then(|| Mark {
+                shade,
+                lean: [tilt[0] * 0.6, tilt[1] * 0.6],
+                rise: 1.0,
+                solid: true,
+                foam: false,
+            })
+        }
+        Pattern::Crags { w, h } => {
+            let t = stone(s, w, h, 0.62, seed);
+            Some(crag(&t))
+        }
+    }
+}
+
+/// A stone among stones that touch it.
+fn fitted(t: &Stone, gap: f32, varied: f32) -> Mark {
+    let lit = -(t.toward[0] * 0.6 + t.toward[1] * 0.8);
+    let own = if unit(t.id, 4) < varied { -1.0 } else { 0.0 };
+    let shade = if t.edge < gap {
+        -2.0
+    } else if t.edge < gap + 1.2 && lit > 0.45 {
+        1.0
+    } else if t.edge < gap + 1.2 && lit < -0.45 {
+        -1.0
+    } else {
+        own
+    };
+    let k = if t.edge < gap + 1.5 { 1.0 } else { 0.0 };
+    Mark {
+        shade,
+        lean: [t.toward[0] * k, t.toward[1] * k],
+        rise: if t.edge < gap { 0.0 } else { 1.0 },
+        solid: true,
+        foam: false,
+    }
+}
+
+/// A block of a cliff: a lit top edge, a broad face, a side in shade.
+fn crag(t: &Stone) -> Mark {
+    let [x, y] = [t.d[0] / t.size[0], t.d[1] / t.size[1]];
+    let turn = 0.12 + 0.2 * unit(t.id, 3);
+    let shade = if t.edge < 0.8 {
+        -2.0
+    } else if t.edge < 2.6 && t.toward[1] < -0.55 {
+        1.0
+    } else if x + y * 0.35 > turn {
+        -1.0
+    } else if t.edge < 1.8 && t.toward[0] < -0.6 {
+        1.0
+    } else {
+        0.0
+    };
+    Mark {
+        shade,
+        lean: [0.0, if t.edge < 2.6 && t.toward[1] < -0.55 { -0.5 } else { 0.0 }],
+        rise: if t.edge < 0.8 { 0.0 } else { 1.0 },
+        solid: true,
+        foam: false,
+    }
+}
+
+/// A single small stone with its own dark underside.
+fn round(d: [f32; 2], r: f32) -> Option<Mark> {
+    let q = [d[0], d[1] * 1.25];
+    let far = (q[0] * q[0] + q[1] * q[1]).sqrt();
+    if far > r {
+        let below = (q[0] * q[0] + (q[1] - 1.25).powi(2)).sqrt();
+        return (below <= r && r > 1.6).then(|| Mark {
+            shade: -2.0,
+            solid: true,
+            ..Mark::default()
+        });
+    }
+    let lit = -(d[0] * 0.6 + d[1] * 0.8) / r.max(1.0);
+    Some(Mark {
+        shade: if lit > 0.3 {
+            1.0
+        } else if lit < -0.45 {
+            -1.0
+        } else {
+            0.0
+        },
+        lean: [d[0] / r.max(1.0) * 0.6, d[1] / r.max(1.0) * 0.6],
+        rise: 1.0,
+        solid: true,
+        foam: false,
+    })
+}
+
+fn boulder(t: &Stone, id: u32, s: &Spot, liquid: bool) -> Option<Mark> {
+    let r = t.size[0] * (0.27 + 0.1 * unit(id, 6));
+    // An angular outline: the farthest of a few flat sides.
+    let far = (0..7)
+        .map(|k| {
+            let a = TAU * (k as f32 + 0.6 * unit(id, 20 + k)) / 7.0;
+            (t.d[0] * libm::cosf(a) + t.d[1] * 1.2 * libm::sinf(a)) * (1.0 + 0.25 * unit(id, 30 + k))
+        })
+        .fold(f32::MIN, f32::max);
+    if far > r {
+        let swell = libm::sinf(TAU * (s.time + unit(id, 8))) * 0.9;
+        let ring = far - r;
+        return if liquid && ring < 2.4 + swell {
+            Some(Mark {
+                shade: if ring < 1.2 { 1.0 } else { 0.0 },
+                foam: true,
+                ..Mark::default()
+            })
+        } else if !liquid && ring < 1.2 && t.d[1] > 0.0 {
+            Some(Mark {
+                shade: -2.0,
+                ..Mark::default()
+            })
+        } else {
+            None
+        };
+    }
+    let (x, y) = (t.d[0] / r, t.d[1] / r);
+    let top = y < -0.12 + 0.25 * x.abs() - 0.2 * unit(id, 9);
+    Some(Mark {
+        shade: if far > r - 1.0 {
+            if y < 0.0 { 0.0 } else { -3.0 }
+        } else if top {
+            if x < 0.25 { 2.0 } else { 1.0 }
+        } else if x > 0.15 {
+            -2.0
+        } else {
+            -1.0
+        },
+        lean: if top { [0.0, 0.0] } else { [x * 0.5, 0.7] },
+        rise: if top { 1.0 } else { 0.5 },
+        solid: true,
+        foam: false,
+    })
+}
+
+fn slab(s: &Spot, w: f32, h: f32, gap: f32, stagger: f32, seed: u32) -> Mark {
+    let n = [cells(s.period[0], w), cells(s.period[1], h)];
+    let c = [s.period[0] / n[0] as f32, s.period[1] / n[1] as f32];
+    let y = s.v / c[1];
+    let row = y.floor() as i32;
+    let x = s.u / c[0] - stagger * row.rem_euclid(n[1]) as f32;
+    let col = x.floor() as i32;
+    let id = hash(col.rem_euclid(n[0]), row.rem_euclid(n[1]), seed);
+    let (fx, fy) = (x - x.floor(), y - y.floor());
+    let (l, r) = (fx * c[0] * s.px[0], (1.0 - fx) * c[0] * s.px[0]);
+    let (t, b) = (fy * c[1] * s.px[1], (1.0 - fy) * c[1] * s.px[1]);
+    // At least one whole pixel of joint, and joints lie right and below so they are never doubled.
+    let joint = (gap * s.px[0].min(s.px[1])).round().max(1.0);
+    let (r, b) = (r - joint, b - joint);
+    let own = match (unit(id, 1) * 100.0) as u32 {
+        0..18 => -1.0,
+        18..30 => 1.0,
+        _ => 0.0,
+    };
+    let knocked = (l < 1.0 || r < 1.0) && (t < 1.0 || b < 1.0) && unit(id, 2) < 0.6;
+    if r < 0.0 || b < 0.0 || knocked {
+        return Mark {
+            shade: -2.0,
+            solid: true,
+            ..Mark::default()
+        };
+    }
+    let (shade, lean) = if t < 1.0 {
+        (1.0, [0.0, -0.7])
+    } else if b < 1.0 {
+        (-1.0, [0.0, 0.7])
+    } else if l < 1.0 {
+        (1.0f32.min(own + 1.0), [-0.7, 0.0])
+    } else if r < 1.0 {
+        (-1.0, [0.7, 0.0])
+    } else {
+        (own, [0.0, 0.0])
+    };
+    Mark {
+        shade,
+        lean,
+        rise: 1.0,
+        solid: true,
+        foam: false,
+    }
+}
+
+fn plank(s: &Spot, w: f32, length: f32, seed: u32) -> Mark {
+    let n = [cells(s.period[0], length), cells(s.period[1], w)];
+    let c = [s.period[0] / n[0] as f32, s.period[1] / n[1] as f32];
+    let y = s.v / c[1];
+    let row = (y.floor() as i32).rem_euclid(n[1]);
+    let x = s.u / c[0] + unit(hash(row, 1, seed), 0).mul_add(0.8, 0.1);
+    let id = hash((x.floor() as i32).rem_euclid(n[0]), row, seed);
+    let b = (y.ceil() - y) * c[1] * s.px[1];
+    let t = (y - y.floor()) * c[1] * s.px[1];
+    let l = (x - x.floor()) * c[0] * s.px[0];
+    let r = c[0] * s.px[0] - l;
+    let own = [0.0, 0.0, -1.0, 0.0][(unit(id, 1) * 4.0) as usize % 4];
+    let nail = (l - 2.5).abs() < 0.6 || (r - 2.5).abs() < 0.6;
+    let grain = noise(s.u * 1.0, s.v * s.px[1], 0.35, [s.period[0], s.period[1] * s.px[1]], id);
+    let shade = if b < 1.0 || l < 1.0 {
+        -2.0
+    } else if nail && (t - c[1] * s.px[1] * 0.45).abs() < 0.8 {
+        -2.0
+    } else if t < 1.0 {
+        own + 1.0
+    } else if grain > 0.7 {
+        own - 1.0
+    } else {
+        own
+    };
+    Mark {
+        shade,
+        lean: [0.0, if t < 1.0 { -0.4 } else { 0.0 }],
+        rise: 1.0,
+        solid: true,
+        foam: false,
+    }
+}
+
+fn tufts(layer: &Layer, s: &Spot, size: f32, lean: f32, stirs: f32, seed: u32) -> Option<Mark> {
+    let spread = size * 1.35;
+    let n = [cells(s.period[0], spread), cells(s.period[1], spread)];
+    let c = [s.period[0] / n[0] as f32, s.period[1] / n[1] as f32];
+    let base = [(s.u / c[0]).floor() as i32, (s.v / c[1]).floor() as i32];
+    // Those farther south stand in front.
+    for j in (-1..=2).rev() {
+        for i in -1..=1 {
+            let (gi, gj) = (base[0] + i, base[1] + j);
+            let id = hash(gi.rem_euclid(n[0]), gj.rem_euclid(n[1]), seed);
+            let at = [
+                (gi as f32 + 0.2 + 0.6 * unit(id, 1)) * c[0],
+                (gj as f32 + 0.2 + 0.6 * unit(id, 2)) * c[1],
+            ];
+            let id = s.pick(id, at[0], at[1] - size * 0.4, size * 0.6, size * 0.6);
+            if unit(id, 3) >= layer.cover {
+                continue;
+            }
+            let foot = [(at[0] * s.px[0]).round(), (at[1] * s.px[1]).round()];
+            let x = s.u * s.px[0] - foot[0] - 0.5;
+            let y = foot[1] - s.v * s.px[1] - 0.5;
+            let tall = (size * s.px[1] * (0.7 + 0.5 * unit(id, 4))).round().max(2.0);
+            if y < 0.0 || y > tall {
+                continue;
+            }
+            // Only some of them sway at any time, so the field is alive and not boiling.
+            let sway = if stirs > 0.0 && unit(id, 6) < 0.5 {
+                libm::sinf(TAU * (s.time * stirs + unit(id, 5))).round()
+            } else {
+                0.0
+            };
+            let up = y / tall;
+            for blade in -1..=1 {
+                let b = blade as f32;
+                let high = if blade == 0 { 1.0 } else { 0.72 };
+                if up > high {
+                    continue;
+                }
+                let bend = b * (1.0 + up * tall * 0.35) + lean * up * tall + sway * (up * 1.4).min(1.0);
+                if (x - bend.round()).abs() < 0.5 {
+                    let tip = up > high - 0.34;
+                    return Some(Mark {
+                        shade: if tip {
+                            1.0
+                        } else if up < 0.2 {
+                            -1.5
+                        } else {
+                            -0.5
+                        },
+                        rise: up,
+                        solid: true,
+                        ..Mark::default()
+                    });
+                }
+            }
+        }
+    }
+    None
+}
+
+/// Short bright strokes that grow, drift with the stream and vanish. Each has its own time, so the loop
+/// has no start.
+fn glint(layer: &Layer, s: &Spot, size: f32, stirs: f32, seed: u32) -> Option<Mark> {
+    let n = [cells(s.period[0], size), cells(s.period[1], size * 0.6)];
+    let c = [s.period[0] / n[0] as f32, s.period[1] / n[1] as f32];
+    let base = [(s.u / c[0]).floor() as i32, (s.v / c[1]).floor() as i32];
+    let along = s.flow.map_or([1.0, 0.0], |d| {
+        let (x, y) = d.delta();
+        let k = if d.diagonal() { core::f32::consts::FRAC_1_SQRT_2 } else { 1.0 };
+        [x as f32 * k, y as f32 * k]
+    });
+    for j in -2..=2 {
+        for i in -2..=2 {
+            let (gi, gj) = (base[0] + i, base[1] + j);
+            let id = hash(gi.rem_euclid(n[0]), gj.rem_euclid(n[1]), seed);
+            if unit(id, 3) >= layer.cover {
+                continue;
+            }
+            let life = (s.time * stirs + unit(id, 4)).fract();
+            let grown = libm::sinf(core::f32::consts::PI * life);
+            let drift = if s.flow.is_some() { (life - 0.5) * 0.9 } else { (life - 0.5) * 0.12 };
+            let at = [
+                (gi as f32 + unit(id, 1)) * c[0] + along[0] * drift,
+                (gj as f32 + unit(id, 2)) * c[1] + along[1] * drift,
+            ];
+            let d = [(s.u - at[0]) * s.px[0], (s.v - at[1]) * s.px[1]];
+            let a = d[0] * along[0] + d[1] * along[1];
+            let half = size * s.px[0] * (0.22 + 0.22 * unit(id, 5)) * grown * s.lively;
+            if half < 1.0 {
+                continue;
+            }
+            // A slight bow, up at the ends, for still water.
+            let bow = if s.flow.is_none() { (a / half).powi(2) * 1.4 } else { 0.0 };
+            let b = d[1] * along[0] - d[0] * along[1] + bow;
+            let wide = if s.flow.is_some_and(Dir8::diagonal) { 0.75 } else { 0.5 };
+            if a.abs() < half && b.abs() <= wide {
+                return Some(Mark {
+                    shade: if a.abs() < half * 0.5 { 2.0 } else { 1.0 },
+                    ..Mark::default()
+                });
+            }
+            if a.abs() < half * 0.8 && (b - 1.5).abs() <= wide {
+                return Some(Mark {
+                    shade: -1.0,
+                    ..Mark::default()
+                });
+            }
+        }
+    }
+    None
+}

@@ -1,0 +1,12 @@
+(
+    name: "Mossy rock", ramp: "stone", tags: ["hard", "stony", "wooded"], covers: 29, ragged: 0.1,
+    ground: (layers: [
+        (pattern: Flat),
+        (pattern: Cracks(size: 0.8), cover: 0.5),
+        (pattern: Mottle(size: 0.9), ramp: "moss", cover: 0.35),
+    ]),
+    wall: (layers: [
+        (pattern: Crags(w: 0.55, h: 0.6), relief: 0.1),
+        (pattern: Mottle(size: 0.7), ramp: "moss", cover: 0.22),
+    ]),
+)

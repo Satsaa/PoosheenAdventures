@@ -1,0 +1,534 @@
+//! From an area to pieces: looks at what surrounds each triangle and names what belongs there.
+
+use crate::around::{Around, Vertex};
+use crate::key::*;
+use crate::noise::hash;
+use crate::span::Strip;
+use core_::{Area, AreaKind, Cell, Dir8, Form, Point, Tile, Tri};
+
+/// A piece by name and where it goes, before it has a number.
+pub struct Laid {
+    pub key: Key,
+    /// In tiles.
+    pub at: Point,
+    pub layer: Layer,
+    pub order: i32,
+    pub level: i8,
+}
+
+pub fn tile(a: &Around, p: Point, out: &mut Vec<Laid>) {
+    let area = a.area;
+    let Some(tile) = area.tile(p) else { return };
+    if let Some(c) = tile.whole()
+        && let Some(done) = plain(a, p, c, out)
+    {
+        return done;
+    }
+    ground(a, p, tile, out);
+    for t in Tri::ALL {
+        for edge in 0..3 {
+            band(a, p, t, edge, out);
+        }
+    }
+}
+
+const fn phase(p: Point) -> Phase {
+    let n = GROUND_PERIOD as i32;
+    (p.x.rem_euclid(n) as u8, p.y.rem_euclid(n) as u8)
+}
+
+/// The usual case: a tile among its like.
+fn plain(a: &Around, p: Point, c: Cell, out: &mut Vec<Laid>) -> Option<()> {
+    if !matches!(c.form, Form::Floor | Form::Liquid { .. } | Form::Void) {
+        return None;
+    }
+    for d in Dir8::ALL {
+        let q = p.step(d);
+        if a.area.has(q) && a.area.tile(q)?.whole()? != c {
+            return None;
+        }
+    }
+    if c.form == Form::Void {
+        // Nothing in reach may hang down here or slope out to here.
+        for y in -REACH - 1..=2 {
+            for x in -2..=2 {
+                let q = Point::new(p.x + x, p.y + y);
+                if a.area.tile(q).is_some_and(|t| t.whole().is_none_or(|c| c.form != Form::Void)) {
+                    return None;
+                }
+            }
+        }
+        return Some(());
+    }
+    surface(a, p, c, WHOLE, out);
+    Some(())
+}
+
+fn ground(a: &Around, p: Point, tile: &Tile, out: &mut Vec<Laid>) {
+    let mut left = WHOLE;
+    for t in Tri::ALL {
+        if left & (1 << t as u8) == 0 {
+            continue;
+        }
+        let c = tile.cells[t as usize];
+        let mask = Tri::ALL
+            .iter()
+            .filter(|u| tile.cells[**u as usize] == c)
+            .fold(0, |m, u| m | 1 << *u as u8);
+        left &= !mask;
+        match c.form {
+            Form::Wall { face, row } => walls(a, p, c, face, row, mask, out),
+            Form::Void => void(a, p, mask, out),
+            _ => surface(a, p, c, mask, out),
+        }
+    }
+}
+
+fn surface(a: &Around, p: Point, c: Cell, mask: Mask, out: &mut Vec<Laid>) {
+    let key = match c.form {
+        Form::Liquid { depth } => {
+            let flow = a.area.flow_at(p);
+            let mut calm = 0;
+            for t in Tri::ALL {
+                let q = p.step(t.side());
+                if a.area.has(q) && a.area.flow_at(q) != flow {
+                    calm |= 1 << t as u8;
+                }
+            }
+            Key::Liquid {
+                material: c.material,
+                depth,
+                phase: phase(p),
+                flow,
+                calm,
+                mask,
+            }
+        }
+        Form::Fall { flow, .. } => Key::Fall {
+            material: c.material,
+            flow,
+            phase: phase(p),
+            mask,
+        },
+        _ => Key::Ground {
+            material: c.material,
+            phase: phase(p),
+            // Cut tiles are many already.
+            variant: if mask == WHOLE {
+                (hash(p.x, p.y, 0x7a) % u32::from(VARIANTS)) as u8
+            } else {
+                0
+            },
+            mask,
+        },
+    };
+    out.push(Laid {
+        key,
+        at: p,
+        layer: Layer::Ground,
+        order: 0,
+        level: c.level,
+    });
+}
+
+const fn units(kind: AreaKind) -> u8 {
+    match kind {
+        AreaKind::Built => 1,
+        AreaKind::Surface | AreaKind::Cave => 2,
+    }
+}
+
+fn walls(a: &Around, p: Point, c: Cell, face: Dir8, row: u8, mask: Mask, out: &mut Vec<Laid>) {
+    // The two halves of a diagonal wall's tile can end differently.
+    let far = Tri::toward(face)
+        .iter()
+        .fold(0, |m, t| m | 1 << *t as u8);
+    let halves = if face.diagonal() {
+        [mask & far, mask & !far]
+    } else {
+        [mask, 0]
+    };
+    let key = |mask: Mask| {
+        let t = Tri::ALL.into_iter().find(|t| mask & (1 << *t as u8) != 0)?;
+        let units = units(a.area.kind);
+        let along = if matches!(face, Dir8::E | Dir8::W) {
+            p.y
+        } else {
+            p.x
+        };
+        Some(Wall {
+            material: c.material,
+            face,
+            row,
+            depth: a.area.wall_depth(face),
+            units,
+            tier: c.level.rem_euclid(4 / units as i8) as u8,
+            phase: along.rem_euclid(i32::from(WALL_PERIOD)) as u8,
+            top: a.beyond(p, t, true),
+            foot: a.beyond(p, t, false),
+            mitre: mitres(a, p, c, face, mask),
+            mask,
+        })
+    };
+    let mut keys = [key(halves[0]), key(halves[1])];
+    if let [Some(x), Some(y)] = &mut keys
+        && (x.top, x.foot) == (y.top, y.foot)
+    {
+        x.mask |= y.mask;
+        x.mitre |= y.mitre;
+        keys[1] = None;
+    }
+    for k in keys.into_iter().flatten() {
+        out.push(Laid {
+            key: Key::Wall(k),
+            at: p,
+            layer: Layer::Ground,
+            order: 0,
+            level: c.level,
+        });
+    }
+}
+
+/// Bit pair of an edge: 0 to 3 the tile's sides, 4 to 7 the cut clockwise of a triangle.
+fn mitres(a: &Around, p: Point, c: Cell, face: Dir8, mask: Mask) -> u16 {
+    let mut bits = 0;
+    for t in Tri::ALL {
+        if mask & (1 << t as u8) == 0 {
+            continue;
+        }
+        let k = t as usize;
+        for (i, (q, u)) in t.neighbours(p).into_iter().enumerate() {
+            let other = a.cell(q, u);
+            let Form::Wall { face: g, .. } = other.form else {
+                continue;
+            };
+            if g == face || other.level != c.level {
+                continue;
+            }
+            let (slot, way) = match i {
+                0 => (4 + k, Dir8::SE.turn(2 * k as i32)),
+                1 => (4 + (k + 3) % 4, Dir8::SW.turn(2 * k as i32)),
+                _ => (k, t.side()),
+            };
+            let ((fx, fy), (gx, gy), (wx, wy)) = (face.delta(), g.delta(), way.delta());
+            let opens = (gx - fx) * wx + (gy - fy) * wy;
+            let m = if opens > 0 {
+                Mitre::Outside
+            } else {
+                Mitre::Inside
+            };
+            bits |= (m as u16) << (2 * slot);
+        }
+    }
+    bits
+}
+
+fn band(a: &Around, p: Point, t: Tri, edge: u8, out: &mut Vec<Laid>) {
+    let k = t as usize;
+    let lower = a.cell(p, t);
+    // Clockwise about the triangle, so the lower ground is always on the right.
+    let corner = |i: usize| {
+        let (x, y) = [(0, 0), (1, 0), (1, 1), (0, 1)][i % 4];
+        Vertex::Corner(Point::new(p.x + x, p.y + y))
+    };
+    let ((q, u), way, from, to) = match edge {
+        0 => (
+            (p.step(t.side()), Tri::ALL[(k + 2) % 4]),
+            t.side().opposite(),
+            corner(k),
+            corner(k + 1),
+        ),
+        1 => (
+            (p, Tri::ALL[(k + 1) % 4]),
+            Dir8::SE.turn(2 * k as i32).opposite(),
+            corner(k + 1),
+            Vertex::Middle(p),
+        ),
+        _ => (
+            (p, Tri::ALL[(k + 3) % 4]),
+            Dir8::SW.turn(2 * k as i32).opposite(),
+            Vertex::Middle(p),
+            corner(k),
+        ),
+    };
+    let upper = a.cell(q, u);
+    if upper == lower {
+        return;
+    }
+    let Some(style) = a.style(upper, lower, way) else {
+        return;
+    };
+    let ends = (
+        a.end(from, (p, t), style, true),
+        a.end(to, (p, t), style, false),
+    );
+    // Later classes lie over earlier ones, and within one the ground that covers more.
+    let class = match style {
+        Style::Shoal { .. } => 0,
+        Style::Wash(_) => 1,
+        Style::Grow(_) => 2,
+        Style::Border(_) => 3,
+        Style::Brink(_) => 4,
+        Style::Shore { .. } => 5,
+        Style::Froth(_) => 6,
+        Style::Spray(_) => 7,
+        Style::Crest(_) => 8,
+    };
+    let covers = a.material(upper.material).map_or(0, |m| i32::from(m.covers));
+    out.push(Laid {
+        key: Key::Band(Band {
+            style,
+            tri: t,
+            edge,
+            ends,
+            phase: phase(p),
+        }),
+        at: p,
+        layer: Layer::Edge,
+        order: class * 0x1_0000 + covers,
+        level: upper.level.max(lower.level),
+    });
+}
+
+fn void(a: &Around, p: Point, mask: Mask, out: &mut Vec<Laid>) {
+    let mut left = mask;
+    let mut hangs: Vec<Hang> = Vec::new();
+    for t in Tri::ALL {
+        let bit = 1 << t as u8;
+        if mask & bit == 0 {
+            continue;
+        }
+        let hang = Hang {
+            left: if t == Tri::E { None } else { over(a, p, t, false) },
+            right: if t == Tri::W { None } else { over(a, p, t, true) },
+            phase: p.x.rem_euclid(i32::from(WALL_PERIOD)) as u8,
+            mask: bit,
+        };
+        if hang.left.is_none() && hang.right.is_none() {
+            continue;
+        }
+        left &= !bit;
+        let fits = |x: Option<Over>, y: Option<Over>| x.is_none() || y.is_none() || x == y;
+        match hangs
+            .iter_mut()
+            .find(|h| fits(h.left, hang.left) && fits(h.right, hang.right))
+        {
+            Some(h) => {
+                h.left = h.left.or(hang.left);
+                h.right = h.right.or(hang.right);
+                h.mask |= bit;
+            }
+            None => hangs.push(hang),
+        }
+    }
+    let mut keys: Vec<Key> = hangs.into_iter().map(Key::Hang).collect();
+    let mut skirts: Vec<Skirt> = Vec::new();
+    for t in Tri::ALL {
+        if left & (1 << t as u8) == 0 {
+            continue;
+        }
+        let Some(s) = skirt(a, p, t) else { continue };
+        match skirts
+            .iter_mut()
+            .find(|o| Skirt { mask: 0, ..**o } == Skirt { mask: 0, ..s })
+        {
+            Some(o) => o.mask |= s.mask,
+            None => skirts.push(s),
+        }
+    }
+    keys.extend(skirts.into_iter().map(Key::Skirt));
+    for key in keys {
+        out.push(Laid {
+            key,
+            at: p,
+            layer: Layer::Ground,
+            order: 0,
+            level: a.cell(p, Tri::N).level,
+        });
+    }
+}
+
+/// The floating edge straight above one half of a void triangle.
+fn over(a: &Around, p: Point, t: Tri, right: bool) -> Option<Over> {
+    let side = if right { Tri::E } else { Tri::W };
+    // From the triangle upward: the cells of this half, and the edge each has below it.
+    let falling = if right { Edge::Rising } else { Edge::Falling };
+    let rising = if right { Edge::Falling } else { Edge::Rising };
+    let first = match t {
+        Tri::N => 0,
+        Tri::S => 2,
+        _ => 1,
+    };
+    let mut steps: [Option<(Tri, Edge)>; 2] = [None, None];
+    if first == 2 {
+        steps = [Some((side, rising)), Some((Tri::N, falling))];
+    } else if first == 1 {
+        steps[0] = Some((Tri::N, falling));
+    }
+    let found = |q: Point, u: Tri, edge: Edge, down: i32| {
+        let c = a.cell(q, u);
+        if !a.area.has(q) || c.form == Form::Void {
+            return None;
+        }
+        // The top of a room's wall slopes away on all sides instead.
+        let outside = matches!(c.form, Form::Wall { face, .. } if !face.southward());
+        Some((!outside).then_some(Over {
+            material: c.material,
+            edge,
+            down: down as u8,
+            pours: matches!(c.form, Form::Liquid { .. } | Form::Fall { .. }),
+            laid: a.area.kind == AreaKind::Built,
+        }))
+    };
+    for (u, edge) in steps.into_iter().flatten() {
+        if let Some(x) = found(p, u, edge, 0) {
+            return x;
+        }
+    }
+    for down in 1..=REACH {
+        let q = Point::new(p.x, p.y - down);
+        for (u, edge) in [(Tri::S, Edge::Side), (side, rising), (Tri::N, falling)] {
+            if let Some(x) = found(q, u, edge, down) {
+                return x;
+            }
+        }
+    }
+    None
+}
+
+/// The nearest wall's outside at a void triangle. Distance is the larger of the two along the axes, which
+/// gives square corners a mitre along the tile diagonal and keeps slanted sides on tile diagonals.
+fn skirt(a: &Around, p: Point, t: Tri) -> Option<Skirt> {
+    const NEAR: i32 = 2;
+    let (cx, cy) = middle(t);
+    let mut best: Option<(i32, Dir8, u16)> = None;
+    for y in -NEAR..=NEAR {
+        for x in -NEAR..=NEAR {
+            let q = Point::new(p.x + x, p.y + y);
+            let Some(tile) = a.area.tile(q) else { continue };
+            for u in Tri::ALL {
+                let c = tile.cells[u as usize];
+                if !matches!(c.form, Form::Wall { .. }) {
+                    continue;
+                }
+                let (d, face) = gap((cx - 6 * x, cy - 6 * y), u);
+                if d < 12 * NEAR && best.is_none_or(|b| d < b.0) {
+                    best = Some((d, face, c.material));
+                }
+            }
+        }
+    }
+    let (d, face, material) = best?;
+    Some(Skirt {
+        material,
+        face,
+        // `d` is in twelfths of a tile.
+        row: (if face.diagonal() { d / 6 } else { d / 12 }) as u8,
+        phase: (if matches!(face, Dir8::E | Dir8::W) { p.y } else { p.x })
+            .rem_euclid(i32::from(WALL_PERIOD)) as u8,
+        mask: 1 << t as u8,
+    })
+}
+
+/// Middle of a triangle, in sixths of a tile.
+const fn middle(t: Tri) -> (i32, i32) {
+    match t {
+        Tri::N => (3, 1),
+        Tri::E => (5, 3),
+        Tri::S => (3, 5),
+        Tri::W => (1, 3),
+    }
+}
+
+/// How far a point (in sixths) is from a triangle of the tile at 0, in twelfths, and out of which side.
+fn gap((x, y): (i32, i32), t: Tri) -> (i32, Dir8) {
+    // The triangle's reach along x, y, x + y and x - y.
+    let [bx, by, bs, bd] = match t {
+        Tri::N => [(0, 6), (0, 3), (0, 6), (0, 6)],
+        Tri::E => [(3, 6), (0, 6), (6, 12), (0, 6)],
+        Tri::S => [(0, 6), (3, 6), (6, 12), (-6, 0)],
+        Tri::W => [(0, 3), (0, 6), (0, 6), (-6, 0)],
+    };
+    let axis = |v: i32, (lo, hi): (i32, i32), less: Dir8, more: Dir8| {
+        if v < lo { (lo - v, less) } else { (v - hi, more) }
+    };
+    let (dx, fx) = axis(x, bx, Dir8::W, Dir8::E);
+    let (dy, fy) = axis(y, by, Dir8::N, Dir8::S);
+    let (ds, fs) = axis(x + y, bs, Dir8::NW, Dir8::SE);
+    let (dd, fd) = axis(x - y, bd, Dir8::SW, Dir8::NE);
+    // Straight sides first, so a slanted one is only named where it is truly the nearest.
+    [(2 * dx, fx), (2 * dy, fy), (ds, fs), (dd, fd)]
+        .into_iter()
+        .fold((-1, Dir8::N), |b, c| if c.0 > b.0 { c } else { b })
+}
+
+/// The part of an area one chunk draws.
+pub fn chunk(area: &Area, a: &Around, chunk: Point, size: i32, out: &mut Vec<Laid>) {
+    for y in chunk.y * size..((chunk.y + 1) * size).min(area.h) {
+        for x in chunk.x * size..((chunk.x + 1) * size).min(area.w) {
+            tile(a, Point::new(x, y), out);
+        }
+    }
+}
+
+/// Steps lie on the wall tiles under their strip.
+pub fn stairs(
+    a: &Around,
+    span: u16,
+    strip: &Strip,
+    chunk: Point,
+    size: i32,
+    out: &mut Vec<Laid>,
+) {
+    for (p, covered) in strip.tiles() {
+        if !a.area.has(p) || Point::new(p.x.div_euclid(size), p.y.div_euclid(size)) != chunk {
+            continue;
+        }
+        let mut keys: Vec<(Stair, i8)> = Vec::new();
+        for t in Tri::ALL {
+            let bit = 1 << t as u8;
+            let c = a.cell(p, t);
+            let Form::Wall { face, row } = c.form else {
+                continue;
+            };
+            // Steps go straight up, so only on a wall that looks the way they go down.
+            if covered & bit == 0 || (face != strip.facing && face != strip.facing.opposite()) {
+                continue;
+            }
+            let (_, across) = strip.place(p, t);
+            let (mut left, mut right) = (across, strip.wide - 1 - across);
+            if face != strip.facing {
+                (left, right) = (right, left);
+            }
+            let depth = a.area.wall_depth(face);
+            let key = Stair {
+                span,
+                material: c.material,
+                face,
+                row,
+                depth,
+                left: left.min(1) as u8,
+                right: right.min(1) as u8,
+                foot: row == 0 && a.beyond(p, t, false) == Rim::Ends,
+                top: row + 1 == depth && a.beyond(p, t, true) == Rim::Ends,
+                phase: (if matches!(face, Dir8::E | Dir8::W) { p.y } else { p.x })
+                    .rem_euclid(i32::from(WALL_PERIOD)) as u8,
+                mask: bit,
+            };
+            match keys
+                .iter_mut()
+                .find(|(k, _)| Stair { mask: 0, ..*k } == Stair { mask: 0, ..key })
+            {
+                Some((k, _)) => k.mask |= bit,
+                None => keys.push((key, c.level)),
+            }
+        }
+        out.extend(keys.into_iter().map(|(k, level)| Laid {
+            key: Key::Stair(k),
+            at: p,
+            layer: Layer::Stair,
+            order: 0,
+            level,
+        }));
+    }
+}

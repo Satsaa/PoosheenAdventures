@@ -1,0 +1,9 @@
+(
+    name: "Rough water", ramp: "water", covers: 4, tags: ["water", "rough"], shine: 0.7,
+    liquid: (speed: 1.6, swimmable: false, foam: "foam", darkens: 0.8),
+    ground: (layers: [
+        (pattern: Flat),
+        (pattern: Ripples(size: 0.35), cover: 0.5, stirs: 1),
+        (pattern: Boulders(size: 0.67), ramp: "rock", cover: 0.38, relief: 0.2),
+    ]),
+)
