@@ -17,7 +17,7 @@
     divider: "rock",
     bridge: "log-bridge",
     stairs: "stairs",
-    dim: (0.54, 0.66),
+    dim: (0.78, 0.90),
     likes: [("plant", 2)],
     foes: ["forest"],
     words: ["Rooted", "Tangled", "Mossy", "Hidden"],

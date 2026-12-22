@@ -17,7 +17,7 @@
     divider: "rock",
     bridge: "plank-bridge",
     stairs: "stairs",
-    dim: (0.54, 0.66),
+    dim: (0.78, 0.90),
     likes: [("water", 3)],
     foes: ["water"],
     words: ["Tidal", "Salt", "Murmuring"],

@@ -977,6 +977,9 @@ impl<'c> Plan<'c> {
                 let [a, b] = r.ends().map(|p| apart(p, at).min(apart(p, over)));
                 (9..=40).contains(&a) && (9..=40).contains(&b) && a.abs_diff(b) <= 8
             });
+            // Nor where a few steps lead around a pond.
+            let k = self.zones[from as usize].field;
+            let along = along.filter(|r| !self.near_by_foot(k, r.ends()));
             let room: Vec<Room> = along.copied().collect();
             self.span(from, to, &room, Purpose::Second, &mut rng);
         }
@@ -1003,6 +1006,27 @@ impl<'c> Plan<'c> {
             }
         }
         out
+    }
+
+    /// Whether one gets from one of these tiles to the other in a few steps on the same ground.
+    fn near_by_foot(&self, field: usize, [a, b]: [Point; 2]) -> bool {
+        const FEW: u32 = 24;
+        let f = &self.fields[field];
+        if f.zone_at(a) != f.zone_at(b) {
+            return false;
+        }
+        let mut seen = BTreeSet::from([a]);
+        let mut rim = vec![a];
+        for _ in 0..FEW {
+            let mut next = Vec::new();
+            for q in rim.iter().flat_map(|p| Dir8::CARDINAL.map(|d| p.step(d))) {
+                if f.zone_at(q) == f.zone_at(a) && seen.insert(q) {
+                    next.push(q);
+                }
+            }
+            rim = next;
+        }
+        seen.contains(&b)
     }
 
     /// Whether high water takes it.
