@@ -10,5 +10,5 @@
     lives: [("town_house", 7), ("cottage", 1.5), ("great_house", 0.5)],
     has: [(what: "town_hall", likely: 0.95), (what: "store"), (what: "inn", per: 22), (what: "temple"), (what: "smith"), (what: "bakery", per: 20), (what: "healer", likely: 0.85), (what: "scholar", likely: 0.6), (what: "mill", likely: 0.4)],
     plots: [("wheat_field", 0.4), ("orchard", 0.3), ("pasture", 0.2)],
-    walls: (wall: "town_wall", tower: "wall_tower", likely: 0.35),
+    walls: (wall: "town_wall", tower: "wall_tower", likely: 0.35, water: "water-gate"),
 )

@@ -339,9 +339,21 @@ fn build(plan: &mut Plan, made: town::Towns, goals_met: &BTreeSet<Point>) -> Tow
         for h in &t.houses {
             let b = &h.building;
             let (w, d) = (i32::from(b.w), i32::from(b.h));
-            let on = |p: Point| b.cell(p.x - b.at.x, p.y - b.at.y) != 0 && f.area.has(p) && kept[f.area.index(p)];
-            let in_way = (0..d).any(|y| (0..w).any(|x| on(Point::new(b.at.x + x, b.at.y + y))));
-            if in_way || !crate::dress::stays_whole(f, b.at, w, d, |x, y| b.cell(x, y) != 0) {
+            let on = |p: Point| h.building.cell(p.x - b.at.x, p.y - b.at.y) != 0 && f.area.has(p) && kept[f.area.index(p)];
+            let mut in_way = (0..d).any(|y| (0..w).any(|x| on(Point::new(b.at.x + x, b.at.y + y))));
+            // Town walls are there to part the ground, and leave gates in it: only a hole is made for a way.
+            let wall = h.purpose.is_none();
+            let mut b = b.clone();
+            if wall && in_way && w.min(d) == 1 {
+                for (k, c) in b.cells.iter_mut().enumerate() {
+                    let k = k as i32;
+                    if on(Point::new(b.at.x + k % w, b.at.y + k / w)) {
+                        *c = 0;
+                    }
+                }
+                in_way = b.cells.iter().all(|c| *c == 0);
+            }
+            if in_way || !wall && !crate::dress::stays_whole(f, b.at, w, d, |x, y| b.cell(x, y) != 0) {
                 continue;
             }
             for y in 0..d {
@@ -357,7 +369,7 @@ fn build(plan: &mut Plan, made: town::Towns, goals_met: &BTreeSet<Point>) -> Tow
             f.area.buildings.push(b.clone());
             let lived = b.ruin == 0 && t.site.ruin == 0;
             if let (Some(u), Some(front), true) = (h.purpose, h.fronts.first(), lived) {
-                doors.push((u, *front, inside::plot_of(b, 3)));
+                doors.push((u, *front, inside::plot_of(&b, 3)));
             }
         }
         for d in &t.docks {

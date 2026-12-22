@@ -141,13 +141,21 @@ impl Seen<'_> {
         for y in p.at.y..p.at.y + i32::from(thing.size.1) {
             for x in p.at.x..p.at.x + i32::from(thing.size.0) {
                 let wet = thing.stands == Stands::Liquid;
-                let good = self.whole(x, y).is_some_and(|c| {
-                    if wet {
-                        matches!(c.form, Form::Liquid { .. })
-                    } else {
-                        c.form == Form::Floor && c.level == p.level
-                    }
+                // Bars reach from bank to bank, also where one is slanted.
+                let bars = thing.tags.iter().any(|t| t.0 == "town-wall");
+                let mixed = self.before.tile(Point::new(x, y)).is_some_and(|t| {
+                    let wet = |c: &core_::Cell| matches!(c.form, Form::Liquid { .. });
+                    let fit = |c: &core_::Cell| c.form == Form::Floor || wet(c);
+                    t.cells.iter().all(fit) && t.cells.iter().any(wet)
                 });
+                let good = bars && mixed
+                    || self.whole(x, y).is_some_and(|c| {
+                        if wet {
+                            matches!(c.form, Form::Liquid { .. })
+                        } else {
+                            c.form == Form::Floor && c.level == p.level
+                        }
+                    });
                 if !good {
                     self.say(format!("{name} at {x},{y} stands on nothing fit for it"));
                 }
@@ -443,8 +451,10 @@ fn check(seed: u64, land: &Land, towns: &Towns, goals: &[Goal], content: &Conten
             let look = &content.shells[Ref::new(b.shell)];
             let high = i32::from(town::hidden(look, b.w, b.h, b.floors));
             for o in t.houses.iter().flat_map(|h| &h.fronts) {
-                let over = (b.at.x..b.at.x + i32::from(b.w)).contains(&o.x)
-                    && (b.at.y - high..b.at.y).contains(&(o.y - 1));
+                // A wing that reaches less far north hides less.
+                let mut column = (0..i32::from(b.h)).map(|y| b.cell(o.x - b.at.x, y));
+                let top = column.position(|c| c != 0).map(|y| b.at.y + y as i32);
+                let over = top.is_some_and(|top| (top - high..top).contains(&(o.y - 1)));
                 if over {
                     s.say(format!(
                         "the door at {o:?} is hidden by a building at {:?}",

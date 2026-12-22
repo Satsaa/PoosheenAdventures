@@ -154,6 +154,8 @@ pub enum Shape {
 pub struct Walls {
     pub wall: Ref<Shell>,
     pub tower: Ref<Shell>,
+    /// Shuts a tile of a stream that runs through below.
+    pub water: Ref<Thing>,
     #[serde(default = "one")]
     pub likely: f32,
 }

@@ -1,0 +1,30 @@
+// An arch in a town wall over a stream, with bars down into the water.
+(
+    skins: [
+        (ramp: "pale_stone", grain: Some(Rock(0.24))),
+        (ramp: "iron", shine: 0.6, polish: 0.4),
+        (ramp: "soot"),
+        (ramp: "foam"),
+    ],
+    bones: [
+        (name: "wash", at: (0, 0.46, 0.02)),
+    ],
+    parts: [
+        (skin: 0, shape: Box((0.5, 0.5, 0.2), 0), at: (0, 0, 1)),
+        (skin: 0, shape: Box((0.11, 0.11, 0.12), 0), at: (0.39, 0.39, 1.31), mirror: true),
+        (skin: 0, shape: Box((0.11, 0.11, 0.12), 0), at: (0.39, -0.39, 1.31), mirror: true),
+        (skin: 2, shape: Box((0.5, 0.4, 0.42), 0), at: (0, 0, 0.4)),
+        (skin: 1, shape: Limb(to: (0, 0, 0.86), from_r: 0.035, to_r: 0.035), at: (0.125, 0.45, -0.04), mirror: true),
+        (skin: 1, shape: Limb(to: (0, 0, 0.86), from_r: 0.035, to_r: 0.035), at: (0.375, 0.45, -0.04), mirror: true),
+        (skin: 1, shape: Box((0.5, 0.03, 0.03), 0), at: (0, 0.45, 0.45)),
+        (bone: "wash", skin: 3, shape: Egg((0.09, 0.035, 0.03)), at: (0.13, 0, 0), mirror: true),
+        (bone: "wash", skin: 3, shape: Egg((0.07, 0.03, 0.03)), at: (0.38, 0, 0), mirror: true),
+    ],
+    clips: {
+        "idle": (seconds: 1.6, frames: 8, tracks: [
+            (bone: "wash", of: Move, waves: [(amount: (0.04, 0, 0.03))]),
+        ]),
+    },
+    square: true,
+    views: 1,
+)

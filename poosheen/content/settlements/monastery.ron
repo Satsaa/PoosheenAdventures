@@ -10,5 +10,5 @@
     lives: [("cloister", 1)],
     has: [(what: "temple"), (what: "scholar", likely: 0.5)],
     plots: [("cloister_garden", 5), ("orchard", 3), ("graveyard", 2.5)],
-    walls: (wall: "town_wall", tower: "wall_tower", likely: 0.5),
+    walls: (wall: "town_wall", tower: "wall_tower", likely: 0.5, water: "water-gate"),
 )
