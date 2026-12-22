@@ -5,18 +5,39 @@
 //! them too, and from then on both mean the same by a number.
 
 use crate::frame::{Fetch, StripId};
-use crate::scene::{Art, bodies};
-use core_::{Point, World};
+use crate::scene::{Art, Clip, bodies};
+use core_::{Area, Placed, Point, Tile, World};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 /// A question that made an art number pictures.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Debug)]
 pub enum Asked {
     /// For all things of an area.
     Things(u32),
     /// For the ground of a chunk of an area.
     Ground(u32, Point),
+    /// For somebody who moves about.
+    Actor(Placed, Clip),
+    /// Nothing yet, but the ground asked for next has these tiles instead, and lacks these things.
+    Turn(u32, Arc<Vec<(Point, Tile)>>, Vec<u32>),
+}
+
+/// An area with some tiles otherwise and some things gone.
+pub(crate) fn turned(area: &Area, tiles: &[(Point, Tile)], gone: &[u32]) -> Area {
+    let mut out = area.clone();
+    for (p, t) in tiles {
+        if let Some(own) = out.tile_mut(*p) {
+            *own = *t;
+        }
+    }
+    for i in gone {
+        // Its place in the list stays, so that all others keep their numbers.
+        if let Some(t) = out.things.get_mut(*i as usize) {
+            t.thing = u16::MAX;
+        }
+    }
+    out
 }
 
 #[derive(Default)]
@@ -80,24 +101,39 @@ impl Away {
 pub struct Oven {
     world: Arc<World>,
     art: Arc<dyn Art>,
+    /// Areas that are otherwise for now.
+    turned: Mutex<HashMap<u32, Area>>,
 }
 
 impl Oven {
     pub fn new(world: Arc<World>, art: Arc<dyn Art>) -> Self {
-        Self { world, art }
+        Self {
+            world,
+            art,
+            turned: Mutex::default(),
+        }
     }
 
     pub fn hear(&self, asked: Asked) {
         let area = |i: u32| self.world.areas.get(i as usize);
+        let mut others = self.turned.lock().unwrap_or_else(PoisonError::into_inner);
         match asked {
             Asked::Things(i) => {
+                // It is entered anew, as it always was.
+                others.remove(&i);
                 if let Some(a) = area(i) {
                     bodies(a, &*self.art).for_each(drop);
                 }
             }
             Asked::Ground(i, chunk) => {
-                if let Some(a) = area(i) {
+                if let Some(a) = others.get(&i).or_else(|| area(i)) {
                     self.art.pieces(a, chunk);
+                }
+            }
+            Asked::Actor(who, clip) => _ = self.art.actor(&who, clip),
+            Asked::Turn(i, tiles, gone) => {
+                if let Some(a) = area(i) {
+                    others.insert(i, turned(a, &tiles, &gone));
                 }
             }
         }

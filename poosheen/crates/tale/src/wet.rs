@@ -121,5 +121,59 @@ pub fn rise(
             }
         }
     }
+    let mut wet: BTreeMap<Point, (u32, Tile)> = BTreeMap::new();
+    for (part, tiles) in out {
+        wet.extend(tiles.into_iter().map(|(p, t)| (p, (part, t))));
+    }
+    smooth(area, &mut wet);
+    let mut out: BTreeMap<u32, Vec<(Point, Tile)>> = BTreeMap::new();
+    for (p, (part, t)) in wet {
+        out.entry(part).or_default().push((p, t));
+    }
     out
+}
+
+/// Gives the flood banks as the land has them: nothing one tile wide, and corners cut. All of it only gives ground
+/// back, so whatever hangs together goes on doing so.
+fn smooth(area: &Area, wet: &mut BTreeMap<Point, (u32, Tile)>) {
+    let whole = |p: Point, wet: &BTreeMap<Point, (u32, Tile)>| {
+        let own = area.tile(p).and_then(Tile::whole);
+        wet.contains_key(&p) || own.is_some_and(|c| matches!(c.form, Form::Liquid { .. }))
+    };
+    loop {
+        let narrow = |p: &Point| {
+            ![(0, 0), (-1, 0), (0, -1), (-1, -1)].iter().any(|(x, y)| {
+                let square = [(0, 0), (1, 0), (0, 1), (1, 1)];
+                let mut square = square
+                    .map(|(a, b)| Point::new(p.x + x + a, p.y + y + b))
+                    .into_iter();
+                square.all(|q| whole(q, wet))
+            })
+        };
+        let gone: Vec<Point> = wet.keys().filter(|p| narrow(p)).copied().collect();
+        if gone.is_empty() {
+            break;
+        }
+        for p in gone {
+            wet.remove(&p);
+        }
+    }
+    let mut cut = Vec::new();
+    for p in wet.keys() {
+        let dry = SIDES.map(|d| !whole(p.step(d), wet));
+        for i in 0..4 {
+            let next = (i + 1) % 4;
+            if dry[i] && dry[next] && !dry[(i + 2) % 4] && !dry[(i + 3) % 4] {
+                cut.push((*p, [SIDES[i], SIDES[next]]));
+            }
+        }
+    }
+    for (p, sides) in cut {
+        let own = area.tile(p).copied().unwrap_or_default();
+        if let Some((_, tile)) = wet.get_mut(&p) {
+            for t in Tri::ALL.into_iter().filter(|t| sides.contains(&t.side())) {
+                tile.cells[t as usize] = own.cells[t as usize];
+            }
+        }
+    }
 }

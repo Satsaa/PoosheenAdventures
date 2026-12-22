@@ -33,6 +33,7 @@ use field::{Field, NONE};
 use pact::Use;
 use plan::Delve;
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Settings {
@@ -62,6 +63,11 @@ pub struct Made<'c> {
 
 /// Told what is being done and how far the whole is, 0 to 1. Answers whether to go on.
 pub type Progress<'a> = &'a mut dyn FnMut(&str, f32) -> bool;
+
+/// What happens in a finished world as time goes by. `None` where nobody has told a tale of it.
+pub fn stage(world: &Arc<World>, content: &Arc<Content>) -> Option<Arc<dyn pact::stage::Stage>> {
+    Some(Arc::new(tale::Play::of(world, content)?))
+}
 
 /// Makes the world of a seed, or nothing when `progress` said to stop.
 pub fn make<'c>(

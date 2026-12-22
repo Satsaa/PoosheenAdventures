@@ -1,5 +1,5 @@
 //! Prints a made-up world's year, a village with everybody's day, and all quests:
-//! `cargo run -p pa_tale --example tales -- [seed] [regions across] [calendar|people|quests|talk|sorts|ways]`.
+//! `cargo run -p pa_tale --example tales -- [seed] [regions across] [calendar|people|quests|talk|sorts|places|ways]`.
 //! With 0 regions across it is a real world.
 
 use content::Content;
@@ -90,6 +90,9 @@ fn main() {
     if show("sorts") {
         sorts(&t);
     }
+    if show("places") {
+        places(&t);
+    }
     if show("ways") {
         ways(&t);
     }
@@ -129,6 +132,30 @@ fn scope(t: &Tale, s: Scope) -> String {
                 format!("at {own} of {top}")
             }
         }
+    }
+}
+
+/// Where to look for it in the viewer.
+fn places(t: &Tale) {
+    println!("== Places\n");
+    for (i, p) in t
+        .facts
+        .places
+        .iter()
+        .enumerate()
+        .filter(|p| p.1.within.is_none())
+    {
+        let i = i as u32;
+        let sort = p.sorts.first().map_or("", |s| t.content.sites.name(*s));
+        let folk = t.people.iter().filter(|f| t.facts.top(f.home) == i).count();
+        println!(
+            "{:>4},{:<4} {} [{sort}] in {}, {folk} people, round {:?}",
+            p.at.x,
+            p.at.y,
+            t.facts.name(t.content, i),
+            t.facts.regions[p.region as usize].name,
+            t.known().round[i as usize],
+        );
     }
 }
 

@@ -2,6 +2,7 @@
 
 use crate::scene::Art;
 use core_::World;
+use pact::stage::Stage;
 use std::sync::Arc;
 
 /// Tells what is being done, in a few words. Answers whether to go on.
@@ -12,4 +13,8 @@ pub trait Maker: Send + Sync {
     fn make(&self, seed: u64, say: Say) -> Option<World>;
     /// The looks of a world at a density.
     fn art(&self, world: &Arc<World>, px: i32) -> Arc<dyn Art>;
+    /// Who tells what happens in a world as time goes by, if anybody does. Without, it stays as it was made.
+    fn stage(&self, _world: &Arc<World>) -> Option<Arc<dyn Stage>> {
+        None
+    }
 }

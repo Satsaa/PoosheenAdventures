@@ -215,6 +215,9 @@ impl<H: Host> App<H> {
                     v.go((now + step) % n, None);
                 }
             }
+            KeyCode::KeyN => v.set_hour(v.settings.hour + 24.0),
+            KeyCode::KeyV => v.set_hour(v.settings.hour - 24.0),
+            KeyCode::Digit0 => v.turn_page(),
             KeyCode::Escape => v.give_up(),
             _ => {
                 let digits = [
@@ -231,9 +234,9 @@ impl<H: Host> App<H> {
                 let name = digits
                     .iter()
                     .position(|d| *d == key)
-                    .and_then(|i| v.events().get(i).map(|e| e.0.to_owned()));
+                    .and_then(|i| v.events().get(v.page() + i).map(|e| e.0.to_owned()));
                 if let Some(name) = name {
-                    v.flip_event(&name);
+                    v.press_event(&name);
                 }
             }
         }

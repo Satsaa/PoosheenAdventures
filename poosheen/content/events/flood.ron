@@ -10,6 +10,7 @@
     fades: 2,
     follows: [(event: "rain", chance: 0.13, after: (-1, 4)), (event: "thunderstorm", chance: 0.25, after: (0, 3))],
     signs: [(before: 4, seen: "The brook is brown and talks louder than usual.", says: ["The brook is up to the third stone. At the fourth we carry the hens upstairs."])],
+    mood: ("rain", 0.4),
     changes: [
         Rises(3),
         Shuts("low-road"),

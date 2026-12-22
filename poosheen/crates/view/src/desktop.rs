@@ -118,6 +118,7 @@ impl Desktop {
         let clock = format!("{:02}:{:02}", s.hour as u32, (s.hour.fract() * 60.0) as u32);
         let name = areas.get(now).copied().unwrap_or("");
         out.push(format!("{name}  {clock}  ? keys"));
+        out.extend(v.date());
         if !self.help {
             return out;
         }
@@ -135,6 +136,7 @@ impl Desktop {
             "b      back".into(),
             format!("pgdn   next area {}/{}", now + 1, areas.len()),
             format!("[ ]    hour {clock}"),
+            format!("n v    day {}", s.day),
             format!("space  clock runs {}", on(s.playing)),
             format!("l      lights {}", on(s.lamps)),
             format!("h      shadows {}", on(s.shadows)),
@@ -143,8 +145,12 @@ impl Desktop {
             format!("g      seed {}", s.seed),
             "r      another seed".into(),
         ]);
-        for (i, (_, title, is)) in v.events().iter().enumerate().take(9) {
+        let all = v.events();
+        for (i, (_, title, is)) in all.iter().skip(v.page()).enumerate().take(9) {
             out.push(format!("{}      {title} {}", i + 1, on(*is)));
+        }
+        if all.len() > 9 {
+            out.push("0      more events".into());
         }
         let t = self.took.stats;
         out.push(String::new());
@@ -191,6 +197,11 @@ impl Host for Desktop {
                 self.saved.hour
             } else {
                 v.settings.hour
+            },
+            day: if v.settings.playing {
+                self.saved.day
+            } else {
+                v.settings.day
             },
             ..v.settings.clone()
         };

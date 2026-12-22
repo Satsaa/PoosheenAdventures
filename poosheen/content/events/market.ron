@@ -10,12 +10,12 @@
     lasts: (9, 11),
     never_with: ["gale", "storm", "water-high"],
     signs: [(before: 14, seen: "Cart tracks, and a smell of roast nuts from down the road.", says: ["The market comes tomorrow. Hide my purse from me."])],
-    mood: ("feast", 0.3),
+    mood: ("feast", 0.6),
     changes: [
         Shops(at: (any: ["shopping"]), how: Prices(0.8)),
         Shops(at: (any: ["general-shop", "food-shop"]), how: With("ware")),
         Folk(who: (never: ["sells", "guard", "bold"]), goes: To(["square"]), does: "looks at things nobody needs"),
-        Shows(what: "shop", many: 2.5, at: (any: ["square"])),
+        Shows(what: "stall", many: 3.5, at: (any: ["square"])),
     ],
     says: [
         "Three for two! Of what? Of these!",

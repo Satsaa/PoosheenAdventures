@@ -14,6 +14,7 @@ content.workspace = true
 land.workspace = true
 life.workspace = true
 world.workspace = true
+pact.workspace = true
 art.workspace = true
 tiles.workspace = true
 bytemuck.workspace = true

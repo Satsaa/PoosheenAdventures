@@ -46,6 +46,7 @@ header { position: fixed; top: env(safe-area-inset-top); left: env(safe-area-ins
 #hour { flex: 1; min-width: 0; height: 40px; accent-color: var(--on); }
 .text { font-weight: 600; font-variant-numeric: tabular-nums; }
 #density { margin-left: auto; }
+#date { flex: 1; text-align: center; }
 #events { flex-wrap: wrap; }
 #events button { height: 40px; padding: 0 10px; }
 #seed { flex: 1; min-width: 0; height: 40px; padding: 0 10px; background: #ffffff10; }

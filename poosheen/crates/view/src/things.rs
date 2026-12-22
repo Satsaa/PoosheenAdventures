@@ -109,7 +109,7 @@ impl Things {
     }
 
     /// A creature of the world, by its number there.
-    pub fn grown(&self, i: usize, facing: Dir8) -> Option<Body> {
+    pub fn grown(&self, i: usize, facing: Dir8, clip: &str) -> Option<Body> {
         let known = |w: &Wardrobe| w.grown.get(&i).copied();
         let lock = || self.made.lock().unwrap_or_else(PoisonError::into_inner);
         let had = known(&lock());
@@ -138,7 +138,7 @@ impl Things {
             strip: number(
                 self.content.models.len() as u32 + guest.model,
                 &model,
-                "idle",
+                clip,
                 facing,
             ),
             at: Point::new(px / 2, px / 2),
@@ -182,7 +182,7 @@ impl Things {
 
     /// `beside` says on which sides another of its kind stands.
     pub fn body(&self, placed: &Placed, beside: &[Dir8]) -> Option<Body> {
-        self.body_in(placed, beside, Vec::new())
+        self.body_in(placed, beside, Vec::new(), "idle")
     }
 
     /// The same, wearing something.
@@ -191,6 +191,7 @@ impl Things {
         placed: &Placed,
         beside: &[Dir8],
         wears: Vec<(String, Ref<Model>)>,
+        clip: &str,
     ) -> Option<Body> {
         let thing = self.known(placed.thing)?;
         let weights = thing.models.iter().map(|m| f64::from(m.1));
@@ -214,7 +215,7 @@ impl Things {
         let floor = thing.stands == Stands::Floor && !thing.solid;
         let lies = floor && self.content.models[model].front <= 0.0 && !joins;
         Some(Body {
-            strip: self.dressed(&outfit, "idle", placed.facing),
+            strip: self.dressed(&outfit, clip, placed.facing),
             at: Point::new(w * px / 2, south),
             up: 0,
             sort: 0,

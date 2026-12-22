@@ -3,10 +3,10 @@
 use art::{Bitmap, Cover, Texel};
 use core_::wire::Wire;
 pub use core_::wire::{read, write};
-use core_::Point;
+use core_::{Placed, Point, Tile};
 
 /// What the page tells a worker that makes pictures.
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Debug)]
 pub enum Job {
     /// From now on pictures of this world, as [`write`] gave it, are wanted at so many pixels per tile. The first
     /// number names this wish in the answers.
@@ -14,6 +14,9 @@ pub enum Job {
     Things(u32),
     Ground(u32, Point),
     Bake(u32),
+    /// A clip by its number, as `pa_view::Clip::ALL` counts them.
+    Actor(Placed, u8),
+    Turn(u32, Vec<(Point, Tile)>, Vec<u32>),
 }
 
 impl Job {
@@ -39,6 +42,17 @@ impl Job {
                 out.push(3);
                 id.put(&mut out);
             }
+            Self::Actor(who, clip) => {
+                out.push(4);
+                who.put(&mut out);
+                clip.put(&mut out);
+            }
+            Self::Turn(area, tiles, gone) => {
+                out.push(5);
+                area.put(&mut out);
+                tiles.put(&mut out);
+                gone.put(&mut out);
+            }
         }
         out
     }
@@ -50,6 +64,8 @@ impl Job {
             1 => Self::Things(Wire::get(from)?),
             2 => Self::Ground(Wire::get(from)?, Wire::get(from)?),
             3 => Self::Bake(Wire::get(from)?),
+            4 => Self::Actor(Wire::get(from)?, Wire::get(from)?),
+            5 => Self::Turn(Wire::get(from)?, Wire::get(from)?, Wire::get(from)?),
             _ => return None,
         })
     }
@@ -155,11 +171,22 @@ mod tests {
 
     #[test]
     fn jobs_and_pictures_survive_the_way() {
+        let who = Placed {
+            thing: 7,
+            at: Point::new(1, 1),
+            level: 1,
+            facing: core_::Dir8::W,
+            span: (1, 1),
+            seed: 5,
+            role: None,
+        };
         for job in [
             Job::World(7, 32, vec![1, 2, 3]),
             Job::Things(4),
             Job::Ground(1, Point::new(-2, 5)),
             Job::Bake(u32::MAX),
+            Job::Actor(who, 2),
+            Job::Turn(0, vec![(Point::new(1, 2), Tile::default())], vec![5]),
         ] {
             assert_eq!(Job::read(&job.write()), Some(job));
         }

@@ -383,8 +383,10 @@ fn country(surface: &core_::Area, region: &[u32], p: Point) -> Option<u32> {
     if !surface.has(p) {
         return None;
     }
+    // Half of a tile on the shore is nobody's.
     let own = surface.owner.get(surface.index(p))?;
-    region.get(usize::from(own[0])).copied()
+    own.iter()
+        .find_map(|o| region.get(usize::from(*o)).copied())
 }
 
 /// Tiles of the surface that no flood takes: where somebody stands or something does, and where ways end. And those
@@ -562,7 +564,7 @@ impl Stage for Play {
         let when = |h: &Happening| {
             // When it is there in full, but not yet over.
             let fades = f64::from(content.events[e].fades);
-            h.from + (fades + 0.2).min((h.to - h.from) / 2.0)
+            h.from + (fades + 0.2).max((h.to - h.from) * 0.35)
         };
         let mut other: Option<Happening> = None;
         for week in 0..2 * content::tale::YEAR / 7 {

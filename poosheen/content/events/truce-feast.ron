@@ -9,7 +9,7 @@
     starts: (17, 18),
     lasts: (3, 4),
     never_with: ["raid", "blood"],
-    mood: ("feast", 0.6),
+    mood: ("feast", 0.8),
     changes: [
         Appear(breed: "baddie", rank: Folk, many: 1.2, at: (any: ["food-store"])),
         Folk(goes: To(["gathering"]), does: "eats what Baddie has cooked, bravely"),
