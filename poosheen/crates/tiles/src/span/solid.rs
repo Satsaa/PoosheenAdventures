@@ -9,8 +9,10 @@ use core_::Point;
 
 /// Where a span lies: its directions on the ground, and in pixels where the picture's pivot is on it.
 pub struct Place {
-    /// Tiles after which the look along it repeats.
+    /// Parts after which the look along it repeats, and the pixels of a part. Textures count in parts, so
+    /// that they wrap after a whole number of them in every direction.
     pub repeat: f32,
+    pub step: f32,
     pub along: [f32; 2],
     pub right: [f32; 2],
     pub from: f32,
@@ -191,7 +193,9 @@ pub fn draw(
         let b = bounds(s);
         for y in b[1].max(y0)..b[3].min(y0 + h) {
             for x in b[0].max(x0)..b[2].min(x0 + w) {
-                let (a, c) = place.ground(x as f32 + 0.5, y as f32 + 0.5);
+                // A hair off the middle: along a diagonal the very middles of pixels lie on the lines of
+                // solids and textures, and rounding would decide which side they are on.
+                let (a, c) = place.ground(x as f32 + 0.5113, y as f32 + 0.5071);
                 let Some((z, side)) = s.shape.hit(a, c, place) else {
                     continue;
                 };
@@ -258,9 +262,13 @@ fn shade(stock: &Stock, place: &Place, s: &Solid, hit: &Hit, edge: bool) -> art:
     if let Shape::Block { a, z, .. } = s.shape
         && a[1] - a[0] <= 1.01
         && hit.side == Side::Along
-        && hit.z > z[1] - 2.5
     {
-        hit.side = Side::Top;
+        // Nor is its uneven flank a row of corners.
+        hit.side = if hit.z > z[1] - 2.5 {
+            Side::Top
+        } else {
+            Side::Across
+        };
     }
     let frame = match hit.side {
         Side::Top => FLAT,
@@ -286,9 +294,9 @@ fn shade(stock: &Stock, place: &Place, s: &Solid, hit: &Hit, edge: bool) -> art:
         rise: 0.0,
     };
     let spot = |u: f32, v: f32| Spot {
-        u: u / p,
+        u: u / place.step,
         v: v / p + 16.0,
-        px: [p, p],
+        px: [place.step, p],
         period: [place.repeat, 4.0],
         time: 0.0,
         flow: None,
@@ -379,7 +387,7 @@ fn shade(stock: &Stock, place: &Place, s: &Solid, hit: &Hit, edge: bool) -> art:
         }
         let id = hash(s.group as i32, i32::from(s.material), 21);
         let n = noise(
-            long / p,
+            long / place.step,
             (short + 512.0) * 0.6,
             0.4,
             [place.repeat, 1024.0],

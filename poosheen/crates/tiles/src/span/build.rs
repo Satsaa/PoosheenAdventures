@@ -71,7 +71,8 @@ impl<'a> Builder<'a> {
 
     pub fn place(&self) -> Place {
         Place {
-            repeat: self.repeat as f32 * self.step / self.p,
+            repeat: self.repeat as f32,
+            step: self.step,
             along: heading(self.facing),
             right: heading(right(self.facing)),
             // The picture is placed at the start of its part.

@@ -274,7 +274,12 @@ impl Stock {
         let frame = facing(s.face);
         // From the left side as one looks down the steps, in pixels, and the width of this strip.
         let (dx, dy) = s.face.delta();
-        let (fx, fy) = (x as f32 + 0.5, y as f32 + 0.5);
+        // A pixel right on a cut is measured from inside its own triangle.
+        let (ix, iy) = triangle(x, y, self.px).side().delta();
+        let (fx, fy) = (
+            x as f32 + 0.5 + 0.01 * ix as f32,
+            y as f32 + 0.5 + 0.01 * iy as f32,
+        );
         let (across, strip) = if s.face.diagonal() {
             let c = fy * dx as f32 - fx * dy as f32;
             (

@@ -460,8 +460,7 @@ fn walls_keep_their_height_around_corners() {
 }
 
 /// A span put together from its pieces is the span drawn in one go, for all lengths and directions: the same
-/// pixels, none twice. Diagonally, a pixel can lie right on a line of the texture and fall either way in a
-/// likeness, so a few in a thousand may have another tone.
+/// pixels, none twice. Rounding may give one in a thousand another tone.
 #[test]
 fn spans_are_whole() {
     let c = content();
@@ -530,7 +529,7 @@ fn spans_are_whole() {
                     }
                     assert_eq!(count, seen.len(), "{name} {facing:?} {long} {layer:?}");
                     assert!(
-                        other * 100 <= count,
+                        other * 1000 <= count,
                         "{name} {facing:?} {long} {layer:?}: {other} of {count} differ"
                     );
                 }

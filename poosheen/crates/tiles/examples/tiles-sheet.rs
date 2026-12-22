@@ -237,6 +237,10 @@ fn cliffs(s: &mut Studio) {
         s.m("badlands"),
         s.m("badlands"),
     );
+    // Stairs on slanted walls: from their left corner at the crest, in tile diagonals.
+    s.span(&mut a, "stairs", (14, 11), Dir8::SE, (2, 2));
+    s.span(&mut a, "stairs", (5, 12), Dir8::SW, (2, 2));
+    s.span(&mut a, "stairs", (13, 3), Dir8::NE, (1, 2));
     s.save("cliffs", &a);
 }
 
@@ -591,12 +595,15 @@ fn timings(s: &mut Studio) {
     for a in [&plain, &worst, &room] {
         let mut set = Tileset::new(&s.content, s.set.px() as u16);
         let n = set.lay(a, Point::default()).len();
-        let known = 200;
-        let start = Instant::now();
-        for _ in 0..known {
-            std::hint::black_box(set.lay(a, Point::default()));
-        }
-        let each = start.elapsed() / known;
+        let mut each: Vec<_> = (0..400)
+            .map(|_| {
+                let start = Instant::now();
+                std::hint::black_box(set.lay(a, Point::default()));
+                start.elapsed()
+            })
+            .collect();
+        each.sort_unstable();
+        let (best, middle) = (each[0], each[each.len() / 2]);
         let start = Instant::now();
         let new = set.bake().len();
         let all = start.elapsed();
@@ -605,7 +612,7 @@ fn timings(s: &mut Studio) {
             std::hint::black_box(set.bake_one(i));
         }
         println!(
-            "{}: {n} instances laid in {each:?}; {new} pieces baked in {all:?}, {:?} on one thread",
+            "{}: {n} instances laid in {middle:?} (best {best:?}); {new} pieces baked in {all:?}, {:?} on one thread",
             a.name,
             start.elapsed()
         );
