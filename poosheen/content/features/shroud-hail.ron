@@ -5,9 +5,10 @@
     words: ["ice"],
     names: ["Hailwreathed"],
     sketch: (
-        skins: [("rime", (ramp: "ice", shine: 0.9, polish: 0.8, glow: 0.35)), ("core", (ramp: "snow", glow: 0.2))],
+        skins: [("cold", (ramp: "ice", sheds: Some("frost"))), ("rime", (ramp: "ice", shine: 0.9, polish: 0.8, glow: 0.10)), ("core", (ramp: "snow", glow: 0.2))],
         bones: [(name: "shard{i}", role: "orbit", times: 11, at: ("hx * 1.12 * cos(i * 32.7)", "hy * 1.12 * sin(i * 32.7)", "hz * (0.20 + 0.13 * (i % 3) * (1 - 0.8 * sin(i * 32.7)) - 0.10 * sin(i * 32.7))"), turn: ("20 * (i % 3 - 1)", "28 * (i % 2 * 2 - 1)", 0))],
         parts: [
+            (bone: "shard{i}", times: 11, when: "i % 2", skin: "cold", shape: Ball("hz * 0.10")),
             (bone: "shard{i}", times: 11, skin: "rime", shape: Cone(base: 0.085, tip: 0.008, height: 0.24)),
             (bone: "shard{i}", times: 11, skin: "rime", shape: Cone(base: 0.085, tip: 0.008, height: 0.13), turn: (180, 0, 0)),
         ],

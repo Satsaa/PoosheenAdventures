@@ -8,6 +8,7 @@
     size: (0.95, 1.1),
     weight: 1,
     sketch: (
+        skins: [("soul", (like: "glare", sheds: Some("wraith")))],
         dials: [("bulk", (0, 1)), ("tall", (0, 1)), ("arms", (0, 1)), ("head", (0, 1))],
         lets: [("grim", "rank > 0"), ("hw", "0.24 + 0.08 * bulk - 0.03 * grim"), ("hd", "0.23 + 0.06 * bulk"), ("hh", "0.24 + 0.06 * head"), ("trail", "0.26 + 0.18 * tall"), ("hover", 0.16)],
         bones: [
@@ -18,6 +19,7 @@
             (name: "wisp", role: "tail", parent: "veil", at: (0.04, -0.03, "-trail * 0.55")),
         ],
         parts: [
+            (bone: "veil", when: "grim", skin: "soul", shape: Ball("hw * 0.45"), at: (0, 0, "-trail * 0.35")),
             (bone: "wisp", when: "grim < 1", skin: "main", shape: Limb(to: (0.09, -0.03, "-trail * 0.5"), from_r: "hw * 0.62", to_r: 0.025)),
             (bone: "veil", when: "grim < 1", skin: "main", shape: Limb(to: (0.04, -0.03, "-trail * 0.55"), from_r: "hw * 0.92", to_r: "hw * 0.62"), join: Soft(0.08)),
             (bone: "body", skin: "main", shape: Egg(("hw", "hd", "hh")), join: Soft(0.08)),

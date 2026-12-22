@@ -8,8 +8,9 @@
         skins: [("outer", (ramp: "flame", glow: 0.9, bare: true, sheds: Some("fire")))],
         bones: [(name: "fire{i}", role: "flame", times: 15, at: ("hx * 1.02 * cos(i * 24)", "hy * 1.05 * sin(i * 24)", 0))],
         parts: [
-            (bone: "fire{i}", times: 15, skin: "outer", shape: Limb(to: ("0.05 * (1 - 2 * (i % 2))", -0.02, "hz * (0.38 - 0.16 * sin(i * 24) + 0.12 * (i % 3) * 0.5)"), from_r: 0.095, to_r: 0.006), at: (0, 0, 0.03)),
-            (bone: "fire{i}", times: 15, skin: "outer", shape: Limb(to: ("-0.07 * (1 - 2 * (i % 2))", 0, "hz * (0.16 + 0.05 * (i % 3))"), from_r: 0.06, to_r: 0.006), at: ("-0.05 * (1 - 2 * (i % 2))", 0.01, 0.02), join: Soft(0.02)),
+            // High at its sides, low before it, and none behind: that would burn before its face.
+            (bone: "fire{i}", times: 15, when: "abs(cos(i * 24)) - 0.7", skin: "outer", shape: Limb(to: ("0.05 * (1 - 2 * (i % 2))", -0.02, "hz * (0.30 - 0.12 * sin(i * 24) + 0.06 * (i % 3))"), from_r: 0.075, to_r: 0.006), at: (0, 0, 0.03)),
+            (bone: "fire{i}", times: 15, when: "(sin(i * 24) > 0.3) * (abs(cos(i * 24)) < 0.7)", skin: "outer", shape: Limb(to: (0, 0, "hz * 0.10"), from_r: 0.048, to_r: 0.006), at: (0, 0, 0.02)),
         ],
     ),
 )

@@ -1,0 +1,3 @@
+// And the snow that is in it.
+(name: "Frost breath flakes", from: Mark("frost-breath"), many: 60, life: 1.1, starts: (-0.6, 1.0), spread: 1.2, moves: (0, 0.6, -0.5), varies: 1, gathers: -1.0, strays: (0.3, 0.9), shape: Flake,
+ colors: [0xffffff, 0xd8ecf8], glows: 0.7)

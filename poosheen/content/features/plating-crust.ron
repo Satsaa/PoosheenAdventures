@@ -6,8 +6,9 @@
     names: ["Crusted"],
     light: (color: 0xff8030, reach: 3.5, power: 0.8, flicker: 0.2),
     sketch: (
-        skins: [("crust", (ramp: "magma-rock", grain: Rock(0.17))), ("heat", (ramp: "lava", glow: 1.0))],
+        skins: [("hot", (ramp: "lava", sheds: Some("smolder"))), ("crust", (ramp: "magma-rock", grain: Rock(0.17))), ("heat", (ramp: "lava", glow: 1.0))],
         parts: [
+            (skin: "hot", times: 3, shape: Ball("hx * 0.27"), at: ("hx * 0.60 * (i - 2)", "-hy * 0.12 * i", "hz * 0.95")),
             (skin: "crust", shape: Egg(("hx * 1.09", "hy * 1.02", "hz * 1.0")), at: (0, "-hy * 0.14", "hz * 0.12")),
             (skin: "crust", times: 3, shape: Cone(base: "hx * 0.32", tip: "hx * 0.15", height: "hz * (0.42 - 0.06 * i)"), at: ("hx * (0.52 * (i - 2))", "-hy * 0.12 * i", "hz * (0.98 - 0.12 * abs(i - 2))"), turn: (4, "24 * (i - 2)", 0), join: Soft(0.03)),
         ],

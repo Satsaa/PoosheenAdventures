@@ -4,8 +4,9 @@
     fit: (weight: 0.6, only: ["water", "shore", "beach"], suits: [("water", 5), ("shore", 4), ("shelled", 2)], never: ["fire", "cold"]),
     names: ["Reefbacked"],
     sketch: (
-        skins: [("reef", (ramp: "coral", grain: Rock(0.1))), ("fan", (ramp: "petal-violet")), ("bud", (ramp: "petal-yellow", glow: 0.3))],
+        skins: [("wet", (ramp: "foam", sheds: Some("drip"))), ("reef", (ramp: "coral", grain: Rock(0.1))), ("fan", (ramp: "petal-violet")), ("bud", (ramp: "petal-yellow", glow: 0.3))],
         parts: [
+            (skin: "wet", shape: Ball("hx * 0.8"), at: (0, 0, "hz * 0.1")),
             (skin: "reef", shape: Egg(("hx * 1.08", "hy * 1.0", "hz * 0.95")), at: (0, "-hy * 0.14", "hz * 0.14")),
             (skin: "reef", times: 3, shape: Limb(to: ("hx * 0.12 * (i - 1)", 0, "hz * 0.5"), from_r: 0.075, to_r: 0.055), at: ("hx * (0.28 + 0.24 * (i - 1))", "-hy * 0.2", "hz * (1.0 - 0.13 * (i - 1))"), join: Soft(0.04)),
             (skin: "reef", times: 2, shape: Limb(to: ("hx * 0.24", 0, "hz * 0.22"), from_r: 0.055, to_r: 0.045), at: ("hx * (0.30 + 0.28 * (i - 1))", "-hy * 0.2", "hz * (1.22 - 0.13 * (i - 1))"), join: Soft(0.03)),

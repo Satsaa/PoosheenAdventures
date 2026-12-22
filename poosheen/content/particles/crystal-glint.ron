@@ -1,0 +1,3 @@
+// Splinters of light that come loose from crystal, and go out one by one.
+(name: "Crystal glint", from: Mark("crystal-glint"), many: 45, life: 2.4, starts: (-0.4, 1.2), spread: 1.1, moves: (0, 0, 0.22), varies: 1, turns: 0.05, shape: Dot,
+ tones: [4, 6, 5, 3], glows: 1, blinks: 0.8)

@@ -8,6 +8,7 @@
     size: (0.95, 1.1),
     weight: 1,
     sketch: (
+        skins: [("run", (like: "main", sheds: Some("drip")))],
         dials: [("bulk", (0, 1)), ("tall", (0, 1)), ("drip", (0, 1)), ("lop", (-1, 1))],
         lets: [("grim", "rank > 0"), ("hw", "0.30 + 0.12 * bulk"), ("hd", "0.28 + 0.08 * bulk"), ("hh", "0.27 + 0.12 * tall + 0.05 * grim")],
         bones: [
@@ -17,6 +18,7 @@
             (name: "arm", parent: "body", both: true, at: ("hw * 0.72", "hd * 0.30", "-hh * 0.12")),
         ],
         parts: [
+            (bone: "body", when: "grim", skin: "run", shape: Ball("hw * 0.8")),
             (bone: "base", skin: "main", shape: Egg(("hw * (1.16 + 0.10 * grim)", "hd * 1.12", "0.09 - 0.02 * grim"))),
             (bone: "body", skin: "main", shape: Egg(("hw", "hd", "hh")), join: Soft(0.09)),
             (bone: "tip", skin: "main", shape: Limb(to: (0.09, 0, "0.07 + 0.13 * drip"), from_r: "hw * (0.42 - 0.10 * grim)", to_r: "0.05 - 0.02 * grim"), join: Soft(0.07)),

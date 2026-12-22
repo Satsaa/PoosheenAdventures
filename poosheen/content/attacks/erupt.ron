@@ -8,8 +8,8 @@
     rests: 2,
     adds: (
         bones: [(name: "clod{i}", role: "clod", times: 7, at: ("cos(i * 51.4) * wide * 0.4", "sin(i * 51.4) * wide * 0.3", 0.05), swell: (-3, -3, -3))],
-        parts: [(bone: "clod{i}", times: 7, skin: "soil", shape: Ball("0.09 + 0.025 * (i % 3)"))],
-        skins: [("soil", (ramp: "bark", grain: Rock(0.08)))],
+        parts: [(bone: "clod{i}", times: 7, skin: "soil", shape: Ball("0.05 + 0.02 * (i % 3)")), (bone: "clod{i}", times: 7, skin: "cloud", shape: Ball("0.09 + 0.02 * (i % 3)"))],
+        skins: [("cloud", (ramp: "bark", sheds: Some("stone-dust"))), ("soil", (ramp: "bark", grain: Rock(0.08)))],
     ),
     tracks: [
         (role: "*", of: Swell, keys: [(0.78, (0, 0, 0)), (0.8, (-4, -4, -4)), (1.3, (-4, -4, -4)), (1.32, (0, 0, 0))]),

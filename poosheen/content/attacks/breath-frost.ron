@@ -8,11 +8,10 @@
     adds: (
         bones: [(name: "gust{i}", role: "gust", times: 9, at: (0, "wide * 0.34", "tall * 0.46"), swell: (-3, -3, -3))],
         parts: [
-            (bone: "gust{i}", times: 9, skin: "outer", shape: Egg(("wide * 0.09", "wide * 0.03", "wide * 0.022"))),
-            (bone: "gust{i}", times: 9, skin: "outer", shape: Egg(("wide * 0.02", "wide * 0.03", "wide * 0.075")), at: ("wide * 0.05 * (1 - 2 * (i % 2))", 0, "wide * 0.035"), join: Soft(0.02)),
-            (bone: "gust{i}", times: 9, skin: "inner", shape: Ball("wide * 0.034"), at: (0, "wide * 0.045", "-wide * 0.008")),
+            (bone: "gust{i}", times: 9, skin: "outer", shape: Ball("wide * 0.085")),
+            (bone: "gust{i}", times: 9, skin: "outer", shape: Ball("wide * 0.055"), at: ("wide * 0.05 * (1 - 2 * (i % 2))", 0, "wide * 0.035"), join: Soft(0.02)),
         ],
-        skins: [("outer", (ramp: "ice", glow: 0.7, bare: true)), ("inner", (ramp: "white", glow: 1, bare: true))],
+        skins: [("outer", (ramp: "ice", sheds: Some("frost-breath")))],
     ),
     tracks: [
         // One after another out of the mouth, growing, then thin and gone.

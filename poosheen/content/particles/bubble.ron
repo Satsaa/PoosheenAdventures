@@ -1,0 +1,3 @@
+// Small bubbles that wobble upward out of the foam.
+(name: "Bubble", from: Mark("bubble"), many: 70, life: 2.4, starts: (0.2, 1.2), spread: 1.1, moves: (0, 0, 0.75), varies: 0.7, strays: (0.25, 0.8), shape: Fleck(1, 2),
+ tones: [4, 5, 6], glows: 0.5)

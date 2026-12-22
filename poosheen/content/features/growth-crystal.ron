@@ -5,8 +5,9 @@
     names: ["Crystal"],
     light: (color: 0xd0d0ff, reach: 2.2, power: 0.6),
     sketch: (
-        skins: [("shard", (like: "glare", glow: 0.6, shine: 0.9, polish: 0.7))],
+        skins: [("glint", (like: "glare", sheds: Some("crystal-glint"))), ("shard", (like: "glare", glow: 0.6, shine: 0.9, polish: 0.7))],
         parts: [
+            (bone: "@", skin: "glint", shape: Ball(0.10), at: ("-hx * 0.35", "-hy * 0.3", "hz * 0.85")),
             (bone: "@", skin: "shard", shape: Cone(base: 0.10, tip: 0.006, height: 0.34), at: ("-hx * 0.55", "-hy * 0.3", "hz * 0.6"), turn: (8, -24, 0)),
             (bone: "@", skin: "shard", shape: Cone(base: 0.075, tip: 0.006, height: 0.24), at: ("-hx * 0.15", "-hy * 0.4", "hz * 0.8"), turn: (10, 6, 0)),
             (bone: "@", skin: "shard", shape: Cone(base: 0.06, tip: 0.006, height: 0.18), at: ("-hx * 0.85", "-hy * 0.1", "hz * 0.4"), turn: (8, -52, 0)),

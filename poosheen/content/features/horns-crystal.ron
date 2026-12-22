@@ -5,9 +5,10 @@
     names: ["Shard"],
     light: (color: 0xd0d0ff, reach: 1.6, power: 0.5),
     sketch: (
-        skins: [("shard", (like: "glare", glow: 0.6, shine: 0.9, polish: 0.7))],
+        skins: [("glint", (like: "glare", sheds: Some("crystal-glint"))), ("shard", (like: "glare", glow: 0.6, shine: 0.9, polish: 0.7))],
         dials: [("horns", (0.8, 1.3))],
         parts: [
+            (skin: "glint", shape: Ball(0.07), at: (0, 0, "hz * 0.9")),
             (skin: "shard", shape: Cone(base: 0.075, tip: 0.004, height: "0.30 * horns"), at: (0, -0.02, "hz * 0.75"), turn: (6, 0, 0)),
             (skin: "shard", shape: Cone(base: 0.055, tip: 0.004, height: "0.22 * horns"), at: ("hx * 0.42", -0.03, "hz * 0.66"), turn: (4, 28, 0), mirror: true),
         ],

@@ -4,8 +4,9 @@
     fit: (weight: 1, only: ["cold", "ice"], suits: [("open", 2), ("forest", 3)], never: ["fire"]),
     names: ["Snowcapped"],
     sketch: (
-        skins: [("snow", (ramp: "snow", grain: Leaves(0.14))), ("drip", (ramp: "ice", shine: 0.8, polish: 0.7, glow: 0.2))],
+        skins: [("loose", (ramp: "snow", sheds: Some("snow-whirl"))), ("snow", (ramp: "snowfield_dusk", grain: Leaves(0.14))), ("drip", (ramp: "ice", shine: 0.8, polish: 0.7, glow: 0.2))],
         parts: [
+            (skin: "loose", shape: Ball("hx * 0.45"), at: (0, "-hy * 0.2", "hz * 0.75")),
             (skin: "snow", shape: Egg(("hx * 1.10", "hy * 1.0", "hz * 0.62")), at: (0, "-hy * 0.14", "hz * 0.56")),
             (skin: "snow", shape: Egg(("hx * 0.5", "hy * 0.6", "hz * 0.36")), at: ("hx * 0.35", "-hy * 0.2", "hz * 1.05"), join: Soft(0.08)),
             (skin: "snow", shape: Egg(("hx * 0.42", "hy * 0.5", "hz * 0.28")), at: ("-hx * 0.45", "-hy * 0.1", "hz * 0.98"), join: Soft(0.08)),

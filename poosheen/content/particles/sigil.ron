@@ -1,0 +1,3 @@
+// Rises straight up from a sign on the ground, as if pulled.
+(name: "Sigil", from: Mark("sigil"), many: 60, life: 1.0, starts: (0, 0.2), spread: 0.8, moves: (0, 0, 5.5), varies: 0.7, gathers: 0.3, shape: Fleck(2, 1),
+ tones: [6, 5, 4, 3, 2], glows: 1)

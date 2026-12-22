@@ -1,0 +1,3 @@
+// Knocked out of the ground: it jumps up and outward, hangs, and comes down.
+(name: "Stone dust", from: Mark("stone-dust"), many: 170, life: 0.8, starts: (0, 0.3), spread: 0.9, moves: (0, 0, 2.0), varies: 0.9, falls: 3.6, gathers: -1.3, shape: Fleck(3, 1),
+ tones: [6, 5, 5, 4, 3], glows: 0.35)

@@ -4,7 +4,13 @@
     strikes: Ring(far: 1.2),
     seconds: (0.55, 0.4, 0.5),
     frames: (6, 8, 5),
+    adds: (
+        bones: [(name: "scuff{i}", role: "scuff-sweep", times: 4, at: ("wide * 0.34 * cos(i * 90 + 45)", "wide * 0.24 * sin(i * 90 + 45) + 0.05", 0.03), swell: (-3, -3, -3))],
+        parts: [(bone: "scuff{i}", times: 4, skin: "cloud", shape: Ball("wide * 0.15"))],
+        skins: [("cloud", (like: "dust", sheds: Some("stone-dust")))],
+    ),
     tracks: [
+        (role: "scuff-sweep", of: Swell, keys: [(1.05, (0, 0, 0)), (1.2, (2.8, 2.8, 2.8)), (1.9, (3.1, 3.1, 3.1)), (2.2, (2.6, 2.6, 2.6)), (2.3, (0, 0, 0))]),
         (role: "root", of: Turn, keys: [(0, (0, 0, 0)), (0.7, (0, 0, -34)), (1, (0, 0, -40)), (1.5, (0, 0, 170)), (2, (0, 0, 360)), (3, (0, 0, 360))]),
         (role: "tail", of: Turn, keys: [(0, (0, 0, 0)), (1, (0, 0, 20)), (1.5, (0, 0, -24)), (2.2, (0, 0, 18)), (3, (0, 0, 0))], late: "0.06 * i"),
         (role: "body", of: Move, keys: [(0, (0, 0, 0)), (1, (0, 0, -0.05)), (1.5, (0, 0, 0.02)), (3, (0, 0, 0))]),
