@@ -4,6 +4,7 @@
 //! `y` south); height `z` goes up the screen. What stands at map row `y` and is `z` high is drawn at row `y`:
 //! the map already holds the screen position of every tile, and `z` only says how high that ground is.
 
+use crate::shade::Shades;
 use art::{Bitmap, Palette};
 use core_::Point;
 use std::sync::Arc;
@@ -183,6 +184,7 @@ pub struct Light {
     pub lamps: f32,
     pub haze: f32,
     pub soak: f32,
+    pub own: f32,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -215,6 +217,8 @@ pub struct Frame<'a> {
     pub light: Light,
     pub sprites: &'a [Sprite],
     pub lamps: &'a [Lamp],
+    /// What stands in the light of the first of the lamps. Without it they shine through everything.
+    pub shades: Option<&'a Shades>,
     pub dots: &'a [Dot],
     pub switches: Switches,
     /// Where there is no ground one sees the sky, else darkness.

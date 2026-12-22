@@ -128,6 +128,37 @@ impl Overview {
                 );
             }
         }
+        for b in &area.buildings {
+            let Some((_, _, shell)) = content.shells.iter().nth(usize::from(b.shell)) else {
+                continue;
+            };
+            let Some((roof, _)) = shell.roof.materials.first() else {
+                continue;
+            };
+            let ramp = content.materials[*roof].ramp.index;
+            for y in 0..i32::from(b.h) {
+                for x in 0..i32::from(b.w) {
+                    let p = Point::new(b.at.x + x, b.at.y + y);
+                    if b.cell(x, y) == 0 || !area.has(p) {
+                        continue;
+                    }
+                    // Roofs slope to the north and to the south.
+                    let lean = if 2 * y < i32::from(b.h) { -0.5 } else { 0.5 };
+                    put(
+                        p.x / tiles,
+                        p.y / tiles,
+                        Texel {
+                            ramp: ramp.to_le_bytes(),
+                            tone: 128,
+                            cover: Cover::Full,
+                            normal: normal([0.0, lean, 1.0]),
+                            height: ((i32::from(b.level) + 9).max(0) * 3).min(255) as u8,
+                            ..Default::default()
+                        },
+                    );
+                }
+            }
+        }
         Self {
             tiles,
             across,

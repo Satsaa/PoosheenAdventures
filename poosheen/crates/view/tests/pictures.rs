@@ -7,8 +7,8 @@ use core_::{AreaKind, Dir8, Form, Placed, Point, World};
 use pa_view::demo::Demo;
 use pa_view::offscreen::Offscreen;
 use pa_view::{
-    Dot, DotShape, Fetch, Frame, Lamp, Light, Looks, Maker, Piece, Scene, Settings, Sprite, Strip,
-    StripId, Studio, Supply, Switch, Switches, Things, Viewer, ZOOMS, Zoom,
+    Art, Dot, DotShape, Fetch, Frame, Lamp, Light, Looks, Maker, Oven, Piece, Scene, Settings,
+    Sprite, Strip, StripId, Studio, Supply, Switch, Switches, Things, Viewer, ZOOMS, Zoom,
 };
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -111,6 +111,48 @@ fn a_moment_always_looks_the_same() {
     let mut fresh = Offscreen::new().expect("something to draw with");
     let mut v = viewer(22.0, Zoom::Near(1), (480, 270));
     assert!(look(&mut fresh, &mut v) == once, "a new start looks new");
+}
+
+/// Someone else with the same world makes the same pictures from the questions alone.
+#[test]
+fn pictures_made_away_are_the_same() {
+    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut off = Offscreen::new().expect("something to draw with");
+    let here = Zoom::Near(1);
+    let mut v = viewer(12.0, here, (640, 480));
+    let mut away = viewer(12.0, here, (640, 480));
+    away.leave_pictures(true);
+    let maker = Demo { content: content() };
+    let world = Arc::new(maker.make(1, &|_| true).expect("a world"));
+    let oven = Oven::new(world.clone(), maker.art(&world, 32));
+    // Two areas, so that there is something to keep apart. The second visit asks nothing new.
+    for (area, at) in [(0, (47, 34)), (2, (10, 8)), (0, (47, 34))] {
+        for v in [&mut v, &mut away] {
+            v.go(area, Some(Point::new(at.0, at.1)));
+        }
+        let mut made = 0;
+        loop {
+            look(&mut off, &mut away);
+            let left = away.studio().and_then(|s| s.away.clone()).expect("away");
+            left.asked().into_iter().for_each(|a| oven.hear(a));
+            let mut any = false;
+            while let Some(id) = left.wish() {
+                left.done(id, oven.strip(id));
+                (any, made) = (true, made + 1);
+            }
+            if !any {
+                break;
+            }
+        }
+        assert!(
+            made > 50 || area == 0,
+            "only {made} pictures were asked for"
+        );
+        assert!(
+            look(&mut off, &mut away) == look(&mut off, &mut v),
+            "area {area} looks different"
+        );
+    }
 }
 
 #[test]
@@ -259,9 +301,11 @@ impl<'a> Set<'a> {
                     lamps: 1.0,
                     haze: 0.0,
                     soak: 0.0,
+                    own: 0.0,
                 },
                 sprites: &self.sprites,
                 lamps: &self.lamps,
+                shades: None,
                 dots: &self.dots,
                 switches: Switches {
                     lamps: true,
@@ -454,6 +498,139 @@ fn a_railing_hides_and_is_hidden_like_the_folk_beside_it() {
         seen.iter().all(|p| Some(p.y) <= foot),
         "feet before the rail"
     );
+}
+
+/// Whoever is north of a house is behind it, and whoever is south of it or in the arm of its L in front.
+#[test]
+fn a_house_hides_who_is_behind_it_and_nobody_else() {
+    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut off = Offscreen::new().expect("something to draw with");
+    let content = content();
+    let grass = content.materials.find("grass").expect("a ground").index;
+    let folk = content.things.find("tutel").expect("folk").index;
+    for (shell, name, _) in content.shells.iter() {
+        let mut area = tiles::sketch::text("", AreaKind::Surface, &["gggggggg"; 6], |_| {
+            tiles::sketch::cell(Form::Floor, 0, grass)
+        });
+        // Tall enough to hide the one, with one arm to the south in the west.
+        area.buildings.push(core_::Building {
+            shell: shell.index,
+            at: Point::new(1, 3),
+            w: 5,
+            h: 2,
+            cells: vec![15, 15, 15, 15, 15, 15, 15, 0, 0, 0],
+            floors: 1,
+            doors: Vec::new(),
+            level: 0,
+            family: 0,
+            seed: 3,
+            ruin: 0,
+        });
+        let mut look_at = |things: &[Placed]| {
+            area.things = things.to_vec();
+            let world = Arc::new(World {
+                areas: vec![area.clone()],
+                ..World::default()
+            });
+            let art = Arc::new(Looks::new(content.clone(), PX));
+            let scene = Scene::new(world, 0, Studio::patient(art), content.clone());
+            let mut set = Set::new(&scene);
+            scene.sprites(Point::new(0, 0), Point::new(256, 192), &mut set.sprites);
+            set.draw(&mut off)
+        };
+        let bare = look_at(&[]);
+        let one = |x, y| pa_view::demo::thing(folk, x, y, 0, 4);
+        let behind = changed(&look_at(&[one(3, 2)]), &bare);
+        let open = changed(&look_at(&[one(6, 2)]), &bare).len();
+        assert!(open > 200, "nobody stands beside {name}");
+        assert!(
+            behind.len() * 3 < open,
+            "{name} hides {} of {open}",
+            open - behind.len().min(open)
+        );
+        let arm = changed(&look_at(&[one(4, 4)]), &bare).len();
+        assert!(arm * 10 > open * 9, "{name} hides who is in its arm");
+        let before = changed(&look_at(&[one(1, 5)]), &bare).len();
+        assert!(before * 10 > open * 9, "{name} hides who is before it");
+    }
+}
+
+/// On any bridge, whichever way it runs, whoever walks along it stands on its deck.
+#[test]
+fn a_deck_carries_folk_all_the_way_across() {
+    let content = content();
+    let looks = Looks::new(content.clone(), PX);
+    let water = tiles::sketch::cell(Form::Liquid { depth: 1 }, 0, 0);
+    let mut climbing = 0;
+    for (span, name, kind) in content.spans.iter() {
+        let climbs = matches!(
+            kind.deck.build,
+            content::Build::Steps { .. } | content::Build::Rungs { .. }
+        );
+        if climbs {
+            continue;
+        }
+        climbing += usize::from(kind.rise.0 != 0.0);
+        for facing in Dir8::ALL {
+            for long in [3u16, 6] {
+                let mut area = core_::Area::new("", AreaKind::Surface, 20, 20);
+                let all = tiles::sketch::octagon(0, 0, 20, 20, 0);
+                tiles::sketch::fill(&mut area, &all, water);
+                let thing = content.things.len() as u16 + span.index;
+                let mut placed = pa_view::demo::thing(thing, 10, 10, 0, 0);
+                placed.facing = facing;
+                placed.span = if matches!(facing, Dir8::N | Dir8::S) {
+                    (1, long)
+                } else {
+                    (long, 1)
+                };
+                let strip = tiles::Strip::of(&placed);
+                area.things.push(placed);
+                let decks: Vec<(Point, Strip)> = looks
+                    .pieces(&area, Point::new(0, 0))
+                    .iter()
+                    .filter(|p| p.layer == tiles::Layer::Deck as u8)
+                    .map(|p| match looks.strip(p.strip) {
+                        Fetch::Ready(s) => (p.at, s),
+                        _ => panic!("{name} has no deck"),
+                    })
+                    .collect();
+                let half = if facing.diagonal() { 0.5 } else { 1.0 };
+                let (dx, dy) = facing.delta();
+                let (rx, ry) = facing.turn(2).delta();
+                // From end to end along the middle.
+                let n = i32::from(long) * 8;
+                let (mut on, mut off) = (0, 0);
+                for i in 1..n {
+                    let k = i as f32 / 8.0 * half;
+                    let at = |from: i32, d: i32, r: i32| {
+                        let v = from as f32 + d as f32 * k + r as f32 * 0.5 * half;
+                        (v * PX as f32) as i32
+                    };
+                    let foot = Point::new(at(strip.from.x, dx, rx), at(strip.from.y, dy, ry));
+                    let up = looks.lift(&area, foot);
+                    let there = decks.iter().any(|(at, s)| {
+                        let b = &s.frames[0];
+                        let (x, y) = (foot.x - at.x + b.pivot.x, foot.y - up - at.y + b.pivot.y);
+                        // Boards have gaps and logs seams, narrower than this. What sags says 0.
+                        (0..25).any(|i| {
+                            b.get(x + i % 5 - 2, y + i / 5 - 2).is_some_and(|t| {
+                                let high = i32::from(t.height);
+                                t.cover != Cover::None && (high - up.max(0)).abs() <= 2
+                            })
+                        })
+                    });
+                    *if there { &mut on } else { &mut off } += 1;
+                }
+
+                assert!(
+                    off * 20 <= on,
+                    "{name} {facing:?} {long}: {on} on, {off} off"
+                );
+            }
+        }
+    }
+    assert!(climbing > 0, "no bridge climbs, so this says nothing");
 }
 
 #[test]

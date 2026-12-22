@@ -1,9 +1,8 @@
 //! The areas themselves.
 
 use super::thing;
-use crate::looks::span_thing;
-use content::Content;
-use core_::{Area, AreaKind, Cell, Dir8, Form, Placed, Point, Rng, Tri};
+use content::{Content, Role, Stands, Thing};
+use core_::{Area, AreaKind, Building, Cell, Dir8, Form, Placed, Point, Rng, Tri};
 use tiles::sketch::{cell, fill, octagon, raise};
 
 pub struct Sketch<'a> {
@@ -35,39 +34,79 @@ impl<'a> Sketch<'a> {
         cell(Form::Liquid { depth }, level, self.m(name))
     }
 
-    /// Stands at the level of the ground there.
-    fn put(&mut self, a: &mut Area, name: &str, x: i32, y: i32) {
-        self.put_facing(a, name, x, y, Dir8::S);
+    /// One of the things that fit, by chance.
+    fn any(&mut self, fits: impl Fn(&Thing) -> bool) -> Option<u16> {
+        let all: Vec<u16> = self
+            .content
+            .things
+            .iter()
+            .filter(|t| (!t.2.models.is_empty() || t.2.span.is_some()) && fits(t.2))
+            .map(|t| t.0.index)
+            .collect();
+        self.rng.pick(&all).copied()
     }
 
-    fn put_facing(&mut self, a: &mut Area, name: &str, x: i32, y: i32, facing: Dir8) {
-        let Some(kind) = self.content.things.find(name) else {
-            return;
+    /// One of those that carry all of some tags, written with spaces between them, and of these those that carry no
+    /// others where there are any.
+    fn tagged(&mut self, tags: &str, stands: Stands) -> Option<u16> {
+        let words: Vec<&str> = tags.split(' ').collect();
+        let fits = |t: &Thing| {
+            t.stands == stands && words.iter().all(|w| t.tags.iter().any(|have| have.0 == *w))
         };
+        self.any(|t| fits(t) && t.tags.len() == words.len())
+            .or_else(|| self.any(fits))
+    }
+
+    fn folk(&mut self, a: &mut Area, role: Role, x: i32, y: i32, facing: Dir8) {
+        let kind = self.any(|t| t.actor.as_ref().is_some_and(|a| a.role == role));
+        self.place(a, kind, x, y, facing);
+    }
+
+    /// Something with these tags. It stands at the level of the ground there.
+    fn some(&mut self, a: &mut Area, tags: &str, x: i32, y: i32) {
+        let stands = match a.cell(Point::new(x, y), Tri::S).map(|c| c.form) {
+            Some(Form::Wall { .. }) => Stands::Wall,
+            Some(Form::Liquid { .. }) => Stands::Liquid,
+            _ => Stands::Floor,
+        };
+        let kind = self.tagged(tags, stands);
+        self.place(a, kind, x, y, Dir8::S);
+    }
+
+    /// This very thing, for what no tag tells apart.
+    fn put(&mut self, a: &mut Area, name: &str, x: i32, y: i32) {
+        let kind = self.content.things.find(name).map(|r| r.index);
+        self.place(a, kind, x, y, Dir8::S);
+    }
+
+    fn place(&mut self, a: &mut Area, kind: Option<u16>, x: i32, y: i32, facing: Dir8) {
+        let Some(kind) = kind else { return };
         let level = a.cell(Point::new(x, y), Tri::S).map_or(0, |c| c.level);
         let seed = self.rng.next_u64();
         a.things.push(Placed {
             facing,
-            ..thing(kind.index, x, y, level, seed)
+            ..thing(kind, x, y, level, seed)
         });
     }
 
-    fn row(&mut self, a: &mut Area, name: &str, xs: std::ops::Range<i32>, y: i32) {
-        for x in xs {
-            self.put(a, name, x, y);
+    /// The same thing next to itself, as fences are.
+    fn row(&mut self, a: &mut Area, tags: &str, at: &[(i32, i32)]) {
+        let kind = self.tagged(tags, Stands::Floor);
+        for (x, y) in at {
+            self.place(a, kind, *x, *y, Dir8::S);
         }
     }
 
-    fn span(&self, a: &mut Area, name: &str, at: (i32, i32), facing: Dir8, span: (u16, u16)) {
-        if let Some(t) = span_thing(self.content, name) {
-            let level = a
-                .cell(Point::new(at.0, at.1), Tri::S)
-                .map_or(0, |c| c.level);
-            a.things.push(Placed {
-                facing,
-                span,
-                ..thing(t, at.0, at.1, level, 0)
-            });
+    fn span(&mut self, a: &mut Area, tag: &str, at: (i32, i32), facing: Dir8, span: (u16, u16)) {
+        let stands = if tag == "stairs" {
+            Stands::Up
+        } else {
+            Stands::Across
+        };
+        let kind = self.tagged(tag, stands);
+        self.place(a, kind, at.0, at.1, facing);
+        if let (Some(_), Some(t)) = (kind, a.things.last_mut()) {
+            t.span = span;
         }
     }
 
@@ -101,10 +140,15 @@ impl<'a> Sketch<'a> {
         for y in 1..a.h - 1 {
             for x in 1..a.w - 1 {
                 let p = Point::new(x, y);
+                let built = |q: Point| {
+                    let on = |b: &Building| b.cell(q.x - b.at.x, q.y - b.at.y) != 0;
+                    a.buildings.iter().any(on)
+                };
                 let fits = |q: Point| {
-                    a.tile(q)
-                        .and_then(core_::Tile::whole)
-                        .is_some_and(|c| c.form == Form::Floor && c.material == ground)
+                    !built(q)
+                        && a.tile(q)
+                            .and_then(core_::Tile::whole)
+                            .is_some_and(|c| c.form == Form::Floor && c.material == ground)
                 };
                 if !fits(p) || !fits(Point::new(x, y + 1)) || !self.rng.chance(share) {
                     continue;
@@ -122,14 +166,31 @@ impl<'a> Sketch<'a> {
         }
     }
 
-    /// Walls with a flat roof, a door and windows. `x`, `y` is where its front left corner stands.
-    fn house(&mut self, a: &mut Area, x: i32, y: i32, wide: i32, wall: &str, roof: &str) {
-        let toe = octagon(x, y - 6, wide, 6, 1);
-        raise(a, &toe, 0, self.m(wall), self.m(roof));
-        let middle = x + wide / 2;
-        self.put(a, "house-door", middle, y - 1);
-        self.put(a, "window", x + 1, y - 1);
-        self.put(a, "window", x + wide - 2, y - 1);
+    /// A building of a kind with its door in the south. `x`, `y` is its north-west tile.
+    fn house(&mut self, a: &mut Area, tag: &str, at: (i32, i32), w: u8, h: u8, floors: u8) {
+        let shells = self.content.shells.iter();
+        let fits: Vec<u16> = shells
+            .filter(|s| s.2.tags.iter().any(|t| t.0 == tag))
+            .map(|s| s.0.index)
+            .collect();
+        let Some(shell) = self.rng.pick(&fits).copied() else {
+            return;
+        };
+        a.buildings.push(Building {
+            shell,
+            at: Point::new(at.0, at.1),
+            w,
+            h,
+            cells: vec![15; usize::from(w) * usize::from(h)],
+            floors,
+            doors: vec![(w / 2, h - 1)],
+            level: a
+                .cell(Point::new(at.0, at.1), Tri::S)
+                .map_or(0, |c| c.level),
+            family: 1,
+            seed: self.rng.next_u64() as u32,
+            ruin: 0,
+        });
     }
 }
 
@@ -249,50 +310,49 @@ pub fn valley(mut s: Sketch) -> (Area, Point, Point) {
     s.stream(&mut a, 38..42, 0..24, "water");
 
     s.span(&mut a, "stairs", (31, 16), Dir8::S, (2, 2));
-    s.span(&mut a, "stone_bridge", (38, 37), Dir8::E, (4, 2));
-    s.span(&mut a, "plank_bridge", (38, 27), Dir8::E, (4, 1));
-    s.span(&mut a, "log_bridge", (38, 10), Dir8::E, (4, 1));
+    s.span(&mut a, "bridge", (38, 37), Dir8::E, (4, 2));
+    s.span(&mut a, "bridge", (38, 27), Dir8::E, (4, 1));
+    s.span(&mut a, "bridge", (38, 10), Dir8::E, (4, 1));
     s.span(&mut a, "dock", (18, 59), Dir8::S, (2, 6));
 
     let door = Point::new(60, 21);
-    s.put(&mut a, "boss-door", door.x - 1, door.y);
+    s.some(&mut a, "door", door.x - 1, door.y);
     for x in [57, 64] {
-        s.put(&mut a, "torch", x, 23);
+        s.some(&mut a, "lamp", x, 23);
     }
     let hole = Point::new(86, 38);
-    s.put(&mut a, "locked-door", hole.x, hole.y);
-    s.put(&mut a, "torch", hole.x + 2, hole.y + 1);
+    s.some(&mut a, "door", hole.x, hole.y);
+    s.some(&mut a, "lamp", hole.x + 2, hole.y + 1);
 
     // The village.
-    s.house(&mut a, 15, 34, 6, "castle", "planks");
-    s.house(&mut a, 44, 35, 7, "plaza", "planks");
-    s.put(&mut a, "well", 30, 36);
-    s.put(&mut a, "statue", 27, 35);
-    s.put(&mut a, "market-stall", 32, 42);
-    s.put(&mut a, "shop-stand", 35, 42);
-    s.put(&mut a, "sign", 24, 40);
-    s.put(&mut a, "haystack", 21, 42);
-    s.put(&mut a, "campfire", 22, 46);
-    for (n, x, y) in [
-        ("barrel", 22, 34),
-        ("barrel", 23, 34),
-        ("crate", 22, 35),
-        ("pot", 14, 34),
-        ("pot", 51, 35),
-        ("crate", 43, 35),
-        ("chest", 63, 26),
-        ("banner", 34, 34),
-        ("block", 56, 25),
+    s.house(&mut a, "village", (15, 29), 6, 4, 1);
+    s.house(&mut a, "town", (44, 30), 7, 4, 2);
+    s.house(&mut a, "grand", (76, 47), 15, 9, 2);
+    s.some(&mut a, "town", 30, 36);
+    s.some(&mut a, "ruin", 27, 35);
+    s.some(&mut a, "shop", 32, 42);
+    s.some(&mut a, "shop", 35, 42);
+    s.some(&mut a, "writing", 24, 40);
+    s.some(&mut a, "farm", 21, 42);
+    s.some(&mut a, "camp lamp", 22, 46);
+    for (tags, x, y) in [
+        ("container", 22, 34),
+        ("container", 23, 34),
+        ("container", 22, 35),
+        ("container clay", 14, 34),
+        ("container clay", 51, 35),
+        ("container", 43, 35),
+        ("container", 63, 26),
+        ("town", 34, 34),
     ] {
-        s.put(&mut a, n, x, y);
+        s.some(&mut a, tags, x, y);
     }
-    s.row(&mut a, "fence", 15..21, 45);
-    s.row(&mut a, "fence", 15..21, 49);
-    for y in 46..49 {
-        s.put(&mut a, "fence", 15, y);
-    }
-    s.row(&mut a, "hedge", 44..50, 41);
-    s.row(&mut a, "low-wall", 26..29, 43);
+    s.put(&mut a, "block", 56, 25);
+    let mut yard: Vec<(i32, i32)> = (15..21).flat_map(|x| [(x, 45), (x, 49)]).collect();
+    yard.extend((46..49).map(|y| (15, y)));
+    s.row(&mut a, "fence", &yard);
+    let hedge: Vec<_> = (44..50).map(|x| (x, 41)).collect();
+    s.row(&mut a, "plant fence", &hedge);
     for (x, y) in [
         (25, 36),
         (36, 36),
@@ -302,27 +362,27 @@ pub fn valley(mut s: Sketch) -> (Area, Point, Point) {
         (24, 31),
         (33, 47),
     ] {
-        s.put(&mut a, "torch", x, y);
+        s.some(&mut a, "lamp", x, y);
     }
-    s.put_facing(&mut a, "poosheen", 31, 39, Dir8::S);
-    for (n, x, y, d) in [
-        ("bober", 29, 38, Dir8::SE),
-        ("toud", 23, 47, Dir8::S),
-        ("monke", 33, 43, Dir8::S),
-        ("bober", 21, 47, Dir8::E),
-        ("poosheen", 40, 37, Dir8::E),
-        ("poosheen", 27, 38, Dir8::E),
-        ("tutel", 25, 60, Dir8::W),
-        ("tutel", 47, 38, Dir8::W),
-        ("poosheen", 19, 62, Dir8::S),
-        ("monke", 58, 25, Dir8::S),
+    s.folk(&mut a, Role::Hero, 31, 39, Dir8::S);
+    for (role, x, y, facing) in [
+        (Role::Folk, 29, 38, Dir8::SE),
+        (Role::Folk, 23, 47, Dir8::S),
+        (Role::Folk, 33, 43, Dir8::S),
+        (Role::Folk, 21, 47, Dir8::E),
+        (Role::Hero, 40, 37, Dir8::E),
+        (Role::Folk, 27, 38, Dir8::E),
+        (Role::Folk, 25, 60, Dir8::W),
+        (Role::Folk, 47, 38, Dir8::W),
+        (Role::Folk, 19, 62, Dir8::S),
+        (Role::Folk, 58, 25, Dir8::S),
     ] {
-        s.put_facing(&mut a, n, x, y, d);
+        s.folk(&mut a, role, x, y, facing);
     }
-    s.put(&mut a, "boat", 21, 65);
-    s.put(&mut a, "driftwood", 32, 58);
+    s.some(&mut a, "dock", 21, 65);
+    s.some(&mut a, "beach", 32, 58);
     for (x, y) in [(53, 46), (55, 47), (57, 45), (58, 47)] {
-        s.put(&mut a, "lily-pad", x, y);
+        s.some(&mut a, "plant waterside", x, y);
     }
     s.scatter(
         &mut a,
@@ -401,24 +461,24 @@ pub fn sky(mut s: Sketch) -> (Area, Point) {
         &up(octagon(26, 17, 3, 5, 0)),
         s.liquid("water", 1, 0),
     );
-    s.span(&mut a, "rope_bridge", (18, 8), Dir8::E, (5, 1));
-    s.span(&mut a, "rock_bridge", (19, 21), Dir8::E, (6, 1));
-    s.span(&mut a, "rope_bridge", (11, 14), Dir8::S, (1, 6));
-    for (n, x, y) in [
-        ("statue", 9, 21),
-        ("torch", 16, 21),
-        ("torch", 16, 7),
-        ("crystal-cluster", 13, 24),
-        ("chest", 30, 6),
-        ("turbo-flower", 24, 10),
-        ("tree", 6, 9),
-        ("crystal-cluster", 34, 20),
-        ("light-pedestal", 15, 22),
+    s.span(&mut a, "bridge", (18, 8), Dir8::E, (5, 1));
+    s.span(&mut a, "bridge", (19, 21), Dir8::E, (6, 1));
+    s.span(&mut a, "bridge", (11, 14), Dir8::S, (1, 6));
+    for (tags, x, y) in [
+        ("ruin", 9, 21),
+        ("lamp", 16, 21),
+        ("lamp", 16, 7),
+        ("crystal cave", 13, 24),
+        ("container", 30, 6),
+        ("plant turbo-launcher", 24, 10),
+        ("crystal cave", 34, 20),
+        ("lift", 15, 22),
     ] {
-        s.put(&mut a, n, x, y);
+        s.some(&mut a, tags, x, y);
     }
-    s.put_facing(&mut a, "poosheen", 20, 8, Dir8::E);
-    s.put_facing(&mut a, "toud", 12, 22, Dir8::S);
+    s.put(&mut a, "tree", 6, 9);
+    s.folk(&mut a, Role::Hero, 20, 8, Dir8::E);
+    s.folk(&mut a, Role::Folk, 12, 22, Dir8::S);
     s.scatter(
         &mut a,
         "grass",
@@ -468,45 +528,49 @@ pub fn dungeon(mut s: Sketch) -> (Area, Point) {
     );
     room(&s, &mut a, &octagon(4, 17, 11, 4, 0), "castle", "planks");
     // The way in, and ways that go on.
-    s.put(&mut a, "locked-door", 9, 3);
-    s.put(&mut a, "boss-door", 23, 3);
-    s.put(&mut a, "house-door", 9, 16);
-    s.put(&mut a, "locked-door", 36, 13);
+    s.some(&mut a, "door", 9, 3);
+    s.some(&mut a, "door", 23, 3);
+    s.some(&mut a, "house door", 9, 16);
+    s.some(&mut a, "door", 36, 13);
+    for (tags, x, y) in [
+        ("lamp", 6, 4),
+        ("lamp", 13, 4),
+        ("container clay", 4, 4),
+        ("container clay", 5, 4),
+        ("container clay", 15, 12),
+        ("container", 13, 7),
+        ("lamp", 21, 5),
+        ("lamp", 26, 5),
+        ("ruin", 20, 9),
+        ("ruin", 27, 9),
+        ("small-key", 26, 16),
+        ("lift", 36, 17),
+        ("lamp", 34, 15),
+        ("lamp", 39, 15),
+        ("container", 36, 19),
+        ("furniture", 5, 17),
+        ("furniture", 11, 18),
+        ("furniture", 10, 18),
+        ("furniture", 13, 17),
+        ("furniture", 7, 17),
+        ("furniture", 8, 19),
+        ("container", 4, 20),
+    ] {
+        s.some(&mut a, tags, x, y);
+    }
     for (n, x, y) in [
-        ("torch", 6, 4),
-        ("torch", 13, 4),
         ("block", 6, 10),
         ("floor-button", 13, 10),
-        ("pot", 4, 4),
-        ("pot", 5, 4),
-        ("pot", 15, 12),
-        ("chest", 13, 7),
-        ("torch", 21, 5),
-        ("torch", 26, 5),
         ("crystal-switch", 29, 5),
         ("eye-target", 37, 5),
-        ("statue", 20, 9),
-        ("statue", 27, 9),
         ("bomb", 21, 16),
-        ("small-key", 26, 16),
-        ("light-pedestal", 36, 17),
-        ("torch", 34, 15),
-        ("torch", 39, 15),
-        ("chest", 36, 19),
-        ("bed", 5, 17),
-        ("table", 11, 18),
-        ("chair", 10, 18),
-        ("stove", 13, 17),
-        ("shelf", 7, 17),
-        ("rug", 8, 19),
         ("lantern", 12, 19),
-        ("barrel", 4, 20),
     ] {
         s.put(&mut a, n, x, y);
     }
-    s.put_facing(&mut a, "poosheen", 10, 11, Dir8::S);
-    s.put_facing(&mut a, "bober", 9, 18, Dir8::E);
-    s.put_facing(&mut a, "poosheen", 25, 8, Dir8::SW);
+    s.folk(&mut a, Role::Hero, 10, 11, Dir8::S);
+    s.folk(&mut a, Role::Folk, 9, 18, Dir8::E);
+    s.folk(&mut a, Role::Hero, 25, 8, Dir8::SW);
     (done(a), Point::new(9, 4))
 }
 
@@ -536,26 +600,27 @@ pub fn cave(mut s: Sketch) -> (Area, Point) {
         s.m("crystal"),
         s.m("crystal"),
     );
-    s.put(&mut a, "locked-door", 9, 4);
-    for (n, x, y) in [
-        ("torch", 8, 6),
-        ("torch", 25, 13),
-        ("campfire", 17, 18),
-        ("crystal-cluster", 7, 12),
-        ("crystal-cluster", 18, 9),
-        ("crystal-cluster", 26, 9),
-        ("stalagmite", 6, 9),
-        ("stalagmite", 12, 6),
-        ("stalagmite", 23, 15),
-        ("stalagmite", 8, 19),
-        ("chest", 20, 9),
-        ("rock", 13, 11),
-        ("mushroom", 6, 16),
+    s.some(&mut a, "door", 9, 4);
+    for (tags, x, y) in [
+        ("lamp", 8, 6),
+        ("lamp", 25, 13),
+        ("camp lamp", 17, 18),
+        ("crystal cave", 7, 12),
+        ("crystal cave", 18, 9),
+        ("crystal cave", 26, 9),
+        ("rock cave", 6, 9),
+        ("rock cave", 12, 6),
+        ("rock cave", 23, 15),
+        ("rock cave", 8, 19),
+        ("container", 20, 9),
     ] {
+        s.some(&mut a, tags, x, y);
+    }
+    for (n, x, y) in [("rock", 13, 11), ("mushroom", 6, 16)] {
         s.put(&mut a, n, x, y);
     }
-    s.put_facing(&mut a, "poosheen", 11, 9, Dir8::SE);
-    s.put_facing(&mut a, "toud", 16, 19, Dir8::S);
+    s.folk(&mut a, Role::Hero, 11, 9, Dir8::SE);
+    s.folk(&mut a, Role::Folk, 16, 19, Dir8::S);
     (done(a), Point::new(9, 5))
 }
 

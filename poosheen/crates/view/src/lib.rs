@@ -6,6 +6,7 @@
 
 pub mod app;
 mod atlas;
+mod away;
 mod bins;
 pub mod demo;
 #[cfg(not(target_arch = "wasm32"))]
@@ -21,14 +22,17 @@ pub mod offscreen;
 mod overview;
 mod render;
 mod scene;
+mod shade;
 mod things;
 mod viewer;
 
+pub use away::{Asked, Away, Oven};
 pub use frame::*;
 pub use looks::{Looks, span_thing};
 pub use maker::{Maker, Say};
 pub use overview::Overview;
 pub use render::{MAX_LAMPS, Renderer, Stats, features, limits};
 pub use scene::{Art, Body, Scene, Studio};
+pub use shade::Shades;
 pub use things::{Outfit, Things};
 pub use viewer::{Settings, Switch, Took, Viewer, ZOOMS, Zoom};

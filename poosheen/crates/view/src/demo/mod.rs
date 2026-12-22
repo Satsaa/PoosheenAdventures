@@ -1,6 +1,6 @@
 //! Areas drawn by hand to look at until worlds are generated: a valley with a village, islands in the sky, a
-//! dungeon and a cave. It is the one place that calls content by name, as a sketch of a map does; what is not
-//! there is left out.
+//! dungeon and a cave. Things are asked for by their tags. Only where no tag tells them apart, as with the ground and
+//! what grows on it, does the sketch call them by name; what is not there is left out.
 
 mod places;
 
@@ -73,7 +73,8 @@ pub fn thing(kind: u16, x: i32, y: i32, level: i8, seed: u64) -> Placed {
 /// Many things and lamps on a meadow, for measuring: this many of each, on `w` by `h` tiles.
 pub fn crowd(content: &Content, w: i32, h: i32, things: usize, lamps: usize) -> World {
     let mut area = Area::new("Crowd", AreaKind::Surface, w, h);
-    if let Some(grass) = content.materials.find("grass") {
+    let soft = |m: &content::Material| m.tags.iter().any(|t| t.0 == "grass");
+    if let Some((grass, ..)) = content.materials.iter().find(|m| soft(m.2)) {
         fill(
             &mut area,
             &octagon(0, 0, w, h, 0),
