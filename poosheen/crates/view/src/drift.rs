@@ -216,14 +216,13 @@ impl Particles<'_> {
             Shape::Spark => DotShape::Spark,
             Shape::Streak(n) => DotShape::Streak(n, (speed[0] / px.max(1.0) * px * 0.9) as i8),
             // Turned over about three times a second.
-            Shape::Flake => {
-                match libm::floor(self.now.seconds * 3.0 + f64::from(phase) * 7.0) as i64 & 3 {
-                    0 => DotShape::Block(2, 1),
-                    1 => DotShape::Block(1, 1),
-                    2 => DotShape::Block(1, 2),
-                    _ => DotShape::Block(2, 2),
-                }
+            Shape::Flake | Shape::Leaf => {
+                let turn = libm::floor(self.now.seconds * 3.0 + f64::from(phase) * 7.0) as i64 & 3;
+                let (w, h) = [(2, 1), (1, 1), (1, 2), (2, 2)][turn as usize];
+                let by = if k.shape == Shape::Leaf { 2 } else { 1 };
+                DotShape::Block(w * by, h * by)
             }
+            Shape::Gust(n) => DotShape::Block(n, 1),
         };
         let mut rise = rise;
         if rise < 0.0 {
@@ -262,10 +261,10 @@ impl Particles<'_> {
             up,
             color,
             cover: cover
-                * if matches!(k.shape, Shape::Streak(_)) {
-                    0.55
-                } else {
-                    0.95
+                * match k.shape {
+                    Shape::Streak(_) => 0.55,
+                    Shape::Gust(_) => 0.45,
+                    _ => 0.95,
                 },
             glow: if k.shape == Shape::Spark { 0.8 } else { 0.0 },
             shape,

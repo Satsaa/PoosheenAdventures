@@ -107,6 +107,8 @@ pub enum Switch {
 pub struct Took {
     /// Everything on this side of the card: what is in view, particles, light, recording.
     pub cpu: Duration,
+    /// What went into asking what happens and putting everybody where they are.
+    pub stage: Duration,
     pub stats: Stats,
 }
 
@@ -124,6 +126,8 @@ pub struct Viewer {
     follow: Option<Who>,
     window: (u32, u32),
     seconds: f64,
+    /// Time spent since the last picture on what happens.
+    asked: Duration,
     events: Vec<(Ref<Mood>, f32)>,
     stage: Option<Arc<dyn Stage>>,
     /// What is seen now, and in which area.
@@ -173,6 +177,7 @@ impl Viewer {
             follow: None,
             window: (1, 1),
             seconds: 0.0,
+            asked: Duration::ZERO,
             events,
             stage: None,
             act: None,
@@ -593,7 +598,9 @@ impl Viewer {
         if self.settings.playing {
             self.set_hour(self.settings.hour + (seconds * 24.0 / DAY) as f32);
         }
+        let started = Instant::now();
         self.settle(seconds as f32 / EVENT);
+        self.asked = started.elapsed();
     }
 
     /// Lets moods come and go, by so much at most.
@@ -678,6 +685,7 @@ impl Viewer {
             self.settle(1.0);
         }
         self.perform();
+        let stage = self.asked + started.elapsed();
         let light = self.light();
         let scene = self.scene.as_ref()?;
         let px = scene.px();
@@ -780,6 +788,7 @@ impl Viewer {
         );
         Some(Took {
             cpu: started.elapsed(),
+            stage,
             stats,
         })
     }

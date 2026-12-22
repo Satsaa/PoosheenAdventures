@@ -1,1 +1,1 @@
-(name: "Good spoon", about: "There are other spoons. They are not discussed.", tags: ["keepsake", "odd"], models: [("good-spoon", 1)], item: ())
+(name: "Good spoon", about: "There are other spoons. They are not discussed.", tags: ["spoon", "keepsake", "odd"], models: [("good-spoon", 1)], item: ())

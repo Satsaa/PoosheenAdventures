@@ -1,10 +1,11 @@
 (
     about: "Where a hurdle is.",
     who: (never: ["monke", "odd-knoblin", "ghostly-folk"]),
-    weight: 0.6,
+    weight: 0.35,
     find: [Hurdle("way", (near: "me"))],
     says: [
         "{way.from} lies {way.way}, and beyond it {way.to}. Take {way.needs} along, or take a book.",
         "Going out to {way.from}? It is {way.way}. If you mean to get on from there to {way.to}, think of {way.needs}. I did not, and had to think all the way home.",
     ],
+    plain: ["{way.from} lies {way.way}. From there it goes on to {way.to}, with {way.needs}."],
 )

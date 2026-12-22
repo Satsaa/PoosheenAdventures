@@ -9,4 +9,5 @@
         "{other} asked me today where the sun goes at night. I said: to bed. {other.they} asked whose.",
         "I do not say it to {other.their} face, but {other} is the best thing I ever made. And I made a very good shelf once.",
     ],
+    plain: ["{other} is one of mine."],
 )

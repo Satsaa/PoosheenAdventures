@@ -8,11 +8,11 @@
         Event("wonder", (any: ["wonder", "murk", "stars"])),
         Place("where", (any: ["water", "old-stones", "trees"], never: ["in-town"], under: "wonder")),
     ],
-    asks: ["My legs have resigned. So I collect places, from other people's eyes. But they all say 'nice'! Nice! Go to {high} in the morning, and to {deep}, and be at {where} when {wonder} comes. And then sit down there, and do NOT say nice."],
+    asks: ["My legs have resigned. So I collect places, from other people's eyes. But they all say 'nice'! Nice! Go to {high} in the morning, and to {deep}, and be at {where} when {wonder} come{wonder.s}. And then sit down there, and do NOT say nice."],
     steps: [
         (act: Go("high"), hours: (5, 9), says: ["The shadows are all pointing the same way, like people at a parade. You try to remember it in words."], log: "See {high}, {high.way}, early in the morning."),
         (act: Go("deep"), says: ["It smells of old coins. There is a sound, if one waits: like somebody turning a very large page."], log: "Go to {deep}, {deep.way}, and listen."),
-        (act: Go("where"), during: "wonder", says: ["You had a word for this, on the way here. It was too small."], log: "Be at {where}, {where.way}, when {wonder} comes."),
+        (act: Go("where"), during: "wonder", says: ["You had a word for this, on the way here. It was too small."], log: "Be at {where}, {where.way}, when {wonder} come{wonder.s}."),
         (act: Talk("dreamer"), says: ["A very large page! ...Go on. Slowly. What did the light do then?"], log: "Tell {dreamer} all of it."),
     ],
     ends: [(says: ["I was there. Just now, for a moment, I was there, and my feet were cold. Take this. It is a poor swap for a morning."], pays: 1.2, later: ["{dreamer} tells of {high} as though {dreamer.they} had been there. One smells the grass."])],

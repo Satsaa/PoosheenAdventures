@@ -5,10 +5,10 @@
     find: [
         Person("builder", (any: ["builder-folk"])),
         Way("bridge", (any: ["mendable"])),
-        Thing("rope", (any: ["builder"])),
-        Thing("nails", (any: ["builder"])),
+        Thing("rope", (all: ["rope"])),
+        Thing("nails", (all: ["nails"])),
     ],
-    asks: ["You have seen {bridge}? I have. I cannot sleep. It is not a bridge, it is two people waving at each other. I would mend it. But not with bare hands: {a rope} I need, and {a nails}.", "A river with half a bridge! It is like a sneeze that does not come. Bring me {a rope} and {a nails}, and I finish it."],
+    asks: ["You have seen {bridge}? I have. I cannot sleep. It is not a bridge, it is two people waving at each other. I would mend it. But not with bare hands: {a rope} I need, and nails.", "A river with half a bridge! It is like a sneeze that does not come. Bring me {a rope} and nails, and I finish it."],
     rumours: ["One could cross over in no time, if {bridge} were whole. One could also fly, if one were a goose."],
     steps: [
         (act: Get("rope")),

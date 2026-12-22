@@ -1,1 +1,1 @@
-(name: "Bag of nails", about: "Straight ones, mostly.", tags: ["builder"], models: [("iron-nails", 1)], item: ())
+(name: "Bag of nails", about: "Straight ones, mostly.", tags: ["nails", "builder"], models: [("iron-nails", 1)], item: ())

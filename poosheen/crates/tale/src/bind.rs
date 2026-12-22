@@ -83,6 +83,8 @@ pub struct Used {
     pub free: Vec<u16>,
     pub things: Vec<Ref<Thing>>,
     pub ways: Vec<usize>,
+    /// Words that were said. Nothing is told twice in one world.
+    pub said: Vec<Text>,
     /// Somebody speaks at this time and place: only events that come there soon are worth a word.
     pub soon: Option<(Time, PlaceId)>,
 }
@@ -382,15 +384,16 @@ impl Tale<'_> {
         d.map_or_else(|| "right here".into(), |d| format!("{d} of here"))
     }
 
-    /// None within the same town.
+    /// None within the same town, or for what lies in the same spot.
     pub(crate) fn direction(&self, a: PlaceId, b: PlaceId) -> Option<&'static str> {
-        if self.facts.top(a) == self.facts.top(b) {
-            return None;
-        }
+        let same = self.facts.top(a) == self.facts.top(b);
         let (a, b) = (
             self.facts.places[a as usize].at,
             self.facts.places[b as usize].at,
         );
+        if same || a == b {
+            return None;
+        }
         let (x, y) = (f64::from(b.x - a.x), f64::from(b.y - a.y));
         let eighth = libm::round(libm::atan2(x, -y) / std::f64::consts::FRAC_PI_4) as i32;
         let words = [
@@ -463,7 +466,17 @@ impl Tale<'_> {
                     n => format!("in {} days", number(n)),
                 }
             }
-            Bound::Event(e) => c.events[e].called.clone(),
+            Bound::Event(e) => {
+                let e = &c.events[e];
+                let by = |one: &str, many: &str| if e.many { many } else { one }.to_owned();
+                match field {
+                    "s" => by("s", ""),
+                    "are" => by("is", "are"),
+                    "they" => by("it", "they"),
+                    "them" => by("it", "them"),
+                    _ => e.called.clone(),
+                }
+            }
             Bound::Way(i) => {
                 let w = &self.facts.ways[i];
                 let name = w.sorts.first().map_or("the way", |s| &c.sites[*s].name);

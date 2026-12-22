@@ -1,6 +1,7 @@
 (
     name: "Northern lights",
     called: "the northern lights",
+    many: true,
     about: "Green curtains over the snow. Things that sleep in the cold turn over.",
     tags: ["wonder", "night", "sky", "northern"],
     at: Regions((any: ["cold"])),

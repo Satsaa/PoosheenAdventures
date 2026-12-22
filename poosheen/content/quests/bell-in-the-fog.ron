@@ -1,0 +1,31 @@
+(
+    name: "A bell where there is none",
+    about: "When the fog comes, something rings out there. Those who follow it have always come home. None of them could say how.",
+    weight: 1.8,
+    find: [
+        Person("asker", (any: ["fisher", "traveller", "hermit", "sailor", "farmer", "miner"])),
+        Event("fog", (all: ["murk"])),
+        Place("spot", (any: ["water", "old-stones", "graves", "trees"], never: ["in-town"], near: "asker", under: "fog")),
+        Person("elder", (any: ["old", "wise"], stranger: "asker")),
+    ],
+    asks: ["When {fog} come{fog.s}, a bell rings, out at {spot}. I was lost there twice, and walked after it, and there was my own gate. There is no bell at {spot}. I have looked. I would like to say thank you to something, and I do not know what."],
+    steps: [
+        (act: Go("spot"), during: "fog", says: ["Ding. A gray goat steps out of the gray, looks you over, counts you, and walks ahead. It wears a bell as old as itself, and it is very old."], log: "Listen at {spot}, {spot.way}, when {fog} come{fog.s}."),
+        (act: Talk("elder"), says: ["A goat? With one bent horn? That was old Marta's. She was lost out there one night, when I was small. The goat went back out to look for her. ...It must have thought that anybody will do."], log: "Ask {elder}, who remembers all the animals there ever were."),
+    ],
+    ends: [
+        (
+            choice: "Tell {asker} all of it.",
+            steps: [(act: Talk("asker"), says: ["Still looking? All these years? And takes us home in between?"])],
+            says: ["I have put hay out, by the gate, on the inside. If it ever thinks that it is done, it should have somewhere to stand."],
+            pays: 1.2,
+            later: ["In the fog a goat comes by, and eats, and goes out again. We leave the gate open."],
+        ),
+        (
+            choice: "Tell {asker} that it is only a goat.",
+            steps: [(act: Talk("asker"), says: ["A goat. ...I have been taking my hat off to a goat."])],
+            says: ["Well. It was a good hat, and it is a good goat. I shall go on."],
+            pays: 0.9,
+        ),
+    ],
+)

@@ -558,7 +558,11 @@ impl Scene {
         }
         self.cast.clear();
         for actor in &act.actors {
-            let clip = if actor.asleep { Clip::Sleep } else { Clip::Idle };
+            let clip = if actor.asleep {
+                Clip::Sleep
+            } else {
+                Clip::Idle
+            };
             let Some(body) = self.actor(&actor.placed, clip, actor.placed.facing) else {
                 continue;
             };
@@ -632,7 +636,11 @@ impl Scene {
                 let way = Dir8::ALL.into_iter().find(|d| d.delta() == (dx, dy));
                 way.unwrap_or(a.actor.placed.facing)
             };
-            let clip = if there || !runs { Clip::Idle } else { Clip::Walk };
+            let clip = if there || !runs {
+                Clip::Idle
+            } else {
+                Clip::Walk
+            };
             let Some(body) = self.actor(&a.actor.placed, clip, facing) else {
                 continue;
             };
@@ -766,14 +774,12 @@ impl Around for Scene {
                             .any(|t| t.0 == tag.0)
                 };
                 out.extend(self.near(from, to).filter_map(|t| {
-                    (inside(t.at) && carries(t.thing)).then_some(
-                        Source {
-                            at: t.at,
-                            z: t.z,
-                            up: 0,
-                            seed: t.seed,
-                        },
-                    )
+                    (inside(t.at) && carries(t.thing)).then_some(Source {
+                        at: t.at,
+                        z: t.z,
+                        up: 0,
+                        seed: t.seed,
+                    })
                 }));
             }
         }

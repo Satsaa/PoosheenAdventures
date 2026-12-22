@@ -195,6 +195,10 @@ pub enum Shape {
     Streak(u8),
     /// Two or three pixels that turn over as they go.
     Flake,
+    /// The same, twice as large.
+    Leaf,
+    /// A level line this many pixels long, as wind draws it.
+    Gust(u8),
 }
 
 impl Kind for Particle {

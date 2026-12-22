@@ -3,9 +3,9 @@
 
 use crate::Tale;
 use crate::bind::{Bound, Claim, Frame, Used};
-use crate::calendar::{Story, Time, between, day, hour, suits_day};
+use crate::calendar::{Happening, Story, Time, between, day, hour, suits_day};
 use crate::people::PersonId;
-use content::tale::{Text, YEAR};
+use content::tale::{Lines, Text, YEAR};
 use core_::Rng;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -14,21 +14,21 @@ pub struct Said {
     pub claims: Vec<Claim>,
     /// The quest it is about.
     pub quest: Option<u32>,
+    /// Only information, which others may give in the same words.
+    pub plain: bool,
 }
 
-impl Tale<'_> {
+impl<'c> Tale<'c> {
     /// What somebody has to say, first what matters most. Stays the same for some hours.
     pub fn says(&self, p: PersonId, t: Time, story: &Story) -> Vec<Said> {
-        let c = self.content;
+        let c: &'c content::Content = self.content;
         let me = &self.people[p as usize];
         let here = me.home;
         if self.whereabouts(p, t, story).asleep {
             return Vec::new();
         }
-        let mut rng = Rng::new(self.facts.seed)
-            .fork("says")
-            .nth(u64::from(p))
-            .nth((t / 4.0) as u64);
+        let seed = Rng::new(self.facts.seed).fork("says");
+        let mut rng = seed.nth(u64::from(p)).nth((t / 4.0) as u64);
         let mut out: Vec<Said> = Vec::new();
         let on = self.now(t, story);
         let mut add = |text: &Text, f: &Frame, quest: Option<u32>| {
@@ -38,6 +38,7 @@ impl Tale<'_> {
                 text,
                 claims,
                 quest,
+                plain: false,
             });
         };
         // Quests: those one asks for, and those one hears of.
@@ -48,103 +49,101 @@ impl Tale<'_> {
             let asked = q.during.is_none_or(|e| on.is_on(e, |s| self.felt(s, here)));
             match story.settled.get(&(i as u32)) {
                 None if q.giver == p && asked => {
-                    if let Some(x) = rng.fork("asks").pick(&shape.asks) {
-                        add(x, f, Some(i as u32));
-                    }
+                    add(&q.ask, f, Some(i as u32));
                 }
-                None => {
+                settled => {
                     let near =
                         self.facts.top(self.people[q.giver as usize].home) == self.facts.top(here);
-                    // Not by those it is about.
-                    let own = f.0.iter().any(|n| n.1 == Bound::Person(p));
-                    if near && !own && asked {
-                        heard.extend(shape.rumours.iter().map(|x| (x, f, i as u32)));
+                    let told: &[Text] = match settled {
+                        Some((_, end)) => &shape.ends[*end].later,
+                        None if asked => &shape.rumours,
+                        None => &[],
+                    };
+                    if near && !told.is_empty() {
+                        // Not by those it is about.
+                        let may = |o| !f.0.iter().any(|n| n.1 == Bound::Person(o));
+                        let matter = seed.fork("heard").nth(i as u64);
+                        let mine = self.tells(p, told.len(), matter, may);
+                        heard.extend(mine.into_iter().map(|k| (&told[k], f, i as u32)));
                     }
                 }
-                Some((_, end))
-                    if self.facts.top(self.people[q.giver as usize].home)
-                        == self.facts.top(here) =>
-                {
-                    heard.extend(shape.ends[*end].later.iter().map(|x| (x, f, i as u32)));
-                }
-                Some(_) => {}
             }
         }
         // What goes on, what was, and what is coming.
         let mut news: Vec<(&Text, Frame)> = Vec::new();
+        let mut tell = |h: &Happening, all: &'c [Text], about: &str| {
+            let matter = seed.fork(about).fork(c.events.name(h.event));
+            for k in self.tells(p, all.len(), matter, |_| true) {
+                let f = Frame(vec![("event".into(), Bound::Event(h.event))]);
+                news.push((&all[k], f));
+            }
+        };
         for (h, _) in on.on.iter().filter(|(h, _)| self.felt(h.scope, here)) {
-            let f = Frame(vec![("event".into(), Bound::Event(h.event))]);
-            news.extend(c.events[h.event].says.iter().map(|x| (x, f.clone())));
+            tell(h, &c.events[h.event].says, "on");
         }
         for (h, s) in on.signs.iter().filter(|(h, _)| self.felt(h.scope, here)) {
-            let f = Frame(vec![("event".into(), Bound::Event(h.event))]);
-            news.extend(
-                c.events[h.event].signs[*s]
-                    .says
-                    .iter()
-                    .map(|x| (x, f.clone())),
-            );
+            tell(h, &c.events[h.event].signs[*s].says, "signs");
         }
-        if news.is_empty() {
-            for h in on.over.iter().filter(|h| self.felt(h.scope, here)) {
-                let f = Frame(vec![("event".into(), Bound::Event(h.event))]);
-                news.extend(c.events[h.event].after.iter().map(|x| (x, f.clone())));
-            }
+        for h in on.over.iter().filter(|h| self.felt(h.scope, here)) {
+            tell(h, &c.events[h.event].after, "over");
         }
-        // Neighbors take turns, so that a street does not speak with one mouth.
-        let turn = p as usize + (t / 24.0) as usize;
-        if !news.is_empty() && rng.chance(0.7) {
-            let (x, f) = &news[turn % news.len()];
+        if let Some((x, f)) = rng.pick(&news) {
             add(x, f, None);
         }
-        if rng.chance(0.5)
-            && let Some((x, f, i)) = rng.pick(&heard)
-        {
+        if let Some((x, f, i)) = rng.pick(&heard) {
             add(x, f, Some(*i));
         }
         // Their own, and what everybody might say.
         let own = Frame(vec![("me".into(), Bound::Person(p))]);
-        let trade = me.trade.iter().flat_map(|t| &c.trades[*t].says);
-        let figure = me.figure.iter().flat_map(|f| &c.figures[*f].says);
-        let says: Vec<&Text> = trade.chain(figure).collect();
-        if let Some(x) = rng.pick(&says) {
+        if let Some(x) = rng.pick(&self.voices.own[p as usize]) {
             add(x, &own, None);
         }
-        let weights: Vec<f64> = c
-            .lines
-            .iter()
-            .map(|(_, _, l)| {
-                let time = l.hours.is_none_or(|h| between(hour(t), h))
-                    && suits_day(&l.when, day(t), t, story);
-                let who = l.who.weigh(|w| me.has(c, w));
-                if time { who * f64::from(l.weight) } else { 0.0 }
-            })
-            .collect();
+        let mine = &self.voices.lines[p as usize];
         // A few, for not every line finds something to speak of here.
-        let mut tries: Vec<(f64, usize)> = weights
-            .iter()
-            .enumerate()
-            .filter(|w| *w.1 > 0.0)
-            .map(|(i, w)| (libm::log(1.0 - rng.unit()) / w, i))
-            .collect();
+        let mut tries: Vec<(f64, content::Ref<Lines>, &Text, bool)> = Vec::new();
+        for (l, _, x) in c.lines.iter() {
+            let time =
+                x.hours.is_none_or(|h| between(hour(t), h)) && suits_day(&x.when, day(t), t, story);
+            let who = x.who.weigh(|w| me.has(c, w)) * f64::from(x.weight);
+            if !time || who <= 0.0 {
+                continue;
+            }
+            let jokes: Vec<&Text> = mine
+                .iter()
+                .filter(|m| m.0 == l)
+                .map(|m| &x.says[m.1])
+                .collect();
+            // Whoever has a joke would rather tell it.
+            let (text, keen) = match rng.pick(&jokes) {
+                Some(x) => (Some(*x), 8.0),
+                None => (rng.pick(&x.plain), 1.0),
+            };
+            if let Some(text) = text {
+                let w = libm::log(1.0 - rng.unit()) / (who * keen);
+                tries.push((w, l, text, jokes.is_empty()));
+            }
+        }
         tries.sort_by(|a, b| b.0.total_cmp(&a.0));
         let used = Used {
             soon: Some((t, here)),
             ..Used::default()
         };
         let mut many = 0;
-        for (_, i) in tries.into_iter().take(10) {
-            let l = &c.lines[content::Ref::new(i as u16)];
+        for (_, i, x, plain) in tries.into_iter().take(10) {
+            let l = &c.lines[i];
             let mut f = own.clone();
             let mut budget = 30;
-            // The same people know the same things all year.
+            // The same people know the same things, and a joke is always about the same people.
             let r = Rng::new(self.facts.seed)
                 .fork("knows")
                 .nth(u64::from(p))
-                .nth(i as u64);
-            let r = r.nth(u64::from(day(t) % YEAR / 3));
+                .fork(c.lines.name(i));
+            let r = if plain {
+                r.nth(u64::from(day(t) % YEAR / 3))
+            } else {
+                r
+            };
             let got = self.bind(&l.find, &mut f, &used, &r, &mut budget, &mut |f| {
-                let x = &l.says[turn % l.says.len()];
                 let mut claims = Vec::new();
                 let text = self.fill(x, f, here, t, &mut claims);
                 claims.extend(self.found(&l.find, f));
@@ -152,6 +151,7 @@ impl Tale<'_> {
                     text,
                     claims,
                     quest: None,
+                    plain,
                 })
             });
             if let Some(s) = got {
