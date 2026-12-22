@@ -19,6 +19,7 @@
     ],
     clips: {
         "idle": (seconds: 1.6, frames: 8, tracks: [
+            (bone: "head", of: Swell, waves: [(amount: (0.12, 0.12, 0.12))]),
             (bone: "lens", of: Swell, waves: [(amount: (0.14, 0, 0.14))]),
         ]),
     },
