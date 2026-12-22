@@ -1,0 +1,11 @@
+(
+    name: "Held door",
+    about: "It only stays open while something holds it.",
+    weight: 2,
+    level: (0, 0.25),
+    then: [
+        Gate(zone: "goal", name: "door", what: [Door]),
+        Put(name: "s", what: [Plate], zone: "main", tells: Some("door")),
+        Put(name: "w", what: [Load], zone: "main"),
+    ],
+)

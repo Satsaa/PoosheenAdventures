@@ -1,0 +1,12 @@
+(
+    name: "A landing first",
+    about: "No flight goes there from here.",
+    tags: ["plant"],
+    weight: 3,
+    find: [("f", [Flower])],
+    then: [
+        Pocket(name: "z", by: [Chasm, Water, Ledge]),
+        Move("f", "z"),
+        Gate(zone: "z", name: "g", what: [Flower]),
+    ],
+)

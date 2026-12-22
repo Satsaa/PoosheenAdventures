@@ -1,0 +1,7 @@
+(
+    name: "Strong current",
+    about: "Takes a swimmer along, and turns when its signal comes.",
+    tags: ["water"],
+    stands: Liquid,
+    mechanism: (does: [Drifts]),
+)

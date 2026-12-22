@@ -1,0 +1,14 @@
+(
+    name: "Dry or deep",
+    about: "Up in the pool there is something to dive for, and down in it something to walk to.",
+    tags: ["water"],
+    level: (0.0, 0.5),
+    then: [
+        Gate(zone: "goal", name: "door", what: [Door]),
+        Pocket(name: "a", by: [Water]),
+        Put(name: "s", what: [Switch], zone: "main"),
+        Gate(zone: "a", name: "ga", what: [Drain], hears: Some(("s", true))),
+        Put(name: "k", what: [Plate], zone: "a", tells: Some("door")),
+        Put(name: "w", what: [Block, Load, Ice], zone: "main"),
+    ],
+)

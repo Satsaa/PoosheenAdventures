@@ -4,5 +4,5 @@
     tags: ["stone"],
     models: [("block", 1)],
     solid: true,
-    mechanism: (does: [Slides(2)], heavy: 3),
+    mechanism: (does: [Slides(2)], heavy: 3, likely: 0.5),
 )

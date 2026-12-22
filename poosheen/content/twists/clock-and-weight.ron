@@ -1,0 +1,14 @@
+(
+    name: "Before it falls back",
+    about: "The way is too long, unless something is made ready first.",
+    weight: 2,
+    level: (0.15, 0.9),
+    then: [
+        Gate(zone: "goal", name: "door", what: [Door]),
+        Pocket(name: "a", by: [Wall, Low, Chasm, Water]),
+        Gate(zone: "a", name: "ga", what: [Bar]),
+        Put(name: "c", what: [Clock], zone: "main", tells: Some("ga")),
+        Put(name: "w", what: [Load, Ice], zone: "a"),
+        Put(name: "s", what: [Plate], zone: "main", tells: Some("door")),
+    ],
+)

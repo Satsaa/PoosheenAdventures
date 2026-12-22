@@ -1,8 +1,8 @@
 (
     name: "Ice block",
-    about: "Fire makes a puddle of it.",
+    about: "One push, and it goes on until something stops it.",
     tags: ["ice"],
     models: [("ice-block", 1)],
     solid: true,
-    gate: (needs: Can("burn")),
+    mechanism: (does: [Glides(2)], heavy: 3),
 )

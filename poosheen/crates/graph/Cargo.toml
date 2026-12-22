@@ -9,5 +9,10 @@ core_.workspace = true
 content.workspace = true
 libm.workspace = true
 
+[dev-dependencies]
+art.workspace = true
+tiles.workspace = true
+png = "0.18"
+
 [lints]
 workspace = true

@@ -304,6 +304,7 @@ kinds! {
     particles: Particle,
     moods: Mood,
     rules: Rule,
+    twists: Twist,
 }
 
 impl Content {

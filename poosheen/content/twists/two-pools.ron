@@ -1,0 +1,17 @@
+(
+    name: "Two pools",
+    about: "There is water for one of them only.",
+    tags: ["water"],
+    weight: 1.2,
+    level: (0.1, 0.9),
+    then: [
+        Gate(zone: "goal", name: "door", what: [Door]),
+        Pocket(name: "a", by: [Water]),
+        Pocket(name: "b", by: [Water]),
+        Put(name: "s", what: [Switch], zone: "main"),
+        Gate(zone: "a", name: "ga", what: [Drain], hears: Some(("s", true))),
+        Gate(zone: "b", name: "gb", what: [Drain], hears: Some(("s", false))),
+        Put(name: "k", what: [Button], zone: "a", tells: Some("door")),
+        Put(name: "l", what: [Button], zone: "b", tells: Some("door")),
+    ],
+)
