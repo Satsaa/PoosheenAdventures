@@ -32,7 +32,7 @@ pub fn unit(a: V3) -> V3 {
 }
 
 /// Rows of a matrix.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Mat(pub [V3; 3]);
 
 impl Mat {
