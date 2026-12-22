@@ -1,7 +1,7 @@
 (
     name: "Shrine above the clouds",
     about: "They built it as far up as they could think of.",
-    often: 0.5,
+    often: 0.22,
     at: [("ledge", 0)],
     only: ["sky"],
     landmark: true,

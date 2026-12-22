@@ -1,0 +1,6 @@
+(
+    name: "Opened grave",
+    about: "Whoever lay here has moved further down.",
+    tags: ["way-down", "grave"],
+    models: [("opened-grave", 1)],
+)

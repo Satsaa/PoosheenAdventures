@@ -177,15 +177,14 @@ fn settle(plan: &mut Plan, land: &mut Land) -> Towns {
     land.area = plan.fields[0].area.clone();
     let country = countries(plan);
     let ways = town::Settings { density: 1.7, ..town::Settings::default() };
-    let on = |s: &town::Site| {
-        let tile = Point::new(s.at.x, s.at.y);
-        (-4..=4).step_by(2).all(|y| {
-            (-4..=4).step_by(2).all(|x| {
-                let q = Point::new(tile.x + x, tile.y + y);
-                land.area.has(q) && country[land.area.index(q)] != NOBODYS
-            })
-        })
+    // How much of the ground around a site belongs to one country with it, of 25 tiles.
+    let room = |s: &town::Site| {
+        let of = |q: Point| land.area.has(q).then(|| country[land.area.index(q)]).filter(|c| *c != NOBODYS);
+        let own = of(s.at);
+        let around = (-2..=2).flat_map(|y| (-2..=2).map(move |x| (x, y)));
+        around.filter(|(x, y)| own.is_some() && of(Point::new(s.at.x + 3 * x, s.at.y + 3 * y)) == own).count()
     };
+    let on = |s: &town::Site| room(s) >= 15;
     let mut sites = town::sites(seed, land, content, &ways);
     sites.retain(on);
     // Somebody lives where everything begins.
@@ -194,10 +193,23 @@ fn settle(plan: &mut Plan, land: &mut Land) -> Towns {
         s.ruin == 0 && z != NONE && plan.stage[z as usize] == Some(0)
     };
     if !sites.iter().any(home) {
-        let many = town::Settings { density: 12.0, ..ways };
-        let found = town::sites(rng.nth(1).next_u64(), land, content, &many);
-        let far = |s: &town::Site| crate::build::apart(s.at, plan.start);
-        if let Some(s) = found.into_iter().filter(|s| home(s) && on(s)).min_by_key(far) {
+        let many = town::Settings { density: 30.0, ..ways };
+        let found = land::par::map(6, |n| town::sites(rng.nth(1 + n as u64).next_u64(), land, content, &many));
+        let found = found.iter().flatten().cloned();
+        let near = |s: &town::Site| (room(s).min(20) * 4) as i32 - crate::build::apart(s.at, plan.start);
+        let settled = found.clone().filter(|s| home(s) && room(s) >= 6).max_by_key(near);
+        // Where none would go by itself, those of the next place come over.
+        let moved = || {
+            let far = |s: &town::Site| crate::build::apart(s.at, plan.start);
+            let mut s = found.clone().filter(|s| s.ruin == 0).min_by_key(far)?;
+            let f = &plan.fields[0];
+            let tiles = plan.zones[plan.home as usize].tiles.iter();
+            s.at = *tiles.max_by_key(|p| (i32::from(f.room_at(**p).min(9)) * 8 - crate::build::apart(**p, plan.start), p.y, p.x))?;
+            s.level = f.level(s.at);
+            s.region = land.area.owner[land.area.index(s.at)].iter().copied().find(|o| *o != u16::MAX);
+            Some(s)
+        };
+        if let Some(s) = settled.or_else(moved) {
             sites.retain(|o| crate::build::apart(o.at, s.at) > 50);
             sites.push(s);
         }
@@ -240,18 +252,33 @@ fn build(plan: &mut Plan, made: town::Towns) -> Towns {
         }
     }
     // A narrow plank right beside the bridge of a road is of no use to anyone any more.
-    let new: Vec<&town::Crossing> = made.crossings.iter().filter(|c| !c.known).collect();
-    let open: Vec<(Point, [u32; 2])> = plan
-        .ways
-        .iter()
-        .filter(|w| w.needs.is_empty() && w.back)
-        .filter_map(|w| w.built.as_ref().filter(|b| b.field == 0).map(|b| (b.at, [w.from, w.to])))
-        .collect();
+    let mut new: Vec<&town::Crossing> = Vec::new();
+    for c in made.crossings.iter().filter(|c| !c.known) {
+        // Of two flights of stairs side by side one is enough.
+        let beside = |o: &&town::Crossing| {
+            let near = |a: Point, b: Point| crate::build::apart(a, b) <= 4;
+            o.over == c.over && ((near(o.from, c.from) && near(o.to, c.to)) || (near(o.from, c.to) && near(o.to, c.from)))
+        };
+        if !new.iter().any(beside) {
+            new.push(c);
+        }
+    }
+    // And beside a way of the plan that asks for something, or leads one way only, the road has to do with that.
+    let ways = plan.ways.iter().filter_map(|w| {
+        let b = w.built.as_ref().filter(|b| b.field == 0)?;
+        Some((b.at, [w.from, w.to], w.needs.is_empty() && w.back))
+    });
+    let (open, barred): (Vec<_>, Vec<_>) = ways.partition(|w| w.2);
     let zone = |p: Point| {
         let around = [(0, 0), (-1, 0), (0, -1), (-1, -1)];
         let near = around.iter().map(|(x, y)| f.zone_at(Point::new(p.x + x, p.y + y)));
         near.into_iter().find(|z| *z != NONE)
     };
+    new.retain(|c| {
+        let ends = [zone(c.from), zone(c.to)];
+        let near = |p: Point| crate::build::apart(c.from, p).min(crate::build::apart(c.to, p)) <= 8;
+        !barred.iter().any(|(p, [a, b], _)| near(*p) && ends.contains(&Some(*a)) && ends.contains(&Some(*b)))
+    });
     let joins: Vec<[Option<u32>; 2]> = new.iter().map(|c| [zone(c.from), zone(c.to)]).collect();
     f.area.things.retain(|t| {
         let kind = &content.things[Ref::new(t.thing)];
@@ -260,7 +287,7 @@ fn build(plan: &mut Plan, made: town::Towns) -> Towns {
         }
         let (w, h) = (i32::from(t.span.0), i32::from(t.span.1));
         let near = |p: Point| (p.x - t.at.x).abs() <= w + 2 && (p.y - t.at.y).abs() <= h + 2;
-        let Some((_, [a, b])) = open.iter().find(|o| near(o.0)) else {
+        let Some((_, [a, b], _)) = open.iter().find(|o| near(o.0)) else {
             return true;
         };
         let over = if kind.stands == Stands::Up { town::Over::Wall } else { town::Over::Water };

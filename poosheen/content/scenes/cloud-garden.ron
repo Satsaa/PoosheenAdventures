@@ -1,0 +1,22 @@
+(
+    name: "Garden above the clouds",
+    about: "Watered by whatever rains upward.",
+    often: 0.22,
+    at: [("ledge", 0)],
+    only: ["sky"],
+    landmark: true,
+    lay: [
+        "hh.f.hh",
+        "h.....h",
+        "..w....",
+        "f.....f",
+        ".......",
+        "h.....h",
+        "hh.f.hh",
+    ],
+    key: {
+        'h': Any([("hedge", 1)]),
+        'f': Any([("flower-bed", 2), ("flowers", 1)]),
+        'w': Any([("fountain", 1)]),
+    },
+)

@@ -79,12 +79,27 @@ fn main() {
                 println!("  area {} in at {:?}: {} ({}), door {:?} field {} stage {:?}", b.area, b.doors[0].1, b.name, pa_world::deep::purpose(d), d.sites[0].front, d.sites[0].field, p.stage[d.sites[0].zone as usize]);
             }
         }
+        if let Some(name) = args.get("count") {
+            for (n, a) in made.world.areas.iter().enumerate() {
+                let all: Vec<_> = a.things.iter().filter(|t| content.grown_of(t.thing).is_none() && content.things[Ref::new(t.thing)].name == *name).map(|t| (t.at.x, t.at.y)).collect();
+                if !all.is_empty() {
+                    println!("  {} {name} in area {n}: {all:?}", all.len());
+                }
+            }
+        }
+        for (n, a) in made.world.areas.iter().enumerate().filter(|_| number("facts", 0) != 0) {
+            let dark: Vec<_> = (0..a.shade.len() as i32).filter(|i| a.shade[*i as usize] < 0.5).map(|i| Point::new(i % a.w, i / a.w)).collect();
+            if let Some(q) = dark.get(dark.len() / 2) {
+                println!("  area {n} is dark in {} tiles about {},{}", dark.len(), q.x, q.y);
+            }
+        }
         if number("ways", 0) != 0 {
             println!("  leaps {:?}", p.ends);
         }
         for (z, zone) in p.zones.iter().enumerate().filter(|z| p.stage[z.0].is_some()) {
             let share = made.proof.share(zone.field, made.world.areas[zone.field].w, &zone.tiles);
-            if share < 0.95 {
+            // Hollows too small for anything hold trees at most.
+            if share < 0.95 && (zone.tiles.len() >= pa_world::plan::LEDGE || !p.anchors[z].is_empty()) {
                 println!("  ! {share} of zone {z} of stage {:?} with {} tiles at {:?} in {} reached", p.stage[z], zone.tiles.len(), zone.heart, zone.field);
             }
         }
@@ -95,7 +110,7 @@ fn main() {
                     println!("  neck {:?} fill {} zones {:?}", n.lane, n.fill.len(), pa_world::field::ends(n).map(|e| p.fields[n.field].zone_at(e)));
                 }
             }
-            look(&made.world, &content, n[0] as usize, Point::new(n[1], n[2]), n.get(3).copied().unwrap_or(16));
+            look(&made.world, &made.proof, &content, n[0] as usize, Point::new(n[1], n[2]), n.get(3).copied().unwrap_or(16));
         }
         for t in made.proof.troubles.iter().take(number("troubles", 12) as usize) {
             println!("  ! {t}");
@@ -108,7 +123,7 @@ fn n0(l: &[Point]) -> Point {
 }
 
 /// Levels as digits, walls as `|`, water `~`, void ` `, tiles of two halves `/`, things over them as letters.
-fn look(world: &World, content: &Content, area: usize, at: Point, r: i32) {
+fn look(world: &World, proof: &pa_world::prove::Proof, content: &Content, area: usize, at: Point, r: i32) {
     let a = &world.areas[area];
     let mut names: BTreeMap<u16, char> = BTreeMap::new();
     for y in at.y - r / 2..=at.y + r / 2 {
@@ -142,6 +157,12 @@ fn look(world: &World, content: &Content, area: usize, at: Point, r: i32) {
                     },
                 }
             });
+        }
+        line.push_str("   ");
+        // The same once more: where nobody gets to is x.
+        for x in at.x - r..=at.x + r {
+            let there = proof.at(area, a.w, Point::new(x, y)).map(|p| proof.reached(p));
+            line.push(there.map_or(' ', |r| if r { '.' } else { 'x' }));
         }
         println!("{line}");
     }

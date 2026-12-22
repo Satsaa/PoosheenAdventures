@@ -481,6 +481,11 @@ impl Supply for Scene {
         self.land
     }
 
+    fn gloom(&self) -> Option<(u32, &[f32])> {
+        let a = self.area();
+        (!a.shade.is_empty()).then_some((a.w as u32, &a.shade))
+    }
+
     fn px(&self) -> i32 {
         self.studio.art.px()
     }

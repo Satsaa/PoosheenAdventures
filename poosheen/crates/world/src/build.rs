@@ -52,6 +52,9 @@ impl Spot {
     }
 }
 
+/// Things to pick from, by weight.
+type Choices = Vec<(Ref<Thing>, f32)>;
+
 impl Plan<'_> {
     /// Builds a crossing if there is room for it, and says so.
     pub(crate) fn cross(
@@ -321,7 +324,7 @@ impl Plan<'_> {
                 continue;
             }
             // What grows over it is what grows over others in such country.
-            let fills: Vec<(&Vec<(Ref<Thing>, f32)>, f64)> = self
+            let fills: Vec<(&Choices, f64)> = self
                 .content
                 .crossings
                 .iter()
@@ -584,7 +587,8 @@ impl Plan<'_> {
             if let Some(i) = rng.weighted(front.beside.iter().map(|b| f64::from(b.1))) {
                 for x in [-2, 2] {
                     let q = Point::new(before.x + x, before.y);
-                    if self.fields[field].use_at(q) == Use::Free && self.fields[field].room_at(q) > 0 {
+                    let f = &self.fields[field];
+                    if f.use_at(q) == Use::Free && f.room_at(q) > 0 && !crate::dress::parts(f, q, 1, 1) {
                         self.put(field, front.beside[i].0, q, rng.next_u64());
                         self.fields[field].set(q, Use::Taken);
                     }

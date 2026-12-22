@@ -51,6 +51,10 @@ pub trait Supply {
     fn realm(&self) -> u64;
     /// Different for any two whose ground differs.
     fn land(&self) -> u64;
+    /// Tiles across, and per tile how much of the area's light gets there. Part of the ground, as [`Supply::land`] is.
+    fn gloom(&self) -> Option<(u32, &[f32])> {
+        None
+    }
     /// Pixels per tile.
     fn px(&self) -> i32;
     /// Side of a chunk in tiles.
