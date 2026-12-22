@@ -17,7 +17,7 @@ const LAMP_ROWS: u32 = 8;
 const LIST_WIDTH: u32 = 1024;
 const SWAP_ROWS: u32 = 1024;
 /// Tiles that pieces may stick out of their chunk.
-const OVERHANG: i32 = 3;
+const OVERHANG: i32 = 4;
 /// Strip clocks turn over at this many seconds, to keep their fractions exact.
 const CLOCK: f64 = 3600.0;
 const LAYER: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
@@ -94,7 +94,8 @@ pub struct Stats {
 
 struct Chunk {
     buffer: Option<wgpu::Buffer>,
-    count: u32,
+    /// Where the pieces of each layer end, and last those that stand.
+    ends: [u32; LAYERS + 1],
     pieces: Vec<Piece>,
     waiting: usize,
     epoch: u64,
@@ -127,6 +128,7 @@ pub struct Renderer {
     swaps_known: Vec<u16>,
     overlay_version: Option<u64>,
 
+    lay: wgpu::RenderPipeline,
     draw: wgpu::RenderPipeline,
     light: wgpu::RenderPipeline,
     dots: wgpu::RenderPipeline,
@@ -154,6 +156,7 @@ pub struct Renderer {
 }
 
 struct Groups {
+    lay: wgpu::BindGroup,
     draw: wgpu::BindGroup,
     light: wgpu::BindGroup,
     dots: wgpu::BindGroup,
@@ -218,12 +221,23 @@ fn write_rows(queue: &wgpu::Queue, to: &wgpu::Texture, data: &[u8], w: u32, texe
     );
 }
 
+const LAYERS: usize = 8;
+
+fn shelf(p: &crate::Piece) -> usize {
+    if p.stands.is_some() {
+        LAYERS
+    } else {
+        usize::from(p.layer).min(LAYERS - 1)
+    }
+}
+
 struct PipelineSpec<'a> {
     label: &'a str,
     source: &'a str,
     buffers: &'a [Option<wgpu::VertexBufferLayout<'a>>],
     targets: &'a [Option<wgpu::ColorTargetState>],
-    depth: Option<bool>,
+    /// Whether it writes depth, and whether depth can hide it.
+    depth: Option<(bool, bool)>,
     strip: bool,
 }
 
@@ -249,10 +263,14 @@ fn pipeline(device: &wgpu::Device, s: &PipelineSpec) -> wgpu::RenderPipeline {
             },
             ..Default::default()
         },
-        depth_stencil: s.depth.map(|write| wgpu::DepthStencilState {
+        depth_stencil: s.depth.map(|(write, hidden)| wgpu::DepthStencilState {
             format: DEPTH,
             depth_write_enabled: Some(write),
-            depth_compare: Some(wgpu::CompareFunction::GreaterEqual),
+            depth_compare: Some(if hidden {
+                wgpu::CompareFunction::GreaterEqual
+            } else {
+                wgpu::CompareFunction::Always
+            }),
             stencil: Default::default(),
             bias: Default::default(),
         }),
@@ -312,21 +330,23 @@ impl Renderer {
         let inst = wgpu::vertex_attr_array![0 => Sint32x2, 1 => Sint16x2, 2 => Uint32, 3 => Uint16x2, 4 => Uint8x4];
         let dot =
             wgpu::vertex_attr_array![0 => Sint32x2, 1 => Sint16x2, 2 => Unorm8x4, 3 => Uint8x4];
-        let draw = pipeline(
-            &device,
-            &PipelineSpec {
-                label: "draw",
-                source: include_str!("draw.wgsl"),
-                buffers: &[Some(wgpu::VertexBufferLayout {
-                    array_stride: size_of::<Inst>() as u64,
-                    step_mode: wgpu::VertexStepMode::Instance,
-                    attributes: &inst,
-                })],
-                targets: &[plain(LAYER), plain(LAYER), plain(LAYER)],
-                depth: Some(true),
-                strip: true,
-            },
-        );
+        let [lay, draw] = [("lay", false), ("draw", true)].map(|(label, hidden)| {
+            pipeline(
+                &device,
+                &PipelineSpec {
+                    label,
+                    source: include_str!("draw.wgsl"),
+                    buffers: &[Some(wgpu::VertexBufferLayout {
+                        array_stride: size_of::<Inst>() as u64,
+                        step_mode: wgpu::VertexStepMode::Instance,
+                        attributes: &inst,
+                    })],
+                    targets: &[plain(LAYER), plain(LAYER), plain(LAYER)],
+                    depth: Some((true, hidden)),
+                    strip: true,
+                },
+            )
+        });
         let light = pipeline(
             &device,
             &PipelineSpec {
@@ -353,7 +373,7 @@ impl Renderer {
                     blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
                     write_mask: wgpu::ColorWrites::ALL,
                 })],
-                depth: Some(false),
+                depth: Some((false, true)),
                 strip: true,
             },
         );
@@ -420,6 +440,7 @@ impl Renderer {
             palette_of: None,
             swaps_known: Vec::new(),
             overlay_version: None,
+            lay,
             draw,
             light,
             dots,
@@ -608,8 +629,12 @@ impl Renderer {
                 let key = (supply.land(), Point::new(x, y));
                 let mut chunk = self.chunks.remove(&key).unwrap_or_else(|| Chunk {
                     buffer: None,
-                    count: 0,
-                    pieces: supply.pieces(key.1),
+                    ends: [0; LAYERS + 1],
+                    pieces: {
+                        let mut all = supply.pieces(key.1);
+                        all.sort_by_key(shelf);
+                        all
+                    },
                     waiting: 1,
                     epoch: 0,
                     used_at: 0,
@@ -631,21 +656,26 @@ impl Renderer {
                     || chunk.waiting != waiting
                     || chunk.epoch != self.atlas.epoch
                 {
+                    let mut ends = [0; LAYERS + 1];
                     let list: Vec<Inst> = chunk
                         .pieces
                         .iter()
                         .zip(&spots)
                         .filter_map(|(p, s)| {
+                            ends[shelf(p)] += u32::from(s.is_some());
                             s.map(|s| Inst {
                                 at: [p.at.x, p.at.y],
-                                zs: [p.z as i16, 0],
+                                zs: [p.z as i16, p.stands.unwrap_or(0)],
                                 slot: s.slot,
                                 play: [(p.ahead * 64.0) as u16, u16::MAX],
-                                misc: [p.layer.min(7), 0, 0, 0],
+                                misc: [p.layer.min(7), u8::from(p.stands.is_some()), 0, 0],
                             })
                         })
                         .collect();
-                    chunk.count = list.len() as u32;
+                    for i in 0..LAYERS {
+                        ends[i + 1] += ends[i];
+                    }
+                    chunk.ends = ends;
                     if !list.is_empty() {
                         chunk.buffer = Some(self.device.create_buffer_init(
                             &wgpu::util::BufferInitDescriptor {
@@ -833,11 +863,16 @@ impl Renderer {
                 toward: and(l.toward, l.shift),
                 sky: and(l.sky, l.sky_power),
                 rim: and(l.rim, l.rim_power),
-                air: [l.lamps, l.haze, l.soak, 0.0],
+                air: [
+                    l.lamps,
+                    l.haze,
+                    l.soak,
+                    frame.seconds.rem_euclid(CLOCK) as f32,
+                ],
                 on: [
                     i32::from(frame.switches.lamps && l.lamps > 0.0),
                     i32::from(frame.switches.shadows),
-                    0,
+                    i32::from(frame.open),
                     0,
                 ],
             }),
@@ -895,12 +930,10 @@ impl Renderer {
                 entries: &entries,
             })
         };
+        let pictures = [&pages, &tex(&self.atlas.table), &tex(&self.swaps)];
         self.groups = Some(Groups {
-            draw: bind(
-                &self.draw,
-                &self.view_data,
-                &[&pages, &tex(&self.atlas.table), &tex(&self.swaps)],
-            ),
+            lay: bind(&self.lay, &self.view_data, &pictures),
+            draw: bind(&self.draw, &self.view_data, &pictures),
             light: bind(
                 &self.light,
                 &self.light_data,
@@ -994,19 +1027,26 @@ impl Renderer {
                 timestamp_writes: times(0),
                 ..Default::default()
             });
-            pass.set_pipeline(&self.draw);
-            pass.set_bind_group(0, &g.draw, &[]);
-            for key in &seen {
-                if let Some(c) = self.chunks.get(key)
-                    && let Some(b) = &c.buffer
-                    && c.count > 0
-                {
-                    stats.pieces += c.count as usize;
-                    stats.waiting += c.waiting;
-                    pass.set_vertex_buffer(0, b.slice(..));
-                    pass.draw(0..4, 0..c.count);
-                } else if let Some(c) = self.chunks.get(key) {
-                    stats.waiting += c.waiting;
+            let chunks: Vec<&Chunk> = seen.iter().filter_map(|k| self.chunks.get(k)).collect();
+            for c in &chunks {
+                stats.pieces += c.ends[LAYERS] as usize;
+                stats.waiting += c.waiting;
+            }
+            pass.set_pipeline(&self.lay);
+            pass.set_bind_group(0, &g.lay, &[]);
+            for i in 0..=LAYERS {
+                if i == LAYERS {
+                    pass.set_pipeline(&self.draw);
+                    pass.set_bind_group(0, &g.draw, &[]);
+                }
+                for c in &chunks {
+                    let range = if i == 0 { 0 } else { c.ends[i - 1] }..c.ends[i];
+                    if let Some(b) = &c.buffer
+                        && !range.is_empty()
+                    {
+                        pass.set_vertex_buffer(0, b.slice(..));
+                        pass.draw(0..4, range);
+                    }
                 }
             }
             if sprites > 0 {

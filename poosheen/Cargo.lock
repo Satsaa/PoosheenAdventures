@@ -1394,6 +1394,7 @@ dependencies = [
  "pa_art",
  "pa_content",
  "pa_core",
+ "pa_tiles",
  "png",
  "pollster",
  "ron",

@@ -175,7 +175,7 @@ impl Maker for Crowd {
     }
 
     fn art(&self, _: &Arc<core_::World>, px: i32) -> Arc<dyn pa_view::Art> {
-        Arc::new(demo::Looks::new(self.content.clone(), px))
+        Arc::new(pa_view::Looks::new(self.content.clone(), px))
     }
 }
 

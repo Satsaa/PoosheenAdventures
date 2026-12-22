@@ -3,12 +3,12 @@
 use art::sheet::Cover;
 use art::{Bitmap, Palette};
 use content::Content;
-use core_::{Dir8, Point};
+use core_::{AreaKind, Dir8, Form, Placed, Point, World};
 use pa_view::demo::Demo;
 use pa_view::offscreen::Offscreen;
 use pa_view::{
-    Dot, DotShape, Fetch, Frame, Lamp, Light, Maker, Piece, Settings, Sprite, Strip, StripId,
-    Supply, Switch, Switches, Things, Viewer, ZOOMS, Zoom,
+    Dot, DotShape, Fetch, Frame, Lamp, Light, Looks, Maker, Piece, Scene, Settings, Sprite, Strip,
+    StripId, Studio, Supply, Switch, Switches, Things, Viewer, ZOOMS, Zoom,
 };
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -67,7 +67,7 @@ fn viewer(hour: f32, zoom: Zoom, size: (u32, u32)) -> Viewer {
     v.resize(size.0, size.1);
     v.wanted();
     v.made(maker.make(1, &|_| true));
-    v.go(0, Some(Point::new(72, 56)));
+    v.go(0, Some(Point::new(30, 38)));
     v.set_seconds(3.0);
     v
 }
@@ -156,7 +156,7 @@ impl Yard {
     }
 
     fn own(&self, n: u32) -> StripId {
-        StripId(self.things.ids() + n)
+        StripId(Things::IDS + n)
     }
 }
 
@@ -176,7 +176,7 @@ impl Supply for Yard {
 
     fn strip(&self, id: StripId) -> Fetch {
         let size = PX * self.chunk();
-        let mut b = match id.0.checked_sub(self.things.ids()) {
+        let mut b = match id.0.checked_sub(Things::IDS) {
             None => return self.things.strip(id),
             Some(0) => Bitmap::new(size as u16, size as u16, Point::new(0, 0)),
             Some(_) => Bitmap::new(
@@ -209,6 +209,7 @@ impl Supply for Yard {
             at: Point::new(chunk.x * side, y),
             z: 0,
             layer: n as u8,
+            stands: None,
             ahead: 0.0,
         };
         let mut all = vec![piece(0, chunk.y * side)];
@@ -220,7 +221,7 @@ impl Supply for Yard {
 }
 
 struct Set<'a> {
-    yard: &'a Yard,
+    yard: &'a dyn Supply,
     sprites: Vec<Sprite>,
     lamps: Vec<Lamp>,
     dots: Vec<Dot>,
@@ -228,7 +229,7 @@ struct Set<'a> {
 }
 
 impl<'a> Set<'a> {
-    const fn new(yard: &'a Yard) -> Self {
+    fn new(yard: &'a dyn Supply) -> Self {
         Self {
             yard,
             sprites: Vec::new(),
@@ -266,6 +267,7 @@ impl<'a> Set<'a> {
                     lamps: true,
                     shadows: self.shadows,
                 },
+                open: false,
                 overlay: None,
             },
             &canvas.create_view(&Default::default()),
@@ -403,4 +405,71 @@ fn light_stays_where_it_belongs() {
         dots.iter()
             .all(|p| (p.x - 200).abs() <= 2 && (p.y - 130).abs() <= 2)
     );
+}
+
+#[test]
+fn a_railing_hides_and_is_hidden_like_the_folk_beside_it() {
+    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut off = Offscreen::new().expect("something to draw with");
+    let content = content();
+    // A bridge right across: one stands behind its near rail and before its far one.
+    let legend = |c: char| {
+        let (name, form) = match c {
+            'w' => ("water", Form::Liquid { depth: 1 }),
+            _ => ("grass", Form::Floor),
+        };
+        let material = content.materials.find(name).expect("a ground").index;
+        tiles::sketch::cell(form, 0, material)
+    };
+    let mut area = tiles::sketch::text("", AreaKind::Surface, &["ggwwwggg"; 6], legend);
+    let span = pa_view::span_thing(&content, "plank_bridge").expect("a bridge");
+    let mut things = vec![pa_view::demo::thing(span, 2, 3, 0, 0)];
+    things[0].facing = Dir8::E;
+    things[0].span = (3, 1);
+    let folk = content.things.find("tutel").expect("folk").index;
+    things.push(pa_view::demo::thing(folk, 3, 3, 0, 4));
+    let mut look_at = |things: &[Placed]| {
+        area.things = things.to_vec();
+        let world = Arc::new(World {
+            areas: vec![area.clone()],
+            ..World::default()
+        });
+        let art = Arc::new(Looks::new(content.clone(), PX));
+        let scene = Scene::new(world, 0, Studio::patient(art), content.clone());
+        let mut set = Set::new(&scene);
+        scene.sprites(Point::new(0, 0), Point::new(256, 192), &mut set.sprites);
+        (set.draw(&mut off), scene.pieces(Point::new(0, 0)))
+    };
+    let (bare, pieces) = look_at(&things[..1]);
+    let (with, _) = look_at(&things);
+    assert!(pieces.iter().any(|p| p.stands.is_some()), "no near rail");
+    let seen = changed(&bare, &with);
+    assert!(seen.len() > 100, "nobody is on the bridge");
+    // The lowest rows of the near rail stay as they were, though the feet are drawn behind them.
+    let rail = pieces.iter().filter(|p| p.stands.is_some());
+    let foot = rail
+        .map(|p| p.at.y + i32::from(p.stands.unwrap_or(0)))
+        .max();
+    assert!(
+        seen.iter().all(|p| Some(p.y) <= foot),
+        "feet before the rail"
+    );
+}
+
+#[test]
+fn every_area_of_the_sketch_shows_all_it_has() {
+    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut off = Offscreen::new().expect("something to draw with");
+    let mut v = viewer(12.0, Zoom::Near(1), (640, 480));
+    for i in 0..v.areas().0.len() {
+        for px in [16, 32] {
+            v.go(i, None);
+            v.set_density(px);
+            let canvas = off.canvas(640, 480);
+            let view = canvas.create_view(&Default::default());
+            let took = v.draw(&mut off.renderer, &view, None).expect("a world");
+            assert!(took.stats.pieces > 100, "area {i} is empty");
+            assert_eq!(took.stats.waiting, 0, "area {i} lacks pictures");
+        }
+    }
 }

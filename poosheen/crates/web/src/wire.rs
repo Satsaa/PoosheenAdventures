@@ -46,7 +46,7 @@ structs! {
     Placed { thing, at, level, facing, span, seed, role }
     Link { from, to, back }
     RegionInfo { name, biome, parent, label }
-    Area { name, kind, w, h, tiles, things, owner, regions, dim }
+    Area { name, kind, w, h, tiles, things, owner, regions, flow, dim }
     World { seed, areas, links, start }
 }
 
@@ -197,6 +197,7 @@ mod tests {
     #[test]
     fn a_world_survives_the_way() {
         let mut area = Area::new("Höhle", AreaKind::Cave, 3, 2);
+        area.flow = vec![None, Some(Dir8::SW)];
         let forms = [
             Form::Floor,
             Form::Wall {

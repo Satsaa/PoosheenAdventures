@@ -194,6 +194,7 @@ impl Supply for Overview {
             at: Point::new(chunk.x * SIDE, chunk.y * SIDE),
             z: 0,
             layer: 0,
+            stands: None,
             ahead: 0.0,
         }]
     }

@@ -9,7 +9,7 @@ use core_::Point;
 use std::sync::Arc;
 
 /// Usual side of a chunk in tiles.
-pub const CHUNK: i32 = 16;
+pub const CHUNK: i32 = 32;
 
 /// Names a [`Strip`] of its supplier.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, PartialOrd, Ord)]
@@ -68,7 +68,9 @@ pub trait Supply {
 
 pub const MAX_SWAPS: usize = 8;
 
-/// A picture lying on the map: ground, wall, water. It is hidden and hides by the height in its pixels.
+/// A picture that belongs to the map: ground, wall, water, bridge. Pieces cover each other in the order of their
+/// layers over the whole view, then in the order they were given in; the height in their pixels says what of the
+/// things among them is hidden.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Piece {
     pub strip: StripId,
@@ -76,8 +78,10 @@ pub struct Piece {
     pub at: Point,
     /// Height of what the pixels' own heights start from.
     pub z: i32,
-    /// Among pixels of equal height the higher layer shows. 0 to 7.
+    /// 0 to 7.
     pub layer: u8,
+    /// For one that stands upright among the things, such as a railing: the row that sorts it, from `at.y`.
+    pub stands: Option<i16>,
     /// Seconds it is ahead of the clock.
     pub ahead: f32,
 }
@@ -213,5 +217,7 @@ pub struct Frame<'a> {
     pub lamps: &'a [Lamp],
     pub dots: &'a [Dot],
     pub switches: Switches,
+    /// Where there is no ground one sees the sky, else darkness.
+    pub open: bool,
     pub overlay: Option<&'a Overlay>,
 }

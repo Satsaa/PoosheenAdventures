@@ -7,25 +7,45 @@ use art::Baker;
 use content::{Content, Model, Ref, Stands, Thing};
 use core_::geom::Dir8;
 use core_::{Placed, Point, Rng};
-use std::sync::Arc;
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex, PoisonError};
 
 /// Clips one model can have.
 const CLIPS: u32 = 64;
 const VIEWS: u32 = 8;
 
+/// A model as it is seen: what it wears, on which bone, and where its like stands beside it.
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Debug)]
+pub struct Outfit {
+    pub model: Ref<Model>,
+    /// Ways to neighbours it reaches out to. Only for models that join.
+    pub beside: Vec<Dir8>,
+    pub wears: Vec<(String, Ref<Model>)>,
+}
+
+#[derive(Default)]
+struct Wardrobe {
+    names: BTreeMap<Outfit, u32>,
+    models: Vec<Arc<Model>>,
+}
+
 pub struct Things {
     content: Arc<Content>,
     px: i32,
+    /// Models put together on the way. They are numbered after those of the content.
+    made: Mutex<Wardrobe>,
 }
 
 impl Things {
-    pub const fn new(content: Arc<Content>, px: i32) -> Self {
-        Self { content, px }
-    }
+    /// Ids below this are pictures of things; the rest are free for others.
+    pub const IDS: u32 = 1 << 31;
 
-    /// Ids from 0 up to but without this are pictures of things; the rest are free for others.
-    pub fn ids(&self) -> u32 {
-        self.content.models.len() as u32 * CLIPS * VIEWS
+    pub fn new(content: Arc<Content>, px: i32) -> Self {
+        Self {
+            content,
+            px,
+            made: Mutex::default(),
+        }
     }
 
     fn known(&self, thing: u16) -> Option<&Thing> {
@@ -35,21 +55,53 @@ impl Things {
 
     /// A model in a clip, seen from a side. A clip it does not have is its idle.
     pub fn id(&self, model: Ref<Model>, clip: &str, facing: Dir8) -> StripId {
-        let m = &self.content.models[model];
-        let clips = || m.clips.keys();
-        let clip = clips()
-            .position(|c| c == clip)
-            .or_else(|| clips().position(|c| c == "idle"))
-            .unwrap_or(0) as u32;
-        let view = if m.views == 1 { Dir8::S } else { facing } as u32;
-        StripId((u32::from(model.index) * CLIPS + clip.min(CLIPS - 1)) * VIEWS + view)
+        number(
+            u32::from(model.index),
+            &self.content.models[model],
+            clip,
+            facing,
+        )
+    }
+
+    /// The same for a model with something on, or with neighbours.
+    pub fn dressed(&self, outfit: &Outfit, clip: &str, facing: Dir8) -> StripId {
+        let base = &self.content.models[outfit.model];
+        if outfit.wears.is_empty() && !base.joins() {
+            return self.id(outfit.model, clip, facing);
+        }
+        let mut made = self.made.lock().unwrap_or_else(PoisonError::into_inner);
+        let next = made.models.len() as u32;
+        let i = made.names.get(outfit).copied().unwrap_or_else(|| {
+            let mut m = if base.joins() {
+                base.joined(&outfit.beside)
+            } else {
+                base.clone()
+            };
+            for (bone, other) in &outfit.wears {
+                m = m.wearing(bone, &self.content.models[*other]);
+            }
+            made.models.push(Arc::new(m));
+            made.names.insert(outfit.clone(), next);
+            next
+        });
+        let first = self.content.models.len() as u32;
+        number(first + i, &made.models[i as usize], clip, facing)
     }
 
     pub fn strip(&self, id: StripId) -> Fetch {
-        if id.0 >= self.ids() {
-            return Fetch::Never;
-        }
-        let model = &self.content.models[Ref::new((id.0 / (CLIPS * VIEWS)) as u16)];
+        let model = (id.0 / (CLIPS * VIEWS)) as usize;
+        let first = self.content.models.len();
+        let made;
+        let model = if model < first {
+            &self.content.models[Ref::new(model as u16)]
+        } else {
+            let all = self.made.lock().unwrap_or_else(PoisonError::into_inner);
+            let Some(m) = all.models.get(model - first).cloned() else {
+                return Fetch::Never;
+            };
+            made = m;
+            &*made
+        };
         let Some((name, clip)) = model.clips.iter().nth((id.0 / VIEWS % CLIPS) as usize) else {
             return Fetch::Never;
         };
@@ -61,7 +113,18 @@ impl Things {
         })
     }
 
-    pub fn body(&self, placed: &Placed) -> Option<Body> {
+    /// `beside` says on which sides another of its kind stands.
+    pub fn body(&self, placed: &Placed, beside: &[Dir8]) -> Option<Body> {
+        self.body_in(placed, beside, Vec::new())
+    }
+
+    /// The same, wearing something.
+    pub fn body_in(
+        &self,
+        placed: &Placed,
+        beside: &[Dir8],
+        wears: Vec<(String, Ref<Model>)>,
+    ) -> Option<Body> {
         let thing = self.known(placed.thing)?;
         let weights = thing.models.iter().map(|m| f64::from(m.1));
         let pick = Rng::new(placed.seed).fork("look").weighted(weights)?;
@@ -74,12 +137,19 @@ impl Things {
         } else {
             h * px / 2
         };
+        let outfit = Outfit {
+            model,
+            beside: beside.to_vec(),
+            wears,
+        };
+        let joins = self.content.models[model].joins();
         // A model seen from straight above that one can walk over is part of the floor.
         let floor = thing.stands == Stands::Floor && !thing.solid;
-        let lies = floor && self.content.models[model].front <= 0.0;
+        let lies = floor && self.content.models[model].front <= 0.0 && !joins;
         Some(Body {
-            strip: self.id(model, "idle", placed.facing),
+            strip: self.dressed(&outfit, "idle", placed.facing),
             at: Point::new(w * px / 2, south),
+            up: 0,
             sort: 0,
             pose: if lies { Pose::Lies } else { Pose::Stands },
             swap: 0,
@@ -96,4 +166,14 @@ impl Things {
         (thing.solid && thing.stands == Stands::Floor)
             .then(|| (model.skins[last.skin].ramp.index, 85))
     }
+}
+
+fn number(model: u32, m: &Model, clip: &str, facing: Dir8) -> StripId {
+    let clips = || m.clips.keys();
+    let clip = clips()
+        .position(|c| c == clip)
+        .or_else(|| clips().position(|c| c == "idle"))
+        .unwrap_or(0) as u32;
+    let view = if m.views == 1 { Dir8::S } else { facing } as u32;
+    StripId((model * CLIPS + clip.min(CLIPS - 1)) * VIEWS + view)
 }

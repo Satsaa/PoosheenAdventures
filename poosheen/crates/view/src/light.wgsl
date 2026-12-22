@@ -7,8 +7,8 @@ struct Light {
     toward: vec4<f32>,    // direction, ramp shift
     sky: vec4<f32>,       // color, power
     rim: vec4<f32>,       // color, power
-    air: vec4<f32>,       // lamps, haze, soak, unused
-    // lamps on, shadows on, unused
+    air: vec4<f32>,       // lamps, haze, soak, seconds
+    // lamps on, shadows on, open sky, unused
     on: vec4<i32>,
 };
 @group(0) @binding(0) var<uniform> l: Light;
@@ -57,7 +57,8 @@ fn blocked(p: vec2<i32>, z: i32, way: vec3<f32>, steps: i32) -> bool {
             continue;
         }
         let over = f32(height(at)) - s.z;
-        if over > 2.5 && (over < f32(THICK) || (k & 32) == 0) {
+        // Flames throw light, not shadows.
+        if over > 2.5 && (over < f32(THICK) || (k & 32) == 0) && textureLoad(rest, at, 0).w < 0.5 {
             return true;
         }
     }
@@ -104,6 +105,32 @@ fn nook(p: vec2<i32>, z: i32) -> bool {
 
 fn in_ramp(step: f32, ramp: i32) -> vec3<f32> {
     return textureLoad(palette, vec2<i32>(i32(clamp(floor(step + 0.5), 0.0, 6.0)), ramp), 0).xyz;
+}
+
+fn speck(p: vec2<i32>) -> f32 {
+    var h = u32(p.x) * 374761393u + u32(p.y) * 668265263u;
+    h = (h ^ (h >> 13u)) * 1274126177u;
+    return f32((h ^ (h >> 16u)) & 255u) / 255.0;
+}
+
+fn billow(p: vec2<f32>) -> f32 {
+    let i = vec2<i32>(floor(p));
+    let f = smoothstep(vec2<f32>(0.0), vec2<f32>(1.0), fract(p));
+    return mix(
+        mix(speck(i), speck(i + vec2<i32>(1, 0)), f.x),
+        mix(speck(i + vec2<i32>(0, 1)), speck(i + vec2<i32>(1, 1)), f.x),
+        f.y,
+    );
+}
+
+// The sky under floating land: far clouds in whole pixels and few steps, slower than the land when one looks around.
+fn beyond(world: vec2<i32>, tint: vec3<f32>) -> vec3<f32> {
+    let far = vec2<f32>(world / 2) + vec2<f32>(floor(l.air.w * 5.0), 0.0);
+    let puff = billow(far / vec2<f32>(46.0, 17.0)) * 0.6 + billow(far / vec2<f32>(17.0, 8.0)) * 0.28
+        + billow(far / vec2<f32>(6.0, 4.0)) * 0.12;
+    let much = clamp(floor((puff - 0.42) * 12.0), 0.0, 3.0) / 3.0;
+    let color = mix(vec3<f32>(0.36, 0.62, 0.90), vec3<f32>(0.90, 0.95, 1.0), much * 0.8);
+    return stained(color, tint / max(max(tint.x, max(tint.y, tint.z)), 1.0), l.air.z);
 }
 
 @fragment
@@ -212,7 +239,10 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
     // Fire stains a little too, or grass beside it would be a green that no flame shows.
     let soak = l.air.z * share * share + 0.22 * min(closest, 1.0);
 
-    var color = vec3<f32>(0.0);
+    var color = vec3<f32>(0.051, 0.035, 0.094);
+    if !filled && l.on.z != 0 {
+        color = beyond(world, tint);
+    }
     if filled {
         let ramp = i32(a.x * 255.0 + 0.5) + i32(a.y * 255.0 + 0.5) * 256;
         let own = a.z * 6.0;
@@ -246,7 +276,8 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
             }
         }
         if glow > 0.0 {
-            color = mix(color, in_ramp(own + glow, ramp), glow);
+            // What shines by itself keeps its color in the dark.
+            color = mix(color, in_ramp(own + glow, ramp), min(glow * 1.5, 1.0));
         }
     }
     color = min(color, vec3<f32>(1.0));

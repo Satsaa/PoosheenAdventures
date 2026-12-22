@@ -12,6 +12,7 @@ path = "src/main.rs"
 core_.workspace = true
 content.workspace = true
 art.workspace = true
+tiles.workspace = true
 bytemuck.workspace = true
 serde.workspace = true
 ron.workspace = true

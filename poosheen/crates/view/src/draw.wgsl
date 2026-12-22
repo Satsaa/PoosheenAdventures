@@ -94,13 +94,14 @@ fn fs(in: Flat) -> Layers {
     let z = in.info.y + up;
     // What is nearer to the viewer along the line of sight is higher, so height is depth. A standing picture is
     // taken as an upright board on its spot: two of them never cut through each other.
+    // Things are held a little higher than they are, or tufts and pebbles would eat their feet.
     var key = f32(z * 16);
     if stands {
-        key = f32((in.info.y + max(in.info.z - px.y, 0)) * 16 + 24);
+        key = f32((in.info.y + max(in.info.z - px.y, 0)) * 16 + 56);
     }
     key += f32(in.info.w & 7);
     if (flags & 3) == 2 {
-        key += 8.0;
+        key += 40.0;
     }
     var out: Layers;
     let solid = a.w > 0.75;

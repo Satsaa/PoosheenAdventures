@@ -7,7 +7,8 @@ use crate::kiln::Kiln;
 use art::Palette;
 use content::mood::Origin;
 use content::{Content, Ref};
-use core_::{Area, AreaKind, Cell, Form, Placed, Point, Rng, Tri, World};
+use core_::{Area, Cell, Dir8, Form, Placed, Point, Rng, Tile, Tri, World};
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -17,6 +18,8 @@ pub struct Body {
     pub strip: StripId,
     /// Where its pivot goes, in pixels from the north-west corner of the tile it was placed at.
     pub at: Point,
+    /// Pixels it is raised above its level, as on a bridge.
+    pub up: i32,
     /// See [`Sprite::sort`].
     pub sort: i16,
     pub pose: Pose,
@@ -35,16 +38,12 @@ pub trait Art: Send + Sync {
     fn palette(&self) -> &Palette;
     /// Makes a picture. May take its time: windows call it on other threads where there are any.
     fn strip(&self, id: StripId) -> Fetch;
-    /// The ground of the tiles from `from` up to but without `to`, placed in pixels of the area.
-    fn pieces(&self, area: &Area, from: Point, to: Point) -> Vec<Piece>;
-    /// A thing, or `None` for one that is not seen.
-    fn body(&self, area: &Area, thing: &Placed) -> Option<Body>;
+    /// The ground of a chunk of [`CHUNK`] tiles, placed in pixels of the area.
+    fn pieces(&self, area: &Area, chunk: Point) -> Vec<Piece>;
+    /// A thing, or `None` for one that is not seen. `beside` says on which sides another of its kind stands.
+    fn body(&self, area: &Area, thing: &Placed, beside: &[Dir8]) -> Option<Body>;
     fn swap(&self, _id: u16) -> Vec<(u16, u16)> {
         Vec::new()
-    }
-    /// Tiles a tier is high.
-    fn rise(&self, kind: AreaKind) -> i32 {
-        if kind == AreaKind::Built { 1 } else { 2 }
     }
     /// Ramp and tone of ground on the overview. Without an answer, the material's own ramp.
     fn dab(&self, _cell: &Cell) -> Option<(u16, u8)> {
@@ -68,6 +67,23 @@ struct Standing {
 /// Pieces of a size needed to cover a length, at least one.
 pub fn cuts(length: i32, size: i32) -> i32 {
     ((length + size - 1) / size).max(1)
+}
+
+/// The light a tile of glowing ground gives, with its reach in tiles.
+fn ember(content: &Content, palette: &Palette, cell: &Cell) -> Option<Lamp> {
+    if cell.form == Form::Void || usize::from(cell.material) >= content.materials.len() {
+        return None;
+    }
+    let m = &content.materials[Ref::new(cell.material)];
+    let color = palette.rows.get(usize::from(m.ramp.index))?[4];
+    (m.glow > 0.5).then(|| Lamp {
+        at: Point::new(0, 0),
+        z: 0,
+        up: 0,
+        reach: 3.6,
+        color: [0, 1, 2].map(|i| f32::from(color[i]) / 255.0),
+        power: m.glow * 0.6,
+    })
 }
 
 fn next_id() -> u64 {
@@ -114,6 +130,8 @@ pub struct Scene {
     grid: Vec<Vec<u32>>,
     across: i32,
     falls: Vec<Source>,
+    /// Light that glowing ground gives, sorted by row.
+    embers: Vec<Lamp>,
     farthest: i32,
 }
 
@@ -121,16 +139,30 @@ impl Scene {
     pub fn new(world: Arc<World>, index: usize, studio: Studio, content: Arc<Content>) -> Self {
         let area = &world.areas[index];
         let px = studio.art.px();
-        let tier = studio.art.rise(area.kind) * px;
+        // The pictures of walls are a tile high for each tier, however deep they lie.
+        let tier = px;
+        let spots: HashMap<(Point, i8), u16> = area
+            .things
+            .iter()
+            .map(|t| ((t.at, t.level), t.thing))
+            .collect();
         let across = cuts(area.w, CHUNK);
         let mut grid = vec![Vec::new(); (across * cuts(area.h, CHUNK)) as usize];
         let mut things = Vec::new();
         let mut farthest = 0;
         for (i, t) in area.things.iter().enumerate() {
-            let Some(body) = studio.art.body(area, t) else {
+            let beside: Vec<Dir8> = Dir8::ALL
+                .into_iter()
+                .filter(|d| {
+                    let (dx, dy) = d.delta();
+                    let next = Point::new(t.at.x + dx, t.at.y + dy);
+                    !d.diagonal() && spots.get(&(next, t.level)) == Some(&t.thing)
+                })
+                .collect();
+            let Some(body) = studio.art.body(area, t, &beside) else {
                 continue;
             };
-            let at = Point::new(t.at.x * px + body.at.x, t.at.y * px + body.at.y);
+            let at = Point::new(t.at.x * px + body.at.x, t.at.y * px + body.at.y - body.up);
             let chunk = (at.y.div_euclid(px * CHUNK) * across + at.x.div_euclid(px * CHUNK))
                 .clamp(0, grid.len() as i32 - 1);
             grid[chunk as usize].push(things.len() as u32);
@@ -141,15 +173,36 @@ impl Scene {
                 index: i as u32,
                 body,
                 at,
-                z: i32::from(t.level) * tier,
+                z: i32::from(t.level) * tier + body.up,
                 ahead: Rng::new(t.seed).fork("clock").range(0.0, 16.0) as f32,
                 seed: t.seed,
             });
         }
         let mut falls = Vec::new();
+        let mut embers = Vec::new();
         for y in 0..area.h {
             for x in 0..area.w {
                 let p = Point::new(x, y);
+                // One lamp for a few tiles of lava is enough, as they reach over each other.
+                if (x + y / 2 * 2) % 4 == 0
+                    && y % 2 == 0
+                    && let Some(l) = area
+                        .tile(p)
+                        .and_then(Tile::whole)
+                        .and_then(|c| ember(&content, studio.art.palette(), &c))
+                {
+                    let l = Lamp {
+                        at: Point::new(x * px + px / 2, y * px + px / 2),
+                        reach: l.reach * px as f32,
+                        up: px / 2,
+                        z: area
+                            .cell(p, Tri::S)
+                            .map_or(0, |c| i32::from(c.level) * tier),
+                        ..l
+                    };
+                    farthest = farthest.max((l.reach * 1.5) as i32 + px);
+                    embers.push(l);
+                }
                 if let Some(Form::Fall { row: 0, .. }) = area.cell(p, Tri::S).map(|c| c.form) {
                     let level = area.cell(p, Tri::S).map_or(0, |c| c.level);
                     falls.push(Source {
@@ -170,9 +223,17 @@ impl Scene {
             grid,
             across,
             falls,
+            embers,
             farthest,
             world,
         }
+    }
+
+    /// Whether the land hangs in the sky, so that one sees that around it.
+    pub fn floats(&self) -> bool {
+        let area = self.area();
+        let corner = area.cell(Point::new(0, 0), Tri::N).map(|c| c.form);
+        area.dim.is_none() && corner == Some(Form::Void)
     }
 
     pub fn area(&self) -> &Area {
@@ -213,6 +274,18 @@ impl Scene {
     }
 
     pub fn lamps(&self, from: Point, to: Point, seconds: f64, out: &mut Vec<Lamp>) {
+        let first = self
+            .embers
+            .partition_point(|l| l.at.y < from.y - self.farthest);
+        out.extend(
+            self.embers[first..]
+                .iter()
+                .take_while(|l| l.at.y <= to.y + self.farthest)
+                .filter(|l| {
+                    let r = l.reach as i32;
+                    l.at.x + r >= from.x && l.at.x - r <= to.x
+                }),
+        );
         let px = self.studio.art.px() as f32;
         let f = self.farthest;
         let (a, b) = (
@@ -286,8 +359,7 @@ impl Scene {
             self.grid[new].push(i as u32);
         }
         self.things[i].at = at;
-        self.things[i].z =
-            i32::from(level) * self.studio.art.rise(self.area().kind) * self.studio.art.px();
+        self.things[i].z = i32::from(level) * self.studio.art.px();
     }
 }
 
@@ -317,15 +389,13 @@ impl Supply for Scene {
 
     fn pieces(&self, chunk: Point) -> Vec<Piece> {
         let area = self.area();
-        let from = Point::new((chunk.x * CHUNK).max(0), (chunk.y * CHUNK).max(0));
-        let to = Point::new(
-            ((chunk.x + 1) * CHUNK).min(area.w),
-            ((chunk.y + 1) * CHUNK).min(area.h),
-        );
-        if from.x >= to.x || from.y >= to.y {
-            return Vec::new();
+        let some =
+            chunk.x >= 0 && chunk.y >= 0 && chunk.x * CHUNK < area.w && chunk.y * CHUNK < area.h;
+        if some {
+            self.studio.art.pieces(area, chunk)
+        } else {
+            Vec::new()
         }
-        self.studio.art.pieces(area, from, to)
     }
 
     fn swap(&self, id: u16) -> Vec<(u16, u16)> {
@@ -345,7 +415,7 @@ impl Around for Scene {
         let area = self.area();
         let cell = area.cell(tile, Tri::at(f(at.x), f(at.y)))?;
         (cell.form != Form::Void).then(|| Ground {
-            z: i32::from(cell.level) * self.studio.art.rise(area.kind) * px,
+            z: i32::from(cell.level) * px,
             liquid: matches!(cell.form, Form::Liquid { .. }),
         })
     }

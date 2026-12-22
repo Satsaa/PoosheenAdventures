@@ -13,6 +13,7 @@ pub mod desktop;
 mod drift;
 mod frame;
 mod kiln;
+mod looks;
 mod maker;
 pub mod mood;
 #[cfg(not(target_arch = "wasm32"))]
@@ -24,9 +25,10 @@ mod things;
 mod viewer;
 
 pub use frame::*;
+pub use looks::{Looks, span_thing};
 pub use maker::{Maker, Say};
 pub use overview::Overview;
 pub use render::{MAX_LAMPS, Renderer, Stats, features, limits};
 pub use scene::{Art, Body, Scene, Studio};
-pub use things::Things;
+pub use things::{Outfit, Things};
 pub use viewer::{Settings, Switch, Took, Viewer, ZOOMS, Zoom};

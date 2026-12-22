@@ -602,6 +602,7 @@ impl Viewer {
                     lamps: self.settings.lamps,
                     shadows: self.settings.shadows,
                 },
+                open: self.scene.as_ref().is_some_and(Scene::floats),
                 overlay,
             },
             view,
