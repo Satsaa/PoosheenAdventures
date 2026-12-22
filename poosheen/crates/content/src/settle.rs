@@ -107,7 +107,8 @@ impl Kind for Settlement {
 #[serde(deny_unknown_fields)]
 pub struct Has {
     pub what: Ref<Use>,
-    /// How likely there is a first one.
+    /// How likely there is a first one. What is certain, 1, makes the place what it is: it only lies where there
+    /// is room for that.
     #[serde(default = "one")]
     pub likely: f32,
     /// Homes for each more. 0 for never more than one.

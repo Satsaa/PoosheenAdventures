@@ -98,6 +98,7 @@ impl Work<'_> {
         }
         self.sum();
         self.open_square(&mut r);
+        let kept = self.keep();
         let goal = 6.2 * self.site.homes + 8.0;
         for n in 0..4 + self.site.homes as usize {
             if long >= goal {
@@ -106,7 +107,7 @@ impl Work<'_> {
             // Without a road the first street is the main one.
             let first = n == 0 && self.streets.is_empty();
             let wide = if first { broad } else { narrow };
-            let Some(idea) = self.think(&mut r, wide, first) else {
+            let Some(idea) = self.think(&mut r, wide, first, kept) else {
                 break;
             };
             long += idea.line.at.len() as f32;
@@ -129,7 +130,7 @@ impl Work<'_> {
     }
 
     /// The best of some streets one could think of.
-    fn think(&self, r: &mut Rng, wide: i32, first: bool) -> Option<Idea> {
+    fn think(&self, r: &mut Rng, wide: i32, first: bool, kept: Option<[i32; 4]>) -> Option<Idea> {
         let near = self.near();
         let mut from: Vec<(Point, Option<Dir8>)> = Vec::new();
         for s in &self.streets {
@@ -177,12 +178,42 @@ impl Work<'_> {
                 d
             };
             if let Some(idea) = self.idea(r, p, d, wide, first, &near)
+                && !kept.is_some_and(|k| self.enters(&idea.line, wide, k))
                 && best.as_ref().is_none_or(|b| b.worth < idea.worth)
             {
                 best = Some(idea);
             }
         }
         best
+    }
+
+    /// Room for the largest building the place is never without, near its middle. Streets go around it.
+    fn keep(&self) -> Option<[i32; 4]> {
+        let sure = self.kind.has.iter().filter(|h| h.likely >= 1.0);
+        let (w, h) = sure
+            .map(|h| &self.content.uses[h.what])
+            .map(|u| (i32::from(u.wide.0) + 1, i32::from(u.deep.0) + 1))
+            .max_by_key(|(w, h)| w * h)?;
+        let mut best: Option<(f32, [i32; 4])> = None;
+        for y in 3..self.g.h - h {
+            for x in 1..self.g.w - w {
+                let at = [x, y, x + w, y + h];
+                let far = self.out(x + w / 2, y + h);
+                if best.is_none_or(|b| far < b.0) && self.sums.free(at) && self.sums.bare(at) {
+                    best = Some((far, at));
+                }
+            }
+        }
+        best.map(|b| b.1)
+    }
+
+    /// Whether a street would take some of a piece of ground.
+    fn enters(&self, line: &Line, wide: i32, [x0, y0, x1, y1]: [i32; 4]) -> bool {
+        let half = (wide + 1) / 2;
+        line.at.iter().any(|p| {
+            let (x, y) = self.local(*p);
+            x + half > x0 && x - half < x1 && y + half > y0 && y - half < y1
+        })
     }
 
     /// Tiles from each tile to the nearest way, straight or slanted.

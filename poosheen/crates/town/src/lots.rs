@@ -48,8 +48,12 @@ impl Work<'_> {
         let homes = self.site.homes;
         let mut out: Vec<(f64, Ref<Use>)> = Vec::new();
         for h in &self.kind.has {
-            // A place much smaller than its like has less of everything.
-            let small = (homes / (0.7 * self.kind.homes.0)).min(1.0);
+            // A place much smaller than its like has less of everything but what makes it what it is.
+            let small = if h.likely >= 1.0 {
+                1.0
+            } else {
+                (homes / (0.7 * self.kind.homes.0)).min(1.0)
+            };
             let mut n = usize::from(r.chance(f64::from(h.likely * small)));
             if h.per > 0.0 && n > 0 {
                 n += r.poisson(f64::from((homes / h.per - 1.0).max(0.0)));
@@ -90,6 +94,11 @@ impl Work<'_> {
     fn raise(&mut self, r: &mut Rng, purpose: Ref<Use>, shell: Ref<Shell>) {
         let what = &self.content.uses[purpose];
         let look = &self.content.shells[shell];
+        let sure = self
+            .kind
+            .has
+            .iter()
+            .any(|h| h.what == purpose && h.likely >= 1.0);
         let rich = self.site.wealth;
         // The rich build large.
         let size = |r: &mut Rng, (a, b): (u8, u8)| {
@@ -107,7 +116,8 @@ impl Work<'_> {
             let veil = shapes::hidden(look, s.w as u8, s.h as u8, floors);
             shapes.push((s, i32::from(veil)));
         }
-        let mut best = self.places(r, what, &shapes);
+        let near = (12.0 - 7.0 * self.kind.streets.close) as u16;
+        let mut best = self.places(r, what, &shapes, near);
         if best.is_empty() {
             // Where there is hardly room, as small as its kind can be.
             let (w, h) = (i32::from(what.wide.0), i32::from(what.deep.0));
@@ -115,7 +125,11 @@ impl Work<'_> {
             let veil = shapes::hidden(look, s.w as u8, s.h as u8, what.floors.0);
             floors = what.floors.0;
             shapes = vec![(s, i32::from(veil))];
-            best = self.places(r, what, &shapes);
+            best = self.places(r, what, &shapes, near);
+            if best.is_empty() && sure {
+                // What the place is not itself without may stand apart, at the end of a path of its own.
+                best = self.places(r, what, &shapes, 4 * near);
+            }
         }
         best.sort_by(|a, b| b.worth.total_cmp(&a.worth));
         for p in best {
@@ -160,10 +174,9 @@ impl Work<'_> {
     }
 
     /// The best places for some shapes, by where their doors would be.
-    fn places(&self, r: &mut Rng, what: &Use, shapes: &[(Shape, i32)]) -> Vec<Place> {
+    fn places(&self, r: &mut Rng, what: &Use, shapes: &[(Shape, i32)], longest: u16) -> Vec<Place> {
         const KEEP: usize = 10;
         let close = self.kind.streets.close;
-        let longest = (12.0 - 7.0 * close) as u16;
         let like = |s: Sense| {
             what.likes
                 .iter()
