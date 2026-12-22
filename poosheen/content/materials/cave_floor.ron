@@ -2,8 +2,9 @@
     name: "Cave floor", ramp: "rock", tags: ["hard", "underground"], covers: 24, ragged: 0.08,
     ground: (layers: [
         (pattern: Flat, shade: -1),
-        (pattern: Mottle(size: 1), cover: 0.35, shade: 1),
+        (pattern: Mottle(size: 1), ramp: "rock_light", cover: 0.35, shade: -1),
         (pattern: Pebbles(size: 0.3), cover: 0.12, shade: 0),
+        (pattern: Boulders(size: 0.6), cover: 0.02),
     ]),
     wall: (layers: [
         (pattern: Crags(w: 0.57, h: 0.5), ramp: "rock", relief: 0.1),

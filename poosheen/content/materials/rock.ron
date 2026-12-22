@@ -2,9 +2,10 @@
     name: "Rock", ramp: "rock", tags: ["hard", "stony"], covers: 28, ragged: 0.08,
     ground: (layers: [
         (pattern: Flat, shade: 1),
-        (pattern: Mottle(size: 1), cover: 0.35, shade: -1),
+        (pattern: Mottle(size: 1), ramp: "rock_dusk", cover: 0.35, shade: 1),
         (pattern: Cracks(size: 0.9), cover: 0.4),
         (pattern: Pebbles(size: 0.3), cover: 0.08, shade: 1),
+        (pattern: Boulders(size: 0.7), cover: 0.03),
     ]),
     wall: (layers: [
         (pattern: Crags(w: 0.5, h: 0.62), ramp: "rock", relief: 0.1),

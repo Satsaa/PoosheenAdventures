@@ -1,0 +1,4 @@
+(
+    name: "Red roof tiles", ramp: "crimson", tags: ["built"], covers: 8,
+    ground: (layers: [(pattern: Scales(w: 0.25, h: 0.25), relief: 0.06)]),
+)

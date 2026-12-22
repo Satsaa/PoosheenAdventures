@@ -1,0 +1,11 @@
+(
+    name: "Stone manor", tags: ["home", "rich", "town"],
+    walls: [("plaza", 2), ("castle", 1)],
+    plinth: ("castle", 0.3),
+    storey: 1.4,
+    roof: (forms: [(Hip, 3), (Gable, 1)], materials: [("slate_roof", 2), ("blue_tiles", 1), ("green_tiles", 1)], pitch: 0.7, overhang: 0.16),
+    trim: [("pale_stone", 2), ("white", 1)],
+    windows: (size: (0.46, 0.7), head: Arched, glass: "glass", bars: (1, 2), share: 1),
+    door: (ramp: "wood", knob: "brass", head: Arched, size: (0.7, 1.05)),
+    chimney: ("castle", 0.9),
+)

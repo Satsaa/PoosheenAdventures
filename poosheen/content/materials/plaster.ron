@@ -1,0 +1,4 @@
+(
+    name: "Plaster", ramp: "cloth", tags: ["built"], covers: 8,
+    ground: (layers: [(pattern: Flat, shade: 1), (pattern: Mottle(size: 0.8), ramp: "cloth_dusk", cover: 0.3, shade: 1), (pattern: Cracks(size: 1), cover: 0.08)]),
+)

@@ -3,14 +3,19 @@
 use crate::around::{Around, Vertex};
 use crate::key::*;
 use crate::noise::{hash, noise, unit};
+use crate::paint;
 use crate::span::Strip;
 use core_::{Area, AreaKind, Cell, Dir8, Form, Point, Tile, Tri};
+
+/// Things in a group, about.
+const HEAP_SIZE: f32 = 3.5;
 
 /// A piece by name and where it goes, before it has a number.
 pub struct Laid {
     pub key: Key,
-    /// In tiles.
+    /// In tiles, and pixels from there.
     pub at: Point,
+    pub by: Point,
     pub layer: Layer,
     pub order: i32,
     pub level: i8,
@@ -50,6 +55,11 @@ fn plain(a: &Around, p: Point, c: Cell, out: &mut Vec<Laid>) -> Option<()> {
     }
     if c.form == Form::Void {
         // Nothing in reach may hang down here or slope out to here.
+        if !a.caps.none()
+            && (-2..=2).any(|y| (-2..=2).any(|x| a.caps.at(Point::new(p.x + x, p.y + y)).0 != 0))
+        {
+            return None;
+        }
         for y in -REACH - 1..=2 {
             for x in -2..=2 {
                 let q = Point::new(p.x + x, p.y + y);
@@ -99,11 +109,11 @@ fn patches(a: &Around, p: Point, c: Cell, amid: bool) -> u8 {
         let n = noise(
             v.x as f32 + 0.5,
             v.y as f32 + 0.5,
-            size * 1.7,
+            size * 2.3,
             [8192.0; 2],
             u32::from(c.material) ^ 0xb10b,
-        ) * 0.7
-            + unit(hash(v.x, v.y, 0xb1 ^ u32::from(c.material)), 0) * 0.3;
+        ) * 0.9
+            + unit(hash(v.x, v.y, 0xb1 ^ u32::from(c.material)), 0) * 0.1;
         let alike = || {
             [(-1, -1), (0, -1), (-1, 0), (0, 0)]
                 .into_iter()
@@ -175,10 +185,83 @@ fn surface(a: &Around, p: Point, c: Cell, mask: Mask, amid: bool, out: &mut Vec<
     out.push(Laid {
         key,
         at: p,
+        by: Point::default(),
         layer: Layer::Ground,
         order: 0,
         level: c.level,
     });
+    if c.form == Form::Floor && mask == WHOLE {
+        strew(a, p, c, amid, out);
+    }
+}
+
+/// Lets things lie about on a tile, each at any pixel of it. They keep to their own ground: where a few
+/// together would leave it, one alone may still have room.
+fn strew(a: &Around, p: Point, c: Cell, amid: bool, out: &mut Vec<Laid>) {
+    let layers = &a.strewn[c.material as usize];
+    if layers.is_empty() {
+        return;
+    }
+    // Thick here and thin there, so a meadow has places.
+    let place = |s: u32| {
+        noise(
+            p.x as f32 + 0.5,
+            p.y as f32 + 0.5,
+            5.0,
+            [8192.0; 2],
+            u32::from(c.material) ^ s,
+        )
+    };
+    let px = a.px as f32;
+    for (i, layer) in layers.iter().enumerate() {
+        let crowd = paint::crowd(layer);
+        // Many of a kind come in groups, as flowers do. What else catches the eye stands alone.
+        let common = crowd > 0.4;
+        let grouped = common || matches!(layer.pattern, content::Pattern::Flowers { .. });
+        let share = crowd / if grouped { HEAP_SIZE } else { 1.0 };
+        let dice = hash(p.x, p.y, 0x5_7e1 ^ (i as u32) << 8 ^ u32::from(c.material));
+        let luck = unit(dice, 0);
+        // The noise is not worth asking where even the thickest place would have none.
+        if share * if common { 2.2 } else { 2.2 * 2.2 } + luck < 1.0 {
+            continue;
+        }
+        let field = (place(0x57e ^ (i as u32) << 12) * 2.4 - 0.2).max(0.0);
+        let n = (share * field * if common { 1.0 } else { field } + luck) as u32;
+        for k in 0..n {
+            let dice = hash(k as i32, i as i32, dice);
+            let by = Point::new((unit(dice, 1) * px) as i32, (unit(dice, 2) * px) as i32);
+            let fits = |[side, up, down]: [f32; 3]| {
+                let tile = |v: i32, by: f32| v + (by / px).floor() as i32;
+                let (x0, x1) = (tile(p.x, by.x as f32 - side), tile(p.x, by.x as f32 + side));
+                let (y0, y1) = (tile(p.y, by.y as f32 - up), tile(p.y, by.y as f32 + down));
+                (x0..=x1).all(|x| {
+                    (y0..=y1).all(|y| {
+                        a.area
+                            .tile(Point::new(x, y))
+                            .is_none_or(|t| t.whole() == Some(c))
+                    })
+                })
+            };
+            // Among its like there is always room, as no group is wider than a tile about its middle.
+            let lone = !grouped || !(amid || fits([0.75 * px, 0.6 * px, 0.4 * px]));
+            if lone && !amid && !fits(paint::reach(layer, px)) {
+                continue;
+            }
+            out.push(Laid {
+                key: Key::Strew {
+                    material: c.material,
+                    layer: i as u8,
+                    variant: (dice >> 7) as u8 % HEAPS,
+                    lone,
+                },
+                at: p,
+                by,
+                layer: Layer::Strew,
+                order: p.y * a.px + by.y,
+                level: c.level,
+            });
+        }
+    }
 }
 
 const fn units(kind: AreaKind) -> u8 {
@@ -230,6 +313,7 @@ fn walls(a: &Around, p: Point, c: Cell, face: Dir8, row: u8, mask: Mask, out: &m
         out.push(Laid {
             key: Key::Wall(k),
             at: p,
+            by: Point::default(),
             layer: Layer::Ground,
             order: 0,
             level: c.level,
@@ -314,13 +398,15 @@ fn band(a: &Around, p: Point, t: Tri, edge: u8, out: &mut Vec<Laid>) {
     let class = match style {
         Style::Shoal { .. } => 0,
         Style::Wash(_) => 1,
-        Style::Grow(_) => 2,
+        Style::Grow { .. } => 2,
         Style::Border(_) => 3,
         Style::Brink(_) => 4,
         Style::Shore { .. } => 5,
         Style::Froth(_) => 6,
-        Style::Spray(_) => 7,
-        Style::Crest(_) => 8,
+        Style::Mist(_) => 7,
+        Style::Spill(_) => 8,
+        Style::Spray(_) => 9,
+        Style::Crest(_) => 10,
     };
     let covers = a
         .material(upper.material)
@@ -334,6 +420,7 @@ fn band(a: &Around, p: Point, t: Tri, edge: u8, out: &mut Vec<Laid>) {
             phase: phase(p),
         }),
         at: p,
+        by: Point::default(),
         layer: Layer::Edge,
         order: class * 0x1_0000 + covers,
         level: upper.level.max(lower.level),
@@ -380,6 +467,16 @@ fn void(a: &Around, p: Point, mask: Mask, out: &mut Vec<Laid>) {
         }
     }
     let mut keys: Vec<Key> = hangs.into_iter().map(Key::Hang).collect();
+    let (cap, material) = a.caps.at(p);
+    let cap = cap & left;
+    if cap != 0 {
+        left &= !cap;
+        keys.push(Key::Cap {
+            material,
+            phase: phase(p),
+            mask: cap,
+        });
+    }
     let mut skirts: Vec<Skirt> = Vec::new();
     // Between two rooms the tile's middle decides whose dark it is, or the line would be saw-toothed.
     let whose = if left == 0 {
@@ -407,6 +504,7 @@ fn void(a: &Around, p: Point, mask: Mask, out: &mut Vec<Laid>) {
         out.push(Laid {
             key,
             at: p,
+            by: Point::default(),
             layer: Layer::Ground,
             order: 0,
             level: a.cell(p, Tri::N).level,
@@ -480,6 +578,12 @@ fn skirt(a: &Around, p: Point, t: Tri, whose: Option<(i32, Dir8, u16)>) -> Optio
             p.x
         })
         .rem_euclid(i32::from(WALL_PERIOD)) as u8,
+        drift: (if matches!(face, Dir8::E | Dir8::W) {
+            p.x
+        } else {
+            p.y
+        })
+        .rem_euclid(i32::from(GROUND_PERIOD)) as u8,
         mask: 1 << t as u8,
     })
 }
@@ -493,19 +597,25 @@ fn nearest(
     fits: impl Fn(Dir8, u16) -> bool,
 ) -> Option<(i32, Dir8, u16)> {
     const NEAR: i32 = 2;
+    let caps = !a.caps.none();
     let mut best: Option<(i32, Dir8, u16)> = None;
     let mut ground = i32::MAX;
     for y in -NEAR..=NEAR {
         for x in -NEAR..=NEAR {
             let q = Point::new(p.x + x, p.y + y);
             let Some(tile) = a.area.tile(q) else { continue };
+            // The rock between rooms has the same outside as their walls.
+            let (cap, rock_material) = if caps { a.caps.at(q) } else { (0, 0) };
             for u in Tri::ALL {
-                let c = tile.cells[u as usize];
-                if c.form == Form::Void {
+                let mut c = tile.cells[u as usize];
+                let rock = c.form == Form::Void && cap & (1 << u as u8) != 0;
+                if rock {
+                    c.material = rock_material;
+                } else if c.form == Form::Void {
                     continue;
                 }
                 let (d, face) = gap((cx - 6 * x, cy - 6 * y), u);
-                if !matches!(c.form, Form::Wall { .. }) {
+                if !rock && !matches!(c.form, Form::Wall { .. }) {
                     ground = ground.min(d);
                     continue;
                 }
@@ -615,6 +725,7 @@ pub fn stairs(a: &Around, span: u16, strip: &Strip, chunk: Point, size: i32, out
         out.extend(keys.into_iter().map(|(k, level)| Laid {
             key: Key::Stair(k),
             at: p,
+            by: Point::default(),
             layer: Layer::Stair,
             order: 0,
             level,

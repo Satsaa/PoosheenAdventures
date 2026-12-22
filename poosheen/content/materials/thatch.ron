@@ -1,0 +1,4 @@
+(
+    name: "Thatch", ramp: "straw", tags: ["built"], covers: 8,
+    ground: (layers: [(pattern: Thatch(h: 0.67), relief: 0.05)]),
+)
