@@ -1,6 +1,7 @@
 //! Tells what a world is: `cargo run -p pa_world --example tell -- seeds=1,2 w=480 h=360 [ways=1] [facts=1]`.
 
-use content::Content;
+use content::{Content, Ref};
+use core_::{Form, Point, World};
 use pa_world::{Neighbours, Settings, make};
 use std::collections::BTreeMap;
 use std::time::Instant;
@@ -75,8 +76,55 @@ fn main() {
                 println!("  area {}: {} ({}), door {:?} field {} stage {:?}", b.area, b.name, pa_world::deep::purpose(d), d.sites[0].front, d.sites[0].field, p.stage[d.sites[0].zone as usize]);
             }
         }
+        if let Some(l) = args.get("look") {
+            let n: Vec<i32> = l.split(',').filter_map(|n| n.parse().ok()).collect();
+            look(&made.world, &content, n[0] as usize, Point::new(n[1], n[2]), n.get(3).copied().unwrap_or(16));
+        }
         for t in made.proof.troubles.iter().take(number("troubles", 12) as usize) {
             println!("  ! {t}");
         }
+    }
+}
+
+/// Levels as digits, walls as `|`, water `~`, void ` `, tiles of two halves `/`, things over them as letters.
+fn look(world: &World, content: &Content, area: usize, at: Point, r: i32) {
+    let a = &world.areas[area];
+    let mut names: BTreeMap<u16, char> = BTreeMap::new();
+    for y in at.y - r / 2..=at.y + r / 2 {
+        let mut line = format!("{y:4} ");
+        for x in at.x - r..=at.x + r {
+            let p = Point::new(x, y);
+            let thing = a.things.iter().find(|t| {
+                content.grown_of(t.thing).is_none()
+                    && (t.at.x..t.at.x + i32::from(t.span.0.max(1))).contains(&x)
+                    && (t.at.y..t.at.y + i32::from(t.span.1.max(1))).contains(&y)
+                    && (content.things[Ref::new(t.thing)].solid
+                        || content.things[Ref::new(t.thing)].span.is_some()
+                        || content.things[Ref::new(t.thing)].gate.is_some())
+            });
+            let built = a.buildings.iter().any(|b| b.cell(x - b.at.x, y - b.at.y) != 0);
+            line.push(if built {
+                '#'
+            } else if let Some(t) = thing {
+                let n = names.len() as u8;
+                *names.entry(t.thing).or_insert((b'A' + n) as char)
+            } else {
+                match a.tile(p).map(|t| (t.whole(), t.cells[2])) {
+                    None => ' ',
+                    Some((None, _)) => '/',
+                    Some((Some(c), _)) => match c.form {
+                        Form::Floor => char::from_digit(c.level.max(0) as u32, 10).unwrap_or('9'),
+                        Form::Wall { .. } => '|',
+                        Form::Liquid { .. } => '~',
+                        Form::Void => '.',
+                        Form::Fall { .. } => '!',
+                    },
+                }
+            });
+        }
+        println!("{line}");
+    }
+    for (t, c) in names {
+        println!("  {c} {}", content.things[Ref::new(t)].name);
     }
 }

@@ -170,10 +170,43 @@ pub fn grow(f: &mut Field, content: &Content, rng: &Rng) {
         let thing = &content.things[Ref::new(t)];
         let (tw, th) = (i32::from(thing.size.0), i32::from(thing.size.1));
         let fits = (0..th).all(|y| (0..tw).all(|x| f.use_at(Point::new(p.x + x, p.y + y)) == Use::Free));
-        if fits {
+        // Between the trees there is always a way on: nothing solid may part the free ground around it.
+        let shuts = thing.solid && parts(f, p, tw, th);
+        if fits && !shuts {
             place(f, content, Ref::new(t), p, rng.at(p.x, p.y).next_u64());
         }
     }
+}
+
+/// Whether the free ground around these tiles would fall apart without them.
+fn parts(f: &Field, at: Point, w: i32, h: i32) -> bool {
+    let inside = |p: Point| (at.x..at.x + w).contains(&p.x) && (at.y..at.y + h).contains(&p.y);
+    let z = f.zone_at(at);
+    let mut ring = Vec::new();
+    for x in -1..=w {
+        ring.push(Point::new(at.x + x, at.y - 1));
+    }
+    for y in 0..h {
+        ring.push(Point::new(at.x + w, at.y + y));
+    }
+    for x in (-1..=w).rev() {
+        ring.push(Point::new(at.x + x, at.y + h));
+    }
+    for y in (0..h).rev() {
+        ring.push(Point::new(at.x - 1, at.y + y));
+    }
+    let open = |p: Point| f.zone_at(p) == z && f.use_at(p) != Use::Taken;
+    // Runs of free tiles around it that touch one of its sides: with one only, all stays joined.
+    let n = ring.len();
+    let mut runs = 0;
+    for i in 0..n {
+        if open(ring[i]) && !open(ring[(i + n - 1) % n]) {
+            let run = (0..n).map(|k| ring[(i + k) % n]).take_while(|p| open(*p));
+            let mut run = run;
+            runs += usize::from(run.any(|p| Dir8::CARDINAL.iter().any(|d| inside(p.step(*d)))));
+        }
+    }
+    runs > 1
 }
 
 fn place(f: &mut Field, content: &Content, t: Ref<Thing>, p: Point, seed: u64) -> usize {

@@ -4,5 +4,5 @@
     over: Wall(1, 2),
     only: ["cold"],
     weight: 3,
-    lay: [Span("stairs", (1, 2)), Bar([("ice-block", 1.5), ("frost-vent", 1)])],
+    lay: [Span("stairs", (1, 2)), Bar([("ice-spires", 1.5), ("frost-vent", 1)])],
 )

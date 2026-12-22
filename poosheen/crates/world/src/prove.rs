@@ -10,6 +10,8 @@ use graph::solve::{Bits, Got, Lock, Place, Problem, Solution, Solver, Trouble};
 use std::collections::{BTreeMap, BTreeSet};
 
 const NONE: u32 = u32::MAX;
+/// Floor that is known to be too small to stand on.
+const CORNER: u32 = u32::MAX - 1;
 
 /// An area in the open, as patches of floor and what stands between.
 struct Patches {
@@ -118,7 +120,9 @@ fn patches(area: &Area, content: &Content, problem: &mut Problem) -> Patches {
             let me = problem.place();
             floor[i][t as usize] = me;
             stack.push((p, t));
+            let mut patch = Vec::new();
             while let Some((p, t)) = stack.pop() {
+                patch.push((area.index(p), t));
                 for (q, u) in t.neighbours(p) {
                     let Some(d) = area.cell(q, u) else { continue };
                     let j = area.index(q);
@@ -128,7 +132,16 @@ fn patches(area: &Area, content: &Content, problem: &mut Problem) -> Patches {
                     }
                 }
             }
+            // The cut corner of a wall is no place to stand on: nobody fits there.
+            if !patch.iter().any(|(j, _)| floor[*j] == [me; 4]) {
+                for (j, t) in patch {
+                    floor[j][t as usize] = CORNER;
+                }
+            }
         }
+    }
+    for t in floor.iter_mut().flatten().filter(|t| **t == CORNER) {
+        *t = NONE;
     }
     Patches { floor, tile }
 }
@@ -174,11 +187,14 @@ pub fn prove(
     for (i, b) in built.iter().enumerate() {
         let within = problem.place();
         below.push(within);
+        // Whoever has been within finds open what was opened from there.
+        let been = (content.abilities.len() + i) as u32;
+        problem.give(within, Got::Fact(been), Lock::open());
         let needs = b.have.iter().fold(Lock::open(), |l, a| l.and(&Lock::fact(u32::from(a.index))));
         for (n, (.., first)) in b.doors.iter().enumerate() {
             let d = problem.place();
             doors.insert((i as u32, n), d);
-            problem.way(d, within, if *first { needs.clone() } else { Lock::never() }, false);
+            problem.way(d, within, if *first { needs.clone() } else { needs.and(&Lock::fact(been)) }, false);
             problem.way(within, d, Lock::open(), false);
         }
         for t in treasures {
@@ -276,8 +292,14 @@ pub fn prove(
         })
         .collect();
     for t in traps {
-        let at = proof.sample(world, t);
-        proof.troubles.push(format!("one can get stuck at {at:?}"));
+        let door = doors.iter().find(|d| *d.1 == t).map(|d| (&built[d.0.0 as usize].name, d.0.1));
+        let at = match (door, proof.sample(world, t), proof.below.iter().position(|b| *b == t)) {
+            (Some(d), ..) => format!("the door {} of {}", d.1, d.0),
+            (_, Some((k, p)), _) => format!("{},{} in area {k}", p.x, p.y),
+            (.., Some(b)) => format!("the inside of {}", built[b].name),
+            _ => format!("place {t}"),
+        };
+        proof.troubles.push(format!("one can get stuck at {at}"));
     }
     proof
 }
