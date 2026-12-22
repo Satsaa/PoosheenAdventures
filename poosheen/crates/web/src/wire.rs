@@ -49,7 +49,7 @@ structs! {
     Placed { thing, at, level, facing, span, seed, role }
     Link { from, to, back }
     RegionInfo { name, biome, parent, label }
-    Area { name, kind, w, h, tiles, things, buildings, owner, regions, flow, dim }
+    Area { name, kind, w, h, tiles, things, buildings, owner, regions, flow, dim, shade }
     Building { shell, at, w, h, cells, floors, doors, level, family, seed, ruin }
     World { seed, areas, links, start }
 }
