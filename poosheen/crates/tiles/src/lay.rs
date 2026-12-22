@@ -408,7 +408,7 @@ fn band(a: &Around, p: Point, t: Tri, edge: u8, out: &mut Vec<Laid>) {
         Style::Shoal { .. } => 0,
         Style::Wash(_) => 1,
         Style::Grow { .. } => 2,
-        Style::Border(_) => 3,
+        Style::Border(_) | Style::Foot { .. } => 3,
         Style::Brink(_) => 4,
         Style::Shore { .. } => 5,
         Style::Froth(_) => 6,
@@ -426,7 +426,11 @@ fn band(a: &Around, p: Point, t: Tri, edge: u8, out: &mut Vec<Laid>) {
             tri: t,
             edge,
             ends,
-            phase: phase(p),
+            phase: match style {
+                // Stones of walls come back only after a longer way than the ground does.
+                Style::Foot { .. } => (p.x.rem_euclid(i32::from(WALL_PERIOD)) as u8, phase(p).1),
+                _ => phase(p),
+            },
         }),
         at: p,
         by: Point::default(),
@@ -522,19 +526,10 @@ fn void(a: &Around, p: Point, mask: Mask, out: &mut Vec<Laid>) {
     }
 }
 
-/// For how many halves of a tile an edge goes on in one direction, up to 2.
-fn goes_on(a: &Around, mut q: Point, mut right: bool, edge: Edge, way: i32) -> u8 {
+/// For how many halves of a tile floating ground goes on in one direction, whether or not its edge turns, up to 2.
+fn goes_on(a: &Around, mut q: Point, mut right: bool, mut edge: Edge, way: i32) -> u8 {
     let floats = |q: Point, t: Tri| a.area.has(q) && a.cell(q, t).form != Form::Void;
-    for n in 0..2 {
-        if right == (way > 0) {
-            q.x += way;
-            q.y += match edge {
-                Edge::Side => 0,
-                Edge::Falling => way,
-                Edge::Rising => -way,
-            };
-        }
-        right = !right;
+    let is_edge = |q: Point, edge: Edge, right: bool| {
         let side = if right { Tri::E } else { Tri::W };
         // The cell above the edge there, and the one below it.
         let (above, below) = match (edge, right) {
@@ -542,9 +537,30 @@ fn goes_on(a: &Around, mut q: Point, mut right: bool, edge: Edge, way: i32) -> u
             (Edge::Falling, false) | (Edge::Rising, true) => ((q, Tri::N), (q, side)),
             (Edge::Falling, true) | (Edge::Rising, false) => ((q, side), (q, Tri::S)),
         };
-        if !floats(above.0, above.1) || floats(below.0, below.1) {
+        floats(above.0, above.1) && !floats(below.0, below.1)
+    };
+    // Row of the end of an edge's half, in halves of a tile.
+    let end = |y: i32, edge: Edge, right: bool, east: bool| {
+        let far = i32::from(right) + i32::from(east);
+        2 * y
+            + match edge {
+                Edge::Side => 2,
+                Edge::Falling => far,
+                Edge::Rising => 2 - far,
+            }
+    };
+    for n in 0..2 {
+        let row = end(q.y, edge, right, way > 0);
+        let x = q.x + if right == (way > 0) { way } else { 0 };
+        right = !right;
+        let next = [Edge::Side, Edge::Falling, Edge::Rising]
+            .into_iter()
+            .flat_map(|e| (q.y - 1..=q.y + 1).map(move |y| (Point::new(x, y), e)))
+            .find(|(p, e)| end(p.y, *e, right, way < 0) == row && is_edge(*p, *e, right));
+        let Some((p, e)) = next else {
             return n;
-        }
+        };
+        (q, edge) = (p, e);
     }
     2
 }

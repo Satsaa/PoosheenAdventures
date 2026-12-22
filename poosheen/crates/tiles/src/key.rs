@@ -137,7 +137,7 @@ pub struct Over {
     pub edge: Edge,
     /// Tiles down from the tile that has the edge.
     pub down: u8,
-    /// Halves of a tile that the same edge goes on for, to the west and to the east of this one. 2 is far enough.
+    /// Halves of a tile that floating ground goes on for, to the west and to the east of this one. 2 is far enough.
     pub goes: (u8, u8),
     /// Liquid pours over it.
     pub pours: bool,
@@ -184,6 +184,11 @@ pub enum Style {
     Shoal {
         liquid: u16,
         depth: u8,
+    },
+    /// The foot of a wall of rock, whose stones stand out onto the ground. `deep` tiles lie between its foot and top.
+    Foot {
+        rock: u16,
+        deep: u8,
     },
     /// Ground hanging over the top of a wall or into the void.
     Crest(u16),

@@ -1,0 +1,479 @@
+//! Walls of rock, baked from bodies in space: broken stones with flat sides stand in a grid that fills the land, and a
+//! wall is what the game's camera sees of those at its face. Which way a wall runs only decides which stones show
+//! and from where, so nothing is painted for a direction, and stones go on from tile to tile and round corners.
+
+use super::{Frame, Stock, texel};
+use crate::key::{GROUND_PERIOD, Hang, Rim, Skirt, WALL_PERIOD, Wall};
+use crate::noise::{hash, noise, unit};
+use crate::paint::{Ink, MIDDLE};
+use art::{Bitmap, Texel};
+use content::Pattern;
+use core::f32::consts::TAU;
+use core_::Dir8;
+
+type V3 = [f32; 3];
+
+fn dot(a: V3, b: V3) -> f32 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+fn sub(a: V3, b: V3) -> V3 {
+    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+}
+
+fn sized(a: V3) -> V3 {
+    let l = dot(a, a).sqrt().max(1e-6);
+    a.map(|v| v / l)
+}
+
+/// Toward the viewer: a row on the picture is how far south a thing is less how high it is.
+const VIEW: V3 = [0.0, 1.0, 1.0];
+
+/// The rock a wall is made of: east, south and up, in tiles.
+pub struct Rock {
+    /// Stones to a period of the map eastward and southward, and to a tier upward.
+    many: [i32; 3],
+    cell: V3,
+    seed: u32,
+}
+
+/// What a ray meets.
+#[derive(Clone, Copy)]
+pub struct Hit {
+    /// How far in front of the wall's own plane, along the ray.
+    pub near: f32,
+    pub facing: V3,
+    pub up: f32,
+    /// The stone, or 0 for the dark between them.
+    pub stone: u32,
+}
+
+impl Rock {
+    pub fn new(wide: f32, tall: f32, seed: u32) -> Self {
+        let periods = [f32::from(WALL_PERIOD), f32::from(GROUND_PERIOD), 1.0];
+        let size = [wide, wide, tall];
+        let many: [i32; 3] =
+            core::array::from_fn(|i| (periods[i] / size[i]).round().max(1.0) as i32);
+        Self {
+            many,
+            cell: core::array::from_fn(|i| periods[i] / many[i] as f32),
+            seed,
+        }
+    }
+
+    /// The first stone on the way from the viewer to a spot on a wall that looks along `out`.
+    pub fn look(&self, spot: V3, out: V3) -> Hit {
+        self.look_among(spot, out, |_, _| true)
+    }
+
+    /// The same where only some stones hold, by their middle and a number of their own.
+    fn look_among(&self, spot: V3, out: V3, holds: impl Fn(V3, u32) -> bool) -> Hit {
+        let mut best = Hit {
+            near: -0.3,
+            facing: out,
+            up: spot[2] - 0.3,
+            stone: 0,
+        };
+        let c = self.cell;
+        let round = (c[0] * c[0] + c[1] * c[1] + c[2] * c[2]).sqrt() * 0.62;
+        let at: [i32; 3] = core::array::from_fn(|i| (spot[i] / c[i]).floor() as i32);
+        let reach: [i32; 3] = [1, 1 + (0.4 / c[1]) as i32, 1 + (0.4 / c[2]) as i32];
+        for k in at[2] - reach[2]..=at[2] + reach[2] {
+            for j in at[1] - reach[1]..=at[1] + reach[1] {
+                for i in at[0] - reach[0]..=at[0] + reach[0] {
+                    let id = hash(
+                        i.rem_euclid(self.many[0]) * 64 + j.rem_euclid(self.many[1]),
+                        k.rem_euclid(self.many[2]),
+                        self.seed,
+                    );
+                    let jog = |n: u32| 0.5 + 0.44 * (unit(id, n) - 0.5);
+                    let middle = [
+                        (i as f32 + jog(0)) * c[0],
+                        (j as f32 + jog(1)) * c[1],
+                        (k as f32 + jog(2)) * c[2],
+                    ];
+                    let from = sub(spot, middle);
+                    // Only what is part of the wall: those outside have fallen off.
+                    let depth = -dot(from, out);
+                    if depth > 0.1 * c[0] || depth < -round {
+                        continue;
+                    }
+                    let along = dot(from, VIEW) * 0.5;
+                    let off = [from[0], from[1] - along, from[2] - along];
+                    if dot(off, off) > round * round {
+                        continue;
+                    }
+                    if let Some((near, facing)) = self.strike(id, from)
+                        && near > best.near
+                        && holds(middle, id)
+                    {
+                        best = Hit {
+                            near,
+                            facing,
+                            up: spot[2] + near,
+                            stone: id | 1,
+                        };
+                    }
+                }
+            }
+        }
+        best
+    }
+
+    /// Where a ray enters a stone: six rough sides, a top and a bottom, and two corners knocked off.
+    fn strike(&self, id: u32, from: V3) -> Option<(f32, V3)> {
+        let [w, _, h] = self.cell;
+        let r = |n: u32| unit(hash(id as i32, n as i32, 0x51), 0);
+        let (mut enter, mut leave) = (f32::MAX, f32::MIN);
+        let mut facing = [0.0, 0.0, 1.0];
+        let mut cut = |n: V3, off: f32| {
+            let way = dot(n, VIEW);
+            let room = off - dot(n, from);
+            if way > 1e-4 {
+                let t = room / way;
+                if t < enter {
+                    (enter, facing) = (t, n);
+                }
+            } else if way < -1e-4 {
+                leave = leave.max(room / way);
+            } else if room < 0.0 {
+                leave = f32::MAX;
+            }
+        };
+        let turn = r(0) * TAU;
+        for side in 0..6 {
+            let a = turn + (side as f32 + 0.7 * (r(1 + side) - 0.5)) * TAU / 6.0;
+            let n = sized([libm::cosf(a), libm::sinf(a), 0.05 + 0.3 * r(8 + side)]);
+            cut(n, w * (0.46 + 0.16 * r(15 + side)));
+        }
+        let lean = |k: u32| (r(k) - 0.5) * 0.7;
+        cut(sized([lean(22), lean(23), 1.0]), h * (0.42 + 0.2 * r(24)));
+        cut([0.0, 0.0, -1.0], h * 0.7);
+        for k in 0..2 {
+            let a = r(25 + k) * TAU;
+            let n = sized([libm::cosf(a), libm::sinf(a), 0.8]);
+            let far = (w * w * n[0].hypot(n[1]).powi(2) + h * h * n[2] * n[2]).sqrt();
+            cut(n, far * (0.36 + 0.14 * r(28 + k)));
+        }
+        (enter > leave).then_some((enter, facing))
+    }
+}
+
+/// The pixels around one that say how it is shaded.
+const NEAR: [(i32, i32); 9] = [
+    (0, 0),
+    (0, -1),
+    (0, 1),
+    (-1, 0),
+    (1, 0),
+    (0, -3),
+    (-3, 0),
+    (3, 0),
+    (0, 2),
+];
+
+/// What is seen on a tile and a little around it.
+struct Seen {
+    hits: Vec<Hit>,
+    wide: i32,
+}
+
+impl Seen {
+    const ROUND: i32 = 3;
+
+    fn new(rock: &Rock, px: i32, out: V3, spot: impl Fn(i32, i32) -> V3) -> Self {
+        Self::with(px, |x, y| rock.look(spot(x, y), out))
+    }
+
+    fn with(px: i32, look: impl Fn(i32, i32) -> Hit) -> Self {
+        let wide = px + 2 * Self::ROUND;
+        let hits = (0..wide * wide)
+            .map(|i| look(i % wide - Self::ROUND, i / wide - Self::ROUND))
+            .collect();
+        Self { hits, wide }
+    }
+
+    fn at(&self, x: i32, y: i32) -> Hit {
+        self.hits[((y + Self::ROUND) * self.wide + x + Self::ROUND) as usize]
+    }
+}
+
+impl Stock {
+    pub fn rock_of(&self, material: u16) -> Rock {
+        let (w, h) = self
+            .wall_look(material)
+            .layers
+            .iter()
+            .find_map(|l| match l.pattern {
+                Pattern::Crags { w, h } => Some((w * 1.15, h * 1.1)),
+                Pattern::Strata { size, .. } => Some((0.95, size * 1.3)),
+                _ => None,
+            })
+            .unwrap_or((0.6, 0.6));
+        Rock::new(w, h, super::surface::seed(material) ^ 0x30c)
+    }
+
+    /// A tile of a wall of rock.
+    pub fn rock_wall(&self, w: &Wall) -> Bitmap {
+        let px = self.px;
+        let p = px as f32;
+        let rock = self.rock_of(w.material);
+        let (dx, dy) = w.face.delta();
+        let deep = f32::from(w.depth);
+        let out = sized([dx as f32, dy as f32, deep - dy as f32]);
+        let (east, south) = if matches!(w.face, Dir8::E | Dir8::W) {
+            (i32::from(w.drift) * px, i32::from(w.phase) * px)
+        } else {
+            (i32::from(w.phase) * px, i32::from(w.drift) * px)
+        };
+        // How high on the wall's plane a pixel is, in tiles. Beyond the tile it goes on as it does here.
+        let high = |x: i32, y: i32| {
+            let (cx, cy) = (x.clamp(0, px - 1), y.clamp(0, px - 1));
+            let up = self.wall_place(w, cx, cy)[1] - (dx * (x - cx) + dy * (y - cy)) as f32;
+            up / p / deep
+        };
+        let spot = |x: i32, y: i32| {
+            let z = high(x, y);
+            [
+                ((east + x) as f32 + 0.5) / p,
+                ((south + y) as f32 + 0.5) / p + z,
+                z,
+            ]
+        };
+        let seen = Seen::new(&rock, px, out, spot);
+        self.tile(w.mask, |x, y| {
+            let at = [(east + x) as f32 / p, (south + y) as f32 / p];
+            let (mut ink, frame, up) =
+                self.rock_ink(w.material, at, |ox, oy| seen.at(x + ox, y + oy));
+            // What grows above hangs over the edge and keeps the light off the stones under it.
+            let under = (1.0 - high(x, y)) * deep * p;
+            if w.top == Rim::Ends && under < p * (0.1 + 0.12 * unit(hash((east + x) / 3, 0, 77), 0))
+            {
+                ink.step = (ink.step - 2.0).max(0.0);
+            }
+            texel(
+                &ink,
+                &frame,
+                up.clamp(0.0, 1.0) * p,
+                self.material(w.material),
+            )
+        })
+    }
+
+    /// The outside of a room: the same rock, sinking into the dark.
+    pub fn rock_skirt(&self, s: &Skirt) -> Bitmap {
+        let px = self.px;
+        let p = px as f32;
+        let rock = self.rock_of(s.material);
+        let (dx, dy) = s.face.delta();
+        let out = sized([dx as f32, dy as f32, 1.0 - dy as f32]);
+        let (east, south) = if matches!(s.face, Dir8::E | Dir8::W) {
+            (i32::from(s.drift) * px, i32::from(s.phase) * px)
+        } else {
+            (i32::from(s.phase) * px, i32::from(s.drift) * px)
+        };
+        let twice = if s.face.diagonal() { 2.0 } else { 1.0 };
+        let spot = |x: i32, y: i32| {
+            let (cx, cy) = (x.clamp(0, px - 1), y.clamp(0, px - 1));
+            let below =
+                self.skirt_place(s, cx, cy)[2] * twice + (dx * (x - cx) + dy * (y - cy)) as f32;
+            let z = -below / p;
+            [
+                ((east + x) as f32 + 0.5) / p,
+                ((south + y) as f32 + 0.5) / p + z,
+                z,
+            ]
+        };
+        let seen = Seen::new(&rock, px, out, spot);
+        self.tile(s.mask, |x, y| {
+            let at = [(east + x) as f32 / p, (south + y) as f32 / p];
+            let (ink, frame, _) = self.rock_ink(s.material, at, |ox, oy| seen.at(x + ox, y + oy));
+            self.skirt_texel(s, x, y, Some((ink, frame)))
+        })
+    }
+
+    /// A pixel of ground `far` tiles before a wall's foot, where a stone of the wall lies over it.
+    pub fn rock_foot(
+        &self,
+        material: u16,
+        deep: f32,
+        [dx, dy]: [i32; 2],
+        at: [f32; 2],
+        far: f32,
+    ) -> Option<Texel> {
+        let p = self.px as f32;
+        let rock = self.rock_of(material);
+        let out = sized([dx as f32, dy as f32, deep - dy as f32]);
+        let hits: [Hit; NEAR.len()] = core::array::from_fn(|i| {
+            let (ox, oy) = NEAR[i];
+            let z = -(far + (dx * ox + dy * oy) as f32 / p) / deep;
+            let (x, y) = (at[0] + ox as f32 / p, at[1] + oy as f32 / p);
+            // Those whose middle is in the ground would show no more than a tip.
+            rock.look_among([x, y + z, z], out, |c, _| c[2] > 0.12)
+        });
+        let near = |x: i32, y: i32| {
+            let i = NEAR.iter().position(|n| *n == (x, y));
+            hits[i.expect("one of those looked at")]
+        };
+        let stands = |h: Hit| h.stone != 0 && h.up > 0.0;
+        let m = self.material(material);
+        if stands(hits[0]) {
+            let (mut ink, frame, up) = self.rock_ink(material, at, near);
+            if !stands(near(0, 1)) || !stands(near(1, 0)) || !stands(near(-1, 0)) {
+                ink.step = 0.0;
+            }
+            return Some(texel(&ink, &frame, up.min(1.0) * p, m));
+        }
+        // Where the ground meets the stone it is as dark as a line.
+        (stands(near(0, -1)) || far * p < 1.0)
+            .then(|| super::line(self.wall_ramp(material), &super::FLAT))
+    }
+
+    /// What hangs below a floating edge: under a laid floor its rock sinks into the dark; under land in the sky stones
+    /// hold on to one another, fewer the farther down, and end in the air.
+    pub fn rock_hang(&self, h: &Hang) -> Bitmap {
+        let px = self.px;
+        let p = px as f32;
+        let (east, south) = (i32::from(h.phase) * px, i32::from(h.drift) * px);
+        let sides = [(h.left, false), (h.right, true)].map(|(o, right)| {
+            let o = o.filter(|o| !o.pours && !self.coursed(o.material))?;
+            let rock = self.rock_of(o.material);
+            let (_, face) = self.hang_place(&o, 0, 0);
+            let out = sized([face.delta().0 as f32, 1.0, 0.0]);
+            let own = super::surface::seed(o.material);
+            let floats = !o.laid;
+            let period = [f32::from(WALL_PERIOD), f32::from(GROUND_PERIOD)];
+            // Where the land ends, no stone reaches past it.
+            let half = f32::from(h.phase) + if right { 0.5 } else { 0.0 };
+            let reach = 0.42 * rock.cell[0];
+            let west = if o.goes.0 < 2 {
+                half - 0.5 * f32::from(o.goes.0) + reach
+            } else {
+                f32::MIN
+            };
+            let east_end = if o.goes.1 < 2 {
+                half + 0.5 + 0.5 * f32::from(o.goes.1) - reach
+            } else {
+                f32::MAX
+            };
+            let hits = Seen::with(px, |x, y| {
+                let z = -self.hang_place(&o, x, y).0 / p;
+                let at = [
+                    ((east + x) as f32 + 0.5) / p,
+                    ((south + y) as f32 + 0.5) / p,
+                ];
+                rock.look_among([at[0], at[1] + z, z], out, |c, id| {
+                    if !floats {
+                        return true;
+                    }
+                    let long = noise(c[0], c[1], 0.9, period, own ^ 22);
+                    (west..=east_end).contains(&c[0])
+                        && -c[2] < 0.55 + 1.6 * long * long + 0.5 * unit(id, 40)
+                })
+            });
+            Some((o, hits, face))
+        });
+        self.tile(h.mask, |x, y| {
+            let Some((o, seen, _)) = &sides[usize::from(2 * x >= px)] else {
+                return self.hang_texel(h, x, y, 0.0);
+            };
+            let (below, _) = self.hang_place(o, x, y);
+            let at = [(east + x) as f32 / p, (south + y) as f32 / p];
+            let near = |ox: i32, oy: i32| seen.at(x + ox, y + oy);
+            let grass = self.fringe(o.material, east + x, below);
+            if let Some(t) = grass.filter(|_| !o.laid) {
+                return t;
+            }
+            let (mut ink, frame, _) = self.rock_ink(o.material, at, near);
+            // The overhang keeps the light off what is right under it.
+            if below < 0.3 * p {
+                ink.step = (ink.step - 1.0).max(0.0);
+            }
+            if o.laid {
+                return self.sunk(o.material, ink, below, &frame);
+            }
+            if near(0, 0).stone == 0 {
+                // Between stones one sees into the dark only where there is more rock around.
+                let shut = [(-3, 0), (3, 0), (0, 2), (0, -3)]
+                    .iter()
+                    .all(|(ox, oy)| near(*ox, *oy).stone != 0);
+                return if shut || below < 0.4 * p {
+                    super::line(ink.ramp, &frame)
+                } else {
+                    Texel::default()
+                };
+            }
+            if [(0, 1), (-1, 0), (1, 0)]
+                .iter()
+                .any(|(ox, oy)| near(*ox, *oy).stone == 0)
+            {
+                return super::line(ink.ramp, &frame);
+            }
+            ink.step = (ink.step - (below / p * 0.9).floor()).max(1.0);
+            texel(&ink, &frame, 0.0, self.material(o.material))
+        })
+    }
+
+    /// A pixel of rock from what is seen there and around it.
+    fn rock_ink(
+        &self,
+        material: u16,
+        at: [f32; 2],
+        hit: impl Fn(i32, i32) -> Hit,
+    ) -> (Ink, Frame, f32) {
+        let p = self.px as f32;
+        let own = super::surface::seed(material);
+        let ramp = self.wall_ramp(material);
+        let h = hit(0, 0);
+        let mut step = MIDDLE + (unit(h.stone, 3) * 2.4 - 0.9).round();
+        // Worn and chipped, on the stones and not over them.
+        let period = [f32::from(WALL_PERIOD), f32::from(GROUND_PERIOD)];
+        if noise(at[0], at[1], 0.14, period, own ^ h.stone & 0xff) > 0.78 {
+            step -= 1.0;
+        }
+        // What stands before it on any side takes light from it, most of all what is above.
+        let shut: f32 = [
+            (0, -1, 1.0),
+            (0, -3, 1.0),
+            (-1, 0, 0.7),
+            (1, 0, 0.7),
+            (-3, 0, 0.6),
+            (3, 0, 0.6),
+            (0, 2, 0.5),
+        ]
+        .iter()
+        .map(|(x, y, share)| ((hit(*x, *y).near - h.near) * 6.0).clamp(0.0, 1.0) * share)
+        .sum();
+        step -= (shut * 0.9).round().min(2.0);
+        // The upper edge of a side catches light.
+        let above = hit(0, -1);
+        if above.stone == h.stone && above.facing[2] > h.facing[2] + 0.2 {
+            step += 1.0;
+        }
+        let behind = |x: i32, y: i32| {
+            let o = hit(x, y);
+            o.stone != h.stone && o.near > h.near + 0.03
+        };
+        if h.stone == 0 || behind(0, -1) || behind(1, 0) || behind(-1, 0) || behind(0, 1) {
+            step = 0.0;
+        }
+        let over = self.stones(material, at[0] * p, at[1] * p).ramp;
+        let ink = Ink {
+            ramp: if h.facing[2] > 0.45 && step > 0.0 {
+                over
+            } else {
+                ramp
+            },
+            step: step.clamp(0.0, 6.0),
+            lean: [0.0; 2],
+            rise: 0.0,
+            glow: 0.0,
+        };
+        let frame = Frame {
+            out: h.facing,
+            along: [0.0; 3],
+            down: [0.0; 3],
+        };
+        (ink, frame, h.up)
+    }
+}

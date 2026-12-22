@@ -3,7 +3,7 @@
 use crate::caps::Caps;
 use crate::key::{PLAIN, Rim, Style};
 use crate::paint::Trait;
-use content::{Layer, Material};
+use content::{Layer, Material, Pattern};
 use core_::{Area, Cell, Dir8, Form, Point, Tri};
 
 pub struct Around<'a> {
@@ -137,6 +137,12 @@ impl<'a> Around<'a> {
                 })
             }
             (Wall { .. }, Liquid { .. }) if level || below => Some(Style::Wash(lower.material)),
+            (Wall { .. }, Floor) if level && self.material(upper.material).is_some_and(rock) => {
+                Some(Style::Foot {
+                    rock: upper.material,
+                    deep: self.area.wall_depth(way),
+                })
+            }
             (Floor, Wall { .. }) if above && ragged(upper) => Some(Style::Crest(upper.material)),
             (Fall { .. }, Liquid { .. }) if level => Some(Style::Froth(lower.material)),
             (Liquid { .. }, Fall { .. }) if level => Some(Style::Mist(lower.material)),
@@ -234,4 +240,10 @@ impl<'a> Around<'a> {
             _ => Rim::Ends,
         }
     }
+}
+
+/// Whether walls of it are grown rock, not laid in courses.
+pub fn rock(m: &Material) -> bool {
+    let first = m.wall.as_ref().unwrap_or(&m.ground).layers.first();
+    !first.is_some_and(|l| matches!(l.pattern, Pattern::Slabs { .. } | Pattern::Planks { .. }))
 }

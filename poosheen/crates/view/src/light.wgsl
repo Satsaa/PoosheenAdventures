@@ -50,6 +50,8 @@ const THICK = 14;
 fn blocked(p: vec2<i32>, z: i32, way: vec3<f32>, most: i32) -> bool {
     let q = vec3<f32>(f32(p.x) + 0.5, f32(p.y) + 0.5, f32(z));
     let d = vec3<f32>(way.x, way.y - way.z, way.z);
+    let on_wall = (kind(p) & 31) >= 1 && (kind(p) & 31) <= 8;
+    var met = 0;
     // Above all there is nothing is in the way.
     let steps = min(most, i32(f32(l.on.w - z) / max(way.z, 0.01)) + 1);
     for (var i = 2; i <= steps; i++) {
@@ -63,9 +65,15 @@ fn blocked(p: vec2<i32>, z: i32, way: vec3<f32>, most: i32) -> bool {
             continue;
         }
         let over = f32(height(at)) - s.z;
+        // Rock throws shadows on itself only where one part clearly stands before another.
+        let least = select(2.5, 3.5, on_wall && (k & 31) >= 1 && (k & 31) <= 8);
         // Flames throw light, not shadows.
-        if over > 2.5 && (over < f32(THICK) || (k & 32) == 0) && textureLoad(rest, at, 0).w < 0.5 {
-            return true;
+        if over > least && (over < f32(THICK) || (k & 32) == 0) && textureLoad(rest, at, 0).w < 0.5 {
+            met += 1;
+            // A single pixel in the way of rock is its own roughness.
+            if !on_wall || met > 1 {
+                return true;
+            }
         }
     }
     return false;
@@ -404,7 +412,7 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
     var dark = 0.0;
     // Where only the bend of a corner turns a wall to the sun, a ray along the flat wall would keep meeting it.
     let sees = select(facing, dot(straight, l.toward.xyz) - 0.1, bent > 0.03);
-    if filled && l.on.y != 0 && sees > 0.0 && l.sun.w > 0.02 {
+    if filled && l.on.y != 0 && sees > select(0.0, 0.3, what >= 1 && what <= 8) && l.sun.w > 0.02 {
         let along = max(abs(l.toward.x), max(abs(l.toward.y - l.toward.z), 0.35));
         if blocked(p, z, l.toward.xyz / along, 150) {
             dark = smoothstep(0.0, 0.4, l.sun.w);

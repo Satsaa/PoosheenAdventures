@@ -1,6 +1,7 @@
 //! From a piece's name to its pixels.
 
 mod band;
+mod rock;
 mod surface;
 mod wall;
 
@@ -183,13 +184,23 @@ impl Stock {
             } => self.tile(*mask, |x, y| {
                 self.fall_texel(*material, *flow, *phase, x, y, time)
             }),
+            Key::Wall(w) if !self.coursed(w.material) => self.rock_wall(w),
             Key::Wall(w) => self.tile(w.mask, |x, y| self.wall_texel(w, x, y)),
             Key::Cap {
                 material,
                 phase,
                 mask,
             } => self.tile(*mask, |x, y| self.cap_texel(*material, *phase, x, y)),
-            Key::Skirt(s) => self.tile(s.mask, |x, y| self.skirt_texel(s, x, y)),
+            Key::Skirt(s) if !self.coursed(s.material) => self.rock_skirt(s),
+            Key::Skirt(s) => self.tile(s.mask, |x, y| self.skirt_texel(s, x, y, None)),
+            Key::Hang(h)
+                if [h.left, h.right]
+                    .iter()
+                    .flatten()
+                    .any(|o| !o.pours && !self.coursed(o.material)) =>
+            {
+                self.rock_hang(h)
+            }
             Key::Hang(h) => self.tile(h.mask, |x, y| self.hang_texel(h, x, y, time)),
             Key::Band(b) => self.band(b, time),
             Key::Stair(s) => self.tile(s.mask, |x, y| self.stair_texel(s, x, y)),

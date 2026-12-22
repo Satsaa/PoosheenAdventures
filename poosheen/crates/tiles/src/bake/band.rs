@@ -16,7 +16,7 @@ const PERIOD: [f32; 2] = [GROUND_PERIOD as f32; 2];
 
 pub const fn frames(style: Style) -> u8 {
     match style {
-        Style::Grow { .. } | Style::Crest(_) | Style::Border(_) => 1,
+        Style::Grow { .. } | Style::Crest(_) | Style::Border(_) | Style::Foot { .. } => 1,
         _ => FLOW_FRAMES,
     }
 }
@@ -237,6 +237,7 @@ impl Stock {
                 }
                 self.foam_line(liquid, s - bank, at)
             }
+            Style::Foot { rock, deep } => self.foot(rock, deep, edge, at),
             Style::Wash(liquid) => self.foam_line(liquid, at.s, at),
             Style::Froth(liquid) => self.froth(liquid, at),
             Style::Mist(liquid) => self.mist(liquid, at),
@@ -306,6 +307,20 @@ impl Stock {
                 }
             }
         }
+    }
+
+    /// The stones of a wall that stand out farther than its foot, and the dark they stand in.
+    fn foot(&self, rock: u16, deep: u8, edge: &Line, at: &At) -> Option<Texel> {
+        let p = self.px as f32;
+        let out = [-edge.way[1], edge.way[0]];
+        let way = out.map(|v| if v.abs() < 0.1 { 0 } else { v.signum() as i32 });
+        // As walls measure their height: straight across them, or up the picture along a slant.
+        let slant = if way[0] != 0 && way[1] != 0 {
+            core::f32::consts::SQRT_2
+        } else {
+            1.0
+        };
+        self.rock_foot(rock, f32::from(deep), way, at.at, at.s * slant / p)
     }
 
     /// What a way has along its edge. Grass that wanders over it hides some.

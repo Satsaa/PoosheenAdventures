@@ -5,10 +5,10 @@ use super::{FLAT, Frame, Stock, facing, line, offset, texel, triangle};
 use crate::key::{
     Edge, GROUND_PERIOD, Hang, Mitre, Over, Phase, Rim, Skirt, Stair, WALL_PERIOD, Wall,
 };
-use crate::noise::{cells, hash, noise, unit, wave};
+use crate::noise::{hash, noise, unit, wave};
 use crate::paint::{Ink, MIDDLE, Spot, look};
 use art::Texel;
-use content::{Build, Pattern};
+use content::Build;
 use core_::{Dir8, Tri};
 
 /// Pixels from the foot of the row, up the wall as the map measures it: straight, or up the screen for
@@ -35,23 +35,6 @@ fn along(face: Dir8, phase: u8, x: i32, y: i32, px: i32) -> f32 {
     (i32::from(phase) * px + if sideways { y } else { x }) as f32 + 0.5
 }
 
-/// Which of the uneven pieces of a line a spot is on, and where that begins and ends.
-fn pillar(u: f32, size: f32, period: f32, seed: u32) -> (i32, f32, f32) {
-    let n = cells(period, size);
-    let one = period / n as f32;
-    let x = u / one;
-    let i = x.floor() as i32;
-    let from = |i: i32| i as f32 + 0.5 * (unit(hash(i.rem_euclid(n), 5, seed), 0) - 0.5);
-    let i = if x < from(i) {
-        i - 1
-    } else if x >= from(i + 1) {
-        i + 1
-    } else {
-        i
-    };
-    (i.rem_euclid(n), from(i) * one, from(i + 1) * one)
-}
-
 /// Share of its reach at which what goes down is gone.
 const GONE: f32 = 0.92;
 /// The reach of walls that go down for just one tile.
@@ -61,7 +44,7 @@ impl Stock {
     /// The stones of a wall at a place on the map, in pixels. They are drawn upright and at one size whichever way
     /// the wall runs, as one surface across all corners: a slanting wall is cut out of it, never sheared, and one
     /// seen at a flat angle shows less of it, never a pressed picture.
-    fn stones(&self, material: u16, x: f32, y: f32) -> Ink {
+    pub(super) fn stones(&self, material: u16, x: f32, y: f32) -> Ink {
         let p = self.px as f32;
         look(
             self.wall_look(material),
@@ -109,8 +92,7 @@ impl Stock {
 
     /// Whether a wall is built in courses rather than grown.
     pub fn coursed(&self, material: u16) -> bool {
-        let first = self.wall_look(material).layers.first();
-        first.is_some_and(|l| matches!(l.pattern, Pattern::Slabs { .. } | Pattern::Planks { .. }))
+        !crate::around::rock(self.material(material))
     }
 
     fn natural(&self, material: u16) -> bool {
@@ -137,19 +119,10 @@ impl Stock {
         let [along, up] = self.wall_place(w, x, y);
         let top = f32::from(w.depth) * p;
         let tall = up / squeeze;
-        let natural = !self.coursed(w.material);
-        // Rock steps down a slant pillar by pillar, so its lip and its foot do too.
-        let edge = (top - up).min(up);
-        let (mut ink, frame, up) = if natural {
-            self.rock(w, along, up)
-        } else {
-            let across = self.across(w.face, w.drift, x, y);
-            (
-                self.masonry(w.material, w.face, along, across),
-                facing(w.face),
-                up,
-            )
-        };
+        let natural = self.natural(w.material);
+        let across = self.across(w.face, w.drift, x, y);
+        let mut ink = self.masonry(w.material, w.face, along, across);
+        let frame = facing(w.face);
         let m = self.material(w.material);
         let base = tall / f32::from(w.units);
 
@@ -203,144 +176,7 @@ impl Stock {
             Some(Mitre::Inside) => ink.step = ink.step.min(MIDDLE) - 2.0,
             None => {}
         }
-        if natural && edge < 1.0 {
-            ink.step = ink.step.min(1.0);
-        }
         texel(&ink, &frame, base, m)
-    }
-
-    /// A face of rock: blocks piled into pillars that stand side by side. Each block is a body of its own, drawn by
-    /// the sides of it that show: its top, and those of its flanks that the wall turns to the viewer, each lit as it
-    /// faces. Along a slant every pillar stands lower than the one before, whole and level. Tells how far up its own
-    /// pillar the pixel is, too.
-    fn rock(&self, w: &Wall, along: f32, up: f32) -> (Ink, Frame, f32) {
-        let p = self.px as f32;
-        let period = f32::from(WALL_PERIOD);
-        let own = seed(w.material);
-        let ramp = self.wall_ramp(w.material);
-        let (size, tall) = self
-            .wall_look(w.material)
-            .layers
-            .iter()
-            .find_map(|l| match l.pattern {
-                Pattern::Crags { w, h } => Some((w, h)),
-                _ => None,
-            })
-            .unwrap_or((0.9, 0.5));
-        let u = along / p;
-        let bend = (noise(u, up / p, 0.5, [period, 4.0], own ^ 21) - 0.5) * 0.22;
-        let (dx, dy) = w.face.delta();
-        // Seen from the side or from behind, a cliff shows broad backs and little of what is between them.
-        let front = dy > 0;
-        let size = size
-            * if front || w.face.diagonal() {
-                1.25
-            } else {
-                2.0
-            };
-        let (id, west, east) = pillar(u + bend, size, period, own ^ 23);
-        let wide = east - west;
-        let t = (u + bend - west) / wide;
-        let up = if dx != 0 && dy != 0 {
-            let middle = ((west + east) * 0.5 * p).round();
-            up + dx as f32 * (along - middle)
-        } else {
-            up
-        };
-        let r = |k: u32| unit(hash(id, 7, own), k);
-        // Some stand a little lower than the edge.
-        let up = if front {
-            up + (r(3) * r(3) * 0.3 * p).round()
-        } else {
-            up
-        };
-        // Down from the top of the pillar, in tiles, and which of its blocks that is. They broke at a slant.
-        let v = f32::from(w.depth) - up / p;
-        let every = tall * (1.5 + 1.3 * r(0));
-        let shifted = (v + (t - 0.5) * wide * (r(2) * 1.5 - 0.75)) / every + r(1);
-        let block = shifted.floor();
-        let q = (shifted - block) * every;
-        let b = |k: u32| unit(hash(id, block as i32, own ^ 77), k);
-
-        // The flanks from west to east, and where one turns into the next.
-        let (flanks, turns): ([Dir8; 3], [f32; 2]) = match (dx, dy) {
-            (0, 1) => (
-                [Dir8::SW, Dir8::S, Dir8::SE],
-                [0.12 + 0.2 * b(0), 0.62 + 0.2 * b(1)],
-            ),
-            (0, _) => (
-                [Dir8::NW, Dir8::N, Dir8::NE],
-                [0.12 + 0.2 * b(0), 0.62 + 0.2 * b(1)],
-            ),
-            // Blocks one behind the other, whose south ends look at the viewer.
-            (_, 0) => ([w.face, w.face, Dir8::S], [0.0, 0.7 + 0.15 * b(0)]),
-            (1, _) => {
-                let front = if dy > 0 { Dir8::S } else { Dir8::N };
-                ([front, front, Dir8::E], [0.0, 0.4 + 0.25 * b(0)])
-            }
-            _ => {
-                let front = if dy > 0 { Dir8::S } else { Dir8::N };
-                ([Dir8::W, front, front], [0.35 + 0.25 * b(0), 1.0])
-            }
-        };
-        // The edge between two flanks leans, so that they are wedges and no stripes.
-        let lean = (q / every - 0.5) * (b(4) - 0.5) * 0.8;
-        let turns = turns.map(|x| if x > 0.0 && x < 1.0 { x + lean } else { x });
-        let flank = usize::from(t > turns[0]) + usize::from(t > turns[1]);
-        let looks = flanks[flank];
-        // The top recedes from the edge between the flanks toward both sides.
-        let ridge = if turns[1] < 1.0 && dx >= 0 {
-            turns[1]
-        } else {
-            turns[0]
-        };
-        let deep = (0.1 + 0.14 * b(2)) * (1.0 - 0.7 * (t - ridge).abs());
-        let side = t.min(1.0 - t) * wide * p;
-        let tone = if front {
-            (b(3) * 2.0 - 1.0).round()
-        } else {
-            -(b(3) * 0.8).round()
-        };
-        let (step, frame) = if q < deep {
-            (MIDDLE + if front { 2.0 } else { 1.0 } + tone.min(0.0), FLAT)
-        } else {
-            let turned = match looks {
-                Dir8::S => 0.0,
-                Dir8::SW => 1.0,
-                _ if !front => 0.0,
-                _ => -1.0,
-            };
-            let mut step = MIDDLE + turned + tone;
-            // Chips and hollows, with edges as hard as the block's.
-            let worn = noise(u, v.rem_euclid(4.0), 0.16, [period, 4.0], own ^ 25);
-            if worn > 0.76 {
-                step -= 1.0;
-            }
-            if q > every - 0.12 {
-                step -= 1.0;
-            }
-            (step, facing(looks))
-        };
-        // The dark between blocks, and the light on their upper edges.
-        let step = if side < 1.0 {
-            if front { 0.0 } else { 1.0 }
-        } else if q * p < 1.0 {
-            1.0
-        } else if (q - deep).abs() * p < 0.5 {
-            MIDDLE + if front { 3.0 } else { 2.0 }
-        } else {
-            step.max(1.0)
-        };
-        // Moss and the like lies over the blocks.
-        let over = self.stones(w.material, along, v * p).ramp;
-        let ink = Ink {
-            ramp: if step > 0.0 { over } else { ramp },
-            step,
-            lean: [0.0; 2],
-            rise: 0.0,
-            glow: 0.0,
-        };
-        (ink, frame, up)
     }
 
     fn near_mitre(&self, bits: u16, x: i32, y: i32) -> Option<Mitre> {
@@ -455,13 +291,20 @@ impl Stock {
         ]
     }
 
-    pub fn skirt_texel(&self, s: &Skirt, x: i32, y: i32) -> Texel {
+    pub(super) fn skirt_texel(
+        &self,
+        s: &Skirt,
+        x: i32,
+        y: i32,
+        rock: Option<(Ink, Frame)>,
+    ) -> Texel {
         let p = self.px as f32;
         let frame = facing(s.face);
         let sideways = matches!(s.face, Dir8::E | Dir8::W);
         let [along, across, below] = self.skirt_place(s, x, y);
         let natural = self.natural(s.material);
-        let ink = self.masonry(s.material, s.face, along, across);
+        let (ink, frame) =
+            rock.unwrap_or_else(|| (self.masonry(s.material, s.face, along, across), frame));
         // By the place on the map and not along the wall, so the end has no jump at a corner.
         let period = [f32::from(GROUND_PERIOD); 2];
         let place = if sideways {
@@ -551,9 +394,6 @@ impl Stock {
                 texel(&ink, &frame, 0.0, m)
             });
         }
-        if !o.laid && self.natural(o.material) {
-            return self.crag(o, along, y as f32 + 0.5, below);
-        }
         let mut ink = self.masonry(o.material, face, along, y as f32 + 0.5);
         let lip = (p * 0.1).round();
         if below < lip {
@@ -565,101 +405,43 @@ impl Stock {
         self.sink(o.material, ink, below, 0.0, ONE, &frame)
     }
 
-    /// Rock that hangs in the air: pillars of uneven width and length, round, broken by ledges, each ending in a tip,
-    /// with darker ones in the gaps behind. What grows on top droops over the edge. Each pillar is a piece of its own,
-    /// upright and measured from the edge above its middle: a slanting edge only cuts their tops, and where an edge
-    /// turns one pillar ends and the next begins.
-    fn crag(&self, o: &Over, along: f32, y: f32, below: f32) -> Option<Texel> {
-        let material = o.material;
+    /// What grows on floating land droops over its edge, in blades of uneven length.
+    pub(super) fn fringe(&self, material: u16, x: i32, below: f32) -> Option<Texel> {
+        if !self.natural(material) {
+            return None;
+        }
         let p = self.px as f32;
-        let period = f32::from(WALL_PERIOD);
         let own = seed(material);
         let m = self.material(material);
-        let (u, d, v) = (along / p, below / p, y / p);
-        let blade = unit(hash((along / 2.0) as i32, 3, own), 1);
-        let droops = 0.08 + 0.07 * (wave(u, 0.6, period, own ^ 31) + 1.0) + 0.13 * blade * blade;
+        let u = (x as f32 + 0.5) / p;
+        let blade = unit(hash(x.div_euclid(2), 3, own), 1);
+        let droops = 0.08
+            + 0.07 * (wave(u, 0.6, f32::from(WALL_PERIOD), own ^ 31) + 1.0)
+            + 0.13 * blade * blade;
         let fringe = (droops * p).round().max(2.0);
-        if below < fringe {
-            let step = if below < 1.0 {
-                MIDDLE + 2.0
-            } else if below >= fringe - 1.0 {
-                MIDDLE - 2.0
-            } else {
-                MIDDLE + (blade * 2.0).round() - 1.0
-            };
-            let ink = Ink {
-                ramp: m.ramp.index,
-                step,
-                lean: [0.0; 2],
-                rise: 0.0,
-                glow: 0.0,
-            };
-            return Some(texel(&ink, &FLAT, 0.0, m));
+        if below >= fringe {
+            return None;
         }
-        let frame = facing(Dir8::S);
-        let bend = (noise(u, v, 0.7, [period, 4.0], own ^ 21) - 0.5) * 0.4 * d.min(1.0);
-        let swell = wave(u, 1.7, period, own ^ 22) * 0.5 + 0.5;
-        let half = (u * 2.0).floor() / 2.0;
-        // How much lower the edge gets toward the east.
-        let slope = match o.edge {
-            Edge::Side => 0.0,
-            Edge::Falling => 1.0,
-            Edge::Rising => -1.0,
+        let step = if below < 1.0 {
+            MIDDLE + 2.0
+        } else if below >= fringe - 1.0 {
+            MIDDLE - 2.0
+        } else {
+            MIDDLE + (blade * 2.0).round() - 1.0
         };
-        for (behind, size) in [(0.0, 0.66), (1.0, 0.4)] {
-            let shift = bend + behind * 0.2;
-            let (id, west, east) = pillar(u + shift, size, period, own ^ 23);
-            let (mut west, mut east) = (west - shift, east - shift);
-            if o.goes.0 < 2 {
-                west = west.max(half - f32::from(o.goes.0) * 0.5);
-            }
-            if o.goes.1 < 2 {
-                east = east.min(half + 0.5 + f32::from(o.goes.1) * 0.5);
-            }
-            let wide = east - west;
-            let t = (u - west) / wide * 2.0 - 1.0;
-            let d = d + slope * t * wide * 0.5;
-            let r = unit(hash(id, 7, own), behind as u32);
-            // Those cut short by a corner are thin, and not as long.
-            let long = (0.5 + 0.75 * r + 0.95 * swell)
-                * (1.0 - 0.12 * behind)
-                * (0.35 + 0.65 * (wide / (0.7 * size)).min(1.0));
-            let ragged = 0.06 * wave(u, 0.1, period, own ^ 24);
-            let left = (long * (1.0 - 0.6 * t * t) + ragged - d) * p;
-            if left <= 0.0 {
-                continue;
-            }
-            let ramp = self.wall_ramp(material);
-            if left < 1.0 {
-                return Some(line(ramp, &frame));
-            }
-            // Ledges at heights of each pillar's own, lit on top and cracked beneath, sagging to the sides.
-            let every = 0.34 + 0.3 * r;
-            let ledge = (d / every + r * 5.0 + 0.3 * t * t).rem_euclid(1.0) * every * p;
-            let mut step = MIDDLE + 1.0 - (d.max(0.0) / long * 3.2).floor() - 2.0 * behind;
-            if ledge < 1.0 {
-                step -= 2.0;
-            } else if ledge < 3.0 {
-                step += 1.0;
-            } else if noise(u, v, 0.12, [period, 4.0], own ^ 25) > 0.72 {
-                step -= 1.0;
-            }
-            if below < fringe + 2.0 {
-                step -= 2.0;
-            }
-            if (1.0 - t.abs()) * wide * p * 0.5 < 1.0 {
-                step = 0.0;
-            }
-            let ink = Ink {
-                ramp,
-                step: step.max(0.0),
-                lean: [t, 0.0],
-                rise: 0.0,
-                glow: 0.0,
-            };
-            return Some(texel(&ink, &frame, 0.0, m));
-        }
-        None
+        let ink = Ink {
+            ramp: m.ramp.index,
+            step,
+            lean: [0.0; 2],
+            rise: 0.0,
+            glow: 0.0,
+        };
+        Some(texel(&ink, &FLAT, 0.0, m))
+    }
+
+    pub(super) fn sunk(&self, material: u16, ink: Ink, below: f32, frame: &Frame) -> Texel {
+        self.sink(material, ink, below, 0.0, ONE, frame)
+            .unwrap_or_default()
     }
 
     /// Where a pixel is on a stair: from the left side of its strip as one looks down it, the strip's width,
