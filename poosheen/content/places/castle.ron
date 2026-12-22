@@ -9,4 +9,5 @@
     rest: 4,
     rules: [("hurdle", 0.7), ("loop", 1.6), ("secret", 1), ("reward", 1), ("view", 0.6), ("puzzle", 1.2), ("dungeon", 1.4)],
     shortcuts: 0.4,
+    found: [("key", 0.35), ("end", 3), ("open", 1.3)],
 )

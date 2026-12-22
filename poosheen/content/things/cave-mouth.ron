@@ -1,0 +1,6 @@
+(
+    name: "Cave mouth",
+    tags: ["cave-mouth", "stone"],
+    models: [("cave-mouth", 1)],
+    stands: Wall,
+)

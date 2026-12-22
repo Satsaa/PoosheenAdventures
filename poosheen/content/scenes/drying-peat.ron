@@ -1,0 +1,16 @@
+(
+    name: "Peat cutters' place",
+    about: "Cut, stacked, and forgotten.",
+    often: 0.1,
+    only: ["bog"],
+    lay: [
+        "h.h.",
+        "....",
+        "h.cr",
+    ],
+    key: {
+        'h': Any([("haystack", 1)]),
+        'c': Prize([("pot", 1), ("barrel", 1)]),
+        'r': Any([("reeds", 1)]),
+    },
+)

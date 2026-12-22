@@ -1,0 +1,8 @@
+(
+    name: "Glimmering ponds",
+    about: "Step into one and out of the other.",
+    over: Apart(20, 200),
+    at: [("wet", 2), ("trees", 1.5), ("dry", 0.4), ("start", 0.2)],
+    weight: 0.8,
+    lay: [Ends("glimmer", None)],
+)

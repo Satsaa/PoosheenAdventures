@@ -12,11 +12,13 @@ pub mod formula;
 mod inside;
 pub mod model;
 pub mod mood;
+mod outdoors;
 
 pub use defs::*;
 pub use inside::*;
 pub use model::Model;
 pub use mood::{Mood, Particle};
+pub use outdoors::*;
 
 use serde::{Deserialize, Deserializer, de::DeserializeOwned, de::Error as _};
 use std::cell::RefCell;
@@ -310,6 +312,10 @@ kinds! {
     themes: Theme,
     rooms: Purpose,
     ideas: Idea,
+    crossings: Crossing,
+    fronts: Front,
+    growths: Growth,
+    scenes: Scene,
 }
 
 impl Content {

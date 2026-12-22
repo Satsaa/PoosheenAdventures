@@ -1,0 +1,9 @@
+(
+    about: "Crystals that grow where the air is thin.",
+    at: [("sky", 1.4), ("trees", 0.2)],
+    only: ["sky", "high"],
+    thick: 0.05,
+    stands: (0.12, 5),
+    near: [(Edge, 2)],
+    of: [("crystal-cluster", 1)],
+)

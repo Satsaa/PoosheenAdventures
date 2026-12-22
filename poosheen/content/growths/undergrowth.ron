@@ -1,0 +1,9 @@
+(
+    about: "What grows in their shade.",
+    at: [],
+    only: ["trees"],
+    never: ["cold"],
+    thick: 0.09,
+    stands: (0.7, 7),
+    of: [("bush", 2), ("mushroom", 3), ("flowers", 1), ("rock", 0.4)],
+)

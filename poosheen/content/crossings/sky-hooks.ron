@@ -1,0 +1,7 @@
+(
+    name: "Posts over the drop",
+    about: "A stout post on either brink, and nothing between.",
+    over: Void(2, 5),
+    weight: 3,
+    lay: [Bank("hook-post", true)],
+)

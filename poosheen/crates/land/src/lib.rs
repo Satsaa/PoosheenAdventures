@@ -16,7 +16,7 @@ mod country;
 mod finish;
 mod names;
 mod noise;
-mod par;
+pub mod par;
 mod path;
 mod regions;
 mod rough;

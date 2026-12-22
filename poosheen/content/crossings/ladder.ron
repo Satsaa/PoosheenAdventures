@@ -1,0 +1,8 @@
+(
+    name: "Ladder",
+    about: "Left standing by somebody who meant to come back.",
+    over: Wall(1, 1),
+    at: [("reward", 3), ("forest", 1.6), ("settled", 0.6)],
+    weight: 1.1,
+    lay: [Span("ladder", (1, 1))],
+)

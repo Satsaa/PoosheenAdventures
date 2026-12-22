@@ -1,0 +1,8 @@
+(
+    about: "Trees that drowned standing.",
+    at: [],
+    only: ["bog"],
+    thick: 0.13,
+    stands: (0.4, 8),
+    of: [("dead-tree", 3), ("bush", 1), ("mushroom", 2)],
+)

@@ -1,0 +1,13 @@
+(
+    name: "Barred bridge",
+    about: "Whoever closed it had a reason once.",
+    over: Water(1, 12),
+    weight: 1.8,
+    lay: [
+        Span("plank-bridge", (1, 2)),
+        Bar([
+            ("bramble", 1), ("heavy-stone", 0.8), ("peg", 1.2), ("ear-stone", 0.7), ("cracked-rock", 0.8),
+            ("wind-grille", 0.4), ("ice-block", 0.2),
+        ]),
+    ],
+)

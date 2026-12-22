@@ -1,0 +1,8 @@
+(
+    about: "Palms, where there is water in the sand.",
+    at: [("dry", 1.4)],
+    only: ["sand"],
+    thick: 0.007,
+    near: [(Water, 30)],
+    of: [("palm", 4), ("bush", 1), ("flowers", 1)],
+)

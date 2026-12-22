@@ -1,0 +1,20 @@
+(
+    name: "Where the strongest rules",
+    about: "Nobody comes through here without being looked at.",
+    often: 0.035,
+    at: [("start", 0), ("far", 2.5), ("ledge", 0)],
+    landmark: true,
+    lay: [
+        "r.......r",
+        ".........",
+        "....C....",
+        ".........",
+        ".........",
+        "r...c...r",
+    ],
+    key: {
+        'r': Any([("rock", 2), ("bones", 1)]),
+        'C': Champion,
+        'c': Prize([("chest", 1)]),
+    },
+)

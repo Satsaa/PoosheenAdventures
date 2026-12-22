@@ -1,0 +1,740 @@
+//! Puts ways and entrances on the land.
+
+use crate::field::{Between, Gap, asks};
+use crate::plan::{Built, Delve, Plan, Purpose, Site, Way, fits};
+use content::{
+    Content, Crossing, Effect, Front, Lay, Place, Ref, Setting, Shell, Stands,
+    Thing, Why, weigh,
+};
+use core_::{Building, Cell, Dir8, Form, Placed, Point, Rng, Tile, Tri};
+use graph::moves::{Land as Moving, Stand, reach};
+use pact::Use;
+
+const fn along(p: Point, d: Dir8, n: i32) -> Point {
+    let (x, y) = d.delta();
+    Point::new(p.x + x * n, p.y + y * n)
+}
+
+pub fn apart(a: Point, b: Point) -> i32 {
+    (a.x - b.x).abs().max((a.y - b.y).abs())
+}
+
+/// The north-west corner and the size of the box around tiles.
+fn frame(of: &[Point]) -> (Point, (u16, u16)) {
+    let x = of.iter().map(|p| p.x);
+    let y = of.iter().map(|p| p.y);
+    let (x0, x1) = (x.clone().min().unwrap_or(0), x.max().unwrap_or(0));
+    let (y0, y1) = (y.clone().min().unwrap_or(0), y.max().unwrap_or(0));
+    (
+        Point::new(x0, y0),
+        ((x1 - x0 + 1) as u16, (y1 - y0 + 1) as u16),
+    )
+}
+
+/// A place found for a gap's crossing.
+struct Spot {
+    /// One line for each tile of its width.
+    lines: Vec<Gap>,
+    /// Whether the zone it is built from is at the gaps' `a`.
+    ahead: bool,
+}
+
+impl Spot {
+    fn near(&self) -> Vec<Point> {
+        self.lines.iter().map(|g| if self.ahead { g.a } else { g.b }).collect()
+    }
+    fn far(&self) -> Vec<Point> {
+        self.lines.iter().map(|g| if self.ahead { g.b } else { g.a }).collect()
+    }
+    /// From near to far.
+    fn dir(&self) -> Dir8 {
+        if self.ahead { self.lines[0].dir } else { self.lines[0].dir.opposite() }
+    }
+}
+
+impl Plan<'_> {
+    /// Builds a crossing if there is room for it, and says so.
+    pub(crate) fn cross(
+        &mut self,
+        kind: Ref<Crossing>,
+        bar: Option<Ref<Thing>>,
+        from: u32,
+        to: u32,
+        why: Purpose,
+        rng: &mut Rng,
+    ) -> bool {
+        let content = self.content;
+        let c = &content.crossings[kind];
+        let place = c.lay.iter().find_map(|l| match l {
+            Lay::Through(of) => Some(of),
+            _ => None,
+        });
+        let ends = c.lay.iter().find_map(|l| match l {
+            Lay::Ends(a, b) => Some((*a, *b)),
+            _ => None,
+        });
+        let needs = asks(content, &c.lay, bar);
+        let field = self.zones[from as usize].field;
+        let at = if let Some(of) = place {
+            let Some(at) = self.tunnel(of, bar, from, to, rng) else {
+                return false;
+            };
+            at
+        } else if let Some((thing, lead)) = ends {
+            let Some(a) = self.end_spot(thing, lead, from, to, rng) else {
+                return false;
+            };
+            let Some(b) = self.end_spot(thing, lead, to, from, rng) else {
+                return false;
+            };
+            let there = self.zones[to as usize].field;
+            let p = self.lay_end(thing, lead, field, a, rng);
+            let q = self.lay_end(thing, lead, there, b, rng);
+            self.ends.push(((field, p), (there, q), needs.clone()));
+            self.anchor(from, a.0);
+            self.anchor(to, b.0);
+            a.0
+        } else {
+            let Some(s) = self.spot(c, from, to, rng) else {
+                return false;
+            };
+            if !self.lay(c, bar, &s, field, rng) {
+                return false;
+            }
+            let (near, far) = (s.near(), s.far());
+            for (z, ps, d) in [(from, &near, s.dir().opposite()), (to, &far, s.dir())] {
+                self.anchor(z, ps[0]);
+                for p in ps {
+                    for q in [*p, p.step(d)] {
+                        if self.fields[field].use_at(q) == Use::Free {
+                            self.fields[field].set(q, Use::Keep);
+                        }
+                    }
+                }
+            }
+            near[0]
+        };
+        let one_way = bar.is_some_and(|b| self.one_way(b));
+        let (from, to) = if one_way { (to, from) } else { (from, to) };
+        self.ways.push(Way {
+            from,
+            to,
+            needs,
+            back: !one_way,
+            built: Some(Built {
+                kind,
+                purpose: why,
+                field,
+                at,
+            }),
+        });
+        true
+    }
+
+    pub fn anchor(&mut self, z: u32, p: Point) {
+        self.anchors[z as usize].push(p);
+    }
+
+    /// The best place to get from one zone to another by this crossing.
+    fn spot(&self, c: &Crossing, from: u32, to: u32, rng: &mut Rng) -> Option<Spot> {
+        let gaps = self.gaps.get(&(from.min(to), from.max(to)))?;
+        let field = self.zones[from as usize].field;
+        let f = &self.fields[field];
+        let (least, most) = c
+            .lay
+            .iter()
+            .find_map(|l| match l {
+                Lay::Span(_, w) => Some(*w),
+                _ => None,
+            })
+            .unwrap_or((1, 1));
+        let key = |g: &Gap| (g.a.y, g.a.x, g.dir as u8, g.len);
+        let mut known: Vec<_> = gaps.iter().filter(|g| fits(c.over, g)).map(key).collect();
+        known.sort_unstable();
+        let has = |g: &Gap| known.binary_search(&key(g)).is_ok();
+        let moved = |g: &Gap, n: i32| {
+            let side = if matches!(g.dir, Dir8::E | Dir8::W) { Dir8::S } else { Dir8::E };
+            Gap { a: along(g.a, side, n), b: along(g.b, side, n), ..*g }
+        };
+        let mut found: Vec<(Spot, f64)> = Vec::new();
+        for g in gaps.iter().filter(|g| fits(c.over, g)) {
+            let ahead = f.zone_at(g.a) == from;
+            let wide = (0..i32::from(most)).take_while(|n| has(&moved(g, *n))).count() as i32;
+            if wide < i32::from(least) {
+                continue;
+            }
+            let neck = matches!(g.over, Between::Neck(_));
+            let wide = if neck { 1 } else { i32::from(least) + rng.below((wide - i32::from(least) + 1) as usize) as i32 };
+            let s = Spot {
+                lines: (0..wide).map(|n| moved(g, n)).collect(),
+                ahead,
+            };
+            // Walls beside stairs, and banks beside a bridge, go straight on.
+            let straight = neck || has(&moved(g, -1)) && has(&moved(g, wide));
+            if matches!(g.over, Between::Wall(_)) && !straight {
+                continue;
+            }
+            let free = |p: &Point| f.use_at(*p) == Use::Free;
+            let ok = s.near().iter().all(|p| {
+                let back = p.step(s.dir().opposite());
+                free(p) && f.zone_at(back) == from && f.use_at(back) != Use::Taken
+            }) && s.far().iter().all(|p| {
+                let on = p.step(s.dir());
+                free(p) && f.zone_at(on) == to && f.use_at(on) != Use::Taken
+            });
+            if !ok {
+                continue;
+            }
+            let close = |z: u32, p: Point| {
+                let near = self.anchors[z as usize].iter().map(|a| apart(*a, p)).min();
+                near.unwrap_or(40).min(40)
+            };
+            let (a, b) = (s.near()[0], s.far()[0]);
+            let near = close(from, a).min(close(to, b));
+            if near < 4 && !neck {
+                continue;
+            }
+            let room = |p: Point| f64::from(f.room_at(p.step(Dir8::N)).max(f.room_at(p)).min(4));
+            let score = (0.3 + f64::from(near) / 20.0)
+                * (0.3 + room(a) + room(b))
+                * if straight { 1.0 } else { 0.4 }
+                / (1.0 + f64::from(g.len) / 6.0);
+            found.push((s, score));
+        }
+        let i = rng.weighted(found.iter().map(|f| f.1))?;
+        Some(found.swap_remove(i).0)
+    }
+
+    fn lay(
+        &mut self,
+        c: &Crossing,
+        bar: Option<Ref<Thing>>,
+        s: &Spot,
+        field: usize,
+        rng: &mut Rng,
+    ) -> bool {
+        // What has to stand at just the right distance is looked for before anything is put down.
+        let mut banks = Vec::new();
+        for l in &c.lay {
+            if let Lay::Bank(t, both) = l {
+                for back in [false, true] {
+                    if back && !both {
+                        continue;
+                    }
+                    let Some(p) = self.bank(*t, s, field, back) else {
+                        return false;
+                    };
+                    banks.push((*t, p));
+                }
+            }
+        }
+        for (t, p) in banks {
+            self.put(field, t, p, rng.next_u64());
+            self.fields[field].set(p, Use::Taken);
+        }
+        let g = s.lines[0];
+        let level = self.fields[field].level(g.a);
+        for l in &c.lay {
+            match l {
+                Lay::Span(t, _) => {
+                    let tiers = if let Between::Wall(n) = g.over { i32::from(n) } else { 1 };
+                    let deep = i32::from(g.len) / tiers;
+                    for k in 0..tiers {
+                        let tiles: Vec<Point> = s
+                            .lines
+                            .iter()
+                            .flat_map(|g| [1, deep].map(|n| along(g.a, g.dir, k * deep + n)))
+                            .collect();
+                        let (at, span) = frame(&tiles);
+                        self.fields[field].area.things.push(Placed {
+                            thing: t.index,
+                            at,
+                            level: level + k as i8,
+                            facing: g.dir,
+                            span,
+                            seed: rng.next_u64(),
+                            role: None,
+                        });
+                    }
+                }
+                Lay::Fill(of) => self.shut_neck(&g, of, bar, field, rng),
+                _ => {}
+            }
+        }
+        if let (Some(b), false) = (bar, matches!(g.over, Between::Neck(_))) {
+            for p in s.near() {
+                let i = self.put(field, b, p, rng.next_u64());
+                // A bolt is drawn from the far side.
+                self.fields[field].area.things[i].facing = s.dir();
+                self.fields[field].set(p, Use::Taken);
+            }
+        }
+        true
+    }
+
+    fn shut_neck(
+        &mut self,
+        g: &Gap,
+        of: &[(Ref<Thing>, f32)],
+        bar: Option<Ref<Thing>>,
+        field: usize,
+        rng: &mut Rng,
+    ) {
+        let Between::Neck(n) = g.over else { return };
+        self.shut.insert(n);
+        let neck = self.necks[n as usize].clone();
+        for p in &neck.fill {
+            if neck.lane.contains(p) {
+                self.fields[field].set(*p, Use::Keep);
+            } else if let Some(i) = rng.weighted(of.iter().map(|o| f64::from(o.1))) {
+                self.put(field, of[i].0, *p, rng.next_u64());
+            }
+        }
+        if let Some(b) = bar {
+            let p = neck.lane[1];
+            let i = self.put(field, b, p, rng.next_u64());
+            self.fields[field].area.things[i].facing = g.dir;
+            self.fields[field].set(p, Use::Taken);
+        }
+    }
+
+    /// Necks nothing was built at: open where both sides are alike to the plan, else grown over.
+    pub(crate) fn settle_necks(&mut self) {
+        let judged = self.judge();
+        let mut rng = self.rng.fork("necks");
+        for i in 0..self.necks.len() as u32 {
+            if self.shut.contains(&i) {
+                continue;
+            }
+            let n = self.necks[i as usize].clone();
+            let [a, b] = crate::field::ends(&n);
+            let f = &mut self.fields[n.field];
+            let (y, z) = (f.zone_at(a), f.zone_at(b));
+            let sure = |z: u32| judged.sure.get(z as usize).and_then(Option::as_ref);
+            if y == z || sure(y).is_some() && sure(y) == sure(z) {
+                for p in &n.fill {
+                    f.set(*p, Use::Keep);
+                }
+                if y != z {
+                    self.ways.push(Way { from: y, to: z, needs: Vec::new(), back: true, built: None });
+                }
+                continue;
+            }
+            // What grows over it is what grows over others in such country.
+            let fills: Vec<(&Vec<(Ref<Thing>, f32)>, f64)> = self
+                .content
+                .crossings
+                .iter()
+                .filter_map(|(_, _, c)| {
+                    let fill = c.lay.iter().find_map(|l| match l {
+                        Lay::Fill(of) => Some(of),
+                        _ => None,
+                    })?;
+                    Some((fill, self.fit(c, y, z, Purpose::Route)))
+                })
+                .collect();
+            if let Some(k) = rng.weighted(fills.iter().map(|f| f.1)) {
+                let of = fills[k].0;
+                for p in &n.fill {
+                    if let Some(t) = rng.weighted(of.iter().map(|o| f64::from(o.1))) {
+                        self.put(n.field, of[t].0, *p, rng.next_u64());
+                    }
+                }
+            }
+        }
+    }
+
+    /// Where something has to stand for one to get over with it: what throws, on the near side; what holds a
+    /// hook, on the far one.
+    fn bank(&self, t: Ref<Thing>, s: &Spot, field: usize, back: bool) -> Option<Point> {
+        let content = self.content;
+        let f = &self.fields[field];
+        let (near, far, dir) = if back {
+            (s.far()[0], s.near()[0], s.dir().opposite())
+        } else {
+            (s.near()[0], s.far()[0], s.dir())
+        };
+        let free = |p: Point| f.use_at(p) == Use::Free && f.room_at(p) >= 1;
+        let kind = &content.things[t];
+        let launch = kind.mechanism.iter().flat_map(|m| &m.does).find_map(|e| match e {
+            Effect::Launches(m) => Some(&content.moves[*m]),
+            _ => None,
+        });
+        if let Some(m) = launch {
+            let ground = Moving::new(&f.area, content);
+            let goal = f.zone_at(far);
+            let mut best: Option<(f32, Point)> = None;
+            for n in 0..4 {
+                for side in -2..=2 {
+                    let p = along(along(near, dir.opposite(), n), dir.turn(2), side);
+                    if !free(p) || f.zone_at(p) != f.zone_at(near) {
+                        continue;
+                    }
+                    let lands = reach(&ground, m, Stand::on(p, f.level(p)));
+                    let share: f32 = lands
+                        .iter()
+                        .filter(|l| f.zone_at(l.at) == goal && f.use_at(l.at) != Use::Taken)
+                        .map(|l| l.share)
+                        .sum();
+                    // One must be able to aim it.
+                    if share > 0.03 && best.is_none_or(|b| share > b.0) {
+                        best = Some((share, p));
+                    }
+                }
+            }
+            return best.map(|b| b.1);
+        }
+        // Pulled along the line, one ends before what holds.
+        let p = far.step(dir);
+        let reach = content.moves.iter().filter_map(|(_, _, m)| {
+            let holds = m.to.iter().any(|w| kind.tags.iter().any(|t| t.0 == w.0));
+            match m.reach {
+                content::Reach::Cross(r) if holds => Some(r),
+                _ => None,
+            }
+        });
+        let long = f32::from(s.lines[0].len) + 2.0;
+        (reach.fold(0.0, f32::max) >= long && free(p)).then_some(p)
+    }
+
+    fn tunnel(
+        &mut self,
+        of: &[(Ref<Place>, f32)],
+        bar: Option<Ref<Thing>>,
+        from: u32,
+        to: u32,
+        rng: &mut Rng,
+    ) -> Option<Point> {
+        let place = of[rng.weighted(of.iter().map(|o| f64::from(o.1)))?].0;
+        let mut a = self.site(from, place, false, rng)?;
+        // Taken back should the other side have no room.
+        let Some(b) = self.site(to, place, false, rng) else {
+            self.unsite(&a);
+            return None;
+        };
+        if let Some(b) = bar {
+            self.put(a.field, b, a.front, rng.next_u64());
+            self.fields[a.field].set(a.front, Use::Taken);
+            a.needs = asks(self.content, &[], Some(b));
+        }
+        let at = a.front;
+        let words = self.words(from);
+        self.delves.push(Delve {
+            place,
+            why: Why::Passage,
+            sites: vec![a, b],
+            holds: Vec::new(),
+            secret: false,
+            end: false,
+            tags: words,
+            plot: Vec::new(),
+        });
+        Some(at)
+    }
+
+    /// A tile for one end of a leap, and which way its water lies if it needs any.
+    fn end_spot(
+        &self,
+        t: Ref<Thing>,
+        lead: Option<Ref<Thing>>,
+        z: u32,
+        other: u32,
+        rng: &mut Rng,
+    ) -> Option<(Point, Dir8)> {
+        let zone = &self.zones[z as usize];
+        let f = &self.fields[zone.field];
+        let there = &self.zones[other as usize];
+        let afloat = self.content.things[t].stands == Stands::Liquid;
+        let step = (zone.tiles.len() / 4000).max(1);
+        let mut found: Vec<(Point, Dir8, f64)> = Vec::new();
+        for p in zone.tiles.iter().skip(rng.below(step)).step_by(step) {
+            if f.use_at(*p) != Use::Free {
+                continue;
+            }
+            let near = self.anchors[z as usize].iter().map(|a| apart(*a, *p)).min().unwrap_or(30);
+            if near < 7 {
+                continue;
+            }
+            let toward = if there.field == zone.field { apart(*p, there.heart) } else { 0 };
+            let weight = (0.2 + f64::from(near.min(30)) / 30.0) * libm::exp(-f64::from(toward) / 25.0);
+            if afloat && lead.is_some() {
+                let wet = |q: Point| {
+                    let c = f.area.tile(q).and_then(Tile::whole);
+                    c.is_some_and(|c| matches!(c.form, Form::Liquid { .. }) && c.level == zone.level)
+                };
+                let open = |d: &Dir8| {
+                    let out = (1..=6).all(|n| (-1..=1).all(|k| wet(along(along(*p, *d, n), d.turn(2), k))));
+                    out && f.zone_at(p.step(d.opposite())) == z
+                };
+                if let Some(d) = [Dir8::S, Dir8::E, Dir8::W, Dir8::N].iter().find(|d| open(d)) {
+                    found.push((*p, *d, weight));
+                }
+            } else if f.room_at(*p) >= 4 {
+                found.push((*p, Dir8::S, weight * f64::from(f.room_at(*p).min(9))));
+            }
+        }
+        rng.weighted(found.iter().map(|f| f.2)).map(|i| (found[i].0, found[i].1))
+    }
+
+    /// Puts one end of a leap down. Gives the tile it is taken from.
+    fn lay_end(
+        &mut self,
+        t: Ref<Thing>,
+        lead: Option<Ref<Thing>>,
+        field: usize,
+        (p, d): (Point, Dir8),
+        rng: &mut Rng,
+    ) -> Point {
+        const LONG: i32 = 3;
+        let afloat = self.content.things[t].stands == Stands::Liquid;
+        let f = &mut self.fields[field];
+        if let (true, Some(lead)) = (afloat, lead) {
+            f.set(p, Use::Keep);
+            let level = f.level(p);
+            let (at, span) = frame(&[along(p, d, 1), along(p, d, LONG)]);
+            f.area.things.push(Placed {
+                thing: lead.index,
+                at,
+                level,
+                facing: d,
+                span,
+                seed: rng.next_u64(),
+                role: None,
+            });
+            let end = along(p, d, LONG + 1);
+            // It lies along the way out when that is north or south, else beside the end.
+            let at = if d == Dir8::N { end.step(Dir8::N) } else { end };
+            self.put(field, t, at, rng.next_u64());
+            return end;
+        }
+        for y in -1..=1 {
+            for x in -1..=1 {
+                f.set(Point::new(p.x + x, p.y + y), Use::Keep);
+            }
+        }
+        if afloat {
+            // A shallow pond of its own, its corners cut.
+            let water = pool(self.content, f.area.region(p));
+            for y in -1..=1i32 {
+                for x in -1..=1i32 {
+                    let q = Point::new(p.x + x, p.y + y);
+                    let Some(tile) = f.area.tile_mut(q) else { continue };
+                    let level = tile.cells[0].level;
+                    for k in Tri::ALL {
+                        let (sx, sy) = k.side().delta();
+                        let corner = x != 0 && y != 0 && (sx == x || sy == y);
+                        if !corner {
+                            tile.cells[k as usize] = Cell { form: Form::Liquid { depth: 1 }, level, material: water };
+                        }
+                    }
+                    let i = f.area.index(q);
+                    f.zone[i] = crate::field::NONE;
+                    f.uses[i] = Use::Taken;
+                }
+            }
+        }
+        self.fields[field].set(p, Use::Taken);
+        self.put(field, t, p, rng.next_u64());
+        p
+    }
+
+    /// An entrance for a place in a zone, put on the land.
+    pub fn site(&mut self, z: u32, place: Ref<Place>, secret: bool, rng: &mut Rng) -> Option<Site> {
+        let content = self.content;
+        let field = self.zones[z as usize].field;
+        let mut words = self.words(z);
+        words.extend(content.places[place].tags.iter().map(|t| t.0.clone()));
+        if secret {
+            words.push("secret".into());
+        }
+        let has = |w: &str| words.iter().any(|x| x == w);
+        let mut fronts: Vec<(Ref<Front>, f64)> = content
+            .fronts
+            .iter()
+            .filter(|(_, _, f)| f.of.iter().any(|t| has(&t.0)) && f.only.iter().all(|w| has(w)))
+            .map(|(r, _, f)| (r, f64::from(f.weight) * weigh(&f.at, has)))
+            .collect();
+        while let Some(i) = rng.weighted(fronts.iter().map(|f| f.1)) {
+            let (look, _) = fronts.swap_remove(i);
+            let front = &content.fronts[look];
+            let found = match &front.build {
+                Setting::Wall(t, straight) => self.wall_site(z, *t, i32::from(*straight), rng).map(|p| (p, None)),
+                Setting::House { shells, wide, deep, floors, ruin } => {
+                    let size = (
+                        i32::from(wide.0) + rng.below(usize::from(wide.1 - wide.0) + 1) as i32,
+                        i32::from(deep.0) + rng.below(usize::from(deep.1 - deep.0) + 1) as i32,
+                    );
+                    let floors = floors.0 + rng.below(usize::from(floors.1 - floors.0) + 1) as u8;
+                    let ruin = ruin.0 + rng.below(usize::from(ruin.1 - ruin.0) + 1) as u8;
+                    self.house_site(z, shells, size, floors, ruin, rng).map(|p| (p, None))
+                }
+                Setting::Hole(t, lift) => self.hole_site(z, *t, rng).map(|p| (p, Some(*lift))),
+            };
+            let Some((door, hole)) = found else { continue };
+            let before = if hole.is_some() { door } else { door.step(Dir8::S) };
+            let f = &mut self.fields[field];
+            for y in 0..=2 {
+                for x in -1..=1 {
+                    let q = Point::new(before.x + x, before.y + y);
+                    if f.use_at(q) == Use::Free {
+                        f.set(q, Use::Keep);
+                    }
+                }
+            }
+            if let Some(i) = rng.weighted(front.beside.iter().map(|b| f64::from(b.1))) {
+                for x in [-2, 2] {
+                    let q = Point::new(before.x + x, before.y);
+                    if self.fields[field].use_at(q) == Use::Free && self.fields[field].room_at(q) > 0 {
+                        self.put(field, front.beside[i].0, q, rng.next_u64());
+                        self.fields[field].set(q, Use::Taken);
+                    }
+                }
+            }
+            self.anchor(z, before);
+            return Some(Site { field, zone: z, door, front: before, look, hole, needs: Vec::new() });
+        }
+        None
+    }
+
+    /// Takes back what [`Plan::site`] put down.
+    fn unsite(&mut self, s: &Site) {
+        let f = &mut self.fields[s.field];
+        // The door is the last thing or building there is, but for what stands beside it.
+        let near = |p: Point| apart(p, s.front) <= 2;
+        while f.area.things.last().is_some_and(|t| near(t.at)) {
+            if let Some(t) = f.area.things.pop() {
+                f.set(t.at, if f.zone_at(t.at) == s.zone { Use::Free } else { Use::Taken });
+            }
+        }
+        if f.area.buildings.last().is_some_and(|b| b.at.y + i32::from(b.h) == s.front.y)
+            && let Some(b) = f.area.buildings.pop()
+        {
+            for y in 0..i32::from(b.h) {
+                for x in 0..i32::from(b.w) {
+                    f.set(Point::new(b.at.x + x, b.at.y + y), Use::Free);
+                }
+            }
+        }
+        self.anchors[s.zone as usize].pop();
+    }
+
+    /// How good a tile is for something new: far from what is there.
+    fn lonely(&self, z: u32, p: Point) -> f64 {
+        let near = self.anchors[z as usize].iter().map(|a| apart(*a, p)).min().unwrap_or(30);
+        if near < 7 { 0.0 } else { 0.1 + f64::from(near.min(36)) / 36.0 }
+    }
+
+    fn wall_site(&mut self, z: u32, t: Ref<Thing>, straight: i32, rng: &mut Rng) -> Option<Point> {
+        let zone = &self.zones[z as usize];
+        let f = &self.fields[zone.field];
+        let wall = |p: Point, r: u8| {
+            let c = f.area.tile(p).and_then(Tile::whole);
+            c.is_some_and(|c| c.form == Form::Wall { face: Dir8::S, row: r } && c.level == zone.level)
+        };
+        let good = |p: Point| f.zone_at(p) == z && wall(p.step(Dir8::N), 0) && wall(along(p, Dir8::N, 2), 1);
+        let side = straight / 2;
+        let spots: Vec<(Point, f64)> = zone
+            .tiles
+            .iter()
+            .filter(|p| f.use_at(**p) == Use::Free && f.zone_at(p.step(Dir8::S)) == z)
+            .filter(|p| (-side..=side).all(|x| good(Point::new(p.x + x, p.y))))
+            // Stairs beside a door would leave no wall between.
+            .filter(|p| (-2..=2).all(|x| f.use_at(Point::new(p.x + x, p.y)) == Use::Free))
+            .map(|p| (*p, self.lonely(z, *p)))
+            .collect();
+        let (p, _) = spots[rng.weighted(spots.iter().map(|s| s.1))?];
+        let door = p.step(Dir8::N);
+        let field = zone.field;
+        self.put(field, t, door, rng.next_u64());
+        Some(door)
+    }
+
+    fn house_site(
+        &mut self,
+        z: u32,
+        shells: &[(Ref<Shell>, f32)],
+        (w, h): (i32, i32),
+        floors: u8,
+        ruin: u8,
+        rng: &mut Rng,
+    ) -> Option<Point> {
+        let zone = &self.zones[z as usize];
+        let field = zone.field;
+        let f = &self.fields[field];
+        let mut spots = Vec::new();
+        for _ in 0..90 {
+            let p = zone.tiles[rng.below(zone.tiles.len())];
+            let at = Point::new(p.x - w / 2, p.y - h);
+            let fits = (-1..=h + 2).all(|y| {
+                (-1..=w).all(|x| f.use_at(Point::new(at.x + x, at.y + y)) == Use::Free)
+            });
+            if fits {
+                spots.push((at, self.lonely(z, p)));
+            }
+        }
+        let (at, _) = spots[rng.weighted(spots.iter().map(|s| s.1))?];
+        let shell = shells[rng.weighted(shells.iter().map(|s| f64::from(s.1)))?].0;
+        let level = zone.level;
+        let b = Building {
+            shell: shell.index,
+            at,
+            w: w as u8,
+            h: h as u8,
+            cells: vec![15; (w * h) as usize],
+            floors,
+            doors: vec![((w / 2) as u8, (h - 1) as u8)],
+            level,
+            family: rng.next_u64() as u32,
+            seed: rng.next_u64() as u32,
+            ruin,
+        };
+        let f = &mut self.fields[field];
+        for y in 0..h {
+            for x in 0..w {
+                f.set(Point::new(at.x + x, at.y + y), Use::Taken);
+            }
+        }
+        f.area.buildings.push(b);
+        Some(Point::new(at.x + w / 2, at.y + h - 1))
+    }
+
+    fn hole_site(&mut self, z: u32, t: Ref<Thing>, rng: &mut Rng) -> Option<Point> {
+        let zone = &self.zones[z as usize];
+        let field = zone.field;
+        let f = &self.fields[field];
+        let mut spots = Vec::new();
+        for _ in 0..60 {
+            let p = zone.tiles[rng.below(zone.tiles.len())];
+            if f.room_at(p) >= 2 && f.use_at(p) == Use::Free {
+                spots.push((p, self.lonely(z, p)));
+            }
+        }
+        let (p, _) = spots[rng.weighted(spots.iter().map(|s| s.1))?];
+        self.put(field, t, p, rng.next_u64());
+        self.fields[field].set(p, Use::Taken);
+        Some(p)
+    }
+}
+
+trait Region {
+    fn region(&self, p: Point) -> Option<u16>;
+}
+impl Region for core_::Area {
+    /// The biome of a tile.
+    fn region(&self, p: Point) -> Option<u16> {
+        let o = self.owner.get(self.index(p))?.iter().find(|o| **o != u16::MAX)?;
+        Some(self.regions[usize::from(*o)].biome)
+    }
+}
+
+/// What a pond is filled with in a country: its own water, or that of most others.
+pub fn pool(content: &Content, biome: Option<u16>) -> u16 {
+    let own = biome.and_then(|b| content.biomes[Ref::new(b)].water);
+    if let Some(w) = own {
+        return w.index;
+    }
+    let clear = content.materials.iter().find(|(_, _, m)| {
+        m.liquid.is_some_and(|l| l.swimmable) && m.tags.iter().any(|t| t.0 == "water")
+    });
+    clear.map_or(0, |m| m.0.index)
+}

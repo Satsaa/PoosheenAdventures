@@ -1,0 +1,7 @@
+(
+    about: "Those who did not find water.",
+    at: [],
+    only: ["dry", "bog"],
+    thick: 0.002,
+    of: [("bones", 1)],
+)

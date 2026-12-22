@@ -25,6 +25,7 @@ mod scene;
 mod shade;
 mod things;
 mod viewer;
+mod worlds;
 
 pub use away::{Asked, Away, Oven};
 pub use frame::*;
@@ -35,4 +36,5 @@ pub use render::{MAX_LAMPS, Renderer, Stats, features, limits};
 pub use scene::{Art, Body, Scene, Studio};
 pub use shade::Shades;
 pub use things::{Outfit, Things};
+pub use worlds::Worlds;
 pub use viewer::{Settings, Switch, Took, Viewer, ZOOMS, Zoom};

@@ -1,0 +1,18 @@
+(
+    name: "Camp",
+    about: "Somebody slept here last night, and means to again.",
+    often: 0.07,
+    at: [("trees", 1.4), ("ledge", 0.4), ("sky", 0.2)],
+    lay: [
+        " b.. ",
+        "..f.b",
+        " .... ",
+        " k.c ",
+    ],
+    key: {
+        'b': Any([("bench", 1), ("barrel", 1)]),
+        'f': Any([("campfire", 1)]),
+        'k': Any([("crate", 2), ("barrel", 1)]),
+        'c': Prize([("crate", 1), ("chest", 1)]),
+    },
+)

@@ -1,0 +1,8 @@
+(
+    name: "Boat",
+    about: "Docks on two shores and a boat between, for whoever has a ticket.",
+    over: Apart(10, 260),
+    at: [("shore", 3), ("reward", 0)],
+    weight: 3,
+    lay: [Ends("boat", Some("dock"))],
+)

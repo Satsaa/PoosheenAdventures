@@ -1,0 +1,35 @@
+// Motes rising from a pond that shines from below, and rings that run outward.
+(
+    front: 0.1,
+    skins: [
+        (ramp: "light", glow: 1, bare: true),
+        (ramp: "glass", glow: 1, bare: true),
+    ],
+    bones: [
+        (name: "ring-0", at: (0, 0, 0.02)),
+        (name: "ring-1", at: (0, 0, 0.03)),
+        (name: "mote-0", at: (-0.3, 0.1, 0.05)),
+        (name: "mote-1", at: (0.28, -0.12, 0.05)),
+        (name: "mote-2", at: (0.05, 0.28, 0.05)),
+        (name: "mote-3", at: (-0.08, -0.2, 0.05)),
+    ],
+    parts: [
+        (bone: "ring-0", skin: 1, shape: Ring(r: 0.3, tube: 0.022)),
+        (bone: "ring-1", skin: 0, shape: Ring(r: 0.16, tube: 0.02)),
+        (bone: "mote-0", skin: 0, shape: Ball(0.035)),
+        (bone: "mote-1", skin: 0, shape: Ball(0.03)),
+        (bone: "mote-2", skin: 1, shape: Ball(0.035)),
+        (bone: "mote-3", skin: 0, shape: Ball(0.025)),
+    ],
+    clips: {
+        "idle": (seconds: 2.4, frames: 8, tracks: [
+            (bone: "ring-0", of: Swell, waves: [(amount: (0.35, 0.35, 0), phase: 0)]),
+            (bone: "ring-1", of: Swell, waves: [(amount: (0.4, 0.4, 0), phase: 0.5)]),
+            (bone: "mote-0", of: Move, keys: [(0, (0, 0, 0)), (0.97, (0, 0, 0.8)), (1, (0, 0, 0))]),
+            (bone: "mote-1", of: Move, keys: [(0, (0, 0, 0.4)), (0.5, (0, 0, 0.8)), (0.53, (0, 0, 0)), (1, (0, 0, 0.4))]),
+            (bone: "mote-2", of: Move, keys: [(0, (0, 0, 0.6)), (0.25, (0, 0, 0.8)), (0.28, (0, 0, 0)), (1, (0, 0, 0.6))]),
+            (bone: "mote-3", of: Move, keys: [(0, (0, 0, 0.2)), (0.75, (0, 0, 0.8)), (0.78, (0, 0, 0)), (1, (0, 0, 0.2))]),
+        ]),
+    },
+    views: 1,
+)

@@ -1,0 +1,19 @@
+(
+    name: "Pond",
+    about: "Too small for a name.",
+    often: 0.08,
+    at: [("settled", 2), ("wet", 1.5), ("dry", 0), ("cold", 0.2), ("rocky", 0.2), ("sky", 0.5)],
+    only: ["grass"],
+    lay: [
+        " h.... ",
+        "..www.h",
+        "..www..",
+        "h.wwK. ",
+        " ..h.. ",
+    ],
+    key: {
+        'w': Pool,
+        'h': Any([("reeds", 3), ("flowers", 1)]),
+        'K': Critter,
+    },
+)

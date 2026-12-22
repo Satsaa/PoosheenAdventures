@@ -1,0 +1,9 @@
+(
+    about: "Pines that bear the snow.",
+    at: [],
+    only: ["cold"],
+    never: ["trees"],
+    thick: 0.2,
+    stands: (0.24, 10),
+    of: [("snow-pine", 4), ("pine", 1), ("snow-bush", 1.5)],
+)

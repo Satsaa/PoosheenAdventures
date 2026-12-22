@@ -1,1 +1,451 @@
-//! Puts the whole world together.
+//! Puts the whole world together: from a seed to areas full of ways, places, creatures and things, proven to be
+//! open to whoever plays it from start to end.
+//!
+//! [`make`] runs the steps in order:
+//! 1. `land` makes the surface, and islands for the sky.
+//! 2. [`field`] cuts them into zones and finds what lies between.
+//! 3. [`plan`] leads a way through them, and [`build`] puts each crossing and entrance down as it is chosen.
+//! 4. Settlements, if somebody builds them.
+//! 5. [`dress`]: scenes and growth, off the ways that stay free.
+//! 6. [`deep`] has the places below built, [`living`] fills everything with life.
+//! 7. People and their stories, if somebody tells them.
+//! 8. [`prove`] walks the finished map.
+
+pub mod build;
+pub mod deep;
+pub mod dress;
+pub mod field;
+pub mod living;
+pub mod plan;
+pub mod prove;
+mod seam;
+
+pub use deep::Treasure;
+pub use plan::{Plan, Purpose};
+pub use prove::Proof;
+pub use seam::Neighbours;
+
+use content::{Content, Ref, Thing, Uses};
+use core_::{Area, Form, Rng, Tile, World};
+use deep::Deep;
+use field::{Field, NONE};
+use pact::Use;
+use plan::Delve;
+use std::collections::{BTreeMap, BTreeSet};
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Settings {
+    pub land: land::Settings,
+    /// How much sky there is, 1 the usual. Creatures, growth and secrets go by what their files say.
+    pub sky: f32,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            land: land::Settings::default(),
+            sky: 1.0,
+        }
+    }
+}
+
+/// A finished world with everything known about it.
+pub struct Made<'c> {
+    pub world: World,
+    pub plan: Plan<'c>,
+    pub deep: Deep,
+    pub staged: Vec<dress::Staged>,
+    pub proof: Proof,
+    pub facts: Vec<pact::Fact>,
+}
+
+/// Told what is being done and how far the whole is, 0 to 1. Answers whether to go on.
+pub type Progress<'a> = &'a mut dyn FnMut(&str, f32) -> bool;
+
+/// Makes the world of a seed, or nothing when `progress` said to stop.
+pub fn make<'c>(
+    seed: u64,
+    settings: Settings,
+    content: &'c Content,
+    neighbours: &Neighbours,
+    progress: Progress,
+) -> Option<Made<'c>> {
+    let rng = Rng::new(seed).fork("world");
+    let ground = land::make(seed, settings.land, content, &mut |w, t| progress(w, t * 0.2))?;
+    if !progress("Hanging islands in the sky", 0.2) {
+        return None;
+    }
+    let mut fields = vec![Field::new(calm(ground.area, content), false)];
+    fields.extend(sky(&rng, &settings, content));
+    if !progress("Looking for ways", 0.24) {
+        return None;
+    }
+    let mut plan = survey(fields, content, rng);
+    plan.grow(&mut |t| progress("Laying out the adventure", 0.28 + 0.2 * t))?;
+    if !progress("Hiding secrets", 0.48) {
+        return None;
+    }
+    plan.shorten();
+    let ledges = plan.ledges();
+    secrets(&mut plan);
+    plan.settle_necks();
+    bury(&mut plan);
+    if !progress("Raising towns", 0.52) {
+        return None;
+    }
+    let towns = seam::towns(&mut plan, neighbours);
+    if !progress("Planting trees", 0.56) {
+        return None;
+    }
+    dress::paths(&mut plan);
+    let mut reached: Vec<bool> = plan.stage.iter().map(Option::is_some).collect();
+    ledges.iter().for_each(|z| reached[*z as usize] = true);
+    let staged = dress::scenes(&mut plan, &reached);
+    let growth = plan.rng.fork("growth");
+    for (i, f) in plan.fields.iter_mut().enumerate() {
+        dress::grow(f, content, &growth.nth(i as u64));
+    }
+    if !progress("Digging caves and dungeons", 0.64) {
+        return None;
+    }
+    let mut world = World {
+        seed,
+        start: plan.start,
+        areas: plan.fields.iter().map(|f| f.area.clone()).collect(),
+        ..World::default()
+    };
+    let mut deep = deep::dig(&plan, content, &plan.rng.fork("deep"), &mut world);
+    for e in &plan.ends {
+        world.links.push(core_::Link {
+            from: (e.0.0 as u32, e.0.1),
+            to: (e.1.0 as u32, e.1.1),
+            back: true,
+        });
+    }
+    prizes(&plan, &staged, &mut deep);
+    if !progress("Waking creatures", 0.8) {
+        return None;
+    }
+    let mut cast = living::Cast::default();
+    living::settle(&plan, &staged, &mut cast, &mut world);
+    living::haunt(&plan, &deep, &mut cast, &mut world);
+    world.grown = cast.grown;
+    if !progress("Walking every way", 0.92) {
+        return None;
+    }
+    let proof = prove::prove(&world, plan.fields.len(), &deep.built, &deep.treasures, content);
+    let facts = seam::facts(&plan, &deep, &staged, &towns, &proof, &world);
+    seam::people(&mut world, &facts, &towns, neighbours, &plan);
+    progress("Done", 1.0).then_some(Made {
+        world,
+        plan,
+        deep,
+        staged,
+        proof,
+        facts,
+    })
+}
+
+/// Out on the open sea nobody bobs along: there the water is another.
+fn calm(mut area: Area, content: &Content) -> Area {
+    const DEEP: u8 = 5;
+    let wild = content.materials.iter().find(|(_, _, m)| {
+        m.liquid.is_some_and(|l| !l.swimmable) && m.tags.iter().any(|t| t.0 == "open-sea")
+    });
+    let Some((wild, ..)) = wild else { return area };
+    for i in 0..area.tiles.len() {
+        let sea = area.owner.get(i).is_some_and(|o| *o == [u16::MAX; 4]);
+        if !sea {
+            continue;
+        }
+        for c in &mut area.tiles[i].cells {
+            if matches!(c.form, Form::Liquid { depth } if depth >= DEEP) {
+                c.material = wild.index;
+            }
+        }
+    }
+    area
+}
+
+/// Islands over the land: made as land is, with nothing where its sea would be.
+fn sky(rng: &Rng, settings: &Settings, content: &Content) -> Option<Field> {
+    let s = settings.land;
+    let mut rng = rng.fork("sky");
+    let size = |n: i32| (n as f32 * 0.36 * libm::sqrtf(settings.sky.max(0.0))) as i32;
+    let (w, h) = (size(s.w), size(s.h));
+    if w < 72 || h < 72 || settings.sky <= 0.0 {
+        return None;
+    }
+    let like = land::Settings {
+        w,
+        h,
+        islandiness: 1.0,
+        straightness: 0.6,
+        hilliness: 0.8,
+        rivers: 0.0,
+        waters: 0.6,
+        water_size: 0.5,
+        region_size: 0.5,
+        ..land::Settings::default()
+    };
+    let made = land::make(rng.next_u64(), like, content, &mut |_, _| true)?;
+    let mut area = made.area;
+    area.name = "Sky".into();
+    for i in 0..area.tiles.len() {
+        for (c, o) in area.tiles[i].cells.iter_mut().zip(area.owner[i]) {
+            if o == u16::MAX {
+                *c = core_::Cell::default();
+            }
+        }
+    }
+    area.flow.clear();
+    let ground = |t: &Tile| t.whole().is_some_and(|c| c.form == Form::Floor);
+    area.tiles.iter().any(ground).then(|| Field::new(area, true))
+}
+
+/// Everything the plan starts from.
+fn survey<'c>(mut fields: Vec<Field>, content: &'c Content, rng: Rng) -> Plan<'c> {
+    let (mut zones, mut necks) = (Vec::new(), Vec::new());
+    for (i, f) in fields.iter_mut().enumerate() {
+        field::zones(f, i, &mut zones, &mut necks);
+    }
+    let mut gaps = BTreeMap::new();
+    let mut ways = Vec::new();
+    for f in &fields {
+        gaps.append(&mut field::gaps(f));
+        let found = field::leaks(f, content);
+        ways.extend(found.into_iter().map(|(from, to, a)| plan::Way {
+            from,
+            to,
+            needs: vec![a],
+            back: false,
+            built: None,
+        }));
+    }
+    plan::neck_gaps(&fields, &necks, &mut gaps);
+    let said: Vec<Vec<String>> = zones
+        .iter()
+        .map(|z| {
+            let f = &fields[z.field];
+            let mut words = f.words(content, z.heart);
+            if z.field == 0 && z.level == 0 && z.tiles.iter().any(|p| shore(f, *p)) {
+                words.push("shore".into());
+            }
+            words
+        })
+        .collect();
+    let landfall = landfalls(&zones, &gaps, &fields);
+    let mut plan = Plan {
+        content,
+        rng,
+        gaps,
+        ways,
+        delves: Vec::new(),
+        ends: Vec::new(),
+        landfall,
+        start: core_::Point::default(),
+        home: 0,
+        stage: vec![None; zones.len()],
+        stages: 0,
+        keys: Vec::new(),
+        anchors: vec![Vec::new(); zones.len()],
+        homes: Vec::new(),
+        said,
+        shut: BTreeSet::new(),
+        dead: BTreeSet::new(),
+        fields,
+        zones,
+        necks,
+    };
+    begin(&mut plan);
+    plan
+}
+
+fn shore(f: &Field, p: core_::Point) -> bool {
+    core_::Dir8::CARDINAL.iter().any(|d| {
+        let q = p.step(*d);
+        f.area.has(q) && f.area.owner[f.area.index(q)] == [u16::MAX; 4]
+    })
+}
+
+/// Zones of the sky that hang together by what can be built between them: the largest of each group.
+fn landfalls(
+    zones: &[field::Zone],
+    gaps: &BTreeMap<(u32, u32), Vec<field::Gap>>,
+    fields: &[Field],
+) -> Vec<u32> {
+    let mut group: Vec<u32> = (0..zones.len() as u32).collect();
+    fn root(g: &mut [u32], mut z: u32) -> u32 {
+        while g[z as usize] != z {
+            g[z as usize] = g[g[z as usize] as usize];
+            z = g[z as usize];
+        }
+        z
+    }
+    for (a, b) in gaps.keys() {
+        let (a, b) = (root(&mut group, *a), root(&mut group, *b));
+        group[a.max(b) as usize] = a.min(b);
+    }
+    let mut best: BTreeMap<u32, u32> = BTreeMap::new();
+    for z in 0..zones.len() as u32 {
+        let of = &zones[z as usize];
+        if !fields[of.field].sky || of.tiles.len() < plan::LEDGE {
+            continue;
+        }
+        let g = root(&mut group, z);
+        let b = best.entry(g).or_insert(z);
+        if zones[*b as usize].tiles.len() < of.tiles.len() {
+            *b = z;
+        }
+    }
+    best.into_values().collect()
+}
+
+/// Where it all begins: friendly ground, large enough to learn on, not on a mountain nor at the world's end.
+fn begin(plan: &mut Plan) {
+    let mut rng = plan.rng.fork("start");
+    let weights: Vec<f64> = plan
+        .zones
+        .iter()
+        .enumerate()
+        .map(|(i, z)| {
+            if plan.fields[z.field].sky || z.tiles.len() < 60 {
+                return 0.001;
+            }
+            let has = |w: &str| plan.said[i].iter().any(|x| x == w);
+            let kind = [("settled", 4.0), ("open", 2.0), ("cold", 0.3), ("dry", 0.4), ("bog", 0.3), ("high", 0.2)];
+            let kind: f64 = kind.iter().filter(|(w, _)| has(w)).map(|k| k.1).product();
+            let n = z.tiles.len() as f64 / 1500.0;
+            let low = libm::exp(-0.7 * f64::from(z.level.max(0)));
+            kind * low * n / (1.0 + n * n * 0.3)
+        })
+        .collect();
+    let Some(z) = rng.weighted(weights) else { return };
+    let zone = &plan.zones[z];
+    let f = &plan.fields[zone.field];
+    let roomy: Vec<_> = zone.tiles.iter().filter(|p| f.room_at(**p) >= 4).copied().collect();
+    let start = rng.pick(&roomy).copied().unwrap_or(zone.heart);
+    (plan.home, plan.start) = (z as u32, start);
+    for y in -2..=2 {
+        for x in -2..=2 {
+            let q = core_::Point::new(start.x + x, start.y + y);
+            let f = &mut plan.fields[plan.zones[z].field];
+            if f.use_at(q) == Use::Free {
+                f.set(q, Use::Keep);
+            }
+        }
+    }
+    plan.anchor(z as u32, start);
+}
+
+/// Things found for their own sake.
+fn treats(content: &Content) -> Vec<(Ref<Thing>, f64)> {
+    let treat = |t: &Thing| {
+        t.tags.iter().any(|t| t.0 == "treasure") && t.item.as_ref().is_some_and(|i| i.grants.is_empty())
+    };
+    let all = content.things.iter().filter(|(_, _, t)| treat(t));
+    // What is found again and again is worth less.
+    all.map(|(r, _, t)| (r, if t.item.as_ref().is_some_and(|i| i.uses == Uses::Refills) { 0.5 } else { 1.0 }))
+        .collect()
+}
+
+/// Small places off the way: some easily missed, some in plain sight behind what only later finds open.
+fn secrets(plan: &mut Plan) {
+    let mut rng = plan.rng.fork("secrets");
+    let content = plan.content;
+    let treats = treats(content);
+    for z in 0..plan.zones.len() as u32 {
+        if plan.stage[z as usize].is_none() || plan.size(z) < plan::LEDGE {
+            continue;
+        }
+        for _ in 0..rng.poisson(plan.size(z) as f64 / 2100.0) {
+            let secret = rng.chance(0.6);
+            let words = plan.words(z);
+            let role = if secret { "secret" } else { "reward" };
+            let Some(place) = plan.place_for(role, &words, &mut rng) else { continue };
+            let Some(mut s) = plan.site(z, place, secret, &mut rng) else { continue };
+            let keys: Vec<_> = plan.keys.iter().map(|k| k.0).collect();
+            if rng.chance(0.75)
+                && let Some(a) = rng.pick(&keys)
+            {
+                plan.bar_door(&mut s, *a, &mut rng);
+            }
+            let holds = rng.weighted(treats.iter().map(|t| t.1)).map(|i| treats[i].0);
+            plan.delves.push(Delve {
+                place,
+                why: if secret { content::Why::Secret } else { content::Why::Quest },
+                sites: vec![s],
+                holds: holds.into_iter().collect(),
+                secret,
+                end: false,
+                tags: words,
+                plot: Vec::new(),
+            });
+        }
+    }
+}
+
+/// Ledges one could leap onto and never leave are too rough to stand on.
+fn bury(plan: &mut Plan) {
+    let judged = plan.judge();
+    let content = plan.content;
+    let mut rng = plan.rng.fork("bury");
+    let stuck: BTreeSet<u32> = judged
+        .solver
+        .troubles(&judged.base)
+        .into_iter()
+        .filter_map(|t| match t {
+            graph::solve::Trouble::Trap(w) => Some(judged.solver.problem().ways[w as usize].to),
+            _ => None,
+        })
+        .filter(|z| (*z as usize) < plan.zones.len() && plan.size(*z) < plan::LEDGE * 2)
+        .collect();
+    let rough: Vec<Ref<Thing>> = content
+        .things
+        .iter()
+        .filter(|(_, _, t)| t.solid && t.tags.iter().any(|t| t.0 == "rock") && t.gate.is_none() && t.size == (1, 1))
+        .map(|t| t.0)
+        .collect();
+    for z in stuck {
+        if !plan.anchors[z as usize].is_empty() {
+            continue;
+        }
+        let zone = plan.zones[z as usize].clone();
+        // Also the half tiles along its walls.
+        let around = zone.tiles.iter().flat_map(|p| core_::Dir8::ALL.iter().map(|d| p.step(*d)));
+        let mut tiles: Vec<_> = zone.tiles.iter().copied().chain(around).collect();
+        tiles.sort_unstable();
+        tiles.dedup();
+        let f = &plan.fields[zone.field];
+        tiles.retain(|p| {
+            f.area.tile(*p).is_some_and(|t| {
+                t.cells.iter().any(|c| c.form == Form::Floor && c.level == zone.level)
+            }) && matches!(f.zone_at(*p), x if x == z || x == NONE)
+        });
+        for p in tiles {
+            if let Some(t) = rng.pick(&rough) {
+                plan.put(zone.field, *t, p, rng.next_u64());
+                plan.fields[zone.field].set(p, Use::Taken);
+            }
+        }
+        plan.stage[z as usize] = None;
+        plan.ways.retain(|w| w.from != z && w.to != z);
+    }
+}
+
+/// What lies in the chests of scenes.
+fn prizes(plan: &Plan, staged: &[dress::Staged], deep: &mut Deep) {
+    let treats = treats(plan.content);
+    let mut rng = plan.rng.fork("prizes");
+    for s in staged {
+        for p in &s.prizes {
+            if let Some(i) = rng.weighted(treats.iter().map(|t| t.1)) {
+                deep.treasures.push(Treasure {
+                    area: s.field as u32,
+                    inside: *p,
+                    item: treats[i].0,
+                });
+            }
+        }
+    }
+}

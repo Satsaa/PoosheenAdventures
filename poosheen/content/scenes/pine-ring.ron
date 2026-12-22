@@ -1,0 +1,17 @@
+(
+    name: "Pines around something",
+    about: "They grew around it, or were planted so.",
+    often: 0.06,
+    only: ["cold"],
+    lay: [
+        " ttt ",
+        "t...t",
+        "t.c.t",
+        "t...t",
+        " t.t ",
+    ],
+    key: {
+        't': Any([("snow-pine", 3), ("pine", 2)]),
+        'c': Prize([("chest", 1)]),
+    },
+)
