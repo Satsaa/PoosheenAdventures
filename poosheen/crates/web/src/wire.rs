@@ -1,7 +1,7 @@
 //! A world as bytes, to pass from the worker that makes it to the page that shows it. Both are the same program, so
 //! the format is never stored and needs no version.
 
-use core_::{Area, AreaKind, Cell, Dir8, Form, Link, Placed, Point, Tile, World, area::RegionInfo};
+use core_::{Area, AreaKind, Building, Cell, Dir8, Form, Link, Placed, Point, Tile, World, area::RegionInfo};
 
 trait Wire: Sized {
     fn put(&self, out: &mut Vec<u8>);
@@ -46,7 +46,8 @@ structs! {
     Placed { thing, at, level, facing, span, seed, role }
     Link { from, to, back }
     RegionInfo { name, biome, parent, label }
-    Area { name, kind, w, h, tiles, things, owner, regions, flow, dim }
+    Area { name, kind, w, h, tiles, things, buildings, owner, regions, flow, dim }
+    Building { shell, at, w, h, cells, floors, doors, level, family, seed, ruin }
     World { seed, areas, links, start }
 }
 
@@ -198,6 +199,19 @@ mod tests {
     fn a_world_survives_the_way() {
         let mut area = Area::new("Höhle", AreaKind::Cave, 3, 2);
         area.flow = vec![None, Some(Dir8::SW)];
+        area.buildings = vec![Building {
+            shell: 3,
+            at: Point::new(1, -2),
+            w: 2,
+            h: 1,
+            cells: vec![15, 6],
+            floors: 2,
+            doors: vec![(1, 0)],
+            level: -1,
+            family: 70_000,
+            seed: 9,
+            ruin: 40,
+        }];
         let forms = [
             Form::Floor,
             Form::Wall {

@@ -1,0 +1,4 @@
+(
+    name: "Fieldstone", ramp: "stone-warm", tags: ["built"], covers: 8,
+    ground: (layers: [(pattern: Pebbles(size: 0.27), relief: 0.05)]),
+)

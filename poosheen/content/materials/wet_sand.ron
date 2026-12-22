@@ -2,7 +2,7 @@
     name: "Wet sand", ramp: "wet_sand", tags: ["sand"], covers: 30, ragged: 0.14, bank: 0, shine: 0.3,
     ground: (layers: [
         (pattern: Flat),
-        (pattern: Mottle(size: 0.9), cover: 0.35, shade: -1),
+        (pattern: Mottle(size: 0.9), ramp: "wet_sand_dusk", cover: 0.35),
         (pattern: Pebbles(size: 0.3), ramp: "sand", cover: 0.06, shade: 1),
     ]),
     wall: (layers: [

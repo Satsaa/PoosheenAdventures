@@ -3,11 +3,12 @@
 
 use super::surface::seed;
 use super::{FLAT, FLOW_FRAMES, Stock, line, offset, texel};
-use crate::around::TIES;
-use crate::key::{Band, GROUND_PERIOD, Style};
+use crate::around::{ANGLE, STOPS, TIES};
+use crate::key::{Band, GROUND_PERIOD, PLAIN, Style};
 use crate::noise::{hash, noise, unit};
 use crate::paint::{Ink, MIDDLE, Spot};
 use art::{Bitmap, Texel};
+use content::Edging;
 use core::f32::consts::{PI, TAU};
 use core_::{Point, Tri};
 
@@ -15,7 +16,7 @@ const PERIOD: [f32; 2] = [GROUND_PERIOD as f32; 2];
 
 pub const fn frames(style: Style) -> u8 {
     match style {
-        Style::Grow(_) | Style::Crest(_) | Style::Border(_) => 1,
+        Style::Grow { .. } | Style::Crest(_) | Style::Border(_) => 1,
         _ => FLOW_FRAMES,
     }
 }
@@ -79,7 +80,7 @@ impl Stock {
         let size = (self.px + 2 * m) as u16;
         let mut out = Bitmap::new(size, size, Point::new(m, m));
         let turn = |sixteenths: u8| {
-            let a = f32::from(sixteenths & !TIES) * PI / 8.0;
+            let a = f32::from(sixteenths & ANGLE) * PI / 8.0;
             (libm::cosf(a), libm::sinf(a))
         };
         let least = |end: u8| if end & TIES == 0 { 1e-3 } else { -1e-3 };
@@ -102,6 +103,16 @@ impl Stock {
                     continue;
                 }
                 let (wx, wy) = (ox as f32 + fx, oy as f32 + fy);
+                // Around the end of an edge it bends as an arc does, so nothing it draws comes to a point.
+                let past = (-t).max(t - edge.long).max(0.0);
+                let s = if past > 0.0 {
+                    (s * s + past * past).sqrt()
+                } else {
+                    s
+                };
+                if s > p * 0.47 {
+                    continue;
+                }
                 let u = if edge.way[0].abs() > 0.1 { wx } else { wy };
                 let at = At {
                     x: ox + x,
@@ -140,7 +151,18 @@ impl Stock {
         let near = near * near * (3.0 - 2.0 * near);
         let broad = noise(t / p + 0.37, 0.5, 0.31, [16.0, 1.0], id) - 0.35;
         let fine = noise(t / p, 0.5, 2.2 / p, [16.0, 1.0], id ^ 9) - 0.5;
-        (rest + near * ragged * (broad * 1.1 + fine * 0.35)).max(0.0)
+        let own = (rest + near * ragged * (broad * 1.1 + fine * 0.35)).max(0.0);
+        // Into a corner it grows round, and a sharp one it fills.
+        let round = |end: u8, t: f32| {
+            let bend = match end & ANGLE {
+                1 => 0.9 * p,
+                2 => 0.5 * p,
+                _ => return 0.0,
+            };
+            (bend - t).max(0.0).powi(2) / bend
+        };
+        own.max(round(b.ends.0, t))
+            .max(round(b.ends.1, edge.long - t))
     }
 
     fn band_texel(&self, b: &Band, edge: &Line, at: &At) -> Option<Texel> {
@@ -156,7 +178,9 @@ impl Stock {
             Some(texel(&ink, &FLAT, 0.0, self.material(material)))
         };
         match b.style {
-            Style::Grow(material) => self.grown(material, b, edge, at, spot()),
+            Style::Grow { over, under } => self
+                .grown(over, b, edge, at, spot())
+                .or_else(|| self.verge(under, self.material(over).ragged, at, &spot())),
             Style::Crest(material) => self.grown(material, b, edge, at, spot()),
             Style::Border(material) => {
                 let d = self.growth(material, b, edge, at.t);
@@ -214,40 +238,133 @@ impl Stock {
             }
             Style::Wash(liquid) => self.foam_line(liquid, at.s, at),
             Style::Froth(liquid) => self.froth(liquid, at),
+            Style::Mist(liquid) => self.mist(liquid, at),
             Style::Brink(liquid) => {
                 let ramp = self
                     .foam(liquid)
                     .unwrap_or(self.material(liquid).ramp.index);
-                let n = noise(
-                    at.u / p,
-                    at.time * 4.0,
-                    0.15,
-                    [f32::from(GROUND_PERIOD), 4.0],
-                    31,
-                );
-                let d = p * (0.02 + 0.12 * n);
-                if at.s <= d {
-                    flat(ramp, MIDDLE + 2.0, liquid)
-                } else if at.s <= d + 1.0 {
-                    flat(ramp, MIDDLE, liquid)
+                // The water above goes on over the lip in slow round lobes, then breaks.
+                let period = f32::from(GROUND_PERIOD);
+                let lobe = |size: f32, shift: f32| {
+                    let n = (period / size).round();
+                    libm::sinf(PI * n * (at.u / p + shift) / period).abs()
+                };
+                let sway = 0.05 * libm::sinf(TAU * at.time);
+                let n = noise(at.u / p, at.time * 4.0, 0.2, [period, 4.0], 31);
+                let d =
+                    p * (0.13 + 0.09 * lobe(0.5, sway) + 0.05 * lobe(0.31, 0.2 - sway) + 0.05 * n);
+                if at.s <= d - p * 0.08 {
+                    let ink = self.liquid_ink(liquid, 1, &spot());
+                    let ink = Ink {
+                        step: ink.step + if at.s > d * 0.45 { 1.0 } else { 0.0 },
+                        ..ink
+                    };
+                    Some(texel(&ink, &FLAT, 0.0, self.material(liquid)))
+                } else if at.s <= d {
+                    flat(ramp, MIDDLE + if n > 0.35 { 2.0 } else { 1.0 }, liquid)
+                } else if at.s <= d + (p / 20.0).max(1.0) {
+                    flat(self.material(liquid).ramp.index, MIDDLE - 1.0, liquid)
                 } else {
                     None
                 }
             }
-            Style::Spray(liquid) => {
+            Style::Spray(liquid) | Style::Spill(liquid) => {
                 let ramp = self
                     .foam(liquid)
                     .unwrap_or(self.material(liquid).ramp.index);
-                let n = noise(at.u / p - at.time, 0.5, 0.125, [1.0, 1.0], 33);
-                if at.s <= 1.0 {
-                    flat(self.material(liquid).ramp.index, 0.0, liquid)
-                } else if at.s <= 1.0 + p * 0.09 * n {
-                    flat(ramp, MIDDLE + 1.0, liquid)
+                let run = |size: f32, k: u32| noise(at.u / p - at.time, 0.5, size, [1.0, 1.0], k);
+                let place = noise(at.at[0], at.at[1], 0.4, PERIOD, 35);
+                if matches!(b.style, Style::Spray(_)) {
+                    let d = p * (0.04 + 0.13 * run(0.2, 33) * place * 1.5);
+                    return if at.s <= d {
+                        flat(ramp, MIDDLE + 1.0, liquid)
+                    } else {
+                        None
+                    };
+                }
+                // Over the rock beside it, wider here and there, with its white edge running down.
+                let rest = |end: u8, t: f32| {
+                    if end & STOPS == 0 {
+                        1.0
+                    } else {
+                        (t / (0.4 * p)).clamp(0.0, 1.0).sqrt()
+                    }
+                };
+                let ends = rest(b.ends.0, at.t) * rest(b.ends.1, edge.long - at.t);
+                let d =
+                    ends * p * (0.03 + 0.2 * place * (0.5 + run(0.25, 33)) + 0.04 * run(0.11, 34));
+                if at.s <= d - (p / 16.0).max(1.0) {
+                    let step = if run(0.17, 36) > 0.5 { 1.0 } else { 0.0 };
+                    flat(self.material(liquid).ramp.index, MIDDLE + step, liquid)
+                } else if at.s <= d {
+                    flat(ramp, MIDDLE + 2.0, liquid)
+                } else if at.s <= d + 1.0 {
+                    Some(line(self.material(liquid).ramp.index, &FLAT))
                 } else {
                     None
                 }
             }
         }
+    }
+
+    /// What a way has along its edge. Grass that wanders over it hides some.
+    fn verge(&self, under: u16, over_ragged: f32, at: &At, spot: &Spot) -> Option<Texel> {
+        if under == PLAIN {
+            return None;
+        }
+        let m = self.material(under);
+        let v = m.verge?;
+        let p = self.px as f32;
+        let from = 0.35 * over_ragged.min(0.3) * p + 1.0;
+        let s = at.s - from;
+        let wide = (v.wide * p).round().max(2.0);
+        let mut ink = self.ground_ink(under, spot);
+        match v.build {
+            Edging::Trodden => {
+                let n = noise(at.at[0], at.at[1], 0.3, PERIOD, 61) * 0.7
+                    + noise(at.at[0], at.at[1], 0.11, PERIOD, 62) * 0.3;
+                if s > wide * (0.2 + 1.5 * n) {
+                    return None;
+                }
+                ink.ramp = m.ramp.index;
+                ink.step = MIDDLE - if s < wide * (n - 0.35) { 1.0 } else { 0.0 };
+            }
+            Edging::Kerb => {
+                if s > wide + 1.0 {
+                    return None;
+                }
+                let n = i32::from(GROUND_PERIOD) * 3;
+                let every = f32::from(GROUND_PERIOD) * p / n as f32;
+                let i = (at.u / every).floor();
+                let along = at.u - i * every;
+                let id = hash((i as i32).rem_euclid(n), 5, seed(under));
+                ink.ramp = m.ramp.index;
+                ink.lean = [0.0; 2];
+                ink.step = if s > wide || along < 1.0 {
+                    MIDDLE - 2.0
+                } else if along < 2.0 || s < 1.0 {
+                    MIDDLE + 2.0
+                } else {
+                    MIDDLE + if unit(id, 1) < 0.3 { 0.0 } else { 1.0 }
+                };
+            }
+            Edging::Beam => {
+                if s > wide + 1.0 {
+                    return None;
+                }
+                ink.ramp = m.ramp.index;
+                ink.lean = [0.0; 2];
+                let n = noise(at.u / p, 0.5, 0.4, [f32::from(GROUND_PERIOD), 1.0], 63);
+                ink.step = if s > wide {
+                    0.0
+                } else if s < 1.0 {
+                    MIDDLE + 2.0
+                } else {
+                    MIDDLE + if n > 0.6 { 0.0 } else { 1.0 }
+                };
+            }
+        }
+        Some(texel(&ink, &FLAT, 0.0, m))
     }
 
     fn grown(&self, material: u16, b: &Band, edge: &Line, at: &At, spot: Spot) -> Option<Texel> {
@@ -321,44 +438,62 @@ impl Stock {
     /// Balls of foam that rise where a fall lands, grow and drift off.
     fn froth(&self, liquid: u16, at: &At) -> Option<Texel> {
         let p = self.px as f32;
-        let ramp = self
-            .foam(liquid)
-            .unwrap_or(self.material(liquid).ramp.index);
+        let d = self.balls(at, 51, |id, life| {
+            (
+                0.02 + (0.18 + 0.2 * unit(id, 3)) * life,
+                (0.1 + 0.09 * unit(id, 4)) * libm::sinf(PI * (0.25 + 0.75 * life)),
+            )
+        });
+        self.white(liquid, d.min(at.s - p * 0.07))
+    }
+
+    /// Puffs that stand before the foot of the fall, smaller the higher they get.
+    fn mist(&self, liquid: u16, at: &At) -> Option<Texel> {
+        let d = self.balls(at, 57, |id, life| {
+            (
+                (0.04 + 0.4 * unit(id, 3)) * life,
+                (0.05 + 0.09 * unit(id, 4)) * (1.0 - life * life),
+            )
+        });
+        self.white(liquid, d.min(at.s - 0.05 * self.px as f32))
+    }
+
+    /// Pixels to the nearest of many balls along an edge, less than 0 inside. `go` says how far from the edge
+    /// one is at a time of its life, and how big, in tiles.
+    fn balls(&self, at: &At, seed: u32, go: impl Fn(u32, f32) -> (f32, f32)) -> f32 {
+        let p = self.px as f32;
         let n = i32::from(GROUND_PERIOD) * 5;
         let every = p / 5.0;
         let base = (at.u / every).floor() as i32;
-        let mut best: Option<f32> = None;
+        let mut best = f32::MAX;
         for i in -2..=2 {
             for ball in 0..2 {
-                let id = hash((base + i).rem_euclid(n), ball, 51);
-                let life = (at.time + unit(id, 1)).fract();
+                let id = hash((base + i).rem_euclid(n), ball, seed);
+                let (s, r) = go(id, (at.time + unit(id, 1)).fract());
                 let u = ((base + i) as f32 + unit(id, 2)) * every;
-                let s = p * (0.02 + (0.14 + 0.18 * unit(id, 3)) * life);
-                let r = p * (0.08 + 0.07 * unit(id, 4)) * libm::sinf(PI * (0.25 + 0.75 * life));
-                let d = ((at.u - u).powi(2) + (at.s - s).powi(2)).sqrt() - r;
-                if best.is_none_or(|b| d < b) {
-                    best = Some(d);
-                }
+                let d = ((at.u - u).powi(2) + (at.s - s * p).powi(2)).sqrt() - r * p;
+                best = best.min(d);
             }
         }
-        let d = best?.min(at.s - p * 0.06);
-        let step = if d <= -1.4 {
+        best
+    }
+
+    fn white(&self, liquid: u16, inside: f32) -> Option<Texel> {
+        let m = self.material(liquid);
+        let ramp = self.foam(liquid).unwrap_or(m.ramp.index);
+        let step = if inside <= -1.4 {
             MIDDLE + 3.0
-        } else if d <= 0.0 {
+        } else if inside <= 0.0 {
             MIDDLE + 1.0
         } else {
             return None;
         };
-        Some(texel(
-            &Ink {
-                ramp,
-                step,
-                lean: [0.0; 2],
-                rise: 1.0,
-            },
-            &FLAT,
-            0.0,
-            self.material(liquid),
-        ))
+        let ink = Ink {
+            ramp,
+            step,
+            lean: [0.0; 2],
+            rise: 1.0,
+        };
+        Some(texel(&ink, &FLAT, 0.0, m))
     }
 }
