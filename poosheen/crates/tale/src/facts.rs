@@ -6,7 +6,7 @@ use core_::Point;
 use graph::grammar::{EdgeId, NodeId};
 use graph::plan::{self, Bar, Gift, Plan, Worked};
 use graph::solve::Trouble;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 pub type PlaceId = u32;
 
@@ -38,6 +38,8 @@ pub struct Proven {
     /// By place. None: never.
     pub round: Vec<Option<u16>>,
     pub can: BTreeMap<Ref<Ability>, u16>,
+    /// By ground, what everybody has who gets there.
+    pub have: Vec<BTreeSet<Ref<Ability>>>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -55,6 +57,8 @@ pub struct Place {
     /// The first says best what it is.
     pub sorts: Vec<Ref<Site>>,
     pub region: u32,
+    /// The piece of ground it lies on. All places of one can be walked between freely, and [`Way::ends`] joins them.
+    pub ground: u32,
     /// The town it belongs to. Who gets to the town gets to it, and no way leads to it by itself.
     pub within: Option<PlaceId>,
     /// Where it is on the surface, or where one goes in. Directions and distances are told by it.
@@ -67,11 +71,20 @@ pub struct Place {
     pub free: Vec<Spot>,
 }
 
-/// A way between two places that are not within others.
+/// A way between two grounds.
 #[derive(Clone, Debug)]
 pub struct Way {
+    /// By number, as in [`Place::ground`].
+    pub ends: (u32, u32),
+    /// The places people know it by, one on either side.
     pub from: PlaceId,
     pub to: PlaceId,
+    /// Where one steps off either side, if it is somewhere in particular.
+    pub at: Option<(Spot, Spot)>,
+    /// The bridge or stair it leads over, by its number among the things of its area.
+    pub span: Option<u32>,
+    /// Nobody speaks of it: there is nothing to call it by.
+    pub quiet: bool,
     pub bar: Bar,
     /// Cannot be taken back.
     pub drop: bool,
@@ -95,6 +108,17 @@ impl Facts {
     /// The town a place belongs to, or the place itself.
     pub fn top(&self, p: PlaceId) -> PlaceId {
         self.places[p as usize].within.unwrap_or(p)
+    }
+
+    pub fn ground(&self, p: PlaceId) -> u32 {
+        self.places[p as usize].ground
+    }
+
+    /// How many there are, those without a place among them.
+    fn grounds(&self) -> u32 {
+        let of = self.places.iter().map(|p| p.ground);
+        let all = of.chain(self.ways.iter().flat_map(|w| [w.ends.0, w.ends.1]));
+        all.max().map_or(0, |n| n + 1)
     }
 
     pub fn has(&self, content: &Content, p: PlaceId, word: &str) -> bool {
@@ -150,11 +174,11 @@ impl Facts {
             }
         }
         for (i, w) in self.ways.iter().enumerate() {
-            if [w.from, w.to]
-                .iter()
-                .any(|p| self.places[*p as usize].within.is_some())
-            {
-                out.push(format!("way {i} leads to a place within another"));
+            let known = |p: PlaceId| (p as usize) < self.places.len();
+            if !known(w.from) || !known(w.to) {
+                out.push(format!("way {i} is known by a place that is not there"));
+            } else if !w.quiet && (self.ground(w.from), self.ground(w.to)) != w.ends {
+                out.push(format!("way {i} does not join the places it is known by"));
             }
         }
         out
@@ -163,15 +187,15 @@ impl Facts {
     /// The world as the solver sees it, with some ways changed and some gifts gone.
     fn plan(&self, latent: &[usize], shut: &[usize], gone: &[usize]) -> Plan {
         let mut p = Plan::new();
-        for i in 0..self.places.len() as u32 {
+        for i in 0..self.grounds() {
             p.add(plan::Site {
-                start: i == self.top(self.start),
+                start: i == self.ground(self.start),
                 ..plan::Site::default()
             });
         }
         for (i, g) in self.gifts.iter().enumerate() {
             if !gone.contains(&i) {
-                p.change(NodeId(self.top(g.at)), |s| s.gifts.push(g.what));
+                p.change(NodeId(self.ground(g.at)), |s| s.gifts.push(g.what));
             }
         }
         for (i, w) in self.ways.iter().enumerate() {
@@ -179,8 +203,8 @@ impl Facts {
                 continue;
             }
             p.join(
-                NodeId(w.from),
-                NodeId(w.to),
+                NodeId(w.ends.0),
+                NodeId(w.ends.1),
                 plan::Path {
                     bar: w.bar.clone(),
                     // What opens for a while may close behind one's back.
@@ -191,6 +215,108 @@ impl Facts {
             );
         }
         p
+    }
+}
+
+/// Whether the ways of a world that others have proven can be done without. It takes no knowledge of what lies in
+/// the depths.
+struct Detours<'a> {
+    ways: &'a [Way],
+    proven: &'a Proven,
+    /// By ground, the ways that touch it and are always there.
+    at: Vec<Vec<usize>>,
+}
+
+impl<'a> Detours<'a> {
+    fn new(facts: &'a Facts, proven: &'a Proven) -> Self {
+        let mut at = vec![Vec::new(); facts.grounds() as usize];
+        for (i, w) in facts.ways.iter().enumerate() {
+            if !w.latent && !w.secret {
+                at[w.ends.0 as usize].push(i);
+                at[w.ends.1 as usize].push(i);
+            }
+        }
+        Self {
+            ways: &facts.ways,
+            proven,
+            at,
+        }
+    }
+
+    /// What everybody has who is on this ground.
+    fn have(&self, ground: u32) -> BTreeSet<Ref<Ability>> {
+        let have = self.proven.have.get(ground as usize);
+        have.cloned().unwrap_or_default()
+    }
+
+    fn walk(&self, from: u32, to: u32, can: &BTreeSet<Ref<Ability>>, shut: &[usize]) -> bool {
+        let mut seen = BTreeSet::from([from]);
+        let mut next = VecDeque::from([from]);
+        while let Some(g) = next.pop_front() {
+            if g == to {
+                return true;
+            }
+            for i in &self.at[g as usize] {
+                let w = &self.ways[*i];
+                let on = if w.ends.0 == g {
+                    w.ends.1
+                } else if w.drop {
+                    continue;
+                } else {
+                    w.ends.0
+                };
+                if !seen.contains(&on) && !shut.contains(i) && lets_by(&w.bar, can) {
+                    seen.insert(on);
+                    next.push_back(on);
+                }
+            }
+        }
+        false
+    }
+
+    /// Whether everybody who could take a way gets to where it leads without it, at the time they come to it. If
+    /// that is so for all that are shut, there is nothing that anybody cannot do for it, in no order of things.
+    fn goes_round(&self, way: usize, shut: &[usize]) -> bool {
+        let w = &self.ways[way];
+        let round = |a: u32, b: u32| {
+            let mut can = self.have(a);
+            must(&w.bar, &mut can);
+            self.walk(a, b, &can, shut)
+        };
+        round(w.ends.0, w.ends.1) && (w.drop || round(w.ends.1, w.ends.0))
+    }
+
+    /// Whether whoever takes a way that is not always there gets back to where they came from once it is gone.
+    fn leads_back(&self, way: usize, shut: &[usize]) -> bool {
+        let (a, b) = self.ways[way].ends;
+        self.walk(b, a, &self.have(a), shut) && self.walk(a, b, &self.have(b), shut)
+    }
+
+    /// Whether all of these may be shut and opened, in whatever order.
+    fn fine(&self, open: &[usize], shut: &[usize]) -> bool {
+        shut.iter().all(|i| self.goes_round(*i, shut))
+            && open.iter().all(|i| self.leads_back(*i, shut))
+    }
+}
+
+/// Whether these abilities are enough.
+fn lets_by(bar: &Bar, can: &BTreeSet<Ref<Ability>>) -> bool {
+    match bar {
+        Bar::Open => true,
+        Bar::Can(a) => can.contains(a),
+        Bar::All(of) => of.iter().all(|b| lets_by(b, can)),
+        Bar::Any(of) => of.iter().any(|b| lets_by(b, can)),
+        // One cannot count on these.
+        Bar::Spend(_) | Bar::Signal(_) | Bar::During(_) => false,
+    }
+}
+
+/// Adds what whoever gets by has for certain.
+fn must(bar: &Bar, can: &mut BTreeSet<Ref<Ability>>) {
+    match bar {
+        Bar::Can(a) => _ = can.insert(*a),
+        Bar::All(of) => of.iter().for_each(|b| must(b, can)),
+        _ => {}
     }
 }
 
@@ -205,6 +331,8 @@ pub struct Known {
     /// By place, how many times something new had to be found before it. None: never.
     pub round: Vec<Option<u16>>,
     pub can: BTreeMap<Ref<Ability>, u16>,
+    /// The same by ground.
+    grounds: Vec<Option<u16>>,
     /// Ways into places without a way out.
     traps: Vec<EdgeId>,
     wasted: usize,
@@ -215,10 +343,11 @@ impl Known {
         let mut story = plan::Story::new(content);
         story.have.clone_from(&facts.have);
         let w = Worked::new(plan, &story, false);
-        let n = facts.places.len() as u32;
-        let round: Vec<_> = (0..n)
-            .map(|p| w.base.round(w.place[&NodeId(facts.top(p))]))
+        let grounds: Vec<_> = (0..facts.grounds())
+            .map(|g| w.base.round(w.place[&NodeId(g)]))
             .collect();
+        let of = |p: &Place| grounds[p.ground as usize];
+        let round: Vec<_> = facts.places.iter().map(of).collect();
         let mut can: BTreeMap<_, u16> = facts.have.iter().map(|a| (*a, 0)).collect();
         for (node, site) in plan.nodes() {
             let Some(at) = w.base.round(w.place[&node]) else {
@@ -245,6 +374,7 @@ impl Known {
         Self {
             round,
             can,
+            grounds,
             traps,
             wasted,
         }
@@ -256,8 +386,8 @@ impl Known {
 
     /// Whether everything that can be done in `base` can be done here, and nobody gets stuck who would not there.
     fn covers(&self, base: &Self) -> bool {
-        let places = self.round.iter().zip(&base.round);
-        places.into_iter().all(|(a, b)| a.is_some() || b.is_none())
+        let grounds = self.grounds.iter().zip(&base.grounds);
+        grounds.into_iter().all(|(a, b)| a.is_some() || b.is_none())
             && base.can.keys().all(|a| self.can.contains_key(a))
             && self.traps.len() <= base.traps.len()
             && self.wasted <= base.wasted
@@ -282,21 +412,8 @@ impl Harmless {
         let know = |latent: &[usize], shut: &[usize], gone: &[usize]| {
             Known::of(facts, content, &facts.plan(latent, shut, gone))
         };
-        if let Some(p) = &facts.proven {
-            // Nobody told which ways and wares it hangs on, so none of them is touched.
-            return Self {
-                base: Known {
-                    round: p.round.clone(),
-                    can: p.can.clone(),
-                    traps: Vec::new(),
-                    wasted: 0,
-                },
-                opens: vec![false; facts.ways.len()],
-                shuts: vec![false; facts.ways.len()],
-                spares: vec![false; facts.gifts.len()],
-            };
-        }
         let base = know(&[], &[], &[]);
+        let detours = facts.proven.as_ref().map(|p| Detours::new(facts, p));
         // All at once, or if that will not do, one by one on top of those that did.
         let choose = |all: Vec<usize>, fine: &dyn Fn(&[usize]) -> bool| -> Vec<usize> {
             if fine(&all) {
@@ -317,17 +434,34 @@ impl Harmless {
         };
         let any =
             |sorts: &[Ref<Site>], words: &[&str]| words.iter().any(|w| carries(content, sorts, w));
-        let shut = choose(ways(&|w| !w.latent && any(&w.sorts, &asked.shuts)), &|s| {
-            know(&[], s, &[]).covers(&base)
-        });
-        let sold = facts.gifts.iter().enumerate().filter(|(_, g)| g.sold);
+        let shut = choose(
+            ways(&|w| !w.latent && any(&w.sorts, &asked.shuts)),
+            &|s| match &detours {
+                Some(d) => d.fine(&[], s),
+                None => know(&[], s, &[]).covers(&base),
+            },
+        );
+        // Of a world that others have proven we do not know what lies deep inside, so nothing there may be missing.
+        let own = facts.proven.is_none();
+        let sold = facts
+            .gifts
+            .iter()
+            .enumerate()
+            .filter(|(_, g)| own && g.sold);
         let gone = choose(sold.map(|(i, _)| i).collect(), &|g| {
             know(&[], &shut, g).covers(&base)
         });
-        let open = choose(ways(&|w| w.latent), &|o| {
-            know(o, &[], &[]).covers(&base) && know(o, &shut, &gone).covers(&base)
+        let open = choose(ways(&|w| w.latent), &|o| match &detours {
+            Some(d) => d.fine(o, &shut),
+            None => know(o, &[], &[]).covers(&base) && know(o, &shut, &gone).covers(&base),
         });
         let flags = |n: usize, of: &[usize]| (0..n).map(|i| of.contains(&i)).collect();
+        let base = facts.proven.as_ref().map_or(base.clone(), |p| Known {
+            // Whoever proved the world knows better when, and what is within dungeons.
+            round: p.round.clone(),
+            can: p.can.clone(),
+            ..base
+        });
         Self {
             base,
             opens: flags(facts.ways.len(), &open),
@@ -340,6 +474,9 @@ impl Harmless {
     pub fn holds(&self, facts: &Facts, content: &Content) -> bool {
         let list = |f: &[bool]| -> Vec<usize> { (0..f.len()).filter(|i| f[*i]).collect() };
         let (o, s, g) = (list(&self.opens), list(&self.shuts), list(&self.spares));
+        if let Some(p) = &facts.proven {
+            return g.is_empty() && Detours::new(facts, p).fine(&o, &s);
+        }
         [
             (vec![], s.clone(), g.clone()),
             (o.clone(), s, g),

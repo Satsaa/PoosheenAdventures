@@ -56,7 +56,7 @@ pub struct Awaited {
 }
 
 /// The least chance, on each day that suits, of an event somebody waits for.
-const AWAITED: f64 = 0.4;
+const AWAITED: f64 = 0.8;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Scope {

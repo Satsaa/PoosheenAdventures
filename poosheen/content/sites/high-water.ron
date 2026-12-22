@@ -2,6 +2,7 @@
     name: "the drowned meadow",
     about: "Dry land in most years. When the river is over its banks one can wade and drift across.",
     tags: ["high-water", "latent"],
-    suits: (any: ["water", "farmland"]),
+    seen: ["gap water"],
+    suits: (likes: [("wet", 2.0), ("farmland", 2.0), ("dry", 0.2)]),
     weight: 0.6,
 )

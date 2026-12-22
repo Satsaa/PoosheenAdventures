@@ -13,8 +13,8 @@ mod inside;
 pub mod model;
 pub mod mood;
 mod outdoors;
-pub mod tale;
 pub mod settle;
+pub mod tale;
 
 pub use defs::*;
 pub use inside::*;
@@ -78,6 +78,14 @@ impl<T> PartialOrd for Ref<T> {
 impl<T> Ord for Ref<T> {
     fn cmp(&self, o: &Self) -> std::cmp::Ordering {
         self.index.cmp(&o.index)
+    }
+}
+impl<T> core_::wire::Wire for Ref<T> {
+    fn put(&self, out: &mut Vec<u8>) {
+        self.index.put(out);
+    }
+    fn get(from: &mut &[u8]) -> Option<Self> {
+        u16::get(from).map(Self::new)
     }
 }
 impl<T> std::hash::Hash for Ref<T> {

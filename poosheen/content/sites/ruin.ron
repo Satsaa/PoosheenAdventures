@@ -1,7 +1,7 @@
 (
     name: "the ruin",
     tags: ["ruin", "old-stones", "wild"],
-    seen: ["ruin", "fallen", "castle"],
+    seen: ["ruin", "ruined", "fallen", "castle"],
     weight: 0.8,
     riddles: [
         "It had a door once, and people who shut it.",

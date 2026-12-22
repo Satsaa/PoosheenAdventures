@@ -1,0 +1,6 @@
+(
+    name: "the bridge",
+    tags: ["crossing", "road"],
+    seen: ["bridge"],
+    weight: 0.5,
+)

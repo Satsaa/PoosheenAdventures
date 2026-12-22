@@ -273,7 +273,8 @@ impl Tale<'_> {
             Find::Way(_, s) => {
                 let suits = s.suits();
                 let free = |i: &usize| {
-                    self.facts.ways[*i].latent && self.harmless.opens[*i] && !used.ways.contains(i)
+                    let w = &self.facts.ways[*i];
+                    w.latent && !w.quiet && self.harmless.opens[*i] && !used.ways.contains(i)
                 };
                 (0..self.facts.ways.len())
                     .filter(free)
@@ -284,7 +285,7 @@ impl Tale<'_> {
                 let suits = s.suits();
                 let barred = |i: &usize| {
                     let w = &self.facts.ways[*i];
-                    !w.latent && !w.secret && w.bar != Bar::Open
+                    !w.latent && !w.secret && !w.quiet && w.bar != Bar::Open
                 };
                 (0..self.facts.ways.len())
                     .filter(barred)

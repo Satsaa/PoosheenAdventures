@@ -45,7 +45,8 @@ pub struct Site {
     pub about: String,
     pub tags: Vec<Tag>,
     /// How to tell it in a finished world, by any of these: words of a name on the map ("Ring of stones"), tags of
-    /// things and grounds close by, `"fall"`, what a town says somebody does there.
+    /// things and grounds close by, `"fall"`, what a town says a house or a spot is for. One of several words is told
+    /// by all of them together, and goes before those of fewer: `"trade forge"` before `"trade"`.
     #[serde(default)]
     pub seen: Vec<String>,
     /// Words of the country it goes with; for a way, of the places it joins.

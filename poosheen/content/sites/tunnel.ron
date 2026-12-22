@@ -1,0 +1,6 @@
+(
+    name: "the tunnel",
+    tags: ["tunnel", "road"],
+    seen: ["tunnel"],
+    weight: 0.5,
+)

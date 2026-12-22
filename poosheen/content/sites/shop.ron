@@ -1,6 +1,6 @@
 (
     name: "the shop",
     tags: ["in-town", "general-shop", "workplace", "shopping"],
-    seen: ["shop"],
+    seen: ["shop", "trade"],
     weight: 1.2,
 )
