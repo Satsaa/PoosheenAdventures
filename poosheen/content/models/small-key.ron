@@ -1,0 +1,30 @@
+// A small key, floating.
+(
+    front: 0.7,
+    size: 1.25,
+    skins: [
+        (ramp: "iron", shine: 0.95, polish: 0.5),
+        (ramp: "glass", shine: 0.9, polish: 0.6, glow: 0.3),
+        (ramp: "light", glow: 1, bare: true),
+    ],
+    bones: [
+        (name: "key", at: (0, 0, 0.42)),
+        (name: "glint", parent: Some("key"), at: (0.1, 0.12, 0.2), swell: (-1, -1, -1)),
+    ],
+    parts: [
+        (bone: "key", skin: 0, shape: Ring(r: 0.105, tube: 0.045), at: (0, 0, 0.12), turn: (90, 0, 0)),
+        (bone: "key", skin: 0, shape: Limb(to: (0, 0, -0.32), from_r: 0.04, to_r: 0.04), at: (0, 0, 0)),
+        (bone: "key", skin: 0, shape: Box((0.07, 0.03, 0.028), 0.01), at: (0.08, 0, -0.3)),
+        (bone: "key", skin: 0, shape: Box((0.055, 0.03, 0.028), 0.01), at: (0.07, 0, -0.19)),
+        // A star of light that comes and goes.
+        (bone: "glint", skin: 2, shape: Limb(to: (0, 0, 0.18), from_r: 0.012, to_r: 0.012), at: (0, 0, -0.09)),
+        (bone: "glint", skin: 2, shape: Limb(to: (0.18, 0, 0), from_r: 0.012, to_r: 0.012), at: (-0.09, 0, 0)),
+    ],
+    clips: {
+        "idle": (seconds: 1.6, frames: 8, tracks: [
+            (bone: "key", of: Move, waves: [(amount: (0, 0, 0.05))]),
+            (bone: "glint", of: Swell, keys: [(0.5, (0, 0, 0)), (0.60, (1, 1, 1)), (0.70, (0, 0, 0))]),
+        ]),
+    },
+    views: 1,
+)

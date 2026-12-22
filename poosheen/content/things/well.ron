@@ -1,0 +1,6 @@
+(
+    name: "Well",
+    tags: ["town"],
+    models: [("well", 1)],
+    solid: true,
+)

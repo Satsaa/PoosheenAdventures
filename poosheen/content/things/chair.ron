@@ -1,0 +1,6 @@
+(
+    name: "Chair",
+    tags: ["furniture"],
+    models: [("chair", 1)],
+    solid: true,
+)

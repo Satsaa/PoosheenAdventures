@@ -1,5 +1,0 @@
-(
-    name: "Bombs",
-    tags: ["fire"],
-    item: (grants: ["break"], uses: Refills),
-)

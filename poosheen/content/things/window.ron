@@ -1,0 +1,7 @@
+(
+    name: "Window",
+    tags: ["house"],
+    models: [("window", 1)],
+    stands: Wall,
+    light: (color: 0xffd880, reach: 2, flicker: 0.05),
+)

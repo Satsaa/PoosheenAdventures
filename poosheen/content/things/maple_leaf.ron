@@ -1,5 +1,0 @@
-(
-    name: "Great maple leaf",
-    tags: ["plant"],
-    item: (grants: ["glide"], worn: "hand"),
-)

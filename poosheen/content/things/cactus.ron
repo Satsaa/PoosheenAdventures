@@ -1,0 +1,6 @@
+(
+    name: "Cactus",
+    tags: ["plant"],
+    models: [("cactus", 1)],
+    solid: true,
+)

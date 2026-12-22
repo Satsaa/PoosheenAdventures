@@ -1,0 +1,5 @@
+(
+    name: "Stairs",
+    deck: (build: Steps(per_tier: 7)),
+    rails: (build: Parapet, height: 0.2, thick: 0.18),
+)

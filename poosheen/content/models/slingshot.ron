@@ -1,0 +1,31 @@
+// A forked stick and a band.
+(
+    front: 0.7,
+    size: 1.25,
+    skins: [
+        (ramp: "wood", grain: Some(Wood(0.05))),
+        (ramp: "crimson"),
+        (ramp: "cloth"),
+        (ramp: "light", glow: 1, bare: true),
+    ],
+    bones: [
+        (name: "item", at: (0, 0, 0)),
+        (name: "glint", parent: Some("item"), at: (0.13, 0.06, 0.48), swell: (-1, -1, -1)),
+    ],
+    parts: [
+        (bone: "item", skin: 0, shape: Limb(to: (0, 0, 0.22), from_r: 0.04, to_r: 0.04), at: (0, 0, 0.06)),
+        (bone: "item", skin: 0, shape: Limb(to: (0.13, 0, 0.2), from_r: 0.038, to_r: 0.032), at: (0, 0, 0.27), mirror: true, join: Soft(0.03)),
+        (bone: "item", skin: 1, shape: Limb(to: (-0.13, 0.08, -0.1), from_r: 0.018, to_r: 0.018), at: (0.13, 0.02, 0.44), mirror: true),
+        (bone: "item", skin: 2, shape: Egg((0.05, 0.03, 0.035)), at: (0, 0.1, 0.33)),
+        (bone: "glint", skin: 3, shape: Limb(to: (0, 0, 0.18), from_r: 0.012, to_r: 0.012), at: (0, 0, -0.09)),
+        (bone: "glint", skin: 3, shape: Limb(to: (0.18, 0, 0), from_r: 0.012, to_r: 0.012), at: (-0.09, 0, 0)),
+    ],
+    clips: {
+        "idle": (seconds: 1.6, frames: 8, tracks: [
+            (bone: "item", of: Move, waves: [(amount: (0, 0, 0.045))]),
+            (bone: "glint", of: Swell, keys: [(0.4, (0, 0, 0)), (0.5, (1, 1, 1)), (0.65, (0.8, 0.8, 0.8)), (0.75, (0, 0, 0))]),
+        ]),
+    },
+    grip: (at: (0, 0, 0.16), turn: (-18, -24, 0), floats: Some("item")),
+    views: 1,
+)

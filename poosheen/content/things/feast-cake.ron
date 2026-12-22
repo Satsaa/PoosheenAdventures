@@ -1,0 +1,6 @@
+(
+    name: "Feast cake",
+    tags: ["food"],
+    models: [("feast-cake", 1)],
+    item: (grants: ["heavy-body"], uses: Refills),
+)

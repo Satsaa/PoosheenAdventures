@@ -1,0 +1,12 @@
+(
+    name: "Sand", ramp: "sand", tags: ["sand", "soft"], covers: 32, ragged: 0.16, bank: 0,
+    ground: (layers: [
+        (pattern: Flat, shade: 1),
+        (pattern: Mottle(size: 1.2), cover: 0.35, shade: 1),
+        (pattern: Ripples(size: 0.42), cover: 0.42),
+    ]),
+    wall: (layers: [
+        (pattern: Crags(w: 0.8, h: 0.4), ramp: "sand", relief: 0.1),
+        (pattern: Cracks(size: 0.8), cover: 0.16),
+    ]),
+)

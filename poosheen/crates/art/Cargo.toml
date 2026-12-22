@@ -7,6 +7,14 @@ license.workspace = true
 [dependencies]
 core_.workspace = true
 content.workspace = true
+libm.workspace = true
+
+# The browser has one thread for this and bakes piece by piece instead.
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+rayon = "1.12"
+
+[dev-dependencies]
+png = "0.18"
 
 [lints]
 workspace = true

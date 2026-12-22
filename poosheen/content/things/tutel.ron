@@ -1,0 +1,7 @@
+(
+    name: "Tutel",
+    about: "A turtle in no hurry.",
+    models: [("tutel", 1)],
+    solid: true,
+    actor: (role: Folk, says: ["You were quick. I only blinked."]),
+)

@@ -1,8 +1,0 @@
-(
-    name: "Eye target",
-    about: "Blinks shut for good when something hits it.",
-    tags: ["stone"],
-    stands: Wall,
-    solid: true,
-    mechanism: (on: [Shot], does: [Signal]),
-)

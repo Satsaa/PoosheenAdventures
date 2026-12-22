@@ -1,0 +1,9 @@
+(
+    name: "Lock and key",
+    about: "A way is shut. Its key lies somewhere before it.",
+    tags: ["hurdle", "dungeon"],
+    find: [Way(way: "door", from: "a", to: "b", open: true)],
+    weight: 3,
+    minds: [(Depth("a"), 0.8), (Hurdles, -3)],
+    then: [Lock(way: "door", by: Key("small-key"))],
+)

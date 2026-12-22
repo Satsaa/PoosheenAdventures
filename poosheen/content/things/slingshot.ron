@@ -1,4 +1,5 @@
 (
     name: "Slingshot",
+    models: [("slingshot", 1)],
     item: (grants: ["shoot"], worn: "hand"),
 )

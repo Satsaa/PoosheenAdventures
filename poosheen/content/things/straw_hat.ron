@@ -1,4 +1,0 @@
-(
-    name: "Straw hat",
-    item: (grants: ["cooling"], worn: "head"),
-)

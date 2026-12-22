@@ -1,0 +1,6 @@
+(
+    name: "Haystack",
+    tags: ["farm"],
+    models: [("haystack", 1)],
+    solid: true,
+)

@@ -60,6 +60,8 @@ pub struct Act {
     pub part: Option<u8>,
     /// What it is put or thrown on.
     pub onto: Option<u8>,
+    /// Where what was held comes to lie.
+    pub lands: Option<Spot>,
     /// Where the player is afterwards.
     pub at: Spot,
     /// Groups that had a hand in it.
@@ -76,9 +78,10 @@ impl Act {
             })
         };
         let at = point(self.at);
-        let on = match self.onto {
-            Some(_) => format!("onto {}", name(self.onto)),
-            None => format!("near {},{}", at.x, at.y),
+        let on = match (self.onto, self.lands.map(point)) {
+            (Some(_), _) => format!("onto {}", name(self.onto)),
+            (None, Some(p)) => format!("to {},{}", p.x, p.y),
+            (None, None) => String::new(),
         };
         let part = name(self.part);
         match self.verb {
@@ -991,6 +994,7 @@ impl Machine {
                         verb: Verb::Wait,
                         part: None,
                         onto: None,
+                        lands: None,
                         at: a,
                         uses: 0,
                     };
@@ -1303,6 +1307,8 @@ impl Going<'_> {
                 }
             }
         }
+        let let_go = self.old.held != NOTHING && after.held == NOTHING;
+        let lands = let_go.then(|| after.objects[self.old.held as usize]);
         let next = if falls {
             None
         } else {
@@ -1316,6 +1322,7 @@ impl Going<'_> {
                 verb,
                 part,
                 onto,
+                lands,
                 at: to,
                 uses,
             };

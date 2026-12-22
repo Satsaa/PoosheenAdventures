@@ -1,0 +1,8 @@
+(
+    name: "Locked door",
+    tags: ["door"],
+    models: [("locked-door", 1)],
+    solid: true,
+    stands: Wall,
+    gate: (needs: Spend("small-key")),
+)

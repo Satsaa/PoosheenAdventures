@@ -1,0 +1,29 @@
+// A block of ice. Pushed once, it slides until something stops it.
+(
+    front: 0.15,
+    skins: [
+        (ramp: "glass", shine: 0.9, polish: 0.3, glow: 0.1),
+        (ramp: "snow", shine: 0.6, polish: 0.4),
+        (ramp: "light", glow: 1, bare: true),
+    ],
+    bones: [
+        (name: "glint", at: (-0.22, 0.4, 0.52), swell: (-1, -1, -1)),
+        (name: "air", at: (0.12, 0.5, 0.1)),
+    ],
+    parts: [
+        (skin: 0, shape: Box((0.45, 0.45, 0.28), 0.05), at: (0, 0, 0.28)),
+        (skin: 1, shape: Box((0.33, 0.33, 0.02), 0.02), at: (0, 0, 0.555)),
+        (skin: 1, shape: Limb(to: (0.16, 0, 0.16), from_r: 0.02, to_r: 0.02), at: (-0.3, 0.44, 0.12)),
+        (skin: 1, shape: Limb(to: (0.09, 0, 0.09), from_r: 0.02, to_r: 0.02), at: (-0.13, 0.44, 0.1)),
+        (bone: "air", skin: 1, shape: Ball(0.03)),
+        (bone: "glint", skin: 2, shape: Limb(to: (0, 0, 0.18), from_r: 0.012, to_r: 0.012), at: (0, 0, -0.09)),
+        (bone: "glint", skin: 2, shape: Limb(to: (0.18, 0, 0), from_r: 0.012, to_r: 0.012), at: (-0.09, 0, 0)),
+    ],
+    clips: {
+        "idle": (seconds: 2.4, frames: 12, tracks: [
+            (bone: "glint", of: Swell, keys: [(0.4, (0, 0, 0)), (0.5, (1.4, 1.4, 1.4)), (0.65, (1.12, 1.12, 1.12)), (0.75, (0, 0, 0))]),
+            (bone: "air", of: Move, keys: [(0, (0, 0, 0)), (0.8, (0, 0, 0.3)), (0.85, (0, 0, 0.3)), (0.9, (0, 0, 0))]),
+        ]),
+    },
+    views: 1,
+)

@@ -1,0 +1,7 @@
+(
+    name: "Floor button",
+    about: "Clicks down under a plain body or a pot, and up again.",
+    tags: ["stone"],
+    models: [("floor-button", 1)],
+    mechanism: (on: [Weight(2)], does: [Signal], holds: While),
+)

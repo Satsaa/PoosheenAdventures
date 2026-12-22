@@ -1,6 +1,7 @@
 (
     name: "Lever",
     tags: ["metal"],
+    models: [("lever", 1)],
     solid: true,
     mechanism: (on: [Touch], does: [Signal], holds: Flips),
 )

@@ -1,0 +1,20 @@
+// A coin that turns, resting a moment on each face.
+(
+    front: 0.8,
+    skins: [
+        (ramp: "gold", shine: 0.95, polish: 0.4),
+    ],
+    bones: [(name: "coin", at: (0, 0, 0.28))],
+    parts: [
+        (bone: "coin", skin: 0, shape: Drum(r: 0.2, half: 0.04, round: 0.015), turn: (90, 0, 0)),
+        (bone: "coin", skin: 0, shape: Ring(r: 0.165, tube: 0.035), at: (0, 0.03, 0), turn: (90, 0, 0)),
+        (bone: "coin", skin: 0, shape: Ring(r: 0.165, tube: 0.035), at: (0, -0.03, 0), turn: (90, 0, 0)),
+        (bone: "coin", skin: 0, shape: Box((0.035, 0.065, 0.085), 0.01)),
+    ],
+    clips: {
+        "idle": (seconds: 0.9, frames: 8, tracks: [
+            (bone: "coin", of: Turn, keys: [(0, (0, 0, 0)), (1, (0, 0, 360))]),
+        ]),
+    },
+    views: 1,
+)

@@ -1,0 +1,34 @@
+// A bomb with a burning fuse. It swells before it goes off.
+(
+    front: 0.6,
+    skins: [
+        (ramp: "soot", shine: 0.8, polish: 0.7),
+        (ramp: "iron", shine: 0.6, polish: 0.5),
+        (ramp: "cloth"),
+        (ramp: "flame", glow: 1, bare: true),
+        (ramp: "petal-yellow", glow: 1, bare: true),
+    ],
+    bones: [
+        (name: "body", at: (0, 0, 0)),
+        (name: "spark", parent: Some("body"), at: (0.17, 0.04, 0.66)),
+    ],
+    parts: [
+        (bone: "body", skin: 0, shape: Ball(0.27), at: (0, 0, 0.27)),
+        (bone: "body", skin: 1, shape: Drum(r: 0.09, half: 0.05, round: 0.01), at: (0.03, 0.03, 0.53), turn: (-8, 12, 0)),
+        (bone: "body", skin: 2, shape: Limb(to: (0.1, 0.0, 0.09), from_r: 0.026, to_r: 0.026), at: (0.05, 0.03, 0.56)),
+        (bone: "spark", skin: 3, shape: Limb(to: (0.22, 0, 0), from_r: 0.03, to_r: 0.03), at: (-0.11, 0, 0)),
+        (bone: "spark", skin: 3, shape: Limb(to: (0, 0, 0.22), from_r: 0.03, to_r: 0.03), at: (0, 0, -0.11), join: Soft(0.03)),
+        (bone: "spark", skin: 4, shape: Ball(0.045), at: (0, 0.06, 0)),
+    ],
+    clips: {
+        "idle": (seconds: 0.6, frames: 6, tracks: [
+            (bone: "spark", of: Turn, waves: [(amount: (0, 45, 0))]),
+            (bone: "spark", of: Swell, waves: [(amount: (0.35, 0, 0.35), turns: 2, phase: 0.1)]),
+        ]),
+        "fuse": (seconds: 0.5, frames: 6, tracks: [
+            (bone: "spark", of: Turn, waves: [(amount: (0, 45, 0), turns: 2)]),
+            (bone: "body", of: Swell, waves: [(amount: (0.13, 0.13, 0.13))]),
+        ]),
+    },
+    views: 1,
+)

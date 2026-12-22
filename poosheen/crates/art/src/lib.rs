@@ -1,5 +1,32 @@
 //! Models to pixels.
+//!
+//! A drawing is made in four steps. The clip poses the bones ([`pose`]); the parts are gathered into solids,
+//! each seen by itself ([`solid`], [`trace`]); the rims of the solids become lines ([`line`]); and the
+//! surface is painted, with what must stay readable stamped on last ([`bake`], [`face`]). No light is
+//! baked. [`preview`] lights a drawing the way the game is meant to look.
 
+mod bake;
+mod face;
+mod grain;
+mod line;
+mod pose;
+pub mod preview;
+mod shape;
 pub mod sheet;
+mod solid;
+mod trace;
+mod vec;
+mod whole;
 
-pub use sheet::{Bitmap, Palette, Texel};
+pub use bake::{Baker, Drawing, Room};
+pub use line::Line;
+pub use sheet::{Bitmap, Cover, Palette, Texel};
+pub use whole::{Baked, Baking, bake_model};
+
+use content::Model;
+use core_::geom::Dir8;
+
+/// One drawing. For several of the same model, a [`Baker`] prepares it only once.
+pub fn bake(model: &Model, clip: &str, frame: u16, view: Dir8, px: u16) -> Bitmap {
+    Baker::new(model, px).bake(clip, frame, view)
+}

@@ -1,0 +1,6 @@
+(
+    name: "Driftwood",
+    tags: ["beach"],
+    models: [("driftwood", 1)],
+    solid: true,
+)

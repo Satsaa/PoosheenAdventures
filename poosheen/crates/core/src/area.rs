@@ -66,11 +66,13 @@ pub enum AreaKind {
 pub struct Placed {
     /// Index into the content's things.
     pub thing: u16,
-    /// North-west tile of its footprint.
+    /// North-west tile of its footprint. For a span that runs diagonally: the tile whose north-west
+    /// corner is where its left side begins, seen along `facing`.
     pub at: Point,
     pub level: i8,
     pub facing: Dir8,
-    /// Tiles covered, for things that span (bridges, stairs). (1, 1) for most.
+    /// Tiles covered, for things that span (bridges, stairs). (1, 1) for most. For a span that runs
+    /// diagonally: how many tile diagonals it is long and wide, each 0.7 tiles.
     pub span: (u16, u16),
     /// Picks among looks. Same seed, same look.
     pub seed: u64,
@@ -97,6 +99,8 @@ pub struct Area {
     /// Region per tile triangle (index into `regions`), `u16::MAX` for none. Empty when the area has none.
     pub owner: Vec<[u16; 4]>,
     pub regions: Vec<RegionInfo>,
+    /// Which way the liquid of a tile runs. Empty when all of it is still.
+    pub flow: Vec<Option<Dir8>>,
     /// Light where no lamp and no sky reaches, 0 to 1. `None` under open sky, where the hour decides.
     pub dim: Option<f32>,
 }
@@ -122,6 +126,7 @@ impl Area {
             things: Vec::new(),
             owner: Vec::new(),
             regions: Vec::new(),
+            flow: Vec::new(),
             dim: None,
         }
     }
@@ -153,6 +158,14 @@ impl Area {
 
     pub fn cell(&self, p: Point, t: Tri) -> Option<Cell> {
         self.tile(p).map(|x| x.cells[t as usize])
+    }
+
+    pub fn flow_at(&self, p: Point) -> Option<Dir8> {
+        if self.has(p) {
+            self.flow.get(self.index(p)).copied().flatten()
+        } else {
+            None
+        }
     }
 
     /// Tiles a wall of this area is deep per tier when it looks `face`.

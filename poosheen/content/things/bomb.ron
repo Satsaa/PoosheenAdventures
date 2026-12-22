@@ -1,0 +1,6 @@
+(
+    name: "Bomb",
+    tags: ["fire"],
+    models: [("bomb", 1)],
+    item: (grants: ["break"], uses: Refills),
+)

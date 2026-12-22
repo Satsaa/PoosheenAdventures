@@ -1,4 +1,5 @@
 (
     name: "Shovel",
+    models: [("shovel", 1)],
     item: (grants: ["dig"], worn: "hand"),
 )

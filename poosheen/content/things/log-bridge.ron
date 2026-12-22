@@ -1,0 +1,6 @@
+(
+    name: "Log bridge",
+    tags: ["bridge"],
+    stands: Across,
+    span: "log_bridge",
+)

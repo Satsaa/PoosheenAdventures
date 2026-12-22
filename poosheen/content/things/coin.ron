@@ -1,0 +1,6 @@
+(
+    name: "Coin",
+    tags: ["money", "treasure"],
+    models: [("coin", 1)],
+    item: (uses: Refills),
+)

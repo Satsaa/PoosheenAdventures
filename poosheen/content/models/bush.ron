@@ -1,0 +1,34 @@
+// A round bush with berries.
+(
+    front: 0.5,
+    skins: [
+        (ramp: "leaf", grain: Some(Leaves(0.17))),
+        (ramp: "petal-red", shine: 0.6, polish: 0.6),
+        (ramp: "bark"),
+    ],
+    bones: [
+        (name: "mass", at: (0, 0, 0.1)),
+        (name: "top", parent: Some("mass"), at: (0, 0, 0.32)),
+    ],
+    parts: [
+        (skin: 2, shape: Limb(to: (0, 0, 0.2), from_r: 0.08, to_r: 0.08), at: (0, 0, 0)),
+        (bone: "mass", skin: 0, shape: Egg((0.36, 0.3, 0.22)), at: (0, 0, 0.17)),
+        (bone: "mass", skin: 0, shape: Egg((0.17, 0.17, 0.15)), at: (0.24, 0.1, 0.11), mirror: true, join: Soft(0.06)),
+        (bone: "top", skin: 0, shape: Egg((0.25, 0.22, 0.17)), at: (0, 0, 0), join: Soft(0.08)),
+        (bone: "mass", skin: 1, shape: Ball(0.045), at: (-0.18, 0.32, 0.2)),
+        (bone: "mass", skin: 1, shape: Ball(0.045), at: (0.16, 0.33, 0.12)),
+        (bone: "top", skin: 1, shape: Ball(0.045), at: (0.08, 0.25, 0.02)),
+    ],
+    clips: {
+        "idle": (seconds: 2.4, frames: 8, tracks: [
+            (bone: "mass", of: Turn, waves: [(amount: (0, 2.5, 0))]),
+            (bone: "top", of: Turn, waves: [(amount: (0, 7, 0), phase: -0.1)]),
+            (bone: "top", of: Move, waves: [(amount: (0.03, 0, 0), phase: -0.1)]),
+        ]),
+        "cut": (seconds: 0.4, frames: 5, once: true, tracks: [
+            (bone: "mass", of: Swell, keys: [(0, (0, 0, 0)), (0.3, (0.2, 0.2, -0.3)), (1, (-0.5, -0.5, -0.8))]),
+            (bone: "top", of: Swell, keys: [(0, (0, 0, 0)), (1, (-1, -1, -1))]),
+        ]),
+    },
+    views: 1,
+)

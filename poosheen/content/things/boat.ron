@@ -1,0 +1,7 @@
+(
+    name: "Boat",
+    tags: ["dock"],
+    models: [("boat", 1)],
+    size: (1, 2),
+    stands: Liquid,
+)

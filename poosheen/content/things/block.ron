@@ -1,0 +1,8 @@
+(
+    name: "Block",
+    about: "Slides a tile at a push.",
+    tags: ["stone"],
+    models: [("block", 1)],
+    solid: true,
+    mechanism: (does: [Slides(2)], heavy: 3),
+)

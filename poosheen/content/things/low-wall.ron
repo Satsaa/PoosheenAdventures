@@ -1,0 +1,6 @@
+(
+    name: "Low wall",
+    tags: ["fence"],
+    models: [("low-wall", 1)],
+    solid: true,
+)

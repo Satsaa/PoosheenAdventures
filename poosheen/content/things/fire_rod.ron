@@ -1,5 +1,0 @@
-(
-    name: "Fire rod",
-    tags: ["fire"],
-    item: (grants: ["burn"], worn: "hand"),
-)

@@ -1,0 +1,9 @@
+(
+    name: "Bomb flower",
+    about: "Pick it and run.",
+    tags: ["plant"],
+    models: [("bomb-flower", 1)],
+    solid: true,
+    // It goes off, so nothing may count on it lying still: no puzzle takes it for a weight.
+    mechanism: (does: [Carried("lift")], likely: 0),
+)

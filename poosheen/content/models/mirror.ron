@@ -1,0 +1,36 @@
+// A mirror on a stand. Light goes where it looks.
+(
+    front: 0.6,
+    skins: [
+        (ramp: "stone", grain: Some(Rock(0.2))),
+        (ramp: "gold", shine: 0.9, polish: 0.5),
+        (ramp: "glass", shine: 1, polish: 0.3, glow: 0.25),
+        (ramp: "light", glow: 1),
+        (ramp: "light", glow: 1, bare: true),
+    ],
+    bones: [
+        (name: "glass", at: (0, 0, 0.62)),
+        (name: "sweep", parent: Some("glass"), at: (-0.16, 0.06, 0)),
+        (name: "glint", parent: Some("glass"), at: (0.14, 0.14, 0.16), swell: (-1, -1, -1)),
+    ],
+    parts: [
+        (skin: 0, shape: Drum(r: 0.26, half: 0.06, round: 0.03), at: (0, 0, 0.06)),
+        (skin: 1, shape: Limb(to: (0, 0, 0.18), from_r: 0.06, to_r: 0.045), at: (0, 0, 0.12)),
+        (bone: "glass", skin: 1, shape: Drum(r: 0.33, half: 0.05, round: 0.02), at: (0, 0, 0), turn: (90, 0, 0)),
+        (bone: "glass", skin: 2, shape: Drum(r: 0.265, half: 0.03, round: 0.01), at: (0, 0.04, 0), turn: (90, 0, 0)),
+        (bone: "glint", skin: 4, shape: Limb(to: (0, 0, 0.18), from_r: 0.012, to_r: 0.012), at: (0, 0, -0.09)),
+        (bone: "glint", skin: 4, shape: Limb(to: (0.18, 0, 0), from_r: 0.012, to_r: 0.012), at: (-0.09, 0, 0)),
+    ],
+    marks: [
+        (bone: "sweep", skin: 3, shape: Box((0.035, 0.12, 0.4), 0), at: (0, 0, 0), turn: (0, 32, 0), on: Some("glass")),
+    ],
+    clips: {
+        "idle": (seconds: 2.4, frames: 12, tracks: [
+            (bone: "sweep", of: Move, keys: [(0, (-0.35, 0, 0)), (0.2, (-0.35, 0, 0)), (0.6, (0.75, 0, 0)), (0.7, (0.75, 0, 0)), (0.75, (-0.35, 0, 0))]),
+            (bone: "glint", of: Swell, keys: [(0.5, (0, 0, 0)), (0.6, (1, 1, 1)), (0.75, (0.8, 0.8, 0.8)), (0.85, (0, 0, 0))]),
+        ]),
+        "turn": (seconds: 0.4, frames: 4, once: true, tracks: [
+            (bone: "glass", of: Turn, keys: [(0, (0, 0, 0)), (1, (0, 0, 90))]),
+        ]),
+    },
+)

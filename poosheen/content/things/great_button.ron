@@ -1,6 +1,0 @@
-(
-    name: "Great button",
-    about: "Only something truly heavy gets it down, and then it stays.",
-    tags: ["stone"],
-    mechanism: (on: [Weight(3)], does: [Signal]),
-)

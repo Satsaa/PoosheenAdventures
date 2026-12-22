@@ -1,0 +1,40 @@
+// A cake of two floors with a cherry. Makes one fat.
+(
+    front: 0.5,
+    skins: [
+        (ramp: "petal-white"),
+        (ramp: "rose"),
+        (ramp: "petal-red", shine: 0.8, polish: 0.6),
+        (ramp: "straw"),
+        (ramp: "iron", shine: 0.8, polish: 0.5),
+        (ramp: "light", glow: 1, bare: true),
+    ],
+    bones: [
+        (name: "cherry", at: (0, 0, 0.58)),
+        (name: "glint", parent: Some("cherry"), at: (0.05, 0.1, 0.05), swell: (-1, -1, -1)),
+    ],
+    parts: [
+        (skin: 4, shape: Drum(r: 0.42, half: 0.02, round: 0.01), at: (0, 0, 0.03)),
+        (skin: 3, shape: Drum(r: 0.34, half: 0.12, round: 0.02), at: (0, 0, 0.16)),
+        (skin: 3, shape: Drum(r: 0.21, half: 0.1, round: 0.02), at: (0, 0, 0.4)),
+        (skin: 1, shape: Drum(r: 0.35, half: 0.045, round: 0.04), at: (0, 0, 0.27)),
+        (skin: 1, shape: Drum(r: 0.22, half: 0.04, round: 0.04), at: (0, 0, 0.5)),
+        (skin: 0, shape: Ball(0.06), at: (0, 0.02, 0.54)),
+        (bone: "cherry", skin: 2, shape: Ball(0.065)),
+        (skin: 0, shape: Ball(0.045), at: (-0.316893, 0.123202, 0.07)),
+        (skin: 0, shape: Ball(0.045), at: (-0.191978, 0.280614, 0.07)),
+        (skin: 0, shape: Ball(0.045), at: (0, 0.34, 0.07)),
+        (skin: 0, shape: Ball(0.045), at: (0.191978, 0.280614, 0.07)),
+        (skin: 0, shape: Ball(0.045), at: (0.316893, 0.123202, 0.07)),
+        (bone: "glint", skin: 5, shape: Limb(to: (0, 0, 0.18), from_r: 0.012, to_r: 0.012), at: (0, 0, -0.09)),
+        (bone: "glint", skin: 5, shape: Limb(to: (0.18, 0, 0), from_r: 0.012, to_r: 0.012), at: (-0.09, 0, 0)),
+    ],
+    clips: {
+        "idle": (seconds: 1.6, frames: 8, tracks: [
+            (bone: "cherry", of: Turn, waves: [(amount: (0, 12, 0))]),
+            (bone: "cherry", of: Move, waves: [(amount: (0, 0, 0.03), turns: 2)]),
+            (bone: "glint", of: Swell, keys: [(0.3, (0, 0, 0)), (0.4, (1, 1, 1)), (0.55, (0.8, 0.8, 0.8)), (0.65, (0, 0, 0))]),
+        ]),
+    },
+    views: 1,
+)

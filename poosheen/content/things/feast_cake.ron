@@ -1,5 +1,0 @@
-(
-    name: "Feast cake",
-    tags: ["food"],
-    item: (grants: ["heavy_body"], uses: Refills),
-)

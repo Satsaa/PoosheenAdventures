@@ -1,0 +1,32 @@
+// A lever in a stone foot.
+(
+    front: 0.5,
+    skins: [
+        (ramp: "stone", grain: Some(Rock(0.2))),
+        (ramp: "soot"),
+        (ramp: "iron", shine: 0.8, polish: 0.4),
+        (ramp: "petal-red", shine: 0.8, polish: 0.5),
+    ],
+    bones: [
+        (name: "arm", at: (0, 0, 0.14), turn: (0, -32, 0)),
+    ],
+    parts: [
+        (skin: 0, shape: Box((0.3, 0.2, 0.1), 0.04), at: (0, 0, 0.1)),
+        (skin: 1, shape: Box((0.2, 0.05, 0.1), 0), at: (0, 0, 0.2), join: Cut),
+        (bone: "arm", skin: 2, shape: Limb(to: (0, 0, 0.42), from_r: 0.035, to_r: 0.035)),
+        (bone: "arm", skin: 3, shape: Ball(0.09), at: (0, 0, 0.46)),
+    ],
+    clips: {
+        "idle": (seconds: 1.6, frames: 8, tracks: [
+            (bone: "arm", of: Turn, waves: [(amount: (0, 3.5, 0))]),
+        ]),
+        "pull": (seconds: 0.4, frames: 5, once: true, tracks: [
+            (bone: "arm", of: Turn, keys: [(0, (0, 0, 0)), (0.8, (0, 70, 0)), (1, (0, 64, 0))]),
+        ]),
+        "pulled": (seconds: 1.6, frames: 8, tracks: [
+            (bone: "arm", of: Turn, keys: [(0, (0, 64, 0))]),
+            (bone: "arm", of: Turn, waves: [(amount: (0, 3.5, 0))]),
+        ]),
+    },
+    views: 1,
+)

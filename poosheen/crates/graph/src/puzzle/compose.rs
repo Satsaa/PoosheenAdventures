@@ -990,6 +990,10 @@ impl<'k, 'c> Sketch<'k, 'c> {
         let path = (0..5)
             .filter_map(|_| self.wander(&patch, &begins, &ends))
             .max_by_key(|p| p.count().min(middle.len() as u32 + 3))?;
+        // Floor that holds everywhere asks nothing.
+        if path.covers(&patch) {
+            return None;
+        }
         let group = self.next_group(true);
         for s in patch.iter() {
             self.part(t, s, group).firm = path.has(s);
@@ -1535,9 +1539,12 @@ mod tests {
             }
         }
         for (r, name, t) in content.things.iter() {
+            let Some(m) = &t.mechanism else { continue };
+            // One that is never likely is not meant for puzzles.
+            let meant = m.likely > 0.0;
             assert!(
-                t.mechanism.is_none() || used.contains(&r),
-                "{name} is never used"
+                meant == used.contains(&r),
+                "{name}: meant for puzzles {meant}, but not so"
             );
         }
     }
@@ -1620,7 +1627,7 @@ mod tests {
         let content = Content::embedded().unwrap();
         let kit = Kit::new(&content);
         let (mut fields, mut bent) = (0, 0);
-        for seed in 0..500 {
+        for seed in 0..1500 {
             let (room, ask, rng) = asked(&content, seed);
             let Some(p) = kit.compose(&room, &ask, &rng) else {
                 continue;

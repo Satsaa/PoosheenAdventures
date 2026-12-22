@@ -464,7 +464,7 @@ mod tests {
                 }
                 if c == 'h' {
                     a.things.push(Placed {
-                        thing: content.things.find("hook_post").unwrap().index,
+                        thing: content.things.find("hook-post").unwrap().index,
                         at: p,
                         level: 0,
                         facing: Dir8::S,
@@ -625,7 +625,7 @@ mod tests {
                 .iter()
                 .any(|l| l.level == 2)
         };
-        assert!(!two("launch") && two("turbo_launch"));
+        assert!(!two("launch") && two("turbo-launch"));
     }
 
     #[test]

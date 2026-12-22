@@ -1,0 +1,12 @@
+(
+    name: "Snow", ramp: "snowfield", tags: ["cold", "soft"], covers: 80, ragged: 0.2,
+    ground: (layers: [
+        (pattern: Flat, shade: 1),
+        (pattern: Mottle(size: 1.5), cover: 0.35, shade: -1),
+        (pattern: Ripples(size: 0.7), cover: 0.25),
+    ]),
+    wall: (layers: [
+        (pattern: Crags(w: 0.5, h: 0.62), ramp: "masonry", relief: 0.1),
+        (pattern: Cracks(size: 0.8), cover: 0.16),
+    ]),
+)

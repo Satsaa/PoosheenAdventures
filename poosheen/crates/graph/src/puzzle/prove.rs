@@ -290,11 +290,11 @@ mod tests {
         let room = "#######\n#..#..#\nI..#..G\n#..#..#\n#.....#\n#######";
         let bars = Part {
             hears: Some((0, true)),
-            ..part(&c, "iron_bars", 3, 4, 1)
+            ..part(&c, "iron-bars", 3, 4, 1)
         };
         let plate = Part {
             tells: Some(0),
-            ..part(&c, "pressure_plate", 1, 1, 0)
+            ..part(&c, "floor-button", 1, 1, 0)
         };
         let pot = part(&c, "pot", 2, 3, 2);
         assert_eq!(
@@ -317,10 +317,10 @@ mod tests {
         // A button that stays down needs no pot, but a heavy body.
         let button = Part {
             tells: Some(0),
-            ..part(&c, "great_button", 1, 1, 0)
+            ..part(&c, "great-button", 1, 1, 0)
         };
         assert!(run(&c, room, &[bars.clone(), button.clone()], &[]).is_err());
-        assert!(run(&c, room, &[bars, button], &["heavy_body"]).is_ok());
+        assert!(run(&c, room, &[bars, button], &["heavy-body"]).is_ok());
     }
 
     #[test]
@@ -330,13 +330,13 @@ mod tests {
         let parts = [
             Part {
                 hears: Some((0, true)),
-                ..part(&c, "iron_bars", 4, 4, 1)
+                ..part(&c, "iron-bars", 4, 4, 1)
             },
             Part {
                 tells: Some(0),
-                ..part(&c, "pressure_plate", 3, 2, 0)
+                ..part(&c, "floor-button", 3, 2, 0)
             },
-            part(&c, "sliding_block", 2, 2, 2),
+            part(&c, "block", 2, 2, 2),
         ];
         let p = run(&c, room, &parts, &[]).unwrap();
         assert_eq!(p.steps, 1);
@@ -349,18 +349,18 @@ mod tests {
         let room = "#######\n#.....#\n#.....#\nI..#..G\n####.##\n#######";
         let with = |set| {
             [
-                part(&c, "beam_lamp", 1, 1, 0),
+                part(&c, "beam-lamp", 1, 1, 0),
                 Part {
                     set,
                     ..part(&c, "mirror", 4, 1, 1)
                 },
                 Part {
                     tells: Some(0),
-                    ..part(&c, "sun_crystal", 4, 4, 2)
+                    ..part(&c, "sun-crystal", 4, 4, 2)
                 },
                 Part {
                     hears: Some((0, true)),
-                    ..part(&c, "iron_bars", 6, 3, 3)
+                    ..part(&c, "iron-bars", 6, 3, 3)
                 },
             ]
         };
@@ -378,7 +378,7 @@ mod tests {
             (0..3)
                 .map(|i| Part {
                     firm: firm[i as usize],
-                    ..part(&c, "grumbling_floor", 2 + i, 1, 0)
+                    ..part(&c, "grumbling-floor", 2 + i, 1, 0)
                 })
                 .collect()
         };
@@ -392,7 +392,7 @@ mod tests {
         };
         assert!(with(floor([true; 3]), &[]).is_ok());
         assert!(with(floor([true, false, true]), &[]).is_err());
-        assert!(with(floor([true, false, true]), &["small_body"]).is_ok());
+        assert!(with(floor([true, false, true]), &["small-body"]).is_ok());
     }
 
     #[test]
@@ -404,11 +404,11 @@ mod tests {
             let parts = [
                 Part {
                     tells: Some(0),
-                    ..part(&c, "clock_lever", 1, 0, 0)
+                    ..part(&c, "clock-lever", 1, 0, 0)
                 },
                 Part {
                     hears: Some((0, true)),
-                    ..part(&c, "iron_bars", n as i32, 1, 1)
+                    ..part(&c, "iron-bars", n as i32, 1, 1)
                 },
             ];
             run(&c, &room, &parts, &[])
@@ -423,7 +423,7 @@ mod tests {
         let go = |gap: usize| {
             let wall = "#".repeat(gap + 6);
             let room = format!("{wall}\nI..{}..G\n{wall}", " ".repeat(gap));
-            run(&c, &room, &[part(&c, "launch_flower", 2, 1, 0)], &[])
+            run(&c, &room, &[part(&c, "launch-flower", 2, 1, 0)], &[])
         };
         assert!(go(3).is_ok());
         assert!(go(4).is_ok());
@@ -436,7 +436,7 @@ mod tests {
         let room = "#######\nI..#..G\n#######";
         let bars = Part {
             hears: Some((0, true)),
-            ..part(&c, "iron_bars", 3, 1, 0)
+            ..part(&c, "iron-bars", 3, 1, 0)
         };
         assert_eq!(
             run(&c, room, &[bars], &["glide"]).err(),

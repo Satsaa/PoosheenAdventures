@@ -1,0 +1,6 @@
+(
+    name: "Rock",
+    tags: ["rock"],
+    models: [("rock", 1)],
+    solid: true,
+)

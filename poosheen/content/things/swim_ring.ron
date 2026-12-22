@@ -1,5 +1,0 @@
-(
-    name: "Swim ring",
-    tags: ["water"],
-    item: (grants: ["float"], worn: "body"),
-)
