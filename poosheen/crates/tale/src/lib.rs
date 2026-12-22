@@ -8,17 +8,23 @@
 mod bind;
 pub mod calendar;
 pub mod facts;
+mod notes;
+mod path;
 pub mod people;
+mod play;
 pub mod prove;
 pub mod quests;
 pub mod real;
 mod say;
 pub mod sketch;
+mod wet;
 
 pub use bind::{Bound, Claim, Frame};
 pub use calendar::{Awaited, Calendar, Happening, Scope, Story, Time, day, hour};
 pub use facts::{Facts, Lies, Place, PlaceId, Region, Spot, Way};
+pub use path::Paths;
 pub use people::{Person, PersonId, Stand, Stay, Whereabouts};
+pub use play::Play;
 pub use prove::Walk;
 pub use quests::{Deed, Done, Ending, Held, Quest};
 pub use say::Said;
@@ -104,11 +110,16 @@ impl<'c> Tale<'c> {
     }
 
     pub fn now(&self, t: Time, story: &Story) -> Now {
-        let mut out = Now::default();
-        for h in self
+        let all = self
             .calendar
-            .during(t - 24.0, t + 48.0, story, self.content)
-        {
+            .during(t - 24.0, t + 48.0, story, self.content);
+        self.now_of(all, t)
+    }
+
+    /// The same, from what goes on from a day before to two days after.
+    pub(crate) fn now_of(&self, all: impl IntoIterator<Item = Happening>, t: Time) -> Now {
+        let mut out = Now::default();
+        for h in all {
             let e = &self.content.events[h.event];
             if h.on(t) {
                 let edge = (t - h.from).min(h.to - t) as f32;
@@ -119,7 +130,9 @@ impl<'c> Tale<'c> {
                 };
                 out.on.push((h, strength));
             } else if h.to <= t {
-                out.over.push(h);
+                if h.to > t - 24.0 {
+                    out.over.push(h);
+                }
             } else {
                 // The sign nearest to it.
                 let before = (h.from - t) as f32;
@@ -146,7 +159,10 @@ impl<'c> Tale<'c> {
         signs.chain(on).collect()
     }
 
-    fn changes<'a>(&'a self, now: &'a Now) -> impl Iterator<Item = (&'a Happening, &'a Change)> {
+    pub(crate) fn changes<'a>(
+        &'a self,
+        now: &'a Now,
+    ) -> impl Iterator<Item = (&'a Happening, &'a Change)> {
         now.on.iter().flat_map(|(h, _)| {
             self.content.events[h.event]
                 .changes

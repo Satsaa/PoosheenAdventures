@@ -3,9 +3,11 @@
 use crate::Tale;
 use crate::calendar::{Story, Time};
 use crate::facts::{Facts, Lies, Place, PlaceId, Proven, Region, Spot, Way};
-use crate::people::{Person, Stand};
+use crate::notes::{self, Notes};
+use crate::people::Person;
 use content::tale::Looks;
 use content::{Content, Ref, Role};
+use core_::wire::write;
 use core_::{Area, Dir8, Form, Placed, Point, Rng};
 use graph::plan::{Bar, Gift};
 use life::{Circumstances, Species};
@@ -34,14 +36,18 @@ pub fn tell(ask: &TaleAsk) -> TaleGive {
     let on = tale.around(MORNING, &story);
     let moment = tale.moment(&on, &story);
     let mut out = TaleGive::default();
+    let mut cast = Vec::new();
+    let mut many: BTreeMap<u32, u32> = BTreeMap::new();
     for (i, p) in tale.people.iter().enumerate() {
         let w = moment.whereabouts(i as u32, MORNING);
-        let place = &tale.facts.places[w.place as usize];
-        let spot = match w.stand {
-            Stand::Spot(n) => place.spots.get(usize::from(n)),
-            Stand::Free(n) => place.free.get(usize::from(n)),
+        let Some(spot) = tale.facts.spot(w.place, w.stand) else {
+            cast.push(None);
+            continue;
         };
-        let Some(spot) = spot else { continue };
+        let put = many.entry(spot.area).or_default();
+        let there = ask.world.areas[spot.area as usize].things.len() as u32;
+        cast.push(Some((spot.area, there + *put)));
+        *put += 1;
         let thing = match p.looks {
             Looks::Thing(t) => t.index,
             Looks::Breed(b) => {
@@ -67,6 +73,13 @@ pub fn tell(ask: &TaleAsk) -> TaleGive {
             },
         ));
     }
+    let guests = (ask.world.grown.len() + out.grown.len()) as u32;
+    out.grown.extend(notes::guests(ask.seed, ask.content));
+    out.notes = write(&Notes {
+        facts: tale.facts,
+        cast,
+        guests,
+    });
     out
 }
 
@@ -86,7 +99,7 @@ fn wearing(p: &Person, content: &Content) -> Circumstances {
 }
 
 /// An area with what can be walked on.
-struct Ground<'a> {
+pub(crate) struct Ground<'a> {
     area: &'a Area,
     /// By tile, the level of whole free floor.
     free: Vec<Option<i8>>,
@@ -95,7 +108,7 @@ struct Ground<'a> {
 }
 
 impl<'a> Ground<'a> {
-    fn new(area: &'a Area, content: &Content) -> Self {
+    pub(crate) fn new(area: &'a Area, content: &Content) -> Self {
         let level = |t: &core_::Tile| t.whole().filter(|c| c.form == Form::Floor).map(|c| c.level);
         let mut free: Vec<_> = area.tiles.iter().map(level).collect();
         let mut block = |x: i32, y: i32| {
@@ -132,7 +145,7 @@ impl<'a> Ground<'a> {
         }
     }
 
-    fn level(&self, p: Point) -> Option<i8> {
+    pub(crate) fn level(&self, p: Point) -> Option<i8> {
         self.area.has(p).then(|| self.free[self.area.index(p)])?
     }
 
@@ -201,6 +214,25 @@ pub fn facts(ask: &TaleAsk) -> Facts {
     Reading::new(ask).read()
 }
 
+/// The country that each region of an area is a part of, by our numbers, and which regions those are.
+pub(crate) fn countries(surface: &Area) -> (Vec<u32>, Vec<usize>) {
+    let (mut own, mut tops) = (Vec::new(), Vec::new());
+    for i in 0..surface.regions.len() {
+        // Nobody makes a circle of them, but if so it ends.
+        let mut top = i;
+        for _ in 0..8 {
+            let up = surface.regions[top].parent.map(usize::from);
+            top = up.filter(|p| *p < surface.regions.len()).unwrap_or(top);
+        }
+        let n = tops.iter().position(|t| *t == top).unwrap_or_else(|| {
+            tops.push(top);
+            tops.len() - 1
+        });
+        own.push(n as u32);
+    }
+    (own, tops)
+}
+
 struct Reading<'a> {
     ask: &'a TaleAsk<'a>,
     rng: Rng,
@@ -226,25 +258,16 @@ impl<'a> Reading<'a> {
         };
         let mut region = Vec::new();
         if let Some(surface) = ask.world.areas.first() {
-            let mut whole = BTreeMap::new();
-            for i in 0..surface.regions.len() {
-                // The country a part is of. Nobody makes a circle of them, but if so it ends.
-                let mut top = i;
-                for _ in 0..8 {
-                    let up = surface.regions[top].parent.map(usize::from);
-                    top = up.filter(|p| *p < surface.regions.len()).unwrap_or(top);
-                }
-                let n = *whole.entry(top).or_insert_with(|| {
-                    let r = &surface.regions[top];
-                    let biome = ask.content.biomes.iter().nth(usize::from(r.biome));
-                    let tags = biome.iter().flat_map(|b| &b.2.tags);
-                    out.regions.push(Region {
-                        name: r.name.clone(),
-                        words: tags.map(|t| t.0.clone()).collect(),
-                    });
-                    out.regions.len() as u32 - 1
+            let (own, tops) = countries(surface);
+            region = own;
+            for top in tops {
+                let r = &surface.regions[top];
+                let biome = ask.content.biomes.iter().nth(usize::from(r.biome));
+                let tags = biome.iter().flat_map(|b| &b.2.tags);
+                out.regions.push(Region {
+                    name: r.name.clone(),
+                    words: tags.map(|t| t.0.clone()).collect(),
                 });
-                region.push(n);
             }
         }
         if out.regions.is_empty() {

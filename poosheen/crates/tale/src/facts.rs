@@ -110,6 +110,15 @@ impl Facts {
         self.places[p as usize].within.unwrap_or(p)
     }
 
+    /// The tile of somebody's place there.
+    pub fn spot(&self, p: PlaceId, stand: crate::Stand) -> Option<Spot> {
+        let place = &self.places[p as usize];
+        match stand {
+            crate::Stand::Spot(n) => place.spots.get(usize::from(n)).copied(),
+            crate::Stand::Free(n) => place.free.get(usize::from(n)).copied(),
+        }
+    }
+
     pub fn ground(&self, p: PlaceId) -> u32 {
         self.places[p as usize].ground
     }

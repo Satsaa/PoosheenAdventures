@@ -1,0 +1,602 @@
+//! The tale on its stage: what is to be seen of it where and when, for a viewer that knows only [`pact::stage`].
+
+use crate::calendar::{Scope, Story, day};
+use crate::facts::{PlaceId, Spot};
+use crate::notes::{Notes, guest};
+use crate::path::{Leg, Paths};
+use crate::real::{Ground, countries};
+use crate::{Happening, Now, Shows, Tale, wet};
+use content::tale::{Change, Phase, SEASON, Season};
+use content::{Content, Mood, Ref, Role};
+use core_::wire::read;
+use core_::{Dir8, Placed, Point, Rng, Tile, World};
+use pact::stage::{Act, Actor, Event, Stage, Time, Walk};
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+/// Tiles around a place in which what goes on there is felt fully, and in which it is felt at all.
+const NEAR: f64 = 18.0;
+const FAR: f64 = 34.0;
+
+/// Days that an event is looked for around here before it may be anywhere.
+const SOON: u32 = 14;
+
+type Wet = Arc<Vec<(Point, Tile)>>;
+
+/// An animal or a foe of the map.
+struct Wild {
+    thing: u32,
+    region: Option<u32>,
+    /// Where another of its kind can stand.
+    beside: Option<(Point, i8)>,
+}
+
+/// What was worked out last, as the next question is mostly about the same.
+#[derive(Default)]
+struct Last {
+    /// The day, with all that goes on from the day before to two days after.
+    days: Option<(u32, Arc<Vec<Happening>>)>,
+    wet: Option<(Vec<(u8, u32)>, Wet)>,
+}
+
+pub struct Play {
+    tale: Tale<'static>,
+    world: Arc<World>,
+    story: Story,
+    /// By person, their own number among things, and the thing on the map they play instead of.
+    cast: Vec<Option<(u32, u32)>>,
+    guests: u32,
+    paths: Paths,
+    wild: Vec<Wild>,
+    /// The country of each region of the surface.
+    region: Vec<u32>,
+    /// Hours of the day at which somebody sets out.
+    turns: Vec<f32>,
+    /// By how far liquid rises, and by country.
+    wet: BTreeMap<u8, BTreeMap<u32, Vec<(Point, Tile)>>>,
+    last: Mutex<Last>,
+}
+
+impl Play {
+    /// None for a world without a tale.
+    pub fn of(world: &Arc<World>, content: &Arc<Content>) -> Option<Self> {
+        let notes: Notes = read(&world.notes)?;
+        // A tale borrows its content. That is the same for as long as the program runs, so holding on to it
+        // for good costs nothing but this pointer.
+        let content: &'static Content = Box::leak(Box::new(content.clone()));
+        let tale = Tale::tell(notes.facts, content);
+        let surface = world.areas.first()?;
+        let (region, _) = countries(surface);
+        let places = &tale.facts.places;
+        let taken = || places.iter().flat_map(|p| p.spots.iter().chain(&p.free));
+        let ways = tale.facts.ways.iter().zip(&tale.harmless.shuts);
+        let low = ways.filter_map(|(w, shuts)| Some((w.at?.0.area, w.span.filter(|_| *shuts)?)));
+        let paths = Paths::new(world.clone(), taken().copied(), low);
+        let (kept, solid) = kept(&tale, world);
+        let rises = content.events.iter().flat_map(|e| &e.2.changes);
+        let rises: BTreeSet<u8> = rises
+            .filter_map(|c| match c {
+                Change::Rises(n) => Some(*n),
+                _ => None,
+            })
+            .collect();
+        // Not at a border, as beyond it may be no flood, and both floods are drawn alone.
+        let part = |p: Point| {
+            let own = country(surface, &region, p)?;
+            let alike = |d: &Dir8| {
+                let q = p.step(*d).step(*d);
+                country(surface, &region, q).is_none_or(|o| o == own)
+            };
+            Dir8::ALL.iter().all(alike).then_some(own)
+        };
+        let wet: BTreeMap<u8, BTreeMap<u32, Vec<(Point, Tile)>>> = rises
+            .into_iter()
+            .map(|n| (n, wet::rise(surface, content, n, &kept, &solid, &part)))
+            .collect();
+        let ground = Ground::new(surface, content);
+        let mut full: BTreeSet<Point> = kept.clone();
+        let floods = wet.values().flat_map(BTreeMap::values).flatten();
+        full.extend(floods.map(|w: &(Point, Tile)| w.0));
+        let played: BTreeSet<u32> = notes
+            .cast
+            .iter()
+            .flatten()
+            .filter(|c| c.0 == 0)
+            .map(|c| c.1)
+            .collect();
+        let mut wild = Vec::new();
+        for (i, t) in surface.things.iter().enumerate() {
+            let grown = content.grown_of(t.thing).and_then(|g| world.grown.get(g));
+            let common =
+                grown.is_some_and(|g| g.rank == Role::Critter as u8 || g.rank == Role::Enemy as u8);
+            if !common || played.contains(&(i as u32)) {
+                continue;
+            }
+            let around = (2..5).flat_map(|r| {
+                Dir8::ALL.map(|d| {
+                    let (dx, dy) = d.delta();
+                    Point::new(t.at.x + dx * r, t.at.y + dy * r)
+                })
+            });
+            let beside = around
+                .filter(|p| ground.level(*p) == Some(t.level) && !full.contains(p))
+                .min_by_key(|p| Rng::new(t.seed).at(p.x, p.y).next_u64());
+            full.extend(beside);
+            wild.push(Wild {
+                thing: i as u32,
+                region: country(surface, &region, t.at),
+                beside: beside.map(|p| (p, t.level)),
+            });
+        }
+        let mut turns: Vec<f32> = tale
+            .people
+            .iter()
+            .flat_map(|p| &p.round)
+            .map(|s| s.from)
+            .collect();
+        turns.sort_by(f32::total_cmp);
+        turns.dedup();
+        Some(Self {
+            cast: notes.cast,
+            guests: notes.guests,
+            world: world.clone(),
+            story: Story::default(),
+            paths,
+            wild,
+            region,
+            turns,
+            wet,
+            last: Mutex::default(),
+            tale,
+        })
+    }
+
+    pub const fn tale(&self) -> &Tale<'static> {
+        &self.tale
+    }
+
+    /// All tiles that any flood ever takes.
+    pub fn floods(&self) -> impl Iterator<Item = (Point, Tile)> {
+        let all = self.wet.values().flat_map(BTreeMap::values);
+        all.flatten().copied()
+    }
+
+    fn last(&self) -> MutexGuard<'_, Last> {
+        self.last.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Everything that goes on around a day.
+    fn days(&self, t: Time) -> Arc<Vec<Happening>> {
+        let today = day(t.max(0.0));
+        if let Some((d, all)) = &self.last().days
+            && *d == today
+        {
+            return all.clone();
+        }
+        let from = f64::from(today) * 24.0;
+        let t = &self.tale;
+        let all = t
+            .calendar
+            .during(from - 24.0, from + 72.0, &self.story, t.content);
+        let all = Arc::new(all);
+        self.last().days = Some((today, all.clone()));
+        all
+    }
+
+    fn now(&self, t: Time) -> Now {
+        let all = self.days(t);
+        let near = all.iter().filter(|h| h.from < t + 48.0 && h.to > t - 24.0);
+        self.tale.now_of(near.cloned(), t)
+    }
+
+    /// How strongly something with this scope is felt at a tile.
+    fn felt(&self, scope: Scope, area: u32, at: Point) -> f32 {
+        match scope {
+            Scope::World => 1.0,
+            _ if area != 0 => 0.0,
+            Scope::Region(r) => {
+                f32::from(country(&self.world.areas[0], &self.region, at) == Some(r))
+            }
+            Scope::Place(p) => {
+                let facts = &self.tale.facts;
+                let own = facts.places[facts.top(p) as usize].at;
+                let far = libm::hypot(f64::from(own.x - at.x), f64::from(own.y - at.y));
+                ((FAR - far) / (FAR - NEAR)).clamp(0.0, 1.0) as f32
+            }
+        }
+    }
+
+    fn placed(&self, thing: u16, spot: Spot, seed: u64) -> Placed {
+        let tile = self.world.areas[spot.area as usize].tile(spot.at);
+        Placed {
+            thing,
+            at: spot.at,
+            level: tile.map_or(0, |t| t.cells[0].level),
+            facing: Dir8::S,
+            span: (1, 1),
+            seed,
+            role: None,
+        }
+    }
+
+    /// The people in an area, and when one of them next arrives somewhere.
+    fn people(&self, area: u32, t: Time, all: &[Happening], out: &mut Vec<Actor>) -> Time {
+        let moment = self.tale.moment(all, &self.story);
+        let facts = &self.tale.facts;
+        let mut until = f64::MAX;
+        for (i, cast) in self.cast.iter().enumerate() {
+            let Some((home, thing)) = *cast else { continue };
+            let own = &self.world.areas[home as usize].things[thing as usize];
+            let w = moment.whereabouts(i as u32, t);
+            let Some(to) = facts.spot(w.place, w.stand) else {
+                continue;
+            };
+            let id = 1 << 32 | i as u64;
+            let mut add = |walk| {
+                out.push(Actor {
+                    id,
+                    placed: self.placed(own.thing, to, own.seed),
+                    asleep: w.asleep,
+                    walk,
+                });
+            };
+            let from = w.coming.and_then(|(p, s, _)| facts.spot(p, s));
+            let Some((from, (start, end))) = from.zip(w.walks) else {
+                if to.area == area {
+                    add(None);
+                }
+                continue;
+            };
+            until = until.min(end);
+            let Some(legs) = self.paths.between(from, to, self.tale.content) else {
+                // Nobody sees them on a way that nobody knows.
+                continue;
+            };
+            for (n, (leg, from, to)) in timed(&legs, start, end).enumerate() {
+                if leg.area == area {
+                    add(Some(Walk {
+                        from,
+                        to,
+                        tiles: leg.tiles.clone(),
+                        passes: n + 1 < legs.len(),
+                    }));
+                }
+            }
+        }
+        until
+    }
+
+    /// Animals and foes that are more or fewer than usual.
+    fn wild(&self, now: &Now, out: &mut Vec<Actor>, hides: &mut Vec<u32>) {
+        let mut many: BTreeMap<Option<u32>, f32> = BTreeMap::new();
+        let area = &self.world.areas[0];
+        for w in &self.wild {
+            let many = *many.entry(w.region).or_insert_with(|| {
+                let felt = self.tale.changes(now).filter(|(h, _)| match h.scope {
+                    Scope::World => true,
+                    Scope::Region(r) => w.region == Some(r),
+                    Scope::Place(_) => false,
+                });
+                let felt = felt.filter_map(|(_, c)| match c {
+                    Change::Creatures { many, .. } => Some(*many),
+                    _ => None,
+                });
+                felt.product()
+            });
+            let t = &area.things[w.thing as usize];
+            let lot = Rng::new(t.seed).fork("many").unit() as f32;
+            if lot >= many {
+                hides.push(w.thing);
+            } else if lot < many - 1.0
+                && let Some((at, level)) = w.beside
+            {
+                out.push(Actor {
+                    id: 3 << 32 | u64::from(w.thing),
+                    placed: Placed {
+                        at,
+                        level,
+                        seed: t.seed ^ 1,
+                        ..t.clone()
+                    },
+                    asleep: false,
+                    walk: None,
+                });
+            }
+        }
+    }
+
+    /// The tiles under water.
+    fn flood(&self, now: &Now) -> Wet {
+        let mut key: Vec<(u8, u32)> = Vec::new();
+        for (h, c) in self.tale.changes(now) {
+            let Change::Rises(n) = c else { continue };
+            let regions = self.wet.get(n).into_iter().flat_map(BTreeMap::keys);
+            key.extend(
+                regions
+                    .filter(|r| match h.scope {
+                        Scope::World => true,
+                        Scope::Region(o) => o == **r,
+                        Scope::Place(_) => false,
+                    })
+                    .map(|r| (*n, *r)),
+            );
+        }
+        key.sort_unstable();
+        key.dedup();
+        if let Some((k, wet)) = &self.last().wet
+            && *k == key
+        {
+            return wet.clone();
+        }
+        let tiles = key.iter().flat_map(|(n, r)| &self.wet[n][r]);
+        let wet: Wet = Arc::new(tiles.copied().collect());
+        self.last().wet = Some((key, wet.clone()));
+        wet
+    }
+
+    /// Where to look when an event comes: at a flood, else at the first place of its country.
+    fn sight(&self, h: &Happening) -> Point {
+        let facts = &self.tale.facts;
+        let first = |of: &dyn Fn(PlaceId) -> bool| {
+            let mut all = 0..facts.places.len() as u32;
+            all.find(|p| facts.places[*p as usize].within.is_none() && of(*p))
+        };
+        let changes = &self.tale.content.events[h.event].changes;
+        let r = match h.scope {
+            Scope::Place(p) => return facts.places[facts.top(p) as usize].at,
+            Scope::World => return self.world.start,
+            Scope::Region(r) => r,
+        };
+        let here = |p: PlaceId| facts.places[p as usize].region == r;
+        let place = first(&here).map(|p| facts.places[p as usize].at);
+        let wet = changes.iter().find_map(|c| match c {
+            Change::Rises(n) => self.wet.get(n)?.get(&r),
+            _ => None,
+        });
+        if let Some(wet) = wet.filter(|w| !w.is_empty()) {
+            let by = place.unwrap_or(wet[wet.len() / 2].0);
+            let near = wet.iter().map(|w| w.0);
+            let near = near.min_by_key(|p| (p.x - by.x).pow(2) + (p.y - by.y).pow(2));
+            return near.unwrap_or(by);
+        }
+        let label = || {
+            let (_, tops) = countries(&self.world.areas[0]);
+            tops.get(r as usize)
+                .map(|t| self.world.areas[0].regions[*t].label)
+        };
+        place.or_else(label).unwrap_or(self.world.start)
+    }
+}
+
+/// Each part of a way with when one is on it, at an even pace over all of them.
+fn timed(legs: &[Leg], from: Time, to: Time) -> impl Iterator<Item = (&Leg, Time, Time)> {
+    let all: usize = legs.iter().map(|l| l.tiles.len()).sum();
+    let pace = (to - from) / all.max(1) as f64;
+    legs.iter().scan(0, move |gone, l| {
+        let start = *gone;
+        *gone += l.tiles.len();
+        Some((l, from + pace * start as f64, from + pace * *gone as f64))
+    })
+}
+
+fn country(surface: &core_::Area, region: &[u32], p: Point) -> Option<u32> {
+    if !surface.has(p) {
+        return None;
+    }
+    let own = surface.owner.get(surface.index(p))?;
+    region.get(usize::from(own[0])).copied()
+}
+
+/// Tiles of the surface that no flood takes: where somebody stands or something does, and where ways end. And those
+/// that nobody gets by over.
+fn kept(tale: &Tale, world: &World) -> (BTreeSet<Point>, BTreeSet<Point>) {
+    let (mut out, mut solid) = (BTreeSet::new(), BTreeSet::new());
+    let mut near = |p: Point, r: i32| {
+        for (y, x) in (-r..=r).flat_map(|y| (-r..=r).map(move |x| (y, x))) {
+            out.insert(Point::new(p.x + x, p.y + y));
+        }
+    };
+    for p in &tale.facts.places {
+        let own = p.spots.iter().chain(&p.free).filter(|s| s.area == 0);
+        own.for_each(|s| near(s.at, 0));
+        near(p.at, 1);
+    }
+    let ways = tale.facts.ways.iter().filter_map(|w| w.at);
+    for s in ways.flat_map(|(a, b)| [a, b]).filter(|s| s.area == 0) {
+        near(s.at, 1);
+    }
+    for (_, p) in world
+        .links
+        .iter()
+        .flat_map(|l| [l.from, l.to])
+        .filter(|e| e.0 == 0)
+    {
+        near(p, 2);
+    }
+    near(world.start, 1);
+    let surface = &world.areas[0];
+    for t in &surface.things {
+        let of = tale.content.things.iter().nth(usize::from(t.thing));
+        let size = of.map_or((1, 1), |t| t.2.size);
+        // Bridges and gates are ways too.
+        let way = of.is_some_and(|t| t.2.span.is_some() || t.2.gate.is_some());
+        if way && t.facing.diagonal() {
+            // It covers no rectangle: `span` says how long and wide it is that way.
+            let mut p = t.at;
+            for _ in 0..=t.span.0 {
+                near(p, 1 + i32::from(t.span.1));
+                p = p.step(t.facing);
+            }
+        }
+        let bars = of.is_some_and(|t| t.2.solid);
+        for y in 0..i32::from(t.span.1).max(i32::from(size.1)) {
+            for x in 0..i32::from(t.span.0).max(i32::from(size.0)) {
+                let p = Point::new(t.at.x + x, t.at.y + y);
+                near(p, i32::from(way));
+                if bars {
+                    solid.insert(p);
+                }
+            }
+        }
+    }
+    for b in &surface.buildings {
+        for y in 0..i32::from(b.h) {
+            for x in 0..i32::from(b.w) {
+                let p = Point::new(b.at.x + x, b.at.y + y);
+                near(p, 1);
+                if b.cell(x, y) != 0 {
+                    solid.insert(p);
+                }
+            }
+        }
+    }
+    (out, solid)
+}
+
+impl Stage for Play {
+    fn act(&self, area: u32, t: Time) -> Act {
+        let all = self.days(t);
+        let now = self.now(t);
+        let mut out = Act {
+            from: t,
+            ..Act::default()
+        };
+        // What was put on the map for them is played by the people themselves.
+        let mut hides: Vec<u32> = Vec::new();
+        hides.extend(
+            self.cast
+                .iter()
+                .flatten()
+                .filter(|c| c.0 == area)
+                .map(|c| c.1),
+        );
+        let arrives = self.people(area, t, &all, &mut out.actors);
+        for s in self
+            .tale
+            .shown(&now)
+            .into_iter()
+            .filter(|s| s.spot.area == area)
+        {
+            let content = self.tale.content;
+            let thing = match s.what {
+                Shows::Thing(t) => t.index,
+                Shows::Creature(breed, rank, variant) => {
+                    match guest((breed, rank, variant), s.seed, content) {
+                        Some(g) => content.grown((self.guests + g) as usize),
+                        None => continue,
+                    }
+                }
+            };
+            out.actors.push(Actor {
+                id: 2 << 32 | s.seed >> 32,
+                placed: self.placed(thing, s.spot, s.seed),
+                asleep: false,
+                walk: None,
+            });
+        }
+        if area == 0 {
+            self.wild(&now, &mut out.actors, &mut hides);
+            out.ground = self.flood(&now);
+        }
+        for (i, w) in self.tale.facts.ways.iter().enumerate() {
+            if let (Some((a, _)), Some(span)) = (w.at, w.span)
+                && self.tale.harmless.shuts[i]
+                && a.area == area
+                && !self.tale.open(i, &now, &self.story)
+            {
+                hides.push(span);
+            }
+        }
+        hides.sort_unstable();
+        hides.dedup();
+        out.hides = Arc::new(hides);
+        let midnight = f64::from(day(t)) * 24.0;
+        let turn = self.turns.iter().map(|h| midnight + f64::from(*h));
+        let edges = all.iter().flat_map(|h| [h.from, h.to]);
+        out.until = turn
+            .chain(edges)
+            .chain([midnight + 24.0, arrives])
+            .filter(|e| *e > t)
+            .fold(f64::MAX, f64::min);
+        out
+    }
+
+    fn moods(&self, area: u32, at: Point, t: Time) -> Vec<(Ref<Mood>, f32)> {
+        let now = self.now(t);
+        let events = &self.tale.content.events;
+        let on = now.on.iter().filter_map(|(h, s)| {
+            let (m, by) = events[h.event].mood?;
+            Some((m, by * s * self.felt(h.scope, area, at)))
+        });
+        let signs = now.signs.iter().filter_map(|(h, i)| {
+            let (m, by) = events[h.event].signs[*i].mood?;
+            Some((m, by * self.felt(h.scope, area, at)))
+        });
+        signs.chain(on).filter(|m| m.1 > 0.0).collect()
+    }
+
+    fn events(&self) -> Vec<Event> {
+        let all = self.tale.content.events.iter();
+        all.map(|(_, name, e)| Event {
+            name: name.into(),
+            title: e.name.clone(),
+        })
+        .collect()
+    }
+
+    fn on(&self, area: u32, at: Point, t: Time) -> Vec<usize> {
+        let now = self.now(t);
+        let felt = now
+            .on
+            .iter()
+            .filter(|(h, _)| self.felt(h.scope, area, at) > 0.5);
+        felt.map(|(h, _)| usize::from(h.event.index)).collect()
+    }
+
+    fn next(&self, event: usize, area: u32, at: Point, t: Time) -> Option<(Time, u32, Point)> {
+        let content = self.tale.content;
+        let e = content.events.iter().nth(event)?.0;
+        if !self.tale.calendar.may_be(e) {
+            return None;
+        }
+        let when = |h: &Happening| {
+            // When it is there in full, but not yet over.
+            let fades = f64::from(content.events[e].fades);
+            h.from + (fades + 0.2).min((h.to - h.from) / 2.0)
+        };
+        let mut other: Option<Happening> = None;
+        for week in 0..2 * content::tale::YEAR / 7 {
+            let from = t + f64::from(week) * 7.0 * 24.0;
+            let to = from + 7.0 * 24.0;
+            let all = self.tale.calendar.during(from, to, &self.story, content);
+            for h in all.into_iter().filter(|h| h.event == e && h.from > t) {
+                if self.felt(h.scope, area, at) > 0.5 {
+                    return Some((when(&h), area, at));
+                }
+                other.get_or_insert(h);
+            }
+            if week * 7 >= SOON && other.is_some() {
+                break;
+            }
+        }
+        let h = other?;
+        Some((when(&h), 0, self.sight(&h)))
+    }
+
+    fn date(&self, t: Time) -> String {
+        let d = day(t.max(0.0));
+        let season = match Season::of(d) {
+            Season::Spring => "spring",
+            Season::Summer => "summer",
+            Season::Autumn => "autumn",
+            Season::Winter => "winter",
+        };
+        let moon = match Phase::of(d) {
+            Phase::New => "new moon",
+            Phase::Waxing => "waxing moon",
+            Phase::Full => "full moon",
+            Phase::Waning => "waning moon",
+        };
+        format!("day {} of {season}, {moon}", d % SEASON + 1)
+    }
+}

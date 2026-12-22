@@ -3,7 +3,7 @@
 
 use crate::area::RegionInfo;
 use crate::{Area, AreaKind, Building, Cell, Dir8, Form, Grown, Link, Placed, Point, Tile, World};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub trait Wire: Sized {
     fn put(&self, out: &mut Vec<u8>);
@@ -140,6 +140,16 @@ impl<A: Wire + Ord, B: Wire> Wire for BTreeMap<A, B> {
     }
     fn get(from: &mut &[u8]) -> Option<Self> {
         (0..u32::get(from)?).map(|_| Wire::get(from)).collect()
+    }
+}
+
+impl<T: Wire + Ord> Wire for BTreeSet<T> {
+    fn put(&self, out: &mut Vec<u8>) {
+        (self.len() as u32).put(out);
+        self.iter().for_each(|v| v.put(out));
+    }
+    fn get(from: &mut &[u8]) -> Option<Self> {
+        (0..u32::get(from)?).map(|_| T::get(from)).collect()
     }
 }
 
