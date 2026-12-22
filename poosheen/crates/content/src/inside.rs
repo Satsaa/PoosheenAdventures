@@ -363,7 +363,7 @@ pub struct Beat {
 pub enum Hinge {
     /// The treasure found within, granting one of these, or whatever it is when none is named.
     Treasure(Vec<Ref<Ability>>),
-    /// Something the player can do already.
+    /// Something the player can do already: one of these, or anything when none is named.
     Held(Vec<Ref<Ability>>),
     /// The state of the whole place. Each signal of the plan's steps moves it on for good, and this is what
     /// changes wherever the signal is asked for.
