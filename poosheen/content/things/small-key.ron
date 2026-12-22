@@ -2,5 +2,5 @@
     name: "Small key",
     tags: ["small-key"],
     models: [("small-key", 1)],
-    item: (spent: true),
+    item: (uses: Once),
 )

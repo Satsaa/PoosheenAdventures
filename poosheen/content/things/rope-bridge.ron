@@ -1,0 +1,6 @@
+(
+    name: "Rope bridge",
+    tags: ["bridge"],
+    stands: Across,
+    span: "rope_bridge",
+)

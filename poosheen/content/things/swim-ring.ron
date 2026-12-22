@@ -1,0 +1,6 @@
+(
+    name: "Swim ring",
+    tags: ["water"],
+    models: [("swim-ring", 1)],
+    item: (grants: ["float"], worn: "body"),
+)

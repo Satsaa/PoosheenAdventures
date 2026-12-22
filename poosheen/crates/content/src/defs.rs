@@ -10,9 +10,20 @@ pub struct Ability {
     pub name: String,
     #[serde(default)]
     pub about: String,
+    #[serde(default)]
+    pub tags: Vec<Tag>,
     /// How it moves the player, for the ones that do.
     #[serde(default)]
     pub moves: Vec<Ref<Move>>,
+    /// Works from afar, along a straight line this many tiles long. Without it one stands beside.
+    #[serde(default)]
+    pub aim: Option<f32>,
+    /// Things carried can be thrown up to this many tiles.
+    #[serde(default)]
+    pub throws: Option<f32>,
+    /// How heavy the player can choose to be with it. See [`Trigger::Weight`].
+    #[serde(default)]
+    pub body: Option<u8>,
 }
 impl Kind for Ability {
     const FOLDER: &'static str = "abilities";
@@ -60,7 +71,7 @@ pub enum Reach {
 #[derive(Deserialize, Debug, Clone, PartialEq)]
 pub enum Need {
     Can(Ref<Ability>),
-    /// Holding or spending a thing with this tag, such as a small key.
+    /// Using a thing with this tag: gone for good or found again, as its [`Uses`] say.
     Spend(Wanted),
     /// Only at this time.
     During(Hour),
@@ -716,9 +727,20 @@ pub struct Item {
     /// Worn on the hero, at this bone of their model.
     #[serde(default)]
     pub worn: Option<String>,
-    /// Used up. Found again and again, so nothing can run out for good.
     #[serde(default)]
-    pub spent: bool,
+    pub uses: Uses,
+}
+
+/// What becomes of an item that is used.
+#[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Uses {
+    /// Nothing.
+    #[default]
+    Kept,
+    /// Used up, but found again and again, so it cannot run out for good: bombs, food.
+    Refills,
+    /// Used up for good: a small key. Plans must hold however badly these are spent.
+    Once,
 }
 
 #[derive(Deserialize, Debug, Clone)]
@@ -730,50 +752,85 @@ pub struct Gate {
     pub stays: bool,
 }
 
-/// A part of a puzzle. Mechanisms are described by what sets them and what they do, and the puzzle
-/// builder wires any that fit together.
+/// A part of a puzzle, described only by what sets it and what it does. The puzzle builder wires any
+/// that fit together, so a new file takes part without anything else knowing of it.
+///
+/// A mechanism is either set or not. One with nothing in `on` answers the signal it is wired to.
 #[derive(Deserialize, Debug, Clone)]
 #[serde(deny_unknown_fields)]
 pub struct Mechanism {
-    /// What sets it off. Empty for one that only answers signals.
+    /// What sets it. Any one of these is enough.
     #[serde(default)]
-    pub set_by: Vec<Trigger>,
+    pub on: Vec<Trigger>,
     #[serde(default)]
     pub does: Vec<Effect>,
-    /// Falls back after this many seconds.
     #[serde(default)]
-    pub resets: Option<f32>,
+    pub holds: Holds,
+    /// Comes in groups that must be set in the right order. A wrong one starts over.
+    #[serde(default)]
+    pub ordered: bool,
+    /// What it weighs when it lies on something. See [`Trigger::Weight`].
+    #[serde(default = "plain")]
+    pub heavy: u8,
+    /// How readily it is picked among those that fit.
+    #[serde(default = "one")]
+    pub likely: f32,
 }
 
 #[derive(Deserialize, Debug, Clone, PartialEq)]
 pub enum Trigger {
     /// Something at least this heavy on it: 1 a small Poosheen, 2 a plain one or a pot, 3 a fat one or a block.
     Weight(u8),
+    /// Anyone standing beside it: a lever, a mirror to turn.
+    Touch,
+    /// This ability used on it, from beside or from as far as the ability aims.
     Can(Ref<Ability>),
-    /// Hit from afar along a line.
+    /// Hit from afar along a line, by any ability that aims or anything thrown.
     Shot,
+    /// A beam of light on it.
     Lit,
     /// Every enemy of the room gone.
     Cleared,
-    /// Rung or stepped on in the right order with the others.
-    Order,
+}
+
+/// What becomes of a mechanism once its trigger is over.
+#[derive(Deserialize, Debug, Clone, Copy, PartialEq, Default)]
+pub enum Holds {
+    /// Stays set.
+    #[default]
+    Stays,
+    /// Set only as long as the trigger lasts.
+    While,
+    /// Falls back after this many seconds.
+    For(f32),
+    /// Each time, set turns to unset and back.
+    Flips,
 }
 
 #[derive(Deserialize, Debug, Clone, PartialEq)]
 pub enum Effect {
+    /// Tells what is wired to it that it is set.
     Signal,
-    /// Can be pushed one tile at a time.
-    Slides,
-    /// Can be picked up and put down.
-    Carried,
-    /// Falls away some moments after being stood on by this weight or more.
-    Crumbles(u8),
-    /// Raises or lowers the liquid of its room by a tier.
+    /// Bars the way until set.
+    Opens,
+    /// Is floor over a gap while set.
+    Spans,
+    /// Changes the liquid around it by this many tiers while set: down to walk, up to drown the floor.
     Level(i8),
-    /// Turns what hits it: light or shots.
+    /// Pushed a tile at a time by a body at least this heavy.
+    Slides(u8),
+    /// Picked up and put down by whoever has this.
+    Carried(Ref<Ability>),
+    /// Falls away under this weight or more: at once, or only when what stood on it has left.
+    Crumbles { under: u8, at_once: bool },
+    /// Sends out a beam of light the way it faces.
+    Shines,
+    /// Turns a beam a quarter, to one side or, when set, to the other.
     Reflects,
-    /// Turns passable ground to impassable and back.
-    Toggles,
+    /// Throws whoever stands on it, by this move.
+    Launches(Ref<Move>),
+    /// Shows the right order of what is `ordered`.
+    Tells,
 }
 
 /// Something alive.
@@ -802,6 +859,9 @@ pub enum Role {
 
 const fn one() -> f32 {
     1.0
+}
+const fn plain() -> u8 {
+    2
 }
 const fn half() -> f32 {
     0.5
@@ -835,4 +895,168 @@ const fn yes() -> bool {
 }
 const fn single() -> (u8, u8) {
     (1, 1)
+}
+
+/// A step a plan can take while it grows, for dungeons and for the overworld alike. `find` gives names
+/// to places and ways, `then` changes what was found. A step that would leave the plan unsound is
+/// undone, so a rule only has to say what it wants, not when it is safe.
+#[derive(Deserialize, Debug, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Rule {
+    pub name: String,
+    #[serde(default)]
+    pub about: String,
+    /// What it brings, for a theme or setting to ask more or less of.
+    #[serde(default)]
+    pub tags: Vec<Tag>,
+    pub find: Vec<Find>,
+    #[serde(default = "one")]
+    pub weight: f32,
+    /// What it looks at. Each multiplies the weight by e^(factor x value): above 0 likes it, below shuns it.
+    #[serde(default)]
+    pub minds: Vec<(Sense, f32)>,
+    pub then: Vec<Do>,
+}
+impl Kind for Rule {
+    const FOLDER: &'static str = "rules";
+    fn problems(&self, out: &mut Vec<String>) {
+        let (mut places, mut ways): (Vec<&str>, Vec<&str>) = (vec![], vec![]);
+        for f in &self.find {
+            match f {
+                Find::Place(p, _) | Find::Goal(p) | Find::Start(p) => places.push(p),
+                Find::Way { way, from, to, .. } => {
+                    ways.push(way);
+                    places.extend([from.as_str(), to.as_str()]);
+                }
+                Find::Apart(a, b, _) => need(&places, &[a, b], out),
+                Find::Before(p, w) => {
+                    need(&places, &[p], out);
+                    need(&ways, &[w], out);
+                }
+            }
+        }
+        for (s, _) in &self.minds {
+            match s {
+                Sense::Depth(p) | Sense::Ways(p) | Sense::Near(p, _) | Sense::Holds(p) => {
+                    need(&places, &[p], out);
+                }
+                Sense::Hurdles => {}
+            }
+        }
+        for d in &self.then {
+            match d {
+                Do::Add(p, _) => places.push(p),
+                Do::Split { way, place, .. } => {
+                    need(&ways, &[way], out);
+                    places.push(place);
+                }
+                Do::Join { from, to, way, .. } => {
+                    need(&places, &[from, to], out);
+                    ways.extend(way.as_deref());
+                }
+                Do::Cut(w) | Do::Hide(w) => need(&ways, &[w], out),
+                Do::Lock { way, key, .. } => {
+                    need(&ways, &[way], out);
+                    if let Some(k) = key {
+                        need(&places, &[k], out);
+                    }
+                }
+                Do::Put(p, _) | Do::Mark(p, _) => need(&places, &[p], out),
+                Do::Show(a, b) => need(&places, &[a, b], out),
+            }
+        }
+    }
+}
+
+fn need(have: &[&str], names: &[&str], out: &mut Vec<String>) {
+    for n in names {
+        if !have.contains(n) {
+            out.push(format!("\"{n}\" is used before anything is called that"));
+        }
+    }
+}
+
+#[derive(Deserialize, Debug, Clone)]
+pub enum Find {
+    /// A place carrying all these words.
+    Place(String, Vec<Wanted>),
+    Start(String),
+    Goal(String),
+    /// A way between two places, in the direction it is meant to be taken.
+    Way {
+        way: String,
+        from: String,
+        to: String,
+        /// Only free ones that are no secret, or only the others.
+        #[serde(default)]
+        open: Option<bool>,
+    },
+    /// Two places at least this many ways from each other.
+    Apart(String, String, u32),
+    /// The place can be reached without taking the way.
+    Before(String, String),
+}
+
+/// What a rule can look at. Shares are 0 to 1.
+#[derive(Deserialize, Debug, Clone)]
+pub enum Sense {
+    /// How far along the plan a place lies, as a share of the longest way in.
+    Depth(String),
+    /// How many ways meet there.
+    Ways(String),
+    /// Closeness of a place carrying this word: 1 there, a half one way off, and so on.
+    Near(String, Wanted),
+    /// How many things lie there.
+    Holds(String),
+    /// Share of ways that are locked.
+    Hurdles,
+}
+
+#[derive(Deserialize, Debug, Clone)]
+pub enum Do {
+    Add(String, Vec<Tag>),
+    /// Puts a place into the middle of a way. The far half keeps the lock and the name.
+    Split {
+        way: String,
+        place: String,
+        #[serde(default)]
+        words: Vec<Tag>,
+    },
+    Join {
+        from: String,
+        to: String,
+        #[serde(default)]
+        way: Option<String>,
+        /// Cannot be taken back.
+        #[serde(default)]
+        drop: bool,
+    },
+    Cut(String),
+    /// The way is a secret. Nothing needed may lie behind it.
+    Hide(String),
+    /// Shuts a way. What opens it is put at `key`, or somewhere drawn from all that is reached before it.
+    Lock {
+        way: String,
+        by: By,
+        #[serde(default)]
+        key: Option<String>,
+    },
+    /// Something carrying this tag lies there.
+    Put(String, Wanted),
+    Mark(String, Vec<Tag>),
+    /// The second can be seen from the first, and not reached that way.
+    Show(String, String),
+}
+
+#[derive(Deserialize, Debug, Clone)]
+pub enum By {
+    /// A thing with this tag that is used up for good.
+    Key(Wanted),
+    /// An ability had by then anyway.
+    Held,
+    /// An ability not had yet. An item granting it is put before the way.
+    New,
+    /// Something done elsewhere.
+    Signal,
+    Hour(Hour),
 }

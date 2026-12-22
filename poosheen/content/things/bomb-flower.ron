@@ -4,5 +4,6 @@
     tags: ["plant"],
     models: [("bomb-flower", 1)],
     solid: true,
-    mechanism: (does: [Carried]),
+    // It goes off, so nothing may count on it lying still: no puzzle takes it for a weight.
+    mechanism: (does: [Carried("lift")], likely: 0),
 )

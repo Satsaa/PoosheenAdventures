@@ -1,0 +1,6 @@
+(
+    name: "Grumbling floor",
+    about: "Some of it gives way at once. A pot tells which, a small Poosheen need not care.",
+    tags: ["stone"],
+    mechanism: (does: [Crumbles(under: 2, at_once: true)]),
+)

@@ -1,0 +1,5 @@
+(
+    name: "Wool cap",
+    models: [("wool-cap", 1)],
+    item: (grants: ["warmth"], worn: "head"),
+)

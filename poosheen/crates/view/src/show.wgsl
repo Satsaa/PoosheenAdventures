@@ -1,0 +1,37 @@
+// Last pass: the finished picture enlarged by a whole number, and the overlay on it.
+
+struct Show {
+    zoom: i32,
+    scale: i32,
+    at: vec2<i32>,
+    size: vec2<i32>,
+    // The window wants linear values and encodes them itself.
+    linear: i32,
+    pad: i32,
+};
+@group(0) @binding(0) var<uniform> s: Show;
+@group(0) @binding(1) var picture: texture_2d<f32>;
+@group(0) @binding(2) var overlay: texture_2d<f32>;
+
+@vertex
+fn vs(@builtin(vertex_index) v: u32) -> @builtin(position) vec4<f32> {
+    return vec4<f32>(f32(v & 1u) * 4.0 - 1.0, f32(v >> 1u) * 4.0 - 1.0, 0.0, 1.0);
+}
+
+@fragment
+fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
+    let p = vec2<i32>(floor(pos.xy));
+    var c = textureLoad(picture, p / s.zoom, 0).xyz;
+    if s.scale > 0 {
+        let q = p - s.at;
+        let o = q / s.scale;
+        if q.x >= 0 && q.y >= 0 && o.x < s.size.x && o.y < s.size.y {
+            let t = textureLoad(overlay, o, 0);
+            c = mix(c, t.xyz, t.w);
+        }
+    }
+    if s.linear != 0 {
+        c = select(pow((c + 0.055) / 1.055, vec3<f32>(2.4)), c / 12.92, c <= vec3<f32>(0.04045));
+    }
+    return vec4<f32>(c, 1.0);
+}

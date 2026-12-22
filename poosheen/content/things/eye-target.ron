@@ -1,7 +1,8 @@
 (
-    name: "Eye",
-    about: "Shuts when hit from afar.",
+    name: "Eye target",
+    about: "Shuts for good when hit from afar.",
+    tags: ["stone"],
     models: [("eye-target", 1)],
     solid: true,
-    mechanism: (set_by: [Shot], does: [Signal]),
+    mechanism: (on: [Shot], does: [Signal]),
 )

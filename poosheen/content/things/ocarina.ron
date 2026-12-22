@@ -1,0 +1,5 @@
+(
+    name: "Shell flute",
+    models: [("ocarina", 1)],
+    item: (grants: ["chime"], worn: "hand"),
+)

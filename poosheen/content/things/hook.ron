@@ -1,0 +1,5 @@
+(
+    name: "Hook",
+    models: [("hook", 1)],
+    item: (grants: ["grapple"], worn: "hand"),
+)

@@ -4,9 +4,30 @@ edition.workspace = true
 version.workspace = true
 license.workspace = true
 
+[[bin]]
+name = "view"
+path = "src/main.rs"
+
 [dependencies]
 core_.workspace = true
 content.workspace = true
+art.workspace = true
+tiles.workspace = true
+bytemuck.workspace = true
+serde.workspace = true
+ron.workspace = true
+libm.workspace = true
+wgpu = "31"
+winit = "0.30"
+web-time = "1"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+png = "0.18"
+pollster = "0.4"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wgpu = { version = "31", features = ["webgl"] }
+wasm-bindgen-futures = "0.4"
 
 [lints]
 workspace = true

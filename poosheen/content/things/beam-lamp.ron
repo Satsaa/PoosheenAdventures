@@ -1,0 +1,6 @@
+(
+    name: "Beam lamp",
+    tags: ["light"],
+    solid: true,
+    mechanism: (does: [Shines]),
+)

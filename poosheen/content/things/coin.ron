@@ -1,6 +1,6 @@
 (
     name: "Coin",
-    tags: ["money"],
+    tags: ["money", "treasure"],
     models: [("coin", 1)],
-    item: (spent: true),
+    item: (uses: Refills),
 )

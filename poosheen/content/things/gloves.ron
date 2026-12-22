@@ -1,0 +1,5 @@
+(
+    name: "Strong gloves",
+    models: [("gloves", 1)],
+    item: (grants: ["lift", "throw"], worn: "hand"),
+)

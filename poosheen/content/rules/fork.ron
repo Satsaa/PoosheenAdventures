@@ -1,0 +1,9 @@
+(
+    name: "Fork",
+    about: "Two ways to the same place.",
+    tags: ["grows", "loop"],
+    find: [Way(way: "way", from: "a", to: "b", open: true)],
+    weight: 1,
+    minds: [(Ways("a"), -0.4), (Ways("b"), -0.4)],
+    then: [Add("other", ["room"]), Join(from: "a", to: "other"), Join(from: "other", to: "b")],
+)

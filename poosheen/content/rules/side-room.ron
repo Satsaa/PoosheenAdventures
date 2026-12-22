@@ -1,0 +1,9 @@
+(
+    name: "Side room",
+    about: "Off the path, and worth it.",
+    tags: ["grows", "reward"],
+    find: [Place("a", [])],
+    weight: 2,
+    minds: [(Ways("a"), -0.7), (Holds("a"), -0.5)],
+    then: [Add("side", ["room"]), Join(from: "a", to: "side"), Put("side", "treasure")],
+)

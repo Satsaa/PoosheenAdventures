@@ -1,0 +1,1 @@
+(name: "Bramble", tags: ["plant"], solid: true, gate: (needs: Can("cut")))

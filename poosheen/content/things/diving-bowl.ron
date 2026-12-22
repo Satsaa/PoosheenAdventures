@@ -1,0 +1,6 @@
+(
+    name: "Diving bowl",
+    tags: ["water"],
+    models: [("diving-bowl", 1)],
+    item: (grants: ["dive"], worn: "head"),
+)

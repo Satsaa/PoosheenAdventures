@@ -1,0 +1,6 @@
+(
+    name: "Ladder",
+    tags: ["stairs"],
+    stands: Up,
+    span: "ladder",
+)
