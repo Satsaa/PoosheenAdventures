@@ -1,0 +1,21 @@
+(
+    name: "Marsh",
+    tags: ["wet", "bog"],
+    ground: [("marsh", 4), ("mud", 1)],
+    cliff: "mud",
+    water: "swamp",
+    likes: (wet: 0.7, high: -0.6, rough: -0.3),
+    shapes: (hilliness: 0.35, water: 2.2, rivers: 1.3, depth: 0.65),
+    weight: 0.75,
+    words: [
+        "Murk", "Gnat", "Sunken", "Croaking", "Black", "Will-o'-Wisp",
+        "Damp", "Toad", "Rotting", "Fog", "Eel", "Lost",
+    ],
+    parts: [
+        (names: ["Bog", "Mire", "Wetland"], weight: 1.6),
+        (names: ["Fen", "Sedge Fen", "Quagmire"], likes: (wet: 0.4, rough: -0.3)),
+        (names: ["Hummocks", "Moss Mounds", "Hammock"], likes: (high: 0.3, rough: 0.3)),
+        (names: ["Vale", "Hollow", "Dell", "Valley"], likes: (high: -0.5)),
+        (names: ["Shore", "Strand", "Waterfront"], likes: (shore: 0.7), shapes: (depth: 0.65)),
+    ],
+)
