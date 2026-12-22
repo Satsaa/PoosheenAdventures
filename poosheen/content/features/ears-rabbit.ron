@@ -1,0 +1,19 @@
+(
+    slot: "ears",
+    fit: (weight: 0),
+    sketch: (
+        dials: [("ears", (0.85, 1.25)), ("flop", (0, 1))],
+        bones: [
+            (name: "ear", both: true, at: ("hx * 0.36", -0.02, "hz * 0.82"), turn: (0, "6 + 8 * flop", 0)),
+            (name: "eartip", role: "ear", parent: "ear", at: (0, 0, "0.20 * ears"), turn: (0, "70 * max(0, flop - 0.55) * 2 * (side > 0)", 0)),
+        ],
+        parts: [
+            (bone: "ear", skin: "main", shape: Limb(to: (0, 0, "0.20 * ears"), from_r: 0.075, to_r: 0.088), join: Soft(0.03)),
+            (bone: "eartip", skin: "main", shape: Limb(to: (0, 0, "0.18 * ears"), from_r: 0.088, to_r: 0.035), join: Soft(0.02)),
+        ],
+        marks: [
+            (bone: "ear", skin: "tongue", shape: Limb(to: (0, 0, "0.20 * ears"), from_r: 0.03, to_r: 0.042), at: (0, 0.08, 0.02)),
+            (bone: "eartip", skin: "tongue", shape: Limb(to: (0, 0, "0.12 * ears"), from_r: 0.042, to_r: 0.014), at: (0, 0.08, 0)),
+        ],
+    ),
+)

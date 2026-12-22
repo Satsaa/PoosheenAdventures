@@ -1,0 +1,12 @@
+(
+    slot: "ears",
+    fit: (weight: 0),
+    sketch: (
+        dials: [("ears", (0.9, 1.3))],
+        bones: [(name: "ear", both: true, at: ("hx * 0.76", 0, "hz * 0.52"))],
+        parts: [
+            (bone: "ear", skin: "dark", shape: Limb(to: ("0.10 * ears", 0.02, "-0.04"), from_r: 0.075, to_r: 0.085), join: Soft(0.03)),
+            (bone: "ear", skin: "dark", shape: Limb(to: ("0.02", 0.03, "-0.17 * ears"), from_r: 0.085, to_r: 0.06), at: ("0.10 * ears", 0.02, -0.04), join: Soft(0.03)),
+        ],
+    ),
+)

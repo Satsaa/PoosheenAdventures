@@ -1,0 +1,9 @@
+(
+    slot: "clothes",
+    fit: (weight: 1.2, suits: [("cold", 2), ("shore", 2.5)]),
+    words: ["sleeved", "dressed"],
+    sketch: (marks: [
+        (bone: "@", skin: "cloth", shape: Box((1, 1, "hz * 0.92"), 0), at: (0, 0, "hz * 0.36")),
+        (bone: "@", skin: "cloth2", times: 3, shape: Box((1, 1, "hz * 0.08"), 0), at: (0, 0, "hz * (0.78 - 0.36 * i)")),
+    ]),
+)

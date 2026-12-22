@@ -1,0 +1,16 @@
+(
+    name: "Bear",
+    about: "One of the town.",
+    tags: ["folk"],
+    fit: (weight: 1.1),
+    ranks: [Folk],
+    plan: "person",
+    way: Some("neighbor"),
+    coats: ["brown-fur", "light-fur"],
+    hides: ["fur"],
+    leans: [("bulk", 0.95), ("tall", 0.95), ("head", 0.35)],
+    wears: [("ears", ["ears-round"]), ("muzzle", ["snout-short"]), ("tail", ["tail-stub"])],
+    kits: true,
+    mixed: true,
+    size: (1.08, 1.2),
+)

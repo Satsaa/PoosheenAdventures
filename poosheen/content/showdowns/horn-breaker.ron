@@ -1,0 +1,14 @@
+(
+    about: "All its pride is in its horns. They are strong, but pillars are stronger.",
+    titles: ["Breaker of Gates", "the Unstoppable", "Pride of the Herd"],
+    fit: (weight: 5, needs: ["charger"], only: ["boss", "miniboss"], never: ["glutton", "finned"]),
+    words: ["fierce"],
+    tall: (3.3, 4.6),
+    leans: [("bulk", 0.4), ("horns", 0.5), ("head", 0.2)],
+    wears: [("horns", ["horns-bull", "horns-ram", "horn-single"]), ("helmet", []), ("weakspot", ["weak-boil", "weak-crystal"])],
+    phases: [
+        (name: "Proud", about: "It runs down whatever moves. Stand before a pillar, and step aside.", weak: ["horns"], opens: ["strike", "throw"], hearts: 0.5, attacks: ["charge"]),
+        (name: "Hornless", about: "Without horns it is only angry, and does not look where it goes.", loses: ["horns"], bares: ["weakspot"], weak: ["weakspot"], hearts: 0.5, speed: 1.4, attacks: ["slam", "pounce", "bite"]),
+    ],
+    arena: (size: (15, 11), pillars: 6),
+)

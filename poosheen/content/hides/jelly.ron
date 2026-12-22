@@ -1,0 +1,5 @@
+(
+    fit: (weight: 3, only: ["jelly"]),
+    words: ["wobbly"],
+    skins: [("main", (shine: 0.9, polish: 0.55, glow: 0.12)), ("dark", (shine: 0.5, polish: 0.5))],
+)

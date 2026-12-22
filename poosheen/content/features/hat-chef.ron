@@ -1,0 +1,14 @@
+(
+    slot: "hat",
+    fit: (weight: 0),
+    words: ["hatted"],
+    sketch: (
+        skins: [("linen", (ramp: "white"))],
+        parts: [
+            (skin: "linen", shape: Drum(r: "hx * 0.54", half: "hz * 0.26", round: 0.02), at: (0, -0.02, "hz * 0.96")),
+            (skin: "linen", shape: Egg(("hx * 0.50", "hx * 0.5", "hz * 0.42")), at: ("hx * 0.24", 0, "hz * 1.42"), join: Soft(0.02)),
+            (skin: "linen", shape: Egg(("hx * 0.46", "hx * 0.5", "hz * 0.40")), at: ("-hx * 0.28", 0, "hz * 1.38"), join: Soft(0.02)),
+            (skin: "linen", shape: Ball("hx * 0.38"), at: (0, -0.08, "hz * 1.55"), join: Soft(0.03)),
+        ],
+    ),
+)

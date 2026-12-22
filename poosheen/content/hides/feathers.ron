@@ -1,0 +1,4 @@
+(
+    fit: (weight: 3, only: ["feathered"]),
+    skins: [("main", (grain: Scales(0.1))), ("dark", ())],
+)

@@ -1,0 +1,9 @@
+(
+    name: "Smith",
+    fit: (weight: 0.8, only: ["folk"]),
+    words: ["works"],
+    wears: [("clothes", ["apron"]), ("hat", ["hat-kerchief"]), ("tool", ["hammer"]), ("beard", ["moustache", "beard"]), ("carried", [])],
+    ramps: [("cloth", ["soot", "slate", "crimson"])],
+    leans: [("bulk", 0.35), ("arms", 0.4)],
+    says: ["Hot. Do not touch. I said do not touch."],
+)

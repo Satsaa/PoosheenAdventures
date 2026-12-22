@@ -1,0 +1,5 @@
+(
+    names: ["Lime", "Berry", "Azure", "Plum"],
+    fit: (weight: 9, only: ["jelly"]),
+    ramps: [("main", ["toxic", "petal-blue", "magenta", "mint", "violet"]), ("pale", ["petal-white"]), ("dark", ["navy"]), ("accent", ["petal-yellow"])],
+)

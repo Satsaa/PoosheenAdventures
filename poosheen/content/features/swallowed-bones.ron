@@ -1,0 +1,10 @@
+(
+    slot: "swallowed",
+    fit: (weight: 1, suits: [("dungeon", 3), ("dry", 2), ("cave", 2), ("gentle", 0.05)]),
+    sketch: (marks: [
+        (bone: "@", skin: "horn", shape: Limb(to: ("hx * 0.42", 0, "-hz * 0.22"), from_r: 0.02, to_r: 0.02), at: ("hx * 0.30", "hy * 0.8", "-hz * 0.42")),
+        (bone: "@", skin: "horn", shape: Ball(0.038), at: ("hx * 0.30", "hy * 0.88", "-hz * 0.36")),
+        (bone: "@", skin: "horn", shape: Ball(0.038), at: ("hx * 0.74", "hy * 0.58", "-hz * 0.60")),
+        (bone: "@", skin: "horn", shape: Ball("hz * 0.20"), at: ("-hx * 0.56", "hy * 0.7", "-hz * 0.45")),
+    ]),
+)

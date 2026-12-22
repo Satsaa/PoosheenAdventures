@@ -1,0 +1,15 @@
+(
+    name: "Cat",
+    about: "One of the town.",
+    tags: ["folk"],
+    fit: (weight: 7),
+    ranks: [Folk],
+    plan: "person",
+    way: Some("neighbor"),
+    coats: ["tabby", "tabby-ginger", "tabby-brown", "black-cat", "calico", "siamese"],
+    hides: ["fur"],
+    leans: [("bulk", 0.45), ("head", 0.6)],
+    wears: [("ears", ["ears-cat"]), ("muzzle", ["nose-cat"]), ("tail", ["tail-thin"])],
+    kits: true,
+    mixed: true,
+)

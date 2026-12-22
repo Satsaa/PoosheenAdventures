@@ -1,0 +1,14 @@
+(
+    about: "Stands in the way behind its shield, and only its back is open.",
+    fit: (weight: 1.2, only: ["handed"], suits: [("dungeon", 2), ("critter", 0)]),
+    words: ["guard", "melee", "armed", "shielded", "armored"],
+    leans: [("bulk", 0.75), ("legs", 0.3), ("arms", 0.8), ("eyes", 0.3), ("chest", 0.9)],
+    wants: [("helmet", 3), ("shield", 10)],
+    size: (1.0, 1.15),
+    temper: Watchful,
+    senses: (sight: 5, angle: 120, hearing: 2),
+    speed: 0.75,
+    weakness: (about: "Slow to turn. Strike from behind, or tear the shield away.", at: ["back"], to: ["grapple", "break"]),
+    group: (1, 2),
+    drops: ["money"],
+)

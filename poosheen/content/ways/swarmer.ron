@@ -1,0 +1,14 @@
+(
+    about: "Alone it is nothing. It is never alone.",
+    fit: (suits: [("critter", 0.6), ("boss", 0), ("miniboss", 0.2)]),
+    words: ["swarmer", "melee"],
+    leans: [("bulk", 0.6), ("head", 0.8), ("eyes", 1.0), ("legs", 0.3), ("long", 0.2), ("jaw", 0.6)],
+    wants: [("back", 0.6), ("horns", 0.7)],
+    size: (0.7, 0.8),
+    temper: Fierce,
+    senses: (sight: 6, angle: 200, hearing: 3),
+    speed: 1.35,
+    weakness: (about: "One blow each, and they follow one another through any gap.", to: ["cut", "burn"]),
+    group: (3, 7),
+    drops: ["money"],
+)

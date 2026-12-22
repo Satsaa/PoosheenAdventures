@@ -1,0 +1,15 @@
+(
+    slot: "clothes",
+    fit: (weight: 0.7),
+    words: ["sleeved", "dressed", "aproned"],
+    sketch: (
+        skins: [("apron", (any: ["petal-white", "cream", "cloth"], grain: Weave(0.05)))],
+        parts: [
+            (skin: "apron", shape: Egg(("hx * 0.70", "hy * 0.90", "hz * 0.78")), at: (0, "hy * 0.16", "-hz * 0.20")),
+        ],
+        marks: [
+            (bone: "@", skin: "cloth", shape: Box((1, 1, "hz * 0.95"), 0), at: (0, 0, "hz * 0.30")),
+            (bone: "@", skin: "apron", shape: Box((1, 1, "hz * 0.05"), 0), at: (0, 0, "-hz * 0.02")),
+        ],
+    ),
+)

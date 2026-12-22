@@ -1,0 +1,12 @@
+(
+    slot: "helmet",
+    fit: (weight: 4, only: ["robed"]),
+    words: ["armored-head"],
+    names: ["Hooded"],
+    sketch: (
+        parts: [
+            (skin: "cloth", bone: "@", shape: Egg(("hx * 1.14", "hy * 1.02", "hz * 1.16")), at: (0, "-hy * 0.20", "hz * 0.06")),
+            (skin: "cloth", bone: "@", shape: Limb(to: (0.04, -0.16, "hz * 0.55"), from_r: "hx * 0.45", to_r: 0.02), at: (0, "-hy * 0.25", "hz * 0.75"), join: Soft(0.08)),
+        ],
+    ),
+)

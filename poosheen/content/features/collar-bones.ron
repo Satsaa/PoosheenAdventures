@@ -1,0 +1,5 @@
+(
+    slot: "neckwear",
+    fit: (weight: 1, suits: [("brute", 3)], never: ["folk"]),
+    sketch: (parts: [(skin: "horn", times: 7, shape: Limb(to: (0, 0.02, -0.07), from_r: 0.034, to_r: 0.012), at: ("hx * 0.98 * sin((i - 4) * 24)", "hy * 1.0 * cos((i - 4) * 24)", "0.03 * abs(i - 4) - 0.05"))]),
+)

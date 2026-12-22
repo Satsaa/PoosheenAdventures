@@ -1,0 +1,9 @@
+(
+    slot: "comb",
+    fit: (weight: 2, suits: [("settled", 2)]),
+    words: ["feathered-head"],
+    sketch: (
+        dials: [("horns", (0.8, 1.4))],
+        parts: [(skin: "accent", times: 4, shape: Limb(to: (0, -0.03, "0.11 * horns"), from_r: 0.045, to_r: 0.03), at: (0, "hy * (0.72 - 0.34 * i)", "hz * (0.92 - 0.08 * (i - 2) * (i - 2))"), join: Soft(0.03))],
+    ),
+)

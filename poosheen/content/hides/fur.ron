@@ -1,0 +1,5 @@
+(
+    fit: (weight: 3, suits: [("cold", 2), ("forest", 1.5), ("open", 1.3)], only: ["warmblood"]),
+    words: ["furry"],
+    skins: [("main", (grain: Fur(0.035))), ("dark", (grain: Fur(0.035)))],
+)

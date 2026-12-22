@@ -1,0 +1,10 @@
+// Two rows of leaves made of bone.
+(
+    slot: "back",
+    fit: (weight: 1, suits: [("coldblood", 2.5), ("charger", 1.5), ("gentle", 1.2)], never: ["furry"]),
+    names: ["Plated"],
+    sketch: (
+        dials: [("spikes", (0.8, 1.4))],
+        parts: [(bone: "@", skin: "accent", times: 4, shape: Blade(half: "0.10 * spikes", length: "0.24 * spikes * (1 - 0.14 * abs(i - 2.2))", thick: 0.035, bend: -0.03), at: ("0.05 + hx * 0.12", "hy * (0.95 - 0.42 * i)", "hz * sqrt(max(0.05, 1 - (0.95 - 0.42 * i) * (0.95 - 0.42 * i))) - 0.05"), turn: (0, 16, 40), mirror: true)],
+    ),
+)

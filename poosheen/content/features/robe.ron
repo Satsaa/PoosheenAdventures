@@ -1,0 +1,14 @@
+(
+    slot: "garb",
+    fit: (weight: 6, only: ["robed"]),
+    words: ["dressed", "hides-feet"],
+    sketch: (
+        parts: [
+            (skin: "cloth", bone: "@", shape: Cone(base: "hx * 1.18 + 0.05", tip: "hx * 0.72", height: "hz * 1.75"), at: (0, 0, "-hz * 1.05")),
+        ],
+        marks: [
+            (bone: "@", skin: "trim", shape: Box(("hx * 2", "hy * 3", "hz * 0.09"), 0), at: (0, 0, "-hz * 0.96")),
+            (bone: "@", skin: "cloth2", shape: Box(("hx * 0.22", "hy * 2", "hz * 1.4"), 0), at: (0, "hy * 1.9", 0)),
+        ],
+    ),
+)

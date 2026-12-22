@@ -6,7 +6,9 @@
 //!
 //! A new *kind* of entry is a struct with [`Kind`] and one line in [`kinds!`].
 
+pub mod creature;
 mod defs;
+pub mod formula;
 pub mod model;
 pub mod mood;
 
@@ -287,6 +289,18 @@ kinds! {
     shells: Shell,
     biomes: Biome,
     things: Thing,
+    plans: creature::Plan,
+    ways: creature::Way,
+    features: creature::Feature,
+    coats: creature::Coat,
+    hides: creature::Hide,
+    gaits: creature::Gait,
+    acts: creature::Act,
+    attacks: creature::Attack,
+    variants: creature::Variant,
+    kits: creature::Kit,
+    breeds: creature::Breed,
+    showdowns: creature::Showdown,
     particles: Particle,
     moods: Mood,
     rules: Rule,

@@ -1,0 +1,11 @@
+(
+    slot: "neckwear",
+    fit: (weight: 2, only: ["folk"]),
+    sketch: (
+        skins: [("tie", (any: ["petal-red", "teal", "petal-yellow", "navy", "plum"], grain: Weave(0.05)))],
+        parts: [
+            (skin: "tie", shape: Ring(r: "hx * 0.74", tube: 0.045), turn: (-6, 0, 0)),
+            (skin: "tie", shape: Cone(base: "hx * 0.30", tip: 0.01, height: 0.14), at: (0, "hx * 0.72", 0), turn: (188, 0, 0)),
+        ],
+    ),
+)

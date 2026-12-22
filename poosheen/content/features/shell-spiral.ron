@@ -1,0 +1,15 @@
+(
+    slot: "shell",
+    fit: (weight: 1.4, suits: [("wet", 2), ("forest", 2), ("gentle", 2)]),
+    names: ["Spiral"],
+    sketch: (
+        skins: [("shell", (like: "main", shine: 0.5, polish: 0.4))],
+        parts: [
+            (skin: "shell", shape: Egg(("hx * 0.98", "hy * 0.98", "hz * 0.72")), at: (0, 0, "hz * 0.05")),
+            (skin: "shell", shape: Egg(("hx * 0.76", "hy * 0.76", "hz * 0.52")), at: (0.03, -0.01, "hz * 0.62")),
+            (skin: "shell", shape: Egg(("hx * 0.52", "hy * 0.52", "hz * 0.40")), at: (0.055, -0.02, "hz * 1.06")),
+            (skin: "accent", shape: Limb(to: (0.04, 0, "hz * 0.40"), from_r: "hx * 0.30", to_r: 0.03), at: (0.07, -0.02, "hz * 1.28")),
+        ],
+        marks: [(skin: "dark", times: 6, shape: Box((0.02, 0.4, "hz * 0.45"), 0), at: ("hx * (i - 3.5) * 0.30", "hy * 0.9", "hz * 0.05"))],
+    ),
+)

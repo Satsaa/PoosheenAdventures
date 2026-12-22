@@ -1,0 +1,16 @@
+(
+    name: "Mouse",
+    about: "One of the town.",
+    tags: ["folk"],
+    fit: (weight: 1.5),
+    ranks: [Folk],
+    plan: "person",
+    way: Some("neighbor"),
+    coats: ["gray-fur", "light-fur", "brown-fur"],
+    hides: ["fur"],
+    leans: [("bulk", 0.25), ("tall", 0.1), ("head", 0.5)],
+    wears: [("ears", ["ears-big"]), ("muzzle", ["nose-cat"]), ("tail", ["tail-thin"])],
+    kits: true,
+    mixed: true,
+    size: (0.76, 0.86),
+)

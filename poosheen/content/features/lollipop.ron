@@ -1,0 +1,16 @@
+(
+    slot: "tool",
+    fit: (weight: 1),
+    sketch: (
+        skins: [("sweet", (any: ["petal-red", "magenta", "mint", "petal-yellow"], shine: 0.7, polish: 0.7))],
+        bones: [(name: "tool", role: "held", turn: (-6, 10, 0))],
+        parts: [
+            (bone: "tool", skin: "white", shape: Limb(to: (0, 0, 0.24), from_r: 0.017, to_r: 0.017), at: (0, 0.05, 0)),
+            (bone: "tool", skin: "sweet", shape: Drum(r: 0.115, half: 0.028, round: 0.02), at: (0, 0.05, 0.32), turn: (90, 0, 0)),
+        ],
+        marks: [
+            (bone: "tool", skin: "white", shape: Limb(to: (0.06, 0, 0.04), from_r: 0.016, to_r: 0.016), at: (0, 0.08, 0.32), keep: true),
+            (bone: "tool", skin: "white", shape: Limb(to: (-0.06, 0, -0.04), from_r: 0.016, to_r: 0.016), at: (0, 0.08, 0.32), keep: true),
+        ],
+    ),
+)

@@ -1,0 +1,13 @@
+(
+    slot: "mandibles",
+    fit: (weight: 2),
+    words: ["biting"],
+    sketch: (
+        dials: [("jaw", (0.7, 1.5))],
+        bones: [(name: "jaw", both: true, at: ("hx * 0.45", "hy * 0.7", "-hz * 0.35"))],
+        parts: [
+            (bone: "jaw", skin: "horn", shape: Limb(to: ("0.05 * jaw", "0.10 * jaw", -0.02), from_r: 0.045, to_r: 0.035)),
+            (bone: "jaw", skin: "horn", shape: Limb(to: ("-0.055 * jaw", "0.09 * jaw", -0.01), from_r: 0.035, to_r: 0.01), at: ("0.05 * jaw", "0.10 * jaw", -0.02), join: Soft(0.02)),
+        ],
+    ),
+)

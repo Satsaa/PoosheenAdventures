@@ -1,0 +1,13 @@
+(
+    slot: "pack",
+    fit: (weight: 1),
+    sketch: (
+        parts: [
+            (skin: "wood", shape: Box(("hx * 0.72", 0.13, "hz * 0.62"), 0.06), at: (0, -0.08, 0)),
+            (skin: "cloth", shape: Drum(r: 0.075, half: "hx * 0.74", round: 0.03), at: (0, -0.08, "hz * 0.72"), turn: (0, 90, 0)),
+            (skin: "trim", shape: Box((0.04, 0.02, 0.05), 0.01), at: (0, -0.22, "hz * 0.05")),
+        ],
+        marks: [(bone: "@", skin: "wood", shape: Box((0.03, "hy", "hz * 0.8"), 0), at: ("hx * 0.58", "hy", "hz * 0.4"), mirror: true)],
+        skins: [("wood", (ramp: "chocolate"))],
+    ),
+)

@@ -1,0 +1,13 @@
+(
+    slot: "hat",
+    fit: (weight: 0),
+    words: ["hatted"],
+    sketch: (
+        skins: [("felt", (ramp: "midnight"))],
+        parts: [
+            (skin: "felt", shape: Egg(("hx * 0.70", "hy * 0.75", "hz * 0.42")), at: (0, -0.02, "hz * 0.70")),
+            (skin: "felt", shape: Box(("hx * 0.72", "hx * 0.72", 0.018), 0.008), at: (0, -0.02, "hz * 1.10"), turn: (0, 5, 38)),
+            (skin: "trim", shape: Limb(to: (0.02, 0.02, -0.15), from_r: 0.016, to_r: 0.026), at: ("hx * 0.62", 0.10, "hz * 1.06")),
+        ],
+    ),
+)

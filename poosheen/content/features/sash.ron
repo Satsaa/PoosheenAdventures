@@ -1,0 +1,10 @@
+(
+    slot: "sash",
+    fit: (weight: 2),
+    words: ["dressed"],
+    sketch: (parts: [
+        (bone: "@", skin: "cloth", shape: Ring(r: "hx * 0.98", tube: 0.055), at: (0, 0.01, "-hz * 0.34")),
+        (bone: "@", skin: "cloth", shape: Box(("hx * 0.34", 0.035, "hz * 0.42"), 0.03), at: (0, "hy * 1.0", "-hz * 0.72"), turn: (8, 0, 0)),
+        (bone: "@", skin: "trim", shape: Ball(0.06), at: (0, "hy * 1.02 + 0.03", "-hz * 0.34")),
+    ]),
+)

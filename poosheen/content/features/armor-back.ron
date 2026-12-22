@@ -1,0 +1,11 @@
+(
+    slot: "back",
+    fit: (weight: 0.5, only: ["armored"], suits: [("fierce", 2)]),
+    names: ["Plate-backed"],
+    sketch: (
+        parts: [
+            (bone: "@", skin: "metal", times: 3, shape: Egg(("hx * 0.98", "hy * 0.40", "hz * 0.62")), at: (0, "hy * (0.92 - 0.46 * i)", "hz * (0.42 + 0.06 * (i % 2))")),
+            (bone: "@", skin: "trim", times: 3, shape: Ball(0.035), at: ("hx * 0.66", "hy * (0.92 - 0.46 * i) + hy * 0.2", "hz * 0.80"), mirror: true),
+        ],
+    ),
+)

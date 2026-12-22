@@ -1,0 +1,28 @@
+// What a coat does not say.
+(
+    base: true,
+    ramps: [
+        ("main", ["stone"]),
+        ("pale", ["bone"]),
+        ("dark", ["soot"]),
+        ("accent", ["petal-red"]),
+        ("horn", ["bone"]),
+        ("eye", ["eye"]),
+        ("white", ["white"]),
+        ("iris", ["petal-yellow"]),
+        ("mouth", ["maw"]),
+        ("tongue", ["rose"]),
+        ("cloth", ["petal-blue", "crimson", "moss", "plum", "clay", "teal"]),
+        ("cloth2", ["cloth", "cream", "navy", "olive"]),
+        ("metal", ["iron"]),
+        ("trim", ["brass"]),
+        ("wood", ["wood"]),
+        ("leaf", ["leaf"]),
+        ("crystal", ["glass"]),
+        ("flame", ["flame"]),
+        ("stone", ["stone"]),
+        ("puff", ["white"]),
+        ("star", ["petal-yellow"]),
+        ("dust", ["mushroom"]),
+    ],
+)

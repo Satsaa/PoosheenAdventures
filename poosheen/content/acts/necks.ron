@@ -1,0 +1,6 @@
+// Each head has its own mind.
+(
+    clips: ["idle", "walk", "alert", "stunned", "sleep", "attack"],
+    layer: true,
+    tracks: [(role: "neck", of: Turn, waves: [(amount: (5, 9, 0), phase: "i * 0.31")])],
+)

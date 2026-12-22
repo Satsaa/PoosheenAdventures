@@ -1,0 +1,4 @@
+(
+    fit: (weight: 1, only: ["warmblood", "soft"]),
+    skins: [("main", ())],
+)

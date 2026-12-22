@@ -1,0 +1,5 @@
+(
+    names: ["Frost", "Ice", "Winter"],
+    fit: (weight: 1, only: ["cold", "ice"], suits: [("cold", 4)], never: ["fire"]),
+    ramps: [("main", ["wolf", "storm", "sky"]), ("pale", ["petal-white"]), ("dark", ["navy"]), ("accent", ["ice", "petal-white"]), ("iris", ["petal-yellow", "ice"])],
+)

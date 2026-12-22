@@ -1,0 +1,37 @@
+(
+    nouns: ["Gulper", "Fin", "Pike", "Snapper"],
+    fit: (weight: 1, only: ["water"], suits: [("water", 4), ("critter", 1.5)]),
+    words: ["finned", "coldblood", "jawed", "small-legs"],
+    ways: [("swimmer", 2), ("spitter", 0.4), ("grazer", 0.6)],
+    gaits: [("swim", 1)],
+    size: (0.95, 1.15),
+    sketch: (
+        dials: [("bulk", (0, 1)), ("long", (0, 1)), ("fins", (0.8, 1.5)), ("spin", (0, 1))],
+        lets: [("hw", "0.20 + 0.10 * bulk"), ("hd", "0.28 + 0.08 * long"), ("hh", "0.20 + 0.10 * bulk")],
+        bones: [
+            (name: "body", at: (0, 0.05, "hh + 0.03")),
+            (name: "rear", role: "tail", parent: "body", at: (0, "-hd * 0.7", 0.02)),
+            (name: "tailfin", role: "tail", parent: "rear", at: (0, "-0.18 - 0.10 * long", 0.04)),
+            (name: "fin", parent: "body", both: true, at: ("hw * 0.86", 0.05, "-hh * 0.15")),
+        ],
+        parts: [
+            (bone: "rear", skin: "main", shape: Limb(to: (0, "-0.18 - 0.10 * long", 0.04), from_r: "hw * 0.78", to_r: 0.05)),
+            (bone: "body", skin: "main", shape: Egg(("hw", "hd", "hh")), join: Soft(0.08)),
+            (bone: "tailfin", skin: "accent", shape: Blade(half: 0.09, length: "0.27 * fins", thick: 0.025, bend: -0.12), turn: (18, 0, 0)),
+            (bone: "tailfin", skin: "accent", shape: Blade(half: 0.07, length: "0.18 * fins", thick: 0.025, bend: -0.08), turn: (140, 0, 0)),
+            (bone: "fin", skin: "accent", shape: Blade(half: 0.10, length: "0.24 * fins", thick: 0.025, bend: -0.1), turn: (0, 112, -20)),
+            (bone: "body", skin: "accent", times: 4, shape: Limb(to: (0, -0.10, "(0.24 - 0.04 * i) * fins"), from_r: 0.045, to_r: 0.012), at: (0, "0.16 - 0.10 * i", "hh * (0.98 - 0.03 * i * i)"), join: Soft(0.04)),
+        ],
+        marks: [(bone: "body", skin: "pale", shape: Egg(("hw * 0.9", "hd", "hh * 0.5")), at: (0, 0.08, "-hh * 0.72"))],
+        sockets: [
+            (name: "pattern", bone: "body", takes: ["pattern"], dims: ("hw", "hd", "hh"), chance: 0.5),
+            (name: "muzzle", bone: "body", takes: ["muzzle"], dims: ("hw", "hd", "hh")),
+            (name: "eyes", bone: "body", takes: ["eyes"], dims: ("hw", "hd", "hh")),
+            (name: "horns", bone: "body", takes: ["lure", "horns"], dims: ("hw", "hd", "hh"), chance: 0.45),
+            // For great ones.
+            (name: "weakspot", bone: "body", at: (0, "-hd * 0.25", "hh * 0.92"), turn: (0, 0, 0), takes: ["weakspot"], dims: ("hw", "hd", "hh"), chance: 0),
+            (name: "plating", bone: "body", takes: ["plating"], dims: ("hw", "hd", "hh"), chance: 0),
+            (name: "shroud", bone: "body", at: (0, 0, "-(hh)"), takes: ["shroud"], dims: ("hw * 1.3 + 0.10", "hd * 1.25 + 0.10", "hh * 2"), chance: 0),
+        ],
+    ),
+)

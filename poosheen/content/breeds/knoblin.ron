@@ -1,0 +1,18 @@
+(
+    name: "Knoblin",
+    about: "Small, green and loud. Brave in numbers.",
+    tags: ["enemy"],
+    fit: (weight: 1),
+    ranks: [Enemy, Miniboss],
+    plan: "squat",
+    coats: ["goblin"],
+    hides: ["plain"],
+    words: ["knoblin", "fierce"],
+    leans: [("bulk", 0.25), ("head", 0.95), ("legs", 0.3), ("arms", 0.6), ("stoop", 0.4), ("ears", 0.9), ("chest", 0.3), ("tall", 0.2)],
+    wears: [("ears", ["ears-long"]), ("muzzle", ["nose-knob"]), ("eyes", ["eyes-angry"]), ("tail", []), ("pattern", []), ("mask", []), ("horns", []), ("garb", ["loincloth", "vest"])],
+    ramps: [("main", ["goblin"]), ("pale", ["toad-pale"]), ("accent", ["petal-red"]), ("iris", ["petal-yellow"])],
+    kits: true,
+    showdowns: ["chief"],
+    size: (0.82, 0.88),
+    drops: ["money", "healing"],
+)

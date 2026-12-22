@@ -1,0 +1,8 @@
+(
+    name: "Mumbler",
+    fit: (weight: 1, only: ["knoblin"], suits: [("dire", 2)]),
+    words: ["magic", "summoner", "robed"],
+    wears: [("weapon", ["staff"]), ("shield", []), ("garb", ["robe"]), ("helmet", ["hood"]), ("neckwear", ["collar-bones"])],
+    size: 0.95,
+    says: [],
+)

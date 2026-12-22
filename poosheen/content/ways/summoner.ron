@@ -1,0 +1,12 @@
+(
+    about: "Weak by itself. Whatever it calls is not.",
+    fit: (weight: 0.6, only: ["handed", "ghostly"], suits: [("dungeon", 2), ("critter", 0), ("miniboss", 2)]),
+    words: ["summoner", "ranged", "magic", "robed", "armed"],
+    leans: [("bulk", 0.25), ("tall", 0.9), ("eyes", 0.8), ("head", 0.7), ("arms", 0.5)],
+    wants: [("helmet", 3)],
+    temper: Watchful,
+    senses: (sight: 8, angle: 150, hearing: 4),
+    speed: 0.75,
+    weakness: (about: "Loses the thread when it is hit while calling.", during: ["windup"], to: ["shoot", "strike"]),
+    drops: ["money"],
+)

@@ -1,0 +1,14 @@
+(
+    slot: "shield",
+    fit: (weight: 1, only: ["handed"], never: ["folk"], suits: [("dungeon", 2)]),
+    words: ["shielded"],
+    sketch: (
+        bones: [(name: "shield", role: "shield", at: (-0.03, 0.08, 0.06))],
+        parts: [
+            (bone: "shield", skin: "metal", shape: Box((0.21, 0.035, 0.30), 0.05)),
+            (bone: "shield", skin: "accent", shape: Box((0.16, 0.03, 0.25), 0.03), at: (0, 0.02, 0)),
+            (bone: "shield", skin: "trim", shape: Box((0.03, 0.03, 0.25), 0.01), at: (0, 0.035, 0)),
+            (bone: "shield", skin: "trim", shape: Box((0.16, 0.03, 0.03), 0.01), at: (0, 0.035, 0.06), join: Soft(0.01)),
+        ],
+    ),
+)

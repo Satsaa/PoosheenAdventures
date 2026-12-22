@@ -1,0 +1,16 @@
+// Row over row of cut paper.
+(
+    slot: "pattern",
+    fit: (weight: 0),
+    sketch: (
+        parts: [
+            (bone: "@", skin: "cloth", shape: Cone(base: "hx * 1.10", tip: "hx * 0.92", height: "hz * 0.36"), at: (0, 0, "-hz * 0.66")),
+            (bone: "@", skin: "cloth2", shape: Cone(base: "hx * 1.13", tip: "hx * 0.90", height: "hz * 0.34"), at: (0, 0, "-hz * 0.30")),
+            (bone: "@", skin: "accent", shape: Cone(base: "hx * 1.08", tip: "hx * 0.80", height: "hz * 0.34"), at: (0, 0, "hz * 0.06")),
+        ],
+        marks: [
+            (bone: "@", skin: "main", times: 14, shape: Box((0.012, 0.3, "hz * 0.09"), 0), at: ("hx * 1.1 * cos(i * 25.7)", "hx * 1.1 * sin(i * 25.7)", "-hz * 0.60"), turn: (0, 0, "i * 25.7 - 90")),
+            (bone: "@", skin: "main", times: 14, shape: Box((0.012, 0.3, "hz * 0.09"), 0), at: ("hx * 1.1 * cos(i * 25.7 + 13)", "hx * 1.1 * sin(i * 25.7 + 13)", "-hz * 0.24"), turn: (0, 0, "i * 25.7 - 77")),
+        ],
+    ),
+)

@@ -1,0 +1,12 @@
+(
+    slot: "muzzle",
+    fit: (weight: 0.8, suits: [("gentle", 2)], only: ["furry", "folk"]),
+    words: ["small-mouth"],
+    sketch: (
+        lets: [("y", "on(0, 0, hx, hy, hz) - 0.01")],
+        marks: [
+            (bone: "@", skin: "tongue", shape: Box((0.03, 0.02, 0.016), 0), at: (0, "y", "hz * 0.06"), keep: true),
+            (bone: "@", skin: "dark", shape: Limb(to: (0.05, 0, 0.035), from_r: 0.01, to_r: 0.01), at: (0.01, "y", "-hz * 0.18"), mirror: true, keep: true, from: 24),
+        ],
+    ),
+)

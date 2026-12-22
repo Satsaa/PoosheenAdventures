@@ -1,0 +1,13 @@
+(
+    slot: "weapon",
+    fit: (weight: 0.6, only: ["ghostly"]),
+    words: ["swings"],
+    sketch: (
+        bones: [(name: "weapon", role: "held", turn: (20, 30, 0))],
+        parts: [
+            (bone: "weapon", skin: "wood", shape: Limb(to: (0, 0, 0.62), from_r: 0.026, to_r: 0.026), at: (0, 0.03, -0.24)),
+            (bone: "weapon", skin: "metal", shape: Limb(to: (0.20, 0, -0.03), from_r: 0.05, to_r: 0.03), at: (0.0, 0.03, 0.37)),
+            (bone: "weapon", skin: "metal", shape: Limb(to: (0.10, 0, -0.11), from_r: 0.03, to_r: 0.006), at: (0.20, 0.03, 0.34), join: Soft(0.02)),
+        ],
+    ),
+)

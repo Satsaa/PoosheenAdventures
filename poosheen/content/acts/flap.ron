@@ -1,0 +1,10 @@
+(
+    clips: ["idle", "alert", "attack"],
+    layer: true,
+    fit: (needs: ["airborne", "winged"]),
+    tracks: [
+        (role: "wing", of: Turn, keys: [(0, (0, -8, 0))], waves: [(amount: (0, 38, 10), turns: 2, phase: 0.25)]),
+        (role: "wingtip", of: Turn, waves: [(amount: (0, 34, 0), turns: 2, phase: 0.05)]),
+        (role: "claw", of: Turn, waves: [(amount: (9, 0, 0), turns: 2)]),
+    ],
+)

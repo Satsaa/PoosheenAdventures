@@ -1,0 +1,14 @@
+(
+    about: "Its heads share one stomach and not one thought. Knot them, and there are fewer.",
+    titles: ["of One Mind Too Many", "the Quarrel", "Mother of Tongues"],
+    fit: (weight: 8, needs: ["many-headed"], only: ["boss", "miniboss"]),
+    tall: (3.6, 4.8),
+    leans: [("heads", 0.5), ("neck", 0.4)],
+    wears: [("weakspot", ["weak-boil", "weak-eye"]), ("belly", [])],
+    phases: [
+        (name: "All together", about: "They strike in turn. The one that sleeps can be hit.", weak: ["head"], opens: ["cut", "strike"], hearts: 0.35, attacks: ["breath", "bite"]),
+        (name: "One less", about: "The others blame each other.", loses: ["neck1"], weak: ["head"], opens: ["cut", "burn"], hearts: 0.3, speed: 1.15, attacks: ["spit", "bite"]),
+        (name: "Two less", about: "What fed them all lies open.", loses: ["neck2"], bares: ["weakspot"], weak: ["weakspot", "head"], hearts: 0.35, speed: 1.3, attacks: ["slam", "breath"]),
+    ],
+    arena: (size: (17, 14), pillars: 2, water: 0.15),
+)

@@ -1,0 +1,6 @@
+// Dark where it is cold: face, ears and paws.
+(
+    slot: "mask",
+    fit: (weight: 0),
+    sketch: (marks: [(bone: "@", skin: "dark", shape: Egg(("hx * 0.62", "hy * 0.7", "hz * 0.66")), at: (0, "hy * 0.85", "-hz * 0.02"))]),
+)

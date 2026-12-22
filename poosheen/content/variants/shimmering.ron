@@ -1,0 +1,8 @@
+// Seen once in a while, and then told about for years.
+(
+    names: ["Shimmering", "Rainbow"],
+    fit: (weight: 0.02, never: ["folk"]),
+    words: ["rare"],
+    skins: [("main", (glow: 0.35, shine: 0.5, polish: 0.5, flow: (0.13, ["petal-red", "clay", "petal-yellow", "leaf", "mint", "petal-blue", "petal-violet"])))],
+    speed: 1.25,
+)

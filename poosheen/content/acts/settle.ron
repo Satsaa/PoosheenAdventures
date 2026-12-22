@@ -1,0 +1,7 @@
+// Comes down to sleep or when it is dazed.
+(
+    clips: ["sleep", "stunned"],
+    layer: true,
+    fit: (needs: ["airborne"]),
+    tracks: [(role: "body", of: Move, keys: [(0, (0, 0, "-hover * 0.75"))])],
+)

@@ -1,0 +1,13 @@
+(
+    slot: "tool",
+    fit: (weight: 1),
+    sketch: (
+        skins: [("sweet", (any: ["petal-red", "petal-blue", "mint", "petal-yellow"], shine: 0.8, polish: 0.8))],
+        bones: [(name: "tool", role: "tail", turn: (0, -6, 0))],
+        parts: [
+            (bone: "tool", skin: "white", shape: Limb(to: (0, 0, 0.62), from_r: 0.008, to_r: 0.008), at: (0, 0.05, 0)),
+            (bone: "tool", skin: "sweet", shape: Egg((0.165, 0.165, 0.195)), at: (0, 0.05, 0.80)),
+            (bone: "tool", skin: "sweet", shape: Cone(base: 0.035, tip: 0.012, height: 0.04), at: (0, 0.05, 0.59)),
+        ],
+    ),
+)
