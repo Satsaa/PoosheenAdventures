@@ -360,8 +360,9 @@ fn build(plan: &mut Plan, made: town::Towns) -> Towns {
             let (x, y) = (h.at.x + i32::from(h.w), h.at.y + i32::from(h.h));
             (Point::new(a.x.min(h.at.x), a.y.min(h.at.y)), Point::new(b.x.max(x), b.y.max(y)))
         });
-        // Where people meet, those in the middle first.
-        let meet = t.meet.iter().take(24).filter(|p| f.use_at(**p) != Use::Taken);
+        // Where people meet, those in the middle first. In ruins nobody does.
+        let most = if t.site.ruin > 0 { 0 } else { 24 };
+        let meet = t.meet.iter().take(most).filter(|p| f.use_at(**p) != Use::Taken);
         out.spots.extend(meet.map(|p| (0, Spot { at: *p, what: "middle".into(), town: n as u32 })));
         for l in &t.lots {
             let kind = &content.plots[l.plot];
@@ -371,7 +372,8 @@ fn build(plan: &mut Plan, made: town::Towns) -> Towns {
         }
         out.towns.push(Town {
             name: t.site.name.clone(),
-            middle,
+            // Where one can stand, if there is a square: its very middle is often a fountain.
+            middle: t.meet.first().copied().unwrap_or(middle),
             bounds: (edge.0.x, edge.0.y, edge.1.x - edge.0.x, edge.1.y - edge.0.y),
             tags,
         });
@@ -418,6 +420,11 @@ fn build(plan: &mut Plan, made: town::Towns) -> Towns {
 /// A thing of a town, unless something is there or it would shut somebody in.
 fn put(f: &mut Field, content: &content::Content, kept: &[bool], t: &core_::Placed) {
     let thing = &content.things[Ref::new(t.thing)];
+    // Towns leave the size of what is large to its file.
+    let mut t = t.clone();
+    if thing.stands == Stands::Floor {
+        t.span = (t.span.0.max(u16::from(thing.size.0)), t.span.1.max(u16::from(thing.size.1)));
+    }
     let (w, h) = (i32::from(t.span.0.max(1)), i32::from(t.span.1.max(1)));
     if thing.stands == Stands::Floor && thing.solid {
         let tiles = || (0..h).flat_map(|y| (0..w).map(move |x| Point::new(t.at.x + x, t.at.y + y)));
@@ -426,7 +433,7 @@ fn put(f: &mut Field, content: &content::Content, kept: &[bool], t: &core_::Plac
         }
         tiles().for_each(|p| f.set(p, Use::Taken));
     }
-    f.area.things.push(t.clone());
+    f.area.things.push(t);
 }
 
 fn take_in(plan: &mut Plan, field: usize, give: TownGive) -> Towns {
