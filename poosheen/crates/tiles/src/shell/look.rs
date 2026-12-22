@@ -258,7 +258,13 @@ impl House<'_> {
         } else {
             self.choice.upper
         };
-        let mut ink = self.masonry(stock, material, fx, z);
+        // Level courses on the slanting sides of a tower too: they go on from its front as they are seen.
+        let course = if matches!(side, SE | SW) {
+            z + k.sides[S] - fy
+        } else {
+            z
+        };
+        let mut ink = self.masonry(stock, material, fx, course);
         if inner {
             ink.step -= 1.0;
             return (ink, frame, material);
@@ -267,7 +273,7 @@ impl House<'_> {
         if let Some((m, high)) = self.shell.plinth
             && z < (high * p).round()
         {
-            ink = self.masonry(stock, m.index, fx, z);
+            ink = self.masonry(stock, m.index, fx, course);
             if z > (high * p).round() - 1.0 {
                 ink = plain(stock.wall_ramp(m.index), MIDDLE + 2.0);
             } else if z < 1.0 {
@@ -806,18 +812,13 @@ impl House<'_> {
                 material,
             );
         }
-        // Rows are counted as they are seen, so that no slope stretches them.
-        let down = match side {
-            S => d * (1.0 + pitch),
-            N => d * (1.0 - pitch).max(0.35),
-            E | W => d * len,
-            SE | SW => d * (1.0 + pitch * 0.5),
-            _ => d * (1.0 - pitch * 0.35),
-        };
-        let along = match side {
-            E | W => fy,
-            N | S => fx,
-            _ => fy * dx - fx * dy,
+        // Rows run level across the front, the back and all sides of a spire, and up the sides of a house, where the
+        // pattern is turned by a quarter. Along both it goes by the pixel on the picture, so it is never sheared.
+        let seen = fy - d * pitch;
+        let (down, along) = match side {
+            E | W if !k.tower => (d, seen),
+            N => (d * (1.0 - pitch), fx),
+            _ => (k.sides[S] - seen, fx),
         };
         // Above its lower edge by whole rows, the pattern's own bottom to the eaves.
         let mut ink = stock.ground_ink(

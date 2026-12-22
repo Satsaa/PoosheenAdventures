@@ -134,10 +134,7 @@ pub fn bar_all(w: &mut Work) {
                 true
             }
             (Bar::Open, Some(i)) if path.drop => fill(w, i, "one-way", &mut rng),
-            (Bar::Open, Some(i)) => {
-                arch(w, i, &mut rng);
-                true
-            }
+            (Bar::Open, Some(_)) => true,
             (Bar::Open, None) => true,
             (bar, Some(i)) => shut(w, i, bar, &mut rng),
             (bar, None) => shut_stairs(w, a, b, bar, &mut rng),
@@ -145,9 +142,11 @@ pub fn bar_all(w: &mut Work) {
         if !done {
             // Nothing here can carry it, so the way stays open. The plan is put in order afterwards.
             w.plan.change_edge(e, |p| p.bar = Bar::Open);
-            if let (Some(i), false) = (i, path.sight) {
-                arch(w, i, &mut rng);
-            }
+        }
+        // A hidden way is not to be seen.
+        if let (Some(i), false) = (i, path.secret) {
+            let open = path.bar == Bar::Open && !path.sight && !path.drop;
+            frames(w, i, done && !open, &mut rng);
         }
     }
 }
@@ -198,16 +197,45 @@ fn fill(w: &mut Work, i: usize, tag: &str, rng: &mut Rng) -> bool {
     true
 }
 
-/// A frame around an open way, where one sees it from the front.
-fn arch(w: &mut Work, i: usize, rng: &mut Rng) {
+/// Frames a way through a wall at both ends, so that each room sees a door: also where nothing bars it, and at the
+/// end away from what does. `barred` says that one end has something in it already.
+fn frames(w: &mut Work, i: usize, barred: bool, rng: &mut Rng) {
     let h = &w.holes[i];
-    if w.place.build == Built::Cavern || !matches!(h.dir, Dir8::N | Dir8::S) || h.rows[0].len() != 1
-    {
+    if w.place.build == Built::Cavern || h.rows[0].len() != 1 {
         return;
     }
-    let (at, k) = (across(h, false).0[0], h.plane);
-    if let Some(t) = w.tagged("archway", rng) {
-        w.planes[k].put(w.content, t, at, Dir8::S, rng.next_u64(), None);
+    let tag = if matches!(h.dir, Dir8::N | Dir8::S) {
+        "archway"
+    } else {
+        "side-archway"
+    };
+    let near = across(h, false).0[0];
+    let mut ends = vec![h.rows[0][0], h.rows[h.rows.len() - 1][0]];
+    if h.rows.len() < 3 {
+        // The walls of a home are thin, and one frame fills them.
+        ends = vec![near];
+    }
+    if barred {
+        ends.retain(|p| *p != near);
+    }
+    let k = h.plane;
+    let front = h.rows.iter().map(|r| r[0].y).max();
+    for at in ends {
+        // A great gate belongs where its front is seen, and one is enough for a way.
+        let great = !barred && Some(at.y) == front;
+        let fits: Vec<_> = w
+            .content
+            .things
+            .iter()
+            .filter(|(_, _, t)| {
+                let has = |tag: &str| t.tags.iter().any(|x| x.0 == tag);
+                t.size == (1, 1) && has(tag) && (great || !has("great"))
+            })
+            .map(|(r, _, _)| (r, 1.0))
+            .collect();
+        if let Some(t) = w.choose(&fits, rng) {
+            w.planes[k].put(w.content, t, at, Dir8::S, rng.next_u64(), None);
+        }
     }
 }
 

@@ -1,0 +1,6 @@
+(
+    name: "Side door",
+    about: "Two stones and a sill. The wall insists that this is a door.",
+    tags: ["side-archway", "stone"],
+    models: [("side-archway", 1)],
+)

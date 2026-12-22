@@ -271,6 +271,15 @@ const fn units(kind: AreaKind) -> u8 {
     }
 }
 
+/// Where a tile is across the length of a wall: from west to east on one that runs south.
+const fn drift(p: Point, face: Dir8) -> u8 {
+    if matches!(face, Dir8::E | Dir8::W) {
+        p.x.rem_euclid(WALL_PERIOD as i32) as u8
+    } else {
+        p.y.rem_euclid(GROUND_PERIOD as i32) as u8
+    }
+}
+
 fn walls(a: &Around, p: Point, c: Cell, face: Dir8, row: u8, mask: Mask, out: &mut Vec<Laid>) {
     // The two halves of a diagonal wall's tile can end differently.
     let far = Tri::toward(face).iter().fold(0, |m, t| m | 1 << *t as u8);
@@ -293,8 +302,8 @@ fn walls(a: &Around, p: Point, c: Cell, face: Dir8, row: u8, mask: Mask, out: &m
             row,
             depth: a.area.wall_depth(face),
             units,
-            tier: c.level.rem_euclid(4 / units as i8) as u8,
             phase: along.rem_euclid(i32::from(WALL_PERIOD)) as u8,
+            drift: drift(p, face),
             top: a.beyond(p, t, true),
             foot: a.beyond(p, t, false),
             mitre: mitres(a, p, c, face, mask),
@@ -447,6 +456,7 @@ fn void(a: &Around, p: Point, mask: Mask, out: &mut Vec<Laid>) {
                 over(a, p, t, true)
             },
             phase: p.x.rem_euclid(i32::from(WALL_PERIOD)) as u8,
+            drift: p.y.rem_euclid(i32::from(GROUND_PERIOD)) as u8,
             mask: bit,
         };
         if hang.left.is_none() && hang.right.is_none() {
@@ -512,6 +522,33 @@ fn void(a: &Around, p: Point, mask: Mask, out: &mut Vec<Laid>) {
     }
 }
 
+/// For how many halves of a tile an edge goes on in one direction, up to 2.
+fn goes_on(a: &Around, mut q: Point, mut right: bool, edge: Edge, way: i32) -> u8 {
+    let floats = |q: Point, t: Tri| a.area.has(q) && a.cell(q, t).form != Form::Void;
+    for n in 0..2 {
+        if right == (way > 0) {
+            q.x += way;
+            q.y += match edge {
+                Edge::Side => 0,
+                Edge::Falling => way,
+                Edge::Rising => -way,
+            };
+        }
+        right = !right;
+        let side = if right { Tri::E } else { Tri::W };
+        // The cell above the edge there, and the one below it.
+        let (above, below) = match (edge, right) {
+            (Edge::Side, _) => ((q, Tri::S), (Point::new(q.x, q.y + 1), Tri::N)),
+            (Edge::Falling, false) | (Edge::Rising, true) => ((q, Tri::N), (q, side)),
+            (Edge::Falling, true) | (Edge::Rising, false) => ((q, side), (q, Tri::S)),
+        };
+        if !floats(above.0, above.1) || floats(below.0, below.1) {
+            return n;
+        }
+    }
+    2
+}
+
 /// The floating edge straight above one half of a void triangle.
 fn over(a: &Around, p: Point, t: Tri, right: bool) -> Option<Over> {
     let side = if right { Tri::E } else { Tri::W };
@@ -540,6 +577,10 @@ fn over(a: &Around, p: Point, t: Tri, right: bool) -> Option<Over> {
             material: c.material,
             edge,
             down: down as u8,
+            goes: (
+                goes_on(a, q, right, edge, -1),
+                goes_on(a, q, right, edge, 1),
+            ),
             pours: matches!(c.form, Form::Liquid { .. } | Form::Fall { .. }),
             laid: a.area.kind == AreaKind::Built,
         }))
@@ -549,7 +590,13 @@ fn over(a: &Around, p: Point, t: Tri, right: bool) -> Option<Over> {
             return x;
         }
     }
-    for down in 1..=REACH {
+    // Laid walls go down for one tile.
+    let deep = if a.area.kind == AreaKind::Built {
+        1
+    } else {
+        REACH
+    };
+    for down in 1..=deep {
         let q = Point::new(p.x, p.y - down);
         for (u, edge) in [(Tri::S, Edge::Side), (side, rising), (Tri::N, falling)] {
             if let Some(x) = found(q, u, edge, down) {
@@ -578,12 +625,7 @@ fn skirt(a: &Around, p: Point, t: Tri, whose: Option<(i32, Dir8, u16)>) -> Optio
             p.x
         })
         .rem_euclid(i32::from(WALL_PERIOD)) as u8,
-        drift: (if matches!(face, Dir8::E | Dir8::W) {
-            p.x
-        } else {
-            p.y
-        })
-        .rem_euclid(i32::from(GROUND_PERIOD)) as u8,
+        drift: drift(p, face),
         mask: 1 << t as u8,
     })
 }
@@ -618,7 +660,13 @@ fn nearest(
                     c.material = a.caps.material;
                 }
                 let (d, face) = gap((cx - 6 * x, cy - 6 * y), u);
-                if !rock && !matches!(c.form, Form::Wall { .. }) {
+                // A wall goes down behind itself only: the dark before it is a pit in the room.
+                let before = |face: Dir8| {
+                    let ((dx, dy), (fx, fy)) = (u.side().delta(), face.delta());
+                    (6 * x + 3 + 2 * dx - cx) * fx + (6 * y + 3 + 2 * dy - cy) * fy < 0
+                };
+                let outside = rock || matches!(c.form, Form::Wall { face, .. } if !before(face));
+                if !outside {
                     ground = ground.min(d);
                     continue;
                 }

@@ -157,8 +157,8 @@ fn walls_go_on() {
                                 row,
                                 depth,
                                 units,
-                                tier: 0,
                                 phase,
+                                drift: 0,
                                 top: Rim::Ends,
                                 foot: Rim::Ends,
                                 mitre: 0,
@@ -168,7 +168,15 @@ fn walls_go_on() {
                                 phase: (phase + 1) % WALL_PERIOD,
                                 ..w
                             };
-                            let above = Wall { row: row + 1, ..w };
+                            let above = Wall {
+                                row: row + 1,
+                                drift: if matches!(face, Dir8::S | Dir8::E) {
+                                    WALL_PERIOD - 1
+                                } else {
+                                    1
+                                },
+                                ..w
+                            };
                             for k in 0..n {
                                 let sideways = matches!(face, Dir8::E | Dir8::W);
                                 let (a, b) = if sideways {
@@ -259,7 +267,7 @@ fn slanted_walls_go_on() {
     for a in (0..6).map(|s| hills(&c, s)) {
         let laid = lay_all(&mut set, &a);
         let at = places(&set, &a, &laid, |k, x, y| match k {
-            Key::Wall(w) => Some(((w.face, w.tier, w.material), set.stock.wall_place(w, x, y))),
+            Key::Wall(w) => Some(((w.face, w.material), set.stock.wall_place(w, x, y))),
             _ => None,
         });
         let round = f32::from(WALL_PERIOD) * 16.0;
@@ -276,6 +284,46 @@ fn slanted_walls_go_on() {
             assert_eq!((u + along).rem_euclid(round), v.rem_euclid(round), "{k:?}");
             assert_eq!(up - (fx * dx + fy * dy) as f32, over, "{k:?} {}", a.name);
             met[k.0 as usize] += 1;
+        }
+    }
+    assert!(met.iter().all(|n| *n > 1000), "{met:?}");
+}
+
+/// No picture of stone is sheared, stretched or pressed, whichever way a wall runs: a pixel to the east or south on
+/// the map is a pixel on the stones, and all walls of rock are cut out of one surface.
+#[test]
+fn stones_stand_upright() {
+    let c = content();
+    let mut set = Tileset::new(&c, 16);
+    let mut met = [0; 8];
+    for a in (0..6).map(|s| hills(&c, s)) {
+        let laid = lay_all(&mut set, &a);
+        let at = places(&set, &a, &laid, |k, x, y| match k {
+            Key::Wall(w) => {
+                let [along, _] = set.stock.wall_place(w, x, y);
+                let across = set.stock.across(w.face, w.drift, x, y);
+                Some((
+                    w.face,
+                    w.material,
+                    set.stock.on_stones(w.material, w.face, along, across),
+                ))
+            }
+            _ => None,
+        });
+        for (i, place) in at.iter().enumerate() {
+            let Some((face, material, [u, v])) = *place else {
+                continue;
+            };
+            let w = (a.w * 16) as usize;
+            let here = [(i % w) as f32 + 0.5, (i / w) as f32 + 0.5];
+            let turned = matches!(face, Dir8::E | Dir8::W) && set.stock.coursed(material);
+            let there = if turned { [v, u] } else { [u, v] };
+            assert_eq!(
+                there.map(|x| x.rem_euclid(64.0)),
+                here.map(|x| x.rem_euclid(64.0)),
+                "{face:?}"
+            );
+            met[face as usize] += 1;
         }
     }
     assert!(met.iter().all(|n| *n > 1000), "{met:?}");

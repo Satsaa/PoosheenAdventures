@@ -90,8 +90,9 @@ pub struct Wall {
     pub depth: u8,
     /// Tiles of texture to a tier.
     pub units: u8,
-    pub tier: u8,
     pub phase: u8,
+    /// Where the tile is across the wall's length, for its stones lie as the map does.
+    pub drift: u8,
     pub top: Rim,
     pub foot: Rim,
     /// Two bits for each of the eight edges of the tile's triangles, see [`Mitre`].
@@ -125,6 +126,8 @@ pub struct Hang {
     pub left: Option<Over>,
     pub right: Option<Over>,
     pub phase: u8,
+    /// Where the tile is from north to south.
+    pub drift: u8,
     pub mask: Mask,
 }
 
@@ -134,6 +137,8 @@ pub struct Over {
     pub edge: Edge,
     /// Tiles down from the tile that has the edge.
     pub down: u8,
+    /// Halves of a tile that the same edge goes on for, to the west and to the east of this one. 2 is far enough.
+    pub goes: (u8, u8),
     /// Liquid pours over it.
     pub pours: bool,
     /// Laid walls end level, natural ones ragged.
