@@ -1,0 +1,24 @@
+(
+    name: "herbalist",
+    tags: ["grown", "healer", "herbalist", "works", "sells", "learned"],
+    age: Grown,
+    wears: [("gardener", [She, They]), ("hedge-wizard", [He, They])],
+    works: ["herb-house"],
+    round: [
+        (from: 6.5, at: Near(["trees", "quiet", "garden"]), does: "picks what is best before the dew is off"),
+        (from: 9, at: Work, does: "boils something that objects"),
+        (from: 13, at: Work, does: "tells people to drink more water"),
+        (from: 18, at: Near(["garden", "outdoors"]), does: "talks to the sage"),
+        (from: 21.5, at: Home, does: "sleeps", asleep: true),
+    ],
+    sells: ["sweet"],
+    wants: [
+        "a moon bloom, just once, to draw",
+        "people who come before it is purple",
+    ],
+    says: [
+        "Two spoons before bed. If you grow whiskers, one spoon.",
+        "For that cough: honey. For that hat: nothing helps.",
+        "Everything is a poison if you serve it in a boot.",
+    ],
+)

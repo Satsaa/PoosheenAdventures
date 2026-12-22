@@ -1,0 +1,22 @@
+(
+    name: "Flood",
+    called: "the flood",
+    about: "The rivers come over their banks. Low roads drown, and one can drift over meadows to places no road goes to.",
+    tags: ["water-high", "trouble"],
+    at: Regions((never: ["dry", "high"], likes: [("wet", 1.8), ("bog", 1.5)])),
+    chance: 0,
+    starts: (0, 24),
+    lasts: (22, 50),
+    fades: 2,
+    follows: [(event: "rain", chance: 0.13, after: (-1, 4)), (event: "thunderstorm", chance: 0.25, after: (0, 3))],
+    signs: [(before: 4, seen: "The brook is brown and talks louder than usual.", says: ["The brook is up to the third stone. At the fourth we carry the hens upstairs."])],
+    changes: [
+        Shuts("low-road"),
+        Opens("high-water"),
+        Creatures(many: 1.1, words: ["water"]),
+        Shows(what: "curio", many: 0.5, at: (any: ["shoreline", "falls"])),
+        Folk(who: (any: ["strong"]), goes: To(["outdoors"]), does: "piles up sandbags"),
+    ],
+    says: ["My cellar has a fish. We are getting along.", "You could drift clear over the meadow on this. Not that I would. Not that I did."],
+    after: ["Mud in the teapot. But the beans will be glad."],
+)

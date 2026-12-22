@@ -13,6 +13,7 @@ mod inside;
 pub mod model;
 pub mod mood;
 mod outdoors;
+pub mod tale;
 
 pub use defs::*;
 pub use inside::*;
@@ -36,6 +37,9 @@ pub trait Kind: DeserializeOwned + 'static {
 
     /// What is wrong with this entry by itself.
     fn problems(&self, _out: &mut Vec<String>) {}
+
+    /// What is wrong with the entries taken together: names, and what is wrong with them.
+    fn together(_all: &Set<Self>, _out: &mut Vec<(String, String)>) {}
 }
 
 /// Points at an entry by name in a file and by number in the program.
@@ -216,6 +220,24 @@ fn stem(path: &str) -> &str {
         .trim_end_matches(".ron")
 }
 
+/// Where in a file the first word a problem quotes is, as `:7`.
+fn line(text: &str, problem: &str) -> String {
+    let Some(word) = problem.split('"').nth(1) else {
+        return String::new();
+    };
+    // Within a text it stands in braces, perhaps after an article.
+    let forms = [
+        format!("\"{word}\""),
+        format!("{{{word}"),
+        format!(" {word}}}"),
+        word.to_owned(),
+    ];
+    let whole = forms.iter().find_map(|f| text.find(f));
+    whole.map_or_else(String::new, |at| {
+        format!(":{}", text[..at].matches('\n').count() + 1)
+    })
+}
+
 fn read<T: Kind>(files: &[(String, String)], problems: &mut Vec<String>) -> Set<T> {
     let options =
         ron::Options::default().with_default_extension(ron::extensions::Extensions::IMPLICIT_SOME);
@@ -240,7 +262,10 @@ fn read<T: Kind>(files: &[(String, String)], problems: &mut Vec<String>) -> Set<
             Ok(entry) => {
                 let mut own = Vec::new();
                 entry.problems(&mut own);
-                problems.extend(own.into_iter().map(|p| format!("{path}: {p}")));
+                problems.extend(
+                    own.into_iter()
+                        .map(|p| format!("{path}{}: {p}", line(text, &p))),
+                );
                 set.names.push(name.to_owned());
                 set.entries.push(entry);
             }
@@ -273,8 +298,20 @@ macro_rules! kinds {
                 let reading = READING.take();
                 for (word, file) in &reading.wanted {
                     if !reading.offered.contains(word) {
-                        problems.push(format!("{file}: nothing carries the tag \"{word}\""));
+                        let text = files.iter().find(|(p, _)| p == file).map_or("", |(_, t)| t);
+                        let p = format!("nothing carries the tag \"{word}\"");
+                        problems.push(format!("{file}{}: {p}", line(text, &p)));
                     }
+                }
+                // Entries point at each other by number, which only hold when all of them could be read.
+                if problems.is_empty() {
+                    $({
+                        let mut own = Vec::new();
+                        <$kind as Kind>::together(&content.$field, &mut own);
+                        problems.extend(own.into_iter().map(|(name, p)| {
+                            format!("{}/{name}.ron: {p}", <$kind as Kind>::FOLDER)
+                        }));
+                    })*
                 }
                 // A failed entry shifts the numbers after it, so a set with problems is never handed out.
                 if problems.is_empty() { Ok(content) } else { Err(problems) }
@@ -308,6 +345,15 @@ kinds! {
     particles: Particle,
     moods: Mood,
     rules: Rule,
+    sites: tale::Site,
+    events: tale::Event,
+    trades: tale::Trade,
+    figures: tale::Figure,
+    names: tale::Naming,
+    lines: tale::Lines,
+    quests: tale::Quest,
+    means: tale::Means,
+    rewards: tale::Reward,
     places: Place,
     themes: Theme,
     rooms: Purpose,

@@ -1,0 +1,18 @@
+(
+    name: "The return match",
+    about: "A turtle has been challenged to a race and would like, for once, to be cheated against properly.",
+    weight: 3,
+    find: [
+        Person("tutel", (all: ["slow"])),
+        Person("racer", (any: ["young", "rascal", "post"])),
+        Place("goal", (any: ["view", "trees", "old-stones", "beachside"], never: ["in-town"], near: "tutel")),
+        Place("start", (any: ["wild"], never: ["dungeon-site", "in-town"], near: "goal")),
+    ],
+    asks: ["{racer} from {racer.town} says that nobody is slower than I am. This is so. But {racer.they} said it with a face. I have thought about it for eleven years, and I accept. From {start} to {goal}. I set out this morning. Go and tell {racer.them} that it has begun."],
+    steps: [
+        (act: Talk("racer"), says: ["The turtle? The TURTLE? I said that when I was... Fine! I shall give him until tomorrow. I shall walk backward. I shall have a nap on the way."], log: "Tell {racer} in {racer.town} that the race is on."),
+        (act: Go("start"), hours: (6, 12), says: ["Somebody has drawn a line in the dirt, with great care. It must have taken all night."], log: "Be at {start}, {start.way}, in the morning, and call out the start."),
+        (act: Go("goal"), within: Some(6), says: ["{racer} lies in the grass, asleep, ten steps short. And over the line, at the pace of a shadow, comes a turtle, who has not been asked to hurry."], log: "Get to {goal}, {goal.way}, before either of them does."),
+    ],
+    ends: [(says: ["I won? Hm. I had rather hoped for a rematch. Tell {racer.them} to train. I am free in eleven years. Here is the prize. I took it off myself."], later: ["The turtle won. AGAIN. I have lost my hat, and I had it on the turtle LAST time, too."])],
+)

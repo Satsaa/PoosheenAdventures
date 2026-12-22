@@ -1,0 +1,8 @@
+(
+    about: "What one gives to somebody who came back for one.",
+    weight: 1.4,
+    effort: (5, 60),
+    coins: 4,
+    things: (any: ["heart"]),
+    thing: true,
+)

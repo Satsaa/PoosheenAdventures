@@ -1,0 +1,19 @@
+(
+    name: "Knoblin moot",
+    called: "the Knoblin moot",
+    about: "They come from all over to shout at each other about who is loudest. Meanwhile nobody minds the roads.",
+    tags: ["knoblins", "night", "foes"],
+    at: Places((any: ["camp-site"])),
+    chance: 0.045,
+    starts: (19, 21),
+    lasts: (6, 9),
+    never_with: ["blood"],
+    signs: [(before: 8, seen: "Drums, very far off, and not together.", says: ["Drums. They are practicing. They are not getting better."])],
+    changes: [
+        Appear(breed: "knoblin", rank: Enemy, many: 5, at: (any: ["camp-site"])),
+        Appear(breed: "knoblin", rank: Miniboss, many: 0.8, at: (any: ["camp-site"])),
+        Creatures(many: 0.7),
+    ],
+    says: ["All of them are at the camp tonight. If you have somewhere to go, go now.", "They vote by shouting. The deaf one is king."],
+    after: ["It is quiet at the camp. They have all lost their voices."],
+)

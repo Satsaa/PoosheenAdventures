@@ -1,0 +1,25 @@
+(
+    name: "baker",
+    tags: ["grown", "baker", "works", "sells", "cook"],
+    age: Grown,
+    wears: [("baker", [She, He, They])],
+    works: ["bakery"],
+    round: [
+        (from: 3.5, at: Work, does: "kneads dough"),
+        (from: 7, at: Work, does: "sells the first loaves"),
+        (from: 14, at: Near(["square"]), does: "sits down for once"),
+        (from: 16, at: Home, does: "naps"),
+        (from: 18, at: Work, does: "sets the dough for tomorrow"),
+        (from: 20, at: Home, does: "sleeps", asleep: true),
+    ],
+    sells: ["food", "sweet"],
+    wants: [
+        "to sleep until the sun is up, once",
+        "an oven that does not sulk",
+    ],
+    says: [
+        "The first loaf is for the birds. The second is for me. You may have the third.",
+        "I get up at three. Ask me how I am. Do not ask me how I am.",
+        "If it is burnt, it is rustic.",
+    ],
+)

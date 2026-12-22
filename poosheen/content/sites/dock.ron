@@ -1,0 +1,9 @@
+(
+    name: "the dock",
+    tags: ["fishing", "dock-site", "water", "shoreline", "wild"],
+    seen: ["dock"],
+    suits: (any: ["shore", "wet", "beach"]),
+    riddles: [
+        "A road that lost its nerve halfway.",
+    ],
+)

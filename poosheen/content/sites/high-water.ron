@@ -1,0 +1,7 @@
+(
+    name: "the drowned meadow",
+    about: "Dry land in most years. When the river is over its banks one can wade and drift across.",
+    tags: ["high-water", "latent"],
+    suits: (any: ["water", "farmland"]),
+    weight: 0.6,
+)

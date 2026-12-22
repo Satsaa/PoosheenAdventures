@@ -1,0 +1,12 @@
+(
+    name: "Fog",
+    about: "The sun is a paler patch of white. Lamps swell.",
+    over: Event,
+    keys: [
+        (at: 0,  sun_power: 0.10, sky: 0x6c7cc0, sky_power: 0.60, lamps: 1,   haze: 1),
+        (at: 6,  sun_power: 0.12, sky: 0xb4bcd8, sky_power: 0.78, lamps: 1,   haze: 1),
+        (at: 10, sun_power: 0.15, sky: 0xd4dae8, sky_power: 0.84, lamps: 0.6, haze: 0.8),
+        (at: 18, sun_power: 0.12, sky: 0xb0b4d4, sky_power: 0.74, lamps: 1,   haze: 1),
+    ],
+    brings: [("fog-wisps", 1)],
+)

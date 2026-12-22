@@ -1,0 +1,12 @@
+(
+    about: "What people make of a small gray hero.",
+    who: (any: ["grown", "old"], never: ["monke", "ghostly-folk", "odd-knoblin"]),
+    weight: 0.8,
+    says: [
+        "That is a nice scarf. Did somebody make it for you, or did you win it?",
+        "You are rounder than in the stories.",
+        "A hero, are you? Wipe your paws.",
+        "I thought you would be taller. I thought I would be, too.",
+        "If you must save the world, use the back door. I have just swept.",
+    ],
+)

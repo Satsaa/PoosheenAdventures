@@ -1,0 +1,34 @@
+(
+    name: "What the Quiet One lost",
+    about: "Only asked under a blood moon, by somebody who has been dead for a while. One must decide what the living are told.",
+    weight: 3,
+    find: [
+        Person("ghost", (all: ["ghostly-folk"])),
+        Event("moon", (all: ["blood"])),
+        Person("heir", (any: ["old", "grown"], never: ["odd-knoblin"])),
+        Place("place", (any: ["old-stones", "water", "cave"], never: ["in-town"], under: "moon")),
+        Thing("ring", (all: ["ghostly-thing"])),
+    ],
+    during: "moon",
+    asks: ["Red light. Then you can hear me. Good. I hid a ring at {place}, for someone, and then I died, which was careless. {heir} in {heir.town} has {heir.their} great-grandmother's eyes. Those were the eyes it was for."],
+    steps: [
+        (act: Take("ring", "place"), needs: [], says: ["So cold that it burns. There is a name inside it, worn away but for one letter."], log: "Look for the ring at {place}, {place.way}."),
+        (act: Talk("heir"), says: ["My great-grandmother? She used to set a second plate, every night until the end. We thought she was counting wrong."], log: "Find {heir} in {heir.town}."),
+    ],
+    ends: [
+        (
+            choice: "Give {heir} the ring, and tell all of it.",
+            steps: [(act: Give(what: "ring", to: "heir"), says: ["He did not run off, then. All her life she said so, and none of us believed her. ...Thank you. I must go and sit down, and then I must tell everybody."])],
+            says: ["She set a plate? ...Every night? Then I was not late. I was only slow."],
+            pays: 1.2,
+            leaves: ["ghost-told"],
+            later: ["{heir} puts out a second plate now, on red nights. Do not ask. It is nice."],
+        ),
+        (
+            choice: "Lay the ring where the ghost can wear it, and leave the living in peace.",
+            steps: [(act: Give(what: "ring", to: "ghost"), during: "moon", says: ["It fits. It would not have, once. I have lost weight."], log: "Bring {the ring} back while {moon} is up.")],
+            says: ["Let them think I ran. It is a better story, and she always liked a scoundrel. Take this. It rattles, and I need my sleep."],
+            pays: 1.5,
+        ),
+    ],
+)

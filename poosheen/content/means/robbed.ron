@@ -1,0 +1,10 @@
+(
+    about: "Knoblins have carried it off.",
+    gives: (any: ["ware", "keepsake", "builder"]),
+    weight: 0.7,
+    find: [Place("camp", (any: ["camp-site"])), Foe("robber", (all: ["knoblin"]))],
+    steps: [
+        (act: Beat("robber", "camp"), needs: ["cut", "shoot", "break", "strike"], log: "A {robber} at {camp}, {camp.way}, has {the it} and wears it as a hat."),
+        (act: Take("it", "camp"), says: ["Dented, but it has seen the world."]),
+    ],
+)

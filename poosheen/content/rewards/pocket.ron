@@ -1,0 +1,9 @@
+(
+    about: "What a child has in a pocket.",
+    from: (any: ["child"]),
+    weight: 6,
+    effort: (0, 30),
+    coins: 2,
+    things: (any: ["charm", "curio"]),
+    thing: true,
+)

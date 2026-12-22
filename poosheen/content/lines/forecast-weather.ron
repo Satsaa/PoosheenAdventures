@@ -1,0 +1,11 @@
+(
+    about: "Those who work outside know what is coming.",
+    who: (any: ["outdoorsy", "sailor", "gardener", "elder"]),
+    weight: 1.4,
+    find: [Event("sky", (any: ["wet-weather", "murk", "gale", "cold-weather", "fishes"], never: ["storm"]))],
+    says: [
+        "{sky}: {sky.days}. The ants have moved upstairs.",
+        "I smell {sky}. Not now. {sky.days}, I should say.",
+        "{sky.days}, {sky}. You need not believe me. My left ear does not need you to believe it, either.",
+    ],
+)

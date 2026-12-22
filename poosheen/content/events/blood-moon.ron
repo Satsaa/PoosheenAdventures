@@ -1,0 +1,29 @@
+(
+    name: "Blood moon",
+    called: "the blood moon",
+    about: "A full moon that comes up red. Folk bar their doors, the wild comes close, and some things can only be done now.",
+    tags: ["omen", "blood", "night", "sky"],
+    at: World,
+    // About every third full moon.
+    when: [Moon([Full]), After(3)],
+    chance: 0.36,
+    starts: (20, 20.6),
+    lasts: (8.5, 9.2),
+    fades: 0.7,
+    rank: 9,
+    signs: [
+        (before: 30, seen: "Crows sit on the roofs in rows, all looking east.", says: ["The crows are early. I have counted the days, and I do not like the sum."]),
+        (before: 9, seen: "The milk has turned, and the wells taste of iron.", says: ["The milk went pink. Be inside tonight, dear.", "Iron in the well water. You know what that means. If you do not: go home."]),
+        (before: 1.5, seen: "A red rim shows on the hills before the moon does.", says: ["Look at that sky. In! In, in, in!"], mood: ("blood_moon", 0.18)),
+    ],
+    mood: ("blood_moon", 1),
+    changes: [
+        Creatures(many: 1.7, words: ["dire", "night"]),
+        Folk(who: (never: ["guard", "bold"]), goes: Home, does: "sits behind a barred door"),
+        Shops(how: Closed),
+        Shows(what: "moon-plant", many: 0.7, at: (any: ["graves", "quiet"])),
+        Appear(breed: "knoblin", rank: Enemy, many: 0.5, at: (any: ["old-stones", "view"])),
+    ],
+    says: ["We do not open tonight. Not for the king, not for cake.", "Do not look at it too long. It looks back.", "My gran went out under one of these. She came back with a different laugh."],
+    after: ["Everybody still here? Good. I counted twice.", "I slept under the bed. The bed slept badly."],
+)

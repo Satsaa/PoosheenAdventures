@@ -1,0 +1,10 @@
+(
+    when: [Season([Spring])],
+    who: (never: ["monke", "ghostly-folk"]),
+    weight: 0.55,
+    says: [
+        "Everything is coming up. Even the things I buried.",
+        "The first bee flew into my window today. We were both surprised.",
+        "Spring is when the mud gets ideas.",
+    ],
+)

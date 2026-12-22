@@ -1,0 +1,14 @@
+(
+    about: "Somebody has it, and would rather have something else. That may well have to be come by, too.",
+    gives: (any: ["ware", "curio", "keepsake", "builder", "banana", "raw"]),
+    weight: 1.5,
+    find: [
+        Person("owner", (any: ["grown", "old"], never: ["odd-knoblin"])),
+        Thing("price", (any: ["ware", "curio", "raw", "fruit"])),
+    ],
+    steps: [
+        (act: Talk("owner"), says: ["{the it}? I could part with it. For {a price}.", "Money? What would I do with money. {a price}, now, that I could use.", "It is not for sale. It is for {a price}."], log: "{owner} in {owner.town} has {the it}, and wants {a price} for it."),
+        (act: Get("price")),
+        (act: Give(what: "price", to: "owner", gets: "it"), says: ["Oh, that is a fine one. Here, take it, before I think about it.", "A deal is a deal, even a bad one. I will not say whose."]),
+    ],
+)

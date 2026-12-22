@@ -1,0 +1,22 @@
+(
+    name: "Night of lanterns",
+    called: "the night of lanterns",
+    about: "One lantern goes up for each who is gone. It is quiet, and not sad.",
+    tags: ["feast", "night", "remembrance"],
+    at: Regions((never: ["bog"])),
+    when: [Season([Winter]), Moon([New])],
+    chance: 0.55,
+    starts: (18.5, 19.5),
+    lasts: (4, 5),
+    rank: 6,
+    never_with: ["cold-weather", "weather"],
+    signs: [(before: 28, seen: "Paper and candles in every window.", says: ["We send up the lanterns soon. Have you someone to send one to?"])],
+    mood: ("lantern-light", 1),
+    changes: [
+        Folk(goes: To(["gathering"]), does: "watches a lantern until it is a star"),
+        Creatures(many: 0.2),
+        Appear(breed: "cat", rank: Folk, many: 0.3, at: (any: ["graves"])),
+    ],
+    says: ["That one is my sister's. It always goes sideways. So did she.", "No need to say anything. That is what they are for."],
+    after: ["One came down in the orchard. We let it lie."],
+)

@@ -1,0 +1,7 @@
+(
+    about: "Names anybody may have.",
+    she: ["Marta", "Hilda", "Greta", "Odile", "Tilly", "Wilma", "Nell", "Agnes", "Dora", "Elsie", "Fenna", "Ida", "Jorun", "Kaja", "Lotte", "Maud", "Nora", "Petra", "Rosa", "Sigrid", "Tova", "Una", "Vera", "Ylva", "Bettina", "Clementine"],
+    he: ["Anton", "Bruno", "Casper", "Dietmar", "Emil", "Fabian", "Gustav", "Henrik", "Igor", "Jasper", "Konrad", "Ludo", "Magnus", "Nils", "Oskar", "Pavel", "Quentin", "Rolf", "Sixten", "Tibor", "Ulf", "Viktor", "Walter", "Yorick", "Ambrose", "Barnaby"],
+    any: ["Robin", "Kim", "Sasha", "Billie", "Noor", "Quill", "Juniper", "Sorrel", "Wren", "Bracken"],
+    family: (["Butter", "Thistle", "Candle", "Kettle", "Under", "Over", "Copper", "Barley", "Pepper", "Winter", "Button", "Apple", "Goose", "Nettle", "Cobble"], ["field", "wick", "worth", "bottom", "down", "by", "brook", "well", "wright", "lock", "hill", "gate"]),
+)

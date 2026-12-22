@@ -1,0 +1,24 @@
+(
+    name: "innkeeper",
+    tags: ["grown", "innkeeper", "works", "sells", "gossip"],
+    age: Grown,
+    wears: [("innkeeper", [He, They]), ("baker", [She, They])],
+    works: ["inn"],
+    round: [
+        (from: 8, at: Work, does: "airs the beds"),
+        (from: 11, at: Work, does: "stirs the soup"),
+        (from: 15, at: Near(["well-site", "square"]), does: "collects news and water"),
+        (from: 16, at: Work, does: "polishes one mug, over and over"),
+        (from: 23.5, at: Home, does: "sleeps", asleep: true),
+    ],
+    sells: ["hot-meal", "food"],
+    wants: [
+        "one guest who wipes his feet",
+        "to see the sea, and to be back for supper",
+    ],
+    says: [
+        "Soup is on. It is always on. It is the same soup.",
+        "I hear everything and repeat only most of it.",
+        "Room three has a ghost. It is extra.",
+    ],
+)

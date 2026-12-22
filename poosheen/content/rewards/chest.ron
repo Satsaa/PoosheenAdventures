@@ -1,0 +1,7 @@
+(
+    about: "For what nobody else would have done.",
+    effort: (8, 80),
+    coins: 18,
+    things: (any: ["charm", "heart"]),
+    thing: true,
+)

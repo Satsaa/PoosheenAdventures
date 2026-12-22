@@ -1,0 +1,9 @@
+(
+    about: "Two generations off, where all is forgiven.",
+    weight: 1.4,
+    find: [Person("other", (kin: Some((Grandchild, "me"))))],
+    says: [
+        "{other} beat me at cards today. I let {other.them}. The first two times I let {other.them}.",
+        "I give {other} sugar, and then I give {other.them} back. That is what being old is for.",
+    ],
+)

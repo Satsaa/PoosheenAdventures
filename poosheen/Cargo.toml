@@ -16,6 +16,7 @@ pact = { path = "crates/pact", package = "pa_pact" }
 world = { path = "crates/world", package = "pa_world" }
 land = { path = "crates/land", package = "pa_land" }
 graph = { path = "crates/graph", package = "pa_graph" }
+tale = { path = "crates/tale", package = "pa_tale" }
 tiles = { path = "crates/tiles", package = "pa_tiles" }
 art = { path = "crates/art", package = "pa_art" }
 serde = { version = "1", features = ["derive"] }

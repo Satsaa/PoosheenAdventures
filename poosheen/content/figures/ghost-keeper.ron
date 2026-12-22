@@ -1,0 +1,21 @@
+(
+    name: "the quiet one",
+    about: "Somebody who has been at the graveyard longer than its wall. Not unkind. Not quite there.",
+    tags: ["ghostly-folk", "wise", "sad"],
+    looks: Breed("cat"),
+    pronoun: They,
+    lives: (any: ["graves"]),
+    many: 0.6,
+    round: [
+        (from: 5, at: Home, does: "cannot be seen well by day", asleep: true),
+        (from: 19, at: Home, does: "counts the stones"),
+    ],
+    wants: [
+        "to be remembered by somebody who also remembers the good parts",
+    ],
+    says: [
+        "You can see me? Then it is later than I thought.",
+        "Forty-one, forty-two... There was one more. There is always one more.",
+        "Cold? No. One gets used to not being it.",
+    ],
+)

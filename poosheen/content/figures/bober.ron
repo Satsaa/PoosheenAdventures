@@ -1,0 +1,27 @@
+(
+    name: "Bober",
+    about: "A beaver who builds, and says what he thinks of it. In Polish.",
+    tags: ["bober", "builder-folk", "crafts", "strong", "bold"],
+    looks: Thing("bober"),
+    pronoun: He,
+    lives: (any: ["water", "falls", "dock-site"], never: ["bog"], likes: [("wet", 2), ("forest", 2)]),
+    round: [
+        (from: 5, at: Home, does: "gnaws, measures, gnaws"),
+        (from: 12, at: Near(["trees"]), does: "chooses a tree, and tells it so"),
+        (from: 16, at: Home, does: "kicks the dam, to see. It holds"),
+        (from: 21.5, at: Home, does: "sleeps like a log, on a log", asleep: true),
+    ],
+    sells: ["builder"],
+    wants: [
+        "straight birch, and no advice",
+    ],
+    says: [
+        "Kurczę! Who moved my stick?",
+        "O kurka wodna, what a river. No manners at all.",
+        "Motyla noga! Forty years I build dams, and it still wants to go downhill.",
+        "Do licha z tym! ...Pardon. Good day.",
+        "You call this a bridge? Psiakość. I call it a rumor.",
+        "Holender! It leaks. No, wait, that is me. I was swimming.",
+        "A niech to gęś kopnie. That is: may a goose kick it. It is the worst thing I know. I know geese.",
+    ],
+)

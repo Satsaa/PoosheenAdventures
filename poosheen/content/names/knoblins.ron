@@ -1,0 +1,8 @@
+(
+    about: "Loud ones.",
+    breeds: [("knoblin", 10)],
+    she: [],
+    he: [],
+    any: ["Grub", "Snotta", "Bonk", "Mog", "Krump", "Nubbin", "Zagga", "Oik", "Urgle", "Skab", "Drib", "Gnash", "Wort", "Plonk", "Fizgut"],
+    family: (["Grim", "Bent", "Loud", "Muck"], ["tooth", "ear", "knuckle", "toe"]),
+)

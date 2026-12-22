@@ -1,0 +1,22 @@
+(
+    name: "grandmother",
+    tags: ["old", "elder", "grandma", "gossip"],
+    age: Old,
+    wears: [("grandmother", [She, They])],
+    round: [
+        (from: 6, at: Home, does: "is up already"),
+        (from: 9.5, at: Near(["well-site", "gathering", "garden"]), does: "tells the well what is wrong with it"),
+        (from: 12, at: Home, does: "cooks for eleven"),
+        (from: 15, at: Near(["square", "garden"]), does: "knits, and misses nothing"),
+        (from: 18, at: Home, does: "knits, by ear"),
+        (from: 20.5, at: Home, does: "sleeps", asleep: true),
+    ],
+    wants: [
+        "great-grandchildren, or failing that a new canary",
+    ],
+    says: [
+        "You are thin. Take one. Take three.",
+        "In my day the wells were deeper.",
+        "I have buried two husbands and a canary. I miss the canary.",
+    ],
+)

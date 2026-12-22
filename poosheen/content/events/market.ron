@@ -1,0 +1,28 @@
+(
+    name: "Travelling market",
+    called: "the travelling market",
+    about: "Carts from far off, a week's gossip and cheeses that need a chair of their own.",
+    tags: ["trade", "merry", "day"],
+    at: Places((any: ["square"])),
+    when: [Week([2, 5])],
+    chance: 0.24,
+    starts: (7, 8),
+    lasts: (9, 11),
+    never_with: ["gale", "storm", "water-high"],
+    signs: [(before: 14, seen: "Cart tracks, and a smell of roast nuts from down the road.", says: ["The market comes tomorrow. Hide my purse from me."])],
+    mood: ("feast", 0.3),
+    changes: [
+        Shops(at: (any: ["shopping"]), how: Prices(0.8)),
+        Shops(at: (any: ["general-shop", "food-shop"]), how: With("ware")),
+        Folk(who: (never: ["sells", "guard", "bold"]), goes: To(["square"]), does: "looks at things nobody needs"),
+        Shows(what: "shop", many: 2.5, at: (any: ["square"])),
+    ],
+    says: [
+        "Three for two! Of what? Of these!",
+        "I bought a thing. I do not know what it is. It was cheap.",
+        "They have a cheese there that has a bodyguard.",
+        "I haggled so well that he cried. Then he sold me his handkerchief.",
+        "Do not buy the soup. It is dye.",
+    ],
+    after: ["They left at dawn. So did my savings."],
+)

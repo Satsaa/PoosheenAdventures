@@ -1,0 +1,27 @@
+(
+    name: "Toud",
+    about: "A toad with wise words, lying on their back like a gentleman at his club.",
+    tags: ["toud", "wise", "calm", "riddler"],
+    looks: Thing("toud"),
+    pronoun: They,
+    lives: (any: ["pond", "water", "quiet"], likes: [("wet", 3), ("bog", 2)]),
+    round: [
+        (from: 5, at: Home, does: "lies back and regards the dawn"),
+        (from: 11, at: Home, does: "lies back and regards nothing in particular"),
+        (from: 17, at: Home, does: "lies back, on the other half of the back"),
+        (from: 23, at: Home, does: "sleeps, which looks the same", asleep: true),
+    ],
+    wants: [
+        "nothing, thank you, I am lying on it",
+    ],
+    says: [
+        "A hill is only a hole that thinks well of itself.",
+        "I have been lying here since Tuesday. It is going splendidly.",
+        "One stands up, and then what? One is simply further from the ground.",
+        "Everybody hurries to the place where they will sit down.",
+        "I once had a hat. We parted as friends.",
+        "The sky is quite the best ceiling I have had.",
+        "My dear fellow, you are upside down.",
+        "People ask me for the way. I ask them for the reason. That usually takes them longer.",
+    ],
+)

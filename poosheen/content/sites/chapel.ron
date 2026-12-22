@@ -1,0 +1,5 @@
+(
+    name: "the chapel",
+    tags: ["in-town", "chapel-site", "workplace", "quiet"],
+    weight: 0.5,
+)

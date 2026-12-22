@@ -1,7 +1,7 @@
 (
     name: "Knoblin",
     about: "Small, green and loud. Brave in numbers.",
-    tags: ["enemy"],
+    tags: ["enemy", "knoblin"],
     fit: (weight: 1),
     ranks: [Enemy, Miniboss],
     plan: "squat",

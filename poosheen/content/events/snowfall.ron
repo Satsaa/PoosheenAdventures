@@ -1,0 +1,17 @@
+(
+    name: "Snowfall",
+    called: "the snow",
+    about: "Pale and still.",
+    tags: ["weather", "cold-weather"],
+    at: Regions((any: ["cold"])),
+    chance: 0.2,
+    starts: (0, 22),
+    lasts: (4, 16),
+    fades: 1,
+    rank: 1,
+    signs: [(before: 4, seen: "It smells of tin, and every sound is close.")],
+    mood: ("snowfall", 1),
+    changes: [Folk(who: (any: ["old"]), goes: Home, does: "feeds the stove")],
+    says: ["Shh. Listen. Nothing! Isn't it grand?", "I shoveled the path this morning. There was a path this morning."],
+    after: ["Somebody built a snow poosheen by the road. It is fatter than the real one. No offense."],
+)

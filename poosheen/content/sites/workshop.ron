@@ -1,0 +1,6 @@
+(
+    name: "the workshop",
+    tags: ["in-town", "workshop", "workplace", "building-yard"],
+    seen: ["workshop"],
+    weight: 0.8,
+)

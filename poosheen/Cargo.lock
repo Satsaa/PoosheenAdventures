@@ -1402,6 +1402,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "pa_tale"
+version = "0.1.0"
+dependencies = [
+ "libm",
+ "pa_content",
+ "pa_core",
+ "pa_graph",
+ "pa_land",
+ "pa_life",
+ "pa_pact",
+ "pa_world",
+]
+
+[[package]]
 name = "pa_tiles"
 version = "0.1.0"
 dependencies = [

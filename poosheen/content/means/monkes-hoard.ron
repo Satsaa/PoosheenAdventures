@@ -1,0 +1,11 @@
+(
+    about: "Monke has it. Monke found it early.",
+    gives: (any: ["curio", "keepsake", "charm"]),
+    weight: 1.6,
+    find: [Person("finder", (all: ["finder"])), Thing("price", (all: ["banana"]))],
+    steps: [
+        (act: Talk("finder"), says: ["This? Mine. Was yours? Was. Banana?"], log: "{finder} has {the it}, and will not say since when."),
+        (act: Get("price")),
+        (act: Give(what: "price", to: "finder", gets: "it"), says: ["Good trade. Monke cry inside. Inside is banana."]),
+    ],
+)

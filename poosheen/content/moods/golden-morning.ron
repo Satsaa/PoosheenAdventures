@@ -1,0 +1,9 @@
+(
+    name: "Golden morning",
+    about: "After rain the light comes in sideways and stays.",
+    over: Event,
+    keys: [
+        (at: 0, rim: 0xffe0a0, rim_power: 0.8, haze: 0.3),
+    ],
+    brings: [("spores", 1)],
+)

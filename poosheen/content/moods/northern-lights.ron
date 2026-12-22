@@ -1,0 +1,9 @@
+(
+    name: "Northern lights",
+    about: "Green and violet, and it moves when one looks away.",
+    over: Event,
+    keys: [
+        (at: 0, sun: 0x80ffc8, sun_power: 0.46, sky: 0x5058f0, sky_power: 0.44, rim: 0x70ffb8, rim_power: 1, soak: 0.4, own: 0.2),
+    ],
+    brings: [("polar-light", 1)],
+)

@@ -1,0 +1,9 @@
+(
+    about: "Monke has seen things, and seen them first.",
+    who: (all: ["finder"]),
+    weight: 4,
+    find: [Place("spot", (near: "me")), Thing("it", (lies: "spot"))],
+    says: [
+        "Monke see {it}. At {spot}. Too heavy for tree. You take. Banana after.",
+    ],
+)

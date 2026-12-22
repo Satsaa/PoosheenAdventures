@@ -1,0 +1,10 @@
+(
+    name: "the field",
+    tags: ["field", "farmland", "wild"],
+    seen: ["field"],
+    suits: (any: ["open", "settled", "hills"], never: ["dry", "cold"]),
+    weight: 1.6,
+    riddles: [
+        "It is combed every spring and gets a haircut every autumn.",
+    ],
+)

@@ -1,0 +1,8 @@
+(
+    about: "Soft, and a little grand.",
+    breeds: [("cat", 3)],
+    she: ["Minka", "Misu", "Pusa", "Seraphine", "Duchess", "Mirri", "Olive", "Pebbles", "Purrla", "Saffron", "Velvet", "Zuzu", "Tabitha", "Cleo", "Bastienne"],
+    he: ["Mogens", "Tomcat", "Felix", "Grimaldi", "Mortimer", "Pasha", "Ragnar", "Smokey", "Tybalt", "Wiske", "Boots", "Mickel", "Figaro", "Leopold", "Sardo"],
+    any: ["Mittens", "Biscuit", "Whisper", "Socks", "Crumb", "Ember", "Noodle"],
+    family: (["Velvet", "Whisker", "Milk", "Cream", "Soft", "Silent", "Moon", "Sun", "Mouse", "Fish", "Purr", "Window"], ["paw", "tail", "step", "ear", "lap", "whisker", "sill"]),
+)

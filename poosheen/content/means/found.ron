@@ -1,0 +1,7 @@
+(
+    about: "It lies or grows somewhere, for whoever looks in the right place.",
+    gives: (any: ["raw", "curio"]),
+    weight: 1,
+    find: [Place("spot", (any: ["wild"], never: ["dungeon-site"], likes: [("trees", 1.5), ("beachside", 1.5), ("cave", 1.3)]))],
+    steps: [(act: Take("it", "spot"), says: ["Under a stone. It always is.", "There. It was looking at you the whole time.", "Behind the third thing you looked behind."], log: "{the it} can be found at {spot}, {spot.way}.")],
+)

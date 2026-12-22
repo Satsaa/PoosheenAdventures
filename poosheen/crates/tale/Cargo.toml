@@ -1,0 +1,20 @@
+[package]
+name = "pa_tale"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+core_.workspace = true
+content.workspace = true
+graph.workspace = true
+life.workspace = true
+pact.workspace = true
+libm.workspace = true
+
+[dev-dependencies]
+world.workspace = true
+land.workspace = true
+
+[lints]
+workspace = true

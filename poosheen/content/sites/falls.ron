@@ -1,0 +1,10 @@
+(
+    name: "the falls",
+    tags: ["fishing", "falls", "water", "wild"],
+    seen: ["fall"],
+    suits: (any: ["high", "hills", "wet", "forest"]),
+    weight: 0.7,
+    riddles: [
+        "It has been falling since before I lay down, and has not hurt itself once.",
+    ],
+)

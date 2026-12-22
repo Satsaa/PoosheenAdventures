@@ -1,0 +1,23 @@
+(
+    name: "gardener",
+    tags: ["grown", "gardener", "works", "calm"],
+    age: Grown,
+    weight: 0.9,
+    wears: [("gardener", [She, He, They])],
+    round: [
+        (from: 7, at: Near(["garden", "quiet"]), does: "praises a cabbage"),
+        (from: 12, at: Home, does: "eats a cabbage, privately"),
+        (from: 14, at: Near(["garden", "outdoors"]), does: "has words with a slug"),
+        (from: 19, at: Home, does: "reads about slugs"),
+        (from: 22, at: Home, does: "sleeps", asleep: true),
+    ],
+    sells: ["sweet"],
+    wants: [
+        "a blue rose, or failing that a quiet slug",
+    ],
+    says: [
+        "Mind the seedlings.",
+        "They grow better when one is kind to them. Not you, the beans.",
+        "The slug and I have an agreement. He has not read it.",
+    ],
+)

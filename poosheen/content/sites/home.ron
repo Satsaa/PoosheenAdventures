@@ -1,0 +1,5 @@
+(
+    name: "the house",
+    tags: ["in-town", "home"],
+    seen: ["house"],
+)

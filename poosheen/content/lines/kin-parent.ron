@@ -1,0 +1,10 @@
+(
+    about: "Parents, seen from below.",
+    who: (any: ["young"]),
+    weight: 1.3,
+    find: [Person("other", (kin: Some((Parent, "me"))))],
+    says: [
+        "{other} says I may not go near the water. {other} did not say anything about IN.",
+        "When {other} was small there were no shoes, and it was always winter. I have asked how old {other.they} {other.are}. It is a secret.",
+    ],
+)

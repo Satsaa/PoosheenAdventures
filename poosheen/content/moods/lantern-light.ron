@@ -1,0 +1,9 @@
+(
+    name: "Night of lanterns",
+    about: "Warm from below, blue from above.",
+    over: Event,
+    keys: [
+        (at: 0, rim: 0xffb868, rim_power: 0.8, lamps: 1.35, haze: 0.8),
+    ],
+    brings: [("sky-lanterns", 1)],
+)

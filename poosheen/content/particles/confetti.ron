@@ -1,0 +1,2 @@
+(name: "Confetti", from: Air, many: 0.16, life: 5, starts: (2.5, 4), moves: (0.2, 0, -0.7), varies: 0.7, strays: (0.4, 0.7), shape: Flake,
+ colors: [0xff5a78, 0xffd848, 0x58d8b0, 0x6aa0ff], glows: 0.2, place: Sky, brought: true)

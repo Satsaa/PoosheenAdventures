@@ -1,0 +1,11 @@
+(
+    about: "Somebody with the hands for it can make it, given the stuff.",
+    gives: (any: ["builder", "toy", "tune"]),
+    weight: 1.3,
+    find: [Person("maker", (any: ["crafts"])), Thing("stuff", (any: ["raw"]))],
+    steps: [
+        (act: Talk("maker"), says: ["{a it}? An hour's work. But I have no {stuff}, and I am not going out in these shoes."], log: "{maker} can make {a it}, given {a stuff}."),
+        (act: Get("stuff")),
+        (act: Give(what: "stuff", to: "maker", gets: "it"), says: ["Stand back. ...There. It is even better than I said, and I say a lot."]),
+    ],
+)

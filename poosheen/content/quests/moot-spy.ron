@@ -1,0 +1,17 @@
+(
+    name: "What the drums say",
+    about: "The Knoblins are all in one place. Listen to them unseen, and warn the right person in time.",
+    weight: 1.5,
+    find: [
+        Person("guard", (any: ["guard", "bold", "strong"], never: ["odd-knoblin", "monke", "young"])),
+        Event("moot", (all: ["knoblins"])),
+        Place("camp", (any: ["camp-site"], near: "guard", under: "moot")),
+        Person("target", (any: ["farmer", "shopkeeper", "innkeeper", "baker", "miner", "fisher"], stranger: "guard")),
+    ],
+    asks: ["When they drum, they plan. The last time they planned, I lost a door handle and my good name. Someone ought to lie in the bushes at {camp} during {moot}, and listen. Someone short. I look at nobody."],
+    steps: [
+        (act: Go("camp"), during: "moot", says: ["'...and THEN we take the {target.trade}'s hat!' Cheers. 'The BIG hat!' Wild cheers. So that is the plan. It is all of the plan."], log: "Listen at {camp}, {camp.way}, during {moot}."),
+        (act: Talk("target"), within: Some(30), says: ["My HAT? I have had it since... Let them come. No. Wait. Take it, and hide it. No! I shall sit on it."], log: "Warn {target}, the {target.trade} in {target.town}, before the next night is over."),
+    ],
+    ends: [(says: ["They came. They found {target} asleep on a hat, sword in hand. They apologized. They closed the door behind them, on their way out. By the HANDLE. It is my handle. I have it back."], pays: 1.2, later: ["The Knoblins came for a hat, and went without. {guard} is telling it to everyone. In {guard.their} version there is a dragon."])],
+)
