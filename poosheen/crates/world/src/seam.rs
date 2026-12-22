@@ -745,16 +745,22 @@ pub fn ways(plan: &Plan, world: &World) -> Vec<Way> {
             let (w, h) = (i32::from(t.span.0), i32::from(t.span.1));
             let ends = if t.facing.diagonal() {
                 crate::slant::ends(t)
-            } else if matches!(t.facing, Dir8::E | Dir8::W) {
-                [
-                    Point::new(t.at.x - 1, t.at.y),
-                    Point::new(t.at.x + w, t.at.y),
-                ]
             } else {
-                [
-                    Point::new(t.at.x, t.at.y - 1),
-                    Point::new(t.at.x, t.at.y + h),
-                ]
+                // Where the shore leans, only some of its rows end on whole ground.
+                let across = matches!(t.facing, Dir8::E | Dir8::W);
+                let row = |n: i32| {
+                    if across {
+                        let y = t.at.y + n;
+                        [Point::new(t.at.x - 1, y), Point::new(t.at.x + w, y)]
+                    } else {
+                        let x = t.at.x + n;
+                        [Point::new(x, t.at.y - 1), Point::new(x, t.at.y + h)]
+                    }
+                };
+                (0..if across { h } else { w })
+                    .map(row)
+                    .find(|e| e.iter().all(|p| zone((k, *p)).is_some()))
+                    .unwrap_or(row(0))
             };
             spans.push((k, i as u32, ends, t.at));
         }

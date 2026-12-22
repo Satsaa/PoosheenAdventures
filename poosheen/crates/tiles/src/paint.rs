@@ -777,7 +777,9 @@ pub fn reach(layer: &Layer, px: f32) -> [f32; 3] {
     match layer.pattern {
         Pattern::Tufts { size, lean } => {
             let tall = (size * px * 1.2).round().max(2.0);
-            [3.0 + tall * (0.35 + lean.abs()), tall + 1.0, 1.0]
+            // The middle blade goes as far as it leans and a gust bends it, those beside it lean out as well.
+            let bent = tall * (lean.abs() + 0.36).max(0.78 * (lean.abs() + 0.3) + 0.36);
+            [3.0 + bent, tall + 1.0, 1.0]
         }
         Pattern::Flowers { size } => {
             let r = (size * px).ceil();

@@ -780,8 +780,12 @@ impl<'c> Plan<'c> {
                 let size = (self.size(z) as f64 / 600.0).min(1.5) + 0.2;
                 let empty = 1.0 / (1.0 + self.delves_in(z) as f64);
                 // All far from the start, islands would take most of it.
-                let sky = role != "end" && self.fields[self.zones[z as usize].field].sky;
-                (z, fresh * far * size * empty * if sky { 0.25 } else { 1.0 })
+                let sky = match role {
+                    _ if !self.fields[self.zones[z as usize].field].sky => 1.0,
+                    "end" => 0.5,
+                    _ => 0.25,
+                };
+                (z, fresh * far * size * empty * sky)
             })
             .collect();
         // Where the last of all fits nowhere as it should be, it makes do with what others have.
