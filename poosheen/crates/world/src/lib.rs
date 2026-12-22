@@ -389,7 +389,11 @@ fn begin(plan: &mut Plan) {
         .iter()
         .enumerate()
         .map(|(i, z)| {
-            if plan.fields[z.field].sky || z.tiles.len() < 60 {
+            // Up in the sky nobody is born: one is to look for it.
+            if z.field != 0 {
+                return 0.0;
+            }
+            if z.tiles.len() < 60 {
                 return 0.001;
             }
             let has = |w: &str| plan.said[i].iter().any(|x| x == w);
@@ -442,10 +446,7 @@ fn treats(content: &Content, words: &[String]) -> Vec<(Ref<Thing>, f64)> {
     let all = content.things.iter().filter(|(_, _, t)| treat(t));
     // What is found again and again is worth less.
     all.map(|(r, _, t)| {
-        let lives = t
-            .lives
-            .iter()
-            .filter(|l| words.iter().any(|w| *w == l.at.0));
+        let lives = t.lives.iter().filter(|l| words.contains(&l.at.0));
         let home = if t.lives.is_empty() {
             1.0
         } else {
