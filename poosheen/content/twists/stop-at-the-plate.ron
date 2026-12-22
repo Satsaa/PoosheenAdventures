@@ -1,0 +1,9 @@
+(
+    name: "Something to stop at",
+    about: "Where it should lie nothing holds it, but near by.",
+    weight: 2,
+    find: [("s", [Plate, Catch]), ("w", [Ice])],
+    then: [
+        Stops("s", 2),
+    ],
+)

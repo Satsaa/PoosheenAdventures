@@ -1,0 +1,16 @@
+(
+    name: "The weight is behind it",
+    about: "The weight lies in the one room and is needed in the other.",
+    weight: 3,
+    level: (0.25, 1.0),
+    then: [
+        Gate(zone: "goal", name: "door", what: [Door]),
+        Pocket(name: "a", by: [Wall, Low, Chasm, Water]),
+        Pocket(name: "b", by: [Wall, Low, Chasm, Water]),
+        Put(name: "s", what: [Switch], zone: "main"),
+        Gate(zone: "a", name: "ga", what: [Bar], hears: Some(("s", true))),
+        Gate(zone: "b", name: "gb", what: [Bar], hears: Some(("s", false))),
+        Put(name: "w", what: [Load, Block, Ice], zone: "a"),
+        Put(name: "p", what: [Plate], zone: "b", tells: Some("door")),
+    ],
+)

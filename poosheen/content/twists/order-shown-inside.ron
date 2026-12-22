@@ -1,0 +1,12 @@
+(
+    name: "Shown elsewhere",
+    about: "The order can only be read behind another gate.",
+    weight: 2,
+    find: [("t", [Teller])],
+    then: [
+        Pocket(name: "z", by: [Wall, Low, Chasm]),
+        Gate(zone: "z", name: "g", what: [Bar]),
+        Put(name: "k", what: [Plate, Switch, Button], zone: "main", tells: Some("g")),
+        Move("t", "z"),
+    ],
+)

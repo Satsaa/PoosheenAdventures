@@ -285,6 +285,7 @@ kinds! {
     biomes: Biome,
     things: Thing,
     rules: Rule,
+    twists: Twist,
 }
 
 impl Content {

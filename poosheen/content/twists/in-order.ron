@@ -1,0 +1,10 @@
+(
+    name: "In order",
+    about: "The order is shown, but not here.",
+    weight: 0.8,
+    level: (0, 0.25),
+    then: [
+        Gate(zone: "goal", name: "door", what: [Door]),
+        Put(name: "s", what: [Chime], zone: "main", tells: Some("door")),
+    ],
+)

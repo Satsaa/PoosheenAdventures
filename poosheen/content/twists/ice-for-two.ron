@@ -1,0 +1,18 @@
+(
+    name: "Ice for two",
+    about: "One block of ice and two places to stop it at.",
+    weight: 2.5,
+    level: (0.4, 1.0),
+    then: [
+        Gate(zone: "goal", name: "door", what: [Door]),
+        Pocket(name: "a", by: [Wall, Low]),
+        Gate(zone: "a", name: "ga", what: [Bar]),
+        Put(name: "p", what: [Plate], zone: "main", tells: Some("ga")),
+        Put(name: "s", what: [Plate], zone: "main", tells: Some("door")),
+        Put(name: "k", what: [Button], zone: "a", tells: Some("door")),
+        Put(name: "w", what: [Ice], zone: "main"),
+        Stops("p", 1),
+        Stops("s", 1),
+        Stops("w", 2),
+    ],
+)

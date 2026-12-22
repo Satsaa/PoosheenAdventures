@@ -1,0 +1,13 @@
+(
+    name: "Once each way",
+    about: "The floor holds for one crossing, and there are two of them.",
+    weight: 1.5,
+    level: (0.0, 0.35),
+    then: [
+        Gate(zone: "goal", name: "door", what: [Door]),
+        Pocket(name: "a", by: [Chasm]),
+        Gate(zone: "a", name: "ga", what: [Crumbler]),
+        Gate(zone: "a", name: "gb", what: [Crumbler]),
+        Put(name: "k", what: [Switch, Button], zone: "a", tells: Some("door")),
+    ],
+)

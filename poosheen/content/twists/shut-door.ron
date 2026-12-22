@@ -1,0 +1,10 @@
+(
+    name: "Shut door",
+    about: "What opens it stands about.",
+    weight: 2,
+    level: (0, 0.2),
+    then: [
+        Gate(zone: "goal", name: "door", what: [Door]),
+        Put(name: "s", what: [Button, Switch, Target], zone: "main", tells: Some("door")),
+    ],
+)

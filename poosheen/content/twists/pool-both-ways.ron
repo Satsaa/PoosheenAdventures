@@ -1,0 +1,11 @@
+(
+    name: "Too full, too empty",
+    about: "The water has to be low for one thing and high for another.",
+    weight: 2,
+    find: [("s", [Source]), ("b", [Bar])],
+    then: [
+        Pocket(name: "z", by: [Water]),
+        Gate(zone: "z", name: "g", what: [Drain], hears: Some(("s", false))),
+        Put(name: "k", what: [Button, Plate], zone: "z", tells: Some("b")),
+    ],
+)

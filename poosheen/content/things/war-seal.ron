@@ -2,5 +2,5 @@
     name: "War seal",
     about: "Its guardians rise when you come near. It breaks when they are gone.",
     tags: ["foes"],
-    mechanism: (on: [Cleared], does: [Signal], likely: 0.5),
+    mechanism: (on: [Cleared], does: [Signal], likely: 0.25),
 )

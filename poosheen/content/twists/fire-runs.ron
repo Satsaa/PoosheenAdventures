@@ -1,0 +1,12 @@
+(
+    name: "Fire runs along",
+    about: "Nobody gets to it, but fire does.",
+    weight: 1.5,
+    find: [("s", [Button])],
+    then: [
+        Pocket(name: "z", by: [Low]),
+        Gate(zone: "z", name: "g", what: [Fuse]),
+        Move("s", "z"),
+        Beside("s", "g"),
+    ],
+)

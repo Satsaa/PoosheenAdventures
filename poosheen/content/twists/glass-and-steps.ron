@@ -1,0 +1,13 @@
+(
+    name: "While it is remembered",
+    about: "The glass shows the steps for a moment, and the hands are full.",
+    weight: 2,
+    level: (0.1, 1.0),
+    then: [
+        Gate(zone: "goal", name: "door", what: [Door]),
+        Pocket(name: "a", by: [Chasm]),
+        Gate(zone: "a", name: "ga", what: [Veil]),
+        Put(name: "w", what: [Load, Ice, Block], zone: "a"),
+        Put(name: "s", what: [Plate], zone: "main", tells: Some("door")),
+    ],
+)

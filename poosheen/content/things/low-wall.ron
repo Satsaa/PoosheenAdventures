@@ -3,4 +3,5 @@
     tags: ["fence"],
     models: [("low-wall", 1)],
     solid: true,
+    low: true,
 )

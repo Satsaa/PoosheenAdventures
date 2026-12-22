@@ -1,0 +1,13 @@
+(
+    name: "Sliding",
+    about: "What does not stop by itself has to be stopped.",
+    weight: 3,
+    level: (0, 1.0),
+    then: [
+        Gate(zone: "goal", name: "door", what: [Door]),
+        Put(name: "s", what: [Plate, Catch], zone: "main", tells: Some("door")),
+        Put(name: "w", what: [Ice], zone: "main"),
+        Stops("s", 2),
+        Stops("w", 3),
+    ],
+)

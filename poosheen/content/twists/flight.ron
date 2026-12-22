@@ -1,0 +1,10 @@
+(
+    name: "Flight",
+    about: "A flower throws one over.",
+    weight: 1.5,
+    level: (0, 0.2),
+    then: [
+        Pocket(name: "far", by: [Chasm, Water, Ledge], goal: true),
+        Gate(zone: "far", name: "door", what: [Flower]),
+    ],
+)

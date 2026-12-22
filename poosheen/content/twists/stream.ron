@@ -1,0 +1,12 @@
+(
+    name: "Stream",
+    about: "The water runs the wrong way.",
+    needs: [Swims],
+    weight: 0.8,
+    level: (0, 0.3),
+    then: [
+        Pocket(name: "far", by: [Water], goal: true),
+        Gate(zone: "far", name: "door", what: [Current]),
+        Put(name: "s", what: [Button, Switch, Plate], zone: "main", tells: Some("door")),
+    ],
+)

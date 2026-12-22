@@ -1,0 +1,16 @@
+(
+    name: "One weight for two",
+    about: "It holds one way open, and is wanted at the other.",
+    weight: 3,
+    level: (0.2, 1.0),
+    then: [
+        Gate(zone: "goal", name: "door", what: [Door]),
+        Pocket(name: "a", by: [Wall, Low, Chasm, Water]),
+        Gate(zone: "a", name: "ga", what: [Bar]),
+        Put(name: "p", what: [Plate], zone: "main", tells: Some("ga")),
+        Put(name: "s", what: [Plate], zone: "main", tells: Some("door")),
+        Put(name: "k", what: [Button], zone: "a", tells: Some("door")),
+        Put(name: "w", what: [Load, Block, Ice], zone: "main"),
+        Stops("p", 1),
+    ],
+)

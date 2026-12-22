@@ -1,0 +1,11 @@
+(
+    name: "Behind its own door",
+    about: "The weight lies where only its own work leads.",
+    weight: 3,
+    find: [("s", [Plate]), ("w", [Load, Block, Ice])],
+    then: [
+        Pocket(name: "z", by: [Wall, Low, Chasm, Ledge]),
+        Gate(zone: "z", name: "g", what: [Bar], hears: Some(("s", true))),
+        Move("w", "z"),
+    ],
+)

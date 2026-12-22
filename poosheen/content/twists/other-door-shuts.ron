@@ -1,0 +1,11 @@
+(
+    name: "One opens, one shuts",
+    about: "What opens the way on shuts a room with something needed in it.",
+    weight: 4,
+    find: [("s", [Source]), ("b", [Bar])],
+    then: [
+        Pocket(name: "z", by: [Wall, Low, Chasm, Water]),
+        Gate(zone: "z", name: "g", what: [Bar], hears: Some(("s", false))),
+        Put(name: "k", what: [Button], zone: "z", tells: Some("b")),
+    ],
+)

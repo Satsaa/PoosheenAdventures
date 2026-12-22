@@ -1,0 +1,11 @@
+(
+    name: "Cold comes with it",
+    about: "What helps here lets the cold in there.",
+    weight: 1.2,
+    find: [("s", [Source]), ("b", [Bar])],
+    then: [
+        Pocket(name: "z", by: [Wall, Low]),
+        Gate(zone: "z", name: "g", what: [Hazard], hears: Some(("s", false))),
+        Put(name: "k", what: [Button, Switch, Plate], zone: "z", tells: Some("b")),
+    ],
+)

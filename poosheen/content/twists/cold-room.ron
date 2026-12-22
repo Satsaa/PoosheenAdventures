@@ -1,0 +1,16 @@
+(
+    name: "Where the cold goes",
+    about: "One of the two is always too cold.",
+    weight: 1.2,
+    level: (0.1, 0.9),
+    then: [
+        Gate(zone: "goal", name: "door", what: [Door]),
+        Pocket(name: "a", by: [Wall, Low]),
+        Pocket(name: "b", by: [Wall, Low]),
+        Put(name: "s", what: [Switch], zone: "main"),
+        Gate(zone: "a", name: "ga", what: [Hazard], hears: Some(("s", true))),
+        Gate(zone: "b", name: "gb", what: [Hazard, Door], hears: Some(("s", false))),
+        Put(name: "k", what: [Button], zone: "a", tells: Some("door")),
+        Put(name: "l", what: [Button], zone: "b", tells: Some("door")),
+    ],
+)

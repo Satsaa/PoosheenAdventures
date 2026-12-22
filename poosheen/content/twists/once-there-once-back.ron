@@ -1,0 +1,12 @@
+(
+    name: "Once there, once back",
+    about: "The floor holds for one way each.",
+    weight: 2,
+    find: [("s", [Source])],
+    then: [
+        Pocket(name: "z", by: [Chasm]),
+        Gate(zone: "z", name: "g", what: [Crumbler]),
+        Gate(zone: "z", name: "h", what: [Crumbler]),
+        Move("s", "z"),
+    ],
+)

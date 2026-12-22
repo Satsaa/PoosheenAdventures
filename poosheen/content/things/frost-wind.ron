@@ -1,0 +1,7 @@
+(
+    name: "Frost wind",
+    about: "Blows out of the wall. Only who is dressed for it walks through.",
+    tags: ["ice"],
+    gate: (needs: Can("warmth")),
+    mechanism: (does: [Opens]),
+)

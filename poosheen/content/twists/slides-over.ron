@@ -1,0 +1,11 @@
+(
+    name: "Under the fence",
+    about: "Ice is stopped by what one cannot get to oneself.",
+    weight: 1,
+    find: [("s", [Plate]), ("w", [Ice])],
+    then: [
+        Pocket(name: "z", by: [Low]),
+        Gate(zone: "z", name: "g", what: [Bar], hears: Some(("s", false))),
+        Move("s", "z"),
+    ],
+)

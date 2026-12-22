@@ -1,0 +1,9 @@
+(
+    name: "One stops the other",
+    about: "Two that slide, and each is a wall to the other.",
+    weight: 2,
+    find: [("w", [Ice])],
+    then: [
+        Put(name: "v", what: [Ice], zone: "main"),
+    ],
+)

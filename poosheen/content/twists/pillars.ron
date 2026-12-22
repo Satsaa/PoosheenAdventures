@@ -1,0 +1,9 @@
+(
+    name: "Pillars",
+    about: "What moves is stopped, or kept from where it should go.",
+    weight: 3,
+    find: [("w", [Ice, Block])],
+    then: [
+        Stops("w", 3),
+    ],
+)

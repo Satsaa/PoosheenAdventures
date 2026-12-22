@@ -1,0 +1,13 @@
+(
+    name: "It flies with you",
+    about: "The weight has to come along.",
+    weight: 1.5,
+    level: (0.0, 0.6),
+    then: [
+        Gate(zone: "goal", name: "door", what: [Door]),
+        Pocket(name: "a", by: [Chasm, Ledge, Water]),
+        Gate(zone: "a", name: "ga", what: [Flower]),
+        Put(name: "p", what: [Plate], zone: "a", tells: Some("door")),
+        Put(name: "w", what: [Load], zone: "main"),
+    ],
+)

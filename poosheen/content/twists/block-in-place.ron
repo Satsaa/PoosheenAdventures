@@ -1,0 +1,13 @@
+(
+    name: "Block in place",
+    about: "It has to be pushed there, and things are in the way.",
+    weight: 1.5,
+    level: (0, 0.45),
+    then: [
+        Gate(zone: "goal", name: "door", what: [Door]),
+        Put(name: "s", what: [Plate], zone: "main", tells: Some("door")),
+        Put(name: "w", what: [Block], zone: "main"),
+        Stops("s", 2),
+        Stops("w", 3),
+    ],
+)

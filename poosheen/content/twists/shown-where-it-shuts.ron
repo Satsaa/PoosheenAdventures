@@ -1,0 +1,10 @@
+(
+    name: "Shown while it is open",
+    about: "The first bell shuts the room where the order is shown.",
+    find: [("t", [Teller]), ("s", [Source])],
+    then: [
+        Pocket(name: "z", by: [Wall, Low]),
+        Gate(zone: "z", name: "g", what: [Bar], hears: Some(("s", false))),
+        Move("t", "z"),
+    ],
+)

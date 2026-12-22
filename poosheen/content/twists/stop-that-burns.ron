@@ -1,0 +1,13 @@
+(
+    name: "Not yet",
+    about: "What stands in the way is what stops it. Whoever clears it too soon has to start over.",
+    weight: 2,
+    level: (0.1, 0.8),
+    then: [
+        Gate(zone: "goal", name: "door", what: [Door]),
+        Put(name: "s", what: [Plate, Catch], zone: "main", tells: Some("door")),
+        Put(name: "w", what: [Ice], zone: "main"),
+        Put(name: "r", what: [Rock, Fuse], zone: "main"),
+        Beside("r", "s"),
+    ],
+)

@@ -1,0 +1,15 @@
+(
+    name: "The stream turns",
+    about: "It carries one in, and only turned about does it carry one out.",
+    tags: ["water"],
+    weight: 2,
+    level: (0.1, 1.0),
+    needs: [Swims],
+    then: [
+        Gate(zone: "goal", name: "door", what: [Door]),
+        Pocket(name: "a", by: [Water]),
+        Put(name: "s", what: [Switch], zone: "main"),
+        Gate(zone: "a", name: "ga", what: [Current], hears: Some(("s", false))),
+        Put(name: "k", what: [Button], zone: "a", tells: Some("door")),
+    ],
+)

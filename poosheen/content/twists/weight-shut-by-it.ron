@@ -1,0 +1,11 @@
+(
+    name: "Shut by what it opens",
+    about: "Once the weight is taken in, there is no way back the same way.",
+    weight: 2,
+    find: [("s", [Source]), ("w", [Load, Block])],
+    then: [
+        Pocket(name: "z", by: [Wall, Low, Chasm, Ledge]),
+        Gate(zone: "z", name: "g", what: [Bar], hears: Some(("s", false))),
+        Move("w", "z"),
+    ],
+)

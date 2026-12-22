@@ -1,0 +1,9 @@
+(
+    name: "A stop that can be lost",
+    about: "What stops it is easily cleared away, and then nothing does.",
+    weight: 1.5,
+    find: [("w", [Ice])],
+    then: [
+        Put(name: "r", what: [Rock, Fuse], zone: "main"),
+    ],
+)

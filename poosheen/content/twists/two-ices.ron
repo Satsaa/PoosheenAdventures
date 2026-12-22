@@ -1,0 +1,13 @@
+(
+    name: "Two that slide",
+    about: "The one has to lie where the other must stop.",
+    weight: 1.5,
+    level: (0.25, 1.0),
+    then: [
+        Gate(zone: "goal", name: "door", what: [Door]),
+        Put(name: "s", what: [Plate, Catch], zone: "main", tells: Some("door")),
+        Put(name: "v", what: [Ice], zone: "main"),
+        Put(name: "w", what: [Ice], zone: "main"),
+        Stops("v", 2),
+    ],
+)

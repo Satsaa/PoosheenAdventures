@@ -1,0 +1,13 @@
+(
+    name: "Light here or there",
+    about: "One turn of a mirror wakes one thing and lets the other sleep.",
+    weight: 4,
+    find: [("e", [Eye]), ("b", [Bar])],
+    then: [
+        Pocket(name: "z", by: [Wall, Low, Chasm]),
+        Gate(zone: "z", name: "g", what: [Bar]),
+        Branch(name: "f", what: [Eye]),
+        Wire("g", "f", true),
+        Put(name: "k", what: [Button, Switch], zone: "z", tells: Some("b")),
+    ],
+)
