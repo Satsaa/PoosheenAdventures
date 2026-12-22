@@ -311,7 +311,12 @@ impl<'c> Draft<'c> {
             for h in 1..=rh {
                 let area = w * h;
                 let full = w == rw || h == rh;
-                if area < 3 || area > 24 && !full || w > 7 && !full || h > 5 && !full {
+                if edge == Edge::Wall && h < 2
+                    || area < 3
+                    || area > 24 && !full
+                    || w > 7 && !full
+                    || h > 5 && !full
+                {
                     continue;
                 }
                 let size = (-(f64::from(area) - 8.0).abs() / 7.0).exp();
@@ -656,6 +661,12 @@ impl<'c> Draft<'c> {
         let g = &self.room.goal;
         if g.x == p.x || g.y == p.y {
             w *= 1.3;
+        }
+        // Right behind something tall nobody sees it.
+        let hides =
+            |q: &Part| q.group == PLAIN && q.at == p.step(Dir8::S) && !self.thing(q.thing).low;
+        if self.parts.iter().any(hides) {
+            w *= 0.05;
         }
         let near = |q: &Part| (q.at.x - p.x).abs().max((q.at.y - p.y).abs()) <= 1;
         if self.parts.iter().any(|q| q.group != PLAIN && near(q)) {

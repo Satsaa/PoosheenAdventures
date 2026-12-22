@@ -70,6 +70,17 @@ pub struct Act {
     pub uses: u64,
 }
 
+/// What can be seen of a state, for each part.
+#[derive(Clone, Debug)]
+pub struct Look {
+    /// Whether it is set: a door open, steps there, a button down, crumbling floor gone.
+    pub set: Vec<bool>,
+    /// Where it is, if it still is.
+    pub at: Vec<Option<Point>>,
+    /// Tiles a beam crosses.
+    pub lit: Vec<Point>,
+}
+
 impl Act {
     pub fn tell(&self, content: &Content, parts: &[Part]) -> String {
         let name = |i: Option<u8>| {
@@ -626,6 +637,23 @@ impl Machine {
         let mut m = self.clone();
         m.naive = true;
         m
+    }
+
+    /// How the room looks in a state.
+    pub fn look(&self, s: &State) -> Look {
+        Look {
+            set: self.devices.iter().map(|d| self.set(s, d)).collect(),
+            at: self
+                .devices
+                .iter()
+                .map(|d| {
+                    Some(self.where_is(s, d))
+                        .filter(|at| *at != GONE)
+                        .map(point)
+                })
+                .collect(),
+            lit: self.lit(s).iter().map(point).collect(),
+        }
     }
 
     /// The parts that bar ways, and whether each does so now.

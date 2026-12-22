@@ -2,7 +2,7 @@
     name: "One light for two",
     about: "Turned to the one, it leaves the other in the dark.",
     tags: ["light"],
-    weight: 3,
+    weight: 5,
     level: (0.25, 1.0),
     then: [
         Gate(zone: "goal", name: "door", what: [Door]),

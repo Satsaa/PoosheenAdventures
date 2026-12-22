@@ -2,7 +2,7 @@
     name: "Not yet",
     about: "What stands in the way is what stops it. Whoever clears it too soon has to start over.",
     tags: ["ice"],
-    weight: 2,
+    weight: 3,
     level: (0.1, 0.8),
     then: [
         Gate(zone: "goal", name: "door", what: [Door]),

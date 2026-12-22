@@ -2,7 +2,7 @@
     name: "Light",
     about: "Something wakes when light falls on it.",
     tags: ["light"],
-    weight: 2,
+    weight: 2.5,
     level: (0, 0.6),
     then: [
         Gate(zone: "goal", name: "door", what: [Door]),

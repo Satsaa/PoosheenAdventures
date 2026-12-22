@@ -1,7 +1,7 @@
 (
     name: "Where the cold goes",
     about: "One of the two is always too cold.",
-    weight: 1.2,
+    weight: 2,
     level: (0.1, 0.9),
     then: [
         Gate(zone: "goal", name: "door", what: [Door]),

@@ -25,7 +25,8 @@ pub struct Ask {
     pub maybe: Vec<Ref<Ability>>,
     /// 0 for a first room, 1 for the hardest.
     pub difficulty: f32,
-    /// Tags of things and twists, and how much more or less of them.
+    /// Tags of things and twists, or names of twists, and how much more or less of them. Whoever makes many
+    /// puzzles for one place gives the names in [`Puzzle::twists`] of those before less.
     pub theme: Vec<(String, f32)>,
 }
 
@@ -33,7 +34,9 @@ pub struct Ask {
 /// taken.
 const BEGUN: usize = 7;
 const LOOKS: usize = 36;
-const MOST: usize = 110;
+const MOST: usize = 150;
+/// Share of the most a room can be worth from which on it is simply good.
+const GOOD: f64 = 0.6;
 /// States looked at for one room. One with more is not used, for nothing is known about it.
 const STATES: usize = 400;
 
@@ -198,6 +201,12 @@ impl<'c> Kit<'c> {
             Effect::Slides(b) | Effect::Glides(b) => *b <= body,
             _ => true,
         })
+    }
+
+    /// Themes may name a twist as well.
+    fn named(ask: &Ask, name: &str) -> f64 {
+        let of = ask.theme.iter().filter(|(t, _)| t == name);
+        f64::from(of.map(|(_, f)| f).product::<f32>())
     }
 
     fn theme(ask: &Ask, tags: &[content::Tag]) -> f64 {
@@ -627,7 +636,8 @@ impl<'c> Kit<'c> {
         for i in 0..MOST {
             let top = pool.iter().map(|g| g.worth).fold(f64::MIN, f64::max);
             // As good as it gets, or good enough for the time it took.
-            if top >= full - 0.8 || i >= LOOKS && top >= 0.45 * full {
+            let good = pool.iter().filter(|g| g.worth >= GOOD * full).count();
+            if good > 3 || i >= LOOKS && top >= 0.45 * full {
                 break;
             }
             // While nothing good is there, rather something else than more of the same.
@@ -673,11 +683,18 @@ impl<'c> Kit<'c> {
                 g.worth -= 3.0;
             }
         }
-        // One of the best, or the same few thoughts would win everywhere.
-        let top = pool.iter().map(|g| g.worth).fold(f64::MIN, f64::max);
+        // One of the best, or the same few thoughts would win everywhere. Beyond good, all are as good.
+        let good = |g: &Grown| g.worth.min(GOOD * full);
+        let top = pool.iter().map(good).fold(f64::MIN, f64::max);
         let near = |g: &Grown| {
-            if g.worth > top - 1.5 {
-                ((g.worth - top) / 0.8).exp()
+            let liked = g
+                .twists
+                .iter()
+                .map(|n| Self::named(ask, n))
+                .product::<f64>();
+            let alike = pool.iter().filter(|o| o.twists[0] == g.twists[0]).count();
+            if good(g) > top - 1.5 {
+                ((good(g) - top) / 0.8).exp() * liked / alike as f64
             } else {
                 0.0
             }
@@ -765,7 +782,8 @@ impl<'c> Kit<'c> {
             return 0.0;
         }
         let meant = t.level.0 <= ask.difficulty && ask.difficulty <= t.level.1;
-        f64::from(t.weight) * Self::theme(ask, &t.tags) * if meant { 1.0 } else { 0.01 }
+        let liked = Self::theme(ask, &t.tags) * Self::named(ask, &t.name);
+        f64::from(t.weight) * liked * if meant { 1.0 } else { 0.01 }
     }
 }
 
@@ -796,7 +814,14 @@ fn worth(p: &Proof, things: f32, pillars: f32, difficulty: f32) -> f64 {
     let steps = 2.0 + 7.0 * difficulty;
     let off = p.steps as f32 - steps;
     let luck = (p.luck - (0.4 - difficulty).max(0.06)).max(0.0);
+    // A plan that just works is an errand, which is well enough for a first room.
+    let errand = if p.fooled < 0.3 {
+        4.0 * difficulty
+    } else {
+        0.0
+    };
     let w = 2.0 * ideas.min(wanted)
+        - errand
         - 0.45 * off.max(0.0)
         - 0.4 * (things - 2.0).max(0.0)
         - 25.0 * luck

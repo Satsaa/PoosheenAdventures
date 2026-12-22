@@ -1,7 +1,7 @@
 (
     name: "There and back",
     about: "What opens one room shuts the other, and something is needed from both.",
-    weight: 3,
+    weight: 4,
     level: (0.15, 0.8),
     then: [
         Gate(zone: "goal", name: "door", what: [Door]),

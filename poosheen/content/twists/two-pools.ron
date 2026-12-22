@@ -2,7 +2,7 @@
     name: "Two pools",
     about: "There is water for one of them only.",
     tags: ["water"],
-    weight: 2,
+    weight: 1.2,
     level: (0.1, 0.9),
     then: [
         Gate(zone: "goal", name: "door", what: [Door]),

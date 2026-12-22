@@ -1,7 +1,7 @@
 (
     name: "The weight is behind it",
     about: "The weight lies in the one room and is needed in the other.",
-    weight: 1.2,
+    weight: 0.8,
     level: (0.25, 1.0),
     then: [
         Gate(zone: "goal", name: "door", what: [Door]),
