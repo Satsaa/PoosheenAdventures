@@ -1,0 +1,48 @@
+// A stag beetle. He is in a box. He likes the box.
+(
+    front: 0.3,
+    size: 1.15,
+    skins: [
+        (ramp: "wood", grain: Some(Planks(0.12))),
+        (ramp: "straw", grain: Some(Leaves(0.07))),
+        (ramp: "soot", shine: 0.9, polish: 0.4),
+        (ramp: "rust", shine: 0.95, polish: 0.5),
+        (ramp: "leaf"),
+    ],
+    bones: [
+        (name: "item", at: (0, 0, 0)),
+        (name: "beetle", parent: Some("item"), at: (0, 0, 0.2), swell: (0.35, 0.3, 0.3)),
+        (name: "jaw", parent: Some("beetle"), at: (0.045, 0.13, 0.02)),
+        (name: "jaw-b", parent: Some("beetle"), at: (-0.045, 0.13, 0.02)),
+    ],
+    parts: [
+        (bone: "item", skin: 0, shape: Box((0.34, 0.3, 0.12), 0.01), at: (0, 0, 0.12)),
+        (bone: "item", skin: 0, shape: Box((0.29, 0.25, 0.12), 0), at: (0, 0, 0.19), join: Cut),
+        (bone: "item", skin: 1, shape: Box((0.29, 0.25, 0.03), 0), at: (0, 0, 0.12)),
+        (bone: "item", skin: 4, shape: Egg((0.09, 0.05, 0.02)), at: (0.2, -0.15, 0.17), turn: (0, 0, 30)),
+        (bone: "beetle", skin: 3, shape: Egg((0.115, 0.15, 0.09)), at: (0, -0.07, 0.02)),
+        (bone: "beetle", skin: 2, shape: Box((0.007, 0.12, 0.03), 0), at: (0, -0.06, 0.075)),
+        (bone: "beetle", skin: 2, shape: Egg((0.1, 0.07, 0.075)), at: (0, 0.07, 0.02)),
+        (bone: "beetle", skin: 2, shape: Limb(to: (0.09, 0.05, -0.03), from_r: 0.018, to_r: 0.018), at: (0.09, 0.04, 0)),
+        (bone: "beetle", skin: 2, shape: Limb(to: (0.09, 0, -0.03), from_r: 0.018, to_r: 0.018), at: (0.09, -0.06, 0)),
+        (bone: "beetle", skin: 2, shape: Limb(to: (0.09, -0.05, -0.03), from_r: 0.018, to_r: 0.018), at: (0.09, -0.13, 0)),
+        (bone: "beetle", skin: 2, shape: Limb(to: (-0.09, 0.05, -0.03), from_r: 0.018, to_r: 0.018), at: (-0.09, 0.04, 0)),
+        (bone: "beetle", skin: 2, shape: Limb(to: (-0.09, 0, -0.03), from_r: 0.018, to_r: 0.018), at: (-0.09, -0.06, 0)),
+        (bone: "beetle", skin: 2, shape: Limb(to: (-0.09, -0.05, -0.03), from_r: 0.018, to_r: 0.018), at: (-0.09, -0.13, 0)),
+        (bone: "jaw", skin: 3, shape: Limb(to: (0.05, 0.07, 0), from_r: 0.026, to_r: 0.026)),
+        (bone: "jaw", skin: 3, shape: Limb(to: (-0.04, 0.07, 0), from_r: 0.024, to_r: 0.012), at: (0.05, 0.07, 0)),
+        (bone: "jaw-b", skin: 3, shape: Limb(to: (-0.05, 0.07, 0), from_r: 0.026, to_r: 0.026)),
+        (bone: "jaw-b", skin: 3, shape: Limb(to: (0.04, 0.07, 0), from_r: 0.024, to_r: 0.012), at: (-0.05, 0.07, 0)),
+    ],
+    clips: {
+        "idle": (seconds: 2.4, frames: 12, tracks: [
+            (bone: "item", of: Move, waves: [(amount: (0, 0, 0.03))]),
+            (bone: "jaw", of: Turn, keys: [(0.5, (0, 0, 0)), (0.56, (0, 0, 24)), (0.64, (0, 0, 0)), (0.7, (0, 0, 24)), (0.78, (0, 0, 0))]),
+            (bone: "jaw-b", of: Turn, keys: [(0.5, (0, 0, 0)), (0.56, (0, 0, -24)), (0.64, (0, 0, 0)), (0.7, (0, 0, -24)), (0.78, (0, 0, 0))]),
+            (bone: "beetle", of: Turn, keys: [(0.1, (0, 0, 0)), (0.2, (0, 0, 12)), (0.45, (0, 0, 12)), (0.5, (0, 0, 0))]),
+            (bone: "beetle", of: Move, waves: [(amount: (0, 0.015, 0), turns: 2)]),
+        ]),
+    },
+    grip: (at: (0, 0, 0.12), turn: (-8, -14, 0), floats: Some("item")),
+    views: 1,
+)

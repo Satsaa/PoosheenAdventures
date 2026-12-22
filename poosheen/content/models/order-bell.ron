@@ -7,6 +7,8 @@
         (ramp: "soot"),
         (ramp: "petal-yellow", shine: 0.6, polish: 0.5, glow: 0.3),
         (ramp: "light", glow: 1, bare: true),
+        (ramp: "petal-yellow", glow: 1, bare: true),
+        (ramp: "slate"),
     ],
     bones: [
         (name: "bell", at: (0, 0.02, 0.86)),
@@ -16,7 +18,8 @@
         (skin: 0, shape: Limb(to: (0, 0, 0.9), from_r: 0.055, to_r: 0.055), at: (0.31, 0, 0.05), mirror: true),
         (skin: 0, shape: Box((0.42, 0.06, 0.055), 0.015), at: (0, 0, 0.98)),
         (skin: 0, shape: Box((0.09, 0.12, 0.05), 0.015), at: (0.31, 0, 0.05), mirror: true),
-        (skin: 3, shape: Box((0.1, 0.075, 0.075), 0.02), at: (0, 0, 0.98)),
+        (skin: 2, shape: Box((0.19, 0.03, 0.2), 0.02), at: (0, 0.17, 1.14)),
+        (skin: 6, shape: Ball(0.05), at: (0, 0.2, 1.15)),
         (bone: "bell", skin: 2, shape: Ball(0.055), at: (0, 0, -0.42)),
         (bone: "bell", skin: 1, shape: Cone(base: 0.2, tip: 0.11, height: 0.3), at: (0, 0, -0.38)),
         (bone: "bell", skin: 1, shape: Ball(0.112), at: (0, 0, -0.09), join: Soft(0.03)),
@@ -42,7 +45,11 @@
             (bone: "wave", of: Swell, waves: [(amount: (0.12, 0, 0.12), turns: 2)]),
         ]),
     },
-    signs: Some((skins: [3], row: (0, 0, 0))),
+    signs: Some((
+        skins: [3, 5],
+        faces: [(skin: 5, at: (0, 0.21, 1.16), size: 0.15)],
+        blank: Some(6),
+    )),
     states: {
         "set": (enters: Some("ring"), stays: Some("rung")),
     },

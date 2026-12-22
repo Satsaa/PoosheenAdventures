@@ -116,9 +116,17 @@ impl Kind for Ramp {
 #[serde(deny_unknown_fields)]
 pub struct Sign {
     pub ramp: Ref<Ramp>,
+    /// Solids that make its shape, by which it is known without its color: upright, looking south, from -1
+    /// to 1 in x and z. Their skin and bone are those of the model that shows it.
+    pub shape: Vec<crate::model::Part>,
 }
 impl Kind for Sign {
     const FOLDER: &'static str = "signs";
+    fn problems(&self, out: &mut Vec<String>) {
+        if self.shape.is_empty() {
+            out.push("a sign needs a shape, to be known without its color".into());
+        }
+    }
 }
 
 /// What ground, walls and liquids are made of. How it is drawn is [`Look`], built from general patterns.

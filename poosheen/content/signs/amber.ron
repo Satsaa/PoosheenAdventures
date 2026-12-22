@@ -1,1 +1,7 @@
-(ramp: "petal-yellow")
+// A ring.
+(
+    ramp: "petal-yellow",
+    shape: [
+        (skin: 0, shape: Ring(r: 0.77, tube: 0.21), turn: (90, 0, 0)),
+    ],
+)

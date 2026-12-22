@@ -5,26 +5,44 @@
         (ramp: "timber", grain: Some(Planks(0.2))),
         (ramp: "iron", shine: 0.7, polish: 0.4),
         (ramp: "gold", shine: 0.8, polish: 0.5),
+        (ramp: "stone", grain: Some(Rock(0.24))),
+        (ramp: "soot"),
     ],
     bones: [
-        (name: "bolt", at: (0, 0.12, 0.45)),
+        (name: "door", at: (0, 0, 0)),
+        (name: "bolt", parent: Some("door"), at: (0, 0.12, 0.45)),
+        (name: "pull", at: (0.42, 0.15, 0.82)),
     ],
     parts: [
-        (skin: 0, shape: Box((0.47, 0.09, 0.42), 0.03), at: (0, 0, 0.44)),
-        (skin: 1, shape: Box((0.49, 0.11, 0.04), 0.01), at: (0, 0, 0.72)),
-        (skin: 1, shape: Box((0.49, 0.11, 0.04), 0.01), at: (0, 0, 0.18)),
-        (skin: 0, shape: Box((0.05, 0.12, 0.5), 0.02), at: (0.44, 0, 0.5), mirror: true),
+        (skin: 3, shape: Box((0.49, 0.13, 0.03), 0.01), at: (0, 0, 0.02)),
+        (skin: 4, shape: Box((0.36, 0.08, 0.012), 0), at: (0, 0, 0.045)),
+        (bone: "door", skin: 0, shape: Box((0.36, 0.07, 0.42), 0.015), at: (0, 0, 0.46)),
+        (bone: "door", skin: 1, shape: Box((0.37, 0.09, 0.04), 0.01), at: (0, 0, 0.74)),
+        (bone: "door", skin: 1, shape: Box((0.37, 0.09, 0.04), 0.01), at: (0, 0, 0.2)),
+        (skin: 0, shape: Box((0.065, 0.13, 0.52), 0.02), at: (0.43, 0, 0.52), mirror: true),
+        (skin: 1, shape: Box((0.075, 0.14, 0.035), 0.01), at: (0.43, 0, 0.94), mirror: true),
         (bone: "bolt", skin: 2, shape: Box((0.26, 0.04, 0.05), 0.02)),
         (bone: "bolt", skin: 2, shape: Ball(0.06), at: (-0.1, 0.06, 0)),
+        (bone: "pull", skin: 1, shape: Limb(to: (0, 0, -0.12), from_r: 0.018, to_r: 0.018)),
+        (bone: "pull", skin: 2, shape: Ring(r: 0.05, tube: 0.022), at: (0, 0, -0.18), turn: (90, 0, 0)),
     ],
     clips: {
         "idle": (seconds: 1.6, frames: 8, tracks: [
             (bone: "bolt", of: Move, waves: [(amount: (0.035, 0, 0))]),
+            (bone: "pull", of: Turn, waves: [(amount: (0, 10, 0))]),
         ]),
-        "open": (seconds: 0.6, frames: 6, once: true, tracks: [
-            (bone: "bolt", of: Move, keys: [(0, (0, 0, 0)), (0.4, (0.25, 0, 0))]),
-            (bone: "root", of: Move, keys: [(0.4, (0, 0, 0)), (1, (0, 0, -1.1))]),
+        "open": (seconds: 0.8, frames: 8, once: true, above: Some(0), tracks: [
+            (bone: "bolt", of: Move, keys: [(0, (0, 0, 0)), (0.35, (0.2, 0, 0))]),
+            (bone: "door", of: Move, keys: [(0.4, (0, 0, 0)), (1, (0, 0, -1.1))]),
+            (bone: "pull", of: Turn, keys: [(0, (0, 0, 0)), (0.2, (0, 20, 0)), (0.5, (0, -14, 0)), (1, (0, 0, 0))]),
         ]),
+        "opened": (seconds: 1.6, frames: 8, tracks: [
+            (bone: "door", of: Swell, keys: [(0, (-1, -1, -1))]),
+            (bone: "pull", of: Turn, waves: [(amount: (0, 10, 0))]),
+        ]),
+    },
+    states: {
+        "set": (enters: Some("open"), stays: Some("opened")),
     },
     views: 1,
 )
