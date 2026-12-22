@@ -12,7 +12,7 @@
         " t.t ",
     ],
     key: {
-        't': Any([("tree", 5), ("bush", 1)]),
+        't': Any([("twisted-tree", 5), ("thorn-bush", 1)]),
         'c': Prize([("chest", 1)]),
     },
 )

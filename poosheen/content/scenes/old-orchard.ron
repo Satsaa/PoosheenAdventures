@@ -13,7 +13,7 @@
         "t..t..t",
     ],
     key: {
-        't': Any([("tree", 1)]),
+        't': Any([("twisted-tree", 3), ("tree", 1)]),
         'k': Any([("crate", 2), ("barrel", 1), ("beehive", 2)]),
     },
 )

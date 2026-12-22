@@ -8,6 +8,6 @@
         size: (0.44, 0.44), head: Square, glass: "glass", bars: (1, 1), share: 0.6, lit: (ramp: "gold", share: 0.5),
         boxes: [("petal-yellow", 0.3)], leaf: "leaf",
     ),
-    door: (ramp: "crimson", knob: "brass", head: Square, size: (0.7, 1)),
+    door: (ramp: "roof-red", knob: "brass", head: Square, size: (0.7, 1)),
     chimney: ("brick", 0.6),
 )

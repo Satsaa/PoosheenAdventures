@@ -10,7 +10,7 @@
         "f.f",
     ],
     key: {
-        'f': Any([("flowers", 2), ("bush", 1)], 0.8),
+        'f': Any([("grave-poppies", 2), ("thorn-bush", 1)], 0.8),
         's': Any([("statue", 1)]),
     },
 )

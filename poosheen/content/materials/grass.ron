@@ -5,8 +5,8 @@
         (pattern: Mottle(size: 1.6), ramp: "grass_light", cover: 0.3),
         (pattern: Tufts(size: 0.2, lean: 0), cover: 0.24, stirs: 1),
         (pattern: Tufts(size: 0.4, lean: 0.06), cover: 0.03, stirs: 1),
-        (pattern: Flowers(size: 0.17), ramp: "petal-white", cover: 0.0022),
-        (pattern: Flowers(size: 0.17), ramp: "petal-yellow", cover: 0.0014),
+        (pattern: Flowers(size: 0.17), ramp: "ash-white", cover: 0.0022),
+        (pattern: Flowers(size: 0.17), ramp: "wilt-yellow", cover: 0.0014),
         (pattern: Boulders(size: 0.6), ramp: "rock", cover: 0.005),
     ]),
     wall: (layers: [

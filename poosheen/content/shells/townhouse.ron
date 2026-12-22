@@ -8,11 +8,11 @@
     trim: [("white", 2), ("wood", 1), ("wood-dark", 1)],
     windows: (
         size: (0.5, 0.62), head: Square, glass: "glass", bars: (1, 2), share: 0.95, lit: (ramp: "gold", share: 0.5),
-        shutters: [("brick_blue", 1), ("mint", 1), ("crimson", 1)],
+        shutters: [("brick_blue", 1), ("mint", 1), ("roof-red", 1)],
         boxes: [("petal-red", 0.25), ("petal-white", 0.25)], leaf: "leaf",
     ),
     door: (ramp: "wood-dark", knob: "brass", head: Square),
     chimney: ("brick", 0.7),
-    awning: (cloths: [("crimson", 2), ("brick_blue", 2), ("mint", 1)], likely: 0.5, wide: 3),
+    awning: (cloths: [("roof-red", 2), ("brick_blue", 2), ("mint", 1)], likely: 0.5, wide: 3),
     sign: 0.6,
 )

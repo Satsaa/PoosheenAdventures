@@ -5,7 +5,7 @@
     at: [("trees", 4), ("dry", 0.1), ("cold", 0.2)],
     weight: 2,
     lay: [
-        Fill([("tree", 3), ("bush", 1)]),
+        Fill([("twisted-tree", 3), ("thorn-bush", 1)]),
         Bar([("bramble", 3), ("heavy-stone", 0.7), ("ear-stone", 0.5)]),
     ],
 )

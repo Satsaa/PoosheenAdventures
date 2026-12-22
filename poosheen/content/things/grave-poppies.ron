@@ -1,0 +1,7 @@
+(
+    name: "Grave poppies",
+    about: "One for each.",
+    tags: ["plant", "twisted", "grave"],
+    models: [("grave-poppies", 1)],
+    habitat: Some((never: ["cold", "sand", "dry"])),
+)

@@ -1,7 +1,7 @@
 (
     name: "Pine",
     tags: ["plant", "tree"],
-    models: [("pine", 1)],
+    models: [("pine", 2), ("gaunt-pine", 4), ("bowed-pine", 3)],
     solid: true,
     habitat: Some((warm: (0, 0.4), never: ["sand", "dry"])),
 )

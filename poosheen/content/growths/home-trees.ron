@@ -1,0 +1,9 @@
+(
+    about: "Near homes trees grow the way trees should. Nobody knows who began it.",
+    at: [],
+    only: ["settled"],
+    never: ["trees", "cold", "dry", "bog"],
+    thick: 0.05,
+    stands: (0.4, 7),
+    of: [("tree", 4), ("bush", 1), ("flowers", 2)],
+)

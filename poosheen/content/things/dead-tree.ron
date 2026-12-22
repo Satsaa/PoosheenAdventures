@@ -1,6 +1,6 @@
 (
     name: "Dead tree",
     tags: ["plant", "tree"],
-    models: [("dead-tree", 1)],
+    models: [("dead-tree", 3), ("grasping-tree", 2)],
     solid: true,
 )

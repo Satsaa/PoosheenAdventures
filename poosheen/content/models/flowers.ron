@@ -3,10 +3,10 @@
     front: 0.7,
     skins: [
         (ramp: "moss"),
-        (ramp: "petal-red"),
-        (ramp: "petal-white"),
-        (ramp: "petal-violet"),
-        (ramp: "petal-yellow"),
+        (ramp: "wilt-red"),
+        (ramp: "ash-white"),
+        (ramp: "wilt-violet"),
+        (ramp: "wilt-yellow"),
     ],
     bones: [
         (name: "a", at: (-0.27, 0.12, 0)),

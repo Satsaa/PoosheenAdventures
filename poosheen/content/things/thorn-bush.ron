@@ -1,0 +1,8 @@
+(
+    name: "Thorn bush",
+    about: "It does not hold on to people. People hold on to it.",
+    tags: ["plant", "cuttable", "twisted"],
+    models: [("thorn-bush", 1)],
+    solid: true,
+    habitat: Some((never: ["cold", "sand", "dry"])),
+)

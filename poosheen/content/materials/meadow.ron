@@ -4,9 +4,9 @@
         (pattern: Flat),
         (pattern: Mottle(size: 1.3), ramp: "meadow_light", cover: 0.35),
         (pattern: Tufts(size: 0.24, lean: 0.12), cover: 0.34, stirs: 1),
-        (pattern: Flowers(size: 0.17), ramp: "blossom", cover: 0.03),
-        (pattern: Flowers(size: 0.19), ramp: "petal-red", cover: 0.01),
-        (pattern: Flowers(size: 0.17), ramp: "petal-violet", cover: 0.01),
+        (pattern: Flowers(size: 0.17), ramp: "ash-white", cover: 0.016),
+        (pattern: Flowers(size: 0.19), ramp: "wilt-red", cover: 0.01),
+        (pattern: Flowers(size: 0.17), ramp: "wilt-violet", cover: 0.01),
         (pattern: Tufts(size: 0.45, lean: 0.1), cover: 0.05, stirs: 1),
     ]),
     wall: (layers: [

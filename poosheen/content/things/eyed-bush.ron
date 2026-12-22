@@ -1,0 +1,8 @@
+(
+    name: "Bush",
+    about: "A bush. It is looking the other way now.",
+    tags: ["plant", "cuttable", "twisted"],
+    models: [("eyed-bush", 1)],
+    solid: true,
+    habitat: Some((never: ["cold", "sand", "dry"])),
+)

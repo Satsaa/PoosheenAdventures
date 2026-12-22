@@ -1,0 +1,8 @@
+(
+    name: "Stilt tree",
+    about: "It moved here from a wetter place, on foot.",
+    tags: ["plant", "tree", "twisted", "waterside"],
+    models: [("stilt-tree", 1)],
+    solid: true,
+    habitat: Some((never: ["cold", "sand", "dry", "stony"])),
+)

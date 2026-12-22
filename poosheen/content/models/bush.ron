@@ -3,7 +3,7 @@
     front: 0.5,
     skins: [
         (ramp: "leaf", grain: Some(Leaves(0.17))),
-        (ramp: "petal-red", shine: 0.6, polish: 0.6),
+        (ramp: "wilt-red", shine: 0.6, polish: 0.6),
         (ramp: "bark"),
     ],
     bones: [
