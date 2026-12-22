@@ -307,17 +307,17 @@ pub(crate) fn make(
     let tolerance = 0.8 + 6.0 * s.straightness * s.straightness;
     let everywhere = Bits::from_fn(w, h, |x, y| x > 1 && y > 1 && x + 2 < w && y + 2 < h);
     let rough = above(shore, w, h, 1e-6);
-    let land = settle(
-        &contour::redraw(
-            &rough,
-            0.7 + 4.0 * s.straightness * s.straightness,
-            crate::rough::POOL,
-        ),
-        &everywhere,
-        Wall::None,
-        STRAIT,
-    )
-    .inner;
+    let mut coast = contour::redraw(
+        &rough,
+        0.7 + 4.0 * s.straightness * s.straightness,
+        crate::rough::POOL,
+    );
+    // Narrow arms of the sea have no banks in steps of one tile either.
+    for turn in 0..4 {
+        let more = coast.teeth(turn);
+        coast.or(&more);
+    }
+    let land = settle(&coast, &everywhere, Wall::None, STRAIT).inner;
     if !say(0.1) {
         return None;
     }

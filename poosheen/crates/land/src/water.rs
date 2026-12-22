@@ -820,9 +820,10 @@ fn plans(
     let room = (s.w.min(s.h) as f32 / 360.0).clamp(0.4, 1.0);
     let count = rng
         .nth(0)
-        // Small lands have short ways down, and fewer of their springs come to anything.
+        // Small lands have short ways down, and fewer of their springs come to anything. And the more
+        // there are, the more of them meet in a valley and are one river.
         .poisson(
-            f64::from(s.w) * f64::from(s.h) * f64::from(s.rivers)
+            f64::from(s.w) * f64::from(s.h) * libm::pow(f64::from(s.rivers), 1.35)
                 / (150.0 * f64::from(room * room)),
         );
     let give = |r: &mut Rng| 2.6 * libm::exp(0.55 * f64::from(s.river_variety) * r.normal()) as f32;
