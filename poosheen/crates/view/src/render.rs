@@ -473,12 +473,7 @@ impl Renderer {
             targets: None,
             groups: None,
             timer,
-            // A page makes its pictures between two frames, a window on other threads.
-            patience: Some(Duration::from_millis(if cfg!(target_arch = "wasm32") {
-                10
-            } else {
-                4
-            })),
+            patience: Some(Duration::from_millis(4)),
             began: None,
             spend: None,
             pressed: false,
@@ -648,7 +643,13 @@ impl Renderer {
     }
 
     /// Brings every chunk in view up to date and says which they are.
-    fn ground(&mut self, frame: &Frame, size: (u32, u32), started: Instant) -> Vec<(u64, Point)> {
+    fn ground(
+        &mut self,
+        frame: &Frame,
+        size: (u32, u32),
+        started: Instant,
+        unlaid: &mut usize,
+    ) -> Vec<(u64, Point)> {
         let supply = frame.supply;
         let side = supply.chunk() * supply.px();
         let more = OVERHANG.min(supply.chunk()) * supply.px();
@@ -656,9 +657,18 @@ impl Renderer {
         let to = |v: i32, n: u32| (v + n as i32 + more).div_euclid(side);
         let mut seen = Vec::new();
         let mut pressed = false;
+        let mut laid = false;
         for y in from(frame.corner.y)..=to(frame.corner.y, size.1) {
             for x in from(frame.corner.x)..=to(frame.corner.x, size.0) {
                 let key = (supply.land(), Point::new(x, y));
+                // Laying a chunk takes a while too, so of several new ones each gets its own frame.
+                if !self.chunks.contains_key(&key) {
+                    if laid && self.patience.is_some() {
+                        *unlaid += 1;
+                        continue;
+                    }
+                    laid = true;
+                }
                 let mut chunk = self.chunks.remove(&key).unwrap_or_else(|| Chunk {
                     buffer: None,
                     ends: [0; LAYERS + 1],
@@ -1054,7 +1064,7 @@ impl Renderer {
         self.overlay(frame.overlay);
         let mut waiting = 0;
         self.highest = i32::MIN;
-        let seen = self.ground(frame, size, started);
+        let seen = self.ground(frame, size, started, &mut waiting);
         let sprites = self.sprites(frame, size, started, &mut waiting);
         let lamps = self.lamps(frame, size);
         let dots = self.dots(frame.dots);

@@ -133,6 +133,8 @@ pub struct Viewer {
     dots: Vec<Dot>,
     /// Pictures are made at once rather than over the next frames.
     pub patient: bool,
+    /// Pictures are made by someone else, who watches [`Viewer::studio`].
+    away: bool,
 }
 
 impl Viewer {
@@ -166,6 +168,7 @@ impl Viewer {
             shades: Shades::default(),
             dots: Vec::new(),
             patient: false,
+            away: false,
         }
     }
 
@@ -225,7 +228,9 @@ impl Viewer {
     fn paint_again(&mut self) {
         let Some(world) = &self.world else { return };
         let art = self.maker.art(world, self.settings.density);
-        self.studio = Some(if self.patient {
+        self.studio = Some(if self.away {
+            Studio::away(art)
+        } else if self.patient {
             Studio::patient(art)
         } else {
             Studio::new(art)
@@ -427,6 +432,22 @@ impl Viewer {
             return;
         }
         self.settings.density = px;
+        self.begin_again();
+    }
+
+    pub const fn studio(&self) -> Option<&Studio> {
+        self.studio.as_ref()
+    }
+
+    /// Whether someone else makes the pictures.
+    pub fn leave_pictures(&mut self, away: bool) {
+        if self.away != away {
+            self.away = away;
+            self.begin_again();
+        }
+    }
+
+    fn begin_again(&mut self) {
         self.paint_again();
         if let Some(s) = &self.scene {
             let follow = self.follow;

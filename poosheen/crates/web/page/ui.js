@@ -100,8 +100,10 @@ const failed = (why) => {
 addEventListener("error", () => failed("The picture stopped. Load the page again to go on."));
 
 try {
-  await init();
-  start(canvas);
+  // Compiled once, for the page and its workers.
+  const program = await WebAssembly.compileStreaming(fetch(new URL("./view_bg.wasm", import.meta.url)));
+  await init({ module_or_path: program });
+  start(canvas, program);
   canvas.focus();
   show();
 } catch (e) {

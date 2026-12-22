@@ -1,6 +1,7 @@
 //! From an area of a world to what the renderer draws. The looks come from an [`Art`]; everything that follows
 //! from the map alone (lamps, particles, what is in view) is worked out here.
 
+use crate::away::{Asked, Away};
 use crate::drift::{Around, Ground, Source};
 use crate::frame::{CHUNK, Fetch, Lamp, Piece, Pose, Sprite, StripId, Supply};
 use crate::kiln::Kiln;
@@ -107,6 +108,7 @@ pub struct Studio {
     pub art: Arc<dyn Art>,
     pub realm: u64,
     kiln: Option<Arc<Kiln>>,
+    pub away: Option<Arc<Away>>,
 }
 
 impl Studio {
@@ -124,8 +126,46 @@ impl Studio {
             art,
             realm: next_id(),
             kiln: None,
+            away: None,
         }
     }
+
+    /// Leaves all pictures to someone else: see [`Away`].
+    pub fn away(art: Arc<dyn Art>) -> Self {
+        Self {
+            away: Some(Arc::default()),
+            ..Self::patient(art)
+        }
+    }
+
+    fn note(&self, asked: Asked) {
+        if let Some(a) = &self.away {
+            a.note(asked);
+        }
+    }
+}
+
+/// Everything that is seen of an area's things, with its index there.
+pub fn bodies<'a>(
+    area: &'a Area,
+    art: &'a dyn Art,
+) -> impl Iterator<Item = (usize, &'a Placed, Body)> {
+    let spots: HashMap<(Point, i8), u16> = area
+        .things
+        .iter()
+        .map(|t| ((t.at, t.level), t.thing))
+        .collect();
+    area.things.iter().enumerate().filter_map(move |(i, t)| {
+        let beside: Vec<Dir8> = Dir8::ALL
+            .into_iter()
+            .filter(|d| {
+                let (dx, dy) = d.delta();
+                let next = Point::new(t.at.x + dx, t.at.y + dy);
+                !d.diagonal() && spots.get(&(next, t.level)) == Some(&t.thing)
+            })
+            .collect();
+        Some((i, t, art.body(area, t, &beside)?))
+    })
 }
 
 /// One area, ready to be looked at.
@@ -154,27 +194,12 @@ impl Scene {
         let px = studio.art.px();
         // The pictures of walls are a tile high for each tier, however deep they lie.
         let tier = px;
-        let spots: HashMap<(Point, i8), u16> = area
-            .things
-            .iter()
-            .map(|t| ((t.at, t.level), t.thing))
-            .collect();
         let across = cuts(area.w, CHUNK);
         let mut grid = vec![Vec::new(); (across * cuts(area.h, CHUNK)) as usize];
         let mut things = Vec::new();
         let mut farthest = 0;
-        for (i, t) in area.things.iter().enumerate() {
-            let beside: Vec<Dir8> = Dir8::ALL
-                .into_iter()
-                .filter(|d| {
-                    let (dx, dy) = d.delta();
-                    let next = Point::new(t.at.x + dx, t.at.y + dy);
-                    !d.diagonal() && spots.get(&(next, t.level)) == Some(&t.thing)
-                })
-                .collect();
-            let Some(body) = studio.art.body(area, t, &beside) else {
-                continue;
-            };
+        studio.note(Asked::Things(index as u32));
+        for (i, t, body) in bodies(area, &*studio.art) {
             let at = Point::new(t.at.x * px + body.at.x, t.at.y * px + body.at.y - body.up);
             let chunk = (at.y.div_euclid(px * CHUNK) * across + at.x.div_euclid(px * CHUNK))
                 .clamp(0, grid.len() as i32 - 1);
@@ -456,10 +481,12 @@ impl Supply for Scene {
     }
 
     fn strip(&self, id: StripId) -> Fetch {
-        self.studio
-            .kiln
-            .as_ref()
-            .map_or_else(|| self.studio.art.strip(id), |k| k.ask(id))
+        let s = &self.studio;
+        match (&s.away, &s.kiln) {
+            (Some(a), _) => a.ask(id),
+            (_, Some(k)) => k.ask(id),
+            _ => s.art.strip(id),
+        }
     }
 
     fn pieces(&self, chunk: Point) -> Vec<Piece> {
@@ -467,6 +494,7 @@ impl Supply for Scene {
         let some =
             chunk.x >= 0 && chunk.y >= 0 && chunk.x * CHUNK < area.w && chunk.y * CHUNK < area.h;
         if some {
+            self.studio.note(Asked::Ground(self.index as u32, chunk));
             self.studio.art.pieces(area, chunk)
         } else {
             Vec::new()

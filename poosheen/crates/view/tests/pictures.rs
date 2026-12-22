@@ -7,8 +7,8 @@ use core_::{AreaKind, Dir8, Form, Placed, Point, World};
 use pa_view::demo::Demo;
 use pa_view::offscreen::Offscreen;
 use pa_view::{
-    Art, Dot, DotShape, Fetch, Frame, Lamp, Light, Looks, Maker, Piece, Scene, Settings, Sprite,
-    Strip, StripId, Studio, Supply, Switch, Switches, Things, Viewer, ZOOMS, Zoom,
+    Art, Dot, DotShape, Fetch, Frame, Lamp, Light, Looks, Maker, Oven, Piece, Scene, Settings,
+    Sprite, Strip, StripId, Studio, Supply, Switch, Switches, Things, Viewer, ZOOMS, Zoom,
 };
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -111,6 +111,48 @@ fn a_moment_always_looks_the_same() {
     let mut fresh = Offscreen::new().expect("something to draw with");
     let mut v = viewer(22.0, Zoom::Near(1), (480, 270));
     assert!(look(&mut fresh, &mut v) == once, "a new start looks new");
+}
+
+/// Someone else with the same world makes the same pictures from the questions alone.
+#[test]
+fn pictures_made_away_are_the_same() {
+    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut off = Offscreen::new().expect("something to draw with");
+    let here = Zoom::Near(1);
+    let mut v = viewer(12.0, here, (640, 480));
+    let mut away = viewer(12.0, here, (640, 480));
+    away.leave_pictures(true);
+    let maker = Demo { content: content() };
+    let world = Arc::new(maker.make(1, &|_| true).expect("a world"));
+    let oven = Oven::new(world.clone(), maker.art(&world, 32));
+    // Two areas, so that there is something to keep apart. The second visit asks nothing new.
+    for (area, at) in [(0, (47, 34)), (2, (10, 8)), (0, (47, 34))] {
+        for v in [&mut v, &mut away] {
+            v.go(area, Some(Point::new(at.0, at.1)));
+        }
+        let mut made = 0;
+        loop {
+            look(&mut off, &mut away);
+            let left = away.studio().and_then(|s| s.away.clone()).expect("away");
+            left.asked().into_iter().for_each(|a| oven.hear(a));
+            let mut any = false;
+            while let Some(id) = left.wish() {
+                left.done(id, oven.strip(id));
+                (any, made) = (true, made + 1);
+            }
+            if !any {
+                break;
+            }
+        }
+        assert!(
+            made > 50 || area == 0,
+            "only {made} pictures were asked for"
+        );
+        assert!(
+            look(&mut off, &mut away) == look(&mut off, &mut v),
+            "area {area} looks different"
+        );
+    }
 }
 
 #[test]

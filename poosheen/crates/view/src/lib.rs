@@ -6,6 +6,7 @@
 
 pub mod app;
 mod atlas;
+mod away;
 mod bins;
 pub mod demo;
 #[cfg(not(target_arch = "wasm32"))]
@@ -25,6 +26,7 @@ mod shade;
 mod things;
 mod viewer;
 
+pub use away::{Asked, Away, Oven};
 pub use frame::*;
 pub use looks::{Looks, span_thing};
 pub use maker::{Maker, Say};

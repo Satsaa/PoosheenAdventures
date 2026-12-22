@@ -11,10 +11,10 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use tiles::{CHUNK, Instance, Key, Layer, Tileset, span_height};
 
-/// A building whose picture may be wanted, with the tiles that can draw it.
+/// A building whose picture may be wanted, and that picture by its rows.
 struct Lot {
     building: Building,
-    set: OnceLock<Tileset>,
+    rows: OnceLock<Vec<Bitmap>>,
 }
 
 pub struct Looks {
@@ -151,22 +151,22 @@ impl Looks {
         })
     }
 
-    fn building(&self, plan: u32, key: &Key) -> Option<Bitmap> {
+    fn building(&self, plan: u32, row: u8) -> Option<Bitmap> {
         let lot = {
             let lots = self.lots.lock().unwrap_or_else(PoisonError::into_inner);
             lots.get(&plan)?.clone()
         };
-        let set = lot.set.get_or_init(|| {
+        // All rows are drawn together, each as large as the whole. So they are drawn once and kept small.
+        let rows = lot.rows.get_or_init(|| {
             let mut set = Tileset::new(&self.content, self.px as u16);
             set.lay(&alone(&lot.building), Point::new(0, 0));
-            set
+            (0..lot.building.h)
+                // It is the only plan these tiles know.
+                .filter_map(|row| set.picture(&Key::Shell { plan: 0, row }).frames.pop())
+                .map(|b| trimmed(&b))
+                .collect()
         });
-        let Key::Shell { row, .. } = *key else {
-            return None;
-        };
-        // It is the only plan these tiles know.
-        let whole = set.picture(&Key::Shell { plan: 0, row }).frames;
-        whole.into_iter().next().map(|b| trimmed(&b))
+        rows.get(usize::from(row)).cloned()
     }
 
     /// Something of what fits, for one in two of the folk, always the same for the same one.
@@ -240,9 +240,9 @@ impl Art for Looks {
             let set = self.set.lock().unwrap_or_else(PoisonError::into_inner);
             set.key(piece).copied()
         };
-        if let Some(k @ Key::Shell { plan, .. }) = key {
+        if let Some(Key::Shell { plan, row }) = key {
             return self
-                .building(plan, &k)
+                .building(plan, row)
                 .map_or(Fetch::Never, |b| Fetch::Ready(Strip::still(b)));
         }
         key.map_or(Fetch::Never, |k| {
@@ -282,7 +282,7 @@ impl Art for Looks {
                         lots.entry(*plan).or_insert_with(|| {
                             Arc::new(Lot {
                                 building: b.clone(),
-                                set: OnceLock::new(),
+                                rows: OnceLock::new(),
                             })
                         });
                         all.push(Instance {
