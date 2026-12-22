@@ -1,1 +1,8 @@
-(ramp: "frond")
+// A cross.
+(
+    ramp: "frond",
+    shape: [
+        (skin: 0, shape: Box((0.98, 0.2, 0.3), 0)),
+        (skin: 0, shape: Box((0.3, 0.2, 0.98), 0)),
+    ],
+)

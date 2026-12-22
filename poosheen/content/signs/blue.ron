@@ -1,1 +1,8 @@
-(ramp: "petal-blue")
+// Two bars.
+(
+    ramp: "petal-blue",
+    shape: [
+        (skin: 0, shape: Box((0.98, 0.2, 0.28), 0), at: (0, 0, 0.62)),
+        (skin: 0, shape: Box((0.98, 0.2, 0.28), 0), at: (0, 0, -0.62)),
+    ],
+)

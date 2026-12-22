@@ -1,1 +1,8 @@
-(ramp: "petal-violet")
+// A cross that leans.
+(
+    ramp: "petal-violet",
+    shape: [
+        (skin: 0, shape: Box((1.2, 0.2, 0.26), 0), turn: (0, 45, 0)),
+        (skin: 0, shape: Box((1.2, 0.2, 0.26), 0), turn: (0, -45, 0)),
+    ],
+)
