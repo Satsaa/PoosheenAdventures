@@ -1,0 +1,19 @@
+(
+    slot: "shell",
+    fit: (weight: 1.4, suits: [("charger", 4), ("hot", 2), ("threat", 1), ("gentle", 0.1), ("miniboss", 3), ("boss", 3)]),
+    words: ["spiked"],
+    names: ["Spike-shelled"],
+    sketch: (
+        dials: [("spikes", (0.8, 1.3))],
+        skins: [("shell", (like: "main", shine: 0.4, polish: 0.4))],
+        parts: [
+            (skin: "shell", shape: Egg(("hx", "hy", "hz"))),
+            (skin: "shell", shape: Ring(r: "hx * 0.96", tube: 0.055), at: (0, 0, -0.01), join: Soft(0.02)),
+            (skin: "horn", shape: Cone(base: 0.075, tip: 0.006, height: "0.22 * spikes"), at: (0, "hy * 0.05", "hz * 0.92")),
+            (skin: "horn", shape: Cone(base: 0.07, tip: 0.006, height: "0.20 * spikes"), at: ("hx * 0.52", "hy * 0.3", "hz * 0.70"), turn: (-20, 34, 0), mirror: true),
+            (skin: "horn", shape: Cone(base: 0.07, tip: 0.006, height: "0.20 * spikes"), at: ("hx * 0.52", "-hy * 0.45", "hz * 0.66"), turn: (26, 34, 0), mirror: true),
+            (skin: "horn", shape: Cone(base: 0.065, tip: 0.006, height: "0.17 * spikes"), at: ("hx * 0.88", 0, "hz * 0.30"), turn: (0, 68, 0), mirror: true),
+        ],
+        marks: [(skin: "accent", shape: Box((1, 1, 0.022), 0), at: (0, 0, 0.055))],
+    ),
+)

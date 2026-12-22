@@ -1,0 +1,9 @@
+(
+    name: "Baker",
+    fit: (weight: 1, only: ["folk"]),
+    words: ["works"],
+    wears: [("clothes", ["apron"]), ("hat", ["hat-chef"]), ("carried", ["bread"]), ("tool", ["ladle"]), ("pack", [])],
+    ramps: [("cloth", ["petal-blue", "clay", "crimson"])],
+    leans: [("bulk", 0.25)],
+    says: ["The first loaf is always for the birds."],
+)

@@ -1,0 +1,12 @@
+(
+    slot: "carried",
+    fit: (weight: 0.3, suits: [("shore", 6), ("wet", 2)]),
+    sketch: (
+        skins: [("fish", (any: ["petal-blue", "sky", "coral"], shine: 0.7, polish: 0.5))],
+        parts: [
+            (skin: "fish", shape: Egg((0.065, 0.04, 0.13)), at: (0, 0.07, -0.13)),
+            (skin: "fish", shape: Cone(base: 0.075, tip: 0.02, height: 0.09), at: (0, 0.07, -0.33)),
+        ],
+        marks: [(skin: "eye", shape: Box((0.016, 0.05, 0.016), 0), at: (0.02, 0.11, -0.06), keep: true)],
+    ),
+)

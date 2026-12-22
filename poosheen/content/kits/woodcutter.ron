@@ -1,0 +1,9 @@
+(
+    name: "Woodcutter",
+    fit: (weight: 0.7, only: ["folk"], suits: [("forest", 5), ("trees", 3), ("dry", 0.1)]),
+    words: ["works"],
+    wears: [("clothes", ["sweater", "overalls"]), ("hat", ["hat-wool"]), ("tool", ["axe"]), ("beard", ["beard"])],
+    ramps: [("cloth", ["petal-red", "crimson"]), ("cloth2", ["crow"])],
+    leans: [("bulk", 0.25)],
+    says: ["Always ask the tree first."],
+)

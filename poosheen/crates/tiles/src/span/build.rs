@@ -4,7 +4,7 @@ use super::{height, right};
 use crate::bake::{Stock, heading};
 use crate::key::{Layer, SpanPart};
 use crate::noise::{hash, noise, unit};
-use crate::span::solid::{Place, Shape, Solid};
+use crate::span::solid::{BODY, HEAP, Place, Shape, Solid};
 use content::{Build, Rail, Span, Support};
 use core::ops::RangeInclusive;
 use core_::Dir8;
@@ -177,10 +177,19 @@ impl<'a> Builder<'a> {
             Build::Logs { per_tile } => {
                 let n = ((f32::from(per_tile) * self.wide / self.p).round() as i32).max(1);
                 let w = (self.wide - 2.0 * inset) / n as f32;
+                // Seen from their end they show a round, from the side an oval.
+                let steep = self.place().along[1].abs();
                 for i in 0..n {
                     let id = hash(i, 3, 0x109);
                     let r = w / 2.0 * (1.0 - 0.14 * unit(id, 1));
-                    let over = |k: u32| (0.08 + 0.2 * unit(id, k)) * self.p;
+                    let over = |k: u32| ((0.1 + 0.26 * unit(id, k)) * self.p).round();
+                    let cut = |last: bool| {
+                        if last && steep < 0.8 {
+                            (r * 0.7 * (1.0 - steep * 0.5)).round()
+                        } else {
+                            0.0
+                        }
+                    };
                     out.push(solid(
                         Shape::Trunk {
                             a: [
@@ -192,8 +201,10 @@ impl<'a> Builder<'a> {
                                 },
                             ],
                             c: inset + (i as f32 + 0.5) * w,
-                            z: self.top(start + self.step / 2.0),
+                            // Lying on the bank rather than let into it.
+                            z: self.top(start + self.step / 2.0) + (r * 0.8).round(),
                             r,
+                            cut: [cut(part == 0), cut(part + 1 == self.parts)],
                         },
                         i as u32,
                         0.0,
@@ -201,6 +212,72 @@ impl<'a> Builder<'a> {
                 }
             }
             _ => self.body(part, material, thick, out),
+        }
+        if let Some(bed) = self.span.ends.and_then(|e| e.bed) {
+            self.bed(part, bed.index, out);
+        }
+    }
+
+    /// Ground heaped at the ends, irregular in outline, with a few loose stones about it.
+    fn bed(&self, part: i32, material: u16, out: &mut Vec<Solid>) {
+        let long = 0.52 * self.p;
+        let mut end = |at: f32, way: f32, side: i32| {
+            let mut heap = |a: f32, c: f32, reach: [f32; 2], tall: f32, id: u32| {
+                let n = reach[0].ceil() as i32;
+                for i in -n..n {
+                    let d = i as f32 + 0.5;
+                    let bow = (1.0 - (d / reach[0]).powi(2)).max(0.0).sqrt();
+                    let ragged = |k: u32| {
+                        (noise(d / self.p + 8.0, 0.5, 0.2, [16.0, 1.0], id ^ k) - 0.6)
+                            * reach[1].min(self.p * 0.5)
+                            * 0.5
+                    };
+                    let from = (c - reach[1] * bow - ragged(1)).round();
+                    let to = (c + reach[1] * bow + ragged(2)).round();
+                    let x = (a + way * d).round();
+                    // Only on the bank.
+                    let on = if side == 0 { x < 0.0 } else { x >= 0.0 };
+                    if to - from < 2.0 || !on {
+                        continue;
+                    }
+                    out.push(Solid {
+                        shape: Shape::Block {
+                            // Whole pixels from the end, so that equal ends are equal wherever they are.
+                            a: [at + x, at + x + 1.0],
+                            c: [from, to],
+                            z: [0.0, 1.0 + (tall * bow).round()],
+                        },
+                        material,
+                        group: HEAP,
+                        shade: 0.0,
+                        owner: part,
+                        arch: None,
+                    });
+                }
+            };
+            let id = hash(side, i32::from(material), 0xbed);
+            // One body runs out on the bank by itself.
+            if self.span.deck.build != Build::Solid {
+                let reach = [long, self.wide / 2.0 + 0.04 * self.p];
+                heap(0.0, self.wide / 2.0, reach, 0.0, id);
+            }
+            for k in 0..3 {
+                let id = hash(k, side, id);
+                let r = (0.05 + 0.05 * unit(id, 1)) * self.p;
+                heap(
+                    way * long * (0.5 + 0.6 * unit(id, 2)),
+                    self.wide * unit(id, 3),
+                    [r, r],
+                    r * 0.8,
+                    id,
+                );
+            }
+        };
+        if part == 0 {
+            end(0.0, -1.0, 0);
+        }
+        if part + 1 == self.parts && !self.span.open {
+            end(self.long, 1.0, 1);
         }
     }
 
@@ -211,7 +288,7 @@ impl<'a> Builder<'a> {
         let columns = self.step.ceil();
         let slim = self.step / columns;
         // A natural bridge reaches onto its banks, so it does not end in a line.
-        let onto = (uneven * 0.3 * self.p) as i32;
+        let onto = (uneven * 0.9 * self.p) as i32;
         let from = if part == 0 { -onto } else { 0 };
         let to = columns as i32 + if part + 1 == self.parts { onto } else { 0 };
         let around = self.repeat as f32 * self.step / self.p;
@@ -241,21 +318,31 @@ impl<'a> Builder<'a> {
                     low = foot;
                 }
             }
-            // The ends widen where they grow out of the bank.
+            // The ends widen where they grow out of the bank, and run out on it in a ragged round.
             let flare = if onto > 0 {
                 let d = (a + 0.5).min(self.long - a - 0.5) / self.p;
-                ((0.45 - d).max(0.0) * 0.5 * self.p).round()
+                if d < 0.0 {
+                    let x = -d * self.p / (onto as f32 + 0.5);
+                    let bow = (1.0 - x * x).max(0.0).sqrt();
+                    (0.22 * self.p - (1.0 - bow) * (self.wide / 2.0 + 0.22 * self.p)).round()
+                } else {
+                    ((0.45 - d).max(0.0) * 0.5 * self.p).round()
+                }
             } else {
                 0.0
             };
+            let c = [edge(a, 1) - flare, self.wide - edge(a, 2) + flare];
+            if c[1] - c[0] < 2.0 {
+                continue;
+            }
             out.push(Solid {
                 shape: Shape::Block {
                     a: [a, a + slim],
-                    c: [edge(a, 1) - flare, self.wide - edge(a, 2) + flare],
+                    c,
                     z: [low, top],
                 },
                 material,
-                group: 1,
+                group: BODY,
                 shade: 0.0,
                 owner: part,
                 arch,
@@ -319,8 +406,16 @@ impl<'a> Builder<'a> {
         };
         let material = self.material(rails.material);
         let thick = (rails.thick * self.p).round().max(2.0);
-        let c0 = if near { self.wide - thick } else { 0.0 };
-        let tall = (rails.height * self.p).round();
+        // The rail before the deck is low and open, and stands at its very edge, so the deck stays in sight.
+        let front = self.layer == Layer::Front && rails.build != Rail::Parapet;
+        let c0 = match (near, front) {
+            (true, true) => self.wide - 1.0,
+            (true, false) => self.wide - thick,
+            (false, true) => 1.0 - thick,
+            (false, false) => 0.0,
+        };
+        let share = if front { rails.near } else { 1.0 };
+        let tall = (rails.height * share * self.p).round();
         let start = part as f32 * self.step;
         let (n, extra) = rails.posts;
         let n = i32::from(n);
@@ -334,7 +429,11 @@ impl<'a> Builder<'a> {
             arch: None,
         };
         if n > 0 {
-            let half = ((rails.thick * 1.3 * self.p).round().max(3.0) / 2.0).max(1.5);
+            let half = if front {
+                1.0
+            } else {
+                ((rails.thick * 1.3 * self.p).round().max(3.0) / 2.0).max(1.5)
+            };
             let mut post = |a: f32, id: u32| {
                 let a = a.clamp(half, self.long - half);
                 let z = self.top(a);
@@ -370,15 +469,20 @@ impl<'a> Builder<'a> {
                     } else {
                         0.0
                     };
-                    let slack = (0.32 * t * (1.0 - t) * self.p).round();
+                    let slack = (0.32 * share * t * (1.0 - t) * self.p).round();
                     let twist = if i.rem_euclid(3) == 0 { -1.0 } else { 0.0 };
                     let c = [c0 + thick / 2.0 - 1.0, c0 + thick / 2.0 + 1.0];
-                    for (h, id) in [(tall, 1), ((tall * 0.5).round(), 2)] {
+                    let lines = if front { 1 } else { 2 };
+                    for (h, id) in [(tall, 1), ((tall * 0.5).round(), 2)]
+                        .into_iter()
+                        .take(lines)
+                    {
                         let z = z + h - slack;
                         out.push(block(a, c, [z - 2.0, z], id, twist));
                     }
                 }
                 Rail::Beams(k) => {
+                    let k = if front { k.min(1) } else { k };
                     let wide = (self.p * 0.1).round().max(2.0);
                     for b in 0..k {
                         let z = z + (tall * f32::from(b + 1) / f32::from(k)).round();
@@ -400,6 +504,9 @@ impl<'a> Builder<'a> {
 
     fn ends(&self, part: i32, near: bool, out: &mut Vec<Solid>) {
         let Some(ends) = &self.span.ends else { return };
+        if ends.size <= 0.0 {
+            return;
+        }
         let size = (ends.size * self.p).round().max(3.0);
         let c = if near { self.wide } else { 0.0 };
         // Blocks stand a little outside the rail, on the bank.

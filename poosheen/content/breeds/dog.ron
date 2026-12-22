@@ -1,0 +1,15 @@
+(
+    name: "Dog",
+    about: "One of the town.",
+    tags: ["folk"],
+    fit: (weight: 2),
+    ranks: [Folk],
+    plan: "person",
+    way: Some("neighbor"),
+    coats: ["brown-fur", "light-fur", "gray-fur", "red-fur"],
+    hides: ["fur"],
+    leans: [("bulk", 0.5), ("tall", 0.7)],
+    wears: [("ears", ["ears-floppy", "ears-pointed"]), ("muzzle", ["snout-short"]), ("tail", ["tail-stub", "tail-thin"]), ("mask", ["blaze", "cap-dark"])],
+    kits: true,
+    mixed: true,
+)

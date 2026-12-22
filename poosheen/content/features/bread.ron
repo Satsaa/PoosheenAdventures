@@ -1,0 +1,9 @@
+(
+    slot: "carried",
+    fit: (weight: 0.8),
+    sketch: (
+        skins: [("crust", (ramp: "ginger")), ("crumb", (ramp: "cream"))],
+        parts: [(skin: "crust", shape: Limb(to: (0.12, 0, 0.34), from_r: 0.062, to_r: 0.055), at: (-0.06, 0.08, -0.08))],
+        marks: [(skin: "crumb", times: 3, shape: Box((0.05, 0.03, 0.014), 0), at: ("-0.06 + 0.035 * i", 0.14, "-0.08 + 0.09 * i"), turn: (0, 30, 0))],
+    ),
+)

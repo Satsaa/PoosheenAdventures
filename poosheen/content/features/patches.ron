@@ -1,0 +1,9 @@
+// White, with whatever color was left over.
+(
+    slot: "mask",
+    fit: (weight: 0),
+    sketch: (marks: [
+        (bone: "@", skin: "dark", shape: Ball("hx * 0.58"), at: ("hx * 0.72", "hy * 0.35", "hz * 0.62")),
+        (bone: "@", skin: "accent", shape: Ball("hx * 0.50"), at: ("-hx * 0.80", 0, "hz * 0.70")),
+    ]),
+)

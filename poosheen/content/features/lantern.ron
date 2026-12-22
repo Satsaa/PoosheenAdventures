@@ -1,0 +1,15 @@
+(
+    slot: "lantern",
+    fit: (weight: 3),
+    names: ["Lantern"],
+    light: (color: 0xffd070, reach: 3.5, power: 0.9, flicker: 0.3),
+    sketch: (
+        bones: [(name: "weapon", role: "held", at: (0, 0.03, -0.10))],
+        parts: [
+            (bone: "weapon", skin: "metal", shape: Ring(r: 0.04, tube: 0.012), at: (0, 0, 0.03), turn: (90, 0, 0)),
+            (bone: "weapon", skin: "metal", shape: Cone(base: 0.085, tip: 0.02, height: 0.06), at: (0, 0, -0.07)),
+            (bone: "weapon", skin: "flame", shape: Drum(r: 0.06, half: 0.065, round: 0.02), at: (0, 0, -0.13)),
+            (bone: "weapon", skin: "metal", shape: Drum(r: 0.08, half: 0.018, round: 0.01), at: (0, 0, -0.205)),
+        ],
+    ),
+)

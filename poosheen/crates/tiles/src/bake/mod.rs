@@ -8,9 +8,11 @@ mod wall;
 pub use wall::up_wall;
 
 use crate::key::{Key, Mask, Phase, WHOLE};
-use crate::paint::{Ink, main_ramp};
+use crate::noise::{hash, unit};
+use crate::paint::{Ink, main_ramp, reach, thing};
+use crate::shell::Plan;
 use art::{Bitmap, Texel, sheet::Cover};
-use content::{Look, Material, Span};
+use content::{Layer, Look, Material, Shell, Span};
 use core_::{Dir8, Point, Tri};
 
 /// Frames in the loop of what flows, and of what sways.
@@ -22,7 +24,12 @@ pub struct Stock {
     /// Pixels to a tile.
     pub px: i32,
     pub materials: Vec<Material>,
+    /// What lies about on each, taken out of its ground.
+    pub strewn: Vec<Vec<Layer>>,
     pub spans: Vec<Span>,
+    pub shells: Vec<Shell>,
+    /// Buildings laid so far, each sort once.
+    pub plans: Vec<Plan>,
 }
 
 /// A baked piece: a picture for each frame, all of one size and pivot.
@@ -48,6 +55,15 @@ impl Stock {
                     1
                 }
             }
+            Key::Strew {
+                material, layer, ..
+            } => {
+                if self.strewn[material as usize][layer as usize].stirs > 0 {
+                    SWAY_FRAMES
+                } else {
+                    1
+                }
+            }
             Key::Liquid { .. } | Key::Fall { .. } => FLOW_FRAMES,
             Key::Hang(h) => {
                 if h.left.or(h.right).is_some_and(|o| o.pours) {
@@ -57,7 +73,12 @@ impl Stock {
                 }
             }
             Key::Band(b) => band::frames(b.style),
-            Key::Wall(_) | Key::Skirt(_) | Key::Stair(_) | Key::Span(_) => 1,
+            Key::Wall(_)
+            | Key::Cap { .. }
+            | Key::Skirt(_)
+            | Key::Stair(_)
+            | Key::Span(_)
+            | Key::Shell { .. } => 1,
         }
     }
 
@@ -67,7 +88,12 @@ impl Stock {
             Key::Liquid { material, .. } | Key::Fall { material, .. } => material,
             Key::Band(b) => match b.style {
                 Style::Shore { liquid, .. } | Style::Shoal { liquid, .. } => liquid,
-                Style::Wash(m) | Style::Froth(m) | Style::Brink(m) | Style::Spray(m) => m,
+                Style::Wash(m)
+                | Style::Froth(m)
+                | Style::Mist(m)
+                | Style::Brink(m)
+                | Style::Spill(m)
+                | Style::Spray(m) => m,
                 _ => return 2.4,
             },
             _ => return 2.4,
@@ -107,6 +133,12 @@ impl Stock {
             } => self.tile(*mask, |x, y| {
                 self.ground_texel(*material, *phase, x, y, u32::from(*variant), *patch, time)
             }),
+            Key::Strew {
+                material,
+                layer,
+                variant,
+                lone,
+            } => self.strewn(*material, *layer, *variant, *lone, time),
             Key::Liquid {
                 material,
                 depth,
@@ -137,11 +169,17 @@ impl Stock {
                 self.fall_texel(*material, *flow, *phase, x, y, time)
             }),
             Key::Wall(w) => self.tile(w.mask, |x, y| self.wall_texel(w, x, y)),
+            Key::Cap {
+                material,
+                phase,
+                mask,
+            } => self.tile(*mask, |x, y| self.cap_texel(*material, *phase, x, y)),
             Key::Skirt(s) => self.tile(s.mask, |x, y| self.skirt_texel(s, x, y)),
             Key::Hang(h) => self.tile(h.mask, |x, y| self.hang_texel(h, x, y, time)),
             Key::Band(b) => self.band(b, time),
             Key::Stair(s) => self.tile(s.mask, |x, y| self.stair_texel(s, x, y)),
             Key::Span(s) => crate::span::bake(self, s),
+            Key::Shell { plan, row } => crate::shell::bake(self, *plan, *row),
         }
     }
 
@@ -152,6 +190,58 @@ impl Stock {
             for x in 0..self.px {
                 if mask == WHOLE || mask & (1 << triangle(x, y, self.px) as u8) != 0 {
                     b.texels[(y * self.px + x) as usize] = at(x, y);
+                }
+            }
+        }
+        b
+    }
+
+    /// A few loose things about the pivot, or one with its foot on it. Those farther south stand in front.
+    fn strewn(&self, material: u16, layer: u8, variant: u8, lone: bool, time: f32) -> Bitmap {
+        let p = self.px as f32;
+        let l = &self.strewn[material as usize][layer as usize];
+        let [side, up, down] = reach(l, p);
+        let id = hash(
+            i32::from(variant),
+            i32::from(layer),
+            surface::seed(material),
+        );
+        let mut feet = vec![[0.0f32; 2]];
+        if !lone {
+            // Within three quarters of a tile to each side, 0.6 up and 0.4 down.
+            let n = 2 + (unit(id, 0) * 4.0) as u32;
+            feet = (0..n)
+                .map(|k| {
+                    // Denser about the middle.
+                    let away = |a: u32| (unit(id, k * 4 + a) + unit(id, k * 4 + a + 1)) - 1.0;
+                    let x = away(1) * (0.75 * p - side).max(0.0);
+                    let (hi, lo) = ((0.6 * p - up).max(0.0), (0.4 * p - down).max(0.0));
+                    let y = -hi + (away(3) + 1.0) / 2.0 * (hi + lo);
+                    [x.round(), y.round()]
+                })
+                .collect();
+            feet.sort_by(|a, b| b[1].total_cmp(&a[1]));
+        }
+        let m = self.px;
+        let size = 2 * m;
+        let mut b = Bitmap::new(size as u16, size as u16, Point::new(m, m));
+        for y in 0..size {
+            for x in 0..size {
+                let at = [(x - m) as f32, (y - m) as f32];
+                let ink = feet.iter().enumerate().find_map(|(k, f)| {
+                    let id = hash(k as i32, 3, id);
+                    thing(
+                        l,
+                        self.material(material),
+                        [at[0] - f[0], at[1] - f[1]],
+                        id,
+                        p,
+                        time,
+                    )
+                });
+                if let Some(ink) = ink {
+                    b.texels[(y * size + x) as usize] =
+                        texel(&ink, &FLAT, 0.0, self.material(material));
                 }
             }
         }

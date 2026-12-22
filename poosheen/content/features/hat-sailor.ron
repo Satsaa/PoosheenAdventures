@@ -1,0 +1,13 @@
+(
+    slot: "hat",
+    fit: (weight: 0.1, suits: [("shore", 10)]),
+    words: ["hatted"],
+    sketch: (
+        skins: [("linen", (ramp: "white")), ("band", (ramp: "navy"))],
+        parts: [
+            (skin: "band", shape: Drum(r: "hx * 0.60", half: "hz * 0.13", round: 0.01), at: (0, 0, "hz * 0.88"), turn: (0, 7, 0)),
+            (skin: "linen", shape: Drum(r: "hx * 0.72", half: "hz * 0.13", round: 0.04), at: (0.02, -0.01, "hz * 1.10"), turn: (0, 7, 0)),
+            (skin: "band", shape: Box((0.03, 0.012, 0.09), 0.01), at: ("hx * 0.52", "-hy * 0.5", "hz * 0.58"), turn: (0, -12, 0)),
+        ],
+    ),
+)

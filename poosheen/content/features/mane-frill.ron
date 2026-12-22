@@ -1,0 +1,13 @@
+// Skin stretched between spines, to look bigger than it is.
+(
+    slot: "mane",
+    fit: (weight: 1.4, only: ["coldblood"]),
+    names: ["Frilled"],
+    sketch: (
+        bones: [(name: "frill", role: "crest", at: (0, "-hy * 0.5", 0))],
+        parts: [
+            (bone: "frill", skin: "accent", shape: Egg(("hx * 1.5", 0.045, "hz * 1.5")), at: (0, 0, "hz * 0.15")),
+            (bone: "frill", skin: "horn", times: 7, shape: Limb(to: ("hx * 1.62 * cos(i * 30 - 30)", 0, "hz * 1.62 * sin(i * 30 - 30)"), from_r: 0.03, to_r: 0.012), at: (0, 0.02, "hz * 0.15")),
+        ],
+    ),
+)

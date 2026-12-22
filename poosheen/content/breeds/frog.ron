@@ -1,0 +1,15 @@
+(
+    name: "Frog",
+    about: "One of the town.",
+    tags: ["folk"],
+    fit: (weight: 0.9),
+    ranks: [Folk],
+    plan: "person",
+    way: Some("neighbor"),
+    coats: ["frog-skin"],
+    hides: ["slick"],
+    leans: [("bulk", 0.6), ("tall", 0.15), ("head", 0.8)],
+    wears: [("ears", []), ("muzzle", ["mouth-wide"]), ("tail", []), ("eyes", ["eyes-frog"])],
+    kits: true,
+    mixed: true,
+)

@@ -1,0 +1,14 @@
+(
+    slot: "horns",
+    fit: (weight: 1, suits: [("charger", 4), ("brute", 2), ("gentle", 0.4)], never: ["folk", "jelly", "airborne", "tentacled", "ghostly", "finned"]),
+    words: ["horned"],
+    names: ["Horned"],
+    breaks: true,
+    sketch: (
+        dials: [("horns", (0.75, 1.5))],
+        parts: [
+            (skin: "horn", shape: Limb(to: ("0.17 * horns", 0.03, "0.05 * horns"), from_r: "0.07 * horns", to_r: "0.058 * horns"), at: ("hx * 0.68", -0.02, "hz * 0.60"), mirror: true),
+            (skin: "horn", shape: Limb(to: ("0.03 * horns", 0.05, "0.19 * horns"), from_r: "0.058 * horns", to_r: 0.01), at: ("hx * 0.68 + 0.17 * horns", 0.01, "hz * 0.60 + 0.05 * horns"), mirror: true, join: Soft(0.03)),
+        ],
+    ),
+)

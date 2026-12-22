@@ -135,7 +135,7 @@ pub fn height(span: &Span, long: f32, along: f32) -> f32 {
 }
 
 /// Names the pieces of a span and says where they go. `level` is that of its banks.
-pub fn lay(span: &Span, index: u16, s: &Strip, level: i8, px: i32, out: &mut Vec<(Laid, Point)>) {
+pub fn lay(span: &Span, index: u16, s: &Strip, level: i8, px: i32, out: &mut Vec<Laid>) {
     let mut layers = vec![Layer::Deck];
     if matches!(span.support, Some(Support::Piles { .. })) {
         layers.push(Layer::Support);
@@ -155,24 +155,22 @@ pub fn lay(span: &Span, index: u16, s: &Strip, level: i8, px: i32, out: &mut Vec
         let near = (side.1 * s.wide).max(0);
         let foot = s.from.y * px + (dy * (2 * i + 1) * px / 2 + near * px) / k;
         for layer in &layers {
-            out.push((
-                Laid {
-                    key: Key::Span(SpanPart {
-                        span: index,
-                        facing: s.facing,
-                        long: long as u16,
-                        wide: s.wide as u8,
-                        part: part as u16,
-                        layer: *layer,
-                    }),
-                    at: s.from,
+            out.push(Laid {
+                key: Key::Span(SpanPart {
+                    span: index,
+                    facing: s.facing,
+                    long: long as u16,
+                    wide: s.wide as u8,
+                    part: part as u16,
                     layer: *layer,
-                    order: foot,
-                    level,
-                },
-                // Pieces are drawn from where the part begins.
-                Point::new(s.facing.delta().0 * i * px, dy * i * px),
-            ));
+                }),
+                at: s.from,
+                // Drawn from where the part begins, half a tile on for each on a diagonal.
+                by: Point::new(s.facing.delta().0 * i * px / k, dy * i * px / k),
+                layer: *layer,
+                order: foot,
+                level,
+            });
         }
     }
 }

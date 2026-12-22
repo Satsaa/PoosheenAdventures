@@ -1,0 +1,16 @@
+// Bright, under a heavy brow that slants down to the middle.
+(
+    slot: "eyes",
+    fit: (weight: 2, suits: [("fierce", 3), ("gentle", 0.05), ("critter", 0.2)], never: ["folk"]),
+    words: ["glaring"],
+    sketch: (
+        dials: [("eyes", (0.85, 1.3)), ("brow", (0.7, 1.2))],
+        lets: [("ex", "hx * 0.42"), ("ez", "hz * 0.12"), ("ey", "on(ex, ez, hx, hy, hz) - 0.01")],
+        marks: [
+            (on: "@", skin: "iris", shape: Box(("0.062 * eyes", 0.03, "0.047 * eyes"), 0), at: ("ex", "ey", "ez"), mirror: true, keep: true, glint: "white"),
+            (on: "@", skin: "eye", shape: Box((0.016, 0.03, "0.047 * eyes"), 0), at: ("ex - 0.022", "ey", "ez"), mirror: true, keep: true),
+            (bone: "brow", on: "@", skin: "eye", shape: Limb(to: ("0.125 * eyes", 0, "0.055 * brow"), from_r: 0.016, to_r: 0.016), at: ("ex - 0.075 * eyes", "ey", "ez + 0.042 * eyes"), mirror: true, keep: true),
+        ],
+        bones: [(name: "brow", role: "brow")],
+    ),
+)

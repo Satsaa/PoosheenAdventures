@@ -1,0 +1,10 @@
+(
+    name: "Gran",
+    fit: (weight: 1.3, only: ["folk"]),
+    words: ["skirted"],
+    wears: [("clothes", ["shawl"]), ("hat", ["hat-kerchief"]), ("glasses", ["glasses"]), ("tool", ["cane"]), ("carried", ["basket"]), ("eyes", ["eyes-content", "eyes-lashes"])],
+    ramps: [("cloth", ["plum", "teal", "crimson"]), ("cloth2", ["petal-white", "cream", "rose"])],
+    leans: [("stoop", 0.7), ("tall", -0.3)],
+    size: 0.9,
+    says: ["You are thin. Take one. Take three.", "In my day the wells were deeper."],
+)

@@ -1,0 +1,16 @@
+// Never sleeps, and hates to be poked.
+(
+    slot: "weakspot",
+    fit: (weight: 1, suits: [("dungeon", 2), ("ghostly", 2), ("water", 1.5)], never: ["mineral"]),
+    sketch: (
+        bones: [(name: "heart", at: (0, 0, 0.02))],
+        parts: [
+            (skin: "dark", shape: Ring(r: 0.13, tube: 0.045)),
+            (bone: "heart", skin: "white", shape: Ball(0.125)),
+        ],
+        marks: [
+            (bone: "heart", skin: "iris", shape: Ball(0.085), at: (0, -0.02, 0.11)),
+            (bone: "heart", skin: "eye", shape: Ball(0.045), at: (0, -0.02, 0.12)),
+        ],
+    ),
+)

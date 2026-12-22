@@ -1,0 +1,12 @@
+(
+    slot: "tail",
+    fit: (weight: 0),
+    sketch: (
+        bones: [(name: "tail"), (name: "tip", role: "tail", parent: "tail", at: (0.14, -0.10, 0.12))],
+        parts: [
+            (bone: "tail", skin: "main", shape: Limb(to: (0.14, -0.10, 0.12), from_r: 0.05, to_r: 0.045)),
+            (bone: "tip", skin: "cloth", shape: Cone(base: 0.09, tip: 0.04, height: 0.10), at: (0, 0, 0)),
+            (bone: "tip", skin: "cloth2", shape: Cone(base: 0.08, tip: 0.03, height: 0.10), at: (0, 0, 0.08)),
+        ],
+    ),
+)

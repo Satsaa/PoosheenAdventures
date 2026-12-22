@@ -1,0 +1,13 @@
+(
+    slot: "hat",
+    fit: (weight: 2, suits: [("cold", 0.1), ("hot", 3)]),
+    words: ["hatted"],
+    sketch: (
+        skins: [("straw", (ramp: "sand", grain: Weave(0.04)))],
+        parts: [
+            (skin: "straw", shape: Drum(r: "hx * 1.12", half: 0.022, round: 0.015), at: (0, -0.01, "hz * 0.66"), turn: (3, 4, 0)),
+            (skin: "straw", shape: Egg(("hx * 0.60", "hx * 0.58", "hz * 0.52")), at: (0, -0.02, "hz * 0.80")),
+        ],
+        marks: [(skin: "cloth", shape: Box((1, 1, "hz * 0.09"), 0), at: (0, 0, "hz * 0.86"))],
+    ),
+)

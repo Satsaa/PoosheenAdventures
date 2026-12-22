@@ -1,0 +1,9 @@
+(
+    name: "Doorman",
+    fit: (weight: 1.6, only: ["knoblin"], suits: [("dire", 2)]),
+    words: ["guard", "shielded"],
+    wears: [("weapon", ["blade", "club"]), ("shield", ["shield-round", "shield-tall"]), ("helmet", ["helmet-horned", "helmet-pot"])],
+    size: 1.12,
+    leans: [("bulk", 0.3)],
+    says: [],
+)

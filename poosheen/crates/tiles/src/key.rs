@@ -8,6 +8,8 @@ pub const GROUND_PERIOD: u8 = 4;
 /// Tiles after which a wall repeats along its length.
 pub const WALL_PERIOD: u8 = 8;
 pub const VARIANTS: u8 = 5;
+/// Arrangements of strewn things.
+pub const HEAPS: u8 = 12;
 /// Tiles of dark a skirt or an underside reaches down.
 pub const REACH: i32 = 3;
 
@@ -27,6 +29,13 @@ pub enum Key {
         patch: u8,
         mask: Mask,
     },
+    /// Loose things of one layer of a ground, a few together or one alone, that lie across tile sides.
+    Strew {
+        material: u16,
+        layer: u8,
+        variant: u8,
+        lone: bool,
+    },
     Liquid {
         material: u16,
         depth: u8,
@@ -44,11 +53,22 @@ pub enum Key {
         mask: Mask,
     },
     Wall(Wall),
+    /// Rock between rooms.
+    Cap {
+        material: u16,
+        phase: Phase,
+        mask: Mask,
+    },
     Skirt(Skirt),
     Hang(Hang),
     Band(Band),
     Stair(Stair),
     Span(SpanPart),
+    /// What stands on one row of tiles of a building. `plan` numbers the buildings that look alike.
+    Shell {
+        plan: u32,
+        row: u8,
+    },
 }
 
 /// How a wall ends at its top or bottom.
@@ -92,6 +112,8 @@ pub struct Skirt {
     /// Tiles from the edge; tile diagonals for a face that looks diagonally.
     pub row: u8,
     pub phase: u8,
+    /// Where the tile is across its length: its ragged end goes on around corners.
+    pub drift: u8,
     pub mask: Mask,
 }
 
@@ -139,14 +161,23 @@ pub struct Band {
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Style {
-    /// A material growing over a lower one.
-    Grow(u16),
+    /// A material growing over a lower one. The lower one is [`PLAIN`] unless it has a verge of its own.
+    Grow {
+        over: u16,
+        under: u16,
+    },
     /// Land above liquid: growth, bank, foam.
-    Shore { land: u16, liquid: u16 },
+    Shore {
+        land: u16,
+        liquid: u16,
+    },
     /// Liquid against a wall.
     Wash(u16),
     /// Shallower liquid over deeper, by the depth of the shallower.
-    Shoal { liquid: u16, depth: u8 },
+    Shoal {
+        liquid: u16,
+        depth: u8,
+    },
     /// Ground hanging over the top of a wall or into the void.
     Crest(u16),
     /// Border of floating ground where its underside is not seen.
@@ -155,8 +186,24 @@ pub enum Style {
     Froth(u16),
     /// Where liquid tips over.
     Brink(u16),
-    /// Sides of a fall.
+    /// Sides of a fall, on the fall and on the wall beside it.
     Spray(u16),
+    Spill(u16),
+    /// Before the foot of a fall.
+    Mist(u16),
+}
+
+/// No verge.
+pub const PLAIN: u16 = u16::MAX;
+
+impl Style {
+    /// Whether two bands are one that goes on around a corner.
+    pub fn goes_on_as(self, other: Self) -> bool {
+        match (self, other) {
+            (Self::Grow { over: a, .. }, Self::Grow { over: b, .. }) => a == b,
+            _ => self == other,
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -193,6 +240,8 @@ pub struct SpanPart {
 pub enum Layer {
     /// Covers every triangle that is not void exactly once.
     Ground,
+    /// Tufts and stones that lie across tile sides, only amid their own ground.
+    Strew,
     /// Bands where surfaces meet. Hardly ever overlap; `order` says which wins.
     Edge,
     Stair,
@@ -201,7 +250,8 @@ pub enum Layer {
     Deck,
     /// Far rail, behind whoever walks.
     Back,
-    /// Near rail, before whoever walks. Sort it with the sprites by `order`, a pixel row.
+    /// Near rails and buildings, before or behind whoever walks. Sort them with the sprites by `order`, a
+    /// pixel row.
     Front,
 }
 

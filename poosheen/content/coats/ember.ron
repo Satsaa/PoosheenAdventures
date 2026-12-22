@@ -1,0 +1,6 @@
+(
+    names: ["Ember", "Cinder", "Ash"],
+    fit: (weight: 1, only: ["fire", "hot"], suits: [("fire", 6)], never: ["cold", "water"]),
+    words: ["fiery"],
+    ramps: [("main", ["crimson", "magma-rock"]), ("pale", ["ember"]), ("dark", ["soot"]), ("accent", ["flame", "sun"]), ("iris", ["flame"])],
+)

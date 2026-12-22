@@ -1,0 +1,12 @@
+(
+    clips: ["burrow"],
+    fit: (needs: ["burrower"]),
+    seconds: 0.6,
+    frames: 8,
+    once: true,
+    sunk: true,
+    tracks: [
+        (role: "body", of: Turn, keys: [(0, (0, 0, 0)), (0.3, (-30, 0, 0)), (1, (-36, 0, 0))], waves: [(amount: (0, 6, 0), turns: 4)]),
+        (role: "root", of: Move, keys: [(0, (0, 0, 0)), (0.3, (0, 0, 0.05)), (1, (0, 0, "-tall * 1.1"))]),
+    ],
+)

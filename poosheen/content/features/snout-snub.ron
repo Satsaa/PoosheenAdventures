@@ -1,0 +1,12 @@
+// A pink disk with two holes.
+(
+    slot: "muzzle",
+    fit: (weight: 0),
+    sketch: (
+        parts: [(bone: "@", skin: "main", shape: Drum(r: "hx * 0.34", half: 0.05, round: 0.03), at: (0, "hy * 0.96", "-hz * 0.18"), turn: (86, 0, 0))],
+        marks: [
+            (bone: "@", skin: "eye", shape: Box((0.018, 0.05, 0.028), 0), at: ("hx * 0.12", "hy * 0.96 + 0.05", "-hz * 0.18"), mirror: true, keep: true),
+            (bone: "@", skin: "dark", shape: Limb(to: (0.06, 0, 0.02), from_r: 0.01, to_r: 0.01), at: (0.0, "hy * 0.9", "-hz * 0.62"), mirror: true, keep: true, from: 24),
+        ],
+    ),
+)

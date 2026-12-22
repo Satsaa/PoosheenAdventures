@@ -1,0 +1,27 @@
+(
+    name: "Fire breath",
+    fit: (only: ["boss", "miniboss"], needs: ["jawed"], weight: 2, suits: [("fiery", 4), ("fire", 3), ("many-headed", 4)], never: ["ice", "water"]),
+    strikes: Reach(far: 1.8, wide: 1.6),
+    seconds: (0.9, 0.8, 0.6),
+    frames: (8, 9, 6),
+    rests: 3,
+    adds: (
+        bones: [(name: "gust{i}", role: "gust", times: 9, at: (0, "wide * 0.34", "tall * 0.46"), swell: (-3, -3, -3))],
+        parts: [
+            (bone: "gust{i}", times: 9, skin: "outer", shape: Ball("wide * 0.085")),
+            (bone: "gust{i}", times: 9, skin: "outer", shape: Ball("wide * 0.055"), at: ("wide * 0.05 * (1 - 2 * (i % 2))", 0, "wide * 0.035"), join: Soft(0.02)),
+            (bone: "gust{i}", times: 9, skin: "inner", shape: Ball("wide * 0.055"), at: (0, "wide * 0.045", "-wide * 0.008")),
+        ],
+        skins: [("outer", (ramp: "ember", glow: 0.9, bare: true)), ("inner", (ramp: "flame", glow: 1, bare: true))],
+    ),
+    tracks: [
+        // One after another out of the mouth, growing, then thin and gone.
+        (role: "gust", of: Swell, keys: [(1, (0, 0, 0)), (1.03, (2.3, 2.3, 2.3)), (1.3, (3.1, 3.1, 3.1)), (1.45, (2.6, 2.6, 2.6)), (1.5, (0, 0, 0))], late: "0.055 * (i - 1)"),
+        (role: "gust", of: Move, keys: [(1, (0, 0, 0)), (1.5, ("sin(i * 140) * wide * 0.24", "wide * (0.85 + 0.12 * cos(i * 200))", "-tall * (0.30 + 0.08 * cos(i * 100))"))], late: "0.055 * (i - 1)"),
+        (role: "gust", of: Turn, keys: [(1, (0, 0, 0)), (1.5, (0, "70 * (1 - 2 * (i % 2))", 0))], late: "0.055 * (i - 1)"),
+        (role: "head", of: Turn, keys: [(0, (0, 0, 0)), (1, (24, 0, 0)), (1.2, (-18, 0, 0)), (2, (-14, 0, 0)), (3, (0, 0, 0))]),
+        (role: "head", of: Move, keys: [(0, (0, 0, 0)), (1, (0, -0.08, 0.04)), (1.2, (0, 0.10, -0.02)), (2, (0, 0.10, -0.02)), (3, (0, 0, 0))]),
+        (role: "jaw", of: Turn, keys: [(0, (0, 0, 0)), (1, (-10, 0, 0)), (1.15, (-34, 0, 0)), (2, (-34, 0, 0)), (2.3, (0, 0, 0)), (3, (0, 0, 0))]),
+        (role: "body", of: Swell, keys: [(0, (0, 0, 0)), (1, (0.08, 0.05, 0.08)), (2, (-0.04, 0, -0.04)), (3, (0, 0, 0))]),
+    ],
+)

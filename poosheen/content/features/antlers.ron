@@ -1,0 +1,16 @@
+(
+    slot: "horns",
+    fit: (weight: 0.7, only: ["warmblood"], suits: [("forest", 3), ("cold", 2), ("gentle", 2), ("swarmer", 0.1), ("airborne", 0)], never: ["folk"]),
+    words: ["horned"],
+    names: ["Antlered"],
+    breaks: true,
+    sketch: (
+        dials: [("horns", (0.8, 1.35))],
+        parts: [
+            (skin: "horn", shape: Limb(to: ("0.13 * horns", -0.03, "0.20 * horns"), from_r: 0.042, to_r: 0.03), at: ("hx * 0.45", -0.02, "hz * 0.75"), mirror: true),
+            (skin: "horn", shape: Limb(to: ("0.02 * horns", -0.02, "0.17 * horns"), from_r: 0.03, to_r: 0.012), at: ("hx * 0.45 + 0.13 * horns", -0.05, "hz * 0.75 + 0.20 * horns"), mirror: true, join: Soft(0.01)),
+            (skin: "horn", shape: Limb(to: ("0.13 * horns", 0.02, "0.07 * horns"), from_r: 0.03, to_r: 0.012), at: ("hx * 0.45 + 0.12 * horns", -0.05, "hz * 0.75 + 0.18 * horns"), mirror: true, join: Soft(0.01)),
+            (skin: "horn", shape: Limb(to: ("-0.05 * horns", 0.05, "0.10 * horns"), from_r: 0.028, to_r: 0.012), at: ("hx * 0.45 + 0.07 * horns", -0.03, "hz * 0.75 + 0.11 * horns"), mirror: true, join: Soft(0.01)),
+        ],
+    ),
+)

@@ -1,0 +1,5 @@
+(
+    fit: (weight: 1.6, suits: [("forest", 3)], only: ["mineral", "plantlike"], never: ["rocky", "fire"]),
+    words: ["wooden"],
+    skins: [("main", (grain: Wood(0.07))), ("dark", (grain: Wood(0.05)))],
+)

@@ -1,0 +1,23 @@
+// All mouth. The teeth are thorns, more or less.
+(
+    slot: "bloom",
+    fit: (weight: 2, suits: [("lurker", 3), ("spitter", 0.4)]),
+    words: ["biting", "jawed"],
+    names: ["Biting"],
+    sketch: (
+        bones: [(name: "jaw", role: "jaw", at: (0, "-hy * 0.3", "-hz * 0.05"), turn: (-16, 0, 0))],
+        parts: [
+            (bone: "jaw", skin: "main", shape: Egg(("hx * 0.96", "hy * 0.95", "hz * 0.46")), at: (0, "hy * 0.42", "-hz * 0.32")),
+            (bone: "@", skin: "main", shape: Egg(("hx", "hy", "hz * 0.74")), at: (0, 0, "hz * 0.30")),
+            (bone: "@", skin: "horn", times: 5, shape: Limb(to: (0, 0.01, -0.09), from_r: 0.034, to_r: 0.006), at: ("(i - 3) * hx * 0.34", "hy * (0.93 - 0.10 * (i - 3) * (i - 3))", "-hz * 0.02")),
+            (bone: "jaw", skin: "horn", times: 4, shape: Limb(to: (0, 0.01, 0.08), from_r: 0.03, to_r: 0.006), at: ("(i - 2.5) * hx * 0.36", "hy * (1.24 - 0.10 * (i - 2.5) * (i - 2.5))", "-hz * 0.16")),
+        ],
+        marks: [
+            (bone: "@", skin: "mouth", shape: Box(("hx * 0.9", "hy * 2", "hz * 0.2"), 0), at: (0, "hy * 0.3", "-hz * 0.30")),
+            (bone: "jaw", skin: "mouth", shape: Box(("hx * 0.82", "hy * 1.1", "hz * 0.16"), 0), at: (0, "hy * 0.42", 0)),
+            (bone: "@", skin: "dark", shape: Ball("hz * 0.17"), at: ("hx * 0.55", "hy * 0.45", "hz * 0.80")),
+            (bone: "@", skin: "dark", shape: Ball("hz * 0.13"), at: ("-hx * 0.35", "hy * 0.5", "hz * 0.92")),
+        ],
+        sockets: [(name: "eyes", bone: "@", at: (0, 0, "hz * 0.36"), takes: ["eyes"], dims: ("hx", "hy", "hz * 0.7"))],
+    ),
+)

@@ -1,0 +1,13 @@
+(
+    about: "Lies flat and still until you are near, then jumps.",
+    fit: (suits: [("forest", 1.6), ("bog", 1.6), ("dark", 1.4), ("critter", 0.1)]),
+    words: ["ambusher", "fierce", "melee", "leaper", "fanged"],
+    leans: [("bulk", 0.3), ("long", 0.8), ("legs", 0.7), ("jaw", 0.95), ("tail", 0.8), ("eyes", 0.7), ("horns", 0.3)],
+    size: (0.95, 1.05),
+    temper: Lurking,
+    senses: (sight: 3.5, angle: 360, hearing: 3),
+    speed: 1.2,
+    weakness: (about: "Lands badly when it misses.", during: ["recover"], to: ["light", "cut"]),
+    attacks: (1, 2),
+    drops: ["money"],
+)

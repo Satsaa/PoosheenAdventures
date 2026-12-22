@@ -1,0 +1,8 @@
+(
+    name: "Hedge wizard",
+    fit: (weight: 0.35, only: ["folk"]),
+    words: ["magic"],
+    wears: [("clothes", ["gown"]), ("hat", ["hat-pointy"]), ("tool", ["staff"]), ("beard", ["beard"]), ("carried", ["book"])],
+    ramps: [("cloth", ["petal-violet", "petal-blue", "moss"])],
+    says: ["It was meant to do that."],
+)

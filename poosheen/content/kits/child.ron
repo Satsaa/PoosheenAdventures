@@ -1,0 +1,9 @@
+(
+    name: "Kid",
+    fit: (weight: 2.2, only: ["folk"]),
+    words: [],
+    wears: [("clothes", ["overalls", "sweater", "tunic"]), ("hat", []), ("tool", ["lollipop", "balloon"]), ("carried", []), ("glasses", []), ("beard", []), ("pack", []), ("eyes", ["eyes-round"])],
+    leans: [("head", 0.55), ("tall", -0.5), ("bulk", -0.15), ("eyes", 0.3)],
+    size: 0.68,
+    says: ["Bet you cannot catch me!", "Are you a hero? You are short."],
+)

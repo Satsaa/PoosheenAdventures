@@ -1,0 +1,6 @@
+(
+    names: ["Venom", "Toxic", "Blight"],
+    fit: (weight: 0.7, suits: [("bog", 4), ("spitter", 3), ("dungeon", 1.6), ("gentle", 0.05), ("poison", 8)], never: ["ghostly", "mineral"]),
+    words: ["poison"],
+    ramps: [("main", ["plum", "violet"]), ("pale", ["mint-cream"]), ("dark", ["midnight"]), ("accent", ["toxic"]), ("iris", ["toxic"])],
+)

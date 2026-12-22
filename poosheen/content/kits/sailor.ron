@@ -1,0 +1,8 @@
+(
+    name: "Sailor",
+    fit: (weight: 0.6, only: ["folk"], suits: [("shore", 10)]),
+    words: [],
+    wears: [("clothes", ["sweater"]), ("hat", ["hat-sailor"]), ("glasses", ["eyepatch"]), ("carried", [])],
+    ramps: [("cloth", ["petal-white"]), ("cloth2", ["navy"])],
+    says: ["The land keeps standing still. I do not trust it."],
+)

@@ -1,0 +1,9 @@
+(
+    clips: ["idle", "alert"],
+    layer: true,
+    fit: (needs: ["rooted"]),
+    tracks: [
+        (role: "stem", of: Turn, waves: [(amount: (0, 7, 0), phase: "-0.1 * i"), (amount: (3, 0, 0), phase: 0.25)]),
+        (role: "leaf", of: Turn, waves: [(amount: (0, 6, 0), phase: "i * 0.21")]),
+    ],
+)

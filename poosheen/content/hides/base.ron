@@ -1,0 +1,20 @@
+// How the parts are covered that are the same on everybody.
+(
+    base: true,
+    skins: [
+        ("white", (glow: 0.4)),
+        ("iris", (glow: 0.75)),
+        ("horn", (shine: 0.25, polish: 0.3)),
+        ("metal", (shine: 0.8, polish: 0.6)),
+        ("trim", (shine: 0.9, polish: 0.6)),
+        ("wood", (grain: Wood(0.05))),
+        ("cloth", (grain: Weave(0.05))),
+        ("cloth2", (grain: Weave(0.05))),
+        ("crystal", (shine: 0.9, polish: 0.7, glow: 0.35)),
+        ("flame", (glow: 1.0, bare: true)),
+        ("stone", (grain: Rock(0.16))),
+        ("star", (glow: 0.8)),
+        ("puff", (glow: 0.3)),
+        ("accent", (shine: 0.2, polish: 0.3)),
+    ],
+)

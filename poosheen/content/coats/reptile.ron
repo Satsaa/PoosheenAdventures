@@ -1,0 +1,5 @@
+(
+    names: ["Mire", "Reed", "Emerald"],
+    fit: (weight: 2.4, only: ["coldblood"], suits: [("bog", 2), ("wet", 2), ("forest", 1.5), ("cold", 0.3)], never: ["fire"]),
+    ramps: [("main", ["turtle", "moss", "swamp", "teal"]), ("pale", ["toad-pale"]), ("dark", ["needle"]), ("accent", ["coral", "petal-yellow", "magenta"])],
+)

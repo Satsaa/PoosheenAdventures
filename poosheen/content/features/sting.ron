@@ -1,0 +1,17 @@
+// Bent over its own head, with a drop at the end.
+(
+    slot: "sting",
+    fit: (weight: 1.4, suits: [("dry", 3), ("spitter", 2), ("spidery", 0.1), ("gentle", 0)]),
+    words: ["stinger"],
+    names: ["Stinging"],
+    sketch: (
+        dials: [("tail", (0.85, 1.25))],
+        bones: [(name: "tail"), (name: "mid", role: "tail", parent: "tail", at: (0, "-0.10 * tail", "0.20 * tail")), (name: "tip", role: "tail", parent: "mid", at: (0, "0.10 * tail", "0.20 * tail"))],
+        parts: [
+            (bone: "tail", skin: "main", shape: Limb(to: (0, "-0.10 * tail", "0.20 * tail"), from_r: 0.10, to_r: 0.085)),
+            (bone: "mid", skin: "main", shape: Limb(to: (0, "0.10 * tail", "0.20 * tail"), from_r: 0.082, to_r: 0.07)),
+            (bone: "tip", skin: "accent", shape: Egg((0.095, 0.10, 0.085)), at: (0, 0.04, 0.02)),
+            (bone: "tip", skin: "horn", shape: Limb(to: (0, 0.14, -0.07), from_r: 0.042, to_r: 0.006), at: (0, 0.11, 0.02)),
+        ],
+    ),
+)

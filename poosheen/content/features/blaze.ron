@@ -1,0 +1,9 @@
+// A white stripe up the nose, white cheeks.
+(
+    slot: "mask",
+    fit: (weight: 0),
+    sketch: (marks: [
+        (bone: "@", skin: "pale", shape: Egg(("hx * 0.60", "hy * 0.6", "hz * 0.50")), at: (0, "hy * 0.80", "-hz * 0.52")),
+        (bone: "@", skin: "pale", shape: Limb(to: (0, -0.05, "hz * 0.9"), from_r: "hx * 0.20", to_r: 0.02), at: (0, "hy * 0.98", "-hz * 0.2")),
+    ]),
+)

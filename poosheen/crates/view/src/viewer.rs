@@ -7,6 +7,7 @@ use crate::mood;
 use crate::overview::Overview;
 use crate::render::{Renderer, Stats};
 use crate::scene::{Scene, Studio};
+use crate::shade::Shades;
 use content::mood::Over;
 use content::{Content, Mood, Particle, Ref};
 use core_::{Point, World};
@@ -128,9 +129,12 @@ pub struct Viewer {
     stop: bool,
     sprites: Vec<Sprite>,
     lamps: Vec<Lamp>,
+    shades: Shades,
     dots: Vec<Dot>,
     /// Pictures are made at once rather than over the next frames.
     pub patient: bool,
+    /// Pictures are made by someone else, who watches [`Viewer::studio`].
+    away: bool,
 }
 
 impl Viewer {
@@ -161,8 +165,10 @@ impl Viewer {
             stop: false,
             sprites: Vec::new(),
             lamps: Vec::new(),
+            shades: Shades::default(),
             dots: Vec::new(),
             patient: false,
+            away: false,
         }
     }
 
@@ -222,7 +228,9 @@ impl Viewer {
     fn paint_again(&mut self) {
         let Some(world) = &self.world else { return };
         let art = self.maker.art(world, self.settings.density);
-        self.studio = Some(if self.patient {
+        self.studio = Some(if self.away {
+            Studio::away(art)
+        } else if self.patient {
             Studio::patient(art)
         } else {
             Studio::new(art)
@@ -424,6 +432,22 @@ impl Viewer {
             return;
         }
         self.settings.density = px;
+        self.begin_again();
+    }
+
+    pub const fn studio(&self) -> Option<&Studio> {
+        self.studio.as_ref()
+    }
+
+    /// Whether someone else makes the pictures.
+    pub fn leave_pictures(&mut self, away: bool) {
+        if self.away != away {
+            self.away = away;
+            self.begin_again();
+        }
+    }
+
+    fn begin_again(&mut self) {
         self.paint_again();
         if let Some(s) = &self.scene {
             let follow = self.follow;
@@ -541,6 +565,15 @@ impl Viewer {
         );
         let end = Point::new(corner.x + size.x, corner.y + size.y);
         let lit = self.settings.lamps && light.lamps > 0.0;
+        let shaded = lit && self.settings.shadows && far.is_none();
+        if lit && far.is_none() {
+            let scene = self.scene.as_mut()?;
+            scene.lamps(corner, end, self.seconds, &mut self.lamps);
+            if shaded {
+                scene.shade(corner, end, &mut self.lamps, &mut self.shades);
+            }
+        }
+        let scene = self.scene.as_ref()?;
         let supply: &dyn Supply = if let Some(tiles) = far {
             if !self.overviews.iter().any(|o| o.tiles == tiles) {
                 self.overviews
@@ -559,9 +592,6 @@ impl Viewer {
             map
         } else {
             scene.sprites(corner, end, &mut self.sprites);
-            if lit {
-                scene.lamps(corner, end, self.seconds, &mut self.lamps);
-            }
             if self.settings.particles {
                 let brought: Vec<(Ref<Particle>, f32)> = self
                     .events
@@ -597,6 +627,7 @@ impl Viewer {
                 light,
                 sprites: &self.sprites,
                 lamps: &self.lamps,
+                shades: shaded.then_some(&self.shades),
                 dots: &self.dots,
                 switches: Switches {
                     lamps: self.settings.lamps,

@@ -1,0 +1,14 @@
+// Nothing but shell.
+(
+    clips: ["hide"],
+    fit: (needs: ["shelled"]),
+    seconds: 0.4,
+    frames: 5,
+    once: true,
+    tracks: [
+        (role: "head", of: Move, keys: [(0, (0, 0, 0)), (0.7, (0, "-sd * 0.8", -0.02)), (1, (0, "-sd * 0.8", -0.02))]),
+        (role: "foot", of: Move, keys: [(0, (0, 0, 0)), (0.7, (-0.12, 0, 0.03)), (1, (-0.12, 0, 0.03))]),
+        (role: "arm", of: Move, keys: [(0, (0, 0, 0)), (0.7, (-0.2, -0.2, 0)), (1, (-0.2, -0.2, 0))]),
+        (role: "body", of: Move, keys: [(0, (0, 0, 0)), (0.8, (0, 0, "-legs - 0.04")), (1, (0, 0, "-legs - 0.03"))]),
+    ],
+)

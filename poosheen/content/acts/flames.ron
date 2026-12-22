@@ -1,0 +1,8 @@
+(
+    clips: ["idle", "walk", "alert", "attack", "stunned", "hurt", "sleep"],
+    layer: true,
+    tracks: [
+        (role: "flame", of: Swell, waves: [(amount: (0.08, 0, 0.20), turns: 3, phase: "i * 0.3")]),
+        (role: "flame", of: Turn, waves: [(amount: (0, 9, 0), turns: 2, phase: "i * 0.23")]),
+    ],
+)

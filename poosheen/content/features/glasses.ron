@@ -1,0 +1,12 @@
+(
+    slot: "glasses",
+    fit: (weight: 2),
+    sketch: (
+        lets: [("ex", "hx * 0.42"), ("ez", "hz * 0.15"), ("ey", "on(ex, ez, hx, hy, hz) + 0.05")],
+        parts: [
+            (skin: "trim", shape: Ring(r: 0.088, tube: 0.014), at: ("ex", "ey", "ez"), turn: (90, 0, -16), mirror: true),
+            (skin: "trim", shape: Limb(to: ("-ex + 0.09", 0.02, 0), from_r: 0.013, to_r: 0.013), at: ("ex - 0.09", "ey + 0.02", "ez"), mirror: true),
+            (skin: "trim", shape: Limb(to: ("hx * 0.96 - ex - 0.08", "-hy * 0.7", 0.03), from_r: 0.012, to_r: 0.012), at: ("ex + 0.08", "ey - 0.02", "ez"), mirror: true),
+        ],
+    ),
+)

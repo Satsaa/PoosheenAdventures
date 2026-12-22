@@ -1,0 +1,13 @@
+(
+    slot: "weapon",
+    fit: (weight: 1.2, only: ["handed"], suits: [("guard", 2.5), ("archer", 0.6), ("summoner", 0), ("brute", 0.3)], never: ["folk"]),
+    words: ["spear", "stabs"],
+    sketch: (
+        bones: [(name: "weapon", role: "held", turn: (8, 4, 0))],
+        parts: [
+            (bone: "weapon", skin: "wood", shape: Limb(to: (0, 0, 0.88), from_r: 0.026, to_r: 0.026), at: (0, 0.05, -0.30)),
+            (bone: "weapon", skin: "metal", shape: Cone(base: 0.062, tip: 0.005, height: 0.19), at: (0, 0.05, 0.56)),
+            (bone: "weapon", skin: "accent", shape: Ball(0.045), at: (0, 0.05, 0.54)),
+        ],
+    ),
+)

@@ -1,0 +1,21 @@
+(
+    slot: "wings",
+    fit: (weight: 1.2, suits: [("night", 2), ("forest", 2.5), ("settled", 2), ("gentle", 2.5)]),
+    words: ["winged", "mothlike"],
+    names: ["Moth"],
+    sketch: (
+        dials: [("wings", (0.85, 1.25))],
+        lets: [("w", "0.32 * wings")],
+        skins: [("sail", (like: "accent"))],
+        bones: [(name: "wing", at: ("hx * 0.7", 0, 0.02)), (name: "wingtip", parent: "wing", at: (0, 0.01, -0.08))],
+        parts: [
+            (bone: "wingtip", skin: "sail", shape: Egg(("w * 0.46", 0.025, "w * 0.40")), at: ("w * 0.40", 0, "-w * 0.22"), turn: (0, 28, 0)),
+            (bone: "wing", skin: "sail", shape: Egg(("w * 0.68", 0.025, "w * 0.46")), at: ("w * 0.60", 0, "w * 0.34"), turn: (0, -32, 0)),
+        ],
+        marks: [
+            (bone: "wing", skin: "eye", shape: Ball("w * 0.17"), at: ("w * 0.72", 0, "w * 0.42")),
+            (bone: "wing", skin: "white", shape: Ball("w * 0.075"), at: ("w * 0.72", 0, "w * 0.42")),
+            (bone: "wingtip", skin: "dark", shape: Ball("w * 0.13"), at: ("w * 0.46", 0, "-w * 0.28")),
+        ],
+    ),
+)

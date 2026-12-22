@@ -1,0 +1,12 @@
+// Grown thick over the years, plate over plate.
+(
+    slot: "plating",
+    fit: (weight: 1, suits: [("armored-body", 3), ("coldblood", 2), ("water", 2)], never: ["handed", "mineral"]),
+    names: ["Thickshelled"],
+    sketch: (
+        parts: [
+            (skin: "horn", times: 4, shape: Egg(("hx * (1.12 - 0.05 * abs(i - 2))", "hy * 0.42", "hz * (0.98 - 0.05 * i)")), at: (0, "hy * (0.86 - 0.44 * i)", "hz * (0.28 - 0.03 * i)"), turn: (-14, 0, 0)),
+            (skin: "horn", times: 3, shape: Cone(base: 0.06, tip: 0.008, height: 0.15), at: ("hx * 0.62", "hy * (0.66 - 0.44 * i)", "hz * 0.95"), turn: (6, 34, 0), mirror: true),
+        ],
+    ),
+)

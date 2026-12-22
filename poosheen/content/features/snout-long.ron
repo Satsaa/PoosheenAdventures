@@ -1,0 +1,17 @@
+(
+    slot: "muzzle",
+    fit: (weight: 1.4, only: ["quadruped", "coldblood"], suits: [("ambusher", 3), ("fanged", 2), ("charger", 0.6), ("swarmer", 1.3)], never: ["folk", "finned", "jelly"]),
+    sketch: (
+        dials: [("snout", (0.8, 1.35)), ("jaw", (0.8, 1.2))],
+        bones: [(name: "jaw", at: (0, "hy * 0.6", "-hz * 0.45"))],
+        parts: [
+            (bone: "jaw", skin: "main", shape: Limb(to: (0, "0.22 * snout", -0.02), from_r: "hx * 0.46", to_r: "0.065 * jaw"), join: Soft(0.03)),
+            (skin: "main", bone: "@", shape: Limb(to: (0, "0.25 * snout", "-hz * 0.16"), from_r: "hx * 0.52", to_r: "0.085 * jaw"), at: (0, "hy * 0.62", "-hz * 0.10"), join: Soft(0.05)),
+        ],
+        marks: [
+            (bone: "@", skin: "eye", shape: Egg((0.05, 0.05, 0.034)), at: (0, "hy * 0.62 + 0.25 * snout + 0.07", "-hz * 0.18"), keep: true),
+            (bone: "jaw", skin: "mouth", shape: Box((0.3, 0.6, 0.022), 0), at: (0, 0.1, "hx * 0.40")),
+            (bone: "jaw", skin: "white", shape: Box((0.016, 0.03, 0.02), 0), at: ("hx * 0.27", "0.16 * snout", 0.05), mirror: true, keep: true),
+        ],
+    ),
+)

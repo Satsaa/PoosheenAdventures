@@ -1,0 +1,15 @@
+(
+    slot: "tail",
+    fit: (weight: 0.8, only: ["coldblood", "quadruped"], suits: [("heavy", 3), ("charger", 2), ("miniboss", 2)]),
+    words: ["tail-club"],
+    names: ["Club-tailed"],
+    sketch: (
+        dials: [("tail", (0.9, 1.4))],
+        bones: [(name: "tail"), (name: "tip", role: "tail", parent: "tail", at: ("0.26 * tail", "-0.16 * tail", "0.10 * tail"))],
+        parts: [
+            (bone: "tail", skin: "main", shape: Limb(to: ("0.26 * tail", "-0.16 * tail", "0.10 * tail"), from_r: 0.10, to_r: 0.055), join: Soft(0.04)),
+            (bone: "tip", skin: "horn", shape: Ball("0.115 * tail"), at: (0.04, 0, 0.03)),
+            (bone: "tip", skin: "horn", times: 5, shape: Limb(to: ("0.10 * cos(i * 72 + 18)", 0.02, "0.10 * sin(i * 72 + 18)"), from_r: 0.035, to_r: 0.006), at: ("0.04 + 0.08 * tail * cos(i * 72 + 18)", 0.02, "0.03 + 0.08 * tail * sin(i * 72 + 18)")),
+        ],
+    ),
+)

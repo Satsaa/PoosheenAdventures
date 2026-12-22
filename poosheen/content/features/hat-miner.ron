@@ -1,0 +1,15 @@
+(
+    slot: "hat",
+    fit: (weight: 0),
+    words: ["hatted"],
+    light: (color: 0xffe0a0, reach: 3.5, height: 0.9, power: 0.8),
+    sketch: (
+        skins: [("bulb", (ramp: "light", glow: 1))],
+        parts: [
+            (skin: "trim", shape: Egg(("hx * 0.86", "hy * 0.92", "hz * 0.56")), at: (0, -0.03, "hz * 0.66")),
+            (skin: "trim", shape: Drum(r: "hx * 0.94", half: 0.018, round: 0.01), at: (0, 0, "hz * 0.60"), join: Soft(0.01)),
+            (skin: "metal", shape: Drum(r: 0.085, half: 0.035, round: 0.01), at: (0, "hy * 0.72", "hz * 0.98"), turn: (70, 0, 0)),
+            (skin: "bulb", shape: Ball(0.058), at: (0, "hy * 0.72 + 0.04", "hz * 0.98")),
+        ],
+    ),
+)

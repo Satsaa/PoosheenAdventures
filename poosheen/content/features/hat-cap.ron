@@ -1,0 +1,10 @@
+(
+    slot: "hat",
+    fit: (weight: 1.6),
+    words: ["hatted"],
+    sketch: (parts: [
+        (skin: "cloth", shape: Egg(("hx * 0.74", "hy * 0.84", "hz * 0.40")), at: (0, -0.03, "hz * 0.78"), turn: (-6, 5, 0)),
+        (skin: "cloth", shape: Egg(("hx * 0.46", 0.13, 0.03)), at: (0.01, "hy * 0.72", "hz * 0.72"), turn: (-16, 4, 0), join: Soft(0.02)),
+        (skin: "trim", shape: Ball(0.03), at: (0, -0.03, "hz * 1.20")),
+    ]),
+)

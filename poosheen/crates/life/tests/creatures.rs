@@ -1,0 +1,420 @@
+//! What holds for every creature, whatever is put into the content.
+
+use art::{Baker, Bitmap, Cover};
+use content::creature::{Moves, Sketch};
+use content::formula::Word;
+use content::{Content, Kind, Role};
+use core_::Rng;
+use core_::geom::Dir8;
+use pa_life::{Circumstances, Creature, Species, judge, region};
+use rayon::prelude::*;
+use std::collections::BTreeSet;
+use std::sync::LazyLock;
+
+static CONTENT: LazyLock<Content> =
+    LazyLock::new(|| Content::embedded().unwrap_or_else(|e| panic!("{}", e.join("\n"))));
+
+const LANDS: [&[&str]; 11] = [
+    &["open", "settled"],
+    &["forest", "trees"],
+    &["dry", "hot", "open"],
+    &["cold", "open"],
+    &["wet", "bog"],
+    &["high", "cold", "rocky"],
+    &["shore", "hot", "beach"],
+    &["hot", "rocky", "fire"],
+    &["cave", "dark", "rocky"],
+    &["wet", "open", "water"],
+    &["ruin", "dungeon", "dark"],
+];
+const NEEDED: [&str; 9] = [
+    "idle", "walk", "alert", "hurt", "stunned", "defeat", "sleep", "spawn", "windup",
+];
+
+fn circumstances(land: usize, rank: Role, threat: f32) -> Circumstances {
+    Circumstances {
+        tags: LANDS[land].iter().map(|t| (*t).to_owned()).collect(),
+        rank,
+        threat,
+        ..Circumstances::default()
+    }
+}
+
+/// A crowd: `many` of each plan and rank, in countries where they can live, and all breeds.
+fn crowd(many: u64) -> Vec<(String, Creature)> {
+    let c = &*CONTENT;
+    let mut out: Vec<_> = c
+        .plans
+        .iter()
+        .collect::<Vec<_>>()
+        .into_par_iter()
+        .flat_map_iter(|(plan, name, p)| {
+            let ranks = [Role::Critter, Role::Enemy, Role::Miniboss, Role::Boss];
+            (0..many * 4).filter_map(move |i| {
+                let mut rng = Rng::new(7).fork(name).nth(i);
+                let rank = ranks[i as usize % 4];
+                let some =
+                    (0..12).map(|_| circumstances(rng.below(LANDS.len()), rank, rng.unit() as f32));
+                let at = some.into_iter().collect::<Vec<_>>();
+                let at = at.into_iter().find(|a| a.words().weigh(&p.fit) > 0.0)?;
+                let mut s = Species::new(plan, &at, i, c);
+                let kin = s.variants(c);
+                if i % 3 == 0 && !kin.is_empty() {
+                    s = kin[rng.below(kin.len())].clone();
+                }
+                Some((format!("{name} {rank:?} {i}"), s.member(i, c)))
+            })
+        })
+        .collect();
+    for (r, name, b) in c.breeds.iter() {
+        for rank in &b.ranks {
+            for i in 0..many {
+                let at = circumstances(i as usize % LANDS.len(), *rank, 0.5);
+                let s = Species::of_breed(r, &at, i, c);
+                out.push((format!("{name} {rank:?} {i}"), s.member(i, c)));
+            }
+        }
+    }
+    out
+}
+
+fn full(b: &Bitmap) -> usize {
+    b.texels.iter().filter(|t| t.cover == Cover::Full).count()
+}
+
+/// The lowest row of the figure, counted from the ground it stands on.
+fn lowest(b: &Bitmap) -> Option<i32> {
+    (0..i32::from(b.h)).rev().find_map(|y| {
+        let any = (0..i32::from(b.w)).any(|x| b.get(x, y).is_some_and(|t| t.cover == Cover::Full));
+        any.then_some(y - b.pivot.y)
+    })
+}
+
+#[test]
+fn hundreds_are_sound() {
+    let all = crowd(30);
+    assert!(all.len() > 800, "only {} creatures", all.len());
+    for (who, m) in &all {
+        let mut wrong = Vec::new();
+        m.model.problems(&mut wrong);
+        assert!(wrong.is_empty(), "{who}: {wrong:?}");
+        for clip in NEEDED {
+            let needed = clip != "windup" || !m.strikes.is_empty();
+            assert!(
+                !needed || m.model.clips.contains_key(clip),
+                "{who} has no {clip}"
+            );
+        }
+        for s in &m.strikes {
+            for clip in [&s.windup, &s.clip, &s.recover] {
+                assert!(m.model.clips.contains_key(clip), "{who} has no {clip}");
+            }
+            if let Some(shot) = &s.shot {
+                shot.problems(&mut wrong);
+                assert!(wrong.is_empty(), "{who}, {}: {wrong:?}", s.name);
+            }
+        }
+        let gentle = matches!(m.rank, Role::Folk | Role::Critter);
+        assert!(
+            gentle || !m.strikes.is_empty() || !m.drops.is_empty(),
+            "{who} does nothing"
+        );
+        assert!(
+            !m.name.trim().is_empty() && !m.name.contains("  "),
+            "{who} is called {:?}",
+            m.name
+        );
+        assert!(
+            m.going.speed.is_finite() && m.going.speed < 8.0,
+            "{who}: {}",
+            m.going.speed
+        );
+        assert!(
+            (m.going.pace.iter().sum::<f32>() - 1.0).abs() < 1e-3,
+            "{who}"
+        );
+        if m.rank == Role::Boss {
+            let s = m
+                .stage
+                .as_ref()
+                .unwrap_or_else(|| panic!("{who} has no stage"));
+            assert!(
+                s.phases.len() >= 2 && s.phases.len() == s.forms.len(),
+                "{who}"
+            );
+            for f in s.forms.iter().flatten() {
+                assert!(m.model.formed(f).is_some(), "{who} has no form {f}");
+            }
+        }
+    }
+}
+
+#[test]
+fn every_clip_moves() {
+    crowd(3).par_iter().for_each(|(who, m)| {
+        let baker = Baker::new(&m.model, 32);
+        for (name, clip) in &m.model.clips {
+            let first = baker.bake(name, 0, Dir8::S);
+            let moved = (1..clip.frames).any(|f| {
+                let b = baker.bake(name, f, Dir8::S);
+                b.texels != first.texels || b.pivot != first.pivot
+            });
+            let what: Vec<_> = m.strikes.iter().map(|s| &s.name).collect();
+            assert!(moved, "{who} stands still in {name}, {what:?}");
+        }
+    });
+}
+
+#[test]
+fn planted_feet_stay_planted() {
+    let mut feet = 0;
+    for (who, m) in crowd(8)
+        .iter()
+        .filter(|(_, m)| m.going.moves == Moves::Walks)
+    {
+        let baker = Baker::new(&m.model, 32);
+        let clip = &m.model.clips["walk"];
+        let along = m.going.stride / f32::from(clip.frames) * 32.0;
+        for bone in m.model.bones.iter().filter(|b| b.parent.is_none()) {
+            let foot = ["foot", "hind", "fore"]
+                .iter()
+                .any(|n| bone.name.starts_with(n));
+            if !foot {
+                continue;
+            }
+            feet += 1;
+            // Seen from the side, the ground passes by whole pixels, and a foot on it goes along.
+            let at: Vec<_> = (0..clip.frames)
+                .filter_map(|f| baker.spot("walk", f, Dir8::E, &bone.name))
+                .map(|p| p.0)
+                .collect();
+            let down = at.iter().map(|p| p.y).max().unwrap_or(0);
+            let mut held = 0;
+            for f in 0..at.len() {
+                let (a, b) = (at[f], at[(f + 1) % at.len()]);
+                if a.y == down && b.y == down && b.x < a.x {
+                    held += 1;
+                    let slip = ((a.x - b.x) as f32 - along).abs();
+                    assert!(slip < 0.5, "{who}: {} slides by {slip} at {f}", bone.name);
+                }
+            }
+            assert!(held >= 2, "{who}: {} is never set down: {at:?}", bone.name);
+        }
+    }
+    assert!(feet > 100, "only {feet} feet");
+}
+
+#[test]
+fn nothing_floats_or_sinks() {
+    for (who, m) in crowd(6) {
+        let b = Baker::new(&m.model, 32).bake("idle", 0, Dir8::S);
+        let low = lowest(&b).unwrap_or_else(|| panic!("{who} is not to be seen"));
+        let up = matches!(m.going.moves, Moves::Flies | Moves::Floats);
+        // What stands reaches down to about where it stands, toes a little before it.
+        let reach = (m.tall.max(m.girth * 2.0) * 32.0 * 0.45) as i32 + 6;
+        assert!(low <= reach, "{who} sinks: {low}");
+        assert!(up || low >= -3, "{who} floats: {low}");
+        assert!(full(&b) > 40, "{who} is a speck");
+    }
+}
+
+#[test]
+fn faces_are_seen_from_the_front_and_the_sides() {
+    let all = crowd(6);
+    let views = [Dir8::S, Dir8::SE, Dir8::SW, Dir8::E, Dir8::W];
+    let mut hidden = Vec::new();
+    // Those without eyes are all mouth.
+    for (who, m) in all
+        .iter()
+        .filter(|(_, m)| m.model.marks.iter().any(|k| k.glint.is_some()))
+    {
+        for v in views {
+            if judge::face(&m.model, 32, v) == 0 {
+                hidden.push(format!("{who} {v:?} {}", m.name));
+            }
+        }
+    }
+    let share = hidden.len() as f32 / (all.len() * views.len()) as f32;
+    println!("{share} hidden: {hidden:#?}");
+    assert!(share < 0.01, "{share}: {hidden:#?}");
+}
+
+#[test]
+fn species_of_a_region_differ() {
+    let c = &*CONTENT;
+    let palette = art::Palette::new(&c.ramps);
+    let apart: Vec<(usize, f32)> = (0..LANDS.len() * 3)
+        .into_par_iter()
+        .flat_map_iter(|i| {
+            let at = circumstances(i % LANDS.len(), Role::Enemy, 0.4);
+            let all = region(&at, 4.0, i as u64, c);
+            let looks: Vec<_> = all
+                .iter()
+                .map(|s| judge::look(&s.member(0, c).model, &palette))
+                .collect();
+            let mut out = Vec::new();
+            for a in 0..looks.len() {
+                for b in 0..a {
+                    out.push((i, looks[a].apart(&looks[b])));
+                }
+            }
+            out
+        })
+        .collect();
+    let mean = apart.iter().map(|a| a.1).sum::<f32>() / apart.len() as f32;
+    let least = apart
+        .iter()
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .expect("some pairs");
+    println!(
+        "{} pairs, {mean} apart on average, {least:?} at least",
+        apart.len()
+    );
+    assert!(mean > 0.4 && least.1 > 0.15, "{mean}, {least:?}");
+}
+
+#[test]
+fn members_are_alike_and_not_the_same() {
+    let c = &*CONTENT;
+    for (plan, name, _) in c.plans.iter() {
+        let s = Species::new(plan, &circumstances(0, Role::Enemy, 0.4), 11, c);
+        let (a, b, again) = (s.member(0, c), s.member(1, c), s.member(0, c));
+        let text = |m: &Creature| format!("{m:?}");
+        assert_eq!(text(&a), text(&again), "{name} is not the same twice");
+        assert_ne!(text(&a), text(&b), "{name}: two alike");
+        assert_eq!(a.name, b.name, "{name}");
+        assert_eq!(a.model.skins.len(), b.model.skins.len(), "{name}");
+    }
+}
+
+/// Files refer to each other by words. One nobody else says is a slip of the pen.
+#[test]
+fn formulas_and_words_are_known() {
+    let c = &*CONTENT;
+    let given = [
+        "rank", "threat", "side", "i", "n", "hx", "hy", "hz", "tall", "wide", "phase", "stride",
+        "t",
+    ];
+    let mut known: BTreeSet<String> = given.iter().map(|s| (*s).to_owned()).collect();
+    let own = |s: &Sketch| -> Vec<String> {
+        let dials = s.dials.iter().map(|d| d.0.clone());
+        dials.chain(s.lets.iter().map(|l| l.0.clone())).collect()
+    };
+    for (_, _, p) in c.plans.iter() {
+        known.extend(own(&p.sketch));
+    }
+    let mut wrong = Vec::new();
+    let mut check = |who: String, s: &Sketch| {
+        let mine = own(s);
+        s.numbers(&mut |n| {
+            for name in n.names() {
+                if !known.contains(name) && !mine.iter().any(|m| m == name) {
+                    wrong.push(format!("{who}: {name}"));
+                }
+            }
+        });
+    };
+    c.plans
+        .iter()
+        .for_each(|(_, n, p)| check(format!("plan {n}"), &p.sketch));
+    c.features
+        .iter()
+        .for_each(|(_, n, f)| check(format!("feature {n}"), &f.sketch));
+    c.acts
+        .iter()
+        .for_each(|(_, n, a)| check(format!("act {n}"), &a.adds));
+    c.attacks
+        .iter()
+        .for_each(|(_, n, a)| check(format!("attack {n}"), &a.adds));
+    assert!(wrong.is_empty(), "{wrong:#?}");
+
+    // Slots.
+    let mut taken: BTreeSet<&str> = BTreeSet::new();
+    let sketches = c
+        .plans
+        .iter()
+        .map(|p| &p.2.sketch)
+        .chain(c.features.iter().map(|f| &f.2.sketch));
+    for s in sketches.flat_map(|s| &s.sockets) {
+        taken.extend(s.takes.iter().map(|w| w.text.as_str()));
+    }
+    for (_, n, f) in c.features.iter() {
+        assert!(
+            taken.contains(f.slot.text.as_str()),
+            "no socket takes {n}, a {}",
+            f.slot.text
+        );
+    }
+    let worn = |w: &[(Word, _)]| {
+        w.iter()
+            .map(|(s, _): &(Word, Vec<_>)| s.text.clone())
+            .collect::<Vec<_>>()
+    };
+    let names: BTreeSet<&str> = c
+        .plans
+        .iter()
+        .flat_map(|p| &p.2.sketch.sockets)
+        .map(|s| s.name.text.as_str())
+        .collect();
+    let mut all = Vec::new();
+    c.kits.iter().for_each(|k| all.extend(worn(&k.2.wears)));
+    c.breeds.iter().for_each(|k| all.extend(worn(&k.2.wears)));
+    c.showdowns
+        .iter()
+        .for_each(|k| all.extend(worn(&k.2.wears)));
+    c.variants.iter().for_each(|k| all.extend(worn(&k.2.wears)));
+    for w in all {
+        assert!(
+            taken.contains(w.as_str()) || names.contains(w.as_str()),
+            "nothing is worn at {w}"
+        );
+    }
+}
+
+#[test]
+fn everything_shows_up_somewhere() {
+    let c = &*CONTENT;
+    let mut seen: BTreeSet<String> = BTreeSet::new();
+    for (_, m) in crowd(60) {
+        seen.extend(m.strikes.iter().map(|s| s.name.clone()));
+    }
+    let missing: Vec<_> = c
+        .attacks
+        .iter()
+        .filter(|a| !seen.contains(&a.2.name))
+        .map(|a| a.1)
+        .collect();
+    assert!(missing.is_empty(), "nobody does {missing:?}");
+}
+
+/// The rule that makes adding a file enough: no entry is asked for by name.
+#[test]
+fn code_names_no_entry() {
+    let c = &*CONTENT;
+    let mut names: BTreeSet<String> = BTreeSet::new();
+    fn all<T: Kind>(set: &content::Set<T>, names: &mut BTreeSet<String>) {
+        names.extend(set.iter().map(|e| e.1.to_owned()));
+    }
+    all(&c.plans, &mut names);
+    all(&c.features, &mut names);
+    all(&c.attacks, &mut names);
+    all(&c.breeds, &mut names);
+    all(&c.kits, &mut names);
+    all(&c.showdowns, &mut names);
+    all(&c.variants, &mut names);
+    all(&c.coats, &mut names);
+    all(&c.ways, &mut names);
+    all(&c.gaits, &mut names);
+    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    for f in std::fs::read_dir(src).expect("the sources") {
+        let path = f.expect("a file").path();
+        let text = std::fs::read_to_string(&path).expect("text");
+        for n in &names {
+            assert!(
+                !text.contains(&format!("\"{n}\"")),
+                "{} asks for {n}",
+                path.display()
+            );
+        }
+    }
+}

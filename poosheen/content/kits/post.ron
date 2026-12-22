@@ -1,0 +1,8 @@
+(
+    name: "Post runner",
+    fit: (weight: 0.6, only: ["folk"]),
+    words: [],
+    wears: [("clothes", ["coat-long"]), ("hat", ["hat-cap"]), ("carried", ["letter"]), ("pack", ["backpack"]), ("tool", [])],
+    ramps: [("cloth", ["navy", "petal-red"])],
+    says: ["Something for you. No, that is a bill."],
+)

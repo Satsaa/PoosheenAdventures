@@ -1,0 +1,11 @@
+(
+    slot: "back",
+    fit: (weight: 1.4, suits: [("fierce", 1.8), ("gentle", 0.4), ("coldblood", 1.6)]),
+    words: ["spiked"],
+    names: ["Spiny"],
+    sketch: (
+        dials: [("spikes", (0.7, 1.4)), ("many", (3.6, 6.4))],
+        lets: [("many", "round(many)")],
+        parts: [(bone: "@", skin: "horn", times: "many", shape: Limb(to: (0, -0.06, "0.19 * spikes * (1 - 0.12 * abs(i - many * 0.45))"), from_r: 0.055, to_r: 0.008), at: (0, "hy * (0.80 - 1.5 * i / many + 0.1)", "hz * sqrt(max(0.05, 1 - (0.90 - 1.5 * i / many) * (0.90 - 1.5 * i / many))) - 0.02"))],
+    ),
+)

@@ -1,0 +1,19 @@
+// A heavy lower jaw with two teeth that do not fit in.
+(
+    slot: "muzzle",
+    fit: (weight: 1.4, suits: [("brute", 4), ("charger", 3), ("gentle", 0.05), ("guard", 1.5), ("small-mouth", 0)], only: ["warmblood", "mineral"], never: ["folk"]),
+    words: ["tusked"],
+    names: ["Tusked"],
+    sketch: (
+        dials: [("jaw", (0.8, 1.2))],
+        bones: [(name: "jaw", at: (0, "hy * 0.62", "-hz * 0.42"))],
+        parts: [
+            (bone: "jaw", skin: "main", shape: Egg(("hx * 0.66 * jaw", "0.13 * jaw", "hz * 0.34 * jaw")), join: Soft(0.04)),
+            (bone: "jaw", skin: "horn", shape: Cone(base: 0.042, tip: 0.008, height: "0.15 * jaw"), at: ("hx * 0.4 * jaw", "0.10 * jaw", "0.03"), turn: (0, 10, 0), mirror: true),
+        ],
+        marks: [
+            (bone: "jaw", skin: "mouth", shape: Box(("hx * 0.5 * jaw", 0.2, 0.024), 0.01), at: (0, 0.12, "hz * 0.20 * jaw")),
+            (bone: "@", skin: "eye", shape: Box((0.016, 0.03, 0.016), 0), at: (0.04, "hy * 0.97", "-hz * 0.10"), mirror: true, keep: true, from: 24),
+        ],
+    ),
+)

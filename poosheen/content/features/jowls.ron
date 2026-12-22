@@ -1,0 +1,16 @@
+// Cheeks enough for two, and a mouth with sauce on it.
+(
+    slot: "muzzle",
+    fit: (weight: 0),
+    words: ["jawed"],
+    sketch: (
+        parts: [
+            (bone: "@", skin: "pale", shape: Egg(("hx * 0.42", "hy * 0.34", "hz * 0.32")), at: ("hx * 0.32", "hy * 0.78", "-hz * 0.40"), mirror: true, join: Soft(0.03)),
+        ],
+        marks: [
+            (bone: "@", skin: "tongue", shape: Egg((0.045, 0.05, 0.030)), at: (0, "hy * 1.08", "-hz * 0.12"), keep: true),
+            (bone: "@", skin: "mouth", shape: Limb(to: ("hx * 0.44", 0, "hz * 0.10"), from_r: 0.02, to_r: 0.016), at: (0, "hy * 1.05", "-hz * 0.56"), mirror: true),
+            (bone: "@", skin: "white", shape: Cone(base: 0.03, tip: 0.008, height: 0.08), at: ("hx * 0.30", "hy * 1.05", "-hz * 0.54"), mirror: true),
+        ],
+    ),
+)

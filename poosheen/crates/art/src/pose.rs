@@ -94,7 +94,7 @@ fn value(track: &Track, once: bool, t: f32) -> V3 {
     out
 }
 
-fn joints(model: &Model, clip: Option<(&Clip, f32)>, view: Dir8) -> Vec<Joint> {
+fn joints(model: &Model, clip: Option<(&Clip, f32, Camera)>, view: Dir8) -> Vec<Joint> {
     // A model faces south; the other views are the model turned.
     let eighths = view as i32 - Dir8::S as i32;
     let facing = Mat::turn([0.0, 0.0, eighths as f32 * 45.0]);
@@ -112,13 +112,15 @@ fn joints(model: &Model, clip: Option<(&Clip, f32)>, view: Dir8) -> Vec<Joint> {
         let zero = [0.0; 3];
         let (mut at, mut turn, mut swell) =
             rest.map_or((zero, zero, zero), |b| (b.at, b.turn, b.swell));
-        if let Some((clip, t)) = clip {
+        let mut tread = zero;
+        if let Some((clip, t, _)) = clip {
             for track in clip.tracks.iter().filter(|k| bone(model, &k.bone) == i) {
                 let v = value(track, clip.once, t);
                 match track.of {
                     Motion::Move => at = add(at, v),
                     Motion::Turn => turn = add(turn, v),
                     Motion::Swell => swell = add(swell, v),
+                    Motion::Tread => tread = add(tread, v),
                 }
             }
         }
@@ -131,6 +133,10 @@ fn joints(model: &Model, clip: Option<(&Clip, f32)>, view: Dir8) -> Vec<Joint> {
             },
             Some(b) => out[b.parent.as_ref().map_or(0, |p| bone(model, p)).min(i - 1)],
         };
+        let mut tread = parent.turn.times(tread);
+        if let Some((.., camera)) = clip {
+            tread[1] /= camera.depth.max(0.1);
+        }
         let hidden = parent.scale.iter().all(|s| *s < 0.02);
         let from = if rest.is_some_and(|b| b.upright) {
             facing
@@ -139,7 +145,10 @@ fn joints(model: &Model, clip: Option<(&Clip, f32)>, view: Dir8) -> Vec<Joint> {
         };
         let cheat = Mat::turn([0.0, 0.0, cheats * rest.map_or(0.0, |b| b.cheat)]);
         out.push(Joint {
-            at: add(parent.at, parent.turn.times(each(parent.scale, at))),
+            at: add(
+                add(parent.at, tread),
+                parent.turn.times(each(parent.scale, at)),
+            ),
             turn: from.then(&cheat).then(&Mat::turn(turn)),
             scale: swell.map(|s| if hidden { 0.0 } else { (1.0 + s).max(0.0) }),
             ends: rest.and_then(|b| b.ends),
@@ -152,10 +161,11 @@ fn joints(model: &Model, clip: Option<(&Clip, f32)>, view: Dir8) -> Vec<Joint> {
 /// as a whole is then the same drawing moved, and its lines do not crawl.
 pub fn pose(model: &Model, clip: &Clip, t: f32, view: Dir8, camera: Camera) -> Vec<Joint> {
     let rest = joints(model, None, view);
-    let mut now = joints(model, Some((clip, t)), view);
+    let mut now = joints(model, Some((clip, t, camera)), view);
     for (j, r) in now.iter_mut().zip(&rest) {
         let went = camera.flat(sub(j.at, r.at));
-        let [dx, dy] = went.map(|d| (d * camera.px).round() / camera.px - d);
+        // Halves go up, on both sides of 0: three steps of a pixel around it must not come out as 1, 2 and 0.
+        let [dx, dy] = went.map(|d| (d * camera.px + 0.501).floor() / camera.px - d);
         j.at[0] += dx;
         j.at[2] -= dy;
     }

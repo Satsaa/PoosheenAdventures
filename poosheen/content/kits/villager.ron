@@ -1,0 +1,7 @@
+(
+    name: "Neighbor",
+    fit: (weight: 7, only: ["folk"]),
+    words: [],
+    wears: [],
+    says: ["Lovely weather for standing about.", "Have you eaten?"],
+)

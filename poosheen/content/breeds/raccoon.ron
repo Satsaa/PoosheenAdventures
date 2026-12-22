@@ -1,0 +1,15 @@
+(
+    name: "Raccoon",
+    about: "One of the town.",
+    tags: ["folk"],
+    fit: (weight: 0.8),
+    ranks: [Folk],
+    plan: "person",
+    way: Some("neighbor"),
+    coats: ["gray-fur"],
+    hides: ["fur"],
+    leans: [("bulk", 0.5)],
+    wears: [("ears", ["ears-round"]), ("muzzle", ["snout-short"]), ("tail", ["tail-bushy"]), ("mask", ["mask-dark"])],
+    kits: true,
+    mixed: true,
+)

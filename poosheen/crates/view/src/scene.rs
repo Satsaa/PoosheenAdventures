@@ -1,9 +1,11 @@
 //! From an area of a world to what the renderer draws. The looks come from an [`Art`]; everything that follows
 //! from the map alone (lamps, particles, what is in view) is worked out here.
 
+use crate::away::{Asked, Away};
 use crate::drift::{Around, Ground, Source};
 use crate::frame::{CHUNK, Fetch, Lamp, Piece, Pose, Sprite, StripId, Supply};
 use crate::kiln::Kiln;
+use crate::shade::{self, Caster, Memory, Shades, Spot};
 use art::Palette;
 use content::mood::Origin;
 use content::{Content, Ref};
@@ -27,6 +29,9 @@ pub struct Body {
     pub light: Option<content::Light>,
     /// Where on the picture its light sits: pixels from `at`. How high it hangs is said by the light.
     pub light_at: Point,
+    /// How wide from its middle and how high it stands in the light of lamps, in pixels. What shines itself, or
+    /// is only looked at, throws no shadow.
+    pub casts: Option<(f32, f32)>,
 }
 
 /// The looks of a world at one density: the one thing a maker of pictures has to provide.
@@ -45,6 +50,10 @@ pub trait Art: Send + Sync {
     fn swap(&self, _id: u16) -> Vec<(u16, u16)> {
         Vec::new()
     }
+    /// Pixels a bridge raises whoever stands on a spot, given in pixels of the area.
+    fn lift(&self, _area: &Area, _at: Point) -> i32 {
+        0
+    }
     /// Ramp and tone of ground on the overview. Without an answer, the material's own ramp.
     fn dab(&self, _cell: &Cell) -> Option<(u16, u8)> {
         None
@@ -62,6 +71,8 @@ struct Standing {
     z: i32,
     ahead: f32,
     seed: u64,
+    /// Has been moved, and may be again.
+    roams: bool,
 }
 
 /// Pieces of a size needed to cover a length, at least one.
@@ -97,6 +108,7 @@ pub struct Studio {
     pub art: Arc<dyn Art>,
     pub realm: u64,
     kiln: Option<Arc<Kiln>>,
+    pub away: Option<Arc<Away>>,
 }
 
 impl Studio {
@@ -114,8 +126,46 @@ impl Studio {
             art,
             realm: next_id(),
             kiln: None,
+            away: None,
         }
     }
+
+    /// Leaves all pictures to someone else: see [`Away`].
+    pub fn away(art: Arc<dyn Art>) -> Self {
+        Self {
+            away: Some(Arc::default()),
+            ..Self::patient(art)
+        }
+    }
+
+    fn note(&self, asked: Asked) {
+        if let Some(a) = &self.away {
+            a.note(asked);
+        }
+    }
+}
+
+/// Everything that is seen of an area's things, with its index there.
+pub fn bodies<'a>(
+    area: &'a Area,
+    art: &'a dyn Art,
+) -> impl Iterator<Item = (usize, &'a Placed, Body)> {
+    let spots: HashMap<(Point, i8), u16> = area
+        .things
+        .iter()
+        .map(|t| ((t.at, t.level), t.thing))
+        .collect();
+    area.things.iter().enumerate().filter_map(move |(i, t)| {
+        let beside: Vec<Dir8> = Dir8::ALL
+            .into_iter()
+            .filter(|d| {
+                let (dx, dy) = d.delta();
+                let next = Point::new(t.at.x + dx, t.at.y + dy);
+                !d.diagonal() && spots.get(&(next, t.level)) == Some(&t.thing)
+            })
+            .collect();
+        Some((i, t, art.body(area, t, &beside)?))
+    })
 }
 
 /// One area, ready to be looked at.
@@ -133,6 +183,9 @@ pub struct Scene {
     /// Light that glowing ground gives, sorted by row.
     embers: Vec<Lamp>,
     farthest: i32,
+    /// The things that roam.
+    roaming: Vec<u32>,
+    memory: Memory,
 }
 
 impl Scene {
@@ -141,27 +194,12 @@ impl Scene {
         let px = studio.art.px();
         // The pictures of walls are a tile high for each tier, however deep they lie.
         let tier = px;
-        let spots: HashMap<(Point, i8), u16> = area
-            .things
-            .iter()
-            .map(|t| ((t.at, t.level), t.thing))
-            .collect();
         let across = cuts(area.w, CHUNK);
         let mut grid = vec![Vec::new(); (across * cuts(area.h, CHUNK)) as usize];
         let mut things = Vec::new();
         let mut farthest = 0;
-        for (i, t) in area.things.iter().enumerate() {
-            let beside: Vec<Dir8> = Dir8::ALL
-                .into_iter()
-                .filter(|d| {
-                    let (dx, dy) = d.delta();
-                    let next = Point::new(t.at.x + dx, t.at.y + dy);
-                    !d.diagonal() && spots.get(&(next, t.level)) == Some(&t.thing)
-                })
-                .collect();
-            let Some(body) = studio.art.body(area, t, &beside) else {
-                continue;
-            };
+        studio.note(Asked::Things(index as u32));
+        for (i, t, body) in bodies(area, &*studio.art) {
             let at = Point::new(t.at.x * px + body.at.x, t.at.y * px + body.at.y - body.up);
             let chunk = (at.y.div_euclid(px * CHUNK) * across + at.x.div_euclid(px * CHUNK))
                 .clamp(0, grid.len() as i32 - 1);
@@ -176,6 +214,7 @@ impl Scene {
                 z: i32::from(t.level) * tier + body.up,
                 ahead: Rng::new(t.seed).fork("clock").range(0.0, 16.0) as f32,
                 seed: t.seed,
+                roams: false,
             });
         }
         let mut falls = Vec::new();
@@ -225,6 +264,8 @@ impl Scene {
             falls,
             embers,
             farthest,
+            roaming: Vec::new(),
+            memory: Memory::default(),
             world,
         }
     }
@@ -316,6 +357,59 @@ impl Scene {
         }
     }
 
+    /// Works out the shadows of lamps as [`Scene::lamps`] gave them. Those nearest to the middle of a box come first,
+    /// and if there are too many the rest has none.
+    pub fn shade(&mut self, from: Point, to: Point, lamps: &mut [Lamp], out: &mut Shades) {
+        let px = self.studio.art.px();
+        out.clear(px);
+        let middle = Point::new((from.x + to.x) / 2, (from.y + to.y) / 2);
+        let off = |l: &Lamp| (l.at.x - middle.x).pow(2) + (l.at.y - middle.y).pow(2);
+        lamps.sort_by_key(|l| (off(l), l.at.y, l.at.x));
+        // Only lamps that move have to be found out about, as all others are remembered.
+        let roaming = || self.roaming.iter().map(|&i| &self.things[i as usize]);
+        let carried: Vec<Point> = roaming()
+            .filter(|t| t.body.light.is_some())
+            .map(|t| Point::new(t.at.x + t.body.light_at.x, t.at.y + t.body.light_at.y))
+            .collect();
+        let casts = |t: &Standing, l: &Lamp, r: i32| {
+            let (radius, height) = t.body.casts?;
+            let near = (t.z - l.z).abs() < px / 2
+                && (t.at.x - l.at.x).abs() < r
+                && (t.at.y - l.at.y).abs() < r;
+            near.then_some(Caster {
+                at: (t.at.x as f32, (t.at.y + t.z) as f32),
+                radius,
+                height,
+            })
+        };
+        let mut memory = std::mem::take(&mut self.memory);
+        for l in lamps.iter().take(shade::MOST) {
+            let spot = Spot {
+                at: l.at,
+                z: l.z,
+                up: l.up,
+            };
+            // Flames shrink by an eighth at most, see above.
+            let far = l.reach * 1.15 + 1.0;
+            let r = far as i32 + px;
+            let still = || {
+                let (a, b) = (
+                    Point::new(l.at.x - r, l.at.y - r),
+                    Point::new(l.at.x + r, l.at.y + r),
+                );
+                self.near(a, b)
+                    .filter(|t| !t.roams)
+                    .filter_map(|t| casts(t, l, r))
+                    .collect()
+            };
+            let stays = !carried.contains(&l.at);
+            let moving: Vec<Caster> = roaming().filter_map(|t| casts(t, l, r)).collect();
+            let row = memory.row(self.area(), px, (spot, far, stays), still, &moving);
+            out.rows.push(row);
+        }
+        self.memory = memory;
+    }
+
     /// The thing whose spot is nearest to a pixel, within about so many tiles. Its index in the area.
     pub fn thing_near(&self, p: Point, tiles: i32) -> Option<usize> {
         let px = self.studio.art.px();
@@ -340,7 +434,7 @@ impl Scene {
         Some(self.things[i].at)
     }
 
-    /// Puts a thing somewhere else, for whoever moves the living.
+    /// Puts a thing on another spot of the map, for whoever moves the living.
     pub fn put(&mut self, index: usize, at: Point, level: i8) {
         let Ok(i) = self
             .things
@@ -348,6 +442,8 @@ impl Scene {
         else {
             return;
         };
+        let up = self.studio.art.lift(self.area(), at);
+        let at = Point::new(at.x, at.y - up);
         let side = self.studio.art.px() * CHUNK;
         let (across, last) = (self.across, self.grid.len() as i32 - 1);
         let chunk = |p: Point| {
@@ -358,8 +454,12 @@ impl Scene {
             self.grid[old].retain(|&k| k as usize != i);
             self.grid[new].push(i as u32);
         }
+        if !std::mem::replace(&mut self.things[i].roams, true) {
+            self.roaming.push(i as u32);
+            self.memory.forget();
+        }
         self.things[i].at = at;
-        self.things[i].z = i32::from(level) * self.studio.art.px();
+        self.things[i].z = i32::from(level) * self.studio.art.px() + up;
     }
 }
 
@@ -381,10 +481,12 @@ impl Supply for Scene {
     }
 
     fn strip(&self, id: StripId) -> Fetch {
-        self.studio
-            .kiln
-            .as_ref()
-            .map_or_else(|| self.studio.art.strip(id), |k| k.ask(id))
+        let s = &self.studio;
+        match (&s.away, &s.kiln) {
+            (Some(a), _) => a.ask(id),
+            (_, Some(k)) => k.ask(id),
+            _ => s.art.strip(id),
+        }
     }
 
     fn pieces(&self, chunk: Point) -> Vec<Piece> {
@@ -392,6 +494,7 @@ impl Supply for Scene {
         let some =
             chunk.x >= 0 && chunk.y >= 0 && chunk.x * CHUNK < area.w && chunk.y * CHUNK < area.h;
         if some {
+            self.studio.note(Asked::Ground(self.index as u32, chunk));
             self.studio.art.pieces(area, chunk)
         } else {
             Vec::new()

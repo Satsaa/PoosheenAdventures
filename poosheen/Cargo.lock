@@ -1330,6 +1330,7 @@ dependencies = [
 name = "pa_content"
 version = "0.1.0"
 dependencies = [
+ "libm",
  "pa_core",
  "ron",
  "serde",
@@ -1374,8 +1375,12 @@ dependencies = [
 name = "pa_life"
 version = "0.1.0"
 dependencies = [
+ "libm",
+ "pa_art",
  "pa_content",
  "pa_core",
+ "png",
+ "rayon",
 ]
 
 [[package]]
@@ -1415,6 +1420,7 @@ version = "0.1.0"
 dependencies = [
  "console_error_panic_hook",
  "js-sys",
+ "pa_art",
  "pa_content",
  "pa_core",
  "pa_view",
@@ -1423,6 +1429,7 @@ dependencies = [
  "wasm-bindgen",
  "wasm-bindgen-cli-support",
  "web-sys",
+ "web-time",
  "winit",
 ]
 

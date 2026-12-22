@@ -1,0 +1,10 @@
+(
+    name: "Mudbrick house", tags: ["home", "dry"],
+    walls: [("mudbrick", 3), ("badlands", 1)],
+    storey: 1.2,
+    roof: (forms: [(Flat(parapet: 0.25, crenels: false), 1)], materials: [("mudbrick", 1)], overhang: 0),
+    trim: [("wood", 2), ("brick_blue", 1)],
+    windows: (size: (0.36, 0.44), head: Arched, glass: "soot", share: 0.6),
+    door: (ramp: "brick_blue", knob: "brass", head: Arched),
+    awning: (cloths: [("crimson", 1), ("gold", 1), ("mint", 1)], likely: 0.6, wide: 2),
+)

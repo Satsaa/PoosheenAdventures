@@ -1,0 +1,14 @@
+(
+    about: "A crystal feeds it. It guards that side, so make it turn its back.",
+    titles: ["Keeper of the Shard", "the Undimmed", "Bright and Terrible"],
+    fit: (weight: 1, only: ["boss", "miniboss"], suits: [("cave", 3), ("rocky", 2), ("mineral", 2), ("boss", 0.6)], never: ["glutton", "folk"]),
+    words: ["crystalline", "cored"],
+    tall: (3.3, 4.6),
+    leans: [("bulk", 0.3)],
+    wears: [("weakspot", ["weak-crystal"]), ("plating", ["plating-rock"]), ("back", []), ("growth", []), ("core", []), ("garb", ["loincloth"])],
+    phases: [
+        (name: "Encrusted", about: "Stone has grown over the crystal. Lead its charge into a pillar, and it cracks.", opens: ["break", "strike", "throw"], hearts: 0.4, attacks: ["slam", "charge"]),
+        (name: "Shining", about: "The crystal is free. When it glows it is about to burst.", loses: ["plating"], bares: ["weakspot"], weak: ["weakspot"], hearts: 0.6, speed: 1.2, attacks: ["burst", "cast"]),
+    ],
+    arena: (size: (13, 11), pillars: 5),
+)

@@ -1,0 +1,15 @@
+(
+    slot: "eyes",
+    fit: (weight: 3, only: ["chitin", "tentacled"], suits: [("spidery", 5), ("gentle", 0.2)]),
+    words: ["many-eyed"],
+    names: ["Many-eyed"],
+    sketch: (
+        dials: [("eyes", (0.85, 1.25))],
+        lets: [("ex", "hx * 0.30"), ("ez", "hz * 0.12")],
+        marks: [
+            (bone: "@", skin: "iris", shape: Box(("0.042 * eyes", 0.03, "0.042 * eyes"), 0), at: ("ex", "on(ex, ez, hx, hy, hz) - 0.01", "ez"), mirror: true, keep: true, glint: "white"),
+            (bone: "@", skin: "iris", shape: Box((0.024, 0.03, 0.024), 0), at: ("hx * 0.68", "on(hx * 0.68, hz * 0.26, hx, hy, hz) - 0.01", "hz * 0.26"), mirror: true, keep: true),
+            (bone: "@", skin: "iris", shape: Box((0.018, 0.03, 0.018), 0), at: ("hx * 0.36", "on(hx * 0.36, hz * 0.62, hx, hy, hz) - 0.01", "hz * 0.62"), mirror: true, keep: true),
+        ],
+    ),
+)

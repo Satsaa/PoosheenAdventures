@@ -1,0 +1,50 @@
+// No legs, a raised head and a long body that follows it through every bend.
+(
+    nouns: ["Coil", "Viper", "Wyrm", "Hisser"],
+    fit: (weight: 1, suits: [("dry", 2), ("bog", 1.6), ("wet", 1.4), ("cold", 0.2), ("critter", 0.8), ("boss", 1.6)]),
+    words: ["coldblood", "jawed", "long-body"],
+    ways: [("ambusher", 1.4), ("spitter", 1), ("burrower", 0.7), ("lurker", 0.3)],
+    gaits: [("slither", 1)],
+    size: (0.95, 1.1),
+    sketch: (
+        dials: [("bulk", (0, 1)), ("long", (0, 1)), ("neck", (0, 1)), ("head", (0, 1)), ("hood", (-0.6, 1))],
+        lets: [
+            ("segs", "round(7 + 4 * long)"),
+            ("r", "0.105 + 0.06 * bulk"),
+            ("gap", "r * 1.35"),
+            ("bend", "0.34 + 0.08 * long"),
+            ("hw", "0.20 + 0.08 * head"),
+            ("hd", "0.21 + 0.06 * head"),
+            ("hh", "0.16 + 0.05 * head"),
+            ("nz", "0.36 + 0.20 * neck"),
+        ],
+        bones: [
+            (name: "seg0", role: "seg", at: (0, 0.10, "r")),
+            (name: "seg{i}", role: "seg", times: "segs", at: ("bend * sin(i * 62) * min(1, i * 0.6)", "0.12 - i * gap * 0.8", "r * (1 - 0.6 * i / (segs + 1))")),
+            (name: "body", at: (0, 0.0, "nz")),
+            (name: "head", parent: "body", at: (0, 0.14, "hh * 0.35")),
+        ],
+        parts: [
+            (bone: "seg{i}", times: "segs", skin: "main", shape: Limb(to: (0, 0, 0.1), from_r: "r * (1 - 0.75 * i / segs)", to_r: "r * (1 - 0.75 * (i - 1) / segs)"), toward: "seg{i-1}", join: Soft(0.02)),
+            (bone: "seg0", skin: "main", shape: Limb(to: (0, 0, 0.2), from_r: "r * 1.06", to_r: "r * 0.9"), toward: "body", join: Soft(0.03)),
+            (bone: "body", skin: "main", when: "hood", shape: Egg(("0.12 + 0.16 * hood", 0.06, "0.12 + 0.10 * hood")), at: (0, -0.02, -0.06), join: Soft(0.05)),
+            (bone: "head", skin: "main", shape: Egg(("hw", "hd", "hh")), join: Soft(0.03)),
+        ],
+        marks: [
+            (bone: "body", skin: "pale", when: "hood", shape: Egg(("0.07 + 0.08 * hood", 0.1, "0.08 + 0.09 * hood")), at: (0, 0.08, -0.08)),
+            (bone: "seg0", skin: "pale", shape: Box(("r * 0.6", 0.2, 0.6), 0), at: (0, "r + 0.12", 0.2)),
+            (bone: "seg{i}", times: "segs", skin: "dark", shape: Box((0.3, "gap * 0.24", 0.3), 0)),
+        ],
+        sockets: [
+            (name: "back", bone: "body", takes: ["mane"], dims: ("r * 1.6", "r", "r * 1.6"), chance: 0.15),
+            (name: "muzzle", bone: "head", takes: ["muzzle"], dims: ("hw", "hd", "hh")),
+            (name: "eyes", bone: "head", takes: ["eyes"], dims: ("hw", "hd", "hh")),
+            (name: "horns", bone: "head", takes: ["horns"], dims: ("hw", "hd", "hh"), chance: 0.45),
+            (name: "tail", bone: "seg{segs}", takes: ["rattle"], size: "0.9 + bulk * 0.4", chance: 0.6),
+            // For great ones.
+            (name: "weakspot", bone: "body", at: (0, "r * 1.15", "-nz * 0.34"), turn: (-85, 0, 0), takes: ["weakspot"], dims: ("r * 1.6", "r * 1.4", "nz * 0.6"), chance: 0),
+            (name: "plating", bone: "body", takes: ["plating"], dims: ("r * 1.6", "r * 1.4", "nz * 0.6"), chance: 0),
+            (name: "shroud", bone: "body", at: (0, 0, "-(nz * 0.9)"), takes: ["shroud"], dims: ("r * 1.6 * 1.3 + 0.10", "r * 1.4 * 1.25 + 0.10", "nz + hh"), chance: 0),
+        ],
+    ),
+)

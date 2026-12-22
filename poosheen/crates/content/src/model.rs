@@ -301,9 +301,20 @@ impl Kind for Model {
                 out.push(format!("no skin {skin}"));
             }
         }
-        for on in self.marks.iter().filter_map(|m| m.on.as_ref()) {
+        let named = self.marks.iter().filter_map(|m| m.on.as_ref());
+        for on in named.chain(self.parts.iter().filter_map(|p| p.toward.as_ref())) {
             if !bone(on) {
                 out.push(format!("no bone {on}"));
+            }
+        }
+        for p in self.parts.iter().filter(|p| p.toward.is_some()) {
+            if !matches!(p.shape, Shape::Limb { .. }) || p.mirror {
+                out.push("only a limb that is not mirrored reaches toward a bone".into());
+            }
+        }
+        for flow in self.skins.iter().filter_map(|s| s.flow.as_ref()) {
+            if flow.ramps.is_empty() || flow.band <= 0.0 {
+                out.push("a flow has ramps and a band higher than 0".into());
             }
         }
         if self.size <= 0.0 || self.forms.values().any(|f| f.size <= 0.0) {
@@ -384,6 +395,22 @@ pub struct Skin {
     /// Lets through what is behind it: the share of its pixels left out, in an even pattern.
     #[serde(default)]
     pub sheer: f32,
+    /// Bands of other ramps that travel up over it as a clip goes by.
+    #[serde(default)]
+    pub flow: Option<Flow>,
+}
+
+/// Moving colors: a rainbow's shimmer, creeping lava, pulsing poison.
+#[derive(Deserialize, Debug, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Flow {
+    /// One after the other, and round again. The skin's own ramp is not among them unless named.
+    pub ramps: Vec<Ref<Ramp>>,
+    /// Height of a band in tiles.
+    pub band: f32,
+    /// How often all of them pass during a clip, so that a loop closes.
+    #[serde(default = "once")]
+    pub turns: u8,
 }
 
 /// Each with its size in tiles: of a hair, a scale, a streak, a stone, a thread, a board, a tuft.
@@ -444,6 +471,10 @@ pub struct Part {
     pub mirror: bool,
     #[serde(default)]
     pub join: Join,
+    /// For a limb: it ends at this bone's joint instead of at `to`, wherever a clip takes the two. Legs reach
+    /// their feet and necks their heads with it.
+    #[serde(default)]
+    pub toward: Option<String>,
     /// Reaches out to a neighbouring tile. Made going east, from the middle to the edge of the tile at 0.5,
     /// on the root; [`Model::joined`] turns it to where neighbours are.
     #[serde(default)]
@@ -462,42 +493,43 @@ pub enum Join {
     Cut,
 }
 
+/// Its measures are numbers, or formulas in a plan that models are grown from.
 #[derive(Deserialize, Debug, Clone, Copy, PartialEq)]
-pub enum Shape {
-    Ball(f32),
+pub enum Shape<N = f32> {
+    Ball(N),
     /// Half sizes.
-    Egg(V3),
+    Egg([N; 3]),
     /// Half sizes, and how round its edges are.
-    Box(V3, f32),
+    Box([N; 3], N),
     /// To this point, with a radius at each end.
     Limb {
-        to: V3,
-        from_r: f32,
-        to_r: f32,
+        to: [N; 3],
+        from_r: N,
+        to_r: N,
     },
     /// Along z from its middle: radius, half height, rounding.
     Drum {
-        r: f32,
-        half: f32,
-        round: f32,
+        r: N,
+        half: N,
+        round: N,
     },
     /// Along z from its base.
     Cone {
-        base: f32,
-        tip: f32,
-        height: f32,
+        base: N,
+        tip: N,
+        height: N,
     },
     /// Lying flat: to the middle of the tube, and the tube.
     Ring {
-        r: f32,
-        tube: f32,
+        r: N,
+        tube: N,
     },
     /// A flat blade in x and z: half width at the root, length, thickness, how far it bends in y.
     Blade {
-        half: f32,
-        length: f32,
-        thick: f32,
-        bend: f32,
+        half: N,
+        length: N,
+        thick: N,
+        bend: N,
     },
 }
 
@@ -609,6 +641,10 @@ pub enum Motion {
     Turn,
     /// Added to a scale of 1. Bones on it move along but keep their size, unless it shrinks to nothing.
     Swell,
+    /// Tiles from rest over the ground. The ground is seen from higher up than the figures on it, so this goes
+    /// as far on the picture as the ground does: a foot that treads back as fast as its owner walks stands
+    /// still.
+    Tread,
 }
 
 /// Whether two poses look alike: a whole turn is no turn.

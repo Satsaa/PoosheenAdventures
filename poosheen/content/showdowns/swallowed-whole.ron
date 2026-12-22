@@ -1,0 +1,15 @@
+// Hit it, and there are more of it.
+(
+    about: "One big one, or many small ones: it is never sure itself.",
+    titles: ["the Uncounted", "Who Is Several", "Sum of its Parts"],
+    fit: (weight: 7, needs: ["jelly"], only: ["boss", "miniboss"], never: ["glutton"]),
+    words: ["summoner"],
+    tall: (3.3, 4.6),
+    leans: [("bulk", 0.4), ("tall", 0.3)],
+    wears: [("swallowed", ["swallowed-bones", "swallowed-bubbles"]), ("weakspot", ["weak-eye", "weak-boil"])],
+    phases: [
+        (name: "Whole", about: "Hits go right through. What it has swallowed can be hooked out.", opens: ["grapple", "cooling"], hearts: 0.5, attacks: ["bump", "summon"]),
+        (name: "Lighter", about: "Without its last meal it is thin, and its core floats up.", loses: ["swallowed"], bares: ["weakspot"], weak: ["weakspot"], hearts: 0.5, speed: 1.4, attacks: ["burst", "bump"]),
+    ],
+    arena: (size: (13, 11), pillars: 2),
+)

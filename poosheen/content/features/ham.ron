@@ -1,0 +1,13 @@
+// Whole cake, for one.
+(
+    slot: "carried",
+    fit: (weight: 0),
+    sketch: (
+        skins: [("cake", (ramp: "ginger")), ("icing", (ramp: "rose", shine: 0.5)), ("berry", (ramp: "petal-red", shine: 0.6))],
+        parts: [
+            (skin: "cake", shape: Drum(r: 0.15, half: 0.075, round: 0.02), at: (0, 0.09, 0.08)),
+            (skin: "icing", shape: Drum(r: 0.158, half: 0.035, round: 0.025), at: (0, 0.09, 0.145)),
+            (skin: "berry", times: 5, shape: Ball(0.034), at: ("0.10 * cos(i * 72 + 18)", "0.09 + 0.10 * sin(i * 72 + 18)", 0.195)),
+        ],
+    ),
+)
