@@ -27,7 +27,7 @@ pub use prove::Proof;
 pub use seam::Neighbours;
 
 use content::{Content, Ref, Thing, Uses};
-use core_::{Area, Form, Rng, Tile, World};
+use core_::{Area, Form, Point, Rng, Tile, World};
 use deep::Deep;
 use field::{Field, NONE};
 use pact::Use;
@@ -89,6 +89,8 @@ pub fn make<'c>(
     }
     plan.shorten();
     let ledges = plan.ledges();
+    plan.mend();
+    bury(&mut plan);
     secrets(&mut plan);
     plan.mend();
     plan.settle_necks();
@@ -126,17 +128,28 @@ pub fn make<'c>(
         });
     }
     prizes(&plan, &staged, &mut deep);
-    if !progress("Waking creatures", 0.8) {
+    if !progress("Walking every way", 0.72) {
+        return None;
+    }
+    let open = plan.fields.len();
+    let walk = |world: &World| prove::prove(world, open, &deep.built, &deep.treasures, content);
+    let mut proof = walk(&world);
+    // Each patch filled may be what another one led to.
+    for _ in 0..3 {
+        let filled = fill(&mut world, &proof, &deep, content, seed);
+        if filled.is_empty() {
+            break;
+        }
+        filled.iter().for_each(|(k, p)| plan.fields[*k].set(*p, Use::Taken));
+        proof = walk(&world);
+    }
+    if !progress("Waking creatures", 0.84) {
         return None;
     }
     let mut cast = living::Cast::default();
     living::settle(&plan, &staged, &mut cast, &mut world);
     living::haunt(&plan, &deep, &mut cast, &mut world);
     world.grown = cast.grown;
-    if !progress("Walking every way", 0.92) {
-        return None;
-    }
-    let proof = prove::prove(&world, plan.fields.len(), &deep.built, &deep.treasures, content);
     let facts = seam::facts(&plan, &deep, &staged, &towns, &proof, &world);
     seam::people(&mut world, &facts, &towns, neighbours, &plan);
     progress("Done", 1.0).then_some(Made {
@@ -147,6 +160,45 @@ pub fn make<'c>(
         proof,
         facts,
     })
+}
+
+/// Rocks one can neither lift nor break.
+fn rough(content: &Content) -> Vec<Ref<Thing>> {
+    let of = content.things.iter().filter(|(_, _, t)| {
+        t.solid && t.tags.iter().any(|t| t.0 == "rock") && t.gate.is_none() && t.size == (1, 1)
+    });
+    of.map(|t| t.0).collect()
+}
+
+/// Fills hollows with rocks that one could only glide or leap into and never leave. Gives the tiles.
+fn fill(world: &mut World, proof: &Proof, deep: &Deep, content: &Content, seed: u64) -> Vec<(usize, Point)> {
+    let rough = rough(content);
+    let rng = Rng::new(seed).fork("fill");
+    let mut out = Vec::new();
+    for (k, tiles) in proof.pits(world, plan::LEDGE * 2) {
+        let holds = deep.treasures.iter().filter(|t| t.area as usize == k);
+        if holds.map(|t| world.areas[k].things[t.inside as usize].at).any(|p| tiles.contains(&p)) {
+            continue;
+        }
+        for p in tiles {
+            let level = |t: &Tile| t.cells.iter().filter(|c| c.form == Form::Floor).map(|c| c.level).max();
+            let Some(level) = world.areas[k].tile(p).and_then(level) else { continue };
+            let mut r = rng.nth(k as u64).at(p.x, p.y);
+            if let Some(t) = r.pick(&rough) {
+                out.push((k, p));
+                world.areas[k].things.push(core_::Placed {
+                    thing: t.index,
+                    at: p,
+                    level,
+                    facing: core_::Dir8::S,
+                    span: (1, 1),
+                    seed: r.next_u64(),
+                    role: None,
+                });
+            }
+        }
+    }
+    out
 }
 
 /// Out on the open sea nobody bobs along: there the water is another.
@@ -256,6 +308,7 @@ fn survey<'c>(mut fields: Vec<Field>, content: &'c Content, rng: Rng) -> Plan<'c
         said,
         shut: BTreeSet::new(),
         dead: BTreeSet::new(),
+        far: std::sync::OnceLock::new(),
         fields,
         zones,
         necks,
@@ -332,7 +385,7 @@ fn begin(plan: &mut Plan) {
     (plan.home, plan.start) = (z as u32, start);
     for y in -2..=2 {
         for x in -2..=2 {
-            let q = core_::Point::new(start.x + x, start.y + y);
+            let q = Point::new(start.x + x, start.y + y);
             let f = &mut plan.fields[plan.zones[z].field];
             if f.use_at(q) == Use::Free {
                 f.set(q, Use::Keep);
@@ -394,38 +447,40 @@ fn bury(plan: &mut Plan) {
     let judged = plan.judge();
     let content = plan.content;
     let mut rng = plan.rng.fork("bury");
-    let stuck: BTreeSet<u32> = judged
-        .solver
-        .troubles(&judged.base)
-        .into_iter()
-        .filter_map(|t| match t {
-            graph::solve::Trouble::Trap(w) => Some(judged.solver.problem().ways[w as usize].to),
-            _ => None,
-        })
+    let traps = judged.solver.troubles(&judged.base).into_iter().filter_map(|t| match t {
+        graph::solve::Trouble::Trap(w) => Some(judged.solver.problem().ways[w as usize].to),
+        _ => None,
+    });
+    let lost = stuck::stuck(judged.solver.problem(), u32::MAX).into_iter().map(|l| l.1);
+    let stuck: BTreeSet<u32> = traps
+        .chain(lost)
         .filter(|z| (*z as usize) < plan.zones.len() && plan.size(*z) < plan::LEDGE * 2)
         .collect();
-    let rough: Vec<Ref<Thing>> = content
-        .things
-        .iter()
-        .filter(|(_, _, t)| t.solid && t.tags.iter().any(|t| t.0 == "rock") && t.gate.is_none() && t.size == (1, 1))
-        .map(|t| t.0)
-        .collect();
+    let rough = rough(content);
     for z in stuck {
         if !plan.anchors[z as usize].is_empty() {
             continue;
         }
         let zone = plan.zones[z as usize].clone();
-        // Also the half tiles along its walls.
-        let around = zone.tiles.iter().flat_map(|p| core_::Dir8::ALL.iter().map(|d| p.step(*d)));
-        let mut tiles: Vec<_> = zone.tiles.iter().copied().chain(around).collect();
-        tiles.sort_unstable();
-        tiles.dedup();
+        // Also the half tiles along its walls, and what hangs on by these.
         let f = &plan.fields[zone.field];
-        tiles.retain(|p| {
-            f.area.tile(*p).is_some_and(|t| {
+        let own = |p: Point| {
+            f.area.tile(p).is_some_and(|t| {
                 t.cells.iter().any(|c| c.form == Form::Floor && c.level == zone.level)
-            }) && matches!(f.zone_at(*p), x if x == z || x == NONE)
-        });
+            }) && matches!(f.zone_at(p), x if x == z || x == NONE)
+        };
+        let mut found: BTreeSet<Point> = zone.tiles.iter().copied().collect();
+        let mut tiles: Vec<Point> = zone.tiles.clone();
+        let mut i = 0;
+        while i < tiles.len() {
+            for d in core_::Dir8::ALL {
+                let q = tiles[i].step(d);
+                if own(q) && found.insert(q) {
+                    tiles.push(q);
+                }
+            }
+            i += 1;
+        }
         for p in tiles {
             if let Some(t) = rng.pick(&rough) {
                 plan.put(zone.field, *t, p, rng.next_u64());
