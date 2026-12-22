@@ -485,6 +485,15 @@ fn grown_country_keeps_the_rules() {
         let goals = goals(seed, &land);
         let towns = town::plan(seed, &land, &content, &Settings::default(), &goals);
         towns_in_all += towns.towns.len();
+        // A castle town has a castle.
+        for t in &towns.towns {
+            for h in &content.settlements[t.site.kind].has {
+                if h.likely >= 1.0 && t.houses.iter().all(|b| b.purpose != Some(h.what)) {
+                    let (name, what) = (&t.site.name, &content.uses[h.what].name);
+                    faults.push(format!("seed {seed}: no {what} in {name}"));
+                }
+            }
+        }
         if towns.towns.is_empty() {
             faults.push(format!("seed {seed}: nobody lives here"));
         }

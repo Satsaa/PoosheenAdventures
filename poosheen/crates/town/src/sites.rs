@@ -290,7 +290,14 @@ pub fn find(rng: &Rng, land: &Land, content: &Content, settings: &Settings) -> V
             continue;
         }
         let homes = k.homes.0 * settings.size * libm::exp(f64::from(k.homes.1) * r.normal()) as f32;
-        if !roomy(land, at, level, 120 + 10 * homes as usize) {
+        // Room for the largest of what its kind is never without: a castle town is no place for half a castle.
+        let (mut wide, mut deep) = (9, 7);
+        for u in k.has.iter().filter(|h| h.likely >= 1.0) {
+            let u = &content.uses[u.what];
+            wide = wide.max(i32::from(u.wide.0) + 2);
+            deep = deep.max(i32::from(u.deep.0) + 3);
+        }
+        if !roomy(land, at, level, 120 + 10 * homes as usize, (wide, deep)) {
             continue;
         }
         let region = part(x, y);
@@ -325,7 +332,7 @@ pub fn find(rng: &Rng, land: &Land, content: &Content, settings: &Settings) -> V
 }
 
 /// Whether one can walk over so many tiles of level ground close by. A shelf or an islet has no room for people.
-fn roomy(land: &Land, at: Point, level: i8, tiles: usize) -> bool {
+fn roomy(land: &Land, at: Point, level: i8, tiles: usize, plot: (i32, i32)) -> bool {
     const FAR: i32 = 16;
     let g = Ground::new(
         &land.area,
@@ -349,14 +356,16 @@ fn roomy(land: &Land, at: Point, level: i8, tiles: usize) -> bool {
     let block = |i: usize| {
         let p = g.point(i);
         seen[i]
-            && (0..7).all(|y| {
-                (0..9).all(|x| {
+            && (0..plot.1).all(|y| {
+                (0..plot.0).all(|x| {
                     g.index(Point::new(p.x + x, p.y + y))
                         .is_some_and(|j| seen[j])
                 })
             })
     };
-    n >= tiles.min(500) && (0..seen.len()).filter(|i| block(*i)).count() > 45
+    // The more a plot asks for, the fewer choices there have to be.
+    let choices = 45 * 63 / (plot.0 * plot.1) as usize;
+    n >= tiles.min(500) && (0..seen.len()).filter(|i| block(*i)).count() > choices
 }
 
 /// The corner in a piece with the most room about it.

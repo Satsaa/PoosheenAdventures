@@ -1006,7 +1006,11 @@ fn families_keep_their_habits() {
             .collect();
         // A bare wall has nothing on it that could differ.
         let bare = shell.windows.is_none();
-        assert!(bare || others.len() > 2, "{name}: {} looks in ten", others.len());
+        assert!(
+            bare || others.len() > 2,
+            "{name}: {} looks in ten",
+            others.len()
+        );
         let walls = |seed: u32| {
             let b = Building {
                 seed,
