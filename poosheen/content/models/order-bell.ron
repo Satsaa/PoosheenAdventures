@@ -1,31 +1,50 @@
-// A bell to be rung in the right order.
+// A bell to be rung in the right order. Its band says which it is.
 (
     front: 0.7,
     skins: [
         (ramp: "wood", grain: Some(Wood(0.05))),
         (ramp: "gold", shine: 0.95, polish: 0.45),
         (ramp: "soot"),
+        (ramp: "petal-yellow", shine: 0.6, polish: 0.5, glow: 0.3),
+        (ramp: "light", glow: 1, bare: true),
     ],
     bones: [
         (name: "bell", at: (0, 0.02, 0.86)),
+        (name: "wave", at: (0, 0.05, 0.55), swell: (-1, -1, -1)),
     ],
     parts: [
         (skin: 0, shape: Limb(to: (0, 0, 0.9), from_r: 0.055, to_r: 0.055), at: (0.31, 0, 0.05), mirror: true),
         (skin: 0, shape: Box((0.42, 0.06, 0.055), 0.015), at: (0, 0, 0.98)),
         (skin: 0, shape: Box((0.09, 0.12, 0.05), 0.015), at: (0.31, 0, 0.05), mirror: true),
+        (skin: 3, shape: Box((0.1, 0.075, 0.075), 0.02), at: (0, 0, 0.98)),
         (bone: "bell", skin: 2, shape: Ball(0.055), at: (0, 0, -0.42)),
-        (bone: "bell", skin: 1, shape: Cone(base: 0.19, tip: 0.11, height: 0.3), at: (0, 0, -0.38)),
+        (bone: "bell", skin: 1, shape: Cone(base: 0.2, tip: 0.11, height: 0.3), at: (0, 0, -0.38)),
         (bone: "bell", skin: 1, shape: Ball(0.112), at: (0, 0, -0.09), join: Soft(0.03)),
-        (bone: "bell", skin: 1, shape: Ring(r: 0.18, tube: 0.035), at: (0, 0, -0.37)),
+        (bone: "bell", skin: 1, shape: Ring(r: 0.19, tube: 0.035), at: (0, 0, -0.37)),
+        (bone: "bell", skin: 3, shape: Drum(r: 0.176, half: 0.045, round: 0.01), at: (0, 0, -0.25)),
         (bone: "bell", skin: 1, shape: Ring(r: 0.035, tube: 0.018), at: (0, 0, 0.04), turn: (90, 0, 0)),
+        (bone: "wave", skin: 4, shape: Limb(to: (0.03, 0, 0.12), from_r: 0.016, to_r: 0.016), at: (0.27, 0, -0.06)),
+        (bone: "wave", skin: 4, shape: Limb(to: (-0.03, 0, 0.12), from_r: 0.016, to_r: 0.016), at: (-0.27, 0, -0.06)),
+        (bone: "wave", skin: 4, shape: Limb(to: (0.05, 0, 0.2), from_r: 0.016, to_r: 0.016), at: (0.36, 0, -0.1)),
+        (bone: "wave", skin: 4, shape: Limb(to: (-0.05, 0, 0.2), from_r: 0.016, to_r: 0.016), at: (-0.36, 0, -0.1)),
     ],
     clips: {
         "idle": (seconds: 2, frames: 8, tracks: [
             (bone: "bell", of: Turn, waves: [(amount: (0, 5, 0))]),
         ]),
-        "ring": (seconds: 0.8, frames: 8, tracks: [
-            (bone: "bell", of: Turn, waves: [(amount: (0, 26, 0), turns: 2)]),
+        "ring": (seconds: 0.8, frames: 8, once: true, tracks: [
+            (bone: "bell", of: Turn, keys: [(0, (0, 0, 0)), (0.12, (0, 24, 0)), (0.3, (0, -24, 0)), (0.5, (0, 18, 0)), (0.7, (0, -12, 0)), (1, (0, 0, 0))]),
+            (bone: "wave", of: Swell, keys: [(0, (0, 0, 0)), (0.2, (1, 1, 1)), (1, (1, 1, 1))]),
         ]),
+        "rung": (seconds: 1.2, frames: 8, tracks: [
+            (bone: "bell", of: Turn, waves: [(amount: (0, 9, 0), turns: 2)]),
+            (bone: "wave", of: Swell, keys: [(0, (1, 1, 1))]),
+            (bone: "wave", of: Swell, waves: [(amount: (0.12, 0, 0.12), turns: 2)]),
+        ]),
+    },
+    signs: Some((skins: [3], row: (0, 0, 0))),
+    states: {
+        "set": (enters: Some("ring"), stays: Some("rung")),
     },
     views: 1,
 )

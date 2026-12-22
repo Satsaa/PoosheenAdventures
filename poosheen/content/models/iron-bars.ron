@@ -1,0 +1,58 @@
+// Bars that go down into the floor.
+(
+    skins: [
+        (ramp: "iron", shine: 0.7, polish: 0.4),
+        (ramp: "iron", shine: 0.5, polish: 0.4),
+        (ramp: "stone", grain: Some(Rock(0.24))),
+        (ramp: "soot"),
+        (ramp: "light", glow: 1, bare: true),
+    ],
+    bones: [
+        (name: "gate", at: (0, 0, 0)),
+        (name: "sweep", at: (-0.6, 0, 0.5)),
+        (name: "glint", at: (-0.333, 0.08, 0.95), swell: (-1, -1, -1)),
+        (name: "dust", at: (0, 0.05, 0.06), swell: (-1, -1, -1)),
+    ],
+    parts: [
+        (skin: 2, shape: Box((0.47, 0.13, 0.03), 0.01), at: (0, 0, 0.01)),
+        (skin: 3, shape: Box((0.43, 0.065, 0.012), 0), at: (0, 0, 0.035)),
+        (skin: 2, shape: Box((0.25, 0.13, 0.03), 0), at: (0.25, 0, 0.01), link: true),
+        (skin: 3, shape: Box((0.25, 0.065, 0.012), 0), at: (0.25, 0, 0.035), link: true),
+        (bone: "gate", skin: 0, shape: Limb(to: (0, 0, 0.86), from_r: 0.04, to_r: 0.04), at: (-0.333, 0, 0.04)),
+        (bone: "gate", skin: 0, shape: Cone(base: 0.062, tip: 0, height: 0.15), at: (-0.333, 0, 0.88)),
+        (bone: "gate", skin: 0, shape: Limb(to: (0, 0, 0.86), from_r: 0.04, to_r: 0.04), at: (0, 0, 0.04)),
+        (bone: "gate", skin: 0, shape: Cone(base: 0.062, tip: 0, height: 0.15), at: (0, 0, 0.88)),
+        (bone: "gate", skin: 0, shape: Limb(to: (0, 0, 0.86), from_r: 0.04, to_r: 0.04), at: (0.333, 0, 0.04)),
+        (bone: "gate", skin: 0, shape: Cone(base: 0.062, tip: 0, height: 0.15), at: (0.333, 0, 0.88)),
+        (bone: "gate", skin: 1, shape: Box((0.36, 0.05, 0.032), 0), at: (0, 0, 0.2)),
+        (bone: "gate", skin: 1, shape: Box((0.36, 0.05, 0.032), 0), at: (0, 0, 0.72)),
+        (bone: "link", skin: 1, shape: Box((0.25, 0.05, 0.032), 0), at: (0.25, 0, 0.2), link: true),
+        (bone: "link", skin: 1, shape: Box((0.25, 0.05, 0.032), 0), at: (0.25, 0, 0.72), link: true),
+        (bone: "glint", skin: 4, shape: Limb(to: (0, 0, 0.18), from_r: 0.012, to_r: 0.012), at: (0, 0, -0.09)),
+        (bone: "glint", skin: 4, shape: Limb(to: (0.18, 0, 0), from_r: 0.012, to_r: 0.012), at: (-0.09, 0, 0)),
+    ],
+    marks: [
+        (bone: "sweep", skin: 4, shape: Box((0.035, 0.4, 0.7), 0), at: (0, 0, 0), turn: (0, 25, 0), on: Some("gate")),
+    ],
+    clips: {
+        "idle": (seconds: 2.4, frames: 12, above: Some(0), tracks: [
+            (bone: "sweep", of: Move, keys: [(0, (0, 0, 0)), (0.0833333, (0.108333, 0, 0)), (0.166667, (0.216667, 0, 0)), (0.25, (0.325, 0, 0)), (0.333333, (0.433333, 0, 0)), (0.416667, (0.541667, 0, 0)), (0.5, (0.65, 0, 0)), (0.583333, (0.758333, 0, 0)), (0.666667, (0.866667, 0, 0)), (0.75, (0.975, 0, 0)), (0.833333, (1.08333, 0, 0)), (0.916667, (1.19167, 0, 0))]),
+            (bone: "glint", of: Swell, keys: [(0.6, (0, 0, 0)), (0.7, (1, 1, 1)), (0.85, (0.8, 0.8, 0.8)), (0.95, (0, 0, 0))]),
+        ]),
+        "lower": (seconds: 0.6, frames: 8, once: true, above: Some(0), tracks: [
+            (bone: "gate", of: Move, keys: [(0, (0, 0, 0)), (0.15, (0, 0, 0.05)), (1, (0, 0, -0.92))]),
+            (bone: "link", of: Move, keys: [(0, (0, 0, 0)), (0.15, (0, 0, 0.05)), (1, (0, 0, -0.92))]),
+        ]),
+        "down": (seconds: 2.4, frames: 8, above: Some(0), tracks: [
+            (bone: "gate", of: Move, keys: [(0, (0, 0, -0.92))]),
+            (bone: "link", of: Move, keys: [(0, (0, 0, -0.92))]),
+            (bone: "glint", of: Move, keys: [(0, (0, 0, -0.82))]),
+            (bone: "glint", of: Swell, keys: [(0.3, (0, 0, 0)), (0.4, (0.8, 0.8, 0.8)), (0.55, (0.64, 0.64, 0.64)), (0.65, (0, 0, 0))]),
+        ]),
+    },
+    square: true,
+    states: {
+        "set": (enters: Some("lower"), stays: Some("down")),
+    },
+    views: 1,
+)

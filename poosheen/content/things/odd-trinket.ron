@@ -1,1 +1,1 @@
-(name: "Odd trinket", about: "Someone, somewhere, collects these.", tags: ["treasure"], item: ())
+(name: "Odd trinket", about: "Someone, somewhere, collects these.", tags: ["treasure"], models: [("odd-trinket", 1)], item: ())

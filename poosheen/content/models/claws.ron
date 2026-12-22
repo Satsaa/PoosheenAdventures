@@ -1,23 +1,28 @@
 // Iron claws for climbing bare walls.
 (
     front: 0.7,
-    size: 1.25,
+    size: 1.5,
     skins: [
-        (ramp: "wood-dark", shine: 0.2, polish: 0),
-        (ramp: "iron", shine: 0.95, polish: 0.4),
+        (ramp: "crimson", shine: 0.2, polish: 0),
+        (ramp: "white", shine: 0.9, polish: 0.4),
+        (ramp: "gold", shine: 0.9, polish: 0.5),
         (ramp: "light", glow: 1, bare: true),
     ],
     bones: [
         (name: "item", at: (0, 0, 0)),
-        (name: "glint", parent: Some("item"), at: (0.08, 0.12, 0.34), swell: (-1, -1, -1)),
+        (name: "glint", parent: Some("item"), at: (0.08, 0.12, 0.4), swell: (-1, -1, -1)),
     ],
     parts: [
-        (bone: "item", skin: 0, shape: Box((0.13, 0.06, 0.07), 0.04), at: (0, 0, 0.16)),
-        (bone: "item", skin: 1, shape: Limb(to: (-0.03, 0.05, 0.2), from_r: 0.032, to_r: 0.006), at: (-0.1, 0.05, 0.2)),
-        (bone: "item", skin: 1, shape: Limb(to: (0, 0.05, 0.2), from_r: 0.032, to_r: 0.006), at: (0, 0.05, 0.2)),
-        (bone: "item", skin: 1, shape: Limb(to: (0.03, 0.05, 0.2), from_r: 0.032, to_r: 0.006), at: (0.1, 0.05, 0.2)),
-        (bone: "glint", skin: 2, shape: Limb(to: (0, 0, 0.18), from_r: 0.012, to_r: 0.012), at: (0, 0, -0.09)),
-        (bone: "glint", skin: 2, shape: Limb(to: (0.18, 0, 0), from_r: 0.012, to_r: 0.012), at: (-0.09, 0, 0)),
+        (bone: "item", skin: 0, shape: Box((0.17, 0.07, 0.085), 0.05), at: (0, 0, 0.15)),
+        (bone: "item", skin: 2, shape: Box((0.18, 0.075, 0.022), 0.01), at: (0, 0.005, 0.1)),
+        (bone: "item", skin: 1, shape: Limb(to: (-0.015, 0.03, 0.14), from_r: 0.036, to_r: 0.03), at: (-0.125, 0.04, 0.2)),
+        (bone: "item", skin: 1, shape: Limb(to: (-0.055, 0.04, 0.12), from_r: 0.03, to_r: 0.004), at: (-0.14, 0.07, 0.34), join: Soft(0.01)),
+        (bone: "item", skin: 1, shape: Limb(to: (0, 0.03, 0.14), from_r: 0.036, to_r: 0.03), at: (0, 0.04, 0.2)),
+        (bone: "item", skin: 1, shape: Limb(to: (-0.055, 0.04, 0.12), from_r: 0.03, to_r: 0.004), at: (0, 0.07, 0.34), join: Soft(0.01)),
+        (bone: "item", skin: 1, shape: Limb(to: (0.015, 0.03, 0.14), from_r: 0.036, to_r: 0.03), at: (0.125, 0.04, 0.2)),
+        (bone: "item", skin: 1, shape: Limb(to: (-0.055, 0.04, 0.12), from_r: 0.03, to_r: 0.004), at: (0.14, 0.07, 0.34), join: Soft(0.01)),
+        (bone: "glint", skin: 3, shape: Limb(to: (0, 0, 0.18), from_r: 0.012, to_r: 0.012), at: (0, 0, -0.09)),
+        (bone: "glint", skin: 3, shape: Limb(to: (0.18, 0, 0), from_r: 0.012, to_r: 0.012), at: (-0.09, 0, 0)),
     ],
     clips: {
         "idle": (seconds: 1.6, frames: 8, tracks: [
@@ -26,5 +31,7 @@
         ]),
     },
     grip: (at: (0, 0, 0.16), turn: (-20, -20, 0), floats: Some("item")),
+    // It lies about larger than it is worn, to be known at a glance.
+    forms: {"worn": (size: 0.8)},
     views: 1,
 )
