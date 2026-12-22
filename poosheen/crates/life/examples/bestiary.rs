@@ -4,7 +4,7 @@
 //!
 //! What: `plans` (a row for each body plan), `regions` (ten countries, each species with members and
 //! relatives), `ranks` (critter to boss at their own size), `views` (from all sides), `clips` (strips),
-//! `breeds`, `folk`, `bosses` and `minibosses` (each phase), `shots`, `night`.
+//! `attacks` (whole attacks), `breeds`, `folk`, `bosses` and `minibosses` (each phase), `speed`.
 
 use art::preview::{Canvas, Lamp, Rgb, Sky};
 use art::{Baker, Bitmap, Palette};
@@ -105,9 +105,14 @@ impl Sheet {
             .rows
             .iter()
             .map(|(r, _)| {
-                let w = r.iter().map(|b| i32::from(b.w) + gap).sum::<i32>() + gap + i32::from(px) / 2;
+                let w =
+                    r.iter().map(|b| i32::from(b.w) + gap).sum::<i32>() + gap + i32::from(px) / 2;
                 let up = r.iter().map(|b| b.pivot.y).max().unwrap_or(0);
-                let down = r.iter().map(|b| i32::from(b.h) - b.pivot.y).max().unwrap_or(0);
+                let down = r
+                    .iter()
+                    .map(|b| i32::from(b.h) - b.pivot.y)
+                    .max()
+                    .unwrap_or(0);
                 (w, up, down)
             })
             .collect();
@@ -178,7 +183,11 @@ fn main() {
     let own: Vec<&str> = a.tags.iter().map(String::as_str).collect();
     let land = |rng: &mut Rng| {
         let l = LANDS[rng.below(LANDS.len())];
-        if own.is_empty() { (l.1, l.2) } else { (&own[..], l.2) }
+        if own.is_empty() {
+            (l.1, l.2)
+        } else {
+            (&own[..], l.2)
+        }
     };
     let plans = || content.plans.iter().filter(|(_, n, _)| wanted(n));
     let breeds = || content.breeds.iter().filter(|(_, n, _)| wanted(n));
@@ -223,7 +232,7 @@ fn main() {
                         row.push(front(&first.model, a.px));
                         row.extend((1..members).map(|i| front(&s.member(i, &content).model, a.px)));
                         if k == 0
-                            && let Some(v) = s.variants(&content).first()
+                            && let Some(v) = s.relative(&mut rng.fork(&first.name), &content)
                         {
                             row.push(front(&v.member(2, &content).model, a.px));
                         }
@@ -239,8 +248,9 @@ fn main() {
                 let l = land(&mut rng);
                 let c = circumstances(l.0, Role::Enemy, 0.5);
                 let s = Species::new(r, &c, rng.next_u64(), &content);
-                let mut row: Vec<_> =
-                    (0..3).map(|i| front(&s.member(i, &content).model, a.px)).collect();
+                let mut row: Vec<_> = (0..3)
+                    .map(|i| front(&s.member(i, &content).model, a.px))
+                    .collect();
                 let mut names = vec![s.member(0, &content).name];
                 for (v, ..) in content.variants.iter() {
                     let m = s.varied(v, &content).member(0, &content);
@@ -275,7 +285,9 @@ fn main() {
                 let c = circumstances(l.0, Role::Enemy, 0.4);
                 let m = Species::new(r, &c, rng.next_u64(), &content).member(0, &content);
                 let baker = Baker::new(&m.model, a.px);
-                let row = (0..8).map(|v| baker.bake("idle", 0, Dir8::S.turn(-v))).collect();
+                let row = (0..8)
+                    .map(|v| baker.bake("idle", 0, Dir8::S.turn(-v)))
+                    .collect();
                 println!("{n}: {}", m.name);
                 sheet.row(row, l.1);
             }
@@ -291,11 +303,41 @@ fn main() {
             }
             for (r, n, b) in breeds().filter(|_| !a.only.is_empty()) {
                 let c = circumstances(&["open"], b.ranks[0], 0.4);
-                let m = Species::of_breed(r, &c, rng.fork(n).next_u64(), &content).member(0, &content);
+                let m =
+                    Species::of_breed(r, &c, rng.fork(n).next_u64(), &content).member(0, &content);
                 strips(&mut sheet, &m, a.px, LANDS[0].2);
                 name = format!("clips-{n}");
             }
         }
+        "attacks" => {
+            // Each attack once, by the first creature that does it: windup, strike, recovery.
+            let mut had = Vec::new();
+            let tries = plans().flat_map(|(r, n, p)| (0..24).map(move |i| (r, n, p, i)));
+            for (r, n, p, i) in tries {
+                let mut rng = rng.fork(n).nth(i);
+                let l = land(&mut rng);
+                let rank = [Role::Enemy, Role::Enemy, Role::Miniboss][i as usize % 3];
+                let c = circumstances(l.0, rank, 0.5);
+                if c.words().weigh(&p.fit) <= 0.0 {
+                    continue;
+                }
+                let m = Species::new(r, &c, rng.next_u64(), &content).member(0, &content);
+                for s in &m.strikes {
+                    if had.contains(&(s.name.clone(), r))
+                        || had.iter().filter(|h| h.0 == s.name).count() > 1
+                    {
+                        continue;
+                    }
+                    had.push((s.name.clone(), r));
+                    println!("{}: {}", s.name, m.name);
+                    let baker = Baker::new(&m.model, a.px);
+                    let clips = [&s.windup, &s.clip, &s.recover];
+                    let row = clips.iter().flat_map(|c| baker.strip(c, Dir8::SE));
+                    sheet.row(row.collect(), l.1);
+                }
+            }
+        }
+        "speed" => return speed(&content, &palette),
         "breeds" => {
             for (r, n, b) in breeds() {
                 for rank in &b.ranks {
@@ -315,17 +357,23 @@ fn main() {
                         let first = s.member(0, &content);
                         sheet.row(phases(&first, a.px), LANDS[0].2);
                         let baker = Baker::new(&first.model, a.px);
-                        let all = (0..8).map(|v| baker.bake("idle", 0, Dir8::S.turn(-v))).collect();
+                        let all = (0..8)
+                            .map(|v| baker.bake("idle", 0, Dir8::S.turn(-v)))
+                            .collect();
                         sheet.row(all, LANDS[0].2);
                         let kin = s.variants(&content);
-                        let kin = kin.iter().map(|v| front(&v.member(1, &content).model, a.px));
+                        let kin = kin
+                            .iter()
+                            .map(|v| front(&v.member(1, &content).model, a.px));
                         sheet.row(kin.collect(), LANDS[0].2);
                     }
                 }
             }
         }
         "folk" => {
-            let folk: Vec<_> = breeds().filter(|(.., b)| b.ranks.contains(&Role::Folk)).collect();
+            let folk: Vec<_> = breeds()
+                .filter(|(.., b)| b.ranks.contains(&Role::Folk))
+                .collect();
             let c = circumstances(&["open", "settled"], Role::Folk, 0.0);
             for j in 0..4 {
                 let row = (0..a.many)
@@ -343,7 +391,11 @@ fn main() {
             for i in 0..a.many {
                 let mut rng = rng.fork("boss").nth(i);
                 let l = land(&mut rng);
-                let rank = if a.what == "bosses" { Role::Boss } else { Role::Miniboss };
+                let rank = if a.what == "bosses" {
+                    Role::Boss
+                } else {
+                    Role::Miniboss
+                };
                 let c = circumstances(l.0, rank, 0.6);
                 let some: Vec<_> = plans()
                     .map(|(r, _, p)| (r, c.words().weigh(&p.fit)))
@@ -357,7 +409,63 @@ fn main() {
         }
         what => panic!("nothing called {what}"),
     }
-    save(&sheet.draw(&palette, a.px, a.night), a.times, &a.out.join(format!("{name}-{}.png", a.px)));
+    save(
+        &sheet.draw(&palette, a.px, a.night),
+        a.times,
+        &a.out.join(format!("{name}-{}.png", a.px)),
+    );
+}
+
+/// How long things take, on one thread.
+fn speed(content: &Content, palette: &Palette) {
+    let time = |what: &str, n: u32, mut each: Box<dyn FnMut(u64) + '_>| {
+        let start = std::time::Instant::now();
+        (0..u64::from(n)).for_each(&mut each);
+        println!(
+            "{what}: {:.3} ms",
+            start.elapsed().as_secs_f64() * 1000.0 / f64::from(n)
+        );
+    };
+    let plans: Vec<_> = content.plans.iter().map(|p| p.0).collect();
+    for rank in [Role::Enemy, Role::Boss] {
+        let c = circumstances(&["open"], rank, 0.5);
+        let some: Vec<_> = (0..150)
+            .map(|i| Species::new(plans[i % plans.len()], &c, i as u64, content))
+            .collect();
+        time(
+            &format!("grow, {rank:?}"),
+            3000,
+            Box::new(|i| {
+                std::hint::black_box(some[i as usize % some.len()].member(i, content));
+            }),
+        );
+        let grown: Vec<_> = some.iter().map(|s| s.member(0, content)).collect();
+        time(
+            &format!("bake a drawing at 32, {rank:?}"),
+            300,
+            Box::new(|i| {
+                std::hint::black_box(front(&grown[i as usize % grown.len()].model, 32));
+            }),
+        );
+        if rank == Role::Enemy {
+            time(
+                "look, for scoring",
+                150,
+                Box::new(|i| {
+                    let m = &grown[i as usize % grown.len()].model;
+                    std::hint::black_box(pa_life::judge::look(m, palette));
+                }),
+            );
+        }
+    }
+    let c = circumstances(&["open", "forest"], Role::Enemy, 0.5);
+    time(
+        "a region with 5 species, each the best of 4",
+        20,
+        Box::new(|i| {
+            std::hint::black_box(region(&c, 5.0, i, content));
+        }),
+    );
 }
 
 fn phases(m: &Creature, px: u16) -> Vec<Bitmap> {
@@ -377,7 +485,10 @@ fn phases(m: &Creature, px: u16) -> Vec<Bitmap> {
 }
 
 fn strips(sheet: &mut Sheet, m: &Creature, px: u16, ground: Rgb) {
-    println!("{}: {:?} {:.2} tiles/s", m.name, m.going.moves, m.going.speed);
+    println!(
+        "{}: {:?} {:.2} tiles/s",
+        m.name, m.going.moves, m.going.speed
+    );
     let baker = Baker::new(&m.model, px);
     for clip in m.model.clips.keys() {
         println!("  {clip}");

@@ -748,7 +748,10 @@ impl Sketch {
     pub fn numbers<'a>(&'a self, each: &mut impl FnMut(&'a Num)) {
         self.lets.iter().for_each(|l| each(&l.1));
         for b in &self.bones {
-            b.at.iter().chain(&b.turn).chain(&b.swell).for_each(&mut *each);
+            b.at.iter()
+                .chain(&b.turn)
+                .chain(&b.swell)
+                .for_each(&mut *each);
             b.times.iter().chain(&b.phase).for_each(&mut *each);
             b.name.numbers().for_each(&mut *each);
         }
@@ -763,7 +766,10 @@ impl Sketch {
             m.shape.each(each);
         }
         for s in &self.sockets {
-            s.at.iter().chain(&s.turn).chain(&s.dims).for_each(&mut *each);
+            s.at.iter()
+                .chain(&s.turn)
+                .chain(&s.dims)
+                .for_each(&mut *each);
             [&s.size, &s.chance].into_iter().for_each(&mut *each);
             s.times.iter().for_each(&mut *each);
         }

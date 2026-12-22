@@ -86,7 +86,9 @@ impl<'a> Design<'a> {
             d.toward.extend(lean(&b.leans, 0.88));
             if b.kits {
                 let mut rng = d.member.fork("kit");
-                d.kit = choose(&content.kits, &d.words, &mut rng, |_, k| Some((&k.fit, 1.0)));
+                d.kit = choose(&content.kits, &d.words, &mut rng, |_, k| {
+                    Some((&k.fit, 1.0))
+                });
             }
         }
         let kit = d.kit.map(|k| &content.kits[k]);
@@ -172,7 +174,12 @@ impl<'a> Design<'a> {
         for (_, to, hold) in self.toward.iter().filter(|t| t.0 == key) {
             q += (to - q) * hold;
         }
-        q += self.more.iter().filter(|t| t.0 == key).map(|t| t.1).sum::<f32>();
+        q += self
+            .more
+            .iter()
+            .filter(|t| t.0 == key)
+            .map(|t| t.1)
+            .sum::<f32>();
         q += self.member.fork(path).fork(name).normal() as f32 * 0.08;
         lo + (hi - lo) * q.clamp(-0.2, 1.4)
     }
@@ -181,20 +188,29 @@ impl<'a> Design<'a> {
     pub fn feature(&mut self, s: &Socket, path: &str, chance: f32) -> Option<Ref<Feature>> {
         let content = self.content;
         let mut rng = self.species.fork(path).fork("feature");
-        let wants = self.wants.iter().filter(|w| s.takes.iter().any(|t| t.key == w.0));
+        let wants = self
+            .wants
+            .iter()
+            .filter(|w| s.takes.iter().any(|t| t.key == w.0));
         let chance = chance * self.rich * wants.map(|w| w.1).product::<f32>();
         // Drawn whether or not it is needed, so that what comes after stays the same.
         let filled = rng.chance(f64::from(chance));
         let drawn = filled
             .then(|| {
                 choose(&content.features, &self.words, &mut rng, |_, f| {
-                    s.takes.iter().any(|t| t.key == f.slot.key).then_some((&f.fit, 1.0))
+                    s.takes
+                        .iter()
+                        .any(|t| t.key == f.slot.key)
+                        .then_some((&f.fit, 1.0))
                 })
             })
             .flatten();
         let settled = self.wears.iter().enumerate().find_map(|(n, w)| {
             let own = w.iter().find(|(name, _)| name.text == s.name.text);
-            let own = own.or_else(|| w.iter().find(|(slot, _)| s.takes.iter().any(|t| t.key == slot.key)));
+            let own = own.or_else(|| {
+                w.iter()
+                    .find(|(slot, _)| s.takes.iter().any(|t| t.key == slot.key))
+            });
             own.map(|(_, some)| (n, some))
         });
         let late = settled.is_some_and(|(n, _)| n < self.late);
@@ -218,17 +234,27 @@ impl<'a> Design<'a> {
     }
 
     pub fn one_of(&self, part: &Word, some: &[Ref<Ramp>]) -> Option<Ref<Ramp>> {
-        self.species.fork("ramp").fork(&part.text).pick(some).copied()
+        self.species
+            .fork("ramp")
+            .fork(&part.text)
+            .pick(some)
+            .copied()
     }
 
     /// The ramp that plays a part.
     pub fn ramp(&self, part: &Word) -> Option<Ref<Ramp>> {
-        let some = self.ramps.iter().find_map(|r| r.iter().find(|(w, _)| w.key == part.key));
+        let some = self
+            .ramps
+            .iter()
+            .find_map(|r| r.iter().find(|(w, _)| w.key == part.key));
         some.and_then(|(_, some)| self.one_of(part, some))
     }
 
     pub fn cover(&self, part: u64) -> Option<&'a SkinSketch> {
-        let found = self.skins.iter().find_map(|s| s.iter().find(|(w, _)| w.key == part));
+        let found = self
+            .skins
+            .iter()
+            .find_map(|s| s.iter().find(|(w, _)| w.key == part));
         found.map(|(_, s)| s)
     }
 }

@@ -51,7 +51,11 @@ pub fn grow(of: &Species, member: u64, content: &Content) -> Creature {
             between(s.tall, "tall") * ranked / tall.max(wide * 0.62).max(0.1)
         }
         None => {
-            let ranked = if of.rank == Role::Critter { 0.62 } else { 0.94 + 0.16 * of.threat };
+            let ranked = if of.rank == Role::Critter {
+                0.62
+            } else {
+                0.94 + 0.16 * of.threat
+            };
             let bred = breed.map_or(1.0, |b| between(b.size, "bred"));
             between(plan.size, "size") * between(way.size, "way-size") * ranked * bred
         }
@@ -89,7 +93,11 @@ pub fn grow(of: &Species, member: u64, content: &Content) -> Creature {
             (!a.layer && a.clips.contains(clip)).then_some((&a.fit, 1.0))
         });
         acts.extend(main.map(|a| (clip, &content.acts[a])));
-        for (_, name, a) in content.acts.iter().filter(|(.., a)| a.layer && a.clips.contains(clip)) {
+        for (_, name, a) in content
+            .acts
+            .iter()
+            .filter(|(.., a)| a.layer && a.clips.contains(clip))
+        {
             // The same layer on every clip it is for, or on none.
             let p = body.design.words.weigh(&a.fit);
             if species.fork("layer").fork(name).chance(p) {
@@ -111,7 +119,10 @@ pub fn grow(of: &Species, member: u64, content: &Content) -> Creature {
     // How it moves.
     let layers = |clip: &str| -> Vec<&Act> {
         let key = Word::key(clip);
-        acts.iter().filter(|(w, a)| w.key == key && a.layer).map(|(_, a)| *a).collect()
+        acts.iter()
+            .filter(|(w, a)| w.key == key && a.layer)
+            .map(|(_, a)| *a)
+            .collect()
     };
     let faster = way.speed * variant.map_or(1.0, |v| v.speed) * kit.map_or(1.0, |_| 1.0);
     let mut steps = stride(gait, &body.scope);
@@ -122,7 +133,8 @@ pub fn grow(of: &Species, member: u64, content: &Content) -> Creature {
         steps.length = each.round().max(1.0) * frames / 32.0 / size;
     }
     let walk = Shape {
-        seconds: gait.seconds.of(&body.scope) / faster.max(0.1),
+        // Longer legs swing slower, as pendulums do.
+        seconds: gait.seconds.of(&body.scope) * libm::sqrtf(size) / faster.max(0.1),
         frames: gait.frames,
         once: false,
         sunk: gait.sunk,
@@ -159,13 +171,21 @@ pub fn grow(of: &Species, member: u64, content: &Content) -> Creature {
     let mut strikes = Vec::new();
     for (n, r) in attacks.iter().enumerate() {
         let a = &content.attacks[*r];
-        let end = if n == 0 { String::new() } else { format!("-{}", n + 1) };
+        let end = if n == 0 {
+            String::new()
+        } else {
+            format!("-{}", n + 1)
+        };
         let seconds = [a.seconds.0, a.seconds.1, a.seconds.2];
         let frames = [a.frames.0, a.frames.1, a.frames.2];
         let names = ["windup", "attack", "recover"].map(|w| format!("{w}{end}"));
         for (k, name) in names.iter().enumerate() {
             // The last drawing of one is not the first of the next: that would be a moment of standing still.
-            let from = if k == 0 { 0.0 } else { 1.0 / f32::from(frames[k]) };
+            let from = if k == 0 {
+                0.0
+            } else {
+                1.0 / f32::from(frames[k])
+            };
             let shape = Shape {
                 // Great ones are slower, and warn longer.
                 seconds: seconds[k] * (1.0 + 0.18 * (rank - 1.0).max(0.0)),
@@ -189,7 +209,9 @@ pub fn grow(of: &Species, member: u64, content: &Content) -> Creature {
             windup,
             clip,
             recover,
-            hurts: (f32::from(a.hurts) * (0.7 + 0.4 * rank + of.threat * 0.8)).round().max(1.0) as u8,
+            hurts: (f32::from(a.hurts) * (0.7 + 0.4 * rank + of.threat * 0.8))
+                .round()
+                .max(1.0) as u8,
             rests: a.rests,
             shot: None,
         });
@@ -209,8 +231,12 @@ pub fn grow(of: &Species, member: u64, content: &Content) -> Creature {
         (Role::Miniboss | Role::Boss, _) => 3,
         _ => plan.weight,
     };
-    let hearts = [2.0, 6.0 + 14.0 * of.threat, 40.0 + 40.0 * of.threat, 110.0 + 120.0 * of.threat]
-        [rank as usize]
+    let hearts = [
+        2.0,
+        6.0 + 14.0 * of.threat,
+        40.0 + 40.0 * of.threat,
+        110.0 + 120.0 * of.threat,
+    ][rank as usize]
         * [0.6, 1.0, 1.5][usize::from(plan.weight.clamp(1, 3)) - 1];
     let mut drops: Vec<String> = way.drops.iter().map(|w| w.text.clone()).collect();
     if let Some(b) = breed {
@@ -218,12 +244,20 @@ pub fn grow(of: &Species, member: u64, content: &Content) -> Creature {
     }
     let mut says: Vec<String> = kit.map_or_else(Vec::new, |k| k.says.clone());
     says.extend(breed.into_iter().flat_map(|b| b.says.iter().cloned()));
-    let light = body.lights.iter().max_by(|a, b| a.reach.total_cmp(&b.reach)).copied();
+    let light = body
+        .lights
+        .iter()
+        .max_by(|a, b| a.reach.total_cmp(&b.reach))
+        .copied();
     let name = name(of, &body, coat, own, content);
 
     // What it sends flying wears the same colors.
     let names: Vec<_> = attacks.iter().map(|a| &content.attacks[*a]).collect();
-    let Body { mut design, mut scope, .. } = body;
+    let Body {
+        mut design,
+        mut scope,
+        ..
+    } = body;
     for (s, a) in strikes.iter_mut().zip(names) {
         if let Some(sketch) = &a.shot {
             let (d, sc, m) = shot(design, scope, sketch, size, content);
@@ -247,7 +281,11 @@ pub fn grow(of: &Species, member: u64, content: &Content) -> Creature {
         going,
         senses: way.senses,
         temper: way.temper,
-        group: if showdown.is_some() { (1, 1) } else { way.group },
+        group: if showdown.is_some() {
+            (1, 1)
+        } else {
+            way.group
+        },
         strikes,
         weakness: way.weakness.clone(),
         drops,
@@ -276,7 +314,11 @@ fn shot<'a>(
     };
     let mut c = Clips::new(body.joints.len());
     let key = Word::key("shot");
-    for (.., a) in content.acts.iter().filter(|(.., a)| a.clips.iter().any(|w| w.key == key)) {
+    for (.., a) in content
+        .acts
+        .iter()
+        .filter(|(.., a)| a.clips.iter().any(|w| w.key == key))
+    {
         c.lay(&mut body, &a.tracks, shape);
     }
     let clip = c.finish(&body, shape);
@@ -316,13 +358,19 @@ fn attacks(
     };
     let many = usize::from(lo) + rng.below(usize::from(hi.saturating_sub(lo)) + 1) + more;
     // What a phase is about, it can do.
-    let phases = of.showdown.map_or(&[][..], |s| &content.showdowns[s].phases);
+    let phases = of
+        .showdown
+        .map_or(&[][..], |s| &content.showdowns[s].phases);
+    // Whoever is an enemy can do something about it.
+    let many = many.max(usize::from(of.rank == Role::Enemy && of.breed.is_none()));
     let mut out: Vec<Ref<Attack>> = settled.to_vec();
     while out.len() < many.max(settled.len()) {
         let next = choose(&content.attacks, &body.design.words, &mut rng, |r, a| {
             let can = a.with.is_empty() || a.with.iter().any(|w| roles.contains(&w.key));
             let named = Word::key(content.attacks.name(r));
-            let wanted = phases.iter().any(|p| p.attacks.iter().any(|w| w.key == named));
+            let wanted = phases
+                .iter()
+                .any(|p| p.attacks.iter().any(|w| w.key == named));
             (can && !out.contains(&r)).then_some((&a.fit, if wanted { 12.0 } else { 1.0 }))
         });
         match next {
@@ -335,10 +383,15 @@ fn attacks(
 
 fn sized(s: Strikes, by: f32) -> Strikes {
     match s {
-        Strikes::Reach { far, wide } => Strikes::Reach { far: far * by, wide: wide * by },
+        Strikes::Reach { far, wide } => Strikes::Reach {
+            far: far * by,
+            wide: wide * by,
+        },
         Strikes::Ring { far } => Strikes::Ring { far: far * by },
         Strikes::Grab { far } => Strikes::Grab { far: far * by },
-        Strikes::Lunge { far } => Strikes::Lunge { far: far * libm::powf(by, 0.5) },
+        Strikes::Lunge { far } => Strikes::Lunge {
+            far: far * libm::powf(by, 0.5),
+        },
         s => s,
     }
 }
@@ -348,7 +401,10 @@ fn stage(s: &Showdown, body: &mut Body<'_>) -> Stage {
     let with = |words: &[Word]| -> Vec<bool> {
         let mut on: Vec<bool> = Vec::with_capacity(body.joints.len());
         for (j, b) in body.joints.iter().zip(&body.model.bones) {
-            let above = b.parent.as_ref().and_then(|p| body.model.bones.iter().position(|q| q.name == *p));
+            let above = b
+                .parent
+                .as_ref()
+                .and_then(|p| body.model.bones.iter().position(|q| q.name == *p));
             let named = |w: &Word| w.key == j.role || w.text == b.name;
             on.push(words.iter().any(named) || above.is_some_and(|p| on[p]));
         }
@@ -361,7 +417,8 @@ fn stage(s: &Showdown, body: &mut Body<'_>) -> Stage {
         for (l, now) in lost.iter_mut().zip(with(&p.loses)) {
             *l |= now;
         }
-        let covered = |b: usize| bared[n + 1..].iter().any(|v| v[b]) && !bared[..=n].iter().any(|v| v[b]);
+        let covered =
+            |b: usize| bared[n + 1..].iter().any(|v| v[b]) && !bared[..=n].iter().any(|v| v[b]);
         hidden.push((0..lost.len()).map(|b| lost[b] || covered(b)).collect());
     }
     let first = hidden[0].clone();
@@ -381,7 +438,9 @@ fn stage(s: &Showdown, body: &mut Body<'_>) -> Stage {
             })
             .collect();
         let name = format!("phase-{}", n + 1);
-        body.model.forms.insert(name.clone(), Form { size: 1.0, bones });
+        body.model
+            .forms
+            .insert(name.clone(), Form { size: 1.0, bones });
         forms.push(Some(name));
     }
     Stage {
@@ -402,15 +461,23 @@ fn name(
     let species = body.design.species();
     let pick = |s: &[String], of: &str| species.fork("name").fork(of).pick(s).cloned();
     if of.rank == Role::Folk {
-        return person(own.fork("person"));
+        return person(own.fork("somebody"));
     }
     let kind = of.breed.map_or_else(
         || {
             let noun = pick(&content.plans[of.plan].nouns, "noun").unwrap_or_default();
             // Named after what is most striking on it, or after its color.
             let color = coat.and_then(|c| pick(&c.names, "coat"));
-            let mark = species.fork("name").fork("mark").pick(&body.names).map(|s| (*s).to_owned());
-            let first = if species.fork("name").chance(0.45) { mark.or(color) } else { color.or(mark) };
+            let mark = species
+                .fork("name")
+                .fork("mark")
+                .pick(&body.names)
+                .map(|s| (*s).to_owned());
+            let first = if species.fork("name").chance(0.45) {
+                mark.or(color)
+            } else {
+                color.or(mark)
+            };
             first.map_or_else(|| noun.clone(), |f| format!("{f} {noun}"))
         },
         |b| {
@@ -419,7 +486,9 @@ fn name(
             kit.map_or_else(|| b.clone(), |k| format!("{b} {k}"))
         },
     );
-    let varied = of.variant.and_then(|v| pick(&content.variants[v].names, "variant"));
+    let varied = of
+        .variant
+        .and_then(|v| pick(&content.variants[v].names, "variant"));
     let kind = varied.map_or_else(|| kind.clone(), |v| format!("{v} {kind}"));
     let Some(s) = of.showdown else { return kind };
     let title = pick(&content.showdowns[s].titles, "title").unwrap_or_default();
@@ -432,14 +501,22 @@ fn name(
 /// A name for somebody.
 fn person(mut rng: Rng) -> String {
     const FIRST: [&str; 20] = [
-        "B", "Br", "D", "F", "G", "Gr", "H", "K", "L", "M", "N", "P", "R", "S", "T", "Tr", "V", "W",
-        "Z", "J",
+        "B", "Br", "D", "F", "G", "Gr", "H", "K", "L", "M", "N", "P", "R", "S", "T", "Tr", "V",
+        "W", "Z", "J",
     ];
     const VOWEL: [&str; 9] = ["a", "e", "i", "o", "u", "oo", "ee", "au", "y"];
     const MIDDLE: [&str; 14] = [
         "bb", "dd", "l", "ll", "m", "nk", "r", "rr", "sk", "tt", "zz", "mb", "ff", "n",
     ];
-    const END: [&str; 12] = ["a", "o", "e", "us", "in", "ock", "el", "y", "ip", "um", "ert", "is"];
+    const END: [&str; 12] = [
+        "a", "o", "e", "us", "in", "ock", "el", "y", "ip", "um", "ert", "is",
+    ];
     let mut one = |of: &[&'static str]| of[rng.below(of.len())];
-    format!("{}{}{}{}", one(&FIRST), one(&VOWEL), one(&MIDDLE), one(&END))
+    format!(
+        "{}{}{}{}",
+        one(&FIRST),
+        one(&VOWEL),
+        one(&MIDDLE),
+        one(&END)
+    )
 }

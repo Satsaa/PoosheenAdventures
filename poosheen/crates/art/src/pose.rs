@@ -142,7 +142,8 @@ pub fn pose(model: &Model, clip: &Clip, t: f32, view: Dir8, camera: Camera) -> V
     let mut now = joints(model, Some((clip, t, camera)), view);
     for (j, r) in now.iter_mut().zip(&rest) {
         let went = camera.flat(sub(j.at, r.at));
-        let [dx, dy] = went.map(|d| (d * camera.px).round() / camera.px - d);
+        // Halves go up, on both sides of 0: three steps of a pixel around it must not come out as 1, 2 and 0.
+        let [dx, dy] = went.map(|d| (d * camera.px + 0.501).floor() / camera.px - d);
         j.at[0] += dx;
         j.at[2] -= dy;
     }

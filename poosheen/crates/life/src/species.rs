@@ -56,7 +56,10 @@ impl Circumstances {
         if self.threat > 0.6 {
             w.add("dire");
         }
-        self.theme.iter().chain(&self.element).for_each(|t| w.add(t));
+        self.theme
+            .iter()
+            .chain(&self.element)
+            .for_each(|t| w.add(t));
         match self.hour {
             Some(Hour::Night) => w.add("night"),
             Some(Hour::Day) => w.add("day"),
@@ -160,6 +163,22 @@ impl Species {
             .collect()
     }
 
+    /// One of them. None when only rare ones fit and none came up.
+    pub fn relative(&self, rng: &mut Rng, content: &Content) -> Option<Self> {
+        let likely: f64 = content
+            .variants
+            .iter()
+            .map(|(.., v)| self.words.weigh(&v.fit))
+            .sum();
+        if !rng.chance(likely.min(1.0)) {
+            return None;
+        }
+        let one = choose(&content.variants, &self.words, rng, |_, v| {
+            Some((&v.fit, 1.0))
+        })?;
+        Some(self.varied(one, content))
+    }
+
     pub fn varied(&self, variant: Ref<Variant>, content: &Content) -> Self {
         let v = &content.variants[variant];
         Self {
@@ -219,6 +238,8 @@ pub fn best_of(
 pub fn region(c: &Circumstances, many: f64, seed: u64, content: &Content) -> Vec<Species> {
     let root = Rng::new(seed);
     let n = root.fork("many").poisson((many - 1.0).max(0.0)) + 1;
+    // Seldom far from what was asked for: one creature does not make a country.
+    let n = n.clamp((many * 0.6).ceil().max(1.0) as _, (many * 1.6).ceil() as _);
     let words = c.words();
     let mut out: Vec<Species> = Vec::new();
     let mut looks = Vec::new();

@@ -1,7 +1,7 @@
 //! Sketches put together into one model: formulas worked out, sides mirrored, features fixed to sockets.
 
 use crate::design::Design;
-use content::creature::{MarkSketch, PartSketch, Side, SkinSketch, Sketch, Socket};
+use content::creature::{MarkSketch, PartSketch, Side, Sketch, SkinSketch, Socket};
 use content::formula::{Name, Num, Scope, Word};
 use content::model::{Bone, Flow, Join, Mark, Model, Part, Skin, V3};
 use content::{Light, Ref};
@@ -126,7 +126,9 @@ impl<'a> Body<'a> {
         };
         let first = self.joints.len();
         self.sketch(sketch, place, prefix, 0);
-        self.joints[first..].iter_mut().for_each(|j| j.brought = true);
+        self.joints[first..]
+            .iter_mut()
+            .for_each(|j| j.brought = true);
         self.scope.back(mark);
     }
 
@@ -214,11 +216,19 @@ impl<'a> Body<'a> {
                     (own, of) = (i as f32, all as f32);
                 }
                 let name = b.name.of(&self.scope);
-                let hangs = b.parent.as_ref().is_some_and(|q| self.sides(q, p).len() > 1);
-                let sides: &[f32] = if b.both || hangs { &[1.0, -1.0] } else { &[0.0] };
+                let hangs = b
+                    .parent
+                    .as_ref()
+                    .is_some_and(|q| self.sides(q, p).len() > 1);
+                let sides: &[f32] = if b.both || hangs {
+                    &[1.0, -1.0]
+                } else {
+                    &[0.0]
+                };
                 for &side in sides {
                     let flip = p.flip ^ (side < 0.0);
-                    self.scope.set("side", if side == 0.0 { p.side } else { side });
+                    self.scope
+                        .set("side", if side == 0.0 { p.side } else { side });
                     let at = times(three(&b.at, &self.scope), p.scale);
                     let turn = three(&b.turn, &self.scope);
                     let parent = match &b.parent {
@@ -230,10 +240,10 @@ impl<'a> Body<'a> {
                         s if s < 0.0 => "-right",
                         _ => "-left",
                     };
-                    let role = b.role.as_ref().map_or_else(
-                        || Word::key(b.name.text.trim_end_matches('-')),
-                        |r| r.key,
-                    );
+                    let role = b
+                        .role
+                        .as_ref()
+                        .map_or_else(|| Word::key(b.name.text.trim_end_matches('-')), |r| r.key);
                     for (on, share) in &b.follows {
                         follows.push((self.joints.len(), on, side, *share, self.scope.get(I)));
                     }
@@ -272,7 +282,8 @@ impl<'a> Body<'a> {
     fn part(&mut self, sketch: &'a Sketch, part: &'a PartSketch, p: Place) {
         for &side in self.sides(&part.bone, p) {
             let mark = self.scope.mark();
-            self.scope.set("side", if side == 0.0 { p.side } else { side });
+            self.scope
+                .set("side", if side == 0.0 { p.side } else { side });
             if part.when.as_ref().is_none_or(|w| w.of(&self.scope) > 0.0) {
                 let flip = p.flip ^ (side < 0.0);
                 let skin = self.skin(sketch, &part.skin);
@@ -300,7 +311,10 @@ impl<'a> Body<'a> {
                         Join::Soft(k) => Join::Soft(k * p.scale),
                         j => j,
                     },
-                    toward: part.toward.as_ref().map(|t| self.name(self.find(t, p, side))),
+                    toward: part
+                        .toward
+                        .as_ref()
+                        .map(|t| self.name(self.find(t, p, side))),
                 };
                 self.model.parts.push(made);
             }
@@ -311,7 +325,8 @@ impl<'a> Body<'a> {
     fn mark(&mut self, sketch: &'a Sketch, m: &'a MarkSketch, p: Place) {
         for &side in self.sides(&m.bone, p) {
             let mark = self.scope.mark();
-            self.scope.set("side", if side == 0.0 { p.side } else { side });
+            self.scope
+                .set("side", if side == 0.0 { p.side } else { side });
             if m.when.as_ref().is_none_or(|w| w.of(&self.scope) > 0.0) {
                 let flip = p.flip ^ (side < 0.0);
                 let skin = self.skin(sketch, &m.skin);
@@ -358,10 +373,16 @@ impl<'a> Body<'a> {
             return;
         };
         let feature = &self.design.content.features[chosen];
-        let sides = if s.both { &[1.0, -1.0] } else { self.sides(&s.bone, p) };
+        let sides = if s.both {
+            &[1.0, -1.0]
+        } else {
+            self.sides(&s.bone, p)
+        };
         for (k, &side) in sides.iter().enumerate() {
-            if matches!((s.side, side < 0.0), (Some(Side::Left), true) | (Some(Side::Right), false))
-                && side != 0.0
+            if matches!(
+                (s.side, side < 0.0),
+                (Some(Side::Left), true) | (Some(Side::Right), false)
+            ) && side != 0.0
             {
                 continue;
             }
@@ -371,7 +392,8 @@ impl<'a> Body<'a> {
                 _ => "-left",
             };
             let mark = self.scope.mark();
-            self.scope.set("side", if side == 0.0 { p.side } else { side });
+            self.scope
+                .set("side", if side == 0.0 { p.side } else { side });
             let name = format!("{}{}{end}", p.prefix, s.name.of(&self.scope));
             if feature.breaks && self.design.member().fork(&name).chance(0.05) {
                 self.scope.back(mark);
@@ -386,7 +408,10 @@ impl<'a> Body<'a> {
             }
             let on = self.find(&s.bone, p, side);
             let (i, n) = if s.times.is_some() {
-                (self.scope.get(I).unwrap_or(1.0), self.scope.get(N).unwrap_or(1.0))
+                (
+                    self.scope.get(I).unwrap_or(1.0),
+                    self.scope.get(N).unwrap_or(1.0),
+                )
             } else {
                 (p.i, p.n)
             };
@@ -434,7 +459,11 @@ impl<'a> Body<'a> {
 
     /// The number of a skin, made when it is first asked for.
     fn skin(&mut self, sketch: &'a Sketch, name: &Word) -> usize {
-        let own = sketch.skins.iter().find(|s| s.0.key == name.key).map(|s| &s.1);
+        let own = sketch
+            .skins
+            .iter()
+            .find(|s| s.0.key == name.key)
+            .map(|s| &s.1);
         let place = own.map_or(0, |s| std::ptr::from_ref(s) as usize);
         if let Some(s) = self.skins.iter().find(|s| (s.0, s.1) == (place, name.key)) {
             return s.2;
@@ -469,4 +498,3 @@ impl<'a> Body<'a> {
 
 const I: u64 = Word::key("i");
 const N: u64 = Word::key("n");
-

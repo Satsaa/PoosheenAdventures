@@ -15,9 +15,7 @@
             (bone: "brow", skin: "main", shape: Egg(("r * 1.32", "r * 1.22", "r * 0.55")), at: ("ex", "r * 0.04", "r * 0.72"), turn: (-14, "-14 - 16 * brow", 0), mirror: true),
         ],
         marks: [
-            (bone: "eyes", skin: "eye", shape: Egg(("r * 0.26", "r", "r * 0.62")), at: ("ex - r * 0.18", "r * 0.9", "-r * 0.08"), mirror: true),
-            (bone: "eyes", skin: "white", shape: Ball("r * 0.2"), at: ("ex + r * 0.34", "r * 0.82", "r * 0.22")),
-            (bone: "eyes", skin: "white", shape: Ball("r * 0.2"), at: ("-ex + r * 0.34", "r * 0.82", "r * 0.22")),
+            (bone: "eyes", skin: "eye", shape: Egg(("r * 0.26", "r", "r * 0.62")), at: ("ex - r * 0.18", "r * 0.9", "-r * 0.08"), mirror: true, glint: "white"),
         ],
     ),
 )

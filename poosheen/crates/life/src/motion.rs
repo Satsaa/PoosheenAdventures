@@ -28,7 +28,11 @@ pub struct Shape {
 
 impl Shape {
     fn time(&self, frame: u16) -> f32 {
-        let last = if self.once { self.frames - 1 } else { self.frames };
+        let last = if self.once {
+            self.frames - 1
+        } else {
+            self.frames
+        };
         self.from + (self.to - self.from) * f32::from(frame) / f32::from(last.max(1))
     }
 }
@@ -129,7 +133,11 @@ impl Clips {
                     };
                     waves.clear();
                     waves.extend(track.waves.iter().map(|w: &WaveSketch| {
-                        (mirror(three(&w.amount, scope)), w.turns.of(scope), w.phase.of(scope))
+                        (
+                            mirror(three(&w.amount, scope)),
+                            w.turns.of(scope),
+                            w.phase.of(scope),
+                        )
                     }));
                     keys.clear();
                     keys.extend(track.keys.iter().map(|k| (k.0, mirror(three(&k.1, scope)))));
@@ -167,7 +175,11 @@ impl Clips {
                 [0.0, foot(step(f), stride.stands, on_ground).0, 0.0]
             });
             self.add(b, Motion::Move, shape.frames, |f| {
-                [0.0, 0.0, foot(step(f), stride.stands, on_ground).1 * stride.lift]
+                [
+                    0.0,
+                    0.0,
+                    foot(step(f), stride.stands, on_ground).1 * stride.lift,
+                ]
             });
         }
     }
@@ -178,7 +190,9 @@ impl Clips {
                 for of in [Motion::Move, Motion::Tread] {
                     let k = KINDS.iter().position(|m| *m == of).unwrap_or(0);
                     if let Some(theirs) = self.poses[other][k].clone() {
-                        self.add(b, of, shape.frames, |f| theirs[usize::from(f)].map(|v| v * share));
+                        self.add(b, of, shape.frames, |f| {
+                            theirs[usize::from(f)].map(|v| v * share)
+                        });
                     }
                 }
             }
@@ -191,7 +205,11 @@ impl Clips {
                 let Some(own) = own.as_ref().filter(|p| !still(p)) else {
                     continue;
                 };
-                let last = if shape.once { shape.frames - 1 } else { shape.frames };
+                let last = if shape.once {
+                    shape.frames - 1
+                } else {
+                    shape.frames
+                };
                 tracks.push(Track {
                     bone: bone.to_owned(),
                     of,
@@ -246,6 +264,7 @@ pub fn pace(gait: &Gait, scope: &mut Scope) -> Vec<f32> {
         })
         .collect();
     let all: f32 = each.iter().sum();
-    each.iter_mut().for_each(|v| *v = if all > 0.0 { *v / all } else { 1.0 / n });
+    each.iter_mut()
+        .for_each(|v| *v = if all > 0.0 { *v / all } else { 1.0 / n });
     each
 }

@@ -26,13 +26,33 @@ fn shown(b: &Bitmap) -> impl Iterator<Item = (i32, i32, &Texel)> {
         .filter_map(|(x, y)| Some((x, y, b.get(x, y).filter(|t| t.cover != Cover::None)?)))
 }
 
-/// Share of the marks that make a face that change the picture from a side.
+/// How many pixels of its eyes are to be seen from a side.
 pub fn face(model: &Model, px: u16, view: Dir8) -> usize {
     let mut blind = model.clone();
-    blind.marks.retain(|m| m.glint.is_none());
+    // Eyes are what glints, what is on the same bone, and marks with the same skins.
+    let eyes: Vec<String> = model
+        .marks
+        .iter()
+        .filter(|m| m.glint.is_some())
+        .map(|m| m.bone.clone())
+        .collect();
+    let skins: Vec<usize> = model
+        .marks
+        .iter()
+        .filter(|m| eyes.contains(&m.bone))
+        .map(|m| m.skin)
+        .collect();
+    blind
+        .marks
+        .retain(|m| !eyes.contains(&m.bone) && !skins.contains(&m.skin));
+    blind.parts.retain(|p| !eyes.contains(&p.bone));
     let a = Baker::new(model, px).bake("idle", 0, view);
     let b = Baker::new(&blind, px).bake("idle", 0, view);
-    a.texels.iter().zip(&b.texels).filter(|(p, q)| p != q).count()
+    a.texels
+        .iter()
+        .zip(&b.texels)
+        .filter(|(p, q)| p != q)
+        .count()
 }
 
 pub fn look(model: &Model, palette: &Palette) -> Look {
@@ -93,8 +113,16 @@ impl Look {
     /// How different two of them look, 0 to about 1.
     pub fn apart(&self, o: &Self) -> f32 {
         let shape = self.shape.iter().zip(&o.shape).map(|(a, b)| (a - b).abs());
-        let most: f32 = self.shape.iter().zip(&o.shape).map(|(a, b)| a.max(*b)).sum();
-        let color = (0..3).map(|k| (self.color[k] - o.color[k]).powi(2)).sum::<f32>().sqrt();
+        let most: f32 = self
+            .shape
+            .iter()
+            .zip(&o.shape)
+            .map(|(a, b)| a.max(*b))
+            .sum();
+        let color = (0..3)
+            .map(|k| (self.color[k] - o.color[k]).powi(2))
+            .sum::<f32>()
+            .sqrt();
         shape.sum::<f32>() / most.max(1e-3) * 0.6 + color.min(0.5) * 0.8
     }
 }
