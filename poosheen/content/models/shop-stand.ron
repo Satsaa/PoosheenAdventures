@@ -1,0 +1,31 @@
+// A small stand with a cushion for one thing on sale.
+(
+    front: 0.3,
+    skins: [
+        (ramp: "wood", grain: Some(Planks(0.2))),
+        (ramp: "crimson"),
+        (ramp: "gold", shine: 0.9, polish: 0.5),
+        (ramp: "cloth"),
+        (ramp: "soot"),
+        (ramp: "petal-violet"),
+    ],
+    bones: [
+        (name: "tag", at: (0.2, 0.34, 0.3)),
+    ],
+    parts: [
+        (skin: 0, shape: Box((0.36, 0.28, 0.19), 0.015), at: (0, 0, 0.19)),
+        (skin: 1, shape: Box((0.38, 0.3, 0.035), 0.02), at: (0, 0, 0.39)),
+        (skin: 5, shape: Egg((0.27, 0.2, 0.08)), at: (0, 0, 0.45)),
+        (skin: 2, shape: Ball(0.04), at: (0.24, 0.16, 0.44), mirror: true),
+        (bone: "tag", skin: 3, shape: Box((0.085, 0.015, 0.055), 0.01), at: (0, 0, -0.09)),
+    ],
+    marks: [
+        (bone: "tag", skin: 4, shape: Limb(to: (0.07, 0, 0), from_r: 0.01, to_r: 0.01), at: (-0.035, 0.02, -0.09), keep: true, from: 24),
+    ],
+    clips: {
+        "idle": (seconds: 1.6, frames: 8, tracks: [
+            (bone: "tag", of: Turn, waves: [(amount: (0, 14, 0))]),
+        ]),
+    },
+    views: 1,
+)

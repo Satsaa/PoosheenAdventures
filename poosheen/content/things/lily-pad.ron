@@ -1,0 +1,6 @@
+(
+    name: "Lily pad",
+    tags: ["plant", "waterside"],
+    models: [("lily-pad", 1)],
+    stands: Liquid,
+)

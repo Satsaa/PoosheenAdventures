@@ -1,0 +1,26 @@
+// A chair with a scarf left over its back.
+(
+    front: 0.5,
+    skins: [
+        (ramp: "wood", grain: Some(Wood(0.05))),
+        (ramp: "crimson"),
+        (ramp: "mint"),
+    ],
+    bones: [
+        (name: "scarf", at: (0.12, -0.13, 0.76)),
+    ],
+    parts: [
+        (skin: 0, shape: Box((0.035, 0.035, 0.18), 0.015), at: (0.2, 0.2, 0.17), mirror: true),
+        (skin: 0, shape: Box((0.035, 0.035, 0.36), 0.015), at: (0.2, -0.18, 0.36), mirror: true),
+        (skin: 0, shape: Box((0.17, 0.025, 0.05), 0.015), at: (0, -0.18, 0.64)),
+        (skin: 0, shape: Box((0.17, 0.025, 0.035), 0.015), at: (0, -0.18, 0.5)),
+        (skin: 0, shape: Box((0.25, 0.24, 0.03), 0.015), at: (0, 0, 0.34)),
+        (skin: 1, shape: Egg((0.19, 0.17, 0.05)), at: (0, 0.02, 0.38)),
+        (bone: "scarf", skin: 2, shape: Box((0.06, 0.03, 0.17), 0.02), at: (0, 0, -0.15)),
+    ],
+    clips: {
+        "idle": (seconds: 2, frames: 8, tracks: [
+            (bone: "scarf", of: Turn, waves: [(amount: (0, 8, 0))]),
+        ]),
+    },
+)

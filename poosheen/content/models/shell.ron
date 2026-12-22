@@ -1,0 +1,32 @@
+// A shell the sea has polished.
+(
+    front: 0.6,
+    skins: [
+        (ramp: "rose", shine: 0.6, polish: 0.5),
+        (ramp: "petal-white", shine: 0.6, polish: 0.5),
+        (ramp: "light", glow: 1, bare: true),
+    ],
+    bones: [
+        (name: "glint", at: (-0.1, 0.1, 0.32), swell: (-1, -1, -1)),
+    ],
+    parts: [
+        (skin: 0, shape: Limb(to: (-0.238396, 0.03, 0.126757), from_r: 0.045, to_r: 0.062), at: (0, 0, 0.09)),
+        (skin: 0, shape: Limb(to: (-0.166229, 0.03, 0.212763), from_r: 0.045, to_r: 0.062), at: (0, 0, 0.09), join: Soft(0.012)),
+        (skin: 0, shape: Limb(to: (-0.0607368, 0.03, 0.26308), from_r: 0.045, to_r: 0.062), at: (0, 0, 0.09), join: Soft(0.012)),
+        (skin: 0, shape: Limb(to: (0.0607368, 0.03, 0.26308), from_r: 0.045, to_r: 0.062), at: (0, 0, 0.09), join: Soft(0.012)),
+        (skin: 0, shape: Limb(to: (0.166229, 0.03, 0.212763), from_r: 0.045, to_r: 0.062), at: (0, 0, 0.09), join: Soft(0.012)),
+        (skin: 0, shape: Limb(to: (0.238396, 0.03, 0.126757), from_r: 0.045, to_r: 0.062), at: (0, 0, 0.09), join: Soft(0.012)),
+        (skin: 1, shape: Box((0.1, 0.05, 0.045), 0.03), at: (0, 0, 0.06)),
+        (bone: "glint", skin: 2, shape: Limb(to: (0, 0, 0.18), from_r: 0.012, to_r: 0.012), at: (0, 0, -0.09)),
+        (bone: "glint", skin: 2, shape: Limb(to: (0.18, 0, 0), from_r: 0.012, to_r: 0.012), at: (-0.09, 0, 0)),
+    ],
+    marks: [
+        (skin: 1, shape: Ring(r: 0.22, tube: 0.022), at: (0, 0.03, 0.09), turn: (90, 0, 0)),
+    ],
+    clips: {
+        "idle": (seconds: 2.2, frames: 10, tracks: [
+            (bone: "glint", of: Swell, keys: [(0.4, (0, 0, 0)), (0.5, (1.2, 1.2, 1.2)), (0.65, (0.96, 0.96, 0.96)), (0.75, (0, 0, 0))]),
+        ]),
+    },
+    views: 1,
+)

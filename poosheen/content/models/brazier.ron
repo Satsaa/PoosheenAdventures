@@ -1,0 +1,41 @@
+// An iron bowl of coals.
+(
+    front: 0.6,
+    size: 1.1,
+    skins: [
+        (ramp: "iron", shine: 0.7, polish: 0.4),
+        (ramp: "crimson", glow: 0.5),
+        (ramp: "flame", glow: 1, bare: true),
+        (ramp: "petal-yellow", glow: 1, bare: true),
+    ],
+    bones: [
+        (name: "fire", at: (0, 0, 0.52)),
+        (name: "lick", parent: Some("fire"), at: (0, 0, 0.14)),
+        (name: "side", parent: Some("fire"), at: (-0.07, 0, 0.12)),
+        (name: "spark", parent: Some("fire"), at: (0.03, 0, 0.28), swell: (-1, -1, -1)),
+    ],
+    parts: [
+        (skin: 0, shape: Limb(to: (-0.13, 0.06, 0.32), from_r: 0.035, to_r: 0.035), at: (0.24, 0.08, 0.04), mirror: true),
+        (skin: 0, shape: Limb(to: (0, 0.1, 0.32), from_r: 0.035, to_r: 0.035), at: (0, -0.2, 0.04)),
+        (skin: 0, shape: Cone(base: 0.12, tip: 0.28, height: 0.16), at: (0, 0, 0.34)),
+        (skin: 0, shape: Ring(r: 0.26, tube: 0.035), at: (0, 0, 0.5)),
+        (skin: 1, shape: Egg((0.24, 0.24, 0.06)), at: (0, 0, 0.5)),
+        (bone: "fire", skin: 2, shape: Egg((0.115, 0.1, 0.12)), at: (0, 0, 0.08)),
+        (bone: "lick", skin: 2, shape: Limb(to: (0, 0, 0.2), from_r: 0.085, to_r: 0.012), join: Soft(0.05)),
+        (bone: "side", skin: 2, shape: Limb(to: (0.02, 0, 0.13), from_r: 0.05, to_r: 0.01), join: Soft(0.04)),
+        (bone: "fire", skin: 3, shape: Egg((0.06, 0.05, 0.085)), at: (0, 0.1, 0.06)),
+        (bone: "spark", skin: 3, shape: Ball(0.02)),
+    ],
+    clips: {
+        "idle": (seconds: 0.8, frames: 8, tracks: [
+            (bone: "fire", of: Swell, waves: [(amount: (0.08, 0, -0.1), turns: 2)]),
+            (bone: "lick", of: Turn, waves: [(amount: (0, 20, 0)), (amount: (0, 9, 0), turns: 3, phase: 0.2)]),
+            (bone: "lick", of: Swell, waves: [(amount: (0, 0, 0.3), turns: 2, phase: 0.1), (amount: (0, 0, 0.15), turns: 3)]),
+            (bone: "side", of: Turn, waves: [(amount: (0, 25, 0), phase: 0.4)]),
+            (bone: "side", of: Swell, waves: [(amount: (0, 0, 0.6), turns: 2, phase: 0.6)]),
+            (bone: "spark", of: Move, keys: [(0.1, (0, 0, 0)), (0.6, (0.06, 0, 0.28)), (0.65, (0, 0, 0))]),
+            (bone: "spark", of: Swell, keys: [(0.1, (0, 0, 0)), (0.2, (1, 1, 1)), (0.55, (1, 1, 1)), (0.62, (0, 0, 0))]),
+        ]),
+    },
+    views: 1,
+)

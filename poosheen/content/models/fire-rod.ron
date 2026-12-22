@@ -1,0 +1,33 @@
+// A rod with an ember that never goes out.
+(
+    front: 0.7,
+    size: 1.25,
+    skins: [
+        (ramp: "wood-dark", grain: Some(Wood(0.05))),
+        (ramp: "gold", shine: 0.9, polish: 0.5),
+        (ramp: "petal-red", shine: 0.6, polish: 0.5, glow: 0.8),
+        (ramp: "flame", glow: 1, bare: true),
+        (ramp: "petal-yellow", glow: 1, bare: true),
+        (ramp: "light", glow: 1, bare: true),
+    ],
+    bones: [
+        (name: "item", at: (0, 0, 0)),
+        (name: "flame", parent: Some("item"), at: (0, -0.02, 0.7)),
+    ],
+    parts: [
+        (bone: "item", skin: 0, shape: Limb(to: (0, 0, 0.5), from_r: 0.032, to_r: 0.04), at: (0, 0, 0.05)),
+        (bone: "item", skin: 1, shape: Limb(to: (0.1, 0, 0.12), from_r: 0.03, to_r: 0.015), at: (0.02, 0, 0.52), mirror: true),
+        (bone: "item", skin: 2, shape: Ball(0.075), at: (0, 0.03, 0.63)),
+        (bone: "flame", skin: 3, shape: Limb(to: (0, 0, 0.17), from_r: 0.05, to_r: 0.01)),
+        (bone: "flame", skin: 4, shape: Limb(to: (0, 0, 0.08), from_r: 0.028, to_r: 0.01), at: (0, 0.05, 0)),
+    ],
+    clips: {
+        "idle": (seconds: 1.6, frames: 8, tracks: [
+            (bone: "item", of: Move, waves: [(amount: (0, 0, 0.045))]),
+            (bone: "flame", of: Turn, waves: [(amount: (0, 18, 0))]),
+            (bone: "flame", of: Swell, waves: [(amount: (0.1, 0, 0.35), turns: 2, phase: 0.2)]),
+        ]),
+    },
+    grip: (at: (0, 0, 0.16), turn: (-18, -24, 0), floats: Some("item")),
+    views: 1,
+)

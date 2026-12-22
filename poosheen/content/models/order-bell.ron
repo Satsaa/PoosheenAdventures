@@ -1,0 +1,31 @@
+// A bell to be rung in the right order.
+(
+    front: 0.7,
+    skins: [
+        (ramp: "wood", grain: Some(Wood(0.05))),
+        (ramp: "gold", shine: 0.95, polish: 0.45),
+        (ramp: "soot"),
+    ],
+    bones: [
+        (name: "bell", at: (0, 0.02, 0.86)),
+    ],
+    parts: [
+        (skin: 0, shape: Limb(to: (0, 0, 0.9), from_r: 0.055, to_r: 0.055), at: (0.31, 0, 0.05), mirror: true),
+        (skin: 0, shape: Box((0.42, 0.06, 0.055), 0.015), at: (0, 0, 0.98)),
+        (skin: 0, shape: Box((0.09, 0.12, 0.05), 0.015), at: (0.31, 0, 0.05), mirror: true),
+        (bone: "bell", skin: 2, shape: Ball(0.055), at: (0, 0, -0.42)),
+        (bone: "bell", skin: 1, shape: Cone(base: 0.19, tip: 0.11, height: 0.3), at: (0, 0, -0.38)),
+        (bone: "bell", skin: 1, shape: Ball(0.112), at: (0, 0, -0.09), join: Soft(0.03)),
+        (bone: "bell", skin: 1, shape: Ring(r: 0.18, tube: 0.035), at: (0, 0, -0.37)),
+        (bone: "bell", skin: 1, shape: Ring(r: 0.035, tube: 0.018), at: (0, 0, 0.04), turn: (90, 0, 0)),
+    ],
+    clips: {
+        "idle": (seconds: 2, frames: 8, tracks: [
+            (bone: "bell", of: Turn, waves: [(amount: (0, 5, 0))]),
+        ]),
+        "ring": (seconds: 0.8, frames: 8, tracks: [
+            (bone: "bell", of: Turn, waves: [(amount: (0, 26, 0), turns: 2)]),
+        ]),
+    },
+    views: 1,
+)

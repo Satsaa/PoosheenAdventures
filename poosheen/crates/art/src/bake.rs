@@ -171,7 +171,10 @@ impl<'a> Baker<'a> {
         let mut i = 0;
         for y in frame.y0..frame.y1 {
             for x in frame.x0..frame.x1 {
+                let beyond = |s: usize, x: i32, y: i32| layers[s].beyond(x, y, self.camera);
                 bitmap.texels[i] = match (lines[i], top[i]) {
+                    (Some(d), _) if beyond(d.solid, d.x, d.y) => Texel::default(),
+                    (_, Some(s)) if beyond(usize::from(s), x, y) => Texel::default(),
                     (Some(d), here) => paint.line(d, here.map(|h| (usize::from(h), x, y))),
                     (None, Some(s)) => paint.surface(usize::from(s), x, y),
                     (None, None) => Texel::default(),
@@ -179,7 +182,11 @@ impl<'a> Baker<'a> {
                 i += 1;
             }
         }
-        let mut lines: Vec<_> = lines.into_iter().map(|d| d.map(|d| d.line)).collect();
+        let mut lines: Vec<_> = lines
+            .into_iter()
+            .zip(&bitmap.texels)
+            .map(|(d, t)| d.filter(|_| t.cover != Cover::None).map(|d| d.line))
+            .collect();
         self.stamp(
             &joints,
             &solids,

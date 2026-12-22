@@ -1,0 +1,6 @@
+(
+    name: "Gravestone",
+    tags: ["grave"],
+    models: [("gravestone", 1)],
+    solid: true,
+)

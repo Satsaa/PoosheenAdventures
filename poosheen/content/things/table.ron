@@ -1,0 +1,7 @@
+(
+    name: "Table",
+    tags: ["furniture"],
+    models: [("table", 1)],
+    solid: true,
+    light: (color: 0xffc070, reach: 2.5, height: 0.8, flicker: 0.3),
+)

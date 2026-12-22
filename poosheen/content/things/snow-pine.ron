@@ -1,0 +1,6 @@
+(
+    name: "Snow pine",
+    tags: ["plant", "tree"],
+    models: [("snow-pine", 1)],
+    solid: true,
+)
