@@ -1,0 +1,7 @@
+(
+    name: "Needle Floor",
+    ramp: "needles",
+    ground: (layers: [(pattern: Mottle(size: 0.5))]),
+    covers: 46,
+    ragged: 0.3,
+)

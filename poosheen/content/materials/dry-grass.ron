@@ -1,0 +1,7 @@
+(
+    name: "Dry Grass",
+    ramp: "dry-grass",
+    ground: (layers: [(pattern: Tufts(size: 0.4, lean: 0.3))]),
+    covers: 48,
+    ragged: 0.3,
+)

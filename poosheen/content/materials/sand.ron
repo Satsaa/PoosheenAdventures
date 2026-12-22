@@ -1,0 +1,8 @@
+(
+    name: "Sand",
+    ramp: "sand",
+    ground: (layers: [(pattern: Ripples(size: 1.0))]),
+    wall: (layers: [(pattern: Strata(size: 0.5, wobble: 0.2))]),
+    covers: 20,
+    ragged: 0.3,
+)

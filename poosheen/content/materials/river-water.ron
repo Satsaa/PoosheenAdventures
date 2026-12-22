@@ -1,0 +1,10 @@
+(
+    name: "River Water",
+    ramp: "river",
+    tags: ["river", "lake"],
+    ground: (layers: [(pattern: Ripples(size: 0.7))]),
+    covers: 1,
+    ragged: 0,
+    liquid: (speed: 1.5, swimmable: true),
+    shine: 0.8,
+)

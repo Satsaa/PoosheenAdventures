@@ -1,0 +1,8 @@
+(
+    name: "Rock",
+    ramp: "rock",
+    ground: (layers: [(pattern: Cracks(size: 1.0))]),
+    wall: (layers: [(pattern: Strata(size: 0.6, wobble: 0.3))]),
+    covers: 10,
+    ragged: 0.3,
+)
