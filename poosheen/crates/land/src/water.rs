@@ -467,8 +467,8 @@ fn lakes(rng: &Rng, g: &Givens, open: &Open) -> (Bits, Vec<Lake>) {
     let (w, h) = (g.relief.land.w, g.relief.land.h);
     let mut wanted = Bits::new(w, h);
     let mut room = g.relief.land.shrink(4);
-    // One corner more than rivers keep from walls, for the rounding where a river comes in.
-    room.and(&open.free.shrink(2));
+    // Far enough from walls for a river to leave the lake before it falls.
+    room.and(&open.free.shrink(4));
     let shape = Noise::new(rng.fork("shape"));
     let count = rng.nth(0).poisson(f64::from(s.w) * f64::from(s.h) * f64::from(s.waters) / 2300.0);
     for n in 0..count {
@@ -660,16 +660,18 @@ fn plans(rng: &Rng, g: &Givens, open: &Open, d: &Drains, gates: &[Gate], lakes: 
 /// Whether a line comes back to where it was. With gentle turns only, that is the one way to turn round
 /// where there is little room, and no river does it.
 fn curls(line: &[Point], width: i32) -> bool {
-    let near = width + 4;
-    line.iter().enumerate().any(|(i, p)| {
-        let mut k = i + 3 * near as usize;
+    let near = width + 8;
+    let heading = |i: usize| toward(line[i.min(line.len() - 2)], line[i.min(line.len() - 2) + 1]);
+    (0..line.len()).any(|i| {
+        let mut k = i + 4;
         while let Some(q) = line.get(k) {
-            let far = (p.x - q.x).abs().max((p.y - q.y).abs());
-            if far < near {
+            let far = (line[i].x - q.x).abs().max((line[i].y - q.y).abs());
+            // Running back beside itself, or crossing itself.
+            if far < near && heading(i).apart(heading(k)) == 4 || far < width + 4 && k > i + 2 * near as usize {
                 return true;
             }
             // It takes as many steps to come near.
-            k += (far - near + 1) as usize;
+            k += (far - near + 1).max(1) as usize;
         }
         false
     })
@@ -714,7 +716,9 @@ impl Drawn<'_> {
         let rules = Rules { turn: 42, run: width.max(2), most: 1 };
         let step = |p: Point, d: Dir8| {
             let near = if self.near.at(p) { 45 } else { 0 };
-            Some(step_cost(self.bends, p, d) + near)
+            // Not along the foot of a wall if there is another way.
+            let tight = if self.open.widest(p) < width + 2 { 20 } else { 0 };
+            Some(step_cost(self.bends, p, d) + near + tight)
         };
         if let Some((a, f)) = end {
             if start.0 == a && start.1.is_none_or(|d| d == f) {
@@ -724,7 +728,7 @@ impl Drawn<'_> {
         }
         let line = path::route(&c, &[start], &rules, step, |p, d| {
             if let Some((r, i)) = self.on.get(&p) {
-                return self.rivers[*r as usize].heading(*i as usize).apart(d) <= 2;
+                return self.rivers[*r as usize].heading(*i as usize).apart(d) <= 1;
             }
             if closed {
                 pen_points(width).iter().all(|(x, y)| self.ponds.has(p.x + x, p.y + y))
@@ -751,10 +755,12 @@ impl Drawn<'_> {
             // Two rivers do not fall side by side.
             let crowded = gate.is_some_and(|g| {
                 let mut p = g.top;
-                while p != g.foot && !self.near.at(p) {
+                let (x, y) = g.flow.turn(2).delta();
+                let taken = |p: Point| [-5, 0, 5].iter().any(|k| self.near.has(p.x + x * k, p.y + y * k));
+                while p != g.foot && !taken(p) {
                     p = p.step(g.flow);
                 }
-                self.near.at(p)
+                taken(p)
             });
             let limit = if crowded { 0 } else { limit };
             let mut done = None;
@@ -990,19 +996,22 @@ pub(crate) fn make(rng: &Rng, g: &Givens, area: &mut Area, say: &mut dyn FnMut(f
     });
     wet.and(&Bits::from_fn(open.w, g.relief.land.h, |_, _| true));
     let sea = wet.clone();
-    wet.or(&ponds);
+    let mut inland = ponds.clone();
     for r in &rivers {
         for (p, w) in r.line.iter().zip(&r.width) {
             for (x, y) in pen_points(i32::from(*w)) {
-                wet.set(p.x + x, p.y + y);
+                inland.set(p.x + x, p.y + y);
             }
         }
         if r.from == End::Spring {
             for (x, y) in pen_points(i32::from(r.width[0]) + 2) {
-                wet.set(r.line[0].x + x, r.line[0].y + y);
+                inland.set(r.line[0].x + x, r.line[0].y + y);
             }
         }
     }
+    // A scrap of ground that lakes and rivers have between them.
+    crate::contour::mend(&mut inland, &open.free, 60);
+    wet.or(&inland);
     // Where waters meet, sharp tips of land between them are washed away.
     let least = Oct { h: 1, v: 1, d: 1 };
     // What closing does to the sea alone is no business of the rivers.
@@ -1012,27 +1021,62 @@ pub(crate) fn make(rng: &Rng, g: &Givens, area: &mut Area, say: &mut dyn FnMut(f
         coast
     };
     let fine = sea.sharp();
-    let mut round = 0;
-    loop {
-        let mut more = wet.close(least);
+    let roomy = open.free.shrink(1);
+    let turns = [0, 1].map(|turn| {
+        Bits::from_fn(open.w, g.relief.land.h, |x, y| {
+            let p = Point::new(x as i32, y as i32);
+            if open.free.at(p) { i32::from(open.level(p)).rem_euclid(2) == turn } else { inland.at(p) }
+        })
+    });
+    // Corners of toes can be wet too: only ground takes water, so it reaches up to the wall.
+    let mut may_foot = open.free.clone();
+    let rims = [(&g.relief.hollow.inner, None)].into_iter().chain(g.relief.tiers.iter().map(|t| (&t.outer, Some(&t.inner))));
+    for (toe, crest) in rims {
+        let mut foot = toe.clone();
+        foot.minus(&toe.interior());
+        if let Some(crest) = crest {
+            foot.minus(crest);
+        }
+        may_foot.or(&foot);
+    }
+    let mut best = (usize::MAX, wet.clone());
+    for round in 0..8 {
+        // Waters on two sides of a wall have nothing to do with each other. Levels one apart are told
+        // apart by turns; further apart there is more than one wall between.
+        let mut more = Bits::new(open.w, g.relief.land.h);
+        for turn in &turns {
+            let mut one = wet.clone();
+            one.and(turn);
+            one = one.close(least);
+            one.and(turn);
+            more.or(&one);
+        }
         more.and(&open.free);
         more.minus(&coast);
         wet.or(&more);
         let mut bad = wet.sharp();
         bad.and(&open.free);
         bad.minus(&fine);
-        if !bad.any() || round > 8 {
+        let left = bad.count();
+        if left < best.0 {
+            best = (left, wet.clone());
+        }
+        if left == 0 {
             break;
         }
-        round += 1;
-        let mut patch = bad;
-        for _ in 0..round {
-            patch = patch.plus(&[(0, -1), (-1, 0), (1, 0), (0, 1)]);
-        }
-        let mut patch = patch.close(least);
+        // In the open a pinch opens wider and wider until its banks are round. At the foot of a wall
+        // only the tip of the land goes, step by step.
+        let mut patch = bad.clone();
+        patch.and(&roomy);
+        patch = patch.plus(&pen_points(3 + 2 * round));
         patch.and(&open.free);
         wet.or(&patch);
+        bad.minus(&roomy);
+        let mut patch = bad.plus(&[(0, -1), (-1, 0), (1, 0), (0, 1)]);
+        patch.and(&may_foot);
+        wet.or(&patch);
     }
+    let wet = best.1;
 
     let w = area.w as usize;
     par::chunks(&mut area.tiles, w, |y, row| {

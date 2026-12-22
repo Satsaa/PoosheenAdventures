@@ -23,6 +23,8 @@ pub enum Rule {
     Summit,
     /// A fall that is bent, narrower or wider than its river, or does not start and end in water.
     Fall,
+    /// A river runs against itself, up a wall, or gets narrower on its way.
+    Flow,
     /// Water that is a mere fleck, or falls and then ends nowhere.
     Detached,
     /// A narrow water's bank goes in steps.
@@ -137,6 +139,7 @@ pub fn check(area: &Area) -> Vec<Breach> {
         c.sides();
         c.pieces();
         c.falls();
+        c.flows();
     }
     if !area.owner.is_empty() {
         c.regions();
@@ -549,20 +552,88 @@ impl Checker<'_> {
             if lanes.len() as i32 != right - left + 1 {
                 wrong("a gap between its lanes".into());
             }
-            // Beside it is wall, and dry ground above the crest: it is as wide as the river above. Below a
-            // slanting wall the water it falls into may reach up along the toe.
-            for (side, l) in [(-1, left), (1, right)] {
-                let (from, to) = lanes[&l];
-                for a in from - 1..=to {
-                    if self.a.tile(place(l + side, a)).is_some_and(|t| t.cells.iter().any(|b| wet(*b) && (climbs(*b) || b.level > c.level))) {
-                        wrong(format!("water beside it at {:?}", place(l + side, a)));
-                        break;
-                    }
+        }
+        // Water at the top of a wall falls: no fall is narrower than its river.
+        for k in 0..number.len() {
+            let c = cell(k);
+            if !matches!(c.form, Form::Liquid { .. }) {
+                continue;
+            }
+            let (p, t) = self.at(k);
+            for (q, u) in t.neighbours(p) {
+                if self.a.cell(q, u).is_some_and(|d| matches!(d.form, Form::Wall { .. }) && d.level < c.level) {
+                    found.push((Rule::Fall, p, "water at the top of a wall".into()));
                 }
             }
         }
         for (rule, at, what) in found {
             self.say(rule, at, what);
+        }
+    }
+
+    /// Rivers by the direction their tiles say. A river's banks are straight and parallel between bends,
+    /// so its width can be read off wherever it runs along the grid.
+    fn flows(&mut self) {
+        let runs = |p: Point, f: Dir8| self.a.flow_at(p) == Some(f) && self.a.tile(p).is_some_and(|t| t.cells.iter().all(|c| wet(*c)));
+        let dry = |p: Point| self.a.tile(p).is_some_and(|t| t.cells.iter().all(|c| !wet(*c)));
+        let mut found = Vec::new();
+        for (i, flow) in self.a.flow.iter().enumerate() {
+            let Some(f) = *flow else { continue };
+            let p = Point::new(i as i32 % self.a.w, i as i32 / self.a.w);
+            if !self.a.tiles[i].cells.iter().any(|c| wet(*c)) {
+                found.push((p, "dry ground that flows".to_owned()));
+                continue;
+            }
+            let q = p.step(f);
+            let level = |p: Point| self.a.tile(p).map(|t| t.cells.iter().filter(|c| wet(**c)).map(|c| c.level).max());
+            if let (Some(Some(a)), Some(Some(b))) = (level(p), level(q))
+                && b > a
+            {
+                found.push((p, format!("runs up from {a} to {b}")));
+            }
+            if self.a.flow_at(q) == Some(f.opposite()) {
+                found.push((p, "runs against itself".to_owned()));
+            }
+            if f.diagonal() {
+                continue;
+            }
+            // Tiles from bank to bank, seen from the left one.
+            let across = f.turn(2);
+            let width = |mut p: Point| {
+                if !dry(p.step(across.opposite())) {
+                    return None;
+                }
+                let mut n = 0;
+                while runs(p, f) {
+                    p = p.step(across);
+                    n += 1;
+                }
+                (n > 0 && dry(p)).then_some(n)
+            };
+            let Some(wide) = width(p) else { continue };
+            // A stretch that ends here, longer than a spring's pool.
+            let long = std::iter::successors(Some(p), |p| Some(p.step(f.opposite()))).take_while(|p| width(*p) == Some(wide)).take(40).count();
+            if long < wide + 3 || width(q) == Some(wide) {
+                continue;
+            }
+            // The next clean stretch straight ahead, a step or two aside.
+            for ahead in 1..4 {
+                for aside in 0..wide as i32 {
+                    let mut r = p;
+                    for _ in 0..ahead {
+                        r = r.step(f);
+                    }
+                    for _ in 0..aside {
+                        r = r.step(across);
+                    }
+                    if let Some(n) = width(r).filter(|n| *n < wide) {
+                        found.push((p, format!("narrows from {wide} to {n}")));
+                    }
+                }
+            }
+        }
+        for (at, what) in found {
+            self.say(Rule::Flow, at, what);
         }
     }
 

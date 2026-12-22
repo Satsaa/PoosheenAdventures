@@ -996,6 +996,118 @@ fn tidy(area: &Area, owner: &mut [[u16; 4]], of: &[u32]) -> Vec<bool> {
     left
 }
 
+/// Numbers the pieces of triangles joined across sides where `of` gives the same answer other than
+/// [`NONE`], and lists one triangle of each with its size.
+fn connected(area: &Area, of: impl Fn(usize) -> u32) -> (Vec<u32>, Vec<(usize, u32)>) {
+    let mut number = vec![NONE; area.tiles.len() * 4];
+    let (mut all, mut open) = (Vec::new(), Vec::new());
+    for s in 0..number.len() {
+        let me = of(s);
+        if number[s] != NONE || me == NONE {
+            continue;
+        }
+        let n = all.len() as u32;
+        number[s] = n;
+        open.push(s);
+        let mut size = 0;
+        while let Some(k) = open.pop() {
+            size += 1;
+            for m in across(area, k) {
+                if m != usize::MAX && number[m] == NONE && of(m) == me {
+                    number[m] = n;
+                    open.push(m);
+                }
+            }
+        }
+        all.push((s, size));
+    }
+    (number, all)
+}
+
+/// The triangles across the three sides of one, all by tile index times four plus which.
+fn across(area: &Area, k: usize) -> [usize; 3] {
+    let p = Point::new((k / 4) as i32 % area.w, (k / 4) as i32 / area.w);
+    Tri::ALL[k % 4].neighbours(p).map(|(q, u)| if area.has(q) { area.index(q) * 4 + u as usize } else { usize::MAX })
+}
+
+/// Parts that lost touch with their region on the same island go to a region beside them, if possible
+/// to one that has no neighbour of its own biome there.
+fn rejoin(area: &Area, owner: &[[u16; 4]], of: &mut [u32], kinds: &mut [u16]) {
+    for _ in 0..4 {
+        let part = |k: usize| owner[k / 4][k % 4];
+        let (island, _) = connected(area, |k| if part(k) == u16::MAX { NONE } else { 0 });
+        let region = |k: usize| if part(k) == u16::MAX { NONE } else { of[part(k) as usize] };
+        let (number, all) = connected(area, region);
+        let mut main: BTreeMap<(u32, u32), (u32, u32)> = BTreeMap::new();
+        for (i, (k, size)) in all.iter().enumerate() {
+            let m = main.entry((region(*k), island[*k])).or_default();
+            *m = (*m).max((*size, i as u32));
+        }
+        let lost: BTreeSet<u32> =
+            all.iter().enumerate().filter(|(i, (k, _))| main[&(region(*k), island[*k])].1 != *i as u32).map(|(i, _)| i as u32).collect();
+        if lost.is_empty() {
+            return;
+        }
+        let mut beside: BTreeMap<u32, BTreeMap<u32, u32>> = BTreeMap::new();
+        let mut members: BTreeMap<u32, BTreeSet<u16>> = BTreeMap::new();
+        for k in 0..number.len() {
+            if !lost.contains(&number[k]) {
+                continue;
+            }
+            members.entry(number[k]).or_default().insert(part(k));
+            for m in across(area, k) {
+                if m != usize::MAX && number[m] != NONE && number[m] != number[k] {
+                    *beside.entry(number[k]).or_default().entry(region(m)).or_default() += 1;
+                }
+            }
+        }
+        let mut moves = Vec::new();
+        for (i, around) in &beside {
+            let kind = |r: u32| kinds[r as usize];
+            let alone = |r: u32| !around.keys().any(|o| *o != r && kind(*o) == kind(r));
+            if let Some((to, _)) = around.iter().max_by_key(|(r, n)| (alone(**r), **n, std::cmp::Reverse(**r))) {
+                moves.extend(members[i].iter().map(|p| (*p, *to, kind(*to))));
+            }
+        }
+        for (p, to, kind) in moves {
+            of[p as usize] = to;
+            kinds[p as usize] = kind;
+        }
+    }
+}
+
+/// Where a border turns back at a corner, the single triangle inside the turn changes sides.
+fn blunt(area: &Area, owner: &mut [[u16; 4]]) {
+    for _ in 0..8 {
+        let found = par::gather(area.h as usize, |y, out| {
+            for x in 1..if y == 0 { 0 } else { area.w } {
+                let p = Point::new(x, y as i32);
+                let first = owner[area.index(p)][0];
+                let near = [(0, 0), (-1, 0), (0, -1), (-1, -1)];
+                if near.iter().all(|(dx, dy)| owner[area.index(Point::new(x + dx, p.y + dy))] == [first; 4]) {
+                    continue;
+                }
+                let at = Dir8::ALL.map(|d| beside(p, d)[0]);
+                let o = at.map(|(q, t)| owner[area.index(q)][t as usize]);
+                if o.contains(&u16::MAX) {
+                    continue;
+                }
+                for i in 0..8 {
+                    if (1..8).all(|k| o[(i + k) % 8] == o[(i + 1) % 8]) && o[i] != o[(i + 1) % 8] {
+                        out.push((at[i], o[(i + 1) % 8]));
+                    }
+                }
+            }
+        });
+        if found.is_empty() {
+            return;
+        }
+        for ((p, t), o) in found {
+            owner[area.index(p)][t as usize] = o;
+        }
+    }
+}
+
 /// Cuts the land into regions and parts and names them. Fills `owner` and `regions` of the area.
 pub fn make(rng: &Rng, g: &Givens, area: &mut Area, say: &mut dyn FnMut(f32) -> bool) -> Option<()> {
     let c = Cells::new(area, &g.relief.land);
@@ -1017,7 +1129,10 @@ pub fn make(rng: &Rng, g: &Givens, area: &mut Area, say: &mut dyn FnMut(f32) -> 
         return None;
     }
     let mut owner = fill(area, &g.relief.land, &c, &label, &arcs, &lines, n);
+    blunt(area, &mut owner);
     let left = tidy(area, &mut owner, &of);
+    blunt(area, &mut owner);
+    rejoin(area, &owner, &mut of, &mut kinds);
     // Parts that are gone leave no gap in the numbers.
     let mut new = vec![u16::MAX; n];
     let mut count = 0;
