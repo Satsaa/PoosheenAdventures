@@ -252,4 +252,6 @@ pub struct World {
     pub links: Vec<Link>,
     pub start: Point,
     pub grown: Vec<Grown>,
+    /// What those who tell of its people have to remember, in a form of their own.
+    pub notes: Vec<u8>,
 }

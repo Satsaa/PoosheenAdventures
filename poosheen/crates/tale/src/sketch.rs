@@ -136,6 +136,7 @@ fn place(
         name,
         sorts: vec![sort],
         region,
+        ground: within.unwrap_or(id),
         within,
         at,
         beds: many.0,
@@ -255,8 +256,12 @@ fn join(f: &mut Facts, content: &Content, rng: &Rng) {
         };
         let sorts = r.pick(&roads).copied().into_iter().collect();
         f.ways.push(Way {
+            ends: (from, p),
             from,
             to: p,
+            at: None,
+            span: None,
+            quiet: false,
             bar,
             drop: false,
             secret: false,
@@ -279,8 +284,12 @@ fn join(f: &mut Facts, content: &Content, rng: &Rng) {
         {
             let sorts = r.pick(&roads).copied().into_iter().collect();
             f.ways.push(Way {
+                ends: (*p, to),
                 from: *p,
                 to,
+                at: None,
+                span: None,
+                quiet: false,
                 bar: Bar::Open,
                 drop: false,
                 secret: false,
@@ -303,8 +312,12 @@ fn join(f: &mut Facts, content: &Content, rng: &Rng) {
             others.truncate(5);
             if let Some(to) = r.pick(&others) {
                 f.ways.push(Way {
+                    ends: (*p, *to),
                     from: *p,
                     to: *to,
+                    at: None,
+                    span: None,
+                    quiet: false,
                     bar: Bar::Open,
                     drop: false,
                     secret: false,

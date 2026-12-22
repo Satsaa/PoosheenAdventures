@@ -80,6 +80,14 @@ impl<T> Ord for Ref<T> {
         self.index.cmp(&o.index)
     }
 }
+impl<T> core_::wire::Wire for Ref<T> {
+    fn put(&self, out: &mut Vec<u8>) {
+        self.index.put(out);
+    }
+    fn get(from: &mut &[u8]) -> Option<Self> {
+        u16::get(from).map(Self::new)
+    }
+}
 impl<T> std::hash::Hash for Ref<T> {
     fn hash<H: std::hash::Hasher>(&self, h: &mut H) {
         self.index.hash(h);

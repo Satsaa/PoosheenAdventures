@@ -2,14 +2,14 @@
 
 use crate::Tale;
 use crate::calendar::{Story, Time};
-use crate::facts::{Facts, Lies, Place, PlaceId, Proven, Region, Spot};
+use crate::facts::{Facts, Lies, Place, PlaceId, Proven, Region, Spot, Way};
 use crate::people::{Person, Stand};
 use content::tale::Looks;
 use content::{Content, Ref, Role};
 use core_::{Area, Dir8, Form, Placed, Point, Rng};
-use graph::plan::Gift;
+use graph::plan::{Bar, Gift};
 use life::{Circumstances, Species};
-use pact::{Fact, TaleAsk, TaleGive, What};
+use pact::{Fact, Made, TaleAsk, TaleGive, What};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 /// When the world is first seen: the morning of the first day, with most people about.
@@ -205,8 +205,12 @@ struct Reading<'a> {
     ask: &'a TaleAsk<'a>,
     rng: Rng,
     grounds: Vec<Option<Ground<'a>>>,
-    /// Tiles of the surface by the time one first gets there.
-    reached: Vec<Option<u16>>,
+    /// Tiles of the surface by the time one first gets there, and their ground.
+    reached: Vec<Option<(u16, u32)>>,
+    /// Our own numbers for the grounds that somebody has spoken of.
+    lands: BTreeMap<u32, u32>,
+    /// Grounds nobody has a number for.
+    lone: u32,
     /// Which region of the story a region of the surface belongs to.
     region: Vec<u32>,
     names: BTreeSet<String>,
@@ -251,6 +255,8 @@ impl<'a> Reading<'a> {
             rng: Rng::new(ask.seed).fork("reading"),
             grounds: ask.world.areas.iter().map(|_| None).collect(),
             reached: Vec::new(),
+            lands: BTreeMap::new(),
+            lone: 0,
             region,
             names: BTreeSet::new(),
             out,
@@ -289,12 +295,21 @@ impl<'a> Reading<'a> {
                 What::Scene => _ = self.place(f, &["scene"], None),
                 What::Start | What::Town(_) | What::Region | What::Lair(_) => {}
             }
+            let land = self.land(f.ground) as usize;
+            if self.proven.have.len() <= land {
+                self.proven.have.resize(land + 1, BTreeSet::new());
+            }
+            // True of the ground if it is true anywhere on it, for all of it is walked freely.
+            if f.ground.is_some() {
+                self.proven.have[land].extend(&f.have);
+            }
             for a in &f.have {
                 let had = self.proven.can.entry(*a).or_insert(f.round);
                 *had = f.round.min(*had);
             }
         }
         self.country();
+        self.ways();
         self.out.start = start
             .and_then(|s| {
                 let near = |p: &PlaceId| {
@@ -324,17 +339,33 @@ impl<'a> Reading<'a> {
         })
     }
 
+    /// Our number for a ground.
+    fn land(&mut self, theirs: Option<u32>) -> u32 {
+        let new = self.lands.len() as u32 + self.lone;
+        match theirs {
+            Some(g) => *self.lands.entry(g).or_insert(new),
+            None => {
+                self.lone += 1;
+                new
+            }
+        }
+    }
+
     /// From everywhere known to be reached on the surface, on over whole ground of one level.
     fn flood(&mut self) {
         if self.ask.world.areas.is_empty() {
             return;
         }
         let known = self.ask.facts.iter().filter(|f| f.area == 0);
-        let mut from: Vec<(u16, Point)> = known.map(|f| (f.round, f.at)).collect();
+        let mut from: Vec<_> = known.map(|f| (f.round, f.at, f.ground)).collect();
         from.sort();
+        let from: Vec<_> = from
+            .into_iter()
+            .map(|(round, at, g)| (round, at, self.land(g)))
+            .collect();
         let ground = self.ground(0);
         let mut reached = vec![None; ground.free.len()];
-        for (round, p) in from {
+        for (round, p, land) in from {
             let mut next = vec![p];
             while let Some(p) = next.pop() {
                 let Some(level) = ground.level(p) else {
@@ -344,7 +375,7 @@ impl<'a> Reading<'a> {
                 if at.is_some() {
                     continue;
                 }
-                *at = Some(round);
+                *at = Some((round, land));
                 let sides = Dir8::ALL.into_iter().step_by(2).map(|d| p.step(d));
                 next.extend(sides.filter(|q| ground.level(*q) == Some(level)));
             }
@@ -455,6 +486,141 @@ impl<'a> Reading<'a> {
         name
     }
 
+    /// The place on a ground that is nearest to somewhere, if there is any.
+    fn nearest(&self, ground: u32, at: Point) -> Option<PlaceId> {
+        let all = 0..self.out.places.len() as u32;
+        all.filter(|p| {
+            let p = &self.out.places[*p as usize];
+            p.ground == ground && p.within.is_none()
+        })
+        .min_by_key(|p| off(self.out.places[*p as usize].at, at))
+    }
+
+    /// What joins the grounds, and what might.
+    fn ways(&mut self) {
+        let ask = self.ask;
+        let rng = self.rng.fork("ways");
+        for (i, w) in ask.ways.iter().enumerate() {
+            let ends = (self.land(Some(w.grounds.0)), self.land(Some(w.grounds.1)));
+            let at = w.at.map(|e| e.map(|(area, p)| self.outside(area, p)));
+            let known = match at {
+                Some([a, b]) => self.nearest(ends.0, a).zip(self.nearest(ends.1, b)),
+                // Of ground that lies side by side, the two that are closest.
+                None => {
+                    let of = |g: u32| {
+                        let all = self.out.places.iter().enumerate();
+                        all.filter(move |(_, p)| p.ground == g && p.within.is_none())
+                    };
+                    of(ends.0)
+                        .flat_map(|a| of(ends.1).map(move |b| (a, b)))
+                        .min_by_key(|(a, b)| off(a.1.at, b.1.at))
+                        .map(|(a, b)| (a.0 as u32, b.0 as u32))
+                }
+            };
+            let mut words: Vec<String> = Vec::new();
+            let mut named = |name: &str| words.extend(name.split(' ').map(str::to_lowercase));
+            let span = match w.made {
+                Made::Land => None,
+                Made::Gap(_) => {
+                    named("gap water");
+                    None
+                }
+                Made::Built(kind, span) => {
+                    let thing = span.and_then(|s| {
+                        let area = w.at?[0].0;
+                        ask.world.areas[area as usize].things.get(s as usize)
+                    });
+                    // What stands there in the end counts, whatever was planned.
+                    match (thing, kind) {
+                        (Some(t), _) => named(&ask.content.things[Ref::new(t.thing)].name),
+                        (None, Some(k)) => named(&ask.content.crossings[k].name),
+                        (None, None) => {}
+                    }
+                    span
+                }
+            };
+            let latent = matches!(w.made, Made::Gap(_));
+            let region = at.map_or(0, |e| self.region_at(e[0]));
+            let mut r = rng.nth(i as u64);
+            let mut sort = self.sort(&words, &[], false, region, &mut r);
+            if sort.is_none() && !latent {
+                sort = self.sort(&["way".into()], &[], false, region, &mut r);
+            }
+            if latent && sort.is_none() {
+                continue;
+            }
+            let bar = match w.needs[..] {
+                [] => Bar::Open,
+                [a] => Bar::Can(a),
+                _ => Bar::All(w.needs.iter().map(|a| Bar::Can(*a)).collect()),
+            };
+            let (from, to) = known.unwrap_or_default();
+            self.out.ways.push(Way {
+                ends,
+                from,
+                to,
+                at: w.at.map(|[a, b]| {
+                    let spot = |(area, at)| Spot { area, at };
+                    (spot(a), spot(b))
+                }),
+                span,
+                quiet: known.is_none(),
+                bar,
+                drop: !w.back,
+                secret: false,
+                sorts: sort.into_iter().collect(),
+                latent,
+            });
+        }
+        self.between(&mut rng.fork("between"));
+    }
+
+    /// Ways that no ground tells of: sorts that name nothing to be seen, only what they lead between.
+    fn between(&mut self, rng: &mut Rng) {
+        let content = self.ask.content;
+        for (s, _, site) in content.sites.iter() {
+            if !site.seen.is_empty() || !content_has(content, s, "latent") {
+                continue;
+            }
+            let fits: Vec<u32> = (0..self.out.places.len() as u32)
+                .filter(|p| {
+                    let sorts = &self.out.places[*p as usize].sorts;
+                    site.suits
+                        .weigh(|w| crate::facts::carries(content, sorts, w))
+                        > 0.0
+                })
+                .collect();
+            for (i, a) in fits.iter().enumerate() {
+                let here = |p: u32| self.out.places[p as usize].at;
+                let next = fits[i + 1..]
+                    .iter()
+                    .min_by_key(|b| off(here(*a), here(**b)));
+                let Some(b) = next.filter(|_| rng.chance(f64::from(site.weight))) else {
+                    continue;
+                };
+                let of = |p: u32| &self.out.places[p as usize];
+                let at = of(*a)
+                    .spots
+                    .first()
+                    .copied()
+                    .zip(of(*b).spots.first().copied());
+                self.out.ways.push(Way {
+                    ends: (of(*a).ground, of(*b).ground),
+                    from: *a,
+                    to: *b,
+                    at,
+                    span: None,
+                    quiet: false,
+                    bar: Bar::Open,
+                    drop: false,
+                    secret: false,
+                    sorts: vec![s],
+                    latent: true,
+                });
+            }
+        }
+    }
+
     fn push(&mut self, p: Place, round: u16) -> PlaceId {
         self.out.places.push(p);
         self.proven.round.push(Some(round));
@@ -528,11 +694,16 @@ impl<'a> Reading<'a> {
         } else {
             0
         };
+        let ground = match within {
+            Some(town) => self.out.places[town as usize].ground,
+            None => self.land(f.ground),
+        };
         let id = self.push(
             Place {
                 name,
                 sorts: vec![sort],
                 region,
+                ground,
                 within,
                 at,
                 beds,
@@ -553,7 +724,8 @@ impl<'a> Reading<'a> {
 
     /// What there is in a town besides its houses: where people meet, and what the town says is done where.
     fn town(&mut self, f: &Fact, n: u32, town: PlaceId) {
-        let region = self.out.places[town as usize].region;
+        let Place { region, ground, .. } = self.out.places[town as usize];
+        let lies = ground;
         let mut by: BTreeMap<Ref<content::tale::Site>, Vec<Point>> = BTreeMap::new();
         let mut r = self.rng.fork("town").nth(u64::from(n));
         let middle = self.sort(&["middle".into()], &[], true, region, &mut r);
@@ -604,6 +776,7 @@ impl<'a> Reading<'a> {
                     name: String::new(),
                     sorts: vec![sort],
                     region,
+                    ground: lies,
                     within: Some(town),
                     at,
                     beds: 0,
@@ -636,7 +809,7 @@ impl<'a> Reading<'a> {
         shuffle(&mut all, &mut rng);
         let mut many = vec![0; self.out.regions.len()];
         for p in all {
-            let Some(round) = self.reached.get(surface.index(p)).copied().flatten() else {
+            let Some((round, lies)) = self.reached.get(surface.index(p)).copied().flatten() else {
                 continue;
             };
             let region = self.region_at(p);
@@ -693,6 +866,7 @@ impl<'a> Reading<'a> {
                     name,
                     sorts: vec![sort],
                     region,
+                    ground: lies,
                     within: None,
                     at: p,
                     beds: 0,
@@ -703,6 +877,11 @@ impl<'a> Reading<'a> {
             );
         }
     }
+}
+
+/// How far apart, squared.
+const fn off(a: Point, b: Point) -> i32 {
+    (a.x - b.x).pow(2) + (a.y - b.y).pow(2)
 }
 
 fn content_has(content: &Content, sort: Ref<content::tale::Site>, word: &str) -> bool {

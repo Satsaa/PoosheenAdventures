@@ -6,9 +6,12 @@
 //!    sky may have some). The land, its crossings and the entrances of places exist by then; plants do not.
 //! 2. `tale::tell(&TaleAsk) -> TaleGive`, when everything else is finished.
 //!
+//! What `tale` tells is then shown over time through [`stage::Stage`], which `view` asks.
+//!
 //! Both must give the same for the same ask, on any number of threads, and both may give nothing: a world
 //! without them is still whole. What they give is checked by `world`'s own rules like everything else.
 
+pub mod stage;
 mod tale;
 mod town;
 

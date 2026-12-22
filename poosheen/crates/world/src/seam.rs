@@ -8,7 +8,7 @@ use crate::prove::Proof;
 use content::{Ref, Stands, Why};
 use core_::{Dir8, Point, World};
 use land::Land;
-use pact::{Fact, Pass, Settlement, Spot, Stop, TaleAsk, TaleGive, Town, TownAsk, TownGive, Use, What};
+use pact::{Fact, Made, Pass, Settlement, Spot, Stop, TaleAsk, TaleGive, Town, TownAsk, TownGive, Use, Way, What};
 use town::NOBODYS;
 
 /// Somebody else to build towns or tell tales, to try them out against. Where there is none, `town` and `tale` do.
@@ -453,6 +453,104 @@ fn take_in(plan: &mut Plan, field: usize, give: TownGive) -> Towns {
     }
 }
 
+/// Everything that joins two grounds, with where it is, and where a bridge could still be thrown.
+pub fn ways(plan: &Plan, world: &World) -> Vec<Way> {
+    let content = plan.content;
+    let zone = |(k, p): (usize, Point)| Some(plan.fields.get(k)?.zone_at(p)).filter(|z| *z != NONE);
+    // What is walked over, as it stands in the end: towns have put their own in place of some.
+    let mut spans = Vec::new();
+    for (k, a) in world.areas.iter().take(plan.fields.len()).enumerate() {
+        for (i, t) in a.things.iter().enumerate() {
+            let known = usize::from(t.thing) < content.things.len();
+            if !known || t.facing.diagonal() || content.things[Ref::new(t.thing)].span.is_none() {
+                continue;
+            }
+            let (w, h) = (i32::from(t.span.0), i32::from(t.span.1));
+            let ends = if matches!(t.facing, Dir8::E | Dir8::W) {
+                [Point::new(t.at.x - 1, t.at.y), Point::new(t.at.x + w, t.at.y)]
+            } else {
+                [Point::new(t.at.x, t.at.y - 1), Point::new(t.at.x, t.at.y + h)]
+            };
+            spans.push((k, i as u32, ends, t.at));
+        }
+    }
+    let mut used = std::collections::BTreeSet::new();
+    let mut out: Vec<Way> = Vec::new();
+    for w in &plan.ways {
+        let grounds = (w.from, w.to);
+        let both = |a, b| (zone(a), zone(b)) == (Some(w.from), Some(w.to));
+        let turned = |a, b| {
+            if both(a, b) { Some([a, b]) } else if both(b, a) { Some([b, a]) } else { None }
+        };
+        let Some(b) = &w.built else {
+            out.push(Way { grounds, at: None, needs: w.needs.clone(), back: w.back, made: Made::Land });
+            continue;
+        };
+        let here = (b.field, b.at);
+        let span = spans
+            .iter()
+            .filter(|(k, _, _, at)| *k == b.field && crate::build::apart(*at, b.at) <= 16)
+            .filter_map(|(k, i, e, at)| Some((crate::build::apart(*at, b.at), *i, turned((*k, e[0]), (*k, e[1]))?)))
+            .min_by_key(|s| s.0);
+        let key = (w.from.min(w.to), w.from.max(w.to));
+        let at = span.map(|s| s.2).or_else(|| {
+            let gaps = plan.gaps.get(&key).into_iter().flatten().map(|g| ((b.field, g.a), (b.field, g.b)));
+            let halls = plan.delves.iter().filter(|d| d.sites.len() > 1);
+            let halls = halls.map(|d| ((d.sites[0].field, d.sites[0].front), (d.sites[1].field, d.sites[1].front)));
+            let near = |x: (usize, Point)| x.0 == here.0 && crate::build::apart(x.1, here.1) <= 2;
+            gaps.chain(halls)
+                .chain(plan.ends.iter().map(|e| (e.0, e.1)))
+                .filter(|(a, b)| near(*a) || near(*b))
+                .find_map(|(a, b)| turned(a, b))
+        });
+        if let Some(s) = span {
+            used.insert((b.field, s.1));
+        }
+        out.push(Way {
+            grounds,
+            at: at.map(|e| e.map(|(k, p)| (k as u32, p))),
+            needs: w.needs.clone(),
+            back: w.back,
+            made: Made::Built(Some(b.kind), span.map(|s| s.1)),
+        });
+    }
+    // Roads have bridges and stairs of their own.
+    for (k, i, e, _) in spans.iter().filter(|s| !used.contains(&(s.0, s.1))) {
+        let ends = e.map(|p| (*k as u32, p));
+        if let (Some(a), Some(b)) = (zone((*k, e[0])), zone((*k, e[1])))
+            && a != b
+        {
+            let made = Made::Built(None, Some(*i));
+            out.push(Way { grounds: (a, b), at: Some(ends), needs: Vec::new(), back: true, made });
+        }
+    }
+    // Water too narrow for a boat with nothing over it yet.
+    let joined: std::collections::BTreeSet<(u32, u32)> = out
+        .iter()
+        .filter(|w| w.made != Made::Land)
+        .map(|w| (w.grounds.0.min(w.grounds.1), w.grounds.0.max(w.grounds.1)))
+        .collect();
+    for ((a, b), gaps) in &plan.gaps {
+        let open = |z: &u32| plan.stage[*z as usize].is_some();
+        if a == b || !open(a) || !open(b) || joined.contains(&(*a, *b)) {
+            continue;
+        }
+        let Some(g) = gaps.iter().filter(|g| g.over == crate::field::Between::Water).min_by_key(|g| (g.len, g.a)) else {
+            continue;
+        };
+        let k = plan.zones[*a as usize].field;
+        let (Some(from), Some(to)) = (zone((k, g.a)), zone((k, g.b))) else { continue };
+        out.push(Way {
+            grounds: (from, to),
+            at: Some([(k as u32, g.a), (k as u32, g.b)]),
+            needs: Vec::new(),
+            back: true,
+            made: Made::Gap(g.len),
+        });
+    }
+    out
+}
+
 /// Everything worth telling about the finished world, in the order one gets there.
 pub fn facts(
     plan: &Plan,
@@ -470,7 +568,8 @@ pub fn facts(
     };
     let mut add = |field: usize, at: Point, what: What, name: String, tags: Vec<String>, secret: bool, holds| {
         if let Some((round, have)) = known(field, at) {
-            out.push(Fact { area: field as u32, at, what, name, tags, round, have, secret, holds });
+            let ground = Some(plan.fields[field].zone_at(at)).filter(|z| *z != NONE);
+            out.push(Fact { area: field as u32, at, what, ground, name, tags, round, have, secret, holds });
         }
     };
     let start = plan.words(plan.home);
@@ -498,6 +597,7 @@ pub fn facts(
             area: b.doors[0].0,
             at: b.doors[0].1,
             what,
+            ground: d.sites.first().map(|s| s.zone),
             name: b.name.clone(),
             tags,
             round: proof.round(proof.below[i]),
@@ -515,6 +615,7 @@ pub fn facts(
                 area: s.field as u32,
                 at: s.at,
                 what,
+                ground: Some(s.zone),
                 name: scene.name.clone(),
                 tags: plan.words(s.zone),
                 round,
@@ -531,10 +632,12 @@ pub fn facts(
 /// Has the people made and puts them in.
 pub fn people(world: &mut World, facts: &[Fact], towns: &Towns, neighbours: &Neighbours, plan: &Plan) {
     let tell = neighbours.tale.unwrap_or(tale::real::tell);
+    let ways = ways(plan, world);
     let give = tell(&TaleAsk {
         content: plan.content,
         world,
         facts,
+        ways: &ways,
         spots: &towns.spots,
         seed: plan.rng.fork("tale").next_u64(),
     });
@@ -544,5 +647,6 @@ pub fn people(world: &mut World, facts: &[Fact], towns: &Towns, neighbours: &Nei
         }
     }
     world.grown.extend(give.grown);
+    world.notes = give.notes;
 }
 

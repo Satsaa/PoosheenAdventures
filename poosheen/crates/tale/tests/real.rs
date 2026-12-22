@@ -47,10 +47,47 @@ fn over(seeds: std::ops::Range<u64>, check: impl Fn(u64) + Sync) {
     });
 }
 
+/// Takes away everything that events may shut, all at once and for good, and has the map walked again by the
+/// prover that knows nothing of tales: everybody still gets everywhere, and as early.
+fn shuts_nothing_needed(seed: u64, made: &Made, t: &Tale) {
+    let mut world = made.world.clone();
+    let open = made.plan.fields.len();
+    let mut gone: Vec<(usize, u32)> = Vec::new();
+    for (w, _) in t.facts.ways.iter().zip(&t.harmless.shuts).filter(|w| *w.1) {
+        let area = w.at.expect("only what is somewhere can shut").0.area;
+        gone.push((
+            area as usize,
+            w.span.expect("only what is walked over can shut"),
+        ));
+    }
+    gone.sort_unstable();
+    for (area, thing) in gone.iter().rev() {
+        world.areas[*area].things.remove(*thing as usize);
+    }
+    let proof = world::prove::prove(
+        &world,
+        open,
+        &made.deep.built,
+        &made.deep.treasures,
+        t.content,
+    );
+    let news: Vec<_> = proof
+        .troubles
+        .iter()
+        .filter(|x| !made.proof.troubles.contains(x))
+        .collect();
+    assert!(news.is_empty(), "seed {seed}: {news:?}");
+    for f in made.facts.iter().filter(|f| (f.area as usize) < open) {
+        let area = f.area as usize;
+        let round = |p: &world::Proof| p.at(area, world.areas[area].w, f.at).map(|x| p.round(x));
+        assert_eq!(round(&proof), round(&made.proof), "seed {seed}: {f:?}");
+    }
+}
+
 #[test]
 fn tales_fit_real_worlds() {
     let c = Content::embedded().unwrap_or_else(|p| panic!("{}", p.join("\n")));
-    let seen = std::sync::Mutex::new((0, 0, 0, 0));
+    let seen = std::sync::Mutex::new((0, 0, 0, 0, 0));
     over(0..8, |seed| {
         let (made, facts, give) = real(seed, &c);
         assert_eq!(facts.flaws(), Vec::<String>::new(), "seed {seed}");
@@ -65,6 +102,8 @@ fn tales_fit_real_worlds() {
         );
         assert_eq!(made.world.grown, again.0.world.grown);
         let t = Tale::tell(facts, &c);
+        assert!(t.harmless.holds(&t.facts, &c), "seed {seed}");
+        shuts_nothing_needed(seed, &made, &t);
         // Everybody was put in, on whole ground where nothing else is.
         let mut put = BTreeSet::new();
         for s in t
@@ -101,9 +140,10 @@ fn tales_fit_real_worlds() {
         n.0 += t.facts.places.len();
         n.1 += t.people.len();
         n.2 += t.quests.len();
+        n.4 += t.harmless.shuts.iter().filter(|s| **s).count();
         n.3 += t.facts.places.iter().filter(|p| p.within.is_some()).count();
     });
     let n = seen.into_inner().unwrap();
-    println!("places, people, quests, places in towns: {n:?}");
-    assert!(n.0 > 80 && n.1 > 80 && n.2 > 8, "{n:?}");
+    println!("places, people, quests, places in towns, ways that may shut: {n:?}");
+    assert!(n.0 > 80 && n.1 > 80 && n.2 > 8 && n.4 > 0, "{n:?}");
 }
