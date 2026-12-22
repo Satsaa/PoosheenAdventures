@@ -8,8 +8,9 @@ struct Light {
     sky: vec4<f32>,       // color, power
     rim: vec4<f32>,       // color, power
     air: vec4<f32>,       // lamps, haze, soak, seconds
-    // lamps on, shadows on, open sky, unused
+    // lamps on, shadows on, open sky, height of the highest pixel
     on: vec4<i32>,
+    hue: vec4<f32>,       // own
 };
 @group(0) @binding(0) var<uniform> l: Light;
 @group(0) @binding(1) var paint: texture_2d<f32>;
@@ -19,6 +20,7 @@ struct Light {
 @group(0) @binding(5) var lamps: texture_2d<f32>;
 @group(0) @binding(6) var heads: texture_2d<u32>;
 @group(0) @binding(7) var list: texture_2d<u32>;
+@group(0) @binding(8) var shades: texture_2d<u32>;
 
 @vertex
 fn vs(@builtin(vertex_index) v: u32) -> @builtin(position) vec4<f32> {
@@ -43,9 +45,11 @@ fn kind(p: vec2<i32>) -> i32 {
 // Whether something stands between a pixel and a light. `way` leads there in space (east, south, up) and is one
 // pixel long on the picture's larger axis; a thing is taken to be about as deep as `THICK`, the land as endless.
 const THICK = 14;
-fn blocked(p: vec2<i32>, z: i32, way: vec3<f32>, steps: i32) -> bool {
+fn blocked(p: vec2<i32>, z: i32, way: vec3<f32>, most: i32) -> bool {
     let q = vec3<f32>(f32(p.x) + 0.5, f32(p.y) + 0.5, f32(z));
     let d = vec3<f32>(way.x, way.y - way.z, way.z);
+    // Above all there is nothing is in the way.
+    let steps = min(most, i32(f32(l.on.w - z) / max(way.z, 0.01)) + 1);
     for (var i = 2; i <= steps; i++) {
         let s = q + d * f32(i);
         let at = vec2<i32>(floor(s.xy));
@@ -65,6 +69,35 @@ fn blocked(p: vec2<i32>, z: i32, way: vec3<f32>, steps: i32) -> bool {
     return false;
 }
 
+// How much of a lamp's light is gone after `r` pixels in one of the directions of its row. Shadows of things fade out
+// with their length and lie on what is low; those of the land do neither.
+fn taken(way: i32, row: i32, r: f32, up: f32) -> f32 {
+    let s = vec4<f32>(textureLoad(shades, vec2<i32>(way & 255, row), 0));
+    var most = 0.0;
+    for (var i = 0; i < 2; i++) {
+        let a = select(s.xy, s.zw, i == 1);
+        if r <= a.x {
+            continue;
+        }
+        if a.y > 254.5 {
+            return 1.0;
+        }
+        let k = 1.0 - (r - a.x) / max(a.y - a.x, 1.0);
+        most = max(most, clamp(k * 1.6, 0.0, 0.8) * clamp(1.5 - up / (30.0 * max(k, 0.01)), 0.0, 1.0));
+    }
+    return most;
+}
+
+// The same between two directions, from the vector that leads from the lamp to a pixel. See shade.rs for `way`.
+fn shade(v: vec2<f32>, row: i32, unit: f32, up: f32) -> f32 {
+    let t = v.y / max(abs(v.x) + abs(v.y), 0.001);
+    var way = select(t, 2.0 - t, v.x < 0.0);
+    way = (way + select(0.0, 4.0, way < 0.0)) * 64.0;
+    let r = length(v) / unit;
+    let i = i32(floor(way));
+    return mix(taken(i, row, r, up), taken(i + 1, row, r, up), fract(way));
+}
+
 // The rules of light are those of `art::preview`, which models are judged by: light moves a pixel along its ramp by
 // whole steps, shade is purple, edges turned away catch a cool light, shine adds steps where light would mirror, and
 // lines keep their ink. Here the hour, many lamps and shadows come on top.
@@ -82,11 +115,16 @@ fn mirror(n: vec3<f32>, to: vec3<f32>) -> f32 {
     return max(dot(n, normalize(to + VIEWER)), 0.0);
 }
 
+const GRAY = vec3<f32>(0.3, 0.59, 0.11);
+
 // A color under colored light. Real substances throw back something of any light, so a strong light of one color
-// shows its own on what has none of it: grass under a red moon is dark red, not black.
-fn stained(c: vec3<f32>, light: vec3<f32>, much: f32) -> vec3<f32> {
-    let gray = dot(c, vec3<f32>(0.3, 0.59, 0.11));
-    return c * light + (light * (gray + 0.06) * 1.5 - c * light) * much;
+// shows its own on what has none of it: `soak` of it. And eyes make up for the light, so everything keeps `own` of
+// its hue: grass under a red moon is a dull brown, water a dark violet, where light alone would make both black.
+fn stained(c: vec3<f32>, light: vec3<f32>, soak: f32, own: f32) -> vec3<f32> {
+    let gray = dot(c, GRAY);
+    let bare = mix(c * light, light * (gray + 0.06) * 1.5, soak);
+    let bright = max(light.x, max(light.y, light.z));
+    return max(bare + (c - vec3<f32>(gray)) * bright * own, vec3<f32>(0.0));
 }
 
 // Whether something rises from the ground right behind this pixel, which leaves it less open to the sky.
@@ -123,6 +161,18 @@ fn billow(p: vec2<f32>) -> f32 {
     );
 }
 
+// How far a pixel is off from the borders between steps of light, in steps: borders wander in clumps, and tufts and
+// stones catch the light before what lies between them. It hangs on the ground, so nothing crawls as one looks round.
+fn ragged(world: vec2<i32>, own: f32) -> f32 {
+    let at = vec2<f32>(world);
+    return (billow(at / 9.0) - 0.5) * 0.7 + (billow(at / 3.0 + 40.0) - 0.5) * 0.5 + (own - 3.0) * 0.14;
+}
+
+const STEPS = 5.0;
+fn stepped(v: f32, off: f32) -> f32 {
+    return max(floor(v * STEPS + 0.5 + off * min(v * STEPS, 1.0)), 0.0) / STEPS;
+}
+
 // The sky under floating land: far clouds in whole pixels and few steps, slower than the land when one looks around.
 fn beyond(world: vec2<i32>, tint: vec3<f32>) -> vec3<f32> {
     let far = vec2<f32>(world / 2) + vec2<f32>(floor(l.air.w * 5.0), 0.0);
@@ -130,7 +180,7 @@ fn beyond(world: vec2<i32>, tint: vec3<f32>) -> vec3<f32> {
         + billow(far / vec2<f32>(6.0, 4.0)) * 0.12;
     let much = clamp(floor((puff - 0.42) * 12.0), 0.0, 3.0) / 3.0;
     let color = mix(vec3<f32>(0.36, 0.62, 0.90), vec3<f32>(0.90, 0.95, 1.0), much * 0.8);
-    return stained(color, tint / max(max(tint.x, max(tint.y, tint.z)), 1.0), l.air.z);
+    return stained(color, tint / max(max(tint.x, max(tint.y, tint.z)), 1.0), l.air.z, l.hue.x);
 }
 
 @fragment
@@ -178,10 +228,9 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
     }
 
     var haze = vec3<f32>(0.0);
-    let hour = max(tint.x, max(tint.y, tint.z));
-    var lamp_light = 0.0;
-    var lamp_tint = vec3<f32>(0.0);
-    var closest = 0.0;
+    var fire = 0.0;
+    var fire_tint = vec3<f32>(0.0);
+    var fog = 0.0;
     if l.on.x != 0 {
         let bin = p / 32;
         let head = textureLoad(heads, bin, 0).x;
@@ -192,7 +241,7 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
         for (var i = 0; i < count; i++) {
             let e = start + i;
             let id = i32(textureLoad(list, vec2<i32>(e % 1024, e / 1024), 0).x);
-            let at = vec2<i32>(id % 256 * 2, id / 256);
+            let at = vec2<i32>(id % 256 * 3, id / 256);
             let spot = textureLoad(lamps, at, 0);
             let what = textureLoad(lamps, at + vec2<i32>(1, 0), 0);
             let power = what.w * l.air.x;
@@ -200,7 +249,8 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
             let off = vec2<f32>(f32(world.x) + 0.5 - spot.x, f32(world.y) + 0.5 - (spot.y - spot.z));
             let away = 1.0 - length(off) / spot.w * 1.9;
             if away > 0.0 {
-                haze += what.xyz * floor(away * away * 5.0 + 0.35) / 5.0 * power;
+                fog += away * away * power;
+                haze += what.xyz * away * away * power;
             }
             if !filled {
                 continue;
@@ -210,34 +260,41 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
             if far >= spot.w {
                 continue;
             }
-            // Rings of light, like the bands on the things it falls on.
-            let near = ceil((1.0 - far / spot.w) * 5.0) / 5.0 * power;
+            // Falls off fast at first and runs out gently.
+            let left = 1.0 - far / spot.w;
+            let near = left * (0.3 + 0.7 * left) * power;
+            var free = 1.0;
             if l.on.y != 0 {
-                let reach = max(max(abs(d.x), abs(d.y - d.z)), 1.0);
-                // Close around the light is the body of the lamp itself, which does not shade its surroundings.
-                let own = min(max(spot.w * 0.1, f32(THICK)) / max(length(d.xy), 0.001), 1.0);
-                if blocked(p, z, d / reach, min(i32(reach * (1.0 - own)), 220)) {
-                    continue;
+                let more = textureLoad(lamps, at + vec2<i32>(2, 0), 0);
+                if more.y > 0.0 {
+                    free -= shade(-d.xy, id, more.y, (f32(z) - spot.z + more.x) / more.y);
                 }
             }
             let to = d / max(far, 0.001);
-            lamp_light += near * (0.35 + 0.65 * max(dot(n, to), 0.0)) * 0.9;
-            gleam = max(gleam, mirror(n, to) * near);
-            lamp_tint += what.xyz * near;
-            closest = max(closest, near);
+            let falls = near * free * (0.45 + 0.55 * max(dot(n, to), 0.0));
+            fire += falls;
+            fire_tint += what.xyz * falls;
+            gleam = max(gleam, mirror(n, to) * min(near * 1.5, 1.0) * free);
         }
-        haze *= l.air.y;
     }
-    // Many lamps on one spot make it no brighter than one close by, and keep their color.
-    light += min(lamp_light, 0.8);
-    // Beside a flame the blue of the night is no longer seen.
-    tint = tint * (1.0 - 0.6 * min(closest, 1.0)) + lamp_tint;
-    let most = max(tint.x, max(tint.y, tint.z));
-    tint /= max(most / 1.12, 1.0);
+    // All lamps together make one light, and only that goes in steps: no rings around each, none across another's.
+    // Many on one spot make it no brighter than one close by, and keep their color.
+    var off = 0.0;
+    if fire + fog > 0.0 {
+        off = ragged(world, select(3.0, a.z * 6.0, filled && (k & 64) != 0));
+    }
+    let lit = stepped(min(fire * 2.0, 1.0), off);
+    if fog > 0.0 {
+        haze *= stepped(min(fog, 1.0), off) / fog * l.air.y;
+    }
+    light += lit * 0.32;
+    // Beside a flame the blue of the night is no longer seen. Eyes take its light for nearly white, so that colors
+    // are what they are by day and only a little warmer.
+    let flame = fire_tint / max(fire, 0.001);
+    let warm = mix(vec3<f32>(dot(flame, GRAY)), flame, 0.55);
+    tint = mix(tint, warm * 1.1 / max(max(warm.x, max(warm.y, warm.z)), 0.001), lit * 0.85);
     // What the hour alone does to colors gives way where lamps take over.
-    let share = min(hour / max(most, 0.001), 1.0);
-    // Fire stains a little too, or grass beside it would be a green that no flame shows.
-    let soak = l.air.z * share * share + 0.22 * min(closest, 1.0);
+    let still = 1.0 - lit * lit * 0.5;
 
     var color = vec3<f32>(0.051, 0.035, 0.094);
     if !filled && l.on.z != 0 {
@@ -270,7 +327,7 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
             if shaded && !rim {
                 color *= vec3<f32>(0.90, 0.84, 1.04);
             }
-            color = stained(color, tint, soak);
+            color = stained(color, tint, l.air.z * still, l.hue.x * still);
             if rim {
                 color = mix(color, l.rim.xyz, l.rim.w * 0.3);
             }

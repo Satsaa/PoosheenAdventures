@@ -3,6 +3,7 @@
 use crate::atlas::{Atlas, Key, Place};
 use crate::bins::{BIN, Bins};
 use crate::frame::{Dot, DotShape, Fetch, Frame, MAX_SWAPS, Overlay, Piece, Pose, Sprite, Supply};
+use crate::shade::{self, Shades};
 use art::Palette;
 use bytemuck::{Pod, Zeroable};
 use core_::Point;
@@ -12,7 +13,9 @@ use web_time::Instant;
 use wgpu::util::DeviceExt as _;
 
 /// Lamps in one picture; the table on the card has two texels for each.
-pub const MAX_LAMPS: usize = 256 * LAMP_ROWS as usize;
+pub const MAX_LAMPS: usize = LAMPS_ACROSS * LAMP_ROWS as usize;
+/// Lamps in a row of their texture, each three texels.
+const LAMPS_ACROSS: usize = 256;
 const LAMP_ROWS: u32 = 8;
 const LIST_WIDTH: u32 = 1024;
 const SWAP_ROWS: u32 = 1024;
@@ -62,6 +65,7 @@ struct LightData {
     rim: [f32; 4],
     air: [f32; 4],
     on: [i32; 4],
+    hue: [f32; 4],
 }
 
 #[repr(C)]
@@ -100,6 +104,7 @@ struct Chunk {
     waiting: usize,
     epoch: u64,
     used_at: u64,
+    highest: i32,
 }
 
 struct Targets {
@@ -143,6 +148,9 @@ pub struct Renderer {
     palette: wgpu::Texture,
     swaps: wgpu::Texture,
     lamps: wgpu::Texture,
+    shades: wgpu::Texture,
+    /// What is in it.
+    shades_known: Shades,
     list: wgpu::Texture,
     overlay: wgpu::Texture,
     targets: Option<Targets>,
@@ -155,6 +163,8 @@ pub struct Renderer {
     spend: Option<Duration>,
     /// Pictures of what is in view are still missing, so others have to wait.
     pressed: bool,
+    /// Height of the highest pixel in view: no shadow comes from above it.
+    highest: i32,
 }
 
 struct Groups {
@@ -432,7 +442,19 @@ impl Renderer {
             dot_buffer: growing_buffer(&device, "dots", 1 << 14),
             palette: data_texture(&device, "palette", (8, 1), F::Rgba8Unorm),
             swaps: data_texture(&device, "swaps", (8, SWAP_ROWS), F::Rg32Uint),
-            lamps: data_texture(&device, "lamps", (512, LAMP_ROWS), F::Rgba32Float),
+            lamps: data_texture(
+                &device,
+                "lamps",
+                (LAMPS_ACROSS as u32 * 3, LAMP_ROWS),
+                F::Rgba32Float,
+            ),
+            shades: data_texture(
+                &device,
+                "shades",
+                (shade::WAYS as u32, shade::MOST as u32),
+                F::Rgba8Uint,
+            ),
+            shades_known: Shades::default(),
             list: data_texture(&device, "list", (LIST_WIDTH, 8), F::R32Uint),
             overlay: data_texture(&device, "overlay", (1, 1), F::Rgba8Unorm),
             atlas,
@@ -460,6 +482,7 @@ impl Renderer {
             began: None,
             spend: None,
             pressed: false,
+            highest: 0,
             device,
             queue,
         }
@@ -647,6 +670,7 @@ impl Renderer {
                     waiting: 1,
                     epoch: 0,
                     used_at: 0,
+                    highest: 0,
                 });
                 chunk.used_at = self.now;
                 let mut waiting = 0;
@@ -700,6 +724,11 @@ impl Renderer {
                         ends[i + 1] += ends[i];
                     }
                     chunk.ends = ends;
+                    let tops = chunk.pieces.iter().zip(&spots);
+                    chunk.highest = tops
+                        .filter_map(|(p, s)| s.map(|s| p.z + s.top))
+                        .max()
+                        .unwrap_or(0);
                     if !list.is_empty() {
                         chunk.buffer = Some(self.device.create_buffer_init(
                             &wgpu::util::BufferInitDescriptor {
@@ -712,6 +741,7 @@ impl Renderer {
                     chunk.epoch = self.atlas.epoch;
                     chunk.waiting = waiting;
                 }
+                self.highest = self.highest.max(chunk.highest);
                 self.chunks.insert(key, chunk);
                 seen.push(key);
             }
@@ -760,6 +790,7 @@ impl Renderer {
                 continue;
             }
             self.swap(frame.supply, s.swap);
+            self.highest = self.highest.max(s.z + place.top);
             let stands = u8::from(s.pose == Pose::Stands);
             list.push(Inst {
                 at: [s.at.x, s.at.y],
@@ -789,20 +820,37 @@ impl Renderer {
         };
         let corner = (frame.corner.x, frame.corner.y);
         self.bins.fill(lamps, corner, size.0, size.1);
-        let mut data = vec![[0f32; 4]; lamps.len().div_ceil(256) * 512];
+        let mut data = vec![[0f32; 4]; lamps.len().div_ceil(LAMPS_ACROSS) * LAMPS_ACROSS * 3];
         for (i, l) in lamps.iter().enumerate() {
             let z = (l.z + l.up) as f32;
             let south = (l.at.y + l.z) as f32;
-            data[i * 2] = [l.at.x as f32 + 0.5, south + 0.5, z, l.reach.max(1.0)];
-            data[i * 2 + 1] = [l.color[0], l.color[1], l.color[2], l.power];
+            data[i * 3] = [l.at.x as f32 + 0.5, south + 0.5, z, l.reach.max(1.0)];
+            data[i * 3 + 1] = [l.color[0], l.color[1], l.color[2], l.power];
+            let unit = match frame.shades {
+                Some(s) if i < s.rows.len() => s.unit as f32 / 16.0,
+                _ => 0.0,
+            };
+            data[i * 3 + 2] = [l.up as f32, unit, 0.0, 0.0];
         }
         write_rows(
             &self.queue,
             &self.lamps,
             bytemuck::cast_slice(&data),
-            512,
+            LAMPS_ACROSS as u32 * 3,
             16,
         );
+        if let Some(s) = frame.shades
+            && *s != self.shades_known
+        {
+            write_rows(
+                &self.queue,
+                &self.shades,
+                bytemuck::cast_slice(&s.rows),
+                shade::WAYS as u32,
+                4,
+            );
+            self.shades_known.clone_from(s);
+        }
         let rows = (self.bins.list.len() as u32).div_ceil(LIST_WIDTH);
         let most = self.device.limits().max_texture_dimension_2d;
         if rows > self.list.height() {
@@ -898,8 +946,9 @@ impl Renderer {
                     i32::from(frame.switches.lamps && l.lamps > 0.0),
                     i32::from(frame.switches.shadows),
                     i32::from(frame.open),
-                    0,
+                    self.highest,
                 ],
+                hue: [l.own, 0.0, 0.0, 0.0],
             }),
         );
         self.show_uniform(frame.zoom.max(1), frame.overlay);
@@ -970,6 +1019,7 @@ impl Renderer {
                     &tex(&self.lamps),
                     &tex(&t.heads),
                     &tex(&self.list),
+                    &tex(&self.shades),
                 ],
             ),
             dots: bind(&self.dots, &self.view_data, &[]),
@@ -1003,6 +1053,7 @@ impl Renderer {
         self.palette(frame.supply);
         self.overlay(frame.overlay);
         let mut waiting = 0;
+        self.highest = i32::MIN;
         let seen = self.ground(frame, size, started);
         let sprites = self.sprites(frame, size, started, &mut waiting);
         let lamps = self.lamps(frame, size);

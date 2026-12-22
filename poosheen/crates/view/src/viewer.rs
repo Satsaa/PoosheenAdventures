@@ -7,6 +7,7 @@ use crate::mood;
 use crate::overview::Overview;
 use crate::render::{Renderer, Stats};
 use crate::scene::{Scene, Studio};
+use crate::shade::Shades;
 use content::mood::Over;
 use content::{Content, Mood, Particle, Ref};
 use core_::{Point, World};
@@ -128,6 +129,7 @@ pub struct Viewer {
     stop: bool,
     sprites: Vec<Sprite>,
     lamps: Vec<Lamp>,
+    shades: Shades,
     dots: Vec<Dot>,
     /// Pictures are made at once rather than over the next frames.
     pub patient: bool,
@@ -161,6 +163,7 @@ impl Viewer {
             stop: false,
             sprites: Vec::new(),
             lamps: Vec::new(),
+            shades: Shades::default(),
             dots: Vec::new(),
             patient: false,
         }
@@ -541,6 +544,15 @@ impl Viewer {
         );
         let end = Point::new(corner.x + size.x, corner.y + size.y);
         let lit = self.settings.lamps && light.lamps > 0.0;
+        let shaded = lit && self.settings.shadows && far.is_none();
+        if lit && far.is_none() {
+            let scene = self.scene.as_mut()?;
+            scene.lamps(corner, end, self.seconds, &mut self.lamps);
+            if shaded {
+                scene.shade(corner, end, &mut self.lamps, &mut self.shades);
+            }
+        }
+        let scene = self.scene.as_ref()?;
         let supply: &dyn Supply = if let Some(tiles) = far {
             if !self.overviews.iter().any(|o| o.tiles == tiles) {
                 self.overviews
@@ -559,9 +571,6 @@ impl Viewer {
             map
         } else {
             scene.sprites(corner, end, &mut self.sprites);
-            if lit {
-                scene.lamps(corner, end, self.seconds, &mut self.lamps);
-            }
             if self.settings.particles {
                 let brought: Vec<(Ref<Particle>, f32)> = self
                     .events
@@ -597,6 +606,7 @@ impl Viewer {
                 light,
                 sprites: &self.sprites,
                 lamps: &self.lamps,
+                shades: shaded.then_some(&self.shades),
                 dots: &self.dots,
                 switches: Switches {
                     lamps: self.settings.lamps,

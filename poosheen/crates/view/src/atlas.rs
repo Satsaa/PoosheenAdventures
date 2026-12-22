@@ -62,6 +62,8 @@ struct Entry {
     pages: Vec<usize>,
     /// How far it reaches from its pivot over all drawings: left, up, right, down.
     reach: [i32; 4],
+    /// Height of its highest pixel.
+    top: i32,
 }
 
 /// What is needed to draw a strip.
@@ -69,6 +71,7 @@ struct Entry {
 pub struct Place {
     pub slot: u32,
     pub reach: [i32; 4],
+    pub top: i32,
 }
 
 pub struct Atlas {
@@ -151,6 +154,7 @@ impl Atlas {
         Some(Place {
             slot: e.slot,
             reach: e.reach,
+            top: e.top,
         })
     }
 
@@ -260,6 +264,13 @@ impl Atlas {
             frames,
             pages: Vec::new(),
             reach: [0; 4],
+            top: strip
+                .frames
+                .iter()
+                .flat_map(|b| b.texels.iter())
+                .map(|t| i32::from(t.height))
+                .max()
+                .unwrap_or(0),
         };
         for (i, b) in strip.frames.iter().take(frames as usize).enumerate() {
             let (w, h) = (u32::from(b.w).min(PAGE), u32::from(b.h).min(PAGE));
@@ -336,6 +347,7 @@ impl Atlas {
         let place = Place {
             slot,
             reach: entry.reach,
+            top: entry.top,
         };
         self.entries.insert(key, entry);
         Some(place)

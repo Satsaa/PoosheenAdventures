@@ -4,6 +4,7 @@
 use crate::drift::{Around, Ground, Source};
 use crate::frame::{CHUNK, Fetch, Lamp, Piece, Pose, Sprite, StripId, Supply};
 use crate::kiln::Kiln;
+use crate::shade::{self, Caster, Memory, Shades, Spot};
 use art::Palette;
 use content::mood::Origin;
 use content::{Content, Ref};
@@ -27,6 +28,9 @@ pub struct Body {
     pub light: Option<content::Light>,
     /// Where on the picture its light sits: pixels from `at`. How high it hangs is said by the light.
     pub light_at: Point,
+    /// How wide from its middle and how high it stands in the light of lamps, in pixels. What shines itself, or
+    /// is only looked at, throws no shadow.
+    pub casts: Option<(f32, f32)>,
 }
 
 /// The looks of a world at one density: the one thing a maker of pictures has to provide.
@@ -62,6 +66,8 @@ struct Standing {
     z: i32,
     ahead: f32,
     seed: u64,
+    /// Has been moved, and may be again.
+    roams: bool,
 }
 
 /// Pieces of a size needed to cover a length, at least one.
@@ -133,6 +139,9 @@ pub struct Scene {
     /// Light that glowing ground gives, sorted by row.
     embers: Vec<Lamp>,
     farthest: i32,
+    /// The things that roam.
+    roaming: Vec<u32>,
+    memory: Memory,
 }
 
 impl Scene {
@@ -176,6 +185,7 @@ impl Scene {
                 z: i32::from(t.level) * tier + body.up,
                 ahead: Rng::new(t.seed).fork("clock").range(0.0, 16.0) as f32,
                 seed: t.seed,
+                roams: false,
             });
         }
         let mut falls = Vec::new();
@@ -225,6 +235,8 @@ impl Scene {
             falls,
             embers,
             farthest,
+            roaming: Vec::new(),
+            memory: Memory::default(),
             world,
         }
     }
@@ -316,6 +328,59 @@ impl Scene {
         }
     }
 
+    /// Works out the shadows of lamps as [`Scene::lamps`] gave them. Those nearest to the middle of a box come first,
+    /// and if there are too many the rest has none.
+    pub fn shade(&mut self, from: Point, to: Point, lamps: &mut [Lamp], out: &mut Shades) {
+        let px = self.studio.art.px();
+        out.clear(px);
+        let middle = Point::new((from.x + to.x) / 2, (from.y + to.y) / 2);
+        let off = |l: &Lamp| (l.at.x - middle.x).pow(2) + (l.at.y - middle.y).pow(2);
+        lamps.sort_by_key(|l| (off(l), l.at.y, l.at.x));
+        // Only lamps that move have to be found out about, as all others are remembered.
+        let roaming = || self.roaming.iter().map(|&i| &self.things[i as usize]);
+        let carried: Vec<Point> = roaming()
+            .filter(|t| t.body.light.is_some())
+            .map(|t| Point::new(t.at.x + t.body.light_at.x, t.at.y + t.body.light_at.y))
+            .collect();
+        let casts = |t: &Standing, l: &Lamp, r: i32| {
+            let (radius, height) = t.body.casts?;
+            let near = (t.z - l.z).abs() < px / 2
+                && (t.at.x - l.at.x).abs() < r
+                && (t.at.y - l.at.y).abs() < r;
+            near.then_some(Caster {
+                at: (t.at.x as f32, (t.at.y + t.z) as f32),
+                radius,
+                height,
+            })
+        };
+        let mut memory = std::mem::take(&mut self.memory);
+        for l in lamps.iter().take(shade::MOST) {
+            let spot = Spot {
+                at: l.at,
+                z: l.z,
+                up: l.up,
+            };
+            // Flames shrink by an eighth at most, see above.
+            let far = l.reach * 1.15 + 1.0;
+            let r = far as i32 + px;
+            let still = || {
+                let (a, b) = (
+                    Point::new(l.at.x - r, l.at.y - r),
+                    Point::new(l.at.x + r, l.at.y + r),
+                );
+                self.near(a, b)
+                    .filter(|t| !t.roams)
+                    .filter_map(|t| casts(t, l, r))
+                    .collect()
+            };
+            let stays = !carried.contains(&l.at);
+            let moving: Vec<Caster> = roaming().filter_map(|t| casts(t, l, r)).collect();
+            let row = memory.row(self.area(), px, (spot, far, stays), still, &moving);
+            out.rows.push(row);
+        }
+        self.memory = memory;
+    }
+
     /// The thing whose spot is nearest to a pixel, within about so many tiles. Its index in the area.
     pub fn thing_near(&self, p: Point, tiles: i32) -> Option<usize> {
         let px = self.studio.art.px();
@@ -357,6 +422,10 @@ impl Scene {
         if old != new {
             self.grid[old].retain(|&k| k as usize != i);
             self.grid[new].push(i as u32);
+        }
+        if !std::mem::replace(&mut self.things[i].roams, true) {
+            self.roaming.push(i as u32);
+            self.memory.forget();
         }
         self.things[i].at = at;
         self.things[i].z = i32::from(level) * self.studio.art.px();

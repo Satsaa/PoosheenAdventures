@@ -259,9 +259,11 @@ impl<'a> Set<'a> {
                     lamps: 1.0,
                     haze: 0.0,
                     soak: 0.0,
+                    own: 0.0,
                 },
                 sprites: &self.sprites,
                 lamps: &self.lamps,
+                shades: None,
                 dots: &self.dots,
                 switches: Switches {
                     lamps: true,

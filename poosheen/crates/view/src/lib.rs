@@ -21,6 +21,7 @@ pub mod offscreen;
 mod overview;
 mod render;
 mod scene;
+mod shade;
 mod things;
 mod viewer;
 
@@ -30,5 +31,6 @@ pub use maker::{Maker, Say};
 pub use overview::Overview;
 pub use render::{MAX_LAMPS, Renderer, Stats, features, limits};
 pub use scene::{Art, Body, Scene, Studio};
+pub use shade::Shades;
 pub use things::{Outfit, Things};
 pub use viewer::{Settings, Switch, Took, Viewer, ZOOMS, Zoom};

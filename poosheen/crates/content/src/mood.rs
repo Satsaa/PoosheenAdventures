@@ -57,11 +57,14 @@ pub struct Key {
     pub haze: Option<f32>,
     /// How far light shows its own color on what has none of it, 0 to 1. Under a red light of 0 grass is black.
     pub soak: Option<f32>,
+    /// How much of its own hue everything keeps on top of what the light leaves of it, 0 to 1. A red moon with some
+    /// of it is red all over, and grass, water and stone can still be told apart.
+    pub own: Option<f32>,
 }
 
 impl Key {
     /// Everything said, in one order: numbers, then colors.
-    pub const fn numbers(&self) -> [Option<f32>; 9] {
+    pub const fn numbers(&self) -> [Option<f32>; 10] {
         [
             self.sun_power,
             self.from,
@@ -72,6 +75,7 @@ impl Key {
             self.lamps,
             self.haze,
             self.soak,
+            self.own,
         ]
     }
 
@@ -102,7 +106,7 @@ impl Kind for Mood {
         if self.keys.windows(2).any(|k| says(&k[0]) != says(&k[1])) {
             out.push("every key of a mood must set the same fields".into());
         }
-        if self.over != Over::Event && self.keys.iter().any(|k| says(k) != ([true; 9], [true; 3])) {
+        if self.over != Over::Event && self.keys.iter().any(|k| says(k) != ([true; 10], [true; 3])) {
             out.push("only an event may leave fields out".into());
         }
     }
