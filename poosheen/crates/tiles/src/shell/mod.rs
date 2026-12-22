@@ -4,30 +4,40 @@
 //! seen as the rest of the world is: a tile of height is a tile up the screen. Each column of pixels is
 //! walked from the viewer to the back, so whatever stands in front hides what is behind, for any footprint.
 //!
-//! The picture is made once and cut by the row of tiles each pixel stands on. Drawn with the sprites by those
-//! rows, whoever walks into the arm of an L is in front of one part and behind the other.
+//! The picture is cut by the row of tiles each pixel stands on. Drawn with the sprites by those rows, whoever
+//! walks into the arm of an L is in front of one part and behind the other. It is made in upright strips, which
+//! know nothing of each other, and painted row by row, so that no castle has to be made all at once.
 
 mod form;
 mod look;
+mod ruin;
+mod top;
 
-use crate::bake::{Stock, line};
+use crate::bake::{Stock, crop, line};
 use crate::key::{Key, Layer};
 use crate::lay::Laid;
-use crate::noise::{hash, noise, unit};
+use crate::noise::{hash, unit};
 use art::Bitmap;
 use content::{Ref, RoofForm, Shell};
 use core_::{Building, Point};
 use form::{Block, S, blocks};
 use look::Choice;
+use ruin::Left;
 use std::sync::OnceLock;
 
-/// A building that was laid, apart from where it stands.
+/// A building apart from where it stands, with what its pieces have in common, worked out when first needed.
 pub struct Plan {
     pub building: Building,
-    picture: OnceLock<Vec<Bitmap>>,
+    /// What all strips need to know of the whole.
+    whole: OnceLock<(Vec<Block>, Left)>,
+    /// What is seen in each strip.
+    parts: Vec<OnceLock<Vec<Option<Hit>>>>,
 }
 
 impl Plan {
+    /// Tiles across a strip.
+    pub const STRIP: i32 = 2;
+
     /// The same for all buildings that look the same.
     pub fn of(b: &Building) -> Building {
         Building {
@@ -37,36 +47,79 @@ impl Plan {
         }
     }
 
-    pub const fn new(building: Building) -> Self {
+    pub fn new(building: Building) -> Self {
+        let parts = Self::parts(&building);
         Self {
             building,
-            picture: OnceLock::new(),
+            whole: OnceLock::new(),
+            parts: (0..parts).map(|_| OnceLock::new()).collect(),
+        }
+    }
+
+    pub fn parts(b: &Building) -> u8 {
+        b.w.div_ceil(Self::STRIP as u8).max(1)
+    }
+
+    /// What stands on a row of tiles in a strip.
+    pub(crate) fn picture(&self, stock: &Stock, row: u8, part: u8) -> Option<Bitmap> {
+        let hits = self.parts.get(usize::from(part))?;
+        let (blocks, left) = self.whole.get_or_init(|| {
+            let blocks = House::masses(stock, &self.building);
+            let left = Left::of(&House::new(stock, &self.building, blocks.clone()));
+            (blocks, left)
+        });
+        let mut house = House::new(stock, &self.building, blocks.clone());
+        house.left = Some(left);
+        let frame = Frame::of(&house, i32::from(part));
+        let hits = hits.get_or_init(|| raster(&house, &frame));
+        (row < self.building.h).then(|| paint(stock, &house, hits, &frame, i32::from(row)))
+    }
+}
+
+/// A piece for each row of tiles in each strip.
+pub fn lay(b: &Building, plan: u32, px: i32, out: &mut Vec<Laid>) {
+    for row in 0..b.h {
+        let y = b.at.y + i32::from(row);
+        for part in 0..Plan::parts(b) {
+            out.push(Laid {
+                key: Key::Shell { plan, row, part },
+                at: b.at,
+                by: Point::default(),
+                layer: Layer::Front,
+                order: (y + 1) * px,
+                level: b.level,
+            });
         }
     }
 }
 
-/// One piece for each row of tiles.
-pub fn lay(b: &Building, plan: u32, px: i32, out: &mut Vec<Laid>) {
-    for row in 0..b.h {
-        let y = b.at.y + i32::from(row);
-        out.push(Laid {
-            key: Key::Shell { plan, row },
-            at: b.at,
-            by: Point::default(),
-            layer: Layer::Front,
-            order: (y + 1) * px,
-            level: b.level,
-        });
-    }
+pub fn bake(stock: &Stock, plan: u32, row: u8, part: u8) -> Bitmap {
+    let nothing = || Bitmap::new(1, 1, Point::default());
+    stock.plans[plan as usize]
+        .picture(stock, row, part)
+        .unwrap_or_else(nothing)
 }
 
-pub fn bake(stock: &Stock, plan: u32, row: u8) -> Bitmap {
-    let plan = &stock.plans[plan as usize];
-    let rows = plan.picture.get_or_init(|| {
-        let (hits, frame) = raster(stock, &plan.building);
-        cut(stock, &plan.building, &hits, &frame)
-    });
-    rows[row as usize].clone()
+/// A lit window near the ground, for whoever draws light: it falls on what is before it.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct WindowLight {
+    /// The spot on the map before the window, in pixels from the area's corner.
+    pub at: Point,
+    /// Pixels it is above the ground there, and pixels it reaches.
+    pub up: i32,
+    pub reach: f32,
+    /// Ramp of the panes. Its brighter half is the light's color.
+    pub ramp: u16,
+}
+
+pub fn lights(stock: &Stock, b: &Building) -> Vec<WindowLight> {
+    let plan = Plan::of(b);
+    let house = House::new(stock, &plan, House::masses(stock, &plan));
+    let mut out = house.lights();
+    for l in &mut out {
+        l.at = Point::new(l.at.x + b.at.x * stock.px, l.at.y + b.at.y * stock.px);
+    }
+    out
 }
 
 /// One of a weighted few.
@@ -93,6 +146,8 @@ enum Kind {
     /// What shows of the inside of a ruin.
     Floor,
     Rafter,
+    /// Something on a level roof. `block` counts those instead.
+    Thing,
 }
 
 /// Matter over one pixel of ground.
@@ -108,22 +163,49 @@ struct Slab {
 struct Hit {
     kind: Kind,
     block: u8,
-    /// Ground pixel it stands over, and how high it is.
-    x: i32,
-    y: i32,
-    z: i32,
+    /// Ground pixel it stands over, and how high it is. Small, as strips keep them.
+    x: i16,
+    y: i16,
+    z: i16,
     /// Pixels below the top of its matter.
-    under: i32,
+    under: i16,
     /// Whether that matter ends here toward the viewer, so its thickness is seen.
     edge: bool,
 }
 
-/// Where the picture lies about the footprint's corner.
+/// Where the picture of a strip lies about the footprint's corner.
 struct Frame {
     x0: i32,
     y0: i32,
     w: i32,
     h: i32,
+}
+
+impl Frame {
+    fn of(house: &House, part: i32) -> Self {
+        let (b, px) = (house.b, house.px as i32);
+        let edge = house.over as i32 + px / 8 + 1;
+        let wide = i32::from(b.w) * px;
+        let strip = Plan::STRIP * px;
+        // What stands out beside the walls goes with the strips at the ends.
+        let x0 = if part == 0 { -edge } else { part * strip };
+        let last = part + 1 == i32::from(Plan::parts(b));
+        let x1 = if last {
+            wide + edge
+        } else {
+            (part + 1) * strip
+        };
+        let towers = house.shell.towers.as_ref();
+        let towers = towers.map_or(0.0, |t| t.over + 1.6 * f32::from(t.wide));
+        let roof = f32::from(b.w.max(b.h)) / 2.0 * house.shell.roof.pitch;
+        let high = (house.tall + house.px * (1.0 + towers + roof)) as i32;
+        Self {
+            x0,
+            y0: -edge - high,
+            w: x1 - x0,
+            h: i32::from(b.h) * px + 2 * edge + high + px / 2,
+        }
+    }
 }
 
 /// A building with everything about it decided, in pixels.
@@ -141,22 +223,38 @@ struct House<'a> {
     chimney: Option<[i32; 4]>,
     /// West and east end, and the ground line, of a cloth over a door.
     awning: Option<[i32; 3]>,
+    /// See [`House::place_walk`].
+    walk_wide: f32,
+    items: Vec<top::Item>,
+    /// For a ruin, what is left of its roofs.
+    left: Option<&'a Left>,
 }
 
 impl<'a> House<'a> {
-    fn new(stock: &'a Stock, b: &'a Building) -> Self {
+    /// Its blocks: the slow part of [`House::new`].
+    fn masses(stock: &Stock, b: &Building) -> Vec<Block> {
         let shell = &stock.shells[b.shell as usize];
         let px = stock.px as f32;
-        let tall = (shell.storey * f32::from(b.floors.max(1)) * px).round();
         let roof = pick(&shell.roof.forms, hash(b.seed as i32, 1, 0x4007)).unwrap_or(RoofForm::Hip);
-        let over = (shell.roof.overhang * px).round();
         // The eaves reach down before the wall, so they start higher by as much and leave its floors free.
         let lift = if matches!(roof, RoofForm::Flat { .. }) {
             0.0
         } else {
+            let over = (shell.roof.overhang * px).round();
             (over * (1.0 + shell.roof.pitch) + 0.06 * px).round()
         };
-        let blocks = blocks(b, shell, px, roof, tall + lift);
+        blocks(b, shell, px, roof, Self::height(shell, b, px) + lift)
+    }
+
+    fn height(shell: &Shell, b: &Building, px: f32) -> f32 {
+        (shell.storey * f32::from(b.floors.max(1)) * px).round()
+    }
+
+    fn new(stock: &'a Stock, b: &'a Building, blocks: Vec<Block>) -> Self {
+        let shell = &stock.shells[b.shell as usize];
+        let px = stock.px as f32;
+        let tall = Self::height(shell, b, px);
+        let over = (shell.roof.overhang * px).round();
         let mut house = Self {
             b,
             shell,
@@ -170,9 +268,14 @@ impl<'a> House<'a> {
             over,
             chimney: None,
             awning: None,
+            walk_wide: 0.0,
+            items: Vec::new(),
+            left: None,
         };
         house.chimney = house.place_chimney();
         house.awning = house.place_awning();
+        house.walk_wide = house.place_walk();
+        house.items = house.furnish();
         house
     }
 
@@ -259,6 +362,10 @@ impl<'a> House<'a> {
             })
     }
 
+    fn roofed(&self, tower: bool, x: i32, y: i32) -> bool {
+        self.b.ruin == 0 || self.left.is_none_or(|l| l.roof(tower, x, y))
+    }
+
     fn rise(&self, k: &Block, x: f32, y: f32) -> f32 {
         if matches!(k.roof, RoofForm::Flat { .. }) {
             return 0.0;
@@ -268,30 +375,19 @@ impl<'a> House<'a> {
         k.slope(x, y).1 * pitch
     }
 
-    /// Share of a ruin's wall left standing at a place, 0 to 1.
-    fn stands(&self, block: usize, x: f32, y: f32) -> f32 {
-        // As it is on the wall's outer face, so that its broken top is level across its thickness.
-        let (side, d) = self.blocks[block].nearest(x, y);
-        let (dx, dy) = form::SIDES[side];
-        let (x, y) = (x + dx * d, y + dy * d);
-        let n =
-            |size: f32, s: u32| noise(x / self.px, y / self.px, size, [64.0; 2], self.b.seed ^ s);
-        let gone = f32::from(self.b.ruin) / 100.0;
-        (1.4 - gone * (0.5 + 1.1 * n(1.4, 1) + 0.25 * n(0.3, 2))).clamp(0.12, 1.0)
-    }
-
-    fn roofed(&self, x: f32, y: f32) -> bool {
-        let n =
-            |size: f32, s: u32| noise(x / self.px, y / self.px, size, [64.0; 2], self.b.seed ^ s);
-        let gone = f32::from(self.b.ruin) / 100.0;
-        gone <= 0.0 || n(1.3, 3) * 0.8 + n(0.25, 4) * 0.2 > gone * 0.95
-    }
-
     /// Everything over a pixel of ground.
     fn slabs(&self, x: i32, y: i32, out: &mut Vec<Slab>) {
         let (fx, fy) = (x as f32 + 0.5, y as f32 + 0.5);
         let ruin = self.b.ruin > 0;
+        // A tower goes down to the ground, and there is nothing else in it.
+        let in_tower = self
+            .blocks
+            .iter()
+            .any(|k| k.tower && k.nearest(fx, fy).1 > 0.0);
         for tower in [false, true] {
+            if in_tower && !tower {
+                continue;
+            }
             // How deep inside the walls, by the block one is deepest in.
             let inside = self
                 .blocks
@@ -305,19 +401,13 @@ impl<'a> House<'a> {
             };
             let k = &self.blocks[over];
             let within = inside.1 > 0.0;
-            let roofed = self.roofed(fx, fy);
+            let roofed = self.roofed(tower, x, y);
             let thick = (0.1 * self.px).round();
             if within {
                 // The roof lies on it.
                 let top = height - if roofed { thick } else { 0.0 };
                 if ruin {
                     let ring = 0.2 * self.px;
-                    out.push(Slab {
-                        kind: Kind::Floor,
-                        block: inside.0 as u8,
-                        low: -1,
-                        high: 0,
-                    });
                     if inside.1 < ring {
                         let left = self.stands(inside.0, fx, fy);
                         out.push(Slab {
@@ -331,6 +421,8 @@ impl<'a> House<'a> {
                             } as i32,
                         });
                     }
+                    // After the wall, which hides it.
+                    out.push(self.inside(inside.0));
                 } else {
                     out.push(Slab {
                         kind: Kind::Wall,
@@ -343,11 +435,13 @@ impl<'a> House<'a> {
             match k.roof {
                 RoofForm::Flat { parapet, crenels } if within => {
                     if roofed {
+                        // The walk along the wall is a step up.
+                        let step = if self.walk(k, fx, fy) { 0.1 } else { 0.0 };
                         out.push(Slab {
                             kind: Kind::Roof,
                             block: over as u8,
                             low: (height - thick) as i32,
-                            high: height as i32,
+                            high: height as i32 + (step * self.px).round() as i32,
                         });
                     }
                     let ring = (0.2 * self.px).round();
@@ -375,14 +469,7 @@ impl<'a> House<'a> {
                 }),
                 _ => {
                     // Rafters stay a while longer than what lay on them.
-                    let (side, _, _) = k.slope(fx, fy);
-                    let along = if side % 4 == 2 { y } else { x };
-                    let every = (self.px * 0.5) as i32;
-                    let id = hash(along.div_euclid(every), side as i32, self.b.seed);
-                    if within
-                        && along.rem_euclid(every) < 2
-                        && unit(id, 1) > f32::from(self.b.ruin) / 90.0
-                    {
+                    if within && self.left.is_some_and(|l| l.rafter(tower, x, y)) {
                         out.push(Slab {
                             kind: Kind::Rafter,
                             block: over as u8,
@@ -392,6 +479,9 @@ impl<'a> House<'a> {
                     }
                 }
             }
+        }
+        for n in 0..self.items.len() {
+            self.thing_slabs(n, x, y, out);
         }
         if let Some([x0, y0, x1, y1]) = self.chimney
             && (x0..x1).contains(&x)
@@ -424,31 +514,15 @@ impl<'a> House<'a> {
     }
 }
 
-/// What is seen at each pixel.
-fn raster<'a>(stock: &'a Stock, b: &'a Building) -> ((House<'a>, Vec<Option<Hit>>), Frame) {
-    let house = House::new(stock, b);
-    let px = stock.px;
+/// What is seen at each pixel of a strip, and one pixel to each side of it.
+fn raster(house: &House, frame: &Frame) -> Vec<Option<Hit>> {
+    let px = house.px as i32;
     let edge = house.over as i32 + px / 8 + 1;
-    let deepest = i32::from(b.w).max(i32::from(b.h)) * px;
-    let high = house.tall
-        + house.px
-            * (1.0
-                + house
-                    .shell
-                    .towers
-                    .as_ref()
-                    .map_or(0.0, |t| t.over + 1.6 * f32::from(t.wide)))
-        + deepest as f32 / 2.0 * house.shell.roof.pitch;
-    let (w, h) = (i32::from(b.w) * px, i32::from(b.h) * px);
-    let frame = Frame {
-        x0: -edge,
-        y0: -edge - high as i32,
-        w: w + 2 * edge,
-        h: h + 2 * edge + high as i32 + px / 2,
-    };
-    let mut hits: Vec<Option<Hit>> = vec![None; (frame.w * frame.h) as usize];
+    let h = i32::from(house.b.h) * px;
+    let wide = frame.w + 2;
+    let mut hits: Vec<Option<Hit>> = vec![None; (wide * frame.h) as usize];
     let (mut here, mut before) = (Vec::new(), Vec::new());
-    for x in frame.x0..frame.x0 + frame.w {
+    for x in frame.x0 - 1..=frame.x0 + frame.w {
         before.clear();
         // From the viewer to the back. What is there already stands in front.
         for y in (-edge..h + edge + px / 2).rev() {
@@ -467,15 +541,15 @@ fn raster<'a>(stock: &'a Stock, b: &'a Building) -> ((House<'a>, Vec<Option<Hit>
                     if !(0..frame.h).contains(&row) {
                         continue;
                     }
-                    let slot = &mut hits[(row * frame.w + x - frame.x0) as usize];
+                    let slot = &mut hits[(row * wide + x - frame.x0 + 1) as usize];
                     if slot.is_none() {
                         *slot = Some(Hit {
                             kind: s.kind,
                             block: s.block,
-                            x,
-                            y,
-                            z,
-                            under: s.high - z,
+                            x: x as i16,
+                            y: y as i16,
+                            z: z as i16,
+                            under: (s.high - z) as i16,
                             edge: ahead.is_none(),
                         });
                     }
@@ -484,30 +558,36 @@ fn raster<'a>(stock: &'a Stock, b: &'a Building) -> ((House<'a>, Vec<Option<Hit>
             core::mem::swap(&mut here, &mut before);
         }
     }
-    ((house, hits), frame)
+    hits
 }
 
-/// Paints the picture and hands each pixel to the row of tiles it stands on.
-fn cut(
-    stock: &Stock,
-    b: &Building,
-    (house, hits): &(House, Vec<Option<Hit>>),
-    f: &Frame,
-) -> Vec<Bitmap> {
-    let pivot = Point::new(-f.x0, -f.y0);
-    let mut rows: Vec<Bitmap> = (0..b.h)
-        .map(|_| Bitmap::new(f.w as u16, f.h as u16, pivot))
-        .collect();
+/// The row of tiles a hit belongs to.
+fn row_of(house: &House, hit: &Hit) -> i32 {
+    let row = (i32::from(hit.y) / house.px as i32).clamp(0, i32::from(house.b.h) - 1);
+    // What leans out over the next row still belongs to its wall.
+    let line = match hit.kind {
+        Kind::Awning => house.awning.map(|a| a[2] as f32),
+        Kind::Roof => Some(house.blocks[hit.block as usize].sides[S]),
+        _ => None,
+    };
+    line.map_or(row, |l| row.min((l / house.px).ceil() as i32 - 1).max(0))
+}
+
+/// Paints those pixels of a strip that stand on one row of tiles.
+fn paint(stock: &Stock, house: &House, hits: &[Option<Hit>], f: &Frame, row: i32) -> Bitmap {
+    let mut out = Bitmap::new(f.w as u16, f.h as u16, Point::new(-f.x0, -f.y0));
     let at = |x: i32, y: i32| {
-        if x < 0 || y < 0 || x >= f.w || y >= f.h {
+        if y < 0 || y >= f.h {
             None
         } else {
-            hits[(y * f.w + x) as usize]
+            hits[(y * (f.w + 2) + x + 1) as usize]
         }
     };
     for y in 0..f.h {
         for x in 0..f.w {
-            let Some(hit) = at(x, y) else { continue };
+            let Some(hit) = at(x, y).filter(|h| row_of(house, h) == row) else {
+                continue;
+            };
             // Outlined against the world, and where it stands well before another part of itself.
             let sides = [(-1, 0), (1, 0), (0, -1), (0, 1)].map(|(dx, dy)| at(x + dx, y + dy));
             let outer = sides.iter().any(Option::is_none);
@@ -516,38 +596,26 @@ fn cut(
                     && hit.y - o.y > 4
                     && hit.kind != Kind::Floor
             });
-            let (ink, face, material) = house.look(stock, &hit);
-            let texel = if outer && hit.kind != Kind::Floor {
+            let (mut ink, face, material) = house.look(stock, &hit);
+            out.texels[(y * f.w + x) as usize] = if outer && hit.kind != Kind::Floor {
                 line(ink.ramp, &face)
             } else {
-                let mut ink = ink;
                 if before {
                     ink.step = 0.0;
                 }
-                crate::bake::texel(&ink, &face, hit.z.max(0) as f32, stock.material(material))
+                let up = f32::from(hit.z.max(0));
+                crate::bake::texel(&ink, &face, up, stock.material(material))
             };
-            let row = (hit.y / stock.px).clamp(0, i32::from(b.h) - 1);
-            // What leans out over the next row still belongs to its wall.
-            let row = if hit.kind == Kind::Awning || hit.kind == Kind::Roof {
-                let block = &house.blocks[hit.block as usize];
-                let line = house
-                    .awning
-                    .filter(|_| hit.kind == Kind::Awning)
-                    .map_or(block.sides[S], |a| a[2] as f32);
-                row.min((line / house.px).ceil() as i32 - 1).max(0)
-            } else {
-                row
-            };
-            rows[row as usize].texels[(y * f.w + x) as usize] = texel;
         }
     }
-    rows
+    crop(core::slice::from_mut(&mut out));
+    out
 }
 
 /// The tiles' triangles its blocks fill, to compare with the footprint.
 #[cfg(test)]
 pub fn filled(stock: &Stock, b: &Building) -> Vec<u8> {
-    let house = House::new(stock, b);
+    let house = House::new(stock, b, House::masses(stock, b));
     let mut out = vec![0; b.cells.len()];
     for (i, mask) in out.iter_mut().enumerate() {
         let (x, y) = (i as i32 % i32::from(b.w), i as i32 / i32::from(b.w));
@@ -566,7 +634,22 @@ pub fn filled(stock: &Stock, b: &Building) -> Vec<u8> {
 
 #[cfg(test)]
 pub fn walls(stock: &Stock, b: &Building) -> (u16, u16) {
-    House::new(stock, b).choice.walls()
+    House::new(stock, b, House::masses(stock, b)).choice.walls()
+}
+
+/// Ground that the things on its roof take, in pixels: west, north, east, south.
+#[cfg(test)]
+pub fn on_roof(stock: &Stock, b: &Building) -> Vec<[i32; 4]> {
+    House::new(stock, b, House::masses(stock, b))
+        .items
+        .iter()
+        .map(|i| [i.x, i.y, i.x + i.w, i.y + i.d])
+        .collect()
+}
+
+#[cfg(test)]
+pub fn roof(stock: &Stock, b: &Building) -> u16 {
+    House::new(stock, b, House::masses(stock, b)).choice.roof
 }
 
 fn index<T>(r: Option<Ref<T>>) -> u16 {

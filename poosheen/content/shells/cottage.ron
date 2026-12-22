@@ -6,7 +6,7 @@
     roof: (forms: [(Gable, 3), (Hip, 1)], materials: [("thatch", 3), ("red_tiles", 2), ("shingles", 1)], pitch: 0.7, overhang: 0.25),
     trim: [("wood", 3), ("wood-dark", 1)],
     windows: (
-        size: (0.5, 0.5), head: Square, glass: "glass", bars: (1, 1), share: 0.8,
+        size: (0.5, 0.5), head: Square, glass: "glass", bars: (1, 1), share: 0.8, lit: (ramp: "gold", share: 0.5),
         shutters: [("mint", 1), ("brick_blue", 1), ("crimson", 1)],
         boxes: [("petal-red", 0.3), ("petal-yellow", 0.3)], leaf: "leaf",
     ),
