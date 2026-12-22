@@ -2,9 +2,9 @@ use content::Content;
 use core_::Point;
 use pa_view::app;
 use pa_view::demo;
-use pa_view::desktop::Desktop;
+use pa_view::desktop::{Desktop, names};
 use pa_view::offscreen::{Offscreen, save};
-use pa_view::{Maker, Settings, Stats, Viewer, Worlds, ZOOMS, Zoom};
+use pa_view::{Maker, PATIENCE, Settings, Stats, Viewer, Worlds, ZOOMS, Zoom};
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
@@ -23,6 +23,7 @@ view places [choices]         where towns, dungeons, bosses and puzzles are
   --hour H          0 to 24
   --day N           days since the world began
   --map             the map of the area, as large as fits
+  --names           names on the map, as the window has them; not in parts
   --event NAME      go to when it next happens, near the middle if it does there soon; may be repeated
   --tap X,Y         switch what stands at a tile, or go through; may be repeated
   --still           nobody moves and nothing happens
@@ -35,6 +36,7 @@ view places [choices]         where towns, dungeons, bosses and puzzles are
   --no-particles    without particles
   --real            bench: a generated world instead of a crowd
   --play            bench: the clock runs
+  --baked           bench: pictures are made within the frames, not beside them as in the window
   --things N        bench: things in view
   --lamps N         bench: lamps in view
   --frames N        bench: frames to time";
@@ -58,6 +60,9 @@ struct Choices {
     /// Somebody asked for a zoom, or for a spot to be seen at the usual one.
     zoomed: bool,
     map: bool,
+    names: bool,
+    /// Pictures are made within the frames.
+    baked: bool,
     still: bool,
     real: bool,
 }
@@ -91,6 +96,8 @@ fn read(args: &[String]) -> Result<Choices, String> {
         taps: Vec::new(),
         zoomed: false,
         map: false,
+        names: false,
+        baked: false,
         still: false,
         real: false,
     };
@@ -126,7 +133,9 @@ fn read(args: &[String]) -> Result<Choices, String> {
                 let (x, y) = pair(a, next()?, ',')?;
                 c.taps.push(Point::new(x, y));
             }
+            "--names" => c.names = true,
             "--map" => c.map = true,
+            "--baked" => c.baked = true,
             "--still" => c.still = true,
             "--real" => c.real = true,
             "--play" => s.playing = true,
@@ -155,14 +164,19 @@ fn content() -> Result<Arc<Content>, String> {
     Content::embedded().map(Arc::new).map_err(|p| p.join("\n"))
 }
 
-fn viewer(c: &Choices, content: Arc<Content>, maker: Arc<dyn Maker>) -> Result<Viewer, String> {
+fn viewer(
+    c: &Choices,
+    content: Arc<Content>,
+    maker: Arc<dyn Maker>,
+    patient: bool,
+) -> Result<Viewer, String> {
     for e in &c.settings.events {
         if content.moods.find(e).is_none() {
             return Err(format!("no mood \"{e}\""));
         }
     }
     let mut v = Viewer::new(content, maker.clone(), c.settings.clone());
-    v.patient = true;
+    v.patient = patient;
     v.still = c.still;
     v.resize(c.size.0, c.size.1);
     v.wanted();
@@ -205,7 +219,7 @@ fn shot(c: &Choices) -> Result<(), String> {
     let out = c.out.as_deref().ok_or("where to? Name a .png file")?;
     let content = content()?;
     let maker = worlds(c, content.clone());
-    let mut v = viewer(c, content, Arc::new(maker))?;
+    let mut v = viewer(c, content, Arc::new(maker), true)?;
     let mut off = Offscreen::new()?;
     // A card holds the pictures of a window's worth of world. What is larger is drawn in parts.
     let zoom = match v.zoom() {
@@ -213,6 +227,7 @@ fn shot(c: &Choices) -> Result<(), String> {
     };
     let (w, h) = c.size;
     let side = PART.next_multiple_of(zoom);
+    let over = c.names.then(|| names(&v, c.size));
     let mut whole = vec![0; w as usize * h as usize * 4];
     let mut s = Stats::default();
     for y in (0..h).step_by(side as usize) {
@@ -222,7 +237,7 @@ fn shot(c: &Choices) -> Result<(), String> {
             let canvas = off.canvas(pw, ph);
             let view = canvas.create_view(&Default::default());
             let t = v
-                .draw(&mut off.renderer, &view, None)
+                .draw(&mut off.renderer, &view, over.as_ref())
                 .ok_or("no world")?
                 .stats;
             s.sprites += t.sprites;
@@ -331,16 +346,30 @@ fn bench(mut c: Choices) -> Result<(), String> {
     } else {
         maker
     };
-    let mut v = viewer(&c, content, maker)?;
+    let mut v = viewer(&c, content, maker, c.baked)?;
     if !c.real {
         v.go(0, None);
     }
     let mut off = Offscreen::new()?;
     let canvas = off.canvas(c.size.0, c.size.1);
     let view = canvas.create_view(&Default::default());
+    if !c.baked {
+        off.renderer.patience = Some(PATIENCE);
+    }
     let (mut cpu, mut card, mut all) = (Vec::new(), Vec::new(), Vec::new());
     let mut stage = Vec::new();
     let mut last = None;
+    // What is seen at first is made before anything is measured.
+    for _ in 0..3000 {
+        v.advance(0.0);
+        let took = v.draw(&mut off.renderer, &view, None).ok_or("no world")?;
+        off.renderer.card_time();
+        if took.stats.waiting == 0 && took.stats.sprites + took.stats.pieces > 0 {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(4));
+    }
+    let mut lacking = 0;
     for i in 0..frames {
         let start = std::time::Instant::now();
         v.advance(1.0 / 60.0);
@@ -356,6 +385,7 @@ fn bench(mut c: Choices) -> Result<(), String> {
         if i >= 5 {
             all.push(start.elapsed());
             cpu.push(took.cpu);
+            lacking += usize::from(took.stats.waiting > 0);
             stage.push(took.stage);
             card.push(times.unwrap_or_default());
         }
@@ -364,7 +394,7 @@ fn bench(mut c: Choices) -> Result<(), String> {
     let middle = |mut v: Vec<Duration>| {
         v.sort_unstable();
         let ms = |i: usize| v[i].as_secs_f64() * 1e3;
-        (ms(v.len() / 2), ms(v.len() * 95 / 100))
+        (ms(v.len() / 2), ms(v.len() * 95 / 100), ms(v.len() - 1))
     };
     let s = last.unwrap_or_default();
     let info = &off.adapter;
@@ -383,8 +413,11 @@ fn bench(mut c: Choices) -> Result<(), String> {
         "instances  {} pieces in {} chunks, {} sprites, {} lamps, {} dots, {} atlas pages",
         s.pieces, s.chunks, s.sprites, s.lamps, s.dots, s.pages
     );
-    let show = |name: &str, (mid, high): (f64, f64)| {
-        println!("{name:<10} {mid:.2} ms median, {high:.2} ms at the 95th percentile");
+    println!("waiting    {lacking} frames in which a picture was still being made");
+    let show = |name: &str, (mid, high, most): (f64, f64, f64)| {
+        println!(
+            "{name:<10} {mid:.2} ms median, {high:.2} ms at the 95th percentile, {most:.2} ms at most"
+        );
     };
     show("cpu", middle(cpu));
     show("stage", middle(stage));

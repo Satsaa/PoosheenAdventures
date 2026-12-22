@@ -1,6 +1,7 @@
 //! Looking at a world: camera, clock, choices. Knows neither window nor page; both only pass on what is wished.
 
 use crate::chart::{self, Lettering, Sign};
+use crate::coming::Eyes;
 use crate::drift::{Moment, drift};
 use crate::frame::{Dot, Frame, Lamp, Light, Overlay, Sprite, Supply, Switches};
 use crate::guide::{Guide, Mark};
@@ -933,17 +934,43 @@ impl Viewer {
             return;
         };
         let index = scene.index;
+        // On the map, and in a picture of a moment, there is nobody to be surprised.
+        let near = matches!(
+            ZOOMS[self.near.unwrap_or(self.settings.zoom)],
+            Zoom::Near(_)
+        );
+        let watched = (near && !self.patient).then(|| {
+            let s = match ZOOMS[self.near.unwrap_or(self.settings.zoom)] {
+                Zoom::Near(n) | Zoom::Far(_, n) => f64::from(n) * f64::from(self.settings.density),
+            };
+            let (w, h) = (
+                f64::from(self.window.0) / s / 2.0,
+                f64::from(self.window.1) / s / 2.0,
+            );
+            let (x, y) = self.centre;
+            // The great reach over the edge of the picture with their bodies.
+            let eyes = Eyes {
+                from: Point::new((x - w) as i32 - 2, (y - h) as i32 - 2),
+                to: Point::new((x + w) as i32 + 2, (y + h) as i32 + 3),
+            };
+            (eyes, self.seconds)
+        });
         let holds = |(area, a): &(usize, Act)| *area == index && t >= a.from && t < a.until;
         if !self.act.as_ref().is_some_and(holds) {
             let act = stage.act(index as u32, t);
             let land = scene.land();
-            scene.play(&act);
+            // Only what follows on what was seen a moment ago is a surprise.
+            let follows = self
+                .act
+                .as_ref()
+                .is_some_and(|(area, a)| *area == index && t >= a.until && t < a.until + 0.25);
+            scene.play(&act, watched.filter(|_| follows));
             if scene.land() != land {
                 self.overviews.clear();
             }
             self.act = Some((index, act));
         }
-        scene.walk(t, self.settings.playing || self.patient);
+        scene.walk(t, self.settings.playing || self.patient, watched);
     }
 
     /// Sets the clock that everything moves by.
@@ -984,7 +1011,13 @@ impl Viewer {
             s.turn(self.seconds);
         }
         let stage = self.asked + started.elapsed();
-        let light = self.light();
+        let mut light = self.light();
+        if self.on_map() {
+            // A map is there to be read, by night and below the ground too.
+            light.sky_power = light
+                .sky_power
+                .max(if light.sun_power > 0.5 { 0.0 } else { 0.85 });
+        }
         let scene = self.scene.as_ref()?;
         let px = scene.px();
         if let Some(p) = self.follow.and_then(|f| scene.spot(f)) {
@@ -1073,6 +1106,11 @@ impl Viewer {
                 seconds: self.seconds,
                 light,
                 sprites: &self.sprites,
+                soon: if far.is_none() {
+                    self.scene.as_ref().map_or(&[], Scene::soon)
+                } else {
+                    &[]
+                },
                 lamps: &self.lamps,
                 shades: shaded.then_some(&self.shades),
                 dots: &self.dots,

@@ -223,6 +223,8 @@ pub struct Frame<'a> {
     pub seconds: f64,
     pub light: Light,
     pub sprites: &'a [Sprite],
+    /// Pictures of sprites that will be needed before long, and may be made when there is time.
+    pub soon: &'a [StripId],
     pub lamps: &'a [Lamp],
     /// What stands in the light of the first of the lamps. Without it they shine through everything.
     pub shades: Option<&'a Shades>,

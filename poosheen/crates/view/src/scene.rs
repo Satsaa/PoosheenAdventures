@@ -2,6 +2,7 @@
 //! from the map alone (lamps, particles, what is in view) is worked out here.
 
 use crate::away::{Asked, Away, turned};
+use crate::coming::{self, Eyes, Way};
 use crate::drift::{Around, Ground, Source};
 use crate::frame::{CHUNK, Dot, DotShape, Fetch, Lamp, Piece, Pose, Sprite, StripId, Supply};
 use crate::guide::{Guide, Part, Parts};
@@ -132,6 +133,7 @@ pub enum Who {
     Actor(u64),
 }
 
+#[derive(Clone)]
 struct Standing {
     who: Who,
     thing: u16,
@@ -161,10 +163,27 @@ struct Turning {
     steps: Vec<(Once, bool)>,
 }
 
+impl Standing {
+    /// Looks otherwise from now on, but as before until the new picture is made.
+    fn wear(&mut self, body: Body) {
+        if self.body.strip != body.strip {
+            self.idle = self.body.strip;
+        }
+        self.body = body;
+    }
+}
+
 /// Somebody on the stage, and how they look at the moment.
 struct Acting {
     actor: Actor,
     now: Standing,
+    /// A way nobody told of: to where the actor stands, or away from there.
+    way: Option<Way>,
+}
+
+/// The number of an actor that plays a thing on its way in or out.
+const fn plays(thing: u32) -> u64 {
+    4 << 32 | thing as u64
 }
 
 /// Pieces of a size needed to cover a length, at least one.
@@ -300,6 +319,11 @@ pub struct Scene {
     /// Tiles that are otherwise now, bridges that are gone, and the area with both.
     turn: (Arc<Vec<(Point, Tile)>>, Vec<u32>),
     turned: Option<Area>,
+    /// Pictures that those who walk will need, and where one looked when they were found out.
+    soon: Vec<StripId>,
+    soon_at: Option<Eyes>,
+    /// Tiles nobody walks over.
+    blocked: Option<BTreeSet<Point>>,
     /// Actors as they were seen before.
     known: HashMap<(u16, u64, Clip, Dir8), Option<Body>>,
 }
@@ -424,6 +448,9 @@ impl Scene {
             turn: Default::default(),
             turned: None,
             known: HashMap::new(),
+            soon: Vec::new(),
+            soon_at: None,
+            blocked: None,
             rig,
             turning: Vec::new(),
             beams: Vec::new(),
@@ -864,8 +891,10 @@ impl Scene {
 
     // The stage.
 
-    /// Takes what is seen from now on. Until the next, only [`Scene::walk`] is needed.
-    pub fn play(&mut self, act: &Act) {
+    /// Takes what is seen from now on. Until the next, only [`Scene::walk`] is needed. With the eyes of somebody who
+    /// has been looking on, nobody comes or goes before them all of a sudden.
+    pub fn play(&mut self, act: &Act, watched: Option<(Eyes, f64)>) {
+        let (old_hides, mut others) = (self.hides.clone(), Vec::new());
         if self.hides != act.hides {
             for (list, gone) in [(self.hides.clone(), false), (act.hides.clone(), true)] {
                 for i in list.iter() {
@@ -879,7 +908,10 @@ impl Scene {
         }
         self.staged = act.ground.clone();
         self.lay();
-        self.cast.clear();
+        if let Some((eyes, now)) = watched {
+            others = self.swap_hides(&old_hides, &act.hides, eyes, now);
+        }
+        let before = std::mem::take(&mut self.cast);
         for actor in &act.actors {
             let clip = if actor.asleep {
                 Clip::Sleep
@@ -913,8 +945,272 @@ impl Scene {
             };
             self.set_foot(&mut now, foot, actor.placed.level);
             let actor = actor.clone();
-            self.cast.push(Acting { actor, now });
+            let way = None;
+            self.cast.push(Acting { actor, now, way });
         }
+        if let Some((eyes, now)) = watched {
+            self.meet(before, eyes, now);
+            for a in others {
+                self.cast.retain(|b| b.actor.id != a.actor.id);
+                self.cast.push(a);
+            }
+        }
+        self.soon_at = None;
+    }
+
+    fn lives(&self, thing: u16) -> bool {
+        self.content.grown_of(thing).is_some()
+            || usize::from(thing) < self.content.things.len()
+                && self.content.things[Ref::new(thing)].actor.is_some()
+    }
+
+    /// A way between a tile and where one does not look, or a door or hole. If there is none, only the tile.
+    fn way_out(&mut self, tile: Point, eyes: Eyes) -> Vec<Point> {
+        let doors: Vec<Point> = self
+            .world
+            .links
+            .iter()
+            .flat_map(|l| [l.from, l.to])
+            .filter(|e| e.0 as usize == self.index)
+            .map(|e| e.1)
+            .collect();
+        self.way_to(tile, |p| !eyes.see(p) || doors.contains(&p))
+            .unwrap_or_else(|| vec![tile])
+    }
+
+    fn way_to(&mut self, from: Point, will_do: impl Fn(Point) -> bool) -> Option<Vec<Point>> {
+        if self.blocked.is_none() {
+            self.blocked = Some(self.solid());
+        }
+        let blocked = self.blocked.as_ref()?;
+        coming::way(self.area(), blocked, from, will_do)
+    }
+
+    /// Tiles taken by houses and by what stops feet.
+    fn solid(&self) -> BTreeSet<Point> {
+        let area = &self.world.areas[self.index];
+        let mut out = BTreeSet::new();
+        for t in &area.things {
+            let known = usize::from(t.thing) < self.content.things.len();
+            if !known || !self.content.things[Ref::new(t.thing)].solid {
+                continue;
+            }
+            let size = self.content.things[Ref::new(t.thing)].size;
+            for y in 0..i32::from(t.span.1).max(i32::from(size.1)) {
+                for x in 0..i32::from(t.span.0).max(i32::from(size.0)) {
+                    out.insert(Point::new(t.at.x + x, t.at.y + y));
+                }
+            }
+        }
+        for b in &area.buildings {
+            for (y, x) in (0..i32::from(b.h)).flat_map(|y| (0..i32::from(b.w)).map(move |x| (y, x)))
+            {
+                if b.cell(x, y) != 0 {
+                    out.insert(Point::new(b.at.x + x, b.at.y + y));
+                }
+            }
+        }
+        out
+    }
+
+    /// Lets those who are new come, those who are somewhere else go there, and those who are no more leave.
+    fn meet(&mut self, before: Vec<Acting>, eyes: Eyes, now: f64) {
+        let mut cast = std::mem::take(&mut self.cast);
+        for a in &mut cast {
+            if a.actor.walk.is_some() || !self.lives(a.now.thing) {
+                continue;
+            }
+            let at = a.actor.placed.at;
+            let tiles = match before.iter().find(|b| b.actor.id == a.actor.id) {
+                Some(b) if b.actor.walk.is_none() => {
+                    let was = b.actor.placed.at;
+                    if was == at {
+                        a.way = b.way.clone().filter(|w| !w.leaves);
+                        continue;
+                    }
+                    if !eyes.see(at) && !eyes.see(was) {
+                        continue;
+                    }
+                    self.way_to(was, |p| p == at)
+                }
+                // Whoever had a way was told where it ends.
+                Some(_) => continue,
+                None if !eyes.see(at) => continue,
+                None => {
+                    let mut way = self.way_out(at, eyes);
+                    way.reverse();
+                    Some(way)
+                }
+            };
+            a.way = tiles.map(|tiles| Way {
+                tiles,
+                since: now,
+                leaves: false,
+            });
+        }
+        for mut b in before {
+            let stays = cast.iter().any(|a| a.actor.id == b.actor.id);
+            if stays || b.now.gone || !self.lives(b.now.thing) {
+                continue;
+            }
+            if b.way.as_ref().is_none_or(|w| !w.leaves) {
+                // Those who act a thing are done with by `swap_hides`.
+                let px = self.studio.art.px();
+                let foot = Point::new(b.now.at.x.div_euclid(px), (b.now.at.y - 1).div_euclid(px));
+                if !eyes.see(foot) || b.actor.id >> 32 == 4 {
+                    continue;
+                }
+                b.actor.walk = None;
+                b.actor.placed.at = foot;
+                b.way = Some(Way {
+                    tiles: self.way_out(foot, eyes),
+                    since: now,
+                    leaves: true,
+                });
+            }
+            cast.push(b);
+        }
+        self.cast = cast;
+    }
+
+    /// The living among the things that go or come back are played by actors until they are out of sight, or there.
+    fn swap_hides(&mut self, old: &[u32], new: &[u32], eyes: Eyes, now: f64) -> Vec<Acting> {
+        let world = self.world.clone();
+        let mut out = Vec::new();
+        let mut change = |s: &mut Self, i: u32, leaves: bool| {
+            let Some(t) = world.areas[s.index].things.get(i as usize) else {
+                return;
+            };
+            if !eyes.see(t.at) || !s.lives(t.thing) {
+                return;
+            }
+            let range = s.all_of(i as usize);
+            let Some(k) = range.clone().next() else {
+                return;
+            };
+            let mut tiles = s.way_out(t.at, eyes);
+            if !leaves {
+                tiles.reverse();
+                // It is there once it has arrived.
+                for k in range {
+                    s.things[k].gone = true;
+                }
+            }
+            let own = s.things[k].clone();
+            out.push(Acting {
+                actor: Actor {
+                    id: plays(i),
+                    placed: t.clone(),
+                    asleep: false,
+                    walk: None,
+                },
+                now: Standing {
+                    who: Who::Actor(plays(i)),
+                    gone: false,
+                    ..own
+                },
+                way: Some(Way {
+                    tiles,
+                    since: now,
+                    leaves,
+                }),
+            });
+        };
+        for i in new.iter().filter(|i| old.binary_search(i).is_err()) {
+            change(self, *i, true);
+        }
+        for i in old.iter().filter(|i| new.binary_search(i).is_err()) {
+            change(self, *i, false);
+        }
+        out
+    }
+
+    /// Takes the steps of those who come and go. Whoever is not looked at is there, or gone, at once.
+    fn come_and_go(&mut self, cast: &mut Vec<Acting>, watched: Option<(Eyes, f64)>) {
+        let px = self.studio.art.px();
+        cast.retain_mut(|a| {
+            let Some(w) = a.way.clone() else { return true };
+            let at = a.actor.placed.at;
+            let step = watched.and_then(|(_, now)| w.at(now));
+            let over = match watched {
+                None => true,
+                Some((eyes, _)) if w.waits() => !eyes.see(at),
+                Some(_) => step.is_none(),
+            };
+            if over {
+                if w.leaves {
+                    return false;
+                }
+                a.way = None;
+                a.now.gone = false;
+                let id = a.actor.id;
+                if id >> 32 == 4 {
+                    for k in self.all_of(id as u32 as usize) {
+                        self.things[k].gone = false;
+                    }
+                    return false;
+                }
+            }
+            let facing = step.and_then(|(p, q, _)| {
+                let way = (q.x - p.x, q.y - p.y);
+                Dir8::ALL.into_iter().find(|d| d.delta() == way)
+            });
+            let (clip, facing) = match facing {
+                Some(f) if !over => (Clip::Walk, f),
+                _ => (Clip::Idle, a.actor.placed.facing),
+            };
+            // One who waits to come is not seen yet.
+            a.now.gone = !over && w.waits() && !w.leaves;
+            let Some(body) = self.actor(&a.actor.placed, clip, facing) else {
+                return true;
+            };
+            a.now.wear(body);
+            let (p, q, part) = step.unwrap_or((at, at, 0.0));
+            let along = |a: i32, b: i32| {
+                libm::round((f64::from(a) + f64::from(b - a) * part) * f64::from(px)) as i32
+            };
+            let foot = Point::new(along(p.x, q.x) + body.at.x, along(p.y, q.y) + body.at.y);
+            let level = self.area().cell(at, Tri::S).map_or(0, |c| c.level);
+            self.set_foot(&mut a.now, foot, level);
+            true
+        });
+    }
+
+    /// Finds out which pictures those who walk near by will need, before they do.
+    fn look_ahead(&mut self, eyes: Eyes) {
+        let far = eyes.wider(12);
+        let mut soon = BTreeSet::new();
+        let cast = std::mem::take(&mut self.cast);
+        for a in &cast {
+            let told = a
+                .actor
+                .walk
+                .iter()
+                .flat_map(|w| w.tiles.iter().map(|t| t.0));
+            let own = a.way.iter().flat_map(|w| w.tiles.iter().copied());
+            let tiles: Vec<Point> = told.chain(own).collect();
+            let mut ways = BTreeSet::new();
+            for t in tiles.windows(2).filter(|t| far.see(t[0])) {
+                let by = (t[1].x - t[0].x, t[1].y - t[0].y);
+                ways.extend(Dir8::ALL.into_iter().position(|d| d.delta() == by));
+            }
+            for i in &ways {
+                let body = self.actor(&a.actor.placed, Clip::Walk, Dir8::ALL[*i]);
+                soon.extend(body.map(|b| b.strip));
+            }
+            if tiles.last().is_some_and(|p| far.see(*p)) {
+                let body = self.actor(&a.actor.placed, Clip::Idle, a.actor.placed.facing);
+                soon.extend(body.map(|b| b.strip));
+            }
+        }
+        self.cast = cast;
+        self.soon = soon.into_iter().collect();
+        self.soon_at = Some(eyes);
+    }
+
+    /// Pictures that will be needed before long.
+    pub fn soon(&self) -> &[StripId] {
+        &self.soon
     }
 
     fn set_foot(&self, who: &mut Standing, foot: Point, level: i8) {
@@ -939,9 +1235,17 @@ impl Scene {
     }
 
     /// Everybody who is on their way takes their steps up to a time. While it stands still, so do they.
-    pub fn walk(&mut self, t: Time, runs: bool) {
+    pub fn walk(&mut self, t: Time, runs: bool, watched: Option<(Eyes, f64)>) {
         let px = self.studio.art.px();
+        if let Some((eyes, _)) = watched {
+            let moved =
+                |o: Eyes| (o.from.x - eyes.from.x).abs() + (o.from.y - eyes.from.y).abs() > 6;
+            if self.soon_at.is_none_or(moved) {
+                self.look_ahead(eyes);
+            }
+        }
         let mut cast = std::mem::take(&mut self.cast);
+        self.come_and_go(&mut cast, watched);
         for a in &mut cast {
             let Some(w) = &a.actor.walk else { continue };
             a.now.gone = w.passes && !(w.from..=w.to).contains(&t) || w.tiles.is_empty();
@@ -970,8 +1274,7 @@ impl Scene {
             let Some(body) = self.actor(&a.actor.placed, clip, facing) else {
                 continue;
             };
-            a.now.body = body;
-            a.now.idle = body.strip;
+            a.now.wear(body);
             let along = |a: i32, b: i32| {
                 let own = f64::from(a) + f64::from(b - a) * part;
                 libm::round(own * f64::from(px)) as i32
@@ -1114,5 +1417,88 @@ impl Around for Scene {
 
     fn open_sky(&self) -> bool {
         self.area().dim.is_none()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::looks::Looks;
+    use core_::AreaKind;
+
+    #[test]
+    fn nobody_comes_or_goes_before_ones_eyes() {
+        let content = Arc::new(Content::embedded().unwrap());
+        let floor = Cell {
+            form: Form::Floor,
+            ..Cell::default()
+        };
+        let mut area = Area::new("field", AreaKind::Surface, 60, 60);
+        area.tiles.fill(Tile::all(floor));
+        let world = Arc::new(World {
+            areas: vec![area],
+            ..World::default()
+        });
+        let art = Arc::new(Looks::new(content.clone(), 16));
+        let mut scene = Scene::new(world, 0, Studio::patient(art), content.clone());
+        let folk = content.things.iter().position(|t| t.2.actor.is_some());
+        let guest = Actor {
+            id: 7,
+            placed: Placed {
+                thing: folk.unwrap() as u16,
+                at: Point::new(30, 30),
+                level: 0,
+                facing: Dir8::S,
+                span: (1, 1),
+                seed: 5,
+                role: None,
+            },
+            asleep: false,
+            walk: None,
+        };
+        let with = Act {
+            actors: vec![guest],
+            ..Act::default()
+        };
+        let eyes = Eyes {
+            from: Point::new(20, 24),
+            to: Point::new(40, 36),
+        };
+        let tile = |s: &Scene| {
+            let p = s.spot(Who::Actor(7))?;
+            Some(Point::new(p.x.div_euclid(16), (p.y - 1).div_euclid(16)))
+        };
+        // Follows them for a while and says where they were first and last.
+        let follow = |scene: &mut Scene, from: f64| {
+            let mut seen: Vec<Option<Point>> = Vec::new();
+            for i in 0..600 {
+                scene.walk(0.0, true, Some((eyes, from + f64::from(i) / 60.0)));
+                let now = tile(scene);
+                if let Some(Some(old)) = seen.last() {
+                    let step = now.map_or(0, |p| (p.x - old.x).abs().max((p.y - old.y).abs()));
+                    assert!(step <= 1, "a leap from {old:?} to {now:?}");
+                    assert!(
+                        now.is_some() || !eyes.wider(-1).see(*old),
+                        "gone at {old:?}"
+                    );
+                }
+                seen.push(now);
+            }
+            (seen[0], seen[599])
+        };
+
+        scene.play(&Act::default(), None);
+        scene.play(&with, Some((eyes, 0.0)));
+        let (first, last) = follow(&mut scene, 0.0);
+        assert!(first.is_some_and(|p| !eyes.wider(-1).see(p)), "{first:?}");
+        assert_eq!(last, Some(Point::new(30, 30)));
+
+        scene.play(&Act::default(), Some((eyes, 100.0)));
+        let (first, last) = follow(&mut scene, 100.0);
+        assert_eq!((first, last), (Some(Point::new(30, 30)), None));
+
+        // Who has not been looking on finds them there.
+        scene.play(&with, None);
+        assert_eq!(tile(&scene), Some(Point::new(30, 30)));
     }
 }

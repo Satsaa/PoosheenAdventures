@@ -286,6 +286,7 @@ impl<'a> Set<'a> {
         off.renderer.render(
             &Frame {
                 supply: self.yard,
+                soon: &[],
                 corner: Point::new(0, 0),
                 zoom: 1,
                 seconds: 0.0,

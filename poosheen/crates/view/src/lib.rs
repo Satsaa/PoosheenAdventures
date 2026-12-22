@@ -9,6 +9,7 @@ mod atlas;
 mod away;
 mod bins;
 mod chart;
+mod coming;
 pub mod demo;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod desktop;
@@ -37,7 +38,7 @@ pub use guide::{Guide, Mark, Part, Parts, Sort};
 pub use looks::{Looks, span_thing};
 pub use maker::{Found, Maker, Say};
 pub use overview::Overview;
-pub use render::{MAX_LAMPS, Renderer, Stats, features, limits};
+pub use render::{MAX_LAMPS, PATIENCE, Renderer, Stats, features, limits};
 pub use scene::{Acts, Art, Body, Clip, Once, Scene, Studio, Who};
 pub use shade::Shades;
 pub use things::{Outfit, Things};

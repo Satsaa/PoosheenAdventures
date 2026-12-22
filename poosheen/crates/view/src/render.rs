@@ -122,6 +122,11 @@ struct Timer {
     read: wgpu::Buffer,
 }
 
+/// What a frame may spend on pictures, unless frames are slow anyway.
+pub const PATIENCE: Duration = Duration::from_millis(4);
+/// What a frame may spend on pictures nobody sees yet.
+const AHEAD: Duration = Duration::from_millis(1);
+
 pub struct Renderer {
     device: wgpu::Device,
     queue: wgpu::Queue,
@@ -481,7 +486,7 @@ impl Renderer {
             targets: None,
             groups: None,
             timer,
-            patience: Some(Duration::from_millis(4)),
+            patience: Some(PATIENCE),
             began: None,
             spend: None,
             pressed: false,
@@ -1123,6 +1128,14 @@ impl Renderer {
         let seen = self.ground(frame, size, started, &mut waiting);
         if !things_first {
             sprites = self.sprites(frame, size, started, &mut waiting);
+        }
+        let (mut later, begun) = (0, Instant::now());
+        for id in frame.soon {
+            // They only take what room and time are left.
+            if waiting > 0 || self.atlas.is_full() || begun.elapsed() > AHEAD {
+                break;
+            }
+            self.get(frame.supply, *id, started, &mut later);
         }
         self.full |= things_first && self.atlas.is_full();
         let lamps = self.lamps(frame, size);

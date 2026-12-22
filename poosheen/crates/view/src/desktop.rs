@@ -248,7 +248,7 @@ impl Host for Desktop {
 
     fn overlay(&mut self, v: &Viewer, window: (u32, u32)) -> Option<&Overlay> {
         let lines = self.lines(v);
-        let scale = (window.1 / 360).clamp(2, 6);
+        let scale = lettering(window.1);
         let labels = labels(v, scale);
         let size = (window.0 / scale, window.1 / scale);
         let fits = labels.is_empty() || size == (self.overlay.w, self.overlay.h);
@@ -453,6 +453,24 @@ fn labels(v: &Viewer, scale: u32) -> Vec<Label> {
     out
 }
 
+const fn lettering(height: u32) -> u32 {
+    let n = height / 360;
+    if n < 2 {
+        2
+    } else if n > 6 {
+        6
+    } else {
+        n
+    }
+}
+
+/// The names on the map alone.
+pub fn names(v: &Viewer, window: (u32, u32)) -> Overlay {
+    let scale = lettering(window.1);
+    let size = (window.0 / scale, window.1 / scale);
+    write(&[], &labels(v, scale), size, scale, 1)
+}
+
 /// A picture of so many pixels that text and marks are put on.
 struct Sheet {
     w: i32,
@@ -522,7 +540,9 @@ fn write(
             s.line((left + 1, l.at.1 - 2), name);
         }
     }
-    s.fill((edge, edge), block, DARK);
+    if !lines.is_empty() {
+        s.fill((edge, edge), block, DARK);
+    }
     for (row, line) in lines.iter().enumerate() {
         s.line((edge + 3, edge + 2 + row as i32 * 7), line);
     }
