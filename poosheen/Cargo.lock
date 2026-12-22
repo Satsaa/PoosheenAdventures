@@ -1495,6 +1495,7 @@ dependencies = [
  "pa_tale",
  "pa_town",
  "png",
+ "rayon",
 ]
 
 [[package]]

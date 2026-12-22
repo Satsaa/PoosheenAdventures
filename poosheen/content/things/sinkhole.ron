@@ -1,0 +1,5 @@
+(
+    name: "Sinkhole",
+    tags: ["way-down", "stone"],
+    models: [("sinkhole", 1)],
+)

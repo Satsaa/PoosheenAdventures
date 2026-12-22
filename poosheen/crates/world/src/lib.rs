@@ -320,7 +320,8 @@ fn begin(plan: &mut Plan) {
             let kind: f64 = kind.iter().filter(|(w, _)| has(w)).map(|k| k.1).product();
             let n = z.tiles.len() as f64 / 1500.0;
             let low = libm::exp(-0.7 * f64::from(z.level.max(0)));
-            kind * low * n / (1.0 + n * n * 0.3)
+            // Room for a village and a wood, and still a place one gets to know.
+            kind * low * n * n / (1.0 + n * n * n * 0.4)
         })
         .collect();
     let Some(z) = rng.weighted(weights) else { return };

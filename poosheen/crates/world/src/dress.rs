@@ -227,7 +227,7 @@ pub fn stays_whole(f: &Field, at: Point, w: i32, h: i32, shut: impl Fn(i32, i32)
 }
 
 /// Whether the free ground around these tiles would fall apart without them.
-fn parts(f: &Field, at: Point, w: i32, h: i32) -> bool {
+pub fn parts(f: &Field, at: Point, w: i32, h: i32) -> bool {
     let inside = |p: Point| (at.x..at.x + w).contains(&p.x) && (at.y..at.y + h).contains(&p.y);
     let z = f.zone_at(at);
     let mut ring = Vec::new();

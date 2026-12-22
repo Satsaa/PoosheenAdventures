@@ -1,0 +1,19 @@
+(
+    name: "Orchard nobody picks",
+    about: "It hung lower once, they say, and somebody came every autumn.",
+    often: 0.07,
+    at: [("ledge", 0), ("sky", 4), ("settled", 2), ("trees", 0.4), ("cold", 0), ("dry", 0), ("beach", 0), ("bog", 0)],
+    lay: [
+        "t..t..t",
+        ".......",
+        ".......",
+        "t..k..t",
+        ".......",
+        ".......",
+        "t..t..t",
+    ],
+    key: {
+        't': Any([("tree", 1)]),
+        'k': Any([("crate", 2), ("barrel", 1), ("beehive", 2)]),
+    },
+)

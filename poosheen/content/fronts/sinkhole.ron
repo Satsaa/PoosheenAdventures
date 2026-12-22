@@ -1,0 +1,7 @@
+(
+    about: "Where the roof of a cave fell in.",
+    of: ["cave"],
+    at: [("secret", 1.5), ("dry", 2), ("high", 2), ("forest", 0.5)],
+    weight: 0.5,
+    build: Hole("sinkhole", true),
+)

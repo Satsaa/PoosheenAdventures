@@ -10,7 +10,7 @@ struct Light {
     air: vec4<f32>,       // lamps, haze, soak, seconds
     // lamps on, shadows on, open sky, height of the highest pixel
     on: vec4<i32>,
-    hue: vec4<f32>,       // own
+    hue: vec4<f32>,       // own, pixels per tile of the gloom or 0
 };
 @group(0) @binding(0) var<uniform> l: Light;
 @group(0) @binding(1) var paint: texture_2d<f32>;
@@ -21,6 +21,7 @@ struct Light {
 @group(0) @binding(6) var heads: texture_2d<u32>;
 @group(0) @binding(7) var list: texture_2d<u32>;
 @group(0) @binding(8) var shades: texture_2d<u32>;
+@group(0) @binding(9) var gloom: texture_2d<f32>;
 
 @vertex
 fn vs(@builtin(vertex_index) v: u32) -> @builtin(position) vec4<f32> {
@@ -168,6 +169,20 @@ fn ragged(world: vec2<i32>, own: f32) -> f32 {
     return (billow(at / 9.0) - 0.5) * 0.7 + (billow(at / 3.0 + 40.0) - 0.5) * 0.5 + (own - 3.0) * 0.14;
 }
 
+// How much of the area's light gets to a spot of the ground, softly from tile to tile.
+fn reaches(at: vec2<f32>) -> f32 {
+    let q = at / l.hue.y - 0.5;
+    let b = vec2<i32>(floor(q));
+    let f = q - floor(q);
+    let most = vec2<i32>(textureDimensions(gloom)) - 1;
+    let o = vec2<i32>(0);
+    let nw = textureLoad(gloom, clamp(b, o, most), 0).x;
+    let ne = textureLoad(gloom, clamp(b + vec2<i32>(1, 0), o, most), 0).x;
+    let sw = textureLoad(gloom, clamp(b + vec2<i32>(0, 1), o, most), 0).x;
+    let se = textureLoad(gloom, clamp(b + 1, o, most), 0).x;
+    return mix(mix(nw, ne, f.x), mix(sw, se, f.x), f.y);
+}
+
 const STEPS = 5.0;
 fn stepped(v: f32, off: f32) -> f32 {
     return max(floor(v * STEPS + 0.5 + off * min(v * STEPS, 1.0)), 0.0) / STEPS;
@@ -279,8 +294,12 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
     }
     // All lamps together make one light, and only that goes in steps: no rings around each, none across another's.
     // Many on one spot make it no brighter than one close by, and keep their color.
+    var free = 1.0;
+    if filled && l.hue.y > 0.0 {
+        free = reaches(vec2<f32>(f32(world.x), f32(world.y + z)) + 0.5);
+    }
     var off = 0.0;
-    if fire + fog > 0.0 {
+    if fire + fog > 0.0 || free < 0.99 {
         off = ragged(world, select(3.0, a.z * 6.0, filled && (k & 64) != 0));
     }
     let lit = stepped(min(fire * 2.0, 1.0), off);
@@ -331,6 +350,10 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
             if rim {
                 color = mix(color, l.rim.xyz, l.rim.w * 0.3);
             }
+        }
+        if free < 0.99 {
+            // Rooms without light of their own show what a lamp shows, and little more than outlines beyond it.
+            color *= mix(clamp(stepped(free, off), 0.12, 1.0), 1.0, min(lit * 1.5, 1.0));
         }
         if glow > 0.0 {
             // What shines by itself keeps its color in the dark.

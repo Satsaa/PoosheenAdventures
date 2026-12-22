@@ -1,0 +1,33 @@
+// What is left of a great tree, hollow all the way down. A fern grows on its rim.
+(
+    front: 0.5,
+    skins: [
+        (ramp: "bark", grain: Some(Rock(0.2))),
+        (ramp: "soot"),
+        (ramp: "wood"),
+        (ramp: "moss"),
+        (ramp: "mushroom"),
+    ],
+    bones: [
+        (name: "fern", at: (-0.36, 0.1, 0.36)),
+    ],
+    parts: [
+        (skin: 0, shape: Drum(r: 0.45, half: 0.18, round: 0.05), at: (0, 0, 0.18)),
+        (skin: 0, shape: Cone(base: 0.16, tip: 0.1, height: 0.62), at: (0.2, -0.36, 0), join: Soft(0.08)),
+        (skin: 0, shape: Limb(to: (0.2, 0.12, -0.06), from_r: 0.13, to_r: 0.05), at: (0.32, 0.22, 0.08), join: Soft(0.05)),
+        (skin: 0, shape: Limb(to: (-0.16, 0.16, -0.06), from_r: 0.13, to_r: 0.05), at: (-0.28, 0.26, 0.08), join: Soft(0.05)),
+        (skin: 2, shape: Drum(r: 0.37, half: 0.03, round: 0.01), at: (0, 0, 0.355)),
+        (skin: 1, shape: Drum(r: 0.31, half: 0.34, round: 0.01), at: (0, 0, 0.36), join: Cut),
+        (skin: 4, shape: Egg((0.09, 0.08, 0.035)), at: (0.28, 0.42, 0.2)),
+        (skin: 4, shape: Egg((0.07, 0.06, 0.03)), at: (0.36, 0.36, 0.3)),
+        (bone: "fern", skin: 3, shape: Blade(half: 0.05, length: 0.26, thick: 0.03, bend: 0.05)),
+        (bone: "fern", skin: 3, shape: Blade(half: 0.05, length: 0.22, thick: 0.03, bend: 0.05), turn: (0, 38, 0)),
+        (bone: "fern", skin: 3, shape: Blade(half: 0.05, length: 0.22, thick: 0.03, bend: 0.05), turn: (0, -38, 0)),
+    ],
+    marks: [
+        (skin: 3, shape: Egg((0.16, 0.14, 0.1)), at: (-0.3, 0.2, 0.36)),
+        (skin: 3, shape: Egg((0.1, 0.1, 0.12)), at: (0.24, -0.3, 0.6)),
+    ],
+    clips: {"idle": (seconds: 2, frames: 8, tracks: [(bone: "fern", of: Turn, waves: [(amount: (0, 12, 0))])])},
+    views: 1,
+)
