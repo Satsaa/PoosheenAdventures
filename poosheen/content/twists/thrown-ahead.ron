@@ -8,7 +8,7 @@
         Gate(zone: "goal", name: "door", what: [Door]),
         Pocket(name: "a", by: [Low, Chasm, Water]),
         Gate(zone: "a", name: "ga", what: [Bar, Crumbler, Current]),
-        Put(name: "t", what: [Switch, Button], zone: "main", tells: Some("ga")),
+        Put(name: "t", what: [Switch], zone: "main", tells: Some("ga")),
         Put(name: "q", what: [Plate], zone: "a", tells: Some("door")),
         Put(name: "w", what: [Load], zone: "main"),
     ],

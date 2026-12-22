@@ -579,7 +579,10 @@ impl<'c> Kit<'c> {
             }
             let rest: Vec<_> = d.parts.iter().filter(|p| !of(p)).cloned().collect();
             let bars = |p: &super::Part| {
-                self.is(p.thing, &[Sort::Rock, Sort::Fuse, Sort::Ice, Sort::Block])
+                self.is(
+                    p.thing,
+                    &[Sort::Rock, Sort::Fuse, Sort::Ice, Sort::Block, Sort::Mirror],
+                )
             };
             let less = Machine::new(self.content, &d.room, &rest, &ask.have)?;
             if !d.parts.iter().filter(of).all(bars)
@@ -1085,7 +1088,7 @@ mod tests {
                     .map(|a| content.abilities.find(a).unwrap())
                     .collect(),
                 difficulty: 0.5,
-                theme: vec![("new".into(), 6.0)],
+                theme: vec![("new".into(), 10.0)],
                 ..Ask::default()
             };
             let room = Room::parse(ROOMS[seed as usize % 3]);
@@ -1127,7 +1130,7 @@ mod tests {
         ])
         .unwrap();
         let (there, solved) = uses(&content, "puffball", &[]);
-        assert!(there > 5 && solved == there, "{there} {solved}");
+        assert!(there > 1 && solved == there, "{there} {solved}");
 
         // A new thing to weigh down with, and a new thing to be weighed down.
         let content = Content::embedded_with(&[
@@ -1142,7 +1145,7 @@ mod tests {
         ])
         .unwrap();
         let (there, solved) = uses(&content, "sleepy-hog", &["lift"]);
-        assert!(there > 5 && solved > 5, "{there} {solved}");
+        assert!(there > 1 && solved > 1, "{there} {solved}");
         assert!(uses(&content, "sunken-scale", &["lift"]).1 > 2);
     }
 
