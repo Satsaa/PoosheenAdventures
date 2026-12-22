@@ -2,7 +2,7 @@
 //! that one could not walk around it.
 
 use crate::lots::suits;
-use crate::work::{BUILT, DOOR, PATH, SQUARE, STREET, THING, VEIL, WAY, Work};
+use crate::work::{ALIEN, BUILT, DOOR, PATH, SQUARE, STREET, THING, VEIL, WAY, Work};
 use content::settle::{Dressing, Spot};
 use content::{Ref, Stands, Tag, Thing};
 use core_::{Dir8, Form, Placed, Point, Rng};
@@ -37,7 +37,7 @@ impl Work<'_> {
             t.cells
                 .iter()
                 .all(|c| matches!(c.form, Form::Liquid { .. }))
-        }) && !self.has(x, y, THING | WAY)
+        }) && !self.has(x, y, THING | WAY | ALIEN)
     }
 
     /// Puts a thing down if all its tiles are to be had. `but` are uses of a tile that do not matter.

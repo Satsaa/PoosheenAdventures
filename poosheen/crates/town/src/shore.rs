@@ -1,7 +1,7 @@
 //! Docks: where a street comes near water that is deep and wide enough, something long is built out over it.
 
 use crate::ground::Strip;
-use crate::work::{THING, WAY, Work};
+use crate::work::{ALIEN, THING, WAY, Work};
 use content::{Stands, Thing};
 use core_::{Dir8, Form, Placed};
 
@@ -19,7 +19,7 @@ impl Work<'_> {
             t.cells
                 .iter()
                 .all(|c| matches!(c.form, Form::Liquid { .. }) && c.level == level)
-        }) && !self.has(x, y, THING | WAY)
+        }) && !self.has(x, y, THING | WAY | ALIEN)
     }
 
     pub fn build_docks(&mut self) {

@@ -368,6 +368,14 @@ pub fn widened(g: &Ground, line: &Line, wide: i32, laid: i32) -> Vec<i32> {
     if wide <= laid {
         return vec![wide; n];
     }
+    let mut out = vec![laid; n];
+    widen(g, line, wide, &mut out);
+    out
+}
+
+/// Makes a way wider wherever there is room for it on the ground, in runs that are worth it.
+pub fn widen(g: &Ground, line: &Line, wide: i32, out: &mut [i32]) {
+    let n = line.at.len();
     let fits: Vec<bool> = (0..n)
         .map(|i| {
             let p = line.at[i];
@@ -379,16 +387,14 @@ pub fn widened(g: &Ground, line: &Line, wide: i32, laid: i32) -> Vec<i32> {
                 || g.step(p, toward(p, line.at[i + 1]), wide, level)
         })
         .collect();
-    let mut out = vec![laid; n];
     let mut i = 0;
     while i < n {
         let to = (i..n).find(|k| !fits[*k]).unwrap_or(n);
         if to - i > 7 {
-            out[i..to].fill(wide);
+            out[i..to].iter_mut().for_each(|w| *w = wide.max(*w));
         }
         i = to.max(i) + 1;
     }
-    out
 }
 
 /// A leap as a way of another width makes it, from the same line.

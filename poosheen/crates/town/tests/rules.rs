@@ -468,7 +468,8 @@ fn check(seed: u64, land: &Land, towns: &Towns, goals: &[Goal], content: &Conten
     for (i, g) in goals.iter().enumerate() {
         let cut = towns.cut_off.contains(&(i as u32));
         if shut.contains(&(g.at.x, g.at.y)) {
-            s.say(format!("something stands on the goal at {:?}", g.at));
+            let what = s.solid.get(&(g.at.x, g.at.y)).cloned();
+            s.say(format!("{what:?} stands on the goal at {:?}", g.at));
         }
         let mask = towns.paint.iter().filter(|p| p.0 == g.at);
         let mask = mask.fold(0, |m, p| m | p.1);
@@ -535,7 +536,7 @@ fn every_kind_can_grow_anywhere() {
     let mut faults = Vec::new();
     for (n, (kind, name, _)) in content.settlements.iter().enumerate() {
         let mut houses = 0;
-        for seed in [n as u64, 100 + n as u64] {
+        for seed in (0..2.max(seeds() / 12)).map(|k| n as u64 + 100 * k) {
             let land = country(seed, &content);
             let settings = Settings::default();
             let mut sites = town::sites(seed, &land, &content, &settings);

@@ -29,7 +29,11 @@ pub const USED: u16 = 256;
 pub const ALIEN: u16 = 512;
 /// Between buildings and town walls.
 pub const WALLED: u16 = 1024;
-const TAKEN: u16 = WAY | BUILT | VEIL | PLOT | THING | DOOR | ALIEN;
+/// Under a road between places, also where it is no street here because it leaps out of the window.
+pub const ROAD: u16 = 2048;
+/// Before a goal of a road, such as a way down. Unlike before a house, nothing at all may stand there.
+pub const GOAL: u16 = 4096;
+const TAKEN: u16 = WAY | BUILT | VEIL | PLOT | THING | DOOR | ALIEN | GOAL;
 
 pub const FAR: u16 = u16::MAX;
 
@@ -219,7 +223,7 @@ impl Work<'_> {
                 if let Some(j) = self.tile(x + dx, y + dy)
                     && self.steps[j] == FAR
                     && self.g.level[j] == self.g.level[i]
-                    && self.open(x + dx, y + dy, DOOR)
+                    && self.open(x + dx, y + dy, DOOR | GOAL)
                 {
                     self.steps[j] = self.steps[i] + 1;
                     line.push_back(j as u32);

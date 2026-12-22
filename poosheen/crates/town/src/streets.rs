@@ -4,7 +4,7 @@
 use crate::pen::{self, toward};
 use crate::roads;
 use crate::route::Line;
-use crate::work::{SQUARE, STREET, Street, USED, WAY, Work};
+use crate::work::{ROAD, SQUARE, STREET, Street, USED, WAY, Work};
 use content::Ref;
 use content::settle::{Road, Shape};
 use core_::{Dir8, Point, Rng};
@@ -82,8 +82,8 @@ impl Work<'_> {
             // Never narrower than the road, whose edges would show beside it.
             let mut wide = road;
             if near {
-                let own = roads::widened(&self.g, &line, broad, laid);
-                wide.iter_mut().zip(own).for_each(|(w, o)| *w = o.max(*w));
+                // Only on own ground: neighbours do not know of it.
+                roads::widen(&self.g, &line, broad, &mut wide);
             }
             self.streets.push(Street {
                 line,
@@ -493,7 +493,11 @@ impl Work<'_> {
             }
         }
         self.streets.retain(|s| s.line.at.len() > 1);
-        self.marks.iter_mut().for_each(|m| *m &= !STREET);
+        for m in &mut self.marks {
+            if *m & ROAD == 0 {
+                *m &= !STREET;
+            }
+        }
         for k in 0..self.streets.len() {
             self.mark_street(k);
         }

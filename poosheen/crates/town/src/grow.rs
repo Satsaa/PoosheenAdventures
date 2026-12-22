@@ -7,13 +7,13 @@ use crate::roads::{self, Net, Stretch};
 use crate::route::Line;
 use crate::sites::factor;
 use crate::streets::Part;
-use crate::work::{ALIEN, BUILT, DOOR, PATH, PLOT, SQUARE, STREET, THING, Work};
+use crate::work::{ALIEN, BUILT, DOOR, GOAL, PATH, PLOT, ROAD, SQUARE, STREET, THING, Work};
 use crate::{Crossing, Goal, Site, Town, Towns, Way, dress, folk, par, put, streets};
 use content::settle::{Road, Spot};
 use content::{Content, Ref, Tag};
-use core_::{Form, Point, Rng};
+use core_::{Dir8, Form, Point, Rng};
 use land::Land;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 
 /// Longest bridge of a road, in tiles, when it is fitted to its width.
 const LONGEST: i32 = 9;
@@ -102,7 +102,16 @@ pub fn all(
         widths.push(wide);
     }
     let grown = par::map(sites.len(), |i| {
-        grow(rng, land, content, g, (net, &widths), goals, &sites, i)
+        grow(
+            rng,
+            land,
+            content,
+            g,
+            (net, &widths, &taken),
+            goals,
+            &sites,
+            i,
+        )
     });
     for (i, t) in grown.into_iter().enumerate() {
         out.paint.extend(t.paint);
@@ -113,22 +122,64 @@ pub fn all(
             }));
         out.towns.push(t.town);
     }
-    to_doors(goals, &mut out);
-    beside(&rng.fork("beside"), land, content, g, &mut taken, &mut out);
+    to_doors(g, goals, &mut out);
+    beside(
+        &rng.fork("beside"),
+        land,
+        content,
+        g,
+        goals,
+        &mut taken,
+        &mut out,
+    );
     out
 }
 
-/// Roads have slanted ends. Where one ends at a door it covers the tile before it whole.
-fn to_doors(goals: &[Goal], out: &mut Towns) {
-    let joined = (0u32..).zip(goals).filter(|g| !out.cut_off.contains(&g.0));
-    let mut laid: BTreeMap<Point, Option<u16>> = joined.map(|g| (g.1.at, None)).collect();
+/// Roads have slanted ends, and a narrow one may run beside the middle of where a wide one would. Where one
+/// ends at a door it covers the tile before it whole.
+fn to_doors(g: &Ground, goals: &[Goal], out: &mut Towns) {
+    const NEAR: i32 = 3;
+    let joined = (0u32..).zip(goals).filter(|k| !out.cut_off.contains(&k.0));
+    let ends: Vec<Point> = joined.map(|k| k.1.at).collect();
+    let mut laid: BTreeMap<Point, Option<u16>> = BTreeMap::new();
+    for p in &ends {
+        for y in -NEAR..=NEAR {
+            for x in -NEAR..=NEAR {
+                laid.insert(Point::new(p.x + x, p.y + y), None);
+            }
+        }
+    }
     for (p, _, m) in &out.paint {
         if let Some(l) = laid.get_mut(p) {
             *l = Some(*m);
         }
     }
-    let whole = laid.into_iter().filter_map(|(p, m)| Some((p, 15, m?)));
-    out.paint.extend(whole);
+    for p in ends {
+        // The shortest way from the door to where the road is.
+        let mut from: BTreeMap<Point, Point> = BTreeMap::from([(p, p)]);
+        let mut line = VecDeque::from([p]);
+        while let Some(q) = line.pop_front() {
+            if let Some(Some(m)) = laid.get(&q).copied() {
+                let mut q = q;
+                loop {
+                    out.paint.push((q, 15, m));
+                    if q == p {
+                        break;
+                    }
+                    q = from[&q];
+                }
+                break;
+            }
+            let level = |q: Point| g.index(q).map(|i| (g.free[i], g.level[i]));
+            for d in Dir8::CARDINAL {
+                let n = q.step(d);
+                if laid.contains_key(&n) && level(n) == level(p) && !from.contains_key(&n) {
+                    from.insert(n, q);
+                    line.push_back(n);
+                }
+            }
+        }
+    }
 }
 
 /// The parts of a road's line that lie in a window, with how wide the road is there.
@@ -169,7 +220,7 @@ fn grow(
     land: &Land,
     content: &Content,
     g: &Ground,
-    (net, widths): (&Net, &[Vec<i32>]),
+    (net, widths, taken): (&Net, &[Vec<i32>], &[bool]),
     goals: &[Goal],
     sites: &[Site],
     me: usize,
@@ -234,11 +285,13 @@ fn grow(
         {
             w.marks[i] |= ALIEN;
             w.g.free[i] = 0;
+        } else if g.index(p).is_some_and(|k| taken[k]) {
+            w.marks[i] |= STREET | ROAD;
         }
     }
     for goal in goals {
         let (x, y) = w.local(goal.at);
-        w.mark([x - 1, y - 1, x + 2, y + 3], DOOR);
+        w.mark([x - 1, y - 1, x + 2, y + 3], DOOR | GOAL);
     }
     w.water = water(&w.g);
     let through = net
@@ -428,6 +481,7 @@ fn beside(
     land: &Land,
     content: &Content,
     g: &Ground,
+    goals: &[Goal],
     taken: &mut [bool],
     out: &mut Towns,
 ) {
@@ -442,6 +496,10 @@ fn beside(
     };
     for (p, ..) in &out.paint {
         mark(taken, *p, 1, 1);
+    }
+    // Nothing before an entrance either, whether a road leads there or not.
+    for goal in goals {
+        mark(taken, Point::new(goal.at.x - 1, goal.at.y - 1), 3, 4);
     }
     for t in &out.towns {
         for h in &t.houses {
