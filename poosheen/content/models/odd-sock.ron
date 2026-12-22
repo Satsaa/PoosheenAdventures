@@ -1,0 +1,39 @@
+// The sock of a champion, with the medal still on it.
+(
+    front: 0.7,
+    size: 1.05,
+    skins: [
+        (ramp: "petal-white", grain: Some(Weave(0.04))),
+        (ramp: "petal-blue", grain: Some(Weave(0.04))),
+        (ramp: "petal-red"),
+        (ramp: "gold", shine: 0.9, polish: 0.5),
+    ],
+    bones: [
+        (name: "item", at: (0, 0, 0)),
+        (name: "sock", parent: Some("item"), at: (-0.05, 0, 0.62)),
+        (name: "medal", parent: Some("item"), at: (-0.05, 0.13, 0.42)),
+    ],
+    parts: [
+        (bone: "sock", skin: 0, shape: Limb(to: (0, 0, -0.28), from_r: 0.105, to_r: 0.1), at: (0, 0, -0.02)),
+        (bone: "sock", skin: 0, shape: Limb(to: (0.04, 0, -0.12), from_r: 0.1, to_r: 0.115), at: (0, 0, -0.3), join: Soft(0.01)),
+        (bone: "sock", skin: 0, shape: Limb(to: (0.2, 0, -0.03), from_r: 0.11, to_r: 0.09), at: (0.04, 0, -0.44), join: Soft(0.03)),
+        (bone: "sock", skin: 2, shape: Drum(r: 0.118, half: 0.045, round: 0.02), at: (0, 0, -0)),
+        (bone: "sock", skin: 1, shape: Drum(r: 0.113, half: 0.028, round: 0), at: (0, 0, -0.12)),
+        (bone: "sock", skin: 1, shape: Drum(r: 0.113, half: 0.028, round: 0), at: (0, 0, -0.23)),
+        (bone: "sock", skin: 1, shape: Egg((0.075, 0.1, 0.095)), at: (0.25, 0, -0.47)),
+        (bone: "sock", skin: 1, shape: Ball(0.075), at: (-0.03, 0, -0.46)),
+        (bone: "medal", skin: 2, shape: Limb(to: (0.05, 0, -0.13), from_r: 0.026, to_r: 0.026), at: (-0.05, 0, 0.12)),
+        (bone: "medal", skin: 2, shape: Limb(to: (-0.05, 0, -0.13), from_r: 0.026, to_r: 0.026), at: (0.05, 0, 0.12)),
+        (bone: "medal", skin: 3, shape: Drum(r: 0.085, half: 0.02, round: 0.01), at: (0, 0.02, -0.06), turn: (90, 0, 0)),
+        (bone: "medal", skin: 3, shape: Drum(r: 0.045, half: 0.03, round: 0), at: (0, 0.03, -0.06), turn: (90, 0, 0)),
+    ],
+    clips: {
+        "idle": (seconds: 2.4, frames: 12, tracks: [
+            (bone: "item", of: Move, waves: [(amount: (0, 0, 0.03))]),
+            (bone: "sock", of: Turn, waves: [(amount: (0, 5, 0))]),
+            (bone: "medal", of: Turn, waves: [(amount: (0, 14, 0), phase: 0.2)]),
+        ]),
+    },
+    grip: (at: (0, 0, 0.12), turn: (-8, -14, 0), floats: Some("item")),
+    views: 1,
+)

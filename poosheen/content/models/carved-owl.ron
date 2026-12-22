@@ -1,0 +1,38 @@
+// A carved owl. It was meant to be a bear, and it still has the ears.
+(
+    front: 0.7,
+    size: 1.1,
+    skins: [
+        (ramp: "wood", grain: Some(Wood(0.045))),
+        (ramp: "wood-dark", grain: Some(Wood(0.05))),
+        (ramp: "petal-white"),
+        (ramp: "soot"),
+        (ramp: "straw"),
+    ],
+    bones: [
+        (name: "item", at: (0, 0, 0)),
+        (name: "lid", parent: Some("item"), at: (0, 0.17, 0.44), swell: (0, 0, -1)),
+    ],
+    parts: [
+        (bone: "item", skin: 1, shape: Drum(r: 0.2, half: 0.04, round: 0.02), at: (0, 0, 0.04)),
+        (bone: "item", skin: 0, shape: Egg((0.2, 0.17, 0.2)), at: (0, 0, 0.24)),
+        (bone: "item", skin: 0, shape: Ball(0.19), at: (0, 0, 0.42), join: Soft(0.04)),
+        (bone: "item", skin: 0, shape: Ball(0.075), at: (0.15, 0, 0.58), mirror: true, join: Soft(0.01)),
+        (bone: "item", skin: 1, shape: Ball(0.04), at: (0.15, 0.05, 0.59), mirror: true),
+        (bone: "item", skin: 4, shape: Egg((0.12, 0.04, 0.12)), at: (0, 0.14, 0.22)),
+        (bone: "item", skin: 1, shape: Egg((0.06, 0.09, 0.13)), at: (0.19, 0.03, 0.24), turn: (0, -12, 0), mirror: true),
+        (bone: "item", skin: 2, shape: Drum(r: 0.072, half: 0.03, round: 0.01), at: (0.075, 0.17, 0.44), turn: (90, 0, 0), mirror: true),
+        (bone: "item", skin: 3, shape: Drum(r: 0.036, half: 0.03, round: 0), at: (0.066, 0.19, 0.44), turn: (90, 0, 0), mirror: true),
+        (bone: "item", skin: 4, shape: Cone(base: 0.04, tip: 0, height: 0.1), at: (0, 0.17, 0.4), turn: (-125, 0, 0)),
+        (bone: "lid", skin: 0, shape: Box((0.15, 0.05, 0.078), 0.02), at: (0, 0.02, 0)),
+    ],
+    clips: {
+        "idle": (seconds: 2.4, frames: 12, tracks: [
+            (bone: "item", of: Move, waves: [(amount: (0, 0, 0.03))]),
+            (bone: "lid", of: Swell, keys: [(0.6, (0, 0, 0)), (0.66, (0, 0, 1)), (0.78, (0, 0, 1)), (0.84, (0, 0, 0))]),
+            (bone: "item", of: Turn, waves: [(amount: (0, 4, 0))]),
+        ]),
+    },
+    grip: (at: (0, 0, 0.12), turn: (-8, -14, 0), floats: Some("item")),
+    views: 1,
+)

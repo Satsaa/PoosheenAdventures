@@ -1,0 +1,35 @@
+// A banana. Bent, as is right.
+(
+    front: 0.7,
+    size: 1.1,
+    skins: [
+        (ramp: "petal-yellow", shine: 0.5, polish: 0.4),
+        (ramp: "bark"),
+        (ramp: "light", glow: 1, bare: true),
+    ],
+    bones: [
+        (name: "item", at: (0, 0, 0)),
+        (name: "glint", parent: Some("item"), at: (-0.1, 0.12, 0.2), swell: (-1, -1, -1)),
+    ],
+    parts: [
+        (bone: "item", skin: 0, shape: Limb(to: (0.0400096, 0, -0.16047), from_r: 0.045, to_r: 0.075), at: (-0.299817, 0, 0.43047)),
+        (bone: "item", skin: 0, shape: Limb(to: (0.109808, 0, -0.109808), from_r: 0.075, to_r: 0.095), at: (-0.259808, 0, 0.27), join: Soft(0.01)),
+        (bone: "item", skin: 0, shape: Limb(to: (0.15, 0, -0.0401924), from_r: 0.095, to_r: 0.1), at: (-0.15, 0, 0.160192), join: Soft(0.01)),
+        (bone: "item", skin: 0, shape: Limb(to: (0.15, 0, 0.0401924), from_r: 0.1, to_r: 0.095), at: (-5.51091e-17, 0, 0.12), join: Soft(0.01)),
+        (bone: "item", skin: 0, shape: Limb(to: (0.109808, 0, 0.109808), from_r: 0.095, to_r: 0.075), at: (0.15, 0, 0.160192), join: Soft(0.01)),
+        (bone: "item", skin: 0, shape: Limb(to: (0.0372728, 0, 0.108248), from_r: 0.075, to_r: 0.045), at: (0.259808, 0, 0.27), join: Soft(0.01)),
+        (bone: "item", skin: 1, shape: Limb(to: (0, 0, 0.07), from_r: 0.035, to_r: 0.04), at: (0.29708, 0, 0.378248)),
+        (bone: "item", skin: 1, shape: Ball(0.04), at: (-0.299817, 0, 0.43047)),
+        (bone: "glint", skin: 2, shape: Limb(to: (0, 0, 0.18), from_r: 0.012, to_r: 0.012), at: (0, 0, -0.09)),
+        (bone: "glint", skin: 2, shape: Limb(to: (0.18, 0, 0), from_r: 0.012, to_r: 0.012), at: (-0.09, 0, 0)),
+    ],
+    clips: {
+        "idle": (seconds: 2.4, frames: 12, tracks: [
+            (bone: "item", of: Move, waves: [(amount: (0, 0, 0.03))]),
+            (bone: "item", of: Turn, waves: [(amount: (0, 9, 0))]),
+            (bone: "glint", of: Swell, keys: [(0.5, (0, 0, 0)), (0.6, (1, 1, 1)), (0.75, (0.8, 0.8, 0.8)), (0.85, (0, 0, 0))]),
+        ]),
+    },
+    grip: (at: (0, 0, 0.12), turn: (-8, -14, 0), floats: Some("item")),
+    views: 1,
+)

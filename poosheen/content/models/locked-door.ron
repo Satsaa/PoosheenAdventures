@@ -10,6 +10,8 @@
     ],
     bones: [
         (name: "door", at: (0, 0, 0)),
+        // The end of the chain, left hanging from the frame.
+        (name: "chain", at: (0.33, 0.07, 0.9), swell: (-1, -1, -1)),
         (name: "lock", parent: Some("door"), at: (0, 0.13, 0.56)),
         (name: "shackle", parent: Some("lock"), at: (0, 0, 0.02)),
     ],
@@ -21,6 +23,8 @@
         (bone: "door", skin: 1, shape: Box((0.38, 0.07, 0.035), 0.01), at: (0, 0, 0.8)),
         (bone: "door", skin: 1, shape: Box((0.38, 0.07, 0.035), 0.01), at: (0, 0, 0.17)),
         (bone: "door", skin: 1, shape: Limb(to: (0.36, 0, 0.13), from_r: 0.028, to_r: 0.028), at: (0, 0.09, 0.5), mirror: true),
+        (bone: "chain", skin: 1, shape: Limb(to: (0, 0, -0.26), from_r: 0.026, to_r: 0.026)),
+        (bone: "chain", skin: 1, shape: Ring(r: 0.045, tube: 0.022), at: (0, 0, -0.33), turn: (90, 0, 0)),
         (bone: "shackle", skin: 1, shape: Ring(r: 0.07, tube: 0.026), at: (0, 0, 0), turn: (90, 0, 0)),
         (bone: "lock", skin: 2, shape: Box((0.13, 0.05, 0.105), 0.03), at: (0, 0.01, -0.12)),
     ],
@@ -36,8 +40,14 @@
             (bone: "lock", of: Swell, keys: [(0.35, (0, 0, 0)), (0.5, (-1, -1, -1))]),
             (bone: "shackle", of: Swell, keys: [(0.35, (0, 0, 0)), (0.5, (-1, -1, -1))]),
             (bone: "door", of: Move, keys: [(0.4, (0, 0, 0)), (1, (0, 0, -1.05))]),
+            (bone: "chain", of: Swell, keys: [(0.35, (0, 0, 0)), (0.6, (1, 1, 1))]),
+        ]),
+        "opened": (seconds: 1.8, frames: 8, tracks: [
+            (bone: "door", of: Swell, keys: [(0, (-1, -1, -1))]),
+            (bone: "chain", of: Swell, keys: [(0, (1, 1, 1))]),
+            (bone: "chain", of: Turn, waves: [(amount: (0, 12, 0))]),
         ]),
     },
     views: 1,
-    states: {"set": (enters: Some("open"))},
+    states: {"set": (enters: Some("open"), stays: Some("opened"))},
 )

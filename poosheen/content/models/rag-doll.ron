@@ -1,0 +1,47 @@
+// A rag doll with one button eye. The other saw too much.
+(
+    front: 0.65,
+    size: 1.15,
+    skins: [
+        (ramp: "cloth", grain: Some(Weave(0.05))),
+        (ramp: "crimson", grain: Some(Weave(0.07))),
+        (ramp: "flame", grain: Some(Leaves(0.05))),
+        (ramp: "soot"),
+        (ramp: "petal-blue", shine: 0.6, polish: 0.4),
+        (ramp: "petal-white"),
+    ],
+    bones: [
+        (name: "item", at: (0, 0, 0)),
+        (name: "head", parent: Some("item"), at: (0, 0, 0.42)),
+        (name: "arm", parent: Some("item"), at: (0.12, 0.02, 0.34)),
+        (name: "arm-b", parent: Some("item"), at: (-0.12, 0.02, 0.34)),
+    ],
+    parts: [
+        (bone: "item", skin: 1, shape: Cone(base: 0.2, tip: 0.08, height: 0.24), at: (0, 0, 0.14)),
+        (bone: "item", skin: 0, shape: Limb(to: (0.04, 0.1, -0.05), from_r: 0.05, to_r: 0.05), at: (0.08, 0.04, 0.12), mirror: true),
+        (bone: "item", skin: 3, shape: Ball(0.055), at: (0.12, 0.16, 0.06), mirror: true),
+        (bone: "head", skin: 0, shape: Ball(0.17), at: (0, 0, 0.12)),
+        (bone: "head", skin: 2, shape: Egg((0.185, 0.16, 0.12)), at: (0, -0.04, 0.2)),
+        (bone: "head", skin: 2, shape: Limb(to: (0.05, 0.03, -0.16), from_r: 0.055, to_r: 0.045), at: (0.17, 0, 0.12), mirror: true),
+        (bone: "head", skin: 4, shape: Ball(0.04), at: (0.19, 0.02, 0.05), mirror: true),
+        (bone: "arm", skin: 0, shape: Limb(to: (0.12, 0.03, -0.08), from_r: 0.045, to_r: 0.045)),
+        (bone: "arm-b", skin: 0, shape: Limb(to: (-0.12, 0.03, -0.08), from_r: 0.045, to_r: 0.045)),
+        (bone: "item", skin: 5, shape: Box((0.05, 0.02, 0.04), 0), at: (0, 0.13, 0.24)),
+        (bone: "head", skin: 4, shape: Drum(r: 0.048, half: 0.02, round: 0), at: (-0.07, 0.16, 0.12), turn: (90, 0, 0)),
+    ],
+    marks: [
+        (bone: "head", skin: 3, shape: Box((0.055, 0.1, 0.012), 0), at: (0.07, 0.15, 0.12), turn: (0, 45, 0)),
+        (bone: "head", skin: 3, shape: Box((0.055, 0.1, 0.012), 0), at: (0.07, 0.15, 0.12), turn: (0, -45, 0)),
+        (bone: "head", skin: 3, shape: Box((0.045, 0.1, 0.011), 0), at: (0, 0.16, 0.045)),
+    ],
+    clips: {
+        "idle": (seconds: 2.4, frames: 12, tracks: [
+            (bone: "item", of: Move, waves: [(amount: (0, 0, 0.03))]),
+            (bone: "head", of: Turn, keys: [(0.3, (0, 0, 0)), (0.45, (0, 13, 0)), (0.75, (0, 13, 0)), (0.85, (0, 0, 0))]),
+            (bone: "arm", of: Turn, waves: [(amount: (0, 14, 0))]),
+            (bone: "arm-b", of: Turn, waves: [(amount: (0, -14, 0), phase: 0.2)]),
+        ]),
+    },
+    grip: (at: (0, 0, 0.12), turn: (-8, -14, 0), floats: Some("item")),
+    views: 1,
+)

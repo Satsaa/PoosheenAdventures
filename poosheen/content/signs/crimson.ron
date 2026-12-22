@@ -1,1 +1,7 @@
-(ramp: "petal-red")
+// A spike.
+(
+    ramp: "petal-red",
+    shape: [
+        (skin: 0, shape: Blade(half: 1.0, length: 2, thick: 0.2, bend: 0), at: (0, 0, -1)),
+    ],
+)
