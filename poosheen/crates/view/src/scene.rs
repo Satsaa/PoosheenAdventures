@@ -49,6 +49,10 @@ pub trait Art: Send + Sync {
     fn swap(&self, _id: u16) -> Vec<(u16, u16)> {
         Vec::new()
     }
+    /// Pixels a bridge raises whoever stands on a spot, given in pixels of the area.
+    fn lift(&self, _area: &Area, _at: Point) -> i32 {
+        0
+    }
     /// Ramp and tone of ground on the overview. Without an answer, the material's own ramp.
     fn dab(&self, _cell: &Cell) -> Option<(u16, u8)> {
         None
@@ -405,7 +409,7 @@ impl Scene {
         Some(self.things[i].at)
     }
 
-    /// Puts a thing somewhere else, for whoever moves the living.
+    /// Puts a thing on another spot of the map, for whoever moves the living.
     pub fn put(&mut self, index: usize, at: Point, level: i8) {
         let Ok(i) = self
             .things
@@ -413,6 +417,8 @@ impl Scene {
         else {
             return;
         };
+        let up = self.studio.art.lift(self.area(), at);
+        let at = Point::new(at.x, at.y - up);
         let side = self.studio.art.px() * CHUNK;
         let (across, last) = (self.across, self.grid.len() as i32 - 1);
         let chunk = |p: Point| {
@@ -428,7 +434,7 @@ impl Scene {
             self.memory.forget();
         }
         self.things[i].at = at;
-        self.things[i].z = i32::from(level) * self.studio.art.px();
+        self.things[i].z = i32::from(level) * self.studio.art.px() + up;
     }
 }
 

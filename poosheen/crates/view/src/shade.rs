@@ -3,7 +3,7 @@
 //! that stands still among things that stand still needs its row made once.
 
 use content::{Model, model::Shape};
-use core_::{Area, Cell, Dir8, Form, Point, Tri};
+use core_::{Area, Building, Cell, Dir8, Form, Point, Tri};
 use std::collections::HashMap;
 
 /// Directions around a lamp.
@@ -177,13 +177,26 @@ struct Land<'a> {
     area: &'a Area,
     px: f32,
     level: i32,
+    /// Those near the lamp and on its level.
+    buildings: Vec<&'a Building>,
 }
 
 impl Land<'_> {
-    fn cell(&self, x: f32, row: f32) -> Option<Cell> {
+    fn tile(&self, x: f32, row: f32) -> (Point, Tri) {
         let (x, y) = (x / self.px, row / self.px);
         let p = Point::new(x.floor() as i32, y.floor() as i32);
-        self.area.cell(p, Tri::at(x - x.floor(), y - y.floor()))
+        (p, Tri::at(x - x.floor(), y - y.floor()))
+    }
+
+    fn cell(&self, x: f32, row: f32) -> Option<Cell> {
+        let (p, t) = self.tile(x, row);
+        self.area.cell(p, t)
+    }
+
+    fn built(&self, x: f32, row: f32) -> bool {
+        let (p, t) = self.tile(x, row);
+        let on = |b: &&Building| b.cell(p.x - b.at.x, p.y - b.at.y) >> t as u8 & 1 != 0;
+        self.buildings.iter().any(on)
     }
 
     /// Whether all land within some pixels is as high as the lamp's and level. Mostly it is.
@@ -224,6 +237,9 @@ impl Land<'_> {
                 }
             }
             let row = y - self.level as f32 * self.px;
+            if self.built(x, if dy < 0.0 { row + FACE } else { row }) {
+                return Some(d);
+            }
             // Drawn a tile high, a face two tiles deep leans back by the other.
             let leans = f32::from(self.area.wall_depth(Dir8::S) - 1) * self.px;
             let faces = |c: Cell| {
@@ -248,13 +264,24 @@ impl Land<'_> {
 /// What the land takes of a lamp's light.
 fn land(area: &Area, px: i32, spot: Spot, far: f32, scale: f32) -> Row {
     let mut row = [CLEAR; WAYS];
+    let level = spot.z.div_euclid(px);
+    let tile = Point::new(spot.at.x.div_euclid(px), spot.at.y.div_euclid(px));
+    let tiles = (far / px as f32) as i32 + 2;
+    let near = |b: &&Building| {
+        i32::from(b.level) == level
+            && b.at.x <= tile.x + tiles
+            && b.at.y <= tile.y + tiles
+            && b.at.x + i32::from(b.w) >= tile.x - tiles
+            && b.at.y + i32::from(b.h) >= tile.y - tiles
+    };
     let land = Land {
         area,
         px: px as f32,
-        level: spot.z.div_euclid(px),
+        level,
+        buildings: area.buildings.iter().filter(near).collect(),
     };
     let (x, y) = (spot.at.x as f32 + 0.5, (spot.at.y + spot.z) as f32 - 0.5);
-    if !land.plain(x, y, far + 2.0 * px as f32) {
+    if !land.buildings.is_empty() || !land.plain(x, y, far + 2.0 * px as f32) {
         for (i, slot) in row.iter_mut().enumerate() {
             let (dx, dy) = along(i);
             if let Some(d) = land.reach(x, y, dx, dy, far) {

@@ -3,12 +3,19 @@
 use crate::frame::{Fetch, Piece, Strip, StripId};
 use crate::scene::{Art, Body};
 use crate::things::Things;
-use art::Palette;
-use content::{Content, Model, Ref, Role};
+use art::{Bitmap, Cover, Palette};
+use content::{Content, Model, Ref, Role, Stands};
 use core_::geom::Dir8;
-use core_::{Area, Placed, Point, Rng};
-use std::sync::{Arc, Mutex, PoisonError};
-use tiles::{CHUNK, Instance, Layer, Tileset, span_height};
+use core_::{Area, Building, Form, Placed, Point, Rng, Tri};
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use tiles::{CHUNK, Instance, Key, Layer, Tileset, span_height};
+
+/// A building whose picture may be wanted, with the tiles that can draw it.
+struct Lot {
+    building: Building,
+    set: OnceLock<Tileset>,
+}
 
 pub struct Looks {
     content: Arc<Content>,
@@ -19,6 +26,8 @@ pub struct Looks {
     set: Mutex<Tileset>,
     /// Bakes by name, and never learns one.
     baker: Tileset,
+    /// By the number of its plan. Names of buildings mean something only to tiles that have laid them.
+    lots: Mutex<HashMap<u32, Arc<Lot>>>,
     /// What can be worn: the bone it goes on, and its model.
     clothes: Vec<(String, Ref<Model>)>,
 }
@@ -49,6 +58,7 @@ impl Looks {
             things: Things::new(content.clone(), px),
             set: Mutex::new(set),
             baker: Tileset::new(&content, px as u16),
+            lots: Mutex::default(),
             clothes,
             content,
         }
@@ -75,33 +85,88 @@ impl Looks {
         }
     }
 
-    /// Pixels a bridge raises whoever stands on this tile.
-    fn lift(&self, area: &Area, at: Point) -> i32 {
+    /// Pixels a bridge raises whoever stands on a spot of the map, given in pixels.
+    fn deck(&self, area: &Area, at: Point) -> i32 {
+        let px = self.px as f32;
+        let (x, y) = (at.x as f32 / px, at.y as f32 / px);
+        // Decks lie over gaps. Most things stand on firm ground, and need no look at all the bridges.
+        let tile = Point::new(x.floor() as i32, y.floor() as i32);
+        let ground = area.cell(tile, Tri::at(x - x.floor(), y - y.floor()));
+        if ground.is_none_or(|c| matches!(c.form, Form::Floor)) {
+            return 0;
+        }
         for s in &area.things {
-            // Spans along a diagonal are left out: hardly any of them climbs.
-            if s.span == (1, 1) || s.facing.diagonal() {
-                continue;
-            }
             let Some(span) = self.span(s.thing) else {
                 continue;
             };
-            let level = tiles::Strip::of(s);
-            let long = if matches!(s.facing, Dir8::E | Dir8::W) {
-                at.x - s.at.x
-            } else {
-                at.y - s.at.y
-            };
-            let wide = if matches!(s.facing, Dir8::E | Dir8::W) {
-                at.y - s.at.y
-            } else {
-                at.x - s.at.x
-            };
-            if (0..level.long).contains(&long) && (0..level.wide).contains(&wide) {
-                let up = span_height(span, level.long as f32, long as f32 + 0.5);
-                return (up * self.px as f32) as i32;
+            let strip = tiles::Strip::of(s);
+            let (fx, fy) = strip.facing.delta();
+            let (x, y) = (x - strip.from.x as f32, y - strip.from.y as f32);
+            // In tiles, or in tile diagonals for one that runs diagonally, which is how those are measured.
+            let along = x * fx as f32 + y * fy as f32;
+            let across = y * fx as f32 - x * fy as f32;
+            let (long, wide) = (strip.long as f32, strip.wide as f32);
+            if (0.0..long).contains(&along) && (0.0..wide).contains(&across) {
+                let step = strip.step();
+                return (span_height(span, long * step, along * step) * px).round() as i32;
             }
         }
         0
+    }
+
+    /// A body on the deck under it, if there is one.
+    fn raised(&self, area: &Area, thing: &Placed, body: Body) -> Option<Body> {
+        let stands = self.content.things[Ref::new(thing.thing)].stands;
+        let foot = Point::new(
+            thing.at.x * self.px + body.at.x,
+            thing.at.y * self.px + body.at.y,
+        );
+        let up = if stands == Stands::Floor {
+            self.deck(area, foot)
+        } else {
+            0
+        };
+        Some(Body { up, ..body })
+    }
+
+    /// Rows of a building that show in a chunk. A picture may reach over several, and is then laid with each.
+    fn rows(&self, b: &Building, chunk: Point) -> impl Iterator<Item = u8> + use<> {
+        let shell = self.content.shells.iter().nth(usize::from(b.shell));
+        let high = shell.map_or(0.0, |(_, _, s)| {
+            let towers = s.towers.as_ref();
+            let towers = towers.map_or(0.0, |t| t.over + 1.6 * f32::from(t.wide));
+            let roof = f32::from(b.w.max(b.h)) / 2.0 * s.roof.pitch;
+            s.storey * f32::from(b.floors.max(1)) + 1.0 + towers + roof
+        });
+        let high = high.ceil() as i32;
+        let (from, to) = (
+            Point::new(chunk.x * CHUNK, chunk.y * CHUNK),
+            Point::new((chunk.x + 1) * CHUNK, (chunk.y + 1) * CHUNK),
+        );
+        let (at, w) = (b.at, i32::from(b.w));
+        let beside = at.x > to.x || at.x + w < from.x;
+        (0..b.h).filter(move |r| {
+            let y = at.y + i32::from(*r);
+            !beside && y - high < to.y && y + 2 > from.y
+        })
+    }
+
+    fn building(&self, plan: u32, key: &Key) -> Option<Bitmap> {
+        let lot = {
+            let lots = self.lots.lock().unwrap_or_else(PoisonError::into_inner);
+            lots.get(&plan)?.clone()
+        };
+        let set = lot.set.get_or_init(|| {
+            let mut set = Tileset::new(&self.content, self.px as u16);
+            set.lay(&alone(&lot.building), Point::new(0, 0));
+            set
+        });
+        let Key::Shell { row, .. } = *key else {
+            return None;
+        };
+        // It is the only plan these tiles know.
+        let whole = set.picture(&Key::Shell { plan: 0, row }).frames;
+        whole.into_iter().next().map(|b| trimmed(&b))
     }
 
     /// Something of what fits, for one in two of the folk, always the same for the same one.
@@ -122,6 +187,42 @@ impl Looks {
     }
 }
 
+/// An area with nothing but one building, at its corner.
+fn alone(b: &Building) -> Area {
+    let mut area = Area::new("", core_::AreaKind::Surface, 0, 0);
+    area.buildings.push(Building {
+        at: Point::new(0, 0),
+        level: 0,
+        ..b.clone()
+    });
+    area
+}
+
+/// Without the empty rows and columns around what is drawn. Each row of a building comes as large as all of it.
+fn trimmed(b: &Bitmap) -> Bitmap {
+    let w = usize::from(b.w).max(1);
+    let (mut x0, mut y0, mut x1, mut y1) = (w, usize::from(b.h), 0, 0);
+    for (i, t) in b.texels.iter().enumerate() {
+        if t.cover != Cover::None {
+            let (x, y) = (i % w, i / w);
+            (x0, x1) = (x0.min(x), x1.max(x + 1));
+            (y0, y1) = (y0.min(y), y1.max(y + 1));
+        }
+    }
+    if x1 == 0 {
+        return Bitmap::new(1, 1, Point::new(0, 0));
+    }
+    Bitmap {
+        w: (x1 - x0) as u16,
+        h: (y1 - y0) as u16,
+        pivot: Point::new(b.pivot.x - x0 as i32, b.pivot.y - y0 as i32),
+        texels: (y0..y1)
+            .flat_map(|y| &b.texels[y * w + x0..y * w + x1])
+            .copied()
+            .collect(),
+    }
+}
+
 impl Art for Looks {
     fn px(&self) -> i32 {
         self.px
@@ -139,6 +240,11 @@ impl Art for Looks {
             let set = self.set.lock().unwrap_or_else(PoisonError::into_inner);
             set.key(piece).copied()
         };
+        if let Some(k @ Key::Shell { plan, .. }) = key {
+            return self
+                .building(plan, &k)
+                .map_or(Fetch::Never, |b| Fetch::Ready(Strip::still(b)));
+        }
         key.map_or(Fetch::Never, |k| {
             let baked = self.baker.picture(&k);
             Fetch::Ready(Strip {
@@ -158,9 +264,38 @@ impl Art for Looks {
             let side = CHUNK * self.px;
             Point::new(i.x.div_euclid(side), i.y.div_euclid(side)) == chunk
         };
-        let of_span =
-            |set: &Tileset, i: &Instance| matches!(set.key(i.piece), Some(tiles::Key::Span(_)));
+        let of_span = |set: &Tileset, i: &Instance| matches!(set.key(i.piece), Some(Key::Span(_)));
         let mut all = set.lay(area, chunk);
+        all.retain(|i| !matches!(set.key(i.piece), Some(Key::Shell { .. })));
+        for b in &area.buildings {
+            let rows = self.rows(b, chunk);
+            let mut parts = Vec::new();
+            for row in rows {
+                if parts.is_empty() {
+                    parts = set.lay(&alone(b), Point::new(0, 0));
+                }
+                for i in &parts {
+                    if let Some(Key::Shell { plan, row: r }) = set.key(i.piece)
+                        && *r == row
+                    {
+                        let mut lots = self.lots.lock().unwrap_or_else(PoisonError::into_inner);
+                        lots.entry(*plan).or_insert_with(|| {
+                            Arc::new(Lot {
+                                building: b.clone(),
+                                set: OnceLock::new(),
+                            })
+                        });
+                        all.push(Instance {
+                            x: i.x + b.at.x * self.px,
+                            y: i.y + b.at.y * self.px,
+                            order: i.order + b.at.y * self.px,
+                            level: b.level,
+                            ..*i
+                        });
+                    }
+                }
+            }
+        }
         // A bridge is laid whole with the chunk it begins in. Its parts go to the chunks they lie in, or a long
         // one would vanish as soon as its beginning is out of view.
         all.retain(|i| !of_span(&set, i));
@@ -192,13 +327,15 @@ impl Art for Looks {
             .as_ref()
             .is_some_and(|a| matches!(a.role, Role::Hero | Role::Folk));
         if !folk {
-            return self.things.body(thing, beside);
+            return self.raised(area, thing, self.things.body(thing, beside)?);
         }
         let model = kind.models.first()?.0;
         let wears = self.clothes_of(model, thing.seed);
-        let mut body = self.things.body_in(thing, beside, wears)?;
-        body.up = self.lift(area, thing.at);
-        Some(body)
+        self.raised(area, thing, self.things.body_in(thing, beside, wears)?)
+    }
+
+    fn lift(&self, area: &Area, at: Point) -> i32 {
+        self.deck(area, at)
     }
 
     fn dab_thing(&self, thing: &Placed) -> Option<(u16, u8)> {
