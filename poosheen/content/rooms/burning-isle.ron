@@ -10,7 +10,7 @@
     lay: [(Canals, 3), (Pools, 1)],
     symmetric: 1,
     puts: [
-        (what: Things([("brazier", 1)]), at: Corners),
+        (what: Things([("fire-bowl", 1)]), at: Corners),
     ],
     lord: Some(Boss),
 )

@@ -2,7 +2,7 @@
 
 use crate::ground::paint;
 use crate::make::{NOBODY, Work};
-use content::{Put, Ref, Spot, Stands, Thing, What};
+use content::{Built, Put, Ref, Spot, Stands, Thing, What};
 use core_::{Cell, Dir8, Form, Point, Rng, Tile};
 use graph::grammar::NodeId;
 
@@ -15,7 +15,12 @@ pub fn furnish_all(w: &mut Work) {
             place(w, n, put, &mut rng);
         }
         if !w.rooms[&n].dark {
-            light(w, n, purpose.lit, &mut rng);
+            // Where everything on the floor is part of a puzzle, light hangs on the wall.
+            if w.riddles.iter().any(|r| r.node == n.0) {
+                sconces(w, n, &mut rng);
+            } else {
+                light(w, n, purpose.lit, &mut rng);
+            }
         } else {
             glow(w, n, &mut rng);
         }
@@ -300,6 +305,34 @@ fn light(w: &mut Work, n: NodeId, much: f32, rng: &mut Rng) {
             }
         }
     }
+}
+
+/// Lamps in the north wall, on both sides of its middle.
+fn sconces(w: &mut Work, n: NodeId, rng: &mut Rng) {
+    if w.place.build == Built::Cavern {
+        return;
+    }
+    let Some(lamp) = w.tagged("wall-lamp", rng) else { return };
+    let c = &w.rooms[&n];
+    let (x0, wide) = (c.at.x, c.size.0);
+    let far = wide / 4;
+    let mut at: Vec<Point> = Vec::new();
+    for x in [x0 + far, x0 + wide - 1 - far] {
+        // The topmost wall there that is free.
+        let free = |p: &&Point| p.x == x && fits(w, n, lamp, p.step(Dir8::N)) && faces(w, n, **p);
+        at.extend(c.tiles.iter().filter(free).min_by_key(|p| p.y).map(|p| p.step(Dir8::N)));
+    }
+    let seed = rng.next_u64();
+    for p in at {
+        stand(w, n, lamp, p, seed);
+    }
+}
+
+/// Whether a wall one sees from the front rises north of a tile.
+fn faces(w: &Work, n: NodeId, p: Point) -> bool {
+    let c = &w.rooms[&n];
+    let t = w.planes[c.plane].area.tile(p.step(Dir8::N)).and_then(Tile::whole);
+    matches!(t, Some(Cell { form: Form::Wall { face: Dir8::S, .. }, .. }))
 }
 
 /// What glows by itself where nobody lit a lamp.

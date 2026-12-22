@@ -11,7 +11,7 @@
     lit: 1.6,
     puts: [
         (what: Pillar, at: Corners),
-        (what: Things([("brazier", 1)]), at: North, many: 0.2),
+        (what: Things([("fire-bowl", 1)]), at: North, many: 0.2),
     ],
     lord: Some(Boss),
 )
