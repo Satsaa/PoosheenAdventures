@@ -1,0 +1,8 @@
+(
+    name: "Great gate",
+    about: "The higher the gate, the smaller whoever had it built.",
+    tags: ["archway", "stone", "great"],
+    models: [("great-gate", 1)],
+    stands: Wall,
+    light: Some((color: 0xffb060, reach: 5, height: 1.2)),
+)

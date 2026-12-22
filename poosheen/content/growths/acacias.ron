@@ -1,0 +1,8 @@
+(
+    about: "One, and then for a long time none.",
+    at: [("beach", 0.1)],
+    only: ["steppe"],
+    thick: 0.018,
+    near: [(Water, 2.5)],
+    of: [("acacia", 4), ("rock", 1), ("bush", 0.5)],
+)

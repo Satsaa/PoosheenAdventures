@@ -1,7 +1,7 @@
 (
     about: "A doorway somebody cut into the rock, long ago.",
     of: ["dungeon", "cave"],
-    at: [("natural", 0.15), ("castle", 0.05), ("temple", 0.3), ("secret", 0.6)],
+    at: [("natural", 0.15), ("castle", 0.05), ("temple", 0.3), ("secret", 0.6), ("key", 0.6), ("end", 0)],
     weight: 3,
     build: Wall("archway", 5),
     beside: [("torch", 3), ("statue", 1.5), ("broken-pillar", 1)],

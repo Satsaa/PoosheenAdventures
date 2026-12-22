@@ -18,8 +18,8 @@ use view::{Art, Looks, Maker, Viewer, ZOOMS, Zoom};
 struct Ready(World, Arc<Content>);
 
 impl Maker for Ready {
-    fn make(&self, _: u64, _: view::Say) -> Option<World> {
-        Some(self.0.clone())
+    fn make(&self, _: u64, _: view::Say) -> Option<view::Found> {
+        Some(self.0.clone().into())
     }
 
     fn art(&self, _: &Arc<World>, px: i32) -> Arc<dyn Art> {
@@ -227,7 +227,7 @@ fn main() {
         v.patient = true;
         v.resize(size.0, size.1);
         v.wanted();
-        v.made(maker.make(seed, &|_| true));
+        v.made(maker.make(seed, &|_, _| true));
         for (name, at) in shots {
             v.go(0, Some(at));
             v.set_seconds(3.0);

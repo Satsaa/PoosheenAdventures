@@ -1,0 +1,23 @@
+(
+    name: "Forecourt",
+    about: "Banners, fires, and nobody to say welcome.",
+    often: 0,
+    lay: [
+        "b...f...f...b",
+        ".............",
+        "....s...s....",
+        "h...........h",
+        "h..x.....x..h",
+        "h...........h",
+        "hhhb.....bhhh",
+        "     ...     ",
+    ],
+    key: {
+        'b': Any([("banner", 1)]),
+        'f': Any([("fire-bowl", 1)]),
+        's': Any([("statue", 1)]),
+        'h': Any([("low-wall", 1)]),
+        'x': Foe,
+    },
+    ground: Some("cobble"),
+)

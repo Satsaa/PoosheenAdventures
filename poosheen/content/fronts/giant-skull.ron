@@ -1,0 +1,8 @@
+(
+    about: "One goes in by the mouth.",
+    of: ["cave", "ruin"],
+    at: [("end", 0), ("dry", 4), ("bog", 1.5), ("settled", 0.05), ("start", 0), ("first", 0.4), ("cold", 0.6), ("forest", 0.2)],
+    weight: 0.7,
+    build: Body("giant-skull"),
+    beside: [("bones", 1)],
+)

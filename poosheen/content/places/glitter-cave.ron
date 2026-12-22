@@ -1,0 +1,13 @@
+(
+    name: "Glitter cave",
+    about: "One lamp is enough for all of it.",
+    tags: ["cave", "natural", "magic", "glitter"],
+    build: Cavern,
+    cells: ((5, 8), (5, 7)),
+    symmetric: 0,
+    grows: 0.8,
+    rest: 4,
+    rules: [("secret", 0.8), ("reward", 0.8)],
+    shortcuts: 0,
+    found: [("secret", 0.6), ("reward", 0.8), ("high", 3), ("rocky", 2), ("sky", 0)],
+)

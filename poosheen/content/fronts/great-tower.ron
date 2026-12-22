@@ -1,0 +1,10 @@
+(
+    about: "Higher than anything near it, and it knows.",
+    of: ["dungeon"],
+    only: ["end"],
+    at: [("temple", 0.2)],
+    weight: 3,
+    build: House(shells: [("keep", 1), ("castle", 1)], wide: (9, 11), deep: (6, 8), floors: (4, 5)),
+    beside: [("fire-bowl", 1), ("banner", 1)],
+    court: [("braziers", 1), ("processional", 1), ("castle-court", 1)],
+)

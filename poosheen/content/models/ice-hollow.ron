@@ -1,0 +1,27 @@
+// The end of a glacier, with a blue hole melted into it.
+(
+    front: 0.5,
+    skins: [
+        (ramp: "ice", shine: 0.9, polish: 0.5),
+        (ramp: "midnight"),
+        (ramp: "snow"),
+        (ramp: "ice_light", glow: 0.3),
+    ],
+    bones: [(name: "drop", at: (0.2, 1.0, 0.92)), (name: "drop-2", at: (-0.16, 1.0, 0.94))],
+    parts: [
+        (skin: 0, shape: Box((1.1, 0.66, 0.6), 0.16), at: (0, -0.1, 0.5), turn: (0, -4, 6)),
+        (skin: 0, shape: Box((0.6, 0.5, 0.6), 0.12), at: (-0.36, -0.2, 1.1), turn: (0, 12, 18)),
+        (skin: 0, shape: Box((0.34, 0.34, 0.5), 0.08), at: (0.66, -0.1, 1.0), turn: (0, -14, 30)),
+        (skin: 0, shape: Box((0.3, 0.3, 0.36), 0.08), at: (1.1, 0.3, 0.3), turn: (0, 12, 24)),
+        (skin: 0, shape: Box((0.28, 0.3, 0.3), 0.08), at: (-1.14, 0.3, 0.26), turn: (0, -12, 40)),
+        (skin: 0, shape: Box((0.6, 0.3, 0.52), 0.14), at: (0, 0.6, 0.5)),
+        (skin: 2, shape: Egg((0.6, 0.5, 0.16)), at: (-0.4, -0.2, 1.7)),
+        (skin: 2, shape: Egg((0.8, 0.34, 0.15)), at: (0.1, 0.56, 1.08)),
+        (skin: 1, shape: Box((0.36, 0.1, 0.36), 0.02), at: (0, 0.88, 0.36)),
+        (skin: 1, shape: Egg((0.36, 0.1, 0.3)), at: (0, 0.88, 0.7)),
+        (bone: "drop", skin: 3, shape: Cone(base: 0.06, tip: 0.01, height: 0.3), turn: (180, 0, 0)),
+        (bone: "drop-2", skin: 3, shape: Cone(base: 0.05, tip: 0.01, height: 0.22), turn: (180, 0, 0)),
+    ],
+    clips: {"idle": (seconds: 2.4, frames: 8, tracks: [(bone: "drop", of: Swell, waves: [(amount: (0, 0, 0.3))]), (bone: "drop-2", of: Swell, waves: [(amount: (0, 0, 0.3), phase: 0.5)])])},
+    views: 1,
+)

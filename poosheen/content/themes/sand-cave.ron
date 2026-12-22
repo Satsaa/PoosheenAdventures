@@ -17,7 +17,7 @@
     divider: "rock",
     bridge: "plank-bridge",
     stairs: "stairs",
-    dim: (0.45, 0.58),
+    dim: (0.80, 0.92),
     likes: [("earth", 2)],
     foes: ["desert"],
     words: ["Sandy", "Warm", "Whistling"],

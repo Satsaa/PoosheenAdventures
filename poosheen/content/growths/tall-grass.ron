@@ -1,0 +1,9 @@
+(
+    about: "Grass as far as one can see, in waves.",
+    at: [("beach", 0.1)],
+    only: ["steppe"],
+    thick: 0.4,
+    stands: (0.45, 10),
+    near: [(Way, 0.4)],
+    of: [("tall-grass", 1)],
+)

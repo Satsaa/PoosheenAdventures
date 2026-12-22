@@ -1,0 +1,10 @@
+(
+    name: "Hollow oak",
+    about: "Somebody hung a lamp by the door, so it must be a door.",
+    tags: ["way-down", "wood", "tree"],
+    models: [("hollow-oak", 1)],
+    size: (3, 2),
+    solid: true,
+    light: Some((color: 0xffd070, reach: 3, height: 1)),
+    habitat: Some((never: ["cold", "sand", "dry"])),
+)

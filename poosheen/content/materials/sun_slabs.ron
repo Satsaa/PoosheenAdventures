@@ -1,0 +1,8 @@
+(
+    name: "Sun slabs", ramp: "sunstone", tags: ["aloft", "hard", "laid", "path"], covers: 15, verge: (build: Kerb, wide: 0.14),
+    ground: (layers: [
+        (pattern: Slabs(w: 1, h: 1, gap: 0.04, stagger: 0.5), relief: 0.03),
+        (pattern: Cracks(size: 1), cover: 0.2),
+    ]),
+    wall: (layers: [(pattern: Slabs(w: 0.67, h: 0.33, gap: 0.03, stagger: 0.5), ramp: "sunstone", relief: 0.08)]),
+)

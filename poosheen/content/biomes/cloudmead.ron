@@ -1,0 +1,15 @@
+// Only in the sky: no land below has any of it.
+(
+    name: "Cloudmead",
+    tags: ["aloft", "clouds"],
+    ground: [("cloud_moss", 4), ("cloud_down", 2)],
+    cliff: "sunstone",
+    shapes: (hilliness: 0.8, water: 1.5),
+    weight: 0,
+    words: ["Drowsy", "Feather", "Drifting", "Lamb's", "High", "Hushed", "Dawn", "Pillow", "Lark's", "Milk", "Soft", "Weightless"],
+    parts: [
+        (names: ["Mead", "Lawns", "Fleece"]),
+        (names: ["Bank", "Billows", "Drift"]),
+        (names: ["Rise", "Down"]),
+    ],
+)

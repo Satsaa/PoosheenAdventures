@@ -3,6 +3,8 @@
     about: "Some trunks thrown over, not much more.",
     over: Water(1, 5),
     at: [("trees", 3), ("dry", 0.2), ("settled", 0.6)],
-    weight: 1.2,
+    weight: 2,
+    // High water takes it.
+    tags: ["low"],
     lay: [Span("log-bridge", (1, 2))],
 )

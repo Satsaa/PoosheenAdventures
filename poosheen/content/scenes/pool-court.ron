@@ -1,0 +1,21 @@
+(
+    name: "Court of still water",
+    about: "One is meant to see oneself before going in.",
+    often: 0,
+    lay: [
+        "s.......s",
+        ".........",
+        ".ww...ww.",
+        ".ww...ww.",
+        ".ww...ww.",
+        ".........",
+        "p.......p",
+        ".........",
+    ],
+    key: {
+        's': Any([("statue", 1)]),
+        'w': Pool,
+        'p': Any([("pillar", 2), ("fire-bowl", 1)]),
+    },
+    ground: Some("plaza"),
+)

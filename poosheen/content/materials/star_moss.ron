@@ -1,0 +1,14 @@
+(
+    name: "Star moss", ramp: "star_moss", tags: ["aloft", "soft"], covers: 64, ragged: 0.22,
+    ground: (layers: [
+        (pattern: Flat),
+        (pattern: Mottle(size: 1.5), cover: 0.35, shade: -1),
+        (pattern: Tufts(size: 0.2, lean: 0.05), cover: 0.2, stirs: 1),
+        (pattern: Flowers(size: 0.16), ramp: "petal-white", cover: 0.02),
+        (pattern: Flowers(size: 0.19), ramp: "petal-yellow", cover: 0.012),
+    ]),
+    wall: (layers: [
+        (pattern: Crags(w: 0.6, h: 0.7), ramp: "star_moss", relief: 0.1),
+        (pattern: Cracks(size: 0.8), cover: 0.12),
+    ]),
+)

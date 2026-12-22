@@ -1,0 +1,20 @@
+(
+    name: "Cairns in the mist",
+    about: "Whoever passes adds a stone. Nobody can say who began.",
+    often: 0.12,
+    at: [("ledge", 0), ("hills", 2), ("far", 1.5)],
+    only: ["heath"],
+    landmark: true,
+    lay: [
+        "r..r..r",
+        ".......",
+        "h..c..h",
+        ".......",
+        "r..r..r",
+    ],
+    key: {
+        'r': Any([("rock", 3), ("stalagmite", 1)]),
+        'h': Any([("heather", 1)]),
+        'c': Prize([("chest", 1)]),
+    },
+)

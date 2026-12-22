@@ -1,0 +1,25 @@
+// A flower that opens to the night, with a small light in it.
+(
+    front: 0.6,
+    skins: [
+        (ramp: "teal"),
+        (ramp: "indigo-glow", glow: 0.3),
+        (ramp: "sun", glow: 1, bare: true),
+    ],
+    bones: [(name: "stem", at: (0, 0, 0)), (name: "heart", parent: Some("stem"), at: (0, 0.04, 0.44))],
+    parts: [
+        (bone: "stem", skin: 0, shape: Limb(to: (0, 0, 0.36), from_r: 0.035, to_r: 0.025)),
+        (bone: "stem", skin: 0, shape: Blade(half: 0.06, length: 0.3, thick: 0.03, bend: 0.05), turn: (0, 48, 0)),
+        (bone: "stem", skin: 0, shape: Blade(half: 0.06, length: 0.3, thick: 0.03, bend: 0.05), turn: (0, -48, 0)),
+        (bone: "stem", skin: 1, shape: Blade(half: 0.09, length: 0.3, thick: 0.04, bend: 0.03), at: (0, 0, 0.32), turn: (0, 58, 0)),
+        (bone: "stem", skin: 1, shape: Blade(half: 0.09, length: 0.3, thick: 0.04, bend: 0.03), at: (0, 0, 0.32), turn: (0, -58, 0)),
+        (bone: "stem", skin: 1, shape: Blade(half: 0.09, length: 0.32, thick: 0.04, bend: 0.03), at: (0, 0, 0.32), turn: (0, 22, 0)),
+        (bone: "stem", skin: 1, shape: Blade(half: 0.09, length: 0.32, thick: 0.04, bend: 0.03), at: (0, 0, 0.32), turn: (0, -22, 0)),
+        (bone: "heart", skin: 2, shape: Ball(0.075)),
+    ],
+    clips: {"idle": (seconds: 2.6, frames: 8, tracks: [
+        (bone: "stem", of: Turn, waves: [(amount: (0, 8, 0))]),
+        (bone: "heart", of: Swell, waves: [(amount: (0.3, 0.3, 0.3))]),
+    ])},
+    views: 1,
+)

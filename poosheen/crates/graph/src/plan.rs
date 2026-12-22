@@ -4,11 +4,11 @@
 //! after every step: a step that would let someone get stuck, that puts something needed behind a secret,
 //! or that bars a way nobody needs to take is undone. So a plan is sound at every moment.
 
-use core_::wire::Wire;
 use crate::grammar::{self, Declined, EdgeId, Graph, Item, Match, NodeId, Outcome, Rule};
 use crate::solve::{Got, Lock, Place, Problem, Solution, Solver, Step, Trouble, WayId};
 use content::{Ability, By, Content, Do, Find, Hour, Need, Ref, Sense, Thing, Uses};
 use core_::Rng;
+use core_::wire::Wire;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 

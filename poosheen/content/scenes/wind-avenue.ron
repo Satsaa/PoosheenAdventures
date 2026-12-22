@@ -1,7 +1,7 @@
 (
     name: "Avenue of the winds",
     about: "A road between two places that are both gone.",
-    often: 0.22,
+    often: 0.12,
     at: [("ledge", 0)],
     only: ["sky"],
     lay: [
@@ -18,5 +18,5 @@
         'p': Any([("pillar", 2), ("broken-pillar", 1)]),
         'b': Any([("broken-pillar", 2), ("banner", 1)]),
     },
-    ground: Some("calm_tiles"),
+    ground: Some("sun_slabs"),
 )

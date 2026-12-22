@@ -1,0 +1,8 @@
+(
+    about: "A gate cut into the rock, for giants or for those who wanted to be taken for such.",
+    of: ["dungeon"],
+    at: [("castle", 0.05), ("tower", 0), ("ruin", 0.4), ("key", 1.4), ("end", 6), ("secret", 0), ("reward", 0.2), ("way", 0), ("first", 0.1)],
+    weight: 2,
+    build: Wall("great-gate", 7),
+    court: [("processional", 2), ("braziers", 1), ("pool-court", 1)],
+)

@@ -1,0 +1,8 @@
+(
+    about: "At night it is hard to say where the wood ends and the sky begins.",
+    at: [("stars", 2), ("clouds", 0.1), ("sun", 0.1), ("hard", 0.2)],
+    only: ["aloft"],
+    thick: 0.09,
+    stands: (0.35, 8),
+    of: [("star-tree", 1)],
+)

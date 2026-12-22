@@ -1,0 +1,20 @@
+(
+    name: "The heart that glitters",
+    about: "All the light one brought comes back tenfold.",
+    tags: [],
+    of: ["glitter"],
+    why: [Secret, Quest, Progress],
+    weight: 4,
+    turns_on: Nothing,
+    steps: [
+        Split(way: "way", place: "mid", words: ["drip"]),
+        Mark("end", ["crystals"]),
+    ],
+    beats: [
+        (word: "drip", says: "one hears it before one sees it"),
+        (word: "crystals", says: "the largest of them stands here"),
+    ],
+    parts: [],
+    grounds: [],
+    foes: [],
+)

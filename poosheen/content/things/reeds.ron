@@ -2,4 +2,5 @@
     name: "Reeds",
     tags: ["plant", "waterside"],
     models: [("reeds", 1)],
+    habitat: Some((never: ["cold", "dry"])),
 )

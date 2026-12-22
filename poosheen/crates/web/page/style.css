@@ -30,6 +30,10 @@ header { position: fixed; top: env(safe-area-inset-top); left: env(safe-area-ins
 #back:not([hidden]) + #place { padding-left: 2px; }
 
 #making { position: fixed; top: 50%; left: 50%; translate: -50% -50%; display: flex; align-items: center; gap: 12px; padding: 6px 6px 6px 16px; background: var(--back); border-radius: 12px; white-space: nowrap; }
+#share { width: 90px; height: 4px; appearance: none; border: 0; border-radius: 2px; overflow: hidden; background: #ffffff20; }
+#share::-webkit-progress-bar { background: #ffffff20; }
+#share::-webkit-progress-value { background: var(--on); transition: width .3s; }
+#share::-moz-progress-bar { background: var(--on); }
 #making i { width: 10px; height: 10px; background: var(--on); animation: beat 1s steps(2) infinite; }
 @keyframes beat { 50% { opacity: .25; } }
 
@@ -47,13 +51,34 @@ header { position: fixed; top: env(safe-area-inset-top); left: env(safe-area-ins
 .text { font-weight: 600; font-variant-numeric: tabular-nums; }
 #density { margin-left: auto; }
 #date { flex: 1; text-align: center; }
-#events { flex-wrap: wrap; }
-#events button { height: 40px; padding: 0 10px; }
+.strip { overflow-x: auto; scrollbar-width: none; mask-image: linear-gradient(90deg, #000 88%, transparent); padding-right: 40px; }
+.strip::-webkit-scrollbar { display: none; }
+#events button { flex: none; height: 40px; padding: 0 10px; }
 #seed { flex: 1; min-width: 0; height: 40px; padding: 0 10px; background: #ffffff10; }
 #seed:invalid { color: #ff8070; }
-#areas { list-style: none; margin: 0; padding: 4px 0; border-top: 1px solid var(--line); }
-#areas button { width: 100%; min-height: 40px; padding: 9px 10px; text-align: left; }
-#areas [aria-current] { color: var(--on); }
+#sorts { justify-content: space-between; }
+#sorts [aria-selected="false"] { opacity: .5; }
+#sorts [aria-selected="true"] { background: #ffffff14; }
+.town { color: #ffc860; }
+.dungeon { color: #ff7064; }
+.cave { color: #8cbeff; }
+.boss { color: #ff64b8; }
+.landmark { color: #aadc96; }
+#list { list-style: none; margin: 0; padding: 4px 0; border-top: 1px solid var(--line); }
+#list button { width: 100%; min-height: 40px; padding: 9px 10px; text-align: left; }
+#list [aria-current] { color: var(--on); }
+#list small { display: block; color: var(--quiet); font-size: 12px; }
+
+#signs { position: fixed; inset: 0; overflow: hidden; pointer-events: none; }
+#signs button { position: absolute; left: -12px; top: -12px; width: 24px; height: 24px; padding: 3px; background: var(--back); border-radius: 7px; pointer-events: auto; touch-action: none; }
+#signs button::before { content: ""; position: absolute; inset: -5px; }
+#signs svg { display: block; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+#signs span { display: none; position: absolute; top: 3px; padding: 0 4px; font-size: 12px; line-height: 18px; white-space: nowrap; color: var(--text); text-shadow: 0 0 3px #000, 0 0 3px #000, 0 0 6px #000; }
+#signs [data-side="east"] span { display: block; left: 100%; }
+#signs [data-side="west"] span { display: block; right: 100%; }
+#signs .here { left: -7px; top: -7px; width: 14px; height: 14px; padding: 0; background: #fff; border: 3px solid #100e1e; border-radius: 50%; }
+#lands { position: fixed; top: calc(56px + env(safe-area-inset-top)); left: 8px; right: 8px; width: fit-content; max-width: calc(100vw - 16px); display: flex; overflow-x: auto; background: var(--back); border-radius: 10px; }
+#lands button { flex: none; height: 40px; padding: 0 12px; }
 #numbers { margin: 0; padding: 6px 10px; color: var(--quiet); font-size: 12px; font-variant-numeric: tabular-nums; }
 #failed { position: fixed; inset: 0; margin: 0; padding: 20vh 10vw; background: #000; white-space: pre-wrap; }
 

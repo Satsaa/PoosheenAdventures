@@ -5,7 +5,7 @@
     cliff: "sand",
     likes: (shore: 1.0, warm: 0.55, high: -0.7, rough: -0.4),
     shapes: (hilliness: 0.2, depth: 0.35, water: 0.6),
-    weight: 0.09,
+    weight: 0.01,
     words: [
         "Coral", "Palm", "Lazy", "Sunset", "Turtle", "Coconut",
         "Parrot", "Azure", "Hammock", "Starfish", "Warm", "Castaway",

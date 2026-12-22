@@ -1,0 +1,22 @@
+(
+    name: "The last shift",
+    about: "The carts still stand where they were let go.",
+    tags: [],
+    of: ["mine"],
+    why: [Secret, Quest, Progress],
+    weight: 4,
+    turns_on: Nothing,
+    steps: [
+        Split(way: "way", place: "face", words: ["dig"]),
+        Split(way: "way", place: "stop", words: ["stock"]),
+        Mark("end", ["dig", "lair"]),
+    ],
+    beats: [
+        (word: "dig", says: "where they dug"),
+        (word: "stock", says: "where they left their things"),
+        (word: "lair", says: "what they found"),
+    ],
+    parts: [],
+    grounds: [],
+    foes: [],
+)

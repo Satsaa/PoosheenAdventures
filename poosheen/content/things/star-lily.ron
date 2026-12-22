@@ -1,0 +1,8 @@
+(
+    name: "Star lily",
+    about: "Shut one eye and it is a star. Shut the other and it is a flower.",
+    tags: ["plant", "sky"],
+    models: [("star-lily", 1)],
+    light: Some((color: 0xffe08a, reach: 1.6, height: 0.5, power: 0.6)),
+    habitat: Some((on: ["aloft"])),
+)

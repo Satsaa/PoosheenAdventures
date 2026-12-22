@@ -1,0 +1,20 @@
+// A piece of a star, point down in the ground.
+(
+    front: 0.5,
+    skins: [(ramp: "sun", glow: 1, bare: true), (ramp: "light", glow: 1, bare: true)],
+    bones: [(name: "star", at: (0, 0, 0.34)), (name: "glint", parent: Some("star"), at: (0.1, 0.16, 0.1), swell: (-1, -1, -1))],
+    parts: [
+        (bone: "star", skin: 0, shape: Cone(base: 0.13, tip: 0, height: 0.32)),
+        (bone: "star", skin: 0, shape: Cone(base: 0.13, tip: 0, height: 0.3), turn: (0, 72, 0)),
+        (bone: "star", skin: 0, shape: Cone(base: 0.13, tip: 0, height: 0.3), turn: (0, -72, 0)),
+        (bone: "star", skin: 0, shape: Cone(base: 0.13, tip: 0, height: 0.3), turn: (0, 144, 0)),
+        (bone: "star", skin: 0, shape: Cone(base: 0.13, tip: 0, height: 0.3), turn: (0, -144, 0)),
+        (bone: "glint", skin: 1, shape: Ball(0.05)),
+    ],
+    clips: {"idle": (seconds: 1.6, frames: 8, tracks: [
+        (bone: "star", of: Turn, waves: [(amount: (0, 10, 0))]),
+        (bone: "star", of: Move, waves: [(amount: (0, 0, 0.03))]),
+        (bone: "glint", of: Swell, keys: [(0, (0, 0, 0)), (0.3, (1, 1, 1)), (0.6, (0, 0, 0))]),
+    ])},
+    views: 1,
+)

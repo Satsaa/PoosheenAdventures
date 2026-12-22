@@ -3,4 +3,5 @@
     tags: ["plant", "cuttable"],
     models: [("bush", 1)],
     solid: true,
+    habitat: Some((never: ["cold", "sand", "dry"])),
 )

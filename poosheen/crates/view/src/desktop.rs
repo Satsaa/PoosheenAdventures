@@ -2,10 +2,11 @@
 //! drawn as a small overlay.
 
 use crate::app::Host;
+use crate::chart::{Lettering, Side};
 use crate::frame::Overlay;
-use crate::maker::Maker;
+use crate::guide::Sort;
+use crate::maker::{Found, Maker};
 use crate::viewer::{Settings, Took, Viewer, Zoom};
-use core_::World;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
@@ -14,9 +15,9 @@ use winit::keyboard::KeyCode;
 use winit::window::{Window, WindowAttributes};
 
 struct Making {
-    word: Arc<Mutex<String>>,
+    word: Arc<Mutex<(String, f32)>>,
     stop: Arc<AtomicBool>,
-    done: Receiver<Option<World>>,
+    done: Receiver<Option<Found>>,
 }
 
 pub struct Desktop {
@@ -25,8 +26,10 @@ pub struct Desktop {
     file: Option<PathBuf>,
     saved: Settings,
     help: bool,
+    /// The first of the places that are listed, while they are.
+    places: Option<usize>,
     typing: Option<String>,
-    shown: Vec<String>,
+    shown: (Vec<String>, Vec<Label>),
     overlay: Overlay,
     took: Took,
     /// Smoothed, in milliseconds.
@@ -60,8 +63,9 @@ impl Desktop {
                 file,
                 saved: saved.clone(),
                 help: false,
+                places: None,
                 typing: None,
-                shown: Vec::new(),
+                shown: Default::default(),
                 overlay: Overlay::default(),
                 took: Took::default(),
                 cpu: 0.0,
@@ -92,8 +96,8 @@ impl Desktop {
         };
         let (word, stop, maker) = (making.word.clone(), making.stop.clone(), self.maker.clone());
         let work = move || {
-            let say = |w: &str| {
-                w.clone_into(&mut word.lock().unwrap_or_else(PoisonError::into_inner));
+            let say = |w: &str, share: f32| {
+                *word.lock().unwrap_or_else(PoisonError::into_inner) = (w.into(), share);
                 !stop.load(Ordering::Relaxed)
             };
             // Nobody listens any more when the window is closed meanwhile.
@@ -112,13 +116,34 @@ impl Desktop {
         if let Some(t) = &self.typing {
             out.push(format!("seed {t}_"));
         } else if let Some(word) = v.progress() {
-            out.push(format!("{word}   esc stops"));
+            out.push(format!("{word} {:.0}%   esc stops", v.share() * 100.0));
         }
         let (areas, now) = v.areas();
         let clock = format!("{:02}:{:02}", s.hour as u32, (s.hour.fract() * 60.0) as u32);
         let name = areas.get(now).copied().unwrap_or("");
-        out.push(format!("{name}  {clock}  ? keys"));
+        out.push(format!("{name}  {clock}  m map  o places  ? keys"));
         out.extend(v.date());
+        if let Some(from) = self.places {
+            out.push(String::new());
+            let marks = v.marks();
+            for (i, m) in marks.iter().skip(from).enumerate().take(9) {
+                let about = if m.about.is_empty() {
+                    String::new()
+                } else {
+                    format!(", {}", m.about)
+                };
+                out.push(format!("{}  {:<8} {}{about}", i + 1, m.sort.name(), m.name));
+            }
+            if marks.len() > 9 {
+                out.push(format!(
+                    "0  more, {} to {} of {}",
+                    from + 1,
+                    (from + 9).min(marks.len()),
+                    marks.len()
+                ));
+            }
+            return out;
+        }
         if !self.help {
             return out;
         }
@@ -131,9 +156,11 @@ impl Desktop {
             String::new(),
             "wasd   move, or drag".into(),
             format!("+ -    zoom, or wheel: {zoom}"),
-            "click  door, or follow".into(),
+            "click  door, switch, or follow".into(),
             format!("f      follow {}", on(v.following().is_some())),
             "b      back".into(),
+            "m      map; click to go there".into(),
+            "o      places".into(),
             format!("pgdn   next area {}/{}", now + 1, areas.len()),
             format!("[ ]    hour {clock}"),
             format!("n v    day {}", s.day),
@@ -141,7 +168,7 @@ impl Desktop {
             format!("l      lights {}", on(s.lamps)),
             format!("h      shadows {}", on(s.shadows)),
             format!("p      particles {}", on(s.particles)),
-            format!("m      density {}", s.density),
+            format!("x      density {}", s.density),
             format!("g      seed {}", s.seed),
             "r      another seed".into(),
         ]);
@@ -176,7 +203,9 @@ impl Host for Desktop {
             m.stop.store(true, Ordering::Relaxed);
         }
         if let Some(m) = &self.making {
-            v.said(&m.word.lock().unwrap_or_else(PoisonError::into_inner));
+            let word = m.word.lock().unwrap_or_else(PoisonError::into_inner);
+            v.said(&word.0, word.1);
+            drop(word);
             match m.done.try_recv() {
                 Ok(world) => {
                     v.made(world);
@@ -219,12 +248,25 @@ impl Host for Desktop {
 
     fn overlay(&mut self, v: &Viewer, window: (u32, u32)) -> Option<&Overlay> {
         let lines = self.lines(v);
-        let scale = (window.1 / 360).clamp(2, 6);
-        if lines != self.shown || scale != self.overlay.scale {
-            self.overlay = write(&lines, scale, self.overlay.version + 1);
-            self.shown = lines;
+        let scale = lettering(window.1);
+        let labels = labels(v, scale);
+        let size = (window.0 / scale, window.1 / scale);
+        let fits = labels.is_empty() || size == (self.overlay.w, self.overlay.h);
+        if (&lines, &labels) != (&self.shown.0, &self.shown.1)
+            || scale != self.overlay.scale
+            || !fits
+        {
+            let version = self.overlay.version + 1;
+            self.overlay = write(&lines, &labels, size, scale, version);
+            self.shown = (lines, labels);
         }
-        self.overlay.at = (scale * 2, scale * 2);
+        // With labels it covers the whole window.
+        let edge = if self.shown.1.is_empty() {
+            scale * 2
+        } else {
+            0
+        };
+        self.overlay.at = (edge, edge);
         Some(&self.overlay)
     }
 
@@ -250,7 +292,39 @@ impl Host for Desktop {
             }
             return true;
         }
+        if let Some(from) = self.places {
+            let digits = [
+                KeyCode::Digit0,
+                KeyCode::Digit1,
+                KeyCode::Digit2,
+                KeyCode::Digit3,
+                KeyCode::Digit4,
+                KeyCode::Digit5,
+                KeyCode::Digit6,
+                KeyCode::Digit7,
+                KeyCode::Digit8,
+                KeyCode::Digit9,
+            ];
+            match digits.iter().position(|d| *d == key) {
+                Some(0) => {
+                    let next = from + 9;
+                    self.places = Some(if next < v.marks().len() { next } else { 0 });
+                    return true;
+                }
+                Some(n) => {
+                    v.visit(from + n - 1);
+                    self.places = None;
+                    return true;
+                }
+                None if key == KeyCode::Escape => {
+                    self.places = None;
+                    return true;
+                }
+                None => {}
+            }
+        }
         match key {
+            KeyCode::KeyO => self.places = if self.places.is_some() { None } else { Some(0) },
             KeyCode::KeyG => self.typing = Some(String::new()),
             KeyCode::KeyR => v.rebuild(another(v.settings.seed)),
             KeyCode::Slash | KeyCode::F1 | KeyCode::Tab => self.help = !self.help,
@@ -331,27 +405,151 @@ fn glyph(c: char) -> [u8; 5] {
     }
 }
 
-fn write(lines: &[String], scale: u32, version: u64) -> Overlay {
-    let across = lines.iter().map(|l| l.chars().count()).max().unwrap_or(0) as u32;
-    let (w, h) = (across * 4 + 5, lines.len() as u32 * 7 + 3);
-    let mut rgba = [16u8, 14, 30, 200].repeat((w * h) as usize);
-    for (row, line) in lines.iter().enumerate() {
-        for (col, c) in line.chars().enumerate() {
+/// Something on the map with its name: where, in pixels of the overlay, its color, and the name where there is room.
+#[derive(Clone, PartialEq, Debug)]
+struct Label {
+    at: (i32, i32),
+    color: [u8; 3],
+    name: Option<(Side, String)>,
+}
+
+/// Side of a mark in pixels of the overlay.
+const MARK: i32 = 5;
+
+const fn color(sort: Sort) -> [u8; 3] {
+    match sort {
+        Sort::Town => [255, 200, 96],
+        Sort::Dungeon => [255, 112, 100],
+        Sort::Cave => [140, 190, 255],
+        Sort::Boss => [255, 80, 180],
+        Sort::Landmark => [170, 220, 150],
+    }
+}
+
+fn labels(v: &Viewer, scale: u32) -> Vec<Label> {
+    let s = f64::from(scale);
+    let how = Lettering {
+        letter: (4.0 * s, 8.0 * s),
+        mark: f64::from(MARK + 2) * s,
+    };
+    let to = |x: f64, y: f64| ((x / s) as i32, (y / s) as i32);
+    let signs = v.signs(how);
+    let mut out: Vec<Label> = signs
+        .iter()
+        .map(|g| {
+            let m = &v.marks()[g.mark];
+            Label {
+                at: to(g.x, g.y),
+                color: color(m.sort),
+                name: g.name.map(|side| (side, m.name.clone())),
+            }
+        })
+        .collect();
+    out.extend(v.was_here().map(|(x, y)| Label {
+        at: to(x, y),
+        color: [255; 3],
+        name: None,
+    }));
+    out
+}
+
+const fn lettering(height: u32) -> u32 {
+    let n = height / 360;
+    if n < 2 {
+        2
+    } else if n > 6 {
+        6
+    } else {
+        n
+    }
+}
+
+/// The names on the map alone.
+pub fn names(v: &Viewer, window: (u32, u32)) -> Overlay {
+    let scale = lettering(window.1);
+    let size = (window.0 / scale, window.1 / scale);
+    write(&[], &labels(v, scale), size, scale, 1)
+}
+
+/// A picture of so many pixels that text and marks are put on.
+struct Sheet {
+    w: i32,
+    h: i32,
+    rgba: Vec<u8>,
+}
+
+impl Sheet {
+    fn fill(&mut self, (x, y): (i32, i32), (w, h): (i32, i32), color: [u8; 4]) {
+        for y in y.max(0)..(y + h).min(self.h) {
+            for x in x.max(0)..(x + w).min(self.w) {
+                let i = (y * self.w + x) as usize * 4;
+                self.rgba[i..i + 4].copy_from_slice(&color);
+            }
+        }
+    }
+
+    /// A line of text.
+    fn line(&mut self, (x, y): (i32, i32), text: &str) {
+        for (col, c) in text.chars().enumerate() {
             for (dy, bits) in glyph(c).iter().enumerate() {
                 for dx in 0..3 {
                     if bits & (4 >> dx) != 0 {
-                        let (x, y) = (3 + col * 4 + dx, 2 + row * 7 + dy);
-                        let i = (y * w as usize + x) * 4;
-                        rgba[i..i + 4].copy_from_slice(&[232, 228, 216, 255]);
+                        let at = (x + col as i32 * 4 + dx, y + dy as i32);
+                        self.fill(at, (1, 1), [232, 228, 216, 255]);
                     }
                 }
             }
         }
     }
-    Overlay {
+}
+
+const DARK: [u8; 4] = [16, 14, 30, 200];
+
+/// Lines in the corner, and labels, which need a picture as large as the window.
+fn write(
+    lines: &[String],
+    labels: &[Label],
+    window: (u32, u32),
+    scale: u32,
+    version: u64,
+) -> Overlay {
+    let across = lines.iter().map(|l| l.chars().count()).max().unwrap_or(0) as i32;
+    let block = (across * 4 + 5, lines.len() as i32 * 7 + 3);
+    let (w, h, edge) = if labels.is_empty() {
+        (block.0, block.1, 0)
+    } else {
+        (window.0 as i32, window.1 as i32, 2)
+    };
+    let mut s = Sheet {
         w,
         h,
-        rgba,
+        rgba: vec![0; (w * h * 4) as usize],
+    };
+    for l in labels {
+        let (x, y) = (l.at.0 - MARK / 2, l.at.1 - MARK / 2);
+        s.fill((x - 1, y - 1), (MARK + 2, MARK + 2), [16, 14, 30, 255]);
+        let [r, g, b] = l.color;
+        s.fill((x, y), (MARK, MARK), [r, g, b, 255]);
+        if let Some((side, name)) = &l.name {
+            let long = name.chars().count() as i32 * 4 + 1;
+            let left = match side {
+                Side::East => x + MARK + 1,
+                Side::West => x - 1 - long,
+            };
+            s.fill((left, l.at.1 - 3), (long, 7), DARK);
+            s.line((left + 1, l.at.1 - 2), name);
+        }
+    }
+    if !lines.is_empty() {
+        s.fill((edge, edge), block, DARK);
+    }
+    for (row, line) in lines.iter().enumerate() {
+        s.line((edge + 3, edge + 2 + row as i32 * 7), line);
+    }
+    Overlay {
+        w: w as u32,
+        h: h as u32,
+        rgba: s.rgba,
         scale,
         at: (0, 0),
         version,

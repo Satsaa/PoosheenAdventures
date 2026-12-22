@@ -1,0 +1,21 @@
+(
+    name: "Meeting tree",
+    about: "Everything that matters out here was decided in this shade.",
+    often: 0.14,
+    at: [("ledge", 0), ("settled", 2)],
+    only: ["steppe"],
+    landmark: true,
+    lay: [
+        "g.....g",
+        "...a...",
+        ".b...b.",
+        ".......",
+        "g..k..g",
+    ],
+    key: {
+        'g': Any([("tall-grass", 1)]),
+        'a': Any([("acacia", 1)]),
+        'b': Any([("bench", 1)]),
+        'k': Any([("campfire", 1)]),
+    },
+)

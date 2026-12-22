@@ -145,6 +145,11 @@ impl Atlas {
         self.pages.len()
     }
 
+    /// Whether it cannot grow any more.
+    pub const fn is_full(&self) -> bool {
+        self.pages.len() >= self.max_pages
+    }
+
     /// Where a strip is, if it is here. Notes that it is in use, so it stays for this frame.
     pub fn find(&mut self, key: Key, now: u64) -> Option<Place> {
         let e = self.entries.get(&key)?;

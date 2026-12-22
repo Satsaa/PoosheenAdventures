@@ -1,0 +1,9 @@
+(
+    name: "Bottled breeze",
+    about: "Shake well. It does not help, but it likes it.",
+    tags: ["treasure", "curio"],
+    models: [("bottled-breeze", 1)],
+    // Found where these words hold, and nowhere else.
+    lives: [(at: "sky", weight: 4)],
+    item: (),
+)

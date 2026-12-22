@@ -1,0 +1,18 @@
+(
+    front: 0.7,
+    skins: [
+        (ramp: "petal-blue", shine: 0.6),
+        (ramp: "light", shine: 1, polish: 0.6, glow: 0.4),
+    ],
+    bones: [(name: "item", at: (0, 0, 0))],
+    parts: [
+        (bone: "item", skin: 0, shape: Egg((0.24, 0.12, 0.07)), at: (0, 0, 0.12)),
+        (bone: "item", skin: 0, shape: Egg((0.24, 0.05, 0.2)), at: (0, -0.09, 0.3), turn: (-15, 0, 0)),
+        (bone: "item", skin: 1, shape: Ball(0.115), at: (0, 0.03, 0.25)),
+    ],
+    clips: {"idle": (seconds: 1.8, frames: 8, tracks: [
+        (bone: "item", of: Move, waves: [(amount: (0, 0, 0.05))]),
+        (bone: "item", of: Turn, waves: [(amount: (0, 8, 0))]),
+    ])},
+    views: 1,
+)

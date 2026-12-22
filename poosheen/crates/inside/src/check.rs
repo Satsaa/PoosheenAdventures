@@ -68,15 +68,28 @@ struct Patches {
 impl Patches {
     fn at(&self, w: &Work, k: usize, p: Point) -> Option<Place> {
         let area = &w.planes[k].area;
-        if area.has(p) { self.of[k][area.index(p)] } else { None }
+        if area.has(p) {
+            self.of[k][area.index(p)]
+        } else {
+            None
+        }
     }
     /// The patch of a tile, or of one beside it when something stands on it.
     fn near(&self, w: &Work, k: usize, p: Point) -> Option<Place> {
-        let around = || Dir8::CARDINAL.into_iter().filter_map(|d| self.at(w, k, p.step(d)));
+        let around = || {
+            Dir8::CARDINAL
+                .into_iter()
+                .filter_map(|d| self.at(w, k, p.step(d)))
+        };
         // What a puzzle keeps is taken from where it leads.
         let goal = |d: &Dir8| w.riddles.iter().any(|r| goal(r) == (k, p.step(*d)));
         self.at(w, k, p)
-            .or_else(|| Dir8::CARDINAL.into_iter().find(goal).and_then(|d| self.at(w, k, p.step(d))))
+            .or_else(|| {
+                Dir8::CARDINAL
+                    .into_iter()
+                    .find(goal)
+                    .and_then(|d| self.at(w, k, p.step(d)))
+            })
             .or_else(|| around().max_by_key(|p| self.size[*p as usize]))
     }
 }
@@ -133,7 +146,12 @@ pub fn check(w: &Work, doors: &[Threshold]) -> (Verdict, BTreeSet<NodeId>) {
     };
     let goals: Vec<(usize, Point)> = w.riddles.iter().map(goal).collect();
     let mut barred = Vec::new();
-    let mut asked = |problem: &mut Problem, a: Option<Place>, b: Option<Place>, l: Lock, back: bool, what: String| {
+    let mut asked = |problem: &mut Problem,
+                     a: Option<Place>,
+                     b: Option<Place>,
+                     l: Lock,
+                     back: bool,
+                     what: String| {
         if let (Some(a), Some(b)) = (a, b)
             && a != b
         {
@@ -151,7 +169,10 @@ pub fn check(w: &Work, doors: &[Threshold]) -> (Verdict, BTreeSet<NodeId>) {
         // In doorways a thing divides two rooms, whatever way it looks. One lock may fill several tiles.
         for h in w.holes.iter().filter(|h| h.plane == k) {
             // The way out of a puzzle is judged with it.
-            if goals.iter().any(|(j, p)| *j == k && h.rows.iter().flatten().any(|q| q == p)) {
+            if goals
+                .iter()
+                .any(|(j, p)| *j == k && h.rows.iter().flatten().any(|q| q == p))
+            {
                 continue;
             }
             let (a, b) = (patches.at(w, k, h.front_a), patches.at(w, k, h.front_b));
@@ -195,29 +216,60 @@ pub fn check(w: &Work, doors: &[Threshold]) -> (Verdict, BTreeSet<NodeId>) {
                 continue;
             }
             let (x, y) = (i32::from(t.span.0), i32::from(t.span.1));
-            let ends = if y > x || thing.stands == content::Stands::Up || t.facing == Dir8::S && x == y {
-                [t.at.step(Dir8::N), Point::new(t.at.x, t.at.y + y)]
-            } else {
-                [t.at.step(Dir8::W), Point::new(t.at.x + x, t.at.y)]
-            };
-            let does = |f: &dyn Fn(&Effect) -> bool| thing.mechanism.iter().any(|m| m.does.iter().any(f));
+            let ends =
+                if y > x || thing.stands == content::Stands::Up || t.facing == Dir8::S && x == y {
+                    [t.at.step(Dir8::N), Point::new(t.at.x, t.at.y + y)]
+                } else {
+                    [t.at.step(Dir8::W), Point::new(t.at.x + x, t.at.y)]
+                };
+            let does =
+                |f: &dyn Fn(&Effect) -> bool| thing.mechanism.iter().any(|m| m.does.iter().any(f));
             let [a, b] = ends.map(|p| patches.at(w, k, p));
             if let Some(g) = &thing.gate {
                 let l = lock(&mut facts, &g.needs, t.role);
                 asked(&mut problem, a, b, l, true, thing.name.clone());
-                door_behind(w, &patches, &mut problem, k, t.at, &thing.name, &mut facts, &g.needs, t.role, &lock);
+                door_behind(
+                    w,
+                    &patches,
+                    &mut problem,
+                    k,
+                    t.at,
+                    &thing.name,
+                    &mut facts,
+                    &g.needs,
+                    t.role,
+                    &lock,
+                );
             } else if thing.span.is_some() {
                 asked(&mut problem, a, b, Lock::open(), true, String::new());
             } else if does(&|e| *e == Effect::Spans) || does(&|e| *e == Effect::Opens) {
                 let l = lock(&mut facts, &Need::Signal, t.role);
                 asked(&mut problem, a, b, l, true, thing.name.clone());
-                door_behind(w, &patches, &mut problem, k, t.at, &thing.name, &mut facts, &Need::Signal, t.role, &lock);
+                door_behind(
+                    w,
+                    &patches,
+                    &mut problem,
+                    k,
+                    t.at,
+                    &thing.name,
+                    &mut facts,
+                    &Need::Signal,
+                    t.role,
+                    &lock,
+                );
             } else if does(&|e| matches!(e, Effect::Level(n) if *n < 0)) {
                 // What was drained joins all patches around the pool.
                 let l = lock(&mut facts, &Need::Signal, t.role);
                 let shores = shores(w, &patches, k, t.at);
                 for pair in shores.windows(2) {
-                    asked(&mut problem, Some(pair[0]), Some(pair[1]), l.clone(), true, thing.name.clone());
+                    asked(
+                        &mut problem,
+                        Some(pair[0]),
+                        Some(pair[1]),
+                        l.clone(),
+                        true,
+                        thing.name.clone(),
+                    );
                 }
             }
         }
@@ -234,7 +286,11 @@ pub fn check(w: &Work, doors: &[Threshold]) -> (Verdict, BTreeSet<NodeId>) {
         let from = patches.near(w, k, own(room.entrance));
         let goal = own(room.goal);
         // A doorway counts as the room beyond, as nothing else stands in it.
-        let to = match w.holes.iter().find(|h| h.plane == k && h.rows.iter().flatten().any(|p| *p == goal)) {
+        let to = match w
+            .holes
+            .iter()
+            .find(|h| h.plane == k && h.rows.iter().flatten().any(|p| *p == goal))
+        {
             Some(h) => {
                 // Whoever gets to the door has stood before it.
                 if let (Some(a), Some(b)) = (from, patches.near(w, k, h.front_a))
@@ -296,7 +352,9 @@ pub fn check(w: &Work, doors: &[Threshold]) -> (Verdict, BTreeSet<NodeId>) {
                 let l = Lock::fact(facts.can(*a));
                 let mut known: Vec<(Place, Place)> = Vec::new();
                 for p in &c.tiles {
-                    let Some(from) = patches.at(w, k, *p) else { continue };
+                    let Some(from) = patches.at(w, k, *p) else {
+                        continue;
+                    };
                     let near = |q: &Point| (p.x - q.x).abs().max((p.y - q.y).abs()) <= 10;
                     if Some(from) == main && (!small.iter().any(near) || !shore(w, k, *p)) {
                         continue;
@@ -408,7 +466,8 @@ pub fn check(w: &Work, doors: &[Threshold]) -> (Verdict, BTreeSet<NodeId>) {
         let n = w.planes[k].owner(at);
         (n != crate::make::NOBODY).then_some(NodeId(n))
     };
-    let sides = |ways: &[graph::solve::Way], x: u32| [ways[x as usize].from, ways[x as usize].to].map(room);
+    let sides =
+        |ways: &[graph::solve::Way], x: u32| [ways[x as usize].from, ways[x as usize].to].map(room);
     // Pieces of puzzles are not places one has to get to by oneself.
     let matters: Vec<Place> = needed.iter().map(|n| n.0).collect();
     for start in starts {
@@ -418,20 +477,29 @@ pub fn check(w: &Work, doors: &[Threshold]) -> (Verdict, BTreeSet<NodeId>) {
         for t in solver.troubles(&base) {
             match t {
                 Trouble::Unreachable(p) if matters.contains(&p) => {
-                    let what: Vec<&str> = needed.iter().filter(|n| n.0 == p).map(|n| n.1.as_str()).collect();
+                    let what: Vec<&str> = needed
+                        .iter()
+                        .filter(|n| n.0 == p)
+                        .map(|n| n.1.as_str())
+                        .collect();
                     let (k, at) = patches.sample[p as usize];
                     if let Some(n) = room(p) {
                         guilty.insert(n);
                         guilty.extend(w.plan.at(n).flat_map(|(_, x)| [x.from, x.to]));
                     }
-                    troubles.push(format!("nobody gets to {} at {at:?} on floor {k}", what.join(", ")));
+                    troubles.push(format!(
+                        "nobody gets to {} at {at:?} on floor {k}",
+                        what.join(", ")
+                    ));
                 }
                 Trouble::Unreachable(_) => {}
                 Trouble::Trap(x) => {
                     guilty.extend(sides(&problem.ways, x).into_iter().flatten());
                     let x = &problem.ways[x as usize];
                     let [a, b] = [x.from, x.to].map(|p| patches.sample[p as usize]);
-                    troubles.push(format!("whoever goes from {a:?} to {b:?} may be stuck there"));
+                    troubles.push(format!(
+                        "whoever goes from {a:?} to {b:?} may be stuck there"
+                    ));
                 }
                 Trouble::Wasted(x) => {
                     guilty.extend(sides(&problem.ways, x).into_iter().flatten());
@@ -439,7 +507,11 @@ pub fn check(w: &Work, doors: &[Threshold]) -> (Verdict, BTreeSet<NodeId>) {
                 }
             }
         }
-        if start == problem.start && doors.first().is_some_and(|d| patches.near(w, d.area as usize, d.at) == Some(start)) {
+        if start == problem.start
+            && doors
+                .first()
+                .is_some_and(|d| patches.near(w, d.area as usize, d.at) == Some(start))
+        {
             for (way, what) in &barred {
                 if solver.guards(&base, *way).is_empty() {
                     guilty.extend(sides(&problem.ways, *way).into_iter().flatten());
@@ -450,7 +522,14 @@ pub fn check(w: &Work, doors: &[Threshold]) -> (Verdict, BTreeSet<NodeId>) {
     }
     troubles.sort();
     troubles.dedup();
-    (Verdict { troubles, places, ways }, guilty)
+    (
+        Verdict {
+            troubles,
+            places,
+            ways,
+        },
+        guilty,
+    )
 }
 
 /// A thing before a door in a wall shuts the door, not the floor.
@@ -500,7 +579,11 @@ fn blocked(w: &Work, k: usize, row: &[Point]) -> bool {
 fn shore(w: &Work, k: usize, p: Point) -> bool {
     Dir8::ALL.into_iter().any(|d| {
         let t = w.planes[k].area.tile(p.step(d));
-        t.is_some_and(|t| t.cells.iter().any(|c| matches!(c.form, Form::Void | Form::Liquid { .. })))
+        t.is_some_and(|t| {
+            t.cells
+                .iter()
+                .any(|c| matches!(c.form, Form::Void | Form::Liquid { .. }))
+        })
     })
 }
 
@@ -533,7 +616,10 @@ fn shores(w: &Work, patches: &Patches, k: usize, at: Point) -> Vec<Place> {
 /// Where a puzzle leads, in its area.
 fn goal(r: &crate::Riddle) -> (usize, Point) {
     let g = r.puzzle.room.goal;
-    (r.area as usize, Point::new(g.x + r.corner.x, g.y + r.corner.y))
+    (
+        r.area as usize,
+        Point::new(g.x + r.corner.x, g.y + r.corner.y),
+    )
 }
 
 fn patches(w: &Work, problem: &mut Problem) -> Patches {
@@ -554,9 +640,10 @@ fn patches(w: &Work, problem: &mut Problem) -> Patches {
             }
         }
         let passage = |p: Point| {
-            w.holes
-                .iter()
-                .any(|h| h.rows.iter().flatten().any(|q| *q == p) && std::ptr::eq(&w.planes[h.plane].area, area))
+            w.holes.iter().any(|h| {
+                h.rows.iter().flatten().any(|q| *q == p)
+                    && std::ptr::eq(&w.planes[h.plane].area, area)
+            })
         };
         let up = |p: Point| {
             area.things.iter().any(|t| {
@@ -566,7 +653,12 @@ fn patches(w: &Work, problem: &mut Problem) -> Patches {
             })
         };
         // What a puzzle leads to is a place of its own.
-        for (_, p) in w.riddles.iter().map(goal).filter(|g| std::ptr::eq(&w.planes[g.0].area, area)) {
+        for (_, p) in w
+            .riddles
+            .iter()
+            .map(goal)
+            .filter(|g| std::ptr::eq(&w.planes[g.0].area, area))
+        {
             if !passage(p) {
                 of[area.index(p)] = Some(problem.place());
                 sample.push((all.len(), p));
@@ -604,6 +696,9 @@ fn patches(w: &Work, problem: &mut Problem) -> Patches {
     for p in all.iter().flatten().flatten() {
         size[*p as usize] += 1;
     }
-    Patches { of: all, sample, size }
+    Patches {
+        of: all,
+        sample,
+        size,
+    }
 }
-

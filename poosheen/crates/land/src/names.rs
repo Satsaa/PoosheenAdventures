@@ -1,4 +1,4 @@
-//! Names from the words of biomes and parts.
+//! Names from the words of biomes and parts, which never run out.
 
 use crate::climate::Place;
 use content::Content;
@@ -10,7 +10,34 @@ pub struct Named {
     pub parts: Vec<String>,
 }
 
-/// One of `plain`, or with a word before it, or two: the plainest kind that still has a free one.
+/// Endings that make a place of a word: Larkwick, Mosswater.
+const ENDS: [&str; 24] = [
+    "wick", "ford", "mere", "stead", "by", "ton", "field", "water", "holm", "combe", "worth",
+    "ley", "gate", "bourne", "well", "march", "reach", "thorpe", "side", "fell", "moor", "wold",
+    "fall", "haven",
+];
+/// Beginnings, middles and ends of names nobody knows the meaning of any more.
+const OLD: [&[&str]; 3] = [
+    &[
+        "Al", "Bar", "Bel", "Bran", "Cal", "Dor", "Dun", "El", "Fen", "Gal", "Har", "Il", "Kel",
+        "Lor", "Mal", "Mor", "Nar", "Or", "Pel", "Quil", "Ros", "Sel", "Tam", "Tor", "Ul", "Val",
+        "Wen", "Yar",
+    ],
+    &[
+        "a", "an", "ar", "e", "en", "er", "i", "in", "o", "on", "or", "u",
+    ],
+    &[
+        "bec", "dale", "dor", "gar", "land", "len", "lis", "low", "mar", "mond", "nath", "nor",
+        "ric", "rin", "ros", "than", "thel", "tis", "vale", "ven", "wen", "wyn",
+    ],
+];
+const WHERE: [&str; 10] = [
+    "Upper", "Lower", "Great", "Little", "Old", "Far", "Inner", "Outer", "High", "Nether",
+];
+
+/// A free name for one of `plain`: by itself, with a word before it, with a place made of a word, with
+/// an old name, and at last with where it lies as well. The kinds hold ever more names, and one that
+/// is nearly used up gives way to the next, so there is always one left that reads like a name.
 fn free(
     r: &mut Rng,
     plain: &[&str],
@@ -18,42 +45,58 @@ fn free(
     used: &BTreeSet<String>,
     plainly: bool,
 ) -> String {
-    let open =
-        |v: Vec<String>| -> Vec<String> { v.into_iter().filter(|n| !used.contains(n)).collect() };
-    let mut tries: Vec<Vec<String>> = Vec::new();
+    let plain = if plain.is_empty() { &["Land"] } else { plain };
     if plainly {
-        tries.push(plain.iter().map(|p| (*p).to_owned()).collect());
-    }
-    tries.push(
-        words
-            .iter()
-            .flat_map(|w| {
-                plain
-                    .iter()
-                    .filter(move |p| !p.contains(w.as_str()))
-                    .map(move |p| format!("{w} {p}"))
-            })
-            .collect(),
-    );
-    for names in tries {
-        if let Some(n) = r.pick(&open(names)) {
-            return n.clone();
+        let open: Vec<&&str> = plain.iter().filter(|p| !used.contains(**p)).collect();
+        if let Some(p) = r.pick(&open) {
+            return (**p).to_owned();
         }
     }
-    let two = words.iter().flat_map(|a| {
-        words
-            .iter()
-            .filter(move |b| *b != a)
-            .flat_map(move |b| plain.iter().map(move |p| format!("{a} {b} {p}")))
-    });
-    if let Some(n) = r.pick(&open(two.collect())) {
-        return n.clone();
+    let one = |r: &mut Rng, of: &[&str]| of[r.below(of.len())].to_owned();
+    // Words that can grow together with an ending.
+    let short: Vec<&String> = words
+        .iter()
+        .filter(|w| w.len() < 7 && w.chars().all(char::is_alphabetic))
+        .collect();
+    let mut kind = 0;
+    loop {
+        // Some looks at each kind: when most of them are taken it is nearly used up.
+        for _ in 0..6 {
+            let p = one(r, plain);
+            let old = |r: &mut Rng| {
+                let middle = if r.chance(0.45) {
+                    one(r, OLD[1])
+                } else {
+                    String::new()
+                };
+                format!("{}{middle}{}", one(r, OLD[0]), one(r, OLD[2]))
+            };
+            let first = match kind {
+                0 => r.pick(words).cloned().unwrap_or_default(),
+                1 => match r.pick(&short) {
+                    Some(w) => {
+                        let end = one(r, &ENDS);
+                        // Not Mossstead.
+                        if w.chars().last() == end.chars().next() {
+                            continue;
+                        }
+                        format!("{w}{end}")
+                    }
+                    None => old(r),
+                },
+                2 => old(r),
+                _ => format!("{} {}", one(r, &WHERE), old(r)),
+            };
+            if first.is_empty() || p.contains(first.as_str()) {
+                continue;
+            }
+            let name = format!("{first} {p}");
+            if !used.contains(&name) {
+                return name;
+            }
+        }
+        kind += 1;
     }
-    let base = plain.first().copied().unwrap_or("Land");
-    (2..)
-        .map(|i| format!("{base} {i}"))
-        .find(|n| !used.contains(n))
-        .unwrap_or_default()
 }
 
 /// `kinds` is the biome of each region, `places` the region of each part and what it is like.
@@ -104,4 +147,21 @@ pub fn make(rng: &Rng, content: &Content, kinds: &[u16], places: &[(usize, Place
         })
         .collect();
     Named { regions, parts }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names_do_not_run_out() {
+        let words = ["Lark", "Moss", "Giant's"].map(str::to_owned);
+        let mut used = BTreeSet::new();
+        for i in 0..40_000 {
+            let mut r = Rng::new(7).nth(i);
+            let n = free(&mut r, &["Meadow"], &words, &used, false);
+            assert!(!n.contains(|c: char| c.is_ascii_digit()) && n.ends_with(" Meadow"));
+            assert!(used.insert(n), "a name twice");
+        }
+    }
 }

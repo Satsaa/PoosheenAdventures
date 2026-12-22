@@ -29,7 +29,13 @@ pub fn shape(w: &mut Work, n: NodeId) {
         .lay
         .iter()
         .map(|(f, x)| {
-            let idea: f32 = w.idea.grounds.iter().filter(|g| g.0 == *f).map(|g| g.1).product();
+            let idea: f32 = w
+                .idea
+                .grounds
+                .iter()
+                .filter(|g| g.0 == *f)
+                .map(|g| g.1)
+                .product();
             (*f, f64::from(x * idea))
         })
         .collect();
@@ -66,7 +72,13 @@ fn lay(w: &mut Work, n: NodeId, f: Feature, rng: &mut Rng) -> bool {
             .map(|(dx, dy, b)| (Point::new(x + dx, y + dy), b))
             .collect()
     };
-    let round = |w: i32, h: i32| if cave { (w.min(h) / 3).max(1) } else { i32::from(w.min(h) > 3) };
+    let round = |w: i32, h: i32| {
+        if cave {
+            (w.min(h) / 3).max(1)
+        } else {
+            i32::from(w.min(h) > 3)
+        }
+    };
     let doors: Vec<Point> = c.fronts.iter().map(|f| f.0).collect();
     let mut gap: Vec<(Point, u8)> = match f {
         Feature::Plain => return true,
@@ -97,7 +109,11 @@ fn lay(w: &mut Work, n: NodeId, f: Feature, rng: &mut Rng) -> bool {
                 return false;
             }
             let side = |p: &Point| p.x - x < wide || x + cw - 1 - p.x < wide;
-            c.tiles.iter().filter(|p| side(p)).map(|p| (*p, 15)).collect()
+            c.tiles
+                .iter()
+                .filter(|p| side(p))
+                .map(|p| (*p, 15))
+                .collect()
         }
         Feature::Causeway => {
             if cw < 8 || ch < 6 {
@@ -106,15 +122,25 @@ fn lay(w: &mut Work, n: NodeId, f: Feature, rng: &mut Rng) -> bool {
             let middle = Point::new(x + cw / 2, y + ch / 2);
             let mut path: Vec<Point> = Vec::new();
             for d in doors.iter().chain([&c.focus]) {
-                walkway(*d, middle, c.fronts.iter().find(|f| f.0 == *d).map(|f| f.1), &mut path);
+                walkway(
+                    *d,
+                    middle,
+                    c.fronts.iter().find(|f| f.0 == *d).map(|f| f.1),
+                    &mut path,
+                );
             }
             // Two wide where the room is, and a landing in the middle.
             let near = |p: &Point| {
-                path.iter().any(|q| (0..=1).contains(&(p.x - q.x)) && (0..=1).contains(&(p.y - q.y)))
+                path.iter()
+                    .any(|q| (0..=1).contains(&(p.x - q.x)) && (0..=1).contains(&(p.y - q.y)))
                     || (p.x - middle.x).abs() <= 1 && (p.y - middle.y).abs() <= 1
                     || (p.x - c.focus.x).abs() <= 1 && (p.y - c.focus.y).abs() <= 1
             };
-            c.tiles.iter().filter(|p| !near(p)).map(|p| (*p, 15)).collect()
+            c.tiles
+                .iter()
+                .filter(|p| !near(p))
+                .map(|p| (*p, 15))
+                .collect()
         }
         Feature::Island => {
             let ring = if cw.min(ch) > 9 { 2 } else { 1 };
@@ -141,7 +167,10 @@ fn lay(w: &mut Work, n: NodeId, f: Feature, rng: &mut Rng) -> bool {
                 let (p, bits) = if down {
                     (Point::new(x + k, y + t), bits)
                 } else {
-                    (Point::new(x + t, y + k), (bits & 1) << 3 | (bits & 8) >> 3 | (bits & 2) << 1 | (bits & 4) >> 1)
+                    (
+                        Point::new(x + t, y + k),
+                        (bits & 1) << 3 | (bits & 8) >> 3 | (bits & 2) << 1 | (bits & 4) >> 1,
+                    )
                 };
                 if c.has(p) {
                     g.push((p, bits));
@@ -151,7 +180,11 @@ fn lay(w: &mut Work, n: NodeId, f: Feature, rng: &mut Rng) -> bool {
             for t in 0..deep {
                 let turn = cave && since >= 2 && t + 2 < deep && rng.chance(0.4);
                 let by = if turn { rng.below(2) as i32 * 2 - 1 } else { 0 };
-                let by = if (1..=long - wide - 1).contains(&(at + by)) { by } else { 0 };
+                let by = if (1..=long - wide - 1).contains(&(at + by)) {
+                    by
+                } else {
+                    0
+                };
                 since = if by == 0 { since + 1 } else { 0 };
                 // Its bank runs along the diagonal of the tile it leaves and the one it takes.
                 match by {
@@ -180,7 +213,13 @@ fn lay(w: &mut Work, n: NodeId, f: Feature, rng: &mut Rng) -> bool {
             for _ in 0..rng.poisson(c.tiles.len() as f64 / 45.0).max(1) {
                 let (pw, ph) = (2 + rng.below(4) as i32, 2 + rng.below(3) as i32);
                 if let Some(p) = rng.pick(&c.tiles) {
-                    g.extend(block(p.x - pw / 2, p.y - ph / 2, pw, ph, round(pw, ph).min(1)));
+                    g.extend(block(
+                        p.x - pw / 2,
+                        p.y - ph / 2,
+                        pw,
+                        ph,
+                        round(pw, ph).min(1),
+                    ));
                 }
             }
             g
@@ -189,7 +228,9 @@ fn lay(w: &mut Work, n: NodeId, f: Feature, rng: &mut Rng) -> bool {
     // Never at a door, at what matters, or on what has a use already.
     let c = &w.rooms[&n];
     let near = |p: &Point| {
-        doors.iter().any(|d| (d.x - p.x).abs().max((d.y - p.y).abs()) < 2)
+        doors
+            .iter()
+            .any(|d| (d.x - p.x).abs().max((d.y - p.y).abs()) < 2)
             || (c.focus.x - p.x).abs().max((c.focus.y - p.y).abs()) < 2 && f != Feature::Causeway
             || c.focus == *p
     };
@@ -198,12 +239,20 @@ fn lay(w: &mut Work, n: NodeId, f: Feature, rng: &mut Rng) -> bool {
     if strict && f != Feature::Broken && gap.iter().any(|(p, _)| near(p) || plane.is_kept(*p)) {
         return false;
     }
-    gap.retain(|(p, _)| c.has(*p) && !near(p) && !plane.is_kept(*p) && !plane.solid[plane.area.index(*p)]);
+    gap.retain(|(p, _)| {
+        c.has(*p) && !near(p) && !plane.is_kept(*p) && !plane.solid[plane.area.index(*p)]
+    });
     if gap.len() < 3 {
         return false;
     }
     let chasm = f != Feature::Stream && rng.chance(f64::from(w.theme.chasms));
-    let done = pour(w, n, &gap, if chasm { Cell::default() } else { w.pool() }, rng);
+    let done = pour(
+        w,
+        n,
+        &gap,
+        if chasm { Cell::default() } else { w.pool() },
+        rng,
+    );
     if done && f == Feature::Stream && cave {
         falls(w, n);
     }
@@ -220,7 +269,8 @@ fn falls(w: &mut Work, n: NodeId) {
     let wall = |p: Point| {
         (1..=deep).all(|d| {
             let q = Point::new(p.x, p.y - d);
-            cell(q).is_some_and(|c| matches!(c.form, Form::Wall { face: Dir8::S, .. })) && !w.planes[c.plane].is_kept(q)
+            cell(q).is_some_and(|c| matches!(c.form, Form::Wall { face: Dir8::S, .. }))
+                && !w.planes[c.plane].is_kept(q)
         })
     };
     let wet = |p: Point| cell(p).is_some_and(|c| c == liquid);
@@ -243,7 +293,13 @@ fn falls(w: &mut Work, n: NodeId) {
     for p in from {
         let q = p.step(Dir8::N);
         if let Some(t) = w.planes[k].area.tile_mut(q) {
-            *t = Tile::all(Cell { form: Form::Fall { flow: Dir8::S, row: 0 }, ..liquid });
+            *t = Tile::all(Cell {
+                form: Form::Fall {
+                    flow: Dir8::S,
+                    row: 0,
+                },
+                ..liquid
+            });
         }
         w.planes[k].keep(q);
     }
@@ -254,7 +310,11 @@ fn walkway(from: Point, to: Point, out: Option<Dir8>, path: &mut Vec<Point>) {
     let upright = matches!(out, Some(Dir8::N | Dir8::S) | None);
     let mut p = from;
     path.push(p);
-    let turn = if upright { Point::new(from.x, to.y) } else { Point::new(to.x, from.y) };
+    let turn = if upright {
+        Point::new(from.x, to.y)
+    } else {
+        Point::new(to.x, from.y)
+    };
     for goal in [turn, to] {
         while p != goal {
             p.x += (goal.x - p.x).signum();
@@ -269,7 +329,13 @@ fn needs(w: &Work, n: NodeId) -> Vec<Point> {
     let c = &w.rooms[&n];
     let plane = &w.planes[c.plane];
     // What stands before a door may shut it: then one comes to it from below.
-    let doors = c.fronts.iter().map(|f| if plane.walk(f.0) { f.0 } else { f.0.step(Dir8::S) });
+    let doors = c.fronts.iter().map(|f| {
+        if plane.walk(f.0) {
+            f.0
+        } else {
+            f.0.step(Dir8::S)
+        }
+    });
     let mut all: Vec<Point> = doors.filter(|p| plane.walk(*p)).collect();
     // What stands there may be solid, so one must get beside it.
     if plane.walk(c.focus) {
@@ -285,8 +351,14 @@ fn needs(w: &Work, n: NodeId) -> Vec<Point> {
 fn pour(w: &mut Work, n: NodeId, gap: &[(Point, u8)], cell: Cell, rng: &mut Rng) -> bool {
     let k = w.rooms[&n].plane;
     let must = needs(w, n);
-    let Some(first) = must.first().copied() else { return false };
-    let before = (w.planes[k].area.clone(), w.planes[k].solid.clone(), w.planes[k].kept.clone());
+    let Some(first) = must.first().copied() else {
+        return false;
+    };
+    let before = (
+        w.planes[k].area.clone(),
+        w.planes[k].solid.clone(),
+        w.planes[k].kept.clone(),
+    );
     for (p, b) in gap {
         w.planes[k].pour(*p, *b, cell);
     }
@@ -299,7 +371,9 @@ fn pour(w: &mut Work, n: NodeId, gap: &[(Point, u8)], cell: Cell, rng: &mut Rng)
     loop {
         let decks: Vec<(Point, Dir8)> = bridges.iter().flat_map(|b| deck(*b)).collect();
         let main = over(w, n, k, first, &decks);
-        let Some(lone) = must.iter().find(|p| !main.contains(p)).copied() else { break };
+        let Some(lone) = must.iter().find(|p| !main.contains(p)).copied() else {
+            break;
+        };
         let there = over(w, n, k, lone, &decks);
         // The shortest straight way between them.
         let mut best: Option<((i32, i32), Bridge)> = None;
@@ -348,8 +422,20 @@ fn pour(w: &mut Work, n: NodeId, gap: &[(Point, u8)], cell: Cell, rng: &mut Rng)
     slivers(w, n);
     for (p, d, long) in bridges {
         let (at, span) = run(p, d, long);
-        let facing = if matches!(d, Dir8::E | Dir8::W) { Dir8::E } else { Dir8::S };
-        w.planes[k].span(w.content, w.theme.bridge, at, facing, span, rng.next_u64(), None);
+        let facing = if matches!(d, Dir8::E | Dir8::W) {
+            Dir8::E
+        } else {
+            Dir8::S
+        };
+        w.planes[k].span(
+            w.content,
+            w.theme.bridge,
+            at,
+            facing,
+            span,
+            rng.next_u64(),
+            None,
+        );
         for end in [p.step(d.opposite()), (0..long).fold(p, |q, _| q.step(d))] {
             w.planes[k].keep(end);
         }
@@ -383,7 +469,9 @@ fn over(w: &mut Work, n: NodeId, k: usize, from: Point, decks: &[(Point, Dir8)])
     loop {
         let on = |p: Point| out.contains(&p);
         // A deck tile next to what was reached, along its way.
-        let next = left.iter().position(|(p, d)| on(p.step(*d)) || on(p.step(d.opposite())));
+        let next = left
+            .iter()
+            .position(|(p, d)| on(p.step(*d)) || on(p.step(d.opposite())));
         let Some(i) = next else { return out };
         let (p, d) = left.swap_remove(i);
         out.push(p);
@@ -409,11 +497,13 @@ fn dais(w: &mut Work, n: NodeId, rng: &mut Rng) -> bool {
     let (dw, dh) = (top + 2, 4);
     let x = (axis + 1 - dw) / 2;
     let fits = |y: i32| {
-        (-1..=dh).all(|j| (-1..=dw).all(|i| {
-            let p = Point::new(x + i, y + j);
-            let rim = i < 0 || j < 0 || i == dw || j == dh;
-            c.has(p) && plane.walk(p) && (rim || !plane.is_kept(p))
-        }))
+        (-1..=dh).all(|j| {
+            (-1..=dw).all(|i| {
+                let p = Point::new(x + i, y + j);
+                let rim = i < 0 || j < 0 || i == dw || j == dh;
+                c.has(p) && plane.walk(p) && (rim || !plane.is_kept(p))
+            })
+        })
     };
     let Some(y) = (c.at.y + 1..c.at.y + c.size.1 / 2 + 1).find(|y| fits(*y)) else {
         return false;
@@ -424,24 +514,52 @@ fn dais(w: &mut Work, n: NodeId, rng: &mut Rng) -> bool {
     if taken {
         return false;
     }
-    let before = (w.planes[k].area.clone(), w.planes[k].solid.clone(), w.planes[k].kept.clone());
+    let before = (
+        w.planes[k].area.clone(),
+        w.planes[k].solid.clone(),
+        w.planes[k].kept.clone(),
+    );
     let (floor, wall) = (w.accent, w.wall);
     for j in 0..dh {
         for i in 0..dw {
             let p = Point::new(x + i, y + j);
             let (l, r, u, d) = (i == 0, i == dw - 1, j == 0, j == dh - 1);
-            let side = |face| Cell { form: Form::Wall { face, row: 0 }, level: 0, material: wall };
+            let side = |face| Cell {
+                form: Form::Wall { face, row: 0 },
+                level: 0,
+                material: wall,
+            };
             // Corners are cut along the diagonal, where two walls meet.
-            let mut cells = [Cell { form: Form::Floor, level: 1, material: floor }; 4];
-            if l { cells = [side(Dir8::W); 4]; }
-            if r { cells = [side(Dir8::E); 4]; }
-            if u { cells = [side(Dir8::N); 4]; }
-            if d { cells = [side(Dir8::S); 4]; }
+            let mut cells = [Cell {
+                form: Form::Floor,
+                level: 1,
+                material: floor,
+            }; 4];
+            if l {
+                cells = [side(Dir8::W); 4];
+            }
+            if r {
+                cells = [side(Dir8::E); 4];
+            }
+            if u {
+                cells = [side(Dir8::N); 4];
+            }
+            if d {
+                cells = [side(Dir8::S); 4];
+            }
             let (nn, e, s, ww) = (side(Dir8::N), side(Dir8::E), side(Dir8::S), side(Dir8::W));
-            if u && l { cells = [nn, nn, ww, ww]; }
-            if u && r { cells = [nn, e, e, nn]; }
-            if d && l { cells = [ww, s, s, ww]; }
-            if d && r { cells = [e, e, s, s]; }
+            if u && l {
+                cells = [nn, nn, ww, ww];
+            }
+            if u && r {
+                cells = [nn, e, e, nn];
+            }
+            if d && l {
+                cells = [ww, s, s, ww];
+            }
+            if d && r {
+                cells = [e, e, s, s];
+            }
             if let Some(t) = w.planes[k].area.tile_mut(p) {
                 t.cells = cells;
             }
@@ -450,7 +568,15 @@ fn dais(w: &mut Work, n: NodeId, rng: &mut Rng) -> bool {
     }
     let step = Point::new(x + (dw - 1) / 2, y + dh - 1);
     let wide = if dw % 2 == 0 { 2 } else { 1 };
-    w.planes[k].span(w.content, w.theme.stairs, step, Dir8::S, (wide, 1), rng.next_u64(), None);
+    w.planes[k].span(
+        w.content,
+        w.theme.stairs,
+        step,
+        Dir8::S,
+        (wide, 1),
+        rng.next_u64(),
+        None,
+    );
     // The stairs are the way up, so what stands on them would shut it.
     let whole = {
         let from = must.first().copied().unwrap_or(step.step(Dir8::S));
@@ -470,4 +596,3 @@ fn dais(w: &mut Work, n: NodeId, rng: &mut Rng) -> bool {
     }
     true
 }
-

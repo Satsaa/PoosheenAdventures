@@ -18,7 +18,12 @@ pub fn paths(plan: &mut Plan) {
         if to.len() < 2 {
             return Vec::new();
         }
-        path(&plan.fields[plan.zones[z].field], z as u32, &to, &rng.nth(z as u64))
+        path(
+            &plan.fields[plan.zones[z].field],
+            z as u32,
+            &to,
+            &rng.nth(z as u64),
+        )
     });
     for (z, way) in ways.into_iter().enumerate() {
         let f = &mut plan.fields[plan.zones[z].field];
@@ -128,18 +133,37 @@ pub fn grow(f: &mut Field, content: &Content, rng: &Rng) {
             }
             let i = f_.area.index(p);
             let c = f_.area.tiles[i].cells[2];
-            let owner = f_.area.owner.get(i).map_or(u16::MAX, |o| o[2]);
-            let biome = f_.area.regions.get(usize::from(owner)).map_or(u16::MAX, |r| r.biome);
-            let fits = known.entry((biome, c.material, c.level >= 4)).or_insert_with(|| {
-                let words = f_.words(content, p);
-                let has = |w: &str| words.iter().any(|x| x == w);
-                let fit = |g: &Growth| {
-                    let out = g.never.iter().any(|w| has(w))
-                        || !(g.only.is_empty() || g.only.iter().any(|w| has(w)));
-                    if out { 0.0 } else { weigh(&g.at, has) * f64::from(g.thick) }
-                };
-                growths.iter().map(|(g, _)| fit(g)).collect()
-            });
+            // Countries fade into each other: near a border a tile may take after the other side.
+            let mut r = rng.fork("border").at(p.x, p.y);
+            let mut drift = || (r.below(6) as i32) - (r.below(6) as i32);
+            let q = Point::new(p.x + drift(), p.y + drift());
+            let q = if f_.zone_at(q) == f_.zone_at(p) { q } else { p };
+            let owner = f_
+                .area
+                .owner
+                .get(f_.area.index(q))
+                .map_or(u16::MAX, |o| o[2]);
+            let biome = f_
+                .area
+                .regions
+                .get(usize::from(owner))
+                .map_or(u16::MAX, |r| r.biome);
+            let fits = known
+                .entry((biome, c.material, c.level >= 4))
+                .or_insert_with(|| {
+                    let words = f_.words_of(content, Some(biome).filter(|b| *b != u16::MAX), c);
+                    let has = |w: &str| words.iter().any(|x| x == w);
+                    let fit = |g: &Growth| {
+                        let out = g.never.iter().any(|w| has(w))
+                            || !(g.only.is_empty() || g.only.iter().any(|w| has(w)));
+                        if out {
+                            0.0
+                        } else {
+                            weigh(&g.at, has) * f64::from(g.thick)
+                        }
+                    };
+                    growths.iter().map(|(g, _)| fit(g)).collect()
+                });
             for ((g, own), fit) in growths.iter().zip(fits.iter()) {
                 if *fit <= 0.0 {
                     continue;
@@ -156,8 +180,18 @@ pub fn grow(f: &mut Field, content: &Content, rng: &Rng) {
                     much *= f64::from(inside.clamp(0.0, 1.0));
                 }
                 let mut r = own.fork("tile").at(x, y as i32);
-                if r.chance(much.min(0.95))
-                    && let Some(k) = r.weighted(g.of.iter().map(|o| f64::from(o.1)))
+                if !r.chance(much.min(0.95)) {
+                    continue;
+                }
+                // Some of these do not live here. What does not come up in their place leaves the ground bare.
+                let of: Vec<f64> =
+                    g.of.iter()
+                        .map(|o| f64::from(o.1) * f_.suits(content, &content.things[o.0], p))
+                        .collect();
+                let all: f64 = g.of.iter().map(|o| f64::from(o.1)).sum();
+                let share = of.iter().sum::<f64>() / all;
+                if r.chance((share * 1.6).min(1.0))
+                    && let Some(k) = r.weighted(of)
                 {
                     out.push((p, g.of[k].0.index));
                     break;
@@ -169,7 +203,8 @@ pub fn grow(f: &mut Field, content: &Content, rng: &Rng) {
     for (p, t) in rows.into_iter().flatten() {
         let thing = &content.things[Ref::new(t)];
         let (tw, th) = (i32::from(thing.size.0), i32::from(thing.size.1));
-        let fits = (0..th).all(|y| (0..tw).all(|x| f.use_at(Point::new(p.x + x, p.y + y)) == Use::Free));
+        let fits =
+            (0..th).all(|y| (0..tw).all(|x| f.use_at(Point::new(p.x + x, p.y + y)) == Use::Free));
         // Between the trees there is always a way on: nothing solid may part the free ground around it.
         let shuts = thing.solid && parts(f, p, tw, th);
         if fits && !shuts {
@@ -204,7 +239,13 @@ pub fn stays_whole(f: &Field, at: Point, w: i32, h: i32, shut: impl Fn(i32, i32)
             while let Some(i) = stack.pop() {
                 let (x, y) = (i % bw, i / bw);
                 for (x, y) in [(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)] {
-                    if x >= 0 && y >= 0 && x < bw && y < bh && open[index(x, y)] && part[index(x, y)] == 0 {
+                    if x >= 0
+                        && y >= 0
+                        && x < bw
+                        && y < bh
+                        && open[index(x, y)]
+                        && part[index(x, y)] == 0
+                    {
                         part[index(x, y)] = n;
                         stack.push(y * bw + x);
                     }
@@ -223,7 +264,9 @@ pub fn stays_whole(f: &Field, at: Point, w: i32, h: i32, shut: impl Fn(i32, i32)
     }
     let after = parts(&open);
     let mut of: BTreeMap<u32, u32> = BTreeMap::new();
-    (0..open.len()).filter(|i| open[*i]).all(|i| *of.entry(before[i]).or_insert(after[i]) == after[i])
+    (0..open.len())
+        .filter(|i| open[*i])
+        .all(|i| *of.entry(before[i]).or_insert(after[i]) == after[i])
 }
 
 /// Whether the free ground around these tiles would fall apart without them.
@@ -263,7 +306,10 @@ fn place(f: &mut Field, content: &Content, t: Ref<Thing>, p: Point, seed: u64) -
     for y in 0..i32::from(thing.size.1) {
         for x in 0..i32::from(thing.size.0) {
             // One walks through flowers, but nothing else is put on them.
-            f.set(Point::new(p.x + x, p.y + y), if thing.solid { Use::Taken } else { Use::Keep });
+            f.set(
+                Point::new(p.x + x, p.y + y),
+                if thing.solid { Use::Taken } else { Use::Keep },
+            );
         }
     }
     f.area.things.push(Placed {
@@ -291,8 +337,17 @@ impl Nearby {
         let n = f.area.tiles.len();
         let (w, h) = (f.area.w, f.area.h);
         let at = |i: usize| Point::new(i as i32 % w, i as i32 / w);
-        let wet = |t: &Tile| t.cells.iter().any(|c| matches!(c.form, Form::Liquid { .. }));
-        let mut water: Vec<u8> = f.area.tiles.iter().map(|t| if wet(t) { 0 } else { 4 }).collect();
+        let wet = |t: &Tile| {
+            t.cells
+                .iter()
+                .any(|c| matches!(c.form, Form::Liquid { .. }))
+        };
+        let mut water: Vec<u8> = f
+            .area
+            .tiles
+            .iter()
+            .map(|t| if wet(t) { 0 } else { 4 })
+            .collect();
         for _ in 0..3 {
             let old = water.clone();
             for y in 0..h {
@@ -309,14 +364,24 @@ impl Nearby {
             }
         }
         let wall = |p: Point| {
-            f.area.tile(p).is_some_and(|t| t.cells.iter().any(|c| matches!(c.form, Form::Wall { .. } | Form::Void)))
+            f.area.tile(p).is_some_and(|t| {
+                t.cells
+                    .iter()
+                    .any(|c| matches!(c.form, Form::Wall { .. } | Form::Void))
+            })
         };
         Self {
             water,
             foot: (0..n).map(|i| wall(at(i).step(Dir8::N))).collect(),
-            edge: (0..n).map(|i| Dir8::CARDINAL.iter().any(|d| wall(at(i).step(*d)))).collect(),
+            edge: (0..n)
+                .map(|i| Dir8::CARDINAL.iter().any(|d| wall(at(i).step(*d))))
+                .collect(),
             way: (0..n)
-                .map(|i| Dir8::ALL.iter().any(|d| f.use_at(at(i).step(*d)) == Use::Keep))
+                .map(|i| {
+                    Dir8::ALL
+                        .iter()
+                        .any(|d| f.use_at(at(i).step(*d)) == Use::Keep)
+                })
                 .collect(),
         }
     }
@@ -351,7 +416,13 @@ pub struct Staged {
 pub fn scenes(plan: &mut Plan, reached: &[bool]) -> Vec<Staged> {
     let mut out = Vec::new();
     let steps = plan.steps();
-    let most = steps.iter().copied().filter(|s| *s != u32::MAX).max().unwrap_or(1).max(1);
+    let most = steps
+        .iter()
+        .copied()
+        .filter(|s| *s != u32::MAX)
+        .max()
+        .unwrap_or(1)
+        .max(1);
     for z in 0..plan.zones.len() as u32 {
         if !reached[z as usize] {
             continue;
@@ -376,7 +447,11 @@ pub fn scenes(plan: &mut Plan, reached: &[bool]) -> Vec<Staged> {
             .scenes
             .iter()
             .map(|(_, _, s)| {
-                if s.only.iter().all(|w| has(w)) { f64::from(s.often) * weigh(&s.at, has) } else { 0.0 }
+                if s.only.iter().all(|w| has(w)) {
+                    f64::from(s.often) * weigh(&s.at, has)
+                } else {
+                    0.0
+                }
             })
             .collect();
         let area = plan.size(z) as f64 / 1000.0;
@@ -408,50 +483,101 @@ pub fn scenes(plan: &mut Plan, reached: &[bool]) -> Vec<Staged> {
     out
 }
 
+/// A scene's drawing, mirrored or not.
+pub struct Sketch {
+    rows: Vec<Vec<char>>,
+    pub w: i32,
+    pub h: i32,
+    mirrored: bool,
+}
+
+impl Sketch {
+    pub fn of(s: &Scene, mirrored: bool) -> Self {
+        let rows: Vec<Vec<char>> = s.lay.iter().map(|l| l.chars().collect()).collect();
+        let w = rows.iter().map(Vec::len).max().unwrap_or(0) as i32;
+        Self {
+            h: rows.len() as i32,
+            rows,
+            w,
+            mirrored,
+        }
+    }
+
+    fn letter(&self, x: i32, y: i32) -> char {
+        let row = &self.rows[y as usize];
+        let x = if self.mirrored { self.w - 1 - x } else { x };
+        row.get(x as usize).copied().unwrap_or(' ')
+    }
+
+    /// Whether there is room for it with its north-west tile here, and nobody is shut in by it.
+    pub fn fits(&self, f: &Field, content: &Content, s: &Scene, z: u32, at: Point) -> bool {
+        let solid = |t: Ref<Thing>| content.things[t].solid;
+        let shut = |c: char| match s.key.get(&c) {
+            Some(Bit::Any(of, _) | Bit::Prize(of)) => of.iter().any(|o| solid(o.0)),
+            Some(Bit::Pool) => true,
+            _ => false,
+        };
+        let ruin = |x: i32, y: i32| {
+            s.ruins.iter().any(|r| {
+                let (rx, ry) = (x - i32::from(r.at.0), y - i32::from(r.at.1));
+                (0..i32::from(r.size.0)).contains(&rx) && (0..i32::from(r.size.1)).contains(&ry)
+            })
+        };
+        let free = (0..self.h).all(|y| {
+            (0..self.w).all(|x| {
+                let q = Point::new(at.x + x, at.y + y);
+                self.letter(x, y) == ' ' && !ruin(x, y)
+                    || f.use_at(q) == Use::Free && f.zone_at(q) == z
+            })
+        });
+        free && stays_whole(f, at, self.w, self.h, |x, y| {
+            shut(self.letter(x, y)) || ruin(x, y)
+        })
+    }
+}
+
 fn stage(plan: &mut Plan, r: Ref<Scene>, z: u32, rng: &mut Rng) -> Option<Staged> {
     let content = plan.content;
     let s = &content.scenes[r];
-    let rows: Vec<Vec<char>> = s.lay.iter().map(|l| l.chars().collect()).collect();
-    let (w, h) = (rows.iter().map(Vec::len).max()? as i32, rows.len() as i32);
     let zone = &plan.zones[z as usize];
-    let field = zone.field;
-    let f = &plan.fields[field];
-    let mirrored = s.ruins.is_empty() && rng.chance(0.5);
-    let letter = |x: i32, y: i32| {
-        let row = &rows[y as usize];
-        let x = if mirrored { w - 1 - x } else { x };
-        row.get(x as usize).copied().unwrap_or(' ')
-    };
-    let solid = |t: Ref<Thing>| content.things[t].solid;
-    let shut = |c: char| match s.key.get(&c) {
-        Some(Bit::Any(of, _) | Bit::Prize(of)) => of.iter().any(|o| solid(o.0)),
-        Some(Bit::Pool) => true,
-        _ => false,
-    };
-    let ruin = |x: i32, y: i32| {
-        s.ruins.iter().any(|r| {
-            let (rx, ry) = (x - i32::from(r.at.0), y - i32::from(r.at.1));
-            (0..i32::from(r.size.0)).contains(&rx) && (0..i32::from(r.size.1)).contains(&ry)
-        })
-    };
+    let f = &plan.fields[zone.field];
+    let sketch = Sketch::of(s, s.ruins.is_empty() && rng.chance(0.5));
     let mut spots = Vec::new();
-    for _ in 0..(if zone.tiles.len() < 200 { zone.tiles.len() } else { 40 }) {
+    for _ in 0..(if zone.tiles.len() < 200 {
+        zone.tiles.len()
+    } else {
+        40
+    }) {
         let p = zone.tiles[rng.below(zone.tiles.len())];
-        let at = Point::new(p.x - w / 2, p.y - h / 2);
-        let fits = (0..h).all(|y| {
-            (0..w).all(|x| {
-                let q = Point::new(at.x + x, at.y + y);
-                letter(x, y) == ' ' && !ruin(x, y) || f.use_at(q) == Use::Free && f.zone_at(q) == z
-            })
-        });
-        let fits = fits && stays_whole(f, at, w, h, |x, y| shut(letter(x, y)) || ruin(x, y));
-        let near = plan.anchors[z as usize].iter().map(|a| apart(*a, p)).min().unwrap_or(40);
+        let at = Point::new(p.x - sketch.w / 2, p.y - sketch.h / 2);
+        let near = plan.anchors[z as usize]
+            .iter()
+            .map(|a| apart(*a, p))
+            .min()
+            .unwrap_or(40);
         let least = if s.landmark { 9 } else { 4 };
-        if fits && (near >= least || zone.tiles.len() < 200) {
+        if (near >= least || zone.tiles.len() < 200) && sketch.fits(f, content, s, z, at) {
             spots.push((at, 0.2 + f64::from(near.min(30)) / 30.0));
         }
     }
     let (at, _) = spots[rng.weighted(spots.iter().map(|s| s.1))?];
+    Some(lay_out(plan, r, z, at, &sketch, rng))
+}
+
+/// Puts a scene down where it fits.
+pub fn lay_out(
+    plan: &mut Plan,
+    r: Ref<Scene>,
+    z: u32,
+    at: Point,
+    sketch: &Sketch,
+    rng: &mut Rng,
+) -> Staged {
+    let content = plan.content;
+    let s = &content.scenes[r];
+    let field = plan.zones[z as usize].field;
+    let (w, h) = (sketch.w, sketch.h);
+    let letter = |x: i32, y: i32| sketch.letter(x, y);
     let mut out = Staged {
         scene: r,
         field,
@@ -463,7 +589,11 @@ fn stage(plan: &mut Plan, r: Ref<Scene>, z: u32, rng: &mut Rng) -> Option<Staged
     };
     let f = &mut plan.fields[field];
     let water = {
-        let biome = f.area.owner.get(f.area.index(out.at)).and_then(|o| f.area.regions.get(usize::from(o[2])));
+        let biome = f
+            .area
+            .owner
+            .get(f.area.index(out.at))
+            .and_then(|o| f.area.regions.get(usize::from(o[2])));
         pool(content, biome.map(|r| r.biome))
     };
     let mut free = Vec::new();
@@ -478,14 +608,24 @@ fn stage(plan: &mut Plan, r: Ref<Scene>, z: u32, rng: &mut Rng) -> Option<Staged
                 t.cells.iter_mut().for_each(|c| c.material = m.index);
             }
             match s.key.get(&c) {
+                None if f.use_at(p) == Use::Taken => {}
                 None => {
                     f.set(p, Use::Keep);
                     free.push(p);
                 }
                 Some(Bit::Any(of, likely)) => {
+                    // A plant that does not live here is not there.
+                    let of_: Vec<f64> = of
+                        .iter()
+                        .map(|o| f64::from(o.1) * f.suits(content, &content.things[o.0], p))
+                        .collect();
                     if rng.chance(f64::from(*likely))
-                        && let Some(i) = rng.weighted(of.iter().map(|o| f64::from(o.1)))
+                        && let Some(i) = rng.weighted(of_)
                     {
+                        // What is wide goes the other way in a mirrored one.
+                        let wide = i32::from(content.things[of[i].0].size.0) - 1;
+                        let left = if sketch.mirrored { wide } else { 0 };
+                        let p = Point::new(p.x - left, p.y);
                         place(f, content, of[i].0, p, rng.next_u64());
                     } else {
                         f.set(p, Use::Keep);
@@ -493,11 +633,13 @@ fn stage(plan: &mut Plan, r: Ref<Scene>, z: u32, rng: &mut Rng) -> Option<Staged
                 }
                 Some(Bit::Prize(of)) => {
                     if let Some(i) = rng.weighted(of.iter().map(|o| f64::from(o.1))) {
-                        out.prizes.push(place(f, content, of[i].0, p, rng.next_u64()) as u32);
+                        out.prizes
+                            .push(place(f, content, of[i].0, p, rng.next_u64()) as u32);
                     }
                 }
                 Some(Bit::Foe | Bit::Champion) => {
-                    out.foes.push((p, matches!(s.key.get(&c), Some(Bit::Champion))));
+                    out.foes
+                        .push((p, matches!(s.key.get(&c), Some(Bit::Champion))));
                     f.set(p, Use::Keep);
                 }
                 Some(Bit::Critter) => {
@@ -517,8 +659,11 @@ fn stage(plan: &mut Plan, r: Ref<Scene>, z: u32, rng: &mut Rng) -> Option<Staged
                             let side = k.side();
                             let bare = |turn: i32| !wet(side) && !wet(side.turn(turn));
                             if !(bare(2) || bare(-2)) {
-                                t.cells[k as usize] =
-                                    Cell { form: Form::Liquid { depth: 1 }, level, material: water };
+                                t.cells[k as usize] = Cell {
+                                    form: Form::Liquid { depth: 1 },
+                                    level,
+                                    material: water,
+                                };
                             }
                         }
                     }
@@ -530,7 +675,9 @@ fn stage(plan: &mut Plan, r: Ref<Scene>, z: u32, rng: &mut Rng) -> Option<Staged
         }
     }
     for r in &s.ruins {
-        let Some(i) = rng.weighted(r.shells.iter().map(|s| f64::from(s.1))) else { continue };
+        let Some(i) = rng.weighted(r.shells.iter().map(|s| f64::from(s.1))) else {
+            continue;
+        };
         let b = Point::new(at.x + i32::from(r.at.0), at.y + i32::from(r.at.1));
         f.area.buildings.push(Building {
             shell: r.shells[i].0.index,
@@ -557,5 +704,5 @@ fn stage(plan: &mut Plan, r: Ref<Scene>, z: u32, rng: &mut Rng) -> Option<Staged
         out.at = *p;
     }
     plan.anchor(z, out.at);
-    Some(out)
+    out
 }

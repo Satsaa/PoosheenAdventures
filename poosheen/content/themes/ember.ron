@@ -17,7 +17,7 @@
     divider: "low-wall",
     bridge: "stone-bridge",
     stairs: "stairs",
-    dim: (0.35, 0.48),
+    dim: (0.52, 0.65),
     likes: [("fire", 2.5), ("light", 1.3)],
     foes: ["fire"],
     words: ["Burning", "Ember", "Scorched", "Red"],

@@ -264,6 +264,38 @@ fn above(f: &Field, w: usize, h: usize, level: f32) -> Bits {
     })
 }
 
+/// Hills with fewer tiles than this on top are hillocks.
+const HILLOCK: i32 = 60;
+/// So many tiles of straight wall to the south give room for a door.
+const DOOR: usize = 5;
+
+/// Takes away most hillocks. Those that stay have a south wall with room for a door.
+fn fewer_hillocks(rng: &Rng, tier: &mut Tier) {
+    let mut gone = contour::loops(&tier.inner);
+    gone.retain(|ring| {
+        if !(0..HILLOCK).contains(&contour::inside(ring)) {
+            return false;
+        }
+        // The shape is on the right, so its south side runs west. Twice around, for a stretch over
+        // the start.
+        let (mut run, mut longest) = (0, 0);
+        for i in 0..2 * ring.len() {
+            let (a, b) = (ring[i % ring.len()], ring[(i + 1) % ring.len()]);
+            run = if b.y == a.y && b.x < a.x { run + 1 } else { 0 };
+            longest = longest.max(run);
+        }
+        let at = ring[0];
+        let mut dice = rng.nth((u64::from(at.x as u32) << 32) | u64::from(at.y as u32));
+        longest < DOOR || !dice.chance(0.4)
+    });
+    if gone.is_empty() {
+        return;
+    }
+    let gone = contour::fill(tier.inner.w, tier.inner.h, &gone);
+    tier.inner.minus(&gone);
+    tier.outer = tier.inner.plus(&WALL);
+}
+
 pub(crate) fn make(
     rng: &Rng,
     s: &Settings,
@@ -276,7 +308,7 @@ pub(crate) fn make(
     let everywhere = Bits::from_fn(w, h, |x, y| x > 1 && y > 1 && x + 2 < w && y + 2 < h);
     let rough = above(shore, w, h, 1e-6);
     let land = settle(
-        &contour::redraw(&rough, tolerance, 0),
+        &contour::redraw(&rough, tolerance, crate::rough::POOL),
         &everywhere,
         Wall::None,
         STRAIT,
@@ -329,7 +361,8 @@ pub(crate) fn make(
         core.or(&keep);
         let mut wanted = contour::redraw(&wanted.open(LEAST), tolerance, 0);
         wanted.and(&core);
-        let tier = settle(&wanted, &room, Wall::Hill, GAP);
+        let mut tier = settle(&wanted, &room, Wall::Hill, GAP);
+        fewer_hillocks(&rng.fork("hillocks").nth(t as u64), &mut tier);
         if !tier.inner.any() {
             break;
         }

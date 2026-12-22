@@ -2,12 +2,14 @@
 import { initSync, make } from "./view.js";
 
 let ready = false;
+// Says that workers can be had here.
+postMessage("");
 onmessage = ({ data }) => {
   if (!ready) {
     initSync({ module: data });
     ready = true;
     return;
   }
-  const bytes = make(data, (word) => postMessage(word));
+  const bytes = make(data, (word, share) => postMessage([word, share]));
   postMessage(bytes, [bytes.buffer]);
 };

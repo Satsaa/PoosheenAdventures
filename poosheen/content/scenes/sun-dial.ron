@@ -1,0 +1,22 @@
+(
+    name: "The great sundial",
+    about: "Up here it is always right.",
+    often: 0.12,
+    at: [("ledge", 0), ("sun", 4)],
+    only: ["aloft"],
+    landmark: true,
+    lay: [
+        "..f.f.f..",
+        ".........",
+        "f.......f",
+        "....o....",
+        "f.......f",
+        ".........",
+        "..f...f..",
+    ],
+    key: {
+        'o': Any([("statue", 1)]),
+        'f': Any([("floating-stone", 1)]),
+    },
+    ground: Some("sun_slabs"),
+)

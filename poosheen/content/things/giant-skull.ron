@@ -1,0 +1,9 @@
+(
+    name: "Giant skull",
+    about: "It has been dead for so long that it is a place now.",
+    tags: ["cave-mouth", "bone", "knoll"],
+    models: [("giant-skull", 1)],
+    size: (3, 2),
+    solid: true,
+    light: Some((color: 0xff7040, reach: 3, height: 1)),
+)

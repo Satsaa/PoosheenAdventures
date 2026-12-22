@@ -17,7 +17,7 @@
     divider: "rock",
     bridge: "plank-bridge",
     stairs: "stairs",
-    dim: (0.32, 0.45),
+    dim: (0.70, 0.82),
     likes: [("light", 2), ("magic", 2)],
     foes: ["magic"],
     words: ["Glittering", "Violet", "Singing"],

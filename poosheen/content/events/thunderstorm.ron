@@ -4,6 +4,7 @@
     about: "What a hot day ends in.",
     tags: ["weather", "wet-weather", "storm"],
     at: Regions((never: ["cold"])),
+    when: [After(1)],
     chance: 0,
     starts: (0, 24),
     lasts: (1.5, 4),
