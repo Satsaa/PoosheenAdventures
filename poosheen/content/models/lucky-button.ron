@@ -1,0 +1,37 @@
+// A button with four holes, and each has a story.
+(
+    front: 0.7,
+    skins: [
+        (ramp: "crimson", shine: 0.7, polish: 0.4),
+        (ramp: "petal-red", shine: 0.6, polish: 0.4),
+        (ramp: "soot"),
+        (ramp: "cloth"),
+        (ramp: "light", glow: 1, bare: true),
+    ],
+    bones: [
+        (name: "item", at: (0, 0, 0)),
+        (name: "btn", parent: Some("item"), at: (0, 0, 0.3)),
+        (name: "glint", parent: Some("item"), at: (-0.13, 0.1, 0.44), swell: (-1, -1, -1)),
+    ],
+    parts: [
+        (bone: "btn", skin: 0, shape: Drum(r: 0.27, half: 0.045, round: 0.02), at: (0, 0, 0), turn: (90, 0, 0)),
+        (bone: "btn", skin: 1, shape: Ring(r: 0.23, tube: 0.04), at: (0, 0.03, 0), turn: (90, 0, 0)),
+        (bone: "glint", skin: 4, shape: Limb(to: (0, 0, 0.18), from_r: 0.012, to_r: 0.012), at: (0, 0, -0.09)),
+        (bone: "glint", skin: 4, shape: Limb(to: (0.18, 0, 0), from_r: 0.012, to_r: 0.012), at: (-0.09, 0, 0)),
+    ],
+    marks: [
+        (bone: "btn", skin: 2, shape: Ball(0.05), at: (-0.1, 0.05, -0.1)),
+        (bone: "btn", skin: 2, shape: Ball(0.05), at: (-0.1, 0.05, 0.1)),
+        (bone: "btn", skin: 2, shape: Ball(0.05), at: (0.1, 0.05, -0.1)),
+        (bone: "btn", skin: 2, shape: Ball(0.05), at: (0.1, 0.05, 0.1)),
+    ],
+    clips: {
+        "idle": (seconds: 2.4, frames: 12, tracks: [
+            (bone: "item", of: Move, waves: [(amount: (0, 0, 0.03))]),
+            (bone: "btn", of: Turn, keys: [(0, (0, 0, 0)), (0.4, (0, 180, 0)), (0.6, (0, 180, 0)), (0.99, (0, 360, 0))]),
+            (bone: "glint", of: Swell, keys: [(0.6, (0, 0, 0)), (0.7, (1, 1, 1)), (0.85, (0.8, 0.8, 0.8)), (0.95, (0, 0, 0))]),
+        ]),
+    },
+    grip: (at: (0, 0, 0.12), turn: (-8, -14, 0), floats: Some("item")),
+    views: 1,
+)

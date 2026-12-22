@@ -4,7 +4,7 @@
 //! Units are tiles. +x is east, +y south toward the viewer, +z up. A model faces south and stands on
 //! z = 0 with its footprint centred on the origin.
 
-use crate::{Kind, Ramp, Ref};
+use crate::{Kind, Ramp, Ref, Sign};
 use core_::geom::Dir8;
 use serde::Deserialize;
 use std::collections::BTreeMap;
@@ -56,6 +56,10 @@ pub struct Model {
     /// Links along the sides of tiles only, not across their corners: floor, bars.
     #[serde(default)]
     pub square: bool,
+    /// Goes straight from side to side of its tile, east to west unless its neighbours are north and south:
+    /// bars, that leave no way around them. Turns and crossings link to their neighbours only.
+    #[serde(default)]
+    pub runs: bool,
 }
 
 /// How a model gets into a state, is in it, and leaves it again. All are names of clips.
@@ -83,6 +87,30 @@ pub struct Signs {
     /// From the first to the last of a row, however many there are. Its middle is where the bone rests.
     #[serde(default)]
     pub row: V3,
+    /// With more than three in a row, every second one is this far from the others, for room.
+    #[serde(default)]
+    pub zigzag: V3,
+    /// Where the shape of the sign goes. On the bone of a row there is one for each of the row.
+    #[serde(default)]
+    pub faces: Vec<Face>,
+    /// The skin of what stands in for a shape while there is no sign to show.
+    #[serde(default)]
+    pub blank: Option<usize>,
+}
+
+/// Where the shape of a sign is, and how large: made upright, looking south, from -1 to 1 in x and z.
+#[derive(Deserialize, Debug, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Face {
+    #[serde(default = "root")]
+    pub bone: String,
+    pub skin: usize,
+    #[serde(default)]
+    pub at: V3,
+    #[serde(default)]
+    pub turn: V3,
+    /// Half as wide as the shape.
+    pub size: f32,
 }
 
 /// How a thing is worn or held.
@@ -115,6 +143,7 @@ impl Default for Model {
             states: BTreeMap::new(),
             signs: None,
             square: false,
+            runs: false,
         }
     }
 }
@@ -281,10 +310,32 @@ impl Model {
         model
     }
 
-    /// This model showing these signs, first to last, each in its ramp. Those of a row that move do so one
-    /// after the other.
-    pub fn telling(&self, signs: &[Ref<Ramp>]) -> Self {
-        let Some(row) = &self.signs else {
+    /// This model showing these signs, first to last, each in its ramp and its shape. Those of a row that move
+    /// do so one after the other.
+    pub fn telling(&self, signs: &[&Sign]) -> Self {
+        let mut model = self.shown(signs);
+        // Only where a bone is comes down to those on it, not its size: a shape grows with tracks of its own.
+        let faces: Vec<_> = model
+            .bones
+            .iter()
+            .filter(|b| b.name.contains(FACE))
+            .filter_map(|b| Some((b.name.clone(), b.parent.clone()?)))
+            .collect();
+        for clip in model.clips.values_mut() {
+            for (name, on) in &faces {
+                let grows = |t: &&Track| t.of == Motion::Swell && t.bone == *on;
+                let own: Vec<_> = clip.tracks.iter().filter(grows).cloned().collect();
+                clip.tracks.extend(own.into_iter().map(|t| Track {
+                    bone: name.clone(),
+                    ..t
+                }));
+            }
+        }
+        model
+    }
+
+    fn shown(&self, signs: &[&Sign]) -> Self {
+        let (Some(row), Some(own)) = (&self.signs, signs.first()) else {
             return self.clone();
         };
         let mut model = self.clone();
@@ -294,41 +345,51 @@ impl Model {
                 ..s.clone()
             })
         };
-        if let Some(own) = signs.first() {
-            model.skins = dyed(*own).collect();
+        model.skins = dyed(own.ramp).collect();
+        model.parts.retain(|p| Some(p.skin) != row.blank);
+        let sign = row.bone.as_deref().unwrap_or_default();
+        for face in row.faces.iter().filter(|f| f.bone != sign) {
+            own.drawn(face, &face.bone, 0, &mut model);
         }
-        let sign = row.bone.as_deref();
-        let Some(bone) = model
-            .bones
-            .iter()
-            .position(|b| Some(b.name.as_str()) == sign)
-        else {
+        let Some(bone) = model.bones.iter().position(|b| b.name == sign) else {
             return model;
         };
         let bone = model.bones.remove(bone);
-        model.parts.retain(|p| p.bone != bone.name);
+        let (every, rest) = std::mem::take(&mut model.parts)
+            .into_iter()
+            .partition::<Vec<_>, _>(|p| p.bone == bone.name);
+        model.parts = rest;
         model.marks.retain(|m| m.bone != bone.name);
         for clip in model.clips.values_mut() {
             clip.tracks.retain(|t| t.bone != bone.name);
         }
         let all = signs.len() as f32;
         let gaps = (all - 1.0).max(1.0);
-        for (i, ramp) in signs.iter().enumerate() {
+        for (i, sign) in signs.iter().enumerate() {
             let name = format!("{}-{i}", bone.name);
             let first = model.skins.len();
-            model.skins.extend(dyed(*ramp));
+            model.skins.extend(dyed(sign.ramp));
             let along = i as f32 / gaps - if signs.len() > 1 { 0.5 } else { 0.0 };
+            let aside = match (signs.len() > 3, i % 2) {
+                (false, _) => 0.0,
+                (_, 0) => -0.5,
+                _ => 0.5,
+            };
             model.bones.push(Bone {
                 name: name.clone(),
-                at: std::array::from_fn(|k| bone.at[k] + row.row[k] * along),
+                at: std::array::from_fn(|k| {
+                    bone.at[k] + row.row[k] * along + row.zigzag[k] * aside
+                }),
                 ..bone.clone()
             });
-            let own = self.parts.iter().filter(|p| p.bone == bone.name);
-            model.parts.extend(own.map(|p| Part {
+            model.parts.extend(every.iter().map(|p| Part {
                 bone: name.clone(),
                 skin: p.skin + first,
                 ..p.clone()
             }));
+            for face in row.faces.iter().filter(|f| f.bone == bone.name) {
+                sign.drawn(face, &name, first, &mut model);
+            }
             let own = self.marks.iter().filter(|m| m.bone == bone.name);
             model.marks.extend(own.map(|m| Mark {
                 bone: name.clone(),
@@ -363,10 +424,19 @@ impl Model {
         for clip in model.clips.values_mut() {
             clip.tracks.retain(|t| t.bone != LINK);
         }
-        for &way in neighbours {
-            if self.square && way.diagonal() {
-                continue;
+        let mut ways: Vec<Dir8> = neighbours.to_vec();
+        if self.square {
+            ways.retain(|w| !w.diagonal());
+        }
+        if self.runs {
+            let along = |a, b| ways.iter().all(|w| [a, b].contains(w));
+            if along(Dir8::E, Dir8::W) {
+                ways = vec![Dir8::E, Dir8::W];
+            } else if along(Dir8::N, Dir8::S) {
+                ways = vec![Dir8::N, Dir8::S];
             }
+        }
+        for way in ways {
             let still = format!("still-{}", way as u8);
             let name = format!("{LINK}-{}", way as u8);
             for (clip, own) in &self.clips {
@@ -380,13 +450,15 @@ impl Model {
             }
             // To the edge of the tile, or to its corner, and some more that the neighbour covers.
             let (dx, dy) = way.delta();
+            let open = neighbours.contains(&way);
             let far = if dx != 0 && dy != 0 { SQRT_2 } else { 1.0 };
             for name in [&still, &name] {
                 model.bones.push(Bone {
                     name: name.clone(),
                     turn: [0.0, 0.0, (way as i32 - Dir8::E as i32) as f32 * 45.0],
-                    swell: [far * 1.2 - 1.0, 0.0, 0.0],
-                    ends: Some(far * 0.5),
+                    // Where nobody goes on with it, it stops at the edge.
+                    swell: [if open { far * 1.2 - 1.0 } else { 0.0 }, 0.0, 0.0],
+                    ends: open.then_some(far * 0.5),
                     ..Bone::default()
                 });
             }
@@ -526,7 +598,11 @@ impl Kind for Model {
             if let Some(b) = s.bone.as_ref().filter(|n| !bone(n)) {
                 out.push(format!("signs: no bone {b}"));
             }
-            if let Some(i) = s.skins.iter().find(|i| **i >= self.skins.len()) {
+            if let Some(f) = s.faces.iter().find(|f| !bone(&f.bone)) {
+                out.push(format!("signs: no bone {}", f.bone));
+            }
+            let skins = s.skins.iter().chain(s.faces.iter().map(|f| &f.skin));
+            if let Some(i) = skins.chain(&s.blank).find(|i| **i >= self.skins.len()) {
                 out.push(format!("signs: no skin {i}"));
             }
             let hangs = |b: &Bone| b.parent.is_some() && b.parent == s.bone;
@@ -826,6 +902,8 @@ impl Track {
 
 /// What tracks call the parts that reach out to neighbours.
 const LINK: &str = "link";
+/// Within the names of the bones that carry the shapes of signs.
+const FACE: &str = "-face-";
 
 #[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Motion {
@@ -869,4 +947,25 @@ const fn whole() -> f32 {
 }
 const fn once() -> u8 {
     1
+}
+
+impl Sign {
+    /// Puts its shape on a bone of a model, with the skins from `first` on.
+    fn drawn(&self, face: &Face, bone: &str, first: usize, model: &mut Model) {
+        let name = format!("{bone}{FACE}{}", model.bones.len());
+        model.bones.push(Bone {
+            name: name.clone(),
+            parent: Some(bone.to_owned()),
+            at: face.at,
+            turn: face.turn,
+            ..Bone::default()
+        });
+        model.parts.extend(self.shape.iter().map(|p| Part {
+            bone: name.clone(),
+            skin: first + face.skin,
+            shape: p.shape.times(face.size),
+            at: p.at.map(|c| c * face.size),
+            ..p.clone()
+        }));
+    }
 }

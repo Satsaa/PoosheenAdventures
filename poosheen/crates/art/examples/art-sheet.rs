@@ -270,7 +270,7 @@ fn main() {
                 m = m.dyed(find(&content.ramps, from).0, find(&content.ramps, to).0);
             }
             let signs = a.signs.iter().map(|s| Ref::<Sign>::new(*s));
-            let signs: Vec<_> = signs.map(|s| content.signs[s].ramp).collect();
+            let signs: Vec<_> = signs.map(|s| &content.signs[s]).collect();
             m = m.telling(&signs);
             // What links stands alone here.
             (

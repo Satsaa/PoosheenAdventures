@@ -32,7 +32,12 @@
         "open": (seconds: 0.6, frames: 6, once: true, tracks: [
             (bone: "door", of: Turn, keys: [(0, (0, 0, 0)), (1, (0, 0, -82))]),
         ]),
+        "ajar": (seconds: 3.2, frames: 8, tracks: [
+            (bone: "door", of: Turn, keys: [(0, (0, 0, -82))]),
+            (bone: "door", of: Turn, waves: [(amount: (0, 0, 7))]),
+            (bone: "wreath", of: Turn, waves: [(amount: (0, 9, 0))]),
+        ]),
     },
     views: 1,
-    states: {"set": (enters: Some("open"))},
+    states: {"set": (enters: Some("open"), stays: Some("ajar"))},
 )

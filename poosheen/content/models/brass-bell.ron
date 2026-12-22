@@ -1,0 +1,35 @@
+// A little bell that rings by itself, a moment before somebody comes in.
+(
+    front: 0.7,
+    size: 1.1,
+    skins: [
+        (ramp: "brass", shine: 0.95, polish: 0.5),
+        (ramp: "wood", grain: Some(Wood(0.05))),
+        (ramp: "soot"),
+        (ramp: "light", glow: 1, bare: true),
+    ],
+    bones: [
+        (name: "item", at: (0, 0, 0)),
+        (name: "bell", parent: Some("item"), at: (0, 0, 0.52)),
+        (name: "wave", parent: Some("item"), at: (0, 0.05, 0.28), swell: (-1, -1, -1)),
+    ],
+    parts: [
+        (bone: "bell", skin: 1, shape: Limb(to: (0, 0, 0.18), from_r: 0.045, to_r: 0.055), at: (0, 0, 0)),
+        (bone: "bell", skin: 0, shape: Ball(0.055), at: (0, 0, -0.02)),
+        (bone: "bell", skin: 2, shape: Ball(0.05), at: (0, 0, -0.35)),
+        (bone: "bell", skin: 0, shape: Cone(base: 0.2, tip: 0.11, height: 0.24), at: (0, 0, -0.33)),
+        (bone: "bell", skin: 0, shape: Ball(0.112), at: (0, 0, -0.1), join: Soft(0.03)),
+        (bone: "bell", skin: 0, shape: Ring(r: 0.19, tube: 0.035), at: (0, 0, -0.32)),
+        (bone: "wave", skin: 3, shape: Limb(to: (0.04, 0, 0.14), from_r: 0.018, to_r: 0.018), at: (0.3, 0, -0.07)),
+        (bone: "wave", skin: 3, shape: Limb(to: (-0.04, 0, 0.14), from_r: 0.018, to_r: 0.018), at: (-0.3, 0, -0.07)),
+    ],
+    clips: {
+        "idle": (seconds: 2.4, frames: 12, tracks: [
+            (bone: "item", of: Move, waves: [(amount: (0, 0, 0.03))]),
+            (bone: "bell", of: Turn, keys: [(0.4, (0, 0, 0)), (0.47, (0, 26, 0)), (0.55, (0, -26, 0)), (0.63, (0, 18, 0)), (0.71, (0, -12, 0)), (0.8, (0, 0, 0))]),
+            (bone: "wave", of: Swell, keys: [(0.42, (0, 0, 0)), (0.5, (1, 1, 1)), (0.7, (1.2, 1.2, 1.2)), (0.8, (0, 0, 0))]),
+        ]),
+    },
+    grip: (at: (0, 0, 0.12), turn: (-8, -14, 0), floats: Some("item")),
+    views: 1,
+)

@@ -36,7 +36,7 @@ fn put_together() -> Vec<(String, Model)> {
         CONTENT
             .signs
             .iter()
-            .map(|(.., s)| s.ramp)
+            .map(|(.., s)| s)
             .take(n)
             .collect::<Vec<_>>()
     };
@@ -313,5 +313,30 @@ fn faces_survive_at_16() {
             seen >= eyes.sum::<usize>(),
             "{name}: its eyes are lost at 16"
         );
+    }
+}
+
+/// Whoever cannot tell the colors apart still can tell the signs: all in one color, they differ by shape.
+#[test]
+fn signs_are_known_without_their_color() {
+    let ramp = CONTENT.signs.iter().next().unwrap().2.ramp;
+    let signs: Vec<_> = CONTENT
+        .signs
+        .iter()
+        .map(|(_, n, s)| (n, content::Sign { ramp, ..s.clone() }))
+        .collect();
+    for (_, name, m) in CONTENT.models.iter().filter(|(.., m)| m.signs.is_some()) {
+        for px in SIZES {
+            let shown = |s| Baker::new(&m.telling(&[s]), px).bake("idle", 0, Dir8::S);
+            for (i, (a, one)) in signs.iter().enumerate() {
+                for (b, other) in &signs[i + 1..] {
+                    let much = differing(&shown(one), &shown(other));
+                    assert!(
+                        much >= usize::from(px) / 4,
+                        "{name} at {px}: {a} and {b} differ by {much} pixels only"
+                    );
+                }
+            }
+        }
     }
 }
