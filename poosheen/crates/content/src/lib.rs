@@ -7,9 +7,11 @@
 //! A new *kind* of entry is a struct with [`Kind`] and one line in [`kinds!`].
 
 mod defs;
+mod inside;
 pub mod model;
 
 pub use defs::*;
+pub use inside::*;
 pub use model::Model;
 
 use serde::{Deserialize, Deserializer, de::DeserializeOwned, de::Error as _};
@@ -285,6 +287,10 @@ kinds! {
     biomes: Biome,
     things: Thing,
     rules: Rule,
+    places: Place,
+    themes: Theme,
+    rooms: Purpose,
+    ideas: Idea,
 }
 
 impl Content {
