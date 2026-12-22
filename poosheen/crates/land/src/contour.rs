@@ -163,7 +163,7 @@ pub fn fill(w: usize, h: usize, chains: &[Vec<Point>]) -> Bits {
 }
 
 /// Tiles inside a closed chain, negative when the shape is around it.
-fn inside(ring: &[Point]) -> i32 {
+pub fn inside(ring: &[Point]) -> i32 {
     let next = ring.iter().cycle().skip(1);
     ring.iter()
         .zip(next)

@@ -10,6 +10,10 @@ use core_::Rng;
 /// Tiles between samples. Fine enough for the smallest hill.
 const PITCH: i32 = 2;
 
+/// Sea within the land is a sea of its own from this many tiles on. Less is a puddle at which rivers
+/// would end, and lakes are made elsewhere.
+pub const POOL: i32 = 900;
+
 pub struct Rough {
     /// Above 0 is land.
     pub shore: Field,
@@ -194,8 +198,48 @@ fn fitted(rng: &Rng, s: &Settings) -> Field {
     })
 }
 
+/// Lifts what sea lies within the land in puddles.
+fn no_pools(shore: &mut Field) {
+    let (w, h) = (shore.w, shore.h);
+    let most = (POOL / (PITCH * PITCH)) as usize;
+    let mut seen: Vec<bool> = shore.data.iter().map(|v| *v > 0.0).collect();
+    let mut pool = Vec::new();
+    for k in 0..w * h {
+        if seen[k] {
+            continue;
+        }
+        seen[k] = true;
+        pool.clear();
+        pool.push(k);
+        let mut done = 0;
+        while done < pool.len() {
+            let k = pool[done];
+            done += 1;
+            let (x, y) = (k % w, k / w);
+            let beside = [
+                (x > 0).then(|| k - 1),
+                (x + 1 < w).then(|| k + 1),
+                (y > 0).then(|| k - w),
+                (y + 1 < h).then(|| k + w),
+            ];
+            for n in beside.into_iter().flatten() {
+                if !seen[n] {
+                    seen[n] = true;
+                    pool.push(n);
+                }
+            }
+        }
+        if pool.len() < most {
+            for k in &pool {
+                shore.data[*k] = 0.01;
+            }
+        }
+    }
+}
+
 pub fn make(rng: &Rng, s: &Settings) -> Rough {
-    let shore = fitted(&rng.fork("coast"), s);
+    let mut shore = fitted(&rng.fork("coast"), s);
+    no_pools(&mut shore);
     let far = distance(&shore, |i| shore.data[i] > 0.0);
     let inland = shore.like(|i, _, _| far[i]);
 

@@ -1,7 +1,12 @@
 //! What later steps want to know about the finished land without looking at every tile again.
 
-use crate::{relief::Run, water::toward};
-use core_::{Area, Dir8, Form, Point, Tri};
+use crate::{
+    par,
+    relief::Run,
+    spans::{Span, Spans},
+    water::toward,
+};
+use core_::{Area, Dir8, Form, Point};
 use std::collections::BTreeMap;
 
 /// Level dry ground one can walk all over.
@@ -50,54 +55,37 @@ pub struct Patches {
 }
 
 fn find(area: &Area) -> (Vec<u32>, Vec<Patch>) {
-    let floor = |i: usize, t: usize| area.tiles[i].cells[t].form == Form::Floor;
-    let mut seen = vec![0u8; area.tiles.len()];
+    let spans = Spans::by(area.tiles.len(), area.w as usize, |i| {
+        area.tiles[i].cells.map(|c| {
+            if c.form == Form::Floor {
+                c.level as u8 as u16
+            } else {
+                u16::MAX
+            }
+        })
+    });
+    let (number, found) = spans.pieces(|s| u32::from(s.owner));
+    let place = |s: &Span| Point::new(s.from as i32, s.y as i32);
+    let mut all: Vec<Patch> = found
+        .iter()
+        .map(|(first, size)| {
+            let s = &spans.all[*first as usize];
+            Patch {
+                level: s.owner as u8 as i8,
+                size: *size,
+                at: place(s),
+            }
+        })
+        .collect();
     let mut of = vec![NO_PATCH; area.tiles.len()];
-    let mut all: Vec<Patch> = Vec::new();
-    let mut open: Vec<(Point, Tri)> = Vec::new();
-    for i in 0..area.tiles.len() {
-        for t in Tri::ALL {
-            if seen[i] >> t as u8 & 1 == 1 || !floor(i, t as usize) {
-                continue;
+    let mut whole = vec![false; all.len()];
+    for (s, n) in spans.all.iter().zip(&number) {
+        if s.part == 4 {
+            let k = area.index(place(s));
+            of[k..k + (s.to - s.from) as usize].fill(*n);
+            if !std::mem::replace(&mut whole[*n as usize], true) {
+                all[*n as usize].at = place(s);
             }
-            let start = Point::new(i as i32 % area.w, i as i32 / area.w);
-            let level = area.tiles[i].cells[t as usize].level;
-            let me = all.len() as u32;
-            let mut patch = Patch {
-                level,
-                size: 0,
-                at: start,
-            };
-            let mut whole = false;
-            seen[i] |= 1 << t as u8;
-            open.push((start, t));
-            while let Some((p, t)) = open.pop() {
-                patch.size += 1;
-                let k = area.index(p);
-                let tile = &area.tiles[k];
-                if of[k] == NO_PATCH
-                    && tile
-                        .cells
-                        .iter()
-                        .all(|c| c.form == Form::Floor && c.level == level)
-                {
-                    of[k] = me;
-                    if !whole {
-                        (patch.at, whole) = (p, true);
-                    }
-                }
-                for (q, u) in t.neighbours(p) {
-                    if let Some(c) = area.cell(q, u) {
-                        let j = area.index(q);
-                        if c.form == Form::Floor && c.level == level && seen[j] >> u as u8 & 1 == 0
-                        {
-                            seen[j] |= 1 << u as u8;
-                            open.push((q, u));
-                        }
-                    }
-                }
-            }
-            all.push(patch);
         }
     }
     (of, all)
@@ -119,78 +107,92 @@ pub fn patches(area: &Area, runs: &[Run]) -> Patches {
     let run_at = |p: Point, level: i8| {
         (0..4).find_map(|k| toes.get(&(p.y + k / 2, p.x + k % 2, level)).copied())
     };
-    let mut found: BTreeMap<(u32, u32, Between), Touch> = BTreeMap::new();
+    type Found = BTreeMap<(u32, u32, Between), Touch>;
+    // The shorter way counts, the first of them where two are as short.
+    let note = |found: &mut Found, new: Touch| {
+        found
+            .entry((new.from, new.to, new.between))
+            .and_modify(|t| {
+                let long = t.long + new.long;
+                if new.gap < t.gap {
+                    *t = new;
+                }
+                t.long = long;
+            })
+            .or_insert(new);
+    };
+    let mut found = Found::new();
     for dir in [Dir8::E, Dir8::S] {
         let (lines, long) = if dir == Dir8::E {
             (area.h, area.w)
         } else {
             (area.w, area.h)
         };
-        for line in 0..lines {
-            let at = |i: i32| {
-                if dir == Dir8::E {
-                    Point::new(i, line)
-                } else {
-                    Point::new(line, i)
-                }
-            };
-            // The last whole ground, and what was seen since.
-            let mut last: Option<i32> = None;
-            let (mut wet, mut wall) = (false, false);
-            for i in 0..long {
-                let p = at(i);
-                let k = area.index(p);
-                if of[k] == NO_PATCH {
-                    for c in area.tiles[k].cells {
-                        wet |= matches!(c.form, Form::Liquid { .. } | Form::Fall { .. });
-                        wall |= matches!(c.form, Form::Wall { .. });
+        const BAND: i32 = 64;
+        let bands = par::map((lines as usize).div_ceil(BAND as usize), |b| {
+            let mut found = Found::new();
+            let from = b as i32 * BAND;
+            for line in from..(from + BAND).min(lines) {
+                let at = |i: i32| {
+                    if dir == Dir8::E {
+                        Point::new(i, line)
+                    } else {
+                        Point::new(line, i)
                     }
-                    continue;
-                }
-                if let Some(j) = last.filter(|j| *j + 1 < i) {
-                    let (a, b) = (of[area.index(at(j))], of[k]);
-                    let (la, lb) = (all[a as usize].level, all[b as usize].level);
-                    let gap = i - j - 1;
-                    let (from, to, foot, toward) = if la <= lb {
-                        (a, b, at(j), dir)
-                    } else {
-                        (b, a, p, dir.opposite())
-                    };
-                    let between = if wall && !wet && la != lb {
-                        let first = foot.step(toward);
-                        run_at(first, la.min(lb))
-                            .or_else(|| run_at(first.step(toward), la.min(lb)))
-                            .map(|run| Between::Wall { run })
-                    } else if wet && !wall && la == lb && a != b && gap <= WIDEST {
-                        Some(Between::Water)
-                    } else {
-                        None
-                    };
-                    if let Some(between) = between {
-                        let new = Touch {
-                            from,
-                            to,
-                            between,
-                            at: foot,
-                            toward,
-                            gap: gap as u16,
-                            long: 1,
+                };
+                // The last whole ground, and what was seen since.
+                let mut last: Option<i32> = None;
+                let (mut wet, mut wall) = (false, false);
+                for i in 0..long {
+                    let p = at(i);
+                    let k = area.index(p);
+                    if of[k] == NO_PATCH {
+                        for c in area.tiles[k].cells {
+                            wet |= matches!(c.form, Form::Liquid { .. } | Form::Fall { .. });
+                            wall |= matches!(c.form, Form::Wall { .. });
+                        }
+                        continue;
+                    }
+                    if let Some(j) = last.filter(|j| *j + 1 < i) {
+                        let (a, b) = (of[area.index(at(j))], of[k]);
+                        let (la, lb) = (all[a as usize].level, all[b as usize].level);
+                        let gap = i - j - 1;
+                        let (from, to, foot, toward) = if la <= lb {
+                            (a, b, at(j), dir)
+                        } else {
+                            (b, a, p, dir.opposite())
                         };
-                        found
-                            .entry((from, to, between))
-                            .and_modify(|t| {
-                                let long = t.long + 1;
-                                if new.gap < t.gap {
-                                    *t = new;
-                                }
-                                t.long = long;
-                            })
-                            .or_insert(new);
+                        let between = if wall && !wet && la != lb {
+                            let first = foot.step(toward);
+                            run_at(first, la.min(lb))
+                                .or_else(|| run_at(first.step(toward), la.min(lb)))
+                                .map(|run| Between::Wall { run })
+                        } else if wet && !wall && la == lb && a != b && gap <= WIDEST {
+                            Some(Between::Water)
+                        } else {
+                            None
+                        };
+                        if let Some(between) = between {
+                            let new = Touch {
+                                from,
+                                to,
+                                between,
+                                at: foot,
+                                toward,
+                                gap: gap as u16,
+                                long: 1,
+                            };
+                            note(&mut found, new);
+                        }
                     }
+                    last = Some(i);
+                    (wet, wall) = (false, false);
                 }
-                last = Some(i);
-                (wet, wall) = (false, false);
             }
+            found
+        });
+        for t in bands.into_iter().flat_map(Found::into_values) {
+            note(&mut found, t);
         }
     }
     Patches {

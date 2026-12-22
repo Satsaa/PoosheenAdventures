@@ -61,6 +61,8 @@ fn biome(name: &str) -> [f32; 3] {
         "mountain" => [170., 172., 184.],
         "badlands" => [178., 104., 78.],
         "beach" => [240., 218., 150.],
+        "heath" => [138., 130., 142.],
+        "steppe" => [186., 180., 100.],
         _ => [200., 80., 200.],
     }
 }
@@ -134,6 +136,76 @@ fn cut(a: &Area, at: Point, size: (i32, i32)) -> Area {
     out
 }
 
+/// Numbers of one land, and the likeliest to be wondered at among its neighbours.
+fn stats(l: &land::Land, content: &Content) {
+    let m = land::measure::measure(l, content);
+    println!("  {m:.3?}");
+    let of = |b: u16| content.biomes.iter().nth(b as usize).unwrap();
+    let mut met: Vec<_> = land::measure::meetings(&l.area)
+        .into_iter()
+        .filter(|((a, b), _)| {
+            land::measure::unlike(&of(*a).2.likes, &of(*b).2.likes) > land::measure::UNLIKELY
+        })
+        .collect();
+    met.sort_by_key(|(_, m)| std::cmp::Reverse(m.open));
+    for ((a, b), m) in met.iter().take(5) {
+        println!(
+            "  {} beside {}: {} at {},{}",
+            of(*a).1,
+            of(*b).1,
+            m.open,
+            m.at.x,
+            m.at.y
+        );
+    }
+    let mut size = vec![0u32; content.biomes.iter().count()];
+    for o in l.area.owner.iter().flatten().filter(|o| **o != u16::MAX) {
+        size[l.area.regions[*o as usize].biome as usize] += 1;
+    }
+    let all: u32 = size.iter().sum();
+    let shares: Vec<String> = size
+        .iter()
+        .enumerate()
+        .map(|(b, n)| format!("{} {:.1}", of(b as u16).1, 100.0 * *n as f32 / all as f32))
+        .collect();
+    println!("  biomes % {}", shares.join(", "));
+    // The rare ones, by size.
+    let mut tiles = vec![0u32; l.area.regions.len()];
+    for o in l.area.owner.iter().flatten().filter(|o| **o != u16::MAX) {
+        tiles[l.area.regions[*o as usize].parent.unwrap_or(*o) as usize] += 1;
+    }
+    let rare = (l.area.regions.iter().zip(&tiles))
+        .filter(|(r, _)| r.parent.is_none() && of(r.biome).2.weight < 0.1)
+        .map(|(r, n)| {
+            format!(
+                "{} ({} tiles at {},{})",
+                r.name,
+                n / 4,
+                r.label.x,
+                r.label.y
+            )
+        });
+    println!("  rare {}", rare.collect::<Vec<_>>().join("; "));
+    let some = l
+        .area
+        .regions
+        .iter()
+        .rev()
+        .step_by(l.area.regions.len() / 24 + 1);
+    println!(
+        "  names {}",
+        some.map(|r| r.name.as_str()).collect::<Vec<_>>().join(", ")
+    );
+    let arms = l.rivers.iter().filter_map(|r| match r.from {
+        land::End::River(..) => Some(format!("{},{}>{:?}", r.line[0].x, r.line[0].y, r.to)),
+        _ => None,
+    });
+    let raised = l.patches.all.iter().filter(|p| p.level > 0);
+    let small = raised.clone().filter(|p| p.size < 4 * 60).count();
+    println!("  raised {}, small {small}", raised.count());
+    println!("  arms {}", arms.collect::<Vec<_>>().join(" "));
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let get = |k: &str| {
@@ -205,6 +277,28 @@ fn main() {
             land.patches.all.len(),
             land.patches.touches.len(),
         );
+        if get("lines").is_some() {
+            // Rivers through the window, corner by corner.
+            for (n, r) in land.rivers.iter().enumerate() {
+                let inside =
+                    |p: &&Point| (x..x + size.0).contains(&p.x) && (y..y + size.1).contains(&p.y);
+                let seen: Vec<String> = (r.line.iter().filter(inside))
+                    .map(|p| format!("{},{}", p.x - x, p.y - y))
+                    .collect();
+                if !seen.is_empty() {
+                    let wide = r.width.last();
+                    println!(
+                        "  river {n} {:?} to {:?}, {wide:?} wide: {}",
+                        r.from,
+                        r.to,
+                        seen.join(" ")
+                    );
+                }
+            }
+        }
+        if get("stats").is_some() {
+            stats(&land, &content);
+        }
         if get("check").is_some() {
             let found = land::check(a);
             println!("seed {seed}: {} breaches", found.len());
