@@ -1,0 +1,115 @@
+// First pass: pictures from the atlas into the layers of the low-resolution picture. Pixels are copied one to
+// one; nothing here samples, scales or mixes.
+
+struct View {
+    corner: vec2<i32>,
+    size: vec2<i32>,
+    seconds: f32,
+    pad: f32,
+};
+@group(0) @binding(0) var<uniform> view: View;
+@group(0) @binding(1) var atlas: texture_2d_array<f32>;
+@group(0) @binding(2) var strips: texture_2d<i32>;
+@group(0) @binding(3) var swaps: texture_2d<u32>;
+
+struct Inst {
+    @location(0) at: vec2<i32>,
+    // Height of its ground, sorting row from `at.y`.
+    @location(1) zs: vec2<i32>,
+    @location(2) slot: u32,
+    // Seconds ahead in 1/64, drawing to hold or 0xffff.
+    @location(3) play: vec2<u32>,
+    // Layer, 1 stands | 2 is a thing, swap low and high.
+    @location(4) misc: vec4<u32>,
+};
+
+struct Flat {
+    @builtin(position) pos: vec4<f32>,
+    @location(0) @interpolate(flat) origin: vec2<i32>,
+    // Page layer, height, sorting row on the picture, layer and flags.
+    @location(1) @interpolate(flat) info: vec4<i32>,
+    @location(2) @interpolate(flat) swap: u32,
+};
+
+@vertex
+fn vs(@builtin(vertex_index) v: u32, i: Inst) -> Flat {
+    let row = i32(i.slot / 512u);
+    let col = i32(i.slot % 512u) * 2;
+    let head = textureLoad(strips, vec2<i32>(col + 1, row), 0);
+    let count = max(head.w & 1023, 1);
+    let rate = f32(head.w >> 10u) / 256.0;
+    var frame = i32(floor((view.seconds + f32(i.play.x) / 64.0) * rate)) % count;
+    if i.play.y != 0xffffu {
+        frame = min(i32(i.play.y), count - 1);
+    }
+    let rect = textureLoad(strips, vec2<i32>(col + frame * 2, row), 0);
+    let more = textureLoad(strips, vec2<i32>(col + frame * 2 + 1, row), 0);
+    let place = i.at - more.xy - view.corner;
+    let c = vec2<i32>(i32(v & 1u), i32(v >> 1u));
+    let p = vec2<f32>(place + c * rect.zw) / vec2<f32>(view.size) * 2.0 - 1.0;
+    var out: Flat;
+    out.pos = vec4<f32>(p.x, -p.y, 0.5, 1.0);
+    out.origin = rect.xy - place;
+    out.info = vec4<i32>(
+        more.z,
+        i.zs.x,
+        i.at.y + i.zs.y - view.corner.y,
+        i32(i.misc.x) | i32(i.misc.y) << 8u,
+    );
+    out.swap = i.misc.z | i.misc.w << 8u;
+    return out;
+}
+
+struct Layers {
+    @location(0) paint: vec4<f32>,
+    @location(1) normal: vec4<f32>,
+    @location(2) rest: vec4<f32>,
+    @builtin(frag_depth) depth: f32,
+};
+
+@fragment
+fn fs(in: Flat) -> Layers {
+    let px = vec2<i32>(floor(in.pos.xy));
+    let t = in.origin + px;
+    var a = textureLoad(atlas, t, in.info.x, 0);
+    if a.w == 0.0 {
+        discard;
+    }
+    let b = textureLoad(atlas, t, in.info.x + 1, 0);
+    let c = textureLoad(atlas, t, in.info.x + 2, 0);
+    let flags = in.info.w >> 8u;
+    let stands = (flags & 1) != 0;
+    if in.swap != 0u {
+        let ramp = u32(a.x * 255.0 + 0.5) | u32(a.y * 255.0 + 0.5) << 8u;
+        for (var k = 0; k < 8; k++) {
+            let s = textureLoad(swaps, vec2<i32>(k, i32(in.swap)), 0).xy;
+            if s.x == ramp + 1u {
+                a.x = f32(s.y & 255u) / 255.0;
+                a.y = f32(s.y >> 8u) / 255.0;
+                break;
+            }
+        }
+    }
+    let up = i32(b.w * 255.0 + 0.5);
+    let z = in.info.y + up;
+    // What is nearer to the viewer along the line of sight is higher, so height is depth. A standing picture is
+    // taken as an upright board on its spot: two of them never cut through each other.
+    var key = f32(z * 16);
+    if stands {
+        key = f32((in.info.y + max(in.info.z - px.y, 0)) * 16 + 24);
+    }
+    key += f32(in.info.w & 7);
+    if (flags & 3) == 2 {
+        key += 8.0;
+    }
+    var out: Layers;
+    let solid = a.w > 0.75;
+    // Says that something is here, whether it is more than a line, and whether it is a thing or the ground.
+    let kind = 128.0 + select(0.0, 64.0, solid) + select(0.0, 32.0, (flags & 2) != 0);
+    out.paint = vec4<f32>(a.xyz, kind / 255.0);
+    out.normal = vec4<f32>(b.xyz, c.x);
+    let zz = u32(clamp(z + 8192, 0, 65535));
+    out.rest = vec4<f32>(f32(zz & 255u) / 255.0, f32(zz >> 8u) / 255.0, c.y, c.z);
+    out.depth = clamp((key + 131072.0) / 1048576.0, 0.0, 1.0);
+    return out;
+}

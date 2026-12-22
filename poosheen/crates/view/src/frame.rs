@@ -1,0 +1,217 @@
+//! What the renderer is told: a neutral picture list. It knows nothing of areas, things or content.
+//!
+//! All positions are whole pixels of the world. A place on the ground is where it is on the map (`x` east,
+//! `y` south); height `z` goes up the screen. What stands at map row `y` and is `z` high is drawn at row `y`:
+//! the map already holds the screen position of every tile, and `z` only says how high that ground is.
+
+use art::{Bitmap, Palette};
+use core_::Point;
+use std::sync::Arc;
+
+/// Usual side of a chunk in tiles.
+pub const CHUNK: i32 = 16;
+
+/// Names a [`Strip`] of its supplier.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, PartialOrd, Ord)]
+pub struct StripId(pub u32);
+
+/// The drawings of one motion. A still picture is a strip of one.
+#[derive(Clone, Debug)]
+pub struct Strip {
+    pub frames: Vec<Arc<Bitmap>>,
+    /// Drawings per second. Each is held; nothing is mixed.
+    pub rate: f32,
+}
+
+impl Strip {
+    pub fn still(b: Bitmap) -> Self {
+        Self {
+            frames: vec![Arc::new(b)],
+            rate: 0.0,
+        }
+    }
+}
+
+/// Answer to asking for a strip.
+#[derive(Clone, Debug)]
+pub enum Fetch {
+    Ready(Strip),
+    /// Being made; ask again next frame. Nothing is drawn until then.
+    Later,
+    /// There is no such picture.
+    Never,
+}
+
+/// Gives the renderer pictures and ground, only when they come into view.
+///
+/// Both answers are kept by the renderer, so they must always be the same for the same question.
+pub trait Supply {
+    /// Different for any two suppliers whose strips or palettes differ.
+    fn realm(&self) -> u64;
+    /// Different for any two whose ground differs.
+    fn land(&self) -> u64;
+    /// Pixels per tile.
+    fn px(&self) -> i32;
+    /// Side of a chunk in tiles.
+    fn chunk(&self) -> i32 {
+        CHUNK
+    }
+    fn palette(&self) -> &Palette;
+    fn strip(&self, id: StripId) -> Fetch;
+    /// The ground, walls and water whose north-west corner lies in a chunk, in any order.
+    fn pieces(&self, chunk: Point) -> Vec<Piece>;
+    /// Ramps to exchange, as (worn, wanted), for a [`Sprite::swap`] other than 0. At most [`MAX_SWAPS`].
+    fn swap(&self, _id: u16) -> Vec<(u16, u16)> {
+        Vec::new()
+    }
+}
+
+pub const MAX_SWAPS: usize = 8;
+
+/// A picture lying on the map: ground, wall, water. It is hidden and hides by the height in its pixels.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Piece {
+    pub strip: StripId,
+    /// Where the picture's pivot goes.
+    pub at: Point,
+    /// Height of what the pixels' own heights start from.
+    pub z: i32,
+    /// Among pixels of equal height the higher layer shows. 0 to 7.
+    pub layer: u8,
+    /// Seconds it is ahead of the clock.
+    pub ahead: f32,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Pose {
+    /// Upright on its spot. In front of everything whose spot is further north, behind the rest.
+    #[default]
+    Stands,
+    /// Flat on the ground, over it and under all that stands.
+    Lies,
+}
+
+/// A picture of a thing.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Sprite {
+    pub strip: StripId,
+    pub at: Point,
+    /// Height of the ground it stands on.
+    pub z: i32,
+    /// Row that decides what is in front, from `at.y`. 0 for most.
+    pub sort: i16,
+    pub pose: Pose,
+    pub swap: u16,
+    /// This drawing instead of the one the clock says.
+    pub hold: Option<u16>,
+    /// Seconds it is ahead of the clock, so that a forest does not sway in step.
+    pub ahead: f32,
+}
+
+impl Sprite {
+    pub const fn new(strip: StripId, at: Point, z: i32) -> Self {
+        Self {
+            strip,
+            at,
+            z,
+            sort: 0,
+            pose: Pose::Stands,
+            swap: 0,
+            hold: None,
+            ahead: 0.0,
+        }
+    }
+}
+
+/// A point light.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Lamp {
+    /// The spot on the map it hangs over.
+    pub at: Point,
+    /// Height of the ground there.
+    pub z: i32,
+    /// Height of the light above that ground.
+    pub up: i32,
+    /// Pixels it reaches.
+    pub reach: f32,
+    /// 0 to 1 each.
+    pub color: [f32; 3],
+    pub power: f32,
+}
+
+/// A few pixels drawn over the lit picture.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Dot {
+    /// The spot on the map it is over, the height of the ground there, and its own above that.
+    pub at: Point,
+    pub z: i32,
+    pub up: i32,
+    pub color: [u8; 3],
+    /// 0 to 1.
+    pub cover: f32,
+    /// 0 covers what is behind, 1 adds to it.
+    pub glow: f32,
+    pub shape: DotShape,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum DotShape {
+    /// A filled block.
+    Block(u8, u8),
+    /// One pixel with four dim neighbours.
+    Spark,
+    /// A line this many pixels tall that moves this many to the east from its top to its foot.
+    Streak(u8, i8),
+}
+
+/// The light of the moment, with everything already mixed. Colors are 0 to 1.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Light {
+    pub sun: [f32; 3],
+    pub sun_power: f32,
+    /// Toward the sun: east, south, up. Length 1.
+    pub toward: [f32; 3],
+    pub sky: [f32; 3],
+    pub sky_power: f32,
+    pub rim: [f32; 3],
+    pub rim_power: f32,
+    pub shift: f32,
+    pub lamps: f32,
+    pub haze: f32,
+    pub soak: f32,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Switches {
+    pub lamps: bool,
+    pub shadows: bool,
+}
+
+/// Drawn over everything at its own whole-number size: text and the like. RGBA, not premultiplied.
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub struct Overlay {
+    pub w: u32,
+    pub h: u32,
+    pub rgba: Vec<u8>,
+    /// Window pixels per pixel of it.
+    pub scale: u32,
+    pub at: (u32, u32),
+    /// Changes when the picture does.
+    pub version: u64,
+}
+
+/// One picture to draw.
+pub struct Frame<'a> {
+    pub supply: &'a dyn Supply,
+    /// World pixel in the picture's top left corner.
+    pub corner: Point,
+    /// Window pixels per world pixel, 1 or more.
+    pub zoom: u32,
+    pub seconds: f64,
+    pub light: Light,
+    pub sprites: &'a [Sprite],
+    pub lamps: &'a [Lamp],
+    pub dots: &'a [Dot],
+    pub switches: Switches,
+    pub overlay: Option<&'a Overlay>,
+}

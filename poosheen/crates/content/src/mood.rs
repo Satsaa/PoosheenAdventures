@@ -91,16 +91,16 @@ impl Kind for Mood {
             out.push("keys must go forward through the hours 0 to 24".into());
         }
         // Gliding from a value to nothing has no meaning, so all keys of a mood speak about the same.
-        let says = |k: &Key| (k.numbers().map(|n| n.is_some()), k.colors().map(|c| c.is_some()));
+        let says = |k: &Key| {
+            (
+                k.numbers().map(|n| n.is_some()),
+                k.colors().map(|c| c.is_some()),
+            )
+        };
         if self.keys.windows(2).any(|k| says(&k[0]) != says(&k[1])) {
             out.push("every key of a mood must set the same fields".into());
         }
-        if self.over != Over::Event
-            && self
-                .keys
-                .iter()
-                .any(|k| says(k) != ([true; 9], [true; 3]))
-        {
+        if self.over != Over::Event && self.keys.iter().any(|k| says(k) != ([true; 9], [true; 3])) {
             out.push("only an event may leave fields out".into());
         }
     }
