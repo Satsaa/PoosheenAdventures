@@ -360,6 +360,9 @@ fn build(plan: &mut Plan, made: town::Towns) -> Towns {
             let (x, y) = (h.at.x + i32::from(h.w), h.at.y + i32::from(h.h));
             (Point::new(a.x.min(h.at.x), a.y.min(h.at.y)), Point::new(b.x.max(x), b.y.max(y)))
         });
+        // Where people meet, those in the middle first.
+        let meet = t.meet.iter().take(24).filter(|p| f.use_at(**p) != Use::Taken);
+        out.spots.extend(meet.map(|p| (0, Spot { at: *p, what: "middle".into(), town: n as u32 })));
         for l in &t.lots {
             let kind = &content.plots[l.plot];
             for what in &kind.tags {

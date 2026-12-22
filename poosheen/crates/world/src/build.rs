@@ -449,13 +449,15 @@ impl Plan<'_> {
         let there = &self.zones[other as usize];
         let afloat = self.content.things[t].stands == Stands::Liquid;
         let step = (zone.tiles.len() / 4000).max(1);
+        // On a ledge one makes do with less.
+        let (room, apart_) = if zone.tiles.len() < 2 * crate::plan::LEDGE { (3, 4) } else { (4, 7) };
         let mut found: Vec<(Point, Dir8, f64)> = Vec::new();
         for p in zone.tiles.iter().skip(rng.below(step)).step_by(step) {
             if f.use_at(*p) != Use::Free {
                 continue;
             }
             let near = self.anchors[z as usize].iter().map(|a| apart(*a, *p)).min().unwrap_or(30);
-            if near < 7 {
+            if near < apart_ {
                 continue;
             }
             let toward = if there.field == zone.field { apart(*p, there.heart) } else { 0 };
@@ -472,7 +474,7 @@ impl Plan<'_> {
                 if let Some(d) = [Dir8::S, Dir8::E, Dir8::W, Dir8::N].iter().find(|d| open(d)) {
                     found.push((*p, *d, weight));
                 }
-            } else if f.room_at(*p) >= 4 {
+            } else if f.room_at(*p) >= room {
                 found.push((*p, Dir8::S, weight * f64::from(f.room_at(*p).min(9))));
             }
         }
@@ -666,8 +668,7 @@ impl Plan<'_> {
         let field = zone.field;
         let f = &self.fields[field];
         let mut spots = Vec::new();
-        for _ in 0..90 {
-            let p = zone.tiles[rng.below(zone.tiles.len())];
+        let look = |p: Point, spots: &mut Vec<(Point, f64)>| {
             let at = Point::new(p.x - w / 2, p.y - h);
             let fits = (-1..=h + 2).all(|y| {
                 (-1..=w).all(|x| f.use_at(Point::new(at.x + x, at.y + y)) == Use::Free)
@@ -675,6 +676,13 @@ impl Plan<'_> {
             if fits {
                 spots.push((at, self.lonely(z, p)));
             }
+        };
+        for _ in 0..90 {
+            look(zone.tiles[rng.below(zone.tiles.len())], &mut spots);
+        }
+        // Where room is scarce, everywhere.
+        if spots.iter().all(|s| s.1 <= 0.0) {
+            zone.tiles.iter().for_each(|p| look(*p, &mut spots));
         }
         let (at, _) = spots[rng.weighted(spots.iter().map(|s| s.1))?];
         let shell = shells[rng.weighted(shells.iter().map(|s| f64::from(s.1)))?].0;

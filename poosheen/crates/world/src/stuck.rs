@@ -7,8 +7,11 @@ use graph::solve::{Fact, Got, Lock, Place, Problem};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 type Hand = [u64; 4];
+
+/// Facts have numbers below this.
+pub const ROOM: Fact = 256;
 /// More of them than this at one place are merged into what they share, which can only make it stricter.
-const MANY: usize = 24;
+const MANY: usize = 64;
 
 fn with(h: Hand, f: Fact) -> Hand {
     let mut h = h;
@@ -51,7 +54,7 @@ pub fn stuck(p: &Problem, known: Fact) -> Vec<(Place, Place, Vec<Fact>)> {
     for (i, gifts) in p.gifts.iter().enumerate() {
         for g in gifts {
             if let Got::Fact(f) = g.got {
-                assert!((f as usize) < 256, "no room for so many facts");
+                assert!(f < ROOM, "no room for so many facts");
                 sources.entry(f).or_default().push(i as Place);
             }
         }
@@ -167,7 +170,7 @@ pub fn stuck(p: &Problem, known: Fact) -> Vec<(Place, Place, Vec<Fact>)> {
             .entry(w.to)
             .or_insert_with(|| hands[w.to as usize].iter().copied().find(|h| !home(w.to, *h)));
         if let Some(h) = lost {
-            out.push((w.from, w.to, (0..256).filter(|f| has(h, *f)).collect()));
+            out.push((w.from, w.to, (0..ROOM).filter(|f| has(h, *f)).collect()));
         }
     }
     out

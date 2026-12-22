@@ -29,6 +29,8 @@ pub struct Proof {
     pub troubles: Vec<String>,
     /// By the number of the place below.
     pub below: Vec<Place>,
+    /// Places one could come to and never leave.
+    lost: Vec<Place>,
     open: Vec<Patches>,
 }
 
@@ -238,18 +240,24 @@ pub fn prove(
     }
     // Places below: each door a place, and one for all that is within, had with what it was proven for.
     let mut below = Vec::new();
+    let mut next = content.abilities.len() as u32;
     let mut doors: BTreeMap<(u32, usize), Place> = BTreeMap::new();
     for (i, b) in built.iter().enumerate() {
         let within = problem.place();
         below.push(within);
         // Whoever has been within finds open what was opened from there.
-        let been = (content.abilities.len() + i) as u32;
-        problem.give(within, Got::Fact(been), Lock::open());
+        // There is room for so many of these facts. Beyond that such doors count as shut, which is never too kind.
+        let asks = b.doors.iter().any(|d| !d.2) && next < crate::stuck::ROOM;
+        let been = if asks { Lock::fact(next) } else { Lock::never() };
+        if asks {
+            problem.give(within, Got::Fact(next), Lock::open());
+            next += 1;
+        }
         let needs = b.have.iter().fold(Lock::open(), |l, a| l.and(&Lock::fact(u32::from(a.index))));
         for (n, (.., first)) in b.doors.iter().enumerate() {
             let d = problem.place();
             doors.insert((i as u32, n), d);
-            problem.way(d, within, if *first { needs.clone() } else { needs.and(&Lock::fact(been)) }, false);
+            problem.way(d, within, if *first { needs.clone() } else { needs.and(&been) }, false);
             problem.way(within, d, Lock::open(), false);
         }
         for t in treasures {
@@ -323,6 +331,7 @@ pub fn prove(
         sure: Vec::new(),
         troubles,
         below,
+        lost: Vec::new(),
         open: all,
     };
     match proof.at(0, world.areas[0].w, world.start) {
@@ -358,11 +367,35 @@ pub fn prove(
             format!("one can get stuck at {}, coming from {} with {}", named(*to), named(*from), had.join(", "))
         })
         .collect();
+    proof.lost = into.keys().copied().collect();
     proof.troubles.extend(stuck);
     proof
 }
 
 impl Proof {
+    /// Small patches of ground one could only get stuck in, with nothing on them that leads anywhere: the area and
+    /// the tiles of each.
+    pub fn pits(&self, world: &World, most: usize) -> Vec<(usize, Vec<Point>)> {
+        let mut out = Vec::new();
+        for (k, f) in self.open.iter().enumerate() {
+            let w = world.areas[k].w;
+            let mut of: BTreeMap<Place, BTreeSet<Point>> = BTreeMap::new();
+            for (i, t) in f.floor.iter().enumerate() {
+                for p in t.iter().filter(|p| self.lost.binary_search(p).is_ok()) {
+                    of.entry(*p).or_default().insert(Point::new(i as i32 % w, i as i32 / w));
+                }
+            }
+            let ends = || world.links.iter().flat_map(|l| [l.from, l.to]).filter(|e| e.0 as usize == k).map(|e| e.1);
+            for tiles in of.into_values() {
+                let near = |p: Point| Dir8::ALL.iter().any(|d| tiles.contains(&p.step(*d))) || tiles.contains(&p);
+                if tiles.len() <= most && !ends().any(near) {
+                    out.push((k, tiles.into_iter().collect()));
+                }
+            }
+        }
+        out
+    }
+
     /// A tile of a place, for people.
     fn sample(&self, world: &World, p: Place) -> Option<(usize, Point)> {
         self.open.iter().enumerate().find_map(|(k, f)| {
@@ -466,7 +499,11 @@ fn pointless(area: &Area, content: &Content, f: &Patches) -> Vec<String> {
             continue;
         }
         if slanted(t, content) {
-            let tiles = |far: bool| landing(t, far).into_iter().map(|l| l.0).filter(|p| area.has(*p)).collect();
+            // From the middle of one end to that of the other: their corners may lie on one bank.
+            let tiles = |far: bool| {
+                let end = landing(t, far);
+                end.get(end.len() / 2).map(|l| l.0).into_iter().filter(|p| area.has(*p)).collect()
+            };
             if let Some(n) = steps(area, f, &tiles(false), &tiles(true), &BTreeSet::new(), NEAR) {
                 out.push(format!("{} at {:?} is walked around in {n} steps", thing.name, t.at));
             }

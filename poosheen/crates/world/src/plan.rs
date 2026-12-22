@@ -112,6 +112,8 @@ pub struct Plan<'c> {
     /// Necks that are shut.
     pub shut: BTreeSet<u32>,
     pub(crate) dead: BTreeSet<(u16, u32, u32, u16)>,
+    /// See [`Plan::far_pairs`]; worked out when first asked for.
+    pub(crate) far: std::sync::OnceLock<Vec<(u32, u32, f32)>>,
 }
 
 /// A field and a tile of it, twice, and what it takes.
@@ -369,10 +371,11 @@ impl<'c> Plan<'c> {
     fn options(&self, have: &[Can], why: Purpose, pairs: impl Fn(u32, u32) -> bool) -> Vec<Option_> {
         let mut out = Vec::new();
         for (kind, _, c) in self.content.crossings.iter() {
-            // Nobody digs a cave, or fills a pond with stars, for a ledge.
+            // Nobody digs a cave, or fills a pond with stars, for a ledge, unless somebody sits there for good.
+            let least = if why == Purpose::Back { 9 } else { LEDGE };
             let grand = self.through(kind) || matches!(c.over, Over::Apart(..) | Over::Sky);
             let pairs = |a: u32, b: u32| {
-                pairs(a, b) && !(grand && self.size(a).min(self.size(b)) < LEDGE)
+                pairs(a, b) && !(grand && self.size(a).min(self.size(b)) < least)
             };
             let bars: Vec<(Option<Ref<Thing>>, f32)> = c
                 .lay
@@ -407,8 +410,8 @@ impl<'c> Plan<'c> {
                 };
                 match c.over {
                     Over::Apart(least, most) => {
-                        for (a, b, far) in &self.far_pairs(&pairs) {
-                            if (least..=most).contains(far) {
+                        for (a, b, far) in self.far_pairs() {
+                            if (least..=most).contains(far) && pairs(*a, *b) {
                                 add(*a, *b, 0.12);
                             }
                         }
@@ -459,16 +462,20 @@ impl<'c> Plan<'c> {
         if c.only.iter().all(|w| has(w)) { weigh(&c.at, has) } else { 0.0 }
     }
 
-    /// For each pair of zones wanted that nothing short joins: how far they are apart.
-    fn far_pairs(&self, pairs: &impl Fn(u32, u32) -> bool) -> Vec<(u32, u32, f32)> {
-        let mut out = Vec::new();
+    /// For each pair of large zones how far they are apart.
+    fn far_pairs(&self) -> &[(u32, u32, f32)] {
+        self.far.get_or_init(|| self.measure())
+    }
+
+    fn measure(&self) -> Vec<(u32, u32, f32)> {
         let large: Vec<u32> = (0..self.zones.len() as u32)
-            .filter(|z| self.size(*z) >= LEDGE)
+            .filter(|z| self.size(*z) >= 9)
             .collect();
-        for (i, a) in large.iter().enumerate() {
+        land::par::gather(large.len(), |i, out| {
+            let a = &large[i];
             for b in &large[i + 1..] {
                 let (y, z) = (&self.zones[*a as usize], &self.zones[*b as usize]);
-                if y.field != z.field || !pairs(*a, *b) {
+                if y.field != z.field {
                     continue;
                 }
                 let d = |p: Point, q: Point| libm::hypotf((p.x - q.x) as f32, (p.y - q.y) as f32);
@@ -482,8 +489,7 @@ impl<'c> Plan<'c> {
                 let q = near(z, p);
                 out.push((*a, *b, d(near(y, q), q)));
             }
-        }
-        out
+        })
     }
 
     /// Opens one more zone. Gives the number of the way there.
