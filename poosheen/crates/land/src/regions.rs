@@ -128,7 +128,7 @@ fn pieces(c: &Cells, same: impl Fn(usize, usize) -> bool) -> (Vec<u32>, Vec<u32>
 }
 
 /// The rough division into parts: a number for every cell of land.
-fn seeds(rng: &Rng, g: &Givens, c: &Cells) -> (Vec<u32>, usize) {
+fn seeds(rng: &Rng, g: &Givens, c: &Cells) -> Vec<u32> {
     let s = g.settings;
     let tiles = c.land.iter().filter(|l| **l).count() as f32 * (CELL * CELL) as f32;
     let mean = (PART * s.part_size).max(tiles / MOST);
@@ -211,7 +211,7 @@ fn seeds(rng: &Rng, g: &Givens, c: &Cells) -> (Vec<u32>, usize) {
         ring[now % RING].clear();
         now += 1;
     }
-    (label, starts.len())
+    label
 }
 
 #[derive(Default, Clone)]
@@ -291,10 +291,9 @@ fn join(g: &mut Neighbours, of: &mut [u32], coast: &mut [bool], size: &mut [u32]
 }
 
 /// Whole parts: each in one piece, none too small and none inside another.
-fn parts(c: &Cells, label: &mut [u32], n: usize) -> usize {
+fn parts(c: &Cells, label: &mut [u32]) -> usize {
     // Growing over corners can leave crumbs. Each piece starts as its own.
     let (number, _) = pieces(c, |a, b| label[a] == label[b]);
-    let _ = n;
     let n = number.iter().filter(|v| **v != NONE).max().map_or(0, |v| *v as usize + 1);
     label.copy_from_slice(&number);
     let (borders, mut coast, mut size) = touching(c, label, n);
@@ -710,6 +709,8 @@ fn beside(p: Point, d: Dir8) -> [(Point, Tri); 2] {
 /// Draws every border again with few turns, along natural lines where they are near.
 fn redraw(g: &Givens, arcs: &[Arc], w: usize, h: usize) -> Vec<Vec<Point>> {
     const REACH: usize = 5;
+    /// How far along the coast a border may move its end, squared.
+    const END: i32 = 13;
     const NODE: u32 = NONE - 1;
     let k = |p: Point| p.y as usize * w + p.x as usize;
     let has = |p: Point| p.x >= 0 && p.y >= 0 && (p.x as usize) < w && (p.y as usize) < h;
@@ -758,7 +759,7 @@ fn redraw(g: &Givens, arcs: &[Arc], w: usize, h: usize) -> Vec<Vec<Point>> {
         });
         let far = |p: Point, q: Point| (p.x - q.x).pow(2) + (p.y - q.y).pow(2);
         let starts: Vec<(Point, Option<Dir8>)> = if arc.sea[0] {
-            c.points.iter().copied().filter(|p| coast(*p) && far(*p, a) < far(*p, b)).map(|p| (p, None)).collect()
+            c.points.iter().copied().filter(|p| coast(*p) && far(*p, a) <= END && far(*p, a) < far(*p, b)).map(|p| (p, None)).collect()
         } else {
             vec![(a, None)]
         };
@@ -794,7 +795,7 @@ fn redraw(g: &Givens, arcs: &[Arc], w: usize, h: usize) -> Vec<Vec<Point>> {
             Some(cost)
         };
         let goal = |p: Point, _: Dir8| {
-            if arc.sea[1] { coast(p) && far(p, b) <= far(p, a) } else { p == b }
+            if arc.sea[1] { coast(p) && far(p, b) <= END && far(p, b) <= far(p, a) } else { p == b }
         };
         for rules in [
             Rules { turn: 34, run: 3, most: 1 },
@@ -904,14 +905,105 @@ fn fill(area: &Area, land: &Bits, c: &Cells, label: &[u32], arcs: &[Arc], lines:
     owner
 }
 
+/// What the drawing left too small to be a place, a piece cut off or a part without two by two whole
+/// tiles, joins the neighbour it shares most of its border with. Returns which parts are left.
+fn tidy(area: &Area, owner: &mut [[u16; 4]], of: &[u32]) -> Vec<bool> {
+    let n = owner.len() * 4;
+    let mut left = vec![false; of.len()];
+    for round in 0..4 {
+        let mut number = vec![NONE; n];
+        let mut all: Vec<(u16, Vec<u32>)> = Vec::new();
+        let at = |k: usize| (Point::new((k / 4) as i32 % area.w, (k / 4) as i32 / area.w), Tri::ALL[k % 4]);
+        let next = |k: usize| {
+            let (p, t) = at(k);
+            t.neighbours(p).map(|(q, u)| if area.has(q) { area.index(q) * 4 + u as usize } else { usize::MAX })
+        };
+        for s in 0..n {
+            let o = owner[s / 4][s % 4];
+            if number[s] != NONE || o == u16::MAX {
+                continue;
+            }
+            let me = all.len() as u32;
+            number[s] = me;
+            let mut piece = vec![s as u32];
+            let mut i = 0;
+            while i < piece.len() {
+                for m in next(piece[i] as usize) {
+                    if m != usize::MAX && number[m] == NONE && owner[m / 4][m % 4] == o {
+                        number[m] = me;
+                        piece.push(m as u32);
+                    }
+                }
+                i += 1;
+            }
+            all.push((o, piece));
+        }
+        // The largest piece of each part keeps its name; so do those on other islands.
+        let mut largest = vec![(0, NONE); of.len()];
+        for (i, (o, piece)) in all.iter().enumerate() {
+            let l = &mut largest[*o as usize];
+            if piece.len() > l.0 {
+                *l = (piece.len(), i as u32);
+            }
+        }
+        let wide = |me: u32, piece: &[u32]| {
+            piece.iter().any(|k| {
+                let p = at(*k as usize).0;
+                k % 4 == 0
+                    && p.x + 1 < area.w
+                    && p.y + 1 < area.h
+                    && [0, 1, area.w as usize, area.w as usize + 1]
+                        .iter()
+                        .all(|b| (0..4).all(|t| number[(*k as usize / 4 + b) * 4 + t] == me))
+            })
+        };
+        let mut moves = Vec::new();
+        let mut moved = vec![false; all.len()];
+        for (i, (o, piece)) in all.iter().enumerate() {
+            let main = largest[*o as usize].1 == i as u32;
+            if main && (piece.len() > 400 || wide(i as u32, piece)) {
+                continue;
+            }
+            let mut beside: BTreeMap<u32, u32> = BTreeMap::new();
+            for k in piece {
+                for m in next(*k as usize) {
+                    if m != usize::MAX && number[m] != NONE && number[m] != i as u32 {
+                        // Inside its region first.
+                        let like = of[all[number[m] as usize].0 as usize] == of[*o as usize];
+                        *beside.entry(number[m]).or_default() += if like { 3 } else { 2 };
+                    }
+                }
+            }
+            // Two that are both too small do not change places.
+            let to = beside.iter().filter(|(b, _)| !moved[**b as usize]).max_by_key(|(b, n)| (**n, std::cmp::Reverse(**b)));
+            if let Some((b, _)) = to {
+                moved[i] = true;
+                moves.push((i, all[*b as usize].0));
+            }
+        }
+        if moves.is_empty() || round == 3 {
+            for (o, _) in &all {
+                left[*o as usize] = true;
+            }
+            break;
+        }
+        for (i, to) in moves {
+            for k in &all[i].1 {
+                owner[*k as usize / 4][*k as usize % 4] = to;
+            }
+        }
+    }
+    left
+}
+
 /// Cuts the land into regions and parts and names them. Fills `owner` and `regions` of the area.
 pub fn make(rng: &Rng, g: &Givens, area: &mut Area, say: &mut dyn FnMut(f32) -> bool) -> Option<()> {
     let c = Cells::new(area, &g.relief.land);
-    let (mut label, n) = seeds(&rng.fork("parts"), g, &c);
+    let mut label = seeds(&rng.fork("parts"), g, &c);
     if !say(0.2) {
         return None;
     }
-    let n = parts(&c, &mut label, n);
+    let n = parts(&c, &mut label);
     let (borders, coast, _) = touching(&c, &label, n);
     let lands = survey(g, &c, &label, n);
     let (mut of, mut kinds) = group(&rng.fork("regions"), g, &lands, &borders, &coast);
@@ -924,7 +1016,27 @@ pub fn make(rng: &Rng, g: &Givens, area: &mut Area, say: &mut dyn FnMut(f32) -> 
     if !say(0.8) {
         return None;
     }
-    area.owner = fill(area, &g.relief.land, &c, &label, &arcs, &lines, n);
+    let mut owner = fill(area, &g.relief.land, &c, &label, &arcs, &lines, n);
+    let left = tidy(area, &mut owner, &of);
+    // Parts that are gone leave no gap in the numbers.
+    let mut new = vec![u16::MAX; n];
+    let mut count = 0;
+    for (i, _) in left.iter().enumerate().filter(|(_, l)| **l) {
+        new[i] = count;
+        count += 1;
+    }
+    for o in owner.iter_mut().flatten().filter(|o| **o != u16::MAX) {
+        *o = new[*o as usize];
+    }
+    area.owner = owner;
+    let mut keep = left.iter();
+    of.retain(|_| keep.next() == Some(&true));
+    let mut keep = left.iter();
+    kinds.retain(|_| keep.next() == Some(&true));
+    let mut keep = left.iter();
+    let mut lands = lands;
+    lands.retain(|_| keep.next() == Some(&true));
+    let n = lands.len();
 
     // Parts keep their numbers, regions follow after them.
     let mut roots: Vec<u32> = of.clone();
@@ -939,7 +1051,10 @@ pub fn make(rng: &Rng, g: &Givens, area: &mut Area, say: &mut dyn FnMut(f32) -> 
             label_at[home[i]] = (l.size, l.middle);
         }
     }
-    let kind: Vec<u16> = roots.iter().map(|r| kinds[*r as usize]).collect();
+    let mut kind = vec![0; roots.len()];
+    for (h, k) in home.iter().zip(&kinds) {
+        kind[*h] = *k;
+    }
     let places: Vec<(usize, Place)> = lands.iter().enumerate().map(|(i, l)| (home[i], l.place)).collect();
     let named = names::make(&rng.fork("names"), g.content, &kind, &places);
     area.regions = lands

@@ -149,9 +149,57 @@ pub fn fill(w: usize, h: usize, chains: &[Vec<Point>]) -> Bits {
     on
 }
 
-/// The shape redrawn with fewer turns, at most `tolerance` tiles off.
-pub fn redraw(shape: &Bits, tolerance: f32) -> Bits {
-    let rings = loops(shape);
+/// Tiles inside a closed chain, negative when the shape is around it.
+fn inside(ring: &[Point]) -> i32 {
+    let next = ring.iter().cycle().skip(1);
+    ring.iter().zip(next).map(|(a, b)| a.x * b.y - b.x * a.y).sum::<i32>() / 2
+}
+
+/// Fills holes of fewer than `most` tiles that lie in `room` completely.
+pub fn mend(shape: &mut Bits, room: &Bits, most: i32) {
+    for ring in loops(shape) {
+        if !(-most..0).contains(&inside(&ring)) {
+            continue;
+        }
+        let mut hole = Vec::new();
+        let mut seen = std::collections::BTreeSet::new();
+        for (i, p) in ring.iter().enumerate() {
+            // The hole is on the left.
+            let next = ring[(i + 1) % ring.len()];
+            if let Some(d) = Dir8::ALL.into_iter().find(|d| p.step(*d) == next) {
+                for q in [p.step(d.turn(7)), p.step(d.turn(6))] {
+                    if !shape.at(q) && seen.insert(q) {
+                        hole.push(q);
+                    }
+                }
+            }
+        }
+        let mut i = 0;
+        while i < hole.len() && hole.len() <= 2 * most as usize {
+            for d in Dir8::CARDINAL {
+                let q = hole[i].step(d);
+                if !shape.at(q) && seen.insert(q) {
+                    hole.push(q);
+                }
+            }
+            i += 1;
+        }
+        if i == hole.len() && hole.iter().all(|p| room.at(*p)) {
+            for p in hole {
+                shape.set(p.x, p.y);
+            }
+        }
+    }
+}
+
+/// The shape redrawn with fewer turns, at most `tolerance` tiles off. Holes of fewer than `least` tiles
+/// are filled.
+pub fn redraw(shape: &Bits, tolerance: f32, least: i32) -> Bits {
+    let mut rings = loops(shape);
+    rings.retain(|r| {
+        let n = inside(r);
+        n > 0 || -n >= least
+    });
     let rings = par::map(rings.len(), |i| simplify(&rings[i], tolerance));
     fill(shape.w, shape.h, &rings)
 }
@@ -173,7 +221,7 @@ mod tests {
         assert_eq!(l.len(), 2);
         let back = fill(90, 80, &l);
         assert!(back == s, "{} {}", back.count(), s.count());
-        let plain = redraw(&s, 1.5);
+        let plain = redraw(&s, 1.5, 0);
         assert!(plain.sharp().count() < 20);
         let mut diff = plain.clone();
         diff.minus(&s);

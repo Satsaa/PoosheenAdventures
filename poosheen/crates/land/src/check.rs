@@ -549,11 +549,12 @@ impl Checker<'_> {
             if lanes.len() as i32 != right - left + 1 {
                 wrong("a gap between its lanes".into());
             }
-            // Beside it is wall, all the way, and dry ground above the crest.
+            // Beside it is wall, and dry ground above the crest: it is as wide as the river above. Below a
+            // slanting wall the water it falls into may reach up along the toe.
             for (side, l) in [(-1, left), (1, right)] {
                 let (from, to) = lanes[&l];
                 for a in from - 1..=to {
-                    if self.a.tile(place(l + side, a)).is_some_and(|t| t.cells.iter().any(|c| wet(*c))) {
+                    if self.a.tile(place(l + side, a)).is_some_and(|t| t.cells.iter().any(|b| wet(*b) && (climbs(*b) || b.level > c.level))) {
                         wrong(format!("water beside it at {:?}", place(l + side, a)));
                         break;
                     }

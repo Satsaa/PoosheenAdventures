@@ -81,10 +81,61 @@ impl Run {
     }
 }
 
-/// The largest part of `wanted` found that is a valid shape, whose walls (`offsets`) make a valid
+/// Which wall goes around a shape.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Wall {
+    None,
+    /// Down from the shape.
+    Hill,
+    /// Up from it.
+    Hollow,
+}
+
+/// Corners of toe or crest without their partner on the other line. Toes can run into each other where
+/// their crests do not, and then the wall between has no crest.
+fn apart(toe: &Bits, crest: &Bits, around: bool) -> Bits {
+    let (t, c) = (toe.outline(), crest.outline());
+    let mut bad = Bits::new(toe.w, toe.h);
+    for e in 0..8 {
+        let come = Dir8::ALL[e];
+        for turn in [1, 7] {
+            let go = come.turn(turn);
+            let side = if around { 2 } else { -2 };
+            let (x, y) = mitre(come.turn(side), go.turn(side));
+            let corner = |o: &[Bits; 8]| {
+                let mut out = o[go as usize].clone();
+                let (dx, dy) = come.delta();
+                let mut before = Bits::new(toe.w, toe.h);
+                before.or_moved(&o[e], dx, dy);
+                out.and(&before);
+                out
+            };
+            let (t, c) = (corner(&t), corner(&c));
+            let mut lone = t.clone();
+            let mut back = Bits::new(toe.w, toe.h);
+            back.or_moved(&c, -x, -y);
+            lone.minus(&back);
+            bad.or(&lone);
+            let mut up = Bits::new(toe.w, toe.h);
+            up.or_moved(&t, x, y);
+            let mut lone = c;
+            lone.minus(&up);
+            bad.or(&lone);
+        }
+    }
+    bad
+}
+
+/// The largest part of `wanted` found that is a valid shape, whose walls make a valid
 /// shape too. Never leaves `room`, which must itself be closed for `gap`. Where outlines pinch, the
 /// place is widened until they do not: what is given up only grows, so this ends.
-pub(crate) fn settle(wanted: &Bits, room: &Bits, offsets: &[(i32, i32)], gap: Oct) -> Tier {
+pub(crate) fn settle(wanted: &Bits, room: &Bits, wall: Wall, gap: Oct) -> Tier {
+    let mirror = mirrored(WALL);
+    let offsets: &[(i32, i32)] = match wall {
+        Wall::None => &[],
+        Wall::Hill => &WALL,
+        Wall::Hollow => &mirror,
+    };
     let mut seed = wanted.clone();
     seed.and(room);
     let mut lost = Bits::new(seed.w, seed.h);
@@ -99,6 +150,13 @@ pub(crate) fn settle(wanted: &Bits, room: &Bits, offsets: &[(i32, i32)], gap: Oc
         let mut filled = outer.less(offsets);
         filled.minus(&inner);
         bad.or(&filled);
+        if !bad.any() {
+            bad = match wall {
+                Wall::None => bad,
+                Wall::Hill => apart(&outer, &inner, false),
+                Wall::Hollow => apart(&inner, &outer, true),
+            };
+        }
         if !bad.any() {
             return Tier { inner, outer };
         }
@@ -147,7 +205,7 @@ pub(crate) fn make(
     let tolerance = 0.8 + 6.0 * s.straightness * s.straightness;
     let everywhere = Bits::from_fn(w, h, |x, y| x > 1 && y > 1 && x + 2 < w && y + 2 < h);
     let rough = above(shore, w, h, 1e-6);
-    let land = settle(&contour::redraw(&rough, tolerance), &everywhere, &[], STRAIT).inner;
+    let land = settle(&contour::redraw(&rough, tolerance, 0), &everywhere, Wall::None, STRAIT).inner;
     if !say(0.1) {
         return None;
     }
@@ -159,9 +217,9 @@ pub(crate) fn make(
         low
     };
     let hollow = settle(
-        &contour::redraw(&low.open(LEAST), tolerance),
+        &contour::redraw(&low.open(LEAST), tolerance, 0),
         &land.shrink(5).open(LEAST).close(GAP),
-        &mirrored(WALL),
+        Wall::Hollow,
         GAP,
     );
     let mut ground = land.clone();
@@ -193,9 +251,9 @@ pub(crate) fn make(
         let mut core = room.clone();
         core.and(&inside);
         core.or(&keep);
-        let mut wanted = contour::redraw(&wanted.open(LEAST), tolerance);
+        let mut wanted = contour::redraw(&wanted.open(LEAST), tolerance, 0);
         wanted.and(&core);
-        let tier = settle(&wanted, &room, &WALL, GAP);
+        let tier = settle(&wanted, &room, Wall::Hill, GAP);
         if !tier.inner.any() {
             break;
         }
@@ -317,8 +375,7 @@ mod tests {
         });
         let all = Bits::from_fn(60, 60, |_, _| true);
         for around in [false, true] {
-            let offsets = if around { mirrored(WALL) } else { WALL };
-            let t = settle(&crest, &all, &offsets, GAP);
+            let t = settle(&crest, &all, if around { Wall::Hollow } else { Wall::Hill }, GAP);
             let toe = if around { &t.inner } else { &t.outer };
             let mut count = vec![0; 60 * 60 * 4];
             for r in runs(toe, 0, around) {
