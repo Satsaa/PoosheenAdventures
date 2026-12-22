@@ -33,7 +33,7 @@ struct Pen {
 
 /// Lattice steps across a diagonal channel of a width, the nearest there is but never without a
 /// whole tile.
-pub const fn across(width: i32) -> i32 {
+pub(crate) const fn across(width: i32) -> i32 {
     if width <= 1 { 2 } else { (width * 1414 + 500) / 1000 }
 }
 
@@ -111,14 +111,15 @@ pub struct Lake {
     pub tiles: u32,
 }
 
-pub struct Water {
+pub(crate) struct Water {
     pub lakes: Vec<Lake>,
     pub rivers: Vec<River>,
     /// All water including the sea, as a set of corners.
     pub(crate) wet: Bits,
+    pub(crate) ponds: Bits,
 }
 
-pub fn toward(a: Point, b: Point) -> Dir8 {
+pub(crate) fn toward(a: Point, b: Point) -> Dir8 {
     let d = ((b.x - a.x).signum(), (b.y - a.y).signum());
     Dir8::ALL.into_iter().find(|e| e.delta() == d).unwrap_or(Dir8::S)
 }
@@ -449,7 +450,7 @@ fn follow(open: &Open, d: &Drains, gates: &[Gate], from: Point, mut stop: impl F
     (reaches, over)
 }
 
-pub struct Givens<'a> {
+pub(crate) struct Givens<'a> {
     pub settings: &'a Settings,
     pub rough: &'a Rough,
     pub height: &'a Field,
@@ -560,8 +561,8 @@ fn width_of(s: &Settings, strength: f32) -> i32 {
 fn plans(rng: &Rng, g: &Givens, open: &Open, d: &Drains, gates: &[Gate], lakes: &[Lake], ponds: &Bits) -> Vec<Plan> {
     let s = g.settings;
     let mut sources: Vec<(u32, Point, End, f32)> = Vec::new();
-    let count = rng.nth(0).poisson(f64::from(s.w) * f64::from(s.h) * f64::from(s.rivers) / 1300.0);
-    let give = |r: &mut Rng| 0.9 * libm::exp(0.55 * f64::from(s.river_variety) * r.normal()) as f32;
+    let count = rng.nth(0).poisson(f64::from(s.w) * f64::from(s.h) * f64::from(s.rivers) / 950.0);
+    let give = |r: &mut Rng| 1.3 * libm::exp(0.55 * f64::from(s.river_variety) * r.normal()) as f32;
     for n in 0..count {
         let mut r = rng.nth(n as u64 + 1);
         let mut best = None;
@@ -628,7 +629,7 @@ fn plans(rng: &Rng, g: &Givens, open: &Open, d: &Drains, gates: &[Gate], lakes: 
             }
         }
         let wet = g.air.wet.at(p.x as f32, p.y as f32).clamp(0.1, 1.0);
-        let seep = 0.075 * wet;
+        let seep = 0.1 * wet;
         let mut long = 0;
         let mut strength = Vec::new();
         for r in &reaches {
@@ -901,7 +902,7 @@ fn swell(s: &Settings, rivers: &mut [River]) {
     }
 }
 
-pub fn make(rng: &Rng, g: &Givens, area: &mut Area, say: &mut dyn FnMut(f32) -> bool) -> Option<Water> {
+pub(crate) fn make(rng: &Rng, g: &Givens, area: &mut Area, say: &mut dyn FnMut(f32) -> bool) -> Option<Water> {
     let open = Open::new(g.relief);
     let (ponds, mut lakes) = lakes(&rng.fork("lakes"), g, &open);
     if !say(0.2) {
@@ -915,13 +916,11 @@ pub fn make(rng: &Rng, g: &Givens, area: &mut Area, say: &mut dyn FnMut(f32) -> 
     if !say(0.4) {
         return None;
     }
-    eprintln!("gates {} runs {}", gates.len(), g.relief.runs.len());
     let d = drains(&open, g.relief, &ponds, g.height, &g.rough.inland, &bends, &gates);
     if !say(0.6) {
         return None;
     }
     let plans = plans(&rng.fork("rivers"), g, &open, &d, &gates, &lakes, &ponds);
-    eprintln!("plans {} with gates {}", plans.len(), plans.iter().filter(|p| !p.gates.is_empty()).count());
     let mut drawn = Drawn {
         g,
         area,
@@ -1035,7 +1034,7 @@ pub fn make(rng: &Rng, g: &Givens, area: &mut Area, say: &mut dyn FnMut(f32) -> 
         }
     }
     lakes.shrink_to_fit();
-    Some(Water { lakes, rivers, wet })
+    Some(Water { lakes, rivers, wet, ponds })
 }
 
 #[cfg(test)]

@@ -30,6 +30,25 @@ pub fn terrain(a: &Area, p: Point, t: Tri) -> [f32; 3] {
     }
 }
 
+fn biome(name: &str) -> [f32; 3] {
+    match name {
+        "taiga" => [77., 120., 115.],
+        "tundra" => [160., 172., 170.],
+        "meadow" => [118., 160., 96.],
+        "forest" => [60., 108., 76.],
+        "coast" => [190., 176., 126.],
+        "lake" => [92., 146., 140.],
+        "marsh" => [104., 116., 84.],
+        "hills" => [156., 150., 90.],
+        "desert" => [206., 164., 98.],
+        "highland" => [142., 128., 126.],
+        "mountain" => [170., 172., 184.],
+        "badlands" => [178., 104., 78.],
+        "beach" => [240., 218., 150.],
+        _ => [200., 80., 200.],
+    }
+}
+
 struct Image {
     w: i32,
     h: i32,
@@ -106,16 +125,72 @@ fn main() {
     let px = |v: i32| if scale > 0 { v * scale } else { v / -scale };
     let mut sheet = Image::new(columns * (px(size.0) + 4), rows * (px(size.1) + 4));
     for (i, seed) in seeds.iter().enumerate() {
-        let a = land::draft(*seed, s, &content);
+        let start = std::time::Instant::now();
+        let mut last = (String::new(), start);
+        let made = land::make(*seed, s, &content, &mut |word, _| {
+            if word != last.0 {
+                if get("times").is_some() && !last.0.is_empty() {
+                    println!("  {:>7.0} ms {}", last.1.elapsed().as_secs_f64() * 1e3, last.0);
+                }
+                last = (word.to_owned(), std::time::Instant::now());
+            }
+            true
+        });
+        let land = made.expect("nobody stopped it");
+        let a = &land.area;
+        println!(
+            "seed {seed}: {:.0} ms, {} runs, {} lakes, {} rivers, {} falls, {} regions, {} parts, {} patches, {} touches",
+            start.elapsed().as_secs_f64() * 1e3,
+            land.runs.len(),
+            land.lakes.len(),
+            land.rivers.len(),
+            land.rivers.iter().map(|r| r.falls.len()).sum::<usize>(),
+            a.regions.iter().filter(|r| r.parent.is_none()).count(),
+            a.regions.iter().filter(|r| r.parent.is_some()).count(),
+            land.patches.all.len(),
+            land.patches.touches.len(),
+        );
         if get("check").is_some() {
-            let found = land::check(&a);
+            let found = land::check(a);
             println!("seed {seed}: {} breaches", found.len());
             for b in found.iter().take(num("check", 5.) as usize) {
                 println!("  {b}");
             }
         }
         let at = (i as i32 % columns * (px(size.0) + 4), i as i32 / columns * (px(size.1) + 4));
-        sheet.draw(at, scale, Point::new(x, y), size, |p, t| terrain(&a, p, t));
+        let map = get("map").unwrap_or_else(|| "terrain".into());
+        let hue = |b: u16| content.biomes.iter().nth(b as usize).map_or([90.; 3], |(_, n, _)| biome(n));
+        sheet.draw(at, scale, Point::new(x, y), size, |p, t| {
+            let ground = terrain(a, p, t);
+            let o = a.owner[a.index(p)][t as usize];
+            let c = a.cell(p, t).unwrap();
+            match map.as_str() {
+                "climate" => {
+                    let (warm, wet) = land.climate.at(p, c.level);
+                    if o == u16::MAX { ground } else { [250. * warm, 170. - 60. * (warm - 0.5).abs(), 250. * wet] }
+                }
+                "regions" | "parts" if o != u16::MAX => {
+                    let r = &a.regions[o as usize];
+                    let whole = |o: u16| if map == "parts" { o } else { a.regions[o as usize].parent.unwrap_or(o) };
+                    let edge = t.neighbours(p).iter().any(|(q, u)| {
+                        a.has(*q) && {
+                            let n = a.owner[a.index(*q)][*u as usize];
+                            n != u16::MAX && whole(n) != whole(o)
+                        }
+                    });
+                    let base = hue(r.biome);
+                    if !matches!(c.form, Form::Floor) {
+                        ground
+                    } else if edge {
+                        base.map(|v| v * 0.55)
+                    } else {
+                        let up = 0.94 + 0.03 * f32::from(c.level);
+                        base.map(|v| v * up)
+                    }
+                }
+                _ => ground,
+            }
+        });
     }
     sheet.save(&format!("{out}/{}.png", get("name").unwrap_or_else(|| "terrain".into())));
 }

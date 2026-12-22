@@ -23,12 +23,12 @@ const STRAIT: Oct = Oct { h: 2, v: 2, d: 1 };
 
 /// A crest and its toe. For a hollow it is the other way round: the floor and the ground's edge.
 #[derive(Clone)]
-pub struct Tier {
+pub(crate) struct Tier {
     pub inner: Bits,
     pub outer: Bits,
 }
 
-pub struct Relief {
+pub(crate) struct Relief {
     /// Land including its edge.
     pub land: Bits,
     /// Level -1: floors of hollows, and the edge of the ground around them.
@@ -51,7 +51,7 @@ pub struct Run {
 }
 
 /// From toe to crest where walls of two facings meet, or along a wall of one.
-pub fn mitre(a: Dir8, b: Dir8) -> (i32, i32) {
+pub(crate) fn mitre(a: Dir8, b: Dir8) -> (i32, i32) {
     // The corner lies between the facings; for one facing any corner of it will do.
     let (a, b) = (a as u8, b as u8);
     let has = |d: Dir8| a == d as u8 || b == d as u8;
@@ -84,7 +84,7 @@ impl Run {
 /// The largest part of `wanted` found that is a valid shape, whose walls (`offsets`) make a valid
 /// shape too. Never leaves `room`, which must itself be closed for `gap`. Where outlines pinch, the
 /// place is widened until they do not: what is given up only grows, so this ends.
-pub fn settle(wanted: &Bits, room: &Bits, offsets: &[(i32, i32)], gap: Oct) -> Tier {
+pub(crate) fn settle(wanted: &Bits, room: &Bits, offsets: &[(i32, i32)], gap: Oct) -> Tier {
     let mut seed = wanted.clone();
     seed.and(room);
     let mut lost = Bits::new(seed.w, seed.h);
@@ -136,7 +136,7 @@ fn above(f: &Field, w: usize, h: usize, level: f32) -> Bits {
     })
 }
 
-pub fn make(
+pub(crate) fn make(
     rng: &Rng,
     s: &Settings,
     shore: &Field,
@@ -260,7 +260,7 @@ fn runs(shape: &Bits, level: i8, around: bool) -> Vec<Run> {
 }
 
 /// The triangles a run's wall covers: tile, triangle and row from the toe.
-pub fn covered(run: &Run) -> Vec<(Point, Tri, u8)> {
+pub(crate) fn covered(run: &Run) -> Vec<(Point, Tri, u8)> {
     let corners = [run.from, run.to, run.crest[1], run.crest[0]];
     let inside = |x: i32, y: i32| {
         // In sixths of a tile. The wall is on the right of the toe, y pointing down.
