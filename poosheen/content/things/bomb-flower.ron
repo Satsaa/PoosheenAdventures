@@ -1,0 +1,8 @@
+(
+    name: "Bomb flower",
+    about: "Pick it and run.",
+    tags: ["plant"],
+    models: [("bomb-flower", 1)],
+    solid: true,
+    mechanism: (does: [Carried]),
+)

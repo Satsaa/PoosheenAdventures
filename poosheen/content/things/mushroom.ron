@@ -1,0 +1,5 @@
+(
+    name: "Mushroom",
+    tags: ["plant"],
+    models: [("mushroom", 1)],
+)

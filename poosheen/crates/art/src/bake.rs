@@ -182,7 +182,11 @@ impl<'a> Baker<'a> {
                 i += 1;
             }
         }
-        let mut lines: Vec<_> = lines.into_iter().map(|d| d.map(|d| d.line)).collect();
+        let mut lines: Vec<_> = lines
+            .into_iter()
+            .zip(&bitmap.texels)
+            .map(|(d, t)| d.filter(|_| t.cover != Cover::None).map(|d| d.line))
+            .collect();
         self.stamp(
             &joints,
             &solids,

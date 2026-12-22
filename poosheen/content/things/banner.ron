@@ -1,0 +1,6 @@
+(
+    name: "Banner",
+    tags: ["town"],
+    models: [("banner", 1)],
+    solid: true,
+)

@@ -98,10 +98,12 @@ fn joints(model: &Model, clip: Option<(&Clip, f32)>, view: Dir8) -> Vec<Joint> {
     // A model faces south; the other views are the model turned.
     let eighths = view as i32 - Dir8::S as i32;
     let facing = Mat::turn([0.0, 0.0, eighths as f32 * 45.0]);
-    // How much of its cheat a bone uses: fully from the side, not at all from the front or behind.
+    // How much of its cheat a bone uses: fully from the side, not at all from the front or behind. Half
+    // turned away it goes the other way, so that one ear does not hide behind the head there either.
     let cheats = match eighths.abs() {
         1 => 0.6,
         2 => 1.0,
+        3 => -0.6,
         _ => 0.0,
     } * -eighths.signum() as f32;
     let mut out = Vec::with_capacity(model.bones.len() + 1);

@@ -1,0 +1,5 @@
+(
+    name: "Shell",
+    tags: ["beach"],
+    models: [("shell", 1)],
+)

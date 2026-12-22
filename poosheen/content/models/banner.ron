@@ -1,0 +1,40 @@
+// A banner on a pole, moving in the wind.
+(
+    front: 0.8,
+    skins: [
+        (ramp: "wood-dark", shine: 0.2, polish: 0),
+        (ramp: "crimson"),
+        (ramp: "gold", shine: 0.9, polish: 0.5),
+    ],
+    bones: [
+        (name: "fold-0", at: (0, 0.05, 1.4)),
+        (name: "fold-1", parent: Some("fold-0"), at: (0, 0, -0.2)),
+        (name: "fold-2", parent: Some("fold-1"), at: (0, 0, -0.2)),
+        (name: "fold-3", parent: Some("fold-2"), at: (0, 0, -0.2)),
+    ],
+    parts: [
+        (skin: 0, shape: Limb(to: (0, 0, 1.4), from_r: 0.035, to_r: 0.035), at: (0, -0.02, 0.06)),
+        (skin: 0, shape: Drum(r: 0.14, half: 0.04, round: 0.02), at: (0, 0, 0.04)),
+        (skin: 0, shape: Limb(to: (0.52, 0, 0), from_r: 0.03, to_r: 0.03), at: (-0.26, 0.03, 1.42)),
+        (skin: 2, shape: Ball(0.055), at: (0.27, 0.03, 1.42), mirror: true),
+        (skin: 2, shape: Ball(0.06), at: (0, -0.02, 1.54)),
+        (bone: "fold-0", skin: 1, shape: Box((0.2, 0.02, 0.12), 0.01), at: (0, 0, -0.1)),
+        (bone: "fold-1", skin: 1, join: Soft(0.01), shape: Box((0.2, 0.02, 0.12), 0.01), at: (0, 0, -0.1)),
+        (bone: "fold-2", skin: 1, join: Soft(0.01), shape: Box((0.2, 0.02, 0.12), 0.01), at: (0, 0, -0.1)),
+        (bone: "fold-3", skin: 1, join: Soft(0.01), shape: Box((0.2, 0.02, 0.12), 0.01), at: (0, 0, -0.1)),
+        (bone: "fold-3", skin: 2, shape: Box((0.21, 0.028, 0.02), 0.01), at: (0, 0, -0.21)),
+    ],
+    marks: [
+        (bone: "fold-1", skin: 2, shape: Ring(r: 0.1, tube: 0.03), at: (0, 0.02, -0.12), turn: (90, 0, 0)),
+        (bone: "fold-1", skin: 2, shape: Ball(0.04), at: (0, 0.02, -0.12)),
+    ],
+    clips: {
+        "idle": (seconds: 1.8, frames: 8, tracks: [
+            (bone: "fold-1", of: Move, waves: [(amount: (0.03, 0, 0), phase: -0.15)]),
+            (bone: "fold-2", of: Move, waves: [(amount: (0.03, 0, 0), phase: -0.3)]),
+            (bone: "fold-3", of: Move, waves: [(amount: (0.03, 0, 0), phase: -0.45)]),
+            (bone: "fold-0", of: Turn, waves: [(amount: (0, 2.5, 0))]),
+        ]),
+    },
+    views: 1,
+)

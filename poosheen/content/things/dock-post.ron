@@ -1,0 +1,6 @@
+(
+    name: "Dock post",
+    tags: ["dock"],
+    models: [("dock-post", 1)],
+    solid: true,
+)

@@ -28,7 +28,7 @@ pub struct Drawn {
 /// Tiles between two surfaces for one to stand clear of the other.
 const CLEAR: f32 = 0.16;
 /// Tiles for a surface to pass in front of itself.
-const FOLD: f32 = 0.13;
+const FOLD: f32 = 0.06;
 const BESIDE: [(i32, i32); 4] = [(0, 1), (-1, 0), (1, 0), (0, -1)];
 
 pub struct Scene<'a> {

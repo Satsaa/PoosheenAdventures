@@ -1,0 +1,35 @@
+// A wheel that opens a drain.
+(
+    front: 0.6,
+    skins: [
+        (ramp: "stone", grain: Some(Rock(0.22))),
+        (ramp: "gold", shine: 0.9, polish: 0.4),
+        (ramp: "iron", shine: 0.7, polish: 0.4),
+        (ramp: "petal-blue", shine: 0.8, polish: 0.6),
+    ],
+    bones: [
+        (name: "wheel", at: (0, 0.16, 0.56)),
+        (name: "drop", at: (0, 0.24, 0.2)),
+    ],
+    parts: [
+        (skin: 0, shape: Box((0.32, 0.14, 0.34), 0.06), at: (0, 0, 0.34)),
+        (skin: 2, shape: Limb(to: (0, 0.14, 0), from_r: 0.07, to_r: 0.07), at: (0, 0.05, 0.56)),
+        (bone: "wheel", skin: 1, shape: Ring(r: 0.23, tube: 0.042), at: (0, 0, 0), turn: (90, 0, 0)),
+        (bone: "wheel", skin: 1, shape: Limb(to: (1.28588e-17, 0, 0.21), from_r: 0.028, to_r: 0.028)),
+        (bone: "wheel", skin: 1, shape: Limb(to: (-0.181865, 0, -0.105), from_r: 0.028, to_r: 0.028)),
+        (bone: "wheel", skin: 1, shape: Limb(to: (0.181865, 0, -0.105), from_r: 0.028, to_r: 0.028)),
+        (bone: "wheel", skin: 2, shape: Ball(0.06), at: (0, 0.03, 0)),
+        (skin: 2, shape: Limb(to: (0, 0.08, 0), from_r: 0.075, to_r: 0.075), at: (0, 0.12, 0.18)),
+        (bone: "drop", skin: 3, shape: Ball(0.04)),
+    ],
+    clips: {
+        "idle": (seconds: 1.8, frames: 8, tracks: [
+            (bone: "wheel", of: Turn, waves: [(amount: (0, 7, 0))]),
+            (bone: "drop", of: Move, keys: [(0.1, (0, 0, 0)), (0.6, (0, 0.02, -0.17)), (0.7, (0, 0, 0))]),
+        ]),
+        "turn": (seconds: 1, frames: 8, once: true, tracks: [
+            (bone: "wheel", of: Turn, keys: [(0, (0, 0, 0)), (1, (0, 240, 0))]),
+        ]),
+    },
+    views: 1,
+)

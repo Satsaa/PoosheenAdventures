@@ -54,6 +54,8 @@ pub struct Grip {
     pub turn: V3,
     /// Hangs straight down however the limb is turned: a lantern.
     pub upright: bool,
+    /// A bone that moves only while it lies about, not while worn: what it bobs on.
+    pub floats: Option<String>,
 }
 
 impl Default for Model {
@@ -163,6 +165,7 @@ impl Model {
                         .map_or_else(|| origin.clone(), |p| named(p)),
                 ),
                 at: far(b.at),
+                swell: std::array::from_fn(|i| (1.0 + b.swell[i]) * (1.0 + swell[i]) - 1.0),
                 ..b.clone()
             }
         }));
@@ -187,6 +190,13 @@ impl Model {
             at: far(m.at),
             ..m.clone()
         }));
+        // What is hidden at rest stays so.
+        let around: Vec<String> = model
+            .bones
+            .iter()
+            .filter(|b| b.name.starts_with(&mine) && b.swell.iter().all(|s| *s > -0.9))
+            .map(|b| b.name.clone())
+            .collect();
         for clip in model.clips.values_mut() {
             // What swells the bone, such as a breath, swells what is around it.
             let breath: Vec<_> = clip
@@ -194,14 +204,17 @@ impl Model {
                 .iter()
                 .filter(|t| t.bone == bone && t.of == Motion::Swell)
                 .flat_map(|t| {
-                    ["hold", "origin"].map(|n| Track {
-                        bone: format!("{mine}{n}"),
+                    around.iter().map(|n| Track {
+                        bone: n.clone(),
                         ..t.clone()
                     })
                 })
                 .collect();
             clip.tracks.extend(breath);
-            let own = other.clips.get("idle").into_iter().flat_map(|c| &c.tracks);
+            let idle = other.clips.get("idle").into_iter();
+            let own = idle
+                .flat_map(|c| &c.tracks)
+                .filter(|t| other.grip.floats.as_ref() != Some(&t.bone));
             clip.tracks.extend(own.map(|t| {
                 let mut t = t.clone();
                 t.bone = named(&t.bone);
@@ -308,6 +321,9 @@ impl Kind for Model {
         }
         if self.joins() && (self.front != 0.0 || self.size != 1.0) {
             out.push("what links across tiles is drawn as the ground is: front 0, size 1".into());
+        }
+        if let Some(n) = self.grip.floats.as_ref().filter(|n| !bone(n)) {
+            out.push(format!("grip: no bone {n}"));
         }
         if !(0.0..=1.0).contains(&self.front) {
             out.push("front is 0 to 1".into());

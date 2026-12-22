@@ -1,0 +1,25 @@
+// Keeps the sun off.
+(
+    front: 0.55,
+    skins: [
+        (ramp: "straw", grain: Some(Weave(0.05))),
+        (ramp: "crimson"),
+        (ramp: "light", glow: 1, bare: true),
+    ],
+    bones: [
+        (name: "item", at: (0, 0, 0)),
+    ],
+    parts: [
+        (bone: "item", skin: 0, shape: Drum(r: 0.44, half: 0.022, round: 0.02), at: (0, 0, 0.06)),
+        (bone: "item", skin: 0, shape: Egg((0.23, 0.23, 0.19)), at: (0, 0, 0.08)),
+        (bone: "item", skin: 1, shape: Drum(r: 0.225, half: 0.032, round: 0.01), at: (0, 0, 0.11)),
+    ],
+    clips: {
+        "idle": (seconds: 1.6, frames: 8, tracks: [
+            (bone: "item", of: Move, waves: [(amount: (0, 0, 0.045))]),
+            (bone: "item", of: Turn, waves: [(amount: (0, 3, 0))]),
+        ]),
+    },
+    grip: (at: (0, -0.02, -0.17), turn: (-4, 0, 0), floats: Some("item")),
+    views: 1,
+)
