@@ -118,7 +118,12 @@ pub struct Ground<'a> {
     /// Bridges and stairs that are there.
     pub known: Vec<Strip>,
     known_at: Vec<(u32, u32)>,
+    /// By tile of the area, which country it belongs to. New bridges and stairs only join ground of one.
+    country: Option<&'a [u32]>,
 }
+
+/// Ground that belongs to no country, where nothing is built.
+pub const NOBODYS: u32 = u32::MAX;
 
 impl<'a> Ground<'a> {
     pub fn new(area: &'a Area, at: Point, w: i32, h: i32) -> Self {
@@ -131,6 +136,7 @@ impl<'a> Ground<'a> {
             free: vec![0; (w * h) as usize],
             known: Vec::new(),
             known_at: Vec::new(),
+            country: None,
         };
         for y in 0..h {
             for x in 0..w {
@@ -151,6 +157,33 @@ impl<'a> Ground<'a> {
             }
         }
         g
+    }
+
+    /// Shuts what is nobody's, and keeps new crossings from joining one country to another.
+    pub fn within(&mut self, country: &'a [u32]) {
+        for i in 0..self.free.len() {
+            let p = self.point(i);
+            if self.area.has(p) && country[self.area.index(p)] == NOBODYS {
+                self.free[i] = 0;
+            }
+        }
+        self.country = Some(country);
+    }
+
+    /// Whether two corners, seen from the side a way comes from and the one it goes to, lie in one country.
+    fn one_country(&self, from: Point, to: Point) -> bool {
+        let Some(country) = self.country else {
+            return true;
+        };
+        let of = |p: Point| {
+            let around = [(0, 0), (-1, 0), (0, -1), (-1, -1)];
+            let mut all = around.iter().map(|(x, y)| Point::new(p.x + x, p.y + y));
+            all.find_map(|q| {
+                let c = self.area.has(q).then(|| country[self.area.index(q)])?;
+                (c != NOBODYS).then_some(c)
+            })
+        };
+        of(from).is_some() && of(from) == of(to)
     }
 
     /// Adds a bridge or stairs that ways may use as they are.
@@ -326,6 +359,9 @@ impl<'a> Ground<'a> {
         }
         let strip = self.strip(p, d, wide, start as i32, end as i32)?;
         let known = self.meets(&strip)?;
+        if known.is_none() && !self.one_country(p, to) {
+            return None;
+        }
         Some(Leap {
             from: p,
             to,
@@ -407,6 +443,7 @@ impl<'a> Ground<'a> {
             free: vec![0; (w * h) as usize],
             known: Vec::new(),
             known_at: Vec::new(),
+            country: self.country,
         };
         for i in 0..out.free.len() {
             if let Some(j) = self.index(out.point(i)) {

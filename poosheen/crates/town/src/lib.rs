@@ -25,7 +25,7 @@ mod streets;
 mod walls;
 mod work;
 
-pub use ground::{Over, Strip};
+pub use ground::{NOBODYS, Over, Strip};
 pub use shapes::hidden;
 
 use content::settle::{Road as Making, Settlement, Use};
@@ -201,8 +201,25 @@ pub fn plan_at(
     goals: &[Goal],
     sites: Vec<Site>,
 ) -> Towns {
+    plan_in(seed, land, content, settings, goals, sites, None)
+}
+
+/// The same in a world where not all ground is joined yet, and must not be: `country` says for every tile which
+/// it belongs to, or [`NOBODYS`]. New bridges and stairs only join ground of the same one.
+pub fn plan_in(
+    seed: u64,
+    land: &Land,
+    content: &Content,
+    settings: &Settings,
+    goals: &[Goal],
+    sites: Vec<Site>,
+    country: Option<&[u32]>,
+) -> Towns {
     let rng = Rng::new(seed).fork("towns");
-    let ground = put::survey(&land.area, content);
+    let mut ground = put::survey(&land.area, content);
+    if let Some(c) = country {
+        ground.within(c);
+    }
     let net = roads::join(&rng.fork("roads"), &ground, settings, &sites, goals);
     grow::all(&rng, land, content, &ground, &net, goals, sites)
 }

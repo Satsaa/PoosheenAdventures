@@ -139,8 +139,8 @@ pub fn join(rng: &Rng, g: &Ground, settings: &Settings, sites: &[Site], goals: &
         let ask = Prices {
             wide: a.wide.min(b.wide),
             turn: 0.5,
-            tier: 7.0,
-            bridge: (6.0, 1.6),
+            tier: 13.0,
+            bridge: (12.0, 1.6),
             longest: LONGEST,
             known: 0.3,
             most: f32::MAX,

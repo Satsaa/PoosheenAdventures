@@ -7,7 +7,9 @@ use content::{Ref, Shell};
 use core_::{Building, Form};
 
 /// Share of a ring that has to be wall, gate or deep water for a wall to be built at all.
-const WHOLE: f32 = 0.72;
+const WHOLE: f32 = 0.75;
+/// Share of it that has to be standing in the end.
+const STANDS: f32 = 0.5;
 
 impl Work<'_> {
     pub fn fortify(&mut self) {
@@ -47,6 +49,7 @@ impl Work<'_> {
                     && me.marks[i] & (WAY | BUILT | PLOT | DOOR | WALLED) == 0
             })
         };
+        let before = (self.houses.len(), self.marks.clone());
         // Towers first: at corners, and at both sides of a gate.
         let mut towers: Vec<(i32, i32)> = Vec::new();
         for y in 0..h {
@@ -155,6 +158,14 @@ impl Work<'_> {
                     used[(y * w + x) as usize] = false;
                 }
             }
+        }
+        let all = (0..w * h).filter(|i| ring(i % w, i / w)).count();
+        let built = used.iter().filter(|u| **u).count() + 2 * (self.houses.len() - before.0);
+        if (built as f32) < STANDS * all as f32 {
+            // Pieces of a wall about a place that has none look like a mistake.
+            self.houses.truncate(before.0);
+            self.marks = before.1;
+            return;
         }
         for [x0, y0, x1, y1] in runs {
             // Pictures of buildings are made whole, so a long wall is several.
