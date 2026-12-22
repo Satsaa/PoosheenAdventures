@@ -6,6 +6,10 @@ use rayon::prelude::*;
 
 /// Calls `f` with each run of `size` entries and its number.
 pub fn chunks<T: Send>(data: &mut [T], size: usize, f: impl Fn(usize, &mut [T]) + Sync + Send) {
+    // Not worth waking anyone for.
+    if data.len() < 6000 {
+        return data.chunks_mut(size).enumerate().for_each(|(i, c)| f(i, c));
+    }
     #[cfg(not(target_arch = "wasm32"))]
     data.par_chunks_mut(size)
         .enumerate()

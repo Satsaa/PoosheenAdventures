@@ -524,7 +524,7 @@ fn lakes(rng: &Rng, g: &Givens, open: &Open) -> (Bits, Vec<Lake>) {
         }
     }
     let least = Oct { h: 1, v: 1, d: 1 };
-    let tolerance = 0.6 + 2.0 * s.straightness;
+    let tolerance = 1.0 + 1.6 * s.straightness;
     let shape = crate::contour::redraw(&wanted.open(least), tolerance, 60);
     let mut filled = crate::relief::settle(&shape, &room, crate::relief::Wall::None, least).inner;
     crate::contour::mend(&mut filled, &room, 60);

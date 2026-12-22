@@ -8,6 +8,7 @@
 use crate::{
     bits::{Bits, Oct, WALL},
     contour,
+    par,
     noise::{Field, Noise},
     settings::Settings,
 };
@@ -130,39 +131,90 @@ fn apart(toe: &Bits, crest: &Bits, around: bool) -> Bits {
 /// shape too. Never leaves `room`, which must itself be closed for `gap`. Where outlines pinch, the
 /// place is widened until they do not: what is given up only grows, so this ends.
 pub(crate) fn settle(wanted: &Bits, room: &Bits, wall: Wall, gap: Oct) -> Tier {
+    // What becomes of a corner depends on few others around it, so the map is worked on in blocks, and
+    // after the first round only where something was given up.
+    const WIDE: usize = 4;
+    const HIGH: usize = 128;
+    const AROUND: usize = 16;
+    let (w, h) = (wanted.w, wanted.h);
+    let (across, down) = (wanted.words_across().div_ceil(WIDE), h.div_ceil(HIGH));
+    let mut seed = wanted.clone();
+    seed.and(room);
+    let mut lost = Bits::new(w, h);
+    let mut tier = Tier { inner: Bits::new(w, h), outer: Bits::new(w, h) };
+    let mut dirty: Vec<usize> = (0..across * down).collect();
+    for round in 0.. {
+        let done = par::map(dirty.len(), |i| {
+            let (x, y) = (dirty[i] % across * WIDE, dirty[i] / across * HIGH);
+            let cut = |b: &Bits| b.window(x as i32 - 1, y as i32 - AROUND as i32, WIDE + 2, HIGH + 2 * AROUND);
+            let mut kept = cut(&seed);
+            if !kept.any() {
+                return None;
+            }
+            kept.minus(&cut(&lost));
+            let (inner, outer, bad) = once(&kept, &cut(room), wall, gap);
+            let mut here = Vec::new();
+            for j in AROUND..AROUND + HIGH {
+                bad.each_in_row(j, |i| {
+                    if (64..64 * (WIDE as i32 + 1)).contains(&i) {
+                        here.push(Point::new(i - 64 + 64 * x as i32, (j + y - AROUND) as i32));
+                    }
+                });
+            }
+            Some((inner, outer, here))
+        });
+        let mut next = std::collections::BTreeSet::new();
+        let reach = 1 + round;
+        for (at, (inner, outer, bad)) in dirty.iter().zip(done).filter_map(|(at, d)| Some((*at, d?))) {
+            let to = (at % across * WIDE, at / across * HIGH);
+            tier.inner.put(&inner, (1, AROUND), to, WIDE, HIGH);
+            tier.outer.put(&outer, (1, AROUND), to, WIDE, HIGH);
+            for p in bad {
+                for y in p.y - reach..=p.y + reach {
+                    for x in p.x - reach..=p.x + reach {
+                        lost.set(x, y);
+                    }
+                }
+                let far = reach + AROUND as i32;
+                let block = |v: i32, size: usize, most: usize| ((v.max(0) as usize) / size).min(most - 1);
+                for y in block(p.y - far, HIGH, down)..=block(p.y + far, HIGH, down) {
+                    for x in block(p.x - far, 64 * WIDE, across)..=block(p.x + far, 64 * WIDE, across) {
+                        next.insert(y * across + x);
+                    }
+                }
+            }
+        }
+        if next.is_empty() {
+            return tier;
+        }
+        dirty = next.into_iter().collect();
+    }
+    unreachable!()
+}
+
+/// One attempt: the shape, the shape with its wall, and the corners that are wrong with them.
+fn once(kept: &Bits, room: &Bits, wall: Wall, gap: Oct) -> (Bits, Bits, Bits) {
     let mirror = mirrored(WALL);
     let offsets: &[(i32, i32)] = match wall {
         Wall::None => &[],
         Wall::Hill => &WALL,
         Wall::Hollow => &mirror,
     };
-    let mut seed = wanted.clone();
-    seed.and(room);
-    let mut lost = Bits::new(seed.w, seed.h);
-    for round in 0.. {
-        let mut kept = seed.clone();
-        kept.minus(&lost);
-        let mut inner = kept.open(LEAST).close(gap);
-        inner.and(room);
-        let outer = inner.plus(offsets);
-        let mut bad = inner.sharp();
+    let mut inner = kept.open(LEAST).close(gap);
+    inner.and(room);
+    let outer = inner.plus(offsets);
+    let mut bad = inner.sharp();
+    if wall != Wall::None {
         bad.or(&outer.sharp());
         let mut filled = outer.less(offsets);
         filled.minus(&inner);
         bad.or(&filled);
-        if !bad.any() {
-            bad = match wall {
-                Wall::None => bad,
-                Wall::Hill => apart(&outer, &inner, false),
-                Wall::Hollow => apart(&inner, &outer, true),
-            };
-        }
-        if !bad.any() {
-            return Tier { inner, outer };
-        }
-        lost.or(&bad.grow(1 + round));
+        bad.or(&match wall {
+            Wall::Hollow => apart(&inner, &outer, true),
+            _ => apart(&outer, &inner, false),
+        });
     }
-    unreachable!()
+    (inner, outer, bad)
 }
 
 const fn mirrored(o: [(i32, i32); 7]) -> [(i32, i32); 7] {

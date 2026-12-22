@@ -1076,25 +1076,32 @@ fn rejoin(area: &Area, owner: &[[u16; 4]], of: &mut [u32], kinds: &mut [u16]) {
     }
 }
 
-/// Where a border turns back at a corner, the single triangle inside the turn changes sides.
+/// Where a border turns back at a corner or touches itself, the least of what lies between changes sides.
 fn blunt(area: &Area, owner: &mut [[u16; 4]]) {
-    for _ in 0..8 {
+    // The triangles to change around a corner, and to whom.
+    let turn = |owner: &[[u16; 4]], p: Point| -> Option<(Vec<(Point, Tri)>, u16)> {
+        let at = Dir8::ALL.map(|d| beside(p, d)[0]);
+        let o = at.map(|(q, t)| owner[area.index(q)][t as usize]);
+        let other = o.iter().find(|v| **v != o[0]).copied()?;
+        if o.iter().any(|v| *v == u16::MAX || *v != o[0] && *v != other) {
+            return None;
+        }
+        let starts: Vec<usize> = (0..8).filter(|i| o[*i] != o[(i + 7) % 8]).collect();
+        let long = |i: usize| (1..8).find(|k| o[(i + k) % 8] != o[i]).unwrap_or(8);
+        let least = starts.iter().copied().min_by_key(|i| (long(*i), *i))?;
+        let bent = starts.len() > 2 || long(least) == 1;
+        bent.then(|| ((0..long(least)).map(|k| at[(least + k) % 8]).collect(), if o[least] == other { o[0] } else { other }))
+    };
+    for _ in 0..20 {
+        let seen = &*owner;
         let found = par::gather(area.h as usize, |y, out| {
             for x in 1..if y == 0 { 0 } else { area.w } {
-                let p = Point::new(x, y as i32);
-                let first = owner[area.index(p)][0];
-                let near = [(0, 0), (-1, 0), (0, -1), (-1, -1)];
-                if near.iter().all(|(dx, dy)| owner[area.index(Point::new(x + dx, p.y + dy))] == [first; 4]) {
-                    continue;
-                }
-                let at = Dir8::ALL.map(|d| beside(p, d)[0]);
-                let o = at.map(|(q, t)| owner[area.index(q)][t as usize]);
-                if o.contains(&u16::MAX) {
-                    continue;
-                }
-                for i in 0..8 {
-                    if (1..8).all(|k| o[(i + k) % 8] == o[(i + 1) % 8]) && o[i] != o[(i + 1) % 8] {
-                        out.push((at[i], o[(i + 1) % 8]));
+                let k = y * area.w as usize + x as usize;
+                let first = [seen[k][0]; 4];
+                if [k, k - 1, k - area.w as usize, k - area.w as usize - 1].iter().any(|k| seen[*k] != first) {
+                    let p = Point::new(x, y as i32);
+                    if turn(seen, p).is_some() {
+                        out.push(p);
                     }
                 }
             }
@@ -1102,8 +1109,11 @@ fn blunt(area: &Area, owner: &mut [[u16; 4]]) {
         if found.is_empty() {
             return;
         }
-        for ((p, t), o) in found {
-            owner[area.index(p)][t as usize] = o;
+        // One after the other, as neighbours share triangles.
+        for p in found {
+            for ((q, t), o) in turn(owner, p).into_iter().flat_map(|(all, o)| all.into_iter().map(move |a| (a, o))) {
+                owner[area.index(q)][t as usize] = o;
+            }
         }
     }
 }

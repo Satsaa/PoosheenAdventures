@@ -411,17 +411,21 @@ impl Checker<'_> {
         let (number, first) = self.pieces_by(|k| wet(cell(k)), |_, _| true);
         let mut size = vec![0u32; first.len()];
         let mut foot = vec![i8::MAX; first.len()];
+        let mut out = vec![false; first.len()];
         for (k, n) in number.iter().enumerate() {
             if *n != u32::MAX {
                 size[*n as usize] += 1;
                 foot[*n as usize] = foot[*n as usize].min(cell(k).level);
+                // What reaches the frame may go on beyond it.
+                let p = self.at(k).0;
+                out[*n as usize] |= p.x == 0 || p.y == 0 || p.x + 1 == self.a.w || p.y + 1 == self.a.h;
             }
         }
         // The lowest water of a piece must be water that lies: three by three tiles somewhere.
         let mut lies = vec![false; first.len()];
         for y in 0..self.a.h - 2 {
             for x in 0..self.a.w - 2 {
-                let k = self.a.index(Point::new(x, y)) * 4;
+                let k = self.a.index(Point::new(x + 1, y + 1)) * 4;
                 let n = number[k];
                 if n == u32::MAX || lies[n as usize] || cell(k).level != foot[n as usize] {
                     continue;
@@ -435,10 +439,12 @@ impl Checker<'_> {
             }
         }
         for (i, k) in first.iter().enumerate() {
-            let falls = self.a.tiles[k / 4].cells[k % 4].level != foot[i];
+            if out[i] {
+                continue;
+            }
             if size[i] < 16 {
                 found.push((Rule::Detached, self.at(*k).0, format!("{} triangles of water by themselves", size[i])));
-            } else if falls && !lies[i] && size[i] < 200 {
+            } else if !lies[i] {
                 found.push((Rule::Detached, self.at(*k).0, "a river that ends nowhere".into()));
             }
         }
@@ -450,11 +456,12 @@ impl Checker<'_> {
 
     /// Steps of one tile, one after the other, on the bank of a narrow water.
     fn teeth(&mut self) {
-        let narrow = |c: &Self, x: i32, y: i32| {
-            [(1, 0), (0, 1)].iter().any(|(dx, dy)| {
-                let wet_at = |i: i32| c.a.tile(Point::new(x + dx * i, y + dy * i)).is_some_and(|t| t.cells.iter().all(|c| wet(*c)));
-                let (a, b) = ((1..9).find(|i| !wet_at(*i)), (1..9).find(|i| !wet_at(-*i)));
-                matches!((a, b), (Some(a), Some(b)) if a + b < 8)
+        // Tiles of water from a bank straight across to the other one.
+        let narrow = |c: &Self, bank: Point, across: Dir8| {
+            let (dx, dy) = across.delta();
+            (0..7).any(|i| {
+                let p = Point::new(bank.x + dx * i - i32::from(dx < 0), bank.y + dy * i - i32::from(dy < 0));
+                i > 0 && c.a.tile(p).is_some_and(|t| t.cells.iter().all(|c| !wet(*c)))
             })
         };
         let line = |c: &Self, p: Point| {
@@ -485,8 +492,7 @@ impl Checker<'_> {
                     steps += 1;
                     if steps == 5 {
                         let q = Point::new(x, y);
-                        let inner = q.step(b.opposite());
-                        if narrow(self, inner.x, inner.y) {
+                        if narrow(self, q, b.opposite()) {
                             self.say(Rule::Teeth, q, "bank in steps of one tile");
                         }
                         break;

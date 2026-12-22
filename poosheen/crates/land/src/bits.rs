@@ -90,6 +90,40 @@ impl Bits {
         &self.words[y * self.row..(y + 1) * self.row]
     }
 
+    /// The words `x0..x0 + words` of rows `y0..y0 + h` as a set of its own. Outside is empty.
+    pub fn window(&self, x0: i32, y0: i32, words: usize, h: usize) -> Self {
+        let mut out = Self::new(words * 64, h);
+        for j in 0..h {
+            let y = y0 + j as i32;
+            if y < 0 || y >= self.h as i32 {
+                continue;
+            }
+            let row = self.row(y as usize);
+            for i in 0..words {
+                let k = x0 + i as i32;
+                if k >= 0 {
+                    out.words[j * words + i] = row.get(k as usize).copied().unwrap_or(0);
+                }
+            }
+        }
+        out
+    }
+
+    /// Writes words `from` a window back: `words` of `h` rows beginning at (x, y) there to (x0, y0) here.
+    pub fn put(&mut self, from: &Self, (x, y): (usize, usize), (x0, y0): (usize, usize), words: usize, h: usize) {
+        let last = self.last_word();
+        for j in 0..h.min(self.h - y0) {
+            for i in 0..words.min(self.row - x0) {
+                let mask = if x0 + i + 1 == self.row { last } else { !0 };
+                self.words[(y0 + j) * self.row + x0 + i] = from.words[(y + j) * from.row + x + i] & mask;
+            }
+        }
+    }
+
+    pub fn words_across(&self) -> usize {
+        self.row
+    }
+
     /// Calls `f(x)` for each member of a row.
     pub fn each_in_row(&self, y: usize, mut f: impl FnMut(i32)) {
         for (k, word) in self.row(y).iter().enumerate() {
@@ -242,7 +276,7 @@ impl Bits {
     }
 
     /// The word covering `x..x + 64` of a row, `x` a multiple of 64 moved by -1, 0 or 1.
-    fn window(&self, y: i32, k: usize, dx: i32) -> u64 {
+    fn word(&self, y: i32, k: usize, dx: i32) -> u64 {
         if y < 0 || y >= self.h as i32 {
             return 0;
         }
@@ -257,7 +291,7 @@ impl Bits {
     /// For 64 corners at once, whether the shape covers each of the eight 45° sectors around a corner.
     /// Sector `i` lies clockwise of direction `i`.
     fn sectors(&self, y: i32, k: usize) -> [u64; 8] {
-        let at = |dx, dy| self.window(y + dy, k, dx);
+        let at = |dx, dy| self.word(y + dy, k, dx);
         let p = at(0, 0);
         if p == 0 {
             return [0; 8];
