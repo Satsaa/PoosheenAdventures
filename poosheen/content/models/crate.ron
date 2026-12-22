@@ -2,8 +2,8 @@
 (
     front: 0.3,
     skins: [
-        (ramp: "wood", grain: Some(Planks(0.17))),
-        (ramp: "wood", grain: Some(Wood(0.06))),
+        (ramp: "wood-dark", grain: Some(Planks(0.25))),
+        (ramp: "wood", shine: 0.1),
     ],
     bones: [(name: "crate", at: (0, 0, 0))],
     parts: [

@@ -12,9 +12,9 @@
     ],
     bones: [
         (name: "body", at: (0, 0, 0.34)),
-        (name: "head", parent: Some("body"), at: (0, 0.03, 0.36)),
+        (name: "head", parent: Some("body"), at: (0, 0.03, 0.35), cheat: 40),
         (name: "eyes", parent: Some("head"), at: (0, 0, 0)),
-        (name: "teeth", parent: Some("head"), at: (0, 0.36, -0.115)),
+        (name: "teeth", parent: Some("head"), at: (0, 0.4, -0.115)),
         (name: "arm-left", parent: Some("body"), at: (0.32, 0.12, 0.1)),
         (name: "arm-right", parent: Some("body"), at: (-0.32, 0.12, 0.1)),
         (name: "hand", parent: Some("arm-right"), at: (0.06, 0.2, -0.05)),
@@ -24,10 +24,10 @@
     ],
     parts: [
         (bone: "body", skin: 0, shape: Egg((0.42, 0.35, 0.35))),
-        (bone: "head", skin: 0, shape: Egg((0.36, 0.32, 0.27)), join: Soft(0.12)),
-        (bone: "head", skin: 0, shape: Ball(0.095), at: (0.29, -0.02, 0.22), mirror: true, join: Soft(0.01)),
+        (bone: "head", skin: 0, shape: Egg((0.36, 0.32, 0.31)), join: Soft(0.14)),
+        (bone: "head", skin: 0, shape: Ball(0.1), at: (0.3, 0, 0.19), mirror: true, join: Soft(0.01)),
         (bone: "tail", skin: 2, shape: Egg((0.17, 0.07, 0.3)), at: (0.26, -0.06, 0.24), turn: (0, 38, 0)),
-        (bone: "head", skin: 0, shape: Egg((0.17, 0.12, 0.1)), at: (0, 0.24, -0.06), join: Soft(0.06)),
+        (bone: "head", skin: 0, shape: Egg((0.18, 0.13, 0.11)), at: (0, 0.27, -0.06), join: Soft(0.06)),
         (bone: "teeth", skin: 4, shape: Box((0.05, 0.02, 0.045), 0.01)),
         (bone: "foot-left", skin: 2, shape: Egg((0.13, 0.15, 0.06))),
         (bone: "foot-right", skin: 2, shape: Egg((0.13, 0.15, 0.06))),
@@ -36,10 +36,11 @@
         (bone: "arm-right", skin: 6, shape: Limb(to: (0.03, 0.18, -0.04), from_r: 0.08, to_r: 0.085)),
     ],
     marks: [
+        (bone: "head", skin: 2, shape: Ball(0.055), at: (0.31, 0.09, 0.19), mirror: true),
         (bone: "body", skin: 1, shape: Egg((0.27, 0.3, 0.25)), at: (0, 0.3, -0.02)),
         (bone: "eyes", on: Some("head"), skin: 3, shape: Egg((0.045, 0.05, 0.065)), at: (0.165, 0.3, 0.11), mirror: true, keep: true, glint: Some(4)),
         (bone: "head", skin: 1, shape: Egg((0.155, 0.2, 0.085)), at: (0, 0.35, -0.07)),
-        (bone: "head", skin: 3, shape: Egg((0.055, 0.05, 0.035)), at: (0, 0.37, 0.01), keep: true),
+        (bone: "head", skin: 3, shape: Egg((0.055, 0.05, 0.035)), at: (0, 0.4, 0.01), keep: true),
     ],
     clips: {
         "idle": (seconds: 2.4, frames: 12, tracks: [

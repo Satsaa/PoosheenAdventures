@@ -1,6 +1,7 @@
 (
     name: "Turbo flower",
-    about: "Throws twice as far, and twice as high.",
+    about: "Throws twice as far as its little sister, and twice as high.",
     tags: ["plant", "turbo-launcher"],
     models: [("turbo-flower", 1)],
+    mechanism: (does: [Launches("turbo-launch")], likely: 0.6),
 )

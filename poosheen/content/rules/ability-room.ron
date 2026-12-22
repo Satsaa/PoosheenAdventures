@@ -1,0 +1,13 @@
+(
+    name: "Ability room",
+    about: "A detour to something new, and a first use for it.",
+    tags: ["grows", "hurdle", "ability"],
+    find: [Way(way: "door", from: "a", to: "b", open: true), Place("off", []), Before("off", "door")],
+    weight: 2,
+    minds: [(Ways("off"), -0.7), (Hurdles, -3)],
+    then: [
+        Add("nook", ["room"]),
+        Join(from: "off", to: "nook"),
+        Lock(way: "door", by: New, key: "nook"),
+    ],
+)

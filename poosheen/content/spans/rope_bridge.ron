@@ -1,0 +1,7 @@
+(
+    name: "Rope bridge",
+    deck: (material: "planks", build: Boards(per_tile: 4, gap: 0.22), thick: 0.08, uneven: 0.7),
+    rails: (material: "rope", build: Rope, height: 0.45, thick: 0.07, posts: (1, 0)),
+    sag: (0.09, 0.8),
+    ends: (size: 0.24, height: 0.8),
+)

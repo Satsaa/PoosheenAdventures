@@ -1,0 +1,33 @@
+// A cactus in flower.
+(
+    front: 0.6,
+    skins: [
+        (ramp: "cactus", grain: Some(Planks(0.1))),
+        (ramp: "rose"),
+        (ramp: "petal-yellow"),
+    ],
+    bones: [
+        (name: "left", at: (-0.14, 0, 0.42)),
+        (name: "right", at: (0.14, 0, 0.56)),
+        (name: "flower", at: (0, 0.02, 0.98)),
+    ],
+    parts: [
+        (skin: 0, shape: Limb(to: (0, 0, 0.7), from_r: 0.16, to_r: 0.14), at: (0, 0, 0.12)),
+        (bone: "left", skin: 0, shape: Limb(to: (-0.17, 0, 0.02), from_r: 0.08, to_r: 0.08), join: Soft(0.03)),
+        (bone: "left", skin: 0, shape: Limb(to: (0, 0, 0.24), from_r: 0.08, to_r: 0.075), at: (-0.17, 0, 0.02), join: Soft(0.03)),
+        (bone: "right", skin: 0, shape: Limb(to: (0.15, 0, 0.02), from_r: 0.07, to_r: 0.07), join: Soft(0.03)),
+        (bone: "right", skin: 0, shape: Limb(to: (0, 0, 0.18), from_r: 0.07, to_r: 0.065), at: (0.15, 0, 0.02), join: Soft(0.03)),
+        (bone: "flower", skin: 1, shape: Egg((0.05, 0.05, 0.075)), at: (-0.055, 0, 0.02), turn: (0, -33, 0)),
+        (bone: "flower", skin: 1, shape: Egg((0.05, 0.05, 0.075)), at: (0.055, 0, 0.02), turn: (0, 33, 0)),
+        (bone: "flower", skin: 1, shape: Egg((0.05, 0.05, 0.075)), at: (0, 0, 0.02), turn: (0, 0, 0)),
+        (bone: "flower", skin: 2, shape: Ball(0.03), at: (0, 0.05, 0.05)),
+    ],
+    clips: {
+        "idle": (seconds: 2.4, frames: 8, tracks: [
+            (bone: "flower", of: Turn, waves: [(amount: (0, 14, 0))]),
+            (bone: "left", of: Turn, waves: [(amount: (0, 3, 0))]),
+            (bone: "right", of: Turn, waves: [(amount: (0, 3, 0), phase: 0.3)]),
+        ]),
+    },
+    views: 1,
+)

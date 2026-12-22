@@ -1,0 +1,6 @@
+(
+    name: "Fire rod",
+    tags: ["fire"],
+    models: [("fire-rod", 1)],
+    item: (grants: ["burn"], worn: "hand"),
+)

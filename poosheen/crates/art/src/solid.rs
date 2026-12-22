@@ -249,6 +249,8 @@ impl Plan {
 pub struct Solid {
     pub pieces: Vec<Member>,
     pub softest: f32,
+    /// A direction, and how far along it the solid is drawn. Beyond that it belongs to a neighbour.
+    pub ends: Option<(V3, f32)>,
 }
 
 pub struct Member {
@@ -299,6 +301,7 @@ impl Solid {
             .map(|_| Self {
                 pieces: Vec::new(),
                 softest: 0.0,
+                ends: None,
             })
             .collect();
         for (i, piece) in plan.pieces.iter().enumerate() {
@@ -312,6 +315,11 @@ impl Solid {
                 .collect();
             let solid = &mut out[solid];
             solid.softest = solid.softest.max(piece.soft);
+            solid.ends = solid.ends.or_else(|| {
+                let joint = &joints[piece.bone];
+                let way = joint.turn.times([1.0, 0.0, 0.0]);
+                joint.ends.map(|far| (way, dot(way, joint.at) + far))
+            });
             solid.pieces.push(Member {
                 placed,
                 part: piece.part,

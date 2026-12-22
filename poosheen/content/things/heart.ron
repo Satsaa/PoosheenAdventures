@@ -2,5 +2,5 @@
     name: "Heart",
     tags: ["healing"],
     models: [("heart", 1)],
-    item: (spent: true),
+    item: (uses: Refills),
 )

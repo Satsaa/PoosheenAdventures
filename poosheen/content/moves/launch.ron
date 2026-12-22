@@ -1,0 +1,1 @@
+(name: "Launch", reach: Ring(5), climbs: 1, climb_range: 0.5, flies: true)

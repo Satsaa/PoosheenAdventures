@@ -10,9 +10,11 @@ pub mod creature;
 mod defs;
 pub mod formula;
 pub mod model;
+pub mod mood;
 
 pub use defs::*;
 pub use model::Model;
+pub use mood::{Mood, Particle};
 
 use serde::{Deserialize, Deserializer, de::DeserializeOwned, de::Error as _};
 use std::cell::RefCell;
@@ -283,6 +285,7 @@ kinds! {
     ramps: Ramp,
     models: Model,
     materials: Material,
+    spans: Span,
     biomes: Biome,
     things: Thing,
     plans: creature::Plan,
@@ -297,6 +300,9 @@ kinds! {
     kits: creature::Kit,
     breeds: creature::Breed,
     showdowns: creature::Showdown,
+    particles: Particle,
+    moods: Mood,
+    rules: Rule,
 }
 
 impl Content {
@@ -308,6 +314,21 @@ impl Content {
         let files: Vec<_> = FILES
             .iter()
             .map(|(p, t)| ((*p).to_owned(), (*t).to_owned()))
+            .collect();
+        Self::from_files(&files)
+    }
+
+    /// The built-in content with some files added or replaced, as (`things/gong.ron`, text): for trying an
+    /// entry out without putting it in the folder.
+    ///
+    /// # Errors
+    /// Every problem found, each with its file.
+    pub fn embedded_with(extra: &[(&str, &str)]) -> Result<Self, Vec<String>> {
+        let mut files: BTreeMap<&str, &str> = FILES.iter().copied().collect();
+        files.extend(extra.iter().copied());
+        let files: Vec<_> = files
+            .into_iter()
+            .map(|(p, t)| (p.to_owned(), t.to_owned()))
             .collect();
         Self::from_files(&files)
     }

@@ -5,8 +5,10 @@
 //! z = 0 with its footprint centred on the origin.
 
 use crate::{Kind, Ramp, Ref};
+use core_::geom::Dir8;
 use serde::Deserialize;
 use std::collections::BTreeMap;
+use std::f32::consts::SQRT_2;
 
 pub type V3 = [f32; 3];
 
@@ -37,6 +39,23 @@ pub struct Model {
     /// The same body built otherwise, by name: see [`Model::formed`].
     #[serde(default)]
     pub forms: BTreeMap<String, Form>,
+    /// How it sits on who wears or holds it: see [`Model::wearing`].
+    #[serde(default)]
+    pub grip: Grip,
+}
+
+/// How a thing is worn or held.
+#[derive(Deserialize, Debug, Clone, Default)]
+#[serde(deny_unknown_fields, default)]
+pub struct Grip {
+    /// The point of it, in its own space, that goes to the wearer's joint.
+    pub at: V3,
+    /// Degrees it is turned about that point.
+    pub turn: V3,
+    /// Hangs straight down however the limb is turned: a lantern.
+    pub upright: bool,
+    /// A bone that moves only while it lies about, not while worn: what it bobs on.
+    pub floats: Option<String>,
 }
 
 impl Default for Model {
@@ -51,6 +70,7 @@ impl Default for Model {
             front: 0.0,
             size: whole(),
             forms: BTreeMap::new(),
+            grip: Grip::default(),
         }
     }
 }
@@ -94,6 +114,160 @@ impl Model {
             }
         }
         Some(model)
+    }
+
+    /// This model with another on one of its bones, as one model: it moves, overlaps and gets its lines like
+    /// a part of the body. The other is worn in its form `worn` if it has one, grows with the bone, and
+    /// goes on with its idle in every clip. Hiding the bone hides it too.
+    pub fn wearing(&self, bone: &str, other: &Self) -> Self {
+        let other = &other.formed("worn").unwrap_or_else(|| other.clone());
+        let mut model = self.clone();
+        let size = other.size / self.size;
+        let far = |v: V3| v.map(|c| c * size);
+        let skins = self.skins.len();
+        let mine = format!("{bone}-{}-", self.bones.len());
+        let origin = format!("{mine}origin");
+        let known = |n: &str| other.bones.iter().any(|b| b.name == n);
+        let named = |n: &str| {
+            if known(n) {
+                format!("{mine}{n}")
+            } else {
+                origin.clone()
+            }
+        };
+        let swell = self
+            .bones
+            .iter()
+            .find(|b| b.name == bone)
+            .map_or([0.0; 3], |b| b.swell);
+
+        model.bones.push(Bone {
+            name: format!("{mine}hold"),
+            parent: Some(bone.to_owned()),
+            turn: other.grip.turn,
+            swell,
+            upright: other.grip.upright,
+            ..Bone::default()
+        });
+        model.bones.push(Bone {
+            name: origin.clone(),
+            parent: Some(format!("{mine}hold")),
+            at: far(other.grip.at).map(|c| -c),
+            swell,
+            ..Bone::default()
+        });
+        model.bones.extend(other.bones.iter().map(|b| {
+            Bone {
+                name: named(&b.name),
+                parent: Some(
+                    b.parent
+                        .as_ref()
+                        .map_or_else(|| origin.clone(), |p| named(p)),
+                ),
+                at: far(b.at),
+                swell: std::array::from_fn(|i| (1.0 + b.swell[i]) * (1.0 + swell[i]) - 1.0),
+                ..b.clone()
+            }
+        }));
+        model.skins.extend(other.skins.iter().cloned());
+        model.parts.extend(other.parts.iter().map(|p| Part {
+            bone: named(&p.bone),
+            skin: p.skin + skins,
+            shape: p.shape.times(size),
+            at: far(p.at),
+            join: match p.join {
+                Join::Soft(k) => Join::Soft(k * size),
+                join => join,
+            },
+            ..p.clone()
+        }));
+        model.marks.extend(other.marks.iter().map(|m| Mark {
+            bone: named(&m.bone),
+            on: m.on.as_ref().map(|b| named(b)),
+            skin: m.skin + skins,
+            glint: m.glint.map(|g| g + skins),
+            shape: m.shape.times(size),
+            at: far(m.at),
+            ..m.clone()
+        }));
+        // What is hidden at rest stays so.
+        let around: Vec<String> = model
+            .bones
+            .iter()
+            .filter(|b| b.name.starts_with(&mine) && b.swell.iter().all(|s| *s > -0.9))
+            .map(|b| b.name.clone())
+            .collect();
+        for clip in model.clips.values_mut() {
+            // What swells the bone, such as a breath, swells what is around it.
+            let breath: Vec<_> = clip
+                .tracks
+                .iter()
+                .filter(|t| t.bone == bone && t.of == Motion::Swell)
+                .flat_map(|t| {
+                    around.iter().map(|n| Track {
+                        bone: n.clone(),
+                        ..t.clone()
+                    })
+                })
+                .collect();
+            clip.tracks.extend(breath);
+            let idle = other.clips.get("idle").into_iter();
+            let own = idle
+                .flat_map(|c| &c.tracks)
+                .filter(|t| other.grip.floats.as_ref() != Some(&t.bone));
+            clip.tracks.extend(own.map(|t| {
+                let mut t = t.clone();
+                t.bone = named(&t.bone);
+                if t.of == Motion::Move {
+                    t.waves.iter_mut().for_each(|w| w.amount = far(w.amount));
+                    t.keys.iter_mut().for_each(|k| k.1 = far(k.1));
+                }
+                t
+            }));
+        }
+        model
+    }
+
+    /// This model in other colors.
+    pub fn dyed(&self, from: Ref<Ramp>, to: Ref<Ramp>) -> Self {
+        let mut model = self.clone();
+        for skin in model.skins.iter_mut().filter(|s| s.ramp == from) {
+            skin.ramp = to;
+        }
+        model
+    }
+
+    /// Whether it has parts that reach out to neighbours, so that it is drawn by [`Model::joined`].
+    pub fn joins(&self) -> bool {
+        self.parts.iter().any(|p| p.link)
+    }
+
+    /// This model with its links toward the given neighbours only: a post with none, an end with one, a
+    /// corner with two. Drawn next to its neighbours the links go on without a seam.
+    pub fn joined(&self, neighbours: &[Dir8]) -> Self {
+        let mut model = self.clone();
+        model.parts.retain(|p| !p.link);
+        for &way in neighbours {
+            let name = format!("link-{}", way as u8);
+            // To the edge of the tile, or to its corner, and some more that the neighbour covers.
+            let (dx, dy) = way.delta();
+            let far = if dx != 0 && dy != 0 { SQRT_2 } else { 1.0 };
+            model.bones.push(Bone {
+                name: name.clone(),
+                turn: [0.0, 0.0, (way as i32 - Dir8::E as i32) as f32 * 45.0],
+                swell: [far * 1.2 - 1.0, 0.0, 0.0],
+                ends: Some(far * 0.5),
+                ..Bone::default()
+            });
+            model
+                .parts
+                .extend(self.parts.iter().filter(|p| p.link).map(|p| Part {
+                    bone: name.clone(),
+                    mirror: false,
+                    ..p.clone()
+                }));
+        }
+        model
     }
 }
 
@@ -152,6 +326,15 @@ impl Kind for Model {
                     out.push(format!("form {name}: no bone {}", b.bone));
                 }
             }
+        }
+        if self.parts.iter().any(|p| p.link && p.bone != "root") {
+            out.push("links go on the root".into());
+        }
+        if self.joins() && (self.front != 0.0 || self.size != 1.0) {
+            out.push("what links across tiles is drawn as the ground is: front 0, size 1".into());
+        }
+        if let Some(n) = self.grip.floats.as_ref().filter(|n| !bone(n)) {
+            out.push(format!("grip: no bone {n}"));
         }
         if !(0.0..=1.0).contains(&self.front) {
             out.push("front is 0 to 1".into());
@@ -244,7 +427,7 @@ pub enum Grain {
     Leaves(f32),
 }
 
-#[derive(Deserialize, Debug, Clone)]
+#[derive(Deserialize, Debug, Clone, Default)]
 #[serde(deny_unknown_fields)]
 pub struct Bone {
     pub name: String,
@@ -258,6 +441,16 @@ pub struct Bone {
     /// Added to a scale of 1 at rest, which clips add to: -1 is hidden until a clip shows it.
     #[serde(default)]
     pub swell: V3,
+    /// Degrees it stays turned toward the viewer when the model is seen from the side, and less when seen
+    /// from between front and side. Heads are drawn so: both ears and a cheek show, not a flat profile.
+    #[serde(default)]
+    pub cheat: f32,
+    /// Turns with the model but not with its parent.
+    #[serde(default)]
+    pub upright: bool,
+    /// Drawn only this far along its x, without a line there: what goes on is the neighbour's.
+    #[serde(default)]
+    pub ends: Option<f32>,
 }
 
 #[derive(Deserialize, Debug, Clone)]
@@ -282,6 +475,10 @@ pub struct Part {
     /// their feet and necks their heads with it.
     #[serde(default)]
     pub toward: Option<String>,
+    /// Reaches out to a neighbouring tile. Made going east, from the middle to the edge of the tile at 0.5,
+    /// on the root; [`Model::joined`] turns it to where neighbours are.
+    #[serde(default)]
+    pub link: bool,
 }
 
 /// How a part meets the parts before it.
@@ -334,6 +531,48 @@ pub enum Shape<N = f32> {
         thick: N,
         bend: N,
     },
+}
+
+impl Shape {
+    /// The same shape, this many times as large.
+    pub fn times(self, by: f32) -> Self {
+        let all = |v: V3| v.map(|c| c * by);
+        match self {
+            Self::Ball(r) => Self::Ball(r * by),
+            Self::Egg(half) => Self::Egg(all(half)),
+            Self::Box(half, round) => Self::Box(all(half), round * by),
+            Self::Limb { to, from_r, to_r } => Self::Limb {
+                to: all(to),
+                from_r: from_r * by,
+                to_r: to_r * by,
+            },
+            Self::Drum { r, half, round } => Self::Drum {
+                r: r * by,
+                half: half * by,
+                round: round * by,
+            },
+            Self::Cone { base, tip, height } => Self::Cone {
+                base: base * by,
+                tip: tip * by,
+                height: height * by,
+            },
+            Self::Ring { r, tube } => Self::Ring {
+                r: r * by,
+                tube: tube * by,
+            },
+            Self::Blade {
+                half,
+                length,
+                thick,
+                bend,
+            } => Self::Blade {
+                half: half * by,
+                length: length * by,
+                thick: thick * by,
+                bend: bend * by,
+            },
+        }
+    }
 }
 
 /// Paint: where this shape touches the surface of a part of its bone, the skin changes. Follows the body.
@@ -400,7 +639,7 @@ pub enum Motion {
     Move,
     /// Degrees from rest.
     Turn,
-    /// Added to a scale of 1. Bones on it move along but keep their size.
+    /// Added to a scale of 1. Bones on it move along but keep their size, unless it shrinks to nothing.
     Swell,
     /// Tiles from rest over the ground. The ground is seen from higher up than the figures on it, so this goes
     /// as far on the picture as the ground does: a foot that treads back as fast as its owner walks stands

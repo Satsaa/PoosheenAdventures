@@ -263,6 +263,7 @@ impl<'a> Body<'a> {
                         at: if flip { across(at) } else { at },
                         turn: if flip { turned(turn) } else { turn },
                         swell: three(&b.swell, &self.scope),
+                        ..Bone::default()
                     });
                 }
                 self.scope.back(mark);
@@ -315,6 +316,7 @@ impl<'a> Body<'a> {
                         .toward
                         .as_ref()
                         .map(|t| self.name(self.find(t, p, side))),
+                    link: false,
                 };
                 self.model.parts.push(made);
             }
@@ -431,6 +433,7 @@ impl<'a> Body<'a> {
                 at,
                 turn,
                 swell: ZERO,
+                ..Bone::default()
             });
             let dims = three(&s.dims, &self.scope).map(|d| d / size.max(0.01));
             for (axis, d) in ["hx", "hy", "hz"].into_iter().zip(dims) {

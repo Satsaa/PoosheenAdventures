@@ -1,0 +1,404 @@
+//! Walls that rise, outsides that sink into the dark, undersides, and steps.
+
+use super::surface::seed;
+use super::{FLAT, Frame, Stock, facing, line, texel, triangle};
+use crate::key::{Edge, Hang, Mitre, Over, REACH, Rim, Skirt, Stair, WALL_PERIOD, Wall};
+use crate::noise::{hash, wave};
+use crate::paint::{Ink, MIDDLE, Spot, look};
+use art::Texel;
+use content::Build;
+use core_::{Dir8, Tri};
+
+/// Pixels from the foot of the row, up the wall as the map measures it: straight, or up the screen for
+/// a wall that looks diagonally.
+pub fn up_wall(face: Dir8, x: i32, y: i32, px: i32) -> f32 {
+    let (dx, dy) = face.delta();
+    let (fx, fy) = (x as f32 + 0.5, y as f32 + 0.5);
+    let p = px as f32;
+    let a = if dx > 0 { p - fx } else { fx };
+    let b = if dy > 0 { p - fy } else { fy };
+    match (dx, dy) {
+        (0, _) => b,
+        (_, 0) => a,
+        _ => {
+            // Near and far half: the cut between them is a line of equal height.
+            let far = Tri::toward(face).contains(&triangle(x, y, px));
+            if far { a + b } else { a + b - p }
+        }
+    }
+}
+
+impl Stock {
+    /// A wall's texture at a height, both in pixels of the tall side.
+    fn masonry(&self, material: u16, along: f32, below: f32, squeeze: f32) -> Ink {
+        let p = self.px as f32;
+        let m = self.material(material);
+        look(
+            self.wall_look(material),
+            m,
+            &Spot {
+                u: along / p,
+                v: below / p,
+                px: [p, p * squeeze],
+                period: [f32::from(WALL_PERIOD), 4.0],
+                time: 0.0,
+                flow: None,
+                variant: 0,
+                lively: 1.0,
+                patch: None,
+            },
+            seed(material) ^ 0xa11,
+        )
+    }
+
+    fn natural(&self, material: u16) -> bool {
+        self.material(material).ragged > 0.0
+    }
+
+    pub fn wall_texel(&self, w: &Wall, x: i32, y: i32) -> Texel {
+        let p = self.px as f32;
+        let frame = facing(w.face);
+        let sideways = matches!(w.face, Dir8::E | Dir8::W);
+        let along =
+            (i32::from(w.phase) * self.px) as f32 + if sideways { y } else { x } as f32 + 0.5;
+        let squeeze = f32::from(w.depth) / f32::from(w.units);
+        let up = f32::from(w.row) * p + up_wall(w.face, x, y, self.px);
+        let top = f32::from(w.depth) * p;
+        let tall = up / squeeze;
+        let tier = f32::from(w.tier) * f32::from(w.units) * p;
+        let mut ink = self.masonry(w.material, along, -(tier + tall), squeeze);
+        let m = self.material(w.material);
+        let base = tall / f32::from(w.units);
+
+        let u = along / p;
+        let rough = if self.natural(w.material) {
+            wave(u, 0.2, f32::from(WALL_PERIOD), seed(w.material))
+        } else {
+            0.0
+        };
+        let from_top = top - up;
+        let lip = (p * 0.16 * squeeze.max(0.75)).round() + (rough * p * 0.05).round();
+        match w.top {
+            Rim::Ends if from_top < lip => {
+                let edge = from_top < 1.0;
+                ink = Ink {
+                    ramp: self.wall_ramp(w.material),
+                    step: MIDDLE + if edge { 3.0 } else { 2.0 },
+                    lean: [0.0, 0.0],
+                    rise: 0.0,
+                };
+                return texel(&ink, &FLAT, base, m);
+            }
+            Rim::Ends if from_top < lip + 1.0 => ink.step = 0.0,
+            Rim::Ends if from_top < lip + p * 0.1 * squeeze => ink.step -= 1.0,
+            // A ledge a pixel wide says where a tier ends.
+            Rim::Goes if from_top < 1.0 => ink.step = MIDDLE + 2.0,
+            _ => {}
+        }
+        match w.foot {
+            Rim::Ends => {
+                let dark = p * squeeze;
+                if up < 1.0 {
+                    ink.step = 0.0;
+                } else if up < dark * 0.14 + rough * 2.0 {
+                    ink.step -= 2.0;
+                } else if up < dark * 0.42 + rough * 3.0 {
+                    ink.step -= 1.0;
+                }
+            }
+            Rim::Goes if up < 1.0 => ink.step = 0.0,
+            Rim::Goes if up < p * 0.14 * squeeze => ink.step -= 1.0,
+            Rim::Goes => {}
+        }
+        match self.near_mitre(w.mitre, x, y) {
+            // Rock is worn at its corners, laid stone has a clean edge.
+            Some(Mitre::Outside) if self.natural(w.material) => ink.step += 1.0,
+            Some(Mitre::Outside) => ink.step = ink.step.max(MIDDLE) + 1.0,
+            Some(Mitre::Inside) => ink.step = ink.step.min(MIDDLE) - 2.0,
+            None => {}
+        }
+        texel(&ink, &frame, base, m)
+    }
+
+    fn near_mitre(&self, bits: u16, x: i32, y: i32) -> Option<Mitre> {
+        if bits == 0 {
+            return None;
+        }
+        let n = self.px;
+        let t = triangle(x, y, n);
+        let k = t as usize;
+        let side = match t {
+            Tri::N => y,
+            Tri::E => n - 1 - x,
+            Tri::S => n - 1 - y,
+            Tri::W => x,
+        };
+        // Pixels from the two cuts, each named by the triangle it is clockwise of.
+        let falling = (x - y).abs();
+        let rising = (x + y + 1 - n).abs();
+        let (after, before) = if k.is_multiple_of(2) {
+            (rising, falling)
+        } else {
+            (falling, rising)
+        };
+        for (slot, d) in [(k, side), (4 + k, after), (4 + (k + 3) % 4, before)] {
+            if d < 1 {
+                match bits >> (2 * slot) & 3 {
+                    1 => return Some(Mitre::Outside),
+                    2 => return Some(Mitre::Inside),
+                    _ => {}
+                }
+            }
+        }
+        None
+    }
+
+    /// Darkens course by course. `None` once it is lost in the dark.
+    fn sink(
+        &self,
+        material: u16,
+        mut ink: Ink,
+        below: f32,
+        u: f32,
+        reach: f32,
+        laid: bool,
+        frame: &Frame,
+    ) -> Option<Texel> {
+        let p = self.px as f32;
+        let wobble = if laid {
+            0.0
+        } else {
+            (wave(u, 0.3, f32::from(WALL_PERIOD), seed(material) ^ 5) * 0.8
+                + wave(u, 0.11, f32::from(WALL_PERIOD), seed(material) ^ 6) * 0.2)
+                * reach
+                * 0.22
+        };
+        let deep = (below / p + wobble.max(-below / p)) / reach;
+        if deep > 0.92 {
+            return None;
+        }
+        if deep > 0.76 {
+            return Some(line(ink.ramp, frame));
+        }
+        ink.step = (ink.step - (deep * 5.0).floor()).max(0.0);
+        Some(texel(&ink, frame, 0.0, self.material(material)))
+    }
+
+    pub fn skirt_texel(&self, s: &Skirt, x: i32, y: i32) -> Texel {
+        let p = self.px as f32;
+        let frame = facing(s.face);
+        let sideways = matches!(s.face, Dir8::E | Dir8::W);
+        let along =
+            (i32::from(s.phase) * self.px) as f32 + if sideways { y } else { x } as f32 + 0.5;
+        let up = up_wall(s.face, x, y, self.px);
+        let below = if s.face.diagonal() {
+            (f32::from(s.row) * p + p - up) / 2.0
+        } else {
+            f32::from(s.row) * p + p - up
+        };
+        let ink = self.masonry(s.material, along, below, 1.0);
+        self.sink(
+            s.material,
+            ink,
+            below,
+            along / p,
+            1.7,
+            !self.natural(s.material),
+            &frame,
+        )
+        .unwrap_or_default()
+    }
+
+    pub fn hang_texel(&self, h: &Hang, x: i32, y: i32, time: f32) -> Texel {
+        let over = if 2 * x < self.px { h.left } else { h.right };
+        let Some(o) = over else {
+            return Texel::default();
+        };
+        let p = self.px as f32;
+        let (fx, fy) = (x as f32 + 0.5, y as f32 + 0.5);
+        let (from, face) = match o.edge {
+            Edge::Side => (p, Dir8::S),
+            Edge::Falling => (fx, Dir8::SW),
+            Edge::Rising => (p - fx, Dir8::SE),
+        };
+        let below = f32::from(o.down) * p + fy - from;
+        self.underside(&o, i32::from(h.phase) * self.px + x, below, face, time)
+            .unwrap_or_default()
+    }
+
+    fn underside(&self, o: &Over, x: i32, below: f32, face: Dir8, time: f32) -> Option<Texel> {
+        let p = self.px as f32;
+        let along = x as f32 + 0.5;
+        let frame = facing(face);
+        let m = self.material(o.material);
+        if o.pours {
+            let ink = self.fall_ink(o.material, Dir8::S, x, below as i32, time);
+            // Breaks into strands, then drops, instead of ending.
+            let strand = wave(along / p, 0.12, f32::from(WALL_PERIOD), 77) * 0.5 + 0.5;
+            let deep = below / p / (0.8 + 1.6 * strand);
+            return (deep < 1.0).then(|| {
+                let ink = Ink {
+                    step: ink.step - (deep * 4.0).floor(),
+                    ..ink
+                };
+                texel(&ink, &frame, 0.0, m)
+            });
+        }
+        let mut ink = self.masonry(o.material, along, below, 1.0);
+        let lip = (p * 0.1).round();
+        if below < lip {
+            ink.ramp = self.wall_ramp(o.material);
+            ink.step = MIDDLE + 2.0;
+        } else if below < lip + 1.0 {
+            ink.step = 0.0;
+        }
+        let laid = o.laid || !self.natural(o.material);
+        self.sink(
+            o.material,
+            ink,
+            below,
+            along / p,
+            REACH as f32 - 0.5,
+            laid,
+            &frame,
+        )
+    }
+
+    /// Steps straight up a wall between two low cheeks.
+    pub fn stair_texel(&self, s: &Stair, x: i32, y: i32) -> Texel {
+        let p = self.px as f32;
+        let span = &self.spans[s.span as usize];
+        let deck = span.deck.material.map_or(s.material, |m| m.index);
+        let up = f32::from(s.row) * p + up_wall(s.face, x, y, self.px);
+        let top = f32::from(s.depth) * p;
+        let frame = facing(s.face);
+        // From the left side as one looks down the steps, in pixels, and the width of this strip.
+        let (dx, dy) = s.face.delta();
+        // A pixel right on a cut is measured from inside its own triangle.
+        let (ix, iy) = triangle(x, y, self.px).side().delta();
+        let (fx, fy) = (
+            x as f32 + 0.5 + 0.01 * ix as f32,
+            y as f32 + 0.5 + 0.01 * iy as f32,
+        );
+        let (across, strip) = if s.face.diagonal() {
+            let c = fy * dx as f32 - fx * dy as f32;
+            (
+                c.rem_euclid(p) * core::f32::consts::FRAC_1_SQRT_2,
+                p * core::f32::consts::FRAC_1_SQRT_2,
+            )
+        } else {
+            ((fy * dx as f32 - fx * dy as f32).rem_euclid(p), p)
+        };
+        let from_left = across;
+        let from_right = strip - across;
+        let m = self.material(deck);
+        if let Some(rail) = &span.rails {
+            let rail_material = rail.material.map_or(s.material, |m| m.index);
+            let wide = (rail.thick * p).round().max(3.0);
+            let d = if s.left == 0 && from_left < wide {
+                Some((from_left, true))
+            } else if s.right == 0 && from_right < wide {
+                Some((from_right, false))
+            } else {
+                None
+            };
+            if let Some((d, _)) = d {
+                let ramp = self.wall_ramp(rail_material);
+                // The cheek ends in a square block at its foot and at its top.
+                let block = (s.foot && up < wide + 1.0) || (s.top && top - up < wide + 1.0);
+                let seam = (s.foot && (up - wide - 1.0).abs() < 0.5)
+                    || (s.top && (top - up - wide - 1.0).abs() < 0.5);
+                let step = if d >= wide - 1.0 || d < 1.0 || (s.foot && up < 1.0) || seam {
+                    0.0
+                } else if d < 2.0 || block {
+                    MIDDLE + 2.0
+                } else {
+                    MIDDLE + 1.0
+                };
+                return texel(
+                    &Ink {
+                        ramp,
+                        step,
+                        lean: [0.0; 2],
+                        rise: rail.height * p,
+                    },
+                    &FLAT,
+                    up / f32::from(s.depth),
+                    self.material(rail_material),
+                );
+            }
+        }
+        match span.deck.build {
+            Build::Rungs { per_tier } => {
+                let every = top / f32::from(per_tier.max(1));
+                let q = up.rem_euclid(every);
+                let thick = (p / 10.0).round().max(2.0);
+                if q >= thick + 1.0 {
+                    return Texel::default();
+                }
+                let step = if q < 1.0 {
+                    0.0
+                } else if q >= thick {
+                    MIDDLE + 2.0
+                } else {
+                    MIDDLE
+                };
+                texel(
+                    &Ink {
+                        ramp: m.ramp.index,
+                        step,
+                        lean: [0.0; 2],
+                        rise: 2.0,
+                    },
+                    &FLAT,
+                    up / f32::from(s.depth),
+                    m,
+                )
+            }
+            build => {
+                let n = if let Build::Steps { per_tier } = build {
+                    per_tier
+                } else {
+                    6
+                };
+                let every = top / f32::from(n.max(1));
+                let i = (up / every).floor();
+                // From the front edge of a tread: a riser below it shows only when it looks at us.
+                let q = up - i * every;
+                let riser = match s.face {
+                    Dir8::S => 0.45,
+                    Dir8::SE | Dir8::SW => 0.4,
+                    Dir8::E | Dir8::W => 0.25,
+                    _ => 0.0,
+                } * every;
+                let worn = hash(i as i32, s.material.into(), 5).is_multiple_of(7);
+                let along = i32::from(s.phase) * self.px + if dx != 0 && dy == 0 { y } else { x };
+                let joint = matches!(s.face, Dir8::S | Dir8::N)
+                    && (along + (i as i32 % 2) * self.px / 2).rem_euclid(self.px) == 0;
+                let ramp = self.wall_ramp(deck);
+                let (step, frame) = if q < 1.0 {
+                    (0.0, frame)
+                } else if q < riser {
+                    (MIDDLE - 1.0, frame)
+                } else if q < riser + 1.0 {
+                    (MIDDLE + 3.0, FLAT)
+                } else if joint {
+                    (MIDDLE - 1.0, FLAT)
+                } else {
+                    (MIDDLE + if worn { 0.0 } else { 1.0 }, FLAT)
+                };
+                texel(
+                    &Ink {
+                        ramp,
+                        step,
+                        lean: [0.0; 2],
+                        rise: 0.0,
+                    },
+                    &frame,
+                    (i + 0.5) * every / f32::from(s.depth),
+                    m,
+                )
+            }
+        }
+    }
+}

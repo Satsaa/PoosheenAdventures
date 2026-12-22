@@ -1,0 +1,6 @@
+(
+    name: "Crumbling floor",
+    about: "Holds you once.",
+    tags: ["stone"],
+    mechanism: (does: [Crumbles(under: 2, at_once: false)]),
+)

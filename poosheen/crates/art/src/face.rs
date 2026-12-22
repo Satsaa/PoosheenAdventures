@@ -3,7 +3,7 @@
 
 use crate::pose::{Camera, Joint, bone};
 use crate::solid::Placed;
-use crate::vec::sub;
+use crate::vec::{dot, sub};
 use content::Model;
 use content::model::{Mark, Shape, V3};
 
@@ -24,6 +24,15 @@ pub struct Stamp {
     pub within: f32,
 }
 
+impl Stamp {
+    fn meets(&self, other: &Self) -> bool {
+        self.pixels.iter().any(|a| {
+            let near = |b: &(i32, i32)| (a.0 - b.0).abs() <= 1 && (a.1 - b.1).abs() <= 1;
+            other.pixels.iter().any(near)
+        })
+    }
+}
+
 pub fn stamps(model: &Model, joints: &[Joint], camera: Camera, px: u16) -> Vec<Stamp> {
     let mut out = Vec::new();
     for mark in &model.marks {
@@ -36,7 +45,17 @@ pub fn stamps(model: &Model, joints: &[Joint], camera: Camera, px: u16) -> Vec<S
             if mirrored && !mark.mirror {
                 continue;
             }
-            if let Some(s) = stamp(mark, own, on, mirrored, joints, camera) {
+            let Some(s) = stamp(mark, own, on, mirrored, joints, camera) else {
+                continue;
+            };
+            // From the side the two of a pair run into each other: then only the nearer is drawn.
+            if mirrored
+                && !matches!(mark.shape, Shape::Limb { .. })
+                && let Some(twin) = out.pop_if(|t: &mut Stamp| t.meets(&s))
+            {
+                let depth = |s: &Stamp| dot(s.out, camera.away());
+                out.push(if depth(&twin) < depth(&s) { twin } else { s });
+            } else {
                 out.push(s);
             }
         }

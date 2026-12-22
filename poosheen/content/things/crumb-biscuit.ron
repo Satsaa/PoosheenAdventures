@@ -1,0 +1,6 @@
+(
+    name: "Crumb biscuit",
+    tags: ["food"],
+    models: [("crumb-biscuit", 1)],
+    item: (grants: ["small-body"], uses: Refills),
+)

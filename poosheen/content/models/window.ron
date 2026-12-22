@@ -1,0 +1,35 @@
+// A window with light behind it and a curtain.
+(
+    front: 0.85,
+    skins: [
+        (ramp: "wood"),
+        (ramp: "petal-yellow", glow: 1),
+        (ramp: "crimson"),
+        (ramp: "leaf"),
+        (ramp: "petal-red"),
+    ],
+    bones: [
+        (name: "left", at: (-0.27, 0.07, 0.86)),
+        (name: "right", at: (0.27, 0.07, 0.86)),
+        (name: "box", at: (0, 0.14, 0.2)),
+    ],
+    parts: [
+        (skin: 0, shape: Box((0.42, 0.06, 0.37), 0.02), at: (0, 0, 0.55)),
+        (skin: 1, shape: Box((0.34, 0.05, 0.29), 0), at: (0, 0.075, 0.57), join: Cut),
+        (bone: "left", skin: 2, shape: Box((0.075, 0.02, 0.29), 0.01), at: (0, 0, -0.29)),
+        (bone: "right", skin: 2, shape: Box((0.075, 0.02, 0.29), 0.01), at: (0, 0, -0.29)),
+        (skin: 0, shape: Box((0.42, 0.1, 0.06), 0.02), at: (0, 0.12, 0.12)),
+        (bone: "box", skin: 3, shape: Egg((0.36, 0.07, 0.06)), at: (0, 0, 0.03)),
+        (bone: "box", skin: 4, shape: Ball(0.062), at: (-0.25, 0.06, 0.07)),
+        (bone: "box", skin: 4, shape: Ball(0.062), at: (0, 0.06, 0.07)),
+        (bone: "box", skin: 4, shape: Ball(0.062), at: (0.25, 0.06, 0.07)),
+    ],
+    clips: {
+        "idle": (seconds: 2.4, frames: 8, tracks: [
+            (bone: "left", of: Swell, waves: [(amount: (0.45, 0, 0))]),
+            (bone: "right", of: Swell, waves: [(amount: (0.45, 0, 0), phase: 0.4)]),
+            (bone: "box", of: Turn, waves: [(amount: (0, 3, 0))]),
+        ]),
+    },
+    views: 1,
+)

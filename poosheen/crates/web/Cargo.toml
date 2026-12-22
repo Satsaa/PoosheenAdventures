@@ -1,0 +1,45 @@
+[package]
+name = "pa_web"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "web"
+path = "src/main.rs"
+
+[dependencies]
+core_.workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+content.workspace = true
+pa_view = { path = "../view" }
+serde.workspace = true
+serde_json = "1"
+winit = "0.30"
+js-sys = "0.3"
+console_error_panic_hook = "0.1"
+wasm-bindgen = "0.2"
+web-sys = { version = "0.3", features = [
+    "Document",
+    "Element",
+    "ErrorEvent",
+    "HtmlCanvasElement",
+    "MessageEvent",
+    "Storage",
+    "Window",
+    "Worker",
+    "WorkerOptions",
+    "WorkerType",
+] }
+
+# Turns the program into what a browser loads. Must be the very version of wasm-bindgen above: raise both together
+# with `cargo update -p wasm-bindgen -p wasm-bindgen-cli-support`.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+wasm-bindgen-cli-support = "0.2"
+
+[lints]
+workspace = true

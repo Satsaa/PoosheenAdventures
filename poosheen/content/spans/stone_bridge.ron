@@ -1,0 +1,8 @@
+(
+    name: "Stone bridge",
+    deck: (material: "plaza", build: Solid, thick: 0.25),
+    rails: (build: Parapet, height: 0.22, thick: 0.17),
+    support: Arches(every: 3, down: 0.8),
+    rise: (0.45, 2),
+    ends: (size: 0.34, height: 0.55),
+)

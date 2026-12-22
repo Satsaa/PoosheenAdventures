@@ -1,0 +1,25 @@
+// Warm ears.
+(
+    front: 0.55,
+    skins: [
+        (ramp: "crimson", grain: Some(Weave(0.05))),
+        (ramp: "petal-white"),
+        (ramp: "light", glow: 1, bare: true),
+    ],
+    bones: [
+        (name: "item", at: (0, 0, 0)),
+    ],
+    parts: [
+        (bone: "item", skin: 0, shape: Egg((0.33, 0.31, 0.27)), at: (0, 0, 0.1)),
+        (bone: "item", skin: 1, shape: Drum(r: 0.345, half: 0.05, round: 0.04), at: (0, 0, 0.08)),
+        (bone: "item", skin: 1, shape: Ball(0.085), at: (0, 0, 0.39)),
+    ],
+    clips: {
+        "idle": (seconds: 1.6, frames: 8, tracks: [
+            (bone: "item", of: Move, waves: [(amount: (0, 0, 0.045))]),
+            (bone: "item", of: Turn, waves: [(amount: (0, 3, 0))]),
+        ]),
+    },
+    grip: (at: (0, 0.02, -0.18), turn: (-6, 0, 0), floats: Some("item")),
+    views: 1,
+)

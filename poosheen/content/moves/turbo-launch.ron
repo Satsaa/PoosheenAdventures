@@ -1,0 +1,2 @@
+// A tier takes a third of the range rather than half, or two tiers of cliff would be deeper than what is left.
+(name: "Turbo launch", reach: Ring(10), climbs: 2, climb_range: 0.67, flies: true)

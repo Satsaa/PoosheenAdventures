@@ -1,0 +1,8 @@
+(
+    name: "Ice block",
+    about: "Fire makes a puddle of it.",
+    tags: ["ice"],
+    models: [("ice-block", 1)],
+    solid: true,
+    gate: (needs: Can("burn")),
+)

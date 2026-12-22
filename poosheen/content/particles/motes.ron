@@ -1,0 +1,2 @@
+(name: "Motes", from: Air, many: 0.05, life: 7, starts: (0.2, 2.0), moves: (0.12, 0, 0.05), varies: 1, strays: (0.3, 0.12),
+ colors: [0xfff0b0, 0xffffff, 0xfff0b0], glows: 0.7, hours: (7, 18), place: Sky)

@@ -1,0 +1,5 @@
+(
+    name: "Boat ticket",
+    tags: ["water"],
+    item: (grants: ["ferry"]),
+)

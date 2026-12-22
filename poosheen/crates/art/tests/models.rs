@@ -10,6 +10,31 @@ static CONTENT: LazyLock<Content> =
 
 const SIZES: [u16; 2] = [16, 32];
 
+/// With things in hand, and what links to its neighbours linked: these are models like any other.
+fn put_together() -> Vec<(String, Model)> {
+    let all = || CONTENT.models.iter();
+    let held = all()
+        .filter(|(.., m)| m.bones.iter().any(|b| b.name == "hand"))
+        .flat_map(|(_, who, wearer)| {
+            all()
+                .filter(|(.., m)| m.grip.floats.is_some())
+                .take(4)
+                .map(move |(_, what, item)| {
+                    (format!("{who} with {what}"), wearer.wearing("hand", item))
+                })
+        });
+    let linked = all().filter(|(.., m)| m.joins()).flat_map(|(_, n, m)| {
+        [
+            &[][..],
+            &[Dir8::E],
+            &[Dir8::N, Dir8::SW],
+            &[Dir8::W, Dir8::E],
+        ]
+        .map(|to| (format!("{n} toward {to:?}"), m.joined(to)))
+    });
+    held.chain(linked).collect()
+}
+
 /// Every model and every form of it.
 fn models() -> Vec<(String, Model)> {
     CONTENT
@@ -22,7 +47,50 @@ fn models() -> Vec<(String, Model)> {
                 .map(move |f| (format!("{name} ({f})"), m.formed(f).unwrap()));
             std::iter::once((name.to_owned(), m.clone())).chain(forms)
         })
+        .chain(put_together())
         .collect()
+}
+
+/// Two neighbours drawn side by side: no line and no gap runs across what links them.
+#[test]
+fn links_go_on_into_the_neighbour() {
+    for (_, name, m) in CONTENT.models.iter().filter(|(.., m)| m.joins()) {
+        for px in SIZES {
+            let p = i32::from(px);
+            let one = Baker::new(&m.joined(&[Dir8::E]), px).bake("idle", 0, Dir8::S);
+            let two = Baker::new(&m.joined(&[Dir8::W]), px).bake("idle", 0, Dir8::S);
+            // The last column of the one, and the first of the other, a tile farther.
+            let column = |b: &Bitmap, x: i32| {
+                (-p..p)
+                    .map(|y| {
+                        b.get(b.pivot.x + x, b.pivot.y + y)
+                            .map_or(Cover::None, |t| t.cover)
+                    })
+                    .collect::<Vec<_>>()
+            };
+            let (left, right) = (column(&one, p / 2 - 1), column(&two, -p / 2));
+            assert!(
+                left.contains(&Cover::Full),
+                "{name} at {px} does not reach its neighbour"
+            );
+            // Leaves may scallop an edge by a pixel, no more.
+            let ends = |c: &[Cover]| {
+                let full = |c: &Cover| *c != Cover::None;
+                (c.iter().position(full), c.iter().rposition(full))
+            };
+            let (a, b) = (ends(&left), ends(&right));
+            let close = |a: Option<usize>, b: Option<usize>| a.unwrap().abs_diff(b.unwrap()) <= 1;
+            assert!(
+                close(a.0, b.0) && close(a.1, b.1),
+                "{name} at {px}: {a:?} meets {b:?}"
+            );
+            let past = column(&one, p / 2);
+            assert!(
+                past.iter().all(|c| *c == Cover::None),
+                "{name} at {px} draws past its tile"
+            );
+        }
+    }
 }
 
 fn strips(baked: &Baked) -> impl Iterator<Item = (&String, usize, &Vec<Bitmap>)> {

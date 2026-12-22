@@ -1,0 +1,8 @@
+(
+    name: "Water", ramp: "water", covers: 5, tags: ["water"], shine: 0.7,
+    liquid: (speed: 1, swimmable: true, foam: "foam", darkens: 0.8),
+    ground: (layers: [
+        (pattern: Flat),
+        (pattern: Ripples(size: 0.45), cover: 0.28, stirs: 1),
+    ]),
+)

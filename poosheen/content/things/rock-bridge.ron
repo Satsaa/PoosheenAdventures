@@ -1,0 +1,6 @@
+(
+    name: "Rock bridge",
+    tags: ["bridge"],
+    stands: Across,
+    span: "rock_bridge",
+)

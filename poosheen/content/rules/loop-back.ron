@@ -1,0 +1,9 @@
+(
+    name: "Loop back",
+    about: "From far in, a quick way down to where one has been.",
+    tags: ["loop"],
+    find: [Place("deep", []), Place("early", []), Apart("early", "deep", 3)],
+    weight: 0.5,
+    minds: [(Depth("early"), -3), (Depth("deep"), 1), (Ways("deep"), -0.6), (Ways("early"), -0.6)],
+    then: [Join(from: "deep", to: "early", drop: true)],
+)

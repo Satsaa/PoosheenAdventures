@@ -1,0 +1,8 @@
+(
+    name: "Old tiles", ramp: "brick_green", tags: ["hard", "laid", "indoors"], covers: 12,
+    ground: (layers: [
+        (pattern: Slabs(w: 0.67, h: 0.67, gap: 0.03, stagger: 0.25), relief: 0.03),
+        (pattern: Cracks(size: 1), cover: 0.45),
+    ]),
+    wall: (layers: [(pattern: Slabs(w: 0.5, h: 0.25, gap: 0.03, stagger: 0.5), ramp: "brick_green", relief: 0.08)]),
+)

@@ -1,0 +1,20 @@
+(
+    name: "Day and night",
+    about: "The sun crosses the south from east to west, so the sides one sees are lit. The moon follows it.",
+    over: Sky,
+    keys: [
+        (at: 0,     sun: 0x90b4ff, sun_power: 0.42, from: 150, up: 56, sky: 0x4a68ff, sky_power: 0.38, rim: 0x8cc0ff, rim_power: 0.7, shift: 0, lamps: 1,    haze: 0.5,  soak: 0.35),
+        (at: 4.5,   sun: 0x90a8ff, sun_power: 0.35, from: 215, up: 32, sky: 0x506cff, sky_power: 0.46, rim: 0x98b8ff, rim_power: 0.6, shift: 0, lamps: 1,    haze: 0.5,  soak: 0.35),
+        (at: 5.2,   sun: 0x9098ff, sun_power: 0,    from: 225, up: 24, sky: 0x7478f0, sky_power: 0.66, rim: 0xb0b0f0, rim_power: 0.5, shift: 0, lamps: 0.9,  haze: 0.45, soak: 0.3),
+        (at: 5.25,  sun: 0xff8878, sun_power: 0,    from: 100, up: 12, sky: 0x767af0, sky_power: 0.66, rim: 0xb0b0f0, rim_power: 0.5, shift: 0, lamps: 0.9,  haze: 0.45, soak: 0.3),
+        (at: 6.3,   sun: 0xffb488, sun_power: 0.95, from: 108, up: 23, sky: 0xd0b8f0, sky_power: 0.60, rim: 0xffc8b0, rim_power: 0.5, shift: 0, lamps: 0.55, haze: 0.3,  soak: 0.15),
+        (at: 8,     sun: 0xffdca8, sun_power: 0.86, from: 124, up: 34, sky: 0xdcd4ff, sky_power: 0.52, rim: 0xe8f0ff, rim_power: 0.35, shift: 0, lamps: 0.1, haze: 0,    soak: 0.03),
+        (at: 10.5,  sun: 0xfff6dc, sun_power: 0.80, from: 145, up: 44, sky: 0xf0f0ff, sky_power: 0.45, rim: 0xd8f0ff, rim_power: 0.25, shift: 0, lamps: 0,   haze: 0,    soak: 0),
+        (at: 14,    sun: 0xfff6dc, sun_power: 0.80, from: 219, up: 44, sky: 0xf0f0ff, sky_power: 0.45, rim: 0xd8f0ff, rim_power: 0.25, shift: 0, lamps: 0,   haze: 0,    soak: 0),
+        (at: 17,    sun: 0xffdc98, sun_power: 0.90, from: 238, up: 33, sky: 0xe4d0f4, sky_power: 0.50, rim: 0xfff0d0, rim_power: 0.35, shift: 0, lamps: 0.1, haze: 0.05, soak: 0.03),
+        (at: 18.8,  sun: 0xffa070, sun_power: 1.2,  from: 246, up: 23, sky: 0xe0a8ec, sky_power: 0.6, rim: 0xffb880, rim_power: 0.6, shift: 0, lamps: 0.6,  haze: 0.3,  soak: 0.15),
+        (at: 19.8,  sun: 0xff6848, sun_power: 0,    from: 258, up: 12, sky: 0x8078f0, sky_power: 0.68, rim: 0xc8a8e0, rim_power: 0.6, shift: 0, lamps: 0.9,  haze: 0.45, soak: 0.3),
+        (at: 19.85, sun: 0x90a8ff, sun_power: 0,    from: 100, up: 26, sky: 0x7c78f0, sky_power: 0.68, rim: 0xc8a8e0, rim_power: 0.6, shift: 0, lamps: 0.9,  haze: 0.45, soak: 0.3),
+        (at: 21,    sun: 0x90b0ff, sun_power: 0.40, from: 115, up: 40, sky: 0x4c6aff, sky_power: 0.42, rim: 0x8cc0ff, rim_power: 0.7, shift: 0, lamps: 1,    haze: 0.5,  soak: 0.35),
+    ],
+)

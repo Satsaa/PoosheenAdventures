@@ -11,7 +11,7 @@
     ],
     bones: [
         (name: "body", at: (0, 0, 0.32)),
-        (name: "head", parent: Some("body"), at: (0, 0.03, 0.38)),
+        (name: "head", parent: Some("body"), at: (0, 0.03, 0.38), cheat: 40),
         (name: "eyes", parent: Some("head"), at: (0, 0, 0)),
         (name: "arm-left", parent: Some("body"), at: (0.25, 0.1, 0.14)),
         (name: "arm-right", parent: Some("body"), at: (-0.25, 0.1, 0.14)),

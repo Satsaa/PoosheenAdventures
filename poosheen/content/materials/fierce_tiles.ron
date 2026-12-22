@@ -1,0 +1,8 @@
+(
+    name: "Fierce tiles", ramp: "brick_red", tags: ["hard", "laid", "indoors"], covers: 12,
+    ground: (layers: [
+        (pattern: Slabs(w: 0.5, h: 0.5, gap: 0.03, stagger: 0.5), relief: 0.03),
+        (pattern: Cracks(size: 1), cover: 0.15),
+    ]),
+    wall: (layers: [(pattern: Slabs(w: 0.5, h: 0.25, gap: 0.03, stagger: 0.5), ramp: "brick_red", relief: 0.08)]),
+)

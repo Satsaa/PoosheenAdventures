@@ -55,9 +55,20 @@ impl Frame {
 pub struct Layer {
     pub frame: Frame,
     pub away: Vec<f32>,
+    ends: Option<(V3, f32)>,
 }
 
 impl Layer {
+    /// Whether what is seen at this pixel lies past the solid's end, where a neighbour goes on with it.
+    pub fn beyond(&self, x: i32, y: i32, camera: Camera) -> bool {
+        self.ends.is_some_and(|(way, far)| {
+            let world = add(start(x, y, camera), mul(camera.away(), self.at(x, y)));
+            // Half open, so that of two neighbours exactly one draws the pixel between them.
+            let past = dot(way, world) - far;
+            past > 1e-3 || (past > -1e-3 && way[0] + way[1] > 0.0)
+        })
+    }
+
     pub fn at(&self, x: i32, y: i32) -> f32 {
         self.frame.index(x, y).map_or(NOTHING, |i| self.away[i])
     }
@@ -72,12 +83,14 @@ impl Layer {
                     y1: 0,
                 },
                 away: Vec::new(),
+                ends: None,
             };
         };
         let frame = Frame::of(reach, camera.px);
         let mut layer = Self {
             frame,
             away: vec![NOTHING; frame.wide() * frame.high()],
+            ends: solid.ends,
         };
         let away = camera.away();
         let boxes: Vec<Hull> = solid

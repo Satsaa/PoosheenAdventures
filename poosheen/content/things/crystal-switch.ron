@@ -1,8 +1,9 @@
 (
     name: "Crystal switch",
-    about: "Struck from near or far, it flips what it is wired to.",
+    about: "Struck from near or far, it flips between red and blue.",
+    tags: ["crystal"],
     models: [("crystal-switch", 1)],
     solid: true,
     light: (color: 0x86cce0, reach: 1.5, power: 0.5),
-    mechanism: (set_by: [Shot], does: [Signal]),
+    mechanism: (on: [Shot, Can("cut"), Can("strike")], does: [Signal], holds: Flips),
 )

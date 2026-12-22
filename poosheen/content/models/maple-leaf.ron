@@ -1,0 +1,35 @@
+// A leaf large enough to glide on.
+(
+    front: 0.7,
+    size: 1.25,
+    skins: [
+        (ramp: "petal-red"),
+        (ramp: "petal-yellow"),
+        (ramp: "wood"),
+        (ramp: "light", glow: 1, bare: true),
+    ],
+    bones: [
+        (name: "item", at: (0, 0, 0)),
+    ],
+    parts: [
+        (bone: "item", skin: 0, shape: Blade(half: 0.12, length: 0.42, thick: 0.02, bend: 0), at: (0, 0, 0.24), turn: (0, 0, 0)),
+        (bone: "item", skin: 0, shape: Blade(half: 0.12, length: 0.42, thick: 0.02, bend: 0), at: (0, 0, 0.24), turn: (0, 48, 0), join: Soft(0.02)),
+        (bone: "item", skin: 0, shape: Blade(half: 0.12, length: 0.42, thick: 0.02, bend: 0), at: (0, 0, 0.24), turn: (0, -48, 0), join: Soft(0.02)),
+        (bone: "item", skin: 0, shape: Blade(half: 0.12, length: 0.42, thick: 0.02, bend: 0), at: (0, 0, 0.24), turn: (0, 95, 0), join: Soft(0.02)),
+        (bone: "item", skin: 0, shape: Blade(half: 0.12, length: 0.42, thick: 0.02, bend: 0), at: (0, 0, 0.24), turn: (0, -95, 0), join: Soft(0.02)),
+        (bone: "item", skin: 2, shape: Limb(to: (0, 0, 0.24), from_r: 0.02, to_r: 0.02), at: (0, 0, 0.02)),
+    ],
+    marks: [
+        (bone: "item", skin: 1, shape: Limb(to: (0, 0, 0.3), from_r: 0.012, to_r: 0.012), at: (0, 0.02, 0.26)),
+        (bone: "item", skin: 1, shape: Limb(to: (0.2, 0, 0.18), from_r: 0.012, to_r: 0.012), at: (0, 0.02, 0.26)),
+        (bone: "item", skin: 1, shape: Limb(to: (-0.2, 0, 0.18), from_r: 0.012, to_r: 0.012), at: (0, 0.02, 0.26)),
+    ],
+    clips: {
+        "idle": (seconds: 1.6, frames: 8, tracks: [
+            (bone: "item", of: Move, waves: [(amount: (0, 0, 0.045))]),
+            (bone: "item", of: Turn, waves: [(amount: (0, 7, 0))]),
+        ]),
+    },
+    grip: (at: (0, 0, 0.06), turn: (-18, -24, 0), floats: Some("item")),
+    views: 1,
+)

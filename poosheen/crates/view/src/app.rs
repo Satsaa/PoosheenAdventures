@@ -1,0 +1,455 @@
+//! The window, on a desktop and on a page alike: hands input to the viewer and shows what it draws.
+//! What differs between the two is a [`Host`].
+
+use crate::frame::Overlay;
+use crate::render::{Renderer, features, limits};
+use crate::viewer::{Switch, Took, Viewer};
+use std::collections::BTreeMap;
+use std::sync::Arc;
+use web_time::Instant;
+use winit::application::ApplicationHandler;
+use winit::dpi::PhysicalPosition;
+use winit::event::{ElementState, MouseButton, MouseScrollDelta, Touch, TouchPhase, WindowEvent};
+use winit::event_loop::{ActiveEventLoop, EventLoop, EventLoopProxy};
+use winit::keyboard::{KeyCode, PhysicalKey};
+use winit::window::{Window, WindowAttributes, WindowId};
+
+/// Where the viewer lives: what a desktop and a page do differently.
+pub trait Host: 'static {
+    fn window(&self) -> WindowAttributes;
+    /// Called before each frame, to pass on what was wished for and to make worlds.
+    fn turn(&mut self, viewer: &mut Viewer);
+    /// Called after each frame.
+    fn drawn(&mut self, _viewer: &Viewer, _took: Option<Took>, _card: &str) {}
+    /// Something to lay over the picture.
+    fn overlay(&mut self, _viewer: &Viewer, _window: (u32, u32)) -> Option<&Overlay> {
+        None
+    }
+    /// A key the host wants for itself. True keeps it from the viewer.
+    fn key(&mut self, _key: KeyCode, _text: Option<&str>, _viewer: &mut Viewer) -> bool {
+        false
+    }
+    fn failed(&mut self, why: &str);
+}
+
+struct Card {
+    surface: wgpu::Surface<'static>,
+    config: wgpu::SurfaceConfiguration,
+    renderer: Renderer,
+    name: String,
+}
+
+enum News {
+    Card(Box<Result<Card, String>>),
+}
+
+struct App<H> {
+    host: H,
+    viewer: Viewer,
+    window: Option<Arc<Window>>,
+    card: Option<Card>,
+    news: EventLoopProxy<News>,
+    last: Instant,
+    held: Vec<KeyCode>,
+    mouse: PhysicalPosition<f64>,
+    /// Where the button went down, and whether it has moved enough since to be a drag.
+    pressed: Option<(PhysicalPosition<f64>, bool)>,
+    fingers: BTreeMap<u64, PhysicalPosition<f64>>,
+    /// The wheel's way since the last step, for wheels that count in pixels.
+    wheel: f64,
+}
+
+/// Opens a window and stays until it is closed. On a page it returns at once and goes on by itself.
+///
+/// # Errors
+/// When there is no screen.
+pub fn run<H: Host>(host: H, viewer: Viewer) -> Result<(), String> {
+    let events = EventLoop::<News>::with_user_event()
+        .build()
+        .map_err(|e| e.to_string())?;
+    let app = App {
+        host,
+        viewer,
+        window: None,
+        card: None,
+        news: events.create_proxy(),
+        last: Instant::now(),
+        held: Vec::new(),
+        mouse: PhysicalPosition::default(),
+        pressed: None,
+        fingers: BTreeMap::new(),
+        wheel: 0.0,
+    };
+    #[cfg(target_arch = "wasm32")]
+    {
+        use winit::platform::web::EventLoopExtWebSys as _;
+        events.spawn_app(app);
+        Ok(())
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let mut app = app;
+        events.run_app(&mut app).map_err(|e| e.to_string())
+    }
+}
+
+async fn card(window: Arc<Window>) -> Result<Card, String> {
+    let text = |e: &dyn std::fmt::Display| e.to_string();
+    let instance = wgpu::util::new_instance_with_webgpu_detection(
+        wgpu::InstanceDescriptor::new_without_display_handle_from_env(),
+    )
+    .await;
+    let size = window.inner_size();
+    let surface = instance
+        .create_surface(wgpu::SurfaceTarget::from(window))
+        .map_err(|e| text(&e))?;
+    let adapter = instance
+        .request_adapter(&wgpu::RequestAdapterOptions {
+            compatible_surface: Some(&surface),
+            ..Default::default()
+        })
+        .await
+        .map_err(|e| text(&e))?;
+    let (device, queue) = adapter
+        .request_device(&wgpu::DeviceDescriptor {
+            // Times are only measured without a screen.
+            required_features: features(&adapter) - wgpu::Features::TIMESTAMP_QUERY,
+            required_limits: limits(&adapter),
+            ..Default::default()
+        })
+        .await
+        .map_err(|e| text(&e))?;
+    let mut config = surface
+        .get_default_config(&adapter, size.width.max(1), size.height.max(1))
+        .ok_or("this card cannot draw to this window")?;
+    // Colors are final when they leave the renderer, so a plain format is preferred.
+    let formats = surface.get_capabilities(&adapter).formats;
+    if let Some(f) = formats.iter().find(|f| **f == f.remove_srgb_suffix()) {
+        config.format = *f;
+    }
+    config.present_mode = wgpu::PresentMode::AutoVsync;
+    surface.configure(&device, &config);
+    let info = adapter.get_info();
+    Ok(Card {
+        renderer: Renderer::new(device, queue, config.format),
+        surface,
+        config,
+        name: format!("{} ({:?})", info.name, info.backend),
+    })
+}
+
+impl<H: Host> App<H> {
+    fn resize(&mut self, w: u32, h: u32) {
+        self.viewer.resize(w, h);
+        if let Some(c) = &mut self.card
+            && w > 0
+            && h > 0
+        {
+            let most = c.renderer.device().limits().max_texture_dimension_2d;
+            (c.config.width, c.config.height) = (w.min(most), h.min(most));
+            c.surface.configure(c.renderer.device(), &c.config);
+        }
+    }
+
+    fn middle(&self) -> (f64, f64) {
+        self.card.as_ref().map_or((0.0, 0.0), |c| {
+            (
+                f64::from(c.config.width) / 2.0,
+                f64::from(c.config.height) / 2.0,
+            )
+        })
+    }
+
+    fn held_keys(&mut self, seconds: f64) {
+        let way = |k: &KeyCode| match k {
+            KeyCode::ArrowLeft | KeyCode::KeyA => (1.0, 0.0),
+            KeyCode::ArrowRight | KeyCode::KeyD => (-1.0, 0.0),
+            KeyCode::ArrowUp | KeyCode::KeyW => (0.0, 1.0),
+            KeyCode::ArrowDown | KeyCode::KeyS => (0.0, -1.0),
+            _ => (0.0, 0.0),
+        };
+        let (x, y) = self
+            .held
+            .iter()
+            .map(way)
+            .fold((0.0, 0.0), |a, b| (a.0 + b.0, a.1 + b.1));
+        if x != 0.0 || y != 0.0 {
+            let by = 900.0 * seconds;
+            self.viewer.drag(x * by, y * by);
+        }
+        let turn = |k: &KeyCode| match k {
+            KeyCode::BracketLeft | KeyCode::Comma => -1.0,
+            KeyCode::BracketRight | KeyCode::Period => 1.0,
+            _ => 0.0,
+        };
+        let turn: f64 = self.held.iter().map(turn).sum();
+        if turn != 0.0 {
+            let hour = self.viewer.settings.hour + (turn * seconds * 4.0) as f32;
+            self.viewer.set_hour(hour);
+        }
+    }
+
+    fn key(&mut self, key: KeyCode) {
+        let (x, y) = self.middle();
+        let v = &mut self.viewer;
+        match key {
+            KeyCode::Equal | KeyCode::NumpadAdd => v.step_zoom(1, x, y),
+            KeyCode::Minus | KeyCode::NumpadSubtract => v.step_zoom(-1, x, y),
+            KeyCode::KeyL => v.flip(Switch::Lamps),
+            KeyCode::KeyH => v.flip(Switch::Shadows),
+            KeyCode::KeyP => v.flip(Switch::Particles),
+            KeyCode::Space => v.flip(Switch::Playing),
+            KeyCode::KeyM => v.set_density(if v.settings.density == 32 { 16 } else { 32 }),
+            KeyCode::KeyB | KeyCode::Backspace => v.back(),
+            KeyCode::KeyF => {
+                if v.following().is_some() {
+                    v.follow(None);
+                } else {
+                    v.follow_near(x, y);
+                }
+            }
+            KeyCode::PageDown | KeyCode::PageUp => {
+                let (n, now) = (v.areas().0.len(), v.areas().1);
+                if n > 0 {
+                    let step = if key == KeyCode::PageDown { 1 } else { n - 1 };
+                    v.go((now + step) % n, None);
+                }
+            }
+            KeyCode::Escape => v.give_up(),
+            _ => {
+                let digits = [
+                    KeyCode::Digit1,
+                    KeyCode::Digit2,
+                    KeyCode::Digit3,
+                    KeyCode::Digit4,
+                    KeyCode::Digit5,
+                    KeyCode::Digit6,
+                    KeyCode::Digit7,
+                    KeyCode::Digit8,
+                    KeyCode::Digit9,
+                ];
+                let name = digits
+                    .iter()
+                    .position(|d| *d == key)
+                    .and_then(|i| v.events().get(i).map(|e| e.0.to_owned()));
+                if let Some(name) = name {
+                    v.flip_event(&name);
+                }
+            }
+        }
+    }
+
+    fn moved(&mut self, to: PhysicalPosition<f64>) {
+        let from = std::mem::replace(&mut self.mouse, to);
+        let Some((start, dragging)) = &mut self.pressed else {
+            return;
+        };
+        let far = (to.x - start.x).hypot(to.y - start.y) > 6.0;
+        if !*dragging && far {
+            *dragging = true;
+            let start = *start;
+            self.viewer.drag(to.x - start.x, to.y - start.y);
+        } else if *dragging {
+            self.viewer.drag(to.x - from.x, to.y - from.y);
+        }
+    }
+
+    fn released(&mut self) {
+        if let Some((at, false)) = self.pressed.take() {
+            self.viewer.click(at.x, at.y);
+        }
+    }
+
+    fn touch(&mut self, t: Touch) {
+        let spread = |f: &BTreeMap<u64, PhysicalPosition<f64>>| {
+            let mut p = f.values();
+            let (a, b) = (p.next()?, p.next()?);
+            Some((
+                (a.x - b.x).hypot(a.y - b.y).max(1.0),
+                PhysicalPosition::new((a.x + b.x) / 2.0, (a.y + b.y) / 2.0),
+            ))
+        };
+        let before = spread(&self.fingers);
+        match t.phase {
+            TouchPhase::Started => {
+                self.fingers.insert(t.id, t.location);
+                if self.fingers.len() == 1 {
+                    self.mouse = t.location;
+                    self.pressed = Some((t.location, false));
+                } else {
+                    // The first finger is no longer about to click.
+                    self.pressed = None;
+                }
+            }
+            TouchPhase::Moved => {
+                self.fingers.insert(t.id, t.location);
+                if let (Some((was, middle)), Some((is, now))) = (before, spread(&self.fingers)) {
+                    self.viewer.drag(now.x - middle.x, now.y - middle.y);
+                    self.viewer.pinch(is / was, now.x, now.y);
+                } else {
+                    self.moved(t.location);
+                }
+            }
+            TouchPhase::Ended | TouchPhase::Cancelled => {
+                self.fingers.remove(&t.id);
+                self.viewer.pinch_ends();
+                if t.phase == TouchPhase::Ended && self.fingers.is_empty() {
+                    self.released();
+                }
+                self.pressed = None;
+                // The finger that stays goes on dragging from where it is.
+                if let Some(p) = self.fingers.values().next() {
+                    self.mouse = *p;
+                    self.pressed = Some((*p, true));
+                }
+            }
+        }
+    }
+
+    fn draw(&mut self) {
+        let now = Instant::now();
+        let seconds = (now - self.last).as_secs_f64();
+        self.last = now;
+        self.host.turn(&mut self.viewer);
+        self.held_keys(seconds.min(0.1));
+        self.viewer.advance(seconds);
+        let Some(c) = &mut self.card else { return };
+        use wgpu::CurrentSurfaceTexture as Got;
+        let (target, stale) = match c.surface.get_current_texture() {
+            Got::Success(t) => (t, false),
+            Got::Suboptimal(t) => (t, true),
+            Got::Outdated | Got::Lost => {
+                c.surface.configure(c.renderer.device(), &c.config);
+                return;
+            }
+            _ => return,
+        };
+        let view = target.texture.create_view(&Default::default());
+        let window = (c.config.width, c.config.height);
+        let overlay = self.host.overlay(&self.viewer, window);
+        let took = self.viewer.draw(&mut c.renderer, &view, overlay);
+        if took.is_none() {
+            c.renderer.blank(&view, overlay);
+        }
+        c.renderer.queue().present(target);
+        if stale {
+            c.surface.configure(c.renderer.device(), &c.config);
+        }
+        self.host.drawn(&self.viewer, took, &c.name);
+    }
+}
+
+impl<H: Host> ApplicationHandler<News> for App<H> {
+    fn resumed(&mut self, events: &ActiveEventLoop) {
+        if self.window.is_some() {
+            return;
+        }
+        let window = match events.create_window(self.host.window()) {
+            Ok(w) => Arc::new(w),
+            Err(e) => {
+                self.host.failed(&e.to_string());
+                return events.exit();
+            }
+        };
+        self.window = Some(window.clone());
+        let news = self.news.clone();
+        let get = async move {
+            let got = card(window).await;
+            // Failing to tell means the window is already gone.
+            let _ = news.send_event(News::Card(Box::new(got)));
+        };
+        #[cfg(target_arch = "wasm32")]
+        wasm_bindgen_futures::spawn_local(get);
+        #[cfg(not(target_arch = "wasm32"))]
+        pollster::block_on(get);
+    }
+
+    fn user_event(&mut self, events: &ActiveEventLoop, News::Card(got): News) {
+        match *got {
+            Ok(c) => {
+                self.card = Some(c);
+                self.last = Instant::now();
+                if let Some(w) = self.window.clone() {
+                    let size = w.inner_size();
+                    self.resize(size.width, size.height);
+                    w.request_redraw();
+                }
+            }
+            Err(e) => {
+                self.host.failed(&e);
+                events.exit();
+            }
+        }
+    }
+
+    fn window_event(&mut self, events: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
+        match event {
+            WindowEvent::CloseRequested => {
+                self.host.turn(&mut self.viewer);
+                events.exit();
+            }
+            WindowEvent::Resized(s) => self.resize(s.width, s.height),
+            WindowEvent::RedrawRequested => {
+                self.draw();
+                // Everything moves, so there is always a next frame.
+                if let Some(w) = &self.window {
+                    w.request_redraw();
+                }
+            }
+            WindowEvent::Focused(false) => self.held.clear(),
+            WindowEvent::KeyboardInput { event, .. } => {
+                let PhysicalKey::Code(key) = event.physical_key else {
+                    return;
+                };
+                if event.state == ElementState::Released {
+                    self.held.retain(|k| *k != key);
+                    return;
+                }
+                if self.host.key(key, event.text.as_deref(), &mut self.viewer) {
+                    return;
+                }
+                if !event.repeat {
+                    self.held.push(key);
+                    self.key(key);
+                }
+            }
+            WindowEvent::CursorMoved { position, .. } => self.moved(position),
+            WindowEvent::MouseInput {
+                state,
+                button: MouseButton::Left,
+                ..
+            } => {
+                if state == ElementState::Pressed {
+                    self.pressed = Some((self.mouse, false));
+                } else {
+                    self.released();
+                }
+            }
+            WindowEvent::MouseWheel { delta, .. } => {
+                let way = match delta {
+                    MouseScrollDelta::LineDelta(_, y) => f64::from(y),
+                    MouseScrollDelta::PixelDelta(p) => p.y / 100.0,
+                };
+                // A turn the other way starts afresh.
+                if way * self.wheel < 0.0 {
+                    self.wheel = 0.0;
+                }
+                self.wheel += way;
+                while self.wheel.abs() > 0.99 {
+                    let step = self.wheel.signum();
+                    self.viewer
+                        .step_zoom(step as i32, self.mouse.x, self.mouse.y);
+                    self.wheel -= step;
+                }
+            }
+            WindowEvent::PinchGesture { delta, phase, .. } => {
+                self.viewer.pinch(1.0 + delta, self.mouse.x, self.mouse.y);
+                if phase == TouchPhase::Ended {
+                    self.viewer.pinch_ends();
+                }
+            }
+            WindowEvent::Touch(t) => self.touch(t),
+            _ => {}
+        }
+    }
+}
