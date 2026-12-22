@@ -306,6 +306,48 @@ fn falls_as_wide_as_their_river() {
     bad(&a, Rule::Flow);
 }
 
+/// A stream one wide eastward over three slanted walls. The lower two touch.
+fn slanted() -> Area {
+    let mut a = plain(40, 30);
+    for (level, east) in [(0, 0), (1, -1), (2, -3)] {
+        let shape = [(-20 + east, -30), (60 + east, 50), (-90, 50), (-90, -30)];
+        raise(&mut a, &shape, level, 0, 0);
+    }
+    a.flow = vec![None; a.tiles.len()];
+    for x in 10..36 {
+        pour(&mut a, Point::new(x, 14), Dir8::E);
+    }
+    a
+}
+
+#[test]
+fn falls_may_follow_each_other_on_a_slant() {
+    let a = slanted();
+    let both = a.tiles.iter().any(|t| {
+        let has = |f: fn(&Form) -> bool| t.cells.iter().any(|c| f(&c.form));
+        has(|f| matches!(f, Form::Fall { .. })) && has(|f| matches!(f, Form::Liquid { .. }))
+    });
+    assert!(both);
+    assert!(!rules(&a).contains(&Rule::Fall), "{:?}", check(&a));
+    // Dry ground before the first fall, beside the last or after it is still wrong.
+    let falls: Vec<i32> = (0..40)
+        .filter(|x| {
+            let t = a.tile(Point::new(*x, 14)).unwrap();
+            t.cells.iter().any(|c| matches!(c.form, Form::Fall { .. }))
+        })
+        .collect();
+    let last = falls[falls.len() - 1];
+    for x in [falls[0] - 1, last, last + 1] {
+        let mut a = slanted();
+        for c in &mut a.tile_mut(Point::new(x, 14)).unwrap().cells {
+            if matches!(c.form, Form::Liquid { .. }) {
+                c.form = Form::Floor;
+            }
+        }
+        bad(&a, Rule::Fall);
+    }
+}
+
 #[test]
 fn rivers_keep_their_width_and_way() {
     let mut a = river();

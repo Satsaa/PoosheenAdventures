@@ -173,6 +173,7 @@ pub fn make(
         .map(|(_, _, b)| b.water.map_or(clear, |m| m.index))
         .collect();
     let (bed, patch) = (Noise::new(rng.fork("bed")), Noise::new(rng.fork("patch")));
+    let bed = Field::new(s.w, s.h, 4, |_, x, y| bed.fbm(x / 34.0, y / 34.0, 3));
     // Shares of the grounds of each biome, as steps from 0 to 1.
     let grounds: Vec<Vec<(f32, u16)>> = content
         .biomes
@@ -202,7 +203,7 @@ pub fn make(
             return 1.0;
         }
         let (fx, fy) = (x as f32, y as f32);
-        let n = bed.fbm(fx / 34.0, fy / 34.0, 3);
+        let n = bed.at(fx, fy);
         let slope = steep.at(fx, fy) * s.water_depth;
         let floor = (5.0 + 14.0 * n) * s.water_depth.max(0.05);
         let v = 1.0 + slope * (d - 1.0) * (0.35 + 0.5 * n);
@@ -322,5 +323,26 @@ fn streams(area: &mut Area, water: &Water, clear: u16) {
                 }
             }
         }
+    }
+    // Two rivers can reach one bay from two sides. Where their currents meet, the water is still.
+    let mut still = Vec::new();
+    for r in &water.rivers {
+        let mouth = r.line.len().saturating_sub(40);
+        for p in &r.line[mouth..] {
+            let far = i32::from(r.width[r.line.len() - 1]) / 2 + 2;
+            for y in p.y - far..p.y + far {
+                for x in p.x - far..p.x + far {
+                    let q = Point::new(x, y);
+                    if let Some(f) = area.flow_at(q)
+                        && area.flow_at(q.step(f)) == Some(f.opposite())
+                    {
+                        still.extend([area.index(q), area.index(q.step(f))]);
+                    }
+                }
+            }
+        }
+    }
+    for k in still {
+        area.flow[k] = None;
     }
 }

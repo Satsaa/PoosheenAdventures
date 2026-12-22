@@ -5,6 +5,7 @@
 
 pub mod check;
 pub mod knowledge;
+pub mod measure;
 pub mod relief;
 pub mod settings;
 pub mod water;
@@ -20,6 +21,7 @@ pub mod par;
 mod path;
 mod regions;
 mod rough;
+mod spans;
 mod surface;
 
 pub use check::{Breach, Rule, check};
@@ -79,16 +81,20 @@ pub fn make(seed: u64, settings: Settings, content: &Content, progress: Progress
     if !step("Raising the land", 0.0, 0.0, 0.0) {
         return None;
     }
-    let rough = rough::make(&rng.fork("rough"), &s);
+    let mut rough = rough::make(&rng.fork("rough"), &s);
     if !step("Laying the climate", 0.08, 0.08, 0.0) {
         return None;
     }
     let air = climate::make(&rng.fork("climate"), &s, &rough);
     let country = country::make(&rng.fork("country"), &s, content, &rough, &air);
     let height = country::shaped(&rng.fork("shape"), &s, &rough, &country);
-    let relief = relief::make(&rng.fork("relief"), &s, &rough.shore, &height, &mut |t| {
+    let mut relief = relief::make(&rng.fork("relief"), &s, &rough.shore, &height, &mut |t| {
         step("Cutting cliffs", 0.12, 0.45, t)
     })?;
+    // Only the way to the sea is asked for from here on.
+    for spent in [&mut rough.shore, &mut rough.height, &mut rough.rugged] {
+        *spent = noise::Field::spent();
+    }
     let mut area = surface::tiles("Surface", s.w, s.h, &relief);
     let givens = water::Givens {
         settings: &s,
@@ -113,6 +119,7 @@ pub fn make(seed: u64, settings: Settings, content: &Content, progress: Progress
     regions::make(&rng.fork("regions"), &givens, &mut area, &mut |t| {
         step("Drawing borders", 0.68, 0.9, t)
     })?;
+    relief.tiers = Vec::new();
     if !step("Sounding the depths", 0.9, 0.9, 0.0) {
         return None;
     }
@@ -129,6 +136,7 @@ pub fn make(seed: u64, settings: Settings, content: &Content, progress: Progress
     if !step("Surveying", 0.95, 0.95, 0.0) {
         return None;
     }
+    drop((height, country, water.wet, water.ponds));
     let patches = knowledge::patches(&area, &relief.runs);
     step("Done", 1.0, 1.0, 0.0).then_some(Land {
         settings: s,
