@@ -6,13 +6,11 @@
         (ramp: "soot"),
         (ramp: "flame", glow: 1),
         (ramp: "clay", shine: 0.7, polish: 0.5),
-        (ramp: "petal-white", bare: true),
+        (ramp: "cloud", glow: 1, bare: true, sheds: Some("kettle")),
     ],
     bones: [
         (name: "glow", at: (0, 0.28, 0.24)),
         (name: "kettle", at: (0.14, 0.02, 0.62)),
-        (name: "steam-a", at: (0.34, 0.02, 0.78)),
-        (name: "steam-b", at: (0.34, 0.02, 0.78)),
     ],
     parts: [
         (skin: 0, shape: Box((0.38, 0.28, 0.27), 0.04), at: (0, 0, 0.32)),
@@ -24,17 +22,12 @@
         (bone: "kettle", skin: 3, shape: Egg((0.13, 0.12, 0.1)), at: (0, 0, 0.09)),
         (bone: "kettle", skin: 3, shape: Limb(to: (0.09, 0, 0.06), from_r: 0.03, to_r: 0.022), at: (0.1, 0, 0.1)),
         (bone: "kettle", skin: 3, shape: Ring(r: 0.08, tube: 0.018), at: (0, 0, 0.17), turn: (90, 0, 0)),
-        (bone: "steam-a", skin: 4, shape: Ball(0.05)),
-        (bone: "steam-b", skin: 4, shape: Ball(0.035)),
+        (skin: 4, shape: Ball(0.045), at: (0.34, 0.02, 0.76)),
     ],
     clips: {
         "idle": (seconds: 1.6, frames: 8, tracks: [
             (bone: "glow", of: Swell, waves: [(amount: (0.12, 0, 0.3), turns: 2)]),
             (bone: "glow", of: Move, waves: [(amount: (0.03, 0, 0), turns: 3)]),
-            (bone: "steam-a", of: Move, keys: [(0, (0, 0, 0)), (0.9, (0.08, 0, 0.38)), (0.95, (0, 0, 0))]),
-            (bone: "steam-a", of: Swell, keys: [(0, (-0.6, -0.6, -0.6)), (0.4, (0, 0, 0)), (0.85, (-1, -1, -1))]),
-            (bone: "steam-b", of: Move, keys: [(0, (0.04, 0, 0.2)), (0.4, (0.06, 0, 0.4)), (0.5, (0, 0, 0)), (1, (0.04, 0, 0.2))]),
-            (bone: "steam-b", of: Swell, keys: [(0.3, (0, 0, 0)), (0.42, (-1, -1, -1)), (0.6, (0, 0, 0))]),
         ]),
     },
     views: 1,

@@ -1,0 +1,3 @@
+// Stars lose a little, and it glitters on its way down.
+(name: "Star dust", from: Mark("star-dust"), many: 40, life: 3.6, starts: (0.4, 2), spread: 1.1, moves: (0, 0, -0.3), varies: 0.5, strays: (0.12, 0.3), blinks: 0.9, shape: Spark,
+ tones: [6, 5, 5, 4, 2], glows: 1)

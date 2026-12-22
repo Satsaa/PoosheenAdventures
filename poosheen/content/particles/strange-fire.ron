@@ -1,0 +1,3 @@
+// A fire with a color of its own twists as it goes up.
+(name: "Strange fire", from: Mark("strange-fire"), many: 1100, life: 1.2, starts: (0, 0.4), spread: 0.95, moves: (0, 0, 3.6), varies: 0.3, gathers: 0.85, turns: 0.9, shape: Fleck(2, 1),
+ tones: [6, 5, 5, 4, 4, 3, 2, 1], glows: 1)

@@ -8,14 +8,12 @@
         (ramp: "cloud", bare: true),
         (ramp: "petal-yellow", glow: 1, bare: true),
         (ramp: "slate"),
-        (ramp: "petal-yellow", glow: 1, bare: true),
-        (ramp: "white", glow: 1, bare: true),
+        (ramp: "petal-yellow", glow: 1, bare: true, sheds: Some("strange-fire")),
     ],
     bones: [
         (name: "fire", at: (0, 0, 0.56)),
         (name: "lick", parent: Some("fire"), at: (0, 0, 0.14)),
         (name: "side", parent: Some("fire"), at: (-0.07, 0, 0.12)),
-        (name: "spark", parent: Some("fire"), at: (0.03, 0, 0.28), swell: (-1, -1, -1)),
         (name: "smoke", at: (0, 0, 0.56), swell: (-1, -1, -1)),
         (name: "smoke-b", at: (0.03, 0, 0.56), swell: (-1, -1, -1)),
         (name: "coal", at: (0, 0.12, 0.545)),
@@ -37,8 +35,6 @@
         (bone: "fire", skin: 6, shape: Egg((0.115, 0.1, 0.12)), at: (0, 0, 0.08)),
         (bone: "lick", skin: 6, shape: Limb(to: (0, 0, 0.2), from_r: 0.085, to_r: 0.012), join: Soft(0.05)),
         (bone: "side", skin: 6, shape: Limb(to: (0.02, 0, 0.13), from_r: 0.05, to_r: 0.01), join: Soft(0.04)),
-        (bone: "fire", skin: 7, shape: Egg((0.06, 0.05, 0.085)), at: (0, 0.1, 0.06)),
-        (bone: "spark", skin: 7, shape: Ball(0.02)),
     ],
     clips: {
         "idle": (seconds: 2.4, frames: 8, tracks: [
@@ -58,8 +54,6 @@
             (bone: "lick", of: Swell, waves: [(amount: (0, 0, 0.3), turns: 2, phase: 0.1), (amount: (0, 0, 0.15), turns: 3)]),
             (bone: "side", of: Turn, waves: [(amount: (0, 25, 0), phase: 0.4)]),
             (bone: "side", of: Swell, waves: [(amount: (0, 0, 0.6), turns: 2, phase: 0.6)]),
-            (bone: "spark", of: Move, keys: [(0.1, (0, 0, 0)), (0.6, (0.06, 0, 0.28)), (0.65, (0, 0, 0))]),
-            (bone: "spark", of: Swell, keys: [(0.1, (0, 0, 0)), (0.2, (1, 1, 1)), (0.55, (1, 1, 1)), (0.62, (0, 0, 0))]),
             (bone: "coal", of: Swell, keys: [(0, (-1, -1, -1))]),
         ]),
         "snuff": (seconds: 0.5, frames: 6, once: true, tracks: [

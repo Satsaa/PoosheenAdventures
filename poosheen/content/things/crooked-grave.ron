@@ -4,5 +4,5 @@
     tags: ["grave", "wrong", "glow"],
     models: [("crooked-grave", 1)],
     solid: true,
-    light: Some((color: 0x58cfc8, reach: 2.4, height: 0.35, power: 0.6, flicker: 0.3)),
+    light: Some((color: 0x4ea4f4, reach: 2.4, height: 0.35, power: 0.6, flicker: 0.3)),
 )

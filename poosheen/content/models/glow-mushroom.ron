@@ -4,6 +4,7 @@
     skins: [
         (ramp: "shell"),
         (ramp: "mint", glow: 0.9),
+        (ramp: "mint", glow: 1, bare: true, sheds: Some("glow-spores")),
     ],
     bones: [
         (name: "a", at: (-0.1, -0.05, 0.36)),
@@ -17,6 +18,7 @@
         (bone: "b", skin: 1, shape: Egg((0.14, 0.13, 0.09))),
         (skin: 0, shape: Limb(to: (0, 0, 0.09), from_r: 0.035, to_r: 0.03), at: (-0.22, 0.24, 0.02)),
         (bone: "c", skin: 1, shape: Egg((0.09, 0.09, 0.06))),
+        (skin: 2, shape: Egg((0.28, 0.24, 0.1)), at: (0, 0, 0.3)),
     ],
     clips: {
         "idle": (seconds: 2.6, frames: 8, tracks: [

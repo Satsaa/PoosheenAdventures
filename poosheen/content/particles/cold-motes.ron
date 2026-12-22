@@ -1,0 +1,3 @@
+// The bright ones among them, the other way round.
+(name: "Cold motes", from: Mark("cold-light"), many: 30, life: 11, starts: (0.3, 1.8), spread: 0.8, moves: (0, 0, -0.04), varies: 3, gathers: -1.9, turns: -0.035, strays: (0.2, 0.09), shape: Spark,
+ tones: [6, 5, 5, 4, 3], glows: 1)

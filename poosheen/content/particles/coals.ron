@@ -1,0 +1,3 @@
+// Embers lie where they are, and glow up and go dark by turns.
+(name: "Coals", from: Mark("coals"), many: 150, life: 3.2, starts: (0, 0.12), spread: 0.95, blinks: 0.4, shape: Fleck(1, 2),
+ tones: [1, 3, 4, 5, 4, 2, 0], glows: 1)

@@ -1,0 +1,3 @@
+// Beads that leave it on a wider way round.
+(name: "Beads of a strange fire", from: Mark("strange-fire"), many: 90, life: 2.4, starts: (1, 3), spread: 0.9, moves: (0, 0, 2.6), varies: 0.4, gathers: -1.6, turns: 0.7,
+ tones: [6, 5, 4, 3, 2], glows: 1)

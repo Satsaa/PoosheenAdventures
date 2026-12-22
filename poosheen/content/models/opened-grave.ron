@@ -7,7 +7,7 @@
         (ramp: "slate"),
         (ramp: "moss"),
         (ramp: "white"),
-        (ramp: "flame", glow: 1),
+        (ramp: "flame", glow: 1, bare: true, sheds: Some("candle")),
     ],
     bones: [
         (name: "flame", at: (-0.36, -0.36, 0.72)),

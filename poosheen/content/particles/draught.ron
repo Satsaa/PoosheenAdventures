@@ -1,0 +1,3 @@
+// A stair pulls at the dust before it.
+(name: "Draught", from: Mark("draught"), many: 60, life: 4.5, starts: (0.1, 1.8), spread: 1.7, gathers: 0.95, strays: (0.08, 0.3),
+ tones: [3, 5, 6, 5, 3, 1], glows: 0.5)

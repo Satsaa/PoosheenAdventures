@@ -6,9 +6,10 @@
         (ramp: "soot"),
         (ramp: "stone", grain: Some(Rock(0.2))),
         (ramp: "slate"),
-        (ramp: "flame", glow: 1, bare: true, sheds: Some("fire")),
+        (ramp: "flame", glow: 1, bare: true, sheds: Some("candle")),
         (ramp: "petal-yellow", glow: 1, bare: true),
         (ramp: "iron"),
+        (ramp: "stone", glow: 1, bare: true, sheds: Some("draught")),
     ],
     bones: [
         (name: "flame", at: (0.43, 0.08, 0.66)),
@@ -24,6 +25,7 @@
         (skin: 3, shape: Box((0.38, 0.03, 0.065), 0.01), at: (0, -0.08, 0.59)),
         (bone: "flame", skin: 4, shape: Limb(to: (0, 0, 0.13), from_r: 0.045, to_r: 0.01), at: (0, 0.02, 0.02)),
         (skin: 6, shape: Box((0.05, 0.05, 0.03), 0.01), at: (0.43, 0.08, 0.62)),
+        (skin: 7, shape: Egg((0.26, 0.05, 0.2)), at: (0, 0.1, 0.42)),
     ],
     clips: {
         "idle": (seconds: 0.9, frames: 8, tracks: [

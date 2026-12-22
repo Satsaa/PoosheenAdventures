@@ -1,0 +1,3 @@
+// Crystals keep still. One corner flashes, then another.
+(name: "Crystal glints", from: Mark("crystal"), many: 30, life: 1.6, starts: (0, 1.9), spread: 0.85, blinks: 0.21, shape: Spark,
+ tones: [5, 6, 6, 5], glows: 1)

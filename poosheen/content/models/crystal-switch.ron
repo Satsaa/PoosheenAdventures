@@ -7,10 +7,13 @@
         (ramp: "light", glow: 1, bare: true),
         (ramp: "gold", shine: 0.9, polish: 0.5),
         (ramp: "crimson", shine: 1, polish: 0.4, glow: 0.5, grain: Some(Rock(0.22))),
+        (ramp: "glass", glow: 1, bare: true, sheds: Some("charge")),
+        (ramp: "petal-red", glow: 1, bare: true, sheds: Some("charge")),
     ],
     bones: [
         (name: "crystal", at: (0, 0, 0.6)),
         (name: "red", parent: Some("crystal"), at: (0, 0, 0), swell: (-1, -1, -1)),
+        (name: "blue", parent: Some("crystal"), at: (0, 0, 0)),
         (name: "glint", parent: Some("crystal"), at: (-0.09, 0.24, 0.12), swell: (-1, -1, -1)),
     ],
     parts: [
@@ -24,6 +27,8 @@
         // A star of light that comes and goes.
         (bone: "glint", skin: 2, shape: Limb(to: (0, 0, 0.18), from_r: 0.012, to_r: 0.012), at: (0, 0, -0.09)),
         (bone: "glint", skin: 2, shape: Limb(to: (0.18, 0, 0), from_r: 0.012, to_r: 0.012), at: (-0.09, 0, 0)),
+        (bone: "blue", skin: 5, shape: Box((0.2, 0.01, 0.01), 0), at: (0, 0, 0)),
+        (bone: "red", skin: 6, shape: Box((0.2, 0.01, 0.01), 0), at: (0, 0, 0)),
     ],
     clips: {
         "idle": (seconds: 2, frames: 8, tracks: [
@@ -31,16 +36,19 @@
             (bone: "glint", of: Swell, keys: [(0.35, (0, 0, 0)), (0.45, (1, 1, 1)), (0.55, (0, 0, 0))]),
         ]),
         "turn-red": (seconds: 0.4, frames: 6, once: true, tracks: [
+            (bone: "blue", of: Swell, keys: [(0, (0, 0, 0)), (0.4, (-1, -1, -1))]),
             (bone: "red", of: Swell, keys: [(0, (0, 0, 0)), (0.4, (1.25, 1.25, 1.1)), (1, (1, 1, 1))]),
             (bone: "crystal", of: Move, keys: [(0, (0, 0, 0)), (0.4, (0, 0, 0.08)), (1, (0, 0, 0))]),
             (bone: "glint", of: Swell, keys: [(0, (0, 0, 0)), (0.4, (2, 2, 2)), (1, (0, 0, 0))]),
         ]),
         "red": (seconds: 2, frames: 8, tracks: [
+            (bone: "blue", of: Swell, keys: [(0, (-1, -1, -1))]),
             (bone: "red", of: Swell, keys: [(0, (1, 1, 1))]),
             (bone: "crystal", of: Move, waves: [(amount: (0, 0, 0.045))]),
             (bone: "glint", of: Swell, keys: [(0.35, (0, 0, 0)), (0.45, (1, 1, 1)), (0.55, (0, 0, 0))]),
         ]),
         "turn-blue": (seconds: 0.4, frames: 6, once: true, tracks: [
+            (bone: "blue", of: Swell, keys: [(0, (-1, -1, -1)), (0.6, (-1, -1, -1)), (1, (0, 0, 0))]),
             (bone: "red", of: Swell, keys: [(0, (1, 1, 1)), (0.4, (1.2, 1.2, 1.1)), (1, (0, 0, 0))]),
             (bone: "crystal", of: Move, keys: [(0, (0, 0, 0)), (0.4, (0, 0, 0.08)), (1, (0, 0, 0))]),
             (bone: "glint", of: Swell, keys: [(0, (0, 0, 0)), (0.4, (2, 2, 2)), (1, (0, 0, 0))]),
