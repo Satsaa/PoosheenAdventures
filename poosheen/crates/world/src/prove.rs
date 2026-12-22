@@ -478,7 +478,7 @@ fn pointless(area: &Area, content: &Content, f: &Patches) -> Vec<String> {
         for (d, ahead) in [(t.facing, true), (t.facing.opposite(), false)] {
             let mut at = *t;
             while let Some(next) = spans.iter().find(|s| {
-                !slanted(s, content) && s.facing == t.facing && covered(at).any(|p| covered(s).any(|q| q == p.step(d))) && s.at != at.at
+                !slanted(s, content) && s.facing == t.facing && covered(at).any(|p| covered(s).any(|q| q == p.step(d))) && !flight.contains(s)
             }) {
                 at = next;
                 first &= ahead;
