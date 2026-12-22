@@ -49,11 +49,11 @@ impl Default for Settings {
         Self {
             seed: 1,
             density: 32,
-            hour: 10.0,
+            hour: 17.5,
             day: 0,
             playing: false,
             lamps: true,
-            shadows: false,
+            shadows: true,
             particles: true,
             zoom: ZOOMS.iter().position(|z| *z == Zoom::Near(2)).unwrap_or(0),
             events: Vec::new(),
@@ -1036,6 +1036,7 @@ impl Viewer {
         let stage = self.asked + started.elapsed();
         let mut light = self.light();
         if self.on_map() {
+            light.deep = 0.0;
             // A map is there to be read, by night and below the ground too.
             light.sky_power = light
                 .sky_power

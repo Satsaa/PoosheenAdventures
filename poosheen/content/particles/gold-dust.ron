@@ -1,0 +1,2 @@
+(name: "Gold dust", from: Air, many: 0.3, life: 6, starts: (0.2, 2.4), moves: (0.2, 0, 0.08), varies: 1, strays: (0.35, 0.16),
+ colors: [0xc87840, 0xffd890, 0xfff4c8, 0xc87840], glows: 0.85, hours: (6, 20), place: Sky)

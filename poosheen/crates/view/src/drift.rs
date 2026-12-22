@@ -267,6 +267,7 @@ impl Particles<'_> {
                     _ => 0.95,
                 },
             glow: if k.shape == Shape::Spark { 0.8 } else { 0.0 },
+            emits: ((k.glows - 0.4) / 0.6).max(0.0),
             shape,
         });
     }

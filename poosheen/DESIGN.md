@@ -73,8 +73,19 @@ Baked pixel art from solid models, in the direction of Dead Cells with the reada
 strong silhouettes, few and saturated colors per ramp, deep purple shadows, bright edges. Lines are
 earned by what is there (outline, overlap, seam, fold) and stay unbroken; small faces stay readable at
 16 px. Light is live: each pixel has a normal, height and shine; light is banded, never a smooth
-gradient. Point lights and cast shadows can each be switched off. Daylight is bright. Night is blue and
-lamp-lit. Caves are dark. A blood moon is red.
+gradient. Point lights and cast shadows can each be switched off.
+
+The world is half dark and a little twisted: eerie, melancholic, beautiful, never gory. Poosheens, their
+people and their homes are the exception: round, warm and lit. Everything else has a dark or crooked note,
+and dark creatures carry one glowing color. So:
+
+- The land recedes. It lies in cool dusk (`deep` in a mood), and slowly moving patches of sun, or lamps,
+  bring it out. Even noon is half dark; night is blue, caves darker, a blood moon red.
+- Whatever stands on it is modelled harder and has a thin line of light on the edge away from the sun:
+  cyan, on metal gold.
+- What shines by itself spills over into the air (bloom), and the air is full of small things. Both are
+  made of the world's own pixels.
+- Ground, plants and stone are muted; saturated color belongs to creatures, lamps and Poosheens.
 
 The camera looks from the south, high up: a tile of ground is square, a tile of height is a tile up the
 screen. A cliff is two tiles deep toward the viewer and one elsewhere on the surface.

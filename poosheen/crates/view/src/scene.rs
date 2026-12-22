@@ -566,6 +566,7 @@ impl Scene {
                 color,
                 cover: 1.0,
                 glow: 0.0,
+                emits: 0.0,
                 shape: DotShape::Block(side as u8, side as u8),
             });
         }

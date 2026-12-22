@@ -10,7 +10,7 @@ struct Light {
     air: vec4<f32>,       // lamps, haze, soak, seconds
     // lamps on, shadows on, open sky, height of the highest pixel
     on: vec4<i32>,
-    hue: vec4<f32>,       // own, pixels per tile of the gloom or 0
+    hue: vec4<f32>,       // own, pixels per tile of the gloom or 0, deep, whether under the sky
 };
 @group(0) @binding(0) var<uniform> l: Light;
 @group(0) @binding(1) var paint: texture_2d<f32>;
@@ -188,6 +188,24 @@ fn stepped(v: f32, off: f32) -> f32 {
     return max(floor(v * STEPS + 0.5 + off * min(v * STEPS, 1.0)), 0.0) / STEPS;
 }
 
+// Whether a thing ends here toward the light from behind: beside or above it is something far lower.
+fn exposed(p: vec2<i32>, z: i32, side: i32) -> bool {
+    for (var i = 0; i < 2; i++) {
+        let q = p + select(vec2<i32>(side, 0), vec2<i32>(0, -1), i == 1);
+        if inside(q) && kind(q) != 0 && z - height(q) > 7 {
+            return true;
+        }
+    }
+    return false;
+}
+
+// Patches of sun between the shadows of clouds and crowns, in three steps, drifting slowly. 0 is shade, 1 sun.
+fn patch_of_sun(at: vec2<f32>, off: f32, few: f32) -> f32 {
+    let q = at + vec2<f32>(l.air.w * 3.0, l.air.w * 1.2);
+    let much = billow(q / vec2<f32>(210.0, 150.0)) * 0.65 + billow(q / vec2<f32>(70.0, 54.0) + 9.0) * 0.35;
+    return clamp(floor((much - few) * 13.0 + off * 0.5 + 0.5), 0.0, 3.0) / 3.0;
+}
+
 // The sky under floating land: far clouds in whole pixels and few steps, slower than the land when one looks around.
 fn beyond(world: vec2<i32>, tint: vec3<f32>) -> vec3<f32> {
     let far = vec2<f32>(world / 2) + vec2<f32>(floor(l.air.w * 5.0), 0.0);
@@ -198,8 +216,15 @@ fn beyond(world: vec2<i32>, tint: vec3<f32>) -> vec3<f32> {
     return stained(color, tint / max(max(tint.x, max(tint.y, tint.z)), 1.0), l.air.z, l.hue.x);
 }
 
+struct Seen {
+    @location(0) color: vec4<f32>,
+    // What spills over into the air around it.
+    @location(1) shines: vec4<f32>,
+};
+
 @fragment
-fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
+fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
+    var shines = vec3<f32>(0.0);
     let p = vec2<i32>(floor(pos.xy));
     let a = textureLoad(paint, p, 0);
     let k = i32(a.w * 255.0 + 0.5);
@@ -299,7 +324,8 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
         free = reaches(vec2<f32>(f32(world.x), f32(world.y + z)) + 0.5);
     }
     var off = 0.0;
-    if fire + fog > 0.0 || free < 0.99 {
+    let deep = l.hue.z;
+    if fire + fog > 0.0 || free < 0.99 || deep > 0.0 {
         off = ragged(world, select(3.0, a.z * 6.0, filled && (k & 64) != 0));
     }
     let lit = stepped(min(fire * 2.0, 1.0), off);
@@ -310,8 +336,24 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
     // Beside a flame the blue of the night is no longer seen. Eyes take its light for nearly white, so that colors
     // are what they are by day and only a little warmer.
     let flame = fire_tint / max(fire, 0.001);
-    let warm = mix(vec3<f32>(dot(flame, GRAY)), flame, 0.55);
+    let warm = mix(vec3<f32>(dot(flame, GRAY)), flame, 0.55 + 0.4 * l.hue.z);
     tint = mix(tint, warm * 1.1 / max(max(warm.x, max(warm.y, warm.z)), 0.001), lit * 0.85);
+    // Where the sun gets through; elsewhere the land lies in cool dusk.
+    var sunny = 1.0;
+    var beam = 0.0;
+    if filled && deep > 0.0 {
+        if l.hue.w > 0.0 {
+            sunny = patch_of_sun(vec2<f32>(f32(world.x), f32(world.y + z)), off, mix(0.50, 0.43, bright));
+            beam = select(sunny * min(l.sun.w, 1.0), 0.0, shadowed);
+        } else {
+            sunny = 0.0;
+        }
+        sunny = max(sunny, lit);
+        if thing {
+            // Shapes are modelled harder than the land behind them.
+            light = 0.92 + (light - 0.92) * (1.0 + 0.5 * deep);
+        }
+    }
     // What the hour alone does to colors gives way where lamps take over.
     let still = 1.0 - lit * lit * 0.5;
 
@@ -325,7 +367,7 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
         if (k & 64) == 0 {
             let ink = textureLoad(palette, vec2<i32>(7, ramp), 0).xyz;
             let soft = clamp(light - 0.7, 0.0, 0.5) * 0.35;
-            color = mix(ink, in_ramp(1.0, ramp), soft) * (0.35 + 0.65 * tint);
+            color = mix(ink, in_ramp(1.0, ramp), soft) * (0.35 + 0.65 * tint) * mix(1.0, 0.75, deep);
         } else {
             var step = band(light);
             let shaded = step < 0.0;
@@ -341,14 +383,32 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
             }
             if shine > 0.1 && gleam > 0.86 + 0.11 * polish {
                 step += 1.0 + floor(shine * 2.0 + 0.5);
+                shines = in_ramp(6.0, ramp) * shine * 0.5;
             }
             color = in_ramp(own + step, ramp);
             if shaded && !rim {
-                color *= vec3<f32>(0.90, 0.84, 1.04);
+                color *= mix(vec3<f32>(0.90, 0.84, 1.04), vec3<f32>(0.66, 0.54, 0.92), deep);
             }
             color = stained(color, tint, l.air.z * still, l.hue.x * still);
             if rim {
                 color = mix(color, l.rim.xyz, l.rim.w * 0.3);
+            }
+        }
+        if deep > 0.0 {
+            // The land recedes: darker, duller and toward teal and violet, so that whoever stands on it stands out.
+            let back = deep * (1.0 - sunny * 0.72) * select(1.0, 0.45, thing);
+            let gray = dot(color, GRAY);
+            let dusk = mix(vec3<f32>(gray), color, 0.62) * vec3<f32>(0.46, 0.56, 0.78) + vec3<f32>(0.010, 0.012, 0.035);
+            color = mix(color, dusk, back);
+            if !thing {
+                color *= mix(1.0, 0.86, deep * (1.0 - beam));
+            }
+            color += color * l.sun.xyz * l.sun.xyz * beam * deep * 0.30;
+            // The light from behind draws a thin line around everything that stands.
+            let side = select(1, -1, l.toward.x > 0.0);
+            if thing && l.rim.w > 0.0 && glow < 0.1 && exposed(p, z, side) {
+                let edge = select(l.rim.xyz, vec3<f32>(1.0, 0.92, 0.56), shine > 0.5);
+                color = mix(color, edge, clamp(l.rim.w, 0.0, 1.0) * deep * 0.85);
             }
         }
         if free < 0.99 {
@@ -358,9 +418,13 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
         if glow > 0.0 {
             // What shines by itself keeps its color in the dark.
             color = mix(color, in_ramp(own + glow, ramp), min(glow * 1.5, 1.0));
+            shines = max(shines, color * min(glow * 1.6, 1.0));
         }
     }
     color = min(color, vec3<f32>(1.0));
     color += haze * (vec3<f32>(1.0) - color) * 0.4;
-    return vec4<f32>(color, 1.0);
+    // The eye rests in the middle.
+    let far = (vec2<f32>(p) + 0.5) / vec2<f32>(l.size) - 0.5;
+    color *= 1.0 - deep * 0.5 * smoothstep(0.12, 0.5, dot(far, far));
+    return Seen(vec4<f32>(color, 1.0), vec4<f32>(shines + haze * 0.16, 1.0));
 }

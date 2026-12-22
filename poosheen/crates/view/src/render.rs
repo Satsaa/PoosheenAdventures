@@ -114,6 +114,9 @@ struct Targets {
     depth: wgpu::TextureView,
     picture: wgpu::Texture,
     picture_view: wgpu::TextureView,
+    /// What of it shines, and two quarter-sized pictures to spread that in.
+    shines: wgpu::TextureView,
+    bloom: [wgpu::TextureView; 2],
     heads: wgpu::Texture,
 }
 
@@ -149,12 +152,16 @@ pub struct Renderer {
     draw: wgpu::RenderPipeline,
     light: wgpu::RenderPipeline,
     dots: wgpu::RenderPipeline,
+    spread: wgpu::RenderPipeline,
+    spill: wgpu::RenderPipeline,
     show: wgpu::RenderPipeline,
     linear: bool,
 
     view_data: wgpu::Buffer,
     light_data: wgpu::Buffer,
     show_data: wgpu::Buffer,
+    /// Which step of the spilling over a pass is.
+    steps: [wgpu::Buffer; 4],
     sprites: wgpu::Buffer,
     dot_buffer: wgpu::Buffer,
     palette: wgpu::Texture,
@@ -187,6 +194,7 @@ struct Groups {
     draw: wgpu::BindGroup,
     light: wgpu::BindGroup,
     dots: wgpu::BindGroup,
+    bloom: [wgpu::BindGroup; 4],
     show: wgpu::BindGroup,
     atlas_remade: u64,
 }
@@ -343,6 +351,15 @@ fn attachment<'a>(view: &'a wgpu::TextureView) -> Option<wgpu::RenderPassColorAt
     })
 }
 
+/// An attachment that keeps what is in it.
+fn onto<'a>(view: &'a wgpu::TextureView) -> Option<wgpu::RenderPassColorAttachment<'a>> {
+    let mut a = attachment(view);
+    if let Some(a) = &mut a {
+        a.ops.load = wgpu::LoadOp::Load;
+    }
+    a
+}
+
 impl Renderer {
     /// `format` is that of the views given to [`Self::render`].
     pub fn new(device: wgpu::Device, queue: wgpu::Queue, format: wgpu::TextureFormat) -> Self {
@@ -351,6 +368,13 @@ impl Renderer {
             Some(wgpu::ColorTargetState {
                 format,
                 blend: None,
+                write_mask: wgpu::ColorWrites::ALL,
+            })
+        };
+        let over = || {
+            Some(wgpu::ColorTargetState {
+                format: LAYER,
+                blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
                 write_mask: wgpu::ColorWrites::ALL,
             })
         };
@@ -380,7 +404,7 @@ impl Renderer {
                 label: "light",
                 source: include_str!("light.wgsl"),
                 buffers: &[],
-                targets: &[plain(LAYER)],
+                targets: &[plain(LAYER), plain(LAYER)],
                 depth: None,
                 strip: false,
             },
@@ -395,15 +419,25 @@ impl Renderer {
                     step_mode: wgpu::VertexStepMode::Instance,
                     attributes: &dot,
                 })],
-                targets: &[Some(wgpu::ColorTargetState {
-                    format: LAYER,
-                    blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
+                targets: &[over(), over()],
                 depth: Some((false, true)),
                 strip: true,
             },
         );
+        let [spread, spill] =
+            [("spread", plain(LAYER)), ("spill", over())].map(|(label, target)| {
+                pipeline(
+                    &device,
+                    &PipelineSpec {
+                        label,
+                        source: include_str!("bloom.wgsl"),
+                        buffers: &[],
+                        targets: &[target],
+                        depth: None,
+                        strip: false,
+                    },
+                )
+            });
         let show = pipeline(
             &device,
             &PipelineSpec {
@@ -423,6 +457,11 @@ impl Renderer {
                 mapped_at_creation: false,
             })
         };
+        let steps = [0i32, 1, 2, 3].map(|what| {
+            let buffer = uniform("step", 16);
+            queue.write_buffer(&buffer, 0, bytemuck::bytes_of(&[what, 0, 0, 0]));
+            buffer
+        });
         let timer = device
             .features()
             .contains(wgpu::Features::TIMESTAMP_QUERY)
@@ -453,6 +492,7 @@ impl Renderer {
             view_data: uniform("view", size_of::<ViewData>()),
             light_data: uniform("light", size_of::<LightData>()),
             show_data: uniform("show", size_of::<ShowData>()),
+            steps,
             sprites: growing_buffer(&device, "sprites", 1 << 16),
             dot_buffer: growing_buffer(&device, "dots", 1 << 14),
             palette: data_texture(&device, "palette", (8, 1), F::Rgba8Unorm),
@@ -486,6 +526,8 @@ impl Renderer {
             draw,
             light,
             dots,
+            spread,
+            spill,
             show,
             linear: format != format.remove_srgb_suffix(),
             targets: None,
@@ -554,7 +596,8 @@ impl Renderer {
         if self.targets.as_ref().is_some_and(|t| t.size == size) {
             return;
         }
-        let make = |label, format| {
+        let quarter = (size.0.div_ceil(4), size.1.div_ceil(4));
+        let make = |label, format, size: (u32, u32)| {
             self.device.create_texture(&wgpu::TextureDescriptor {
                 label: Some(label),
                 size: wgpu::Extent3d {
@@ -578,12 +621,14 @@ impl Renderer {
             })
         };
         let view = |t: &wgpu::Texture| t.create_view(&Default::default());
-        let picture = make("picture", LAYER);
+        let picture = make("picture", LAYER, size);
         self.targets = Some(Targets {
             size,
-            layers: ["paint", "normal", "rest"].map(|l| view(&make(l, LAYER))),
-            depth: view(&make("depth", DEPTH)),
+            layers: ["paint", "normal", "rest"].map(|l| view(&make(l, LAYER, size))),
+            depth: view(&make("depth", DEPTH, size)),
             picture_view: view(&picture),
+            shines: view(&make("shines", LAYER, size)),
+            bloom: ["bloom", "bloom aside"].map(|l| view(&make(l, LAYER, quarter))),
             picture,
             heads: data_texture(
                 &self.device,
@@ -961,7 +1006,12 @@ impl Renderer {
                     at: [d.at.x, d.at.y],
                     z: [d.z as i16, d.up as i16],
                     color: [r, g, b, (d.cover.clamp(0.0, 1.0) * 255.0) as u8],
-                    form: [w, h, shape, (d.glow.clamp(0.0, 1.0) * 255.0) as u8],
+                    form: [
+                        w,
+                        h,
+                        shape | ((d.emits.clamp(0.0, 1.0) * 31.0) as u8) << 3,
+                        (d.glow.clamp(0.0, 1.0) * 255.0) as u8,
+                    ],
                 }
             })
             .collect();
@@ -1018,7 +1068,7 @@ impl Renderer {
                     i32::from(frame.open),
                     self.highest,
                 ],
-                hue: [l.own, gloom, 0.0, 0.0],
+                hue: [l.own, gloom, l.deep, f32::from(u8::from(l.open))],
             }),
         );
         self.show_uniform(frame.zoom.max(1), frame.overlay);
@@ -1094,6 +1144,12 @@ impl Renderer {
                 ],
             ),
             dots: bind(&self.dots, &self.view_data, &[]),
+            bloom: [
+                bind(&self.spread, &self.steps[0], &[&t.shines]),
+                bind(&self.spread, &self.steps[1], &[&t.bloom[0]]),
+                bind(&self.spread, &self.steps[2], &[&t.bloom[1]]),
+                bind(&self.spill, &self.steps[3], &[&t.bloom[0]]),
+            ],
             show: bind(
                 &self.show,
                 &self.show_data,
@@ -1222,7 +1278,7 @@ impl Renderer {
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("light"),
-                color_attachments: &[attachment(&t.picture_view)],
+                color_attachments: &[attachment(&t.picture_view), attachment(&t.shines)],
                 timestamp_writes: times(1),
                 ..Default::default()
             });
@@ -1231,13 +1287,9 @@ impl Renderer {
             pass.draw(0..3, 0..1);
         }
         if dots > 0 {
-            let mut color = attachment(&t.picture_view);
-            if let Some(c) = &mut color {
-                c.ops.load = wgpu::LoadOp::Load;
-            }
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("dots"),
-                color_attachments: &[color],
+                color_attachments: &[onto(&t.picture_view), onto(&t.shines)],
                 depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                     view: &t.depth,
                     depth_ops: Some(wgpu::Operations {
@@ -1252,6 +1304,20 @@ impl Renderer {
             pass.set_bind_group(0, &g.dots, &[]);
             pass.set_vertex_buffer(0, self.dot_buffer.slice(..));
             pass.draw(0..4, 0..dots);
+        }
+        for (i, to) in [&t.bloom[0], &t.bloom[1], &t.bloom[0], &t.picture_view]
+            .into_iter()
+            .enumerate()
+        {
+            let last = i == 3;
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("bloom"),
+                color_attachments: &[if last { onto(to) } else { attachment(to) }],
+                ..Default::default()
+            });
+            pass.set_pipeline(if last { &self.spill } else { &self.spread });
+            pass.set_bind_group(0, &g.bloom[i], &[]);
+            pass.draw(0..3, 0..1);
         }
         self.show(&mut encoder, view, g, times(2));
         if let Some(t) = &self.timer {

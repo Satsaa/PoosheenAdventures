@@ -7,7 +7,7 @@ use content::{Mood, Ref, Set};
 /// A mood read at an hour: what it says, and nothing where it says nothing.
 #[derive(Clone, Copy)]
 struct Said {
-    numbers: [Option<f32>; 10],
+    numbers: [Option<f32>; 11],
     colors: [Option<[f32; 3]>; 3],
 }
 
@@ -83,7 +83,7 @@ pub fn covering(moods: &Set<Mood>, over: Over) -> Option<Ref<Mood>> {
 pub fn light(moods: &Set<Mood>, over: Over, hour: f32, events: &[(Ref<Mood>, f32)]) -> Light {
     let mut said = covering(moods, over).map_or(
         Said {
-            numbers: [None; 10],
+            numbers: [None; 11],
             colors: [None; 3],
         },
         |m| read(&moods[m], hour),
@@ -113,12 +113,15 @@ pub fn light(moods: &Set<Mood>, over: Over, hour: f32, events: &[(Ref<Mood>, f32
         haze: n(7, 0.0),
         soak: n(8, 0.4),
         own: n(9, 0.0),
+        deep: n(10, 0.0),
+        open: true,
     }
 }
 
 /// A place's own light in the dark: caves say how dim they are.
 pub fn dimmed(mut light: Light, dim: Option<f32>) -> Light {
     if let Some(d) = dim {
+        light.open = false;
         // The mood describes a cave of middling dimness.
         let by = 0.25 + d.clamp(0.0, 1.0) * 1.5;
         light.sun_power *= by;

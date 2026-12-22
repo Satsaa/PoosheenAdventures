@@ -1,0 +1,2 @@
+(name: "Glimmer", from: Air, many: 0.07, life: 5, starts: (0.2, 2.6), moves: (0.1, 0, 0.2), varies: 1, strays: (0.4, 0.2),
+ shape: Spark, colors: [0x40a8a0, 0x90fff0, 0x40a8a0], glows: 1, blinks: 0.3)
