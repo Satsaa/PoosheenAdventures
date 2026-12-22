@@ -4,9 +4,12 @@
 //! - [`Scene`] turns an area into frames, with the looks of an [`Art`].
 //! - [`Viewer`] is camera, clock and choices; a window, a page or [`offscreen`] shows what it draws.
 
+pub mod app;
 mod atlas;
 mod bins;
 pub mod demo;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod desktop;
 mod drift;
 mod frame;
 mod kiln;

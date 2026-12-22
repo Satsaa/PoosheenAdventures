@@ -2,7 +2,7 @@
 
 use crate::atlas::{Atlas, Key, Place};
 use crate::bins::{BIN, Bins};
-use crate::frame::{Dot, DotShape, Fetch, Frame, MAX_SWAPS, Piece, Pose, Sprite, Supply};
+use crate::frame::{Dot, DotShape, Fetch, Frame, MAX_SWAPS, Overlay, Piece, Pose, Sprite, Supply};
 use art::Palette;
 use bytemuck::{Pod, Zeroable};
 use core_::Point;
@@ -572,8 +572,8 @@ impl Renderer {
         );
     }
 
-    fn overlay(&mut self, frame: &Frame) {
-        let Some(o) = frame.overlay else { return };
+    fn overlay(&mut self, overlay: Option<&Overlay>) {
+        let Some(o) = overlay else { return };
         if self.overlay_version == Some(o.version) || o.w * o.h == 0 {
             return;
         }
@@ -837,14 +837,18 @@ impl Renderer {
                 ],
             }),
         );
-        let (scale, at, of) = frame.overlay.map_or((0, (0, 0), (0, 0)), |o| {
+        self.show_uniform(frame.zoom.max(1), frame.overlay);
+    }
+
+    fn show_uniform(&self, zoom: u32, overlay: Option<&Overlay>) {
+        let (scale, at, of) = overlay.map_or((0, (0, 0), (0, 0)), |o| {
             (o.scale as i32, o.at, (o.w as i32, o.h as i32))
         });
         self.queue.write_buffer(
             &self.show_data,
             0,
             bytemuck::bytes_of(&ShowData {
-                zoom: frame.zoom.max(1) as i32,
+                zoom: zoom as i32,
                 scale,
                 at: [at.0 as i32, at.1 as i32],
                 size: [of.0, of.1],
@@ -926,7 +930,7 @@ impl Renderer {
         );
         self.targets(size);
         self.palette(frame.supply);
-        self.overlay(frame);
+        self.overlay(frame.overlay);
         let mut waiting = 0;
         let seen = self.ground(frame, size, started);
         let sprites = self.sprites(frame, size, started, &mut waiting);
@@ -1031,17 +1035,7 @@ impl Renderer {
             pass.set_vertex_buffer(0, self.dot_buffer.slice(..));
             pass.draw(0..4, 0..dots);
         }
-        {
-            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("show"),
-                color_attachments: &[attachment(view)],
-                timestamp_writes: times(2),
-                ..Default::default()
-            });
-            pass.set_pipeline(&self.show);
-            pass.set_bind_group(0, &g.show, &[]);
-            pass.draw(0..3, 0..1);
-        }
+        self.show(&mut encoder, view, g, times(2));
         if let Some(t) = &self.timer {
             encoder.resolve_query_set(&t.set, 0..6, &t.resolve, 0);
             encoder.copy_buffer_to_buffer(&t.resolve, 0, &t.read, 0, 48);
@@ -1049,6 +1043,42 @@ impl Renderer {
         self.queue.submit([encoder.finish()]);
         stats.cpu = started.elapsed();
         stats
+    }
+
+    /// Shows nothing but an overlay, for when there is no world yet.
+    pub fn blank(&mut self, view: &wgpu::TextureView, overlay: Option<&Overlay>) {
+        self.targets((1, 1));
+        self.overlay(overlay);
+        self.show_uniform(1 << 14, overlay);
+        self.group();
+        let (Some(t), Some(g)) = (&self.targets, &self.groups) else {
+            return;
+        };
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            color_attachments: &[attachment(&t.picture_view)],
+            ..Default::default()
+        });
+        self.show(&mut encoder, view, g, None);
+        self.queue.submit([encoder.finish()]);
+    }
+
+    fn show(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        view: &wgpu::TextureView,
+        groups: &Groups,
+        times: Option<wgpu::RenderPassTimestampWrites>,
+    ) {
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("show"),
+            color_attachments: &[attachment(view)],
+            timestamp_writes: times,
+            ..Default::default()
+        });
+        pass.set_pipeline(&self.show);
+        pass.set_bind_group(0, &groups.show, &[]);
+        pass.draw(0..3, 0..1);
     }
 
     /// The low-resolution picture of the last frame.

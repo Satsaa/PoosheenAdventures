@@ -285,6 +285,10 @@ impl Viewer {
         self.window = (if w == 0 { 1 } else { w }, if h == 0 { 1 } else { h });
     }
 
+    pub const fn window(&self) -> (u32, u32) {
+        self.window
+    }
+
     pub fn zoom(&self) -> Zoom {
         ZOOMS[self.settings.zoom.min(ZOOMS.len() - 1)]
     }
@@ -377,9 +381,17 @@ impl Viewer {
         }
         let px = f64::from(self.settings.density);
         let hit = matches!(self.zoom(), Zoom::Near(_))
-            .then(|| scene.thing_at(Point::new((here.0 * px) as i32, (here.1 * px) as i32)))
+            .then(|| scene.thing_near(Point::new((here.0 * px) as i32, (here.1 * px) as i32), 1))
             .flatten();
         self.follow = if hit == self.follow { None } else { hit };
+    }
+
+    /// Follows whatever is close to a window pixel.
+    pub fn follow_near(&mut self, x: f64, y: f64) {
+        let here = self.tile_under(x, y);
+        let px = f64::from(self.settings.density);
+        let at = Point::new((here.0 * px) as i32, (here.1 * px) as i32);
+        self.follow = self.scene.as_ref().and_then(|s| s.thing_near(at, 8));
     }
 
     pub fn follow(&mut self, thing: Option<usize>) {

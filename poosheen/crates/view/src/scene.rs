@@ -243,21 +243,19 @@ impl Scene {
         }
     }
 
-    /// The thing whose spot is nearest to a pixel, within a tile or so. Its index in the area.
-    pub fn thing_at(&self, p: Point) -> Option<usize> {
+    /// The thing whose spot is nearest to a pixel, within about so many tiles. Its index in the area.
+    pub fn thing_near(&self, p: Point, tiles: i32) -> Option<usize> {
         let px = self.studio.art.px();
         let far = |t: &&Standing| {
             // People point at the body, which is drawn above the spot.
             let (dx, dy) = (t.at.x - p.x, t.at.y - px / 2 - p.y);
             dx * dx + dy * dy
         };
-        self.near(
-            Point::new(p.x - 2 * px, p.y - 2 * px),
-            Point::new(p.x + 2 * px, p.y + 2 * px),
-        )
-        .min_by_key(far)
-        .filter(|t| far(t) < px * px * 5 / 2)
-        .map(|t| t.index as usize)
+        let r = (tiles + 1) * px;
+        self.near(Point::new(p.x - r, p.y - r), Point::new(p.x + r, p.y + r))
+            .min_by_key(far)
+            .filter(|t| far(t) < r * r / 2)
+            .map(|t| t.index as usize)
     }
 
     /// Where a thing is now, in pixels.

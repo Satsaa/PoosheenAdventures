@@ -1,0 +1,250 @@
+//! A world as bytes, to pass from the worker that makes it to the page that shows it. Both are the same program, so
+//! the format is never stored and needs no version.
+
+use core_::{Area, AreaKind, Cell, Dir8, Form, Link, Placed, Point, Tile, World, area::RegionInfo};
+
+trait Wire: Sized {
+    fn put(&self, out: &mut Vec<u8>);
+    fn get(from: &mut &[u8]) -> Option<Self>;
+}
+
+macro_rules! numbers {
+    ($($t:ty),*) => {$(
+        impl Wire for $t {
+            fn put(&self, out: &mut Vec<u8>) {
+                out.extend_from_slice(&self.to_le_bytes());
+            }
+            fn get(from: &mut &[u8]) -> Option<Self> {
+                let (head, rest) = from.split_first_chunk()?;
+                *from = rest;
+                Some(Self::from_le_bytes(*head))
+            }
+        }
+    )*};
+}
+numbers!(u8, i8, u16, u32, i32, u64, f32);
+
+/// Structs, field by field. Naming every field here means that a new one does not compile until it is added.
+macro_rules! structs {
+    ($($t:ident { $($f:ident),* })*) => {$(
+        impl Wire for $t {
+            fn put(&self, out: &mut Vec<u8>) {
+                let Self { $($f),* } = self;
+                $($f.put(out);)*
+            }
+            fn get(from: &mut &[u8]) -> Option<Self> {
+                $(let $f = Wire::get(from)?;)*
+                Some(Self { $($f),* })
+            }
+        }
+    )*};
+}
+structs! {
+    Point { x, y }
+    Cell { form, level, material }
+    Tile { cells }
+    Placed { thing, at, level, facing, span, seed, role }
+    Link { from, to, back }
+    RegionInfo { name, biome, parent, label }
+    Area { name, kind, w, h, tiles, things, owner, regions, dim }
+    World { seed, areas, links, start }
+}
+
+impl Wire for bool {
+    fn put(&self, out: &mut Vec<u8>) {
+        out.push(u8::from(*self));
+    }
+    fn get(from: &mut &[u8]) -> Option<Self> {
+        Some(u8::get(from)? != 0)
+    }
+}
+
+impl Wire for String {
+    fn put(&self, out: &mut Vec<u8>) {
+        (self.len() as u32).put(out);
+        out.extend_from_slice(self.as_bytes());
+    }
+    fn get(from: &mut &[u8]) -> Option<Self> {
+        let n = u32::get(from)? as usize;
+        let (head, rest) = from.split_at_checked(n)?;
+        *from = rest;
+        Self::from_utf8(head.to_vec()).ok()
+    }
+}
+
+impl<T: Wire> Wire for Option<T> {
+    fn put(&self, out: &mut Vec<u8>) {
+        self.is_some().put(out);
+        if let Some(v) = self {
+            v.put(out);
+        }
+    }
+    fn get(from: &mut &[u8]) -> Option<Self> {
+        Some(if bool::get(from)? {
+            Some(T::get(from)?)
+        } else {
+            None
+        })
+    }
+}
+
+impl<T: Wire> Wire for Vec<T> {
+    fn put(&self, out: &mut Vec<u8>) {
+        (self.len() as u32).put(out);
+        for v in self {
+            v.put(out);
+        }
+    }
+    fn get(from: &mut &[u8]) -> Option<Self> {
+        (0..u32::get(from)?).map(|_| T::get(from)).collect()
+    }
+}
+
+impl<T: Wire + Copy + Default, const N: usize> Wire for [T; N] {
+    fn put(&self, out: &mut Vec<u8>) {
+        for v in self {
+            v.put(out);
+        }
+    }
+    fn get(from: &mut &[u8]) -> Option<Self> {
+        let mut all = [T::default(); N];
+        for v in &mut all {
+            *v = T::get(from)?;
+        }
+        Some(all)
+    }
+}
+
+impl<A: Wire, B: Wire> Wire for (A, B) {
+    fn put(&self, out: &mut Vec<u8>) {
+        self.0.put(out);
+        self.1.put(out);
+    }
+    fn get(from: &mut &[u8]) -> Option<Self> {
+        Some((A::get(from)?, B::get(from)?))
+    }
+}
+
+impl Wire for Dir8 {
+    fn put(&self, out: &mut Vec<u8>) {
+        out.push(*self as u8);
+    }
+    fn get(from: &mut &[u8]) -> Option<Self> {
+        Self::ALL.get(usize::from(u8::get(from)?)).copied()
+    }
+}
+
+impl Wire for AreaKind {
+    fn put(&self, out: &mut Vec<u8>) {
+        out.push(match self {
+            Self::Surface => 0,
+            Self::Cave => 1,
+            Self::Built => 2,
+        });
+    }
+    fn get(from: &mut &[u8]) -> Option<Self> {
+        [Self::Surface, Self::Cave, Self::Built]
+            .get(usize::from(u8::get(from)?))
+            .copied()
+    }
+}
+
+impl Wire for Form {
+    fn put(&self, out: &mut Vec<u8>) {
+        match *self {
+            Self::Void => out.push(0),
+            Self::Floor => out.push(1),
+            Self::Wall { face, row } => out.extend([2, face as u8, row]),
+            Self::Liquid { depth } => out.extend([3, depth]),
+            Self::Fall { flow, row } => out.extend([4, flow as u8, row]),
+        }
+    }
+    fn get(from: &mut &[u8]) -> Option<Self> {
+        Some(match u8::get(from)? {
+            0 => Self::Void,
+            1 => Self::Floor,
+            2 => Self::Wall {
+                face: Wire::get(from)?,
+                row: Wire::get(from)?,
+            },
+            3 => Self::Liquid {
+                depth: Wire::get(from)?,
+            },
+            4 => Self::Fall {
+                flow: Wire::get(from)?,
+                row: Wire::get(from)?,
+            },
+            _ => return None,
+        })
+    }
+}
+
+pub fn write(world: &World) -> Vec<u8> {
+    let mut out = Vec::new();
+    world.put(&mut out);
+    out
+}
+
+/// The world, or `None` for bytes that are not one.
+pub fn read(mut bytes: &[u8]) -> Option<World> {
+    World::get(&mut bytes).filter(|_| bytes.is_empty())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_world_survives_the_way() {
+        let mut area = Area::new("Höhle", AreaKind::Cave, 3, 2);
+        let forms = [
+            Form::Floor,
+            Form::Wall {
+                face: Dir8::SW,
+                row: 1,
+            },
+            Form::Liquid { depth: 3 },
+            Form::Fall {
+                flow: Dir8::S,
+                row: 1,
+            },
+        ];
+        for (i, form) in forms.into_iter().enumerate() {
+            area.tiles[i].cells[i] = Cell {
+                form,
+                level: -2,
+                material: 300,
+            };
+        }
+        area.dim = Some(0.25);
+        area.owner = vec![[1, 2, 3, u16::MAX]; 6];
+        area.regions.push(RegionInfo {
+            name: "Tief".into(),
+            biome: 4,
+            parent: Some(1),
+            label: Point::new(-3, 9),
+        });
+        area.things.push(Placed {
+            thing: 7,
+            at: Point::new(1, 1),
+            level: 1,
+            facing: Dir8::NE,
+            span: (2, 5),
+            seed: u64::MAX - 1,
+            role: Some(12),
+        });
+        let world = World {
+            seed: 99,
+            areas: vec![area],
+            links: vec![Link {
+                from: (0, Point::new(1, 2)),
+                to: (1, Point::new(3, 4)),
+                back: true,
+            }],
+            start: Point::new(5, 6),
+        };
+        let bytes = write(&world);
+        assert_eq!(format!("{:?}", read(&bytes)), format!("{:?}", Some(world)));
+        assert!(read(&bytes[..bytes.len() - 1]).is_none());
+    }
+}

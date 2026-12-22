@@ -1,5 +1,7 @@
 use core_::Point;
+use pa_view::app;
 use pa_view::demo::{self, Demo};
+use pa_view::desktop::Desktop;
 use pa_view::offscreen::{Offscreen, save};
 use pa_view::{Maker, Settings, Viewer, ZOOMS, Zoom};
 use std::path::Path;
@@ -248,8 +250,16 @@ impl Choices {
     }
 }
 
+fn window() -> Result<(), String> {
+    let content = content::Content::embedded().map_err(|p| p.join("\n"))?;
+    let maker = Arc::new(Demo);
+    let (host, settings) = Desktop::new(maker.clone());
+    app::run(host, Viewer::new(Arc::new(content), maker, settings))
+}
+
 pub fn run(args: Vec<String>) -> Result<(), String> {
     match args.first().map(String::as_str) {
+        None => window(),
         Some("shot") => shot(&read(&args[1..])?),
         Some("bench") => bench(read(&args[1..])?),
         Some("help" | "--help" | "-h") => {

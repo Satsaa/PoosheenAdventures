@@ -18,7 +18,6 @@ ron.workspace = true
 libm.workspace = true
 wgpu = "31"
 winit = "0.30"
-log = "0.4"
 web-time = "1"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
@@ -27,6 +26,7 @@ pollster = "0.4"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wgpu = { version = "31", features = ["webgl"] }
+wasm-bindgen-futures = "0.4"
 
 [lints]
 workspace = true
