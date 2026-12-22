@@ -7,4 +7,5 @@
         "Consider this, lying down if you can: {answer.riddle}",
         "A riddle, since you are standing about: {answer.riddle}",
     ],
+    plain: ["{answer.riddle}"],
 )

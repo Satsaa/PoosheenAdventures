@@ -7,10 +7,10 @@
         Place("water", (any: ["water"], never: ["in-town"], near: "fisher", under: "run")),
         Person("elder", (any: ["old", "tutel", "toud"], stranger: "fisher")),
     ],
-    asks: ["Thirty years ago I had him on the hook, and cut the line, for he looked at me. Since then he has had my hook in his lip. He comes with {run}, every year, and he looks at me. I should like to take it out. But he does not come to me. I would not come to me either."],
+    asks: ["Thirty years ago I had him on the hook, and cut the line, for he looked at me. Since then he has had my hook in his lip. He comes every year with {run}, and he looks at me. I should like to take it out. But he does not come to me. I would not come to me either."],
     steps: [
         (act: Talk("elder"), says: ["Old Scar? He does not mind people. He minds shadows. Lie flat, and put your hand in, and think about nothing. That last part is the hard one."], log: "Ask {elder}, who knows about waiting."),
-        (act: Go("water"), during: "run", says: ["A back like a boat. An eye like a plate. He holds still. It comes out as easily as a splinter, and he is gone, and you are wet through."], log: "Lie down by {water}, {water.way}, when {run} comes, and hold out a hand."),
+        (act: Go("water"), during: "run", says: ["A back like a boat. An eye like a plate. He holds still. It comes out as easily as a splinter, and he is gone, and you are wet through."], log: "Lie down by {water}, {water.way}, when {run} come{run.s}, and hold out a hand."),
     ],
     ends: [(says: ["Is that it? So small. I had thought about it as so much bigger. ...I believe I shall go fishing. Without a hook. Just to say good day."], pays: 1.2, later: ["{fisher} sits by the water without a rod. {fisher.they} say{fisher.s} the fishing has never been better."])],
 )

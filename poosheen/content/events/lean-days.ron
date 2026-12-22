@@ -1,6 +1,7 @@
 (
     name: "Lean days",
     called: "the lean days",
+    many: true,
     about: "What comes after Baddie has been. Soup of soup.",
     tags: ["hunger", "trouble"],
     at: Places((any: ["food-store"])),

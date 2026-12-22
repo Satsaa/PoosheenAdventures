@@ -4,7 +4,7 @@
     weight: 0.7,
     find: [Place("camp", (any: ["camp-site"])), Foe("robber", (all: ["knoblin"]))],
     steps: [
-        (act: Beat("robber", "camp"), needs: ["cut", "shoot", "break", "strike"], log: "A {robber} at {camp}, {camp.way}, has {the it} and wears it as a hat."),
-        (act: Take("it", "camp"), says: ["Dented, but it has seen the world."]),
+        (act: Beat("robber", "camp"), needs: ["cut", "shoot", "break", "strike"], says: ["'We FOUND it!' it shouts, running. 'In your HOUSE!'", "It falls over its own feet, twice, with dignity.", "It drops everything but the hat."], log: "A {robber} at {camp}, {camp.way}, has carried off {the it}."),
+        (act: Take("it", "camp"), says: ["It lies on top of the heap, with the door handles.", "Somebody has tied a ribbon round it. Nobody at the camp will say who.", "Under a tent, wrapped in a blanket. They had put it to bed."]),
     ],
 )

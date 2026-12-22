@@ -7,8 +7,8 @@
         Thing("price", (any: ["ware", "curio", "raw", "fruit"])),
     ],
     steps: [
-        (act: Talk("owner"), says: ["{the it}? I could part with it. For {a price}.", "Money? What would I do with money. {a price}, now, that I could use.", "It is not for sale. It is for {a price}."], log: "{owner} in {owner.town} has {the it}, and wants {a price} for it."),
+        (act: Talk("owner"), says: ["{the it}? I could part with it. For {a price}.", "I have looked at {the it} for years, and it has looked back. For {a price} I would look at something else.", "Everybody has {a price}, except me. You see where the conversation is going.", "Money? What would I do with money. {a price}, now, that I could use.", "It is not for sale. It is for {a price}."], log: "{owner} in {owner.town} has {the it}, and wants {a price} for it."),
         (act: Get("price")),
-        (act: Give(what: "price", to: "owner", gets: "it"), says: ["Oh, that is a fine one. Here, take it, before I think about it.", "A deal is a deal, even a bad one. I will not say whose."]),
+        (act: Give(what: "price", to: "owner", gets: "it"), says: ["Mine! I mean: yours. That one yours, this one mine.", "We are both sure that we cheated the other. That is a good trade.", "I had a speech for this. Never mind. Take it.", "Oh, that is a fine one. Here, take it, before I think about it.", "A deal is a deal, even a bad one. I will not say whose."]),
     ],
 )

@@ -4,7 +4,9 @@ use crate::wire::{self, Job, Made};
 use content::Content;
 use js_sys::Uint8Array;
 use pa_view::app::{self, Host};
-use pa_view::{Asked, Clip, Fetch, Maker, Oven, Settings, Strip, StripId, Switch, Took, Viewer, Worlds, ZOOMS};
+use pa_view::{
+    Asked, Clip, Fetch, Maker, Oven, Settings, Strip, StripId, Switch, Took, Viewer, Worlds, ZOOMS,
+};
 use serde::Serialize;
 use std::cell::RefCell;
 use std::collections::VecDeque;

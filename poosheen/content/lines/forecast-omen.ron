@@ -4,8 +4,9 @@
     weight: 2.4,
     find: [Event("omen", (any: ["blood", "stars", "ponds", "remembrance", "northern"]))],
     says: [
-        "{omen}? It comes {omen.days}. It is written in the almanac, in my own hand, so it must be true.",
+        "{omen}? {omen.they} come{omen.s} {omen.days}. It is written in the almanac, in my own hand, so it must be true.",
         "Mark my words: {omen}, {omen.days}. I have an itch that has never been wrong.",
         "I have worked it out twice, once with a pencil. {omen.days}: {omen}.",
     ],
+    plain: ["{omen} come{omen.s} {omen.days}.", "{omen.days}, by the almanac: {omen}."],
 )

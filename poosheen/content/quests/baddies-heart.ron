@@ -15,7 +15,7 @@
     ends: [
         (
             choice: "Wait for him in the store, and throw him out.",
-            steps: [(act: Beat("baddie", "store"), during: "raid", needs: ["cut", "shoot", "break", "strike"], says: ["He rolls out of the door, stops, rolls back, takes one last sausage, and rolls away."], log: "Be at {store} when {raid} comes, and see him off.")],
+            steps: [(act: Beat("baddie", "store"), during: "raid", needs: ["cut", "shoot", "break", "strike"], says: ["He rolls out of the door, stops, rolls back, takes one last sausage, and rolls away."], log: "Be at {store} when {raid} come{raid.s}, and see him off.")],
             says: ["He is gone! For now. He waved, did you see? With a sausage. I almost felt sorry."],
             later: ["Somebody threw Baddie out of the store. One could hear it two hills away."],
         ),
@@ -23,7 +23,7 @@
             choice: "Bring something sweet, sit down beside him, and ask.",
             steps: [
                 (act: Get("cake")),
-                (act: Go("store"), during: "raid", says: ["He stops chewing. Nobody has ever brought him anything. 'For... me?' He eats it in small bites. He did not know there were small bites."], log: "Sit down beside him with {the cake} when {raid} comes."),
+                (act: Go("store"), during: "raid", says: ["He stops chewing. Nobody has ever brought him anything. 'For... me?' He eats it in small bites. He did not know there were small bites."], log: "Sit down beside him with {the cake} when {raid} come{raid.s}."),
                 (act: Give(what: "cake", to: "keeper"), says: ["He left half of it? For US? ...He asks whether he may learn how it is made. In writing. With a drawing."], log: "Bring {keeper} the half he left, and his question."),
             ],
             says: ["He begins on the last day of the week. Heaven help the kitchen."],

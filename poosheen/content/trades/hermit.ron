@@ -1,0 +1,25 @@
+(
+    name: "hermit",
+    tags: ["grown", "hermit", "works", "calm", "wise"],
+    age: Grown,
+    wears: [("scholar", [She, He, They])],
+    works: ["hermit-home"],
+    round: [
+        (from: 6, at: Home, does: "says good morning to nobody, warmly"),
+        (from: 9, at: Near(["trees", "view", "quiet"]), does: "is alone on purpose"),
+        (from: 14, at: Home, does: "boils a root"),
+        (from: 17, at: Near(["water", "old-stones"]), does: "listens for visitors, in order to hide"),
+        (from: 21, at: Home, does: "sleeps", asleep: true),
+    ],
+    wants: [
+        "to be left alone, but noticed",
+    ],
+    says: [
+        "Go away. ...Not so fast.",
+        "I came here to find myself. I was not in.",
+        "You are the third visitor this year. The other two were the same goose.",
+        "I have taken a vow of silence. I am telling everybody.",
+        "The root soup is ready. It has been ready since Thursday.",
+        "Out here one hears one's own thoughts. I had hoped for better ones.",
+    ],
+)

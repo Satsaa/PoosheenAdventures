@@ -1,5 +1,5 @@
 (
-    name: "Left on a ledge",
+    name: "High ledge",
     about: "One sees it from below long before one gets here.",
     often: 0.6,
     at: [("start", 0.1)],

@@ -3,7 +3,7 @@
     about: "Only a flood reaches the spot. Something was left there by somebody who will not say why until it is back.",
     weight: 1.4,
     find: [
-        Person("asker", (any: ["old", "grown"], never: ["ghostly-folk", "odd-knoblin"])),
+        Person("asker", (any: ["old", "grown", "traveller"], never: ["ghostly-folk", "odd-knoblin"])),
         Event("flood", (all: ["water-high"])),
         Place("bank", (any: ["water", "farmland"], never: ["in-town"], near: "asker", under: "flood")),
         Thing("box", (any: ["keepsake"])),
@@ -11,20 +11,20 @@
     ],
     asks: ["Every time the river comes up it brings back what I have thrown into it. I have thrown {the box} in twice. It always comes ashore at {bank}, and I always pretend that I do not see it. Next time, would you? I am too old to be followed by {a box}."],
     steps: [
-        (act: Take("box", "bank"), during: "flood", says: ["There it bobs, quite dry inside. On the back is scratched: 'For {kept}, when I dare.'"], log: "Fish {the box} out at {bank}, {bank.way}, when {flood} comes."),
+        (act: Take("box", "bank"), during: "flood", says: ["There it bobs, none the worse for it. On a label it says, in small letters: 'For {kept}, when I dare.'"], log: "Fish {the box} out at {bank}, {bank.way}, when {flood} come{flood.s}."),
     ],
     ends: [
         (
             choice: "Bring it to {kept}, as it says.",
-            steps: [(act: Give(what: "box", to: "kept"), says: ["{asker} made this? For me? But that must be thirty... I used to walk past that house on purpose, you know. Every day. The long way round."])],
+            steps: [(act: Give(what: "box", to: "kept"), says: ["{asker} kept this? For me? But that must be thirty... I used to walk past that house on purpose, you know. Every day. The long way round."])],
             says: ["{kept} was here. {kept.they} came by the long way round. I could murder you. Sit down, have cake."],
             pays: 1.2,
             leaves: ["river-delivered"],
             later: ["{asker} and {kept} feed the ducks together now. The ducks are getting very fat."],
         ),
         (
-            choice: "Give it back to {asker}, and say nothing of the writing.",
-            steps: [(act: Give(what: "box", to: "asker"), says: ["You turned it over, did you not? One can see it in your ears. ...Thank you for not saying it."])],
+            choice: "Give it back to {asker}, and say nothing of the label.",
+            steps: [(act: Give(what: "box", to: "asker"), says: ["You read the label, did you not? One can see it in your ears. ...Thank you for not saying it."])],
             says: ["I shall keep it on the shelf, then. If the river insists, who am I. Perhaps on a Sunday."],
             pays: 0.9,
         ),

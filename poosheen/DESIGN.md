@@ -131,7 +131,10 @@ free tiles. `real::facts` reads them out of a finished world; `sketch::world` ma
 - **No event blocks the main way.** Before anything is told, the solver chooses which ways may shut, which
   wares may be missing and which passing ways may open, so that with *all* of it at once and for good, everything
   is still reached and nobody gets stuck. Events touch nothing else, so no combination of them needs checking.
-  A world that brings its own proof (`Facts::proven`) and does not list its ways has none of them touched.
+  A real world brings its own proof (`Facts::proven`: who can be on which ground with which abilities). There a way
+  may shut only if everybody who could take it can go round, and one may open only if it leads back as well.
+- **A flood** (`Rises`) takes only ground that parts nothing: `wet` leaves out whatever would cut one tile from another,
+  and keeps away from doors, gates, bridges and houses. A test floods all of it at once and proves the world again.
 - **People** live in families that share a name and a sort, in homes with a bed each. A trade needs a place to
   do it at. Each has a tile to themselves wherever they are; that is given out once, for the whole day. Whoever
   goes somewhere else walks there. Events and quests move people about, but never two to one tile.
@@ -139,6 +142,12 @@ free tiles. `real::facts` reads them out of a finished world; `sketch::world` ma
   so one errand can become a chain of trades. Each is walked through hour by hour, with people where they are by
   then and events when they come; what cannot be walked is not offered. Rewards go by the way walked and
   the danger met. Nothing is held by two quests.
+- **Nothing is told twice.** A world has each shape of quest once at most, and no words come up twice in its quests; more
+  of either comes from more files. Lines are dealt out like cards (`voices`): one person of the world tells each, and
+  news of events one person of each town. `plain` lines hold only information, and anybody may say them.
+- **The stage** is how all this is seen. `pact::stage::Stage` answers for a time what mood lies where, which people and
+  creatures stand or walk where, what lies about, what the water covers, and when an event comes. `view` knows only
+  that; `Maker::stage` hands it over. `tale::Play` tells the tale again from `World.notes`, as facts are gone by then.
 - **What people say** is true. Lines are filled from the facts at the time they are said; a forecast is of an event
   the calendar really holds, a hurdle one that is really there. Without a true filling, a line is not said.
 
@@ -151,15 +160,16 @@ free tiles. `real::facts` reads them out of a finished world; `sketch::world` ma
 | `trades` | what somebody does all day | clothes, place of work, round by the hour, wares, wishes, lines |
 | `figures` | somebody in particular | looks, where they live, how many there are, round, lines |
 | `names` | what people are called | given and family names, by breed |
-| `lines` | things to say | who says them, what must be found for them (`find`), under which event |
+| `lines` | things to say | who says them, what must be found for them (`find`), `when`, and `plain` words for those without the joke |
 | `quests` | a shape of quest | what must be `find`-able, what is asked, steps, one or more ends with thanks, pay, what they leave behind |
 | `means` | a way to come by a thing | what it gives, and the steps to it |
 | `rewards` | a reward | how much effort it is fair for, who gives it, coins, sorts of things |
 
-An event `changes`: creatures about, who appears, what shows, where folk go, shops, ways that open and ways that shut.
+An event `changes`: creatures about, who appears, what shows, where folk go, shops, ways that open and ways that shut, water that rises.
 A quest `find`s a Person, Place, Thing, Event, Foe, Way or Hurdle, each by tags and by how it stands to one found before
 (kin of, near, under this event). A step is Talk, Take, Give, Go, Beat, Lead, Pay, Buy, Mend or Get, if need be during an
-event, between hours, or within so many hours of the last. Texts name what was found: `{who}`, `{a thing}`, `{place.way}`.
+event, between hours, or within so many hours of the last. Texts name what was found: `{who}`, `{a thing}`,
+`{place.way}`, and bend with it: `{who.they} know{who.s}`, `{event} come{event.s}` (an event of more than one is `many`).
 
 To add one, write the file and run `cargo test -p pa_content -p pa_tale`. Unknown names, tags and fields, things given before
 they were had, and events that bring themselves about are reported with file and line. A new shape or event needs no

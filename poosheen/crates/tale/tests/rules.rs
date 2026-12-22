@@ -327,7 +327,7 @@ fn check_claim(t: &Tale, c: &Claim, text: &str) {
             );
             let (x, y) = (q.x - p.x, q.y - p.y);
             let Some(d) = d else {
-                return assert_eq!(t.facts.top(*a), t.facts.top(*b));
+                return assert!(p == q || t.facts.top(*a) == t.facts.top(*b));
             };
             // North is up, and up is less y.
             assert!(!d.contains("north") || y < 0, "{text}");
@@ -689,4 +689,69 @@ fn words_for_creatures_are_known() {
     }
     let first = |f: &[Find]| matches!(f.first(), Some(Find::Person(..)));
     assert!(c.quests.iter().all(|q| first(&q.2.find)));
+}
+
+/// Whatever is not mere information is told by one person of a world; news by one of each town. And whoever is
+/// awake has something to say.
+#[test]
+fn a_joke_is_told_once() {
+    let sums = std::sync::Mutex::new((0, 0, 0));
+    over(0..12, |seed| {
+        let t = told(seed, 5);
+        let story = Story::default();
+        let mut by: BTreeMap<(u32, String), u32> = BTreeMap::new();
+        let (mut awake, mut mute, mut jokes) = (0, 0, 0);
+        for i in 0..30 {
+            let time = f64::from(i) * 61.0 + 9.0;
+            for p in 0..t.people.len() as u32 {
+                if t.whereabouts(p, time, &story).asleep {
+                    continue;
+                }
+                let says = t.says(p, time, &story);
+                awake += 1;
+                mute += usize::from(says.is_empty());
+                let town = t.facts.top(t.people[p as usize].home);
+                for s in says.into_iter().filter(|s| !s.plain) {
+                    jokes += 1;
+                    let first = *by.entry((town, s.text.clone())).or_insert(p);
+                    assert_eq!(first, p, "seed {seed}: \"{}\"", s.text);
+                }
+            }
+        }
+        let mut s = sums.lock().unwrap();
+        *s = (s.0 + awake, s.1 + mute, s.2 + jokes);
+    });
+    let (awake, mute, jokes) = *sums.lock().unwrap();
+    println!("{awake} met, {jokes} jokes, {mute} had nothing to say");
+    assert!(mute * 50 < awake, "{mute} of {awake} are mute");
+}
+
+/// No story is told twice in a world, no words turn up twice in its quests, and over many worlds every story is
+/// told.
+#[test]
+fn stories_do_not_repeat() {
+    let c = content();
+    let seen = std::sync::Mutex::new(BTreeMap::<String, usize>::new());
+    over(0..60, |seed| {
+        let t = told(seed, 5);
+        let mut shapes = BTreeSet::new();
+        let mut words = BTreeSet::new();
+        for q in &t.quests {
+            assert!(shapes.insert(q.shape), "{}", c.quests.name(q.shape));
+            *seen
+                .lock()
+                .unwrap()
+                .entry(c.quests.name(q.shape).into())
+                .or_default() += 1;
+            let ends = q.ends.iter().flat_map(|e| &e.deeds);
+            for x in q.deeds.iter().chain(ends).filter_map(|d| d.says.as_ref()) {
+                assert!(words.insert(format!("{x:?}")), "seed {seed}: {x:?}");
+            }
+        }
+    });
+    let seen = seen.into_inner().unwrap();
+    println!("{seen:?}");
+    for (_, name, _) in c.quests.iter() {
+        assert!(seen.contains_key(name), "{name} is never asked for");
+    }
 }

@@ -249,6 +249,7 @@ fn bench(mut c: Choices) -> Result<(), String> {
     let canvas = off.canvas(c.size.0, c.size.1);
     let view = canvas.create_view(&Default::default());
     let (mut cpu, mut card, mut all) = (Vec::new(), Vec::new(), Vec::new());
+    let mut stage = Vec::new();
     let mut last = None;
     for i in 0..frames {
         let start = std::time::Instant::now();
@@ -265,6 +266,7 @@ fn bench(mut c: Choices) -> Result<(), String> {
         if i >= 5 {
             all.push(start.elapsed());
             cpu.push(took.cpu);
+            stage.push(took.stage);
             card.push(times.unwrap_or_default());
         }
         last = Some(took.stats);
@@ -295,6 +297,7 @@ fn bench(mut c: Choices) -> Result<(), String> {
         println!("{name:<10} {mid:.2} ms median, {high:.2} ms at the 95th percentile");
     };
     show("cpu", middle(cpu));
+    show("stage", middle(stage));
     for (i, name) in ["pictures", "light", "enlarge"].iter().enumerate() {
         show(name, middle(card.iter().map(|t| t[i]).collect()));
     }

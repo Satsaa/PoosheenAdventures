@@ -8,7 +8,7 @@
         Place("second", (any: ["old-stones", "view", "shoreline"], never: ["in-town"], near: "first")),
         Place("third", (any: ["old-stones", "view", "shoreline"], never: ["in-town"], near: "second")),
     ],
-    asks: ["When I was small there were three fires, at {first}, {second} and {third}, and one could see each from the one before. My father lit them so that my uncle would find home. I have the names. I do not have the knees."],
+    asks: ["When I was small there were three fires, at {first}, {second} and {third}, and one could see each from the one before. My father lit them so that my uncle would find the way home. I have the names. I do not have the knees."],
     rumours: ["There used to be lights out there. When they went out, nobody said anything. That is how one knew."],
     steps: [
         (act: Go("first"), hours: (19, 24), needs: ["light", "burn"], says: ["It takes at once, as though it had only been waiting to be asked."], log: "Light the first fire at {first}, {first.way}, after dark."),

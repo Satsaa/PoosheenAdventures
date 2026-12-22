@@ -1,0 +1,18 @@
+(
+    name: "An experiment with a spoon",
+    about: "Science wants to know what lightning does to cutlery. Science itself would rather stay indoors.",
+    weight: 2,
+    find: [
+        Person("scholar", (any: ["learned", "wizard", "smith", "hermit"])),
+        Event("storm", (all: ["storm"])),
+        Place("height", (any: ["high-place", "view", "old-stones"], never: ["in-town"], under: "storm")),
+        Thing("spoon", (all: ["spoon"])),
+    ],
+    asks: ["Consider a spoon. Now consider a spoon that has been STRUCK. You see the possibilities. I need {a spoon}, up at {height}, in the middle of {storm}. Hold it well away from yourself. No. Further. How long are your arms?"],
+    steps: [
+        (act: Get("spoon")),
+        (act: Go("height"), during: "storm", says: ["Everything is white. Then everything is very quiet, and smells of toast. The spoon is humming, and points north."], log: "Take {the spoon} up to {height}, {height.way}, in {storm}."),
+        (act: Give(what: "spoon", to: "scholar"), says: ["It stirs by ITSELF. Counterclockwise! And your ears are smoking, only a little. Do they always?"]),
+    ],
+    ends: [(says: ["I have written it up. 'On Spoons.' You are in it, under 'losses, nearly'. Next I should like to consider a kettle."], pays: 1.4, later: ["{scholar} has a spoon that stirs by itself. The tea is never still, and neither {scholar.are} {scholar.they}."])],
+)

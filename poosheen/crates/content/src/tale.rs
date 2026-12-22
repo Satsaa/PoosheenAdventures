@@ -134,6 +134,9 @@ pub struct Event {
     pub name: String,
     /// In a sentence: "the blood moon".
     pub called: String,
+    /// "The northern lights come", not "comes".
+    #[serde(default)]
+    pub many: bool,
     pub about: String,
     pub tags: Vec<Tag>,
     pub at: At,
@@ -456,6 +459,8 @@ pub struct Figure {
     pub tags: Vec<Tag>,
     pub looks: Looks,
     #[serde(default)]
+    pub kit: Option<Ref<crate::creature::Kit>>,
+    #[serde(default)]
     pub pronoun: Pronoun,
     /// Where they have made their home.
     pub lives: Suits,
@@ -777,7 +782,12 @@ pub struct Lines {
     /// `me` is the speaker.
     #[serde(default)]
     pub find: Vec<Find>,
+    /// Each is told by one person of a world.
+    #[serde(default)]
     pub says: Vec<Text>,
+    /// What there is to know in it, without the joke, for all the others.
+    #[serde(default)]
+    pub plain: Vec<Text>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -827,7 +837,7 @@ impl Names {
                 ],
                 Sort::Place => &["", "way", "region", "riddle"],
                 Sort::Thing | Sort::Foe | Sort::Way => &[""],
-                Sort::Event => &["", "days"],
+                Sort::Event => &["", "days", "they", "them", "are", "s"],
                 Sort::Hurdle => &["from", "to", "needs", "way"],
             };
             if !fields.contains(&field.as_str()) {
@@ -1027,7 +1037,10 @@ impl Kind for Lines {
     fn problems(&self, out: &mut Vec<String>) {
         let mut names = Names(vec![("me".into(), Sort::Person)]);
         names.find(&self.find, out);
-        self.says.iter().for_each(|t| names.check(t, out));
+        self.says
+            .iter()
+            .chain(&self.plain)
+            .for_each(|t| names.check(t, out));
     }
 }
 

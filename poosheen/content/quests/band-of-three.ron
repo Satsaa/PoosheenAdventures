@@ -6,7 +6,7 @@
         Person("bard", (any: ["music", "innkeeper", "teacher", "priest"])),
         Person("shy", (any: ["grown", "old"], never: ["odd-knoblin"], town: "bard", stranger: "bard")),
         Person("proud", (any: ["grown", "old"], never: ["odd-knoblin"], stranger: "bard")),
-        Thing("whistle", (all: ["tune"])),
+        Thing("whistle", (all: ["whistle"])),
         Place("stage", (any: ["view", "old-stones", "falls"], never: ["in-town"], near: "bard")),
         Place("square", (any: ["gathering"], town: "bard")),
     ],
