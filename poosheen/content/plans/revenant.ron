@@ -20,7 +20,7 @@
             ("bz", "legs + 0.06 + bh"),
             ("al", "0.26 + 0.07 * arms"),
         ],
-        skins: [
+        skins: [("soul", (like: "glare", sheds: Some("wraith"))), 
             ("plate", (like: "metal", shine: 0.55, polish: 0.55, any: ["slate", "basalt", "masonry", "crow", "iron"])),
             ("edge", (like: "trim", shine: 0.6, polish: 0.5, any: ["rust", "bark", "iron"])),
             ("ghost", (like: "glare", glow: 1.0, bare: true)),
@@ -34,6 +34,7 @@
             (name: "hand", parent: "arm", at: (0.05, 0.11, "-al")),
         ],
         parts: [
+            (bone: "core", skin: "soul", shape: Ball("bw * 0.42"), at: (0, 0, "bh * 0.75")),
             // Boots.
             (bone: "foot", skin: "plate", shape: Limb(to: (0, -0.02, 0.17), from_r: 0.066, to_r: 0.088)),
             (bone: "foot", skin: "plate", shape: Limb(to: (0.01, 0.12, -0.01), from_r: 0.062, to_r: 0.030), join: Soft(0.02)),

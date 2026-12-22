@@ -1,0 +1,3 @@
+// What looks out of it, for a moment.
+(name: "Shade glint", from: Mark("shade"), many: 16, life: 2.2, starts: (0.3, 1.8), spread: 1.1, moves: (0, 0, 0.5), varies: 0.9, strays: (0.4, 0.3), shape: Dot,
+ colors: [0x6d5bd5, 0xc6c8fa, 0x8c7cf4], glows: 1, blinks: 0.6)

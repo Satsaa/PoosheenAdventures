@@ -8,7 +8,8 @@
     rests: 3,
     adds: (
         bones: [(name: "wave", at: (0, 0.1, 0.03), swell: (-3, -3, -3))],
-        parts: [(bone: "wave", skin: "dust", shape: Ring(r: "wide * 0.5", tube: 0.05))],
+        parts: [(bone: "wave", times: 12, skin: "cloud", shape: Ball("wide * 0.11"), at: ("wide * 0.5 * cos(i * 30)", "wide * 0.5 * sin(i * 30)", 0.02))],
+        skins: [("cloud", (like: "dust", sheds: Some("stone-dust")))],
     ),
     tracks: [
         (role: "root", of: Move, keys: [(1, (0, 0, 0)), (1.5, (0, 0, 0.75)), (1.8, (0, 0, 0)), (3, (0, 0, 0))]),

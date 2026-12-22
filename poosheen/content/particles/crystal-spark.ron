@@ -1,0 +1,2 @@
+(name: "Crystal spark", from: Mark("crystal-glint"), many: 7, life: 1.4, starts: (0, 1.0), spread: 0.9, shape: Spark,
+ tones: [5, 6], glows: 1, blinks: 0.7)

@@ -5,8 +5,10 @@
     words: ["smoky"],
     names: ["Seething"],
     sketch: (
+        skins: [("shade", (ramp: "indigo-glow", sheds: Some("shade")))],
         bones: [(name: "gloom{i}", role: "gloom", times: 9, at: ("hx * (0.35 + 0.13 * i) * cos(i * 140)", "hy * (0.3 + 0.08 * i) * sin(i * 140)", "-hz * 0.5 - (trail + hz * 0.35) * i / 9"))],
         parts: [
+            (bone: "gloom{i}", times: 9, when: "i > 5", skin: "shade", shape: Ball("hx * 0.42")),
             (bone: "gloom{i}", times: 9, skin: "main", shape: Ball("hx * (0.62 - 0.018 * i)"), join: Soft(0.05)),
             (bone: "gloom{i}", times: 9, when: "i % 2", skin: "dark", shape: Limb(to: ("0.16 * cos(i * 140)", 0.02, 0.10), from_r: "hx * 0.26", to_r: 0.008), at: ("hx * 0.4 * cos(i * 140)", 0, "-hz * 0.1")),
         ],

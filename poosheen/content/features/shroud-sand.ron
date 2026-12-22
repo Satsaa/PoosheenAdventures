@@ -5,9 +5,10 @@
     names: ["Dustwhirled"],
     sketch: (
         lets: [("r", "(hx + hy) * 0.54")],
-        skins: [("sand", (ramp: "sand", grain: Leaves(0.12))), ("dark", (ramp: "clay", grain: Leaves(0.12))), ("grit", (ramp: "stone-warm"))],
+        skins: [("storm", (ramp: "sand", sheds: Some("sand-whirl"))), ("sand", (ramp: "sand", grain: Leaves(0.12))), ("dark", (ramp: "clay", grain: Leaves(0.12))), ("grit", (ramp: "stone-warm"))],
         bones: [(name: "whirl{i}", role: "whirl", times: 2, at: (0, 0, "hz * (0.05 + 0.05 * (i - 1))"), turn: ("-11 + 3 * i", "7 - 12 * (i - 1)", "-40 + 180 * (i - 1)"))],
         parts: [
+            (skin: "storm", shape: Egg(("r * 1.05", "r * 0.8", 0.05)), at: (0, 0, "hz * 0.06")),
             // Each a tail that goes most of the way round and thins out.
             (bone: "whirl1", times: 13, skin: "sand", shape: Limb(to: ("r * 1.10 * (cos(i * 22 + 22) - cos(i * 22))", "r * 1.10 * (sin(i * 22 + 22) - sin(i * 22))", 0.02), from_r: "hz * (0.135 - 0.008 * i)", to_r: "hz * (0.127 - 0.008 * i)"), at: ("r * 1.10 * cos(i * 22)", "r * 1.10 * sin(i * 22)", "0.02 * i"), join: Soft(0.04)),
             (bone: "whirl2", times: 12, skin: "dark", shape: Limb(to: ("r * (cos(i * 23 + 23) - cos(i * 23))", "r * (sin(i * 23 + 23) - sin(i * 23))", 0.02), from_r: "hz * (0.115 - 0.0075 * i)", to_r: "hz * (0.1075 - 0.0075 * i)"), at: ("r * cos(i * 23)", "r * sin(i * 23)", "0.02 * i"), join: Soft(0.04)),

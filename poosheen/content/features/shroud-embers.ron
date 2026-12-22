@@ -6,9 +6,10 @@
     names: ["Emberringed"],
     light: (color: 0xff8030, reach: 5.0, power: 0.9, flicker: 0.3),
     sketch: (
-        skins: [("crust", (ramp: "magma-rock", grain: Rock(0.12))), ("heat", (ramp: "lava", glow: 1.0))],
+        skins: [("hot", (ramp: "lava", sheds: Some("smolder"))), ("crust", (ramp: "magma-rock", grain: Rock(0.12))), ("heat", (ramp: "lava", glow: 1.0))],
         bones: [(name: "stone{i}", role: "orbit", times: 8, at: ("hx * 1.12 * cos(i * 45 + 20)", "hy * 1.12 * sin(i * 45 + 20)", "hz * (0.18 + 0.12 * (i % 3) * (1 - 0.8 * sin(i * 45 + 20)) - 0.08 * sin(i * 45 + 20))"))],
         parts: [
+            (bone: "stone{i}", times: 8, skin: "hot", shape: Ball("hz * 0.07")),
             (bone: "stone{i}", times: 8, skin: "crust", shape: Box(("hz * 0.085", "hz * 0.075", "hz * (0.07 + 0.02 * (i % 2))"), 0.03), turn: ("i * 37", "i * 23", "i * 51")),
         ],
         marks: [

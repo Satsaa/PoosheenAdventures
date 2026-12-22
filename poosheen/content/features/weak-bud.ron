@@ -4,9 +4,10 @@
     fit: (weight: 1, only: ["plantlike", "forest", "bog", "trees", "wet"], suits: [("plantlike", 5), ("forest", 3)], never: ["mineral", "fire", "cold"]),
     light: (color: 0xffa0d0, reach: 3.0, power: 0.7),
     sketch: (
-        skins: [("petal", (any: ["petal-red", "petal-violet", "petal-yellow"])), ("seed", (ramp: "light", glow: 0.9)), ("leaf", (ramp: "leaf"))],
+        skins: [("seeds", (ramp: "petal-yellow", sheds: Some("bad-pollen"))), ("petal", (any: ["petal-red", "petal-violet", "petal-yellow"])), ("seed", (ramp: "light", glow: 0.9)), ("leaf", (ramp: "leaf"))],
         bones: [(name: "heart")],
         parts: [
+            (bone: "heart", skin: "seeds", shape: Ball(0.10), at: (0, 0, 0.10)),
             (skin: "leaf", times: 5, shape: Limb(to: ("0.20 * cos(i * 72 + 36)", "0.20 * sin(i * 72 + 36)", 0.02), from_r: 0.055, to_r: 0.012)),
             (bone: "heart", skin: "petal", times: 5, shape: Egg((0.085, 0.05, 0.13)), at: ("0.105 * cos(i * 72)", "0.105 * sin(i * 72)", 0.09), turn: ("-24 * sin(i * 72)", "24 * cos(i * 72)", 0), join: Soft(0.01)),
             (bone: "heart", skin: "seed", shape: Ball(0.085), at: (0, 0, 0.10)),

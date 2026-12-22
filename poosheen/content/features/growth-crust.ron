@@ -4,8 +4,10 @@
     fit: (weight: 0),
     light: (color: 0xff8030, reach: 2.5, power: 0.8, flicker: 0.3),
     sketch: (
-        skins: [("crust", (ramp: "magma-rock", grain: Rock(0.1)))],
-        parts: [(bone: "@", skin: "crust", shape: Egg(("hx * 0.6", "hy * 0.7", "hz * 0.2")), at: ("-hx * 0.12", "-hy * 0.1", "hz * 0.92"), turn: (0, -10, 0))],
+        skins: [("hot", (ramp: "lava", sheds: Some("smolder"))), ("crust", (ramp: "magma-rock", grain: Rock(0.1)))],
+        parts: [
+            (bone: "@", skin: "hot", shape: Ball("hx * 0.3"), at: ("-hx * 0.12", "-hy * 0.1", "hz * 0.7")),
+            (bone: "@", skin: "crust", shape: Egg(("hx * 0.6", "hy * 0.7", "hz * 0.2")), at: ("-hx * 0.12", "-hy * 0.1", "hz * 0.92"), turn: (0, -10, 0))],
         marks: [
             (bone: "@", skin: "crust", shape: Ball("hz * 0.26"), at: ("hx * 0.85", "hy * 0.45", "hz * 0.05")),
             (bone: "@", skin: "crust", shape: Ball("hz * 0.20"), at: ("-hx * 0.80", "hy * 0.55", "-hz * 0.25")),

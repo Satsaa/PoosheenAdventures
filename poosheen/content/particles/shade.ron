@@ -1,0 +1,3 @@
+// The dark coming off it in curls, like smoke from something that never burnt.
+(name: "Shade", from: Mark("shade"), many: 170, life: 2.8, starts: (0.7, 1.3), spread: 1.0, moves: (0, 0, 0.95), varies: 0.7, gathers: 0.5, turns: 0.10, strays: (0.4, 0.35), shape: Fleck(3, 1),
+ tones: [3, 2, 2, 1, 0], glows: 0.8)

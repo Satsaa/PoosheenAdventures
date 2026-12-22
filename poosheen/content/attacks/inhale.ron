@@ -9,17 +9,17 @@
     adds: (
         bones: [
             (name: "gape", at: (0, "wide * 0.30", "tall * 0.60"), swell: (-3, -3, -3)),
-            (name: "wind{i}", role: "wind", times: 5, at: ("(i - 3) * wide * 0.3", "wide * 0.9", "tall * 0.2"), swell: (-3, -3, -3)),
+            (name: "wind", at: (0, "wide * 0.34", "tall * 0.58"), swell: (-3, -3, -3)),
         ],
         parts: [
             (bone: "gape", skin: "mouth", shape: Egg(("wide * 0.17", 0.05, "tall * 0.13"))),
-            (bone: "wind{i}", times: 5, skin: "puff", shape: Limb(to: ("-(i - 3) * wide * 0.10", "-wide * 0.16", 0.02), from_r: 0.016, to_r: 0.016)),
+            (bone: "wind", skin: "air", shape: Ball("wide * 0.24")),
         ],
+        skins: [("air", (like: "puff", sheds: Some("swallowed-air")))],
     ),
     tracks: [
         (role: "gape", of: Swell, keys: [(0.4, (0, 0, 0)), (1, (2.7, 3, 2.6)), (1.2, (3.1, 3, 3.1)), (1.9, (3.1, 3, 3.1)), (2.1, (2.2, 3, 2.1)), (2.15, (0, 0, 0))], waves: [(amount: (0.05, 0, 0.05), turns: 6)]),
         (role: "wind", of: Swell, keys: [(1, (0, 0, 0)), (1.05, (3, 3, 3)), (1.95, (3, 3, 3)), (2, (0, 0, 0))]),
-        (role: "wind", of: Move, keys: [(1, (0, 0, 0)), (1.45, ("-(i - 3) * wide * 0.26", "-wide * 0.5", "tall * 0.36")), (1.46, (0, 0, 0)), (1.95, ("-(i - 3) * wide * 0.26", "-wide * 0.5", "tall * 0.36"))], late: "0.02 * (i % 2)"),
         (role: "body", of: Swell, keys: [(0, (0, 0, 0)), (1, (-0.04, 0, 0.05)), (2, (0.10, 0.08, 0.02)), (2.4, (0.12, 0.10, -0.04)), (3, (0, 0, 0))]),
         (role: "body", of: Turn, keys: [(0, (0, 0, 0)), (1, (12, 0, 0)), (1.2, (-9, 0, 0)), (2, (-9, 0, 0)), (2.3, (6, 0, 0)), (3, (0, 0, 0))]),
         (role: "arm", of: Turn, keys: [(0, (0, 0, 0)), (1, (0, -44, 0)), (2, (10, -50, 0)), (2.4, (30, 10, 0)), (3, (0, 0, 0))]),

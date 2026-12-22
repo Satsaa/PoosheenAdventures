@@ -4,9 +4,10 @@
     fit: (weight: 1, suits: [("cave", 3), ("ice", 3), ("rocky", 2), ("mineral", 2)]),
     light: (color: 0xb0e0ff, reach: 4.0, power: 0.9),
     sketch: (
-        skins: [("heart", (any: ["glass", "petal-violet", "mint"], shine: 0.9, polish: 0.7, glow: 0.7))],
+        skins: [("glint", (ramp: "light", sheds: Some("crystal-glint"))), ("heart", (any: ["glass", "petal-violet", "mint"], shine: 0.9, polish: 0.7, glow: 0.7))],
         bones: [(name: "heart")],
         parts: [
+            (bone: "heart", skin: "glint", shape: Ball(0.11), at: (0, 0, 0.10)),
             (skin: "dark", shape: Ring(r: 0.12, tube: 0.035)),
             (bone: "heart", skin: "heart", shape: Cone(base: 0.085, tip: 0.012, height: 0.27), at: (0, 0, -0.03), turn: (4, 5, 0)),
             (bone: "heart", skin: "heart", shape: Cone(base: 0.05, tip: 0.008, height: 0.17), at: (0.08, 0, -0.02), turn: (0, 30, 0)),

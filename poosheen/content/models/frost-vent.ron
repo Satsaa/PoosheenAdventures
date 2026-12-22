@@ -4,7 +4,7 @@
     skins: [
         (ramp: "slate", grain: Some(Rock(0.2))),
         (ramp: "soot"),
-        (ramp: "ice", glow: 1, bare: true, sheds: Some("frost-breath")),
+        (ramp: "ice", glow: 1, bare: true, sheds: Some("vent-frost")),
     ],
     bones: [
         (name: "mouth", at: (0, 0, 0.17)),
