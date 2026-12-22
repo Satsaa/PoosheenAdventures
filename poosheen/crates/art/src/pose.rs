@@ -11,6 +11,8 @@ pub struct Joint {
     pub at: V3,
     pub turn: Mat,
     pub scale: V3,
+    /// Nothing of it is drawn farther along its x than this.
+    pub ends: Option<f32>,
 }
 
 /// The picture plane: how many pixels to a tile of the model, its size included, and how much of the
@@ -94,7 +96,14 @@ fn value(track: &Track, once: bool, t: f32) -> V3 {
 
 fn joints(model: &Model, clip: Option<(&Clip, f32)>, view: Dir8) -> Vec<Joint> {
     // A model faces south; the other views are the model turned.
-    let facing = Mat::turn([0.0, 0.0, (view as i32 - Dir8::S as i32) as f32 * 45.0]);
+    let eighths = view as i32 - Dir8::S as i32;
+    let facing = Mat::turn([0.0, 0.0, eighths as f32 * 45.0]);
+    // How much of its cheat a bone uses: fully from the side, not at all from the front or behind.
+    let cheats = match eighths.abs() {
+        1 => 0.6,
+        2 => 1.0,
+        _ => 0.0,
+    } * -eighths.signum() as f32;
     let mut out = Vec::with_capacity(model.bones.len() + 1);
     for i in 0..=model.bones.len() {
         let rest = i.checked_sub(1).map(|i| &model.bones[i]);
@@ -116,13 +125,22 @@ fn joints(model: &Model, clip: Option<(&Clip, f32)>, view: Dir8) -> Vec<Joint> {
                 at: zero,
                 turn: facing,
                 scale: [1.0; 3],
+                ends: None,
             },
             Some(b) => out[b.parent.as_ref().map_or(0, |p| bone(model, p)).min(i - 1)],
         };
+        let hidden = parent.scale.iter().all(|s| *s < 0.02);
+        let from = if rest.is_some_and(|b| b.upright) {
+            facing
+        } else {
+            parent.turn
+        };
+        let cheat = Mat::turn([0.0, 0.0, cheats * rest.map_or(0.0, |b| b.cheat)]);
         out.push(Joint {
             at: add(parent.at, parent.turn.times(each(parent.scale, at))),
-            turn: parent.turn.then(&Mat::turn(turn)),
-            scale: swell.map(|s| (1.0 + s).max(0.0)),
+            turn: from.then(&cheat).then(&Mat::turn(turn)),
+            scale: swell.map(|s| if hidden { 0.0 } else { (1.0 + s).max(0.0) }),
+            ends: rest.and_then(|b| b.ends),
         });
     }
     out
