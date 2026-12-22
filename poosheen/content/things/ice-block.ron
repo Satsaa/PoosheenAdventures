@@ -1,0 +1,8 @@
+(
+    name: "Ice block",
+    about: "Once pushed, it does not stop by itself.",
+    tags: ["ice"],
+    models: [("ice-block", 1)],
+    solid: true,
+    mechanism: (does: [Slides]),
+)

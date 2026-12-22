@@ -1378,8 +1378,11 @@ dependencies = [
 name = "pa_tiles"
 version = "0.1.0"
 dependencies = [
+ "libm",
+ "pa_art",
  "pa_content",
  "pa_core",
+ "png",
 ]
 
 [[package]]

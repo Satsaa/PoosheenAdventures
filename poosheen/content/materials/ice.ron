@@ -1,0 +1,12 @@
+(
+    name: "Ice", ramp: "ice", tags: ["cold", "slippery", "hard"], covers: 10, shine: 0.8, bank: 0.08,
+    ground: (layers: [
+        (pattern: Flat),
+        (pattern: Mottle(size: 1.1), cover: 0.4, shade: 1),
+        (pattern: Cracks(size: 1), cover: 0.5),
+    ]),
+    wall: (layers: [
+        (pattern: Crags(w: 0.4, h: 0.9), ramp: "ice", relief: 0.1),
+        (pattern: Cracks(size: 0.8), cover: 0.16),
+    ]),
+)

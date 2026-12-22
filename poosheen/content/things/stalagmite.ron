@@ -1,0 +1,6 @@
+(
+    name: "Stalagmite",
+    tags: ["rock", "cave"],
+    models: [("stalagmite", 1)],
+    solid: true,
+)

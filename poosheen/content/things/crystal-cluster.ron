@@ -1,0 +1,7 @@
+(
+    name: "Crystal cluster",
+    tags: ["crystal", "cave"],
+    models: [("crystal-cluster", 1)],
+    solid: true,
+    light: (color: 0xa874d4, reach: 2, height: 0.4, power: 0.6),
+)

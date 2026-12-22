@@ -1,0 +1,7 @@
+(
+    name: "Bed",
+    tags: ["furniture"],
+    models: [("bed", 1)],
+    size: (1, 2),
+    solid: true,
+)

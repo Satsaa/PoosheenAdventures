@@ -1,0 +1,6 @@
+(
+    name: "Statue",
+    tags: ["ruin"],
+    models: [("statue", 1)],
+    solid: true,
+)

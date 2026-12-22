@@ -1,11 +1,12 @@
 //! Pictures of the models, to be looked at.
 //!
-//! `art-sheet [folder] [--px 32] [--times 3] [--only a,b] [--form fat] [--clips]`
+//! `art-sheet [folder] [--px 32] [--times 3] [--only a,b] [--form fat] [--wear lantern@hand,...] [--dye mint=rose] [--clips]`
+//! and `--joins` for a field of what links to its neighbours
 //!
 //! Without `--clips`: everything at rest, by day on grass and by lamplight in the dark, at both sizes.
 //! With it: for each model a sheet of its eight views and of every clip drawing by drawing.
 
-use content::{Content, Model};
+use content::{Content, Model, Ref};
 use core_::geom::Dir8;
 use pa_art::preview::{Canvas, Lamp, Rgb, Sky};
 use pa_art::{Baker, Bitmap, Palette};
@@ -22,6 +23,9 @@ struct Args {
     times: usize,
     only: Vec<String>,
     form: Option<String>,
+    wear: Vec<(String, String)>,
+    dye: Option<(String, String)>,
+    joins: bool,
     clips: bool,
 }
 
@@ -32,6 +36,9 @@ fn args() -> Args {
         times: 3,
         only: Vec::new(),
         form: None,
+        wear: Vec::new(),
+        dye: None,
+        joins: false,
         clips: false,
     };
     let mut words = std::env::args().skip(1);
@@ -42,6 +49,15 @@ fn args() -> Args {
             "--times" => a.times = next().parse().expect("a whole number"),
             "--only" => a.only = next().split(',').map(str::to_owned).collect(),
             "--form" => a.form = Some(next()),
+            "--wear" => {
+                a.wear = next()
+                    .split(',')
+                    .filter_map(|w| w.split_once('@'))
+                    .map(|(i, b)| (i.to_owned(), b.to_owned()))
+                    .collect();
+            }
+            "--dye" => a.dye = next().split_once('=').map(|(x, y)| (x.into(), y.into())),
+            "--joins" => a.joins = true,
             "--clips" => a.clips = true,
             _ => a.out = w.into(),
         }
@@ -161,6 +177,64 @@ impl Shelf {
     }
 }
 
+fn find<'a, T>(set: &'a content::Set<T>, name: &str) -> (Ref<T>, &'a T) {
+    set.iter()
+        .find(|(_, n, _)| *n == name)
+        .map_or_else(|| panic!("no {name}"), |(r, _, t)| (r, t))
+}
+
+/// Everything that links, standing in lines, corners, diagonals and ends.
+fn field(models: &[(&str, Model)], palette: &Palette, px: u16) -> Canvas {
+    const PLAN: [&str; 8] = [
+        "................",
+        ".#####...#...#..",
+        ".#...#..#.#...#.",
+        ".#...#.#...#..#.",
+        ".#.###..#.#..#..",
+        ".........#......",
+        ".#.##..####.....",
+        "................",
+    ];
+    let linked: Vec<_> = models.iter().filter(|(_, m)| m.joins()).collect();
+    let (w, h, t) = (PLAN[0].len(), PLAN.len(), usize::from(px));
+    let mut c = ground(w * t, h * t * linked.len().max(1), false);
+    for (k, (_, m)) in linked.iter().enumerate() {
+        let stands = |x: i32, y: i32| {
+            y >= 0
+                && x >= 0
+                && PLAN
+                    .get(y as usize)
+                    .and_then(|r| r.as_bytes().get(x as usize))
+                    == Some(&b'#')
+        };
+        for y in 0..h as i32 {
+            for x in (0..w as i32).filter(|x| stands(*x, y)) {
+                let near: Vec<Dir8> = Dir8::ALL
+                    .into_iter()
+                    .filter(|d| {
+                        let (dx, dy) = d.delta();
+                        // A diagonal only where no corner already joins the two.
+                        stands(x + dx, y + dy)
+                            && (dx == 0 || dy == 0 || !(stands(x + dx, y) || stands(x, y + dy)))
+                    })
+                    .collect();
+                let b = Baker::new(&m.joined(&near), px).bake("idle", 0, Dir8::S);
+                let p = i32::from(px);
+                let down = (k * h) as i32;
+                c.put(
+                    &b,
+                    x * p + p / 2,
+                    (y + down) * p + p / 2,
+                    palette,
+                    &Sky::DAY,
+                    &[],
+                );
+            }
+        }
+    }
+    c
+}
+
 fn main() {
     let a = args();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content");
@@ -173,11 +247,26 @@ fn main() {
         .filter(|(_, n, _)| a.only.is_empty() || a.only.iter().any(|o| o == n))
         .map(|(_, n, m)| {
             let formed = a.form.as_ref().and_then(|f| m.formed(f));
-            (n, formed.unwrap_or_else(|| m.clone()))
+            let mut m = formed.unwrap_or_else(|| m.clone());
+            for (item, bone) in &a.wear {
+                m = m.wearing(bone, find(&content.models, item).1);
+            }
+            if let Some((from, to)) = &a.dye {
+                m = m.dyed(find(&content.ramps, from).0, find(&content.ramps, to).0);
+            }
+            (n, m)
         })
         .collect();
     let sizes = a.px.map_or(vec![16, 32], |p| vec![p]);
     for &px in &sizes {
+        if a.joins {
+            save(
+                &field(&models, &palette, px),
+                a.times,
+                &a.out.join(format!("joins-{px}.png")),
+            );
+            continue;
+        }
         if a.clips {
             for (name, m) in &models {
                 let baker = Baker::new(m, px);
@@ -196,7 +285,10 @@ fn main() {
                     strip.into_iter().for_each(|b| shelf.add(b));
                     shelf.wrap();
                 }
-                let form = a.form.as_ref().map_or(String::new(), |f| format!("-{f}"));
+                let mut form = a.form.as_ref().map_or(String::new(), |f| format!("-{f}"));
+                for (item, _) in &a.wear {
+                    form += &format!("+{item}");
+                }
                 save(
                     &shelf.draw(&palette, false, px),
                     a.times,

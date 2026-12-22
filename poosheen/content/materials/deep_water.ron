@@ -1,0 +1,8 @@
+(
+    name: "Deep water", ramp: "deep_water", covers: 3, tags: ["water"], shine: 0.7,
+    liquid: (speed: 0.6, swimmable: true, foam: "foam", darkens: 0.8),
+    ground: (layers: [
+        (pattern: Flat, shade: -1),
+        (pattern: Ripples(size: 0.6), cover: 0.22, stirs: 1),
+    ]),
+)

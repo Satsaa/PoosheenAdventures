@@ -1,0 +1,12 @@
+(
+    name: "Grass", ramp: "grass", tags: ["grass", "soft"], covers: 60, ragged: 0.2,
+    ground: (layers: [
+        (pattern: Flat),
+        (pattern: Mottle(size: 1.6), cover: 0.3, shade: 1),
+        (pattern: Tufts(size: 0.2, lean: 0), cover: 0.24, stirs: 1),
+    ]),
+    wall: (layers: [
+        (pattern: Crags(w: 0.5, h: 0.62), ramp: "soil", relief: 0.1),
+        (pattern: Cracks(size: 0.8), cover: 0.16),
+    ]),
+)

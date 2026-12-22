@@ -283,6 +283,7 @@ kinds! {
     ramps: Ramp,
     models: Model,
     materials: Material,
+    spans: Span,
     biomes: Biome,
     things: Thing,
     particles: Particle,

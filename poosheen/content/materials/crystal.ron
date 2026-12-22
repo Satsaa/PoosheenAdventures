@@ -1,0 +1,8 @@
+(
+    name: "Crystal", ramp: "crystal", tags: ["hard", "magic"], covers: 27, shine: 0.9, glow: 0.25,
+    ground: (layers: [
+        (pattern: Flat, shade: -1),
+        (pattern: Crystals(size: 0.6), shade: 0, relief: 0.1),
+    ]),
+    wall: (layers: [(pattern: Crystals(size: 0.45), relief: 0.12)]),
+)

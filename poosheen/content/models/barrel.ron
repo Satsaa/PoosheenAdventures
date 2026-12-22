@@ -2,10 +2,10 @@
 (
     front: 0.4,
     skins: [
-        (ramp: "wood", shine: 0.15, grain: Some(Planks(0.13))),
+        (ramp: "wood", shine: 0.15, grain: Some(Planks(0.2))),
         (ramp: "iron", shine: 0.8, polish: 0.5),
         (ramp: "light", glow: 1, bare: true),
-        (ramp: "wood-dark", grain: Some(Planks(0.13))),
+        (ramp: "wood-dark", grain: Some(Planks(0.2))),
     ],
     bones: [(name: "glint", at: (-0.18, 0.32, 0.5), swell: (-1, -1, -1))],
     parts: [
@@ -13,8 +13,7 @@
         (skin: 3, shape: Box((0.6, 0.6, 0.3), 0), at: (0, 0, 0.97), join: Cut),
         (skin: 0, shape: Box((0.6, 0.6, 0.3), 0), at: (0, 0, -0.3), join: Cut),
         (skin: 1, shape: Ring(r: 0.315, tube: 0.035), at: (0, 0, 0.62)),
-        (skin: 1, shape: Drum(r: 0.365, half: 0.035, round: 0.01), at: (0, 0, 0.44)),
-        (skin: 1, shape: Drum(r: 0.355, half: 0.035, round: 0.01), at: (0, 0, 0.16)),
+        (skin: 1, shape: Drum(r: 0.365, half: 0.04, round: 0.01), at: (0, 0, 0.24)),
         // A star of light that comes and goes.
         (bone: "glint", skin: 2, shape: Limb(to: (0, 0, 0.18), from_r: 0.012, to_r: 0.012), at: (0, 0, -0.09)),
         (bone: "glint", skin: 2, shape: Limb(to: (0.18, 0, 0), from_r: 0.012, to_r: 0.012), at: (-0.09, 0, 0)),

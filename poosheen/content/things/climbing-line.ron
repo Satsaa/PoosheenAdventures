@@ -1,0 +1,6 @@
+(
+    name: "Climbing line",
+    about: "A coil of rope with an iron at its end.",
+    models: [("climbing-line", 1)],
+    item: (worn: "hand"),
+)

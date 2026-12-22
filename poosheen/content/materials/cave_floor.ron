@@ -1,0 +1,12 @@
+(
+    name: "Cave floor", ramp: "rock", tags: ["hard", "underground"], covers: 24, ragged: 0.08,
+    ground: (layers: [
+        (pattern: Flat, shade: -1),
+        (pattern: Mottle(size: 1), cover: 0.35, shade: 1),
+        (pattern: Pebbles(size: 0.3), cover: 0.12, shade: 0),
+    ]),
+    wall: (layers: [
+        (pattern: Crags(w: 0.57, h: 0.5), ramp: "rock", relief: 0.1),
+        (pattern: Cracks(size: 0.8), cover: 0.16),
+    ]),
+)

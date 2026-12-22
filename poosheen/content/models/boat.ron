@@ -1,0 +1,36 @@
+// A rowing boat, two tiles long.
+(
+    skins: [
+        (ramp: "wood", grain: Some(Planks(0.14))),
+        (ramp: "wood-dark", grain: Some(Planks(0.14))),
+        (ramp: "crimson"),
+        (ramp: "cloth"),
+    ],
+    bones: [
+        (name: "boat", at: (0, 0, 0.1)),
+        (name: "oar-left", parent: Some("boat"), at: (0.36, 0.1, 0.2)),
+        (name: "oar-right", parent: Some("boat"), at: (-0.36, 0.1, 0.2)),
+    ],
+    parts: [
+        (bone: "boat", skin: 0, shape: Egg((0.44, 0.95, 0.3)), at: (0, 0, 0.05)),
+        (bone: "boat", skin: 1, shape: Box((0.9, 1.2, 0.3), 0), at: (0, 0, 0.42), join: Cut),
+        (bone: "boat", skin: 1, shape: Egg((0.36, 0.84, 0.26)), at: (0, 0, 0.12), join: Cut),
+        (bone: "boat", skin: 0, shape: Box((0.35, 0.09, 0.025), 0.01), at: (0, 0.1, 0.07)),
+        (bone: "boat", skin: 0, shape: Box((0.27, 0.08, 0.025), 0.01), at: (0, -0.5, 0.07)),
+        (bone: "oar-left", skin: 3, shape: Limb(to: (0.2, 0.5, -0.1), from_r: 0.025, to_r: 0.025), at: (-0.12, -0.3, 0.05)),
+        (bone: "oar-left", skin: 3, shape: Egg((0.06, 0.12, 0.03)), at: (0.11, 0.28, -0.06), turn: (0, 0, -22)),
+        (bone: "oar-right", skin: 3, shape: Limb(to: (-0.2, 0.5, -0.1), from_r: 0.025, to_r: 0.025), at: (0.12, -0.3, 0.05)),
+        (bone: "oar-right", skin: 3, shape: Egg((0.06, 0.12, 0.03)), at: (-0.11, 0.28, -0.06), turn: (0, 0, 22)),
+    ],
+    marks: [
+        (bone: "boat", skin: 2, shape: Box((0.9, 1.2, 0.035), 0), at: (0, 0, 0.09)),
+    ],
+    clips: {
+        "idle": (seconds: 2.8, frames: 8, tracks: [
+            (bone: "boat", of: Move, waves: [(amount: (0, 0, 0.035))]),
+            (bone: "boat", of: Turn, waves: [(amount: (0, 3, 0), phase: 0.25)]),
+            (bone: "oar-left", of: Turn, waves: [(amount: (0, 0, 5))]),
+            (bone: "oar-right", of: Turn, waves: [(amount: (0, 0, -5))]),
+        ]),
+    },
+)

@@ -1,0 +1,30 @@
+// A coil of rope with an iron at its end, for walls.
+(
+    front: 0.7,
+    skins: [
+        (ramp: "straw", grain: Some(Weave(0.04))),
+        (ramp: "iron", shine: 0.8, polish: 0.4),
+        (ramp: "light", glow: 1, bare: true),
+    ],
+    bones: [
+        (name: "item", at: (0, 0, 0)),
+        (name: "glint", parent: Some("item"), at: (0.2, 0.12, 0.14), swell: (-1, -1, -1)),
+    ],
+    parts: [
+        (bone: "item", skin: 0, shape: Ring(r: 0.17, tube: 0.05), at: (0, 0, 0.28), turn: (90, 0, 0)),
+        (bone: "item", skin: 0, shape: Ring(r: 0.15, tube: 0.05), at: (0.03, 0.07, 0.26), turn: (90, 0, 0)),
+        (bone: "item", skin: 0, shape: Limb(to: (0, 0, 0.14), from_r: 0.06, to_r: 0.06), at: (0, 0.05, 0.38)),
+        (bone: "item", skin: 1, shape: Limb(to: (0.02, 0, -0.18), from_r: 0.028, to_r: 0.028), at: (0.2, 0.05, 0.3)),
+        (bone: "item", skin: 1, shape: Limb(to: (0.1, 0, 0.05), from_r: 0.028, to_r: 0.01), at: (0.22, 0.05, 0.12), join: Soft(0.02)),
+        (bone: "glint", skin: 2, shape: Limb(to: (0, 0, 0.18), from_r: 0.012, to_r: 0.012), at: (0, 0, -0.09)),
+        (bone: "glint", skin: 2, shape: Limb(to: (0.18, 0, 0), from_r: 0.012, to_r: 0.012), at: (-0.09, 0, 0)),
+    ],
+    clips: {
+        "idle": (seconds: 1.6, frames: 8, tracks: [
+            (bone: "item", of: Move, waves: [(amount: (0, 0, 0.045))]),
+            (bone: "glint", of: Swell, keys: [(0.4, (0, 0, 0)), (0.5, (1, 1, 1)), (0.65, (0.8, 0.8, 0.8)), (0.75, (0, 0, 0))]),
+        ]),
+    },
+    grip: (at: (0, 0, 0.44), turn: (-18, -24, 0), upright: true, floats: Some("item")),
+    views: 1,
+)

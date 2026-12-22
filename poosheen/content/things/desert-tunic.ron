@@ -1,0 +1,7 @@
+(
+    name: "Desert tunic",
+    about: "Keeps the heat out.",
+    tags: ["clothing"],
+    models: [("desert-tunic", 1)],
+    item: (worn: "body"),
+)
