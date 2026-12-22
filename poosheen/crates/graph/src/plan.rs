@@ -390,7 +390,7 @@ pub fn flaws(plan: &Plan, story: &Story) -> Vec<String> {
         report(h, true);
     }
     for (e, edge) in plan.edges() {
-        if edge.data.bar != Bar::Open && !edge.data.secret {
+        if edge.data.bar != Bar::Open && !edge.data.secret && !edge.data.sight {
             let g = plain.solver.guards(&plain.base, plain.way[&e]);
             if g.is_empty() && !behind(edge.to) && !behind(edge.from) {
                 out.push(format!("one can walk around the bar on way {}", e.0));

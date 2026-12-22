@@ -777,6 +777,26 @@ impl Solver {
         let mut first = Bits::with(self.facts);
         self.problem.have.iter().for_each(|f| first.add(*f));
         have[self.problem.start as usize] = Some(gather(self.problem.start, first));
+        // Where each fact comes from. Who has it was there, and has what everybody has who gets there.
+        let mut sources: Vec<Vec<Place>> = vec![Vec::new(); self.facts];
+        for p in 0..n as u32 {
+            for g in &self.problem.gifts[p as usize] {
+                if let Got::Fact(f) = g.got
+                    && base.reached(p)
+                {
+                    sources[f as usize].push(p);
+                }
+            }
+        }
+        let owned = |f: Fact, have: &[Option<Bits>]| -> Option<Bits> {
+            if self.problem.have.contains(&f) {
+                return None;
+            }
+            let mut from = sources[f as usize].iter().filter_map(|p| have[*p as usize].as_ref());
+            let mut all = from.next()?.clone();
+            from.for_each(|b| all.keep(b));
+            Some(all)
+        };
         loop {
             let mut changed = false;
             for p in 0..n as u32 {
@@ -798,7 +818,12 @@ impl Solver {
                     for c in &w.lock.0 {
                         if c.facts.iter().all(|f| all.has(*f)) {
                             let mut x = h.clone();
-                            c.facts.iter().for_each(|f| x.add(*f));
+                            for f in &c.facts {
+                                x.add(*f);
+                                if let Some(more) = owned(*f, &have) {
+                                    x.merge(&more);
+                                }
+                            }
                             match &mut met {
                                 Some(m) => m.keep(&x),
                                 None => met = Some(x),
@@ -1204,6 +1229,21 @@ mod tests {
         let r = s.solve();
         assert!(r.reached(1) && r.reached(2) && !r.cut_short);
         assert!(s.walk(&r, 2).is_some());
+    }
+
+    #[test]
+    fn who_has_something_was_where_it_lies() {
+        // The second key lies behind the first lock, and opens a drop to the wrong side of that lock.
+        let mut p = chain(4);
+        p.way(0, 3, Lock::open(), true);
+        p.give(3, Got::Fact(0), Lock::open());
+        p.way(0, 1, Lock::fact(0), true);
+        p.give(1, Got::Fact(1), Lock::open());
+        p.way(0, 2, Lock::fact(1), false);
+        p.way(2, 0, Lock::fact(0), false);
+        let s = Solver::new(p);
+        let r = s.solve();
+        assert!(s.troubles(&r).is_empty());
     }
 
     #[test]
