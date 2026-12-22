@@ -101,6 +101,38 @@ const failed = (why) => {
 // A lost graphics card ends the program; the page must not just stand still then.
 addEventListener("error", () => failed("The picture stopped. Load the page again to go on."));
 
+// How workers are to be had: from their own files, or, in a frame that counts as nobody's, from a copy of them. Where
+// neither works there is no answer, and the page does everything by itself.
+async function workers() {
+  const files = ["worker.js", "bake.js"];
+  const own = (name) => new Worker(new URL(name, import.meta.url), { type: "module" });
+  const text = async (name) => (await fetch(new URL(name, import.meta.url))).text();
+  const copies = async () => {
+    const program = await text("view.js");
+    const urls = {};
+    for (const f of files) {
+      const code = (await text(f)).replace(/^import .*$/m, "");
+      urls[f] = URL.createObjectURL(new Blob([program, "\n", code], { type: "text/javascript" }));
+    }
+    return (name) => new Worker(urls[name], { type: "module" });
+  };
+  const works = (hire) => new Promise((done) => {
+    const w = hire(files[0]);
+    const end = (yes) => { w.terminate(); done(yes); };
+    w.onmessage = () => end(true);
+    w.onerror = (e) => { e.preventDefault(); end(false); };
+    setTimeout(end, 5000, false);
+  });
+  for (const way of [async () => own, copies]) {
+    try {
+      const hire = await way();
+      if (await works(hire)) return hire;
+    } catch {
+      // Not this way.
+    }
+  }
+}
+
 try {
   // Compiled once, for the page and its workers.
   // Not every server says that this is a program, which streaming insists on.
@@ -108,7 +140,7 @@ try {
   if (!file.ok) throw new Error(`the program did not load (${file.status})`);
   const program = await WebAssembly.compile(await file.arrayBuffer());
   await init({ module_or_path: program });
-  start(canvas, program);
+  start(canvas, program, await workers());
   canvas.focus();
   show();
 } catch (e) {

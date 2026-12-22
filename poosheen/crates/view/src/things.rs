@@ -2,7 +2,7 @@
 //! only has to know the ground.
 
 use crate::frame::{Fetch, Pose, Strip, StripId};
-use crate::scene::Body;
+use crate::scene::{Acts, Body, Once};
 use crate::shade::footing;
 use art::Baker;
 use content::{Content, Model, Ref, Stands, Thing};
@@ -22,6 +22,8 @@ pub struct Outfit {
     /// Ways to neighbours it reaches out to. Only for models that join.
     pub beside: Vec<Dir8>,
     pub wears: Vec<(String, Ref<Model>)>,
+    /// Signs it shows, by their numbers. Only for models that have room for them.
+    pub signs: Vec<u8>,
 }
 
 #[derive(Default)]
@@ -46,6 +48,8 @@ pub struct Things {
     px: i32,
     /// How wide each model of the content is on the ground and how high, in tiles.
     footings: Vec<(f32, f32)>,
+    /// Beams of light, by model and the ways they go, a bit each by [`Dir8`].
+    beams: BTreeMap<(u16, u8), u32>,
     /// Models put together on the way. They are numbered after those of the content.
     made: Mutex<Wardrobe>,
 }
@@ -59,12 +63,30 @@ impl Things {
     }
 
     pub fn of(content: Arc<Content>, grown: Vec<Grown>, px: i32) -> Self {
+        // Light bends as it pleases, so all it can look like is there from the start.
+        let mut made = Wardrobe::default();
+        let mut beams = BTreeMap::new();
+        for model in content.things.iter().filter_map(|t| t.2.beam) {
+            for ways in 1..=u8::MAX {
+                let all: Vec<Dir8> = Dir8::ALL
+                    .into_iter()
+                    .filter(|d| ways & 1 << *d as u8 != 0)
+                    .collect();
+                if all.iter().any(|d| d.diagonal()) || beams.contains_key(&(model.index, ways)) {
+                    continue;
+                }
+                beams.insert((model.index, ways), made.models.len() as u32);
+                made.models
+                    .push(Arc::new(content.models[model].joined(&all)));
+            }
+        }
         Self {
             grown,
+            beams,
             footings: content.models.iter().map(|m| footing(m.2)).collect(),
             content,
             px,
-            made: Mutex::default(),
+            made: Mutex::new(made),
         }
     }
 
@@ -86,17 +108,21 @@ impl Things {
     /// The same for a model with something on, or with neighbours.
     pub fn dressed(&self, outfit: &Outfit, clip: &str, facing: Dir8) -> StripId {
         let base = &self.content.models[outfit.model];
-        if outfit.wears.is_empty() && !base.joins() {
+        if outfit.wears.is_empty() && outfit.signs.is_empty() && !base.joins() {
             return self.id(outfit.model, clip, facing);
         }
         let mut made = self.made.lock().unwrap_or_else(PoisonError::into_inner);
         let next = made.models.len() as u32;
         let i = made.names.get(outfit).copied().unwrap_or_else(|| {
-            let mut m = if base.joins() {
-                base.joined(&outfit.beside)
-            } else {
-                base.clone()
-            };
+            let all = self.content.signs.len() as u16;
+            let signs = outfit.signs.iter().filter(|_| all > 0);
+            let signs: Vec<_> = signs
+                .map(|s| &self.content.signs[Ref::new(u16::from(*s) % all)])
+                .collect();
+            let mut m = base.telling(&signs);
+            if m.joins() {
+                m = m.joined(&outfit.beside);
+            }
             for (bone, other) in &outfit.wears {
                 m = m.wearing(bone, &self.content.models[*other]);
             }
@@ -155,20 +181,64 @@ impl Things {
         })
     }
 
-    pub fn strip(&self, id: StripId) -> Fetch {
+    /// The model a picture is of, by the number in its name.
+    fn with<T>(&self, id: StripId, tell: impl FnOnce(&Model) -> T) -> Option<T> {
         let model = (id.0 / (CLIPS * VIEWS)) as usize;
         let first = self.content.models.len();
-        let made;
-        let model = if model < first {
-            &self.content.models[Ref::new(model as u16)]
-        } else {
+        if model < first {
+            return Some(tell(&self.content.models[Ref::new(model as u16)]));
+        }
+        let made = {
             let all = self.made.lock().unwrap_or_else(PoisonError::into_inner);
-            let Some(m) = all.models.get(model - first).cloned() else {
-                return Fetch::Never;
-            };
-            made = m;
-            &*made
+            all.models.get(model - first).cloned()?
         };
+        Some(tell(&made))
+    }
+
+    /// How whatever a picture is of gets into a state, is in it, and leaves it.
+    pub fn states(&self, id: StripId, state: &str) -> Option<Acts> {
+        self.with(id, |m| {
+            let s = m.states.get(state)?;
+            let name = |clip: &String| {
+                number(
+                    id.0 / (CLIPS * VIEWS),
+                    m,
+                    clip,
+                    Dir8::ALL[(id.0 % VIEWS) as usize],
+                )
+            };
+            let once = |clip: &Option<String>| {
+                let clip = clip.as_ref()?;
+                let c = m.clips.get(clip)?;
+                Some(Once {
+                    strip: name(clip),
+                    frames: c.frames,
+                    seconds: c.seconds,
+                })
+            };
+            Some(Acts {
+                enters: once(&s.enters),
+                stays: s.stays.as_ref().map(name),
+                leaves: once(&s.leaves),
+            })
+        })?
+    }
+
+    /// Light on a tile, from what a thing sends out.
+    pub fn beam(&self, thing: u16, ways: u8) -> Option<StripId> {
+        let model = self.known(thing)?.beam?;
+        let made = self.beams.get(&(model.index, ways))?;
+        let first = self.content.models.len() as u32;
+        self.with(StripId((first + made) * CLIPS * VIEWS), |m| {
+            number(first + made, m, "idle", Dir8::S)
+        })
+    }
+
+    pub fn strip(&self, id: StripId) -> Fetch {
+        self.with(id, |m| self.baked(m, id)).unwrap_or(Fetch::Never)
+    }
+
+    fn baked(&self, model: &Model, id: StripId) -> Fetch {
         let Some((name, clip)) = model.clips.iter().nth((id.0 / VIEWS % CLIPS) as usize) else {
             return Fetch::Never;
         };
@@ -182,7 +252,7 @@ impl Things {
 
     /// `beside` says on which sides another of its kind stands.
     pub fn body(&self, placed: &Placed, beside: &[Dir8]) -> Option<Body> {
-        self.body_in(placed, beside, Vec::new(), "idle")
+        self.body_in(placed, beside, Vec::new(), &[], "idle")
     }
 
     /// The same, wearing something.
@@ -191,6 +261,7 @@ impl Things {
         placed: &Placed,
         beside: &[Dir8],
         wears: Vec<(String, Ref<Model>)>,
+        signs: &[u8],
         clip: &str,
     ) -> Option<Body> {
         let thing = self.known(placed.thing)?;
@@ -209,6 +280,10 @@ impl Things {
             model,
             beside: beside.to_vec(),
             wears,
+            signs: match self.content.models[model].signs {
+                Some(_) => signs.to_vec(),
+                None => Vec::new(),
+            },
         };
         let joins = self.content.models[model].joins();
         // A model seen from straight above that one can walk over is part of the floor.

@@ -126,6 +126,8 @@ pub struct Renderer {
     device: wgpu::Device,
     queue: wgpu::Queue,
     atlas: Atlas,
+    /// Whether the card had no room for something in this frame, or, before one, in the last.
+    full: bool,
     chunks: BTreeMap<(u64, Point), Chunk>,
     bins: Bins,
     now: u64,
@@ -463,6 +465,7 @@ impl Renderer {
             list: data_texture(&device, "list", (LIST_WIDTH, 8), F::R32Uint),
             overlay: data_texture(&device, "overlay", (1, 1), F::Rgba8Unorm),
             atlas,
+            full: false,
             chunks: BTreeMap::new(),
             bins: Bins::default(),
             now: 0,
@@ -513,14 +516,22 @@ impl Renderer {
         if let Some(p) = self.atlas.find(key, self.now) {
             return Some(p);
         }
+        if self.full {
+            return None;
+        }
         if self.spend.is_some_and(|p| started.elapsed() > p) {
             *waiting += 1;
             return None;
         }
         match supply.strip(id) {
-            Fetch::Ready(strip) => self
-                .atlas
-                .add(&self.device, &self.queue, key, &strip, self.now),
+            Fetch::Ready(strip) => {
+                let place = self
+                    .atlas
+                    .add(&self.device, &self.queue, key, &strip, self.now);
+                // Asking for the rest too would only make pictures to throw away.
+                self.full = place.is_none() && !strip.frames.is_empty();
+                place
+            }
             Fetch::Later => {
                 *waiting += 1;
                 None
@@ -816,9 +827,13 @@ impl Renderer {
             if x < -page || y < -page || x > size.0 as i32 + page || y > size.1 as i32 + page {
                 continue;
             }
-            let Some(place) = self.get(frame.supply, s.strip, started, waiting) else {
-                continue;
-            };
+            let mut hold = s.hold;
+            let mut place = self.get(frame.supply, s.strip, started, waiting);
+            if let (None, Some(b)) = (place, s.before) {
+                hold = None;
+                place = self.get(frame.supply, b, started, waiting);
+            }
+            let Some(place) = place else { continue };
             let r = place.reach;
             if x + r[2] <= 0
                 || y + r[3] <= 0
@@ -836,7 +851,7 @@ impl Renderer {
                 slot: place.slot,
                 play: [
                     (s.ahead.max(0.0) * 64.0) as u32 as u16,
-                    s.hold.unwrap_or(u16::MAX),
+                    hold.unwrap_or(u16::MAX),
                 ],
                 misc: [0, 2 | stands, s.swap as u8, (s.swap >> 8) as u8],
             });
@@ -1099,8 +1114,17 @@ impl Renderer {
         self.overlay(frame.overlay);
         let mut waiting = 0;
         self.highest = i32::MIN;
+        // Should not everything find a place on the card, the ground may have holes, but nobody may be missing.
+        let things_first = std::mem::take(&mut self.full);
+        let mut sprites = 0;
+        if things_first {
+            sprites = self.sprites(frame, size, started, &mut waiting);
+        }
         let seen = self.ground(frame, size, started, &mut waiting);
-        let sprites = self.sprites(frame, size, started, &mut waiting);
+        if !things_first {
+            sprites = self.sprites(frame, size, started, &mut waiting);
+        }
+        self.full |= things_first && self.atlas.is_full();
         let lamps = self.lamps(frame, size);
         let dots = self.dots(frame.dots);
         self.uniforms(frame, size);

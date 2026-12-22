@@ -115,6 +115,8 @@ pub struct Sprite {
     pub hold: Option<u16>,
     /// Seconds it is ahead of the clock, so that a forest does not sway in step.
     pub ahead: f32,
+    /// Shown instead until its own picture is made.
+    pub before: Option<StripId>,
 }
 
 impl Sprite {
@@ -128,6 +130,7 @@ impl Sprite {
             swap: 0,
             hold: None,
             ahead: 0.0,
+            before: None,
         }
     }
 }

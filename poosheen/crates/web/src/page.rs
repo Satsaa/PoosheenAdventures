@@ -2,10 +2,11 @@
 
 use crate::wire::{self, Job, Made};
 use content::Content;
-use js_sys::Uint8Array;
+use js_sys::{Array, Uint8Array};
 use pa_view::app::{self, Host};
 use pa_view::{
-    Asked, Clip, Fetch, Maker, Oven, Settings, Strip, StripId, Switch, Took, Viewer, Worlds, ZOOMS,
+    Asked, Clip, Fetch, Found, Maker, Oven, Settings, Strip, StripId, Switch, Took, Viewer, Worlds,
+    ZOOMS,
 };
 use serde::Serialize;
 use std::cell::RefCell;
@@ -13,7 +14,7 @@ use std::collections::VecDeque;
 use std::rc::Rc;
 use std::sync::Arc;
 use wasm_bindgen::prelude::*;
-use web_sys::{HtmlCanvasElement, MessageEvent, Storage, Worker, WorkerOptions, WorkerType};
+use web_sys::{HtmlCanvasElement, MessageEvent, Storage, Worker};
 use web_time::Instant;
 use winit::platform::web::WindowAttributesExtWebSys as _;
 use winit::window::{Window, WindowAttributes};
@@ -33,9 +34,10 @@ fn content() -> Result<Arc<Content>, JsError> {
 
 /// What the worker says.
 enum Word {
-    Doing(String),
+    /// What it does, and how much of all is done.
+    Doing(String, f32),
     /// With the bytes it came in, for those who make its pictures.
-    Done(Option<(Box<core_::World>, Rc<Vec<u8>>)>),
+    Done(Option<(Box<Found>, Rc<Vec<u8>>)>),
 }
 
 #[derive(Default)]
@@ -65,6 +67,8 @@ struct State<'a> {
     seed: String,
     events: Vec<(&'a str, &'a str, bool)>,
     progress: Option<&'a str>,
+    /// Hundredths.
+    share: u8,
     following: bool,
     card: &'a str,
     /// Thousandths of a second this side of the card, smoothed.
@@ -87,32 +91,38 @@ struct Page {
     saved: Settings,
     /// Compiled, for workers.
     program: JsValue,
+    /// Begins a worker by the name of its file, where the page may have any.
+    hire: Option<js_sys::Function>,
+    /// A world the page has to make by itself, and after how many more frames, so that it can say so first.
+    alone: Option<(u64, u8)>,
     worker: Option<Busy>,
     words: Rc<RefCell<Vec<Word>>>,
     /// The world that is shown, as it came.
     world: Rc<Vec<u8>>,
     bakers: Bakers,
+    maker: Arc<dyn Maker>,
     cpu: f64,
 }
 
 impl Page {
     fn start(&mut self, seed: u64) {
-        let options = WorkerOptions::new();
-        options.set_type(WorkerType::Module);
-        let Ok(worker) = Worker::new_with_options("./worker.js", &options) else {
-            self.words.borrow_mut().push(Word::Done(None));
+        let Some(worker) = hire(self.hire.as_ref(), "worker.js") else {
+            self.alone = Some((seed, 3));
             return;
         };
         let words = self.words.clone();
         let heard = Closure::<dyn FnMut(MessageEvent)>::new(move |e: MessageEvent| {
             let data = e.data();
-            let word = data.as_string().map_or_else(
-                || {
-                    let bytes = Uint8Array::new(&data).to_vec();
-                    Word::Done(wire::read(&bytes).map(|w| (Box::new(w), Rc::new(bytes))))
-                },
-                Word::Doing,
-            );
+            let word = if let Some(said) = data.dyn_ref::<Array>() {
+                let share = said.get(1).as_f64().unwrap_or(0.0);
+                Word::Doing(said.get(0).as_string().unwrap_or_default(), share as f32)
+            } else if let Some(bytes) = data.dyn_ref::<Uint8Array>() {
+                let bytes = bytes.to_vec();
+                Word::Done(wire::read(&bytes).map(|w| (Box::new(w), Rc::new(bytes))))
+            } else {
+                // Only that it is there.
+                return;
+            };
             words.borrow_mut().push(word);
         });
         let words = self.words.clone();
@@ -128,11 +138,30 @@ impl Page {
         self.worker = Some((worker, heard, broke));
     }
 
+    /// Makes a world where no worker may, which stops the picture meanwhile.
+    fn alone(&mut self, v: &mut Viewer) {
+        let Some((seed, wait)) = self.alone else {
+            return;
+        };
+        if wait > 0 {
+            v.said("Making a world", 0.0);
+            self.alone = Some((seed, wait - 1));
+            return;
+        }
+        self.alone = None;
+        v.made(self.maker.make(seed, &|_, _| true));
+    }
+
     fn end(&mut self) {
         if let Some((worker, ..)) = self.worker.take() {
             worker.terminate();
         }
     }
+}
+
+fn hire(how: Option<&js_sys::Function>, file: &str) -> Option<Worker> {
+    let got = how?.call1(&JsValue::NULL, &file.into()).ok()?;
+    got.dyn_into().ok()
 }
 
 /// Who answered, and what. An answer without bytes is a worker that broke.
@@ -158,15 +187,13 @@ impl Bakers {
     /// Milliseconds of a frame that may go into unpacking.
     const PATIENCE: f64 = 3.0;
 
-    fn hire(program: &JsValue) -> Self {
+    fn hire(how: Option<&js_sys::Function>, program: &JsValue) -> Self {
         // One core draws and one is for the rest of the machine.
         let cores = web_sys::window().map_or(2.0, |w| w.navigator().hardware_concurrency());
         let heard: Answers = Rc::default();
         let (mut workers, mut ears) = (Vec::new(), Vec::new());
         for i in 0..(cores as usize).saturating_sub(2).clamp(1, 4) {
-            let options = WorkerOptions::new();
-            options.set_type(WorkerType::Module);
-            let Ok(worker) = Worker::new_with_options("./bake.js", &options) else {
+            let Some(worker) = hire(how, "bake.js") else {
                 break;
             };
             let to = heard.clone();
@@ -298,10 +325,11 @@ impl Baker {
     pub fn take(&mut self, job: &[u8]) -> Option<Vec<u8>> {
         match (Job::read(job)?, &self.oven) {
             (Job::World(name, px, bytes), _) => {
-                let world = Arc::new(wire::read(&bytes)?);
+                let Found { world, guide } = wire::read(&bytes)?;
+                let world = Arc::new(world);
                 let art = maker(self.content.clone()).art(&world, px);
                 self.world = name;
-                self.oven = Some(Oven::new(world, art));
+                self.oven = Some(Oven::new(world, Arc::new(guide), art));
             }
             (Job::Things(area), Some(o)) => o.hear(Asked::Things(area)),
             (Job::Ground(area, chunk), Some(o)) => o.hear(Asked::Ground(area, chunk)),
@@ -394,14 +422,14 @@ impl Host for Page {
             grant(v, &what, &value);
         }
         // A worker busy with a world hears nothing, so stopping ends it.
-        if v.stopping() && self.worker.is_some() {
+        if v.stopping() && (self.worker.is_some() || self.alone.take().is_some()) {
             self.end();
             v.made(None);
         }
         let words = std::mem::take(&mut *self.words.borrow_mut());
         for word in words {
             match word {
-                Word::Doing(w) => v.said(&w),
+                Word::Doing(w, share) => v.said(&w, share),
                 Word::Done(world) => {
                     self.end();
                     v.made(world.map(|(w, bytes)| {
@@ -412,7 +440,9 @@ impl Host for Page {
             }
         }
         self.bakers.turn(v, &self.world);
+        self.alone(v);
         if self.worker.is_none()
+            && self.alone.is_none()
             && let Some(seed) = v.wanted()
         {
             self.start(seed);
@@ -460,6 +490,7 @@ impl Host for Page {
             seed: s.seed.to_string(),
             events: v.events(),
             progress: v.progress(),
+            share: (v.share() * 100.0) as u8,
             following: v.following().is_some(),
             card,
             cpu: (self.cpu * 10.0).round() / 10.0,
@@ -477,12 +508,17 @@ impl Host for Page {
     }
 }
 
-/// Starts the viewer on a canvas.
+/// Starts the viewer on a canvas. `hire` begins a worker by the name of its file; without it the page does all by
+/// itself.
 ///
 /// # Errors
 /// When the content is broken or the page has no window.
 #[wasm_bindgen]
-pub fn start(canvas: HtmlCanvasElement, program: JsValue) -> Result<(), JsError> {
+pub fn start(
+    canvas: HtmlCanvasElement,
+    program: JsValue,
+    hire: Option<js_sys::Function>,
+) -> Result<(), JsError> {
     console_error_panic_hook::set_once();
     let content = content()?;
     let storage = web_sys::window().and_then(|w| w.local_storage().ok().flatten());
@@ -497,7 +533,10 @@ pub fn start(canvas: HtmlCanvasElement, program: JsValue) -> Result<(), JsError>
         worker: None,
         words: Rc::default(),
         world: Rc::default(),
-        bakers: Bakers::hire(&program),
+        bakers: Bakers::hire(hire.as_ref(), &program),
+        hire,
+        alone: None,
+        maker: maker(content.clone()),
         program,
         cpu: 0.0,
     };
@@ -525,8 +564,8 @@ pub fn state() -> String {
 #[wasm_bindgen]
 pub fn make(seed: &str, say: &js_sys::Function) -> Result<Vec<u8>, JsError> {
     console_error_panic_hook::set_once();
-    let tell = |w: &str| {
-        let _ = say.call1(&JsValue::NULL, &w.into());
+    let tell = |w: &str, share: f32| {
+        let _ = say.call2(&JsValue::NULL, &w.into(), &share.into());
         true
     };
     Ok(maker(content()?)
