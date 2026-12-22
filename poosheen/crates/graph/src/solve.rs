@@ -795,9 +795,7 @@ impl Solver {
             if self.problem.have.contains(&f) {
                 return None;
             }
-            let mut from = sources[f as usize]
-                .iter()
-                .filter_map(|p| have[*p as usize].as_ref());
+            let mut from = sources[f as usize].iter().filter_map(|p| have[*p as usize].as_ref());
             let mut all = from.next()?.clone();
             from.for_each(|b| all.keep(b));
             Some(all)

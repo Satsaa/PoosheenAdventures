@@ -14,11 +14,7 @@ pub fn reasons(w: &Work, n: NodeId) -> Vec<String> {
     let part = &w.cast.part[&n];
     let mut out = vec![w.content.rooms[c.purpose].about.clone()];
     let beats = w.idea.beats.iter();
-    out.extend(
-        beats
-            .filter(|b| part.words.contains(&b.word))
-            .map(|b| b.says.clone()),
-    );
+    out.extend(beats.filter(|b| part.words.contains(&b.word)).map(|b| b.says.clone()));
     for g in w.plan.get(n).iter().flat_map(|s| &s.gifts) {
         out.push(match g {
             Gift::Item(t) => format!("holds the {}", w.content.things[*t].name.to_lowercase()),
@@ -27,26 +23,15 @@ pub fn reasons(w: &Work, n: NodeId) -> Vec<String> {
     }
     if let Some(r) = w.riddles.iter().find(|r| r.node == n.0) {
         let p = &r.puzzle.proof;
-        out.push(format!(
-            "a puzzle of {} steps, {:.0}% luck",
-            p.steps,
-            p.luck * 100.0
-        ));
+        out.push(format!("a puzzle of {} steps, {:.0}% luck", p.steps, p.luck * 100.0));
     }
     let foes = w.foes.iter().filter(|f| f.node == n.0).count();
     if foes > 0 {
-        let what = if w.content.rooms[c.purpose].lord.is_some() {
-            "a lord"
-        } else {
-            "foes"
-        };
+        let what = if w.content.rooms[c.purpose].lord.is_some() { "a lord" } else { "foes" };
         out.push(format!("{what} to beat: {foes}"));
     }
     if let Some(rule) = plan::why(&w.plan, Item::Node(n)).last() {
-        out.push(format!(
-            "planned by \"{}\"",
-            rule.split(" at ").next().unwrap_or(rule)
-        ));
+        out.push(format!("planned by \"{}\"", rule.split(" at ").next().unwrap_or(rule)));
     }
     out
 }
@@ -68,11 +53,7 @@ pub fn finish(
     let dark: Vec<_> = w.rooms.values().filter(|c| c.dark).collect();
     for (k, p) in w.planes.into_iter().enumerate() {
         let mut a = p.area;
-        a.name = if many > 1 {
-            format!("{name}, floor {}", k + 1)
-        } else {
-            name.clone()
-        };
+        a.name = if many > 1 { format!("{name}, floor {}", k + 1) } else { name.clone() };
         a.dim = Some(dim);
         if dark.iter().any(|c| c.plane == k) {
             // Dark is only within, not on the walls of the rooms beside.
@@ -142,18 +123,10 @@ impl Inside {
                     "       -> {} {}{bar}{}{}{}{}\n",
                     w.to,
                     name(w.to),
-                    if w.one_way {
-                        ", opens from here only"
-                    } else {
-                        ""
-                    },
+                    if w.one_way { ", opens from here only" } else { "" },
                     if w.secret { ", hidden" } else { "" },
                     if w.sight { ", only seen" } else { "" },
-                    if w.tiles.is_empty() {
-                        ", by stairs"
-                    } else {
-                        ""
-                    }
+                    if w.tiles.is_empty() { ", by stairs" } else { "" }
                 );
             }
         }

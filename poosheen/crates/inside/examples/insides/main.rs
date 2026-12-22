@@ -20,10 +20,7 @@ fn main() {
             names = a.split(',').map(String::from).collect();
         }
     }
-    let out = std::env::args()
-        .skip_while(|a| a != "--out")
-        .nth(1)
-        .map_or(PathBuf::from("out/inside"), PathBuf::from);
+    let out = std::env::args().skip_while(|a| a != "--out").nth(1).map_or(PathBuf::from("out/inside"), PathBuf::from);
     let text = std::env::args().any(|a| a == "--text");
     let mut studio = draw::Studio::new(&content, 16);
     std::fs::create_dir_all(&out).expect("a folder for the pictures");
@@ -46,8 +43,7 @@ fn main() {
             } else {
                 if !text {
                     for k in 0..inside.areas.len() {
-                        let file =
-                            |what: &str| out.join(format!("{name}-{seed}-{}{what}.png", k + 1));
+                        let file = |what: &str| out.join(format!("{name}-{seed}-{}{what}.png", k + 1));
                         studio.draw(&inside, k).save(&file(""));
                         draw::plan(&content, &brief, &inside, k).save(&file("-plan"));
                     }

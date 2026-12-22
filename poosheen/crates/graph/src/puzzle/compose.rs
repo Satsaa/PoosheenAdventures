@@ -639,10 +639,7 @@ impl<'c> Kit<'c> {
         let mut pool: Vec<Grown> = Vec::new();
         let full = f64::from(2.0 * wanted(ask.difficulty));
         let effort = ask.effort.unwrap_or(1.0);
-        let (looks, most) = (
-            (LOOKS as f32 * effort) as usize,
-            (MOST as f32 * effort) as usize,
-        );
+        let (looks, most) = ((LOOKS as f32 * effort) as usize, (MOST as f32 * effort) as usize);
         for i in 0..most {
             let top = pool.iter().map(|g| g.worth).fold(f64::MIN, f64::max);
             // As good as it gets, or good enough for the time it took.

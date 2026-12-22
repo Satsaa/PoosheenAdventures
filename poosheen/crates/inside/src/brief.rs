@@ -106,8 +106,7 @@ pub fn plot_of(building: &Building, grow: i32) -> Vec<(i32, i32, i32, i32)> {
             x += 1;
         }
         // A run like the one above it makes that rectangle longer.
-        let (on, off): (Vec<_>, Vec<_>) =
-            open.into_iter().partition(|r| runs.contains(&(r.0, r.2)));
+        let (on, off): (Vec<_>, Vec<_>) = open.into_iter().partition(|r| runs.contains(&(r.0, r.2)));
         done.extend(off);
         open = on.iter().map(|r| (r.0, r.1, r.2, r.3 + 1)).collect();
         for (x, wide) in runs {
@@ -117,7 +116,5 @@ pub fn plot_of(building: &Building, grow: i32) -> Vec<(i32, i32, i32, i32)> {
         }
     }
     done.extend(open);
-    done.iter()
-        .map(|r| (r.0 * grow, r.1 * grow, r.2 * grow, r.3 * grow))
-        .collect()
+    done.iter().map(|r| (r.0 * grow, r.1 * grow, r.2 * grow, r.3 * grow)).collect()
 }

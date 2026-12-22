@@ -7,12 +7,10 @@ use crate::scheme::{self, Scheme, lives, stoppers};
 use crate::walls::{Shape, enclose, octagon};
 use crate::{Inside, Riddle, Room, Signal, Slot, Threshold, Treasure, Way};
 use crate::{cave, check, furnish, gates, tell, trials};
-use content::{
-    Built, Content, Hinge, Idea, Need, Outline, Place, Purpose, Ref, Stands, Theme, Thing,
-};
+use content::{Built, Content, Hinge, Idea, Need, Outline, Place, Purpose, Ref, Stands, Theme, Thing};
 use core_::{Area, AreaKind, Cell, Dir8, Form, Link, Placed, Point, Rng, Tile, Tri};
 use graph::grammar::{EdgeId, NodeId};
-use graph::plan::{Bar, Path, Plan, Story, Worked, flaws};
+use graph::plan::{flaws, Bar, Path, Plan, Story, Worked};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub const NOBODY: u32 = u32::MAX;
@@ -130,15 +128,7 @@ impl Plane {
         }
     }
 
-    pub fn put(
-        &mut self,
-        content: &Content,
-        thing: Ref<Thing>,
-        at: Point,
-        facing: Dir8,
-        seed: u64,
-        role: Option<u32>,
-    ) -> u32 {
+    pub fn put(&mut self, content: &Content, thing: Ref<Thing>, at: Point, facing: Dir8, seed: u64, role: Option<u32>) -> u32 {
         let size = content.things[thing].size;
         let span = (u16::from(size.0), u16::from(size.1));
         self.span(content, thing, at, facing, span, seed, role)
@@ -338,13 +328,7 @@ impl<'c> Work<'c> {
 
     /// Everything the player may be able to do by the time they have been everywhere.
     pub fn abilities(&self) -> Vec<Ref<content::Ability>> {
-        let mut all: Vec<_> = self
-            .brief
-            .have
-            .iter()
-            .chain(&self.brief.maybe)
-            .copied()
-            .collect();
+        let mut all: Vec<_> = self.brief.have.iter().chain(&self.brief.maybe).copied().collect();
         for (_, s) in self.plan.nodes() {
             for g in &s.gifts {
                 if let graph::plan::Gift::Item(t) = g
@@ -400,9 +384,7 @@ pub fn build(brief: &Brief, content: &Content, seed: u64) -> (Inside, Plan) {
     );
     let mut pick = rng.fork("materials");
     let mut material = |of: &[(Ref<content::Material>, f32)]| {
-        let i = pick
-            .weighted(of.iter().map(|x| f64::from(x.1)))
-            .unwrap_or(0);
+        let i = pick.weighted(of.iter().map(|x| f64::from(x.1))).unwrap_or(0);
         of[i].0.index
     };
     let (floor, wall, accent, liquid) = (
@@ -416,16 +398,9 @@ pub fn build(brief: &Brief, content: &Content, seed: u64) -> (Inside, Plan) {
         liquid
     } else {
         let mut all = content.materials.iter();
-        all.find(|(_, _, m)| swims(m))
-            .map_or(liquid, |(r, _, _)| r.index)
+        all.find(|(_, _, m)| swims(m)).map_or(liquid, |(r, _, _)| r.index)
     };
-    let Scheme {
-        plan,
-        idea,
-        theme: theme_ref,
-        mouths,
-        states,
-    } = scheme;
+    let Scheme { plan, idea, theme: theme_ref, mouths, states } = scheme;
     let mut w = Work {
         content,
         brief,
@@ -492,8 +467,7 @@ pub fn build(brief: &Brief, content: &Content, seed: u64) -> (Inside, Plan) {
                 .collect();
             simpler |= !shut.is_empty();
             for e in shut {
-                w.plan
-                    .change_edge(e, |p| (p.bar, p.drop) = (Bar::Open, false));
+                w.plan.change_edge(e, |p| (p.bar, p.drop) = (Bar::Open, false));
             }
         }
         if !simpler {
@@ -507,9 +481,7 @@ pub fn build(brief: &Brief, content: &Content, seed: u64) -> (Inside, Plan) {
 
 /// What bars each way.
 fn bars(plan: &Plan) -> Vec<(EdgeId, Bar, bool)> {
-    plan.edges()
-        .map(|(e, x)| (e, x.data.bar.clone(), x.data.drop))
-        .collect()
+    plan.edges().map(|(e, x)| (e, x.data.bar.clone(), x.data.drop)).collect()
 }
 
 /// Column and row positions of a floor.
@@ -521,12 +493,7 @@ struct Sheet {
 }
 
 fn sheet(f: &lattice::Floor, gap: i32) -> Sheet {
-    let span = |v: Vec<i32>| {
-        (
-            v.iter().min().copied().unwrap_or(0),
-            v.iter().max().copied().unwrap_or(0),
-        )
-    };
+    let span = |v: Vec<i32>| (v.iter().min().copied().unwrap_or(0), v.iter().max().copied().unwrap_or(0));
     let rooms = f.taken.iter().filter(|(_, t)| matches!(t, Taken::Room(_)));
     let cells: Vec<_> = rooms.map(|(c, _)| *c).collect();
     let ((i0, i1), (j0, j1)) = (
@@ -545,23 +512,14 @@ fn sheet(f: &lattice::Floor, gap: i32) -> Sheet {
         y.insert(j, at);
         at += f.row(j) + gap;
     }
-    Sheet {
-        x,
-        y,
-        w,
-        h: at - gap + MARGIN,
-    }
+    Sheet { x, y, w, h: at - gap + MARGIN }
 }
 
 /// Cuts rooms and ways out of the dark and walls them in. Gives where each entrance comes out.
 fn carve(w: &mut Work, l: &Lattice, mouths: &[NodeId]) -> Vec<Threshold> {
     let grown = w.place.build == Built::Cavern;
     let gap = if grown { 5 } else { 2 };
-    let kind = if grown {
-        AreaKind::Cave
-    } else {
-        AreaKind::Built
-    };
+    let kind = if grown { AreaKind::Cave } else { AreaKind::Built };
     for (k, f) in l.floors.iter().enumerate() {
         let s = sheet(f, gap);
         let mut shape = Shape::new(s.w, s.h);
@@ -575,10 +533,7 @@ fn carve(w: &mut Work, l: &Lattice, mouths: &[NodeId]) -> Vec<Threshold> {
                 own.fill(r.0, r.1, r.2, r.3);
             }
             if lot.outline == Outline::Octagon && !grown {
-                let (x, y) = (
-                    rects.iter().map(|r| r.0).min(),
-                    rects.iter().map(|r| r.1).min(),
-                );
+                let (x, y) = (rects.iter().map(|r| r.0).min(), rects.iter().map(|r| r.1).min());
                 let (x, y) = (x.unwrap_or(0), y.unwrap_or(0));
                 let (x1, y1) = (
                     rects.iter().map(|r| r.0 + r.2).max().unwrap_or(0),
@@ -613,17 +568,7 @@ fn carve(w: &mut Work, l: &Lattice, mouths: &[NodeId]) -> Vec<Threshold> {
             }
             let wide = wideness(w, &x.data, x.from, x.to);
             let mut r = w.rng.fork("hole").nth(u64::from(e.0));
-            if let Some((dir, rows)) = pierce(
-                &boxes,
-                s.w,
-                s.h,
-                (x.from.0, x.to.0),
-                gap,
-                wide,
-                grown,
-                &holes,
-                &mut r,
-            ) {
+            if let Some((dir, rows)) = pierce(&boxes, s.w, s.h, (x.from.0, x.to.0), gap, wide, grown, &holes, &mut r) {
                 holes.push(hole(e, k, x.from, x.to, dir, rows));
             }
         }
@@ -639,11 +584,7 @@ fn carve(w: &mut Work, l: &Lattice, mouths: &[NodeId]) -> Vec<Threshold> {
         for h in &holes {
             for p in h.rows.iter().flatten() {
                 if let Some(t) = plane.area.tile_mut(*p) {
-                    *t = Tile::all(Cell {
-                        form: Form::Floor,
-                        level: 0,
-                        material: floor,
-                    });
+                    *t = Tile::all(Cell { form: Form::Floor, level: 0, material: floor });
                 }
                 let i = plane.area.index(*p);
                 plane.owner[i] = NOBODY;
@@ -692,9 +633,7 @@ fn carve(w: &mut Work, l: &Lattice, mouths: &[NodeId]) -> Vec<Threshold> {
         .map(|(e, _)| e)
         .collect();
     gone.into_iter().for_each(|e| w.plan.cut(e));
-    let doors = (0..mouths.len())
-        .map(|i| threshold(w, mouths[i], i))
-        .collect();
+    let doors = (0..mouths.len()).map(|i| threshold(w, mouths[i], i)).collect();
     for c in w.rooms.values_mut() {
         if let Some((p, _)) = c.fronts.first() {
             c.entry = *p;
@@ -707,31 +646,11 @@ fn carve(w: &mut Work, l: &Lattice, mouths: &[NodeId]) -> Vec<Threshold> {
     doors
 }
 
-fn hole(
-    edge: EdgeId,
-    plane: usize,
-    a: NodeId,
-    b: NodeId,
-    dir: Dir8,
-    rows: Vec<Vec<Point>>,
-) -> Hole {
+fn hole(edge: EdgeId, plane: usize, a: NodeId, b: NodeId, dir: Dir8, rows: Vec<Vec<Point>>) -> Hole {
     let middle = |r: &Vec<Point>| r[(r.len() - 1) / 2];
-    let front_a = rows
-        .first()
-        .map(middle)
-        .unwrap_or_default()
-        .step(dir.opposite());
+    let front_a = rows.first().map(middle).unwrap_or_default().step(dir.opposite());
     let front_b = rows.last().map(middle).unwrap_or_default().step(dir);
-    Hole {
-        edge,
-        plane,
-        a,
-        b,
-        dir,
-        rows,
-        front_a,
-        front_b,
-    }
+    Hole { edge, plane, a, b, dir, rows, front_a, front_b }
 }
 
 /// Breaks through between two finished rooms that lie side by side.
@@ -739,17 +658,7 @@ pub fn open_way(w: &mut Work, e: EdgeId, a: NodeId, b: NodeId) -> bool {
     let k = w.rooms[&a].plane;
     let mut rng = w.rng.fork("break").nth(u64::from(e.0));
     let (area, own) = (&w.planes[k].area, &w.planes[k].owner);
-    let Some((dir, rows)) = pierce(
-        own,
-        area.w,
-        area.h,
-        (a.0, b.0),
-        2,
-        1,
-        false,
-        &w.holes,
-        &mut rng,
-    ) else {
+    let Some((dir, rows)) = pierce(own, area.w, area.h, (a.0, b.0), 2, 1, false, &w.holes, &mut rng) else {
         return false;
     };
     let h = hole(e, k, a, b, dir, rows);
@@ -779,12 +688,7 @@ pub fn open_way(w: &mut Work, e: EdgeId, a: NodeId, b: NodeId) -> bool {
 
 /// Tiles a way is across: two for great doors and between great rooms.
 fn wideness(w: &Work, path: &Path, a: NodeId, b: NodeId) -> i32 {
-    let hub = |n: NodeId| {
-        w.cast.part[&n]
-            .words
-            .iter()
-            .any(|x| x == "hub" || x == "start")
-    };
+    let hub = |n: NodeId| w.cast.part[&n].words.iter().any(|x| x == "hub" || x == "start");
     match &path.bar {
         Bar::Spend(_) => stoppers(w.content, |n| matches!(n, Need::Spend(_)))
             .filter(|(_, t)| asks(t.gate.as_ref(), &path.bar))
@@ -796,12 +700,7 @@ fn wideness(w: &Work, path: &Path, a: NodeId, b: NodeId) -> i32 {
     }
 }
 
-fn rects(
-    f: &lattice::Floor,
-    s: &Sheet,
-    cells: &[(i32, i32)],
-    gap: i32,
-) -> Vec<(i32, i32, i32, i32)> {
+fn rects(f: &lattice::Floor, s: &Sheet, cells: &[(i32, i32)], gap: i32) -> Vec<(i32, i32, i32, i32)> {
     let has = |i, j| cells.contains(&(i, j));
     let mut out = Vec::new();
     for (i, j) in cells.iter().copied() {
@@ -844,11 +743,7 @@ fn pierce(
     let mut best: Vec<(f64, Dir8, Vec<Vec<Point>>)> = Vec::new();
     for dir in Dir8::CARDINAL {
         let along = dir.turn(2);
-        let along = if matches!(along, Dir8::S | Dir8::E) {
-            along
-        } else {
-            along.opposite()
-        };
+        let along = if matches!(along, Dir8::S | Dir8::E) { along } else { along.opposite() };
         let beyond = |p: Point| {
             let (dx, dy) = dir.delta();
             Point::new(p.x + dx * (gap + 1), p.y + dy * (gap + 1))
@@ -865,10 +760,7 @@ fn pierce(
                     continue;
                 }
                 let near = holes.iter().any(|o| {
-                    o.rows
-                        .iter()
-                        .flatten()
-                        .any(|q| (q.x - p.x).abs() + (q.y - p.y).abs() < 3)
+                    o.rows.iter().flatten().any(|q| (q.x - p.x).abs() + (q.y - p.y).abs() < 3)
                 });
                 if near {
                     continue;
@@ -884,16 +776,7 @@ fn pierce(
                 let (l, r) = (run(-1, -1), run(wide, 1));
                 let off = f64::from((l - r).abs()) / 2.0;
                 // Caves have no eye for the middle.
-                let score = if grown {
-                    rng.unit() * 3.0
-                } else {
-                    -off + 0.01 * rng.unit()
-                        + if wide > 1 && matches!(dir, Dir8::N | Dir8::S) {
-                            3.0
-                        } else {
-                            0.0
-                        }
-                };
+                let score = if grown { rng.unit() * 3.0 } else { -off + 0.01 * rng.unit() + if wide > 1 && matches!(dir, Dir8::N | Dir8::S) { 3.0 } else { 0.0 } };
                 let rows = (1..=gap)
                     .map(|d| {
                         let (dx, dy) = dir.delta();
@@ -916,16 +799,7 @@ fn pierce(
 }
 
 /// The hollows of a cave, joined through their walls.
-fn grow(
-    w: &Work,
-    l: &Lattice,
-    f: &lattice::Floor,
-    s: &Sheet,
-    k: usize,
-    gap: i32,
-    holes: &[Hole],
-    shape: &mut Shape,
-) {
+fn grow(w: &Work, l: &Lattice, f: &lattice::Floor, s: &Sheet, k: usize, gap: i32, holes: &[Hole], shape: &mut Shape) {
     for (n, lot) in l.lots.iter().filter(|(_, x)| x.floor == k) {
         let mut rng = w.rng.fork("hollow").nth(u64::from(n.0));
         let mut anchors: Vec<Point> = Vec::new();
@@ -990,11 +864,7 @@ fn grow(
 
 fn claim(plane: &mut Plane, shape: &Shape, boxes: &[u32], holes: &[Hole]) {
     let mut open: Vec<Point> = Vec::new();
-    let passage = |p: Point| {
-        holes
-            .iter()
-            .any(|h| h.rows.iter().flatten().any(|q| *q == p))
-    };
+    let passage = |p: Point| holes.iter().any(|h| h.rows.iter().flatten().any(|q| *q == p));
     for (p, b) in shape.tiles() {
         let i = plane.area.index(p);
         if b == crate::walls::WHOLE && boxes[i] != NOBODY && !passage(p) {
@@ -1070,33 +940,19 @@ fn south_wall(w: &Work, n: NodeId) -> Option<Point> {
     let c = &w.rooms[&n];
     let plane = &w.planes[c.plane];
     let deep = i32::from(plane.area.wall_depth(Dir8::N));
-    let level = |p: Point| {
-        c.has(p)
-            && (1..=deep + 1).all(|d| {
-                let q = Point::new(p.x, p.y + d);
-                plane.owner(q) == NOBODY && !plane.is_kept(q)
-            })
-            && (1..=deep).all(|d| {
-                let q = Point::new(p.x, p.y + d);
-                let wall = plane.area.tile(q).and_then(Tile::whole);
-                matches!(
-                    wall,
-                    Some(Cell {
-                        form: Form::Wall { face: Dir8::N, .. },
-                        ..
-                    })
-                )
-            })
-    };
+    let level = |p: Point| c.has(p) && (1..=deep + 1).all(|d| {
+        let q = Point::new(p.x, p.y + d);
+        plane.owner(q) == NOBODY && !plane.is_kept(q)
+    }) && (1..=deep).all(|d| {
+        let q = Point::new(p.x, p.y + d);
+        let wall = plane.area.tile(q).and_then(Tile::whole);
+        matches!(wall, Some(Cell { form: Form::Wall { face: Dir8::N, .. }, .. }))
+    });
     c.tiles
         .iter()
         .copied()
         .filter(|p| (-1..=1).all(|k| level(Point::new(p.x + k, p.y))))
-        .filter(|p| {
-            c.fronts
-                .iter()
-                .all(|f| (f.0.x - p.x).abs() + (f.0.y - p.y).abs() > 2)
-        })
+        .filter(|p| c.fronts.iter().all(|f| (f.0.x - p.x).abs() + (f.0.y - p.y).abs() > 2))
         .min_by_key(|p| ((2 * p.x - c.axis()).abs(), -p.y))
 }
 
@@ -1108,23 +964,13 @@ fn north_wall(w: &Work, n: NodeId) -> Option<Point> {
         let wall = plane.area.tile(p.step(Dir8::N)).and_then(Tile::whole);
         c.has(p)
             && c.has(p.step(Dir8::S))
-            && matches!(
-                wall,
-                Some(Cell {
-                    form: Form::Wall { face: Dir8::S, .. },
-                    ..
-                })
-            )
+            && matches!(wall, Some(Cell { form: Form::Wall { face: Dir8::S, .. }, .. }))
     };
     c.tiles
         .iter()
         .copied()
         .filter(|p| (-1..=1).all(|k| level(Point::new(p.x + k, p.y))))
-        .filter(|p| {
-            c.fronts
-                .iter()
-                .all(|f| (f.0.x - p.x).abs() + (f.0.y - p.y).abs() > 2)
-        })
+        .filter(|p| c.fronts.iter().all(|f| (f.0.x - p.x).abs() + (f.0.y - p.y).abs() > 2))
         .min_by_key(|p| {
             let side = (2 * p.x - c.axis()).abs();
             // To the side, where stairs do not take the head of the room.
@@ -1197,28 +1043,21 @@ fn stairs(w: &mut Work, l: &Lattice, lost: &[EdgeId]) {
     let edges: Vec<(EdgeId, NodeId, NodeId)> = w
         .plan
         .edges()
-        .filter(|(e, x)| {
-            (l.joins.get(e) == Some(&Join::Stairs) || lost.contains(e)) && !x.data.sight
-        })
+        .filter(|(e, x)| (l.joins.get(e) == Some(&Join::Stairs) || lost.contains(e)) && !x.data.sight)
         .map(|(e, x)| (e, x.from, x.to))
         .collect();
     for (e, a, b) in edges {
         // From the room laid first.
         let first = |n: NodeId| w.cast.order.iter().position(|o| o.0 == n);
         let down = w.plan.edge(e).is_some_and(|x| x.data.drop);
-        let (a, b) = if down || first(a) <= first(b) {
-            (a, b)
-        } else {
-            (b, a)
-        };
+        let (a, b) = if down || first(a) <= first(b) { (a, b) } else { (b, a) };
         let mut rng = w.rng.fork("stairs").nth(u64::from(e.0));
         let seed = rng.next_u64();
         // On one floor it is a tunnel under what lies between: down at both ends.
         let tunnel = w.rooms[&a].plane == w.rooms[&b].plane;
         let lower = tunnel || {
             let words = |n: NodeId| w.plan.get(n).map(|s| s.words.clone()).unwrap_or_default();
-            words(b).iter().any(|x| x == "below")
-                || !words(b).iter().any(|x| x == "above") && rng.chance(0.5)
+            words(b).iter().any(|x| x == "below") || !words(b).iter().any(|x| x == "above") && rng.chance(0.5)
         };
         let here = w.rooms[&a].plane;
         let there = w.rooms[&b].plane;
@@ -1257,11 +1096,7 @@ fn stairs(w: &mut Work, l: &Lattice, lost: &[EdgeId]) {
 fn climb(w: &mut Work, n: NodeId, lower: bool, seed: u64, rng: &mut Rng) -> (Point, (Point, Dir8)) {
     let k = w.rooms[&n].plane;
     let (at, before, tag) = match north_wall(w, n) {
-        Some(p) => (
-            p.step(Dir8::N),
-            p,
-            if lower { "stairs-down" } else { "stairs-up" },
-        ),
+        Some(p) => (p.step(Dir8::N), p, if lower { "stairs-down" } else { "stairs-up" }),
         None => {
             let p = nook(w, n);
             (p, p, "hatch")
@@ -1291,20 +1126,13 @@ fn threshold(w: &mut Work, n: NodeId, i: usize) -> Threshold {
         if let Some(t) = w.tagged("way-out", &mut rng) {
             w.planes[k].put(w.content, t, out, Dir8::S, seed, None);
         }
-        return Threshold {
-            area: k as u32,
-            at: p,
-            out: Some(out),
-        };
+        return Threshold { area: k as u32, at: p, out: Some(out) };
     }
     // Dropped, or up through water, or a hatch where no wall would do.
     let c = &w.rooms[&n];
     let middle = Point::new(c.at.x + c.size.0 / 2, c.at.y + c.size.1 / 2);
     let near = |p: &&Point| {
-        let door = c
-            .fronts
-            .iter()
-            .any(|f| (f.0.x - p.x).abs() + (f.0.y - p.y).abs() < 2);
+        let door = c.fronts.iter().any(|f| (f.0.x - p.x).abs() + (f.0.y - p.y).abs() < 2);
         i32::from(door) * 50 + (p.x - middle.x).abs() + (p.y - middle.y).abs()
     };
     let p = c.tiles.iter().min_by_key(near).copied().unwrap_or(middle);
@@ -1318,10 +1146,7 @@ fn threshold(w: &mut Work, n: NodeId, i: usize) -> Threshold {
         w.planes[k].put(w.content, t, p, Dir8::S, seed, None);
     }
     if mouth == Mouth::Dive {
-        let cell = Cell {
-            material: w.water,
-            ..w.pool()
-        };
+        let cell = Cell { material: w.water, ..w.pool() };
         w.planes[k].pour(p, 15, cell);
         w.planes[k].block(p);
         // One climbs out beside it.
@@ -1333,21 +1158,13 @@ fn threshold(w: &mut Work, n: NodeId, i: usize) -> Threshold {
         if let Some(c) = w.rooms.get_mut(&n) {
             c.fronts.insert(0, (step, Dir8::S));
         }
-        return Threshold {
-            area: k as u32,
-            at: step,
-            out: Some(p),
-        };
+        return Threshold { area: k as u32, at: step, out: Some(p) };
     }
     w.planes[k].keep(p);
     if let Some(c) = w.rooms.get_mut(&n) {
         c.fronts.insert(0, (p, Dir8::S));
     }
-    Threshold {
-        area: k as u32,
-        at: p,
-        out: back.then_some(p),
-    }
+    Threshold { area: k as u32, at: p, out: back.then_some(p) }
 }
 
 /// Settles where what matters in a room goes: far from the way in, on the middle line if it can be.
@@ -1435,10 +1252,7 @@ pub fn finished_ways(w: &Work) -> Vec<Way> {
                 from: x.from.0,
                 to: x.to.0,
                 area: w.rooms[&x.from].plane as u32,
-                tiles: hole
-                    .iter()
-                    .flat_map(|h| h.rows.iter().flatten().copied())
-                    .collect(),
+                tiles: hole.iter().flat_map(|h| h.rows.iter().flatten().copied()).collect(),
                 bar: x.data.bar.clone(),
                 one_way: x.data.drop,
                 secret: x.data.secret,

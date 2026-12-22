@@ -404,9 +404,7 @@ fn works(m: &Machine, plan: &[Act]) -> bool {
 
 /// Whether the goal can be reached without acts of these groups. `None` when that was too much to find out.
 pub fn without(m: &Machine, limit: usize, banned: u64) -> Option<bool> {
-    explore(m, limit, false)
-        .ok()
-        .map(|s| s.solve(banned).is_some())
+    explore(m, limit, false).ok().map(|s| s.solve(banned).is_some())
 }
 
 /// Whether everybody who reaches the goal can also get back to the entrance, with the room as they left it:

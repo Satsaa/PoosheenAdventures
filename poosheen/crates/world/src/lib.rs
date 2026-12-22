@@ -78,17 +78,12 @@ pub fn make<'c>(
     progress: Progress,
 ) -> Option<Made<'c>> {
     let rng = Rng::new(seed).fork("world");
-    let mut ground = land::make(seed, settings.land, content, &mut |w, t| {
-        progress(w, t * 0.2)
-    })?;
+    let mut ground = land::make(seed, settings.land, content, &mut |w, t| progress(w, t * 0.2))?;
     if !progress("Hanging islands in the sky", 0.2) {
         return None;
     }
     let nothing = Area::new("", ground.area.kind, 0, 0);
-    let mut fields = vec![Field::new(
-        calm(std::mem::replace(&mut ground.area, nothing), content),
-        false,
-    )];
+    let mut fields = vec![Field::new(calm(std::mem::replace(&mut ground.area, nothing), content), false)];
     fields.extend(sky(&rng, &settings, content));
     if !progress("Looking for ways", 0.24) {
         return None;
@@ -151,9 +146,7 @@ pub fn make<'c>(
         if filled.is_empty() {
             break;
         }
-        filled
-            .iter()
-            .for_each(|(k, p)| plan.fields[*k].set(*p, Use::Taken));
+        filled.iter().for_each(|(k, p)| plan.fields[*k].set(*p, Use::Taken));
         proof = walk(&world);
     }
     if !progress("Waking creatures", 0.84) {
@@ -184,35 +177,18 @@ fn rough(content: &Content) -> Vec<Ref<Thing>> {
 }
 
 /// Fills hollows with rocks that one could only glide or leap into and never leave. Gives the tiles.
-fn fill(
-    world: &mut World,
-    proof: &Proof,
-    deep: &Deep,
-    content: &Content,
-    seed: u64,
-) -> Vec<(usize, Point)> {
+fn fill(world: &mut World, proof: &Proof, deep: &Deep, content: &Content, seed: u64) -> Vec<(usize, Point)> {
     let rough = rough(content);
     let rng = Rng::new(seed).fork("fill");
     let mut out = Vec::new();
     for (k, tiles) in proof.pits(world, plan::LEDGE * 2) {
         let holds = deep.treasures.iter().filter(|t| t.area as usize == k);
-        if holds
-            .map(|t| world.areas[k].things[t.inside as usize].at)
-            .any(|p| tiles.contains(&p))
-        {
+        if holds.map(|t| world.areas[k].things[t.inside as usize].at).any(|p| tiles.contains(&p)) {
             continue;
         }
         for p in tiles {
-            let level = |t: &Tile| {
-                t.cells
-                    .iter()
-                    .filter(|c| c.form == Form::Floor)
-                    .map(|c| c.level)
-                    .max()
-            };
-            let Some(level) = world.areas[k].tile(p).and_then(level) else {
-                continue;
-            };
+            let level = |t: &Tile| t.cells.iter().filter(|c| c.form == Form::Floor).map(|c| c.level).max();
+            let Some(level) = world.areas[k].tile(p).and_then(level) else { continue };
             let mut r = rng.nth(k as u64).at(p.x, p.y);
             if let Some(t) = r.pick(&rough) {
                 out.push((k, p));
@@ -285,10 +261,7 @@ fn sky(rng: &Rng, settings: &Settings, content: &Content) -> Option<Field> {
     }
     area.flow.clear();
     let ground = |t: &Tile| crate::field::whole(t).is_some_and(|c| c.form == Form::Floor);
-    area.tiles
-        .iter()
-        .any(ground)
-        .then(|| Field::new(area, true))
+    area.tiles.iter().any(ground).then(|| Field::new(area, true))
 }
 
 /// Everything the plan starts from.
@@ -402,14 +375,7 @@ fn begin(plan: &mut Plan) {
                 return 0.001;
             }
             let has = |w: &str| plan.said[i].iter().any(|x| x == w);
-            let kind = [
-                ("settled", 4.0),
-                ("open", 2.0),
-                ("cold", 0.3),
-                ("dry", 0.4),
-                ("bog", 0.3),
-                ("high", 0.2),
-            ];
+            let kind = [("settled", 4.0), ("open", 2.0), ("cold", 0.3), ("dry", 0.4), ("bog", 0.3), ("high", 0.2)];
             let kind: f64 = kind.iter().filter(|(w, _)| has(w)).map(|k| k.1).product();
             let n = z.tiles.len() as f64 / 1500.0;
             let low = libm::exp(-0.7 * f64::from(z.level.max(0)));
@@ -417,17 +383,10 @@ fn begin(plan: &mut Plan) {
             kind * low * n * n / (1.0 + n * n * n * 0.4)
         })
         .collect();
-    let Some(z) = rng.weighted(weights) else {
-        return;
-    };
+    let Some(z) = rng.weighted(weights) else { return };
     let zone = &plan.zones[z];
     let f = &plan.fields[zone.field];
-    let roomy: Vec<_> = zone
-        .tiles
-        .iter()
-        .filter(|p| f.room_at(**p) >= 4)
-        .copied()
-        .collect();
+    let roomy: Vec<_> = zone.tiles.iter().filter(|p| f.room_at(**p) >= 4).copied().collect();
     let start = rng.pick(&roomy).copied().unwrap_or(zone.heart);
     (plan.home, plan.start) = (z as u32, start);
     for y in -2..=2 {
@@ -445,22 +404,12 @@ fn begin(plan: &mut Plan) {
 /// Things found for their own sake.
 fn treats(content: &Content) -> Vec<(Ref<Thing>, f64)> {
     let treat = |t: &Thing| {
-        t.tags.iter().any(|t| t.0 == "treasure")
-            && t.item.as_ref().is_some_and(|i| i.grants.is_empty())
+        t.tags.iter().any(|t| t.0 == "treasure") && t.item.as_ref().is_some_and(|i| i.grants.is_empty())
     };
     let all = content.things.iter().filter(|(_, _, t)| treat(t));
     // What is found again and again is worth less.
-    all.map(|(r, _, t)| {
-        (
-            r,
-            if t.item.as_ref().is_some_and(|i| i.uses == Uses::Refills) {
-                0.5
-            } else {
-                1.0
-            },
-        )
-    })
-    .collect()
+    all.map(|(r, _, t)| (r, if t.item.as_ref().is_some_and(|i| i.uses == Uses::Refills) { 0.5 } else { 1.0 }))
+        .collect()
 }
 
 /// Small places off the way: some easily missed, some in plain sight behind what only later finds open.
@@ -476,28 +425,18 @@ fn secrets(plan: &mut Plan) {
             let secret = rng.chance(0.6);
             let words = plan.words(z);
             let role = if secret { "secret" } else { "reward" };
-            let Some(place) = plan.place_for(role, &words, &mut rng) else {
-                continue;
-            };
-            let Some(mut s) = plan.site(z, place, secret, &mut rng) else {
-                continue;
-            };
+            let Some(place) = plan.place_for(role, &words, &mut rng) else { continue };
+            let Some(mut s) = plan.site(z, place, secret, &mut rng) else { continue };
             let keys: Vec<_> = plan.keys.iter().map(|k| k.0).collect();
             if rng.chance(0.75)
                 && let Some(a) = rng.pick(&keys)
             {
                 plan.bar_door(&mut s, *a, &mut rng);
             }
-            let holds = rng
-                .weighted(treats.iter().map(|t| t.1))
-                .map(|i| treats[i].0);
+            let holds = rng.weighted(treats.iter().map(|t| t.1)).map(|i| treats[i].0);
             plan.delves.push(Delve {
                 place,
-                why: if secret {
-                    content::Why::Secret
-                } else {
-                    content::Why::Quest
-                },
+                why: if secret { content::Why::Secret } else { content::Why::Quest },
                 sites: vec![s],
                 holds: holds.into_iter().collect(),
                 secret,
@@ -514,17 +453,11 @@ fn bury(plan: &mut Plan) {
     let judged = plan.judge();
     let content = plan.content;
     let mut rng = plan.rng.fork("bury");
-    let traps = judged
-        .solver
-        .troubles(&judged.base)
-        .into_iter()
-        .filter_map(|t| match t {
-            graph::solve::Trouble::Trap(w) => Some(judged.solver.problem().ways[w as usize].to),
-            _ => None,
-        });
-    let lost = stuck::stuck(judged.solver.problem(), u32::MAX)
-        .into_iter()
-        .map(|l| l.1);
+    let traps = judged.solver.troubles(&judged.base).into_iter().filter_map(|t| match t {
+        graph::solve::Trouble::Trap(w) => Some(judged.solver.problem().ways[w as usize].to),
+        _ => None,
+    });
+    let lost = stuck::stuck(judged.solver.problem(), u32::MAX).into_iter().map(|l| l.1);
     let stuck: BTreeSet<u32> = traps
         .chain(lost)
         .filter(|z| (*z as usize) < plan.zones.len() && plan.size(*z) < plan::LEDGE * 2)
@@ -539,9 +472,7 @@ fn bury(plan: &mut Plan) {
         let f = &plan.fields[zone.field];
         let own = |p: Point| {
             f.area.tile(p).is_some_and(|t| {
-                t.cells
-                    .iter()
-                    .any(|c| c.form == Form::Floor && c.level == zone.level)
+                t.cells.iter().any(|c| c.form == Form::Floor && c.level == zone.level)
             }) && matches!(f.zone_at(p), x if x == z || x == NONE)
         };
         let mut found: BTreeSet<Point> = zone.tiles.iter().copied().collect();

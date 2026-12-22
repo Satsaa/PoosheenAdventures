@@ -28,8 +28,7 @@ fn join(a: &Hand, b: &Hand) -> Hand {
     std::array::from_fn(|i| a[i] | b[i])
 }
 fn free(l: &Lock, h: &Hand) -> bool {
-    l.0.iter()
-        .any(|c| c.spends.is_empty() && c.facts.iter().all(|f| has(h, *f)))
+    l.0.iter().any(|c| c.spends.is_empty() && c.facts.iter().all(|f| has(h, *f)))
 }
 
 /// Adds a hand if none as small is there. Whether anything changed.
@@ -41,10 +40,7 @@ fn add(to: &mut Vec<Hand>, h: Hand) -> bool {
     to.push(h);
     to.sort_unstable();
     if to.len() > MANY {
-        let shared = to
-            .iter()
-            .skip(1)
-            .fold(to[0], |a, b| std::array::from_fn(|i| a[i] & b[i]));
+        let shared = to.iter().skip(1).fold(to[0], |a, b| std::array::from_fn(|i| a[i] & b[i]));
         *to = vec![shared];
     }
     true
@@ -82,14 +78,7 @@ pub fn stuck(p: &Problem, known: Fact) -> Vec<(Place, Place, Vec<Fact>)> {
         if w.back {
             around[w.to as usize].push((w.from, i));
         }
-        for s in w
-            .lock
-            .0
-            .iter()
-            .flat_map(|c| &c.facts)
-            .filter_map(|f| sources.get(f))
-            .flatten()
-        {
+        for s in w.lock.0.iter().flat_map(|c| &c.facts).filter_map(|f| sources.get(f)).flatten() {
             wait.entry(*s).or_default().insert(w.from);
             if w.back {
                 wait.entry(*s).or_default().insert(w.to);
@@ -176,17 +165,10 @@ pub fn stuck(p: &Problem, known: Fact) -> Vec<(Place, Place, Vec<Fact>)> {
     };
     let mut out = Vec::new();
     let mut known_: BTreeMap<Place, Option<Hand>> = BTreeMap::new();
-    for w in p
-        .ways
-        .iter()
-        .filter(|w| !w.back && !hands[w.from as usize].is_empty())
-    {
-        let lost = known_.entry(w.to).or_insert_with(|| {
-            hands[w.to as usize]
-                .iter()
-                .copied()
-                .find(|h| !home(w.to, *h))
-        });
+    for w in p.ways.iter().filter(|w| !w.back && !hands[w.from as usize].is_empty()) {
+        let lost = known_
+            .entry(w.to)
+            .or_insert_with(|| hands[w.to as usize].iter().copied().find(|h| !home(w.to, *h)));
         if let Some(h) = lost {
             out.push((w.from, w.to, (0..ROOM).filter(|f| has(h, *f)).collect()));
         }
