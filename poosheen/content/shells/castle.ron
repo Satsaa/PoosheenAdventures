@@ -3,9 +3,13 @@
     walls: [("castle", 2), ("plaza", 1)],
     plinth: ("castle", 0.4),
     storey: 1.5,
-    roof: (forms: [(Flat(parapet: 0.3, crenels: true), 1)], materials: [("castle", 1)], overhang: 0),
+    roof: (forms: [(Flat(parapet: 0.3, crenels: true), 1)], materials: [("castle", 1)], overhang: 0, top: (
+        walk: ("plaza", 1), ways: [(StairHead, 1)],
+        things: [(Crates, 3), (Canopy, 1), (Trapdoor, 1), (Jars, 1), (Planter, 1)], share: 0.16,
+        wood: "wood", clay: "clay", leaf: "leaf", cloths: [("crimson", 1), ("brick_blue", 1)],
+    )),
     trim: [("pale_stone", 1)],
-    windows: (size: (0.3, 0.7), head: Arched, glass: "glass", bars: (0, 0), share: 0.6),
+    windows: (size: (0.3, 0.7), head: Arched, glass: "glass", bars: (0, 0), share: 0.6, lit: (ramp: "gold", share: 0.4)),
     door: (ramp: "wood-dark", knob: "brass", head: Arched, size: (0.84, 1.2)),
     towers: (share: 1, wide: 2, over: 1.1, roof: Hip, materials: [("blue_tiles", 2), ("red_tiles", 1), ("slate_roof", 1)]),
 )

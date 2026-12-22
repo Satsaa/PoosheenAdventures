@@ -464,6 +464,11 @@ impl Kind for Shell {
         if !(0.2..=1.2).contains(&self.roof.pitch) {
             out.push("a roof rises 0.2 to 1.2 tiles a tile".into());
         }
+        if let Some(t) = &self.roof.top
+            && (t.cloths.is_empty() || !(0.0..=1.0).contains(&t.share))
+        {
+            out.push("a level roof needs cloths, and a share of 0 to 1".into());
+        }
     }
 }
 
@@ -488,6 +493,45 @@ pub struct Roof {
     pub pitch: f32,
     #[serde(default = "overhang")]
     pub overhang: f32,
+    /// What is on it where it is level.
+    #[serde(default)]
+    pub top: Option<Top>,
+}
+
+/// Life on a level roof.
+#[derive(Deserialize, Debug, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Top {
+    /// A raised walk along the low wall, and how wide it is, where the roof is large enough.
+    #[serde(default)]
+    pub walk: Option<(Ref<Material>, f32)>,
+    /// The way up. Every roof with room has one of these.
+    #[serde(default)]
+    pub ways: Vec<(Fixture, f32)>,
+    #[serde(default)]
+    pub things: Vec<(Fixture, f32)>,
+    /// How likely a tile of free roof has one of them, so that large roofs have more.
+    #[serde(default)]
+    pub share: f32,
+    pub wood: Ref<Ramp>,
+    pub clay: Ref<Ramp>,
+    pub leaf: Ref<Ramp>,
+    pub cloths: Vec<(Ref<Ramp>, f32)>,
+}
+
+/// Something that stands on a level roof.
+#[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Fixture {
+    /// A small house over a stair, with a door to the south.
+    StairHead,
+    Trapdoor,
+    /// A cloth on four posts.
+    Canopy,
+    Crates,
+    Jars,
+    Rug,
+    /// A box with something green in it.
+    Planter,
 }
 
 #[derive(Deserialize, Debug, Clone, Copy, PartialEq)]
@@ -521,6 +565,19 @@ pub struct Windows {
     /// Color of the leaves in them.
     #[serde(default)]
     pub leaf: Option<Ref<Ramp>>,
+    /// Panes with somebody at home behind them.
+    #[serde(default)]
+    pub lit: Option<Lit>,
+}
+
+/// Windows that shine at night.
+#[derive(Deserialize, Debug, Clone, Copy)]
+#[serde(deny_unknown_fields)]
+pub struct Lit {
+    pub ramp: Ref<Ramp>,
+    /// Share of a town's windows. Each building has more or fewer, and some none.
+    #[serde(default = "half")]
+    pub share: f32,
 }
 
 #[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq)]

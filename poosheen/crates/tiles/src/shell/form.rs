@@ -117,13 +117,46 @@ pub fn blocks(b: &Building, shell: &Shell, px: f32, roof: RoofForm, tall: f32) -
         }
     }
     // First all rectangles whose part of the footprint is itself one block with cut corners, the largest first.
-    let mut found: Vec<_> = all.iter().filter_map(|r| hull(b, *r)).collect();
+    // Whole rectangles are most of them, and known by counting.
+    let mut sums = vec![0u32; ((w + 1) * (h + 1)) as usize];
+    let sum = |sums: &[u32], x: i32, y: i32| sums[(y * (w + 1) + x) as usize];
+    for (x, y) in tiles([0, 0, w, h]) {
+        sums[((y + 1) * (w + 1) + x + 1) as usize] =
+            b.cell(x, y).count_ones() + sum(&sums, x, y + 1) + sum(&sums, x + 1, y)
+                - sum(&sums, x, y);
+    }
+    let whole = |[x0, y0, x1, y1]: [i32; 4]| {
+        let n = sum(&sums, x1, y1) + sum(&sums, x0, y0) - sum(&sums, x0, y1) - sum(&sums, x1, y0);
+        n as i32 == 4 * (x1 - x0) * (y1 - y0)
+    };
+    let mut found: Vec<_> = all
+        .iter()
+        .filter_map(|r| {
+            if whole(*r) {
+                let n = (4 * (r[2] - r[0]) * (r[3] - r[1])) as usize;
+                return Some(Found {
+                    n,
+                    r: *r,
+                    sides: square(*r),
+                });
+            }
+            hull(b, *r)
+        })
+        .collect();
     found.sort_by_key(|f| (core::cmp::Reverse(f.n), f.r));
     // What two cuts leave between them is in none of these: there blocks lie within the footprint, and those
     // come first that lose least by it.
-    let mut rest: Vec<_> = all.iter().filter_map(|r| within(b, *r)).collect();
-    rest.sort_by_key(|(lost, f)| (*lost, core::cmp::Reverse(f.n), f.r));
-    found.extend(rest.into_iter().map(|(_, f)| f));
+    let mut filled = vec![0u8; (w * h) as usize];
+    for f in &found {
+        for (x, y, t) in triangles(f.r).filter(|t| f.whole() || inside(&f.sides, *t)) {
+            filled[(y * w + x) as usize] |= 1 << t as u8;
+        }
+    }
+    if tiles([0, 0, w, h]).any(|(x, y)| b.cell(x, y) & !filled[(y * w + x) as usize] != 0) {
+        let mut rest: Vec<_> = all.iter().filter_map(|r| within(b, *r)).collect();
+        rest.sort_by_key(|(lost, f)| (*lost, core::cmp::Reverse(f.n), f.r));
+        found.extend(rest.into_iter().map(|(_, f)| f));
+    }
     for Found { r, sides, .. } in found {
         let mut new = false;
         for (x, y, t) in triangles(r).filter(|t| inside(&sides, *t)) {
@@ -184,6 +217,18 @@ struct Found {
     sides: [i32; 8],
 }
 
+impl Found {
+    const fn whole(&self) -> bool {
+        let [x0, y0, x1, y1] = self.r;
+        self.n == (4 * (x1 - x0) * (y1 - y0)) as usize
+    }
+}
+
+/// The sides of a whole rectangle.
+const fn square([x0, y0, x1, y1]: [i32; 4]) -> [i32; 8] {
+    [-y0, x1 - y0, x1, x1 + y1, y1, y1 - x0, -x0, -x0 - y0]
+}
+
 /// How far a triangle reaches along one of the eight ways, in half tiles, as a middle lies at halves.
 fn reach(k: usize, (x, y, t): Triangle) -> i32 {
     let c = |dx: i32, dy: i32| (2 * x + dx, 2 * y + dy);
@@ -241,7 +286,7 @@ fn hull(b: &Building, r: [i32; 4]) -> Option<Found> {
 /// missing near it asks for, and how many triangles of the footprint are lost by that.
 fn within(b: &Building, r: [i32; 4]) -> Option<(usize, Found)> {
     let [x0, y0, x1, y1] = r;
-    let square = [-y0, x1 - y0, x1, x1 + y1, y1, y1 - x0, -x0, -x0 - y0];
+    let square = square(r);
     let mut sides = square;
     for t in triangles(r).filter(|t| !is_there(b, *t)) {
         // A side in whole tiles leaves a triangle out when it is short of the farthest point of it.
