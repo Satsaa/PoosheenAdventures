@@ -1,7 +1,7 @@
 (
     name: "Cloud orchard",
     about: "Somebody planted these in rows, and somebody still rakes.",
-    often: 0.35,
+    often: 0.2,
     at: [("ledge", 0), ("clouds", 3)],
     only: ["aloft"],
     lay: [

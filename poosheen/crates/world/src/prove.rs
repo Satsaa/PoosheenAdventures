@@ -3,6 +3,7 @@
 //! joins two patches a way with what it asks for, and the solver says who gets where.
 
 use crate::deep::{Built, Treasure};
+use crate::slant;
 use content::{Ability, Content, Effect, Need, Reach, Ref, Stands};
 use core_::{Area, Dir8, Form, Placed, Point, Tri, World};
 use graph::moves::{Land as Moving, Stand, reach};
@@ -102,21 +103,9 @@ fn slanted(t: &Placed, content: &Content) -> bool {
 
 /// The triangles right before (or, `far`, behind) a diagonal span, across all its width.
 fn landing(t: &Placed, far: bool) -> Vec<(Point, Tri)> {
-    let along = if far {
-        f32::from(t.span.0.max(1)) + 0.5
-    } else {
-        -0.5
-    };
-    let ((dx, dy), (rx, ry)) = (t.facing.delta(), t.facing.turn(2).delta());
-    // `span` is long and wide here, in halves of a tile's diagonal.
-    (0..t.span.1)
-        .map(|k| {
-            let side = f32::from(k) + 0.5;
-            let x = t.at.x as f32 + 0.5 * (dx as f32 * along + rx as f32 * side);
-            let y = t.at.y as f32 + 0.5 * (dy as f32 * along + ry as f32 * side);
-            let (fx, fy) = (libm::floorf(x), libm::floorf(y));
-            (Point::new(fx as i32, fy as i32), Tri::at(x - fx, y - fy))
-        })
+    let along = if far { i32::from(t.span.0.max(1)) } else { -1 };
+    (0..i32::from(t.span.1))
+        .flat_map(|k| slant::step(t.at, t.facing, along, k))
         .collect()
 }
 
@@ -492,7 +481,7 @@ impl Proof {
     }
 
     /// A tile of a place, for people.
-    fn sample(&self, world: &World, p: Place) -> Option<(usize, Point)> {
+    pub fn sample(&self, world: &World, p: Place) -> Option<(usize, Point)> {
         self.open.iter().enumerate().find_map(|(k, f)| {
             let w = world.areas[k].w;
             let i = f.floor.iter().position(|t| t.contains(&p));
@@ -610,12 +599,17 @@ fn pointless(area: &Area, content: &Content, f: &Patches) -> Vec<String> {
         if slanted(t, content) {
             // From the middle of one end to that of the other: their corners may lie on one bank.
             let tiles = |far: bool| {
-                let end = landing(t, far);
-                end.get(end.len() / 2)
-                    .map(|l| l.0)
-                    .into_iter()
-                    .filter(|p| area.has(*p))
-                    .collect()
+                let end = slant::step(
+                    t.at,
+                    t.facing,
+                    if far { i32::from(t.span.0) } else { -1 },
+                    i32::from(t.span.1 / 2),
+                );
+                let dry = |(p, u): &(Point, Tri)| {
+                    area.tile(*p)
+                        .is_some_and(|t| t.cells[*u as usize].form == Form::Floor)
+                };
+                end.into_iter().filter(dry).map(|l| l.0).collect()
             };
             if let Some(n) = steps(area, f, &tiles(false), &tiles(true), &BTreeSet::new(), NEAR) {
                 out.push(format!(

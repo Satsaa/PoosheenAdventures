@@ -1,7 +1,7 @@
 (
     name: "The great sundial",
     about: "Up here it is always right.",
-    often: 0.2,
+    often: 0.12,
     at: [("ledge", 0), ("sun", 4)],
     only: ["aloft"],
     landmark: true,

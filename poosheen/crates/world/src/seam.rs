@@ -176,22 +176,14 @@ pub fn towns(plan: &mut Plan, land: &mut Land, neighbours: &Neighbours) -> Towns
     take_in(plan, field, give)
 }
 
-/// Which ground belongs together, so that no road opens what the plan has shut: where one gets to with just the same
-/// in hand. Tiles with something on them, and those nobody gets to, are no country.
+/// Which ground belongs together, so that no road opens what the plan has shut: where one gets about with just
+/// what everybody there has. Tiles with something on them, and those nobody gets to, are no country.
 fn countries(plan: &Plan) -> Vec<u32> {
-    let judged = plan.judge();
-    let mut known: Vec<&graph::solve::Bits> = Vec::new();
-    let of: Vec<u32> = (0..plan.zones.len())
-        .map(|z| {
-            let Some(sure) = judged.sure[z].as_ref().filter(|_| plan.stage[z].is_some()) else {
-                return NOBODYS;
-            };
-            let at = known.iter().position(|k| *k == sure).unwrap_or_else(|| {
-                known.push(sure);
-                known.len() - 1
-            });
-            at as u32
-        })
+    let peers = plan.peers(&plan.judge());
+    let of: Vec<u32> = peers
+        .iter()
+        .zip(&plan.stage)
+        .map(|(p, s)| p.filter(|_| s.is_some()).unwrap_or(NOBODYS))
         .collect();
     let f = &plan.fields[0];
     land::par::map(f.area.tiles.len(), |i| {
@@ -747,11 +739,13 @@ pub fn ways(plan: &Plan, world: &World) -> Vec<Way> {
     for (k, a) in world.areas.iter().take(plan.fields.len()).enumerate() {
         for (i, t) in a.things.iter().enumerate() {
             let known = usize::from(t.thing) < content.things.len();
-            if !known || t.facing.diagonal() || content.things[Ref::new(t.thing)].span.is_none() {
+            if !known || content.things[Ref::new(t.thing)].span.is_none() {
                 continue;
             }
             let (w, h) = (i32::from(t.span.0), i32::from(t.span.1));
-            let ends = if matches!(t.facing, Dir8::E | Dir8::W) {
+            let ends = if t.facing.diagonal() {
+                crate::slant::ends(t)
+            } else if matches!(t.facing, Dir8::E | Dir8::W) {
                 [
                     Point::new(t.at.x - 1, t.at.y),
                     Point::new(t.at.x + w, t.at.y),

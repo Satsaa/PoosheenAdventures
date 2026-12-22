@@ -8,7 +8,9 @@
 //! Every way is put on the land the moment it is chosen, so that nothing is planned that has no room. What the
 //! player surely has at each place comes from the solver, never from the stage it was made in.
 
+use crate::build::apart;
 use crate::field::{Between, Field, Gap, NONE, Neck, Zone, asks, ends};
+use crate::slant;
 use content::{Ability, Content, Crossing, Front, Lay, Over, Place, Ref, Thing, Why, weigh};
 use core_::{Dir8, Placed, Point, Rng};
 use graph::solve::{Bits, Got, Lock, Problem, Solution, Solver};
@@ -25,6 +27,8 @@ pub enum Purpose {
     Back,
     Shortcut,
     Reward,
+    /// Not far from one that a flood takes.
+    Second,
 }
 
 impl Purpose {
@@ -34,6 +38,7 @@ impl Purpose {
             Self::Back => "back",
             Self::Shortcut => "shortcut",
             Self::Reward => "reward",
+            Self::Second => "second",
         }
     }
 }
@@ -54,6 +59,40 @@ pub struct Built {
     pub purpose: Purpose,
     pub field: usize,
     pub at: Point,
+    /// Its other end, for what one walks over.
+    pub over: Option<Point>,
+}
+
+/// Whether not everybody on the one ground has all that those on the other do.
+fn less(judged: &Judged, a: u32, b: u32) -> bool {
+    match (&judged.sure[a as usize], &judged.sure[b as usize]) {
+        (Some(x), Some(y)) => (0..crate::stuck::ROOM).any(|f| y.has(f) && !x.has(f)),
+        _ => false,
+    }
+}
+
+/// Where a bridge could go, straight or along the diagonals of tiles.
+#[derive(Clone, Copy, Debug)]
+enum Room {
+    Straight(Gap),
+    /// In this field.
+    Slanted(usize, slant::Slant),
+}
+
+impl Room {
+    const fn ends(&self) -> [Point; 2] {
+        match self {
+            Self::Straight(g) => [g.a, g.b],
+            Self::Slanted(_, s) => [s.a, s.b],
+        }
+    }
+    /// In tiles.
+    fn long(&self) -> u8 {
+        match self {
+            Self::Straight(g) => g.len,
+            Self::Slanted(_, s) => (f32::from(s.long) * 0.71 + 0.5) as u8,
+        }
+    }
 }
 
 /// Where a place shows itself.
@@ -93,6 +132,8 @@ pub struct Plan<'c> {
     pub necks: Vec<Neck>,
     pub gaps: BTreeMap<(u32, u32), Vec<Gap>>,
     pub ways: Vec<Way>,
+    /// Where zones of a field go over into each other by themselves, but for no whole tile.
+    pub joints: Vec<(usize, Point, Point)>,
     pub delves: Vec<Delve>,
     /// Ways that carry one from a tile to another far off, and what they ask for.
     pub ends: Vec<Jump>,
@@ -115,6 +156,8 @@ pub struct Plan<'c> {
     pub said: Vec<Vec<String>>,
     /// Necks that are shut.
     pub shut: BTreeSet<u32>,
+    /// If there are any, what is built begins on one of these.
+    pub(crate) only: Option<BTreeSet<Point>>,
     pub(crate) dead: BTreeSet<(u16, u32, u32, u16)>,
     /// See [`Plan::far_pairs`]; worked out when first asked for.
     pub(crate) far: std::sync::OnceLock<Vec<(u32, u32, f32)>>,
@@ -212,6 +255,35 @@ impl<'c> Plan<'c> {
         Judged { solver, base, sure }
     }
 
+    fn known(&self, sure: &Bits) -> Vec<Can> {
+        let all = (0..self.content.abilities.len() as u16).filter(|a| sure.has(u32::from(*a)));
+        all.map(Ref::new).collect()
+    }
+
+    /// Zones by groups among which one gets about with no more than what everybody there has for sure: a new way
+    /// within one lets nobody in earlier, and strands nobody. None for ground out of reach.
+    pub fn peers(&self, judged: &Judged) -> Vec<Option<u32>> {
+        let n = self.zones.len();
+        let around: Vec<Vec<bool>> = land::par::map(n, |z| {
+            let Some(sure) = &judged.sure[z] else {
+                return Vec::new();
+            };
+            self.spread_from(z as u32, &self.known(sure), false)
+        });
+        let mut out: Vec<Option<u32>> = vec![None; n];
+        for z in 0..n {
+            if judged.sure[z].is_none() || out[z].is_some() {
+                continue;
+            }
+            for y in z..n {
+                if judged.sure[y] == judged.sure[z] && around[z][y] && around[y][z] {
+                    out[y] = Some(z as u32);
+                }
+            }
+        }
+        out
+    }
+
     /// Zones reached with these abilities, going from the start.
     fn reach(&self, have: &[Can]) -> Vec<bool> {
         self.spread(have, false)
@@ -219,6 +291,10 @@ impl<'c> Plan<'c> {
 
     /// Or, `back`, those one gets to the start from.
     fn spread(&self, have: &[Can], back: bool) -> Vec<bool> {
+        self.spread_from(self.home, have, back)
+    }
+
+    fn spread_from(&self, from: u32, have: &[Can], back: bool) -> Vec<bool> {
         let n = self.zones.len();
         let mut out: Vec<Vec<u32>> = vec![Vec::new(); n + self.delves.len()];
         let free = |needs: &[Can]| needs.iter().all(|a| have.contains(a));
@@ -238,8 +314,8 @@ impl<'c> Plan<'c> {
             }
         }
         let mut seen = vec![false; out.len()];
-        seen[self.home as usize] = true;
-        let mut open = vec![self.home];
+        seen[from as usize] = true;
+        let mut open = vec![from];
         while let Some(z) = open.pop() {
             for y in &out[z as usize] {
                 if !seen[*y as usize] {
@@ -703,7 +779,9 @@ impl<'c> Plan<'c> {
                 let far = 1.0 + f64::from(steps[z as usize].min(30));
                 let size = (self.size(z) as f64 / 600.0).min(1.5) + 0.2;
                 let empty = 1.0 / (1.0 + self.delves_in(z) as f64);
-                (z, fresh * far * size * empty)
+                // All far from the start, islands would take most of it.
+                let sky = role != "end" && self.fields[self.zones[z as usize].field].sky;
+                (z, fresh * far * size * empty * if sky { 0.25 } else { 1.0 })
             })
             .collect();
         // Where the last of all fits nowhere as it should be, it makes do with what others have.
@@ -809,6 +887,237 @@ impl<'c> Plan<'c> {
         out
     }
 
+    /// Bridges where the way around a river is long, and not far from many a one that high water takes another.
+    pub fn bridge(&mut self) {
+        /// Tiles of ground there are to a bridge, about.
+        const EACH: f64 = 1300.0;
+        /// The way around has to be this much longer.
+        const ROUND: u32 = 32;
+        const OFTEN: f64 = 0.75;
+        let have: Vec<Can> = self.keys.iter().map(|k| k.0).collect();
+        let mut rng = self.rng.fork("bridges");
+        // What stands between two zones already, first.
+        let mut low: Vec<usize> = (0..self.ways.len())
+            .filter(|i| {
+                self.ways[*i]
+                    .built
+                    .as_ref()
+                    .is_some_and(|b| self.low(b.kind))
+            })
+            .collect();
+        let seen = self.reach(&have);
+        let rooms = self.rooms();
+        // Between two grounds only where neither lets one in earlier than the other.
+        let peers = self.peers(&self.judge());
+        let even = |(a, b): (u32, u32)| {
+            a == b || peers[a as usize].is_some() && peers[a as usize] == peers[b as usize]
+        };
+        let rooms_here: Vec<(u32, u32)> = rooms
+            .keys()
+            .copied()
+            .filter(|p| even(*p) && seen[p.0 as usize] && seen[p.1 as usize])
+            .collect();
+        for _ in 0..rng.poisson(self.area_of(&seen) / EACH) {
+            let far = self.walk_from(&have, true);
+            let mut near: BTreeMap<(u32, u32), Vec<Room>> = BTreeMap::new();
+            for pair in &rooms_here {
+                let room = &rooms[pair];
+                let k = self.zones[pair.0 as usize].field;
+                let of = |p: Point| far[k][self.fields[k].area.index(p)];
+                let long = |r: &&Room| {
+                    let [a, b] = r.ends();
+                    let d = of(a).abs_diff(of(b));
+                    // What the walk did not get to, by a way that needs more than feet, has no number.
+                    (ROUND..20_000).contains(&d)
+                };
+                let long: Vec<Room> = room.iter().filter(long).copied().collect();
+                if !long.is_empty() {
+                    near.insert(*pair, long);
+                }
+            }
+            let Some(i) = rng.weighted(near.values().map(|t| t.len() as f64)) else {
+                break;
+            };
+            let Some(((a, b), room)) = near.into_iter().nth(i) else {
+                break;
+            };
+            if let Some(w) = self.span(a, b, &room, Purpose::Shortcut, &mut rng)
+                && self.ways[w]
+                    .built
+                    .as_ref()
+                    .is_some_and(|b| self.low(b.kind))
+            {
+                low.push(w);
+            }
+        }
+        for i in low {
+            let (from, to) = (self.ways[i].from, self.ways[i].to);
+            let same = |w: &&Way| {
+                from != to
+                    && w.built.is_some()
+                    && [(w.from, w.to), (w.to, w.from)].contains(&(from, to))
+            };
+            if !rng.chance(OFTEN) || self.ways.iter().filter(same).count() > 1 {
+                continue;
+            }
+            let Some(Built {
+                at,
+                over: Some(over),
+                ..
+            }) = self.ways[i].built.clone()
+            else {
+                continue;
+            };
+            let room = rooms
+                .get(&(from.min(to), from.max(to)))
+                .into_iter()
+                .flatten();
+            // Along the same water: both ends lie about as far from those of the first.
+            let along = room.filter(|r| {
+                let [a, b] = r.ends().map(|p| apart(p, at).min(apart(p, over)));
+                (9..=40).contains(&a) && (9..=40).contains(&b) && a.abs_diff(b) <= 8
+            });
+            let room: Vec<Room> = along.copied().collect();
+            self.span(from, to, &room, Purpose::Second, &mut rng);
+        }
+    }
+
+    /// All room there is for bridges over water, by the zones on either side.
+    fn rooms(&self) -> BTreeMap<(u32, u32), Vec<Room>> {
+        /// Steps across a diagonal one.
+        const WIDE: u16 = 2;
+        const LONG: i32 = 18;
+        let mut out: BTreeMap<(u32, u32), Vec<Room>> = BTreeMap::new();
+        for (pair, gaps) in &self.gaps {
+            let water = gaps.iter().filter(|g| g.over == Between::Water);
+            out.entry(*pair)
+                .or_default()
+                .extend(water.map(|g| Room::Straight(*g)));
+        }
+        for (k, f) in self.fields.iter().enumerate() {
+            for s in slant::slants(f, WIDE, LONG) {
+                let (a, b) = (f.zone_at(s.a), f.zone_at(s.b));
+                out.entry((a.min(b), a.max(b)))
+                    .or_default()
+                    .push(Room::Slanted(k, s));
+            }
+        }
+        out
+    }
+
+    /// Whether high water takes it.
+    fn low(&self, k: Ref<Crossing>) -> bool {
+        self.content.crossings[k].tags.iter().any(|t| t.0 == "low")
+    }
+
+    /// A bridge anybody can use, somewhere there is room for one.
+    fn span(
+        &mut self,
+        from: u32,
+        to: u32,
+        room: &[Room],
+        why: Purpose,
+        rng: &mut Rng,
+    ) -> Option<usize> {
+        let mut all = Vec::new();
+        for (kind, _, c) in self.content.crossings.iter() {
+            let spans = c.lay.iter().all(|l| matches!(l, Lay::Span(..)));
+            let Over::Water(least, most) = c.over else {
+                continue;
+            };
+            if !spans || !asks(self.content, &c.lay, None).is_empty() {
+                continue;
+            }
+            let fits = room.iter().filter(|r| (least..=most).contains(&r.long()));
+            let (straight, slanted): (Vec<Room>, Vec<Room>) =
+                fits.partition(|r| matches!(r, Room::Straight(_)));
+            let again = if why == Purpose::Second && self.low(kind) {
+                0.3
+            } else {
+                1.0
+            };
+            let weight = f64::from(c.weight) * again * self.fit(c, from, to, why);
+            for of in [straight, slanted] {
+                all.push((kind, weight * (of.len() as f64 / 4.0).min(1.0), of));
+            }
+        }
+        while let Some(i) = rng.weighted(all.iter().map(|o| o.1)) {
+            let (kind, _, of) = all.swap_remove(i);
+            let done = if of.iter().any(|r| matches!(r, Room::Straight(_))) {
+                self.only = Some(of.iter().map(|r| r.ends()[0]).collect());
+                let done = self.cross(kind, None, from, to, why, rng);
+                self.only = None;
+                done
+            } else {
+                self.lean(kind, &of, why, rng)
+            };
+            if done {
+                return Some(self.ways.len() - 1);
+            }
+        }
+        None
+    }
+
+    /// Lays a diagonal bridge in one of these places.
+    fn lean(&mut self, kind: Ref<Crossing>, room: &[Room], why: Purpose, rng: &mut Rng) -> bool {
+        const TRIES: usize = 8;
+        let thing = self.content.crossings[kind]
+            .lay
+            .iter()
+            .find_map(|l| match l {
+                Lay::Span(t, _) => Some(*t),
+                _ => None,
+            });
+        let Some(thing) = thing else { return false };
+        for _ in 0..TRIES {
+            let Some(Room::Slanted(field, s)) = rng.pick(room).copied() else {
+                return false;
+            };
+            let f = &self.fields[field];
+            let (a, b) = (f.zone_at(s.a), f.zone_at(s.b));
+            let close =
+                |z: u32, p: Point| self.anchors[z as usize].iter().any(|q| apart(*q, p) < 4);
+            // Something may have come there since.
+            let still = slant::slant(f, s.at, s.dir, s.wide, i32::from(s.long)) == Some(s);
+            if !still || close(a, s.a) || close(b, s.b) {
+                continue;
+            }
+            let level = f.level(s.a);
+            self.fields[field].area.things.push(core_::Placed {
+                thing: thing.index,
+                at: s.at,
+                level,
+                facing: s.dir,
+                span: (s.long, s.wide),
+                seed: rng.next_u64(),
+                role: None,
+            });
+            for p in s.banks() {
+                if self.fields[field].use_at(p) == Use::Free {
+                    self.fields[field].set(p, Use::Keep);
+                }
+            }
+            self.anchor(a, s.a);
+            self.anchor(b, s.b);
+            let built = Built {
+                kind,
+                purpose: why,
+                field,
+                at: s.a,
+                over: Some(s.b),
+            };
+            self.ways.push(Way {
+                from: a,
+                to: b,
+                needs: Vec::new(),
+                back: true,
+                built: Some(built),
+            });
+            return true;
+        }
+        false
+    }
+
     /// Shortcuts: where two places near each other are far apart by foot, and saving that is worth something.
     pub fn shorten(&mut self) {
         let have: Vec<Can> = self.keys.iter().map(|k| k.0).collect();
@@ -837,6 +1146,15 @@ impl<'c> Plan<'c> {
                     saves.insert(*pair, f64::from(most.min(400)));
                 }
             }
+            // One for each pair of grounds: a long wall would get them all along.
+            for w in &self.ways {
+                if w.built
+                    .as_ref()
+                    .is_some_and(|b| b.purpose == Purpose::Shortcut)
+                {
+                    saves.remove(&(w.from.min(w.to), w.from.max(w.to)));
+                }
+            }
             let mut all =
                 self.options(&have, Purpose::Shortcut, |a, b| saves.contains_key(&(a, b)));
             all.retain_mut(|o| {
@@ -844,31 +1162,28 @@ impl<'c> Plan<'c> {
                 if matches!(c.over, Over::Apart(..) | Over::Sky | Over::Neck) {
                     return false;
                 }
-                // It must not let anyone in earlier: what one side is sure of and the other is not is asked for.
-                let (Some(a), Some(b)) =
-                    (&judged.sure[o.from as usize], &judged.sure[o.to as usize])
-                else {
-                    return false;
-                };
-                let lacks = |x: &Bits, y: &Bits| -> Vec<Can> {
-                    have.iter()
-                        .copied()
-                        .filter(|k| y.has(u32::from(k.index)) && !x.has(u32::from(k.index)))
-                        .collect()
-                };
-                let (la, lb) = (lacks(a, b), lacks(b, a));
-                if !la.is_empty() && !lb.is_empty() {
-                    return false;
-                }
-                // From the side with less, so that the bar stands there.
-                if la.is_empty() && !lb.is_empty() {
-                    std::mem::swap(&mut o.from, &mut o.to);
-                }
-                let missing = if la.is_empty() { lb } else { la };
                 let one_way = o.bar.is_some_and(|b| self.one_way(b));
                 let needs = asks(self.content, &c.lay, o.bar);
-                let last = missing.last();
-                let safe = one_way || last.is_none_or(|l| needs.contains(l));
+                // It must not let anyone in earlier, nor to where they could not leave: with what everybody has on
+                // one side and what it asks for, one gets to the other and home from there without it.
+                let lets = |from: u32, to: u32| {
+                    let Some(sure) = &judged.sure[from as usize] else {
+                        return false;
+                    };
+                    let mut had = self.known(sure);
+                    had.extend(&needs);
+                    self.spread(&had, false)[to as usize] && self.spread(&had, true)[to as usize]
+                };
+                let (there, back) = (lets(o.from, o.to), lets(o.to, o.from));
+                // One comes from the far side of a bolt. The bar stands where one has less.
+                if one_way && !back && there || !one_way && less(&judged, o.to, o.from) {
+                    std::mem::swap(&mut o.from, &mut o.to);
+                }
+                let safe = if one_way {
+                    there || back
+                } else {
+                    there && back
+                };
                 let open = needs.is_empty() && !one_way;
                 o.weight *= saves[&(o.from.min(o.to), o.from.max(o.to))]
                     * if one_way {
@@ -933,6 +1248,13 @@ impl<'c> Plan<'c> {
 
     /// Steps from the start to every tile, by the ways built, with these abilities.
     pub fn walk_from_start(&self, have: &[Can]) -> Vec<Vec<u32>> {
+        self.walk_from(have, false)
+    }
+
+    /// The same; `all`: also on ground feet do not get to, in numbers of its own, far from all others.
+    fn walk_from(&self, have: &[Can], all: bool) -> Vec<Vec<u32>> {
+        /// More steps than any walk has.
+        const APART: u32 = 60_000;
         let mut far: Vec<Vec<u32>> = self
             .fields
             .iter()
@@ -959,28 +1281,73 @@ impl<'c> Plan<'c> {
                 }
             }
         }
+        for w in self
+            .ways
+            .iter()
+            .filter(|w| w.needs.iter().all(|a| have.contains(a)))
+        {
+            if let Some(Built {
+                field,
+                at,
+                over: Some(over),
+                ..
+            }) = &w.built
+            {
+                jumps
+                    .entry((*field, *at))
+                    .or_default()
+                    .push((*field, *over));
+                jumps
+                    .entry((*field, *over))
+                    .or_default()
+                    .push((*field, *at));
+            }
+        }
+        for (k, a, b) in &self.joints {
+            jumps.entry((*k, *a)).or_default().push((*k, *b));
+            jumps.entry((*k, *b)).or_default().push((*k, *a));
+        }
+        for (_, n) in self
+            .necks
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| !self.shut.contains(&(*i as u32)))
+        {
+            let [a, b] = crate::field::ends(n);
+            jumps.entry((n.field, a)).or_default().push((n.field, b));
+            jumps.entry((n.field, b)).or_default().push((n.field, a));
+        }
         let mut open = std::collections::VecDeque::from([(0usize, self.start)]);
         far[0][self.fields[0].area.index(self.start)] = 0;
-        while let Some((f, p)) = open.pop_front() {
-            let field = &self.fields[f];
-            let n = far[f][field.area.index(p)] + 1;
-            let z = field.zone_at(p);
-            let mut go = |g: usize, q: Point| {
-                let i = self.fields[g].area.index(q);
-                if far[g][i] == u32::MAX {
-                    far[g][i] = n;
-                    open.push_back((g, q));
+        let mut rest = self.zones.iter().zip(1u32..).filter(|_| all);
+        loop {
+            while let Some((f, p)) = open.pop_front() {
+                let field = &self.fields[f];
+                let n = far[f][field.area.index(p)] + 1;
+                let z = field.zone_at(p);
+                let mut go = |g: usize, q: Point| {
+                    let i = self.fields[g].area.index(q);
+                    if far[g][i] == u32::MAX {
+                        far[g][i] = n;
+                        open.push_back((g, q));
+                    }
+                };
+                for d in Dir8::CARDINAL {
+                    let q = p.step(d);
+                    if z != NONE && field.zone_at(q) == z {
+                        go(f, q);
+                    }
                 }
-            };
-            for d in Dir8::CARDINAL {
-                let q = p.step(d);
-                if z != NONE && field.zone_at(q) == z {
-                    go(f, q);
+                for (g, q) in jumps.get(&(f, p)).into_iter().flatten() {
+                    go(*g, *q);
                 }
             }
-            for (g, q) in jumps.get(&(f, p)).into_iter().flatten() {
-                go(*g, *q);
-            }
+            let new = rest
+                .by_ref()
+                .find(|(z, _)| far[z.field][self.fields[z.field].area.index(z.heart)] == u32::MAX);
+            let Some((z, i)) = new else { break };
+            far[z.field][self.fields[z.field].area.index(z.heart)] = (i % 60_000) * APART;
+            open.push_back((z.field, z.heart));
         }
         far
     }

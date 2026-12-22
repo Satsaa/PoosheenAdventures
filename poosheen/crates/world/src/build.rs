@@ -89,6 +89,7 @@ impl Plan<'_> {
         });
         let needs = asks(content, &c.lay, bar);
         let field = self.zones[from as usize].field;
+        let mut over = None;
         let at = if let Some(of) = place {
             let Some(at) = self.tunnel(of, bar, from, to, rng) else {
                 return false;
@@ -126,6 +127,7 @@ impl Plan<'_> {
                     }
                 }
             }
+            over = Some(far[0]);
             near[0]
         };
         let one_way = bar.is_some_and(|b| self.one_way(b));
@@ -140,6 +142,7 @@ impl Plan<'_> {
                 purpose: why,
                 field,
                 at,
+                over,
             }),
         });
         true
@@ -220,6 +223,9 @@ impl Plan<'_> {
             let (a, b) = (s.near()[0], s.far()[0]);
             let near = close(from, a).min(close(to, b));
             if near < 4 && !neck {
+                continue;
+            }
+            if self.only.as_ref().is_some_and(|o| !o.contains(&g.a)) {
                 continue;
             }
             let room = |p: Point| f64::from(f.room_at(p.step(Dir8::N)).max(f.room_at(p)).min(4));
@@ -350,7 +356,7 @@ impl Plan<'_> {
 
     /// Necks nothing was built at: open where both sides are alike to the plan, else grown over.
     pub(crate) fn settle_necks(&mut self) {
-        let judged = self.judge();
+        let peers = self.peers(&self.judge());
         let mut rng = self.rng.fork("necks");
         for i in 0..self.necks.len() as u32 {
             if self.shut.contains(&i) {
@@ -360,8 +366,8 @@ impl Plan<'_> {
             let [a, b] = crate::field::ends(&n);
             let f = &mut self.fields[n.field];
             let (y, z) = (f.zone_at(a), f.zone_at(b));
-            let sure = |z: u32| judged.sure.get(z as usize).and_then(Option::as_ref);
-            if y == z || sure(y).is_some() && sure(y) == sure(z) {
+            let group = |z: u32| peers.get(z as usize).copied().flatten();
+            if y == z || group(y).is_some() && group(y) == group(z) {
                 for p in &n.fill {
                     f.set(*p, Use::Keep);
                 }

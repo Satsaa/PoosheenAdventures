@@ -1,7 +1,7 @@
 (
     name: "Garden above the clouds",
     about: "Watered by whatever rains upward.",
-    often: 0.22,
+    often: 0.12,
     at: [("ledge", 0)],
     only: ["sky"],
     landmark: true,

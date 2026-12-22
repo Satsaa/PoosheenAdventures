@@ -3,6 +3,8 @@
     about: "Boards on piles, kept up by those who use it.",
     over: Water(1, 9),
     at: [("wide", 0.6), ("rocky", 0.3), ("settled", 1.5), ("forest", 1.2)],
-    weight: 2,
+    weight: 3,
+    // High water takes it.
+    tags: ["low"],
     lay: [Span("plank-bridge", (1, 2))],
 )

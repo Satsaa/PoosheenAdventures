@@ -1,7 +1,7 @@
 (
     name: "Where a star came down",
     about: "The ground has not got over it yet.",
-    often: 0.2,
+    often: 0.14,
     at: [("ledge", 0), ("stars", 3)],
     only: ["aloft"],
     landmark: true,

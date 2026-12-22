@@ -1,7 +1,7 @@
 //! Open ground as the plan sees it: which tiles hang together, what lies between, and what is still free.
 
 use content::{Ability, Content, Lay, Move, Ref};
-use core_::{Area, Cell, Dir8, Form, Point};
+use core_::{Area, Cell, Dir8, Form, Point, Tri};
 use graph::moves::{Ground, Land as Moving, Stand, reach};
 use pact::Use;
 use std::collections::{BTreeMap, BTreeSet};
@@ -278,6 +278,53 @@ pub fn zones(f: &mut Field, field: usize, all: &mut Vec<Zone>, necks: &mut Vec<N
             f.set(*p, Use::Taken);
         }
     }
+}
+
+/// Where one zone goes over into another by half tiles only, as on a slanted ledge: a tile of each. They stay free.
+pub fn joints(f: &mut Field) -> Vec<(Point, Point)> {
+    let partial = |p: Point| f.area.tile(p).filter(|t| whole(t).is_none());
+    let floor = |p: Point, t: Tri| {
+        partial(p)
+            .map(|c| c.cells[t as usize])
+            .filter(|c| c.form == Form::Floor)
+    };
+    let mut seen: BTreeSet<(Point, Tri)> = BTreeSet::new();
+    let mut out: Vec<(Point, Point)> = Vec::new();
+    for i in 0..f.area.tiles.len() as i32 {
+        let p = Point::new(i % f.area.w, i / f.area.w);
+        for t in Tri::ALL {
+            let Some(c) = floor(p, t).filter(|_| !seen.contains(&(p, t))) else {
+                continue;
+            };
+            // The tiles of ground this strip of halves touches, the first of each zone.
+            let mut met: BTreeMap<u32, Point> = BTreeMap::new();
+            seen.insert((p, t));
+            let mut list = vec![(p, t)];
+            while let Some((p, t)) = list.pop() {
+                let q = p.step(t.side());
+                if f.zone_at(q) != NONE && f.level(q) == c.level {
+                    met.entry(f.zone_at(q)).or_insert(q);
+                }
+                let over = Tri::ALL[(t as usize + 2) % 4];
+                for (q, u) in [
+                    (q, over),
+                    (p, Tri::ALL[(t as usize + 1) % 4]),
+                    (p, Tri::ALL[(t as usize + 3) % 4]),
+                ] {
+                    if floor(q, u).is_some_and(|o| o.level == c.level) && seen.insert((q, u)) {
+                        list.push((q, u));
+                    }
+                }
+            }
+            let met: Vec<Point> = met.into_values().collect();
+            out.extend(met.windows(2).map(|w| (w[0], w[1])));
+        }
+    }
+    for (a, b) in &out {
+        f.set(*a, Use::Keep);
+        f.set(*b, Use::Keep);
+    }
+    out
 }
 
 /// The tiles just before and behind a neck's lane.

@@ -21,6 +21,7 @@ pub mod plan;
 pub mod prove;
 mod seam;
 mod sky;
+mod slant;
 mod start;
 mod stuck;
 
@@ -103,6 +104,7 @@ pub fn make<'c>(
         return None;
     }
     plan.shorten();
+    plan.bridge();
     let ledges = plan.ledges();
     plan.mend();
     bury(&mut plan);
@@ -272,6 +274,19 @@ fn survey<'c>(mut fields: Vec<Field>, content: &'c Content, rng: Rng) -> Plan<'c
     }
     let mut gaps = BTreeMap::new();
     let mut ways = Vec::new();
+    let mut joints = Vec::new();
+    for (k, f) in fields.iter_mut().enumerate() {
+        for (a, b) in field::joints(f) {
+            joints.push((k, a, b));
+            ways.push(plan::Way {
+                from: f.zone_at(a),
+                to: f.zone_at(b),
+                needs: Vec::new(),
+                back: true,
+                built: None,
+            });
+        }
+    }
     for f in &fields {
         gaps.append(&mut field::gaps(f));
         let found = field::leaks(f, content);
@@ -301,6 +316,7 @@ fn survey<'c>(mut fields: Vec<Field>, content: &'c Content, rng: Rng) -> Plan<'c
         rng,
         gaps,
         ways,
+        joints,
         delves: Vec::new(),
         ends: Vec::new(),
         landfall,
@@ -314,6 +330,7 @@ fn survey<'c>(mut fields: Vec<Field>, content: &'c Content, rng: Rng) -> Plan<'c
         courts: Vec::new(),
         said,
         shut: BTreeSet::new(),
+        only: None,
         dead: BTreeSet::new(),
         far: std::sync::OnceLock::new(),
         fields,
@@ -454,8 +471,16 @@ fn secrets(plan: &mut Plan) {
         if plan.stage[z as usize].is_none() || plan.size(z) < plan::LEDGE {
             continue;
         }
-        for _ in 0..rng.poisson(plan.size(z) as f64 / 2100.0) {
-            let secret = rng.chance(0.6);
+        let many = rng.poisson(plan.size(z) as f64 / 2100.0);
+        // Nobody goes up into the sky for the view alone.
+        let bare = plan.landfall.contains(&z)
+            && !plan
+                .delves
+                .iter()
+                .flat_map(|d| &d.sites)
+                .any(|s| s.zone == z);
+        for i in 0..many.max(usize::from(bare)) {
+            let secret = rng.chance(0.6) && !(bare && i == 0);
             let words = plan.words(z);
             let treats = treats(content, &words);
             let role = if secret { "secret" } else { "reward" };

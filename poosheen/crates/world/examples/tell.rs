@@ -119,6 +119,108 @@ fn main() {
             let z = &p.zones[*i];
             p.stage[*i].is_none() && (9..180).contains(&z.tiles.len()) && !p.fields[z.field].sky
         });
+        let spans = made.world.areas[0].things.iter().filter_map(|t| {
+            let known = usize::from(t.thing) < content.things.len();
+            known
+                .then(|| &content.things[Ref::new(t.thing)])
+                .filter(|t| t.span.is_some())
+        });
+        let mut bridges: BTreeMap<&str, usize> = BTreeMap::new();
+        spans.for_each(|t| *bridges.entry(&t.name).or_default() += 1);
+        if number("x", -1) >= 0 {
+            for y in number("y", 0) - 5..=number("y", 0) + 5 {
+                let line = (number("x", 0) - 9..=number("x", 0) + 9).map(|x| {
+                    let t = made.world.areas[0].tile(Point::new(x, y));
+                    let sign = |c: &core_::Cell| match c.form {
+                        Form::Floor => char::from_digit(c.level.max(0) as u32, 10).unwrap_or('?'),
+                        Form::Liquid { .. } => '~',
+                        Form::Void => ' ',
+                        _ => '#',
+                    };
+                    t.map_or(String::new(), |t| t.cells.iter().map(sign).collect())
+                });
+                println!("{y:4} {}", line.collect::<Vec<_>>().join(" "));
+            }
+        }
+        for t in made.world.areas[0]
+            .things
+            .iter()
+            .filter(|_| number("x", -1) >= 0)
+        {
+            if (t.at.x - number("x", 0)).abs() < 9
+                && (t.at.y - number("y", 0)).abs() < 6
+                && usize::from(t.thing) < content.things.len()
+            {
+                println!(
+                    "  {} at {},{} to {:?} {:?}",
+                    content.things[Ref::new(t.thing)].name,
+                    t.at.x,
+                    t.at.y,
+                    t.facing,
+                    t.span
+                );
+            }
+        }
+        if number("path", 0) != 0 {
+            // How one comes to a tile with these abilities in hand, by the finished map.
+            let q = made.proof.solver.problem();
+            let w = made.world.areas[0].w;
+            let goal = made
+                .proof
+                .at(0, w, Point::new(number("x", 0), number("y", 0)));
+            let hand: Vec<u32> = args
+                .get("hand")
+                .map_or("", String::as_str)
+                .split(',')
+                .filter_map(|n| content.abilities.iter().position(|a| a.2.name == n))
+                .map(|n| n as u32)
+                .collect();
+            let known = content.abilities.len() as u32;
+            let name = |p: u32| {
+                let Some((k, t)) = made.proof.sample(&made.world, p) else {
+                    return format!("#{p}");
+                };
+                let f = &made.plan.fields[k];
+                let own = (0..f.zone.len() as i32).map(|i| Point::new(i % f.area.w, i / f.area.w));
+                let mut own = own
+                    .filter(|t| made.proof.at(k, f.area.w, *t) == Some(p))
+                    .map(|t| f.zone_at(t));
+                format!(
+                    "{k}:{},{} (zone {:?})",
+                    t.x,
+                    t.y,
+                    own.find(|z| *z != pa_world::field::NONE)
+                )
+            };
+            let mut from: Vec<Option<u32>> = vec![None; q.gifts.len()];
+            from[q.start as usize] = Some(q.start);
+            let mut list = vec![q.start];
+            let mut i = 0;
+            while i < list.len() {
+                for w in &q.ways {
+                    for (a, b, ok) in [(w.from, w.to, true), (w.to, w.from, w.back)] {
+                        let open = |c: &graph::solve::Clause| {
+                            c.facts.iter().all(|f| *f >= known || hand.contains(f))
+                        };
+                        if ok
+                            && a == list[i]
+                            && from[b as usize].is_none()
+                            && w.lock.0.iter().any(open)
+                        {
+                            from[b as usize] = Some(a);
+                            list.push(b);
+                        }
+                    }
+                }
+                i += 1;
+            }
+            let mut at = goal;
+            while let Some(p) = at {
+                println!("  by {}", name(p));
+                at = from[p as usize].filter(|a| *a != p);
+            }
+        }
+        println!("  spans: {bridges:?}");
         println!("  {} small pieces of ground hold nothing", idle.count());
         println!(
             "  {had} of {ground} tiles of ground lie on the way; start {:?} in zone {}",

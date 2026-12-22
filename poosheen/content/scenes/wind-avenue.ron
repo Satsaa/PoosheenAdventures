@@ -1,7 +1,7 @@
 (
     name: "Avenue of the winds",
     about: "A road between two places that are both gone.",
-    often: 0.22,
+    often: 0.12,
     at: [("ledge", 0)],
     only: ["sky"],
     lay: [
