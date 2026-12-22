@@ -76,7 +76,7 @@ fn main() {
         for b in &made.deep.built {
             let d = &p.delves[b.delve];
             if number("facts", 0) != 0 {
-                println!("  area {}: {} ({}), door {:?} field {} stage {:?}", b.area, b.name, pa_world::deep::purpose(d), d.sites[0].front, d.sites[0].field, p.stage[d.sites[0].zone as usize]);
+                println!("  area {} in at {:?}: {} ({}), door {:?} field {} stage {:?}", b.area, b.doors[0].1, b.name, pa_world::deep::purpose(d), d.sites[0].front, d.sites[0].field, p.stage[d.sites[0].zone as usize]);
             }
         }
         if number("ways", 0) != 0 {

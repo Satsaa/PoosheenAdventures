@@ -176,7 +176,7 @@ fn settle(plan: &mut Plan, land: &mut Land) -> Towns {
     let seed = rng.nth(0).next_u64();
     land.area = plan.fields[0].area.clone();
     let country = countries(plan);
-    let ways = town::Settings::default();
+    let ways = town::Settings { density: 1.7, ..town::Settings::default() };
     let on = |s: &town::Site| {
         let tile = Point::new(s.at.x, s.at.y);
         (-4..=4).step_by(2).all(|y| {
@@ -189,7 +189,10 @@ fn settle(plan: &mut Plan, land: &mut Land) -> Towns {
     let mut sites = town::sites(seed, land, content, &ways);
     sites.retain(on);
     // Somebody lives where everything begins.
-    let home = |s: &town::Site| s.ruin == 0 && plan.fields[0].zone_at(s.at) == plan.home;
+    let home = |s: &town::Site| {
+        let z = plan.fields[0].zone_at(s.at);
+        s.ruin == 0 && z != NONE && plan.stage[z as usize] == Some(0)
+    };
     if !sites.iter().any(home) {
         let many = town::Settings { density: 12.0, ..ways };
         let found = town::sites(rng.nth(1).next_u64(), land, content, &many);
