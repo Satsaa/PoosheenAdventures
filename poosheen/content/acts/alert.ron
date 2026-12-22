@@ -1,0 +1,22 @@
+// Straightens up, and something appears above its head.
+(
+    clips: ["alert"],
+    seconds: 0.6,
+    frames: 8,
+    once: true,
+    adds: (
+        bones: [(name: "mark", at: (0, 0.1, "tall * 1.02 + 0.12"), swell: (-3, -3, -3))],
+        parts: [
+            (bone: "mark", skin: "star", shape: Limb(to: (0, 0, 0.16), from_r: 0.03, to_r: 0.055), at: (0, 0, 0.12)),
+            (bone: "mark", skin: "star", shape: Ball(0.045)),
+        ],
+    ),
+    tracks: [
+        (role: "mark", of: Swell, keys: [(0.1, (0, 0, 0)), (0.22, (3.3, 3.3, 3.4)), (0.4, (3, 3, 3)), (1, (3, 3, 3))]),
+        (role: "root", of: Move, keys: [(0, (0, 0, 0)), (0.15, (0, 0, 0)), (0.3, (0, 0, 0.1)), (0.5, (0, 0, 0)), (1, (0, 0, 0))]),
+        (role: "body", of: Swell, keys: [(0, (0, 0, 0)), (0.15, (0.08, 0.05, -0.12)), (0.3, (-0.05, 0, 0.1)), (0.55, (0.03, 0, -0.03)), (1, (0, 0, 0.02))]),
+        (role: "head", of: Move, keys: [(0, (0, 0, 0)), (0.18, (0, 0, -0.05)), (0.36, (0, 0.02, 0.06)), (1, (0, 0.02, 0.03))]),
+        (role: "ear", of: Turn, keys: [(0, (0, 0, 0)), (0.2, (0, 14, 0)), (0.4, (0, -14, 0)), (1, (0, -8, 0))]),
+        (role: "arm", of: Turn, keys: [(0, (0, 0, 0)), (0.3, (0, -40, 0)), (0.6, (0, -8, 0)), (1, (0, -8, 0))]),
+    ],
+)

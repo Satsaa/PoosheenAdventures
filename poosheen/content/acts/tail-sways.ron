@@ -1,0 +1,7 @@
+(
+    clips: ["idle", "walk", "alert", "stunned"],
+    layer: true,
+    tracks: [
+        (role: "tail", of: Turn, waves: [(amount: ("4 + i * 2", 0, "10 + i * 6"), phase: "-0.12 * i")]),
+    ],
+)

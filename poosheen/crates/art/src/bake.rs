@@ -3,13 +3,13 @@
 use crate::face::stamps;
 use crate::grain::relief;
 use crate::line::{Drawn, Line, Scene};
-use crate::pose::{Camera, Joint, bone, pose, time};
+use crate::pose::{Camera, Joint, bone, pose, rest, time};
 use crate::sheet::{Bitmap, Cover, Texel};
 use crate::solid::{Placed, Plan, Solid};
 use crate::trace::{Frame, Layer, NOTHING, start};
 use crate::vec::{add, dot, mul, unit};
 use content::Model;
-use content::model::{Clip, Grain, V3};
+use content::model::{Clip, Grain, Skin, V3};
 use core_::geom::{Dir8, Point};
 
 /// A step of the ramp, as a share of a texel's tone.
@@ -91,6 +91,18 @@ impl<'a> Baker<'a> {
         }
     }
 
+    /// Where the joint of a bone is on the picture, in pixels right and down from the pivot, and how high above
+    /// the ground. For what is held, thrown or hit there.
+    pub fn spot(&self, clip: &str, frame: u16, view: Dir8, on: &str) -> Option<(Point, i32)> {
+        let i = self.model.bones.iter().position(|b| b.name == on)? + 1;
+        let clip = self.clip(clip)?;
+        let view = self.view(view);
+        let at = pose(self.model, clip, time(clip, frame), view, self.camera)[i].at;
+        let [x, y] = self.camera.flat(at).map(|v| (v * self.camera.px).round());
+        let high = (at[2] * self.camera.px).round() as i32;
+        Some((Point::new(x as i32, y as i32), high))
+    }
+
     pub fn room(&self, clip: &str, view: Dir8) -> Room {
         self.clip(clip).map_or(
             Room {
@@ -165,6 +177,7 @@ impl<'a> Baker<'a> {
             solids: &solids,
             layers: &layers,
             marks: self.marks(&joints),
+            time: time(clip, number),
         };
         let room = room(&frame);
         let mut bitmap = Bitmap::new(room.w, room.h, room.pivot);
@@ -292,6 +305,24 @@ impl<'a> Baker<'a> {
     }
 }
 
+/// Left, top, right and bottom of a model at rest on the picture, in tiles from where it stands.
+pub fn measure(model: &Model) -> [f32; 4] {
+    let camera = Camera::new(model, 32);
+    Solid::all(model, &Plan::new(model), &rest(model), camera)
+        .iter()
+        .filter_map(|s| s.reach(camera))
+        .reduce(|a, b| {
+            [
+                a[0].min(b[0]),
+                a[1].min(b[1]),
+                a[2].max(b[2]),
+                a[3].max(b[3]),
+            ]
+        })
+        .unwrap_or_default()
+        .map(|v| v * model.size)
+}
+
 fn room(frame: &Frame) -> Room {
     Room {
         w: frame.wide() as u16,
@@ -345,6 +376,18 @@ struct Paint<'a> {
     solids: &'a [Solid],
     layers: &'a [Layer],
     marks: Vec<(usize, usize, Placed)>,
+    /// Of the clip, 0 to 1.
+    time: f32,
+}
+
+/// The ramp of a skin at a place and a time.
+fn ramp(skin: &Skin, world: V3, time: f32) -> [u8; 2] {
+    let ramp = skin.flow.as_ref().map_or(skin.ramp, |f| {
+        let n = f.ramps.len();
+        let along = (world[2] + world[0] * 0.5) / f.band - time * n as f32 * f32::from(f.turns);
+        f.ramps[(along.floor() as i32).rem_euclid(n as i32) as usize]
+    });
+    ramp.index.to_le_bytes()
 }
 
 impl Paint<'_> {
@@ -429,7 +472,7 @@ impl Paint<'_> {
             }
         }
         Texel {
-            ramp: skin.ramp.index.to_le_bytes(),
+            ramp: ramp(skin, world, self.time),
             tone: tone.clamp(0.0, 255.0) as u8,
             cover: Cover::Full,
             normal: normal.map(|v| (128.0 + v * 127.0).round() as u8),

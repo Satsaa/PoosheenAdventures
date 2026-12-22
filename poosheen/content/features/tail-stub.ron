@@ -1,0 +1,8 @@
+(
+    slot: "tail",
+    fit: (weight: 0.8, suits: [("burrower", 3), ("charger", 1.5), ("gentle", 1.5)]),
+    sketch: (
+        bones: [(name: "tail")],
+        parts: [(bone: "tail", skin: "main", shape: Limb(to: (0.02, -0.10, 0.08), from_r: 0.075, to_r: 0.05), join: Soft(0.03))],
+    ),
+)

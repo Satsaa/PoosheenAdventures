@@ -1,0 +1,14 @@
+(
+    slot: "muzzle",
+    fit: (weight: 1.1, only: ["warmblood"], suits: [("charger", 3), ("burrower", 3), ("quadruped", 1.6), ("ambusher", 0.2)], never: ["folk", "airborne"]),
+    names: ["Rooting"],
+    sketch: (
+        dials: [("snout", (0.8, 1.2))],
+        parts: [
+            (bone: "@", skin: "main", shape: Limb(to: (0, "0.14 * snout", -0.02), from_r: "hx * 0.50", to_r: "hx * 0.42"), at: (0, "hy * 0.60", "-hz * 0.25"), join: Soft(0.05)),
+            (bone: "@", skin: "pale", shape: Drum(r: "hx * 0.40", half: 0.03, round: 0.02), at: (0, "hy * 0.60 + 0.14 * snout + hx * 0.34", "-hz * 0.32"), turn: (78, 0, 0)),
+            (bone: "@", skin: "horn", when: "threat > 0.2", shape: Limb(to: (0.045, 0.05, 0.12), from_r: 0.036, to_r: 0.008), at: ("hx * 0.44", "hy * 0.62 + 0.08", "-hz * 0.5"), mirror: true),
+        ],
+        marks: [(bone: "@", skin: "eye", shape: Box((0.018, 0.03, 0.03), 0), at: ("hx * 0.14", "hy * 0.60 + 0.14 * snout + hx * 0.38", "-hz * 0.32"), mirror: true, keep: true)],
+    ),
+)

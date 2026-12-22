@@ -1,0 +1,14 @@
+// Thick at the root, dragged behind in a curve.
+(
+    slot: "tail",
+    fit: (weight: 1.4, only: ["coldblood"]),
+    sketch: (
+        dials: [("tail", (0.8, 1.4))],
+        bones: [(name: "tail"), (name: "mid", role: "tail", parent: "tail", at: ("0.12 * tail", "-0.24 * tail", -0.06)), (name: "tip", role: "tail", parent: "mid", at: ("0.16 * tail", "-0.12 * tail", 0.02))],
+        parts: [
+            (bone: "tail", skin: "main", shape: Limb(to: ("0.12 * tail", "-0.24 * tail", -0.06), from_r: "hx * 0 + 0.13", to_r: 0.095), join: Soft(0.05)),
+            (bone: "mid", skin: "main", shape: Limb(to: ("0.16 * tail", "-0.12 * tail", 0.02), from_r: 0.095, to_r: 0.06), join: Soft(0.03)),
+            (bone: "tip", skin: "main", shape: Limb(to: ("0.13 * tail", 0.02, 0.09), from_r: 0.06, to_r: 0.012), join: Soft(0.03)),
+        ],
+    ),
+)

@@ -1,0 +1,9 @@
+(
+    clips: ["idle", "alert"],
+    layer: true,
+    fit: (needs: ["airborne"]),
+    tracks: [
+        (role: "body", of: Move, waves: [(amount: (0, 0, 0.05))]),
+        (role: "arm", of: Turn, waves: [(amount: (0, 10, 0), phase: 0.2)]),
+    ],
+)

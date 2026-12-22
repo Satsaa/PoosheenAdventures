@@ -1,0 +1,9 @@
+(
+    clips: ["idle", "alert"],
+    layer: true,
+    fit: (needs: ["long-body"]),
+    tracks: [
+        (role: "body", of: Move, waves: [(amount: (0.05, 0, 0))]),
+        (role: "head", of: Turn, waves: [(amount: (0, 7, 0), phase: -0.12)]),
+    ],
+)

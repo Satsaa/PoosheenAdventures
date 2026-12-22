@@ -1,0 +1,13 @@
+(
+    moves: Swims,
+    seconds: 0.7,
+    frames: 8,
+    stride: 0.9,
+    sunk: true,
+    tracks: [
+        (role: "body", of: Move, keys: [(0, (0, 0, -0.16))], waves: [(amount: (0, 0, 0.02))]),
+        (role: "body", of: Turn, waves: [(amount: (0, 0, 9))]),
+        (role: "tail", of: Turn, waves: [(amount: (0, 0, "10 + 16 * i"), phase: -0.2)]),
+        (role: "fin", of: Turn, waves: [(amount: (0, 22, 0), phase: 0.3)]),
+    ],
+)

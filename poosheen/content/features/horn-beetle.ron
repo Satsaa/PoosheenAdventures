@@ -1,0 +1,14 @@
+// Forked like a stag's, and used like one.
+(
+    slot: "horns",
+    fit: (weight: 2.4, only: ["chitin"], suits: [("charger", 6), ("spidery", 0)]),
+    words: ["horned"],
+    names: ["Stag"],
+    sketch: (
+        dials: [("horns", (0.9, 1.5))],
+        parts: [
+            (skin: "horn", shape: Limb(to: (0, "0.16 * horns", "0.20 * horns"), from_r: 0.07, to_r: 0.045), at: (0, "hy * 0.45", "hz * 0.6")),
+            (skin: "horn", shape: Limb(to: ("0.10 * horns", 0.04, "0.09 * horns"), from_r: 0.045, to_r: 0.012), at: (0, "hy * 0.45 + 0.16 * horns", "hz * 0.6 + 0.20 * horns"), mirror: true, join: Soft(0.02)),
+        ],
+    ),
+)

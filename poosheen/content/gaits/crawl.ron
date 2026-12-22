@@ -1,0 +1,13 @@
+// Reaches out with some arms while the others pull.
+(
+    moves: Floats,
+    seconds: 1.0,
+    frames: 10,
+    stride: 0.5,
+    tracks: [
+        (role: "limb", of: Turn, waves: [(amount: (0, 9, 12), phase: "i * 0.37")]),
+        (role: "curl", of: Turn, waves: [(amount: (0, 24, 16), phase: "i * 0.37 - 0.15")]),
+        (role: "body", of: Move, waves: [(amount: (0, 0.02, 0.035), turns: 2)]),
+        (role: "body", of: Swell, waves: [(amount: (-0.04, -0.03, 0.06), turns: 2)]),
+    ],
+)

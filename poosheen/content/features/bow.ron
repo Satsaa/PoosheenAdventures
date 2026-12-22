@@ -1,0 +1,16 @@
+(
+    slot: "weapon",
+    fit: (weight: 9, only: ["archer"]),
+    words: ["bow"],
+    names: ["Bow"],
+    sketch: (
+        bones: [(name: "weapon", role: "held", turn: (0, 0, 0))],
+        parts: [
+            (bone: "weapon", skin: "wood", shape: Limb(to: (0.10, 0, 0.17), from_r: 0.034, to_r: 0.028), at: (-0.08, 0.05, 0.05)),
+            (bone: "weapon", skin: "wood", shape: Limb(to: (0.12, 0, 0.09), from_r: 0.028, to_r: 0.018), at: (0.02, 0.05, 0.22), join: Soft(0.02)),
+            (bone: "weapon", skin: "wood", shape: Limb(to: (0.10, 0, -0.17), from_r: 0.034, to_r: 0.028), at: (-0.08, 0.05, -0.05)),
+            (bone: "weapon", skin: "wood", shape: Limb(to: (0.12, 0, -0.09), from_r: 0.028, to_r: 0.018), at: (0.02, 0.05, -0.22), join: Soft(0.02)),
+            (bone: "weapon", skin: "cloth2", shape: Limb(to: (0, 0, 0.6), from_r: 0.008, to_r: 0.008), at: (0.13, 0.05, -0.30)),
+        ],
+    ),
+)

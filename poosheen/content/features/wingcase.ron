@@ -1,0 +1,14 @@
+// Two shells that meet in the middle, shining.
+(
+    slot: "wingcase",
+    fit: (weight: 2.4, suits: [("spidery", 0.05), ("charger", 2), ("gentle", 2)]),
+    words: ["cased"],
+    sketch: (
+        parts: [(bone: "@", skin: "accent", shape: Egg(("hx * 0.62", "hy * 1.02", "hz * 0.92")), at: ("hx * 0.44", "-hy * 0.02", "hz * 0.14"), turn: (0, 10, 5), mirror: true)],
+        marks: [
+            (bone: "@", skin: "dark", shape: Ball("hx * 0.20"), at: ("hx * 0.62", "hy * 0.35", "hz * 0.86"), mirror: true),
+            (bone: "@", skin: "dark", shape: Ball("hx * 0.16"), at: ("hx * 0.55", "-hy * 0.35", "hz * 1.0"), mirror: true),
+        ],
+        skins: [("accent", (like: "accent", shine: 0.8, polish: 0.5))],
+    ),
+)

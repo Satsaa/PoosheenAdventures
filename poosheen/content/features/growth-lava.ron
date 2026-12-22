@@ -1,0 +1,14 @@
+(
+    slot: "growth",
+    fit: (weight: 8, only: ["fire", "fiery"]),
+    words: ["burning"],
+    names: ["Molten"],
+    light: (color: 0xff8030, reach: 3.0, power: 0.9, flicker: 0.4),
+    sketch: (
+        bones: [(name: "fire", role: "flame", at: (0, "-hy * 0.2", "hz * 0.8"))],
+        parts: [
+            (bone: "fire", skin: "flame", shape: Limb(to: (0.02, -0.02, 0.26), from_r: 0.14, to_r: 0.01)),
+            (bone: "fire", skin: "flame", shape: Limb(to: (0.05, 0, 0.17), from_r: 0.09, to_r: 0.01), at: ("hx * 0.4", 0, -0.02), mirror: true, join: Soft(0.04)),
+        ],
+    ),
+)

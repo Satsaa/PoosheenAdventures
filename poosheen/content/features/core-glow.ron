@@ -1,0 +1,14 @@
+(
+    slot: "core",
+    fit: (weight: 2),
+    words: ["cored"],
+    light: (color: 0xffc060, reach: 2.4, power: 0.7, flicker: 0.1),
+    sketch: (
+        bones: [(name: "core", role: "core")],
+        parts: [
+            (bone: "core", skin: "dark", shape: Drum(r: 0.125, half: 0.05, round: 0.02), turn: (90, 0, 0)),
+            (bone: "core", skin: "glow", shape: Ball(0.09), at: (0, 0.03, 0)),
+        ],
+        skins: [("glow", (like: "accent", glow: 0.95))],
+    ),
+)

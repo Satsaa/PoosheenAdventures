@@ -1,0 +1,10 @@
+(
+    slot: "ears",
+    fit: (weight: 1, suits: [("gentle", 2), ("brute", 1.6)], only: ["warmblood"], never: ["armored-head"]),
+    sketch: (
+        dials: [("ears", (0.8, 1.3))],
+        bones: [(name: "ear", both: true, at: ("hx * 0.76", -0.02, "hz * 0.66"))],
+        parts: [(bone: "ear", skin: "main", shape: Egg(("0.10 * ears", 0.06, "0.10 * ears")), join: Soft(0.02))],
+        marks: [(bone: "ear", skin: "pale", shape: Egg(("0.055 * ears", 0.05, "0.055 * ears")), at: (0, 0.06, -0.005))],
+    ),
+)

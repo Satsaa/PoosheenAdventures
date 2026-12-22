@@ -74,6 +74,15 @@ impl Placed {
         Some(placed)
     }
 
+    /// The same limb, ending at this place instead.
+    pub fn toward(mut self, end: V3) -> Self {
+        let inside = self.inside(end);
+        if let Shape::Limb { to, .. } = &mut self.shape {
+            *to = inside;
+        }
+        self
+    }
+
     pub fn inside(&self, world: V3) -> V3 {
         add(self.into.times(world), self.shift)
     }
@@ -207,6 +216,10 @@ impl Plan {
                                 };
                                 let d =
                                     Placed::new(p.shape, p.at, p.turn, q.mirrored, &whole, camera)
+                                        .map(|q| match &p.toward {
+                                            Some(b) => q.toward(joints[bone(model, b)].at),
+                                            None => q,
+                                        })
                                         .map_or(f32::MAX, |p| p.distance(p.inside(middle)));
                                 (d, q.solid)
                             })
@@ -262,6 +275,11 @@ impl Solid {
 
     /// All solids of a drawing, by number. Hidden ones are empty.
     pub fn all(model: &Model, plan: &Plan, joints: &[Joint], camera: Camera) -> Vec<Self> {
+        let toward: Vec<Option<usize>> = model
+            .parts
+            .iter()
+            .map(|p| p.toward.as_ref().map(|b| bone(model, b)))
+            .collect();
         let place = |p: &Piece| {
             let part = &model.parts[p.part];
             Placed::new(
@@ -272,6 +290,10 @@ impl Solid {
                 &joints[p.bone],
                 camera,
             )
+            .map(|q| match toward[p.part] {
+                Some(b) => q.toward(joints[b].at),
+                None => q,
+            })
         };
         let mut out: Vec<Self> = (0..plan.solids)
             .map(|_| Self {

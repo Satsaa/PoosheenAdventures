@@ -1,0 +1,13 @@
+// Straight out to the sides, as goblins have them.
+(
+    slot: "ears",
+    fit: (weight: 1.6, suits: [("furry", 0.3), ("archer", 2), ("swarmer", 1.5)], only: ["warmblood"], never: ["folk", "quadruped", "armored-head"]),
+    words: ["long-eared"],
+    names: ["Long-eared"],
+    sketch: (
+        dials: [("ears", (0.75, 1.3))],
+        bones: [(name: "ear", both: true, at: ("hx * 0.88", -0.03, "hz * 0.12"))],
+        parts: [(bone: "ear", skin: "main", shape: Limb(to: ("0.27 * ears", -0.05, "0.13 * ears"), from_r: 0.085, to_r: 0.012), join: Soft(0.03))],
+        marks: [(bone: "ear", skin: "pale", shape: Limb(to: ("0.17 * ears", 0, "0.08 * ears"), from_r: 0.035, to_r: 0.01), at: (0.03, 0.05, 0.005))],
+    ),
+)

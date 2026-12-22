@@ -1,0 +1,441 @@
+//! From a design to a creature.
+
+use crate::body::Body;
+use crate::creature::{Creature, Going, Stage, Strike};
+use crate::design::{Design, choose};
+use crate::motion::{Clips, Shape, pace, stride};
+use crate::species::Species;
+use content::creature::{Act, Attack, Moves, Showdown, Strikes};
+use content::formula::{Scope, Word};
+use content::model::{Build, Clip, Form, Grain};
+use content::{Content, Ref, Role};
+use core_::Rng;
+use std::collections::BTreeSet;
+
+/// Out of sight, whatever a clip adds.
+const GONE: f32 = -3.0;
+
+pub fn grow(of: &Species, member: u64, content: &Content) -> Creature {
+    let design = Design::new(of, member, content);
+    let plan = &content.plans[of.plan];
+    let way = &content.ways[of.way];
+    let breed = of.breed.map(|b| &content.breeds[b]);
+    let variant = of.variant.map(|v| &content.variants[v]);
+    let showdown = of.showdown.map(|s| &content.showdowns[s]);
+    let kit = design.kit.map(|k| &content.kits[k]);
+    let species = design.species();
+    let own = design.member();
+    let coat = design.coat;
+
+    let mut scope = Scope::default();
+    let rank = match of.rank {
+        Role::Critter => 0.0,
+        Role::Miniboss => 2.0,
+        Role::Boss => 3.0,
+        _ => 1.0,
+    };
+    scope.set("rank", rank);
+    scope.set("threat", of.threat);
+    let mut body = Body::new(design, scope);
+    body.plan(&plan.sketch);
+
+    // How big.
+    let reach = art::measure(&body.model);
+    let (tall, wide) = (-reach[1], reach[2] - reach[0]);
+    body.scope.set("tall", tall);
+    body.scope.set("wide", wide);
+    let between = |(a, b): (f32, f32), name: &str| a + (b - a) * species.fork(name).unit() as f32;
+    let size = match showdown {
+        Some(s) => between(s.tall, "tall") / tall.max(wide * 0.62).max(0.1),
+        None => {
+            let ranked = if of.rank == Role::Critter { 0.62 } else { 0.94 + 0.16 * of.threat };
+            let bred = breed.map_or(1.0, |b| between(b.size, "bred"));
+            between(plan.size, "size") * between(way.size, "way-size") * ranked * bred
+        }
+    };
+    let size = size
+        * variant.map_or(1.0, |v| v.size)
+        * kit.map_or(1.0, |k| k.size)
+        * (1.0 + own.fork("size").normal().clamp(-2.0, 2.0) as f32 * 0.03);
+    body.model.size = size;
+    if size > 1.3 {
+        // Hair and scales do not grow as much as who wears them.
+        let less = 1.0 / libm::powf(size, 0.65);
+        for g in body.model.skins.iter_mut().filter_map(|s| s.grain.as_mut()) {
+            *g = finer(*g, less);
+        }
+    }
+
+    // What it does.
+    let mut rng = species.fork("gait");
+    let gait = breed.and_then(|b| b.gait).or_else(|| {
+        choose(&content.gaits, &body.design.words, &mut rng, |r, g| {
+            let own = plan.gaits.iter().find(|q| q.0 == r)?;
+            Some((&g.fit, f64::from(own.1)))
+        })
+    });
+    let gait = &content.gaits[gait.unwrap_or(plan.gaits[0].0)];
+    body.design.words.all(&gait.words);
+    let roles: BTreeSet<u64> = body.joints.iter().map(|j| j.role).collect();
+    let attacks = attacks(of, &body, &roles, content);
+    let named: BTreeSet<&Word> = content.acts.iter().flat_map(|(.., a)| &a.clips).collect();
+    let mut acts: Vec<(&Word, &Act)> = Vec::new();
+    for clip in named {
+        let mut rng = species.fork("act").fork(&clip.text);
+        let main = choose(&content.acts, &body.design.words, &mut rng, |_, a| {
+            (!a.layer && a.clips.contains(clip)).then_some((&a.fit, 1.0))
+        });
+        acts.extend(main.map(|a| (clip, &content.acts[a])));
+        for (_, name, a) in content.acts.iter().filter(|(.., a)| a.layer && a.clips.contains(clip)) {
+            // The same layer on every clip it is for, or on none.
+            let p = body.design.words.weigh(&a.fit);
+            if species.fork("layer").fork(name).chance(p) {
+                acts.push((clip, a));
+            }
+        }
+    }
+    let mut brought: Vec<*const Act> = Vec::new();
+    for (n, (_, a)) in acts.iter().enumerate() {
+        if !brought.contains(&std::ptr::from_ref(*a)) {
+            brought.push(*a);
+            body.bring(&a.adds, &format!("act{n}."));
+        }
+    }
+    for (n, a) in attacks.iter().enumerate() {
+        body.bring(&content.attacks[*a].adds, &format!("hit{n}."));
+    }
+
+    // How it moves.
+    let layers = |clip: &str| -> Vec<&Act> {
+        let key = Word::key(clip);
+        acts.iter().filter(|(w, a)| w.key == key && a.layer).map(|(_, a)| *a).collect()
+    };
+    let faster = way.speed * variant.map_or(1.0, |v| v.speed) * kit.map_or(1.0, |_| 1.0);
+    let mut steps = stride(gait, &body.scope);
+    let frames = f32::from(gait.frames);
+    if gait.moves == Moves::Walks {
+        // Whole pixels for each drawing, so that a foot stays on one.
+        let each = steps.length * size / frames * 32.0;
+        steps.length = each.round().max(1.0) * frames / 32.0 / size;
+    }
+    let walk = Shape {
+        seconds: gait.seconds.of(&body.scope) / faster.max(0.1),
+        frames: gait.frames,
+        once: false,
+        sunk: gait.sunk,
+        from: 0.0,
+        to: 1.0,
+    };
+    body.scope.set("stride", steps.length);
+    let mut clips: Vec<(String, Clip)> = Vec::new();
+    {
+        let mut c = Clips::new(body.joints.len());
+        c.walk(&body, steps, walk);
+        c.lay(&mut body, &gait.tracks, walk);
+        for a in layers("walk") {
+            c.lay(&mut body, &a.tracks, walk);
+        }
+        clips.push(("walk".into(), c.finish(&body, walk)));
+    }
+    for (clip, a) in acts.iter().filter(|(_, a)| !a.layer) {
+        let shape = Shape {
+            seconds: a.seconds,
+            frames: a.frames,
+            once: a.once,
+            sunk: a.sunk,
+            from: 0.0,
+            to: 1.0,
+        };
+        let mut c = Clips::new(body.joints.len());
+        c.lay(&mut body, &a.tracks, shape);
+        for a in layers(&clip.text) {
+            c.lay(&mut body, &a.tracks, shape);
+        }
+        clips.push((clip.text.clone(), c.finish(&body, shape)));
+    }
+    let mut strikes = Vec::new();
+    for (n, r) in attacks.iter().enumerate() {
+        let a = &content.attacks[*r];
+        let end = if n == 0 { String::new() } else { format!("-{}", n + 1) };
+        let seconds = [a.seconds.0, a.seconds.1, a.seconds.2];
+        let frames = [a.frames.0, a.frames.1, a.frames.2];
+        let names = ["windup", "attack", "recover"].map(|w| format!("{w}{end}"));
+        for (k, name) in names.iter().enumerate() {
+            // The last drawing of one is not the first of the next: that would be a moment of standing still.
+            let from = if k == 0 { 0.0 } else { 1.0 / f32::from(frames[k]) };
+            let shape = Shape {
+                // Great ones are slower, and warn longer.
+                seconds: seconds[k] * (1.0 + 0.18 * (rank - 1.0).max(0.0)),
+                frames: frames[k],
+                once: true,
+                sunk: false,
+                from: k as f32 + from,
+                to: k as f32 + 1.0,
+            };
+            let mut c = Clips::new(body.joints.len());
+            c.lay(&mut body, &a.tracks, shape);
+            for l in layers("attack") {
+                c.lay(&mut body, &l.tracks, shape);
+            }
+            clips.push((name.clone(), c.finish(&body, shape)));
+        }
+        let [windup, clip, recover] = names;
+        strikes.push(Strike {
+            name: a.name.clone(),
+            hits: sized(a.strikes, size),
+            windup,
+            clip,
+            recover,
+            hurts: (f32::from(a.hurts) * (0.7 + 0.4 * rank + of.threat * 0.8)).round().max(1.0) as u8,
+            rests: a.rests,
+            shot: None,
+        });
+    }
+    body.model.clips.extend(clips);
+    let stage = showdown.map(|s| stage(s, &mut body));
+
+    let mut model = std::mem::take(&mut body.model);
+    let going = Going {
+        moves: gait.moves,
+        speed: steps.length * size / walk.seconds,
+        stride: steps.length * size,
+        pace: pace(gait, &mut body.scope),
+    };
+    let weight = match (of.rank, size) {
+        (Role::Critter, _) => 1,
+        (Role::Miniboss | Role::Boss, _) => 3,
+        _ => plan.weight,
+    };
+    let hearts = [2.0, 6.0 + 14.0 * of.threat, 40.0 + 40.0 * of.threat, 110.0 + 120.0 * of.threat]
+        [rank as usize]
+        * [0.6, 1.0, 1.5][usize::from(plan.weight.clamp(1, 3)) - 1];
+    let mut drops: Vec<String> = way.drops.iter().map(|w| w.text.clone()).collect();
+    if let Some(b) = breed {
+        drops.splice(0..0, b.drops.iter().map(|w| w.text.clone()));
+    }
+    let mut says: Vec<String> = kit.map_or_else(Vec::new, |k| k.says.clone());
+    says.extend(breed.into_iter().flat_map(|b| b.says.iter().cloned()));
+    let light = body.lights.iter().max_by(|a, b| a.reach.total_cmp(&b.reach)).copied();
+    let name = name(of, &body, coat, own, content);
+
+    // What it sends flying wears the same colors.
+    let names: Vec<_> = attacks.iter().map(|a| &content.attacks[*a]).collect();
+    let Body { mut design, mut scope, .. } = body;
+    for (s, a) in strikes.iter_mut().zip(names) {
+        if let Some(sketch) = &a.shot {
+            let (d, sc, m) = shot(design, scope, sketch, size, content);
+            (design, scope) = (d, sc);
+            s.shot = Some(m);
+        }
+    }
+    model.size = size;
+    Creature {
+        name,
+        about: showdown.map_or_else(
+            || breed.map_or_else(|| way.about.clone(), |b| b.about.clone()),
+            |s| s.about.clone(),
+        ),
+        girth: wide * 0.36 * size,
+        tall: tall * size,
+        model,
+        rank: of.rank,
+        weight,
+        hearts: hearts.round() as u16,
+        going,
+        senses: way.senses,
+        temper: way.temper,
+        group: if showdown.is_some() { (1, 1) } else { way.group },
+        strikes,
+        weakness: way.weakness.clone(),
+        drops,
+        light,
+        says,
+        stage,
+    }
+}
+
+fn shot<'a>(
+    design: Design<'a>,
+    scope: Scope,
+    sketch: &'a content::creature::Sketch,
+    size: f32,
+    content: &'a Content,
+) -> (Design<'a>, Scope, content::Model) {
+    let mut body = Body::new(design, scope);
+    body.plan(sketch);
+    let shape = Shape {
+        seconds: 0.4,
+        frames: 4,
+        once: false,
+        sunk: false,
+        from: 0.0,
+        to: 1.0,
+    };
+    let mut c = Clips::new(body.joints.len());
+    let key = Word::key("shot");
+    for (.., a) in content.acts.iter().filter(|(.., a)| a.clips.iter().any(|w| w.key == key)) {
+        c.lay(&mut body, &a.tracks, shape);
+    }
+    let clip = c.finish(&body, shape);
+    body.model.clips.insert("idle".into(), clip);
+    body.model.size = libm::powf(size, 0.7);
+    (body.design, body.scope, body.model)
+}
+
+const fn finer(g: Grain, by: f32) -> Grain {
+    match g {
+        Grain::Fur(s) => Grain::Fur(s * by),
+        Grain::Scales(s) => Grain::Scales(s * by),
+        Grain::Wood(s) => Grain::Wood(s * by),
+        Grain::Rock(s) => Grain::Rock(s * by),
+        Grain::Weave(s) => Grain::Weave(s * by),
+        Grain::Planks(s) => Grain::Planks(s * by),
+        Grain::Leaves(s) => Grain::Leaves(s * by),
+    }
+}
+
+fn attacks(
+    of: &Species,
+    body: &Body<'_>,
+    roles: &BTreeSet<u64>,
+    content: &Content,
+) -> Vec<Ref<Attack>> {
+    if matches!(of.rank, Role::Folk | Role::Hero) {
+        return Vec::new();
+    }
+    let settled = of.breed.map_or(&[][..], |b| &content.breeds[b].attacks);
+    let mut rng = body.design.species().fork("attacks");
+    let (lo, hi) = content.ways[of.way].attacks;
+    let more = match of.rank {
+        Role::Miniboss => 1,
+        Role::Boss => 2,
+        _ => 0,
+    };
+    let many = usize::from(lo) + rng.below(usize::from(hi.saturating_sub(lo)) + 1) + more;
+    // What a phase is about, it can do.
+    let phases = of.showdown.map_or(&[][..], |s| &content.showdowns[s].phases);
+    let mut out: Vec<Ref<Attack>> = settled.to_vec();
+    while out.len() < many.max(settled.len()) {
+        let next = choose(&content.attacks, &body.design.words, &mut rng, |r, a| {
+            let can = a.with.is_empty() || a.with.iter().any(|w| roles.contains(&w.key));
+            let named = Word::key(content.attacks.name(r));
+            let wanted = phases.iter().any(|p| p.attacks.iter().any(|w| w.key == named));
+            (can && !out.contains(&r)).then_some((&a.fit, if wanted { 12.0 } else { 1.0 }))
+        });
+        match next {
+            Some(a) => out.push(a),
+            None => break,
+        }
+    }
+    out
+}
+
+fn sized(s: Strikes, by: f32) -> Strikes {
+    match s {
+        Strikes::Reach { far, wide } => Strikes::Reach { far: far * by, wide: wide * by },
+        Strikes::Ring { far } => Strikes::Ring { far: far * by },
+        Strikes::Grab { far } => Strikes::Grab { far: far * by },
+        Strikes::Lunge { far } => Strikes::Lunge { far: far * libm::powf(by, 0.5) },
+        s => s,
+    }
+}
+
+/// Phases become forms: what is lost is hidden from then on, what is bared is hidden until then.
+fn stage(s: &Showdown, body: &mut Body<'_>) -> Stage {
+    let with = |words: &[Word]| -> Vec<bool> {
+        let mut on: Vec<bool> = Vec::with_capacity(body.joints.len());
+        for (j, b) in body.joints.iter().zip(&body.model.bones) {
+            let above = b.parent.as_ref().and_then(|p| body.model.bones.iter().position(|q| q.name == *p));
+            on.push(words.iter().any(|w| w.key == j.role) || above.is_some_and(|p| on[p]));
+        }
+        on
+    };
+    let mut lost = vec![false; body.joints.len()];
+    let bared: Vec<Vec<bool>> = s.phases.iter().map(|p| with(&p.bares)).collect();
+    let mut hidden: Vec<Vec<bool>> = Vec::new();
+    for (n, p) in s.phases.iter().enumerate() {
+        for (l, now) in lost.iter_mut().zip(with(&p.loses)) {
+            *l |= now;
+        }
+        let covered = |b: usize| bared[n + 1..].iter().any(|v| v[b]) && !bared[..=n].iter().any(|v| v[b]);
+        hidden.push((0..lost.len()).map(|b| lost[b] || covered(b)).collect());
+    }
+    let first = hidden[0].clone();
+    for (b, h) in body.model.bones.iter_mut().zip(&first) {
+        if *h {
+            b.swell = b.swell.map(|v| v + GONE);
+        }
+    }
+    let mut forms = vec![None];
+    for (n, h) in hidden.iter().enumerate().skip(1) {
+        let bones: Vec<Build> = (0..h.len())
+            .filter(|&b| h[b] != first[b])
+            .map(|b| Build {
+                bone: body.model.bones[b].name.clone(),
+                swell: [if h[b] { GONE } else { -GONE }; 3],
+                at: [0.0; 3],
+            })
+            .collect();
+        let name = format!("phase-{}", n + 1);
+        body.model.forms.insert(name.clone(), Form { size: 1.0, bones });
+        forms.push(Some(name));
+    }
+    Stage {
+        about: s.about.clone(),
+        phases: s.phases.clone(),
+        forms,
+        arena: s.arena.clone(),
+    }
+}
+
+fn name(
+    of: &Species,
+    body: &Body<'_>,
+    coat: Option<&content::creature::Coat>,
+    own: Rng,
+    content: &Content,
+) -> String {
+    let species = body.design.species();
+    let pick = |s: &[String], of: &str| species.fork("name").fork(of).pick(s).cloned();
+    if of.rank == Role::Folk {
+        return person(own.fork("person"));
+    }
+    let kind = of.breed.map_or_else(
+        || {
+            let noun = pick(&content.plans[of.plan].nouns, "noun").unwrap_or_default();
+            // Named after what is most striking on it, or after its color.
+            let color = coat.and_then(|c| pick(&c.names, "coat"));
+            let mark = species.fork("name").fork("mark").pick(&body.names).map(|s| (*s).to_owned());
+            let first = if species.fork("name").chance(0.45) { mark.or(color) } else { color.or(mark) };
+            first.map_or_else(|| noun.clone(), |f| format!("{f} {noun}"))
+        },
+        |b| {
+            let kit = body.design.kit.map(|k| content.kits[k].name.clone());
+            let b = &content.breeds[b].name;
+            kit.map_or_else(|| b.clone(), |k| format!("{b} {k}"))
+        },
+    );
+    let varied = of.variant.and_then(|v| pick(&content.variants[v].names, "variant"));
+    let kind = varied.map_or_else(|| kind.clone(), |v| format!("{v} {kind}"));
+    let Some(s) = of.showdown else { return kind };
+    let title = pick(&content.showdowns[s].titles, "title").unwrap_or_default();
+    if of.breed.is_some() {
+        return format!("{kind}, {title}");
+    }
+    format!("{} the {kind}, {title}", person(species.fork("champion")))
+}
+
+/// A name for somebody.
+fn person(mut rng: Rng) -> String {
+    const FIRST: [&str; 20] = [
+        "B", "Br", "D", "F", "G", "Gr", "H", "K", "L", "M", "N", "P", "R", "S", "T", "Tr", "V", "W",
+        "Z", "J",
+    ];
+    const VOWEL: [&str; 9] = ["a", "e", "i", "o", "u", "oo", "ee", "au", "y"];
+    const MIDDLE: [&str; 14] = [
+        "bb", "dd", "l", "ll", "m", "nk", "r", "rr", "sk", "tt", "zz", "mb", "ff", "n",
+    ];
+    const END: [&str; 12] = ["a", "o", "e", "us", "in", "ock", "el", "y", "ip", "um", "ert", "is"];
+    let mut one = |of: &[&'static str]| of[rng.below(of.len())];
+    format!("{}{}{}{}", one(&FIRST), one(&VOWEL), one(&MIDDLE), one(&END))
+}

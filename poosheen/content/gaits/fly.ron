@@ -1,0 +1,11 @@
+(
+    moves: Flies,
+    seconds: 0.44,
+    frames: 6,
+    stride: 0.62,
+    tracks: [
+        (role: "body", of: Move, waves: [(amount: (0, 0, 0.05), phase: 0.5)]),
+        (role: "body", of: Turn, keys: [(0, (-8, 0, 0))]),
+        (role: "claw", of: Turn, keys: [(0, (22, 0, 0))], waves: [(amount: (8, 0, 0))]),
+    ],
+)

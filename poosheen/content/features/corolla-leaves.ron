@@ -1,0 +1,8 @@
+(
+    slot: "corolla",
+    fit: (weight: 1.2, suits: [("lurker", 1.6)]),
+    sketch: (
+        bones: [(name: "petal{i}", role: "petal", times: 5, at: (0, -0.06, 0), turn: (0, "i * 72 - 72", 0))],
+        parts: [(bone: "petal{i}", times: 5, skin: "leaf", shape: Blade(half: "hx * 0.42", length: "hz * 1.9", thick: 0.03, bend: 0.05))],
+    ),
+)

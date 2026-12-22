@@ -1,0 +1,15 @@
+(
+    slot: "weapon",
+    fit: (weight: 8, only: ["magic"]),
+    words: ["staff"],
+    light: (color: 0xb088ff, reach: 2.5, height: 1.0, power: 0.7, flicker: 0.2),
+    sketch: (
+        bones: [(name: "weapon", role: "held", turn: (6, 6, 0)), (name: "gem", parent: "weapon", at: (0, 0.05, 0.66))],
+        parts: [
+            (bone: "weapon", skin: "wood", shape: Limb(to: (0, 0, 0.84), from_r: 0.03, to_r: 0.034), at: (0, 0.05, -0.28)),
+            (bone: "weapon", skin: "wood", shape: Limb(to: (0.09, 0, 0.12), from_r: 0.03, to_r: 0.018), at: (0, 0.05, 0.52), mirror: true, join: Soft(0.02)),
+            (bone: "gem", skin: "accent", shape: Ball(0.085)),
+        ],
+        skins: [("accent", (like: "accent", glow: 0.85, shine: 0.8, polish: 0.6))],
+    ),
+)

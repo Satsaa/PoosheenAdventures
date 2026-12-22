@@ -1,0 +1,14 @@
+// A kettle with a rim, a size too big.
+(
+    slot: "helmet",
+    fit: (weight: 2, only: ["handed"], suits: [("guard", 3)], never: ["folk", "robed"]),
+    words: ["armored-head"],
+    names: ["Iron"],
+    sketch: (
+        parts: [
+            (skin: "metal", bone: "@", shape: Egg(("hx * 1.07", "hy * 1.10", "hz * 0.84")), at: (0, -0.02, "hz * 0.52")),
+            (skin: "metal", bone: "@", shape: Ring(r: "hx * 1.04", tube: 0.035), at: (0, -0.01, "hz * 0.36"), join: Soft(0.01)),
+            (skin: "trim", bone: "@", shape: Limb(to: (0, 0, 0.13), from_r: 0.045, to_r: 0.015), at: (0, -0.02, "hz * 1.30")),
+        ],
+    ),
+)

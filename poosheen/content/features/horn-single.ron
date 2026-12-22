@@ -1,0 +1,9 @@
+(
+    slot: "horns",
+    fit: (weight: 0.6, suits: [("charger", 2.5), ("chitin", 3)], never: ["folk", "jelly"]),
+    names: ["Spear-nosed"],
+    sketch: (
+        dials: [("horns", (0.8, 1.6))],
+        parts: [(skin: "horn", shape: Limb(to: (0, "0.14 * horns", "0.26 * horns"), from_r: "0.075 * horns", to_r: 0.012), at: (0, "hy * 0.52", "hz * 0.66"))],
+    ),
+)

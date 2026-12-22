@@ -1,0 +1,39 @@
+// Rooted where it grew, and hungry.
+(
+    nouns: ["Snapper", "Bloom", "Bramble", "Maw", "Stalk"],
+    fit: (weight: 1, suits: [("forest", 2.5), ("bog", 2), ("wet", 1.3), ("open", 1.1), ("cold", 0.15), ("rocky", 0.3), ("critter", 0.4), ("dungeon", 0.5)], never: ["water", "fire"]),
+    words: ["plantlike", "rooted"],
+    ways: [("lurker", 1.6), ("spitter", 1.4), ("summoner", 0.2)],
+    gaits: [("rooted", 1)],
+    size: (0.95, 1.1),
+    weight: 3,
+    sketch: (
+        dials: [("bulk", (0, 1)), ("tall", (0, 1)), ("head", (0, 1)), ("leaves", (3.6, 6.4))],
+        lets: [
+            ("leaves", "round(leaves)"),
+            ("sz", "0.16 + 0.12 * tall"),
+            ("hw", "0.25 + 0.09 * head"),
+            ("hd", "0.24 + 0.06 * head"),
+            ("hh", "0.23 + 0.06 * head"),
+        ],
+        bones: [
+            (name: "bulb", at: (0, 0, 0.07)),
+            (name: "leaf{i}", role: "leaf", times: "leaves", at: ("0.10 * cos(i * 360 / leaves + 20)", "0.10 * sin(i * 360 / leaves + 20)", 0.05), turn: (0, 0, "i * 360 / leaves + 20")),
+            (name: "stem", role: "stem", at: (0, -0.02, 0.10)),
+            (name: "stem2", role: "stem", parent: "stem", at: (0.05, -0.05, "sz")),
+            (name: "body", parent: "stem2", at: (-0.05, 0.10, "sz + hh * 0.75")),
+        ],
+        parts: [
+            (bone: "leaf{i}", times: "leaves", skin: "leafy", shape: Blade(half: 0.12, length: "0.36 + 0.10 * bulk", thick: 0.028, bend: 0), turn: (90, 62, 0)),
+            (bone: "bulb", skin: "main", shape: Egg(("0.15 + 0.05 * bulk", 0.14, 0.10))),
+            (bone: "stem", skin: "main", shape: Limb(to: (0.05, -0.05, "sz"), from_r: 0.085, to_r: 0.07), toward: "stem2", join: Soft(0.03)),
+            (bone: "stem2", skin: "main", shape: Limb(to: (-0.05, 0.08, "sz"), from_r: 0.07, to_r: 0.075), toward: "body", join: Soft(0.02)),
+        ],
+        skins: [("leafy", (like: "leaf", shine: 0.15))],
+        sockets: [
+            (name: "crown", bone: "body", takes: ["corolla"], dims: ("hw", "hd", "hh")),
+            (name: "bloom", bone: "body", takes: ["bloom"], dims: ("hw", "hd", "hh")),
+            (name: "vine", bone: "bulb", at: (0, 0, 0), takes: ["vines"], chance: 0.5),
+        ],
+    ),
+)

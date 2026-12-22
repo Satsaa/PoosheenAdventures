@@ -1,0 +1,18 @@
+(
+    slot: "shell",
+    fit: (weight: 2),
+    sketch: (
+        skins: [("shell", (like: "main", shine: 0.4, polish: 0.4))],
+        parts: [
+            (skin: "shell", shape: Egg(("hx", "hy", "hz"))),
+            (skin: "shell", shape: Ring(r: "hx * 0.96", tube: 0.055), at: (0, 0, -0.01), join: Soft(0.02)),
+            (skin: "shell", shape: Egg(("hx * 0.34", "hy * 0.34", "hz * 0.20")), at: (0, "hy * 0.05", "hz * 0.92"), join: Soft(0.02)),
+        ],
+        marks: [
+            (skin: "dark", shape: Box((0.02, "hy * 2", "hz * 0.5"), 0), at: ("hx * 0.44", 0, "hz * 0.75"), turn: (0, -38, 0), mirror: true),
+            (skin: "dark", shape: Box(("hx * 1.1", 0.02, 1), 0), at: (0, "hy * 0.48", "hz * 0.5")),
+            (skin: "dark", shape: Box((0.02, 0.3, "hz * 0.26"), 0), at: (0, "hy * 0.85", "hz * 0.36")),
+            (skin: "accent", shape: Box((1, 1, 0.022), 0), at: (0, 0, 0.055)),
+        ],
+    ),
+)

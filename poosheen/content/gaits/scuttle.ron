@@ -1,0 +1,13 @@
+// Many quick feet. The body hardly moves.
+(
+    moves: Walks,
+    seconds: 0.36,
+    frames: 6,
+    stride: "0.30 + legs * 0.4",
+    stands: 0.5,
+    lift: 0.09,
+    tracks: [
+        (role: "body", of: Move, waves: [(amount: (0, 0, 0.012), turns: 2)]),
+        (role: "body", of: Turn, waves: [(amount: (0, 0, 2.5))]),
+    ],
+)

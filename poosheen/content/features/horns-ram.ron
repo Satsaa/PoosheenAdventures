@@ -1,0 +1,15 @@
+(
+    slot: "horns",
+    fit: (weight: 0.9, only: ["quadruped", "upright"], suits: [("charger", 3), ("high", 2.5), ("gentle", 1)], never: ["folk"]),
+    words: ["horned"],
+    names: ["Ram-horned"],
+    breaks: true,
+    sketch: (
+        dials: [("horns", (0.8, 1.3))],
+        parts: [
+            (skin: "horn", shape: Limb(to: ("0.13 * horns", -0.06, "-0.02"), from_r: "0.072 * horns", to_r: "0.066 * horns"), at: ("hx * 0.62", -0.02, "hz * 0.66"), mirror: true),
+            (skin: "horn", shape: Limb(to: (0.03, 0.04, "-0.15 * horns"), from_r: "0.066 * horns", to_r: "0.052 * horns"), at: ("hx * 0.62 + 0.13 * horns", -0.08, "hz * 0.66 - 0.02"), mirror: true, join: Soft(0.03)),
+            (skin: "horn", shape: Limb(to: ("-0.06", 0.11, "-0.02"), from_r: "0.052 * horns", to_r: 0.012), at: ("hx * 0.62 + 0.13 * horns + 0.03", -0.04, "hz * 0.66 - 0.02 - 0.15 * horns"), mirror: true, join: Soft(0.03)),
+        ],
+    ),
+)

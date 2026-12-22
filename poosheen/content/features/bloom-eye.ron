@@ -1,0 +1,9 @@
+// One big eye with lashes of petals.
+(
+    slot: "bloom",
+    fit: (weight: 1),
+    sketch: (
+        parts: [(bone: "@", skin: "pale", shape: Egg(("hx * 0.92", "hy * 0.8", "hz * 0.92")))],
+        sockets: [(name: "eyes", bone: "@", takes: ["eyes"], dims: ("hx * 0.92", "hy * 0.8", "hz * 0.92"))],
+    ),
+)

@@ -1,0 +1,12 @@
+(
+    slot: "garb",
+    fit: (weight: 1.2, suits: [("dungeon", 0.7)], only: ["handed"], never: ["folk", "robed", "shielded"]),
+    words: ["dressed"],
+    sketch: (
+        parts: [
+            (skin: "wood", bone: "@", shape: Ring(r: "hx * 0.94", tube: 0.04), at: (0, 0, "-hz * 0.30")),
+            (skin: "cloth", bone: "@", shape: Box(("hx * 0.46", 0.03, "hz * 0.34"), 0.03), at: (0, "hy * 0.92", "-hz * 0.62"), turn: (10, 0, 0)),
+        ],
+        skins: [("wood", (like: "wood"))],
+    ),
+)

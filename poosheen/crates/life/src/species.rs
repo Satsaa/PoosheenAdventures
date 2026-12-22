@@ -1,0 +1,235 @@
+//! Species: what a region's creatures of one sort share, and their variants and champions.
+
+use crate::design::choose;
+use crate::judge;
+use crate::words::Words;
+use crate::{Creature, grow};
+use content::creature::{Breed, Plan, Showdown, Variant, Way};
+use content::{Content, Hour, Ref, Role};
+use core_::Rng;
+
+/// What a creature is grown for.
+#[derive(Clone, Debug)]
+pub struct Circumstances {
+    /// Words of the country: tags of its biome and part, or of the place it is met.
+    pub tags: Vec<String>,
+    pub rank: Role,
+    /// 0 for the first creatures met, 1 for the last.
+    pub threat: f32,
+    /// Of a dungeon or event.
+    pub theme: Option<String>,
+    pub hour: Option<Hour>,
+    /// Fire, ice, spark, poison: a word like the others.
+    pub element: Option<String>,
+}
+
+impl Default for Circumstances {
+    fn default() -> Self {
+        Self {
+            tags: Vec::new(),
+            rank: Role::Enemy,
+            threat: 0.3,
+            theme: None,
+            hour: None,
+            element: None,
+        }
+    }
+}
+
+/// The word a rank goes by.
+pub const fn rank_word(rank: Role) -> &'static str {
+    match rank {
+        Role::Hero => "hero",
+        Role::Folk => "folk",
+        Role::Critter => "critter",
+        Role::Enemy => "enemy",
+        Role::Miniboss => "miniboss",
+        Role::Boss => "boss",
+    }
+}
+
+impl Circumstances {
+    pub fn words(&self) -> Words {
+        let mut w = Words::default();
+        self.tags.iter().for_each(|t| w.add(t));
+        w.add(rank_word(self.rank));
+        if self.threat > 0.6 {
+            w.add("dire");
+        }
+        self.theme.iter().chain(&self.element).for_each(|t| w.add(t));
+        match self.hour {
+            Some(Hour::Night) => w.add("night"),
+            Some(Hour::Day) => w.add("day"),
+            None => {}
+        }
+        w
+    }
+}
+
+/// All its members come from here: [`Species::member`].
+#[derive(Clone, Debug)]
+pub struct Species {
+    pub seed: u64,
+    pub plan: Ref<Plan>,
+    pub way: Ref<Way>,
+    pub breed: Option<Ref<Breed>>,
+    pub variant: Option<Ref<Variant>>,
+    pub showdown: Option<Ref<Showdown>>,
+    pub rank: Role,
+    pub threat: f32,
+    pub words: Words,
+}
+
+impl Species {
+    pub fn new(plan: Ref<Plan>, c: &Circumstances, seed: u64, content: &Content) -> Self {
+        Self::make(plan, None, c, seed, content)
+    }
+
+    /// One somebody thought out.
+    pub fn of_breed(breed: Ref<Breed>, c: &Circumstances, seed: u64, content: &Content) -> Self {
+        Self::make(content.breeds[breed].plan, Some(breed), c, seed, content)
+    }
+
+    fn make(
+        plan: Ref<Plan>,
+        breed: Option<Ref<Breed>>,
+        c: &Circumstances,
+        seed: u64,
+        content: &Content,
+    ) -> Self {
+        let p = &content.plans[plan];
+        let root = Rng::new(seed);
+        let mut words = c.words();
+        words.all(&p.words);
+        let settled = breed.and_then(|b| content.breeds[b].way);
+        let way = settled.or_else(|| {
+            choose(&content.ways, &words, &mut root.fork("way"), |r, w| {
+                let own = p.ways.iter().find(|(q, _)| *q == r)?;
+                Some((&w.fit, f64::from(own.1)))
+            })
+        });
+        // The first is what the plan is mostly for, should no way of life suit the circumstances.
+        let way = way.unwrap_or(p.ways[0].0);
+        words.add(content.ways.name(way));
+        words.all(&content.ways[way].words);
+        let mut out = Self {
+            seed,
+            plan,
+            way,
+            breed,
+            variant: None,
+            showdown: None,
+            rank: c.rank,
+            threat: c.threat,
+            words,
+        };
+        if matches!(c.rank, Role::Miniboss | Role::Boss) {
+            out.stage(content);
+        }
+        out
+    }
+
+    /// Gives a miniboss or boss the idea its fight is about.
+    fn stage(&mut self, content: &Content) {
+        let settled = self.breed.map(|b| &content.breeds[b].showdowns);
+        let mut rng = Rng::new(self.seed).fork("showdown");
+        self.showdown = choose(&content.showdowns, &self.words, &mut rng, |r, s| {
+            let ok = settled.is_none_or(|b| b.is_empty() || b.contains(&r));
+            ok.then_some((&s.fit, 1.0))
+        });
+        if let Some(s) = self.showdown {
+            self.words.all(&content.showdowns[s].words);
+        }
+    }
+
+    /// One of them. The same number is the same creature.
+    pub fn member(&self, member: u64, content: &Content) -> Creature {
+        grow::grow(self, member, content)
+    }
+
+    /// Relatives that could live here too.
+    pub fn variants(&self, content: &Content) -> Vec<Self> {
+        content
+            .variants
+            .iter()
+            .filter(|(.., v)| self.words.weigh(&v.fit) > 0.0)
+            .map(|(r, ..)| self.varied(r, content))
+            .collect()
+    }
+
+    pub fn varied(&self, variant: Ref<Variant>, content: &Content) -> Self {
+        let v = &content.variants[variant];
+        Self {
+            variant: Some(variant),
+            threat: (self.threat + v.threat).clamp(0.0, 1.0),
+            ..self.clone()
+        }
+    }
+
+    /// The one the others look up to: the same creature, grown into a miniboss.
+    pub fn champion(&self, content: &Content) -> Self {
+        let mut out = self.clone();
+        out.rank = Role::Miniboss;
+        out.words.add(rank_word(Role::Miniboss));
+        out.words.add("champion");
+        out.stage(content);
+        out
+    }
+}
+
+/// A plan that goes with the circumstances.
+pub fn plan_for(c: &Circumstances, rng: &mut Rng, content: &Content) -> Option<Ref<Plan>> {
+    choose(&content.plans, &c.words(), rng, |_, p| Some((&p.fit, 1.0)))
+}
+
+/// The best looking of a handful of species of one plan, by their pictures. Dearer than [`Species::new`]: some
+/// milliseconds, for what is made once per region.
+pub fn best_of(
+    plan: Ref<Plan>,
+    c: &Circumstances,
+    seed: u64,
+    handful: usize,
+    beside: &[judge::Look],
+    content: &Content,
+) -> (Species, judge::Look) {
+    let root = Rng::new(seed).fork("handful");
+    let palette = art::Palette::new(&content.ramps);
+    let all = (0..handful.max(1) as u64).map(|i| {
+        let s = Species::new(plan, c, root.nth(i).next_u64(), content);
+        let look = judge::look(&s.member(0, content).model, &palette);
+        (s, look)
+    });
+    let mut best: Option<(Species, judge::Look, f32)> = None;
+    for (s, look) in all {
+        let near = beside.iter().map(|b| look.apart(b)).fold(1.0, f32::min);
+        let score = look.score() + near;
+        if best.as_ref().is_none_or(|b| score > b.2) {
+            best = Some((s, look, score));
+        }
+    }
+    let (s, look, _) = best.expect("a handful is one or more");
+    (s, look)
+}
+
+/// The species of a region: `many` on average. Each differs from those before it in how it lives, moves and
+/// looks, as far as there are plans for that here.
+pub fn region(c: &Circumstances, many: f64, seed: u64, content: &Content) -> Vec<Species> {
+    let root = Rng::new(seed);
+    let n = root.fork("many").poisson((many - 1.0).max(0.0)) + 1;
+    let words = c.words();
+    let mut out: Vec<Species> = Vec::new();
+    let mut looks = Vec::new();
+    for i in 0..n as u64 {
+        let mut rng = root.nth(i);
+        let plan = choose(&content.plans, &words, &mut rng, |r, p| {
+            // Seldom the same body twice.
+            let had = out.iter().filter(|s| s.plan == r).count();
+            Some((&p.fit, [1.0, 0.04][had.min(1)]))
+        });
+        let Some(plan) = plan else { continue };
+        let (s, look) = best_of(plan, c, rng.next_u64(), 4, &looks, content);
+        out.push(s);
+        looks.push(look);
+    }
+    out
+}

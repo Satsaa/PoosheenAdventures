@@ -1,0 +1,13 @@
+(
+    slot: "tail",
+    fit: (weight: 1.4, only: ["furry"], suits: [("quadruped", 1.6), ("ambusher", 1.6), ("cold", 2)]),
+    sketch: (
+        dials: [("tail", (0.7, 1.35))],
+        bones: [(name: "tail", at: (0.05, 0, 0)), (name: "tip", role: "tail", parent: "tail", at: ("0.16 * tail", "-0.14 * tail", "0.12 * tail"))],
+        parts: [
+            (bone: "tail", skin: "main", shape: Limb(to: ("0.16 * tail", "-0.14 * tail", "0.12 * tail"), from_r: 0.065, to_r: "0.115 * tail")),
+            (bone: "tip", skin: "main", shape: Limb(to: ("0.04 * tail", -0.04, "0.24 * tail"), from_r: "0.115 * tail", to_r: 0.025), join: Soft(0.04)),
+        ],
+        marks: [(bone: "tip", skin: "pale", shape: Ball("0.13 * tail"), at: ("0.04 * tail", -0.04, "0.25 * tail"))],
+    ),
+)

@@ -1,0 +1,14 @@
+(
+    slot: "helmet",
+    fit: (weight: 1.4, only: ["handed"], suits: [("cold", 3), ("brute", 2), ("horned", 0)], never: ["folk", "robed"]),
+    words: ["armored-head"],
+    names: ["Horn-helmed"],
+    sketch: (
+        parts: [
+            (skin: "metal", bone: "@", shape: Egg(("hx * 1.06", "hy * 1.08", "hz * 0.80")), at: (0, -0.02, "hz * 0.50")),
+            (skin: "horn", bone: "@", shape: Limb(to: (0.12, 0, 0.05), from_r: 0.06, to_r: 0.05), at: ("hx * 0.95", 0, "hz * 0.75"), mirror: true),
+            (skin: "horn", bone: "@", shape: Limb(to: (0.03, 0, 0.17), from_r: 0.05, to_r: 0.01), at: ("hx * 0.95 + 0.12", 0, "hz * 0.75 + 0.05"), mirror: true, join: Soft(0.02)),
+        ],
+        marks: [(bone: "@", skin: "trim", shape: Box(("hx * 0.12", "hy * 2", "hz * 1.2"), 0), at: (0, "hy * 1.0", "hz * 1.0"))],
+    ),
+)

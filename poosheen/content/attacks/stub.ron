@@ -1,0 +1,1 @@
+(name:"Stub", fit:(weight:0.001), strikes: Lunge(far: 1), seconds:(0.4,0.2,0.4), frames:(4,3,4), tracks: [(role:"body", of: Move, keys:[(0,(0,0,0)),(1,(0,-0.1,0)),(1.5,(0,0.2,0)),(3,(0,0,0))])])

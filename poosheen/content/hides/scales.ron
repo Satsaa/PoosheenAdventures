@@ -1,0 +1,5 @@
+(
+    fit: (weight: 2, suits: [("wet", 1.6), ("hot", 1.6), ("water", 2)], only: ["coldblood"]),
+    words: ["scaly"],
+    skins: [("main", (shine: 0.3, polish: 0.4, grain: Scales(0.09))), ("accent", (shine: 0.4, polish: 0.4))],
+)

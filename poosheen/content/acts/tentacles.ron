@@ -1,0 +1,8 @@
+(
+    clips: ["idle", "alert", "stunned", "sleep", "attack"],
+    layer: true,
+    tracks: [
+        (role: "limb", of: Turn, waves: [(amount: (0, 5, 8), phase: "i * 0.37")]),
+        (role: "curl", of: Turn, waves: [(amount: (0, 16, 14), phase: "i * 0.37 - 0.15")]),
+    ],
+)
