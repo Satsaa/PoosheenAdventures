@@ -6,11 +6,12 @@ use crate::maker::Maker;
 use crate::mood;
 use crate::overview::Overview;
 use crate::render::{Renderer, Stats};
-use crate::scene::{Scene, Studio};
+use crate::scene::{Scene, Studio, Who};
 use crate::shade::Shades;
 use content::mood::Over;
 use content::{Content, Mood, Particle, Ref};
 use core_::{Point, World};
+use pact::stage::{Act, Stage, Time};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use std::time::Duration;
@@ -28,6 +29,8 @@ pub struct Settings {
     pub seed: u64,
     pub density: i32,
     pub hour: f32,
+    /// Since the world began.
+    pub day: u32,
     pub playing: bool,
     pub lamps: bool,
     pub shadows: bool,
@@ -42,6 +45,7 @@ impl Default for Settings {
             seed: 1,
             density: 32,
             hour: 10.0,
+            day: 0,
             playing: false,
             lamps: true,
             shadows: false,
@@ -117,10 +121,18 @@ pub struct Viewer {
     /// In tiles.
     centre: (f64, f64),
     trail: Vec<(usize, (f64, f64))>,
-    follow: Option<usize>,
+    follow: Option<Who>,
     window: (u32, u32),
     seconds: f64,
     events: Vec<(Ref<Mood>, f32)>,
+    stage: Option<Arc<dyn Stage>>,
+    /// What is seen now, and in which area.
+    act: Option<(usize, Act)>,
+    /// Names and titles of what can happen.
+    calendar: Vec<pact::stage::Event>,
+    /// Those of them that go on here.
+    on: Vec<usize>,
+    page: usize,
     /// Zoom asked for by gestures and not yet a whole step.
     pinch: f64,
     /// What the maker is doing, while it is.
@@ -131,8 +143,10 @@ pub struct Viewer {
     lamps: Vec<Lamp>,
     shades: Shades,
     dots: Vec<Dot>,
-    /// Pictures are made at once rather than over the next frames.
+    /// Pictures are made at once rather than over the next frames, and nothing takes time to come or go.
     pub patient: bool,
+    /// Everything stays as it was made, whatever anybody tells of it.
+    pub still: bool,
     /// Pictures are made by someone else, who watches [`Viewer::studio`].
     away: bool,
 }
@@ -160,6 +174,11 @@ impl Viewer {
             window: (1, 1),
             seconds: 0.0,
             events,
+            stage: None,
+            act: None,
+            calendar: Vec::new(),
+            on: Vec::new(),
+            page: 0,
             pinch: 0.0,
             progress: None,
             stop: false,
@@ -168,6 +187,7 @@ impl Viewer {
             shades: Shades::default(),
             dots: Vec::new(),
             patient: false,
+            still: false,
             away: false,
         }
     }
@@ -205,7 +225,15 @@ impl Viewer {
             f64::from(world.start.x) + 0.5,
             f64::from(world.start.y) + 0.5,
         );
-        self.world = Some(Arc::new(world));
+        let world = Arc::new(world);
+        let maker = &self.maker;
+        self.stage = (!self.still).then(|| maker.stage(&world)).flatten();
+        self.calendar = self.stage.iter().flat_map(|s| s.events()).collect();
+        if self.stage.is_some() && !self.patient {
+            // Laid over some other world by hand, and here nobody could take them off again.
+            self.settings.events.clear();
+        }
+        self.world = Some(world);
         self.trail.clear();
         self.paint_again();
         self.enter(0);
@@ -247,6 +275,7 @@ impl Viewer {
         let scene = Scene::new(world.clone(), index, studio.clone(), self.content.clone());
         self.overviews.clear();
         self.follow = None;
+        self.act = None;
         self.scene = Some(scene);
     }
 
@@ -402,11 +431,11 @@ impl Viewer {
         self.follow = self.scene.as_ref().and_then(|s| s.thing_near(at, 8));
     }
 
-    pub fn follow(&mut self, thing: Option<usize>) {
-        self.follow = thing;
+    pub fn follow(&mut self, who: Option<Who>) {
+        self.follow = who;
     }
 
-    pub const fn following(&self) -> Option<usize> {
+    pub const fn following(&self) -> Option<Who> {
         self.follow
     }
 
@@ -423,8 +452,27 @@ impl Viewer {
         *it = !*it;
     }
 
+    /// Beyond midnight it is another day, though never one before the first.
     pub fn set_hour(&mut self, hour: f32) {
+        let days = hour.div_euclid(24.0) as i64;
+        let day = i64::from(self.settings.day) + days;
+        self.settings.day = u32::try_from(day.max(0)).unwrap_or(u32::MAX);
         self.settings.hour = hour.rem_euclid(24.0);
+    }
+
+    /// Hours since the first midnight.
+    pub fn time(&self) -> Time {
+        f64::from(self.settings.day) * 24.0 + f64::from(self.settings.hour)
+    }
+
+    fn set_time(&mut self, t: Time) {
+        self.settings.day = (t / 24.0).max(0.0) as u32;
+        self.settings.hour = (t.max(0.0) - f64::from(self.settings.day) * 24.0) as f32;
+    }
+
+    /// The day in words, where days differ.
+    pub fn date(&self) -> Option<String> {
+        self.stage.as_ref().map(|s| s.date(self.time()))
     }
 
     pub fn set_density(&mut self, px: i32) {
@@ -458,6 +506,11 @@ impl Viewer {
 
     /// Names, titles and whether they are on, of all events.
     pub fn events(&self) -> Vec<(&str, &str, bool)> {
+        if self.stage.is_some() {
+            let all = self.calendar.iter().enumerate();
+            let show = all.map(|(i, e)| (e.name.as_str(), e.title.as_str(), self.on.contains(&i)));
+            return show.collect();
+        }
         self.content
             .moods
             .iter()
@@ -467,6 +520,51 @@ impl Viewer {
                 (name, m.name.as_str(), on)
             })
             .collect()
+    }
+
+    /// The first of the nine events that keys stand for.
+    pub const fn page(&self) -> usize {
+        self.page
+    }
+
+    pub fn turn_page(&mut self) {
+        self.page += 9;
+        if self.page >= self.events().len() {
+            self.page = 0;
+        }
+    }
+
+    /// Turns an event on or off, or, where they come by themselves, goes to when it next does.
+    pub fn press_event(&mut self, name: &str) -> bool {
+        if self.stage.is_none() {
+            return self.flip_event(name);
+        }
+        self.jump(name)
+    }
+
+    /// Goes to when an event next is, and to where, if it does not come here soon.
+    pub fn jump(&mut self, name: &str) -> bool {
+        let Some((stage, i)) = self
+            .stage
+            .clone()
+            .zip(self.calendar.iter().position(|e| e.name == name))
+        else {
+            return false;
+        };
+        let here = self.scene.as_ref().map_or(0, |s| s.index);
+        let Some((t, area, at)) = stage.next(i, here as u32, self.middle(), self.time()) else {
+            return false;
+        };
+        self.set_time(t);
+        if (area as usize, at) != (here, self.middle()) {
+            self.go(area as usize, Some(at));
+        }
+        true
+    }
+
+    /// The tile in the middle of the window.
+    const fn middle(&self) -> Point {
+        Point::new(self.centre.0 as i32, self.centre.1 as i32)
     }
 
     /// Whether an event of that name exists.
@@ -495,18 +593,55 @@ impl Viewer {
         if self.settings.playing {
             self.set_hour(self.settings.hour + (seconds * 24.0 / DAY) as f32);
         }
-        let (content, on) = (&self.content, &self.settings.events);
-        for (r, strength) in &mut self.events {
-            let to = if on.iter().any(|e| e == content.moods.name(*r)) {
-                1.0
-            } else {
-                0.0
-            };
-            let step = seconds as f32 / EVENT;
-            *strength += (to - *strength).clamp(-step, step);
+        self.settle(seconds as f32 / EVENT);
+    }
+
+    /// Lets moods come and go, by so much at most.
+    fn settle(&mut self, step: f32) {
+        let named = self.settings.events.iter();
+        let mut to: Vec<(Ref<Mood>, f32)> = named
+            .filter_map(|n| Some((self.content.moods.find(n)?, 1.0)))
+            .collect();
+        if let (Some(stage), Some(scene)) = (&self.stage, &self.scene) {
+            let (area, at, t) = (scene.index as u32, self.middle(), self.time());
+            for (mood, s) in stage.moods(area, at, t) {
+                match to.iter_mut().find(|m| m.0 == mood) {
+                    Some(m) => m.1 = m.1.max(s),
+                    None => to.push((mood, s)),
+                }
+            }
+            self.on = stage.on(area, at, t);
         }
-        self.events
-            .retain(|e| e.1 > 0.0 || on.iter().any(|n| n == content.moods.name(e.0)));
+        for (mood, _) in &to {
+            if !self.events.iter().any(|e| e.0 == *mood) {
+                self.events.push((*mood, 0.0));
+            }
+        }
+        self.events.retain_mut(|(r, strength)| {
+            let goal = to.iter().find(|m| m.0 == *r).map_or(0.0, |m| m.1);
+            *strength += (goal - *strength).clamp(-step, step);
+            goal > 0.0 || *strength > 0.0
+        });
+    }
+
+    /// Puts everybody where they are at this moment.
+    fn perform(&mut self) {
+        let t = self.time();
+        let Some((stage, scene)) = self.stage.as_ref().zip(self.scene.as_mut()) else {
+            return;
+        };
+        let index = scene.index;
+        let holds = |(area, a): &(usize, Act)| *area == index && t >= a.from && t < a.until;
+        if !self.act.as_ref().is_some_and(holds) {
+            let act = stage.act(index as u32, t);
+            let land = scene.land();
+            scene.play(&act);
+            if scene.land() != land {
+                self.overviews.clear();
+            }
+            self.act = Some((index, act));
+        }
+        scene.walk(t, self.settings.playing || self.patient);
     }
 
     /// Sets the clock that everything moves by.
@@ -539,6 +674,10 @@ impl Viewer {
         overlay: Option<&Overlay>,
     ) -> Option<Took> {
         let started = Instant::now();
+        if self.patient {
+            self.settle(1.0);
+        }
+        self.perform();
         let light = self.light();
         let scene = self.scene.as_ref()?;
         let px = scene.px();

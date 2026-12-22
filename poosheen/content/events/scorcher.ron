@@ -1,0 +1,26 @@
+(
+    name: "Scorcher",
+    called: "the heat",
+    about: "A day too hot to argue. It ends in thunder more often than not.",
+    tags: ["weather", "hot-weather"],
+    at: Regions((never: ["cold"], likes: [("hot", 2.5), ("dry", 1.5)])),
+    when: [Season([Summer])],
+    chance: 0.12,
+    starts: (9, 11),
+    lasts: (7, 9),
+    fades: 1.2,
+    never_with: ["wet-weather"],
+    calls: [(event: "thunderstorm", chance: 0.45, after: (0, 2))],
+    mood: ("heat", 1),
+    changes: [
+        Folk(who: (never: ["guard", "bold"]), goes: To(["water"]), does: "sits with both feet in the water"),
+        Creatures(many: 0.6),
+        Shops(at: (any: ["inn"]), how: Prices(1.3)),
+    ],
+    says: [
+        "I am not lazy. I am being poached.",
+        "If you fry an egg on that stone, share it.",
+        "The hens are laying them boiled.",
+    ],
+    after: ["Finally a breeze. I have missed my temper."],
+)

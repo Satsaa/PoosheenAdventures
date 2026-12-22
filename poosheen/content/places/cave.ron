@@ -9,4 +9,5 @@
     rest: 4,
     rules: [("loop", 1), ("secret", 1.3), ("reward", 1.2), ("drop", 0.8)],
     shortcuts: 0,
+    found: [("first", 3), ("secret", 3), ("reward", 2)],
 )

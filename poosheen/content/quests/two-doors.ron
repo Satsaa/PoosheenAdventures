@@ -1,0 +1,35 @@
+(
+    name: "Two doors, one wall",
+    about: "Neighbors who have not spoken for years, over a thing neither did. The words one carries can be true, or kind.",
+    weight: 1.3,
+    find: [
+        Person("one", (any: ["old", "grown"], never: ["toud", "monke", "odd-knoblin", "ghostly-folk", "tutel"])),
+        Person("other", (any: ["old", "grown"], town: "one", stranger: "one")),
+        Person("witness", (any: ["gossip", "old", "tutel"], town: "one", stranger: "one")),
+        Thing("cause", (any: ["keepsake"])),
+    ],
+    asks: ["You may tell {other} that I am not speaking to {other.them}. {other.they} borrowed {the cause} and never brought it back. Nine years! Tell {other.them} I have not even noticed."],
+    rumours: ["{one} and {other} have not said a word to each other for nine years. It is the loudest silence in town."],
+    steps: [
+        (act: Talk("other"), says: ["I gave {the cause} back! I laid it on the step, the same night, with a note. A nice note. And {one} never even said thank you. Nine years!"], log: "Hear what {other} says to that."),
+        (act: Talk("witness"), says: ["On the step? The night of the great wind? Child, that wind took my chimney. What do you think it did with {a cause}?"], log: "Somebody must have seen something. {witness}, perhaps."),
+        (act: Get("cause")),
+    ],
+    ends: [
+        (
+            choice: "Bring {the cause} to {one}, and tell of the wind.",
+            steps: [(act: Give(what: "cause", to: "one"), says: ["The wind. Nine years, and it was the WIND? ...What did the note say?"])],
+            says: ["We had tea. It was dreadful. Neither of us knew how to stop. We are having it again tomorrow."],
+            leaves: ["neighbors-made-up"],
+            later: ["{one} and {other} have taken down the wall. Now they quarrel about where to put the stones. They are so happy."],
+        ),
+        (
+            choice: "Give {the cause} to {other}, to bring it over in person.",
+            steps: [(act: Give(what: "cause", to: "other"), says: ["Me? Knock? On THAT door? ...Is my collar straight?"])],
+            says: ["{one} opened. We both said sorry at the same time, and then we both said it was nothing, and then we both cried. In that order."],
+            thanks: "other",
+            pays: 1.1,
+            later: ["I saw {other} knock at {one}'s door. I dropped my bucket."],
+        ),
+    ],
+)

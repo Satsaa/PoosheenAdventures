@@ -1,0 +1,10 @@
+(
+    name: "the stone circle",
+    tags: ["stone-circle", "old-stones", "view", "wild"],
+    seen: ["ring stones"],
+    suits: (never: ["bog", "forest"], likes: [("open", 2)]),
+    weight: 0.6,
+    riddles: [
+        "They have been standing round, waiting for one of them to start the dance.",
+    ],
+)

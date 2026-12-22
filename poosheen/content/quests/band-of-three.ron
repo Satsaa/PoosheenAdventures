@@ -1,0 +1,23 @@
+(
+    name: "A band, of sorts",
+    about: "Three people who each have a reason not to play. Each wants something else, and none of it is money.",
+    weight: 1.6,
+    find: [
+        Person("bard", (any: ["music", "innkeeper", "teacher", "priest"])),
+        Person("shy", (any: ["grown", "old"], never: ["odd-knoblin"], town: "bard", stranger: "bard")),
+        Person("proud", (any: ["grown", "old"], never: ["odd-knoblin"], stranger: "bard")),
+        Thing("whistle", (all: ["tune"])),
+        Place("stage", (any: ["view", "old-stones", "falls"], never: ["in-town"], near: "bard")),
+        Place("square", (any: ["gathering"], town: "bard")),
+    ],
+    asks: ["I have a tune in three parts, and I am one person. {shy} used to play, and stopped. {proud} plays, and will tell you so. Get me those two, and there will be such an evening that people will be late for work."],
+    steps: [
+        (act: Talk("shy"), says: ["I sold mine, the winter my mother was ill. I tell people that I lost the taste for it. ...If I had {a whistle}. But I have not."], log: "Ask {shy} why {shy.they} stopped playing."),
+        (act: Get("whistle")),
+        (act: Give(what: "whistle", to: "shy"), says: ["Do not listen. I have not... oh. Oh, my fingers remember. They never told me."], log: "Bring {the whistle} to {shy}."),
+        (act: Talk("proud"), says: ["Play with THEM? I play where it echoes, my friend. Come to {stage} at sundown. If you still stand there when I am through, we shall see."], log: "Win over {proud} in {proud.town}."),
+        (act: Go("stage"), hours: (18, 21), says: ["It is very long. It is very loud. Toward the end it is, for a moment, so beautiful that a bird stops to listen."], log: "Listen to {proud} at {stage}, {stage.way}, at sundown. All of it."),
+        (act: Go("square"), hours: (18, 22), says: ["One, two, and... It is not good. It is much better than good."], log: "Be at {square} in the evening. They are going to try it."),
+    ],
+    ends: [(says: ["Did you hear it? In the middle, where we all got lost, and came out at the same place? I have waited for that all my life."], pays: 1.1, leaves: ["band-plays"], later: ["The band plays again tonight. Bring something for your ears, or for your heart. It depends on the night."])],
+)

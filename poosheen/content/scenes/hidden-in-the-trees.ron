@@ -1,0 +1,18 @@
+(
+    name: "Behind the trees",
+    about: "A tight ring of trees, with one gap. Children know it.",
+    often: 0.06,
+    at: [("cold", 0)],
+    only: ["trees"],
+    lay: [
+        " ttt ",
+        "t...t",
+        "t.c.t",
+        "t...t",
+        " t.t ",
+    ],
+    key: {
+        't': Any([("tree", 5), ("bush", 1)]),
+        'c': Prize([("chest", 1)]),
+    },
+)

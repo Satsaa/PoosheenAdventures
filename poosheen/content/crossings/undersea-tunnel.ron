@@ -1,0 +1,8 @@
+(
+    name: "Tunnel under the water",
+    about: "Dripping, and longer than one likes.",
+    over: Apart(14, 60),
+    at: [("start", 0.3)],
+    weight: 0.8,
+    lay: [Through([("cave", 1), ("great-cave", 1)]), Bar([("gloom", 2), ("cracked-rock", 1)])],
+)

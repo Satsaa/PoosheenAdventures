@@ -1,0 +1,9 @@
+(
+    about: "Cacti, well apart as they like it.",
+    at: [],
+    only: ["dry"],
+    thick: 0.05,
+    stands: (0.5, 9),
+    near: [(Water, 0.1), (Way, 0.6)],
+    of: [("cactus", 6), ("rock", 2), ("dead-tree", 0.5)],
+)

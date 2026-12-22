@@ -31,6 +31,10 @@ pub struct Place {
     /// How likely two rooms that touch, far apart by foot, get a quick way back between them.
     #[serde(default)]
     pub shortcuts: f32,
+    /// How readily the land makes use of it, by what for: `"first"` for the first find of all, `"key"` for what opens
+    /// the way on, `"end"` where all of it leads, `"secret"`, `"reward"`. Tags of the country around are factors.
+    #[serde(default)]
+    pub found: Vec<(String, f32)>,
 }
 impl Kind for Place {
     const FOLDER: &'static str = "places";

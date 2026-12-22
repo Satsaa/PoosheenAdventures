@@ -1,0 +1,9 @@
+(
+    about: "From those who find things.",
+    from: (any: ["finder", "wise", "wizard", "ghostly-folk", "odd-knoblin"]),
+    weight: 3,
+    effort: (0, 60),
+    coins: 0,
+    things: (any: ["charm", "treasure"], never: ["money"]),
+    thing: true,
+)

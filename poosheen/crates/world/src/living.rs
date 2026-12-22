@@ -1,0 +1,253 @@
+//! Who lives where: species by region and by place, in packs along the way, and champions in their arenas.
+
+use crate::build::apart;
+use crate::deep::Deep;
+use crate::dress::Staged;
+use crate::plan::Plan;
+use content::{Content, Role};
+use core_::{Dir8, Form, Grown, Placed, Point, Rng, World};
+use inside::Slot;
+use life::{Circumstances, Species};
+use pact::Use;
+use std::collections::BTreeMap;
+
+/// Creatures of the world, each design and member once.
+#[derive(Default)]
+pub struct Cast {
+    pub grown: Vec<Grown>,
+    known: BTreeMap<(u64, u16, u64, Option<u16>, u8), u16>,
+}
+
+/// How many differ among those of a kind. More would only fill the memory for pictures.
+const FACES: usize = 3;
+
+impl Cast {
+    /// The number of one of a species in the map.
+    fn one(&mut self, s: &Species, member: u64, content: &Content) -> u16 {
+        let g = s.grown(member);
+        let key = (g.seed, g.plan, member, g.variant, g.rank);
+        let i = *self.known.entry(key).or_insert_with(|| {
+            self.grown.push(g);
+            self.grown.len() as u16 - 1
+        });
+        content.grown(usize::from(i))
+    }
+}
+
+fn placed(thing: u16, at: Point, level: i8, rng: &mut Rng) -> Placed {
+    Placed {
+        thing,
+        at,
+        level,
+        // Mostly to where one sees their faces.
+        facing: [Dir8::S, Dir8::S, Dir8::SE, Dir8::SW, Dir8::E, Dir8::W][rng.below(6)],
+        span: (1, 1),
+        seed: rng.next_u64(),
+        role: None,
+    }
+}
+
+/// Species of one country.
+struct Folk {
+    /// With how many of them go together.
+    foes: Vec<(Species, (u8, u8))>,
+    animals: Vec<(Species, (u8, u8))>,
+    swimmers: Vec<Species>,
+    threat: f32,
+}
+
+/// Fills the open land. Areas are those of the plan's fields.
+pub fn settle(plan: &Plan, staged: &[Staged], cast: &mut Cast, world: &mut World) {
+    let content = plan.content;
+    let root = plan.rng.fork("life");
+    // Every region that has ground one can get to, with a tile of it and how far along it lies.
+    let mut regions: BTreeMap<(usize, u16), (Point, f32, usize)> = BTreeMap::new();
+    for (z, zone) in plan.zones.iter().enumerate() {
+        let Some(stage) = plan.stage[z] else { continue };
+        let along = f32::from(stage) / f32::from(plan.stages.max(2) - 1);
+        for p in &zone.tiles {
+            if let Some(r) = plan.fields[zone.field].region(*p) {
+                let e = regions.entry((zone.field, r)).or_insert((*p, along, 0));
+                e.1 = e.1.min(along);
+                e.2 += 1;
+            }
+        }
+    }
+    let list: Vec<_> = regions.into_iter().collect();
+    let folk: Vec<Folk> = land::par::map(list.len(), |i| {
+        let ((field, region), (at, along, _)) = list[i];
+        let f = &plan.fields[field];
+        let mut rng = root.fork("region").nth(u64::from(region) + ((field as u64) << 32));
+        let tags = f.words(content, at);
+        let threat = 0.08 + 0.8 * along;
+        let of = |rank, tags: Vec<String>, many, seed| {
+            let c = Circumstances { tags, rank, threat, ..Circumstances::default() };
+            life::region(&c, many, seed, content)
+        };
+        let mut wet = tags.clone();
+        wet.push("water".into());
+        let mut foes = of(Role::Enemy, tags.clone(), 2.4, rng.next_u64());
+        let more: Vec<Species> = foes.iter().filter_map(|s| s.relative(&mut rng, content)).collect();
+        foes.extend(more);
+        let packs = |all: Vec<Species>| -> Vec<(Species, (u8, u8))> {
+            all.into_iter()
+                .map(|s| {
+                    let group = s.member(0, content).group;
+                    (s, group)
+                })
+                .collect()
+        };
+        Folk {
+            foes: packs(foes),
+            animals: packs(of(Role::Critter, tags, 2.0, rng.next_u64())),
+            swimmers: of(Role::Critter, wet, 1.2, rng.next_u64()),
+            threat,
+        }
+    });
+    let at: BTreeMap<(usize, u16), usize> = list.iter().enumerate().map(|(i, r)| (r.0, i)).collect();
+    let home = |field: usize, p: Point| {
+        plan.fields[field].region(p).and_then(|r| at.get(&(field, r))).map(|i| &folk[*i])
+    };
+    for (z, zone) in plan.zones.iter().enumerate() {
+        if plan.stage[z].is_none() {
+            continue;
+        }
+        let f = &plan.fields[zone.field];
+        let mut rng = root.fork("zone").nth(z as u64);
+        let mut taken: Vec<Point> = Vec::new();
+        let anchors = &plan.anchors[z];
+        // Packs of foes keep off doors, stairs and people.
+        for (often, foe) in [(150.0, true), (190.0, false)] {
+            for _ in 0..rng.poisson(zone.tiles.len() as f64 / often) {
+                let p = zone.tiles[rng.below(zone.tiles.len())];
+                let Some(folk) = home(zone.field, p) else { continue };
+                let near = anchors.iter().map(|a| apart(*a, p)).min().unwrap_or(99);
+                let from_start = if zone.field == 0 { apart(plan.start, p) } else { 99 };
+                if foe && (near < 6 || from_start < 22 || rng.chance(0.45 * (1.0 - f64::from(folk.threat)))) {
+                    continue;
+                }
+                let kinds = if foe { &folk.foes } else { &folk.animals };
+                let Some((s, group)) = rng.pick(kinds) else { continue };
+                let n = usize::from(group.0) + rng.below(usize::from(group.1.saturating_sub(group.0)) + 1);
+                for _ in 0..n.clamp(1, 6) {
+                    let q = Point::new(p.x + rng.below(7) as i32 - 3, p.y + rng.below(7) as i32 - 3);
+                    let free = f.zone_at(q) == z as u32
+                        && f.use_at(q) != Use::Taken
+                        && anchors.iter().all(|a| apart(*a, q) > 2)
+                        && taken.iter().all(|t| apart(*t, q) > 1);
+                    if free {
+                        taken.push(q);
+                        let t = cast.one(s, rng.below(FACES) as u64, content);
+                        world.areas[zone.field].things.push(placed(t, q, zone.level, &mut rng));
+                    }
+                }
+            }
+        }
+    }
+    waters(plan, home, cast, world, &root);
+    for (i, s) in staged.iter().enumerate() {
+        let mut rng = root.fork("scene").nth(i as u64);
+        let Some(folk) = home(s.field, s.at) else { continue };
+        let level = plan.zones[s.zone as usize].level;
+        let foe = rng.pick(&folk.foes).map(|f| &f.0);
+        let lord = foe.map(|f| f.champion(content));
+        for (p, champion) in &s.foes {
+            let who = if *champion { lord.as_ref() } else { foe };
+            if let Some(who) = who {
+                let member = if *champion { 0 } else { rng.below(FACES) as u64 };
+                let t = cast.one(who, member, content);
+                world.areas[s.field].things.push(placed(t, *p, level, &mut rng));
+            }
+        }
+        for p in &s.critters {
+            if let Some((who, _)) = rng.pick(&folk.animals) {
+                let t = cast.one(who, rng.below(FACES) as u64, content);
+                world.areas[s.field].things.push(placed(t, *p, level, &mut rng));
+            }
+        }
+    }
+}
+
+/// Fish and the like, near shores where they are seen.
+fn waters<'a>(
+    plan: &Plan,
+    home: impl Fn(usize, Point) -> Option<&'a Folk>,
+    cast: &mut Cast,
+    world: &mut World,
+    root: &Rng,
+) {
+    for (k, f) in plan.fields.iter().enumerate() {
+        for y in 1..f.area.h - 1 {
+            for x in 1..f.area.w - 1 {
+                let p = Point::new(x, y);
+                let mut rng = root.fork("water").nth(k as u64).at(x, y);
+                if !rng.chance(0.012) {
+                    continue;
+                }
+                let wet = |p: Point| {
+                    let c = f.area.tile(p).and_then(crate::field::whole);
+                    c.filter(|c| matches!(c.form, Form::Liquid { .. }))
+                };
+                let Some(c) = wet(p).filter(|_| Dir8::ALL.iter().all(|d| wet(p.step(*d)).is_some())) else {
+                    continue;
+                };
+                let swims = plan.content.materials[content::Ref::new(c.material)].liquid.is_some_and(|l| l.swimmable);
+                let near = |r: i32| Dir8::ALL.iter().find_map(|d| home(k, Point::new(x + d.delta().0 * r, y + d.delta().1 * r)));
+                let Some(folk) = near(3).or_else(|| near(6)).filter(|_| swims) else { continue };
+                // Under a bridge nobody sees them, and beside a dock lies the boat.
+                let bare = |t: &Placed| {
+                    let (w, h) = (i32::from(t.span.0), i32::from(t.span.1));
+                    !(t.at.x - 1..t.at.x + w + 1).contains(&x) || !(t.at.y - 1..t.at.y + h + 1).contains(&y)
+                };
+                if let Some(s) = rng.pick(&folk.swimmers)
+                    && f.area.things.iter().all(bare)
+                {
+                    let t = cast.one(s, rng.below(FACES) as u64, plan.content);
+                    world.areas[k].things.push(placed(t, p, c.level, &mut rng));
+                }
+            }
+        }
+    }
+}
+
+/// Fills the places below with those they asked for.
+pub fn haunt(plan: &Plan, deep: &Deep, cast: &mut Cast, world: &mut World) {
+    let content = plan.content;
+    let root = plan.rng.fork("haunt");
+    // All of one place that are wanted alike are of a few kinds.
+    let mut groups: BTreeMap<(usize, Role, Vec<String>), Vec<&Slot>> = BTreeMap::new();
+    for (i, s) in &deep.slots {
+        groups.entry((*i, s.rank, s.wants.clone())).or_default().push(s);
+    }
+    let list: Vec<_> = groups.into_iter().collect();
+    let made: Vec<Vec<Species>> = land::par::map(list.len(), |n| {
+        let ((i, rank, wants), slots) = &list[n];
+        let d = &plan.delves[*i];
+        let mut tags = wants.clone();
+        tags.extend(content.places[d.place].tags.iter().map(|t| t.0.clone()));
+        tags.extend(d.tags.iter().filter(|t| *t != "open").cloned());
+        let strong = slots.iter().map(|s| s.strength).fold(0.0, f32::max);
+        let c = Circumstances { tags, rank: *rank, threat: strong, ..Circumstances::default() };
+        let seed = root.nth(n as u64).next_u64();
+        let many = if matches!(rank, Role::Boss | Role::Miniboss) { 1.0 } else { (slots.len() as f64 / 5.0).clamp(1.0, 3.0) };
+        life::region(&c, many, seed, content)
+    });
+    for (n, ((.., rank, _), slots)) in list.iter().enumerate() {
+        for (k, s) in slots.iter().enumerate() {
+            let mut rng = root.fork("one").nth(n as u64).nth(k as u64);
+            // Those that wait together are of a kind.
+            let mut pack = root.fork("pack").nth(n as u64).nth(u64::from(s.node));
+            let Some(who) = pack.pick(&made[n]) else { continue };
+            let lord = matches!(rank, Role::Boss | Role::Miniboss);
+            let t = cast.one(who, if lord { 0 } else { rng.below(FACES) as u64 }, content);
+            let area = &mut world.areas[s.area as usize];
+            let level = area.tile(s.at).map_or(0, |t| t.cells[2].level);
+            let mut p = placed(t, s.at, level, &mut rng);
+            p.role = s.signal;
+            if lord {
+                p.facing = Dir8::S;
+            }
+            area.things.push(p);
+        }
+    }
+}

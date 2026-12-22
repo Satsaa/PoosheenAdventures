@@ -1,0 +1,8 @@
+(
+    about: "Short enough to be called across a field.",
+    breeds: [("dog", 3), ("fox", 1.2), ("raccoon", 1)],
+    she: ["Bella", "Trixie", "Daisy", "Hazel", "Ginger", "Vixie", "Roxy", "Scarlet"],
+    he: ["Bruno", "Hector", "Rufus", "Buster", "Bosse", "Reinhard", "Ferdinand", "Bandit", "Ruben"],
+    any: ["Scout", "Rusty", "Biscuit", "Patch", "Digger", "Tumble", "Copper"],
+    family: (["Bone", "Stick", "Mud", "Loyal", "Brush", "Hedge", "Russet", "Bark", "Ditch"], ["digger", "wag", "nose", "tail", "fetch", "run", "burrow"]),
+)

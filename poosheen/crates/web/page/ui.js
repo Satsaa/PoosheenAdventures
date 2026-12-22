@@ -68,6 +68,8 @@ function show() {
   if (document.activeElement !== $("hour") || s.playing) $("hour").value = s.hour;
   const minutes = Math.floor(s.hour * 60);
   $("clock").textContent = `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+  $("days").hidden = s.date === null;
+  $("date").textContent = s.date ?? "";
   if (document.activeElement !== $("seed")) $("seed").value = s.seed;
   $("making").hidden = s.progress === null;
   if (s.progress) $("word").textContent = s.progress;

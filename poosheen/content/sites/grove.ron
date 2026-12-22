@@ -1,0 +1,10 @@
+(
+    name: "the grove",
+    tags: ["grove", "trees", "wild"],
+    seen: ["tree", "pines"],
+    suits: (any: ["forest", "trees", "open", "wet"], likes: [("forest", 3)]),
+    weight: 1.4,
+    riddles: [
+        "A crowd that never speaks and always whispers.",
+    ],
+)

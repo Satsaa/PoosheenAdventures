@@ -1,0 +1,9 @@
+(
+    when: [Since("foxes-fed")],
+    who: (any: ["child", "old"]),
+    weight: 2,
+    
+    says: [
+        "There are fox cubs behind the store on some mornings! One of them has a ham as big as itself.",
+    ],
+)

@@ -1,0 +1,2 @@
+(name: "Wind", from: Air, many: 0.09, life: 1.6, starts: (0.3, 3), moves: (9, 0.9, -0.1), varies: 0.3, strays: (0.3, 0.4), shape: Streak(9),
+ colors: [0xe0f0f0, 0xc8dce0, 0xf4fff8], place: Sky, brought: true)

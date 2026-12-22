@@ -1,0 +1,10 @@
+(
+    name: "the mire",
+    tags: ["fishing", "mire", "water", "wild"],
+    seen: ["mire"],
+    suits: (any: ["bog", "wet"]),
+    weight: 1.5,
+    riddles: [
+        "It asks for your boots, and does not say please.",
+    ],
+)

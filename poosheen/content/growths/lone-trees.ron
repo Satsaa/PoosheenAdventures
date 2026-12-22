@@ -1,0 +1,8 @@
+(
+    about: "A tree here and there.",
+    at: [],
+    only: ["grass"],
+    never: ["trees", "cold"],
+    thick: 0.012,
+    of: [("tree", 3), ("bush", 1.5), ("rock", 0.3)],
+)

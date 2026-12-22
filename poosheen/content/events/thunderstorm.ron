@@ -1,0 +1,21 @@
+(
+    name: "Thunderstorm",
+    called: "the storm",
+    about: "What a hot day ends in.",
+    tags: ["weather", "wet-weather", "storm"],
+    at: Regions((never: ["cold"])),
+    chance: 0,
+    starts: (0, 24),
+    lasts: (1.5, 4),
+    fades: 0.4,
+    rank: 2,
+    signs: [(before: 3, seen: "The sky behind the hills is the color of a plum.", says: ["Count between the flash and the bang. If you cannot count that fast, lie down."])],
+    mood: ("thunder", 1),
+    changes: [
+        Folk(goes: Home, does: "counts between flash and bang"),
+        Creatures(many: 0.5, words: ["fierce"]),
+        Shows(what: "raw", many: 0.6, at: (any: ["high-place"])),
+    ],
+    says: ["That one hit the old oak. The old oak hits back, you know.", "I am not under the table because I am afraid. I like it here."],
+    after: ["It took the weathercock. He always wanted to travel."],
+)

@@ -1,0 +1,22 @@
+(
+    name: "bard",
+    tags: ["grown", "music", "bard", "gossip"],
+    age: Grown,
+    weight: 0.7,
+    wears: [("bard", [She, He, They])],
+    round: [
+        (from: 1, at: Home, does: "sleeps", asleep: true),
+        (from: 10, at: Home, does: "sleeps late, artistically", asleep: true),
+        (from: 11.5, at: Near(["square"]), does: "tunes the lute"),
+        (from: 14, at: Near(["view", "quiet", "outdoors"]), does: "looks for a word that rhymes with hedgehog"),
+        (from: 18, at: Near(["inn", "square"]), does: "plays both songs"),
+    ],
+    wants: [
+        "a third song",
+    ],
+    says: [
+        "I know two songs. One of them well.",
+        "It is not sad. It is in a minor mood.",
+        "Nothing rhymes with hedgehog. I have checked everything.",
+    ],
+)

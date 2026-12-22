@@ -1,0 +1,6 @@
+(
+    name: "the inn",
+    tags: ["in-town", "inn", "workplace", "table"],
+    seen: ["inn", "trade guests"],
+    weight: 1.2,
+)

@@ -1,0 +1,11 @@
+(
+    about: "Early.",
+    who: (never: ["monke", "toud", "tutel", "ghostly-folk"]),
+    hours: Some((5, 9)),
+    weight: 1.2,
+    says: [
+        "Good morning. Says who, you ask? Says the bread.",
+        "Do not speak to me yet. My face is not on.",
+        "The rooster and I are no longer on speaking terms. He speaks. That is the trouble.",
+    ],
+)

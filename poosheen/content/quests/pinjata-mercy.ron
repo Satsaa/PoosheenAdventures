@@ -1,0 +1,32 @@
+(
+    name: "Do not hit it",
+    about: "Everybody wants to break the shimmering Pinjata open. One child wants to know its name.",
+    weight: 1.1,
+    find: [
+        Person("child", (any: ["young"])),
+        Event("pinjata", (all: ["luck"])),
+        Place("meadow", (any: ["farmland", "view", "trees"], never: ["in-town"], under: "pinjata", near: "child")),
+        Thing("treat", (any: ["fruit", "sweet"])),
+        Foe("shimmer", (all: ["rare"])),
+    ],
+    asks: ["They all go after it with sticks. But it is SCARED. I saw it, it looks behind it all the time. If you bring it {a treat}, and lie down, it comes. I read it. I did not read it. I just know it."],
+    steps: [(act: Get("treat"))],
+    ends: [
+        (
+            choice: "Lie down in the grass, and offer {the treat}.",
+            steps: [
+                (act: Go("meadow"), during: "pinjata", says: ["It comes closer, one paw, and one more. It eats out of your hand. All the colors go slow, like a cat's breathing."], log: "Wait with {the treat} at {meadow}, {meadow.way}, when {pinjata} comes by."),
+                (act: Give(what: "treat", to: "child"), says: ["It left some for ME? And it shook itself, and THIS fell out? It gave it to us. Nobody had to hit anybody."], log: "Tell {child}, and share what is left."),
+            ],
+            says: ["Its name is Confetti. It told me. You may have this, I have two pockets full."],
+            pays: 2,
+            leaves: ["pinjata-tamed"],
+        ),
+        (
+            choice: "Take a stick, like everybody.",
+            steps: [(act: Beat("shimmer", "meadow"), during: "pinjata", needs: ["cut", "shoot", "break", "strike"], says: ["Coins, everywhere. And a small sound, like paper."], log: "Catch {pinjata} at {meadow}, {meadow.way}, and break it open."), (act: Talk("child"), says: ["...Oh."])],
+            says: ["You can keep the coins. I do not want any."],
+            pays: 0,
+        ),
+    ],
+)

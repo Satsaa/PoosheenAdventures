@@ -1,0 +1,8 @@
+(
+    about: "What stands of a castle that goes on underground.",
+    of: ["castle", "dungeon"],
+    at: [("castle", 2), ("temple", 0), ("crypt", 0), ("ruin", 0.3)],
+    weight: 1.5,
+    build: House(shells: [("castle", 2), ("keep", 1)], wide: (6, 9), deep: (5, 6), floors: (2, 3)),
+    beside: [("banner", 2), ("torch", 1), ("statue", 1)],
+)

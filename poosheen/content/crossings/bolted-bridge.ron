@@ -1,0 +1,8 @@
+(
+    name: "Bolted bridge",
+    about: "Its gate is drawn from the far bank.",
+    over: Water(1, 12),
+    only: ["shortcut"],
+    weight: 2,
+    lay: [Span("plank-bridge", (1, 1)), Bar([("bolted-gate", 1)])],
+)

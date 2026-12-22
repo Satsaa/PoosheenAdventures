@@ -1,0 +1,16 @@
+(
+    name: "Snowed in",
+    about: "They unloaded what they could and went on by foot.",
+    often: 0.07,
+    only: ["cold"],
+    lay: [
+        "k.b",
+        ".c.",
+        "b..",
+    ],
+    key: {
+        'k': Any([("crate", 1)]),
+        'b': Any([("barrel", 1), ("crate", 1)]),
+        'c': Prize([("crate", 1), ("chest", 1)]),
+    },
+)

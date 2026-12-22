@@ -151,6 +151,9 @@ pub struct Renderer {
     shades: wgpu::Texture,
     /// What is in it.
     shades_known: Shades,
+    gloom: wgpu::Texture,
+    /// The ground it belongs to.
+    gloom_of: Option<u64>,
     list: wgpu::Texture,
     overlay: wgpu::Texture,
     targets: Option<Targets>,
@@ -455,6 +458,8 @@ impl Renderer {
                 F::Rgba8Uint,
             ),
             shades_known: Shades::default(),
+            gloom: data_texture(&device, "gloom", (1, 1), F::R8Unorm),
+            gloom_of: None,
             list: data_texture(&device, "list", (LIST_WIDTH, 8), F::R32Uint),
             overlay: data_texture(&device, "overlay", (1, 1), F::Rgba8Unorm),
             atlas,
@@ -566,6 +571,29 @@ impl Renderer {
                 wgpu::TextureFormat::R32Uint,
             ),
         });
+        self.groups = None;
+    }
+
+    /// How dark which rooms are.
+    fn gloom(&mut self, supply: &dyn Supply) {
+        let Some((across, lit)) = supply.gloom() else {
+            return;
+        };
+        if self.gloom_of == Some(supply.land()) {
+            return;
+        }
+        self.gloom_of = Some(supply.land());
+        let most = self.device.limits().max_texture_dimension_2d;
+        let across = across.max(1);
+        let size = (across.min(most), (lit.len() as u32 / across).clamp(1, most));
+        self.gloom = data_texture(&self.device, "gloom", size, wgpu::TextureFormat::R8Unorm);
+        let bytes: Vec<u8> = lit
+            .chunks_exact(across as usize)
+            .take(size.1 as usize)
+            .flat_map(|row| &row[..size.0 as usize])
+            .map(|v| (v.clamp(0.0, 1.0) * 255.0) as u8)
+            .collect();
+        write_rows(&self.queue, &self.gloom, &bytes, size.0, 1);
         self.groups = None;
     }
 
@@ -935,6 +963,8 @@ impl Renderer {
             }),
         );
         let l = &frame.light;
+        // Pixels per tile of it, or none.
+        let gloom = frame.supply.gloom().map_or(0.0, |_| frame.supply.px() as f32);
         let and = |c: [f32; 3], w: f32| [c[0], c[1], c[2], w];
         self.queue.write_buffer(
             &self.light_data,
@@ -958,7 +988,7 @@ impl Renderer {
                     i32::from(frame.open),
                     self.highest,
                 ],
-                hue: [l.own, 0.0, 0.0, 0.0],
+                hue: [l.own, gloom, 0.0, 0.0],
             }),
         );
         self.show_uniform(frame.zoom.max(1), frame.overlay);
@@ -1030,6 +1060,7 @@ impl Renderer {
                     &tex(&t.heads),
                     &tex(&self.list),
                     &tex(&self.shades),
+                    &tex(&self.gloom),
                 ],
             ),
             dots: bind(&self.dots, &self.view_data, &[]),
@@ -1061,6 +1092,7 @@ impl Renderer {
         );
         self.targets(size);
         self.palette(frame.supply);
+        self.gloom(frame.supply);
         self.overlay(frame.overlay);
         let mut waiting = 0;
         self.highest = i32::MIN;

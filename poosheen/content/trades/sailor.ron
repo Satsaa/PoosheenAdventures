@@ -1,0 +1,21 @@
+(
+    name: "sailor",
+    tags: ["grown", "sailor", "bold", "strong"],
+    age: Grown,
+    suits: (any: ["shore", "beach"]),
+    wears: [("sailor", [She, He, They])],
+    round: [
+        (from: 7, at: Near(["dock-site", "shoreline", "water"]), does: "waits for the right wind"),
+        (from: 13, at: Near(["inn", "square"]), does: "waits for the right soup"),
+        (from: 17, at: Near(["dock-site", "shoreline", "water"]), does: "says that this was the right wind"),
+        (from: 20, at: Near(["inn", "gathering"]), does: "sings, regrettably"),
+        (from: 23, at: Home, does: "sleeps", asleep: true),
+    ],
+    wants: [
+        "a boat that comes when it is called",
+    ],
+    says: [
+        "The land keeps standing still. I do not trust it.",
+        "I lost this eye to a gull. The gull lost more.",
+    ],
+)

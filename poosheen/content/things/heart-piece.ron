@@ -1,6 +1,6 @@
 (
     name: "Heart piece",
-    tags: ["treasure"],
+    tags: ["treasure", "heart"],
     models: [("heart", 1)],
     item: (),
 )

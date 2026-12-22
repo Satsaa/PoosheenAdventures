@@ -1,0 +1,21 @@
+(
+    name: "hedge wizard",
+    tags: ["grown", "magic", "learned", "wizard"],
+    age: Grown,
+    weight: 0.35,
+    wears: [("hedge-wizard", [She, He, They])],
+    round: [
+        (from: 1.5, at: Home, does: "sleeps", asleep: true),
+        (from: 9, at: Home, does: "undoes what he did last night"),
+        (from: 13, at: Near(["old-stones", "quiet", "view"]), does: "waves a stick with great care"),
+        (from: 17, at: Near(["garden", "outdoors"]), does: "apologizes to a hedge"),
+        (from: 20, at: Home, does: "reads aloud, and something reads along"),
+    ],
+    wants: [
+        "my eyebrows back",
+    ],
+    says: [
+        "It was meant to do that.",
+        "Do not step on the circle. There is no circle? Then do not step on that, either.",
+    ],
+)

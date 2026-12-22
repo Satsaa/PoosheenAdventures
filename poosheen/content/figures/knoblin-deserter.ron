@@ -1,0 +1,23 @@
+(
+    name: "Knoblin",
+    about: "One who got tired of shouting, and tends a very small garden behind the camp.",
+    tags: ["odd-knoblin", "grown", "gardener"],
+    looks: Breed("knoblin"),
+    pronoun: They,
+    lives: (any: ["camp-site"]),
+    many: 0.18,
+    round: [
+        (from: 6, at: Home, does: "waters one flower, in secret"),
+        (from: 12, at: Home, does: "shouts a little, so nobody suspects"),
+        (from: 18, at: Home, does: "sits a bit apart"),
+        (from: 23, at: Home, does: "sleeps with a trowel under the pillow", asleep: true),
+    ],
+    wants: [
+        "a watering can, and nobody asking what for",
+    ],
+    says: [
+        "RAAA! ...Are they looking? No? Good. Mind the violets.",
+        "They made me a club. I made it a bean pole.",
+        "I am supposed to rob you. Could you look robbed?",
+    ],
+)

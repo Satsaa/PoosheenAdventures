@@ -1,0 +1,28 @@
+(
+    name: "The king of {cave}",
+    about: "A child that is missed. It is not lost: it rules. It wants its crown before it comes home.",
+    weight: 1.4,
+    find: [
+        Person("parent", (any: ["grown", "old"])),
+        Person("child", (any: ["young"], kin: Some((Child, "parent")))),
+        Person("friend", (any: ["young", "old"], town: "parent", stranger: "parent")),
+        Place("cave", (any: ["cave", "ruin", "stone-circle"], never: ["in-town"], near: "parent")),
+        Place("home", (home: "child", town: "parent")),
+        Thing("crown", (any: ["toy", "curio"])),
+    ],
+    before: [Away(who: "child", at: "cave", does: "rules")],
+    asks: ["Have you seen {child}? So high, scab on the knee, talks like a duke. {child.they} did not come home, and the porridge is cold. {child.they} love{child.s} cold porridge. That is how I know.", "I am not worried. I have cleaned the oven three times. I am not worried."],
+    rumours: ["{child} {parent.family} is gone since yesterday. {parent} calls from the window every hour. It goes right through one."],
+    steps: [
+        (act: Talk("friend"), says: ["I promised not to tell. ...Is {child} in trouble? {child.they} said a king needs a castle, and that {cave} has nobody in it. There. Now I am in trouble."], log: "{friend} was seen with {child}. {friend.they} {friend.are} in {friend.town}."),
+        (act: Talk("child"), says: ["Halt! You stand before the king of {cave}. I shall come home when I have been crowned. With {a crown}. It is in the laws. I wrote them."], log: "Look for {child} at {cave}, {cave.way}."),
+        (act: Get("crown")),
+        (act: Give(what: "crown", to: "child"), says: ["We are pleased. You may be a duke. ...Is there still porridge?"], log: "Crown {child} with {the crown}."),
+        (act: Lead("child", "home"), log: "See Their Majesty home to {parent}."),
+    ],
+    ends: [(
+        says: ["A king? In that cave? With THOSE feet? ...Come here, you. Come here, both of you."],
+        thanks: "parent",
+        later: ["{child} has made a law about bedtimes. {parent} has made a law about laws."],
+    )],
+)

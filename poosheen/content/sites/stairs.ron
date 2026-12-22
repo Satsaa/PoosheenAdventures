@@ -1,0 +1,6 @@
+(
+    name: "the stairs",
+    tags: ["stairs", "road"],
+    seen: ["stairs", "ladder"],
+    weight: 0.5,
+)

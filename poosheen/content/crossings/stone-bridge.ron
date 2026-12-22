@@ -1,0 +1,8 @@
+(
+    name: "Stone bridge",
+    about: "Built to last where many cross.",
+    over: Water(3, 14),
+    at: [("wide", 1.8), ("start", 1.6), ("settled", 2), ("bog", 0.3), ("reward", 0.1), ("trees", 0.6)],
+    weight: 1.5,
+    lay: [Span("stone-bridge", (2, 3))],
+)

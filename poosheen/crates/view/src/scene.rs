@@ -1,7 +1,7 @@
 //! From an area of a world to what the renderer draws. The looks come from an [`Art`]; everything that follows
 //! from the map alone (lamps, particles, what is in view) is worked out here.
 
-use crate::away::{Asked, Away};
+use crate::away::{Asked, Away, turned};
 use crate::drift::{Around, Ground, Source};
 use crate::frame::{CHUNK, Fetch, Lamp, Piece, Pose, Sprite, StripId, Supply};
 use crate::kiln::Kiln;
@@ -10,6 +10,7 @@ use art::Palette;
 use content::mood::Origin;
 use content::{Content, Ref};
 use core_::{Area, Cell, Dir8, Form, Placed, Point, Rng, Tile, Tri, World};
+use pact::stage::{Act, Actor, Time};
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -34,6 +35,27 @@ pub struct Body {
     pub casts: Option<(f32, f32)>,
 }
 
+/// What somebody is seen doing.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum Clip {
+    Idle,
+    Walk,
+    Sleep,
+}
+
+impl Clip {
+    pub const ALL: [Self; 3] = [Self::Idle, Self::Walk, Self::Sleep];
+
+    /// As models call it.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Idle => "idle",
+            Self::Walk => "walk",
+            Self::Sleep => "sleep",
+        }
+    }
+}
+
 /// The looks of a world at one density: the one thing a maker of pictures has to provide.
 ///
 /// Called from several threads at once, and must answer the same question the same way.
@@ -47,6 +69,10 @@ pub trait Art: Send + Sync {
     fn pieces(&self, area: &Area, chunk: Point) -> Vec<Piece>;
     /// A thing, or `None` for one that is not seen. `beside` says on which sides another of its kind stands.
     fn body(&self, area: &Area, thing: &Placed, beside: &[Dir8]) -> Option<Body>;
+    /// Somebody who moves about, wherever that is: [`Body::up`] is for others to say.
+    fn actor(&self, _who: &Placed, _clip: Clip) -> Option<Body> {
+        None
+    }
     fn swap(&self, _id: u16) -> Vec<(u16, u16)> {
         Vec::new()
     }
@@ -68,8 +94,18 @@ pub trait Art: Send + Sync {
     }
 }
 
+/// One of the things of an area, by its number there, or one of those that act on it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Who {
+    Thing(usize),
+    Actor(u64),
+}
+
 struct Standing {
-    index: u32,
+    who: Who,
+    thing: u16,
+    /// Not to be seen now.
+    gone: bool,
     body: Body,
     at: Point,
     z: i32,
@@ -77,6 +113,12 @@ struct Standing {
     seed: u64,
     /// Has been moved, and may be again.
     roams: bool,
+}
+
+/// Somebody on the stage, and how they look at the moment.
+struct Acting {
+    actor: Actor,
+    now: Standing,
 }
 
 /// Pieces of a size needed to cover a length, at least one.
@@ -190,6 +232,13 @@ pub struct Scene {
     /// The things that roam.
     roaming: Vec<u32>,
     memory: Memory,
+    cast: Vec<Acting>,
+    hides: Arc<Vec<u32>>,
+    /// Tiles that are otherwise now, bridges that are gone, and the area with both.
+    turn: (Arc<Vec<(Point, Tile)>>, Vec<u32>),
+    turned: Option<Area>,
+    /// Actors as they were seen before.
+    known: HashMap<(u16, u64, Clip, Dir8), Option<Body>>,
 }
 
 impl Scene {
@@ -212,7 +261,9 @@ impl Scene {
                 farthest = farthest.max(((l.reach * 1.5 + l.height) * px as f32) as i32 + 1);
             }
             things.push(Standing {
-                index: i as u32,
+                who: Who::Thing(i),
+                thing: t.thing,
+                gone: false,
                 body,
                 at,
                 z: i32::from(t.level) * tier + body.up,
@@ -275,6 +326,11 @@ impl Scene {
             farthest,
             roaming: Vec::new(),
             memory: Memory::default(),
+            cast: Vec::new(),
+            hides: Arc::default(),
+            turn: Default::default(),
+            turned: None,
+            known: HashMap::new(),
             world,
         }
     }
@@ -287,11 +343,19 @@ impl Scene {
     }
 
     pub fn area(&self) -> &Area {
-        &self.world.areas[self.index]
+        let own = || &self.world.areas[self.index];
+        self.turned.as_ref().unwrap_or_else(own)
     }
 
-    /// Things standing in chunks that touch a box of pixels.
+    /// What stands in chunks that touch a box of pixels, and who acts in the box.
     fn near(&self, from: Point, to: Point) -> impl Iterator<Item = &Standing> {
+        let acting = self.cast.iter().map(|a| &a.now).filter(move |t| {
+            !t.gone && t.at.x >= from.x && t.at.x <= to.x && t.at.y >= from.y && t.at.y <= to.y
+        });
+        self.still(from, to).filter(|t| !t.gone).chain(acting)
+    }
+
+    fn still(&self, from: Point, to: Point) -> impl Iterator<Item = &Standing> {
         let side = self.studio.art.px() * CHUNK;
         let down = self.grid.len() as i32 / self.across;
         let ys =
@@ -375,7 +439,11 @@ impl Scene {
         let off = |l: &Lamp| (l.at.x - middle.x).pow(2) + (l.at.y - middle.y).pow(2);
         lamps.sort_by_key(|l| (off(l), l.at.y, l.at.x));
         // Only lamps that move have to be found out about, as all others are remembered.
-        let roaming = || self.roaming.iter().map(|&i| &self.things[i as usize]);
+        let roaming = || {
+            let own = self.roaming.iter().map(|&i| &self.things[i as usize]);
+            let all = own.chain(self.cast.iter().map(|a| &a.now));
+            all.filter(|t| !t.gone)
+        };
         let carried: Vec<Point> = roaming()
             .filter(|t| t.body.light.is_some())
             .map(|t| Point::new(t.at.x + t.body.light_at.x, t.at.y + t.body.light_at.y))
@@ -419,8 +487,8 @@ impl Scene {
         self.memory = memory;
     }
 
-    /// The thing whose spot is nearest to a pixel, within about so many tiles. Its index in the area.
-    pub fn thing_near(&self, p: Point, tiles: i32) -> Option<usize> {
+    /// Whoever's spot is nearest to a pixel, within about so many tiles.
+    pub fn thing_near(&self, p: Point, tiles: i32) -> Option<Who> {
         let px = self.studio.art.px();
         let far = |t: &&Standing| {
             // People point at the body, which is drawn above the spot.
@@ -431,26 +499,161 @@ impl Scene {
         self.near(Point::new(p.x - r, p.y - r), Point::new(p.x + r, p.y + r))
             .min_by_key(far)
             .filter(|t| far(t) < r * r / 2)
-            .map(|t| t.index as usize)
+            .map(|t| t.who)
     }
 
-    /// Where a thing is now, in pixels.
-    pub fn spot(&self, index: usize) -> Option<Point> {
-        let i = self
-            .things
-            .binary_search_by_key(&(index as u32), |t| t.index)
-            .ok()?;
-        Some(self.things[i].at)
+    fn find(&self, index: usize) -> Option<usize> {
+        let number = |t: &Standing| match t.who {
+            Who::Thing(i) => i,
+            Who::Actor(_) => usize::MAX,
+        };
+        self.things.binary_search_by_key(&index, number).ok()
+    }
+
+    /// Where it is now, in pixels.
+    pub fn spot(&self, who: Who) -> Option<Point> {
+        match who {
+            Who::Thing(i) => Some(self.things[self.find(i)?].at),
+            Who::Actor(id) => {
+                let a = self.cast.iter().find(|a| a.actor.id == id && !a.now.gone)?;
+                Some(a.now.at)
+            }
+        }
+    }
+
+    // The stage.
+
+    /// Takes what is seen from now on. Until the next, only [`Scene::walk`] is needed.
+    pub fn play(&mut self, act: &Act) {
+        if self.hides != act.hides {
+            for (list, gone) in [(self.hides.clone(), false), (act.hides.clone(), true)] {
+                for i in list.iter() {
+                    if let Some(k) = self.find(*i as usize) {
+                        self.things[k].gone = gone;
+                    }
+                }
+            }
+            self.hides = act.hides.clone();
+            self.memory.forget();
+        }
+        let own = &self.world.areas[self.index];
+        let spans = |i: &&u32| {
+            let thing = own.things.get(**i as usize).map(|t| usize::from(t.thing));
+            let thing = thing.and_then(|t| self.content.things.iter().nth(t));
+            thing.is_some_and(|t| t.2.span.is_some())
+        };
+        let gone: Vec<u32> = act.hides.iter().filter(spans).copied().collect();
+        if self.turn.0 != act.ground || self.turn.1 != gone {
+            let bare = act.ground.is_empty() && gone.is_empty();
+            self.turned = (!bare).then(|| turned(own, &act.ground, &gone));
+            self.studio.note(Asked::Turn(
+                self.index as u32,
+                act.ground.clone(),
+                gone.clone(),
+            ));
+            self.turn = (act.ground.clone(), gone);
+            // All ground is laid anew under this name.
+            self.land = next_id();
+            self.memory.forget();
+        }
+        self.cast.clear();
+        for actor in &act.actors {
+            let clip = if actor.asleep { Clip::Sleep } else { Clip::Idle };
+            let Some(body) = self.actor(&actor.placed, clip, actor.placed.facing) else {
+                continue;
+            };
+            let p = actor.placed.at;
+            let px = self.studio.art.px();
+            let foot = Point::new(p.x * px + body.at.x, p.y * px + body.at.y);
+            if let Some(l) = body.light {
+                let far = ((l.reach * 1.5 + l.height) * px as f32) as i32 + 1;
+                self.farthest = self.farthest.max(far);
+            }
+            let own = Rng::new(actor.placed.seed);
+            let mut now = Standing {
+                who: Who::Actor(actor.id),
+                thing: actor.placed.thing,
+                gone: false,
+                body,
+                at: foot,
+                z: 0,
+                ahead: own.fork("clock").range(0.0, 16.0) as f32,
+                seed: actor.placed.seed,
+                roams: true,
+            };
+            self.set_foot(&mut now, foot, actor.placed.level);
+            let actor = actor.clone();
+            self.cast.push(Acting { actor, now });
+        }
+    }
+
+    fn set_foot(&self, who: &mut Standing, foot: Point, level: i8) {
+        let up = self.studio.art.lift(self.area(), foot);
+        who.at = Point::new(foot.x, foot.y - up);
+        who.z = i32::from(level) * self.studio.art.px() + up;
+    }
+
+    fn actor(&mut self, who: &Placed, clip: Clip, facing: Dir8) -> Option<Body> {
+        let key = (who.thing, who.seed, clip, facing);
+        if let Some(known) = self.known.get(&key) {
+            return *known;
+        }
+        let who = Placed {
+            facing,
+            ..who.clone()
+        };
+        let body = self.studio.art.actor(&who, clip);
+        self.studio.note(Asked::Actor(who, clip));
+        self.known.insert(key, body);
+        body
+    }
+
+    /// Everybody who is on their way takes their steps up to a time. While it stands still, so do they.
+    pub fn walk(&mut self, t: Time, runs: bool) {
+        let px = self.studio.art.px();
+        let mut cast = std::mem::take(&mut self.cast);
+        for a in &mut cast {
+            let Some(w) = &a.actor.walk else { continue };
+            a.now.gone = w.passes && !(w.from..=w.to).contains(&t) || w.tiles.is_empty();
+            if a.now.gone {
+                continue;
+            }
+            let last = w.tiles.len() - 1;
+            let share = ((t - w.from) / (w.to - w.from).max(1e-9)).clamp(0.0, 1.0);
+            let far = share * last as f64;
+            let i = (far as usize).min(last.saturating_sub(1));
+            let (from, to) = (w.tiles[i], w.tiles[(i + 1).min(last)]);
+            let part = far - i as f64;
+            let there = share >= 1.0;
+            let facing = if there {
+                a.actor.placed.facing
+            } else {
+                let (dx, dy) = (to.0.x - from.0.x, to.0.y - from.0.y);
+                let way = Dir8::ALL.into_iter().find(|d| d.delta() == (dx, dy));
+                way.unwrap_or(a.actor.placed.facing)
+            };
+            let clip = if there || !runs { Clip::Idle } else { Clip::Walk };
+            let Some(body) = self.actor(&a.actor.placed, clip, facing) else {
+                continue;
+            };
+            a.now.body = body;
+            let along = |a: i32, b: i32| {
+                let own = f64::from(a) + f64::from(b - a) * part;
+                libm::round(own * f64::from(px)) as i32
+            };
+            let foot = Point::new(
+                along(from.0.x, to.0.x) + body.at.x,
+                along(from.0.y, to.0.y) + body.at.y,
+            );
+            let level = if part < 0.5 { from.1 } else { to.1 };
+            self.set_foot(&mut a.now, foot, level);
+        }
+        self.cast = cast;
     }
 
     /// Puts a thing on another spot of the map, for whoever moves the living.
     pub fn put(&mut self, index: usize, at: Point, level: i8) {
-        let Ok(i) = self
-            .things
-            .binary_search_by_key(&(index as u32), |t| t.index)
-        else {
-            return;
-        };
+        let Some(i) = self.find(index) else { return };
         let up = self.studio.art.lift(self.area(), at);
         let at = Point::new(at.x, at.y - up);
         let side = self.studio.art.px() * CHUNK;
@@ -479,6 +682,11 @@ impl Supply for Scene {
 
     fn land(&self) -> u64 {
         self.land
+    }
+
+    fn gloom(&self) -> Option<(u32, &[f32])> {
+        let a = self.area();
+        (!a.shade.is_empty()).then_some((a.w as u32, &a.shade))
     }
 
     fn px(&self) -> i32 {
@@ -557,9 +765,8 @@ impl Around for Scene {
                             .iter()
                             .any(|t| t.0 == tag.0)
                 };
-                let area = self.area();
                 out.extend(self.near(from, to).filter_map(|t| {
-                    (inside(t.at) && carries(area.things[t.index as usize].thing)).then_some(
+                    (inside(t.at) && carries(t.thing)).then_some(
                         Source {
                             at: t.at,
                             z: t.z,

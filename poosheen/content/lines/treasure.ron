@@ -1,0 +1,13 @@
+(
+    about: "Where the world really keeps something.",
+    who: (any: ["gossip", "old", "wise", "bold", "idle"], never: ["monke", "odd-knoblin", "ghostly-folk", "young"]),
+    weight: 1.3,
+    find: [Place("spot", (never: ["in-town"], near: "me")), Thing("it", (lies: "spot"))],
+    says: [
+        "They say there is {a it} at {spot}. {spot.way}, if you have the legs.",
+        "You did not hear it from me: {spot}. {a it}. I said nothing.",
+        "I saw {a it} at {spot} once. I left it there. I had my good trousers on.",
+        "My uncle always spoke of {a it}, out at {spot}. We thought it was the fever. It was the fever. But it is there, too.",
+        "If I were young, I would go {spot.way}, to {spot}, and come back with {a it}. If I were young I would also have hair.",
+    ],
+)

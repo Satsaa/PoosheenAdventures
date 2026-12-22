@@ -1,0 +1,8 @@
+(
+    name: "Ice spires",
+    about: "Grown together until nothing fits between them. Fire is an argument they understand.",
+    tags: ["ice"],
+    models: [("ice-spire", 1)],
+    solid: true,
+    gate: (needs: Can("burn")),
+)

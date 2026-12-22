@@ -1,0 +1,7 @@
+(
+    name: "the glimmer",
+    about: "From pond to pond, on nights when both of them shine.",
+    tags: ["glimmer", "latent"],
+    suits: (any: ["pond"]),
+    weight: 0.9,
+)

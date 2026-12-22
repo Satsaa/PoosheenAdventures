@@ -1,0 +1,21 @@
+(
+    name: "keeper of the chapel",
+    tags: ["grown", "priest", "works", "calm"],
+    age: Grown,
+    wears: [("scholar", [She, He, They])],
+    works: ["chapel-site"],
+    round: [
+        (from: 6, at: Work, does: "rings the bell, slightly late"),
+        (from: 9, at: Work, does: "sweeps around a sleeping cat"),
+        (from: 12, at: Near(["graves", "quiet", "garden"]), does: "talks to those who listen"),
+        (from: 17, at: Work, does: "lights the candles"),
+        (from: 20.5, at: Home, does: "sleeps", asleep: true),
+    ],
+    wants: [
+        "someone to sing the low part",
+    ],
+    says: [
+        "I forgive you. I do not know for what yet.",
+        "The bell is late because I am. We have an understanding.",
+    ],
+)

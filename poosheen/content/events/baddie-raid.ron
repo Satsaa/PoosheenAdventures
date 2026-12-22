@@ -1,0 +1,21 @@
+(
+    name: "Baddie's supper",
+    called: "Baddie's visit",
+    about: "He is big, he is hungry, and he has found out where the food is kept.",
+    tags: ["raid", "trouble", "night"],
+    at: Places((any: ["food-store"])),
+    when: [After(5), Until("baddie-fed")],
+    chance: 0.025,
+    starts: (22, 25),
+    lasts: (3, 5),
+    rank: 3,
+    never_with: ["blood", "merry"],
+    calls: [(event: "lean-days", chance: 0.9, after: (0, 1))],
+    signs: [(before: 10, seen: "Large round footprints, with crumbs in them.", says: ["Something went by the window. It took a while to go by."])],
+    changes: [
+        Appear(breed: "baddie", rank: Boss, many: 0.9, at: (any: ["food-store"])),
+        Folk(who: (never: ["guard", "bold"]), goes: Home, does: "listens to somebody chewing"),
+        Shops(at: (any: ["food-shop", "stores"]), how: Without("food")),
+    ],
+    says: ["He is in there now. I can hear him being pleased.", "Forty hams! He is not even using a plate."],
+)

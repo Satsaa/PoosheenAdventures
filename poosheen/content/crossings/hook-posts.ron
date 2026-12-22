@@ -1,0 +1,7 @@
+(
+    name: "Hook posts",
+    about: "What is left of a bridge: a stout post on either bank.",
+    over: Water(2, 5),
+    weight: 3,
+    lay: [Bank("hook-post", true)],
+)

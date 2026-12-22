@@ -1,0 +1,17 @@
+(
+    name: "Lean days",
+    called: "the lean days",
+    about: "What comes after Baddie has been. Soup of soup.",
+    tags: ["hunger", "trouble"],
+    at: Places((any: ["food-store"])),
+    chance: 0,
+    starts: (0, 24),
+    lasts: (40, 80),
+    fades: 3,
+    changes: [
+        Shops(at: (any: ["food-shop", "stores"]), how: Without("food")),
+        Shops(at: (any: ["inn", "general-shop"]), how: Prices(1.5)),
+    ],
+    says: ["There is soup. It is mostly the memory of soup.", "He ate the hams, the cheeses and the sign that said Food."],
+    after: ["Bread again! I have named mine."],
+)

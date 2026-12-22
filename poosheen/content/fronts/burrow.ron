@@ -1,0 +1,7 @@
+(
+    about: "A hatch in the ground, and a ladder down.",
+    of: ["cave", "ruin"],
+    at: [("secret", 2), ("shore", 0.5)],
+    weight: 0.2,
+    build: Hole("hatch", true),
+)

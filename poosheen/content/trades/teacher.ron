@@ -1,0 +1,23 @@
+(
+    name: "teacher",
+    tags: ["grown", "learned", "teacher", "works"],
+    age: Grown,
+    wears: [("scholar", [She, He, They])],
+    works: ["school"],
+    round: [
+        (from: 7.5, at: Work, does: "sharpens the chalk"),
+        (from: 8.5, at: Work, does: "explains rivers"),
+        (from: 13, at: Near(["garden", "quiet", "outdoors"]), does: "reads, at last"),
+        (from: 16, at: Work, does: "reads what they wrote, and sighs"),
+        (from: 19, at: Home, does: "writes a long letter to nobody"),
+        (from: 22, at: Home, does: "sleeps", asleep: true),
+    ],
+    wants: [
+        "to find one star that is in no book",
+        "chalk that does not squeak",
+    ],
+    says: [
+        "There are no stupid questions. That one came close.",
+        "A river runs downhill. So do marks, before the holidays.",
+    ],
+)

@@ -1,0 +1,11 @@
+(
+    name: "the camp",
+    about: "Where Knoblins have pitched their tents.",
+    tags: ["camp-site", "foes-about", "wild"],
+    seen: ["camp"],
+    suits: (never: ["settled"]),
+    weight: 0.8,
+    riddles: [
+        "Smoke by day, songs by night, and not one of them can sing.",
+    ],
+)

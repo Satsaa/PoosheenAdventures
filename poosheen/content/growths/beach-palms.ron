@@ -1,0 +1,8 @@
+(
+    about: "Palms along the beach.",
+    at: [],
+    only: ["beach"],
+    thick: 0.09,
+    stands: (0.4, 7),
+    of: [("palm", 4), ("driftwood", 0.5)],
+)

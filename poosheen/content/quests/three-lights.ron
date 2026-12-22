@@ -1,0 +1,19 @@
+(
+    name: "Somebody ought to light them",
+    about: "Three old places that were lit every night once. In one night, one after the other, light in hand.",
+    weight: 1.1,
+    find: [
+        Person("keeper", (any: ["old", "priest", "guard", "fisher", "sailor"])),
+        Place("first", (any: ["old-stones", "view", "shoreline"], never: ["in-town"])),
+        Place("second", (any: ["old-stones", "view", "shoreline"], never: ["in-town"], near: "first")),
+        Place("third", (any: ["old-stones", "view", "shoreline"], never: ["in-town"], near: "second")),
+    ],
+    asks: ["When I was small there were three fires, at {first}, {second} and {third}, and one could see each from the one before. My father lit them so that my uncle would find home. I have the names. I do not have the knees."],
+    rumours: ["There used to be lights out there. When they went out, nobody said anything. That is how one knew."],
+    steps: [
+        (act: Go("first"), hours: (19, 24), needs: ["light", "burn"], says: ["It takes at once, as though it had only been waiting to be asked."], log: "Light the first fire at {first}, {first.way}, after dark."),
+        (act: Go("second"), hours: (19, 5), within: Some(5), needs: ["light", "burn"], says: ["Behind you, small and steady: the first."], log: "Light the second at {second}, {second.way}, before the first burns down."),
+        (act: Go("third"), hours: (19, 6), within: Some(5), needs: ["light", "burn"], says: ["Three. And far out, where there is nothing, a fourth, that answers and goes out."], log: "And the third at {third}, {third.way}, in the same night."),
+    ],
+    ends: [(says: ["I saw them. From my bed, through the wrong glasses, but I saw them. And there was a fourth. Do not tell me that there was not."], pays: 1.2, leaves: ["lights-lit"], later: ["The three fires burn again. {keeper} sits at the window, and no longer says what for."])],
+)

@@ -1,0 +1,9 @@
+(
+    about: "Something from the oven.",
+    from: (any: ["cook", "old", "innkeeper", "farmer", "storekeeper"]),
+    weight: 1.6,
+    effort: (0.5, 5),
+    coins: 5,
+    things: (any: ["food"]),
+    thing: true,
+)

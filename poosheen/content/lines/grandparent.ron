@@ -1,0 +1,9 @@
+(
+    about: "And the same from below.",
+    weight: 1.4,
+    find: [Person("other", (kin: Some((Grandparent, "me"))))],
+    says: [
+        "{other} fought a bear once. Every time {other.they} tell{other.s} it, the bear is bigger. By winter it will be two bears.",
+        "{other} can take {other.their} teeth out. CAN YOUR GRANDMOTHER DO THAT?",
+    ],
+)

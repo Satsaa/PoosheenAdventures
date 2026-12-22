@@ -1,0 +1,11 @@
+(
+    about: "When there is something to buy.",
+    who: (any: ["sells", "gossip", "young", "idle"]),
+    weight: 1,
+    find: [Event("fair", (any: ["trade", "feast"], never: ["remembrance"]))],
+    says: [
+        "{fair} comes {fair.days}! I have saved up eleven coins. I had twelve, but I was hungry.",
+        "{fair.days} it is {fair}. I have ironed my tail.",
+        "Are you staying for {fair}? It is {fair.days}. You would have to wash, though.",
+    ],
+)

@@ -1,0 +1,175 @@
+//! Tells what a world is: `cargo run -p pa_world --example tell -- seeds=1,2 w=480 h=360 [ways=1] [facts=1]`.
+
+use content::{Content, Ref};
+use core_::{Form, Point, World};
+use pa_world::{Neighbours, Settings, make};
+use std::collections::BTreeMap;
+use std::time::Instant;
+
+fn main() {
+    let args: BTreeMap<String, String> = std::env::args()
+        .skip(1)
+        .filter_map(|a| a.split_once('=').map(|(k, v)| (k.to_owned(), v.to_owned())))
+        .collect();
+    let number = |k: &str, d: i32| args.get(k).and_then(|v| v.parse().ok()).unwrap_or(d);
+    let content = Content::embedded().unwrap_or_else(|p| panic!("{}", p.join("\n")));
+    let seeds = args.get("seeds").map_or("1", String::as_str);
+    for seed in seeds.split(',').filter_map(|s| s.parse().ok()) {
+        let settings = Settings {
+            land: land::Settings::sized(number("w", 480), number("h", 360)),
+            ..Settings::default()
+        };
+        let mut steps: Vec<(String, Instant)> = Vec::new();
+        let start = Instant::now();
+        let made = make(seed, settings, &content, &Neighbours::default(), &mut |w, _| {
+            if steps.last().is_none_or(|s| s.0 != w) {
+                if number("times", 0) > 1 {
+                    eprintln!("{w}");
+                }
+                steps.push((w.to_owned(), Instant::now()));
+            }
+            true
+        })
+        .expect("nobody said to stop");
+        let took = start.elapsed().as_millis();
+        let p = &made.plan;
+        println!(
+            "seed {seed}: {took} ms, {} areas, {} zones, {} necks ({} shut), {} stages, {} places below, {} scenes, {} things, {} species and faces, {} troubles",
+            made.world.areas.len(),
+            p.zones.len(),
+            p.necks.len(),
+            p.shut.len(),
+            p.stages,
+            p.delves.len(),
+            made.staged.len(),
+            made.world.areas.iter().map(|a| a.things.len()).sum::<usize>(),
+            made.world.grown.len(),
+            made.proof.troubles.len(),
+        );
+        if number("times", 0) != 0 {
+            for w in steps.windows(2) {
+                println!("{:9} ms {}", (w[1].1 - w[0].1).as_millis(), w[0].0);
+            }
+        }
+        let mut kinds: BTreeMap<String, usize> = BTreeMap::new();
+        for w in &p.ways {
+            if let Some(b) = &w.built {
+                *kinds.entry(format!("{} ({})", content.crossings[b.kind].name, b.purpose.word())).or_default() += 1;
+                if number("ways", 0) != 0 {
+                    let needs: Vec<_> = w.needs.iter().map(|a| content.abilities[*a].name.as_str()).collect();
+                    println!(
+                        "  {} {:?} {}->{} ({} -> {} tiles) needs {needs:?} at {:?} stage {:?}",
+                        content.crossings[b.kind].name, b.purpose, w.from, w.to,
+                        p.size(w.from), p.size(w.to), b.at, p.stage[w.to as usize],
+                    );
+                }
+            }
+        }
+        println!("  {}", kinds.iter().map(|(k, n)| format!("{n} {k}")).collect::<Vec<_>>().join(", "));
+        println!(
+            "  finds: {}",
+            p.keys.iter().map(|k| content.things[k.1].name.clone()).collect::<Vec<_>>().join(", ")
+        );
+        let ground: usize = p.zones.iter().map(|z| z.tiles.len()).sum();
+        let had: usize = p.zones.iter().zip(&p.stage).filter(|z| z.1.is_some()).map(|z| z.0.tiles.len()).sum();
+        println!("  {had} of {ground} tiles of ground lie on the way; start {:?} in zone {}", p.start, p.home);
+        for t in made.facts.iter().filter(|f| number("facts", 0) != 0 && matches!(f.what, pact::What::Town(_))) {
+            println!("  town {} ({}) at {},{} round {}", t.name, t.tags.join(" "), t.at.x, t.at.y, t.round);
+        }
+        for b in &made.deep.built {
+            let d = &p.delves[b.delve];
+            if number("facts", 0) != 0 {
+                println!("  area {} in at {:?}: {} ({}), door {:?} field {} stage {:?}", b.area, b.doors[0].1, b.name, pa_world::deep::purpose(d), d.sites[0].front, d.sites[0].field, p.stage[d.sites[0].zone as usize]);
+            }
+        }
+        if let Some(name) = args.get("count") {
+            for (n, a) in made.world.areas.iter().enumerate() {
+                let all: Vec<_> = a.things.iter().filter(|t| content.grown_of(t.thing).is_none() && content.things[Ref::new(t.thing)].name == *name).map(|t| (t.at.x, t.at.y)).collect();
+                if !all.is_empty() {
+                    println!("  {} {name} in area {n}: {all:?}", all.len());
+                }
+            }
+        }
+        for (n, a) in made.world.areas.iter().enumerate().filter(|_| number("facts", 0) != 0) {
+            let dark: Vec<_> = (0..a.shade.len() as i32).filter(|i| a.shade[*i as usize] < 0.5).map(|i| Point::new(i % a.w, i / a.w)).collect();
+            if let Some(q) = dark.get(dark.len() / 2) {
+                println!("  area {n} is dark in {} tiles about {},{}", dark.len(), q.x, q.y);
+            }
+        }
+        if number("ways", 0) != 0 {
+            println!("  leaps {:?}", p.ends);
+        }
+        for (z, zone) in p.zones.iter().enumerate().filter(|z| p.stage[z.0].is_some()) {
+            let share = made.proof.share(zone.field, made.world.areas[zone.field].w, &zone.tiles);
+            // Hollows too small for anything hold trees at most.
+            if share < 0.95 && (zone.tiles.len() >= pa_world::plan::LEDGE || !p.anchors[z].is_empty()) {
+                println!("  ! {share} of zone {z} of stage {:?} with {} tiles at {:?} in {} reached", p.stage[z], zone.tiles.len(), zone.heart, zone.field);
+            }
+        }
+        if let Some(l) = args.get("look") {
+            let n: Vec<i32> = l.split(',').filter_map(|n| n.parse().ok()).collect();
+            for n in &p.necks {
+                if n.lane.iter().any(|q| (q.x - n0(&n.lane).x).abs() < 99 && (q.x, q.y) == (n0(&n.lane).x, n0(&n.lane).y)) && number("necks", 0) != 0 {
+                    println!("  neck {:?} fill {} zones {:?}", n.lane, n.fill.len(), pa_world::field::ends(n).map(|e| p.fields[n.field].zone_at(e)));
+                }
+            }
+            look(&made.world, &made.proof, &content, n[0] as usize, Point::new(n[1], n[2]), n.get(3).copied().unwrap_or(16));
+        }
+        for t in made.proof.troubles.iter().take(number("troubles", 12) as usize) {
+            println!("  ! {t}");
+        }
+    }
+}
+
+fn n0(l: &[Point]) -> Point {
+    l[0]
+}
+
+/// Levels as digits, walls as `|`, water `~`, void ` `, tiles of two halves `/`, things over them as letters.
+fn look(world: &World, proof: &pa_world::prove::Proof, content: &Content, area: usize, at: Point, r: i32) {
+    let a = &world.areas[area];
+    let mut names: BTreeMap<u16, char> = BTreeMap::new();
+    for y in at.y - r / 2..=at.y + r / 2 {
+        let mut line = format!("{y:4} ");
+        for x in at.x - r..=at.x + r {
+            let p = Point::new(x, y);
+            let thing = a.things.iter().find(|t| {
+                content.grown_of(t.thing).is_none()
+                    && (t.at.x..t.at.x + i32::from(t.span.0.max(1))).contains(&x)
+                    && (t.at.y..t.at.y + i32::from(t.span.1.max(1))).contains(&y)
+                    && (content.things[Ref::new(t.thing)].solid
+                        || content.things[Ref::new(t.thing)].span.is_some()
+                        || content.things[Ref::new(t.thing)].gate.is_some())
+            });
+            let built = a.buildings.iter().any(|b| b.cell(x - b.at.x, y - b.at.y) != 0);
+            line.push(if built {
+                '#'
+            } else if let Some(t) = thing {
+                let n = names.len() as u8;
+                *names.entry(t.thing).or_insert((b'A' + n) as char)
+            } else {
+                match a.tile(p).map(|t| (pa_world::field::whole(t), t.cells[2])) {
+                    None => ' ',
+                    Some((None, _)) => '/',
+                    Some((Some(c), _)) => match c.form {
+                        Form::Floor => char::from_digit(c.level.max(0) as u32, 10).unwrap_or('9'),
+                        Form::Wall { .. } => '|',
+                        Form::Liquid { .. } => '~',
+                        Form::Void => '.',
+                        Form::Fall { .. } => '!',
+                    },
+                }
+            });
+        }
+        line.push_str("   ");
+        // The same once more: where nobody gets to is x.
+        for x in at.x - r..=at.x + r {
+            let there = proof.at(area, a.w, Point::new(x, y)).map(|p| proof.reached(p));
+            line.push(there.map_or(' ', |r| if r { '.' } else { 'x' }));
+        }
+        println!("{line}");
+    }
+    for (t, c) in names {
+        println!("  {c} {}", content.things[Ref::new(t)].name);
+    }
+}

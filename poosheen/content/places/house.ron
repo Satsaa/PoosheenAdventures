@@ -2,6 +2,7 @@
     name: "House",
     about: "Somebody lives here.",
     tags: ["home", "house"],
+    found: [("home", 1), ("trade", 0.1)],
     build: Home,
     cells: ((5, 9), (5, 8)),
     symmetric: 0.2,

@@ -4,8 +4,7 @@ use crate::wire::{self, Job, Made};
 use content::Content;
 use js_sys::Uint8Array;
 use pa_view::app::{self, Host};
-use pa_view::demo::Demo;
-use pa_view::{Asked, Fetch, Maker, Oven, Settings, Strip, StripId, Switch, Took, Viewer, ZOOMS};
+use pa_view::{Asked, Clip, Fetch, Maker, Oven, Settings, Strip, StripId, Switch, Took, Viewer, Worlds, ZOOMS};
 use serde::Serialize;
 use std::cell::RefCell;
 use std::collections::VecDeque;
@@ -21,7 +20,7 @@ const KEPT: &str = "poosheen.view";
 
 /// The one place that says whose worlds are shown.
 fn maker(content: Arc<Content>) -> Arc<dyn Maker> {
-    Arc::new(Demo { content })
+    Arc::new(Worlds::new(content))
 }
 
 fn content() -> Result<Arc<Content>, JsError> {
@@ -55,6 +54,7 @@ struct State<'a> {
     zoom: usize,
     zooms: usize,
     hour: f32,
+    date: Option<String>,
     playing: bool,
     lamps: bool,
     shadows: bool,
@@ -214,6 +214,8 @@ impl Bakers {
             well &= self.tell(&match asked {
                 Asked::Things(area) => Job::Things(area),
                 Asked::Ground(area, chunk) => Job::Ground(area, chunk),
+                Asked::Actor(who, clip) => Job::Actor(who, clip as u8),
+                Asked::Turn(area, tiles, gone) => Job::Turn(area, tiles.to_vec(), gone),
             });
         }
         let started = Instant::now();
@@ -301,6 +303,12 @@ impl Baker {
             }
             (Job::Things(area), Some(o)) => o.hear(Asked::Things(area)),
             (Job::Ground(area, chunk), Some(o)) => o.hear(Asked::Ground(area, chunk)),
+            (Job::Actor(who, clip), Some(o)) => {
+                o.hear(Asked::Actor(who, *Clip::ALL.get(usize::from(clip))?));
+            }
+            (Job::Turn(area, tiles, gone), Some(o)) => {
+                o.hear(Asked::Turn(area, Arc::new(tiles), gone));
+            }
             (Job::Bake(id), oven) => {
                 let made = oven.as_ref().map(|o| o.strip(StripId(id)));
                 let strip = match made {
@@ -335,13 +343,15 @@ fn grant(v: &mut Viewer, what: &str, value: &str) {
         "particles" => v.flip(Switch::Particles),
         "playing" => v.flip(Switch::Playing),
         "event" => {
-            v.flip_event(value);
+            v.press_event(value);
         }
         "hour" => {
             if let Some(h) = number() {
-                v.set_hour(h as f32);
+                // The end of the slider is still today.
+                v.set_hour((h as f32).min(23.99));
             }
         }
+        "day" => v.set_hour(v.settings.hour + 24.0 * number().unwrap_or(0.0) as f32),
         "density" => v.set_density(if v.settings.density == 32 { 16 } else { 32 }),
         "zoom" => {
             let (x, y) = middle(v);
@@ -411,6 +421,11 @@ impl Host for Page {
             } else {
                 v.settings.hour
             },
+            day: if v.settings.playing {
+                self.saved.day
+            } else {
+                v.settings.day
+            },
             ..v.settings.clone()
         };
         if now != self.saved {
@@ -434,6 +449,7 @@ impl Host for Page {
             zoom: s.zoom,
             zooms: ZOOMS.len(),
             hour: s.hour,
+            date: v.date(),
             playing: s.playing,
             lamps: s.lamps,
             shadows: s.shadows,

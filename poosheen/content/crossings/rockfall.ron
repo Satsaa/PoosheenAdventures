@@ -1,0 +1,8 @@
+(
+    name: "Rockfall",
+    about: "Half a hillside came down across the way.",
+    over: Neck,
+    at: [("rocky", 3), ("dry", 2.5), ("trees", 0.4)],
+    weight: 1.6,
+    lay: [Fill([("rock", 1)]), Bar([("cracked-rock", 3), ("heavy-stone", 1), ("soft-soil", 1)])],
+)

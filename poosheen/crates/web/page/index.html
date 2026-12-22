@@ -39,6 +39,11 @@
       <button id="follow" class="icon" aria-label="Follow what is in the middle" title="Follow"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></svg></button>
       <button id="density" class="icon text" aria-label="Pixel density" title="Pixel density"></button>
     </div>
+    <div class="row" id="days">
+      <button data-act="day" data-value="-1" class="icon" aria-label="The day before" title="The day before"><svg viewBox="0 0 24 24"><path d="M14 5l-7 7 7 7"/></svg></button>
+      <output id="date"></output>
+      <button data-act="day" data-value="1" class="icon" aria-label="The next day" title="The next day"><svg viewBox="0 0 24 24"><path d="M10 5l7 7-7 7"/></svg></button>
+    </div>
     <div class="row" id="events" role="group" aria-label="Events"></div>
     <form class="row" id="grow">
       <input id="seed" inputmode="numeric" pattern="[0-9]{1,19}" autocomplete="off" aria-label="Seed" title="Seed">

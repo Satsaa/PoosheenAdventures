@@ -1,0 +1,19 @@
+(
+    name: "Cook's evening",
+    called: "Baddie's supper club",
+    about: "Only where somebody has taught Baddie to ask. He cooks now, once a week, and badly.",
+    tags: ["merry", "supper"],
+    at: Places((any: ["food-store"])),
+    when: [Since("baddie-fed"), Week([6])],
+    chance: 0.8,
+    starts: (17, 18),
+    lasts: (3, 4),
+    never_with: ["raid", "blood"],
+    mood: ("feast", 0.8),
+    changes: [
+        Appear(breed: "baddie", rank: Folk, many: 1.2, at: (any: ["food-store"])),
+        Folk(goes: To(["gathering"]), does: "eats what Baddie has cooked, bravely"),
+        Shops(at: (any: ["food-shop"]), how: With("food")),
+    ],
+    says: ["He puts honey in everything. Even in the fish. Say it is good.", "He cried when we clapped. It was a lot of crying."],
+)

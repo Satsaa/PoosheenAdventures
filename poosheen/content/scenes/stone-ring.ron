@@ -1,0 +1,20 @@
+(
+    name: "Ring of stones",
+    about: "Somebody set these up to know when summer comes. Something is buried where the light falls.",
+    often: 0.05,
+    at: [("open", 2), ("hills", 2), ("trees", 0.5), ("ledge", 0)],
+    landmark: true,
+    lay: [
+        "  r.r  ",
+        " r...r ",
+        "r.....r",
+        "...c...",
+        "r.....r",
+        " r...r ",
+        "  r.r  ",
+    ],
+    key: {
+        'r': Any([("rock", 1)]),
+        'c': Prize([("chest", 1)]),
+    },
+)

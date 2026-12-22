@@ -1,0 +1,7 @@
+(
+    name: "Flowers on the brink",
+    about: "From island to island, for those who dare.",
+    over: Void(2, 4),
+    weight: 2,
+    lay: [Bank("launch-flower", true)],
+)

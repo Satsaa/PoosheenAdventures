@@ -2,6 +2,7 @@
     name: "Shop",
     about: "Things for sale, and somebody to sell them.",
     tags: ["home", "shop"],
+    found: [("home", 0.1), ("trade", 20), ("forge", 0), ("guests", 0), ("learned", 0)],
     build: Home,
     cells: ((5, 9), (5, 8)),
     symmetric: 0.4,

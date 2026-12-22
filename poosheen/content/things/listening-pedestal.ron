@@ -1,0 +1,8 @@
+(
+    name: "Listening pedestal",
+    about: "Its beam lifts whoever plays it the right tune.",
+    tags: ["lift", "magic"],
+    models: [("light-pedestal", 1)],
+    light: (color: 0xb4e8ee, reach: 3, height: 1),
+    gate: (needs: Can("chime"), stays: false),
+)

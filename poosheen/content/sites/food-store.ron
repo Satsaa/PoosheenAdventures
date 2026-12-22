@@ -1,0 +1,6 @@
+(
+    name: "the food store",
+    tags: ["in-town", "food-store", "workplace", "stores"],
+    seen: ["store", "farm store"],
+    weight: 1.1,
+)

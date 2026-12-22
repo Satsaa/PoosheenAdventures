@@ -1,0 +1,7 @@
+(
+    about: "Towers one sees long before the door.",
+    of: ["castle"],
+    weight: 6,
+    build: House(shells: [("castle", 3), ("keep", 1)], wide: (11, 15), deep: (6, 8), floors: (2, 3)),
+    beside: [("banner", 2), ("torch", 1), ("statue", 1)],
+)

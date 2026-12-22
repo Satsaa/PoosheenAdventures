@@ -1,0 +1,7 @@
+(
+    about: "It grows on a tree, for whoever can wait until the birds look away.",
+    gives: (any: ["fruit", "banana"]),
+    weight: 1.6,
+    find: [Place("spot", (any: ["trees"], never: ["in-town"], likes: [("hot", 3)]))],
+    steps: [(act: Take("it", "spot"), says: ["The top one. Of course the top one.", "Ripe on one side, bitten on the other. It will do."], log: "{the it} can be picked at {spot}, {spot.way}.")],
+)

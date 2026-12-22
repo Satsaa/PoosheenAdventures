@@ -1,0 +1,10 @@
+(
+    about: "The other half.",
+    who: (any: ["grown", "old"]),
+    weight: 1,
+    find: [Person("other", (kin: Some((Partner, "me"))))],
+    says: [
+        "{other} snores. I have grown so used to it that I cannot sleep without it. Do not tell {other.them}.",
+        "I married {other} for {other.their} cooking. We both remember it differently.",
+    ],
+)

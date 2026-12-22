@@ -1,0 +1,15 @@
+(
+    name: "The shimmering Pinjata",
+    called: "the shimmering Pinjata",
+    about: "Once in a while a Pinjata Poosheen comes by in all colors at once. It is fast, and it knows what it is worth.",
+    tags: ["wonder", "luck", "day"],
+    at: Regions((never: ["bog"], likes: [("open", 1.6)])),
+    chance: 0.008,
+    starts: (6, 15),
+    lasts: (3, 6),
+    fades: 0.3,
+    signs: [(before: 2, seen: "Paper streamers in the hedges, in colors that have no names yet.")],
+    changes: [Appear(breed: "pinjata", rank: Critter, variant: "shimmering", many: 0.7, at: (any: ["farmland", "view", "trees"]))],
+    says: ["It went that way! All of it! In colors!", "My uncle hit one once. He bought a boat."],
+    after: ["You missed it? Oh. Oh, that is a pity. It was so shiny."],
+)

@@ -1,0 +1,7 @@
+(
+    name: "the broken bridge",
+    about: "It could be mended. Nobody has.",
+    tags: ["broken-bridge", "latent", "mendable"],
+    seen: ["gap water"],
+    weight: 0.7,
+)

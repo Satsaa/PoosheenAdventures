@@ -1,0 +1,6 @@
+(
+    name: "Hollow stump",
+    about: "Something echoes at the bottom.",
+    tags: ["way-down", "wood"],
+    models: [("hollow-stump", 1)],
+)

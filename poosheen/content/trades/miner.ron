@@ -1,0 +1,23 @@
+(
+    name: "miner",
+    tags: ["grown", "miner", "works", "sells", "strong"],
+    age: Grown,
+    weight: 1.2,
+    suits: (any: ["rocky", "high"]),
+    wears: [("miner", [He, They]), ("smith", [She, They])],
+    works: ["mine", "cave"],
+    round: [
+        (from: 6, at: Work, does: "knocks twice"),
+        (from: 12, at: Work, does: "eats in the dark, so as not to see it"),
+        (from: 13, at: Work, does: "digs toward the humming"),
+        (from: 18.5, at: Near(["inn", "gathering"]), does: "blinks"),
+        (from: 21, at: Home, does: "sleeps", asleep: true),
+    ],
+    wants: [
+        "to see what is under the lowest bit",
+    ],
+    says: [
+        "Knock twice before you dig. Something may be busy.",
+        "It hums down there. We hum back. It is only polite.",
+    ],
+)

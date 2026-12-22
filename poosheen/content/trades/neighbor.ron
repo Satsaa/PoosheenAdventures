@@ -1,0 +1,24 @@
+(
+    name: "neighbor",
+    tags: ["grown", "idle"],
+    age: Grown,
+    weight: 2.4,
+    wears: [("villager", [She, He, They]), ("sweeper", [She, He, They])],
+    round: [
+        (from: 7.5, at: Home, does: "opens the shutters, one by one"),
+        (from: 10, at: Near(["well-site", "gathering"]), does: "fetches water and an opinion"),
+        (from: 12.5, at: Home, does: "cooks"),
+        (from: 15, at: Near(["square", "garden", "outdoors"]), does: "stands about, professionally"),
+        (from: 18.5, at: Home, does: "has supper by the window"),
+        (from: 22, at: Home, does: "sleeps", asleep: true),
+    ],
+    wants: [
+        "that the neighbors would close their curtains, or else do something interesting",
+        "a chair for outside",
+    ],
+    says: [
+        "Lovely weather for standing about.",
+        "Have you eaten?",
+        "I do not like to talk about people. But sit down.",
+    ],
+)

@@ -30,7 +30,9 @@ pub struct Land<'a> {
 impl<'a> Land<'a> {
     pub fn new(area: &'a Area, content: &'a Content) -> Self {
         let mut things: BTreeMap<Point, Vec<Ref<Thing>>> = BTreeMap::new();
-        for p in &area.things {
+        // Numbers behind the things are of creatures. They move, and so neither shut nor carry anything.
+        let still = |p: &&core_::Placed| usize::from(p.thing) < content.things.len();
+        for p in area.things.iter().filter(still) {
             for y in 0..i32::from(p.span.1) {
                 for x in 0..i32::from(p.span.0) {
                     let at = Point::new(p.at.x + x, p.at.y + y);

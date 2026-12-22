@@ -1,0 +1,15 @@
+(
+    name: "Great bones",
+    about: "Whatever this was, it was larger than anything that lives here now.",
+    often: 0.07,
+    only: ["dry"],
+    lay: [
+        "b.b.b.",
+        "......",
+        "b.b.bc",
+    ],
+    key: {
+        'b': Any([("bones", 1)]),
+        'c': Prize([("chest", 1), ("pot", 1)]),
+    },
+)

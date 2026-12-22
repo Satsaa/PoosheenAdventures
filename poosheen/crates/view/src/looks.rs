@@ -1,12 +1,12 @@
 //! The looks of a world as its content says: ground from [`tiles`], things from their models.
 
 use crate::frame::{Fetch, Lamp, Piece, Strip, StripId};
-use crate::scene::{Art, Body};
+use crate::scene::{Art, Body, Clip};
 use crate::things::Things;
 use art::{Bitmap, Palette};
 use content::{Content, Model, Ref, Role, Stands};
 use core_::geom::Dir8;
-use core_::{Area, Building, Form, Placed, Point, Rng, Tri};
+use core_::{Area, Building, Form, Grown, Placed, Point, Rng, Tri};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 use tiles::{CHUNK, Instance, Key, Layer, Plan, Tileset, span_height};
@@ -28,12 +28,16 @@ pub struct Looks {
 
 /// The number that stands for a span in [`Placed::thing`] where no thing of the content is made of it.
 pub fn span_thing(content: &Content, name: &str) -> Option<u16> {
-    let span = content.spans.find(name)?;
-    Some(content.things.len() as u16 + span.index)
+    Some(content.bare_span(content.spans.find(name)?))
 }
 
 impl Looks {
     pub fn new(content: Arc<Content>, px: i32) -> Self {
+        Self::of(content, Vec::new(), px)
+    }
+
+    /// With the creatures of a world. Each is grown when it is first looked at.
+    pub fn of(content: Arc<Content>, grown: Vec<Grown>, px: i32) -> Self {
         let mut set = Tileset::new(&content, px as u16);
         for (span, ..) in content.spans.iter() {
             set.stand_in(span);
@@ -49,7 +53,7 @@ impl Looks {
         Self {
             px,
             palette: Palette::new(&content.ramps),
-            things: Things::new(content.clone(), px),
+            things: Things::of(content.clone(), grown, px),
             set: Mutex::new(set),
             baker: Tileset::new(&content, px as u16),
             lots: Mutex::default(),
@@ -110,17 +114,39 @@ impl Looks {
 
     /// A body on the deck under it, if there is one.
     fn raised(&self, area: &Area, thing: &Placed, body: Body) -> Option<Body> {
-        let stands = self.content.things[Ref::new(thing.thing)].stands;
+        let grown = self.content.grown_of(thing.thing).is_some();
+        let on_floor = grown || self.content.things[Ref::new(thing.thing)].stands == Stands::Floor;
         let foot = Point::new(
             thing.at.x * self.px + body.at.x,
             thing.at.y * self.px + body.at.y,
         );
-        let up = if stands == Stands::Floor {
+        let up = if on_floor {
             self.deck(area, foot)
         } else {
             0
         };
         Some(Body { up, ..body })
+    }
+
+    /// A thing by itself, wherever it stands.
+    fn seen(&self, thing: &Placed, beside: &[Dir8], clip: &str) -> Option<Body> {
+        if let Some(i) = self.content.grown_of(thing.thing) {
+            return self.things.grown(i, thing.facing, clip);
+        }
+        if usize::from(thing.thing) >= self.content.things.len() {
+            return None;
+        }
+        let kind = &self.content.things[Ref::new(thing.thing)];
+        let folk = kind
+            .actor
+            .as_ref()
+            .is_some_and(|a| matches!(a.role, Role::Hero | Role::Folk));
+        let wears = if folk {
+            self.clothes_of(kind.models.first()?.0, thing.seed)
+        } else {
+            Vec::new()
+        };
+        self.things.body_in(thing, beside, wears, clip)
     }
 
     /// Rows of a building that show in a chunk. A picture may reach over several, and is then laid with each.
@@ -274,20 +300,11 @@ impl Art for Looks {
     }
 
     fn body(&self, area: &Area, thing: &Placed, beside: &[Dir8]) -> Option<Body> {
-        if usize::from(thing.thing) >= self.content.things.len() {
-            return None;
-        }
-        let kind = &self.content.things[Ref::new(thing.thing)];
-        let folk = kind
-            .actor
-            .as_ref()
-            .is_some_and(|a| matches!(a.role, Role::Hero | Role::Folk));
-        if !folk {
-            return self.raised(area, thing, self.things.body(thing, beside)?);
-        }
-        let model = kind.models.first()?.0;
-        let wears = self.clothes_of(model, thing.seed);
-        self.raised(area, thing, self.things.body_in(thing, beside, wears)?)
+        self.raised(area, thing, self.seen(thing, beside, "idle")?)
+    }
+
+    fn actor(&self, thing: &Placed, clip: Clip) -> Option<Body> {
+        self.seen(thing, &[], clip.name())
     }
 
     fn lift(&self, area: &Area, at: Point) -> i32 {

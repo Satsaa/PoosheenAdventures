@@ -1,0 +1,12 @@
+(
+    name: "the pond",
+    about: "Shallow enough to stand in. Some of them glimmer.",
+    tags: ["fishing", "pond", "water", "wild", "quiet"],
+    seen: ["pond", "hole"],
+    suits: (never: ["dry"], likes: [("wet", 3), ("forest", 1.5)]),
+    weight: 1.6,
+    riddles: [
+        "It lies on its back all day and wears the sky.",
+        "The more you look into it, the more you see yourself. Do not make a habit of it.",
+    ],
+)

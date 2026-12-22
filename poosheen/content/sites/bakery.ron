@@ -1,0 +1,5 @@
+(
+    name: "the bakery",
+    tags: ["in-town", "bakery", "workplace", "food-shop", "shopping"],
+    seen: ["trade food", "work food"],
+)

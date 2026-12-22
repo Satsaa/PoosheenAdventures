@@ -1,0 +1,9 @@
+(
+    about: "Brothers and sisters.",
+    weight: 1.4,
+    find: [Person("other", (kin: Some((Sibling, "me"))))],
+    says: [
+        "{other} got the looks, and I got the shed. I am very fond of the shed.",
+        "Whatever {other} told you, it was {other.them}, not me.",
+    ],
+)

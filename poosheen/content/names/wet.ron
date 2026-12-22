@@ -1,0 +1,8 @@
+(
+    about: "For those who feel at home in a puddle.",
+    breeds: [("frog", 3.5), ("duck", 3)],
+    she: ["Marsha", "Undine", "Lily", "Puddle", "Ottilie", "Quilla", "Nenuphar", "Wanda", "Brooke"],
+    he: ["Croaker", "Drake", "Waldemar", "Quackley", "Olm", "Mudge", "Ripley", "Gulliver", "Poul"],
+    any: ["Reed", "Drizzle", "Plop", "Sedge", "Dabble", "Moss"],
+    family: (["Puddle", "Reed", "Lily", "Mud", "Rain", "Bog", "Drip", "Pond", "Duck"], ["leap", "splash", "dabble", "water", "bill", "croak", "weed"]),
+)

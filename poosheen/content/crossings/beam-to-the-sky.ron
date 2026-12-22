@@ -1,0 +1,8 @@
+(
+    name: "Beam to the sky",
+    about: "A light that comes down from somewhere and takes you there.",
+    over: Sky,
+    at: [("high", 3), ("start", 0.05), ("reward", 0)],
+    weight: 2,
+    lay: [Ends("light-pedestal", None)],
+)

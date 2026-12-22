@@ -1,0 +1,20 @@
+(
+    name: "Shrine above the clouds",
+    about: "They built it as far up as they could think of.",
+    often: 0.22,
+    at: [("ledge", 0)],
+    only: ["sky"],
+    landmark: true,
+    lay: [
+        "p.....p",
+        "...s...",
+        ".......",
+        "p..c..p",
+    ],
+    key: {
+        'p': Any([("pillar", 2), ("broken-pillar", 1)]),
+        's': Any([("altar", 1)]),
+        'c': Prize([("chest", 1)]),
+    },
+    ground: Some("calm_tiles"),
+)

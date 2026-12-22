@@ -1,0 +1,23 @@
+(
+    name: "Falling stars",
+    called: "the night of falling stars",
+    about: "Some of them reach the ground, and are still warm in the morning.",
+    tags: ["omen", "stars", "night", "sky"],
+    at: World,
+    when: [Moon([New, Waxing])],
+    chance: 0.05,
+    starts: (21, 23),
+    lasts: (4, 6),
+    fades: 0.6,
+    rank: 5,
+    never_with: ["blood"],
+    signs: [(before: 20, seen: "The almanac has a star drawn beside tomorrow, and then a question mark.", says: ["They say the stars are loose. I would wear a hat tonight."])],
+    mood: ("starfall", 1),
+    changes: [
+        Shows(what: "star", many: 1.1, at: (any: ["view", "farmland", "beachside"])),
+        Folk(who: (any: ["young", "learned", "music"]), goes: To(["outdoors"]), does: "lies on the ground and counts stars"),
+        Creatures(many: 0.7),
+    ],
+    says: ["Quick, wish! Too slow. There, another.", "I wished for a second wish. We shall see."],
+    after: ["One came down behind the hill. It hummed, and then it stopped."],
+)

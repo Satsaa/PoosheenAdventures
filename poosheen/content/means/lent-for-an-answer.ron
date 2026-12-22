@@ -1,0 +1,11 @@
+(
+    about: "Someone wise gives it for the answer to a riddle. The answer is a place, and one must go and stand there.",
+    gives: (any: ["curio", "charm", "keepsake", "tune"]),
+    weight: 1.2,
+    find: [Person("sage", (all: ["riddler"])), Place("answer", (any: ["pond", "glade", "hilltop", "cave", "field", "falls", "beachside", "graves", "orchard", "mine", "shrine"]))],
+    steps: [
+        (act: Talk("sage"), says: ["{the it}? Certainly, I am lying on it. But first go and stand in my riddle. {answer.riddle} Look for it in {answer.region}."], log: "{sage} asks: {answer.riddle} It lies in {answer.region}."),
+        (act: Go("answer"), log: "Stand where the riddle means."),
+        (act: Buy("it", "sage", 0), says: ["You have wet feet and a clever face. Here."], log: "Tell {sage} where you stood."),
+    ],
+)

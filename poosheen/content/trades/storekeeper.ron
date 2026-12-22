@@ -1,0 +1,22 @@
+(
+    name: "keeper of the store",
+    tags: ["grown", "storekeeper", "works", "sells"],
+    age: Grown,
+    wears: [("villager", [She, He, They])],
+    works: ["food-store"],
+    round: [
+        (from: 7, at: Work, does: "counts the hams"),
+        (from: 12, at: Near(["square"]), does: "eats an apple that was not on the list"),
+        (from: 13, at: Work, does: "counts the hams again"),
+        (from: 18, at: Home, does: "dreams of hams"),
+        (from: 22, at: Home, does: "sleeps", asleep: true),
+    ],
+    sells: ["savoury", "food"],
+    wants: [
+        "a door that Baddie does not fit through",
+    ],
+    says: [
+        "Forty hams. There were forty this morning, too. I like a day like that.",
+        "Winter is long, and folk are always surprised by it.",
+    ],
+)

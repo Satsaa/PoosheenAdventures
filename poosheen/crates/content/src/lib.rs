@@ -12,12 +12,15 @@ pub mod formula;
 mod inside;
 pub mod model;
 pub mod mood;
+mod outdoors;
 pub mod settle;
+pub mod tale;
 
 pub use defs::*;
 pub use inside::*;
 pub use model::Model;
 pub use mood::{Mood, Particle};
+pub use outdoors::*;
 
 use serde::{Deserialize, Deserializer, de::DeserializeOwned, de::Error as _};
 use std::cell::RefCell;
@@ -35,6 +38,9 @@ pub trait Kind: DeserializeOwned + 'static {
 
     /// What is wrong with this entry by itself.
     fn problems(&self, _out: &mut Vec<String>) {}
+
+    /// What is wrong with the entries taken together: names, and what is wrong with them.
+    fn together(_all: &Set<Self>, _out: &mut Vec<(String, String)>) {}
 }
 
 /// Points at an entry by name in a file and by number in the program.
@@ -72,6 +78,14 @@ impl<T> PartialOrd for Ref<T> {
 impl<T> Ord for Ref<T> {
     fn cmp(&self, o: &Self) -> std::cmp::Ordering {
         self.index.cmp(&o.index)
+    }
+}
+impl<T> core_::wire::Wire for Ref<T> {
+    fn put(&self, out: &mut Vec<u8>) {
+        self.index.put(out);
+    }
+    fn get(from: &mut &[u8]) -> Option<Self> {
+        u16::get(from).map(Self::new)
     }
 }
 impl<T> std::hash::Hash for Ref<T> {
@@ -215,6 +229,24 @@ fn stem(path: &str) -> &str {
         .trim_end_matches(".ron")
 }
 
+/// Where in a file the first word a problem quotes is, as `:7`.
+fn line(text: &str, problem: &str) -> String {
+    let Some(word) = problem.split('"').nth(1) else {
+        return String::new();
+    };
+    // Within a text it stands in braces, perhaps after an article.
+    let forms = [
+        format!("\"{word}\""),
+        format!("{{{word}"),
+        format!(" {word}}}"),
+        word.to_owned(),
+    ];
+    let whole = forms.iter().find_map(|f| text.find(f));
+    whole.map_or_else(String::new, |at| {
+        format!(":{}", text[..at].matches('\n').count() + 1)
+    })
+}
+
 fn read<T: Kind>(files: &[(String, String)], problems: &mut Vec<String>) -> Set<T> {
     let options =
         ron::Options::default().with_default_extension(ron::extensions::Extensions::IMPLICIT_SOME);
@@ -239,7 +271,10 @@ fn read<T: Kind>(files: &[(String, String)], problems: &mut Vec<String>) -> Set<
             Ok(entry) => {
                 let mut own = Vec::new();
                 entry.problems(&mut own);
-                problems.extend(own.into_iter().map(|p| format!("{path}: {p}")));
+                problems.extend(
+                    own.into_iter()
+                        .map(|p| format!("{path}{}: {p}", line(text, &p))),
+                );
                 set.names.push(name.to_owned());
                 set.entries.push(entry);
             }
@@ -272,8 +307,20 @@ macro_rules! kinds {
                 let reading = READING.take();
                 for (word, file) in &reading.wanted {
                     if !reading.offered.contains(word) {
-                        problems.push(format!("{file}: nothing carries the tag \"{word}\""));
+                        let text = files.iter().find(|(p, _)| p == file).map_or("", |(_, t)| t);
+                        let p = format!("nothing carries the tag \"{word}\"");
+                        problems.push(format!("{file}{}: {p}", line(text, &p)));
                     }
+                }
+                // Entries point at each other by number, which only hold when all of them could be read.
+                if problems.is_empty() {
+                    $({
+                        let mut own = Vec::new();
+                        <$kind as Kind>::together(&content.$field, &mut own);
+                        problems.extend(own.into_iter().map(|(name, p)| {
+                            format!("{}/{name}.ron: {p}", <$kind as Kind>::FOLDER)
+                        }));
+                    })*
                 }
                 // A failed entry shifts the numbers after it, so a set with problems is never handed out.
                 if problems.is_empty() { Ok(content) } else { Err(problems) }
@@ -308,19 +355,47 @@ kinds! {
     particles: Particle,
     moods: Mood,
     rules: Rule,
+    sites: tale::Site,
+    events: tale::Event,
+    trades: tale::Trade,
+    figures: tale::Figure,
+    names: tale::Naming,
+    lines: tale::Lines,
+    quests: tale::Quest,
+    means: tale::Means,
+    rewards: tale::Reward,
+    places: Place,
+    themes: Theme,
+    rooms: Purpose,
+    ideas: Idea,
+    crossings: Crossing,
+    fronts: Front,
+    growths: Growth,
+    scenes: Scene,
     roads: settle::Road,
     plots: settle::Plot,
     uses: settle::Use,
     settlements: settle::Settlement,
     dressings: settle::Dressing,
-    places: Place,
-    themes: Theme,
-    rooms: Purpose,
-    ideas: Idea,
     twists: Twist,
 }
 
 impl Content {
+    /// The number that stands for the span in `Placed::thing` where no thing is made of it.
+    pub const fn bare_span(&self, span: Ref<Span>) -> u16 {
+        self.things.len() as u16 + span.index
+    }
+
+    /// The number that stands for the `i`th of a world's grown creatures in `Placed::thing`.
+    pub const fn grown(&self, i: usize) -> u16 {
+        (self.things.len() + self.spans.len() + i) as u16
+    }
+
+    /// The other way: which grown creature a number stands for, if any.
+    pub const fn grown_of(&self, thing: u16) -> Option<usize> {
+        (thing as usize).checked_sub(self.things.len() + self.spans.len())
+    }
+
     /// The content built into the program.
     ///
     /// # Errors

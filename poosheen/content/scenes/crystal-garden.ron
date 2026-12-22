@@ -1,0 +1,18 @@
+(
+    name: "Crystal garden",
+    about: "They hum when the wind is from the north.",
+    often: 0.07,
+    at: [("high", 2), ("sky", 2), ("settled", 0.1), ("start", 0), ("trees", 0.4), ("beach", 0), ("ledge", 0.4)],
+    landmark: true,
+    lay: [
+        "x..x..x",
+        ".......",
+        "x..c..x",
+        ".......",
+        "..x.x..",
+    ],
+    key: {
+        'x': Any([("crystal-cluster", 1)]),
+        'c': Prize([("chest", 1)]),
+    },
+)

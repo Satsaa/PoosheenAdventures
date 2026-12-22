@@ -1,1 +1,1 @@
-(name: "Benches", things: [("bench", 1)], at: Street, every: 45, care: 0.7, suits: [("ruined", 0.2), ("mine", 0.1)])
+(name: "Benches", things: [("town-bench", 1)], at: Street, every: 45, care: 0.7, suits: [("ruined", 0.2), ("mine", 0.1)])

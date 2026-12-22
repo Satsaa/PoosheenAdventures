@@ -1,0 +1,19 @@
+(
+    name: "Something borrowed",
+    about: "Two weddings' worth of superstition: something old, something new, and neither for sale to anyone in a hurry.",
+    weight: 0.9,
+    find: [
+        Person("betrothed", (all: ["grown"], never: ["odd-knoblin"])),
+        Person("love", (kin: Some((Partner, "betrothed")))),
+        Thing("old", (any: ["keepsake"])),
+        Thing("new", (any: ["ware", "curio"])),
+    ],
+    asks: ["{love} and I have been married for seven years, and only yesterday did it come out: at the wedding nobody had anything old, or anything new. {love.their} mother says it does not count. {love.their} mother says it LOUDLY. Get me {a old} and {a new}, and we shall do it again before she comes on Sunday."],
+    steps: [
+        (act: Get("old")),
+        (act: Get("new")),
+        (act: Give(what: "old", to: "betrothed"), says: ["It is so old that it creaks. Perfect. Like {love.their} mother."]),
+        (act: Give(what: "new", to: "love"), says: ["For me? What have I forgotten? ...We are doing WHAT? Again? ...Yes. Obviously, yes. I say yes again."]),
+    ],
+    ends: [(says: ["We did it in the kitchen, with the cat as a witness. {love} cried. I cried. The cat left. It counts."], later: ["The two of them got married again. To each other! I asked."])],
+)
