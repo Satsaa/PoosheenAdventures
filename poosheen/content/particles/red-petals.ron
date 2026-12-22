@@ -1,0 +1,3 @@
+// They let go of the flower and fall upwards.
+(name: "Petals that rise", from: Things("red-petals"), many: 9, life: 6, starts: (0.3, 0.45), spread: 0.35, moves: (0, 0, 0.24), varies: 0.4, strays: (0.08, 0.2), shape: Flake,
+ colors: [0xe03848, 0xb02040, 0x701838], glows: 0.55)

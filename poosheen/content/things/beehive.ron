@@ -1,7 +1,7 @@
 (
     name: "Beehive",
     about: "They know the way home better than you do.",
-    tags: ["farm"],
+    tags: ["farm", "bees"],
     models: [("beehive", 1)],
     solid: true,
 )

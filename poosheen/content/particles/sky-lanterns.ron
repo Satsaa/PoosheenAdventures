@@ -1,2 +1,2 @@
-(name: "Sky lanterns", from: Air, many: 0.03, life: 14, starts: (0.5, 2), moves: (0.12, 0, 0.55), varies: 0.4, strays: (0.25, 0.12), shape: Spark,
+(name: "Sky lanterns", from: Air, many: 0.15, life: 14, starts: (0.5, 2), moves: (0.12, 0, 0.55), varies: 0.4, strays: (0.25, 0.12), shape: Spark,
  colors: [0xffb050, 0xffd080, 0xff9040], glows: 1, blinks: 0.3, place: Sky, brought: true)

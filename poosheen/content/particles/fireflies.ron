@@ -1,2 +1,3 @@
-(name: "Fireflies", from: Air, many: 0.16, life: 8, starts: (0.3, 1.4), moves: (0.1, 0.1, 0.02), varies: 2, strays: (0.7, 0.2),
+// They stay by what grows, not over bare ground.
+(name: "Fireflies", from: Things("firefly-haunt"), many: 0.9, life: 8, starts: (0.3, 1.3), spread: 1.4, moves: (0.06, 0.06, 0.02), varies: 2, strays: (0.6, 0.2),
  shape: Spark, colors: [0xa0ff50, 0xe8ff70, 0xa0ff50], glows: 1, blinks: 0.45, hours: (18, 6), place: Sky)

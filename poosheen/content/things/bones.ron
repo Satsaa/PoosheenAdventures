@@ -1,6 +1,6 @@
 (
     name: "Bones",
     about: "They were arranged once.",
-    tags: ["ruin", "grave", "cave"],
+    tags: ["ruin", "grave", "cave", "flyblown"],
     models: [("bones", 1)],
 )

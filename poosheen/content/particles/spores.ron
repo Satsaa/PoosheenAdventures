@@ -1,2 +1,2 @@
-(name: "Spores", from: Air, many: 0.09, life: 7, starts: (0, 0.5), moves: (0.08, 0, 0.22), varies: 0.8, strays: (0.3, 0.25),
+(name: "Spores", from: Air, many: 0.5, life: 7, starts: (0, 0.5), moves: (0.08, 0, 0.22), varies: 0.8, strays: (0.3, 0.25),
  colors: [0xffd0a0, 0xfff0d0], glows: 0.5, place: Sky, brought: true)

@@ -1,0 +1,3 @@
+// Small and never still.
+(name: "Flies", from: Things("flyblown"), many: 14, life: 5, starts: (0.15, 0.8), spread: 0.55, turns: 0.45, strays: (0.28, 1.9),
+ colors: [0x181020, 0x30283c], glows: 0)

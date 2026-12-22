@@ -1,7 +1,7 @@
 (
     name: "Dry thicket",
     about: "Burns, and sets fire to what stands beside it.",
-    tags: ["plant", "fire"],
+    tags: ["plant", "fire", "dusty"],
     models: [("dry-thicket", 1)],
     solid: true,
     mechanism: (on: [Can("burn")], does: [Opens, Spreads], likely: 0.7),

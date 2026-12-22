@@ -1,0 +1,3 @@
+// Comes off a cloud tree in tufts and sails away level.
+(name: "Cloud fluff", from: Things("downfluff"), many: 26, life: 8, starts: (0.9, 1.9), spread: 0.7, moves: (0.32, 0.02, 0.01), varies: 0.5, strays: (0.12, 0.1), shape: Fleck(2, 1),
+ colors: [0xffffff, 0xf0e8ff, 0xd8e0ff], glows: 0.35)

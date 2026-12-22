@@ -1,7 +1,7 @@
 (
     name: "Lily pad",
     about: "It holds a frog, and just about nothing else.",
-    tags: ["plant", "waterside"],
+    tags: ["plant", "waterside", "midges"],
     models: [("lily-pad", 1)],
     stands: Liquid,
 )

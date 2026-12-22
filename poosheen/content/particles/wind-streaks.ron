@@ -1,2 +1,3 @@
-(name: "Wind", from: Air, many: 0.7, life: 1.6, starts: (0.3, 3), moves: (9, 0.9, -0.1), varies: 0.3, strays: (0.3, 0.4), shape: Flake,
- colors: [0xe0f0f0, 0xc8dce0, 0xf4fff8], place: Sky, brought: true)
+// Lines in the air, all one way and faster than anything else.
+(name: "Wind", from: Air, many: 0.6, life: 0.9, starts: (0.5, 3.5), moves: (10, 4, -0.6), varies: 0.12, shape: Streak(6),
+ colors: [0xe0f0f0, 0xf4fff8, 0xc8dce0], glows: 0.5, place: Sky, brought: true)

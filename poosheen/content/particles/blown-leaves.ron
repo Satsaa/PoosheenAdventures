@@ -1,2 +1,2 @@
-(name: "Blown leaves", from: Air, many: 0.2, life: 3, starts: (0.5, 3), moves: (4.6, 0.7, -0.5), varies: 0.4, strays: (0.6, 0.9), shape: Flake,
- colors: [0x9cc83c, 0xd0b040, 0xc87830], place: Sky, brought: true)
+(name: "Blown leaves", from: Air, many: 0.6, life: 3, starts: (0.5, 3), moves: (4.6, 0.7, -0.5), varies: 0.4, strays: (0.6, 0.9), shape: Flake,
+ colors: [0x9cc83c, 0xd0b040, 0xc87830], glows: 0.35, place: Sky, brought: true)

@@ -1,7 +1,7 @@
 (
     name: "Flowers",
     about: "They still turn toward the sun, out of habit.",
-    tags: ["plant"],
+    tags: ["plant", "blooming", "firefly-haunt"],
     models: [("flowers", 1)],
     habitat: Some((never: ["cold", "sand", "dry"])),
 )

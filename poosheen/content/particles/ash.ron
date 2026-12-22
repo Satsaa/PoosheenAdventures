@@ -1,2 +1,2 @@
-(name: "Ash", from: Air, many: 0.12, life: 8, starts: (0, 2), moves: (0.4, 0, 0.35), varies: 0.7, strays: (0.4, 0.2),
+(name: "Ash", from: Air, many: 0.6, life: 8, starts: (0, 2), moves: (0.4, 0, 0.35), varies: 0.7, strays: (0.4, 0.2),
  colors: [0xff5038, 0xc02830, 0x701828], glows: 0.9, place: Sky, brought: true)

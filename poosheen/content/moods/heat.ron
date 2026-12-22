@@ -8,5 +8,5 @@
         (at: 13, sun: 0xfff0c0, sun_power: 1.02, sky: 0xfff0d8, sky_power: 0.52),
         (at: 18, sun: 0xffb060, sun_power: 1.05, sky: 0xf0c0c0, sky_power: 0.54),
     ],
-    brings: [("dust", 1)],
+    brings: [("heat", 1)],
 )

@@ -1,2 +1,2 @@
-(name: "Rain", from: Air, many: 1.7, life: 0.7, starts: (9, 9.6), moves: (-2.2, 0, -13), varies: 0.08, shape: Streak(6),
+(name: "Rain", from: Air, many: 1.1, life: 0.7, starts: (9, 9.6), moves: (-2.2, 0, -13), varies: 0.08, shape: Streak(6),
  colors: [0xb8d4ff], glows: 0.6, place: Sky, brought: true)

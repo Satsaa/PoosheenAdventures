@@ -1,7 +1,7 @@
 (
     name: "Flower bed",
     about: "Somebody waters these, even in the dark years.",
-    tags: ["town", "plant"],
+    tags: ["town", "plant", "blooming"],
     models: [("flower-bed", 1)],
     solid: true,
 )

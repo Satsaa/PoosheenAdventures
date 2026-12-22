@@ -1,2 +1,3 @@
-(name: "Leaves", from: Air, many: 0.015, life: 6, starts: (2.5, 3.5), moves: (0.7, 0.1, -0.5), varies: 0.5, strays: (0.5, 0.35), shape: Flake,
- colors: [0x9cc83c, 0xd0b040], place: Sky)
+// From the crowns, swinging from side to side all the way down.
+(name: "Leaves", from: Things("leafy"), many: 11, life: 6, starts: (1.1, 1.9), spread: 1, moves: (0.18, 0.04, -0.3), varies: 0.4, strays: (0.45, 0.4), shape: Flake,
+ colors: [0xd0e058, 0xf0c848, 0xe08838], glows: 0.4)
