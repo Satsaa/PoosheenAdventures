@@ -56,6 +56,13 @@ pub fn fill(area: &mut Area, polygon: &[(i32, i32)], to: Cell) {
 /// crest. The higher ground is on the right of the line's way: clockwise makes a hill topped with `ground`,
 /// counterclockwise a basin with a floor of it. The line runs along tile sides and diagonals.
 pub fn raise(area: &mut Area, toe: &[(i32, i32)], level: i8, wall: u16, ground: u16) {
+    // A crest whose slanted sides ran out has corners twice.
+    let mut toe = toe.to_vec();
+    toe.dedup();
+    if toe.first() == toe.last() {
+        toe.pop();
+    }
+    let toe = &toe[..];
     let crest = crest(area, toe);
     let n = toe.len();
     let basin = turning(toe) < 0;
@@ -159,7 +166,8 @@ fn inside(polygon: &[(i32, i32)], (x, y): (i32, i32)) -> bool {
         let (a, b) = (polygon[i], polygon[(i + 1) % n]);
         let ((ax, ay), (bx, by)) = ((6 * a.0, 6 * a.1), (6 * b.0, 6 * b.1));
         if (ay > y) != (by > y) {
-            let side = i64::from(bx - ax) * i64::from(y - ay) - i64::from(x - ax) * i64::from(by - ay);
+            let side =
+                i64::from(bx - ax) * i64::from(y - ay) - i64::from(x - ax) * i64::from(by - ay);
             if (side < 0) != (by < ay) {
                 odd = !odd;
             }

@@ -4,6 +4,6 @@
     ground: (layers: [
         (pattern: Flat),
         (pattern: Ripples(size: 0.35), cover: 0.5, stirs: 1),
-        (pattern: Boulders(size: 1), ramp: "rock", cover: 0.34, relief: 0.2),
+        (pattern: Boulders(size: 0.6), ramp: "rock", cover: 0.16, relief: 0.2),
     ]),
 )

@@ -17,6 +17,8 @@ mod paint;
 pub mod preview;
 pub mod sketch;
 mod span;
+#[cfg(test)]
+mod tests;
 
 pub use bake::Piece;
 pub use key::{Instance, Key, Layer};
@@ -48,10 +50,18 @@ impl Tileset {
         Self {
             stock: Stock {
                 px: i32::from(px),
-                materials: content.materials.iter().map(|(_, _, m)| m.clone()).collect(),
+                materials: content
+                    .materials
+                    .iter()
+                    .map(|(_, _, m)| m.clone())
+                    .collect(),
                 spans: content.spans.iter().map(|(_, _, s)| s.clone()).collect(),
             },
-            traits: content.materials.iter().map(|(_, _, m)| paint::Trait::of(m)).collect(),
+            traits: content
+                .materials
+                .iter()
+                .map(|(_, _, m)| paint::Trait::of(m))
+                .collect(),
             things: content
                 .things
                 .iter()

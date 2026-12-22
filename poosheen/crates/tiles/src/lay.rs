@@ -53,7 +53,10 @@ fn plain(a: &Around, p: Point, c: Cell, out: &mut Vec<Laid>) -> Option<()> {
         for y in -REACH - 1..=2 {
             for x in -2..=2 {
                 let q = Point::new(p.x + x, p.y + y);
-                if a.area.tile(q).is_some_and(|t| t.whole().is_none_or(|c| c.form != Form::Void)) {
+                if a.area
+                    .tile(q)
+                    .is_some_and(|t| t.whole().is_none_or(|c| c.form != Form::Void))
+                {
                     return None;
                 }
             }
@@ -102,10 +105,12 @@ fn patches(a: &Around, p: Point, c: Cell, amid: bool) -> u8 {
         ) * 0.7
             + unit(hash(v.x, v.y, 0xb1 ^ u32::from(c.material)), 0) * 0.3;
         let alike = || {
-            [(-1, -1), (0, -1), (-1, 0), (0, 0)].into_iter().all(|(x, y)| {
-                let q = Point::new(v.x + x, v.y + y);
-                a.area.tile(q).is_none_or(|t| t.whole() == Some(c))
-            })
+            [(-1, -1), (0, -1), (-1, 0), (0, 0)]
+                .into_iter()
+                .all(|(x, y)| {
+                    let q = Point::new(v.x + x, v.y + y);
+                    a.area.tile(q).is_none_or(|t| t.whole() == Some(c))
+                })
         };
         if n < 0.5 + (cover - 0.5) * 0.7 && (amid || alike()) {
             bits |= 1 << i;
@@ -133,7 +138,11 @@ fn surface(a: &Around, p: Point, c: Cell, mask: Mask, amid: bool, out: &mut Vec<
                 phase: phase(p),
                 flow,
                 calm,
-                variant: if kind.varies && mask == WHOLE { dice } else { 0 },
+                variant: if kind.varies && mask == WHOLE {
+                    dice
+                } else {
+                    0
+                },
                 mask,
             }
         }
@@ -144,7 +153,11 @@ fn surface(a: &Around, p: Point, c: Cell, mask: Mask, amid: bool, out: &mut Vec<
             mask,
         },
         _ => {
-            let patch = if mask == WHOLE { patches(a, p, c, amid) } else { 0 };
+            let patch = if mask == WHOLE {
+                patches(a, p, c, amid)
+            } else {
+                0
+            };
             let (x, y) = phase(p);
             Key::Ground {
                 material: c.material,
@@ -177,9 +190,7 @@ const fn units(kind: AreaKind) -> u8 {
 
 fn walls(a: &Around, p: Point, c: Cell, face: Dir8, row: u8, mask: Mask, out: &mut Vec<Laid>) {
     // The two halves of a diagonal wall's tile can end differently.
-    let far = Tri::toward(face)
-        .iter()
-        .fold(0, |m, t| m | 1 << *t as u8);
+    let far = Tri::toward(face).iter().fold(0, |m, t| m | 1 << *t as u8);
     let halves = if face.diagonal() {
         [mask & far, mask & !far]
     } else {
@@ -311,7 +322,9 @@ fn band(a: &Around, p: Point, t: Tri, edge: u8, out: &mut Vec<Laid>) {
         Style::Spray(_) => 7,
         Style::Crest(_) => 8,
     };
-    let covers = a.material(upper.material).map_or(0, |m| i32::from(m.covers));
+    let covers = a
+        .material(upper.material)
+        .map_or(0, |m| i32::from(m.covers));
     out.push(Laid {
         key: Key::Band(Band {
             style,
@@ -336,8 +349,16 @@ fn void(a: &Around, p: Point, mask: Mask, out: &mut Vec<Laid>) {
             continue;
         }
         let hang = Hang {
-            left: if t == Tri::E { None } else { over(a, p, t, false) },
-            right: if t == Tri::W { None } else { over(a, p, t, true) },
+            left: if t == Tri::E {
+                None
+            } else {
+                over(a, p, t, false)
+            },
+            right: if t == Tri::W {
+                None
+            } else {
+                over(a, p, t, true)
+            },
             phase: p.x.rem_euclid(i32::from(WALL_PERIOD)) as u8,
             mask: bit,
         };
@@ -370,7 +391,9 @@ fn void(a: &Around, p: Point, mask: Mask, out: &mut Vec<Laid>) {
         if left & (1 << t as u8) == 0 {
             continue;
         }
-        let Some(s) = skirt(a, p, t, whose) else { continue };
+        let Some(s) = skirt(a, p, t, whose) else {
+            continue;
+        };
         match skirts
             .iter_mut()
             .find(|o| Skirt { mask: 0, ..**o } == Skirt { mask: 0, ..s })
@@ -442,22 +465,27 @@ fn over(a: &Around, p: Point, t: Tri, right: bool) -> Option<Over> {
 /// The nearest wall's outside at a void triangle. Distance is the larger of the two along the axes, which
 /// gives square corners a mitre along the tile diagonal and keeps slanted sides on tile diagonals.
 fn skirt(a: &Around, p: Point, t: Tri, whose: Option<(i32, Dir8, u16)>) -> Option<Skirt> {
-    let (_, first, owner) = whose?;
+    // A tile that is cut by the wall itself is all that wall's.
     let (d, face, material) = nearest(a, p, middle(t), |face, material| {
-        material == owner && face.apart(first) < 3
+        whose.is_none_or(|(d, first, owner)| d <= 0 || (material == owner && face.apart(first) < 3))
     })?;
     Some(Skirt {
         material,
         face,
         // `d` is in twelfths of a tile.
         row: (if face.diagonal() { d / 6 } else { d / 12 }) as u8,
-        phase: (if matches!(face, Dir8::E | Dir8::W) { p.y } else { p.x })
-            .rem_euclid(i32::from(WALL_PERIOD)) as u8,
+        phase: (if matches!(face, Dir8::E | Dir8::W) {
+            p.y
+        } else {
+            p.x
+        })
+        .rem_euclid(i32::from(WALL_PERIOD)) as u8,
         mask: 1 << t as u8,
     })
 }
 
 /// The nearest wall to a point of a tile (in sixths): how far in twelfths, out of which side, its material.
+/// None when other ground is nearer, as beside a hill on an island.
 fn nearest(
     a: &Around,
     p: Point,
@@ -466,23 +494,28 @@ fn nearest(
 ) -> Option<(i32, Dir8, u16)> {
     const NEAR: i32 = 2;
     let mut best: Option<(i32, Dir8, u16)> = None;
+    let mut ground = i32::MAX;
     for y in -NEAR..=NEAR {
         for x in -NEAR..=NEAR {
             let q = Point::new(p.x + x, p.y + y);
             let Some(tile) = a.area.tile(q) else { continue };
             for u in Tri::ALL {
                 let c = tile.cells[u as usize];
-                if !matches!(c.form, Form::Wall { .. }) {
+                if c.form == Form::Void {
                     continue;
                 }
                 let (d, face) = gap((cx - 6 * x, cy - 6 * y), u);
+                if !matches!(c.form, Form::Wall { .. }) {
+                    ground = ground.min(d);
+                    continue;
+                }
                 if d < 12 * NEAR && best.is_none_or(|b| d < b.0) && fits(face, c.material) {
                     best = Some((d, face, c.material));
                 }
             }
         }
     }
-    best
+    best.filter(|b| b.0 <= ground)
 }
 
 /// Middle of a triangle, in sixths of a tile.
@@ -505,7 +538,11 @@ fn gap((x, y): (i32, i32), t: Tri) -> (i32, Dir8) {
         Tri::W => [(0, 3), (0, 6), (0, 6), (-6, 0)],
     };
     let axis = |v: i32, (lo, hi): (i32, i32), less: Dir8, more: Dir8| {
-        if v < lo { (lo - v, less) } else { (v - hi, more) }
+        if v < lo {
+            (lo - v, less)
+        } else {
+            (v - hi, more)
+        }
     };
     let (dx, fx) = axis(x, bx, Dir8::W, Dir8::E);
     let (dy, fy) = axis(y, by, Dir8::N, Dir8::S);
@@ -527,14 +564,7 @@ pub fn chunk(area: &Area, a: &Around, chunk: Point, size: i32, out: &mut Vec<Lai
 }
 
 /// Steps lie on the wall tiles under their strip.
-pub fn stairs(
-    a: &Around,
-    span: u16,
-    strip: &Strip,
-    chunk: Point,
-    size: i32,
-    out: &mut Vec<Laid>,
-) {
+pub fn stairs(a: &Around, span: u16, strip: &Strip, chunk: Point, size: i32, out: &mut Vec<Laid>) {
     for (p, covered) in strip.tiles() {
         if !a.area.has(p) || Point::new(p.x.div_euclid(size), p.y.div_euclid(size)) != chunk {
             continue;
@@ -566,8 +596,12 @@ pub fn stairs(
                 right: right.min(1) as u8,
                 foot: row == 0 && a.beyond(p, t, false) == Rim::Ends,
                 top: row + 1 == depth && a.beyond(p, t, true) == Rim::Ends,
-                phase: (if matches!(face, Dir8::E | Dir8::W) { p.y } else { p.x })
-                    .rem_euclid(i32::from(WALL_PERIOD)) as u8,
+                phase: (if matches!(face, Dir8::E | Dir8::W) {
+                    p.y
+                } else {
+                    p.x
+                })
+                .rem_euclid(i32::from(WALL_PERIOD)) as u8,
                 mask: bit,
             };
             match keys

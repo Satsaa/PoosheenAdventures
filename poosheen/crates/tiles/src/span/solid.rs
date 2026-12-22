@@ -50,6 +50,7 @@ enum Side {
     Round(f32),
 }
 
+#[derive(Clone, Copy)]
 struct Hit {
     z: f32,
     a: f32,
@@ -65,7 +66,11 @@ impl Shape {
         // Where a coordinate is within its extent, as heights.
         let within = |v: f32, k: f32, [lo, hi]: [f32; 2]| {
             if k.abs() < 1e-4 {
-                if v >= lo && v < hi { Some((f32::MIN, f32::MAX)) } else { None }
+                if v >= lo && v < hi {
+                    Some((f32::MIN, f32::MAX))
+                } else {
+                    None
+                }
             } else {
                 let (x, y) = ((lo - v) / k, (hi - v) / k);
                 Some((x.min(y), x.max(y)))
@@ -81,7 +86,7 @@ impl Shape {
                 }
                 let side = if high >= z[1] - 1e-3 {
                     Side::Top
-                } else if ah < ch {
+                } else if ah < ch - 1e-2 {
                     Side::Along
                 } else {
                     Side::Across
@@ -138,8 +143,14 @@ impl Place {
     }
 }
 
-/// The pixels of a span that belong to one of its parts.
-pub fn draw(stock: &Stock, place: &Place, solids: &[Solid], part: i32, lines: bool) -> Bitmap {
+/// The pixels of a span that belong to one of its parts, or to any.
+pub fn draw(
+    stock: &Stock,
+    place: &Place,
+    solids: &[Solid],
+    part: Option<i32>,
+    lines: bool,
+) -> Bitmap {
     let empty = || Bitmap::new(1, 1, Point::new(0, 0));
     let bounds = |s: &Solid| {
         let (a, c, z) = s.shape.reach();
@@ -158,7 +169,7 @@ pub fn draw(stock: &Stock, place: &Place, solids: &[Solid], part: i32, lines: bo
     };
     let Some(all) = solids
         .iter()
-        .filter(|s| s.owner == part)
+        .filter(|s| part.is_none_or(|p| s.owner == p))
         .map(bounds)
         .reduce(|a, b| {
             [
@@ -185,11 +196,12 @@ pub fn draw(stock: &Stock, place: &Place, solids: &[Solid], part: i32, lines: bo
                     continue;
                 };
                 // The banks hide what is below them.
-                if z < 0.0 && (a < 0.0 || (a > place.long && !place.open)) {
+                if z < 0.0 && (a < -1e-2 || (a > place.long + 1e-2 && !place.open)) {
                     continue;
                 }
                 let slot = &mut hits[((y - y0) * w + x - x0) as usize];
-                if slot.as_ref().is_none_or(|h| z > h.z) {
+                // Where two parts touch, the earlier has the pixel, whatever the last digits say.
+                if slot.as_ref().is_none_or(|h| z > h.z + 1e-2) {
                     *slot = Some(Hit {
                         z,
                         a: a + z * place.along[1],
@@ -207,7 +219,7 @@ pub fn draw(stock: &Stock, place: &Place, solids: &[Solid], part: i32, lines: bo
             let i = (y * w + x) as usize;
             let Some(hit) = &hits[i] else { continue };
             let s = &solids[hit.solid];
-            if s.owner != part {
+            if part.is_some_and(|p| s.owner != p) {
                 continue;
             }
             // A line where it ends against something clearly farther away.
@@ -241,6 +253,15 @@ fn shade(stock: &Stock, place: &Place, s: &Solid, hit: &Hit, edge: bool) -> art:
         along: [u[0], u[1], 0.0],
         down: [v[0] * 0.6, v[1] * 0.6, -0.8],
     };
+    // A deck that climbs is made of slices; the little steps between them are not steps.
+    let mut hit = *hit;
+    if let Shape::Block { a, z, .. } = s.shape
+        && a[1] - a[0] <= 1.01
+        && hit.side == Side::Along
+        && hit.z > z[1] - 2.5
+    {
+        hit.side = Side::Top;
+    }
     let frame = match hit.side {
         Side::Top => FLAT,
         Side::Along => upright(toward(place.along), place.right),
@@ -275,7 +296,11 @@ fn shade(stock: &Stock, place: &Place, s: &Solid, hit: &Hit, edge: bool) -> art:
         lively: 1.0,
         patch: None,
     };
-    let around = if hit.side == Side::Along { hit.c } else { hit.a };
+    let around = if hit.side == Side::Along {
+        hit.c
+    } else {
+        hit.a
+    };
     if m.wall.is_some() {
         // Laid or grown stone: its own ground above, its own wall at the sides.
         if top && s.group != 1 {
@@ -286,9 +311,19 @@ fn shade(stock: &Stock, place: &Place, s: &Solid, hit: &Hit, edge: bool) -> art:
             if let Shape::Block { c, .. } = s.shape {
                 let d = (hit.c - c[0]).min(c[1] - hit.c);
                 if d < 1.0 {
-                    ink = Ink { ramp, step: MIDDLE + 2.0, lean: [0.0; 2], rise: 0.0 };
+                    ink = Ink {
+                        ramp,
+                        step: MIDDLE + 2.0,
+                        lean: [0.0; 2],
+                        rise: 0.0,
+                    };
                 } else if d < 2.0 {
-                    ink = Ink { ramp, step: MIDDLE + 1.0, lean: [0.0; 2], rise: 0.0 };
+                    ink = Ink {
+                        ramp,
+                        step: MIDDLE + 1.0,
+                        lean: [0.0; 2],
+                        rise: 0.0,
+                    };
                 }
             }
         } else {
@@ -301,7 +336,11 @@ fn shade(stock: &Stock, place: &Place, s: &Solid, hit: &Hit, edge: bool) -> art:
                     let joint = (around / (p * 0.16)).fract() < 0.2;
                     ink = Ink {
                         ramp,
-                        step: if d < 1.0 || joint { MIDDLE - 2.0 } else { MIDDLE + 1.0 },
+                        step: if d < 1.0 || joint {
+                            MIDDLE - 2.0
+                        } else {
+                            MIDDLE + 1.0
+                        },
                         lean: [0.0; 2],
                         rise: 0.0,
                     };
@@ -315,13 +354,15 @@ fn shade(stock: &Stock, place: &Place, s: &Solid, hit: &Hit, edge: bool) -> art:
         let (long, short) = match s.shape {
             Shape::Trunk { .. } => (hit.a, hit.c * 1.2 + hit.z),
             Shape::Block { a, c, z } => {
+                // Across the grain from the solid's own corner, so that equal parts have equal grain.
+                let (hit_a, hit_c) = (hit.a - a[0], hit.c - c[0]);
                 let size = [a[1] - a[0], c[1] - c[0], z[1] - z[0]];
                 if size[2] > size[1] && size[2] > size[0] && !top {
-                    (hit.z, around)
-                } else if size[1] > size[0] {
-                    (hit.c, hit.a + if top { 0.0 } else { hit.z })
+                    (hit.z, hit_a + hit_c)
+                } else if size[1] > size[0] + 0.1 {
+                    (hit.c, hit_a + if top { 0.0 } else { hit.z })
                 } else {
-                    (hit.a, hit.c + if top { 0.0 } else { hit.z })
+                    (hit.a, hit_c + if top { 0.0 } else { hit.z })
                 }
             }
         };
@@ -337,13 +378,25 @@ fn shade(stock: &Stock, place: &Place, s: &Solid, hit: &Hit, edge: bool) -> art:
             };
         }
         let id = hash(s.group as i32, i32::from(s.material), 21);
-        let n = noise(long / p, (short + 512.0) * 0.6, 0.4, [place.repeat, 1024.0], id);
+        let n = noise(
+            long / p,
+            (short + 512.0) * 0.6,
+            0.4,
+            [place.repeat, 1024.0],
+            id,
+        );
         ink.step += if n > 0.68 { -1.0 } else { 0.0 };
         if hit.side == Side::Along && matches!(s.shape, Shape::Trunk { .. }) {
             // Sawn end with its rings.
             if let Shape::Trunk { c, z, r, .. } = s.shape {
                 let d = ((hit.c - c).powi(2) + (hit.z - z + r).powi(2)).sqrt();
-                ink.step = if d > r - 1.5 { 1.0 } else if (d / 2.0) as i32 % 2 == 0 { MIDDLE + 2.0 } else { MIDDLE + 1.0 };
+                ink.step = if d > r - 1.5 {
+                    1.0
+                } else if (d / 2.0) as i32 % 2 == 0 {
+                    MIDDLE + 2.0
+                } else {
+                    MIDDLE + 1.0
+                };
             }
         }
     }

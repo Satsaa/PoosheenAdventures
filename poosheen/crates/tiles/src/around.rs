@@ -11,6 +11,10 @@ pub struct Around<'a> {
     pub traits: &'a [Trait],
 }
 
+/// Set on an end when the band has the pixels right on the line where it ends. Of two that share a line,
+/// one does.
+pub const TIES: u8 = 16;
+
 /// The cells about a tile corner clockwise from north, as offsets of their tile and their triangle.
 const CORNER: [((i32, i32), Tri); 8] = [
     ((0, -1), Tri::W),
@@ -69,16 +73,17 @@ pub const fn up(face: Dir8) -> (i32, i32) {
 
 /// The triangle of a tile that touches the line between it and what lies `d` of it. For a diagonal both do.
 fn touching(face: Dir8, t: Tri) -> Tri {
-    if face.diagonal() { t } else { Tri::toward(face)[0] }
+    if face.diagonal() {
+        t
+    } else {
+        Tri::toward(face)[0]
+    }
 }
 
 impl<'a> Around<'a> {
     /// Beyond the map everything goes on as it was at the edge, so nothing ends there.
     pub fn cell(&self, p: Point, t: Tri) -> Cell {
-        let q = Point::new(
-            p.x.clamp(0, self.area.w - 1),
-            p.y.clamp(0, self.area.h - 1),
-        );
+        let q = Point::new(p.x.clamp(0, self.area.w - 1), p.y.clamp(0, self.area.h - 1));
         self.area.tiles[self.area.index(q)].cells[t as usize]
     }
 
@@ -98,10 +103,10 @@ impl<'a> Around<'a> {
         let above = upper.level == lower.level + 1;
         let below = upper.level + 1 == lower.level;
         match (upper.form, lower.form) {
-            (Floor, Floor) if level && upper.material != lower.material => (self
-                .rank(upper.material)
-                > self.rank(lower.material))
-            .then_some(Style::Grow(upper.material)),
+            (Floor, Floor) if level && upper.material != lower.material => {
+                (self.rank(upper.material) > self.rank(lower.material))
+                    .then_some(Style::Grow(upper.material))
+            }
             (Floor, Liquid { .. }) if level => Some(Style::Shore {
                 land: upper.material,
                 liquid: lower.material,
@@ -139,6 +144,15 @@ impl<'a> Around<'a> {
         let Some(start) = (0..n).find(|i| v.cell(*i) == lower) else {
             return 4;
         };
+        // Pixels on a tile diagonal are the north and south triangles', so those bands reach onto it.
+        let open = |at: usize, angle: u8| {
+            angle
+                | if matches!(v.cell(at).1, Tri::N | Tri::S) {
+                    TIES
+                } else {
+                    0
+                }
+        };
         let first = v.cell((start + n - turn) % n);
         let upper = self.cell(first.0, first.1);
         let mut at = start;
@@ -153,10 +167,10 @@ impl<'a> Around<'a> {
             };
             let run_angle = (run * 16 / n) as u8;
             if self.style(there, here, onward.opposite()) == Some(style) {
-                return run_angle / 2;
+                return (run_angle / 2) | if clockwise { TIES } else { 0 };
             }
             if self.kin(upper, here) != self.kin(upper, there) {
-                return run_angle.min(4);
+                return open(at, run_angle.min(4));
             }
             at = next;
         }

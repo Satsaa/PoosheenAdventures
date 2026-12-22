@@ -3,6 +3,7 @@
 
 use super::surface::seed;
 use super::{FLAT, FLOW_FRAMES, Stock, line, offset, texel};
+use crate::around::TIES;
 use crate::key::{Band, GROUND_PERIOD, Style};
 use crate::noise::{hash, noise, unit};
 use crate::paint::{Ink, MIDDLE, Spot};
@@ -78,9 +79,10 @@ impl Stock {
         let size = (self.px + 2 * m) as u16;
         let mut out = Bitmap::new(size, size, Point::new(m, m));
         let turn = |sixteenths: u8| {
-            let a = f32::from(sixteenths) * PI / 8.0;
+            let a = f32::from(sixteenths & !TIES) * PI / 8.0;
             (libm::cosf(a), libm::sinf(a))
         };
+        let least = |end: u8| if end & TIES == 0 { 1e-3 } else { -1e-3 };
         let (from, to) = (turn(b.ends.0), turn(b.ends.1));
         let (ox, oy) = offset(b.phase, self.px);
         for y in -m..self.px + m {
@@ -96,7 +98,7 @@ impl Stock {
                 // that starts there.
                 let over_from = t * from.1 - s * from.0;
                 let over_to = (edge.long - t) * to.1 - s * to.0;
-                if over_from < -1e-3 || over_to <= 1e-3 {
+                if over_from < least(b.ends.0) || over_to < least(b.ends.1) {
                     continue;
                 }
                 let (wx, wy) = (ox as f32 + fx, oy as f32 + fy);
@@ -136,9 +138,9 @@ impl Stock {
         // Level where edges meet, so that no peak marks the tiles' corners.
         let near = (t.min(edge.long - t) / (0.3 * p)).min(1.0);
         let near = near * near * (3.0 - 2.0 * near);
-        let broad = noise(t / p + 0.37, 0.5, 0.21, [16.0, 1.0], id) - 0.35;
+        let broad = noise(t / p + 0.37, 0.5, 0.31, [16.0, 1.0], id) - 0.35;
         let fine = noise(t / p, 0.5, 2.2 / p, [16.0, 1.0], id ^ 9) - 0.5;
-        (rest + near * ragged * (broad * 1.3 + fine * 0.45)).max(0.0)
+        (rest + near * ragged * (broad * 1.1 + fine * 0.35)).max(0.0)
     }
 
     fn band_texel(&self, b: &Band, edge: &Line, at: &At) -> Option<Texel> {
@@ -196,7 +198,13 @@ impl Stock {
                 let bank = (m.bank * p * at.south.max(0.0)).round();
                 let ramp = self.wall_ramp(land);
                 if s <= bank {
-                    let step = if s <= 1.0 { MIDDLE - 2.0 } else if s <= bank * 0.6 { MIDDLE - 1.0 } else { MIDDLE - 2.0 };
+                    let step = if s <= 1.0 {
+                        MIDDLE - 2.0
+                    } else if s <= bank * 0.6 {
+                        MIDDLE - 1.0
+                    } else {
+                        MIDDLE - 2.0
+                    };
                     return flat(ramp, step, land);
                 }
                 if m.bank > 0.0 && s <= bank + 1.0 {
@@ -207,8 +215,16 @@ impl Stock {
             Style::Wash(liquid) => self.foam_line(liquid, at.s, at),
             Style::Froth(liquid) => self.froth(liquid, at),
             Style::Brink(liquid) => {
-                let ramp = self.foam(liquid).unwrap_or(self.material(liquid).ramp.index);
-                let n = noise(at.u / p, at.time * 4.0, 0.15, [f32::from(GROUND_PERIOD), 4.0], 31);
+                let ramp = self
+                    .foam(liquid)
+                    .unwrap_or(self.material(liquid).ramp.index);
+                let n = noise(
+                    at.u / p,
+                    at.time * 4.0,
+                    0.15,
+                    [f32::from(GROUND_PERIOD), 4.0],
+                    31,
+                );
                 let d = p * (0.02 + 0.12 * n);
                 if at.s <= d {
                     flat(ramp, MIDDLE + 2.0, liquid)
@@ -219,7 +235,9 @@ impl Stock {
                 }
             }
             Style::Spray(liquid) => {
-                let ramp = self.foam(liquid).unwrap_or(self.material(liquid).ramp.index);
+                let ramp = self
+                    .foam(liquid)
+                    .unwrap_or(self.material(liquid).ramp.index);
                 let n = noise(at.u / p - at.time, 0.5, 0.125, [1.0, 1.0], 33);
                 if at.s <= 1.0 {
                     flat(self.material(liquid).ramp.index, 0.0, liquid)
@@ -232,14 +250,7 @@ impl Stock {
         }
     }
 
-    fn grown(
-        &self,
-        material: u16,
-        b: &Band,
-        edge: &Line,
-        at: &At,
-        spot: Spot,
-    ) -> Option<Texel> {
+    fn grown(&self, material: u16, b: &Band, edge: &Line, at: &At, spot: Spot) -> Option<Texel> {
         let d = self.growth(material, b, edge, at.t);
         let m = self.material(material);
         if at.s > d + 1.0 || (m.ragged <= 0.0 && at.s > 1.0) {
@@ -258,7 +269,11 @@ impl Stock {
         let mut ink = self.ground_ink(material, &spot);
         if at.s > d - 1.0 && d > 1.0 {
             ink.ramp = m.ramp.index;
-            ink.step = if at.south > 0.3 { MIDDLE + 1.0 } else { MIDDLE - 1.0 };
+            ink.step = if at.south > 0.3 {
+                MIDDLE + 1.0
+            } else {
+                MIDDLE - 1.0
+            };
         }
         Some(texel(&ink, &FLAT, 0.0, m))
     }
@@ -306,7 +321,9 @@ impl Stock {
     /// Balls of foam that rise where a fall lands, grow and drift off.
     fn froth(&self, liquid: u16, at: &At) -> Option<Texel> {
         let p = self.px as f32;
-        let ramp = self.foam(liquid).unwrap_or(self.material(liquid).ramp.index);
+        let ramp = self
+            .foam(liquid)
+            .unwrap_or(self.material(liquid).ramp.index);
         let n = i32::from(GROUND_PERIOD) * 5;
         let every = p / 5.0;
         let base = (at.u / every).floor() as i32;

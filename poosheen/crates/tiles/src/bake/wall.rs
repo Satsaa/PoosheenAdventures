@@ -59,7 +59,8 @@ impl Stock {
         let p = self.px as f32;
         let frame = facing(w.face);
         let sideways = matches!(w.face, Dir8::E | Dir8::W);
-        let along = (i32::from(w.phase) * self.px) as f32 + if sideways { y } else { x } as f32 + 0.5;
+        let along =
+            (i32::from(w.phase) * self.px) as f32 + if sideways { y } else { x } as f32 + 0.5;
         let squeeze = f32::from(w.depth) / f32::from(w.units);
         let up = f32::from(w.row) * p + up_wall(w.face, x, y, self.px);
         let top = f32::from(w.depth) * p;
@@ -135,7 +136,7 @@ impl Stock {
         // Pixels from the two cuts, each named by the triangle it is clockwise of.
         let falling = (x - y).abs();
         let rising = (x + y + 1 - n).abs();
-        let (after, before) = if k % 2 == 0 {
+        let (after, before) = if k.is_multiple_of(2) {
             (rising, falling)
         } else {
             (falling, rising)
@@ -187,7 +188,8 @@ impl Stock {
         let p = self.px as f32;
         let frame = facing(s.face);
         let sideways = matches!(s.face, Dir8::E | Dir8::W);
-        let along = (i32::from(s.phase) * self.px) as f32 + if sideways { y } else { x } as f32 + 0.5;
+        let along =
+            (i32::from(s.phase) * self.px) as f32 + if sideways { y } else { x } as f32 + 0.5;
         let up = up_wall(s.face, x, y, self.px);
         let below = if s.face.diagonal() {
             (f32::from(s.row) * p + p - up) / 2.0
@@ -251,7 +253,15 @@ impl Stock {
             ink.step = 0.0;
         }
         let laid = o.laid || !self.natural(o.material);
-        self.sink(o.material, ink, below, along / p, REACH as f32 - 0.5, laid, &frame)
+        self.sink(
+            o.material,
+            ink,
+            below,
+            along / p,
+            REACH as f32 - 0.5,
+            laid,
+            &frame,
+        )
     }
 
     /// Steps straight up a wall between two low cheeks.
@@ -267,7 +277,10 @@ impl Stock {
         let (fx, fy) = (x as f32 + 0.5, y as f32 + 0.5);
         let (across, strip) = if s.face.diagonal() {
             let c = fy * dx as f32 - fx * dy as f32;
-            (c.rem_euclid(p) * core::f32::consts::FRAC_1_SQRT_2, p * core::f32::consts::FRAC_1_SQRT_2)
+            (
+                c.rem_euclid(p) * core::f32::consts::FRAC_1_SQRT_2,
+                p * core::f32::consts::FRAC_1_SQRT_2,
+            )
         } else {
             ((fy * dx as f32 - fx * dy as f32).rem_euclid(p), p)
         };
@@ -318,16 +331,31 @@ impl Stock {
                 if q >= thick + 1.0 {
                     return Texel::default();
                 }
-                let step = if q < 1.0 { 0.0 } else if q >= thick { MIDDLE + 2.0 } else { MIDDLE };
+                let step = if q < 1.0 {
+                    0.0
+                } else if q >= thick {
+                    MIDDLE + 2.0
+                } else {
+                    MIDDLE
+                };
                 texel(
-                    &Ink { ramp: m.ramp.index, step, lean: [0.0; 2], rise: 2.0 },
+                    &Ink {
+                        ramp: m.ramp.index,
+                        step,
+                        lean: [0.0; 2],
+                        rise: 2.0,
+                    },
                     &FLAT,
                     up / f32::from(s.depth),
                     m,
                 )
             }
             build => {
-                let n = if let Build::Steps { per_tier } = build { per_tier } else { 6 };
+                let n = if let Build::Steps { per_tier } = build {
+                    per_tier
+                } else {
+                    6
+                };
                 let every = top / f32::from(n.max(1));
                 let i = (up / every).floor();
                 // From the front edge of a tread: a riser below it shows only when it looks at us.
@@ -338,7 +366,7 @@ impl Stock {
                     Dir8::E | Dir8::W => 0.25,
                     _ => 0.0,
                 } * every;
-                let worn = hash(i as i32, s.material.into(), 5) % 7 == 0;
+                let worn = hash(i as i32, s.material.into(), 5).is_multiple_of(7);
                 let along = i32::from(s.phase) * self.px + if dx != 0 && dy == 0 { y } else { x };
                 let joint = matches!(s.face, Dir8::S | Dir8::N)
                     && (along + (i as i32 % 2) * self.px / 2).rem_euclid(self.px) == 0;
@@ -355,7 +383,12 @@ impl Stock {
                     (MIDDLE + if worn { 0.0 } else { 1.0 }, FLAT)
                 };
                 texel(
-                    &Ink { ramp, step, lean: [0.0; 2], rise: 0.0 },
+                    &Ink {
+                        ramp,
+                        step,
+                        lean: [0.0; 2],
+                        rise: 0.0,
+                    },
                     &frame,
                     (i + 0.5) * every / f32::from(s.depth),
                     m,

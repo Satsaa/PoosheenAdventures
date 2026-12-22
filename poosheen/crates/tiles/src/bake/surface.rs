@@ -61,12 +61,7 @@ impl Stock {
         )
     }
 
-    pub fn liquid_ink(
-        &self,
-        material: u16,
-        depth: u8,
-        spot: &Spot,
-    ) -> Ink {
+    pub fn liquid_ink(&self, material: u16, depth: u8, spot: &Spot) -> Ink {
         let m = self.material(material);
         let mut ink = look(&m.ground, m, spot, seed(material));
         let darkens = m.liquid.as_ref().map_or(0.0, |l| l.darkens);

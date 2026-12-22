@@ -136,11 +136,19 @@ impl<'a> Builder<'a> {
                     let id = self.dice(part, i);
                     // Rounded within the part, so that parts of a kind are the same to the pixel.
                     let a = start + (i as f32 * w).round();
-                    let next = if i + 1 == n { start + self.step } else { start + ((i + 1) as f32 * w).round() };
+                    let next = if i + 1 == n {
+                        start + self.step
+                    } else {
+                        start + ((i + 1) as f32 * w).round()
+                    };
                     let b = next - open;
                     let slip = |k: u32| (unit(id, k) * deck.uneven * 0.16 * self.p).round();
                     let z = self.top((a + b) / 2.0)
-                        - if unit(id, 3) < deck.uneven * 0.4 { 1.0 } else { 0.0 };
+                        - if unit(id, 3) < deck.uneven * 0.4 {
+                            1.0
+                        } else {
+                            0.0
+                        };
                     out.push(solid(
                         Shape::Block {
                             a: [a, b],
@@ -266,14 +274,14 @@ impl<'a> Builder<'a> {
         };
         let half = (size * self.p / 2.0).max(1.5);
         let thick = self.span.deck.thick * self.p;
-        let mut at = Vec::new();
+        let mut at: Vec<(f32, i32)> = Vec::new();
         if part > 0 && part % i32::from(every) == 0 {
-            at.push(part as f32 * self.step);
+            at.push((part as f32 * self.step, part.rem_euclid(self.repeat)));
         }
         if self.span.open && part + 1 == self.parts {
-            at.push(self.long - half - 1.0);
+            at.push((self.long - half - 1.0, -1));
         }
-        for a in at {
+        for (a, id) in at {
             for c in [self.inset() + half, self.wide - self.inset() - half] {
                 let c = c.round();
                 out.push(Solid {
@@ -283,7 +291,7 @@ impl<'a> Builder<'a> {
                         z: [(-down * self.p).round(), self.top(a) - thick],
                     },
                     material: material.index,
-                    group: hash(a as i32, c as i32, 1),
+                    group: hash(id, c as i32, 1),
                     shade: -1.0,
                     owner: part,
                     arch: None,
@@ -345,7 +353,7 @@ impl<'a> Builder<'a> {
                 );
             }
             if part + 1 == self.parts {
-                post(self.long, (self.parts * n) as u32);
+                post(self.long, (self.repeat * n) as u32);
             }
         }
         let columns = self.step.ceil();
@@ -373,7 +381,13 @@ impl<'a> Builder<'a> {
                     let wide = (self.p * 0.1).round().max(2.0);
                     for b in 0..k {
                         let z = z + (tall * f32::from(b + 1) / f32::from(k)).round();
-                        out.push(block(a, [c0, c0 + thick], [z - wide, z], 1 + u32::from(b), 0.0));
+                        out.push(block(
+                            a,
+                            [c0, c0 + thick],
+                            [z - wide, z],
+                            1 + u32::from(b),
+                            0.0,
+                        ));
                     }
                 }
                 Rail::Parapet => {

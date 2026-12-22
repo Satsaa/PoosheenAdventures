@@ -80,7 +80,12 @@ impl Strip {
         // Going one tile diagonal along moves half a tile each way.
         let k = if self.facing.diagonal() { 2 } else { 1 };
         let ends = |a: i32, b: i32, from: i32| {
-            let c = [0, a * self.long, b * self.wide, a * self.long + b * self.wide];
+            let c = [
+                0,
+                a * self.long,
+                b * self.wide,
+                a * self.long + b * self.wide,
+            ];
             let (lo, hi) = (c.iter().min().unwrap(), c.iter().max().unwrap());
             (from + lo.div_euclid(k) - 1, from + hi.div_euclid(k) + 1)
         };
@@ -182,5 +187,19 @@ pub fn bake(stock: &Stock, s: &SpanPart) -> Bitmap {
     let part = i32::from(s.part);
     let solids = b.parts(part - 3..=part + 3);
     let round = !matches!(span.rails.map(|r| r.build), Some(Rail::Parapet));
-    solid::draw(stock, &b.place(), &solids, part, round)
+    solid::draw(stock, &b.place(), &solids, Some(part), round)
+}
+
+#[cfg(test)]
+pub fn bake_whole(stock: &Stock, s: &SpanPart) -> Bitmap {
+    let span = &stock.spans[s.span as usize];
+    let b = build::Builder::new(stock, span, &SpanPart { part: 0, ..*s });
+    let round = !matches!(span.rails.map(|r| r.build), Some(Rail::Parapet));
+    solid::draw(
+        stock,
+        &b.place(),
+        &b.parts(0..=i32::from(s.long)),
+        None,
+        round,
+    )
 }

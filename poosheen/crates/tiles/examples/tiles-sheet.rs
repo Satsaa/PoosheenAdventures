@@ -16,7 +16,11 @@ struct Studio {
 
 impl Studio {
     fn m(&self, name: &str) -> u16 {
-        self.content.materials.find(name).unwrap_or_else(|| panic!("no {name}")).index
+        self.content
+            .materials
+            .find(name)
+            .unwrap_or_else(|| panic!("no {name}"))
+            .index
     }
 
     fn floor(&self, name: &str, level: i8) -> Cell {
@@ -27,8 +31,19 @@ impl Studio {
         cell(Form::Liquid { depth }, level, self.m(name))
     }
 
-    fn span(&mut self, area: &mut Area, name: &str, at: (i32, i32), facing: Dir8, size: (u16, u16)) {
-        let r = self.content.spans.find(name).unwrap_or_else(|| panic!("no {name}"));
+    fn span(
+        &mut self,
+        area: &mut Area,
+        name: &str,
+        at: (i32, i32),
+        facing: Dir8,
+        size: (u16, u16),
+    ) {
+        let r = self
+            .content
+            .spans
+            .find(name)
+            .unwrap_or_else(|| panic!("no {name}"));
         let thing = self.set.stand_in(r);
         area.things.push(Placed {
             thing,
@@ -53,7 +68,10 @@ fn write(path: &Path, w: i32, h: i32, colors: &[[u8; 4]]) {
     let mut e = png::Encoder::new(std::io::BufWriter::new(file), w as u32, h as u32);
     e.set_color(png::ColorType::Rgba);
     e.set_depth(png::BitDepth::Eight);
-    e.write_header().unwrap().write_image_data(colors.as_flattened()).unwrap();
+    e.write_header()
+        .unwrap()
+        .write_image_data(colors.as_flattened())
+        .unwrap();
 }
 
 fn blank(name: &str, kind: AreaKind, w: i32, h: i32, c: Cell) -> Area {
@@ -72,9 +90,19 @@ fn slant(a: &mut Area, rising: bool, lo: i32, hi: i32, c: Cell) {
     let far = 200;
     // Polygons of tile corners along the diagonal.
     let p = if rising {
-        [(lo + far, -far), (hi + far, -far), (hi - far, far), (lo - far, far)]
+        [
+            (lo + far, -far),
+            (hi + far, -far),
+            (hi - far, far),
+            (lo - far, far),
+        ]
     } else {
-        [(lo - far, -far), (hi - far, -far), (hi + far, far), (lo + far, far)]
+        [
+            (lo - far, -far),
+            (hi - far, -far),
+            (hi + far, far),
+            (lo + far, far),
+        ]
     };
     fill(a, &p, c);
 }
@@ -104,16 +132,29 @@ fn main() {
     sky(&mut s);
     bridges(&mut s);
     slanted(&mut s);
-    println!("{} pieces, everything in {:?}", s.set.len(), start.elapsed());
+    timings(&mut s);
+    println!(
+        "{} pieces, everything in {:?}",
+        s.set.len(),
+        start.elapsed()
+    );
 }
 
 fn grounds(s: &mut Studio) {
-    let all: Vec<(u16, bool)> =
-        s.content.materials.iter().map(|(r, _, m)| (r.index, m.liquid.is_some())).collect();
+    let all: Vec<(u16, bool)> = s
+        .content
+        .materials
+        .iter()
+        .map(|(r, _, m)| (r.index, m.liquid.is_some()))
+        .collect();
     let mut a = Area::new("grounds", AreaKind::Surface, 7 * 5, 5 * 5);
     for (i, (m, wet)) in all.iter().enumerate() {
         let (x, y) = (i as i32 % 7 * 5, i as i32 / 7 * 5);
-        let form = if *wet { Form::Liquid { depth: 1 } } else { Form::Floor };
+        let form = if *wet {
+            Form::Liquid { depth: 1 }
+        } else {
+            Form::Floor
+        };
         fill(&mut a, &octagon(x, y, 5, 5, 0), cell(form, 0, *m));
     }
     s.save("grounds", &a);
@@ -165,8 +206,22 @@ fn cliffs(s: &mut Studio) {
     raise(
         &mut a,
         &[
-            (2, 19), (4, 17), (27, 17), (29, 19), (29, 34), (27, 36), (22, 36), (21, 35), (21, 33),
-            (19, 31), (13, 31), (11, 33), (11, 35), (10, 36), (4, 36), (2, 34),
+            (2, 19),
+            (4, 17),
+            (27, 17),
+            (29, 19),
+            (29, 34),
+            (27, 36),
+            (22, 36),
+            (21, 35),
+            (21, 33),
+            (19, 31),
+            (13, 31),
+            (11, 33),
+            (11, 35),
+            (10, 36),
+            (4, 36),
+            (2, 34),
         ],
         0,
         rock,
@@ -175,7 +230,13 @@ fn cliffs(s: &mut Studio) {
     // A basin in it.
     let dirt = s.m("dirt");
     raise(&mut a, &back(octagon(10, 21, 10, 6, 2)), 0, rock, dirt);
-    raise(&mut a, &octagon(18, 3, 10, 10, 2), 0, s.m("badlands"), s.m("badlands"));
+    raise(
+        &mut a,
+        &octagon(18, 3, 10, 10, 2),
+        0,
+        s.m("badlands"),
+        s.m("badlands"),
+    );
     s.save("cliffs", &a);
 }
 
@@ -187,7 +248,11 @@ fn double(s: &mut Studio) {
     for k in 1..3 {
         // Moving a wall in moves its corners along the mitres.
         let toe = pa_tiles::sketch::crest(&a, &octagon(1, 1, 20, 20, 5));
-        let toe = if k == 2 { pa_tiles::sketch::crest(&a, &toe) } else { toe };
+        let toe = if k == 2 {
+            pa_tiles::sketch::crest(&a, &toe)
+        } else {
+            toe
+        };
         raise(&mut a, &toe, k, w, g);
     }
     // Two tiers that touch in front and part behind.
@@ -200,8 +265,18 @@ fn double(s: &mut Studio) {
 
 fn walls(s: &mut Studio) {
     let names = [
-        "grass", "rock", "mossy_rock", "badlands", "basalt", "ice", "crystal", "sand", "castle", "plaza",
-        "fierce_tiles", "marsh",
+        "grass",
+        "rock",
+        "mossy_rock",
+        "badlands",
+        "basalt",
+        "ice",
+        "crystal",
+        "sand",
+        "castle",
+        "plaza",
+        "fierce_tiles",
+        "marsh",
     ];
     let mut a = blank("walls", AreaKind::Surface, 40, 27, s.floor("grass", 0));
     for (i, n) in names.iter().enumerate() {
@@ -219,7 +294,13 @@ fn walls(s: &mut Studio) {
 fn river(s: &mut Studio) {
     let mut a = blank("river", AreaKind::Surface, 30, 30, s.floor("grass", 0));
     let rock = s.m("rock");
-    raise(&mut a, &[(-20, -20), (50, -20), (50, 8), (17, 8), (11, 14), (-20, 14)], 0, rock, s.m("grass"));
+    raise(
+        &mut a,
+        &[(-20, -20), (50, -20), (50, 8), (17, 8), (11, 14), (-20, 14)],
+        0,
+        rock,
+        s.m("grass"),
+    );
     let (water, rough) = (s.m("water"), s.m("rough_water"));
     a.flow = vec![None; (a.w * a.h) as usize];
     // Down over a straight wall, and over a slanted one.
@@ -242,9 +323,30 @@ fn river(s: &mut Studio) {
     }
     // They run into a river along a diagonal, then east.
     let deep = s.liquid("water", 1, 0);
-    fill(&mut a, &[(0, 18), (6, 18), (12, 24), (30, 24), (30, 28), (10, 28), (3, 21), (0, 21)], deep);
-    fill(&mut a, &[(0, 28), (30, 28), (30, 30), (0, 30)], s.floor("grass", 0));
-    fill(&mut a, &[(0, 21), (3, 21), (10, 28), (0, 28)], s.floor("grass", 0));
+    fill(
+        &mut a,
+        &[
+            (0, 18),
+            (6, 18),
+            (12, 24),
+            (30, 24),
+            (30, 28),
+            (10, 28),
+            (3, 21),
+            (0, 21),
+        ],
+        deep,
+    );
+    fill(
+        &mut a,
+        &[(0, 28), (30, 28), (30, 30), (0, 30)],
+        s.floor("grass", 0),
+    );
+    fill(
+        &mut a,
+        &[(0, 21), (3, 21), (10, 28), (0, 28)],
+        s.floor("grass", 0),
+    );
     for y in 18..28 {
         for x in 0..30 {
             let i = a.index(Point::new(x, y));
@@ -264,13 +366,23 @@ fn coast(s: &mut Studio) {
     let mut a = blank("coast", AreaKind::Surface, 36, 26, s.liquid("water", 4, 0));
     for (i, d) in [3u8, 2, 1].into_iter().enumerate() {
         let k = 3 - i as i32;
-        fill(&mut a, &octagon(5 - k, 4 - k, 18 + 2 * k, 14 + 2 * k, 4 + k / 2), s.liquid("water", d, 0));
+        fill(
+            &mut a,
+            &octagon(5 - k, 4 - k, 18 + 2 * k, 14 + 2 * k, 4 + k / 2),
+            s.liquid("water", d, 0),
+        );
     }
     fill(&mut a, &octagon(5, 4, 18, 14, 4), s.floor("sand", 0));
     fill(&mut a, &octagon(8, 6, 12, 9, 3), s.floor("grass", 0));
     fill(&mut a, &octagon(12, 9, 4, 3, 1), s.liquid("water", 1, 0));
     // A rocky point without a beach, a pool of lava and a swamp.
-    raise(&mut a, &octagon(25, 2, 10, 10, 3), 0, s.m("rock"), s.m("rock"));
+    raise(
+        &mut a,
+        &octagon(25, 2, 10, 10, 3),
+        0,
+        s.m("rock"),
+        s.m("rock"),
+    );
     fill(&mut a, &octagon(28, 4, 4, 3, 1), s.liquid("lava", 1, 1));
     fill(&mut a, &octagon(26, 15, 9, 9, 3), s.floor("marsh", 0));
     fill(&mut a, &octagon(28, 17, 5, 4, 1), s.liquid("swamp", 1, 0));
@@ -285,7 +397,12 @@ fn room(a: &mut Area, toe: &[(i32, i32)], wall: u16, floor: u16) {
 
 fn dungeon(s: &mut Studio) {
     let mut a = Area::new("dungeon", AreaKind::Built, 44, 24);
-    room(&mut a, &octagon(4, 4, 12, 9, 0), s.m("calm_tiles"), s.m("calm_tiles"));
+    room(
+        &mut a,
+        &octagon(4, 4, 12, 9, 0),
+        s.m("calm_tiles"),
+        s.m("calm_tiles"),
+    );
     fill(&mut a, &octagon(8, 7, 4, 3, 0), s.liquid("water", 1, 0));
     // An L.
     room(
@@ -297,8 +414,18 @@ fn dungeon(s: &mut Studio) {
     // A hole in it, and corners cut.
     fill(&mut a, &octagon(22, 11, 4, 4, 1), Cell::default());
     fill(&mut a, &octagon(31, 6, 5, 2, 0), s.liquid("lava", 1, 0));
-    room(&mut a, &octagon(32, 14, 9, 7, 2), s.m("old_tiles"), s.m("old_tiles"));
-    room(&mut a, &octagon(4, 17, 11, 4, 0), s.m("castle"), s.m("planks"));
+    room(
+        &mut a,
+        &octagon(32, 14, 9, 7, 2),
+        s.m("old_tiles"),
+        s.m("old_tiles"),
+    );
+    room(
+        &mut a,
+        &octagon(4, 17, 11, 4, 0),
+        s.m("castle"),
+        s.m("planks"),
+    );
     s.save("dungeon", &a);
 }
 
@@ -307,14 +434,30 @@ fn cave(s: &mut Studio) {
     room(
         &mut a,
         &[
-            (7, 5), (24, 5), (28, 9), (28, 15), (26, 17), (22, 17), (20, 19), (20, 20), (18, 22), (9, 22),
-            (5, 18), (5, 7),
+            (7, 5),
+            (24, 5),
+            (28, 9),
+            (28, 15),
+            (26, 17),
+            (22, 17),
+            (20, 19),
+            (20, 20),
+            (18, 22),
+            (9, 22),
+            (5, 18),
+            (5, 7),
         ],
         s.m("cave_floor"),
         s.m("cave_floor"),
     );
     fill(&mut a, &octagon(9, 14, 7, 6, 2), s.liquid("water", 1, 0));
-    raise(&mut a, &octagon(15, 7, 9, 7, 2), 0, s.m("crystal"), s.m("crystal"));
+    raise(
+        &mut a,
+        &octagon(15, 7, 9, 7, 2),
+        0,
+        s.m("crystal"),
+        s.m("crystal"),
+    );
     s.save("cave", &a);
 }
 
@@ -323,8 +466,18 @@ fn sky(s: &mut Studio) {
     fill(&mut a, &octagon(2, 2, 13, 9, 3), s.floor("grass", 0));
     fill(&mut a, &octagon(6, 4, 5, 4, 1), s.liquid("cloud", 1, 0));
     fill(&mut a, &octagon(20, 1, 14, 8, 2), s.floor("meadow", 0));
-    raise(&mut a, &octagon(24, 2, 7, 6, 1), 0, s.m("rock"), s.m("meadow"));
-    fill(&mut a, &[(5, 17), (16, 17), (16, 21), (12, 21), (12, 23), (5, 23)], s.floor("plaza", 0));
+    raise(
+        &mut a,
+        &octagon(24, 2, 7, 6, 1),
+        0,
+        s.m("rock"),
+        s.m("meadow"),
+    );
+    fill(
+        &mut a,
+        &[(5, 17), (16, 17), (16, 21), (12, 21), (12, 23), (5, 23)],
+        s.floor("plaza", 0),
+    );
     fill(&mut a, &octagon(22, 14, 12, 8, 2), s.floor("snow", 0));
     // A stream that pours off the edge.
     fill(&mut a, &octagon(26, 17, 3, 5, 0), s.liquid("water", 1, 0));
@@ -334,7 +487,13 @@ fn sky(s: &mut Studio) {
     s.save("sky", &a);
 }
 
-const BRIDGES: [&str; 5] = ["plank_bridge", "rope_bridge", "stone_bridge", "log_bridge", "rock_bridge"];
+const BRIDGES: [&str; 5] = [
+    "plank_bridge",
+    "rope_bridge",
+    "stone_bridge",
+    "log_bridge",
+    "rock_bridge",
+];
 
 fn bridges(s: &mut Studio) {
     let mut a = blank("bridges", AreaKind::Surface, 46, 30, s.floor("grass", 0));
@@ -344,7 +503,13 @@ fn bridges(s: &mut Studio) {
         fill(&mut a, &octagon(x + 1, 0, long, 14, 0), c);
         for (i, n) in BRIDGES.iter().enumerate() {
             if i < 5 {
-                s.span(&mut a, n, (x + 1, 1 + i as i32 * 3 - i32::from(i > 2)), Dir8::E, (long as u16, if i == 2 { 2 } else { 1 }));
+                s.span(
+                    &mut a,
+                    n,
+                    (x + 1, 1 + i as i32 * 3 - i32::from(i > 2)),
+                    Dir8::E,
+                    (long as u16, if i == 2 { 2 } else { 1 }),
+                );
             }
         }
         x += long + 3;
@@ -363,9 +528,18 @@ fn bridges(s: &mut Studio) {
     fill(&mut a, &octagon(0, 17, 3, 11, 0), s.floor("grass", 0));
     fill(&mut a, &octagon(13, 17, 4, 11, 0), s.floor("grass", 0));
     fill(&mut a, &octagon(33, 17, 4, 11, 0), s.floor("grass", 0));
-    for (i, n) in ["rope_bridge", "stone_bridge", "rock_bridge", "plank_bridge"].iter().enumerate() {
+    for (i, n) in ["rope_bridge", "stone_bridge", "rock_bridge", "plank_bridge"]
+        .iter()
+        .enumerate()
+    {
         let wide = if i == 1 { 2 } else { 1 };
-        s.span(&mut a, n, (3, 17 + 3 * i as i32 - i32::from(i > 1) / 2), Dir8::E, (10, wide));
+        s.span(
+            &mut a,
+            n,
+            (3, 17 + 3 * i as i32 - i32::from(i > 1) / 2),
+            Dir8::E,
+            (10, wide),
+        );
         s.span(&mut a, n, (17, 17 + 3 * i as i32), Dir8::E, (16, wide));
     }
     s.save("bridges", &a);
@@ -386,4 +560,54 @@ fn slanted(s: &mut Studio) {
         s.span(&mut a, n, (52 - y, y), Dir8::SE, (6, wide));
     }
     s.save("slanted", &a);
+}
+
+/// Laying and baking a chunk that has some of everything.
+fn timings(s: &mut Studio) {
+    let mut worst = blank("mixed", AreaKind::Surface, 64, 64, s.floor("grass", 0));
+    for (x, y) in [(1, 1), (17, 1), (1, 17), (17, 17), (33, 9)] {
+        raise(
+            &mut worst,
+            &octagon(x, y, 14, 14, 3),
+            0,
+            s.m("rock"),
+            s.m("meadow"),
+        );
+        fill(
+            &mut worst,
+            &octagon(x + 4, y + 4, 5, 4, 1),
+            s.liquid("water", 1, 1),
+        );
+    }
+    slant(&mut worst, false, -2, 1, s.floor("dirt", 0));
+    let plain = blank("plain", AreaKind::Surface, 64, 64, s.floor("grass", 0));
+    let mut room = Area::new("room", AreaKind::Built, 32, 32);
+    self::room(
+        &mut room,
+        &octagon(4, 4, 24, 24, 2),
+        s.m("castle"),
+        s.m("castle"),
+    );
+    for a in [&plain, &worst, &room] {
+        let mut set = Tileset::new(&s.content, s.set.px() as u16);
+        let n = set.lay(a, Point::default()).len();
+        let known = 200;
+        let start = Instant::now();
+        for _ in 0..known {
+            std::hint::black_box(set.lay(a, Point::default()));
+        }
+        let each = start.elapsed() / known;
+        let start = Instant::now();
+        let new = set.bake().len();
+        let all = start.elapsed();
+        let start = Instant::now();
+        for i in 0..new as u32 {
+            std::hint::black_box(set.bake_one(i));
+        }
+        println!(
+            "{}: {n} instances laid in {each:?}; {new} pieces baked in {all:?}, {:?} on one thread",
+            a.name,
+            start.elapsed()
+        );
+    }
 }

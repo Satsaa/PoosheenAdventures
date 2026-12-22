@@ -4,6 +4,9 @@ mod band;
 mod surface;
 mod wall;
 
+#[cfg(test)]
+pub use wall::up_wall;
+
 use crate::key::{Key, Mask, Phase, WHOLE};
 use crate::paint::{Ink, main_ramp};
 use art::{Bitmap, Texel, sheet::Cover};
@@ -73,7 +76,11 @@ impl Stock {
             .liquid
             .as_ref()
             .map_or(0.5, |l| l.speed);
-        let slow = if matches!(key, Key::Fall { .. }) { 0.4 } else { 1.0 };
+        let slow = if matches!(key, Key::Fall { .. }) {
+            0.4
+        } else {
+            1.0
+        };
         (slow / speed.max(0.1)).clamp(0.4, 4.0)
     }
 
@@ -109,14 +116,26 @@ impl Stock {
                 variant,
                 mask,
             } => self.tile(*mask, |x, y| {
-                self.liquid_texel(*material, *depth, *phase, *flow, *calm, u32::from(*variant), x, y, time)
+                self.liquid_texel(
+                    *material,
+                    *depth,
+                    *phase,
+                    *flow,
+                    *calm,
+                    u32::from(*variant),
+                    x,
+                    y,
+                    time,
+                )
             }),
             Key::Fall {
                 material,
                 flow,
                 phase,
                 mask,
-            } => self.tile(*mask, |x, y| self.fall_texel(*material, *flow, *phase, x, y, time)),
+            } => self.tile(*mask, |x, y| {
+                self.fall_texel(*material, *flow, *phase, x, y, time)
+            }),
             Key::Wall(w) => self.tile(w.mask, |x, y| self.wall_texel(w, x, y)),
             Key::Skirt(s) => self.tile(s.mask, |x, y| self.skirt_texel(s, x, y)),
             Key::Hang(h) => self.tile(h.mask, |x, y| self.hang_texel(h, x, y, time)),
@@ -201,7 +220,11 @@ pub fn heading(d: Dir8) -> [f32; 2] {
 pub fn facing(d: Dir8) -> Frame {
     let [x, y] = heading(d);
     // Along runs east, or south on a wall that looks east or west: the way `u` grows.
-    let along = if y.abs() < 0.1 { [0.0, 1.0] } else { [y.abs(), -x * y.signum()] };
+    let along = if y.abs() < 0.1 {
+        [0.0, 1.0]
+    } else {
+        [y.abs(), -x * y.signum()]
+    };
     Frame {
         out: [0.8 * x, 0.8 * y, 0.6],
         along: [along[0], along[1], 0.0],
