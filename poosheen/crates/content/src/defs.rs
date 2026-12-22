@@ -703,6 +703,8 @@ pub struct Shapes {
     pub rivers: f32,
     pub depth: f32,
     pub size: f32,
+    /// How much rivers wind. Slow water in soft ground winds most.
+    pub winding: f32,
 }
 impl Default for Shapes {
     fn default() -> Self {
@@ -712,6 +714,7 @@ impl Default for Shapes {
             rivers: 1.0,
             depth: 1.0,
             size: 1.0,
+            winding: 1.0,
         }
     }
 }

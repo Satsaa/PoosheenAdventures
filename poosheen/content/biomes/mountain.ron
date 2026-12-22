@@ -4,7 +4,7 @@
     ground: [("rock", 3), ("snow", 2)],
     cliff: "rock",
     likes: (high: 0.95, rough: 0.7, warm: -0.4),
-    shapes: (hilliness: 2.7, depth: 1.8),
+    shapes: (hilliness: 2.7, winding: 0.65, depth: 1.8),
     weight: 0.7,
     words: [
         "Crown", "Giant's", "Broken", "Cloud", "Iron", "White",

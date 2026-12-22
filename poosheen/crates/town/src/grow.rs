@@ -7,7 +7,7 @@ use crate::roads::{self, Net, Stretch};
 use crate::route::Line;
 use crate::sites::factor;
 use crate::streets::Part;
-use crate::work::{ALIEN, BUILT, DOOR, GOAL, PATH, PLOT, ROAD, SQUARE, STREET, THING, Work};
+use crate::work::{ALIEN, BUILT, DOOR, GOAL, PATH, PLOT, ROAD, SQUARE, STREET, THING, VEIL, Work};
 use crate::{Crossing, Goal, Site, Town, Towns, Way, dress, folk, par, put, streets};
 use content::settle::{Road, Spot};
 use content::{Content, Ref, Tag};
@@ -243,6 +243,19 @@ fn grow(
     for goal in goals {
         let (x, y) = w.local(goal.at);
         w.mark([x - 1, y - 1, x + 2, y + 3], DOOR | GOAL);
+    }
+    // What is large and stands here already, such as the mouth of a cave, hides what lies behind it as houses do.
+    for t in &w.g.area.things {
+        let kind = &content.things[Ref::new(t.thing)];
+        let (wide, deep) = (i32::from(kind.size.0), i32::from(kind.size.1));
+        if kind.solid && wide > 1 {
+            let (x, y) = w.local(t.at);
+            for (x, y) in (y - deep - 1..y).flat_map(|y| (x..x + wide).map(move |x| (x, y))) {
+                if x >= 0 && y >= 0 && x < w.g.w && y < w.g.h {
+                    w.marks[(y * w.g.w + x) as usize] |= VEIL;
+                }
+            }
+        }
     }
     w.water = water(&w.g);
     let through = net

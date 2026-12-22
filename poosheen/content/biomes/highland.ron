@@ -4,7 +4,7 @@
     ground: [("meadow", 3), ("mossy_rock", 2), ("rock", 1)],
     cliff: "rock",
     likes: (high: 0.75, rough: 0.25),
-    shapes: (hilliness: 1.5, depth: 1.4),
+    shapes: (hilliness: 1.5, winding: 0.8, depth: 1.4),
     weight: 0.9,
     words: [
         "Eagle", "Granite", "Lonely", "Thunder", "Broad", "Cairn",

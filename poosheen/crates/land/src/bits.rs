@@ -418,6 +418,26 @@ mod tests {
     }
 
     #[test]
+    fn even_the_shortest_stair_goes() {
+        // Down a bank by one diagonal and one straight step at a time, three of each, turned all ways.
+        let edge = [0, 1, 2, 2, 3, 3, 4, 4, 4, 4, 4, 4];
+        for way in 0..8 {
+            let mut s = Bits::from_fn(60, 60, |x, y| {
+                let (x, y) = if way & 1 == 1 { (y, x) } else { (x, y) };
+                let x = if way & 2 == 2 { 59 - x } else { x };
+                let y = if way & 4 == 4 { 59 - y } else { y };
+                (20..32).contains(&y) && (10..=20 + edge[y - 20]).contains(&x)
+            });
+            let old = s.count();
+            for turn in 0..2 {
+                let add = s.teeth(turn);
+                s.or(&add);
+            }
+            assert_eq!(s.count(), old + 1, "{way}");
+        }
+    }
+
+    #[test]
     fn opening_and_closing_round_corners() {
         let square = Bits::from_fn(100, 70, |x, y| {
             (60..80).contains(&x) && (10..40).contains(&y)

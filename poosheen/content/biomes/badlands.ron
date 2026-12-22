@@ -4,7 +4,7 @@
     ground: [("badlands", 4), ("sand", 1)],
     cliff: "badlands",
     likes: (warm: 0.5, wet: -0.7, rough: 0.65),
-    shapes: (hilliness: 1.8, water: 0.3, rivers: 0.6),
+    shapes: (hilliness: 1.8, water: 0.3, rivers: 0.6, winding: 1.3),
     weight: 0.8,
     words: [
         "Red", "Rattling", "Broken", "Bone", "Outlaw's", "Rust",

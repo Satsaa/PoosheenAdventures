@@ -667,7 +667,17 @@ fn lakes(rng: &Rng, g: &Givens, open: &Open) -> (Bits, Vec<Lake>) {
         let size = size.min(0.75 * f32::from(open.room[open.k(c)])).max(1.8);
         let (co, si) = (libm::cos(turn) as f32, libm::sin(turn) as f32);
         let level = open.level(c);
-        let reach = (size * 1.8 * long) as i32 + 1;
+        // Few lakes are one plain bowl: others have run together with it, each smaller than the last.
+        let mut bowls = vec![(0.0, 0.0, 1.0)];
+        for k in 0..r.below(4) {
+            let (a, much) = (
+                r.range(0.0, core::f64::consts::TAU),
+                r.range(0.4, 0.85) as f32,
+            );
+            let off = r.range(0.7, 1.15) as f32 * (1.0 + 0.25 * k as f32);
+            bowls.push((libm::cos(a) as f32 * off, libm::sin(a) as f32 * off, much));
+        }
+        let reach = (size * 2.6 * long) as i32 + 1;
         for y in c.y - reach..=c.y + reach {
             for x in c.x - reach..=c.x + reach {
                 let p = Point::new(x, y);
@@ -679,16 +689,20 @@ fn lakes(rng: &Rng, g: &Givens, open: &Open) -> (Bits, Vec<Lake>) {
                     (dx * co + dy * si) / (size * long),
                     (dy * co - dx * si) / size,
                 );
-                let grain = 1.6 * size.min(9.0);
-                let edge = 0.45 + 1.1 * shape.fbm(x as f32 / grain, y as f32 / grain, 2);
-                if u * u + v * v < edge {
+                let grain = 1.1 * size.min(9.0);
+                let edge = 1.0 + 2.4 * (shape.fbm(x as f32 / grain, y as f32 / grain, 2) - 0.5);
+                let inside = |(a, b, much): &(f32, f32, f32)| {
+                    let (u, v) = ((u - a) / much, (v - b) / much);
+                    u * u + v * v < edge
+                };
+                if bowls.iter().any(inside) {
                     wanted.set(x, y);
                 }
             }
         }
     }
     let least = Oct { h: 1, v: 1, d: 1 };
-    let tolerance = 1.0 + 1.6 * s.straightness;
+    let tolerance = 0.7 + 1.4 * s.straightness * s.straightness;
     let shape = crate::contour::redraw(&wanted.open(least), tolerance, 60);
     let mut filled = crate::relief::settle(&shape, &room, crate::relief::Wall::None, least).inner;
     crate::contour::mend(&mut filled, &room, 60);
@@ -746,6 +760,43 @@ fn width_of(s: &Settings, strength: f32) -> i32 {
     libm::roundf(libm::sqrtf(strength * s.river_size)).clamp(1.0, WIDE) as i32
 }
 
+/// What a turn costs a river, against 10 for a tile of usual ground. The dearer, the straighter.
+const TURN: u32 = 11;
+
+/// What crossing each place costs, 1 on average, for the way down and for the lines drawn along it.
+/// Valleys are far cheaper than what lies between them, and they wind. The way down keeps to broad
+/// ones, so rivers that come near each other meet in one valley. The lines wind inside them.
+fn valleys(rng: &Rng, g: &Givens) -> [Field; 2] {
+    let (broad, small) = (Noise::new(rng.fork("broad")), Noise::new(rng.fork("small")));
+    let wind = 1.35 - g.settings.straightness;
+    // Knolls lie about in the valleys, one to each square of this many tiles, so that nothing runs on
+    // straight for long.
+    const KNOLL: i32 = 15;
+    let knolls = rng.fork("knolls");
+    let knoll = |x: f32, y: f32| {
+        let (i, j) = (x as i32 / KNOLL, y as i32 / KNOLL);
+        (0..9).any(|k| {
+            let (i, j) = (i + k % 3 - 1, j + k / 3 - 1);
+            let mut r = knolls.at(i, j);
+            let mut at = |i: i32| (f64::from(i) + r.unit()) as f32 * KNOLL as f32;
+            let (dx, dy) = (at(i) - x, at(j) - y);
+            let wide = r.range(2.0, 5.0) as f32;
+            dx * dx + dy * dy < wide * wide
+        })
+    };
+    let field = |low: f32, a: f32, b: f32, c: f32| {
+        Field::new(g.settings.w, g.settings.h, 2, |_, x, y| {
+            // A valley's bottom is where a noise passes through its middle: a line that winds.
+            let side =
+                |n: &Noise, wave: f32| (6.0 * (n.fbm(x / wave, y / wave, 1) - 0.5).abs()).min(1.5);
+            let hard = if c > 0.0 && knoll(x, y) { c } else { 0.0 };
+            let raw = low + a * side(&broad, 52.0) + b * side(&small, 15.0) + hard;
+            (1.0 + wind * g.country.winding.at(x, y) * (raw - 1.0)).clamp(0.15, 5.0)
+        })
+    };
+    [field(0.25, 0.85, 0.75, 0.0), field(0.1, 0.5, 2.0, 3.0)]
+}
+
 /// Tiles over dry land that make a river of its own, and one that joins another. Small lands have no
 /// room for long ones.
 fn least(s: &Settings, joins: bool) -> usize {
@@ -769,10 +820,11 @@ fn plans(
     let room = (s.w.min(s.h) as f32 / 360.0).clamp(0.4, 1.0);
     let count = rng
         .nth(0)
-        // Small lands have short ways down, and fewer of their springs come to anything.
+        // Small lands have short ways down, and fewer of their springs come to anything. And the more
+        // there are, the more of them meet in a valley and are one river.
         .poisson(
-            f64::from(s.w) * f64::from(s.h) * f64::from(s.rivers)
-                / (220.0 * f64::from(room * room)),
+            f64::from(s.w) * f64::from(s.h) * libm::pow(f64::from(s.rivers), 1.35)
+                / (150.0 * f64::from(room * room)),
         );
     let give = |r: &mut Rng| 2.6 * libm::exp(0.55 * f64::from(s.river_variety) * r.normal()) as f32;
     for n in 0..count {
@@ -963,8 +1015,8 @@ impl Drawn<'_> {
             self.open.widest(p) >= width && self.open.level(p) == level && !self.aprons.at(p)
         });
         let rules = Rules {
-            turn: 42,
-            run: width.max(2),
+            turn: TURN,
+            run: width.max(3),
             most: 1,
         };
         let step = |p: Point, d: Dir8| {
@@ -1067,8 +1119,10 @@ impl Drawn<'_> {
             let gate = i
                 .checked_sub(1)
                 .map(|j| &self.gates[plan.gates[j] as usize]);
+            // Room for as much water as it has at the end of the reach.
+            let most = plan.strength[i] + plan.seep * plan.reaches[i].len() as f32;
             let limit = width
-                .min(width_of(s, plan.strength[i]))
+                .min(width_of(s, most))
                 .min(gate.map_or(99, |g| i32::from(g.widest)));
             // Two rivers do not fall side by side.
             let crowded = gate.is_some_and(|g| {
@@ -1387,8 +1441,8 @@ impl Drawn<'_> {
                     || end.is_some_and(|e| square(p, e) <= clear + 4))
         });
         let rules = Rules {
-            turn: 42,
-            run: width.max(2),
+            turn: TURN,
+            run: width.max(3),
             most: 1,
         };
         let line = path::route(
@@ -1485,10 +1539,10 @@ fn rounds(plans: &[Plan], gates: &[Gate], w: usize, h: usize) -> Vec<Vec<u32>> {
     rounds
 }
 
-/// Adds up the water and sets widths: one width between two places where rivers meet.
+/// Adds up the water and sets widths: a river grows along its way and where others join it, and never
+/// shrinks. Over a fall and close to it the width stays the same.
 fn swell(s: &Settings, rivers: &mut [River]) {
     // Later rivers join earlier ones, so going backwards every river is complete when it is added.
-    let mut joins: Vec<Vec<usize>> = vec![Vec::new(); rivers.len()];
     for i in (0..rivers.len()).rev() {
         if let End::River(r, at) = rivers[i].to {
             let carried = rivers[i].strength.last().copied().unwrap_or(0.0);
@@ -1496,23 +1550,79 @@ fn swell(s: &Settings, rivers: &mut [River]) {
             for v in &mut host.strength[at as usize..] {
                 *v += carried;
             }
-            joins[r as usize].push(at as usize);
         }
     }
-    for (river, joins) in rivers.iter_mut().zip(&mut joins) {
-        joins.push(0);
-        joins.sort_unstable();
-        joins.dedup();
-        let mut end = river.line.len();
-        let mut most = u8::MAX;
-        for start in joins.iter().rev() {
-            let room = river.width[*start..end].iter().copied().min().unwrap_or(1);
-            let want = width_of(s, river.strength[*start]).min(250) as u8;
-            most = most.min(room).min(want);
-            river.width[*start..end].fill(most);
-            end = *start;
+    for river in rivers {
+        let n = river.line.len();
+        let settle = |width: &mut [u8]| {
+            for i in (1..n).rev() {
+                width[i - 1] = width[i - 1].min(width[i]);
+            }
+        };
+        for (w, carried) in river.width.iter_mut().zip(&river.strength) {
+            *w = (*w).min(width_of(s, *carried) as u8);
+        }
+        settle(&mut river.width);
+        // Downstream, since falls close to each other are all as narrow as the first.
+        for f in &river.falls {
+            let near = usize::from(river.width[f.from as usize]) + 3;
+            let (from, to) = ((f.from as usize).saturating_sub(near), f.to as usize + near);
+            let narrow = river.width[from];
+            river.width[from..=to.min(n - 1)].fill(narrow);
+        }
+        settle(&mut river.width);
+    }
+}
+
+/// Where a river is more than its bed: pools on the outside of some bends, and at some springs.
+fn pools(rng: &Rng, open: &Open, taken: [&Bits; 2], r: &River) -> Vec<(Point, i32)> {
+    let mut out = Vec::new();
+    let n = r.line.len();
+    let quiet = |i: usize, far: usize| {
+        let i = i as u32;
+        !r.falls
+            .iter()
+            .any(|f| (f.from.saturating_sub(far as u32)..=f.to + far as u32).contains(&i))
+    };
+    // Pens at a place, where there is room for them and neither a fall nor a lake is close.
+    let mut dig = |p: Point, wide: i32| {
+        let free = |(x, y): &(i32, i32)| !taken.iter().any(|t| t.has(p.x + x, p.y + y));
+        if open.widest(p) >= wide + 9 && pen_points(wide + 5).iter().all(free) {
+            out.push((p, wide));
+        }
+    };
+    let first = r.line[0];
+    if r.from == End::Spring && quiet(0, 8) {
+        let mut dice = rng.at(first.x, first.y);
+        let wide = i32::from(r.width[0]);
+        // Some wells are no wider than the brook that leaves them, others a pond of no plain shape.
+        if dice.chance(0.6) {
+            for _ in 0..1 + dice.below(4) {
+                let (x, y) = (dice.below(5) as i32 - 2, dice.below(5) as i32 - 2);
+                dig(
+                    Point::new(first.x + x, first.y + y),
+                    wide + 1 + dice.below(3) as i32,
+                );
+            }
         }
     }
+    for i in 6..n.saturating_sub(8) {
+        let (a, b) = (r.heading(i - 1), r.heading(i));
+        let far = usize::from(r.width[i]) + 6;
+        if a == b || !quiet(i, far) {
+            continue;
+        }
+        let p = r.line[i];
+        let mut dice = rng.at(p.x, p.y);
+        if dice.chance(0.3) {
+            // Water runs into the outer bank and takes it along.
+            let left = b == a.turn(-1);
+            let side = b.turn(if left { 2 } else { -2 });
+            let q = if dice.chance(0.6) { p.step(side) } else { p };
+            dig(q, i32::from(r.width[i]) + 1 + dice.below(2) as i32);
+        }
+    }
+    out
 }
 
 pub(crate) fn make(
@@ -1529,10 +1639,7 @@ pub(crate) fn make(
     // A spring so close to a lake would run together with it, and so would a river along its bank.
     let banks = ponds.plus(&pen_points(13));
     let gates = gates(area, &open, g.relief);
-    let wind = Noise::new(rng.fork("wind"));
-    let bends = Field::new(g.settings.w, g.settings.h, 2, |_, x, y| {
-        0.55 + 1.5 * (wind.fbm(x / 19.0, y / 19.0, 2) - 0.25).max(0.0)
-    });
+    let [ground, bends] = valleys(&rng.fork("wind"), g);
     if !say(0.4) {
         return None;
     }
@@ -1542,7 +1649,7 @@ pub(crate) fn make(
         &ponds,
         g.height,
         &g.rough.inland,
-        &bends,
+        &ground,
         &gates,
     );
     if !say(0.6) {
@@ -1593,7 +1700,7 @@ pub(crate) fn make(
     }
     swell(g.settings, &mut drawn.rivers);
     drawn.arms(&rng.fork("arms"));
-    let rivers = drawn.rivers;
+    let (rivers, aprons) = (drawn.rivers, drawn.aprons);
 
     // The sea includes its edge.
     let inner = g.relief.land.interior();
@@ -1605,19 +1712,16 @@ pub(crate) fn make(
     wet.and(&Bits::from_fn(open.w, g.relief.land.h, |_, _| true));
     let sea = wet.clone();
     let mut inland = ponds.clone();
+    let pool = rng.fork("pools");
     for r in &rivers {
         for (p, w) in r.line.iter().zip(&r.width) {
             for (x, y) in pen_points(i32::from(*w)) {
                 inland.set(p.x + x, p.y + y);
             }
         }
-        // A pool needs a straight stretch behind it, or its round side and the bend make teeth.
-        let straight = (0..r.line.len() - 1)
-            .take_while(|i| r.heading(*i) == r.heading(0))
-            .count();
-        if r.from == End::Spring && straight > usize::from(r.width[0]) + 2 {
-            for (x, y) in pen_points(i32::from(r.width[0]) + 2) {
-                inland.set(r.line[0].x + x, r.line[0].y + y);
+        for (p, wide) in pools(&pool, &open, [&aprons, &ponds], r) {
+            for (x, y) in pen_points(wide) {
+                inland.set(p.x + x, p.y + y);
             }
         }
     }
@@ -1715,7 +1819,10 @@ pub(crate) fn make(
         wet.or(&patch);
     }
     let mut wet = best.1;
-    let near = inland.plus(&pen_points(4));
+    // All fresh water, with what rounding added to it.
+    let mut near = wet.clone();
+    near.minus(&sea);
+    let near = near.plus(&pen_points(4));
     for turn in 0..4 {
         let mut more = wet.teeth(turn);
         more.and(&near);
