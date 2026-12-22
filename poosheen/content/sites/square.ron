@@ -1,6 +1,7 @@
 (
     name: "the square",
     tags: ["in-town", "square", "gathering", "outdoors"],
+    seen: ["middle", "stall", "bench"],
     riddles: [
         "All the streets go there, to be seen.",
     ],

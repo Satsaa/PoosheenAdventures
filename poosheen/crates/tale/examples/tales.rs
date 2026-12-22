@@ -1,11 +1,36 @@
 //! Prints a made-up world's year, a village with everybody's day, and all quests:
 //! `cargo run -p pa_tale --example tales -- [seed] [regions across] [calendar|people|quests|talk]`.
+//! With 0 regions across it is a real world, with plain hamlets for towns.
 
 use content::Content;
 use content::tale::{Looks, MOON, Phase, SEASON, Season, WEEK, YEAR};
 use pa_tale as tale;
+use std::cell::RefCell;
 use std::time::Instant;
-use tale::{Scope, Story, Tale, hour, sketch};
+use tale::{Facts, Scope, Story, Tale, hour, sketch};
+
+#[path = "../tests/hamlet/mod.rs"]
+mod hamlet;
+
+thread_local!(static TOLD: RefCell<Option<Facts>> = const { RefCell::new(None) });
+
+fn real(seed: u64, content: &Content) -> Facts {
+    let settings = world::Settings {
+        land: land::Settings::sized(480, 360),
+        ..world::Settings::default()
+    };
+    let neighbours = world::Neighbours {
+        town: Some(hamlet::build),
+        tale: Some(|ask| {
+            let watch = Instant::now();
+            TOLD.set(Some(tale::real::facts(ask)));
+            println!("read the world in {:?}", watch.elapsed());
+            pact::TaleGive::default()
+        }),
+    };
+    world::make(seed, settings, content, &neighbours, &mut |_, _| true);
+    TOLD.take().expect("tales were asked for")
+}
 
 fn clock(t: f64) -> String {
     let h = hour(t);
@@ -33,7 +58,11 @@ fn main() {
     let (seed, across) = (number(0, 1), number(1, 5) as i32);
     let what = args.get(2).map_or("all", String::as_str);
     let show = |s: &str| what == "all" || what == s;
-    let facts = sketch::world(seed, across, &content);
+    let facts = if across == 0 {
+        real(seed, &content)
+    } else {
+        sketch::world(seed, across, &content)
+    };
     let watch = Instant::now();
     let t = Tale::tell(facts, &content);
     let told = watch.elapsed();

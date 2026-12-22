@@ -1,4 +1,5 @@
 (
     name: "the smithy",
     tags: ["in-town", "smithy", "workplace", "shopping"],
+    seen: ["workshop"],
 )

@@ -44,6 +44,10 @@ pub struct Site {
     #[serde(default)]
     pub about: String,
     pub tags: Vec<Tag>,
+    /// How to tell it in a finished world, by any of these: words of a name on the map ("Ring of stones"), tags of
+    /// things and grounds close by, `"fall"`, what a town says somebody does there.
+    #[serde(default)]
+    pub seen: Vec<String>,
     /// Words of the country it goes with; for a way, of the places it joins.
     #[serde(default)]
     pub suits: Suits,

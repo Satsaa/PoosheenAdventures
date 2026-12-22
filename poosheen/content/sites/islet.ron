@@ -1,6 +1,7 @@
 (
     name: "the islet",
     tags: ["fishing", "islet", "water", "quiet", "wild"],
+    seen: ["islet"],
     suits: (any: ["wet", "shore"]),
     weight: 0.4,
     riddles: [

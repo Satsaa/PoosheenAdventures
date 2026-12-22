@@ -1,6 +1,7 @@
 (
     name: "the stone circle",
     tags: ["stone-circle", "old-stones", "view", "wild"],
+    seen: ["stones"],
     suits: (never: ["bog", "forest"], likes: [("open", 2)]),
     weight: 0.6,
     riddles: [

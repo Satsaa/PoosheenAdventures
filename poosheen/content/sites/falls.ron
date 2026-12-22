@@ -1,6 +1,7 @@
 (
     name: "the falls",
     tags: ["fishing", "falls", "water", "wild"],
+    seen: ["fall"],
     suits: (any: ["high", "hills", "wet", "forest"]),
     weight: 0.7,
     riddles: [

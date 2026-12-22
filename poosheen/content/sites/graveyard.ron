@@ -1,6 +1,7 @@
 (
     name: "the graveyard",
     tags: ["graveyard", "graves", "quiet", "wild"],
+    seen: ["graveyard", "crypt"],
     suits: (never: ["bog"], likes: [("settled", 2)]),
     weight: 0.7,
     riddles: [

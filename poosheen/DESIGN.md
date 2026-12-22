@@ -54,7 +54,8 @@ check rules and invariants, never frozen output.
 | `land` | Climate, height, walls, water, rivers, regions | objects |
 | `inside` | Caves, dungeons, temples, houses | the surface |
 | `life` | Builds creatures, from critters to bosses, with their clips | maps |
-| `world` | Puts it together: settlements, crossings, people, quests, events | drawing |
+| `tale` | Days, events, people and quests of a finished world | how the world was made |
+| `world` | Puts it together: settlements, crossings, creatures, and what `town` and `tale` give | drawing |
 
 `core::Area` is what generators write and everything else reads. `content::Model` is what both hand-made files
 and the creature builder make.
@@ -114,6 +115,54 @@ screen. A cliff is two tiles deep toward the viewer and one elsewhere on the sur
   underside to the south only. The walkable tile is never cut into.
 - Progress comes from one start. Planning goes both ways: from what is reachable forward, from what is
   wanted back. Every hurdle is solvable with what can be had before it.
+
+## Time, events, people and quests
+
+`tale` is told last, from [`Facts`]: regions, places with their sorts, ways and what bars them, what lies where,
+free tiles. `real::facts` reads them out of a finished world; `sketch::world` makes some up for tests.
+
+- **Time** is hours since the first midnight. Moon 8 days (full on the fifth), week 7, season 14, year 56. Everything is
+  answered for a given time, never stepped to: `Tale::now`, `whereabouts`, `shop`, `open`, `shown`, `moods`. What
+  the player has done is a small `Story` handed in with the question.
+- **Events** are drawn per day, for the world or each region or place on its own. Those that others bring about
+  are drawn after those others. Of two that shun each other the lower rank gives way. The blood moon is a file like
+  the rest. While a quest waits for an event, the event is likelier there, so no promise takes a season to keep.
+- **No event blocks the main way.** Before anything is told, the solver chooses which ways may shut, which
+  wares may be missing and which passing ways may open, so that with *all* of it at once and for good, everything
+  is still reached and nobody gets stuck. Events touch nothing else, so no combination of them needs checking.
+  A world that brings its own proof (`Facts::proven`) and does not list its ways has none of them touched.
+- **People** live in families that share a name and a sort, in homes with a bed each. A trade needs a place to
+  do it at. Each has a tile to themselves wherever they are; that is given out once, for the whole day. Whoever
+  goes somewhere else walks there. Events and quests move people about, but never two to one tile.
+- **Quests** are shapes bound to this world: the first that is found is who asks. `Get` steps grow through `means`,
+  so one errand can become a chain of trades. Each is walked through hour by hour, with people where they are by
+  then and events when they come; what cannot be walked is not offered. Rewards go by the way walked and
+  the danger met. Nothing is held by two quests.
+- **What people say** is true. Lines are filled from the facts at the time they are said; a forecast is of an event
+  the calendar really holds, a hurdle one that is really there. Without a true filling, a line is not said.
+
+### What one file can say
+
+| In `content/` | It is | It says |
+|---|---|---|
+| `sites` | a sort of place or way | tags, the country it suits, words by which it is `seen` on a real map, riddles |
+| `events` | something that goes on for a while | where, `when`, `chance` a day, hour and length, `signs` before it, a mood, `changes`, what is said; `follows`, `calls`, `never_with`, `rank` |
+| `trades` | what somebody does all day | clothes, place of work, round by the hour, wares, wishes, lines |
+| `figures` | somebody in particular | looks, where they live, how many there are, round, lines |
+| `names` | what people are called | given and family names, by breed |
+| `lines` | things to say | who says them, what must be found for them (`find`), under which event |
+| `quests` | a shape of quest | what must be `find`-able, what is asked, steps, one or more ends with thanks, pay, what they leave behind |
+| `means` | a way to come by a thing | what it gives, and the steps to it |
+| `rewards` | a reward | how much effort it is fair for, who gives it, coins, sorts of things |
+
+An event `changes`: creatures about, who appears, what shows, where folk go, shops, ways that open and ways that shut.
+A quest `find`s a Person, Place, Thing, Event, Foe, Way or Hurdle, each by tags and by how it stands to one found before
+(kin of, near, under this event). A step is Talk, Take, Give, Go, Beat, Lead, Pay, Buy, Mend or Get, if need be during an
+event, between hours, or within so many hours of the last. Texts name what was found: `{who}`, `{a thing}`, `{place.way}`.
+
+To add one, write the file and run `cargo test -p pa_content -p pa_tale`. Unknown names, tags and fields, things given before
+they were had, and events that bring themselves about are reported with file and line. A new shape or event needs no
+Rust. Look at it with `cargo run -p pa_tale --example tales -- SEED 5 quests` (0 instead of 5 for a real world).
 
 ## Ideas for content
 

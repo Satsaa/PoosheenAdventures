@@ -1,6 +1,7 @@
 (
     name: "the beach",
     tags: ["fishing", "beachside", "water", "shoreline", "wild"],
+    seen: ["sand", "ship"],
     suits: (any: ["shore", "beach"]),
     weight: 3,
     riddles: [

@@ -2,6 +2,7 @@
     name: "the cave",
     about: "One that can be walked into, with nobody in charge.",
     tags: ["cave", "dark", "shelter", "wild"],
+    seen: ["cave"],
     suits: (likes: [("rocky", 3), ("high", 2)]),
     weight: 1.1,
     riddles: [

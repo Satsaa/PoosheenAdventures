@@ -104,7 +104,7 @@ pub fn world(seed: u64, across: i32, content: &Content) -> Facts {
     f
 }
 
-fn title(name: &str) -> String {
+pub(crate) fn title(name: &str) -> String {
     name.split(' ')
         .map(|w| w[..1].to_uppercase() + &w[1..])
         .collect::<Vec<_>>()

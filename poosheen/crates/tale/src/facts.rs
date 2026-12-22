@@ -28,6 +28,16 @@ pub struct Facts {
     pub start: PlaceId,
     /// Abilities had from the beginning.
     pub have: Vec<Ref<Ability>>,
+    /// What whoever made the world has proven already. Without it, it is worked out from the ways.
+    pub proven: Option<Proven>,
+}
+
+/// When places are first reached and abilities first had, in times that something new had to be found before.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Proven {
+    /// By place. None: never.
+    pub round: Vec<Option<u16>>,
+    pub can: BTreeMap<Ref<Ability>, u16>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -272,6 +282,20 @@ impl Harmless {
         let know = |latent: &[usize], shut: &[usize], gone: &[usize]| {
             Known::of(facts, content, &facts.plan(latent, shut, gone))
         };
+        if let Some(p) = &facts.proven {
+            // Nobody told which ways and wares it hangs on, so none of them is touched.
+            return Self {
+                base: Known {
+                    round: p.round.clone(),
+                    can: p.can.clone(),
+                    traps: Vec::new(),
+                    wasted: 0,
+                },
+                opens: vec![false; facts.ways.len()],
+                shuts: vec![false; facts.ways.len()],
+                spares: vec![false; facts.gifts.len()],
+            };
+        }
         let base = know(&[], &[], &[]);
         // All at once, or if that will not do, one by one on top of those that did.
         let choose = |all: Vec<usize>, fine: &dyn Fn(&[usize]) -> bool| -> Vec<usize> {

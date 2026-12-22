@@ -1,0 +1,10 @@
+(
+    name: "the sight",
+    about: "Anything that catches the eye and is nothing else.",
+    tags: ["sight", "view", "wild"],
+    seen: ["landmark"],
+    weight: 0.3,
+    riddles: [
+        "You will know it when you see it. That is all it is for.",
+    ],
+)

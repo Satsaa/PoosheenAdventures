@@ -1,6 +1,7 @@
 (
     name: "the glade",
     tags: ["glade", "trees", "wild", "quiet"],
+    seen: ["mushrooms"],
     suits: (any: ["forest", "trees"]),
     weight: 1.2,
     riddles: [

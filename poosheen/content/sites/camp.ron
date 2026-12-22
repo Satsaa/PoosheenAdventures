@@ -2,6 +2,7 @@
     name: "the camp",
     about: "Where Knoblins have pitched their tents.",
     tags: ["camp-site", "foes-about", "wild"],
+    seen: ["camp"],
     suits: (never: ["settled"]),
     weight: 0.8,
     riddles: [

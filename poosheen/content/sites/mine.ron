@@ -1,6 +1,7 @@
 (
     name: "the old mine",
     tags: ["mine", "cave", "dark", "wild"],
+    seen: ["mine"],
     suits: (any: ["rocky", "high"]),
     weight: 1.2,
     riddles: [
