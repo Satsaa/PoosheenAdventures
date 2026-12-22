@@ -2,7 +2,7 @@
 //! `TOWN_SEEDS=200` asks for more of them.
 
 use content::{Content, Ref, Stands};
-use core_::{Area, Dir8, Form, Placed, Point, Rng, Tri};
+use core_::{Area, Form, Placed, Point, Rng, Tri};
 use land::Land;
 use pa_town::{self as town, Goal, Over, Settings, Strip, Towns, pen};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -260,6 +260,20 @@ fn check(seed: u64, land: &Land, towns: &Towns, goals: &[Goal], content: &Conten
                 c.from, c.over
             ));
         }
+        // Whole rows of ground at both ends, of the level it leads to.
+        let [near, far] = Strip::of(&c.placed).ends().map(|e| {
+            let mut on = split(e).map(floor);
+            let first = on.next().flatten();
+            first.filter(|l| on.all(|o| o == Some(*l)))
+        });
+        if (near, far) != (Some(c.levels.0), Some(c.levels.1))
+            && (near, far) != (Some(c.levels.1), Some(c.levels.0))
+        {
+            s.say(format!(
+                "{name} at {:?} does not rest on ground at both ends",
+                c.from
+            ));
+        }
         let over = span.iter().filter_map(|(x, y, t)| {
             land.area
                 .cell(Point::new(*x, *y), Tri::ALL[usize::from(*t)])
@@ -446,11 +460,9 @@ fn check(seed: u64, land: &Land, towns: &Towns, goals: &[Goal], content: &Conten
         if shut.contains(&(g.at.x, g.at.y)) {
             s.say(format!("something stands on the goal at {:?}", g.at));
         }
-        let near = Dir8::ALL.iter().any(|d| {
-            let p = g.at.step(*d);
-            (0..4).any(|t| laid.contains(&(p.x, p.y, t)))
-        });
-        if !cut && first.is_some() && !near {
+        let mask = towns.paint.iter().filter(|p| p.0 == g.at);
+        let mask = mask.fold(0, |m, p| m | p.1);
+        if !cut && first.is_some() && mask != 15 {
             s.say(format!("no road ends at the goal at {:?}", g.at));
         }
     }

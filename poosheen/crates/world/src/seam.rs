@@ -229,11 +229,14 @@ fn settle(plan: &mut Plan, land: &mut Land) -> Towns {
         }
     }
     let made = town::plan_in(seed, land, content, &ways, &goals, sites, Some(&country));
-    build(plan, made)
+    let shut: BTreeSet<u32> = made.cut_off.iter().copied().collect();
+    let met = (0u32..).zip(&goals).filter(|g| !shut.contains(&g.0)).map(|g| g.1.at).collect();
+    build(plan, made, &met)
 }
 
-/// Puts what `town` planned into the plan, as far as it leaves everybody their way.
-fn build(plan: &mut Plan, made: town::Towns) -> Towns {
+/// Puts what `town` planned into the plan, as far as it leaves everybody their way. `goals_met` are the tiles roads
+/// were led to.
+fn build(plan: &mut Plan, made: town::Towns, goals_met: &BTreeSet<Point>) -> Towns {
     let content = plan.content;
     let rng = plan.rng.fork("houses");
     let mut out = Towns::default();
@@ -250,6 +253,19 @@ fn build(plan: &mut Plan, made: town::Towns) -> Towns {
         }
         if f.use_at(*p) == Use::Free {
             f.set(*p, Use::Keep);
+        }
+    }
+    // Where something bars a door the road ends before that, and goes on below it.
+    for s in plan.delves.iter().filter(|d| !d.secret).flat_map(|d| &d.sites) {
+        let before = s.front.step(Dir8::S);
+        if s.field != 0 || s.needs.is_empty() || !goals_met.contains(&before) {
+            continue;
+        }
+        let Some(from) = f.area.tile(before).map(|t| t.cells[0].material) else { continue };
+        if let Some(t) = f.area.tile_mut(s.front) {
+            for c in t.cells.iter_mut().filter(|c| c.form == core_::Form::Floor) {
+                c.material = from;
+            }
         }
     }
     // A narrow plank right beside the bridge of a road is of no use to anyone any more.

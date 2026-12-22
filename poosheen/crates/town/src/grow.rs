@@ -13,6 +13,7 @@ use content::settle::{Road, Spot};
 use content::{Content, Ref, Tag};
 use core_::{Form, Point, Rng};
 use land::Land;
+use std::collections::BTreeMap;
 
 /// Longest bridge of a road, in tiles, when it is fitted to its width.
 const LONGEST: i32 = 9;
@@ -110,8 +111,22 @@ pub fn all(
             }));
         out.towns.push(t.town);
     }
+    to_doors(goals, &mut out);
     beside(&rng.fork("beside"), land, content, g, &mut taken, &mut out);
     out
+}
+
+/// Roads have slanted ends. Where one ends at a door it covers the tile before it whole.
+fn to_doors(goals: &[Goal], out: &mut Towns) {
+    let joined = (0u32..).zip(goals).filter(|g| !out.cut_off.contains(&g.0));
+    let mut laid: BTreeMap<Point, Option<u16>> = joined.map(|g| (g.1.at, None)).collect();
+    for (p, _, m) in &out.paint {
+        if let Some(l) = laid.get_mut(p) {
+            *l = Some(*m);
+        }
+    }
+    let whole = laid.into_iter().filter_map(|(p, m)| Some((p, 15, m?)));
+    out.paint.extend(whole);
 }
 
 /// The parts of a road's line that lie in a window, with how wide the road is there.
