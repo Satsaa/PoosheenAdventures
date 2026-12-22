@@ -1,0 +1,310 @@
+{
+  "taiga": {
+    "label": "Taiga", "color": [77, 120, 115], "defaultSubregion": "conifer woods",
+    "gameplay": {"settlements":0.72,"caves":1.25,"crossings":0.77,"detours":1.25},
+    "settings": {
+      "waterDepth": 1,
+      "hilliness": 1,
+      "waterBodies": 1,
+      "waterBodySize": 1,
+      "waterBodySizeVariability": 1,
+      "rivers": 1,
+      "riverSize": 1,
+      "riverSizeVariability": 1,
+      "regionSize": 1,
+      "regionSizeVariability": 1,
+      "subregionSize": 1,
+      "subregionSizeVariability": 1
+    },
+    "subregions": {
+      "pine glade": {"names":["Glade","Sun Break","Pine Clearing"],"habitat":{"flat":1.4,"warm":0.6},"gameplay":{"settlements":1.65},"settings":{}},
+      "cedar hollow": {"names":["Cedar Hollow","Cedar Glen","Mistwood"],"habitat":{"damp":1.7,"low":0.5},"gameplay":{"equipment":1.65},"settings":{}},
+      "conifer woods": {"names":["Pinewood","Fir Grove","Spruce Wood"],"settings":{}},
+      "valley": {"names":["Vale","Hollow","Dell","Valley"],"settings":{}},
+      "upland": {"names":["Upland","High Ground","Heights"],"settings":{}},
+      "shore": {"names":["Shore","Strand","Waterfront"],"settings":{"waterDepth":0.65}},
+      "waterway": {"names":["Channel","Reach","Waterway","Run"],"settings":{}},
+      "lake water": {"names":["Waters","Pool","Lake Reach"],"settings":{}}
+    }
+  },
+  "tundra": {
+    "label": "Tundra", "color": [147, 158, 150], "defaultSubregion": "heath",
+    "gameplay": {"settlements":0.48,"temples":1.4,"detours":0.75,"equipment":1.4},
+    "settings": {
+      "waterDepth": 1,
+      "hilliness": 1,
+      "waterBodies": 1,
+      "waterBodySize": 1,
+      "waterBodySizeVariability": 1,
+      "rivers": 1,
+      "riverSize": 1,
+      "riverSizeVariability": 1,
+      "regionSize": 1,
+      "regionSizeVariability": 1,
+      "subregionSize": 1,
+      "subregionSizeVariability": 1
+    },
+    "subregions": {
+      "snowfield": {"names":["Snowfield","Snow Plain","Snowdrift"],"habitat":{"cold":1.9,"flat":0.8},"gameplay":{"crossings":1.4},"settings":{}},
+      "frost crags": {"names":["Ice Crags","Frost Crag","Rime Ridge"],"habitat":{"rough":1.4,"cold":1},"gameplay":{"vertical":1.5,"caves":1.35},"settings":{}},
+      "heath": {"names":["Heath","Moor","Fell"],"settings":{}},
+      "valley": {"names":["Vale","Hollow","Dell","Valley"],"settings":{}},
+      "upland": {"names":["Upland","High Ground","Heights"],"settings":{}},
+      "shore": {"names":["Shore","Strand","Waterfront"],"settings":{"waterDepth":0.65}},
+      "waterway": {"names":["Channel","Reach","Waterway","Run"],"settings":{}},
+      "lake water": {"names":["Waters","Pool","Lake Reach"],"settings":{}}
+    }
+  },
+  "meadow": {
+    "label": "Meadow", "color": [94, 133, 98], "defaultSubregion": "field",
+    "gameplay": {"settlements":1.5,"caves":0.65,"dungeons":0.73,"crossings":1.45,"equipment":0.74},
+    "settings": {
+      "waterDepth": 0.85,
+      "hilliness": 1,
+      "waterBodies": 1,
+      "waterBodySize": 1,
+      "waterBodySizeVariability": 1,
+      "rivers": 1,
+      "riverSize": 1,
+      "riverSizeVariability": 1,
+      "regionSize": 1,
+      "regionSizeVariability": 1,
+      "subregionSize": 1,
+      "subregionSizeVariability": 1
+    },
+    "subregions": {
+      "pasture": {"names":["Lea","Pasture","Grazing Ground"],"habitat":{"flat":1.6,"warm":0.5},"gameplay":{"settlements":1.6,"detours":0.7},"settings":{}},
+      "floodplain": {"names":["Floodplain","Water Meadow","River Flats"],"habitat":{"damp":1.5,"low":0.8},"gameplay":{"crossings":1.65},"settings":{}},
+      "field": {"names":["Field","Meadow","Grassland","Lea"],"settings":{}},
+      "valley": {"names":["Vale","Hollow","Dell","Valley"],"settings":{}},
+      "upland": {"names":["Upland","High Ground","Heights"],"settings":{}},
+      "shore": {"names":["Shore","Strand","Waterfront"],"settings":{"waterDepth":0.65}},
+      "waterway": {"names":["Channel","Reach","Waterway","Run"],"settings":{}},
+      "lake water": {"names":["Waters","Pool","Lake Reach"],"settings":{}}
+    }
+  },
+  "forest": {
+    "label": "Forest", "color": [65, 110, 93], "defaultSubregion": "woods",
+    "gameplay": {"temples":1.38,"dungeons":1.2,"equipment":1.35,"detours":1.2},
+    "settings": {
+      "waterDepth": 1,
+      "hilliness": 1,
+      "waterBodies": 1,
+      "waterBodySize": 1,
+      "waterBodySizeVariability": 1,
+      "rivers": 1,
+      "riverSize": 1,
+      "riverSizeVariability": 1,
+      "regionSize": 1,
+      "regionSizeVariability": 1,
+      "subregionSize": 1,
+      "subregionSizeVariability": 1
+    },
+    "subregions": {
+      "thicket": {"names":["Thicket","Briarwood","Bramble Grove"],"habitat":{"damp":1.1,"warm":0.5},"gameplay":{"equipment":1.6,"settlements":0.6},"settings":{}},
+      "clearing": {"names":["Clearing","Grove","Green Hollow"],"habitat":{"dry":0.6,"flat":1.3},"gameplay":{"settlements":1.7,"temples":1.25},"settings":{}},
+      "woods": {"names":["Woods","Grove","Woodland","Copse"],"settings":{}},
+      "valley": {"names":["Vale","Hollow","Dell","Valley"],"settings":{}},
+      "upland": {"names":["Upland","High Ground","Heights"],"settings":{}},
+      "shore": {"names":["Shore","Strand","Waterfront"],"settings":{"waterDepth":0.65}},
+      "waterway": {"names":["Channel","Reach","Waterway","Run"],"settings":{}},
+      "lake water": {"names":["Waters","Pool","Lake Reach"],"settings":{}}
+    }
+  },
+  "coast": {
+    "label": "Coast", "color": [178, 159, 113], "defaultSubregion": "coastal plain",
+    "gameplay": {"settlements":1.32,"crossings":1.5,"detours":1.35,"caves":0.84},
+    "settings": {
+      "waterDepth": 0.55,
+      "hilliness": 1,
+      "waterBodies": 1,
+      "waterBodySize": 1,
+      "waterBodySizeVariability": 1,
+      "rivers": 1,
+      "riverSize": 1,
+      "riverSizeVariability": 1,
+      "regionSize": 1,
+      "regionSizeVariability": 1,
+      "subregionSize": 1,
+      "subregionSizeVariability": 1
+    },
+    "subregions": {
+      "headland": {"names":["Headland","Cape","Promontory"],"habitat":{"rough":1.2,"sea":1},"gameplay":{"caves":1.6},"settings":{}},
+      "salt flats": {"names":["Salt Flats","Salt Pan","Salt Plain"],"habitat":{"flat":1,"sea":1,"dry":0.9},"gameplay":{"equipment":1.2},"settings":{}},
+      "coastal plain": {"names":["Coastal Plain","Seaboard","Coastland"],"settings":{}},
+      "valley": {"names":["Vale","Hollow","Dell","Valley"],"settings":{}},
+      "upland": {"names":["Upland","High Ground","Heights"],"settings":{}},
+      "shore": {"names":["Shore","Strand","Waterfront"],"settings":{"waterDepth":0.65}},
+      "waterway": {"names":["Channel","Reach","Waterway","Run"],"settings":{}},
+      "lake water": {"names":["Waters","Pool","Lake Reach"],"settings":{}}
+    }
+  },
+  "lake": {
+    "label": "Lake", "color": [91, 140, 130], "defaultSubregion": "lowland",
+    "gameplay": {"crossings":1.55,"detours":1.45,"caves":0.75,"settlements":1.23},
+    "settings": {
+      "waterDepth": 1,
+      "hilliness": 1,
+      "waterBodies": 1,
+      "waterBodySize": 1,
+      "waterBodySizeVariability": 1,
+      "rivers": 1,
+      "riverSize": 1,
+      "riverSizeVariability": 1,
+      "regionSize": 1,
+      "regionSizeVariability": 1,
+      "subregionSize": 1,
+      "subregionSizeVariability": 1
+    },
+    "subregions": {
+      "reed beds": {"names":["Reed Bed","Reed Bank","Rushes"],"habitat":{"damp":1,"flat":0.8},"gameplay":{"settlements":0.7,"equipment":1.3},"settings":{}},
+      "bluff": {"names":["Bluff","Lookout","Bank"],"habitat":{"rough":1,"high":0.6},"gameplay":{"temples":1.55},"settings":{}},
+      "lowland": {"names":["Flatlands","Lowland","Flats"],"settings":{}},
+      "valley": {"names":["Vale","Hollow","Dell","Valley"],"settings":{}},
+      "upland": {"names":["Upland","High Ground","Heights"],"settings":{}},
+      "shore": {"names":["Shore","Strand","Waterfront"],"settings":{"waterDepth":0.65}},
+      "waterway": {"names":["Channel","Reach","Waterway","Run"],"settings":{}},
+      "lake water": {"names":["Waters","Pool","Lake Reach"],"settings":{}}
+    }
+  },
+  "marsh": {
+    "label": "Marsh", "color": [106, 133, 105], "defaultSubregion": "bog",
+    "gameplay": {"settlements":0.57,"crossings":1.38,"equipment":1.68,"detours":1.35},
+    "settings": {
+      "waterDepth": 0.65,
+      "hilliness": 1,
+      "waterBodies": 1,
+      "waterBodySize": 1,
+      "waterBodySizeVariability": 1,
+      "rivers": 1,
+      "riverSize": 1,
+      "riverSizeVariability": 1,
+      "regionSize": 1,
+      "regionSizeVariability": 1,
+      "subregionSize": 1,
+      "subregionSizeVariability": 1
+    },
+    "subregions": {
+      "fen": {"names":["Fen","Mire","Sedge Fen"],"habitat":{"damp":1.2,"flat":0.8},"gameplay":{"detours":1.3},"settings":{}},
+      "hummocks": {"names":["Hummocks","Moss Mounds","Hammock"],"habitat":{"high":0.8,"rough":0.8},"gameplay":{"dungeons":1.4},"settings":{}},
+      "bog": {"names":["Bog","Fen","Mire","Wetland"],"settings":{}},
+      "valley": {"names":["Vale","Hollow","Dell","Valley"],"settings":{}},
+      "upland": {"names":["Upland","High Ground","Heights"],"settings":{}},
+      "shore": {"names":["Shore","Strand","Waterfront"],"settings":{"waterDepth":0.65}},
+      "waterway": {"names":["Channel","Reach","Waterway","Run"],"settings":{}},
+      "lake water": {"names":["Waters","Pool","Lake Reach"],"settings":{}}
+    }
+  },
+  "hills": {
+    "label": "Hills", "color": [146, 137, 93], "defaultSubregion": "downs",
+    "gameplay": {"caves":1.43,"vertical":1.4,"crossings":1.16,"detours":1.15},
+    "settings": {
+      "waterDepth": 1.15,
+      "hilliness": 1,
+      "waterBodies": 1,
+      "waterBodySize": 1,
+      "waterBodySizeVariability": 1,
+      "rivers": 1,
+      "riverSize": 1,
+      "riverSizeVariability": 1,
+      "regionSize": 1,
+      "regionSizeVariability": 1,
+      "subregionSize": 1,
+      "subregionSizeVariability": 1
+    },
+    "subregions": {
+      "ridge": {"names":["Ridge","Spur","Hogback"],"habitat":{"high":1.2,"rough":0.8},"gameplay":{"vertical":1.55},"settings":{}},
+      "dale": {"names":["Dale","Glen","Coombe"],"habitat":{"low":1.2,"damp":0.6},"gameplay":{"settlements":1.35},"settings":{}},
+      "downs": {"names":["Downs","Wolds","Rolling Hills"],"settings":{}},
+      "valley": {"names":["Vale","Hollow","Dell","Valley"],"settings":{}},
+      "upland": {"names":["Upland","High Ground","Heights"],"settings":{}},
+      "shore": {"names":["Shore","Strand","Waterfront"],"settings":{"waterDepth":0.65}},
+      "waterway": {"names":["Channel","Reach","Waterway","Run"],"settings":{}},
+      "lake water": {"names":["Waters","Pool","Lake Reach"],"settings":{}}
+    }
+  },
+  "desert": {
+    "label": "Desert", "color": [187, 150, 99], "defaultSubregion": "dunes",
+    "gameplay": {"settlements":0.65,"crossings":0.71,"temples":1.72,"dungeons":1.25},
+    "settings": {
+      "waterDepth": 1,
+      "hilliness": 1,
+      "waterBodies": 1,
+      "waterBodySize": 1,
+      "waterBodySizeVariability": 1,
+      "rivers": 1,
+      "riverSize": 1,
+      "riverSizeVariability": 1,
+      "regionSize": 1,
+      "regionSizeVariability": 1,
+      "subregionSize": 1,
+      "subregionSizeVariability": 1
+    },
+    "subregions": {
+      "oasis": {"names":["Oasis","Palm Grove","Spring"],"habitat":{"damp":3,"low":0.7},"gameplay":{"settlements":2.1},"settings":{}},
+      "badlands": {"names":["Badlands","Barrens","Red Hills"],"habitat":{"rough":1.4,"dry":1},"gameplay":{"caves":1.7,"equipment":1.4},"settings":{}},
+      "dunes": {"names":["Dunes","Sandhills","Sand Sea"],"settings":{}},
+      "valley": {"names":["Vale","Hollow","Dell","Valley"],"settings":{}},
+      "upland": {"names":["Upland","High Ground","Heights"],"settings":{}},
+      "shore": {"names":["Shore","Strand","Waterfront"],"settings":{"waterDepth":0.65}},
+      "waterway": {"names":["Channel","Reach","Waterway","Run"],"settings":{}},
+      "lake water": {"names":["Waters","Pool","Lake Reach"],"settings":{}}
+    }
+  },
+  "highland": {
+    "label": "Highland", "color": [139, 133, 132], "defaultSubregion": "scree",
+    "gameplay": {"settlements":0.75,"vertical":1.63,"caves":1.65,"dungeons":1.32},
+    "settings": {
+      "waterDepth": 1.4,
+      "hilliness": 1,
+      "waterBodies": 1,
+      "waterBodySize": 1,
+      "waterBodySizeVariability": 1,
+      "rivers": 1,
+      "riverSize": 1,
+      "riverSizeVariability": 1,
+      "regionSize": 1,
+      "regionSizeVariability": 1,
+      "subregionSize": 1,
+      "subregionSizeVariability": 1
+    },
+    "subregions": {
+      "mesa": {"names":["Mesa","Tableland","Plateau"],"habitat":{"flat":1.1,"high":1},"gameplay":{"temples":1.4},"settings":{}},
+      "escarpment": {"names":["Scarp","Scar","Escarpment"],"habitat":{"rough":1.5,"high":0.6},"gameplay":{"caves":1.6},"settings":{}},
+      "scree": {"names":["Scree","Talus","Stonefield"],"settings":{}},
+      "valley": {"names":["Vale","Hollow","Dell","Valley"],"settings":{}},
+      "upland": {"names":["Upland","High Ground","Heights"],"settings":{}},
+      "shore": {"names":["Shore","Strand","Waterfront"],"settings":{"waterDepth":0.65}},
+      "waterway": {"names":["Channel","Reach","Waterway","Run"],"settings":{}},
+      "lake water": {"names":["Waters","Pool","Lake Reach"],"settings":{}}
+    }
+  },
+  "peak": {
+    "label": "Mountain", "color": [159, 164, 169], "defaultSubregion": "slopes",
+    "gameplay": {"settlements":0.44,"vertical":1.85,"dungeons":1.65,"equipment":1.48,"crossings":0.72},
+    "settings": {
+      "waterDepth": 1.8,
+      "hilliness": 1,
+      "waterBodies": 1,
+      "waterBodySize": 1,
+      "waterBodySizeVariability": 1,
+      "rivers": 1,
+      "riverSize": 1,
+      "riverSizeVariability": 1,
+      "regionSize": 1,
+      "regionSizeVariability": 1,
+      "subregionSize": 1,
+      "subregionSizeVariability": 1
+    },
+    "subregions": {
+      "summit": {"names":["Crown","Summit","Pinnacle"],"habitat":{"high":1.8},"gameplay":{"dungeons":1.7},"settings":{}},
+      "pass": {"names":["Pass","Gap","Saddle"],"habitat":{"low":1.15,"rough":0.8},"gameplay":{"crossings":1.8},"settings":{}},
+      "slopes": {"names":["Slopes","Flank","Heights"],"settings":{}},
+      "valley": {"names":["Vale","Hollow","Dell","Valley"],"settings":{}},
+      "upland": {"names":["Upland","High Ground","Heights"],"settings":{}},
+      "shore": {"names":["Shore","Strand","Waterfront"],"settings":{"waterDepth":0.65}},
+      "waterway": {"names":["Channel","Reach","Waterway","Run"],"settings":{}},
+      "lake water": {"names":["Waters","Pool","Lake Reach"],"settings":{}}
+    }
+  }
+}

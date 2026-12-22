@@ -1,0 +1,120 @@
+{
+  "anchors": {
+    "flower": {
+      "name": "Launch flower",
+      "tags": [
+        "launcher",
+        "grapple"
+      ],
+      "near": [
+        "water",
+        "chasm",
+        "cliff"
+      ],
+      "weight": 0.065,
+      "spacing": 9,
+      "pairChance": 0.52,
+      "shortcutWeight": 0.33,
+      "detour": 2.4
+    },
+    "turbo": {
+      "name": "Turbo flower",
+      "tags": [
+        "boost",
+        "grapple"
+      ],
+      "near": [
+        "water",
+        "chasm",
+        "cliff"
+      ],
+      "weight": 0.014,
+      "spacing": 14,
+      "pairChance": 0.52,
+      "shortcutWeight": 0.33,
+      "detour": 2.4
+    }
+  },
+  "actions": {
+    "launch": {
+      "name": "Flower launch",
+      "origin": {
+        "tags": [
+          "launcher"
+        ]
+      },
+      "shape": {
+        "type": "ring",
+        "range": 5,
+        "ascent": 2.5
+      },
+      "over": [
+        "water",
+        "chasm",
+        "cliff"
+      ],
+      "step": 1,
+      "target": {},
+      "effects": [
+        {
+          "op": "move"
+        }
+      ]
+    },
+    "hook": {
+      "name": "Grapple",
+      "origin": {},
+      "shape": {
+        "type": "rays",
+        "range": 5,
+        "cardinal": true,
+        "first": true
+      },
+      "over": [
+        "water",
+        "chasm"
+      ],
+      "step": 1,
+      "target": {
+        "tags": [
+          "grapple"
+        ]
+      },
+      "needs": [
+        [
+          "grapple"
+        ]
+      ],
+      "effects": [
+        {
+          "op": "move"
+        }
+      ]
+    },
+    "boost": {
+      "name": "Turbo launch",
+      "origin": {
+        "tags": [
+          "boost"
+        ]
+      },
+      "shape": {
+        "type": "ring",
+        "range": 10,
+        "ascent": 5
+      },
+      "over": [
+        "water",
+        "chasm",
+        "cliff"
+      ],
+      "step": 2,
+      "target": {},
+      "effects": [
+        {
+          "op": "move"
+        }
+      ]
+    }
+  }
+}

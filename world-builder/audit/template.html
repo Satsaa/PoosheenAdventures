@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Poosheen · Graph audit</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#111b20;color:#e8efef;font:15px/1.53 system-ui,sans-serif;color-scheme:dark}main{max-width:1180px;padding:32px 22px 60px;margin:auto}h1,h2{font:400 36px Georgia,serif;margin:8px 0}h2{font-size:26px;margin-top:27px}
+b,small,a,th{color:#97dec4}small{text-transform:uppercase;letter-spacing:1.55px;font-weight:650}p{margin:8px 0;max-width:100ch;color:#c0cfd2}
+section{overflow:auto}table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:9px 10px;text-align:left;border-bottom:1px solid #33434b}th{white-space:nowrap}td:first-child{font-weight:600}tbody tr:hover,summary:hover{background:#20353c}
+details{border-bottom:1px solid #384950;padding:9px 0}summary{cursor:pointer;color:#f5dc9a}details p{padding:0 16px}
+button,input,select{background:#20333c;border:1px solid #445860;padding:9px;border-radius:6px;color:inherit;font:inherit;max-width:100%}button{cursor:pointer}button:disabled{opacity:.42;cursor:auto}button[aria-pressed=true]{color:#102327;background:#a5debf}
+nav{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:15px 0;font-size:14px}nav span{margin-left:auto}#records{min-width:730px}#records td:last-child{min-width:275px;max-width:45ch}#records td{overflow-wrap:anywhere}#records th{cursor:pointer}#scores{min-width:540px}#records td:nth-child(3){font-weight:650}#records td:nth-child(2){text-transform:capitalize}#records tbody tr[data-link]{cursor:pointer}#scores th{white-space:normal}
+@media(max-width:670px){main{padding:20px 12px}h1{font-size:30px}td,th{padding:7px}body{font-size:14px}nav span{margin-left:0}}
+</style>
+<main><small>Poosheen Adventures &nbsp; / &nbsp; World Builder</small>
+<h1>What can the player actually do?</h1>
+<p>20 default worlds · Seeds 1–20 · 320 × 240 · Active JS builder. The Rust game serves as a separate reference. Scores are design judgments. Counts come from generated data.</p>
+<h2>Five graph categories</h2>
+<section><table id="scores"><thead><tr><th>Category</th><th>Current viability</th><th>Proposed viability</th><th>Problem severity</th><th>Importance</th></tr></thead><tbody></tbody></table></section>
+<p>All scores use 0–10. Current viability measures support for meaningful play, from missing to complete. Proposed viability measures feasibility within this architecture. Higher severity means greater harm to play. Higher importance means the feature matters more to exploration or progression.</p>
+<div id="findings"></div>
+<h2>Points of interest</h2>
+<p id="info"></p>
+<nav><button id="types">Types</button><button id="instances">Instances</button><select aria-label="Category" id="group"><option value="">All groups</option></select><select id="seed" aria-label="Seed" hidden><option value="">All seeds</option></select><input id="query" type="search" placeholder="Search any field" aria-label="Search any field"><button id="reset">Reset</button><button id="download">Filtered CSV</button></nav>
+<nav><button id="prev">Previous</button><button id="next">Next</button><span id="status"></span></nav>
+<section><table id="records"><thead></thead><tbody></tbody></table></section>
+<h2>Reading the evidence</h2>
+<details open><summary>What the counts measure</summary>
+<p>The inventory covers final world objects and their sites, districts, building uses, entrances, chambers, connectors, environmental features, gear, obstacles and movement records. It also lists absent catalog entries and selected interactions from the Rust and legacy JS implementations. A zero in the sample alone does not establish missing code.</p>
+<p>The same place can contribute a facade, portal, floor, several rooms and a pickup. These are separate records. A move is a representative path in the solver. It is not a count of all bearings. Continuous roads, terrain tiles, roof parts and rejected placement candidates are outside the POI count. A lake component joins connected triangular sectors of the lake mask.</p>
+<p>Coordinates are zero-based. A floor ID means local coordinates, including when that ID is 0. Areas and climate scopes use IDs instead of arbitrary points. Gate markers use the representative interaction point. For buildings, the reference is settlement/building. For entrances and purposes it can be a complex ID. Wave 1 means before collecting anything.</p></details>
+<details><summary>Reachability and route removal</summary>
+<p>The census runs the completed builder, checks pickup and gate totals against inventory waves and compares final node counts against a fresh full-gear search. Each cut value counts the previously reachable nodes lost after removing that site while retaining every generated ability. It measures structural dependence. Zero may still mean a valuable shortcut. A node can be an outdoor area or part of a floor.</p>
+<p>The full gear graph reaches 8,176 such nodes across the sample. Removing all launch and boost edges together loses 87. Removing grapple as well loses 89. These tests do not simulate frame-by-frame movement, player decisions or oxygen consumption.</p></details>
+<details><summary>Why the flowers feel different</summary>
+<p>The World Builder accepts a bearing and computes fractional impact. Its preview draws arcs. The older Rust game enumerates tiles inside a radius-4 disc, validates the clicked tile and animates travel. It does not use the builder’s fixed-distance launch rule.</p>
+<p>Two exact bearings need attention. From (12,12) at 45°, a block at (13,12) allows the shot, while (12,13) rejects it. A due-east one-tier climb computes impact (15,12.5) and checks (14,12). This is a grid boundary. An implementation that floors impact would land in (15,12). Pick one ownership convention for collision, preview and movement. Reproduce with node flower-probe.cjs.</p></details>
+<details><summary>Reproduction and scope</summary><p>Run node survey.cjs in world-builder/audit. This writes points.csv, stats.json and this standalone report. The findings and scores refer to the audited revision. When the generator changes, review the written findings against the new measurements. The earlier chest routines in gen.js are outside the active objects.js builder. Source references in each category are relative to world-builder or rust/crates.</p></details></main>
+<script>
+const {groups,list,rows}=/*report*/;
+const $=s=>document.querySelector(s),btn=id=>$('#'+id);
+const group=btn('group'),seed=btn('seed'),q=btn('query');
+function cell(tr,text,tag='td'){let c=document.createElement(tag);c.textContent=text;tr.append(c);return c}
+groups.forEach((v,i)=>{
+ const title=(i+1)+' · '+v.name;
+ group.add(new Option(title,i+1));
+ const tr=$('#scores tbody').insertRow();
+ for(const x of [title,v.now,v.fit,v.risk,v.importance])cell(tr,x);
+ const el=document.createElement('details');
+ el.innerHTML='<summary>'+title+'</summary>'+[['Evidence',v.seen],['Approach',v.plan],['Failure modes',v.cost],['Verification',v.test],['Source',v.refs]].map(([k,t])=>'<p><b>'+k+'</b> &nbsp; '+t+'</p>').join('');
+ btn('findings').append(el);
+});
+for(let i=1;i<=20;i++)seed.add(new Option('Seed '+i,i));
+const labels=[['Group','Class','Type','Count','Worlds','Viability','Importance','Finding'],['Seed','Group','Class','Type','Floor','X','Y','Reference','Details']];
+let detail=false,filtered,page=0,sort=-1,sign=1,match=null;
+function refresh(reset=true){
+ if(reset)page=0;
+ const words=q.value.toLowerCase().trim().split(/\s+/);
+ const data=detail?rows:list;
+ filtered=data.filter(r=>(!group.value||r[+detail]==group.value)&&(!detail||!seed.value||r[0]==seed.value)&&(!match||r[2]===match[1]&&r[3]===match[2])&&words.every(w=>!w||r.join(' ').toLowerCase().includes(w)));
+ if(sort>=0)filtered.sort((a,b)=>sign*String(a[sort]??'').localeCompare(String(b[sort]??''),'en',{numeric:true}));
+ const start=page*60;
+ seed.hidden=!detail;
+ btn('instances').setAttribute('aria-pressed',detail);
+ btn('types').setAttribute('aria-pressed',!detail);
+ btn('prev').disabled=!page;btn('next').disabled=start+60>=filtered.length;
+ btn('status').textContent=(match?match[1]+' · '+match[2]+'   /   ':'')+(filtered.length?start+1:0)+'–'+Math.min(start+60,filtered.length)+' of '+filtered.length;
+ btn('info').textContent=detail?'Each row is one record. Coordinates are local if a floor ID is present. Use Reset to clear a type selection.':list.length+' types including missing interactions. Select any observed row for its instances. Select a column heading to sort.';
+ const head=$('#records thead'),body=$('#records tbody');head.replaceChildren();body.replaceChildren();
+ const tr=head.insertRow();
+ labels[+detail].forEach((label,i)=>{cell(tr,label+(i===sort?(sign===1?' ↑':' ↓'):''),'th').onclick=()=>{sign=sort===i?-sign:1;sort=i;refresh()}});
+ for(const r of filtered.slice(start,start+60)){
+  const tr=body.insertRow();
+  for(const v of r)cell(tr,v??'');
+  if(!detail&&r[3]){
+   tr.dataset.link='';tr.tabIndex=0;
+   tr.onclick=()=>{change(true,r);btn('info').scrollIntoView()};
+   tr.onkeydown=e=>{if(e.key==='Enter')tr.click()};
+  }
+ }
+}
+function change(mode,filter=null){detail=mode;match=filter;sort=-1;q.value=seed.value='';refresh()}
+btn('types').onclick=()=>change(false);btn('instances').onclick=()=>change(true);
+btn('prev').onclick=()=>{page--;refresh(false)};btn('next').onclick=()=>{page++;refresh(false)};
+group.onchange=()=>{match=null;refresh()};seed.onchange=q.oninput=()=>refresh();
+btn('reset').onclick=()=>{group.value='';change(detail)};
+btn('download').onclick=()=>{
+ const body=[labels[+detail],...filtered].map(r=>r.map(v=>'"'+String(v??'').replaceAll('"','""')+'"').join(',')).join('\r\n');
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([body],{type:'text/csv'}));a.download=detail?'points.csv':'types.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
+refresh();
+</script></html>

@@ -1,0 +1,71 @@
+{
+  "uses": {
+    "house": "House",
+    "rowhouse": "Row house",
+    "longhouse": "Longhouse",
+    "lodge": "Lodge",
+    "courtyard": "Courtyard house",
+    "inn": "Inn",
+    "shop": "Shop",
+    "bazaar": "Bazaar",
+    "hall": "Town hall",
+    "guildhall": "Guildhall",
+    "shrine": "Shrine",
+    "watchtower": "Watchtower",
+    "workshop": "Workshop",
+    "warehouse": "Warehouse",
+    "barn": "Barn",
+    "bathhouse": "Bathhouse",
+    "gardenhall": "Garden hall",
+    "archive": "Archive",
+    "castle": "Castle",
+    "palace": "Palace",
+    "abbey": "Abbey"
+  },
+  "estates": {
+    "castle": {"weight":0.085,"relief":2,"wards":{"civic":3,"residential":0.5},"division":1.4,"towers":0.9,"fortified":true},
+    "palace": {"weight":0.045,"relief":0,"wards":{"civic":4,"market":2},"division":0.7,"towers":0.44,"fortified":false},
+    "abbey": {"weight":0.04,"relief":0.6,"wards":{"temple":6,"gardens":2},"division":0.95,"towers":0.18,"fortified":false}
+  },
+  "wards": {
+    "market": [
+      "Market Square",
+      "The Exchange",
+      "Old Market"
+    ],
+    "residential": [
+      "Orchard Ward",
+      "Old Town",
+      "The Lanes",
+      "Garden Ward"
+    ],
+    "temple": [
+      "Temple Close",
+      "Abbey Ward",
+      "Sanctuary"
+    ],
+    "crafts": [
+      "Foundry Lane",
+      "Artisans’ Row",
+      "Guild Quarter"
+    ],
+    "riverfront": [
+      "Waterfront",
+      "The Strand",
+      "Shore Row"
+    ],
+    "civic": [
+      "High Court",
+      "Charter Ward",
+      "Crown Square"
+    ],
+    "gardens": [
+      "The Commons",
+      "West Gardens",
+      "Green Close"
+    ],
+    "village": [
+      "Green"
+    ]
+  }
+}

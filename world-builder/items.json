@@ -1,0 +1,32 @@
+{
+  "exposure": {
+    "frost": {"name":"Severe cold","ability":"warmth","extreme":0,"band":0.32,"weight":1,"region":1.7,"subregion":0.65,"color":"#b3ecff"},
+    "heat": {"name":"Extreme heat","ability":"cooling","extreme":1,"band":0.32,"weight":1,"region":1.7,"subregion":0.65,"color":"#ff9569"}
+  },
+  "diving": {"ability":"dive","capacity":36},
+  "items": {
+    "mask":{"name":"Scuba mask","grants":["dive"],"color":"#74f3d9","weight":1,"homes":{"house":2,"cave":1.6}},
+    "winterTunic":{"name":"Winter tunic","grants":["warmth"],"color":"#b3ecff","weight":1,"homes":{"house":3}},
+    "desertTunic":{"name":"Desert tunic","grants":["cooling"],"color":"#ff9569","weight":1,"homes":{"house":3}},
+    "hook":{"name":"Grappling hook","grants":["grapple"],"color":"#9ce5df","weight":1,"homes":{"dungeon":2.5,"cave":2}},
+    "blade": {"name":"Briar blade", "grants":["cut"], "color":"#b3ed94", "weight":1, "homes":{"surface":2,"house":1.5}},
+    "gauntlets": {"name":"Stone gloves", "grants":["lift"], "color":"#ffba81", "weight":1, "homes":{"cave":3}},
+    "lamp": {"name":"Sun lamp", "grants":["light"], "color":"#ffe488", "weight":1, "homes":{"temple":3,"house":2}},
+    "hammer": {"name":"Breaker", "grants":["break"], "color":"#ff9b9b", "weight":0.85, "homes":{"dungeon":2.5,"cave":2}},
+    "line": {"name":"Climbing line", "grants":["climb"], "color":"#95e3ff", "weight":0.8, "homes":{"surface":2}},
+    "torch": {"name":"Ember rod", "grants":["burn","light"], "color":"#edabff", "weight":0.35, "homes":{"dungeon":3}}
+  },
+  "sites": {"surface":1, "house":0.22, "cave":2.4, "temple":3, "dungeon":5},
+  "interactions": {
+    "storm":{"name":"Rough passage","match":{"kind":["voyage"]},"needs":[["light"]],"weight":0.65},
+    "debris":{"name":"Collapsed arch","match":{"kind":["corridor"],"form":["dungeon","temple","cave"]},"needs":[["lift"],["break"]],"weight":0.42},
+    "thicket": {"name":"Thorns", "match":{"kind":["opening","river","water"]}, "needs":[["cut"],["burn"]], "weight":1.4},
+    "rubble": {"name":"Rockfall", "match":{"kind":["stairs","opening","cave","mountain"]}, "needs":[["lift"],["break"]], "weight":1},
+    "ledge": {"name":"Broken footholds", "match":{"kind":["stairs","mountain"]}, "needs":[["climb"]], "weight":1},
+    "blackout": {"name":"Unlit passage", "match":{"kind":["cave","dungeon","temple"]}, "needs":[["light"]], "weight":1},
+    "masonry": {"name":"Fallen lintel", "match":{"kind":["temple","dungeon"]}, "needs":[["lift"]], "weight":0.9},
+    "slab": {"name":"Cracked stone", "match":{"kind":["opening","cave","dungeon"]}, "needs":[["break"]], "weight":0.8},
+    "roots": {"name":"Rootbound boulders", "match":{"kind":["stairs","opening","mountain"]}, "needs":[["cut","lift"],["burn","lift"]], "weight":0.65},
+    "pit": {"name":"Dark shaft", "match":{"kind":["cave","dungeon"],"form":["shaft","wall"]}, "needs":[["light","climb"]], "weight":0.85}
+  }
+}

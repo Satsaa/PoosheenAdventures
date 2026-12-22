@@ -1,0 +1,12 @@
+[workspace]
+
+[package]
+name = "poosheen-sdf-study"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+bake = { path = "../../rust/crates/bake" }
+model = { path = "../../rust/crates/model" }
+png = "0.17"

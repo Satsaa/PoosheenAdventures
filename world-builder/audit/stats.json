@@ -1,0 +1,1487 @@
+[
+  {
+    "seed": 1,
+    "nodes": 280,
+    "waves": 4,
+    "found": 8,
+    "opened": 22,
+    "states": 0,
+    "cuts": {
+      "stairs": 3,
+      "bridge": 3
+    },
+    "metrics": {
+      "house": {
+        "total": 34,
+        "multi": 8,
+        "loot": 0,
+        "gates": 0,
+        "anchors": 0,
+        "none": 34,
+        "rooms": 71,
+        "layers": 0,
+        "chasms": 0,
+        "reached": 34
+      },
+      "cave": {
+        "total": 5,
+        "multi": 0,
+        "loot": 1,
+        "gates": 5,
+        "anchors": 0,
+        "none": 0,
+        "rooms": 24,
+        "layers": 4,
+        "chasms": 0,
+        "reached": 5
+      },
+      "temple": {
+        "total": 6,
+        "multi": 0,
+        "loot": 2,
+        "gates": 2,
+        "anchors": 0,
+        "none": 3,
+        "rooms": 45,
+        "layers": 0,
+        "chasms": 0,
+        "reached": 6
+      },
+      "dungeon": {
+        "total": 6,
+        "multi": 1,
+        "loot": 2,
+        "gates": 4,
+        "anchors": 0,
+        "none": 2,
+        "rooms": 56,
+        "layers": 0,
+        "chasms": 0,
+        "reached": 6
+      }
+    },
+    "interiorGates": {
+      "cave": 11,
+      "dungeon": 5,
+      "temple": 2
+    },
+    "caveEmpty": 9,
+    "pickupPlaces": {
+      "temple": 3,
+      "cave": 1,
+      "surface": 1,
+      "dungeon": 3
+    },
+    "moveLoss": 9,
+    "anchorsOnly": 9
+  },
+  {
+    "seed": 2,
+    "nodes": 369,
+    "waves": 8,
+    "found": 9,
+    "opened": 48,
+    "states": 0,
+    "cuts": {
+      "opening": 8,
+      "bridge": 20,
+      "stairs": 11
+    },
+    "metrics": {
+      "house": {
+        "total": 78,
+        "multi": 28,
+        "loot": 0,
+        "gates": 0,
+        "anchors": 0,
+        "none": 78,
+        "rooms": 173,
+        "layers": 0,
+        "chasms": 0,
+        "reached": 78
+      },
+      "temple": {
+        "total": 5,
+        "multi": 0,
+        "loot": 0,
+        "gates": 5,
+        "anchors": 1,
+        "none": 0,
+        "rooms": 34,
+        "layers": 0,
+        "chasms": 2,
+        "reached": 5
+      },
+      "cave": {
+        "total": 3,
+        "multi": 0,
+        "loot": 0,
+        "gates": 3,
+        "anchors": 0,
+        "none": 0,
+        "rooms": 15,
+        "layers": 3,
+        "chasms": 0,
+        "reached": 3
+      },
+      "dungeon": {
+        "total": 6,
+        "multi": 1,
+        "loot": 6,
+        "gates": 5,
+        "anchors": 0,
+        "none": 0,
+        "rooms": 64,
+        "layers": 0,
+        "chasms": 0,
+        "reached": 6
+      }
+    },
+    "interiorGates": {
+      "cave": 9,
+      "dungeon": 13,
+      "temple": 5
+    },
+    "caveEmpty": 9,
+    "pickupPlaces": {
+      "surface": 3,
+      "dungeon": 6
+    },
+    "moveLoss": 2,
+    "anchorsOnly": 2
+  },
+  {
+    "seed": 3,
+    "nodes": 348,
+    "waves": 7,
+    "found": 9,
+    "opened": 37,
+    "states": 0,
+    "cuts": {
+      "bridge": 9,
+      "stairs": 6,
+      "opening": 3
+    },
+    "metrics": {
+      "house": {
+        "total": 107,
+        "multi": 47,
+        "loot": 0,
+        "gates": 0,
+        "anchors": 0,
+        "none": 107,
+        "rooms": 185,
+        "layers": 0,
+        "chasms": 0,
+        "reached": 107
+      },
+      "cave": {
+        "total": 7,
+        "multi": 0,
+        "loot": 0,
+        "gates": 7,
+        "anchors": 1,
+        "none": 0,
+        "rooms": 32,
+        "layers": 5,
+        "chasms": 1,
+        "reached": 7
+      },
+      "temple": {
+        "total": 1,
+        "multi": 0,
+        "loot": 0,
+        "gates": 1,
+        "anchors": 0,
+        "none": 0,
+        "rooms": 5,
+        "layers": 0,
+        "chasms": 0,
+        "reached": 1
+      },
+      "dungeon": {
+        "total": 6,
+        "multi": 1,
+        "loot": 4,
+        "gates": 5,
+        "anchors": 0,
+        "none": 1,
+        "rooms": 59,
+        "layers": 0,
+        "chasms": 0,
+        "reached": 6
+      }
+    },
+    "interiorGates": {
+      "cave": 18,
+      "dungeon": 7,
+      "temple": 1
+    },
+    "caveEmpty": 18,
+    "pickupPlaces": {
+      "surface": 5,
+      "dungeon": 4
+    },
+    "moveLoss": 3,
+    "anchorsOnly": 3
+  },
+  {
+    "seed": 4,
+    "nodes": 327,
+    "waves": 7,
+    "found": 9,
+    "opened": 38,
+    "states": 0,
+    "cuts": {
+      "stairs": 8,
+      "bridge": 17,
+      "opening": 3
+    },
+    "metrics": {
+      "house": {
+        "total": 49,
+        "multi": 20,
+        "loot": 0,
+        "gates": 0,
+        "anchors": 0,
+        "none": 49,
+        "rooms": 90,
+        "layers": 0,
+        "chasms": 0,
+        "reached": 49
+      },
+      "cave": {
+        "total": 3,
+        "multi": 0,
+        "loot": 0,
+        "gates": 3,
+        "anchors": 0,
+        "none": 0,
+        "rooms": 13,
+        "layers": 2,
+        "chasms": 0,
+        "reached": 3
+      },
+      "temple": {
+        "total": 7,
+        "multi": 0,
+        "loot": 3,
+        "gates": 4,
+        "anchors": 0,
+        "none": 2,
+        "rooms": 60,
+        "layers": 0,
+        "chasms": 0,
+        "reached": 7
+      },
+      "dungeon": {
+        "total": 8,
+        "multi": 1,
+        "loot": 3,
+        "gates": 6,
+        "anchors": 1,
+        "none": 0,
+        "rooms": 91,
+        "layers": 0,
+        "chasms": 1,
+        "reached": 8
+      }
+    },
+    "interiorGates": {
+      "cave": 8,
+      "temple": 7,
+      "dungeon": 13
+    },
+    "caveEmpty": 8,
+    "pickupPlaces": {
+      "dungeon": 4,
+      "temple": 4,
+      "surface": 1
+    },
+    "moveLoss": 6,
+    "anchorsOnly": 6
+  },
+  {
+    "seed": 5,
+    "nodes": 445,
+    "waves": 6,
+    "found": 9,
+    "opened": 37,
+    "states": 0,
+    "cuts": {
+      "stairs": 10,
+      "bridge": 13,
+      "opening": 1
+    },
+    "metrics": {
+      "house": {
+        "total": 103,
+        "multi": 38,
+        "loot": 3,
+        "gates": 0,
+        "anchors": 0,
+        "none": 100,
+        "rooms": 252,
+        "layers": 0,
+        "chasms": 0,
+        "reached": 103
+      },
+      "cave": {
+        "total": 2,
+        "multi": 0,
+        "loot": 0,
+        "gates": 1,
+        "anchors": 1,
+        "none": 0,
+        "rooms": 13,
+        "layers": 0,
+        "chasms": 2,
+        "reached": 2
+      },
+      "temple": {
+        "total": 5,
+        "multi": 0,
+        "loot": 0,
+        "gates": 5,
+        "anchors": 0,
+        "none": 0,
+        "rooms": 39,
+        "layers": 0,
+        "chasms": 0,
+        "reached": 5
+      },
+      "dungeon": {
+        "total": 9,
+        "multi": 1,
+        "loot": 3,
+        "gates": 9,
+        "anchors": 0,
+        "none": 0,
+        "rooms": 85,
+        "layers": 0,
+        "chasms": 0,
+        "reached": 9
+      }
+    },
+    "interiorGates": {
+      "cave": 1,
+      "temple": 8,
+      "dungeon": 14
+    },
+    "caveEmpty": 1,
+    "pickupPlaces": {
+      "house": 3,
+      "surface": 1,
+      "dungeon": 5
+    },
+    "moveLoss": 3,
+    "anchorsOnly": 3
+  },
+  {
+    "seed": 6,
+    "nodes": 671,
+    "waves": 6,
+    "found": 8,
+    "opened": 42,
+    "states": 0,
+    "cuts": {
+      "stairs": 10,
+      "bridge": 10,
+      "opening": 3,
+      "dock": 1
+    },
+    "metrics": {
+      "house": {
+        "total": 164,
+        "multi": 78,
+        "loot": 1,
+        "gates": 0,
+        "anchors": 0,
+        "none": 163,
+        "rooms": 368,
+        "layers": 0,
+        "chasms": 0,
+        "reached": 164
+      },
+      "cave": {
+        "total": 2,
+        "multi": 0,
+        "loot": 1,
+        "gates": 2,
+        "anchors": 0,
+        "none": 0,
+        "rooms": 6,
+        "layers": 2,
+        "chasms": 0,
+        "reached": 2
+      },
+      "temple": {
+        "total": 3,
+        "multi": 0,
+        "loot": 0,
+        "gates": 3,
+        "anchors": 0,
+        "none": 0,
+        "rooms": 19,
+        "layers": 0,
+        "chasms": 0,
+        "reached": 3
+      },
+      "dungeon": {
+        "total": 22,
+        "multi": 0,
+        "loot": 5,
+        "gates": 15,
+        "anchors": 1,
+        "none": 5,
+        "rooms": 206,
+        "layers": 0,
+        "chasms": 1,
+        "reached": 22
+      }
+    },
+    "interiorGates": {
+      "cave": 6,
+      "dungeon": 22,
+      "temple": 3
+    },
+    "caveEmpty": 2,
+    "pickupPlaces": {
+      "dungeon": 6,
+      "cave": 1,
+      "house": 1
+    },
+    "moveLoss": 5,
+    "anchorsOnly": 5
+  },
+  {
+    "seed": 7,
+    "nodes": 321,
+    "waves": 7,
+    "found": 7,
+    "opened": 27,
+    "states": 0,
+    "cuts": {
+      "opening": 2,
+      "bridge": 11,
+      "stairs": 2
+    },
+    "metrics": {
+      "house": {
+        "total": 90,
+        "multi": 33,
+        "loot": 1,
+        "gates": 0,
+        "anchors": 0,
+        "none": 89,
+        "rooms": 168,
+        "layers": 0,
+        "chasms": 0,
+        "reached": 90
+      },
+      "cave": {
+        "total": 8,
+        "multi": 0,
+        "loot": 2,
+        "gates": 8,
+        "anchors": 1,
+        "none": 0,
+        "rooms": 33,
+        "layers": 7,
+        "chasms": 1,
+        "reached": 8
+      },
+      "temple": {
+        "total": 5,
+        "multi": 0,
+        "loot": 2,
+        "gates": 3,
+        "anchors": 0,
+        "none": 1,
+        "rooms": 30,
+        "layers": 0,
+        "chasms": 0,
+        "reached": 5
+      },
+      "dungeon": {
+        "total": 3,
+        "multi": 0,
+        "loot": 1,
+        "gates": 3,
+        "anchors": 0,
+        "none": 0,
+        "rooms": 29,
+        "layers": 0,
+        "chasms": 1,
+        "reached": 3
+      }
+    },
+    "interiorGates": {
+      "cave": 14,
+      "temple": 4,
+      "dungeon": 4
+    },
+    "caveEmpty": 10,
+    "pickupPlaces": {
+      "temple": 2,
+      "house": 1,
+      "dungeon": 1,
+      "cave": 2,
+      "surface": 1
+    },
+    "moveLoss": 5,
+    "anchorsOnly": 5
+  },
+  {
+    "seed": 8,
+    "nodes": 415,
+    "waves": 6,
+    "found": 5,
+    "opened": 26,
+    "states": 0,
+    "cuts": {
+      "opening": 6,
+      "bridge": 11,
+      "stairs": 7,
+      "dock": 1
+    },
+    "metrics": {
+      "house": {
+        "total": 114,
+        "multi": 63,
+        "loot": 1,
+        "gates": 0,
+        "anchors": 0,
+        "none": 113,
+        "rooms": 212,
+        "layers": 0,
+        "chasms": 0,
+        "reached": 114
+      },
+      "temple": {
+        "total": 5,
+        "multi": 0,
+        "loot": 1,
+        "gates": 3,
+        "anchors": 0,
+        "none": 2,
+        "rooms": 41,
+        "layers": 0,
+        "chasms": 0,
+        "reached": 5
+      },
+      "dungeon": {
+        "total": 9,
+        "multi": 1,
+        "loot": 3,
+        "gates": 9,
+        "anchors": 0,
+        "none": 0,
+        "rooms": 101,
+        "layers": 0,
+        "chasms": 0,
+        "reached": 9
+      }
+    },
+    "interiorGates": {
+      "dungeon": 12,
+      "temple": 3
+    },
+    "caveEmpty": 0,
+    "pickupPlaces": {
+      "house": 1,
+      "dungeon": 3,
+      "temple": 1
+    },
+    "moveLoss": 5,
+    "anchorsOnly": 5
+  },
+  {
+    "seed": 9,
+    "nodes": 223,
+    "waves": 6,
+    "found": 8,
+    "opened": 15,
+    "states": 0,
+    "cuts": {
+      "opening": 2,
+      "bridge": 5,
+      "stairs": 9
+    },
+    "metrics": {
+      "house": {
+        "total": 33,
+        "multi": 12,
+        "loot": 1,
+        "gates": 0,
+        "anchors": 0,
+        "none": 32,
+        "rooms": 73,
+        "layers": 0,
+        "chasms": 0,
+        "reached": 33
+      },
+      "cave": {
+        "total": 1,
+        "multi": 0,
+        "loot": 1,
+        "gates": 1,
+        "anchors": 0,
+        "none": 0,
+        "rooms": 6,
+        "layers": 1,
+        "chasms": 0,
+        "reached": 1
+      },
+      "temple": {
+        "total": 6,
+        "multi": 0,
+        "loot": 0,
+        "gates": 4,
+        "anchors": 0,
+        "none": 2,
+        "rooms": 37,
+        "layers": 0,
+        "chasms": 0,
+        "reached": 6
+      },
+      "dungeon": {
+        "total": 6,
+        "multi": 0,
+        "loot": 5,
+        "gates": 3,
+        "anchors": 0,
+        "none": 1,
+        "rooms": 53,
+        "layers": 0,
+        "chasms": 0,
+        "reached": 6
+      }
+    },
+    "interiorGates": {
+      "cave": 1,
+      "dungeon": 4,
+      "temple": 4
+    },
+    "caveEmpty": 0,
+    "pickupPlaces": {
+      "house": 2,
+      "dungeon": 5,
+      "cave": 1
+    },
+    "moveLoss": 6,
+    "anchorsOnly": 5
+  },
+  {
+    "seed": 10,
+    "nodes": 155,
+    "waves": 5,
+    "found": 5,
+    "opened": 31,
+    "states": 0,
+    "cuts": {
+      "stairs": 3,
+      "bridge": 3
+    },
+    "metrics": {
+      "house": {
+        "total": 27,
+        "multi": 8,
+        "loot": 0,
+        "gates": 0,
+        "anchors": 0,
+        "none": 27,
+        "rooms": 49,
+        "layers": 0,
+        "chasms": 0,
+        "reached": 27
+      },
+      "cave": {
+        "total": 5,
+        "multi": 0,
+        "loot": 2,
+        "gates": 5,
+        "anchors": 1,
+        "none": 0,
+        "rooms": 29,
+        "layers": 5,
+        "chasms": 2,
+        "reached": 5
+      },
+      "dungeon": {
+        "total": 3,
+        "multi": 1,
+        "loot": 2,
+        "gates": 3,
+        "anchors": 0,
+        "none": 0,
+        "rooms": 31,
+        "layers": 0,
+        "chasms": 0,
+        "reached": 3
+      }
+    },
+    "interiorGates": {
+      "cave": 20,
+      "dungeon": 6
+    },
+    "caveEmpty": 10,
+    "pickupPlaces": {
+      "dungeon": 3,
+      "cave": 2
+    },
+    "moveLoss": 5,
+    "anchorsOnly": 5
+  },
+  {
+    "seed": 11,
+    "nodes": 398,
+    "waves": 5,
+    "found": 5,
+    "opened": 17,
+    "states": 0,
+    "cuts": {
+      "bridge": 11,
+      "opening": 3,
+      "stairs": 2
+    },
+    "metrics": {
+      "house": {
+        "total": 125,
+        "multi": 60,
+        "loot": 0,
+        "gates": 0,
+        "anchors": 0,
+        "none": 125,
+        "rooms": 249,
+        "layers": 0,
+        "chasms": 0,
+        "reached": 125
+      },
+      "temple": {
+        "total": 7,
+        "multi": 0,
+        "loot": 2,
+        "gates": 4,
+        "anchors": 0,
+        "none": 1,
+        "rooms": 52,
+        "layers": 0,
+        "chasms": 0,
+        "reached": 7
+      },
+      "dungeon": {
+        "total": 6,
+        "multi": 0,
+        "loot": 2,
+        "gates": 3,
+        "anchors": 0,
+        "none": 2,
+        "rooms": 54,
+        "layers": 0,
+        "chasms": 0,
+        "reached": 6
+      }
+    },
+    "interiorGates": {
+      "temple": 4,
+      "dungeon": 5
+    },
+    "caveEmpty": 0,
+    "pickupPlaces": {
+      "temple": 2,
+      "dungeon": 2,
+      "surface": 1
+    },
+    "moveLoss": 12,
+    "anchorsOnly": 12
+  },
+  {
+    "seed": 12,
+    "nodes": 491,
+    "waves": 5,
+    "found": 8,
+    "opened": 42,
+    "states": 0,
+    "cuts": {
+      "stairs": 4,
+      "bridge": 6
+    },
+    "metrics": {
+      "house": {
+        "total": 131,
+        "multi": 55,
+        "loot": 0,
+        "gates": 0,
+        "anchors": 0,
+        "none": 131,
+        "rooms": 296,
+        "layers": 0,
+        "chasms": 0,
+        "reached": 131
+      },
+      "cave": {
+        "total": 6,
+        "multi": 0,
+        "loot": 1,
+        "gates": 6,
+        "anchors": 0,
+        "none": 0,
+        "rooms": 24,
+        "layers": 6,
+        "chasms": 0,
+        "reached": 6
+      },
+      "temple": {
+        "total": 3,
+        "multi": 0,
+        "loot": 0,
+        "gates": 3,
+        "anchors": 0,
+        "none": 0,
+        "rooms": 20,
+        "layers": 0,
+        "chasms": 0,
+        "reached": 3
+      },
+      "dungeon": {
+        "total": 9,
+        "multi": 3,
+        "loot": 4,
+        "gates": 7,
+        "anchors": 0,
+        "none": 2,
+        "rooms": 92,
+        "layers": 0,
+        "chasms": 0,
+        "reached": 9
+      }
+    },
+    "interiorGates": {
+      "cave": 19,
+      "dungeon": 13,
+      "temple": 3
+    },
+    "caveEmpty": 16,
+    "pickupPlaces": {
+      "dungeon": 7,
+      "cave": 1
+    },
+    "moveLoss": 5,
+    "anchorsOnly": 5
+  },
+  {
+    "seed": 13,
+    "nodes": 605,
+    "waves": 6,
+    "found": 8,
+    "opened": 38,
+    "states": 0,
+    "cuts": {
+      "stairs": 11,
+      "bridge": 3,
+      "dock": 1
+    },
+    "metrics": {
+      "house": {
+        "total": 182,
+        "multi": 82,
+        "loot": 2,
+        "gates": 0,
+        "anchors": 0,
+        "none": 180,
+        "rooms": 387,
+        "layers": 0,
+        "chasms": 0,
+        "reached": 182
+      },
+      "cave": {
+        "total": 3,
+        "multi": 0,
+        "loot": 0,
+        "gates": 3,
+        "anchors": 0,
+        "none": 0,
+        "rooms": 13,
+        "layers": 3,
+        "chasms": 0,
+        "reached": 3
+      },
+      "temple": {
+        "total": 6,
+        "multi": 0,
+        "loot": 1,
+        "gates": 4,
+        "anchors": 0,
+        "none": 1,
+        "rooms": 55,
+        "layers": 0,
+        "chasms": 0,
+        "reached": 6
+      },
+      "dungeon": {
+        "total": 11,
+        "multi": 2,
+        "loot": 5,
+        "gates": 11,
+        "anchors": 0,
+        "none": 0,
+        "rooms": 114,
+        "layers": 0,
+        "chasms": 1,
+        "reached": 11
+      }
+    },
+    "interiorGates": {
+      "cave": 10,
+      "temple": 5,
+      "dungeon": 17
+    },
+    "caveEmpty": 10,
+    "pickupPlaces": {
+      "temple": 1,
+      "dungeon": 5,
+      "house": 2
+    },
+    "moveLoss": 3,
+    "anchorsOnly": 3
+  },
+  {
+    "seed": 14,
+    "nodes": 359,
+    "waves": 5,
+    "found": 7,
+    "opened": 41,
+    "states": 0,
+    "cuts": {
+      "opening": 3,
+      "bridge": 5,
+      "stairs": 5
+    },
+    "metrics": {
+      "house": {
+        "total": 75,
+        "multi": 25,
+        "loot": 2,
+        "gates": 0,
+        "anchors": 0,
+        "none": 73,
+        "rooms": 188,
+        "layers": 0,
+        "chasms": 0,
+        "reached": 75
+      },
+      "temple": {
+        "total": 5,
+        "multi": 0,
+        "loot": 1,
+        "gates": 4,
+        "anchors": 0,
+        "none": 1,
+        "rooms": 26,
+        "layers": 0,
+        "chasms": 0,
+        "reached": 5
+      },
+      "cave": {
+        "total": 2,
+        "multi": 0,
+        "loot": 0,
+        "gates": 2,
+        "anchors": 0,
+        "none": 0,
+        "rooms": 7,
+        "layers": 2,
+        "chasms": 0,
+        "reached": 2
+      },
+      "dungeon": {
+        "total": 8,
+        "multi": 0,
+        "loot": 4,
+        "gates": 8,
+        "anchors": 0,
+        "none": 0,
+        "rooms": 98,
+        "layers": 0,
+        "chasms": 1,
+        "reached": 8
+      }
+    },
+    "interiorGates": {
+      "cave": 4,
+      "temple": 6,
+      "dungeon": 22
+    },
+    "caveEmpty": 4,
+    "pickupPlaces": {
+      "house": 2,
+      "dungeon": 4,
+      "temple": 1
+    },
+    "moveLoss": 2,
+    "anchorsOnly": 2
+  },
+  {
+    "seed": 15,
+    "nodes": 327,
+    "waves": 7,
+    "found": 9,
+    "opened": 55,
+    "states": 0,
+    "cuts": {
+      "opening": 9,
+      "stairs": 11,
+      "bridge": 13,
+      "dock": 1
+    },
+    "metrics": {
+      "house": {
+        "total": 63,
+        "multi": 33,
+        "loot": 1,
+        "gates": 0,
+        "anchors": 0,
+        "none": 62,
+        "rooms": 100,
+        "layers": 0,
+        "chasms": 0,
+        "reached": 63
+      },
+      "cave": {
+        "total": 6,
+        "multi": 0,
+        "loot": 1,
+        "gates": 6,
+        "anchors": 2,
+        "none": 0,
+        "rooms": 29,
+        "layers": 4,
+        "chasms": 2,
+        "reached": 6
+      },
+      "temple": {
+        "total": 2,
+        "multi": 0,
+        "loot": 0,
+        "gates": 2,
+        "anchors": 0,
+        "none": 0,
+        "rooms": 18,
+        "layers": 0,
+        "chasms": 0,
+        "reached": 2
+      },
+      "dungeon": {
+        "total": 12,
+        "multi": 1,
+        "loot": 4,
+        "gates": 10,
+        "anchors": 0,
+        "none": 1,
+        "rooms": 102,
+        "layers": 0,
+        "chasms": 3,
+        "reached": 12
+      }
+    },
+    "interiorGates": {
+      "cave": 18,
+      "temple": 3,
+      "dungeon": 20
+    },
+    "caveEmpty": 15,
+    "pickupPlaces": {
+      "surface": 3,
+      "dungeon": 4,
+      "cave": 1,
+      "house": 1
+    },
+    "moveLoss": 5,
+    "anchorsOnly": 5
+  },
+  {
+    "seed": 16,
+    "nodes": 556,
+    "waves": 5,
+    "found": 7,
+    "opened": 31,
+    "states": 0,
+    "cuts": {
+      "opening": 3,
+      "bridge": 6,
+      "stairs": 1,
+      "dock": 1
+    },
+    "metrics": {
+      "house": {
+        "total": 168,
+        "multi": 74,
+        "loot": 1,
+        "gates": 0,
+        "anchors": 0,
+        "none": 167,
+        "rooms": 364,
+        "layers": 0,
+        "chasms": 0,
+        "reached": 168
+      },
+      "cave": {
+        "total": 3,
+        "multi": 0,
+        "loot": 0,
+        "gates": 3,
+        "anchors": 1,
+        "none": 0,
+        "rooms": 16,
+        "layers": 3,
+        "chasms": 1,
+        "reached": 3
+      },
+      "temple": {
+        "total": 7,
+        "multi": 0,
+        "loot": 1,
+        "gates": 6,
+        "anchors": 0,
+        "none": 1,
+        "rooms": 56,
+        "layers": 0,
+        "chasms": 0,
+        "reached": 7
+      },
+      "dungeon": {
+        "total": 6,
+        "multi": 0,
+        "loot": 2,
+        "gates": 6,
+        "anchors": 0,
+        "none": 0,
+        "rooms": 68,
+        "layers": 0,
+        "chasms": 0,
+        "reached": 6
+      }
+    },
+    "interiorGates": {
+      "cave": 7,
+      "temple": 7,
+      "dungeon": 14
+    },
+    "caveEmpty": 7,
+    "pickupPlaces": {
+      "house": 1,
+      "temple": 1,
+      "dungeon": 4,
+      "surface": 1
+    },
+    "moveLoss": 2,
+    "anchorsOnly": 2
+  },
+  {
+    "seed": 17,
+    "nodes": 369,
+    "waves": 6,
+    "found": 8,
+    "opened": 50,
+    "states": 0,
+    "cuts": {
+      "bridge": 17,
+      "stairs": 10,
+      "opening": 4
+    },
+    "metrics": {
+      "house": {
+        "total": 30,
+        "multi": 9,
+        "loot": 0,
+        "gates": 0,
+        "anchors": 0,
+        "none": 30,
+        "rooms": 60,
+        "layers": 0,
+        "chasms": 0,
+        "reached": 29
+      },
+      "cave": {
+        "total": 7,
+        "multi": 0,
+        "loot": 3,
+        "gates": 7,
+        "anchors": 0,
+        "none": 0,
+        "rooms": 29,
+        "layers": 3,
+        "chasms": 1,
+        "reached": 7
+      },
+      "temple": {
+        "total": 6,
+        "multi": 0,
+        "loot": 0,
+        "gates": 1,
+        "anchors": 0,
+        "none": 5,
+        "rooms": 41,
+        "layers": 0,
+        "chasms": 0,
+        "reached": 6
+      },
+      "dungeon": {
+        "total": 13,
+        "multi": 1,
+        "loot": 1,
+        "gates": 11,
+        "anchors": 1,
+        "none": 1,
+        "rooms": 146,
+        "layers": 0,
+        "chasms": 1,
+        "reached": 13
+      }
+    },
+    "interiorGates": {
+      "cave": 16,
+      "dungeon": 22,
+      "temple": 1
+    },
+    "caveEmpty": 8,
+    "pickupPlaces": {
+      "cave": 3,
+      "surface": 4,
+      "dungeon": 1
+    },
+    "moveLoss": 9,
+    "anchorsOnly": 9
+  },
+  {
+    "seed": 18,
+    "nodes": 614,
+    "waves": 8,
+    "found": 9,
+    "opened": 51,
+    "states": 0,
+    "cuts": {
+      "opening": 3,
+      "stairs": 11,
+      "bridge": 6
+    },
+    "metrics": {
+      "house": {
+        "total": 164,
+        "multi": 86,
+        "loot": 2,
+        "gates": 0,
+        "anchors": 0,
+        "none": 162,
+        "rooms": 360,
+        "layers": 0,
+        "chasms": 0,
+        "reached": 164
+      },
+      "temple": {
+        "total": 8,
+        "multi": 0,
+        "loot": 2,
+        "gates": 4,
+        "anchors": 0,
+        "none": 3,
+        "rooms": 51,
+        "layers": 0,
+        "chasms": 0,
+        "reached": 8
+      },
+      "cave": {
+        "total": 6,
+        "multi": 0,
+        "loot": 0,
+        "gates": 6,
+        "anchors": 0,
+        "none": 0,
+        "rooms": 22,
+        "layers": 4,
+        "chasms": 0,
+        "reached": 6
+      },
+      "dungeon": {
+        "total": 13,
+        "multi": 1,
+        "loot": 4,
+        "gates": 13,
+        "anchors": 1,
+        "none": 0,
+        "rooms": 117,
+        "layers": 0,
+        "chasms": 2,
+        "reached": 13
+      }
+    },
+    "interiorGates": {
+      "cave": 12,
+      "temple": 5,
+      "dungeon": 24
+    },
+    "caveEmpty": 12,
+    "pickupPlaces": {
+      "house": 2,
+      "dungeon": 4,
+      "surface": 1,
+      "temple": 2
+    },
+    "moveLoss": 0,
+    "anchorsOnly": 0
+  },
+  {
+    "seed": 19,
+    "nodes": 440,
+    "waves": 4,
+    "found": 8,
+    "opened": 49,
+    "states": 0,
+    "cuts": {
+      "stairs": 7,
+      "opening": 1,
+      "bridge": 4
+    },
+    "metrics": {
+      "house": {
+        "total": 77,
+        "multi": 29,
+        "loot": 0,
+        "gates": 0,
+        "anchors": 0,
+        "none": 77,
+        "rooms": 149,
+        "layers": 0,
+        "chasms": 0,
+        "reached": 77
+      },
+      "cave": {
+        "total": 3,
+        "multi": 0,
+        "loot": 1,
+        "gates": 3,
+        "anchors": 0,
+        "none": 0,
+        "rooms": 11,
+        "layers": 2,
+        "chasms": 0,
+        "reached": 3
+      },
+      "temple": {
+        "total": 9,
+        "multi": 0,
+        "loot": 2,
+        "gates": 7,
+        "anchors": 0,
+        "none": 1,
+        "rooms": 70,
+        "layers": 0,
+        "chasms": 0,
+        "reached": 9
+      },
+      "dungeon": {
+        "total": 16,
+        "multi": 2,
+        "loot": 3,
+        "gates": 14,
+        "anchors": 1,
+        "none": 1,
+        "rooms": 160,
+        "layers": 0,
+        "chasms": 4,
+        "reached": 16
+      }
+    },
+    "interiorGates": {
+      "cave": 5,
+      "temple": 10,
+      "dungeon": 28
+    },
+    "caveEmpty": 3,
+    "pickupPlaces": {
+      "dungeon": 3,
+      "temple": 2,
+      "cave": 2,
+      "surface": 1
+    },
+    "moveLoss": 0,
+    "anchorsOnly": 0
+  },
+  {
+    "seed": 20,
+    "nodes": 463,
+    "waves": 6,
+    "found": 9,
+    "opened": 30,
+    "states": 0,
+    "cuts": {
+      "bridge": 6,
+      "stairs": 7,
+      "opening": 4
+    },
+    "metrics": {
+      "house": {
+        "total": 99,
+        "multi": 42,
+        "loot": 1,
+        "gates": 0,
+        "anchors": 0,
+        "none": 98,
+        "rooms": 223,
+        "layers": 0,
+        "chasms": 0,
+        "reached": 99
+      },
+      "cave": {
+        "total": 4,
+        "multi": 0,
+        "loot": 0,
+        "gates": 4,
+        "anchors": 0,
+        "none": 0,
+        "rooms": 21,
+        "layers": 4,
+        "chasms": 0,
+        "reached": 4
+      },
+      "temple": {
+        "total": 4,
+        "multi": 0,
+        "loot": 0,
+        "gates": 2,
+        "anchors": 0,
+        "none": 2,
+        "rooms": 26,
+        "layers": 0,
+        "chasms": 0,
+        "reached": 4
+      },
+      "dungeon": {
+        "total": 11,
+        "multi": 1,
+        "loot": 4,
+        "gates": 9,
+        "anchors": 1,
+        "none": 1,
+        "rooms": 113,
+        "layers": 0,
+        "chasms": 1,
+        "reached": 11
+      }
+    },
+    "interiorGates": {
+      "cave": 13,
+      "temple": 2,
+      "dungeon": 12
+    },
+    "caveEmpty": 13,
+    "pickupPlaces": {
+      "house": 1,
+      "surface": 2,
+      "dungeon": 6
+    },
+    "moveLoss": 2,
+    "anchorsOnly": 1
+  }
+]

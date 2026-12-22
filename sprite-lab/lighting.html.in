@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Poosheen · Live lighting</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#100f1c;color:#fff4db;font:14px/1.5 system-ui,sans-serif}
+main{width:min(100%,1008px);margin:auto;padding:20px 24px}
+header,nav,aside,.controls,.track{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header,aside,.controls{justify-content:space-between}
+h1{font:normal 34px Georgia,serif;margin:3px 0}
+small,h2{color:#7ce6dd;font:bold 12px system-ui;letter-spacing:1.55px;text-transform:uppercase}
+nav{gap:4px}button{color:#e4e0fa;border:0;border-radius:6px;background:#28253d;padding:8px 11px;cursor:pointer;font:inherit}
+button[aria-pressed=true]{color:#11101d;background:#85e7dd}button:hover{filter:brightness(1.13)}
+p{color:#bdb9d3;margin:10px 0 0}
+aside{margin:16px 0 7px}h2{margin:0}aside span{color:#afaac7;font-size:12px}
+.controls{margin-top:11px;padding-top:12px;border-top:1px solid #37344b;gap:10px 20px}
+button:disabled{opacity:.5;cursor:default}
+input{accent-color:#7ce6dd;cursor:pointer;margin:0}input[type=range]{width:115px}output{color:#ffd69c;min-width:4ch;font-variant-numeric:tabular-nums}
+.track label{display:flex;gap:6px;align-items:center;cursor:pointer}
+.stage{display:block;width:100%;aspect-ratio:4;touch-action:none;cursor:crosshair;border-radius:9px 9px 0 0;background:#242038}
+canvas{image-rendering:pixelated}
+.strip{display:flex;align-items:center;justify-content:space-around;height:54px;background:#1a192b;border-radius:0 0 8px 8px}
+.controls button{min-width:110px}
+@media(max-width:680px){
+ main{padding:14px}h1{font-size:27px}button{padding:7px 8px;font-size:12px}aside span{font-size:11px}
+ header nav{width:100%;display:grid;grid-template-columns:repeat(3,1fr)}
+ p,.track{font-size:12px}.controls{gap:10px}.track{flex:1;min-width:180px;justify-content:space-between}
+ input[type=range]{flex:1;min-width:50px;width:auto}.controls nav{width:100%}.controls button{flex:1}.track label{width:80px}
+}
+</style>
+<main>
+<header>
+<div><small>Poosheen Adventures &nbsp; / &nbsp; Sprite baker</small><h1>Live lighting</h1></div>
+<nav aria-label="View">
+<button data-view="lit">Lit</button><button data-view="albedo">Base</button><button data-view="normal">Normals</button>
+<button data-view="height">Height</button><button data-view="mask">Specular mask</button><button data-view="shine">Reflections</button>
+</nav>
+</header>
+<div class="controls">
+<div class="track"><label><input id="bump" type="checkbox" checked>Bump</label><input aria-label="Bump strength" id="relief" type="range" min="0" max="150" value="100"><output for="relief"></output></div>
+<div class="track"><label><input id="spec" type="checkbox" checked>Specular</label><input aria-label="Specular strength" id="gloss" type="range" min="0" max="200" value="100"><output for="gloss"></output></div>
+<nav><button id="sweep">Pause light</button><button id="backdrop">Plain backdrop</button></nav>
+</div>
+<p id="note" aria-live="polite">Loading surface maps…</p>
+<div id="rows"></div>
+</main>
+<script>
+'use strict';
+const data=/*inputs*/;
+/*arcade*/
+/*shader*/
+</script>
+</html>

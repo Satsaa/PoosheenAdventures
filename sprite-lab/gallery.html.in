@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Poosheen · Cat and chest</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#111b20;color:#f5f0e2;font:14px/1.45 system-ui,sans-serif;--bg:#779575}
+main{max-width:1220px;margin:auto;padding:26px}
+header,nav,.legend{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px}
+h1,h2{font:400 33px Georgia,serif;margin:3px 0}h2{font-size:23px}
+p{margin:6px 0;color:#c5d3d4}small,strong{font:600 12px system-ui;letter-spacing:1.55px;text-transform:uppercase;color:#9bdac3}
+button{color:#ecf0eb;background:#22343a;border:none;border-radius:6px;padding:9px 13px;cursor:pointer;font:inherit}
+button[aria-pressed=true]{color:#102327;background:#a5debf}
+article,.labels{display:grid;grid-template-columns: minmax(200px,1fr) repeat(2, minmax(0,432px));align-items:center;gap:16px}
+article{border-top:1px solid #36484b;padding:12px 0}
+.labels{text-align:center;padding:20px 0 10px}
+.group{background:var(--bg);border-radius:8px;overflow:hidden}
+.zoom,.native{display:flex;align-items:center;justify-content:center}
+.zoom img{width:33.333%;max-width:144px;image-rendering:pixelated}
+.native{height:51px;gap:12px;background:#11272c24}
+.native img{image-rendering:pixelated}
+.group strong{display:none;color:white;background:#20323a;text-align:center;padding:6px}
+main[data-model="ink"] .previous,main[data-model="previous"] .ink{display:none}
+main[data-model="both"] section strong{display:block;color:#9bdac3}
+.controls{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px}
+.legend{justify-content:flex-start;gap:16px;padding:12px 0;color:#d4dee0}
+.legend span:before{display:inline-block;content:'';background:var(--ink);height:10px;width:10px;margin-right:6px;border-radius:2px}
+[hidden]{display:none}
+body.why{--bg:#202b39}body.lines{--bg:#e6dec6}
+body.alt{--bg:#bead8a}body.alt.why{--bg:#11161e}body.alt.lines{--bg:#88a792}
+@media(max-width:890px){article{grid-template-columns:1fr 1fr;gap:9px}.desc{grid-column:1/-1}.labels,small.num{display:none}.group>strong{display:block}h2{display:inline;margin-left:10px}main{padding:15px}button{padding:7px 10px}}
+@media(max-width:630px){article{grid-template-columns:1fr}.group{width:100%;max-width:432px;margin:auto}h1{font-size:28px}.native{height:49px}nav{gap:4px}button{font-size:13px}}
+</style>
+<main data-model="ink"><header><div><small>Poosheen Adventures &nbsp; / &nbsp; Rust sprite baker</small><h1>Cat &amp; treasure chest</h1></div>
+<nav aria-label="View"><button data-layer="sprite" aria-pressed="true">Sprites</button><button data-layer="lines">Ink only</button><button data-layer="why">Edge sources</button><button id="bg">Backdrop</button></nav></header>
+<div class="controls"><nav aria-label="Models"><button data-version="ink" aria-pressed="true">Revamped</button><button data-version="previous">Previous</button><button data-version="both">Compare</button></nav><p>Four ink passes. Each strip shows the enlarged bake above its native size.</p></div>
+<div class="legend" hidden><span style="--ink:#d5e6f4">Silhouette</span><span style="--ink:#ff95bc">Painted mark</span><span style="--ink:#ffc15f">Material seam</span><span style="--ink:#a996f8">Fold</span><span style="--ink:#51d4de">Overlap</span><span style="--ink:#fff99a">Highlight</span><span style="--ink:#85e885">Joined gap</span></div>
+<div class="labels"><div></div><!--labels--></div>
+<!--rows-->
+<p>One ground tile spans 16 or 32 pixels. The transparent frame includes room above the tile for height. All strokes resolve on the final pixel grid.</p>
+</main>
+<script>
+const buttons=document.querySelectorAll('[data-layer]'),pictures=document.querySelectorAll('img');
+const versions=document.querySelectorAll("[data-version]");
+function showVersion(model){
+ document.querySelector("main").dataset.model=model;
+ for(const el of versions)el.setAttribute("aria-pressed",el.dataset.version===model);
+}
+for(const el of versions)el.onclick=()=>showVersion(el.dataset.version);
+if(location.hash==="#compare")showVersion("both");
+pictures.forEach(p=>p.dataset.sprite=p.src);
+function layer(key){
+ for(const el of buttons)el.setAttribute('aria-pressed',el.dataset.layer===key);
+ for(const p of pictures)p.src=p.dataset[key==='lines'?'line':key];
+ document.querySelector('.legend').hidden=key!=='why';
+ document.body.classList.toggle('why',key==='why');
+ document.body.classList.toggle('lines',key==='lines');
+}
+for(const btn of buttons)btn.onclick=()=>layer(btn.dataset.layer);
+document.querySelector('#bg').onclick=()=>document.body.classList.toggle('alt');
+if(['lines','why'].includes(location.hash.slice(1)))layer(location.hash.slice(1));
+</script></html>

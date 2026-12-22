@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Poosheen · Rim light baker</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#100f1c;color:#fff4db;font:14px/1.5 system-ui,sans-serif}
+main{width:min(100%,1008px);margin:auto;padding:20px 24px}
+header,nav,aside,.strip,.sizes,.bar{display:flex;align-items:center}
+header,.bar{justify-content:space-between;flex-wrap:wrap;gap:12px}
+h1{font:normal 34px Georgia,serif;margin:3px 0}
+small,h2{color:#7ce6dd;font:bold 12px system-ui;letter-spacing:1.55px;text-transform:uppercase}
+nav{gap:4px;flex-wrap:wrap}
+button{color:#e4e0fa;border:0;border-radius:6px;background:#28253d;padding:8px 12px;cursor:pointer;font:inherit}
+button[aria-pressed=true]{color:#11101d;background:#85e7dd}
+button:hover{filter:brightness(1.13)}
+p{color:#bdb9d3;margin:10px 0 0}
+aside{justify-content:space-between;margin:18px 0 8px}h2{margin:0}aside span{color:#afaac7;font-size:12px}
+.stage{background:#242038;position:relative;overflow:hidden;border-radius:9px}
+canvas{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated}
+.strip,.sizes{position:relative;justify-content:space-around;text-align:center}
+.strip img{width:20%;margin:2.5% 0;image-rendering:pixelated}
+.sizes{height:56px;background:#1a192b;border-radius:0 0 8px 8px}
+.sizes img{image-rendering:pixelated}
+.bar{margin-top:11px;padding-top:12px;border-top:1px solid #37344b}
+.plain canvas{display:none}
+body:not(.plain) .strip img{transform:translateY(var(--ground,0))}
+@media(max-width:670px){main{padding:14px}h1{font-size:27px}button{padding:7px 9px;font-size:13px}aside span{font-size:11px}p{font-size:12px}}
+</style>
+<main>
+<header>
+<div><small>Poosheen Adventures &nbsp; / &nbsp; Sprite baker</small><h1>Rim light</h1></div>
+<nav aria-label="Bake layer"><button data-layer="sprite">Sprites</button><button data-layer="flat">Materials</button><button data-layer="light">Shadows</button><button data-layer="rim">Highlights</button></nav>
+</header>
+<div class="bar"><nav aria-label="Key light"><button data-key="left">Light from left</button><button data-key="right">Light from right</button></nav><button id="backdrop">Plain backdrop</button></div>
+<p id="note" aria-live="polite"></p>
+<div id="rows"></div>
+</main>
+<script>
+const assets=/*assets*/;
+const notes={
+  sprite:'A warm key light, cool shadows and a cyan rim. The lower strip shows each sprite at native size.',
+  flat:'Material colors before lighting. The scarf, stripes, brass and eye markings come from the 3D surfaces.',
+  light:'Light bands run from dark to pale. Magenta marks cast shadows and violet marks contact shadows.',
+  rim:'These pixels catch the light along exposed edges or glossy surfaces. The rest are transparent.'
+};
+let key='left', layer='sprite', plain=false;
+const backdrop=document.querySelector('#backdrop');
+
+/*arcade*/
+for (const pitch of [16,32]){
+ const row=document.createElement('section');
+ row.innerHTML='<aside><h2>'+pitch+' px per tile</h2><span>'+ (pitch===16?'8':'4') +'× at full width · 1× below</span></aside><div class="stage"><canvas aria-hidden="true"></canvas><div class="strip"></div></div><div class="sizes"></div>';
+ arcade(row.querySelector('canvas'));
+ for(const group of row.querySelectorAll('.strip,.sizes')){
+   for(const [pose,title] of Object.entries({ready:'Cat in motion',cat:'Standing cat',chest:'Closed chest',open:'Open chest'})){
+     let img=new Image(pitch*1.5,pitch*1.5);
+     img.style.height='auto';
+     img.alt=title+' at '+pitch+' px per tile';
+     img.dataset.pose=pitch+pose;
+     group.append(img);
+     if (group.className==="strip") ground(img);
+   }
+ }
+ document.querySelector('#rows').append(row);
+}
+// Align the last painted row to the ledge, leaving the exported frames untouched.
+function ground(img){
+ const source = new Image();
+ source.onload=()=>{
+   const n=source.naturalWidth;
+   const tmp=document.createElement('canvas');
+   tmp.width=n;tmp.height=n;
+   const ctx=tmp.getContext('2d');
+   ctx.drawImage(source,0,0);
+   const pixels=ctx.getImageData(0,0,n,n).data;
+   let end=pixels.length-1;
+   while(end>=0 && pixels[end]===0)end-=4;
+   const rows=1+Math.floor(end/(n*4));
+   img.style.setProperty('--ground', (100*((53-6)/48-rows/n))+'%');
+ };
+ source.src=assets[img.dataset.pose].leftsprite;
+}
+function show(){
+ document.querySelectorAll('[data-layer]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.layer===layer));
+ document.querySelectorAll('[data-key]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.key===key));
+ document.querySelector('#note').textContent=notes[layer];
+ const solid=plain||layer!=='sprite';
+ document.body.classList.toggle('plain',solid);
+ backdrop.hidden=layer!=='sprite';
+ backdrop.textContent=plain?'Scene backdrop':'Plain backdrop';
+ for(const img of document.images)img.src=assets[img.dataset.pose][key+layer];
+}
+document.querySelectorAll('[data-layer]').forEach(b=>b.onclick=()=>{layer=b.dataset.layer;show()});
+document.querySelectorAll('[data-key]').forEach(b=>b.onclick=()=>{key=b.dataset.key;show()});
+backdrop.onclick=()=>{plain=!plain;show()};
+show();
+</script>
+</html>
