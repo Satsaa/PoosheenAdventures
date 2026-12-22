@@ -3,7 +3,7 @@
     about: "After rain the light comes in sideways and stays.",
     over: Event,
     keys: [
-        (at: 0, rim: 0xffe0a0, rim_power: 0.8, haze: 0.3),
+        (at: 0, sun: 0xffd070, sun_power: 1.15, up: 32, sky: 0xffe8c0, sky_power: 0.50, rim: 0xffe0a0, rim_power: 0.8, haze: 0.3, soak: 0.12),
     ],
     brings: [("spores", 1)],
 )

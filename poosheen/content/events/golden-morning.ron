@@ -5,7 +5,7 @@
     tags: ["bounty", "mild"],
     at: Regions((any: ["forest", "trees", "wet", "settled"])),
     chance: 0,
-    starts: (0, 24),
+    starts: (5, 9),
     lasts: (3, 6),
     fades: 0.7,
     follows: [(event: "rain", chance: 0.3, after: (0, 2))],

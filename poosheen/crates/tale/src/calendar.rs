@@ -226,7 +226,7 @@ impl Calendar {
         }
         for (n, (cause, f)) in self.causes[k].iter().enumerate() {
             let before = &c.events[self.order[*cause]];
-            let back = days(before.starts.1 + before.lasts.1 + f.after.1) + 1;
+            let back = days(before.starts.1 + before.lasts.1 + f.after.1) + 2;
             for from in d.saturating_sub(back)..=d {
                 for h in self.begin(*cause, from, story, c, memo).iter() {
                     for (scope, chance) in &self.scopes[k] {
@@ -237,7 +237,13 @@ impl Calendar {
                         let mut r = Rng::new(h.seed).fork("then").nth(n as u64);
                         let mut r2 = r.nth(number(*scope)).nth(u64::from(self.order[k].index));
                         let after = r.range(f64::from(f.after.0), f64::from(f.after.1));
-                        let at = (h.to + after).max(h.from);
+                        let mut at = (h.to + after).max(h.from);
+                        let (first, last) = e.starts;
+                        if e.chance == 0.0 && last - first < 24.0 && !between(hour(at), e.starts) {
+                            // It has hours of its own, and waits for them.
+                            at += f64::from((first - hour(at)).rem_euclid(24.0))
+                                + r.range(0.0, f64::from(last - first));
+                        }
                         if here && day(at) == d {
                             // How well it goes with the place still counts.
                             let fits = if e.chance > 0.0 {
