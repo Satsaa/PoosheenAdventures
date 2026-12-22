@@ -1,0 +1,26 @@
+// A post to tie boats to.
+(
+    front: 0.5,
+    skins: [
+        (ramp: "wood-dark", grain: Some(Wood(0.06))),
+        (ramp: "straw", grain: Some(Weave(0.04))),
+        (ramp: "petal-white"),
+    ],
+    bones: [
+        (name: "rope", at: (0.12, 0.1, 0.42)),
+    ],
+    parts: [
+        (skin: 0, shape: Drum(r: 0.14, half: 0.38, round: 0.03), at: (0, 0, 0.36)),
+        (skin: 2, shape: Drum(r: 0.145, half: 0.05, round: 0.03), at: (0, 0, 0.74)),
+        (skin: 1, shape: Ring(r: 0.145, tube: 0.04), at: (0, 0, 0.46), turn: (0, 8, 0)),
+        (skin: 1, shape: Ring(r: 0.145, tube: 0.04), at: (0, 0, 0.39), turn: (0, -6, 0)),
+        (bone: "rope", skin: 1, shape: Limb(to: (0.05, 0.03, -0.26), from_r: 0.03, to_r: 0.03)),
+        (bone: "rope", skin: 1, shape: Ball(0.045), at: (0.05, 0.03, -0.28)),
+    ],
+    clips: {
+        "idle": (seconds: 2, frames: 8, tracks: [
+            (bone: "rope", of: Turn, waves: [(amount: (0, 13, 0))]),
+        ]),
+    },
+    views: 1,
+)

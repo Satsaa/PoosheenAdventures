@@ -1,0 +1,6 @@
+(
+    name: "Rug",
+    tags: ["furniture"],
+    models: [("rug", 1)],
+    size: (2, 1),
+)

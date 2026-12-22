@@ -1,0 +1,32 @@
+// A short blade that cuts grass and worse.
+(
+    front: 0.7,
+    size: 1.25,
+    skins: [
+        (ramp: "wood-dark", shine: 0.2, polish: 0),
+        (ramp: "iron", shine: 0.95, polish: 0.4),
+        (ramp: "gold", shine: 0.9, polish: 0.5),
+        (ramp: "light", glow: 1, bare: true),
+    ],
+    bones: [
+        (name: "item", at: (0, 0, 0)),
+        (name: "glint", parent: Some("item"), at: (0.03, 0.06, 0.6), swell: (-1, -1, -1)),
+    ],
+    parts: [
+        (bone: "item", skin: 1, shape: Box((0.05, 0.018, 0.2), 0.01), at: (0, 0, 0.44)),
+        (bone: "item", skin: 1, shape: Limb(to: (0, 0, 0.09), from_r: 0.045, to_r: 0.008), at: (0, 0, 0.63), join: Soft(0.01)),
+        (bone: "item", skin: 2, shape: Box((0.13, 0.04, 0.032), 0.02), at: (0, 0, 0.24)),
+        (bone: "item", skin: 0, shape: Limb(to: (0, 0, 0.13), from_r: 0.032, to_r: 0.032), at: (0, 0, 0.09)),
+        (bone: "item", skin: 2, shape: Ball(0.045), at: (0, 0, 0.06)),
+        (bone: "glint", skin: 3, shape: Limb(to: (0, 0, 0.18), from_r: 0.012, to_r: 0.012), at: (0, 0, -0.09)),
+        (bone: "glint", skin: 3, shape: Limb(to: (0.18, 0, 0), from_r: 0.012, to_r: 0.012), at: (-0.09, 0, 0)),
+    ],
+    clips: {
+        "idle": (seconds: 1.6, frames: 8, tracks: [
+            (bone: "item", of: Move, waves: [(amount: (0, 0, 0.045))]),
+            (bone: "glint", of: Swell, keys: [(0.4, (0, 0, 0)), (0.5, (1, 1, 1)), (0.65, (0.8, 0.8, 0.8)), (0.75, (0, 0, 0))]),
+        ]),
+    },
+    grip: (at: (0, 0, 0.13), turn: (-18, -24, 0), floats: Some("item")),
+    views: 1,
+)

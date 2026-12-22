@@ -1,0 +1,7 @@
+(
+    name: "Monke",
+    about: "Thinks of bananas.",
+    models: [("monke", 1)],
+    solid: true,
+    actor: (role: Folk, says: ["Ook. Banana?"]),
+)

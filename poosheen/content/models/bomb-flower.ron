@@ -1,0 +1,33 @@
+// A flower that grows a bomb.
+(
+    front: 0.5,
+    skins: [
+        (ramp: "leaf"),
+        (ramp: "petal-red"),
+        (ramp: "soot", shine: 0.8, polish: 0.7),
+        (ramp: "petal-yellow", glow: 0.8),
+    ],
+    bones: [
+        (name: "bomb", at: (0, 0, 0.12)),
+    ],
+    parts: [
+        (skin: 0, shape: Egg((0.13, 0.27, 0.04)), at: (0.24, 0.2, 0.05), turn: (0, 0, -50), mirror: true),
+        (skin: 0, shape: Egg((0.13, 0.24, 0.04)), at: (0.24, -0.16, 0.06), turn: (0, 0, -125), mirror: true),
+        (bone: "bomb", skin: 1, shape: Egg((0.1, 0.16, 0.04)), at: (-0, 0.24, 0), turn: (24, 0, 0)),
+        (bone: "bomb", skin: 1, shape: Egg((0.1, 0.16, 0.04)), at: (-0.207846, 0.12, 0), turn: (24, 0, 60)),
+        (bone: "bomb", skin: 1, shape: Egg((0.1, 0.16, 0.04)), at: (-0.207846, -0.12, 0), turn: (24, 0, 120)),
+        (bone: "bomb", skin: 1, shape: Egg((0.1, 0.16, 0.04)), at: (-2.93915e-17, -0.24, 0), turn: (24, 0, 180)),
+        (bone: "bomb", skin: 1, shape: Egg((0.1, 0.16, 0.04)), at: (0.207846, -0.12, 0), turn: (24, 0, 240)),
+        (bone: "bomb", skin: 1, shape: Egg((0.1, 0.16, 0.04)), at: (0.207846, 0.12, 0), turn: (24, 0, 300)),
+        (bone: "bomb", skin: 2, shape: Ball(0.23), at: (0, 0, 0.2)),
+        (bone: "bomb", skin: 0, shape: Limb(to: (0.04, 0, 0.09), from_r: 0.03, to_r: 0.025), at: (0, 0, 0.42)),
+        (bone: "bomb", skin: 3, shape: Ball(0.045), at: (0.05, 0.02, 0.54)),
+    ],
+    clips: {
+        "idle": (seconds: 1.2, frames: 8, tracks: [
+            (bone: "bomb", of: Swell, waves: [(amount: (0.06, 0.06, -0.05))]),
+            (bone: "bomb", of: Turn, waves: [(amount: (0, 5, 0), phase: 0.25)]),
+        ]),
+    },
+    views: 1,
+)

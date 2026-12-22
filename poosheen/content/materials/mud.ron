@@ -1,0 +1,12 @@
+(
+    name: "Mud", ramp: "mud", tags: ["wet", "path"], covers: 18, ragged: 0.16, bank: 0.08, shine: 0.3,
+    ground: (layers: [
+        (pattern: Flat),
+        (pattern: Mottle(size: 0.7), cover: 0.35, shade: -1),
+        (pattern: Ripples(size: 0.5), cover: 0.3),
+    ]),
+    wall: (layers: [
+        (pattern: Crags(w: 0.5, h: 0.62), ramp: "mud", relief: 0.1),
+        (pattern: Cracks(size: 0.8), cover: 0.16),
+    ]),
+)

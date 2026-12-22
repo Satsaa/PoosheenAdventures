@@ -1,0 +1,4 @@
+(
+    name: "Rope", ramp: "rope", tags: ["wooden"], covers: 13,
+    ground: (layers: [(pattern: Planks(w: 0.2, length: 2), relief: 0.02)]),
+)

@@ -1,0 +1,17 @@
+// A heart that beats.
+(
+    front: 0.8,
+    skins: [(ramp: "petal-red", shine: 0.8, polish: 0.5)],
+    bones: [(name: "heart", at: (0, 0, 0.3))],
+    parts: [
+        (bone: "heart", skin: 0, shape: Limb(to: (-0.105, 0, -0.17), from_r: 0.125, to_r: 0.035), at: (0.105, 0, 0.07), mirror: true),
+        (bone: "heart", skin: 0, shape: Limb(to: (0.105, 0, -0.17), from_r: 0.125, to_r: 0.035), at: (-0.105, 0, 0.07), join: Soft(0.02)),
+    ],
+    clips: {
+        "idle": (seconds: 1.2, frames: 8, tracks: [
+            (bone: "heart", of: Swell, keys: [(0, (0, 0, 0)), (0.12, (0.18, 0, 0.18)), (0.25, (0, 0, 0)), (0.37, (0.12, 0, 0.12)), (0.5, (0, 0, 0))]),
+            (bone: "heart", of: Move, waves: [(amount: (0, 0, 0.035))]),
+        ]),
+    },
+    views: 1,
+)

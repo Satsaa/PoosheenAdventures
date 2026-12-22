@@ -1,0 +1,7 @@
+(
+    name: "Winter tunic",
+    about: "Keeps the cold out.",
+    tags: ["clothing"],
+    models: [("winter-tunic", 1)],
+    item: (worn: "body"),
+)

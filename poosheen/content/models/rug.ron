@@ -1,0 +1,47 @@
+// A woven rug whose fringe stirs.
+(
+    skins: [
+        (ramp: "crimson", grain: Some(Weave(0.08))),
+        (ramp: "straw"),
+        (ramp: "petal-blue"),
+    ],
+    bones: [
+        (name: "west", at: (-0.92, 0, 0)),
+        (name: "east", at: (0.92, 0, 0)),
+    ],
+    parts: [
+        (skin: 0, shape: Box((0.9, 0.6, 0.015), 0.01), at: (0, 0, 0.015)),
+        (bone: "west", skin: 1, shape: Limb(to: (-0.07, 0, 0), from_r: 0.02, to_r: 0.02), at: (0, -0.52, 0.02)),
+        (bone: "west", skin: 1, shape: Limb(to: (-0.07, 0, 0), from_r: 0.02, to_r: 0.02), at: (0, -0.39, 0.02)),
+        (bone: "west", skin: 1, shape: Limb(to: (-0.07, 0, 0), from_r: 0.02, to_r: 0.02), at: (0, -0.26, 0.02)),
+        (bone: "west", skin: 1, shape: Limb(to: (-0.07, 0, 0), from_r: 0.02, to_r: 0.02), at: (0, -0.13, 0.02)),
+        (bone: "west", skin: 1, shape: Limb(to: (-0.07, 0, 0), from_r: 0.02, to_r: 0.02), at: (0, 0, 0.02)),
+        (bone: "west", skin: 1, shape: Limb(to: (-0.07, 0, 0), from_r: 0.02, to_r: 0.02), at: (0, 0.13, 0.02)),
+        (bone: "west", skin: 1, shape: Limb(to: (-0.07, 0, 0), from_r: 0.02, to_r: 0.02), at: (0, 0.26, 0.02)),
+        (bone: "west", skin: 1, shape: Limb(to: (-0.07, 0, 0), from_r: 0.02, to_r: 0.02), at: (0, 0.39, 0.02)),
+        (bone: "west", skin: 1, shape: Limb(to: (-0.07, 0, 0), from_r: 0.02, to_r: 0.02), at: (0, 0.52, 0.02)),
+        (bone: "east", skin: 1, shape: Limb(to: (0.07, 0, 0), from_r: 0.02, to_r: 0.02), at: (0, -0.52, 0.02)),
+        (bone: "east", skin: 1, shape: Limb(to: (0.07, 0, 0), from_r: 0.02, to_r: 0.02), at: (0, -0.39, 0.02)),
+        (bone: "east", skin: 1, shape: Limb(to: (0.07, 0, 0), from_r: 0.02, to_r: 0.02), at: (0, -0.26, 0.02)),
+        (bone: "east", skin: 1, shape: Limb(to: (0.07, 0, 0), from_r: 0.02, to_r: 0.02), at: (0, -0.13, 0.02)),
+        (bone: "east", skin: 1, shape: Limb(to: (0.07, 0, 0), from_r: 0.02, to_r: 0.02), at: (0, 0, 0.02)),
+        (bone: "east", skin: 1, shape: Limb(to: (0.07, 0, 0), from_r: 0.02, to_r: 0.02), at: (0, 0.13, 0.02)),
+        (bone: "east", skin: 1, shape: Limb(to: (0.07, 0, 0), from_r: 0.02, to_r: 0.02), at: (0, 0.26, 0.02)),
+        (bone: "east", skin: 1, shape: Limb(to: (0.07, 0, 0), from_r: 0.02, to_r: 0.02), at: (0, 0.39, 0.02)),
+        (bone: "east", skin: 1, shape: Limb(to: (0.07, 0, 0), from_r: 0.02, to_r: 0.02), at: (0, 0.52, 0.02)),
+    ],
+    marks: [
+        (skin: 1, shape: Box((0.76, 0.46, 0.2), 0), at: (0, 0, 0)),
+        (skin: 0, shape: Box((0.71, 0.41, 0.2), 0), at: (0, 0, 0)),
+        (skin: 1, shape: Box((0.28, 0.28, 0.2), 0), at: (0, 0, 0), turn: (0, 0, 45)),
+        (skin: 2, shape: Box((0.18, 0.18, 0.2), 0), at: (0, 0, 0), turn: (0, 0, 45)),
+        (skin: 1, shape: Box((0.1, 0.1, 0.2), 0), at: (0.55, 0, 0), turn: (0, 0, 45), mirror: true),
+    ],
+    clips: {
+        "idle": (seconds: 2, frames: 8, tracks: [
+            (bone: "west", of: Move, waves: [(amount: (0.03, 0.03, 0))]),
+            (bone: "east", of: Move, waves: [(amount: (0.03, 0.03, 0), phase: 0.3)]),
+        ]),
+    },
+    views: 1,
+)

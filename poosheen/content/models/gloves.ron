@@ -1,0 +1,35 @@
+// Gauntlets that lift rocks.
+(
+    front: 0.7,
+    skins: [
+        (ramp: "slate", shine: 0.5, polish: 0.3, grain: Some(Rock(0.12))),
+        (ramp: "gold", shine: 0.9, polish: 0.5),
+        (ramp: "light", glow: 1, bare: true),
+    ],
+    bones: [
+        (name: "item", at: (0, 0, 0)),
+        (name: "left", parent: Some("item"), at: (0.17, 0, 0)),
+        (name: "right", parent: Some("item"), at: (-0.17, 0, 0)),
+        (name: "glint", parent: Some("item"), at: (-0.1, 0.14, 0.32), swell: (-1, -1, -1)),
+    ],
+    parts: [
+        (bone: "left", skin: 0, shape: Egg((0.125, 0.115, 0.12)), at: (0, 0, 0.24)),
+        (bone: "left", skin: 0, shape: Ball(0.055), at: (0.1, 0.05, 0.24), join: Soft(0.02)),
+        (bone: "left", skin: 1, shape: Drum(r: 0.11, half: 0.05, round: 0.02), at: (0, 0, 0.12)),
+        (bone: "right", skin: 0, shape: Egg((0.125, 0.115, 0.12)), at: (0, 0, 0.24)),
+        (bone: "right", skin: 0, shape: Ball(0.055), at: (-0.1, 0.05, 0.24), join: Soft(0.02)),
+        (bone: "right", skin: 1, shape: Drum(r: 0.11, half: 0.05, round: 0.02), at: (0, 0, 0.12)),
+        (bone: "glint", skin: 2, shape: Limb(to: (0, 0, 0.18), from_r: 0.012, to_r: 0.012), at: (0, 0, -0.09)),
+        (bone: "glint", skin: 2, shape: Limb(to: (0.18, 0, 0), from_r: 0.012, to_r: 0.012), at: (-0.09, 0, 0)),
+    ],
+    clips: {
+        "idle": (seconds: 1.6, frames: 8, tracks: [
+            (bone: "item", of: Move, waves: [(amount: (0, 0, 0.045))]),
+            (bone: "glint", of: Swell, keys: [(0.4, (0, 0, 0)), (0.5, (1, 1, 1)), (0.65, (0.8, 0.8, 0.8)), (0.75, (0, 0, 0))]),
+        ]),
+    },
+    grip: (at: (-0.17, 0, 0.24), turn: (180, 0, 0), floats: Some("item")),
+    // One of the two is on the hand it is worn on.
+    forms: {"worn": (bones: [(bone: "left", swell: (-1, -1, -1))])},
+    views: 1,
+)

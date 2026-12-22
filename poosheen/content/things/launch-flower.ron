@@ -1,0 +1,6 @@
+(
+    name: "Launch flower",
+    about: "Throws who steps on it over whatever is in the way.",
+    tags: ["plant", "launcher"],
+    models: [("launch-flower", 1)],
+)

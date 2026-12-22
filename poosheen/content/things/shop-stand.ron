@@ -1,0 +1,6 @@
+(
+    name: "Shop stand",
+    tags: ["shop"],
+    models: [("shop-stand", 1)],
+    solid: true,
+)

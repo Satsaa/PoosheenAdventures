@@ -123,6 +123,9 @@ pub struct Material {
     pub shine: f32,
     #[serde(default)]
     pub glow: f32,
+    /// How high, in tiles, its bank stands over liquid beside it. 0 for a beach that runs out into it.
+    #[serde(default = "bank")]
+    pub bank: f32,
 }
 impl Kind for Material {
     const FOLDER: &'static str = "materials";
@@ -135,6 +138,13 @@ pub struct Liquid {
     pub speed: f32,
     #[serde(default)]
     pub swimmable: bool,
+    /// Foam, froth and the bright line along the shore. Without one the liquid is too thick to foam and
+    /// gets a plain edge of its own ramp.
+    #[serde(default)]
+    pub foam: Option<Ref<Ramp>>,
+    /// Steps down the ramp for each tile of depth after the first.
+    #[serde(default = "darkens")]
+    pub darkens: f32,
 }
 
 /// A surface as layers of patterns, first at the bottom.
@@ -202,6 +212,138 @@ pub enum Pattern {
     Crystals {
         size: f32,
     },
+    /// Rough blocks fitted to each other, as in a cliff.
+    Crags {
+        w: f32,
+        h: f32,
+    },
+    /// Single rocks. In a liquid they stand out of it, with foam around them.
+    Boulders {
+        size: f32,
+    },
+}
+
+/// Something that reaches across a gap or up a wall, put together for any length, width and direction.
+/// Sizes are in tiles.
+#[derive(Deserialize, Debug, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Span {
+    pub name: String,
+    pub deck: Deck,
+    #[serde(default)]
+    pub rails: Option<Rails>,
+    /// What carries it from below.
+    #[serde(default)]
+    pub support: Option<Support>,
+    /// How far the middle hangs down, per tile of length, and at most.
+    #[serde(default)]
+    pub sag: (f32, f32),
+    /// How far the deck climbs above its ends, and over how many tiles it does so.
+    #[serde(default)]
+    pub rise: (f32, f32),
+    /// What it rests on at the banks.
+    #[serde(default)]
+    pub ends: Option<Ends>,
+    /// Ends in the open instead of at another bank, as a dock does.
+    #[serde(default)]
+    pub open: bool,
+}
+impl Kind for Span {
+    const FOLDER: &'static str = "spans";
+    fn problems(&self, out: &mut Vec<String>) {
+        if self.rise.0 != 0.0 && !(0.0..=2.5).contains(&self.rise.1) {
+            out.push("a deck climbs over 0 to 2.5 tiles".into());
+        }
+        if self.support.is_some_and(|s| s.every() == 0) {
+            out.push("supports stand 1 tile apart or more".into());
+        }
+    }
+}
+
+#[derive(Deserialize, Debug, Clone, Copy)]
+#[serde(deny_unknown_fields)]
+pub struct Deck {
+    /// Without one it takes the material of the wall it climbs.
+    #[serde(default)]
+    pub material: Option<Ref<Material>>,
+    pub build: Build,
+    #[serde(default = "thick")]
+    pub thick: f32,
+    /// How unevenly it is made or worn, 0 to 1.
+    #[serde(default)]
+    pub uneven: f32,
+}
+
+#[derive(Deserialize, Debug, Clone, Copy, PartialEq)]
+pub enum Build {
+    /// Boards laid across, this many to a tile, `gap` of each left open.
+    Boards { per_tile: u8, gap: f32 },
+    /// Trunks laid along, this many to a tile of width.
+    Logs { per_tile: u8 },
+    /// One body.
+    Solid,
+    /// Steps up a wall, this many to a tier.
+    Steps { per_tier: u8 },
+    /// Rungs of a ladder, this many to a tier.
+    Rungs { per_tier: u8 },
+}
+
+#[derive(Deserialize, Debug, Clone, Copy)]
+#[serde(deny_unknown_fields)]
+pub struct Rails {
+    #[serde(default)]
+    pub material: Option<Ref<Material>>,
+    pub build: Rail,
+    pub height: f32,
+    #[serde(default = "thick")]
+    pub thick: f32,
+    /// Posts to a tile, and how much taller than the rail they are.
+    #[serde(default)]
+    pub posts: (u8, f32),
+}
+
+#[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Rail {
+    /// Hangs between its posts.
+    Rope,
+    /// Straight beams above each other.
+    Beams(u8),
+    /// A low wall.
+    Parapet,
+}
+
+#[derive(Deserialize, Debug, Clone, Copy)]
+pub enum Support {
+    /// Pairs of piles, this many tiles apart, `down` below the banks.
+    Piles {
+        every: u8,
+        size: f32,
+        down: f32,
+        material: Ref<Material>,
+    },
+    /// Arches this wide between piers, `down` below the banks.
+    Arches { every: u8, down: f32 },
+}
+
+impl Support {
+    pub const fn every(self) -> u8 {
+        match self {
+            Self::Piles { every, .. } | Self::Arches { every, .. } => every,
+        }
+    }
+}
+
+/// A block or a post at each corner, standing on the bank.
+#[derive(Deserialize, Debug, Clone, Copy)]
+#[serde(deny_unknown_fields)]
+pub struct Ends {
+    #[serde(default)]
+    pub material: Option<Ref<Material>>,
+    pub size: f32,
+    pub height: f32,
+    /// A sill across the whole width, joining the two.
+    #[serde(default)]
+    pub sill: bool,
 }
 
 /// A sort of country. Terrain is weighed by it, and things live in it by its tags.
@@ -315,6 +457,9 @@ pub struct Thing {
     pub mechanism: Option<Mechanism>,
     #[serde(default)]
     pub actor: Option<Actor>,
+    /// How it is built, for a thing that stands `Across` or `Up`.
+    #[serde(default)]
+    pub span: Option<Ref<Span>>,
 }
 impl Kind for Thing {
     const FOLDER: &'static str = "things";
@@ -453,6 +598,15 @@ const fn one() -> f32 {
 }
 const fn half() -> f32 {
     0.5
+}
+const fn bank() -> f32 {
+    0.15
+}
+const fn darkens() -> f32 {
+    0.8
+}
+const fn thick() -> f32 {
+    0.12
 }
 const fn yes() -> bool {
     true

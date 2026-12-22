@@ -1,0 +1,7 @@
+(
+    name: "Light pedestal",
+    about: "Its beam lifts who stands in it back up through the hole above.",
+    tags: ["lift"],
+    models: [("light-pedestal", 1)],
+    light: (color: 0xb4e8ee, reach: 3, height: 1),
+)

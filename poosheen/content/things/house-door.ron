@@ -1,0 +1,7 @@
+(
+    name: "House door",
+    tags: ["house", "door"],
+    models: [("house-door", 1)],
+    stands: Wall,
+    solid: true,
+)
