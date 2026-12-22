@@ -186,7 +186,7 @@ fn seeds(rng: &Rng, g: &Givens, c: &Cells) -> Vec<u32> {
             ring[*late as usize].push((*k as u32, n as u32));
         }
     }
-    let grain = rng.fork("grain");
+    let grain = rng.fork("grain").next_u64() as u32;
     let (mut now, mut idle) = (0usize, 0);
     while idle < RING {
         let mut at = 0;
@@ -220,7 +220,7 @@ fn seeds(rng: &Rng, g: &Givens, c: &Cells) -> Vec<u32> {
                 } else {
                     22
                 };
-                let rough = (grain.at(q.x, q.y).next_u64() % 5) as u32;
+                let rough = crate::noise::hash(q.x, q.y, grain) % 5;
                 let sum = now as u32 + (base + climb + bank + rough).min(RING as u32 - 1);
                 if sum < paid[m] {
                     paid[m] = sum;
@@ -964,7 +964,6 @@ fn fill(
     let mut owner = vec![[u16::MAX; 4]; w * h];
     let mut cut = vec![0u8; (w + 1) * (h + 1)];
     let k = |p: Point| p.y as usize * (w + 1) + p.x as usize;
-    let mut open: Vec<(Point, Tri)> = Vec::new();
     let mut drawn = vec![false; parts];
     let inside = |(p, t): (Point, Tri)| area.has(p) && land.tile(p.x, p.y) >> t as u8 & 1 == 1;
     let mut starts = Vec::new();
@@ -980,27 +979,8 @@ fn fill(
         drawn[arc.left as usize] = true;
         drawn[arc.right as usize] = true;
     }
-    // Lines keep to their strip, so ground further from every border than that has its owner already.
-    const FAR: i32 = 5;
-    let mut near = Bits::new(c.w, c.h);
-    for j in 0..c.h {
-        for i in 0..c.w {
-            let l = label[j * c.w + i];
-            let differs = |k: usize| label[k] != NONE && label[k] != l;
-            if l != NONE
-                && (i + 1 < c.w && differs(j * c.w + i + 1)
-                    || j + 1 < c.h && differs((j + 1) * c.w + i))
-            {
-                for y in -FAR..=FAR {
-                    for x in -FAR..=FAR {
-                        near.set(i as i32 + x, j as i32 + y);
-                    }
-                }
-            }
-        }
-    }
     for (i, l) in label.iter().enumerate() {
-        if *l != NONE && !drawn[*l as usize] && near.has((i % c.w) as i32, (i / c.w) as i32) {
+        if *l != NONE && !drawn[*l as usize] {
             let p = Point::new((i % c.w) as i32 * CELL, (i / c.w) as i32 * CELL);
             for n in 0..CELL * CELL {
                 for t in Tri::ALL {
@@ -1009,68 +989,76 @@ fn fill(
             }
         }
     }
-    par::chunks(&mut owner, w, |y, row| {
-        for (x, o) in row.iter_mut().enumerate() {
-            let (i, j) = (x / CELL as usize, y / CELL as usize);
-            let l = label[j * c.w + i];
-            if l != NONE && !near.has(i as i32, j as i32) {
-                let mask = land.tile(x as i32, y as i32);
-                for (t, o) in o.iter_mut().enumerate() {
-                    if mask >> t & 1 == 1 {
-                        *o = l as u16;
-                    }
-                }
-            }
-        }
-    });
-    // It goes on from there.
-    for k in 0..label.len() {
-        let is = |k: usize| near.has((k % c.w) as i32, (k / c.w) as i32);
-        if label[k] != NONE && !is(k) && c.beside(k).any(is) {
-            let p = Point::new((k % c.w) as i32 * CELL, (k / c.w) as i32 * CELL);
-            for n in 0..CELL * CELL {
-                let q = Point::new(p.x + n % CELL, p.y + n / CELL);
-                open.extend(
-                    Tri::ALL
-                        .into_iter()
-                        .map(|t| (q, t))
-                        .filter(|at| inside(*at)),
-                );
-            }
-        }
-    }
-    let mut put = |at: (Point, Tri), l: u32, open: &mut Vec<(Point, Tri)>| {
+    let mut put = |at: (Point, Tri), l: u32| {
         if inside(at) {
             let o = &mut owner[area.index(at.0)][at.1 as usize];
             if *o == u16::MAX {
                 *o = l as u16;
-                open.push(at);
             }
         }
     };
     for (at, l) in starts {
-        put(at, l, &mut open);
+        put(at, l);
     }
-    // Everything a border does not stop, ring by ring.
-    for stop in [true, false] {
-        if !stop {
-            // What borders shut in between them goes to whoever is next to it.
-            let owner = &owner;
-            open = par::gather(area.h as usize, |y, out| {
-                for x in 0..area.w {
-                    let p = Point::new(x, y as i32);
-                    let mask = land.tile(p.x, p.y);
-                    let o = owner[area.index(p)];
-                    if mask != 0 && (0..4).any(|t| mask >> t & 1 == 1 && o[t] == u16::MAX) {
-                        for t in Tri::ALL {
-                            out.extend(t.neighbours(p).into_iter().filter(|(q, u)| {
-                                area.has(*q) && owner[area.index(*q)][*u as usize] != u16::MAX
-                            }));
+    // Along the rows first, each by itself, there and back: that reaches nearly everything.
+    par::chunks(&mut owner, w, |y, row| {
+        let y = y as i32;
+        let shut = |x: i32, d: Dir8| cut[k(Point::new(x, y))] >> d as u8 & 1 == 1;
+        for back in [false, true] {
+            let mut last = u16::MAX;
+            for i in 0..w {
+                let x = if back { w - 1 - i } else { i };
+                let mask = land.tile(x as i32, y);
+                if mask == 0 {
+                    last = u16::MAX;
+                    continue;
+                }
+                let x0 = x as i32;
+                let (enter, leave) = if back { (1, 3) } else { (3, 1) };
+                if shut(if back { x0 + 1 } else { x0 }, Dir8::S) {
+                    last = u16::MAX;
+                }
+                let o = &mut row[x];
+                if o[enter] == u16::MAX && mask >> enter & 1 == 1 {
+                    o[enter] = last;
+                }
+                // Halves of the tile that its diagonals leave whole.
+                let halves: &[&[usize]] = match (shut(x0, Dir8::SE), shut(x0 + 1, Dir8::SW)) {
+                    (false, false) => &[&[0, 1, 2, 3]],
+                    (true, false) => &[&[0, 1], &[2, 3]],
+                    (false, true) => &[&[0, 3], &[1, 2]],
+                    (true, true) => &[],
+                };
+                for half in halves {
+                    let known = half.iter().map(|t| o[*t]).find(|v| *v != u16::MAX);
+                    for t in half.iter().filter(|t| mask >> **t & 1 == 1) {
+                        if o[*t] == u16::MAX {
+                            o[*t] = known.unwrap_or(u16::MAX);
                         }
                     }
                 }
-            });
+                last = o[leave];
+            }
         }
+    });
+    // Everything a border does not stop, ring by ring, and then what borders shut in between them goes
+    // to whoever is next to it.
+    for stop in [true, false] {
+        let seen = &owner;
+        let mut open = par::gather(h, |y, out| {
+            for x in 0..area.w {
+                let p = Point::new(x, y as i32);
+                let mask = land.tile(p.x, p.y);
+                let o = seen[area.index(p)];
+                if mask != 0 && (0..4).any(|t| mask >> t & 1 == 1 && o[t] == u16::MAX) {
+                    for t in Tri::ALL {
+                        out.extend(t.neighbours(p).into_iter().filter(|(q, u)| {
+                            area.has(*q) && seen[area.index(*q)][*u as usize] != u16::MAX
+                        }));
+                    }
+                }
+            }
+        });
         while !open.is_empty() {
             let mut next = Vec::new();
             for (p, t) in open {

@@ -78,6 +78,29 @@ impl Corridor {
         c
     }
 
+    /// Whether one can get from one corner to another at all, without minding turns.
+    pub fn joins(&self, a: Point, b: Point) -> bool {
+        let (Some(a), Some(b)) = (self.number(a), self.number(b)) else {
+            return false;
+        };
+        let mut seen = vec![false; self.points.len()];
+        seen[a as usize] = true;
+        let mut open = vec![a];
+        while let Some(k) = open.pop() {
+            if k == b {
+                return true;
+            }
+            for d in Dir8::ALL {
+                if let Some(n) = self.number(self.points[k as usize].step(d))
+                    && !std::mem::replace(&mut seen[n as usize], true)
+                {
+                    open.push(n);
+                }
+            }
+        }
+        false
+    }
+
     fn number(&self, p: Point) -> Option<u32> {
         let (x0, long, at) = *self.rows.get(usize::try_from(p.y - self.y).ok()?)?;
         let x = p.x.checked_sub(x0)?;

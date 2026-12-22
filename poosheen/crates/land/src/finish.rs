@@ -173,6 +173,7 @@ pub fn make(
         .map(|(_, _, b)| b.water.map_or(clear, |m| m.index))
         .collect();
     let (bed, patch) = (Noise::new(rng.fork("bed")), Noise::new(rng.fork("patch")));
+    let bed = Field::new(s.w, s.h, 4, |_, x, y| bed.fbm(x / 34.0, y / 34.0, 3));
     // Shares of the grounds of each biome, as steps from 0 to 1.
     let grounds: Vec<Vec<(f32, u16)>> = content
         .biomes
@@ -202,7 +203,7 @@ pub fn make(
             return 1.0;
         }
         let (fx, fy) = (x as f32, y as f32);
-        let n = bed.fbm(fx / 34.0, fy / 34.0, 3);
+        let n = bed.at(fx, fy);
         let slope = steep.at(fx, fy) * s.water_depth;
         let floor = (5.0 + 14.0 * n) * s.water_depth.max(0.05);
         let v = 1.0 + slope * (d - 1.0) * (0.35 + 0.5 * n);

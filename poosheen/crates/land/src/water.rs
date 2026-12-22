@@ -425,9 +425,13 @@ fn drains(
             }
             let (x, y) = (p.x as f32, p.y as f32);
             let mut c = 10.0 * bends.at(x, y);
-            if open.room[open.k(p)] < 4 {
-                c += 5.0;
-            }
+            // Where many waters meet a broad river needs ground to match.
+            c += match open.room[open.k(p)] {
+                0..4 => 6.0,
+                4..6 => 3.5,
+                6..9 => 1.5,
+                _ => 0.0,
+            };
             if open.level(p) == 0 && inland.at(x, y) < 5.0 {
                 c += 7.0;
             }
@@ -727,8 +731,11 @@ fn lakes(rng: &Rng, g: &Givens, open: &Open) -> (Bits, Vec<Lake>) {
     (filled, found)
 }
 
+/// No river is wider than this, however much it carries.
+const WIDE: f32 = 16.0;
+
 fn width_of(s: &Settings, strength: f32) -> i32 {
-    libm::roundf(libm::sqrtf(strength * s.river_size)).max(1.0) as i32
+    libm::roundf(libm::sqrtf(strength * s.river_size)).clamp(1.0, WIDE) as i32
 }
 
 /// Tiles over dry land that make a river of its own, and one that joins another.
@@ -743,7 +750,7 @@ fn plans(
     d: &Drains,
     gates: &[Gate],
     lakes: &[Lake],
-    ponds: &Bits,
+    [ponds, banks]: [&Bits; 2],
 ) -> Vec<Plan> {
     let s = g.settings;
     // Cost of the way down, the place, what is there, and the water it gives.
@@ -758,7 +765,7 @@ fn plans(
         for _ in 0..4 {
             let k = r.below(d.w * d.h);
             let p = d.at(k);
-            if open.widest(p) < 6 || ponds.at(p) || d.paid[k] == u32::MAX || !g.relief.land.at(p) {
+            if open.widest(p) < 10 || banks.at(p) || d.paid[k] == u32::MAX || !g.relief.land.at(p) {
                 continue;
             }
             let (x, y) = (p.x as f32, p.y as f32);
@@ -907,6 +914,8 @@ struct Drawn<'a> {
     open: &'a Open,
     gates: &'a [Gate],
     ponds: &'a Bits,
+    /// Lakes and what lies close to them.
+    banks: &'a Bits,
     bends: &'a Field,
     /// Corners of finished lines that can be joined, and corners near finished rivers.
     on: HashMap<Point, (u32, u32)>,
@@ -935,7 +944,7 @@ impl Drawn<'_> {
         let mut guide = plan.to_vec();
         guide.push(start.0);
         guide.extend(end.map(|e| e.0));
-        let c = Corridor::around(&guide, 7 + width / 2, |p| {
+        let c = Corridor::around(&guide, 8 + width.min(8), |p| {
             self.open.widest(p) >= width && self.open.level(p) == level && !self.aprons.at(p)
         });
         let rules = Rules {
@@ -945,17 +954,25 @@ impl Drawn<'_> {
         };
         let step = |p: Point, d: Dir8| {
             let near = if self.near.at(p) { 45 } else { 0 };
+            let bank = if self.banks.at(p) && !self.ponds.at(p) {
+                5
+            } else {
+                0
+            };
             // Not along the foot of a wall if there is another way.
             let tight = if self.open.widest(p) < width + 2 {
                 20
             } else {
                 0
             };
-            Some(step_cost(self.bends, p, d) + near + tight)
+            Some(step_cost(self.bends, p, d) + near + tight + bank)
         };
         if let Some((a, f)) = end {
             if start.0 == a && start.1.is_none_or(|d| d == f) {
                 return Some(vec![a]);
+            }
+            if !c.joins(start.0, a) {
+                return None;
             }
             return path::route(&c, &[start], &rules, step, |p, d| p == a && d == f)
                 .filter(|l| !curls(l, width) && !self.beside(l, l.len(), width));
@@ -1006,9 +1023,9 @@ impl Drawn<'_> {
             };
             for part in 0..4 {
                 let rest = &plan[plan.len() * part / 4..];
-                let start = rest
-                    .iter()
-                    .find(|p| self.open.widest(**p) >= w + 6 && !self.near.at(**p));
+                let start = rest.iter().find(|p| {
+                    self.open.widest(**p) >= w + 6 && !self.near.at(**p) && !self.banks.at(**p)
+                });
                 if let Some(p) = start
                     && let Some(line) =
                         self.reach(rest, (*p, None), Some((top, below.1)), closed, w)
@@ -1023,7 +1040,7 @@ impl Drawn<'_> {
 
     /// Draws a planned river from its mouth up, each stretch as wide as wanted and possible and never
     /// wider than the one below. Where the way up is too narrow for any river, it begins there.
-    fn river(&mut self, plan: &Plan, closed: bool) {
+    fn river(&self, plan: &Plan, closed: bool) -> Option<River> {
         let s = self.g.settings;
         let n = plan.reaches.len();
         let mut parts: Vec<(Vec<Point>, i32)> = Vec::new();
@@ -1053,11 +1070,11 @@ impl Drawn<'_> {
                 taken(p)
             });
             let mut done = None;
-            for w in (1..=if crowded { 0 } else { limit }).rev() {
+            let at = |w: i32| {
                 let over = match gate {
                     Some(g) => match passage(self.area, self.open, g.top, g.flow, w) {
                         Some(p) => Some((p, g.flow)),
-                        None => continue,
+                        None => return None,
                     },
                     None => None,
                 };
@@ -1067,13 +1084,32 @@ impl Drawn<'_> {
                 let end = match below {
                     Some((p, f)) => match passage(self.area, self.open, p, f, w) {
                         Some((top, _)) => Some((top, f)),
-                        None => continue,
+                        None => return None,
                     },
                     None => None,
                 };
-                if let Some(line) = self.reach(&plan.reaches[i], start, end, closed, w) {
-                    done = Some((line, w, over));
-                    break;
+                self.reach(&plan.reaches[i], start, end, closed, w)
+                    .map(|line| (line, w, over))
+            };
+            // The widest that fits. What fits a broad river fits a narrow one, all but always.
+            if !crowded {
+                let (mut low, mut high) = (0, limit + 1);
+                while low + 1 < high {
+                    let w = if high > limit {
+                        limit
+                    } else {
+                        (low + high) / 2
+                    };
+                    match at(w) {
+                        Some(found) => {
+                            done = Some(found);
+                            low = w;
+                        }
+                        None => high = w,
+                    }
+                }
+                if done.is_none() && limit > 1 {
+                    done = at(1);
                 }
             }
             let Some((mut line, w, over)) = done else {
@@ -1106,7 +1142,7 @@ impl Drawn<'_> {
             }
         }
         if parts.is_empty() {
-            return;
+            return None;
         }
         let mut line: Vec<Point> = Vec::new();
         let mut widths: Vec<i32> = Vec::new();
@@ -1117,9 +1153,7 @@ impl Drawn<'_> {
         let above = usize::from(!whole && !headed);
         for (i, (part, w)) in parts.iter().enumerate() {
             if i + above > 0 {
-                let Some((top, foot, flow)) = falls.get(i + above - 1).copied() else {
-                    return;
-                };
+                let (top, foot, flow) = falls.get(i + above - 1).copied()?;
                 if line.is_empty() {
                     // The way up failed here: the spring stands right above the fall.
                     line.push(top);
@@ -1147,11 +1181,11 @@ impl Drawn<'_> {
             widths.resize(line.len(), *w);
         }
         let from = if whole { plan.from } else { End::Spring };
-        self.finish(plan, line, widths, drops, from, closed, !whole);
+        self.finish(plan, line, widths, drops, from, closed, !whole)
     }
 
     fn finish(
-        &mut self,
+        &self,
         plan: &Plan,
         mut line: Vec<Point>,
         mut widths: Vec<i32>,
@@ -1159,7 +1193,7 @@ impl Drawn<'_> {
         from: End,
         closed: bool,
         cut: bool,
-    ) {
+    ) -> Option<River> {
         if from == End::Spring {
             // The spring needs a pool, so it moves down until there is room for one. Not at the foot
             // of the wall the river could not climb, but out on the open ground.
@@ -1167,9 +1201,19 @@ impl Drawn<'_> {
                 let falling = falls.iter().any(|f| {
                     (f.from as usize..=f.to as usize + if cut { 12 } else { 0 }).contains(i)
                 });
-                !falling && self.open.widest(line[*i]) >= widths[*i] + 4
+                let p = line[*i];
+                let beside = |k: i32| {
+                    [(k, k), (-k, k), (k, -k), (-k, -k)]
+                        .iter()
+                        .any(|(x, y)| self.near.has(p.x + x, p.y + y))
+                };
+                !falling
+                    && self.open.widest(p) >= widths[*i] + 6
+                    && !self.banks.at(p)
+                    && !beside(0)
+                    && !beside(4)
             });
-            let Some(skip) = skip else { return };
+            let skip = skip?;
             line.drain(..skip);
             widths.drain(..skip);
             falls.retain(|f| f.from as usize >= skip);
@@ -1189,38 +1233,55 @@ impl Drawn<'_> {
             LONG
         };
         if line.len() < 2 || dry < least - 6 {
-            return;
+            return None;
         }
-        let me = self.rivers.len() as u32;
         let to = match self.on.get(&last) {
             Some((r, i)) => End::River(*r, *i),
             None if closed => End::Lake(u32::MAX),
             None => End::Sea,
         };
-        for (i, p) in line.iter().enumerate() {
-            let beside = widths[i] as u32 + 3;
-            let falling = falls
+        let strength = (0..line.len())
+            .map(|i| plan.spring + plan.seep * i as f32)
+            .collect();
+        let width = widths.iter().map(|w| *w as u8).collect();
+        Some(River {
+            line,
+            width,
+            strength,
+            from,
+            to,
+            falls,
+        })
+    }
+
+    /// Adds a finished river, and where others may join it or have to stay away.
+    fn add(&mut self, river: River) {
+        let me = self.rivers.len() as u32;
+        for (i, p) in river.line.iter().enumerate() {
+            let beside = u32::from(river.width[i]) + 3;
+            let falling = river
+                .falls
                 .iter()
                 .any(|f| (f.from.saturating_sub(beside)..=f.to + beside).contains(&(i as u32)));
             if !falling && i > 4 {
                 self.on.entry(*p).or_insert((me, i as u32));
                 // Two diagonals can cross between corners. The corners beside one lead onto it.
-                if let Some(q) = line.get(i + 1).filter(|q| q.x != p.x && q.y != p.y) {
+                if let Some(q) = river.line.get(i + 1).filter(|q| q.x != p.x && q.y != p.y) {
                     for side in [Point::new(p.x, q.y), Point::new(q.x, p.y)] {
                         self.on.entry(side).or_insert((me, i as u32 + 1));
                     }
                 }
             }
-            let r = widths[i] / 2 + 3;
+            let r = i32::from(river.width[i]) / 2 + 3;
             for y in -r..=r {
                 for x in -r..=r {
                     self.near.set(p.x + x, p.y + y);
                 }
             }
         }
-        for f in &falls {
-            let r = widths[f.from as usize] / 2 + 5;
-            for p in &line[f.from as usize..=f.to as usize] {
+        for f in &river.falls {
+            let r = i32::from(river.width[f.from as usize]) / 2 + 5;
+            for p in &river.line[f.from as usize..=f.to as usize] {
                 for y in -r..=r {
                     for x in -r..=r {
                         self.aprons.set(p.x + x, p.y + y);
@@ -1228,18 +1289,7 @@ impl Drawn<'_> {
                 }
             }
         }
-        let strength = (0..line.len())
-            .map(|i| plan.spring + plan.seep * i as f32)
-            .collect();
-        let width = widths.iter().map(|w| *w as u8).collect();
-        self.rivers.push(River {
-            line,
-            width,
-            strength,
-            from,
-            to,
-            falls,
-        });
+        self.rivers.push(river);
     }
 }
 
@@ -1385,6 +1435,44 @@ impl Drawn<'_> {
     }
 }
 
+/// Plans by the round they are drawn in: later than all before them that come near.
+fn rounds(plans: &[Plan], gates: &[Gate], w: usize, h: usize) -> Vec<Vec<u32>> {
+    // A line keeps within 15 tiles of its plan and looks and marks no more than 13 further.
+    const CELL: i32 = 32;
+    let (w, h) = (w as i32 / CELL + 3, h as i32 / CELL + 3);
+    let mut last = vec![0u32; (w * h) as usize];
+    let mut rounds: Vec<Vec<u32>> = Vec::new();
+    for (i, plan) in plans.iter().enumerate() {
+        let mut cells = std::collections::BTreeSet::new();
+        let mut pass = |p: Point| {
+            for k in 0..9 {
+                let (x, y) = (p.x / CELL + k % 3, p.y / CELL + k / 3);
+                cells.insert((y * w + x) as usize);
+            }
+        };
+        for p in plan.reaches.iter().flatten().step_by(4) {
+            pass(*p);
+        }
+        for g in &plan.gates {
+            let g = &gates[*g as usize];
+            let mut p = g.top;
+            while p != g.foot {
+                pass(p);
+                p = p.step(g.flow);
+            }
+        }
+        let round = cells.iter().map(|c| last[*c]).max().unwrap_or(0);
+        for c in cells {
+            last[c] = round + 1;
+        }
+        if rounds.len() <= round as usize {
+            rounds.push(Vec::new());
+        }
+        rounds[round as usize].push(i as u32);
+    }
+    rounds
+}
+
 /// Adds up the water and sets widths: one width between two places where rivers meet.
 fn swell(s: &Settings, rivers: &mut [River]) {
     // Later rivers join earlier ones, so going backwards every river is complete when it is added.
@@ -1426,6 +1514,8 @@ pub(crate) fn make(
     if !say(0.2) {
         return None;
     }
+    // A spring so close to a lake would run together with it, and so would a river along its bank.
+    let banks = ponds.plus(&pen_points(13));
     let gates = gates(area, &open, g.relief);
     let wind = Noise::new(rng.fork("wind"));
     let bends = Field::new(g.settings.w, g.settings.h, 2, |_, x, y| {
@@ -1446,25 +1536,47 @@ pub(crate) fn make(
     if !say(0.6) {
         return None;
     }
-    let plans = plans(&rng.fork("rivers"), g, &open, &d, &gates, &lakes, &ponds);
+    let plans = plans(
+        &rng.fork("rivers"),
+        g,
+        &open,
+        &d,
+        &gates,
+        &lakes,
+        [&ponds, &banks],
+    );
     let mut drawn = Drawn {
         g,
         area,
         open: &open,
         gates: &gates,
         ponds: &ponds,
+        banks: &banks,
         bends: &bends,
         on: HashMap::new(),
         near: Bits::new(open.w, g.relief.land.h),
         aprons: Bits::new(open.w, g.relief.land.h),
         rivers: Vec::new(),
     };
-    for (i, plan) in plans.iter().enumerate() {
-        let end = plan.end as usize;
-        let closed = d.paid[end] == 0 && ponds.at(d.at(end));
-        drawn.river(plan, closed);
-        if i % 64 == 0 && !say(0.6 + 0.3 * i as f32 / plans.len() as f32) {
-            return None;
+    // A river has to know those drawn before it where it comes near them, and no others. So they are
+    // drawn in rounds: all at once that only need earlier rounds.
+    let rounds = rounds(&plans, &gates, open.w, g.relief.land.h);
+    let mut done = 0;
+    for round in &rounds {
+        for some in round.chunks(256) {
+            let found = par::map(some.len(), |i| {
+                let plan = &plans[some[i] as usize];
+                let end = plan.end as usize;
+                let closed = d.paid[end] == 0 && ponds.at(d.at(end));
+                drawn.river(plan, closed)
+            });
+            for river in found.into_iter().flatten() {
+                drawn.add(river);
+            }
+            done += some.len();
+            if !say(0.6 + 0.3 * done as f32 / plans.len() as f32) {
+                return None;
+            }
         }
     }
     swell(g.settings, &mut drawn.rivers);

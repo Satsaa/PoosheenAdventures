@@ -8,7 +8,7 @@ pub struct Noise {
     seed: u32,
 }
 
-const fn hash(x: i32, y: i32, seed: u32) -> u32 {
+pub const fn hash(x: i32, y: i32, seed: u32) -> u32 {
     let mut h = (x as u32).wrapping_mul(0x9e37_79b1) ^ (y as u32).wrapping_mul(0x85eb_ca77) ^ seed;
     h = (h ^ (h >> 15)).wrapping_mul(0x2c1b_3c6d);
     h = (h ^ (h >> 12)).wrapping_mul(0x297a_2d39);
@@ -89,6 +89,16 @@ impl Field {
             w: cw,
             h: ch,
             data,
+        }
+    }
+
+    /// Nothing, in place of a field that has served its purpose: the large ones are a burden.
+    pub fn spent() -> Self {
+        Self {
+            pitch: 1,
+            w: 2,
+            h: 2,
+            data: vec![0.0; 4],
         }
     }
 

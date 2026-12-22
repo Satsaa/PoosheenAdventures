@@ -77,6 +77,9 @@ pub struct Measure {
     pub short: f32,
     /// The usual length, in tiles.
     pub length: f32,
+    /// Tiles across at the mouth, on average, and the widest.
+    pub mouth: f32,
+    pub widest: f32,
     /// Rivers that begin high, in a lake or in another river.
     pub high: f32,
     /// Rivers that begin less than 15 tiles from the sea.
@@ -140,6 +143,17 @@ pub fn measure(land: &Land, content: &Content) -> Measure {
         rivers: land.rivers.len(),
         short: share(&|r| r.line.len() < 40 && !matches!(r.from, End::River(..))),
         length: lengths.get(lengths.len() / 2).copied().unwrap_or(0) as f32,
+        mouth: land
+            .rivers
+            .iter()
+            .map(|r| f32::from(r.width[r.width.len() - 1]))
+            .sum::<f32>()
+            / n,
+        widest: land
+            .rivers
+            .iter()
+            .flat_map(|r| r.width.last())
+            .fold(0.0, |a, w| a.max(f32::from(*w))),
         high: share(&|r| r.from != End::Spring || level(r.line[0]) > 0),
         coastal: share(&|r| !matches!(r.from, End::River(..)) && land.inland(r.line[0]) < 15.0),
         foot: share(&below),

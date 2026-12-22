@@ -40,11 +40,18 @@ pub struct Spans {
 }
 
 impl Spans {
+    /// Of the owners of all triangles, `u16::MAX` for those that count for nothing.
     pub fn new(owner: &[[u16; 4]], w: usize) -> Self {
-        let h = owner.len() / w;
+        Self::by(owner.len(), w, |i| owner[i])
+    }
+
+    /// The same with something else to go by than owners.
+    pub fn by(n: usize, w: usize, owner: impl Fn(usize) -> [u16; 4] + Sync + Send) -> Self {
+        let h = n / w;
         let rows: Vec<Vec<Span>> = par::map(h, |y| {
             let mut out: Vec<Span> = Vec::new();
-            for (x, o) in owner[y * w..(y + 1) * w].iter().enumerate() {
+            for x in 0..w {
+                let o = owner(y * w + x);
                 let mut one = |part: u8, owner: u16| {
                     if owner == SEA {
                         return;
@@ -63,7 +70,7 @@ impl Spans {
                         }),
                     }
                 };
-                if *o == [o[0]; 4] {
+                if o == [o[0]; 4] {
                     one(4, o[0]);
                 } else {
                     for (t, o) in o.iter().enumerate() {
