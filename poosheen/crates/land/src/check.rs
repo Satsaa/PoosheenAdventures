@@ -673,27 +673,28 @@ impl Checker<'_> {
                 continue;
             };
             let (left, right) = (*left, *right);
-            let wetness = |p: Point, level: i8| {
+            // Water of this level, or another fall straight into or out of this one. Where walls touch
+            // on a slant, the tile that holds such a fall holds the water beyond it too.
+            let wetness = |p: Point, level: i8, other: i8, beyond: i8| {
                 self.a.tile(p).is_some_and(|t| {
-                    t.cells.iter().all(|c| match c.form {
-                        Form::Liquid { .. } => c.level == level,
-                        // Straight into or out of another fall.
-                        Form::Fall { flow: f, .. } => {
-                            f == flow && (c.level == level || c.level + 1 == level)
-                        }
+                    let falls = |c: &Cell, l: i8| {
+                        matches!(c.form, Form::Fall { flow: f, .. } if f == flow) && c.level == l
+                    };
+                    let touching = t.cells.iter().any(|d| falls(d, other));
+                    t.cells.iter().all(|d| match d.form {
+                        Form::Liquid { .. } => d.level == level || touching && d.level == beyond,
+                        Form::Fall { .. } => falls(d, c.level) || falls(d, other),
                         _ => false,
                     })
                 })
             };
             for (l, (from, to)) in &lanes {
-                if !wetness(place(*l, from - 1), c.level + 1) {
-                    wrong(format!(
-                        "lane {l} does not start in water on {}",
-                        c.level + 1
-                    ));
+                let (up, low) = (c.level + 1, c.level);
+                if !wetness(place(*l, from - 1), up, up, up + 1) {
+                    wrong(format!("lane {l} does not start in water on {up}"));
                 }
-                if !wetness(place(*l, to + 1), c.level) {
-                    wrong(format!("lane {l} does not end in water on {}", c.level));
+                if !wetness(place(*l, to + 1), low, low - 1, low - 1) {
+                    wrong(format!("lane {l} does not end in water on {low}"));
                 }
             }
             if lanes.len() as i32 != right - left + 1 {
