@@ -1,5 +1,5 @@
 (
-    name: "What is left of a ship",
+    name: "Wreck",
     about: "It came here in a storm. The captain walked home.",
     often: 0.12,
     only: ["sand", "shore"],

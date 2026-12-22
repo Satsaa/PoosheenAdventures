@@ -1,7 +1,7 @@
 (
     about: "Where a hurdle is.",
     who: (never: ["monke", "odd-knoblin", "ghostly-folk"]),
-    weight: 0.6,
+    weight: 0.35,
     find: [Hurdle("way", (near: "me"))],
     says: [
         "{way.from} lies {way.way}, and beyond it {way.to}. Take {way.needs} along, or take a book.",

@@ -6,7 +6,12 @@ use core_::{Point, Rng};
 
 /// A hollow of a cave within a box, wide enough to go anywhere in it. `anchors` are tiles that must be part
 /// of it.
-pub fn hollow(shape: &mut Shape, (x, y, w, h): (i32, i32, i32, i32), anchors: &[Point], rng: &mut Rng) {
+pub fn hollow(
+    shape: &mut Shape,
+    (x, y, w, h): (i32, i32, i32, i32),
+    anchors: &[Point],
+    rng: &mut Rng,
+) {
     // One large hollow and some that lean on it.
     let (mw, mh) = ((w * 3 / 5).max(4).min(w), (h * 3 / 5).max(4).min(h));
     let ox = rng.below((w - mw + 1) as usize) as i32;

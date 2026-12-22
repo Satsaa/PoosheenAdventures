@@ -1,5 +1,5 @@
 (
-    name: "Where the strongest rules",
+    name: "The champion's ground",
     about: "Nobody comes through here without being looked at.",
     often: 0.035,
     at: [("start", 0), ("far", 2.5), ("ledge", 0)],

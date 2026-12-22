@@ -109,16 +109,24 @@ fn floor(place: &Place, plot: &[(i32, i32, i32, i32)], rng: Rng) -> Floor {
                 let n = ((long + hi - 1) / hi).max(1);
                 let n = n.min((long / lo).max(1));
                 let cut = |k: i32| e[0] + long * k / n;
-                out.extend((0..n).map(|k| (cut(k + 1) - cut(k) - WALL, cut(k), cut(k + 1).min(e[1]))));
+                out.extend(
+                    (0..n).map(|k| (cut(k + 1) - cut(k) - WALL, cut(k), cut(k + 1).min(e[1]))),
+                );
             }
             out
         };
         let cols = cuts(
-            plot.iter().flat_map(|r| [r.0, r.0 + r.2]).chain([0, w]).collect(),
+            plot.iter()
+                .flat_map(|r| [r.0, r.0 + r.2])
+                .chain([0, w])
+                .collect(),
             place.cells.0,
         );
         let rows = cuts(
-            plot.iter().flat_map(|r| [r.1, r.1 + r.3]).chain([0, h]).collect(),
+            plot.iter()
+                .flat_map(|r| [r.1, r.1 + r.3])
+                .chain([0, h])
+                .collect(),
             place.cells.1,
         );
         let mut within = Vec::new();
@@ -160,16 +168,27 @@ fn shapes(o: Outline, cells: (u8, u8)) -> Vec<Vec<Cell>> {
         all
     };
     let all: Vec<Vec<Cell>> = match o {
-        Outline::Rect | Outline::Octagon => {
-            [(1, 1), (2, 1), (1, 2), (2, 2), (3, 2), (2, 3), (3, 3), (4, 2), (4, 3)]
-                .map(|(w, h)| block(w, h))
-                .to_vec()
-        }
+        Outline::Rect | Outline::Octagon => [
+            (1, 1),
+            (2, 1),
+            (1, 2),
+            (2, 2),
+            (3, 2),
+            (2, 3),
+            (3, 3),
+            (4, 2),
+            (4, 3),
+        ]
+        .map(|(w, h)| block(w, h))
+        .to_vec(),
         Outline::Long => [(2, 1), (1, 2), (3, 1), (1, 3), (4, 1)]
             .map(|(w, h)| block(w, h))
             .to_vec(),
-        Outline::Ell => [turned(&[(0, 0), (0, 1), (1, 1)]), turned(&[(0, 0), (0, 1), (0, 2), (1, 2)])]
-            .concat(),
+        Outline::Ell => [
+            turned(&[(0, 0), (0, 1), (1, 1)]),
+            turned(&[(0, 0), (0, 1), (0, 2), (1, 2)]),
+        ]
+        .concat(),
         Outline::Tee => turned(&[(0, 0), (1, 0), (2, 0), (1, 1)]),
         Outline::Cross => vec![vec![(1, 0), (0, 1), (1, 1), (2, 1), (1, 2)]],
         Outline::Ring => {
@@ -181,7 +200,11 @@ fn shapes(o: Outline, cells: (u8, u8)) -> Vec<Vec<Cell>> {
     let fits = |s: &Vec<Cell>| (usize::from(cells.0)..=usize::from(cells.1)).contains(&s.len());
     let some: Vec<_> = all.iter().filter(|s| fits(s)).cloned().collect();
     // An outline that needs more cells than were asked for keeps its smallest.
-    if some.is_empty() { all.into_iter().take(4).collect() } else { some }
+    if some.is_empty() {
+        all.into_iter().take(4).collect()
+    } else {
+        some
+    }
 }
 
 /// What a way asks of where its rooms lie.
@@ -238,7 +261,11 @@ pub fn lay(l: &Layout, rng: &Rng) -> Lattice {
             if let Some((_, e)) = edge {
                 out.joins.insert(e, Join::Stairs);
             }
-            let f = if out.lots.is_empty() { 0 } else { out.floors.len() };
+            let f = if out.lots.is_empty() {
+                0
+            } else {
+                out.floors.len()
+            };
             if f > 0 {
                 let new = floor(l.place, l.plot, rng.fork("floor").nth(f as u64));
                 out.floors.push(new);
@@ -291,7 +318,11 @@ fn alone(l: &Layout, f: &Floor, floor: usize, p: &Purpose, rng: &mut Rng) -> Lot
                     } else {
                         1.0
                     };
-                    let lot = Lot { floor, cells, outline: *o };
+                    let lot = Lot {
+                        floor,
+                        cells,
+                        outline: *o,
+                    };
                     all.push((lot, f64::from(*w) * front / shapes.len() as f64));
                 }
             }
@@ -302,7 +333,12 @@ fn alone(l: &Layout, f: &Floor, floor: usize, p: &Purpose, rng: &mut Rng) -> Lot
         Some(i) => all.swap_remove(i).0,
         None => Lot {
             floor,
-            cells: vec![f.within.as_ref().and_then(|w| w.last().copied()).unwrap_or((0, 0))],
+            cells: vec![
+                f.within
+                    .as_ref()
+                    .and_then(|w| w.last().copied())
+                    .unwrap_or((0, 0)),
+            ],
             outline: Outline::Rect,
         },
     }
@@ -395,11 +431,7 @@ fn beside(
                     }
                     let has = |c: &Cell| cells.contains(c);
                     // What a great door needs: straight north of the room before.
-                    let above = from
-                        .cells
-                        .iter()
-                        .filter(|c| has(&(c.0, c.1 - 1)))
-                        .count();
+                    let above = from.cells.iter().filter(|c| has(&(c.0, c.1 - 1))).count();
                     if north && above == 0 {
                         continue;
                     }
@@ -444,7 +476,11 @@ fn beside(
                         }
                     }
                     // Next to everything it leads to.
-                    let lot = Lot { floor: from.floor, cells: cells.clone(), outline: o };
+                    let lot = Lot {
+                        floor: from.floor,
+                        cells: cells.clone(),
+                        outline: o,
+                    };
                     score += 3.0 * partners.iter().filter(|p| touch(&lot, p)).count() as f64;
                     // A side room left for one right.
                     if f.mirrored {
@@ -474,7 +510,12 @@ fn beside(
     }
     if all.is_empty() {
         // Smaller than wished for is better than another floor.
-        consider(&mut all, Outline::Rect, 1.0, &[vec![(0, 0), (1, 0)], vec![(0, 0), (0, 1)], vec![(0, 0)]]);
+        consider(
+            &mut all,
+            Outline::Rect,
+            1.0,
+            &[vec![(0, 0), (1, 0)], vec![(0, 0), (0, 1)], vec![(0, 0)]],
+        );
     }
     let i = rng.weighted(all.iter().map(|a| a.1))?;
     Some(all.swap_remove(i).0)
@@ -487,7 +528,12 @@ fn fill_up(l: &Layout, out: &mut Lattice) {
         loop {
             let f = &out.floors[k];
             let mut best: Option<(usize, NodeId, Cell)> = None;
-            for c in f.within.iter().flatten().filter(|c| !f.taken.contains_key(c)) {
+            for c in f
+                .within
+                .iter()
+                .flatten()
+                .filter(|c| !f.taken.contains_key(c))
+            {
                 for d in AROUND {
                     if let Some(Taken::Room(n)) = f.taken.get(&(c.0 + d.0, c.1 + d.1)) {
                         let size = out.lots[n].cells.len();

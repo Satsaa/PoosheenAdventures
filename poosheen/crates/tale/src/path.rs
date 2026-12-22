@@ -35,6 +35,9 @@ struct Land {
     dear: BTreeMap<Point, u32>,
 }
 
+/// Where one leaves an area, and where one comes into the next.
+type Door = ((u32, Point), (u32, Point));
+
 impl Land {
     fn new(area: &Area, content: &Content, dear: BTreeMap<Point, u32>) -> Self {
         let floor = |t: &core_::Tile| match t.whole() {
@@ -223,8 +226,8 @@ impl Paths {
     }
 
     /// Through which doors, from one area to another: where one leaves each, and where one comes in.
-    fn doors(&self, from: u32, to: u32) -> Option<Vec<((u32, Point), (u32, Point))>> {
-        let mut came: BTreeMap<u32, ((u32, Point), (u32, Point))> = BTreeMap::new();
+    fn doors(&self, from: u32, to: u32) -> Option<Vec<Door>> {
+        let mut came: BTreeMap<u32, Door> = BTreeMap::new();
         let mut next = VecDeque::from([from]);
         while let Some(a) = next.pop_front() {
             if a == to {

@@ -180,7 +180,11 @@ impl<'c> Plan<'c> {
         for w in &self.ways {
             // What goes through a place is said by the place itself.
             let by_place = w.built.as_ref().is_some_and(|b| self.through(b.kind));
-            let l = if by_place { Lock::never() } else { lock(&w.needs) };
+            let l = if by_place {
+                Lock::never()
+            } else {
+                lock(&w.needs)
+            };
             p.way(w.from, w.to, l, w.back);
         }
         for (i, d) in self.delves.iter().enumerate() {
@@ -336,7 +340,9 @@ impl<'c> Plan<'c> {
         let mut hopeless: BTreeSet<u32> = BTreeSet::new();
         for _ in 0..self.zones.len() {
             let lost = crate::stuck::stuck(&self.problem(), u32::MAX);
-            let next = lost.iter().find(|l| (l.1 as usize) < self.zones.len() && !hopeless.contains(&l.1));
+            let next = lost
+                .iter()
+                .find(|l| (l.1 as usize) < self.zones.len() && !hopeless.contains(&l.1));
             let Some((_, z, had)) = next else { return };
             let had: Vec<Can> = had.iter().map(|f| Ref::new(*f as u16)).collect();
             let home = self.spread(&had, true);
@@ -368,15 +374,19 @@ impl<'c> Plan<'c> {
     }
 
     /// Everything that could be built between pairs of zones, with only these abilities asked for.
-    fn options(&self, have: &[Can], why: Purpose, pairs: impl Fn(u32, u32) -> bool) -> Vec<Option_> {
+    fn options(
+        &self,
+        have: &[Can],
+        why: Purpose,
+        pairs: impl Fn(u32, u32) -> bool,
+    ) -> Vec<Option_> {
         let mut out = Vec::new();
         for (kind, _, c) in self.content.crossings.iter() {
             // Nobody digs a cave, or fills a pond with stars, for a ledge, unless somebody sits there for good.
             let least = if why == Purpose::Back { 9 } else { LEDGE };
             let grand = self.through(kind) || matches!(c.over, Over::Apart(..) | Over::Sky);
-            let pairs = |a: u32, b: u32| {
-                pairs(a, b) && !(grand && self.size(a).min(self.size(b)) < least)
-            };
+            let pairs =
+                |a: u32, b: u32| pairs(a, b) && !(grand && self.size(a).min(self.size(b)) < least);
             let bars: Vec<(Option<Ref<Thing>>, f32)> = c
                 .lay
                 .iter()
@@ -397,7 +407,12 @@ impl<'c> Plan<'c> {
                         to,
                         bar.map_or(u16::MAX, |b| b.index),
                     ));
-                    let near = near * if near > 0.0 && !dead { self.fit(c, from, to, why) } else { 0.0 };
+                    let near = near
+                        * if near > 0.0 && !dead {
+                            self.fit(c, from, to, why)
+                        } else {
+                            0.0
+                        };
                     if near > 0.0 {
                         out.push(Option_ {
                             kind,
@@ -455,11 +470,16 @@ impl<'c> Plan<'c> {
                 || w == "start" && self.keys.is_empty()
                 || w == "far" && self.keys.len() >= 5
                 || w == "wide"
-                    && self.gaps.get(&pair).is_some_and(|g| {
-                        g.iter().filter(|g| fits(c.over, g)).all(|g| g.len > 6)
-                    })
+                    && self
+                        .gaps
+                        .get(&pair)
+                        .is_some_and(|g| g.iter().filter(|g| fits(c.over, g)).all(|g| g.len > 6))
         };
-        if c.only.iter().all(|w| has(w)) { weigh(&c.at, has) } else { 0.0 }
+        if c.only.iter().all(|w| has(w)) {
+            weigh(&c.at, has)
+        } else {
+            0.0
+        }
     }
 
     /// For each pair of large zones how far they are apart.
@@ -483,7 +503,9 @@ impl<'c> Plan<'c> {
                 let near = |t: &Zone, p: Point| {
                     let step = (t.tiles.len() / 60).max(1);
                     let each = t.tiles.iter().step_by(step);
-                    each.min_by(|s, u| d(**s, p).total_cmp(&d(**u, p))).copied().unwrap_or(p)
+                    each.min_by(|s, u| d(**s, p).total_cmp(&d(**u, p)))
+                        .copied()
+                        .unwrap_or(p)
                 };
                 let p = near(y, z.heart);
                 let q = near(z, p);
@@ -504,7 +526,11 @@ impl<'c> Plan<'c> {
     ) -> Option<usize> {
         let sure = self.judge().sure;
         let after = |z: u32| {
-            key.is_none_or(|k| sure[z as usize].as_ref().is_some_and(|s| s.has(u32::from(k.index))))
+            key.is_none_or(|k| {
+                sure[z as usize]
+                    .as_ref()
+                    .is_some_and(|s| s.has(u32::from(k.index)))
+            })
         };
         let budget = left.max(STAGE * 0.15);
         let mut all = self.options(have, Purpose::Route, |a, b| {
@@ -526,7 +552,13 @@ impl<'c> Plan<'c> {
             let much = self.size(o.to) as f64 / budget;
             o.weight *= 1.0 / (0.4 + much * much);
             o.weight *= match (new, needs.is_empty()) {
-                (true, _) => if teach { 6.0 } else { 1.2 },
+                (true, _) => {
+                    if teach {
+                        6.0
+                    } else {
+                        1.2
+                    }
+                }
                 (false, true) => 1.0,
                 (false, false) => 0.7,
             };
@@ -585,7 +617,10 @@ impl<'c> Plan<'c> {
                 .collect();
             beyond.sort_unstable();
             beyond.dedup();
-            let gates = self.gates().iter().any(|(t, _)| asks(self.content, &[], Some(*t)).contains(&a));
+            let gates = self
+                .gates()
+                .iter()
+                .any(|(t, _)| asks(self.content, &[], Some(*t)).contains(&a));
             let opens = beyond.len() as f64;
             let useful = if left {
                 opens.min(3.0) / 3.0 + if leak > 0.02 { 0.6 } else { 0.0 }
@@ -593,7 +628,11 @@ impl<'c> Plan<'c> {
                 f64::from(u8::from(gates))
             };
             // What opens half the world at once is better found late.
-            let flood = if leak > 1.6 { libm::pow(1.6 / leak, 2.0) } else { 1.0 };
+            let flood = if leak > 1.6 {
+                libm::pow(1.6 / leak, 2.0)
+            } else {
+                1.0
+            };
             weights.push(useful * flood);
         }
         rng.weighted(weights).map(|i| Ref::new(i as u16))
@@ -665,7 +704,11 @@ impl<'c> Plan<'c> {
                 if let Some(a) = bar {
                     self.bar_door(&mut s, a, rng);
                 }
-                let why = if what.is_some() { Why::Progress } else { Why::Lair };
+                let why = if what.is_some() {
+                    Why::Progress
+                } else {
+                    Why::Lair
+                };
                 self.delves.push(Delve {
                     place,
                     why,
@@ -767,7 +810,8 @@ impl<'c> Plan<'c> {
                     saves.insert(*pair, f64::from(most.min(400)));
                 }
             }
-            let mut all = self.options(&have, Purpose::Shortcut, |a, b| saves.contains_key(&(a, b)));
+            let mut all =
+                self.options(&have, Purpose::Shortcut, |a, b| saves.contains_key(&(a, b)));
             all.retain_mut(|o| {
                 let c = &self.content.crossings[o.kind];
                 if matches!(c.over, Over::Apart(..) | Over::Sky | Over::Neck) {
@@ -800,7 +844,13 @@ impl<'c> Plan<'c> {
                 let safe = one_way || last.is_none_or(|l| needs.contains(l));
                 let open = needs.is_empty() && !one_way;
                 o.weight *= saves[&(o.from.min(o.to), o.from.max(o.to))]
-                    * if one_way { 2.0 } else if open { 0.6 } else { 1.0 };
+                    * if one_way {
+                        2.0
+                    } else if open {
+                        0.6
+                    } else {
+                        1.0
+                    };
                 safe
             });
             if self.build_one(all, Purpose::Shortcut, &mut rng).is_none() {
@@ -871,8 +921,14 @@ impl<'c> Plan<'c> {
         for d in &self.delves {
             for (i, a) in d.sites.iter().enumerate() {
                 for b in &d.sites[i + 1..] {
-                    jumps.entry((a.field, a.front)).or_default().push((b.field, b.front));
-                    jumps.entry((b.field, b.front)).or_default().push((a.field, a.front));
+                    jumps
+                        .entry((a.field, a.front))
+                        .or_default()
+                        .push((b.field, b.front));
+                    jumps
+                        .entry((b.field, b.front))
+                        .or_default()
+                        .push((a.field, a.front));
                 }
             }
         }

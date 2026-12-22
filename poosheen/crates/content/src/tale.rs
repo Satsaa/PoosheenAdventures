@@ -1037,7 +1037,10 @@ impl Kind for Lines {
     fn problems(&self, out: &mut Vec<String>) {
         let mut names = Names(vec![("me".into(), Sort::Person)]);
         names.find(&self.find, out);
-        self.says.iter().chain(&self.plain).for_each(|t| names.check(t, out));
+        self.says
+            .iter()
+            .chain(&self.plain)
+            .for_each(|t| names.check(t, out));
     }
 }
 

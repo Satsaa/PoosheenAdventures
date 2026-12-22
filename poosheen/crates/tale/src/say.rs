@@ -28,9 +28,7 @@ impl<'c> Tale<'c> {
             return Vec::new();
         }
         let seed = Rng::new(self.facts.seed).fork("says");
-        let mut rng = seed
-            .nth(u64::from(p))
-            .nth((t / 4.0) as u64);
+        let mut rng = seed.nth(u64::from(p)).nth((t / 4.0) as u64);
         let mut out: Vec<Said> = Vec::new();
         let on = self.now(t, story);
         let mut add = |text: &Text, f: &Frame, quest: Option<u32>| {
@@ -104,8 +102,8 @@ impl<'c> Tale<'c> {
         // A few, for not every line finds something to speak of here.
         let mut tries: Vec<(f64, content::Ref<Lines>, &Text, bool)> = Vec::new();
         for (l, _, x) in c.lines.iter() {
-            let time = x.hours.is_none_or(|h| between(hour(t), h))
-                && suits_day(&x.when, day(t), t, story);
+            let time =
+                x.hours.is_none_or(|h| between(hour(t), h)) && suits_day(&x.when, day(t), t, story);
             let who = x.who.weigh(|w| me.has(c, w)) * f64::from(x.weight);
             if !time || who <= 0.0 {
                 continue;
@@ -135,12 +133,16 @@ impl<'c> Tale<'c> {
             let l = &c.lines[i];
             let mut f = own.clone();
             let mut budget = 30;
-            // The same people know the same things all year.
+            // The same people know the same things, and a joke is always about the same people.
             let r = Rng::new(self.facts.seed)
                 .fork("knows")
                 .nth(u64::from(p))
                 .fork(c.lines.name(i));
-            let r = r.nth(u64::from(day(t) % YEAR / 3));
+            let r = if plain {
+                r.nth(u64::from(day(t) % YEAR / 3))
+            } else {
+                r
+            };
             let got = self.bind(&l.find, &mut f, &used, &r, &mut budget, &mut |f| {
                 let mut claims = Vec::new();
                 let text = self.fill(x, f, here, t, &mut claims);

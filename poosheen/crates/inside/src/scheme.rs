@@ -1,7 +1,9 @@
 //! From a brief to a plan: which idea the place is about, and the rooms and ways it takes.
 
 use crate::brief::{Brief, Mouth};
-use content::{Ability, Content, Hinge, Idea, Lives, Move, Need, Reach, Ref, Stands, Theme, Thing, Uses, Why};
+use content::{
+    Ability, Content, Hinge, Idea, Lives, Move, Need, Reach, Ref, Stands, Theme, Thing, Uses, Why,
+};
 use core_::Rng;
 use graph::grammar::{self, EdgeId, NodeId, Rule};
 use graph::plan::{self, Bar, DataRule, Gift, Path, Plan, Site, Story, Worked, flaws};
@@ -215,7 +217,11 @@ fn idea(brief: &Brief, content: &Content, theme: Ref<Theme>, rng: &mut Rng) -> R
         f64::from(i.weight) * turns * liked(&theme.likes, tags)
     };
     let all = |strict| {
-        let w: Vec<f64> = content.ideas.iter().map(|(_, _, i)| weigh(i, strict)).collect();
+        let w: Vec<f64> = content
+            .ideas
+            .iter()
+            .map(|(_, _, i)| weigh(i, strict))
+            .collect();
         w
     };
     let i = rng
@@ -223,7 +229,13 @@ fn idea(brief: &Brief, content: &Content, theme: Ref<Theme>, rng: &mut Rng) -> R
         .or_else(|| rng.weighted(all(false)))
         .or_else(|| {
             let any = |i: &Idea| f64::from(u8::from(matches!(i.turns_on, Hinge::Nothing)));
-            rng.weighted(content.ideas.iter().map(|(_, _, i)| any(i)).collect::<Vec<_>>())
+            rng.weighted(
+                content
+                    .ideas
+                    .iter()
+                    .map(|(_, _, i)| any(i))
+                    .collect::<Vec<_>>(),
+            )
         });
     Ref::new(i.unwrap_or(0) as u16)
 }
@@ -277,7 +289,9 @@ fn open_mouths(brief: &Brief, plan: &mut Plan, story: &Story, rng: &mut Rng) -> 
             }
         };
         let at = rng.weighted(plan.nodes().map(weight).collect::<Vec<_>>());
-        let at = at.and_then(|i| plan.nodes().nth(i)).map_or(first, |(n, _)| n);
+        let at = at
+            .and_then(|i| plan.nodes().nth(i))
+            .map_or(first, |(n, _)| n);
         let n = plan.add(Site {
             words: vec![EXIT.into()],
             ..Site::default()

@@ -49,14 +49,26 @@ pub fn guard_all(w: &mut Work) {
     let mut trials: Vec<(Trial, f32)> = order.into_iter().map(|n| plan(w, n)).collect();
     // Each twist is dealt to one room, so that rooms of a place differ without waiting for each other.
     // Rooms that turn out to have no puzzle keep their share, so that the others stay what they are.
-    let asking: Vec<usize> = (0..trials.len()).filter(|i| trials[*i].0.kept == Some(0)).collect();
+    let asking: Vec<usize> = (0..trials.len())
+        .filter(|i| trials[*i].0.kept == Some(0))
+        .collect();
     let deals = w.rng.fork("deal");
     let mut dealt: BTreeMap<&str, usize> = BTreeMap::new();
     if !asking.is_empty() {
-        let names: BTreeSet<&str> = w.content.twists.iter().map(|(_, _, t)| t.name.as_str()).collect();
+        let names: BTreeSet<&str> = w
+            .content
+            .twists
+            .iter()
+            .map(|(_, _, t)| t.name.as_str())
+            .collect();
         let mut names: Vec<&str> = names.into_iter().collect();
         names.sort_by_cached_key(|t| deals.fork(t).next_u64());
-        dealt.extend(names.into_iter().enumerate().map(|(i, t)| (t, asking[i % asking.len()])));
+        dealt.extend(
+            names
+                .into_iter()
+                .enumerate()
+                .map(|(i, t)| (t, asking[i % asking.len()])),
+        );
     }
     let quests: Vec<(usize, Quest)> = asking
         .iter()
@@ -64,7 +76,9 @@ pub fn guard_all(w: &mut Work) {
             let (t, hard) = &trials[*i];
             let mut q = quest(w, t.node, &t.gifts, *hard, &t.rng)?;
             let others = dealt.iter().filter(|d| d.1 != i);
-            q.ask.theme.extend(others.map(|d| ((*d.0).to_owned(), AGAIN)));
+            q.ask
+                .theme
+                .extend(others.map(|d| ((*d.0).to_owned(), AGAIN)));
             Some((*i, q))
         })
         .collect();
@@ -82,7 +96,9 @@ pub fn guard_all(w: &mut Work) {
         }
     }
     for (_, q) in &mut alike {
-        q.ask.theme.extend(there.iter().map(|t| (t.clone(), AGAIN * AGAIN)));
+        q.ask
+            .theme
+            .extend(there.iter().map(|t| (t.clone(), AGAIN * AGAIN)));
     }
     let others = each(&alike, |(_, q)| think(&kit, q, THOUGHTS));
     for ((k, _), other) in alike.iter().zip(others) {
@@ -113,11 +129,15 @@ pub fn guard_all(w: &mut Work) {
 #[cfg(not(target_family = "wasm"))]
 fn each<T: Sync, A: Send>(of: &[T], answer: impl Fn(&T) -> A + Sync) -> Vec<A> {
     use std::sync::atomic::{AtomicUsize, Ordering};
-    let threads = std::thread::available_parallelism().map_or(1, usize::from).min(of.len());
+    let threads = std::thread::available_parallelism()
+        .map_or(1, usize::from)
+        .min(of.len());
     let next = AtomicUsize::new(0);
     let work = || {
         let mut done = Vec::new();
-        while let Some((i, x)) = Some(next.fetch_add(1, Ordering::Relaxed)).and_then(|i| Some((i, of.get(i)?))) {
+        while let Some((i, x)) =
+            Some(next.fetch_add(1, Ordering::Relaxed)).and_then(|i| Some((i, of.get(i)?)))
+        {
             done.push((i, answer(x)));
         }
         done
@@ -145,15 +165,21 @@ fn plan(w: &Work, n: NodeId) -> (Trial, f32) {
     let gifts = w.plan.get(n).map(|s| s.gifts.clone()).unwrap_or_default();
     let purpose = &w.content.rooms[w.rooms[&n].purpose];
     let part = &w.cast.part[&n];
-    let beat = w
-        .idea
-        .beats
-        .iter()
-        .find(|b| part.words.contains(&b.word));
+    let beat = w.idea.beats.iter().find(|b| part.words.contains(&b.word));
     let hard = beat.and_then(|b| b.hard);
     let quiet = part.words.iter().any(|x| x == "start") && gifts.is_empty();
     if purpose.lord.is_some() {
-        return (Trial { node: n, rng, gifts, guard: purpose.guard, kept: None, done: false }, 0.0);
+        return (
+            Trial {
+                node: n,
+                rng,
+                gifts,
+                guard: purpose.guard,
+                kept: None,
+                done: false,
+            },
+            0.0,
+        );
     }
     let mut guard = purpose.guard;
     if hard.is_some() {
@@ -164,7 +190,10 @@ fn plan(w: &Work, n: NodeId) -> (Trial, f32) {
     }
     // Nobody leaves a key lying about.
     let key = |g: &Gift| match g {
-        Gift::Item(t) => w.content.things[*t].item.as_ref().is_some_and(|i| i.uses == Uses::Once),
+        Gift::Item(t) => w.content.things[*t]
+            .item
+            .as_ref()
+            .is_some_and(|i| i.uses == Uses::Once),
         Gift::Signal(_) => true,
     };
     if gifts.iter().any(key) {
@@ -178,15 +207,33 @@ fn plan(w: &Work, n: NodeId) -> (Trial, f32) {
     }
     let hard = hard.unwrap_or(0.1 + 0.5 * part.depth);
     let kept = rng.weighted([guard.0, guard.1, guard.2].map(f64::from));
-    (Trial { node: n, rng, gifts, guard, kept, done: false }, hard)
+    (
+        Trial {
+            node: n,
+            rng,
+            gifts,
+            guard,
+            kept,
+            done: false,
+        },
+        hard,
+    )
 }
 
 fn carry_out(w: &mut Work, t: Trial) {
-    let Trial { node: n, mut rng, gifts, guard, kept, done } = t;
+    let Trial {
+        node: n,
+        mut rng,
+        gifts,
+        guard,
+        kept,
+        done,
+    } = t;
     let purpose = &w.content.rooms[w.rooms[&n].purpose];
     if let Some(rank) = purpose.lord {
         ground::shape(w, n);
-        let signal = (!gifts.is_empty()).then(|| w.signal(format!("the {} falls", rank_name(rank))));
+        let signal =
+            (!gifts.is_empty()).then(|| w.signal(format!("the {} falls", rank_name(rank))));
         fight(w, n, Some(rank), signal, &mut rng);
         lay(w, n, &gifts, signal, &mut rng);
         return;
@@ -196,7 +243,9 @@ fn carry_out(w: &mut Work, t: Trial) {
     }
     match kept {
         // What was to be kept by a puzzle none was found for is fought for, where there is fighting.
-        Some(0) if !done && !gifts.is_empty() && guard.1 > 0.0 && w.cast.part[&n].tension > 0.35 => {
+        Some(0)
+            if !done && !gifts.is_empty() && guard.1 > 0.0 && w.cast.part[&n].tension > 0.35 =>
+        {
             let signal = w.signal("its keepers are gone".into());
             fight(w, n, None, Some(signal), &mut rng);
             lay(w, n, &gifts, Some(signal), &mut rng);
@@ -231,7 +280,10 @@ fn alone(w: &Work, c: &Chamber, door: Option<Point>, taken: &[Point]) -> (Area, 
     let corner = Point::new(c.at.x - 1, c.at.y - 1);
     let mut a = Area::new("", AreaKind::Built, c.size.0 + 2, c.size.1 + 2);
     let wall = Cell {
-        form: Form::Wall { face: Dir8::S, row: 0 },
+        form: Form::Wall {
+            face: Dir8::S,
+            row: 0,
+        },
         ..Cell::default()
     };
     let from = &w.planes[c.plane];
@@ -289,7 +341,11 @@ fn quest(w: &Work, n: NodeId, gifts: &[Gift], hard: f32, rng: &Rng) -> Option<Qu
     if !gifts.is_empty() {
         let plane = &w.planes[c.plane];
         let fit = |p: &Point| c.has(*p) && plane.walk(*p) && c.fronts.iter().all(|f| f.0 != *p);
-        stands.extend([c.focus, goal.step(Dir8::E), goal.step(Dir8::W)].iter().filter(|p| fit(p)));
+        stands.extend(
+            [c.focus, goal.step(Dir8::E), goal.step(Dir8::W)]
+                .iter()
+                .filter(|p| fit(p)),
+        );
         stands.truncate(gifts.len());
         if !fit(&goal) || stands.len() < gifts.len() {
             return None;
@@ -319,16 +375,42 @@ fn quest(w: &Work, n: NodeId, gifts: &[Gift], hard: f32, rng: &Rng) -> Option<Qu
     let new = |a: &Ref<content::Ability>| {
         !w.brief.have.contains(a)
             && gifts.iter().any(|g| match g {
-                Gift::Item(t) => w.content.things[*t].item.as_ref().is_some_and(|i| i.grants.contains(a)),
+                Gift::Item(t) => w.content.things[*t]
+                    .item
+                    .as_ref()
+                    .is_some_and(|i| i.grants.contains(a)),
                 Gift::Signal(_) => false,
             })
     };
     let mut have = w.surely.get(&n).cloned().unwrap_or_default();
     have.retain(|a| !new(a));
-    let maybe = w.abilities().into_iter().filter(|a| !have.contains(a)).collect();
-    let theme = w.idea.parts.iter().chain(&w.theme.likes).cloned().chain([(FIGHTS.0.to_owned(), FIGHTS.1)]).collect();
-    let ask = Ask { have, maybe, difficulty: hard, theme, effort: Some(EFFORT) };
-    Some(Quest { room, ask, rng: rng.fork("riddle"), corner, stands })
+    let maybe = w
+        .abilities()
+        .into_iter()
+        .filter(|a| !have.contains(a))
+        .collect();
+    let theme = w
+        .idea
+        .parts
+        .iter()
+        .chain(&w.theme.likes)
+        .cloned()
+        .chain([(FIGHTS.0.to_owned(), FIGHTS.1)])
+        .collect();
+    let ask = Ask {
+        have,
+        maybe,
+        difficulty: hard,
+        theme,
+        effort: Some(EFFORT),
+    };
+    Some(Quest {
+        room,
+        ask,
+        rng: rng.fork("riddle"),
+        corner,
+        stands,
+    })
 }
 
 /// Thinks up a puzzle, its thoughts numbered from `from`.
@@ -347,13 +429,23 @@ fn think(kit: &Kit, q: &Quest, from: u64) -> Option<Puzzle> {
 /// Puts a puzzle on the floor of its room.
 fn write(w: &mut Work, n: NodeId, p: Puzzle, corner: Point, rng: &mut Rng) {
     let k = w.rooms[&n].plane;
-    let count = p.parts.iter().flat_map(|x| x.hears.map(|h| h.0).into_iter().chain(x.tells)).max();
+    let count = p
+        .parts
+        .iter()
+        .flat_map(|x| x.hears.map(|h| h.0).into_iter().chain(x.tells))
+        .max();
     let first = w.signals.len() as u32;
     for i in 0..count.map_or(0, |c| c + 1) {
         w.signal(format!("part {} of the puzzle in room {}", i + 1, n.0));
     }
     let own = |q: Point| Point::new(q.x + corner.x, q.y + corner.y);
-    let (gap, pool) = (Cell::default(), Cell { material: w.water, ..w.pool() });
+    let (gap, pool) = (
+        Cell::default(),
+        Cell {
+            material: w.water,
+            ..w.pool()
+        },
+    );
     for y in 0..p.room.h {
         for x in 0..p.room.w {
             let (l, q) = (Point::new(x, y), own(Point::new(x, y)));
@@ -367,7 +459,9 @@ fn write(w: &mut Work, n: NodeId, p: Puzzle, corner: Point, rng: &mut Rng) {
                 Ground::Wall if was => {
                     w.planes[k].put(w.content, w.theme.divider, q, Dir8::S, rng.next_u64(), None);
                 }
-                Ground::Ledge | Ground::Cliff => raise(w, k, q, |d| p.room.at(l.step(d)), p.room.at(l)),
+                Ground::Ledge | Ground::Cliff => {
+                    raise(w, k, q, |d| p.room.at(l.step(d)), p.room.at(l))
+                }
                 _ => {}
             }
         }
@@ -376,7 +470,11 @@ fn write(w: &mut Work, n: NodeId, p: Puzzle, corner: Point, rng: &mut Rng) {
     for (y, x) in (0..p.room.h).flat_map(|y| (0..p.room.w).map(move |x| (y, x))) {
         let l = Point::new(x, y);
         let beside = |g| Dir8::ALL.into_iter().any(|d| p.room.at(l.step(d)) == g);
-        let low = || Dir8::CARDINAL.into_iter().any(|d| p.room.at(l.step(d)) == Ground::Floor);
+        let low = || {
+            Dir8::CARDINAL
+                .into_iter()
+                .any(|d| p.room.at(l.step(d)) == Ground::Floor)
+        };
         if p.room.at(l) == Ground::Wall
             && beside(Ground::Ledge)
             && !low()
@@ -397,8 +495,20 @@ fn write(w: &mut Work, n: NodeId, p: Puzzle, corner: Point, rng: &mut Rng) {
             hi = Point::new(hi.x.max(t.x), hi.y.max(t.y));
         }
         let span = ((hi.x - lo.x + 1) as u16, (hi.y - lo.y + 1) as u16);
-        let role = part.hears.map(|h| h.0).or(part.tells).map(|s| first + u32::from(s));
-        let i = w.planes[k].span(w.content, part.thing, own(lo), part.facing, span, rng.next_u64(), role);
+        let role = part
+            .hears
+            .map(|h| h.0)
+            .or(part.tells)
+            .map(|s| first + u32::from(s));
+        let i = w.planes[k].span(
+            w.content,
+            part.thing,
+            own(lo),
+            part.facing,
+            span,
+            rng.next_u64(),
+            role,
+        );
         if let Some((s, _)) = part.hears {
             w.hear(first + u32::from(s), k, i);
         }
@@ -431,15 +541,24 @@ fn write(w: &mut Work, n: NodeId, p: Puzzle, corner: Point, rng: &mut Rng) {
 /// Makes a tile part of a ledge or of the wall up to it.
 fn raise(w: &mut Work, k: usize, at: Point, near: impl Fn(Dir8) -> Ground, to: Ground) {
     let (wall, ground) = (w.wall, w.ground());
-    let Some(t) = w.planes[k].area.tile_mut(at) else { return };
+    let Some(t) = w.planes[k].area.tile_mut(at) else {
+        return;
+    };
     if to == Ground::Ledge {
         *t = Tile::all(Cell { level: 1, ..ground });
         return;
     }
     // It looks away from the ledge, at corners from both of its sides.
-    let up = Dir8::CARDINAL.into_iter().chain(Dir8::ALL).find(|d| near(*d) == Ground::Ledge);
+    let up = Dir8::CARDINAL
+        .into_iter()
+        .chain(Dir8::ALL)
+        .find(|d| near(*d) == Ground::Ledge);
     let face = up.unwrap_or(Dir8::N).opposite();
-    *t = Tile::all(Cell { form: Form::Wall { face, row: 0 }, level: 0, material: wall });
+    *t = Tile::all(Cell {
+        form: Form::Wall { face, row: 0 },
+        level: 0,
+        material: wall,
+    });
 }
 
 /// Bits of floor in cut corners take the ground of the gap beside them.
@@ -471,7 +590,11 @@ pub fn slivers(w: &mut Work, n: NodeId) {
 /// Puts the gifts of a room where one finds them.
 fn lay(w: &mut Work, n: NodeId, gifts: &[Gift], signal: Option<u32>, rng: &mut Rng) {
     for (i, g) in gifts.iter().enumerate() {
-        let at = if i == 0 { w.rooms[&n].focus } else { nook(w, n) };
+        let at = if i == 0 {
+            w.rooms[&n].focus
+        } else {
+            nook(w, n)
+        };
         set_out(w, n, g, at, signal, rng);
     }
 }
@@ -480,7 +603,9 @@ fn set_out(w: &mut Work, n: NodeId, g: &Gift, at: Point, signal: Option<u32>, rn
     let k = w.rooms[&n].plane;
     match g {
         Gift::Item(item) => {
-            let Some(chest) = w.tagged("chest", rng) else { return };
+            let Some(chest) = w.tagged("chest", rng) else {
+                return;
+            };
             let t = w.planes[k].put(w.content, chest, at, Dir8::S, rng.next_u64(), signal);
             if let Some(s) = signal {
                 w.hear(s, k, t);
@@ -494,7 +619,9 @@ fn set_out(w: &mut Work, n: NodeId, g: &Gift, at: Point, signal: Option<u32>, rn
             });
         }
         Gift::Signal(s) => {
-            let Some(source) = source(w, n, rng) else { return };
+            let Some(source) = source(w, n, rng) else {
+                return;
+            };
             let t = w.planes[k].put(w.content, source, at, Dir8::S, rng.next_u64(), Some(*s));
             w.tell(*s, k, t);
             if let Some(s) = signal {
@@ -558,7 +685,8 @@ fn fight(w: &mut Work, n: NodeId, lord: Option<Role>, signal: Option<u32>, rng: 
         wants.extend(w.idea.foes.iter().cloned());
     }
     wants.extend(w.theme.foes.iter().cloned());
-    let strength = (threat * (0.6 + 0.6 * part.depth) + if lord.is_some() { 0.15 } else { 0.0 }).min(1.0);
+    let strength =
+        (threat * (0.6 + 0.6 * part.depth) + if lord.is_some() { 0.15 } else { 0.0 }).min(1.0);
     let slot = |at: Point, rank: Role| Slot {
         node: n.0,
         area: c.plane as u32,
