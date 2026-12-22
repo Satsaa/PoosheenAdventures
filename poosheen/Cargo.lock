@@ -1391,6 +1391,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "pa_pact"
+version = "0.1.0"
+dependencies = [
+ "pa_content",
+ "pa_core",
+]
+
+[[package]]
 name = "pa_tiles"
 version = "0.1.0"
 dependencies = [
@@ -1410,7 +1418,9 @@ dependencies = [
  "pa_art",
  "pa_content",
  "pa_core",
+ "pa_life",
  "pa_tiles",
+ "pa_world",
  "png",
  "pollster",
  "ron",

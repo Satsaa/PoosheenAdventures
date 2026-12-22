@@ -8,6 +8,16 @@ use content::formula::Word;
 pub struct Words(Vec<u64>);
 
 impl Words {
+    pub(crate) fn keys(&self) -> &[u64] {
+        &self.0
+    }
+
+    pub(crate) fn of(mut keys: Vec<u64>) -> Self {
+        keys.sort_unstable();
+        keys.dedup();
+        Self(keys)
+    }
+
     pub fn add(&mut self, word: &str) {
         self.put(Word::key(word));
     }

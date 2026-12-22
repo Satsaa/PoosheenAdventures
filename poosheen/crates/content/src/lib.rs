@@ -313,6 +313,21 @@ kinds! {
 }
 
 impl Content {
+    /// The number that stands for the span in `Placed::thing` where no thing is made of it.
+    pub const fn bare_span(&self, span: Ref<Span>) -> u16 {
+        self.things.len() as u16 + span.index
+    }
+
+    /// The number that stands for the `i`th of a world's grown creatures in `Placed::thing`.
+    pub const fn grown(&self, i: usize) -> u16 {
+        (self.things.len() + self.spans.len() + i) as u16
+    }
+
+    /// The other way: which grown creature a number stands for, if any.
+    pub const fn grown_of(&self, thing: u16) -> Option<usize> {
+        (thing as usize).checked_sub(self.things.len() + self.spans.len())
+    }
+
     /// The content built into the program.
     ///
     /// # Errors

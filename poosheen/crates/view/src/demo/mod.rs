@@ -50,6 +50,7 @@ impl Maker for Demo {
                 link(hole, (3, way), true),
                 link(Point::new(35, 37), (1, landing), true),
             ],
+            grown: Vec::new(),
         })
     }
 

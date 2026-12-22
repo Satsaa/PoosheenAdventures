@@ -7,7 +7,7 @@ use crate::shade::footing;
 use art::Baker;
 use content::{Content, Model, Ref, Stands, Thing};
 use core_::geom::Dir8;
-use core_::{Placed, Point, Rng};
+use core_::{Grown, Placed, Point, Rng};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -27,11 +27,22 @@ pub struct Outfit {
 #[derive(Default)]
 struct Wardrobe {
     names: BTreeMap<Outfit, u32>,
+    /// By number among the grown creatures of the world: where its model is, and what else is seen of it.
+    grown: BTreeMap<usize, Option<Guest>>,
     models: Vec<Arc<Model>>,
+}
+
+#[derive(Clone, Copy)]
+struct Guest {
+    model: u32,
+    light: Option<content::Light>,
+    /// See [`footing`].
+    footing: (f32, f32),
 }
 
 pub struct Things {
     content: Arc<Content>,
+    grown: Vec<Grown>,
     px: i32,
     /// How wide each model of the content is on the ground and how high, in tiles.
     footings: Vec<(f32, f32)>,
@@ -44,7 +55,12 @@ impl Things {
     pub const IDS: u32 = 1 << 31;
 
     pub fn new(content: Arc<Content>, px: i32) -> Self {
+        Self::of(content, Vec::new(), px)
+    }
+
+    pub fn of(content: Arc<Content>, grown: Vec<Grown>, px: i32) -> Self {
         Self {
+            grown,
             footings: content.models.iter().map(|m| footing(m.2)).collect(),
             content,
             px,
@@ -90,6 +106,53 @@ impl Things {
         });
         let first = self.content.models.len() as u32;
         number(first + i, &made.models[i as usize], clip, facing)
+    }
+
+    /// A creature of the world, by its number there.
+    pub fn grown(&self, i: usize, facing: Dir8) -> Option<Body> {
+        let known = |w: &Wardrobe| w.grown.get(&i).copied();
+        let lock = || self.made.lock().unwrap_or_else(PoisonError::into_inner);
+        let had = known(&lock());
+        let guest = had.unwrap_or_else(|| {
+            // Growing takes a moment, and others want their pictures meanwhile.
+            let creature = life::creature(self.grown.get(i)?, &self.content);
+            let mut made = lock();
+            if let Some(g) = known(&made) {
+                return g;
+            }
+            let guest = creature.map(|c| {
+                made.models.push(Arc::new(c.model));
+                let model = made.models.len() - 1;
+                Guest {
+                    model: model as u32,
+                    light: c.light,
+                    footing: footing(&made.models[model]),
+                }
+            });
+            made.grown.insert(i, guest);
+            guest
+        })?;
+        let model = lock().models[guest.model as usize].clone();
+        let (px, (r, high)) = (self.px, guest.footing);
+        Some(Body {
+            strip: number(
+                self.content.models.len() as u32 + guest.model,
+                &model,
+                "idle",
+                facing,
+            ),
+            at: Point::new(px / 2, px / 2),
+            up: 0,
+            sort: 0,
+            pose: Pose::Stands,
+            swap: 0,
+            light: guest.light,
+            light_at: Point::new(0, 0),
+            casts: guest
+                .light
+                .is_none()
+                .then_some((r * px as f32, high * px as f32)),
+        })
     }
 
     pub fn strip(&self, id: StripId) -> Fetch {

@@ -6,7 +6,7 @@ use crate::things::Things;
 use art::{Bitmap, Cover, Palette};
 use content::{Content, Model, Ref, Role, Stands};
 use core_::geom::Dir8;
-use core_::{Area, Building, Form, Placed, Point, Rng, Tri};
+use core_::{Area, Building, Form, Grown, Placed, Point, Rng, Tri};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use tiles::{CHUNK, Instance, Key, Layer, Tileset, span_height};
@@ -34,12 +34,16 @@ pub struct Looks {
 
 /// The number that stands for a span in [`Placed::thing`] where no thing of the content is made of it.
 pub fn span_thing(content: &Content, name: &str) -> Option<u16> {
-    let span = content.spans.find(name)?;
-    Some(content.things.len() as u16 + span.index)
+    Some(content.bare_span(content.spans.find(name)?))
 }
 
 impl Looks {
     pub fn new(content: Arc<Content>, px: i32) -> Self {
+        Self::of(content, Vec::new(), px)
+    }
+
+    /// With the creatures of a world. Each is grown when it is first looked at.
+    pub fn of(content: Arc<Content>, grown: Vec<Grown>, px: i32) -> Self {
         let mut set = Tileset::new(&content, px as u16);
         for (span, ..) in content.spans.iter() {
             set.stand_in(span);
@@ -55,7 +59,7 @@ impl Looks {
         Self {
             px,
             palette: Palette::new(&content.ramps),
-            things: Things::new(content.clone(), px),
+            things: Things::of(content.clone(), grown, px),
             set: Mutex::new(set),
             baker: Tileset::new(&content, px as u16),
             lots: Mutex::default(),
@@ -116,12 +120,13 @@ impl Looks {
 
     /// A body on the deck under it, if there is one.
     fn raised(&self, area: &Area, thing: &Placed, body: Body) -> Option<Body> {
-        let stands = self.content.things[Ref::new(thing.thing)].stands;
+        let grown = self.content.grown_of(thing.thing).is_some();
+        let on_floor = grown || self.content.things[Ref::new(thing.thing)].stands == Stands::Floor;
         let foot = Point::new(
             thing.at.x * self.px + body.at.x,
             thing.at.y * self.px + body.at.y,
         );
-        let up = if stands == Stands::Floor {
+        let up = if on_floor {
             self.deck(area, foot)
         } else {
             0
@@ -318,6 +323,9 @@ impl Art for Looks {
     }
 
     fn body(&self, area: &Area, thing: &Placed, beside: &[Dir8]) -> Option<Body> {
+        if let Some(i) = self.content.grown_of(thing.thing) {
+            return self.raised(area, thing, self.things.grown(i, thing.facing)?);
+        }
         if usize::from(thing.thing) >= self.content.things.len() {
             return None;
         }

@@ -3,7 +3,7 @@
 
 use art::{Bitmap, Cover, Texel};
 use core_::{
-    Area, AreaKind, Building, Cell, Dir8, Form, Link, Placed, Point, Tile, World, area::RegionInfo,
+    Area, AreaKind, Building, Cell, Dir8, Form, Grown, Link, Placed, Point, Tile, World, area::RegionInfo,
 };
 
 trait Wire: Sized {
@@ -49,9 +49,10 @@ structs! {
     Placed { thing, at, level, facing, span, seed, role }
     Link { from, to, back }
     RegionInfo { name, biome, parent, label }
-    Area { name, kind, w, h, tiles, things, buildings, owner, regions, flow, dim }
+    Area { name, kind, w, h, tiles, things, buildings, owner, regions, flow, dim, shade }
     Building { shell, at, w, h, cells, floors, doors, level, family, seed, ruin }
-    World { seed, areas, links, start }
+    Grown { seed, member, plan, way, breed, variant, showdown, rank, threat, words }
+    World { seed, areas, links, start, grown }
 }
 
 impl Wire for bool {
@@ -411,6 +412,7 @@ mod tests {
             };
         }
         area.dim = Some(0.25);
+        area.shade = vec![0.5; 6];
         area.owner = vec![[1, 2, 3, u16::MAX]; 6];
         area.regions.push(RegionInfo {
             name: "Tief".into(),
@@ -436,6 +438,18 @@ mod tests {
                 back: true,
             }],
             start: Point::new(5, 6),
+            grown: vec![Grown {
+                seed: 1,
+                member: 2,
+                plan: 3,
+                way: 4,
+                breed: Some(5),
+                variant: None,
+                showdown: Some(6),
+                rank: 4,
+                threat: 0.5,
+                words: vec![7, u64::MAX],
+            }],
         };
         let bytes = write(&world);
         assert_eq!(format!("{:?}", read(&bytes)), format!("{:?}", Some(world)));
