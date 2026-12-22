@@ -10,7 +10,7 @@
         Place("home", (home: "child", town: "parent")),
         Thing("crown", (any: ["toy", "curio"])),
     ],
-    before: [Away("child", "cave")],
+    before: [Away(who: "child", at: "cave", does: "rules")],
     asks: ["Have you seen {child}? So high, scab on the knee, talks like a duke. {child.they} did not come home, and the porridge is cold. {child.they} love{child.s} cold porridge. That is how I know.", "I am not worried. I have cleaned the oven three times. I am not worried."],
     rumours: ["{child} {parent.family} is gone since yesterday. {parent} calls from the window every hour. It goes right through one."],
     steps: [

@@ -14,7 +14,7 @@
     mood: ("pond-night", 1),
     changes: [
         Opens("glimmer"),
-        Creatures(many: 0.8, words: ["glowing"]),
+        Creatures(many: 0.8, words: ["gentle"]),
         Shows(what: "curio", many: 0.5, at: (any: ["pond"])),
     ],
     says: ["Do not fish tonight. You would not know where the fish is from.", "I dropped a spoon in our pond once, on such a night. A stranger brought it back. He was dry."],

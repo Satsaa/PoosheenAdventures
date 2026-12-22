@@ -13,7 +13,7 @@
     steps: [
         (act: Go("store"), hours: (22.5, 3.5), says: ["The shutter lifts. A paw, a sleeve, a ham. And somebody humming, whom you know: {thief}."], log: "Hide in {store} in the middle of the night, and see who comes."),
         (act: Go("den"), hours: (4, 20), says: ["Bones, licked clean, in a neat row. Five bowls, each with a name on it. A mother fox and four small ones look up, not even afraid."], log: "Follow the tracks from there to {den}, {den.way}, by day."),
-        (act: Talk("thief"), says: ["They came with the flood, all five of them. She has a bad leg. I know I ought to have asked. But then {keeper} would have said no, and I should have had to do it all the same."], log: "Talk to {thief}."),
+        (act: Talk("thief"), says: ["They turned up one morning, all five of them. She has a bad leg. I know I ought to have asked. But then {keeper} would have said no, and I should have had to do it all the same."], log: "Talk to {thief}."),
     ],
     ends: [
         (

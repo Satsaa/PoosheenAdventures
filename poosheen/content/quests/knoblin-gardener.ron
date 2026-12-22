@@ -18,5 +18,5 @@
         (act: Talk("knoblin"), hours: (21, 4), says: ["Now? With my trowel? Now! Walk normally. This is how I walk normally."], log: "Fetch the Knoblin by night, when the others sleep."),
         (act: Lead("knoblin", "house"), hours: (21, 6), log: "Bring the Knoblin to {host}'s door before the sun is up."),
     ],
-    ends: [(says: ["They said good morning to me. I said RAAA. Old habits. They laughed! It was the good sort."], pays: 1.3, leaves: ["knoblin-friend"], later: ["We have a Knoblin now. He says good morning at the top of his voice. The beans have never been so straight."])],
+    ends: [(says: ["They said good morning to me. I said RAAA. Old habits. They laughed! It was the good sort."], pays: 1.3, leaves: ["knoblin-friend"], stays: [("knoblin", "house", "ties up beans, humming")], later: ["We have a Knoblin now. He says good morning at the top of his voice. The beans have never been so straight."])],
 )

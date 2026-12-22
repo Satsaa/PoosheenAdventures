@@ -17,6 +17,10 @@
         Creatures(many: 0.6),
         Shops(at: (any: ["inn"]), how: Prices(1.3)),
     ],
-    says: ["I am not lazy. I am being poached.", "If you fry an egg on that stone, share it."],
+    says: [
+        "I am not lazy. I am being poached.",
+        "If you fry an egg on that stone, share it.",
+        "The hens are laying them boiled.",
+    ],
     after: ["Finally a breeze. I have missed my temper."],
 )

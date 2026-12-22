@@ -622,8 +622,14 @@ pub struct Quest {
 
 #[derive(Deserialize, Debug, Clone)]
 pub enum Before {
-    /// This person is not where they usually are, but there.
-    Away(String, String),
+    /// This person is not where they usually are, but there, and does this.
+    Away {
+        who: String,
+        at: String,
+        does: String,
+    },
+    /// This person lies in bed and cannot be woken.
+    Abed { who: String, does: String },
 }
 
 #[derive(Deserialize, Debug, Clone)]
@@ -700,6 +706,9 @@ pub struct End {
     /// Said in town from then on.
     #[serde(default)]
     pub later: Vec<Text>,
+    /// Where people are from then on, if there is room: who, at which place, and what they do there.
+    #[serde(default)]
+    pub stays: Vec<(String, String, String)>,
 }
 
 /// A way to come by a thing. In it, `it` is the thing and `who` the one who asked for it.
@@ -942,9 +951,14 @@ impl Kind for Quest {
         if let Some(e) = &self.during {
             names.want(e, &[Sort::Event], out);
         }
-        for Before::Away(p, at) in &self.before {
-            names.want(p, &[Sort::Person], out);
-            names.want(at, &[Sort::Place], out);
+        for b in &self.before {
+            match b {
+                Before::Away { who, at, .. } => {
+                    names.want(who, &[Sort::Person], out);
+                    names.want(at, &[Sort::Place], out);
+                }
+                Before::Abed { who, .. } => names.want(who, &[Sort::Person], out),
+            }
         }
         names.steps(&self.steps, out);
         let mut have = Vec::new();
@@ -961,6 +975,10 @@ impl Kind for Quest {
             }
             for t in e.says.iter().chain(&e.later).chain(&e.choice) {
                 names.check(t, out);
+            }
+            for (who, at, _) in &e.stays {
+                names.want(who, &[Sort::Person], out);
+                names.want(at, &[Sort::Place], out);
             }
             if e.says.is_empty() {
                 out.push("an end needs a last word".into());
@@ -1078,7 +1096,7 @@ impl Text {
                     out.push_str(match article {
                         Article::None => "",
                         Article::The => "the ",
-                        Article::A if word.starts_with(['a', 'e', 'i', 'o', 'u']) => "an ",
+                        Article::A if vowel(&word) => "an ",
                         Article::A => "a ",
                     });
                     out.push_str(&word);
@@ -1087,6 +1105,12 @@ impl Text {
         }
         capitals(&out)
     }
+}
+
+/// Whether a word begins with the sound of a vowel, so that it goes with "an".
+pub fn vowel(word: &str) -> bool {
+    let silent = ["honest", "hour", "heir", "honor"];
+    word.starts_with(['a', 'e', 'i', 'o', 'u']) || silent.iter().any(|s| word.starts_with(s))
 }
 
 fn capitals(text: &str) -> String {

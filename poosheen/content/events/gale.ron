@@ -17,6 +17,11 @@
         Creatures(many: 0.6),
         Folk(who: (any: ["young"]), goes: To(["gathering"]), does: "flies a kite made of somebody's shirt"),
     ],
-    says: ["Was that my hat? That was my hat.", "Lean into it! No, the other into it!"],
+    says: [
+        "Was that my hat? That was my hat.",
+        "Lean into it! No, the other into it!",
+        "The washing has emigrated.",
+        "I tied the cat to the table. Now I am looking for the table.",
+    ],
     after: ["I found a hat. It is a better hat. I shall say nothing."],
 )

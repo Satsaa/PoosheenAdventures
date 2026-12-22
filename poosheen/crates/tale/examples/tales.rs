@@ -23,7 +23,7 @@ fn wrap(text: &str, indent: usize) -> String {
         out.push(' ');
         line += w.len() + 1;
     }
-    out
+    out.trim_end().to_owned()
 }
 
 fn main() {

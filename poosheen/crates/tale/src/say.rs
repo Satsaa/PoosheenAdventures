@@ -22,6 +22,9 @@ impl Tale<'_> {
         let c = self.content;
         let me = &self.people[p as usize];
         let here = me.home;
+        if self.whereabouts(p, t, story).asleep {
+            return Vec::new();
+        }
         let mut rng = Rng::new(self.facts.seed)
             .fork("says")
             .nth(u64::from(p))
@@ -88,7 +91,10 @@ impl Tale<'_> {
                 news.extend(c.events[h.event].after.iter().map(|x| (x, f.clone())));
             }
         }
-        if let Some((x, f)) = rng.pick(&news) {
+        // Neighbors take turns, so that a street does not speak with one mouth.
+        let turn = p as usize + (t / 24.0) as usize;
+        if !news.is_empty() && rng.chance(0.7) {
+            let (x, f) = &news[turn % news.len()];
             add(x, f, None);
         }
         if rng.chance(0.5)
@@ -122,8 +128,12 @@ impl Tale<'_> {
             .map(|(i, w)| (libm::log(1.0 - rng.unit()) / w, i))
             .collect();
         tries.sort_by(|a, b| b.0.total_cmp(&a.0));
+        let used = Used {
+            soon: Some((t, here)),
+            ..Used::default()
+        };
         let mut many = 0;
-        for (_, i) in tries.into_iter().take(6) {
+        for (_, i) in tries.into_iter().take(10) {
             let l = &c.lines[content::Ref::new(i as u16)];
             let mut f = own.clone();
             let mut budget = 30;
@@ -133,24 +143,17 @@ impl Tale<'_> {
                 .nth(u64::from(p))
                 .nth(i as u64);
             let r = r.nth(u64::from(day(t) % YEAR / 3));
-            let got = self.bind(
-                &l.find,
-                &mut f,
-                &Used::default(),
-                &r,
-                &mut budget,
-                &mut |f| {
-                    let x = rng.pick(&l.says)?;
-                    let mut claims = Vec::new();
-                    let text = self.fill(x, f, here, t, &mut claims);
-                    claims.extend(self.found(&l.find, f));
-                    Some(Said {
-                        text,
-                        claims,
-                        quest: None,
-                    })
-                },
-            );
+            let got = self.bind(&l.find, &mut f, &used, &r, &mut budget, &mut |f| {
+                let x = &l.says[turn % l.says.len()];
+                let mut claims = Vec::new();
+                let text = self.fill(x, f, here, t, &mut claims);
+                claims.extend(self.found(&l.find, f));
+                Some(Said {
+                    text,
+                    claims,
+                    quest: None,
+                })
+            });
             if let Some(s) = got {
                 out.push(s);
                 many += 1;

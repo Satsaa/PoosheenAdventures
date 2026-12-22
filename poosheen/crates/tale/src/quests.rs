@@ -32,15 +32,27 @@ pub struct Quest {
     pub during: Option<Ref<Event>>,
     /// Names for the texts. The first is that of the quest, the others are those of means.
     pub frames: Vec<Frame>,
-    /// People who are not where they usually are until it is settled.
-    pub away: Vec<(PersonId, PlaceId, Stand)>,
+    /// People who are held somewhere until it is settled.
+    pub held: Vec<Held>,
     pub deeds: Vec<Deed>,
     pub ends: Vec<Ending>,
+}
+
+/// Somebody who is not on their usual round.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Held {
+    pub who: PersonId,
+    pub place: PlaceId,
+    pub stand: Stand,
+    pub does: String,
+    pub asleep: bool,
 }
 
 #[derive(Clone, Debug)]
 pub struct Ending {
     pub deeds: Vec<Deed>,
+    /// People who are somewhere else from then on.
+    pub stays: Vec<Held>,
     pub thanks: PersonId,
     pub effort: f64,
     pub coins: u32,
@@ -88,7 +100,6 @@ impl Quest {
 struct Draft {
     frames: Vec<Frame>,
     used: Used,
-    away: Vec<(PersonId, PlaceId, Stand)>,
 }
 
 /// How deep trades may be nested. Likelihood ends them long before; this only guards against files that
@@ -148,22 +159,37 @@ impl Tale<'_> {
         let mut d = Draft {
             frames: vec![frame.clone()],
             used: used.clone(),
-            away: Vec::new(),
         };
-        for Before::Away(p, at) in &s.before {
-            let (p, at) = (frame.person(p)?, frame.place(at)?);
-            let busy = |q: &Quest| {
-                q.giver == p
-                    || q.frames
-                        .iter()
-                        .any(|f| f.0.iter().any(|n| n.1 == Bound::Person(p)))
+        let mut held = Vec::new();
+        for b in &s.before {
+            let (Before::Away { who, does, .. } | Before::Abed { who, does }) = b;
+            let who = frame.person(who)?;
+            // Whoever is held here must not be needed by a quest made before.
+            let named = |q: &Quest| {
+                let mut all = q.frames.iter().flat_map(|f| &f.0);
+                all.any(|n| n.1 == Bound::Person(who))
             };
-            if self.quests.iter().any(busy) {
+            if self.quests.iter().any(named) {
                 return None;
             }
-            let i = self.spare(at, &mut d.used)?;
-            d.away.push((p, at, Stand::Free(i)));
-            d.used.people.push(p);
+            let (place, stand) = match b {
+                Before::Away { at, .. } => {
+                    let at = frame.place(at)?;
+                    (at, Stand::Free(self.spare(at, &mut d.used)?))
+                }
+                Before::Abed { .. } => {
+                    let me = &self.people[who as usize];
+                    (me.home, me.bed)
+                }
+            };
+            held.push(Held {
+                who,
+                place,
+                stand,
+                does: does.clone(),
+                asleep: matches!(b, Before::Abed { .. }),
+            });
+            d.used.people.push(who);
         }
         let deeds = self.steps(&s.steps, 0, giver, 0, &mut d, &rng.fork("steps"))?;
         let during = s.during.as_ref().and_then(|e| frame.event(e));
@@ -172,14 +198,31 @@ impl Tale<'_> {
             giver,
             during,
             frames: Vec::new(),
-            away: d.away.clone(),
+            held,
             deeds,
             ends: Vec::new(),
         };
         for (i, e) in s.ends.iter().enumerate() {
             let r = rng.fork("end").nth(i as u64);
             let deeds = self.steps(&e.steps, 0, giver, 0, &mut d, &r)?;
+            // Somebody who has moved away is not asked for anything else either.
+            let mut stays = Vec::new();
+            for (who, at, does) in &e.stays {
+                let (who, place) = (frame.person(who)?, frame.place(at)?);
+                let Some(i) = self.spare(place, &mut d.used) else {
+                    continue;
+                };
+                d.used.people.push(who);
+                stays.push(Held {
+                    who,
+                    place,
+                    stand: Stand::Free(i),
+                    does: does.clone(),
+                    asleep: false,
+                });
+            }
             quest.ends.push(Ending {
+                stays,
                 deeds,
                 thanks: e.thanks.as_ref().map_or(Some(giver), |n| frame.person(n))?,
                 effort: 0.0,
@@ -372,7 +415,6 @@ impl Tale<'_> {
                 let mut own = Draft {
                     frames: d.frames.clone(),
                     used: d.used.clone(),
-                    away: d.away.clone(),
                 };
                 own.frames.push(f.clone());
                 let at = own.frames.len() - 1;

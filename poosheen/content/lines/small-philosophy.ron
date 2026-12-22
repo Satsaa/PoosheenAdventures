@@ -1,0 +1,12 @@
+(
+    about: "Thoughts one has while leaning on something.",
+    who: (any: ["old", "calm", "idle", "outdoorsy"], never: ["monke", "ghostly-folk", "odd-knoblin"]),
+    weight: 0.8,
+    says: [
+        "I lost a button in the spring, and a friend in the summer. I found the button.",
+        "People say time flies. Not here. Here it walks, and stops to chat.",
+        "I counted my blessings yesterday. I got to nine, and then the pot boiled over.",
+        "If you listen to a snail long enough, you will have missed lunch.",
+        "I used to worry about everything. Now I take turns.",
+    ],
+)

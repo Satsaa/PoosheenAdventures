@@ -36,7 +36,7 @@ struct Ahead<'t, 'c> {
 
 impl Ahead<'_, '_> {
     fn at(&mut self, t: Time) -> &[Happening] {
-        if t < self.from + 3.0 || t > self.to - 1.0 {
+        if self.to == 0.0 || t < self.from + 3.0 || t > self.to - 1.0 {
             (self.from, self.to) = (t - 4.0, t + 72.0);
             self.on = self
                 .tale
@@ -102,6 +102,15 @@ impl Tale<'_> {
         let mut tries = 0;
         while i < deeds.len() {
             let d = deeds[i];
+            // From when it is asked for, the calendar knows that somebody waits.
+            let waits = match out.visits.first() {
+                Some(v) if i > 0 => self.awaits(q, 0, v.0),
+                _ => Vec::new(),
+            };
+            if waits != ahead.story.awaited {
+                ahead.story.awaited = waits;
+                (ahead.from, ahead.to) = (0.0, 0.0);
+            }
             let latest = d.within.map(|w| now + f64::from(w));
             let done = self.earliest(d, q, now.max(not_before[i]), at, &led, &mut ahead);
             let late = match (&done, latest) {
@@ -171,7 +180,13 @@ impl Tale<'_> {
             .and_then(|p| led.iter().rev().find(|l| l.0 == p))
             .map(|l| l.1);
         let mut t = now;
-        let end = now + f64::from(AHEAD) * 24.0;
+        // Whoever only asks at certain times may have to be waited for longer: nobody is waiting yet.
+        let ahead_days = if ahead.story.awaited.is_empty() {
+            4 * AHEAD
+        } else {
+            AHEAD
+        };
+        let end = now + f64::from(ahead_days) * 24.0;
         while t < end {
             if let Some(e) = d.during {
                 // Straight on to when it is next.
@@ -182,9 +197,9 @@ impl Tale<'_> {
                     e,
                     place,
                     t,
-                    AHEAD,
+                    ahead_days,
                     &self.facts,
-                    &Story::default(),
+                    &ahead.story,
                     self.content,
                 )?;
                 t = t.max(h.from);
@@ -206,7 +221,8 @@ impl Tale<'_> {
                         on: ahead.at(t),
                     };
                     let w = m.whereabouts(p, t);
-                    (!w.asleep && w.coming.is_none()).then_some(w.place)
+                    let held = q.held.iter().any(|h| h.who == p);
+                    ((held || !w.asleep) && w.coming.is_none()).then_some(w.place)
                 }
                 _ => None,
             };

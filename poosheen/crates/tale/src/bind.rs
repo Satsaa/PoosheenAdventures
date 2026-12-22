@@ -1,7 +1,7 @@
 //! Finding people, places and things of the world that fit what a file asks for, and telling of them by name.
 
 use crate::Tale;
-use crate::calendar::{Scope, Story, Time, place_weight};
+use crate::calendar::{Awaited, Scope, Story, Time, place_weight};
 use crate::facts::{PlaceId, carries};
 use crate::people::PersonId;
 use content::creature::Breed;
@@ -83,27 +83,32 @@ pub struct Used {
     pub free: Vec<u16>,
     pub things: Vec<Ref<Thing>>,
     pub ways: Vec<usize>,
+    /// Somebody speaks at this time and place: only events that come there soon are worth a word.
+    pub soon: Option<(Time, PlaceId)>,
 }
+
+/// Days ahead that people can tell.
+const TELLS: f64 = 9.0;
 
 /// Days looked ahead for an event a quest needs.
 pub const AHEAD: u32 = 2 * content::tale::YEAR;
 
 impl Tale<'_> {
-    /// Whether the event ever comes to this place, story aside.
+    /// Whether the event comes to this place when somebody waits for it.
     pub(crate) fn comes(&self, e: Ref<Event>, p: PlaceId) -> bool {
-        let next = |from: Time| {
-            self.calendar.next(
-                e,
-                p,
-                from,
-                AHEAD,
-                &self.facts,
-                &Story::default(),
-                self.content,
-            )
+        let story = Story {
+            awaited: vec![Awaited {
+                quest: 0,
+                event: e,
+                place: p,
+                from: 0.0,
+                to: None,
+            }],
+            ..Story::default()
         };
-        // Not just once.
-        next(0.0).is_some_and(|h| next(h.to).is_some())
+        self.calendar
+            .next(e, p, 0.0, AHEAD, &self.facts, &story, self.content)
+            .is_some()
     }
 
     fn person_weight(&self, w: &Who, suits: &Suits, f: &Frame, used: &Used, p: PersonId) -> f64 {
@@ -292,8 +297,15 @@ impl Tale<'_> {
     }
 
     /// Checks too dear to make for every candidate.
-    fn stands_up(&self, find: &Find, b: Bound, f: &Frame) -> bool {
+    fn stands_up(&self, find: &Find, b: Bound, f: &Frame, soon: Option<(Time, PlaceId)>) -> bool {
         match (find, b) {
+            (Find::Event(..), Bound::Event(e)) => soon.is_none_or(|(now, here)| {
+                let story = Story::default();
+                let next = self
+                    .calendar
+                    .next(e, here, now, 10, &self.facts, &story, self.content);
+                next.is_some_and(|h| h.from > now && h.from < now + TELLS * 24.0)
+            }),
             (Find::Place(_, s), Bound::Place(p)) => {
                 let under = s.under.as_ref().and_then(|n| f.event(n));
                 under.is_none_or(|e| self.comes(e, p))
@@ -333,7 +345,7 @@ impl Tale<'_> {
                 return None;
             }
             *budget -= 1;
-            if !self.stands_up(find, b, frame) {
+            if !self.stands_up(find, b, frame, used.soon) {
                 continue;
             }
             frame.0.push((name.clone(), b));
@@ -534,9 +546,11 @@ fn number(n: u32) -> String {
 
 /// With "a" or "an", or without for what there are always several of.
 fn article(name: &str) -> String {
-    match name.chars().next() {
-        _ if name.ends_with('s') && !name.ends_with("ss") => name.into(),
-        Some('a' | 'e' | 'i' | 'o' | 'u') => format!("an {name}"),
-        _ => format!("a {name}"),
+    if name.ends_with('s') && !name.ends_with("ss") {
+        name.into()
+    } else if content::tale::vowel(name) {
+        format!("an {name}")
+    } else {
+        format!("a {name}")
     }
 }

@@ -11,6 +11,7 @@
         Thing("bloom", (all: ["moon-plant"])),
         Thing("draught", (all: ["remedy"])),
     ],
+    before: [Abed(who: "child", does: "sleeps, and smiles")],
     asks: [
         "{child} laughed at the moon, and has slept ever since. Four days. {child.they} smile{child.s} in {child.their} sleep, and that is what frightens me.",
         "Speak softly. No, do not. I would give anything for {child} to be woken by noise.",

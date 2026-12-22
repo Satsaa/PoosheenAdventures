@@ -1,0 +1,692 @@
+//! Rules every tale keeps, over many made-up worlds. No entry of the content is named here but in the tests that
+//! try out new ones.
+
+use content::Content;
+use content::tale::{At, Find, Kin, YEAR};
+use graph::plan::Gift;
+use pa_tale as tale;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::OnceLock;
+use tale::{Claim, Done, Scope, Shows, Stand, Story, Tale, Whereabouts, day, hour, sketch};
+
+fn content() -> &'static Content {
+    static C: OnceLock<Content> = OnceLock::new();
+    C.get_or_init(|| Content::embedded().unwrap_or_else(|p| panic!("{}", p.join("\n"))))
+}
+
+fn told(seed: u64, across: i32) -> Tale<'static> {
+    Tale::tell(sketch::world(seed, across, content()), content())
+}
+
+/// Runs a check on many seeds, some at a time.
+fn over(seeds: std::ops::Range<u64>, check: impl Fn(u64) + Sync) {
+    let next = std::sync::atomic::AtomicU64::new(seeds.start);
+    std::thread::scope(|s| {
+        for _ in 0..4 {
+            s.spawn(|| {
+                loop {
+                    let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    if i >= seeds.end {
+                        break;
+                    }
+                    check(i);
+                }
+            });
+        }
+    });
+}
+
+#[test]
+fn made_up_worlds_are_sound() {
+    over(0..40, |seed| {
+        let f = sketch::world(seed, 5, content());
+        assert_eq!(f.flaws(), Vec::<String>::new());
+    });
+}
+
+/// Everything the main way needs is there with every event going on at once and forever.
+#[test]
+fn no_event_blocks_the_main_way() {
+    let changed = std::sync::Mutex::new((0, 0, 0, 0));
+    over(0..60, |seed| {
+        let t = told(seed, 5);
+        assert!(t.harmless.holds(&t.facts, t.content), "seed {seed}");
+        // And at any moment, what is open is no less than that.
+        let story = Story::default();
+        for i in 0..60 {
+            let now = t.now(f64::from(i) * 23.7, &story);
+            for (w, way) in t.facts.ways.iter().enumerate() {
+                let open = t.open(w, &now, &story);
+                if !way.latent && !open {
+                    assert!(
+                        t.harmless.shuts[w],
+                        "seed {seed}: way {w} is shut and was needed"
+                    );
+                    changed.lock().unwrap().0 += 1;
+                }
+                if way.latent && open {
+                    assert!(t.harmless.opens[w]);
+                    changed.lock().unwrap().1 += 1;
+                }
+            }
+            for (g, spare) in t.facts.gifts.iter().zip(&t.harmless.spares) {
+                let Gift::Item(item) = g.what else { continue };
+                if !g.sold {
+                    continue;
+                }
+                let shop = t.shop(&now, g.at);
+                let tags = &t.content.things[item].tags;
+                let there = shop.open && !tags.iter().any(|x| shop.without.contains(&x.0));
+                assert!(there || *spare, "seed {seed}: a shop lacks what is needed");
+                changed.lock().unwrap().2 += usize::from(!there);
+            }
+        }
+        changed.lock().unwrap().3 += t
+            .harmless
+            .shuts
+            .iter()
+            .zip(&t.facts.ways)
+            .filter(|(s, w)| !**s && !w.latent)
+            .count();
+    });
+    let (shut, opened, lacking, kept) = *changed.lock().unwrap();
+    // The test means nothing if events never tried.
+    assert!(
+        shut > 50 && opened > 50 && lacking > 0 && kept > 50,
+        "{shut} {opened} {lacking} {kept}"
+    );
+}
+
+#[test]
+fn every_quest_can_be_done_from_any_day() {
+    let seen = std::sync::Mutex::new(BTreeMap::<String, usize>::new());
+    over(0..60, |seed| {
+        let t = told(seed, 5);
+        for q in &t.quests {
+            let name = t.content.quests.name(q.shape);
+            *seen.lock().unwrap().entry(name.into()).or_default() += 1;
+            for end in 0..q.ends.len() {
+                for from in [0.0, 24.0 * 17.0 + 13.3, 24.0 * 200.0 + 2.2] {
+                    let walk = t
+                        .walk(q, end, from)
+                        .unwrap_or_else(|e| panic!("seed {seed}, {name}: {e}"));
+                    check_walk(&t, q, end, from, &walk);
+                }
+            }
+        }
+    });
+    let seen = seen.into_inner().unwrap();
+    println!("{seen:?}");
+    for (_, name, _) in content().quests.iter() {
+        assert!(
+            seen.contains_key(name),
+            "{name} never comes up in 60 worlds"
+        );
+    }
+}
+
+/// Looks at a walk without the help of whoever made it.
+fn check_walk(t: &Tale, q: &tale::Quest, end: usize, from: f64, walk: &tale::Walk) {
+    let known = t.known();
+    let story = Story::default();
+    assert_eq!(walk.visits.len(), q.way(end).count() + 1);
+    let story = Story {
+        awaited: awaited(t, q, walk.visits[0].0),
+        ..story
+    };
+    let mut last = from;
+    let mut led = BTreeMap::new();
+    for (d, (time, place)) in q.way(end).zip(&walk.visits[1..]) {
+        assert!(*time >= last);
+        assert!(known.reached(*place), "nobody gets there");
+        if let Some(w) = d.within {
+            assert!(*time <= last + f64::from(w) + 1e-6);
+        }
+        if let Some(h) = d.hours {
+            assert!(tale::calendar::between(hour(*time), h));
+        }
+        if let Some(e) = d.during {
+            let on = t.calendar.during(*time, *time + 1e-6, &story, t.content);
+            assert!(
+                on.iter().any(|h| h.event == e && t.felt(h.scope, *place)),
+                "not going on there"
+            );
+        }
+        assert!(d.needs.is_empty() || d.needs.iter().any(|a| known.can.contains_key(a)));
+        match d.what {
+            Done::Talk(p) | Done::Give(_, p, _) | Done::Pay(p, _) | Done::Buy(_, p, _) => {
+                let at = match led.get(&p) {
+                    Some(at) => *at,
+                    None => held_alone(t, q, p, *time, &story).place,
+                };
+                assert_eq!(at, *place, "nobody there to talk to");
+            }
+            Done::Take(_, p, s) | Done::Beat(_, p, s) => {
+                assert_eq!(p, *place);
+                assert!(t.facts.places[p as usize].free.contains(&s));
+            }
+            Done::Go(p) => assert_eq!(p, *place),
+            Done::Lead(who, p) => {
+                assert_eq!(p, *place);
+                led.insert(who, p);
+            }
+            Done::Mend(w) => assert!(t.facts.ways[w].latent && t.harmless.opens[w]),
+        }
+        last = *time + 0.25;
+    }
+}
+
+/// What the calendar knows once this quest alone was taken on.
+fn awaited(t: &Tale, q: &tale::Quest, from: f64) -> Vec<tale::Awaited> {
+    let i = t.quests.iter().position(|o| o.giver == q.giver).unwrap() as u32;
+    let mut story = Story::default();
+    t.accept(i, from, &mut story);
+    story.awaited
+}
+
+fn held_alone(t: &Tale, q: &tale::Quest, p: u32, time: f64, story: &Story) -> Whereabouts {
+    let on = t.around(time, story);
+    let m = tale::people::Moment {
+        quests: std::slice::from_ref(q),
+        ..t.moment(&on, story)
+    };
+    m.whereabouts(p, time)
+}
+
+/// Whoever is held by one quest is not needed by another, and nothing of one lies where that of another does.
+#[test]
+fn quests_keep_out_of_each_others_way() {
+    over(0..60, |seed| {
+        let t = told(seed, 5);
+        let mut spots = BTreeSet::new();
+        for (i, q) in t.quests.iter().enumerate() {
+            for h in &q.held {
+                for (j, o) in t.quests.iter().enumerate() {
+                    let named = o
+                        .frames
+                        .iter()
+                        .flat_map(|f| &f.0)
+                        .any(|n| n.1 == tale::Bound::Person(h.who));
+                    assert!(i == j || !named, "seed {seed}: {i} holds whom {j} needs");
+                }
+            }
+            for d in q.deeds.iter().chain(q.ends.iter().flat_map(|e| &e.deeds)) {
+                if let Done::Take(_, _, s) | Done::Beat(_, _, s) = d.what {
+                    assert!(spots.insert(s), "seed {seed}: two things on one tile");
+                }
+            }
+        }
+        let givers: BTreeSet<_> = t.quests.iter().map(|q| q.giver).collect();
+        assert_eq!(givers.len(), t.quests.len());
+    });
+}
+
+#[test]
+fn nobody_is_in_two_places_or_on_anothers_tile() {
+    over(0..24, |seed| {
+        let t = told(seed, 4);
+        let mut settled = Story::default();
+        for i in 0..t.quests.len() as u32 {
+            t.settle(i, 0, 30.0, &mut settled);
+        }
+        for story in [Story::default(), settled] {
+            let mut last: Vec<Option<Whereabouts>> = vec![None; t.people.len()];
+            for i in 0..24 * 4 * 12 {
+                let time = 48.0 + f64::from(i) * 0.25;
+                let on = t.around(time, &story);
+                let m = t.moment(&on, &story);
+                let mut taken: BTreeMap<(u32, Stand), u32> = BTreeMap::new();
+                for p in 0..t.people.len() as u32 {
+                    let w = m.whereabouts(p, time);
+                    if let Some(o) = taken.insert((w.place, w.stand), p) {
+                        let who = |p: u32| {
+                            (
+                                t.people[p as usize].trade.map(|x| t.content.trades.name(x)),
+                                t.people[p as usize].home,
+                                m.whereabouts(p, time),
+                            )
+                        };
+                        panic!(
+                            "seed {seed}, hour {time}: {o} {:?} and {p} {:?}",
+                            who(o),
+                            who(p)
+                        );
+                    }
+                    // Whoever turns up elsewhere has walked there: looked at closely, each step begins
+                    // where they stood, or where they had nearly arrived.
+                    if let Some(l) = &last[p as usize]
+                        && l.place != w.place
+                        && p % 5 == 0
+                    {
+                        let mut before = l.clone();
+                        for k in 1..=25 {
+                            let at = time - 0.25 + f64::from(k) * 0.01;
+                            let now = m.whereabouts(p, at);
+                            if now.place != before.place {
+                                let from = now.coming.map(|c| c.0);
+                                let half = before.coming.filter(|c| c.2 < 0.5).map(|c| c.0);
+                                let ok = from.is_none() && half == Some(now.place)
+                                    || from == Some(half.unwrap_or(before.place))
+                                    || from == Some(before.place);
+                                assert!(
+                                    ok,
+                                    "seed {seed}, hour {at}: {p} came from nowhere, {before:?} {now:?}"
+                                );
+                            }
+                            before = now;
+                        }
+                    }
+                    last[p as usize] = Some(w);
+                }
+            }
+        }
+    });
+}
+
+/// What is said of the world is so, looked up again in plain ways.
+#[test]
+fn what_people_claim_is_true() {
+    let count = std::sync::Mutex::new([0usize; 5]);
+    over(0..16, |seed| {
+        let t = told(seed, 5);
+        let story = Story::default();
+        for p in 0..t.people.len() as u32 {
+            for d in [1.0, 11.0, 40.0] {
+                let time = d * 24.0 + 9.0 + f64::from(p % 9);
+                for s in t.says(p, time, &story) {
+                    assert!(!s.text.contains(['{', '<']), "{}", s.text);
+                    for c in &s.claims {
+                        count.lock().unwrap()[kind(c)] += 1;
+                        check_claim(&t, c, &s.text);
+                    }
+                }
+            }
+        }
+    });
+    let count = count.into_inner().unwrap();
+    println!("{count:?}");
+    assert!(count.iter().all(|c| *c > 100), "{count:?}");
+}
+
+const fn kind(c: &Claim) -> usize {
+    match c {
+        Claim::Toward(..) => 0,
+        Claim::Lies(..) => 1,
+        Claim::Comes(..) => 2,
+        Claim::Kin(..) => 3,
+        Claim::Barred(..) => 4,
+    }
+}
+
+fn check_claim(t: &Tale, c: &Claim, text: &str) {
+    match c {
+        Claim::Toward(a, b, d) => {
+            let (p, q) = (
+                t.facts.places[*a as usize].at,
+                t.facts.places[*b as usize].at,
+            );
+            let (x, y) = (q.x - p.x, q.y - p.y);
+            let Some(d) = d else {
+                return assert_eq!(t.facts.top(*a), t.facts.top(*b));
+            };
+            // North is up, and up is less y.
+            assert!(!d.contains("north") || y < 0, "{text}");
+            assert!(!d.contains("south") || y > 0, "{text}");
+            assert!(!d.contains("east") || x > 0, "{text}");
+            assert!(!d.contains("west") || x < 0, "{text}");
+        }
+        Claim::Lies(thing, at) => {
+            let there = t
+                .facts
+                .gifts
+                .iter()
+                .any(|g| g.what == Gift::Item(*thing) && g.at == *at);
+            assert!(there && t.known().reached(*at), "{text}");
+        }
+        Claim::Comes(e, at, now, days) => {
+            // Counted day by day.
+            let story = Story::default();
+            let mut d = 0;
+            loop {
+                let from = if d == 0 {
+                    *now
+                } else {
+                    f64::from(day(*now) + d) * 24.0
+                };
+                let to = f64::from(day(*now) + d + 1) * 24.0;
+                let on = t.calendar.during(from, to, &story, t.content);
+                if on.iter().any(|h| h.event == *e && t.felt(h.scope, *at)) {
+                    break;
+                }
+                d += 1;
+                assert!(d < 200, "{text}");
+            }
+            assert_eq!(d, *days, "{text}");
+        }
+        Claim::Kin(a, kin, b) => {
+            let back = t.people[*b as usize]
+                .kin
+                .iter()
+                .find(|k| k.1 == *a)
+                .map(|k| k.0);
+            let other = match kin {
+                Kin::Parent => Kin::Child,
+                Kin::Child => Kin::Parent,
+                Kin::Partner => Kin::Partner,
+                Kin::Sibling => Kin::Sibling,
+                Kin::Grandparent => Kin::Grandchild,
+                Kin::Grandchild => Kin::Grandparent,
+            };
+            assert_eq!(back, Some(other), "{text}");
+        }
+        Claim::Barred(w) => {
+            let w = &t.facts.ways[*w];
+            assert!(
+                !w.latent && !w.secret && w.bar != graph::plan::Bar::Open,
+                "{text}"
+            );
+        }
+    }
+}
+
+#[test]
+fn events_come_about_as_often_as_they_say() {
+    let c = content();
+    let sums = std::sync::Mutex::new(BTreeMap::<String, (f64, usize, usize)>::new());
+    over(0..30, |seed| {
+        let f = sketch::world(seed, 5, c);
+        let cal = tale::Calendar::new(&f, c);
+        for (e, name, _) in c.events.iter() {
+            let (mean, drawn, gave_way) = cal.tally(e, 2 * YEAR, c);
+            let mut s = sums.lock().unwrap();
+            let s = s.entry(name.into()).or_default();
+            *s = (s.0 + mean, s.1 + drawn, s.2 + gave_way);
+        }
+    });
+    for (name, (mean, drawn, gave_way)) in sums.into_inner().unwrap() {
+        println!("{name}: {mean:.0} meant, {drawn} drawn, {gave_way} gave way");
+        let e = &c.events[c.events.find(&name).unwrap()];
+        let alone = !c
+            .events
+            .iter()
+            .any(|x| x.2.calls.iter().any(|f| c.events.name(f.event) == name));
+        if e.chance > 0.0 && e.follows.is_empty() && alone && mean > 30.0 {
+            // Five times what chance allows.
+            let off = (drawn as f64 - mean).abs();
+            assert!(
+                off < 5.0 * mean.sqrt() + 1.0,
+                "{name}: {drawn} instead of {mean:.0}"
+            );
+        }
+        assert!(
+            gave_way as f64 <= drawn as f64 * 0.6,
+            "{name} mostly gives way: {gave_way} of {drawn}"
+        );
+        let waits = e
+            .when
+            .iter()
+            .any(|w| matches!(w, content::tale::When::Since(_)));
+        assert!(drawn > 0 || waits, "{name} never comes");
+    }
+}
+
+/// Events that shun each other never meet, and the answer does not depend on how one asks.
+#[test]
+fn the_calendar_gives_the_same_answer_however_asked() {
+    over(0..12, |seed| {
+        let c = content();
+        let f = sketch::world(seed, 4, c);
+        let cal = tale::Calendar::new(&f, c);
+        let story = Story::default();
+        let all = cal.during(0.0, 24.0 * 80.0, &story, c);
+        for i in 0..150 {
+            let t = f64::from(i) * 12.7;
+            let one = cal.during(t, t + 1e-6, &story, c);
+            let same: Vec<_> = all
+                .iter()
+                .filter(|h| h.from < t + 1e-6 && h.to > t)
+                .cloned()
+                .collect();
+            assert_eq!(one, same, "seed {seed}, hour {t}");
+        }
+        for (i, a) in all.iter().enumerate() {
+            for b in all[i + 1..].iter().take_while(|b| b.from < a.to) {
+                let (x, y) = (&c.events[a.event], &c.events[b.event]);
+                let shuns = x
+                    .never_with
+                    .iter()
+                    .any(|w| y.tags.iter().any(|t| t.0 == w.0))
+                    || y.never_with
+                        .iter()
+                        .any(|w| x.tags.iter().any(|t| t.0 == w.0));
+                let region = |s| match s {
+                    Scope::World => None,
+                    Scope::Region(r) => Some(r),
+                    Scope::Place(p) => Some(f.places[p as usize].region),
+                };
+                let near = match (a.scope, b.scope) {
+                    (Scope::Place(p), Scope::Place(q)) => p == q,
+                    (p, q) => region(p).is_none() || region(q).is_none() || region(p) == region(q),
+                };
+                // An event may meet itself, as rain after rain does.
+                assert!(
+                    a.event == b.event || !shuns || !near,
+                    "{} and {}",
+                    x.name,
+                    y.name
+                );
+            }
+        }
+    });
+}
+
+#[test]
+fn what_events_show_has_room() {
+    let shown = std::sync::Mutex::new(0);
+    over(0..16, |seed| {
+        let t = told(seed, 5);
+        let mut quests = BTreeSet::new();
+        for q in &t.quests {
+            for d in q.deeds.iter().chain(q.ends.iter().flat_map(|e| &e.deeds)) {
+                if let Done::Take(_, _, s) | Done::Beat(_, _, s) = d.what {
+                    quests.insert(s);
+                }
+            }
+        }
+        for i in 0..100 {
+            let now = t.now(f64::from(i) * 17.3, &Story::default());
+            let mut spots = BTreeSet::new();
+            for s in t.shown(&now) {
+                assert!(
+                    spots.insert(s.spot) && !quests.contains(&s.spot),
+                    "seed {seed}"
+                );
+                if let Shows::Thing(x) = s.what {
+                    assert!(!t.content.things[x].name.is_empty());
+                }
+                *shown.lock().unwrap() += 1;
+            }
+        }
+    });
+    assert!(*shown.lock().unwrap() > 500);
+}
+
+#[test]
+fn the_same_seed_tells_the_same_tale_on_any_thread() {
+    let print = |t: &Tale| {
+        format!(
+            "{:?} {:?} {:?}",
+            t.people,
+            t.quests,
+            t.says(3, 100.0, &Story::default())
+        )
+    };
+    let here = print(&told(5, 5));
+    let there = std::thread::scope(|s| {
+        let all: Vec<_> = (0..3).map(|_| s.spawn(|| print(&told(5, 5)))).collect();
+        all.into_iter()
+            .map(|h| h.join().unwrap())
+            .collect::<Vec<_>>()
+    });
+    assert!(there.iter().all(|t| *t == here));
+    assert_ne!(here, print(&told(6, 5)));
+}
+
+/// The characters there is one of live in nearly every world, and once.
+#[test]
+fn characters_turn_up() {
+    let c = content();
+    let seen = std::sync::Mutex::new(BTreeMap::<String, usize>::new());
+    over(0..40, |seed| {
+        let t = told(seed, 5);
+        for (r, name, f) in c.figures.iter() {
+            let n = t.people.iter().filter(|p| p.figure == Some(r)).count();
+            assert!(f.many.is_some() || n <= 1);
+            *seen.lock().unwrap().entry(name.into()).or_default() += usize::from(n > 0);
+        }
+    });
+    println!("{seen:?}");
+    let least = |name: &str| {
+        if c.figures[c.figures.find(name).unwrap()].many.is_none() {
+            34
+        } else {
+            8
+        }
+    };
+    for (name, n) in seen.into_inner().unwrap() {
+        assert!(n >= least(&name), "{name} lives in {n} worlds of 40");
+    }
+}
+
+/// A new event, trade, line and quest are one file each, and take part at once.
+#[test]
+fn one_file_is_enough() {
+    let c = Content::embedded_with(&[
+        (
+            "events/frogs.ron",
+            r#"(name: "Frogs", called: "the rain of frogs", about: "They come down.", tags: ["frog-rain"],
+                at: World, chance: 0.2, starts: (9, 10), lasts: (2, 3),
+                changes: [Shows(what: "curio", many: 1, at: (any: ["water"]))], says: ["Mind your head."])"#,
+        ),
+        (
+            "trades/clockmaker.ron",
+            r#"(name: "clockmaker", tags: ["grown", "clockmaker"], age: Grown, weight: 30, wears: [("smith", [She, He, They])],
+                round: [(from: 8, at: Home, does: "ticks"), (from: 21, at: Home, does: "sleeps", asleep: true)],
+                says: ["{me} is my name. You are late."])"#,
+        ),
+        (
+            "quests/clock.ron",
+            r#"(name: "Late", about: "A test.", weight: 50, find: [Person("a", (any: ["clockmaker"])), Event("e", (any: ["frog-rain"])),
+                Place("p", (any: ["water"], never: ["in-town"], under: "e"))], asks: ["Go to {p}, {p.way}, on {e}."],
+                steps: [(act: Go("p"), during: "e")], ends: [(says: ["So it is true."])])"#,
+        ),
+    ])
+    .unwrap_or_else(|p| panic!("{}", p.join("\n")));
+    let t = Tale::tell(sketch::world(1, 5, &c), &c);
+    let is = |p: &tale::Person| p.trade.is_some_and(|t| c.trades[t].name == "clockmaker");
+    assert!(t.people.iter().any(is));
+    let e = c.events.find("frogs").unwrap();
+    let year = t
+        .calendar
+        .during(0.0, 24.0 * f64::from(YEAR), &Story::default(), &c);
+    assert!(year.iter().any(|h| h.event == e));
+    assert!(t.quests.iter().any(|q| c.quests.name(q.shape) == "clock"));
+}
+
+#[test]
+fn mistakes_in_files_say_where() {
+    let wrong = |file: &str, text: &str, wants: &[&str]| {
+        let e = Content::embedded_with(&[(file, text)])
+            .err()
+            .unwrap_or_default()
+            .join("\n");
+        assert!(
+            e.starts_with(file) && wants.iter().all(|w| e.contains(w)),
+            "{e}"
+        );
+    };
+    let event = |more: &str| {
+        format!(
+            "(name: \"X\", called: \"x\", about: \"\", tags: [\"x\"], chance: 0.1,\n starts: (1, 2), lasts: (2, 3),\n {more})"
+        )
+    };
+    wrong(
+        "events/x.ron",
+        &event("at: Regions((any: [\"foresst\"]))"),
+        &[":3:", "foresst"],
+    );
+    wrong(
+        "events/x.ron",
+        &event("at: World, follows: [(event: \"x\", chance: 1)]"),
+        &["follows itself"],
+    );
+    wrong(
+        "events/x.ron",
+        &event("at: World, changes: [Shuts(\"nothing-such\")]"),
+        &[":3:", "nothing-such"],
+    );
+    let quest = |asks: &str, act: &str| {
+        format!(
+            "(name: \"Q\", about: \"\", find: [Person(\"a\", ()), Thing(\"t\", ())],\n asks: [\"{asks}\"],\n steps: [(act: {act})], ends: [(says: [\"Ha.\"])])"
+        )
+    };
+    wrong(
+        "quests/x.ron",
+        &quest("I miss {b}.", "Talk(\"a\")"),
+        &[":2:", "\"b\""],
+    );
+    wrong(
+        "quests/x.ron",
+        &quest("I miss {a.nose}.", "Talk(\"a\")"),
+        &[":2:", "a.nose"],
+    );
+    wrong(
+        "quests/x.ron",
+        &quest("Hm.", "Give(what: \"t\", to: \"a\")"),
+        &["before it was had"],
+    );
+    wrong(
+        "quests/x.ron",
+        &quest("Hm.", "Talk(\"t\")"),
+        &["is a thing"],
+    );
+}
+
+/// Words that events hand to creatures are words creatures know.
+#[test]
+fn words_for_creatures_are_known() {
+    let c = content();
+    let mut known = BTreeSet::new();
+    let mut add = |f: &content::creature::Fit| {
+        for w in f
+            .only
+            .iter()
+            .chain(&f.needs)
+            .chain(f.suits.iter().map(|s| &s.0))
+        {
+            known.insert(w.text.clone());
+        }
+    };
+    c.plans.iter().for_each(|x| add(&x.2.fit));
+    c.ways.iter().for_each(|x| add(&x.2.fit));
+    c.features.iter().for_each(|x| add(&x.2.fit));
+    c.coats.iter().for_each(|x| add(&x.2.fit));
+    c.variants.iter().for_each(|x| add(&x.2.fit));
+    c.attacks.iter().for_each(|x| add(&x.2.fit));
+    c.kits.iter().for_each(|x| add(&x.2.fit));
+    for (_, name, e) in c.events.iter() {
+        for change in &e.changes {
+            if let content::tale::Change::Creatures { words, .. } = change {
+                for w in words {
+                    assert!(known.contains(w), "{name}: no creature minds \"{w}\"");
+                }
+            }
+        }
+        assert!(
+            !matches!(&e.at, At::Places(s) if s.any.is_empty()),
+            "{name} is at no sort of place"
+        );
+    }
+    let first = |f: &[Find]| matches!(f.first(), Some(Find::Person(..)));
+    assert!(c.quests.iter().all(|q| first(&q.2.find)));
+}

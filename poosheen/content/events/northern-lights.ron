@@ -12,7 +12,7 @@
     mood: ("northern-lights", 1),
     changes: [
         Folk(who: (any: ["old", "young", "learned"]), goes: To(["gathering"]), does: "looks up with an open mouth"),
-        Creatures(many: 0.5, words: ["glowing"]),
+        Creatures(many: 0.5, words: ["magic"]),
         Shows(what: "curio", many: 0.5, at: (any: ["old-stones", "high-place"])),
     ],
     says: ["That is the sky doing its washing.", "Whistle, and it comes closer. Do not whistle."],

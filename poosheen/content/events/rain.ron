@@ -15,6 +15,12 @@
         Folk(who: (any: ["young", "old"]), goes: Home, does: "watches the rain"),
         Creatures(many: 0.8),
     ],
-    says: ["Wet, isn't it.", "Good weather for frogs. Ask any frog."],
+    says: [
+        "Wet, isn't it.",
+        "Good weather for frogs. Ask any frog.",
+        "I put out every pot I have. It is quite a tune by now.",
+        "The roof leaks in one place only. I have named it.",
+        "My umbrella went off with somebody else's umbrella.",
+    ],
     after: ["The whole street smells of worms. I like it."],
 )

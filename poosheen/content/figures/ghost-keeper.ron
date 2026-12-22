@@ -1,5 +1,5 @@
 (
-    name: "The Quiet One",
+    name: "the quiet one",
     about: "Somebody who has been at the graveyard longer than its wall. Not unkind. Not quite there.",
     tags: ["ghostly-folk", "wise", "sad"],
     looks: Breed("cat"),

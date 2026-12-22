@@ -1,10 +1,13 @@
 (
     about: "What others dream of.",
-    who: (any: ["gossip", "old", "idle"]),
-    weight: 1.6,
+    who: (any: ["gossip", "old", "idle", "sells"], never: ["odd-knoblin", "ghostly-folk"]),
+    weight: 1.4,
     find: [Person("other", (any: ["grown", "old", "young"], town: "me", stranger: "me"))],
     says: [
         "I asked {other} what {other.they} would wish for. '{other.wants}.' Those very words. Well, {other.they} said it to the cat. I was nearby.",
         "{other}, the {other.trade}: a good soul. Never lend {other.them} a ladder.",
+        "If you see {other}, do not mention the soup. {other.they} know{other.s} which soup.",
+        "{other} waved at me this morning. What does {other.they} want?",
+        "Between us: {other} talks in {other.their} sleep. The whole street knows: '{other.wants}!'",
     ],
 )

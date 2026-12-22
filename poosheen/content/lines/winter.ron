@@ -1,9 +1,10 @@
 (
     when: [Season([Winter])],
     who: (never: ["monke", "ghostly-folk"]),
-    weight: 0.7,
-    
+    weight: 0.55,
     says: [
         "In winter one learns whom one likes, for there is one stove.",
+        "My washing froze. The trousers stood by the door all night, like a guest.",
+        "It is so cold that the ducks have started walking.",
     ],
 )

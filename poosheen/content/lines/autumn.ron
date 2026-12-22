@@ -1,9 +1,10 @@
 (
     when: [Season([Autumn])],
     who: (never: ["monke", "ghostly-folk"]),
-    weight: 0.7,
-    
+    weight: 0.55,
     says: [
         "The leaves are leaving. That is where they have the name from.",
+        "I have put up forty jars of plums. Nobody here likes plums. It is about winning.",
+        "In autumn everything smells of somebody else's fire.",
     ],
 )

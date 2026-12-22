@@ -17,6 +17,12 @@
         Folk(who: (never: ["sells", "guard", "bold"]), goes: To(["square"]), does: "looks at things nobody needs"),
         Shows(what: "shop", many: 2.5, at: (any: ["square"])),
     ],
-    says: ["Three for two! Of what? Of these!", "I bought a thing. I do not know what it is. It was cheap."],
+    says: [
+        "Three for two! Of what? Of these!",
+        "I bought a thing. I do not know what it is. It was cheap.",
+        "They have a cheese there that has a bodyguard.",
+        "I haggled so well that he cried. Then he sold me his handkerchief.",
+        "Do not buy the soup. It is dye.",
+    ],
     after: ["They left at dawn. So did my savings."],
 )

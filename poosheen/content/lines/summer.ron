@@ -1,9 +1,10 @@
 (
     when: [Season([Summer])],
     who: (never: ["monke", "ghostly-folk"]),
-    weight: 0.7,
-    
+    weight: 0.55,
     says: [
         "The days are so long that I have started a second breakfast to fill them.",
+        "I have eaten so many cherries that I rattle.",
+        "Somebody mows at dawn. When I find out who, there will be one lawn fewer.",
     ],
 )

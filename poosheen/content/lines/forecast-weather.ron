@@ -6,5 +6,6 @@
     says: [
         "{sky}: {sky.days}. The ants have moved upstairs.",
         "I smell {sky}. Not now. {sky.days}, I should say.",
+        "{sky.days}, {sky}. You need not believe me. My left ear does not need you to believe it, either.",
     ],
 )

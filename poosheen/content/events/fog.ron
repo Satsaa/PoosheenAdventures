@@ -15,6 +15,11 @@
         Creatures(many: 1.2, words: ["ghostly"]),
         Shows(what: "curio", many: 0.4, at: (any: ["mire", "old-stones"])),
     ],
-    says: ["Who's there? Oh. It is me, in the window.", "I said good morning to a post. It was the politest talk I have had all week."],
+    says: [
+        "Who's there? Oh. It is me, in the window.",
+        "I said good morning to a post. It was the politest talk I have had all week.",
+        "I went out for milk and came back with a sheep.",
+        "The bell sounds as though it were under a pillow.",
+    ],
     after: ["Now that one can see again: who painted my door?"],
 )

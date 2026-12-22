@@ -1,11 +1,14 @@
 (
     about: "The lie of the land.",
-    who: (never: ["monke", "odd-knoblin", "ghostly-folk"]),
-    weight: 1,
+    who: (any: ["grown", "old"], never: ["monke", "odd-knoblin", "ghostly-folk"]),
+    weight: 0.8,
     find: [Place("spot", (any: ["wild"], near: "me"))],
     says: [
         "Go and see {spot}, if you have not. It is {spot.way}. Tell it I said hello.",
         "My first kiss was at {spot}. My second was at {spot}, too, but with a different result.",
         "{spot}? {spot.way}. You cannot miss it. I have, twice, but you cannot.",
+        "When I want to be alone I go to {spot}. So does everybody. It is quite crowded with people being alone.",
+        "I had a dream about {spot}. In it there was a door. There is no door. I have been to look, more than once.",
+        "The wind comes from {spot} today. One can smell it. Do not ask me of what.",
     ],
 )

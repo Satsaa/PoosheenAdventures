@@ -221,10 +221,14 @@ fn line(text: &str, problem: &str) -> String {
     let Some(word) = problem.split('"').nth(1) else {
         return String::new();
     };
-    // Within a text it may stand in braces.
-    let whole = text
-        .find(&format!("\"{word}\""))
-        .or_else(|| text.find(word));
+    // Within a text it stands in braces, perhaps after an article.
+    let forms = [
+        format!("\"{word}\""),
+        format!("{{{word}"),
+        format!(" {word}}}"),
+        word.to_owned(),
+    ];
+    let whole = forms.iter().find_map(|f| text.find(f));
     whole.map_or_else(String::new, |at| {
         format!(":{}", text[..at].matches('\n').count() + 1)
     })

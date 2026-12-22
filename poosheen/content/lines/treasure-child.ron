@@ -1,0 +1,10 @@
+(
+    about: "Children look under things.",
+    who: (any: ["child"]),
+    weight: 1.3,
+    find: [Place("spot", (never: ["in-town"], near: "me")), Thing("it", (lies: "spot"))],
+    says: [
+        "I know where there is {a it}! At {spot}! I am not allowed to go there, so I cannot say how I know.",
+        "Swap you a secret. {a it}, at {spot}. Now you. You have none? That is cheating.",
+    ],
+)

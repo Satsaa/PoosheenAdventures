@@ -13,7 +13,7 @@
     mood: ("thunder", 1),
     changes: [
         Folk(goes: Home, does: "counts between flash and bang"),
-        Creatures(many: 0.5, words: ["spark"]),
+        Creatures(many: 0.5, words: ["fierce"]),
         Shows(what: "raw", many: 0.6, at: (any: ["high-place"])),
     ],
     says: ["That one hit the old oak. The old oak hits back, you know.", "I am not under the table because I am afraid. I like it here."],

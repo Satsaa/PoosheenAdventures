@@ -39,7 +39,24 @@ pub struct Story {
     pub since: BTreeMap<String, Time>,
     /// Quests settled: when, and by which end.
     pub settled: BTreeMap<u32, (Time, usize)>,
+    /// Events that somebody waits for.
+    pub awaited: Vec<Awaited>,
 }
+
+/// While a quest waits for an event, that event is likelier where the quest needs it: a promise made to a
+/// player is kept within days, however rare the thing is otherwise. What has been is not changed by it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Awaited {
+    pub quest: u32,
+    pub event: Ref<Event>,
+    pub place: PlaceId,
+    pub from: Time,
+    /// Once the quest is settled.
+    pub to: Option<Time>,
+}
+
+/// The least chance, on each day that suits, of an event somebody waits for.
+const AWAITED: f64 = 0.4;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Scope {
@@ -146,10 +163,40 @@ impl Calendar {
         }
     }
 
+    /// Whether an event that never comes by itself may come of this one, over however many others.
+    fn brings(&self, k: usize, event: Ref<Event>, c: &Content) -> bool {
+        // Causes come earlier in the order, so this ends.
+        let Some(e) = self.order.iter().position(|o| *o == event) else {
+            return false;
+        };
+        c.events[event].chance == 0.0
+            && self.causes[e]
+                .iter()
+                .any(|(j, _)| *j == k || self.brings(k, self.order[*j], c))
+    }
+
     /// Those of the event that begin with this day's draw, before any gives way.
     fn wanted(&self, k: usize, d: u32, story: &Story, c: &Content, memo: &Memo) -> Vec<Happening> {
         let e = &c.events[self.order[k]];
         let own = self.seed.fork(c.events.name(self.order[k]));
+        // From the day after it was asked for, so that nothing changes behind anybody's back.
+        let start = f64::from(d) * 24.0;
+        let waits = |scope: Scope| {
+            story.awaited.iter().any(|a| {
+                let own = a.event == self.order[k];
+                (own || self.brings(k, a.event, c))
+                    && a.from < start
+                    && a.to.is_none_or(|t| t > start)
+                    && self.touch(scope, Scope::Place(a.place))
+            })
+        };
+        let likely = |scope: Scope, chance: f64| {
+            if waits(scope) {
+                chance.max(AWAITED)
+            } else {
+                chance
+            }
+        };
         let mut out = Vec::new();
         let mut add = |scope: Scope, r: &mut Rng, chance: f64, from: &dyn Fn(&mut Rng) -> Time| {
             if !r.chance(chance) {
@@ -171,7 +218,7 @@ impl Calendar {
             let today = own.nth(u64::from(d));
             for (scope, chance) in &self.scopes[k] {
                 let mut r = today.nth(number(*scope));
-                add(*scope, &mut r, *chance, &|r| {
+                add(*scope, &mut r, likely(*scope, *chance), &|r| {
                     let start = r.range(f64::from(e.starts.0), f64::from(e.starts.1));
                     f64::from(d) * 24.0 + start
                 });
@@ -198,7 +245,8 @@ impl Calendar {
                             } else {
                                 *chance
                             };
-                            add(*scope, &mut r2, f64::from(f.chance) * fits, &|_| at);
+                            let chance = likely(*scope, f64::from(f.chance) * fits);
+                            add(*scope, &mut r2, chance, &|_| at);
                         }
                     }
                 }

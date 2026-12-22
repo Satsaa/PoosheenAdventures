@@ -15,11 +15,11 @@ mod say;
 pub mod sketch;
 
 pub use bind::{Bound, Claim, Frame};
-pub use calendar::{Calendar, Happening, Scope, Story, Time, day, hour};
+pub use calendar::{Awaited, Calendar, Happening, Scope, Story, Time, day, hour};
 pub use facts::{Facts, Lies, Place, PlaceId, Region, Spot, Way};
 pub use people::{Person, PersonId, Stand, Stay, Whereabouts};
 pub use prove::Walk;
-pub use quests::{Deed, Done, Ending, Quest};
+pub use quests::{Deed, Done, Ending, Held, Quest};
 pub use say::Said;
 
 use content::creature::{Breed, Variant};
@@ -188,9 +188,10 @@ impl<'c> Tale<'c> {
         // Quests take from the front, events from the back.
         let mut left: Vec<usize> = self.facts.places.iter().map(|p| p.free.len()).collect();
         for q in &self.quests {
-            let away = q.away.iter().map(|a| (a.1, a.2));
-            for (p, s) in away {
-                if let Stand::Free(i) = s {
+            let stays = q.ends.iter().flat_map(|e| &e.stays);
+            for h in q.held.iter().chain(stays) {
+                let p = h.place;
+                if let Stand::Free(i) = h.stand {
                     left[p as usize] = left[p as usize]
                         .min(self.facts.places[p as usize].free.len() - i as usize - 1);
                 }
@@ -329,9 +330,45 @@ impl<'c> Tale<'c> {
         }
     }
 
+    /// Notes down that a quest was taken on. What it waits for will not be long.
+    pub fn accept(&self, quest: u32, t: Time, story: &mut Story) {
+        story
+            .awaited
+            .extend(self.awaits(&self.quests[quest as usize], quest, t));
+    }
+
+    pub(crate) fn awaits(&self, q: &Quest, quest: u32, t: Time) -> Vec<Awaited> {
+        let mut out: Vec<Awaited> = Vec::new();
+        for d in q.deeds.iter().chain(q.ends.iter().flat_map(|e| &e.deeds)) {
+            let Some(event) = d.during else { continue };
+            let place = match d.what {
+                Done::Take(_, p, _) | Done::Go(p) | Done::Beat(_, p, _) | Done::Lead(_, p) => p,
+                Done::Mend(w) => self.facts.ways[w].from,
+                Done::Talk(p) | Done::Give(_, p, _) | Done::Pay(p, _) | Done::Buy(_, p, _) => {
+                    self.people[p as usize].home
+                }
+            };
+            if !out.iter().any(|a| a.event == event && a.place == place) {
+                out.push(Awaited {
+                    quest,
+                    event,
+                    place,
+                    from: t,
+                    to: None,
+                });
+            }
+        }
+        out
+    }
+
     /// Notes down that a quest was settled by one of its ends.
     pub fn settle(&self, quest: u32, end: usize, t: Time, story: &mut Story) {
         story.settled.insert(quest, (t, end));
+        for a in &mut story.awaited {
+            if a.quest == quest && a.to.is_none() {
+                a.to = Some(t);
+            }
+        }
         let shape = &self.content.quests[self.quests[quest as usize].shape];
         for w in &shape.ends[end].leaves {
             story.since.entry(w.0.clone()).or_insert(t);

@@ -2,6 +2,7 @@
 
 use crate::calendar::{Happening, Story, Time, day, hour};
 use crate::facts::{Facts, Known, PlaceId};
+use crate::quests::Held;
 use crate::{Quest, Scope};
 use content::creature::{Breed, Kit};
 use content::tale::{Age, Change, Figure, Goes, Kin, Looks, Pronoun, Trade, Turn, Where};
@@ -25,6 +26,8 @@ pub struct Person {
     pub trade: Option<Ref<Trade>>,
     pub figure: Option<Ref<Figure>>,
     pub home: PlaceId,
+    /// Their own tile at home, kept free for them whether they are in or not.
+    pub bed: Stand,
     pub work: Option<PlaceId>,
     pub kin: Vec<(Kin, PersonId)>,
     pub wants: Option<String>,
@@ -96,11 +99,6 @@ impl Person {
     pub fn usual(&self, hour: f32) -> &Stay {
         let i = self.round.iter().rposition(|s| s.from <= hour);
         &self.round[i.unwrap_or(self.round.len() - 1)]
-    }
-
-    pub fn at_home(&self) -> Stand {
-        let home = self.round.iter().find(|s| s.place == self.home);
-        home.map_or(Stand::Spot(0), |s| s.stand)
     }
 }
 
@@ -184,7 +182,7 @@ pub fn settle(facts: &Facts, known: &Known, content: &Content) -> Vec<Person> {
             let Some(t) = p.trade else { continue };
             let t = &content.trades[t];
             p.wants = r.pick(&t.wants).cloned();
-            let bed = p.at_home();
+            let bed = p.bed;
             p.round = plan_day(
                 &t.round, p.home, bed, p.work, facts, known, content, &mut seats, &mut r,
             );
@@ -260,6 +258,7 @@ fn figures(
                 trade: None,
                 figure: Some(figure),
                 home,
+                bed,
                 work: None,
                 kin: Vec::new(),
                 wants: r.pick(&f.wants).cloned(),
@@ -361,6 +360,7 @@ fn household(
             trade: None,
             figure: None,
             home,
+            bed,
             work: None,
             kin: kin[i]
                 .iter()
@@ -680,25 +680,27 @@ pub struct Moment<'a> {
 }
 
 impl Moment<'_> {
-    fn away(&self, p: PersonId) -> Option<(PlaceId, Stand)> {
-        let open = |i: usize| !self.story.settled.contains_key(&(i as u32));
-        let quests = self.quests.iter().enumerate().filter(|(i, _)| open(*i));
-        quests
-            .flat_map(|(_, q)| &q.away)
-            .find(|a| a.0 == p)
-            .map(|a| (a.1, a.2))
+    /// Held somewhere by a quest, or gone to live there since it was settled.
+    fn held(&self, p: PersonId, t: Time) -> Option<&Held> {
+        self.quests.iter().enumerate().find_map(|(i, q)| {
+            let list = match self.story.settled.get(&(i as u32)) {
+                Some((since, end)) if *since <= t => &q.ends[*end].stays,
+                _ => &q.held,
+            };
+            list.iter().find(|h| h.who == p)
+        })
     }
 
     /// Without regard to the time it takes to get there.
     fn stands(&self, p: PersonId, t: Time) -> Stay {
         let me = &self.people[p as usize];
-        if let Some((place, stand)) = self.away(p) {
+        if let Some(h) = self.held(p, t) {
             return Stay {
                 from: 0.0,
-                place,
-                stand,
-                does: "waits".into(),
-                asleep: false,
+                place: h.place,
+                stand: h.stand,
+                does: h.does.clone(),
+                asleep: h.asleep,
             };
         }
         let usual = me.usual(hour(t));
@@ -706,7 +708,7 @@ impl Moment<'_> {
         let home = |does: &str| Stay {
             from: usual.from,
             place: me.home,
-            stand: me.at_home(),
+            stand: me.bed,
             does: does.into(),
             asleep: usual.asleep,
         };
@@ -745,25 +747,34 @@ impl Moment<'_> {
                         let Some(place) = place else { continue };
                         if !mine {
                             // Nobody stays in the way of the crowd.
-                            return if usual.place == place {
+                            return if usual.place == place && me.home != place {
                                 home(does)
                             } else {
                                 usual.clone()
                             };
                         }
+                        // Who lives there keeps their tile.
+                        if me.home == place {
+                            return usual.clone();
+                        }
+                        let lives = self.people.iter().filter(|q| q.home == place);
+                        let kept: Vec<Stand> = lives.map(|q| q.bed).collect();
                         let goers = self.people[..p as usize]
                             .iter()
                             .enumerate()
                             .filter(|(i, q)| {
                                 self.facts.top(q.home) == town
+                                    && q.home != place
                                     && called(q)
-                                    && self.away(*i as u32).is_none()
+                                    && self.held(*i as u32, t).is_none()
                             })
                             .count();
-                        return if goers < self.facts.places[place as usize].spots.len() {
+                        let spots = self.facts.places[place as usize].spots.len() as u16;
+                        let mut free = (0..spots).map(Stand::Spot).filter(|s| !kept.contains(s));
+                        return if let Some(stand) = free.nth(goers) {
                             Stay {
                                 place,
-                                stand: Stand::Spot(goers as u16),
+                                stand,
                                 ..home(does)
                             }
                         } else {
@@ -777,6 +788,11 @@ impl Moment<'_> {
     }
 
     pub fn whereabouts(&self, p: PersonId, t: Time) -> Whereabouts {
+        self.trace(p, t, 3)
+    }
+
+    /// `back`: how many legs of their way may be looked back on.
+    fn trace(&self, p: PersonId, t: Time, back: u8) -> Whereabouts {
         let now = self.stands(p, t);
         let mut out = Whereabouts {
             place: now.place,
@@ -802,7 +818,14 @@ impl Moment<'_> {
             })
             .fold(f64::MIN, f64::max);
         if since > f64::MIN && since >= 1e-4 {
-            let from = self.stands(p, since - 1e-4);
+            let mut from = self.stands(p, since - 1e-4);
+            // Called away before they had come far, they set out from where they had been before.
+            if back > 0
+                && let Some((place, stand, share)) = self.trace(p, since - 1e-4, back - 1).coming
+                && share < 0.5
+            {
+                (from.place, from.stand) = (place, stand);
+            }
             // Nobody is on the road forever, however far it is.
             let takes = (self.facts.apart(from.place, out.place) / STROLL).clamp(0.05, 1.5);
             let share = (t - since) / takes;
