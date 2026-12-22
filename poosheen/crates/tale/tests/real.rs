@@ -128,7 +128,7 @@ fn tales_fit_real_worlds() {
     let c = Content::embedded().unwrap_or_else(|p| panic!("{}", p.join("\n")));
     let c = Arc::new(c);
     let seen = std::sync::Mutex::new((0, 0, 0, 0, 0, 0, 0, 0));
-    over(0..8, |seed| {
+    over(0..core_::trials(8), |seed| {
         let (made, facts, give) = real(seed, &c);
         assert_eq!(facts.flaws(), Vec::<String>::new(), "seed {seed}");
         let again = real(seed, &c);

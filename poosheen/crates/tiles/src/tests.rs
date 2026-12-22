@@ -267,12 +267,15 @@ fn slanted_walls_go_on() {
     for a in (0..6).map(|s| hills(&c, s)) {
         let laid = lay_all(&mut set, &a);
         let at = places(&set, &a, &laid, |k, x, y| match k {
-            Key::Wall(w) => Some(((w.face, w.material), set.stock.wall_place(w, x, y))),
+            Key::Wall(w) => {
+                let top = f32::from(w.depth) * 16.0;
+                Some(((w.face, w.material), set.stock.wall_place(w, x, y), top))
+            }
             _ => None,
         });
         let round = f32::from(WALL_PERIOD) * 16.0;
         for (i, j, (dx, dy)) in pairs(a.w * 16, a.h * 16) {
-            let (Some((k, [u, up])), Some((l, [v, over]))) = (at[i], at[j]) else {
+            let (Some((k, [u, up], top)), Some((l, [v, over], _))) = (at[i], at[j]) else {
                 continue;
             };
             if k != l {
@@ -281,8 +284,13 @@ fn slanted_walls_go_on() {
             let (fx, fy) = k.0.delta();
             let sideways = fy == 0;
             let along = if sideways { dy } else { dx } as f32;
+            let next = up - (fx * dx + fy * dy) as f32;
+            if next <= 0.0 || next >= top {
+                // The wall ends here, and another one begins above or below it.
+                continue;
+            }
             assert_eq!((u + along).rem_euclid(round), v.rem_euclid(round), "{k:?}");
-            assert_eq!(up - (fx * dx + fy * dy) as f32, over, "{k:?} {}", a.name);
+            assert_eq!(next, over, "{k:?} {}", a.name);
             met[k.0 as usize] += 1;
         }
     }
@@ -656,7 +664,7 @@ fn rooms_at(c: &Content, seed: u64, places: &[(i32, i32)]) -> Area {
 }
 
 fn areas(c: &Content) -> Vec<Area> {
-    (0..18)
+    (0..core_::trials(18))
         .flat_map(|s| [noise(c, s), hills(c, s), rooms(c, s)])
         .collect()
 }

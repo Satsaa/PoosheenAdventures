@@ -33,7 +33,7 @@ fn all(check: impl Fn(u64, &Made, &mut Vec<String>) + Sync) {
                 let (w, h) = sizes[seed as usize % 3];
                 s.spawn(move || (seed, world(seed, w, h)))
             };
-            let hands: Vec<_> = (1..=12).map(of).collect();
+            let hands: Vec<_> = (1..=core_::trials(12)).map(of).collect();
             hands
                 .into_iter()
                 .map(|h| h.join().expect("a world came out"))
@@ -403,7 +403,7 @@ fn large_worlds_hold_and_have_a_town_from_the_start() {
                     .collect::<Vec<_>>()
             })
         };
-        let hands: Vec<_> = (1..=6).map(one).collect();
+        let hands: Vec<_> = (1..=core_::trials(6)).map(one).collect();
         hands
             .into_iter()
             .flat_map(|h| h.join().expect("a world came out"))
@@ -483,7 +483,7 @@ fn most_low_bridges_have_another_near_and_few_heights_are_for_nothing() {
 /// Whole countries of the size worlds usually have: small ones hold too few bridges to show what is wrong.
 #[test]
 fn bridges_and_stairs_of_large_worlds_rest_on_ground() {
-    let seeds: Vec<u64> = (7..=14).collect();
+    let seeds: Vec<u64> = (7..7 + core_::trials(8)).collect();
     let next = std::sync::atomic::AtomicUsize::new(0);
     let look = |seed: u64| {
         let made = world(seed, 480, 360);
@@ -566,6 +566,7 @@ fn nobody_comes_in_with_less_than_was_planned() {
 }
 
 #[test]
+#[ignore = "it counts, so it needs its many seeds: in full runs"]
 fn worlds_end_in_many_ways() {
     let settings = Settings {
         land: land::Settings::sized(300, 220),

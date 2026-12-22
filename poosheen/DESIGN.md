@@ -185,7 +185,7 @@ A quest `find`s a Person, Place, Thing, Event, Foe, Way or Hurdle, each by tags 
 event, between hours, or within so many hours of the last. Texts name what was found: `{who}`, `{a thing}`,
 `{place.way}`, and bend with it: `{who.they} know{who.s}`, `{event} come{event.s}` (an event of more than one is `many`).
 
-To add one, write the file and run `cargo test -p pa_content -p pa_tale`. Unknown names, tags and fields, things given before
+To add one, write the file and run `./check.py content tale`. Unknown names, tags and fields, things given before
 they were had, and events that bring themselves about are reported with file and line. A new shape or event needs no
 Rust. Look at it with `cargo run -p pa_tale --example tales -- SEED 5 quests` (0 instead of 5 for a real world, `sorts` for what there is of everything).
 

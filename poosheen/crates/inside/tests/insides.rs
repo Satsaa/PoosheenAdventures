@@ -45,7 +45,7 @@ fn is_key(t: Ref<content::Thing>) -> bool {
 
 #[test]
 fn every_place_can_be_done_and_keeps_its_promises() {
-    each(0..60, |name, seed, brief, x| {
+    each(0..core_::trials(60), |name, seed, brief, x| {
         let at = format!("{name} {seed}");
         assert!(
             x.verdict.troubles.is_empty(),
@@ -97,7 +97,7 @@ fn every_place_can_be_done_and_keeps_its_promises() {
 
 #[test]
 fn no_dead_end_is_empty() {
-    each(0..40, |name, seed, brief, x| {
+    each(0..core_::trials(40), |name, seed, brief, x| {
         if matches!(brief.why, Why::Home | Why::Trade) {
             return;
         }
@@ -144,7 +144,7 @@ fn the_same_seed_gives_the_same_place() {
 
 #[test]
 fn homes_fill_their_plot() {
-    each(0..30, |name, seed, brief, x| {
+    each(0..core_::trials(30), |name, seed, brief, x| {
         if brief.plot.is_empty() {
             return;
         }

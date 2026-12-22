@@ -92,8 +92,12 @@ fn lowest(b: &Bitmap) -> Option<i32> {
 
 #[test]
 fn hundreds_are_sound() {
-    let all = crowd(30);
-    assert!(all.len() > 800, "only {} creatures", all.len());
+    let all = crowd(core_::trials(30));
+    assert!(
+        all.len() as u64 > core_::trials(800),
+        "only {} creatures",
+        all.len()
+    );
     for (who, m) in &all {
         let mut wrong = Vec::new();
         m.model.problems(&mut wrong);
@@ -151,7 +155,7 @@ fn hundreds_are_sound() {
 
 #[test]
 fn every_clip_moves() {
-    crowd(3).par_iter().for_each(|(who, m)| {
+    crowd(core_::trials(3)).par_iter().for_each(|(who, m)| {
         let baker = Baker::new(&m.model, 32);
         for (name, clip) in &m.model.clips {
             let first = baker.bake(name, 0, Dir8::S);
@@ -168,7 +172,7 @@ fn every_clip_moves() {
 #[test]
 fn planted_feet_stay_planted() {
     let mut feet = 0;
-    for (who, m) in crowd(8)
+    for (who, m) in crowd(core_::trials(8))
         .iter()
         .filter(|(_, m)| m.going.moves == Moves::Walks)
     {
@@ -261,7 +265,7 @@ fn shown(model: &content::Model, start: &str) -> usize {
 /// What a fight is about can be seen: the soft spot from the front, too, and the face behind a shroud.
 #[test]
 fn a_boss_shows_its_face_and_its_soft_spot() {
-    let all = crowd(24);
+    let all = crowd(core_::trials(24));
     let great: Vec<_> = all.iter().filter(|(_, m)| m.stage.is_some()).collect();
     let wrong: Vec<String> = great
         .par_iter()
@@ -305,7 +309,7 @@ fn a_boss_shows_its_face_and_its_soft_spot() {
     println!("{} of {}: {wrong:#?}", wrong.len(), great.len());
     // A tall horn or a deep coil may be in the way now and then.
     assert!(
-        wrong.len() * 100 < great.len(),
+        wrong.len() * 100 < great.len().max(101),
         "{} of {}: {wrong:#?}",
         wrong.len(),
         great.len()

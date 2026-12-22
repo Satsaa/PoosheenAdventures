@@ -38,7 +38,7 @@ fn over(seeds: std::ops::Range<u64>, check: impl Fn(u64) + Sync) {
 
 #[test]
 fn made_up_worlds_are_sound() {
-    over(0..40, |seed| {
+    over(0..core_::trials(40), |seed| {
         let f = sketch::world(seed, 5, content());
         assert_eq!(f.flaws(), Vec::<String>::new());
     });
@@ -48,7 +48,7 @@ fn made_up_worlds_are_sound() {
 #[test]
 fn no_event_blocks_the_main_way() {
     let changed = std::sync::Mutex::new((0, 0, 0, 0));
-    over(0..60, |seed| {
+    over(0..core_::trials(60), |seed| {
         let t = told(seed, 5);
         assert!(t.harmless.holds(&t.facts, t.content), "seed {seed}");
         // And at any moment, what is open is no less than that.
@@ -100,7 +100,7 @@ fn no_event_blocks_the_main_way() {
 #[test]
 fn every_quest_can_be_done_from_any_day() {
     let seen = std::sync::Mutex::new(BTreeMap::<String, usize>::new());
-    over(0..60, |seed| {
+    over(0..core_::trials(60), |seed| {
         let t = told(seed, 5);
         for q in &t.quests {
             let name = t.content.quests.name(q.shape);
@@ -196,7 +196,7 @@ fn held_alone(t: &Tale, q: &tale::Quest, p: u32, time: f64, story: &Story) -> Wh
 /// Whoever is held by one quest is not needed by another, and nothing of one lies where that of another does.
 #[test]
 fn quests_keep_out_of_each_others_way() {
-    over(0..60, |seed| {
+    over(0..core_::trials(60), |seed| {
         let t = told(seed, 5);
         let mut spots = BTreeSet::new();
         for (i, q) in t.quests.iter().enumerate() {
@@ -223,7 +223,7 @@ fn quests_keep_out_of_each_others_way() {
 
 #[test]
 fn nobody_is_in_two_places_or_on_anothers_tile() {
-    over(0..24, |seed| {
+    over(0..core_::trials(24), |seed| {
         let t = told(seed, 4);
         let mut settled = Story::default();
         for i in 0..t.quests.len() as u32 {
@@ -287,7 +287,7 @@ fn nobody_is_in_two_places_or_on_anothers_tile() {
 #[test]
 fn what_people_claim_is_true() {
     let count = std::sync::Mutex::new([0usize; 5]);
-    over(0..16, |seed| {
+    over(0..core_::trials(16), |seed| {
         let t = told(seed, 5);
         let story = Story::default();
         for p in 0..t.people.len() as u32 {
@@ -433,7 +433,7 @@ fn events_come_about_as_often_as_they_say() {
 /// Events that shun each other never meet, and the answer does not depend on how one asks.
 #[test]
 fn the_calendar_gives_the_same_answer_however_asked() {
-    over(0..12, |seed| {
+    over(0..core_::trials(12), |seed| {
         let c = content();
         let f = sketch::world(seed, 4, c);
         let cal = tale::Calendar::new(&f, c);
@@ -483,7 +483,7 @@ fn the_calendar_gives_the_same_answer_however_asked() {
 #[test]
 fn what_events_show_has_room() {
     let shown = std::sync::Mutex::new(0);
-    over(0..16, |seed| {
+    over(0..core_::trials(16), |seed| {
         let t = told(seed, 5);
         let mut quests = BTreeSet::new();
         for q in &t.quests {
@@ -696,7 +696,7 @@ fn words_for_creatures_are_known() {
 #[test]
 fn a_joke_is_told_once() {
     let sums = std::sync::Mutex::new((0, 0, 0));
-    over(0..12, |seed| {
+    over(0..core_::trials(12), |seed| {
         let t = told(seed, 5);
         let story = Story::default();
         let mut by: BTreeMap<(u32, String), u32> = BTreeMap::new();

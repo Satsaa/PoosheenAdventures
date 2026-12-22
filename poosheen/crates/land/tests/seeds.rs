@@ -71,7 +71,7 @@ fn nothing_breaks_a_rule() {
     let count = std::env::var("LAND_SEEDS")
         .ok()
         .and_then(|v| v.parse().ok())
-        .unwrap_or(240);
+        .unwrap_or(core_::trials(240));
     let mut bad = 0;
     let mut all = std::collections::BTreeMap::new();
     for seed in 0..count {
@@ -178,6 +178,7 @@ fn census(content: &Content, seeds: std::ops::Range<u64>, s: Settings) -> [f64; 
 }
 
 #[test]
+#[ignore = "it counts, so it needs its many seeds: in full runs"]
 fn densities_follow_the_land_and_the_settings() {
     let content = content();
     let names = ["land", "lakes", "rivers", "regions", "parts", "walls"];

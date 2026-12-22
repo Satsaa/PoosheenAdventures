@@ -634,7 +634,7 @@ pub fn filled(stock: &Stock, b: &Building) -> Vec<u8> {
 
 #[cfg(test)]
 pub fn walls(stock: &Stock, b: &Building) -> (u16, u16) {
-    House::new(stock, b, House::masses(stock, b)).choice.walls()
+    Choice::of(&stock.shells[b.shell as usize], b).walls()
 }
 
 /// Ground that the things on its roof take, in pixels: west, north, east, south.
@@ -649,7 +649,7 @@ pub fn on_roof(stock: &Stock, b: &Building) -> Vec<[i32; 4]> {
 
 #[cfg(test)]
 pub fn roof(stock: &Stock, b: &Building) -> u16 {
-    House::new(stock, b, House::masses(stock, b)).choice.roof
+    Choice::of(&stock.shells[b.shell as usize], b).roof
 }
 
 fn index<T>(r: Option<Ref<T>>) -> u16 {

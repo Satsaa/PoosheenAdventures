@@ -76,7 +76,8 @@ fn viewer(hour: f32, zoom: Zoom, size: (u32, u32)) -> Viewer {
 fn there_is_one_pixel_size() {
     let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
     let mut off = Offscreen::new().expect("something to draw with");
-    for zoom in ZOOMS {
+    let rest = if core_::trials(2) == 2 { 1 } else { 4 };
+    for zoom in ZOOMS.into_iter().step_by(rest) {
         let n = match zoom {
             Zoom::Near(n) | Zoom::Far(_, n) => n,
         };
@@ -107,7 +108,8 @@ fn a_long_walk_leaves_no_holes() {
     let mut walks = viewer(12.0, Zoom::Near(1), size);
     let mut fresh = viewer(12.0, Zoom::Near(1), size);
     let mut full = 0;
-    for step in 0..60 {
+    let steps = core_::trials(60) as i32;
+    for step in 0..steps {
         let at = Point::new(8 + step * 23 % 70, 8 + step * 17 % 60);
         walks.go(0, Some(at));
         walks.set_seconds(3.0);
@@ -124,7 +126,10 @@ fn a_long_walk_leaves_no_holes() {
             "{differ} pixels are missing at {at:?} after {step} steps"
         );
     }
-    assert!(full > 10, "the card was never full, so this shows nothing");
+    assert!(
+        full > steps as usize / 6,
+        "the card was never full, so this shows nothing"
+    );
 }
 
 #[test]
@@ -715,8 +720,9 @@ fn what_is_clicked_is_told_of() {
     let mut v = viewer(12.0, Zoom::Near(1), size);
     look(&mut off, &mut v);
     let mut names = std::collections::BTreeSet::new();
-    for y in (8..size.1).step_by(48) {
-        for x in (8..size.0).step_by(48) {
+    let apart = if core_::trials(2) == 2 { 48 } else { 72 };
+    for y in (8..size.1).step_by(apart) {
+        for x in (8..size.0).step_by(apart) {
             let at = (f64::from(x), f64::from(y));
             v.point(Some(at));
             look(&mut off, &mut v);
