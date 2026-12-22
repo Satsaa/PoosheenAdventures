@@ -1,0 +1,20 @@
+(
+    name: "Buried hall",
+    about: "Pillars of a hall that stood in the open once.",
+    serves: ["buried", "treasure"],
+    only: ["cave"],
+    weight: 0.8,
+    tension: 0.2,
+    cells: (2, 4),
+    outlines: [(Rect, 2), (Octagon, 1)],
+    lay: [(Dais, 3), (Plain, 1)],
+    symmetric: 0.6,
+    accent: 0.3,
+    guard: (0.3, 0.6, 1),
+    puts: [
+        (what: Things([("broken-pillar", 2), ("pillar", 1)]), at: Rows(3, 3), many: 0.6),
+        (what: Things([("statue", 1)]), at: North, many: 0.15),
+        (what: Things([("rubble", 1)]), at: Strewn, many: 0.04),
+    ],
+    foes: 0.3,
+)

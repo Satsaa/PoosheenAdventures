@@ -1,0 +1,285 @@
+//! What stands in a room: what its purpose asks for, where people or time would have put it, and light.
+
+use crate::ground::paint;
+use crate::make::Work;
+use content::{Put, Ref, Spot, Stands, Thing, What};
+use core_::{Cell, Dir8, Form, Point, Rng, Tile};
+use graph::grammar::NodeId;
+
+pub fn furnish_all(w: &mut Work) {
+    let nodes: Vec<NodeId> = w.cast.order.iter().map(|o| o.0).collect();
+    for n in nodes {
+        let mut rng = w.rng.fork("furnish").nth(u64::from(n.0));
+        let purpose = &w.content.rooms[w.rooms[&n].purpose];
+        for put in &purpose.puts {
+            place(w, n, put, &mut rng);
+        }
+        if !w.rooms[&n].dark {
+            light(w, n, purpose.lit, &mut rng);
+        } else {
+            glow(w, n, &mut rng);
+        }
+    }
+}
+
+/// Where things of a sort go, as groups that are filled together: with symmetry a tile and its mirror image.
+fn spots(w: &Work, n: NodeId, spot: Spot) -> Vec<Vec<Point>> {
+    let c = &w.rooms[&n];
+    let plane = &w.planes[c.plane];
+    let has = |p: Point| c.has(p);
+    let (x0, y0, x1, y1) = (c.at.x, c.at.y, c.at.x + c.size.0 - 1, c.at.y + c.size.1 - 1);
+    let walled = |p: Point, d: Dir8| {
+        let t = plane.area.tile(p.step(d)).and_then(Tile::whole);
+        !has(p.step(d)) && matches!(t, Some(Cell { form: Form::Wall { .. }, .. }))
+    };
+    let mut all: Vec<Point> = match spot {
+        Spot::Head => c
+            .tiles
+            .iter()
+            .copied()
+            .filter(|p| walled(*p, Dir8::N))
+            .min_by_key(|p| ((2 * p.x - c.axis()).abs(), p.y))
+            .into_iter()
+            .collect(),
+        Spot::Middle => vec![Point::new((c.axis() + 1) / 2, (y0 + y1) / 2)],
+        Spot::Corners => c
+            .tiles
+            .iter()
+            .copied()
+            .filter(|p| {
+                let closed = |d: Dir8| !has(p.step(d));
+                (closed(Dir8::N) || closed(Dir8::S)) && (closed(Dir8::E) || closed(Dir8::W))
+            })
+            .collect(),
+        Spot::North => c.tiles.iter().copied().filter(|p| walled(*p, Dir8::N)).collect(),
+        Spot::Sides => c
+            .tiles
+            .iter()
+            .copied()
+            .filter(|p| walled(*p, Dir8::W) || walled(*p, Dir8::E))
+            .collect(),
+        Spot::Rows(dx, dy) => {
+            let (dx, dy) = (i32::from(dx.max(1)), i32::from(dy.max(1)));
+            let (left, top) = (x0 + 2, y0 + 2);
+            let (cols, rows) = ((x1 - 2 - left) / dx, (y1 - 2 - top) / dy);
+            // Centred.
+            let (left, top) = (
+                left + (x1 - 2 - left - cols * dx) / 2,
+                top + (y1 - 2 - top - rows * dy) / 2,
+            );
+            (0..=rows.max(-1))
+                .flat_map(|j| (0..=cols.max(-1)).map(move |i| Point::new(left + i * dx, top + j * dy)))
+                .collect()
+        }
+        Spot::Doors => c
+            .fronts
+            .iter()
+            .flat_map(|(p, d)| [p.step(d.turn(2)), p.step(d.turn(-2))])
+            .collect(),
+        Spot::Strewn => c.tiles.clone(),
+        Spot::Shore | Spot::Afloat => {
+            let gap = |p: Point| {
+                let t = plane.area.tile(p).and_then(Tile::whole);
+                t.is_some_and(|c| matches!(c.form, Form::Liquid { .. })) && has(p)
+            };
+            let on = spot == Spot::Afloat;
+            let by = |p: &Point| Dir8::CARDINAL.into_iter().any(|d| gap(p.step(d)));
+            c.tiles.iter().copied().filter(|p| if on { gap(*p) } else { !gap(*p) && by(p) }).collect()
+        }
+        Spot::Around => {
+            let f = c.focus;
+            [(-2, -1), (2, -1), (-2, 1), (2, 1)]
+                .map(|(x, y)| Point::new(f.x + x, f.y + y))
+                .to_vec()
+        }
+        Spot::Aisle => {
+            let x = (c.axis() + 1) / 2;
+            (y0..=y1).map(|y| Point::new(x, y)).collect()
+        }
+    };
+    all.retain(|p| has(*p));
+    let mut out: Vec<Vec<Point>> = Vec::new();
+    let mut used: Vec<Point> = Vec::new();
+    for p in all {
+        if used.contains(&p) {
+            continue;
+        }
+        let mut group = vec![p];
+        let q = c.mirror(p);
+        if c.symmetric && q != p && has(q) {
+            group.push(q);
+        }
+        used.extend(&group);
+        out.push(group);
+    }
+    out
+}
+
+fn pick(w: &Work, what: &What, rng: &mut Rng) -> Option<Ref<Thing>> {
+    match what {
+        What::Things(t) => w.choose(t, rng),
+        What::Lamp => w.choose(&w.theme.lamps, rng),
+        What::Glow => w.choose(&w.theme.glow, rng),
+        What::Pillar => w.choose(&w.theme.pillars, rng),
+        What::Clutter => w.choose(&w.theme.clutter, rng),
+        What::Accent => None,
+    }
+}
+
+fn place(w: &mut Work, n: NodeId, put: &Put, rng: &mut Rng) {
+    let groups = spots(w, n, put.at);
+    if matches!(put.what, What::Accent) {
+        if rng.chance(f64::from(put.many)) {
+            for p in groups.iter().flatten() {
+                paint(w, n, *p);
+            }
+        }
+        return;
+    }
+    // Rows and corners are of one kind. What is strewn about is not.
+    let mut same = pick(w, &put.what, rng);
+    for g in groups {
+        if !rng.chance(f64::from(put.many)) {
+            continue;
+        }
+        if matches!(put.at, Spot::Strewn | Spot::North | Spot::Shore | Spot::Sides) {
+            same = pick(w, &put.what, rng);
+        }
+        let Some(t) = same else { return };
+        let seed = rng.next_u64();
+        let all = g.iter().all(|p| fits(w, n, t, *p));
+        if !all && (g.len() == 1 || matches!(put.at, Spot::Rows(..))) {
+            continue;
+        }
+        for p in g {
+            if stand(w, n, t, p, seed) {
+                for (o, (dx, dy)) in &put.with {
+                    let q = Point::new(p.x + i32::from(*dx), p.y + i32::from(*dy));
+                    stand(w, n, *o, q, seed);
+                }
+            }
+        }
+    }
+}
+
+fn covered(t: &Thing, p: Point) -> impl Iterator<Item = Point> + use<> {
+    let (w, h) = (i32::from(t.size.0), i32::from(t.size.1));
+    (0..w * h).map(move |i| Point::new(p.x + i % w, p.y + i / w))
+}
+
+fn fits(w: &Work, n: NodeId, t: Ref<Thing>, p: Point) -> bool {
+    let c = &w.rooms[&n];
+    let plane = &w.planes[c.plane];
+    let thing = &w.content.things[t];
+    covered(thing, p).all(|q| {
+        c.has(q)
+            && !plane.is_kept(q)
+            && if thing.stands == Stands::Liquid {
+                plane
+                    .area
+                    .tile(q)
+                    .and_then(Tile::whole)
+                    .is_some_and(|c| matches!(c.form, Form::Liquid { .. }))
+            } else {
+                plane.walk(q)
+            }
+    })
+}
+
+/// Puts one thing down if there is room and nobody's way is shut by it.
+fn stand(w: &mut Work, n: NodeId, t: Ref<Thing>, p: Point, seed: u64) -> bool {
+    if !fits(w, n, t, p) {
+        return false;
+    }
+    let k = w.rooms[&n].plane;
+    let thing = &w.content.things[t];
+    if thing.solid && thing.stands != Stands::Liquid && !passable(w, n, thing, p) {
+        return false;
+    }
+    w.planes[k].put(w.content, t, p, Dir8::S, seed, None);
+    true
+}
+
+/// Whether everything one could walk to in the room stays so when a thing stands there.
+fn passable(w: &mut Work, n: NodeId, t: &Thing, p: Point) -> bool {
+    let k = w.rooms[&n].plane;
+    let tiles: Vec<Point> = covered(t, p).collect();
+    // The ring around it: when that hangs together, nothing is cut off. Cheap, and right nearly always.
+    let ring: Vec<Point> = {
+        let (x0, y0) = (p.x - 1, p.y - 1);
+        let (x1, y1) = (p.x + i32::from(t.size.0), p.y + i32::from(t.size.1));
+        let mut r: Vec<Point> = (x0..=x1).map(|x| Point::new(x, y0)).collect();
+        r.extend((y0 + 1..=y1).map(|y| Point::new(x1, y)));
+        r.extend((x0..x1).rev().map(|x| Point::new(x, y1)));
+        r.extend((y0 + 1..y1).rev().map(|y| Point::new(x0, y)));
+        r
+    };
+    let open: Vec<bool> = ring
+        .iter()
+        .map(|q| w.planes[k].owner(*q) == n.0 && w.planes[k].walk(*q))
+        .collect();
+    let changes = (0..ring.len()).filter(|i| open[*i] != open[(*i + 1) % ring.len()]).count();
+    if changes <= 2 {
+        return true;
+    }
+    let ways: Vec<Point> = ring.iter().zip(&open).filter(|x| *x.1).map(|x| *x.0).collect();
+    w.planes[k].flood(ways[0], n.0, |q| !tiles.contains(&q));
+    ways.iter().all(|q| w.planes[k].reached(*q))
+}
+
+/// A few lamps with a reason: by the doors of the way on, around what matters, at the walls of large rooms.
+fn light(w: &mut Work, n: NodeId, much: f32, rng: &mut Rng) {
+    let c = &w.rooms[&n];
+    let area = c.tiles.len() as f64;
+    let k = c.plane;
+    let bright = |w: &Work, p: Point| {
+        w.planes[k].area.things.iter().any(|t| {
+            let l = w.content.things[Ref::new(t.thing)].light;
+            l.is_some_and(|l| {
+                let d = (t.at.x - p.x).abs().max((t.at.y - p.y).abs());
+                (d as f32) < l.reach * 0.9
+            })
+        })
+    };
+    let want = f64::from(much) * (0.8 + area / 70.0);
+    let mut left = (want + rng.unit()) as i32;
+    let Some(lamp) = w.choose(&w.theme.lamps, rng) else { return };
+    let mut places: Vec<Vec<Point>> = spots(w, n, Spot::Around);
+    places.extend(spots(w, n, Spot::Corners));
+    let mut sides = spots(w, n, Spot::North);
+    // Not in every tile of the wall.
+    sides.retain(|_| rng.chance(0.3));
+    places.extend(sides);
+    let mut strewn = spots(w, n, Spot::Sides);
+    strewn.retain(|_| rng.chance(0.2));
+    places.extend(strewn);
+    let seed = rng.next_u64();
+    for g in places {
+        if left <= 0 {
+            break;
+        }
+        if g.iter().any(|p| bright(w, *p)) {
+            continue;
+        }
+        for p in g {
+            if stand(w, n, lamp, p, seed) {
+                left -= 1;
+            }
+        }
+    }
+}
+
+/// What glows by itself where nobody lit a lamp.
+fn glow(w: &mut Work, n: NodeId, rng: &mut Rng) {
+    if w.theme.glow.is_empty() {
+        return;
+    }
+    let corners = spots(w, n, Spot::Corners);
+    for g in corners {
+        if rng.chance(0.35)
+            && let Some(t) = w.choose(&w.theme.glow, rng)
+        {
+            stand(w, n, t, g[0], rng.next_u64());
+        }
+    }
+}

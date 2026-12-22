@@ -1,0 +1,17 @@
+(
+    name: "Bedroom",
+    about: "Where the night happens.",
+    serves: ["sleep", "guest"],
+    only: ["home"],
+    cells: (1, 1),
+    outlines: [(Rect, 1)],
+    symmetric: 0,
+    lit: 0.8,
+    guard: (0, 0, 1),
+    puts: [
+        (what: Things([("bed", 1)]), at: Corners, many: 0.45),
+        (what: Things([("shelf", 1), ("crate", 1)]), at: North, many: 0.3),
+        (what: Things([("rug", 1)]), at: Middle, many: 0.6),
+        (what: Things([("desk", 1)]), at: Sides, many: 0.08),
+    ],
+)

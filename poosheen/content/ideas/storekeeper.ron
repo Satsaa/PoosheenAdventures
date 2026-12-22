@@ -1,0 +1,25 @@
+(
+    name: "A shop with a home behind it",
+    about: "The shopkeeper hears the bell from the kitchen.",
+    tags: [],
+    of: ["shop"],
+    why: [Trade, Home],
+    weight: 1,
+    turns_on: Nothing,
+    steps: [
+        Cut("way"),
+        Mark("in", ["shop"]),
+        Mark("end", ["living"]),
+        Join(from: "in", to: "end"),
+        Add("stock", ["store"]),
+        Join(from: "in", to: "stock"),
+    ],
+    beats: [
+        (word: "shop", says: "what is for sale"),
+        (word: "living", says: "the keeper lives behind the shop"),
+        (word: "store", says: "what will be for sale tomorrow"),
+    ],
+    parts: [],
+    grounds: [],
+    foes: [],
+)

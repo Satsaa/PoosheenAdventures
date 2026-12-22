@@ -1,0 +1,159 @@
+//! Says what was made and why, for people.
+
+use crate::check::Verdict;
+use crate::make::{Work, finished_rooms, finished_ways};
+use crate::{Inside, Threshold};
+use content::{Content, Idea, Ref, Theme};
+use graph::grammar::{Item, NodeId};
+use graph::plan::{self, Bar, Gift, Plan, Worked};
+
+/// Why a room is here: what it is for, what it means to the idea of the place, what lies in it, and which
+/// rule of the plan asked for it.
+pub fn reasons(w: &Work, n: NodeId) -> Vec<String> {
+    let c = &w.rooms[&n];
+    let part = &w.cast.part[&n];
+    let mut out = vec![w.content.rooms[c.purpose].about.clone()];
+    let beats = w.idea.beats.iter();
+    out.extend(beats.filter(|b| part.words.iter().any(|x| *x == b.word)).map(|b| b.says.clone()));
+    for g in w.plan.get(n).iter().flat_map(|s| &s.gifts) {
+        out.push(match g {
+            Gift::Item(t) => format!("holds the {}", w.content.things[*t].name.to_lowercase()),
+            Gift::Signal(s) => format!("gives signal {s}: {}", w.signals[*s as usize].about),
+        });
+    }
+    if let Some(r) = w.riddles.iter().find(|r| r.node == n.0) {
+        let p = &r.puzzle.proof;
+        out.push(format!("a puzzle of {} steps, {:.0}% luck", p.steps, p.luck * 100.0));
+    }
+    let foes = w.foes.iter().filter(|f| f.node == n.0).count();
+    if foes > 0 {
+        let what = if w.content.rooms[c.purpose].lord.is_some() { "a lord" } else { "foes" };
+        out.push(format!("{what} to beat: {foes}"));
+    }
+    if let Some(rule) = plan::why(&w.plan, Item::Node(n)).last() {
+        out.push(format!("planned by \"{}\"", rule.split(" at ").next().unwrap_or(rule)));
+    }
+    out
+}
+
+pub fn finish(
+    w: Work,
+    idea: Ref<Idea>,
+    theme: Ref<Theme>,
+    doors: Vec<Threshold>,
+    verdict: Verdict,
+) -> (Inside, Plan) {
+    let mut rng = w.rng.fork("name");
+    let word = rng.pick(&w.theme.words).cloned().unwrap_or_default();
+    let name = format!("{word} {}", w.place.name);
+    let (rooms, ways) = (finished_rooms(&w), finished_ways(&w));
+    let mut areas = Vec::new();
+    let many = w.planes.len();
+    let dim = rng.range(f64::from(w.theme.dim.0), f64::from(w.theme.dim.1)) as f32;
+    let dark: Vec<_> = w.rooms.values().filter(|c| c.dark).collect();
+    for (k, p) in w.planes.into_iter().enumerate() {
+        let mut a = p.area;
+        a.name = if many > 1 { format!("{name}, floor {}", k + 1) } else { name.clone() };
+        a.dim = Some(dim);
+        if dark.iter().any(|c| c.plane == k) {
+            // Dark is only within, not on the walls of the rooms beside.
+            a.shade = vec![1.0; a.tiles.len()];
+            for p in dark.iter().filter(|c| c.plane == k).flat_map(|c| &c.tiles) {
+                let i = a.index(*p);
+                a.shade[i] = 0.15;
+            }
+        }
+        areas.push(a);
+    }
+    let inside = Inside {
+        name,
+        idea,
+        theme,
+        areas,
+        links: w.links,
+        doors,
+        rooms,
+        ways,
+        riddles: w.riddles,
+        treasures: w.treasures,
+        foes: w.foes,
+        signals: w.signals,
+        verdict,
+    };
+    (inside, w.plan)
+}
+
+impl Inside {
+    /// The whole place in words: every room with its reasons, every way, and a walk through it.
+    pub fn describe(&self, brief: &crate::Brief, content: &Content, plan: &Plan) -> String {
+        let name = |n: u32| {
+            let r = self.rooms.iter().find(|r| r.node == n);
+            r.map_or("?", |r| content.rooms[r.purpose].name.as_str())
+        };
+        let idea = &content.ideas[self.idea];
+        let mut out = format!(
+            "{} ({}), {} floors, {} rooms\nIdea: {}. {}\n",
+            self.name,
+            content.themes[self.theme].name,
+            self.areas.len(),
+            self.rooms.len(),
+            idea.name,
+            idea.about
+        );
+        for r in &self.rooms {
+            let mark = if r.critical { "*" } else { " " };
+            out += &format!(
+                "{mark}{:2} {} (floor {}, depth {:.2}, tension {:.1}{})\n",
+                r.node,
+                name(r.node),
+                r.area + 1,
+                r.depth,
+                r.tension,
+                if r.dark { ", dark" } else { "" }
+            );
+            for why in &r.reasons {
+                out += &format!("       - {why}\n");
+            }
+            for w in self.ways.iter().filter(|w| w.from == r.node) {
+                let bar = match &w.bar {
+                    Bar::Open => String::new(),
+                    b => format!(", needs {}", b.describe(content)),
+                };
+                out += &format!(
+                    "       -> {} {}{bar}{}{}{}{}\n",
+                    w.to,
+                    name(w.to),
+                    if w.one_way { ", opens from here only" } else { "" },
+                    if w.secret { ", hidden" } else { "" },
+                    if w.sight { ", only seen" } else { "" },
+                    if w.tiles.is_empty() { ", by stairs" } else { "" }
+                );
+            }
+        }
+        for r in &self.riddles {
+            out += &format!("Puzzle in {} {}:\n", r.node, name(r.node));
+            for (i, s) in r.solution.iter().enumerate() {
+                out += &format!("   {}. {s}\n", i + 1);
+            }
+        }
+        let mut story = graph::plan::Story::new(content);
+        story.have.clone_from(&brief.have);
+        let worked = Worked::new(plan, &story, false);
+        out += "Walk-through:\n";
+        for s in worked
+            .walk(plan, content, crate::scheme::goal(plan))
+            .unwrap_or_default()
+        {
+            out += &format!("   {s}\n");
+        }
+        if self.verdict.troubles.is_empty() {
+            out += &format!(
+                "Proven on the tiles: {} patches of floor, {} ways.\n",
+                self.verdict.places, self.verdict.ways
+            );
+        } else {
+            out += &format!("WRONG: {:?}\n", self.verdict.troubles);
+        }
+        out
+    }
+}

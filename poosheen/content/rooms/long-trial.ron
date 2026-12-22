@@ -1,0 +1,12 @@
+(
+    name: "Long trial",
+    about: "The answer lies at the other end.",
+    serves: ["introduce", "develop", "twist", "combine", "switch", "key", "state"],
+    only: ["dungeon"],
+    weight: 0.8,
+    tension: 0.55,
+    cells: (2, 3),
+    outlines: [(Long, 1)],
+    symmetric: 0.6,
+    guard: (3, 0.4, 0.2),
+)

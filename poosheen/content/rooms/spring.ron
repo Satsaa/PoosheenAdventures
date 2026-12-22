@@ -1,0 +1,17 @@
+(
+    name: "Spring",
+    about: "The water glows a little, and one feels better for looking at it.",
+    serves: ["spring"],
+    only: ["cave"],
+    cells: (2, 3),
+    outlines: [(Octagon, 2), (Rect, 1)],
+    lay: [(Pool, 1)],
+    symmetric: 0,
+    lit: 0.3,
+    guard: (0, 0, 1),
+    puts: [
+        (what: Glow, at: Shore, many: 0.18),
+        (what: Things([("flowers", 2), ("mushroom", 1), ("reeds", 1)]), at: Shore, many: 0.2),
+        (what: Things([("lily-pad", 1)]), at: Afloat, many: 0.1),
+    ],
+)

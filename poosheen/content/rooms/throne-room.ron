@@ -1,0 +1,20 @@
+(
+    name: "Throne room",
+    about: "Whoever rules here receives visitors sitting down.",
+    serves: ["boss"],
+    at: [(at: "castle", weight: 5), (at: "temple", weight: 0.5)],
+    only: ["dungeon"],
+    weight: 0.7,
+    tension: 1,
+    cells: (4, 6),
+    outlines: [(Rect, 1)],
+    symmetric: 1,
+    lit: 1.6,
+    puts: [
+        (what: Things([("throne", 1)]), at: Head),
+        (what: Accent, at: Aisle),
+        (what: Pillar, at: Sides, many: 0.35),
+        (what: Things([("banner", 1)]), at: North, many: 0.4),
+    ],
+    lord: Some(Boss),
+)

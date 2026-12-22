@@ -1,0 +1,16 @@
+(
+    name: "Isle",
+    about: "An island and one way onto it. The floor around it is part of the fight.",
+    serves: ["boss"],
+    only: ["dungeon"],
+    weight: 0.7,
+    tension: 1,
+    cells: (6, 6),
+    outlines: [(Octagon, 2), (Rect, 1)],
+    lay: [(Canals, 3), (Pools, 1)],
+    symmetric: 1,
+    puts: [
+        (what: Things([("brazier", 1)]), at: Corners),
+    ],
+    lord: Some(Boss),
+)

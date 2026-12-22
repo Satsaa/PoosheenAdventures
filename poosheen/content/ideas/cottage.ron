@@ -1,0 +1,20 @@
+(
+    name: "A small household",
+    about: "Two people, one table.",
+    tags: [],
+    of: ["house"],
+    why: [Home],
+    weight: 2,
+    turns_on: Nothing,
+    steps: [
+        Mark("in", ["living"]),
+        Mark("end", ["sleep"]),
+    ],
+    beats: [
+        (word: "living", says: "where the day happens"),
+        (word: "sleep", says: "where the night happens"),
+    ],
+    parts: [],
+    grounds: [],
+    foes: [],
+)

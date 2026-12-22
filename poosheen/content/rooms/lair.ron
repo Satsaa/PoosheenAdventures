@@ -1,0 +1,17 @@
+(
+    name: "Lair",
+    about: "It smells of its owner.",
+    serves: ["lair", "boss", "miniboss"],
+    only: ["cave"],
+    tension: 1,
+    cells: (3, 5),
+    outlines: [(Rect, 2), (Octagon, 2)],
+    lay: [(Plain, 3), (Pool, 1)],
+    symmetric: 0,
+    lit: 0.8,
+    puts: [
+        (what: Things([("bones", 3), ("rubble", 1)]), at: Strewn, many: 0.04),
+        (what: Pillar, at: Corners, many: 0.7),
+    ],
+    lord: Some(Boss),
+)

@@ -1,0 +1,15 @@
+(
+    name: "Nook",
+    about: "Just big enough to hide something.",
+    serves: ["secret", "treasure", "pit", "landing"],
+    only: ["cave"],
+    cells: (1, 1),
+    outlines: [(Rect, 1)],
+    symmetric: 0,
+    lit: 0.2,
+    guard: (0, 0.2, 1),
+    puts: [
+        (what: Clutter, at: Strewn, many: 0.06),
+        (what: Glow, at: Corners, many: 0.3),
+    ],
+)

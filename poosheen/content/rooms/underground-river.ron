@@ -1,0 +1,19 @@
+(
+    name: "Underground river",
+    about: "It comes out of one wall and goes into the other.",
+    serves: ["river", "passage", "room"],
+    only: ["cave"],
+    tension: 0.25,
+    cells: (2, 4),
+    outlines: [(Rect, 2), (Long, 2)],
+    lay: [(Stream, 1)],
+    symmetric: 0,
+    lit: 0.3,
+    guard: (0, 0.6, 1),
+    puts: [
+        (what: Glow, at: Shore, many: 0.08),
+        (what: Clutter, at: Strewn, many: 0.03),
+        (what: Things([("reeds", 1)]), at: Shore, many: 0.08),
+    ],
+    foes: 0.5,
+)

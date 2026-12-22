@@ -1,0 +1,17 @@
+(
+    name: "Arena",
+    about: "Wide and bare, so that there is no hiding and no excuse.",
+    serves: ["boss"],
+    only: ["dungeon"],
+    tension: 1,
+    cells: (4, 6),
+    outlines: [(Octagon, 3), (Rect, 1)],
+    lay: [(Plain, 2), (Canals, 1)],
+    symmetric: 1,
+    lit: 1.6,
+    puts: [
+        (what: Pillar, at: Corners),
+        (what: Things([("brazier", 1)]), at: North, many: 0.2),
+    ],
+    lord: Some(Boss),
+)

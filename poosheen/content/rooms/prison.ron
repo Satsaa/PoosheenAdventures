@@ -1,0 +1,20 @@
+(
+    name: "Prison",
+    about: "Cells with straw in them. One is not as empty as it looks.",
+    serves: ["key", "treasure", "room", "switch"],
+    at: [(at: "temple", weight: 0.1), (at: "castle", weight: 1.5)],
+    only: ["castle", "tower", "dungeon", "crypt"],
+    weight: 0.7,
+    tension: 0.5,
+    cells: (2, 3),
+    outlines: [(Rect, 1), (Long, 2)],
+    symmetric: 0.5,
+    dark: 0.2,
+    lit: 0.6,
+    guard: (0.4, 1.5, 0.6),
+    puts: [
+        (what: Things([("iron-bars", 1)]), at: Rows(3, 3), many: 0.7, with: [("iron-bars", (1, 0)), ("haystack", (0, -1))]),
+        (what: Things([("bones", 1)]), at: Strewn, many: 0.02),
+    ],
+    foes: 0.7,
+)

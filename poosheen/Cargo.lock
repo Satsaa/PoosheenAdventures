@@ -149,8 +149,13 @@ dependencies = [
 name = "pa_inside"
 version = "0.1.0"
 dependencies = [
+ "libm",
+ "pa_art",
  "pa_content",
  "pa_core",
+ "pa_graph",
+ "pa_tiles",
+ "png",
 ]
 
 [[package]]

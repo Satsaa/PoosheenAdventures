@@ -1,0 +1,17 @@
+(
+    name: "Colonnade",
+    about: "Two rows of pillars and one's own steps.",
+    serves: ["passage", "room"],
+    only: ["dungeon"],
+    tension: 0.15,
+    cells: (2, 3),
+    outlines: [(Long, 2), (Rect, 1)],
+    symmetric: 1,
+    lit: 0.9,
+    guard: (0.5, 1, 1),
+    puts: [
+        (what: Pillar, at: Rows(3, 3), many: 0.95),
+        (what: Accent, at: Aisle, many: 0.6),
+    ],
+    foes: 0.6,
+)

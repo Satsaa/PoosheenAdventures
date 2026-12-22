@@ -1,0 +1,16 @@
+(
+    name: "Study",
+    about: "Nothing may be moved.",
+    serves: ["study"],
+    only: ["home"],
+    cells: (1, 1),
+    outlines: [(Rect, 1)],
+    symmetric: 0,
+    lit: 1.1,
+    guard: (0, 0, 1),
+    puts: [
+        (what: Things([("desk", 1)]), at: Middle, with: [("chair", (0, 1))]),
+        (what: Things([("shelf", 4), ("crate", 1)]), at: North, many: 0.7),
+        (what: Things([("rug", 1)]), at: Middle, many: 0.5),
+    ],
+)

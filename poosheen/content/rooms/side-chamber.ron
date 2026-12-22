@@ -1,0 +1,17 @@
+(
+    name: "Side chamber",
+    about: "Small, and worth the look.",
+    serves: ["treasure", "key", "room", "passage"],
+    only: ["dungeon"],
+    tension: 0.2,
+    cells: (1, 1),
+    outlines: [(Rect, 3), (Octagon, 1)],
+    lay: [(Plain, 2), (Dais, 1)],
+    symmetric: 0.5,
+    guard: (1.2, 1, 1),
+    puts: [
+        (what: Clutter, at: Corners, many: 0.7),
+        (what: Things([("statue", 1), ("banner", 1)]), at: North, many: 0.2),
+    ],
+    foes: 0.4,
+)
