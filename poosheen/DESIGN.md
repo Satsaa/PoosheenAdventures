@@ -86,6 +86,9 @@ and dark creatures carry one glowing color. So:
 - What shines by itself spills over into the air (bloom), and the air is full of small things. Both are
   made of the world's own pixels.
 - Ground, plants and stone are muted; saturated color belongs to creatures, lamps and Poosheens.
+- What the hero has to fear carries the word `foe`, and is built, clad and moved by it: dark hides, and one
+  skin that shines, `glare`. `bane` is what has gone wrong with it (chains, blades, too many arms), and
+  `regalia`, only on great ones, is what they have taken. Features that are cute are `never: ["foe"]`.
 
 The camera looks from the south, high up: a tile of ground is square, a tile of height is a tile up the
 screen. A cliff is two tiles deep toward the viewer and one elsewhere on the surface.
