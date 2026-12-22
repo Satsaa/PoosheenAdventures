@@ -4,6 +4,7 @@
     about: "A day of wind that takes hats and brings things nobody ordered.",
     tags: ["weather", "gale"],
     at: Regions((any: ["open", "high", "shore", "hills"])),
+    when: [After(1)],
     chance: 0.04,
     starts: (7, 12),
     lasts: (5, 11),

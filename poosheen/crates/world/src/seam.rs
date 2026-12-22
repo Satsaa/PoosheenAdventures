@@ -420,6 +420,9 @@ fn build(plan: &mut Plan, made: town::Towns) -> Towns {
 /// A thing of a town, unless something is there or it would shut somebody in.
 fn put(f: &mut Field, content: &content::Content, kept: &[bool], t: &core_::Placed) {
     let thing = &content.things[Ref::new(t.thing)];
+    if f.suits(content, thing, t.at) <= 0.0 {
+        return;
+    }
     // Towns leave the size of what is large to its file.
     let mut t = t.clone();
     if thing.stands == Stands::Floor {

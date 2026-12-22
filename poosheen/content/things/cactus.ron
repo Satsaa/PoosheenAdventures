@@ -3,4 +3,5 @@
     tags: ["plant"],
     models: [("cactus", 1)],
     solid: true,
+    habitat: Some((on: ["sand", "dry"])),
 )

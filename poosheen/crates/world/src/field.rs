@@ -18,6 +18,8 @@ pub struct Field {
     pub room: Vec<u8>,
     /// Open to the sky from below: nothing lies between its islands.
     pub sky: bool,
+    /// Its climate, where it has one.
+    pub air: Option<land::Climate>,
 }
 
 /// Ground one can walk all over: what the plan calls a place.
@@ -91,6 +93,7 @@ impl Field {
             zone: vec![NONE; n],
             room: vec![0; n],
             sky,
+            air: None,
         }
     }
 
@@ -137,20 +140,25 @@ impl Field {
 
     /// Words of a tile: tags of its biome and ground, and how it lies.
     pub fn words(&self, content: &Content, p: Point) -> Vec<String> {
-        let mut out = Vec::new();
         let Some(t) = self.area.tile(p) else {
-            return out;
+            return Vec::new();
         };
-        let i = self.area.index(p);
-        let mut tags = |t: &[content::Tag]| out.extend(t.iter().map(|t| t.0.clone()));
-        if let Some(r) = self.area.owner.get(i).and_then(|o| {
+        let region = self.area.owner.get(self.area.index(p)).and_then(|o| {
             let r = o.iter().find(|r| **r != u16::MAX)?;
             self.area.regions.get(usize::from(*r))
-        }) {
-            tags(&content.biomes[Ref::new(r.biome)].tags);
+        });
+        self.words_of(content, region.map(|r| r.biome), t.cells[2])
+    }
+
+    /// The same for ground of a biome.
+    pub fn words_of(&self, content: &Content, biome: Option<u16>, c: Cell) -> Vec<String> {
+        let mut out = Vec::new();
+        let mut tags = |t: &[content::Tag]| out.extend(t.iter().map(|t| t.0.clone()));
+        if let Some(b) = biome {
+            tags(&content.biomes[Ref::new(b)].tags);
         }
-        tags(&content.materials[Ref::new(t.cells[2].material)].tags);
-        if t.cells[2].level >= 4 {
+        tags(&content.materials[Ref::new(c.material)].tags);
+        if c.level >= 4 {
             out.push("high".into());
         }
         if self.sky {
@@ -159,6 +167,14 @@ impl Field {
         out.sort_unstable();
         out.dedup();
         out
+    }
+
+    /// How well something does on a tile, by its habitat: 1 for what does not care.
+    pub fn suits(&self, content: &Content, thing: &content::Thing, p: Point) -> f64 {
+        let Some(h) = &thing.habitat else { return 1.0 };
+        let Some(t) = self.area.tile(p) else { return 0.0 };
+        let c = t.cells[2];
+        h.fit(&content.materials[Ref::new(c.material)].tags, self.air.as_ref().map(|a| a.at(p, c.level)))
     }
 
     pub fn region(&self, p: Point) -> Option<u16> {

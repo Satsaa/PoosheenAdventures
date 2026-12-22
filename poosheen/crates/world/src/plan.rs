@@ -244,6 +244,12 @@ impl<'c> Plan<'c> {
         seen
     }
 
+    /// Zones one can walk to from the start with nothing in hand, and back from.
+    pub fn around_home(&self) -> Vec<u32> {
+        let (to, back) = (self.spread(&[], false), self.spread(&[], true));
+        (0..to.len() as u32).filter(|z| to[*z as usize] && back[*z as usize]).collect()
+    }
+
     fn area_of(&self, seen: &[bool]) -> f64 {
         let zones = self.zones.iter().zip(seen).filter(|(_, s)| **s);
         zones.map(|(z, _)| z.tiles.len() as f64).sum()

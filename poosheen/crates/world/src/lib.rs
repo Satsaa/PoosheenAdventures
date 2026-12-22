@@ -19,6 +19,7 @@ pub mod living;
 pub mod plan;
 pub mod prove;
 mod seam;
+mod start;
 mod stuck;
 
 pub use deep::Treasure;
@@ -84,6 +85,7 @@ pub fn make<'c>(
     }
     let nothing = Area::new("", ground.area.kind, 0, 0);
     let mut fields = vec![Field::new(calm(std::mem::replace(&mut ground.area, nothing), content), false)];
+    fields[0].air = Some(ground.climate.clone());
     fields.extend(sky(&rng, &settings, content));
     if !progress("Looking for ways", 0.24) {
         return None;
@@ -112,6 +114,7 @@ pub fn make<'c>(
     let mut reached: Vec<bool> = plan.stage.iter().map(Option::is_some).collect();
     ledges.iter().for_each(|z| reached[*z as usize] = true);
     let staged = dress::scenes(&mut plan, &reached);
+    let sight = start::open(&mut plan, &towns, &staged);
     let growth = plan.rng.fork("growth");
     for (i, f) in plan.fields.iter_mut().enumerate() {
         dress::grow(f, content, &growth.nth(i as u64));
@@ -122,6 +125,7 @@ pub fn make<'c>(
     let mut world = World {
         seed,
         start: plan.start,
+        sight,
         areas: plan.fields.iter().map(|f| f.area.clone()).collect(),
         ..World::default()
     };
@@ -156,6 +160,7 @@ pub fn make<'c>(
     living::settle(&plan, &staged, &mut cast, &mut world);
     living::haunt(&plan, &deep, &mut cast, &mut world);
     world.grown = cast.grown;
+    start::hero(&plan, &mut world);
     let facts = seam::facts(&plan, &deep, &staged, &towns, &proof, &world);
     seam::people(&mut world, &facts, &towns, neighbours, &plan);
     progress("Done", 1.0).then_some(Made {
@@ -261,7 +266,10 @@ fn sky(rng: &Rng, settings: &Settings, content: &Content) -> Option<Field> {
     }
     area.flow.clear();
     let ground = |t: &Tile| crate::field::whole(t).is_some_and(|c| c.form == Form::Floor);
-    area.tiles.iter().any(ground).then(|| Field::new(area, true))
+    let some = area.tiles.iter().any(ground);
+    let mut field = Field::new(area, true);
+    field.air = Some(made.climate);
+    some.then_some(field)
 }
 
 /// Everything the plan starts from.

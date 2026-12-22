@@ -128,10 +128,15 @@ pub fn grow(f: &mut Field, content: &Content, rng: &Rng) {
             }
             let i = f_.area.index(p);
             let c = f_.area.tiles[i].cells[2];
-            let owner = f_.area.owner.get(i).map_or(u16::MAX, |o| o[2]);
+            // Countries fade into each other: near a border a tile may take after the other side.
+            let mut r = rng.fork("border").at(p.x, p.y);
+            let mut drift = || (r.below(6) as i32) - (r.below(6) as i32);
+            let q = Point::new(p.x + drift(), p.y + drift());
+            let q = if f_.zone_at(q) == f_.zone_at(p) { q } else { p };
+            let owner = f_.area.owner.get(f_.area.index(q)).map_or(u16::MAX, |o| o[2]);
             let biome = f_.area.regions.get(usize::from(owner)).map_or(u16::MAX, |r| r.biome);
             let fits = known.entry((biome, c.material, c.level >= 4)).or_insert_with(|| {
-                let words = f_.words(content, p);
+                let words = f_.words_of(content, Some(biome).filter(|b| *b != u16::MAX), c);
                 let has = |w: &str| words.iter().any(|x| x == w);
                 let fit = |g: &Growth| {
                     let out = g.never.iter().any(|w| has(w))
@@ -156,8 +161,15 @@ pub fn grow(f: &mut Field, content: &Content, rng: &Rng) {
                     much *= f64::from(inside.clamp(0.0, 1.0));
                 }
                 let mut r = own.fork("tile").at(x, y as i32);
-                if r.chance(much.min(0.95))
-                    && let Some(k) = r.weighted(g.of.iter().map(|o| f64::from(o.1)))
+                if !r.chance(much.min(0.95)) {
+                    continue;
+                }
+                // Some of these do not live here. What does not come up in their place leaves the ground bare.
+                let of: Vec<f64> = g.of.iter().map(|o| f64::from(o.1) * f_.suits(content, &content.things[o.0], p)).collect();
+                let all: f64 = g.of.iter().map(|o| f64::from(o.1)).sum();
+                let share = of.iter().sum::<f64>() / all;
+                if r.chance((share * 1.6).min(1.0))
+                    && let Some(k) = r.weighted(of)
                 {
                     out.push((p, g.of[k].0.index));
                     break;
@@ -483,8 +495,10 @@ fn stage(plan: &mut Plan, r: Ref<Scene>, z: u32, rng: &mut Rng) -> Option<Staged
                     free.push(p);
                 }
                 Some(Bit::Any(of, likely)) => {
+                    // A plant that does not live here is not there.
+                    let of_: Vec<f64> = of.iter().map(|o| f64::from(o.1) * f.suits(content, &content.things[o.0], p)).collect();
                     if rng.chance(f64::from(*likely))
-                        && let Some(i) = rng.weighted(of.iter().map(|o| f64::from(o.1)))
+                        && let Some(i) = rng.weighted(of_)
                     {
                         place(f, content, of[i].0, p, rng.next_u64());
                     } else {

@@ -3,4 +3,5 @@
     tags: ["plant", "tree"],
     models: [("snow-pine", 1)],
     solid: true,
+    habitat: Some((on: ["cold"])),
 )

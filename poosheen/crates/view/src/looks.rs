@@ -133,10 +133,11 @@ impl Looks {
             return None;
         }
         let kind = &self.content.things[Ref::new(thing.thing)];
+        // The hero wears what he finds, and has found nothing yet.
         let folk = kind
             .actor
             .as_ref()
-            .is_some_and(|a| matches!(a.role, Role::Hero | Role::Folk));
+            .is_some_and(|a| a.role == Role::Folk);
         let wears = if folk {
             self.clothes_of(kind.models.first()?.0, thing.seed)
         } else {

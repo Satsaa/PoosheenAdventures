@@ -289,8 +289,8 @@ impl Plan<'_> {
         for p in &neck.fill {
             if neck.lane.contains(p) {
                 self.fields[field].set(*p, Use::Keep);
-            } else if let Some(i) = rng.weighted(of.iter().map(|o| f64::from(o.1))) {
-                self.put(field, of[i].0, *p, rng.next_u64());
+            } else if let Some(t) = self.filler(of, field, *p, rng) {
+                self.put(field, t, *p, rng.next_u64());
             }
         }
         if let Some(b) = bar {
@@ -299,6 +299,14 @@ impl Plan<'_> {
             self.fields[field].area.things[i].facing = g.dir;
             self.fields[field].set(p, Use::Taken);
         }
+    }
+
+    /// One of these that does well there, or any if none does.
+    fn filler(&self, of: &[(Ref<Thing>, f32)], field: usize, p: Point, rng: &mut Rng) -> Option<Ref<Thing>> {
+        let f = &self.fields[field];
+        let suits = |o: &(Ref<Thing>, f32)| f64::from(o.1) * f.suits(self.content, &self.content.things[o.0], p);
+        let i = rng.weighted(of.iter().map(suits)).or_else(|| rng.weighted(of.iter().map(|o| f64::from(o.1))))?;
+        Some(of[i].0)
     }
 
     /// Necks nothing was built at: open where both sides are alike to the plan, else grown over.
@@ -339,8 +347,8 @@ impl Plan<'_> {
             if let Some(k) = rng.weighted(fills.iter().map(|f| f.1)) {
                 let of = fills[k].0;
                 for p in &n.fill {
-                    if let Some(t) = rng.weighted(of.iter().map(|o| f64::from(o.1))) {
-                        self.put(n.field, of[t].0, *p, rng.next_u64());
+                    if let Some(t) = self.filler(of, n.field, *p, &mut rng) {
+                        self.put(n.field, t, *p, rng.next_u64());
                     }
                 }
             }

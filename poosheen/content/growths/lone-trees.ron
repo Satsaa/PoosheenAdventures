@@ -4,5 +4,5 @@
     only: ["grass"],
     never: ["trees", "cold"],
     thick: 0.012,
-    of: [("tree", 3), ("bush", 1.5), ("rock", 0.3)],
+    of: [("tree", 3), ("pine", 3), ("bush", 1.5), ("rock", 0.3)],
 )
