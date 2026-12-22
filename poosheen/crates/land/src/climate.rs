@@ -76,7 +76,17 @@ pub fn make(rng: &Rng, s: &Settings, land: &Rough) -> Climate {
     let all = north[shore.h].max(1.0);
     let n = |name: &str| Noise::new(rng.fork(name));
     let (air, rain, bx, by) = (n("air"), n("rain"), n("bend x"), n("bend y"));
-    let mass = (0.36 * s.w.min(s.h) as f32).clamp(40.0, 210.0);
+    let (belts, seasons) = (n("belts"), n("seasons"));
+    let across = 0.36 * s.w.min(s.h) as f32;
+    let mass = across.clamp(40.0, 210.0);
+    // Masses keep their size, so a wide land would look alike all over. There whole countries lean to
+    // one side: the wider the land, the more they decide and the less the masses do.
+    let broad = 1.0 - mass / across.max(mass);
+    let country = |noise: &Noise, x: f32, y: f32| {
+        let (u, v) = (x / (0.75 * across), y / (0.75 * across));
+        broad * (noise.fbm(u, v, 3) - 0.5)
+    };
+    let calm = 1.0 - 0.45 * broad;
     let bent = |x: f32, y: f32| {
         let (u, v) = (x / mass, y / mass);
         (
@@ -89,12 +99,16 @@ pub fn make(rng: &Rng, s: &Settings, land: &Rough) -> Climate {
         let position = 0.4 * (y / s.h as f32) + 0.6 * (north[row] / all) as f32;
         let south = 1.0 / (1.0 + libm::expf(6.0 * (0.5 - position)));
         let (u, v) = bent(x, y);
-        0.54 + 0.62 * (south - 0.5) + 1.25 * (air.fbm(u, v, 2) - 0.5)
+        0.54 + 0.62 * (south - 0.5)
+            + calm * 1.25 * (air.fbm(u, v, 2) - 0.5)
+            + 1.3 * country(&belts, x, y)
     });
     let wet = Field::new(s.w, s.h, PITCH, |_, x, y| {
         let (u, v) = bent(x + 900.0, y);
         let sea = libm::expf(-land.inland.at(x, y) / 22.0);
-        0.47 + 1.7 * (rain.fbm(1.15 * u, 1.15 * v, 3) - 0.5) + 0.09 * sea
+        0.47 + calm * 1.7 * (rain.fbm(1.15 * u, 1.15 * v, 3) - 0.5)
+            + 1.9 * country(&seasons, x, y)
+            + 0.09 * sea
     });
     Climate { warm, wet }
 }
