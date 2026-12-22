@@ -1,0 +1,9 @@
+(
+    when: [Season([Summer])],
+    who: (never: ["monke", "ghostly-folk"]),
+    weight: 0.7,
+    
+    says: [
+        "The days are so long that I have started a second breakfast to fill them.",
+    ],
+)

@@ -1,0 +1,6 @@
+(
+    name: "the deep halls",
+    about: "Where the main story leads. Quests keep out of it.",
+    tags: ["dungeon-site", "dark", "foes-about", "wild"],
+    weight: 0.5,
+)

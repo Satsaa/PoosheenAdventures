@@ -1,0 +1,20 @@
+(
+    name: "Rain",
+    called: "the rain",
+    about: "Plain weather, and the beginning of some that is not.",
+    tags: ["weather", "wet-weather"],
+    at: Regions((never: ["dry", "cold"], likes: [("wet", 1.6), ("forest", 1.3), ("shore", 1.2)])),
+    chance: 0.16,
+    starts: (2, 20),
+    lasts: (3, 11),
+    fades: 0.6,
+    rank: 1,
+    signs: [(before: 5, seen: "Swallows fly low, and somebody takes in the washing.", says: ["Rain is coming. My knee says so, and my knee went to school."])],
+    mood: ("rain", 1),
+    changes: [
+        Folk(who: (any: ["young", "old"]), goes: Home, does: "watches the rain"),
+        Creatures(many: 0.8),
+    ],
+    says: ["Wet, isn't it.", "Good weather for frogs. Ask any frog."],
+    after: ["The whole street smells of worms. I like it."],
+)

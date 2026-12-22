@@ -1,0 +1,9 @@
+(
+    about: "Where a hurdle is.",
+    who: (never: ["monke", "odd-knoblin", "ghostly-folk"]),
+    weight: 1.2,
+    find: [Hurdle("way", (near: "me"))],
+    says: [
+        "{way.from} lies {way.way}, and beyond it {way.to}. Take {way.needs} along, or take a book.",
+    ],
+)

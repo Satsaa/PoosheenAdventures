@@ -1,0 +1,8 @@
+(
+    name: "the hilltop",
+    tags: ["hilltop", "view", "high-place", "wild"],
+    suits: (any: ["hills", "high", "open"], never: ["wet"]),
+    riddles: [
+        "You climb it to look down on everything else. So does everyone.",
+    ],
+)

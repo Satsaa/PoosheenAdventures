@@ -1,0 +1,9 @@
+(
+    name: "the orchard",
+    tags: ["orchard", "farmland", "trees", "wild"],
+    suits: (any: ["open", "settled", "hills"], never: ["dry", "cold"]),
+    weight: 0.8,
+    riddles: [
+        "It wears its breakfast in its hair.",
+    ],
+)

@@ -1,0 +1,11 @@
+(
+    about: "Late.",
+    who: (never: ["monke", "toud", "tutel", "ghostly-folk"]),
+    hours: Some((22, 4)),
+    weight: 2.5,
+    
+    says: [
+        "You are up late. Or early. At this hour it is the same bad idea.",
+        "Shh! The whole street hears you. The whole street always hears everything.",
+    ],
+)

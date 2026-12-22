@@ -1,0 +1,23 @@
+(
+    name: "builder",
+    tags: ["grown", "builder-folk", "works", "strong", "crafts", "bold"],
+    age: Grown,
+    wears: [("villager", [She, He, They]), ("woodcutter", [He, They])],
+    works: ["workshop"],
+    round: [
+        (from: 7, at: Work, does: "measures twice"),
+        (from: 9, at: Work, does: "cuts once, and says a word"),
+        (from: 12, at: Near(["square", "outdoors"]), does: "looks at other people's roofs and shakes a head"),
+        (from: 13.5, at: Work, does: "planes a board that was fine already"),
+        (from: 18, at: Near(["inn", "square"]), does: "draws bridges on the table"),
+        (from: 21.5, at: Home, does: "sleeps", asleep: true),
+    ],
+    sells: ["builder"],
+    wants: [
+        "to build one bridge that people cross slowly, on purpose",
+    ],
+    says: [
+        "Who built this? No, do not say. I can see they are sorry.",
+        "A bridge is a floor with courage.",
+    ],
+)

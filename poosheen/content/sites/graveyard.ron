@@ -1,0 +1,10 @@
+(
+    name: "the graveyard",
+    tags: ["graveyard", "graves", "quiet", "wild"],
+    suits: (never: ["bog"], likes: [("settled", 2)]),
+    weight: 0.7,
+    riddles: [
+        "Everybody here is lying down, and nobody is as comfortable as I am.",
+        "A town where the neighbors never complain.",
+    ],
+)

@@ -1,0 +1,9 @@
+(
+    name: "Falling stars",
+    about: "A deep clear night with streaks of white across it.",
+    over: Event,
+    keys: [
+        (at: 0, sun: 0xa8c4ff, sun_power: 0.52, sky: 0x4450e8, sky_power: 0.40, rim: 0xe0f0ff, rim_power: 1),
+    ],
+    brings: [("shooting-stars", 1)],
+)

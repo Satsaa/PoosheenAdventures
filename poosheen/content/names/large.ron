@@ -1,0 +1,8 @@
+(
+    about: "For those who fill a door.",
+    breeds: [("bear", 3.5), ("pig", 3)],
+    she: ["Ursula", "Bertha", "Gudrun", "Hortense", "Magda", "Trude", "Philippa", "Olga"],
+    he: ["Bjorn", "Otto", "Humbert", "Hamlet", "Bosworth", "Boris", "Magnus", "Truffaut", "Berthold", "Ansgar"],
+    any: ["Truffle", "Honey", "Acorn", "Bumble", "Hum"],
+    family: (["Honey", "Ham", "Great", "Broad", "Oak", "Truffle", "Heavy", "Slow", "Berry"], ["mantle", "belly", "back", "paw", "snout", "tree", "den"]),
+)

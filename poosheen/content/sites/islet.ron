@@ -1,0 +1,9 @@
+(
+    name: "the islet",
+    tags: ["fishing", "islet", "water", "quiet", "wild"],
+    suits: (any: ["wet", "shore"]),
+    weight: 0.4,
+    riddles: [
+        "It is what is left when a lake cannot finish its plate.",
+    ],
+)

@@ -1,0 +1,5 @@
+(
+    name: "the guardhouse",
+    tags: ["in-town", "guardhouse", "workplace"],
+    weight: 0.7,
+)

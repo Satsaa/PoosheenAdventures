@@ -1,0 +1,11 @@
+(
+    about: "Where the world really keeps something.",
+    who: (any: ["gossip", "old", "wise", "bold", "child"], never: ["monke", "odd-knoblin", "ghostly-folk"]),
+    weight: 1.8,
+    find: [Place("spot", (never: ["in-town"], near: "me")), Thing("it", (lies: "spot"))],
+    says: [
+        "They say there is {a it} at {spot}. {spot.way}, if you have the legs.",
+        "You did not hear it from me: {spot}. {a it}. I said nothing.",
+        "I saw {a it} at {spot} once. I left it there. I had my good trousers on.",
+    ],
+)

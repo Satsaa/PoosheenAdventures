@@ -1,0 +1,9 @@
+(
+    when: [Since("knoblin-friend")],
+    weight: 1.2,
+    who: (any: ["grown", "old"], never: ["odd-knoblin", "ghostly-folk"]),
+    
+    says: [
+        "I heard that a Knoblin keeps a garden now, over there. Perhaps they are only loud because nobody ever asked them anything.",
+    ],
+)

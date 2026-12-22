@@ -1,0 +1,22 @@
+(
+    name: "Pond night",
+    called: "the pond night",
+    about: "The shallow ponds glimmer, and one is all of them. Step in here, step out there.",
+    tags: ["wonder", "night", "ponds"],
+    at: World,
+    when: [Moon([Waxing, Waning])],
+    chance: 0.09,
+    starts: (21, 22),
+    lasts: (5, 7),
+    fades: 1,
+    never_with: ["blood", "stars"],
+    signs: [(before: 5, seen: "The frogs have stopped, all at once.", says: ["The frogs went quiet. The ponds will be up to something tonight."])],
+    mood: ("pond-night", 1),
+    changes: [
+        Opens("glimmer"),
+        Creatures(many: 0.8, words: ["glowing"]),
+        Shows(what: "curio", many: 0.5, at: (any: ["pond"])),
+    ],
+    says: ["Do not fish tonight. You would not know where the fish is from.", "I dropped a spoon in our pond once, on such a night. A stranger brought it back. He was dry."],
+    after: ["There was a goat by the pond this morning. Nobody here has a goat."],
+)

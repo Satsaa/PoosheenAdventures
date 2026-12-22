@@ -1,0 +1,9 @@
+(
+    name: "the beach",
+    tags: ["fishing", "beachside", "water", "shoreline", "wild"],
+    suits: (any: ["shore", "beach"]),
+    weight: 3,
+    riddles: [
+        "The land takes off its shoes here.",
+    ],
+)

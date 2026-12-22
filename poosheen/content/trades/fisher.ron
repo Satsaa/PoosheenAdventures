@@ -1,0 +1,25 @@
+(
+    name: "fisher",
+    tags: ["grown", "fisher", "works", "sells", "outdoorsy"],
+    age: Grown,
+    weight: 1.6,
+    suits: (likes: [("shore", 3), ("wet", 2.5), ("dry", 0.2)]),
+    wears: [("fisher", [She, He, They])],
+    works: ["fishing"],
+    round: [
+        (from: 4.5, at: Work, does: "rows out, or thinks about it"),
+        (from: 11, at: Work, does: "mends a net by making other holes"),
+        (from: 14, at: Near(["square", "inn"]), does: "shows how big it was"),
+        (from: 17, at: Work, does: "listens to the water"),
+        (from: 20.5, at: Home, does: "sleeps", asleep: true),
+    ],
+    sells: ["food", "savoury"],
+    wants: [
+        "the big one, just to say sorry",
+    ],
+    says: [
+        "It was this big. My arms are too short to be honest.",
+        "Quiet. They can hear you.",
+        "There is one in there that knows my name.",
+    ],
+)

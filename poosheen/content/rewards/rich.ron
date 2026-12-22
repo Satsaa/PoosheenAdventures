@@ -1,0 +1,7 @@
+(
+    about: "Those who have, give, when asked twice.",
+    from: (any: ["rich"]),
+    weight: 2,
+    effort: (1.5, 60),
+    coins: 34,
+)

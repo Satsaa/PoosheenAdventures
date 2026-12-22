@@ -1,0 +1,25 @@
+(
+    name: "child",
+    tags: ["young", "child", "small"],
+    age: Young,
+    wears: [("child", [She, He, They]), ("girl", [She, They])],
+    round: [
+        (from: 7.5, at: Home, does: "says that the shoes are gone"),
+        (from: 8.5, at: Near(["school", "outdoors"]), does: "learns the opposite of what is taught"),
+        (from: 13, at: Near(["square", "well-site"]), does: "is a dragon"),
+        (from: 15.5, at: Near(["water", "trees", "garden"]), does: "is not allowed to be here"),
+        (from: 18.5, at: Home, does: "has washed those hands"),
+        (from: 20, at: Home, does: "sleeps", asleep: true),
+    ],
+    wants: [
+        "a sword",
+        "a beetle that comes when it is called",
+        "to be bigger than my shadow",
+    ],
+    says: [
+        "Bet you cannot catch me!",
+        "Are you a hero? You are short.",
+        "I made this. You have to like it.",
+        "I am not lost. The house is lost.",
+    ],
+)

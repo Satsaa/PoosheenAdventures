@@ -1,0 +1,25 @@
+(
+    name: "Monke",
+    about: "Finds things before they are lost. Will part with them for a banana.",
+    tags: ["monke", "rascal", "bold", "finder"],
+    looks: Thing("monke"),
+    pronoun: He,
+    lives: (any: ["trees", "ruin", "beachside"], likes: [("hot", 3)]),
+    round: [
+        (from: 7, at: Home, does: "looks through his things"),
+        (from: 11, at: Near(["trees", "view"]), does: "looks through your things"),
+        (from: 18, at: Home, does: "sorts them by taste"),
+        (from: 22, at: Home, does: "sleeps in a pile of them", asleep: true),
+    ],
+    sells: ["curio"],
+    wants: [
+        "banana. Also: second banana",
+    ],
+    says: [
+        "Ook. Banana?",
+        "Not steal. Find early.",
+        "You have hands and feet. Why only two of hands?",
+        "This one shiny. This one also shiny. Monke rich.",
+        "Banana is moon you can eat.",
+    ],
+)

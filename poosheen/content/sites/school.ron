@@ -1,0 +1,5 @@
+(
+    name: "the school",
+    tags: ["in-town", "school", "workplace", "books"],
+    weight: 0.6,
+)

@@ -1,0 +1,10 @@
+(
+    name: "the cave",
+    about: "One that can be walked into, with nobody in charge.",
+    tags: ["cave", "dark", "shelter", "wild"],
+    suits: (likes: [("rocky", 3), ("high", 2)]),
+    weight: 1.1,
+    riddles: [
+        "It has a mouth and never eats. It is dark in there, and it is not even night.",
+    ],
+)

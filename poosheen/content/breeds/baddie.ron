@@ -1,7 +1,7 @@
 (
     name: "Baddie",
     about: "A big, fat, massive poosheen. He has eaten all the food, and is looking at yours.",
-    tags: ["boss"],
+    tags: ["boss", "glutton"],
     fit: (weight: 1),
     ranks: [Boss],
     plan: "person",

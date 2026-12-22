@@ -1,0 +1,8 @@
+(
+    name: "the shrine",
+    tags: ["shrine", "old-stones", "quiet", "wild"],
+    weight: 0.7,
+    riddles: [
+        "The smallest house, for the largest guest.",
+    ],
+)

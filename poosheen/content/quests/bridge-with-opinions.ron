@@ -1,0 +1,26 @@
+(
+    name: "A rumor of a bridge",
+    about: "A bridge that has been broken for as long as anybody knows. Bring those who can build it what they need, and a new way is there for good.",
+    weight: 2.6,
+    find: [
+        Person("builder", (any: ["builder-folk"])),
+        Way("bridge", (any: ["mendable"])),
+        Thing("rope", (any: ["builder"])),
+        Thing("nails", (any: ["builder"])),
+    ],
+    asks: ["You have seen {bridge}? I have. I cannot sleep. It is not a bridge, it is two people waving at each other. I would mend it. But not with bare hands: {a rope} I need, and {a nails}.", "A river with half a bridge! It is like a sneeze that does not come. Bring me {a rope} and {a nails}, and I finish it."],
+    rumours: ["One could cross over in no time, if {bridge} were whole. One could also fly, if one were a goose."],
+    steps: [
+        (act: Get("rope")),
+        (act: Get("nails")),
+        (act: Give(what: "rope", to: "builder"), says: ["Good. It pulls back. I like that in a rope."]),
+        (act: Give(what: "nails", to: "builder"), says: ["Now come, and hold things, and do not help."]),
+        (act: Mend("bridge"), hours: (6, 20), says: ["Now jump on it. Harder. ...It did not even look at you. THAT is a bridge."], log: "Go to {bridge} by day, and lend a hand."),
+    ],
+    ends: [(
+        says: ["People walk over it, and they do not even look down. It is the finest thing anyone can say to a bridge."],
+        pays: 0.8,
+        leaves: ["bridge-mended"],
+        later: ["I took the new bridge today. Twice, for no reason."],
+    )],
+)

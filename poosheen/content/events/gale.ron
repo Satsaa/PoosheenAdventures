@@ -1,0 +1,22 @@
+(
+    name: "Gale",
+    called: "the gale",
+    about: "A day of wind that takes hats and brings things nobody ordered.",
+    tags: ["weather", "gale"],
+    at: Regions((any: ["open", "high", "shore", "hills"])),
+    chance: 0.04,
+    starts: (7, 12),
+    lasts: (5, 11),
+    fades: 0.8,
+    never_with: ["cold-weather"],
+    signs: [(before: 6, seen: "Mares' tails high up, all combed one way.")],
+    mood: ("gale", 1),
+    changes: [
+        Shows(what: "curio", many: 0.4, at: (any: ["view", "trees"])),
+        Shows(what: "keepsake", many: 0.12, at: (any: ["view"])),
+        Creatures(many: 0.6),
+        Folk(who: (any: ["young"]), goes: To(["gathering"]), does: "flies a kite made of somebody's shirt"),
+    ],
+    says: ["Was that my hat? That was my hat.", "Lean into it! No, the other into it!"],
+    after: ["I found a hat. It is a better hat. I shall say nothing."],
+)

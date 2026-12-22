@@ -1,0 +1,9 @@
+(
+    about: "Old names of old places.",
+    who: (all: ["ghostly-folk"]),
+    weight: 3,
+    find: [Place("spot", (any: ["old-stones", "quiet"], near: "me"))],
+    says: [
+        "{spot} had another name, when I had one. It lies {spot.way}, still. Places are good at that.",
+    ],
+)

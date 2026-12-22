@@ -1,0 +1,10 @@
+(
+    about: "Family.",
+    weight: 1,
+    find: [Person("other", (kin: Some((Child, "me"))))],
+    says: [
+        "{other}! Has anybody seen {other}? {other.they} {other.have} my good scissors.",
+        "{other} is mine, yes. I can explain.",
+        "I told {other} to wear a scarf. So now {other.they} wear{other.s} it on the leg.",
+    ],
+)

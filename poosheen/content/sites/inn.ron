@@ -1,0 +1,5 @@
+(
+    name: "the inn",
+    tags: ["in-town", "inn", "workplace", "table"],
+    weight: 1.2,
+)

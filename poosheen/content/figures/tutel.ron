@@ -1,0 +1,23 @@
+(
+    name: "Tutel",
+    about: "A turtle in no hurry, who has therefore seen everything.",
+    tags: ["tutel", "wise", "slow", "elder"],
+    looks: Thing("tutel"),
+    pronoun: He,
+    lives: (any: ["shoreline", "road", "view", "water"], likes: [("shore", 3)]),
+    round: [
+        (from: 6, at: Home, does: "sets out"),
+        (from: 13, at: Home, does: "has nearly set out"),
+        (from: 20, at: Home, does: "is back from it", asleep: true),
+    ],
+    wants: [
+        "to get there, and to have been in no hurry",
+    ],
+    says: [
+        "You were quick. I only blinked.",
+        "I am on my way. I have been on my way since the old king.",
+        "I raced a rabbit once. He tells it differently. He is dead now.",
+        "Slow is only fast, with the good bits left in.",
+        "I remember when this was all sea. I remember being annoyed when it stopped.",
+    ],
+)

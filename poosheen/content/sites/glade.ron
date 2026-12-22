@@ -1,0 +1,9 @@
+(
+    name: "the glade",
+    tags: ["glade", "trees", "wild", "quiet"],
+    suits: (any: ["forest", "trees"]),
+    weight: 1.2,
+    riddles: [
+        "The forest took a breath here, and never let it out.",
+    ],
+)

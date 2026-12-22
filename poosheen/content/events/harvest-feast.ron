@@ -1,0 +1,23 @@
+(
+    name: "Harvest feast",
+    called: "the harvest feast",
+    about: "Long tables, short speeches. The one day on which nobody works.",
+    tags: ["feast", "merry", "day"],
+    at: Places((any: ["square"])),
+    when: [Season([Autumn]), Days(9, 11)],
+    chance: 0.5,
+    starts: (11, 12.5),
+    lasts: (9, 12),
+    rank: 4,
+    never_with: ["trade", "raid", "wet-weather", "gale"],
+    signs: [(before: 26, seen: "Tables are carried out, and pumpkins are rolled in.", says: ["The feast is nearly here. I have been hungry since Tuesday on purpose."])],
+    mood: ("feast", 1),
+    changes: [
+        Folk(goes: To(["square"]), does: "dances, or eats, or both"),
+        Shops(how: Closed),
+        Shops(at: (any: ["food-shop", "inn"]), how: With("food")),
+        Shows(what: "harvest", many: 1.5, at: (any: ["square"])),
+    ],
+    says: ["Eat! There is a second table, and it is ashamed of you.", "I do not dance. I am merely falling to music."],
+    after: ["Never again. Until next year."],
+)

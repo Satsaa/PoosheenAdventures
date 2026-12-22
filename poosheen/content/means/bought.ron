@@ -1,0 +1,7 @@
+(
+    about: "Somebody sells it, not cheaply.",
+    gives: (any: ["ware", "builder", "banana"]),
+    weight: 1.2,
+    find: [Person("seller", (any: ["sells"]))],
+    steps: [(act: Buy("it", "seller", 25), says: ["{the it}? My last one. It is always my last one.", "For you, twenty-five. For anybody else, also twenty-five."], log: "{seller}, the {seller.trade}, has {a it} for sale.")],
+)

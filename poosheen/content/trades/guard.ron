@@ -1,0 +1,23 @@
+(
+    name: "guard",
+    tags: ["grown", "guard", "works", "bold", "strong"],
+    age: Grown,
+    wears: [("guard", [She, He, They])],
+    works: ["guardhouse"],
+    round: [
+        (from: 6, at: Work, does: "sleeps with one eye open", asleep: true),
+        (from: 11, at: Work, does: "oils the halberd"),
+        (from: 14, at: Near(["square"]), does: "looks stern at pigeons"),
+        (from: 18, at: Near(["inn", "square"]), does: "eats for two"),
+        (from: 20, at: Near(["square", "outdoors"]), does: "walks the night watch"),
+        (from: 23.5, at: Work, does: "stands very straight"),
+    ],
+    wants: [
+        "one night with an actual burglar, a small one",
+    ],
+    says: [
+        "Move along. Or stay. Either is fine, really.",
+        "I saw nothing. That is how I like it.",
+        "It is a halberd. No, you may not hold it. ...All right. Carefully.",
+    ],
+)

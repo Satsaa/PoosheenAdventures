@@ -1,0 +1,9 @@
+(
+    name: "the old mine",
+    tags: ["mine", "cave", "dark", "wild"],
+    suits: (any: ["rocky", "high"]),
+    weight: 1.2,
+    riddles: [
+        "They took so much out of it that there is nothing left but the hole.",
+    ],
+)

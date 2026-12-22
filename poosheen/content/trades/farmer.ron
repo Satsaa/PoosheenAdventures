@@ -1,0 +1,25 @@
+(
+    name: "farmer",
+    tags: ["grown", "farmer", "works", "sells", "outdoorsy"],
+    age: Grown,
+    weight: 2.2,
+    wears: [("farmer", [She, He, They])],
+    works: ["field", "orchard"],
+    round: [
+        (from: 5, at: Work, does: "talks to the turnips"),
+        (from: 11.5, at: Work, does: "eats under a hedge"),
+        (from: 13, at: Work, does: "digs, stops, looks at the sky, digs"),
+        (from: 18.5, at: Near(["square", "gathering"]), does: "says that it will rain"),
+        (from: 21, at: Home, does: "sleeps", asleep: true),
+    ],
+    sells: ["harvest", "ware"],
+    wants: [
+        "a pumpkin so big that I can move in",
+        "one year without beetles",
+    ],
+    says: [
+        "Something has been at the turnips again.",
+        "Rain tomorrow. My knee says so.",
+        "A scarecrow? I am the scarecrow.",
+    ],
+)

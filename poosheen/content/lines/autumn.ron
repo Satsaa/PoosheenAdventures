@@ -1,0 +1,9 @@
+(
+    when: [Season([Autumn])],
+    who: (never: ["monke", "ghostly-folk"]),
+    weight: 0.7,
+    
+    says: [
+        "The leaves are leaving. That is where they have the name from.",
+    ],
+)

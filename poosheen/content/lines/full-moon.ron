@@ -1,0 +1,9 @@
+(
+    when: [Moon([Full])],
+    who: (any: ["old", "young", "learned"]),
+    weight: 1.2,
+    
+    says: [
+        "Full moon tonight. If it is white, sleep well. If it is not, do not sleep near a window.",
+    ],
+)

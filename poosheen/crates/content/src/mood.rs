@@ -106,7 +106,8 @@ impl Kind for Mood {
         if self.keys.windows(2).any(|k| says(&k[0]) != says(&k[1])) {
             out.push("every key of a mood must set the same fields".into());
         }
-        if self.over != Over::Event && self.keys.iter().any(|k| says(k) != ([true; 10], [true; 3])) {
+        if self.over != Over::Event && self.keys.iter().any(|k| says(k) != ([true; 10], [true; 3]))
+        {
             out.push("only an event may leave fields out".into());
         }
     }

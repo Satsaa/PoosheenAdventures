@@ -1,0 +1,9 @@
+(
+    name: "A feast",
+    about: "Everything a little warmer than it is.",
+    over: Event,
+    keys: [
+        (at: 0, rim: 0xffd890, rim_power: 0.7, lamps: 1.25, haze: 0.55),
+    ],
+    brings: [("confetti", 1)],
+)

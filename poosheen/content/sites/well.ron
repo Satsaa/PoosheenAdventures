@@ -1,0 +1,7 @@
+(
+    name: "the well",
+    tags: ["in-town", "well-site", "gathering", "outdoors", "water"],
+    riddles: [
+        "It is the only hole in town people are proud of.",
+    ],
+)

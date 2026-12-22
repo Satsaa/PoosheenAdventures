@@ -1,0 +1,266 @@
+//! Prints a made-up world's year, a village with everybody's day, and all quests:
+//! `cargo run -p pa_tale --example tales -- [seed] [regions across] [calendar|people|quests|talk]`.
+
+use content::Content;
+use content::tale::{Looks, MOON, Phase, SEASON, Season, WEEK, YEAR};
+use pa_tale as tale;
+use std::time::Instant;
+use tale::{Scope, Story, Tale, hour, sketch};
+
+fn clock(t: f64) -> String {
+    let h = hour(t);
+    format!("{:02}:{:02}", h as u32, ((h - h.floor()) * 60.0) as u32)
+}
+
+fn wrap(text: &str, indent: usize) -> String {
+    let (mut out, mut line) = (String::new(), 0);
+    for w in text.split(' ') {
+        if line + w.len() > 100 - indent {
+            out += &format!("\n{}", " ".repeat(indent));
+            line = 0;
+        }
+        out += w;
+        out.push(' ');
+        line += w.len() + 1;
+    }
+    out
+}
+
+fn main() {
+    let content = Content::embedded().unwrap_or_else(|p| panic!("{}", p.join("\n")));
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let number = |i: usize, other: u64| args.get(i).and_then(|a| a.parse().ok()).unwrap_or(other);
+    let (seed, across) = (number(0, 1), number(1, 5) as i32);
+    let what = args.get(2).map_or("all", String::as_str);
+    let show = |s: &str| what == "all" || what == s;
+    let facts = sketch::world(seed, across, &content);
+    let watch = Instant::now();
+    let t = Tale::tell(facts, &content);
+    let told = watch.elapsed();
+    if show("calendar") {
+        calendar(&t);
+    }
+    if show("people") {
+        people(&t);
+    }
+    if show("quests") {
+        quests(&t);
+    }
+    if show("talk") {
+        talk(&t);
+    }
+    let watch = Instant::now();
+    for i in 0..200 {
+        std::hint::black_box(t.now(f64::from(i) * 7.3, &Story::default()));
+    }
+    let now = watch.elapsed() / 200;
+    let watch = Instant::now();
+    let story = Story::default();
+    let on = t.around(36.0, &story);
+    let m = t.moment(&on, &story);
+    for p in 0..t.people.len() as u32 {
+        std::hint::black_box(m.whereabouts(p, 36.0));
+    }
+    let all = watch.elapsed();
+    println!(
+        "\n{} regions, {} places, {} ways, {} people, {} quests, told in {told:?}. What goes on: {now:?}. Where everybody is: {all:?}.",
+        t.facts.regions.len(),
+        t.facts.places.len(),
+        t.facts.ways.len(),
+        t.people.len(),
+        t.quests.len(),
+    );
+}
+
+fn scope(t: &Tale, s: Scope) -> String {
+    match s {
+        Scope::World => "everywhere".into(),
+        Scope::Region(r) => format!("in {}", t.facts.regions[r as usize].name),
+        Scope::Place(p) => {
+            let top = t.facts.name(t.content, t.facts.top(p));
+            let own = t.facts.name(t.content, p);
+            if top == own {
+                format!("at {own}")
+            } else {
+                format!("at {own} of {top}")
+            }
+        }
+    }
+}
+
+fn calendar(t: &Tale) {
+    println!("== A year\n");
+    let all = t
+        .calendar
+        .during(0.0, f64::from(YEAR) * 24.0, &Story::default(), t.content);
+    for d in 0..YEAR {
+        if d % SEASON == 0 {
+            println!("{:?}", Season::of(d));
+        }
+        let today = f64::from(d) * 24.0;
+        let on: Vec<_> = all
+            .iter()
+            .filter(|h| h.from >= today && h.from < today + 24.0)
+            .collect();
+        let moon = match d % MOON {
+            0 => " new moon".to_owned(),
+            4 => " full moon".to_owned(),
+            _ => String::new(),
+        };
+        println!("  day {d:2}, week {} day {}{moon}", d / WEEK, d % WEEK);
+        for h in on {
+            let e = &t.content.events[h.event];
+            let days = tale::day(h.to) - tale::day(h.from);
+            let more = if h.to - h.from > 24.0 {
+                format!(" (+{days} days)")
+            } else {
+                String::new()
+            };
+            println!(
+                "      {}-{}{more}  {} {}",
+                clock(h.from),
+                clock(h.to),
+                e.name,
+                scope(t, h.scope)
+            );
+        }
+    }
+    assert_eq!(Phase::of(4), Phase::Full);
+}
+
+fn people(t: &Tale) {
+    let c = t.content;
+    let mut towns: Vec<u32> = t.people.iter().map(|p| t.facts.top(p.home)).collect();
+    towns.sort_unstable();
+    towns.dedup();
+    towns.sort_by_key(|x| {
+        t.people
+            .iter()
+            .filter(|p| t.facts.top(p.home) == *x)
+            .count()
+    });
+    let Some(town) = towns.get(towns.len() / 2 + towns.len() / 4).copied() else {
+        return;
+    };
+    println!("\n== {}\n", t.facts.name(c, town));
+    let mut home = u32::MAX;
+    for (i, p) in t.people.iter().enumerate() {
+        if t.facts.top(p.home) != town {
+            continue;
+        }
+        if p.home != home {
+            home = p.home;
+            println!("{} {home}:", t.facts.name(c, home));
+        }
+        let looks = match p.looks {
+            Looks::Breed(b) => &c.breeds[b].name,
+            Looks::Thing(x) => &c.things[x].name,
+        };
+        println!(
+            "  {}, {} ({looks}, {:?})",
+            p.full(),
+            t.calling(i as u32),
+            p.pronoun
+        );
+        let kin: Vec<_> = p
+            .kin
+            .iter()
+            .map(|(k, o)| format!("{k:?} {}", t.people[*o as usize].given))
+            .collect();
+        if !kin.is_empty() {
+            println!("      kin: {}", kin.join(", "));
+        }
+        if let Some(w) = &p.wants {
+            println!("      wants {w}");
+        }
+        for s in &p.round {
+            println!(
+                "      {} {} at {}",
+                clock(f64::from(s.from)),
+                s.does,
+                t.facts.name(c, s.place)
+            );
+        }
+    }
+}
+
+fn quests(t: &Tale) {
+    let c = t.content;
+    println!("\n== Quests");
+    for q in &t.quests {
+        let shape = &c.quests[q.shape];
+        let g = &t.people[q.giver as usize];
+        let f = &q.frames[0];
+        println!(
+            "\n# {} [{}]",
+            t.fill(&shape.name, f, g.home, 0.0, &mut Vec::new()),
+            c.quests.name(q.shape)
+        );
+        println!(
+            "  asked by {}, {} in {}",
+            g.full(),
+            t.calling(q.giver),
+            t.facts.name(c, t.facts.top(g.home))
+        );
+        if let Some(e) = q.during {
+            println!("  only during {}", c.events[e].called);
+        }
+        println!(
+            "  \"{}\"",
+            wrap(&t.fill(&shape.asks[0], f, g.home, 0.0, &mut Vec::new()), 4)
+        );
+        let deed = |d: &tale::Deed, in_: usize| {
+            println!("{}- {}", " ".repeat(in_), wrap(&t.note(q, d, 0.0), in_ + 2));
+            if let Some(s) = &d.says {
+                println!(
+                    "{}  \"{}\"",
+                    " ".repeat(in_),
+                    wrap(
+                        &t.fill(s, &q.frames[d.frame], g.home, 0.0, &mut Vec::new()),
+                        in_ + 4
+                    )
+                );
+            }
+        };
+        q.deeds.iter().for_each(|d| deed(d, 2));
+        for (i, e) in q.ends.iter().enumerate() {
+            let s = &shape.ends[i];
+            if let Some(x) = &s.choice {
+                println!("  * {}", t.fill(x, f, g.home, 0.0, &mut Vec::new()));
+            }
+            e.deeds.iter().for_each(|d| deed(d, 4));
+            let thing = e
+                .thing
+                .map_or_else(String::new, |x| format!(" and {}", c.things[x].name));
+            println!(
+                "    = \"{}\"",
+                wrap(&t.fill(&s.says[0], f, g.home, 0.0, &mut Vec::new()), 6)
+            );
+            let (first, last) = (e.proof.visits.first(), e.proof.visits.last());
+            if let (Some(a), Some(b)) = (first, last) {
+                println!(
+                    "      {} coins{thing}; effort {:.1}, done from day {} {} to day {} {}",
+                    e.coins,
+                    e.effort,
+                    tale::day(a.0),
+                    clock(a.0),
+                    tale::day(b.0),
+                    clock(b.0)
+                );
+            }
+        }
+    }
+}
+
+fn talk(t: &Tale) {
+    println!("\n== Said at noon on three days\n");
+    let none = Story::default();
+    for d in [2.0, 13.0, 30.0] {
+        for p in (0..t.people.len() as u32).step_by(9) {
+            println!("{}, {}:", t.people[p as usize].given, t.calling(p));
+            for s in t.says(p, d * 24.0 + 12.0, &none) {
+                println!("    \"{}\"", wrap(&s.text, 6));
+            }
+        }
+    }
+}

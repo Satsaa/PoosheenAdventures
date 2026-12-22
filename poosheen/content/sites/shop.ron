@@ -1,0 +1,5 @@
+(
+    name: "the shop",
+    tags: ["in-town", "general-shop", "workplace", "shopping"],
+    weight: 1.2,
+)

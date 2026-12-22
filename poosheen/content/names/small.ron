@@ -1,0 +1,8 @@
+(
+    about: "For those with ears bigger than their hats.",
+    breeds: [("mouse", 3), ("rabbit", 3)],
+    she: ["Pip", "Clover", "Bramble", "Tansy", "Poppy", "Willow", "Thimble", "Posy", "Mopsa", "Fern"],
+    he: ["Pipkin", "Burdock", "Hopkin", "Tom", "Barley", "Radish", "Fennel", "Dandy", "Nibbs", "Bartholomew"],
+    any: ["Crumbs", "Thistle", "Button", "Acorn", "Dot", "Sprig", "Bean"],
+    family: (["Clover", "Crumb", "Grain", "Burrow", "Thimble", "Cheese", "Carrot", "Meadow", "Short"], ["nibble", "hop", "foot", "ear", "seed", "whisk", "bottom"]),
+)

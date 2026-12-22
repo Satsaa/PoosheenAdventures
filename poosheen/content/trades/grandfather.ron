@@ -1,0 +1,22 @@
+(
+    name: "grandfather",
+    tags: ["old", "elder", "grandpa"],
+    age: Old,
+    wears: [("grandfather", [He, They])],
+    round: [
+        (from: 7, at: Home, does: "looks for his glasses, on his nose"),
+        (from: 10, at: Near(["square", "gathering"]), does: "sits on his bench"),
+        (from: 13, at: Home, does: "rests his eyes", asleep: true),
+        (from: 15, at: Near(["water", "square", "quiet"]), does: "disagrees with a duck"),
+        (from: 18, at: Home, does: "tells it again"),
+        (from: 21, at: Home, does: "sleeps", asleep: true),
+    ],
+    wants: [
+        "my bench back from that duck",
+    ],
+    says: [
+        "Sit down. This is a long one.",
+        "It was uphill. Both ways.",
+        "I forget nothing. What was I saying?",
+    ],
+)

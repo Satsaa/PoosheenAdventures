@@ -1,0 +1,10 @@
+(
+    name: "A gale",
+    about: "Hard light, and nothing stays where it is.",
+    over: Event,
+    keys: [
+        (at: 0,  sky_power: 0.42, haze: 0.2),
+        (at: 12, sky_power: 0.50, haze: 0),
+    ],
+    brings: [("blown-leaves", 1)],
+)

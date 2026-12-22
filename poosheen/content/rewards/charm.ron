@@ -1,0 +1,8 @@
+(
+    about: "Something small that has been in the family for a while.",
+    weight: 1.2,
+    effort: (2, 9),
+    coins: 8,
+    things: (any: ["charm"]),
+    thing: true,
+)

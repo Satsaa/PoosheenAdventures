@@ -1,0 +1,21 @@
+(
+    name: "Mushroom morning",
+    called: "the mushroom morning",
+    about: "The hours after rain. Everything that waits in the ground comes up to look.",
+    tags: ["bounty", "mild"],
+    at: Regions((any: ["forest", "trees", "wet", "settled"])),
+    chance: 0,
+    starts: (0, 24),
+    lasts: (3, 6),
+    fades: 0.7,
+    follows: [(event: "rain", chance: 0.3, after: (0, 2))],
+    never_with: ["night", "water-high", "wet-weather", "murk"],
+    mood: ("golden-morning", 1),
+    changes: [
+        Shows(what: "raw", many: 0.5, at: (any: ["trees"])),
+        Shows(what: "fruit", many: 0.7, at: (any: ["trees"])),
+        Folk(who: (any: ["young"]), goes: To(["outdoors"]), does: "jumps in puddles"),
+        Creatures(many: 0.7),
+    ],
+    says: ["Smell that! That is what green smells like.", "The ones with spots are for looking."],
+)

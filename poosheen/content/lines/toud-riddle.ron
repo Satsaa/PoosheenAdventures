@@ -1,0 +1,10 @@
+(
+    about: "Riddles whose answers can be visited.",
+    who: (all: ["riddler"]),
+    weight: 4,
+    find: [Place("answer", (any: ["pond", "glade", "hilltop", "cave", "field", "falls", "beachside", "graves", "orchard", "mine", "shrine"]))],
+    says: [
+        "Consider this, lying down if you can: {answer.riddle}",
+        "A riddle, since you are standing about: {answer.riddle}",
+    ],
+)

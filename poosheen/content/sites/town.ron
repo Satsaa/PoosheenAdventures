@@ -1,0 +1,5 @@
+(
+    name: "the town",
+    tags: ["town-site"],
+    suits: (never: ["bog"], likes: [("settled", 3), ("open", 1.5), ("cold", 0.6)]),
+)

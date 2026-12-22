@@ -1,0 +1,24 @@
+(
+    name: "shopkeeper",
+    tags: ["grown", "shopkeeper", "works", "sells", "rich"],
+    age: Grown,
+    wears: [("merchant", [She, He, They])],
+    works: ["general-shop"],
+    round: [
+        (from: 8, at: Work, does: "dusts the good shelf"),
+        (from: 12.5, at: Near(["square"]), does: "eats standing up, watching the shop"),
+        (from: 13.5, at: Work, does: "counts the coins again"),
+        (from: 18, at: Near(["inn", "square"]), does: "complains about prices"),
+        (from: 21, at: Home, does: "sleeps", asleep: true),
+    ],
+    sells: ["ware", "builder", "food"],
+    wants: [
+        "to sell the thing on the top shelf before it moves again",
+        "a customer who does not say 'only looking'",
+    ],
+    says: [
+        "Everything has a price. This has two.",
+        "You break it, you own it. You look at it too long, I grow hopeful.",
+        "No refunds. Tears are free.",
+    ],
+)

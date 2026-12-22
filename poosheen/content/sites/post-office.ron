@@ -1,0 +1,5 @@
+(
+    name: "the post office",
+    tags: ["in-town", "post-office", "workplace"],
+    weight: 0.6,
+)

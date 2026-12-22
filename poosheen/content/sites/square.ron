@@ -1,0 +1,7 @@
+(
+    name: "the square",
+    tags: ["in-town", "square", "gathering", "outdoors"],
+    riddles: [
+        "All the streets go there, to be seen.",
+    ],
+)

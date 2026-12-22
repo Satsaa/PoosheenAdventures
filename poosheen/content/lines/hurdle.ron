@@ -1,0 +1,11 @@
+(
+    about: "What bars the way somewhere near, and what it takes.",
+    who: (never: ["monke", "odd-knoblin", "ghostly-folk"]),
+    weight: 2.2,
+    find: [Hurdle("way", (near: "me"))],
+    says: [
+        "You want to get to {way.to}? From {way.from} there is no going on without {way.needs}.",
+        "My cousin tried to get from {way.from} to {way.to}. Without {way.needs}! He is home again. He does not want to talk about it.",
+        "{way.needs}. That is what you need, past {way.from}. I am not saying more. I do not know more.",
+    ],
+)

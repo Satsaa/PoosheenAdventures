@@ -1,0 +1,20 @@
+(
+    name: "Northern lights",
+    called: "the northern lights",
+    about: "Green curtains over the snow. Things that sleep in the cold turn over.",
+    tags: ["wonder", "night", "sky", "northern"],
+    at: Regions((any: ["cold"])),
+    chance: 0.06,
+    starts: (20, 23),
+    lasts: (3, 6),
+    fades: 1,
+    never_with: ["blood", "cold-weather", "murk"],
+    mood: ("northern-lights", 1),
+    changes: [
+        Folk(who: (any: ["old", "young", "learned"]), goes: To(["gathering"]), does: "looks up with an open mouth"),
+        Creatures(many: 0.5, words: ["glowing"]),
+        Shows(what: "curio", many: 0.5, at: (any: ["old-stones", "high-place"])),
+    ],
+    says: ["That is the sky doing its washing.", "Whistle, and it comes closer. Do not whistle."],
+    after: ["I dreamed in green."],
+)

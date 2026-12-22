@@ -1,0 +1,21 @@
+(
+    name: "The great run",
+    called: "the great run",
+    about: "Every fish in the sea remembers an appointment upstream, all on the same day.",
+    tags: ["bounty", "fishes", "day"],
+    at: Regions((any: ["shore", "wet"])),
+    when: [Season([Spring, Autumn])],
+    chance: 0.05,
+    starts: (5, 7),
+    lasts: (8, 12),
+    fades: 1,
+    never_with: ["murk"],
+    signs: [(before: 12, seen: "Herons, standing in line.", says: ["The herons are queuing. Get your bucket."])],
+    changes: [
+        Folk(who: (any: ["fisher", "strong", "young"]), goes: To(["water"]), does: "carries fish in a hat"),
+        Shops(at: (any: ["inn", "food-shop"]), how: With("food")),
+        Creatures(many: 1.2, words: ["water"]),
+    ],
+    says: ["You do not need a rod. You need a lid!", "One jumped into my boot. I have not told him it is not the river."],
+    after: ["Fish for breakfast. Fish for supper. Fish for thought."],
+)
