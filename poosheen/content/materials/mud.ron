@@ -1,7 +1,0 @@
-(
-    name: "Mud",
-    ramp: "mud",
-    ground: (layers: [(pattern: Mottle(size: 0.7))]),
-    covers: 30,
-    ragged: 0.3,
-)

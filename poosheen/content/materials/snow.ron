@@ -1,8 +1,0 @@
-(
-    name: "Snow",
-    ramp: "snow",
-    ground: (layers: [(pattern: Mottle(size: 1.0))]),
-    wall: (layers: [(pattern: Strata(size: 0.8, wobble: 0.3))]),
-    covers: 60,
-    ragged: 0.3,
-)

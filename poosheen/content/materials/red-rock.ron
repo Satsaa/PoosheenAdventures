@@ -1,8 +1,0 @@
-(
-    name: "Red Rock",
-    ramp: "red-rock",
-    ground: (layers: [(pattern: Cracks(size: 1.0))]),
-    wall: (layers: [(pattern: Strata(size: 0.4, wobble: 0.2))]),
-    covers: 12,
-    ragged: 0.3,
-)

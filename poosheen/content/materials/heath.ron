@@ -1,7 +1,0 @@
-(
-    name: "Heath",
-    ramp: "heath",
-    ground: (layers: [(pattern: Mottle(size: 0.6))]),
-    covers: 44,
-    ragged: 0.3,
-)
