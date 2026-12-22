@@ -1,0 +1,14 @@
+(
+    about: "It keeps watch over its candles. Or they over it.",
+    titles: ["the Last Guest", "Who Kept the Lights On", "Keeper of the Long Vigil"],
+    fit: (weight: 6, needs: ["ghostly"], only: ["boss", "miniboss"]),
+    words: ["magic"],
+    tall: (3.3, 4.6),
+    leans: [("bulk", 0.3), ("arms", 0.3)],
+    wears: [("shroud", ["shroud-candles"]), ("face", ["face-void"]), ("weakspot", ["weak-key", "weak-ember", "weak-rune", "weak-boil"]), ("horns", ["antlers", "horns-ram"])],
+    phases: [
+        (name: "By candlelight", about: "While they burn it feels nothing. Whatever is thrown at a candle puts it out.", opens: ["throw", "shoot"], hearts: 0.45, attacks: ["cast", "sweep"]),
+        (name: "In the dark", about: "It looks for its lights, and leaves its middle open.", loses: ["shroud"], bares: ["weakspot"], weak: ["weakspot"], hearts: 0.55, speed: 1.35, attacks: ["dive", "burst", "grab"]),
+    ],
+    arena: (size: (14, 11), round: true, dark: true, holds: ["lamp"]),
+)

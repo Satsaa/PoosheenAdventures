@@ -1,0 +1,2 @@
+(name: "Wood yard", tags: ["yard"], wide: (4, 6), deep: (3, 5),
+    rows: [(things: [("woodpile", 4), ("crate", 1), ("cart", 0.6)], every: (2, 2), share: 0.75)])

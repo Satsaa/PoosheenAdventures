@@ -1,0 +1,2 @@
+(name: "Town house", tags: ["dwelling"], built: "home", wide: (4, 7), deep: (3, 5), floors: (1, 3), plans: [(Rectangle, 4), (Ell, 2), (Cut, 1), (Wings, 0.4)],
+    likes: [(Street, 0.5)], yard: [("flower_garden", 0.1)], home: (2, 6))

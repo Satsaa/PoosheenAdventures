@@ -1,0 +1,2 @@
+(name: "Town hall", tags: ["ruling"], built: "hall", wide: (8, 12), deep: (5, 7), floors: (2, 2), plans: [(Tee, 2), (Wings, 1), (Rectangle, 1)],
+    likes: [(Middle, 2.4), (Street, 0.5)], front: [("banner", 1), ("banner", 1), ("street-lamp", 0.7)], work: [("mayor", 1, 1), ("clerk", 0, 2)], open: true)

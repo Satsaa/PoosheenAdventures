@@ -1,0 +1,10 @@
+(
+    name: "Barn", tags: ["barn", "farm", "village", "timber"],
+    walls: [("clapboard", 1)],
+    plinth: ("fieldstone", 0.16),
+    frame: (material: "planks", braces: 1, ground_too: true),
+    storey: 1.7,
+    roof: (forms: [(Gable, 1)], materials: [("shingles", 2), ("thatch", 2), ("red_tiles", 1)], pitch: 0.85, overhang: 0.25),
+    trim: [("white", 2), ("crimson", 1)],
+    door: (ramp: "crimson", knob: "iron", head: Square, size: (0.96, 1.35)),
+)

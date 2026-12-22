@@ -1,0 +1,4 @@
+(name: "Orchard", tags: ["field"], wide: (8, 13), deep: (7, 11),
+    border: [("fence", 2), ("low-wall", 1)],
+    rows: [(things: [("tree", 1)], every: (3, 3), share: 0.95), (things: [("flowers", 2), ("beehive", 1)], every: (2, 2), share: 0.15)],
+    likes: [(Middle, -0.4)])

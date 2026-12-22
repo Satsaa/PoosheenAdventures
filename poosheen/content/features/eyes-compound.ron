@@ -7,4 +7,5 @@
         parts: [(skin: "facet", shape: Egg(("0.085 * eyes", 0.075, "0.095 * eyes")), at: ("hx * 0.62", "hy * 0.45", "hz * 0.28"), mirror: true)],
         marks: [(bone: "root", skin: "eye", shape: Box((0.02, 0.03, 0.03), 0), at: ("hx * 0.56", "hy * 0.45 + 0.07", "hz * 0.26"), mirror: true, keep: true, glint: "white")],
     ),
+    shut: (marks: [(on: "@", skin: "eye", shape: Limb(to: (0.09, 0, 0), from_r: 0.014, to_r: 0.014), at: ("hx * 0.62 - 0.045", "on(hx * 0.62, hz * 0.22, hx, hy, hz)", "hz * 0.22"), mirror: true, keep: true)]),
 )

@@ -1,0 +1,12 @@
+(
+    name: "Hamlet", tags: ["small", "rural"], weight: 2.2,
+    names: ["{} End", "{}cot", "{} Green", "Little {}", "{}ley"],
+    likes: [(Farmland, 2.5), (Water, 1), (Shelter, 0.8), (Room, 1)],
+    country: [("rocky", 0.3), ("bog", 0.5), ("dry", 0.15), ("cold", 0.6)],
+    homes: (5, 0.35), apart: 42,
+    builds: [("village", 3), ("farm", 1), ("timber", 0.3), ("poor", 0.4)],
+    streets: (main: [("lane", 1)], side: [("footpath", 1)], order: 0.25, close: 0.2),
+    lives: [("cottage", 3), ("farm", 2), ("hut", 0.6)],
+    has: [(what: "barn", likely: 0.7, per: 5), (what: "mill", likely: 0.25), (what: "smith", likely: 0.12), (what: "inn", likely: 0.1)],
+    plots: [("wheat_field", 1.6), ("orchard", 1), ("pasture", 1.6), ("vegetable_field", 1)],
+)

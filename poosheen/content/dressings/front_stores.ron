@@ -1,0 +1,1 @@
+(name: "Things for the day", things: [("barrel", 2), ("crate", 2), ("woodpile", 1)], at: Front, every: 3, group: (1, 2), care: -0.6, suits: [("desert", 0.5), ("rich", 0.2), ("holy", 0.1)])

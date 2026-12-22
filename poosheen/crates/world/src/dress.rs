@@ -4,7 +4,7 @@ use crate::build::{apart, pool};
 use crate::field::{Field, NONE};
 use crate::plan::Plan;
 use content::{Bit, Content, Growth, Near, Ref, Scene, Thing, weigh};
-use core_::{Building, Cell, Dir8, Form, Placed, Point, Rng, Tile};
+use core_::{Building, Cell, Dir8, Form, Placed, Point, Rng, Tile, Tri};
 use pact::Use;
 use std::collections::BTreeMap;
 
@@ -170,10 +170,91 @@ pub fn grow(f: &mut Field, content: &Content, rng: &Rng) {
         let thing = &content.things[Ref::new(t)];
         let (tw, th) = (i32::from(thing.size.0), i32::from(thing.size.1));
         let fits = (0..th).all(|y| (0..tw).all(|x| f.use_at(Point::new(p.x + x, p.y + y)) == Use::Free));
-        if fits {
+        // Between the trees there is always a way on: nothing solid may part the free ground around it.
+        let shuts = thing.solid && parts(f, p, tw, th);
+        if fits && !shuts {
             place(f, content, Ref::new(t), p, rng.at(p.x, p.y).next_u64());
         }
     }
+}
+
+/// Whether the free ground in and around a rectangle still hangs together where it did, once some of its tiles
+/// are shut.
+pub fn stays_whole(f: &Field, at: Point, w: i32, h: i32, shut: impl Fn(i32, i32) -> bool) -> bool {
+    const RIM: i32 = 3;
+    let z = f.zone_at(Point::new(at.x + w / 2, at.y + h / 2));
+    let (bw, bh) = (w + 2 * RIM, h + 2 * RIM);
+    let index = |x: i32, y: i32| (y * bw + x) as usize;
+    let mut open: Vec<bool> = (0..bw * bh)
+        .map(|i| {
+            let p = Point::new(at.x - RIM + i % bw, at.y - RIM + i / bw);
+            f.use_at(p) != Use::Taken && f.zone_at(p) != NONE && (f.zone_at(p) == z || z == NONE)
+        })
+        .collect();
+    let parts = |open: &[bool]| {
+        let mut part = vec![0u32; open.len()];
+        let mut n = 0;
+        for i in 0..open.len() {
+            if !open[i] || part[i] != 0 {
+                continue;
+            }
+            n += 1;
+            part[i] = n;
+            let mut stack = vec![i as i32];
+            while let Some(i) = stack.pop() {
+                let (x, y) = (i % bw, i / bw);
+                for (x, y) in [(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)] {
+                    if x >= 0 && y >= 0 && x < bw && y < bh && open[index(x, y)] && part[index(x, y)] == 0 {
+                        part[index(x, y)] = n;
+                        stack.push(y * bw + x);
+                    }
+                }
+            }
+        }
+        part
+    };
+    let before = parts(&open);
+    for y in 0..h {
+        for x in 0..w {
+            if shut(x, y) {
+                open[index(x + RIM, y + RIM)] = false;
+            }
+        }
+    }
+    let after = parts(&open);
+    let mut of: BTreeMap<u32, u32> = BTreeMap::new();
+    (0..open.len()).filter(|i| open[*i]).all(|i| *of.entry(before[i]).or_insert(after[i]) == after[i])
+}
+
+/// Whether the free ground around these tiles would fall apart without them.
+fn parts(f: &Field, at: Point, w: i32, h: i32) -> bool {
+    let inside = |p: Point| (at.x..at.x + w).contains(&p.x) && (at.y..at.y + h).contains(&p.y);
+    let z = f.zone_at(at);
+    let mut ring = Vec::new();
+    for x in -1..=w {
+        ring.push(Point::new(at.x + x, at.y - 1));
+    }
+    for y in 0..h {
+        ring.push(Point::new(at.x + w, at.y + y));
+    }
+    for x in (-1..=w).rev() {
+        ring.push(Point::new(at.x + x, at.y + h));
+    }
+    for y in (0..h).rev() {
+        ring.push(Point::new(at.x - 1, at.y + y));
+    }
+    let open = |p: Point| f.zone_at(p) == z && f.use_at(p) != Use::Taken;
+    // Runs of free tiles around it that touch one of its sides: with one only, all stays joined.
+    let n = ring.len();
+    let mut runs = 0;
+    for i in 0..n {
+        if open(ring[i]) && !open(ring[(i + n - 1) % n]) {
+            let run = (0..n).map(|k| ring[(i + k) % n]).take_while(|p| open(*p));
+            let mut run = run;
+            runs += usize::from(run.any(|p| Dir8::CARDINAL.iter().any(|d| inside(p.step(*d)))));
+        }
+    }
+    runs > 1
 }
 
 fn place(f: &mut Field, content: &Content, t: Ref<Thing>, p: Point, seed: u64) -> usize {
@@ -181,7 +262,8 @@ fn place(f: &mut Field, content: &Content, t: Ref<Thing>, p: Point, seed: u64) -
     let level = f.level(p);
     for y in 0..i32::from(thing.size.1) {
         for x in 0..i32::from(thing.size.0) {
-            f.set(Point::new(p.x + x, p.y + y), Use::Taken);
+            // One walks through flowers, but nothing else is put on them.
+            f.set(Point::new(p.x + x, p.y + y), if thing.solid { Use::Taken } else { Use::Keep });
         }
     }
     f.area.things.push(Placed {
@@ -340,6 +422,18 @@ fn stage(plan: &mut Plan, r: Ref<Scene>, z: u32, rng: &mut Rng) -> Option<Staged
         let x = if mirrored { w - 1 - x } else { x };
         row.get(x as usize).copied().unwrap_or(' ')
     };
+    let solid = |t: Ref<Thing>| content.things[t].solid;
+    let shut = |c: char| match s.key.get(&c) {
+        Some(Bit::Any(of, _) | Bit::Prize(of)) => of.iter().any(|o| solid(o.0)),
+        Some(Bit::Pool) => true,
+        _ => false,
+    };
+    let ruin = |x: i32, y: i32| {
+        s.ruins.iter().any(|r| {
+            let (rx, ry) = (x - i32::from(r.at.0), y - i32::from(r.at.1));
+            (0..i32::from(r.size.0)).contains(&rx) && (0..i32::from(r.size.1)).contains(&ry)
+        })
+    };
     let mut spots = Vec::new();
     for _ in 0..(if zone.tiles.len() < 200 { zone.tiles.len() } else { 40 }) {
         let p = zone.tiles[rng.below(zone.tiles.len())];
@@ -347,9 +441,10 @@ fn stage(plan: &mut Plan, r: Ref<Scene>, z: u32, rng: &mut Rng) -> Option<Staged
         let fits = (0..h).all(|y| {
             (0..w).all(|x| {
                 let q = Point::new(at.x + x, at.y + y);
-                letter(x, y) == ' ' || f.use_at(q) == Use::Free && f.zone_at(q) == z
+                letter(x, y) == ' ' && !ruin(x, y) || f.use_at(q) == Use::Free && f.zone_at(q) == z
             })
         });
+        let fits = fits && stays_whole(f, at, w, h, |x, y| shut(letter(x, y)) || ruin(x, y));
         let near = plan.anchors[z as usize].iter().map(|a| apart(*a, p)).min().unwrap_or(40);
         let least = if s.landmark { 9 } else { 4 };
         if fits && (near >= least || zone.tiles.len() < 200) {
@@ -411,8 +506,21 @@ fn stage(plan: &mut Plan, r: Ref<Scene>, z: u32, rng: &mut Rng) -> Option<Staged
                 }
                 Some(Bit::Pool) => {
                     let level = f.level(p);
+                    let wet = |d: Dir8| {
+                        let (dx, dy) = d.delta();
+                        let inside = (0..w).contains(&(x + dx)) && (0..h).contains(&(y + dy));
+                        inside && matches!(s.key.get(&letter(x + dx, y + dy)), Some(Bit::Pool))
+                    };
                     if let Some(t) = f.area.tile_mut(p) {
-                        *t = Tile::all(Cell { form: Form::Liquid { depth: 1 }, level, material: water });
+                        for k in Tri::ALL {
+                            // Corners are cut, as water does.
+                            let side = k.side();
+                            let bare = |turn: i32| !wet(side) && !wet(side.turn(turn));
+                            if !(bare(2) || bare(-2)) {
+                                t.cells[k as usize] =
+                                    Cell { form: Form::Liquid { depth: 1 }, level, material: water };
+                            }
+                        }
                     }
                     let i = f.area.index(p);
                     f.zone[i] = NONE;

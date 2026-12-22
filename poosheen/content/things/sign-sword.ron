@@ -1,0 +1,6 @@
+(
+    name: "The smith",
+    tags: ["writing", "trade"],
+    models: [("sign-sword", 1)],
+    solid: true,
+)

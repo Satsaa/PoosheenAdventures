@@ -1,0 +1,10 @@
+(
+    name: "Smithy", tags: ["forge", "town", "village", "timber", "dry"],
+    walls: [("fieldstone", 2), ("castle", 1)],
+    plinth: ("castle", 0.3),
+    roof: (forms: [(Gable, 2), (Hip, 1)], materials: [("slate_roof", 3), ("shingles", 1)], pitch: 0.7, overhang: 0.2),
+    trim: [("wood-dark", 1)],
+    windows: (size: (0.5, 0.4), head: Square, glass: "ember", bars: (2, 0), share: 0.7),
+    door: (ramp: "soot", knob: "iron", head: Arched, size: (0.9, 1.1)),
+    chimney: ("castle", 1),
+)

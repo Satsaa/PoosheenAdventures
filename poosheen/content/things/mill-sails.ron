@@ -1,0 +1,6 @@
+(
+    name: "Mill sails",
+    tags: ["mill"],
+    models: [("mill-sails", 1)],
+    stands: Wall,
+)

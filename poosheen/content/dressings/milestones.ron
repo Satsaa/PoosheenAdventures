@@ -1,0 +1,1 @@
+(name: "Milestones", things: [("milestone", 1)], at: Road, every: 60, suits: [("travelled", 1)], else: 0.15)

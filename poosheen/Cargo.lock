@@ -1427,6 +1427,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "pa_town"
+version = "0.1.0"
+dependencies = [
+ "libm",
+ "pa_content",
+ "pa_core",
+ "pa_land",
+ "pa_view",
+ "rayon",
+]
+
+[[package]]
 name = "pa_view"
 version = "0.1.0"
 dependencies = [
@@ -1480,6 +1492,8 @@ dependencies = [
  "pa_land",
  "pa_life",
  "pa_pact",
+ "pa_tale",
+ "pa_town",
  "png",
 ]
 

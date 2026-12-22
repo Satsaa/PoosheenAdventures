@@ -1,0 +1,7 @@
+(
+    name: "Cart",
+    tags: ["town", "farm"],
+    models: [("cart", 1)],
+    size: (2, 1),
+    solid: true,
+)

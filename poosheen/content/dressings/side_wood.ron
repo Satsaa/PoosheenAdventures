@@ -1,0 +1,1 @@
+(name: "Firewood", things: [("woodpile", 3), ("barrel", 1)], at: Side, every: 3.5, suits: [("woods", 2.2), ("cold", 2), ("desert", 0.1), ("urban", 0.5)])

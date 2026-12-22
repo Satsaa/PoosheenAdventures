@@ -1,0 +1,2 @@
+(name: "Fisher's hut", tags: ["dwelling", "fisher"], built: "home", wide: (4, 6), deep: (3, 4), plans: [(Rectangle, 3), (Ell, 1)],
+    likes: [(Water, 1.6)], front: [("fish-rack", 0.35), ("barrel", 0.5)], home: (1, 4), work: [("fisher", 1, 2)])

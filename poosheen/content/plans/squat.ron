@@ -4,7 +4,7 @@
     fit: (weight: 1.4, suits: [("dungeon", 1.6), ("critter", 0.15)]),
     words: ["handed", "warmblood", "legged", "upright"],
     ways: [("guard", 1), ("archer", 1), ("brute", 1.2), ("summoner", 0.8), ("swarmer", 0.7), ("charger", 0.5), ("grazer", 0.2)],
-    gaits: [("amble", 1), ("stomp", 0.3)],
+    gaits: [("waddle", 0.8), ("amble", 1), ("stomp", 0.3)],
     size: (0.95, 1.05),
     sketch: (
         dials: [("bulk", (0, 1)), ("tall", (0, 1)), ("head", (0, 1)), ("legs", (0.03, 0.16)), ("arms", (0, 1)), ("chest", (0, 1)), ("stoop", (0, 1))],
@@ -22,7 +22,7 @@
         bones: [
             (name: "foot", both: true, at: ("bw * 0.52", "0.10 + bd * 0.22", 0.055), phase: "0.5 * (side < 0)"),
             (name: "body", at: (0, 0, "bz"), turn: ("-7 * stoop * chest", 0, 0)),
-            (name: "head", parent: "body", at: (0, "0.02 + 0.10 * stoop", "bh * 0.70 + hh * (0.62 - 0.35 * stoop)")),
+            (name: "head", parent: "body", at: (0, "0.02 + 0.10 * stoop", "bh * 0.70 + hh * (0.62 - 0.35 * stoop)"), cheat: 35),
             (name: "arm", parent: "body", both: true, at: ("bw * 0.84 + 0.03 * chest", "0.10 + 0.04 * stoop", "bh * (0.22 + 0.25 * chest)")),
             (name: "hand", parent: "arm", at: (0.05, 0.10, "-al")),
         ],

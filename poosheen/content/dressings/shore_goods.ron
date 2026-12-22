@@ -1,0 +1,1 @@
+(name: "Goods at the water", things: [("barrel", 1), ("crate", 1)], at: Shore, every: 24, suits: [("harbour", 1)], else: 0)

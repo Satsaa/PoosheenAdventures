@@ -1,10 +1,11 @@
 //! Pictures of creatures, to be looked at.
 //!
-//! `bestiary <what> [folder] [--px 32] [--times 2] [--seed 1] [--only a,b] [--many 8] [--tags cold,open]`
+//! `bestiary <what> [folder] [--px 32] [--times 2] [--seed 1] [--only a,b] [--many 8] [--tags cold,open]
+//! [--clip walk]`
 //!
 //! What: `plans` (a row for each body plan), `regions` (ten countries, each species with members and
 //! relatives), `ranks` (critter to boss at their own size), `views` (from all sides), `clips` (strips),
-//! `attacks` (whole attacks), `breeds`, `folk`, `bosses` and `minibosses` (each phase), `speed`.
+//! `attacks` (whole attacks), `sleep` (eyes open and shut), `breeds`, `folk`, `bosses` and `minibosses` (each phase), `speed`.
 
 use art::preview::{Canvas, Lamp, Rgb, Sky};
 use art::{Baker, Bitmap, Palette};
@@ -26,6 +27,8 @@ struct Args {
     many: u64,
     tags: Vec<String>,
     night: bool,
+    /// Of `clips`, only this one.
+    clip: Option<String>,
 }
 
 fn args() -> Args {
@@ -40,6 +43,7 @@ fn args() -> Args {
         many: 8,
         tags: Vec::new(),
         night: false,
+        clip: None,
     };
     let list = |s: String| s.split(',').map(str::to_owned).collect();
     while let Some(w) = words.next() {
@@ -51,6 +55,7 @@ fn args() -> Args {
             "--many" => a.many = next().parse().expect("a whole number"),
             "--only" => a.only = list(next()),
             "--tags" => a.tags = list(next()),
+            "--clip" => a.clip = Some(next()),
             "--night" => a.night = true,
             _ => a.out = w.into(),
         }
@@ -298,14 +303,14 @@ fn main() {
                 let l = land(&mut rng);
                 let c = circumstances(l.0, Role::Enemy, 0.4);
                 let m = Species::new(r, &c, rng.next_u64(), &content).member(0, &content);
-                strips(&mut sheet, &m, a.px, l.1);
+                strips(&mut sheet, &m, &a, l.1);
                 name = format!("clips-{n}");
             }
             for (r, n, b) in breeds().filter(|_| !a.only.is_empty()) {
                 let c = circumstances(&["open"], b.ranks[0], 0.4);
                 let m =
                     Species::of_breed(r, &c, rng.fork(n).next_u64(), &content).member(0, &content);
-                strips(&mut sheet, &m, a.px, LANDS[0].2);
+                strips(&mut sheet, &m, &a, LANDS[0].2);
                 name = format!("clips-{n}");
             }
         }
@@ -335,6 +340,22 @@ fn main() {
                     let row = clips.iter().flat_map(|c| baker.strip(c, Dir8::SE));
                     sheet.row(row.collect(), l.1);
                 }
+            }
+        }
+        "sleep" => {
+            // Awake, asleep, hurt and dazed, four of each plan.
+            for (r, n, _) in plans() {
+                let mut row = Vec::new();
+                for i in 0..a.many.min(4) {
+                    let mut rng = rng.fork(n).nth(i);
+                    let l = land(&mut rng);
+                    let c = circumstances(l.0, Role::Enemy, 0.4);
+                    let m = Species::new(r, &c, rng.next_u64(), &content).member(0, &content);
+                    let baker = Baker::new(&m.model, a.px);
+                    let some = [("idle", 0), ("sleep", 0), ("hurt", 1), ("stunned", 0)];
+                    row.extend(some.map(|(clip, f)| baker.bake(clip, f, Dir8::S)));
+                }
+                sheet.row(row, LANDS[0].2);
             }
         }
         "speed" => return speed(&content, &palette),
@@ -484,17 +505,21 @@ fn phases(m: &Creature, px: u16) -> Vec<Bitmap> {
         .collect()
 }
 
-fn strips(sheet: &mut Sheet, m: &Creature, px: u16, ground: Rgb) {
+fn strips(sheet: &mut Sheet, m: &Creature, a: &Args, ground: Rgb) {
+    let px = a.px;
     println!(
         "{}: {:?} {:.2} tiles/s",
         m.name, m.going.moves, m.going.speed
     );
     let baker = Baker::new(&m.model, px);
-    for clip in m.model.clips.keys() {
+    let asked = |c: &str| a.clip.as_ref().is_none_or(|o| o == c);
+    for clip in m.model.clips.keys().filter(|c| asked(c)) {
         println!("  {clip}");
         sheet.row(baker.strip(clip, Dir8::S), ground);
     }
-    sheet.row(baker.strip("walk", Dir8::E), ground);
+    if asked("walk") {
+        sheet.row(baker.strip("walk", Dir8::E), ground);
+    }
     for s in m.strikes.iter().filter_map(|s| s.shot.as_ref()) {
         sheet.row(Baker::new(s, px).strip("idle", Dir8::S), ground);
     }

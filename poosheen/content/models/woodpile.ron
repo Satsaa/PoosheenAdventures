@@ -1,0 +1,43 @@
+// Split logs, with an axe left in the block.
+(
+    front: 0.4,
+    skins: [
+        (ramp: "bark", grain: Some(Wood(0.05))),
+        (ramp: "wood"),
+        (ramp: "iron", shine: 0.7, polish: 0.5),
+        (ramp: "moss"),
+    ],
+    bones: [
+        (name: "tuft", at: (0, 0, 0)),
+    ],
+    parts: [
+        (skin: 0, shape: Limb(to: (0, 0.44, 0), from_r: 0.105, to_r: 0.105), at: (-0.315, -0.2, 0.11)),
+        (skin: 0, shape: Limb(to: (0, 0.44, 0), from_r: 0.105, to_r: 0.105), at: (-0.105, -0.2, 0.11)),
+        (skin: 0, shape: Limb(to: (0, 0.44, 0), from_r: 0.105, to_r: 0.105), at: (0.105, -0.2, 0.11)),
+        (skin: 0, shape: Limb(to: (0, 0.44, 0), from_r: 0.105, to_r: 0.105), at: (0.315, -0.2, 0.11)),
+        (skin: 0, shape: Limb(to: (0, 0.44, 0), from_r: 0.105, to_r: 0.105), at: (-0.210, -0.2, 0.29)),
+        (skin: 0, shape: Limb(to: (0, 0.44, 0), from_r: 0.105, to_r: 0.105), at: (0.000, -0.2, 0.29)),
+        (skin: 0, shape: Limb(to: (0, 0.44, 0), from_r: 0.105, to_r: 0.105), at: (0.210, -0.2, 0.29)),
+        (skin: 0, shape: Limb(to: (0, 0.44, 0), from_r: 0.105, to_r: 0.105), at: (-0.105, -0.2, 0.47)),
+        (skin: 0, shape: Limb(to: (0, 0.44, 0), from_r: 0.105, to_r: 0.105), at: (0.105, -0.2, 0.47)),
+        (bone: "tuft", skin: 3, shape: Blade(half: 0.045, length: 0.2, thick: 0.03, bend: 0.04), at: (0.4, 0.2, 0)),
+        (bone: "tuft", skin: 3, shape: Blade(half: 0.045, length: 0.16, thick: 0.03, bend: 0.04), at: (0.45, 0.2, 0), turn: (0, 28, 0)),
+    ],
+    marks: [
+        (skin: 1, shape: Ball(0.085), at: (-0.315, 0.33, 0.11)),
+        (skin: 1, shape: Ball(0.085), at: (-0.105, 0.33, 0.11)),
+        (skin: 1, shape: Ball(0.085), at: (0.105, 0.33, 0.11)),
+        (skin: 1, shape: Ball(0.085), at: (0.315, 0.33, 0.11)),
+        (skin: 1, shape: Ball(0.085), at: (-0.210, 0.33, 0.29)),
+        (skin: 1, shape: Ball(0.085), at: (0.000, 0.33, 0.29)),
+        (skin: 1, shape: Ball(0.085), at: (0.210, 0.33, 0.29)),
+        (skin: 1, shape: Ball(0.085), at: (-0.105, 0.33, 0.47)),
+        (skin: 1, shape: Ball(0.085), at: (0.105, 0.33, 0.47)),
+    ],
+    clips: {
+        "idle": (seconds: 2, frames: 8, tracks: [
+            (bone: "tuft", of: Turn, waves: [(amount: (0, 10, 0))]),
+        ]),
+    },
+    views: 1,
+)

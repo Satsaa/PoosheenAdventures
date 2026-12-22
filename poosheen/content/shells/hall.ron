@@ -1,0 +1,11 @@
+(
+    name: "Town hall", tags: ["hall", "town", "village", "timber"],
+    walls: [("plaza", 2), ("brick", 1)],
+    plinth: ("castle", 0.35),
+    storey: 1.6,
+    roof: (forms: [(Hip, 1)], materials: [("red_tiles", 2), ("blue_tiles", 2), ("green_tiles", 1), ("slate_roof", 1)], pitch: 0.75, overhang: 0.18),
+    trim: [("white", 2), ("gold", 1)],
+    windows: (size: (0.52, 0.86), head: Arched, glass: "glass", bars: (1, 2), share: 1),
+    door: (ramp: "crimson", knob: "gold", head: Arched, size: (0.88, 1.25)),
+    towers: (share: 0.5, wide: 2, over: 1, roof: Hip),
+)

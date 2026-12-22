@@ -1,0 +1,5 @@
+(
+    name: "Wheat",
+    tags: ["crop", "plant", "cuttable"],
+    models: [("wheat", 1)],
+)

@@ -1,0 +1,7 @@
+(
+    name: "Fish rack",
+    tags: ["dock"],
+    models: [("fish-rack", 1)],
+    size: (2, 1),
+    solid: true,
+)

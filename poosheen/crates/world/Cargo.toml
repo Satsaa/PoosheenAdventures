@@ -12,6 +12,8 @@ inside.workspace = true
 land.workspace = true
 life.workspace = true
 pact.workspace = true
+tale.workspace = true
+town.workspace = true
 libm.workspace = true
 
 [dev-dependencies]

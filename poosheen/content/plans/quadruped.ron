@@ -24,7 +24,7 @@
             (name: "shoulder", parent: "body", both: true, at: ("bw * 0.66", "bl * 0.55", "-bh * 0.30")),
             (name: "hind", role: "foot", both: true, at: ("bw * 0.74", "-bl * 0.72", 0.05), phase: "0.5 * (side > 0)"),
             (name: "fore", role: "foot", both: true, at: ("bw * 0.80", "bl * 0.66", 0.05), phase: "0.5 * (side < 0)"),
-            (name: "head", parent: "body", at: (0, "bl * 0.78 + 0.10", "bh * (0.05 + 0.75 * neck) + hh * (0.25 + 0.55 * neck)")),
+            (name: "head", parent: "body", at: (0, "bl * 0.78 + 0.10", "bh * (0.05 + 0.75 * neck) + hh * (0.25 + 0.55 * neck)"), cheat: 35),
         ],
         parts: [
             (bone: "hind", skin: "main", shape: Limb(to: (0, 0, 0.1), from_r: "lr", to_r: "lr * 1.35"), toward: "hip"),
@@ -46,7 +46,7 @@
             (name: "ear", bone: "head", takes: ["ears"], dims: ("hw", "hd", "hh"), chance: 0.95),
             (name: "horns", bone: "head", takes: ["horns"], dims: ("hw", "hd", "hh"), chance: 0.35),
             // For great ones.
-            (name: "weakspot", bone: "body", at: (0, "-bl * 0.20", "bh * 0.94"), turn: (-6, 0, 0), takes: ["weakspot"], dims: ("bw", "bl", "bh"), chance: 0),
+            (name: "weakspot", bone: "body", at: (0, "if(neck - 0.3, bl * 0.96, -bl * 0.2)", "if(neck - 0.3, -bh * 0.36, bh * 0.94)"), turn: ("if(neck - 0.3, -82, -6)", 0, 0), size: 1.35, takes: ["weakspot"], dims: ("bw", "bl", "bh"), chance: 0),
             (name: "plating", bone: "body", takes: ["plating"], dims: ("bw", "bl", "bh"), chance: 0),
             (name: "shroud", bone: "body", at: (0, 0, "-(bz)"), takes: ["shroud"], dims: ("bw * 1.3 + 0.10", "bl * 1.25 + 0.10", "bz + bh + hh"), chance: 0),
         ],

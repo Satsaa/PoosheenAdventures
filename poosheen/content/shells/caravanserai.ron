@@ -1,0 +1,11 @@
+(
+    name: "Caravanserai", tags: ["inn", "dry", "grand_dry"],
+    walls: [("mudbrick", 2), ("badlands", 1)],
+    plinth: ("plaza", 0.2),
+    storey: 1.4,
+    roof: (forms: [(Flat(parapet: 0.35, crenels: true), 1)], materials: [("mudbrick", 1)], overhang: 0),
+    trim: [("brick_blue", 2), ("gold", 1)],
+    windows: (size: (0.44, 0.66), head: Arched, glass: "petal-yellow", bars: (1, 1), share: 0.9),
+    door: (ramp: "brick_blue", knob: "gold", head: Arched, size: (0.84, 1.2)),
+    awning: (cloths: [("plum", 1), ("gold", 1)], likely: 0.7, wide: 3),
+)

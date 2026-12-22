@@ -1,0 +1,7 @@
+(
+    name: "Wayside shrine",
+    tags: ["holy", "road", "lamp"],
+    models: [("shrine", 1)],
+    solid: true,
+    light: (color: 0xffb060, reach: 3, height: 0.5, flicker: 0.25),
+)

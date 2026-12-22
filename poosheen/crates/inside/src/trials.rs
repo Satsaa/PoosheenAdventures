@@ -9,10 +9,11 @@ use graph::grammar::NodeId;
 use graph::plan::{Bar, Gift};
 use graph::puzzle::machine::Machine;
 use graph::puzzle::{Ask, Ground, Kit, Puzzle, prove};
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Puzzles thought up for a room: the first out of which one can walk again is taken.
 const THOUGHTS: u64 = 2;
-/// How much less a thought is worth each time it was used in this place.
+/// How much less a twist is worth in rooms it was not dealt to.
 const AGAIN: f32 = 0.25;
 /// Fights belong to rooms of their own, and rarely into puzzles.
 const FIGHTS: (&str, f32) = ("foes", 0.35);
@@ -20,77 +21,200 @@ const STATES: usize = 2500;
 /// How long to think about each.
 const EFFORT: f32 = 0.35;
 
+/// What is to be done in a room.
+struct Trial {
+    node: NodeId,
+    rng: Rng,
+    gifts: Vec<Gift>,
+    guard: (f32, f32, f32),
+    kept: Option<usize>,
+    /// By a puzzle, which is there already.
+    done: bool,
+}
+
+/// A puzzle wanted for a room.
+#[derive(Clone)]
+struct Quest {
+    room: graph::puzzle::Room,
+    ask: Ask,
+    rng: Rng,
+    /// Where the room begins.
+    corner: Point,
+    /// Where gifts will lie.
+    stands: Vec<Point>,
+}
+
 pub fn guard_all(w: &mut Work) {
-    let kit = Kit::new(w.content);
     let order: Vec<NodeId> = w.cast.order.iter().map(|o| o.0).collect();
-    for n in order {
-        let mut rng = w.rng.fork("trial").nth(u64::from(n.0));
-        let gifts = w.plan.get(n).map(|s| s.gifts.clone()).unwrap_or_default();
-        let purpose = &w.content.rooms[w.rooms[&n].purpose];
-        let part = &w.cast.part[&n].clone();
-        let beat = w
-            .idea
-            .beats
-            .iter()
-            .find(|b| part.words.contains(&b.word));
-        let hard = beat.and_then(|b| b.hard);
-        let quiet = part.words.iter().any(|x| x == "start") && gifts.is_empty();
-        if let Some(rank) = purpose.lord {
-            ground::shape(w, n);
-            let signal = (!gifts.is_empty()).then(|| w.signal(format!("the {} falls", rank_name(rank))));
-            fight(w, n, Some(rank), signal, &mut rng);
-            lay(w, n, &gifts, signal, &mut rng);
-            continue;
+    let mut trials: Vec<(Trial, f32)> = order.into_iter().map(|n| plan(w, n)).collect();
+    // Each twist is dealt to one room, so that rooms of a place differ without waiting for each other.
+    // Rooms that turn out to have no puzzle keep their share, so that the others stay what they are.
+    let asking: Vec<usize> = (0..trials.len()).filter(|i| trials[*i].0.kept == Some(0)).collect();
+    let deals = w.rng.fork("deal");
+    let mut dealt: BTreeMap<&str, usize> = BTreeMap::new();
+    if !asking.is_empty() {
+        let names: BTreeSet<&str> = w.content.twists.iter().map(|(_, _, t)| t.name.as_str()).collect();
+        let mut names: Vec<&str> = names.into_iter().collect();
+        names.sort_by_cached_key(|t| deals.fork(t).next_u64());
+        dealt.extend(names.into_iter().enumerate().map(|(i, t)| (t, asking[i % asking.len()])));
+    }
+    let quests: Vec<(usize, Quest)> = asking
+        .iter()
+        .filter_map(|i| {
+            let (t, hard) = &trials[*i];
+            let mut q = quest(w, t.node, &t.gifts, *hard, &t.rng)?;
+            let others = dealt.iter().filter(|d| d.1 != i);
+            q.ask.theme.extend(others.map(|d| ((*d.0).to_owned(), AGAIN)));
+            Some((*i, q))
+        })
+        .collect();
+    let kit = Kit::new(w.content);
+    let mut found = each(&quests, |(_, q)| think(&kit, q, 0));
+    // Rooms that came to what an earlier one does think of something else, knowing now what is there.
+    let mut there: BTreeSet<String> = BTreeSet::new();
+    let mut alike: Vec<(usize, Quest)> = Vec::new();
+    for (k, p) in found.iter().enumerate() {
+        let Some(p) = p else { continue };
+        if p.twists.iter().any(|t| there.contains(t)) {
+            alike.push((k, quests[k].1.clone()));
+        } else {
+            there.extend(p.twists.iter().cloned());
         }
-        let mut guard = purpose.guard;
-        if hard.is_some() {
-            guard = (guard.0.max(1.0) * 6.0, guard.1 * 0.5, 0.2);
+    }
+    for (_, q) in &mut alike {
+        q.ask.theme.extend(there.iter().map(|t| (t.clone(), AGAIN * AGAIN)));
+    }
+    let others = each(&alike, |(_, q)| think(&kit, q, THOUGHTS));
+    for ((k, _), other) in alike.iter().zip(others) {
+        let same = |p: &Puzzle| p.twists.iter().filter(|t| there.contains(*t)).count();
+        if let (Some(a), Some(b)) = (&found[*k], other)
+            && same(&b) < same(a)
+        {
+            there.extend(b.twists.iter().cloned());
+            found[*k] = Some(b);
         }
-        if w.rooms[&n].worked {
-            guard.0 = 0.0;
-        }
-        // Nobody leaves a key lying about.
-        let key = |g: &Gift| match g {
-            Gift::Item(t) => w.content.things[*t].item.as_ref().is_some_and(|i| i.uses == Uses::Once),
-            Gift::Signal(_) => true,
-        };
-        if gifts.iter().any(key) {
-            guard.2 *= 0.25;
-        }
-        if w.brief.threat <= 0.05 {
-            guard.1 = 0.0;
-        }
-        if quiet || gifts.is_empty() && hard.is_none() && !rng.chance(f64::from(guard.0) * 0.12) {
-            guard = (0.0, 0.0, 1.0);
-        }
-        let hard = hard.unwrap_or(0.1 + 0.5 * part.depth);
-        let kept = rng.weighted([guard.0, guard.1, guard.2].map(f64::from));
-        let done = kept == Some(0) && riddle(w, &kit, n, &gifts, hard, &mut rng);
-        if !done {
-            ground::shape(w, n);
-        }
-        match kept {
-            // What was to be kept by a puzzle none was found for is fought for, where there is fighting.
-            Some(0) if !done && !gifts.is_empty() && guard.1 > 0.0 && part.tension > 0.35 => {
-                let signal = w.signal("its keepers are gone".into());
-                fight(w, n, None, Some(signal), &mut rng);
-                lay(w, n, &gifts, Some(signal), &mut rng);
-                continue;
+    }
+    for ((i, q), p) in quests.iter().zip(&mut found) {
+        let t = &mut trials[*i].0;
+        if let Some(p) = p.take() {
+            write(w, t.node, p, q.corner, &mut t.rng);
+            for (g, at) in t.gifts.iter().zip(&q.stands) {
+                set_out(w, t.node, g, *at, None, &mut t.rng);
             }
-            Some(1) if !gifts.is_empty() => {
-                let signal = w.signal("its keepers are gone".into());
-                fight(w, n, None, Some(signal), &mut rng);
-                lay(w, n, &gifts, Some(signal), &mut rng);
-                continue;
-            }
-            _ => {}
+            t.done = true;
         }
-        if !done && !gifts.is_empty() {
-            lay(w, n, &gifts, None, &mut rng);
+    }
+    for (t, _) in trials {
+        carry_out(w, t);
+    }
+}
+
+/// The answers for all, in their order, on as many threads as there are.
+#[cfg(not(target_family = "wasm"))]
+fn each<T: Sync, A: Send>(of: &[T], answer: impl Fn(&T) -> A + Sync) -> Vec<A> {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let threads = std::thread::available_parallelism().map_or(1, usize::from).min(of.len());
+    let next = AtomicUsize::new(0);
+    let work = || {
+        let mut done = Vec::new();
+        while let Some((i, x)) = Some(next.fetch_add(1, Ordering::Relaxed)).and_then(|i| Some((i, of.get(i)?))) {
+            done.push((i, answer(x)));
         }
-        if purpose.foes > 0.0 {
-            fight(w, n, None, None, &mut rng);
+        done
+    };
+    let mut all = std::thread::scope(|s| {
+        let others: Vec<_> = (1..threads).map(|_| s.spawn(work)).collect();
+        let mut all = work();
+        for o in others {
+            all.extend(o.join().unwrap_or_else(|e| std::panic::resume_unwind(e)));
         }
+        all
+    });
+    all.sort_unstable_by_key(|a| a.0);
+    all.into_iter().map(|a| a.1).collect()
+}
+
+#[cfg(target_family = "wasm")]
+fn each<T, A>(of: &[T], answer: impl Fn(&T) -> A) -> Vec<A> {
+    of.iter().map(answer).collect()
+}
+
+/// How what lies in a room is kept, and how hard a puzzle for it may be.
+fn plan(w: &Work, n: NodeId) -> (Trial, f32) {
+    let mut rng = w.rng.fork("trial").nth(u64::from(n.0));
+    let gifts = w.plan.get(n).map(|s| s.gifts.clone()).unwrap_or_default();
+    let purpose = &w.content.rooms[w.rooms[&n].purpose];
+    let part = &w.cast.part[&n];
+    let beat = w
+        .idea
+        .beats
+        .iter()
+        .find(|b| part.words.contains(&b.word));
+    let hard = beat.and_then(|b| b.hard);
+    let quiet = part.words.iter().any(|x| x == "start") && gifts.is_empty();
+    if purpose.lord.is_some() {
+        return (Trial { node: n, rng, gifts, guard: purpose.guard, kept: None, done: false }, 0.0);
+    }
+    let mut guard = purpose.guard;
+    if hard.is_some() {
+        guard = (guard.0.max(1.0) * 6.0, guard.1 * 0.5, 0.2);
+    }
+    if w.rooms[&n].worked {
+        guard.0 = 0.0;
+    }
+    // Nobody leaves a key lying about.
+    let key = |g: &Gift| match g {
+        Gift::Item(t) => w.content.things[*t].item.as_ref().is_some_and(|i| i.uses == Uses::Once),
+        Gift::Signal(_) => true,
+    };
+    if gifts.iter().any(key) {
+        guard.2 *= 0.25;
+    }
+    if w.brief.threat <= 0.05 {
+        guard.1 = 0.0;
+    }
+    if quiet || gifts.is_empty() && hard.is_none() && !rng.chance(f64::from(guard.0) * 0.12) {
+        guard = (0.0, 0.0, 1.0);
+    }
+    let hard = hard.unwrap_or(0.1 + 0.5 * part.depth);
+    let kept = rng.weighted([guard.0, guard.1, guard.2].map(f64::from));
+    (Trial { node: n, rng, gifts, guard, kept, done: false }, hard)
+}
+
+fn carry_out(w: &mut Work, t: Trial) {
+    let Trial { node: n, mut rng, gifts, guard, kept, done } = t;
+    let purpose = &w.content.rooms[w.rooms[&n].purpose];
+    if let Some(rank) = purpose.lord {
+        ground::shape(w, n);
+        let signal = (!gifts.is_empty()).then(|| w.signal(format!("the {} falls", rank_name(rank))));
+        fight(w, n, Some(rank), signal, &mut rng);
+        lay(w, n, &gifts, signal, &mut rng);
+        return;
+    }
+    if !done {
+        ground::shape(w, n);
+    }
+    match kept {
+        // What was to be kept by a puzzle none was found for is fought for, where there is fighting.
+        Some(0) if !done && !gifts.is_empty() && guard.1 > 0.0 && w.cast.part[&n].tension > 0.35 => {
+            let signal = w.signal("its keepers are gone".into());
+            fight(w, n, None, Some(signal), &mut rng);
+            lay(w, n, &gifts, Some(signal), &mut rng);
+            return;
+        }
+        Some(1) if !gifts.is_empty() => {
+            let signal = w.signal("its keepers are gone".into());
+            fight(w, n, None, Some(signal), &mut rng);
+            lay(w, n, &gifts, Some(signal), &mut rng);
+            return;
+        }
+        _ => {}
+    }
+    if !done && !gifts.is_empty() {
+        lay(w, n, &gifts, None, &mut rng);
+    }
+    if purpose.foes > 0.0 {
+        fight(w, n, None, None, &mut rng);
     }
 }
 
@@ -131,11 +255,11 @@ fn alone(w: &Work, c: &Chamber, door: Option<Point>, taken: &[Point]) -> (Area, 
     (a, corner)
 }
 
-/// Keeps a gift, or the way on, behind a puzzle.
-fn riddle(w: &mut Work, kit: &Kit, n: NodeId, gifts: &[Gift], hard: f32, rng: &mut Rng) -> bool {
+/// Asks for a puzzle that keeps a gift, or the way on. `None` if the room is not made for one.
+fn quest(w: &Work, n: NodeId, gifts: &[Gift], hard: f32, rng: &Rng) -> Option<Quest> {
     let c = &w.rooms[&n];
     if w.plain.contains(&n) || c.size.0 > 30 || c.size.1 > 30 || w.place.build == Built::Home {
-        return false;
+        return None;
     }
     // The way on, leading further in. What bars it already stands behind the puzzle.
     let on = gifts.is_empty().then(|| {
@@ -157,7 +281,7 @@ fn riddle(w: &mut Work, kit: &Kit, n: NodeId, gifts: &[Gift], hard: f32, rng: &m
     });
     let (goal, front) = match on {
         Some(Some((door, front))) => (door, front),
-        Some(None) => return false,
+        Some(None) => return None,
         // Before the chest, which has its own tile.
         None => (c.focus.step(Dir8::S), c.focus.step(Dir8::S)),
     };
@@ -168,11 +292,11 @@ fn riddle(w: &mut Work, kit: &Kit, n: NodeId, gifts: &[Gift], hard: f32, rng: &m
         stands.extend([c.focus, goal.step(Dir8::E), goal.step(Dir8::W)].iter().filter(|p| fit(p)));
         stands.truncate(gifts.len());
         if !fit(&goal) || stands.len() < gifts.len() {
-            return false;
+            return None;
         }
     }
     if goal == c.entry || front == c.entry {
-        return false;
+        return None;
     }
     let (area, corner) = alone(w, c, on.flatten().map(|x| x.0), &stands);
     let free: Vec<Point> = c
@@ -183,16 +307,14 @@ fn riddle(w: &mut Work, kit: &Kit, n: NodeId, gifts: &[Gift], hard: f32, rng: &m
         .collect();
     let local = |p: Point| Point::new(p.x - corner.x, p.y - corner.y);
     let free: Vec<Point> = free.into_iter().map(local).collect();
-    let Some(room) = graph::puzzle::Room::from_area(
+    let room = graph::puzzle::Room::from_area(
         &area,
         Point::default(),
         (area.w, area.h),
         local(c.entry),
         local(goal),
         &free,
-    ) else {
-        return false;
-    };
+    )?;
     // What lies here is not had yet.
     let new = |a: &Ref<content::Ability>| {
         !w.brief.have.contains(a)
@@ -204,22 +326,22 @@ fn riddle(w: &mut Work, kit: &Kit, n: NodeId, gifts: &[Gift], hard: f32, rng: &m
     let mut have = w.surely.get(&n).cloned().unwrap_or_default();
     have.retain(|a| !new(a));
     let maybe = w.abilities().into_iter().filter(|a| !have.contains(a)).collect();
-    let used = w.riddles.iter().flat_map(|r| &r.puzzle.twists).map(|t| (t.clone(), AGAIN));
-    let theme = w.idea.parts.iter().chain(&w.theme.likes).cloned().chain(used).chain([(FIGHTS.0.to_owned(), FIGHTS.1)]).collect();
+    let theme = w.idea.parts.iter().chain(&w.theme.likes).cloned().chain([(FIGHTS.0.to_owned(), FIGHTS.1)]).collect();
     let ask = Ask { have, maybe, difficulty: hard, theme, effort: Some(EFFORT) };
-    for i in 0..THOUGHTS {
-        let Some(p) = kit.compose(&room, &ask, &rng.fork("riddle").nth(i)) else { return false };
+    Some(Quest { room, ask, rng: rng.fork("riddle"), corner, stands })
+}
+
+/// Thinks up a puzzle, its thoughts numbered from `from`.
+fn think(kit: &Kit, q: &Quest, from: u64) -> Option<Puzzle> {
+    for i in from..from + THOUGHTS {
+        let p = kit.compose(&q.room, &q.ask, &q.rng.nth(i))?;
         // Who got there must get out again.
-        let machine = Machine::new(w.content, &p.room, &p.parts, &p.have);
+        let machine = Machine::new(kit.content, &p.room, &p.parts, &p.have);
         if machine.and_then(|m| prove::returns(&m, STATES)) == Some(true) {
-            write(w, n, p, corner, rng);
-            for (g, at) in gifts.iter().zip(&stands) {
-                set_out(w, n, g, *at, None, rng);
-            }
-            return true;
+            return Some(p);
         }
     }
-    false
+    None
 }
 
 /// Puts a puzzle on the floor of its room.

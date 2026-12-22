@@ -19,6 +19,7 @@ pub mod living;
 pub mod plan;
 pub mod prove;
 mod seam;
+mod stuck;
 
 pub use deep::Treasure;
 pub use plan::{Plan, Purpose};
@@ -71,11 +72,12 @@ pub fn make<'c>(
     progress: Progress,
 ) -> Option<Made<'c>> {
     let rng = Rng::new(seed).fork("world");
-    let ground = land::make(seed, settings.land, content, &mut |w, t| progress(w, t * 0.2))?;
+    let mut ground = land::make(seed, settings.land, content, &mut |w, t| progress(w, t * 0.2))?;
     if !progress("Hanging islands in the sky", 0.2) {
         return None;
     }
-    let mut fields = vec![Field::new(calm(ground.area, content), false)];
+    let nothing = Area::new("", ground.area.kind, 0, 0);
+    let mut fields = vec![Field::new(calm(std::mem::replace(&mut ground.area, nothing), content), false)];
     fields.extend(sky(&rng, &settings, content));
     if !progress("Looking for ways", 0.24) {
         return None;
@@ -88,12 +90,13 @@ pub fn make<'c>(
     plan.shorten();
     let ledges = plan.ledges();
     secrets(&mut plan);
+    plan.mend();
     plan.settle_necks();
     bury(&mut plan);
     if !progress("Raising towns", 0.52) {
         return None;
     }
-    let towns = seam::towns(&mut plan, neighbours);
+    let towns = seam::towns(&mut plan, &mut ground, neighbours);
     if !progress("Planting trees", 0.56) {
         return None;
     }
@@ -199,7 +202,7 @@ fn sky(rng: &Rng, settings: &Settings, content: &Content) -> Option<Field> {
         }
     }
     area.flow.clear();
-    let ground = |t: &Tile| t.whole().is_some_and(|c| c.form == Form::Floor);
+    let ground = |t: &Tile| crate::field::whole(t).is_some_and(|c| c.form == Form::Floor);
     area.tiles.iter().any(ground).then(|| Field::new(area, true))
 }
 

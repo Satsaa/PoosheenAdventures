@@ -2,7 +2,7 @@
     about: "Pines, dark and close.",
     at: [("forest", 1)],
     only: ["trees"],
-    thick: 0.32,
+    thick: 0.4,
     stands: (0.66, 14),
     near: [(Way, 0.35)],
     of: [("pine", 5), ("snow-pine", 2), ("dead-tree", 0.2)],

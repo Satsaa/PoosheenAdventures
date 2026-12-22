@@ -1,0 +1,4 @@
+(name: "Wheat field", tags: ["field"], wide: (8, 14), deep: (6, 10), ground: "tilled",
+    border: [("fence", 1)],
+    rows: [(things: [("scarecrow", 1)], every: (6, 5), share: 0.35), (things: [("wheat", 1)], share: 0.93)],
+    likes: [(Middle, -0.6), (Room, 0.5)])

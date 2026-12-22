@@ -328,10 +328,52 @@ impl<'c> Plan<'c> {
         }
     }
 
+    /// Whoever leaps down somewhere with less than they could have by then gets out as well.
+    pub fn mend(&mut self) {
+        let mut rng = self.rng.fork("mend");
+        let mut hopeless: BTreeSet<u32> = BTreeSet::new();
+        for _ in 0..self.zones.len() {
+            let lost = crate::stuck::stuck(&self.problem(), u32::MAX);
+            let next = lost.iter().find(|l| (l.1 as usize) < self.zones.len() && !hopeless.contains(&l.1));
+            let Some((_, z, had)) = next else { return };
+            let had: Vec<Can> = had.iter().map(|f| Ref::new(*f as u16)).collect();
+            let home = self.spread(&had, true);
+            // From here, or from wherever one still gets to.
+            let mut on = vec![false; self.zones.len()];
+            on[*z as usize] = true;
+            loop {
+                let more: Vec<u32> = self
+                    .ways
+                    .iter()
+                    .filter(|w| w.needs.iter().all(|a| had.contains(a)))
+                    .flat_map(|w| [(w.from, w.to, true), (w.to, w.from, w.back)])
+                    .filter(|(a, b, open)| *open && on[*a as usize] && !on[*b as usize])
+                    .map(|w| w.1)
+                    .collect();
+                if more.is_empty() {
+                    break;
+                }
+                more.iter().for_each(|z| on[*z as usize] = true);
+            }
+            let options = self.options(&had, Purpose::Back, |a, b| {
+                let ok = |z: u32, y: u32| on[z as usize] && home[y as usize];
+                ok(a, b) || ok(b, a)
+            });
+            if self.build_one(options, Purpose::Back, &mut rng).is_none() {
+                hopeless.insert(*z);
+            }
+        }
+    }
+
     /// Everything that could be built between pairs of zones, with only these abilities asked for.
     fn options(&self, have: &[Can], why: Purpose, pairs: impl Fn(u32, u32) -> bool) -> Vec<Option_> {
         let mut out = Vec::new();
         for (kind, _, c) in self.content.crossings.iter() {
+            // Nobody digs a cave, or fills a pond with stars, for a ledge.
+            let grand = self.through(kind) || matches!(c.over, Over::Apart(..) | Over::Sky);
+            let pairs = |a: u32, b: u32| {
+                pairs(a, b) && !(grand && self.size(a).min(self.size(b)) < LEDGE)
+            };
             let bars: Vec<(Option<Ref<Thing>>, f32)> = c
                 .lay
                 .iter()
@@ -367,7 +409,7 @@ impl<'c> Plan<'c> {
                     Over::Apart(least, most) => {
                         for (a, b, far) in &self.far_pairs(&pairs) {
                             if (least..=most).contains(far) {
-                                add(*a, *b, 0.35);
+                                add(*a, *b, 0.12);
                             }
                         }
                     }
@@ -384,7 +426,11 @@ impl<'c> Plan<'c> {
                     }
                     over => {
                         for ((a, b), gaps) in &self.gaps {
-                            if a != b && pairs(*a, *b) {
+                            // Where the ground itself joins them, only what is done there matters: anything
+                            // else would be walked past.
+                            let joined = over != Over::Neck
+                                && gaps.iter().any(|g| matches!(g.over, Between::Neck(n) if !self.shut.contains(&n)));
+                            if a != b && !joined && pairs(*a, *b) {
                                 let n = gaps.iter().filter(|g| fits(over, g)).count();
                                 add(*a, *b, (n as f64 / 4.0).min(1.0));
                             }

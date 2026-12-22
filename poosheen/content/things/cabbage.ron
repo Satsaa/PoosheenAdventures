@@ -1,0 +1,5 @@
+(
+    name: "Cabbage",
+    tags: ["crop", "plant", "cuttable"],
+    models: [("cabbage", 1)],
+)

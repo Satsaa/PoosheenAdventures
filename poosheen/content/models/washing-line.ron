@@ -1,0 +1,36 @@
+// Washing on a line between two posts.
+(
+    front: 0.7,
+    skins: [
+        (ramp: "wood-dark"),
+        (ramp: "white"),
+        (ramp: "crimson"),
+        (ramp: "brick_blue"),
+        (ramp: "cloth"),
+    ],
+    bones: [
+        (name: "c0", at: (-0.72, 0.03, 0.94)),
+        (name: "c1", at: (-0.28, 0.03, 0.94)),
+        (name: "c2", at: (0.1, 0.03, 0.94)),
+        (name: "c3", at: (0.6, 0.03, 0.94)),
+    ],
+    parts: [
+        (skin: 0, shape: Limb(to: (0, 0, 1.02), from_r: 0.045, to_r: 0.045), at: (1.12, 0, 0), mirror: true),
+        (skin: 0, shape: Limb(to: (0.24, 0, 0), from_r: 0.03, to_r: 0.03), at: (1.0, 0, 0.98)),
+        (skin: 0, shape: Limb(to: (0.24, 0, 0), from_r: 0.03, to_r: 0.03), at: (-1.24, 0, 0.98)),
+        (skin: 4, shape: Limb(to: (2.24, 0, 0), from_r: 0.016, to_r: 0.016), at: (-1.12, 0, 0.95)),
+        (bone: "c0", skin: 1, shape: Box((0.2, 0.02, 0.27), 0.01), at: (0, 0, -0.27)),
+        (bone: "c1", skin: 2, shape: Box((0.15, 0.02, 0.2), 0.01), at: (0, 0, -0.2)),
+        (bone: "c2", skin: 3, shape: Box((0.17, 0.02, 0.3), 0.01), at: (0, 0, -0.3)),
+        (bone: "c3", skin: 1, shape: Box((0.24, 0.02, 0.22), 0.01), at: (0, 0, -0.22)),
+    ],
+    clips: {
+        "idle": (seconds: 2, frames: 8, tracks: [
+            (bone: "c0", of: Turn, waves: [(amount: (12, 4, 0), phase: -0.00)]),
+            (bone: "c1", of: Turn, waves: [(amount: (12, 4, 0), phase: -0.12)]),
+            (bone: "c2", of: Turn, waves: [(amount: (12, 4, 0), phase: -0.24)]),
+            (bone: "c3", of: Turn, waves: [(amount: (12, 4, 0), phase: -0.36)]),
+        ]),
+    },
+    views: 1,
+)

@@ -1,0 +1,1 @@
+(name: "Lamps of the highway", things: [("street-lamp", 1)], at: Road, every: 24, suits: [("laid", 1)], else: 0)

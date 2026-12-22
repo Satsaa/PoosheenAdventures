@@ -1,0 +1,7 @@
+(
+    name: "Street lamp",
+    tags: ["lamp", "town"],
+    models: [("street-lamp", 1)],
+    solid: true,
+    light: (color: 0xffc878, reach: 5, height: 1.2, flicker: 0.08),
+)

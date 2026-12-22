@@ -1,0 +1,4 @@
+(
+    name: "Planked street", tags: ["street"], ground: "planks", wide: 2, country: [("bog", 6), ("shore", 2), ("dry", 0.1)],
+    bridges: [("plank-bridge", 1)], stairs: [("stairs", 1)],
+)

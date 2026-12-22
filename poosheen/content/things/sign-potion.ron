@@ -1,0 +1,6 @@
+(
+    name: "The healer",
+    tags: ["writing", "trade"],
+    models: [("sign-potion", 1)],
+    solid: true,
+)

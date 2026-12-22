@@ -1,0 +1,6 @@
+(
+    name: "The scholar",
+    tags: ["writing", "trade"],
+    models: [("sign-book", 1)],
+    solid: true,
+)

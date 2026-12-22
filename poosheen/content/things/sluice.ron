@@ -1,7 +1,7 @@
 (
     name: "Sluice",
     about: "Drains its pool.",
-    tags: ["water"],
+    tags: ["water", "drain"],
     models: [("sluice", 1)],
     mechanism: (does: [Level(-1)]),
 )

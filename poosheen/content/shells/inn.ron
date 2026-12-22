@@ -1,0 +1,12 @@
+(
+    name: "Inn", tags: ["inn", "town", "village"],
+    walls: [("fieldstone", 2), ("plaza", 1)],
+    upper: [("plaster", 3), ("clapboard", 1)],
+    plinth: ("castle", 0.2),
+    frame: (material: "planks", braces: 0.8),
+    roof: (forms: [(Gable, 2), (Hip, 1)], materials: [("red_tiles", 2), ("blue_tiles", 2), ("green_tiles", 1), ("slate_roof", 1)], pitch: 0.8, overhang: 0.22),
+    trim: [("wood-dark", 1), ("wood", 1)],
+    windows: (size: (0.5, 0.56), head: Square, glass: "petal-yellow", bars: (1, 1), share: 0.95, shutters: [("brick_green", 1), ("crimson", 1)], boxes: [("petal-red", 0.6), ("petal-white", 0.3)], leaf: "leaf"),
+    door: (ramp: "wood", knob: "brass", head: Arched, size: (0.8, 1.05)),
+    chimney: ("fieldstone", 1),
+)

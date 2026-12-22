@@ -1,0 +1,1 @@
+(name: "Flowers on the square", things: [("flower-bed", 1)], at: Square, every: 40, care: 1.2, suits: [("ruined", 0), ("desert", 0.3), ("swamp", 0), ("harbour", 0.4)])

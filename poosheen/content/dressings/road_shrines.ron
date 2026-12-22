@@ -1,0 +1,1 @@
+(name: "Wayside shrines", things: [("shrine", 1)], at: Road, every: 160)

@@ -1,0 +1,1 @@
+(name: "Hedges", things: [("hedge", 1)], at: Street, every: 26, group: (2, 5), care: 1, suits: [("desert", 0), ("ruined", 0.4), ("mine", 0), ("swamp", 0.1), ("cold", 0.2)])

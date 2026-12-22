@@ -49,8 +49,9 @@ fn placed(thing: u16, at: Point, level: i8, rng: &mut Rng) -> Placed {
 
 /// Species of one country.
 struct Folk {
-    foes: Vec<Species>,
-    animals: Vec<Species>,
+    /// With how many of them go together.
+    foes: Vec<(Species, (u8, u8))>,
+    animals: Vec<(Species, (u8, u8))>,
     swimmers: Vec<Species>,
     threat: f32,
 }
@@ -88,9 +89,17 @@ pub fn settle(plan: &Plan, staged: &[Staged], cast: &mut Cast, world: &mut World
         let mut foes = of(Role::Enemy, tags.clone(), 2.4, rng.next_u64());
         let more: Vec<Species> = foes.iter().filter_map(|s| s.relative(&mut rng, content)).collect();
         foes.extend(more);
+        let packs = |all: Vec<Species>| -> Vec<(Species, (u8, u8))> {
+            all.into_iter()
+                .map(|s| {
+                    let group = s.member(0, content).group;
+                    (s, group)
+                })
+                .collect()
+        };
         Folk {
-            foes,
-            animals: of(Role::Critter, tags, 2.0, rng.next_u64()),
+            foes: packs(foes),
+            animals: packs(of(Role::Critter, tags, 2.0, rng.next_u64())),
             swimmers: of(Role::Critter, wet, 1.2, rng.next_u64()),
             threat,
         }
@@ -118,8 +127,7 @@ pub fn settle(plan: &Plan, staged: &[Staged], cast: &mut Cast, world: &mut World
                     continue;
                 }
                 let kinds = if foe { &folk.foes } else { &folk.animals };
-                let Some(s) = rng.pick(kinds) else { continue };
-                let group = s.member(0, content).group;
+                let Some((s, group)) = rng.pick(kinds) else { continue };
                 let n = usize::from(group.0) + rng.below(usize::from(group.1.saturating_sub(group.0)) + 1);
                 for _ in 0..n.clamp(1, 6) {
                     let q = Point::new(p.x + rng.below(7) as i32 - 3, p.y + rng.below(7) as i32 - 3);
@@ -141,7 +149,7 @@ pub fn settle(plan: &Plan, staged: &[Staged], cast: &mut Cast, world: &mut World
         let mut rng = root.fork("scene").nth(i as u64);
         let Some(folk) = home(s.field, s.at) else { continue };
         let level = plan.zones[s.zone as usize].level;
-        let foe = rng.pick(&folk.foes);
+        let foe = rng.pick(&folk.foes).map(|f| &f.0);
         let lord = foe.map(|f| f.champion(content));
         for (p, champion) in &s.foes {
             let who = if *champion { lord.as_ref() } else { foe };
@@ -152,7 +160,7 @@ pub fn settle(plan: &Plan, staged: &[Staged], cast: &mut Cast, world: &mut World
             }
         }
         for p in &s.critters {
-            if let Some(who) = rng.pick(&folk.animals) {
+            if let Some((who, _)) = rng.pick(&folk.animals) {
                 let t = cast.one(who, rng.below(FACES) as u64, content);
                 world.areas[s.field].things.push(placed(t, *p, level, &mut rng));
             }
@@ -177,7 +185,7 @@ fn waters<'a>(
                     continue;
                 }
                 let wet = |p: Point| {
-                    let c = f.area.tile(p).and_then(core_::Tile::whole);
+                    let c = f.area.tile(p).and_then(crate::field::whole);
                     c.filter(|c| matches!(c.form, Form::Liquid { .. }))
                 };
                 let Some(c) = wet(p).filter(|_| Dir8::ALL.iter().all(|d| wet(p.step(*d)).is_some())) else {

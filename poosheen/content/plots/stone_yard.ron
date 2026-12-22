@@ -1,0 +1,2 @@
+(name: "Ore yard", tags: ["yard", "mine"], wide: (5, 8), deep: (4, 6), ground: "dirt",
+    rows: [(things: [("mine-cart", 2), ("rock", 3), ("crate", 1), ("barrel", 1)], every: (2, 2), share: 0.7)], likes: [(Middle, -0.2)])

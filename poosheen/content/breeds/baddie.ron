@@ -7,6 +7,7 @@
     plan: "person",
     coats: ["tabby"],
     hides: ["fur"],
+    gait: "waddle",
     words: ["poosheen", "glutton", "heavy", "fierce"],
     leans: [("bulk", 1.0), ("tall", 0.35), ("head", 0.3), ("legs", 0.0), ("arms", 0.5), ("eyes", 0.2)],
     wears: [("ears", ["ears-cat"]), ("muzzle", ["jowls"]), ("mask", ["tabby"]), ("pattern", ["stripes"]), ("eyes", ["eyes-baddie"]), ("tail", ["tail-thin"]), ("belly", ["belly-pale"]), ("clothes", ["bib"]), ("tool", ["drumstick"]), ("carried", ["ham"])],

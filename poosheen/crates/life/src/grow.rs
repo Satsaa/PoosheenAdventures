@@ -1,6 +1,6 @@
 //! From a design to a creature.
 
-use crate::body::Body;
+use crate::body::{Body, HIDDEN};
 use crate::creature::{Creature, Going, Stage, Strike};
 use crate::design::{Design, choose};
 use crate::motion::{Clips, Shape, pace, stride};
@@ -11,9 +11,6 @@ use content::model::{Build, Clip, Form, Grain};
 use content::{Content, Ref, Role};
 use core_::Rng;
 use std::collections::BTreeSet;
-
-/// Out of sight, whatever a clip adds.
-const GONE: f32 = -3.0;
 
 pub fn grow(of: &Species, member: u64, content: &Content) -> Creature {
     let design = Design::new(of, member, content);
@@ -238,9 +235,9 @@ pub fn grow(of: &Species, member: u64, content: &Content) -> Creature {
         110.0 + 120.0 * of.threat,
     ][rank as usize]
         * [0.6, 1.0, 1.5][usize::from(plan.weight.clamp(1, 3)) - 1];
-    let mut drops: Vec<String> = way.drops.iter().map(|w| w.text.clone()).collect();
+    let mut drops: Vec<String> = way.drops.iter().map(|w| w.0.clone()).collect();
     if let Some(b) = breed {
-        drops.splice(0..0, b.drops.iter().map(|w| w.text.clone()));
+        drops.splice(0..0, b.drops.iter().map(|w| w.0.clone()));
     }
     let mut says: Vec<String> = kit.map_or_else(Vec::new, |k| k.says.clone());
     says.extend(breed.into_iter().flat_map(|b| b.says.iter().cloned()));
@@ -424,7 +421,7 @@ fn stage(s: &Showdown, body: &mut Body<'_>) -> Stage {
     let first = hidden[0].clone();
     for (b, h) in body.model.bones.iter_mut().zip(&first) {
         if *h {
-            b.swell = b.swell.map(|v| v + GONE);
+            b.swell = b.swell.map(|v| v + HIDDEN);
         }
     }
     let mut forms = vec![None];
@@ -433,7 +430,7 @@ fn stage(s: &Showdown, body: &mut Body<'_>) -> Stage {
             .filter(|&b| h[b] != first[b])
             .map(|b| Build {
                 bone: body.model.bones[b].name.clone(),
-                swell: [if h[b] { GONE } else { -GONE }; 3],
+                swell: [if h[b] { HIDDEN } else { -HIDDEN }; 3],
                 at: [0.0; 3],
             })
             .collect();
