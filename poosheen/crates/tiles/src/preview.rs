@@ -36,6 +36,7 @@ pub fn compose(set: &mut Tileset, area: &Area, time: f32, last: Layer) -> Canvas
             continue;
         };
         let n = piece.frames.len();
+        let time = time + f32::from(i.ahead) / 64.0;
         let frame = (time / piece.seconds * n as f32) as usize % n;
         let b = &piece.frames[frame];
         for y in 0..i32::from(b.h) {

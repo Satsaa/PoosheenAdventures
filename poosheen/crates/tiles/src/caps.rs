@@ -17,7 +17,8 @@ pub struct Caps {
     y0: i32,
     w: i32,
     masks: Vec<Mask>,
-    material: u16,
+    /// Of the mass, and of all that slopes away from it.
+    pub material: u16,
 }
 
 impl Caps {
@@ -104,6 +105,27 @@ impl Caps {
                     }
                 }
                 masks[at(x, y)] = mask;
+            }
+        }
+        // Between a corner that was cut like that and a slanted wall beside it a notch would be left, too narrow
+        // for any slope.
+        let first = masks.clone();
+        for y in 1..h - 1 {
+            for x in 1..w - 1 {
+                let i = at(x, y);
+                if !walls[i] || first[i] != 0 || !back[i] {
+                    continue;
+                }
+                let open = Tri::ALL.into_iter().filter(|t| void(x, y, *t));
+                let open = open.fold(0, |m, t| m | 1 << t as u8);
+                let touches = Tri::ALL.into_iter().any(|t| {
+                    let (dx, dy) = t.side().delta();
+                    let other = first[at(x + dx, y + dy)];
+                    open & (1 << t as u8) != 0 && other & (1 << ((t as u8 + 2) % 4)) != 0
+                });
+                if touches {
+                    masks[i] = open;
+                }
             }
         }
         Self {
