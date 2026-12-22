@@ -1,7 +1,6 @@
 //! A settlement while it grows: a window of the land, and what each tile of it is used for.
 
 use crate::ground::Ground;
-use crate::pen;
 use crate::route::Line;
 use crate::{House, Lot, Site};
 use content::settle::{Road, Settlement};
@@ -161,25 +160,12 @@ impl Work<'_> {
     /// Marks what a street covers.
     pub fn mark_street(&mut self, k: usize) {
         let s = &self.streets[k];
-        let mut on: Vec<usize> = Vec::new();
-        for (i, p) in s.line.at.iter().enumerate() {
-            let bits = match s.line.at.get(i + 1) {
-                Some(q) if s.line.leap(i).is_none() => pen::step(s.wide[i], pen::toward(*p, *q)),
-                _ => pen::spot(s.wide[i]),
-            };
-            on.extend(
-                bits.iter()
-                    .filter_map(|(x, y, _)| self.g.index(Point::new(p.x + x, p.y + y))),
-            );
-        }
-        for (_, l) in &s.line.leaps {
-            on.extend(
-                l.strip
-                    .tiles()
-                    .into_iter()
-                    .filter_map(|(x, y, _)| self.g.index(Point::new(x, y))),
-            );
-        }
+        let on: Vec<usize> = s
+            .line
+            .covers(&s.wide)
+            .into_iter()
+            .filter_map(|p| self.g.index(p))
+            .collect();
         for i in on {
             self.marks[i] |= STREET;
         }
@@ -249,6 +235,7 @@ impl Work<'_> {
             let far = self.steps[i];
             if far == 0 || far == FAR {
                 self.marks[i] |= USED;
+                self.paths.push(self.world(x, y));
                 break;
             }
             self.marks[i] |= PATH;

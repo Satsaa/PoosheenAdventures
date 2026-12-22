@@ -1,6 +1,7 @@
 //! The cheapest way for a road over a stretch of ground.
 
 use crate::ground::{Ground, Leap, Over};
+use crate::pen;
 use core_::{Dir8, Point};
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
@@ -37,6 +38,26 @@ impl Line {
             .binary_search_by_key(&(i as u32), |l| l.0)
             .ok()
             .map(|k| &self.leaps[k].1)
+    }
+
+    /// Every tile a way along it touches, also between the ends of a leap, some more than once.
+    pub fn covers(&self, wide: &[i32]) -> Vec<Point> {
+        let mut out = Vec::new();
+        let mut put = |p: Point, bits: &[pen::Bit]| {
+            out.extend(bits.iter().map(|(x, y, _)| Point::new(p.x + x, p.y + y)));
+        };
+        if let (Some(p), Some(w)) = (self.at.first(), wide.first()) {
+            put(*p, pen::spot(*w));
+        }
+        for (p, w) in self.at.windows(2).zip(wide.windows(2)) {
+            let d = pen::toward(p[0], p[1]);
+            let mut at = p[0];
+            while at != p[1] {
+                put(at, pen::step(w[0].max(w[1]), d));
+                at = at.step(d);
+            }
+        }
+        out
     }
 }
 

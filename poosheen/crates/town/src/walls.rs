@@ -2,9 +2,12 @@
 //! out. Rock and water take their place where they are in the way.
 
 use crate::House;
-use crate::work::{BUILT, DOOR, PLOT, SQUARE, STREET, VEIL, WALLED, WAY, Work};
+use crate::work::{BUILT, DOOR, PLOT, SQUARE, STREET, VEIL, PATH, WALLED, WAY, Work};
 use content::{Ref, Shell};
-use core_::Building;
+use core_::{Building, Form};
+
+/// Share of a ring that has to be wall, gate or deep water for a wall to be built at all.
+const WHOLE: f32 = 0.72;
 
 impl Work<'_> {
     pub fn fortify(&mut self) {
@@ -12,7 +15,17 @@ impl Work<'_> {
         let Some(walls) = self.kind.walls.filter(|w| r.chance(f64::from(w.likely))) else {
             return;
         };
-        let Some(inside) = self.inside() else { return };
+        // Not every place can be walled: of some rings, the one with the fewest holes, if it is worth it.
+        let best = (3..=7)
+            .filter_map(|room| self.inside(room))
+            .map(|i| (self.whole(&i), i))
+            .fold(None, |a: Option<(f32, Vec<bool>)>, b| match a {
+                Some(a) if a.0 >= b.0 => Some(a),
+                _ => Some(b),
+            });
+        let Some((_, inside)) = best.filter(|b| b.0 > WHOLE) else {
+            return;
+        };
         let (w, h) = (self.g.w, self.g.h);
         let within = |x: i32, y: i32| {
             x >= 0 && y >= 0 && x < w && y < h && inside[(y * w + x) as usize]
@@ -93,7 +106,7 @@ impl Work<'_> {
             let mut x = 0;
             while x < w {
                 let to = (x..w.min(x + 24)).find(|x| !fits(self, *x, y)).unwrap_or(w.min(x + 24));
-                if to - x > 1 {
+                if to - x > 2 {
                     raise(self, walls.wall, x, y, to - x, 1, 1);
                 }
                 x = to.max(x + 1);
@@ -103,7 +116,7 @@ impl Work<'_> {
             let mut y = 0;
             while y < h {
                 let to = (y..h.min(y + 24)).find(|y| !fits(self, x, *y)).unwrap_or(h.min(y + 24));
-                if to > y {
+                if to > y + 2 {
                     raise(self, walls.wall, x, y, 1, to - y, 1);
                 }
                 y = to.max(y + 1);
@@ -113,15 +126,46 @@ impl Work<'_> {
         self.walk();
     }
 
+    /// How much of the ring around some tiles would be closed. Cliffs that cross it tear it apart.
+    fn whole(&self, inside: &[bool]) -> f32 {
+        let (w, h) = (self.g.w, self.g.h);
+        let within =
+            |x: i32, y: i32| x >= 0 && y >= 0 && x < w && y < h && inside[(y * w + x) as usize];
+        let (mut all, mut good) = (0.0, 0.0);
+        for y in 0..h {
+            for x in 0..w {
+                if !within(x, y)
+                    || (-1..=1).all(|dy| (-1..=1).all(|dx| within(x + dx, y + dy)))
+                {
+                    continue;
+                }
+                let i = (y * w + x) as usize;
+                let level = self.g.level[i] == self.site.level;
+                let wet = self.g.area.tile(self.world(x, y)).is_some_and(|t| {
+                    t.cells.iter().all(|c| matches!(c.form, Form::Liquid { .. }))
+                });
+                all += 1.0;
+                good += if wet {
+                    0.8
+                } else if self.g.free[i] == 15 && level && !self.has(x, y, BUILT | PLOT | PATH | DOOR) {
+                    1.0
+                } else {
+                    0.0
+                };
+            }
+        }
+        good / f32::max(all, 1.0)
+    }
+
     /// Whether something as high as this hides no door and no way that runs along behind it.
     fn unseen(&self, x: i32, y: i32, wide: i32, high: i32) -> bool {
-        (y - high..y).all(|y| (x..x + wide).all(|x| !self.has(x, y, DOOR | crate::work::PATH)))
+        (y - high..y).all(|y| (x..x + wide).all(|x| !self.has(x, y, DOOR | PATH)))
             // A street that leads through a gate beside it may pass, one that runs behind may not.
             && !(y - high..y).any(|y| (x..x + wide).all(|x| self.has(x, y, STREET | SQUARE)))
     }
 
     /// Everything built and the ground between, with straight edges and some room to walk along them.
-    fn inside(&self) -> Option<Vec<bool>> {
+    fn inside(&self, room: i32) -> Option<Vec<bool>> {
         let (w, h) = (self.g.w, self.g.h);
         let of = |x: i32, y: i32| {
             self.has(x, y, BUILT | PLOT | SQUARE | VEIL) && self.out(x, y) < 1.9 * self.core
@@ -138,8 +182,8 @@ impl Work<'_> {
         if x1 <= x0 {
             return None;
         }
-        let (x0, y0) = ((x0 - 4).max(1), (y0 - 3).max(1));
-        let (x1, y1) = ((x1 + 4).min(w - 1), (y1 + 5).min(h - 1));
+        let (x0, y0) = ((x0 - room).max(1), (y0 - room + 1).max(1));
+        let (x1, y1) = ((x1 + room).min(w - 1), (y1 + room + 1).min(h - 1));
         let mut inside = vec![false; (w * h) as usize];
         for y in y0..y1 {
             for x in x0..x1 {

@@ -17,6 +17,14 @@ fn choose<T: Copy>(r: &mut Rng, of: &[(T, f32)]) -> Option<T> {
         .map(|i| of[i].0)
 }
 
+/// A part of a road in the window.
+pub struct Part {
+    pub line: Line,
+    /// How wide the road is at each corner, and what it was laid out for.
+    pub wide: Vec<i32>,
+    pub laid: i32,
+}
+
 struct Idea {
     line: Line,
     joined: bool,
@@ -39,7 +47,7 @@ impl Work<'_> {
     }
 
     /// Lays out all streets. `through` are the parts of roads in the window.
-    pub fn lay_out(&mut self, through: Vec<Line>) {
+    pub fn lay_out(&mut self, through: Vec<Part>) {
         let mut r = self.rng.fork("streets");
         let kind = self.kind;
         let (Some(main), Some(side)) = (
@@ -53,7 +61,12 @@ impl Work<'_> {
             i32::from(self.content.roads[side].wide),
         );
         let mut long = 0.0;
-        for line in through {
+        for Part {
+            line,
+            wide: road,
+            laid,
+        } in through
+        {
             let near = line.at.iter().any(|p| {
                 let (x, y) = self.local(*p);
                 self.out(x, y) < self.core
@@ -66,15 +79,16 @@ impl Work<'_> {
                     self.out(x, y) < self.core
                 })
                 .count() as f32;
-            let wide = if near {
-                roads::widened(&self.g, &line, broad, roads::WIDE)
-            } else {
-                vec![roads::WIDE; line.at.len()]
-            };
+            // Never narrower than the road, whose edges would show beside it.
+            let mut wide = road;
+            if near {
+                let own = roads::widened(&self.g, &line, broad, laid);
+                wide.iter_mut().zip(own).for_each(|(w, o)| *w = o.max(*w));
+            }
             self.streets.push(Street {
                 line,
                 wide,
-                laid: roads::WIDE,
+                laid,
                 made: main,
                 main: true,
                 road: true,
@@ -395,8 +409,15 @@ impl Work<'_> {
                     continue;
                 }
                 let used = |n: usize| {
-                    pen::spot(s.wide[n]).iter().any(|(x, y, _)| {
-                        let p = s.line.at[n];
+                    let p = s.line.at[n];
+                    // The step that leads there touches tiles that no corner does.
+                    let bits = match n.checked_sub(1).map(|i| s.line.at[i]) {
+                        Some(q) if s.line.leap(n - 1).is_none() => {
+                            pen::step(s.wide[n], toward(p, q))
+                        }
+                        _ => pen::spot(s.wide[n]),
+                    };
+                    bits.iter().any(|(x, y, _)| {
                         self.g
                             .index(Point::new(p.x + x, p.y + y))
                             .is_some_and(|i| self.marks[i] & (USED | SQUARE) != 0 || others[i])

@@ -7,6 +7,7 @@ use crate::roads::{self, Net, Stretch};
 use crate::route::Line;
 use crate::sites::factor;
 use crate::work::{ALIEN, BUILT, DOOR, PLOT, SQUARE, Work};
+use crate::streets::Part;
 use crate::{Crossing, Goal, Site, Town, Towns, Way, dress, folk, par, put, streets};
 use content::settle::{Road, Spot};
 use content::{Content, Ref, Tag};
@@ -70,22 +71,22 @@ pub fn all(
     };
     // Bends of one road stay of one make, as do the roads of a region.
     let mut taken = vec![false; g.free.len()];
+    let mut widths: Vec<Vec<i32>> = Vec::new();
     for s in &net.stretches {
         let middle = s.line.at[s.line.at.len() / 2];
         let words = country(land, content, middle);
         let region = land.area.owner[land.area.index(middle)][0];
         let mut r = rng.fork("make").nth(u64::from(region));
         let Some(kind) = made(&mut r, content, &words, s.travel) else {
+            widths.push(vec![s.laid; s.line.at.len()]);
             continue;
         };
         let road = &content.roads[kind];
         let broad = i32::from(road.wide);
-        let wide = roads::widened(g, &s.line, broad, roads::WIDE);
-        let laid = put::lay(g, &s.line, &wide, roads::WIDE, LONGEST, road.ground.index);
-        for (p, ..) in &laid.paint {
-            if let Some(i) = g.index(*p) {
-                taken[i] = true;
-            }
+        let wide = roads::widened(g, &s.line, broad, s.laid);
+        let laid = put::lay(g, &s.line, &wide, s.laid, LONGEST, road.ground.index);
+        for i in s.line.covers(&wide).into_iter().filter_map(|p| g.index(p)) {
+            taken[i] = true;
         }
         out.paint.extend(laid.paint);
         out.crossings.extend(
@@ -93,10 +94,12 @@ pub fn all(
                 .iter()
                 .filter_map(|l| put::crossing(l, road, content, region.into(), None)),
         );
-        out.roads.push(put::way(&s.line, broad, kind, s.travel));
+        let least = wide.iter().copied().min().unwrap_or(s.laid);
+        out.roads.push(put::way(&s.line, least, kind, s.travel));
+        widths.push(wide);
     }
     let grown = par::map(sites.len(), |i| {
-        grow(rng, land, content, g, net, goals, &sites, i)
+        grow(rng, land, content, g, (net, &widths), goals, &sites, i)
     });
     for (i, t) in grown.into_iter().enumerate() {
         out.paint.extend(t.paint);
@@ -111,30 +114,36 @@ pub fn all(
     out
 }
 
-/// The parts of a road's line that lie in a window.
-fn parts(s: &Stretch, w: &Ground) -> Vec<Line> {
+/// The parts of a road's line that lie in a window, with how wide the road is there.
+fn parts(s: &Stretch, wide: &[i32], w: &Ground) -> Vec<Part> {
     let edge = pen::WIDEST as i32;
     let inside = |p: Point| {
         let (x, y) = (p.x - w.at.x, p.y - w.at.y);
         x > edge && y > edge && x < w.w - edge && y < w.h - edge
     };
     let mut out = Vec::new();
-    let mut now = Line::default();
+    let none = || Part {
+        line: Line::default(),
+        wide: Vec::new(),
+        laid: s.laid,
+    };
+    let mut now = none();
     for (i, p) in s.line.at.iter().enumerate() {
         if inside(*p) {
             if let Some(l) = s.line.leap(i).filter(|l| inside(l.to)) {
-                now.leaps.push((now.at.len() as u32, *l));
+                now.line.leaps.push((now.line.at.len() as u32, *l));
             }
-            now.at.push(*p);
+            now.line.at.push(*p);
+            now.wide.push(wide[i]);
         }
         // A leap out of the window ends the part.
         let ends = !inside(*p) || s.line.leap(i).is_some_and(|l| !inside(l.to));
-        if ends && !now.at.is_empty() {
-            out.push(std::mem::take(&mut now));
+        if ends && !now.wide.is_empty() {
+            out.push(std::mem::replace(&mut now, none()));
         }
     }
     out.push(now);
-    out.retain(|l| l.at.len() > 1);
+    out.retain(|l| l.wide.len() > 1);
     out
 }
 
@@ -143,7 +152,7 @@ fn grow(
     land: &Land,
     content: &Content,
     g: &Ground,
-    net: &Net,
+    (net, widths): (&Net, &[Vec<i32>]),
     goals: &[Goal],
     sites: &[Site],
     me: usize,
@@ -197,7 +206,10 @@ fn grow(
             x * x + y * y
         };
         let mine = far(site);
-        if sites
+        // Along the rim it is not known where roads run.
+        let (x, y) = w.local(p);
+        let rim = x.min(y).min(w.g.w - 1 - x).min(w.g.h - 1 - y) < 2 * pen::WIDEST as i32;
+        if rim || sites
             .iter()
             .enumerate()
             .any(|(k, s)| k != me && far(s) <= mine)
@@ -211,7 +223,12 @@ fn grow(
         w.mark([x - 1, y - 1, x + 2, y + 3], DOOR);
     }
     w.water = water(&w.g);
-    let through: Vec<Line> = net.stretches.iter().flat_map(|s| parts(s, &w.g)).collect();
+    let through = net
+        .stretches
+        .iter()
+        .zip(widths)
+        .flat_map(|(s, wide)| parts(s, wide, &w.g))
+        .collect();
     w.lay_out(through);
     w.build_docks();
     w.build();
@@ -292,7 +309,19 @@ type Finished = (
 
 /// Lays the grounds of all streets, now that it is known how far the settlement reaches along each road.
 fn finish(w: &Work) -> Finished {
+    let ground = |main: bool| {
+        w.streets
+            .iter()
+            .filter(|s| s.main == main)
+            .chain(&w.streets)
+            .map(|s| w.content.roads[s.made].ground.index)
+            .next()
+    };
     let mut paint = w.soil.clone();
+    // Below the streets: a path ends under the slanted edge of one.
+    if let Some(m) = ground(false) {
+        paint.extend(w.paths.iter().map(|p| (*p, 15, m)));
+    }
     let mut leaps = Vec::new();
     let mut ways = Vec::new();
     let mut gates = Vec::new();
@@ -351,14 +380,6 @@ fn finish(w: &Work) -> Finished {
         let wide = s.wide[from..to].iter().copied().min().unwrap_or(s.laid);
         ways.push(put::way(&line, wide, s.made, 0.0));
     }
-    let ground = |main: bool| {
-        w.streets
-            .iter()
-            .filter(|s| s.main == main)
-            .chain(&w.streets)
-            .map(|s| w.content.roads[s.made].ground.index)
-            .next()
-    };
     if let Some(m) = w.square.and_then(|_| ground(true)) {
         let own = w
             .kind
@@ -367,9 +388,6 @@ fn finish(w: &Work) -> Finished {
             .find_map(|s| s.0.ground)
             .map_or(m, |g| g.index);
         paint.extend(w.square_cells.iter().map(|(p, mask)| (*p, *mask, own)));
-    }
-    if let Some(m) = ground(false) {
-        paint.extend(w.paths.iter().map(|p| (*p, 15, m)));
     }
     (paint, leaps, ways, gates)
 }

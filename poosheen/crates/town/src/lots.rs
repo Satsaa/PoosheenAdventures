@@ -123,7 +123,7 @@ impl Work<'_> {
                         cells: s.cells.clone(),
                         floors,
                         doors: vec![(s.door.0 as u8, s.door.1 as u8)],
-                        level: self.g.level[self.tile(p.x, p.y + s.h - 1).unwrap_or(0)],
+                        level: self.g.level[self.tile(p.x + s.door.0, p.y + s.door.1).unwrap_or(0)],
                         family: self.family,
                         seed: r.next_u64() as u32,
                         ruin,

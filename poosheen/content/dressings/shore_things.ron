@@ -1,1 +1,1 @@
-(name: "At the water", things: [("reeds", 3), ("barrel", 1), ("crate", 1)], at: Shore, every: 14, suits: [("harbour", 1.4), ("dry", 0.4)])
+(name: "Reeds", things: [("reeds", 1)], at: Shore, every: 22, suits: [("harbour", 0.5), ("dry", 0.4)])

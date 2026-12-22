@@ -141,6 +141,7 @@ pub struct Town {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Way {
     pub line: Vec<Point>,
+    /// Tiles across. Where there is room a road may be wider.
     pub wide: u8,
     pub made: Ref<Making>,
     /// How much it is travelled. A road between two villages is about 10. 0 for streets.

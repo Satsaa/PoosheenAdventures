@@ -14,6 +14,7 @@ libm.workspace = true
 rayon = "1"
 
 [dev-dependencies]
+rayon = "1"
 view = { path = "../view", package = "pa_view" }
 
 [lints]

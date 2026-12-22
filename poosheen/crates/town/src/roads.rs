@@ -17,6 +17,8 @@ const LONGEST: i32 = 9;
 /// A stretch from one meeting of roads to the next.
 pub struct Stretch {
     pub line: Line,
+    /// Width there is room for all along it.
+    pub laid: i32,
     pub travel: f32,
 }
 
@@ -29,6 +31,7 @@ pub struct Net {
 struct Leg {
     ends: [usize; 2],
     line: Line,
+    laid: i32,
     long: f32,
     travel: f64,
 }
@@ -109,6 +112,7 @@ pub fn join(rng: &Rng, g: &Ground, settings: &Settings, sites: &[Site], goals: &
     let mut close = vec![0u8; n];
     for (_, i, j) in pairs {
         let joined = group[i] == group[j];
+        let mut now = f32::MAX;
         // One is only surprised to have no straight road to a place that is close.
         let neighbours = close[i] < 4 && close[j] < 4;
         close[i] = close[i].saturating_add(1);
@@ -121,7 +125,8 @@ pub fn join(rng: &Rng, g: &Ground, settings: &Settings, sites: &[Site], goals: &
             }
             let (dx, dy) = ((a.at.x - b.at.x) as f32, (a.at.y - b.at.y) as f32);
             let straight = libm::sqrtf(dx * dx + dy * dy);
-            if around(n, &legs, i)[j].0 < 2.0 * straight {
+            now = around(n, &legs, i)[j].0;
+            if now < 2.0 * straight {
                 continue;
             }
         }
@@ -150,11 +155,16 @@ pub fn join(rng: &Rng, g: &Ground, settings: &Settings, sites: &[Site], goals: &
             }
             continue;
         };
+        let long: f32 = line.at.windows(2).map(|w| far(w[0], w[1])).sum();
+        // A second road has to be a short cut.
+        if long > 0.65 * now {
+            continue;
+        }
         tread(g, &line, &base, &mut price);
-        let long = line.at.windows(2).map(|w| far(w[0], w[1])).sum();
         legs.push(Leg {
             ends: [i, j],
             line,
+            laid: ask.wide,
             long,
             travel: 0.0,
         });
@@ -298,6 +308,7 @@ fn stretches(g: &Ground, legs: &[Leg]) -> Vec<Stretch> {
             if line.at.len() > 1 {
                 out.push(Stretch {
                     line: std::mem::take(line),
+                    laid: l.laid,
                     travel: travel as f32,
                 });
             }
