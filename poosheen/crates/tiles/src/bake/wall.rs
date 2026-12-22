@@ -45,6 +45,7 @@ impl Stock {
                 flow: None,
                 variant: 0,
                 lively: 1.0,
+                patch: None,
             },
             seed(material) ^ 0xa11,
         )
@@ -75,7 +76,7 @@ impl Stock {
             0.0
         };
         let from_top = top - up;
-        let lip = (p * 0.13 * squeeze.max(0.75)).round() + (rough * p * 0.05).round();
+        let lip = (p * 0.16 * squeeze.max(0.75)).round() + (rough * p * 0.05).round();
         match w.top {
             Rim::Ends if from_top < lip => {
                 let edge = from_top < 1.0;
@@ -109,6 +110,8 @@ impl Stock {
             Rim::Goes => {}
         }
         match self.near_mitre(w.mitre, x, y) {
+            // Rock is worn at its corners, laid stone has a clean edge.
+            Some(Mitre::Outside) if self.natural(w.material) => ink.step += 1.0,
             Some(Mitre::Outside) => ink.step = ink.step.max(MIDDLE) + 1.0,
             Some(Mitre::Inside) => ink.step = ink.step.min(MIDDLE) - 2.0,
             None => {}
@@ -176,7 +179,7 @@ impl Stock {
         if deep > 0.76 {
             return Some(line(ink.ramp, frame));
         }
-        ink.step = (ink.step - (deep * 7.5).floor()).max(0.0);
+        ink.step = (ink.step - (deep * 5.0).floor()).max(0.0);
         Some(texel(&ink, frame, 0.0, self.material(material)))
     }
 
@@ -263,10 +266,10 @@ impl Stock {
         let (dx, dy) = s.face.delta();
         let (fx, fy) = (x as f32 + 0.5, y as f32 + 0.5);
         let (across, strip) = if s.face.diagonal() {
-            let c = fx * dy as f32 - fy * dx as f32;
+            let c = fy * dx as f32 - fx * dy as f32;
             (c.rem_euclid(p) * core::f32::consts::FRAC_1_SQRT_2, p * core::f32::consts::FRAC_1_SQRT_2)
         } else {
-            ((fx * dy as f32 - fy * dx as f32).rem_euclid(p), p)
+            ((fy * dx as f32 - fx * dy as f32).rem_euclid(p), p)
         };
         let from_left = across;
         let from_right = strip - across;

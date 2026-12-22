@@ -3,7 +3,7 @@
 use super::{FLAT, Frame, Stock, facing, offset, texel};
 use crate::key::{GROUND_PERIOD, Phase};
 use crate::noise::{hash, noise};
-use crate::paint::{Ink, MIDDLE, Spot, look};
+use crate::paint::{Ink, MIDDLE, Spot, Trait, look};
 use art::Texel;
 use core_::{Dir8, Tri};
 
@@ -25,6 +25,7 @@ impl Stock {
             flow: None,
             variant,
             lively: 1.0,
+            patch: None,
         }
     }
 
@@ -35,16 +36,29 @@ impl Stock {
         x: i32,
         y: i32,
         variant: u32,
+        patch: u8,
         time: f32,
     ) -> Texel {
         let m = self.material(material);
-        let ink = look(
+        let mut spot = self.spot(phase, x, y, variant, time);
+        spot.patch = Some(core::array::from_fn(|i| patch >> i & 1 != 0));
+        texel(&self.ground_ink(material, &spot), &FLAT, 0.0, m)
+    }
+
+    /// Ground at a spot, wrapped as its material does.
+    pub fn ground_ink(&self, material: u16, spot: &Spot) -> Ink {
+        let m = self.material(material);
+        let period = f32::from(Trait::of(m).period);
+        look(
             &m.ground,
             m,
-            &self.spot(phase, x, y, variant, time),
+            &Spot {
+                period: [period; 2],
+                patch: Some(spot.patch.unwrap_or_default()),
+                ..*spot
+            },
             seed(material),
-        );
-        texel(&ink, &FLAT, 0.0, m)
+        )
     }
 
     pub fn liquid_ink(
@@ -69,11 +83,12 @@ impl Stock {
         phase: Phase,
         flow: Option<Dir8>,
         calm: u8,
+        variant: u32,
         x: i32,
         y: i32,
         time: f32,
     ) -> Texel {
-        let mut spot = self.spot(phase, x, y, 0, time);
+        let mut spot = self.spot(phase, x, y, variant, time);
         spot.flow = flow;
         let reach = self.px as f32 * 0.3;
         for t in Tri::ALL {
@@ -105,22 +120,23 @@ impl Stock {
         let along = px * dx as f32 + py * dy as f32;
         let across = px * dy as f32 - py * dx as f32;
         let s = seed(material);
-        let run = |size: f32, long: f32, s: u32| {
-            noise(across, along - time, size, [period, 1.0], s) * long
+        // Strands a few pixels wide, broken a few times to a tile of fall.
+        let run = |size: f32, breaks: f32, s: u32| {
+            let high = size * breaks;
+            noise(across, (along - time) * high, size, [period, high], s)
         };
-        // Coarse strands, and fine ones within them.
-        let n = noise(across, 0.5, 0.21, [period, 1.0], s) * 0.35
-            + run(0.12, 0.4, s ^ 1)
-            + noise(across, (along - time) * 2.0, 0.07, [period, 2.0], s ^ 2) * 0.25;
+        let n = noise(across, 0.5, 0.19, [period, 1.0], s) * 0.3
+            + run(0.11, 2.0, s ^ 1) * 0.45
+            + run(0.06, 3.0, s ^ 2) * 0.25;
         let m = self.material(material);
         let foam = self.foam(material);
-        let (ramp, step) = if n > 0.66 {
+        let (ramp, step) = if n > 0.65 {
             (foam.unwrap_or(m.ramp.index), MIDDLE + 2.0)
-        } else if n > 0.56 {
+        } else if n > 0.57 {
             (foam.unwrap_or(m.ramp.index), MIDDLE + 1.0)
-        } else if n > 0.44 {
+        } else if n > 0.47 {
             (m.ramp.index, MIDDLE + 1.0)
-        } else if n > 0.33 {
+        } else if n > 0.32 {
             (m.ramp.index, MIDDLE)
         } else {
             (m.ramp.index, MIDDLE - 1.0)

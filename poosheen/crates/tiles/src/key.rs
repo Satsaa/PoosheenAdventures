@@ -3,11 +3,11 @@
 
 use core_::{Dir8, Tri};
 
-/// Tiles after which ground repeats. Variants hide it.
+/// Tiles after which any ground repeats. Variants hide it.
 pub const GROUND_PERIOD: u8 = 4;
 /// Tiles after which a wall repeats along its length.
 pub const WALL_PERIOD: u8 = 8;
-pub const VARIANTS: u8 = 4;
+pub const VARIANTS: u8 = 5;
 /// Tiles of dark a skirt or an underside reaches down.
 pub const REACH: i32 = 3;
 
@@ -23,6 +23,8 @@ pub enum Key {
         material: u16,
         phase: Phase,
         variant: u8,
+        /// Corners of the tile under a broad patch, a bit each, clockwise from north-west.
+        patch: u8,
         mask: Mask,
     },
     Liquid {
@@ -32,6 +34,7 @@ pub enum Key {
         flow: Option<Dir8>,
         /// Sides beyond which the liquid runs another way: strokes keep clear of them.
         calm: u8,
+        variant: u8,
         mask: Mask,
     },
     Fall {

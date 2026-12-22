@@ -1,12 +1,14 @@
 //! Reading the surroundings of a triangle: what grows over what, and where an edge ends.
 
 use crate::key::{Rim, Style};
+use crate::paint::Trait;
 use content::Material;
 use core_::{Area, Cell, Dir8, Form, Point, Tri};
 
 pub struct Around<'a> {
     pub area: &'a Area,
     pub materials: &'a [Material],
+    pub traits: &'a [Trait],
 }
 
 /// The cells about a tile corner clockwise from north, as offsets of their tile and their triangle.

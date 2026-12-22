@@ -273,6 +273,7 @@ fn shade(stock: &Stock, place: &Place, s: &Solid, hit: &Hit, edge: bool) -> art:
         flow: None,
         variant: 0,
         lively: 1.0,
+        patch: None,
     };
     let around = if hit.side == Side::Along { hit.c } else { hit.a };
     if m.wall.is_some() {
@@ -324,6 +325,17 @@ fn shade(stock: &Stock, place: &Place, s: &Solid, hit: &Hit, edge: bool) -> art:
                 }
             }
         };
+        if let Side::Round(c) = hit.side {
+            // Bands of light around a trunk, brightest toward the sky.
+            let south = c * if place.right[1] < 0.0 { -1.0 } else { 1.0 };
+            ink.step += match south {
+                x if x < -0.75 => -1.0,
+                x if x < 0.1 => 1.0,
+                x if x < 0.55 => 0.0,
+                x if x < 0.85 => -1.0,
+                _ => -3.0,
+            };
+        }
         let id = hash(s.group as i32, i32::from(s.material), 21);
         let n = noise(long / p, (short + 512.0) * 0.6, 0.4, [place.repeat, 1024.0], id);
         ink.step += if n > 0.68 { -1.0 } else { 0.0 };

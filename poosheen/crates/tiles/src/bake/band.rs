@@ -87,7 +87,9 @@ impl Stock {
             for x in -m..self.px + m {
                 let (fx, fy) = (x as f32 + 0.5, y as f32 + 0.5);
                 let (t, s) = edge.place(fx, fy);
-                if s <= 0.0 || s > p * 0.47 {
+                // Pixels right on a tile diagonal belong to the north and south triangles.
+                let on = s.abs() < 1e-3 && matches!(b.tri, Tri::N | Tri::S);
+                if (s <= 1e-3 && !on) || s > p * 0.47 {
                     continue;
                 }
                 // Inside the wedge at both ends. A pixel on the line between two bands goes to the one
@@ -131,10 +133,12 @@ impl Stock {
         );
         let rest = 0.35 * ragged;
         let t = t.clamp(0.0, edge.long);
-        let near = (t.min(edge.long - t) / (0.2 * p)).min(1.0);
+        // Level where edges meet, so that no peak marks the tiles' corners.
+        let near = (t.min(edge.long - t) / (0.3 * p)).min(1.0);
+        let near = near * near * (3.0 - 2.0 * near);
         let broad = noise(t / p + 0.37, 0.5, 0.21, [16.0, 1.0], id) - 0.35;
         let fine = noise(t / p, 0.5, 2.2 / p, [16.0, 1.0], id ^ 9) - 0.5;
-        (rest + near * ragged * (broad * 1.3 + fine * 0.7)).max(0.0)
+        (rest + near * ragged * (broad * 1.3 + fine * 0.45)).max(0.0)
     }
 
     fn band_texel(&self, b: &Band, edge: &Line, at: &At) -> Option<Texel> {
@@ -205,7 +209,7 @@ impl Stock {
             Style::Brink(liquid) => {
                 let ramp = self.foam(liquid).unwrap_or(self.material(liquid).ramp.index);
                 let n = noise(at.u / p, at.time * 4.0, 0.15, [f32::from(GROUND_PERIOD), 4.0], 31);
-                let d = p * (0.08 + 0.1 * n);
+                let d = p * (0.02 + 0.12 * n);
                 if at.s <= d {
                     flat(ramp, MIDDLE + 2.0, liquid)
                 } else if at.s <= d + 1.0 {
@@ -251,7 +255,7 @@ impl Stock {
             };
             return Some(texel(&ink, &FLAT, 0.0, m));
         }
-        let mut ink = crate::paint::look(&m.ground, m, &spot, seed(material));
+        let mut ink = self.ground_ink(material, &spot);
         if at.s > d - 1.0 && d > 1.0 {
             ink.ramp = m.ramp.index;
             ink.step = if at.south > 0.3 { MIDDLE + 1.0 } else { MIDDLE - 1.0 };
@@ -312,8 +316,8 @@ impl Stock {
                 let id = hash((base + i).rem_euclid(n), ball, 51);
                 let life = (at.time + unit(id, 1)).fract();
                 let u = ((base + i) as f32 + unit(id, 2)) * every;
-                let s = p * (0.02 + (0.12 + 0.16 * unit(id, 3)) * life);
-                let r = p * (0.07 + 0.06 * unit(id, 4)) * libm::sinf(PI * (0.25 + 0.75 * life));
+                let s = p * (0.02 + (0.14 + 0.18 * unit(id, 3)) * life);
+                let r = p * (0.08 + 0.07 * unit(id, 4)) * libm::sinf(PI * (0.25 + 0.75 * life));
                 let d = ((at.u - u).powi(2) + (at.s - s).powi(2)).sqrt() - r;
                 if best.is_none_or(|b| d < b) {
                     best = Some(d);

@@ -34,6 +34,7 @@ pub const CHUNK: i32 = 32;
 /// All pieces known so far, for one density.
 pub struct Tileset {
     stock: Stock,
+    traits: Vec<paint::Trait>,
     /// The span of each thing that is one.
     things: Vec<Option<u16>>,
     numbers: HashMap<Key, u32>,
@@ -50,6 +51,7 @@ impl Tileset {
                 materials: content.materials.iter().map(|(_, _, m)| m.clone()).collect(),
                 spans: content.spans.iter().map(|(_, _, s)| s.clone()).collect(),
             },
+            traits: content.materials.iter().map(|(_, _, m)| paint::Trait::of(m)).collect(),
             things: content
                 .things
                 .iter()
@@ -79,6 +81,7 @@ impl Tileset {
         let around = Around {
             area,
             materials: &self.stock.materials,
+            traits: &self.traits,
         };
         lay::chunk(area, &around, chunk, CHUNK, &mut laid);
         let mut spans = Vec::new();

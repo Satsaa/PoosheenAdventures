@@ -95,9 +95,10 @@ impl Stock {
                 material,
                 phase,
                 variant,
+                patch,
                 mask,
             } => self.tile(*mask, |x, y| {
-                self.ground_texel(*material, *phase, x, y, u32::from(*variant), time)
+                self.ground_texel(*material, *phase, x, y, u32::from(*variant), *patch, time)
             }),
             Key::Liquid {
                 material,
@@ -105,9 +106,10 @@ impl Stock {
                 phase,
                 flow,
                 calm,
+                variant,
                 mask,
             } => self.tile(*mask, |x, y| {
-                self.liquid_texel(*material, *depth, *phase, *flow, *calm, x, y, time)
+                self.liquid_texel(*material, *depth, *phase, *flow, *calm, u32::from(*variant), x, y, time)
             }),
             Key::Fall {
                 material,

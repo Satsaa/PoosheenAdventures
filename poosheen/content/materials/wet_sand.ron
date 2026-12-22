@@ -7,6 +7,6 @@
     ]),
     wall: (layers: [
         (pattern: Crags(w: 0.8, h: 0.4), ramp: "sand", relief: 0.1),
-        (pattern: Cracks(size: 0.8), cover: 0.3),
+        (pattern: Cracks(size: 0.8), cover: 0.16),
     ]),
 )

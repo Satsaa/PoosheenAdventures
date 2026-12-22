@@ -23,6 +23,46 @@ pub struct Spot {
     pub variant: u32,
     /// How visible what moves is here, 0 to 1.
     pub lively: f32,
+    /// Whether broad patches cover the tile's corners, clockwise from north-west. Chosen for each corner of
+    /// the map, so patches have no pattern. Without it they wrap like the rest.
+    pub patch: Option<[bool; 4]>,
+}
+
+/// What laying needs to know of a material's ground.
+#[derive(Clone, Copy)]
+pub struct Trait {
+    /// Tiles after which it wraps. Loose things may wrap soon, as each tile arranges its own; what is fitted
+    /// together would show it.
+    pub period: u8,
+    /// Size and share of its broad patches.
+    pub patch: Option<(f32, f32)>,
+    /// Has things that a tile can arrange anew.
+    pub varies: bool,
+}
+
+impl Trait {
+    pub fn of(m: &Material) -> Self {
+        let layers = &m.ground.layers;
+        let wet = m.liquid.is_some();
+        let loose = layers.iter().all(|l| match l.pattern {
+            Pattern::Flat | Pattern::Mottle { .. } | Pattern::Tufts { .. } => true,
+            Pattern::Pebbles { .. } => l.cover < 1.0,
+            _ => false,
+        });
+        Self {
+            period: if loose && !wet { 2 } else { 4 },
+            patch: layers
+                .iter()
+                .find_map(|l| match l.pattern {
+                    Pattern::Mottle { size } if l.stirs == 0 && !wet => Some((size, l.cover)),
+                    _ => None,
+                }),
+            varies: !wet
+                || layers
+                    .iter()
+                    .any(|l| matches!(l.pattern, Pattern::Boulders { .. })),
+        }
+    }
 }
 
 /// What is at a point: the ramp, the step on it, and which way the surface leans there.
@@ -55,7 +95,15 @@ pub fn look(look: &Look, material: &Material, spot: &Spot, seed: u32) -> Ink {
         lean: [0.0; 2],
         rise: 0.0,
     };
+    let mut patch = spot.patch;
     for (i, layer) in look.layers.iter().enumerate() {
+        let mut spot = *spot;
+        spot.patch = None;
+        if matches!(layer.pattern, Pattern::Mottle { .. }) {
+            // The first patches of a ground lie as the map says, further ones wrap.
+            spot.patch = patch.take();
+        }
+        let spot = &spot;
         let Some(m) = mark(layer, spot, material.liquid.is_some(), hash(i as i32, 7, seed)) else {
             continue;
         };
@@ -136,7 +184,7 @@ struct Stone {
 }
 
 /// The stone of an irregular fitted grid that covers a point.
-fn stone(s: &Spot, su: f32, sv: f32, jitter: f32, seed: u32) -> Stone {
+fn stone(s: &Spot, su: f32, sv: f32, jitter: [f32; 2], seed: u32) -> Stone {
     let n = [cells(s.period[0], su), cells(s.period[1], sv)];
     let c = [s.period[0] / n[0] as f32, s.period[1] / n[1] as f32];
     let g = [s.u / c[0], s.v / c[1]];
@@ -149,8 +197,8 @@ fn stone(s: &Spot, su: f32, sv: f32, jitter: f32, seed: u32) -> Stone {
         let id = hash(i.rem_euclid(n[0]), j.rem_euclid(n[1]), seed);
         let shift = if j.rem_euclid(2) == 1 { stagger } else { 0.0 };
         let p = [
-            i as f32 + 0.5 + shift + (unit(id, 1) - 0.5) * jitter,
-            j as f32 + 0.5 + (unit(id, 2) - 0.5) * jitter,
+            i as f32 + 0.5 + shift + (unit(id, 1) - 0.5) * jitter[0],
+            j as f32 + 0.5 + (unit(id, 2) - 0.5) * jitter[1],
         ];
         sites[k] = (p, id);
         let d = (p[0] - g[0]).powi(2) + (p[1] - g[1]).powi(2);
@@ -197,6 +245,20 @@ fn mark(layer: &Layer, s: &Spot, liquid: bool, seed: u32) -> Option<Mark> {
             solid: true,
             ..Mark::default()
         }),
+        Pattern::Mottle { size } if s.patch.is_some() => {
+            let on = s.patch.unwrap_or_default().map(|b| f32::from(u8::from(b)));
+            let ease = |x: f32| {
+                let t = x - x.floor();
+                t * t * (3.0 - 2.0 * t)
+            };
+            let (x, y) = (ease(s.u), ease(s.v));
+            let top = on[0] + (on[1] - on[0]) * x;
+            let low = on[3] + (on[2] - on[3]) * x;
+            // The wobble alone never reaches the threshold, so a side between two bare corners is bare.
+            let n = noise(s.u, s.v, 0.5, s.period, seed) * 0.65
+                + noise(s.u, s.v, (size * 0.2).max(0.14), s.period, seed ^ 5) * 0.35;
+            (top + (low - top) * y + (n - 0.5) * 0.98 > 0.5).then(|| plain(0.0))
+        }
         Pattern::Mottle { size } => {
             let turn = TAU * s.time * stirs.min(1.0);
             let (du, dv) = if stirs > 0.0 {
@@ -214,7 +276,7 @@ fn mark(layer: &Layer, s: &Spot, liquid: bool, seed: u32) -> Option<Mark> {
         }
         Pattern::Tufts { size, lean } => tufts(layer, s, size, lean, stirs, seed),
         Pattern::Pebbles { size } => {
-            let t = stone(s, size, size, 0.55, seed);
+            let t = stone(s, size, size, [0.5; 2], seed);
             if layer.cover >= 1.0 {
                 return Some(fitted(&t, 0.9, 0.35));
             }
@@ -225,7 +287,7 @@ fn mark(layer: &Layer, s: &Spot, liquid: bool, seed: u32) -> Option<Mark> {
                 .flatten()
         }
         Pattern::Boulders { size } => {
-            let t = stone(s, size, size, 0.3, seed);
+            let t = stone(s, size, size, [0.3; 2], seed);
             let r = size * 0.5;
             let id = s.pick(t.id, t.middle[0], t.middle[1], r, r);
             if unit(id, 5) >= layer.cover {
@@ -261,8 +323,9 @@ fn mark(layer: &Layer, s: &Spot, liquid: bool, seed: u32) -> Option<Mark> {
         }
         Pattern::Cracks { size } => {
             let there = |s: &Spot| {
-                let t = stone(s, size, size, 0.9, seed);
-                let broken = noise(s.u, s.v, size * 0.8, s.period, seed ^ 3);
+                let t = stone(s, size, size, [0.9; 2], seed);
+                let broken = noise(s.u, s.v, size * 0.8, s.period, seed ^ 3)
+                    + noise(s.u, s.v, 0.5, s.period, hash(s.variant as i32, 9, seed)) * s.window();
                 t.edge < 0.75 && broken < layer.cover
             };
             if there(s) {
@@ -292,7 +355,7 @@ fn mark(layer: &Layer, s: &Spot, liquid: bool, seed: u32) -> Option<Mark> {
             }
         }
         Pattern::Crystals { size } => {
-            let t = stone(s, size, size * 1.3, 0.8, seed);
+            let t = stone(s, size, size * 1.3, [0.8; 2], seed);
             let tilt = [unit(t.id, 1) * 2.0 - 1.0, unit(t.id, 2) * 2.0 - 1.0];
             let ridge = t.d[0] * tilt[1] - t.d[1] * tilt[0].abs().max(0.3);
             let lit = t.toward[0] + t.toward[1] < -0.2;
@@ -314,7 +377,7 @@ fn mark(layer: &Layer, s: &Spot, liquid: bool, seed: u32) -> Option<Mark> {
             })
         }
         Pattern::Crags { w, h } => {
-            let t = stone(s, w, h, 0.62, seed);
+            let t = stone(s, w, h, [0.6, 0.36], seed);
             Some(crag(&t))
         }
     }
@@ -324,10 +387,12 @@ fn mark(layer: &Layer, s: &Spot, liquid: bool, seed: u32) -> Option<Mark> {
 fn fitted(t: &Stone, gap: f32, varied: f32) -> Mark {
     let lit = -(t.toward[0] * 0.6 + t.toward[1] * 0.8);
     let own = if unit(t.id, 4) < varied { -1.0 } else { 0.0 };
-    let shade = if t.edge < gap {
+    let shade = if t.edge < gap && lit < 0.2 {
         -2.0
-    } else if t.edge < gap + 1.2 && lit > 0.45 {
+    } else if t.edge < gap + 0.8 && lit > 0.35 {
         1.0
+    } else if t.edge < gap {
+        -1.0
     } else if t.edge < gap + 1.2 && lit < -0.45 {
         -1.0
     } else {
@@ -347,21 +412,26 @@ fn fitted(t: &Stone, gap: f32, varied: f32) -> Mark {
 fn crag(t: &Stone) -> Mark {
     let [x, y] = [t.d[0] / t.size[0], t.d[1] / t.size[1]];
     let turn = 0.12 + 0.2 * unit(t.id, 3);
-    let shade = if t.edge < 0.8 {
-        -2.0
-    } else if t.edge < 2.6 && t.toward[1] < -0.55 {
+    // Each joint is dark on one of its two sides only, or it would be twice as wide as any other line.
+    let below = t.toward[1] > 0.25 || (t.toward[1] > -0.25 && t.toward[0] > 0.0);
+    let own = if unit(t.id, 4) < 0.18 { -1.0 } else { 0.0 };
+    let shade = if t.edge < 1.0 && below {
+        -3.0
+    } else if t.edge < 2.0 && t.toward[1] < -0.5 {
+        2.0
+    } else if t.edge < 3.4 && t.toward[1] < -0.5 {
         1.0
     } else if x + y * 0.35 > turn {
-        -1.0
-    } else if t.edge < 1.8 && t.toward[0] < -0.6 {
+        own - 1.0
+    } else if t.edge < 1.4 && !below {
         1.0
     } else {
-        0.0
+        own
     };
     Mark {
         shade,
-        lean: [0.0, if t.edge < 2.6 && t.toward[1] < -0.55 { -0.5 } else { 0.0 }],
-        rise: if t.edge < 0.8 { 0.0 } else { 1.0 },
+        lean: [0.0; 2],
+        rise: if t.edge < 1.0 && below { 0.0 } else { 1.0 },
         solid: true,
         foam: false,
     }
@@ -455,9 +525,14 @@ fn slab(s: &Spot, w: f32, h: f32, gap: f32, stagger: f32, seed: u32) -> Mark {
     // At least one whole pixel of joint, and joints lie right and below so they are never doubled.
     let joint = (gap * s.px[0].min(s.px[1])).round().max(1.0);
     let (r, b) = (r - joint, b - joint);
+    let middle = [
+        (col as f32 + 0.5 + stagger * row.rem_euclid(n[1]) as f32) * c[0],
+        (row as f32 + 0.5) * c[1],
+    ];
+    let id = s.pick(id, middle[0], middle[1], c[0] * 0.49, c[1] * 0.49);
     let own = match (unit(id, 1) * 100.0) as u32 {
-        0..18 => -1.0,
-        18..30 => 1.0,
+        0..9 => -1.0,
+        9..15 => 1.0,
         _ => 0.0,
     };
     let knocked = (l < 1.0 || r < 1.0) && (t < 1.0 || b < 1.0) && unit(id, 2) < 0.6;

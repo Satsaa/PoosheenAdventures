@@ -175,7 +175,7 @@ fn cliffs(s: &mut Studio) {
     // A basin in it.
     let dirt = s.m("dirt");
     raise(&mut a, &back(octagon(10, 21, 10, 6, 2)), 0, rock, dirt);
-    raise(&mut a, &octagon(18, 3, 10, 10, 0), 0, s.m("badlands"), s.m("badlands"));
+    raise(&mut a, &octagon(18, 3, 10, 10, 2), 0, s.m("badlands"), s.m("badlands"));
     s.save("cliffs", &a);
 }
 

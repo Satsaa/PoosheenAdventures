@@ -2,7 +2,7 @@
 
 use crate::around::{Around, Vertex};
 use crate::key::*;
-use crate::noise::hash;
+use crate::noise::{hash, noise, unit};
 use crate::span::Strip;
 use core_::{Area, AreaKind, Cell, Dir8, Form, Point, Tile, Tri};
 
@@ -60,7 +60,7 @@ fn plain(a: &Around, p: Point, c: Cell, out: &mut Vec<Laid>) -> Option<()> {
         }
         return Some(());
     }
-    surface(a, p, c, WHOLE, out);
+    surface(a, p, c, WHOLE, true, out);
     Some(())
 }
 
@@ -79,12 +79,44 @@ fn ground(a: &Around, p: Point, tile: &Tile, out: &mut Vec<Laid>) {
         match c.form {
             Form::Wall { face, row } => walls(a, p, c, face, row, mask, out),
             Form::Void => void(a, p, mask, out),
-            _ => surface(a, p, c, mask, out),
+            _ => surface(a, p, c, mask, false, out),
         }
     }
 }
 
-fn surface(a: &Around, p: Point, c: Cell, mask: Mask, out: &mut Vec<Laid>) {
+/// The corners of a tile a broad patch lies over. Only where all four tiles about a corner are alike, so
+/// that no patch ever reaches the edge of its ground.
+fn patches(a: &Around, p: Point, c: Cell, amid: bool) -> u8 {
+    let Some((size, cover)) = a.traits[c.material as usize].patch else {
+        return 0;
+    };
+    let mut bits = 0;
+    for (i, (x, y)) in [(0, 0), (1, 0), (1, 1), (0, 1)].into_iter().enumerate() {
+        let v = Point::new(p.x + x, p.y + y);
+        let n = noise(
+            v.x as f32 + 0.5,
+            v.y as f32 + 0.5,
+            size * 1.7,
+            [8192.0; 2],
+            u32::from(c.material) ^ 0xb10b,
+        ) * 0.7
+            + unit(hash(v.x, v.y, 0xb1 ^ u32::from(c.material)), 0) * 0.3;
+        let alike = || {
+            [(-1, -1), (0, -1), (-1, 0), (0, 0)].into_iter().all(|(x, y)| {
+                let q = Point::new(v.x + x, v.y + y);
+                a.area.tile(q).is_none_or(|t| t.whole() == Some(c))
+            })
+        };
+        if n < 0.5 + (cover - 0.5) * 0.7 && (amid || alike()) {
+            bits |= 1 << i;
+        }
+    }
+    bits
+}
+
+fn surface(a: &Around, p: Point, c: Cell, mask: Mask, amid: bool, out: &mut Vec<Laid>) {
+    let kind = a.traits[c.material as usize];
+    let dice = (hash(p.x, p.y, 0x7a) % u32::from(VARIANTS)) as u8;
     let key = match c.form {
         Form::Liquid { depth } => {
             let flow = a.area.flow_at(p);
@@ -101,6 +133,7 @@ fn surface(a: &Around, p: Point, c: Cell, mask: Mask, out: &mut Vec<Laid>) {
                 phase: phase(p),
                 flow,
                 calm,
+                variant: if kind.varies && mask == WHOLE { dice } else { 0 },
                 mask,
             }
         }
@@ -110,17 +143,21 @@ fn surface(a: &Around, p: Point, c: Cell, mask: Mask, out: &mut Vec<Laid>) {
             phase: phase(p),
             mask,
         },
-        _ => Key::Ground {
-            material: c.material,
-            phase: phase(p),
-            // Cut tiles are many already.
-            variant: if mask == WHOLE {
-                (hash(p.x, p.y, 0x7a) % u32::from(VARIANTS)) as u8
-            } else {
-                0
-            },
-            mask,
-        },
+        _ => {
+            let patch = if mask == WHOLE { patches(a, p, c, amid) } else { 0 };
+            let (x, y) = phase(p);
+            Key::Ground {
+                material: c.material,
+                phase: (x % kind.period, y % kind.period),
+                // Cut tiles are many already, and so are the ways patches lie.
+                variant: match patch {
+                    0 if mask == WHOLE => dice,
+                    b => b,
+                },
+                patch,
+                mask,
+            }
+        }
     };
     out.push(Laid {
         key,
@@ -323,11 +360,17 @@ fn void(a: &Around, p: Point, mask: Mask, out: &mut Vec<Laid>) {
     }
     let mut keys: Vec<Key> = hangs.into_iter().map(Key::Hang).collect();
     let mut skirts: Vec<Skirt> = Vec::new();
+    // Between two rooms the tile's middle decides whose dark it is, or the line would be saw-toothed.
+    let whose = if left == 0 {
+        None
+    } else {
+        nearest(a, p, (3, 3), |_, _| true)
+    };
     for t in Tri::ALL {
         if left & (1 << t as u8) == 0 {
             continue;
         }
-        let Some(s) = skirt(a, p, t) else { continue };
+        let Some(s) = skirt(a, p, t, whose) else { continue };
         match skirts
             .iter_mut()
             .find(|o| Skirt { mask: 0, ..**o } == Skirt { mask: 0, ..s })
@@ -398,9 +441,30 @@ fn over(a: &Around, p: Point, t: Tri, right: bool) -> Option<Over> {
 
 /// The nearest wall's outside at a void triangle. Distance is the larger of the two along the axes, which
 /// gives square corners a mitre along the tile diagonal and keeps slanted sides on tile diagonals.
-fn skirt(a: &Around, p: Point, t: Tri) -> Option<Skirt> {
+fn skirt(a: &Around, p: Point, t: Tri, whose: Option<(i32, Dir8, u16)>) -> Option<Skirt> {
+    let (_, first, owner) = whose?;
+    let (d, face, material) = nearest(a, p, middle(t), |face, material| {
+        material == owner && face.apart(first) < 3
+    })?;
+    Some(Skirt {
+        material,
+        face,
+        // `d` is in twelfths of a tile.
+        row: (if face.diagonal() { d / 6 } else { d / 12 }) as u8,
+        phase: (if matches!(face, Dir8::E | Dir8::W) { p.y } else { p.x })
+            .rem_euclid(i32::from(WALL_PERIOD)) as u8,
+        mask: 1 << t as u8,
+    })
+}
+
+/// The nearest wall to a point of a tile (in sixths): how far in twelfths, out of which side, its material.
+fn nearest(
+    a: &Around,
+    p: Point,
+    (cx, cy): (i32, i32),
+    fits: impl Fn(Dir8, u16) -> bool,
+) -> Option<(i32, Dir8, u16)> {
     const NEAR: i32 = 2;
-    let (cx, cy) = middle(t);
     let mut best: Option<(i32, Dir8, u16)> = None;
     for y in -NEAR..=NEAR {
         for x in -NEAR..=NEAR {
@@ -412,22 +476,13 @@ fn skirt(a: &Around, p: Point, t: Tri) -> Option<Skirt> {
                     continue;
                 }
                 let (d, face) = gap((cx - 6 * x, cy - 6 * y), u);
-                if d < 12 * NEAR && best.is_none_or(|b| d < b.0) {
+                if d < 12 * NEAR && best.is_none_or(|b| d < b.0) && fits(face, c.material) {
                     best = Some((d, face, c.material));
                 }
             }
         }
     }
-    let (d, face, material) = best?;
-    Some(Skirt {
-        material,
-        face,
-        // `d` is in twelfths of a tile.
-        row: (if face.diagonal() { d / 6 } else { d / 12 }) as u8,
-        phase: (if matches!(face, Dir8::E | Dir8::W) { p.y } else { p.x })
-            .rem_euclid(i32::from(WALL_PERIOD)) as u8,
-        mask: 1 << t as u8,
-    })
+    best
 }
 
 /// Middle of a triangle, in sixths of a tile.

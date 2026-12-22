@@ -1,7 +1,7 @@
 (
     name: "Plank bridge",
-    deck: (material: "planks", build: Boards(per_tile: 5, gap: 0.12), uneven: 0.3),
-    rails: (build: Beams(2), height: 0.42, thick: 0.08, posts: (1, 0.1)),
+    deck: (material: "planks", build: Boards(per_tile: 4, gap: 0.12), uneven: 0.3),
+    rails: (build: Beams(2), height: 0.36, thick: 0.08, posts: (1, 0.1)),
     support: Piles(every: 2, size: 0.16, down: 0.7, material: "planks"),
     rise: (0.12, 0.8),
     ends: (size: 0.24, height: 0.6),
