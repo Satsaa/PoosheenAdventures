@@ -1367,8 +1367,13 @@ dependencies = [
 name = "pa_land"
 version = "0.1.0"
 dependencies = [
+ "libm",
+ "pa_art",
  "pa_content",
  "pa_core",
+ "pa_tiles",
+ "png",
+ "rayon",
 ]
 
 [[package]]
