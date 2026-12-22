@@ -1,5 +1,5 @@
 (
-    name: "Harbour", tags: ["village", "harbour"], weight: 1.5,
+    name: "Harbour", tags: ["village", "harbour"], weight: 0.45,
     names: ["Port {}", "{} Harbour", "{}mouth", "{} Quay", "{} Landing"],
     likes: [(Coast, 7), (Room, 1.6), (Shelter, 0.6), (Crossing, 0.8)],
     country: [("bog", 0.4)],

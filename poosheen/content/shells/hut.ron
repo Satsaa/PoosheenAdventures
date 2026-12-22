@@ -4,7 +4,7 @@
     storey: 1.1,
     roof: (forms: [(Gable, 1), (Hip, 1)], materials: [("thatch", 3), ("shingles", 2)], pitch: 0.75, overhang: 0.25),
     trim: [("wood-dark", 1), ("wood", 1)],
-    windows: (size: (0.36, 0.36), head: Square, glass: "soot", bars: (1, 1), share: 0.4),
+    windows: (size: (0.36, 0.36), head: Square, glass: "soot", bars: (1, 1), share: 0.4, lit: (ramp: "gold", share: 0.5)),
     door: (ramp: "wood-dark", knob: "iron", head: Square, size: (0.6, 0.88)),
     chimney: ("fieldstone", 0.25),
 )

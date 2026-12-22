@@ -70,9 +70,8 @@ fn door(r: &mut Rng, from: i32, to: i32, middle: bool) -> i32 {
 
 /// Cuts a footprint of a plan from a lot. Where the lot is too small for the plan it is a rectangle.
 pub fn cut(r: &mut Rng, plan: Plan, w: i32, h: i32) -> Shape {
-    let whole = |r: &mut Rng, middle| {
-        Shape::of(w, h, vec![[0, 0, w, h]], (door(r, 0, w, middle), h - 1))
-    };
+    let whole =
+        |r: &mut Rng, middle| Shape::of(w, h, vec![[0, 0, w, h]], (door(r, 0, w, middle), h - 1));
     match plan {
         Plan::Ell if w >= 5 && h >= 4 => {
             // What is left out: some of the width, some of the depth, at one of four corners.
@@ -126,10 +125,7 @@ pub fn cut(r: &mut Rng, plan: Plan, w: i32, h: i32) -> Shape {
             Shape::of(
                 w,
                 h,
-                vec![
-                    [0, 0, w, h - 1],
-                    [(w - porch) / 2, 0, (w + porch) / 2, h],
-                ],
+                vec![[0, 0, w, h - 1], [(w - porch) / 2, 0, (w + porch) / 2, h]],
                 (w / 2, h - 1),
             )
         }

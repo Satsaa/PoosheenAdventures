@@ -140,7 +140,11 @@ impl Like {
                 } else {
                     down += dry;
                 }
-                down += if dry < 0.2 && m.cliff[j] < 0.2 { 0.5 } else { 0.0 };
+                down += if dry < 0.2 && m.cliff[j] < 0.2 {
+                    0.5
+                } else {
+                    0.0
+                };
             }
         }
         let (same, up, down, cliff) = (same / n, up / n, down / n, cliff / n);
@@ -212,7 +216,11 @@ pub fn find(rng: &Rng, land: &Land, content: &Content, settings: &Settings) -> V
                 if !k.only.is_empty() && !k.only.iter().any(has) || room < 0.12 {
                     return 0.0;
                 }
-                let ruin = if k.ruin.is_some() { settings.ruins } else { 1.0 };
+                let ruin = if k.ruin.is_some() {
+                    settings.ruins
+                } else {
+                    1.0
+                };
                 f64::from(k.weight * ruin * factor(&k.country, biome.tags.iter()))
                     * f64::from(libm::expf(like.sum(&k.likes)))
             })
@@ -240,10 +248,32 @@ pub fn find(rng: &Rng, land: &Land, content: &Content, settings: &Settings) -> V
             }
         }
     }
-    found.sort_by(|a, b| a.0.total_cmp(&b.0).then((a.2, a.1, a.3).cmp(&(b.2, b.1, b.3))));
+    // Somebody lives in every country that has a place for it: when all of these fail, the best of the rest.
+    let mut rest: Vec<(f64, i32, i32, usize)> = Vec::new();
+    if settings.density > 0.0 {
+        for (i, s) in suits.iter().enumerate() {
+            let (x, y) = (i as i32 % m.w, i as i32 / m.w);
+            let mut r = rng.fork("lone").at(x, y);
+            if let Some(k) = r.weighted(s.iter().copied()) {
+                let sum: f64 = s.iter().sum();
+                rest.push((-libm::log(1.0 - r.unit()) / sum, x, y, k));
+            }
+        }
+    }
+    for list in [&mut found, &mut rest] {
+        list.sort_by(|a, b| {
+            a.0.total_cmp(&b.0)
+                .then((a.2, a.1, a.3).cmp(&(b.2, b.1, b.3)))
+        });
+    }
+    let sure = found.len();
+    found.extend(rest);
     let mut names = BTreeSet::new();
     let mut out: Vec<Site> = Vec::new();
-    for (_, x, y, k) in found {
+    for (n, (_, x, y, k)) in found.into_iter().enumerate() {
+        if n >= sure && !out.is_empty() {
+            break;
+        }
         let (kind, k) = kinds[k];
         let mut r = rng.fork("found").at(x, y);
         let Some((at, level)) = middle(land, x, y) else {
@@ -253,13 +283,16 @@ pub fn find(rng: &Rng, land: &Land, content: &Content, settings: &Settings) -> V
             let (dx, dy) = (f64::from(s.at.x - at.x), f64::from(s.at.y - at.y));
             let apart = f64::from(content.settlements[s.kind].apart + k.apart) / 2.0;
             let d = libm::sqrt(dx * dx + dy * dy) / apart;
-            r.chance(libm::exp(-d * d * d * d))
+            // Two may grow into each other, but not out of each other.
+            d < 0.5 || r.chance(libm::exp(-d * d * d * d))
         });
         if crowded {
             continue;
         }
-        let homes =
-            k.homes.0 * settings.size * libm::exp(f64::from(k.homes.1) * r.normal()) as f32;
+        let homes = k.homes.0 * settings.size * libm::exp(f64::from(k.homes.1) * r.normal()) as f32;
+        if !roomy(land, at, level, 120 + 10 * homes as usize) {
+            continue;
+        }
         let region = part(x, y);
         let words = region.map_or(&[][..], |o| {
             let biome = area.regions[usize::from(o)].biome;
@@ -280,15 +313,50 @@ pub fn find(rng: &Rng, land: &Land, content: &Content, settings: &Settings) -> V
             level,
             homes: homes.max(1.0),
             region,
-            ruin: k.ruin.map_or(0, |(a, b)| {
-                a + r.below(usize::from(b - a) + 1) as u8
-            }),
+            ruin: k
+                .ruin
+                .map_or(0, |(a, b)| a + r.below(usize::from(b - a) + 1) as u8),
             wealth,
             care,
             seed: r.next_u64(),
         });
     }
     out
+}
+
+/// Whether one can walk over so many tiles of level ground close by. A shelf or an islet has no room for people.
+fn roomy(land: &Land, at: Point, level: i8, tiles: usize) -> bool {
+    const FAR: i32 = 16;
+    let g = Ground::new(
+        &land.area,
+        Point::new(at.x - FAR, at.y - FAR),
+        2 * FAR,
+        2 * FAR,
+    );
+    let mut seen = vec![false; g.free.len()];
+    let mut line: Vec<Point> = vec![at];
+    let mut n = 0;
+    while let Some(p) = line.pop() {
+        let Some(i) = g.index(p) else { continue };
+        if seen[i] || g.free[i] != 15 || g.level[i] != level {
+            continue;
+        }
+        seen[i] = true;
+        n += 1;
+        line.extend(core_::Dir8::CARDINAL.map(|d| p.step(d)));
+    }
+    // And there must be plots for houses among it, not only strips along a slope.
+    let block = |i: usize| {
+        let p = g.point(i);
+        seen[i]
+            && (0..7).all(|y| {
+                (0..9).all(|x| {
+                    g.index(Point::new(p.x + x, p.y + y))
+                        .is_some_and(|j| seen[j])
+                })
+            })
+    };
+    n >= tiles.min(500) && (0..seen.len()).filter(|i| block(*i)).count() > 45
 }
 
 /// The corner in a piece with the most room about it.
@@ -310,9 +378,9 @@ fn name(r: &mut Rng, k: &Settlement, words: &[String], used: &mut BTreeSet<Strin
         .iter()
         .flat_map(|n| {
             words.iter().filter_map(move |w| {
-                // An ending is only put to a plain word: no "Shepherd'sford".
+                // An ending is only put to a plain word: no "Shepherd'sford" nor "Driftingmouth".
                 let grown = !n.ends_with("{}") && !n.contains("{} ");
-                let plain = w.chars().all(char::is_alphabetic);
+                let plain = w.chars().all(char::is_alphabetic) && !w.ends_with("ing");
                 (plain || !grown).then(|| n.replace("{}", w))
             })
         })

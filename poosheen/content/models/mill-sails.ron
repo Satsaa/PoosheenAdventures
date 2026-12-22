@@ -6,7 +6,7 @@
         (ramp: "cloth"),
     ],
     bones: [
-        (name: "hub", at: (0, 0.12, 2.1)),
+        (name: "hub", at: (0, 0.12, 2.85)),
         (name: "arm0", parent: Some("hub"), at: (0, 0, 0), turn: (0, 45, 0)),
         (name: "arm1", parent: Some("hub"), at: (0, 0, 0), turn: (0, 135, 0)),
         (name: "arm2", parent: Some("hub"), at: (0, 0, 0), turn: (0, 225, 0)),
@@ -44,7 +44,7 @@
         (bone: "hub", skin: 0, shape: Drum(r: 0.13, half: 0.07, round: 0.02), at: (0, 0.05, 0), turn: (90, 0, 0)),
     ],
     clips: {
-        "idle": (seconds: 10, frames: 40, tracks: [
+        "idle": (seconds: 9, frames: 20, tracks: [
             (bone: "hub", of: Turn, keys: [(0, (0, 0, 0)), (1, (0, 360, 0))]),
         ]),
     },

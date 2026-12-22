@@ -54,8 +54,11 @@ fn beside(x: i32, y: i32, t: u8) -> [Bit; 3] {
 }
 
 fn split(bits: impl IntoIterator<Item = Bit>) -> impl Iterator<Item = Bit> {
-    bits.into_iter()
-        .flat_map(|(x, y, m)| (0..4).filter(move |t| m >> t & 1 == 1).map(move |t| (x, y, t)))
+    bits.into_iter().flat_map(|(x, y, m)| {
+        (0..4)
+            .filter(move |t| m >> t & 1 == 1)
+            .map(move |t| (x, y, t))
+    })
 }
 
 /// Everything one gets to from some triangles, going only over triangles for which `on` tells a level, and over
@@ -201,7 +204,11 @@ fn ways(
             let mut at = p[0];
             let (mut off, mut spanned) = (None, false);
             while at != p[1] {
-                for b in split(pen::step(wide, d).iter().map(|b| (at.x + b.0, at.y + b.1, b.2))) {
+                for b in split(
+                    pen::step(wide, d)
+                        .iter()
+                        .map(|b| (at.x + b.0, at.y + b.1, b.2)),
+                ) {
                     spanned |= over.contains(&b);
                     if floor(b).is_some() {
                         out.insert(b);
@@ -248,11 +255,15 @@ fn check(seed: u64, land: &Land, towns: &Towns, goals: &[Goal], content: &Conten
         let stands = content.things[Ref::new(c.placed.thing)].stands;
         let up = c.over == Over::Wall;
         if (stands == Stands::Up) != up || (c.levels.0 != c.levels.1) != up {
-            s.say(format!("{name} at {:?} is no way over {:?}", c.from, c.over));
+            s.say(format!(
+                "{name} at {:?} is no way over {:?}",
+                c.from, c.over
+            ));
         }
-        let over = span
-            .iter()
-            .filter_map(|(x, y, t)| land.area.cell(Point::new(*x, *y), Tri::ALL[usize::from(*t)]));
+        let over = span.iter().filter_map(|(x, y, t)| {
+            land.area
+                .cell(Point::new(*x, *y), Tri::ALL[usize::from(*t)])
+        });
         // Across a diagonal it may have to begin half a step early.
         let mut spare = 2 * Strip::of(&c.placed).wide;
         for cell in over {
@@ -269,6 +280,21 @@ fn check(seed: u64, land: &Land, towns: &Towns, goals: &[Goal], content: &Conten
                 s.say(format!("{name} at {:?} lies on {:?}", c.from, cell.form));
                 break;
             }
+        }
+    }
+    let mut taken: BTreeMap<Bit, usize> = BTreeMap::new();
+    for (i, b) in spans
+        .iter()
+        .enumerate()
+        .flat_map(|(i, s)| s.iter().map(move |b| (i, *b)))
+    {
+        if let Some(o) = taken.insert(b, i).filter(|o| *o != i) {
+            let (o, i) = (&towns.crossings[o], &towns.crossings[i]);
+            s.say(format!(
+                "crossings from {:?} and {:?} lie on each other",
+                o.from, i.from
+            ));
+            break;
         }
     }
     // Everything one may not walk through, by tile.
@@ -304,9 +330,13 @@ fn check(seed: u64, land: &Land, towns: &Towns, goals: &[Goal], content: &Conten
         s.say(format!("a way at {b:?} is not on ground"));
     }
     let square = |x: i32, y: i32| {
-        towns.towns.iter().filter_map(|t| t.square).any(|(p, w, h)| {
-            (0..i32::from(w)).contains(&(x - p.x)) && (0..i32::from(h)).contains(&(y - p.y))
-        })
+        towns
+            .towns
+            .iter()
+            .filter_map(|t| t.square)
+            .any(|(p, w, h)| {
+                (0..i32::from(w)).contains(&(x - p.x)) && (0..i32::from(h)).contains(&(y - p.y))
+            })
     };
     for b in &laid {
         if open(*b).is_none() && !square(b.0, b.1) {
@@ -314,9 +344,17 @@ fn check(seed: u64, land: &Land, towns: &Towns, goals: &[Goal], content: &Conten
             s.say(format!("{what:?} blocks a way at {b:?}"));
         }
     }
-    let on_way = |b: Bit| (laid.contains(&b) || square(b.0, b.1)).then(|| floor(b)).flatten();
+    let on_way = |b: Bit| {
+        (laid.contains(&b) || square(b.0, b.1))
+            .then(|| floor(b))
+            .flatten()
+    };
     for t in &towns.towns {
         let name = &t.site.name;
+        if t.houses.iter().all(|h| h.purpose.is_none()) {
+            let room = t.site.homes;
+            s.say(format!("no house in {name}, which wanted {room}"));
+        }
         let own: Vec<Bit> = t
             .streets
             .iter()
@@ -329,9 +367,13 @@ fn check(seed: u64, land: &Land, towns: &Towns, goals: &[Goal], content: &Conten
         };
         let along = walk([first], on_way, &spans);
         if let Some(b) = own.iter().find(|b| !along.contains(b) && laid.contains(b)) {
-            s.say(format!("a street of {name} at {b:?} is not joined to the one at {first:?}"));
+            s.say(format!(
+                "a street of {name} at {b:?} is not joined to the one at {first:?}"
+            ));
         }
-        let reached = walk([first], open, &spans);
+        // Something may stand right in the middle of the square.
+        let start = own.iter().copied().find(|b| open(*b).is_some());
+        let reached = walk(start, open, &spans);
         for h in &t.houses {
             for f in &h.fronts {
                 if !reached.contains(&(f.x, f.y, Tri::S as u8)) {
@@ -355,7 +397,10 @@ fn check(seed: u64, land: &Land, towns: &Towns, goals: &[Goal], content: &Conten
                 .flat_map(|b| beside(b.0, b.1, b.2))
                 .any(|b| reached.contains(&b));
             if !near {
-                s.say(format!("the dock at {:?} in {name} cannot be reached", d.at));
+                s.say(format!(
+                    "the dock at {:?} in {name} cannot be reached",
+                    d.at
+                ));
             }
             if strip.iter().any(|b| floor(*b).is_some()) {
                 s.say(format!("the dock at {:?} in {name} lies on land", d.at));
@@ -366,6 +411,11 @@ fn check(seed: u64, land: &Land, towns: &Towns, goals: &[Goal], content: &Conten
                 || f.work.is_some_and(|w| w as usize >= t.houses.len())
             {
                 s.say(format!("someone in {name} lives in no house"));
+            }
+        }
+        for p in &t.meet {
+            if !reached.contains(&(p.x, p.y, 0)) || !square(p.x, p.y) {
+                s.say(format!("nobody can meet at {p:?} in {name}"));
             }
         }
         if t.site.ruin > 0 && !t.folk.is_empty() {
@@ -382,7 +432,10 @@ fn check(seed: u64, land: &Land, towns: &Towns, goals: &[Goal], content: &Conten
                 let over = (b.at.x..b.at.x + i32::from(b.w)).contains(&o.x)
                     && (b.at.y - high..b.at.y).contains(&(o.y - 1));
                 if over {
-                    s.say(format!("the door at {o:?} is hidden by a building at {:?}", b.at));
+                    s.say(format!(
+                        "the door at {o:?} is hidden by a building at {:?}",
+                        b.at
+                    ));
                 }
             }
         }
@@ -432,9 +485,15 @@ fn grown_country_keeps_the_rules() {
         let goals = goals(seed, &land);
         let towns = town::plan(seed, &land, &content, &Settings::default(), &goals);
         towns_in_all += towns.towns.len();
+        if towns.towns.is_empty() {
+            faults.push(format!("seed {seed}: nobody lives here"));
+        }
         faults.extend(check(seed, &land, &towns, &goals, &content));
     }
-    assert!(towns_in_all as u64 > seeds(), "hardly anybody lives anywhere");
+    assert!(
+        towns_in_all as u64 > seeds(),
+        "hardly anybody lives anywhere"
+    );
     report(&faults);
 }
 
@@ -500,11 +559,20 @@ fn settings_mean_something() {
         (towns, houses, ruins)
     };
     let usual = Settings::default();
-    let few = count(Settings { density: 0.4, ..usual });
+    let few = count(Settings {
+        density: 0.4,
+        ..usual
+    });
     let mid = count(usual);
     let big = count(Settings { size: 1.8, ..usual });
-    let fallen = count(Settings { ruins: 5.0, ..usual });
-    let none = count(Settings { density: 0.0, ..usual });
+    let fallen = count(Settings {
+        ruins: 5.0,
+        ..usual
+    });
+    let none = count(Settings {
+        density: 0.0,
+        ..usual
+    });
     println!("few {few:?}, usual {mid:?}, large {big:?}, fallen {fallen:?}");
     assert_eq!(none.0, 0);
     assert!(few.0 * 3 < mid.0 * 2);

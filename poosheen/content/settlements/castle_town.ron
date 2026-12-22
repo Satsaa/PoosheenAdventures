@@ -1,5 +1,5 @@
 (
-    name: "Castle town", tags: ["town", "urban", "castle"], weight: 0.45,
+    name: "Castle town", tags: ["town", "urban", "castle"], weight: 1,
     names: ["{} Castle", "{}hold", "{}guard", "Castle {}"],
     likes: [(View, 2), (Shelter, -0.5), (Room, 3), (Cliffs, 0.8), (Trade, 0.8)],
     country: [("bog", 0.05), ("dry", 0.2)],
