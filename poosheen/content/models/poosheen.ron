@@ -54,11 +54,12 @@
         (bone: "tail-tip", skin: 1, shape: Box((0.2, 0.2, 0.03), 0.0), at: (0.03, 0, 0.09)),
         (bone: "tail", skin: 1, shape: Box((0.035, 0.2, 0.2), 0.0), at: (0.16, -0.06, 0.06)),
         // The face.
-        (bone: "eyes", on: Some("head"), skin: 5, shape: Egg((0.047, 0.03, 0.066)), at: (0.18, 0.33, 0.055), mirror: true, keep: true, glint: Some(6)),
-        (bone: "wince", on: Some("head"), skin: 5, shape: Limb(to: (0.07, 0, 0.05), from_r: 0.01, to_r: 0.01), at: (0.13, 0.32, 0.05), mirror: true, keep: true),
-        (bone: "wince", on: Some("head"), skin: 5, shape: Limb(to: (0.07, 0, -0.05), from_r: 0.01, to_r: 0.01), at: (0.13, 0.32, 0.05), mirror: true, keep: true),
-        (bone: "head", skin: 7, shape: Box((0.03, 0.02, 0.016), 0), at: (0, 0.36, -0.02), keep: true),
-        (bone: "head", skin: 1, shape: Box((0.03, 0.02, 0.014), 0), at: (0.045, 0.36, -0.06), mirror: true, keep: true, from: 24),
+        (bone: "eyes", on: Some("head"), skin: 5, shape: Egg((0.047, 0.03, 0.066)), at: (0.18, 0.33, 0.085), mirror: true, keep: true, glint: Some(6)),
+        (bone: "wince", on: Some("head"), skin: 5, shape: Limb(to: (0.07, 0, 0.05), from_r: 0.01, to_r: 0.01), at: (0.13, 0.32, 0.08), mirror: true, keep: true),
+        (bone: "wince", on: Some("head"), skin: 5, shape: Limb(to: (0.07, 0, -0.05), from_r: 0.01, to_r: 0.01), at: (0.13, 0.32, 0.08), mirror: true, keep: true),
+        (bone: "head", skin: 7, shape: Box((0.03, 0.02, 0.016), 0), at: (0, 0.36, 0.035), keep: true),
+        // A smile: down from under the nose and up again.
+        (bone: "head", skin: 1, shape: Limb(to: (0.05, 0, 0.035), from_r: 0.01, to_r: 0.01), at: (0.01, 0.36, -0.04), mirror: true, keep: true, from: 24),
     ],
     clips: {
         "idle": (seconds: 2.4, frames: 8, tracks: [

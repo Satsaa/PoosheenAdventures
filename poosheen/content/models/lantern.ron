@@ -1,0 +1,29 @@
+// A lantern to carry: glass in a brass cage, swinging from its ring.
+(
+    front: 0.6,
+    size: 1.15,
+    skins: [
+        (ramp: "wood-dark", shine: 0.9, polish: 0.5),
+        (ramp: "petal-yellow", glow: 1),
+        (ramp: "flame", glow: 1, bare: true),
+    ],
+    bones: [
+        (name: "cage", at: (0, 0, 0.6)),
+        (name: "flame", parent: Some("cage"), at: (0, 0.13, -0.38)),
+    ],
+    parts: [
+        (bone: "cage", skin: 1, shape: Drum(r: 0.14, half: 0.14, round: 0.05), at: (0, 0, -0.32)),
+        (bone: "cage", skin: 0, shape: Drum(r: 0.18, half: 0.045, round: 0.02), at: (0, 0, -0.51)),
+        (bone: "cage", skin: 0, shape: Cone(base: 0.19, tip: 0.05, height: 0.13), at: (0, 0, -0.19)),
+        (bone: "cage", skin: 0, shape: Limb(to: (0, 0, 0.26), from_r: 0.016, to_r: 0.016), at: (0.14, 0.06, -0.46), mirror: true),
+        (bone: "cage", skin: 0, shape: Ring(r: 0.065, tube: 0.022), turn: (90, 0, 0)),
+        (bone: "flame", skin: 2, shape: Limb(to: (0, 0, 0.12), from_r: 0.055, to_r: 0.012)),
+    ],
+    clips: {
+        "idle": (seconds: 1.2, frames: 8, tracks: [
+            (bone: "cage", of: Turn, waves: [(amount: (0, 5, 0))]),
+            (bone: "flame", of: Swell, waves: [(amount: (0.15, 0, 0.35), turns: 2), (amount: (0, 0, 0.2), turns: 3)]),
+        ]),
+    },
+    views: 1,
+)

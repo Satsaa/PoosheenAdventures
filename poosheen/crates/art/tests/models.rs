@@ -1,0 +1,193 @@
+//! What must hold for every model there is, whatever it looks like.
+
+use content::{Content, Model};
+use core_::geom::Dir8;
+use pa_art::{Baked, Baker, Baking, Bitmap, Cover, Line, bake_model};
+use std::sync::LazyLock;
+
+static CONTENT: LazyLock<Content> =
+    LazyLock::new(|| Content::embedded().unwrap_or_else(|e| panic!("{}", e.join("\n"))));
+
+const SIZES: [u16; 2] = [16, 32];
+
+/// Every model and every form of it.
+fn models() -> Vec<(String, Model)> {
+    CONTENT
+        .models
+        .iter()
+        .flat_map(|(_, name, m)| {
+            let forms = m
+                .forms
+                .keys()
+                .map(move |f| (format!("{name} ({f})"), m.formed(f).unwrap()));
+            std::iter::once((name.to_owned(), m.clone())).chain(forms)
+        })
+        .collect()
+}
+
+fn strips(baked: &Baked) -> impl Iterator<Item = (&String, usize, &Vec<Bitmap>)> {
+    baked
+        .clips
+        .iter()
+        .flat_map(|(c, views)| views.iter().enumerate().map(move |(v, s)| (c, v, s)))
+}
+
+fn covered(b: &Bitmap) -> usize {
+    b.texels.iter().filter(|t| t.cover != Cover::None).count()
+}
+
+fn differing(a: &Bitmap, b: &Bitmap) -> usize {
+    a.texels
+        .iter()
+        .zip(&b.texels)
+        .filter(|(p, q)| p != q)
+        .count()
+}
+
+#[test]
+fn idles_visibly_move_and_drawings_of_a_clip_share_their_room() {
+    for (name, m) in models() {
+        for px in SIZES {
+            let baked = bake_model(&m, px);
+            for (clip, view, strip) in strips(&baked) {
+                let first = &strip[0];
+                assert!(
+                    covered(first) > 8 || clip != "idle",
+                    "{name} {clip}: nothing there"
+                );
+                assert!(
+                    strip
+                        .iter()
+                        .all(|b| (b.w, b.h, b.pivot) == (first.w, first.h, first.pivot)),
+                    "{name} {clip}: drawings of different size"
+                );
+                if clip == "idle" {
+                    let most = strip.iter().map(|b| differing(first, b)).max().unwrap();
+                    assert!(
+                        most >= 4,
+                        "{name} at {px}, view {view}: idle moves {most} pixels"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn nothing_reaches_the_border() {
+    for (name, m) in models() {
+        for px in SIZES {
+            for (clip, view, strip) in strips(&bake_model(&m, px)) {
+                for b in strip {
+                    let (w, h) = (i32::from(b.w), i32::from(b.h));
+                    let empty = |x: i32, y: i32| b.get(x, y).unwrap().cover == Cover::None;
+                    assert!(
+                        (0..w).all(|x| empty(x, 0) && empty(x, h - 1))
+                            && (0..h).all(|y| empty(0, y) && empty(w - 1, y)),
+                        "{name} {clip} at {px}, view {view} is cut off"
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// The last drawing leads into the first as smoothly as the others follow each other.
+#[test]
+fn loops_close() {
+    for (name, m) in models() {
+        for (clip, c) in m.clips.iter().filter(|(_, c)| !c.once) {
+            let strip = Baker::new(&m, 32).strip(clip, Dir8::S);
+            // One loop later is the same drawing.
+            let again = Baker::new(&m, 32).bake(clip, c.frames, Dir8::S);
+            assert!(strip[0] == again, "{name} {clip} does not come round");
+            for t in &c.tracks {
+                if let ([first, ..], [.., last]) = (&t.keys[..], &t.keys[..])
+                    && first.0 <= 0.0
+                    && last.0 >= 1.0
+                {
+                    let jump = (0..3).map(|i| (first.1[i] - last.1[i]).abs() % 360.0);
+                    assert!(
+                        jump.fold(0.0, f32::max) < 1e-3,
+                        "{name} {clip}: {} jumps",
+                        t.bone
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn lines_are_whole_and_one_pixel_wide() {
+    for (name, m) in models() {
+        for px in SIZES {
+            let baker = Baker::new(&m, px);
+            for view in [Dir8::S, Dir8::SE, Dir8::E, Dir8::N] {
+                let d = baker.draw("idle", 0, view);
+                let (w, h) = (i32::from(d.bitmap.w), i32::from(d.bitmap.h));
+                let ink =
+                    |x: i32, y: i32| d.bitmap.get(x, y).is_some_and(|t| t.cover == Cover::Line);
+                let line = |x: i32, y: i32| d.lines[(y * w + x) as usize];
+                for (x, y) in (0..h).flat_map(|y| (0..w).map(move |x| (x, y))) {
+                    if ink(x, y) {
+                        let near = (-1..=1)
+                            .flat_map(|a| (-1..=1).map(move |b| (a, b)))
+                            .filter(|&(a, b)| (a, b) != (0, 0) && ink(x + a, y + b))
+                            .count();
+                        assert!(near > 0, "{name} at {px}: a lone line pixel at {x}, {y}");
+                    }
+                    // Every outline pixel is beside something it goes around, so it is never doubled.
+                    if line(x, y) == Some(Line::Outline) {
+                        let beside = [(0, 1), (1, 0), (0, -1), (-1, 0)].iter().any(|(a, b)| {
+                            d.bitmap
+                                .get(x + a, y + b)
+                                .is_some_and(|t| t.cover != Cover::None)
+                                && line(x + a, y + b) != Some(Line::Outline)
+                        });
+                        assert!(beside, "{name} at {px}: a doubled outline at {x}, {y}");
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// One at a time, all at once, or again: the same pixels.
+#[test]
+fn baking_is_repeatable() {
+    for (name, m) in models() {
+        let all = bake_model(&m, 16);
+        let mut baking = Baking::new(&m, 16);
+        while baking.step() {}
+        assert!(baking.finish() == all, "{name} differs");
+        assert_eq!(
+            Some(&pa_art::bake(&m, "idle", 1, Dir8::S, 16)),
+            all.get("idle", 1, Dir8::S)
+        );
+    }
+}
+
+/// Marks that must stay readable are there at the smallest size: hiding them changes the picture.
+#[test]
+fn faces_survive_at_16() {
+    for (name, m) in models() {
+        let kept = |m: &Model| m.marks.iter().any(|k| k.keep && k.glint.is_some());
+        if !kept(&m) {
+            continue;
+        }
+        let mut blind = m.clone();
+        blind.marks.retain(|k| k.glint.is_none());
+        let eyes = m
+            .marks
+            .iter()
+            .filter(|k| k.glint.is_some())
+            .map(|k| 1 + usize::from(k.mirror));
+        let (a, b) = (Baker::new(&m, 16), Baker::new(&blind, 16));
+        let seen = differing(&a.bake("idle", 0, Dir8::S), &b.bake("idle", 0, Dir8::S));
+        assert!(
+            seen >= eyes.sum::<usize>(),
+            "{name}: its eyes are lost at 16"
+        );
+    }
+}

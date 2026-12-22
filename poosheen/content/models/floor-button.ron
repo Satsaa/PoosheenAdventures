@@ -1,0 +1,30 @@
+// A plate in the floor that gives way under weight.
+(
+    front: 0,
+    skins: [
+        (ramp: "stone", grain: Some(Rock(0.3))),
+        (ramp: "gold", shine: 0.6, polish: 0.3),
+        (ramp: "petal-red", shine: 0.5, polish: 0.5),
+        (ramp: "light", glow: 1, bare: true),
+    ],
+    bones: [
+        (name: "plate", at: (0, 0, 0.04)),
+        (name: "glint", parent: Some("plate"), at: (-0.16, -0.08, 0.14), swell: (-1, -1, -1)),
+    ],
+    parts: [
+        (skin: 0, shape: Box((0.44, 0.44, 0.05), 0.03), at: (0, 0, 0.03)),
+        (skin: 0, shape: Drum(r: 0.35, half: 0.1, round: 0), at: (0, 0, 0.12), join: Cut),
+        (bone: "plate", skin: 1, shape: Drum(r: 0.31, half: 0.07, round: 0.03), at: (0, 0, 0.04)),
+        (bone: "plate", skin: 2, shape: Drum(r: 0.2, half: 0.07, round: 0.03), at: (0, 0, 0.08)),
+        // A star of light that comes and goes.
+        (bone: "glint", skin: 3, shape: Limb(to: (0, 0, 0.18), from_r: 0.012, to_r: 0.012), at: (0, 0, -0.09)),
+        (bone: "glint", skin: 3, shape: Limb(to: (0.18, 0, 0), from_r: 0.012, to_r: 0.012), at: (-0.09, 0, 0)),
+    ],
+    clips: {
+        "idle": (seconds: 2.4, frames: 12, tracks: [(bone: "glint", of: Swell, keys: [(0.55, (0, 0, 0)), (0.65, (1, 1, 1)), (0.75, (0, 0, 0))]),]),
+        "press": (seconds: 0.25, frames: 4, once: true, tracks: [
+            (bone: "plate", of: Move, keys: [(0, (0, 0, 0)), (1, (0, 0, -0.09))]),
+        ]),
+    },
+    views: 1,
+)

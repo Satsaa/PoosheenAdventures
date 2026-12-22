@@ -1,0 +1,7 @@
+(
+    name: "Barrel",
+    tags: ["container"],
+    models: [("barrel", 1)],
+    solid: true,
+    holds: true,
+)

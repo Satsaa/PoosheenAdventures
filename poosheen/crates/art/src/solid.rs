@@ -381,11 +381,9 @@ impl Solid {
             if m.grain.is_some() {
                 let most = stands_out(m.grain);
                 if most > 0.0 {
-                    d = if d < most * 1.5 {
-                        d - lift(m.grain, inside)
-                    } else {
-                        d - most
-                    };
+                    // Working out the lift is dear: only where this one can be the nearest.
+                    let matters = d < most * 1.5 && d - most < all + self.softest;
+                    d -= if matters { lift(m.grain, inside) } else { most };
                 }
             }
             let mut cut = None;

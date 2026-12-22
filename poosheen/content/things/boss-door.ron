@@ -1,0 +1,9 @@
+(
+    name: "Boss door",
+    tags: ["door"],
+    models: [("boss-door", 1)],
+    size: (2, 1),
+    solid: true,
+    stands: Wall,
+    gate: (needs: Spend("boss-key")),
+)

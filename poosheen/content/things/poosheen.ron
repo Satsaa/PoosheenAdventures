@@ -1,0 +1,6 @@
+(
+    name: "Poosheen",
+    about: "Round, gray and brave enough.",
+    models: [("poosheen", 1)],
+    actor: (role: Hero),
+)

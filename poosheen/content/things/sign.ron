@@ -1,0 +1,6 @@
+(
+    name: "Sign",
+    tags: ["writing"],
+    models: [("sign", 1)],
+    solid: true,
+)

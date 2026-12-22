@@ -3,9 +3,9 @@
 use crate::grain::stands_out;
 use crate::pose::Camera;
 use crate::shape::around;
-use crate::solid::Solid;
-use crate::vec::{add, mul};
-use content::model::{Grain, V3};
+use crate::solid::{Member, Solid};
+use crate::vec::{add, dot, each, mul, sub, unit};
+use content::model::{Grain, Shape, V3};
 
 pub const NOTHING: f32 = f32::INFINITY;
 
@@ -80,10 +80,10 @@ impl Layer {
             away: vec![NOTHING; frame.wide() * frame.high()],
         };
         let away = camera.away();
-        let boxes: Vec<Slab> = solid
+        let boxes: Vec<Hull> = solid
             .pieces
             .iter()
-            .map(|m| Slab::new(m, solid.softest, away, camera))
+            .map(|m| Hull::new(m, solid.softest, away, camera))
             .collect();
         let mut i = 0;
         for y in frame.y0..frame.y1 {
@@ -103,9 +103,7 @@ impl Layer {
     /// Takes single pixels off flat edges and fills single notches in them: what sampling leaves on a
     /// smooth edge, and a hand would not draw. Tips, teeth and thin things are left alone.
     fn tidy(&mut self, solid: &Solid, camera: Camera) {
-        let thin = |m: &crate::solid::Member| {
-            m.placed.grown > 0.0 || matches!(m.grain, Some(Grain::Leaves(_)))
-        };
+        let thin = |m: &Member| m.placed.grown > 0.0 || matches!(m.grain, Some(Grain::Leaves(_)));
         if solid.pieces.iter().any(thin) || camera.px < 8.0 {
             return;
         }
@@ -145,27 +143,63 @@ pub fn start(x: i32, y: i32, camera: Camera) -> V3 {
     ]
 }
 
-/// The box around a member, seen along the line of sight.
-struct Slab {
+/// What a member keeps within, seen along the line of sight. Most pixels are settled here, and the rest
+/// start close to the surface.
+struct Hull {
     lo: V3,
     hi: V3,
     way: V3,
+    round: Round,
 }
 
-impl Slab {
-    fn new(m: &crate::solid::Member, soft: f32, away: V3, camera: Camera) -> Self {
+/// Tighter than the box for shapes that leave its corners empty.
+enum Round {
+    No,
+    /// One over half its size.
+    Egg(V3),
+    /// Direction of its axis and its thickness.
+    Rod(V3, f32),
+}
+
+impl Hull {
+    fn new(m: &Member, soft: f32, away: V3, camera: Camera) -> Self {
         let (lo, hi) = around(&m.placed.shape);
         let more =
             (soft * 0.5 + stands_out(m.grain) + m.placed.grown + 0.02 / camera.px) / m.placed.scale;
+        let egg = |half: V3| {
+            // An egg made larger on every side is not quite an egg: the more uneven, the more it needs.
+            let (a, b) = (
+                half[0].min(half[1]).min(half[2]),
+                half[0].max(half[1]).max(half[2]),
+            );
+            let more = more * (a + b) / (2.0 * (a * b).sqrt()) * 1.01;
+            Round::Egg(half.map(|h| 1.0 / (h + more)))
+        };
         Self {
             lo: lo.map(|v| v - more),
             hi: hi.map(|v| v + more),
             way: m.placed.way_in(away),
+            round: match m.placed.shape {
+                Shape::Ball(r) => egg([r; 3]),
+                Shape::Egg(half) => egg(half),
+                Shape::Limb { to, from_r, to_r } if to != [0.0; 3] => {
+                    Round::Rod(unit(to), from_r.max(to_r) + more)
+                }
+                _ => Round::No,
+            },
         }
     }
 
     fn crossed(&self, from: V3) -> Option<(f32, f32)> {
-        let (mut near, mut far) = (f32::MIN, f32::MAX);
+        let round = match self.round {
+            Round::No => (f32::MIN, f32::MAX),
+            Round::Egg(scale) => through(each(from, scale), each(self.way, scale), 1.0)?,
+            Round::Rod(axis, r) => {
+                let off = |v: V3| sub(v, mul(axis, dot(v, axis)));
+                through(off(from), off(self.way), r)?
+            }
+        };
+        let (mut near, mut far) = round;
         for i in 0..3 {
             if self.way[i].abs() < 1e-7 {
                 if from[i] < self.lo[i] || from[i] > self.hi[i] {
@@ -182,7 +216,20 @@ impl Slab {
     }
 }
 
-fn follow(solid: &Solid, boxes: &[Slab], from: V3, way: V3, px: f32) -> f32 {
+/// Where a line passes through a ball around the origin.
+fn through(from: V3, way: V3, r: f32) -> Option<(f32, f32)> {
+    let (a, b, c) = (dot(way, way), dot(from, way), dot(from, from) - r * r);
+    if a < 1e-9 {
+        return (c <= 0.0).then_some((f32::MIN, f32::MAX));
+    }
+    let under = b * b - a * c;
+    (under >= 0.0).then(|| {
+        let root = under.sqrt();
+        ((-b - root) / a, (-b + root) / a)
+    })
+}
+
+fn follow(solid: &Solid, boxes: &[Hull], from: V3, way: V3, px: f32) -> f32 {
     let (mut near, mut far, mut among) = (f32::MAX, f32::MIN, 0u64);
     for (i, (m, b)) in solid.pieces.iter().zip(boxes).enumerate() {
         if let Some((a, z)) = b.crossed(m.placed.inside(from)) {
@@ -196,12 +243,19 @@ fn follow(solid: &Solid, boxes: &[Slab], from: V3, way: V3, px: f32) -> f32 {
     }
     let close = 0.02 / px;
     let mut t = near;
+    let mut last = (f32::MAX, 1.0);
     for _ in 0..64 {
         let (d, _) = solid.distance(add(from, mul(way, t)), among);
         if d < close {
             return t;
         }
-        t += d.max(close);
+        // Close to a surface met fairly squarely, the last step tells where it is.
+        let slope = (last.0 - d) / last.1;
+        if d < 0.4 / px && slope > 0.25 && slope <= 1.01 {
+            return t + d / slope;
+        }
+        last = (d, d.max(close));
+        t += last.1;
         if t > far {
             return NOTHING;
         }

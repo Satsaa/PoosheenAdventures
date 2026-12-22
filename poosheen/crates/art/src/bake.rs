@@ -226,7 +226,7 @@ impl<'a> Baker<'a> {
             let solid = |x: i32, y: i32| {
                 let i = frame.index(x, y)?;
                 let t = usize::from(top[i]?);
-                let hidden = matches!(lines[i], Some(Line::Outline | Line::Overlap | Line::Seam));
+                let hidden = matches!(lines[i], Some(Line::Outline | Line::Overlap));
                 (!hidden && solids[t].pieces.iter().any(|m| m.bone == s.on)).then_some((i, t))
             };
             // Only on the side that is turned this way.
@@ -351,7 +351,9 @@ impl Paint<'_> {
     /// A line: the ink of what it is the rim of, or, where things merely touch or fold, the surface itself
     /// some steps darker. So lines grow fainter toward where two things become one.
     fn line(&self, d: Drawn, here: Option<(usize, i32, i32)>) -> Texel {
-        if let (Line::Seam | Line::Fold, Some((s, x, y))) = (d.line, here) {
+        if let Line::Seam | Line::Fold = d.line {
+            // Nothing is behind a pinhole: it is closed with what is around it.
+            let (s, x, y) = here.unwrap_or((d.solid, d.x, d.y));
             let mut t = self.surface(s, x, y);
             let down = if d.line == Line::Seam { 2.0 } else { 1.5 };
             t.tone = (f32::from(t.tone) - down * STEP).max(0.0) as u8;

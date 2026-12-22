@@ -1,0 +1,41 @@
+// Reeds and cattails, bending in turn as the wind goes through.
+(
+    front: 0.6,
+    skins: [(ramp: "frond"), (ramp: "beaver")],
+    bones: [
+        (name: "a", at: (-0.26, 0.05, 0), turn: (0, -5, 0)),
+        (name: "b", at: (-0.12, -0.1, 0), turn: (0, -2, 0)),
+        (name: "c", at: (0.05, 0.02, 0), turn: (0, 1, 0)),
+        (name: "d", at: (0.17, -0.08, 0), turn: (0, 4, 0)),
+        (name: "e", at: (0.3, 0.06, 0), turn: (0, 8, 0)),
+        (name: "f", at: (-0.04, 0.14, 0), turn: (0, -9, 0)),
+    ],
+    parts: [
+        (bone: "a", skin: 0, shape: Limb(to: (0, 0, 0.74), from_r: 0.02, to_r: 0.016)),
+        (bone: "a", skin: 1, shape: Limb(to: (0, 0, 0.17), from_r: 0.05, to_r: 0.045), at: (0, 0, 0.50)),
+        (bone: "a", skin: 0, shape: Blade(half: 0.05, length: 0.43, thick: 0.03, bend: 0.1), at: (0.05, 0.03, 0), turn: (0, 14, 0)),
+        (bone: "b", skin: 0, shape: Limb(to: (0, 0, 0.98), from_r: 0.02, to_r: 0.016)),
+        (bone: "b", skin: 1, shape: Limb(to: (0, 0, 0.17), from_r: 0.05, to_r: 0.045), at: (0, 0, 0.74)),
+        (bone: "b", skin: 0, shape: Blade(half: 0.05, length: 0.60, thick: 0.03, bend: 0.1), at: (0.05, 0.03, 0), turn: (0, 14, 0)),
+        (bone: "c", skin: 0, shape: Blade(half: 0.055, length: 0.72, thick: 0.03, bend: 0.12)),
+        (bone: "c", skin: 0, shape: Blade(half: 0.05, length: 0.50, thick: 0.03, bend: 0.1), at: (0.05, 0.03, 0), turn: (0, 14, 0)),
+        (bone: "d", skin: 0, shape: Limb(to: (0, 0, 0.92), from_r: 0.02, to_r: 0.016)),
+        (bone: "d", skin: 1, shape: Limb(to: (0, 0, 0.17), from_r: 0.05, to_r: 0.045), at: (0, 0, 0.68)),
+        (bone: "d", skin: 0, shape: Blade(half: 0.05, length: 0.56, thick: 0.03, bend: 0.1), at: (0.05, 0.03, 0), turn: (0, 14, 0)),
+        (bone: "e", skin: 0, shape: Blade(half: 0.055, length: 0.56, thick: 0.03, bend: 0.12)),
+        (bone: "e", skin: 0, shape: Blade(half: 0.05, length: 0.39, thick: 0.03, bend: 0.1), at: (0.05, 0.03, 0), turn: (0, 14, 0)),
+        (bone: "f", skin: 0, shape: Blade(half: 0.055, length: 0.46, thick: 0.03, bend: 0.12)),
+        (bone: "f", skin: 0, shape: Blade(half: 0.05, length: 0.32, thick: 0.03, bend: 0.1), at: (0.05, 0.03, 0), turn: (0, 14, 0)),
+    ],
+    clips: {
+        "idle": (seconds: 2.4, frames: 8, tracks: [
+            (bone: "a", of: Turn, waves: [(amount: (0, 5, 0), phase: 0.18)]),
+            (bone: "b", of: Turn, waves: [(amount: (0, 5, 0), phase: 0.08)]),
+            (bone: "c", of: Turn, waves: [(amount: (0, 5, 0), phase: -0.03)]),
+            (bone: "d", of: Turn, waves: [(amount: (0, 5, 0), phase: -0.12)]),
+            (bone: "e", of: Turn, waves: [(amount: (0, 5, 0), phase: -0.21)]),
+            (bone: "f", of: Turn, waves: [(amount: (0, 5, 0), phase: 0.03)]),
+        ]),
+    },
+    views: 1,
+)

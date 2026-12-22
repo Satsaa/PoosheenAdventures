@@ -169,7 +169,8 @@ impl Scene<'_> {
             .next()
     }
 
-    /// Drops scraps: folds too short to be one, and overlaps too short to stand out from the seam around.
+    /// Drops scraps: folds too short to be one, overlaps too short to stand out from the seam around, and
+    /// pinholes, which are all outline.
     fn settle(&self, out: &mut [Option<Drawn>]) {
         let mut seen = vec![false; out.len()];
         for ink in [true, false] {
@@ -209,11 +210,10 @@ impl Scene<'_> {
                 if found.len() < 3 {
                     for k in found {
                         out[k] = match out[k] {
-                            Some(d) if d.line == Line::Overlap => Some(Drawn {
+                            Some(d) if ink => Some(Drawn {
                                 line: Line::Seam,
                                 ..d
                             }),
-                            Some(d) if d.line == Line::Outline => Some(d),
                             _ => None,
                         };
                     }

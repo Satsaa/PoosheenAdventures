@@ -166,7 +166,7 @@ impl Kind for Model {
                 if let ([first, ..], [.., last]) = (&t.keys[..], &t.keys[..])
                     && !clip.once
                     && last.0 >= 1.0
-                    && first.1 != last.1
+                    && !(0..3).all(|i| same(t.of, first.1[i], last.1[i]))
                 {
                     out.push(format!("clip {name}: {} jumps where it loops", t.bone));
                 }
@@ -370,6 +370,12 @@ pub enum Motion {
     Turn,
     /// Added to a scale of 1. Bones on it move along but keep their size.
     Swell,
+}
+
+/// Whether two poses look alike: a whole turn is no turn.
+fn same(of: Motion, a: f32, b: f32) -> bool {
+    let apart = (a - b).abs();
+    apart < 1e-4 || (of == Motion::Turn && (apart % 360.0) < 1e-3)
 }
 
 /// `amount * sin(turns * t + phase)`, with phase in whole turns.

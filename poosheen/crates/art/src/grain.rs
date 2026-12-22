@@ -4,6 +4,7 @@
 use crate::shape::around;
 use crate::vec::hash;
 use content::model::{Grain, Shape, V3};
+use std::sync::LazyLock;
 
 /// What grain does to one point: steps along the ramp, and how far the surface leans, in the shape's space.
 #[derive(Clone, Copy, Debug, Default)]
@@ -12,9 +13,26 @@ pub struct Relief {
     pub lean: V3,
 }
 
+/// Middles are the same every so many cells, far enough apart not to be seen.
+const AROUND: usize = 16;
+
+/// Where the middle of each cell is, and a number for it. Looked up millions of times.
+static MIDDLES: LazyLock<Vec<(V3, u32)>> = LazyLock::new(|| {
+    let n = AROUND as i32;
+    (0..n * n * n)
+        .map(|i| {
+            let h = hash(i % n, i / n % n, i / n / n);
+            let at =
+                std::array::from_fn(|k| 0.5 + ((h >> (8 * k) & 255) as f32 / 255.0 - 0.5) * 0.6);
+            (at, h >> 7)
+        })
+        .collect()
+});
+
 /// The nearest of the scattered middles around `p`, and what is left of the way to the second nearest.
 /// `p` counts in cells.
 fn scattered(p: V3) -> (f32, f32, u32, V3) {
+    let middles = &**MIDDLES;
     let base = p.map(|v| (v - 0.5).floor() as i32);
     let (mut near, mut second, mut id, mut to) = (9.0f32, 9.0f32, 0, [0.0; 3]);
     for i in 0..8 {
@@ -23,10 +41,9 @@ fn scattered(p: V3) -> (f32, f32, u32, V3) {
             base[1] + (i >> 1 & 1),
             base[2] + (i >> 2),
         ];
-        let h = hash(c[0], c[1], c[2]);
-        let off: V3 = std::array::from_fn(|k| {
-            c[k] as f32 + 0.5 + ((h >> (8 * k) & 255) as f32 / 255.0 - 0.5) * 0.6 - p[k]
-        });
+        let [x, y, z] = c.map(|v| v.rem_euclid(AROUND as i32) as usize);
+        let (at, h) = middles[(z * AROUND + y) * AROUND + x];
+        let off: V3 = std::array::from_fn(|k| c[k] as f32 + at[k] - p[k]);
         let d = off[0] * off[0] + off[1] * off[1] + off[2] * off[2];
         if d < near {
             (second, near, id, to) = (near, d, h, off);
@@ -34,7 +51,7 @@ fn scattered(p: V3) -> (f32, f32, u32, V3) {
             second = second.min(d);
         }
     }
-    (near.sqrt(), second.sqrt(), id >> 7, to)
+    (near.sqrt(), second.sqrt(), id, to)
 }
 
 /// How far a grain can stand out from its shape, in tiles.
@@ -120,6 +137,8 @@ pub fn relief(grain: Grain, shape: &Shape, p: V3, facing: V3, pixel: f32) -> Rel
         }
         Grain::Planks(size) => {
             let (_, across) = laid(shape, facing);
+            // Boards of a pixel or two are only noise: fewer and wider ones then.
+            let size = if size < pixel * 3.5 { size * 2.0 } else { size };
             let board = p[across] / size + 0.5;
             let edge = (board - board.floor()).min(1.0 - (board - board.floor())) * size;
             let (lo, hi) = around(shape);
@@ -134,10 +153,8 @@ pub fn relief(grain: Grain, shape: &Shape, p: V3, facing: V3, pixel: f32) -> Rel
             }
         }
         Grain::Rock(size) => {
-            let (near, second, id, to) = scattered(p.map(|v| v / size));
+            let (near, second, id, _) = scattered(p.map(|v| v / size));
             // Facets: each leans its own way.
-            let l = near.max(1e-3);
-            out.lean = to.map(|v| -v / l * 0.0);
             for k in 0..3 {
                 out.lean[k] = ((id >> (5 * k) & 31) as f32 / 31.0 - 0.5) * 0.9;
             }
