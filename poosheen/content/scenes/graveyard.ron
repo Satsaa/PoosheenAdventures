@@ -16,7 +16,7 @@
     key: {
         'f': Any([("hedge", 1)]),
         'g': Any([("gravestone", 1)], 0.85),
-        'x': Any([("dead-tree", 1), ("statue", 1)]),
+        'x': Any([("dead-tree", 2), ("hollow-tree", 1), ("statue", 1)]),
         'F': Foe,
     },
 )

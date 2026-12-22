@@ -5,8 +5,7 @@
         (ramp: "soot", shine: 0.8, polish: 0.7),
         (ramp: "iron", shine: 0.6, polish: 0.5),
         (ramp: "cloth"),
-        (ramp: "flame", glow: 1, bare: true),
-        (ramp: "petal-yellow", glow: 1, bare: true),
+        (ramp: "flame", glow: 1, bare: true, burns: true),
     ],
     bones: [
         (name: "body", at: (0, 0, 0)),
@@ -18,7 +17,6 @@
         (bone: "body", skin: 2, shape: Limb(to: (0.1, 0.0, 0.09), from_r: 0.026, to_r: 0.026), at: (0.05, 0.03, 0.56)),
         (bone: "spark", skin: 3, shape: Limb(to: (0.22, 0, 0), from_r: 0.03, to_r: 0.03), at: (-0.11, 0, 0)),
         (bone: "spark", skin: 3, shape: Limb(to: (0, 0, 0.22), from_r: 0.03, to_r: 0.03), at: (0, 0, -0.11), join: Soft(0.03)),
-        (bone: "spark", skin: 4, shape: Ball(0.045), at: (0, 0.06, 0)),
     ],
     clips: {
         "idle": (seconds: 0.6, frames: 6, tracks: [

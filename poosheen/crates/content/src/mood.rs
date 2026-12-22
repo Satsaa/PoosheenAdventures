@@ -142,13 +142,20 @@ pub struct Particle {
     /// Pulled down, tiles per second per second.
     #[serde(default)]
     pub falls: f32,
+    /// The share of its way back to the middle of its origin that it goes during its life: flames come to a point.
+    #[serde(default)]
+    pub gathers: f32,
     /// Strays this far to the sides, this many times a second.
     #[serde(default)]
     pub strays: (f32, f32),
     #[serde(default)]
     pub shape: Shape,
     /// One after the other over its life, each held.
+    #[serde(default)]
     pub colors: Vec<u32>,
+    /// The same as steps, 0 to 6, of the ramp of what burns. Only for what comes from fire.
+    #[serde(default)]
+    pub tones: Vec<u8>,
     /// 0 is lit like the ground, 1 gives off its own light.
     #[serde(default)]
     pub glows: f32,
@@ -174,6 +181,9 @@ pub enum Origin {
     Liquid,
     /// Things whose light is at least this unsteady: fires.
     Flames(f32),
+    /// Whatever burns, see [`crate::model::Skin::burns`]. All lengths are in halves of the width of the fire, and
+    /// `many` is for one half a quarter of a tile wide.
+    Fire,
     /// Things that carry a tag.
     Things(Wanted),
     /// The foot of falls.
@@ -203,14 +213,22 @@ pub enum Shape {
     Leaf,
     /// A level line this many pixels long, as wind draws it.
     Gust(u8),
+    /// A block that shrinks, from so many hundredths of the length unit across to so many.
+    Lick(u8, u8),
 }
 
 impl Kind for Particle {
     const FOLDER: &'static str = "particles";
 
     fn problems(&self, out: &mut Vec<String>) {
-        if self.colors.is_empty() {
+        if (self.from == Origin::Fire) == self.tones.is_empty() {
+            out.push("tones are for what comes from fire, and that needs some".into());
+        }
+        if self.tones.is_empty() && self.colors.is_empty() {
             out.push("it needs a color".into());
+        }
+        if self.tones.iter().any(|t| *t > 6) {
+            out.push("a ramp has tones 0 to 6".into());
         }
         if self.life <= 0.0 || self.many < 0.0 {
             out.push("it needs a life longer than 0 and no fewer than none".into());

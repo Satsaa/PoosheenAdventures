@@ -252,17 +252,22 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
     var tint = l.sky.xyz * l.sky.w + l.sun.xyz * l.sun.w * max(l.toward.z, 0.0);
     let bright = clamp(dot(tint, vec3<f32>(0.3, 0.59, 0.11)) * 2.0 - 1.0, 0.0, 1.0);
     let scale = mix(0.76, 0.97, bright) / max(level, 0.01);
-    var facing = max(dot(n, l.toward.xyz), 0.0);
-    var shadowed = false;
+    let facing = max(dot(n, l.toward.xyz), 0.0);
+    // How much a cast shadow takes. It goes with the power of the sun or moon, smoothly and not in steps, so that one
+    // has faded out before the other's fades in.
+    var dark = 0.0;
     if filled && l.on.y != 0 && facing > 0.0 && l.sun.w > 0.02 {
         let along = max(abs(l.toward.x), max(abs(l.toward.y - l.toward.z), 0.35));
-        shadowed = blocked(p, z, l.toward.xyz / along, 150);
-        if shadowed {
-            facing = 0.0;
+        if blocked(p, z, l.toward.xyz / along, 150) {
+            dark = smoothstep(0.0, 0.4, l.sun.w);
         }
     }
     var light = (l.sky.w + l.sun.w * facing) * scale;
-    var gleam = mirror(n, l.toward.xyz) * select(min(l.sun.w * 1.6, 1.0), 0.0, shadowed);
+    // Without a sky what lies level is still told from what stands, if only just.
+    light *= select(0.74 + 0.26 * max(n.z, 0.0), 1.0, l.hue.w > 0.0);
+    // The light from behind is the sky's, and as weak as that is.
+    let edge_light = l.rim.w * min(dot(tint, GRAY) * 1.5, 1.0) * (1.0 - 0.5 * dark);
+    var gleam = mirror(n, l.toward.xyz) * min(l.sun.w * 1.6, 1.0) * (1.0 - dark);
     if filled && !thing && n.z > 0.6 && nook(p, z) {
         light -= 0.28;
     }
@@ -344,7 +349,7 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
     if filled && deep > 0.0 {
         if l.hue.w > 0.0 {
             sunny = patch_of_sun(vec2<f32>(f32(world.x), f32(world.y + z)), off, mix(0.50, 0.43, bright));
-            beam = select(sunny * min(l.sun.w, 1.0), 0.0, shadowed);
+            beam = sunny * min(l.sun.w, 1.0) * (1.0 - dark);
         } else {
             sunny = 0.0;
         }
@@ -377,7 +382,7 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
             }
             // From behind, on the side the sun is not.
             let behind = normalize(vec3<f32>(clamp(-l.toward.x * 2.0, -0.62, 0.62), -0.62, 0.35));
-            let rim = l.rim.w > 0.0 && dot(n, behind) > 0.80;
+            let rim = edge_light > 0.0 && dot(n, behind) > 0.80;
             if rim {
                 step = max(step + 1.0, 0.0);
             }
@@ -391,24 +396,26 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
             }
             color = stained(color, tint, l.air.z * still, l.hue.x * still);
             if rim {
-                color = mix(color, l.rim.xyz, l.rim.w * 0.3);
+                color = mix(color, l.rim.xyz, edge_light * 0.3);
             }
         }
+        // Lamps shine into shadows.
+        color *= mix(vec3<f32>(1.0), vec3<f32>(0.50, 0.46, 0.66), dark * (1.0 - lit * 0.8));
         if deep > 0.0 {
             // The land recedes: darker, duller and toward teal and violet, so that whoever stands on it stands out.
             let back = deep * (1.0 - sunny * 0.72) * select(1.0, 0.45, thing);
             let gray = dot(color, GRAY);
-            let dusk = mix(vec3<f32>(gray), color, 0.62) * vec3<f32>(0.46, 0.56, 0.78) + vec3<f32>(0.010, 0.012, 0.035);
+            let dusk = mix(vec3<f32>(gray), color, 0.66) * vec3<f32>(0.62, 0.71, 0.92) + vec3<f32>(0.010, 0.012, 0.035);
             color = mix(color, dusk, back);
             if !thing {
-                color *= mix(1.0, 0.86, deep * (1.0 - beam));
+                color *= mix(1.0, 0.90, deep * (1.0 - beam));
             }
             color += color * l.sun.xyz * l.sun.xyz * beam * deep * 0.30;
             // The light from behind draws a thin line around everything that stands.
             let side = select(1, -1, l.toward.x > 0.0);
-            if thing && l.rim.w > 0.0 && glow < 0.1 && exposed(p, z, side) {
+            if thing && edge_light > 0.0 && glow < 0.1 && exposed(p, z, side) {
                 let edge = select(l.rim.xyz, vec3<f32>(1.0, 0.92, 0.56), shine > 0.5);
-                color = mix(color, edge, clamp(l.rim.w, 0.0, 1.0) * deep * 0.85);
+                color = mix(color, edge, clamp(edge_light, 0.0, 1.0) * deep * 0.7);
             }
         }
         if free < 0.99 {
@@ -425,6 +432,6 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
     color += haze * (vec3<f32>(1.0) - color) * 0.4;
     // The eye rests in the middle.
     let far = (vec2<f32>(p) + 0.5) / vec2<f32>(l.size) - 0.5;
-    color *= 1.0 - deep * 0.5 * smoothstep(0.12, 0.5, dot(far, far));
+    color *= 1.0 - deep * 0.42 * smoothstep(0.12, 0.5, dot(far, far));
     return Seen(vec4<f32>(color, 1.0), vec4<f32>(shines + haze * 0.16, 1.0));
 }

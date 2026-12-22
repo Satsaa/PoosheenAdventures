@@ -1,0 +1,7 @@
+(
+    name: "Finger fungus",
+    about: "It waves. That is the wind.",
+    tags: ["plant", "twisted"],
+    models: [("finger-fungus", 1)],
+    habitat: Some((never: ["cold", "sand", "dry", "stony"])),
+)

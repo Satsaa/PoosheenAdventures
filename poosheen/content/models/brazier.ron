@@ -6,8 +6,7 @@
         (ramp: "soot"),
         (ramp: "crimson", glow: 0.5),
         (ramp: "cloud", bare: true),
-        (ramp: "flame", glow: 1, bare: true),
-        (ramp: "petal-yellow", glow: 1, bare: true),
+        (ramp: "flame", glow: 1, bare: true, burns: true),
     ],
     bones: [
         (name: "fire", at: (0, 0, 0.56)),
@@ -33,8 +32,6 @@
         (bone: "fire", skin: 4, shape: Egg((0.115, 0.1, 0.12)), at: (0, 0, 0.08)),
         (bone: "lick", skin: 4, shape: Limb(to: (0, 0, 0.2), from_r: 0.085, to_r: 0.012), join: Soft(0.05)),
         (bone: "side", skin: 4, shape: Limb(to: (0.02, 0, 0.13), from_r: 0.05, to_r: 0.01), join: Soft(0.04)),
-        (bone: "fire", skin: 5, shape: Egg((0.06, 0.05, 0.085)), at: (0, 0.1, 0.06)),
-        (bone: "spark", skin: 5, shape: Ball(0.02)),
     ],
     clips: {
         "idle": (seconds: 2.4, frames: 8, tracks: [

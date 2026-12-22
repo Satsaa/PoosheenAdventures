@@ -33,6 +33,14 @@ impl Strip {
     }
 }
 
+/// What burns in each drawing of a strip.
+#[derive(Clone, Debug)]
+pub struct Fires {
+    pub frames: Vec<Vec<art::Fire>>,
+    /// As in the strip.
+    pub rate: f32,
+}
+
 /// Answer to asking for a strip.
 #[derive(Clone, Debug)]
 pub enum Fetch {
@@ -174,6 +182,8 @@ pub enum DotShape {
     Block(u8, u8),
     /// One pixel with four dim neighbours.
     Spark,
+    /// Light that rises, widest and brightest at its foot: half its width, and its height.
+    Beam(u8, u8),
     /// A line this many pixels tall that moves this many to the east from its top to its foot.
     Streak(u8, i8),
 }

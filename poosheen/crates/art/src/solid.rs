@@ -166,7 +166,8 @@ impl Placed {
 }
 
 impl Plan {
-    pub fn new(model: &Model) -> Self {
+    /// Of all that is drawn, or else of all that only marks a place.
+    pub fn new(model: &Model, marks: bool) -> Self {
         let joints = rest(model);
         let camera = Camera {
             px: 64.0,
@@ -175,6 +176,9 @@ impl Plan {
         let mut pieces: Vec<Piece> = Vec::new();
         let mut solids = 0;
         for (i, part) in model.parts.iter().enumerate() {
+            if model.skins[part.skin].is_mark() != marks {
+                continue;
+            }
             let on = bone(model, &part.bone);
             let earlier = pieces.len();
             for mirrored in [false, true] {

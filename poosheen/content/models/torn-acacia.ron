@@ -1,0 +1,45 @@
+// Its flat crown has been torn in half, and both halves hold on.
+(
+    front: 0.5,
+    skins: [
+        (ramp: "dry-bark", grain: Some(Wood(0.06))),
+        (ramp: "olive", grain: Some(Leaves(0.18))),
+    ],
+    bones: [
+        (name: "a", at: (-0.42, 0, 1.3)),
+        (name: "b", at: (0.42, 0, 1.05)),
+    ],
+    parts: [
+        (skin: 0, shape: Limb(to: (-0.14, 0, 0.32), from_r: 0.17, to_r: 0.12), at: (0.06, 0, 0.08)),
+        (skin: 0, shape: Limb(to: (0.12, 0, 0.26), from_r: 0.12, to_r: 0.11), at: (-0.08, 0, 0.4), join: Soft(0.03)),
+        (skin: 0, shape: Limb(to: (-0.2, 0, 0.3), from_r: 0.11, to_r: 0.075), at: (0.04, 0, 0.66), join: Soft(0.03)),
+        (skin: 0, shape: Limb(to: (-0.2, 0, 0.32), from_r: 0.075, to_r: 0.04), at: (-0.16, 0, 0.96), join: Soft(0.03)),
+        (skin: 0, shape: Limb(to: (-0.16, 1.46958e-17, -0.08), from_r: 0.099, to_r: 0.072), at: (-0.06, 7.34788e-18, 0.18), join: Soft(0.06)),
+        (skin: 0, shape: Limb(to: (-0.1, 1.22465e-17, -0.025), from_r: 0.072, to_r: 0.054), at: (-0.22, 2.20436e-17, 0.1), join: Soft(0.06)),
+        (skin: 0, shape: Limb(to: (-0.08, 7.34788e-18, -0.085), from_r: 0.054, to_r: 0.036), at: (-0.32, 3.42901e-17, 0.075), join: Soft(0.06)),
+        (skin: 0, shape: Limb(to: (0.16, 0, -0.08), from_r: 0.099, to_r: 0.072), at: (0.06, 0, 0.18), join: Soft(0.06)),
+        (skin: 0, shape: Limb(to: (0.1, 0, -0.025), from_r: 0.072, to_r: 0.054), at: (0.22, 0, 0.1), join: Soft(0.06)),
+        (skin: 0, shape: Limb(to: (0.08, 0, -0.085), from_r: 0.054, to_r: 0.036), at: (0.32, 0, 0.075), join: Soft(0.06)),
+        (skin: 0, shape: Limb(to: (0.0525, 0.0649519, -0.08), from_r: 0.099, to_r: 0.072), at: (0.03, 0.0519615, 0.18), join: Soft(0.06)),
+        (skin: 0, shape: Limb(to: (0.0375, 0.0649519, -0.025), from_r: 0.072, to_r: 0.054), at: (0.0825, 0.116913, 0.1), join: Soft(0.06)),
+        (skin: 0, shape: Limb(to: (0.03, 0.0389711, -0.085), from_r: 0.054, to_r: 0.036), at: (0.12, 0.181865, 0.075), join: Soft(0.06)),
+        (skin: 0, shape: Limb(to: (0.2, 0, 0.18), from_r: 0.085, to_r: 0.06), at: (0.02, 0, 0.62), join: Soft(0.03)),
+        (skin: 0, shape: Limb(to: (0.18, 0, 0.24), from_r: 0.06, to_r: 0.035), at: (0.22, 0, 0.8), join: Soft(0.03)),
+        (skin: 0, shape: Limb(to: (0.14, 0, 0.28), from_r: 0.05, to_r: 0.035), at: (-0.1, 0, 0.88)),
+        (skin: 0, shape: Limb(to: (-0.04, 0, 0.2), from_r: 0.035, to_r: 0.016), at: (0.04, 0, 1.16), join: Soft(0.03)),
+        (bone: "a", skin: 1, shape: Egg((0.4, 0.28, 0.08)), at: (-0.08, 0, 0.05)),
+        (bone: "a", skin: 1, shape: Egg((0.22, 0.2, 0.07)), at: (0.12, 0, 0.12), join: Soft(0.02)),
+        (bone: "a", skin: 1, shape: Egg((0.12, 0.12, 0.05)), at: (-0.42, 0, 0), join: Soft(0.02)),
+        (bone: "b", skin: 1, shape: Egg((0.3, 0.24, 0.07)), at: (0.06, 0, 0.05)),
+        (bone: "b", skin: 1, shape: Egg((0.12, 0.12, 0.05)), at: (0.32, 0, 0.01), join: Soft(0.02)),
+    ],
+    clips: {
+        "idle": (seconds: 3.2, frames: 8, tracks: [
+            (bone: "a", of: Move, waves: [(amount: (0.05, 0, 0.01))]),
+            (bone: "a", of: Turn, waves: [(amount: (0, 2, 0))]),
+            (bone: "b", of: Move, waves: [(amount: (0.05, 0, 0.01), phase: -0.25)]),
+            (bone: "b", of: Turn, waves: [(amount: (0, 2.5, 0), phase: -0.25)]),
+        ]),
+    },
+    views: 1,
+)

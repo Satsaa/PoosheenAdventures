@@ -4,7 +4,7 @@
     skins: [
         (ramp: "stone", grain: Some(Rock(0.2))),
         (ramp: "crimson", grain: Some(Planks(0.16))),
-        (ramp: "flame", glow: 1, bare: true),
+        (ramp: "flame", glow: 1, bare: true, burns: true),
         (ramp: "cream"),
         (ramp: "soot"),
         (ramp: "wood-dark"),

@@ -5,7 +5,7 @@
         (ramp: "wood", grain: Some(Planks(0.22))),
         (ramp: "wood-dark"),
         (ramp: "petal-white"),
-        (ramp: "flame", glow: 1, bare: true),
+        (ramp: "flame", glow: 1, bare: true, burns: true),
         (ramp: "petal-yellow", glow: 1, bare: true),
         (ramp: "petal-white"),
     ],
@@ -20,7 +20,6 @@
         (skin: 2, shape: Drum(r: 0.11, half: 0.012, round: 0.01), at: (-0.2, 0.08, 0.5)),
         (bone: "flame", skin: 5, shape: Drum(r: 0.05, half: 0.08, round: 0.01), at: (0, 0, -0.08)),
         (bone: "wick", skin: 3, shape: Limb(to: (0, 0, 0.13), from_r: 0.04, to_r: 0.01), at: (0, 0.01, 0.05)),
-        (bone: "wick", skin: 4, shape: Limb(to: (0, 0, 0.05), from_r: 0.022, to_r: 0.01), at: (0, 0.05, 0.05)),
     ],
     clips: {
         "idle": (seconds: 0.9, frames: 8, tracks: [

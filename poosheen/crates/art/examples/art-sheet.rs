@@ -1,10 +1,11 @@
 //! Pictures of the models, to be looked at.
 //!
-//! `art-sheet [folder] [--px 32] [--times 3] [--only a,b] [--form fat] [--wear lantern@hand,...] [--dye mint=rose] [--clips]`
+//! `art-sheet [folder] [--px 32] [--times 3] [--only a,b] [--form fat] [--wear lantern@hand,...] [--dye mint=rose] [--day] [--clips]`
 //! and `--joins` for a field of what links to its neighbours (with `--only` of anything, `--wet` on water), `--states` for each state beside the idle, at both
 //! sizes, `--signs 2,0,1` for the signs shown
 //!
-//! Without `--clips`: everything at rest, by day on grass and by lamplight in the dark, at both sizes.
+//! Without `--clips`: everything at rest, at dusk on dark ground and by lamplight in the dark, at both sizes. With
+//! `--day` on bright grass instead of the first.
 //! With it: for each model a sheet of its eight views and of every clip drawing by drawing.
 
 use content::{Content, Model, Ref, Sign};
@@ -17,6 +18,12 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 const WARM: Rgb = [0.95, 0.66, 0.30];
+/// How most of the world is seen: a low sun, and shade that is nearly dark.
+const DUSK: Sky = Sky {
+    tint: [0.74, 0.72, 0.84],
+    shade: [0.78, 0.74, 0.98],
+    ..Sky::DAY
+};
 
 struct Args {
     out: PathBuf,
@@ -29,6 +36,7 @@ struct Args {
     signs: Vec<u16>,
     states: bool,
     joins: bool,
+    day: bool,
     wet: bool,
     clips: bool,
 }
@@ -45,6 +53,7 @@ fn args() -> Args {
         signs: vec![2, 0, 1],
         states: false,
         joins: false,
+        day: false,
         wet: false,
         clips: false,
     };
@@ -70,6 +79,7 @@ fn args() -> Args {
             }
             "--wet" => a.wet = true,
             "--joins" => a.joins = true,
+            "--day" => a.day = true,
             "--clips" => a.clips = true,
             _ => a.out = w.into(),
         }
@@ -88,12 +98,19 @@ fn save(canvas: &Canvas, times: usize, path: &Path) {
     println!("{}", path.display());
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum Hour {
+    Day,
+    Dusk,
+    Night,
+}
+
 /// Ground with a few marks on it, so that things are not judged on an empty field.
-fn ground(w: usize, h: usize, night: bool) -> Canvas {
-    let (base, mark): (Rgb, Rgb) = if night {
-        ([0.40, 0.36, 0.46], [0.34, 0.30, 0.41])
-    } else {
-        ([0.42, 0.66, 0.31], [0.35, 0.58, 0.29])
+fn ground(w: usize, h: usize, hour: Hour) -> Canvas {
+    let (base, mark): (Rgb, Rgb) = match hour {
+        Hour::Day => ([0.42, 0.66, 0.31], [0.35, 0.58, 0.29]),
+        Hour::Dusk => ([0.21, 0.30, 0.28], [0.17, 0.25, 0.26]),
+        Hour::Night => ([0.40, 0.36, 0.46], [0.34, 0.30, 0.41]),
     };
     let mut c = Canvas::new(w, h, base);
     for y in 0..h {
@@ -156,10 +173,10 @@ impl Shelf {
         self.row = self.items.len();
     }
 
-    fn draw(mut self, palette: &Palette, night: bool, px: u16) -> Canvas {
+    fn draw(mut self, palette: &Palette, hour: Hour, px: u16) -> Canvas {
         self.wrap();
-        let mut c = ground(self.w as usize, self.y as usize, night);
-        let (sky, lamps) = if night {
+        let mut c = ground(self.w as usize, self.y as usize, hour);
+        let (sky, lamps) = if hour == Hour::Night {
             let px = f32::from(px);
             // A lamp for every six tiles or so, hung among the things.
             let step = px * 7.0;
@@ -179,7 +196,8 @@ impl Shelf {
             }
             (Sky::NIGHT, lamps)
         } else {
-            (Sky::DAY, Vec::new())
+            let sky = if hour == Hour::Day { Sky::DAY } else { DUSK };
+            (sky, Vec::new())
         };
         c.light(&sky, &lamps);
         for (b, x, y) in &self.items {
@@ -209,7 +227,7 @@ fn field(models: &[(&str, Model)], palette: &Palette, px: u16, wet: bool) -> Can
     ];
     let linked: Vec<_> = models.iter().collect();
     let (w, h, t) = (PLAN[0].len(), PLAN.len(), usize::from(px));
-    let mut c = ground(w * t, h * t * linked.len().max(1), false);
+    let mut c = ground(w * t, h * t * linked.len().max(1), Hour::Day);
     if wet {
         c.pixels.fill([0.25, 0.58, 0.85]);
     }
@@ -284,6 +302,7 @@ fn main() {
         })
         .collect();
     let sizes = a.px.map_or(vec![16, 32], |p| vec![p]);
+    let first = if a.day { Hour::Day } else { Hour::Dusk };
     for &px in &sizes {
         if a.states {
             let mut shelf = Shelf::new(i32::from(px) * 15);
@@ -297,7 +316,7 @@ fn main() {
                 }
                 shelf.x += i32::from(px);
             }
-            let c = shelf.draw(&palette, false, px);
+            let c = shelf.draw(&palette, first, px);
             save(&c, a.times, &a.out.join(format!("states-{px}.png")));
             continue;
         }
@@ -335,20 +354,24 @@ fn main() {
                     form += &format!("+{item}");
                 }
                 save(
-                    &shelf.draw(&palette, false, px),
+                    &shelf.draw(&palette, first, px),
                     a.times,
                     &a.out.join(format!("clips-{name}{form}-{px}.png")),
                 );
             }
             continue;
         }
-        for night in [false, true] {
+        for hour in [first, Hour::Night] {
             let mut shelf = Shelf::new(i32::from(px) * 17);
             for (_, m) in &models {
                 shelf.add(Baker::new(m, px).bake("idle", 0, Dir8::S));
             }
-            let c = shelf.draw(&palette, night, px);
-            let when = if night { "lamp" } else { "day" };
+            let c = shelf.draw(&palette, hour, px);
+            let when = match hour {
+                Hour::Day => "day",
+                Hour::Dusk => "dusk",
+                Hour::Night => "lamp",
+            };
             for times in [1, a.times] {
                 save(
                     &c,

@@ -11,7 +11,7 @@
         ("cloth", (grain: Weave(0.05))),
         ("cloth2", (grain: Weave(0.05))),
         ("crystal", (shine: 0.9, polish: 0.7, glow: 0.35)),
-        ("flame", (glow: 1.0, bare: true)),
+        ("flame", (glow: 1.0, bare: true, burns: true)),
         ("stone", (grain: Rock(0.16))),
         ("star", (glow: 0.8)),
         ("puff", (glow: 0.3)),

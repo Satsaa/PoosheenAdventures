@@ -6,7 +6,7 @@
         (ramp: "wood", grain: Some(Wood(0.05))),
         (ramp: "moss"),
         (ramp: "soot"),
-        (ramp: "crimson", grain: Some(Planks(0.1))),
+        (ramp: "roof-red", grain: Some(Planks(0.1))),
     ],
     bones: [
         (name: "board", at: (0, 0.07, 0.86)),

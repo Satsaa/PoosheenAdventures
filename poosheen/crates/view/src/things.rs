@@ -1,14 +1,14 @@
 //! Pictures of the content's things, baked from their models. An [`Art`](crate::Art) hands its things on to this and
 //! only has to know the ground.
 
-use crate::frame::{Fetch, Pose, Strip, StripId};
+use crate::frame::{Fetch, Fires, Pose, Strip, StripId};
 use crate::scene::{Acts, Body, Once};
 use crate::shade::footing;
 use art::Baker;
 use content::{Content, Model, Ref, Stands, Thing};
 use core_::geom::Dir8;
 use core_::{Grown, Placed, Point, Rng};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex, PoisonError};
 
 /// Clips one model can have.
@@ -52,6 +52,7 @@ pub struct Things {
     beams: BTreeMap<(u16, u8), u32>,
     /// Models put together on the way. They are numbered after those of the content.
     made: Mutex<Wardrobe>,
+    fires: Mutex<HashMap<StripId, Option<Arc<Fires>>>>,
 }
 
 impl Things {
@@ -87,6 +88,7 @@ impl Things {
             content,
             px,
             made: Mutex::new(made),
+            fires: Mutex::default(),
         }
     }
 
@@ -238,6 +240,32 @@ impl Things {
         self.with(id, |m| self.baked(m, id)).unwrap_or(Fetch::Never)
     }
 
+    /// What burns on a picture. It follows from the bones alone, so it is there at once.
+    pub fn fires(&self, id: StripId) -> Option<Arc<Fires>> {
+        if id.0 >= Self::IDS {
+            return None;
+        }
+        let known = || self.fires.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(f) = known().get(&id) {
+            return f.clone();
+        }
+        let found = self.with(id, |m| {
+            let (name, clip) = m.clips.iter().nth((id.0 / VIEWS % CLIPS) as usize)?;
+            let view = Dir8::ALL[(id.0 % VIEWS) as usize];
+            let frames = Baker::new(m, self.px as u16).fires(name, view);
+            let any = frames.iter().any(|f| !f.is_empty());
+            any.then(|| {
+                Arc::new(Fires {
+                    rate: frames.len() as f32 / clip.seconds.max(0.01),
+                    frames,
+                })
+            })
+        });
+        let found = found.flatten();
+        known().insert(id, found.clone());
+        found
+    }
+
     fn baked(&self, model: &Model, id: StripId) -> Fetch {
         let Some((name, clip)) = model.clips.iter().nth((id.0 / VIEWS % CLIPS) as usize) else {
             return Fetch::Never;
@@ -298,7 +326,15 @@ impl Things {
             pose: if lies { Pose::Lies } else { Pose::Stands },
             swap: 0,
             light: thing.light,
-            light_at: Point::new(0, 0),
+            // Out of the wall, or it would light nothing of it but the stones it is set into.
+            light_at: Point::new(
+                0,
+                if thing.stands == Stands::Wall {
+                    px / 3
+                } else {
+                    0
+                },
+            ),
             casts: {
                 let (r, high) = self.footings[usize::from(model.index)];
                 let low = !(thing.solid || thing.actor.is_some());

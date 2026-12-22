@@ -1,0 +1,10 @@
+(
+    about: "A few of them in the dark between the trees, and one walks toward them without having decided to.",
+    at: [("trees", 1.6), ("bog", 1.6)],
+    only: ["trees", "wooded", "bog"],
+    never: ["cold"],
+    thick: 0.12,
+    stands: (0.05, 4),
+    near: [(Water, 2), (Way, 0.4)],
+    of: [("glow-bells", 1)],
+)

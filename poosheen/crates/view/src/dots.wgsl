@@ -26,10 +26,14 @@ struct Out {
 @vertex
 fn vs(@builtin(vertex_index) v: u32, i: Dot) -> Out {
     let size = vec2<i32>(i.form.xy);
-    let place = i.at - vec2<i32>(size.x / 2, size.y / 2 + i.z.y) - view.corner;
+    // A beam stands on its spot, everything else has its middle there.
+    let low = select(size.y / 2, size.y, (i.form.z & 7u) == 4u);
+    let place = i.at - vec2<i32>(size.x / 2, low + i.z.y) - view.corner;
     let c = vec2<i32>(i32(v & 1u), i32(v >> 1u));
     let p = vec2<f32>(place + c * size) / vec2<f32>(view.size) * 2.0 - 1.0;
-    let depth = (f32((i.z.x + i.z.y) * 16 + 32) + 131072.0) / 1048576.0;
+    // A beam rises, so its top is above what stands behind it.
+    let rises = select(0, (1 - c.y) * size.y, (i.form.z & 7u) == 4u);
+    let depth = (f32((i.z.x + i.z.y + rises) * 16 + 32) + 131072.0) / 1048576.0;
     var out: Out;
     out.pos = vec4<f32>(p.x, -p.y, depth, 1.0);
     out.origin = place;
@@ -43,6 +47,33 @@ struct Seen {
     // What spills over. Adds to what is there.
     @location(1) shines: vec4<f32>,
 };
+
+fn speck(v: i32) -> f32 {
+    var h = u32(v) * 374761393u + 668265263u;
+    h = (h ^ (h >> 13u)) * 1274126177u;
+    return f32((h ^ (h >> 16u)) & 255u) / 255.0;
+}
+
+// Light that rises: soft to its sides, fading with height, in streaks of a pixel or two that climb at their own pace,
+// and in steps like all other light.
+fn beam(q: vec2<i32>, size: vec2<i32>) -> f32 {
+    let x = f32(q.x - size.x / 2);
+    let half = f32(size.x) * 0.5;
+    let up = 1.0 - (f32(q.y) + 0.5) / f32(size.y);
+    // Narrower toward its end.
+    let side = abs(x) / (half * (1.0 - 0.45 * up));
+    if side >= 1.0 {
+        return 0.0;
+    }
+    let lane = q.x / 2;
+    let own = speck(lane);
+    let climbs = fract(up * (1.2 + own) - view.seconds * (0.25 + 0.35 * own) + own * 7.0);
+    let streak = 0.62 + 0.38 * smoothstep(0.0, 0.25, climbs) * (1.0 - smoothstep(0.45, 1.0, climbs));
+    let ends = (1.0 - up) * (1.0 - up * (0.4 + 0.6 * own));
+    let core = 1.0 - side * side;
+    let breath = 0.94 + 0.06 * sin(view.seconds * 1.7);
+    return floor(core * ends * streak * breath * 9.0 + 0.5) / 9.0;
+}
 
 @fragment
 fn fs(in: Out) -> Seen {
@@ -58,6 +89,11 @@ fn fs(in: Out) -> Seen {
         }
         if d.x + d.y == 1 {
             a *= 0.35;
+        }
+    } else if shape == 4u {
+        a *= beam(q, size);
+        if a <= 0.0 {
+            discard;
         }
     } else if shape >= 2u {
         // A slanting line, one pixel wide in every row. 2 leans east on its way down, 3 west.

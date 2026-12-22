@@ -1,0 +1,46 @@
+// Deep red with black hearts. They come up where somebody is remembered, or should be.
+(
+    front: 0.7,
+    skins: [
+        (ramp: "marsh"),
+        (ramp: "crimson"),
+        (ramp: "soot"),
+        (ramp: "wilt-red"),
+    ],
+    bones: [
+        (name: "a", at: (-0.24, 0.1, 0)),
+        (name: "b", at: (0.03, -0.14, 0)),
+        (name: "c", at: (0.25, 0.15, 0)),
+    ],
+    parts: [
+        (bone: "a", skin: 0, shape: Limb(to: (-0.02, 0, 0.15), from_r: 0.026, to_r: 0.024), at: (0, 0, 0)),
+        (bone: "a", skin: 0, shape: Limb(to: (-0.03, 0, 0.15), from_r: 0.024, to_r: 0.022), at: (-0.02, 0, 0.15), join: Soft(0.03)),
+        (bone: "a", skin: 1, shape: Egg((0.1, 0.07, 0.065)), at: (-0.105, 0.02, 0.32), turn: (0, -28, 0)),
+        (bone: "a", skin: 1, shape: Egg((0.1, 0.07, 0.065)), at: (0.005, 0.02, 0.33), turn: (0, 28, 0), join: Soft(0.02)),
+        (bone: "a", skin: 2, shape: Ball(0.04), at: (-0.05, 0.07, 0.33)),
+        (bone: "a", skin: 0, shape: Blade(half: 0.035, length: 0.16, thick: 0.03, bend: 0.04), at: (0, 0, 0), turn: (0, -34, 0)),
+        (bone: "a", skin: 0, shape: Blade(half: 0.035, length: 0.13, thick: 0.03, bend: 0.04), at: (0, 0, 0), turn: (0, 38, 0)),
+        (bone: "b", skin: 0, shape: Limb(to: (0.016, 0, 0.23), from_r: 0.026, to_r: 0.024), at: (0, 0, 0)),
+        (bone: "b", skin: 0, shape: Limb(to: (0.024, 0, 0.23), from_r: 0.024, to_r: 0.022), at: (0.016, 0, 0.23), join: Soft(0.03)),
+        (bone: "b", skin: 1, shape: Egg((0.1, 0.07, 0.065)), at: (-0.015, 0.02, 0.48), turn: (0, -28, 0)),
+        (bone: "b", skin: 1, shape: Egg((0.1, 0.07, 0.065)), at: (0.095, 0.02, 0.49), turn: (0, 28, 0), join: Soft(0.02)),
+        (bone: "b", skin: 2, shape: Ball(0.04), at: (0.04, 0.07, 0.49)),
+        (bone: "b", skin: 0, shape: Blade(half: 0.035, length: 0.16, thick: 0.03, bend: 0.04), at: (0, 0, 0), turn: (0, -34, 0)),
+        (bone: "b", skin: 0, shape: Blade(half: 0.035, length: 0.13, thick: 0.03, bend: 0.04), at: (0, 0, 0), turn: (0, 38, 0)),
+        (bone: "c", skin: 0, shape: Limb(to: (0.02, 0, 0.17), from_r: 0.026, to_r: 0.024), at: (0, 0, 0)),
+        (bone: "c", skin: 0, shape: Limb(to: (0.03, 0, 0.17), from_r: 0.024, to_r: 0.022), at: (0.02, 0, 0.17), join: Soft(0.03)),
+        (bone: "c", skin: 3, shape: Egg((0.1, 0.07, 0.065)), at: (-0.005, 0.02, 0.36), turn: (0, -28, 0)),
+        (bone: "c", skin: 3, shape: Egg((0.1, 0.07, 0.065)), at: (0.105, 0.02, 0.37), turn: (0, 28, 0), join: Soft(0.02)),
+        (bone: "c", skin: 2, shape: Ball(0.04), at: (0.05, 0.07, 0.37)),
+        (bone: "c", skin: 0, shape: Blade(half: 0.035, length: 0.16, thick: 0.03, bend: 0.04), at: (0, 0, 0), turn: (0, -34, 0)),
+        (bone: "c", skin: 0, shape: Blade(half: 0.035, length: 0.13, thick: 0.03, bend: 0.04), at: (0, 0, 0), turn: (0, 38, 0)),
+    ],
+    clips: {
+        "idle": (seconds: 2.2, frames: 8, tracks: [
+            (bone: "a", of: Turn, waves: [(amount: (0, 8, 0), phase: 0.27)]),
+            (bone: "b", of: Turn, waves: [(amount: (0, 8, 0), phase: -0.02)]),
+            (bone: "c", of: Turn, waves: [(amount: (0, 8, 0), phase: -0.28)]),
+        ]),
+    },
+    views: 1,
+)

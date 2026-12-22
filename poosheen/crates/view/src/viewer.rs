@@ -2,7 +2,7 @@
 
 use crate::chart::{self, Lettering, Sign};
 use crate::coming::Eyes;
-use crate::drift::{Moment, drift};
+use crate::drift::{Blaze, Moment, drift};
 use crate::frame::{Dot, Frame, Lamp, Light, Overlay, Sprite, Supply, Switches};
 use crate::guide::{Guide, Mark};
 use crate::maker::{Found, Maker};
@@ -131,6 +131,8 @@ type Sight = (Point, (u16, u16));
 
 pub struct Viewer {
     pub settings: Settings,
+    /// See [`Renderer::covered`].
+    pub covered: bool,
     content: Arc<Content>,
     maker: Arc<dyn Maker>,
     world: Option<Arc<World>>,
@@ -180,6 +182,7 @@ pub struct Viewer {
     lamps: Vec<Lamp>,
     shades: Shades,
     dots: Vec<Dot>,
+    blazes: Vec<Blaze>,
     /// Pictures are made at once rather than over the next frames, and nothing takes time to come or go.
     pub patient: bool,
     /// Everything stays as it was made, whatever anybody tells of it.
@@ -199,6 +202,7 @@ impl Viewer {
         Self {
             wish: Some(settings.seed),
             settings,
+            covered: false,
             content,
             maker,
             world: None,
@@ -232,6 +236,7 @@ impl Viewer {
             lamps: Vec::new(),
             shades: Shades::default(),
             dots: Vec::new(),
+            blazes: Vec::new(),
             patient: false,
             still: false,
             away: false,
@@ -1026,6 +1031,7 @@ impl Viewer {
         overlay: Option<&Overlay>,
     ) -> Option<Took> {
         let started = Instant::now();
+        renderer.covered = self.covered;
         if self.patient {
             self.settle(1.0);
         }
@@ -1096,7 +1102,9 @@ impl Viewer {
             map
         } else {
             scene.sprites(corner, end, &mut self.sprites);
-            if self.settings.particles {
+            self.blazes.clear();
+            scene.blazes(corner, end, self.seconds, &mut self.blazes);
+            {
                 let brought: Vec<(Ref<Particle>, f32)> = self
                     .events
                     .iter()
@@ -1110,6 +1118,8 @@ impl Viewer {
                     hour: self.settings.hour,
                     light: &light,
                     brought: &brought,
+                    fires: &self.blazes,
+                    bare: !self.settings.particles,
                 };
                 drift(
                     &self.content.particles,

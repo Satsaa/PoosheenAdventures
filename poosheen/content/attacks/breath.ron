@@ -12,7 +12,7 @@
             (bone: "gust{i}", times: 9, skin: "outer", shape: Ball("wide * 0.055"), at: ("wide * 0.05 * (1 - 2 * (i % 2))", 0, "wide * 0.035"), join: Soft(0.02)),
             (bone: "gust{i}", times: 9, skin: "inner", shape: Ball("wide * 0.055"), at: (0, "wide * 0.045", "-wide * 0.008")),
         ],
-        skins: [("outer", (ramp: "ember", glow: 0.9, bare: true)), ("inner", (ramp: "flame", glow: 1, bare: true))],
+        skins: [("outer", (ramp: "ember", glow: 0.9, bare: true, burns: true)), ("inner", (ramp: "flame", glow: 1, bare: true, burns: true))],
     ),
     tracks: [
         // One after another out of the mouth, growing, then thin and gone.

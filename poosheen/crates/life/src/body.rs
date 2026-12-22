@@ -505,6 +505,8 @@ impl<'a> Body<'a> {
             glow: c.glow,
             grain: c.grain,
             bare: c.bare,
+            burns: c.burns,
+            beams: false,
             sheer: c.sheer,
             flow: c.flow.map(|(band, ramps)| Flow {
                 ramps,

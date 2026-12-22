@@ -98,6 +98,36 @@ fn there_is_one_pixel_size() {
 }
 
 #[test]
+fn a_long_walk_leaves_no_holes() {
+    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut small = Offscreen::new().expect("something to draw with");
+    small.renderer.hold(3);
+    let mut large = Offscreen::new().expect("something to draw with");
+    let size = (320, 200);
+    let mut walks = viewer(12.0, Zoom::Near(1), size);
+    let mut fresh = viewer(12.0, Zoom::Near(1), size);
+    let mut full = 0;
+    for step in 0..60 {
+        let at = Point::new(8 + step * 23 % 70, 8 + step * 17 % 60);
+        walks.go(0, Some(at));
+        walks.set_seconds(3.0);
+        // What did not fit in one frame has to be there soon after.
+        look(&mut small, &mut walks);
+        let got = look(&mut small, &mut walks);
+        fresh.go(0, Some(at));
+        fresh.set_seconds(3.0);
+        full += usize::from(small.renderer.is_full());
+        let whole = look(&mut large, &mut fresh);
+        let differ = got.iter().zip(&whole).filter(|(a, b)| a != b).count();
+        assert!(
+            differ == 0,
+            "{differ} pixels are missing at {at:?} after {step} steps"
+        );
+    }
+    assert!(full > 10, "the card was never full, so this shows nothing");
+}
+
+#[test]
 fn a_moment_always_looks_the_same() {
     let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
     let mut off = Offscreen::new().expect("something to draw with");

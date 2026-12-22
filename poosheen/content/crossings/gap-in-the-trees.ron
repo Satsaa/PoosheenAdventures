@@ -4,5 +4,5 @@
     over: Neck,
     at: [("trees", 3), ("dry", 0.1), ("cold", 0.3)],
     weight: 1.4,
-    lay: [Fill([("tree", 3), ("bush", 1)])],
+    lay: [Fill([("twisted-tree", 3), ("thorn-bush", 1)])],
 )

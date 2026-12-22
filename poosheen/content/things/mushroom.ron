@@ -1,6 +1,6 @@
 (
     name: "Mushroom",
     tags: ["plant"],
-    models: [("mushroom", 1)],
+    models: [("mushroom", 2), ("ink-caps", 3)],
     habitat: Some((never: ["cold", "sand", "dry", "stony"])),
 )

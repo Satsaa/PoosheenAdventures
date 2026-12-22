@@ -3,7 +3,7 @@
     front: 0.4,
     skins: [
         (ramp: "wood", grain: Some(Planks(0.2))),
-        (ramp: "crimson"),
+        (ramp: "roof-red"),
         (ramp: "petal-white"),
         (ramp: "petal-red", shine: 0.5, polish: 0.5),
         (ramp: "clay", shine: 0.4, polish: 0.5),

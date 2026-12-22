@@ -416,6 +416,33 @@ mod tests {
     }
 
     #[test]
+    fn a_torch_on_a_wall_lights_the_wall_to_both_sides() {
+        let mut a = meadow();
+        raise(&mut a, &[(-9, -9), (30, -9), (30, 8), (-9, 8)], 0, 0, 0);
+        // The foot of the wall is 256 pixels south, and the flame hangs a third of a tile before it.
+        let spot = Spot {
+            at: Point::new(320, 256 + PX / 3),
+            z: 0,
+            up: 40,
+        };
+        let r = Memory::default().row(&a, PX, (spot, 120.0, true), Vec::new, &[]);
+        for (i, s) in r.iter().enumerate() {
+            let (x, y) = along(i);
+            // Where this way leaves the face at its upper edge, a tile back.
+            let far = if y < 0.0 {
+                (PX as f32 * 1.3 / -y).min(110.0)
+            } else {
+                110.0
+            };
+            assert!(
+                f32::from(s[0]) > far * 0.8,
+                "way {x:.2} {y:.2} ends at {}",
+                s[0]
+            );
+        }
+    }
+
+    #[test]
     fn a_direction_keeps_the_land_and_what_is_nearest() {
         let mut s = CLEAR;
         cast(&mut s, 90, 255);

@@ -1,6 +1,6 @@
 //! The looks of a world as its content says: ground from [`tiles`], things from their models.
 
-use crate::frame::{Fetch, Lamp, Piece, Strip, StripId};
+use crate::frame::{Fetch, Fires, Lamp, Piece, Strip, StripId};
 use crate::guide::Part;
 use crate::scene::{Acts, Art, Body, Clip};
 use crate::things::Things;
@@ -269,6 +269,10 @@ impl Art for Looks {
                 frames: baked.frames.into_iter().map(Arc::new).collect(),
             })
         })
+    }
+
+    fn fires(&self, id: StripId) -> Option<Arc<Fires>> {
+        self.things.fires(id)
     }
 
     fn pieces(&self, area: &Area, chunk: Point) -> Vec<Piece> {

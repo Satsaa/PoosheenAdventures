@@ -8,8 +8,8 @@ use crate::sheet::{Bitmap, Cover, Texel};
 use crate::solid::{Placed, Plan, Solid};
 use crate::trace::{Frame, Layer, NOTHING, start};
 use crate::vec::{add, dot, mul, unit};
-use content::Model;
 use content::model::{Clip, Grain, Skin, V3};
+use content::{Model, Ramp, Ref};
 use core_::geom::{Dir8, Point};
 
 /// A step of the ramp, as a share of a texel's tone.
@@ -31,6 +31,20 @@ pub struct Room {
     pub pivot: Point,
 }
 
+/// Something that burns or sends up light, on a picture.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Fire {
+    /// The middle of its foot, in pixels right and down from the pivot.
+    pub foot: Point,
+    /// Half its width in pixels.
+    pub half: f32,
+    /// Its height in pixels.
+    pub high: f32,
+    pub ramp: Ref<Ramp>,
+    /// Light and no fire.
+    pub beam: bool,
+}
+
 /// A bitmap and what its lines are, for looking into them.
 pub struct Drawing {
     pub bitmap: Bitmap,
@@ -41,7 +55,7 @@ impl<'a> Baker<'a> {
     pub fn new(model: &'a Model, px: u16) -> Self {
         Self {
             model,
-            plan: Plan::new(model),
+            plan: Plan::new(model, false),
             camera: Camera::new(model, px),
             px,
         }
@@ -103,6 +117,42 @@ impl<'a> Baker<'a> {
         let [x, y] = self.camera.flat(at).map(whole);
         let high = whole(at[2]) as i32;
         Some((Point::new(x as i32, y as i32), high))
+    }
+
+    /// What burns or beams in each drawing of a clip. None of it is on the pictures.
+    pub fn fires(&self, clip: &str, view: Dir8) -> Vec<Vec<Fire>> {
+        let Some(c) = self.clip(clip) else {
+            return Vec::new();
+        };
+        if !self.model.skins.iter().any(|s| s.is_mark()) {
+            return Vec::new();
+        }
+        let plan = Plan::new(self.model, true);
+        let px = self.camera.px;
+        (0..c.frames)
+            .map(|f| {
+                let joints = pose(self.model, c, time(c, f), self.view(view), self.camera);
+                let solids = Solid::all(self.model, &plan, &joints, self.camera);
+                let fire = |s: &Solid| {
+                    let [left, top, right, low] = s.reach(self.camera)?;
+                    let part = &self.model.parts[s.pieces.first()?.part];
+                    // Clips put a flame out by making it as good as nothing.
+                    let half = (right - left) * px * 0.5;
+                    let skin = &self.model.skins[part.skin];
+                    (half > 0.4).then(|| Fire {
+                        foot: Point::new(
+                            ((left + right) * px * 0.5).floor() as i32,
+                            (low * px).floor() as i32,
+                        ),
+                        half,
+                        high: (low - top) * px,
+                        ramp: skin.ramp,
+                        beam: skin.beams,
+                    })
+                };
+                solids.iter().filter_map(fire).collect()
+            })
+            .collect()
     }
 
     pub fn room(&self, clip: &str, view: Dir8) -> Room {
@@ -332,7 +382,7 @@ impl<'a> Baker<'a> {
 /// Left, top, right and bottom of a model at rest on the picture, in tiles from where it stands.
 pub fn measure(model: &Model) -> [f32; 4] {
     let camera = Camera::new(model, 32);
-    Solid::all(model, &Plan::new(model), &rest(model), camera)
+    Solid::all(model, &Plan::new(model, false), &rest(model), camera)
         .iter()
         .filter_map(|s| s.reach(camera))
         .reduce(|a, b| {

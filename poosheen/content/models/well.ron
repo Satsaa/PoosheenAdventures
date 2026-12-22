@@ -6,7 +6,7 @@
         (ramp: "stone", grain: Some(Rock(0.2))),
         (ramp: "petal-blue", shine: 0.9, polish: 0.6),
         (ramp: "wood", grain: Some(Wood(0.05))),
-        (ramp: "crimson", grain: Some(Planks(0.14))),
+        (ramp: "roof-red", grain: Some(Planks(0.14))),
         (ramp: "soot"),
         (ramp: "cloth"),
     ],

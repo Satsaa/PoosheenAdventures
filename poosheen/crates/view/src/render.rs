@@ -19,6 +19,8 @@ const LAMPS_ACROSS: usize = 256;
 const LAMP_ROWS: u32 = 8;
 const LIST_WIDTH: u32 = 1024;
 const SWAP_ROWS: u32 = 1024;
+/// After so many pictures that found no room, a frame asks for no more.
+const MISSES: u32 = 8;
 /// Tiles that pieces may stick out of their chunk.
 const OVERHANG: i32 = 4;
 /// Strip clocks turn over at this many seconds, to keep their fractions exact.
@@ -102,8 +104,8 @@ struct Chunk {
     /// Where the pieces of each layer end, and last those that stand.
     ends: [u32; LAYERS + 1],
     pieces: Vec<Piece>,
-    waiting: usize,
-    epoch: u64,
+    /// Which slots the buffer was made of, as one number.
+    shown: Option<u64>,
     used_at: u64,
     highest: i32,
 }
@@ -180,11 +182,19 @@ pub struct Renderer {
     timer: Option<Timer>,
     /// Time a frame may spend on getting new pictures. `None` gets everything at once.
     pub patience: Option<Duration>,
+    /// Something covers the picture until nothing is missing: until then making it would only cost time.
+    pub covered: bool,
     /// When the last frame began, and the time this one may really spend.
     began: Option<Instant>,
     spend: Option<Duration>,
     /// Pictures of what is in view are still missing, so others have to wait.
     pressed: bool,
+    /// Whether a frame has needed more pictures than there is room for.
+    tight: bool,
+    /// Pictures that found no room: how often, and when last.
+    failed: BTreeMap<Key, (u32, u64)>,
+    /// How many did not in this frame.
+    misses: u32,
     /// Height of the highest pixel in view: no shadow comes from above it.
     highest: i32,
 }
@@ -534,9 +544,13 @@ impl Renderer {
             groups: None,
             timer,
             patience: Some(PATIENCE),
+            covered: false,
             began: None,
             spend: None,
             pressed: false,
+            tight: false,
+            failed: BTreeMap::new(),
+            misses: 0,
             highest: 0,
             device,
             queue,
@@ -549,6 +563,20 @@ impl Renderer {
 
     pub const fn queue(&self) -> &wgpu::Queue {
         &self.queue
+    }
+
+    /// Whether something has to go before anything new comes in.
+    pub const fn is_full(&self) -> bool {
+        self.atlas.is_full()
+    }
+
+    /// Begins anew with room for no more than so many pages of pictures.
+    pub fn hold(&mut self, pages: usize) {
+        self.atlas = Atlas::new(&self.device, pages);
+        self.chunks.clear();
+        self.groups = None;
+        self.tight = false;
+        self.failed.clear();
     }
 
     /// Forgets the pictures and the ground of all suppliers but these. Call when a world is left for good.
@@ -575,13 +603,28 @@ impl Renderer {
             *waiting += 1;
             return None;
         }
+        // Nor is one asked for in every frame that found no room again and again.
+        if let Some((times, at)) = self.failed.get(&key)
+            && self.now < at + if *times > 1 { 10 } else { 1 }
+        {
+            return None;
+        }
         match supply.strip(id) {
             Fetch::Ready(strip) => {
                 let place = self
                     .atlas
                     .add(&self.device, &self.queue, key, &strip, self.now);
-                // Asking for the rest too would only make pictures to throw away.
-                self.full = place.is_none() && !strip.frames.is_empty();
+                if place.is_some() {
+                    self.failed.remove(&key);
+                } else if !strip.frames.is_empty() {
+                    // A large one may find no room where many small ones still do.
+                    let f = self.failed.entry(key).or_default();
+                    *f = (f.0 + 1, self.now);
+                    self.misses += 1;
+                    self.tight = true;
+                    // But asking for all would only make pictures to throw away.
+                    self.full = self.misses >= MISSES;
+                }
                 place
             }
             Fetch::Later => {
@@ -771,8 +814,7 @@ impl Renderer {
                         all.sort_by_key(shelf);
                         all
                     },
-                    waiting: 1,
-                    epoch: 0,
+                    shown: None,
                     used_at: 0,
                     highest: 0,
                 });
@@ -783,10 +825,25 @@ impl Renderer {
                     let (x, y) = (p.at.x - frame.corner.x, p.at.y - frame.corner.y);
                     x > -edge && y > -edge && x < size.0 as i32 + edge && y < size.1 as i32 + edge
                 };
+                // Whether any of it can be in view. Parts of bridges and houses may hang far from their pivot, and are few.
+                let near = |p: &crate::Piece| {
+                    let far = 2 * edge;
+                    let (x, y) = (p.at.x - frame.corner.x, p.at.y - frame.corner.y);
+                    p.layer >= tiles::Layer::Support as u8
+                        || x > -far
+                            && y > -far
+                            && x < size.0 as i32 + far
+                            && y < size.1 as i32 + far
+                };
                 // Asking for each also keeps its page from being dropped while it is in view.
                 let mut spots = Vec::with_capacity(chunk.pieces.len());
                 let mut last: Option<(crate::StripId, Option<Place>)> = None;
                 for p in &chunk.pieces {
+                    // Where there is no room to spare, only what is seen gets any.
+                    if self.tight && !near(p) {
+                        spots.push(None);
+                        continue;
+                    }
                     let place = match last {
                         Some((id, place)) if id == p.strip => place,
                         _ if self.pressed && self.patience.is_some() && !inside(p) => {
@@ -804,10 +861,13 @@ impl Renderer {
                     last = Some((p.strip, place));
                     spots.push(place);
                 }
-                if chunk.buffer.is_none()
-                    || chunk.waiting != waiting
-                    || chunk.epoch != self.atlas.epoch
-                {
+                let shown = spots.iter().fold(1, |n: u64, s| {
+                    let (slot, top) = s.map_or((0, 0), |s| (u64::from(s.slot) + 1, s.top as u64));
+                    (n ^ slot ^ top << 32)
+                        .wrapping_mul(0x9e37_79b9_7f4a_7c15)
+                        .rotate_left(23)
+                });
+                if chunk.shown != Some(shown) {
                     let mut ends = [0; LAYERS + 1];
                     let list: Vec<Inst> = chunk
                         .pieces
@@ -833,18 +893,17 @@ impl Renderer {
                         .filter_map(|(p, s)| s.map(|s| p.z + s.top))
                         .max()
                         .unwrap_or(0);
-                    if !list.is_empty() {
-                        chunk.buffer = Some(self.device.create_buffer_init(
-                            &wgpu::util::BufferInitDescriptor {
+                    chunk.buffer = (!list.is_empty()).then(|| {
+                        self.device
+                            .create_buffer_init(&wgpu::util::BufferInitDescriptor {
                                 label: Some("chunk"),
                                 contents: bytemuck::cast_slice(&list),
                                 usage: wgpu::BufferUsages::VERTEX,
-                            },
-                        ));
-                    }
-                    chunk.epoch = self.atlas.epoch;
-                    chunk.waiting = waiting;
+                            })
+                    });
+                    chunk.shown = Some(shown);
                 }
+                *unlaid += waiting;
                 self.highest = self.highest.max(chunk.highest);
                 self.chunks.insert(key, chunk);
                 seen.push(key);
@@ -997,6 +1056,7 @@ impl Renderer {
                 let (w, h, shape) = match d.shape {
                     DotShape::Block(w, h) => (w, h, 0),
                     DotShape::Spark => (3, 3, 1),
+                    DotShape::Beam(half, high) => (half * 2 + 1, high, 4),
                     DotShape::Streak(h, lean) => {
                         (lean.unsigned_abs().max(1), h, if lean < 0 { 3 } else { 2 })
                     }
@@ -1183,7 +1243,8 @@ impl Renderer {
         let mut waiting = 0;
         self.highest = i32::MIN;
         // Should not everything find a place on the card, the ground may have holes, but nobody may be missing.
-        let things_first = std::mem::take(&mut self.full);
+        let things_first = std::mem::take(&mut self.full) || self.tight;
+        self.misses = 0;
         let mut sprites = 0;
         if things_first {
             sprites = self.sprites(frame, size, started, &mut waiting);
@@ -1195,12 +1256,11 @@ impl Renderer {
         let (mut later, begun) = (0, Instant::now());
         for id in frame.soon {
             // They only take what room and time are left.
-            if waiting > 0 || self.atlas.is_full() || begun.elapsed() > AHEAD {
+            if waiting > 0 || self.full || begun.elapsed() > AHEAD {
                 break;
             }
             self.get(frame.supply, *id, started, &mut later);
         }
-        self.full |= things_first && self.atlas.is_full();
         let lamps = self.lamps(frame, size);
         let dots = self.dots(frame.dots);
         self.uniforms(frame, size);
@@ -1215,6 +1275,16 @@ impl Renderer {
             pages: self.atlas.page_count(),
             ..Default::default()
         };
+        let chunks: Vec<&Chunk> = seen.iter().filter_map(|k| self.chunks.get(k)).collect();
+        for c in &chunks {
+            stats.pieces += c.ends[LAYERS] as usize;
+        }
+        if self.covered && stats.waiting > 0 {
+            // What was written so far still has to get to the card.
+            self.queue.submit([]);
+            stats.cpu = started.elapsed();
+            return stats;
+        }
 
         let (Some(t), Some(g)) = (&self.targets, &self.groups) else {
             return stats;
@@ -1248,11 +1318,6 @@ impl Renderer {
                 timestamp_writes: times(0),
                 ..Default::default()
             });
-            let chunks: Vec<&Chunk> = seen.iter().filter_map(|k| self.chunks.get(k)).collect();
-            for c in &chunks {
-                stats.pieces += c.ends[LAYERS] as usize;
-                stats.waiting += c.waiting;
-            }
             pass.set_pipeline(&self.lay);
             pass.set_bind_group(0, &g.lay, &[]);
             for i in 0..=LAYERS {

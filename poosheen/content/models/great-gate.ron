@@ -6,7 +6,7 @@
         (ramp: "pale_stone"),
         (ramp: "soot"),
         (ramp: "sun", glow: 1, bare: true),
-        (ramp: "flame", glow: 1, bare: true),
+        (ramp: "flame", glow: 1, bare: true, burns: true),
         (ramp: "brass", shine: 0.8),
         (ramp: "moss"),
     ],

@@ -133,8 +133,11 @@ fn states_look_different() {
                 let there = s.stays.as_ref().map(|c| seen(c, 0));
                 let there = there.or_else(|| s.enters.as_ref().map(last)).unwrap();
                 let much = apart(&idle, &there);
+                // Whether something burns is told by its fire, which is on no picture.
+                let burns = |c: &str| baker.fires(c, Dir8::S).first().map_or(0, Vec::len);
+                let lit = s.stays.as_ref().is_some_and(|c| burns(c) != burns("idle"));
                 assert!(
-                    much >= usize::from(px) * usize::from(px) / 40,
+                    lit || much >= usize::from(px) * usize::from(px) / 40,
                     "{name} at {px}: {state} differs from idle by {much} pixels only"
                 );
                 if let (Some(a), Some(_)) = (&s.enters, &s.stays) {
@@ -173,6 +176,8 @@ fn idles_visibly_move_and_drawings_of_a_clip_share_their_room() {
     for (name, m) in models() {
         for px in SIZES {
             let baked = bake_model(&m, px);
+            let burns = Baker::new(&m, px).fires("idle", Dir8::S);
+            let burns = burns.iter().any(|f| !f.is_empty());
             for (clip, view, strip) in strips(&baked) {
                 let first = &strip[0];
                 assert!(
@@ -188,7 +193,7 @@ fn idles_visibly_move_and_drawings_of_a_clip_share_their_room() {
                 if clip == "idle" {
                     let most = strip.iter().map(|b| differing(first, b)).max().unwrap();
                     assert!(
-                        most >= 4,
+                        burns || most >= 4,
                         "{name} at {px}, view {view}: idle moves {most} pixels"
                     );
                 }

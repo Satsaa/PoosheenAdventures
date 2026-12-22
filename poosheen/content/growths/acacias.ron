@@ -4,5 +4,5 @@
     only: ["steppe"],
     thick: 0.018,
     near: [(Water, 2.5)],
-    of: [("acacia", 4), ("rock", 1), ("bush", 0.5)],
+    of: [("acacia", 4), ("rock", 1), ("thistles", 1.2), ("thorn-bush", 0.4)],
 )

@@ -1,0 +1,9 @@
+(
+    about: "A red patch in the grass. Something was here.",
+    at: [("settled", 0.3), ("wooded", 0.4)],
+    only: ["grass"],
+    never: ["cold"],
+    thick: 0.3,
+    stands: (0.025, 4),
+    of: [("grave-poppies", 5), ("wilted-flowers", 1)],
+)

@@ -145,22 +145,33 @@ function drawMaking(s) {
 const press = (id, on) => $(id).setAttribute("aria-pressed", on);
 
 // A place nobody has seen yet stays covered until all of it is drawn, as its ground would have holes meanwhile. Not
-// for ever: on a slow device most of it is better than nothing.
-const LONGEST = 30000;
+// for ever: when nothing more has come for a while, most of it is better than nothing.
+const STUCK = 20000;
+const LONGEST = 180000;
 let scene = "";
 let cover = null;
 function covering(s) {
   const now = `${s.made} ${s.area} ${s.density}`;
   if (now !== scene && s.made > 0 && s.progress === null && !s.map) {
     scene = now;
-    cover = { since: performance.now(), most: 0 };
+    cover = { since: performance.now(), most: 0, left: Infinity, moved: performance.now() };
+    wish("covered", "yes");
   }
   if (!cover) return;
   cover.most = Math.max(cover.most, s.waiting);
   const took = performance.now() - cover.since;
+  // Something was done if fewer are missing, or if more came to be known of.
+  if (s.waiting !== cover.left) {
+    cover.left = s.waiting;
+    cover.moved = performance.now();
+  }
+  const stuck = performance.now() - cover.moved > STUCK;
   // Nothing missing right at the beginning may only mean that nothing was asked for yet.
   const done = s.waiting === 0 && (cover.most > 0 || took > 500);
-  if (done || s.map || s.progress !== null || took > LONGEST) cover = null;
+  if (done || s.map || s.progress !== null || stuck || took > LONGEST) {
+    cover = null;
+    wish("covered", "");
+  }
 }
 
 // Cast shadows are most of the work where no graphics card helps. If picture after picture takes ages, they go, once,

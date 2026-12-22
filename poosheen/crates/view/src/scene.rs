@@ -3,8 +3,10 @@
 
 use crate::away::{Asked, Away, turned};
 use crate::coming::{self, Eyes, Way};
-use crate::drift::{Around, Ground, Source};
-use crate::frame::{CHUNK, Dot, DotShape, Fetch, Lamp, Piece, Pose, Sprite, StripId, Supply};
+use crate::drift::{Around, Blaze, Ground, Source};
+use crate::frame::{
+    CHUNK, Dot, DotShape, Fetch, Fires, Lamp, Piece, Pose, Sprite, StripId, Supply,
+};
 use crate::guide::{Guide, Part, Parts};
 use crate::kiln::Kiln;
 use crate::rig::Rig;
@@ -31,7 +33,8 @@ pub struct Body {
     pub pose: Pose,
     pub swap: u16,
     pub light: Option<content::Light>,
-    /// Where on the picture its light sits: pixels from `at`. How high it hangs is said by the light.
+    /// Where its light hangs: pixels from `at`, over the ground. How high is said by the light, and what hangs before
+    /// `at` is raised by as much, so that on the picture it stays where the flame is.
     pub light_at: Point,
     /// How wide from its middle and how high it stands in the light of lamps, in pixels. What shines itself, or
     /// is only looked at, throws no shadow.
@@ -92,6 +95,10 @@ pub trait Art: Send + Sync {
     /// The tiles a thing is seen at. One that spans several may have its picture on each.
     fn spread(&self, thing: &Placed, part: Option<&Part>) -> Vec<Point> {
         vec![part.and_then(|p| p.at).unwrap_or(thing.at)]
+    }
+    /// What burns on a picture, if anything does. It is not drawn there.
+    fn fires(&self, _strip: StripId) -> Option<Arc<Fires>> {
+        None
     }
     /// What whatever a picture is of can do about a state, if it shows it at all.
     fn states(&self, _strip: StripId, _state: &str) -> Option<Acts> {
@@ -526,6 +533,46 @@ impl Scene {
         }));
     }
 
+    /// Everything that burns and may show in a box of pixels.
+    pub fn blazes(&self, from: Point, to: Point, seconds: f64, out: &mut Vec<Blaze>) {
+        // Held before the picture it burns on, by as much as it is raised for it.
+        const BEFORE: i32 = 6;
+        let px = self.studio.art.px();
+        let (a, b) = (
+            Point::new(from.x - 4 * px, from.y - 4 * px),
+            Point::new(to.x + 4 * px, to.y + 8 * px),
+        );
+        let rows = &self.studio.art.palette().rows;
+        for t in self.near(a, b) {
+            let Some(fires) = self.studio.art.fires(t.body.strip) else {
+                continue;
+            };
+            let many = fires.frames.len();
+            // As the card picks the drawing.
+            let now = (seconds + f64::from(t.ahead)) * f64::from(fires.rate);
+            let i = match t.hold {
+                Some(h) => usize::from(h).min(many - 1),
+                None => now as usize % many,
+            };
+            for (n, f) in fires.frames[i].iter().enumerate() {
+                let Some(colors) = rows.get(usize::from(f.ramp.index)) else {
+                    continue;
+                };
+                out.push(Blaze {
+                    from: Source {
+                        at: Point::new(t.at.x + f.foot.x, t.at.y + BEFORE),
+                        z: t.z,
+                        up: BEFORE - f.foot.y,
+                        seed: t.seed.wrapping_add(n as u64),
+                    },
+                    half: f.half,
+                    beam: f.beam.then_some(f.high),
+                    colors: *colors,
+                });
+            }
+        }
+    }
+
     /// Whoever lives in a box of a map with so many tiles to a pixel, as dots on it. From far away only the great
     /// ones are seen.
     pub fn living(
@@ -601,7 +648,7 @@ impl Scene {
             let low = own.nth(beat as i64 as u64).unit() as f32 * l.flicker;
             let reach = l.reach * px * (1.0 - 0.12 * low);
             let at = Point::new(t.at.x + t.body.light_at.x, t.at.y + t.body.light_at.y);
-            let up = (l.height * px) as i32;
+            let up = (l.height * px) as i32 + t.body.light_at.y;
             let r = (reach * 1.5) as i32 + up;
             if at.x + r < from.x || at.x - r > to.x || at.y + r < from.y || at.y - r > to.y {
                 continue;
@@ -1381,7 +1428,7 @@ impl Around for Scene {
         let inside = |p: Point| p.x >= from.x && p.y >= from.y && p.x <= to.x && p.y <= to.y;
         let px = self.studio.art.px() as f32;
         match of {
-            Origin::Air | Origin::Liquid => {}
+            Origin::Air | Origin::Liquid | Origin::Fire => {}
             Origin::Falls => out.extend(self.falls.iter().filter(|s| inside(s.at))),
             Origin::Flames(least) => out.extend(self.near(from, to).filter_map(|t| {
                 let l = t.body.light.filter(|l| l.flicker >= *least)?;
@@ -1390,7 +1437,7 @@ impl Around for Scene {
                     at,
                     z: t.z,
                     // The particle says how high above a flame of half a tile it starts.
-                    up: ((l.height - 0.5) * px) as i32,
+                    up: ((l.height - 0.5) * px) as i32 + t.body.light_at.y,
                     seed: t.seed,
                 })
             })),

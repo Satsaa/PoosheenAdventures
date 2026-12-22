@@ -394,6 +394,7 @@ fn grant(v: &mut Viewer, what: &str, value: &str) {
         "shadows" => v.flip(Switch::Shadows),
         "particles" => v.flip(Switch::Particles),
         "playing" => v.flip(Switch::Playing),
+        "covered" => v.covered = !value.is_empty(),
         "event" => {
             v.press_event(value);
         }

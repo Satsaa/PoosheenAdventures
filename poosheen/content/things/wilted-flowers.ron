@@ -1,0 +1,7 @@
+(
+    name: "Wilted flowers",
+    about: "Somebody was going to water them.",
+    tags: ["plant", "twisted"],
+    models: [("wilted-flowers", 1)],
+    habitat: Some((never: ["cold", "sand", "dry"])),
+)

@@ -26,6 +26,7 @@ view places [choices]         where towns, dungeons, bosses and puzzles are
   --names           names on the map, as the window has them; not in parts
   --event NAME      go to when it next happens, near the middle if it does there soon; may be repeated
   --tap X,Y         switch what stands at a tile, or go through; may be repeated
+  --tag NAME        of places: only things with this tag
   --still           nobody moves and nothing happens
   --size WxH        of the picture
   --px 16|32        pixels per tile
@@ -57,6 +58,7 @@ struct Choices {
     frames: usize,
     events: Vec<String>,
     taps: Vec<Point>,
+    tag: Option<String>,
     /// Somebody asked for a zoom, or for a spot to be seen at the usual one.
     zoomed: bool,
     map: bool,
@@ -94,6 +96,7 @@ fn read(args: &[String]) -> Result<Choices, String> {
         frames: 120,
         events: Vec::new(),
         taps: Vec::new(),
+        tag: None,
         zoomed: false,
         map: false,
         names: false,
@@ -133,6 +136,7 @@ fn read(args: &[String]) -> Result<Choices, String> {
                 let (x, y) = pair(a, next()?, ',')?;
                 c.taps.push(Point::new(x, y));
             }
+            "--tag" => c.tag = Some(next()?.clone()),
             "--names" => c.names = true,
             "--map" => c.map = true,
             "--baked" => c.baked = true,
@@ -270,6 +274,17 @@ fn places(c: &Choices) -> Result<(), String> {
     let found = maker
         .make(c.settings.seed, &|_, _| true)
         .ok_or("no world")?;
+    if let Some(tag) = &c.tag {
+        for (i, a) in found.world.areas.iter().enumerate() {
+            for t in &a.things {
+                let kind = content.things.iter().nth(usize::from(t.thing));
+                if kind.is_some_and(|k| k.2.tags.iter().any(|t| t.0 == *tag)) {
+                    println!("--area {i} --at {},{}", t.at.x, t.at.y);
+                }
+            }
+        }
+        return Ok(());
+    }
     let spot = |(area, p): (u32, Point)| format!("--area {area} --at {},{}", p.x, p.y);
     for m in &found.guide.marks {
         let door = m

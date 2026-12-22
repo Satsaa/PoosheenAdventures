@@ -1,1 +1,1 @@
-(name: "What grows where nobody lives", things: [("dead-tree", 2), ("rock", 1), ("mushroom", 1), ("bramble", 0)], at: Green, every: 34, suits: [("ruined", 1)], else: 0)
+(name: "What grows where nobody lives", things: [("dead-tree", 2), ("rock", 1), ("mushroom", 1), ("thorn-bush", 2), ("twisted-tree", 1), ("wilted-flowers", 1), ("bramble", 0)], at: Green, every: 34, suits: [("ruined", 1)], else: 0)

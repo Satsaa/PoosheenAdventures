@@ -172,6 +172,13 @@ pub struct Build {
     pub at: V3,
 }
 
+impl Skin {
+    /// Whether what it covers is on no picture and only says where something else is.
+    pub const fn is_mark(&self) -> bool {
+        self.burns || self.beams
+    }
+}
+
 impl Model {
     /// This model in one of its forms, with the same clips and marks. None when it has no such form.
     pub fn formed(&self, form: &str) -> Option<Self> {
@@ -636,6 +643,14 @@ pub struct Skin {
     /// Has no line around it: flame, light, mist.
     #[serde(default)]
     pub bare: bool,
+    /// Fire. What is covered in it is never drawn: it says where a fire is, how wide it is and in which colors it
+    /// burns, and particles that come from [`crate::mood::Origin::Fire`] are all one sees of it.
+    #[serde(default)]
+    pub burns: bool,
+    /// A beam of light that rises. It is not drawn either: what is covered in it says where a beam stands, how wide
+    /// and how high, and the light itself is made by the card, soft and never still.
+    #[serde(default)]
+    pub beams: bool,
     /// Lets through what is behind it: the share of its pixels left out, in an even pattern.
     #[serde(default)]
     pub sheer: f32,

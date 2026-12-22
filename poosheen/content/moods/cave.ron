@@ -1,8 +1,8 @@
 (
     name: "Under the ground",
-    about: "No sun. A faint light from above, so that shapes can be told, and what the lamps give.",
+    about: "No sun and nothing from behind: a faint light that comes from nowhere, so that shapes can be told, and what lamps give.",
     over: Under,
     keys: [
-        (at: 0, sun: 0x7898ff, sun_power: 0.32, from: 160, up: 58, sky: 0x7060e0, sky_power: 0.36, rim: 0x58f0f0, rim_power: 0.9, shift: 0, lamps: 1.2, haze: 0.9, soak: 0.3, own: 0.2, deep: 0.7),
+        (at: 0, sun: 0x7898ff, sun_power: 0, from: 160, up: 58, sky: 0x7060e0, sky_power: 0.52, rim: 0x58f0f0, rim_power: 0, shift: 0, lamps: 1.2, haze: 0.9, soak: 0.3, own: 0.2, deep: 0.7),
     ],
 )

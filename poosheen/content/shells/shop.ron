@@ -9,5 +9,5 @@
     windows: (size: (0.74, 0.7), head: Square, glass: "glass", bars: (2, 1), share: 1, boxes: [("petal-red", 0.2)], leaf: "leaf", lit: (ramp: "gold", share: 0.5)),
     door: (ramp: "brick_green", knob: "brass", head: Square, size: (0.7, 1.05)),
     chimney: ("brick", 0.6),
-    awning: (cloths: [("crimson", 2), ("brick_blue", 1), ("mint", 1), ("gold", 1)], likely: 1, wide: 4),
+    awning: (cloths: [("roof-red", 2), ("brick_blue", 1), ("mint", 1), ("gold", 1)], likely: 1, wide: 4),
 )

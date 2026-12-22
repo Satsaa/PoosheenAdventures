@@ -5,5 +5,5 @@
     never: ["cold"],
     thick: 0.09,
     stands: (0.7, 7),
-    of: [("bush", 2), ("mushroom", 3), ("flowers", 1), ("rock", 0.4)],
+    of: [("thorn-bush", 1.4), ("mushroom", 3), ("bush", 0.6), ("wilted-flowers", 0.8), ("shelf-stump", 0.4), ("finger-fungus", 0.35), ("eyed-bush", 0.12), ("rock", 0.4)],
 )

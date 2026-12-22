@@ -1,0 +1,7 @@
+(
+    name: "Thistles",
+    about: "They have been told they are pretty. They took it badly.",
+    tags: ["plant", "twisted"],
+    models: [("thistles", 1)],
+    habitat: Some((never: ["cold"])),
+)

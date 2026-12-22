@@ -4,5 +4,5 @@
     only: ["bog"],
     thick: 0.13,
     stands: (0.4, 8),
-    of: [("dead-tree", 3), ("bush", 1), ("mushroom", 2)],
+    of: [("stilt-tree", 4), ("dead-tree", 2), ("thorn-bush", 0.8), ("mushroom", 1.6), ("finger-fungus", 0.5), ("shelf-stump", 0.4)],
 )

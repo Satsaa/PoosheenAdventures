@@ -6,7 +6,7 @@
         (ramp: "wood-dark", grain: Some(Wood(0.05))),
         (ramp: "gold", shine: 0.9, polish: 0.5),
         (ramp: "petal-red", shine: 0.6, polish: 0.5, glow: 0.8),
-        (ramp: "flame", glow: 1, bare: true),
+        (ramp: "flame", glow: 1, bare: true, burns: true),
         (ramp: "petal-yellow", glow: 1, bare: true),
         (ramp: "light", glow: 1, bare: true),
     ],
@@ -19,7 +19,6 @@
         (bone: "item", skin: 1, shape: Limb(to: (0.1, 0, 0.12), from_r: 0.03, to_r: 0.015), at: (0.02, 0, 0.52), mirror: true),
         (bone: "item", skin: 2, shape: Ball(0.075), at: (0, 0.03, 0.63)),
         (bone: "flame", skin: 3, shape: Limb(to: (0, 0, 0.17), from_r: 0.05, to_r: 0.01)),
-        (bone: "flame", skin: 4, shape: Limb(to: (0, 0, 0.08), from_r: 0.028, to_r: 0.01), at: (0, 0.05, 0)),
     ],
     clips: {
         "idle": (seconds: 1.6, frames: 8, tracks: [

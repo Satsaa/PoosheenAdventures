@@ -192,6 +192,8 @@ pub struct SkinSketch {
     pub glow: f32,
     pub grain: Option<Grain>,
     pub bare: bool,
+    /// See [`crate::model::Skin::burns`].
+    pub burns: bool,
     pub sheer: f32,
     /// Moving colors: height of a band, and the ramps.
     pub flow: Option<(f32, Vec<Ref<Ramp>>)>,

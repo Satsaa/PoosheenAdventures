@@ -1,4 +1,5 @@
-//! Pictures on the graphics card: packed into pages when first seen, dropped by the page when room is needed.
+//! Pictures on the graphics card: packed into pages when first seen. When room is needed those go that were not seen
+//! for the longest time, one by one: after a walk every page holds something that is in view.
 
 use crate::frame::{Strip, StripId};
 use art::{Bitmap, Texel};
@@ -17,49 +18,127 @@ pub type Key = (u64, StripId);
 struct Shelf {
     y: u32,
     h: u32,
-    used: u32,
+    /// Runs of free columns, start and length, from left to right. No two touch.
+    free: Vec<(u32, u32)>,
+}
+
+impl Shelf {
+    fn is_empty(&self) -> bool {
+        self.free == [(0, PAGE)]
+    }
+
+    fn take(&mut self, w: u32) -> Option<u32> {
+        // The tightest gap, so that wide ones stay for what is wide.
+        let fits = self.free.iter().enumerate().filter(|(_, f)| f.1 >= w);
+        let i = fits.min_by_key(|(_, f)| f.1)?.0;
+        let (x, long) = self.free[i];
+        if long == w {
+            self.free.remove(i);
+        } else {
+            self.free[i] = (x + w, long - w);
+        }
+        Some(x)
+    }
+
+    fn give(&mut self, x: u32, w: u32) {
+        let i = self.free.partition_point(|f| f.0 < x);
+        self.free.insert(i, (x, w));
+        if i + 1 < self.free.len() && x + w == self.free[i + 1].0 {
+            self.free[i].1 += self.free.remove(i + 1).1;
+        }
+        if i > 0 && self.free[i - 1].0 + self.free[i - 1].1 == x {
+            self.free[i - 1].1 += self.free.remove(i).1;
+        }
+    }
 }
 
 #[derive(Default)]
 struct Page {
+    /// From top to bottom, without gaps.
     shelves: Vec<Shelf>,
-    bottom: u32,
-    used_at: u64,
-    holds: Vec<Key>,
 }
 
 impl Page {
+    fn bottom(&self) -> u32 {
+        self.shelves.last().map_or(0, |s| s.y + s.h)
+    }
+
     fn place(&mut self, w: u32, h: u32) -> Option<(u32, u32)> {
         // The lowest shelf that fits, unless it wastes much of its height and a new one can be had.
-        let best = self
-            .shelves
-            .iter_mut()
-            .filter(|s| s.h >= h && s.used + w <= PAGE)
-            .min_by_key(|s| s.h);
-        let room = self.bottom + h <= PAGE;
-        if let Some(s) = best
+        let room = self.bottom() + h <= PAGE;
+        let fits = |s: &Shelf| s.h >= h && s.free.iter().any(|f| f.1 >= w);
+        let all = self.shelves.iter().enumerate();
+        let best = all.filter(|(_, s)| fits(s)).min_by_key(|(_, s)| s.h);
+        if let Some((i, s)) = best
             && (s.h <= h + h / 4 + 4 || !room)
         {
-            s.used += w;
-            return Some((s.used - w, s.y));
+            // An empty one is cut to size.
+            if s.is_empty() && s.h > h {
+                let rest = Shelf {
+                    y: s.y + h,
+                    h: s.h - h,
+                    free: vec![(0, PAGE)],
+                };
+                self.shelves[i].h = h;
+                self.shelves.insert(i + 1, rest);
+            }
+            let s = &mut self.shelves[i];
+            return Some((s.take(w)?, s.y));
         }
         if !room {
             return None;
         }
-        self.shelves.push(Shelf {
-            y: self.bottom,
+        let y = self.bottom();
+        let mut shelf = Shelf {
+            y,
             h,
-            used: w,
-        });
-        self.bottom += h;
-        Some((0, self.bottom - h))
+            free: vec![(0, PAGE)],
+        };
+        let x = shelf.take(w)?;
+        self.shelves.push(shelf);
+        Some((x, y))
     }
+
+    fn give(&mut self, x: u32, y: u32, w: u32) {
+        let Some(mut i) = self.shelves.iter().position(|s| s.y == y) else {
+            return;
+        };
+        self.shelves[i].give(x, w);
+        if !self.shelves[i].is_empty() {
+            return;
+        }
+        // Empty ones that lie together make a higher one, and the last is no shelf at all.
+        if i + 1 < self.shelves.len() && self.shelves[i + 1].is_empty() {
+            self.shelves[i].h += self.shelves.remove(i + 1).h;
+        }
+        if i > 0 && self.shelves[i - 1].is_empty() {
+            self.shelves[i - 1].h += self.shelves.remove(i).h;
+            i -= 1;
+        }
+        if i + 1 == self.shelves.len() {
+            self.shelves.pop();
+        }
+    }
+}
+
+/// Where a drawing is.
+#[derive(Clone, Copy)]
+struct Spot {
+    page: usize,
+    x: u32,
+    y: u32,
+    w: u32,
+    h: u32,
+    pivot: (i32, i32),
 }
 
 struct Entry {
     slot: u32,
     frames: u32,
-    pages: Vec<usize>,
+    /// Drawings per second, in 1/256.
+    rate: i32,
+    spots: Vec<Spot>,
+    used_at: u64,
     /// How far it reaches from its pivot over all drawings: left, up, right, down.
     reach: [i32; 4],
     /// Height of its highest pixel.
@@ -82,8 +161,6 @@ pub struct Atlas {
     entries: BTreeMap<Key, Entry>,
     /// Free runs of table slots, start to length.
     free: BTreeMap<u32, u32>,
-    /// Grows whenever something is dropped: whoever keeps slots must ask again.
-    pub epoch: u64,
     /// Grows when `texture` is another one than before.
     pub remade: u64,
 }
@@ -136,7 +213,6 @@ impl Atlas {
             max_pages: max_pages.clamp(2, layers as usize),
             entries: BTreeMap::new(),
             free: BTreeMap::from([(0, TABLE_SLOTS * TABLE_ROWS)]),
-            epoch: 0,
             remade: 0,
         }
     }
@@ -152,10 +228,8 @@ impl Atlas {
 
     /// Where a strip is, if it is here. Notes that it is in use, so it stays for this frame.
     pub fn find(&mut self, key: Key, now: u64) -> Option<Place> {
-        let e = self.entries.get(&key)?;
-        for &p in &e.pages {
-            self.pages[p].used_at = now;
-        }
+        let e = self.entries.get_mut(&key)?;
+        e.used_at = now;
         Some(Place {
             slot: e.slot,
             reach: e.reach,
@@ -165,7 +239,9 @@ impl Atlas {
 
     fn drop_entry(&mut self, key: Key) {
         if let Some(e) = self.entries.remove(&key) {
-            self.epoch += 1;
+            for s in e.spots {
+                self.pages[s.page].give(s.x, s.y, s.w);
+            }
             let (mut start, mut len) = (e.slot, e.frames);
             if let Some(after) = self.free.remove(&(start + len)) {
                 len += after;
@@ -180,23 +256,20 @@ impl Atlas {
         }
     }
 
-    fn drop_page(&mut self, p: usize) {
-        let used_at = self.pages[p].used_at;
-        for key in std::mem::take(&mut self.pages[p]).holds {
-            self.drop_entry(key);
-        }
-        self.pages[p].used_at = used_at;
-    }
-
     /// Drops everything of suppliers other than these.
     pub fn keep_realms(&mut self, realms: &[u64]) {
-        for p in 0..self.pages.len() {
-            if self.pages[p].holds.iter().any(|k| !realms.contains(&k.0))
-                && !self.pages[p].holds.iter().any(|k| realms.contains(&k.0))
-            {
-                self.drop_page(p);
-            }
+        let all = self.entries.keys().filter(|k| !realms.contains(&k.0));
+        for key in all.copied().collect::<Vec<_>>() {
+            self.drop_entry(key);
         }
+    }
+
+    /// What this frame has not asked for, the longest unseen last.
+    fn unseen(&self, now: u64) -> Vec<Key> {
+        let old = self.entries.iter().filter(|e| e.1.used_at < now);
+        let mut old: Vec<(u64, Key)> = old.map(|(k, e)| (e.used_at, *k)).collect();
+        old.sort_unstable_by(|a, b| b.cmp(a));
+        old.into_iter().map(|o| o.1).collect()
     }
 
     fn grow(&mut self, device: &wgpu::Device, encoder: &mut wgpu::CommandEncoder) -> bool {
@@ -257,17 +330,22 @@ impl Atlas {
         if frames == 0 {
             return None;
         }
+        // Found out only when something has to go.
+        let mut old: Option<Vec<Key>> = None;
         let slot = loop {
             if let Some(s) = self.slots(frames) {
                 break s;
             }
-            let oldest = self.oldest(now)?;
-            self.drop_page(oldest);
+            let key = old.get_or_insert_with(|| self.unseen(now)).pop()?;
+            self.drop_entry(key);
         };
-        let mut entry = Entry {
+        // Among the others from the start, or its first drawings would be lost should their page be cleared.
+        let entry = Entry {
             slot,
             frames,
-            pages: Vec::new(),
+            rate: (strip.rate * 256.0) as i32,
+            spots: Vec::new(),
+            used_at: now,
             reach: [0; 4],
             top: strip
                 .frames
@@ -277,6 +355,12 @@ impl Atlas {
                 .max()
                 .unwrap_or(0),
         };
+        let mut place = Place {
+            slot,
+            reach: entry.reach,
+            top: entry.top,
+        };
+        self.entries.insert(key, entry);
         for (i, b) in strip.frames.iter().take(frames as usize).enumerate() {
             let (w, h) = (u32::from(b.w).min(PAGE), u32::from(b.h).min(PAGE));
             let r = [
@@ -286,8 +370,9 @@ impl Atlas {
                 h as i32 - b.pivot.y,
             ];
             for k in 0..4 {
-                entry.reach[k] = entry.reach[k].max(r[k]);
+                place.reach[k] = place.reach[k].max(r[k]);
             }
+            let mut cleared = false;
             let spot = loop {
                 let found = self
                     .pages
@@ -302,66 +387,129 @@ impl Atlas {
                     queue.submit([encoder.finish()]);
                     continue;
                 }
-                match self.oldest(now) {
-                    // Pages of this very strip are marked as used below and never chosen.
-                    Some(p) => self.drop_page(p),
+                match old.get_or_insert_with(|| self.unseen(now)).pop() {
+                    Some(k) => self.drop_entry(k),
+                    None if !cleared && self.clear_page(device, queue) => cleared = true,
                     None => break None,
                 }
             };
             let Some((p, (x, y))) = spot else {
-                self.entries.insert(key, entry);
                 self.drop_entry(key);
                 return None;
             };
-            self.pages[p].used_at = now;
-            if !entry.pages.contains(&p) {
-                entry.pages.push(p);
-                self.pages[p].holds.push(key);
-            }
+            let spot = Spot {
+                page: p,
+                x,
+                y,
+                w,
+                h,
+                pivot: (b.pivot.x, b.pivot.y),
+            };
             self.upload(queue, b, (x, y), (w, h), p as u32);
-            let tenths = (strip.rate * 256.0) as i32;
-            let row = [
-                x as i32,
-                y as i32,
-                w as i32,
-                h as i32,
-                b.pivot.x,
-                b.pivot.y,
-                p as i32 * LAYERS as i32,
-                frames as i32 | tenths << 10,
-            ];
-            let s = slot + i as u32;
-            queue.write_texture(
-                wgpu::TexelCopyTextureInfo {
-                    origin: wgpu::Origin3d {
-                        x: s % TABLE_SLOTS * 2,
-                        y: s / TABLE_SLOTS,
-                        z: 0,
-                    },
-                    ..self.table.as_image_copy()
-                },
-                bytemuck::cast_slice(&row),
-                wgpu::TexelCopyBufferLayout {
-                    offset: 0,
-                    bytes_per_row: Some(32),
-                    rows_per_image: None,
-                },
-                layer_size(2, 1),
-            );
+            if let Some(e) = self.entries.get_mut(&key) {
+                e.reach = place.reach;
+                e.spots.push(spot);
+            }
+            if let Some(e) = self.entries.get(&key) {
+                self.note(queue, e, i);
+            }
         }
-        let place = Place {
-            slot,
-            reach: entry.reach,
-            top: entry.top,
-        };
-        self.entries.insert(key, entry);
         Some(place)
     }
 
-    fn oldest(&self, now: u64) -> Option<usize> {
-        (0..self.pages.len())
-            .filter(|&p| self.pages[p].used_at < now && !self.pages[p].holds.is_empty())
-            .min_by_key(|&p| self.pages[p].used_at)
+    /// Tells the table where a drawing of a strip is.
+    fn note(&self, queue: &wgpu::Queue, e: &Entry, i: usize) {
+        let at = e.spots[i];
+        let row = [
+            at.x as i32,
+            at.y as i32,
+            at.w as i32,
+            at.h as i32,
+            at.pivot.0,
+            at.pivot.1,
+            at.page as i32 * LAYERS as i32,
+            e.frames as i32 | e.rate << 10,
+        ];
+        let s = e.slot + i as u32;
+        queue.write_texture(
+            wgpu::TexelCopyTextureInfo {
+                origin: wgpu::Origin3d {
+                    x: s % TABLE_SLOTS * 2,
+                    y: s / TABLE_SLOTS,
+                    z: 0,
+                },
+                ..self.table.as_image_copy()
+            },
+            bytemuck::cast_slice(&row),
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(32),
+                rows_per_image: None,
+            },
+            layer_size(2, 1),
+        );
+    }
+
+    /// Moves what little is left on the emptiest page over to the others. After a long walk small pictures in use lie
+    /// strewn over all pages, and none has a gap for a large one, however much is free.
+    fn clear_page(&mut self, device: &wgpu::Device, queue: &wgpu::Queue) -> bool {
+        let mut taken = vec![0; self.pages.len()];
+        for s in self.entries.values().flat_map(|e| &e.spots) {
+            taken[s.page] += s.w * s.h;
+        }
+        let Some(from) = (0..taken.len()).min_by_key(|p| taken[*p]) else {
+            return false;
+        };
+        let all = self.entries.iter().flat_map(|(k, e)| {
+            let on = e.spots.iter().enumerate().filter(|(_, s)| s.page == from);
+            on.map(|(i, s)| (*k, i, *s))
+        });
+        let mut moves: Vec<(Key, usize, Spot)> = all.collect();
+        // High ones first, so that low ones fill what they leave.
+        moves.sort_by_key(|m| std::cmp::Reverse(m.2.h));
+        let mut goes = Vec::with_capacity(moves.len());
+        for (_, _, s) in &moves {
+            let mut others = self.pages.iter_mut().enumerate().filter(|p| p.0 != from);
+            let Some(to) = others.find_map(|(p, page)| Some((p, page.place(s.w, s.h)?))) else {
+                for ((_, _, s), (p, (x, y))) in moves.iter().zip(goes) {
+                    let (p, x, y): (usize, u32, u32) = (p, x, y);
+                    self.pages[p].give(x, y, s.w);
+                }
+                return false;
+            };
+            goes.push(to);
+        }
+        let mut encoder = device.create_command_encoder(&Default::default());
+        let corner = |page: usize, x: u32, y: u32| wgpu::TexelCopyTextureInfo {
+            origin: wgpu::Origin3d {
+                x,
+                y,
+                z: page as u32 * LAYERS,
+            },
+            ..self.texture.as_image_copy()
+        };
+        for ((_, _, s), (p, (x, y))) in moves.iter().zip(&goes) {
+            let size = wgpu::Extent3d {
+                width: s.w,
+                height: s.h,
+                depth_or_array_layers: LAYERS,
+            };
+            if s.w * s.h > 0 {
+                encoder.copy_texture_to_texture(corner(from, s.x, s.y), corner(*p, *x, *y), size);
+            }
+        }
+        queue.submit([encoder.finish()]);
+        for ((key, i, _), (page, (x, y))) in moves.into_iter().zip(goes) {
+            if let Some(e) = self.entries.get_mut(&key) {
+                let s = &mut e.spots[i];
+                (s.page, s.x, s.y) = (page, x, y);
+            }
+            if let Some(e) = self.entries.get(&key) {
+                self.note(queue, e, i);
+            }
+        }
+        self.pages[from] = Page::default();
+        true
     }
 
     fn upload(
@@ -435,5 +583,38 @@ mod tests {
         }
         let used: u32 = taken.iter().map(|t| (t[2] - t[0]) * (t[3] - t[1])).sum();
         assert!(used * 10 > PAGE * PAGE * 6, "a page is mostly full");
+    }
+
+    #[test]
+    fn what_goes_makes_room_and_nothing_else_is_touched() {
+        let mut rng = Rng::new(9);
+        let mut page = Page::default();
+        let mut here: Vec<[u32; 4]> = Vec::new();
+        for _ in 0..20000 {
+            // Mostly tiles, now and then something large.
+            let (w, h) = if rng.below(4) > 0 {
+                (32, 32)
+            } else {
+                (1 + rng.below(150) as u32, 1 + rng.below(150) as u32)
+            };
+            let (x, y) = loop {
+                if let Some(at) = page.place(w, h) {
+                    break at;
+                }
+                let gone = here.swap_remove(rng.below(here.len()));
+                page.give(gone[0], gone[1], gone[2] - gone[0]);
+            };
+            assert!(x + w <= PAGE && y + h <= PAGE);
+            for t in &here {
+                assert!(x >= t[2] || y >= t[3] || x + w <= t[0] || y + h <= t[1]);
+            }
+            here.push([x, y, x + w, y + h]);
+        }
+        let used: u32 = here.iter().map(|t| (t[2] - t[0]) * (t[3] - t[1])).sum();
+        assert!(used * 10 > PAGE * PAGE * 3, "still well filled: {used}");
+        for t in here {
+            page.give(t[0], t[1], t[2] - t[0]);
+        }
+        assert!(page.shelves.is_empty(), "all of it is free again");
     }
 }
