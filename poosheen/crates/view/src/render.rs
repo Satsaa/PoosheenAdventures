@@ -7,6 +7,7 @@ use crate::shade::{self, Shades};
 use art::Palette;
 use bytemuck::{Pod, Zeroable};
 use core_::Point;
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::time::Duration;
 use web_time::Instant;
@@ -69,6 +70,7 @@ struct LightData {
     air: [f32; 4],
     on: [i32; 4],
     hue: [f32; 4],
+    soil: [f32; 4],
 }
 
 #[repr(C)]
@@ -370,6 +372,15 @@ fn onto<'a>(view: &'a wgpu::TextureView) -> Option<wgpu::RenderPassColorAttachme
     a
 }
 
+/// A shader as it was built in, or as it is in the folder that `SHADERS` names, to work on one without building.
+fn shader(name: &str, built_in: &'static str) -> Cow<'static, str> {
+    let there = std::env::var_os("SHADERS").map(|d| std::path::Path::new(&d).join(name));
+    match there.and_then(|p| std::fs::read_to_string(p).ok()) {
+        Some(s) => Cow::Owned(s),
+        None => Cow::Borrowed(built_in),
+    }
+}
+
 impl Renderer {
     /// `format` is that of the views given to [`Self::render`].
     pub fn new(device: wgpu::Device, queue: wgpu::Queue, format: wgpu::TextureFormat) -> Self {
@@ -396,7 +407,7 @@ impl Renderer {
                 &device,
                 &PipelineSpec {
                     label,
-                    source: include_str!("draw.wgsl"),
+                    source: &shader("draw.wgsl", include_str!("draw.wgsl")),
                     buffers: &[Some(wgpu::VertexBufferLayout {
                         array_stride: size_of::<Inst>() as u64,
                         step_mode: wgpu::VertexStepMode::Instance,
@@ -412,7 +423,7 @@ impl Renderer {
             &device,
             &PipelineSpec {
                 label: "light",
-                source: include_str!("light.wgsl"),
+                source: &shader("light.wgsl", include_str!("light.wgsl")),
                 buffers: &[],
                 targets: &[plain(LAYER), plain(LAYER)],
                 depth: None,
@@ -423,7 +434,7 @@ impl Renderer {
             &device,
             &PipelineSpec {
                 label: "dots",
-                source: include_str!("dots.wgsl"),
+                source: &shader("dots.wgsl", include_str!("dots.wgsl")),
                 buffers: &[Some(wgpu::VertexBufferLayout {
                     array_stride: size_of::<DotInst>() as u64,
                     step_mode: wgpu::VertexStepMode::Instance,
@@ -440,7 +451,7 @@ impl Renderer {
                     &device,
                     &PipelineSpec {
                         label,
-                        source: include_str!("bloom.wgsl"),
+                        source: &shader("bloom.wgsl", include_str!("bloom.wgsl")),
                         buffers: &[],
                         targets: &[target],
                         depth: None,
@@ -452,7 +463,7 @@ impl Renderer {
             &device,
             &PipelineSpec {
                 label: "show",
-                source: include_str!("show.wgsl"),
+                source: &shader("show.wgsl", include_str!("show.wgsl")),
                 buffers: &[],
                 targets: &[plain(format)],
                 depth: None,
@@ -880,7 +891,12 @@ impl Renderer {
                                 zs: [p.z as i16, p.stands.unwrap_or(0)],
                                 slot: s.slot,
                                 play: [(p.ahead * 64.0) as u16, u16::MAX],
-                                misc: [p.layer.min(7), u8::from(p.stands.is_some()), 0, 0],
+                                misc: [
+                                    p.layer.min(7),
+                                    u8::from(p.stands.is_some()) | (p.surface & 31) << 2,
+                                    0,
+                                    0,
+                                ],
                             })
                         })
                         .collect();
@@ -1054,7 +1070,8 @@ impl Renderer {
             .iter()
             .map(|d| {
                 let (w, h, shape) = match d.shape {
-                    DotShape::Block(w, h) => (w, h, 0),
+                    DotShape::Row(n) => (n, 1, 0),
+                    DotShape::Puff(side) => (side, side.saturating_add(side / 3), 5),
                     DotShape::Spark => (3, 3, 1),
                     DotShape::Beam(half, high) => (half * 2 + 1, high, 4),
                     DotShape::Streak(h, lean) => {
@@ -1129,6 +1146,7 @@ impl Renderer {
                     self.highest,
                 ],
                 hue: [l.own, gloom, l.deep, f32::from(u8::from(l.open))],
+                soil: [l.wet, l.white, l.rain, frame.supply.px() as f32],
             }),
         );
         self.show_uniform(frame.zoom.max(1), frame.overlay);

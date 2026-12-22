@@ -11,7 +11,8 @@
     guard: (1.2, 1, 1),
     puts: [
         (what: Clutter, at: Corners, many: 0.7),
-        (what: Things([("statue", 1), ("banner", 1)]), at: North, many: 0.2),
+        (what: Things([("statue", 1), ("chained-statue", 0.6), ("banner", 1)]), at: North, many: 0.2),
+        (what: Glow, at: Corners, many: 0.45),
     ],
     foes: 0.4,
 )

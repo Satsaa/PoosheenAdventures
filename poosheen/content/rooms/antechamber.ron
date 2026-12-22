@@ -11,7 +11,7 @@
     guard: (0, 0, 1),
     puts: [
         (what: Accent, at: Aisle, many: 0.8),
-        (what: Things([("statue", 2), ("candle-stand", 1)]), at: Around),
+        (what: Things([("statue", 1), ("chained-statue", 1), ("candle-stand", 1)]), at: Around),
         (what: Things([("pot", 1)]), at: Corners, many: 0.9),
     ],
 )

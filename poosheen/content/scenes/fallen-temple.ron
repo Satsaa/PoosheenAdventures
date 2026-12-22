@@ -13,7 +13,7 @@
     ],
     key: {
         'p': Any([("pillar", 1), ("broken-pillar", 2)]),
-        's': Any([("statue", 1)]),
+        's': Any([("statue", 1), ("chained-statue", 1), ("fallen-statue", 2)]),
         'c': Prize([("chest", 3), ("pot", 1)]),
     },
     ground: Some("old_tiles"),

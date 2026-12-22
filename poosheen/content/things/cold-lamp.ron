@@ -1,0 +1,8 @@
+(
+    name: "Cold lamp",
+    about: "It burns blue. Moths have been warned.",
+    tags: ["lamp", "road", "wrong", "glow"],
+    models: [("cold-lamp", 1)],
+    solid: true,
+    light: Some((color: 0x58d0cc, reach: 3.4, height: 1.0, power: 0.75, flicker: 0.2)),
+)

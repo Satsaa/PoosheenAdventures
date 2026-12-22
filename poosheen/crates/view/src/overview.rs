@@ -227,6 +227,7 @@ impl Supply for Overview {
             layer: 0,
             stands: None,
             ahead: 0.0,
+            surface: 0,
         }]
     }
 }

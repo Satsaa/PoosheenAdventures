@@ -285,22 +285,26 @@ impl Particles<'_> {
         let x = start.x + libm::floorf(off.0 * left + (speed[0] * t + stray) * px) as i32;
         let y = start.y + libm::floorf(off.1 * left + (speed[1] * t + stray_y) * px) as i32;
         let mut shape = match k.shape {
-            Shape::Dot => DotShape::Block(1, 1),
+            Shape::Dot => DotShape::Row(1),
             Shape::Spark => DotShape::Spark,
             Shape::Streak(n) => DotShape::Streak(n, (speed[0] / px.max(1.0) * px * 0.9) as i8),
             // Turned over about three times a second.
             Shape::Flake | Shape::Leaf => {
                 let turn = libm::floor(self.now.seconds * 3.0 + f64::from(phase) * 7.0) as i64 & 3;
-                let (w, h) = [(2, 1), (1, 1), (1, 2), (2, 2)][turn as usize];
-                let by = if k.shape == Shape::Leaf { 2 } else { 1 };
-                DotShape::Block(w * by, h * by)
+                let by = if k.shape == Shape::Leaf { 3 } else { 2 };
+                [
+                    DotShape::Row(by),
+                    DotShape::Streak(by, by as i8),
+                    DotShape::Streak(by, 0),
+                    DotShape::Streak(by, -(by as i8)),
+                ][turn as usize]
             }
-            Shape::Gust(n) => DotShape::Block(n, 1),
+            Shape::Gust(n) => DotShape::Row(n),
             Shape::Lick(from, to) => {
                 let (from, to) = (f32::from(from), f32::from(to));
                 let side = (from + (to - from) * age) * 0.01 * px;
                 let side = side.round().clamp(1.0, 32.0) as u8;
-                DotShape::Block(side, side)
+                DotShape::Puff(side)
             }
         };
         let mut rise = rise;
@@ -310,7 +314,7 @@ impl Particles<'_> {
             if !matches!(k.shape, Shape::Streak(_)) || since > 0.1 {
                 return;
             }
-            shape = DotShape::Block(if since > 0.05 { 3 } else { 1 }, 1);
+            shape = DotShape::Row(if since > 0.05 { 3 } else { 1 });
             rise = 0.0;
         }
         let up = rise as i32;

@@ -1,0 +1,7 @@
+(
+    name: "Ring of signs",
+    about: "Nothing happens if one steps into it. Nothing at all.",
+    tags: ["magic", "wrong", "glow"],
+    models: [("rune-ring", 1)],
+    light: Some((color: 0x8c7cf4, reach: 2.6, height: 0.1, power: 0.65)),
+)

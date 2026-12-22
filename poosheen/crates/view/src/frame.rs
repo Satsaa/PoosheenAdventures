@@ -97,6 +97,8 @@ pub struct Piece {
     pub stands: Option<i16>,
     /// Seconds it is ahead of the clock.
     pub ahead: f32,
+    /// What it is to light and weather: see [`tiles::Surface`].
+    pub surface: u8,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -178,8 +180,10 @@ pub struct Dot {
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum DotShape {
-    /// A filled block.
-    Block(u8, u8),
+    /// So many pixels side by side.
+    Row(u8),
+    /// A ragged wisp of loose pixels about this wide, never a square: torn by a pattern that rises through it.
+    Puff(u8),
     /// One pixel with four dim neighbours.
     Spark,
     /// Light that rises, widest and brightest at its foot: half its width, and its height.
@@ -208,6 +212,10 @@ pub struct Light {
     pub deep: f32,
     /// Whether there is a sky above, whose light comes in patches.
     pub open: bool,
+    /// How wet the ground is, how white with snow, and how hard it rains, 0 to 1 each.
+    pub wet: f32,
+    pub white: f32,
+    pub rain: f32,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

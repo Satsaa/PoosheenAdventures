@@ -11,6 +11,6 @@
     ],
     key: {
         'f': Any([("grave-poppies", 2), ("thorn-bush", 1)], 0.8),
-        's': Any([("statue", 1)]),
+        's': Any([("statue", 3), ("chained-statue", 2), ("fallen-statue", 1)]),
     },
 )

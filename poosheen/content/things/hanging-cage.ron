@@ -1,0 +1,7 @@
+(
+    name: "Hanging cage",
+    about: "Do not feed.",
+    tags: ["road", "wrong"],
+    models: [("hanging-cage", 1)],
+    solid: true,
+)

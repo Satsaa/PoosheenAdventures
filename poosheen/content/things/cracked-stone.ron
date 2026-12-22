@@ -1,0 +1,8 @@
+(
+    name: "Cracked stone",
+    about: "It hums a note that is not in any song.",
+    tags: ["stone", "magic", "wrong", "glow"],
+    models: [("cracked-stone", 1)],
+    solid: true,
+    light: Some((color: 0x8c7cf4, reach: 3, height: 0.6, power: 0.7, flicker: 0.1)),
+)

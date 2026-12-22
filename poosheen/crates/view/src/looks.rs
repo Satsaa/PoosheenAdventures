@@ -73,7 +73,7 @@ impl Looks {
         Some(&self.content.spans[span])
     }
 
-    fn piece(&self, i: &Instance) -> Piece {
+    fn piece(&self, i: &Instance, surface: u8) -> Piece {
         Piece {
             strip: StripId(Things::IDS + i.piece),
             at: Point::new(i.x, i.y),
@@ -81,6 +81,7 @@ impl Looks {
             layer: i.layer as u8,
             stands: (i.layer == Layer::Front).then_some((i.order - i.y) as i16),
             ahead: f32::from(i.ahead) / 64.0,
+            surface,
         }
     }
 
@@ -327,7 +328,9 @@ impl Art for Looks {
             all.extend(parts.into_iter().filter(|i| of_span(&set, i) && home(i)));
         }
         all.sort_by_key(|i| (i.layer, i.order));
-        all.iter().map(|i| self.piece(i)).collect()
+        all.iter()
+            .map(|i| self.piece(i, set.surface(i.piece)))
+            .collect()
     }
 
     fn body(&self, area: &Area, thing: &Placed, beside: &[Dir8], signs: &[u8]) -> Option<Body> {

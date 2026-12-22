@@ -1,5 +1,5 @@
 (
-    name: "Rock", ramp: "rock", tags: ["hard", "stony"], covers: 28, ragged: 0.08,
+    name: "Rock", ramp: "rock", tags: ["hard", "stony"], puddles: 0.7, covers: 28, ragged: 0.08,
     ground: (layers: [
         (pattern: Flat, shade: 1),
         (pattern: Mottle(size: 1), ramp: "rock_dusk", cover: 0.35, shade: 1),

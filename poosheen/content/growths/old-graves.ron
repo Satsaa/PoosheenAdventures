@@ -1,0 +1,10 @@
+(
+    about: "Not a graveyard. They just lie close together.",
+    at: [("bog", 2), ("wooded", 1.5), ("settled", 0.3), ("dry", 0.6)],
+    only: ["grass", "wooded", "bog", "cold", "dry"],
+    never: ["sky", "aloft"],
+    thick: 0.16,
+    stands: (0.022, 4),
+    near: [(Home, 0)],
+    of: [("crooked-grave", 3), ("gravestone", 3), ("open-grave", 0.7), ("wax-candles", 0.6)],
+)

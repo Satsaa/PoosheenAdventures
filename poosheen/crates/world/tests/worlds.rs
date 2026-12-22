@@ -625,3 +625,32 @@ fn no_cave_mouth_hides_the_front_of_a_house() {
         }
     });
 }
+
+/// Who boards a boat comes out where the same water leads.
+#[test]
+fn boats_go_only_where_their_water_does() {
+    let seen = std::sync::atomic::AtomicUsize::new(0);
+    all(|_, made, wrong| {
+        for l in &made.world.links {
+            let afloat = |(a, p): (u32, Point)| {
+                made.world.areas[a as usize].things.iter().any(|t| {
+                    let kind = CONTENT.things.iter().find(|k| k.0.index == t.thing);
+                    kind.is_some_and(|k| k.2.stands == Stands::Liquid && k.2.gate.is_some())
+                        && (t.at.x - p.x).abs().max((t.at.y - p.y).abs()) <= 1
+                })
+            };
+            if !afloat(l.from) || !afloat(l.to) {
+                continue;
+            }
+            seen.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let waters = pa_world::field::bodies(&made.world.areas[l.from.0 as usize]);
+            let of = |p: Point| waters[made.world.areas[l.from.0 as usize].index(p)];
+            if l.from.0 != l.to.0 || of(l.from.1) == 0 || of(l.from.1) != of(l.to.1) {
+                wrong.push(format!("a boat goes from {:?} to {:?}", l.from, l.to));
+            }
+        }
+    });
+    let seen = seen.into_inner();
+    println!("{seen} boats");
+    assert!(seen > 0, "no boat anywhere, so this shows nothing");
+}

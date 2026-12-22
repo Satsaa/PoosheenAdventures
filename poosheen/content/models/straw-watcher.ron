@@ -1,0 +1,48 @@
+// It guards a field that is not here any more. It takes this seriously.
+(
+    front: 0.7,
+    skins: [
+        (ramp: "wood-dark", grain: Some(Wood(0.06))),
+        (ramp: "straw", grain: Some(Leaves(0.14))),
+        (ramp: "cloth", grain: Some(Weave(0.06))),
+        (ramp: "midnight", grain: Some(Weave(0.07))),
+        (ramp: "soot"),
+        (ramp: "petal-yellow", glow: 1, bare: true),
+    ],
+    bones: [
+        (name: "body", at: (0, 0, 0.62), turn: (0, 6, 0)),
+        (name: "head", parent: Some("body"), at: (0.02, 0.02, 0.42), turn: (0, 16, 0)),
+        (name: "eyes", parent: Some("head"), at: (0, 0.17, 0)),
+        (name: "l", parent: Some("body"), at: (-0.4, 0, 0.24)),
+        (name: "r", parent: Some("body"), at: (0.4, 0, 0.24)),
+    ],
+    parts: [
+        (skin: 0, shape: Limb(to: (-0.04, 0, 0.6), from_r: 0.06, to_r: 0.055), at: (0, 0, 0.02)),
+        (bone: "body", skin: 0, shape: Limb(to: (1.02, 0, 0.05), from_r: 0.042, to_r: 0.042), at: (-0.51, 0, 0.2)),
+        (bone: "body", skin: 3, shape: Cone(base: 0.24, tip: 0.13, height: 0.42), at: (0, 0, -0.16)),
+        (bone: "body", skin: 3, shape: Box((0.4, 0.07, 0.065), 0.03), at: (0, 0, 0.21), join: Soft(0.03)),
+        (bone: "head", skin: 2, shape: Egg((0.17, 0.16, 0.18)), at: (0, 0, 0)),
+        (bone: "head", skin: 3, shape: Drum(r: 0.27, half: 0.022, round: 0.01), at: (0, 0, 0.11)),
+        (bone: "head", skin: 3, shape: Cone(base: 0.17, tip: 0.05, height: 0.24), at: (0, 0, 0.12), turn: (0, -14, 0)),
+        (bone: "l", skin: 3, shape: Blade(half: 0.1, length: 0.36, thick: 0.03, bend: 0.03), at: (0, 0, 0), turn: (0, 180, 0)),
+        (bone: "r", skin: 3, shape: Blade(half: 0.1, length: 0.36, thick: 0.03, bend: 0.03), at: (0, 0, 0), turn: (0, 180, 0)),
+        (bone: "l", skin: 1, shape: Blade(half: 0.05, length: 0.2, thick: 0.03, bend: 0.03), at: (-0.12, 0, -0.03), turn: (0, -110, 0)),
+        (bone: "r", skin: 1, shape: Blade(half: 0.05, length: 0.2, thick: 0.03, bend: 0.03), at: (0.12, 0, -0.03), turn: (0, 110, 0)),
+        (bone: "body", skin: 3, shape: Blade(half: 0.07, length: 0.24, thick: 0.03, bend: 0.03), at: (-0.13, 0.1, -0.12), turn: (0, 188, 0)),
+        (bone: "body", skin: 3, shape: Blade(half: 0.07, length: 0.24, thick: 0.03, bend: 0.03), at: (0.12, 0.1, -0.12), turn: (0, 174, 0)),
+        (bone: "eyes", skin: 5, shape: Egg((0.034, 0.025, 0.034)), at: (0.075, -0.01, 0), mirror: true),
+    ],
+    marks: [
+        (bone: "head", skin: 4, shape: Box((0.075, 0.1, 0.016), 0), at: (0, 0.16, -0.1), keep: true),
+    ],
+    clips: {
+        "idle": (seconds: 3.2, frames: 12, tracks: [
+            (bone: "body", of: Turn, waves: [(amount: (0, 2, 0))]),
+            (bone: "head", of: Turn, keys: [(0.3, (0, 0, 0)), (0.4, (0, -24, 0)), (0.75, (0, -24, 0)), (0.85, (0, 0, 0))]),
+            (bone: "l", of: Turn, waves: [(amount: (0, 10, 0), turns: 2)]),
+            (bone: "r", of: Turn, waves: [(amount: (0, 10, 0), turns: 2, phase: 0.3)]),
+            (bone: "eyes", of: Swell, keys: [(0.55, (0, 0, 0)), (0.6, (0, 0, -1)), (0.67, (0, 0, -1)), (0.72, (0, 0, 0))]),
+        ]),
+    },
+    views: 1,
+)

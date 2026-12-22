@@ -1,0 +1,7 @@
+(
+    name: "Torn banner",
+    about: "Both sides claimed this place. Neither stayed.",
+    tags: ["ruin", "war", "wrong"],
+    models: [("torn-banner", 1)],
+    solid: true,
+)

@@ -1,5 +1,5 @@
 (
-    name: "Plaza slabs", ramp: "pale_stone", tags: ["path", "hard", "laid"], covers: 14, verge: (build: Kerb, wide: 0.14),
+    name: "Plaza slabs", ramp: "pale_stone", tags: ["path", "hard", "laid"], puddles: 0.8, covers: 14, verge: (build: Kerb, wide: 0.14),
     ground: (layers: [
         (pattern: Slabs(w: 1, h: 0.5, gap: 0.03, stagger: 0.5), relief: 0.03),
         (pattern: Cracks(size: 1), cover: 0.25),

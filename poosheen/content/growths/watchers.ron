@@ -1,0 +1,8 @@
+(
+    about: "Under the trees there is always somebody at home.",
+    at: [],
+    only: ["trees", "bog"],
+    thick: 0.005,
+    near: [(Foot, 3), (Home, 0)],
+    of: [("watching-hollow", 3), ("eyed-bush", 2), ("bone-totem", 0.5)],
+)

@@ -10,4 +10,5 @@
         (at: 20, sun_power: 0.12, sky: 0x5874d8, sky_power: 0.55, lamps: 1,   haze: 0.8, soak: 0.3),
     ],
     brings: [("rain", 1)],
+    wets: 0.8,
 )

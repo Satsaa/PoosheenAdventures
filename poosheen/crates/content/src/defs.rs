@@ -156,9 +156,15 @@ pub struct Material {
     /// How high, in tiles, its bank stands over liquid beside it. 0 for a beach that runs out into it.
     #[serde(default = "bank")]
     pub bank: f32,
+    /// How readily rain stands on it, 0 to 1. 0 for what lets it through.
+    #[serde(default = "puddles")]
+    pub puddles: f32,
     /// What it has along its edge where another ground grows over it. Makes a path of a patch.
     #[serde(default)]
     pub verge: Option<Verge>,
+}
+const fn puddles() -> f32 {
+    0.5
 }
 impl Layer {
     /// Single things that lie or grow about, rather than the surface itself.

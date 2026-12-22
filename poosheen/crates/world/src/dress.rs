@@ -330,6 +330,7 @@ struct Nearby {
     foot: Vec<bool>,
     edge: Vec<bool>,
     way: Vec<bool>,
+    home: Vec<bool>,
 }
 
 impl Nearby {
@@ -370,8 +371,21 @@ impl Nearby {
                     .any(|c| matches!(c.form, Form::Wall { .. } | Form::Void))
             })
         };
+        const AROUND: i32 = 12;
+        let mut home = vec![false; n];
+        for b in f.area.buildings.iter().filter(|b| b.ruin == 0) {
+            for y in b.at.y - AROUND..b.at.y + i32::from(b.h) + AROUND {
+                for x in b.at.x - AROUND..b.at.x + i32::from(b.w) + AROUND {
+                    let p = Point::new(x, y);
+                    if f.area.has(p) {
+                        home[f.area.index(p)] = true;
+                    }
+                }
+            }
+        }
         Self {
             water,
+            home,
             foot: (0..n).map(|i| wall(at(i).step(Dir8::N))).collect(),
             edge: (0..n)
                 .map(|i| Dir8::CARDINAL.iter().any(|d| wall(at(i).step(*d))))
@@ -392,6 +406,7 @@ impl Nearby {
             Near::Foot => self.foot[i],
             Near::Edge => self.edge[i],
             Near::Way => self.way[i],
+            Near::Home => self.home[i],
         };
         if holds { by } else { 1.0 }
     }

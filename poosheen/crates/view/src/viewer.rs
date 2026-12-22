@@ -162,6 +162,8 @@ pub struct Viewer {
     /// Time spent since the last picture on what happens.
     asked: Duration,
     events: Vec<(Ref<Mood>, f32)>,
+    /// How wet and how white with snow the ground is by now. Both take their time to come and go.
+    ground: [f32; 2],
     stage: Option<Arc<dyn Stage>>,
     /// What is seen now, and in which area.
     act: Option<(usize, Act)>,
@@ -191,14 +193,23 @@ pub struct Viewer {
     away: bool,
 }
 
+/// How wet and how white the moods of a moment make the ground.
+fn weathered(content: &Content, events: &[(Ref<Mood>, f32)]) -> [f32; 2] {
+    events.iter().fold([0.0; 2], |[wet, white], (m, s)| {
+        let m = &content.moods[*m];
+        [f32::max(wet, m.wets * s), f32::max(white, m.whitens * s)]
+    })
+}
+
 impl Viewer {
     pub fn new(content: Arc<Content>, maker: Arc<dyn Maker>, settings: Settings) -> Self {
-        let events = settings
+        let events: Vec<(Ref<Mood>, f32)> = settings
             .events
             .iter()
             .filter_map(|n| content.moods.find(n))
             .map(|r| (r, 1.0))
             .collect();
+        let ground = weathered(&content, &events);
         Self {
             wish: Some(settings.seed),
             settings,
@@ -222,6 +233,7 @@ impl Viewer {
             part: None,
             seconds: 0.0,
             asked: Duration::ZERO,
+            ground,
             events,
             stage: None,
             act: None,
@@ -953,6 +965,10 @@ impl Viewer {
             *strength += (goal - *strength).clamp(-step, step);
             goal > 0.0 || *strength > 0.0
         });
+        let to = weathered(&self.content, &self.events);
+        for (is, goal) in self.ground.iter_mut().zip(to) {
+            *is += (goal - *is).clamp(-step * 0.15, step * 0.4);
+        }
     }
 
     /// Puts everybody where they are at this moment.
@@ -1014,12 +1030,18 @@ impl Viewer {
                 dim,
             )
         } else {
-            mood::light(
-                &self.content.moods,
-                Over::Sky,
-                self.settings.hour,
-                &self.events,
-            )
+            let [wet, white] = self.ground;
+            Light {
+                wet,
+                white,
+                rain: weathered(&self.content, &self.events)[0],
+                ..mood::light(
+                    &self.content.moods,
+                    Over::Sky,
+                    self.settings.hour,
+                    &self.events,
+                )
+            }
         }
     }
 

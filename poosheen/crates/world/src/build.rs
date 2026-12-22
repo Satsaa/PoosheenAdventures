@@ -10,6 +10,7 @@ use content::{
 use core_::{Building, Cell, Dir8, Form, Placed, Point, Rng, Tri};
 use graph::moves::{Land as Moving, Stand, reach};
 use pact::Use;
+use std::collections::BTreeSet;
 
 const fn along(p: Point, d: Dir8, n: i32) -> Point {
     let (x, y) = d.delta();
@@ -63,6 +64,9 @@ impl Spot {
     }
 }
 
+/// A tile for one end of a leap, which way its water lies and which water that is, if it needs any, and its weight.
+type EndSpot = (Point, Dir8, Option<(usize, u32)>, f64);
+
 /// Things to pick from, by weight.
 type Choices = Vec<(Ref<Thing>, f32)>;
 
@@ -96,10 +100,25 @@ impl Plan<'_> {
             };
             at
         } else if let Some((thing, lead)) = ends {
-            let Some(a) = self.end_spot(thing, lead, from, to, rng) else {
-                return false;
+            let mut near = self.end_spots(thing, lead, from, to, rng);
+            let mut far = self.end_spots(thing, lead, to, from, rng);
+            // One can only go by boat where the water does.
+            if near.iter().chain(&far).any(|s| s.2.is_some()) {
+                let shared =
+                    |of: &[EndSpot]| of.iter().filter_map(|s| s.2).collect::<BTreeSet<_>>();
+                let both = &shared(&near) & &shared(&far);
+                near.retain(|s| s.2.is_some_and(|w| both.contains(&w)));
+                let Some(i) = rng.weighted(near.iter().map(|s| s.3)) else {
+                    return false;
+                };
+                near = vec![near[i]];
+                far.retain(|s| s.2 == near[0].2);
+            }
+            let mut pick = |of: &[EndSpot]| {
+                let i = rng.weighted(of.iter().map(|s| s.3))?;
+                Some((of[i].0, of[i].1))
             };
-            let Some(b) = self.end_spot(thing, lead, to, from, rng) else {
+            let (Some(a), Some(b)) = (pick(&near), pick(&far)) else {
                 return false;
             };
             let there = self.zones[to as usize].field;
@@ -503,15 +522,15 @@ impl Plan<'_> {
         Some(at)
     }
 
-    /// A tile for one end of a leap, and which way its water lies if it needs any.
-    fn end_spot(
+    /// Tiles for one end of a leap.
+    fn end_spots(
         &self,
         t: Ref<Thing>,
         lead: Option<Ref<Thing>>,
         z: u32,
         other: u32,
         rng: &mut Rng,
-    ) -> Option<(Point, Dir8)> {
+    ) -> Vec<EndSpot> {
         let zone = &self.zones[z as usize];
         let f = &self.fields[zone.field];
         let there = &self.zones[other as usize];
@@ -542,7 +561,8 @@ impl Plan<'_> {
         } else {
             (4, 7)
         };
-        let mut found: Vec<(Point, Dir8, f64)> = Vec::new();
+        let waters = (afloat && lead.is_some()).then(|| crate::field::bodies(&f.area));
+        let mut found: Vec<EndSpot> = Vec::new();
         for p in zone.tiles.iter().skip(rng.below(step)).step_by(step) {
             if f.use_at(*p) != Use::Free {
                 continue;
@@ -578,14 +598,16 @@ impl Plan<'_> {
                     .iter()
                     .find(|d| open(d))
                 {
-                    found.push((*p, *d, weight));
+                    let water = waters
+                        .as_ref()
+                        .map(|w| (zone.field, w[f.area.index(p.step(*d))]));
+                    found.push((*p, *d, water, weight));
                 }
             } else if f.room_at(*p) >= room {
-                found.push((*p, Dir8::S, weight * f64::from(f.room_at(*p).min(9))));
+                found.push((*p, Dir8::S, None, weight * f64::from(f.room_at(*p).min(9))));
             }
         }
-        rng.weighted(found.iter().map(|f| f.2))
-            .map(|i| (found[i].0, found[i].1))
+        found
     }
 
     /// Puts one end of a leap down. Gives the tile it is taken from.

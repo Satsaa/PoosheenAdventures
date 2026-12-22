@@ -36,6 +36,24 @@ use std::collections::HashMap;
 /// Tiles along a chunk's side.
 pub const CHUNK: i32 = 32;
 
+/// Numbers of [`Tileset::surface`], which the light reads.
+pub struct Surface;
+
+impl Surface {
+    /// A wall, by the way it looks: eight numbers.
+    pub const WALL: u8 = 1;
+    /// Water, by its depth: three.
+    pub const WATER: u8 = 9;
+    /// Where water meets land.
+    pub const EDGE: u8 = 12;
+    /// Ground on which rain leaves no puddles, a few, or many.
+    pub const DRY: u8 = 13;
+    pub const DAMP: u8 = 14;
+    pub const WET: u8 = 15;
+    /// The dark outside of a room, where no lamp shines.
+    pub const OUTSIDE: u8 = 16;
+}
+
 /// All pieces known so far, for one density.
 pub struct Tileset {
     stock: Stock,
@@ -220,6 +238,36 @@ impl Tileset {
 
     pub fn key(&self, i: u32) -> Option<&Key> {
         self.keys.get(i as usize)
+    }
+
+    /// What a piece is to light and weather, in five bits: see [`Surface`].
+    pub fn surface(&self, i: u32) -> u8 {
+        let known = |m: u16| self.stock.materials.get(usize::from(m));
+        let ground = |m: u16| match known(m) {
+            Some(m) if m.glow > 0.0 || m.tags.iter().any(|t| t.0 == "cold") => 0,
+            Some(m) if m.puddles <= 0.0 => Surface::DRY,
+            Some(m) if m.puddles <= 0.5 => Surface::DAMP,
+            Some(_) => Surface::WET,
+            None => 0,
+        };
+        let water = |m: u16, depth: u8| match known(m) {
+            Some(m) if m.glow <= 0.0 => Surface::WATER + depth.min(2),
+            _ => 0,
+        };
+        match self.keys.get(i as usize) {
+            Some(Key::Wall(w)) => Surface::WALL + w.face as u8,
+            Some(Key::Liquid {
+                material, depth, ..
+            }) => water(*material, *depth),
+            Some(Key::Ground { material, .. }) => ground(*material),
+            Some(Key::Skirt(_)) => Surface::OUTSIDE,
+            Some(Key::Band(b)) => match b.style {
+                key::Style::Shoal { liquid, depth } => water(liquid, depth),
+                key::Style::Grow { over, .. } => ground(over),
+                _ => Surface::EDGE,
+            },
+            _ => 0,
+        }
     }
 
     pub const fn len(&self) -> usize {

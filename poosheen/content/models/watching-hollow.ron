@@ -1,0 +1,43 @@
+// A hollow under a mound. It has more eyes than it needs.
+(
+    front: 0.55,
+    skins: [
+        (ramp: "soil", grain: Some(Rock(0.26))),
+        (ramp: "moss", grain: Some(Leaves(0.18))),
+        (ramp: "soot"),
+        (ramp: "petal-yellow", glow: 1, bare: true),
+        (ramp: "bark"),
+    ],
+    bones: [
+        (name: "a", at: (-0.08, 0.3, 0.26)),
+        (name: "b", at: (0.12, 0.3, 0.16)),
+        (name: "tuft", at: (-0.4, 0.1, 0.2)),
+    ],
+    parts: [
+        (skin: 0, shape: Egg((0.46, 0.36, 0.42)), at: (0, -0.06, 0.06)),
+        (skin: 1, shape: Egg((0.42, 0.32, 0.18)), at: (0, -0.12, 0.34), join: Soft(0.05)),
+        (skin: 2, shape: Egg((0.25, 0.22, 0.23)), at: (0.02, 0.26, 0.18), join: Cut),
+        (skin: 2, shape: Egg((0.25, 0.06, 0.23)), at: (0.02, 0.1, 0.18)),
+        (skin: 4, shape: Limb(to: (0.04, 0.06, 0.32), from_r: 0.07, to_r: 0.055), at: (-0.34, 0.2, 0.02)),
+        (skin: 4, shape: Limb(to: (0.25, 0, 0.12), from_r: 0.055, to_r: 0.05), at: (-0.3, 0.26, 0.34), join: Soft(0.03)),
+        (skin: 4, shape: Limb(to: (0.29, 0, -0.06), from_r: 0.05, to_r: 0.05), at: (-0.05, 0.26, 0.46), join: Soft(0.03)),
+        (skin: 4, shape: Limb(to: (0.1, -0.04, -0.38), from_r: 0.05, to_r: 0.03), at: (0.24, 0.26, 0.4), join: Soft(0.03)),
+        (skin: 4, shape: Limb(to: (0.03, 0.04, -0.12), from_r: 0.035, to_r: 0.014), at: (0.1, 0.26, 0.44)),
+        (bone: "a", skin: 3, shape: Egg((0.042, 0.03, 0.045)), at: (-0.065, -0.13, 0)),
+        (bone: "a", skin: 3, shape: Egg((0.042, 0.03, 0.045)), at: (0.065, -0.13, 0)),
+        (bone: "b", skin: 3, shape: Egg((0.026, 0.03, 0.03)), at: (-0.045, -0.11, -0.05)),
+        (bone: "b", skin: 3, shape: Egg((0.026, 0.03, 0.03)), at: (0.045, -0.11, -0.05)),
+        (bone: "tuft", skin: 1, shape: Blade(half: 0.045, length: 0.24, thick: 0.03, bend: 0.04)),
+        (bone: "tuft", skin: 1, shape: Blade(half: 0.045, length: 0.2, thick: 0.03, bend: 0.04), at: (0.06, 0.02, 0), turn: (0, 28, 0)),
+        (bone: "tuft", skin: 1, shape: Blade(half: 0.045, length: 0.19, thick: 0.03, bend: 0.04), at: (-0.06, 0.02, 0), turn: (0, -28, 0)),
+    ],
+    clips: {
+        "idle": (seconds: 4, frames: 12, tracks: [
+            (bone: "a", of: Swell, keys: [(0.3, (0, 0, 0)), (0.35, (0, 0, -1)), (0.42, (0, 0, -1)), (0.47, (0, 0, 0))]),
+            (bone: "a", of: Move, keys: [(0.1, (0, 0, 0)), (0.16, (0.03, 0, 0)), (0.4, (0.03, 0, 0)), (0.5, (-0.03, 0, 0)), (0.9, (-0.03, 0, 0)), (0.97, (0, 0, 0))]),
+            (bone: "b", of: Swell, keys: [(0.65, (0, 0, 0)), (0.7, (0, 0, -1)), (0.77, (0, 0, -1)), (0.82, (0, 0, 0))]),
+            (bone: "tuft", of: Turn, waves: [(amount: (0, 11, 0))]),
+        ]),
+    },
+    views: 1,
+)

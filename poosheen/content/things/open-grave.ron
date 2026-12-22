@@ -1,0 +1,7 @@
+(
+    name: "Open grave",
+    about: "Occupied.",
+    tags: ["grave", "wrong"],
+    models: [("open-grave", 1)],
+    solid: true,
+)

@@ -14,7 +14,7 @@
     guard: (0.4, 1.5, 0.6),
     puts: [
         (what: Things([("iron-bars", 1)]), at: Rows(3, 3), many: 0.7, with: [("iron-bars", (1, 0)), ("haystack", (0, -1))]),
-        (what: Things([("bones", 1)]), at: Strewn, many: 0.02),
+        (what: Things([("bones", 2), ("hanging-cage", 2)]), at: Strewn, many: 0.02),
     ],
     foes: 0.7,
 )

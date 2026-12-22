@@ -1,0 +1,41 @@
+// A banner on a spear, driven into the ground at a run. Nobody came back for it.
+(
+    front: 0.6,
+    skins: [
+        (ramp: "wood-dark", grain: Some(Wood(0.06))),
+        (ramp: "crimson", grain: Some(Weave(0.07))),
+        (ramp: "iron", shine: 0.6, polish: 0.4),
+        (ramp: "gold", shine: 0.8, polish: 0.5),
+        (ramp: "soil"),
+    ],
+    bones: [
+        (name: "pole", at: (-0.1, 0, 0.04), turn: (0, 14, 0)),
+        (name: "a", parent: Some("pole"), at: (0.03, 0.03, 1.22)),
+        (name: "b", parent: Some("a"), at: (0.3, 0, -0.02)),
+        (name: "c", parent: Some("a"), at: (0.12, 0, -0.34)),
+    ],
+    parts: [
+        (skin: 4, shape: Egg((0.24, 0.18, 0.07)), at: (-0.1, 0.02, 0)),
+        (bone: "pole", skin: 0, shape: Limb(to: (0, 0, 1.36), from_r: 0.045, to_r: 0.04), at: (0, 0, 0)),
+        (bone: "pole", skin: 2, shape: Cone(base: 0.075, tip: 0, height: 0.24), at: (0, 0, 1.36)),
+        (bone: "pole", skin: 2, shape: Box((0.12, 0.03, 0.025), 0.01), at: (0, 0, 1.36)),
+        (bone: "a", skin: 1, shape: Box((0.17, 0.022, 0.27), 0.01), at: (0.15, 0, -0.24)),
+        (bone: "b", skin: 1, shape: Box((0.13, 0.022, 0.2), 0.01), at: (0.1, 0, -0.2), turn: (0, 6, 0)),
+        (bone: "b", skin: 1, shape: Blade(half: 0.08, length: 0.26, thick: 0.03, bend: 0.05), at: (0.18, 0, -0.12), turn: (0, 172, 0)),
+        (bone: "c", skin: 1, shape: Blade(half: 0.1, length: 0.36, thick: 0.03, bend: 0.04), at: (-0.06, 0, -0.1), turn: (0, 184, 0)),
+        (bone: "c", skin: 1, shape: Blade(half: 0.08, length: 0.22, thick: 0.03, bend: 0.04), at: (0.12, 0, -0.1), turn: (0, 176, 0)),
+    ],
+    marks: [
+        (bone: "a", skin: 3, shape: Ring(r: 0.085, tube: 0.026), at: (0.15, 0, -0.2), turn: (90, 0, 0), on: Some("a")),
+    ],
+    clips: {
+        "idle": (seconds: 2, frames: 8, tracks: [
+            (bone: "a", of: Turn, waves: [(amount: (0, 5, 0))]),
+            (bone: "b", of: Turn, waves: [(amount: (0, 13, 0), phase: -0.2)]),
+            (bone: "b", of: Move, waves: [(amount: (0.02, 0, 0.03), phase: -0.2)]),
+            (bone: "c", of: Turn, waves: [(amount: (0, 12, 0), phase: -0.3)]),
+            (bone: "pole", of: Turn, waves: [(amount: (0, 1.5, 0))]),
+        ]),
+    },
+    views: 1,
+)

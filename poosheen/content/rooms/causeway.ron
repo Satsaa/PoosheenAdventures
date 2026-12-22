@@ -12,6 +12,7 @@
     guard: (0.3, 1, 1),
     puts: [
         (what: Pillar, at: Corners, many: 0.7),
+        (what: Glow, at: Shore, many: 0.05),
     ],
     foes: 0.6,
 )

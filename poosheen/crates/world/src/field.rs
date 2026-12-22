@@ -625,6 +625,28 @@ pub fn keep_landings(f: &mut Field, content: &Content) {
     }
 }
 
+/// For each tile the number of the water it is part of: liquid of one level that hangs together. 0 on land.
+pub fn bodies(area: &Area) -> Vec<u32> {
+    let wet = |p: Point| {
+        area.tile(p)
+            .and_then(whole)
+            .filter(|c| matches!(c.form, Form::Liquid { .. }))
+    };
+    let mut seen = vec![false; area.tiles.len()];
+    let mut out = vec![0; area.tiles.len()];
+    let mut n = 0;
+    for i in 0..area.tiles.len() {
+        let p = Point::new(i as i32 % area.w, i as i32 / area.w);
+        let Some(c) = wet(p).filter(|_| !seen[i]) else {
+            continue;
+        };
+        n += 1;
+        let same = |q: Point| wet(q).is_some_and(|d| d.level == c.level);
+        flood(p, &mut seen, area, same, |q| out[area.index(q)] = n);
+    }
+    out
+}
+
 /// Each water one can swim all over: a tile of it, and the ground around it with the water's level.
 pub fn waters(area: &Area, content: &Content) -> Vec<(Point, Vec<(Point, i8)>)> {
     let swim = Moving::new(&Area::new("", area.kind, 0, 0), content).swims();

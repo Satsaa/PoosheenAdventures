@@ -12,7 +12,7 @@
     lit: 0.4,
     guard: (0, 0.8, 1),
     puts: [
-        (what: Glow, at: Shore, many: 0.06),
+        (what: Glow, at: Shore, many: 0.12),
     ],
     foes: 0.4,
 )

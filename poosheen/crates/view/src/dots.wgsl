@@ -75,6 +75,31 @@ fn beam(q: vec2<i32>, size: vec2<i32>) -> f32 {
     return floor(core * ends * streak * breath * 9.0 + 0.5) / 9.0;
 }
 
+// Smooth noise over the map, its marks as many pixels large as asked.
+fn cloud(p: vec2<f32>) -> f32 {
+    let i = vec2<i32>(floor(p));
+    let f = smoothstep(vec2<f32>(0.0), vec2<f32>(1.0), fract(p));
+    let row = vec2<i32>(i.y, i.y + 1) * 7919;
+    let a = mix(speck(i.x + row.x), speck(i.x + 1 + row.x), f.x);
+    let b = mix(speck(i.x + row.y), speck(i.x + 1 + row.y), f.x);
+    return mix(a, b, f.y);
+}
+
+// Whether a pixel of a wisp is there. Thick in its middle and low down, torn into tongues and then loose pixels
+// toward its edge. The pattern belongs to the map, so wisps that overlap tear alike and make one flame.
+fn wisp(q: vec2<i32>, size: vec2<i32>, at: vec2<i32>) -> bool {
+    if size.x <= 1 {
+        return q.y == 0;
+    }
+    let d = (vec2<f32>(q) + 0.5) / vec2<f32>(size) * 2.0 - 1.0;
+    let far = length(vec2<f32>(d.x * (1.25 - 0.35 * d.y), d.y));
+    let p = vec2<f32>(at) + vec2<f32>(0.0, view.seconds * 46.0);
+    let torn = cloud(p / vec2<f32>(2.6, 5.5)) * 0.7 + speck(at.x * 31 + (at.y + i32(view.seconds * 24.0)) * 7919) * 0.3;
+    // Small ones are nearly whole, or little would be left of a candle.
+    let least = mix(0.8, 0.3, clamp(f32(size.x - 3) / 12.0, 0.0, 1.0));
+    return far < least + (1.1 - least) * torn;
+}
+
 @fragment
 fn fs(in: Out) -> Seen {
     let shape = in.form.z & 7u;
@@ -93,6 +118,10 @@ fn fs(in: Out) -> Seen {
     } else if shape == 4u {
         a *= beam(q, size);
         if a <= 0.0 {
+            discard;
+        }
+    } else if shape == 5u {
+        if !wisp(q, size, vec2<i32>(floor(in.pos.xy)) + view.corner) {
             discard;
         }
     } else if shape >= 2u {

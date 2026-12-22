@@ -9,7 +9,7 @@
         "b.b.bc",
     ],
     key: {
-        'b': Any([("bones", 1)]),
+        'b': Any([("bones", 1), ("bone-totem", 0.4)]),
         'c': Prize([("chest", 1), ("pot", 1)]),
     },
 )

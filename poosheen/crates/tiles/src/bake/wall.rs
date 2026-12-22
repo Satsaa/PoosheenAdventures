@@ -5,7 +5,7 @@ use super::{FLAT, Frame, Stock, facing, line, offset, texel, triangle};
 use crate::key::{
     Edge, GROUND_PERIOD, Hang, Mitre, Over, Phase, REACH, Rim, Skirt, Stair, WALL_PERIOD, Wall,
 };
-use crate::noise::{hash, noise, wave};
+use crate::noise::{cells, hash, noise, unit, wave};
 use crate::paint::{Ink, MIDDLE, Spot, look};
 use art::Texel;
 use content::Build;
@@ -37,6 +37,28 @@ pub fn up_wall(face: Dir8, x: i32, y: i32, px: i32) -> f32 {
 fn along(face: Dir8, phase: u8, x: i32, y: i32, px: i32) -> f32 {
     let sideways = matches!(face, Dir8::E | Dir8::W);
     (i32::from(phase) * px + if sideways { y } else { x }) as f32 + 0.5
+}
+
+/// Which of the uneven pieces of a line a spot is on, where on it from -1 to 1, and how wide that is.
+fn pillar(u: f32, size: f32, period: f32, seed: u32) -> (i32, f32, f32) {
+    let n = cells(period, size);
+    let one = period / n as f32;
+    let x = u / one;
+    let i = x.floor() as i32;
+    let from = |i: i32| i as f32 + 0.7 * (unit(hash(i.rem_euclid(n), 5, seed), 0) - 0.5);
+    let i = if x < from(i) {
+        i - 1
+    } else if x >= from(i + 1) {
+        i + 1
+    } else {
+        i
+    };
+    let (a, b) = (from(i), from(i + 1));
+    (
+        i.rem_euclid(n),
+        (x - a) / (b - a) * 2.0 - 1.0,
+        (b - a) * one,
+    )
 }
 
 impl Stock {
@@ -131,8 +153,8 @@ impl Stock {
             Rim::Goes => {}
         }
         match self.near_mitre(w.mitre, x, y) {
-            // Rock is worn at its corners, laid stone has a clean edge.
-            Some(Mitre::Outside) if self.natural(w.material) => ink.step += 1.0,
+            // Rock is worn round at its corners, and light turns there. Laid stone has a clean edge.
+            Some(_) if self.natural(w.material) => {}
             Some(Mitre::Outside) => ink.step = ink.step.max(MIDDLE) + 1.0,
             Some(Mitre::Inside) => ink.step = ink.step.min(MIDDLE) - 2.0,
             None => {}
@@ -345,6 +367,9 @@ impl Stock {
                 texel(&ink, &frame, 0.0, m)
             });
         }
+        if !o.laid && self.natural(o.material) {
+            return self.crag(o.material, along, below);
+        }
         let mut ink = self.masonry(o.material, along, below, 1.0, face);
         let lip = (p * 0.1).round();
         if below < lip {
@@ -353,20 +378,81 @@ impl Stock {
         } else if below < lip + 1.0 {
             ink.step = 0.0;
         }
-        let n = |size: f32, k: u32| {
-            wave(
-                along / p,
-                size,
-                f32::from(WALL_PERIOD),
-                seed(o.material) ^ k,
-            )
-        };
-        let wobble = if o.laid || !self.natural(o.material) {
-            0.0
-        } else {
-            n(0.3, 5) * 0.8 + n(0.11, 6) * 0.2
-        };
-        self.sink(o.material, ink, below, wobble, REACH as f32 - 0.5, &frame)
+        self.sink(o.material, ink, below, 0.0, REACH as f32 - 0.5, &frame)
+    }
+
+    /// Rock that hangs in the air: pillars of uneven width and length, round, broken by ledges, each ending in a tip,
+    /// with darker ones in the gaps behind. What grows on top droops over the edge. All of it hangs straight down
+    /// whatever way the edge runs, so a slanting edge shows no flat side.
+    fn crag(&self, material: u16, along: f32, below: f32) -> Option<Texel> {
+        let p = self.px as f32;
+        let period = f32::from(WALL_PERIOD);
+        let own = seed(material);
+        let m = self.material(material);
+        let (u, d) = (along / p, below / p);
+        let blade = unit(hash((along / 2.0) as i32, 3, own), 1);
+        let droops = 0.08 + 0.07 * (wave(u, 0.6, period, own ^ 31) + 1.0) + 0.13 * blade * blade;
+        let fringe = (droops * p).round().max(2.0);
+        if below < fringe {
+            let step = if below < 1.0 {
+                MIDDLE + 2.0
+            } else if below >= fringe - 1.0 {
+                MIDDLE - 2.0
+            } else {
+                MIDDLE + (blade * 2.0).round() - 1.0
+            };
+            let ink = Ink {
+                ramp: m.ramp.index,
+                step,
+                lean: [0.0; 2],
+                rise: 0.0,
+                glow: 0.0,
+            };
+            return Some(texel(&ink, &FLAT, 0.0, m));
+        }
+        let frame = facing(Dir8::S);
+        let bend = (noise(u, d, 0.7, [period, 4.0], own ^ 21) - 0.5) * 0.4 * d.min(1.0);
+        let swell = wave(u, 1.7, period, own ^ 22) * 0.5 + 0.5;
+        for (behind, size) in [(0.0, 0.66), (1.0, 0.4)] {
+            let (id, t, wide) = pillar(u + bend + behind * 0.2, size, period, own ^ 23);
+            let r = unit(hash(id, 7, own), behind as u32);
+            let long = (0.5 + 0.75 * r + 0.95 * swell) * (1.0 - 0.12 * behind);
+            let ragged = 0.06 * wave(u, 0.1, period, own ^ 24);
+            let left = (long * (1.0 - 0.6 * t * t) + ragged - d) * p;
+            if left <= 0.0 {
+                continue;
+            }
+            let ramp = self.wall_ramp(material);
+            if left < 1.0 {
+                return Some(line(ramp, &frame));
+            }
+            // Ledges at heights of each pillar's own, lit on top and cracked beneath, sagging to the sides.
+            let every = 0.34 + 0.3 * r;
+            let ledge = (d / every + r * 5.0 + 0.3 * t * t).rem_euclid(1.0) * every * p;
+            let mut step = MIDDLE + 1.0 - (d / long * 3.2).floor() - 2.0 * behind;
+            if ledge < 1.0 {
+                step -= 2.0;
+            } else if ledge < 3.0 {
+                step += 1.0;
+            } else if noise(u, d, 0.12, [period, 4.0], own ^ 25) > 0.72 {
+                step -= 1.0;
+            }
+            if below < fringe + 2.0 {
+                step -= 2.0;
+            }
+            if (1.0 - t.abs()) * wide * p * 0.5 < 1.0 {
+                step = 0.0;
+            }
+            let ink = Ink {
+                ramp,
+                step: step.max(0.0),
+                lean: [t, 0.0],
+                rise: 0.0,
+                glow: 0.0,
+            };
+            return Some(texel(&ink, &frame, 0.0, m));
+        }
+        None
     }
 
     /// Where a pixel is on a stair: from the left side of its strip as one looks down it, the strip's width,

@@ -12,8 +12,8 @@
         "t.......t",
     ],
     key: {
-        'f': Any([("torch", 1)]),
-        'g': Any([("gravestone", 1)], 0.8),
+        'f': Any([("torch", 1), ("cold-lamp", 2)]),
+        'g': Any([("gravestone", 2), ("crooked-grave", 2), ("open-grave", 0.6)], 0.8),
         't': Any([("dead-tree", 1)]),
     },
 )

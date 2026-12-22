@@ -20,7 +20,7 @@ struct Inst {
     @location(2) slot: u32,
     // Seconds ahead in 1/64, drawing to hold or 0xffff.
     @location(3) play: vec2<u32>,
-    // Layer, 1 stands | 2 is a thing, swap low and high.
+    // Layer, 1 stands | 2 is a thing | 4 times its surface, swap low and high.
     @location(4) misc: vec4<u32>,
 };
 
@@ -85,7 +85,7 @@ fn fs(in: Flat) -> Layers {
         a.y = 0.0;
         c.z = 0.0;
     }
-    let flags = in.info.w >> 8u;
+    let flags = i32(u32(in.info.w) >> 8u);
     let stands = (flags & 1) != 0;
     if in.swap != 0u {
         let ramp = u32(a.x * 255.0 + 0.5) | (u32(a.y * 255.0 + 0.5) << 8u);
@@ -114,7 +114,8 @@ fn fs(in: Flat) -> Layers {
     var out: Layers;
     let solid = a.w > 0.75;
     // Says that something is here, whether it is more than a line, and whether it is a thing or the ground.
-    let kind = 128.0 + select(0.0, 64.0, solid) + select(0.0, 32.0, (flags & 2) != 0);
+    let kind = 128.0 + select(0.0, 64.0, solid) + select(0.0, 32.0, (flags & 2) != 0)
+        + f32(flags >> 2);
     out.paint = vec4<f32>(a.xyz, kind / 255.0);
     out.normal = vec4<f32>(b.xyz, c.x);
     let zz = u32(clamp(z + 8192, 0, 65535));

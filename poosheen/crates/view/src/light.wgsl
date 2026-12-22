@@ -11,6 +11,7 @@ struct Light {
     // lamps on, shadows on, open sky, height of the highest pixel
     on: vec4<i32>,
     hue: vec4<f32>,       // own, pixels per tile of the gloom or 0, deep, whether under the sky
+    soil: vec4<f32>,      // wet, white with snow, rain, pixels per tile
 };
 @group(0) @binding(0) var<uniform> l: Light;
 @group(0) @binding(1) var paint: texture_2d<f32>;
@@ -128,15 +129,21 @@ fn stained(c: vec3<f32>, light: vec3<f32>, soak: f32, own: f32) -> vec3<f32> {
     return max(bare + (c - vec3<f32>(gray)) * bright * own, vec3<f32>(0.0));
 }
 
-// Whether something rises from the ground right behind this pixel, which leaves it less open to the sky.
+// Whether something rises from the ground right behind this pixel, which leaves it less open to the sky. Land does so
+// from the sides too. A thing only right under its foot, or it would seem to throw a second shadow.
 fn nook(p: vec2<i32>, z: i32) -> bool {
     for (var i = 0; i < 3; i++) {
         let q = p + select(vec2<i32>(i * 6 - 6, -1), vec2<i32>(0, -3), i == 1);
-        if inside(q) && kind(q) != 0 {
-            let up = height(q) - z;
-            if up >= 2 && up < 12 {
-                return true;
-            }
+        if !inside(q) {
+            continue;
+        }
+        let k = kind(q);
+        if k == 0 || ((k & 32) != 0 && i != 1) {
+            continue;
+        }
+        let up = height(q) - z;
+        if up >= 2 && up < select(12, 4, (k & 32) != 0) {
+            return true;
         }
     }
     return false;
@@ -186,6 +193,111 @@ fn reaches(at: vec2<f32>) -> f32 {
 const STEPS = 5.0;
 fn stepped(v: f32, off: f32) -> f32 {
     return max(floor(v * STEPS + 0.5 + off * min(v * STEPS, 1.0)), 0.0) / STEPS;
+}
+
+// Surfaces, as `tiles::Surface` numbers them.
+const WATER = 9;
+const EDGE = 12;
+const DRY = 13;
+const DAMP = 14;
+const WET = 15;
+const OUTSIDE = 16;
+fn surface(p: vec2<i32>) -> i32 {
+    if !inside(p) {
+        return 0;
+    }
+    return kind(p) & 31;
+}
+
+fn is_water(s: i32) -> bool {
+    return s >= WATER && s < EDGE;
+}
+
+const DIAG = 0.7071;
+fn heading(face: i32) -> vec2<f32> {
+    let k = face - 1;
+    let step = select(1.0, DIAG, (k & 1) == 1);
+    let x = select(select(-step, step, k < 4), 0.0, k % 4 == 0);
+    let y = select(select(step, -step, k < 2 || k > 6), 0.0, k % 4 == 2);
+    return vec2<f32>(x, y);
+}
+
+// Cliffs are built of flat stretches. Where two meet, each turns a little toward the other, so that light goes round.
+fn round_corner(p: vec2<i32>, z: i32, face: i32) -> vec2<f32> {
+    var sum = vec2<f32>(0.0);
+    var many = 0.0;
+    for (var i = 0; i < 16; i++) {
+        let far = l.soil.w * select(0.28, 0.55, i >= 8);
+        let q = p + vec2<i32>(round(heading(i % 8 + 1) * far));
+        let s = surface(q);
+        if s >= 1 && s <= 8 && abs(height(q) - z) < i32(l.soil.w) {
+            sum += heading(s);
+            many += 1.0;
+        }
+    }
+    if many == 0.0 {
+        return vec2<f32>(0.0);
+    }
+    return sum / many - heading(face);
+}
+
+// How far north of a pixel of a level surface something stands on it, up to `most`, or 0.
+fn stands_behind(p: vec2<i32>, z: i32, most: i32) -> i32 {
+    for (var i = 1; i <= most; i++) {
+        let q = p - vec2<i32>(0, i);
+        if !inside(q) {
+            return 0;
+        }
+        let k = kind(q);
+        let s = k & 31;
+        if (k & 32) != 0 || (s == 0 && k != 0) || (s >= 1 && s <= 8) {
+            return select(0, i, abs(height(q) - z) < 5);
+        }
+    }
+    return 0;
+}
+
+// Whether something stands on water close by: 0 far, 1 at the bright line around it, 2 right at it.
+fn coast(p: vec2<i32>, z: i32, wide: f32) -> i32 {
+    var best = 9.0;
+    for (var y = -4; y <= 4; y++) {
+        for (var x = -4; x <= 4; x++) {
+            // Seen slantwise, a ring is an oval.
+            let far = length(vec2<f32>(f32(x), f32(y) * 1.3));
+            let q = p + vec2<i32>(x, y);
+            if far >= best || !inside(q) {
+                continue;
+            }
+            let k = kind(q);
+            if k != 0 && ((k & 32) != 0 || (k & 31) == 0) && abs(height(q) - z) < 4 {
+                best = far;
+            }
+        }
+    }
+    return select(select(0, 1, best <= wide + 1.0), 2, best <= wide);
+}
+
+// Rings where drops fall: how bright, by a pixel of the world and the time.
+fn drops(world: vec2<i32>, hard: f32) -> f32 {
+    let cell = vec2<i32>(18, 12);
+    var most = 0.0;
+    for (var i = 0; i < 2; i++) {
+        let at = world + i * vec2<i32>(9, 6);
+        let c = vec2<i32>(floor(vec2<f32>(at) / vec2<f32>(cell)));
+        let own = speck(c + i * 57);
+        let t = l.air.w * 1.3 + own * 7.0;
+        let turn = i32(floor(t));
+        if speck(c * 3 + vec2<i32>(turn, i)) > hard {
+            continue;
+        }
+        let mid = vec2<f32>(c * cell) + vec2<f32>(5.0 + 8.0 * speck(c + turn), 4.0 + 4.0 * speck(c - turn));
+        let d = (vec2<f32>(at) + 0.5 - mid) * vec2<f32>(1.0, 1.6);
+        let r = fract(t) * 6.0;
+        if abs(length(d) - r) < 0.6 {
+            most = max(most, 1.0 - fract(t));
+        }
+    }
+    return most;
 }
 
 // Whether a thing ends here toward the light from behind: beside or above it is something far lower.
@@ -246,6 +358,40 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
         glow = c.w;
     }
 
+    let what = k & 31;
+    var bent = 0.0;
+    let straight = n;
+    if what >= 1 && what <= 8 {
+        let bend = round_corner(p, z, what);
+        bent = length(bend);
+        // It turns, but stays as steep.
+        let turned = n.xy + bend;
+        n = vec3<f32>(turned * length(n.xy) / max(length(turned), 0.001), n.z);
+    }
+    // Rain and snow, on what lies under the open sky.
+    var pool = false;
+    var brim = false;
+    var snowed = 0.0;
+    if filled && l.hue.w > 0.0 && l.soil.x + l.soil.y > 0.0 {
+        let at = vec2<f32>(world);
+        if what >= DAMP {
+            // The same hollows fill first and dry last.
+            let hollow = billow(at / vec2<f32>(26.0, 17.0) + 71.0) * 0.75 + billow(at / vec2<f32>(8.0, 6.0)) * 0.25;
+            let deep_in = hollow - 1.0 + l.soil.x * select(0.40, 0.56, what == WET);
+            pool = deep_in > 0.0;
+            brim = deep_in < 0.018;
+        }
+        if l.soil.y > 0.0 && (what < WATER || what > EDGE) {
+            let drift = billow(at / vec2<f32>(19.0, 14.0) + 23.0) * 0.6 + billow(at / 5.0) * 0.4;
+            let open = select(smoothstep(0.45, 0.8, n.z), 1.0, what >= DRY);
+            snowed = step(1.0 - l.soil.y * 0.85 * open, drift + select(0.0, 0.12, thing));
+        }
+    }
+    let mirrors = is_water(what) || pool;
+    if pool {
+        n = vec3<f32>(0.0, 0.0, 1.0);
+    }
+
     // Eyes grow used to the hour: steps follow from how a pixel is lit compared with level ground, and how dark the
     // hour is follows from the color of its light. So night keeps all of a ramp's contrast.
     let level = l.sky.w + l.sun.w * max(l.toward.z, 0.0);
@@ -256,7 +402,9 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
     // How much a cast shadow takes. It goes with the power of the sun or moon, smoothly and not in steps, so that one
     // has faded out before the other's fades in.
     var dark = 0.0;
-    if filled && l.on.y != 0 && facing > 0.0 && l.sun.w > 0.02 {
+    // Where only the bend of a corner turns a wall to the sun, a ray along the flat wall would keep meeting it.
+    let sees = select(facing, dot(straight, l.toward.xyz) - 0.1, bent > 0.03);
+    if filled && l.on.y != 0 && sees > 0.0 && l.sun.w > 0.02 {
         let along = max(abs(l.toward.x), max(abs(l.toward.y - l.toward.z), 0.35));
         if blocked(p, z, l.toward.xyz / along, 150) {
             dark = smoothstep(0.0, 0.4, l.sun.w);
@@ -290,24 +438,9 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
             let spot = textureLoad(lamps, at, 0);
             let what = textureLoad(lamps, at + vec2<i32>(1, 0), 0);
             let power = what.w * l.air.x;
-            // The air around the lamp, as seen on the picture.
-            let off = vec2<f32>(f32(world.x) + 0.5 - spot.x, f32(world.y) + 0.5 - (spot.y - spot.z));
-            let away = 1.0 - length(off) / spot.w * 1.9;
-            if away > 0.0 {
-                fog += away * away * power;
-                haze += what.xyz * away * away * power;
-            }
-            if !filled {
-                continue;
-            }
             let d = spot.xyz - here;
             let far = length(d);
-            if far >= spot.w {
-                continue;
-            }
-            // Falls off fast at first and runs out gently.
-            let left = 1.0 - far / spot.w;
-            let near = left * (0.3 + 0.7 * left) * power;
+            // Walls and what stands about keep its light from here, and from the air before here.
             var free = 1.0;
             if l.on.y != 0 {
                 let more = textureLoad(lamps, at + vec2<i32>(2, 0), 0);
@@ -315,6 +448,26 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
                     free -= shade(-d.xy, id, more.y, (f32(z) - spot.z + more.x) / more.y);
                 }
             }
+            if filled && (k & 63) == OUTSIDE {
+                free = 0.0;
+            }
+            // The air around the lamp, as seen on the picture.
+            let off = vec2<f32>(f32(world.x) + 0.5 - spot.x, f32(world.y) + 0.5 - (spot.y - spot.z));
+            let away = 1.0 - length(off) / spot.w * 1.9;
+            if away > 0.0 {
+                let glows = away * away * power * free;
+                fog += glows;
+                haze += what.xyz * glows;
+            }
+            if !filled {
+                continue;
+            }
+            if far >= spot.w {
+                continue;
+            }
+            // Falls off fast at first and runs out gently.
+            let left = 1.0 - far / spot.w;
+            let near = left * (0.3 + 0.7 * left) * power;
             let to = d / max(far, 0.001);
             let falls = near * free * (0.45 + 0.55 * max(dot(n, to), 0.0));
             fire += falls;
@@ -369,12 +522,18 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
     if filled {
         let ramp = i32(a.x * 255.0 + 0.5) + i32(a.y * 255.0 + 0.5) * 256;
         let own = a.z * 6.0;
+        var lift = 0.0;
         if (k & 64) == 0 {
             let ink = textureLoad(palette, vec2<i32>(7, ramp), 0).xyz;
             let soft = clamp(light - 0.7, 0.0, 0.5) * 0.35;
             color = mix(ink, in_ramp(1.0, ramp), soft) * (0.35 + 0.65 * tint) * mix(1.0, 0.75, deep);
         } else {
+            // On a bend the border between two steps breaks up instead of running straight down.
+            if bent > 0.03 {
+                light += (billow(vec2<f32>(world) / 3.0) - 0.5) * 0.14;
+            }
             var step = band(light);
+            lift = step;
             let shaded = step < 0.0;
             // Level ground stays readable as the same ground in shade and right under a lamp.
             if n.z > 0.9 && !thing {
@@ -397,6 +556,55 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
             color = stained(color, tint, l.air.z * still, l.hue.x * still);
             if rim {
                 color = mix(color, l.rim.xyz, edge_light * 0.3);
+            }
+        }
+        if pool {
+            // The sky lies in it, in still patches, within a dark brim.
+            let glint = billow(vec2<f32>(world) / vec2<f32>(15.0, 4.0) + vec2<f32>(l.air.w * 0.25, 5.0));
+            let sky = vec3<f32>(0.42, 0.54, 0.76) * (0.75 + 0.25 * floor(glint * 3.2));
+            color = select(sky, in_ramp(1.0, ramp), brim);
+            color = stained(color, tint, l.air.z * still, l.hue.x * still);
+        } else if l.soil.x > 0.0 && what >= DRY {
+            // Wet ground is darker and deeper in color.
+            let wet = mix(vec3<f32>(dot(color, GRAY)), color, 1.25) * 0.72;
+            color = mix(color, max(wet, vec3<f32>(0.0)), l.soil.x);
+        }
+        if snowed > 0.0 {
+            color = mix(vec3<f32>(0.42, 0.50, 0.72), vec3<f32>(0.90, 0.94, 1.0), clamp(0.72 + lift * 0.2, 0.0, 1.0));
+            color = stained(color, tint, l.air.z * still, l.hue.x * still);
+        }
+        if mirrors && snowed == 0.0 {
+            // What stands in water goes on below its line and is lost with the depth.
+            let most = i32(l.soil.w * 0.8);
+            let foot = stands_behind(p, z, most);
+            if foot > 0 {
+                let sway = i32(round(sin(f32(world.y) * 0.9 + l.air.w * 2.2) * (0.4 + f32(foot) * 0.05)));
+                let q = clamp(p - vec2<i32>(sway, foot * 2 - 1), vec2<i32>(0), l.size - 1);
+                let there = textureLoad(paint, q, 0);
+                let lit_there = kind(q);
+                if lit_there != 0 && !is_water(lit_there & 31) && (lit_there & 31) < DRY {
+                    let r2 = i32(there.x * 255.0 + 0.5) + i32(there.y * 255.0 + 0.5) * 256;
+                    let gone = f32(foot) / f32(most);
+                    let much = floor((1.0 - gone) * 4.0 + 0.99) / 4.0 * select(0.65, 0.45, pool);
+                    let own_there = in_ramp(max(there.z * 6.0 - 1.0, 0.0), r2);
+                    color = mix(color, own_there * mix(vec3<f32>(0.8), color * 1.6, 0.4), much);
+                }
+            }
+            if is_water(what) {
+                let wave = 1.6 + 0.7 * sin(l.air.w * 1.7 + speck(world / 24) * 6.3);
+                let c = coast(p, z, wave);
+                if c == 2 {
+                    color = stained(in_ramp(own + 1.0, ramp), tint, l.air.z * still, l.hue.x * still);
+                } else if c == 1 && billow(vec2<f32>(world) / 4.0 + 11.0) > 0.36 {
+                    let foam = mix(in_ramp(6.0, ramp), vec3<f32>(0.86, 0.95, 1.0), 0.5);
+                    color = stained(foam, tint, l.air.z * still, l.hue.x * still);
+                }
+            }
+            if l.soil.z > 0.0 {
+                let ring = drops(world, l.soil.z * 0.4);
+                if ring > 0.15 {
+                    color = mix(color, vec3<f32>(0.78, 0.88, 1.0), 0.5 * ring);
+                }
             }
         }
         // Lamps shine into shadows.

@@ -1,4 +1,4 @@
 (
-    fit: (only: ["folk", "poosheen"]),
+    fit: (only: ["folk", "poosheen"], never: ["mineral"]),
     ramps: [("main", ["rust", "ginger"]), ("pale", ["cream"]), ("dark", ["chocolate"]), ("accent", ["teal", "mint"])],
 )

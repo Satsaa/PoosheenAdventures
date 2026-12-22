@@ -604,7 +604,6 @@ impl Scene {
             if tiles > 2 && !great {
                 continue;
             }
-            let side = if great { 3 } else { 1 };
             out.push(Dot {
                 at: Point::new(t.at.x.div_euclid(per), t.at.y.div_euclid(per)),
                 // Over any mountain.
@@ -614,7 +613,11 @@ impl Scene {
                 cover: 1.0,
                 glow: 0.0,
                 emits: 0.0,
-                shape: DotShape::Block(side as u8, side as u8),
+                shape: if great {
+                    DotShape::Spark
+                } else {
+                    DotShape::Row(1)
+                },
             });
         }
     }

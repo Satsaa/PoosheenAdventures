@@ -4,6 +4,6 @@
     at: [("end", 5), ("key", 1), ("secret", 0), ("reward", 0.2), ("first", 0.2), ("way", 0), ("dry", 0)],
     weight: 2.5,
     build: House(shells: [("chapel", 1), ("stave_church", 1)], wide: (11, 15), deep: (8, 10), floors: (2, 3)),
-    beside: [("fire-bowl", 1), ("statue", 1)],
+    beside: [("fire-bowl", 1), ("statue", 1), ("chained-statue", 1)],
     court: [("processional", 2), ("pool-court", 2)],
 )

@@ -1,0 +1,19 @@
+(
+    name: "Where somebody brewed",
+    about: "Whatever it was meant to become, it became something.",
+    often: 0.04,
+    at: [("start", 0), ("settled", 0.3), ("sky", 0), ("beach", 0.2), ("ledge", 0.3), ("bog", 3), ("trees", 1.4)],
+    lay: [
+        " r... ",
+        "...k..",
+        ".m..h.",
+        "..k.. ",
+        " ..m. ",
+    ],
+    key: {
+        'r': Any([("charm-rope", 1)]),
+        'k': Any([("spilled-cauldron", 1)]),
+        'm': Any([("finger-fungus", 2), ("glow-bells", 2), ("mushroom", 1)]),
+        'h': Prize([("pot", 2), ("chest", 1)]),
+    },
+)

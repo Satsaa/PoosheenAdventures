@@ -1,0 +1,8 @@
+(
+    name: "Spilled cauldron",
+    about: "The recipe said not to stop stirring.",
+    tags: ["magic", "wrong", "glow"],
+    models: [("spilled-cauldron", 1)],
+    solid: true,
+    light: Some((color: 0xa4d83c, reach: 2.8, height: 0.2, power: 0.75, flicker: 0.1)),
+)

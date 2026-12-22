@@ -283,6 +283,7 @@ impl Supply for Yard {
             layer: n as u8,
             stands: None,
             ahead: 0.0,
+            surface: 0,
         };
         let mut all = vec![piece(0, chunk.y * side)];
         if self.wall && chunk.y == 0 {
@@ -335,6 +336,9 @@ impl<'a> Set<'a> {
                     own: 0.0,
                     deep: 0.0,
                     open: true,
+                    wet: 0.0,
+                    white: 0.0,
+                    rain: 0.0,
                 },
                 sprites: &self.sprites,
                 lamps: &self.lamps,
@@ -475,7 +479,7 @@ fn light_stays_where_it_belongs() {
         cover: 1.0,
         glow: 0.0,
         emits: 0.0,
-        shape: DotShape::Block(2, 2),
+        shape: DotShape::Row(4),
     }];
     let dots = changed(&plain, &set.draw(&mut off));
     assert_eq!(dots.len(), 4, "a dot of four pixels");
@@ -493,7 +497,8 @@ fn a_railing_hides_and_is_hidden_like_the_folk_beside_it() {
     // A bridge right across: one stands behind its near rail and before its far one.
     let legend = |c: char| {
         let (name, form) = match c {
-            'w' => ("water", Form::Liquid { depth: 1 }),
+            // Water would mirror whoever is on the bridge, and they would hide some of the glow of lava.
+            'w' => ("grass", Form::Void),
             _ => ("grass", Form::Floor),
         };
         let material = content.materials.find(name).expect("a ground").index;
@@ -530,7 +535,8 @@ fn a_railing_hides_and_is_hidden_like_the_folk_beside_it() {
         .max();
     assert!(
         seen.iter().all(|p| Some(p.y) <= foot),
-        "feet before the rail"
+        "feet before the rail at {foot:?}: {:?}",
+        seen.iter().filter(|p| Some(p.y) > foot).collect::<Vec<_>>()
     );
 }
 

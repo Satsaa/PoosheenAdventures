@@ -1,0 +1,1 @@
+(name: "Lamps where nobody lives", things: [("cold-lamp", 2), ("dead-lamp", 2)], at: Street, every: 15, suits: [("ruined", 1)], else: 0)

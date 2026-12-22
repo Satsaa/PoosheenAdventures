@@ -12,7 +12,8 @@
     lit: 0.5,
     guard: (0.3, 1.5, 0.8),
     puts: [
-        (what: Things([("bones", 2), ("rubble", 2)]), at: Strewn, many: 0.07),
+        (what: Things([("bones", 2), ("hanging-cage", 0.5), ("rubble", 2)]), at: Strewn, many: 0.07),
+        (what: Glow, at: Corners, many: 0.35),
     ],
     foes: 0.9,
 )

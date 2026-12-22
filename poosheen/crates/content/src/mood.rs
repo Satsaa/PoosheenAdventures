@@ -17,6 +17,12 @@ pub struct Mood {
     /// Particles that come with it, and how many of them: 1 is the particle's own density.
     #[serde(default)]
     pub brings: Vec<(Ref<Particle>, f32)>,
+    /// How wet it leaves the ground under the open sky, 0 to 1: puddles, rings on water, a dark shine.
+    #[serde(default)]
+    pub wets: f32,
+    /// How much of all that lies open it covers with snow, 0 to 1.
+    #[serde(default)]
+    pub whitens: f32,
 }
 
 #[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
@@ -92,6 +98,11 @@ impl Kind for Mood {
     const FOLDER: &'static str = "moods";
 
     fn problems(&self, out: &mut Vec<String>) {
+        for v in [self.wets, self.whitens] {
+            if !(0.0..=1.0).contains(&v) {
+                out.push("`wets` and `whitens` go from 0 to 1".into());
+            }
+        }
         if self.keys.is_empty() {
             out.push("a mood needs at least one key".into());
         }
@@ -213,7 +224,7 @@ pub enum Shape {
     Leaf,
     /// A level line this many pixels long, as wind draws it.
     Gust(u8),
-    /// A block that shrinks, from so many hundredths of the length unit across to so many.
+    /// A ragged wisp of loose pixels, from so many hundredths of the length unit across to so many.
     Lick(u8, u8),
 }
 

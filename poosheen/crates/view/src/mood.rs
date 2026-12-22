@@ -115,6 +115,9 @@ pub fn light(moods: &Set<Mood>, over: Over, hour: f32, events: &[(Ref<Mood>, f32
         own: n(9, 0.0),
         deep: n(10, 0.0),
         open: true,
+        wet: 0.0,
+        white: 0.0,
+        rain: 0.0,
     }
 }
 

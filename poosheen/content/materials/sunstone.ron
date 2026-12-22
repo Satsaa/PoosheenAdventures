@@ -1,5 +1,5 @@
 (
-    name: "Sunstone", ramp: "sunstone", tags: ["aloft", "hard"], covers: 31, ragged: 0.06,
+    name: "Sunstone", ramp: "sunstone", tags: ["aloft", "hard"], puddles: 0.3, covers: 31, ragged: 0.06,
     ground: (layers: [
         (pattern: Flat),
         (pattern: Mottle(size: 1.4), cover: 0.35, shade: 1),

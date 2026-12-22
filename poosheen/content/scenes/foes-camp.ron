@@ -13,7 +13,7 @@
     key: {
         'F': Foe,
         'f': Any([("campfire", 1)]),
-        'b': Any([("barrel", 1), ("crate", 1), ("bones", 1)]),
+        'b': Any([("barrel", 1), ("crate", 1), ("bones", 1), ("bone-totem", 2), ("hanging-cage", 1)]),
         'c': Prize([("chest", 1)]),
     },
 )

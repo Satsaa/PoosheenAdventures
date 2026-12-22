@@ -12,7 +12,7 @@
     guard: (0.4, 1.6, 0.6),
     puts: [
         (what: Things([("coffin", 1)]), at: Rows(3, 3), many: 0.85),
-        (what: Things([("candle-stand", 1)]), at: Corners, many: 0.7),
+        (what: Things([("wax-candles", 2), ("candle-stand", 1)]), at: Corners, many: 0.7),
     ],
     foes: 1,
 )

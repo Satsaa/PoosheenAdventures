@@ -1,5 +1,5 @@
 (
-    name: "Star moss", ramp: "star_moss", tags: ["aloft", "soft"], covers: 64, ragged: 0.22,
+    name: "Star moss", ramp: "star_moss", tags: ["aloft", "soft"], puddles: 0.3, covers: 64, ragged: 0.22,
     ground: (layers: [
         (pattern: Flat),
         (pattern: Mottle(size: 1.5), cover: 0.35, shade: -1),

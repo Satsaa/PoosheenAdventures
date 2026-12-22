@@ -1,0 +1,1 @@
+(name: "What stands on empty squares", things: [("chained-statue", 2), ("fallen-statue", 2), ("ember-pit", 1), ("spilled-cauldron", 1)], at: Square, every: 40, suits: [("ruined", 1)], else: 0)
