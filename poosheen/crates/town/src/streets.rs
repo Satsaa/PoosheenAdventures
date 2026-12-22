@@ -1,0 +1,425 @@
+//! Streets: first the roads that lead there, then the square, then one street after another where there is
+//! room for houses along it.
+
+use crate::pen::{self, toward};
+use crate::roads;
+use crate::route::Line;
+use crate::work::{SQUARE, STREET, Street, USED, WAY, Work};
+use content::Ref;
+use content::settle::{Road, Shape};
+use core_::{Dir8, Point, Rng};
+
+/// Longest bridge a street takes, in tiles.
+pub const LONGEST: i32 = 6;
+
+fn choose<T: Copy>(r: &mut Rng, of: &[(T, f32)]) -> Option<T> {
+    r.weighted(of.iter().map(|o| f64::from(o.1)))
+        .map(|i| of[i].0)
+}
+
+struct Idea {
+    line: Line,
+    joined: bool,
+    worth: f32,
+}
+
+impl Work<'_> {
+    pub fn made(&self, of: &[(Ref<Road>, f32)], r: &mut Rng) -> Option<Ref<Road>> {
+        let suits: Vec<_> = of
+            .iter()
+            .map(|(m, w)| {
+                let road = &self.content.roads[*m];
+                (
+                    *m,
+                    w * crate::sites::factor(&road.country, self.words.iter()),
+                )
+            })
+            .collect();
+        choose(r, &suits).or_else(|| choose(r, of))
+    }
+
+    /// Lays out all streets. `through` are the parts of roads in the window.
+    pub fn lay_out(&mut self, through: Vec<Line>) {
+        let mut r = self.rng.fork("streets");
+        let kind = self.kind;
+        let (Some(main), Some(side)) = (
+            self.made(&kind.streets.main, &mut r),
+            self.made(&kind.streets.side, &mut r),
+        ) else {
+            return;
+        };
+        let (broad, narrow) = (
+            i32::from(self.content.roads[main].wide),
+            i32::from(self.content.roads[side].wide),
+        );
+        let mut long = 0.0;
+        for line in through {
+            let near = line.at.iter().any(|p| {
+                let (x, y) = self.local(*p);
+                self.out(x, y) < self.core
+            });
+            long += line
+                .at
+                .iter()
+                .filter(|p| {
+                    let (x, y) = self.local(**p);
+                    self.out(x, y) < self.core
+                })
+                .count() as f32;
+            let wide = if near {
+                roads::widened(&self.g, &line, broad, roads::WIDE)
+            } else {
+                vec![roads::WIDE; line.at.len()]
+            };
+            self.streets.push(Street {
+                line,
+                wide,
+                laid: roads::WIDE,
+                made: main,
+                main: true,
+                road: true,
+                joined: true,
+            });
+            self.mark_street(self.streets.len() - 1);
+        }
+        self.sum();
+        self.open_square(&mut r);
+        let goal = 6.2 * self.site.homes + 8.0;
+        for n in 0..4 + self.site.homes as usize {
+            if long >= goal {
+                break;
+            }
+            // Without a road the first street is the main one.
+            let first = n == 0 && self.streets.is_empty();
+            let wide = if first { broad } else { narrow };
+            let Some(idea) = self.think(&mut r, wide, first) else {
+                break;
+            };
+            long += idea.line.at.len() as f32;
+            let n = idea.line.at.len();
+            self.streets.push(Street {
+                line: idea.line,
+                wide: vec![wide; n],
+                laid: wide,
+                made: if first { main } else { side },
+                main: first,
+                road: false,
+                joined: idea.joined,
+            });
+            self.mark_street(self.streets.len() - 1);
+            self.sum();
+        }
+    }
+
+    /// The best of some streets one could think of.
+    fn think(&self, r: &mut Rng, wide: i32, first: bool) -> Option<Idea> {
+        let near = self.near();
+        let mut from: Vec<(Point, Option<Dir8>)> = Vec::new();
+        for s in &self.streets {
+            for (i, p) in s.line.at.iter().enumerate() {
+                let far = |k: &(u32, _)| (k.0 as i32 - i as i32).abs() > 3;
+                if s.line.leaps.iter().all(far) {
+                    let to = s.line.at.get(i + 1).map(|q| toward(*p, *q));
+                    from.push((*p, to));
+                }
+            }
+        }
+        if let Some([x0, y0, x1, y1]) = self.square {
+            let half = (wide + 1) / 2;
+            for x in [x0 + half, i32::midpoint(x0, x1), x1 - half] {
+                from.push((self.world(x, y0 + half), Some(Dir8::E)));
+                from.push((self.world(x, y1 - half), Some(Dir8::E)));
+            }
+            for y in [y0 + half, i32::midpoint(y0, y1), y1 - half] {
+                from.push((self.world(x0 + half, y), Some(Dir8::S)));
+                from.push((self.world(x1 - half, y), Some(Dir8::S)));
+            }
+        }
+        if from.is_empty() {
+            from.push((self.site.at, None));
+        }
+        let order = self.kind.streets.order;
+        let mut best: Option<Idea> = None;
+        for _ in 0..70 {
+            let (p, along) = *r.pick(&from)?;
+            let d = match along {
+                Some(a) => {
+                    let square = a.turn(if r.chance(0.5) { 2 } else { -2 });
+                    if r.chance(0.35 * f64::from(1.0 - order)) {
+                        square.turn(if r.chance(0.5) { 1 } else { -1 })
+                    } else {
+                        square
+                    }
+                }
+                None => Dir8::ALL[r.below(8)],
+            };
+            // Houses look south, so a street from west to east has fronts all along it.
+            let d = if d.diagonal() && r.chance(f64::from(order)) {
+                d.turn(1)
+            } else {
+                d
+            };
+            if let Some(idea) = self.idea(r, p, d, wide, first, &near)
+                && best.as_ref().is_none_or(|b| b.worth < idea.worth)
+            {
+                best = Some(idea);
+            }
+        }
+        best
+    }
+
+    /// Tiles from each tile to the nearest way, straight or slanted.
+    fn near(&self) -> Vec<u8> {
+        let (w, h) = (self.g.w, self.g.h);
+        let mut d: Vec<u8> = self
+            .marks
+            .iter()
+            .map(|m| if m & WAY != 0 { 0 } else { 60 })
+            .collect();
+        for back in [false, true] {
+            let s = if back { 1 } else { -1 };
+            for k in 0..w * h {
+                let i = if back { w * h - 1 - k } else { k };
+                let (x, y) = (i % w, i / w);
+                for (dx, dy) in [(s, 0), (0, s), (s, s), (-s, s)] {
+                    if let Some(j) = self.tile(x + dx, y + dy) {
+                        d[i as usize] = d[i as usize].min(d[j] + 1);
+                    }
+                }
+            }
+        }
+        d
+    }
+
+    fn idea(
+        &self,
+        r: &mut Rng,
+        from: Point,
+        d: Dir8,
+        wide: i32,
+        first: bool,
+        near: &[u8],
+    ) -> Option<Idea> {
+        let g = &self.g;
+        let order = f64::from(self.kind.streets.order);
+        // Two rows of houses fit between streets, or one and a garden.
+        let gap = 10.0 - 2.0 * self.kind.streets.close;
+        let most = 7 + (r.unit() * f64::from(8.0 + self.core * if first { 2.0 } else { 0.8 })) as usize;
+        let mut level = g.fits(from, wide)?;
+        let (mut p, mut now) = (from, d);
+        let mut line = Line {
+            at: vec![from],
+            leaps: Vec::new(),
+        };
+        let (mut worth, mut joined, mut after) = (0.0, false, 9);
+        while line.at.len() < most {
+            let i = line.at.len();
+            if i > 4 && after > 4 && r.chance(0.12 * (1.0 - order)) {
+                now = if now == d {
+                    d.turn(if r.chance(0.5) { 1 } else { -1 })
+                } else {
+                    d
+                };
+            }
+            if !g.step(p, now, wide, level) {
+                let Some(leap) = g
+                    .leap(p, now, wide, level, LONGEST)
+                    .filter(|_| i > 2 && line.leaps.len() < 2 && after > 3)
+                else {
+                    break;
+                };
+                line.leaps.push((i as u32 - 1, leap));
+                line.at.push(leap.to);
+                (p, level, after) = (leap.to, leap.levels.1, 0);
+                worth -= 1.5;
+                if near[g.index(p)?] < 4 {
+                    joined = near[g.index(p)?] == 0;
+                    break;
+                }
+                continue;
+            }
+            p = p.step(now);
+            after += 1;
+            line.at.push(p);
+            let k = g.index(p)?;
+            let n = f32::from(near[k]);
+            let want = (0.7 * i as f32 - 1.0 - wide as f32).min(gap);
+            if i as i32 > wide + 3 && n < want {
+                // Closing in on another way: straight on into it, or no further.
+                let ahead = (1..=gap as i32 + 3).find(|s| {
+                    let (dx, dy) = now.delta();
+                    g.index(Point::new(p.x + dx * s, p.y + dy * s))
+                        .is_some_and(|j| near[j] == 0)
+                });
+                let Some(ahead) = ahead else {
+                    line.at.pop();
+                    break;
+                };
+                let mut on = Vec::new();
+                for _ in 0..ahead {
+                    if !g.step(p, now, wide, level) {
+                        break;
+                    }
+                    p = p.step(now);
+                    on.push(p);
+                }
+                if on.len() as i32 == ahead {
+                    line.at.extend(on);
+                    joined = true;
+                    worth += 2.5;
+                } else {
+                    line.at.pop();
+                }
+                break;
+            }
+            let (x, y) = self.local(p);
+            let room = self.sums.room([x - 6, y - 7, x + 6, y + 5]);
+            let away = libm::expf(-self.out(x, y) / self.core);
+            let fronts = if matches!(now, Dir8::E | Dir8::W) { 1.35 } else { 1.0 };
+            worth += (room - 0.25) * away * fronts;
+        }
+        // No bridge to nowhere.
+        if !joined
+            && let Some((k, _)) = line.leaps.last().copied()
+            && line.at.len() < k as usize + 7
+        {
+            line.leaps.pop();
+            line.at.truncate(k as usize + 1);
+        }
+        (line.at.len() > 6 || joined && line.at.len() > 4).then_some(Idea {
+            line,
+            joined,
+            worth,
+        })
+    }
+
+    /// A square near the middle, at a street if there is one.
+    fn open_square(&mut self, r: &mut Rng) {
+        let Some(s) = choose(r, &self.kind.squares) else {
+            return;
+        };
+        let size = |r: &mut Rng, (a, b): (u8, u8)| i32::from(a) + r.below(usize::from(b - a) + 1) as i32;
+        let (mut w, mut h) = (size(r, s.wide), size(r, s.deep));
+        let (cx, cy) = self.local(self.site.at);
+        let ground = |x: i32, y: i32| {
+            self.tile(x, y)
+                .is_some_and(|i| self.g.free[i] == 15 && self.g.level[i] == self.site.level)
+        };
+        let mut found = None;
+        while found.is_none() && w >= 5 && h >= 4 {
+            let mut best = f32::MIN;
+            for oy in -h - 3..=3 {
+                for ox in -w - 3..=3 {
+                    let (x, y) = (cx + ox, cy + oy);
+                    let inside = |x0: i32| (x0..x0 + w).all(|x| ground(x, y) && ground(x, y + h - 1));
+                    if !inside(x)
+                        || !(y..y + h).all(|y| (x..x + w).all(|x| ground(x, y)))
+                    {
+                        continue;
+                    }
+                    let touches = |x: i32, y: i32| self.has(x, y, STREET);
+                    if !self.streets.is_empty()
+                        && !(y..y + h).any(|y| (x..x + w).any(|x| touches(x, y)))
+                    {
+                        continue;
+                    }
+                    let (dx, dy) = ((2 * x + w - 2 * cx) as f32, (2 * y + h - 2 * cy) as f32);
+                    let off = -(dx * dx + dy * dy) / 60.0 + 2.0 * r.unit() as f32;
+                    if off > best {
+                        best = off;
+                        found = Some([x, y, x + w, y + h]);
+                    }
+                }
+            }
+            w = w * 4 / 5;
+            h = h * 4 / 5;
+        }
+        let Some([x0, y0, x1, y1]) = found else {
+            return;
+        };
+        let cut = if s.shape == Shape::Octagon {
+            ((x1 - x0).min(y1 - y0) / 4).max(1)
+        } else {
+            0
+        };
+        for y in y0..y1 {
+            for x in x0..x1 {
+                // How far from the nearest corner, counted along both sides.
+                let far = (x - x0).min(x1 - 1 - x) + (y - y0).min(y1 - 1 - y);
+                let mask = if far >= cut {
+                    15
+                } else if far + 1 == cut {
+                    match (x - x0 < x1 - 1 - x, y - y0 < y1 - 1 - y) {
+                        (true, true) => 0b0110,
+                        (false, true) => 0b1100,
+                        (true, false) => 0b0011,
+                        (false, false) => 0b1001,
+                    }
+                } else {
+                    continue;
+                };
+                self.square_cells.push((self.world(x, y), mask));
+                if let Some(i) = self.tile(x, y) {
+                    self.marks[i] |= SQUARE;
+                }
+            }
+        }
+        self.square = Some([x0, y0, x1, y1]);
+        self.sum();
+    }
+
+    /// Takes back the ends of streets that lead to nothing.
+    pub fn prune(&mut self) {
+        loop {
+            let mut any = false;
+            for k in 0..self.streets.len() {
+                if self.streets[k].road {
+                    continue;
+                }
+                // Other ways that run into it count as a use.
+                let mut others: Vec<bool> = vec![false; self.marks.len()];
+                for (j, s) in self.streets.iter().enumerate() {
+                    if j == k {
+                        continue;
+                    }
+                    for (p, w) in s.line.at.iter().zip(&s.wide) {
+                        for (x, y, _) in pen::spot(*w) {
+                            if let Some(i) = self.g.index(Point::new(p.x + x, p.y + y)) {
+                                others[i] = true;
+                            }
+                        }
+                    }
+                }
+                let s = &self.streets[k];
+                if s.joined {
+                    continue;
+                }
+                let used = |n: usize| {
+                    pen::spot(s.wide[n]).iter().any(|(x, y, _)| {
+                        let p = s.line.at[n];
+                        self.g
+                            .index(Point::new(p.x + x, p.y + y))
+                            .is_some_and(|i| self.marks[i] & (USED | SQUARE) != 0 || others[i])
+                    })
+                };
+                let n = s.line.at.len();
+                let last = (0..n).rev().find(|i| used(*i)).unwrap_or(0);
+                if last + 1 < n {
+                    let s = &mut self.streets[k];
+                    s.line.at.truncate(last + 1);
+                    s.wide.truncate(last + 1);
+                    s.line.leaps.retain(|l| (l.0 as usize) < last);
+                    any = true;
+                }
+            }
+            if !any {
+                break;
+            }
+        }
+        self.streets.retain(|s| s.line.at.len() > 1);
+        self.marks.iter_mut().for_each(|m| *m &= !STREET);
+        for k in 0..self.streets.len() {
+            self.mark_street(k);
+        }
+    }
+}

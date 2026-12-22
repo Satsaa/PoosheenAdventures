@@ -1,0 +1,450 @@
+//! Puts the parts together: roads made as their travel asks, every settlement grown by itself, and what
+//! stands along the roads.
+
+use crate::ground::{Ground, Leap};
+use crate::pen::{self, toward};
+use crate::roads::{self, Net, Stretch};
+use crate::route::Line;
+use crate::sites::factor;
+use crate::work::{ALIEN, BUILT, DOOR, PLOT, SQUARE, Work};
+use crate::{Crossing, Goal, Site, Town, Towns, Way, dress, folk, par, put, streets};
+use content::settle::{Road, Spot};
+use content::{Content, Ref, Tag};
+use core_::{Form, Point, Rng};
+use land::Land;
+
+/// Longest bridge of a road, in tiles, when it is fitted to its width.
+const LONGEST: i32 = 9;
+
+/// A town with what it lays.
+struct Grown {
+    town: Town,
+    paint: Vec<(Point, u8, u16)>,
+    crossings: Vec<Crossing>,
+}
+
+/// Tags of the country a tile lies in.
+fn country(land: &Land, content: &Content, p: Point) -> Vec<Tag> {
+    let area = &land.area;
+    let region = area
+        .has(p)
+        .then(|| area.owner[area.index(p)])
+        .and_then(|o| o.into_iter().find(|o| *o != u16::MAX));
+    region.map_or(Vec::new(), |o| {
+        let biome = area.regions[usize::from(o)].biome;
+        content.biomes[Ref::new(biome)].tags.clone()
+    })
+}
+
+/// How a road is made: the best that its travel is worth, of those that suit the country.
+fn made(r: &mut Rng, content: &Content, words: &[Tag], travel: f32) -> Option<Ref<Road>> {
+    let of: Vec<_> = content
+        .roads
+        .iter()
+        .filter(|(_, _, m)| m.travel > 0.0 && m.travel <= travel.max(1.0))
+        .map(|(i, _, m)| (i, factor(&m.country, words.iter()), m.travel))
+        .collect();
+    let most = of
+        .iter()
+        .filter(|o| o.1 > 0.3)
+        .map(|o| o.2)
+        .fold(0.0, f32::max);
+    let weights = of
+        .iter()
+        .map(|o| f64::from(o.1) * f64::from(u8::from(o.2 >= 0.75 * most)));
+    r.weighted(weights).map(|i| of[i].0)
+}
+
+pub fn all(
+    rng: &Rng,
+    land: &Land,
+    content: &Content,
+    g: &Ground,
+    net: &Net,
+    goals: &[Goal],
+    sites: Vec<Site>,
+) -> Towns {
+    let mut out = Towns {
+        cut_off: net.cut_off.clone(),
+        ..Towns::default()
+    };
+    // Bends of one road stay of one make, as do the roads of a region.
+    let mut taken = vec![false; g.free.len()];
+    for s in &net.stretches {
+        let middle = s.line.at[s.line.at.len() / 2];
+        let words = country(land, content, middle);
+        let region = land.area.owner[land.area.index(middle)][0];
+        let mut r = rng.fork("make").nth(u64::from(region));
+        let Some(kind) = made(&mut r, content, &words, s.travel) else {
+            continue;
+        };
+        let road = &content.roads[kind];
+        let broad = i32::from(road.wide);
+        let wide = roads::widened(g, &s.line, broad, roads::WIDE);
+        let laid = put::lay(g, &s.line, &wide, roads::WIDE, LONGEST, road.ground.index);
+        for (p, ..) in &laid.paint {
+            if let Some(i) = g.index(*p) {
+                taken[i] = true;
+            }
+        }
+        out.paint.extend(laid.paint);
+        out.crossings.extend(
+            laid.leaps
+                .iter()
+                .filter_map(|l| put::crossing(l, road, content, region.into(), None)),
+        );
+        out.roads.push(put::way(&s.line, broad, kind, s.travel));
+    }
+    let grown = par::map(sites.len(), |i| {
+        grow(rng, land, content, g, net, goals, &sites, i)
+    });
+    for (i, t) in grown.into_iter().enumerate() {
+        out.paint.extend(t.paint);
+        out.crossings
+            .extend(t.crossings.into_iter().map(|c| Crossing {
+                town: Some(i as u32),
+                ..c
+            }));
+        out.towns.push(t.town);
+    }
+    beside(&rng.fork("beside"), land, content, g, &mut taken, &mut out);
+    out
+}
+
+/// The parts of a road's line that lie in a window.
+fn parts(s: &Stretch, w: &Ground) -> Vec<Line> {
+    let edge = pen::WIDEST as i32;
+    let inside = |p: Point| {
+        let (x, y) = (p.x - w.at.x, p.y - w.at.y);
+        x > edge && y > edge && x < w.w - edge && y < w.h - edge
+    };
+    let mut out = Vec::new();
+    let mut now = Line::default();
+    for (i, p) in s.line.at.iter().enumerate() {
+        if inside(*p) {
+            if let Some(l) = s.line.leap(i).filter(|l| inside(l.to)) {
+                now.leaps.push((now.at.len() as u32, *l));
+            }
+            now.at.push(*p);
+        }
+        // A leap out of the window ends the part.
+        let ends = !inside(*p) || s.line.leap(i).is_some_and(|l| !inside(l.to));
+        if ends && !now.at.is_empty() {
+            out.push(std::mem::take(&mut now));
+        }
+    }
+    out.push(now);
+    out.retain(|l| l.at.len() > 1);
+    out
+}
+
+fn grow(
+    rng: &Rng,
+    land: &Land,
+    content: &Content,
+    g: &Ground,
+    net: &Net,
+    goals: &[Goal],
+    sites: &[Site],
+    me: usize,
+) -> Grown {
+    let site = &sites[me];
+    let kind = &content.settlements[site.kind];
+    let core = 6.0 + 4.0 * libm::sqrtf(site.homes);
+    let half = (16.0 + 2.1 * core).min(96.0) as i32;
+    let at = Point::new(site.at.x - half, site.at.y - half);
+    let mut words = country(land, content, site.at);
+    words.extend(kind.tags.iter().cloned());
+    let window = g.window(at, 2 * half, 2 * half);
+    let r = Rng::new(site.seed);
+    // About half of all towns do as the others in their region do.
+    let home = site.region.map_or(0, |o| {
+        land.area.regions[usize::from(o)].parent.unwrap_or(o)
+    });
+    let family = if r.fork("kin").chance(0.45) {
+        rng.fork("kin").nth(u64::from(home)).next_u64()
+    } else {
+        r.fork("family").next_u64()
+    } as u32;
+    let n = window.free.len();
+    let mut w = Work {
+        content,
+        kind,
+        site,
+        words,
+        g: window,
+        marks: vec![0; n],
+        rng: r,
+        streets: Vec::new(),
+        square: None,
+        square_cells: Vec::new(),
+        houses: Vec::new(),
+        lots: Vec::new(),
+        docks: Vec::new(),
+        things: Vec::new(),
+        paths: Vec::new(),
+        soil: Vec::new(),
+        steps: Vec::new(),
+        sums: crate::work::Sums::default(),
+        core,
+        water: Vec::new(),
+        family,
+    };
+    for i in 0..n {
+        let p = w.g.point(i);
+        let far = |s: &Site| {
+            let (x, y) = (i64::from(s.at.x - p.x), i64::from(s.at.y - p.y));
+            x * x + y * y
+        };
+        let mine = far(site);
+        if sites
+            .iter()
+            .enumerate()
+            .any(|(k, s)| k != me && far(s) <= mine)
+        {
+            w.marks[i] |= ALIEN;
+            w.g.free[i] = 0;
+        }
+    }
+    for goal in goals {
+        let (x, y) = w.local(goal.at);
+        w.mark([x - 1, y - 1, x + 2, y + 3], DOOR);
+    }
+    w.water = water(&w.g);
+    let through: Vec<Line> = net.stretches.iter().flat_map(|s| parts(s, &w.g)).collect();
+    w.lay_out(through);
+    w.build_docks();
+    w.build();
+    w.yards();
+    w.prune();
+    w.fortify();
+    w.sum();
+    w.walk();
+    w.fields();
+    let (paint, leaps, ways, gates) = finish(&w);
+    w.dress(&gates);
+    let crossings = leaps
+        .iter()
+        .filter_map(|(l, m)| put::crossing(l, &content.roads[*m], content, site.seed, None))
+        .collect();
+    let folk = if site.ruin > 0 {
+        Vec::new()
+    } else {
+        folk::settle(&w.rng.fork("folk"), content, &w.houses)
+    };
+    let square = w.square.map(|[x0, y0, x1, y1]| {
+        (w.world(x0, y0), (x1 - x0) as u8, (y1 - y0) as u8)
+    });
+    Grown {
+        town: Town {
+            site: site.clone(),
+            houses: w.houses,
+            folk,
+            lots: w.lots,
+            square,
+            gates,
+            docks: w.docks,
+            things: w.things,
+            streets: ways,
+        },
+        paint,
+        crossings,
+    }
+}
+
+/// Nearness to water, 0 to 1, for each tile of a window.
+fn water(g: &Ground) -> Vec<f32> {
+    let (w, h) = (g.w, g.h);
+    let mut d: Vec<u8> = (0..g.free.len())
+        .map(|i| {
+            let wet = g.area.tile(g.point(i)).is_some_and(|t| {
+                t.cells
+                    .iter()
+                    .any(|c| matches!(c.form, Form::Liquid { .. }))
+            });
+            if wet { 0 } else { 100 }
+        })
+        .collect();
+    for back in [false, true] {
+        let s = if back { 1 } else { -1 };
+        for k in 0..w * h {
+            let i = if back { w * h - 1 - k } else { k };
+            let (x, y) = (i % w, i / w);
+            for (dx, dy) in [(s, 0), (0, s), (s, s), (-s, s)] {
+                let (a, b) = (x + dx, y + dy);
+                if a >= 0 && b >= 0 && a < w && b < h {
+                    d[i as usize] = d[i as usize].min(d[(b * w + a) as usize] + 1);
+                }
+            }
+        }
+    }
+    d.into_iter()
+        .map(|d| libm::expf(-f32::from(d) / 5.0))
+        .collect()
+}
+
+type Finished = (
+    Vec<(Point, u8, u16)>,
+    Vec<(Leap, Ref<Road>)>,
+    Vec<Way>,
+    Vec<Point>,
+);
+
+/// Lays the grounds of all streets, now that it is known how far the settlement reaches along each road.
+fn finish(w: &Work) -> Finished {
+    let mut paint = w.soil.clone();
+    let mut leaps = Vec::new();
+    let mut ways = Vec::new();
+    let mut gates = Vec::new();
+    let reach = 5;
+    let lived = |p: &Point| {
+        let (x, y) = w.local(*p);
+        (y - reach..=y + reach).any(|y| {
+            (x - reach..=x + reach).any(|x| w.has(x, y, BUILT | SQUARE | PLOT))
+        })
+    };
+    let mut order: Vec<_> = w.streets.iter().collect();
+    // The main ones lie on top.
+    order.sort_by_key(|s| s.main);
+    for s in order {
+        let road = &w.content.roads[s.made];
+        let (mut from, mut to) = (0, s.line.at.len());
+        if s.road {
+            let Some(first) = s.line.at.iter().position(lived) else {
+                continue;
+            };
+            let last = s.line.at.iter().rposition(lived).unwrap_or(first);
+            if first > 0 {
+                gates.push(s.line.at[first]);
+            }
+            if last + 1 < s.line.at.len() {
+                gates.push(s.line.at[last]);
+            }
+            (from, to) = (first, last + 1);
+        }
+        if to - from < 2 {
+            continue;
+        }
+        let line = Line {
+            at: s.line.at[from..to].to_vec(),
+            leaps: s
+                .line
+                .leaps
+                .iter()
+                .filter(|l| (from..to - 1).contains(&(l.0 as usize)))
+                .map(|l| (l.0 - from as u32, l.1))
+                .collect(),
+        };
+        let laid = put::lay(
+            &w.g,
+            &line,
+            &s.wide[from..to],
+            s.laid,
+            streets::LONGEST,
+            road.ground.index,
+        );
+        paint.extend(laid.paint);
+        // Those of roads are there with the road.
+        if !s.road {
+            leaps.extend(laid.leaps.into_iter().map(|l| (l, s.made)));
+        }
+        let wide = s.wide[from..to].iter().copied().min().unwrap_or(s.laid);
+        ways.push(put::way(&line, wide, s.made, 0.0));
+    }
+    let ground = |main: bool| {
+        w.streets
+            .iter()
+            .filter(|s| s.main == main)
+            .chain(&w.streets)
+            .map(|s| w.content.roads[s.made].ground.index)
+            .next()
+    };
+    if let Some(m) = w.square.and_then(|_| ground(true)) {
+        let own = w
+            .kind
+            .squares
+            .iter()
+            .find_map(|s| s.0.ground)
+            .map_or(m, |g| g.index);
+        paint.extend(w.square_cells.iter().map(|(p, mask)| (*p, *mask, own)));
+    }
+    if let Some(m) = ground(false) {
+        paint.extend(w.paths.iter().map(|p| (*p, 15, m)));
+    }
+    (paint, leaps, ways, gates)
+}
+
+/// What stands beside the roads: signs, milestones, shrines.
+fn beside(
+    rng: &Rng,
+    land: &Land,
+    content: &Content,
+    g: &Ground,
+    taken: &mut [bool],
+    out: &mut Towns,
+) {
+    let mark = |taken: &mut [bool], p: Point, w: i32, h: i32| {
+        for y in p.y..p.y + h {
+            for x in p.x..p.x + w {
+                if let Some(i) = g.index(Point::new(x, y)) {
+                    taken[i] = true;
+                }
+            }
+        }
+    };
+    for (p, ..) in &out.paint {
+        mark(taken, *p, 1, 1);
+    }
+    for t in &out.towns {
+        for h in &t.houses {
+            let b = &h.building;
+            mark(taken, Point::new(b.at.x - 1, b.at.y - 4), i32::from(b.w) + 2, i32::from(b.h) + 6);
+        }
+        for l in &t.lots {
+            mark(taken, l.at, l.w.into(), l.h.into());
+        }
+        for p in &t.things {
+            let s = content.things[Ref::new(p.thing)].size;
+            mark(taken, p.at, s.0.into(), s.1.into());
+        }
+    }
+    for (_, name, d) in content.dressings.iter().filter(|d| d.2.at == Spot::Road) {
+        for (k, road) in out.roads.iter().enumerate() {
+            let mut r = rng.fork(name).nth(k as u64);
+            let made = &content.roads[road.made];
+            let mut words = country(land, content, road.line[road.line.len() / 2]);
+            words.extend(made.tags.iter().cloned());
+            let much = dress::share(d, 0.5, 0.5, &words);
+            for _ in 0..r.poisson(f64::from(much) * road.line.len() as f64) {
+                let i = r.below(road.line.len() - 1);
+                let (p, q) = (road.line[i], road.line[i + 1]);
+                let side = toward(p, q).turn(if r.chance(0.5) { 2 } else { -2 });
+                let Some(thing) = r
+                    .weighted(d.things.iter().map(|t| f64::from(t.1)))
+                    .map(|i| d.things[i].0)
+                else {
+                    continue;
+                };
+                let size = content.things[thing].size;
+                let (w, h) = (i32::from(size.0), i32::from(size.1));
+                // The first free ground beside the road.
+                let mut at = p;
+                for _ in 0..4 {
+                    at = at.step(side);
+                    let free = (0..h).all(|y| {
+                        (0..w).all(|x| {
+                            g.index(Point::new(at.x + x, at.y + y))
+                                .is_some_and(|i| g.free[i] == 15 && !taken[i])
+                        })
+                    });
+                    if free {
+                        mark(taken, at, w, h);
+                        let level = g.index(at).map_or(0, |i| g.level[i]);
+                        out.things.push(dress::placed(thing, at, level, r.next_u64()));
+                        break;
+                    }
+                }
+            }
+        }
+    }
+}

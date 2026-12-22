@@ -14,6 +14,7 @@ life = { path = "crates/life", package = "pa_life" }
 inside = { path = "crates/inside", package = "pa_inside" }
 land = { path = "crates/land", package = "pa_land" }
 graph = { path = "crates/graph", package = "pa_graph" }
+town = { path = "crates/town", package = "pa_town" }
 tiles = { path = "crates/tiles", package = "pa_tiles" }
 art = { path = "crates/art", package = "pa_art" }
 serde = { version = "1", features = ["derive"] }

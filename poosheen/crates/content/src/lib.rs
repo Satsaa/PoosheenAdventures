@@ -11,6 +11,7 @@ mod defs;
 pub mod formula;
 pub mod model;
 pub mod mood;
+pub mod settle;
 
 pub use defs::*;
 pub use model::Model;
@@ -304,6 +305,11 @@ kinds! {
     particles: Particle,
     moods: Mood,
     rules: Rule,
+    roads: settle::Road,
+    plots: settle::Plot,
+    uses: settle::Use,
+    settlements: settle::Settlement,
+    dressings: settle::Dressing,
 }
 
 impl Content {

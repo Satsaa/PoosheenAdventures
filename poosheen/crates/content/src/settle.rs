@@ -1,0 +1,394 @@
+//! Where people live: kinds of settlements, what their buildings are for, what lies around these, what
+//! lines the streets, and the roads between.
+//!
+//! Likelihoods are of the kind "one for so many homes", so a town twice as large has twice as much.
+
+use crate::{Kind, Material, Ref, Shell, Tag, Thing, Wanted};
+use serde::Deserialize;
+
+/// What a place is like, each 0 to 1. Used with a factor: above 0 it is sought, below 0 shunned.
+#[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Sense {
+    /// Close to a river or lake.
+    Water,
+    /// Close to the sea.
+    Coast,
+    /// Close to where a river can be crossed.
+    Crossing,
+    /// Higher ground around it.
+    Shelter,
+    /// Level ground around it that things grow on.
+    Farmland,
+    /// Level ground of any sort.
+    Room,
+    /// Higher than what is around.
+    View,
+    /// Far up.
+    High,
+    /// Cliffs close by.
+    Cliffs,
+    Warm,
+    Wet,
+    /// In the middle of things rather than at the end of the world.
+    Trade,
+    /// Inside a settlement: close to its middle.
+    Middle,
+    /// Inside a settlement: right at a street.
+    Street,
+    /// Inside a settlement: close to buildings already there.
+    Company,
+}
+
+/// A kind of settlement.
+#[derive(Deserialize, Debug, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Settlement {
+    pub name: String,
+    #[serde(default)]
+    pub tags: Vec<Tag>,
+    #[serde(default = "one")]
+    pub weight: f32,
+    /// What it is called: `{}` is a word of the country it lies in.
+    pub names: Vec<String>,
+    #[serde(default)]
+    pub likes: Vec<(Sense, f32)>,
+    /// Lies only in country with one of these tags. Anywhere when empty.
+    #[serde(default)]
+    pub only: Vec<Wanted>,
+    /// How much more or less readily it lies in country with a tag.
+    #[serde(default)]
+    pub country: Vec<(Wanted, f32)>,
+    /// How many homes it usually has, and how much that differs: 0.5 makes half and double nothing special.
+    pub homes: (f32, f32),
+    /// Tiles it likes to keep from others.
+    #[serde(default = "apart")]
+    pub apart: f32,
+    /// How much of it has fallen in, in percent, from and to. Nobody lives in a settlement with this.
+    #[serde(default)]
+    pub ruin: Option<(u8, u8)>,
+    /// How it builds: tags of shells, with weights.
+    pub builds: Vec<(Wanted, f32)>,
+    pub streets: Streets,
+    #[serde(default)]
+    pub squares: Vec<(Square, f32)>,
+    /// What homes it has.
+    pub lives: Vec<(Ref<Use>, f32)>,
+    /// What else it has.
+    #[serde(default)]
+    pub has: Vec<Has>,
+    #[serde(default)]
+    pub plots: Vec<(Ref<Plot>, f32)>,
+    #[serde(default)]
+    pub walls: Option<Walls>,
+    /// Docks for every ten homes, where there is water for them.
+    #[serde(default)]
+    pub docks: f32,
+}
+impl Kind for Settlement {
+    const FOLDER: &'static str = "settlements";
+    fn problems(&self, out: &mut Vec<String>) {
+        if self.names.is_empty() || self.names.iter().any(|n| !n.contains("{}")) {
+            out.push("names need a {} for the word of the country".into());
+        }
+        if self.lives.is_empty() || self.builds.is_empty() {
+            out.push("a settlement needs homes and a way to build".into());
+        }
+        if self.homes.0 <= 0.0 {
+            out.push("a settlement has homes".into());
+        }
+        if self.ruin.is_some_and(|(a, b)| a > b || b > 95) {
+            out.push("ruin goes from less to more, up to 95 percent".into());
+        }
+    }
+}
+
+/// Something a settlement has beside homes.
+#[derive(Deserialize, Debug, Clone, Copy)]
+#[serde(deny_unknown_fields)]
+pub struct Has {
+    pub what: Ref<Use>,
+    /// How likely there is a first one.
+    #[serde(default = "one")]
+    pub likely: f32,
+    /// Homes for each more. 0 for never more than one.
+    #[serde(default)]
+    pub per: f32,
+}
+
+#[derive(Deserialize, Debug, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Streets {
+    pub main: Vec<(Ref<Road>, f32)>,
+    pub side: Vec<(Ref<Road>, f32)>,
+    /// Straight and square, 1, or as it came, 0.
+    #[serde(default = "half")]
+    pub order: f32,
+    /// House beside house, 1, or far apart, 0.
+    #[serde(default = "half")]
+    pub close: f32,
+}
+
+#[derive(Deserialize, Debug, Clone, Copy, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Square {
+    pub shape: Shape,
+    /// Tiles along it, from and to.
+    pub wide: (u8, u8),
+    pub deep: (u8, u8),
+    /// What it is paved with. Without it, as the main street is.
+    #[serde(default)]
+    pub ground: Option<Ref<Material>>,
+}
+
+#[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Shape {
+    Rectangle,
+    /// A rectangle without its corners.
+    Octagon,
+}
+
+/// Walls around a settlement, and towers at their corners and gates.
+#[derive(Deserialize, Debug, Clone, Copy)]
+#[serde(deny_unknown_fields)]
+pub struct Walls {
+    pub wall: Ref<Shell>,
+    pub tower: Ref<Shell>,
+    #[serde(default = "one")]
+    pub likely: f32,
+}
+
+/// What a building is for.
+#[derive(Deserialize, Debug, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Use {
+    pub name: String,
+    #[serde(default)]
+    pub tags: Vec<Tag>,
+    /// Tag of the shells it can have. Of these the settlement prefers those it builds with.
+    pub built: Wanted,
+    pub wide: (u8, u8),
+    pub deep: (u8, u8),
+    #[serde(default = "single")]
+    pub floors: (u8, u8),
+    #[serde(default = "plain")]
+    pub plans: Vec<(Plan, f32)>,
+    /// Where in the settlement it wants to be.
+    #[serde(default)]
+    pub likes: Vec<(Sense, f32)>,
+    /// What stands beside its door, and how likely.
+    #[serde(default)]
+    pub front: Vec<(Ref<Thing>, f32)>,
+    /// What is set into its wall over the door, such as the sails of a mill.
+    #[serde(default)]
+    pub wall: Option<Ref<Thing>>,
+    /// What lies beside or behind it, and how likely.
+    #[serde(default)]
+    pub yard: Vec<(Ref<Plot>, f32)>,
+    /// How many live in it.
+    #[serde(default)]
+    pub home: (u8, u8),
+    /// Who works in it: a word for what they are, and how many from and to.
+    #[serde(default)]
+    pub work: Vec<(String, u8, u8)>,
+    /// Whether anyone may walk in and buy, sleep, pray.
+    #[serde(default)]
+    pub open: bool,
+}
+impl Kind for Use {
+    const FOLDER: &'static str = "uses";
+    fn problems(&self, out: &mut Vec<String>) {
+        let turned = |(a, b): (u8, u8)| a > b;
+        if [self.wide, self.deep, self.floors, self.home]
+            .into_iter()
+            .any(turned)
+        {
+            out.push("measures go from less to more".into());
+        }
+        if self.wide.0 < 3 || self.deep.0 < 2 || self.wide.1 > 24 || self.deep.1 > 24 {
+            out.push("a building is 3 to 24 tiles wide and 2 to 24 deep".into());
+        }
+        if self.floors.0 == 0 {
+            out.push("a building has a floor".into());
+        }
+    }
+}
+
+/// How a footprint is cut from its lot.
+#[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Plan {
+    Rectangle,
+    /// One corner left out.
+    Ell,
+    /// Wings at both ends.
+    Wings,
+    /// A nave with arms.
+    Cross,
+    /// A porch before a wider house.
+    Tee,
+    /// Corners cut along diagonals.
+    Cut,
+}
+
+/// A piece of ground put to a use: a garden, field, graveyard, pen, or market.
+#[derive(Deserialize, Debug, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Plot {
+    pub name: String,
+    #[serde(default)]
+    pub tags: Vec<Tag>,
+    pub wide: (u8, u8),
+    pub deep: (u8, u8),
+    /// What it is laid with, inside the border. Without it, as the land is.
+    #[serde(default)]
+    pub ground: Option<Ref<Material>>,
+    /// What stands around it. There is always a way in.
+    #[serde(default)]
+    pub border: Vec<(Ref<Thing>, f32)>,
+    #[serde(default)]
+    pub rows: Vec<Row>,
+    #[serde(default)]
+    pub likes: Vec<(Sense, f32)>,
+}
+impl Kind for Plot {
+    const FOLDER: &'static str = "plots";
+    fn problems(&self, out: &mut Vec<String>) {
+        if self.wide.0 < 2 || self.deep.0 < 2 || self.wide.0 > self.wide.1 || self.deep.0 > self.deep.1
+        {
+            out.push("a plot is 2 tiles or more each way, from less to more".into());
+        }
+        if self.rows.iter().any(|r| r.every.0 == 0 || r.every.1 == 0) {
+            out.push("rows stand 1 tile apart or more".into());
+        }
+    }
+}
+
+/// Things standing in rows within a plot.
+#[derive(Deserialize, Debug, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Row {
+    pub things: Vec<(Ref<Thing>, f32)>,
+    /// Tiles from one to the next, east and south.
+    #[serde(default = "each")]
+    pub every: (u8, u8),
+    /// Share of the places that are taken.
+    #[serde(default = "one")]
+    pub share: f32,
+    /// Whether a row is all of one thing.
+    #[serde(default)]
+    pub alike: bool,
+}
+
+/// A way to make a road or street.
+#[derive(Deserialize, Debug, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Road {
+    pub name: String,
+    #[serde(default)]
+    pub tags: Vec<Tag>,
+    pub ground: Ref<Material>,
+    pub wide: u8,
+    /// How much travel it takes for a road between places to be made like this. Streets do not ask.
+    #[serde(default)]
+    pub travel: f32,
+    /// How much more or less readily in country with a tag. A road without any suits everywhere.
+    #[serde(default)]
+    pub country: Vec<(Wanted, f32)>,
+    /// What takes it over water and up walls.
+    pub bridges: Vec<(Ref<Thing>, f32)>,
+    pub stairs: Vec<(Ref<Thing>, f32)>,
+}
+impl Kind for Road {
+    const FOLDER: &'static str = "roads";
+    fn problems(&self, out: &mut Vec<String>) {
+        if !(1..=4).contains(&self.wide) {
+            out.push("a road is 1 to 4 tiles wide".into());
+        }
+        if self.bridges.is_empty() || self.stairs.is_empty() {
+            out.push("a road needs bridges and stairs".into());
+        }
+    }
+}
+
+/// What is put along streets, at doors, on squares and beside roads.
+#[derive(Deserialize, Debug, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Dressing {
+    pub name: String,
+    pub things: Vec<(Ref<Thing>, f32)>,
+    pub at: Spot,
+    /// For places along something: tiles from one to the next on average. For single places: how many
+    /// places there are for each one that has it.
+    pub every: f32,
+    /// How many of them stand together, from and to.
+    #[serde(default = "single")]
+    pub group: (u8, u8),
+    /// More of it where people are rich, and where they take care: factors as e^(this x (0 to 1 less a half)).
+    #[serde(default)]
+    pub rich: f32,
+    #[serde(default)]
+    pub care: f32,
+    /// Where it is found: tags of settlements, uses, roads and biomes, with factors. The first that is there
+    /// counts, and `else` where none is.
+    #[serde(default)]
+    pub suits: Vec<(Wanted, f32)>,
+    #[serde(default = "one", rename = "else")]
+    pub other: f32,
+}
+impl Kind for Dressing {
+    const FOLDER: &'static str = "dressings";
+    fn problems(&self, out: &mut Vec<String>) {
+        if self.every <= 0.0 {
+            out.push("every is more than 0".into());
+        }
+        if self.group.0 == 0 || self.group.0 > self.group.1 {
+            out.push("a group is one or more".into());
+        }
+    }
+}
+
+#[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Spot {
+    /// Beside a street, not before a door.
+    Street,
+    /// At the foot of a front wall, beside the door.
+    Front,
+    /// Beside a house.
+    Side,
+    /// Behind a house, half hidden by it.
+    Back,
+    /// The middle of a square. Only one kind of thing gets it.
+    Heart,
+    /// About a square, with room to walk around.
+    Square,
+    /// Where ways part.
+    Fork,
+    /// At water in a settlement.
+    Shore,
+    /// On open ground between the houses.
+    Green,
+    /// Both sides of a gate or where a road comes in.
+    Gate,
+    /// Beside a road between places.
+    Road,
+    /// On a dock or beside it in the water, as the thing stands.
+    Dock,
+}
+
+const fn one() -> f32 {
+    1.0
+}
+const fn half() -> f32 {
+    0.5
+}
+const fn apart() -> f32 {
+    60.0
+}
+const fn single() -> (u8, u8) {
+    (1, 1)
+}
+const fn each() -> (u8, u8) {
+    (1, 1)
+}
+fn plain() -> Vec<(Plan, f32)> {
+    vec![(Plan::Rectangle, 1.0)]
+}

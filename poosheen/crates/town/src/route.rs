@@ -1,0 +1,192 @@
+//! The cheapest way for a road over a stretch of ground.
+
+use crate::ground::{Ground, Leap, Over};
+use core_::{Dir8, Point};
+use std::cmp::Reverse;
+use std::collections::BinaryHeap;
+
+/// What a way costs. A step along a tile side over open ground is 1.
+#[derive(Clone, Copy, Debug)]
+pub struct Prices {
+    pub wide: i32,
+    /// For each eighth of a turn.
+    pub turn: f32,
+    /// For each tier of stairs.
+    pub tier: f32,
+    /// For a bridge, and for each tile of it.
+    pub bridge: (f32, f32),
+    /// Longest bridge, in tiles.
+    pub longest: i32,
+    /// Share of the price of a leap where there is one already.
+    pub known: f32,
+    /// Give up beyond this.
+    pub most: f32,
+}
+
+/// A line over tile corners, a step or a leap from each to the next.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Line {
+    pub at: Vec<Point>,
+    /// By the corner they start from, in order.
+    pub leaps: Vec<(u32, Leap)>,
+}
+
+impl Line {
+    pub fn leap(&self, i: usize) -> Option<&Leap> {
+        self.leaps
+            .binary_search_by_key(&(i as u32), |l| l.0)
+            .ok()
+            .map(|k| &self.leaps[k].1)
+    }
+}
+
+/// Memory of a search, kept to be used again.
+#[derive(Default)]
+pub struct Search {
+    cost: Vec<f32>,
+    from: Vec<u32>,
+    way: Vec<u8>,
+    level: Vec<i8>,
+    seen: Vec<u32>,
+    now: u32,
+    heap: BinaryHeap<Reverse<(u32, u32)>>,
+    /// How many corners the last search went through.
+    pub went: usize,
+}
+
+const NONE: u8 = 8;
+
+impl Search {
+    /// The cheapest line between corners of the ground, with a price for each step onto a corner. `near` is
+    /// the least such price there can be, for steering.
+    pub fn find(
+        &mut self,
+        g: &Ground,
+        p: &Prices,
+        from: Point,
+        to: Point,
+        near: f32,
+        price: impl Fn(usize) -> f32,
+    ) -> Option<Line> {
+        let n = (g.w * g.h) as usize;
+        if self.cost.len() != n {
+            *self = Self {
+                cost: vec![0.0; n],
+                from: vec![0; n],
+                way: vec![NONE; n],
+                level: vec![0; n],
+                seen: vec![0; n],
+                ..Self::default()
+            };
+        }
+        self.now += 1;
+        self.heap.clear();
+        self.went = 0;
+        let (start, goal) = (g.index(from)?, g.index(to)?);
+        let left = |q: Point| {
+            let (x, y) = ((q.x - to.x).abs() as f32, (q.y - to.y).abs() as f32);
+            near * (x.max(y) + 0.414 * x.min(y))
+        };
+        let key = |c: f32| (c * 64.0) as u32;
+        self.level[start] = g.fits(from, p.wide)?;
+        g.fits(to, p.wide)?;
+        self.cost[start] = 0.0;
+        self.way[start] = NONE;
+        self.from[start] = start as u32;
+        self.seen[start] = 2 * self.now;
+        self.heap.push(Reverse((key(left(from)), start as u32)));
+        // Two marks for each search: touched, and done.
+        while let Some(Reverse((_, i))) = self.heap.pop() {
+            let i = i as usize;
+            if self.seen[i] == 2 * self.now + 1 {
+                continue;
+            }
+            self.seen[i] = 2 * self.now + 1;
+            self.went += 1;
+            if i == goal {
+                return Some(self.trace(g, p, start, goal));
+            }
+            let (at, level, cost) = (g.point(i), self.level[i], self.cost[i]);
+            if cost > p.most {
+                return None;
+            }
+            for d in Dir8::ALL {
+                let turned = if self.way[i] == NONE {
+                    0
+                } else {
+                    d.apart(Dir8::ALL[self.way[i] as usize])
+                };
+                if turned > 2 {
+                    continue;
+                }
+                let turn = p.turn * f32::from(turned * turned);
+                let next = at.step(d);
+                let (q, l, c) = if g.step(at, d, p.wide, level) {
+                    let Some(j) = g.index(next) else { continue };
+                    let long = if d.diagonal() { 1.414 } else { 1.0 };
+                    (j, level, long * price(j))
+                } else if turned <= 1
+                    && let Some(leap) = g.leap(at, d, p.wide, level, p.longest)
+                    && let Some(j) = g.index(leap.to)
+                {
+                    let c = match leap.over {
+                        Over::Wall => {
+                            p.tier * f32::from((leap.levels.1 - leap.levels.0).unsigned_abs())
+                        }
+                        Over::Water => p.bridge.0 + p.bridge.1 * leap.strip.long as f32,
+                    };
+                    let c = if leap.known.is_some() { c * p.known } else { c };
+                    (j, leap.levels.1, c)
+                } else {
+                    continue;
+                };
+                let total = cost + c + turn;
+                if self.seen[q] == 2 * self.now + 1
+                    || self.seen[q] == 2 * self.now && self.cost[q] <= total
+                {
+                    continue;
+                }
+                self.seen[q] = 2 * self.now;
+                self.cost[q] = total;
+                self.from[q] = i as u32;
+                self.way[q] = d as u8;
+                self.level[q] = l;
+                self.heap
+                    .push(Reverse((key(total + left(g.point(q))), q as u32)));
+            }
+        }
+        None
+    }
+
+    /// Corners the last search has been to.
+    pub fn been(&self, i: usize) -> bool {
+        self.seen[i] == 2 * self.now + 1
+    }
+
+    fn trace(&self, g: &Ground, p: &Prices, start: usize, goal: usize) -> Line {
+        let mut back = vec![goal];
+        let mut i = goal;
+        while i != start {
+            i = self.from[i] as usize;
+            back.push(i);
+        }
+        back.reverse();
+        let mut line = Line::default();
+        for (n, i) in back.iter().enumerate() {
+            let at = g.point(*i);
+            line.at.push(at);
+            if let Some(j) = back.get(n + 1) {
+                let d = Dir8::ALL[self.way[*j] as usize];
+                if at.step(d) != g.point(*j)
+                    || !g.step(at, d, p.wide, self.level[*i])
+                {
+                    line.leaps.extend(
+                        g.leap(at, d, p.wide, self.level[*i], p.longest)
+                            .map(|l| (n as u32, l)),
+                    );
+                }
+            }
+        }
+        line
+    }
+}

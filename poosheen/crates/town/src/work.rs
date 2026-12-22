@@ -1,0 +1,273 @@
+//! A settlement while it grows: a window of the land, and what each tile of it is used for.
+
+use crate::ground::Ground;
+use crate::pen;
+use crate::route::Line;
+use crate::{House, Lot, Site};
+use content::settle::{Road, Settlement};
+use content::{Content, Ref, Tag, Wanted};
+use core_::{Placed, Point, Rng};
+use std::collections::VecDeque;
+
+/// Part of a street, a path or the square: must stay free.
+pub const STREET: u16 = 1;
+pub const PATH: u16 = 2;
+pub const SQUARE: u16 = 4;
+pub const WAY: u16 = STREET | PATH | SQUARE;
+/// Under a building.
+pub const BUILT: u16 = 8;
+/// Behind a building, where one does not see it.
+pub const VEIL: u16 = 16;
+/// In a garden or field.
+pub const PLOT: u16 = 32;
+/// Under a thing.
+pub const THING: u16 = 64;
+/// Right before a door, or where something tall would hide one.
+pub const DOOR: u16 = 128;
+/// Where a path meets a street, so that street is needed.
+pub const USED: u16 = 256;
+/// Nearer to another settlement.
+pub const ALIEN: u16 = 512;
+/// Between buildings and town walls.
+pub const WALLED: u16 = 1024;
+const TAKEN: u16 = WAY | BUILT | VEIL | PLOT | THING | DOOR | ALIEN;
+
+pub const FAR: u16 = u16::MAX;
+
+pub struct Street {
+    pub line: Line,
+    pub wide: Vec<i32>,
+    /// Width its line was laid out for.
+    pub laid: i32,
+    pub made: Ref<Road>,
+    pub main: bool,
+    /// Part of a road between places.
+    pub road: bool,
+    /// Its far end runs into another way.
+    pub joined: bool,
+}
+
+/// Sums over rectangles from the north-west, to ask about any rectangle at once.
+#[derive(Default)]
+pub struct Sums {
+    w: i32,
+    h: i32,
+    /// Not free, built upon, or a way.
+    taken: Vec<u32>,
+    built: Vec<u32>,
+    open: Vec<u32>,
+}
+
+impl Sums {
+    fn of(&self, of: &[u32], [x0, y0, x1, y1]: [i32; 4]) -> u32 {
+        let x = |v: i32| v.clamp(0, self.w);
+        let y = |v: i32| v.clamp(0, self.h);
+        let at = |x: i32, y: i32| of[(y * (self.w + 1) + x) as usize];
+        let (x0, x1, y0, y1) = (x(x0), x(x1), y(y0), y(y1));
+        at(x1, y1) + at(x0, y0) - at(x0, y1) - at(x1, y0)
+    }
+
+    /// Whether a rectangle in the window lies on free ground of one level that nothing uses.
+    pub fn free(&self, r: [i32; 4]) -> bool {
+        r[0] >= 0 && r[1] >= 0 && r[2] <= self.w && r[3] <= self.h && self.of(&self.taken, r) == 0
+    }
+
+    /// Whether nothing is built there.
+    pub fn bare(&self, r: [i32; 4]) -> bool {
+        self.of(&self.built, r) == 0
+    }
+
+    /// Whether nothing is there that must be seen.
+    pub fn dull(&self, r: [i32; 4]) -> bool {
+        self.of(&self.built, r) == 0 && self.of(&self.open, r) == 0
+    }
+
+    /// Share of a rectangle that is free.
+    pub fn room(&self, r: [i32; 4]) -> f32 {
+        let all = ((r[2] - r[0]) * (r[3] - r[1])) as f32;
+        let inside = (r[2].min(self.w) - r[0].max(0)).max(0) * (r[3].min(self.h) - r[1].max(0)).max(0);
+        (inside as f32 - self.of(&self.taken, r) as f32) / all
+    }
+}
+
+pub struct Work<'a> {
+    pub content: &'a Content,
+    pub kind: &'a Settlement,
+    pub site: &'a Site,
+    /// Tags of the settlement and of the country it lies in.
+    pub words: Vec<Tag>,
+    pub g: Ground<'a>,
+    pub marks: Vec<u16>,
+    pub rng: Rng,
+    pub streets: Vec<Street>,
+    /// In window tiles: west, north, east, south.
+    pub square: Option<[i32; 4]>,
+    pub square_cells: Vec<(Point, u8)>,
+    pub houses: Vec<House>,
+    pub lots: Vec<Lot>,
+    pub docks: Vec<Placed>,
+    pub things: Vec<Placed>,
+    pub paths: Vec<Point>,
+    /// Grounds of plots.
+    pub soil: Vec<(Point, u8, u16)>,
+    /// Steps to the nearest way.
+    pub steps: Vec<u16>,
+    pub sums: Sums,
+    /// Tiles within which most of it lies.
+    pub core: f32,
+    /// By sense: 0 to 1 at each tile, for the ones that do not change as it grows.
+    pub water: Vec<f32>,
+    pub family: u32,
+}
+
+impl Work<'_> {
+    pub fn tile(&self, x: i32, y: i32) -> Option<usize> {
+        (x >= 0 && y >= 0 && x < self.g.w && y < self.g.h).then(|| (y * self.g.w + x) as usize)
+    }
+
+    pub fn has(&self, x: i32, y: i32, mark: u16) -> bool {
+        self.tile(x, y).is_some_and(|i| self.marks[i] & mark != 0)
+    }
+
+    /// Whole free ground that nothing uses, apart from uses in `but`.
+    pub fn open(&self, x: i32, y: i32, but: u16) -> bool {
+        self.tile(x, y)
+            .is_some_and(|i| self.g.free[i] == 15 && self.marks[i] & TAKEN & !but == 0)
+    }
+
+    pub fn local(&self, p: Point) -> (i32, i32) {
+        (p.x - self.g.at.x, p.y - self.g.at.y)
+    }
+
+    pub fn world(&self, x: i32, y: i32) -> Point {
+        Point::new(self.g.at.x + x, self.g.at.y + y)
+    }
+
+    /// Tiles from the middle.
+    pub fn out(&self, x: i32, y: i32) -> f32 {
+        let (a, b) = self.local(self.site.at);
+        let (dx, dy) = ((x - a) as f32, (y - b) as f32);
+        libm::sqrtf(dx * dx + dy * dy)
+    }
+
+    pub fn mark(&mut self, [x0, y0, x1, y1]: [i32; 4], with: u16) {
+        for y in y0.max(0)..y1.min(self.g.h) {
+            for x in x0.max(0)..x1.min(self.g.w) {
+                self.marks[(y * self.g.w + x) as usize] |= with;
+            }
+        }
+    }
+
+    /// Marks what a street covers.
+    pub fn mark_street(&mut self, k: usize) {
+        let s = &self.streets[k];
+        let mut on: Vec<usize> = Vec::new();
+        for (i, p) in s.line.at.iter().enumerate() {
+            let bits = match s.line.at.get(i + 1) {
+                Some(q) if s.line.leap(i).is_none() => pen::step(s.wide[i], pen::toward(*p, *q)),
+                _ => pen::spot(s.wide[i]),
+            };
+            on.extend(
+                bits.iter()
+                    .filter_map(|(x, y, _)| self.g.index(Point::new(p.x + x, p.y + y))),
+            );
+        }
+        for (_, l) in &s.line.leaps {
+            on.extend(
+                l.strip
+                    .tiles()
+                    .into_iter()
+                    .filter_map(|(x, y, _)| self.g.index(Point::new(x, y))),
+            );
+        }
+        for i in on {
+            self.marks[i] |= STREET;
+        }
+    }
+
+    pub fn sum(&mut self) {
+        let (w, h) = (self.g.w, self.g.h);
+        let n = ((w + 1) * (h + 1)) as usize;
+        let mut s = Sums {
+            w,
+            h,
+            taken: vec![0; n],
+            built: vec![0; n],
+            open: vec![0; n],
+        };
+        let row = (w + 1) as usize;
+        for y in 0..h as usize {
+            let mut run = [0u32; 3];
+            for x in 0..w as usize {
+                let i = y * w as usize + x;
+                let m = self.marks[i];
+                run[0] += u32::from(self.g.free[i] != 15 || m & TAKEN != 0);
+                run[1] += u32::from(m & (BUILT | WALLED) != 0);
+                run[2] += u32::from(m & (WAY | PLOT | DOOR) != 0);
+                let k = (y + 1) * row + x + 1;
+                s.taken[k] = s.taken[k - row] + run[0];
+                s.built[k] = s.built[k - row] + run[1];
+                s.open[k] = s.open[k - row] + run[2];
+            }
+        }
+        self.sums = s;
+    }
+
+    /// Steps from every tile to the nearest way, over ground where a path could be.
+    pub fn walk(&mut self) {
+        let w = self.g.w;
+        self.steps.clear();
+        self.steps.resize(self.marks.len(), FAR);
+        let mut line: VecDeque<u32> = VecDeque::new();
+        for (i, m) in self.marks.iter().enumerate() {
+            if m & WAY != 0 && self.g.free[i] == 15 {
+                self.steps[i] = 0;
+                line.push_back(i as u32);
+            }
+        }
+        while let Some(i) = line.pop_front() {
+            let i = i as usize;
+            let (x, y) = (i as i32 % w, i as i32 / w);
+            for (dx, dy) in [(0, 1), (1, 0), (-1, 0), (0, -1)] {
+                if let Some(j) = self.tile(x + dx, y + dy)
+                    && self.steps[j] == FAR
+                    && self.g.level[j] == self.g.level[i]
+                    && self.open(x + dx, y + dy, DOOR)
+                {
+                    self.steps[j] = self.steps[i] + 1;
+                    line.push_back(j as u32);
+                }
+            }
+        }
+    }
+
+    /// Lays a path from a tile to the way it is nearest to. [`Work::walk`] must have been there.
+    pub fn path(&mut self, x: i32, y: i32) {
+        let (mut x, mut y) = (x, y);
+        let mut last = (0, 0);
+        while let Some(i) = self.tile(x, y) {
+            let far = self.steps[i];
+            if far == 0 || far == FAR {
+                self.marks[i] |= USED;
+                break;
+            }
+            self.marks[i] |= PATH;
+            self.paths.push(self.world(x, y));
+            let ways = [last, (0, 1), (1, 0), (-1, 0), (0, -1)];
+            let Some(next) = ways.into_iter().find(|(dx, dy)| {
+                (*dx, *dy) != (0, 0)
+                    && self
+                        .tile(x + dx, y + dy)
+                        .is_some_and(|j| self.steps[j] < far)
+            }) else {
+                break;
+            };
+            last = next;
+            (x, y) = (x + next.0, y + next.1);
+        }
+    }
+
+    pub fn wants(&self, w: &Wanted) -> bool {
+        self.words.iter().any(|t| t.0 == w.0)
+    }
+}
