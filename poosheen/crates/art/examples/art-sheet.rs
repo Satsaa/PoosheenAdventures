@@ -1,0 +1,226 @@
+//! Pictures of the models, to be looked at.
+//!
+//! `art-sheet [folder] [--px 32] [--times 3] [--only a,b] [--form fat] [--clips]`
+//!
+//! Without `--clips`: everything at rest, by day on grass and by lamplight in the dark, at both sizes.
+//! With it: for each model a sheet of its eight views and of every clip drawing by drawing.
+
+use content::{Content, Model};
+use core_::geom::Dir8;
+use pa_art::preview::{Canvas, Lamp, Rgb, Sky};
+use pa_art::{Baker, Bitmap, Palette};
+use std::fs::File;
+use std::io::BufWriter;
+use std::path::{Path, PathBuf};
+use std::time::Instant;
+
+const WARM: Rgb = [0.95, 0.66, 0.30];
+
+struct Args {
+    out: PathBuf,
+    px: Option<u16>,
+    times: usize,
+    only: Vec<String>,
+    form: Option<String>,
+    clips: bool,
+}
+
+fn args() -> Args {
+    let mut a = Args {
+        out: PathBuf::from("out/art"),
+        px: None,
+        times: 3,
+        only: Vec::new(),
+        form: None,
+        clips: false,
+    };
+    let mut words = std::env::args().skip(1);
+    while let Some(w) = words.next() {
+        let mut next = || words.next().expect("a value after the option");
+        match w.as_str() {
+            "--px" => a.px = Some(next().parse().expect("pixels a tile")),
+            "--times" => a.times = next().parse().expect("a whole number"),
+            "--only" => a.only = next().split(',').map(str::to_owned).collect(),
+            "--form" => a.form = Some(next()),
+            "--clips" => a.clips = true,
+            _ => a.out = w.into(),
+        }
+    }
+    a
+}
+
+fn save(canvas: &Canvas, times: usize, path: &Path) {
+    let file = BufWriter::new(File::create(path).expect("a file to write"));
+    let mut e = png::Encoder::new(file, (canvas.w * times) as u32, (canvas.h * times) as u32);
+    e.set_color(png::ColorType::Rgb);
+    e.set_depth(png::BitDepth::Eight);
+    e.write_header()
+        .and_then(|mut w| w.write_image_data(&canvas.bytes(times)))
+        .expect("a picture");
+    println!("{}", path.display());
+}
+
+/// Ground with a few marks on it, so that things are not judged on an empty field.
+fn ground(w: usize, h: usize, night: bool) -> Canvas {
+    let (base, mark): (Rgb, Rgb) = if night {
+        ([0.40, 0.36, 0.46], [0.34, 0.30, 0.41])
+    } else {
+        ([0.42, 0.66, 0.31], [0.35, 0.58, 0.29])
+    };
+    let mut c = Canvas::new(w, h, base);
+    for y in 0..h {
+        for x in 0..w {
+            let h = (x / 3 * 7919 + y / 2 * 104_729) ^ (x / 3 * y / 2 * 31);
+            if h % 23 == 0 && (x + y) % 3 != 0 {
+                c.pixels[y * w + x] = mark;
+            }
+        }
+    }
+    c
+}
+
+/// Rows of drawings, each standing on a line, wrapped at a width.
+struct Shelf {
+    items: Vec<(Bitmap, i32, i32)>,
+    x: i32,
+    y: i32,
+    row: usize,
+    wide: i32,
+    w: i32,
+}
+
+impl Shelf {
+    fn new(wide: i32) -> Self {
+        Self {
+            items: Vec::new(),
+            x: 4,
+            y: 4,
+            row: 0,
+            wide,
+            w: 0,
+        }
+    }
+
+    fn add(&mut self, b: Bitmap) {
+        if self.x + i32::from(b.w) + 4 > self.wide && self.items.len() > self.row {
+            self.wrap();
+        }
+        let x = self.x;
+        self.x += i32::from(b.w) + 6;
+        self.w = self.w.max(self.x);
+        self.items.push((b, x, 0));
+    }
+
+    fn wrap(&mut self) {
+        let row = &mut self.items[self.row..];
+        let above = row.iter().map(|(b, ..)| b.pivot.y).max().unwrap_or(0);
+        let below = row
+            .iter()
+            .map(|(b, ..)| i32::from(b.h) - b.pivot.y)
+            .max()
+            .unwrap_or(0);
+        for (b, x, y) in row {
+            *x += b.pivot.x;
+            *y = self.y + above;
+        }
+        self.y += above + below + 6;
+        self.x = 4;
+        self.row = self.items.len();
+    }
+
+    fn draw(mut self, palette: &Palette, night: bool, px: u16) -> Canvas {
+        self.wrap();
+        let mut c = ground(self.w as usize, self.y as usize, night);
+        let (sky, lamps) = if night {
+            let px = f32::from(px);
+            // A lamp for every six tiles or so, hung among the things.
+            let step = px * 7.0;
+            let mut lamps = Vec::new();
+            let mut y = px * 2.5;
+            while y < c.h as f32 + px {
+                let mut x = px * 3.0;
+                while x < c.w as f32 + px {
+                    lamps.push(Lamp {
+                        at: [x, y, px],
+                        reach: px * 4.5,
+                        color: WARM,
+                    });
+                    x += step;
+                }
+                y += step * 0.8;
+            }
+            (Sky::NIGHT, lamps)
+        } else {
+            (Sky::DAY, Vec::new())
+        };
+        c.light(&sky, &lamps);
+        for (b, x, y) in &self.items {
+            c.put(b, *x, *y, palette, &sky, &lamps);
+        }
+        c
+    }
+}
+
+fn main() {
+    let a = args();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content");
+    let content = Content::folder(&root).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+    let palette = Palette::new(&content.ramps);
+    std::fs::create_dir_all(&a.out).expect("a folder to write to");
+    let models: Vec<(&str, Model)> = content
+        .models
+        .iter()
+        .filter(|(_, n, _)| a.only.is_empty() || a.only.iter().any(|o| o == n))
+        .map(|(_, n, m)| {
+            let formed = a.form.as_ref().and_then(|f| m.formed(f));
+            (n, formed.unwrap_or_else(|| m.clone()))
+        })
+        .collect();
+    let sizes = a.px.map_or(vec![16, 32], |p| vec![p]);
+    for &px in &sizes {
+        if a.clips {
+            for (name, m) in &models {
+                let baker = Baker::new(m, px);
+                let mut shelf = Shelf::new(i32::from(px) * 26);
+                if m.views > 1 {
+                    for v in 0..8 {
+                        shelf.add(baker.bake("idle", 0, Dir8::S.turn(-v)));
+                    }
+                    shelf.wrap();
+                }
+                for (clip, c) in &m.clips {
+                    let start = Instant::now();
+                    let strip = baker.strip(clip, Dir8::S);
+                    let took = start.elapsed().as_secs_f64() * 1e3 / f64::from(c.frames);
+                    println!("{name} {clip} {px}px: {took:.2} ms a drawing");
+                    strip.into_iter().for_each(|b| shelf.add(b));
+                    shelf.wrap();
+                }
+                let form = a.form.as_ref().map_or(String::new(), |f| format!("-{f}"));
+                save(
+                    &shelf.draw(&palette, false, px),
+                    a.times,
+                    &a.out.join(format!("clips-{name}{form}-{px}.png")),
+                );
+            }
+            continue;
+        }
+        for night in [false, true] {
+            let mut shelf = Shelf::new(i32::from(px) * 17);
+            for (_, m) in &models {
+                shelf.add(Baker::new(m, px).bake("idle", 0, Dir8::S));
+            }
+            let c = shelf.draw(&palette, night, px);
+            let when = if night { "lamp" } else { "day" };
+            for times in [1, a.times] {
+                save(
+                    &c,
+                    times,
+                    &a.out.join(format!("all-{px}-{when}-x{times}.png")),
+                );
+            }
+        }
+    }
+    let names: Vec<_> = models.iter().map(|m| m.0).collect();
+    println!("{}", names.join(" "));
+}

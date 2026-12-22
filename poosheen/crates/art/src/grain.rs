@@ -1,0 +1,174 @@
+//! Small relief and paint across a surface. It lives in the space of the shape, so it goes where the shape
+//! goes, and it comes in clusters of pixels rather than as noise.
+
+use crate::shape::around;
+use crate::vec::hash;
+use content::model::{Grain, Shape, V3};
+
+/// What grain does to one point: steps along the ramp, and how far the surface leans, in the shape's space.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Relief {
+    pub tone: f32,
+    pub lean: V3,
+}
+
+/// The nearest of the scattered middles around `p`, and what is left of the way to the second nearest.
+/// `p` counts in cells.
+fn scattered(p: V3) -> (f32, f32, u32, V3) {
+    let base = p.map(|v| (v - 0.5).floor() as i32);
+    let (mut near, mut second, mut id, mut to) = (9.0f32, 9.0f32, 0, [0.0; 3]);
+    for i in 0..8 {
+        let c = [
+            base[0] + (i & 1),
+            base[1] + (i >> 1 & 1),
+            base[2] + (i >> 2),
+        ];
+        let h = hash(c[0], c[1], c[2]);
+        let off: V3 = std::array::from_fn(|k| {
+            c[k] as f32 + 0.5 + ((h >> (8 * k) & 255) as f32 / 255.0 - 0.5) * 0.6 - p[k]
+        });
+        let d = off[0] * off[0] + off[1] * off[1] + off[2] * off[2];
+        if d < near {
+            (second, near, id, to) = (near, d, h, off);
+        } else {
+            second = second.min(d);
+        }
+    }
+    (near.sqrt(), second.sqrt(), id >> 7, to)
+}
+
+/// How far a grain can stand out from its shape, in tiles.
+pub fn stands_out(grain: Option<Grain>) -> f32 {
+    match grain {
+        Some(Grain::Leaves(size)) => size * 0.42,
+        _ => 0.0,
+    }
+}
+
+/// How far it stands out here.
+pub fn lift(grain: Option<Grain>, p: V3) -> f32 {
+    match grain {
+        Some(Grain::Leaves(size)) => {
+            let (near, ..) = scattered(p.map(|v| v / size));
+            size * 0.42 * (1.0 - near * near * 1.6).max(0.0)
+        }
+        _ => 0.0,
+    }
+}
+
+/// Along the longest side of a shape, across it, and through it, by the way the surface faces.
+fn laid(shape: &Shape, facing: V3) -> (usize, usize) {
+    let (lo, hi) = around(shape);
+    let size: V3 = std::array::from_fn(|i| hi[i] - lo[i]);
+    let along = (0..3).fold(2, |a, i| if size[i] > size[a] + 1e-4 { i } else { a });
+    let (b, c) = ((along + 1) % 3, (along + 2) % 3);
+    let across = if facing[b].abs() > facing[c].abs() {
+        c
+    } else {
+        b
+    };
+    (along, across)
+}
+
+/// `pixel` is the size of one in the shape's space.
+pub fn relief(grain: Grain, shape: &Shape, p: V3, facing: V3, pixel: f32) -> Relief {
+    let mut out = Relief::default();
+    match grain {
+        Grain::Fur(size) => {
+            let s = size.max(pixel);
+            // Short strokes that hang down, every other column shifted.
+            let column = [(p[0] / s).floor() as i32, (p[1] / s).floor() as i32];
+            let shift = (hash(column[0], column[1], 7) & 255) as f32 / 255.0;
+            let row = (p[2] / (s * 2.6) + shift).floor() as i32;
+            match hash(column[0], column[1], row) >> 8 & 63 {
+                0..=2 => out.tone = -1.0,
+                3 => out.tone = 1.0,
+                _ => {}
+            }
+        }
+        Grain::Scales(size) => {
+            let s = size.max(pixel * 3.0);
+            let around = if facing[0].abs() > facing[1].abs() {
+                p[1]
+            } else {
+                p[0]
+            };
+            let row = (p[2] / (s * 0.75)).floor();
+            let x = around / s + if row as i32 & 1 == 0 { 0.0 } else { 0.5 };
+            let fx = x - x.floor() - 0.5;
+            let fz = p[2] / (s * 0.75) - row;
+            // The rim of a scale is an arc over the row below.
+            let rim = fz - fx * fx * 1.8;
+            if rim < pixel / (s * 0.75) * 0.9 {
+                out.tone = -1.0;
+            } else if rim > 0.75 && fx < 0.0 {
+                out.tone = 1.0;
+            }
+        }
+        Grain::Wood(size) => {
+            let s = size.max(pixel);
+            let (along, across) = laid(shape, facing);
+            let other = 3 - along - across;
+            let track = (p[across] / s).floor() as i32 * 31 + (p[other] / (s * 4.0)).floor() as i32;
+            let shift = (hash(track, 3, 1) & 255) as f32 / 255.0;
+            let piece = (p[along] / (s * 5.0) + shift).floor() as i32;
+            match hash(track, piece, 5) >> 6 & 7 {
+                0 | 1 => out.tone = -1.0,
+                2 => out.tone = 1.0,
+                _ => {}
+            }
+        }
+        Grain::Planks(size) => {
+            let (_, across) = laid(shape, facing);
+            let board = p[across] / size + 0.5;
+            let edge = (board - board.floor()).min(1.0 - (board - board.floor())) * size;
+            let (lo, hi) = around(shape);
+            let rim = (hi[across] - p[across]).min(p[across] - lo[across]);
+            if edge < pixel * 0.55 && rim > size * 0.3 {
+                out.tone = -2.0;
+            } else {
+                out = relief(Grain::Wood(size * 0.3), shape, p, facing, pixel);
+                if hash(board.floor() as i32, 11, 2) & 3 == 0 && out.tone == 0.0 {
+                    out.tone = -0.5;
+                }
+            }
+        }
+        Grain::Rock(size) => {
+            let (near, second, id, to) = scattered(p.map(|v| v / size));
+            // Facets: each leans its own way.
+            let l = near.max(1e-3);
+            out.lean = to.map(|v| -v / l * 0.0);
+            for k in 0..3 {
+                out.lean[k] = ((id >> (5 * k) & 31) as f32 / 31.0 - 0.5) * 0.9;
+            }
+            if (second - near) * size < pixel * 0.7 && id & 3 != 0 {
+                out.tone = -1.0;
+            }
+        }
+        Grain::Weave(size) => {
+            let s = size.max(pixel);
+            let around = if facing[0].abs() > facing[1].abs() {
+                p[1]
+            } else {
+                p[0]
+            };
+            let (a, b) = ((around / s).floor() as i32, (p[2] / s).floor() as i32);
+            if (a + 2 * b).rem_euclid(4) == 0 {
+                out.tone = -1.0;
+            }
+        }
+        Grain::Leaves(size) => {
+            let (near, second, id, to) = scattered(p.map(|v| v / size));
+            // Each tuft is lit on its upper side and dark where it dips under the next.
+            out.tone = match id & 7 {
+                0 | 1 => -1.0,
+                2 => 1.0,
+                _ => 0.0,
+            };
+            if second - near < 0.16 && to[2] > 0.0 {
+                out.tone -= 1.0;
+            }
+        }
+    }
+    out
+}

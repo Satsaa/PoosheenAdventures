@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 
 pub type V3 = [f32; 3];
 
-#[derive(Deserialize, Debug, Clone, Default)]
+#[derive(Deserialize, Debug, Clone)]
 #[serde(deny_unknown_fields)]
 pub struct Model {
     pub skins: Vec<Skin>,
@@ -26,6 +26,75 @@ pub struct Model {
     /// Views that differ: 1 when it looks the same from everywhere, else 8.
     #[serde(default = "eight")]
     pub views: u8,
+    /// How far it is drawn from the front rather than from high above, 0 to 1. What lies on or fills the
+    /// ground is 0. Figures and trees look right near 0.5: the ground they cover is foreshortened, as in
+    /// drawings, so that a ball is round and not half as tall again.
+    #[serde(default)]
+    pub front: f32,
+    /// Everything about it times this: shapes, joints and how far clips move them. Lines stay a pixel.
+    #[serde(default = "whole")]
+    pub size: f32,
+    /// The same body built otherwise, by name: see [`Model::formed`].
+    #[serde(default)]
+    pub forms: BTreeMap<String, Form>,
+}
+
+impl Default for Model {
+    fn default() -> Self {
+        Self {
+            skins: Vec::new(),
+            bones: Vec::new(),
+            parts: Vec::new(),
+            marks: Vec::new(),
+            clips: BTreeMap::new(),
+            views: eight(),
+            front: 0.0,
+            size: whole(),
+            forms: BTreeMap::new(),
+        }
+    }
+}
+
+/// A small, fat or long build of a model, with the same parts, marks and clips.
+#[derive(Deserialize, Debug, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Form {
+    /// Times the model's own size.
+    #[serde(default = "whole")]
+    pub size: f32,
+    #[serde(default)]
+    pub bones: Vec<Build>,
+}
+
+/// One bone made bigger, smaller or longer.
+#[derive(Deserialize, Debug, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Build {
+    pub bone: String,
+    /// Added to the bone's rest swell.
+    #[serde(default)]
+    pub swell: V3,
+    /// Added to where its joint is.
+    #[serde(default)]
+    pub at: V3,
+}
+
+impl Model {
+    /// This model in one of its forms, with the same clips and marks. None when it has no such form.
+    pub fn formed(&self, form: &str) -> Option<Self> {
+        let form = self.forms.get(form)?;
+        let mut model = self.clone();
+        model.size *= form.size;
+        for build in &form.bones {
+            for bone in model.bones.iter_mut().filter(|b| b.name == build.bone) {
+                for i in 0..3 {
+                    bone.swell[i] += build.swell[i];
+                    bone.at[i] += build.at[i];
+                }
+            }
+        }
+        Some(model)
+    }
 }
 
 impl Kind for Model {
@@ -49,6 +118,7 @@ impl Kind for Model {
             .iter()
             .map(|p| (&p.bone, p.skin))
             .chain(self.marks.iter().map(|m| (&m.bone, m.skin)))
+            .chain(self.marks.iter().filter_map(|m| Some((&m.bone, m.glint?))))
         {
             if !bone(on) {
                 out.push(format!("no bone {on}"));
@@ -56,6 +126,24 @@ impl Kind for Model {
             if skin >= self.skins.len() {
                 out.push(format!("no skin {skin}"));
             }
+        }
+        for on in self.marks.iter().filter_map(|m| m.on.as_ref()) {
+            if !bone(on) {
+                out.push(format!("no bone {on}"));
+            }
+        }
+        if self.size <= 0.0 || self.forms.values().any(|f| f.size <= 0.0) {
+            out.push("a size is more than 0".into());
+        }
+        for (name, form) in &self.forms {
+            for b in &form.bones {
+                if !self.bones.iter().any(|q| q.name == b.bone) {
+                    out.push(format!("form {name}: no bone {}", b.bone));
+                }
+            }
+        }
+        if !(0.0..=1.0).contains(&self.front) {
+            out.push("front is 0 to 1".into());
         }
         match self.clips.get("idle") {
             None => out.push("everything moves: it needs an idle clip".into()),
@@ -71,6 +159,16 @@ impl Kind for Model {
             for t in &clip.tracks {
                 if !bone(&t.bone) {
                     out.push(format!("clip {name}: no bone {}", t.bone));
+                }
+                if t.keys.windows(2).any(|k| k[0].0 >= k[1].0) {
+                    out.push(format!("clip {name}: keys of {} out of order", t.bone));
+                }
+                if let ([first, ..], [.., last]) = (&t.keys[..], &t.keys[..])
+                    && !clip.once
+                    && last.0 >= 1.0
+                    && first.1 != last.1
+                {
+                    out.push(format!("clip {name}: {} jumps where it loops", t.bone));
                 }
             }
         }
@@ -97,8 +195,15 @@ pub struct Skin {
     /// Small relief across it.
     #[serde(default)]
     pub grain: Option<Grain>,
+    /// Has no line around it: flame, light, mist.
+    #[serde(default)]
+    pub bare: bool,
+    /// Lets through what is behind it: the share of its pixels left out, in an even pattern.
+    #[serde(default)]
+    pub sheer: f32,
 }
 
+/// Each with its size in tiles: of a hair, a scale, a streak, a stone, a thread, a board, a tuft.
 #[derive(Deserialize, Debug, Clone, Copy, PartialEq)]
 pub enum Grain {
     Fur(f32),
@@ -106,6 +211,10 @@ pub enum Grain {
     Wood(f32),
     Rock(f32),
     Weave(f32),
+    /// Boards side by side, along the longest side of the shape.
+    Planks(f32),
+    /// Tufts of leaves. They stand out, so the outline is scalloped too.
+    Leaves(f32),
 }
 
 #[derive(Deserialize, Debug, Clone)]
@@ -116,6 +225,12 @@ pub struct Bone {
     pub parent: Option<String>,
     /// The joint, from the parent's joint, at rest.
     pub at: V3,
+    /// Degrees at rest, which clips add to.
+    #[serde(default)]
+    pub turn: V3,
+    /// Added to a scale of 1 at rest, which clips add to: -1 is hidden until a clip shows it.
+    #[serde(default)]
+    pub swell: V3,
 }
 
 #[derive(Deserialize, Debug, Clone)]
@@ -203,9 +318,20 @@ pub struct Mark {
     pub turn: V3,
     #[serde(default)]
     pub mirror: bool,
-    /// Must stay readable: never thinned away at small sizes. For eyes and mouths.
+    /// Must stay readable: never thinned away at small sizes. For eyes and mouths. Drawn as whole pixels
+    /// that move together with its bone.
     #[serde(default)]
     pub keep: bool,
+    /// Paints the parts of this bone instead of its own, so that eyes can move on a head.
+    #[serde(default)]
+    pub on: Option<String>,
+    /// Left out below this many pixels a tile: a mouth that would crowd a face at 16.
+    #[serde(default)]
+    pub from: u16,
+    /// For one that is kept: a single pixel of this skin at its upper left, where it is big enough to have
+    /// one. The light in an eye.
+    #[serde(default)]
+    pub glint: Option<usize>,
 }
 
 #[derive(Deserialize, Debug, Clone)]
@@ -217,6 +343,9 @@ pub struct Clip {
     /// Plays once and stays, rather than going round.
     #[serde(default)]
     pub once: bool,
+    /// Nothing below this height is drawn, for what is in water.
+    #[serde(default)]
+    pub above: Option<f32>,
     pub tracks: Vec<Track>,
 }
 
@@ -228,7 +357,7 @@ pub struct Track {
     /// Goes round a whole number of times, so a loop closes.
     #[serde(default)]
     pub waves: Vec<Wave>,
-    /// Poses over the clip: time 0 to 1, value. Eased between.
+    /// Poses over the clip: time 0 to 1, value. Eased between. A loop eases from the last to the first.
     #[serde(default)]
     pub keys: Vec<(f32, V3)>,
 }
@@ -239,7 +368,7 @@ pub enum Motion {
     Move,
     /// Degrees from rest.
     Turn,
-    /// Added to a scale of 1.
+    /// Added to a scale of 1. Bones on it move along but keep their size.
     Swell,
 }
 
@@ -259,6 +388,9 @@ fn root() -> String {
 }
 const fn eight() -> u8 {
     8
+}
+const fn whole() -> f32 {
+    1.0
 }
 const fn once() -> u8 {
     1
