@@ -1,0 +1,39 @@
+// The good spoon, on a cushion of its own. There are other spoons. They are not discussed.
+(
+    front: 0.6,
+    size: 1.1,
+    skins: [
+        (ramp: "white", shine: 0.95, polish: 0.4),
+        (ramp: "crimson", grain: Some(Weave(0.06))),
+        (ramp: "gold", shine: 0.9, polish: 0.5),
+        (ramp: "light", glow: 1, bare: true),
+        (ramp: "iron", shine: 0.6, polish: 0.4),
+    ],
+    bones: [
+        (name: "item", at: (0, 0, 0)),
+        (name: "spoon", parent: Some("item"), at: (0, 0.08, 0.16), turn: (0, 24, 0)),
+        (name: "glint", parent: Some("item"), at: (0.16, 0.2, 0.62), swell: (-1, -1, -1)),
+    ],
+    parts: [
+        (bone: "item", skin: 1, shape: Box((0.3, 0.2, 0.075), 0.07), at: (0, 0, 0.08)),
+        (bone: "item", skin: 2, shape: Ball(0.045), at: (0.29, 0.16, 0.07), mirror: true),
+        (bone: "item", skin: 2, shape: Ball(0.045), at: (0.29, -0.16, 0.07), mirror: true),
+        (bone: "spoon", skin: 0, shape: Limb(to: (0, 0, 0.34), from_r: 0.045, to_r: 0.028), at: (0, 0, 0)),
+        (bone: "spoon", skin: 0, shape: Ball(0.05), at: (0, 0, -0.01)),
+        (bone: "spoon", skin: 0, shape: Egg((0.125, 0.045, 0.165)), at: (0, 0, 0.44), join: Soft(0.03)),
+        (bone: "glint", skin: 3, shape: Limb(to: (0, 0, 0.18), from_r: 0.012, to_r: 0.012), at: (0, 0, -0.09)),
+        (bone: "glint", skin: 3, shape: Limb(to: (0.18, 0, 0), from_r: 0.012, to_r: 0.012), at: (-0.09, 0, 0)),
+    ],
+    marks: [
+        (bone: "spoon", skin: 4, shape: Egg((0.075, 0.1, 0.11)), at: (0, 0.03, 0.45)),
+    ],
+    clips: {
+        "idle": (seconds: 2.4, frames: 12, tracks: [
+            (bone: "item", of: Move, waves: [(amount: (0, 0, 0.03))]),
+            (bone: "spoon", of: Turn, waves: [(amount: (0, 4, 0))]),
+            (bone: "glint", of: Swell, keys: [(0.35, (0, 0, 0)), (0.45, (1.6, 1.6, 1.6)), (0.6, (1.28, 1.28, 1.28)), (0.7, (0, 0, 0))]),
+        ]),
+    },
+    grip: (at: (0, 0, 0.12), turn: (-8, -14, 0), floats: Some("item")),
+    views: 1,
+)

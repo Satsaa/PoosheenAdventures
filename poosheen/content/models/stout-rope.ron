@@ -1,0 +1,35 @@
+// Forty ells of rope, and one knot nobody can undo.
+(
+    front: 0.45,
+    size: 1.1,
+    skins: [
+        (ramp: "straw", grain: Some(Weave(0.045))),
+        (ramp: "clay", grain: Some(Weave(0.045))),
+    ],
+    bones: [
+        (name: "item", at: (0, 0, 0)),
+        (name: "end", parent: Some("item"), at: (0.24, 0.16, 0.2)),
+        (name: "knot", parent: Some("item"), at: (0, 0.27, 0.2)),
+    ],
+    parts: [
+        (bone: "item", skin: 0, shape: Ring(r: 0.23, tube: 0.06), at: (0, 0, 0.06), turn: (0, 0, 0)),
+        (bone: "item", skin: 0, shape: Ring(r: 0.23, tube: 0.06), at: (0, 0, 0.155), turn: (0, 0, 40)),
+        (bone: "item", skin: 0, shape: Ring(r: 0.23, tube: 0.06), at: (0, 0, 0.25), turn: (0, 0, 80)),
+        (bone: "item", skin: 0, shape: Ring(r: 0.23, tube: 0.06), at: (0, 0, 0.345), turn: (0, 0, 120)),
+        (bone: "knot", skin: 1, shape: Ball(0.125), at: (-0.06, 0, 0)),
+        (bone: "knot", skin: 1, shape: Ball(0.12), at: (0.08, 0, 0.06)),
+        (bone: "knot", skin: 0, shape: Ball(0.11), at: (0.06, 0.04, -0.07)),
+        (bone: "knot", skin: 0, shape: Ball(0.07), at: (-0.02, 0.06, 0.03)),
+        (bone: "end", skin: 0, shape: Limb(to: (0.1, 0.05, -0.16), from_r: 0.045, to_r: 0.05), at: (0, 0, 0)),
+        (bone: "end", skin: 1, shape: Ring(r: 0.045, tube: 0.02), at: (0.09, 0.045, -0.13)),
+    ],
+    clips: {
+        "idle": (seconds: 2.4, frames: 12, tracks: [
+            (bone: "item", of: Move, waves: [(amount: (0, 0, 0.03))]),
+            (bone: "knot", of: Swell, keys: [(0.5, (0, 0, 0)), (0.6, (0.16, 0.16, 0.16)), (0.7, (-0.06, -0.06, -0.06)), (0.8, (0, 0, 0))]),
+            (bone: "end", of: Turn, waves: [(amount: (0, 9, 0))]),
+        ]),
+    },
+    grip: (at: (0, 0, 0.12), turn: (-8, -14, 0), floats: Some("item")),
+    views: 1,
+)

@@ -1,0 +1,43 @@
+// A sack of spoils: turnips, a door handle and somebody's hat.
+(
+    front: 0.5,
+    size: 1.15,
+    skins: [
+        (ramp: "bark", grain: Some(Weave(0.06))),
+        (ramp: "petal-white"),
+        (ramp: "petal-violet"),
+        (ramp: "leaf"),
+        (ramp: "gold", shine: 0.9, polish: 0.5),
+        (ramp: "petal-blue"),
+        (ramp: "crimson"),
+    ],
+    bones: [
+        (name: "item", at: (0, 0, 0)),
+        (name: "hat", parent: Some("item"), at: (-0.1, 0.02, 0.52)),
+        (name: "turnip", parent: Some("item"), at: (0.16, 0.06, 0.46)),
+    ],
+    parts: [
+        (bone: "item", skin: 0, shape: Egg((0.32, 0.25, 0.25)), at: (0, 0, 0.24)),
+        (bone: "item", skin: 0, shape: Cone(base: 0.2, tip: 0.25, height: 0.12), at: (0, 0, 0.38), join: Soft(0.05)),
+        (bone: "item", skin: 6, shape: Box((0.075, 0.02, 0.07), 0), at: (-0.12, 0.24, 0.2), turn: (0, 12, 0)),
+        (bone: "turnip", skin: 1, shape: Ball(0.12), at: (0, 0, 0)),
+        (bone: "turnip", skin: 2, shape: Egg((0.11, 0.11, 0.06)), at: (0, 0, 0.07)),
+        (bone: "turnip", skin: 3, shape: Blade(half: 0.035, length: 0.18, thick: 0.03, bend: 0.03), at: (0, 0, 0.1), turn: (0, 20, 0)),
+        (bone: "turnip", skin: 3, shape: Blade(half: 0.035, length: 0.17, thick: 0.03, bend: 0.03), at: (0, 0, 0.1), turn: (0, -15, 0)),
+        (bone: "hat", skin: 5, shape: Drum(r: 0.2, half: 0.02, round: 0.01), at: (0, 0, 0), turn: (0, -14, 0)),
+        (bone: "hat", skin: 5, shape: Drum(r: 0.12, half: 0.09, round: 0.03), at: (-0.02, 0, 0.09), turn: (0, -14, 0)),
+        (bone: "hat", skin: 6, shape: Drum(r: 0.125, half: 0.025, round: 0), at: (-0.01, 0, 0.04), turn: (0, -14, 0)),
+        (bone: "item", skin: 4, shape: Limb(to: (0, 0.1, 0), from_r: 0.03, to_r: 0.03), at: (0.03, 0.2, 0.38)),
+        (bone: "item", skin: 4, shape: Limb(to: (0.13, 0, -0.02), from_r: 0.032, to_r: 0.032), at: (0.03, 0.3, 0.38)),
+    ],
+    clips: {
+        "idle": (seconds: 2.4, frames: 12, tracks: [
+            (bone: "item", of: Move, waves: [(amount: (0, 0, 0.03))]),
+            (bone: "hat", of: Move, keys: [(0.5, (0, 0, 0)), (0.56, (0, 0, 0.07)), (0.64, (0, 0, 0))]),
+            (bone: "hat", of: Turn, waves: [(amount: (0, 5, 0))]),
+            (bone: "turnip", of: Turn, waves: [(amount: (0, 7, 0), phase: 0.3)]),
+        ]),
+    },
+    grip: (at: (0, 0, 0.12), turn: (-8, -14, 0), floats: Some("item")),
+    views: 1,
+)

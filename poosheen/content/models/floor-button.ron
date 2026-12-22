@@ -25,7 +25,12 @@
         "press": (seconds: 0.25, frames: 4, once: true, tracks: [
             (bone: "plate", of: Move, keys: [(0, (0, 0, 0)), (1, (0, 0, -0.09))]),
         ]),
+        "pressed": (seconds: 2.4, frames: 12, tracks: [
+            (bone: "plate", of: Move, keys: [(0, (0, 0, -0.09))]),
+            (bone: "glint", of: Swell, keys: [(0.3, (0, 0, 0)), (0.4, (1.2, 1.2, 1.2)), (0.5, (0, 0, 0))]),
+            (bone: "glint", of: Move, keys: [(0, (0.1, 0.05, 0))]),
+        ]),
     },
     views: 1,
-    states: {"set": (enters: Some("press"))},
+    states: {"set": (enters: Some("press"), stays: Some("pressed"))},
 )
