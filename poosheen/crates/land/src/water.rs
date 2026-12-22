@@ -1702,7 +1702,15 @@ pub(crate) fn make(
         patch.minus(&lips);
         wet.or(&patch);
     }
-    let wet = best.1;
+    let mut wet = best.1;
+    let near = inland.plus(&pen_points(4));
+    for turn in 0..4 {
+        let mut more = wet.teeth(turn);
+        more.and(&near);
+        more.and(&roomy);
+        more.minus(&lips);
+        wet.or(&more);
+    }
     // The sea may touch the foot of a wall, but on top of it only rivers and lakes count.
     let above = {
         let mut only = sea.clone();

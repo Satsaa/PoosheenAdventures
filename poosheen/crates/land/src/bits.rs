@@ -5,7 +5,7 @@
 //! growing or shrinking a set by a small octagon moves its edges by whole tiles.
 
 use crate::par;
-use core_::Point;
+use core_::{Dir8, Point};
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct Bits {
@@ -357,6 +357,33 @@ impl Bits {
             })
         })
     }
+
+    /// Corners to add so that no outline goes in steps of one tile, one after the other: two short
+    /// steps become one of twice the length. Only every second step of a stair is changed, or it would
+    /// be the same stair one tile further: ask again with the next `turn`.
+    pub fn teeth(&self, turn: i32) -> Self {
+        let out = self.outline();
+        let mut add = Self::new(self.w, self.h);
+        for a in 0..8 {
+            for left in [true, false] {
+                let b = (a + if left { 7 } else { 1 }) % 8;
+                let ((ax, ay), (bx, by)) = (Dir8::ALL[a].delta(), Dir8::ALL[b].delta());
+                // Steps along a and b by turns, the first of them before the corner in question.
+                let mut found = Self::from_fn(self.w, self.h, |x, y| {
+                    let along = if ax * bx != 0 { x } else { y } as i32;
+                    (along / 2 + turn) % 2 == 0
+                });
+                for i in 0..6 {
+                    let (na, nb) = ((i + 1) / 2 - 1, i / 2);
+                    let step = if i % 2 == 0 { a } else { b };
+                    found.and_moved(&out[step], -(na * ax + nb * bx), -(na * ay + nb * by));
+                }
+                let (na, nb) = if left { (0, 2) } else { (2, 1) };
+                add.or_moved(&found, na * ax + nb * bx, na * ay + nb * by);
+            }
+        }
+        add
+    }
 }
 
 #[cfg(test)]
@@ -368,6 +395,26 @@ mod tests {
             let (dx, dy) = (x as i32 - 65, y as i32 - 40);
             dx * dx + dy * dy <= r * r
         })
+    }
+
+    #[test]
+    fn teeth_are_found_and_go() {
+        for (sx, sy) in [(1, 1), (-1, 1), (1, -1), (-1, -1)] {
+            for flip in [false, true] {
+                // A bank that goes down one tile for every two along.
+                let mut s = Bits::from_fn(60, 60, |x, y| {
+                    let (x, y) = if flip { (y, x) } else { (x, y) };
+                    let (x, y) = ((x as i32 - 30) * sx, (y as i32 - 30) * sy);
+                    x.abs() < 14 && y < 20 && y >= x.div_euclid(2)
+                });
+                assert!((0..2).any(|t| s.teeth(t).any()));
+                for turn in 0..4 {
+                    let add = s.teeth(turn);
+                    s.or(&add);
+                }
+                assert!(!(0..2).any(|t| s.teeth(t).any()), "{sx} {sy} {flip}");
+            }
+        }
     }
 
     #[test]

@@ -276,7 +276,7 @@ pub(crate) fn make(
     let everywhere = Bits::from_fn(w, h, |x, y| x > 1 && y > 1 && x + 2 < w && y + 2 < h);
     let rough = above(shore, w, h, 1e-6);
     let land = settle(
-        &contour::redraw(&rough, tolerance, 0),
+        &contour::redraw(&rough, tolerance, crate::rough::POOL),
         &everywhere,
         Wall::None,
         STRAIT,
