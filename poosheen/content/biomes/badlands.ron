@@ -1,0 +1,20 @@
+(
+    name: "Badlands",
+    tags: ["dry", "hot", "rocky"],
+    ground: [("red-rock", 4), ("sand", 1)],
+    cliff: "red-rock",
+    likes: (warm: 0.5, wet: -0.7, rough: 0.65),
+    shapes: (hilliness: 1.8, water: 0.3, rivers: 0.6),
+    weight: 0.55,
+    words: [
+        "Red", "Rattling", "Broken", "Bone", "Outlaw's", "Rust",
+        "Cinder", "Coyote", "Painted", "Crooked", "Gallows", "Dry",
+    ],
+    parts: [
+        (names: ["Barrens", "Red Hills", "Gulches"], weight: 1.6),
+        (names: ["Hoodoos", "Needles", "Spires"], likes: (rough: 0.5, high: 0.2)),
+        (names: ["Wash", "Dry Fork", "Arroyo"], likes: (high: -0.5)),
+        (names: ["Vale", "Hollow", "Dell", "Valley"], likes: (high: -0.5)),
+        (names: ["Upland", "High Ground", "Heights"], likes: (high: 0.6)),
+    ],
+)

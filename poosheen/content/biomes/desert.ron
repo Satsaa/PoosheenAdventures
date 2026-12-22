@@ -1,0 +1,20 @@
+(
+    name: "Desert",
+    tags: ["dry", "hot", "open"],
+    ground: [("sand", 6), ("red-rock", 1)],
+    cliff: "red-rock",
+    likes: (warm: 0.8, wet: -0.75),
+    shapes: (hilliness: 0.9, water: 0.25, rivers: 0.35),
+    words: [
+        "Burning", "Scorpion", "Bleached", "Golden", "Thirsty", "Mirage",
+        "Sunken", "Dusty", "Vulture", "Glass", "Endless", "Silent",
+    ],
+    parts: [
+        (names: ["Dunes", "Sandhills", "Sand Sea"], weight: 1.6),
+        (names: ["Oasis", "Palm Grove", "Spring"], likes: (wet: 1.0, high: -0.2), shapes: (water: 6)),
+        (names: ["Barrens", "Stony Waste", "Hamada"], likes: (rough: 0.4, wet: -0.3)),
+        (names: ["Vale", "Hollow", "Dell", "Valley"], likes: (high: -0.5)),
+        (names: ["Upland", "High Ground", "Heights"], likes: (high: 0.6)),
+        (names: ["Shore", "Strand", "Waterfront"], likes: (shore: 0.7), shapes: (depth: 0.65)),
+    ],
+)
