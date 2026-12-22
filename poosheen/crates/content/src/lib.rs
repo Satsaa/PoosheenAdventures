@@ -1,0 +1,381 @@
+//! Everything the world is made of, as data.
+//!
+//! One file is one entry: `content/things/lantern.ron` is the thing `lantern`. Dropping in a file adds
+//! the entry; nothing has to be registered. Entries point at each other by name with [`Ref`], which is
+//! checked while reading: a wrong name is an error with the file and line, never a surprise later.
+//!
+//! A new *kind* of entry is a struct with [`Kind`] and one line in [`kinds!`].
+
+mod defs;
+pub mod model;
+
+pub use defs::*;
+pub use model::Model;
+
+use serde::{Deserialize, Deserializer, de::DeserializeOwned, de::Error as _};
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
+use std::marker::PhantomData;
+use std::ops::Index;
+use std::path::Path;
+
+include!(concat!(env!("OUT_DIR"), "/files.rs"));
+
+/// A sort of content entry, kept in a folder of its own.
+pub trait Kind: DeserializeOwned + 'static {
+    const FOLDER: &'static str;
+
+    /// What is wrong with this entry by itself.
+    fn problems(&self, _out: &mut Vec<String>) {}
+}
+
+/// Points at an entry by name in a file and by number in the program.
+pub struct Ref<T> {
+    pub index: u16,
+    of: PhantomData<fn() -> T>,
+}
+
+impl<T> Ref<T> {
+    pub const fn new(index: u16) -> Self {
+        Self {
+            index,
+            of: PhantomData,
+        }
+    }
+}
+
+impl<T> Clone for Ref<T> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+impl<T> Copy for Ref<T> {}
+impl<T> PartialEq for Ref<T> {
+    fn eq(&self, o: &Self) -> bool {
+        self.index == o.index
+    }
+}
+impl<T> Eq for Ref<T> {}
+impl<T> PartialOrd for Ref<T> {
+    fn partial_cmp(&self, o: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(o))
+    }
+}
+impl<T> Ord for Ref<T> {
+    fn cmp(&self, o: &Self) -> std::cmp::Ordering {
+        self.index.cmp(&o.index)
+    }
+}
+impl<T> std::hash::Hash for Ref<T> {
+    fn hash<H: std::hash::Hasher>(&self, h: &mut H) {
+        self.index.hash(h);
+    }
+}
+impl<T> fmt::Debug for Ref<T> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "#{}", self.index)
+    }
+}
+
+#[derive(Default)]
+struct Reading {
+    names: BTreeMap<&'static str, Vec<String>>,
+    offered: BTreeSet<String>,
+    wanted: BTreeMap<String, String>,
+    file: String,
+}
+
+thread_local! {
+    static READING: RefCell<Reading> = RefCell::default();
+}
+
+impl<'de, T: Kind> Deserialize<'de> for Ref<T> {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let name = String::deserialize(d)?;
+        READING.with_borrow(|r| {
+            let names = r.names.get(T::FOLDER).map_or(&[][..], Vec::as_slice);
+            names
+                .binary_search(&name)
+                .map(|i| Self::new(i as u16))
+                .map_err(|_| {
+                    let near = nearest(&name, names)
+                        .map(|n| format!(", did you mean \"{n}\"?"))
+                        .unwrap_or_default();
+                    D::Error::custom(format!("no \"{name}\" in {}{near}", T::FOLDER))
+                })
+        })
+    }
+}
+
+/// A word an entry carries, for others to ask for with [`Wanted`].
+#[derive(Clone, PartialEq, Eq, Debug, PartialOrd, Ord)]
+pub struct Tag(pub String);
+
+/// A word some entry must carry as a [`Tag`]. Asking for one nobody carries is an error.
+#[derive(Clone, PartialEq, Eq, Debug, PartialOrd, Ord)]
+pub struct Wanted(pub String);
+
+impl<'de> Deserialize<'de> for Tag {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let word = String::deserialize(d)?;
+        READING.with_borrow_mut(|r| r.offered.insert(word.clone()));
+        Ok(Self(word))
+    }
+}
+
+impl<'de> Deserialize<'de> for Wanted {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let word = String::deserialize(d)?;
+        READING.with_borrow_mut(|r| {
+            let file = r.file.clone();
+            r.wanted.entry(word.clone()).or_insert(file);
+        });
+        Ok(Self(word))
+    }
+}
+
+fn nearest<'a>(name: &str, of: &'a [String]) -> Option<&'a String> {
+    let distance = |b: &str| {
+        let b: Vec<char> = b.chars().collect();
+        let mut row: Vec<usize> = (0..=b.len()).collect();
+        for (i, c) in name.chars().enumerate() {
+            let mut corner = row[0];
+            row[0] = i + 1;
+            for j in 0..b.len() {
+                let next = (corner + usize::from(b[j] != c))
+                    .min(row[j] + 1)
+                    .min(row[j + 1] + 1);
+                corner = row[j + 1];
+                row[j + 1] = next;
+            }
+        }
+        row[b.len()]
+    };
+    of.iter()
+        .map(|n| (distance(n), n))
+        .filter(|(d, _)| *d <= 3)
+        .min()
+        .map(|(_, n)| n)
+}
+
+/// All entries of a kind, in name order.
+pub struct Set<T> {
+    names: Vec<String>,
+    entries: Vec<T>,
+}
+
+impl<T> Set<T> {
+    pub fn iter(&self) -> impl Iterator<Item = (Ref<T>, &str, &T)> {
+        self.names
+            .iter()
+            .zip(&self.entries)
+            .enumerate()
+            .map(|(i, (n, e))| (Ref::new(i as u16), n.as_str(), e))
+    }
+
+    pub fn find(&self, name: &str) -> Option<Ref<T>> {
+        self.names
+            .binary_search_by(|n| n.as_str().cmp(name))
+            .ok()
+            .map(|i| Ref::new(i as u16))
+    }
+
+    pub fn name(&self, r: Ref<T>) -> &str {
+        &self.names[r.index as usize]
+    }
+
+    pub const fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    pub const fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+}
+
+impl<T> Index<Ref<T>> for Set<T> {
+    type Output = T;
+    fn index(&self, r: Ref<T>) -> &T {
+        &self.entries[r.index as usize]
+    }
+}
+
+fn stem(path: &str) -> &str {
+    path.rsplit('/')
+        .next()
+        .unwrap_or(path)
+        .trim_end_matches(".ron")
+}
+
+fn read<T: Kind>(files: &[(String, String)], problems: &mut Vec<String>) -> Set<T> {
+    let options =
+        ron::Options::default().with_default_extension(ron::extensions::Extensions::IMPLICIT_SOME);
+    let mut found: Vec<(&str, &str, &str)> = files
+        .iter()
+        .filter(|(p, _)| p.split('/').next() == Some(T::FOLDER))
+        .map(|(p, text)| (stem(p), p.as_str(), text.as_str()))
+        .collect();
+    found.sort_unstable();
+    for pair in found.windows(2) {
+        if pair[0].0 == pair[1].0 {
+            problems.push(format!("{}: same name as {}", pair[1].1, pair[0].1));
+        }
+    }
+    let mut set = Set {
+        names: Vec::new(),
+        entries: Vec::new(),
+    };
+    for (name, path, text) in found {
+        READING.with_borrow_mut(|r| path.clone_into(&mut r.file));
+        match options.from_str::<T>(text) {
+            Ok(entry) => {
+                let mut own = Vec::new();
+                entry.problems(&mut own);
+                problems.extend(own.into_iter().map(|p| format!("{path}: {p}")));
+                set.names.push(name.to_owned());
+                set.entries.push(entry);
+            }
+            Err(e) => problems.push(format!("{path}:{e}")),
+        }
+    }
+    set
+}
+
+macro_rules! kinds {
+    ($($field:ident: $kind:ty),* $(,)?) => {
+        /// The loaded content.
+        pub struct Content { $(pub $field: Set<$kind>),* }
+
+        impl Content {
+            fn from_files(files: &[(String, String)]) -> Result<Self, Vec<String>> {
+                let mut reading = Reading::default();
+                let folders = [$(<$kind as Kind>::FOLDER),*];
+                let mut problems = Vec::new();
+                for (path, _) in files {
+                    let folder = path.split('/').next().unwrap_or("");
+                    match folders.iter().find(|f| **f == folder) {
+                        Some(f) => reading.names.entry(f).or_default().push(stem(path).to_owned()),
+                        None => problems.push(format!("{path}: no kind of content lives in \"{folder}\"")),
+                    }
+                }
+                reading.names.values_mut().for_each(|n| n.sort_unstable());
+                READING.set(reading);
+                let content = Self { $($field: read::<$kind>(files, &mut problems)),* };
+                let reading = READING.take();
+                for (word, file) in &reading.wanted {
+                    if !reading.offered.contains(word) {
+                        problems.push(format!("{file}: nothing carries the tag \"{word}\""));
+                    }
+                }
+                // A failed entry shifts the numbers after it, so a set with problems is never handed out.
+                if problems.is_empty() { Ok(content) } else { Err(problems) }
+            }
+        }
+    };
+}
+
+kinds! {
+    abilities: Ability,
+    moves: Move,
+    ramps: Ramp,
+    models: Model,
+    materials: Material,
+    biomes: Biome,
+    things: Thing,
+}
+
+impl Content {
+    /// The content built into the program.
+    ///
+    /// # Errors
+    /// Every problem found, each with its file.
+    pub fn embedded() -> Result<Self, Vec<String>> {
+        let files: Vec<_> = FILES
+            .iter()
+            .map(|(p, t)| ((*p).to_owned(), (*t).to_owned()))
+            .collect();
+        Self::from_files(&files)
+    }
+
+    /// The content of a folder, to see edits without building.
+    ///
+    /// # Errors
+    /// Every problem found, each with its file.
+    pub fn folder(root: &Path) -> Result<Self, Vec<String>> {
+        fn walk(dir: &Path, root: &Path, out: &mut Vec<(String, String)>) -> std::io::Result<()> {
+            for entry in std::fs::read_dir(dir)? {
+                let path = entry?.path();
+                if path.is_dir() {
+                    walk(&path, root, out)?;
+                } else if path.extension().is_some_and(|e| e == "ron") {
+                    let name = path
+                        .strip_prefix(root)
+                        .unwrap_or(&path)
+                        .to_string_lossy()
+                        .replace('\\', "/");
+                    out.push((name, std::fs::read_to_string(&path)?));
+                }
+            }
+            Ok(())
+        }
+        let mut files = Vec::new();
+        walk(root, root, &mut files).map_err(|e| vec![format!("{}: {e}", root.display())])?;
+        files.sort_unstable();
+        Self::from_files(&files)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn files(of: &[(&str, &str)]) -> Vec<(String, String)> {
+        of.iter()
+            .map(|(a, b)| ((*a).to_owned(), (*b).to_owned()))
+            .collect()
+    }
+
+    #[test]
+    fn embedded_content_is_sound() {
+        if let Err(problems) = Content::embedded() {
+            panic!("{}", problems.join("\n"));
+        }
+    }
+
+    #[test]
+    fn a_wrong_name_says_where_and_what_was_meant() {
+        let e = Content::from_files(&files(&[
+            ("abilities/light.ron", "(name: \"Light\")"),
+            (
+                "things/lamp.ron",
+                "(name: \"Lamp\", item: (grants: [\"lihgt\"]))",
+            ),
+        ]))
+        .err()
+        .unwrap();
+        assert!(
+            e[0].starts_with("things/lamp.ron:1:") && e[0].contains("did you mean \"light\""),
+            "{e:?}"
+        );
+    }
+
+    #[test]
+    fn a_tag_nobody_carries_is_an_error() {
+        let e = Content::from_files(&files(&[(
+            "things/a.ron",
+            "(name: \"A\", lives: [(at: \"mooon\", weight: 1)])",
+        )]))
+        .err()
+        .unwrap();
+        assert!(e[0].contains("mooon"), "{e:?}");
+    }
+
+    #[test]
+    fn an_unknown_field_or_folder_is_an_error() {
+        assert!(
+            Content::from_files(&files(&[("things/a.ron", "(name: \"A\", colour: 3)")])).is_err()
+        );
+        assert!(Content::from_files(&files(&[("thigns/a.ron", "(name: \"A\")")])).is_err());
+    }
+}

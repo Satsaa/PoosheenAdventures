@@ -1,0 +1,181 @@
+//! The map format: what the generator writes and what everything else reads.
+//! A [`World`] is a set of [`Area`]s (the surface, each cave, dungeon floor, house floor) joined by [`Link`]s.
+//! Content is referred to by number; the numbers are those of the loaded content.
+
+use crate::geom::{Dir8, Point, Tri};
+
+/// What a triangle of a tile is.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
+pub enum Form {
+    /// Nothing: chasm, the dark around a room, open sky. What borders it continues down into it.
+    #[default]
+    Void,
+    /// Level ground at the cell's level.
+    Floor,
+    /// A wall rising from the cell's level to the next, looking `face`. `row` counts the tiles from its
+    /// foot, so a wall two tiles deep has rows 0 and 1. Not walkable by itself.
+    Wall { face: Dir8, row: u8 },
+    /// Liquid whose surface lies at the cell's level, `depth` tiles deep.
+    Liquid { depth: u8 },
+    /// Liquid falling one level along a wall, always straight along `flow`, never at the wall's angle
+    /// when the two differ.
+    Fall { flow: Dir8, row: u8 },
+}
+
+/// A triangle of a tile.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
+pub struct Cell {
+    pub form: Form,
+    /// Height in tiers. For walls and falls, that of the lower ground.
+    pub level: i8,
+    /// Index into the content's materials.
+    pub material: u16,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
+pub struct Tile {
+    /// By [`Tri`].
+    pub cells: [Cell; 4],
+}
+
+impl Tile {
+    pub const fn all(cell: Cell) -> Self {
+        Self { cells: [cell; 4] }
+    }
+
+    pub fn whole(&self) -> Option<Cell> {
+        self.cells
+            .iter()
+            .all(|c| *c == self.cells[0])
+            .then_some(self.cells[0])
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum AreaKind {
+    /// Walls facing south are two tiles deep per tier, others one. Edges turn 45° at most.
+    Surface,
+    /// Walls are two tiles deep all around. Rooms float in rock.
+    Cave,
+    /// Walls are one tile deep whichever way they face. Corners may be square.
+    Built,
+}
+
+/// A thing put in an area: a chest, a tree, an enemy, a door, a bridge, a person.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Placed {
+    /// Index into the content's things.
+    pub thing: u16,
+    /// North-west tile of its footprint.
+    pub at: Point,
+    pub level: i8,
+    pub facing: Dir8,
+    /// Tiles covered, for things that span (bridges, stairs). (1, 1) for most.
+    pub span: (u16, u16),
+    /// Picks among looks. Same seed, same look.
+    pub seed: u64,
+    /// The world check, gate or signal it stands for, when it matters to progression.
+    pub role: Option<u32>,
+}
+
+/// A way from a tile of one area to a tile of another.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Link {
+    pub from: (u32, Point),
+    pub to: (u32, Point),
+    pub back: bool,
+}
+
+#[derive(Clone, Debug)]
+pub struct Area {
+    pub name: String,
+    pub kind: AreaKind,
+    pub w: i32,
+    pub h: i32,
+    pub tiles: Vec<Tile>,
+    pub things: Vec<Placed>,
+    /// Region per tile triangle (index into `regions`), `u16::MAX` for none. Empty when the area has none.
+    pub owner: Vec<[u16; 4]>,
+    pub regions: Vec<RegionInfo>,
+    /// Light where no lamp and no sky reaches, 0 to 1. `None` under open sky, where the hour decides.
+    pub dim: Option<f32>,
+}
+
+#[derive(Clone, Debug)]
+pub struct RegionInfo {
+    pub name: String,
+    /// Index into the content's biomes.
+    pub biome: u16,
+    /// The region this is a part of.
+    pub parent: Option<u16>,
+    pub label: Point,
+}
+
+impl Area {
+    pub fn new(name: impl Into<String>, kind: AreaKind, w: i32, h: i32) -> Self {
+        Self {
+            name: name.into(),
+            kind,
+            w,
+            h,
+            tiles: vec![Tile::default(); (w * h) as usize],
+            things: Vec::new(),
+            owner: Vec::new(),
+            regions: Vec::new(),
+            dim: None,
+        }
+    }
+
+    pub const fn has(&self, p: Point) -> bool {
+        p.x >= 0 && p.y >= 0 && p.x < self.w && p.y < self.h
+    }
+
+    pub const fn index(&self, p: Point) -> usize {
+        (p.y * self.w + p.x) as usize
+    }
+
+    pub fn tile(&self, p: Point) -> Option<&Tile> {
+        if self.has(p) {
+            self.tiles.get(self.index(p))
+        } else {
+            None
+        }
+    }
+
+    pub fn tile_mut(&mut self, p: Point) -> Option<&mut Tile> {
+        let i = self.index(p);
+        if self.has(p) {
+            self.tiles.get_mut(i)
+        } else {
+            None
+        }
+    }
+
+    pub fn cell(&self, p: Point, t: Tri) -> Option<Cell> {
+        self.tile(p).map(|x| x.cells[t as usize])
+    }
+
+    /// Tiles a wall of this area is deep per tier when it looks `face`.
+    pub const fn wall_depth(&self, face: Dir8) -> u8 {
+        match self.kind {
+            AreaKind::Surface => {
+                if face.southward() {
+                    2
+                } else {
+                    1
+                }
+            }
+            AreaKind::Cave => 2,
+            AreaKind::Built => 1,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct World {
+    pub seed: u64,
+    /// Area 0 is the surface.
+    pub areas: Vec<Area>,
+    pub links: Vec<Link>,
+    pub start: Point,
+}

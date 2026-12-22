@@ -1,0 +1,6 @@
+(
+    name: "Lantern",
+    about: "Keeps the dark at arm's length.",
+    item: (grants: ["light"], worn: "hand"),
+    light: (color: 0xffc070, reach: 5, flicker: 0.2),
+)

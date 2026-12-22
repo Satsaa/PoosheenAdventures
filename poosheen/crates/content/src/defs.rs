@@ -1,0 +1,462 @@
+//! The kinds of entries that several parts of the program share.
+
+use crate::{Kind, Model, Ref, Tag, Wanted};
+use serde::Deserialize;
+
+/// Something the player can do: cut, lift, float, light the dark. Items grant them, obstacles need them.
+#[derive(Deserialize, Debug, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Ability {
+    pub name: String,
+    #[serde(default)]
+    pub about: String,
+    /// How it moves the player, for the ones that do.
+    #[serde(default)]
+    pub moves: Vec<Ref<Move>>,
+}
+impl Kind for Ability {
+    const FOLDER: &'static str = "abilities";
+}
+
+/// A way across that is not walking. One reach function serves planning, puzzles and later play, so
+/// what the generator proves is what the player can do.
+#[derive(Deserialize, Debug, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Move {
+    pub name: String,
+    pub reach: Reach,
+    /// Tiers it can climb, and the share of the range left for each tier climbed.
+    #[serde(default)]
+    pub climbs: u8,
+    #[serde(default = "one")]
+    pub climb_range: f32,
+    /// Where it starts: tags of things. Empty for anywhere the player stands.
+    #[serde(default)]
+    pub from: Vec<Wanted>,
+    /// Where it may end: tags of things. Empty for any free floor.
+    #[serde(default)]
+    pub to: Vec<Wanted>,
+    /// Passes over void and liquid, and is stopped by walls.
+    #[serde(default)]
+    pub flies: bool,
+}
+impl Kind for Move {
+    const FOLDER: &'static str = "moves";
+}
+
+#[derive(Deserialize, Debug, Clone, Copy, PartialEq)]
+pub enum Reach {
+    /// Any bearing, exactly this far.
+    Ring(f32),
+    /// Any bearing, up to this far.
+    Disc(f32),
+    /// Straight north, east, south or west, up to this far.
+    Cross(f32),
+    /// Over liquid, for as long as it lasts.
+    Swim,
+}
+
+/// What must hold for a way to open.
+#[derive(Deserialize, Debug, Clone, PartialEq)]
+pub enum Need {
+    Can(Ref<Ability>),
+    /// Holding or spending a thing with this tag, such as a small key.
+    Spend(Wanted),
+    /// Only at this time.
+    During(Hour),
+    /// The mechanisms wired to it say so.
+    Signal,
+    All(Vec<Self>),
+    Any(Vec<Self>),
+}
+
+#[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Hour {
+    Day,
+    Night,
+}
+
+/// Colors of one substance from deepest shadow to highlight. Five to seven steps. Shadows lean toward
+/// purple and lights toward yellow rather than to black and white.
+#[derive(Deserialize, Debug, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Ramp {
+    /// `0xRRGGBB`, dark to light. The middle one is the substance in plain daylight.
+    pub steps: Vec<u32>,
+    /// The line drawn around it.
+    pub ink: u32,
+}
+impl Kind for Ramp {
+    const FOLDER: &'static str = "ramps";
+    fn problems(&self, out: &mut Vec<String>) {
+        if !(3..=9).contains(&self.steps.len()) {
+            out.push("a ramp has 3 to 9 steps".into());
+        }
+        let light = |c: u32| 299 * (c >> 16 & 255) + 587 * (c >> 8 & 255) + 114 * (c & 255);
+        if self.steps.windows(2).any(|w| light(w[0]) >= light(w[1])) {
+            out.push("steps must go from dark to light".into());
+        }
+    }
+}
+
+/// What ground, walls and liquids are made of. How it is drawn is [`Look`], built from general patterns.
+#[derive(Deserialize, Debug, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Material {
+    pub name: String,
+    pub ramp: Ref<Ramp>,
+    #[serde(default)]
+    pub tags: Vec<Tag>,
+    pub ground: Look,
+    /// Its cliffs and walls. Without one it cannot be raised.
+    #[serde(default)]
+    pub wall: Option<Look>,
+    /// Which of two materials grows over the other where they meet. Higher covers lower.
+    pub covers: i16,
+    /// How far, in tiles, the edge wanders where it covers, 0 for laid stone. The tile corners stay put.
+    #[serde(default)]
+    pub ragged: f32,
+    #[serde(default)]
+    pub liquid: Option<Liquid>,
+    /// Weight for wet reflections, 0 to 1.
+    #[serde(default)]
+    pub shine: f32,
+    #[serde(default)]
+    pub glow: f32,
+}
+impl Kind for Material {
+    const FOLDER: &'static str = "materials";
+}
+
+#[derive(Deserialize, Debug, Clone, Copy)]
+#[serde(deny_unknown_fields)]
+pub struct Liquid {
+    /// Tiles per second downstream.
+    pub speed: f32,
+    #[serde(default)]
+    pub swimmable: bool,
+}
+
+/// A surface as layers of patterns, first at the bottom.
+#[derive(Deserialize, Debug, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Look {
+    pub layers: Vec<Layer>,
+}
+
+#[derive(Deserialize, Debug, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Layer {
+    pub pattern: Pattern,
+    /// Another substance for this layer.
+    #[serde(default)]
+    pub ramp: Option<Ref<Ramp>>,
+    /// Shift along the ramp.
+    #[serde(default)]
+    pub shade: f32,
+    /// How far it stands out, in tiles. Feeds the normals.
+    #[serde(default)]
+    pub relief: f32,
+    /// Share of the surface it covers.
+    #[serde(default = "one")]
+    pub cover: f32,
+    /// Moves on its own: sways, drifts or shimmers this many times per loop. 0 stands still.
+    #[serde(default)]
+    pub stirs: u8,
+}
+
+/// General patterns. Sizes are in tiles. All of them repeat without a seam.
+#[derive(Deserialize, Debug, Clone, Copy)]
+pub enum Pattern {
+    Flat,
+    Mottle {
+        size: f32,
+    },
+    Tufts {
+        size: f32,
+        lean: f32,
+    },
+    Pebbles {
+        size: f32,
+    },
+    Slabs {
+        w: f32,
+        h: f32,
+        gap: f32,
+        stagger: f32,
+    },
+    Planks {
+        w: f32,
+        length: f32,
+    },
+    Strata {
+        size: f32,
+        wobble: f32,
+    },
+    Cracks {
+        size: f32,
+    },
+    Ripples {
+        size: f32,
+    },
+    Crystals {
+        size: f32,
+    },
+}
+
+/// A sort of country. Terrain is weighed by it, and things live in it by its tags.
+#[derive(Deserialize, Debug, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Biome {
+    pub name: String,
+    #[serde(default)]
+    pub tags: Vec<Tag>,
+    /// Ground, with weights.
+    pub ground: Vec<(Ref<Material>, f32)>,
+    pub cliff: Ref<Material>,
+    /// Where it likes to be: each is -1 (dislikes) to 1 (likes), 0 is no opinion.
+    #[serde(default)]
+    pub likes: Climate,
+    /// What it does to the land, as factors on the world's settings. 1 changes nothing.
+    #[serde(default)]
+    pub shapes: Shapes,
+    #[serde(default = "one")]
+    pub weight: f32,
+    /// Words its places are named with.
+    pub words: Vec<String>,
+    #[serde(default)]
+    pub parts: Vec<Part>,
+}
+impl Kind for Biome {
+    const FOLDER: &'static str = "biomes";
+}
+
+/// A sort of subregion.
+#[derive(Deserialize, Debug, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Part {
+    pub names: Vec<String>,
+    #[serde(default)]
+    pub tags: Vec<Tag>,
+    #[serde(default)]
+    pub likes: Climate,
+    #[serde(default)]
+    pub shapes: Shapes,
+    #[serde(default = "one")]
+    pub weight: f32,
+}
+
+#[derive(Deserialize, Debug, Clone, Copy, Default)]
+#[serde(deny_unknown_fields, default)]
+pub struct Climate {
+    pub warm: f32,
+    pub wet: f32,
+    pub high: f32,
+    pub rough: f32,
+    pub shore: f32,
+}
+
+#[derive(Deserialize, Debug, Clone, Copy)]
+#[serde(deny_unknown_fields, default)]
+pub struct Shapes {
+    pub hilliness: f32,
+    pub water: f32,
+    pub rivers: f32,
+    pub depth: f32,
+    pub size: f32,
+}
+impl Default for Shapes {
+    fn default() -> Self {
+        Self {
+            hilliness: 1.0,
+            water: 1.0,
+            rivers: 1.0,
+            depth: 1.0,
+            size: 1.0,
+        }
+    }
+}
+
+/// Anything that can be put in the world. What it is follows from the parts it has: a chest is a thing
+/// that `holds`, a lantern one with a `light` and an `item`, a locked door one with a `gate`, a person one
+/// with an `actor`. Any mix works, and nothing asks for a thing by name.
+#[derive(Deserialize, Debug, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Thing {
+    pub name: String,
+    #[serde(default)]
+    pub about: String,
+    #[serde(default)]
+    pub tags: Vec<Tag>,
+    /// How it looks, or several to pick from by weight. Creatures grown by the builder have none.
+    #[serde(default)]
+    pub models: Vec<(Ref<Model>, f32)>,
+    /// Tiles it covers.
+    #[serde(default = "single")]
+    pub size: (u8, u8),
+    /// Whether it blocks walking.
+    #[serde(default)]
+    pub solid: bool,
+    #[serde(default)]
+    pub stands: Stands,
+    /// Where it is found and how readily, by tags of biomes, parts, themes or events.
+    #[serde(default)]
+    pub lives: Vec<Lives>,
+    #[serde(default)]
+    pub light: Option<Light>,
+    #[serde(default)]
+    pub item: Option<Item>,
+    #[serde(default)]
+    pub gate: Option<Gate>,
+    /// Can contain an item.
+    #[serde(default)]
+    pub holds: bool,
+    #[serde(default)]
+    pub mechanism: Option<Mechanism>,
+    #[serde(default)]
+    pub actor: Option<Actor>,
+}
+impl Kind for Thing {
+    const FOLDER: &'static str = "things";
+}
+
+#[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Stands {
+    #[default]
+    Floor,
+    /// Set into a wall that faces south.
+    Wall,
+    Liquid,
+    /// Reaches from one side of a gap to the other, as long as it needs to be.
+    Across,
+    /// Climbs a wall.
+    Up,
+}
+
+#[derive(Deserialize, Debug, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Lives {
+    pub at: Wanted,
+    pub weight: f32,
+}
+
+#[derive(Deserialize, Debug, Clone, Copy)]
+#[serde(deny_unknown_fields)]
+pub struct Light {
+    pub color: u32,
+    /// Tiles it reaches.
+    pub reach: f32,
+    /// Tiles above the ground.
+    #[serde(default = "half")]
+    pub height: f32,
+    #[serde(default = "one")]
+    pub power: f32,
+    /// How unsteady it is, 0 to 1.
+    #[serde(default)]
+    pub flicker: f32,
+}
+
+#[derive(Deserialize, Debug, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Item {
+    #[serde(default)]
+    pub grants: Vec<Ref<Ability>>,
+    /// Worn on the hero, at this bone of their model.
+    #[serde(default)]
+    pub worn: Option<String>,
+    /// Used up. Found again and again, so nothing can run out for good.
+    #[serde(default)]
+    pub spent: bool,
+}
+
+#[derive(Deserialize, Debug, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Gate {
+    pub needs: Need,
+    /// Stays open once opened.
+    #[serde(default = "yes")]
+    pub stays: bool,
+}
+
+/// A part of a puzzle. Mechanisms are described by what sets them and what they do, and the puzzle
+/// builder wires any that fit together.
+#[derive(Deserialize, Debug, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Mechanism {
+    /// What sets it off. Empty for one that only answers signals.
+    #[serde(default)]
+    pub set_by: Vec<Trigger>,
+    #[serde(default)]
+    pub does: Vec<Effect>,
+    /// Falls back after this many seconds.
+    #[serde(default)]
+    pub resets: Option<f32>,
+}
+
+#[derive(Deserialize, Debug, Clone, PartialEq)]
+pub enum Trigger {
+    /// Something at least this heavy on it: 1 a small Poosheen, 2 a plain one or a pot, 3 a fat one or a block.
+    Weight(u8),
+    Can(Ref<Ability>),
+    /// Hit from afar along a line.
+    Shot,
+    Lit,
+    /// Every enemy of the room gone.
+    Cleared,
+    /// Rung or stepped on in the right order with the others.
+    Order,
+}
+
+#[derive(Deserialize, Debug, Clone, PartialEq)]
+pub enum Effect {
+    Signal,
+    /// Can be pushed one tile at a time.
+    Slides,
+    /// Can be picked up and put down.
+    Carried,
+    /// Falls away some moments after being stood on by this weight or more.
+    Crumbles(u8),
+    /// Raises or lowers the liquid of its room by a tier.
+    Level(i8),
+    /// Turns what hits it: light or shots.
+    Reflects,
+    /// Turns passable ground to impassable and back.
+    Toggles,
+}
+
+/// Something alive.
+#[derive(Deserialize, Debug, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Actor {
+    pub role: Role,
+    #[serde(default)]
+    pub says: Vec<String>,
+    #[serde(default)]
+    pub hours: Option<Hour>,
+    /// Tags of what it leaves behind.
+    #[serde(default)]
+    pub drops: Vec<Wanted>,
+}
+
+#[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Role {
+    Hero,
+    Folk,
+    Critter,
+    Enemy,
+    Miniboss,
+    Boss,
+}
+
+const fn one() -> f32 {
+    1.0
+}
+const fn half() -> f32 {
+    0.5
+}
+const fn yes() -> bool {
+    true
+}
+const fn single() -> (u8, u8) {
+    (1, 1)
+}
