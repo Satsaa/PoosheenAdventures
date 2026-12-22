@@ -1,0 +1,17 @@
+(
+    name: "Guard room",
+    about: "Whoever has the key does not hand it over.",
+    serves: ["key", "switch", "treasure"],
+    at: [(at: "castle", weight: 2), (at: "temple", weight: 0.6)],
+    only: ["dungeon"],
+    tension: 0.6,
+    cells: (1, 2),
+    outlines: [(Rect, 3), (Ell, 1)],
+    symmetric: 0.5,
+    guard: (0.2, 3, 0.2),
+    puts: [
+        (what: Things([("table", 1)]), at: Rows(5, 4), many: 0.6, with: [("chair", (-1, 0)), ("chair", (1, 0))]),
+        (what: Things([("weapon-rack", 1)]), at: North, many: 0.25),
+    ],
+    foes: 1.2,
+)

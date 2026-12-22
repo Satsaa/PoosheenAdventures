@@ -1,0 +1,24 @@
+// A spire of ice with light caught in it.
+(
+    front: 0.5,
+    skins: [
+        (ramp: "ice", shine: 0.9, polish: 0.7, glow: 0.35),
+        (ramp: "light", glow: 1, bare: true),
+    ],
+    bones: [
+        (name: "glint", at: (0.05, 0.14, 0.55), swell: (-1, -1, -1)),
+    ],
+    parts: [
+        (skin: 0, shape: Cone(base: 0.2, tip: 0, height: 0.95), at: (0, -0.05, 0)),
+        (skin: 0, shape: Cone(base: 0.13, tip: 0, height: 0.55), at: (0.2, 0.06, 0), turn: (0, 14, 0)),
+        (skin: 0, shape: Cone(base: 0.12, tip: 0, height: 0.42), at: (-0.21, 0.1, 0), turn: (0, -16, 0)),
+        (bone: "glint", skin: 1, shape: Limb(to: (0, 0, 0.18), from_r: 0.012, to_r: 0.012), at: (0, 0, -0.09)),
+        (bone: "glint", skin: 1, shape: Limb(to: (0.18, 0, 0), from_r: 0.012, to_r: 0.012), at: (-0.09, 0, 0)),
+    ],
+    clips: {
+        "idle": (seconds: 2.4, frames: 12, tracks: [
+            (bone: "glint", of: Swell, keys: [(0.4, (0, 0, 0)), (0.5, (1.2, 1.2, 1.2)), (0.65, (0.96, 0.96, 0.96)), (0.75, (0, 0, 0))]),
+        ]),
+    },
+    views: 1,
+)

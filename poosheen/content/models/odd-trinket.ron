@@ -1,0 +1,25 @@
+// A little brass spiral on a string.
+(
+    front: 0.6,
+    skins: [
+        (ramp: "brass", shine: 0.9, polish: 0.5),
+        (ramp: "petal-blue", shine: 0.9, polish: 0.6),
+        (ramp: "crimson"),
+    ],
+    bones: [
+        (name: "it", at: (0, 0, 0.36)),
+    ],
+    parts: [
+        (bone: "it", skin: 0, shape: Ring(r: 0.16, tube: 0.045), turn: (90, 0, 0)),
+        (bone: "it", skin: 0, shape: Ring(r: 0.07, tube: 0.03), at: (0.02, 0.02, 0), turn: (90, 0, 0)),
+        (bone: "it", skin: 1, shape: Ball(0.05), at: (0, 0.05, 0)),
+        (bone: "it", skin: 2, shape: Limb(to: (0.05, 0, 0.14), from_r: 0.02, to_r: 0.015), at: (0, 0, 0.18)),
+    ],
+    clips: {
+        "idle": (seconds: 1.8, frames: 8, tracks: [
+            (bone: "it", of: Move, waves: [(amount: (0, 0, 0.05))]),
+            (bone: "it", of: Turn, waves: [(amount: (0, 14, 0))]),
+        ]),
+    },
+    views: 1,
+)

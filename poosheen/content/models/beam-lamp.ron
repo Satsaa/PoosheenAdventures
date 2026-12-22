@@ -1,0 +1,26 @@
+// A brass lamp with a lens. It looks where it shines.
+(
+    front: 0.5,
+    skins: [
+        (ramp: "brass", shine: 0.9, polish: 0.5),
+        (ramp: "light", glow: 1),
+        (ramp: "slate"),
+    ],
+    bones: [
+        (name: "head", at: (0, 0, 0.52)),
+        (name: "lens", parent: Some("head"), at: (0, 0.2, 0)),
+    ],
+    parts: [
+        (skin: 2, shape: Drum(r: 0.26, half: 0.06, round: 0.03), at: (0, 0, 0.06)),
+        (skin: 0, shape: Limb(to: (0, 0, 0.3), from_r: 0.06, to_r: 0.05), at: (0, 0, 0.1)),
+        (bone: "head", skin: 0, shape: Drum(r: 0.21, half: 0.19, round: 0.05), turn: (90, 0, 0)),
+        (bone: "head", skin: 0, shape: Ring(r: 0.2, tube: 0.045), at: (0, 0.2, 0), turn: (90, 0, 0)),
+        (bone: "lens", skin: 1, shape: Egg((0.16, 0.06, 0.16))),
+    ],
+    clips: {
+        "idle": (seconds: 1.6, frames: 8, tracks: [
+            (bone: "lens", of: Swell, waves: [(amount: (0.14, 0, 0.14))]),
+        ]),
+    },
+    views: 8,
+)

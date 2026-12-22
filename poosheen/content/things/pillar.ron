@@ -1,0 +1,6 @@
+(
+    name: "Pillar",
+    tags: ["pillar", "stone"],
+    models: [("pillar", 1)],
+    solid: true,
+)

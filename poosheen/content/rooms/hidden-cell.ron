@@ -1,0 +1,16 @@
+(
+    name: "Hidden cell",
+    about: "Somebody lived behind the wall, and nobody knew.",
+    serves: ["secret"],
+    only: ["dungeon"],
+    cells: (1, 1),
+    outlines: [(Rect, 2), (Octagon, 1)],
+    symmetric: 0.3,
+    lit: 0.6,
+    guard: (0, 0, 1),
+    puts: [
+        (what: Things([("desk", 1)]), at: Head, many: 0.6),
+        (what: Things([("shelf", 1), ("pot", 2)]), at: North, many: 0.4),
+        (what: Things([("rug", 1)]), at: Middle, many: 0.3),
+    ],
+)

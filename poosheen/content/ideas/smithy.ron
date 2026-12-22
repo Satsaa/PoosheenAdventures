@@ -1,0 +1,25 @@
+(
+    name: "A smithy",
+    about: "The fire has not gone out in years.",
+    tags: [],
+    of: ["workshop"],
+    why: [Trade, Home, Quest],
+    weight: 1,
+    turns_on: Nothing,
+    steps: [
+        Cut("way"),
+        Mark("in", ["craft"]),
+        Mark("end", ["sleep"]),
+        Add("stock", ["store"]),
+        Join(from: "in", to: "stock"),
+        Join(from: "in", to: "end"),
+    ],
+    beats: [
+        (word: "craft", says: "where things are made"),
+        (word: "store", says: "iron, coal and half finished things"),
+        (word: "sleep", says: "never far from the fire"),
+    ],
+    parts: [],
+    grounds: [],
+    foes: [],
+)

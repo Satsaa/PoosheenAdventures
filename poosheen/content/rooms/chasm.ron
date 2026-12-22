@@ -1,0 +1,18 @@
+(
+    name: "Chasm",
+    about: "A stone takes a long time to say how deep it is.",
+    serves: ["room", "passage", "treasure", "chamber"],
+    only: ["cave"],
+    weight: 0.6,
+    tension: 0.45,
+    cells: (2, 4),
+    outlines: [(Rect, 2), (Ell, 1)],
+    lay: [(Causeway, 3), (Island, 1), (Broken, 1)],
+    symmetric: 0,
+    lit: 0.4,
+    guard: (0, 0.8, 1),
+    puts: [
+        (what: Glow, at: Shore, many: 0.06),
+    ],
+    foes: 0.4,
+)

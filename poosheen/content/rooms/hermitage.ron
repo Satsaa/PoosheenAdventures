@@ -1,0 +1,18 @@
+(
+    name: "Hermitage",
+    about: "A bed, a stove, and more shelves than one person needs.",
+    serves: ["hermit"],
+    only: ["cave"],
+    cells: (1, 2),
+    outlines: [(Rect, 1)],
+    symmetric: 0,
+    lit: 1.2,
+    guard: (0, 0, 1),
+    puts: [
+        (what: Things([("stove", 1), ("hearth", 1)]), at: Head),
+        (what: Things([("bed", 1)]), at: Corners, many: 0.35),
+        (what: Things([("shelf", 2), ("barrel", 1), ("crate", 1)]), at: North, many: 0.4),
+        (what: Things([("table", 1)]), at: Middle, many: 0.9, with: [("chair", (-1, 0))]),
+        (what: Things([("rug", 1)]), at: Middle, many: 0.4),
+    ],
+)

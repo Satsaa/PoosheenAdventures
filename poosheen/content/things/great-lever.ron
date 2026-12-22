@@ -1,0 +1,8 @@
+(
+    name: "Great lever",
+    about: "Falls into place with a clank and never comes up again.",
+    tags: ["metal", "lasting"],
+    models: [("lever", 1)],
+    solid: true,
+    mechanism: (on: [Touch], does: [Signal], likely: 0.15),
+)

@@ -1,0 +1,17 @@
+(
+    name: "Pool of washing",
+    about: "Visitors washed here before they went on.",
+    serves: ["passage", "treasure", "room"],
+    only: ["temple"],
+    tension: 0.1,
+    cells: (1, 4),
+    outlines: [(Rect, 1), (Octagon, 2)],
+    lay: [(Pool, 3), (Pools, 2)],
+    symmetric: 1,
+    lit: 1.2,
+    guard: (0.6, 0.2, 1),
+    puts: [
+        (what: Pillar, at: Corners, many: 0.9),
+        (what: Things([("lily-pad", 1)]), at: Afloat, many: 0.1),
+    ],
+)

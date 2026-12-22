@@ -1,0 +1,7 @@
+(
+    name: "Frost vent",
+    tags: ["cold", "frost"],
+    models: [("frost-vent", 1)],
+    solid: true,
+    gate: (needs: Can("warmth")),
+)

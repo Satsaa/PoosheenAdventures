@@ -2,5 +2,6 @@
     name: "Crumbling floor",
     about: "Holds you once.",
     tags: ["stone"],
+    models: [("crumbling-floor", 1)],
     mechanism: (does: [Crumbles(under: 2, at_once: false)]),
 )

@@ -1,0 +1,18 @@
+(
+    name: "Oubliette",
+    about: "Things fall in here. Some of them were worth something.",
+    serves: ["pit", "landing"],
+    only: ["dungeon"],
+    tension: 0.5,
+    cells: (1, 2),
+    outlines: [(Rect, 2), (Octagon, 1)],
+    lay: [(Broken, 1), (Plain, 2)],
+    symmetric: 0.1,
+    dark: 0.4,
+    lit: 0.5,
+    guard: (0.3, 1.5, 0.8),
+    puts: [
+        (what: Things([("bones", 2), ("rubble", 2)]), at: Strewn, many: 0.07),
+    ],
+    foes: 0.9,
+)

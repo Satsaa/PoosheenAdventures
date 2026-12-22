@@ -1,6 +1,6 @@
 (
     name: "Treasure chest",
-    tags: ["container"],
+    tags: ["container", "chest"],
     models: [("chest", 1)],
     solid: true,
     holds: true,

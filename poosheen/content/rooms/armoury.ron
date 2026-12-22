@@ -1,0 +1,18 @@
+(
+    name: "Armoury",
+    about: "Racks along the walls, mostly full.",
+    serves: ["key", "treasure", "room", "switch"],
+    at: [(at: "castle", weight: 3), (at: "temple", weight: 0.1), (at: "crypt", weight: 0.1)],
+    only: ["castle", "tower", "dungeon"],
+    weight: 0.6,
+    tension: 0.45,
+    cells: (1, 2),
+    outlines: [(Rect, 1), (Long, 1)],
+    symmetric: 0.5,
+    guard: (0.5, 2, 0.6),
+    puts: [
+        (what: Things([("weapon-rack", 5), ("barrel", 1)]), at: North, many: 0.6),
+        (what: Things([("crate", 2), ("weapon-rack", 2)]), at: Sides, many: 0.3),
+    ],
+    foes: 0.8,
+)

@@ -1,0 +1,17 @@
+(
+    name: "Ring hall",
+    about: "One walks around the middle and sees across.",
+    serves: ["hub"],
+    only: ["dungeon"],
+    weight: 0.4,
+    tension: 0.2,
+    cells: (8, 8),
+    outlines: [(Ring, 1)],
+    symmetric: 1,
+    lit: 1.5,
+    guard: (0, 0, 1),
+    puts: [
+        (what: Pillar, at: Corners, many: 0.8),
+        (what: Things([("statue", 1), ("banner", 1)]), at: North, many: 0.2),
+    ],
+)

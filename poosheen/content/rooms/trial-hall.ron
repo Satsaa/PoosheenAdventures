@@ -1,0 +1,14 @@
+(
+    name: "Hall of trials",
+    about: "Everything in it is part of one question.",
+    serves: ["introduce", "develop", "twist", "combine", "switch", "key", "state"],
+    only: ["dungeon"],
+    tension: 0.5,
+    cells: (1, 2),
+    outlines: [(Rect, 1)],
+    symmetric: 0.7,
+    guard: (3, 0.5, 0.2),
+    puts: [
+        (what: Things([("statue", 1)]), at: North, many: 0.12),
+    ],
+)
