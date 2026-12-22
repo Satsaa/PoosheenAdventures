@@ -301,6 +301,21 @@ impl Worked {
         (places, can)
     }
 
+    /// The abilities everybody has on arriving at each place, whichever way they came: what a room may count
+    /// on. Nothing for places nobody gets to.
+    pub fn surely(&self) -> BTreeMap<NodeId, Vec<Ref<Ability>>> {
+        let certain = self.solver.certain(&self.base);
+        self.place
+            .iter()
+            .map(|(n, p)| {
+                let had = certain[*p as usize].as_ref();
+                let can = |f: &u32| had.is_some_and(|h| h.has(*f));
+                let all = self.abilities.iter().filter(|(_, f)| can(f));
+                (*n, all.map(|(a, _)| *a).collect())
+            })
+            .collect()
+    }
+
     /// The way to a place in words, places by number.
     pub fn walk(&self, plan: &Plan, content: &Content, goal: NodeId) -> Option<Vec<String>> {
         let steps = self.solver.walk(&self.base, *self.place.get(&goal)?)?;
@@ -703,6 +718,15 @@ impl<'s> Rule<Site, Path, Story<'s>> for DataRule<'_> {
                         .ok_or_else(|| format!("no item is \"{}\"", tag.0))?;
                     plan.change(places[p.as_str()], |s| s.gifts.push(Gift::Item(item)));
                 }
+                Do::Lock {
+                    way,
+                    by: By::Like(other),
+                    ..
+                } => {
+                    let bar = plan.edge(ways[other.as_str()]).map(|e| e.data.bar.clone());
+                    let bar = bar.ok_or("the other way is gone")?;
+                    plan.change_edge(ways[way.as_str()], |p| p.bar = bar);
+                }
                 Do::Lock { way, by, key } => {
                     let key = key.as_ref().map(|k| places[k.as_str()]);
                     lock(plan, story, ways[way.as_str()], by, key, rng)?;
@@ -776,6 +800,7 @@ fn lock(
         }
         By::Signal => (Bar::Signal(signals), Some(Gift::Signal(signals))),
         By::Hour(h) => (Bar::During(*h), None),
+        By::Like(_) => return Err("which way it is like is not known here".into()),
         By::Held => {
             // What has barred less so far is more welcome.
             let uses = |a: Ref<Ability>| {

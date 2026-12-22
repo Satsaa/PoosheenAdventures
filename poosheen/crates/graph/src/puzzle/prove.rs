@@ -73,7 +73,8 @@ struct Space {
     acts: Vec<(u32, Act)>,
 }
 
-fn explore(m: &Machine, limit: usize) -> Result<Space, Flaw> {
+/// `on` also looks at what comes after the goal is reached.
+fn explore(m: &Machine, limit: usize, on: bool) -> Result<Space, Flaw> {
     let mut index = Index::default();
     let mut states = vec![m.start];
     index.insert(m.start, 0);
@@ -94,7 +95,7 @@ fn explore(m: &Machine, limit: usize) -> Result<Space, Flaw> {
         let here = m.next(&s, &mut out);
         space.goals.push(here.goal);
         space.leaves.push(here.leaves);
-        if !here.goal {
+        if on || !here.goal {
             for (to, act) in &out {
                 let to = match to {
                     None => FELL,
@@ -222,7 +223,7 @@ fn count(solution: &[Act]) -> u32 {
 /// # Errors
 /// What is wrong with the room, the first thing found.
 pub fn prove(m: &Machine, limit: usize) -> Result<Proof, Flaw> {
-    let space = explore(m, limit)?;
+    let space = explore(m, limit, false)?;
     let solution = space.solve(0).ok_or(Flaw::Unsolvable)?;
     if solution.is_empty() {
         return Err(Flaw::Open);
@@ -250,7 +251,15 @@ pub fn prove(m: &Machine, limit: usize) -> Result<Proof, Flaw> {
 
 /// Whether the goal can be reached without acts of these groups. `None` when that was too much to find out.
 pub fn without(m: &Machine, limit: usize, banned: u64) -> Option<bool> {
-    explore(m, limit).ok().map(|s| s.solve(banned).is_some())
+    explore(m, limit, false).ok().map(|s| s.solve(banned).is_some())
+}
+
+/// Whether everybody who reaches the goal can also get back to the entrance, with the room as they left it:
+/// what a room needs that is no one-way passage. `None` when that was too much to find out.
+pub fn returns(m: &Machine, limit: usize) -> Option<bool> {
+    let space = explore(m, limit, true).ok()?;
+    let back = space.hopeful(|i| space.leaves[i]);
+    Some((0..back.len()).all(|i| back[i] || !space.goals[i]))
 }
 
 #[cfg(test)]
