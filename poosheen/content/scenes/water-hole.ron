@@ -1,0 +1,22 @@
+(
+    name: "Water hole",
+    about: "At dusk everybody drinks here, and for that long nobody eats anybody.",
+    often: 0.14,
+    at: [("ledge", 0)],
+    only: ["steppe"],
+    lay: [
+        " g.a.g ",
+        "g.www.g",
+        ".wwwww.",
+        "cwwwwwc",
+        ".wwwww.",
+        "g.www.g",
+        " g.c.g ",
+    ],
+    key: {
+        'g': Any([("tall-grass", 1)]),
+        'a': Any([("acacia", 1)]),
+        'w': Pool,
+        'c': Critter,
+    },
+)

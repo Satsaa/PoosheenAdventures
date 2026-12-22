@@ -1,0 +1,8 @@
+(
+    name: "Gorse",
+    about: "It flowers all year, so that nobody has to stop kissing.",
+    tags: ["plant", "cuttable"],
+    models: [("gorse", 1)],
+    solid: true,
+    habitat: Some((warm: (0.1, 0.7), never: ["cold", "sand", "dry"])),
+)

@@ -384,41 +384,98 @@ fn riddles_point_at_their_own_parts() {
 }
 
 #[test]
-fn riddles_point_at_their_own_parts() {
+fn large_worlds_hold_and_have_a_town_from_the_start() {
+    let wrong: Vec<String> = std::thread::scope(|s| {
+        let one = |seed: u64| {
+            s.spawn(move || {
+                let made = world(seed, 480, 360);
+                let mut wrong = made.proof.troubles.clone();
+                if !made
+                    .facts
+                    .iter()
+                    .any(|f| matches!(f.what, pact::What::Town(_)) && f.round == 0)
+                {
+                    wrong.push("no town within reach at first".into());
+                }
+                wrong
+                    .into_iter()
+                    .map(move |w| format!("seed {seed}: {w}"))
+                    .collect::<Vec<_>>()
+            })
+        };
+        let hands: Vec<_> = (1..=6).map(one).collect();
+        hands
+            .into_iter()
+            .flat_map(|h| h.join().expect("a world came out"))
+            .collect()
+    });
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn the_sky_is_another_country() {
+    let aloft = |t: &[content::Tag]| t.iter().any(|t| t.0 == "aloft");
     all(|_, made, wrong| {
-        for r in &made.deep.riddles {
-            let things = &made.world.areas[r.area as usize].things;
-            for part in &r.puzzle.parts {
-                // A part over several tiles is put down at their north-west corner.
-                let all = || part.tiles.iter().chain([&part.at]);
-                let (x, y) = (all().map(|p| p.x).min(), all().map(|p| p.y).min());
-                let at = x
-                    .zip(y)
-                    .map(|(x, y)| Point::new(x + r.corner.x, y + r.corner.y));
-                let ends = [(part.hears.map(|h| h.0), true), (part.tells, false)];
-                for (s, hears) in ends.into_iter().filter_map(|(s, h)| Some((s?, h))) {
-                    let signal = &made.deep.signals[(r.signal + u32::from(s)) as usize];
-                    let of = if hears {
-                        &signal.hearers
-                    } else {
-                        &signal.sources
-                    };
-                    let own = |(area, i): &(u32, u32)| {
-                        let t = things.get(*i as usize);
-                        *area == r.area
-                            && t.is_some_and(|t| Some(t.at) == at && t.thing == part.thing.index)
-                    };
-                    if !of.iter().any(own) {
-                        wrong.push(format!(
-                            "signal {s} of the riddle in area {} lost its {}",
-                            r.area, CONTENT.things[part.thing].name
-                        ));
-                    }
+        for (f, a) in made.plan.fields.iter().zip(&made.world.areas) {
+            for r in &a.regions {
+                if aloft(&CONTENT.biomes[Ref::new(r.biome)].tags) != f.sky {
+                    wrong.push(format!("{} is where it does not belong", r.name));
                 }
             }
         }
-        if made.deep.riddles.is_empty() {
-            wrong.push("no riddle came through".into());
+        // What lives there is found nowhere else.
+        for t in &made.deep.treasures {
+            let lives = &CONTENT.things[t.item].lives;
+            let below = made
+                .plan
+                .fields
+                .get(t.area as usize)
+                .is_some_and(|f| !f.sky);
+            if below && lives.iter().any(|l| l.at.0 == "sky") {
+                wrong.push(format!(
+                    "{} lies on the ground",
+                    CONTENT.things[t.item].name
+                ));
+            }
         }
     });
+    let any = std::sync::atomic::AtomicBool::new(false);
+    all(|_, made, _| {
+        any.fetch_or(
+            !made.plan.landfall.is_empty(),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+    });
+    assert!(any.into_inner(), "no islands at all");
+}
+
+#[test]
+fn most_low_bridges_have_another_near_and_few_heights_are_for_nothing() {
+    let sums = std::sync::Mutex::new((0, 0, 0, 0));
+    all(|_, made, _| {
+        let p = &made.plan;
+        let built = || p.ways.iter().filter_map(|w| w.built.as_ref());
+        let weak = |b: &&pa_world::plan::Built| {
+            b.purpose != pa_world::plan::Purpose::Second
+                && CONTENT.crossings[b.kind].tags.iter().any(|t| t.0 == "low")
+        };
+        let mut s = sums.lock().expect("nobody fell");
+        s.0 += built().filter(weak).count();
+        s.1 += built()
+            .filter(|b| b.purpose == pa_world::plan::Purpose::Second)
+            .count();
+        s.2 += (0..p.zones.len())
+            .filter(|z| p.stage[*z].is_none() && (9..180).contains(&p.zones[*z].tiles.len()))
+            .count();
+        s.3 += 1;
+    });
+    let (low, second, idle, worlds) = *sums.lock().expect("nobody fell");
+    assert!(
+        low >= worlds / 2 && second * 4 >= low,
+        "{second} second ones for {low} low bridges"
+    );
+    assert!(
+        idle <= worlds * 4,
+        "{idle} empty heights in {worlds} worlds"
+    );
 }

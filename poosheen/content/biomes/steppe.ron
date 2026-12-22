@@ -1,6 +1,6 @@
 (
     name: "Steppe",
-    tags: ["open", "dry"],
+    tags: ["open", "dry", "steppe"],
     ground: [("grass", 4), ("dirt", 2), ("sand", 1)],
     cliff: "badlands",
     likes: (warm: 0.45, wet: -0.35, high: -0.05),

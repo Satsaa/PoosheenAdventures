@@ -2,7 +2,7 @@
     about: "A few trees that found each other in open country.",
     at: [("settled", 1.1), ("hills", 1.3)],
     only: ["grass"],
-    never: ["trees", "cold", "beach"],
+    never: ["trees", "cold", "steppe", "beach"],
     thick: 0.3,
     stands: (0.2, 9),
     near: [(Edge, 1.3)],

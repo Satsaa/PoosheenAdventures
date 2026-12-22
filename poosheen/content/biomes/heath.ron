@@ -1,6 +1,6 @@
 (
     name: "Heath",
-    tags: ["open", "cold"],
+    tags: ["open", "cold", "heath"],
     ground: [("mossy_rock", 2), ("grass", 3), ("forest_floor", 1)],
     cliff: "mossy_rock",
     likes: (warm: -0.35, wet: 0.05, rough: 0.05),

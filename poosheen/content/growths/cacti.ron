@@ -1,6 +1,6 @@
 (
     about: "Cacti, well apart as they like it.",
-    at: [],
+    at: [("steppe", 0.25)],
     only: ["dry"],
     thick: 0.05,
     stands: (0.5, 9),

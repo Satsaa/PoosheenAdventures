@@ -1,0 +1,7 @@
+(
+    name: "Tall grass",
+    about: "Something in it is holding its breath.",
+    tags: ["plant", "cuttable"],
+    models: [("tall-grass", 1)],
+    habitat: Some((warm: (0.45, 1), wet: (0, 0.65), never: ["cold", "bog"])),
+)

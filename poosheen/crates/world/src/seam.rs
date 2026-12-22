@@ -900,7 +900,9 @@ pub fn facts(
                    tags: Vec<String>,
                    secret: bool,
                    holds| {
-        if let Some((round, have)) = known(field, at) {
+        // The beginning is there whatever became of the tile.
+        let begun = || matches!(what, What::Start).then(|| (0, Vec::new()));
+        if let Some((round, have)) = known(field, at).or_else(begun) {
             let ground = Some(plan.fields[field].zone_at(at)).filter(|z| *z != NONE);
             out.push(Fact {
                 area: field as u32,

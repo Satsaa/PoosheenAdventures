@@ -1,0 +1,38 @@
+// Gorse: all thorns, and flowers to make up for it.
+(
+    front: 0.5,
+    skins: [
+        (ramp: "needle", grain: Some(Leaves(0.13))),
+        (ramp: "sun"),
+    ],
+    bones: [
+        (name: "mass", at: (0, 0, 0.04)),
+        (name: "top", parent: Some("mass"), at: (0, 0, 0.30)),
+    ],
+    parts: [
+        (bone: "mass", skin: 0, shape: Egg((0.36, 0.28, 0.24)), at: (0, 0, 0.18)),
+        (bone: "mass", skin: 0, shape: Egg((0.16, 0.15, 0.20)), at: (0.26, 0.08, 0.08), mirror: true, join: Soft(0.05)),
+        (bone: "top", skin: 0, shape: Egg((0.22, 0.18, 0.20)), join: Soft(0.06)),
+        (bone: "mass", skin: 1, shape: Egg((0.05, 0.045, 0.06)), at: (-0.28, 0.17, 0.18)),
+        (bone: "mass", skin: 1, shape: Egg((0.05, 0.045, 0.06)), at: (-0.12, 0.27, 0.22)),
+        (bone: "mass", skin: 1, shape: Egg((0.05, 0.045, 0.06)), at: (0.05, 0.28, 0.12)),
+        (bone: "mass", skin: 1, shape: Egg((0.05, 0.045, 0.06)), at: (0.2, 0.24, 0.24)),
+        (bone: "mass", skin: 1, shape: Egg((0.05, 0.045, 0.06)), at: (0.33, 0.13, 0.14)),
+        (bone: "mass", skin: 1, shape: Egg((0.05, 0.045, 0.06)), at: (-0.18, 0.24, 0.08)),
+        (bone: "top", skin: 1, shape: Egg((0.05, 0.045, 0.06)), at: (-0.12, 0.15, 0.08)),
+        (bone: "top", skin: 1, shape: Egg((0.05, 0.045, 0.06)), at: (0.08, 0.17, 0.04)),
+        (bone: "top", skin: 1, shape: Egg((0.05, 0.045, 0.06)), at: (0, 0.1, 0.18)),
+        (bone: "top", skin: 1, shape: Egg((0.05, 0.045, 0.06)), at: (0.17, 0.08, 0.1)),
+    ],
+    clips: {
+        "idle": (seconds: 2.4, frames: 8, tracks: [
+            (bone: "mass", of: Turn, waves: [(amount: (0, 2, 0))]),
+            (bone: "top", of: Turn, waves: [(amount: (0, 6, 0), phase: -0.1)]),
+        ]),
+        "cut": (seconds: 0.4, frames: 5, once: true, tracks: [
+            (bone: "mass", of: Swell, keys: [(0, (0, 0, 0)), (0.3, (0.2, 0.2, -0.3)), (1, (-0.5, -0.5, -0.8))]),
+            (bone: "top", of: Swell, keys: [(0, (0, 0, 0)), (1, (-1, -1, -1))]),
+        ]),
+    },
+    views: 1,
+)

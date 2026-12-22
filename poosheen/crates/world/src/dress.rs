@@ -608,6 +608,7 @@ pub fn lay_out(
                 t.cells.iter_mut().for_each(|c| c.material = m.index);
             }
             match s.key.get(&c) {
+                None if f.use_at(p) == Use::Taken => {}
                 None => {
                     f.set(p, Use::Keep);
                     free.push(p);
@@ -621,6 +622,10 @@ pub fn lay_out(
                     if rng.chance(f64::from(*likely))
                         && let Some(i) = rng.weighted(of_)
                     {
+                        // What is wide goes the other way in a mirrored one.
+                        let wide = i32::from(content.things[of[i].0].size.0) - 1;
+                        let left = if sketch.mirrored { wide } else { 0 };
+                        let p = Point::new(p.x - left, p.y);
                         place(f, content, of[i].0, p, rng.next_u64());
                     } else {
                         f.set(p, Use::Keep);
