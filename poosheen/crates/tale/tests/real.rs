@@ -1,36 +1,35 @@
 //! The same rules in worlds as they are really made.
 
-use content::{Content, Ref};
+use content::Content;
 use core_::Form;
 use pa_tale as tale;
-use pact::{TaleAsk, TaleGive, TownAsk, TownGive};
+use pact::{TaleAsk, TaleGive};
 use std::cell::RefCell;
 use std::collections::BTreeSet;
 use tale::{Facts, Tale};
 use world::{Made, Neighbours, Settings, make};
 
-mod hamlet;
-
-thread_local!(static TOLD: RefCell<Option<Facts>> = const { RefCell::new(None) });
+thread_local!(static TOLD: RefCell<Option<(Facts, TaleGive)>> = const { RefCell::new(None) });
 
 fn tell(ask: &TaleAsk) -> TaleGive {
-    TOLD.set(Some(tale::real::facts(ask)));
-    tale::real::tell(ask)
+    let give = tale::real::tell(ask);
+    TOLD.set(Some((tale::real::facts(ask), give.clone())));
+    give
 }
 
-fn real<'c>(seed: u64, towns: bool, content: &'c Content) -> (Made<'c>, Facts) {
+fn real<'c>(seed: u64, content: &'c Content) -> (Made<'c>, Facts, TaleGive) {
     let settings = Settings {
         land: land::Settings::sized(300, 220),
         ..Settings::default()
     };
-    let town: Option<fn(&TownAsk) -> TownGive> = if towns { Some(hamlet::build) } else { None };
     let neighbours = Neighbours {
-        town,
         tale: Some(tell),
+        ..Neighbours::default()
     };
     let made =
         make(seed, settings, content, &neighbours, &mut |_, _| true).expect("nobody said to stop");
-    (made, TOLD.take().expect("tales were asked for"))
+    let (facts, give) = TOLD.take().expect("tales were asked for");
+    (made, facts, give)
 }
 
 fn over(seeds: std::ops::Range<u64>, check: impl Fn(u64) + Sync) {
@@ -53,9 +52,9 @@ fn tales_fit_real_worlds() {
     let c = Content::embedded().unwrap_or_else(|p| panic!("{}", p.join("\n")));
     let seen = std::sync::Mutex::new((0, 0, 0, 0));
     over(0..8, |seed| {
-        let (made, facts) = real(seed, true, &c);
+        let (made, facts, give) = real(seed, &c);
         assert_eq!(facts.flaws(), Vec::<String>::new(), "seed {seed}");
-        let again = real(seed, true, &c);
+        let again = real(seed, &c);
         assert_eq!(made.world.areas.len(), again.0.world.areas.len());
         assert!(
             made.world
@@ -82,29 +81,16 @@ fn tales_fit_real_worlds() {
             assert_eq!(cell.form, Form::Floor);
             assert!(put.insert(*s));
         }
-        let folk = made.world.areas.iter().map(|a| {
-            let on = a.things.iter().filter(|t| {
-                c.grown_of(t.thing).map_or_else(
-                    || {
-                        c.things[Ref::new(t.thing)]
-                            .tags
-                            .iter()
-                            .any(|t| t.0 == "folk")
-                    },
-                    |g| {
-                        made.world
-                            .grown
-                            .get(g)
-                            .is_some_and(|g| g.rank == content::Role::Folk as u8)
-                    },
-                )
-            });
-            on.count()
-        });
-        assert!(
-            folk.sum::<usize>() >= t.people.len() / 2,
+        assert_eq!(
+            give.things.len(),
+            t.people.len(),
             "seed {seed}: people are missing"
         );
+        let mut stood = BTreeSet::new();
+        for (area, p) in &give.things {
+            assert!(made.world.areas[*area as usize].things.contains(p));
+            assert!(stood.insert((*area, p.at)), "seed {seed}: two on one tile");
+        }
         for (i, q) in t.quests.iter().enumerate() {
             for end in 0..q.ends.len() {
                 t.walk(q, end, 0.0)
@@ -120,19 +106,4 @@ fn tales_fit_real_worlds() {
     let n = seen.into_inner().unwrap();
     println!("places, people, quests, places in towns: {n:?}");
     assert!(n.0 > 80 && n.1 > 80 && n.2 > 8, "{n:?}");
-}
-
-/// Without anybody to build towns there is still a tale, only a lonely one.
-#[test]
-fn a_world_without_towns_is_fine() {
-    let c = Content::embedded().unwrap_or_else(|p| panic!("{}", p.join("\n")));
-    let (made, facts) = real(3, false, &c);
-    let t = Tale::tell(facts, &c);
-    println!(
-        "{} places, {} people, {} quests",
-        t.facts.places.len(),
-        t.people.len(),
-        t.quests.len()
-    );
-    assert!(made.proof.troubles.is_empty() || !t.facts.places.is_empty());
 }

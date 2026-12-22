@@ -1,6 +1,6 @@
 (
     name: "the school",
     tags: ["in-town", "school", "workplace", "books"],
-    seen: ["books"],
+    seen: ["books", "trade learned"],
     weight: 0.6,
 )

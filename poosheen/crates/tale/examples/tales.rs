@@ -1,16 +1,14 @@
 //! Prints a made-up world's year, a village with everybody's day, and all quests:
-//! `cargo run -p pa_tale --example tales -- [seed] [regions across] [calendar|people|quests|talk]`.
-//! With 0 regions across it is a real world, with plain hamlets for towns.
+//! `cargo run -p pa_tale --example tales -- [seed] [regions across] [calendar|people|quests|talk|sorts]`.
+//! With 0 regions across it is a real world.
 
 use content::Content;
 use content::tale::{Looks, MOON, Phase, SEASON, Season, WEEK, YEAR};
 use pa_tale as tale;
 use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::time::Instant;
 use tale::{Facts, Scope, Story, Tale, hour, sketch};
-
-#[path = "../tests/hamlet/mod.rs"]
-mod hamlet;
 
 thread_local!(static TOLD: RefCell<Option<Facts>> = const { RefCell::new(None) });
 
@@ -20,13 +18,19 @@ fn real(seed: u64, content: &Content) -> Facts {
         ..world::Settings::default()
     };
     let neighbours = world::Neighbours {
-        town: Some(hamlet::build),
         tale: Some(|ask| {
             let watch = Instant::now();
             TOLD.set(Some(tale::real::facts(ask)));
+            let towns = ask.facts.iter().filter(|f| matches!(f.what, pact::What::Town(_)));
             println!("read the world in {:?}", watch.elapsed());
+            println!(
+                "{} towns told of, {} of them ruins",
+                towns.clone().count(),
+                towns.filter(|f| f.tags.iter().any(|t| t == "ruined")).count()
+            );
             pact::TaleGive::default()
         }),
+        ..world::Neighbours::default()
     };
     world::make(seed, settings, content, &neighbours, &mut |_, _| true);
     TOLD.take().expect("tales were asked for")
@@ -77,6 +81,9 @@ fn main() {
     }
     if show("talk") {
         talk(&t);
+    }
+    if show("sorts") {
+        sorts(&t);
     }
     let watch = Instant::now();
     for i in 0..200 {
@@ -157,11 +164,37 @@ fn calendar(t: &Tale) {
     assert_eq!(Phase::of(4), Phase::Full);
 }
 
+/// How many there are of each sort of place and of each trade.
+fn sorts(t: &Tale) {
+    let c = t.content;
+    let mut many = BTreeMap::<&str, usize>::new();
+    for p in &t.facts.places {
+        *many.entry(c.sites.name(p.sorts[0])).or_default() += 1;
+    }
+    println!("\n{many:?}");
+    let mut many = BTreeMap::<&str, usize>::new();
+    for p in &t.people {
+        let trade = p.trade.map(|t| c.trades.name(t));
+        let figure = p.figure.map(|f| c.figures.name(f));
+        *many
+            .entry(trade.or(figure).unwrap_or("nothing"))
+            .or_default() += 1;
+    }
+    println!("\n{many:?}");
+}
+
 fn people(t: &Tale) {
     let c = t.content;
     let mut towns: Vec<u32> = t.people.iter().map(|p| t.facts.top(p.home)).collect();
     towns.sort_unstable();
     towns.dedup();
+    // Someone who lives alone in the wild is no town, unless there is no other.
+    if t.people.iter().any(|p| t.facts.top(p.home) != p.home) {
+        towns.retain(|x| {
+            let of = |p: &tale::Person| t.facts.top(p.home) == *x && p.home != *x;
+            t.people.iter().any(of)
+        });
+    }
     towns.sort_by_key(|x| {
         t.people
             .iter()

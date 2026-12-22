@@ -13,8 +13,8 @@ mod inside;
 pub mod model;
 pub mod mood;
 mod outdoors;
-pub mod tale;
 pub mod settle;
+pub mod tale;
 
 pub use defs::*;
 pub use inside::*;

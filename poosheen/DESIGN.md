@@ -162,7 +162,7 @@ event, between hours, or within so many hours of the last. Texts name what was f
 
 To add one, write the file and run `cargo test -p pa_content -p pa_tale`. Unknown names, tags and fields, things given before
 they were had, and events that bring themselves about are reported with file and line. A new shape or event needs no
-Rust. Look at it with `cargo run -p pa_tale --example tales -- SEED 5 quests` (0 instead of 5 for a real world).
+Rust. Look at it with `cargo run -p pa_tale --example tales -- SEED 5 quests` (0 instead of 5 for a real world, `sorts` for what there is of everything).
 
 ## Ideas for content
 

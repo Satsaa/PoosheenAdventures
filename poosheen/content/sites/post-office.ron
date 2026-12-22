@@ -1,5 +1,6 @@
 (
     name: "the post office",
     tags: ["in-town", "post-office", "workplace"],
+    seen: ["ruling"],
     weight: 0.6,
 )

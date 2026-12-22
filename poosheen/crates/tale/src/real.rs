@@ -21,6 +21,9 @@ const CLOSE: i32 = 3;
 /// Tiles between places that only the country makes.
 const APART: f64 = 24.0;
 
+/// How far from its middle, in tiles, a thing still belongs to a town.
+const AROUND: i32 = 20;
+
 /// Such places looked for in a region.
 const FOUND: usize = 6;
 
@@ -136,6 +139,9 @@ impl<'a> Ground<'a> {
     /// Whether everybody still gets by with somebody standing here: the tiles around hang together without it.
     fn leaves_way(&self, p: Point) -> bool {
         let level = self.level(p);
+        if level.is_none() {
+            return false;
+        }
         let ring = Dir8::ALL.map(|d| {
             let q = p.step(d);
             self.level(q) == level && !self.kept.contains(&q)
@@ -261,10 +267,13 @@ impl<'a> Reading<'a> {
         for f in ask.facts {
             if let What::Town(n) = f.what
                 && !f.secret
-                && let Some(p) = self.place(f, &["town"], None)
             {
-                towns.insert(n, p);
-                self.town(f, n, p);
+                if f.tags.iter().any(|t| t == "ruined") {
+                    self.place(f, &["ruined"], None);
+                } else if let Some(p) = self.place(f, &["town"], None) {
+                    towns.insert(n, p);
+                    self.town(f, n, p);
+                }
             }
         }
         for f in ask.facts.iter().filter(|f| !f.secret) {
@@ -396,8 +405,18 @@ impl<'a> Reading<'a> {
             if !town && s.tags.iter().any(|t| t.0 == "in-town") {
                 return 0;
             }
-            let of = |words: &[String]| s.seen.iter().filter(|w| words.contains(w)).count();
-            2 * of(named) + of(near)
+            let of = |sign: &String| {
+                let all = |words: &[String]| sign.split(' ').all(|w| words.iter().any(|x| x == w));
+                let long = sign.split(' ').count();
+                if all(named) {
+                    2 * long
+                } else if all(near) {
+                    long
+                } else {
+                    0
+                }
+            };
+            s.seen.iter().map(of).max().unwrap_or(0)
         };
         let best = sites.iter().map(|s| score(s.2)).max().filter(|b| *b > 0)?;
         let weights = sites.iter().map(|(_, _, s)| {
@@ -455,14 +474,20 @@ impl<'a> Reading<'a> {
         } else {
             named
         };
-        let kind: Vec<String> = kind.iter().map(|k| (*k).to_owned()).collect();
-        let sort = self.sort(&named, &kind, within.is_some(), region, &mut r)?;
+        let mut near: Vec<String> = kind.iter().map(|k| (*k).to_owned()).collect();
+        let named = if within.is_some() {
+            // What a house is for says more than what sort of rooms it has.
+            near.extend(f.tags.iter().cloned().chain(named));
+            Vec::new()
+        } else {
+            named
+        };
+        let sort = self.sort(&named, &near, within.is_some(), region, &mut r)?;
         let given = matches!(f.what, What::Town(_)) && !f.name.is_empty();
-        let sight = matches!(f.what, What::Landmark)
-            && !self.ask.content.sites[sort]
-                .seen
-                .iter()
-                .any(|w| named.contains(w));
+        let sight = self.ask.content.sites[sort]
+            .seen
+            .iter()
+            .any(|w| w == "landmark");
         let name = if given {
             f.name.clone()
         } else if within.is_some() {
@@ -479,7 +504,10 @@ impl<'a> Reading<'a> {
             .filter(|(a, _)| within.is_some() && *a == f.area && f.area != 0);
         let own: Vec<Point> = own.map(|s| s.1.at).collect();
         let ground = self.ground(f.area);
-        let mut spots: Vec<Point> = own.into_iter().filter(|p| ground.kept.insert(*p)).collect();
+        let mut spots: Vec<Point> = own
+            .into_iter()
+            .filter(|p| ground.leaves_way(*p) && ground.kept.insert(*p))
+            .collect();
         // In a town, the square is where people stand.
         let (many, more) = if given {
             (4, 4)
@@ -494,7 +522,7 @@ impl<'a> Reading<'a> {
             return None;
         }
         let tile = |at: Point| Spot { area: f.area, at };
-        let home = content_home(self.ask.content, sort);
+        let home = content_has(self.ask.content, sort, "home");
         let beds = if home {
             1 + r.below(spots.len().min(5)) as u8
         } else {
@@ -538,8 +566,23 @@ impl<'a> Reading<'a> {
             let sort = *sorts.entry(&s.what).or_insert_with(|| {
                 self.sort(std::slice::from_ref(&s.what), &[], true, region, &mut r)
             });
-            if let Some(sort) = sort.or(middle) {
+            if let Some(sort) = sort {
                 by.entry(sort).or_default().push(s.at);
+            }
+        }
+        // What stands about in it may be a place as well: one meets at the well.
+        let near = |t: &&Placed| (t.at.x - f.at.x).abs().max((t.at.y - f.at.y).abs()) <= AROUND;
+        let area = &self.ask.world.areas[f.area as usize];
+        for t in area.things.iter().filter(near) {
+            let thing = self.ask.content.things.iter().nth(usize::from(t.thing));
+            let words: Vec<String> = thing
+                .iter()
+                .flat_map(|t| t.2.name.split(' ').map(str::to_lowercase))
+                .collect();
+            if let Some(sort) = self.sort(&words, &[], true, region, &mut r)
+                && content_has(self.ask.content, sort, "outdoors")
+            {
+                by.entry(sort).or_insert_with(|| vec![t.at]);
             }
         }
         for (sort, given) in by {
@@ -547,7 +590,7 @@ impl<'a> Reading<'a> {
             let ground = self.ground(f.area);
             let mut spots: Vec<Point> = given
                 .into_iter()
-                .filter(|p| ground.kept.insert(*p))
+                .filter(|p| ground.leaves_way(*p) && ground.kept.insert(*p))
                 .collect();
             let wants = if Some(sort) == middle { 24_usize } else { 4 };
             spots.extend(ground.take(at, wants.saturating_sub(spots.len()), 16));
@@ -662,8 +705,8 @@ impl<'a> Reading<'a> {
     }
 }
 
-fn content_home(content: &Content, sort: Ref<content::tale::Site>) -> bool {
-    crate::facts::carries(content, &[sort], "home")
+fn content_has(content: &Content, sort: Ref<content::tale::Site>, word: &str) -> bool {
+    crate::facts::carries(content, &[sort], word)
 }
 
 fn shuffle<T>(all: &mut [T], r: &mut Rng) {

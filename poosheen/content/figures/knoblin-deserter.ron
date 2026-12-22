@@ -5,7 +5,7 @@
     looks: Breed("knoblin"),
     pronoun: They,
     lives: (any: ["camp-site"]),
-    many: 0.45,
+    many: 0.18,
     round: [
         (from: 6, at: Home, does: "waters one flower, in secret"),
         (from: 12, at: Home, does: "shouts a little, so nobody suspects"),
