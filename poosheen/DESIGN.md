@@ -184,3 +184,24 @@ The owner's list of thoughts (GitHub issues). Ideas, not orders:
   twice as far and two tiers. A hook that pulls in straight lines.
 - Day and night. Random events, the blood moon among them, bringing side quests.
 - Heat and cold that need clothing, water dungeons with air pockets, castles, abandoned towns, docks and voyages.
+
+## Worlds
+
+`world::make(seed, settings, content, neighbours, progress)` gives a `Made`: the `World`, the plan, the proof and the
+facts. In order: land, sky, zones (whole ground of one level) and the gaps between them, the plan, secrets, towns,
+scenes and growth, places below, the proof, creatures, tales. `view::Worlds` is the `Maker` that shows them.
+
+- **The plan** opens zones stage by stage. Each stage begins with something found and ends with a place that holds the
+  next. `prove` then walks the finished map and knows nothing of the plan: what it finds wrong is in `Made::proof.troubles`,
+  and tests want that empty. `stuck` looks for steps after which somebody with little is lost.
+- **A way across** is a file in `crossings`: what it is `over` (`Wall`, `Water`, `Void`, `Neck`, `Apart`, `Sky`), where
+  it likes to be (`at`, `only`, `weight`) and what it is made of (`lay`: `Span`, `Bar`, `Bank`, `Fill`, `Ends`, `Through`).
+  What it asks of a player is read from the gates of the things in it.
+- **A way in** is a file in `fronts`, for the places its `of` names: in a wall, a house, or a hole.
+- **A place** is a file in `places`; its `found` says as what (`first`, `key`, `end`, `secret`, `reward`, `home`) and in
+  which country the plan may choose it.
+- **A scene** is a file in `scenes`: a drawing in letters, a key to them, how `often` and where. What grows by itself is
+  a file in `growths`.
+
+`cargo run -p pa_world --example tell -- seeds=1,2 w=300 h=220 facts=1 ways=1 look=0,60,70,20` tells what a world is
+like, and `!` lines what is wrong with it.
