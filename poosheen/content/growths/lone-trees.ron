@@ -3,6 +3,6 @@
     at: [],
     only: ["grass"],
     never: ["trees", "cold"],
-    thick: 0.012,
-    of: [("tree", 3), ("bush", 3), ("rock", 0.7)],
+    thick: 0.007,
+    of: [("tree", 3), ("bush", 1.5), ("rock", 0.3)],
 )

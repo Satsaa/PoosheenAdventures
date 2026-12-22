@@ -3,7 +3,7 @@
     at: [],
     only: ["trees"],
     never: ["cold"],
-    thick: 0.34,
+    thick: 0.42,
     stands: (0.62, 13),
     near: [(Way, 0.35), (Water, 0.7)],
     of: [("tree", 6), ("bush", 1), ("dead-tree", 0.15)],

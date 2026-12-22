@@ -409,7 +409,7 @@ impl<'c> Plan<'c> {
                     Over::Apart(least, most) => {
                         for (a, b, far) in &self.far_pairs(&pairs) {
                             if (least..=most).contains(far) {
-                                add(*a, *b, 0.35);
+                                add(*a, *b, 0.12);
                             }
                         }
                     }
@@ -426,7 +426,11 @@ impl<'c> Plan<'c> {
                     }
                     over => {
                         for ((a, b), gaps) in &self.gaps {
-                            if a != b && pairs(*a, *b) {
+                            // Where the ground itself joins them, only what is done there matters: anything
+                            // else would be walked past.
+                            let joined = over != Over::Neck
+                                && gaps.iter().any(|g| matches!(g.over, Between::Neck(n) if !self.shut.contains(&n)));
+                            if a != b && !joined && pairs(*a, *b) {
                                 let n = gaps.iter().filter(|g| fits(over, g)).count();
                                 add(*a, *b, (n as f64 / 4.0).min(1.0));
                             }

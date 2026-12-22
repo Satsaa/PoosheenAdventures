@@ -3,7 +3,7 @@
     at: [("settled", 1.6), ("cold", 0.1), ("wooded", 0.5)],
     only: ["grass"],
     thick: 0.24,
-    stands: (0.2, 6),
+    stands: (0.12, 5),
     near: [(Way, 1.3)],
     of: [("flowers", 1)],
 )

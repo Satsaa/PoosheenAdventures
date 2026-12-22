@@ -4,7 +4,7 @@ use crate::build::{apart, pool};
 use crate::field::{Field, NONE};
 use crate::plan::Plan;
 use content::{Bit, Content, Growth, Near, Ref, Scene, Thing, weigh};
-use core_::{Building, Cell, Dir8, Form, Placed, Point, Rng, Tile};
+use core_::{Building, Cell, Dir8, Form, Placed, Point, Rng, Tile, Tri};
 use pact::Use;
 use std::collections::BTreeMap;
 
@@ -262,7 +262,8 @@ fn place(f: &mut Field, content: &Content, t: Ref<Thing>, p: Point, seed: u64) -
     let level = f.level(p);
     for y in 0..i32::from(thing.size.1) {
         for x in 0..i32::from(thing.size.0) {
-            f.set(Point::new(p.x + x, p.y + y), Use::Taken);
+            // One walks through flowers, but nothing else is put on them.
+            f.set(Point::new(p.x + x, p.y + y), if thing.solid { Use::Taken } else { Use::Keep });
         }
     }
     f.area.things.push(Placed {
@@ -505,8 +506,21 @@ fn stage(plan: &mut Plan, r: Ref<Scene>, z: u32, rng: &mut Rng) -> Option<Staged
                 }
                 Some(Bit::Pool) => {
                     let level = f.level(p);
+                    let wet = |d: Dir8| {
+                        let (dx, dy) = d.delta();
+                        let inside = (0..w).contains(&(x + dx)) && (0..h).contains(&(y + dy));
+                        inside && matches!(s.key.get(&letter(x + dx, y + dy)), Some(Bit::Pool))
+                    };
                     if let Some(t) = f.area.tile_mut(p) {
-                        *t = Tile::all(Cell { form: Form::Liquid { depth: 1 }, level, material: water });
+                        for k in Tri::ALL {
+                            // Corners are cut, as water does.
+                            let side = k.side();
+                            let bare = |turn: i32| !wet(side) && !wet(side.turn(turn));
+                            if !(bare(2) || bare(-2)) {
+                                t.cells[k as usize] =
+                                    Cell { form: Form::Liquid { depth: 1 }, level, material: water };
+                            }
+                        }
                     }
                     let i = f.area.index(p);
                     f.zone[i] = NONE;

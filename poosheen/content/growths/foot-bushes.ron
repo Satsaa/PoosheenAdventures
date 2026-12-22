@@ -3,7 +3,7 @@
     at: [],
     only: ["grass", "wooded"],
     never: ["cold"],
-    thick: 0.12,
+    thick: 0.06,
     stands: (0.5, 5),
     near: [(Foot, 2.2), (Edge, 1)],
     of: [("bush", 3), ("flowers", 1), ("rock", 1)],

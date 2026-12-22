@@ -184,6 +184,7 @@ pub fn prove(
     for k in 0..open {
         gates(&world.areas[k], content, |p, d| on(k, p, d), &mut problem);
         spans(&world.areas[k], content, |p, d| on(k, p, d), &mut problem, &mut troubles);
+        troubles.extend(pointless(&world.areas[k], content, &all[k]));
         for (from, to, a) in moves(&world.areas[k], content, &all[k]) {
             let fact = a.map_or(u32::MAX, |a| u32::from(a.index));
             if known.insert((from, to, fact)) {
@@ -399,6 +400,72 @@ fn spans(
             }
         }
     }
+}
+
+/// Stairs and bridges nobody would take, because a few steps lead around them.
+fn pointless(area: &Area, content: &Content, f: &Patches) -> Vec<String> {
+    const NEAR: usize = 26;
+    let spans: Vec<&Placed> = area
+        .things
+        .iter()
+        .filter(|t| content.grown_of(t.thing).is_none() && content.things[Ref::new(t.thing)].span.is_some())
+        .collect();
+    let mut out = Vec::new();
+    for t in &spans {
+        let thing = &content.things[Ref::new(t.thing)];
+        if thing.span.is_some_and(|s| content.spans[s].open) {
+            continue;
+        }
+        // All tiers of one flight belong together.
+        let mut flight = vec![*t];
+        let mut first = true;
+        for (d, ahead) in [(t.facing, true), (t.facing.opposite(), false)] {
+            let mut at = *t;
+            while let Some(next) = spans.iter().find(|s| {
+                s.facing == t.facing && covered(at).any(|p| covered(s).any(|q| q == p.step(d))) && s.at != at.at
+            }) {
+                at = next;
+                first &= ahead;
+                flight.push(next);
+            }
+        }
+        if !first {
+            continue;
+        }
+        let on: BTreeSet<Point> = flight.iter().flat_map(|t| covered(t)).collect();
+        let off = |d: Dir8| on.iter().map(move |p| p.step(d)).filter(|p| !on.contains(p) && area.has(*p));
+        let mut goal: BTreeSet<Point> = off(t.facing).collect();
+        goal.retain(|p| p.step(t.facing.opposite()) != *p);
+        let mut seen: BTreeSet<Point> = off(t.facing.opposite()).collect();
+        let mut rim: Vec<Point> = seen.iter().copied().collect();
+        let walk = |p: Point| {
+            let i = area.index(p);
+            (f.tile.contains_key(&p), f.floor[i][2] != NONE, area.tiles[i].cells[2].level)
+        };
+        for n in 0..NEAR {
+            if rim.iter().any(|p| goal.contains(p)) {
+                out.push(format!("{} at {:?} is walked around in {n} steps", thing.name, t.at));
+                break;
+            }
+            let mut next = Vec::new();
+            for p in &rim {
+                let (span, _, level) = walk(*p);
+                for d in Dir8::CARDINAL {
+                    let q = p.step(d);
+                    if !area.has(q) || on.contains(&q) || seen.contains(&q) {
+                        continue;
+                    }
+                    let (other, floor, l) = walk(q);
+                    if other || floor && (span || l == level) {
+                        seen.insert(q);
+                        next.push(q);
+                    }
+                }
+            }
+            rim = next;
+        }
+    }
+    out
 }
 
 /// Where launches, hooks and abilities that need nothing lead, from every tile where they could make a difference.

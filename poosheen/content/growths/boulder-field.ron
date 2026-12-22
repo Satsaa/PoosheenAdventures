@@ -3,7 +3,7 @@
     at: [],
     only: ["rocky", "stony", "high"],
     thick: 0.14,
-    stands: (0.22, 7),
+    stands: (0.16, 7),
     near: [(Way, 0.5)],
     of: [("rock", 6), ("stalagmite", 0.6)],
 )

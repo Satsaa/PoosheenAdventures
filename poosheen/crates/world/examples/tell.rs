@@ -87,12 +87,21 @@ fn main() {
         }
         if let Some(l) = args.get("look") {
             let n: Vec<i32> = l.split(',').filter_map(|n| n.parse().ok()).collect();
+            for n in &p.necks {
+                if n.lane.iter().any(|q| (q.x - n0(&n.lane).x).abs() < 99 && (q.x, q.y) == (n0(&n.lane).x, n0(&n.lane).y)) && number("necks", 0) != 0 {
+                    println!("  neck {:?} fill {} zones {:?}", n.lane, n.fill.len(), pa_world::field::ends(n).map(|e| p.fields[n.field].zone_at(e)));
+                }
+            }
             look(&made.world, &content, n[0] as usize, Point::new(n[1], n[2]), n.get(3).copied().unwrap_or(16));
         }
         for t in made.proof.troubles.iter().take(number("troubles", 12) as usize) {
             println!("  ! {t}");
         }
     }
+}
+
+fn n0(l: &[Point]) -> Point {
+    l[0]
 }
 
 /// Levels as digits, walls as `|`, water `~`, void ` `, tiles of two halves `/`, things over them as letters.

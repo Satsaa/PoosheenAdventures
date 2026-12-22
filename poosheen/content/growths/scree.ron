@@ -1,7 +1,8 @@
 (
     about: "What came down from the wall and stayed.",
     at: [("rocky", 2.4), ("high", 1.5), ("dry", 1.5), ("soft", 0.5)],
-    thick: 0.02,
-    near: [(Foot, 9)],
+    thick: 0.045,
+    stands: (0.4, 5),
+    near: [(Foot, 3.5), (Way, 0.4)],
     of: [("rock", 5), ("rubble", 1)],
 )
