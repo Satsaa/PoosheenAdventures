@@ -1,0 +1,12 @@
+(
+    slot: "growth",
+    fit: (weight: 0),
+    sketch: (
+        skins: [("petal", (ramp: "petal-white")), ("eye", (ramp: "petal-red")), ("leaf", (ramp: "leaf"))],
+        parts: [
+            (bone: "@", skin: "leaf", shape: Egg((0.10, 0.07, 0.035)), at: ("hx * 0.30", "hy * 0.1", "hz * 0.98"), turn: (0, 26, 0)),
+            (bone: "@", skin: "petal", times: 5, shape: Ball(0.05), at: ("hx * 0.42 + 0.07 * cos(i * 72 + 18)", "hy * 0.15 + 0.02", "hz * 1.05 + 0.07 * sin(i * 72 + 18)")),
+            (bone: "@", skin: "eye", shape: Ball(0.045), at: ("hx * 0.42", "hy * 0.15 + 0.06", "hz * 1.05")),
+        ],
+    ),
+)

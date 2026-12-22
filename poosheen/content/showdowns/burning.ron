@@ -5,10 +5,10 @@
     words: ["fiery", "burning"],
     tall: (3.3, 4.6),
     leans: [("bulk", 0.2), ("spikes", 0.4)],
-    wears: [("shroud", ["shroud-flames"]), ("weakspot", ["weak-boil", "weak-crystal"]), ("back", []), ("garb", ["loincloth"])],
+    wears: [("shroud", ["shroud-flames", "shroud-embers"]), ("weakspot", ["weak-boil", "weak-crystal", "weak-ember"]), ("back", []), ("garb", ["loincloth"])],
     phases: [
-        (name: "Ablaze", about: "Whoever comes close burns. Lure it through the water, or throw some at it.", opens: ["cooling", "throw"], hearts: 0.4, attacks: ["breath", "spit", "cast"]),
+        (name: "Ablaze", about: "Whoever comes close burns. Lure it through the water, and stay cool yourself.", opens: ["cooling"], hearts: 0.4, attacks: ["breath", "spit", "cast"]),
         (name: "Smoking", about: "For a while it is only hot stone and temper. Before long it kindles again.", loses: ["shroud"], bares: ["weakspot"], weak: ["weakspot"], hearts: 0.6, speed: 1.25, attacks: ["slam", "charge", "bite"]),
     ],
-    arena: (size: (15, 12), round: true, water: 0.25, holds: ["water-jar"]),
+    arena: (size: (15, 12), round: true, water: 0.25),
 )

@@ -239,6 +239,79 @@ fn faces_are_seen_from_the_front_and_the_sides() {
     assert!(share < 0.01, "{share}: {hidden:#?}");
 }
 
+/// How many pixels of the front change when bones with a name that starts so are gone.
+fn shown(model: &content::Model, start: &str) -> usize {
+    let mut without = model.clone();
+    for b in &mut without.bones {
+        if b.name.starts_with(start) {
+            b.swell = [-3.0; 3];
+        }
+    }
+    let [a, b] = [model, &without].map(|m| Baker::new(m, 32).bake("idle", 0, Dir8::S));
+    let mut n = 0;
+    for y in 0..i32::from(a.h) {
+        for x in 0..i32::from(a.w) {
+            let there = b.get(x - a.pivot.x + b.pivot.x, y - a.pivot.y + b.pivot.y);
+            n += usize::from(a.get(x, y) != there && a.get(x, y).is_some());
+        }
+    }
+    n
+}
+
+/// What a fight is about can be seen: the soft spot from the front, too, and the face behind a shroud.
+#[test]
+fn a_boss_shows_its_face_and_its_soft_spot() {
+    let all = crowd(24);
+    let great: Vec<_> = all.iter().filter(|(_, m)| m.stage.is_some()).collect();
+    let wrong: Vec<String> = great
+        .par_iter()
+        .flat_map_iter(|(who, m)| {
+            let mut wrong = Vec::new();
+            let has = |start: &str| m.model.bones.iter().any(|b| b.name.starts_with(start));
+            if has("shroud") {
+                let mut open = m.model.clone();
+                for b in &mut open.bones {
+                    if b.name.starts_with("shroud") {
+                        b.swell = [-3.0; 3];
+                    }
+                }
+                let (seen, all) = (
+                    judge::face(&m.model, 32, Dir8::S),
+                    judge::face(&open, 32, Dir8::S),
+                );
+                if seen * 10 < all * 9 {
+                    wrong.push(format!(
+                        "{who}: {seen} of {all} pixels of its eyes behind its shroud, {}",
+                        m.name
+                    ));
+                }
+            }
+            let forms = m.stage.iter().flat_map(|s| s.phases.iter().zip(&s.forms));
+            for (p, f) in forms.filter(|(p, _)| p.weak.iter().any(|w| w.text == "weakspot")) {
+                let formed = f.as_ref().and_then(|f| m.model.formed(f));
+                let model = formed.as_ref().unwrap_or(&m.model);
+                let seen = shown(model, "weakspot");
+                let least = (m.tall * m.tall * 12.0) as usize;
+                if seen < least {
+                    wrong.push(format!(
+                        "{who}: {seen} of {least} pixels of its soft spot in {}, {}",
+                        p.name, m.name
+                    ));
+                }
+            }
+            wrong
+        })
+        .collect();
+    println!("{} of {}: {wrong:#?}", wrong.len(), great.len());
+    // A tall horn or a deep coil may be in the way now and then.
+    assert!(
+        wrong.len() * 100 < great.len(),
+        "{} of {}: {wrong:#?}",
+        wrong.len(),
+        great.len()
+    );
+}
+
 #[test]
 fn species_of_a_region_differ() {
     let c = &*CONTENT;
@@ -317,9 +390,22 @@ fn formulas_and_words_are_known() {
     c.plans
         .iter()
         .for_each(|(_, n, p)| check(format!("plan {n}"), &p.sketch));
-    c.features
-        .iter()
-        .for_each(|(_, n, f)| check(format!("feature {n}"), &f.sketch));
+    for (_, n, f) in c.features.iter() {
+        check(format!("feature {n}"), &f.sketch);
+        if let Some(shut) = &f.shut {
+            // It knows what the feature worked out.
+            let lets = [&f.sketch.lets[..], &shut.lets].concat();
+            let dials = f.sketch.dials.clone();
+            check(
+                format!("feature {n}, shut"),
+                &Sketch {
+                    lets,
+                    dials,
+                    ..shut.clone()
+                },
+            );
+        }
+    }
     c.acts
         .iter()
         .for_each(|(_, n, a)| check(format!("act {n}"), &a.adds));
@@ -368,6 +454,43 @@ fn formulas_and_words_are_known() {
             taken.contains(w.as_str()) || names.contains(w.as_str()),
             "nothing is worn at {w}"
         );
+    }
+}
+
+/// What a fight asks of its place and of the hero exists, or nothing is loaded at all.
+#[test]
+fn what_nobody_has_is_an_error() {
+    let fight = |opens: &str, holds: &str| {
+        format!(
+            "(about: \"\", tall: (3, 4), arena: (size: (9, 9), holds: [\"{holds}\"]), \
+             phases: [(name: \"\", about: \"\", opens: [\"{opens}\"])])"
+        )
+    };
+    let load = |file: &str, text: &str| Content::embedded_with(&[(file, text)]).err();
+    let file = "showdowns/tried.ron";
+    assert_eq!(load(file, &fight("grapple", "hookable")), None);
+    let wrong = [
+        (fight("grappel", "hookable"), "grappel"),
+        (fight("grapple", "hook-pots"), "hook-pots"),
+    ];
+    for (text, word) in wrong {
+        let e = load(file, &text).expect("an error").join(" ");
+        assert!(e.contains(word) && e.contains(file), "{e}");
+    }
+    let way = |to: &str, drops: &str| {
+        format!(
+            "(about: \"\", temper: Calm, senses: (sight: 1), drops: [\"{drops}\"], \
+             weakness: (about: \"\", to: [\"{to}\"]))"
+        )
+    };
+    let file = "ways/tried.ron";
+    assert_eq!(load(file, &way("strike", "money")), None);
+    for (text, word) in [
+        (way("strke", "money"), "strke"),
+        (way("strike", "moneys"), "moneys"),
+    ] {
+        let e = load(file, &text).expect("an error").join(" ");
+        assert!(e.contains(word) && e.contains(file), "{e}");
     }
 }
 

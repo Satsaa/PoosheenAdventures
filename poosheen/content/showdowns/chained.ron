@@ -1,0 +1,15 @@
+(
+    about: "It was locked in here for a reason. The chains are in its way as much as in yours.",
+    titles: ["the Kept", "Prisoner of the Lowest Hall", "Whom Nobody Visits"],
+    fit: (weight: 3, only: ["boss", "miniboss"], needs: ["dungeon"], never: ["glutton", "jelly", "airborne", "many-armed", "plantlike", "water"]),
+    words: ["fierce"],
+    tall: (3.3, 4.6),
+    leans: [("bulk", 0.3), ("arms", 0.3)],
+    wears: [("shroud", ["shroud-chains"]), ("plating", ["plating-iron", "plating-breast", "plating-ribs"]), ("weakspot", ["weak-key", "weak-rune", "weak-stitch", "weak-eye"]), ("back", []), ("growth", [])],
+    phases: [
+        (name: "In chains", about: "It reaches only as far as they do. Hook a chain round a post, and it holds still.", opens: ["grapple"], hearts: 0.3, speed: 0.6, attacks: ["sweep", "swing", "spin"]),
+        (name: "Loose", about: "It has waited a long time for this.", loses: ["shroud"], opens: ["strike", "break"], hearts: 0.35, speed: 1.2, attacks: ["charge", "slam"]),
+        (name: "Unarmored", about: "What they locked away was mostly afraid.", loses: ["plating"], bares: ["weakspot"], weak: ["weakspot"], hearts: 0.35, speed: 1.35, attacks: ["pounce", "slam", "bite"]),
+    ],
+    arena: (size: (15, 13), pillars: 4, dark: true, holds: ["hookable", "lamp"]),
+)

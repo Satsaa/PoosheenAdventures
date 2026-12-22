@@ -5,11 +5,11 @@
     words: ["summoner"],
     tall: (3.3, 4.6),
     leans: [("bulk", 0.2), ("tall", 0.5), ("head", 0.3)],
-    wears: [("shroud", ["shroud-thorns"]), ("plating", ["plating-bark"]), ("weakspot", ["weak-boil", "weak-eye"]), ("vines", ["vines"])],
+    wears: [("shroud", ["shroud-thorns", "shroud-web"]), ("plating", ["plating-bark"]), ("weakspot", ["weak-boil", "weak-bud"]), ("vines", ["vines"])],
     phases: [
         (name: "Behind thorns", about: "The bramble grows back, unless it is burnt.", opens: ["burn", "light", "cut"], hearts: 0.3, attacks: ["spit", "summon"]),
         (name: "In bark", about: "Its head snaps down, and stays there a moment.", loses: ["shroud"], opens: ["strike", "break"], hearts: 0.3, attacks: ["bite", "grab"]),
         (name: "In bloom", about: "Everything it has left goes into seeds.", loses: ["plating"], bares: ["weakspot"], weak: ["weakspot", "body"], hearts: 0.4, attacks: ["burst", "spit"]),
     ],
-    arena: (size: (15, 12), round: true, holds: ["torch"]),
+    arena: (size: (15, 12), round: true, holds: ["lamp"]),
 )

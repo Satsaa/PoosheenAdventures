@@ -21,7 +21,7 @@
         bones: [
             (name: "foot", both: true, at: ("bw * 0.62", 0.10, 0.07), phase: "0.5 * (side < 0)"),
             (name: "body", at: (0, 0, "bz")),
-            (name: "head", parent: "body", at: (0, 0.04, "bh * 0.80 + hh * 0.72")),
+            (name: "head", parent: "body", at: (0, 0.04, "bh * 0.80 + hh * 0.72"), cheat: 35),
             (name: "arm{i}", role: "arm", times: "pairs", parent: "body", both: true, at: ("bw * 0.88", "0.10 - 0.07 * i", "bh * (0.18 + 0.20 * i)"), turn: (0, "-48 * (i - 1)", 0)),
             (name: "hand{i}", role: "hand", times: "pairs", parent: "arm{i}", at: (0.18, 0.10, -0.20), turn: (0, "40 * (i - 1)", 0)),
         ],

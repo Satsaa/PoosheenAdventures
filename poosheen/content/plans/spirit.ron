@@ -11,7 +11,7 @@
         dials: [("bulk", (0, 1)), ("tall", (0, 1)), ("arms", (0, 1)), ("head", (0, 1))],
         lets: [("hw", "0.24 + 0.08 * bulk"), ("hd", "0.23 + 0.06 * bulk"), ("hh", "0.24 + 0.06 * head"), ("trail", "0.26 + 0.18 * tall"), ("hover", 0.16)],
         bones: [
-            (name: "body", at: (0, 0, "0.18 + trail + hh * 0.6")),
+            (name: "body", at: (0, 0, "0.18 + trail + hh * 0.6"), cheat: 30),
             (name: "arm", parent: "body", both: true, at: ("hw * 0.86", 0.08, "-hh * 0.45")),
             (name: "hand", parent: "arm", at: ("0.10 + 0.08 * arms", 0.12, "-0.04 - 0.06 * arms")),
             (name: "veil", role: "tail", parent: "body", at: (0, -0.02, "-hh * 0.55")),
