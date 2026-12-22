@@ -1,7 +1,7 @@
 (
     name: "Taiga",
     tags: ["forest", "cold", "trees"],
-    ground: [("needles", 3), ("grass", 1)],
+    ground: [("forest_floor", 3), ("snow", 1), ("grass", 1)],
     cliff: "rock",
     likes: (warm: -0.65, wet: 0.45, high: 0.1),
     words: [

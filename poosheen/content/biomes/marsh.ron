@@ -1,8 +1,9 @@
 (
     name: "Marsh",
     tags: ["wet", "bog"],
-    ground: [("mud", 3), ("grass", 2)],
-    cliff: "rock",
+    ground: [("marsh", 4), ("mud", 1)],
+    cliff: "mud",
+    water: "swamp",
     likes: (wet: 0.7, high: -0.6, rough: -0.3),
     shapes: (hilliness: 0.35, water: 2.2, rivers: 1.3, depth: 0.65),
     weight: 0.75,

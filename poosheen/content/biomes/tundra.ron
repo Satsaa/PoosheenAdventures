@@ -1,7 +1,7 @@
 (
     name: "Tundra",
     tags: ["cold", "open"],
-    ground: [("heath", 3), ("snow", 2)],
+    ground: [("snow", 3), ("mossy_rock", 1)],
     cliff: "rock",
     likes: (warm: -0.75, wet: -0.35, high: 0.15),
     shapes: (water: 0.8),

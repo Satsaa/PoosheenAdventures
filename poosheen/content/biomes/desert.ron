@@ -1,8 +1,8 @@
 (
     name: "Desert",
     tags: ["dry", "hot", "open"],
-    ground: [("sand", 6), ("red-rock", 1)],
-    cliff: "red-rock",
+    ground: [("sand", 6), ("badlands", 1)],
+    cliff: "badlands",
     likes: (warm: 0.8, wet: -0.75),
     shapes: (hilliness: 0.9, water: 0.25, rivers: 0.35),
     words: [

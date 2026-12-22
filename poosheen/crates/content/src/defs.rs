@@ -356,6 +356,9 @@ pub struct Biome {
     /// Ground, with weights.
     pub ground: Vec<(Ref<Material>, f32)>,
     pub cliff: Ref<Material>,
+    /// What its lakes and ponds are filled with. Water when not given.
+    #[serde(default)]
+    pub water: Option<Ref<Material>>,
     /// Where it likes to be: each is -1 (dislikes) to 1 (likes), 0 is no opinion.
     #[serde(default)]
     pub likes: Climate,

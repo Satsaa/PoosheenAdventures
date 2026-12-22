@@ -2,7 +2,7 @@
     name: "Lakeland",
     tags: ["wet", "open"],
     ground: [("grass", 4), ("mud", 1)],
-    cliff: "rock",
+    cliff: "grass",
     likes: (wet: 0.55, high: -0.1, shore: -0.4),
     shapes: (hilliness: 0.7, water: 3.2, rivers: 1.5),
     weight: 0.55,

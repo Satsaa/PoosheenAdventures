@@ -9,12 +9,12 @@ use crate::{
     water::Water,
 };
 use content::Content;
-use core_::{Area, Form, Rng};
+use core_::{Area, Form, Point, Rng};
 
-/// The material of some water: a liquid with this tag, or any.
-fn liquid(content: &Content, tag: &str) -> Option<u16> {
-    let all = || content.materials.iter().filter(|(_, _, m)| m.liquid.is_some());
-    all().find(|(_, _, m)| m.tags.iter().any(|t| t.0 == tag)).or_else(|| all().next()).map(|(r, _, _)| r.index)
+/// Plain water, or any liquid.
+fn plain(content: &Content) -> u16 {
+    let any = || content.materials.iter().find(|(_, _, m)| m.liquid.is_some()).map(|(r, _, _)| r);
+    content.materials.find("water").or_else(any).map_or(0, |r| r.index)
 }
 
 /// Per tile corner, tiles to the nearest shore, in tenths.
@@ -113,7 +113,8 @@ fn steepness(s: &Settings, height: &Field, land: &Relief, country: &Country) -> 
 pub fn make(rng: &Rng, s: &Settings, content: &Content, area: &mut Area, height: &Field, relief: &Relief, country: &Country, water: &Water) {
     let shore = from_shore(water);
     let steep = steepness(s, height, relief, country);
-    let (sea, still, running) = (liquid(content, "sea"), liquid(content, "lake"), liquid(content, "river"));
+    let clear = plain(content);
+    let filled: Vec<u16> = content.biomes.iter().map(|(_, _, b)| b.water.map_or(clear, |m| m.index)).collect();
     let (bed, patch) = (Noise::new(rng.fork("bed")), Noise::new(rng.fork("patch")));
     // Shares of the grounds of each biome, as steps from 0 to 1.
     let grounds: Vec<Vec<(f32, u16)>> = content
@@ -175,10 +176,9 @@ pub fn make(rng: &Rng, s: &Settings, content: &Content, area: &mut Area, height:
                     Form::Liquid { depth } => {
                         let v = deeps.as_ref().map_or(1.0, |d| cut(d, x, t));
                         *depth = v.clamp(1.0, 250.0) as u8;
-                        let kind = if biome.is_none() { sea } else { still };
-                        c.material = kind.unwrap_or(0);
+                        c.material = biome.and_then(|b| filled.get(b)).copied().unwrap_or(clear);
                     }
-                    Form::Fall { .. } => c.material = running.unwrap_or(0),
+                    Form::Fall { .. } => c.material = clear,
                     Form::Wall { .. } => c.material = biome.and_then(|b| cliffs.get(b)).copied().unwrap_or(0),
                     Form::Floor => {
                         let v = grounds_at.as_ref().map_or(0.0, |g| cut(g, x, t));
@@ -190,23 +190,55 @@ pub fn make(rng: &Rng, s: &Settings, content: &Content, area: &mut Area, height:
             }
         }
     });
-    // Rivers get their own water, up to where they meet lakes or the sea.
-    if let Some(m) = running {
-        for r in &water.rivers {
-            for (p, width) in r.line.iter().zip(&r.width) {
-                let far = i32::from(*width) / 2 + 1;
+    streams(area, water, clear);
+}
+
+/// Rivers run: clear water with a direction, up to where they meet a lake or the sea.
+fn streams(area: &mut Area, water: &Water, clear: u16) {
+    area.flow = vec![None; area.tiles.len()];
+    // Where two reach the same tile, the one whose line is nearer.
+    let mut near = vec![u16::MAX; area.tiles.len()];
+    for r in &water.rivers {
+        for (i, (p, width)) in r.line.iter().zip(&r.width).enumerate() {
+            let heading = r.heading(i);
+            let far = i32::from(*width) / 2 + 2;
+            for y in p.y - far..p.y + far {
+                for x in p.x - far..p.x + far {
+                    let q = Point::new(x, y);
+                    if !area.has(q) || water.ponds.tile(x, y) != 0 {
+                        continue;
+                    }
+                    let k = area.index(q);
+                    let mut any = false;
+                    for (t, c) in area.tiles[k].cells.iter_mut().enumerate() {
+                        let owned = area.owner.get(k).is_some_and(|o| o[t] != u16::MAX);
+                        if owned && matches!(c.form, Form::Liquid { .. } | Form::Fall { .. }) {
+                            c.material = clear;
+                            any = true;
+                        }
+                    }
+                    // Doubled, from the middle of the tile to the middle of the river.
+                    let odd = i32::from(*width) % 2;
+                    let (dx, dy) = (2 * (x - p.x) + 1 - odd, 2 * (y - p.y) + 1 - odd);
+                    let off = (dx * dx + dy * dy) as u16;
+                    if any && off < near[k] {
+                        near[k] = off;
+                        area.flow[k] = Some(heading);
+                    }
+                }
+            }
+        }
+        for f in &r.falls {
+            for p in &r.line[f.from as usize..=f.to as usize] {
+                let far = i32::from(r.width[f.from as usize]) / 2 + 2;
                 for y in p.y - far..p.y + far {
                     for x in p.x - far..p.x + far {
-                        let q = core_::Point::new(x, y);
-                        if water.ponds.tile(x, y) != 0 {
-                            continue;
-                        }
-                        if let Some(i) = area.has(q).then(|| area.index(q)) {
-                            for t in 0..4 {
-                                if area.owner.get(i).is_some_and(|o| o[t] != u16::MAX) && matches!(area.tiles[i].cells[t].form, Form::Liquid { .. }) {
-                                    area.tiles[i].cells[t].material = m;
-                                }
-                            }
+                        let q = Point::new(x, y);
+                        if let Some(Form::Fall { flow, .. }) =
+                            area.tile(q).and_then(|t| t.cells.iter().map(|c| c.form).find(|c| matches!(c, Form::Fall { .. })))
+                        {
+                            let k = area.index(q);
+                            area.flow[k] = Some(flow);
                         }
                     }
                 }

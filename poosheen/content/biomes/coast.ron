@@ -1,7 +1,7 @@
 (
     name: "Coast",
     tags: ["shore", "open"],
-    ground: [("dry-grass", 2), ("sand", 2)],
+    ground: [("grass", 3), ("sand", 2)],
     cliff: "rock",
     likes: (shore: 0.95, high: -0.45, rough: -0.1),
     shapes: (hilliness: 0.6, depth: 0.55),

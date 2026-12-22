@@ -1,8 +1,8 @@
 (
     name: "Badlands",
     tags: ["dry", "hot", "rocky"],
-    ground: [("red-rock", 4), ("sand", 1)],
-    cliff: "red-rock",
+    ground: [("badlands", 4), ("sand", 1)],
+    cliff: "badlands",
     likes: (warm: 0.5, wet: -0.7, rough: 0.65),
     shapes: (hilliness: 1.8, water: 0.3, rivers: 0.6),
     weight: 0.55,

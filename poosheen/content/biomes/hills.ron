@@ -1,8 +1,8 @@
 (
     name: "Hills",
     tags: ["hills", "open"],
-    ground: [("grass", 3), ("dry-grass", 2)],
-    cliff: "rock",
+    ground: [("meadow", 3), ("grass", 2)],
+    cliff: "grass",
     likes: (high: 0.15, rough: 0.6),
     shapes: (hilliness: 1.55, depth: 1.15),
     words: [

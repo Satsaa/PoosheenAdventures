@@ -1,7 +1,7 @@
 (
     name: "Highland",
     tags: ["high", "open"],
-    ground: [("heath", 3), ("dry-grass", 2), ("rock", 1)],
+    ground: [("meadow", 3), ("mossy_rock", 2), ("rock", 1)],
     cliff: "rock",
     likes: (high: 0.75, rough: 0.25),
     shapes: (hilliness: 1.5, depth: 1.4),

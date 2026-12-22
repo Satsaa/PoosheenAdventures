@@ -1,4 +1,8 @@
-//! Draws land as PNG maps. `land-map [out] [seed] [width] [height] [scale] [key=value ...]`
+//! Draws land as PNG maps: `cargo run --release -p pa_land --example land-map -- key=value ...`
+//!
+//! `out` folder, `name`, `seeds=1,2`, `w`, `h`, `map=terrain|regions|parts|climate`, `scale` in pixels per
+//! tile (negative: tiles per pixel), `columns`, a window `x`, `y`, `dx`, `dy`, `check=5` breaches to list,
+//! `times=1`, `pixels=16` for the window in finished tiles, and every setting by its name.
 use content::Content;
 use core_::{Area, Form, Point, Tri};
 use pa_land::{self as land, Settings};
@@ -90,6 +94,20 @@ impl Image {
     }
 }
 
+/// A window of an area as an area of its own.
+fn cut(a: &Area, at: Point, size: (i32, i32)) -> Area {
+    let mut out = Area::new("Window", a.kind, 0, 0);
+    (out.w, out.h) = (size.0.min(a.w - at.x), size.1.min(a.h - at.y));
+    for y in 0..out.h {
+        for x in 0..out.w {
+            let p = Point::new(at.x + x, at.y + y);
+            out.tiles.push(a.tiles[a.index(p)]);
+            out.flow.push(a.flow_at(p));
+        }
+    }
+    out
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let get = |k: &str| args.iter().find_map(|a| a.strip_prefix(k)?.strip_prefix('=').map(str::to_owned));
@@ -157,6 +175,19 @@ fn main() {
                 println!("  {b}");
             }
         }
+        if let Some(px) = get("pixels") {
+            // As the player sees it: a window of the finished tiles, 16 or 32 pixels each.
+            let window = cut(a, Point::new(x, y), size);
+            let mut set = tiles::Tileset::new(&content, px.parse().unwrap());
+            let c = tiles::preview::compose(&mut set, &window, 0.3, tiles::Layer::Front);
+            let colors = tiles::preview::light(&c, &art::Palette::new(&content.ramps), &art::preview::Sky::DAY);
+            let mut image = Image::new(c.w, c.h);
+            for (k, v) in colors.iter().enumerate() {
+                image.px[3 * k..3 * k + 3].copy_from_slice(&v[..3]);
+            }
+            image.save(&format!("{out}/{}-{seed}.png", get("name").unwrap_or_else(|| "pixels".into())));
+            continue;
+        }
         let at = (i as i32 % columns * (px(size.0) + 4), i as i32 / columns * (px(size.1) + 4));
         let map = get("map").unwrap_or_else(|| "terrain".into());
         let hue = |b: u16| content.biomes.iter().nth(b as usize).map_or([90.; 3], |(_, n, _)| biome(n));
@@ -192,5 +223,7 @@ fn main() {
             }
         });
     }
-    sheet.save(&format!("{out}/{}.png", get("name").unwrap_or_else(|| "terrain".into())));
+    if get("pixels").is_none() {
+        sheet.save(&format!("{out}/{}.png", get("name").unwrap_or_else(|| "terrain".into())));
+    }
 }
