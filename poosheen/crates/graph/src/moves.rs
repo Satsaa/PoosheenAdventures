@@ -133,7 +133,7 @@ pub fn reach(ground: &impl Ground, m: &Move, from: Stand) -> Vec<Landing> {
             for climbed in 0..=m.climbs {
                 let range = range * libm::powf(m.climb_range, f32::from(climbed));
                 let top = from.level + climbed as i8;
-                for (bearing, share) in bearings(from, range) {
+                for (bearing, share) in bearings(ground, m, from, range, ring, top) {
                     ray(ground, m, from, bearing, range, top, |p, t, c, at| {
                         // Lower ground is reached at full range, higher only on the flight that climbs so far.
                         let level = if climbed == 0 {
@@ -171,7 +171,22 @@ pub fn reach(ground: &impl Ground, m: &Move, from: Stand) -> Vec<Landing> {
 }
 
 /// Middles of the arcs between all bearings at which anything can change, with their share of the turn.
-fn bearings(from: Stand, range: f32) -> Vec<(f32, f32)> {
+///
+/// Where a ring ends only depends on the ring itself and on what may stop the flight before, so of all
+/// the corners within it only those of such cells matter.
+fn bearings(
+    ground: &impl Ground,
+    m: &Move,
+    from: Stand,
+    range: f32,
+    ring: bool,
+    top: i8,
+) -> Vec<(f32, f32)> {
+    let hinders = |p: Point| {
+        Tri::ALL
+            .iter()
+            .any(|t| ground.cell(p, *t).is_none_or(|c| stops(m, c, top)))
+    };
     let mut turns: Vec<f32> = Vec::new();
     let r = libm::ceilf(range) as i32 + 1;
     let (cx, cy) = (libm::floorf(from.x) as i32, libm::floorf(from.y) as i32);
@@ -185,7 +200,16 @@ fn bearings(from: Stand, range: f32) -> Vec<(f32, f32)> {
             for half in [0.0, 0.5] {
                 let (dx, dy) = (x as f32 + half - from.x, y as f32 + half - from.y);
                 let d = dx * dx + dy * dy;
-                if d > 1e-6 && d <= (range + 1e-3) * (range + 1e-3) {
+                let near = d > 1e-6 && d <= (range + 1e-3) * (range + 1e-3);
+                let matters = |half: f32| {
+                    if half > 0.0 {
+                        return hinders(Point::new(x, y));
+                    }
+                    [(0, 0), (-1, 0), (0, -1), (-1, -1)]
+                        .iter()
+                        .any(|(i, j)| hinders(Point::new(x + i, y + j)))
+                };
+                if near && (!ring || matters(half)) {
                     turn(dx, dy);
                 }
             }
