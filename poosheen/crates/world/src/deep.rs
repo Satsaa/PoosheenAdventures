@@ -4,7 +4,7 @@ use crate::plan::{Delve, Plan};
 use content::{Ability, Content, Ref, Thing};
 use core_::{Dir8, Link, Rng, World};
 use graph::solve::Solver;
-use inside::{Brief, Entrance, Inside, Mouth, Signal, Slot};
+use inside::{Brief, Entrance, Inside, Mouth, Riddle, Signal, Slot};
 
 /// A place as it came to be in the world.
 #[derive(Clone, Debug)]
@@ -36,6 +36,9 @@ pub struct Deep {
     pub treasures: Vec<Treasure>,
     /// Counted over the whole world, as `role` of things is.
     pub signals: Vec<Signal>,
+    /// With areas and signals counted over the whole world. Tiles are those of their areas, and what a part hears
+    /// or tells still counts from its riddle's own signal.
+    pub riddles: Vec<Riddle>,
     /// Who should live where. The first number is that of the place.
     pub slots: Vec<(usize, Slot)>,
 }
@@ -112,6 +115,7 @@ pub fn dig(plan: &Plan, content: &Content, rng: &Rng, world: &mut World) -> Deep
         built: Vec::new(),
         treasures: Vec::new(),
         signals: Vec::new(),
+        riddles: Vec::new(),
         slots: Vec::new(),
     };
     for (i, (brief, mut place)) in made.into_iter().enumerate() {
@@ -128,6 +132,11 @@ pub fn dig(plan: &Plan, content: &Content, rng: &Rng, world: &mut World) -> Deep
             }
         }
         deep.signals.append(&mut place.signals);
+        deep.riddles.extend(place.riddles.drain(..).map(|mut r| {
+            r.area += first;
+            r.signal += signal;
+            r
+        }));
         world.links.extend(place.links.iter().map(|l| Link {
             from: (l.from.0 + first, l.from.1),
             to: (l.to.0 + first, l.to.1),
