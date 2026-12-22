@@ -4,7 +4,7 @@
     fit: (weight: 1, needs: ["miniboss"], never: ["glutton"]),
     tall: (3.1, 4.1),
     leans: [("bulk", 0.3), ("horns", 0.4), ("tail", 0.3), ("spikes", 0.3)],
-    wears: [("weakspot", ["weak-boil", "weak-crystal", "weak-eye"])],
+    wears: [("weakspot", ["weak-boil", "weak-crystal", "weak-eye", "weak-bud", "weak-ember", "weak-frozen", "weak-rune", "weak-stitch"])],
     phases: [
         (name: "Sizing up", about: "It fights like the others, only harder. After its great blow it stands still.", hearts: 0.5),
         (name: "In earnest", about: "An old wound has opened. It covers it when it can.", bares: ["weakspot"], weak: ["weakspot"], hearts: 0.5, speed: 1.3),

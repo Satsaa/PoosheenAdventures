@@ -1,0 +1,10 @@
+// Found a chest, and did not stop at the lid.
+(
+    names: ["Hoarding", "Well-fed"],
+    fit: (weight: 0.6, needs: ["jelly"], never: ["fire"]),
+    leans: [("bulk", 0.6), ("tall", 0.3)],
+    wears: [("swallowed", ["swallowed-hoard"])],
+    size: 1.2,
+    speed: 0.8,
+    threat: 0.15,
+)

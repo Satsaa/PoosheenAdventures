@@ -1,0 +1,10 @@
+(
+    names: ["Toxic", "Festering"],
+    fit: (needs: ["jelly"], only: ["wet", "bog", "dungeon", "cave"], never: ["fire"]),
+    words: ["poison"],
+    ramps: [("main", ["toxic"]), ("dark", ["midnight"]), ("pale", ["light"]), ("accent", ["magenta"]), ("iris", ["petal-yellow"])],
+    skins: [("main", (glow: 0.35, shine: 0.9, polish: 0.55)), ("pale", (glow: 0.6))],
+    wears: [("growth", ["growth-boils"]), ("swallowed", ["swallowed-bubbles"])],
+    leans: [("drip", 0.5)],
+    threat: 0.2,
+)

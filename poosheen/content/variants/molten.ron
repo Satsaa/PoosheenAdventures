@@ -1,0 +1,11 @@
+// What a blob is where the ground is hot.
+(
+    names: ["Molten", "Simmering"],
+    fit: (weight: 1.5, needs: ["jelly"], only: ["hot", "fire"], never: ["water", "wet", "cold"]),
+    words: ["fire"],
+    ramps: [("main", ["ember"]), ("dark", ["magma-rock"]), ("pale", ["flame"]), ("accent", ["flame"]), ("iris", ["flame"])],
+    skins: [("main", (glow: 0.75, shine: 0.6, polish: 0.4)), ("pale", (glow: 0.9))],
+    wears: [("growth", ["growth-crust"]), ("swallowed", ["swallowed-bubbles"])],
+    speed: 0.9,
+    threat: 0.2,
+)

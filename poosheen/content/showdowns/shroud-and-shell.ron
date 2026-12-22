@@ -7,9 +7,9 @@
     tall: (3.3, 4.6),
     leans: [("bulk", 0.4), ("head", -0.1)],
     wears: [
-        ("shroud", ["shroud-thorns", "shroud-gloom", "shroud-flames", "shroud-ice"]),
-        ("plating", ["plating-iron", "plating-breast", "plating-shell", "plating-rock", "plating-bark", "plating-ice"]),
-        ("weakspot", ["weak-crystal", "weak-eye", "weak-boil", "weak-key"]),
+        ("shroud", ["shroud-thorns", "shroud-gloom", "shroud-flames", "shroud-ice", "shroud-hail", "shroud-drift", "shroud-chains", "shroud-bubbles", "shroud-embers", "shroud-web", "shroud-candles"]),
+        ("plating", ["plating-iron", "plating-breast", "plating-shell", "plating-rock", "plating-bark", "plating-ice", "plating-snow", "plating-shag", "plating-ribs", "plating-coral", "plating-crust", "plating-crystal"]),
+        ("weakspot", ["weak-crystal", "weak-eye", "weak-boil", "weak-key", "weak-bud", "weak-rune", "weak-ember", "weak-frozen", "weak-stitch"]),
         ("garb", ["loincloth"]), ("back", []), ("growth", []), ("core", []),
     ],
     phases: [
@@ -17,5 +17,5 @@
         (name: "Plated", about: "Its plates have an edge that a hook can hold, when it is stuck after a slam.", loses: ["shroud"], opens: ["grapple", "strike", "break"], hearts: 0.3, attacks: ["slam", "charge"]),
         (name: "Bared", about: "Its heart lies open, and it knows. It is faster now, and rests less.", loses: ["plating"], bares: ["weakspot"], weak: ["weakspot"], hearts: 0.5, speed: 1.35, attacks: ["burst", "slam", "pounce"]),
     ],
-    arena: (size: (17, 13), pillars: 4, dark: true, holds: ["lamp", "hook-post"]),
+    arena: (size: (17, 13), pillars: 4, dark: true, holds: ["lamp", "hookable"]),
 )

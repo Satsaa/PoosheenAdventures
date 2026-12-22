@@ -3,5 +3,5 @@
     about: "Thinks of bananas.",
     models: [("monke", 1)],
     solid: true,
-    actor: (role: Folk, says: ["Ook. Banana?"]),
+    actor: (role: Folk, says: ["Ook. Banana?", "I had a thought. It was yellow.", "One banana is a snack. Two bananas are a plan."]),
 )

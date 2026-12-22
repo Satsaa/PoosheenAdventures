@@ -73,7 +73,34 @@ impl Layer {
         self.frame.index(x, y).map_or(NOTHING, |i| self.away[i])
     }
 
-    pub fn new(solid: &Solid, camera: Camera, above: Option<f32>) -> Self {
+    /// Layers of all solids. The nearest are looked at first, so that what they hide need not be.
+    pub fn all(
+        solids: &[Solid],
+        camera: Camera,
+        above: Option<f32>,
+        frame: Frame,
+        opaque: impl Fn(usize) -> bool,
+    ) -> Vec<Self> {
+        let mut order: Vec<(f32, usize)> = solids
+            .iter()
+            .enumerate()
+            .map(|(i, s)| (s.nearest(camera), i))
+            .collect();
+        order.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut veil = Veil::new(frame);
+        let mut out: Vec<Option<Self>> = solids.iter().map(|_| None).collect();
+        for (_, i) in order {
+            let layer = Self::new(&solids[i], camera, above, &veil);
+            if opaque(i) {
+                veil.draw_before(&layer);
+            }
+            out[i] = Some(layer);
+        }
+        out.into_iter().flatten().collect()
+    }
+
+    /// Where the veil hides the solid for certain, nothing is found.
+    fn new(solid: &Solid, camera: Camera, above: Option<f32>, veil: &Veil) -> Self {
         let Some(reach) = solid.reach(camera) else {
             return Self {
                 frame: Frame {
@@ -98,11 +125,23 @@ impl Layer {
             .iter()
             .map(|m| Hull::new(m, solid.softest, away, camera))
             .collect();
+        let mut sights = Vec::with_capacity(layer.away.len());
+        for y in frame.y0..frame.y1 {
+            for x in frame.x0..frame.x1 {
+                sights.push(sight(solid, &boxes, start(x, y, camera)));
+            }
+        }
+        let hidden = veil.hides(frame, &sights);
         let mut i = 0;
         for y in frame.y0..frame.y1 {
             for x in frame.x0..frame.x1 {
                 let from = start(x, y, camera);
-                let d = follow(solid, &boxes, from, away, camera.px);
+                let seen = sights[i].among != 0 && !hidden.as_ref().is_some_and(|h| h[i]);
+                let d = if seen {
+                    follow(solid, &sights[i], from, away, camera.px)
+                } else {
+                    NOTHING
+                };
                 if d < NOTHING && above.is_none_or(|a| add(from, mul(away, d))[2] >= a) {
                     layer.away[i] = d;
                 }
@@ -242,18 +281,106 @@ fn through(from: V3, way: V3, r: f32) -> Option<(f32, f32)> {
     })
 }
 
-fn follow(solid: &Solid, boxes: &[Hull], from: V3, way: V3, px: f32) -> f32 {
-    let (mut near, mut far, mut among) = (f32::MAX, f32::MIN, 0u64);
+/// Between which distances a line of sight can meet a solid, and which of its members.
+#[derive(Clone, Copy)]
+struct Sight {
+    near: f32,
+    far: f32,
+    among: u64,
+}
+
+fn sight(solid: &Solid, boxes: &[Hull], from: V3) -> Sight {
+    let mut out = Sight {
+        near: NOTHING,
+        far: f32::MIN,
+        among: 0,
+    };
     for (i, (m, b)) in solid.pieces.iter().zip(boxes).enumerate() {
         if let Some((a, z)) = b.crossed(m.placed.inside(from)) {
-            near = near.min(a);
-            far = far.max(z);
-            among |= 1 << i;
+            out.near = out.near.min(a);
+            out.far = out.far.max(z);
+            out.among |= 1 << i;
         }
     }
-    if among == 0 {
-        return NOTHING;
+    out
+}
+
+/// The nearest surface drawn so far, pixel by pixel.
+struct Veil {
+    frame: Frame,
+    away: Vec<f32>,
+}
+
+impl Veil {
+    fn new(frame: Frame) -> Self {
+        Self {
+            frame,
+            away: vec![NOTHING; frame.wide() * frame.high()],
+        }
     }
+
+    fn draw_before(&mut self, layer: &Layer) {
+        let f = layer.frame;
+        let mut i = 0;
+        for y in f.y0..f.y1 {
+            for x in f.x0..f.x1 {
+                if let Some(k) = self.frame.index(x, y) {
+                    self.away[k] = self.away[k].min(layer.away[i]);
+                }
+                i += 1;
+            }
+        }
+    }
+
+    /// Pixels where neither the solid nor anything it does to pixels up to two away can be seen: lines and
+    /// smooth edges look that far. None when it is in the open.
+    fn hides(&self, frame: Frame, sights: &[Sight]) -> Option<Vec<bool>> {
+        let (w, h) = (frame.wide(), frame.high());
+        let at = |x: usize, y: usize| {
+            let k = self.frame.index(frame.x0 + x as i32, frame.y0 + y as i32);
+            k.map_or(NOTHING, |k| self.away[k])
+        };
+        let mut behind = false;
+        // A filled notch is as near as what is beside it.
+        let across = spread(sights.iter().map(|s| s.near).collect(), w, 1, f32::min);
+        let mut open = Vec::with_capacity(across.len());
+        for (i, near) in across.into_iter().enumerate() {
+            let over = near > at(i % w, i / w);
+            behind |= over && near < NOTHING;
+            open.push(!over);
+        }
+        debug_assert_eq!(open.len(), w * h);
+        behind.then(|| {
+            let open = spread(open, w, 2, |a, b| a | b);
+            open.into_iter().map(|o| !o).collect()
+        })
+    }
+}
+
+/// Each cell joined with those up to `far` away, to the sides and up and down.
+fn spread<T: Copy>(cells: Vec<T>, wide: usize, far: usize, join: impl Fn(T, T) -> T) -> Vec<T> {
+    let high = cells.len() / wide.max(1);
+    let mut across = cells.clone();
+    for (row, from) in across.chunks_mut(wide).zip(cells.chunks(wide)) {
+        for by in 1..=far.min(wide - 1) {
+            for x in by..wide {
+                row[x] = join(row[x], from[x - by]);
+                row[x - by] = join(row[x - by], from[x]);
+            }
+        }
+    }
+    let mut out = across.clone();
+    for by in 1..=far {
+        for i in by * wide..wide * high {
+            out[i] = join(out[i], across[i - by * wide]);
+            out[i - by * wide] = join(out[i - by * wide], across[i]);
+        }
+    }
+    out
+}
+
+fn follow(solid: &Solid, sight: &Sight, from: V3, way: V3, px: f32) -> f32 {
+    let Sight { near, far, among } = *sight;
     let close = 0.02 / px;
     let mut t = near;
     let mut last = (f32::MAX, 1.0);

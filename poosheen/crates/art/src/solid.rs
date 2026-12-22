@@ -380,6 +380,16 @@ impl Solid {
             })
     }
 
+    /// About how far away it begins.
+    pub fn nearest(&self, camera: Camera) -> f32 {
+        let one = |m: &Member| {
+            let (lo, hi) = around(&m.placed.shape);
+            let most = (0..3).map(|i| hi[i] - lo[i]).fold(f32::MAX, f32::min);
+            dot(m.placed.at, camera.away()) - most * 0.5 * m.placed.scale
+        };
+        self.pieces.iter().map(one).fold(f32::MAX, f32::min)
+    }
+
     /// The members that have a say in the surface within `reach` of a point.
     pub fn near(&self, world: V3, among: u64, reach: f32) -> u64 {
         let one = self.pieces.len() == 1;

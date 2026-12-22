@@ -1,0 +1,14 @@
+// The cage of something bigger, worn on the outside.
+(
+    slot: "plating",
+    fit: (weight: 1, only: ["dungeon", "dark", "dry", "bog", "cave", "ruin"], suits: [("dungeon", 3), ("dry", 3), ("spidery", 3), ("bog", 2)], never: ["plantlike", "handed"]),
+    names: ["Bonecaged"],
+    sketch: (
+        parts: [
+            (skin: "horn", times: 4, shape: Limb(to: (0, "-hy * 0.42", 0), from_r: "hx * 0.13", to_r: "hx * 0.12"), at: (0, "hy * (0.95 - 0.42 * i)", "hz * (1.12 - 0.05 * abs(i - 2))")),
+            (skin: "horn", times: 4, shape: Limb(to: ("hx * 0.95", 0.02, "-hz * 0.42"), from_r: 0.065, to_r: 0.06), at: (0, "hy * (0.86 - 0.42 * i)", "hz * 1.12"), mirror: true, join: Soft(0.03)),
+            (skin: "horn", times: 4, shape: Limb(to: ("hx * 0.12", 0.05, "-hz * 0.72"), from_r: 0.06, to_r: 0.018), at: ("hx * 0.95", "hy * (0.86 - 0.42 * i) + 0.02", "hz * 0.70"), mirror: true, join: Soft(0.03)),
+            (skin: "horn", times: 3, shape: Cone(base: 0.055, tip: 0.008, height: 0.18), at: (0, "hy * (0.72 - 0.42 * i)", "hz * 1.18"), turn: (12, 0, 0)),
+        ],
+    ),
+)

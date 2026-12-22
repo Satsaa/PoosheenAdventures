@@ -1,0 +1,15 @@
+// Each as tough as leather. They burst when something sharp comes along.
+(
+    slot: "shroud",
+    fit: (weight: 1, only: ["water", "wet", "shore", "bog"], suits: [("water", 5), ("shore", 3)], never: ["fire", "cold"]),
+    names: ["Foaming"],
+    sketch: (
+        skins: [("film", (ramp: "foam", shine: 1.0, polish: 0.9, sheer: 0.45, glow: 0.2)), ("drop", (ramp: "sky", shine: 1.0, polish: 0.9, glow: 0.2))],
+        bones: [(name: "foam{i}", role: "gloom", times: 12, at: ("hx * 1.05 * cos(i * 30 + 8)", "hy * 1.08 * sin(i * 30 + 8)", "hz * (0.12 + 0.13 * (i % 3) * (1 - 0.7 * sin(i * 30 + 8)))"))],
+        parts: [
+            (bone: "foam{i}", times: 12, when: "i % 2", skin: "film", shape: Ball("hz * (0.13 + 0.02 * (i % 3))")),
+            (bone: "foam{i}", times: 12, when: "1 - i % 2", skin: "drop", shape: Ball("hz * (0.085 + 0.012 * (i % 3))")),
+            (bone: "foam{i}", times: 12, skin: "drop", shape: Ball("hz * 0.045"), at: ("hz * 0.13", 0.05, "-hz * 0.05")),
+        ],
+    ),
+)

@@ -21,7 +21,7 @@
             (name: "leaf{i}", role: "leaf", times: "leaves", at: ("0.10 * cos(i * 360 / leaves + 20)", "0.10 * sin(i * 360 / leaves + 20)", 0.05), turn: (0, 0, "i * 360 / leaves + 20")),
             (name: "stem", role: "stem", at: (0, -0.02, 0.10)),
             (name: "stem2", role: "stem", parent: "stem", at: (0.05, -0.05, "sz")),
-            (name: "body", parent: "stem2", at: (-0.05, 0.10, "sz + hh * 0.75")),
+            (name: "body", parent: "stem2", at: (-0.05, 0.10, "sz + hh * 0.75"), cheat: 35),
         ],
         parts: [
             (bone: "leaf{i}", times: "leaves", skin: "leafy", shape: Blade(half: 0.12, length: "0.36 + 0.10 * bulk", thick: 0.028, bend: 0), turn: (90, 62, 0)),
