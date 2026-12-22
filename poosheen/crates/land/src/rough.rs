@@ -32,6 +32,8 @@ struct Coast {
     inlet: Noise,
     broken: [Noise; 2],
     mood: Noise,
+    /// Shifts of the whole coast, by size: bays and headlands, coves and spits, nicks.
+    shift: [[Noise; 2]; 3],
     turn: (f32, f32),
     /// Wavelength of the largest features, and how often they halve.
     wave: f32,
@@ -56,6 +58,11 @@ impl Coast {
             inlet: n("inlet"),
             broken: [n("ridges"), n("banks")],
             mood: n("mood"),
+            shift: [
+                [n("bays x"), n("bays y")],
+                [n("coves x"), n("coves y")],
+                [n("nicks x"), n("nicks y")],
+            ],
             turn: (libm::cos(turn) as f32, libm::sin(turn) as f32),
             wave,
             octaves: (libm::log2f(wave / 14.0).ceil().max(2.0)) as u32,
@@ -66,6 +73,20 @@ impl Coast {
     /// How much this place wants to be land. Coordinates are tiles of an unfitted map, which may lie
     /// outside of it.
     fn at(&self, x: f32, y: f32) -> f32 {
+        // Whatever the coast does at large, it is pushed about on the scales one walks along it. Some
+        // stretches much, some hardly.
+        let (px, py) = (x, y);
+        let calm = self.mood.fbm(x / 120.0 + 71.0, y / 120.0, 1);
+        let much = (1.3 - self.s.straightness) * (0.35 + 2.2 * (calm - 0.25).clamp(0.0, 0.6));
+        let (mut x, mut y) = (x, y);
+        for ([a, b], (wave, far)) in
+            self.shift
+                .iter()
+                .zip([(66.0, 40.0), (27.0, 19.0), (12.0, 7.0)])
+        {
+            x += much * far * (a.fbm(px / wave, py / wave, 1) - 0.5);
+            y += much * far * (b.fbm(px / wave, py / wave, 1) - 0.5);
+        }
         let (w, h) = (self.s.w as f32, self.s.h as f32);
         let (ex, ey) = (2.0 * x / w - 1.0, 2.0 * y / h - 1.0);
         let r2 = ex * ex + ey * ey;

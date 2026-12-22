@@ -24,6 +24,7 @@ pub struct Country {
     pub water: Field,
     pub rivers: Field,
     pub depth: Field,
+    pub winding: Field,
 }
 
 /// What grows where, beyond what the climate asks for: every biome has places it favours, broad ones
@@ -142,6 +143,7 @@ pub fn make(rng: &Rng, s: &Settings, content: &Content, land: &Rough, air: &Clim
         water: blank.clone(),
         rivers: blank.clone(),
         depth: blank.clone(),
+        winding: blank.clone(),
     };
     if content.biomes.is_empty() {
         return c;
@@ -153,13 +155,13 @@ pub fn make(rng: &Rng, s: &Settings, content: &Content, land: &Rough, air: &Clim
         let (x, y) = ((k % width) as f32 * p, (k / width) as f32 * p);
         let mut nearest = f32::MAX;
         c.near(x, y, |d, _| nearest = nearest.min(d));
-        let (mut total, mut sum) = (0.0, [0.0; 4]);
+        let (mut total, mut sum) = (0.0, [0.0; 5]);
         c.near(x, y, |d, b| {
             let weight = libm::expf(-9.0 * (d - nearest));
             let f = &shapes[b as usize];
             for (a, v) in sum
                 .iter_mut()
-                .zip([f.hilliness, f.water, f.rivers, f.depth])
+                .zip([f.hilliness, f.water, f.rivers, f.depth, f.winding])
             {
                 *a += weight * v;
             }
@@ -172,6 +174,7 @@ pub fn make(rng: &Rng, s: &Settings, content: &Content, land: &Rough, air: &Clim
         ..blank.clone()
     };
     (c.hilliness, c.water, c.rivers, c.depth) = (field(0), field(1), field(2), field(3));
+    c.winding = field(4);
     c
 }
 
