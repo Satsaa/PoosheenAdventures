@@ -3,5 +3,5 @@
     about: "A turtle in no hurry.",
     models: [("tutel", 1)],
     solid: true,
-    actor: (role: Folk, says: ["You were quick. I only blinked."]),
+    actor: (role: Folk, says: ["You were quick. I only blinked.", "I set out for the shop in spring. What do they sell?", "Home is where I am. I checked."]),
 )

@@ -5,7 +5,7 @@
     words: ["magic", "summoner"],
     tall: (3.3, 4.6),
     leans: [("bulk", 0.2), ("arms", 0.6), ("tall", 0.4)],
-    wears: [("face", ["face-mask"]), ("shroud", ["shroud-gloom"]), ("weakspot", ["weak-eye", "weak-crystal"]), ("helmet", ["crown"]), ("horns", ["antlers", "halo-flame"])],
+    wears: [("face", ["face-mask"]), ("shroud", ["shroud-gloom"]), ("weakspot", ["weak-eye", "weak-crystal", "weak-rune"]), ("helmet", ["crown"]), ("horns", ["antlers", "halo-flame"])],
     phases: [
         (name: "Unseen", about: "The dark hides it. Light all lamps, and it has nowhere to go.", opens: ["light", "reveal"], hearts: 0.35, attacks: ["summon", "cast"]),
         (name: "Masked", about: "It throws curses, and hides behind its mask when they come back.", loses: ["shroud"], weak: ["face"], opens: ["strike", "grapple"], hearts: 0.3, attacks: ["cast"]),

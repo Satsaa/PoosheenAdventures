@@ -17,7 +17,7 @@
             ("out", "0.26 + 0.12 * arms"),
         ],
         bones: [
-            (name: "body", at: (0, -0.02, "bz")),
+            (name: "body", at: (0, -0.02, "bz"), cheat: 30),
             (name: "limb{i}", role: "limb", times: "count", at: ("cos(i * 360 / count + 90 / count) * hw * 0.62", "sin(i * 360 / count + 90 / count) * hd * 0.62", 0.13), turn: (0, 0, "i * 360 / count + 90 / count")),
             (name: "curl{i}", role: "curl", times: "count", parent: "limb{i}", at: ("out * 0.72", 0, -0.07)),
         ],

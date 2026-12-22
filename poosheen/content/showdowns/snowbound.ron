@@ -1,0 +1,15 @@
+(
+    about: "It wears the winter. Every step takes some more of it along.",
+    titles: ["the Walking Drift", "Whom Spring Forgot", "Heavier than Snow"],
+    fit: (weight: 3.5, only: ["boss", "miniboss"], needs: ["cold"], never: ["fire", "glutton", "airborne", "jelly"]),
+    words: ["heavy"],
+    tall: (3.3, 4.6),
+    leans: [("bulk", 0.4), ("tall", 0.1)],
+    wears: [("shroud", ["shroud-drift"]), ("plating", ["plating-shag", "plating-snow", "plating-bark"]), ("weakspot", ["weak-ember", "weak-boil", "weak-stitch"]), ("back", []), ("growth", [])],
+    phases: [
+        (name: "Snowed in", about: "It ploughs ahead, and the drift grows. Fire makes it shrink.", opens: ["burn", "dig"], hearts: 0.35, speed: 0.7, attacks: ["charge", "slam"]),
+        (name: "Shaken off", about: "What is on its back is frozen stiff, and what is stiff will break.", loses: ["shroud"], opens: ["strike", "break"], hearts: 0.3, attacks: ["slam", "pounce", "bump"]),
+        (name: "Warm inside", about: "There it is, the one place that was never cold.", loses: ["plating"], bares: ["weakspot"], weak: ["weakspot"], hearts: 0.35, speed: 1.3, attacks: ["charge", "bite", "swing"]),
+    ],
+    arena: (size: (16, 13), pillars: 3, holds: ["lamp"]),
+)

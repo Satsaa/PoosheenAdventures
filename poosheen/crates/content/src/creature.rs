@@ -8,7 +8,7 @@
 
 use crate::formula::{Name, Num, Word};
 use crate::model::{Grain, Join, Motion, Shape};
-use crate::{Kind, Light, Ramp, Ref, Role, Tag};
+use crate::{Ability, Kind, Light, Ramp, Ref, Role, Tag, Wanted};
 use serde::Deserialize;
 
 pub type N3 = [Num; 3];
@@ -85,6 +85,9 @@ pub struct BoneSketch {
     /// Goes along with where other bones move, by a share: a knee between hip and foot.
     #[serde(default)]
     pub follows: Vec<(Name, f32)>,
+    /// Degrees it stays turned toward the viewer when seen from the side.
+    #[serde(default)]
+    pub cheat: f32,
 }
 
 #[derive(Deserialize, Debug, Clone)]
@@ -257,7 +260,7 @@ pub struct Way {
     pub attacks: (u8, u8),
     /// Tags of what it leaves behind.
     #[serde(default)]
-    pub drops: Vec<Word>,
+    pub drops: Vec<Wanted>,
 }
 impl Kind for Way {
     const FOLDER: &'static str = "ways";
@@ -301,9 +304,9 @@ pub struct Weakness {
     /// Where on it, by role of its bones. Anywhere when empty.
     #[serde(default)]
     pub at: Vec<Word>,
-    /// Names of abilities that help, the best first. Those the content does not have are passed over.
+    /// Abilities that help, the best first.
     #[serde(default)]
-    pub to: Vec<String>,
+    pub to: Vec<Ref<Ability>>,
 }
 
 /// Something for a socket: a head, eyes, horns, a tail, spikes, a hat, a spear, spots on the flank.
@@ -326,11 +329,17 @@ pub struct Feature {
     #[serde(default)]
     pub breaks: bool,
     pub sketch: Sketch,
+    /// Drawn in its place when a clip shuts it: eyelids. On a joint with the role `shut`, hidden until then.
+    #[serde(default)]
+    pub shut: Option<Sketch>,
 }
 impl Kind for Feature {
     const FOLDER: &'static str = "features";
     fn problems(&self, out: &mut Vec<String>) {
         self.sketch.problems(out);
+        if let Some(s) = &self.shut {
+            s.problems(out);
+        }
     }
 }
 
@@ -650,7 +659,7 @@ pub struct Breed {
     #[serde(default = "same")]
     pub size: (f32, f32),
     #[serde(default)]
-    pub drops: Vec<Word>,
+    pub drops: Vec<Wanted>,
     #[serde(default)]
     pub says: Vec<String>,
 }
@@ -706,9 +715,9 @@ pub struct Phase {
     /// Where it can be hurt.
     #[serde(default)]
     pub weak: Vec<Word>,
-    /// Names of abilities that end it, the best first. Those the content does not have are passed over.
+    /// Abilities that end it, the best first.
     #[serde(default)]
-    pub opens: Vec<String>,
+    pub opens: Vec<Ref<Ability>>,
     /// Share of its hearts this phase takes.
     #[serde(default = "fone")]
     pub hearts: f32,
@@ -738,9 +747,9 @@ pub struct Arena {
     pub void_rim: bool,
     #[serde(default)]
     pub dark: bool,
-    /// Tags of things and mechanisms that must be there.
+    /// Tags of things, mechanisms and ground that must be there: any that carries one will do.
     #[serde(default)]
-    pub holds: Vec<Word>,
+    pub holds: Vec<Wanted>,
 }
 
 impl Sketch {

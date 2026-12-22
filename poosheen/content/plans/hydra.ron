@@ -22,7 +22,7 @@
             (name: "hind", role: "foot", both: true, at: ("bw * 0.92", "-bl * 0.7", 0.06), phase: "0.5 * (side > 0)"),
             (name: "fore", role: "foot", both: true, at: ("bw * 0.98", "bl * 0.75", 0.06), phase: "0.5 * (side < 0)"),
             (name: "neck{i}", role: "neck", times: "heads", parent: "body", at: ("(i - 0.5 - heads * 0.5) * 0.15", "bl * 0.35", "bh * 0.55"), turn: (0, "(i - 0.5 - heads * 0.5) * 84 / heads", 0)),
-            (name: "head{i}", role: "head", times: "heads", parent: "neck{i}", at: (0, "0.16 - 0.05 * abs(i - 0.5 - heads * 0.5)", "0.26 + 0.16 * neck + 0.09 * (i % 2)"), turn: (0, "-(i - 0.5 - heads * 0.5) * 70 / heads", 0)),
+            (name: "head{i}", role: "head", times: "heads", parent: "neck{i}", at: (0, "0.16 - 0.05 * abs(i - 0.5 - heads * 0.5)", "0.26 + 0.16 * neck + 0.09 * (i % 2)"), turn: (0, "-(i - 0.5 - heads * 0.5) * 70 / heads", 0), cheat: 35),
         ],
         parts: [
             (bone: "hind", skin: "main", shape: Limb(to: (0, 0, 0.1), from_r: 0.09, to_r: 0.13), toward: "hip"),

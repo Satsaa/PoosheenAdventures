@@ -1,0 +1,15 @@
+// Spun by nobody one would like to meet.
+(
+    slot: "shroud",
+    fit: (weight: 1, suits: [("cave", 3), ("spidery", 9), ("forest", 1.5), ("dark", 2)], only: ["cave", "dark", "spidery"], never: ["fire", "cold", "water", "airborne"]),
+    names: ["Webbed"],
+    sketch: (
+        skins: [("silk", (ramp: "cloth", shine: 0.4, glow: 0.15))],
+        parts: [
+            // Threads from where it is wrapped down to the ground.
+            (skin: "silk", times: 11, shape: Limb(to: ("-hx * 0.42 * cos(i * 32.7)", "-hy * 0.42 * sin(i * 32.7)", "hz * (0.46 - 0.24 * sin(i * 32.7))"), from_r: 0.016, to_r: 0.012), at: ("hx * 1.22 * cos(i * 32.7)", "hy * 1.22 * sin(i * 32.7)", 0.01)),
+            (skin: "silk", times: 22, shape: Limb(to: ("hx * 1.08 * (cos(i * 32.7 + 32.7) - cos(i * 32.7))", "hy * 1.08 * (sin(i * 32.7 + 32.7) - sin(i * 32.7))", 0), from_r: 0.013, to_r: 0.013), at: ("hx * 1.08 * cos(i * 32.7)", "hy * 1.08 * sin(i * 32.7)", "hz * (0.10 + 0.09 * (i > 11))")),
+            (skin: "silk", times: 4, shape: Egg((0.075, 0.07, 0.10)), at: ("hx * 1.12 * cos(i * 90 + 38)", "hy * 1.12 * sin(i * 90 + 38)", 0.13)),
+        ],
+    ),
+)

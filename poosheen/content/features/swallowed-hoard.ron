@@ -1,0 +1,20 @@
+// Coins, a sword, and the lid of a chest.
+(
+    slot: "swallowed",
+    fit: (weight: 0.25, suits: [("dungeon", 3), ("ruin", 3)], never: ["gentle"]),
+    names: ["Hoarding"],
+    sketch: (
+        skins: [("coin", (ramp: "gold", shine: 0.9, polish: 0.6, glow: 0.35)), ("steel", (ramp: "iron", glow: 0.2))],
+        parts: [
+            (bone: "@", skin: "steel", shape: Box((0.035, 0.014, "hz * 0.5"), 0.005), at: ("-hx * 0.55", "-hy * 0.1", "hz * 1.0"), turn: (0, -24, 0)),
+            (bone: "@", skin: "coin", shape: Box((0.09, 0.02, 0.022), 0.005), at: ("-hx * 0.55 - hz * 0.17", "-hy * 0.1", "hz * 1.38"), turn: (0, -24, 0)),
+        ],
+        marks: [
+            (bone: "@", skin: "coin", shape: Ball(0.052), at: ("hx * 0.62", "hy * 0.75", "-hz * 0.38")),
+            (bone: "@", skin: "coin", shape: Ball(0.048), at: ("hx * 0.34", "hy * 0.90", "-hz * 0.58")),
+            (bone: "@", skin: "coin", shape: Ball(0.048), at: ("-hx * 0.40", "hy * 0.88", "-hz * 0.52")),
+            (bone: "@", skin: "coin", shape: Ball(0.045), at: ("-hx * 0.78", "hy * 0.60", "-hz * 0.22")),
+            (bone: "@", skin: "coin", shape: Ball(0.045), at: ("hx * 0.80", "hy * 0.55", "hz * 0.10")),
+        ],
+    ),
+)

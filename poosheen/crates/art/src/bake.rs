@@ -143,15 +143,14 @@ impl<'a> Baker<'a> {
 
     fn drawing(&self, clip: &Clip, number: u16, view: Dir8, frame: Frame) -> Drawing {
         let (joints, solids) = self.solids(clip, number, view);
-        let layers: Vec<Layer> = solids
-            .iter()
-            .map(|s| Layer::new(s, self.camera, clip.above))
-            .collect();
         let skin = |s: &Solid| {
             s.pieces
                 .first()
                 .map(|m| &self.model.skins[self.model.parts[m.part].skin])
         };
+        let layers = Layer::all(&solids, self.camera, clip.above, frame, |s| {
+            skin(&solids[s]).is_none_or(|k| k.sheer <= 0.0)
+        });
         let bare: Vec<bool> = solids
             .iter()
             .map(|s| skin(s).is_some_and(|k| k.bare || k.sheer > 0.0))
@@ -430,8 +429,8 @@ impl Paint<'_> {
         } else {
             (1 << solid.pieces.len()) - 1
         };
-        let (_, touch) = solid.distance(world, all);
         let near = solid.near(world, all, 0.5 / camera.px);
+        let (_, touch) = solid.distance(world, near);
         // The slope over most of a pixel, so that what is smaller than one does not flicker in the light.
         let e = 0.35 / camera.px;
         let mut normal = [0.0; 3];
