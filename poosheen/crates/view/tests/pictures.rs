@@ -473,3 +473,18 @@ fn every_area_of_the_sketch_shows_all_it_has() {
         }
     }
 }
+
+#[test]
+fn a_click_on_a_door_leads_through_it_and_back() {
+    let mut v = viewer(12.0, Zoom::Near(2), (640, 480));
+    let maker = Demo { content: content() };
+    let links = maker.make(1, &|_| true).expect("a world").links;
+    assert!(links.len() > 2);
+    for l in links {
+        v.go(0, Some(l.from.1));
+        v.click(320.0, 240.0);
+        assert_eq!(v.areas().1, l.to.0 as usize, "through {:?}", l.from);
+        v.back();
+        assert_eq!(v.areas().1, 0, "back from {:?}", l.to);
+    }
+}

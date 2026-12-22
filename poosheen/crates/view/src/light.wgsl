@@ -215,7 +215,7 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
             if l.on.y != 0 {
                 let reach = max(max(abs(d.x), abs(d.y - d.z)), 1.0);
                 // Close around the light is the body of the lamp itself, which does not shade its surroundings.
-                let own = spot.w * 0.1 / max(length(d.xy), 0.001);
+                let own = min(max(spot.w * 0.1, f32(THICK)) / max(length(d.xy), 0.001), 1.0);
                 if blocked(p, z, d / reach, min(i32(reach * (1.0 - own)), 220)) {
                     continue;
                 }
