@@ -451,7 +451,26 @@ fn grant(v: &mut Viewer, what: &str, value: &str) {
     }
 }
 
+/// Pixels of the screen to one of the page.
+fn screen() -> f64 {
+    web_sys::window().map_or(1.0, |w| w.device_pixel_ratio())
+}
+
+impl Page {
+    /// Pixels of the picture to one of the page.
+    fn dots(&self) -> f64 {
+        match self.canvas.client_width() {
+            0 => screen(),
+            wide => f64::from(self.canvas.width()) / f64::from(wide),
+        }
+    }
+}
+
 impl Host for Page {
+    fn stretch(&self) -> f64 {
+        self.dots() / screen()
+    }
+
     fn window(&self) -> WindowAttributes {
         Window::default_attributes().with_canvas(Some(self.canvas.clone()))
     }
@@ -516,7 +535,7 @@ impl Host for Page {
         let (areas, area) = v.areas();
         let s = &v.settings;
         // As large as the page draws them.
-        let dots = web_sys::window().map_or(1.0, |w| w.device_pixel_ratio());
+        let dots = self.dots();
         let how = Lettering {
             letter: (7.0 * dots, 18.0 * dots),
             mark: 24.0 * dots,

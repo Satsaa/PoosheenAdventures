@@ -29,6 +29,11 @@ pub trait Host: 'static {
     fn key(&mut self, _key: KeyCode, _text: Option<&str>, _viewer: &mut Viewer) -> bool {
         false
     }
+    /// Pixels of the picture to one that the pointer is told of in: browsers may draw at another size than the
+    /// screen's.
+    fn stretch(&self) -> f64 {
+        1.0
+    }
     fn failed(&mut self, why: &str);
     /// Whether somebody wants something, so that the next picture should not wait.
     fn wished(&self) -> bool {
@@ -255,6 +260,11 @@ impl<H: Host> App<H> {
         }
     }
 
+    fn on_picture(&self, at: PhysicalPosition<f64>) -> PhysicalPosition<f64> {
+        let by = self.host.stretch();
+        PhysicalPosition::new(at.x * by, at.y * by)
+    }
+
     fn moved(&mut self, to: PhysicalPosition<f64>) {
         let from = std::mem::replace(&mut self.mouse, to);
         let Some((start, dragging)) = &mut self.pressed else {
@@ -448,6 +458,7 @@ impl<H: Host> ApplicationHandler<News> for App<H> {
                 }
             }
             WindowEvent::CursorMoved { position, .. } => {
+                let position = self.on_picture(position);
                 self.moved(position);
                 let at = self.pressed.is_none().then_some((position.x, position.y));
                 self.viewer.point(at);
@@ -487,7 +498,10 @@ impl<H: Host> ApplicationHandler<News> for App<H> {
                     self.viewer.pinch_ends();
                 }
             }
-            WindowEvent::Touch(t) => self.touch(t),
+            WindowEvent::Touch(t) => self.touch(Touch {
+                location: self.on_picture(t.location),
+                ..t
+            }),
             _ => {}
         }
     }

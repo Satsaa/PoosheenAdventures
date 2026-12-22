@@ -90,7 +90,8 @@ function drawSigns(s) {
       b.onclick = () => (mark < 0 ? wish("map") : go("visit", mark));
     }
     b.dataset.side = side;
-    b.style.translate = `${x / devicePixelRatio}px ${y / devicePixelRatio}px`;
+    const by = canvas.clientWidth / canvas.width;
+    b.style.translate = `${x * by}px ${y * by}px`;
   });
 }
 function drawPlaces(s) {
