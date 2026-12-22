@@ -1,0 +1,7 @@
+(
+    name: "Order bell",
+    about: "One of several, to be rung in the right order.",
+    tags: ["metal"],
+    solid: true,
+    mechanism: (on: [Touch], does: [Signal], ordered: true),
+)

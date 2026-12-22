@@ -1,0 +1,6 @@
+(
+    name: "Turbo flower",
+    about: "Twice as far as its little sister.",
+    tags: ["plant"],
+    mechanism: (does: [Launches("turbo_launch")], likely: 0.6),
+)

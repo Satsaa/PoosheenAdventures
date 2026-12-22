@@ -1,0 +1,4 @@
+(
+    name: "Shovel",
+    item: (grants: ["dig"], worn: "hand"),
+)

@@ -1,0 +1,1 @@
+(name: "Lump of ice", tags: ["ice"], solid: true, gate: (needs: Can("burn")))

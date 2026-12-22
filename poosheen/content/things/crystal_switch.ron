@@ -1,0 +1,7 @@
+(
+    name: "Crystal switch",
+    about: "Flips between red and blue at each hit.",
+    tags: ["crystal"],
+    solid: true,
+    mechanism: (on: [Shot, Can("cut"), Can("strike")], does: [Signal], holds: Flips),
+)

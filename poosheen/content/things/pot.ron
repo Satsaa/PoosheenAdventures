@@ -1,0 +1,6 @@
+(
+    name: "Pot",
+    tags: ["clay"],
+    solid: true,
+    mechanism: (does: [Carried("lift")], heavy: 2),
+)

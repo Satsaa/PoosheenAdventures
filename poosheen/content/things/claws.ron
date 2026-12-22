@@ -1,0 +1,4 @@
+(
+    name: "Climbing claws",
+    item: (grants: ["climb"], worn: "hand"),
+)

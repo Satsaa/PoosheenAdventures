@@ -1,0 +1,4 @@
+(
+    name: "Slingshot",
+    item: (grants: ["shoot"], worn: "hand"),
+)

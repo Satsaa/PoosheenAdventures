@@ -1,0 +1,6 @@
+(
+    name: "Pressure plate",
+    about: "Clicks down under a plain body or a pot, and up again.",
+    tags: ["stone"],
+    mechanism: (on: [Weight(2)], does: [Signal], holds: While),
+)

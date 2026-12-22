@@ -1,0 +1,4 @@
+(
+    name: "Shell flute",
+    item: (grants: ["chime"], worn: "hand"),
+)

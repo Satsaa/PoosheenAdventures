@@ -1,0 +1,6 @@
+(
+    name: "Launch flower",
+    about: "Throws you exactly as far as it always does, whichever way you lean.",
+    tags: ["plant"],
+    mechanism: (does: [Launches("launch")]),
+)

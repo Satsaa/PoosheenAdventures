@@ -1,0 +1,6 @@
+(
+    name: "Brazier",
+    tags: ["fire"],
+    solid: true,
+    mechanism: (on: [Can("burn")], does: [Signal]),
+)

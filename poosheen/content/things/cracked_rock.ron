@@ -1,0 +1,1 @@
+(name: "Cracked rock", tags: ["stone"], solid: true, gate: (needs: Can("break")))

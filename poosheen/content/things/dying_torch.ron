@@ -1,0 +1,7 @@
+(
+    name: "Dying torch",
+    about: "Burns for a few moments only. All of them must burn at once.",
+    tags: ["fire"],
+    solid: true,
+    mechanism: (on: [Can("burn")], does: [Signal], holds: For(5)),
+)

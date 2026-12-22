@@ -1,0 +1,7 @@
+(
+    name: "Great block",
+    about: "Takes a heavy body to budge.",
+    tags: ["stone"],
+    solid: true,
+    mechanism: (does: [Slides(3)], heavy: 3, likely: 0.6),
+)

@@ -1,0 +1,7 @@
+(
+    name: "Clock lever",
+    about: "Ticks back up. Hurry.",
+    tags: ["metal"],
+    solid: true,
+    mechanism: (on: [Touch], does: [Signal], holds: For(3)),
+)

@@ -1,0 +1,4 @@
+(
+    name: "Honest glass",
+    item: (grants: ["reveal"], worn: "hand"),
+)

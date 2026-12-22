@@ -1,0 +1,4 @@
+(
+    name: "Wool cap",
+    item: (grants: ["warmth"], worn: "head"),
+)

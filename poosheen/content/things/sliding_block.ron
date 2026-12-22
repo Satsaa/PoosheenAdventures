@@ -1,0 +1,6 @@
+(
+    name: "Sliding block",
+    tags: ["stone"],
+    solid: true,
+    mechanism: (does: [Slides(2)], heavy: 3),
+)

@@ -1,0 +1,4 @@
+(
+    name: "Strong gloves",
+    item: (grants: ["lift", "throw"], worn: "hand"),
+)

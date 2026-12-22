@@ -1,0 +1,5 @@
+(
+    name: "Diving bowl",
+    tags: ["water"],
+    item: (grants: ["dive"], worn: "head"),
+)
