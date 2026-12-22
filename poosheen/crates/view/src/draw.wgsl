@@ -54,9 +54,9 @@ fn vs(@builtin(vertex_index) v: u32, i: Inst) -> Flat {
         more.z,
         i.zs.x,
         i.at.y + i.zs.y - view.corner.y,
-        i32(i.misc.x) | i32(i.misc.y) << 8u,
+        i32(i.misc.x) | (i32(i.misc.y) << 8u),
     );
-    out.swap = i.misc.z | i.misc.w << 8u;
+    out.swap = i.misc.z | (i.misc.w << 8u);
     return out;
 }
 
@@ -80,7 +80,7 @@ fn fs(in: Flat) -> Layers {
     let flags = in.info.w >> 8u;
     let stands = (flags & 1) != 0;
     if in.swap != 0u {
-        let ramp = u32(a.x * 255.0 + 0.5) | u32(a.y * 255.0 + 0.5) << 8u;
+        let ramp = u32(a.x * 255.0 + 0.5) | (u32(a.y * 255.0 + 0.5) << 8u);
         for (var k = 0; k < 8; k++) {
             let s = textureLoad(swaps, vec2<i32>(k, i32(in.swap)), 0).xy;
             if s.x == ramp + 1u {

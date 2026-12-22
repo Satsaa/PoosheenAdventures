@@ -43,6 +43,7 @@ mod native {
         std::fs::create_dir_all(out).map_err(|e| e.to_string())?;
         wasm_bindgen_cli_support::Bindgen::new()
             .input_path(target.join(TARGET).join("release/pa_web.wasm"))
+            .omit_default_module_path(false)
             .web(true)
             .and_then(|b| b.typescript(false).out_name("view").generate(out))
             .map_err(|e| format!("{e:#}"))?;

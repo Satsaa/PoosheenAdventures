@@ -148,6 +148,9 @@ pub struct Renderer {
     timer: Option<Timer>,
     /// Time a frame may spend on getting new pictures. `None` gets everything at once.
     pub patience: Option<Duration>,
+    /// When the last frame began, and the time this one may really spend.
+    began: Option<Instant>,
+    spend: Option<Duration>,
 }
 
 struct Groups {
@@ -426,6 +429,8 @@ impl Renderer {
             groups: None,
             timer,
             patience: Some(Duration::from_millis(4)),
+            began: None,
+            spend: None,
             device,
             queue,
         }
@@ -456,7 +461,7 @@ impl Renderer {
         if let Some(p) = self.atlas.find(key, self.now) {
             return Some(p);
         }
-        if self.patience.is_some_and(|p| started.elapsed() > p) {
+        if self.spend.is_some_and(|p| started.elapsed() > p) {
             *waiting += 1;
             return None;
         }
@@ -922,6 +927,14 @@ impl Renderer {
     /// Draws a frame to a view of `window` pixels.
     pub fn render(&mut self, frame: &Frame, view: &wgpu::TextureView, window: (u32, u32)) -> Stats {
         let started = Instant::now();
+        // Where frames are slow anyway a quarter of each may go there, or pictures would take ages to come.
+        let gap = self
+            .began
+            .replace(started)
+            .map_or(Duration::ZERO, |b| started - b);
+        self.spend = self
+            .patience
+            .map(|p| p.max((gap / 4).min(Duration::from_millis(60))));
         self.now += 1;
         let zoom = frame.zoom.max(1);
         let size = (

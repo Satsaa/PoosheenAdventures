@@ -19,31 +19,27 @@ $("grow").onsubmit = (e) => {
 };
 $("dice").onclick = () => wish("seed", Math.floor(Math.random() * 100000));
 
-// The sheet opens by a tap on its handle or by pulling it.
+// The sheet opens by a tap on its handle or by pulling it. A pull ends in a click too, which must not undo it.
 const sheet = $("sheet");
 const open = (yes) => {
   sheet.classList.toggle("open", yes);
   $("more").setAttribute("aria-expanded", yes);
 };
-let pulled = null;
+let from = 0;
+let way = 0;
 $("more").onpointerdown = (e) => {
-  pulled = e.clientY;
+  from = e.clientY;
+  way = 0;
   $("more").setPointerCapture(e.pointerId);
 };
 $("more").onpointerup = (e) => {
-  const way = e.clientY - (pulled ?? e.clientY);
-  pulled = null;
+  way = e.clientY - from;
   if (Math.abs(way) > 12) open(way < 0);
 };
-$("more").onclick = (e) => {
-  if (!sheet.dataset.pulled) open(!sheet.classList.contains("open"));
+$("more").onclick = () => {
+  if (Math.abs(way) <= 12) open(!sheet.classList.contains("open"));
+  way = 0;
 };
-$("more").addEventListener("pointerup", (e) => {
-  delete sheet.dataset.pulled;
-});
-$("more").addEventListener("pointermove", (e) => {
-  if (pulled !== null && Math.abs(e.clientY - pulled) > 12) sheet.dataset.pulled = "1";
-});
 
 const list = (to, items, make) => {
   const key = JSON.stringify(items);
@@ -61,8 +57,7 @@ function show() {
   last = text;
   const s = JSON.parse(text);
   if (s.failed) {
-    $("failed").hidden = false;
-    $("failed").textContent = `Nothing can be drawn here: ${s.failed}`;
+    failed(`Nothing can be drawn here: ${s.failed}`);
     return;
   }
   for (const id of ["lamps", "shadows", "particles", "playing"]) press(id, s[id]);
@@ -93,9 +88,16 @@ function show() {
     return li;
   });
   if (sheet.classList.contains("open")) {
-    $("numbers").textContent = `${s.card} · ${s.cpu.toFixed(1)} ms · ${s.things} things · ${s.lights} lights`;
+    $("numbers").textContent = `${s.card} · ${s.cpu.toFixed(1)} · ${s.things} things · ${s.lights} lights`;
   }
 }
+
+const failed = (why) => {
+  $("failed").hidden = false;
+  $("failed").textContent = why;
+};
+// A lost graphics card ends the program; the page must not just stand still then.
+addEventListener("error", () => failed("The picture stopped. Load the page again to go on."));
 
 try {
   await init();
@@ -103,6 +105,5 @@ try {
   canvas.focus();
   show();
 } catch (e) {
-  $("failed").hidden = false;
-  $("failed").textContent = String(e.message ?? e);
+  failed(String(e.message ?? e));
 }
