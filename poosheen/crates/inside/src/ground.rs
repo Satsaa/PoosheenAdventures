@@ -127,19 +127,53 @@ fn lay(w: &mut Work, n: NodeId, f: Feature, rng: &mut Rng) -> bool {
         }
         Feature::Dais => return dais(w, n, rng),
         Feature::Stream => {
-            // From wall to wall, straight.
+            // From wall to wall: dug straight, or as it found its way.
             let wide = 2 + rng.below(2) as i32;
             let down = cw >= ch;
-            let long = if down { cw } else { ch };
+            let (long, deep) = if down { (cw, ch) } else { (ch, cw) };
             if long < wide + 5 {
                 return false;
             }
-            let at = 2 + rng.below((long - wide - 4) as usize + 1) as i32;
-            let on = |p: &Point| {
-                let k = if down { p.x - x } else { p.y - y };
-                (at..at + wide).contains(&k)
+            let mut at = 2 + rng.below((long - wide - 4) as usize + 1) as i32;
+            let mut g: Vec<(Point, u8)> = Vec::new();
+            let mut put = |k: i32, t: i32, bits: u8| {
+                // Bits are north, east, south, west: mirrored on the diagonal for one that flows east.
+                let (p, bits) = if down {
+                    (Point::new(x + k, y + t), bits)
+                } else {
+                    (Point::new(x + t, y + k), (bits & 1) << 3 | (bits & 8) >> 3 | (bits & 2) << 1 | (bits & 4) >> 1)
+                };
+                if c.has(p) {
+                    g.push((p, bits));
+                }
             };
-            c.tiles.iter().filter(|p| on(p)).map(|p| (*p, 15)).collect()
+            let mut since = 0;
+            for t in 0..deep {
+                let turn = cave && since >= 2 && t + 2 < deep && rng.chance(0.4);
+                let by = if turn { rng.below(2) as i32 * 2 - 1 } else { 0 };
+                let by = if (1..=long - wide - 1).contains(&(at + by)) { by } else { 0 };
+                since = if by == 0 { since + 1 } else { 0 };
+                // Its bank runs along the diagonal of the tile it leaves and the one it takes.
+                match by {
+                    1 => {
+                        put(at, t, 1 | 2);
+                        put(at + wide, t, 4 | 8);
+                    }
+                    -1 => {
+                        put(at + wide - 1, t, 1 | 8);
+                        put(at - 1, t, 2 | 4);
+                    }
+                    _ => put(at, t, 15),
+                }
+                for k in 1..wide - i32::from(by == -1) {
+                    put(at + k, t, 15);
+                }
+                if by == -1 {
+                    put(at, t, 15);
+                }
+                at += by;
+            }
+            g
         }
         Feature::Broken => {
             let mut g = Vec::new();
@@ -169,7 +203,50 @@ fn lay(w: &mut Work, n: NodeId, f: Feature, rng: &mut Rng) -> bool {
         return false;
     }
     let chasm = f != Feature::Stream && rng.chance(f64::from(w.theme.chasms));
-    pour(w, n, &gap, if chasm { Cell::default() } else { w.pool() }, rng)
+    let done = pour(w, n, &gap, if chasm { Cell::default() } else { w.pool() }, rng);
+    if done && f == Feature::Stream && cave {
+        falls(w, n);
+    }
+    done
+}
+
+/// Where a stream begins at a wall one sees from the front, it comes down that wall.
+fn falls(w: &mut Work, n: NodeId) {
+    let liquid = w.pool();
+    let c = &w.rooms[&n];
+    let area = &w.planes[c.plane].area;
+    let deep = i32::from(area.wall_depth(Dir8::S));
+    let cell = |p: Point| area.tile(p).and_then(Tile::whole);
+    let wall = |p: Point| {
+        (1..=deep).all(|d| {
+            let q = Point::new(p.x, p.y - d);
+            cell(q).is_some_and(|c| matches!(c.form, Form::Wall { face: Dir8::S, .. })) && !w.planes[c.plane].is_kept(q)
+        })
+    };
+    let wet = |p: Point| cell(p).is_some_and(|c| c == liquid);
+    // Between two pieces of the same wall, so that it never runs down an edge.
+    let springs = |p: &Point| wet(*p) && wall(*p);
+    let from: Vec<Point> = c.tiles.iter().copied().filter(springs).collect();
+    let framed = |p: &Point| {
+        let end = |d: Dir8| {
+            let mut q = *p;
+            while from.contains(&q) {
+                q = q.step(d);
+            }
+            wall(q)
+        };
+        end(Dir8::W) && end(Dir8::E)
+    };
+    let from: Vec<Point> = from.iter().copied().filter(framed).collect();
+    let k = c.plane;
+    // Out of the rock at half its height, so that the edge above runs on.
+    for p in from {
+        let q = p.step(Dir8::N);
+        if let Some(t) = w.planes[k].area.tile_mut(q) {
+            *t = Tile::all(Cell { form: Form::Fall { flow: Dir8::S, row: 0 }, ..liquid });
+        }
+        w.planes[k].keep(q);
+    }
 }
 
 /// From a door straight in, then straight to the middle.

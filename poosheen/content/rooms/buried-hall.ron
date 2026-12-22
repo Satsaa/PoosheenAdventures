@@ -12,6 +12,7 @@
     accent: 0.3,
     guard: (0.3, 0.6, 1),
     puts: [
+        (what: Things([("light-shaft", 1)]), at: Around, many: 0.3),
         (what: Things([("broken-pillar", 2), ("pillar", 1)]), at: Rows(3, 3), many: 0.6),
         (what: Things([("statue", 1)]), at: North, many: 0.15),
         (what: Things([("rubble", 1)]), at: Strewn, many: 0.04),

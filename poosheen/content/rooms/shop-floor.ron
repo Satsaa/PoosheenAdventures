@@ -9,9 +9,11 @@
     lit: 1.4,
     guard: (0, 0, 1),
     puts: [
-        (what: Things([("shelf", 3), ("barrel", 1)]), at: North, many: 0.6),
-        (what: Things([("counter", 1)]), at: Rows(1, 9), many: 0.75),
-        (what: Things([("shop-stand", 1)]), at: Rows(3, 3), many: 0.7),
-        (what: Things([("pot", 1), ("crate", 1)]), at: Corners, many: 0.7),
+        (what: Things([("window", 1)]), at: Wall, many: 0.55),
+        (what: Things([("counter", 1)]), at: Around, with: [("counter", (1, 0))]),
+        (what: Things([("shelf", 3), ("barrel", 1)]), at: North, many: 0.75),
+        (what: Things([("shop-stand", 1)]), at: Rows(3, 3), many: 0.8, least: 2),
+        (what: Things([("rug", 1)]), at: Middle, many: 0.5),
+        (what: Things([("pot", 1), ("crate", 1)]), at: Corners, many: 0.8),
     ],
 )

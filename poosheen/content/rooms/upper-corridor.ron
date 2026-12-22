@@ -8,6 +8,7 @@
     symmetric: 0.4,
     guard: (0, 0, 1),
     puts: [
-        (what: Things([("flowers", 1), ("bench", 1), ("shelf", 1)]), at: North, many: 0.15),
+        (what: Things([("window", 1)]), at: Wall, many: 0.55),
+        (what: Things([("pot", 1), ("bench", 1), ("shelf", 1)]), at: North, many: 0.3),
     ],
 )

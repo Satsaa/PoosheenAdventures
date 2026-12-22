@@ -1,7 +1,7 @@
 //! What stands in a room: what its purpose asks for, where people or time would have put it, and light.
 
 use crate::ground::paint;
-use crate::make::Work;
+use crate::make::{NOBODY, Work};
 use content::{Put, Ref, Spot, Stands, Thing, What};
 use core_::{Cell, Dir8, Form, Point, Rng, Tile};
 use graph::grammar::NodeId;
@@ -67,8 +67,25 @@ fn spots(w: &Work, n: NodeId, spot: Spot) -> Vec<Vec<Point>> {
                 left + (x1 - 2 - left - cols * dx) / 2,
                 top + (y1 - 2 - top - rows * dy) / 2,
             );
+            let across: Vec<i32> = if c.symmetric && dx > 1 {
+                // From the middle outwards, with a way to the head of the room between the halves.
+                let west = c.axis().div_euclid(2) - (dx + c.axis().rem_euclid(2)) / 2 - i32::from(c.axis() % 2 == 0 && dx > 2);
+                (0..).map(|i| west - i * dx).take_while(|x| *x >= x0 + 1).collect()
+            } else {
+                (0..=cols.max(-1)).map(|i| left + i * dx).collect()
+            };
             (0..=rows.max(-1))
-                .flat_map(|j| (0..=cols.max(-1)).map(move |i| Point::new(left + i * dx, top + j * dy)))
+                .flat_map(|j| across.iter().map(move |x| Point::new(*x, top + j * dy)))
+                .collect()
+        }
+        Spot::Wall => {
+            let dark = |p: Point| (1..=4).all(|d| plane.owner(Point::new(p.x, p.y - d)) == NOBODY);
+            c.tiles
+                .iter()
+                // Never one beside the next.
+                .filter(|p| (p.x - x0) % 3 == 1)
+                .filter(|p| walled(**p, Dir8::N) && dark(**p) && !plane.is_kept(p.step(Dir8::N)))
+                .map(|p| p.step(Dir8::N))
                 .collect()
         }
         Spot::Doors => c
@@ -97,19 +114,23 @@ fn spots(w: &Work, n: NodeId, spot: Spot) -> Vec<Vec<Point>> {
             (y0..=y1).map(|y| Point::new(x, y)).collect()
         }
     };
-    all.retain(|p| has(*p));
+    all.retain(|p| has(*p) || spot == Spot::Wall);
     let mut out: Vec<Vec<Point>> = Vec::new();
     let mut used: Vec<Point> = Vec::new();
-    for p in all {
+    for p in all.iter().copied() {
         if used.contains(&p) {
             continue;
         }
         let mut group = vec![p];
         let q = c.mirror(p);
-        if c.symmetric && q != p && has(q) {
+        if c.symmetric && q != p && (has(q) || all.contains(&q)) {
             group.push(q);
         }
         used.extend(&group);
+        // Two of a kind side by side in the very middle look like a mistake.
+        if matches!(spot, Spot::North | Spot::Wall) && group.len() == 2 && (q.x - p.x).abs() == 1 {
+            continue;
+        }
         out.push(group);
     }
     out
@@ -127,7 +148,14 @@ fn pick(w: &Work, what: &What, rng: &mut Rng) -> Option<Ref<Thing>> {
 }
 
 fn place(w: &mut Work, n: NodeId, put: &Put, rng: &mut Rng) {
-    let groups = spots(w, n, put.at);
+    let mut groups = spots(w, n, put.at);
+    let mut must = usize::from(put.least);
+    if must > 0 {
+        // Which ones those are is a matter of luck.
+        for i in (1..groups.len()).rev() {
+            groups.swap(i, rng.below(i + 1));
+        }
+    }
     if matches!(put.what, What::Accent) {
         if rng.chance(f64::from(put.many)) {
             for p in groups.iter().flatten() {
@@ -139,10 +167,10 @@ fn place(w: &mut Work, n: NodeId, put: &Put, rng: &mut Rng) {
     // Rows and corners are of one kind. What is strewn about is not.
     let mut same = pick(w, &put.what, rng);
     for g in groups {
-        if !rng.chance(f64::from(put.many)) {
+        if !rng.chance(f64::from(put.many)) && must == 0 {
             continue;
         }
-        if matches!(put.at, Spot::Strewn | Spot::North | Spot::Shore | Spot::Sides) {
+        if matches!(put.at, Spot::Strewn | Spot::North | Spot::Shore | Spot::Sides) && put.least == 0 {
             same = pick(w, &put.what, rng);
         }
         let Some(t) = same else { return };
@@ -153,6 +181,7 @@ fn place(w: &mut Work, n: NodeId, put: &Put, rng: &mut Rng) {
         }
         for p in g {
             if stand(w, n, t, p, seed) {
+                must = must.saturating_sub(1);
                 for (o, (dx, dy)) in &put.with {
                     let q = Point::new(p.x + i32::from(*dx), p.y + i32::from(*dy));
                     stand(w, n, *o, q, seed);
@@ -171,6 +200,10 @@ fn fits(w: &Work, n: NodeId, t: Ref<Thing>, p: Point) -> bool {
     let c = &w.rooms[&n];
     let plane = &w.planes[c.plane];
     let thing = &w.content.things[t];
+    if thing.stands == Stands::Wall {
+        let q = p.step(Dir8::S);
+        return c.has(q) && !c.has(p) && !plane.is_kept(p);
+    }
     covered(thing, p).all(|q| {
         c.has(q)
             && !plane.is_kept(q)

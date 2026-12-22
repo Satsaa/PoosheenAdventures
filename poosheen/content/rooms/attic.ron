@@ -10,6 +10,6 @@
     guard: (0, 0, 1),
     puts: [
         (what: Things([("crate", 3), ("barrel", 1), ("shelf", 2)]), at: North, many: 0.5),
-        (what: Things([("crate", 2), ("cobweb", 1), ("chair", 1)]), at: Strewn, many: 0.05),
+        (what: Things([("crate", 2), ("cobweb", 1), ("chair", 1), ("pot", 1)]), at: Strewn, many: 0.09),
     ],
 )

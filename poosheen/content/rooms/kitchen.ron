@@ -8,9 +8,11 @@
     symmetric: 0,
     guard: (0, 0, 1),
     puts: [
+        (what: Things([("window", 1)]), at: Wall, many: 0.55),
         (what: Things([("stove", 1)]), at: Head),
-        (what: Things([("shelf", 2), ("barrel", 2), ("crate", 1), ("pot", 2)]), at: North, many: 0.6),
-        (what: Things([("table", 1)]), at: Middle, many: 0.9),
+        (what: Things([("shelf", 2), ("barrel", 2), ("crate", 1), ("pot", 2)]), at: North, many: 0.65),
+        (what: Things([("table", 1)]), at: Middle, many: 0.95, with: [("chair", (-1, 0))]),
+        (what: Things([("barrel", 1), ("crate", 1)]), at: Sides, many: 0.2),
         (what: Things([("pot", 2), ("barrel", 1)]), at: Corners, many: 0.5),
     ],
 )

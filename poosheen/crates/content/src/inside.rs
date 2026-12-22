@@ -228,6 +228,9 @@ pub struct Put {
     /// How likely each of the possible places is used, or how likely the one there is.
     #[serde(default = "one")]
     pub many: f32,
+    /// So many are there in any case, if there is room.
+    #[serde(default)]
+    pub least: u8,
     /// What comes with each, so many tiles east and south of it.
     #[serde(default)]
     pub with: Vec<(Ref<Thing>, (i8, i8))>,
@@ -252,9 +255,11 @@ pub enum Spot {
     Corners,
     /// Along the north wall, where one sees the fronts of things.
     North,
+    /// In the north wall itself, where nothing lies behind it. For things that are set into walls.
+    Wall,
     /// Along the west and east walls.
     Sides,
-    /// In a grid with this many tiles from one to the next.
+    /// In a grid with this many tiles from one to the next. Rooms with two alike halves keep an aisle.
     Rows(u8, u8),
     /// On both sides of each door.
     Doors,

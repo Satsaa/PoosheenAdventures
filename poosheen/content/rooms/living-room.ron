@@ -9,10 +9,12 @@
     lit: 1.2,
     guard: (0, 0, 1),
     puts: [
+        (what: Things([("window", 1)]), at: Wall, many: 0.55),
         (what: Things([("hearth", 3), ("stove", 1)]), at: Head),
-        (what: Things([("rug", 1)]), at: Middle, many: 0.6),
-        (what: Things([("table", 1)]), at: Middle, many: 0.95, with: [("chair", (-1, 0)), ("chair", (1, 0))]),
-        (what: Things([("shelf", 3), ("window", 0.01), ("barrel", 1)]), at: North, many: 0.3),
-        (what: Things([("chair", 1), ("bench", 1), ("flowers", 1)]), at: Sides, many: 0.12),
+        (what: Things([("rug", 1)]), at: Middle, many: 0.8),
+        (what: Things([("table", 1)]), at: Strewn, many: 0.006, least: 1, with: [("chair", (-1, 0)), ("chair", (1, 0))]),
+        (what: Things([("shelf", 4), ("barrel", 1), ("desk", 1)]), at: North, many: 0.4),
+        (what: Things([("bench", 2), ("crate", 1), ("pot", 2)]), at: Sides, many: 0.2),
+        (what: Things([("pot", 2), ("barrel", 1)]), at: Corners, many: 0.5),
     ],
 )

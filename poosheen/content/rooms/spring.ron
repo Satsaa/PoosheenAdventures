@@ -10,6 +10,7 @@
     lit: 0.3,
     guard: (0, 0, 1),
     puts: [
+        (what: Things([("light-shaft", 1)]), at: Around, many: 0.8, with: [("flowers", (1, 1)), ("flowers", (-1, 0))]),
         (what: Glow, at: Shore, many: 0.18),
         (what: Things([("flowers", 2), ("mushroom", 1), ("reeds", 1)]), at: Shore, many: 0.2),
         (what: Things([("lily-pad", 1)]), at: Afloat, many: 0.1),

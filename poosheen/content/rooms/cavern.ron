@@ -12,6 +12,7 @@
     guard: (0, 0, 1),
     puts: [
         (what: Pillar, at: Strewn, many: 0.025),
+        (what: Things([("light-shaft", 1)]), at: Middle, many: 0.45, with: [("flowers", (1, 1)), ("flowers", (-1, 0))]),
         (what: Clutter, at: Strewn, many: 0.03),
         (what: Glow, at: Shore, many: 0.08),
     ],

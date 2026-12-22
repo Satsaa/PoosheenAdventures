@@ -10,8 +10,10 @@
     lit: 0.8,
     guard: (0, 0, 1),
     puts: [
-        (what: Things([("bed", 1)]), at: Rows(3, 4), many: 0.8),
-        (what: Things([("crate", 1), ("flowers", 1)]), at: North, many: 0.25),
+        (what: Things([("window", 1)]), at: Wall, many: 0.55),
+        (what: Things([("bed", 1)]), at: Rows(3, 4), many: 0.8, least: 1),
+        (what: Things([("crate", 1), ("shelf", 1)]), at: North, many: 0.3),
+        (what: Things([("pot", 1)]), at: Corners, many: 0.5),
         (what: Things([("rug", 1)]), at: Middle, many: 0.3),
     ],
 )

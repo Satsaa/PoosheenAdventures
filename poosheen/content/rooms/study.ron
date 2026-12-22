@@ -9,6 +9,7 @@
     lit: 1.1,
     guard: (0, 0, 1),
     puts: [
+        (what: Things([("window", 1)]), at: Wall, many: 0.55),
         (what: Things([("desk", 1)]), at: Middle, with: [("chair", (0, 1))]),
         (what: Things([("shelf", 4), ("crate", 1)]), at: North, many: 0.7),
         (what: Things([("rug", 1)]), at: Middle, many: 0.5),
