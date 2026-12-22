@@ -9,6 +9,7 @@ use crate::{
     bits::Bits,
     climate::{Climate, Place},
     country::{Country, REGION},
+    measure::unlike,
     names, par,
     path::{self, Corridor, Rules},
     relief::Relief,
@@ -539,10 +540,14 @@ fn group(
     order.sort_unstable_by_key(|(size, r)| (std::cmp::Reverse(*size), *r));
     let mut biome: BTreeMap<u32, u16> = BTreeMap::new();
     let draw = rng.fork("biome");
-    for (size, r) in &order {
+    let defs: Vec<&content::Biome> = g.content.biomes.iter().map(|(_, _, b)| b).collect();
+    // Twice: the first ones chose before they knew who would live beside them.
+    for (size, r) in order.iter().chain(&order) {
         let mut p = Place::default();
         let mut meant: BTreeMap<u16, f32> = BTreeMap::new();
-        let mut around = BTreeSet::new();
+        // Biomes around that are known already, with the length of level border toward them.
+        let mut around: BTreeMap<u32, u32> = BTreeMap::new();
+        let (mut x, mut y) = (0.0, 0.0);
         for i in &members[r] {
             let l = &lands[*i as usize];
             let part = l.size as f32 / *size as f32;
@@ -551,31 +556,40 @@ fn group(
             p.high += part * l.place.high;
             p.rough += part * l.place.rough;
             p.shore += part * l.place.shore;
+            x += part * l.middle.x as f32;
+            y += part * l.middle.y as f32;
             *meant.entry(l.meant).or_default() += part;
-            around.extend(
-                near[*i as usize]
-                    .keys()
-                    .filter_map(|j| biome.get(&region[*j as usize]))
-                    .copied(),
-            );
+            for (j, e) in &near[*i as usize] {
+                let o = region[*j as usize];
+                if o != *r && biome.contains_key(&o) {
+                    *around.entry(o).or_default() += e.long - e.hard;
+                }
+            }
         }
-        let weights: Vec<f64> = g
-            .content
-            .biomes
-            .iter()
-            .map(|(b, _, def)| {
-                let plan = meant.get(&b.index).copied().unwrap_or(0.0);
-                let same = if around.contains(&b.index) { 0.15 } else { 1.0 };
-                f64::from(def.weight)
-                    * p.suits(&def.likes)
-                    * f64::from(1.0 + 14.0 * s.influence * plan * plan)
-                    * same
-            })
-            .collect();
-        let b = draw
-            .nth(u64::from(*r))
-            .weighted(weights.iter().copied())
-            .unwrap_or(0);
+        let mut dice = draw.nth(u64::from(*r));
+        // Now and then a place is a surprise, but even that does not lie beside its opposite.
+        let odd = dice.chance(0.05);
+        let score = |b: usize, dice: &mut Rng| {
+            let def = defs[b];
+            let plan = meant.get(&(b as u16)).copied().unwrap_or(0.0);
+            let mut v = libm::logf(def.weight) + p.liking(&def.likes);
+            v = if odd {
+                0.6 * v + 1.2 * dice.normal() as f32
+            } else {
+                v + g.country.leaning.at(b, x, y)
+                    + libm::logf(1.0 + 14.0 * s.influence * plan * plan)
+            };
+            for (o, open) in &around {
+                let far = unlike(&def.likes, &defs[biome[o] as usize].likes);
+                v -= 16.0 * (far - 0.62).max(0.0) * (*open as f32 / 3.0).min(1.0);
+            }
+            v
+        };
+        let b = (0..defs.len())
+            .filter(|b| defs[*b].weight > 0.0)
+            .map(|b| (score(b, &mut dice), b))
+            .max_by(|a, b| a.0.total_cmp(&b.0))
+            .map_or(0, |b| b.1);
         biome.insert(*r, b as u16);
     }
 

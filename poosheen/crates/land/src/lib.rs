@@ -5,6 +5,7 @@
 
 pub mod check;
 pub mod knowledge;
+pub mod measure;
 pub mod relief;
 pub mod settings;
 pub mod water;

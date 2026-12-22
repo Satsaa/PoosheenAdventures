@@ -18,11 +18,43 @@ pub struct Country {
     /// Where each stretch has its middle, and its biome. Two more all around than the map needs.
     middles: Vec<(f32, f32, u16)>,
     bend: [Noise; 2],
+    pub leaning: Leaning,
     /// Blended factors, already weighed by the settings' influence.
     pub hilliness: Field,
     pub water: Field,
     pub rivers: Field,
     pub depth: Field,
+}
+
+/// What grows where, beyond what the climate asks for: every biome has places it favours, broad ones
+/// that make whole countries of it and small ones inside. Where the dice fell for one place they
+/// fell much the same beside it, so likely biomes come in masses and not as a scatter.
+pub struct Leaning {
+    broad: Vec<Noise>,
+    small: Vec<Noise>,
+    /// Tiles across a country. They grow with the world, though slower.
+    size: f32,
+}
+
+impl Leaning {
+    fn new(rng: &Rng, s: &Settings, biomes: usize) -> Self {
+        let layer = |name: &str| {
+            let r = rng.fork(name);
+            (0..biomes).map(|b| Noise::new(r.nth(b as u64))).collect()
+        };
+        let span = s.w.min(s.h) as f32;
+        Self {
+            broad: layer("broad"),
+            small: layer("small"),
+            size: 150.0 * libm::powf(span / 360.0, 0.6) * libm::sqrtf(s.region_size.max(1.0)),
+        }
+    }
+
+    pub fn at(&self, biome: usize, x: f32, y: f32) -> f32 {
+        let small = 78.0;
+        7.0 * (self.broad[biome].fbm(x / self.size, y / self.size, 2) - 0.5)
+            + 5.0 * (self.small[biome].at(x / small, y / small) - 0.5)
+    }
 }
 
 /// Tiles a region covers on average at size 1.
@@ -64,6 +96,7 @@ pub fn make(rng: &Rng, s: &Settings, content: &Content, land: &Rough, air: &Clim
     let columns = (s.w as f32 / spacing) as i32 + 8;
     let rows = (s.h as f32 / spacing) as i32 + 8;
     let sites = rng.fork("middles");
+    let leaning = Leaning::new(&rng.fork("leaning"), s, content.biomes.iter().count());
     let middles = par::map((columns * rows) as usize, |k| {
         let (i, j) = (k as i32 % columns - 3, k as i32 / columns - 3);
         let mut r = sites.at(i, j);
@@ -77,12 +110,17 @@ pub fn make(rng: &Rng, s: &Settings, content: &Content, land: &Rough, air: &Clim
             land.rugged.at(x, y),
             land.inland.at(x, y),
         );
-        let weights = content
+        let b = content
             .biomes
             .iter()
-            .map(|(_, _, b)| f64::from(b.weight) * place.suits(&b.likes))
-            .collect::<Vec<f64>>();
-        let b = r.weighted(weights.iter().copied()).unwrap_or(0);
+            .enumerate()
+            .filter(|(_, (_, _, b))| b.weight > 0.0)
+            .map(|(i, (_, _, b))| {
+                let score = libm::logf(b.weight) + place.liking(&b.likes) + leaning.at(i, x, y);
+                (score, i)
+            })
+            .max_by(|a, b| a.0.total_cmp(&b.0))
+            .map_or(0, |b| b.1);
         (u, v, b as u16)
     });
     let blank = Field::new(s.w, s.h, 8, |_, _, _| 1.0);
@@ -91,6 +129,7 @@ pub fn make(rng: &Rng, s: &Settings, content: &Content, land: &Rough, air: &Clim
         columns,
         middles,
         bend: [Noise::new(rng.fork("x")), Noise::new(rng.fork("y"))],
+        leaning,
         hilliness: blank.clone(),
         water: blank.clone(),
         rivers: blank.clone(),

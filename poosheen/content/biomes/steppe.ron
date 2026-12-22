@@ -1,0 +1,21 @@
+(
+    name: "Steppe",
+    tags: ["open", "dry"],
+    ground: [("grass", 4), ("dirt", 2), ("sand", 1)],
+    cliff: "badlands",
+    likes: (warm: 0.45, wet: -0.35, high: -0.05),
+    shapes: (hilliness: 0.7, water: 0.6, rivers: 0.8),
+    words: [
+        "Tawny", "Lion", "Amber", "Cricket", "Wide", "Thorn",
+        "Dusty", "Gazelle", "Straw", "Horse", "Dry", "Falcon",
+    ],
+    parts: [
+        (names: ["Grasslands", "Plain", "Prairie"], weight: 1.6),
+        (names: ["Thornveld", "Scrub", "Bushland"], likes: (wet: 0.2, rough: 0.2)),
+        (names: ["Water Hole", "Drinking Place", "Wallow"], likes: (wet: 0.6, high: -0.2), shapes: (water: 2)),
+        (names: ["Kopje", "Outcrop", "Stony Rise"], likes: (rough: 0.5, high: 0.2)),
+        (names: ["Vale", "Hollow", "Dell", "Valley"], likes: (high: -0.5)),
+        (names: ["Upland", "High Ground", "Heights"], likes: (high: 0.6)),
+        (names: ["Shore", "Strand", "Waterfront"], likes: (shore: 0.7), shapes: (depth: 0.65)),
+    ],
+)
