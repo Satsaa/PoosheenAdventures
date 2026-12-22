@@ -370,7 +370,7 @@ impl Bits {
                 let ((ax, ay), (bx, by)) = (Dir8::ALL[a].delta(), Dir8::ALL[b].delta());
                 // Steps along a and b by turns, the first of them before the corner in question.
                 let mut found = Self::from_fn(self.w, self.h, |x, y| {
-                    let along = if ax * bx != 0 { x } else { y } as i32;
+                    let along = if ax * bx == 0 { y } else { x } as i32;
                     (along / 2 + turn) % 2 == 0
                 });
                 for i in 0..6 {

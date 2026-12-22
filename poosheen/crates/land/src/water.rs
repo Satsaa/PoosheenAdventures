@@ -1757,7 +1757,6 @@ pub(crate) fn make(
     })
     .concat();
     // The pointed bays at its ends are rounded with it.
-    let mut wet = wet;
     while let Some(p) = reached.pop() {
         let bits = wet.tile(p.x, p.y);
         let Some(t) = area.tile_mut(p) else { continue };
