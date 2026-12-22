@@ -1,0 +1,38 @@
+// A ticket for the boat, stamped with an anchor.
+(
+    front: 0.7,
+    skins: [
+        (ramp: "cloth"),
+        (ramp: "petal-blue"),
+        (ramp: "crimson"),
+        (ramp: "light", glow: 1, bare: true),
+    ],
+    bones: [
+        (name: "item", at: (0, 0, 0)),
+        (name: "glint", parent: Some("item"), at: (0.2, 0.1, 0.38), swell: (-1, -1, -1)),
+    ],
+    parts: [
+        (bone: "item", skin: 0, shape: Box((0.3, 0.025, 0.17), 0.02), at: (0, 0, 0.24)),
+        (bone: "item", skin: 0, shape: Ball(0.05), at: (0.3, 0, 0.24), mirror: true, join: Cut),
+        (bone: "item", skin: 1, shape: Box((0.018, 0.03, 0.17), 0), at: (0.16, 0.005, 0.24)),
+        (bone: "item", skin: 1, shape: Box((0.022, 0.03, 0.085), 0), at: (-0.06, 0.012, 0.24)),
+        (bone: "item", skin: 1, shape: Box((0.06, 0.03, 0.02), 0), at: (-0.06, 0.012, 0.29)),
+        (bone: "item", skin: 1, shape: Limb(to: (0.09, 0, 0.06), from_r: 0.022, to_r: 0.022), at: (-0.06, 0.02, 0.165)),
+        (bone: "item", skin: 1, shape: Limb(to: (-0.09, 0, 0.06), from_r: 0.022, to_r: 0.022), at: (-0.06, 0.02, 0.165)),
+        (bone: "item", skin: 1, shape: Ring(r: 0.028, tube: 0.014), at: (-0.06, 0.02, 0.35), turn: (90, 0, 0)),
+        (bone: "item", skin: 2, shape: Box((0.03, 0.03, 0.02), 0), at: (0.225, 0.01, 0.16)),
+        (bone: "item", skin: 2, shape: Box((0.03, 0.03, 0.02), 0), at: (0.225, 0.01, 0.24)),
+        (bone: "item", skin: 2, shape: Box((0.03, 0.03, 0.02), 0), at: (0.225, 0.01, 0.32)),
+        (bone: "glint", skin: 3, shape: Limb(to: (0, 0, 0.18), from_r: 0.012, to_r: 0.012), at: (0, 0, -0.09)),
+        (bone: "glint", skin: 3, shape: Limb(to: (0.18, 0, 0), from_r: 0.012, to_r: 0.012), at: (-0.09, 0, 0)),
+    ],
+    clips: {
+        "idle": (seconds: 1.6, frames: 8, tracks: [
+            (bone: "item", of: Move, waves: [(amount: (0, 0, 0.045))]),
+            (bone: "glint", of: Swell, keys: [(0.4, (0, 0, 0)), (0.5, (1, 1, 1)), (0.65, (0.8, 0.8, 0.8)), (0.75, (0, 0, 0))]),
+            (bone: "item", of: Turn, waves: [(amount: (0, 5, 0))]),
+        ]),
+    },
+    grip: (at: (0, 0, 0.1), turn: (-18, -24, 0), floats: Some("item")),
+    views: 1,
+)
