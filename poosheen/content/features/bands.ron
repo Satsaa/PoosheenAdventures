@@ -1,0 +1,5 @@
+(
+    slot: "wingcase",
+    fit: (weight: 1.2, suits: [("spidery", 2), ("stinger", 2)]),
+    sketch: (marks: [(bone: "@", skin: "accent", times: 3, shape: Box(("hx * 2", "hy * 0.13", "hz * 2"), 0), at: (0, "hy * (1.0 - 0.5 * i)", 0))]),
+)

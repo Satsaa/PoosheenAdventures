@@ -1,0 +1,13 @@
+(
+    slot: "feelers",
+    fit: (weight: 2, suits: [("spidery", 0.1), ("gentle", 2)]),
+    sketch: (
+        dials: [("horns", (0.8, 1.4))],
+        bones: [(name: "ear", both: true, at: ("hx * 0.38", "hy * 0.3", "hz * 0.75"))],
+        parts: [
+            (bone: "ear", skin: "dark", shape: Limb(to: (0.08, 0.04, "0.16 * horns"), from_r: 0.026, to_r: 0.022)),
+            (bone: "ear", skin: "dark", shape: Limb(to: (0.09, 0.05, "0.03 * horns"), from_r: 0.022, to_r: 0.02), at: (0.08, 0.04, "0.16 * horns"), join: Soft(0.01)),
+            (bone: "ear", skin: "accent", shape: Ball(0.042), at: (0.18, 0.09, "0.19 * horns")),
+        ],
+    ),
+)

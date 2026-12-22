@@ -1,0 +1,8 @@
+(
+    name: "Gardener",
+    fit: (weight: 0.8, only: ["folk"]),
+    words: ["works"],
+    wears: [("clothes", ["overalls", "apron", "dress"]), ("hat", ["hat-straw", "hat-flowers"]), ("tool", ["watering-can"]), ("carried", ["bouquet"])],
+    ramps: [("cloth", ["moss", "leaf", "petal-violet"])],
+    says: ["Mind the seedlings.", "They grow better when one is kind to them."],
+)

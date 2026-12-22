@@ -1,0 +1,14 @@
+(
+    slot: "weapon",
+    fit: (weight: 1.2, only: ["handed"], suits: [("guard", 1.5), ("swarmer", 1.6), ("archer", 0), ("summoner", 0), ("brute", 0.7)], never: ["folk"]),
+    words: ["blade", "swings"],
+    sketch: (
+        bones: [(name: "weapon", role: "held", turn: (20, 18, 0))],
+        parts: [
+            (bone: "weapon", skin: "wood", shape: Limb(to: (0, 0, 0.10), from_r: 0.03, to_r: 0.03), at: (0, 0.03, -0.06)),
+            (bone: "weapon", skin: "trim", shape: Box((0.085, 0.03, 0.022), 0.01), at: (0, 0.03, 0.06)),
+            (bone: "weapon", skin: "metal", shape: Box((0.05, 0.018, 0.17), 0.01), at: (0, 0.03, 0.24)),
+            (bone: "weapon", skin: "metal", shape: Limb(to: (0.03, 0, 0.09), from_r: 0.045, to_r: 0.01), at: (0.0, 0.03, 0.41), join: Soft(0.03)),
+        ],
+    ),
+)

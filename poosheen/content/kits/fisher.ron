@@ -1,0 +1,7 @@
+(
+    name: "Fisher",
+    fit: (weight: 0.8, only: ["folk"], suits: [("shore", 6), ("wet", 3)]),
+    words: ["works"],
+    wears: [("clothes", ["sweater", "overalls"]), ("hat", ["hat-wool", "hat-straw"]), ("tool", ["fishing-rod"]), ("carried", ["fish-caught"]), ("beard", ["beard", "moustache"])],
+    says: ["It was this big.", "Quiet. They can hear you."],
+)

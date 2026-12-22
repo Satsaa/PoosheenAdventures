@@ -1,0 +1,9 @@
+(
+    name: "Gramps",
+    fit: (weight: 1.2, only: ["folk"]),
+    words: [],
+    wears: [("clothes", ["waistcoat"]), ("hat", ["hat-cap"]), ("glasses", ["glasses"]), ("tool", ["cane"]), ("beard", ["beard", "moustache"]), ("eyes", ["eyes-content", "eyes-round"]), ("carried", [])],
+    leans: [("stoop", 0.75), ("tall", -0.2)],
+    size: 0.93,
+    says: ["Sit down. This is a long one.", "It was uphill. Both ways."],
+)

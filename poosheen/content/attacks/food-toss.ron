@@ -1,0 +1,23 @@
+// Whatever it does not like, one gets thrown at.
+(
+    name: "Leftovers",
+    fit: (only: ["glutton"], weight: 20),
+    strikes: Shot(far: 8, count: 3, angle: 50, speed: 4.5, lobbed: true),
+    seconds: (0.7, 0.4, 0.5),
+    frames: (7, 5, 5),
+    rests: 2,
+    shot: Some((
+        skins: [("rind", (ramp: "ginger")), ("fruit", (any: ["petal-red", "leaf"], shine: 0.5))],
+        bones: [(name: "shot", at: (0, 0, 0.1))],
+        parts: [
+            (bone: "shot", skin: "fruit", shape: Ball(0.10)),
+            (bone: "shot", skin: "rind", shape: Limb(to: (0.03, 0, 0.08), from_r: 0.02, to_r: 0.014), at: (0, 0, 0.09)),
+        ],
+    )),
+    tracks: [
+        (role: "arm", of: Turn, when: "side < 0", keys: [(0, (0, 0, 0)), (0.8, (-50, 40, 0)), (1, (-60, 44, 0)), (1.4, (120, 10, 0)), (2, (80, 0, 0)), (3, (0, 0, 0))]),
+        (role: "arm", of: Turn, when: "side > 0", keys: [(0, (0, 0, 0)), (1, (20, -20, 0)), (1.5, (-14, -20, 0)), (3, (0, 0, 0))]),
+        (role: "body", of: Turn, keys: [(0, (0, 0, 0)), (1, (12, 0, 18)), (1.5, (-12, 0, -14)), (2.2, (-8, 0, -8)), (3, (0, 0, 0))]),
+        (role: "body", of: Move, keys: [(0, (0, 0, 0)), (1, (0, -0.06, 0)), (1.5, (0, 0.10, -0.03)), (3, (0, 0, 0))]),
+    ],
+)

@@ -1,0 +1,11 @@
+(
+    moves: Floats,
+    seconds: 1.4,
+    frames: 10,
+    stride: 0.9,
+    tracks: [
+        (role: "body", of: Move, waves: [(amount: (0.04, 0, 0)), (amount: (0, 0, 0.05), turns: 2)]),
+        (role: "body", of: Turn, keys: [(0, (-9, 0, 0))], waves: [(amount: (0, 5, 0), phase: 0.25)]),
+        (role: "arm", of: Turn, waves: [(amount: (0, 12, 0), phase: 0.1)], keys: [(0, (-25, 0, 0))]),
+    ],
+)

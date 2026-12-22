@@ -1,0 +1,13 @@
+(
+    slot: "hat",
+    fit: (weight: 0.15),
+    words: ["hatted"],
+    sketch: (
+        parts: [
+            (skin: "cloth", shape: Drum(r: "hx * 1.02", half: 0.022, round: 0.015), at: (0, -0.02, "hz * 0.70"), turn: (2, -4, 0)),
+            (skin: "cloth", shape: Cone(base: "hx * 0.60", tip: "hx * 0.24", height: "hz * 0.9"), at: (0, -0.02, "hz * 0.70"), turn: (4, 6, 0), join: Soft(0.02)),
+            (skin: "cloth", shape: Limb(to: (0.13, -0.05, 0.10), from_r: "hx * 0.24", to_r: 0.02), at: (0.03, -0.05, "hz * 1.55"), join: Soft(0.03)),
+        ],
+        marks: [(skin: "trim", shape: Box((1, 1, "hz * 0.07"), 0), at: (0, 0, "hz * 0.90"))],
+    ),
+)

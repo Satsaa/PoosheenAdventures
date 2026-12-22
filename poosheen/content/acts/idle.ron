@@ -1,0 +1,11 @@
+// Breathes: the chest widens as it sinks, and the head comes after.
+(
+    clips: ["idle"],
+    seconds: 2.4,
+    frames: 12,
+    tracks: [
+        (role: "body", of: Swell, waves: [(amount: (0.03, 0.025, -0.035))]),
+        (role: "head", of: Move, keys: [(0, (0, 0, 0)), (0.45, (0, 0, -0.045)), (0.95, (0, 0, 0))]),
+        (role: "arm", of: Move, waves: [(amount: (0, 0, 0.02), phase: 0.6)]),
+    ],
+)

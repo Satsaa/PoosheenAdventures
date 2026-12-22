@@ -1,0 +1,9 @@
+(
+    name: "Kid",
+    fit: (weight: 1.4, only: ["folk"]),
+    words: ["skirted"],
+    wears: [("clothes", ["dress"]), ("hat", ["hat-flowers"]), ("tool", ["lollipop", "balloon"]), ("carried", []), ("glasses", []), ("beard", []), ("pack", []), ("eyes", ["eyes-lashes", "eyes-round"])],
+    leans: [("head", 0.55), ("tall", -0.5), ("bulk", -0.15), ("eyes", 0.3)],
+    size: 0.66,
+    says: ["I made this. You have to like it.", "My brother ate a beetle."],
+)

@@ -1,0 +1,5 @@
+(
+    names: ["Dune", "Sand", "Sun"],
+    fit: (weight: 0.4, suits: [("dry", 6), ("beach", 4), ("cold", 0), ("bog", 0.2)]),
+    ramps: [("main", ["sand", "ginger"]), ("pale", ["cream"]), ("dark", ["rust"]), ("accent", ["teal", "petal-blue"])],
+)

@@ -1,0 +1,12 @@
+(
+    slot: "eyes",
+    fit: (weight: 0),
+    sketch: (
+        dials: [("eyes", (0.9, 1.15))],
+        parts: [(bone: "@", skin: "main", shape: Ball("0.12 * eyes"), at: ("hx * 0.50", "hy * 0.35", "hz * 0.82"), mirror: true, join: Soft(0.03))],
+        marks: [
+            (bone: "@", skin: "white", shape: Egg(("0.082 * eyes", 0.06, "0.082 * eyes")), at: ("hx * 0.50", "hy * 0.35 + 0.11 * eyes", "hz * 0.84"), mirror: true, keep: true),
+            (bone: "@", skin: "eye", shape: Egg((0.042, 0.06, 0.055)), at: ("hx * 0.48", "hy * 0.35 + 0.11 * eyes", "hz * 0.83"), mirror: true, keep: true, glint: "white"),
+        ],
+    ),
+)

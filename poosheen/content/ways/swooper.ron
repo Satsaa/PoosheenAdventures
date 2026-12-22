@@ -1,0 +1,12 @@
+(
+    about: "Circles above, folds its wings and dives.",
+    fit: (weight: 2, only: ["flyer"], suits: [("critter", 0.5)]),
+    words: ["swooper", "melee", "fierce"],
+    leans: [("wings", 0.85), ("bulk", 0.35), ("ears", 0.7)],
+    temper: Fierce,
+    senses: (sight: 8, angle: 160, hearing: 5),
+    speed: 1.2,
+    weakness: (about: "Stuck in the ground for a moment after a dive.", during: ["recover"], to: ["shoot", "chime"]),
+    group: (1, 3),
+    drops: ["money"],
+)

@@ -1,0 +1,5 @@
+(
+    names: ["Jewel", "Ink", "Bronze"],
+    fit: (weight: 4, only: ["armored-body"], suits: [("cold", 0.4), ("fire", 0.3)]),
+    ramps: [("main", ["crow", "chocolate", "midnight"]), ("pale", ["mushroom"]), ("dark", ["soot"]), ("accent", ["petal-red", "teal", "sun", "toxic", "petal-violet"]), ("iris", ["petal-red", "sun", "mint"])],
+)

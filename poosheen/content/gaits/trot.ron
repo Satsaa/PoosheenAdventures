@@ -1,0 +1,14 @@
+// Four feet, crosswise.
+(
+    moves: Walks,
+    seconds: "0.46 + legs * 0.5",
+    frames: 8,
+    stride: "0.44 + legs * 0.9",
+    stands: 0.5,
+    lift: 0.08,
+    tracks: [
+        (role: "body", of: Move, waves: [(amount: (0, 0, 0.03), turns: 2, phase: 0.1)]),
+        (role: "body", of: Turn, waves: [(amount: (2.5, 0, 0), turns: 2)]),
+        (role: "head", of: Move, waves: [(amount: (0, 0.015, 0.02), turns: 2, phase: 0.85)]),
+    ],
+)

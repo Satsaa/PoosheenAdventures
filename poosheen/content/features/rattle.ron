@@ -1,0 +1,5 @@
+(
+    slot: "rattle",
+    fit: (weight: 1.4, suits: [("dry", 3)]),
+    sketch: (parts: [(skin: "horn", times: 3, shape: Ball("0.06 - 0.008 * i"), at: (0.02, "-0.05 * i", "0.05 * i"))]),
+)

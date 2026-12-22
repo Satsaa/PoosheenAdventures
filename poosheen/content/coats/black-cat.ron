@@ -1,0 +1,4 @@
+(
+    fit: (only: ["folk", "poosheen"]),
+    ramps: [("main", ["crow"]), ("pale", ["cat-pale"]), ("dark", ["midnight"]), ("accent", ["petal-yellow", "petal-red"])],
+)

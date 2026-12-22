@@ -1,0 +1,4 @@
+(
+    fit: (weight: 3, only: ["ghostly"]),
+    skins: [("main", (glow: 0.45)), ("dark", (glow: 0.2)), ("pale", (glow: 0.6))],
+)

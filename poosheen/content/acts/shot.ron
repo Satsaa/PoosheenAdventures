@@ -1,0 +1,10 @@
+(
+    clips: ["shot"],
+    layer: true,
+    tracks: [
+        (role: "shot", of: Swell, waves: [(amount: (0.10, 0.06, 0.10))]),
+        (role: "trail", of: Turn, waves: [(amount: (10, 0, 16))]),
+        (role: "trail", of: Swell, waves: [(amount: (0, 0.25, 0), phase: 0.3)]),
+        (role: "shot", of: Move, waves: [(amount: (0, 0, 0.03), phase: 0.25)]),
+    ],
+)

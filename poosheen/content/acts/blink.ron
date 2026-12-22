@@ -1,0 +1,7 @@
+(
+    clips: ["idle"],
+    layer: true,
+    tracks: [
+        (role: "eyes", of: Swell, keys: [(0.70, (0, 0, 0)), (0.75, (0, 0, -0.85)), (0.80, (0, 0, 0))]),
+    ],
+)

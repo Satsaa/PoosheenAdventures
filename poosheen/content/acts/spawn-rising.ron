@@ -1,0 +1,20 @@
+// Out of the ground, hand over hand.
+(
+    clips: ["spawn"],
+    fit: (weight: 20, only: ["burrower", "rooted", "mineral"], never: ["folk"]),
+    seconds: 0.9,
+    frames: 10,
+    once: true,
+    sunk: true,
+    adds: (
+        bones: [(name: "clod{i}", role: "clod", times: 7, at: ("cos(i * 51.4) * wide * 0.42", "sin(i * 51.4) * wide * 0.3 + 0.08", 0.06), swell: (-3, -3, -3))],
+        parts: [(bone: "clod{i}", times: 7, skin: "soil", shape: Ball("0.09 + 0.025 * (i % 3)"))],
+        skins: [("soil", (ramp: "bark", grain: Rock(0.08)))],
+    ),
+    tracks: [
+        (role: "root", of: Move, keys: [(0, (0, 0, "-tall * 1.1")), (0.2, (0, 0, "-tall * 0.9")), (0.6, (0, 0, 0.08)), (0.75, (0, 0, 0)), (1, (0, 0, 0))], waves: [(amount: (0.015, 0, 0), turns: 6)]),
+        (role: "clod", of: Move, keys: [(0, (0, 0, "tall * 1.1")), (0.2, (0, 0, "tall * 0.9 + 0.08")), (0.6, (0, 0, -0.08)), (0.75, (0, 0, 0))]),
+        (role: "clod", of: Swell, keys: [(0, (2.6, 2.6, 2.6)), (0.2, (3.2, 3.2, 3.2)), (0.7, (3, 3, 3)), (1, (1.8, 1.8, 1.8))]),
+        (role: "body", of: Swell, keys: [(0.55, (-0.06, 0, 0.12)), (0.72, (0.10, 0.05, -0.12)), (0.9, (0, 0, 0))]),
+    ],
+)

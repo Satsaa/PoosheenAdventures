@@ -1,0 +1,11 @@
+(
+    slot: "corolla",
+    fit: (weight: 2),
+    sketch: (
+        dials: [("many", (5.6, 8.4)), ("spikes", (0.85, 1.2))],
+        lets: [("many", "round(many)")],
+        bones: [(name: "petal{i}", role: "petal", times: "many", at: (0, -0.03, 0), turn: (0, "i * 360 / many + 180 / many", 0))],
+        parts: [(bone: "petal{i}", times: "many", skin: "accent", shape: Egg(("hx * 0.42", 0.05, "hz * 0.52 * spikes")), at: (0, 0, "hz * 0.98"), turn: (12, 0, 0))],
+        marks: [(bone: "petal{i}", times: "many", skin: "dark", shape: Egg((0.022, 0.2, "hz * 0.3")), at: (0, 0, "hz * 0.92"))],
+    ),
+)

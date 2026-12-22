@@ -1,0 +1,16 @@
+// Looks like any other stone, until it gets up.
+(
+    slot: "shell",
+    fit: (weight: 0.8, suits: [("rocky", 6), ("cave", 3), ("ambusher", 3)]),
+    words: ["disguised"],
+    names: ["Rock"],
+    sketch: (
+        skins: [("moss", (ramp: "moss", grain: Leaves(0.08)))],
+        parts: [
+            (skin: "stone", shape: Egg(("hx * 1.02", "hy", "hz")), turn: (0, 6, 0)),
+            (skin: "stone", shape: Box(("hx * 0.5", "hy * 0.55", "hz * 0.5"), 0.09), at: ("hx * 0.32", 0, "hz * 0.66"), turn: (8, 18, 20), join: Soft(0.04)),
+            (skin: "stone", shape: Box(("hx * 0.42", "hy * 0.5", "hz * 0.42"), 0.08), at: ("-hx * 0.52", "hy * 0.1", "hz * 0.45"), turn: (-6, -24, 12), join: Soft(0.04)),
+            (skin: "moss", shape: Egg(("hx * 0.45", "hy * 0.45", "hz * 0.16")), at: ("hx * 0.25", "hy * 0.02", "hz * 1.12"), turn: (0, 14, 0)),
+        ],
+    ),
+)

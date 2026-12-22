@@ -1,0 +1,5 @@
+(
+    names: ["Thorn", "Rose", "Poison", "Lily"],
+    fit: (weight: 12, only: ["plantlike"]),
+    ramps: [("main", ["frond", "moss", "teal"]), ("pale", ["toad-pale"]), ("dark", ["needle"]), ("accent", ["petal-red", "petal-violet", "magenta", "petal-yellow", "petal-white"]), ("leaf", ["leaf", "needle"])],
+)

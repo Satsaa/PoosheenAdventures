@@ -1,0 +1,7 @@
+(
+    name: "Poker",
+    fit: (weight: 2.4, only: ["knoblin"]),
+    words: ["stabs"],
+    wears: [("weapon", ["spear"]), ("shield", []), ("helmet", ["helmet-pot"])],
+    says: [],
+)

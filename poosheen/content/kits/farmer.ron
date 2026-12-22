@@ -1,0 +1,8 @@
+(
+    name: "Farmer",
+    fit: (weight: 1.6, only: ["folk"], suits: [("open", 2)]),
+    words: ["works"],
+    wears: [("clothes", ["overalls"]), ("hat", ["hat-straw"]), ("tool", ["hoe", "fork"]), ("carried", ["basket"]), ("glasses", [])],
+    ramps: [("cloth", ["petal-blue", "navy", "moss"]), ("cloth2", ["petal-red", "clay", "cream", "leaf"])],
+    says: ["Something has been at the turnips again.", "Rain tomorrow. My knee says so."],
+)

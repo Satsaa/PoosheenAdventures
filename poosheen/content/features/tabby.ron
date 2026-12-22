@@ -1,0 +1,10 @@
+// Three strokes on the brow, and one on each cheek.
+(
+    slot: "mask",
+    fit: (weight: 0),
+    sketch: (marks: [
+        (bone: "@", skin: "dark", shape: Box((0.034, 0.3, "hz * 0.28"), 0.02), at: (0, "hy * 0.35", "hz * 0.92")),
+        (bone: "@", skin: "dark", shape: Box((0.03, 0.3, "hz * 0.20"), 0.02), at: ("hx * 0.27", "hy * 0.35", "hz * 0.94"), mirror: true),
+        (bone: "@", skin: "dark", shape: Box(("hx * 0.20", 0.14, 0.022), 0.02), at: ("hx", "hy * 0.18", "hz * 0.05"), mirror: true),
+    ]),
+)

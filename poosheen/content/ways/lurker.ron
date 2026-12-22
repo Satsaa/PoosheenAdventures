@@ -1,0 +1,12 @@
+(
+    about: "Drifts through the dark and is only there when it wants to be.",
+    fit: (only: ["dark", "night", "dungeon", "ghostly", "rooted"], suits: [("critter", 0.1)]),
+    words: ["lurker", "melee", "grabber"],
+    leans: [("eyes", 0.9), ("arms", 0.9), ("bulk", 0.3), ("tall", 0.8), ("long", 0.8), ("jaw", 0.9)],
+    temper: Lurking,
+    senses: (sight: 5, angle: 360, hearing: 5),
+    speed: 0.8,
+    weakness: (about: "Light pins it down.", to: ["light", "burn", "reveal"]),
+    group: (1, 2),
+    drops: ["money"],
+)

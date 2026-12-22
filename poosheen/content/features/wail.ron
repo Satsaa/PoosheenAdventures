@@ -1,0 +1,8 @@
+(
+    slot: "wail",
+    fit: (weight: 1, never: ["masked"]),
+    sketch: (
+        bones: [(name: "jaw", role: "jaw", at: (0, "on(0, hz * 0.4, hx, hy, hz) - 0.01", "-hz * 0.42"))],
+        marks: [(bone: "jaw", on: "@", skin: "mouth", shape: Egg((0.045, 0.03, 0.062)), keep: true)],
+    ),
+)

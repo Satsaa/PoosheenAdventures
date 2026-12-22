@@ -1,0 +1,9 @@
+(
+    slot: "neckwear",
+    fit: (weight: 1.2, only: ["handed"], suits: [("folk", 3), ("cold", 3)]),
+    words: ["dressed"],
+    sketch: (parts: [
+        (skin: "cloth", shape: Ring(r: "hx * 0.86", tube: 0.07), turn: (-6, 0, 0)),
+        (skin: "cloth", shape: Box((0.055, 0.025, 0.10), 0.02), at: ("hx * 0.34", "hx * 0.84", -0.10), turn: (8, -8, 0)),
+    ]),
+)

@@ -1,0 +1,14 @@
+// Something catches the light just before it strikes. This is when to get out of the way.
+(
+    clips: ["attack"],
+    layer: true,
+    adds: (
+        bones: [(name: "gleam", at: ("wide * 0.20", "0.35 + wide * 0.1", "tall * 0.74"), swell: (-3, -3, -3))],
+        parts: [
+            (bone: "gleam", skin: "star", shape: Egg((0.15, 0.02, 0.026))),
+            (bone: "gleam", skin: "star", shape: Egg((0.026, 0.02, 0.15)), join: Soft(0.01)),
+        ],
+        skins: [("star", (ramp: "light", glow: 1.0, bare: true))],
+    ),
+    tracks: [(role: "gleam", of: Swell, keys: [(0.62, (0, 0, 0)), (0.72, (2.7, 2.7, 2.7)), (0.82, (3.2, 3.2, 3.2)), (0.95, (2.5, 2.5, 2.5)), (1, (0, 0, 0))])],
+)

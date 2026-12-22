@@ -1,0 +1,13 @@
+(
+    slot: "hat",
+    fit: (weight: 0.12),
+    words: ["hatted"],
+    sketch: (
+        skins: [("felt", (any: ["crow", "plum", "chocolate"], shine: 0.2))],
+        parts: [
+            (skin: "felt", shape: Drum(r: "hx * 0.78", half: 0.022, round: 0.015), at: (0, -0.02, "hz * 0.82"), turn: (0, 6, 0)),
+            (skin: "felt", shape: Drum(r: "hx * 0.50", half: "hz * 0.42", round: 0.02), at: (0.03, -0.02, "hz * 1.24"), turn: (0, 6, 0)),
+        ],
+        marks: [(skin: "cloth", shape: Box((1, 1, "hz * 0.09"), 0), at: (0, 0, "hz * 0.98"), turn: (0, 6, 0))],
+    ),
+)

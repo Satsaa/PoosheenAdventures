@@ -1,0 +1,12 @@
+(
+    clips: ["talk"],
+    fit: (needs: ["folk"]),
+    seconds: 0.8,
+    frames: 8,
+    tracks: [
+        (role: "head", of: Move, waves: [(amount: (0, 0, 0.03), turns: 2)]),
+        (role: "head", of: Turn, waves: [(amount: (0, 5, 6))]),
+        (role: "body", of: Swell, waves: [(amount: (0.02, 0, -0.025), turns: 2, phase: 0.2)]),
+        (role: "arm", of: Turn, when: "side > 0", keys: [(0, (40, -20, 0))], waves: [(amount: (22, 14, 0))]),
+    ],
+)

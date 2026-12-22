@@ -1,0 +1,15 @@
+(
+    slot: "hat",
+    fit: (weight: 1.2, suits: [("skirted", 4)]),
+    words: ["hatted"],
+    sketch: (
+        skins: [("dot", (like: "cloth2"))],
+        parts: [
+            (skin: "cloth", shape: Egg(("hx * 1.05", "hy * 0.98", "hz * 0.96")), at: (0, "-hy * 0.20", "hz * 0.14")),
+            (skin: "cloth", shape: Limb(to: (0.03, -0.09, -0.10), from_r: 0.05, to_r: 0.025), at: (0, "-hy * 1.1", "-hz * 0.3"), mirror: true),
+        ],
+        marks: [
+            (skin: "dot", times: 5, shape: Ball(0.032), at: ("hx * 0.95 * cos(i * 36 - 18)", "hy * 0.25", "hz * (0.14 + 0.92 * sin(i * 36 - 18))")),
+        ],
+    ),
+)

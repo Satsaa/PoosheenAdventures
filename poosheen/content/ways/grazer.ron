@@ -1,0 +1,13 @@
+(
+    about: "Minds its own business and runs when it is chased.",
+    fit: (suits: [("critter", 8), ("enemy", 0.2), ("boss", 0.05), ("miniboss", 0.05)]),
+    words: ["gentle"],
+    leans: [("eyes", 0.9), ("bulk", 0.55), ("snout", 0.35), ("horns", 0.2), ("jaw", 0.2)],
+    wants: [("horns", 0.4), ("back", 0.3)],
+    size: (0.9, 1.0),
+    temper: Timid,
+    senses: (sight: 5, angle: 300, hearing: 4),
+    weakness: (about: "It would not hurt anybody."),
+    group: (1, 4),
+    attacks: (0, 0),
+)

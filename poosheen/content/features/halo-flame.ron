@@ -1,0 +1,14 @@
+(
+    slot: "halo",
+    fit: (weight: 1, suits: [("fire", 5), ("night", 1.6), ("cold", 0.4)]),
+    words: ["burning"],
+    names: ["Candle"],
+    light: (color: 0xffa040, reach: 3.0, power: 0.8, flicker: 0.4),
+    sketch: (
+        bones: [(name: "fire", role: "flame", at: (0, 0, "hz * 0.86"))],
+        parts: [
+            (bone: "fire", skin: "flame", shape: Limb(to: (0.01, -0.01, 0.24), from_r: 0.10, to_r: 0.01)),
+            (bone: "fire", skin: "flame", shape: Limb(to: (0.05, 0, 0.13), from_r: 0.06, to_r: 0.01), at: (0.06, 0, -0.01), mirror: true, join: Soft(0.03)),
+        ],
+    ),
+)

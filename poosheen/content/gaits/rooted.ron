@@ -1,0 +1,12 @@
+// It would if it could.
+(
+    moves: Rooted,
+    seconds: 1.2,
+    frames: 8,
+    stride: 0,
+    tracks: [
+        (role: "stem", of: Turn, waves: [(amount: (0, 10, 0), phase: "-0.1 * i"), (amount: (-7, 0, 0), phase: 0.25)]),
+        (role: "leaf", of: Turn, waves: [(amount: (0, 9, 0), phase: "i * 0.21")]),
+        (role: "body", of: Turn, waves: [(amount: (0, -12, 0), phase: -0.1)]),
+    ],
+)

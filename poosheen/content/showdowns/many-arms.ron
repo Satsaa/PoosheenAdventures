@@ -1,0 +1,14 @@
+(
+    about: "More arms than one can watch. What a hook takes from a hand, that hand has lost.",
+    titles: ["of the Many Hands", "Who Holds Everything", "Idol of the Sunken Court"],
+    fit: (weight: 8, needs: ["many-armed"], only: ["boss", "miniboss"]),
+    words: ["armed"],
+    tall: (3.6, 4.8),
+    wears: [("weakspot", ["weak-eye", "weak-crystal"])],
+    phases: [
+        (name: "Armed", about: "Every hand has a weapon. Pull them away, one after another.", opens: ["grapple", "lift"], hearts: 0.4, attacks: ["whirl", "swing"]),
+        (name: "Emptyhanded", about: "It claps, and the shock runs along the floor. Between claps its chest is open.", loses: ["weapon"], bares: ["weakspot"], weak: ["weakspot"], hearts: 0.35, attacks: ["slam", "grab"]),
+        (name: "Uncrowned", about: "Its crown lies in the dust, and it is past caring for itself.", loses: ["crown"], weak: ["weakspot", "head"], hearts: 0.25, speed: 1.4, attacks: ["slam", "whirl"]),
+    ],
+    arena: (size: (17, 13), pillars: 4, holds: ["hook-post"]),
+)

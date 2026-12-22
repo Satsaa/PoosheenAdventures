@@ -1,0 +1,10 @@
+(
+    slot: "hat",
+    fit: (weight: 0.5, suits: [("cold", 12)]),
+    words: ["hatted"],
+    sketch: (parts: [
+        (skin: "cloth", shape: Egg(("hx * 0.84", "hy * 0.92", "hz * 0.66")), at: (0, -0.03, "hz * 0.58")),
+        (skin: "cloth2", shape: Ring(r: "hx * 0.80", tube: 0.05), at: (0, -0.02, "hz * 0.60")),
+        (skin: "cloth2", shape: Ball(0.085), at: (0, -0.04, "hz * 1.36")),
+    ]),
+)

@@ -1,0 +1,5 @@
+(
+    names: ["Moss", "Bramble", "Bark", "Thicket"],
+    fit: (weight: 1.2, suits: [("forest", 3), ("trees", 2), ("hot", 0.2), ("cold", 0.3)], never: ["jelly", "ghostly"]),
+    ramps: [("main", ["beaver", "chocolate", "rust"]), ("pale", ["fur-pale"]), ("dark", ["bark"]), ("accent", ["leaf", "petal-yellow"])],
+)

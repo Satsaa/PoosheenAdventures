@@ -1,0 +1,17 @@
+(
+    slot: "growth",
+    fit: (weight: 1, suits: [("forest", 4), ("ruin", 3), ("wet", 2), ("bog", 2)], never: ["fire", "cold", "dry"]),
+    names: ["Overgrown"],
+    sketch: (
+        skins: [("tuft", (ramp: "moss", grain: Leaves(0.09))), ("bloom", (ramp: "petal-white"))],
+        parts: [
+            (bone: "@", skin: "tuft", shape: Egg(("hx * 0.62", "hy * 0.9", "hz * 0.36")), at: ("hx * 0.35", "-hy * 0.05", "hz * 0.9")),
+            (bone: "@", skin: "tuft", shape: Egg(("hx * 0.3", "hy * 0.6", "hz * 0.28")), at: ("-hx * 0.62", 0, "hz * 0.84"), join: Soft(0.03)),
+            (bone: "@", skin: "tuft", shape: Limb(to: (0, 0.02, "-hz * 0.8"), from_r: 0.045, to_r: 0.02), at: ("hx * 0.62", "hy * 0.95", "hz * 0.75"), join: Soft(0.02)),
+        ],
+        marks: [
+            (bone: "@", skin: "bloom", shape: Ball(0.03), at: ("hx * 0.40", "hy * 0.55", "hz * 1.15"), keep: true),
+            (bone: "@", skin: "bloom", shape: Ball(0.03), at: ("hx * 0.12", "hy * 0.4", "hz * 1.2"), keep: true),
+        ],
+    ),
+)

@@ -1,0 +1,10 @@
+(
+    names: ["Armored", "Ironclad"],
+    fit: (weight: 1, never: ["jelly", "ghostly", "plantlike", "folk", "gentle", "finned"]),
+    words: ["armored"],
+    leans: [("bulk", 0.15)],
+    ramps: [("horn", ["iron"]), ("accent", ["brass"])],
+    wears: [("plating", ["plating-iron", "plating-breast"]), ("helmet", ["helmet-pot", "helmet-horned"]), ("back", []), ("growth", [])],
+    speed: 0.85,
+    threat: 0.2,
+)

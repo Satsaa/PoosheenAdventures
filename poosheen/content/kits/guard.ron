@@ -1,0 +1,9 @@
+(
+    name: "Guard",
+    fit: (weight: 1.2, only: ["folk"]),
+    words: [],
+    wears: [("clothes", ["tabard"]), ("hat", ["hat-kettle"]), ("tool", ["halberd"]), ("carried", []), ("neckwear", []), ("glasses", []), ("pack", [])],
+    ramps: [("cloth", ["petal-blue", "crimson", "moss"])],
+    leans: [("tall", 0.3)],
+    says: ["Move along. Or stay. Either is fine, really.", "I saw nothing. That is how I like it."],
+)

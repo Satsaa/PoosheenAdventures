@@ -1,0 +1,5 @@
+(
+    names: ["Slate", "Flint", "Crag"],
+    fit: (weight: 0.8, suits: [("rocky", 4), ("high", 2.5), ("cave", 2)]),
+    ramps: [("main", ["wolf", "storm"]), ("pale", ["cat-pale"]), ("dark", ["navy"]), ("accent", ["sun", "coral"])],
+)

@@ -1,0 +1,12 @@
+(
+    slot: "carried",
+    fit: (weight: 1.5),
+    sketch: (
+        skins: [("wicker", (ramp: "wood", grain: Weave(0.035))), ("fruit", (any: ["petal-red", "leaf", "clay", "plum"], shine: 0.4))],
+        parts: [
+            (skin: "wicker", shape: Drum(r: 0.14, half: 0.07, round: 0.03), at: (0, 0.07, -0.08)),
+            (skin: "wicker", shape: Ring(r: 0.12, tube: 0.018), at: (0, 0.07, 0), turn: (90, 0, 0)),
+            (skin: "fruit", times: 4, shape: Ball(0.052), at: ("0.07 * cos(i * 90 + 30)", "0.07 + 0.07 * sin(i * 90 + 30)", 0.015)),
+        ],
+    ),
+)

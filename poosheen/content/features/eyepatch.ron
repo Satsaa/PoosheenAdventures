@@ -1,0 +1,11 @@
+(
+    slot: "glasses",
+    fit: (weight: 0.3, suits: [("shore", 5)]),
+    sketch: (
+        skins: [("patch", (ramp: "crow"))],
+        marks: [
+            (bone: "@", skin: "patch", shape: Limb(to: ("hx * 2", 0, "hz * 0.9"), from_r: 0.016, to_r: 0.016), at: ("-hx", "hy * 0.9", "-hz * 0.12"), turn: (0, 0, 0)),
+            (bone: "@", skin: "patch", shape: Egg((0.085, 0.1, 0.085)), at: ("hx * 0.42", "on(hx * 0.42, hz * 0.15, hx, hy, hz)", "hz * 0.15"), keep: true),
+        ],
+    ),
+)

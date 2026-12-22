@@ -1,0 +1,11 @@
+(
+    slot: "tool",
+    fit: (weight: 1),
+    sketch: (
+        bones: [(name: "tool", role: "held", turn: (4, 10, 0))],
+        parts: [
+            (bone: "tool", skin: "wood", shape: Limb(to: (0, 0, 0.58), from_r: 0.03, to_r: 0.03), at: (0, 0.05, -0.14)),
+            (bone: "tool", skin: "metal", shape: Limb(to: (0.21, 0, -0.08), from_r: 0.045, to_r: 0.012), at: (0, 0.05, 0.42), mirror: true),
+        ],
+    ),
+)

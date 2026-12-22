@@ -1,0 +1,12 @@
+(
+    slot: "mandibles",
+    fit: (weight: 1.4, suits: [("ambusher", 3), ("spitter", 2)]),
+    words: ["biting", "fanged", "spidery"],
+    sketch: (
+        bones: [(name: "jaw", both: true, at: ("hx * 0.34", "hy * 0.82", "-hz * 0.4"))],
+        parts: [
+            (bone: "jaw", skin: "main", shape: Ball(0.058)),
+            (bone: "jaw", skin: "horn", shape: Limb(to: (-0.01, 0.03, -0.11), from_r: 0.03, to_r: 0.008), at: (0, 0.02, -0.03)),
+        ],
+    ),
+)

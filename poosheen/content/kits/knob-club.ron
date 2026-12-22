@@ -1,0 +1,7 @@
+(
+    name: "Lout",
+    fit: (weight: 3, only: ["knoblin"]),
+    words: ["brute", "swings"],
+    wears: [("weapon", ["club"]), ("shield", []), ("helmet", [])],
+    says: [],
+)

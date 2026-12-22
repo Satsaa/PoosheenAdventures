@@ -1,0 +1,12 @@
+(
+    about: "Slow, strong and not very clever. Everything it hits stays hit.",
+    fit: (only: ["handed", "mineral"], suits: [("critter", 0), ("miniboss", 2), ("boss", 1.5)]),
+    words: ["brute", "melee", "heavy", "armed"],
+    leans: [("bulk", 1.0), ("chest", 1.0), ("arms", 1.0), ("head", 0.15), ("legs", 0.2), ("eyes", 0.1), ("jaw", 0.9)],
+    size: (1.2, 1.35),
+    temper: Fierce,
+    senses: (sight: 5, angle: 110, hearing: 1),
+    speed: 0.7,
+    weakness: (about: "What it hits with gets stuck in the ground.", during: ["recover"], to: ["strike", "throw"]),
+    drops: ["healing"],
+)

@@ -1,0 +1,5 @@
+(
+    fit: (weight: 1.4, suits: [("wet", 2), ("bog", 2), ("cave", 1.5)], only: ["coldblood", "soft"]),
+    words: ["slick"],
+    skins: [("main", (shine: 0.55, polish: 0.6)), ("pale", (shine: 0.4, polish: 0.5))],
+)
