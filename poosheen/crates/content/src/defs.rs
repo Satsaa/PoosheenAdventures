@@ -243,6 +243,15 @@ pub enum Pattern {
     Crystals {
         size: f32,
     },
+    /// Tiles or shingles that hang over each other in rows, each round at its lower edge.
+    Scales {
+        w: f32,
+        h: f32,
+    },
+    /// Straw laid down a roof in thick courses of this height.
+    Thatch {
+        h: f32,
+    },
     /// Rough blocks fitted to each other, as in a cliff.
     Crags {
         w: f32,
@@ -388,6 +397,160 @@ pub struct Ends {
     /// A sill across the whole width, joining the two.
     #[serde(default)]
     pub sill: bool,
+}
+
+/// A way to build houses: walls and a roof for any footprint and height. Where there is a choice, the family
+/// of a building makes it, so a town has habits. Sizes are in tiles.
+#[derive(Deserialize, Debug, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Shell {
+    pub name: String,
+    #[serde(default)]
+    pub tags: Vec<Tag>,
+    pub walls: Vec<(Ref<Material>, f32)>,
+    /// Walls of the floors above the first, if they are others.
+    #[serde(default)]
+    pub upper: Vec<(Ref<Material>, f32)>,
+    /// What the walls stand on, and how high it is.
+    #[serde(default)]
+    pub plinth: Option<(Ref<Material>, f32)>,
+    /// Beams that show in the walls of the upper floors, or of all.
+    #[serde(default)]
+    pub frame: Option<Frame>,
+    /// Height of a floor.
+    #[serde(default = "storey")]
+    pub storey: f32,
+    pub roof: Roof,
+    /// Color of window frames, gable boards and other woodwork.
+    pub trim: Vec<(Ref<Ramp>, f32)>,
+    #[serde(default)]
+    pub windows: Option<Windows>,
+    pub door: DoorLook,
+    /// Of what, and how likely.
+    #[serde(default)]
+    pub chimney: Option<(Ref<Material>, f32)>,
+    /// Cloths over the door or the shop window, and how likely one hangs there.
+    #[serde(default)]
+    pub awning: Option<Awning>,
+    /// How likely a sign hangs beside the door.
+    #[serde(default)]
+    pub sign: f32,
+    #[serde(default)]
+    pub towers: Option<Towers>,
+}
+impl Kind for Shell {
+    const FOLDER: &'static str = "shells";
+    fn problems(&self, out: &mut Vec<String>) {
+        if self.walls.is_empty() || self.trim.is_empty() || self.roof.forms.is_empty() {
+            out.push("a shell needs walls, trim and a roof form".into());
+        }
+        if self.roof.materials.is_empty() {
+            out.push("a roof needs a material".into());
+        }
+        if !(0.8..=3.0).contains(&self.storey) {
+            out.push("a floor is 0.8 to 3 tiles high".into());
+        }
+        if !(0.2..=1.2).contains(&self.roof.pitch) {
+            out.push("a roof rises 0.2 to 1.2 tiles a tile".into());
+        }
+    }
+}
+
+#[derive(Deserialize, Debug, Clone, Copy)]
+#[serde(deny_unknown_fields)]
+pub struct Frame {
+    pub material: Ref<Material>,
+    /// How likely a bay without a window has a brace across it.
+    #[serde(default = "half")]
+    pub braces: f32,
+    #[serde(default)]
+    pub ground_too: bool,
+}
+
+#[derive(Deserialize, Debug, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Roof {
+    pub forms: Vec<(RoofForm, f32)>,
+    pub materials: Vec<(Ref<Material>, f32)>,
+    /// Tiles it rises for each tile inward.
+    #[serde(default = "pitch")]
+    pub pitch: f32,
+    #[serde(default = "overhang")]
+    pub overhang: f32,
+}
+
+#[derive(Deserialize, Debug, Clone, Copy, PartialEq)]
+pub enum RoofForm {
+    /// Two slopes to a ridge along the longer way, with upright ends.
+    Gable,
+    /// A slope from every side.
+    Hip,
+    /// Level, inside a low wall that may have crenels.
+    Flat { parapet: f32, crenels: bool },
+}
+
+#[derive(Deserialize, Debug, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Windows {
+    pub size: (f32, f32),
+    pub head: Head,
+    pub glass: Ref<Ramp>,
+    /// Bars across it: upright and level.
+    #[serde(default)]
+    pub bars: (u8, u8),
+    /// Share of the bays that have one.
+    #[serde(default = "most")]
+    pub share: f32,
+    /// Colors of shutters. Empty for none.
+    #[serde(default)]
+    pub shutters: Vec<(Ref<Ramp>, f32)>,
+    /// Colors of what grows in boxes below, and how likely there is one.
+    #[serde(default)]
+    pub boxes: Vec<(Ref<Ramp>, f32)>,
+    /// Color of the leaves in them.
+    #[serde(default)]
+    pub leaf: Option<Ref<Ramp>>,
+}
+
+#[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Head {
+    Square,
+    Arched,
+}
+
+#[derive(Deserialize, Debug, Clone, Copy)]
+#[serde(deny_unknown_fields)]
+pub struct DoorLook {
+    pub ramp: Ref<Ramp>,
+    pub knob: Ref<Ramp>,
+    pub head: Head,
+    #[serde(default = "door")]
+    pub size: (f32, f32),
+}
+
+#[derive(Deserialize, Debug, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Awning {
+    pub cloths: Vec<(Ref<Ramp>, f32)>,
+    pub likely: f32,
+    /// Tiles along the wall.
+    pub wide: u8,
+}
+
+/// Towers at the corners of large buildings.
+#[derive(Deserialize, Debug, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Towers {
+    /// Share of the corners that have one.
+    pub share: f32,
+    /// Tiles along their sides.
+    pub wide: u8,
+    /// How much taller than the walls.
+    pub over: f32,
+    pub roof: RoofForm,
+    /// What covers them. Empty for the same as the building.
+    #[serde(default)]
+    pub materials: Vec<(Ref<Material>, f32)>,
 }
 
 /// A sort of country. Terrain is weighed by it, and things live in it by its tags.
@@ -651,6 +814,21 @@ const fn darkens() -> f32 {
 }
 const fn thick() -> f32 {
     0.12
+}
+const fn storey() -> f32 {
+    1.3
+}
+const fn pitch() -> f32 {
+    0.7
+}
+const fn overhang() -> f32 {
+    0.2
+}
+const fn most() -> f32 {
+    0.8
+}
+const fn door() -> (f32, f32) {
+    (0.62, 1.0)
 }
 const fn yes() -> bool {
     true

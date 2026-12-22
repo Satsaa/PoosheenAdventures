@@ -80,6 +80,42 @@ pub struct Placed {
     pub role: Option<u32>,
 }
 
+/// A building on an area: its outside, put together from a shell of the content for just this footprint.
+#[derive(Clone, PartialEq, Eq, Hash, Debug)]
+pub struct Building {
+    /// Index into the content's shells.
+    pub shell: u16,
+    /// North-west tile of its footprint, which is `w` by `h` tiles.
+    pub at: Point,
+    pub w: u8,
+    pub h: u8,
+    /// The triangles of each tile it covers, a bit each by [`Tri`], row by row. Rectangles with corners cut
+    /// along tile diagonals, joined in any way.
+    pub cells: Vec<u8>,
+    pub floors: u8,
+    /// Tiles of the footprint that have a door in their south side.
+    pub doors: Vec<(u8, u8)>,
+    pub level: i8,
+    /// Buildings of one family, such as a town, share materials and habits.
+    pub family: u32,
+    /// Everything else that sets it apart.
+    pub seed: u32,
+    /// How much of it has fallen in, in percent.
+    pub ruin: u8,
+}
+
+impl Building {
+    /// The triangles of a tile, counted from the footprint's corner, that it covers.
+    pub fn cell(&self, x: i32, y: i32) -> u8 {
+        if (0..i32::from(self.w)).contains(&x) && (0..i32::from(self.h)).contains(&y) {
+            let i = y * i32::from(self.w) + x;
+            self.cells.get(i as usize).copied().unwrap_or(0)
+        } else {
+            0
+        }
+    }
+}
+
 /// A way from a tile of one area to a tile of another.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Link {
@@ -96,6 +132,7 @@ pub struct Area {
     pub h: i32,
     pub tiles: Vec<Tile>,
     pub things: Vec<Placed>,
+    pub buildings: Vec<Building>,
     /// Region per tile triangle (index into `regions`), `u16::MAX` for none. Empty when the area has none.
     pub owner: Vec<[u16; 4]>,
     pub regions: Vec<RegionInfo>,
@@ -124,6 +161,7 @@ impl Area {
             h,
             tiles: vec![Tile::default(); (w * h) as usize],
             things: Vec::new(),
+            buildings: Vec::new(),
             owner: Vec::new(),
             regions: Vec::new(),
             flow: Vec::new(),

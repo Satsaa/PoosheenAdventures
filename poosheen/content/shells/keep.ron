@@ -1,0 +1,10 @@
+(
+    name: "Old keep", tags: ["keep", "wild"],
+    walls: [("mossy_rock", 1), ("castle", 1)],
+    storey: 1.5,
+    roof: (forms: [(Flat(parapet: 0.3, crenels: true), 1)], materials: [("castle", 1)], overhang: 0),
+    trim: [("masonry", 1)],
+    windows: (size: (0.25, 0.6), head: Square, glass: "soot", share: 0.5),
+    door: (ramp: "wood-dark", knob: "brass", head: Arched, size: (0.8, 1.1)),
+    towers: (share: 0.7, wide: 2, over: 0.9, roof: Flat(parapet: 0.3, crenels: true)),
+)

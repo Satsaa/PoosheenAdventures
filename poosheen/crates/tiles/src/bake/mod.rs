@@ -10,8 +10,9 @@ pub use wall::up_wall;
 use crate::key::{Key, Mask, Phase, WHOLE};
 use crate::noise::{hash, unit};
 use crate::paint::{Ink, main_ramp, reach, thing};
+use crate::shell::Plan;
 use art::{Bitmap, Texel, sheet::Cover};
-use content::{Layer, Look, Material, Span};
+use content::{Layer, Look, Material, Shell, Span};
 use core_::{Dir8, Point, Tri};
 
 /// Frames in the loop of what flows, and of what sways.
@@ -26,6 +27,9 @@ pub struct Stock {
     /// What lies about on each, taken out of its ground.
     pub strewn: Vec<Vec<Layer>>,
     pub spans: Vec<Span>,
+    pub shells: Vec<Shell>,
+    /// Buildings laid so far, each sort once.
+    pub plans: Vec<Plan>,
 }
 
 /// A baked piece: a picture for each frame, all of one size and pivot.
@@ -69,7 +73,12 @@ impl Stock {
                 }
             }
             Key::Band(b) => band::frames(b.style),
-            Key::Wall(_) | Key::Cap { .. } | Key::Skirt(_) | Key::Stair(_) | Key::Span(_) => 1,
+            Key::Wall(_)
+            | Key::Cap { .. }
+            | Key::Skirt(_)
+            | Key::Stair(_)
+            | Key::Span(_)
+            | Key::Shell { .. } => 1,
         }
     }
 
@@ -170,6 +179,7 @@ impl Stock {
             Key::Band(b) => self.band(b, time),
             Key::Stair(s) => self.tile(s.mask, |x, y| self.stair_texel(s, x, y)),
             Key::Span(s) => crate::span::bake(self, s),
+            Key::Shell { plan, row } => crate::shell::bake(self, *plan, *row),
         }
     }
 

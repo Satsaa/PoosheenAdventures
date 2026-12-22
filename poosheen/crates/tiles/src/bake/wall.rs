@@ -314,6 +314,24 @@ impl Stock {
         let m = self.material(o.material);
         if o.pours {
             let ink = self.fall_ink(o.material, Dir8::S, x, below as i32, time);
+            // Bulges over the edge as any fall does.
+            let period = f32::from(WALL_PERIOD);
+            let lip = 0.13 + 0.09 * wave(along / p, 0.25, period, 78).abs();
+            if below < lip * p {
+                let ramp = self.foam(o.material).unwrap_or(m.ramp.index);
+                let (ramp, step) = if below < (lip - 0.07) * p {
+                    (m.ramp.index, MIDDLE + 1.0)
+                } else {
+                    (ramp, MIDDLE + 2.0)
+                };
+                let ink = Ink {
+                    ramp,
+                    step,
+                    lean: [0.0; 2],
+                    rise: 0.0,
+                };
+                return Some(texel(&ink, &FLAT, 0.0, m));
+            }
             // Breaks into strands, then drops, instead of ending.
             let strand = wave(along / p, 0.12, f32::from(WALL_PERIOD), 77) * 0.5 + 0.5;
             let deep = below / p / (0.8 + 1.6 * strand);

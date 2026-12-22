@@ -1,7 +1,7 @@
 //! Pictures of test areas, composed on the CPU: `cargo run --release -p pa_tiles --example tiles-sheet -- [folder] [px] [sheet ...]`.
 
 use content::Content;
-use core_::{Area, AreaKind, Cell, Dir8, Form, Placed, Point, Tri};
+use core_::{Area, AreaKind, Building, Cell, Dir8, Form, Placed, Point, Tri};
 use pa_tiles::sketch::{cell, fill, octagon, raise, text};
 use pa_tiles::{Layer, Tileset, preview};
 use std::path::{Path, PathBuf};
@@ -124,6 +124,9 @@ const SHEETS: &[Sheet] = &[
     ("rooms", rooms),
     ("sky", sky),
     ("bridges", bridges),
+    ("houses", houses),
+    ("town", town),
+    ("motion", motion),
     ("slanted", slanted),
     ("timings", timings),
 ];
@@ -161,9 +164,14 @@ fn grounds(s: &mut Studio) {
         .iter()
         .map(|(r, _, m)| (r.index, m.liquid.is_some()))
         .collect();
-    let mut a = Area::new("grounds", AreaKind::Surface, 7 * 5, 5 * 5);
+    let mut a = Area::new(
+        "grounds",
+        AreaKind::Surface,
+        8 * 5,
+        (all.len() as i32 + 7) / 8 * 5,
+    );
     for (i, (m, wet)) in all.iter().enumerate() {
-        let (x, y) = (i as i32 % 7 * 5, i as i32 / 7 * 5);
+        let (x, y) = (i as i32 % 8 * 5, i as i32 / 8 * 5);
         let form = if *wet {
             Form::Liquid { depth: 1 }
         } else {
@@ -695,6 +703,370 @@ fn slanted(s: &mut Studio) {
     s.save("slanted", &a);
 }
 
+/// A building from a drawing of its footprint: `#` whole tiles, `D` one with a door, and corners cut by the
+/// triangles named n e s w after the side that is left whole: `a` keeps south and east, `b` south and west,
+/// `c` north and east, `d` north and west.
+fn building(
+    s: &Studio,
+    shell: &str,
+    at: (i32, i32),
+    plan: &[&str],
+    floors: u8,
+    family: u32,
+    seed: u32,
+    ruin: u8,
+) -> Building {
+    let shell = s
+        .content
+        .shells
+        .find(shell)
+        .unwrap_or_else(|| panic!("no {shell}"))
+        .index;
+    let w = plan.iter().map(|l| l.len()).max().unwrap_or(0);
+    let mut cells = Vec::new();
+    let mut doors = Vec::new();
+    for (y, line) in plan.iter().enumerate() {
+        for x in 0..w {
+            let c = line.as_bytes().get(x).copied().unwrap_or(b' ');
+            cells.push(match c {
+                b' ' => 0,
+                b'a' => 0b0110,
+                b'b' => 0b1100,
+                b'c' => 0b0011,
+                b'd' => 0b1001,
+                _ => 15,
+            });
+            if c == b'D' {
+                doors.push((x as u8, y as u8));
+            }
+        }
+    }
+    Building {
+        shell,
+        at: Point::new(at.0, at.1),
+        w: w as u8,
+        h: plan.len() as u8,
+        cells,
+        floors,
+        doors,
+        level: 0,
+        family,
+        seed,
+        ruin,
+    }
+}
+
+/// A building of a sheet: shell, place, plan, floors, family, seed and percent of ruin.
+type Lot<'a> = (&'a str, (i32, i32), &'a [&'a str], u8, u32, u32, u8);
+
+fn houses(s: &mut Studio) {
+    let mut a = blank("houses", AreaKind::Surface, 60, 43, s.floor("grass", 0));
+    let c = s.floor("dirt", 0);
+    for y in [11, 25, 40] {
+        fill(&mut a, &octagon(0, y, 60, 2, 0), c);
+    }
+    let all: [Lot; 12] = [
+        (
+            "cottage",
+            (2, 7),
+            &["#####", "#####", "#####", "##D##"],
+            1,
+            1,
+            1,
+            0,
+        ),
+        (
+            "cottage",
+            (10, 6),
+            &["###   ", "######", "######", "####D#", "###   "],
+            1,
+            1,
+            2,
+            0,
+        ),
+        (
+            "townhouse",
+            (20, 6),
+            &["####", "####", "####", "####", "#D##"],
+            3,
+            2,
+            3,
+            0,
+        ),
+        (
+            "townhouse",
+            (27, 7),
+            &["#######", "#######", "#######", "###D###"],
+            2,
+            2,
+            5,
+            0,
+        ),
+        (
+            "townhouse",
+            (38, 6),
+            &["a#####b", "#######", "#######", "#######", "c##D##d"],
+            2,
+            3,
+            6,
+            0,
+        ),
+        (
+            "farmhouse",
+            (49, 6),
+            &["########", "########", "########", "###  ###", "##D  ###"],
+            1,
+            4,
+            7,
+            0,
+        ),
+        (
+            "manor",
+            (2, 19),
+            &[
+                "##     ##",
+                "#########",
+                "#########",
+                "#########",
+                "##  D  ##",
+                "##     ##",
+            ],
+            2,
+            5,
+            8,
+            0,
+        ),
+        (
+            "chapel",
+            (16, 17),
+            &[
+                " ### ", "#####", "#####", " ### ", " ### ", " ### ", " ### ", " #D# ",
+            ],
+            1,
+            5,
+            9,
+            0,
+        ),
+        (
+            "desert_house",
+            (26, 20),
+            &["######  ", "########", "########", "###D####"],
+            1,
+            6,
+            10,
+            0,
+        ),
+        (
+            "desert_house",
+            (38, 20),
+            &["####", "####", "####", "##D#"],
+            2,
+            6,
+            12,
+            0,
+        ),
+        (
+            "cottage",
+            (47, 20),
+            &["######", "######", "######", "##D###"],
+            1,
+            1,
+            13,
+            55,
+        ),
+        (
+            "castle",
+            (3, 33),
+            &[
+                "################",
+                "################",
+                "################",
+                "################",
+                "################",
+                "################",
+                "#######D########",
+            ],
+            2,
+            7,
+            14,
+            0,
+        ),
+    ];
+    for (shell, at, plan, floors, family, seed, ruin) in all {
+        let b = building(s, shell, at, plan, floors, family, seed, ruin);
+        a.buildings.push(b);
+    }
+    let more: [Lot; 3] = [
+        (
+            "keep",
+            (24, 35),
+            &[
+                "a########b",
+                "##########",
+                "##########",
+                "##########",
+                "####D#####",
+            ],
+            2,
+            8,
+            15,
+            45,
+        ),
+        (
+            "townhouse",
+            (39, 36),
+            &["######", "######", "######", "##D###"],
+            2,
+            2,
+            16,
+            60,
+        ),
+        (
+            "manor",
+            (50, 35),
+            &["a####b", "######", "######", "######", "c#D##d"],
+            3,
+            9,
+            17,
+            0,
+        ),
+    ];
+    for (shell, at, plan, floors, family, seed, ruin) in more {
+        let b = building(s, shell, at, plan, floors, family, seed, ruin);
+        a.buildings.push(b);
+    }
+    s.save("houses", &a);
+}
+
+/// One family by a square, with other seeds: a town that looks like one, and people could walk between.
+fn town(s: &mut Studio) {
+    let mut a = blank("town", AreaKind::Surface, 42, 38, s.floor("grass", 0));
+    let c = s.floor("cobble", 0);
+    fill(&mut a, &octagon(13, 14, 16, 12, 4), c);
+    fill(&mut a, &octagon(0, 18, 42, 3, 0), c);
+    fill(&mut a, &octagon(19, 0, 3, 38, 0), c);
+    fill(&mut a, &octagon(17, 17, 7, 5, 1), s.floor("plaza", 0));
+    fill(&mut a, &octagon(19, 18, 3, 2, 0), s.liquid("water", 1, 0));
+    let family = 21;
+    for (i, (at, plan, floors)) in [
+        (
+            (2, 13),
+            &["######", "######", "######", "######", "##D###"][..],
+            2,
+        ),
+        ((9, 9), &["#####", "#####", "#####", "##D##"][..], 2),
+        (
+            (24, 9),
+            &["########", "########", "########", "#####  D"][..],
+            1,
+        ),
+        (
+            (33, 12),
+            &["a####b", "######", "######", "######", "######", "##D###"][..],
+            3,
+        ),
+        (
+            (2, 28),
+            &["###    ", "#######", "#######", "####D##", "###    "][..],
+            2,
+        ),
+        ((11, 29), &["#####", "#####", "#####", "###D#"][..], 1),
+        (
+            (24, 28),
+            &["#######", "#######", "#######", "c##D##d"][..],
+            2,
+        ),
+        ((34, 29), &["#####", "#####", "#####", "#D###"][..], 3),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let b = building(s, "townhouse", at, plan, floors, family, 40 + i as u32, 0);
+        a.buildings.push(b);
+    }
+    s.save("town", &a);
+}
+
+/// Frame strips of what moves: a row for each scene, an eighth of a second from one picture to the next.
+fn motion(s: &mut Studio) {
+    const FRAMES: i32 = 8;
+    let mut scenes: Vec<Area> = Vec::new();
+    // A fall into a river, with its lip, sides and foot.
+    let mut a = blank("fall", AreaKind::Surface, 5, 6, s.floor("grass", 0));
+    raise(
+        &mut a,
+        &[(-9, -9), (14, -9), (14, 4), (-9, 4)],
+        0,
+        s.m("rock"),
+        s.m("grass"),
+    );
+    a.flow = vec![Some(Dir8::S); 30];
+    for y in 0..6 {
+        for x in 1..4 {
+            for t in Tri::ALL {
+                let i = a.index(Point::new(x, y));
+                let c = &mut a.tiles[i].cells[t as usize];
+                *c = match c.form {
+                    Form::Wall { row, .. } => {
+                        cell(Form::Fall { flow: Dir8::S, row }, c.level, s.m("water"))
+                    }
+                    _ => cell(Form::Liquid { depth: 1 }, c.level, s.m("water")),
+                };
+            }
+        }
+    }
+    scenes.push(a);
+    let mut a = blank("shore", AreaKind::Surface, 5, 4, s.liquid("water", 2, 0));
+    fill(&mut a, &octagon(0, 0, 5, 4, 0), s.liquid("water", 1, 0));
+    fill(
+        &mut a,
+        &[(0, 0), (4, 0), (1, 3), (0, 3)],
+        s.floor("sand", 0),
+    );
+    fill(&mut a, &[(0, 0), (2, 0), (0, 2)], s.floor("grass", 0));
+    scenes.push(a);
+    let mut a = blank("lava", AreaKind::Surface, 5, 3, s.liquid("lava", 1, 0));
+    fill(&mut a, &octagon(0, 0, 2, 1, 0), s.floor("basalt", 0));
+    scenes.push(a);
+    let mut a = blank(
+        "rapids",
+        AreaKind::Surface,
+        5,
+        3,
+        s.liquid("rough_water", 1, 0),
+    );
+    a.flow = vec![Some(Dir8::E); 15];
+    scenes.push(a);
+    scenes.push(blank(
+        "grass",
+        AreaKind::Surface,
+        5,
+        4,
+        s.floor("meadow", 0),
+    ));
+
+    let px = s.set.px();
+    let gap = px / 8;
+    let (w, h) = (
+        FRAMES * (5 * px + gap),
+        scenes.iter().map(|a| a.h * px + gap).sum::<i32>(),
+    );
+    let mut out = vec![[13, 9, 24, 255]; (w * h) as usize];
+    let mut top = 0;
+    for a in &scenes {
+        for f in 0..FRAMES {
+            let c = preview::compose(&mut s.set, a, f as f32 / 8.0, Layer::Front);
+            let colors = preview::light(&c, &s.palette, &art::preview::Sky::DAY);
+            for (i, color) in colors.iter().enumerate() {
+                let (x, y) = (i as i32 % c.w, i as i32 / c.w);
+                out[((top + y) * w + f * (5 * px + gap) + x) as usize] = *color;
+            }
+        }
+        top += a.h * px + gap;
+    }
+    write(&s.out.join("motion.png"), w, h, &out);
+}
+
 /// Laying and baking a chunk that has some of everything.
 fn timings(s: &mut Studio) {
     let mut worst = blank("mixed", AreaKind::Surface, 64, 64, s.floor("grass", 0));
@@ -721,7 +1093,10 @@ fn timings(s: &mut Studio) {
         s.m("castle"),
         s.m("castle"),
     );
-    for a in [&plain, &worst, &room] {
+    let mut castle = blank("castle", AreaKind::Surface, 32, 32, s.floor("grass", 0));
+    let b = building(s, "castle", (8, 16), &["################"; 9], 2, 1, 1, 0);
+    castle.buildings.push(b);
+    for a in [&plain, &worst, &room, &castle] {
         let mut set = Tileset::new(&s.content, s.set.px() as u16);
         let n = set.lay(a, Point::default()).len();
         let mut each: Vec<_> = (0..400)

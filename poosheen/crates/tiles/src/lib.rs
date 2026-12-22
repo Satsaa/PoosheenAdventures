@@ -16,6 +16,7 @@ mod lay;
 mod noise;
 mod paint;
 pub mod preview;
+mod shell;
 pub mod sketch;
 mod span;
 #[cfg(test)]
@@ -28,7 +29,7 @@ pub use span::{Strip, height as span_height};
 use around::Around;
 use bake::Stock;
 use content::{Content, Material, Ref, Span};
-use core_::{Area, Point};
+use core_::{Area, Building, Point};
 use std::collections::HashMap;
 
 /// Tiles along a chunk's side.
@@ -41,6 +42,7 @@ pub struct Tileset {
     /// The span of each thing that is one.
     things: Vec<Option<u16>>,
     numbers: HashMap<Key, u32, noise::Quickly>,
+    buildings: HashMap<Building, u32, noise::Quickly>,
     keys: Vec<Key>,
     pieces: Vec<Option<Piece>>,
 }
@@ -71,6 +73,8 @@ impl Tileset {
                 materials,
                 strewn,
                 spans: content.spans.iter().map(|(_, _, s)| s.clone()).collect(),
+                shells: content.shells.iter().map(|(_, _, s)| s.clone()).collect(),
+                plans: Vec::new(),
             },
             traits: content
                 .materials
@@ -83,6 +87,7 @@ impl Tileset {
                 .map(|(_, _, t)| t.span.map(|s| s.index))
                 .collect(),
             numbers: HashMap::default(),
+            buildings: HashMap::default(),
             keys: Vec::new(),
             pieces: Vec::new(),
         }
@@ -130,6 +135,24 @@ impl Tileset {
                     span::lay(span, *index, &strip, thing.level, self.stock.px, &mut laid);
                 }
             }
+        }
+        for b in &area.buildings {
+            let tile = |v: i32| v.div_euclid(CHUNK);
+            if Point::new(tile(b.at.x), tile(b.at.y)) != chunk
+                || usize::from(b.shell) >= self.stock.shells.len()
+            {
+                continue;
+            }
+            let like = shell::Plan::of(b);
+            let plan = if let Some(i) = self.buildings.get(&like) {
+                *i
+            } else {
+                let i = self.stock.plans.len() as u32;
+                self.stock.plans.push(shell::Plan::new(like.clone()));
+                self.buildings.insert(like, i);
+                i
+            };
+            shell::lay(b, plan, self.stock.px, &mut laid);
         }
         let mut out: Vec<Instance> = laid.iter().map(|l| self.number(l)).collect();
         out.sort_by_key(|i| (i.layer, i.order));

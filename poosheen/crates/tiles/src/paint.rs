@@ -451,6 +451,8 @@ fn mark(layer: &Layer, s: &Spot, liquid: bool, seed: u32) -> Option<Mark> {
                 ..Mark::default()
             })
         }
+        Pattern::Scales { w, h } => Some(scale(s, w, h, seed)),
+        Pattern::Thatch { h } => Some(thatch(s, h, seed)),
         Pattern::Crags { w, h } => {
             let t = stone(s, w, h, [0.6, 0.36], seed);
             Some(crag(&t))
@@ -630,6 +632,99 @@ fn slab(s: &Spot, w: f32, h: f32, gap: f32, stagger: f32, seed: u32) -> Mark {
     Mark {
         shade,
         lean,
+        rise: 1.0,
+        solid: true,
+        ..Mark::default()
+    }
+}
+
+/// A tile among rows that hang over the next lower one, half a tile apart.
+fn scale(s: &Spot, w: f32, h: f32, seed: u32) -> Mark {
+    let mut n = [cells(s.period[0], w), cells(s.period[1], h)];
+    // Rows are set off by turns, so there must be an even number of them.
+    n[1] += n[1] % 2;
+    let c = [s.period[0] / n[0] as f32, s.period[1] / n[1] as f32];
+    let y = s.v / c[1];
+    let row = y.floor();
+    let down = (y - row) * c[1] * s.px[1];
+    let of = |row: f32| {
+        let x = s.u / c[0] + 0.5 * row.rem_euclid(2.0);
+        let col = x.floor();
+        let id = hash(
+            (col as i32).rem_euclid(n[0]),
+            (row as i32).rem_euclid(n[1]),
+            seed,
+        );
+        // Pixels from its left side, and how far its round edge hangs below its row there.
+        let t = x - col;
+        (
+            id,
+            t * c[0] * s.px[0],
+            c[1] * s.px[1] * 0.34 * (1.0 - (2.0 * t - 1.0).powi(2)),
+        )
+    };
+    let (above, left, hang) = of(row - 1.0);
+    let hanging = down < hang;
+    let (id, left, to_edge) = if hanging {
+        (above, left, hang - down)
+    } else {
+        let (id, left, own) = of(row);
+        (id, left, c[1] * s.px[1] - down + own)
+    };
+    let own = match (unit(id, 1) * 100.0) as u32 {
+        0..12 => -1.0,
+        12..20 => 1.0,
+        _ => 0.0,
+    };
+    let shade = if to_edge <= 1.0 {
+        -2.0
+    } else if !hanging && (down - hang < 1.0 || left < 1.0) {
+        -1.0
+    } else if to_edge <= 2.2 {
+        own + 1.0
+    } else {
+        own
+    };
+    Mark {
+        shade,
+        lean: [0.0, if to_edge <= 2.2 { -0.4 } else { 0.0 }],
+        rise: 1.0,
+        solid: true,
+        ..Mark::default()
+    }
+}
+
+/// Straw in courses with ragged edges, combed down the slope.
+fn thatch(s: &Spot, h: f32, seed: u32) -> Mark {
+    let rows = cells(s.period[1], h) as f32;
+    let every = s.period[1] / rows;
+    let ragged = noise(s.u, 0.5, 0.07, [s.period[0], 1.0], seed) * 0.16
+        + noise(s.u, 0.5, 0.6, [s.period[0], 1.0], seed ^ 1) * 0.12;
+    let y = s.v / every - ragged;
+    let row = (y.floor() as i32).rem_euclid(rows as i32);
+    let left = (y.ceil() - y) * every * s.px[1];
+    let straw = noise(
+        s.u,
+        s.v,
+        0.05,
+        [s.period[0], s.period[1] / 6.0],
+        hash(row, 2, seed),
+    );
+    let tuft = noise(s.u, s.v, 0.4, s.period, seed ^ 3);
+    let shade = if left < 1.0 {
+        -2.0
+    } else if left < 2.0 && straw < 0.6 {
+        -1.0
+    } else if straw > if left < 4.5 { 0.35 } else { 0.74 } {
+        1.0
+    } else if straw < 0.27 || tuft < 0.22 {
+        -1.0
+    } else {
+        0.0
+    };
+    Mark {
+        shade,
+        lean: [0.0, if left < 4.5 { -0.4 } else { 0.0 }],
         rise: 1.0,
         solid: true,
         ..Mark::default()

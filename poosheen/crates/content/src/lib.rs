@@ -282,6 +282,7 @@ kinds! {
     models: Model,
     materials: Material,
     spans: Span,
+    shells: Shell,
     biomes: Biome,
     things: Thing,
 }

@@ -8,7 +8,7 @@ use crate::sketch::{cell, crest, fill, octagon, raise};
 use crate::{CHUNK, Tileset, bake, paint, span};
 use art::sheet::Cover;
 use content::{Content, Pattern};
-use core_::{Area, AreaKind, Cell, Dir8, Form, Placed, Point, Rng, Tri};
+use core_::{Area, AreaKind, Building, Cell, Dir8, Form, Placed, Point, Rng, Tri};
 use std::collections::HashMap;
 
 fn content() -> Content {
@@ -862,6 +862,156 @@ fn whole(stock: &Stock, span: u16, facing: Dir8, long: u16, layer: Layer) -> art
             layer,
         },
     )
+}
+
+/// Footprints of rectangles with their corners cut, joined by chance.
+fn footprint(rng: &mut Rng, shell: u16, seed: u32) -> Building {
+    let (w, h) = (4 + rng.below(8) as i32, 3 + rng.below(6) as i32);
+    let mut a = Area::new("plan", AreaKind::Built, w, h);
+    let on = cell(Form::Floor, 0, 0);
+    for _ in 0..1 + rng.below(3) {
+        let (bw, bh) = (
+            3 + rng.below(w as usize - 2) as i32,
+            2 + rng.below(h as usize - 1) as i32,
+        );
+        let (x, y) = (
+            rng.below((w - bw + 1) as usize) as i32,
+            rng.below((h - bh + 1) as usize) as i32,
+        );
+        fill(&mut a, &octagon(x, y, bw, bh, rng.below(2) as i32), on);
+    }
+    let cells: Vec<u8> = a
+        .tiles
+        .iter()
+        .map(|t| (0..4).fold(0, |m, i| m | u8::from(t.cells[i] == on) << i))
+        .collect();
+    let at = |x: i32, y: i32| {
+        if y < h {
+            cells[(y * w + x) as usize]
+        } else {
+            0
+        }
+    };
+    // Where a whole tile has nothing to its south there may be a door.
+    let doors = (0..w * h)
+        .map(|i| (i % w, i / w))
+        .filter(|(x, y)| at(*x, *y) == 15 && (y + 1..h).all(|y| at(*x, y) == 0))
+        .take(1)
+        .map(|(x, y)| (x as u8, y as u8))
+        .collect();
+    Building {
+        shell,
+        at: Point::new(3, 9),
+        w: w as u8,
+        h: h as u8,
+        cells,
+        floors: 1 + rng.below(3) as u8,
+        doors,
+        level: 0,
+        family: seed % 3,
+        seed,
+        ruin: if seed.is_multiple_of(4) { 50 } else { 0 },
+    }
+}
+
+/// Any footprint gets walls just where it is, and its rows show each pixel once: only what stands on a row or
+/// leans out of it, so that whoever is south of it is before it and whoever is north behind.
+#[test]
+fn buildings_fill_their_footprint() {
+    let c = content();
+    let mut rng = Rng::new(5);
+    let mut set = Tileset::new(&c, 16);
+    let shells: Vec<u16> = c.shells.iter().map(|(r, _, _)| r.index).collect();
+    for seed in 0..96u32 {
+        let b = footprint(&mut rng, shells[seed as usize % shells.len()], seed);
+        assert_eq!(crate::shell::filled(&set.stock, &b), b.cells, "{b:?}");
+        let mut a = Area::new("house", AreaKind::Surface, 20, 20);
+        a.buildings.push(b.clone());
+        let laid = set.lay(&a, Point::default());
+        set.bake();
+        assert_eq!(laid.len(), usize::from(b.h));
+        let mut seen = std::collections::HashSet::new();
+        for (row, i) in laid.iter().enumerate() {
+            let bottom = (b.at.y + row as i32 + 1) * 16;
+            assert_eq!(i.order, bottom);
+            let p = &set.piece(i.piece).unwrap().frames[0];
+            for (k, t) in p.texels.iter().enumerate() {
+                if t.cover != Cover::None {
+                    let (x, y) = (
+                        i.x - p.pivot.x + k as i32 % i32::from(p.w),
+                        i.y - p.pivot.y + k as i32 / i32::from(p.w),
+                    );
+                    assert!(seen.insert((x, y)), "twice at {x}, {y}: {b:?}");
+                    // Towers stand out by a pixel or two.
+                    assert!(y < bottom + 2, "row {row} reaches down to {y}: {b:?}");
+                }
+            }
+        }
+        // The front is closed: the foot of each wall that looks south is there.
+        for (i, m) in b.cells.iter().enumerate() {
+            let (x, y) = (i as i32 % i32::from(b.w), i as i32 / i32::from(b.w));
+            if *m == 15 && b.cell(x, y + 1) == 0 {
+                for k in 0..16 {
+                    let at = ((b.at.x + x) * 16 + k, (b.at.y + y + 1) * 16 - 2);
+                    assert!(seen.contains(&at), "open at {at:?}: {b:?}");
+                }
+            }
+        }
+    }
+}
+
+/// The same building is the same picture, in any place. Another seed gives another one, and a family keeps
+/// to its walls.
+#[test]
+fn families_keep_their_habits() {
+    let c = content();
+    let mut set = Tileset::new(&c, 16);
+    let mut rng = Rng::new(9);
+    for (r, name, _) in c.shells.iter() {
+        let one = Building {
+            ruin: 0,
+            family: 1,
+            ..footprint(&mut rng, r.index, 1)
+        };
+        let mut look = |b: &Building| {
+            let mut a = Area::new("house", AreaKind::Surface, 40, 40);
+            a.buildings.push(b.clone());
+            let laid = set.lay(&a, Point::default());
+            set.bake();
+            let mut pixels = Vec::new();
+            let mut foot = Vec::new();
+            for i in &laid {
+                let p = &set.piece(i.piece).unwrap().frames[0];
+                pixels.extend(p.texels.iter().map(|t| (t.ramp, t.tone)));
+                foot.push(i.piece);
+            }
+            (pixels, foot)
+        };
+        let first = look(&one);
+        let moved = look(&Building {
+            at: Point::new(12, 14),
+            ..one.clone()
+        });
+        assert_eq!(first.1, moved.1, "{name}: known pieces are used again");
+        let others: std::collections::HashSet<_> = (2..12)
+            .map(|seed| {
+                look(&Building {
+                    seed,
+                    ..one.clone()
+                })
+                .0
+            })
+            .collect();
+        assert!(others.len() > 2, "{name}: {} looks in ten", others.len());
+        let walls = |seed: u32| {
+            let b = Building {
+                seed,
+                ..one.clone()
+            };
+            crate::shell::walls(&set.stock, &b)
+        };
+        assert!((2..12).all(|s| walls(s) == walls(1)), "{name}");
+    }
 }
 
 /// What moves does move, and every animated piece has as many frames as its instance says.

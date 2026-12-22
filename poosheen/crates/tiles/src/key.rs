@@ -64,6 +64,11 @@ pub enum Key {
     Band(Band),
     Stair(Stair),
     Span(SpanPart),
+    /// What stands on one row of tiles of a building. `plan` numbers the buildings that look alike.
+    Shell {
+        plan: u32,
+        row: u8,
+    },
 }
 
 /// How a wall ends at its top or bottom.
@@ -245,7 +250,8 @@ pub enum Layer {
     Deck,
     /// Far rail, behind whoever walks.
     Back,
-    /// Near rail, before whoever walks. Sort it with the sprites by `order`, a pixel row.
+    /// Near rails and buildings, before or behind whoever walks. Sort them with the sprites by `order`, a
+    /// pixel row.
     Front,
 }
 
