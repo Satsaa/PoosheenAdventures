@@ -8,7 +8,7 @@
         Pocket(name: "a", by: [Ledge]),
         Gate(zone: "a", name: "ga", what: [Steps]),
         Put(name: "t", what: [Switch, Button], zone: "main", tells: Some("ga")),
-        Put(name: "w", what: [Ice, Block], zone: "a"),
+        Put(name: "w", what: [Ice], zone: "a"),
         Put(name: "s", what: [Plate, Catch], zone: "main", tells: Some("door")),
         Stops("s", 1),
         Stops("s", 1),
