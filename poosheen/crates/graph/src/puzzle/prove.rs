@@ -316,7 +316,10 @@ fn again(solution: &[Act]) -> u32 {
     let mut runs: Vec<u8> = Vec::new();
     let mut last = None;
     for a in solution {
-        let walks = matches!(a.verb, Verb::Step | Verb::Wait | Verb::Drop | Verb::Become(_));
+        let walks = matches!(
+            a.verb,
+            Verb::Step | Verb::Wait | Verb::Drop | Verb::Become(_)
+        );
         if walks || a.part.is_none() {
             continue;
         }
@@ -361,7 +364,9 @@ pub fn fool(proof: &mut Proof, m: &Machine, limit: usize) {
                 .iter()
                 .filter(|(to, _)| *to != FELL && far[*to as usize] < far[at])
                 .collect();
-            let Some((to, act)) = rng.pick(&on) else { return };
+            let Some((to, act)) = rng.pick(&on) else {
+                return;
+            };
             plan.push(*act);
             at = *to as usize;
         }

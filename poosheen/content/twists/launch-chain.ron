@@ -1,6 +1,7 @@
 (
     name: "Away to get there",
     about: "The first flight leads away from where one wants to go.",
+    tags: ["plant"],
     weight: 2.5,
     level: (0.15, 1.0),
     then: [

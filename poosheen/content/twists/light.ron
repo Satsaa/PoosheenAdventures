@@ -1,6 +1,7 @@
 (
     name: "Light",
     about: "Something wakes when light falls on it.",
+    tags: ["light"],
     weight: 2,
     level: (0, 0.4),
     then: [

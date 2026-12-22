@@ -1,6 +1,7 @@
 (
     name: "Under the fence",
     about: "Ice is stopped by what one cannot get to oneself.",
+    tags: ["ice"],
     weight: 1,
     find: [("s", [Plate]), ("w", [Ice])],
     then: [

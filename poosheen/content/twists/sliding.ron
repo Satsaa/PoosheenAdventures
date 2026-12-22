@@ -1,6 +1,7 @@
 (
     name: "Sliding",
     about: "What does not stop by itself has to be stopped.",
+    tags: ["ice"],
     weight: 3,
     level: (0, 1.0),
     then: [

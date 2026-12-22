@@ -1,6 +1,7 @@
 (
     name: "Two that slide",
     about: "The one has to lie where the other must stop.",
+    tags: ["ice"],
     weight: 1.5,
     level: (0.25, 1.0),
     then: [

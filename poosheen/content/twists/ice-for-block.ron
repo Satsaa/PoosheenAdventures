@@ -1,6 +1,7 @@
 (
     name: "It slides",
     about: "The weight is of ice.",
+    tags: ["ice"],
     weight: 2,
     find: [("w", [Block, Load]), ("s", [Plate])],
     then: [

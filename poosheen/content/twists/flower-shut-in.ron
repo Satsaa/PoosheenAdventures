@@ -1,6 +1,7 @@
 (
     name: "The flower is shut in",
     about: "It is there to be seen.",
+    tags: ["plant"],
     weight: 1.5,
     find: [("f", [Flower])],
     then: [

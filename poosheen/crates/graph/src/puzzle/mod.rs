@@ -1,16 +1,19 @@
 //! Rooms as machines.
 //!
-//! A puzzle is not picked from templates. [`compose`](Kit::compose) starts from what must be got to and works
-//! backward: something bars it, something undoes that, and whatever undoes it may itself be out of reach.
-//! Each part is any [`Mechanism`](content::Mechanism) of the content whose triggers and effects fit there
-//! and whose abilities the player has. The room is then searched state by state ([`prove`]): it must be
-//! solvable, nobody may ever be stuck in it, and its idea must be needed. How it plays is measured too, and
-//! the measure weighs which of several sketches is taken.
+//! A puzzle is not picked from templates. [`compose`](Kit::compose) begins with a room that is solved at a
+//! glance and grows it by [`Twist`](content::Twist)s, each of which breaks what one would do first. Twists
+//! name sorts of things, never things: any [`Mechanism`](content::Mechanism) of the content fills them whose
+//! triggers and effects fit and whose abilities the player has. After each twist the room is searched state
+//! by state ([`prove`]): it must be solvable, nobody may ever be stuck in it, and all in it must be needed.
+//! How it plays is measured, and leads the choice: whether the obvious plan fails, whether things are used
+//! twice, whether something open must be shut again, and how seldom luck gets one through.
 //!
 //! What holds in every room:
 //! - Leaving by the entrance and falling into the void put the room back as it was.
 //! - Who carries something cannot use anything else, nor swim.
-//! - Nobody pushes a block over an edge, onto floor that gives way, or into a doorway.
+//! - A block pushed off a ledge lies below. One pushed into a gap is gone until the room is entered again.
+//!   None goes onto floor that gives way or into a doorway.
+//! - What must be done in an order does nothing before one has been where the order is shown.
 //! - Timed things run while one walks, [`PACE`] tiles a second.
 
 mod compose;
@@ -270,7 +273,8 @@ impl Puzzle {
             .collect()
     }
 
-    /// Writes ground and parts into an area. `make` turns ground of the puzzle into a cell of the area.
+    /// Writes ground and parts into an area. `make` turns ground of the puzzle into a cell of the area. The
+    /// level of a ledge is set here.
     pub fn apply(&self, area: &mut Area, corner: Point, seed: u64, make: impl Fn(Ground) -> Cell) {
         let place = |p: Point| Point::new(p.x + corner.x, p.y + corner.y);
         let area_level = area
@@ -290,13 +294,17 @@ impl Puzzle {
                         } else {
                             Ground::Floor
                         }
-                    },
+                    }
                     Some(Form::Void) => Ground::Void,
                     Some(Form::Liquid { .. }) => Ground::Liquid,
                     _ => Ground::Wall,
                 };
                 if old != new && !self.room.cut.has(spot(p)) {
-                    *t = Tile::all(make(new));
+                    let mut cell = make(new);
+                    if new == Ground::Ledge {
+                        cell.level = area_level + 1;
+                    }
+                    *t = Tile::all(cell);
                 }
             }
         }

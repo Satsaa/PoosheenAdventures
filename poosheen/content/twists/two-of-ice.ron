@@ -1,6 +1,7 @@
 (
     name: "One stops the other",
     about: "Two that slide, and each is a wall to the other.",
+    tags: ["ice"],
     weight: 2,
     find: [("w", [Ice])],
     then: [

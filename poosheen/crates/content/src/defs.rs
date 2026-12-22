@@ -1043,7 +1043,10 @@ pub enum Turn {
     /// Up to so many pillars where they could stop or hinder it.
     Stops(String, u8),
     /// A lamp, and mirrors at up to so many corners, for something to be lit.
-    Beam { to: String, mirrors: u8 },
+    Beam {
+        to: String,
+        mirrors: u8,
+    },
     /// Something where a beam goes when one of its mirrors is turned the other way.
     Branch {
         name: String,

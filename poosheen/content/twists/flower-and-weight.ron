@@ -1,6 +1,7 @@
 (
     name: "It flies with you",
     about: "The weight has to come along.",
+    tags: ["plant"],
     weight: 1.5,
     level: (0.0, 0.6),
     then: [

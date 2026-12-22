@@ -1,6 +1,7 @@
 (
     name: "Where to stand",
     about: "The flower only throws so far, so there is one right island for it.",
+    tags: ["plant"],
     weight: 2,
     level: (0.25, 1.0),
     then: [

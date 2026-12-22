@@ -1,6 +1,7 @@
 (
     name: "Shown elsewhere",
     about: "The order can only be read behind another gate.",
+    tags: ["music"],
     weight: 2,
     find: [("t", [Teller])],
     then: [

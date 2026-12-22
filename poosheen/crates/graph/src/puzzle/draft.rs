@@ -215,10 +215,13 @@ impl<'c> Draft<'c> {
                 let m = &self.thing(p.thing).mechanism;
                 m.as_ref().is_some_and(|m| m.does.contains(&Effect::Tells))
             };
-            parts.any(|(p, r)| (p.group != PLAIN || tells(p)) && r.gates.is_none() && all.has(spot(p.at)))
-                || self.roles.iter().zip(&self.parts).any(|(r, p)| {
-                    r.gates.is_some() && z.tiles.has(spot(p.at))
-                })
+            parts.any(|(p, r)| {
+                (p.group != PLAIN || tells(p)) && r.gates.is_none() && all.has(spot(p.at))
+            }) || self
+                .roles
+                .iter()
+                .zip(&self.parts)
+                .any(|(r, p)| r.gates.is_some() && z.tiles.has(spot(p.at)))
         })
     }
 
@@ -234,7 +237,13 @@ impl<'c> Draft<'c> {
 
     /// Cuts off a rectangle that lies against a wall, in a corner or in the middle, with whatever is
     /// asked for around it. What mirrors an earlier pocket is liked best.
-    pub fn pocket(&mut self, edge: Edge, goal: bool, low: Option<Ref<Thing>>, rng: &mut Rng) -> bool {
+    pub fn pocket(
+        &mut self,
+        edge: Edge,
+        goal: bool,
+        low: Option<Ref<Thing>>,
+        rng: &mut Rng,
+    ) -> bool {
         if matches!(edge, Edge::Wall | Edge::Ledge) && !self.room.walls
             || edge == Edge::Low && low.is_none()
         {
@@ -249,11 +258,7 @@ impl<'c> Draft<'c> {
             .collect());
         let target = Mask::one(spot(self.room.goal));
         // Doorways lie in the wall, one tile further out.
-        let inside: Mask = main
-            .less(&doors)
-            .less(&target)
-            .iter()
-            .collect();
+        let inside: Mask = main.less(&doors).less(&target).iter().collect();
         let Some((lo, hi)) = bounds(&inside) else {
             return false;
         };
@@ -269,9 +274,16 @@ impl<'c> Draft<'c> {
         };
         let entry = Mask::one(spot(self.room.entrance));
         let mut found: Vec<((Mask, Mask), f64)> = Vec::new();
+        let ground = inside.or(&target);
+        let bare = front.less(&target);
+        let twins: Vec<_> = self.zones[1..]
+            .iter()
+            .filter(|z| z.edge == edge)
+            .filter_map(|z| bounds(&z.tiles))
+            .collect();
         let mut consider = |x: i32, y: i32, w: i32, h: i32, liking: f64| {
             let tiles = rect(x, y, w, h);
-            if !inside.or(&target).covers(&tiles) {
+            if !ground.covers(&tiles) || goal != tiles.meets(&front) {
                 return;
             }
             let band = rect(x - thick, y - thick, w + 2 * thick, h + 2 * thick)
@@ -281,20 +293,15 @@ impl<'c> Draft<'c> {
             if around.less(&target).less(&front).meets(&self.taken) && !goal
                 || around.less(&front).meets(&self.taken)
                 || band.meets(&target)
-                || goal != tiles.meets(&front)
-                || goal && !prize && !tiles.covers(&front.less(&target))
+                || goal && !prize && !tiles.covers(&bare)
             {
                 return;
             }
             // A pocket like an earlier one on the other side makes the room.
-            let twin = self.zones[1..].iter().any(|z| {
-                z.edge == edge
-                    && bounds(&z.tiles).is_some_and(|(a, b)| {
-                        let (bw, bh) = (b.x - a.x + 1, b.y - a.y + 1);
-                        (bw, bh) == (w, h)
-                            && (a.y == y && a.x - lo.x == hi.x - (x + w - 1)
-                                || a.x == x && a.y - lo.y == hi.y - (y + h - 1))
-                    })
+            let twin = twins.iter().any(|(a, b)| {
+                (b.x - a.x + 1, b.y - a.y + 1) == (w, h)
+                    && (a.y == y && a.x - lo.x == hi.x - (x + w - 1)
+                        || a.x == x && a.y - lo.y == hi.y - (y + h - 1))
             });
             let w = liking * if twin { 8.0 } else { 1.0 };
             found.push(((tiles, band), w));
@@ -312,7 +319,7 @@ impl<'c> Draft<'c> {
                 if full {
                     // A whole side of the room.
                     let deep = if w == rw { h } else { w };
-                    if deep >= 2 && deep <= 4 {
+                    if (2..=4).contains(&deep) {
                         for (x, y) in [(lo.x, lo.y), (hi.x - w + 1, hi.y - h + 1)] {
                             consider(x, y, w, h, 0.35);
                         }
@@ -452,13 +459,7 @@ impl<'c> Draft<'c> {
 
     /// Closes a pocket with something, or the goal's own doorway when nothing parts that from the room.
     /// Gives the new part, or nothing at all when an ability alone gets one over.
-    pub fn gate(
-        &mut self,
-        zone: usize,
-        t: Ref<Thing>,
-        sort: Sort,
-        rng: &mut Rng,
-    ) -> Option<usize> {
+    pub fn gate(&mut self, zone: usize, t: Ref<Thing>, sort: Sort, rng: &mut Rng) -> Option<usize> {
         let role = Role {
             zone: MAIN,
             gates: Some(zone),
@@ -576,14 +577,14 @@ impl<'c> Draft<'c> {
         let free = self.zone(from).less(&self.taken).less(&self.room.cut);
         let solid = self.solid().or(&self.room.all(Ground::Wall));
         let frame = bounds(&free);
-        let hits: Vec<(Spot, f64)> = free
-            .iter()
-            .filter_map(|s| {
-                let n = landings(&self.room, &solid, &Mask::NONE, mv, s).and(tiles);
-                (!n.is_empty()).then(|| (s, self.grace(s, frame)))
-            })
-            .collect();
-        let at = hits[rng.weighted(hits.iter().map(|h| h.1))?].0;
+        let mut spots: Vec<(Spot, f64)> = free.iter().map(|s| (s, self.grace(s, frame))).collect();
+        // Drawn first and flown after, for flying is the longer look.
+        let at = (0..24).find_map(|_| {
+            let i = rng.weighted(spots.iter().map(|h| h.1))?;
+            let s = spots.swap_remove(i).0;
+            let to = landings(&self.room, &solid, &Mask::NONE, mv, s);
+            to.meets(tiles).then_some(s)
+        })?;
         let role = Role {
             zone: from,
             gates: Some(to),
@@ -703,10 +704,8 @@ impl<'c> Draft<'c> {
                 let floor = whole.or(&solid.and(&whole)).less(&solid);
                 for s in whole.less(&self.taken).less(&solid).iter() {
                     let mut w = self.grace(s, frame);
-                    if thing.solid {
-                        if self.cuts(&floor, s) {
-                            continue;
-                        }
+                    if thing.solid && self.cuts(&floor, s) {
+                        continue;
                     }
                     if pushed {
                         // In line with a way out, or it never gets there.
@@ -732,7 +731,8 @@ impl<'c> Draft<'c> {
                 }
             }
         }
-        good.get(rng.weighted(good.iter().map(|g| g.1))?).map(|g| g.0)
+        good.get(rng.weighted(good.iter().map(|g| g.1))?)
+            .map(|g| g.0)
     }
 
     /// Whether floor falls apart without a tile.
@@ -865,12 +865,7 @@ impl<'c> Draft<'c> {
     /// Everything a beam may cross, and where something may stand in it.
     fn airy(&self) -> Mask {
         let low = |p: &&Part| self.thing(p.thing).solid && !self.thing(p.thing).low;
-        let stop: Mask = self
-            .parts
-            .iter()
-            .filter(low)
-            .map(|p| spot(p.at))
-            .collect();
+        let stop: Mask = self.parts.iter().filter(low).map(|p| spot(p.at)).collect();
         self.room
             .floor()
             .or(&self.room.all(Ground::Void))

@@ -1,6 +1,7 @@
 (
     name: "Light here or there",
     about: "One turn of a mirror wakes one thing and lets the other sleep.",
+    tags: ["light"],
     weight: 4,
     find: [("e", [Eye]), ("b", [Bar])],
     then: [

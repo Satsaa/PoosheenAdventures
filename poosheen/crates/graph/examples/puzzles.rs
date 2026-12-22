@@ -57,7 +57,10 @@ fn survey(kit: &Kit, content: &Content, many: u64) {
         }
         worths.push(p.worth);
     }
-    println!("{made} of {many}, {:.1} ms each, {worst:.1} at worst", total / many as f64);
+    println!(
+        "{made} of {many}, {:.1} ms each, {worst:.1} at worst",
+        total / many as f64
+    );
     let n = hard.len() as f32;
     println!(
         "above 0.3: luck over 0.1 in {:.0}%, obvious plan fails in {:.0}%, steps {:.1}",
@@ -80,9 +83,15 @@ fn main() {
     }
     let first = number(0, 0);
     for seed in first..first + number(1, 16) {
-        let (room, ask, rng) = asked(&content, seed);
+        let (room, mut ask, rng) = asked(&content, seed);
+        // Some tag to see more of.
+        ask.theme.extend(args.get(2).map(|t| (t.clone(), 30.0)));
         match kit.compose(&room, &ask, &rng) {
-            Some(p) => println!("== {seed}, difficulty {:.2}\n{}", ask.difficulty, text(&p, &content)),
+            Some(p) => println!(
+                "== {seed}, difficulty {:.2}\n{}",
+                ask.difficulty,
+                text(&p, &content)
+            ),
             None => println!("== {seed}: nothing fits\n"),
         }
     }
@@ -111,10 +120,14 @@ fn text(p: &Puzzle, content: &Content) -> String {
         } else {
             let c = (b'a' + keys.len().min(25) as u8) as char;
             let what: Vec<String> = [
-                part.hears.map(|(n, on)| format!("{} {n}", if on { "on" } else { "off" })),
+                part.hears
+                    .map(|(n, on)| format!("{} {n}", if on { "on" } else { "off" })),
                 part.tells.map(|n| format!("gives {n}")),
                 (!part.shows.is_empty()).then(|| format!("shows {:?}", part.shows)),
-                t.mechanism.as_ref().filter(|m| m.ordered).map(|_| format!("sign {}", part.mark)),
+                t.mechanism
+                    .as_ref()
+                    .filter(|m| m.ordered)
+                    .map(|_| format!("sign {}", part.mark)),
                 part.firm.then(|| "holds".to_owned()),
                 part.set.then(|| "set".to_owned()),
                 t.mechanism.as_ref().and_then(|m| {
@@ -142,14 +155,31 @@ fn text(p: &Puzzle, content: &Content) -> String {
         *g = 'G';
     }
     let map: Vec<String> = rows.iter().map(|r| r.iter().collect()).collect();
-    let have: Vec<_> = p.have.iter().map(|a| content.abilities[*a].name.as_str()).collect();
+    let have: Vec<_> = p
+        .have
+        .iter()
+        .map(|a| content.abilities[*a].name.as_str())
+        .collect();
     let r = &p.proof;
-    let mut out = format!("with {}\n{}\n{}\n", have.join(", "), map.join("\n"), keys.join("; "));
+    let mut out = format!(
+        "with {}\n{}\n{}\n",
+        have.join(", "),
+        map.join("\n"),
+        keys.join("; ")
+    );
     for (i, l) in p.solution(content).iter().enumerate() {
         out += &format!("  {}. {l}\n", i + 1);
     }
     out + &format!(
         "twists: {}\nworth {:.1}, {} steps (obvious {}, fails {:.0}%), again {}, undone {}, luck {:.0}%, {} states\n",
-        p.twists.join(" > "), p.worth, r.steps, r.obvious, r.fooled * 100.0, r.again, r.undone, r.luck * 100.0, r.states
+        p.twists.join(" > "),
+        p.worth,
+        r.steps,
+        r.obvious,
+        r.fooled * 100.0,
+        r.again,
+        r.undone,
+        r.luck * 100.0,
+        r.states
     )
 }

@@ -1,6 +1,7 @@
 (
     name: "Ice for two",
     about: "One block of ice and two places to stop it at.",
+    tags: ["ice"],
     weight: 2.5,
     level: (0.4, 1.0),
     then: [

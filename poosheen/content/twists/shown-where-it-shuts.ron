@@ -1,6 +1,7 @@
 (
     name: "Shown while it is open",
     about: "The first bell shuts the room where the order is shown.",
+    tags: ["music"],
     find: [("t", [Teller]), ("s", [Source])],
     then: [
         Pocket(name: "z", by: [Wall, Low]),

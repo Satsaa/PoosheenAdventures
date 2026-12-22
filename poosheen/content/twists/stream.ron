@@ -1,6 +1,7 @@
 (
     name: "Stream",
     about: "The water runs the wrong way.",
+    tags: ["water"],
     needs: [Swims],
     weight: 0.8,
     level: (0, 0.3),

@@ -1,6 +1,7 @@
 (
     name: "Too full, too empty",
     about: "The water has to be low for one thing and high for another.",
+    tags: ["water"],
     weight: 2,
     find: [("s", [Source]), ("b", [Bar])],
     then: [

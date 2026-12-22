@@ -29,11 +29,13 @@ pub struct Ask {
     pub theme: Vec<(String, f32)>,
 }
 
-/// Rooms begun for each one made, and twists tried on them in all. The best one is taken.
+/// Rooms begun for each one made, and rooms looked at in all, more when none of them is good. The best is
+/// taken.
 const BEGUN: usize = 7;
-const TWISTS: usize = 40;
+const LOOKS: usize = 36;
+const MOST: usize = 110;
 /// States looked at for one room. One with more is not used, for nothing is known about it.
-const STATES: usize = 900;
+const STATES: usize = 400;
 
 /// What the content has to make puzzles of, sorted by what it is good for.
 pub struct Kit<'c> {
@@ -161,7 +163,9 @@ impl<'c> Kit<'c> {
     fn usable(&self, t: &Thing, ask: &Ask) -> bool {
         let has = |a: &Ref<Ability>| ask.have.contains(a);
         let abilities = || ask.have.iter().map(|a| &self.content.abilities[*a]);
-        let body = abilities().filter_map(|a| a.body).fold(machine::PLAIN, u8::max);
+        let body = abilities()
+            .filter_map(|a| a.body)
+            .fold(machine::PLAIN, u8::max);
         let aims = abilities().any(|a| a.aim.is_some() || a.throws.is_some());
         if let Some(g) = &t.gate {
             return match &g.needs {
@@ -237,7 +241,10 @@ impl<'c> Kit<'c> {
 
     /// Wires a source to a gate, along with those it has. Flipping and other ones do not go together.
     fn tell(&self, d: &mut Draft, source: usize, gate: usize) -> bool {
-        if !self.is(d.parts[gate].thing, &[Sort::Bar, Sort::Current, Sort::Hazard]) {
+        if !self.is(
+            d.parts[gate].thing,
+            &[Sort::Bar, Sort::Current, Sort::Hazard],
+        ) {
             return false;
         }
         let n = if let Some((n, _)) = d.parts[gate].hears {
@@ -329,10 +336,12 @@ impl<'c> Kit<'c> {
                         s,
                         Sort::Steps | Sort::Veil | Sort::Crumbler | Sort::Grumbler | Sort::Flower
                     ),
-                    Some(Edge::Water) => matches!(
-                        s,
-                        Sort::Steps | Sort::Drain | Sort::Current | Sort::Flower
-                    ),
+                    Some(Edge::Water) => {
+                        matches!(
+                            s,
+                            Sort::Steps | Sort::Veil | Sort::Drain | Sort::Current | Sort::Flower
+                        )
+                    }
                     Some(Edge::Ledge) => matches!(s, Sort::Steps | Sort::Flower),
                 };
                 let bars = [Sort::Door, Sort::Steps, Sort::Drain];
@@ -366,8 +375,7 @@ impl<'c> Kit<'c> {
                     .filter(|p| p.tells == signal)
                     .map(|p| self.flips(p.thing))
                     .next();
-                let fits =
-                    |_: Sort, t: Ref<Thing>| flips.is_none_or(|f| f == self.flips(t));
+                let fits = |_: Sort, t: Ref<Thing>| flips.is_none_or(|f| f == self.flips(t));
                 let (t, s) = self.choose(d, what, fits, ask, rng)?;
                 let i = if s == Sort::Chime {
                     self.chimes(d, t, z, ask, rng)?
@@ -487,7 +495,12 @@ impl<'c> Kit<'c> {
             d.parts[last].turn = turns[i];
         }
         d.parts[first].turn = turns[0];
-        let teller = *rng.pick(&self.tellers)?;
+        let liked = self.tellers.iter().map(|t| {
+            let t = &self.content.things[*t];
+            let likely = t.mechanism.as_ref().map_or(0.0, |m| m.likely);
+            f64::from(likely) * Self::theme(ask, &t.tags)
+        });
+        let teller = self.tellers[rng.weighted(liked)?];
         let at = d.stand(teller, MAIN, rng)?;
         let i = d.part_of(
             teller,
@@ -520,7 +533,10 @@ impl<'c> Kit<'c> {
             let of = |p: &&super::Part| p.group == g;
             // To find out where to tread, which the proof knows anyway.
             let tests = d.parts.iter().any(|p| self.is(p.thing, &[Sort::Grumbler]))
-                && d.parts.iter().filter(of).all(|p| self.is(p.thing, &[Sort::Load]));
+                && d.parts
+                    .iter()
+                    .filter(of)
+                    .all(|p| self.is(p.thing, &[Sort::Load]));
             if tests {
                 continue;
             }
@@ -535,9 +551,20 @@ impl<'c> Kit<'c> {
                 return None;
             }
         }
+        // Which floor holds must be possible to find out.
+        let any = |s| d.parts.iter().any(|p| self.is(p.thing, &[s]));
+        if any(Sort::Grumbler) && !any(Sort::Load) && !self.skilled(ask, Skill::Light) {
+            return None;
+        }
         let things = active.count_ones() as f32;
         let pillars = d.pillars.count() as f32;
-        let worth = |p: &Proof| worth(p, things, pillars, ask.difficulty);
+        // What the place is about counts in the choice as well, each kind of thing once.
+        let mut kinds: Vec<_> = d.parts.iter().map(|p| p.thing).collect();
+        kinds.sort_unstable();
+        kinds.dedup();
+        let themes = kinds.iter().map(|t| &self.content.things[*t].tags);
+        let suits: f64 = themes.map(|t| Self::theme(ask, t).max(0.01).ln()).sum();
+        let worth = |p: &Proof| worth(p, things, pillars, ask.difficulty) + 0.5 * suits;
         proof.fooled = 1.0;
         if worth(&proof) <= least {
             return None;
@@ -552,7 +579,7 @@ impl<'c> Kit<'c> {
         let have: Vec<_> = ask.have.iter().chain(&ask.maybe).copied().collect();
         let first = d.active();
         Machine::new(self.content, &d.room, &d.parts, &have)
-            .and_then(|m| prove::without(&m, STATES, first & first.wrapping_neg()))
+            .and_then(|m| prove::without(&m, STATES, first.isolate_lowest_one()))
             == Some(false)
     }
 
@@ -568,57 +595,44 @@ impl<'c> Kit<'c> {
         let (mut left, likings) = (likes(&self.begins), likes(&self.twists));
         let mut rng = rng.fork("puzzle");
         let mut pool: Vec<Grown> = Vec::new();
-        // More when little comes of it, for there should be something.
-        for i in 0..4 * BEGUN {
-            if i >= BEGUN && pool.len() > 1 {
-                break;
-            }
-            let Some(k) = rng.weighted(left.iter().copied()) else {
-                break;
-            };
-            // Rather each beginning once.
-            left[k] *= 0.3;
-            let t = self.begins[k];
-            if let Some(d) = self.twist(&bare, t, ask, &mut rng)
-                && let Some((proof, worth)) = self.judge(&d, ask, f64::NEG_INFINITY)
-            {
-                pool.push(Grown {
-                    draft: d,
-                    proof,
-                    worth,
-                    twists: vec![t.name.clone()],
-                });
-            }
-        }
-        for _ in 0..TWISTS {
+        let full = f64::from(2.0 * wanted(ask.difficulty));
+        for i in 0..MOST {
             let top = pool.iter().map(|g| g.worth).fold(f64::MIN, f64::max);
-            let Some(i) = rng.weighted(pool.iter().map(|g| ((g.worth - top) / 1.5).exp())) else {
+            // As good as it gets, or good enough for the time it took.
+            if top >= full - 0.8 || i >= LOOKS && top >= 0.45 * full {
                 break;
+            }
+            // While nothing good is there, rather something else than more of the same.
+            let anew = pool.len() < 2
+                || i < BEGUN
+                || top < 0.45 * full && rng.chance(if top < 0.0 { 0.6 } else { 0.25 });
+            let (from, t) = if anew {
+                let Some(k) = rng.weighted(left.iter().copied()) else {
+                    continue;
+                };
+                // Rather each beginning once.
+                left[k] *= 0.3;
+                (None, self.begins[k])
+            } else {
+                let weights = pool.iter().map(|g| ((g.worth - top) / 1.5).exp());
+                let Some(from) = rng.weighted(weights).map(|i| &pool[i]) else {
+                    break;
+                };
+                let Some(k) = self.next(from, &likings, &mut rng) else {
+                    continue;
+                };
+                (Some(from), self.twists[k])
             };
-            let from = &pool[i];
-            let Some(k) = rng.weighted(self.twists.iter().zip(&likings).map(|(t, liking)| {
-                let parts = &from.draft.parts;
-                let there = |of: &Vec<Sort>| parts.iter().any(|p| self.is(p.thing, of));
-                if t.find.iter().all(|(_, of)| there(of)) {
-                    // Not the same thought over and over.
-                    let again = from.twists.iter().filter(|n| **n == t.name).count();
-                    liking * 0.4f64.powi(again as i32)
-                } else {
-                    0.0
-                }
-            })) else {
-                continue;
-            };
-            let t = self.twists[k];
             // A step that is no worse by much may lead on to a better one.
-            let least = from.worth - 0.5;
-            if let Some(d) = self.twist(&from.draft, t, ask, &mut rng)
-                && let Some((proof, worth)) = self.judge(&d, ask, least)
+            let least = from.map_or(f64::NEG_INFINITY, |g| g.worth - 0.5);
+            let on = from.map_or(&bare, |g| &g.draft);
+            if let Some(draft) = self.twist(on, t, ask, &mut rng)
+                && let Some((proof, worth)) = self.judge(&draft, ask, least)
             {
-                let mut twists = from.twists.clone();
+                let mut twists = from.map_or(Vec::new(), |g| g.twists.clone());
                 twists.push(t.name.clone());
                 pool.push(Grown {
-                    draft: d,
+                    draft,
                     proof,
                     worth,
                     twists,
@@ -631,9 +645,17 @@ impl<'c> Kit<'c> {
                 g.worth -= 3.0;
             }
         }
-        let mut best = pool
-            .into_iter()
-            .max_by(|a, b| a.worth.total_cmp(&b.worth))?;
+        // One of the best, or the same few thoughts would win everywhere.
+        let top = pool.iter().map(|g| g.worth).fold(f64::MIN, f64::max);
+        let near = |g: &Grown| {
+            if g.worth > top - 1.5 {
+                ((g.worth - top) / 0.8).exp()
+            } else {
+                0.0
+            }
+        };
+        let chosen = rng.weighted(pool.iter().map(near))?;
+        let mut best = pool.swap_remove(chosen);
         // Pillars that make no difference go again.
         for s in best.draft.pillars.iter() {
             let mut d = best.draft.clone();
@@ -657,20 +679,38 @@ impl<'c> Kit<'c> {
         })
     }
 
-    fn skilled(&self, ask: &Ask, s: Skill) -> bool {
-        ask.have.iter().map(|a| &self.content.abilities[*a]).any(|a| {
-            let moves = |f: fn(&content::Move) -> bool| {
-                a.moves.iter().any(|m| f(&self.content.moves[*m]))
-            };
-            match s {
-                Skill::Aims => a.aim.is_some(),
-                Skill::Throws => a.throws.is_some(),
-                Skill::Flies => moves(|m| m.flies && m.to.is_empty() && m.from.is_empty()),
-                Skill::Swims => moves(|m| m.reach == Reach::Swim),
-                Skill::Heavy => a.body.is_some_and(|b| b > machine::PLAIN),
-                Skill::Light => a.body.is_some_and(|b| b < machine::PLAIN),
+    /// A twist that finds what it needs in a room.
+    fn next(&self, from: &Grown, likings: &[f64], rng: &mut Rng) -> Option<usize> {
+        rng.weighted(self.twists.iter().zip(likings).map(|(t, liking)| {
+            let parts = &from.draft.parts;
+            let there = |of: &Vec<Sort>| parts.iter().any(|p| self.is(p.thing, of));
+            if t.find.iter().all(|(_, of)| there(of)) {
+                // Not the same thought over and over.
+                let again = from.twists.iter().filter(|n| **n == t.name).count();
+                liking * 0.4f64.powi(again as i32)
+            } else {
+                0.0
             }
-        })
+        }))
+    }
+
+    fn skilled(&self, ask: &Ask, s: Skill) -> bool {
+        ask.have
+            .iter()
+            .map(|a| &self.content.abilities[*a])
+            .any(|a| {
+                let moves = |f: fn(&content::Move) -> bool| {
+                    a.moves.iter().any(|m| f(&self.content.moves[*m]))
+                };
+                match s {
+                    Skill::Aims => a.aim.is_some(),
+                    Skill::Throws => a.throws.is_some(),
+                    Skill::Flies => moves(|m| m.flies && m.to.is_empty() && m.from.is_empty()),
+                    Skill::Swims => moves(|m| m.reach == Reach::Swim),
+                    Skill::Heavy => a.body.is_some_and(|b| b > machine::PLAIN),
+                    Skill::Light => a.body.is_some_and(|b| b < machine::PLAIN),
+                }
+            })
     }
 
     fn liking(&self, t: &Twist, ask: &Ask) -> f64 {
@@ -709,6 +749,11 @@ struct Grown<'c> {
     twists: Vec<String>,
 }
 
+/// How many ideas a difficulty asks for.
+fn wanted(difficulty: f32) -> f32 {
+    1.5 + 5.5 * difficulty
+}
+
 /// How good a puzzle is, for a wanted difficulty.
 ///
 /// Ideas count, up to what the difficulty asks for: that the obvious plan fails, how much more the real one
@@ -719,15 +764,415 @@ fn worth(p: &Proof, things: f32, pillars: f32, difficulty: f32) -> f64 {
         + 0.8 * more.min(3.0)
         + 0.9 * (p.again as f32).min(3.0)
         + 0.9 * (p.undone as f32).min(2.0);
-    let wanted = 1.5 + 5.5 * difficulty;
+    let wanted = wanted(difficulty);
     let steps = 2.0 + 7.0 * difficulty;
     let off = p.steps as f32 - steps;
-    let luck = (p.luck - (0.5 - 0.45 * difficulty).max(0.08)).max(0.0);
+    let luck = (p.luck - (0.4 - difficulty).max(0.06)).max(0.0);
     let w = 2.0 * ideas.min(wanted)
         - 0.45 * off.max(0.0)
         - 0.4 * (things - 2.0).max(0.0)
-        - 9.0 * luck
+        - 25.0 * luck
         - 0.12 * pillars
         - 0.05 * p.solution.len() as f32;
     f64::from(w)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::puzzle::{Ground, Part, mask::Mask};
+    use core_::{Area, AreaKind, Cell, Dir8, Form, Point, Tile};
+    use std::collections::{BTreeMap, BTreeSet};
+    use std::sync::LazyLock;
+
+    const ROOMS: [&str; 3] = [
+        "######G########\n#.............#\n#.............#\n#.............#\n#.............#\n#.............#\n#.............#\n#.............#\n#######I#######",
+        "#########G###\n#......#....#\n#......#....#\n#......#....#\n#...........#\n#...........#\n#...........#\n#...........#\n#...........#\n#####I#######",
+        "##################\n#................#\n#................#\n#................#\nO................G\n#................#\n#................#\n#................#\n#................#\n########I#########",
+    ];
+
+    fn asked(content: &Content, seed: u64) -> (Room, Ask, Rng) {
+        let rng = Rng::new(seed);
+        let mut r = rng.fork("ask");
+        let mut some = |p: f64| {
+            content
+                .abilities
+                .iter()
+                .filter(|_| r.chance(p))
+                .map(|a| a.0)
+                .collect()
+        };
+        let ask = Ask {
+            have: some(0.4),
+            maybe: if seed.is_multiple_of(4) {
+                some(0.15)
+            } else {
+                vec![]
+            },
+            difficulty: (seed % 10) as f32 / 9.0,
+            theme: vec![("water".into(), 2.0)],
+        };
+        (Room::parse(ROOMS[seed as usize % 3]), ask, rng)
+    }
+
+    type Made = Vec<(u64, Option<Puzzle>)>;
+
+    static CONTENT: LazyLock<Content> = LazyLock::new(|| Content::embedded().unwrap());
+
+    fn made(seeds: std::ops::Range<u64>) -> Made {
+        const HANDS: u64 = 6;
+        let kit = Kit::new(&CONTENT);
+        let one = |seed| {
+            let (room, ask, rng) = asked(&CONTENT, seed);
+            (seed, kit.compose(&room, &ask, &rng))
+        };
+        std::thread::scope(|s| {
+            let hands: Vec<_> = (0..HANDS)
+                .map(|h| {
+                    let mine = seeds.clone().filter(move |i| i % HANDS == h);
+                    s.spawn(move || mine.map(one).collect::<Made>())
+                })
+                .collect();
+            hands.into_iter().flat_map(|h| h.join().unwrap()).collect()
+        })
+    }
+
+    /// Looked at by most tests, made once.
+    static ROWS: LazyLock<Made> = LazyLock::new(|| made(0..240));
+
+    fn check(made: &Made) {
+        let content = &*CONTENT;
+        for (seed, p) in made.iter().filter_map(|(s, p)| Some((s, p.as_ref()?))) {
+            let m = Machine::new(content, &p.room, &p.parts, &p.have).unwrap();
+            // Solvable, and nobody is ever stuck.
+            let again = prove::prove(&m, 100_000).unwrap_or_else(|f| panic!("seed {seed}: {f:?}"));
+            assert_eq!(again.solution, p.proof.solution);
+            // Follow the solution act by act to the goal.
+            let mut s = m.start;
+            for act in &p.proof.solution {
+                let mut out = Vec::new();
+                assert!(!m.next(&s, &mut out).goal);
+                s = out.iter().find(|o| o.1 == *act).and_then(|o| o.0).unwrap();
+            }
+            assert!(m.next(&s, &mut Vec::new()).goal, "seed {seed}");
+            // Other ways out are as open as before.
+            let walls: Mask = p
+                .parts
+                .iter()
+                .filter(|p| content.things[p.thing].solid)
+                .map(|p| spot(p.at))
+                .collect();
+            let floor = p.room.floor().less(&walls);
+            let from = Mask::one(spot(p.room.entrance));
+            let from = p.room.sides.flood(&floor, &from);
+            let open = p.room.free.iter().all(|f| from.has(spot(*f)));
+            assert!(open, "seed {seed}");
+            // What must be done in order is shown in that order.
+            let ordered = |t: &&Part| {
+                let m = &content.things[t.thing].mechanism;
+                m.as_ref().is_some_and(|m| m.ordered)
+            };
+            let mut row: Vec<&Part> = p.parts.iter().filter(ordered).collect();
+            row.sort_by_key(|p| p.turn);
+            let row: Vec<u8> = row.iter().map(|p| p.mark).collect();
+            assert!(
+                row.is_empty() || p.parts.iter().any(|p| p.shows == row),
+                "seed {seed}: {row:?} is shown nowhere"
+            );
+            // Which floor holds can be found out.
+            let sort = |p: &Part, s| sorts(&content.things[p.thing]).contains(&s);
+            let light = p.have.iter().any(|a| content.abilities[*a].body == Some(1));
+            assert!(
+                light
+                    || !p.parts.iter().any(|p| sort(p, Sort::Grumbler))
+                    || p.parts.iter().any(|p| sort(p, Sort::Load)),
+                "seed {seed}: nothing to find the path with"
+            );
+        }
+    }
+
+    #[test]
+    fn every_puzzle_is_solvable_and_nobody_is_ever_stuck() {
+        check(&ROWS);
+        let some = ROWS.iter().filter(|r| r.1.is_some()).count();
+        assert!(some * 100 >= ROWS.len() * 95, "only {some}");
+    }
+
+    #[test]
+    fn puzzles_are_about_an_idea() {
+        let hard: Vec<&Puzzle> = ROWS
+            .iter()
+            .filter_map(|(seed, p)| p.as_ref().filter(|_| seed % 10 > 3))
+            .collect();
+        let share = |f: &dyn Fn(&Puzzle) -> bool| {
+            hard.iter().filter(|p| f(p)).count() as f32 / hard.len() as f32
+        };
+        let lucky = share(&|p| p.proof.luck > 0.1);
+        assert!(lucky < 0.3, "{lucky} by luck");
+        let fooled = share(&|p| p.proof.fooled > 0.3);
+        assert!(fooled > 0.7, "the obvious plan fails in {fooled}");
+        let twice = share(&|p| p.proof.again + p.proof.undone > 0);
+        assert!(twice > 0.3, "{twice} come back to something");
+        let steps = hard.iter().map(|p| p.proof.steps).sum::<u32>() as f32 / hard.len() as f32;
+        assert!((3.0..8.0).contains(&steps), "{steps} steps");
+    }
+
+    /// Insights, by what they are about: twists of rooms in which the obvious plan fails.
+    fn insights(made: &Made) -> BTreeMap<String, BTreeSet<&str>> {
+        let mut out: BTreeMap<String, BTreeSet<&str>> = BTreeMap::new();
+        for p in made.iter().filter_map(|m| m.1.as_ref()) {
+            if p.proof.fooled < 0.3 {
+                continue;
+            }
+            for part in &p.parts {
+                for s in sorts(&CONTENT.things[part.thing]) {
+                    let all = out.entry(format!("{s:?}")).or_default();
+                    all.extend(p.twists.iter().map(String::as_str));
+                }
+            }
+        }
+        out
+    }
+
+    #[test]
+    #[ignore = "takes minutes: run with --release"]
+    fn many_seeds() {
+        let made = made(1000..4000);
+        check(&made);
+        let some = made.iter().filter(|r| r.1.is_some()).count();
+        assert!(some * 100 >= made.len() * 95, "only {some}");
+        let insights = insights(&made);
+        println!("{insights:#?}");
+        let used: BTreeSet<&str> = insights.values().flatten().copied().collect();
+        for (_, _, t) in CONTENT.twists.iter() {
+            if !used.contains(t.name.as_str()) {
+                println!("never: {}", t.name);
+            }
+        }
+        for s in [
+            "Block", "Ice", "Mirror", "Drain", "Crumbler", "Grumbler", "Eye", "Plate", "Flower",
+            "Switch", "Clock", "Load",
+        ] {
+            let n = insights.get(s).map_or(0, BTreeSet::len);
+            assert!(n >= 3, "{s}: {n} insights");
+        }
+    }
+
+    #[test]
+    fn same_seed_same_puzzle() {
+        let content = Content::embedded().unwrap();
+        let kit = Kit::new(&content);
+        for seed in 0..12 {
+            let (room, ask, rng) = asked(&content, seed);
+            let text = || kit.compose(&room, &ask, &rng).map(|p| format!("{p:?}"));
+            assert_eq!(text(), text());
+        }
+    }
+
+    #[test]
+    fn every_mechanism_there_is_finds_its_use() {
+        let content = &*CONTENT;
+        let parts = ROWS
+            .iter()
+            .filter_map(|r| r.1.as_ref())
+            .flat_map(|p| &p.parts);
+        let used: BTreeSet<_> = parts.map(|p| p.thing).collect();
+        let kit = Kit::new(content);
+        for (r, name, t) in content.things.iter() {
+            let Some(m) = &t.mechanism else { continue };
+            // One that is never likely is not meant for puzzles.
+            if m.likely <= 0.0 {
+                assert!(!used.contains(&r), "{name} is not meant for puzzles");
+                continue;
+            }
+            // Asked for, when it did not come by itself.
+            // What shows an order comes with one, as likely as the others that do.
+            let mut found = used.contains(&r) || kit.tellers.contains(&r);
+            for seed in 0..80 {
+                if found {
+                    break;
+                }
+                let ask = Ask {
+                    // Once with everything, once with what it asks for: whoever flies needs no steps.
+                    have: content
+                        .abilities
+                        .iter()
+                        .map(|a| a.0)
+                        .filter(|a| seed % 2 == 0 || m.on.contains(&Trigger::Can(*a)))
+                        .collect(),
+                    difficulty: (seed % 10) as f32 / 9.0,
+                    theme: t.tags.iter().map(|t| (t.0.clone(), 30.0)).collect(),
+                    maybe: vec![],
+                };
+                let room = Room::parse(ROOMS[seed as usize % 3]);
+                let p = kit.compose(&room, &ask, &Rng::new(seed));
+                found = p.is_some_and(|p| p.parts.iter().any(|p| p.thing == r));
+            }
+            assert!(found, "{name} is in no puzzle");
+        }
+    }
+
+    /// Seeds in which a thing is part of a puzzle, and puzzles whose solution speaks of it.
+    fn uses(content: &Content, thing: &str, have: &[&str]) -> (u32, u32) {
+        let kit = Kit::new(content);
+        let r = content.things.find(thing).unwrap();
+        let name = content.things[r].name.to_lowercase();
+        let (mut there, mut solved) = (0, 0);
+        for seed in 0..60 {
+            let ask = Ask {
+                have: have
+                    .iter()
+                    .map(|a| content.abilities.find(a).unwrap())
+                    .collect(),
+                difficulty: 0.5,
+                theme: vec![("new".into(), 6.0)],
+                ..Ask::default()
+            };
+            let room = Room::parse(ROOMS[seed as usize % 3]);
+            let Some(p) = kit.compose(&room, &ask, &Rng::new(seed)) else {
+                continue;
+            };
+            there += u32::from(p.parts.iter().any(|p| p.thing == r));
+            solved += u32::from(p.solution(content).iter().any(|s| s.contains(&name)));
+        }
+        (there, solved)
+    }
+
+    #[test]
+    fn a_new_mechanism_file_takes_part_by_itself() {
+        // A signal given in a new way, by a new ability.
+        let content = Content::embedded_with(&[
+            ("abilities/whistle.ron", r#"(name: "Whistle", aim: 5)"#),
+            (
+                "things/shy-snail.ron",
+                r#"(name: "Shy snail", tags: ["new"], solid: true, mechanism: (on: [Can("whistle")], does: [Signal], holds: For(4)))"#,
+            ),
+        ])
+        .unwrap();
+        let (there, solved) = uses(&content, "shy-snail", &["whistle", "lift"]);
+        assert!(there > 1 && solved == there, "{there} {solved}");
+        // Without the ability it is not asked for.
+        assert_eq!(uses(&content, "shy-snail", &["lift"]).0, 0);
+
+        // A new way over a gap, with a new move.
+        let content = Content::embedded_with(&[
+            (
+                "moves/bounce.ron",
+                r#"(name: "Bounce", reach: Ring(4), flies: true)"#,
+            ),
+            (
+                "things/puffball.ron",
+                r#"(name: "Puffball", tags: ["new"], mechanism: (does: [Launches("bounce")]))"#,
+            ),
+        ])
+        .unwrap();
+        let (there, solved) = uses(&content, "puffball", &[]);
+        assert!(there > 5 && solved == there, "{there} {solved}");
+
+        // A new thing to weigh down with, and a new thing to be weighed down.
+        let content = Content::embedded_with(&[
+            (
+                "things/sleepy-hog.ron",
+                r#"(name: "Sleepy hog", tags: ["new"], solid: true, mechanism: (does: [Carried("lift")], heavy: 3))"#,
+            ),
+            (
+                "things/sunken-scale.ron",
+                r#"(name: "Sunken scale", tags: ["new"], mechanism: (on: [Weight(3)], does: [Signal], holds: While))"#,
+            ),
+        ])
+        .unwrap();
+        let (there, solved) = uses(&content, "sleepy-hog", &["lift"]);
+        assert!(there > 5 && solved > 5, "{there} {solved}");
+        assert!(uses(&content, "sunken-scale", &["lift"]).1 > 2);
+    }
+
+    #[test]
+    fn a_new_twist_is_one_small_file() {
+        let content = Content::embedded_with(&[(
+            "twists/two-doors-one-pot.ron",
+            r#"(
+                name: "Two doors, one pot",
+                about: "The pot holds open the way to what opens the goal.",
+                weight: 500,
+                then: [
+                    Gate(zone: "goal", name: "door", what: [Door]),
+                    Pocket(name: "a", by: [Wall]),
+                    Gate(zone: "a", name: "inner", what: [Door]),
+                    Put(name: "p", what: [Plate], zone: "main", tells: Some("inner")),
+                    Put(name: "w", what: [Load], zone: "main"),
+                    Put(name: "s", what: [Button], zone: "a", tells: Some("door")),
+                ],
+            )"#,
+        )])
+        .unwrap();
+        let kit = Kit::new(&content);
+        let ask = Ask {
+            have: vec![content.abilities.find("lift").unwrap()],
+            difficulty: 0.3,
+            ..Ask::default()
+        };
+        let room = Room::parse(ROOMS[0]);
+        let has = |seed: &u64| {
+            let p = kit.compose(&room, &ask, &Rng::new(*seed));
+            p.is_some_and(|p| p.twists[0] == "Two doors, one pot")
+        };
+        assert!((0..30).any(|s| has(&s)));
+    }
+
+    #[test]
+    fn a_puzzle_goes_into_an_area() {
+        let content = Content::embedded().unwrap();
+        let cell = |form| Cell {
+            form,
+            level: 2,
+            material: 0,
+        };
+        let make = |g| {
+            cell(match g {
+                Ground::Floor | Ground::Ledge => Form::Floor,
+                Ground::Void => Form::Void,
+                Ground::Liquid => Form::Liquid { depth: 1 },
+                Ground::Wall | Ground::Cliff => Form::Wall {
+                    face: Dir8::S,
+                    row: 0,
+                },
+            })
+        };
+        let plain = Room::parse(ROOMS[0]);
+        let mut area = Area::new("t", AreaKind::Built, 40, 30);
+        let corner = Point::new(17, 9);
+        let place = |p: Point| Point::new(p.x + corner.x, p.y + corner.y);
+        for y in 0..plain.h {
+            for x in 0..plain.w {
+                let p = Point::new(x, y);
+                *area.tile_mut(place(p)).unwrap() = Tile::all(make(plain.at(p)));
+            }
+        }
+        let read = |a: &Area| {
+            let size = (plain.w, plain.h);
+            Room::from_area(
+                a,
+                corner,
+                size,
+                place(plain.entrance),
+                place(plain.goal),
+                &[],
+            )
+            .unwrap()
+        };
+        let room = read(&area);
+        let (_, ask, rng) = asked(&content, 5);
+        let p = Kit::new(&content).compose(&room, &ask, &rng).unwrap();
+        p.apply(&mut area, corner, 1, make);
+        let after = read(&area);
+        for y in 0..plain.h {
+            for x in 0..plain.w {
+                let at = Point::new(x, y);
+                // Next to a ledge every wall is one of a ledge.
+                let same = |g| if g == Ground::Cliff { Ground::Wall } else { g };
+                assert_eq!(same(after.at(at)), same(p.room.at(at)));
+            }
+        }
+        assert_eq!(area.things.len(), p.parts.len());
+    }
 }

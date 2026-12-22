@@ -1,6 +1,7 @@
 (
     name: "Fire runs along",
     about: "Nobody gets to it, but fire does.",
+    tags: ["fire"],
     weight: 1.5,
     find: [("s", [Button])],
     then: [

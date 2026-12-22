@@ -1,6 +1,7 @@
 (
     name: "Flight",
     about: "A flower throws one over.",
+    tags: ["plant"],
     weight: 1.5,
     level: (0, 0.2),
     then: [

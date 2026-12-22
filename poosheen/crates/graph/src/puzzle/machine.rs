@@ -225,12 +225,7 @@ impl moves::Ground for Sheet<'_> {
             return None;
         }
         let s = spot(p);
-        let form = if self.wall.has(s) {
-            Form::Wall {
-                face: Dir8::S,
-                row: 0,
-            }
-        } else if self.cliff.has(s) {
+        let form = if self.wall.has(s) || self.cliff.has(s) {
             Form::Wall {
                 face: Dir8::S,
                 row: 0,
@@ -468,10 +463,12 @@ impl Machine {
                         Effect::Launches(_) => d.lands = Some(Vec::new()),
                     }
                 }
-                let movable = k
-                    .does
-                    .iter()
-                    .any(|e| matches!(e, Effect::Slides(_) | Effect::Glides(_) | Effect::Carried(_)));
+                let movable = k.does.iter().any(|e| {
+                    matches!(
+                        e,
+                        Effect::Slides(_) | Effect::Glides(_) | Effect::Carried(_)
+                    )
+                });
                 if movable {
                     if m.objects.len() == OBJECTS {
                         return None;
@@ -623,7 +620,8 @@ impl Machine {
     }
 
     /// The same room for somebody who sees what each thing is for, and not what else it does: what has opened
-    /// stays open, no time runs, no floor gives way, and ice stops where one would like.
+    /// stays open, no time runs, no floor gives way, ice stops where one would like, and bells ring in any
+    /// order.
     pub fn naive(&self) -> Self {
         let mut m = self.clone();
         m.naive = true;
@@ -789,6 +787,12 @@ impl Machine {
         let Some(b) = d.bit else { return false };
         let set = s.bits >> b & 1 == 1;
         if d.ordered {
+            if self.naive {
+                // Several alike are all to be set, it seems.
+                s.bits |= 1 << b;
+                s.turn += u8::from(!set);
+                return !set;
+            }
             let mut signs = self.devices.iter().filter(|o| o.shows).peekable();
             let blind = signs.peek().is_some() && signs.all(|o| !self.set(s, o));
             if set || blind {
