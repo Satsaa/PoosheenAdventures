@@ -2,17 +2,42 @@
 //! two caves. Nothing here is meant to stay.
 
 mod looks;
-mod solid;
+mod noise;
 
-pub use looks::{Kind, Looks};
+pub use looks::Looks;
 
 use crate::maker::{Maker, Say};
 use crate::scene::Art;
+use content::{Content, Stands, Thing};
 use core_::{Area, AreaKind, Cell, Dir8, Form, Link, Placed, Point, Rng, Tile, Tri, World};
 use looks::{CAVE, EARTH, GRASS, ROCK, WATER};
 use std::sync::Arc;
 
-pub struct Demo;
+pub struct Demo {
+    pub content: Arc<Content>,
+}
+
+/// Things by what they are, so that the stand-in shows whatever the content has.
+struct Stock<'a> {
+    content: &'a Content,
+}
+
+impl Stock<'_> {
+    fn some(&self, rng: &mut Rng, fits: impl Fn(&Thing) -> bool) -> Option<u16> {
+        let all: Vec<u16> = self
+            .content
+            .things
+            .iter()
+            .filter(|(_, _, t)| !t.models.is_empty() && fits(t))
+            .map(|(r, ..)| r.index)
+            .collect();
+        rng.pick(&all).copied()
+    }
+
+    fn tagged(&self, rng: &mut Rng, tag: &str) -> Option<u16> {
+        self.some(rng, |t| t.tags.iter().any(|x| x.0 == tag))
+    }
+}
 
 impl Maker for Demo {
     fn make(&self, seed: u64, say: Say) -> Option<World> {
@@ -24,23 +49,26 @@ impl Maker for Demo {
             return None;
         }
         let rng = Rng::new(seed);
+        let stock = &Stock {
+            content: &self.content,
+        };
         let mut land = Area::new("Stand-in land", AreaKind::Surface, 128, 96);
-        let door = hills(&mut land, rng.fork("hills"));
+        let door = hills(&mut land, stock, rng.fork("hills"));
         if !say("Building a village") {
             return None;
         }
-        village(&mut land, rng.fork("village"));
+        village(&mut land, stock, rng.fork("village"));
         if !say("Planting trees") {
             return None;
         }
-        let hole = plant(&mut land, rng.fork("plants"));
+        let hole = plant(&mut land, stock, rng.fork("plants"));
         if !say("Digging caves") {
             return None;
         }
-        let (cave, way) = cave("Lamp-lit cave", rng.fork("cave"), 0.45, Kind::Fire);
-        let (deep, deep_way) = cave_deep(rng.fork("deep"));
+        let (lit, way) = cave("Lamp-lit cave", stock, rng.fork("cave"), 0.45);
+        let (deep, deep_way) = cave("The deep", stock, rng.fork("deep"), 0.15);
         world.start = Point::new(64, 58);
-        world.areas = vec![land, cave, deep];
+        world.areas = vec![land, lit, deep];
         world.links = vec![
             Link {
                 from: (0, door),
@@ -57,7 +85,7 @@ impl Maker for Demo {
     }
 
     fn art(&self, _: &Arc<World>, px: i32) -> Arc<dyn Art> {
-        Arc::new(Looks::new(px))
+        Arc::new(Looks::new(self.content.clone(), px))
     }
 }
 
@@ -83,9 +111,9 @@ fn put(area: &mut Area, x: i32, y: i32, tile: Tile) {
     }
 }
 
-pub fn thing(kind: Kind, x: i32, y: i32, level: i8, seed: u64) -> Placed {
+pub fn thing(kind: u16, x: i32, y: i32, level: i8, seed: u64) -> Placed {
     Placed {
-        thing: kind as u16,
+        thing: kind,
         at: Point::new(x, y),
         level,
         facing: Dir8::S,
@@ -131,7 +159,7 @@ fn mesa(area: &mut Area, [x0, y0, x1, y1]: [i32; 4], level: i8) {
     corner(x1 + 1, y1 + 2, Dir8::SE, 0, true);
 }
 
-fn hills(area: &mut Area, mut rng: Rng) -> Point {
+fn hills(area: &mut Area, stock: &Stock, mut rng: Rng) -> Point {
     area.tiles.fill(floor(0, GRASS));
     // A stream from the north, down a fall, past the village.
     let (x, y) = (50 + rng.below(6) as i32, 34 + rng.below(4) as i32);
@@ -172,10 +200,15 @@ fn hills(area: &mut Area, mut rng: Rng) -> Point {
         }
     }
     let door = Point::new(right - 5, y + 2);
-    area.things.push(thing(Kind::Door, door.x, door.y, 0, 1));
-    for (i, dx) in [-2, 2].into_iter().enumerate() {
-        area.things
-            .push(thing(Kind::Fire, door.x + dx, door.y + 1, 0, 40 + i as u64));
+    if let Some(d) = stock.some(&mut rng, |t| t.stands == Stands::Wall && t.size.0 == 1) {
+        area.things.push(thing(d, door.x, door.y, 0, 1));
+    }
+    if let Some(lamp) = stock.tagged(&mut rng, "lamp") {
+        for (i, dx) in [-2, 2].into_iter().enumerate() {
+            let seed = 40 + i as u64;
+            area.things
+                .push(thing(lamp, door.x + dx, door.y + 1, 0, seed));
+        }
     }
     door
 }
@@ -185,7 +218,7 @@ fn free(area: &Area, p: Point) -> Option<i8> {
     (c.form == Form::Floor && c.material == GRASS).then_some(c.level)
 }
 
-fn village(area: &mut Area, mut rng: Rng) {
+fn village(area: &mut Area, stock: &Stock, mut rng: Rng) {
     let y = 58;
     for x in 54..area.w - 8 {
         for v in y..y + 2 {
@@ -195,58 +228,65 @@ fn village(area: &mut Area, mut rng: Rng) {
         }
     }
     let mut x = 60;
-    while x < area.w - 16 {
-        let north = rng.chance(0.6);
-        let at = Point::new(x, if north { y - 2 } else { y + 6 });
-        if free(area, at) == Some(0) {
-            area.things
-                .push(thing(Kind::House, at.x, at.y, 0, rng.next_u64()));
+    while x < area.w - 10 {
+        let mut put = |kind: Option<u16>, dx: i32, dy: i32| {
+            if let Some(k) = kind {
+                area.things
+                    .push(thing(k, x + dx, y + dy, 0, rng.next_u64()));
+            }
+        };
+        let mut own = Rng::new(x as u64);
+        put(stock.tagged(&mut own, "lamp"), 0, -1);
+        for i in 0..3 {
+            put(stock.tagged(&mut own, "fence"), 1 + i, -2);
         }
-        area.things
-            .push(thing(Kind::LampPost, x + 3, y - 1, 0, rng.next_u64()));
-        if rng.chance(0.5) {
-            area.things
-                .push(thing(Kind::Cat, x + 1, y + 1, 0, rng.next_u64()));
-        }
-        x += 7 + rng.below(3) as i32;
+        put(stock.some(&mut own, |t| t.actor.is_some()), 2, own_row(x));
+        put(stock.tagged(&mut own, "container"), 4, -1);
+        put(stock.tagged(&mut own, "container"), 5, -1);
+        put(stock.tagged(&mut own, "writing"), 3, 3);
+        x += 7;
     }
-    area.things.push(thing(Kind::Cat, 64, 58, 0, 5));
-    area.things.push(thing(Kind::Chest, 58, 56, 0, 6));
 }
 
-fn plant(area: &mut Area, rng: Rng) -> Point {
+/// Folk stand on either half of the road.
+const fn own_row(x: i32) -> i32 {
+    x / 7 % 2
+}
+
+fn plant(area: &mut Area, stock: &Stock, rng: Rng) -> Point {
     let mut taken: Vec<Point> = area.things.iter().map(|t| t.at).collect();
     let hole = Point::new(66, 72);
     taken.push(hole);
-    let mut new = vec![thing(Kind::Hole, hole.x, hole.y, 0, 2)];
+    let mut new = Vec::new();
+    if let Some(k) = stock.tagged(&mut rng.fork("lift"), "lift") {
+        new.push(thing(k, hole.x, hole.y, 0, 2));
+    }
     for y in 1..area.h - 1 {
         for x in 1..area.w - 1 {
-            let p = Point::new(x, y);
             let mut own = rng.at(x, y);
-            let Some(level) = free(area, p) else { continue };
+            let Some(level) = free(area, Point::new(x, y)) else {
+                continue;
+            };
             if taken
                 .iter()
-                .any(|t| (t.x - x).abs() < 4 && (-4..=3).contains(&(t.y - y)))
+                .any(|t| (t.x - x).abs() < 3 && (-4..=2).contains(&(t.y - y)))
             {
                 continue;
             }
-            let wood = solid::noise(x as f32 / 9.0, y as f32 / 7.0, rng.nth(1).next_u64() as u32);
-            let kind = if wood > 0.12 && own.chance(0.3) {
-                if own.chance(0.3) {
-                    Kind::Pine
-                } else {
-                    Kind::Tree
-                }
-            } else if own.chance(0.035) {
-                Kind::Bush
-            } else if own.chance(0.03) {
-                Kind::Flower
-            } else if own.chance(0.008) {
-                Kind::Boulder
+            let wood = noise::noise(x as f32 / 9.0, y as f32 / 7.0, rng.nth(1).next_u64() as u32);
+            let kind = if wood > 0.12 && own.chance(0.24) {
+                stock.tagged(&mut own, "tree")
+            } else if own.chance(0.09) {
+                stock.some(&mut own, |t| {
+                    let is = |w: &str| t.tags.iter().any(|x| x.0 == w);
+                    is("rock") || is("plant") && !is("tree")
+                })
             } else {
-                continue;
+                None
             };
-            new.push(thing(kind, x, y, level, own.next_u64()));
+            if let Some(k) = kind {
+                new.push(thing(k, x, y, level, own.next_u64()));
+            }
         }
     }
     area.things.extend(new);
@@ -254,7 +294,7 @@ fn plant(area: &mut Area, rng: Rng) -> Point {
 }
 
 /// Halls in rock, dug out of the dark.
-fn cave(name: &str, mut rng: Rng, dim: f32, lamp: Kind) -> (Area, Point) {
+fn cave(name: &str, stock: &Stock, mut rng: Rng, dim: f32) -> (Area, Point) {
     let mut area = Area::new(name, AreaKind::Cave, 64, 48);
     area.dim = Some(dim);
     let mut open = vec![false; (64 * 48) as usize];
@@ -298,56 +338,53 @@ fn cave(name: &str, mut rng: Rng, dim: f32, lamp: Kind) -> (Area, Point) {
             }
         }
     }
-    for (i, (cx, cy, w, h)) in halls.iter().copied().enumerate() {
-        let i = i as u64;
-        area.things
-            .push(thing(lamp, cx - w + 1, cy - h + 1, 0, i * 3));
-        if i % 2 == 0 {
-            area.things
-                .push(thing(lamp, cx + w - 1, cy + h - 1, 0, i * 3 + 1));
+    for (cx, cy, w, h) in halls {
+        let mut put = |kind: Option<u16>, x: i32, y: i32| {
+            if let Some(k) = kind {
+                area.things.push(thing(k, x, y, 0, rng.next_u64()));
+            }
+        };
+        let mut own = Rng::new(seed_of(cx, cy));
+        put(stock.tagged(&mut own, "lamp"), cx - w + 1, cy - h + 1);
+        if own.chance(0.5) {
+            put(stock.tagged(&mut own, "lamp"), cx + w - 1, cy + h - 1);
         }
-        for k in 0..rng.poisson(3.0) {
-            let kind = [Kind::Boulder, Kind::Mushroom, Kind::Crystal, Kind::Mushroom][rng.below(4)];
+        for _ in 0..own.poisson(5.0) {
             let (x, y) = (
-                cx - w + 1 + rng.below(w as usize * 2 - 1) as i32,
-                cy - h + 2 + rng.below(h as usize * 2 - 2) as i32,
+                cx - w + 1 + own.below(w as usize * 2 - 1) as i32,
+                cy - h + 2 + own.below(h as usize * 2 - 2) as i32,
             );
-            area.things.push(thing(kind, x, y, 0, i * 100 + k as u64));
+            let kind = stock.some(&mut own, |t| {
+                t.stands == Stands::Floor && !t.tags.iter().any(|x| x.0 == "plant")
+            });
+            put(kind, x, y);
         }
     }
-    let (x, y) = (12, 13);
-    area.things.push(thing(Kind::Cat, x + 2, y + 1, 0, 3));
-    area.things.push(thing(Kind::Chest, 50, 32, 0, 4));
     area.things.sort_by_key(|t| (t.at.y, t.at.x));
     area.things.dedup_by_key(|t| t.at);
-    (area, Point::new(x, y))
+    (area, Point::new(12, 13))
 }
 
-fn cave_deep(rng: Rng) -> (Area, Point) {
-    cave("Crystal deep", rng, 0.15, Kind::Crystal)
+const fn seed_of(x: i32, y: i32) -> u64 {
+    (x * 1000 + y) as u64
 }
 
-/// Many things and lamps on a plain, for measuring: about `things` sprites and `lamps` lamps within the first
-/// `w` by `h` tiles.
-pub fn crowd(w: i32, h: i32, things: usize, lamps: usize) -> World {
+/// Many things and lamps on a plain, for measuring: this many of each, on `w` by `h` tiles.
+pub fn crowd(content: &Content, w: i32, h: i32, things: usize, lamps: usize) -> World {
+    let stock = Stock { content };
     let mut area = Area::new("Crowd", AreaKind::Surface, w, h);
     area.tiles.fill(floor(0, GRASS));
     let mut rng = Rng::new(11);
     for i in 0..things {
         let kind = if i < lamps {
-            Kind::LampPost
+            stock.tagged(&mut rng, "lamp")
         } else {
-            [
-                Kind::Tree,
-                Kind::Bush,
-                Kind::Flower,
-                Kind::Cat,
-                Kind::Pine,
-                Kind::Boulder,
-            ][rng.below(6)]
+            stock.some(&mut rng, |t| t.light.is_none() && t.stands == Stands::Floor)
         };
         let (x, y) = (rng.below(w as usize) as i32, rng.below(h as usize) as i32);
-        area.things.push(thing(kind, x, y, 0, rng.next_u64()));
+        if let Some(k) = kind {
+            area.things.push(thing(k, x, y, 0, rng.next_u64()));
+        }
     }
     World {
         areas: vec![area],

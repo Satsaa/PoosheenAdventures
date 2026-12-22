@@ -29,7 +29,9 @@ pub enum Over {
     Event,
 }
 
-/// The light at an hour. Colors are `0xRRGGBB`; a power of 1 on level ground is plain daylight.
+/// The light at an hour. Colors are `0xRRGGBB`. What falls on level ground, `sky` and `sun` with their powers and
+/// the sun's height, is the color everything is seen in: white in all is plain daylight. How `sun_power` compares
+/// with `sky_power` is how strongly shapes are modelled.
 #[derive(Deserialize, Debug, Clone, Default)]
 #[serde(deny_unknown_fields, default)]
 pub struct Key {
@@ -53,7 +55,7 @@ pub struct Key {
     pub lamps: Option<f32>,
     /// How much the air around a lamp shows.
     pub haze: Option<f32>,
-    /// How far light colors what it falls on, 0 to 1.
+    /// How far light shows its own color on what has none of it, 0 to 1. Under a red light of 0 grass is black.
     pub soak: Option<f32>,
 }
 

@@ -1,6 +1,7 @@
 //! What the page's script calls.
 
 use crate::wire;
+use content::Content;
 use pa_view::app::{self, Host};
 use pa_view::demo::Demo;
 use pa_view::{Maker, Settings, Switch, Took, Viewer, ZOOMS};
@@ -15,8 +16,15 @@ use winit::window::{Window, WindowAttributes};
 
 const KEPT: &str = "poosheen.view";
 
-fn maker() -> Arc<dyn Maker> {
-    Arc::new(Demo)
+/// The one place that says whose worlds are shown.
+fn maker(content: Arc<Content>) -> Arc<dyn Maker> {
+    Arc::new(Demo { content })
+}
+
+fn content() -> Result<Arc<Content>, JsError> {
+    Content::embedded()
+        .map(Arc::new)
+        .map_err(|p| JsError::new(&p.join("\n")))
 }
 
 /// What the worker says.
@@ -60,15 +68,18 @@ struct State<'a> {
     waiting: usize,
 }
 
+/// A worker at work, and the ears that must live as long as it does.
+type Busy = (
+    Worker,
+    Closure<dyn FnMut(MessageEvent)>,
+    Closure<dyn FnMut()>,
+);
+
 struct Page {
     canvas: HtmlCanvasElement,
     storage: Option<Storage>,
     saved: Settings,
-    worker: Option<(
-        Worker,
-        Closure<dyn FnMut(MessageEvent)>,
-        Closure<dyn FnMut()>,
-    )>,
+    worker: Option<Busy>,
     words: Rc<RefCell<Vec<Word>>>,
     cpu: f64,
 }
@@ -249,7 +260,7 @@ impl Host for Page {
 #[wasm_bindgen]
 pub fn start(canvas: HtmlCanvasElement) -> Result<(), JsError> {
     console_error_panic_hook::set_once();
-    let content = content::Content::embedded().map_err(|p| JsError::new(&p.join("\n")))?;
+    let content = content()?;
     let storage = web_sys::window().and_then(|w| w.local_storage().ok().flatten());
     let saved = storage
         .as_ref()
@@ -263,7 +274,7 @@ pub fn start(canvas: HtmlCanvasElement) -> Result<(), JsError> {
         words: Rc::default(),
         cpu: 0.0,
     };
-    let viewer = Viewer::new(Arc::new(content), maker(), saved);
+    let viewer = Viewer::new(content.clone(), maker(content), saved);
     app::run(host, viewer).map_err(|e| JsError::new(&e))
 }
 
@@ -280,14 +291,17 @@ pub fn state() -> String {
 }
 
 /// Makes a world, in a worker. `say` hears what is being done.
+///
+/// # Errors
+/// When the content is broken.
 #[wasm_bindgen]
-pub fn make(seed: &str, say: &js_sys::Function) -> Vec<u8> {
+pub fn make(seed: &str, say: &js_sys::Function) -> Result<Vec<u8>, JsError> {
     console_error_panic_hook::set_once();
     let tell = |w: &str| {
         let _ = say.call1(&JsValue::NULL, &w.into());
         true
     };
-    maker()
+    Ok(maker(content()?)
         .make(seed.parse().unwrap_or(1), &tell)
-        .map_or_else(Vec::new, |w| wire::write(&w))
+        .map_or_else(Vec::new, |w| wire::write(&w)))
 }

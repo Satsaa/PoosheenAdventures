@@ -1,3 +1,4 @@
+use content::Content;
 use core_::Point;
 use pa_view::app;
 use pa_view::demo::{self, Demo};
@@ -110,14 +111,17 @@ fn read(args: &[String]) -> Result<Choices, String> {
     Ok(c)
 }
 
-fn viewer(c: &Choices, maker: Arc<dyn Maker>) -> Result<Viewer, String> {
-    let content = content::Content::embedded().map_err(|p| p.join("\n"))?;
+fn content() -> Result<Arc<Content>, String> {
+    Content::embedded().map(Arc::new).map_err(|p| p.join("\n"))
+}
+
+fn viewer(c: &Choices, content: Arc<Content>, maker: Arc<dyn Maker>) -> Result<Viewer, String> {
     for e in &c.settings.events {
         if content.moods.find(e).is_none() {
             return Err(format!("no mood \"{e}\""));
         }
     }
-    let mut v = Viewer::new(Arc::new(content), maker.clone(), c.settings.clone());
+    let mut v = Viewer::new(content, maker.clone(), c.settings.clone());
     v.patient = true;
     v.resize(c.size.0, c.size.1);
     v.wanted();
@@ -134,7 +138,11 @@ fn viewer(c: &Choices, maker: Arc<dyn Maker>) -> Result<Viewer, String> {
 
 fn shot(c: &Choices) -> Result<(), String> {
     let out = c.out.as_deref().ok_or("where to? Name a .png file")?;
-    let mut v = viewer(c, Arc::new(Demo))?;
+    let content = content()?;
+    let maker = Arc::new(Demo {
+        content: content.clone(),
+    });
+    let mut v = viewer(c, content, maker)?;
     let mut off = Offscreen::new()?;
     let canvas = off.canvas(c.size.0, c.size.1);
     let took = v
@@ -153,22 +161,21 @@ fn shot(c: &Choices) -> Result<(), String> {
     Ok(())
 }
 
-struct Crowd(Choices);
+struct Crowd {
+    content: Arc<Content>,
+    tiles: (u32, u32),
+    things: usize,
+    lamps: usize,
+}
 
 impl Maker for Crowd {
     fn make(&self, _: u64, _: pa_view::Say) -> Option<core_::World> {
-        let c = &self.0;
-        let scale = c.settings.density as u32
-            * match ZOOMS[c.settings.zoom] {
-                Zoom::Near(n) => n,
-                Zoom::Far(..) => 1,
-            };
-        let (w, h) = (c.size.0 / scale, c.size.1 / scale);
-        Some(demo::crowd(w as i32, h as i32, c.things, c.lamps))
+        let (w, h) = (self.tiles.0 as i32, self.tiles.1 as i32);
+        Some(demo::crowd(&self.content, w, h, self.things, self.lamps))
     }
 
     fn art(&self, _: &Arc<core_::World>, px: i32) -> Arc<dyn pa_view::Art> {
-        Arc::new(demo::Looks::new(px))
+        Arc::new(demo::Looks::new(self.content.clone(), px))
     }
 }
 
@@ -180,13 +187,22 @@ fn bench(mut c: Choices) -> Result<(), String> {
         c.settings.hour = 22.0;
     }
     let frames = c.frames.max(10);
-    let c = Crowd(c);
-    let mut v = viewer(&c.0, Arc::new(Crowd(read(&[])?.with(&c.0))))?;
-    let area = v.areas().0.len();
-    debug_assert_eq!(area, 1);
+    let near = match ZOOMS[c.settings.zoom] {
+        Zoom::Near(n) => n,
+        Zoom::Far(..) => return Err("measuring wants a zoom of 1 or more".into()),
+    };
+    let tile = c.settings.density as u32 * near;
+    let content = content()?;
+    let maker = Arc::new(Crowd {
+        content: content.clone(),
+        tiles: (c.size.0 / tile, c.size.1 / tile),
+        things: c.things,
+        lamps: c.lamps,
+    });
+    let mut v = viewer(&c, content, maker)?;
     v.go(0, None);
     let mut off = Offscreen::new()?;
-    let canvas = off.canvas(c.0.size.0, c.0.size.1);
+    let canvas = off.canvas(c.size.0, c.size.1);
     let view = canvas.create_view(&Default::default());
     let (mut cpu, mut card, mut all) = (Vec::new(), Vec::new(), Vec::new());
     let mut last = None;
@@ -225,7 +241,7 @@ fn bench(mut c: Choices) -> Result<(), String> {
     }
     println!(
         "picture    {}x{}, {} world pixels lit",
-        c.0.size.0, c.0.size.1, s.pixels
+        c.size.0, c.size.1, s.pixels
     );
     println!(
         "instances  {} pieces in {} chunks, {} sprites, {} lamps, {} dots, {} atlas pages",
@@ -242,19 +258,13 @@ fn bench(mut c: Choices) -> Result<(), String> {
     Ok(())
 }
 
-impl Choices {
-    fn with(mut self, other: &Self) -> Self {
-        self.settings = other.settings.clone();
-        (self.size, self.things, self.lamps) = (other.size, other.things, other.lamps);
-        self
-    }
-}
-
 fn window() -> Result<(), String> {
-    let content = content::Content::embedded().map_err(|p| p.join("\n"))?;
-    let maker = Arc::new(Demo);
+    let content = content()?;
+    let maker = Arc::new(Demo {
+        content: content.clone(),
+    });
     let (host, settings) = Desktop::new(maker.clone());
-    app::run(host, Viewer::new(Arc::new(content), maker, settings))
+    app::run(host, Viewer::new(content, maker, settings))
 }
 
 pub fn run(args: Vec<String>) -> Result<(), String> {

@@ -3,6 +3,6 @@
     about: "No sun. A faint light from above, so that shapes can be told, and what the lamps give.",
     over: Under,
     keys: [
-        (at: 0, sun: 0x7088d8, sun_power: 0.22, from: 340, up: 60, sky: 0x5048a0, sky_power: 0.34, rim: 0x70c8e0, rim_power: 0.5, shift: 0, lamps: 1.0, haze: 0.6, soak: 0.8),
+        (at: 0, sun: 0x7898ff, sun_power: 0.20, from: 160, up: 58, sky: 0x7060e0, sky_power: 0.24, rim: 0x60c8f0, rim_power: 0.35, shift: 0, lamps: 1, haze: 0.6, soak: 0.3),
     ],
 )

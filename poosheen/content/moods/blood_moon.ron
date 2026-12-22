@@ -3,7 +3,7 @@
     about: "The moon hangs low and red, and everything throws a long shadow.",
     over: Event,
     keys: [
-        (at: 0, sun: 0xff3020, sun_power: 0.8, from: 318, up: 20, sky: 0xc01838, sky_power: 0.36, rim: 0xff5040, rim_power: 1.0, lamps: 0.75, haze: 0.4, soak: 0.93),
+        (at: 0, sun: 0xff3826, sun_power: 1.15, from: 242, up: 24, sky: 0xc02048, sky_power: 0.44, rim: 0xff5848, rim_power: 1, lamps: 0.7, haze: 0.4, soak: 0.4),
     ],
     brings: [("ash", 1)],
 )

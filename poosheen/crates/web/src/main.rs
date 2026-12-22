@@ -40,8 +40,6 @@ mod native {
                 "the program did not build; is the target there? rustup target add {TARGET}"
             ));
         }
-        let target =
-            std::env::var_os("CARGO_TARGET_DIR").map_or_else(|| root.join("target"), PathBuf::from);
         std::fs::create_dir_all(out).map_err(|e| e.to_string())?;
         wasm_bindgen_cli_support::Bindgen::new()
             .input_path(target.join(TARGET).join("release/pa_web.wasm"))

@@ -1,0 +1,406 @@
+//! What must hold for every picture, tried on real models. Drawn without a screen, in software if need be.
+
+use art::sheet::Cover;
+use art::{Bitmap, Palette};
+use content::Content;
+use core_::{Dir8, Point};
+use pa_view::demo::Demo;
+use pa_view::offscreen::Offscreen;
+use pa_view::{
+    Dot, DotShape, Fetch, Frame, Lamp, Light, Maker, Piece, Settings, Sprite, Strip, StripId,
+    Supply, Switch, Switches, Things, Viewer, ZOOMS, Zoom,
+};
+use std::sync::{Arc, Mutex, PoisonError};
+
+const SIZE: (u32, u32) = (256, 192);
+
+type Rgba = Vec<[u8; 4]>;
+
+/// Software drawing already uses every core, so pictures take turns.
+static TURN: Mutex<()> = Mutex::new(());
+
+fn content() -> Arc<Content> {
+    Arc::new(Content::embedded().expect("content"))
+}
+
+fn pixels(bytes: &[u8]) -> Rgba {
+    bytes.chunks(4).map(|c| [c[0], c[1], c[2], c[3]]).collect()
+}
+
+fn colors(p: &Rgba) -> usize {
+    p.iter().collect::<std::collections::BTreeSet<_>>().len()
+}
+
+fn sum(p: [u8; 4]) -> i32 {
+    p[..3].iter().map(|c| i32::from(*c)).sum()
+}
+
+// The whole viewer, with the stand-in world.
+
+fn look(off: &mut Offscreen, v: &mut Viewer) -> Rgba {
+    let (w, h) = v.window();
+    let canvas = off.canvas(w, h);
+    v.draw(
+        &mut off.renderer,
+        &canvas.create_view(&Default::default()),
+        None,
+    )
+    .expect("a world");
+    pixels(&off.read(&canvas).expect("a picture"))
+}
+
+fn viewer(hour: f32, zoom: Zoom, size: (u32, u32)) -> Viewer {
+    let content = content();
+    let maker = Arc::new(Demo {
+        content: content.clone(),
+    });
+    let settings = Settings {
+        hour,
+        zoom: ZOOMS.iter().position(|z| *z == zoom).expect("a zoom"),
+        lamps: true,
+        shadows: true,
+        particles: true,
+        ..Settings::default()
+    };
+    let mut v = Viewer::new(content, maker.clone(), settings);
+    v.patient = true;
+    v.resize(size.0, size.1);
+    v.wanted();
+    v.made(maker.make(1, &|_| true));
+    v.go(0, Some(Point::new(72, 56)));
+    v.set_seconds(3.0);
+    v
+}
+
+#[test]
+fn there_is_one_pixel_size() {
+    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut off = Offscreen::new().expect("something to draw with");
+    for zoom in ZOOMS {
+        let n = match zoom {
+            Zoom::Near(n) | Zoom::Far(_, n) => n,
+        };
+        // A window that is no whole number of pixels wide.
+        let (w, h) = (n * 160 + n / 2, n * 90 + n / 3);
+        let got = look(&mut off, &mut viewer(22.0, zoom, (w, h)));
+        assert!(colors(&got) > 20, "{zoom:?} shows hardly anything");
+        for y in 0..h {
+            for x in 0..w {
+                let first = (y / n * n * w + x / n * n) as usize;
+                assert_eq!(
+                    got[(y * w + x) as usize],
+                    got[first],
+                    "{zoom:?} splits a pixel at {x},{y}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn a_moment_always_looks_the_same() {
+    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut off = Offscreen::new().expect("something to draw with");
+    let mut v = viewer(22.0, Zoom::Near(1), (480, 270));
+    let once = look(&mut off, &mut v);
+    v.set_seconds(8.4);
+    assert!(look(&mut off, &mut v) != once, "nothing moves");
+    v.set_seconds(3.0);
+    assert!(look(&mut off, &mut v) == once, "the past has changed");
+    // Nor does it matter what was drawn before, or in which order pictures were packed.
+    let mut fresh = Offscreen::new().expect("something to draw with");
+    let mut v = viewer(22.0, Zoom::Near(1), (480, 270));
+    assert!(look(&mut fresh, &mut v) == once, "a new start looks new");
+}
+
+#[test]
+fn switches_switch_and_switch_back() {
+    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut off = Offscreen::new().expect("something to draw with");
+    let mut v = viewer(22.0, Zoom::Near(1), (480, 270));
+    let all = look(&mut off, &mut v);
+    for what in [Switch::Lamps, Switch::Shadows, Switch::Particles] {
+        v.flip(what);
+        assert!(look(&mut off, &mut v) != all, "{what:?} does nothing");
+        v.flip(what);
+        assert!(look(&mut off, &mut v) == all, "{what:?} leaves something");
+    }
+    // At noon no lamp burns, so there is nothing to switch off.
+    v.set_hour(12.0);
+    let noon = look(&mut off, &mut v);
+    v.flip(Switch::Lamps);
+    assert!(look(&mut off, &mut v) == noon, "lamps burn at noon");
+}
+
+// The renderer alone, with a floor, a wall and real models.
+
+const PX: i32 = 32;
+/// The wall's foot is this row, its top this high above the floor and as many rows deep.
+const FOOT: i32 = 120;
+const HIGH: i32 = 48;
+const DEEP: i32 = 24;
+
+struct Yard {
+    things: Things,
+    palette: Palette,
+    wall: bool,
+}
+
+impl Yard {
+    fn new(content: &Arc<Content>, wall: bool) -> Self {
+        Self {
+            things: Things::new(content.clone(), PX),
+            palette: Palette::new(&content.ramps),
+            wall,
+        }
+    }
+
+    fn own(&self, n: u32) -> StripId {
+        StripId(self.things.ids() + n)
+    }
+}
+
+impl Supply for Yard {
+    fn realm(&self) -> u64 {
+        1
+    }
+    fn land(&self) -> u64 {
+        u64::from(self.wall)
+    }
+    fn px(&self) -> i32 {
+        PX
+    }
+    fn palette(&self) -> &Palette {
+        &self.palette
+    }
+
+    fn strip(&self, id: StripId) -> Fetch {
+        let size = PX * self.chunk();
+        let mut b = match id.0.checked_sub(self.things.ids()) {
+            None => return self.things.strip(id),
+            Some(0) => Bitmap::new(size as u16, size as u16, Point::new(0, 0)),
+            Some(_) => Bitmap::new(
+                size as u16,
+                (HIGH + DEEP) as u16,
+                Point::new(0, HIGH + DEEP),
+            ),
+        };
+        let floor = id == self.own(0);
+        let w = usize::from(b.w);
+        for (i, t) in b.texels.iter_mut().enumerate() {
+            let up = HIGH + DEEP - (i / w) as i32;
+            let face = !floor && up <= HIGH;
+            t.cover = Cover::Full;
+            t.tone = 128;
+            t.normal = if face {
+                [128, 255, 128]
+            } else {
+                [128, 128, 255]
+            };
+            t.height = if floor { 0 } else { up.min(HIGH) as u8 };
+        }
+        Fetch::Ready(Strip::still(b))
+    }
+
+    fn pieces(&self, chunk: Point) -> Vec<Piece> {
+        let side = PX * self.chunk();
+        let piece = |n, y| Piece {
+            strip: self.own(n),
+            at: Point::new(chunk.x * side, y),
+            z: 0,
+            layer: n as u8,
+            ahead: 0.0,
+        };
+        let mut all = vec![piece(0, chunk.y * side)];
+        if self.wall && chunk.y == 0 {
+            all.push(piece(1, FOOT));
+        }
+        all
+    }
+}
+
+struct Set<'a> {
+    yard: &'a Yard,
+    sprites: Vec<Sprite>,
+    lamps: Vec<Lamp>,
+    dots: Vec<Dot>,
+    shadows: bool,
+}
+
+impl<'a> Set<'a> {
+    const fn new(yard: &'a Yard) -> Self {
+        Self {
+            yard,
+            sprites: Vec::new(),
+            lamps: Vec::new(),
+            dots: Vec::new(),
+            shadows: false,
+        }
+    }
+
+    fn draw(&self, off: &mut Offscreen) -> Rgba {
+        let canvas = off.canvas(SIZE.0, SIZE.1);
+        off.renderer.render(
+            &Frame {
+                supply: self.yard,
+                corner: Point::new(0, 0),
+                zoom: 1,
+                seconds: 0.0,
+                light: Light {
+                    sun: [1.0, 0.95, 0.8],
+                    sun_power: 0.6,
+                    toward: [-0.6, 0.48, 0.64],
+                    sky: [0.6, 0.7, 1.0],
+                    sky_power: 0.4,
+                    rim: [1.0; 3],
+                    rim_power: 0.3,
+                    shift: 0.0,
+                    lamps: 1.0,
+                    haze: 0.0,
+                    soak: 0.0,
+                },
+                sprites: &self.sprites,
+                lamps: &self.lamps,
+                dots: &self.dots,
+                switches: Switches {
+                    lamps: true,
+                    shadows: self.shadows,
+                },
+                overlay: None,
+            },
+            &canvas.create_view(&Default::default()),
+            SIZE,
+        );
+        pixels(&off.read(&canvas).expect("a picture"))
+    }
+}
+
+/// The places where two pictures differ.
+fn changed(a: &Rgba, b: &Rgba) -> Vec<Point> {
+    let place = |i: usize| Point::new(i as i32 % SIZE.0 as i32, i as i32 / SIZE.0 as i32);
+    (0..a.len()).filter(|i| a[*i] != b[*i]).map(place).collect()
+}
+
+#[test]
+fn a_wall_hides_what_is_behind_it_only() {
+    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut off = Offscreen::new().expect("something to draw with");
+    let content = content();
+    let yard = Yard::new(&content, true);
+    let empty = Set::new(&yard).draw(&mut off);
+    let mut tried = 0;
+    for (model, name, _) in content.models.iter() {
+        let strip = yard.things.id(model, "idle", Dir8::S);
+        let Fetch::Ready(s) = yard.strip(strip) else {
+            panic!("{name} has no picture");
+        };
+        let b = &s.frames[0];
+        // Only what the wall is tall enough to hide.
+        if b.pivot.y > HIGH - 12 || i32::from(b.h) - b.pivot.y > 8 {
+            continue;
+        }
+        tried += 1;
+        let mut set = Set::new(&yard);
+        set.sprites = vec![Sprite::new(strip, Point::new(128, FOOT - 10), 0)];
+        let behind = changed(&set.draw(&mut off), &empty);
+        assert!(behind.is_empty(), "{name} shows through at {behind:?}");
+        set.sprites[0].at.y = FOOT + 9;
+        let before = changed(&set.draw(&mut off), &empty).len();
+        let drawn = b.texels.iter().filter(|t| t.cover != Cover::None).count();
+        assert!(before * 10 >= drawn * 9, "{name}: {before} of {drawn} seen");
+    }
+    assert!(tried > 3, "only {tried} models are small enough to try");
+}
+
+#[test]
+fn the_nearer_one_is_in_front_in_any_order() {
+    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut off = Offscreen::new().expect("something to draw with");
+    let content = content();
+    let yard = Yard::new(&content, false);
+    let sprite = |name: &str, y| {
+        let model = content.models.find(name).expect("a model");
+        let strip = yard.things.id(model, "idle", Dir8::S);
+        Sprite::new(strip, Point::new(128, y), 0)
+    };
+    let (tree, chest) = (sprite("tree", 100), sprite("chest", 108));
+    let mut set = Set::new(&yard);
+    set.sprites = vec![chest];
+    let alone = set.draw(&mut off);
+    set.sprites = vec![tree, chest];
+    let one = set.draw(&mut off);
+    set.sprites = vec![chest, tree];
+    assert!(set.draw(&mut off) == one, "the order of the list shows");
+    let bare = Set::new(&yard).draw(&mut off);
+    // The chest hides the trunk: its own pixels are as if the tree were not there.
+    let Fetch::Ready(s) = yard.strip(chest.strip) else {
+        panic!("no chest");
+    };
+    let b = &s.frames[0];
+    let solid = |p: &Point| {
+        let (x, y) = (p.x - chest.at.x + b.pivot.x, p.y - chest.at.y + b.pivot.y);
+        b.get(x, y).is_some_and(|t| t.cover != Cover::None)
+    };
+    let hidden: Vec<Point> = changed(&alone, &one).into_iter().filter(solid).collect();
+    assert!(hidden.is_empty(), "the tree covers the chest at {hidden:?}");
+    assert!(changed(&bare, &one).len() > changed(&bare, &alone).len());
+}
+
+#[test]
+fn light_stays_where_it_belongs() {
+    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut off = Offscreen::new().expect("something to draw with");
+    let content = content();
+    let yard = Yard::new(&content, false);
+    let model = content.models.find("tree").expect("a tree");
+    let mut set = Set::new(&yard);
+    set.sprites = vec![Sprite::new(
+        yard.things.id(model, "idle", Dir8::S),
+        Point::new(100, 120),
+        0,
+    )];
+    let plain = set.draw(&mut off);
+
+    set.shadows = true;
+    let shaded = set.draw(&mut off);
+    let dark = changed(&plain, &shaded);
+    assert!(dark.len() > 100, "the tree throws no shadow");
+    for p in dark {
+        let i = (p.y * SIZE.0 as i32 + p.x) as usize;
+        assert!(sum(shaded[i]) <= sum(plain[i]), "a shadow lights up {p:?}");
+    }
+    set.shadows = false;
+
+    let (at, reach) = (Point::new(190, 90), 40.0);
+    set.lamps = vec![Lamp {
+        at,
+        z: 0,
+        up: 12,
+        reach,
+        color: [1.0, 0.7, 0.4],
+        power: 1.0,
+    }];
+    let lit = changed(&plain, &set.draw(&mut off));
+    assert!(lit.len() > 1000, "the lamp hardly shines");
+    for p in lit {
+        let far = f64::from((p.x - at.x).pow(2) + (p.y - at.y).pow(2)).sqrt();
+        assert!(far <= f64::from(reach) + 1.0, "it shines on {p:?}");
+    }
+    set.lamps.clear();
+
+    set.dots = vec![Dot {
+        at: Point::new(200, 150),
+        z: 0,
+        up: 20,
+        color: [255, 0, 255],
+        cover: 1.0,
+        glow: 0.0,
+        shape: DotShape::Block(2, 2),
+    }];
+    let dots = changed(&plain, &set.draw(&mut off));
+    assert_eq!(dots.len(), 4, "a dot of four pixels");
+    assert!(
+        dots.iter()
+            .all(|p| (p.x - 200).abs() <= 2 && (p.y - 130).abs() <= 2)
+    );
+}

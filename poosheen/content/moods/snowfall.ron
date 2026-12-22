@@ -3,11 +3,11 @@
     about: "Pale and still.",
     over: Event,
     keys: [
-        (at: 0,  sun_power: 0.08, sky: 0x6088d0, sky_power: 0.32, haze: 0.7),
-        (at: 6,  sun_power: 0.2,  sky: 0xa0b0e0, sky_power: 0.6,  haze: 0.4),
-        (at: 9,  sun_power: 0.35, sky: 0xd0e0ff, sky_power: 0.82, haze: 0.1),
-        (at: 17, sun_power: 0.35, sky: 0xc0c8f8, sky_power: 0.72, haze: 0.2),
-        (at: 20, sun_power: 0.08, sky: 0x6080d0, sky_power: 0.34, haze: 0.7),
+        (at: 0,  sun_power: 0.2,  sky: 0x6c90f0, sky_power: 0.58, haze: 0.7),
+        (at: 6,  sun_power: 0.3,  sky: 0xb0bcf0, sky_power: 0.7,  haze: 0.4),
+        (at: 9,  sun_power: 0.4,  sky: 0xe4ecff, sky_power: 0.76, haze: 0.1),
+        (at: 17, sun_power: 0.4,  sky: 0xd8dcff, sky_power: 0.72, haze: 0.2),
+        (at: 20, sun_power: 0.2,  sky: 0x7490f0, sky_power: 0.6,  haze: 0.7),
     ],
     brings: [("snow", 1)],
 )

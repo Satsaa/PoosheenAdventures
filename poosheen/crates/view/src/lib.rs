@@ -20,6 +20,7 @@ pub mod offscreen;
 mod overview;
 mod render;
 mod scene;
+mod things;
 mod viewer;
 
 pub use frame::*;
@@ -27,4 +28,5 @@ pub use maker::{Maker, Say};
 pub use overview::Overview;
 pub use render::{MAX_LAMPS, Renderer, Stats, features, limits};
 pub use scene::{Art, Body, Scene, Studio};
+pub use things::Things;
 pub use viewer::{Settings, Switch, Took, Viewer, ZOOMS, Zoom};
