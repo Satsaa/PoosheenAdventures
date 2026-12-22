@@ -1,0 +1,19 @@
+(
+    name: "Taiga",
+    tags: ["forest", "cold", "trees"],
+    ground: [("forest_floor", 3), ("snow", 1), ("grass", 1)],
+    cliff: "rock",
+    likes: (warm: -0.65, wet: 0.45, high: 0.1),
+    words: [
+        "Frost", "Fir", "Raven", "Winter", "Hollow", "Long Night",
+        "Elk", "Resin", "Grey", "Silent", "Old", "Wolf",
+    ],
+    parts: [
+        (names: ["Pinewood", "Fir Grove", "Spruce Wood"], weight: 1.6),
+        (names: ["Glade", "Sun Break", "Pine Clearing"], likes: (rough: -0.4, warm: 0.2)),
+        (names: ["Cedar Hollow", "Cedar Glen", "Mistwood"], likes: (wet: 0.5, high: -0.2)),
+        (names: ["Vale", "Hollow", "Dell", "Valley"], likes: (high: -0.5)),
+        (names: ["Upland", "High Ground", "Heights"], likes: (high: 0.6)),
+        (names: ["Shore", "Strand", "Waterfront"], likes: (shore: 0.7), shapes: (depth: 0.65)),
+    ],
+)

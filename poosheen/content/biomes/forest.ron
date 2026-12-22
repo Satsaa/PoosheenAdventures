@@ -1,0 +1,20 @@
+(
+    name: "Forest",
+    tags: ["forest", "trees"],
+    ground: [("forest_floor", 3), ("grass", 2)],
+    cliff: "mossy_rock",
+    likes: (warm: 0.1, wet: 0.5),
+    weight: 1.3,
+    words: [
+        "Oak", "Moss", "Whisper", "Deep", "Fern", "Elder",
+        "Green", "Owl", "Bramble", "Tangle", "Acorn", "Stag",
+    ],
+    parts: [
+        (names: ["Woods", "Grove", "Woodland", "Copse"], weight: 1.6),
+        (names: ["Thicket", "Briarwood", "Bramble Grove"], likes: (wet: 0.35, warm: 0.2)),
+        (names: ["Clearing", "Green Hollow", "Glade"], likes: (wet: -0.2, rough: -0.4)),
+        (names: ["Vale", "Hollow", "Dell", "Valley"], likes: (high: -0.5)),
+        (names: ["Upland", "High Ground", "Heights"], likes: (high: 0.6)),
+        (names: ["Shore", "Strand", "Waterfront"], likes: (shore: 0.7), shapes: (depth: 0.65)),
+    ],
+)
