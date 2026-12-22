@@ -1,0 +1,14 @@
+(
+    name: "Cloud moss", ramp: "cloud_moss", tags: ["aloft", "soft"], covers: 63, ragged: 0.22,
+    ground: (layers: [
+        (pattern: Flat),
+        (pattern: Mottle(size: 1.5), cover: 0.35, shade: 1),
+        (pattern: Tufts(size: 0.22, lean: 0.1), cover: 0.25, stirs: 1),
+        (pattern: Flowers(size: 0.19), ramp: "blossom", cover: 0.02),
+        (pattern: Flowers(size: 0.17), ramp: "petal-white", cover: 0.03),
+    ]),
+    wall: (layers: [
+        (pattern: Crags(w: 0.6, h: 0.7), ramp: "sunstone", relief: 0.1),
+        (pattern: Cracks(size: 0.8), cover: 0.12),
+    ]),
+)

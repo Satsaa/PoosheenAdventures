@@ -92,7 +92,9 @@ impl<'c> Studio<'c> {
             if thing.span.is_some() {
                 continue;
             }
-            let Some((model, _)) = thing.models.get(t.seed as usize % thing.models.len().max(1))
+            let Some((model, _)) = thing
+                .models
+                .get(t.seed as usize % thing.models.len().max(1))
             else {
                 continue;
             };
@@ -157,9 +159,17 @@ impl<'c> Studio<'c> {
                     .collect();
                 let tile = Point::new(bx * BLOCK / px, by * BLOCK / px);
                 let here = room(tile);
-                let shade = if area.has(tile) { area.shade.get(area.index(tile)).copied().unwrap_or(1.0) } else { 1.0 };
+                let shade = if area.has(tile) {
+                    area.shade.get(area.index(tile)).copied().unwrap_or(1.0)
+                } else {
+                    1.0
+                };
                 let sky = sky(dim * shade);
-                let near: Vec<Lamp> = near.iter().filter(|l| here == 0 || l.1 == here || l.1 == 0).map(|l| l.0).collect();
+                let near: Vec<Lamp> = near
+                    .iter()
+                    .filter(|l| here == 0 || l.1 == here || l.1 == 0)
+                    .map(|l| l.0)
+                    .collect();
                 for y in by * BLOCK..((by + 1) * BLOCK).min(c.h) {
                     for x in bx * BLOCK..((bx + 1) * BLOCK).min(c.w) {
                         let k = (y * c.w + x) as usize;
@@ -179,17 +189,51 @@ impl<'c> Studio<'c> {
     }
 }
 
-
 /// Letters of three by five dots, a row to three bits.
 fn dots(c: char) -> u16 {
     match c.to_ascii_uppercase() {
-        'A' => 0o25755, 'B' => 0o65656, 'C' => 0o34443, 'D' => 0o65556, 'E' => 0o74647, 'F' => 0o74644,
-        'G' => 0o34553, 'H' => 0o55755, 'I' => 0o72227, 'J' => 0o11152, 'K' => 0o55655, 'L' => 0o44447,
-        'M' => 0o57755, 'N' => 0o65555, 'O' => 0o25552, 'P' => 0o65644, 'Q' => 0o25563, 'R' => 0o65655,
-        'S' => 0o34216, 'T' => 0o72222, 'U' => 0o55557, 'V' => 0o55552, 'W' => 0o55775, 'X' => 0o55255,
-        'Y' => 0o55222, 'Z' => 0o71247, '0' => 0o75557, '1' => 0o26227, '2' => 0o61247, '3' => 0o61216,
-        '4' => 0o55711, '5' => 0o74616, '6' => 0o34652, '7' => 0o71222, '8' => 0o25252, '9' => 0o25316,
-        '-' => 0o00700, '.' => 0o00002, ',' => 0o00024, ':' => 0o02020, '+' => 0o02720, '!' => 0o22202,
+        'A' => 0o25755,
+        'B' => 0o65656,
+        'C' => 0o34443,
+        'D' => 0o65556,
+        'E' => 0o74647,
+        'F' => 0o74644,
+        'G' => 0o34553,
+        'H' => 0o55755,
+        'I' => 0o72227,
+        'J' => 0o11152,
+        'K' => 0o55655,
+        'L' => 0o44447,
+        'M' => 0o57755,
+        'N' => 0o65555,
+        'O' => 0o25552,
+        'P' => 0o65644,
+        'Q' => 0o25563,
+        'R' => 0o65655,
+        'S' => 0o34216,
+        'T' => 0o72222,
+        'U' => 0o55557,
+        'V' => 0o55552,
+        'W' => 0o55775,
+        'X' => 0o55255,
+        'Y' => 0o55222,
+        'Z' => 0o71247,
+        '0' => 0o75557,
+        '1' => 0o26227,
+        '2' => 0o61247,
+        '3' => 0o61216,
+        '4' => 0o55711,
+        '5' => 0o74616,
+        '6' => 0o34652,
+        '7' => 0o71222,
+        '8' => 0o25252,
+        '9' => 0o25316,
+        '-' => 0o00700,
+        '.' => 0o00002,
+        ',' => 0o00024,
+        ':' => 0o02020,
+        '+' => 0o02720,
+        '!' => 0o22202,
         _ => 0,
     }
 }
@@ -229,7 +273,11 @@ pub fn plan(content: &Content, brief: &Brief, inside: &Inside, floor: usize) -> 
     let mut p = Picture::new(area.w * T, area.h * T + 40, [22, 20, 34]);
     for y in 0..area.h {
         for x in 0..area.w {
-            let c = match area.tile(Point::new(x, y)).and_then(Tile::whole).map(|c| (c.form, c.level)) {
+            let c = match area
+                .tile(Point::new(x, y))
+                .and_then(Tile::whole)
+                .map(|c| (c.form, c.level))
+            {
                 Some((Form::Floor, 0)) => [88, 86, 104],
                 Some((Form::Floor, _)) => [128, 122, 150],
                 Some((Form::Liquid { .. }, _)) => [52, 86, 150],
@@ -241,7 +289,10 @@ pub fn plan(content: &Content, brief: &Brief, inside: &Inside, floor: usize) -> 
     }
     for r in inside.rooms.iter().filter(|r| r.area as usize == floor) {
         for t in &r.tiles {
-            if matches!(area.tile(*t).and_then(Tile::whole).map(|c| c.form), Some(Form::Void)) {
+            if matches!(
+                area.tile(*t).and_then(Tile::whole).map(|c| c.form),
+                Some(Form::Void)
+            ) {
                 p.fill(t.x * T, t.y * T, T - 1, T - 1, [30, 24, 44]);
             }
         }
@@ -264,11 +315,20 @@ pub fn plan(content: &Content, brief: &Brief, inside: &Inside, floor: usize) -> 
     }
     let middle = |t: &[Point]| {
         let n = t.len().max(1) as i32;
-        (t.iter().map(|p| p.x * T + T / 2).sum::<i32>() / n, t.iter().map(|p| p.y * T + T / 2).sum::<i32>() / n)
+        (
+            t.iter().map(|p| p.x * T + T / 2).sum::<i32>() / n,
+            t.iter().map(|p| p.y * T + T / 2).sum::<i32>() / n,
+        )
     };
     let room = |n: u32| inside.rooms.iter().find(|r| r.node == n);
-    for w in inside.ways.iter().filter(|w| w.area as usize == floor && !w.tiles.is_empty()) {
-        let (Some(a), Some(b)) = (room(w.from), room(w.to)) else { continue };
+    for w in inside
+        .ways
+        .iter()
+        .filter(|w| w.area as usize == floor && !w.tiles.is_empty())
+    {
+        let (Some(a), Some(b)) = (room(w.from), room(w.to)) else {
+            continue;
+        };
         let c = if w.sight {
             [90, 150, 160]
         } else if w.secret {
@@ -308,7 +368,10 @@ pub fn plan(content: &Content, brief: &Brief, inside: &Inside, floor: usize) -> 
         p.write(x - holds.len() as i32 * 4, y + 4, &holds, [160, 240, 160]);
     }
     let _ = brief;
-    let title = format!("{} - {}", inside.areas[floor].name, content.ideas[inside.idea].name);
+    let title = format!(
+        "{} - {}",
+        inside.areas[floor].name, content.ideas[inside.idea].name
+    );
     p.write(10, area.h * T + 14, &title, [255, 255, 255]);
     p
 }

@@ -54,7 +54,9 @@ impl Proof {
             let floor = f.floor[(p.y * w + p.x) as usize][2];
             (floor != NONE).then_some(floor)
         });
-        let (n, got) = at.fold((0, 0), |(n, got), c| (n + 1, got + i32::from(self.reached(c))));
+        let (n, got) = at.fold((0, 0), |(n, got), c| {
+            (n + 1, got + i32::from(self.reached(c)))
+        });
         if n == 0 { 1.0 } else { got as f32 / n as f32 }
     }
 
@@ -69,7 +71,8 @@ impl Proof {
     pub fn have(&self, p: Place, content: &Content) -> Vec<Ref<Ability>> {
         let sure = self.sure[p as usize].as_ref();
         let all = content.abilities.iter().map(|a| a.0);
-        all.filter(|a| sure.is_some_and(|s| s.has(u32::from(a.index)))).collect()
+        all.filter(|a| sure.is_some_and(|s| s.has(u32::from(a.index))))
+            .collect()
     }
 }
 
@@ -86,17 +89,24 @@ fn lock(n: &Need) -> Lock {
 
 fn covered(t: &Placed) -> impl Iterator<Item = Point> + use<> {
     let (at, (w, h)) = (t.at, t.span);
-    (0..i32::from(h)).flat_map(move |y| (0..i32::from(w)).map(move |x| Point::new(at.x + x, at.y + y)))
+    (0..i32::from(h))
+        .flat_map(move |y| (0..i32::from(w)).map(move |x| Point::new(at.x + x, at.y + y)))
 }
 
 /// Bridges and stairs that run diagonally are no rectangle of tiles.
 fn slanted(t: &Placed, content: &Content) -> bool {
-    t.facing.diagonal() && content.grown_of(t.thing).is_none() && content.things[Ref::new(t.thing)].span.is_some()
+    t.facing.diagonal()
+        && content.grown_of(t.thing).is_none()
+        && content.things[Ref::new(t.thing)].span.is_some()
 }
 
 /// The triangles right before (or, `far`, behind) a diagonal span, across all its width.
 fn landing(t: &Placed, far: bool) -> Vec<(Point, Tri)> {
-    let along = if far { f32::from(t.span.0.max(1)) + 0.5 } else { -0.5 };
+    let along = if far {
+        f32::from(t.span.0.max(1)) + 0.5
+    } else {
+        -0.5
+    };
     let ((dx, dy), (rx, ry)) = (t.facing.delta(), t.facing.turn(2).delta());
     // `span` is long and wide here, in halves of a tile's diagonal.
     (0..t.span.1)
@@ -163,7 +173,11 @@ fn patches(area: &Area, content: &Content, problem: &mut Problem) -> Patches {
                 for (q, u) in t.neighbours(p) {
                     let Some(d) = area.cell(q, u) else { continue };
                     let j = area.index(q);
-                    if d.form == Form::Floor && d.level == c.level && !shut[j] && floor[j][u as usize] == NONE {
+                    if d.form == Form::Floor
+                        && d.level == c.level
+                        && !shut[j]
+                        && floor[j][u as usize] == NONE
+                    {
                         floor[j][u as usize] = me;
                         stack.push((q, u));
                     }
@@ -209,12 +223,24 @@ pub fn prove(
     let mut known: BTreeSet<(Place, Place, u32)> = BTreeSet::new();
     for k in 0..open {
         gates(&world.areas[k], content, |p, d| on(k, p, d), &mut problem);
-        spans(&world.areas[k], content, |p, d| on(k, p, d), &mut problem, &mut troubles);
+        spans(
+            &world.areas[k],
+            content,
+            |p, d| on(k, p, d),
+            &mut problem,
+            &mut troubles,
+        );
         for t in world.areas[k].things.iter().filter(|t| slanted(t, content)) {
             let a = &world.areas[k];
             let floor = |far: bool| -> BTreeSet<Place> {
                 let near = landing(t, far).into_iter().filter(|(p, _)| a.has(*p));
-                let near = near.map(|(p, u)| all[k].tile.get(&p).copied().unwrap_or(all[k].floor[a.index(p)][u as usize]));
+                let near = near.map(|(p, u)| {
+                    all[k]
+                        .tile
+                        .get(&p)
+                        .copied()
+                        .unwrap_or(all[k].floor[a.index(p)][u as usize])
+                });
                 near.filter(|f| *f != NONE).collect()
             };
             let me = problem.place();
@@ -222,7 +248,10 @@ pub fn prove(
                 let there = floor(far);
                 if there.is_empty() {
                     let name = &content.things[Ref::new(t.thing)].name;
-                    troubles.push(format!("{name} from {:?} to the {:?} ends before a wall", t.at, t.facing));
+                    troubles.push(format!(
+                        "{name} from {:?} to the {:?} ends before a wall",
+                        t.at, t.facing
+                    ));
                 }
                 for f in there {
                     problem.way(me, f, Lock::open(), true);
@@ -248,16 +277,32 @@ pub fn prove(
         // Whoever has been within finds open what was opened from there.
         // There is room for so many of these facts. Beyond that such doors count as shut, which is never too kind.
         let asks = b.doors.iter().any(|d| !d.2) && next < crate::stuck::ROOM;
-        let been = if asks { Lock::fact(next) } else { Lock::never() };
+        let been = if asks {
+            Lock::fact(next)
+        } else {
+            Lock::never()
+        };
         if asks {
             problem.give(within, Got::Fact(next), Lock::open());
             next += 1;
         }
-        let needs = b.have.iter().fold(Lock::open(), |l, a| l.and(&Lock::fact(u32::from(a.index))));
+        let needs = b
+            .have
+            .iter()
+            .fold(Lock::open(), |l, a| l.and(&Lock::fact(u32::from(a.index))));
         for (n, (.., first)) in b.doors.iter().enumerate() {
             let d = problem.place();
             doors.insert((i as u32, n), d);
-            problem.way(d, within, if *first { needs.clone() } else { needs.and(&been) }, false);
+            problem.way(
+                d,
+                within,
+                if *first {
+                    needs.clone()
+                } else {
+                    needs.and(&been)
+                },
+                false,
+            );
             problem.way(within, d, Lock::open(), false);
         }
         for t in treasures {
@@ -275,12 +320,19 @@ pub fn prove(
             if k >= open {
                 // Of several doors to one floor, the one nearest to where the link comes out.
                 let near = built.iter().enumerate().flat_map(|(i, b)| {
-                    b.doors.iter().enumerate().map(move |(n, d)| ((i as u32, n), d))
+                    b.doors
+                        .iter()
+                        .enumerate()
+                        .map(move |(n, d)| ((i as u32, n), d))
                 });
                 let near = near.filter(|(_, d)| d.0 == k as u32);
                 let far = |q: Point| (q.x - p.x).abs() + (q.y - p.y).abs();
                 let best = near.min_by_key(|(_, d)| far(d.1));
-                return best.filter(|(_, d)| far(d.1) <= 3).map(|(n, _)| doors[&n]).into_iter().collect();
+                return best
+                    .filter(|(_, d)| far(d.1) <= 3)
+                    .map(|(n, _)| doors[&n])
+                    .into_iter()
+                    .collect();
             }
             let a = &world.areas[k];
             let gate = a.things.iter().find(|t| {
@@ -295,7 +347,10 @@ pub fn prove(
             // One stands on it, before it, or a step through shallow water away.
             let me = problem.place();
             let form = a.tile(p).map(|t| t.cells[2].form);
-            let built = a.buildings.iter().any(|b| b.cell(p.x - b.at.x, p.y - b.at.y) != 0);
+            let built = a
+                .buildings
+                .iter()
+                .any(|b| b.cell(p.x - b.at.x, p.y - b.at.y) != 0);
             let mut around: Vec<Place> = Vec::new();
             if matches!(form, Some(Form::Wall { .. })) || built {
                 around.extend(on(k, p.step(Dir8::S), Dir8::N));
@@ -303,7 +358,8 @@ pub fn prove(
                 around.extend(on(k, p, Dir8::S));
                 for d in Dir8::CARDINAL {
                     let q = p.step(d);
-                    around.extend(on(k, q, d.opposite()).or_else(|| on(k, q.step(d), d.opposite())));
+                    around
+                        .extend(on(k, q, d.opposite()).or_else(|| on(k, q.step(d), d.opposite())));
                 }
             }
             around.sort_unstable();
@@ -322,12 +378,22 @@ pub fn prove(
             (Some(a), Some(b)) => {
                 problem.way(*a, *b, Lock::open(), l.back);
             }
-            _ => troubles.push(format!("the way from {:?} to {:?} leads nowhere", l.from, l.to)),
+            _ => troubles.push(format!(
+                "the way from {:?} to {:?} leads nowhere",
+                l.from, l.to
+            )),
         }
     }
     let mut proof = Proof {
-        base: Solver::new(Problem { gifts: vec![Vec::new()], ..Problem::default() }).solve(),
-        solver: Solver::new(Problem { gifts: vec![Vec::new()], ..Problem::default() }),
+        base: Solver::new(Problem {
+            gifts: vec![Vec::new()],
+            ..Problem::default()
+        })
+        .solve(),
+        solver: Solver::new(Problem {
+            gifts: vec![Vec::new()],
+            ..Problem::default()
+        }),
         sure: Vec::new(),
         troubles,
         below,
@@ -336,7 +402,9 @@ pub fn prove(
     };
     match proof.at(0, world.areas[0].w, world.start) {
         Some(p) => problem.start = p,
-        None => proof.troubles.push("one cannot stand where it all begins".into()),
+        None => proof
+            .troubles
+            .push("one cannot stand where it all begins".into()),
     }
     proof.solver = Solver::new(problem);
     proof.base = proof.solver.solve();
@@ -347,8 +415,15 @@ pub fn prove(
         }
     }
     let named = |p: Place| {
-        let door = doors.iter().find(|d| *d.1 == p).map(|d| (&built[d.0.0 as usize].name, d.0.1));
-        match (door, proof.sample(world, p), proof.below.iter().position(|b| *b == p)) {
+        let door = doors
+            .iter()
+            .find(|d| *d.1 == p)
+            .map(|d| (&built[d.0.0 as usize].name, d.0.1));
+        match (
+            door,
+            proof.sample(world, p),
+            proof.below.iter().position(|b| *b == p),
+        ) {
             (Some(d), ..) => format!("the door {} of {}", d.1, d.0),
             (_, Some((k, p)), _) => format!("{},{} in area {k}", p.x, p.y),
             (.., Some(b)) => format!("the inside of {}", built[b].name),
@@ -356,15 +431,24 @@ pub fn prove(
         }
     };
     let mut into: BTreeMap<Place, (Place, Vec<u32>)> = BTreeMap::new();
-    for (from, to, had) in crate::stuck::stuck(proof.solver.problem(), content.abilities.len() as u32) {
+    for (from, to, had) in
+        crate::stuck::stuck(proof.solver.problem(), content.abilities.len() as u32)
+    {
         into.entry(to).or_insert((from, had));
     }
     let stuck: Vec<String> = into
         .iter()
         .map(|(to, (from, had))| {
             let can = had.iter().filter(|f| **f < content.abilities.len() as u32);
-            let had: Vec<&str> = can.map(|f| content.abilities.name(Ref::new(*f as u16))).collect();
-            format!("one can get stuck at {}, coming from {} with {}", named(*to), named(*from), had.join(", "))
+            let had: Vec<&str> = can
+                .map(|f| content.abilities.name(Ref::new(*f as u16)))
+                .collect();
+            format!(
+                "one can get stuck at {}, coming from {} with {}",
+                named(*to),
+                named(*from),
+                had.join(", ")
+            )
         })
         .collect();
     proof.lost = into.keys().copied().collect();
@@ -382,12 +466,23 @@ impl Proof {
             let mut of: BTreeMap<Place, BTreeSet<Point>> = BTreeMap::new();
             for (i, t) in f.floor.iter().enumerate() {
                 for p in t.iter().filter(|p| self.lost.binary_search(p).is_ok()) {
-                    of.entry(*p).or_default().insert(Point::new(i as i32 % w, i as i32 / w));
+                    of.entry(*p)
+                        .or_default()
+                        .insert(Point::new(i as i32 % w, i as i32 / w));
                 }
             }
-            let ends = || world.links.iter().flat_map(|l| [l.from, l.to]).filter(|e| e.0 as usize == k).map(|e| e.1);
+            let ends = || {
+                world
+                    .links
+                    .iter()
+                    .flat_map(|l| [l.from, l.to])
+                    .filter(|e| e.0 as usize == k)
+                    .map(|e| e.1)
+            };
             for tiles in of.into_values() {
-                let near = |p: Point| Dir8::ALL.iter().any(|d| tiles.contains(&p.step(*d))) || tiles.contains(&p);
+                let near = |p: Point| {
+                    Dir8::ALL.iter().any(|d| tiles.contains(&p.step(*d))) || tiles.contains(&p)
+                };
                 if tiles.len() <= most && !ends().any(near) {
                     out.push((k, tiles.into_iter().collect()));
                 }
@@ -402,7 +497,8 @@ impl Proof {
             let w = world.areas[k].w;
             let i = f.floor.iter().position(|t| t.contains(&p));
             let at = i.map(|i| Point::new(i as i32 % w, i as i32 / w));
-            at.or_else(|| f.tile.iter().find(|t| *t.1 == p).map(|t| *t.0)).map(|p| (k, p))
+            at.or_else(|| f.tile.iter().find(|t| *t.1 == p).map(|t| *t.0))
+                .map(|p| (k, p))
         })
     }
 }
@@ -414,7 +510,11 @@ fn gates(
     on: impl Fn(Point, Dir8) -> Option<Place>,
     problem: &mut Problem,
 ) {
-    for t in area.things.iter().filter(|t| content.grown_of(t.thing).is_none()) {
+    for t in area
+        .things
+        .iter()
+        .filter(|t| content.grown_of(t.thing).is_none())
+    {
         let thing = &content.things[Ref::new(t.thing)];
         if thing.stands != Stands::Floor {
             continue;
@@ -448,17 +548,24 @@ fn spans(
     problem: &mut Problem,
     troubles: &mut Vec<String>,
 ) {
-    for t in area.things.iter().filter(|t| content.grown_of(t.thing).is_none()) {
+    for t in area
+        .things
+        .iter()
+        .filter(|t| content.grown_of(t.thing).is_none())
+    {
         let thing = &content.things[Ref::new(t.thing)];
         if thing.span.is_none() || slanted(t, content) {
             continue;
         }
         let open = thing.span.is_some_and(|s| content.spans[s].open);
         // A bank may be cut slantwise under it, but over nothing there is no bridge.
-        let over = covered(t).filter_map(|p| area.tile(p)).flat_map(|t| &t.cells).any(|c| match thing.stands {
-            Stands::Up => matches!(c.form, Form::Wall { .. }),
-            _ => matches!(c.form, Form::Void | Form::Liquid { .. }),
-        });
+        let over = covered(t)
+            .filter_map(|p| area.tile(p))
+            .flat_map(|t| &t.cells)
+            .any(|c| match thing.stands {
+                Stands::Up => matches!(c.form, Form::Wall { .. }),
+                _ => matches!(c.form, Form::Void | Form::Liquid { .. }),
+            });
         if !over {
             troubles.push(format!("{} at {:?} lies on bare ground", thing.name, t.at));
         }
@@ -490,7 +597,9 @@ fn pointless(area: &Area, content: &Content, f: &Patches) -> Vec<String> {
     let spans: Vec<&Placed> = area
         .things
         .iter()
-        .filter(|t| content.grown_of(t.thing).is_none() && content.things[Ref::new(t.thing)].span.is_some())
+        .filter(|t| {
+            content.grown_of(t.thing).is_none() && content.things[Ref::new(t.thing)].span.is_some()
+        })
         .collect();
     let mut out = Vec::new();
     for t in &spans {
@@ -502,10 +611,17 @@ fn pointless(area: &Area, content: &Content, f: &Patches) -> Vec<String> {
             // From the middle of one end to that of the other: their corners may lie on one bank.
             let tiles = |far: bool| {
                 let end = landing(t, far);
-                end.get(end.len() / 2).map(|l| l.0).into_iter().filter(|p| area.has(*p)).collect()
+                end.get(end.len() / 2)
+                    .map(|l| l.0)
+                    .into_iter()
+                    .filter(|p| area.has(*p))
+                    .collect()
             };
             if let Some(n) = steps(area, f, &tiles(false), &tiles(true), &BTreeSet::new(), NEAR) {
-                out.push(format!("{} at {:?} is walked around in {n} steps", thing.name, t.at));
+                out.push(format!(
+                    "{} at {:?} is walked around in {n} steps",
+                    thing.name, t.at
+                ));
             }
             continue;
         }
@@ -515,7 +631,10 @@ fn pointless(area: &Area, content: &Content, f: &Patches) -> Vec<String> {
         for (d, ahead) in [(t.facing, true), (t.facing.opposite(), false)] {
             let mut at = *t;
             while let Some(next) = spans.iter().find(|s| {
-                !slanted(s, content) && s.facing == t.facing && covered(at).any(|p| covered(s).any(|q| q == p.step(d))) && !flight.contains(s)
+                !slanted(s, content)
+                    && s.facing == t.facing
+                    && covered(at).any(|p| covered(s).any(|q| q == p.step(d)))
+                    && !flight.contains(s)
             }) {
                 at = next;
                 first &= ahead;
@@ -526,9 +645,23 @@ fn pointless(area: &Area, content: &Content, f: &Patches) -> Vec<String> {
             continue;
         }
         let on: BTreeSet<Point> = flight.iter().flat_map(|t| covered(t)).collect();
-        let off = |d: Dir8| on.iter().map(move |p| p.step(d)).filter(|p| !on.contains(p) && area.has(*p));
-        if let Some(n) = steps(area, f, &off(t.facing.opposite()).collect(), &off(t.facing).collect(), &on, NEAR) {
-            out.push(format!("{} at {:?} is walked around in {n} steps", thing.name, t.at));
+        let off = |d: Dir8| {
+            on.iter()
+                .map(move |p| p.step(d))
+                .filter(|p| !on.contains(p) && area.has(*p))
+        };
+        if let Some(n) = steps(
+            area,
+            f,
+            &off(t.facing.opposite()).collect(),
+            &off(t.facing).collect(),
+            &on,
+            NEAR,
+        ) {
+            out.push(format!(
+                "{} at {:?} is walked around in {n} steps",
+                thing.name, t.at
+            ));
         }
     }
     out
@@ -545,7 +678,11 @@ fn steps(
 ) -> Option<usize> {
     let walk = |p: Point| {
         let i = area.index(p);
-        (f.tile.contains_key(&p), f.floor[i][2] != NONE, area.tiles[i].cells[2].level)
+        (
+            f.tile.contains_key(&p),
+            f.floor[i][2] != NONE,
+            area.tiles[i].cells[2].level,
+        )
     };
     let mut seen = from.clone();
     let mut rim: Vec<Point> = seen.iter().copied().collect();
@@ -616,7 +753,11 @@ fn moves(area: &Area, content: &Content, f: &Patches) -> Vec<(Place, Place, Opti
             from(p, Some(*a), m, out);
         }
     });
-    for t in area.things.iter().filter(|t| content.grown_of(t.thing).is_none()) {
+    for t in area
+        .things
+        .iter()
+        .filter(|t| content.grown_of(t.thing).is_none())
+    {
         let thing = &content.things[Ref::new(t.thing)];
         for e in thing.mechanism.iter().flat_map(|m| &m.does) {
             if let Effect::Launches(m) = e {

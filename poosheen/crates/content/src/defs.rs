@@ -812,7 +812,9 @@ impl Habitat {
             let out = (a - v).max(v - b).max(0.0);
             f64::from(1.0 - out / FADES).max(0.0)
         };
-        air.map_or(1.0, |(warm, wet)| within(warm, self.warm) * within(wet, self.wet))
+        air.map_or(1.0, |(warm, wet)| {
+            within(warm, self.warm) * within(wet, self.wet)
+        })
     }
 }
 const fn any() -> (f32, f32) {

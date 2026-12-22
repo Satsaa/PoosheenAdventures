@@ -6,15 +6,29 @@ use pa_inside::{Brief, Entrance, Mouth};
 
 /// Names of briefs that [`brief`] knows.
 pub const ALL: [&str; 20] = [
-    "dungeon", "temple", "castle", "tower", "crypt", "ruin", "wing", "road", "cell", "cave", "tunnel", "den",
-    "great", "sea", "hole", "house", "family", "shop", "inn", "books",
+    "dungeon", "temple", "castle", "tower", "crypt", "ruin", "wing", "road", "cell", "cave",
+    "tunnel", "den", "great", "sea", "hole", "house", "family", "shop", "inn", "books",
 ];
 
 pub fn brief(content: &Content, name: &str, seed: u64) -> Brief {
     let n = seed as usize;
-    let place = |p: &str| content.places.find(p).unwrap_or_else(|| panic!("no place {p}"));
-    let can = |a: &[&str]| a.iter().filter_map(|a| content.abilities.find(a)).collect::<Vec<_>>();
-    let thing = |t: &str| content.things.find(t).unwrap_or_else(|| panic!("no thing {t}"));
+    let place = |p: &str| {
+        content
+            .places
+            .find(p)
+            .unwrap_or_else(|| panic!("no place {p}"))
+    };
+    let can = |a: &[&str]| {
+        a.iter()
+            .filter_map(|a| content.abilities.find(a))
+            .collect::<Vec<_>>()
+    };
+    let thing = |t: &str| {
+        content
+            .things
+            .find(t)
+            .unwrap_or_else(|| panic!("no thing {t}"))
+    };
     let exit = |x: i32, mouth: Mouth, first: bool| Entrance {
         at: Point::new(x, 0),
         facing: Dir8::S,
@@ -22,8 +36,18 @@ pub fn brief(content: &Content, name: &str, seed: u64) -> Brief {
         first,
     };
     let treasures = [
-        "hook", "swim-ring", "maple-leaf", "hammer", "lantern", "gloves", "fire-rod", "shovel", "bomb", "ocarina",
-        "sword", "slingshot",
+        "hook",
+        "swim-ring",
+        "maple-leaf",
+        "hammer",
+        "lantern",
+        "gloves",
+        "fire-rod",
+        "shovel",
+        "bomb",
+        "ocarina",
+        "sword",
+        "slingshot",
     ];
     let around = [
         vec!["wooded", "grass"],
@@ -54,7 +78,10 @@ pub fn brief(content: &Content, name: &str, seed: u64) -> Brief {
             b
         }
         "cell" => Brief::new(place("ruin"), Why::Secret),
-        "cave" => Brief::new(place("cave"), [Why::Secret, Why::Refuge, Why::Quest, Why::Home][n % 4]),
+        "cave" => Brief::new(
+            place("cave"),
+            [Why::Secret, Why::Refuge, Why::Quest, Why::Home][n % 4],
+        ),
         "tunnel" => {
             let mut b = Brief::new(place("cave"), Why::Passage);
             b.entrances.push(exit(30, Mouth::Door, true));
@@ -82,7 +109,10 @@ pub fn brief(content: &Content, name: &str, seed: u64) -> Brief {
         }
         "hole" => {
             let mut b = Brief::new(place("cave"), Why::Secret);
-            b.entrances = vec![exit(0, Mouth::Hole { lift: false }, true), exit(12, Mouth::Door, false)];
+            b.entrances = vec![
+                exit(0, Mouth::Hole { lift: false }, true),
+                exit(12, Mouth::Door, false),
+            ];
             b
         }
         _ => {
@@ -90,7 +120,10 @@ pub fn brief(content: &Content, name: &str, seed: u64) -> Brief {
                 "shop" => ("shop", Why::Trade),
                 "inn" => ("inn", Why::Trade),
                 "books" => ("hall-of-books", Why::Home),
-                _ => (["house", "workshop"][n % 2 * usize::from(name == "house")], Why::Home),
+                _ => (
+                    ["house", "workshop"][n % 2 * usize::from(name == "house")],
+                    Why::Home,
+                ),
             };
             let mut b = Brief::new(place(p), why);
             b.threat = 0.0;
@@ -104,6 +137,7 @@ pub fn brief(content: &Content, name: &str, seed: u64) -> Brief {
             b
         }
     };
-    b.tags.extend(around[n % around.len()].iter().map(|s| (*s).to_owned()));
+    b.tags
+        .extend(around[n % around.len()].iter().map(|s| (*s).to_owned()));
     b
 }

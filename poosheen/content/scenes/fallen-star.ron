@@ -1,0 +1,21 @@
+(
+    name: "Where a star came down",
+    about: "The ground has not got over it yet.",
+    often: 0.2,
+    at: [("ledge", 0), ("stars", 3)],
+    only: ["aloft"],
+    landmark: true,
+    lay: [
+        "..l.l..",
+        ".x...x.",
+        "l..*..l",
+        ".x...x.",
+        "..l.l..",
+    ],
+    key: {
+        'l': Any([("star-lily", 1)]),
+        'x': Any([("crystal-cluster", 2), ("star-lily", 1)]),
+        '*': Prize([("chest", 1)]),
+    },
+    ground: Some("crystal"),
+)

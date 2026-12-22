@@ -74,9 +74,11 @@ const WORTH: usize = 260;
 /// What a tile is, if it is that all over. Two grounds may meet on it, as long as one walks across.
 pub fn whole(t: &core_::Tile) -> Option<Cell> {
     let c = t.cells[2];
-    t.cells.iter().all(|o| (o.form, o.level) == (c.form, c.level)).then_some(c)
+    t.cells
+        .iter()
+        .all(|o| (o.form, o.level) == (c.form, c.level))
+        .then_some(c)
 }
-
 
 impl Field {
     pub fn new(area: Area, sky: bool) -> Self {
@@ -133,7 +135,9 @@ impl Field {
     }
 
     fn floor(&self, p: Point) -> Option<i8> {
-        self.area.tile(p).and_then(whole)
+        self.area
+            .tile(p)
+            .and_then(whole)
             .filter(|c| c.form == Form::Floor)
             .map(|c| c.level)
     }
@@ -172,9 +176,14 @@ impl Field {
     /// How well something does on a tile, by its habitat: 1 for what does not care.
     pub fn suits(&self, content: &Content, thing: &content::Thing, p: Point) -> f64 {
         let Some(h) = &thing.habitat else { return 1.0 };
-        let Some(t) = self.area.tile(p) else { return 0.0 };
+        let Some(t) = self.area.tile(p) else {
+            return 0.0;
+        };
         let c = t.cells[2];
-        h.fit(&content.materials[Ref::new(c.material)].tags, self.air.as_ref().map(|a| a.at(p, c.level)))
+        h.fit(
+            &content.materials[Ref::new(c.material)].tags,
+            self.air.as_ref().map(|a| a.at(p, c.level)),
+        )
     }
 
     pub fn region(&self, p: Point) -> Option<u16> {
@@ -281,7 +290,9 @@ pub fn ends(n: &Neck) -> [Point; 2] {
     ]
 }
 
-fn rooms(f: &mut Field) {
+/// Works out anew how much room there is around each tile.
+pub fn rooms(f: &mut Field) {
+    f.room.fill(0);
     let (w, h) = (f.area.w, f.area.h);
     let same = |f: &Field, p: Point, q: Point| {
         f.area.has(q) && f.zone[f.area.index(q)] == f.zone[f.area.index(p)]
@@ -294,11 +305,21 @@ fn rooms(f: &mut Field) {
         let near = around
             .iter()
             .map(|(dx, dy)| Point::new(p.x + dx, p.y + dy))
-            .map(|q| if same(f, p, q) { f.room[f.area.index(q)] } else { 0 })
+            .map(|q| {
+                if same(f, p, q) {
+                    f.room[f.area.index(q)]
+                } else {
+                    0
+                }
+            })
             .min()
             .unwrap_or(0)
             .saturating_add(1);
-        f.room[i] = if f.room[i] == 0 { near } else { f.room[i].min(near) };
+        f.room[i] = if f.room[i] == 0 {
+            near
+        } else {
+            f.room[i].min(near)
+        };
     };
     for y in 0..h {
         for x in 0..w {
@@ -317,9 +338,17 @@ fn find_necks(f: &Field, field: usize) -> Vec<Neck> {
     let a = &f.area;
     let mut found: Vec<(i32, i32, i32, Neck)> = Vec::new();
     for across in [Dir8::E, Dir8::S] {
-        let (lines, long) = if across == Dir8::E { (a.h, a.w) } else { (a.w, a.h) };
+        let (lines, long) = if across == Dir8::E {
+            (a.h, a.w)
+        } else {
+            (a.w, a.h)
+        };
         let at = |line: i32, i: i32| {
-            if across == Dir8::E { Point::new(i, line) } else { Point::new(line, i) }
+            if across == Dir8::E {
+                Point::new(i, line)
+            } else {
+                Point::new(line, i)
+            }
         };
         // Runs of ground in each line: from, to, level.
         let runs: Vec<Vec<(i32, i32, i8)>> = (0..lines)
@@ -392,9 +421,19 @@ pub fn gaps(f: &Field) -> BTreeMap<(u32, u32), Vec<Gap>> {
     let a = &f.area;
     let mut out: BTreeMap<(u32, u32), Vec<Gap>> = BTreeMap::new();
     for dir in [Dir8::E, Dir8::S] {
-        let (lines, long) = if dir == Dir8::E { (a.h, a.w) } else { (a.w, a.h) };
+        let (lines, long) = if dir == Dir8::E {
+            (a.h, a.w)
+        } else {
+            (a.w, a.h)
+        };
         for line in 0..lines {
-            let at = |i: i32| if dir == Dir8::E { Point::new(i, line) } else { Point::new(line, i) };
+            let at = |i: i32| {
+                if dir == Dir8::E {
+                    Point::new(i, line)
+                } else {
+                    Point::new(line, i)
+                }
+            };
             let mut last: Option<i32> = None;
             for i in 0..long {
                 if f.zone[a.index(at(i))] == NONE {
@@ -402,7 +441,9 @@ pub fn gaps(f: &Field) -> BTreeMap<(u32, u32), Vec<Gap>> {
                 }
                 if let Some(j) = last.filter(|j| *j + 1 < i && i - *j - 1 <= WIDEST) {
                     let (a, b) = (at(j), at(i));
-                    let between: Vec<Cell> = (j + 1..i).map_while(|k| f.area.tile(at(k)).and_then(whole)).collect();
+                    let between: Vec<Cell> = (j + 1..i)
+                        .map_while(|k| f.area.tile(at(k)).and_then(whole))
+                        .collect();
                     if between.len() as i32 == i - j - 1
                         && let Some(g) = gap(f, a, b, dir, &between)
                     {
@@ -431,9 +472,19 @@ fn gap(f: &Field, a: Point, b: Point, dir: Dir8, between: &[Cell]) -> Option<Gap
             Form::Void => over == Between::Void,
             _ => false,
         };
-        return between.iter().all(same).then_some(Gap { a, b, dir, over, len });
+        return between.iter().all(same).then_some(Gap {
+            a,
+            b,
+            dir,
+            over,
+            len,
+        });
     }
-    let (a, b, dir) = if la < lb { (a, b, dir) } else { (b, a, dir.opposite()) };
+    let (a, b, dir) = if la < lb {
+        (a, b, dir)
+    } else {
+        (b, a, dir.opposite())
+    };
     let tiers = la.abs_diff(lb);
     let face = dir.opposite();
     let deep = f.area.wall_depth(face) * tiers;
@@ -515,7 +566,11 @@ pub fn keep_landings(f: &mut Field, content: &Content) {
         for (p, _) in shores {
             of.entry(f.zone_at(p)).or_default().push(p);
         }
-        for p in of.into_iter().filter(|(z, ps)| *z != NONE && ps.len() <= FEW).flat_map(|z| z.1) {
+        for p in of
+            .into_iter()
+            .filter(|(z, ps)| *z != NONE && ps.len() <= FEW)
+            .flat_map(|z| z.1)
+        {
             if f.use_at(p) == Use::Free {
                 f.set(p, Use::Keep);
             }
@@ -527,7 +582,9 @@ pub fn keep_landings(f: &mut Field, content: &Content) {
 pub fn waters(area: &Area, content: &Content) -> Vec<(Point, Vec<(Point, i8)>)> {
     let swim = Moving::new(&Area::new("", area.kind, 0, 0), content).swims();
     let wet = |p: Point| {
-        area.tile(p).and_then(whole).filter(|c| matches!(c.form, Form::Liquid { .. }) && swim[usize::from(c.material)])
+        area.tile(p)
+            .and_then(whole)
+            .filter(|c| matches!(c.form, Form::Liquid { .. }) && swim[usize::from(c.material)])
     };
     let mut seen = vec![false; area.tiles.len()];
     let mut out = Vec::new();
@@ -543,7 +600,11 @@ pub fn waters(area: &Area, content: &Content) -> Vec<(Point, Vec<(Point, i8)>)> 
             for d in Dir8::ALL {
                 let near = q.step(d);
                 for s in [near, near.step(d)] {
-                    if area.tile(s).and_then(whole).is_some_and(|c| c.form == Form::Floor) {
+                    if area
+                        .tile(s)
+                        .and_then(whole)
+                        .is_some_and(|c| c.form == Form::Floor)
+                    {
                         shores.push((s, c.level));
                         break;
                     }
@@ -594,7 +655,10 @@ pub fn asks(content: &Content, lay: &[Lay], bar: Option<Ref<content::Thing>>) ->
                     let to = &content.moves[*m].to;
                     to.iter().any(|w| tags.iter().any(|t| t.0 == w.0))
                 };
-                let who = content.abilities.iter().find(|(_, _, a)| a.moves.iter().any(hold));
+                let who = content
+                    .abilities
+                    .iter()
+                    .find(|(_, _, a)| a.moves.iter().any(hold));
                 out.extend(who.map(|w| w.0));
             }
             _ => {}

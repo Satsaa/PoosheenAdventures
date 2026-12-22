@@ -1,0 +1,15 @@
+// Only in the sky: no land below has any of it.
+(
+    name: "Starmoor",
+    tags: ["aloft", "stars", "magic"],
+    ground: [("star_moss", 5), ("crystal", 1)],
+    cliff: "star_moss",
+    shapes: (hilliness: 1.1, water: 1),
+    weight: 0,
+    words: ["Midnight", "Comet", "Silent", "Twinkling", "Owl's", "Lantern", "Seventh", "Sleepless", "Fallen", "Moth", "Indigo", "Wishing"],
+    parts: [
+        (names: ["Moor", "Heath", "Field"]),
+        (names: ["Hollow", "Crater", "Dell"]),
+        (names: ["Watch", "Height"]),
+    ],
+)

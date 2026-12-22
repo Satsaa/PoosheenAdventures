@@ -301,7 +301,10 @@ mod tests {
             notes: vec![1, 2, 3],
         };
         let bytes = write(&world);
-        assert_eq!(format!("{:?}", read::<World>(&bytes)), format!("{:?}", Some(world)));
+        assert_eq!(
+            format!("{:?}", read::<World>(&bytes)),
+            format!("{:?}", Some(world))
+        );
         assert!(read::<World>(&bytes[..bytes.len() - 1]).is_none());
     }
 }

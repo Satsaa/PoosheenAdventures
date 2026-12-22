@@ -1,0 +1,19 @@
+(
+    name: "Court of the winds",
+    about: "The stones wait on both sides, like everybody else.",
+    often: 0,
+    lay: [
+        "f.......f",
+        ".........",
+        "l.......l",
+        ".........",
+        "f.......f",
+        ".........",
+        "l.......l",
+    ],
+    key: {
+        'f': Any([("floating-stone", 1)]),
+        'l': Any([("star-lily", 1)]),
+    },
+    ground: Some("sun_slabs"),
+)

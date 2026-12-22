@@ -35,7 +35,14 @@ fn spots(w: &Work, n: NodeId, spot: Spot) -> Vec<Vec<Point>> {
     let (x0, y0, x1, y1) = (c.at.x, c.at.y, c.at.x + c.size.0 - 1, c.at.y + c.size.1 - 1);
     let walled = |p: Point, d: Dir8| {
         let t = plane.area.tile(p.step(d)).and_then(Tile::whole);
-        !has(p.step(d)) && matches!(t, Some(Cell { form: Form::Wall { .. }, .. }))
+        !has(p.step(d))
+            && matches!(
+                t,
+                Some(Cell {
+                    form: Form::Wall { .. },
+                    ..
+                })
+            )
     };
     let mut all: Vec<Point> = match spot {
         Spot::Head => c
@@ -56,7 +63,12 @@ fn spots(w: &Work, n: NodeId, spot: Spot) -> Vec<Vec<Point>> {
                 (closed(Dir8::N) || closed(Dir8::S)) && (closed(Dir8::E) || closed(Dir8::W))
             })
             .collect(),
-        Spot::North => c.tiles.iter().copied().filter(|p| walled(*p, Dir8::N)).collect(),
+        Spot::North => c
+            .tiles
+            .iter()
+            .copied()
+            .filter(|p| walled(*p, Dir8::N))
+            .collect(),
         Spot::Sides => c
             .tiles
             .iter()
@@ -74,8 +86,13 @@ fn spots(w: &Work, n: NodeId, spot: Spot) -> Vec<Vec<Point>> {
             );
             let across: Vec<i32> = if c.symmetric && dx > 1 {
                 // From the middle outwards, with a way to the head of the room between the halves.
-                let west = c.axis().div_euclid(2) - (dx + c.axis().rem_euclid(2)) / 2 - i32::from(c.axis() % 2 == 0 && dx > 2);
-                (0..).map(|i| west - i * dx).take_while(|x| *x > x0).collect()
+                let west = c.axis().div_euclid(2)
+                    - (dx + c.axis().rem_euclid(2)) / 2
+                    - i32::from(c.axis() % 2 == 0 && dx > 2);
+                (0..)
+                    .map(|i| west - i * dx)
+                    .take_while(|x| *x > x0)
+                    .collect()
             } else {
                 (0..=cols.max(-1)).map(|i| left + i * dx).collect()
             };
@@ -106,7 +123,11 @@ fn spots(w: &Work, n: NodeId, spot: Spot) -> Vec<Vec<Point>> {
             };
             let on = spot == Spot::Afloat;
             let by = |p: &Point| Dir8::CARDINAL.into_iter().any(|d| gap(p.step(d)));
-            c.tiles.iter().copied().filter(|p| if on { gap(*p) } else { !gap(*p) && by(p) }).collect()
+            c.tiles
+                .iter()
+                .copied()
+                .filter(|p| if on { gap(*p) } else { !gap(*p) && by(p) })
+                .collect()
         }
         Spot::Around => {
             let f = c.focus;
@@ -175,7 +196,11 @@ fn place(w: &mut Work, n: NodeId, put: &Put, rng: &mut Rng) {
         if !rng.chance(f64::from(put.many)) && must == 0 {
             continue;
         }
-        if matches!(put.at, Spot::Strewn | Spot::North | Spot::Shore | Spot::Sides) && put.least == 0 {
+        if matches!(
+            put.at,
+            Spot::Strewn | Spot::North | Spot::Shore | Spot::Sides
+        ) && put.least == 0
+        {
             same = pick(w, &put.what, rng);
         }
         let Some(t) = same else { return };
@@ -256,11 +281,18 @@ fn passable(w: &mut Work, n: NodeId, t: &Thing, p: Point) -> bool {
         .iter()
         .map(|q| w.planes[k].owner(*q) == n.0 && w.planes[k].walk(*q))
         .collect();
-    let changes = (0..ring.len()).filter(|i| open[*i] != open[(*i + 1) % ring.len()]).count();
+    let changes = (0..ring.len())
+        .filter(|i| open[*i] != open[(*i + 1) % ring.len()])
+        .count();
     if changes <= 2 {
         return true;
     }
-    let ways: Vec<Point> = ring.iter().zip(&open).filter(|x| *x.1).map(|x| *x.0).collect();
+    let ways: Vec<Point> = ring
+        .iter()
+        .zip(&open)
+        .filter(|x| *x.1)
+        .map(|x| *x.0)
+        .collect();
     w.planes[k].flood(ways[0], n.0, |q| !tiles.contains(&q));
     ways.iter().all(|q| w.planes[k].reached(*q))
 }
@@ -281,7 +313,9 @@ fn light(w: &mut Work, n: NodeId, much: f32, rng: &mut Rng) {
     };
     let want = f64::from(much) * (0.8 + area / 70.0);
     let mut left = (want + rng.unit()) as i32;
-    let Some(lamp) = w.choose(&w.theme.lamps, rng) else { return };
+    let Some(lamp) = w.choose(&w.theme.lamps, rng) else {
+        return;
+    };
     let mut places: Vec<Vec<Point>> = spots(w, n, Spot::Around);
     places.extend(spots(w, n, Spot::Corners));
     let mut sides = spots(w, n, Spot::North);
@@ -312,7 +346,9 @@ fn sconces(w: &mut Work, n: NodeId, rng: &mut Rng) {
     if w.place.build == Built::Cavern {
         return;
     }
-    let Some(lamp) = w.tagged("wall-lamp", rng) else { return };
+    let Some(lamp) = w.tagged("wall-lamp", rng) else {
+        return;
+    };
     let c = &w.rooms[&n];
     let (x0, wide) = (c.at.x, c.size.0);
     let far = wide / 4;
@@ -320,7 +356,13 @@ fn sconces(w: &mut Work, n: NodeId, rng: &mut Rng) {
     for x in [x0 + far, x0 + wide - 1 - far] {
         // The topmost wall there that is free.
         let free = |p: &&Point| p.x == x && fits(w, n, lamp, p.step(Dir8::N)) && faces(w, n, **p);
-        at.extend(c.tiles.iter().filter(free).min_by_key(|p| p.y).map(|p| p.step(Dir8::N)));
+        at.extend(
+            c.tiles
+                .iter()
+                .filter(free)
+                .min_by_key(|p| p.y)
+                .map(|p| p.step(Dir8::N)),
+        );
     }
     let seed = rng.next_u64();
     for p in at {
@@ -331,8 +373,17 @@ fn sconces(w: &mut Work, n: NodeId, rng: &mut Rng) {
 /// Whether a wall one sees from the front rises north of a tile.
 fn faces(w: &Work, n: NodeId, p: Point) -> bool {
     let c = &w.rooms[&n];
-    let t = w.planes[c.plane].area.tile(p.step(Dir8::N)).and_then(Tile::whole);
-    matches!(t, Some(Cell { form: Form::Wall { face: Dir8::S, .. }, .. }))
+    let t = w.planes[c.plane]
+        .area
+        .tile(p.step(Dir8::N))
+        .and_then(Tile::whole);
+    matches!(
+        t,
+        Some(Cell {
+            form: Form::Wall { face: Dir8::S, .. },
+            ..
+        })
+    )
 }
 
 /// What glows by itself where nobody lit a lamp.

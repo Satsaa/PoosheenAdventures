@@ -1,0 +1,9 @@
+(
+    name: "Sun disc",
+    about: "It is always a little warmer on one side.",
+    tags: ["treasure", "curio"],
+    models: [("sun-disc", 1)],
+    // Found where these words hold, and nowhere else.
+    lives: [(at: "sky", weight: 4)],
+    item: (),
+)

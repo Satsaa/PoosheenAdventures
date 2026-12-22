@@ -25,18 +25,30 @@ pub fn shortcuts(w: &mut Work) {
                 let d = |n: &NodeId| w.cast.part[n].depth;
                 if d(a) > d(b) { (*a, *b) } else { (*b, *a) }
             };
-            let special = |n: NodeId| w.cast.part[&n].words.iter().any(|x| x == "secret" || x == "pit");
+            let special = |n: NodeId| {
+                w.cast.part[&n]
+                    .words
+                    .iter()
+                    .any(|x| x == "secret" || x == "pit")
+            };
             if w.rooms[a].plane != w.rooms[b].plane || special(deep) || special(early) {
                 continue;
             }
-            let walk = |w: &Work| w.plan.distances(early, |e| !e.data.sight && !(e.data.drop && e.to == early))[deep.0 as usize];
+            let walk = |w: &Work| {
+                w.plan
+                    .distances(early, |e| !e.data.sight && !(e.data.drop && e.to == early))
+                    [deep.0 as usize]
+            };
             let far = walk(w);
             // The longer the way back, the more it is worth.
             let worth = f64::from(w.place.shortcuts) * (f64::from(far.min(12)) - 2.0) / 3.0;
             if far < 3 || !rng.chance(worth) {
                 continue;
             }
-            let path = Path { drop: true, ..Path::default() };
+            let path = Path {
+                drop: true,
+                ..Path::default()
+            };
             let e = w.plan.join(deep, early, path);
             if !flaws(&w.plan, &story).is_empty() || !open_way(w, e, deep, early) {
                 w.plan.cut(e);
@@ -55,13 +67,22 @@ pub fn views(w: &mut Work) {
     }
     let mut rng = w.rng.fork("views");
     let nodes: Vec<NodeId> = w.cast.order.iter().map(|o| o.0).collect();
-    let word = |w: &Work, n: NodeId, all: &[&str]| w.cast.part[&n].words.iter().any(|x| all.contains(&x.as_str()));
+    let word = |w: &Work, n: NodeId, all: &[&str]| {
+        w.cast.part[&n]
+            .words
+            .iter()
+            .any(|x| all.contains(&x.as_str()))
+    };
     let mut pairs: Vec<(NodeId, NodeId, f64)> = Vec::new();
     for a in &nodes {
         for b in &nodes {
             let ahead = f64::from(w.cast.part[b].depth - w.cast.part[a].depth);
             let joined = w.plan.at(*a).any(|(_, e)| e.from == *b || e.to == *b);
-            if joined || ahead < 0.25 || w.rooms[a].plane != w.rooms[b].plane || word(w, *b, &["secret", "pit"]) {
+            if joined
+                || ahead < 0.25
+                || w.rooms[a].plane != w.rooms[b].plane
+                || word(w, *b, &["secret", "pit"])
+            {
                 continue;
             }
             // Whatever one will want most.
@@ -80,7 +101,14 @@ pub fn views(w: &mut Work) {
         && let Some(i) = rng.weighted(pairs.iter().map(|p| p.2))
     {
         let (a, b, _) = pairs.swap_remove(i);
-        let e = w.plan.join(a, b, Path { sight: true, ..Path::default() });
+        let e = w.plan.join(
+            a,
+            b,
+            Path {
+                sight: true,
+                ..Path::default()
+            },
+        );
         if open_way(w, e, a, b) {
             left -= 1;
             pairs.retain(|p| p.1 != b && p.0 != a);
@@ -158,7 +186,9 @@ fn plug(w: &mut Work, i: usize, t: Ref<Thing>, role: Option<u32>, rng: &mut Rng)
 }
 
 fn fill(w: &mut Work, i: usize, tag: &str, rng: &mut Rng) -> bool {
-    let Some(t) = w.tagged(tag, rng) else { return false };
+    let Some(t) = w.tagged(tag, rng) else {
+        return false;
+    };
     let grown = w.place.build == Built::Cavern;
     let (tiles, facing) = across(&w.holes[i], grown);
     let k = w.holes[i].plane;
@@ -171,7 +201,8 @@ fn fill(w: &mut Work, i: usize, tag: &str, rng: &mut Rng) -> bool {
 /// A frame around an open way, where one sees it from the front.
 fn arch(w: &mut Work, i: usize, rng: &mut Rng) {
     let h = &w.holes[i];
-    if w.place.build == Built::Cavern || !matches!(h.dir, Dir8::N | Dir8::S) || h.rows[0].len() != 1 {
+    if w.place.build == Built::Cavern || !matches!(h.dir, Dir8::N | Dir8::S) || h.rows[0].len() != 1
+    {
         return;
     }
     let (at, k) = (across(h, false).0[0], h.plane);
@@ -199,7 +230,11 @@ fn stopper(w: &Work, bar: &Bar, dir: Dir8, wide: usize, rng: &mut Rng) -> Option
         .filter(|(_, t)| t.size.1 == 1 && usize::from(t.size.0) <= wide)
         // What fills the way is best, and a real door looks better than a block.
         .map(|(r, t)| {
-            let good = if usize::from(t.size.0) == wide { 1.0 } else { 0.01 };
+            let good = if usize::from(t.size.0) == wide {
+                1.0
+            } else {
+                0.01
+            };
             (r, good * if t.stands == Stands::Wall { 8.0 } else { 1.0 })
         })
         .collect();
@@ -216,7 +251,9 @@ fn shut(w: &mut Work, i: usize, bar: &Bar, rng: &mut Rng) -> bool {
             {
                 return change(w, i, t, *s, rng);
             }
-            let Some(t) = w.choose(&hearing(w), rng) else { return false };
+            let Some(t) = w.choose(&hearing(w), rng) else {
+                return false;
+            };
             let (tiles, k) = (across(&w.holes[i], grown).0, w.holes[i].plane);
             if grown || tiles.len() == 1 {
                 let n = plug(w, i, t, Some(*s), rng);
@@ -269,11 +306,19 @@ fn shut_stairs(w: &mut Work, a: NodeId, b: NodeId, bar: &Bar, rng: &mut Rng) -> 
     let (k, door) = (l.from.0 as usize, l.from.1);
     let before = door.step(Dir8::S);
     // Only a door in a wall can be stood before.
-    if w.planes[k].area.tile(door).and_then(Tile::whole).is_some_and(|c| c.form == Form::Floor) {
+    if w.planes[k]
+        .area
+        .tile(door)
+        .and_then(Tile::whole)
+        .is_some_and(|c| c.form == Form::Floor)
+    {
         return false;
     }
     let (t, role) = match bar {
-        Bar::Signal(s) if *s >= w.scheme_states || state_thing(w.idea).is_none_or(|t| !opens(&w.content.things[t])) => {
+        Bar::Signal(s)
+            if *s >= w.scheme_states
+                || state_thing(w.idea).is_none_or(|t| !opens(&w.content.things[t])) =>
+        {
             (w.choose(&hearing(w), rng), Some(*s))
         }
         Bar::Signal(s) => (state_thing(w.idea), Some(*s)),
@@ -295,7 +340,9 @@ fn shut_stairs(w: &mut Work, a: NodeId, b: NodeId, bar: &Bar, rng: &mut Rng) -> 
 }
 
 pub fn opens(t: &Thing) -> bool {
-    t.mechanism.as_ref().is_some_and(|m| m.does.contains(&Effect::Opens))
+    t.mechanism
+        .as_ref()
+        .is_some_and(|m| m.does.contains(&Effect::Opens))
 }
 
 /// How wide a gap must be so that nobody gets over it by their own means.
@@ -324,9 +371,16 @@ fn deadly(w: &Work) -> Option<u16> {
         return Some(w.liquid);
     }
     let swims = |m: u16| {
-        w.content.materials[Ref::new(m)].liquid.is_some_and(|l| l.swimmable)
+        w.content.materials[Ref::new(m)]
+            .liquid
+            .is_some_and(|l| l.swimmable)
     };
-    let own = w.theme.liquid.iter().map(|x| x.0.index).find(|m| !swims(*m));
+    let own = w
+        .theme
+        .liquid
+        .iter()
+        .map(|x| x.0.index)
+        .find(|m| !swims(*m));
     own.or_else(|| {
         let mut all = w.content.materials.iter();
         let bad = |m: &content::Material| {
@@ -354,7 +408,10 @@ fn change(w: &mut Work, i: usize, t: Ref<Thing>, signal: u32, rng: &mut Rng) -> 
     let least = too_wide(w);
     let cell = if drains {
         match deadly(w) {
-            Some(m) => Cell { material: m, ..w.pool() },
+            Some(m) => Cell {
+                material: m,
+                ..w.pool()
+            },
             None => return false,
         }
     } else if spans {
@@ -362,7 +419,11 @@ fn change(w: &mut Work, i: usize, t: Ref<Thing>, signal: u32, rng: &mut Rng) -> 
     } else {
         return false;
     };
-    let widths: Vec<i32> = if drains { vec![3, 2] } else { vec![least + 1, least] };
+    let widths: Vec<i32> = if drains {
+        vec![3, 2]
+    } else {
+        vec![least + 1, least]
+    };
     for wide in widths {
         for side in [true, false] {
             let Some(m) = moat(w, i, side, 0, wide).or_else(|| moat(w, i, side, 1, wide)) else {
@@ -388,7 +449,11 @@ pub fn run(first: Point, d: Dir8, long: i32) -> (Point, (u16, u16)) {
     let (dx, dy) = d.delta();
     let last = Point::new(first.x + dx * (long - 1), first.y + dy * (long - 1));
     let at = Point::new(first.x.min(last.x), first.y.min(last.y));
-    let span = if dx == 0 { (1, long as u16) } else { (long as u16, 1) };
+    let span = if dx == 0 {
+        (1, long as u16)
+    } else {
+        (long as u16, 1)
+    };
     (at, span)
 }
 
@@ -418,7 +483,12 @@ fn moat(w: &mut Work, i: usize, far: bool, deep: i32, wide: i32) -> Option<Moat>
         return None;
     }
     let far_from = |p: Point| (p.x - front.x).abs().max((p.y - front.y).abs());
-    let others: Vec<Point> = c.fronts.iter().map(|f| f.0).filter(|p| *p != front).collect();
+    let others: Vec<Point> = c
+        .fronts
+        .iter()
+        .map(|f| f.0)
+        .filter(|p| *p != front)
+        .collect();
     if others.iter().any(|p| far_from(*p) <= deep + wide) {
         return None;
     }
@@ -427,7 +497,12 @@ fn moat(w: &mut Work, i: usize, far: bool, deep: i32, wide: i32) -> Option<Moat>
         c.tiles.iter().filter(on).copied().collect()
     };
     let (pocket, band) = (ring(0, deep), ring(deep + 1, deep + wide));
-    let rest: Vec<Point> = c.tiles.iter().filter(|p| far_from(**p) > deep + wide).copied().collect();
+    let rest: Vec<Point> = c
+        .tiles
+        .iter()
+        .filter(|p| far_from(**p) > deep + wide)
+        .copied()
+        .collect();
     let (dx, dy) = out.delta();
     let ahead = |d: i32| Point::new(front.x + dx * d, front.y + dy * d);
     let straight = (0..=deep + wide + 1).all(|d| c.has(ahead(d)));
@@ -475,7 +550,10 @@ fn dig(w: &mut Work, i: usize, far: bool, m: &Moat, cell: Cell) {
 /// A gap that asks for a move the player has or learns.
 fn gap_for(w: &mut Work, i: usize, a: Ref<Ability>, m: &Move, rng: &mut Rng) -> bool {
     let cell = if m.reach == Reach::Swim {
-        Cell { material: w.water, ..w.pool() }
+        Cell {
+            material: w.water,
+            ..w.pool()
+        }
     } else {
         Cell::default()
     };
@@ -489,8 +567,13 @@ fn gap_for(w: &mut Work, i: usize, a: Ref<Ability>, m: &Move, rng: &mut Rng) -> 
     let least = if m.reach == Reach::Swim || w.brief.have.contains(&a) {
         0
     } else {
-        let others = |b: &Ref<Ability>| *b != a && crossings(w.content, *b).any(|m| m.to.is_empty());
-        if w.brief.have.iter().chain(&w.brief.maybe).any(others) { too_wide(w) } else { 0 }
+        let others =
+            |b: &Ref<Ability>| *b != a && crossings(w.content, *b).any(|m| m.to.is_empty());
+        if w.brief.have.iter().chain(&w.brief.maybe).any(others) {
+            too_wide(w)
+        } else {
+            0
+        }
     };
     for wide in widths {
         if wide < least {
@@ -498,10 +581,16 @@ fn gap_for(w: &mut Work, i: usize, a: Ref<Ability>, m: &Move, rng: &mut Rng) -> 
         }
         for side in [true, false] {
             let hold = !m.to.is_empty();
-            let Some(moat) = moat(w, i, side, 1, wide) else { continue };
+            let Some(moat) = moat(w, i, side, 1, wide) else {
+                continue;
+            };
             let k = w.holes[i].plane;
             let n = if side { w.holes[i].b } else { w.holes[i].a };
-            let before = (w.planes[k].area.clone(), w.planes[k].solid.clone(), w.planes[k].kept.clone());
+            let before = (
+                w.planes[k].area.clone(),
+                w.planes[k].solid.clone(),
+                w.planes[k].kept.clone(),
+            );
             let old = (w.rooms[&n].focus, w.rooms[&n].worked);
             dig(w, i, side, &moat, cell);
             let near = moat.first.step(moat.out.opposite());
@@ -513,7 +602,9 @@ fn gap_for(w: &mut Work, i: usize, a: Ref<Ability>, m: &Move, rng: &mut Rng) -> 
                     .content
                     .things
                     .iter()
-                    .filter(|(_, _, t)| t.solid && m.to.iter().any(|x| t.tags.iter().any(|y| y.0 == x.0)))
+                    .filter(|(_, _, t)| {
+                        t.solid && m.to.iter().any(|x| t.tags.iter().any(|y| y.0 == x.0))
+                    })
                     .map(|(r, _, _)| (r, 1.0))
                     .collect();
                 let c = &w.rooms[&n];
@@ -524,7 +615,8 @@ fn gap_for(w: &mut Work, i: usize, a: Ref<Ability>, m: &Move, rng: &mut Rng) -> 
                     .find(|p| c.has(*p) && w.planes[k].loose(*p));
                 let beyond = far.step(moat.out);
                 let post = w.choose(&posts, rng);
-                let fits = c.has(beyond) && !w.planes[k].is_kept(beyond) && w.planes[k].loose(beyond);
+                let fits =
+                    c.has(beyond) && !w.planes[k].is_kept(beyond) && w.planes[k].loose(beyond);
                 if let (Some(t), Some(p), true) = (post, beside, fits) {
                     w.planes[k].put(w.content, t, p, Dir8::S, rng.next_u64(), None);
                     w.planes[k].put(w.content, t, beyond, Dir8::S, rng.next_u64(), None);
@@ -533,7 +625,8 @@ fn gap_for(w: &mut Work, i: usize, a: Ref<Ability>, m: &Move, rng: &mut Rng) -> 
                 }
             }
             if let (true, Some(used)) = (held, there_and_back(w, k, n, &moat.pocket, wide, m)) {
-                used.into_iter().for_each(|(a, b)| between(a, b).for_each(|p| w.planes[k].keep(p)));
+                used.into_iter()
+                    .for_each(|(a, b)| between(a, b).for_each(|p| w.planes[k].keep(p)));
                 return true;
             }
             (w.planes[k].area, w.planes[k].solid, w.planes[k].kept) = before;
@@ -553,17 +646,30 @@ fn between(a: Point, b: Point) -> impl Iterator<Item = Point> {
 }
 
 /// Whether a move leads out of a pocket and into it: from where to where, both ways.
-fn there_and_back(w: &Work, k: usize, n: NodeId, pocket: &[Point], wide: i32, m: &Move) -> Option<[(Point, Point); 2]> {
+fn there_and_back(
+    w: &Work,
+    k: usize,
+    n: NodeId,
+    pocket: &[Point],
+    wide: i32,
+    m: &Move,
+) -> Option<[(Point, Point); 2]> {
     let plane = &w.planes[k];
     let land = Land::new(&plane.area, w.content);
     let lands = |from: Point, inside: bool| {
         let all = reach(&land, m, Stand::on(from, 0));
-        let ok = |p: &Point| plane.walk(*p) && pocket.contains(p) == inside && plane.owner(*p) == n.0;
+        let ok =
+            |p: &Point| plane.walk(*p) && pocket.contains(p) == inside && plane.owner(*p) == n.0;
         all.iter().map(|l| l.at).find(ok)
     };
-    let out = pocket.iter().filter(|p| plane.walk(**p)).find_map(|p| Some((*p, lands(*p, false)?)))?;
+    let out = pocket
+        .iter()
+        .filter(|p| plane.walk(**p))
+        .find_map(|p| Some((*p, lands(*p, false)?)))?;
     let near = |p: &&Point| {
-        pocket.iter().any(|q| (p.x - q.x).abs().max((p.y - q.y).abs()) <= wide + 2)
+        pocket
+            .iter()
+            .any(|q| (p.x - q.x).abs().max((p.y - q.y).abs()) <= wide + 2)
     };
     let back = w.rooms[&n]
         .tiles

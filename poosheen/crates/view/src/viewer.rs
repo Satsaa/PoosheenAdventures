@@ -258,7 +258,10 @@ impl Viewer {
     /// itself stays as it is.
     fn show(&mut self, sight: Sight) {
         let (at, (w, h)) = sight;
-        self.centre = (f64::from(at.x) + f64::from(w) / 2.0, f64::from(at.y) + f64::from(h) / 2.0);
+        self.centre = (
+            f64::from(at.x) + f64::from(w) / 2.0,
+            f64::from(at.y) + f64::from(h) / 2.0,
+        );
         self.near = Some(self.zoom_for((w, h)));
     }
 
@@ -268,10 +271,15 @@ impl Viewer {
         let chosen = self.settings.zoom.min(ZOOMS.len() - 1);
         let fits = |i: &usize| {
             let s = self.scale_of(ZOOMS[*i]);
-            f64::from(w) * s <= f64::from(self.window.0) && f64::from(h) * s <= f64::from(self.window.1)
+            f64::from(w) * s <= f64::from(self.window.0)
+                && f64::from(h) * s <= f64::from(self.window.1)
         };
         let near = (0..=chosen).filter(|i| matches!(ZOOMS[*i], Zoom::Near(_)));
-        near.clone().rev().find(fits).or_else(|| near.min()).unwrap_or(chosen)
+        near.clone()
+            .rev()
+            .find(fits)
+            .or_else(|| near.min())
+            .unwrap_or(chosen)
     }
 
     pub fn rebuild(&mut self, seed: u64) {

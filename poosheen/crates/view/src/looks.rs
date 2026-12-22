@@ -120,11 +120,7 @@ impl Looks {
             thing.at.x * self.px + body.at.x,
             thing.at.y * self.px + body.at.y,
         );
-        let up = if on_floor {
-            self.deck(area, foot)
-        } else {
-            0
-        };
+        let up = if on_floor { self.deck(area, foot) } else { 0 };
         Some(Body { up, ..body })
     }
 
@@ -138,10 +134,7 @@ impl Looks {
         }
         let kind = &self.content.things[Ref::new(thing.thing)];
         // The hero wears what he finds, and has found nothing yet.
-        let folk = kind
-            .actor
-            .as_ref()
-            .is_some_and(|a| a.role == Role::Folk);
+        let folk = kind.actor.as_ref().is_some_and(|a| a.role == Role::Folk);
         let wears = if folk {
             self.clothes_of(kind.models.first()?.0, thing.seed)
         } else {

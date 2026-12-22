@@ -16,5 +16,5 @@
         's': Any([("altar", 1)]),
         'c': Prize([("chest", 1)]),
     },
-    ground: Some("calm_tiles"),
+    ground: Some("sun_slabs"),
 )

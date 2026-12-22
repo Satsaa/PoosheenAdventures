@@ -50,7 +50,10 @@ pub fn open(plan: &mut Plan, towns: &Towns, staged: &[Staged]) -> Option<(Point,
     }
     let c = corner(p);
     let a = &plan.fields[0].area;
-    let c = Point::new(c.x.clamp(0, (a.w - WIDE).max(0)), c.y.clamp(0, (a.h - HIGH).max(0)));
+    let c = Point::new(
+        c.x.clamp(0, (a.w - WIDE).max(0)),
+        c.y.clamp(0, (a.h - HIGH).max(0)),
+    );
     Some((c, (WIDE as u16, HIGH as u16)))
 }
 
@@ -78,20 +81,49 @@ impl Seen {
             .buildings
             .iter()
             .filter(|b| b.ruin < 40)
-            .map(|b| (b.at, i32::from(b.w), i32::from(b.h), 2 * i32::from(b.floors), b.shell, !b.doors.is_empty()))
+            .map(|b| {
+                (
+                    b.at,
+                    i32::from(b.w),
+                    i32::from(b.h),
+                    2 * i32::from(b.floors),
+                    b.shell,
+                    !b.doors.is_empty(),
+                )
+            })
             .collect();
-        let things = f.area.things.iter().filter(|t| content.things[Ref::new(t.thing)].stands == Stands::Floor);
-        let marks = staged.iter().filter(|s| s.field == 0 && content.scenes[s.scene].landmark).map(|s| s.at);
+        let things = f
+            .area
+            .things
+            .iter()
+            .filter(|t| content.things[Ref::new(t.thing)].stands == Stands::Floor);
+        let marks = staged
+            .iter()
+            .filter(|s| s.field == 0 && content.scenes[s.scene].landmark)
+            .map(|s| s.at);
         let marks: Vec<Point> = marks.collect();
         let mut draws: Vec<Point> = marks.clone();
-        draws.extend(houses.iter().map(|h| Point::new(h.0.x + h.1 / 2, h.0.y + h.2)));
+        draws.extend(
+            houses
+                .iter()
+                .map(|h| Point::new(h.0.x + h.1 / 2, h.0.y + h.2)),
+        );
         Self {
             draws,
             houses,
             things: things.map(|t| (t.at, t.thing)).collect(),
-            meet: towns.spots.iter().filter(|s| s.1.what == "middle").map(|s| s.1.at).collect(),
+            meet: towns
+                .spots
+                .iter()
+                .filter(|s| s.1.what == "middle")
+                .map(|s| s.1.at)
+                .collect(),
             marks,
-            roads: content.materials.iter().map(|(_, _, m)| m.tags.iter().any(|t| t.0 == "path")).collect(),
+            roads: content
+                .materials
+                .iter()
+                .map(|(_, _, m)| m.tags.iter().any(|t| t.0 == "path"))
+                .collect(),
         }
     }
 
@@ -146,9 +178,10 @@ impl Seen {
             }
         }
         let least = |v: f64, most: f64| v.min(most) / most;
-        let marks = self.marks.iter().filter(|m| (c.x + 1..c.x + WIDE - 1).contains(&m.x) && (c.y + 2..c.y + HIGH - 1).contains(&m.y));
-        3.0 * least(fronts, 2.5)
-            + 0.6 * least(looks.len() as f64, 2.0)
+        let marks = self.marks.iter().filter(|m| {
+            (c.x + 1..c.x + WIDE - 1).contains(&m.x) && (c.y + 2..c.y + HIGH - 1).contains(&m.y)
+        });
+        3.0 * least(fronts, 2.5) + 0.6 * least(looks.len() as f64, 2.0)
             - 5.0 * (roofs / all - 0.4).max(0.0)
             + 1.4 * least(share(road), 0.2)
             - 3.0 * (share(road) - 0.4).max(0.0)
@@ -161,18 +194,30 @@ impl Seen {
             + 0.5 * least(ground.values().filter(|n| **n > 8).count() as f64, 3.0)
             + 1.0 * least(marks.count() as f64, 1.0)
             - 6.0 * share(off)
-            + if f.area.tile(p).is_some_and(|t| self.roads[usize::from(t.cells[2].material)]) { 0.5 } else { 0.0 }
+            + if f
+                .area
+                .tile(p)
+                .is_some_and(|t| self.roads[usize::from(t.cells[2].material)])
+            {
+                0.5
+            } else {
+                0.0
+            }
     }
 }
 
 /// Puts the hero where it all begins.
 pub fn hero(plan: &Plan, world: &mut World) {
     let is = |t: &content::Thing| t.actor.as_ref().is_some_and(|a| a.role == Role::Hero);
-    let Some((r, ..)) = plan.content.things.iter().find(|t| is(t.2)) else { return };
+    let Some((r, ..)) = plan.content.things.iter().find(|t| is(t.2)) else {
+        return;
+    };
     // Whoever else stood there makes room.
     let content = plan.content;
     let start = plan.start;
-    world.areas[0].things.retain(|t| content.grown_of(t.thing).is_none() || apart(t.at, start) > 1);
+    world.areas[0]
+        .things
+        .retain(|t| content.grown_of(t.thing).is_none() || apart(t.at, start) > 1);
     world.areas[0].things.push(Placed {
         thing: r.index,
         at: start,
