@@ -5,7 +5,7 @@ use crate::pen;
 use crate::route::Line;
 use crate::{House, Lot, Site};
 use content::settle::{Road, Settlement};
-use content::{Content, Ref, Tag, Wanted};
+use content::{Content, Ref, Tag};
 use core_::{Placed, Point, Rng};
 use std::collections::VecDeque;
 
@@ -265,9 +265,5 @@ impl Work<'_> {
             last = next;
             (x, y) = (x + next.0, y + next.1);
         }
-    }
-
-    pub fn wants(&self, w: &Wanted) -> bool {
-        self.words.iter().any(|t| t.0 == w.0)
     }
 }

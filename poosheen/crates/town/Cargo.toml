@@ -14,9 +14,7 @@ libm.workspace = true
 rayon = "1"
 
 [dev-dependencies]
-tiles.workspace = true
-art.workspace = true
-png = "0.18"
+view = { path = "../view", package = "pa_view" }
 
 [lints]
 workspace = true

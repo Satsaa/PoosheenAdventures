@@ -8,7 +8,7 @@ use crate::work::{BUILT, DOOR, FAR, VEIL, WAY, Work};
 use crate::House;
 use content::settle::{Plan, Sense, Use};
 use content::{Ref, Shell};
-use core_::{Building, Point, Rng};
+use core_::{Building, Rng};
 
 /// A way to build that a settlement chose, by the tag it was asked for.
 pub type Habit = (String, Vec<(Ref<Shell>, f64)>);
@@ -284,11 +284,6 @@ impl Work<'_> {
         self.walk();
         self.sum();
         true
-    }
-
-    /// A tile's place in the settlement's marks, for those who know it by the world's.
-    pub fn at(&self, p: Point) -> Option<usize> {
-        self.g.index(p)
     }
 }
 

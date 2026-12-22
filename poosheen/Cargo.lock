@@ -1404,12 +1404,10 @@ name = "pa_town"
 version = "0.1.0"
 dependencies = [
  "libm",
- "pa_art",
  "pa_content",
  "pa_core",
  "pa_land",
- "pa_tiles",
- "png",
+ "pa_view",
  "rayon",
 ]
 
