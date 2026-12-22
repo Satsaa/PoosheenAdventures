@@ -1,0 +1,9 @@
+// Whoever is on top does the steering.
+(
+    names: ["Stacked", "Double"],
+    fit: (weight: 0.7, needs: ["jelly"], never: ["miniboss", "boss"]),
+    words: ["swarmer"],
+    leans: [("tall", -0.5), ("bulk", 0.3), ("drip", -0.6)],
+    wears: [("growth", ["growth-rider"])],
+    threat: 0.15,
+)

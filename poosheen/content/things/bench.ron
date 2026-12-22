@@ -1,7 +1,6 @@
 (
     name: "Bench",
-    tags: ["town"],
+    tags: ["furniture"],
     models: [("bench", 1)],
-    size: (2, 1),
     solid: true,
 )

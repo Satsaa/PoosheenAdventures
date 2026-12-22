@@ -1,0 +1,16 @@
+// A small one, sitting on its head and looking pleased.
+(
+    slot: "growth",
+    fit: (weight: 0),
+    sketch: (
+        bones: [(name: "rider", role: "ear", at: ("hx * 0.06", "-hy * 0.05", "hz * 0.86"))],
+        lets: [("rr", "hx * 0.60")],
+        parts: [
+            (bone: "rider", skin: "accent", shape: Egg(("rr * 1.15", "rr * 1.05", "rr * 0.30")), at: (0, 0, "rr * 0.16")),
+            (bone: "rider", skin: "accent", shape: Egg(("rr", "rr * 0.92", "rr * 0.80")), at: (0, 0, "rr * 0.66"), join: Soft(0.05)),
+        ],
+        marks: [
+            (bone: "rider", skin: "eye", shape: Egg((0.038, 0.03, 0.058)), at: ("rr * 0.42", "rr * 0.80", "rr * 0.76"), mirror: true, keep: true, glint: "white"),
+        ],
+    ),
+)

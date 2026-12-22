@@ -1,0 +1,12 @@
+(
+    name: "Great cave",
+    about: "A cave with caves in it.",
+    tags: ["cave", "natural", "great"],
+    build: Cavern,
+    cells: ((7, 11), (6, 9)),
+    symmetric: 0,
+    grows: 7,
+    rest: 4,
+    rules: [("loop", 1.5), ("secret", 1.2), ("reward", 1.2), ("drop", 1), ("hurdle", 0.6), ("ability", 0.6)],
+    shortcuts: 0,
+)

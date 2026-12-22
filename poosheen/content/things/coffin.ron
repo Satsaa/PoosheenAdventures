@@ -1,0 +1,7 @@
+(
+    name: "Coffin",
+    tags: ["furniture", "grave", "ruin"],
+    models: [("coffin", 1)],
+    size: (1, 2),
+    solid: true,
+)

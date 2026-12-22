@@ -21,6 +21,7 @@ pub fn asked(content: &Content, seed: u64) -> (Room, Ask, Rng) {
         maybe: vec![],
         difficulty: r.unit() as f32,
         theme: vec![],
+        effort: None,
     };
     (Room::parse(ROOMS[seed as usize % ROOMS.len()]), ask, rng)
 }

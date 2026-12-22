@@ -929,9 +929,11 @@ fn buildings_fill_their_footprint() {
         a.buildings.push(b.clone());
         let laid = set.lay(&a, Point::default());
         set.bake();
-        assert_eq!(laid.len(), usize::from(b.h));
+        let parts = usize::from(crate::Plan::parts(&b));
+        assert_eq!(laid.len(), usize::from(b.h) * parts);
         let mut seen = std::collections::HashSet::new();
-        for (row, i) in laid.iter().enumerate() {
+        for (k, i) in laid.iter().enumerate() {
+            let row = k / parts;
             let bottom = (b.at.y + row as i32 + 1) * 16;
             assert_eq!(i.order, bottom);
             let p = &set.piece(i.piece).unwrap().frames[0];
@@ -1012,6 +1014,168 @@ fn families_keep_their_habits() {
         };
         assert!((2..12).all(|s| walls(s) == walls(1)), "{name}");
     }
+}
+
+/// Panes shine in some windows of some houses, never in ruins, and lights lie on open ground before them.
+#[test]
+fn windows_shine_here_and_there() {
+    let c = content();
+    let mut set = Tileset::new(&c, 16);
+    let (mut lit, mut dark, mut lamps) = (0, 0, 0);
+    let mut rng = Rng::new(3);
+    for (r, name, shell) in c.shells.iter() {
+        assert!(
+            shell.windows.as_ref().is_none_or(|w| w.lit.is_some()),
+            "{name}"
+        );
+        for seed in 1..11 {
+            let whole = Building {
+                ruin: 0,
+                ..footprint(&mut rng, r.index, seed)
+            };
+            let ruin = Building {
+                ruin: 30,
+                ..whole.clone()
+            };
+            let mut shines = |b: &Building| {
+                let mut a = Area::new("house", AreaKind::Surface, 40, 40);
+                a.buildings.push(b.clone());
+                let laid = set.lay(&a, Point::default());
+                set.bake();
+                laid.iter()
+                    .flat_map(|i| &set.piece(i.piece).unwrap().frames[0].texels)
+                    .any(|t| t.glow > 0)
+            };
+            assert!(!shines(&ruin), "{name}: somebody lives in a ruin");
+            let shining = shines(&whole);
+            if shining {
+                lit += 1;
+            } else {
+                dark += 1;
+            }
+            assert!(set.window_lights(&ruin).is_empty());
+            for l in set.window_lights(&whole) {
+                lamps += 1;
+                assert!(shining, "{name}: light from no window");
+                let at = |v: i32| v.div_euclid(16);
+                let (x, y) = (at(l.at.x) - whole.at.x, at(l.at.y) - whole.at.y);
+                assert_ne!(whole.cell(x, y), 15, "{name}: a light inside the house");
+            }
+        }
+    }
+    assert!(lit > 20 && dark > 8 && lamps > 40, "{lit} {dark} {lamps}");
+}
+
+/// The roofs of a town are of one or two sorts, but for a rare one.
+#[test]
+fn towns_agree_on_roofs() {
+    let c = content();
+    let set = Tileset::new(&c, 16);
+    let mut rng = Rng::new(3);
+    for (r, name, _) in c.shells.iter() {
+        let one = footprint(&mut rng, r.index, 1);
+        let (mut odd, mut firsts) = (0, std::collections::HashSet::new());
+        for family in 0..40 {
+            let mut counts = std::collections::HashMap::new();
+            for seed in 0..25 {
+                let b = Building {
+                    family,
+                    seed,
+                    ..one.clone()
+                };
+                *counts
+                    .entry(crate::shell::roof(&set.stock, &b))
+                    .or_insert(0) += 1;
+            }
+            let mut counts: Vec<(u16, i32)> = counts.into_iter().collect();
+            counts.sort_by_key(|(m, n)| (-n, *m));
+            firsts.insert(counts[0].0);
+            odd += counts.iter().skip(2).map(|c| c.1).sum::<i32>();
+        }
+        assert!(odd <= 50, "{name}: {odd} of 1000 roofs are of a third sort");
+        let sorts = c.shells[r].roof.materials.len();
+        assert!(
+            firsts.len() > 1 || sorts == 1,
+            "{name}: all towns look alike"
+        );
+    }
+}
+
+/// Larger roofs have more on them, and what is on them stays within the walls and apart.
+#[test]
+fn roofs_fill_with_their_size() {
+    let c = content();
+    let set = Tileset::new(&c, 32);
+    for (r, name, shell) in c.shells.iter() {
+        if shell.roof.top.is_none() {
+            continue;
+        }
+        let count = |w: u8, h: u8| -> usize {
+            (0..12)
+                .map(|seed| {
+                    let b = Building {
+                        shell: r.index,
+                        at: Point::default(),
+                        w,
+                        h,
+                        cells: vec![15; usize::from(w) * usize::from(h)],
+                        floors: 1,
+                        doors: Vec::new(),
+                        level: 0,
+                        family: 0,
+                        seed,
+                        ruin: 0,
+                    };
+                    let on = crate::shell::on_roof(&set.stock, &b);
+                    for (i, [x0, y0, x1, y1]) in on.iter().enumerate() {
+                        let (w, h) = (i32::from(w) * 32, i32::from(h) * 32);
+                        assert!(*x0 > 0 && *y0 > 0 && *x1 < w && *y1 < h, "{name}");
+                        for [a0, b0, a1, b1] in &on[..i] {
+                            assert!(
+                                x1 < a0 || a1 < x0 || y1 < b0 || b1 < y0,
+                                "{name}: in a heap"
+                            );
+                        }
+                    }
+                    on.len()
+                })
+                .sum()
+        };
+        let (small, large) = (count(7, 6), count(18, 14));
+        assert!(
+            small >= 12 && large > small * 2,
+            "{name}: {small} and {large}"
+        );
+    }
+}
+
+/// Wind goes through a meadow: blades bend by pixels, and not all at the same time.
+#[test]
+fn meadows_sway() {
+    let c = content();
+    let mut set = Tileset::new(&c, 32);
+    let meadow = c.materials.find("meadow").unwrap().index;
+    let mut a = Area::new("meadow", AreaKind::Surface, 32, 32);
+    fill(
+        &mut a,
+        &octagon(0, 0, 32, 32, 0),
+        cell(Form::Floor, 0, meadow),
+    );
+    let laid = set.lay(&a, Point::default());
+    let ahead: std::collections::HashSet<u16> = laid.iter().map(|i| i.ahead).collect();
+    assert!(ahead.len() > 60, "{} moments", ahead.len());
+    assert!(laid.iter().all(|i| i.frames > 1 || i.ahead == 0));
+    let mut shot = |time: f32| {
+        crate::preview::compose(&mut set, &a, time, Layer::Strew)
+            .texels
+            .iter()
+            .map(|t| (t.ramp, t.tone))
+            .collect::<Vec<_>>()
+    };
+    let still = shot(0.0);
+    let moved = shot(0.5).iter().zip(&still).filter(|(a, b)| a != b).count();
+    // Of about a million pixels, most are bare ground.
+    assert!(moved > 4000, "{moved} pixels");
 }
 
 /// What moves does move, and every animated piece has as many frames as its instance says.

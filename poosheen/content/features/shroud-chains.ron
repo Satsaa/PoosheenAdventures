@@ -1,0 +1,18 @@
+// Somebody wanted it to stay where it was.
+(
+    slot: "shroud",
+    fit: (weight: 1, suits: [("dungeon", 5), ("handed", 2.5), ("ruin", 3)], only: ["dungeon", "ruin", "handed", "mineral", "cave"], never: ["jelly", "airborne", "water"]),
+    names: ["Chained"],
+    sketch: (
+        lets: [("r", "(hx + hy) * 0.52")],
+        skins: [("link", (ramp: "iron", shine: 0.8, polish: 0.6))],
+        bones: [(name: "loop{i}", role: "coil", times: 2, at: (0, 0, "hz * (0.10 + 0.20 * (i - 1))"), turn: ("-5 - 15 * (i - 1)", "9 - 18 * (i - 1)", 0))],
+        parts: [
+            (bone: "loop1", times: 18, skin: "link", shape: Ring(r: 0.082, tube: 0.028), at: ("r * 1.08 * cos(i * 20)", "r * 1.08 * sin(i * 20)", 0), turn: ("90 * (i % 2)", 0, "i * 20 + 90")),
+            (bone: "loop2", times: 16, skin: "link", shape: Ring(r: 0.078, tube: 0.026), at: ("r * 0.96 * cos(i * 22.5)", "r * 0.96 * sin(i * 22.5)", 0), turn: ("90 * (i % 2)", 0, "i * 22.5 + 90")),
+            // The balls it drags.
+            (skin: "link", shape: Ball("hz * 0.12"), at: ("hx * 1.05", "hy * 0.55", "hz * 0.11")),
+            (skin: "link", times: 3, shape: Ring(r: 0.07, tube: 0.026), at: ("hx * (1.05 - 0.05 * i)", "hy * (0.55 - 0.14 * i)", "hz * 0.16"), turn: ("90 * (i % 2)", 0, 60)),
+        ],
+    ),
+)

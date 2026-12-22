@@ -271,6 +271,14 @@ fn check(seed: u64, land: &Land, towns: &Towns, goals: &[Goal], content: &Conten
             }
         }
     }
+    let mut taken: BTreeMap<Bit, usize> = BTreeMap::new();
+    for (i, b) in spans.iter().enumerate().flat_map(|(i, s)| s.iter().map(move |b| (i, *b))) {
+        if let Some(o) = taken.insert(b, i).filter(|o| *o != i) {
+            let (o, i) = (&towns.crossings[o], &towns.crossings[i]);
+            s.say(format!("crossings from {:?} and {:?} lie on each other", o.from, i.from));
+            break;
+        }
+    }
     // Everything one may not walk through, by tile.
     let mut shut: BTreeSet<(i32, i32)> = BTreeSet::new();
     for t in &towns.towns {

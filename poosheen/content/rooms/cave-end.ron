@@ -1,0 +1,14 @@
+(
+    name: "Way out",
+    about: "Air that smells of grass.",
+    serves: ["exit", "end"],
+    only: ["cave"],
+    cells: (1, 1),
+    outlines: [(Rect, 1)],
+    symmetric: 0,
+    lit: 0.2,
+    guard: (0, 0, 1),
+    puts: [
+        (what: Clutter, at: Strewn, many: 0.05),
+    ],
+)

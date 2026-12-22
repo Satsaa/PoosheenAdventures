@@ -13,4 +13,5 @@
         ],
         bones: [(name: "brow", role: "brow")],
     ),
+    shut: (marks: [(on: "@", skin: "eye", shape: Limb(to: ("0.10 * eyes", 0, 0), from_r: 0.014, to_r: 0.014), at: ("ex - 0.05 * eyes", "ey", "ez - 0.02"), mirror: true, keep: true)]),
 )

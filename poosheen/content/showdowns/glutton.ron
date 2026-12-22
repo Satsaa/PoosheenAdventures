@@ -8,5 +8,5 @@
         (name: "Full", about: "Too heavy to turn quickly. When he lands on his belly, he needs a moment.", loses: ["carried"], weak: ["head"], hearts: 0.3, speed: 0.7, attacks: ["bellyflop"]),
         (name: "Offended", about: "The bib is off.", loses: ["tool"], weak: ["head", "belly"], hearts: 0.3, speed: 1.3, attacks: ["bellyflop", "inhale"]),
     ],
-    arena: (size: (17, 12), holds: ["container", "lift"]),
+    arena: (size: (17, 12), holds: ["bomb"]),
 )

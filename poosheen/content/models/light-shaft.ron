@@ -1,0 +1,31 @@
+// Daylight on the floor under a hole in the roof, with dust turning in it.
+(
+    skins: [
+        (ramp: "light", glow: 0.8, bare: true, sheer: 0.72),
+        (ramp: "light", glow: 0.9, bare: true, sheer: 0.6),
+        (ramp: "light", glow: 1, bare: true, sheer: 0.35),
+    ],
+    bones: [
+        (name: "wide", at: (0, 0, 0)),
+        (name: "bright", at: (0.05, -0.05, 0)),
+        (name: "dust", at: (0, 0, 0.5)),
+        (name: "more", at: (0, 0, 0.8)),
+    ],
+    parts: [
+        (bone: "wide", skin: 0, shape: Drum(r: 0.85, half: 0.008, round: 0), at: (0, 0, 0.01)),
+        (bone: "bright", skin: 1, shape: Drum(r: 0.55, half: 0.008, round: 0), at: (0, 0, 0.02)),
+        (bone: "dust", skin: 2, shape: Ball(0.04), at: (0.45, 0.1, 0)),
+        (bone: "dust", skin: 2, shape: Ball(0.04), at: (-0.4, -0.2, 0.2)),
+        (bone: "more", skin: 2, shape: Ball(0.04), at: (0.2, -0.35, 0)),
+        (bone: "more", skin: 2, shape: Ball(0.035), at: (-0.25, 0.4, -0.3)),
+    ],
+    clips: {
+        "idle": (seconds: 4, frames: 10, tracks: [
+            (bone: "wide", of: Swell, waves: [(amount: (0.06, 0.06, 0))]),
+            (bone: "bright", of: Swell, waves: [(amount: (0.1, 0.1, 0), phase: 0.3)]),
+            (bone: "dust", of: Move, waves: [(amount: (0.12, 0, 0.2))]),
+            (bone: "more", of: Move, waves: [(amount: (0, 0.12, 0.25), phase: 0.5)]),
+        ]),
+    },
+    views: 1,
+)

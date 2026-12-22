@@ -1,0 +1,5 @@
+(
+    name: "Hatch",
+    tags: ["hatch", "wood"],
+    models: [("hatch", 1)],
+)

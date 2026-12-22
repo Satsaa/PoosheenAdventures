@@ -1,0 +1,28 @@
+// A fat wooden peg with a face that hopes nobody has a hammer.
+(
+    front: 0.4,
+    skins: [
+        (ramp: "wood", grain: Some(Wood(0.06))),
+        (ramp: "iron", shine: 0.6),
+        (ramp: "soot"),
+    ],
+    bones: [
+        (name: "peg", at: (0, 0, 0)),
+    ],
+    parts: [
+        (bone: "peg", skin: 0, shape: Drum(r: 0.36, half: 0.32, round: 0.08), at: (0, 0, 0.32)),
+        (bone: "peg", skin: 1, shape: Ring(r: 0.35, tube: 0.035), at: (0, 0, 0.5)),
+        (skin: 1, shape: Box((0.46, 0.44, 0.04), 0.02), at: (0, 0, 0.04)),
+    ],
+    marks: [
+        (bone: "peg", skin: 2, shape: Egg((0.035, 0.06, 0.05)), at: (0.11, 0.34, 0.36), mirror: true, keep: true),
+        (bone: "peg", skin: 2, shape: Box((0.05, 0.06, 0.014), 0), at: (0, 0.35, 0.25), keep: true),
+    ],
+    clips: {
+        "idle": (seconds: 2, frames: 8, tracks: [
+            (bone: "peg", of: Move, waves: [(amount: (0, 0, 0.03))]),
+            (bone: "peg", of: Swell, waves: [(amount: (0.03, 0.03, -0.03), phase: 0.5)]),
+        ]),
+    },
+    views: 1,
+)

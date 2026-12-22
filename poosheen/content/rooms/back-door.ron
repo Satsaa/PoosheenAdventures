@@ -1,0 +1,14 @@
+(
+    name: "Back door",
+    about: "Another way out, bolted from in here.",
+    serves: ["exit", "end"],
+    only: ["dungeon"],
+    tension: 0.05,
+    cells: (1, 1),
+    outlines: [(Rect, 1)],
+    symmetric: 0.6,
+    guard: (0, 0, 1),
+    puts: [
+        (what: Things([("crate", 1), ("barrel", 1)]), at: Corners, many: 0.6),
+    ],
+)

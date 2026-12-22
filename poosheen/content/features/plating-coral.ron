@@ -1,0 +1,17 @@
+// A reef took it for a rock.
+(
+    slot: "plating",
+    fit: (weight: 0.6, only: ["water", "shore", "beach"], suits: [("water", 5), ("shore", 4), ("shelled", 2)], never: ["fire", "cold"]),
+    names: ["Reefbacked"],
+    sketch: (
+        skins: [("reef", (ramp: "coral", grain: Rock(0.1))), ("fan", (ramp: "petal-violet")), ("bud", (ramp: "petal-yellow", glow: 0.3))],
+        parts: [
+            (skin: "reef", shape: Egg(("hx * 1.08", "hy * 1.0", "hz * 0.95")), at: (0, "-hy * 0.14", "hz * 0.14")),
+            (skin: "reef", times: 3, shape: Limb(to: ("hx * 0.12 * (i - 1)", 0, "hz * 0.5"), from_r: 0.075, to_r: 0.055), at: ("hx * (0.28 + 0.24 * (i - 1))", "-hy * 0.2", "hz * (1.0 - 0.13 * (i - 1))"), join: Soft(0.04)),
+            (skin: "reef", times: 2, shape: Limb(to: ("hx * 0.24", 0, "hz * 0.22"), from_r: 0.055, to_r: 0.045), at: ("hx * (0.30 + 0.28 * (i - 1))", "-hy * 0.2", "hz * (1.22 - 0.13 * (i - 1))"), join: Soft(0.03)),
+            (skin: "fan", shape: Egg(("hx * 0.36", 0.05, "hz * 0.36")), at: ("-hx * 0.45", "-hy * 0.1", "hz * 1.12"), turn: (0, -16, 14)),
+            (skin: "fan", shape: Egg(("hx * 0.24", 0.045, "hz * 0.24")), at: ("-hx * 0.88", "-hy * 0.05", "hz * 0.76"), turn: (0, -48, 14)),
+            (skin: "bud", times: 4, shape: Ball(0.05), at: ("hx * 0.95 * cos(i * 47 - 20)", "hy * 0.4", "hz * (0.2 + 0.65 * sin(i * 47 - 20))")),
+        ],
+    ),
+)

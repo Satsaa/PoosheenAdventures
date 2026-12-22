@@ -1,0 +1,12 @@
+(
+    name: "Shop",
+    about: "Things for sale, and somebody to sell them.",
+    tags: ["home", "shop"],
+    build: Home,
+    cells: ((5, 9), (5, 8)),
+    symmetric: 0.4,
+    grows: 0,
+    rest: 1,
+    rules: [],
+    shortcuts: 0,
+)

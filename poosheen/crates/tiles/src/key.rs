@@ -64,10 +64,12 @@ pub enum Key {
     Band(Band),
     Stair(Stair),
     Span(SpanPart),
-    /// What stands on one row of tiles of a building. `plan` numbers the buildings that look alike.
+    /// What stands on one row of tiles of a building, in one of its upright strips of [`crate::Plan::STRIP`] tiles.
+    /// `plan` numbers the buildings that look alike.
     Shell {
         plan: u32,
         row: u8,
+        part: u8,
     },
 }
 
@@ -268,4 +270,6 @@ pub struct Instance {
     pub level: i8,
     /// 1 stands still. The frame shown is that of the piece's loop at the world's time.
     pub frames: u8,
+    /// How far its loop is ahead of the world's time, in 64ths of a second, so that wind goes through a meadow.
+    pub ahead: u16,
 }

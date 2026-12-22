@@ -1,0 +1,20 @@
+(
+    name: "The hoard",
+    about: "Somebody hid something and never came back for it.",
+    tags: [],
+    of: ["cave"],
+    why: [Secret, Quest, Progress],
+    weight: 1,
+    turns_on: Nothing,
+    steps: [
+        Split(way: "way", place: "test", words: ["develop"]),
+        Mark("end", ["hoard"]),
+    ],
+    beats: [
+        (word: "develop", says: "whoever hid it made sure not everybody gets through", hard: 0.35),
+        (word: "hoard", says: "what was hidden"),
+    ],
+    parts: [],
+    grounds: [],
+    foes: [],
+)

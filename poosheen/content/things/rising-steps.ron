@@ -2,6 +2,7 @@
     name: "Rising steps",
     about: "Stones that come up out of the depth, and sink again.",
     tags: ["stone"],
+    models: [("rising-steps", 1)],
     stands: Across,
     mechanism: (does: [Spans]),
 )

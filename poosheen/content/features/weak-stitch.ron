@@ -1,0 +1,15 @@
+// Sewn up in a hurry. Stuffing comes out.
+(
+    slot: "weakspot",
+    fit: (weight: 1, only: ["warmblood", "handed", "jelly"], suits: [("handed", 2), ("settled", 2)], never: ["mineral", "ghostly", "jelly"]),
+    sketch: (
+        skins: [("patch", (any: ["petal-red", "rose", "ginger"], grain: Weave(0.05))), ("thread", (ramp: "cloth", glow: 0.2)), ("stuffing", (ramp: "cream", grain: Leaves(0.07)))],
+        bones: [(name: "heart")],
+        parts: [
+            (bone: "heart", skin: "patch", shape: Egg((0.17, 0.15, 0.07))),
+            (bone: "heart", skin: "stuffing", shape: Ball(0.07), at: (0.03, 0.02, 0.06)),
+            (bone: "heart", skin: "stuffing", shape: Ball(0.05), at: (-0.04, 0.04, 0.06), join: Soft(0.02)),
+            (bone: "heart", skin: "thread", times: 6, shape: Limb(to: ("0.07 * cos(i * 60)", "0.07 * sin(i * 60)", -0.02), from_r: 0.016, to_r: 0.016), at: ("0.12 * cos(i * 60)", "0.11 * sin(i * 60)", 0.05)),
+        ],
+    ),
+)

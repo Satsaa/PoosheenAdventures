@@ -53,6 +53,8 @@ pub struct Body<'a> {
 }
 
 const ZERO: V3 = [0.0; 3];
+/// Out of sight, whatever a clip adds.
+pub const HIDDEN: f32 = -3.0;
 
 fn three(n: &[Num; 3], s: &Scope) -> V3 {
     [n[0].of(s), n[1].of(s), n[2].of(s)]
@@ -263,6 +265,7 @@ impl<'a> Body<'a> {
                         at: if flip { across(at) } else { at },
                         turn: if flip { turned(turn) } else { turn },
                         swell: three(&b.swell, &self.scope),
+                        cheat: b.cheat,
                         ..Bone::default()
                     });
                 }
@@ -435,6 +438,7 @@ impl<'a> Body<'a> {
                 swell: ZERO,
                 ..Bone::default()
             });
+            let own = self.model.bones.len() - 1;
             let dims = three(&s.dims, &self.scope).map(|d| d / size.max(0.01));
             for (axis, d) in ["hx", "hy", "hz"].into_iter().zip(dims) {
                 self.scope.set(axis, d);
@@ -442,7 +446,7 @@ impl<'a> Body<'a> {
             let inner = Place {
                 prefix: &format!("{name}."),
                 on,
-                joint: Some(self.model.bones.len() - 1),
+                joint: Some(own),
                 at,
                 scale: p.scale * size,
                 flip,
@@ -456,6 +460,21 @@ impl<'a> Body<'a> {
             }
             self.lights.extend(feature.light);
             self.sketch(&feature.sketch, inner, &path, depth + 1);
+            if let Some(shut) = &feature.shut {
+                let mut joint = self.joints[own].clone();
+                joint.role = SHUT;
+                self.joints.push(joint);
+                self.model.bones.push(Bone {
+                    name: format!("{name}-shut"),
+                    swell: [HIDDEN; 3],
+                    ..self.model.bones[own].clone()
+                });
+                let inner = Place {
+                    joint: Some(self.model.bones.len() - 1),
+                    ..inner
+                };
+                self.sketch(shut, inner, &path, depth + 1);
+            }
             self.scope.back(mark);
         }
     }
@@ -501,3 +520,5 @@ impl<'a> Body<'a> {
 
 const I: u64 = Word::key("i");
 const N: u64 = Word::key("n");
+/// What is only there while something is shut.
+const SHUT: u64 = Word::key("shut");

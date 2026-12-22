@@ -9,4 +9,5 @@
             (on: "@", skin: "eye", shape: Limb(to: (0.045, 0, 0.035), from_r: 0.011, to_r: 0.011), at: ("ex + 0.04 * eyes", "on(ex, ez, hx, hy, hz) - 0.02", "ez + 0.04 * eyes"), mirror: true, keep: true),
         ],
     ),
+    shut: (marks: [(on: "@", skin: "eye", shape: Limb(to: ("0.10 * eyes", 0, 0), from_r: 0.014, to_r: 0.014), at: ("ex - 0.05 * eyes", "on(ex, ez, hx, hy, hz) - 0.01", "ez - 0.02"), mirror: true, keep: true)]),
 )

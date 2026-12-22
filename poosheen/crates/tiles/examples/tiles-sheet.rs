@@ -1,5 +1,6 @@
 //! Pictures of test areas, composed on the CPU: `cargo run --release -p pa_tiles --example tiles-sheet -- [folder] [px] [sheet ...]`.
 
+use art::preview::Sky;
 use content::Content;
 use core_::{Area, AreaKind, Building, Cell, Dir8, Form, Placed, Point, Tri};
 use pa_tiles::sketch::{cell, fill, octagon, raise, text};
@@ -57,8 +58,12 @@ impl Studio {
     }
 
     fn save(&mut self, name: &str, area: &Area) {
+        self.save_under(name, area, &Sky::DAY);
+    }
+
+    fn save_under(&mut self, name: &str, area: &Area, sky: &Sky) {
         let c = preview::compose(&mut self.set, area, 0.3, Layer::Front);
-        let colors = preview::light(&c, &self.palette, &art::preview::Sky::DAY);
+        let colors = preview::light(&c, &self.palette, sky);
         write(&self.out.join(format!("{name}.png")), c.w, c.h, &colors);
     }
 }
@@ -126,7 +131,10 @@ const SHEETS: &[Sheet] = &[
     ("bridges", bridges),
     ("houses", houses),
     ("town", town),
+    ("roofs", roofs),
+    ("ruins", ruins),
     ("motion", motion),
+    ("gusts", gusts),
     ("slanted", slanted),
     ("timings", timings),
 ];
@@ -985,6 +993,180 @@ fn town(s: &mut Studio) {
         a.buildings.push(b);
     }
     s.save("town", &a);
+    s.save_under("night", &a, &Sky::NIGHT);
+}
+
+/// Level roofs from small to large.
+fn roofs(s: &mut Studio) {
+    let mut a = blank("roofs", AreaKind::Surface, 58, 40, s.floor("sand", 0));
+    let all: [Lot; 9] = [
+        ("desert_house", (2, 4), &["###", "###", "#D#"], 1, 3, 1, 0),
+        (
+            "desert_house",
+            (8, 3),
+            &["#####", "#####", "#####", "##D##"],
+            2,
+            3,
+            2,
+            0,
+        ),
+        (
+            "desert_house",
+            (16, 3),
+            &["########", "########", "########", "####    ", "#D##    "],
+            1,
+            3,
+            3,
+            0,
+        ),
+        (
+            "desert_house",
+            (27, 3),
+            &[
+                "##########",
+                "##########",
+                "##########",
+                "##########",
+                "##########",
+                "####D#####",
+            ],
+            1,
+            4,
+            4,
+            0,
+        ),
+        (
+            "keep",
+            (41, 4),
+            &["a######b", "########", "########", "########", "###D####"],
+            2,
+            8,
+            5,
+            0,
+        ),
+        (
+            "castle",
+            (2, 20),
+            &["######", "######", "######", "######", "##D###"],
+            2,
+            7,
+            6,
+            0,
+        ),
+        (
+            "castle",
+            (12, 18),
+            &["####################"; 14],
+            2,
+            7,
+            7,
+            0,
+        ),
+        (
+            "castle",
+            (36, 19),
+            &[
+                "#######      #######",
+                "#######      #######",
+                "####################",
+                "####################",
+                "####################",
+                "####################",
+                "####################",
+                "#######      #######",
+                "#######      #######",
+                "#######      #######",
+            ],
+            2,
+            9,
+            8,
+            0,
+        ),
+        (
+            "keep",
+            (36, 34),
+            &["##########", "##########", "##########", "####D#####"],
+            1,
+            8,
+            9,
+            0,
+        ),
+    ];
+    for (shell, at, plan, floors, family, seed, ruin) in all {
+        let b = building(s, shell, at, plan, floors, family, seed, ruin);
+        a.buildings.push(b);
+    }
+    s.save("roofs", &a);
+}
+
+/// Each sort of building falling down, more from left to right.
+fn ruins(s: &mut Studio) {
+    let mut a = blank("ruins", AreaKind::Surface, 46, 50, s.floor("grass", 0));
+    let shells: [(&str, &[&str], u8); 5] = [
+        ("cottage", &["#######", "#######", "#######", "##D####"], 1),
+        (
+            "townhouse",
+            &["###    ", "#######", "#######", "####D##"],
+            2,
+        ),
+        ("manor", &["a#####b", "#######", "#######", "###D###"], 2),
+        (
+            "castle",
+            &[
+                "#########",
+                "#########",
+                "#########",
+                "#########",
+                "####D####",
+            ],
+            2,
+        ),
+        (
+            "keep",
+            &[
+                "#########",
+                "#########",
+                "#########",
+                "#########",
+                "####D####",
+            ],
+            2,
+        ),
+    ];
+    for (row, (shell, plan, floors)) in shells.into_iter().enumerate() {
+        for (k, ruin) in [25, 50, 70, 90].into_iter().enumerate() {
+            let y = [4, 13, 23, 33, 44][row];
+            let seed = (row * 4 + k) as u32 + 30;
+            let b = building(
+                s,
+                shell,
+                (1 + 11 * k as i32, y),
+                plan,
+                floors,
+                2,
+                seed,
+                ruin,
+            );
+            a.buildings.push(b);
+        }
+    }
+    s.save("ruins", &a);
+}
+
+/// A meadow at four moments, to see the wind go through it.
+fn gusts(s: &mut Studio) {
+    let a = blank("gusts", AreaKind::Surface, 16, 12, s.floor("meadow", 0));
+    let (w, h) = (a.w * s.set.px(), a.h * s.set.px());
+    let mut out = vec![[13, 9, 24, 255]; (w * h * 4) as usize];
+    for f in 0..4 {
+        let c = preview::compose(&mut s.set, &a, f as f32 * 0.6, Layer::Front);
+        let colors = preview::light(&c, &s.palette, &Sky::DAY);
+        for (i, color) in colors.iter().enumerate() {
+            let (x, y) = (i as i32 % w + f % 2 * w, i as i32 / w + f / 2 * h);
+            out[(y * 2 * w + x) as usize] = *color;
+        }
+    }
+    write(&s.out.join("gusts.png"), 2 * w, 2 * h, &out);
 }
 
 /// Frame strips of what moves: a row for each scene, an eighth of a second from one picture to the next.
@@ -1056,7 +1238,7 @@ fn motion(s: &mut Studio) {
     for a in &scenes {
         for f in 0..FRAMES {
             let c = preview::compose(&mut s.set, a, f as f32 / 8.0, Layer::Front);
-            let colors = preview::light(&c, &s.palette, &art::preview::Sky::DAY);
+            let colors = preview::light(&c, &s.palette, &Sky::DAY);
             for (i, color) in colors.iter().enumerate() {
                 let (x, y) = (i as i32 % c.w, i as i32 / c.w);
                 out[((top + y) * w + f * (5 * px + gap) + x) as usize] = *color;
@@ -1108,17 +1290,25 @@ fn timings(s: &mut Studio) {
             .collect();
         each.sort_unstable();
         let (best, middle) = (each[0], each[each.len() / 2]);
+        // One after the other from nothing, as one worker would: how long all take, and the longest of them.
+        let new = set.len() as u32;
+        let mut one: Vec<_> = (0..new)
+            .map(|i| {
+                let start = Instant::now();
+                std::hint::black_box(set.bake_one(i));
+                start.elapsed()
+            })
+            .collect();
+        one.sort_unstable();
+        let (sum, longest) = (one.iter().sum::<std::time::Duration>(), one[one.len() - 1]);
+        let mut set = Tileset::new(&s.content, s.set.px() as u16);
+        set.lay(a, Point::default());
         let start = Instant::now();
-        let new = set.bake().len();
+        set.bake();
         let all = start.elapsed();
-        let start = Instant::now();
-        for i in 0..new as u32 {
-            std::hint::black_box(set.bake_one(i));
-        }
         println!(
-            "{}: {n} instances laid in {middle:?} (best {best:?}); {new} pieces baked in {all:?}, {:?} on one thread",
+            "{}: {n} instances laid in {middle:?} (best {best:?}); {new} pieces baked in {all:?}, on one thread in {sum:?} and the longest in {longest:?}",
             a.name,
-            start.elapsed()
         );
     }
 }

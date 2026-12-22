@@ -22,7 +22,7 @@
         bones: [
             (name: "body", at: (0, 0, "bz")),
             (name: "abdomen", parent: "body", at: (0, "-0.10 - al * 0.62", "ah * (0.35 + 0.35 * lean)"), turn: ("-14 * lean", 0, 0)),
-            (name: "head", parent: "body", at: (0, "0.18 + hd * 0.5", "0.01 + hh * 0.2")),
+            (name: "head", parent: "body", at: (0, "0.18 + hd * 0.5", "0.01 + hh * 0.2"), cheat: 35),
             (name: "hip{i}", role: "hip", parent: "body", times: "pairs", both: true, at: (0.12, "0.16 - (i - 1) * 0.30 / max(1, pairs - 1)", 0)),
             (name: "foot{i}", role: "foot", times: "pairs", both: true, at: ("fx * (1 - 0.10 * abs(i - 0.5 - pairs * 0.5))", "0.32 - (i - 1) * 0.72 / max(1, pairs - 1)", 0.03), phase: "0.5 * ((i + (side < 0)) % 2)"),
             (name: "knee{i}", role: "knee", times: "pairs", both: true, at: ("0.10 + fx * 0.56", "0.24 - (i - 1) * 0.52 / max(1, pairs - 1)", "bz + 0.10 + 0.06 * reach"), follows: [("foot{i}", 0.5), ("body", 0.5)]),

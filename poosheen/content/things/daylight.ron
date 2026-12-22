@@ -1,0 +1,7 @@
+(
+    name: "Way out",
+    about: "The light of outside falls in.",
+    tags: ["way-out"],
+    models: [("daylight", 1)],
+    light: (color: 0xfff0c8, reach: 4, height: 0.6, power: 0.9),
+)

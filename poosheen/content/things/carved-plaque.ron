@@ -2,6 +2,7 @@
     name: "Carved plaque",
     about: "Shows bells in a row.",
     tags: ["stone"],
+    models: [("carved-plaque", 1)],
     stands: Wall,
     solid: true,
     mechanism: (does: [Tells]),
