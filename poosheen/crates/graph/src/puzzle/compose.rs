@@ -701,7 +701,7 @@ impl<'c> Kit<'c> {
                 .product::<f64>();
             let alike = pool.iter().filter(|o| o.twists[0] == g.twists[0]).count();
             if good(g) > top - 1.5 {
-                ((good(g) - top) / 0.8).exp() * liked / alike as f64
+                ((good(g) - top) / 0.5).exp() * liked / alike as f64
             } else {
                 0.0
             }
@@ -823,7 +823,7 @@ fn worth(p: &Proof, things: f32, pillars: f32, difficulty: f32) -> f64 {
     let luck = (p.luck - (0.4 - difficulty).max(0.06)).max(0.0);
     // A plan that just works is an errand, which is well enough for a first room.
     let errand = if p.fooled < 0.3 {
-        4.0 * difficulty
+        6.0 * difficulty
     } else {
         0.0
     };
@@ -1007,7 +1007,12 @@ mod tests {
         let used: BTreeSet<&str> = insights.values().flatten().copied().collect();
         for (_, _, t) in CONTENT.twists.iter() {
             if !used.contains(t.name.as_str()) {
-                println!("never: {}", t.name);
+                let there = made.iter().filter_map(|m| m.1.as_ref());
+                let n = there.filter(|p| p.twists.contains(&t.name)).count();
+                println!(
+                    "never where the obvious plan fails, in {n} rooms: {}",
+                    t.name
+                );
             }
         }
         for s in [
@@ -1049,7 +1054,7 @@ mod tests {
             // Asked for, when it did not come by itself.
             // What shows an order comes with one, as likely as the others that do.
             let mut found = used.contains(&r) || kit.tellers.contains(&r);
-            for seed in 0..80 {
+            for seed in 0..240 {
                 if found {
                     break;
                 }
@@ -1070,7 +1075,12 @@ mod tests {
                         .collect(),
                     difficulty: (seed % 10) as f32 / 9.0,
                     effort: None,
-                    theme: t.tags.iter().map(|t| (t.0.clone(), 30.0)).collect(),
+                    theme: t
+                        .tags
+                        .iter()
+                        .map(|t| (t.0.clone(), 30.0))
+                        .chain(m.ordered.then(|| ("In order".to_owned(), 30.0)))
+                        .collect(),
                     maybe: vec![],
                 };
                 let room = Room::parse(ROOMS[seed as usize % 3]);

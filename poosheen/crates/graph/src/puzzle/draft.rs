@@ -1,7 +1,7 @@
 //! A room while it is being made: its ground cut into pockets the way a builder would, and things set
 //! down where they look meant.
 
-use super::machine::{self, landings};
+use super::machine::{self, Sheet, Span};
 use super::mask::{Mask, Spot, beside, point, spot};
 use super::{Ground, Part, Room};
 use content::{Content, Edge, Effect, Move, Ref, Sort, Stands, Thing, Trigger};
@@ -571,12 +571,16 @@ impl<'c> Draft<'c> {
         let free = self.zone(from).less(&self.taken).less(&self.room.cut);
         let solid = self.solid().or(&self.room.all(Ground::Wall));
         let frame = bounds(&free);
-        let mut spots: Vec<(Spot, f64)> = free.iter().map(|s| (s, self.grace(s, frame))).collect();
+        let sheet = Sheet::new(&self.room, &solid, &Mask::NONE);
+        // Too near or too far is seen without flying.
+        let span = Span::of(mv);
+        let near = free.iter().filter(|s| span.near(*s, tiles));
+        let mut spots: Vec<(Spot, f64)> = near.map(|s| (s, self.grace(s, frame))).collect();
         // Drawn first and flown after, for flying is the longer look.
         let at = (0..24).find_map(|_| {
             let i = rng.weighted(spots.iter().map(|h| h.1))?;
             let s = spots.swap_remove(i).0;
-            let to = landings(&self.room, &solid, &Mask::NONE, mv, s);
+            let to = sheet.landings(mv, s);
             to.meets(tiles).then_some(s)
         })?;
         let role = Role {

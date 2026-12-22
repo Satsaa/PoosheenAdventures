@@ -1,0 +1,13 @@
+(
+    name: "Small there, big beyond",
+    about: "The small one need not care which floor holds, the plate wants a big one.",
+    weight: 1.5,
+    level: (0.1, 1.0),
+    needs: [Heavy, Light],
+    then: [
+        Gate(zone: "goal", name: "door", what: [Door]),
+        Pocket(name: "a", by: [Chasm]),
+        Gate(zone: "a", name: "ga", what: [Grumbler]),
+        Put(name: "s", what: [Catch, Plate], zone: "a", tells: Some("door")),
+    ],
+)

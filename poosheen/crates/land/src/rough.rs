@@ -215,9 +215,13 @@ pub fn make(rng: &Rng, s: &Settings) -> Rough {
     let span = s.w.min(s.h) as f32;
     let wave = (0.55 * span).clamp(45.0, 190.0);
     let many = 1.0 - (360.0 / span).min(1.0);
+    // Wide lands have mountain countries and plains, not hills evenly everywhere.
+    let ranges = n("ranges");
+    let broad = 1.0 - (583.0 / span).min(1.0);
     let rugged = shore.like(|_, x, y| {
         let v = wide.fbm(x / 520.0, y / 520.0, 2);
-        (0.5 + (v - 0.5) * (1.2 + 1.8 * many)).clamp(0.0, 1.0)
+        let range = ranges.fbm(x / (0.27 * span), y / (0.27 * span), 2) - 0.5;
+        (0.5 + (v - 0.5) * (1.2 + 1.8 * many) + 2.0 * broad * range).clamp(0.0, 1.0)
     });
     // Belts of upland with a crest, spurs that branch off and a low side.
     let mut height = shore.like(|i, x, y| {
