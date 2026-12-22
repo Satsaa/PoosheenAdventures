@@ -611,7 +611,7 @@ pub enum Find {
         way: String,
         from: String,
         to: String,
-        /// Only free ones, or only locked ones.
+        /// Only free ones that are no secret, or only the others.
         #[serde(default)]
         open: Option<bool>,
     },

@@ -1,0 +1,13 @@
+(
+    name: "Switch room",
+    about: "A gate, and a detour to what opens it.",
+    tags: ["grows", "hurdle", "puzzle"],
+    find: [Way(way: "door", from: "a", to: "b", open: true), Place("off", []), Before("off", "door")],
+    weight: 2,
+    minds: [(Ways("off"), -0.7), (Hurdles, -3)],
+    then: [
+        Add("nook", ["room"]),
+        Join(from: "off", to: "nook"),
+        Lock(way: "door", by: Signal, key: "nook"),
+    ],
+)

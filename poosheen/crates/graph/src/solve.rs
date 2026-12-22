@@ -454,11 +454,11 @@ impl Solver {
     }
 
     fn spenders<'a>(&'a self, t: Twist<'a>) -> impl Iterator<Item = WayId> + 'a {
-        let new = t.lock.map(|(w, _)| w).filter(|w| !self.spending.contains(w));
-        self.spending
-            .iter()
-            .copied()
-            .chain(new)
+        let new = t
+            .lock
+            .map(|(w, _)| w)
+            .filter(|w| !self.spending.contains(w));
+        self.spending.iter().copied().chain(new)
     }
 
     /// Ways that could be opened by spending now, with the clause to use: those that lead on, or with
@@ -637,7 +637,9 @@ impl Solver {
             return base.clone();
         }
         // A new lock may open sooner than the old one did, or ask for tokens, which others then lack.
-        let wastes = t.lock.is_some_and(|(_, l)| l.0.iter().any(|c| !c.spends.is_empty()));
+        let wastes = t
+            .lock
+            .is_some_and(|(_, l)| l.0.iter().any(|c| !c.spends.is_empty()));
         let first_spent = || {
             old.events
                 .iter()
@@ -727,7 +729,11 @@ impl Solver {
                     (_, true) => w.to,
                     _ => continue,
                 };
-                let pass = w.lock.0.iter().any(|c| c.facts.iter().all(|f| facts.has(*f)));
+                let pass = w
+                    .lock
+                    .0
+                    .iter()
+                    .any(|c| c.facts.iter().all(|f| facts.has(*f)));
                 if pass && !seen[from as usize] {
                     seen[from as usize] = true;
                     open.push(from);
@@ -863,11 +869,10 @@ impl Solver {
             }
             let lock = |l: &Lock, before: usize, open: &mut Vec<usize>| {
                 let had = |f: &Fact| (base.state.got[*f as usize] as usize) < before;
-                let c = l
-                    .0
-                    .iter()
-                    .filter(|c| c.spends.is_empty() && c.facts.iter().all(had))
-                    .min_by_key(|c| c.facts.len());
+                let c =
+                    l.0.iter()
+                        .filter(|c| c.spends.is_empty() && c.facts.iter().all(had))
+                        .min_by_key(|c| c.facts.len());
                 for f in c.iter().flat_map(|c| &c.facts) {
                     // Facts had from the beginning point at the first event.
                     open.push(base.state.got[*f as usize] as usize);
@@ -889,7 +894,10 @@ impl Solver {
                 }
                 Event::Got { got, at } => {
                     open.push(base.state.reached[at as usize] as usize);
-                    if let Some(g) = self.problem.gifts[at as usize].iter().find(|g| g.got == got) {
+                    if let Some(g) = self.problem.gifts[at as usize]
+                        .iter()
+                        .find(|g| g.got == got)
+                    {
                         lock(&g.lock, i, &mut open);
                     }
                 }
@@ -903,11 +911,11 @@ impl Solver {
                         let uses = events[..=i]
                             .iter()
                             .filter(|e| match e {
-                                Event::Spent { way, clause } => self.problem.ways[*way as usize]
-                                    .lock
-                                    .0[*clause as usize]
-                                    .spends
-                                    .contains(k),
+                                Event::Spent { way, clause } => {
+                                    self.problem.ways[*way as usize].lock.0[*clause as usize]
+                                        .spends
+                                        .contains(k)
+                                }
                                 _ => false,
                             })
                             .count();
@@ -923,7 +931,8 @@ impl Solver {
                         );
                     }
                     let w = &self.problem.ways[way as usize];
-                    let near = base.state.reached[w.from as usize].min(base.state.reached[w.to as usize]);
+                    let near =
+                        base.state.reached[w.from as usize].min(base.state.reached[w.to as usize]);
                     open.push(near as usize);
                 }
             }
@@ -963,7 +972,10 @@ impl Solver {
                 }
                 Event::Spent { way, clause } => {
                     let w = &self.problem.ways[way as usize];
-                    let (a, b) = (base.state.reached[w.from as usize], base.state.reached[w.to as usize]);
+                    let (a, b) = (
+                        base.state.reached[w.from as usize],
+                        base.state.reached[w.to as usize],
+                    );
                     now.go(if !w.back || a < b { w.from } else { w.to })?;
                     for k in &w.lock.0[clause as usize].spends {
                         now.tokens[*k as usize] = now.tokens[*k as usize].checked_sub(1)?;
@@ -1015,7 +1027,9 @@ impl Walker<'_> {
             self.facts.add(f);
         }
         if let Got::Token(k) = got {
-            let lying = self.solver.problem.gifts[at as usize].iter().filter(|g| g.got == got);
+            let lying = self.solver.problem.gifts[at as usize]
+                .iter()
+                .filter(|g| g.got == got);
             for _ in lying {
                 self.tokens[k as usize] += 1;
                 self.steps.push(Step::Take(got, at));
@@ -1103,7 +1117,11 @@ impl Walker<'_> {
             }
             leg.push(w);
             let way = &ways[w as usize];
-            self.at = if way.from == self.at { way.to } else { way.from };
+            self.at = if way.from == self.at {
+                way.to
+            } else {
+                way.from
+            };
             if self.careful {
                 for g in &self.solver.problem.gifts[self.at as usize] {
                     if g.lock.free(&self.facts) && !self.taken.contains(&(self.at, g.got)) {
@@ -1258,7 +1276,11 @@ mod tests {
                 let anew = Solver::new(shut).solve();
                 let asked = s.if_shut(&base, w);
                 for q in 0..p.gifts.len() as u32 {
-                    assert_eq!(asked.reached(q), anew.reached(q), "seed {seed} way {w} place {q}");
+                    assert_eq!(
+                        asked.reached(q),
+                        anew.reached(q),
+                        "seed {seed} way {w} place {q}"
+                    );
                 }
                 for l in [Lock::fact(seed as u32 % 5), Lock::open(), Lock::spend(0)] {
                     let mut other = p.clone();
@@ -1378,7 +1400,9 @@ mod tests {
                 assert!(every, "seed {seed}: {}", brief(&p));
             }
             for g in 0..p.gifts.len() as u32 {
-                let steps = s.walk(&base, g).unwrap_or_else(|| panic!("seed {seed} to {g}: {} {:?}", brief(&p), base.state.events));
+                let steps = s.walk(&base, g).unwrap_or_else(|| {
+                    panic!("seed {seed} to {g}: {} {:?}", brief(&p), base.state.events)
+                });
                 follow(&p, &steps, g);
             }
         }
@@ -1387,20 +1411,35 @@ mod tests {
 
     fn brief(p: &Problem) -> String {
         let lock = |l: &Lock| -> Vec<String> {
-            l.0.iter().map(|c| format!("{:?}${:?}", c.facts, c.spends)).collect()
+            l.0.iter()
+                .map(|c| format!("{:?}${:?}", c.facts, c.spends))
+                .collect()
         };
         let ways: Vec<_> = p
             .ways
             .iter()
-            .map(|w| format!("{}{}{} {}", w.from, if w.back { "--" } else { "->" }, w.to, lock(&w.lock).join("|")))
+            .map(|w| {
+                format!(
+                    "{}{}{} {}",
+                    w.from,
+                    if w.back { "--" } else { "->" },
+                    w.to,
+                    lock(&w.lock).join("|")
+                )
+            })
             .collect();
-        let gifts: Vec<Vec<Got>> = p.gifts.iter().map(|g| g.iter().map(|g| g.got).collect()).collect();
+        let gifts: Vec<Vec<Got>> = p
+            .gifts
+            .iter()
+            .map(|g| g.iter().map(|g| g.got).collect())
+            .collect();
         format!("{} {gifts:?}", ways.join(", "))
     }
 
     /// Follows a walk-through to the letter.
     fn follow(p: &Problem, steps: &[Step], goal: Place) {
-        let (mut at, mut facts, mut tokens, mut open) = (p.start, Bits::default(), [0i32; 8], Bits::default());
+        let (mut at, mut facts, mut tokens, mut open) =
+            (p.start, Bits::default(), [0i32; 8], Bits::default());
         for s in steps {
             match s {
                 Step::Go(ways) => {

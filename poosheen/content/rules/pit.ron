@@ -1,0 +1,16 @@
+(
+    name: "Pit",
+    about: "Down is easy. What lies below makes it worth it, and another way leads up again.",
+    tags: ["grows", "drop", "reward"],
+    find: [Place("edge", [])],
+    weight: 0.7,
+    minds: [(Ways("edge"), -0.6)],
+    then: [
+        Add("pit", ["pit", "room"]),
+        Add("way out", ["room"]),
+        Join(from: "edge", to: "pit", drop: true),
+        Join(from: "pit", to: "way out"),
+        Join(from: "way out", to: "edge", drop: true),
+        Put("pit", "treasure"),
+    ],
+)

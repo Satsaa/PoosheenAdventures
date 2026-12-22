@@ -1,0 +1,13 @@
+(
+    name: "Key room",
+    about: "A door, and a detour to its key.",
+    tags: ["grows", "hurdle", "dungeon"],
+    find: [Way(way: "door", from: "a", to: "b", open: true), Place("off", []), Before("off", "door")],
+    weight: 3,
+    minds: [(Ways("off"), -0.7), (Hurdles, -3)],
+    then: [
+        Add("nook", ["room"]),
+        Join(from: "off", to: "nook"),
+        Lock(way: "door", by: Key("key"), key: "nook"),
+    ],
+)

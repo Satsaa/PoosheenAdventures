@@ -1,0 +1,9 @@
+(
+    name: "Known ability",
+    about: "What was learned is asked for again.",
+    tags: ["hurdle", "ability"],
+    find: [Way(way: "gate", from: "a", to: "b", open: true)],
+    weight: 1.5,
+    minds: [(Depth("a"), 1), (Hurdles, -3)],
+    then: [Lock(way: "gate", by: Held)],
+)
