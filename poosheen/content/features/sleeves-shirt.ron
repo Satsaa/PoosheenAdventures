@@ -1,0 +1,7 @@
+(
+    slot: "sleeves",
+    fit: (weight: 3, needs: ["shirted"]),
+    sketch: (marks: [
+        (bone: "@", skin: "cloth2", shape: Box((1, 1, "hz * 0.78"), 0), at: (0, 0, "-hz * 0.02")),
+    ]),
+)

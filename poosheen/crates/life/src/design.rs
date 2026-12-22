@@ -27,6 +27,8 @@ pub struct Design<'a> {
     wants: Vec<(u64, f32)>,
     /// Features that are settled, the most telling first.
     wears: Vec<&'a Wears>,
+    /// So many of them are laid over what the species has.
+    late: usize,
     ramps: Vec<&'a Ramps>,
     skins: Vec<&'a [(Word, SkinSketch)]>,
 }
@@ -70,6 +72,7 @@ impl<'a> Design<'a> {
             },
             wants: Vec::new(),
             wears: Vec::new(),
+            late: 0,
             ramps: Vec::new(),
             skins: Vec::new(),
         };
@@ -81,7 +84,6 @@ impl<'a> Design<'a> {
         d.wants.extend(way.wants.iter().map(|(w, v)| (w.key, *v)));
         if let Some(b) = breed {
             d.toward.extend(lean(&b.leans, 0.88));
-            d.words.all(&b.words);
             if b.kits {
                 let mut rng = d.member.fork("kit");
                 d.kit = choose(&content.kits, &d.words, &mut rng, |_, k| Some((&k.fit, 1.0)));
@@ -132,6 +134,7 @@ impl<'a> Design<'a> {
 
         d.wears.extend(variant.map(|v| &v.wears[..]));
         d.wears.extend(showdown.map(|s| &s.wears[..]));
+        d.late = d.wears.len();
         d.wears.extend(kit.map(|k| &k.wears[..]));
         d.wears.extend(breed.map(|b| &b.wears[..]));
 
@@ -189,10 +192,12 @@ impl<'a> Design<'a> {
                 })
             })
             .flatten();
-        let settled = self.wears.iter().find_map(|w| {
+        let settled = self.wears.iter().enumerate().find_map(|(n, w)| {
             let own = w.iter().find(|(name, _)| name.text == s.name.text);
-            own.or_else(|| w.iter().find(|(slot, _)| s.takes.iter().any(|t| t.key == slot.key)))
+            let own = own.or_else(|| w.iter().find(|(slot, _)| s.takes.iter().any(|t| t.key == slot.key)));
+            own.map(|(_, some)| (n, some))
         });
+        let late = settled.is_some_and(|(n, _)| n < self.late);
         let chosen = match settled {
             Some((_, some)) => {
                 // Those that fit before those that do not.
@@ -204,7 +209,9 @@ impl<'a> Design<'a> {
             }
             None => drawn,
         };
-        for f in [drawn, chosen].into_iter().flatten() {
+        // A variant or a showdown takes nothing back that was built on what its species has.
+        let kept = if late { drawn } else { None };
+        for f in [kept, chosen].into_iter().flatten() {
             self.words.all(&content.features[f].words);
         }
         chosen

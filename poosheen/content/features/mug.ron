@@ -1,0 +1,13 @@
+(
+    slot: "carried",
+    fit: (weight: 0.5),
+    sketch: (
+        skins: [("foam", (ramp: "white"))],
+        parts: [
+            (skin: "wood", shape: Drum(r: 0.075, half: 0.085, round: 0.015), at: (0, 0.09, 0.02)),
+            (skin: "foam", shape: Egg((0.082, 0.082, 0.045)), at: (0, 0.09, 0.115)),
+            (skin: "wood", shape: Ring(r: 0.055, tube: 0.016), at: (0.085, 0.09, 0.02), turn: (90, 0, 0)),
+        ],
+        marks: [(skin: "metal", shape: Box((1, 1, 0.016), 0), at: (0, 0.09, -0.01))],
+    ),
+)

@@ -1,0 +1,7 @@
+(
+    name: "Bard",
+    fit: (weight: 0.6, only: ["folk"]),
+    words: [],
+    wears: [("clothes", ["tunic", "waistcoat"]), ("hat", ["hat-cap", "hat-flowers"]), ("carried", ["lute"]), ("tool", [])],
+    says: ["I know two songs. One of them well."],
+)

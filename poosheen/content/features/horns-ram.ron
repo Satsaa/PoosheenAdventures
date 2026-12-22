@@ -11,9 +11,9 @@
         parts: [
             // Points on a snail's line, each joined to the next.
             (skin: "horn", times: 7, shape: Limb(
-                to: ("0.028 * horns", "r * ((1.06 - 0.06 * i) * cos(150 - 48 * i) - (1.12 - 0.06 * i) * cos(198 - 48 * i)) * -1", "r * ((1.06 - 0.06 * i) * sin(150 - 48 * i) - (1.12 - 0.06 * i) * sin(198 - 48 * i))"),
+                to: ("0.042 * horns", "r * ((1.06 - 0.06 * i) * cos(150 - 48 * i) - (1.12 - 0.06 * i) * cos(198 - 48 * i)) * -1", "r * ((1.06 - 0.06 * i) * sin(150 - 48 * i) - (1.12 - 0.06 * i) * sin(198 - 48 * i))"),
                 from_r: "(0.080 - 0.009 * i) * horns", to_r: "(0.071 - 0.009 * i) * horns"),
-                at: ("hx * 0.60 + 0.028 * horns * (i - 1)", "-0.03 - r * (1.12 - 0.06 * i) * cos(198 - 48 * i)", "hz * 0.52 + r * (1.12 - 0.06 * i) * sin(198 - 48 * i)"), mirror: true, join: Soft(0.02)),
+                at: ("hx * 0.60 + 0.042 * horns * (i - 1)", "-0.03 - r * (1.12 - 0.06 * i) * cos(198 - 48 * i)", "hz * 0.52 + r * (1.12 - 0.06 * i) * sin(198 - 48 * i)"), mirror: true, join: Soft(0.02)),
         ],
     ),
 )

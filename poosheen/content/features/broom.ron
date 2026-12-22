@@ -1,0 +1,13 @@
+(
+    slot: "tool",
+    fit: (weight: 1),
+    sketch: (
+        skins: [("straw", (ramp: "sand", grain: Fur(0.05)))],
+        bones: [(name: "tool", role: "held", turn: (8, 8, 0))],
+        parts: [
+            (bone: "tool", skin: "wood", shape: Limb(to: (0, 0, 0.72), from_r: 0.024, to_r: 0.024), at: (0, 0.06, -0.12)),
+            (bone: "tool", skin: "straw", shape: Cone(base: 0.10, tip: 0.045, height: 0.20), at: (0, 0.06, 0.80), turn: (180, 0, 0)),
+            (bone: "tool", skin: "cloth", shape: Ring(r: 0.045, tube: 0.018), at: (0, 0.06, 0.60)),
+        ],
+    ),
+)

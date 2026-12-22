@@ -1,0 +1,15 @@
+// Mail, and the colors of whoever pays.
+(
+    slot: "clothes",
+    fit: (weight: 0),
+    words: ["mailed", "dressed"],
+    sketch: (
+        skins: [("mail", (like: "metal", shine: 0.4, grain: Scales(0.06)))],
+        marks: [
+            (bone: "@", skin: "mail", shape: Box((1, 1, "hz * 1.1"), 0), at: (0, 0, "hz * 0.4")),
+            (bone: "@", skin: "cloth", shape: Box(("hx * 0.60", 1, "hz * 1.4"), 0), at: (0, 0, 0)),
+            (bone: "@", skin: "trim", shape: Egg(("hx * 0.24", "hy * 0.4", "hz * 0.28")), at: (0, "hy", "hz * 0.16")),
+            (bone: "@", skin: "wood", shape: Box((1, 1, "hz * 0.07"), 0), at: (0, 0, "-hz * 0.28")),
+        ],
+    ),
+)

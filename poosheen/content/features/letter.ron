@@ -1,0 +1,9 @@
+(
+    slot: "carried",
+    fit: (weight: 0.1),
+    sketch: (
+        skins: [("page", (ramp: "cream")), ("seal", (ramp: "petal-red"))],
+        parts: [(skin: "page", shape: Box((0.12, 0.015, 0.08), 0.005), at: (0, 0.10, 0.03), turn: (-8, 8, 0))],
+        marks: [(skin: "seal", shape: Ball(0.03), at: (0, 0.12, 0.03), keep: true)],
+    ),
+)

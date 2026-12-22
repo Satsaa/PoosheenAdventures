@@ -1,0 +1,13 @@
+(
+    slot: "tool",
+    fit: (weight: 1),
+    sketch: (
+        bones: [(name: "tool", role: "held")],
+        parts: [
+            (bone: "tool", skin: "metal", shape: Drum(r: 0.115, half: 0.09, round: 0.02), at: (0, 0.06, -0.13)),
+            (bone: "tool", skin: "metal", shape: Limb(to: (-0.17, 0.05, 0.13), from_r: 0.03, to_r: 0.026), at: (-0.09, 0.08, -0.16)),
+            (bone: "tool", skin: "metal", shape: Ball(0.052), at: (-0.27, 0.13, -0.02)),
+            (bone: "tool", skin: "metal", shape: Ring(r: 0.085, tube: 0.018), at: (0, 0.06, -0.03), turn: (90, 0, 0)),
+        ],
+    ),
+)

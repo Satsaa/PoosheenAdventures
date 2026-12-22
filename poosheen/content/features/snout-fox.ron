@@ -1,0 +1,11 @@
+(
+    slot: "muzzle",
+    fit: (weight: 0),
+    sketch: (
+        parts: [(bone: "@", skin: "main", shape: Limb(to: (0, 0.18, -0.03), from_r: "hz * 0.42", to_r: 0.05), at: (0, "hy * 0.70", "-hz * 0.24"), join: Soft(0.06))],
+        marks: [
+            (bone: "@", skin: "pale", shape: Egg(("hx * 0.75", "hy * 0.75", "hz * 0.44")), at: (0, "hy * 1.0", "-hz * 0.62")),
+            (bone: "@", skin: "eye", shape: Egg((0.042, 0.05, 0.034)), at: (0, "hy * 0.70 + 0.22", "-hz * 0.24 - 0.01"), keep: true),
+        ],
+    ),
+)

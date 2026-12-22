@@ -1,0 +1,7 @@
+(
+    name: "Miner",
+    fit: (weight: 0.7, only: ["folk"], suits: [("high", 4), ("rocky", 4)]),
+    words: ["works"],
+    wears: [("clothes", ["overalls"]), ("hat", ["hat-miner"]), ("tool", ["pickaxe"]), ("pack", ["backpack"]), ("beard", ["beard"])],
+    says: ["Knock twice before you dig.", "It hums down there."],
+)

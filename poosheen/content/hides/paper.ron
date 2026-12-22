@@ -1,0 +1,4 @@
+(
+    fit: (only: ["paper"]),
+    skins: [("main", ()), ("cloth", ()), ("cloth2", ()), ("accent", ()), ("dark", ())],
+)

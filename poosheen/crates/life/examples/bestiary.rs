@@ -311,6 +311,16 @@ fn main() {
                         .collect();
                     println!("{n} {rank:?}: {}", names.join(" | "));
                     sheet.row(row, LANDS[0].2);
+                    if !a.only.is_empty() {
+                        let first = s.member(0, &content);
+                        sheet.row(phases(&first, a.px), LANDS[0].2);
+                        let baker = Baker::new(&first.model, a.px);
+                        let all = (0..8).map(|v| baker.bake("idle", 0, Dir8::S.turn(-v))).collect();
+                        sheet.row(all, LANDS[0].2);
+                        let kin = s.variants(&content);
+                        let kin = kin.iter().map(|v| front(&v.member(1, &content).model, a.px));
+                        sheet.row(kin.collect(), LANDS[0].2);
+                    }
                 }
             }
         }

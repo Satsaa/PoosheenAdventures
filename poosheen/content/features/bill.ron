@@ -1,0 +1,13 @@
+(
+    slot: "muzzle",
+    fit: (weight: 0),
+    sketch: (
+        skins: [("bill", (ramp: "petal-yellow", shine: 0.3))],
+        bones: [(name: "jaw", role: "jaw")],
+        parts: [
+            (bone: "@", skin: "bill", shape: Egg(("hx * 0.40", 0.17, "hz * 0.13")), at: (0, "hy * 1.0", "-hz * 0.12"), turn: (-8, 0, 0)),
+            (bone: "jaw", skin: "bill", shape: Egg(("hx * 0.30", 0.12, "hz * 0.10")), at: (0, "hy * 0.96", "-hz * 0.30")),
+        ],
+        marks: [(bone: "@", skin: "eye", shape: Box((0.014, 0.05, 0.012), 0), at: ("hx * 0.12", "hy * 1.05", "hz * 0.02"), mirror: true, keep: true, from: 24)],
+    ),
+)

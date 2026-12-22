@@ -101,6 +101,9 @@ impl Species {
         let root = Rng::new(seed);
         let mut words = c.words();
         words.all(&p.words);
+        if let Some(b) = breed {
+            words.all(&content.breeds[b].words);
+        }
         let settled = breed.and_then(|b| content.breeds[b].way);
         let way = settled.or_else(|| {
             choose(&content.ways, &words, &mut root.fork("way"), |r, w| {

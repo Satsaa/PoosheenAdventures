@@ -1,0 +1,15 @@
+(
+    name: "Fox",
+    about: "One of the town.",
+    tags: ["folk"],
+    fit: (weight: 1.4),
+    ranks: [Folk],
+    plan: "person",
+    way: Some("neighbor"),
+    coats: ["red-fur"],
+    hides: ["fur"],
+    leans: [("bulk", 0.25), ("tall", 0.7), ("ears", 0.9)],
+    wears: [("ears", ["ears-pointed"]), ("muzzle", ["snout-fox"]), ("tail", ["tail-bushy"])],
+    kits: true,
+    mixed: true,
+)

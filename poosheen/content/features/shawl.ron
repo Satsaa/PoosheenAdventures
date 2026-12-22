@@ -1,0 +1,13 @@
+(
+    slot: "clothes",
+    fit: (weight: 0.4),
+    words: ["sleeved", "dressed", "skirted"],
+    sketch: (
+        parts: [
+            (skin: "cloth", bone: "@", shape: Cone(base: "hx * 1.12 + 0.04", tip: "hx * 0.80", height: "hz * 1.2"), at: (0, 0, "-hz * 1.04")),
+            (skin: "cloth2", bone: "@", shape: Egg(("hx * 1.06", "hy * 1.08", "hz * 0.52")), at: (0, 0, "hz * 0.42")),
+            (skin: "cloth2", bone: "@", shape: Limb(to: (0.02, 0.02, "-hz * 0.55"), from_r: 0.055, to_r: 0.03), at: (0.02, "hy * 1.02", "hz * 0.25")),
+        ],
+        marks: [(bone: "@", skin: "trim", shape: Ball(0.04), at: (0.02, "hy * 1.1", "hz * 0.28"))],
+    ),
+)
