@@ -2,11 +2,12 @@
 //!
 //! Nothing here knows any thing by name. A part does what its mechanism says.
 
-use super::mask::{Mask, Sides, Spot, beside, point, spot};
+use super::mask::{Mask, SIDE, Sides, Spot, beside, point, spot};
 use super::{Ground, PACE, Part, Room};
 use crate::moves::{self, Stand};
 use content::{Ability, Content, Effect, Holds, Move, Need, Reach, Ref, Trigger};
 use core_::{Cell, Dir8, Form, Point, Tri};
+use std::sync::OnceLock;
 
 pub const OBJECTS: usize = 6;
 pub const TIMERS: usize = 4;
@@ -215,22 +216,28 @@ pub struct Machine {
     throws: Option<f32>,
     aims: Option<(Ref<Ability>, f32)>,
     pulls: Vec<Pull>,
-    jumps: Vec<(Spot, Mask)>,
+    /// Where one can fly off by oneself, with which of the flights, and where to. The last is worked out
+    /// when somebody first gets there, for it takes longer than all else.
+    jumps: Vec<(Spot, usize, OnceLock<Mask>)>,
+    flights: Vec<(Move, Span)>,
+    sheet: Sheet,
 }
 
 /// The room's ground for moves over it, with every gap taken to be bridged; whether it is just then is
 /// asked at the time.
-struct Sheet<'a> {
+#[derive(Clone)]
+pub struct Sheet {
     w: i32,
     h: i32,
     wall: Mask,
     floor: Mask,
     high: Mask,
     cliff: Mask,
-    solid: &'a Mask,
+    solid: Mask,
+    cut: Mask,
 }
 
-impl moves::Ground for Sheet<'_> {
+impl moves::Ground for Sheet {
     fn cell(&self, p: Point, _: Tri) -> Option<Cell> {
         if p.x < 0 || p.y < 0 || p.x >= self.w || p.y >= self.h {
             return None;
@@ -270,30 +277,77 @@ impl moves::Ground for Sheet<'_> {
     }
 }
 
+/// How far a move goes at least and at most, a little generously.
+#[derive(Clone, Copy)]
+pub struct Span(f32, f32);
+
+impl Span {
+    pub fn of(m: &Move) -> Self {
+        let (least, most) = match m.reach {
+            Reach::Ring(r) => (r * libm::powf(m.climb_range, f32::from(m.climbs)), r),
+            Reach::Disc(r) | Reach::Cross(r) => (0.0, r),
+            Reach::Swim => (0.0, 99.0),
+        };
+        Self((least - 0.8).max(0.0), most + 0.8)
+    }
+
+    /// Whether any of these tiles lies about that far from one.
+    pub fn near(self, from: Spot, tiles: &Mask) -> bool {
+        let (p, r) = (point(from), libm::ceilf(self.1) as i32);
+        let bits = |x: i32| {
+            if x > 31 {
+                u32::MAX
+            } else {
+                (1 << x.max(0)) - 1
+            }
+        };
+        let across = bits(p.x + r + 1) & !bits(p.x - r);
+        ((p.y - r).max(0)..(p.y + r + 1).min(SIDE)).any(|y| {
+            let mut row = tiles.row(y) & across;
+            while row != 0 {
+                let (dx, dy) = (row.trailing_zeros() as i32 - p.x, y - p.y);
+                let far = (dx * dx + dy * dy) as f32;
+                if (self.0 * self.0..=self.1 * self.1).contains(&far) {
+                    return true;
+                }
+                row &= row - 1;
+            }
+            false
+        })
+    }
+}
+
 /// A landing must be hit within this share of a full turn, about a degree and a half, to count.
 const AIM: f32 = 0.004;
 
-/// Tiles of a room where a move from a tile can land. What is solid also stops the flight.
-pub fn landings(room: &Room, solid: &Mask, sometimes: &Mask, m: &Move, from: Spot) -> Mask {
-    let sheet = Sheet {
-        w: room.w,
-        h: room.h,
-        wall: room.all(Ground::Wall).or(solid),
-        floor: room.floor().or(sometimes),
-        high: room.all(Ground::Ledge),
-        cliff: room.all(Ground::Cliff),
-        solid,
-    };
-    let tier = i8::from(sheet.high.has(from));
-    let mut share = std::collections::BTreeMap::<Spot, f32>::new();
-    for l in moves::reach(&sheet, m, Stand::on(point(from), tier)) {
-        *share.entry(spot(l.at)).or_default() += l.share;
+impl Sheet {
+    /// What is solid also stops flights.
+    pub fn new(room: &Room, solid: &Mask, sometimes: &Mask) -> Self {
+        Self {
+            w: room.w,
+            h: room.h,
+            wall: room.all(Ground::Wall).or(solid),
+            floor: room.floor().or(sometimes),
+            high: room.all(Ground::Ledge),
+            cliff: room.all(Ground::Cliff),
+            solid: *solid,
+            cut: room.cut,
+        }
     }
-    share
-        .into_iter()
-        .filter(|(s, a)| *a >= AIM && !room.cut.has(*s))
-        .map(|(s, _)| s)
-        .collect()
+
+    /// Tiles where a move from a tile can land.
+    pub fn landings(&self, m: &Move, from: Spot) -> Mask {
+        let tier = i8::from(self.high.has(from));
+        let mut share = std::collections::BTreeMap::<Spot, f32>::new();
+        for l in moves::reach(self, m, Stand::on(point(from), tier)) {
+            *share.entry(spot(l.at)).or_default() += l.share;
+        }
+        share
+            .into_iter()
+            .filter(|(s, a)| *a >= AIM && !self.cut.has(*s))
+            .map(|(s, _)| s)
+            .collect()
+    }
 }
 
 pub fn steps(seconds: f32) -> u8 {
@@ -347,6 +401,8 @@ impl Machine {
             aims: None,
             pulls: Vec::new(),
             jumps: Vec::new(),
+            flights: Vec::new(),
+            sheet: Sheet::new(room, &Mask::NONE, &Mask::NONE),
         };
         for a in have {
             let ability = &content.abilities[*a];
@@ -562,7 +618,7 @@ impl Machine {
             *of = of.or(&d.tiles);
         }
         sometimes = sometimes.less(&room.all(Ground::Wall));
-        let shut = m.solid.or(&doors);
+        m.sheet = Sheet::new(room, &m.solid.or(&doors), &sometimes);
         // Tiers only meet at walls.
         for (d, sides) in [(Dir8::W, &mut m.sides.east), (Dir8::N, &mut m.sides.south)] {
             let low = room.all(Ground::Floor);
@@ -573,13 +629,7 @@ impl Machine {
             let k = content.things[part.thing].mechanism.iter();
             for e in k.flat_map(|k| &k.does) {
                 if let Effect::Launches(mv) = e {
-                    let to = landings(
-                        room,
-                        &shut,
-                        &sometimes,
-                        &content.moves[*mv],
-                        m.devices[i].at,
-                    );
+                    let to = m.sheet.landings(&content.moves[*mv], m.devices[i].at);
                     m.devices[i].lands = Some(to.iter().collect());
                 }
             }
@@ -612,8 +662,9 @@ impl Machine {
                             _ => m.floor,
                         };
                         for s in from.iter() {
-                            m.jumps.push((s, landings(room, &shut, &sometimes, mv, s)));
+                            m.jumps.push((s, m.flights.len(), OnceLock::new()));
                         }
+                        m.flights.push((mv.clone(), Span::of(mv)));
                     }
                     _ => {}
                 }
@@ -1137,8 +1188,12 @@ impl Machine {
         }
         if !self.jumps.is_empty() {
             let mut to = Mask::NONE;
-            for (_, l) in self.jumps.iter().filter(|j| region.has(j.0)) {
-                to = to.or(l);
+            let new = open.less(&region);
+            for (at, f, l) in self.jumps.iter().filter(|j| region.has(j.0)) {
+                // Flying is the longer look: only for what lies about as far.
+                if self.flights[*f].1.near(*at, &new.less(&to)) {
+                    to = to.or(l.get_or_init(|| self.sheet.landings(&self.flights[*f].0, *at)));
+                }
             }
             let to = to.and(&open).less(&region);
             self.land(&mut go, to, &inert, Verb::Jump, None, &region);
