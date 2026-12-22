@@ -73,7 +73,7 @@ pub struct Measure {
     /// Tiles of land for each region of a biome of its own.
     pub region: f32,
     pub rivers: usize,
-    /// Rivers of fewer than 40 tiles.
+    /// Of the rivers that are no arms of others, those of fewer than 40 tiles.
     pub short: f32,
     /// The usual length, in tiles.
     pub length: f32,
@@ -138,7 +138,7 @@ pub fn measure(land: &Land, content: &Content) -> Measure {
         absurd: absurd as f32 / all.max(1) as f32,
         region: tiles / regions.max(1) as f32,
         rivers: land.rivers.len(),
-        short: share(&|r| r.line.len() < 40),
+        short: share(&|r| r.line.len() < 40 && !matches!(r.from, End::River(..))),
         length: lengths.get(lengths.len() / 2).copied().unwrap_or(0) as f32,
         high: share(&|r| r.from != End::Spring || level(r.line[0]) > 0),
         coastal: share(&|r| !matches!(r.from, End::River(..)) && land.inland(r.line[0]) < 15.0),

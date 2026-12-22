@@ -169,6 +169,11 @@ fn stats(l: &land::Land, content: &Content) {
         .map(|(b, n)| format!("{} {:.1}", of(b as u16).1, 100.0 * *n as f32 / all as f32))
         .collect();
     println!("  biomes % {}", shares.join(", "));
+    let arms = l.rivers.iter().filter_map(|r| match r.from {
+        land::End::River(..) => Some(format!("{},{}>{:?}", r.line[0].x, r.line[0].y, r.to)),
+        _ => None,
+    });
+    println!("  arms {}", arms.collect::<Vec<_>>().join(" "));
 }
 
 fn main() {

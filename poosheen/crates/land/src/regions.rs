@@ -15,6 +15,7 @@ use crate::{
     relief::Relief,
     rough::Rough,
     settings::Settings,
+    spans::Spans,
 };
 use content::Content;
 use core_::{Area, Dir8, Form, Point, Rng, Tri, area::RegionInfo};
@@ -979,13 +980,62 @@ fn fill(
         drawn[arc.left as usize] = true;
         drawn[arc.right as usize] = true;
     }
+    // Lines keep to their strip, so ground further from every border than that has its owner already.
+    const FAR: i32 = 5;
+    let mut near = Bits::new(c.w, c.h);
+    for j in 0..c.h {
+        for i in 0..c.w {
+            let l = label[j * c.w + i];
+            let differs = |k: usize| label[k] != NONE && label[k] != l;
+            if l != NONE
+                && (i + 1 < c.w && differs(j * c.w + i + 1)
+                    || j + 1 < c.h && differs((j + 1) * c.w + i))
+            {
+                for y in -FAR..=FAR {
+                    for x in -FAR..=FAR {
+                        near.set(i as i32 + x, j as i32 + y);
+                    }
+                }
+            }
+        }
+    }
     for (i, l) in label.iter().enumerate() {
-        if *l != NONE && !drawn[*l as usize] {
+        if *l != NONE && !drawn[*l as usize] && near.has((i % c.w) as i32, (i / c.w) as i32) {
             let p = Point::new((i % c.w) as i32 * CELL, (i / c.w) as i32 * CELL);
             for n in 0..CELL * CELL {
                 for t in Tri::ALL {
                     starts.push(((Point::new(p.x + n % CELL, p.y + n / CELL), t), *l));
                 }
+            }
+        }
+    }
+    par::chunks(&mut owner, w, |y, row| {
+        for (x, o) in row.iter_mut().enumerate() {
+            let (i, j) = (x / CELL as usize, y / CELL as usize);
+            let l = label[j * c.w + i];
+            if l != NONE && !near.has(i as i32, j as i32) {
+                let mask = land.tile(x as i32, y as i32);
+                for (t, o) in o.iter_mut().enumerate() {
+                    if mask >> t & 1 == 1 {
+                        *o = l as u16;
+                    }
+                }
+            }
+        }
+    });
+    // It goes on from there.
+    for k in 0..label.len() {
+        let is = |k: usize| near.has((k % c.w) as i32, (k / c.w) as i32);
+        if label[k] != NONE && !is(k) && c.beside(k).any(is) {
+            let p = Point::new((k % c.w) as i32 * CELL, (k / c.w) as i32 * CELL);
+            for n in 0..CELL * CELL {
+                let q = Point::new(p.x + n % CELL, p.y + n / CELL);
+                open.extend(
+                    Tri::ALL
+                        .into_iter()
+                        .map(|t| (q, t))
+                        .filter(|at| inside(*at)),
+                );
             }
         }
     }
@@ -1005,20 +1055,21 @@ fn fill(
     for stop in [true, false] {
         if !stop {
             // What borders shut in between them goes to whoever is next to it.
-            for y in 0..area.h {
+            let owner = &owner;
+            open = par::gather(area.h as usize, |y, out| {
                 for x in 0..area.w {
-                    let p = Point::new(x, y);
-                    let mask = land.tile(x, y);
+                    let p = Point::new(x, y as i32);
+                    let mask = land.tile(p.x, p.y);
                     let o = owner[area.index(p)];
                     if mask != 0 && (0..4).any(|t| mask >> t & 1 == 1 && o[t] == u16::MAX) {
                         for t in Tri::ALL {
-                            open.extend(t.neighbours(p).into_iter().filter(|(q, u)| {
+                            out.extend(t.neighbours(p).into_iter().filter(|(q, u)| {
                                 area.has(*q) && owner[area.index(*q)][*u as usize] != u16::MAX
                             }));
                         }
                     }
                 }
-            }
+            });
         }
         while !open.is_empty() {
             let mut next = Vec::new();
@@ -1064,191 +1115,107 @@ fn fill(
 /// What the drawing left too small to be a place, a piece cut off or a part without two by two whole
 /// tiles, joins the neighbour it shares most of its border with. Returns which parts are left.
 fn tidy(area: &Area, owner: &mut [[u16; 4]], of: &[u32]) -> Vec<bool> {
-    let n = owner.len() * 4;
+    let w = area.w as usize;
     let mut left = vec![false; of.len()];
     for round in 0..4 {
-        let mut number = vec![NONE; n];
-        let mut all: Vec<(u16, Vec<u32>)> = Vec::new();
-        let at = |k: usize| {
-            (
-                Point::new((k / 4) as i32 % area.w, (k / 4) as i32 / area.w),
-                Tri::ALL[k % 4],
-            )
-        };
-        let next = |k: usize| {
-            let (p, t) = at(k);
-            t.neighbours(p).map(|(q, u)| {
-                if area.has(q) {
-                    area.index(q) * 4 + u as usize
-                } else {
-                    usize::MAX
-                }
-            })
-        };
-        for s in 0..n {
-            let o = owner[s / 4][s % 4];
-            if number[s] != NONE || o == u16::MAX {
-                continue;
-            }
-            let me = all.len() as u32;
-            number[s] = me;
-            let mut piece = vec![s as u32];
-            let mut i = 0;
-            while i < piece.len() {
-                for m in next(piece[i] as usize) {
-                    if m != usize::MAX && number[m] == NONE && owner[m / 4][m % 4] == o {
-                        number[m] = me;
-                        piece.push(m as u32);
-                    }
-                }
-                i += 1;
-            }
-            all.push((o, piece));
-        }
+        let spans = Spans::new(owner, w);
+        let (number, all) = spans.pieces(|s| u32::from(s.owner));
+        let whose = |i: u32| spans.all[all[i as usize].0 as usize].owner;
         // The largest piece of each part keeps its name; so do those on other islands.
         let mut largest = vec![(0, NONE); of.len()];
-        for (i, (o, piece)) in all.iter().enumerate() {
-            let l = &mut largest[*o as usize];
-            if piece.len() > l.0 {
-                *l = (piece.len(), i as u32);
+        for (i, (_, size)) in all.iter().enumerate() {
+            let l = &mut largest[whose(i as u32) as usize];
+            if *size > l.0 {
+                *l = (*size, i as u32);
             }
         }
-        let wide = |me: u32, piece: &[u32]| {
-            piece.iter().any(|k| {
-                let p = at(*k as usize).0;
-                k % 4 == 0
-                    && p.x + 1 < area.w
-                    && p.y + 1 < area.h
-                    && [0, 1, area.w as usize, area.w as usize + 1]
-                        .iter()
-                        .all(|b| (0..4).all(|t| number[(*k as usize / 4 + b) * 4 + t] == me))
-            })
+        // Two rows of whole tiles that lie over each other for two tiles or more.
+        let mut wide = vec![false; all.len()];
+        for (a, b, sides) in &spans.touch {
+            let (s, t) = (&spans.all[*a as usize], &spans.all[*b as usize]);
+            if *sides >= 2 && s.part == 4 && t.part == 4 && s.owner == t.owner && s.y != t.y {
+                wide[number[*a as usize] as usize] = true;
+            }
+        }
+        let small = |i: u32| {
+            let main = largest[whose(i) as usize].1 == i;
+            !(main && (all[i as usize].1 > 400 || wide[i as usize]))
         };
-        let mut moves = Vec::new();
-        let mut moved = vec![false; all.len()];
-        for (i, (o, piece)) in all.iter().enumerate() {
-            let main = largest[*o as usize].1 == i as u32;
-            if main && (piece.len() > 400 || wide(i as u32, piece)) {
+        let mut beside: BTreeMap<u32, BTreeMap<u32, u32>> = BTreeMap::new();
+        for (a, b, sides) in &spans.touch {
+            let (a, b) = (number[*a as usize], number[*b as usize]);
+            if a == b {
                 continue;
             }
-            let mut beside: BTreeMap<u32, u32> = BTreeMap::new();
-            for k in piece {
-                for m in next(*k as usize) {
-                    if m != usize::MAX && number[m] != NONE && number[m] != i as u32 {
-                        // Inside its region first.
-                        let like = of[all[number[m] as usize].0 as usize] == of[*o as usize];
-                        *beside.entry(number[m]).or_default() += if like { 3 } else { 2 };
-                    }
+            // Inside its region first.
+            let like = of[whose(a) as usize] == of[whose(b) as usize];
+            let much = sides * if like { 3 } else { 2 };
+            for (a, b) in [(a, b), (b, a)] {
+                if small(a) {
+                    *beside.entry(a).or_default().entry(b).or_default() += much;
                 }
             }
+        }
+        let mut moves: BTreeMap<u32, u16> = BTreeMap::new();
+        for (i, around) in &beside {
             // Two that are both too small do not change places.
-            let to = beside
+            let to = around
                 .iter()
-                .filter(|(b, _)| !moved[**b as usize])
+                .filter(|(b, _)| !moves.contains_key(b))
                 .max_by_key(|(b, n)| (**n, std::cmp::Reverse(**b)));
             if let Some((b, _)) = to {
-                moved[i] = true;
-                moves.push((i, all[*b as usize].0));
+                moves.insert(*i, whose(*b));
             }
         }
         if moves.is_empty() || round == 3 {
-            for (o, _) in &all {
-                left[*o as usize] = true;
+            for i in 0..all.len() as u32 {
+                left[whose(i) as usize] = true;
             }
             break;
         }
-        for (i, to) in moves {
-            for k in &all[i].1 {
-                owner[*k as usize / 4][*k as usize % 4] = to;
+        for (s, i) in number.iter().enumerate() {
+            if let Some(to) = moves.get(i) {
+                spans.give(s as u32, *to, owner, w);
             }
         }
     }
     left
 }
 
-/// Numbers the pieces of triangles joined across sides where `of` gives the same answer other than
-/// [`NONE`], and lists one triangle of each with its size.
-fn connected(area: &Area, of: impl Fn(usize) -> u32) -> (Vec<u32>, Vec<(usize, u32)>) {
-    let mut number = vec![NONE; area.tiles.len() * 4];
-    let (mut all, mut open) = (Vec::new(), Vec::new());
-    for s in 0..number.len() {
-        let me = of(s);
-        if number[s] != NONE || me == NONE {
-            continue;
-        }
-        let n = all.len() as u32;
-        number[s] = n;
-        open.push(s);
-        let mut size = 0;
-        while let Some(k) = open.pop() {
-            size += 1;
-            for m in across(area, k) {
-                if m != usize::MAX && number[m] == NONE && of(m) == me {
-                    number[m] = n;
-                    open.push(m);
-                }
-            }
-        }
-        all.push((s, size));
-    }
-    (number, all)
-}
-
-/// The triangles across the three sides of one, all by tile index times four plus which.
-fn across(area: &Area, k: usize) -> [usize; 3] {
-    let p = Point::new((k / 4) as i32 % area.w, (k / 4) as i32 / area.w);
-    Tri::ALL[k % 4].neighbours(p).map(|(q, u)| {
-        if area.has(q) {
-            area.index(q) * 4 + u as usize
-        } else {
-            usize::MAX
-        }
-    })
-}
-
 /// Parts that lost touch with their region on the same island go to a region beside them, if possible
 /// to one that has no neighbour of its own biome there.
 fn rejoin(area: &Area, owner: &[[u16; 4]], of: &mut [u32], kinds: &mut [u16]) {
+    let spans = Spans::new(owner, area.w as usize);
+    let (island, _) = spans.pieces(|_| 0);
     for _ in 0..4 {
-        let part = |k: usize| owner[k / 4][k % 4];
-        let (island, _) = connected(area, |k| if part(k) == u16::MAX { NONE } else { 0 });
-        let region = |k: usize| {
-            if part(k) == u16::MAX {
-                NONE
-            } else {
-                of[part(k) as usize]
-            }
-        };
-        let (number, all) = connected(area, region);
+        let (number, all) = spans.pieces(|s| of[s.owner as usize]);
+        let region = |i: u32| of[spans.all[all[i as usize].0 as usize].owner as usize];
+        let on = |i: u32| island[all[i as usize].0 as usize];
         let mut main: BTreeMap<(u32, u32), (u32, u32)> = BTreeMap::new();
-        for (i, (k, size)) in all.iter().enumerate() {
-            let m = main.entry((region(*k), island[*k])).or_default();
-            *m = (*m).max((*size, i as u32));
+        for (i, (_, size)) in all.iter().enumerate() {
+            let i = i as u32;
+            let m = main.entry((region(i), on(i))).or_default();
+            *m = (*m).max((*size, i));
         }
-        let lost: BTreeSet<u32> = all
-            .iter()
-            .enumerate()
-            .filter(|(i, (k, _))| main[&(region(*k), island[*k])].1 != *i as u32)
-            .map(|(i, _)| i as u32)
+        let lost: BTreeSet<u32> = (0..all.len() as u32)
+            .filter(|i| main[&(region(*i), on(*i))].1 != *i)
             .collect();
         if lost.is_empty() {
             return;
         }
         let mut beside: BTreeMap<u32, BTreeMap<u32, u32>> = BTreeMap::new();
-        let mut members: BTreeMap<u32, BTreeSet<u16>> = BTreeMap::new();
-        for k in 0..number.len() {
-            if !lost.contains(&number[k]) {
-                continue;
-            }
-            members.entry(number[k]).or_default().insert(part(k));
-            for m in across(area, k) {
-                if m != usize::MAX && number[m] != NONE && number[m] != number[k] {
-                    *beside
-                        .entry(number[k])
-                        .or_default()
-                        .entry(region(m))
-                        .or_default() += 1;
+        for (a, b, sides) in &spans.touch {
+            let (a, b) = (number[*a as usize], number[*b as usize]);
+            for (a, b) in [(a, b), (b, a)] {
+                if a != b && lost.contains(&a) {
+                    *beside.entry(a).or_default().entry(region(b)).or_default() += sides;
                 }
+            }
+        }
+        let mut members: BTreeMap<u32, BTreeSet<u16>> = BTreeMap::new();
+        for (s, i) in spans.all.iter().zip(&number) {
+            if lost.contains(i) {
+                members.entry(*i).or_default().insert(s.owner);
             }
         }
         let mut moves = Vec::new();

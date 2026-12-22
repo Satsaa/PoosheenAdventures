@@ -5,12 +5,12 @@ use core_::{Dir8, Point};
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
-/// Some corners near a line, numbered.
+/// Some corners near a line, numbered. Every row keeps only the stretch it needs, so long slanting
+/// lines cost no more than straight ones.
 pub struct Corridor {
-    x: i32,
     y: i32,
-    w: i32,
-    h: i32,
+    /// First corner of each row, how many there are and where their numbers begin.
+    rows: Vec<(i32, i32, usize)>,
     number: Vec<u32>,
     pub points: Vec<Point>,
 }
@@ -20,39 +20,71 @@ const NONE: u32 = u32::MAX;
 impl Corridor {
     /// Every corner at most `radius` from `line` that `keep` allows.
     pub fn around(line: &[Point], radius: i32, keep: impl Fn(Point) -> bool) -> Self {
-        let min = |f: fn(&Point) -> i32| line.iter().map(f).min().unwrap_or(0) - radius;
-        let max = |f: fn(&Point) -> i32| line.iter().map(f).max().unwrap_or(0) + radius;
-        let (x, y) = (min(|p| p.x), min(|p| p.y));
-        let (w, h) = (max(|p| p.x) - x + 1, max(|p| p.y) - y + 1);
+        let y = line.iter().map(|p| p.y).min().unwrap_or(0) - radius;
+        let end = line.iter().map(|p| p.y).max().unwrap_or(0) + radius;
+        let mut spans = vec![(i32::MAX, i32::MIN); (end - y + 1) as usize];
+        for p in line {
+            for row in &mut spans[(p.y - radius - y) as usize..=(p.y + radius - y) as usize] {
+                *row = (row.0.min(p.x - radius), row.1.max(p.x + radius));
+            }
+        }
+        let mut n = 0;
+        let rows: Vec<(i32, i32, usize)> = spans
+            .iter()
+            .map(|(a, b)| {
+                let long = (b.saturating_sub(*a)).max(-1) + 1;
+                n += long as usize;
+                (*a, long, n - long as usize)
+            })
+            .collect();
         let mut c = Self {
-            x,
             y,
-            w,
-            h,
-            number: vec![NONE; (w * h) as usize],
+            rows,
+            number: vec![NONE; n],
             points: Vec::new(),
         };
+        const SEEN: u32 = NONE - 1;
+        let mut last: Option<Point> = None;
         for p in line {
+            // Of a square one step on from the last only the front is new.
+            let step = last.map(|l| (p.x - l.x, p.y - l.y));
+            let near = step.is_some_and(|(x, y)| x.abs() <= 1 && y.abs() <= 1);
+            last = Some(*p);
             for dy in -radius..=radius {
-                for dx in -radius..=radius {
+                let (sx, sy) = step.unwrap_or_default();
+                let front = !near || sy != 0 && dy == sy * radius;
+                let (from, to) = match (front, sx) {
+                    (true, _) => (-radius, radius),
+                    (false, 0) => continue,
+                    (false, x) => (x * radius, x * radius),
+                };
+                for dx in from..=to {
                     let q = Point::new(p.x + dx, p.y + dy);
-                    let k = ((q.y - y) * w + q.x - x) as usize;
-                    if c.number[k] == NONE && keep(q) {
-                        c.number[k] = c.points.len() as u32;
-                        c.points.push(q);
+                    let (x0, _, at) = c.rows[(q.y - c.y) as usize];
+                    let k = at + (q.x - x0) as usize;
+                    if c.number[k] == NONE {
+                        c.number[k] = SEEN;
+                        if keep(q) {
+                            c.number[k] = c.points.len() as u32;
+                            c.points.push(q);
+                        }
                     }
                 }
             }
+        }
+        for n in c.number.iter_mut().filter(|n| **n == SEEN) {
+            *n = NONE;
         }
         c
     }
 
     fn number(&self, p: Point) -> Option<u32> {
-        let (x, y) = (p.x - self.x, p.y - self.y);
-        if x < 0 || y < 0 || x >= self.w || y >= self.h {
+        let (x0, long, at) = *self.rows.get(usize::try_from(p.y - self.y).ok()?)?;
+        let x = p.x.checked_sub(x0)?;
+        if x < 0 || x >= long {
             return None;
         }
-        Some(self.number[(y * self.w + x) as usize]).filter(|n| *n != NONE)
+        Some(self.number[at + x as usize]).filter(|n| *n != NONE)
     }
 }
 

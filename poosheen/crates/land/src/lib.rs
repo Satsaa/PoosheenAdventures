@@ -21,6 +21,7 @@ mod par;
 mod path;
 mod regions;
 mod rough;
+mod spans;
 mod surface;
 
 pub use check::{Breach, Rule, check};
