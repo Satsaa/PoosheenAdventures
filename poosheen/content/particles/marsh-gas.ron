@@ -1,0 +1,3 @@
+// Bubbles that swell in the wet, lift a finger's breadth and are gone.
+(name: "Marsh gas", from: Things("boggy"), many: 3, life: 1.8, starts: (0, 0.03), spread: 1.3, moves: (0, 0, 0.12), varies: 0.4, shape: Fleck(1, 2),
+ colors: [0x4c6448, 0x708858, 0x90a068], glows: 0.4)

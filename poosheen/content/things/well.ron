@@ -1,7 +1,7 @@
 (
     name: "Well",
     about: "It answers, but a moment too late.",
-    tags: ["town"],
+    tags: ["town", "wellhead"],
     models: [("well", 1)],
     solid: true,
 )

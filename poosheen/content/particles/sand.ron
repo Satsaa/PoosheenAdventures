@@ -1,0 +1,3 @@
+// It runs along the ground and never lifts.
+(name: "Running sand", from: Things("dusty"), many: 40, life: 2.4, starts: (0, 0.18), spread: 2.4, moves: (1.7, 0.12, 0.03), varies: 0.5, strays: (0.06, 0.7),
+ colors: [0xe8c890, 0xf8e0b0, 0xc89860], glows: 0.35)

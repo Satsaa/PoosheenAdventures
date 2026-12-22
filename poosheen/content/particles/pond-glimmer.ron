@@ -1,2 +1,2 @@
-(name: "Glimmer over ponds", from: Liquid, many: 0.5, life: 4, starts: (0, 0.3), moves: (0, 0, 0.35), varies: 0.6, strays: (0.2, 0.3), shape: Spark,
+(name: "Glimmer over ponds", from: Liquid, many: 1.2, life: 4, starts: (0, 0.3), moves: (0, 0, 0.35), varies: 0.6, strays: (0.2, 0.3), shape: Spark,
  colors: [0x60fff0, 0xc0fff8, 0x60a0ff], glows: 1, blinks: 0.6, place: Sky, brought: true)

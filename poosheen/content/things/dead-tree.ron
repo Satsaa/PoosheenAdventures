@@ -1,7 +1,7 @@
 (
     name: "Dead tree",
     about: "It has not noticed yet.",
-    tags: ["plant", "tree"],
+    tags: ["plant", "tree", "withering"],
     models: [("dead-tree", 3), ("grasping-tree", 2)],
     solid: true,
 )

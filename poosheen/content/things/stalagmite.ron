@@ -1,7 +1,7 @@
 (
     name: "Stalagmite",
     about: "A drop at a time. It is in no hurry.",
-    tags: ["rock", "cave"],
+    tags: ["rock", "cave", "dripping"],
     models: [("stalagmite", 1)],
     solid: true,
 )

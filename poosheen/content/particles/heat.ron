@@ -1,0 +1,3 @@
+// Specks that shoot up off hot ground, shivering, and are gone at knee height.
+(name: "Heat off the ground", from: Air, many: 0.75, life: 1.5, starts: (0, 0.1), moves: (0, 0, 0.75), varies: 0.4, strays: (0.07, 2.6),
+ colors: [0xffd890, 0xfff0c0, 0xffb870], glows: 0.7, hours: (8, 20), place: Sky, brought: true)

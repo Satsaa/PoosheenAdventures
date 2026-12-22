@@ -1,7 +1,7 @@
 (
     name: "Cloud tree",
     about: "Its leaves come down as a very light rain.",
-    tags: ["plant", "tree", "sky"],
+    tags: ["plant", "tree", "sky", "downfluff"],
     models: [("cloud-tree", 1)],
     solid: true,
     habitat: Some((on: ["aloft"])),

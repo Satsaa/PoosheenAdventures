@@ -1,0 +1,3 @@
+// Wide rounds, home and out again.
+(name: "Bees", from: Things("bees"), many: 14, life: 7, starts: (0.3, 0.9), spread: 1.2, turns: 0.22, strays: (0.22, 0.9), shape: Flake,
+ colors: [0xffc030, 0x402818, 0xffc030, 0x402818, 0xffc030], glows: 0.1, hours: (6, 20))

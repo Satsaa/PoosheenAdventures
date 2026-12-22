@@ -5,5 +5,5 @@
     keys: [
         (at: 0, sun: 0x90d8ff, sun_power: 0.42, sky: 0x3c70f0, sky_power: 0.44, rim: 0x70fff0, rim_power: 1, haze: 0.6),
     ],
-    brings: [("pond-glimmer", 1), ("fireflies", 2)],
+    brings: [("pond-glimmer", 1), ("pond-fireflies", 1)],
 )

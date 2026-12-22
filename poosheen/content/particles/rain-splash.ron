@@ -1,0 +1,3 @@
+// What the drops throw up where they land.
+(name: "Splashes of rain", from: Air, many: 0.3, life: 0.3, starts: (0, 0.05), moves: (0.3, 0, 1.3), varies: 0.9, falls: 9,
+ colors: [0xd8e8ff, 0xa0c0e8], glows: 0.4, place: Sky, brought: true)

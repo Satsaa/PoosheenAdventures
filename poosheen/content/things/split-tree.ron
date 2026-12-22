@@ -1,7 +1,7 @@
 (
     name: "Split tree",
     about: "Struck years ago. It holds a grudge, and an ember.",
-    tags: ["plant", "tree", "twisted", "glow"],
+    tags: ["plant", "tree", "twisted", "glow", "bad-air"],
     models: [("split-tree", 1)],
     solid: true,
     light: Some((color: 0xff7a30, reach: 2, height: 0.5, power: 0.6, flicker: 0.5)),

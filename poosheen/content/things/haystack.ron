@@ -1,7 +1,7 @@
 (
     name: "Haystack",
     about: "There is a hollow in it, just the size of a nap.",
-    tags: ["farm"],
+    tags: ["farm", "ripe"],
     models: [("haystack", 1)],
     solid: true,
 )

@@ -1,0 +1,3 @@
+// Coughed out of a fungus, up fast and slowly back.
+(name: "Puffs of spores", from: Things("sporing"), many: 20, life: 3, starts: (0.25, 0.35), spread: 0.1, moves: (0, 0, 0.75), varies: 0.4, falls: 0.48, gathers: -4, strays: (0.05, 0.4),
+ colors: [0xffd8a8, 0xe0a890, 0xa87888], glows: 0.4)

@@ -1,7 +1,7 @@
 (
     name: "Reeds",
     about: "They whisper, and stop when one comes near.",
-    tags: ["plant", "waterside"],
+    tags: ["plant", "waterside", "midges", "boggy", "firefly-haunt"],
     models: [("reeds", 1)],
     habitat: Some((never: ["cold", "dry"])),
 )

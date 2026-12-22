@@ -1,2 +1,2 @@
-(name: "Soot", from: Air, many: 0.3, life: 7, starts: (0.5, 4), moves: (0.55, 0.05, -0.3), varies: 0.7, strays: (0.5, 0.3), shape: Flake,
+(name: "Soot", from: Air, many: 0.05, life: 7, starts: (0.5, 4), moves: (0.55, 0.05, -0.3), varies: 0.7, strays: (0.5, 0.3), shape: Flake,
  colors: [0x241838, 0x3a2850, 0x241838], glows: 0.2, place: Sky)

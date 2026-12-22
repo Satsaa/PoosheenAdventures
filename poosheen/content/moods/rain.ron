@@ -9,6 +9,6 @@
         (at: 17, sun_power: 0.25, sky: 0xa0b4dc, sky_power: 0.66, lamps: 0.6, haze: 0.5, soak: 0.25),
         (at: 20, sun_power: 0.12, sky: 0x5874d8, sky_power: 0.55, lamps: 1,   haze: 0.8, soak: 0.3),
     ],
-    brings: [("rain", 1)],
+    brings: [("rain", 1), ("rain-splash", 1)],
     wets: 0.8,
 )

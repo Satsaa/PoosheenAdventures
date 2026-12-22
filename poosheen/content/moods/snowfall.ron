@@ -9,6 +9,6 @@
         (at: 17, sun_power: 0.4,  sky: 0xd8dcff, sky_power: 0.72, haze: 0.2),
         (at: 20, sun_power: 0.2,  sky: 0x7490f0, sky_power: 0.6,  haze: 0.7),
     ],
-    brings: [("snow", 1)],
+    brings: [("snow", 1), ("fine-snow", 1)],
     whitens: 0.8,
 )

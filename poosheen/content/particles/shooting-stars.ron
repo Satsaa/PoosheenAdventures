@@ -1,2 +1,2 @@
-(name: "Shooting stars", from: Air, many: 0.012, life: 0.9, starts: (7, 10), moves: (9, 2, -7), varies: 0.15, shape: Streak(14),
+(name: "Shooting stars", from: Air, many: 0.03, life: 0.9, starts: (7, 10), moves: (9, 2, -7), varies: 0.15, shape: Streak(14),
  colors: [0xffffff, 0xfff0a0, 0x90c0ff, 0x6070ff], glows: 1, place: Sky, brought: true)

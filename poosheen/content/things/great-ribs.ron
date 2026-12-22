@@ -1,7 +1,7 @@
 (
     name: "Great ribs",
     about: "It lay down here. Nobody was in a position to object.",
-    tags: ["bone", "wrong"],
+    tags: ["bone", "wrong", "flyblown"],
     models: [("great-ribs", 1)],
     size: (2, 1),
     solid: true,

@@ -1,0 +1,3 @@
+// Dark specks from all round that go into the tree, and do not come out.
+(name: "Bad air", from: Things("bad-air"), many: 6, life: 9, starts: (0.1, 1.3), spread: 1.5, gathers: 0.95, turns: -0.05, strays: (0.06, 0.3),
+ colors: [0x8868b0, 0xb888d8, 0x9058b0, 0x582878], glows: 0.6)

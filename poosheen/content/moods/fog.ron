@@ -8,5 +8,5 @@
         (at: 10, sun_power: 0.14, sky: 0xe8ecf4, sky_power: 1.02, lamps: 0.6, haze: 0.8, soak: 0.55),
         (at: 18, sun_power: 0.10, sky: 0xc4c8e0, sky_power: 0.90, lamps: 1,   haze: 1,   soak: 0.6),
     ],
-    brings: [("fog-wisps", 2.5)],
+    brings: [("fog-wisps", 1)],
 )
