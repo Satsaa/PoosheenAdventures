@@ -1181,7 +1181,11 @@ pub(crate) fn make(
                 inland.set(p.x + x, p.y + y);
             }
         }
-        if r.from == End::Spring {
+        // A pool needs a straight stretch behind it, or its round side and the bend make teeth.
+        let straight = (0..r.line.len() - 1)
+            .take_while(|i| r.heading(*i) == r.heading(0))
+            .count();
+        if r.from == End::Spring && straight > usize::from(r.width[0]) + 2 {
             for (x, y) in pen_points(i32::from(r.width[0]) + 2) {
                 inland.set(r.line[0].x + x, r.line[0].y + y);
             }
@@ -1274,6 +1278,42 @@ pub(crate) fn make(
             }
         }
     });
+    // Unless a river reaches it: half a neck would be a stump, so all of it goes.
+    let neck = |area: &Area, p: Point| {
+        let bits = sea.tile(p.x, p.y);
+        bits != 0
+            && area.tile(p).is_some_and(|t| {
+                (0..4).any(|k| bits >> k & 1 == 1 && t.cells[k].form == Form::Floor)
+            })
+    };
+    let around = |p: Point| Dir8::ALL.map(|d| p.step(d));
+    let h = area.h as usize;
+    let mut reached: Vec<Point> = par::map(h, |y| {
+        (0..w)
+            .map(|x| Point::new(x as i32, y as i32))
+            .filter(|p| {
+                neck(area, *p)
+                    && around(*p)
+                        .iter()
+                        .any(|q| wet.tile(q.x, q.y) & !sea.tile(q.x, q.y) != 0)
+            })
+            .collect::<Vec<_>>()
+    })
+    .concat();
+    while let Some(p) = reached.pop() {
+        if !neck(area, p) {
+            continue;
+        }
+        let bits = sea.tile(p.x, p.y);
+        if let Some(t) = area.tile_mut(p) {
+            for (k, c) in t.cells.iter_mut().enumerate() {
+                if bits >> k & 1 == 1 && c.form == Form::Floor {
+                    c.form = Form::Liquid { depth: 1 };
+                }
+            }
+        }
+        reached.extend(around(p));
+    }
     for r in &rivers {
         for f in &r.falls {
             let (a, b) = (r.line[f.from as usize], r.line[f.to as usize]);
