@@ -45,6 +45,51 @@ pub fn shortcuts(w: &mut Work) {
     }
 }
 
+/// Grates in walls through which one sees early what is only reached late. What touches is known only now, so
+/// these are not planned but found.
+pub fn views(w: &mut Work) {
+    /// A place shows itself once or twice. More would give it away.
+    const MOST: usize = 2;
+    if w.place.build != Built::Halls {
+        return;
+    }
+    let mut rng = w.rng.fork("views");
+    let nodes: Vec<NodeId> = w.cast.order.iter().map(|o| o.0).collect();
+    let word = |w: &Work, n: NodeId, all: &[&str]| w.cast.part[&n].words.iter().any(|x| all.contains(&x.as_str()));
+    let mut pairs: Vec<(NodeId, NodeId, f64)> = Vec::new();
+    for a in &nodes {
+        for b in &nodes {
+            let ahead = f64::from(w.cast.part[b].depth - w.cast.part[a].depth);
+            let joined = w.plan.at(*a).any(|(_, e)| e.from == *b || e.to == *b);
+            if joined || ahead < 0.25 || w.rooms[a].plane != w.rooms[b].plane || word(w, *b, &["secret", "pit"]) {
+                continue;
+            }
+            // Whatever one will want most.
+            let want = if word(w, *b, &["boss", "treasure-room", "prize"]) {
+                4.0
+            } else if word(w, *b, &["treasure", "key"]) {
+                2.0
+            } else {
+                0.3
+            };
+            pairs.push((*a, *b, want * ahead));
+        }
+    }
+    let mut left = MOST;
+    while left > 0
+        && let Some(i) = rng.weighted(pairs.iter().map(|p| p.2))
+    {
+        let (a, b, _) = pairs.swap_remove(i);
+        let e = w.plan.join(a, b, Path { sight: true, ..Path::default() });
+        if open_way(w, e, a, b) {
+            left -= 1;
+            pairs.retain(|p| p.1 != b && p.0 != a);
+        } else {
+            w.plan.cut(e);
+        }
+    }
+}
+
 pub fn bar_all(w: &mut Work) {
     let edges: Vec<(EdgeId, NodeId, NodeId, Path)> = w
         .plan

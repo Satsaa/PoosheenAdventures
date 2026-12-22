@@ -429,6 +429,7 @@ pub fn build(brief: &Brief, content: &Content, seed: u64) -> (Inside, Plan) {
     };
     let doors = carve(&mut w, &lattice, &mouths);
     gates::shortcuts(&mut w);
+    gates::views(&mut w);
     w.settle(&mouths);
     let bare = (w.planes.clone(), w.rooms.clone(), w.signals.clone());
     let strip = |w: &mut Work| {
@@ -1052,37 +1053,20 @@ fn stairs(w: &mut Work, l: &Lattice, lost: &[EdgeId]) {
         let (a, b) = if down || first(a) <= first(b) { (a, b) } else { (b, a) };
         let mut rng = w.rng.fork("stairs").nth(u64::from(e.0));
         let seed = rng.next_u64();
-        let lower = {
+        // On one floor it is a tunnel under what lies between: down at both ends.
+        let tunnel = w.rooms[&a].plane == w.rooms[&b].plane;
+        let lower = tunnel || {
             let words = |n: NodeId| w.plan.get(n).map(|s| s.words.clone()).unwrap_or_default();
             words(b).iter().any(|x| x == "below") || !words(b).iter().any(|x| x == "above") && rng.chance(0.5)
         };
         let here = w.rooms[&a].plane;
         let there = w.rooms[&b].plane;
-        let (from, front) = match north_wall(w, a) {
-            Some(p) => {
-                let door = p.step(Dir8::N);
-                let tag = if lower { "stairs-down" } else { "stairs-up" };
-                if let Some(t) = w.tagged(tag, &mut rng) {
-                    w.planes[here].put(w.content, t, door, Dir8::S, seed, None);
-                }
-                w.planes[here].keep(p);
-                // What shuts the door stands there, and one comes to it from below.
-                w.planes[here].keep(p.step(Dir8::S));
-                (door, (p, Dir8::N))
-            }
-            None => {
-                let p = nook(w, a);
-                if let Some(t) = w.tagged("hatch", &mut rng) {
-                    w.planes[here].put(w.content, t, p, Dir8::S, seed, None);
-                }
-                w.planes[here].keep(p);
-                (p, (p, Dir8::N))
-            }
-        };
+        let (from, front) = climb(w, a, lower, seed, &mut rng);
         if let Some(c) = w.rooms.get_mut(&a) {
             c.fronts.push(front);
         }
-        let to = match south_wall(w, b) {
+        let south = if tunnel { None } else { south_wall(w, b) };
+        let to = match south {
             Some(p) => {
                 let out = cut_south(w, b, p);
                 if let Some(t) = w.tagged("steps-out", &mut rng) {
@@ -1091,15 +1075,11 @@ fn stairs(w: &mut Work, l: &Lattice, lost: &[EdgeId]) {
                 out
             }
             None => {
-                let p = nook(w, b);
-                if let Some(t) = w.tagged("hatch", &mut rng) {
-                    w.planes[there].put(w.content, t, p, Dir8::S, seed, None);
-                }
-                w.planes[there].keep(p);
+                let (door, front) = climb(w, b, tunnel, seed, &mut rng);
                 if let Some(c) = w.rooms.get_mut(&b) {
-                    c.fronts.insert(0, (p, Dir8::N));
+                    c.fronts.insert(0, front);
                 }
-                p
+                door
             }
         };
         let back = w.plan.edge(e).is_none_or(|x| !x.data.drop);
@@ -1109,6 +1089,28 @@ fn stairs(w: &mut Work, l: &Lattice, lost: &[EdgeId]) {
             back,
         });
     }
+}
+
+/// Stairs in a north wall of a room, or a hatch where it has none. Gives the tile that leads on, and the one
+/// before it with the way it looks.
+fn climb(w: &mut Work, n: NodeId, lower: bool, seed: u64, rng: &mut Rng) -> (Point, (Point, Dir8)) {
+    let k = w.rooms[&n].plane;
+    let (at, before, tag) = match north_wall(w, n) {
+        Some(p) => (p.step(Dir8::N), p, if lower { "stairs-down" } else { "stairs-up" }),
+        None => {
+            let p = nook(w, n);
+            (p, p, "hatch")
+        }
+    };
+    if let Some(t) = w.tagged(tag, rng) {
+        w.planes[k].put(w.content, t, at, Dir8::S, seed, None);
+    }
+    w.planes[k].keep(before);
+    if at != before {
+        // What shuts the door stands there, and one comes to it from below.
+        w.planes[k].keep(before.step(Dir8::S));
+    }
+    (at, (before, Dir8::N))
 }
 
 /// Where an entrance of the brief comes out.
@@ -1177,7 +1179,7 @@ pub fn aim(w: &mut Work, n: NodeId) {
         let wall = Dir8::ALL.iter().filter(|d| !c.has(p.step(**d))).count() as f64;
         let tight = if door < 2.0 { 20.0 } else { 0.0 };
         entry + door.min(5.0)
-            - 0.5 * off * if c.symmetric { 1.6 } else { 0.8 }
+            - 0.5 * off * if c.symmetric { 2.6 } else { 0.8 }
             - 0.35 * wall
             - 0.15 * f64::from(p.y - c.at.y)
             - tight

@@ -75,7 +75,7 @@ fn spots(w: &Work, n: NodeId, spot: Spot) -> Vec<Vec<Point>> {
             let across: Vec<i32> = if c.symmetric && dx > 1 {
                 // From the middle outwards, with a way to the head of the room between the halves.
                 let west = c.axis().div_euclid(2) - (dx + c.axis().rem_euclid(2)) / 2 - i32::from(c.axis() % 2 == 0 && dx > 2);
-                (0..).map(|i| west - i * dx).take_while(|x| *x >= x0 + 1).collect()
+                (0..).map(|i| west - i * dx).take_while(|x| *x > x0).collect()
             } else {
                 (0..=cols.max(-1)).map(|i| left + i * dx).collect()
             };
