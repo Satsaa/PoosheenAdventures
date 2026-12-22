@@ -10,6 +10,7 @@ use core_::{Dir8, Point, World};
 use land::Land;
 use pact::{Fact, Made, Pass, Settlement, Spot, Stop, TaleAsk, TaleGive, Town, TownAsk, TownGive, Use, Way, What};
 use town::NOBODYS;
+use std::collections::BTreeSet;
 
 /// Somebody else to build towns or tell tales, to try them out against. Where there is none, `town` and `tale` do.
 #[derive(Clone, Copy, Default)]
@@ -254,9 +255,9 @@ fn build(plan: &mut Plan, made: town::Towns) -> Towns {
     // A narrow plank right beside the bridge of a road is of no use to anyone any more.
     let mut new: Vec<&town::Crossing> = Vec::new();
     for c in made.crossings.iter().filter(|c| !c.known) {
-        // Of two flights of stairs side by side one is enough.
+        // Of two side by side one is enough.
         let beside = |o: &&town::Crossing| {
-            let near = |a: Point, b: Point| crate::build::apart(a, b) <= 4;
+            let near = |a: Point, b: Point| crate::build::apart(a, b) <= 7;
             o.over == c.over && ((near(o.from, c.from) && near(o.to, c.to)) || (near(o.from, c.to) && near(o.to, c.from)))
         };
         if !new.iter().any(beside) {
@@ -278,6 +279,24 @@ fn build(plan: &mut Plan, made: town::Towns) -> Towns {
         let ends = [zone(c.from), zone(c.to)];
         let near = |p: Point| crate::build::apart(c.from, p).min(crate::build::apart(c.to, p)) <= 8;
         !barred.iter().any(|(p, [a, b], _)| near(*p) && ends.contains(&Some(*a)) && ends.contains(&Some(*b)))
+    });
+    // Nor is one built over water that one is around in a few steps.
+    let around = |p: Point| [(0, 0), (-1, 0), (0, -1), (-1, -1)].map(|(x, y)| Point::new(p.x + x, p.y + y));
+    new.retain(|c| {
+        // Open necks belong to no zone and are ground all the same.
+        let floor = |p: &Point| f.area.tile(*p).and_then(crate::field::whole).is_some_and(|c| c.form == core_::Form::Floor);
+        let ground = |p: &Point| floor(p) && (f.zone_at(*p) == NONE || f.use_at(*p) != Use::Taken);
+        let to = around(c.to);
+        let mut seen: BTreeSet<Point> = around(c.from).into_iter().filter(ground).collect();
+        let mut rim: Vec<Point> = seen.iter().copied().collect();
+        for _ in 0..13 {
+            if rim.iter().any(|p| to.contains(p)) {
+                return false;
+            }
+            let next = rim.iter().flat_map(|p| Dir8::CARDINAL.map(|d| p.step(d)));
+            rim = next.filter(ground).filter(|p| seen.insert(*p)).collect();
+        }
+        true
     });
     let joins: Vec<[Option<u32>; 2]> = new.iter().map(|c| [zone(c.from), zone(c.to)]).collect();
     f.area.things.retain(|t| {

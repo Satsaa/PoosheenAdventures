@@ -23,6 +23,9 @@ fn main() {
         let start = Instant::now();
         let made = make(seed, settings, &content, &Neighbours::default(), &mut |w, _| {
             if steps.last().is_none_or(|s| s.0 != w) {
+                if number("times", 0) > 1 {
+                    eprintln!("{w}");
+                }
                 steps.push((w.to_owned(), Instant::now()));
             }
             true
