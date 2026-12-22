@@ -1,0 +1,21 @@
+(
+    name: "Mountains",
+    tags: ["high", "cold", "rocky"],
+    ground: [("rock", 3), ("snow", 2)],
+    cliff: "rock",
+    likes: (high: 0.95, rough: 0.7, warm: -0.15),
+    shapes: (hilliness: 2.7, depth: 1.8),
+    weight: 0.7,
+    words: [
+        "Crown", "Giant's", "Broken", "Cloud", "Iron", "White",
+        "Dragon", "Howling", "Hoar", "Splinter", "Titan's", "Sky",
+    ],
+    parts: [
+        (names: ["Slopes", "Flank", "Shoulder"], weight: 1.6),
+        (names: ["Peak", "Summit", "Pinnacle"], likes: (high: 0.6)),
+        (names: ["Pass", "Gap", "Saddle"], likes: (high: -0.4, rough: 0.3)),
+        (names: ["Vale", "Hollow", "Dell", "Valley"], likes: (high: -0.5)),
+        (names: ["Upland", "High Ground", "Heights"], likes: (high: 0.6)),
+        (names: ["Shore", "Strand", "Waterfront"], likes: (shore: 0.7), shapes: (depth: 0.65)),
+    ],
+)

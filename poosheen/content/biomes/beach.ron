@@ -1,0 +1,18 @@
+(
+    name: "Beaches",
+    tags: ["shore", "hot", "beach"],
+    ground: [("sand", 1)],
+    cliff: "sand",
+    likes: (shore: 1.0, warm: 0.55, high: -0.7, rough: -0.4),
+    shapes: (hilliness: 0.2, depth: 0.35, water: 0.6),
+    weight: 0.09,
+    words: [
+        "Coral", "Palm", "Lazy", "Sunset", "Turtle", "Coconut",
+        "Parrot", "Azure", "Hammock", "Starfish", "Warm", "Castaway",
+    ],
+    parts: [
+        (names: ["Beach", "White Sands", "Sands"], weight: 1.6),
+        (names: ["Cove", "Lagoon", "Bay"], likes: (wet: 0.3, shore: 0.4)),
+        (names: ["Dune Ridge", "Spit", "Sandbar"], likes: (rough: 0.2)),
+    ],
+)
