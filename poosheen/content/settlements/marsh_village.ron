@@ -1,5 +1,5 @@
 (
-    name: "Marsh village", tags: ["village", "swamp"], weight: 4,
+    name: "Marsh village", tags: ["village", "swamp"], weight: 3,
     names: ["{} Stilts", "{}fen", "{} Hythe"],
     likes: [(Water, 2.5), (Room, 1.2)],
     only: ["bog"],

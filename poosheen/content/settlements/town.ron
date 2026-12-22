@@ -1,5 +1,5 @@
 (
-    name: "Town", tags: ["town", "urban"], weight: 0.8,
+    name: "Town", tags: ["town", "urban"], weight: 0.75,
     names: ["{}ton", "{}borough", "{} Cross", "{} Market", "{}minster"],
     likes: [(Trade, 1.8), (Crossing, 1.6), (Room, 3), (Farmland, 1), (Water, 1)],
     country: [("rocky", 0.15), ("bog", 0.1), ("dry", 0.1), ("cold", 0.3)],

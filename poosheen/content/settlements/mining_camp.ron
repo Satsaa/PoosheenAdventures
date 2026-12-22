@@ -1,5 +1,5 @@
 (
-    name: "Mining camp", tags: ["small", "mine"], weight: 1.1,
+    name: "Mining camp", tags: ["small", "mine"], weight: 1.5,
     names: ["{} Diggings", "{} Shaft", "{} Lode", "{} Pit"],
     likes: [(Cliffs, 3), (High, 1.5), (Room, 0.6), (Farmland, -1)],
     country: [("rocky", 3), ("high", 2), ("hills", 1.5), ("bog", 0.1), ("shore", 0.1)],

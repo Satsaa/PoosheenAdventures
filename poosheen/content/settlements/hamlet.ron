@@ -1,5 +1,5 @@
 (
-    name: "Hamlet", tags: ["small", "rural"], weight: 2.2,
+    name: "Hamlet", tags: ["small", "rural"], weight: 1.1,
     names: ["{} End", "{}cot", "{} Green", "Little {}", "{}ley"],
     likes: [(Farmland, 2.5), (Water, 1), (Shelter, 0.8), (Room, 1)],
     country: [("rocky", 0.3), ("bog", 0.5), ("dry", 0.15), ("cold", 0.6)],

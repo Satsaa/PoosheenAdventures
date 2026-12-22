@@ -1,5 +1,5 @@
 (
-    name: "Fallen castle", tags: ["ruined", "castle"], weight: 1.1,
+    name: "Fallen castle", tags: ["ruined", "castle"], weight: 3,
     names: ["{} Ruin", "Fallen {}", "{} Keep"],
     likes: [(View, 2), (High, 0.8), (Trade, -1), (Room, 1.5)],
     homes: (3, 0.4), apart: 60, ruin: (40, 75),

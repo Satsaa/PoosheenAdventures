@@ -1,5 +1,5 @@
 (
-    name: "Monastery", tags: ["small", "monastery"], weight: 1.6,
+    name: "Monastery", tags: ["small", "monastery"], weight: 2,
     names: ["{} Abbey", "Saint {}'s Rest", "{} Priory"],
     likes: [(View, 2.5), (High, 1), (Trade, -1), (Room, 1.4)],
     country: [("bog", 0.3)],

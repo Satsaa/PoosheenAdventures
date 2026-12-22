@@ -4,7 +4,8 @@
 use crate::pen::{self, toward};
 use crate::roads;
 use crate::route::Line;
-use crate::work::{ROAD, SQUARE, STREET, Street, USED, WAY, Work};
+use crate::shapes;
+use crate::work::{FAR, ROAD, SQUARE, STREET, Street, USED, WAY, Work};
 use content::Ref;
 use content::settle::{Road, Shape};
 use core_::{Dir8, Point, Rng};
@@ -200,24 +201,40 @@ impl Work<'_> {
         best
     }
 
-    /// Room for the largest building the place is never without, near its middle. Streets go around it.
-    pub fn keep(&self) -> Option<[i32; 4]> {
+    /// Room for the largest building the place is never without, near its middle, with the rows behind it that it
+    /// hides. Streets go around it.
+    pub fn keep(&mut self) -> Option<[i32; 4]> {
         let sure = self.kind.has.iter().filter(|h| h.likely >= 1.0);
-        let (w, h) = sure
+        let what = sure
             .map(|h| &self.content.uses[h.what])
-            .map(|u| (i32::from(u.wide.0) + 1, i32::from(u.deep.0) + 1))
-            .max_by_key(|(w, h)| w * h)?;
-        let mut best: Option<(f32, [i32; 4])> = None;
-        for y in 3..self.g.h - h {
+            .max_by_key(|u| u32::from(u.wide.0) * u32::from(u.deep.0))?;
+        let (w, h) = (i32::from(what.wide.0) + 1, i32::from(what.deep.0) + 1);
+        let veil = self
+            .habit(&what.built.0)
+            .iter()
+            .map(|s| &self.content.shells[s.0])
+            .map(|s| shapes::hidden(s, what.wide.0, what.deep.0, what.floors.0))
+            .max()
+            .map_or(0, i32::from);
+        self.walk();
+        // Without any way yet, one will be led there.
+        let ways = self.steps.contains(&0);
+        let mut best: Option<(bool, f32, [i32; 4])> = None;
+        for y in veil.max(3)..self.g.h - h {
             for x in 1..self.g.w - w {
-                let at = [x, y, x + w, y + h];
+                let front = self.tile(x + w / 2, y + h - 1).map(|i| self.steps[i]);
+                let cut = ways && front.is_none_or(|s| s == FAR);
                 let far = self.out(x + w / 2, y + h);
-                if best.is_none_or(|b| far < b.0) && self.sums.free(at) && self.sums.bare(at) {
-                    best = Some((far, at));
+                if best.is_none_or(|b| (cut, far) < (b.0, b.1))
+                    && self.sums.free([x, y, x + w, y + h])
+                    && self.sums.bare([x - 1, y - veil, x + w + 1, y + h])
+                    && self.sums.dull([x, y - veil, x + w, y])
+                {
+                    best = Some((cut, far, [x, y - veil, x + w, y + h]));
                 }
             }
         }
-        best.map(|b| b.1)
+        best.map(|b| b.2)
     }
 
     /// Whether a street would take some of a piece of ground.

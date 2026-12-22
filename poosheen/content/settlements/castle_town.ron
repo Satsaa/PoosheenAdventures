@@ -1,9 +1,9 @@
 (
-    name: "Castle town", tags: ["town", "urban", "castle"], weight: 1,
+    name: "Castle town", tags: ["town", "urban", "castle"], weight: 3,
     names: ["{} Castle", "{}hold", "{}guard", "Castle {}"],
     likes: [(View, 2), (Shelter, -0.5), (Room, 3), (Cliffs, 0.8), (Trade, 0.8)],
     country: [("bog", 0.05), ("dry", 0.2)],
-    homes: (20, 0.25), apart: 120,
+    homes: (20, 0.25), apart: 95,
     builds: [("town", 4), ("grand", 1), ("rich", 0.5)],
     streets: (main: [("paved_street", 2), ("high_street", 1)], side: [("cobbled_street", 1)], order: 0.85, close: 0.8),
     squares: [((shape: Rectangle, wide: (13, 18), deep: (9, 12), ground: "plaza"), 1)],

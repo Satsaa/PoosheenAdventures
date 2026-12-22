@@ -1,5 +1,5 @@
 (
-    name: "Abandoned village", tags: ["ruined", "abandoned"], weight: 0.8,
+    name: "Abandoned village", tags: ["ruined", "abandoned"], weight: 0.7,
     names: ["Lost {}", "{} Sorrow", "Old {}ton", "Empty {}"],
     likes: [(Trade, -1.5), (Room, 1.2)],
     homes: (9, 0.35), apart: 55, ruin: (35, 65),
