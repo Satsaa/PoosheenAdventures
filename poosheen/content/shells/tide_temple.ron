@@ -1,0 +1,11 @@
+(
+    name: "Tide temple", tags: ["holy", "shore"],
+    walls: [("calm_tiles", 1)],
+    plinth: ("plaza", 0.5),
+    storey: 1.7,
+    roof: (forms: [(Hip, 1)], materials: [("green_tiles", 1)], pitch: 0.7, overhang: 0.3),
+    trim: [("shell", 1), ("gold", 1)],
+    windows: (size: (0.4, 0.9), head: Arched, glass: "deep_water", bars: (1, 1), share: 0.6, lit: (ramp: "foam", share: 0.4)),
+    door: (ramp: "shell", knob: "gold", head: Arched, size: (0.9, 1.3)),
+    towers: (share: 1, wide: 2, over: 1, roof: Hip, materials: [("green_tiles", 1)]),
+)

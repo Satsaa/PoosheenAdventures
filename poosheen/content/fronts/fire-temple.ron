@@ -1,0 +1,8 @@
+(
+    about: "The windows are not lit. They are hot.",
+    of: ["fire-temple"],
+    weight: 200,
+    build: House(shells: [("fire_temple", 1)], wide: (9, 15), deep: (6, 8), floors: (2, 3)),
+    beside: [("fire-bowl", 1)],
+    court: [("ember-court", 1)],
+)

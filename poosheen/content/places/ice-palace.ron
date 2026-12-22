@@ -1,0 +1,13 @@
+(
+    name: "Ice palace",
+    about: "Built in one winter by somebody who counted on it never ending.",
+    tags: ["dungeon", "ice-palace", "cold", "halls"],
+    build: Halls,
+    cells: ((7, 9), (6, 8)),
+    symmetric: 0.9,
+    grows: 6,
+    rest: 4,
+    rules: [("hurdle", 0.8), ("loop", 1.6), ("secret", 1), ("reward", 1), ("view", 1), ("puzzle", 1.6), ("dungeon", 1)],
+    shortcuts: 0.4,
+    found: [("key", 0.03), ("end", 0.2), ("cold", 10), ("heath", 0.05), ("sky", 0)],
+)

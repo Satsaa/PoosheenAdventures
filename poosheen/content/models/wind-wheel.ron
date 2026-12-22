@@ -1,0 +1,47 @@
+// The wheel over the door of a wind temple: eight sails in a golden ring.
+(
+    front: 1,
+    skins: [
+        (ramp: "gold", shine: 0.9, polish: 0.5),
+        (ramp: "cloth"),
+        (ramp: "petal-blue"),
+    ],
+    bones: [
+        (name: "hub", at: (0, 0.14, 3.0)),
+        (name: "arm0", parent: Some("hub"), at: (0, 0, 0), turn: (0, 0, 0)),
+        (name: "arm1", parent: Some("hub"), at: (0, 0, 0), turn: (0, 45, 0)),
+        (name: "arm2", parent: Some("hub"), at: (0, 0, 0), turn: (0, 90, 0)),
+        (name: "arm3", parent: Some("hub"), at: (0, 0, 0), turn: (0, 135, 0)),
+        (name: "arm4", parent: Some("hub"), at: (0, 0, 0), turn: (0, 180, 0)),
+        (name: "arm5", parent: Some("hub"), at: (0, 0, 0), turn: (0, 225, 0)),
+        (name: "arm6", parent: Some("hub"), at: (0, 0, 0), turn: (0, 270, 0)),
+        (name: "arm7", parent: Some("hub"), at: (0, 0, 0), turn: (0, 315, 0)),
+    ],
+    parts: [
+        (bone: "arm0", skin: 0, shape: Limb(to: (0, 0, 1.42), from_r: 0.045, to_r: 0.03)),
+        (bone: "arm0", skin: 1, shape: Egg((0.2, 0.025, 0.42)), at: (0.15, 0.03, 0.86), turn: (0, -9, 0)),
+        (bone: "arm1", skin: 0, shape: Limb(to: (0, 0, 1.42), from_r: 0.045, to_r: 0.03)),
+        (bone: "arm1", skin: 2, shape: Egg((0.2, 0.025, 0.42)), at: (0.15, 0.03, 0.86), turn: (0, -9, 0)),
+        (bone: "arm2", skin: 0, shape: Limb(to: (0, 0, 1.42), from_r: 0.045, to_r: 0.03)),
+        (bone: "arm2", skin: 1, shape: Egg((0.2, 0.025, 0.42)), at: (0.15, 0.03, 0.86), turn: (0, -9, 0)),
+        (bone: "arm3", skin: 0, shape: Limb(to: (0, 0, 1.42), from_r: 0.045, to_r: 0.03)),
+        (bone: "arm3", skin: 2, shape: Egg((0.2, 0.025, 0.42)), at: (0.15, 0.03, 0.86), turn: (0, -9, 0)),
+        (bone: "arm4", skin: 0, shape: Limb(to: (0, 0, 1.42), from_r: 0.045, to_r: 0.03)),
+        (bone: "arm4", skin: 1, shape: Egg((0.2, 0.025, 0.42)), at: (0.15, 0.03, 0.86), turn: (0, -9, 0)),
+        (bone: "arm5", skin: 0, shape: Limb(to: (0, 0, 1.42), from_r: 0.045, to_r: 0.03)),
+        (bone: "arm5", skin: 2, shape: Egg((0.2, 0.025, 0.42)), at: (0.15, 0.03, 0.86), turn: (0, -9, 0)),
+        (bone: "arm6", skin: 0, shape: Limb(to: (0, 0, 1.42), from_r: 0.045, to_r: 0.03)),
+        (bone: "arm6", skin: 1, shape: Egg((0.2, 0.025, 0.42)), at: (0.15, 0.03, 0.86), turn: (0, -9, 0)),
+        (bone: "arm7", skin: 0, shape: Limb(to: (0, 0, 1.42), from_r: 0.045, to_r: 0.03)),
+        (bone: "arm7", skin: 2, shape: Egg((0.2, 0.025, 0.42)), at: (0.15, 0.03, 0.86), turn: (0, -9, 0)),
+        (bone: "hub", skin: 0, shape: Ring(r: 1.45, tube: 0.06), turn: (90, 0, 0)),
+        (bone: "hub", skin: 0, shape: Drum(r: 0.2, half: 0.08, round: 0.03), at: (0, 0.06, 0), turn: (90, 0, 0)),
+        (bone: "hub", skin: 2, shape: Ball(0.11), at: (0, 0.14, 0)),
+    ],
+    clips: {
+        "idle": (seconds: 8, frames: 32, tracks: [
+            (bone: "hub", of: Turn, keys: [(0, (0, 0, 0)), (1, (0, 360, 0))]),
+        ]),
+    },
+    views: 1,
+)

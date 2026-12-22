@@ -437,6 +437,11 @@ impl Plan<'_> {
                         continue;
                     }
                     let lands = reach(&ground, m, Stand::on(p, f.level(p)));
+                    // It throws wherever one aims, so nothing else may lie in its ring: nobody planned that way.
+                    let other = |z: u32| z != NONE && z != goal && z != f.zone_at(near);
+                    if lands.iter().any(|l| other(f.zone_at(l.at))) {
+                        continue;
+                    }
                     let share: f32 = lands
                         .iter()
                         .filter(|l| f.zone_at(l.at) == goal && f.use_at(l.at) != Use::Taken)
@@ -511,6 +516,25 @@ impl Plan<'_> {
         let f = &self.fields[zone.field];
         let there = &self.zones[other as usize];
         let afloat = self.content.things[t].stands == Stands::Liquid;
+        // No boat lies under a bridge.
+        let spans = f.area.things.iter().filter(|t| {
+            self.content.grown_of(t.thing).is_none()
+                && self.content.things[Ref::new(t.thing)].span.is_some()
+        });
+        let spans: Vec<(Point, i32, i32)> = spans
+            .map(|t| {
+                let (w, h) = (i32::from(t.span.0), i32::from(t.span.1));
+                // Slanted ones reach as far as they are long.
+                let far = if t.facing.diagonal() { w.max(h) } else { 0 };
+                let at = Point::new(t.at.x - far, t.at.y - far);
+                (at, w + 2 * far, h + 2 * far)
+            })
+            .collect();
+        let bridged = |q: Point| {
+            spans.iter().any(|(at, w, h)| {
+                (at.x..at.x + w).contains(&q.x) && (at.y..at.y + h).contains(&q.y)
+            })
+        };
         let step = (zone.tiles.len() / 4000).max(1);
         // On a ledge one makes do with less.
         let (room, apart_) = if zone.tiles.len() < 2 * crate::plan::LEDGE {
@@ -543,7 +567,7 @@ impl Plan<'_> {
                     let c = f.area.tile(q).and_then(crate::field::whole);
                     c.is_some_and(|c| {
                         matches!(c.form, Form::Liquid { .. }) && c.level == zone.level
-                    })
+                    }) && !bridged(q)
                 };
                 let open = |d: &Dir8| {
                     let out = (1..=6)
@@ -704,6 +728,9 @@ impl Plan<'_> {
                         self.fields[field].set(q, Use::Taken);
                     }
                 }
+            }
+            if let Some(t) = front.over {
+                self.put(field, t, door, rng.next_u64());
             }
             self.anchor(z, before);
             return Some(Site {

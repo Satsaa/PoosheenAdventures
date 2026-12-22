@@ -101,6 +101,9 @@ pub struct Front {
     /// On both sides of the way in, two tiles from it.
     #[serde(default)]
     pub beside: Vec<(Ref<Thing>, f32)>,
+    /// Set into the wall over the way in, as the sails of a mill are.
+    #[serde(default)]
+    pub over: Option<Ref<Thing>>,
     /// What one walks through toward it, where there is room: a scene, the middle of whose first row lies before the
     /// door, and whose last row a road may come to.
     #[serde(default)]

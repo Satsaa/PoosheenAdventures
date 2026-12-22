@@ -55,13 +55,16 @@ impl Work<'_> {
                         if !row(1, 0) || !row(2, 0) {
                             continue;
                         }
-                        let long = (1..=7)
+                        let mut long = (1..=7)
                             .take_while(|k| {
                                 (-2..=2).all(|s| s == 0 && row(*k, 0) || *k < 2 || row(*k, s))
                             })
                             .count() as i32;
-                        // There must be water left to go by boat.
-                        if long < 4 || !(1..=3).all(|k| row(long + k, 0)) && long < 7 {
+                        // There must be water left to go by boat, or it would be a bridge.
+                        while long >= 4 && !(1..=3).all(|k| row(long + k, 0)) {
+                            long -= 1;
+                        }
+                        if long < 4 {
                             continue;
                         }
                         let near = self.docks.iter().any(|p| {

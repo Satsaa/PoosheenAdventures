@@ -1,0 +1,20 @@
+(
+    name: "Court of ice",
+    about: "Nothing melts here. Nothing would dare.",
+    often: 0,
+    lay: [
+        "i.......i",
+        ".........",
+        "s.......s",
+        ".........",
+        "i.......i",
+        ".........",
+        "s.......s",
+        ".........",
+    ],
+    key: {
+        'i': Any([("ice-spire", 1)]),
+        's': Any([("statue", 2), ("ice-spire", 1)]),
+    },
+    ground: Some("calm_tiles"),
+)

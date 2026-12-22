@@ -2,8 +2,8 @@
 
 use content::{Content, Lay, Ref, Stands};
 use core_::{Area, Form, Point};
-use pa_world::{Made, Neighbours, Settings, make};
-use std::collections::BTreeSet;
+use pa_world::{Made, Neighbours, Settings, lay_out, make};
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::LazyLock;
 
 static CONTENT: LazyLock<Content> =
@@ -498,11 +498,18 @@ fn bridges_and_stairs_of_large_worlds_rest_on_ground() {
             .filter(|(_, k)| matches!(k.stands, Stands::Across | Stands::Up))
             .collect();
         let bits = |of: Vec<(i32, i32, u8)>| {
-            of.into_iter().flat_map(|(x, y, m)| (0..4u8).filter(move |t| m >> t & 1 == 1).map(move |t| (x, y, t)))
+            of.into_iter().flat_map(|(x, y, m)| {
+                (0..4u8)
+                    .filter(move |t| m >> t & 1 == 1)
+                    .map(move |t| (x, y, t))
+            })
         };
         // Stairs up several walls stand on each other.
-        let covered: BTreeSet<(i32, i32, u8)> =
-            spans.iter().filter(|s| s.1.stands == Stands::Up).flat_map(|s| bits(town::Strip::of(s.0).tiles())).collect();
+        let covered: BTreeSet<(i32, i32, u8)> = spans
+            .iter()
+            .filter(|s| s.1.stands == Stands::Up)
+            .flat_map(|s| bits(town::Strip::of(s.0).tiles()))
+            .collect();
         for (t, k) in &spans {
             let rests = town::Strip::of(t).ends().map(|e| {
                 bits(e).all(|(x, y, t)| {
@@ -512,22 +519,80 @@ fn bridges_and_stairs_of_large_worlds_rest_on_ground() {
             });
             let dock = k.tags.iter().any(|t| t.0 == "dock");
             if !(rests[0] && rests[1]) && !(dock && rests[0]) {
-                wrong.push(format!("seed {seed}: {} at {:?} has no ground at an end: {rests:?}", k.name, t.at));
+                wrong.push(format!(
+                    "seed {seed}: {} at {:?} has no ground at an end: {rests:?}",
+                    k.name, t.at
+                ));
             }
         }
-        wrong.extend(made.proof.troubles.iter().map(|t| format!("seed {seed}: {t}")));
+        wrong.extend(
+            made.proof
+                .troubles
+                .iter()
+                .map(|t| format!("seed {seed}: {t}")),
+        );
         wrong
     };
     let wrong: Vec<String> = std::thread::scope(|s| {
         let work = || {
             let mut wrong = Vec::new();
-            while let Some(seed) = seeds.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)) {
+            while let Some(seed) =
+                seeds.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
+            {
                 wrong.extend(look(*seed));
             }
             wrong
         };
         let hands: Vec<_> = (0..4).map(|_| s.spawn(work)).collect();
-        hands.into_iter().flat_map(|h| h.join().expect("a world came out")).collect()
+        hands
+            .into_iter()
+            .flat_map(|h| h.join().expect("a world came out"))
+            .collect()
     });
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// Whoever gets somewhere on the finished map has what the plan thinks everybody there has. Where the two part, only
+/// luck keeps people from being stranded.
+#[test]
+fn nobody_comes_in_with_less_than_was_planned() {
+    all(|_, made, wrong| {
+        for (z, _, lacks) in made.unplanned() {
+            let lacks: Vec<_> = lacks.iter().map(|a| &CONTENT.abilities[*a].name).collect();
+            let at = made.plan.zones[z as usize].heart;
+            wrong.push(format!("one may come to {at:?} without {lacks:?}"));
+        }
+    });
+}
+
+#[test]
+fn worlds_end_in_many_ways() {
+    let settings = Settings {
+        land: land::Settings::sized(300, 220),
+        ..Settings::default()
+    };
+    let (mut places, mut sky, mut early) = (BTreeMap::<&str, usize>::new(), 0, Vec::new());
+    let many = 60;
+    for seed in 1..=many as u64 {
+        let (_, plan) =
+            lay_out(seed, &settings, &CONTENT, &mut |_, _| true).expect("nobody said to stop");
+        let Some(end) = plan.delves.iter().find(|d| d.end) else {
+            early.push(format!("seed {seed} has no end"));
+            continue;
+        };
+        *places.entry(&CONTENT.places[end.place].name).or_default() += 1;
+        let site = &end.sites[0];
+        sky += usize::from(plan.fields[site.field].sky);
+        // It is late by where it is, or by what its door asks for.
+        let last = plan.keys.last().map(|k| k.0);
+        if plan.stage[site.zone as usize].is_none_or(|s| s + 1 < plan.stages)
+            && last.is_some_and(|a| !site.needs.contains(&a))
+        {
+            early.push(format!("seed {seed} ends before its last find"));
+        }
+    }
+    assert!(early.len() * 10 < many, "{}", early.join("\n"));
+    assert!(sky * 5 < many * 2, "{sky} of {many} end in the sky");
+    assert!(places.len() >= 6, "{places:?}");
+    assert!(places.values().all(|n| n * 5 < many * 2), "{places:?}");
 }

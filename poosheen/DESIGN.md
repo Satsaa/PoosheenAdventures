@@ -204,14 +204,19 @@ scenes and growth, places below, the proof, creatures, tales. `view::Worlds` is 
 - **The plan** opens zones stage by stage. Each stage begins with something found and ends with a place that holds the
   next. What everybody at a place has for sure, `Plan::peers`, decides where a new way does no harm: a shortcut, a
   street or an open neck only joins ground one already gets about on with that. `prove` then walks the finished map
-  and knows nothing of the plan: what it finds wrong is in `Made::proof.troubles`, and tests want that empty. `stuck` looks for steps after which somebody with little is lost.
+  and knows nothing of the plan: what it finds wrong is in `Made::proof.troubles`, and tests want that empty. `stuck`
+  looks for steps after which somebody with little is lost. `Made::unplanned` names ground the finished map opens to
+  somebody with less than the plan thought.
+- **The end** lies behind whatever the last find opens. Which place it is, its `found` with the role `end` decides; the
+  whole sky weighs no more than one country. `cargo run -p pa_world --example ends -- from=1 to=96` counts them.
 - **A way across** is a file in `crossings`: what it is `over` (`Wall`, `Water`, `Void`, `Neck`, `Apart`, `Sky`), where
   it likes to be (`at`, `only`, `weight`) and what it is made of (`lay`: `Span`, `Bar`, `Bank`, `Fill`, `Ends`, `Through`).
   What it asks of a player is read from the gates of the things in it.
   One tagged `low` is taken by high water, and often gets a second one along the same bank.
 - **A way in** is a file in `fronts`, for the places its `of` names: in a wall, a house, a hole, or the body of a thing
   (a hollow oak, a skull). Its `at` also knows the role of the place (`first`, `key`, `end`, `way`, `secret`, `reward`),
-  so that great places get great fronts, and its `court` names scenes laid out before it. Roads end at the gate of that.
+  so that great places get great fronts, its `court` names scenes laid out before it, and `over` a thing for the wall
+  above the door. Roads end at the gate of that.
 - **The sky** is a group of small islands, each of one biome tagged `aloft`. Land never draws these: their weight is 0.
   What `lives` at `"sky"` is found there only.
 - **What grows** has a `habitat`: warmth, wetness and tags of the ground. It thins out over a while beyond these, and

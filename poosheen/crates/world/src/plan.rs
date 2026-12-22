@@ -411,11 +411,21 @@ impl<'c> Plan<'c> {
             }) else {
                 return;
             };
-            let options = self.options(have, Purpose::Back, |a, b| {
+            let pairs = |a: u32, b: u32| {
                 let ok = |z: u32, y: u32| z == stuck as u32 && home[y as usize];
                 ok(a, b) || ok(b, a)
-            });
-            if self.build_one(options, Purpose::Back, rng).is_none() {
+            };
+            // Best with what everybody has who gets there. Not all that is had by now has to be: something may lie
+            // where one finds it early.
+            let sure = self.judge().sure[stuck].as_ref().map(|s| self.known(s));
+            let mut built = None;
+            for hand in sure.iter().map(Vec::as_slice).chain([have]) {
+                if built.is_none() {
+                    let options = self.options(hand, Purpose::Back, pairs);
+                    built = self.build_one(options, Purpose::Back, rng);
+                }
+            }
+            if built.is_none() {
                 // Told to the solver of the finished map, which will not call it reachable for sure.
                 self.dead.insert((u16::MAX, stuck as u32, 0, 0));
             }
@@ -455,10 +465,58 @@ impl<'c> Plan<'c> {
                 let ok = |z: u32, y: u32| on[z as usize] && home[y as usize];
                 ok(a, b) || ok(b, a)
             });
-            if self.build_one(options, Purpose::Back, &mut rng).is_none() {
+            if self.build_one(options, Purpose::Back, &mut rng).is_none()
+                && !self.unbar(&had, |z, y| on[z as usize] && home[y as usize])
+            {
                 hopeless.insert(*z);
             }
         }
+    }
+
+    /// Where there is no room for another way back, the one there is asks for nothing any more. Whether that was done.
+    fn unbar(&mut self, had: &[Can], leads: impl Fn(u32, u32) -> bool) -> bool {
+        let content = self.content;
+        let found = self.ways.iter().position(|w| {
+            let own = |b: &Built| asks(content, &content.crossings[b.kind].lay, None);
+            let ours =
+                |b: &Built| b.purpose == Purpose::Back && own(b).iter().all(|a| had.contains(a));
+            w.built.as_ref().is_some_and(ours)
+                && w.needs.iter().any(|a| !had.contains(a))
+                && (leads(w.from, w.to) || w.back && leads(w.to, w.from))
+        });
+        let Some(i) = found else { return false };
+        let Some((field, at, kind)) = self.ways[i].built.as_ref().map(|b| (b.field, b.at, b.kind))
+        else {
+            return false;
+        };
+        let own = asks(content, &content.crossings[kind].lay, None);
+        let bar: Vec<Can> = (self.ways[i].needs.iter().copied())
+            .filter(|a| !own.contains(a))
+            .collect();
+        let f = &mut self.fields[field];
+        let mut free = Vec::new();
+        f.area.things.retain(|t| {
+            let ours = crate::build::apart(t.at, at) <= 2
+                && content.things[Ref::new(t.thing)].solid
+                && asks(content, &[], Some(Ref::new(t.thing))) == bar;
+            if ours {
+                free.push(t.at);
+            }
+            !ours
+        });
+        if free.is_empty() {
+            return false;
+        }
+        for p in free {
+            f.set(p, Use::Keep);
+        }
+        self.ways[i].needs = own;
+        for s in self.delves.iter_mut().flat_map(|d| &mut d.sites) {
+            if s.field == field && s.front == at {
+                s.needs.clear();
+            }
+        }
+        true
     }
 
     /// Everything that could be built between pairs of zones, with only these abilities asked for.
@@ -772,28 +830,34 @@ impl<'c> Plan<'c> {
             _ => "key",
         };
         let steps = self.steps();
+        let end = role == "end";
+        // What a door asks for is what makes a place late. The ground it stands on may have been open since the first
+        // day: one has gone by it many a time, and wondered.
+        let last = self
+            .keys
+            .last()
+            .map(|k| k.0)
+            .filter(|a| end && self.locks(*a));
         let mut zones: Vec<(u32, f64)> = (0..self.zones.len() as u32)
             .filter(|z| seen[*z as usize] && self.size(*z) >= 40)
             .map(|z| {
-                let fresh = if before[z as usize] { 0.02 } else { 1.0 };
+                let fresh = match before[z as usize] {
+                    true if last.is_none() => 0.02,
+                    _ => 1.0,
+                };
                 let far = 1.0 + f64::from(steps[z as usize].min(30));
                 let size = (self.size(z) as f64 / 600.0).min(1.5) + 0.2;
                 let empty = 1.0 / (1.0 + self.delves_in(z) as f64);
                 // All far from the start, islands would take most of it.
-                let sky = match role {
-                    _ if !self.fields[self.zones[z as usize].field].sky => 1.0,
-                    "end" => 0.5,
-                    _ => 0.25,
-                };
-                (z, fresh * far * size * empty * sky)
+                let sky = !end && self.fields[self.zones[z as usize].field].sky;
+                (z, fresh * far * size * empty * if sky { 0.25 } else { 1.0 })
             })
             .collect();
+        if end {
+            self.share_out(&mut zones);
+        }
         // Where the last of all fits nowhere as it should be, it makes do with what others have.
-        let mut again = if role == "end" {
-            zones.clone()
-        } else {
-            Vec::new()
-        };
+        let mut again = if end { zones.clone() } else { Vec::new() };
         let mut look = role;
         loop {
             let Some(i) = rng.weighted(zones.iter().map(|z| z.1)) else {
@@ -810,7 +874,8 @@ impl<'c> Plan<'c> {
                 return false;
             };
             if let Some(mut s) = self.site(z, place, look, rng) {
-                if let Some(a) = bar {
+                let late = last.filter(|_| before[z as usize]);
+                if let Some(a) = bar.or(late) {
                     self.bar_door(&mut s, a, rng);
                 }
                 let why = if what.is_some() {
@@ -832,6 +897,38 @@ impl<'c> Plan<'c> {
             }
         }
         false
+    }
+
+    /// Whether anything keeps a door shut that only this opens.
+    fn locks(&self, a: Can) -> bool {
+        let gates = self.gates();
+        let mut gates = gates.iter();
+        gates.any(|(t, _)| asks(self.content, &[], Some(*t)) == [a])
+    }
+
+    /// Every sort of country is a scene of its own: a wide one, or one in many pieces, counts for little more than
+    /// another, so that worlds of the same few countries still differ in where they end.
+    fn share_out(&self, zones: &mut [(u32, f64)]) {
+        let of = |z: u32| {
+            let zone = &self.zones[z as usize];
+            let a = &self.fields[zone.field].area;
+            // From below the whole sky is one place.
+            if self.fields[zone.field].sky {
+                return None;
+            }
+            let region = a.owner[a.index(zone.heart)][0];
+            a.regions.get(usize::from(region)).map(|r| r.biome)
+        };
+        let mut sums: BTreeMap<Option<u16>, f64> = BTreeMap::new();
+        for (z, w) in zones.iter() {
+            *sums.entry(of(*z)).or_default() += w;
+        }
+        for (z, w) in zones {
+            let sum = sums[&of(*z)];
+            if sum > 0.0 {
+                *w *= libm::pow(sum, 0.15) / sum;
+            }
+        }
     }
 
     pub fn delves_in(&self, z: u32) -> usize {

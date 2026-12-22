@@ -65,6 +65,36 @@ pub struct Made<'c> {
     pub facts: Vec<pact::Fact>,
 }
 
+impl Made<'_> {
+    /// Where the finished map lets somebody come with less than the plan thought everybody there has: the ground, and
+    /// what they may lack. Ways the plan does not know of show here first, long before anybody can get stuck by them.
+    pub fn unplanned(&self) -> Vec<(u32, graph::solve::Place, Vec<Ref<content::Ability>>)> {
+        let sure = self.plan.judge().sure;
+        let lacks = |z: usize| {
+            let zone = &self.plan.zones[z];
+            let w = self.plan.fields[zone.field].area.w;
+            // Where most of it is: towns change a few tiles here and there.
+            let mut on: BTreeMap<graph::solve::Place, usize> = BTreeMap::new();
+            for p in &zone.tiles {
+                if let Some(p) = self.proof.at(zone.field, w, *p) {
+                    *on.entry(p).or_default() += 1;
+                }
+            }
+            let (p, _) = on.into_iter().max_by_key(|o| o.1)?;
+            if !self.proof.reached(p) {
+                return None;
+            }
+            let had = self.proof.have(p, self.plan.content);
+            let planned = sure[z].as_ref()?;
+            let all = self.plan.content.abilities.iter().map(|a| a.0);
+            let gone = all.filter(|a| planned.has(u32::from(a.index)) && !had.contains(a));
+            Some((z as u32, p, gone.collect::<Vec<_>>()))
+        };
+        let all = (0..self.plan.zones.len()).filter_map(lacks);
+        all.filter(|l| !l.2.is_empty()).collect()
+    }
+}
+
 /// Told what is being done and how far the whole is, 0 to 1. Answers whether to go on.
 pub type Progress<'a> = &'a mut dyn FnMut(&str, f32) -> bool;
 
@@ -73,14 +103,13 @@ pub fn stage(world: &Arc<World>, content: &Arc<Content>) -> Option<Arc<dyn pact:
     Some(Arc::new(tale::Play::of(world, content)?))
 }
 
-/// Makes the world of a seed, or nothing when `progress` said to stop.
-pub fn make<'c>(
+/// The land of a seed and what is to be done in it: what opens what, and where the way ends. Nothing lives there yet.
+pub fn lay_out<'c>(
     seed: u64,
-    settings: Settings,
+    settings: &Settings,
     content: &'c Content,
-    neighbours: &Neighbours,
     progress: Progress,
-) -> Option<Made<'c>> {
+) -> Option<(land::Land, Plan<'c>)> {
     let rng = Rng::new(seed).fork("world");
     let mut ground = land::make(seed, settings.land, content, &mut |w, t| {
         progress(w, t * 0.2)
@@ -94,12 +123,24 @@ pub fn make<'c>(
         false,
     )];
     fields[0].air = Some(ground.climate.clone());
-    fields.extend(sky::islands(&rng, &settings, content));
+    fields.extend(sky::islands(&rng, settings, content));
     if !progress("Looking for ways", 0.24) {
         return None;
     }
     let mut plan = survey(fields, content, rng);
     plan.grow(&mut |t| progress("Laying out the adventure", 0.28 + 0.2 * t))?;
+    Some((ground, plan))
+}
+
+/// Makes the world of a seed, or nothing when `progress` said to stop.
+pub fn make<'c>(
+    seed: u64,
+    settings: Settings,
+    content: &'c Content,
+    neighbours: &Neighbours,
+    progress: Progress,
+) -> Option<Made<'c>> {
+    let (mut ground, mut plan) = lay_out(seed, &settings, content, progress)?;
     if !progress("Hiding secrets", 0.48) {
         return None;
     }

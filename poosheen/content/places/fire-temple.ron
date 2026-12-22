@@ -1,0 +1,13 @@
+(
+    name: "Fire temple",
+    about: "The mountain was here first. The temple is an apology.",
+    tags: ["dungeon", "fire-temple", "hot", "holy", "halls"],
+    build: Halls,
+    cells: ((7, 9), (6, 8)),
+    symmetric: 0.9,
+    grows: 6,
+    rest: 4,
+    rules: [("hurdle", 0.8), ("loop", 1.6), ("secret", 1), ("reward", 1), ("view", 1), ("puzzle", 1.6), ("dungeon", 1)],
+    shortcuts: 0.4,
+    found: [("key", 0.02), ("end", 0.12), ("rocky", 10), ("hot", 3), ("cold", 0.4), ("beach", 0), ("sky", 0)],
+)

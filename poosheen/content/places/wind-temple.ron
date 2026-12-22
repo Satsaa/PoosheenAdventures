@@ -10,5 +10,5 @@
     rules: [("hurdle", 1), ("loop", 1.6), ("secret", 1), ("reward", 1), ("view", 1.6), ("puzzle", 1.6), ("dungeon", 0.7)],
     shortcuts: 0.6,
     // Nowhere but in the sky.
-    found: [("key", 0.002), ("end", 0.0015), ("reward", 0.00004), ("sky", 5000)],
+    found: [("key", 0.002), ("end", 0.0008), ("reward", 0.00004), ("sky", 5000)],
 )
